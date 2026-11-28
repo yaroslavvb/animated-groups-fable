@@ -109,11 +109,12 @@ export function addTube(scene, L, a, b, { cross: isCross = false, progress, colo
     meet = curve.lengthAt(0, 0.5);
   }
   const g = () => smooth(progress());
-  const halfA = addTubeHalf(scene, { curve, W, rt, f, n, from: 'A', meet, foot: (c) => cellA.rim(jA + c), grow: g, orient: 1, m: isCross ? 12 : 14, open, end: endA });
+  // each half as many rings as its bend asks for (scene.js tubeStations), its foot fitted to the body's sheet (site)
+  const halfA = addTubeHalf(scene, { curve, W, rt, f, n, from: 'A', meet, foot: (c) => cellA.rim(jA + c), grow: g, orient: 1, open, end: endA, site: A.site });
   const halfB = addTubeHalf(scene, {
-    curve, W, rt, f, n, from: 'B', meet, grow: g, open, end: endB,
+    curve, W, rt, f, n, from: 'B', meet, grow: g, open, end: endB, site: B.site,
     foot: isCross ? (c) => cellB.rim(jB + n / 2 + c) : (c) => cellB.rim(jB - c),
-    orient: isCross ? 1 : -1, m: isCross ? 26 : 14,
+    orient: isCross ? 1 : -1,
   });
   const rimA = { ring: halfA.end, n, arcs: [{ c0: 0, c1: n, sense: 1 }] };
   const rimB = { ring: halfB.end, n, arcs: [{ c0: 0, c1: n, sense: 1 }] };

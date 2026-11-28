@@ -14,7 +14,7 @@
 // so the front is the outside of the body (the top of the flat patch). A tube half is wound to continue the cell it
 // grows from; on a cross-handle the two halves therefore meet front to back, which is the whole point.
 
-import { cross, sub, norm, dot, add, scale, addScaled, len } from './vec.js';
+import { cross, sub, norm, dot, add, scale, addScaled, len, smoother } from './vec.js';
 
 export class Scene {
   constructor() {
@@ -94,6 +94,50 @@ export const noHole = (j, th, out) => { out[0] = 0; out[1] = 0; };
 export const roundHole = (r) => (j, th, out) => { const rr = typeof r === 'function' ? r() : r; out[0] = rr * Math.cos(th); out[1] = rr * Math.sin(th); };
 
 // ---------------------------------------------------------------------------------------------------------------
+// WHERE THE RINGS OF A TUBE HALF STAND along its centre line: w[k] is ring k's distance from the foot as a fraction of
+// the half's arc length (w[0] = 0 the hole's rim, w[m] = 1 the meeting point).
+//   the fillet   nf rings evenly in the angle of its quarter circle (15 degrees apart for nf = 6)
+//   beyond it    as many rings as the centre line needs: from one ring to the next it turns by at most `turn`, and no
+//                step is longer than half the tube's radius. Steps change gradually (by `grow` of their length at most):
+//                up out of the fillet's short ones, and down again into the meeting end, whose last step is short.
+//                The two halves meet there without sharing vertices, so each takes its normals from its own last step:
+//                a short one keeps them true, and the zip leaves no crease in the shading.
+// His note, Sat 28 Nov 2026, on o*632: "the handle looks a little angular ... improve the rendering so that the curves
+// are smooth". Before, every half had nf = 5 and nine even steps whatever the bend: up to 30 degrees from one ring to
+// the next at a handle's shoulders, which read as straight pieces joined at angles.
+export const TUBE_TURN = (5 * Math.PI) / 180;
+export function tubeStations(curve, { from, meet, f, rt, nf = 6, turn = TUBE_TURN, grow = 0.3, endFrac = 0.35 }) {
+  const L = curve.length, half = from === 'A' ? meet : L - meet;
+  const sig = [0];
+  for (let k = 1; k <= nf; k++) sig.push(f * (1 - Math.cos((Math.PI / 2) * (k / nf))));
+  if (!(half > 2 * f)) return [0, 0.5, 1];          // no room for a fillet: never on this page (a half is 3 fillets long at least)
+  // the centre line's curvature beyond the fillet, on a fine grid
+  const G = 480, a = f, span = half - a, ds = span / G, tan = (x) => curve.at(from === 'A' ? x : L - x).t;
+  const kap = new Float64Array(G);
+  let prev = tan(a);
+  for (let i = 0; i < G; i++) { const t = tan(a + (i + 1) * ds); kap[i] = Math.acos(Math.min(1, Math.max(-1, dot(prev, t)))) / ds; prev = t; }
+  // the step length wanted at each place: the smallest of what the bend, the tube's radius and the two gradings allow
+  const hmax = 0.5 * rt, h0 = (f * Math.PI) / (2 * nf), hEnd = endFrac * Math.min(hmax, turn / Math.max(kap[G - 1], 1e-9));
+  const dens = new Float64Array(G);
+  let total = 0;
+  for (let i = 0; i < G; i++) {
+    const x = (i + 0.5) * ds;
+    dens[i] = 1 / Math.min(hmax, turn / Math.max(kap[i], 1e-9), h0 + grow * x, hEnd + grow * (span - x));
+    total += dens[i] * ds;
+  }
+  // as many steps as that asks for, each an equal share of it: ring j where the running total reaches j / M of it
+  const M = Math.max(2, Math.ceil(total - 1e-9));
+  let acc = 0, i = 0;
+  for (let j = 1; j < M; j++) {
+    const goal = (j * total) / M;
+    while (i < G - 1 && acc + dens[i] * ds < goal) { acc += dens[i] * ds; i++; }
+    sig.push(a + (i + Math.min(1, Math.max(0, (goal - acc) / (dens[i] * ds)))) * ds);
+  }
+  sig.push(half);
+  return sig.map((x) => x / half);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // HALF A TUBE, growing from a hole rim along a centre line. Two halves meet at the arc length `meet`: the zip.
 //   curve     bezierChain; W the unit normal of the plane it lies in (ring angle psi runs from U = W x T toward W)
 //   rt, f     tube radius and the radius of the fillet where the tube flares into the sheet (hole radius = rt + f)
@@ -104,11 +148,16 @@ export const roundHole = (r) => (j, th, out) => { const rr = typeof r === 'funct
 //   end       optional (c) -> { psi, back }: at the meeting end column c sits at ring angle psi (instead of 2 pi c / n)
 //             and stops `back` short of the meeting point. That leaves an eyelet where part of a rim is not zipped
 //             (the gaping cases, Figures 8.8 and 8.9); the columns turn and shorten gradually along the tube.
-export function addTubeHalf(scene, { curve, W, rt, f, n, m = 14, nf = 5, from, meet, foot, grow, orient = 1, open = null, end = null }) {
+//   site      the site of the hole (sites.js). The fillet is a quarter circle standing on a FLAT sheet; on a ball the
+//             sheet falls away under it (by 0.026 at a handle's hole on the unit ball, a third of the fillet), and the
+//             tube met the ball in a ridge. So near the foot every point is moved by what the site's chart does to the
+//             flat sheet under it (its sag), in full up the fillet and fading out over two tube radii above it: the
+//             fillet then meets the ball tangentially along the hole's rim, and the arch above is as it was.
+// Rings: tubeStations above (how many follows from the bend of the centre line; fixed for the tube's life, so a zip
+// only moves vertices).
+export function addTubeHalf(scene, { curve, W, rt, f, n, nf = 6, from, meet, foot, grow, orient = 1, open = null, end = null, site = null, turn = TUBE_TURN }) {
   const L = curve.length, s0 = from === 'A' ? 0 : L, span = from === 'A' ? meet : meet - L, half = Math.abs(span);
-  const w = [0];
-  for (let k = 1; k <= nf; k++) w.push((f * (1 - Math.cos((Math.PI / 2) * (k / nf)))) / half);
-  for (let k = nf + 1; k <= m; k++) w.push((f + ((half - f) * (k - nf)) / (m - nf)) / half);
+  const w = tubeStations(curve, { from, meet, f, rt, nf, turn }), m = w.length - 1;
   const base = scene.alloc(m * n);
   const idx = (k, c) => (k === 0 ? foot(mod(c, n)) : base + (k - 1) * n + mod(c, n));
   for (let k = 0; k < m; k++) for (let c = 0; c < n; c++) {
@@ -118,17 +167,50 @@ export function addTubeHalf(scene, { curve, W, rt, f, n, m = 14, nf = 5, from, m
   const flare = (z) => (z < f ? f - Math.sqrt(Math.max(0, f * f - (f - z) * (f - z))) : 0);
   const ends = end ? Array.from({ length: n }, (_, c) => { const e = end(c), p0 = (TAU * c) / n; let d = e.psi - p0; d -= TAU * Math.round(d / TAU); return { d, back: e.back || 0 }; }) : null;
   const dirSign = span >= 0 ? 1 : -1;
+  const cosC = new Float64Array(n), sinC = new Float64Array(n);
+  for (let c = 0; c < n; c++) { cosC[c] = Math.cos((TAU * c) / n); sinC[c] = Math.sin((TAU * c) / n); }
+  // the foot on a curved body: how far up the correction reaches, and the site's frame
+  const curved = !!(site && site.kind !== 'flat');
+  const fade = curved ? Math.min(2 * rt, 0.6 * (half - f)) : 0, reach = f + fade;
+  const O = curved ? site.origin : null, E1 = curved ? site.e1 : null, E2 = curved ? site.e2 : null, N = curved ? site.n : null, tmp = [0, 0, 0];
+  // the foot's correction of the point just written at P[q], which lies at arc length sig from the foot: it moves by
+  // b (S - F), S the body's sheet under it in the site's chart, F the flat sheet under it (P less its height z)
+  const ball = curved && site.kind === 'sphere', SR = ball ? site.R : 0;
+  const toSheet = (P, q, sig) => {
+    const b = sig <= f ? 1 : 1 - smoother((sig - f) / fade);
+    const dx = P[q] - O[0], dy = P[q + 1] - O[1], dz = P[q + 2] - O[2];
+    const x = dx * E1[0] + dy * E1[1] + dz * E1[2], y = dx * E2[0] + dy * E2[1] + dz * E2[2];
+    if (ball) {
+      // sites.js sphereSite, written out: S - F = R (cos a - 1) n + (R sin a / rho - 1) (x e1 + y e2), a = rho / R
+      const rho = Math.hypot(x, y), a = rho / SR, h = b * SR * (Math.cos(a) - 1), r = b * (rho > 1e-12 ? (SR * Math.sin(a)) / rho - 1 : 0);
+      P[q] += h * N[0] + r * (x * E1[0] + y * E2[0]); P[q + 1] += h * N[1] + r * (x * E1[1] + y * E2[1]); P[q + 2] += h * N[2] + r * (x * E1[2] + y * E2[2]);
+      return;
+    }
+    const z = dx * N[0] + dy * N[1] + dz * N[2];
+    site.toWorld(x, y, 0, tmp, 0);
+    P[q] += b * (tmp[0] - P[q] + z * N[0]); P[q + 1] += b * (tmp[1] - P[q + 1] + z * N[1]); P[q + 2] += b * (tmp[2] - P[q + 2] + z * N[2]);
+  };
   scene.onUpdate((P) => {
     const g = Math.min(1, Math.max(0, grow())), o = open ? open() : 1;   // o < 1: the hole is still opening, the tube is thinner
     for (let k = 1; k <= m; k++) {
       const sk = s0 + span * g * w[k], along = w[k] * w[k];
-      let frame = ends ? null : curve.at(sk);
+      if (!ends) {
+        // one frame for the whole ring
+        const { p, t } = curve.at(sk), U = cross(W, t), rho = o * (rt + flare(sk) + flare(L - sk)), sig = Math.abs(sk - s0), fix = curved && sig < reach;
+        for (let c = 0; c < n; c++) {
+          const cu = rho * cosC[c], cw = rho * sinC[c], q = 3 * idx(k, c);
+          P[q] = p[0] + cu * U[0] + cw * W[0]; P[q + 1] = p[1] + cu * U[1] + cw * W[1]; P[q + 2] = p[2] + cu * U[2] + cw * W[2];
+          if (fix) toSheet(P, q, sig);
+        }
+        continue;
+      }
       for (let c = 0; c < n; c++) {
-        let s = sk, psi = (TAU * c) / n;
-        if (ends) { s = sk - dirSign * ends[c].back * along * along * g; psi += ends[c].d * along; frame = curve.at(s); }
-        const { p, t } = frame, U = cross(W, t), rho = o * (rt + flare(s) + flare(L - s));
+        const s = sk - dirSign * ends[c].back * along * along * g, psi = (TAU * c) / n + ends[c].d * along;
+        const { p, t } = curve.at(s), U = cross(W, t), rho = o * (rt + flare(s) + flare(L - s));
         const cu = rho * Math.cos(psi), cw = rho * Math.sin(psi), q = 3 * idx(k, c);
         P[q] = p[0] + cu * U[0] + cw * W[0]; P[q + 1] = p[1] + cu * U[1] + cw * W[1]; P[q + 2] = p[2] + cu * U[2] + cw * W[2];
+        const sig = Math.abs(s - s0);
+        if (curved && sig < reach) toSheet(P, q, sig);
       }
     }
   });

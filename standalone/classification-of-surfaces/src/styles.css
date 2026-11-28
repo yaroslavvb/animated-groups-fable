@@ -260,23 +260,46 @@ ul.argument { list-style: disc; }
 .symchip { min-width: 54px; padding: 0 9px; font-size: 17px; text-align: center; letter-spacing: 0.02em; }
 .sw-blue { background: var(--blue); }
 .sw-red { background: var(--red); }
+/* The pattern large and the surface small beside it, as on Two features, two handles (his ask, Sat 28 Nov 2026: "Change
+   the layout to have the poincare disk more prominent ... large disk and small orbifold visualization"). The pattern is a
+   square two thirds of the width, as tall as the window lets it be; the surface, the key and the words stand in the
+   column on its right, and the examples run the whole width under both. */
 @media (min-width: 860px) {
-  .app[data-tab="sym"] .work { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto; }
+  /* the caption's row is the flexible one, with no automatic minimum: Chrome grows a plain 1fr row that the pattern
+     spans past what the pattern needs (an empty one by 160 to 250 px at 1024 to 1512 wide, the caption's by 15) */
+  .app[data-tab="sym"] .work { grid-template-columns: minmax(0, 2.1fr) minmax(260px, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; align-items: start; }
   .app[data-tab="sym"] .symhead { grid-column: 1 / -1; grid-row: 1; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 16px; align-items: center; }
   .symhead > .symrow, .symhead > .symadd { grid-column: 1; }
   .symhead > .symprice { grid-column: 2; grid-row: 1 / span 2; }
-  .app[data-tab="sym"] .pane2 { grid-column: 1; grid-row: 2; }
-  .app[data-tab="sym"] #pane { grid-column: 2; grid-row: 2; }
-  .app[data-tab="sym"] .pane { aspect-ratio: 1 / 1; max-height: max(340px, 100vh - 330px); }
-  .app[data-tab="sym"] .caption { grid-column: 1 / -1; grid-row: 3; }
+  .app[data-tab="sym"] .pane2 { grid-column: 1; grid-row: 2 / span 2; aspect-ratio: 1 / 1; max-height: max(420px, 100vh - 120px); }
+  .app[data-tab="sym"] #pane { grid-column: 2; grid-row: 2; aspect-ratio: 5 / 6; max-height: none; min-height: 0; }
+  .app[data-tab="sym"] .caption { grid-column: 2; grid-row: 3; }
+  /* the 47 examples run the whole width under both pictures: in the right column they made it 520 to 715 px longer
+     than the pattern, and that much page stood empty under the pattern */
   .app[data-tab="sym"] .side { grid-column: 1 / -1; grid-row: 4; }
+  .app[data-tab="sym"] .badge-name { font-size: 13px; }
 }
+/* the surface's name has a strip of its own above the 3D view: in the narrow pane a name of two or three lines (532's
+   "a sphere with three cone points", o*632's "... one handle and one hole, plus three corners") lay on the cone tips,
+   the handle and their labels. The pane is taller by the strip, so the surface keeps its size; the renderer keeps the
+   labels on the canvas wherever it sits in the pane (layerDX/DY in render3d.js). */
+.app[data-tab="sym"] #pane > canvas { top: 56px; height: calc(100% - 56px); }
 @media (max-width: 859px) {
   .app[data-tab="sym"] .pane2 { order: 1; }
-  .app[data-tab="sym"] #pane { order: 2; aspect-ratio: 4 / 3; max-height: 46vh; }
+  .app[data-tab="sym"] #pane { order: 2; aspect-ratio: 3 / 2; max-height: 38vh; min-height: 330px; }
   .app[data-tab="sym"] .caption { order: 3; min-height: 0; }
   .app[data-tab="sym"] .side { order: 4; }
   .symcell { min-width: 36px; height: 50px; font-size: 36px; }
+}
+/* a phone on its side: the pattern and the surface side by side, each as tall as the screen (one under the other they
+   were two 816 x 280 strips, the disc 270 px across) */
+@media (max-width: 859px) and (orientation: landscape) and (max-height: 520px) {
+  .app[data-tab="sym"] .work { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); align-items: start; }
+  .app[data-tab="sym"] .symhead { grid-column: 1 / -1; }
+  .app[data-tab="sym"] .pane2, .app[data-tab="sym"] #pane { grid-row: 2; aspect-ratio: auto; height: calc(100vh - 16px); height: calc(100svh - 16px); max-height: none; min-height: 0; }
+  .app[data-tab="sym"] .pane2 { grid-column: 1; }
+  .app[data-tab="sym"] #pane { grid-column: 2; }
+  .app[data-tab="sym"] .caption, .app[data-tab="sym"] .side { grid-column: 1 / -1; }
 }
 .app[data-tab="sym"] .badge { max-width: calc(100% - 60px); }
 /* the row that adds to the signature: what each character is on the surface, in the signature's own colours */

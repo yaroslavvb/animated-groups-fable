@@ -86,6 +86,16 @@ export function geometry(kind) {
   };
   G.translate = (a, b) => {
     if (G.dist(a, b) < 1e-12) return I3.slice();
+    // Two opposite points of the sphere: every great circle through them is a line from one to the other, and the frame
+    // toward the opposite point was not a number (a drag on the ball from just outside its rim to just outside the
+    // other side made the view so, for good: the review, Sat 28 Nov 2026). The half turn taken is the one over the front,
+    // through (0, 0, 1), the slide a drag through the middle of the ball tends to.
+    if (kind === 'S' && Math.hypot(a[0] + b[0], a[1] + b[1], a[2] + b[2]) < 1e-9) {
+      let k = cross(a, [0, 0, 1]), l = Math.hypot(k[0], k[1], k[2]);
+      if (l < 1e-6) { k = [1, 0, 0]; l = 1; }                        // a is a pole: any axis on the equator
+      k = [k[0] / l, k[1] / l, k[2] / l];
+      return [2 * k[0] * k[0] - 1, 2 * k[0] * k[1], 2 * k[0] * k[2], 2 * k[1] * k[0], 2 * k[1] * k[1] - 1, 2 * k[1] * k[2], 2 * k[2] * k[0], 2 * k[2] * k[1], 2 * k[2] * k[2] - 1];
+    }
     return mul(mul(G.frame(b, a), [-1, 0, 0, 0, -1, 0, 0, 0, 1]), inv(G.frame(a, b)));
   };
   G.angle = (p, a, b) => {

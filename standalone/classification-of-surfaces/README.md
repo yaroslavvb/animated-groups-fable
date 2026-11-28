@@ -34,6 +34,8 @@ book's own strange surface (p. 104) from its five pieces and watch it become ○
 | `src/zipper/` | the Zip it up tab: `engine.js` (the lemma's bookkeeping, pure), `view.js` (how a state is drawn), `parts.js` and `moves.js` (the motion of each zip) |
 | `src/examples/` | the Examples tab: the seven surfaces as cell complexes, their counts computed, the pinwheel |
 | `src/sym/` | the Symmetries tab: `geom.js` (sphere, plane, hyperbolic plane behind one interface), `domains.js` (a pattern's tile), `orbifold.js` (the signature read off the tile; the tiles of the pattern), `catalog.js` (signatures as data, the examples), `motifs.js` (the print on a tile: Paisley), `pairs.js` (the look of each glued pair of edges), `pattern.js` (the 2D pane), `surface.js` (the orbifold in 3D) |
+| `src/sym/anchor.js` | the tile under the middle of the view, found exactly, so that a view of the hyperbolic plane is re-anchored after every step and can be scrolled forever (Sat 28 Nov 2026, below) |
+| `src/sym/gl/`, `src/sym/wheel-smooth.js`, `src/sym/sheet.js` | the pattern pane's smooth scrolling (Fri 27 Nov 2026, below): `gl/pattern-gl.js`, the WebGL 2 renderer of Two features, two handles (animated-groups-fable `6fed9dea`, this page's twelve changes listed at its top) with the helpers it needs in `gl/psu.js` and its scale rule in `gl/gl-move-scale.js`; `gl/sphere-gl.js` and `gl/sphere-mesh.js`, the ball's own card (Sat 28 Nov 2026); the wheel's filter; the arithmetic of the plane's sheet |
 | `src/tabs/` | one module per tab; `src/app.js` the shell; `src/index.template.html` all the static words |
 | `src/turning.js`, `src/wheel.js` | how a drag and a wheel without ctrl (a trackpad's two-finger swipe) turn the 3D view (a turntable); `wheel.js`, not used, tells a swipe from a mouse's notch, for a wheel that zooms again |
 | `src/sync.js` | one screen drives the others: the owner's open page sends its state through a spacesheep page stream, every other screen takes it |
@@ -42,6 +44,11 @@ book's own strange surface (p. 104) from its five pieces and watch it become ○
 | `src/formulas.mjs` | the LaTeX the page composes while it runs; MathJax typesets everything at build time |
 | `test/` | `node --test`: the engine against an independent count (400 random gluings), the seven examples against the book, every signature of the Symmetries tab against its own tile |
 | `tools/check_quotes.mjs` | every book citation quotes words that are on that page (needs the PDF and `pdftotext`) |
+| `tools/scroll-check.mjs`, `tools/gpu-check.mjs` | how smoothly the pattern pane follows a two-finger scroll: frames a second, late frames, how even the motion is, the pane's drawing time; the graphics card's time per frame |
+| `tools/same-check.mjs`, `tools/sheet-check.mjs` | the pane's picture against another build's, signature by signature and pixel by pixel (one browser for both; modes for cards, direct drawing and no WebGL on either side); the plane's sheet in mid-slide against the tiles drawn afresh |
+| `tools/sphere-check.mjs`, `tools/sphere-behave.mjs`, `tools/sphere-frames.mjs`, `tools/gpu-check-ball.mjs` | the ball's card: its picture against the 2D drawing at any size and pixel ratio, 26 behaviour checks (lazy, frugal, context loss, no WebGL), every frame of a scroll with Chrome's traces, its GPU time |
+| `tools/gl-profile.mjs`, `tools/gl-foldstats.mjs`, `tools/gl-switch.mjs`, `tools/gl-move-check.mjs`, `tools/gl-comma-field.mjs`, `tools/gl-field-time.mjs`, `tools/gl-zoom.mjs`, `tools/card-hidden-check.mjs` | the disc's card: where its GPU time goes, the fold's steps, first-use stalls, the scale rule at work, the comma atlas read back against the exact outline, a hidden card doing nothing |
+| `tools/handle-shots.mjs`, `tools/handle-profile.mjs`, `tools/handle-webkit.mjs` | the 3D handle before and after, in every tab that draws a tube, and its cost |
 
 Build: `node build.mjs` (esbuild through `npx`; MathJax from `~/.cache/mathjax-full-3.2.2`, `npm i mathjax-full@3.2.2`
 there). `--hide prove,name` leaves a tab's button out, `--out dist/x.html` writes another file;
@@ -378,6 +385,187 @@ stops it; `prefers-reduced-motion` has none. Shepherd's 20:15 change (above, und
 without ctrl slide the pattern: a two-finger swipe moves the point under the pointer the way the fingers go. Checked
 headless: a flick coasts and stops, a hand that rests before letting go doesn't coast, a touch stops a coast.
 
+### Smooth scrolling (Fri 27 Nov 2026, week 48)
+
+His ask, Fri 27 Nov 2026 14:38: *"Apply the lessons of
+https://yaroslavvb.github.io/animated-groups-fable/reports/smooth-hyperbolic-animation/ to improve scrolling of
+https://spacesheep.dev/@yaroslavvb/classification-of-surfaces . Right now, I see a bit of jitteriness."* The report is
+in animated-groups-fable (`docs/reports/smooth-hyperbolic-animation/`, commit `6fed9dea`); its playbook names this
+page's `#sym&k=*2334` and `#sym&k=*237`. All of it is in the pattern pane, `src/sym/pattern.js`.
+
+**What jerked, measured before anything was changed** (`tools/scroll-check.mjs`: a stream of wheel events as a
+trackpad sends them, 1280 x 800 at 2x, 2.2 s with a reversal half-way; "late" is a frame over 25 ms; "uneven" is the
+spread of the pattern's speed from frame to frame over its mean):
+
+| | Apple M4 (the mini's Chrome), before | after | Intel MacBook, built-in graphics, before | after |
+|---|---|---|---|---|
+| `*237` (disc) | 42 fps, 36 late, uneven 0.92 | 60 fps, 0 late, 0.16 | 16 fps, 36 late | 60 fps, 0 late |
+| `*2334` (disc) | 60 fps, 0 late, uneven 0.45 | 60 fps, 0 late, 0.14 | 24 fps, 49 late | 60 fps, 0 to 1 late |
+| `3333` (disc) | 60 fps, uneven 0.30 | 60 fps, 0.16 | 50 fps, 21 late | 60 fps, 0 late |
+| `333` (plane) | 60 fps, uneven 0.34; 7.8 ms of drawing a frame | 60 fps, 0.10; 0.5 ms | 54 fps, 11 late; 16 ms | 60 fps, 0 late; 0.4 ms |
+| `632`, `442`, `4*2`, `3*3` (plane) | 60 fps (3*3: 56), uneven 0.31 to 0.41; 5.7 to 7 ms | 60 fps, 0.12 to 0.20; 0.3 to 0.5 ms | 55 to 58 fps, 3 to 9 late | 60 fps, 0 late (`3*3`: 5 late in one run of four) |
+| `*532` (ball) | 60 fps, uneven 0.37; 3.7 ms | 60 fps, 0.11; 3.8 ms | 52 fps, 17 late | 48 fps, 25 late: not helped |
+
+The graphics card's own time for a hyperbolic frame (`tools/gpu-check.mjs`): Apple M4 1.1 ms (`*2334`) and 2.4 ms
+(`*237`) at the 95th percentile, 2.9 ms on a 1920 x 1200 screen; the Intel's built-in UHD 630 10.9 and 11.6 ms. The
+report's gates were 60 Hz, under 2 ms of JavaScript, under 5 ms of graphics card, no stutter, a clean phone layout,
+and a page scroll that never slides the pattern: all met on the M4; on the Intel's built-in card the 5 ms is not
+(it holds 60 frames a second all the same).
+
+**What changed.**
+
+1. *A hyperbolic pattern is drawn by the graphics card.* Each frame used to walk up to 4,200 tiles in JavaScript,
+   draw fewer of them while the hand moved and fill the rim in afterwards. Now the report's renderer
+   (`src/sym/gl/pattern-gl.js`, from Two features, two handles) draws the whole disc pixel by pixel on a canvas
+   behind the pane's own, out to the rim at any speed, at three quarters of the resolution while the hand moves and
+   in full once it rests. The pane's canvas lies over it, see-through, with the outlined tile, its glued edges, the
+   wanderings of a chosen ring and the rim. All 14 offered hyperbolic signatures go to the card.
+2. *A pattern on the plane is drawn once, on a sheet.* A slide on the plane moves the picture and changes nothing
+   in it. The pattern is drawn on a canvas wider than the pane by half a period each way, and every frame lays that
+   sheet down where the pattern is; the pattern repeats, so the sheet is never more than half a period from where
+   it is needed (`src/sym/sheet.js` finds the two periods among the tiles, and the place). The outlined tile and the
+   marks are drawn over it each frame. While the hand moves the sheet lies between pixels and is a little soft; at
+   rest the pattern goes the last fraction of a pixel so that the sheet lies pixel on pixel, and nothing is redrawn.
+3. *A wheel is let out evenly* (`src/sym/wheel-smooth.js`). A trackpad sends none, one, two or three events to a
+   frame; each used to move the pattern at once. They are gathered and let out by a two-stage filter (22 ms each)
+   that runs once a frame and draws in that frame, so the pattern starts from rest, moves evenly and comes to rest.
+   Nothing is lost: what the fingers asked for is what the pattern moves, to the pixel.
+4. *The scroll is taken about the middle of the pane*, not the pointer: on the ball and in the disc a slide about
+   another point also turns the pattern a little, and a scroll up and back down left it turned.
+5. *A wheel that is scrolling the page keeps scrolling the page* when the pattern slides in under the pointer: for
+   450 ms after the last page scroll, and until the pointer itself moves 6 px. The 3D pane has the same latch now
+   (`src/turning.js`, as in the copy of this page in animated-groups-fable).
+
+**Kept as it was.** The picture: for the 16 patterns on the ball and the 17 on the plane the pane draws, tile by
+tile, exactly the pixels the last published build drew (0 differing, `tools/same-check.mjs`, with and without a
+chosen character), and so does the disc where there is no WebGL 2; the plane's sheet differs from that in at most
+209 pixels of a million, 903 with a character chosen (one row of an edge, a few corners). The renderer was changed to keep this page's look
+(the list is at its top): a mark is at most 6.5 px on the screen, as it always was here (the renderer draws a mark
+the same size on the plane everywhere, which made the gyration points of `3333` one tile out a third of their
+size); no ring round a chosen character's marks and no glow along its glide axes; the two scales come from the
+tile's own room. What is different to the eye: the dashes of a glide axis are fixed to the pattern and shorten
+toward the rim (they were of one length on the screen, and crawled along the line as it moved); a mark is sized
+by where it is, not by its tile's middle; the small commas near the rim are drawn (the canvas left them out) and
+the rim is filled. Wheel direction and distance, a drag, the coast, the arrow keys, the outline's return, reset,
+getView/setView: the same numbers from the old build and the new on the disc, the plane and the ball.
+
+**Found on the way, and mended.**
+- *After a fast flick the pane could be left part white* (`3*3`, `333`; the published page did it). The pane keeps
+  its list of tiles centred by walking from a tile to the nearest of the tiles across its edges, and that walk can
+  stand still with the middle of the view tiles away. On the plane the nearest of all the listed tiles is now taken
+  when it does (`nearerTile`, `src/sym/sheet.js`). Found because the sheet and the tile-by-tile drawing were compared
+  in mid-slide and the old drawing was the one that was wrong.
+- *A corner of the pane could be white on a phone* (`632` at 360 px): the list reached half the pane's diagonal plus
+  one tile's reach, and needs two.
+- *The renderer puts the pane's canvas over the reset button* (a z-index of 1): the rim ran through the hint and
+  the button took no click. Undone in `createPattern`; a click on the button and on a "try" chip checked against the
+  old build.
+- *The card can drop its picture* (a phone does, to a page in the background): the pattern is drawn on the canvas
+  until the card is back and is then handed to it again; the renderer alone came back empty.
+- The renderer asked for the large graphics card of a two-card MacBook; here it takes whichever the browser gives
+  (the built-in one holds 60 frames a second).
+
+**Not helped.** The ball is still drawn tile by tile (3.4 to 3.8 ms a frame on the M4): its picture changes with
+every turn, so there is no sheet for it, and the report's renderer is for the hyperbolic plane. It holds 60 frames
+a second on the M4 and about 50 on the Intel's built-in card for the densest pattern (`*532`), as before; only its
+wheel is evener.
+
+**Not tried.** A real trackpad, a 120 Hz screen, a real phone, Safari and Firefox: everything above is a headless
+Chrome fed wheel events by a script, on the mini (Apple M4) and on the Intel. Whether it now looks smooth to him.
+The Orbifold showcase is built from this source and builds and loads with these changes, but its published page
+was not rebuilt. The copy of this page in animated-groups-fable (`standalone/classification-of-surfaces`, imported
+27 Nov 12:04) does not have these changes.
+
+### Scrolling forever on the hyperbolic plane (Sat 28 Nov 2026, week 48)
+
+His note, Sat 28 Nov 2026, on https://spacesheep.dev/@yaroslavvb/classification-of-surfaces#sym&k=2323: *"I continue
+scrolling very quickly. It just completely scrolls off and runs out of space and starts rendering empty. I used some
+tricks from the following site to figure out how to make sure I can scroll forever.
+https://spacesheep.dev/@yaroslavvb/two-features-two-handles"*
+
+**Why.** The pane keeps its list of tiles centred on the tile under the middle of the view, so that its view matrix
+never moves the pattern more than a tile. It did that by walking from a tile to the neighbour whose middle is nearer
+the middle of the view. That walk is only sure to arrive when every tile's middle is the same distance from all of its
+edges. `2323`'s tile has six edges, and its middle is 0.48 from four of them and 0.88 and 1.44 from the other two: after
+one fast frame (the longest step a frame can take is 3.3 units) the walk stood still in 2 of 8 directions with the
+middle of the view 3.3 units away. The view then ran on unanchored, its matrix grew like e^distance, and 150 ms into a
+fast scroll it was 17 units out (V[8] = 9 × 10⁶), soon not a number, and the pane was blank: the graphics card's walk
+from the tile reached no pixel. The build of 26 Nov, before the graphics card, did the same, at a moderate speed too.
+
+**What changed.** On the hyperbolic plane `recentre()` now finds the tile under the middle of the view exactly and
+re-anchors on it after every step (`src/sym/anchor.js`: `locateTilePSU`, the straight walk across edges in the Klein
+model, the one the graphics card does for every pixel, here once a frame), as Two features, two handles does. Should
+a view ever stop being a number, the pattern starts over from its first view instead of staying blank. The plane keeps
+its walk (with the fallback of 27 Nov), and the ball needs none.
+
+**Checked.** `test/anchor.test.js`: the old walk stands still on `2323`; 1,500 fast frames in random directions on
+each of 34 hyperbolic signatures (the 14 offered and 20 typed, `2323` among them) keep the middle of the view inside
+its tile, the view's matrix small and the outline where it was. In headless Chrome, a fast scroll on `2323` (150, 20
+and 400 px a wheel event, 3 to 4 s): the largest V[8] is 2.8 (it was 2.5 × 10¹⁶ and then not a number). A fast scroll
+that turns, then four flung drags, on 31 hyperbolic signatures, with the graphics card and without WebGL 2: every view
+a number, the largest V[8] 9.3, the outline back once the coast stops, no error. Every offered signature, drawn tile
+by tile, is the same to the pixel as before; wheel, drag, reset, getView/setView and the page-scroll latch give the
+same numbers.
+
+### The ball on the graphics card, a big disc and a smooth handle (Sat 28 Nov 2026, week 48)
+
+His asks: on the report of the evening before, *"Continue fixing the problems found here"* (the ball still drawn tile by tile,
+the disc over its 5 ms on this Mac's graphics, the Orbifold showcase and the copy in animated-groups-fable not rebuilt); then,
+in the night, *"Change the layout to have the poincare disk more prominent, similar to
+https://spacesheep.dev/@yaroslavvb/two-features-two-handles page, large disk and small orbifold visualization"*, and, on
+`#sym&k=o*632`, *"the handle looks a little angular (attached), improve the rendering so that the curves are smooth"*.
+
+How it was made: in workflows of agents, each in its own copy of this folder, every result re-measured by others. Two agents
+built the ball's card two ways (static meshes; a fold for every pixel), and three judges (measurements, the picture, the code)
+kept the meshes, 2 to 1, with three grafts from the other: lines end where the 2D drawing ends them at the limb, the canvas
+has the 2D canvas's own box, the dashes are cut as the 2D canvas cuts them. Five reviewers (code, picture, speed, WebKit,
+stress) then looked for faults; each fault was put to two skeptics, and the eight that stood were fixed and re-checked.
+
+**What changed.**
+- *The ball on its own card* (`src/sym/gl/sphere-gl.js`, `sphere-mesh.js`): every tile of the finite group as fixed
+  geometry, made once a pattern; each frame is one 3x3 view and a few draws. The commas are triangles; the edges, mirrors and
+  glide axes are lines of constant width on the screen with round joins; a one-time probe makes their antialiasing that of
+  the browser's own 2D canvas. The card is made at the first ball and gives its memory back when no ball is shown. The pane's
+  canvas keeps the outlined tile, the marks, the limb's shading and the rim.
+- *The disc cheaper* (`pattern-gl.js`, changes 6 to 12): each pixel's fold starts from the tile at the middle of its 8 x 8
+  block (*237: 12 steps to 0.4 on average), a grid lists the commas each part of the tile can meet, a program is made for
+  each kind of pattern at rest. Moving frames: 3/4 of the resolution on this Mac, as before (the GPU's timer reads 2 to 3
+  times the real work there, so it no longer decides alone), full resolution on the M4, which no longer sharpens when the
+  hand stops; lower only if frames really come late.
+- *Faults found by the review, fixed:* leaving a disc, or stopping it with a click, while it still moved left its frame
+  loop running every frame; a disc left early still built its program on a hidden canvas; on the ball each corner's mark was
+  drawn several times, turned, like a star or a cog; a straight drag across the ball from outside its rim made the view not a
+  number; on a phone a pinch slid the pattern; moving the window to a screen of another pixel ratio left it blurred; the disc's
+  no-WebGL marks lost their white rim.
+- *The layout* (`src/styles.css`): the pattern a square two thirds of the width, as tall as the window lets it be (448 to 647
+  px across at 1280 x 800, 512 to 693 px from 1440 up); the surface small beside it with its name in a strip of its own above
+  it, the key and the words under it; the examples the whole width below; a phone on its side shows the two side by side.
+- *The handle* (`src/geo/scene.js`, `features.js`): the rings along its centre line are set by the bend (at most 5° from ring
+  to ring: 32 a half on the ball, there were 14), its feet follow the ball (the tube left it at 41°, now 8°), and the two
+  halves share their normals where they meet, so the arch is round and the feet have no ridge. Every zip still only moves
+  vertices.
+- *The commas of the big disc:* their edges were scalloped on this Mac. The bake of each comma's distance field decided
+  inside and outside by counting crossings, which this Mac's GPU got wrong for 15% of the texels at the edge (the M4 for
+  none); the sign now comes from the nearest piece of the outline, the distance from a 16-bit field, and the tail's sharp tip
+  is worked out exactly near it (edge error 0.16 px to 0.02 px).
+
+**Measured** (tools/scroll-check.mjs and friends, headless Chrome, 1280 x 800 @2x):
+
+| | this Mac (Intel UHD 630), before | after | Apple M4, after |
+|---|---|---|---|
+| `*532` (ball) | 43-52 fps, 17-34 late frames a run | 60 fps; GPU 3.4-4.1 ms a frame | 60 fps; GPU 0.2-0.6 ms |
+| the disc, moving frame | 8-12 ms by the timer at 3/4 | 2.2-3.7 ms of real work at 3/4, all 16 signatures | full resolution, 0.9-1.6 ms |
+| JavaScript a frame | 3.4-4.3 ms (ball) | 0.3-0.6 ms | 0.5-1.0 ms |
+
+**Checked:** 138 unit tests; the ball's card against its 2D drawing for 24 signatures at two sizes, three choices and three
+views (no added red at the limb, differences only of antialiasing; the old drawing's own faults, `x` and `*` tilted, the
+empty signature turned away, are right on the card); the plane and the disc unchanged against the published build except
+where the commas' edges were mended; the scroll-forever stress on 31 signatures; WebKit 26.5 on the M5, desktop and iPhone,
+no console message; the layout at eleven sizes from a phone to 2560 x 1440, light and dark, the other four tabs as they were;
+the Orbifold showcase built from the same source.
+**Not tried:** a real Safari, iPhone or trackpad, Firefox, Windows, a 120 Hz screen. On a first visit (shaders not yet cached)
+choosing a disc pattern can stall the card for up to half a second at rest; a gesture begun at that instant waits for it.
+
 ## What is not there
 
 - A join that involves a ball (not two polygons) changes the picture without motion: the two arrows stand out, then the
@@ -388,7 +576,16 @@ headless: a flick coasts and stops, a hand that rests before letting go doesn't 
 
 ## Checked
 
-- `node --test`: 86 tests (the newest five, Sun 22 Nov 2026, for the unused `src/wheel.js`: a trackpad's swipe against a
+- `node --test`: 138 tests (the newest 35, Sat 28 Nov 2026: `test/sphere.test.js`, `hyper-grid.test.js`,
+  `hyper-move-scale.test.js`, `translate.test.js`, `handle-tube.test.js`: the ball's meshes, lines, limb and dashes; the disc's
+  comma grid and scale rule; a slide between opposite points of the sphere; the handle's rings, normals, feet and zips. Before
+  them, 103: the newest four, `test/anchor.test.js`: the view of the hyperbolic plane
+  stays anchored however far it is scrolled; before them, 99: the newest thirteen, Fri 27 Nov 2026, `test/smooth.test.js`: the wheel's filter gives out
+  what it took in, starts and stops gently and halves the unevenness of bursty events; for each of the seventeen
+  plane patterns the two periods span every slide among its tiles, the sheet is told where to lie for 80 random
+  slides and turns each, within its margin, and from 12 random far-off views the list leads back to the tile at the
+  middle; a view and a tile's gluings as the renderer takes them, there and back; the tile a point of the disc is
+  in; a scroll up and back down leaves nothing. Before them, 86: the newest five, Sun 22 Nov 2026, for the unused `src/wheel.js`: a trackpad's swipe against a
   mouse notch, lines, a pinch and modifier keys, and one gesture keeping one kind; before them, 81: the newest of those: the address told to spacesheep's viewer holds only the characters it takes,
   and deleting a star keeps its numbers; before them: a motion put back onto the group keeps the hand it is told, in all three
   geometries; before it: on every example's tile and seven tiles of one's own each glued pair sits on
@@ -465,6 +662,19 @@ headless: a flick coasts and stops, a hand that rests before letting go doesn't 
   WebKit on the M5 (it did not answer over ssh at first that morning, and did twenty minutes later): the page as
   before at both widths, no error; the sync itself was not driven there.
   Not tried on a real phone; no reader other than the author has gone through the Symmetries tab yet.
+  Smooth scrolling (Fri 27 Nov 2026), all in headless Chrome, on the Intel and in the mini's: the numbers in the
+  table of that section; `tools/same-check.mjs` over the 47 offered signatures against the build published on
+  26 Nov (0 pixels differ tile by tile, with and without WebGL 2, and with the first and the second character
+  chosen); `tools/sheet-check.mjs` over the 17 plane patterns at a desk's size and a phone's, six slides each
+  caught in mid-air and then at rest (under 2.5 in mid-air and under 0.15 at rest, where one pixel out of place
+  reads 10.6); on `*2334`, `*632`, `3*3` and `*532`: a wheel of 60 px down and right, a drag of (100, 50), the arrow keys,
+  reset, getView into setView, and the outline back in the pane after four flicks, each the same number as the old
+  build; a wheel right after a page scroll leaves the pattern alone and is not swallowed, and slides it again once
+  the pointer has moved; the reset button and a "try" chip take a real click on the disc, the plane and the ball;
+  the highlights of a chosen star, digit, cross and ring and the note on a glued edge, looked at beside the old
+  build's; at 390 x 844 the card's canvas sits inside the pane's and the page has no sideways scroll; dark mode;
+  without WebGL 2 the disc is drawn on the canvas and a wheel slides it; the card's picture lost, a new signature
+  typed meanwhile, and restored. No error on the page in any of it.
 - A reader who had not written the page went through it from screenshots and the chapter's text: no wrong count,
   symbol or citation; fourteen findings on wording and on the links between the tabs, the wording ones applied
   (which way the arrows run is now always said "round the rim"; the trade of a cross-handle for two crosscaps links
