@@ -45,23 +45,9 @@ h2{font-family:var(--sans);font-weight:600;font-size:21px;line-height:1.25;margi
 p{margin:0 0 13px;text-align:left}
 .indent{text-indent:1.4em}
 .indent.first{text-indent:0}
-.display-eq{text-align:center;margin:14px 0;font-size:16.5px;letter-spacing:.01em;overflow-x:auto}
-.footnote{margin:18px 0 22px;padding-top:10px;border-top:1px solid var(--rule);font-size:14.5px;line-height:1.45;color:var(--ink-2)}
+.book-ref{text-align:center;font-size:14.5px;color:var(--ink-2);margin:0 0 20px}
 
-.fig-wrap{margin:22px 0 26px;text-align:center}
-.fig-cap{font-family:var(--sans);font-size:13.5px;color:var(--muted);margin-top:8px;line-height:1.45}
-
-.fig121{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;max-width:440px;margin:0 auto}
-.perm-card{display:flex;flex-direction:column;align-items:center}
-.perm-card svg{width:106px;height:94px;display:block}
-.perm-lbl{font-family:var(--sans);font-size:13px;color:var(--ink);margin-top:2px;white-space:nowrap}
-
-.triple-fig{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;max-width:680px;margin:0 auto}
-.triple-cell{border:1px solid var(--rule);border-radius:4px;overflow:hidden;background:#f8f6f0}
-.triple-cell svg{display:block;width:100%;height:auto}
-.triple-lbl{font-family:var(--sans);font-size:12.5px;color:var(--ink-2);padding:5px 8px;border-top:1px solid var(--rule);background:var(--paper)}
-
-.note-box{margin:16px 0 22px;padding:12px 15px;background:var(--accent-soft);border-left:3.5px solid var(--accent);border-radius:0 4px 4px 0;font-family:var(--sans);font-size:14px;line-height:1.5;color:var(--ink)}
+.note-box{margin:14px 0 20px;padding:11px 14px;background:var(--accent-soft);border-left:3.5px solid var(--accent);border-radius:0 4px 4px 0;font-family:var(--sans);font-size:13.5px;line-height:1.48;color:var(--ink)}
 .errata-box{margin:20px 0 26px;padding:14px 16px;background:var(--warn-soft);border-left:3.5px solid var(--warn);border-radius:0 4px 4px 0;font-family:var(--sans);font-size:14px;line-height:1.48}
 .errata-box h3{margin:0 0 8px;font-size:15px;color:var(--warn)}
 .errata-box ul{margin:0;padding-left:1.25em}
@@ -115,8 +101,6 @@ table.t121 tr.hidden{display:none}
   .wrap{padding:14px 10px 60px}
   .sheet{padding:24px 16px 32px}
   body{font-size:15.5px}
-  .fig121{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .triple-fig{grid-template-columns:1fr;max-width:260px}
   table.t121{font-size:14px}
   table.t121 th,table.t121 td{padding:5px 7px}
 }
@@ -143,45 +127,14 @@ table.t121 tr.hidden{display:none}
   <h1 class="chapter-title">Threefold Colorings of Plane Patterns</h1>
 </header>
 
-<section data-ss-id="section-intro">
-  <p class="indent first">What <em>is</em> a &ldquo;color&rdquo;? Although &ldquo;color-symmetry&rdquo; is the standard term for this subject, the number of colors a pattern has is a rather indefinite concept. The problem arises particularly when there are three or more colors, although really it&rsquo;s already happened in the two color case.</p>
-  <p class="indent">Let&rsquo;s look again at Escher&rsquo;s <em>Symmetry Work 67</em> of horses and their riders. In Chapter 11, we described this as a pattern that has two colors, brown and yellow. But it has several shades of brown and several of yellow, and the exact number of colors is rather indefinite&mdash;we might even think it infinite if we regard the colors as continuously variable. So, it isn&rsquo;t really a &ldquo;two-color pattern,&rdquo; which is why we deliberately used the term &ldquo;twofold color symmetry&rdquo; where other authors might say &ldquo;two-color symmetry.&rdquo;</p>
-  <p class="indent">However, you know what they mean by calling it a two-color pattern: there is a clear distinction between &ldquo;brownish&rdquo; regions and &ldquo;yellowish&rdquo; regions even though each involves several distinct shades. Lots of patterns (for example, Escher&rsquo;s <em>Symmetry Work 72</em> with sailboats and rainbow-colored fish) have many colors, but their symmetries never change the colors. So, from our point of view, the colors are irrelevant, and they are &ldquo;onefold&rdquo; colorings. In general, an <em>n</em>-fold coloring is one in which there are regions of <em>n</em> distinct &ldquo;colors&rdquo; (which need not in fact be single colors) that has symmetries that take any one of the <em>n</em> &ldquo;colors&rdquo; to any other one. (Mathematicians express this by saying that the symmetries are transitive on the colors.) These &ldquo;colors&rdquo; need not cover the whole pattern; for instance, they might be separated by black lines or white space (to be regarded as &ldquo;uncolored&rdquo;), and we can even allow the &ldquo;colors&rdquo; to overlap.</p>
-  <p class="footnote" data-ss-id="footnote-escher-70"><strong>(p. 153 footnote)</strong> Escher&rsquo;s <em>Symmetry Work 70</em> is a threefold coloring of type <span class="sym">632<sup>3</sup>/632/333</span>, which we abbreviate <span class="sym">632//333</span> &rarr; <a href="https://bulatov.org/symmetry/wp/632/3/632-632-3/index.html" target="_blank" rel="noopener"><code>632/632[3]</code> on bulatov.org/symmetry</a>.</p>
-</section>
-
-<section data-ss-id="section-look">
-  <h2>A Look at Threefold Colorings</h2>
-  <p class="indent first">Having found all the twofold coloring types in the plane, we might move on to describe the threefold ones. It is only slightly more difficult to describe the <em>p</em>-fold types for arbitrary primes <em>p</em>, so in the next chapter we will do that as well. We work with three arbitrary colors <em>A</em>, <em>B</em>, and <em>C</em>&mdash;say Apple green, Banana yellow, and Cherry red.</p>
-  <p class="indent">In this case, each symmetry achieves a permutation of the three colors, as in Figure 12.1. Therefore, the coloring type is determined by a homomorphism from <strong>G</strong> onto some subgroup of the group</p>
-  <div class="display-eq"><strong>S</strong>[3] = { 1, (<em>A</em>)(<em>BC</em>), (<em>B</em>)(<em>AC</em>), (<em>C</em>)(<em>AB</em>), (<em>ABC</em>), (<em>CBA</em>) }</div>
-  <p>of all permutations of the three colors.</p>
-  <p class="indent">Moreover, since our term &ldquo;threefold coloring&rdquo; applies only to the &ldquo;transitive&rdquo; cases when there are symmetries that take any one color to any other color, the subgroup can only be <strong>S</strong>[3] itself or its cyclic subgroup</p>
-  <div class="display-eq"><strong>C</strong>[3] = { 1, (<em>ABC</em>), (<em>CBA</em>) }</div>
-  <p>(because these are the only transitive subgroups of <strong>S</strong>[3]).</p>
-  <p class="indent">In Chapter 11 there were two groups: the full group <strong>G</strong> of all symmetries and the kernel <strong>K</strong> containing just the symmetries that fix each color. Now there is a third group <strong>H</strong>, consisting of the symmetries that fix any one chosen color. This group is called the <em>stabilizer</em> of that color. (Actually, there are three stabilizer groups, one for each color, but they are all abstractly equivalent&mdash;indeed <em>conjugate</em> in the group-theoretical sense.)</p>
-
-  <figure class="fig-wrap" data-ss-id="fig-12-1">
-    <div class="fig121" id="fig121-grid"></div>
-    <figcaption class="fig-cap">Figure 12.1. Threefold coloring types: permutations of Apple green (<em>A</em>), Banana yellow (<em>B</em>), and Cherry red (<em>C</em>).</figcaption>
-  </figure>
-
-  <figure class="fig-wrap" data-ss-id="fig-s333">
-    <div class="triple-fig" id="fig-s333-panels"></div>
-    <figcaption class="fig-cap">Type <span class="sym">*333<sup>3</sup>/3*3/333</span> (<span class="sym">*333//333</span>): <em>Left</em>, uncolored <strong>G = *333</strong> (full mirror web); <em>Middle</em>, <strong>H = 3*3</strong> fixing color <em>C</em> (one mirror family); <em>Right</em>, <strong>K = 333</strong> fixing all three colors &rarr; <a href="https://bulatov.org/symmetry/wp/s333/3/s333-3s3-3-1/index.html" target="_blank" rel="noopener"><code>*333/3*3[3]#1</code> on bulatov.org/symmetry</a>.</figcaption>
-  </figure>
-
-  <p class="indent first">The right-hand figure above is a coloring of a pattern of type <strong>*333</strong>. On the left, we ignore the three colors: the group <strong>G</strong> has signature <strong>*333</strong>. In the middle, we consider the group <strong>H</strong> of symmetries that fix color <em>C</em>: it has signature <strong>3*3</strong>. Finally, at right, the signature of the group <strong>K</strong> of symmetries that fix all three colors is <strong>333</strong>.</p>
-  <p class="indent">The signatures of these groups usually specify the color type, which we therefore call <strong>G<sup>3</sup>/H/K</strong>. We simplify this to <strong>G<sup>3</sup>/K</strong> when <strong>H = K</strong> and to <strong>G<sup>3</sup>//K</strong> otherwise, since we don&rsquo;t usually need to specify <strong>H</strong>. For <em>p</em>-fold colorings, we use similar notations, <strong>G<sup><em>p</em></sup>/H/K</strong>, <strong>G<sup><em>p</em></sup>/K</strong>, and <strong>G<sup><em>p</em></sup>//K</strong>, and allow ourselves to omit the number <em>p</em> when it is understood.</p>
-
-  <div class="note-box" data-ss-id="note-bulatov-bridge">
-    <strong>Mapping to bulatov.org/symmetry:</strong> Conway&ndash;Burgiel&ndash;Goodman-Strauss name the <em>kernel</em> after the slash (<code>G/K</code> or <code>G//K</code>) and collapse entries under <code>Aut(G)</code> (<strong>23</strong> types). Vladimir Bulatov&rsquo;s <a href="https://bulatov.org/symmetry/wp/colors/3/index.html" target="_blank" rel="noopener">Color Groups Catalog</a> names the <em>stabilizer</em> <code>G/H[3]</code> and separates conjugacy classes inside a fixed uncolored <code>G</code> (<code>#1, #2, &hellip;</code> under <code>Inn(G)</code>), giving <strong>36</strong> pages linked row by row below.
-  </div>
-</section>
+<p class="book-ref" data-ss-id="book-reference">After J.&thinsp;H. Conway, H. Burgiel &amp; C. Goodman-Strauss, <em>The Symmetries of Things</em> (A K Peters, 2008), Chapter 12, pp.&nbsp;153&ndash;156 (Table 12.1, p.&nbsp;156). Notation: <span class="sym">G<sup>3</sup>/H/K</span> (abbreviated <span class="sym">G/K</span> when <strong>H = K</strong>, <span class="sym">G//K</span> otherwise).</p>
 
 <section data-ss-id="section-table">
   <h2>Complete List for Plane Patterns</h2>
   <p class="indent first">Table 12.1 lists all of the threefold colorings for plane patterns. We use <strong>1</strong> for (<em>A</em>)(<em>B</em>)(<em>C</em>), the identity permutation; <strong>2</strong> for any of (<em>A</em>)(<em>BC</em>), (<em>B</em>)(<em>CA</em>), or (<em>C</em>)(<em>AB</em>), the permutations of order 2; and <strong>3</strong> for (<em>ABC</em>) or (<em>CBA</em>), those of order 3.</p>
+  <div class="note-box" data-ss-id="note-bulatov-bridge">
+    <strong>Mapping to bulatov.org/symmetry:</strong> Conway writes the <em>kernel</em> after the slash (<code>G/K</code> or <code>G//K</code>, <strong>23</strong> <code>Aut(G)</code> types). Vladimir Bulatov&rsquo;s <a href="https://bulatov.org/symmetry/wp/colors/3/index.html" target="_blank" rel="noopener">Color Groups Catalog</a> writes the <em>stabilizer</em> <code>G/H[3]</code> and separates conjugacy classes inside a fixed uncolored <code>G</code> (<code>#1, #2, &hellip;</code> under <code>Inn(G)</code>), giving <strong>36</strong> pages linked row by row below.
+  </div>
 
   <div class="controls" data-ss-react="off">
     <div class="seg" role="group" aria-label="Table edition">
@@ -441,128 +394,6 @@ table.t121 tr.hidden{display:none}
 
   // Clean up tooltip text for row 13 (22*//xx)
   ROWS[12].typeErr = 'Printed 22*//○. With α, β ↦ (BC) and P ↦ (AC), the translation-glide lattice retains a glide subgroup (K = ××, pg), not ○.';
-
-  // Build Figure 12.1 SVG grid
-  const f121 = document.getElementById('fig121-grid');
-  const POS = { C: [53, 21], B: [23, 73], A: [83, 73] };
-  const COL = { A: '#6f8e56', B: '#b99335', C: '#9e4234' };
-  const PERMS = [
-    { lbl: '1 = (A)(B)(C)', arcs: [] },
-    { lbl: '(A B C)', arcs: [
-      { d: 'M 70,76 Q 53,86 36,76', head: 'arr-cw-ab' },
-      { d: 'M 25,59 Q 29,40 43,27', head: 'arr-cw-bc' },
-      { d: 'M 63,27 Q 77,40 81,59', head: 'arr-cw-ca' }
-    ]},
-    { lbl: '(A C B)', arcs: [
-      { d: 'M 36,76 Q 53,86 70,76', head: 'arr-ccw-ba' },
-      { d: 'M 81,59 Q 77,40 63,27', head: 'arr-ccw-ac' },
-      { d: 'M 43,27 Q 29,40 25,59', head: 'arr-ccw-cb' }
-    ]},
-    { lbl: '(A)(B C)', arcs: [{ d: 'M 24,58 Q 28,39 42,27', dbl: true }] },
-    { lbl: '(B)(C A)', arcs: [{ d: 'M 64,27 Q 78,39 82,58', dbl: true }] },
-    { lbl: '(C)(B A)', arcs: [{ d: 'M 38,76 Q 53,86 68,76', dbl: true }] }
-  ];
-  const NS = 'http://www.w3.org/2000/svg';
-  const sEl = (tag, attrs) => {
-    const e = document.createElementNS(NS, tag);
-    for (const k in attrs) e.setAttribute(k, attrs[k]);
-    return e;
-  };
-  PERMS.forEach((p, idx) => {
-    const card = document.createElement('div');
-    card.className = 'perm-card';
-    const svg = sEl('svg', { viewBox: '0 0 106 94', role: 'img', 'aria-label': p.lbl });
-    const defs = sEl('defs', {});
-    const mk = sEl('marker', { id: 'm-' + idx, viewBox: '0 0 10 10', refX: '7', refY: '5', markerWidth: '5.5', markerHeight: '5.5', orient: 'auto-start-reverse' });
-    mk.appendChild(sEl('path', { d: 'M 1 2 L 8 5 L 1 8 z', fill: '#7a756c' }));
-    defs.appendChild(mk);
-    svg.appendChild(defs);
-    p.arcs.forEach((a) => {
-      const pa = sEl('path', {
-        d: a.d, fill: 'none', stroke: '#7a756c', 'stroke-width': '2',
-        'stroke-linecap': 'round', 'marker-end': 'url(#m-' + idx + ')'
-      });
-      if (a.dbl) pa.setAttribute('marker-start', 'url(#m-' + idx + ')');
-      svg.appendChild(pa);
-    });
-    Object.entries(POS).forEach(([ch, [cx, cy]]) => {
-      svg.appendChild(sEl('circle', { cx, cy, r: '11.5', fill: COL[ch] }));
-      const tx = sEl('text', {
-        x: cx, y: cy + 4, 'text-anchor': 'middle', fill: '#ffffff',
-        'font-family': 'Avenir Next, Gill Sans, sans-serif', 'font-size': '12', 'font-weight': '600'
-      });
-      tx.textContent = ch;
-      svg.appendChild(tx);
-    });
-    const lbl = document.createElement('div');
-    lbl.className = 'perm-lbl';
-    lbl.textContent = p.lbl;
-    card.append(svg, lbl);
-    f121.appendChild(card);
-  });
-
-  // Build schematic *333 / 3*3 / 333 triple panel
-  const s333Wrap = document.getElementById('fig-s333-panels');
-  const PANELS = [
-    { label: 'G = *333 (uncolored)', mode: 'G' },
-    { label: 'H = 3*3 (fixes color C)', mode: 'H' },
-    { label: 'K = 333 (fixes all colors)', mode: 'K' }
-  ];
-  PANELS.forEach((pn) => {
-    const cell = document.createElement('div');
-    cell.className = 'triple-cell';
-    const svg = sEl('svg', { viewBox: '0 0 180 180', role: 'img', 'aria-label': pn.label });
-    svg.appendChild(sEl('rect', { x: 0, y: 0, width: 180, height: 180, fill: '#f8f6f0' }));
-    // Triangular lattice of 3-fold centers with 3 colored/uncolored arcs around each center
-    const cols = ['#6f8e56', '#b99335', '#9e4234']; // A, B, C
-    const R = 48;
-    const dy = R * Math.sqrt(3) / 2;
-    for (let row = -1; row <= 4; row++) {
-      for (let col = -1; col <= 4; col++) {
-        const cx = col * R + (row % 2 ? R / 2 : 0);
-        const cy = row * dy;
-        const cShift = ((col + row) % 3 + 3) % 3;
-        for (let k = 0; k < 3; k++) {
-          const ang = (k * 120 - 90) * Math.PI / 180;
-          const x1 = cx + 10 * Math.cos(ang), y1 = cy + 10 * Math.sin(ang);
-          const x2 = cx + 18 * Math.cos(ang + 0.5), y2 = cy + 18 * Math.sin(ang + 0.5);
-          const fill = pn.mode === 'G' ? '#8b967d' : cols[(k + cShift) % 3];
-          svg.appendChild(sEl('path', {
-            d: `M ${x1.toFixed(1)},${y1.toFixed(1)} Q ${(cx + 22 * Math.cos(ang + 0.25)).toFixed(1)},${(cy + 22 * Math.sin(ang + 0.25)).toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`,
-            fill: 'none', stroke: fill, 'stroke-width': '4.2', 'stroke-linecap': 'round'
-          }));
-          svg.appendChild(sEl('path', {
-            d: `M ${x1.toFixed(1)},${y1.toFixed(1)} Q ${(cx + 22 * Math.cos(ang - 0.25)).toFixed(1)},${(cy + 22 * Math.sin(ang - 0.25)).toFixed(1)} ${(cx + 18 * Math.cos(ang - 0.5)).toFixed(1)},${(cy + 18 * Math.sin(ang - 0.5)).toFixed(1)}`,
-            fill: 'none', stroke: fill, 'stroke-width': '4.2', 'stroke-linecap': 'round'
-          }));
-        }
-        if (pn.mode === 'K' || (pn.mode === 'H' && cShift === 0)) {
-          svg.appendChild(sEl('circle', { cx: cx.toFixed(1), cy: cy.toFixed(1), r: '2.7', fill: '#3585b8' }));
-        }
-      }
-    }
-    if (pn.mode === 'G') {
-      // Three mirror families
-      for (let i = -2; i <= 5; i++) {
-        const y = i * dy;
-        svg.appendChild(sEl('line', { x1: 0, y1: y.toFixed(1), x2: 180, y2: y.toFixed(1), stroke: '#a53a2a', 'stroke-width': '1.2', opacity: '0.85' }));
-        const x = i * R;
-        svg.appendChild(sEl('line', { x1: x.toFixed(1), y1: 0, x2: (x + 180 / Math.sqrt(3)).toFixed(1), y2: 180, stroke: '#a53a2a', 'stroke-width': '1.2', opacity: '0.85' }));
-        svg.appendChild(sEl('line', { x1: x.toFixed(1), y1: 0, x2: (x - 180 / Math.sqrt(3)).toFixed(1), y2: 180, stroke: '#a53a2a', 'stroke-width': '1.2', opacity: '0.85' }));
-      }
-    } else if (pn.mode === 'H') {
-      // Single mirror family fixing color C
-      for (let i = 0; i <= 4; i++) {
-        const x = i * R;
-        svg.appendChild(sEl('line', { x1: (x - 20).toFixed(1), y1: 0, x2: (x + 84).toFixed(1), y2: 180, stroke: '#a53a2a', 'stroke-width': '1.5' }));
-      }
-    }
-    const lbl = document.createElement('div');
-    lbl.className = 'triple-lbl';
-    lbl.textContent = pn.label;
-    cell.append(svg, lbl);
-    s333Wrap.appendChild(cell);
-  });
 
   // Render Table 12.1
   const tbody = document.getElementById('t121-body');
