@@ -23,9 +23,11 @@
   #torus:active { cursor: grabbing; }
   .ctl { display: flex; align-items: center; gap: 14px; margin: 14px 0 6px; }
   .ctl label { font-weight: 600; }
+  #play { width: 44px; height: 44px; flex: none; border: 1px solid var(--hairline); border-radius: 22px; background: #fff; color: var(--accent); font-size: 17px; line-height: 1; cursor: pointer; padding: 0; }
+  #play:hover { background: #f4f8f7; }
   .ctl output { min-width: 3.2em; font-variant-numeric: tabular-nums; color: var(--muted); }
   input[type=range] { flex: 1; height: 44px; margin: 0; accent-color: var(--accent); }
-  .ticks { display: flex; justify-content: space-between; color: var(--muted); font-size: 14px; margin: -8px 0 10px; padding: 0 calc(3.2em + 14px) 0 58px; }
+  .ticks { display: flex; justify-content: space-between; color: var(--muted); font-size: 14px; margin: -8px 0 10px; padding: 0 calc(3.2em + 14px) 0 116px; }
   p.key { margin: 0; color: var(--muted); font-size: 16px; max-width: 70ch; }
   .sw { display: inline-block; width: 18px; height: 4px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
   @media (max-width: 720px) { .panes { grid-template-columns: 1fr; } }
@@ -39,6 +41,7 @@
     <div class="pane"><canvas id="torus" role="img" aria-label="The same pattern on a torus; drag to turn it"></canvas></div>
   </div>
   <div class="ctl">
+    <button id="play" type="button" aria-label="Play">▶</button>
     <label for="t">Twist</label>
     <input id="t" type="range" min="0" max="1" step="0.005" value="0.25">
     <output id="tv" for="t">0.25</output>
@@ -46,9 +49,10 @@
   <div class="ticks"><span>0 · square</span><span>½</span><span>1 · square again</span></div>
   <p class="key">
     <span class="sw" style="background:var(--blue)"></span>the loop the torus is cut along ·
-    <span class="sw" style="background:var(--amber)"></span>the tile’s other edge.
-    Turn one end of the cut tube by the twist and glue it back: each row of the pattern slides along the row below,
-    and a stripe followed once round the torus comes back that far from where it left.
+    <span class="sw" style="background:var(--amber)"></span>the tile’s other edge ·
+    <span class="sw" style="background:#1a1a1f"></span>the plumb line, square to the loop ·
+    <span class="sw" style="background:#7A5CC7"></span>the twist: how far along the loop the plumb line lands from the lattice point.
+    The stripes follow the tile’s edge, so on the torus they stay put while the plumb line winds round the tube.
   </p>
 </main>
 <script>
@@ -58,7 +62,7 @@
   const N = 6;
   const LIGHT = [240, 249, 247], DARK = [98, 180, 168];            // the paper's teal, light to dark
   const tone = (j) => { const k = j / (N - 1); return 'rgb(' + LIGHT.map((c, i) => Math.round(c + k * (DARK[i] - c))).join(',') + ')'; };
-  const RULE = 'rgba(40,110,102,0.45)', BLUE = '#0072B2', AMBER = '#E69F00', INK = '#1a1a1f', COMMA = 'rgba(42,74,72,0.62)';
+  const PURPLE = '#7A5CC7', RULE = 'rgba(40,110,102,0.45)', BLUE = '#0072B2', AMBER = '#E69F00', INK = '#1a1a1f', COMMA = 'rgba(42,74,72,0.62)';
   const COMMA_R = 0.26, COMMA_TURN = -0.6;
   // the Classification page's big comma (sym/motifs.js strokeComma), fitted into the unit disc
   const comma = (() => {
@@ -95,17 +99,16 @@
     const hx = W / 2 / sc, hy = H / 2 / sc;
     pc.setTransform(1, 0, 0, 1, 0, 0); pc.fillStyle = '#fff'; pc.fillRect(0, 0, W, H);
     const k0 = Math.floor(VIEW.cy - hy), k1 = Math.floor(VIEW.cy + hy);
-    for (let k = k0; k <= k1; k++) {
-      const s = k * t, m0 = Math.floor(VIEW.cx - hx - s) - 1, m1 = Math.ceil(VIEW.cx + hx - s);
-      for (let m = m0; m <= m1; m++) {
-        for (let j = 0; j < N; j++) {
-          const a = to(m + s + j / N, k + 1), b = to(m + s + (j + 1) / N, k);
-          pc.fillStyle = tone(j); pc.fillRect(a[0], a[1], b[0] - a[0] + 0.6, b[1] - a[1]);
-          pc.fillStyle = RULE; pc.fillRect(a[0] - 0.5 * dpr, a[1], dpr, b[1] - a[1]);
-        }
-        fillComma(pc, to, m + s + 0.5, k + 0.5, COMMA_R, COMMA_R);
-      }
+    // the stripes run along the lattice's second edge (t, 1): drawn upright in the sheared frame (x + t y, y)
+    pc.setTransform(sc, 0, sc * t, -sc, W / 2 - VIEW.cx * sc, H / 2 + VIEW.cy * sc);
+    const y0 = VIEW.cy - hy - 0.1, y1 = VIEW.cy + hy + 0.1, lean = Math.abs(t) * (hy + 1);
+    for (let m = Math.floor(VIEW.cx - hx - lean) - 1; m <= Math.ceil(VIEW.cx + hx + lean); m++) for (let j = 0; j < N; j++) {
+      pc.fillStyle = tone(j); pc.fillRect(m + j / N, y0, 1 / N + 0.003, y1 - y0);
+      pc.fillStyle = RULE; pc.fillRect(m + j / N - 0.003, y0, 0.006, y1 - y0);
     }
+    pc.setTransform(1, 0, 0, 1, 0, 0);
+    // one comma in the middle of every tile: never sheared, only carried
+    for (let k = k0; k <= k1; k++) { const s = (k + 0.5) * t; for (let m = Math.floor(VIEW.cx - hx - s) - 1; m <= Math.ceil(VIEW.cx + hx - s); m++) fillComma(pc, to, m + s + 0.5, k + 0.5, COMMA_R, COMMA_R); }
     // where the rows meet
     pc.strokeStyle = 'rgba(255,255,255,0.95)'; pc.lineWidth = 1.5 * dpr;
     for (let k = k0; k <= k1 + 1; k++) { const y = to(0, k)[1]; pc.beginPath(); pc.moveTo(0, y); pc.lineTo(W, y); pc.stroke(); }
@@ -125,33 +128,44 @@
       }
     };
     edge(O, B, AMBER, 2); edge(A, C, AMBER, 2); edge(O, A, BLUE, 1); edge(B, C, BLUE, 1);
+    // the plumb line from a lattice point, square to the loop, and how far along the loop it lands from the next
+    // lattice point: the twist
+    const line = (p, q, col, wd) => { const a = to(p[0], p[1]), b = to(q[0], q[1]); pc.strokeStyle = col; pc.lineWidth = wd * dpr; pc.lineCap = 'round'; pc.beginPath(); pc.moveTo(a[0], a[1]); pc.lineTo(b[0], b[1]); pc.stroke(); };
+    line([0, 1], B, PURPLE, 7); line(O, [0, 1], INK, 2.6);
+    { const q = to(0, 1); pc.fillStyle = '#fff'; pc.strokeStyle = INK; pc.lineWidth = 2.2 * dpr; pc.beginPath(); pc.arc(q[0], q[1], 4.2 * dpr, 0, 7); pc.fill(); pc.stroke(); }
     for (const p of [O, A, B, C]) { const q = to(p[0], p[1]); pc.fillStyle = INK; pc.beginPath(); pc.arc(q[0], q[1], 4.2 * dpr, 0, 7); pc.fill(); }
   }
 
   // ---- right: the torus. Its chart: v the long way round (across a row), u round the tube (along the loop). The row
   // is laid on it with the twist spread evenly along the tube: the plane's (x, y) sits at u = x - t y, v = y. The comma
   // is not sheared, only carried.
-  const RT = 1, rt = 0.42, TS = 1024, U0 = 0.42;
+  const RT = 1, rt = 0.42, TS = 1024, U0 = 0.14;
   const tex = document.createElement('canvas'); tex.width = tex.height = TS;
   const tc = tex.getContext('2d');
   function drawTexture() {
-    tc.setTransform(1, 0, 0, 1, 0, 0);
-    tc.setTransform(TS, 0, -t * TS, TS, 0, 0);                        // (x, y) of the row -> (u, v) pixels
-    for (let m = -1; m <= 2; m++) for (let j = 0; j < N; j++) { tc.fillStyle = tone(j); tc.fillRect(m + j / N, 0, 1 / N + 0.002, 1); tc.fillStyle = RULE; tc.fillRect(m + j / N - 0.002, 0, 0.004, 1); }
+    tc.setTransform(TS, 0, 0, TS, 0, 0);                              // (u, v) -> pixels
+    for (let j = 0; j < N; j++) { tc.fillStyle = tone(j); tc.fillRect(j / N, 0, 1 / N + 0.002, 1); }
+    tc.fillStyle = RULE; for (let j = 1; j < N; j++) tc.fillRect(j / N - 0.002, 0, 0.004, 1);
     tc.setTransform(1, 0, 0, 1, 0, 0);
     const to = (u, v) => [u * TS, v * TS];
-    const sv = COMMA_R * (rt / RT);                                    // the tube is that much shorter round than the torus is long
-    for (let m = -1; m <= 1; m++) fillComma(tc, to, 0.5 - t / 2 + m, 0.5, COMMA_R, sv);
-    const du = 0.0075, dv = du * (rt / RT);
+    const du = 0.0075, dv = du * (rt / RT);                            // the tube is that much shorter round than the torus is long
+    fillComma(tc, to, 0.5, 0.5, COMMA_R, COMMA_R * (rt / RT));
     tc.fillStyle = AMBER; tc.fillRect(0, 0, du * TS, TS); tc.fillRect(TS - du * TS, 0, du * TS, TS);       // the tile's other edge: u = 0
-    tc.fillStyle = BLUE; tc.fillRect(0, 0, TS, dv * TS); tc.fillRect(0, TS - dv * TS, TS, dv * TS);         // the cut: v = 0
-    tc.fillStyle = INK;
-    for (const [cu, cv] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { tc.beginPath(); tc.ellipse(cu * TS, cv * TS, 2.6 * du * TS, 2.6 * dv * TS, 0, 0, 7); tc.fill(); }
+    tc.fillStyle = BLUE; tc.fillRect(0, 0, TS, dv * TS); tc.fillRect(0, TS - dv * TS, TS, dv * TS);         // the loop: v = 0
+    // the twist: along the loop from where the plumb line lands (u = -t) to the lattice point (u = 0)
+    tc.fillStyle = PURPLE;
+    for (const m of [0, 1]) { tc.fillRect((m - t) * TS, 0, t * TS, 2.1 * dv * TS); tc.fillRect((m - t) * TS, TS - 2.1 * dv * TS, t * TS, 2.1 * dv * TS); }
+    // the plumb line: u = -t v
+    tc.strokeStyle = INK; tc.lineWidth = 0.9 * du * TS; tc.lineCap = 'butt';
+    for (let m = 0; m <= 2; m++) { tc.beginPath(); tc.moveTo(m * TS, 0); tc.lineTo((m - t) * TS, TS); tc.stroke(); }
+    const dot = (cu, cv, fill) => { tc.beginPath(); tc.ellipse(cu * TS, cv * TS, 2.4 * du * TS, 2.4 * dv * TS, 0, 0, 7); tc.fillStyle = fill; tc.fill(); if (fill !== INK) { tc.strokeStyle = INK; tc.lineWidth = 0.5 * du * TS; tc.stroke(); } };
+    for (const m of [0, 1]) for (const cv of [0, 1]) dot(m - t, cv, '#fff');
+    for (const m of [0, 1]) for (const cv of [0, 1]) dot(m, cv, INK);
   }
 
   const torus = document.getElementById('torus');
   const gl = torus.getContext('webgl', { antialias: true, alpha: false });
-  const view = { az: -128, el: 50 };
+  const view = { az: -70, el: 46 };
   let glTex = null, prog = null, count = 0;
   if (gl) {
     const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
@@ -173,7 +187,7 @@
     const nu = 72, nv = 160, P = [], Nn = [], UV = [], I = [];
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
       const u = i / nu, v = j / nv, th = 2 * Math.PI * (u - U0), ph = 2 * Math.PI * v;
-      // u = U0 is the outer equator, so the comma (at u = 1/2 - t/2) rides the tube's top and outer side; u runs so that (u, v, outward) is right-handed: the print keeps its hand seen from outside
+      // u = U0 is the outer equator, so the lattice point (u = 0) rides the tube's top and outer side; u runs so that (u, v, outward) is right-handed: the print keeps its hand seen from outside
       const nx = Math.cos(th) * Math.cos(ph), ny = Math.cos(th) * Math.sin(ph), nz = -Math.sin(th);
       P.push(RT * Math.cos(ph) + rt * nx, RT * Math.sin(ph) + rt * ny, rt * nz); Nn.push(nx, ny, nz); UV.push(u, v);
     }
@@ -214,18 +228,37 @@
 
   // ---- the one control
   const slider = document.getElementById('t'), out = document.getElementById('tv');
-  function set(v, fromSlider) {
+  let hashTimer = 0;
+  function set(v, fromSlider, quiet) {
     t = Math.max(0, Math.min(1, v));
     if (!fromSlider) slider.value = String(t);
     out.textContent = t.toFixed(2);
     drawPlane(); uploadTexture(); drawTorus();
-    try { history.replaceState(null, '', '#t=' + (+t.toFixed(3))); } catch (_) { /* a sandboxed frame */ }
+    clearTimeout(hashTimer);   // the address follows once the twist rests (browsers ration replaceState)
+    hashTimer = setTimeout(() => { try { history.replaceState(null, '', '#t=' + (+t.toFixed(3))); } catch (_) { /* a sandboxed frame */ } }, quiet ? 400 : 120);
   }
-  slider.addEventListener('input', () => set(+slider.value, true));
+  // Play: the twist runs from 0 to 1 and back, 9 seconds each way
+  const playBtn = document.getElementById('play');
+  let playing = null;
+  function stop() { if (playing) cancelAnimationFrame(playing.id); playing = null; playBtn.textContent = '▶'; playBtn.setAttribute('aria-label', 'Play'); }
+  function play() {
+    playing = { id: 0, dir: t >= 1 ? -1 : 1, last: performance.now() };
+    playBtn.textContent = '❚❚'; playBtn.setAttribute('aria-label', 'Pause');
+    const tick = (now) => {
+      if (!playing) return;
+      let v = t + playing.dir * Math.min(0.1, (now - playing.last) / 1000) / 9; playing.last = now;
+      if (v >= 1) { v = 1; playing.dir = -1; } else if (v <= 0) { v = 0; playing.dir = 1; }
+      set(v, false, true); playing.id = requestAnimationFrame(tick);
+    };
+    playing.id = requestAnimationFrame(tick);
+  }
+  playBtn.addEventListener('click', () => (playing ? stop() : play()));
+  slider.addEventListener('pointerdown', stop);
+  slider.addEventListener('input', () => { stop(); set(+slider.value, true); });
   const fromHash = () => { const m = /(?:^|[#&])t=(-?[\d.]+)/.exec(location.hash); return m && isFinite(+m[1]) ? +m[1] : null; };
   window.addEventListener('hashchange', () => { const v = fromHash(); if (v != null && Math.abs(v - t) > 1e-6) set(v); });
   new ResizeObserver(() => { drawPlane(); drawTorus(); }).observe(plane);
-  window.__twist = { set, get t() { return t; }, view, draw: drawTorus };
+  window.__twist = { set, get t() { return t; }, view, draw: drawTorus, play, stop };
   set(fromHash() ?? 0.25);
 })();
 </script>
