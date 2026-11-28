@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The twist of o</title>
+<style>
+  :root {
+    --ink: #1a1a1f; --muted: #52514a; --hairline: #e5e5ea; --ground: #ffffff;
+    --blue: #0072B2; --amber: #E69F00; --accent: #0f766e;
+    --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { background: var(--ground); color-scheme: light; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; font: 17px/1.45 var(--font); color: var(--ink); background: var(--ground); }
+  main { max-width: 1100px; margin: 0 auto; padding: 18px 16px 28px; }
+  h1 { font-size: clamp(22px, 3.2vw, 30px); font-weight: 650; margin: 0 0 12px; letter-spacing: -0.01em; }
+  h1 .o { color: var(--blue); }
+  .panes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .pane { position: relative; aspect-ratio: 1; border: 1px solid var(--hairline); border-radius: 10px; overflow: hidden; background: #fff; }
+  .pane canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #torus { touch-action: none; cursor: grab; }
+  #torus:active { cursor: grabbing; }
+  .ctl { display: flex; align-items: center; gap: 14px; margin: 14px 0 6px; }
+  .ctl label { font-weight: 600; }
+  .ctl output { min-width: 3.2em; font-variant-numeric: tabular-nums; color: var(--muted); }
+  input[type=range] { flex: 1; height: 44px; margin: 0; accent-color: var(--accent); }
+  .ticks { display: flex; justify-content: space-between; color: var(--muted); font-size: 14px; margin: -8px 0 10px; padding: 0 calc(3.2em + 14px) 0 58px; }
+  p.key { margin: 0; color: var(--muted); font-size: 16px; max-width: 70ch; }
+  .sw { display: inline-block; width: 18px; height: 4px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+  @media (max-width: 720px) { .panes { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>The twist of <span class="o">o</span></h1>
+  <div class="panes">
+    <div class="pane"><canvas id="plane" role="img" aria-label="The pattern in the plane: rows of striped tiles, each row slid along the one below by the twist"></canvas></div>
+    <div class="pane"><canvas id="torus" role="img" aria-label="The same pattern on a torus; drag to turn it"></canvas></div>
+  </div>
+  <div class="ctl">
+    <label for="t">Twist</label>
+    <input id="t" type="range" min="0" max="1" step="0.005" value="0.25">
+    <output id="tv" for="t">0.25</output>
+  </div>
+  <div class="ticks"><span>0 · square</span><span>½</span><span>1 · square again</span></div>
+  <p class="key">
+    <span class="sw" style="background:var(--blue)"></span>the loop the torus is cut along ·
+    <span class="sw" style="background:var(--amber)"></span>the tile’s other edge.
+    Turn one end of the cut tube by the twist and glue it back: each row of the pattern slides along the row below,
+    and a stripe followed once round the torus comes back that far from where it left.
+  </p>
+</main>
+<script>
+(() => {
+  'use strict';
+  // ---- the print of one row (an annulus, period 1 along the loop): N stripes in a ramp of the paper's teal, one comma
+  const N = 6;
+  const LIGHT = [240, 249, 247], DARK = [98, 180, 168];            // the paper's teal, light to dark
+  const tone = (j) => { const k = j / (N - 1); return 'rgb(' + LIGHT.map((c, i) => Math.round(c + k * (DARK[i] - c))).join(',') + ')'; };
+  const RULE = 'rgba(40,110,102,0.45)', BLUE = '#0072B2', AMBER = '#E69F00', INK = '#1a1a1f', COMMA = 'rgba(42,74,72,0.62)';
+  const COMMA_R = 0.26, COMMA_TURN = -0.6;
+  // the Classification page's big comma (sym/motifs.js strokeComma), fitted into the unit disc
+  const comma = (() => {
+    const turn = 3.25, fat = 0.6, taper = 0.9, n = 40;
+    const w = (s) => fat * Math.pow(1 - s, taper), out = [], inn = [];
+    for (let i = 0; i <= n; i++) { const s = i / n, a = turn * s; out.push([(1 + w(s)) * Math.cos(a), (1 + w(s)) * Math.sin(a)]); inn.push([(1 - w(s)) * Math.cos(a), (1 - w(s)) * Math.sin(a)]); }
+    const pts = out.concat(inn.reverse());
+    for (let i = 1; i < 14; i++) { const b = Math.PI + (Math.PI * i) / 14; pts.push([1 + fat * Math.cos(b), fat * Math.sin(b)]); }
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (const p of pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    let far = 0;
+    for (const p of pts) far = Math.max(far, Math.hypot(p[0] - cx, p[1] - cy));
+    const c = Math.cos(COMMA_TURN), s = Math.sin(COMMA_TURN);
+    return pts.map((p) => { const x = (p[0] - cx) / far, y = (p[1] - cy) / far; return [x * c - y * s, x * s + y * c]; });
+  })();
+  /** The comma about (cx, cy), sx wide and sy tall, through the map to(x, y) -> canvas. */
+  function fillComma(ctx, to, cx, cy, sx, sy) {
+    ctx.beginPath();
+    comma.forEach((p, i) => { const q = to(cx + sx * p[0], cy + sy * p[1]); if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); });
+    ctx.closePath(); ctx.fillStyle = COMMA; ctx.fill();
+  }
+
+  let t = 0.25;
+
+  // ---- left: the plane. The lattice is (1, 0), (t, 1): row k is row 0 slid by k t.
+  const plane = document.getElementById('plane'), pc = plane.getContext('2d');
+  const VIEW = { cx: 0.75, cy: 0.5, half: 1.95 };
+  function drawPlane() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2), w = plane.clientWidth, h = plane.clientHeight;
+    if (plane.width !== Math.round(w * dpr) || plane.height !== Math.round(h * dpr)) { plane.width = Math.round(w * dpr); plane.height = Math.round(h * dpr); }
+    const W = plane.width, H = plane.height, sc = Math.min(W, H) / (2 * VIEW.half);
+    const to = (x, y) => [W / 2 + (x - VIEW.cx) * sc, H / 2 - (y - VIEW.cy) * sc];
+    const hx = W / 2 / sc, hy = H / 2 / sc;
+    pc.setTransform(1, 0, 0, 1, 0, 0); pc.fillStyle = '#fff'; pc.fillRect(0, 0, W, H);
+    const k0 = Math.floor(VIEW.cy - hy), k1 = Math.floor(VIEW.cy + hy);
+    for (let k = k0; k <= k1; k++) {
+      const s = k * t, m0 = Math.floor(VIEW.cx - hx - s) - 1, m1 = Math.ceil(VIEW.cx + hx - s);
+      for (let m = m0; m <= m1; m++) {
+        for (let j = 0; j < N; j++) {
+          const a = to(m + s + j / N, k + 1), b = to(m + s + (j + 1) / N, k);
+          pc.fillStyle = tone(j); pc.fillRect(a[0], a[1], b[0] - a[0] + 0.6, b[1] - a[1]);
+          pc.fillStyle = RULE; pc.fillRect(a[0] - 0.5 * dpr, a[1], dpr, b[1] - a[1]);
+        }
+        fillComma(pc, to, m + s + 0.5, k + 0.5, COMMA_R, COMMA_R);
+      }
+    }
+    // where the rows meet
+    pc.strokeStyle = 'rgba(255,255,255,0.95)'; pc.lineWidth = 1.5 * dpr;
+    for (let k = k0; k <= k1 + 1; k++) { const y = to(0, k)[1]; pc.beginPath(); pc.moveTo(0, y); pc.lineTo(W, y); pc.stroke(); }
+    // the lattice
+    pc.fillStyle = INK;
+    for (let k = k0; k <= k1 + 1; k++) for (let m = Math.floor(VIEW.cx - hx - k * t); m <= Math.ceil(VIEW.cx + hx - k * t); m++) { const p = to(m + k * t, k); pc.beginPath(); pc.arc(p[0], p[1], 2.6 * dpr, 0, 7); pc.fill(); }
+    // one tile, its glued pairs of edges in one colour each
+    const O = [0, 0], A = [1, 0], B = [t, 1], C = [1 + t, 1];
+    const edge = (p, q, col, heads) => {
+      const a = to(p[0], p[1]), b = to(q[0], q[1]);
+      pc.strokeStyle = col; pc.lineWidth = 3.4 * dpr; pc.lineCap = 'round'; pc.lineJoin = 'round';
+      pc.beginPath(); pc.moveTo(a[0], a[1]); pc.lineTo(b[0], b[1]); pc.stroke();
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, z = 8 * dpr;
+      for (let i = 0; i < heads; i++) {
+        const d = 0.5 * L + (i - (heads - 1) / 2) * 1.5 * z + 0.4 * z, x = a[0] + ux * d, y = a[1] + uy * d;
+        pc.beginPath(); pc.moveTo(x - z * ux - 0.7 * z * uy, y - z * uy + 0.7 * z * ux); pc.lineTo(x, y); pc.lineTo(x - z * ux + 0.7 * z * uy, y - z * uy - 0.7 * z * ux); pc.stroke();
+      }
+    };
+    edge(O, B, AMBER, 2); edge(A, C, AMBER, 2); edge(O, A, BLUE, 1); edge(B, C, BLUE, 1);
+    for (const p of [O, A, B, C]) { const q = to(p[0], p[1]); pc.fillStyle = INK; pc.beginPath(); pc.arc(q[0], q[1], 4.2 * dpr, 0, 7); pc.fill(); }
+  }
+
+  // ---- right: the torus. Its chart: v the long way round (across a row), u round the tube (along the loop). The row
+  // is laid on it with the twist spread evenly along the tube: the plane's (x, y) sits at u = x - t y, v = y. The comma
+  // is not sheared, only carried.
+  const RT = 1, rt = 0.42, TS = 1024, U0 = 0.42;
+  const tex = document.createElement('canvas'); tex.width = tex.height = TS;
+  const tc = tex.getContext('2d');
+  function drawTexture() {
+    tc.setTransform(1, 0, 0, 1, 0, 0);
+    tc.setTransform(TS, 0, -t * TS, TS, 0, 0);                        // (x, y) of the row -> (u, v) pixels
+    for (let m = -1; m <= 2; m++) for (let j = 0; j < N; j++) { tc.fillStyle = tone(j); tc.fillRect(m + j / N, 0, 1 / N + 0.002, 1); tc.fillStyle = RULE; tc.fillRect(m + j / N - 0.002, 0, 0.004, 1); }
+    tc.setTransform(1, 0, 0, 1, 0, 0);
+    const to = (u, v) => [u * TS, v * TS];
+    const sv = COMMA_R * (rt / RT);                                    // the tube is that much shorter round than the torus is long
+    for (let m = -1; m <= 1; m++) fillComma(tc, to, 0.5 - t / 2 + m, 0.5, COMMA_R, sv);
+    const du = 0.0075, dv = du * (rt / RT);
+    tc.fillStyle = AMBER; tc.fillRect(0, 0, du * TS, TS); tc.fillRect(TS - du * TS, 0, du * TS, TS);       // the tile's other edge: u = 0
+    tc.fillStyle = BLUE; tc.fillRect(0, 0, TS, dv * TS); tc.fillRect(0, TS - dv * TS, TS, dv * TS);         // the cut: v = 0
+    tc.fillStyle = INK;
+    for (const [cu, cv] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { tc.beginPath(); tc.ellipse(cu * TS, cv * TS, 2.6 * du * TS, 2.6 * dv * TS, 0, 0, 7); tc.fill(); }
+  }
+
+  const torus = document.getElementById('torus');
+  const gl = torus.getContext('webgl', { antialias: true, alpha: false });
+  const view = { az: -128, el: 50 };
+  let glTex = null, prog = null, count = 0;
+  if (gl) {
+    const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+    prog = gl.createProgram();
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, `
+      attribute vec3 p; attribute vec3 n; attribute vec2 uv;
+      uniform vec2 az; uniform vec2 el; uniform vec2 scale;
+      varying vec2 vUv; varying vec3 vN;
+      vec3 cam(vec3 q) { vec3 r = vec3(az.x * q.x - az.y * q.y, az.y * q.x + az.x * q.y, q.z);
+        return vec3(r.x, r.z * el.x + r.y * el.y, r.z * el.y - r.y * el.x); }
+      void main() { vec3 c = cam(p); vUv = uv; vN = cam(n); gl_Position = vec4(c.x * scale.x, c.y * scale.y, -c.z * 0.4, 1.0); }`));
+    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, `
+      precision mediump float;
+      uniform sampler2D tex; varying vec2 vUv; varying vec3 vN;
+      void main() { vec3 n = normalize(vN); float d = max(dot(n, normalize(vec3(-0.35, 0.55, 0.76))), 0.0);
+        vec3 c = texture2D(tex, vUv).rgb * (0.58 + 0.42 * d) + vec3(0.05) * pow(d, 30.0);
+        gl_FragColor = vec4(c, 1.0); }`));
+    gl.linkProgram(prog); gl.useProgram(prog);
+    const nu = 72, nv = 160, P = [], Nn = [], UV = [], I = [];
+    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+      const u = i / nu, v = j / nv, th = 2 * Math.PI * (u - U0), ph = 2 * Math.PI * v;
+      // u = U0 is the outer equator, so the comma (at u = 1/2 - t/2) rides the tube's top and outer side; u runs so that (u, v, outward) is right-handed: the print keeps its hand seen from outside
+      const nx = Math.cos(th) * Math.cos(ph), ny = Math.cos(th) * Math.sin(ph), nz = -Math.sin(th);
+      P.push(RT * Math.cos(ph) + rt * nx, RT * Math.sin(ph) + rt * ny, rt * nz); Nn.push(nx, ny, nz); UV.push(u, v);
+    }
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i, b = a + 1, c = a + nu + 1, d = c + 1; I.push(a, b, c, b, d, c); }
+    count = I.length;
+    const buf = (name, data, size) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW); const l = gl.getAttribLocation(prog, name); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, gl.FLOAT, false, 0, 0); };
+    buf('p', P, 3); buf('n', Nn, 3); buf('uv', UV, 2);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(I), gl.STATIC_DRAW);
+    glTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, glTex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    const an = gl.getExtension('EXT_texture_filter_anisotropic');
+    if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+    gl.enable(gl.DEPTH_TEST); gl.clearColor(1, 1, 1, 1);
+  }
+  function uploadTexture() { if (!gl) return; drawTexture(); gl.bindTexture(gl.TEXTURE_2D, glTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, tex); gl.generateMipmap(gl.TEXTURE_2D); }
+  function drawTorus() {
+    if (!gl) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2), w = Math.round(torus.clientWidth * dpr), h = Math.round(torus.clientHeight * dpr);
+    if (torus.width !== w || torus.height !== h) { torus.width = w; torus.height = h; }
+    gl.viewport(0, 0, w, h); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    const a = view.az * Math.PI / 180, e = view.el * Math.PI / 180, s = 0.64, m = Math.min(w, h);
+    gl.uniform2f(gl.getUniformLocation(prog, 'az'), Math.cos(a), Math.sin(a));
+    gl.uniform2f(gl.getUniformLocation(prog, 'el'), Math.cos(e), Math.sin(e));
+    gl.uniform2f(gl.getUniformLocation(prog, 'scale'), s * m / w, s * m / h);
+    gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
+  }
+  // a turntable: left-right turns about the torus's axis, up-down tilts
+  let drag = null;
+  torus.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; torus.setPointerCapture(e.pointerId); });
+  torus.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    view.az += (e.clientX - drag.x) * 0.45; view.el = Math.max(-89, Math.min(89, view.el + (e.clientY - drag.y) * 0.45));
+    drag = { x: e.clientX, y: e.clientY }; drawTorus();
+  });
+  const drop = () => { drag = null; };
+  torus.addEventListener('pointerup', drop); torus.addEventListener('pointercancel', drop);
+
+  // ---- the one control
+  const slider = document.getElementById('t'), out = document.getElementById('tv');
+  function set(v, fromSlider) {
+    t = Math.max(0, Math.min(1, v));
+    if (!fromSlider) slider.value = String(t);
+    out.textContent = t.toFixed(2);
+    drawPlane(); uploadTexture(); drawTorus();
+    try { history.replaceState(null, '', '#t=' + (+t.toFixed(3))); } catch (_) { /* a sandboxed frame */ }
+  }
+  slider.addEventListener('input', () => set(+slider.value, true));
+  const fromHash = () => { const m = /(?:^|[#&])t=(-?[\d.]+)/.exec(location.hash); return m && isFinite(+m[1]) ? +m[1] : null; };
+  window.addEventListener('hashchange', () => { const v = fromHash(); if (v != null && Math.abs(v - t) > 1e-6) set(v); });
+  new ResizeObserver(() => { drawPlane(); drawTorus(); }).observe(plane);
+  window.__twist = { set, get t() { return t; }, view, draw: drawTorus };
+  set(fromHash() ?? 0.25);
+})();
+</script>
+</body>
+</html>
