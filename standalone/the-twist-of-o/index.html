@@ -109,6 +109,8 @@
   // t - GLUE of a turn round the tube. With GLUE = 0 (his ask: the straight cut at twist 0, the plane unchanged) the
   // hexagon print cannot be whole on the torus: across the blue loop it is half a hexagon out.
   const HT = Math.sqrt(3) / 2, T0 = 0.5, GLUE = 0;
+  const HEXW = 0.013;   // the width of the print's lines, likewise
+  const DU = 0.014;   // the width of a tile's edge lines, in the loop's length, in both panes
   const HEX = T0 === 0.5 ? [[1, 1], [-1, 2], [-2, 1], [-1, -1], [1, -2], [2, -1]].map(([a, b]) => [a / 3, b / 3]) : [[0.5, 0.5], [-0.5, 0.5], [-0.5, -0.5], [0.5, -0.5]];
   function hexPath(ctx, to, cu, cv, f) {
     ctx.beginPath();
@@ -142,34 +144,26 @@
       for (let k = K0; k <= K1; k++) {
         const sh = k * (t - T0), y1 = to(0, HT * (k + 1))[1], y0 = to(0, HT * k)[1];
         pc.save(); pc.beginPath(); pc.rect(0, y1, W, y0 - y1); pc.clip();
-        honeycomb(pc, (u, v) => to(u + T0 * v + sh, HT * v), M0, M1, k - 1, k + 1, 2.2 * dpr);
+        honeycomb(pc, (u, v) => to(u + T0 * v + sh, HT * v), M0, M1, k - 1, k + 1, HEXW * sc);
         for (let m = M0; m <= M1; m++) fillComma(pc, to, m + 0.5 + T0 * (k + 0.5) + sh, HT * (k + 0.5), COMMA_R, COMMA_R);
         pc.restore();
       }
     } else {
-      honeycomb(pc, uv, M0, M1, K0, K1, 2.2 * dpr);
+      honeycomb(pc, uv, M0, M1, K0, K1, HEXW * sc);
       // one comma to a tile: never sheared, only carried
       for (let k = K0; k <= K1; k++) for (let m = M0; m <= M1; m++) fillComma(pc, to, m + 0.5 + t * (k + 0.5), HT * (k + 0.5), COMMA_R, COMMA_R);
     }
-    pc.fillStyle = INK;
-    for (let k = K0; k <= K1 + 1; k++) for (let m = M0; m <= M1 + 1; m++) { const q = uv(m, k); pc.beginPath(); pc.arc(q[0], q[1], 2.6 * dpr, 0, 7); pc.fill(); }
-    // one tile, its glued pairs of edges in one colour each
+    // One tile, marked exactly as the tile in the other pane is (drawMarks): the same lines, of the same widths in
+    // the tile's own measure, lying inside the tile; no dots, no arrowheads.
     const O = [0, 0], A = [1, 0], B = [t, HT], C = [1 + t, HT];
-    const edge = (p, q, col, heads) => {
-      const a = to(p[0], p[1]), b = to(q[0], q[1]);
-      pc.strokeStyle = col; pc.lineWidth = 3.4 * dpr; pc.lineCap = 'round'; pc.lineJoin = 'round';
-      pc.beginPath(); pc.moveTo(a[0], a[1]); pc.lineTo(b[0], b[1]); pc.stroke();
-      const L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, z = 8 * dpr;
-      for (let i = 0; i < heads; i++) {
-        const d = 0.5 * L + (i - (heads - 1) / 2) * 1.5 * z + 0.4 * z, x = a[0] + ux * d, y = a[1] + uy * d;
-        pc.beginPath(); pc.moveTo(x - z * ux - 0.7 * z * uy, y - z * uy + 0.7 * z * ux); pc.lineTo(x, y); pc.lineTo(x - z * ux + 0.7 * z * uy, y - z * uy - 0.7 * z * ux); pc.stroke();
-      }
-    };
-    edge(O, B, AMBER, 2); edge(A, C, AMBER, 2); edge(O, A, BLUE, 1); edge(B, C, BLUE, 1);
-    const line = (p, q, col, wd) => { const a = to(p[0], p[1]), b = to(q[0], q[1]); pc.strokeStyle = col; pc.lineWidth = wd * dpr; pc.lineCap = 'round'; pc.beginPath(); pc.moveTo(a[0], a[1]); pc.lineTo(b[0], b[1]); pc.stroke(); };
-    line([1, HT], C, PURPLE, 7); line(A, [1, HT], INK, 2.6);
-    { const q = to(1, HT); pc.fillStyle = '#fff'; pc.strokeStyle = INK; pc.lineWidth = 2.2 * dpr; pc.beginPath(); pc.arc(q[0], q[1], 4.2 * dpr, 0, 7); pc.fill(); pc.stroke(); }
-    for (const p of [O, A, B, C]) { const q = to(p[0], p[1]); pc.fillStyle = INK; pc.beginPath(); pc.arc(q[0], q[1], 4.2 * dpr, 0, 7); pc.fill(); }
+    const path = (pts) => { pc.beginPath(); pts.forEach((p, i) => { const q = to(p[0], p[1]); if (i) pc.lineTo(q[0], q[1]); else pc.moveTo(q[0], q[1]); }); };
+    const line = (p, q, col, wd) => { path([p, q]); pc.strokeStyle = col; pc.lineWidth = wd * sc; pc.lineCap = 'butt'; pc.stroke(); };
+    pc.save(); path([O, A, C, B]); pc.closePath(); pc.clip();
+    line(O, B, AMBER, 2 * DU); line(A, C, AMBER, 2 * DU);
+    line(O, A, BLUE, 2 * DU); line(B, C, BLUE, 2 * DU);
+    line([1, HT], C, PURPLE, 2 * 2.4 * DU);
+    line(A, [1, HT], INK, 0.9 * DU);
+    pc.restore();
   }
 
   // ---- right: the torus and its way to the plane. The texture is the tile in its own (u, v): u round the tube
@@ -184,25 +178,22 @@
     const fromPlane = (x, y) => [(x - t * y / HT) * TS, (y / HT) * TS];   // a point of row 0 of the plane, in the tile's (u, v)
     if (rigid) {
       // the strip of the print, as it lies on the tube whatever the twist
-      honeycomb(tc, (u, v) => fromPlane(u + T0 * v, HT * v), -4, 4, -1, 1, 10);
+      honeycomb(tc, (u, v) => fromPlane(u + T0 * v, HT * v), -4, 4, -1, 1, HEXW * TS);
       for (let m = -3; m <= 3; m++) fillComma(tc, fromPlane, m + 0.5 + T0 / 2, HT / 2, COMMA_R, COMMA_R);
       return;
     }
-    honeycomb(tc, to, -1, 1, -1, 1, 10);
+    honeycomb(tc, to, -1, 1, -1, 1, HEXW * TS);
     // the comma is rigid in the plane, so in the tile's own (u, v) it leans the other way
     fillComma(tc, fromPlane, 0.5 + t / 2, HT / 2, COMMA_R, COMMA_R);
   }
   function drawMarks(tc) {
-    const du = 0.009, dv = du / HT;
+    const du = DU, dv = du / HT;
     tc.fillStyle = AMBER; tc.fillRect(0, 0, du * TS, TS); tc.fillRect(TS - du * TS, 0, du * TS, TS);       // the tile's other edge: u = 0
     tc.fillStyle = BLUE; tc.fillRect(0, 0, TS, dv * TS); tc.fillRect(0, TS - dv * TS, TS, dv * TS);         // the loop: v = 0
     tc.fillStyle = PURPLE;                                                                                    // the twist, along the loop
     tc.fillRect((1 - t) * TS, TS - 2.4 * dv * TS, t * TS, 2.4 * dv * TS);   // on the far side of the loop only, so the flat tile shows it once
     tc.strokeStyle = INK; tc.lineWidth = 0.9 * du * TS; tc.lineCap = 'butt';                                  // the plumb line: u = -t v
     tc.beginPath(); tc.moveTo(TS, 0); tc.lineTo((1 - t) * TS, TS); tc.stroke();
-    const dot = (cu, cv, fill) => { tc.beginPath(); tc.ellipse(cu * TS, cv * TS, 2.4 * du * TS, 2.4 * dv * TS, 0, 0, 7); tc.fillStyle = fill; tc.fill(); if (fill !== INK) { tc.strokeStyle = INK; tc.lineWidth = 0.5 * du * TS; tc.stroke(); } };
-    dot(1 - t, 1, '#fff');
-    for (const m of [0, 1]) for (const cv of [0, 1]) dot(m, cv, INK);
   }
 
   // The surface at a stage of the journey. One point never moves: the lowest point of the ring a quarter of the way

@@ -90,6 +90,13 @@ straight round and closes, the cut of twist t winds t of a turn round the tube, 
 is straightened. The price: the hexagon print is not whole on this torus; across the blue loop it is half a hexagon
 out, at every twist (the same mismatch the plane shows between rows at twist 0).
 
+The two panes mark the tile the same way (his sixteenth ask, same board, with a screenshot of the plane pane zoomed
+in: *"don't show the big black dots on the leftmost panel, the look of the leftmost and the rightmost panels should
+match each other as close as possible"*). No dots anywhere now (lattice points, tile corners, the plumb line's
+landing point), no arrowheads; the plane pane draws its tile's amber, blue, purple and plumb lines with the widths the
+texture has (`DU`, in the loop's length), clipped to the tile as the texture's are; the print's lines have one width
+in both (`HEXW`).
+
 The flat tile is seen as the plane pane shows its outlined tile: from straight above, at the same scale and in the
 same place, at every twist (his fourteenth ask, same board: *"For the rightmost panel, I want to change the pattern
 so that in canonical view, the comma has the same size as the comma in the pattern on the left, for all values of
