@@ -242,17 +242,19 @@ export function isWeaveStateSafe(cand, { lockMarking = true, extendedTwist = fal
     const [rMin, , rMax] = red;
 
     if (kind === 'E') {
-      if (rMin < 0.65 - 1e-9 || rMax / rMin > 2.25 + 1e-9) return false;
-      if (st.L < 0.62 - 1e-9 || st.L > 2.35 + 1e-9) return false;
-      if (maxConeDist(st) > 2.8 + 1e-9) return false;
+      if (rMin < 0.55 - 1e-9 || rMax / rMin > 3.6 + 1e-9) return false;
+      if (st.L < 0.55 - 1e-9 || st.L > 2.45 + 1e-9) return false;
+      if (maxConeDist(st) > 3.6 + 1e-9) return false;
     } else {
       const hMin = Math.max(0.72, 0.56 * defMin);
       const hMax = Math.min(6.4, 1.50 * defMax);
-      if (rMin < hMin - 1e-9 || rMax > hMax + 1e-9 || rMax / rMin > 2.9 + 1e-9) return false;
+      if (rMin < hMin - 1e-9 || rMax > hMax + 1e-9 || rMax / rMin > 3.05 + 1e-9) return false;
       const cutMax = Math.min(6.4, 1.65 * defMax);
       if (st.L < hMin - 1e-9 || st.L > cutMax + 1e-9) return false;
-      const coneLim = Math.min(4.0, Math.max(2.6, defConeR + 1.15));
-      if (maxConeDist(st) > coneLim + 1e-9) return false;
+      const coneLim0 = Math.min(4.0, Math.max(2.6, defConeR + 1.15));
+      const { tri: _dropTri, ...bare0 } = st;
+      if (maxConeDist({ ...bare0, tw: 0 }) > coneLim0 + 1e-9) return false;
+      if (maxConeDist(st) > 4.6 + 1e-9) return false;
     }
 
     const tr = triangle(st);
@@ -360,33 +362,46 @@ export function computeSafeTwistRange(wState, key = null, { lockMarking = true, 
     return isWeaveStateSafe(packWeaveState(st, st.tw, lockedTri), { lockMarking: false, extendedTwist: false });
   };
 
+  const steps = 16;
   let safeHi = curTw;
-  if (isTwSafe(twMax)) {
-    safeHi = twMax;
-  } else {
-    let lo = curTw;
-    let hi = twMax;
-    for (let it = 0; it < 14; it++) {
-      const mid = 0.5 * (lo + hi);
-      if (isTwSafe(mid)) lo = mid;
-      else hi = mid;
+  let hitUnsafeHi = false;
+  for (let i = 1; i <= steps; i++) {
+    const t = curTw + (i / steps) * (twMax - curTw);
+    if (!isTwSafe(t)) {
+      let lo = safeHi;
+      let hi = t;
+      for (let it = 0; it < 14; it++) {
+        const mid = 0.5 * (lo + hi);
+        if (isTwSafe(mid)) lo = mid;
+        else hi = mid;
+      }
+      safeHi = lo;
+      hitUnsafeHi = true;
+      break;
     }
-    safeHi = lo;
+    safeHi = t;
   }
+  if (!hitUnsafeHi && twMax > curTw) safeHi = twMax;
 
   let safeLo = curTw;
-  if (isTwSafe(twMin)) {
-    safeLo = twMin;
-  } else {
-    let lo = twMin;
-    let hi = curTw;
-    for (let it = 0; it < 14; it++) {
-      const mid = 0.5 * (lo + hi);
-      if (isTwSafe(mid)) hi = mid;
-      else lo = mid;
+  let hitUnsafeLo = false;
+  for (let i = 1; i <= steps; i++) {
+    const t = curTw - (i / steps) * (curTw - twMin);
+    if (!isTwSafe(t)) {
+      let lo = t;
+      let hi = safeLo;
+      for (let it = 0; it < 14; it++) {
+        const mid = 0.5 * (lo + hi);
+        if (isTwSafe(mid)) hi = mid;
+        else lo = mid;
+      }
+      safeLo = hi;
+      hitUnsafeLo = true;
+      break;
     }
-    safeLo = hi;
+    safeLo = t;
   }
+  if (!hitUnsafeLo && twMin < curTw) safeLo = twMin;
 
   return [safeLo, safeHi];
 }

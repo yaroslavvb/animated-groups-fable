@@ -1914,7 +1914,10 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
   const safeTwistCache = new Map();
   function getCachedSafeTwistRange(ws, key, lockM, useExt) {
     const st = rawState(ws);
-    const cKey = `${st.k}|${st.perm.join('')}|${st.L.toFixed(5)}|${key}|${lockM}|${useExt}`;
+    const triKey = lockM
+      ? (ws.lockedTri ? `${ws.lockedTri.k}.${ws.lockedTri.lo}.${ws.lockedTri.hi}` : '')
+      : st.tw.toFixed(3);
+    const cKey = `${st.k}|${st.perm.join('')}|${st.L.toFixed(5)}|${key}|${lockM}|${useExt}|${triKey}`;
     const hit = safeTwistCache.get(cKey);
     if (hit) {
       safeTwistCache.delete(cKey);
@@ -1933,36 +1936,45 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     const curL = rawState(ws).L;
     const minL = cardRange ? cardRange[0] : Math.min(curL, 0.7);
     const maxL = cardRange ? cardRange[1] : Math.max(curL, 5.5);
-    const isLSafe = (candL) => {
+    const checkState = (candL) => {
       const res = applyWeaveInput(ws, key, { L: candL }, {
         lockMarking: lockM,
         periodicReanchor: !lockM,
         extendedTwist: useExt,
       });
-      return !!(res && !res.clamped && isWeaveStateSafe(res.wState, { lockMarking: lockM, extendedTwist: useExt }));
+      const ok = !!(res && !res.clamped && isWeaveStateSafe(res.wState, { lockMarking: lockM, extendedTwist: useExt }));
+      return { ok, wState: res?.wState };
     };
+    const isLSafe = (candL) => checkState(candL).ok;
+    const isLWrapSafe = (candL) => {
+      const { ok, wState: nextWs } = checkState(candL);
+      if (!ok || !nextWs) return false;
+      const [sLo, sHi] = computeSafeTwistRange(nextWs, key, { lockMarking: false, extendedTwist: false });
+      return sLo <= -0.495 && sHi >= 0.495;
+    };
+    const pred = !lockM && isLWrapSafe(curL) ? isLWrapSafe : isLSafe;
 
     let safeHi = curL;
-    if (isLSafe(maxL)) {
+    if (pred(maxL)) {
       safeHi = maxL;
     } else {
       let lo = curL, hi = maxL;
       for (let it = 0; it < 12; it++) {
         const mid = 0.5 * (lo + hi);
-        if (isLSafe(mid)) lo = mid;
+        if (pred(mid)) lo = mid;
         else hi = mid;
       }
       safeHi = lo;
     }
 
     let safeLo = curL;
-    if (isLSafe(minL)) {
+    if (pred(minL)) {
       safeLo = minL;
     } else {
       let lo = minL, hi = curL;
       for (let it = 0; it < 12; it++) {
         const mid = 0.5 * (lo + hi);
-        if (isLSafe(mid)) hi = mid;
+        if (pred(mid)) hi = mid;
         else lo = mid;
       }
       safeLo = hi;
@@ -2819,6 +2831,16 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     getLastScene: () => lastScene,
     getCamera: () => ({ zoom: camera.zoom, V: camera.V.slice() }),
     getActiveAnim: () => (activeAnim ? activeAnim.id : null),
+    getAnimState: () => (activeAnim
+      ? {
+          id: activeAnim.id,
+          kind: activeAnim.kind,
+          key: activeAnim.key,
+          which: activeAnim.which,
+          continuousTw: !!activeAnim.continuousTw,
+          curTw: activeAnim.curTw,
+        }
+      : null),
     trace: traceApi,
     destroy: () => {
       if (ro) ro.disconnect();

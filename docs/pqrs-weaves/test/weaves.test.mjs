@@ -555,3 +555,71 @@ test('Voronoi Chainmail centerPt, identical quick/settled collars (33 pts), and 
     assert.ok(maxCenterStep < 0.25, `${sig} maxCenterStep=${maxCenterStep.toFixed(5)} < 0.25`);
   }
 });
+
+test('14. Sequential Twist1->Twist2->Twist3 animations wrap [-0.5,+0.5] forward with 0 reversals across all 7 signatures', () => {
+  for (const sig of ALL_SIGNATURES) {
+    const orders = sig.split('').map(Number);
+    const ws0 = createWeaveState(orders);
+
+    // 1) All 3 cards at default L allow full periodic [-0.5, +0.5] wrap with 0 interior unsafe holes
+    for (const key of CARD_KEYS) {
+      const wsAct = applyWeaveInput(ws0, key, {}, { lockMarking: false, periodicReanchor: true }).wState;
+      const [sLo, sHi] = computeSafeTwistRange(wsAct, key, { lockMarking: false, extendedTwist: false });
+      assert.ok(
+        sLo <= -0.495 && sHi >= 0.495,
+        `${sig} card ${key} default wrap range=[${sLo.toFixed(4)}, ${sHi.toFixed(4)}]`,
+      );
+      for (let k = -10; k <= 10; k++) {
+        const tw = k * 0.05;
+        const { tri: _d, ...bare } = wsAct.baseState;
+        assert.ok(
+          isWeaveStateSafe({ ...bare, tw }, { lockMarking: false }),
+          `${sig} card ${key} interior tw=${tw.toFixed(2)} safe`,
+        );
+      }
+    }
+
+    // 2) Sequential Twist1 -> Twist2 -> Twist3 chains across stop phases [-0.4, -0.15, +0.15, +0.4]
+    for (const tw1 of [-0.4, -0.15, 0.15, 0.4]) {
+      const ws1 = applyWeaveInput(ws0, '01|23', { tw: tw1 }, { lockMarking: false, periodicReanchor: true }).wState;
+      const ws2Base = applyWeaveInput(ws1, '02|13', {}, { lockMarking: false, periodicReanchor: true }).wState;
+      const [lo2, hi2] = computeSafeTwistRange(ws2Base, '02|13', { lockMarking: false });
+      assert.ok(lo2 <= -0.495 && hi2 >= 0.495, `${sig} after tw1=${tw1} card2 wrap=[${lo2.toFixed(3)},${hi2.toFixed(3)}]`);
+
+      for (const tw2 of [-0.4, -0.15, 0.15, 0.4]) {
+        const ws2 = applyWeaveInput(ws2Base, '02|13', { tw: tw2 }, { lockMarking: false, periodicReanchor: true }).wState;
+        const ws3Base = applyWeaveInput(ws2, '03|12', {}, { lockMarking: false, periodicReanchor: true }).wState;
+        const [lo3, hi3] = computeSafeTwistRange(ws3Base, '03|12', { lockMarking: false });
+        assert.ok(
+          lo3 <= -0.495 && hi3 >= 0.495,
+          `${sig} after (tw1=${tw1}, tw2=${tw2}) card3 wrap=[${lo3.toFixed(3)},${hi3.toFixed(3)}]`,
+        );
+        for (let k = -8; k <= 8; k++) {
+          const tw3 = k * 0.06;
+          const { tri: _d, ...bare } = ws3Base.baseState;
+          assert.ok(
+            isWeaveStateSafe({ ...bare, tw: tw3 }, { lockMarking: false }),
+            `${sig} card3 (${tw1},${tw2},${tw3.toFixed(2)}) safe`,
+          );
+        }
+        if (Math.abs(tw1) === 0.4 && Math.abs(tw2) === 0.4) {
+          const { tri: _d, ...bare } = ws3Base.baseState;
+          const wsCheck = { ...ws3Base, baseState: { ...bare, tw: 0.48 }, twUnwrapped: 0.48 };
+          const sc = buildWeaveScene('voronoi-chainmail', wsCheck, getWeaveTiles(wsCheck), { skipDiagnostics: false });
+          assert.equal(sc.metrics.voronoiClosed, true, `${sig} card3 voronoiClosed at tw=0.48`);
+          assert.equal(sc.metrics.sameLayerConflicts, 0, `${sig} card3 0 conflicts at tw=0.48`);
+        }
+      }
+    }
+
+    // 3) Connected interval guarantee even at extreme L (zero interior holes inside [sLo, sHi])
+    const card0 = getWeaveCards(ws0, { lockMarking: false })[0];
+    const wsExtL = applyWeaveInput(ws0, card0.key, { L: card0.lRange[0] }, { lockMarking: false, periodicReanchor: true }).wState;
+    const [eLo, eHi] = computeSafeTwistRange(wsExtL, card0.key, { lockMarking: false });
+    const { tri: _d, ...bareExt } = wsExtL.baseState;
+    for (let i = 0; i <= 10; i++) {
+      const tw = eLo + (i / 10) * (eHi - eLo);
+      assert.ok(isWeaveStateSafe({ ...bareExt, tw }, { lockMarking: false }), `${sig} extreme-L interior tw=${tw.toFixed(3)} safe`);
+    }
+  }
+});

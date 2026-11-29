@@ -1210,6 +1210,99 @@ async function verifyViewport(context, baseUrl, vp) {
       }));
     }
 
+    // 9g. Sequential Twist animation validation across Card 1 -> Card 2 -> Card 3 (no ping-pong fallback)
+    const seqDetails = [];
+    let seqAllOk = true;
+    for (const sigSeq of ['2222', '3333', '3332']) {
+      if (sigSeq === '3332') {
+        await clickPreset(page, '3333');
+        await page.waitForTimeout(100);
+        await page.locator('button[aria-label="Decrease S order"]').click();
+      } else {
+        await clickPreset(page, sigSeq);
+      }
+      await page.waitForTimeout(140);
+      await clickSolution(page, SOLUTIONS[4]); // Voronoi Chainmail
+      await page.waitForTimeout(150);
+
+      for (let ci = 0; ci < 3; ci++) {
+        const card = page.locator('.pqw-card').nth(ci);
+        const key = await card.getAttribute('data-key');
+        const twPlay = page.locator(`.pqw-play-btn[data-play-id="card:${key}:tw"]`);
+        const twIn = card.locator('input[type="range"]').nth(1);
+        await twPlay.scrollIntoViewIfNeeded();
+        await twPlay.click();
+
+        const samples = [];
+        let animState = null;
+        for (let s = 0; s < 5; s++) {
+          await page.waitForTimeout(95);
+          samples.push(parseFloat(await twIn.inputValue()));
+          animState = await page.evaluate(() => window.__pqw?.getAnimState?.());
+        }
+        let rev = 0;
+        let forwardMoves = 0;
+        for (let s = 1; s < samples.length; s++) {
+          let d = samples[s] - samples[s - 1];
+          if (d < -0.5) d += 1.0; // forward wrap (+0.5 -> -0.5)
+          if (d > 0.002) forwardMoves++;
+          else if (d < -0.002) rev++;
+        }
+        const okCard = !!animState && animState.continuousTw === true && rev === 0 && forwardMoves >= 2;
+        if (!okCard) seqAllOk = false;
+        seqDetails.push({ sig: sigSeq, key, ci, continuousTw: animState?.continuousTw, rev, forwardMoves, samples });
+      }
+      // Pause Card 3 cleanly
+      const activeId = await page.evaluate(() => window.__pqw?.getActiveAnim?.());
+      if (activeId) {
+        await page.locator(`.pqw-play-btn[data-play-id="${activeId}"]`).click();
+        await page.waitForTimeout(80);
+      }
+    }
+    // Also validate on 3333 Voronoi: playing Length on Card 1 -> then playing Twist on Card 3 stays continuous wrap
+    await clickPreset(page, '3333');
+    await page.waitForTimeout(120);
+    await clickSolution(page, SOLUTIONS[4]);
+    await page.waitForTimeout(140);
+    const len1Key = await page.locator('.pqw-card').nth(0).getAttribute('data-key');
+    const tw3Key = await page.locator('.pqw-card').nth(2).getAttribute('data-key');
+    const len1Play = page.locator(`.pqw-play-btn[data-play-id="card:${len1Key}:L"]`);
+    await len1Play.scrollIntoViewIfNeeded();
+    await len1Play.click();
+    await page.waitForTimeout(360);
+    await len1Play.click();
+    await page.waitForTimeout(80);
+    const tw3Play = page.locator(`.pqw-play-btn[data-play-id="card:${tw3Key}:tw"]`);
+    const tw3In = page.locator(`.pqw-card[data-key="${tw3Key}"] input[type="range"]`).nth(1);
+    await tw3Play.scrollIntoViewIfNeeded();
+    await tw3Play.click();
+    const lenTwSamples = [];
+    let lenTwAnimState = null;
+    for (let s = 0; s < 5; s++) {
+      await page.waitForTimeout(95);
+      lenTwSamples.push(parseFloat(await tw3In.inputValue()));
+      lenTwAnimState = await page.evaluate(() => window.__pqw?.getAnimState?.());
+    }
+    let lenTwRev = 0;
+    let lenTwFwd = 0;
+    for (let s = 1; s < lenTwSamples.length; s++) {
+      let d = lenTwSamples[s] - lenTwSamples[s - 1];
+      if (d < -0.5) d += 1.0;
+      if (d > 0.002) lenTwFwd++;
+      else if (d < -0.002) lenTwRev++;
+    }
+    await tw3Play.click();
+    await page.waitForTimeout(80);
+    const lenToTwOk = !!lenTwAnimState && lenTwAnimState.continuousTw === true && lenTwRev === 0 && lenTwFwd >= 2;
+    if (!lenToTwOk) seqAllOk = false;
+    seqDetails.push({ sig: '3333-L1-to-tw3', continuousTw: lenTwAnimState?.continuousTw, rev: lenTwRev, forwardMoves: lenTwFwd, samples: lenTwSamples });
+
+    if (seqAllOk) {
+      record('ok', where, 'twist-anim-sequence', `10 sequential sequences (2222, 3333, 3332 cards 1->2->3 + 3333 L1->tw3): all continuousTw=true, 0 reversals`);
+    } else {
+      record('FAIL', where, 'twist-anim-sequence', JSON.stringify(seqDetails.filter((d) => !(d.continuousTw && d.rev === 0 && d.forwardMoves >= 2))));
+    }
+
     // 10. 60 Hz Smoothness / Zero-Skip CDP Wheel Stream Audit across all 8 configs
     const cdp = await context.newCDPSession(page);
     const configs60 = [
