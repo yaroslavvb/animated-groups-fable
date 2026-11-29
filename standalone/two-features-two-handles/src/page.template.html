@@ -75,6 +75,8 @@
             <button class="dbg-btn" type="button" data-dbg-scale="native" aria-pressed="false">1×</button>
           </span>
           <button class="dbg-btn" type="button" id="dbg-resync">Resync</button>
+          <button class="dbg-btn" type="button" id="dbg-relock-btn" hidden>Re-lock 120 Hz</button>
+          <button class="dbg-btn" type="button" id="dbg-auto-relock" aria-pressed="true" hidden>Auto 120: ON</button>
           <a class="dbg-btn dbg-link" id="dbg-direct-btn" target="_blank" rel="noopener" hidden>Direct ↗</a>
         </div>
       </div>
@@ -83,6 +85,13 @@
         <div class="dbg-iframe-actions">
           <button class="dbg-btn dbg-btn-accent" type="button" id="dbg-unlock-btn">Tap to unlock 120 Hz</button>
           <a class="dbg-btn dbg-link" id="dbg-open-direct" target="_blank" rel="noopener">Open full page ↗</a>
+        </div>
+      </div>
+      <div class="dbg-iframe-bar" id="dbg-coi-bar" hidden>
+        <span class="dbg-iframe-text" id="dbg-coi-text">iPadOS Chrome tab switch locked refresh to 60 Hz.</span>
+        <div class="dbg-iframe-actions">
+          <button class="dbg-btn dbg-btn-accent" type="button" id="dbg-coi-relock">Re-lock 120 Hz</button>
+          <button class="dbg-btn" type="button" id="dbg-coi-dismiss">Dismiss</button>
         </div>
       </div>
       <div class="dbg-metrics">
@@ -118,6 +127,15 @@
       </div>
     </div>
 
+    <div class="dbg-iframe-bar play-coi-bar" id="play-coi-bar" hidden>
+      <span class="dbg-iframe-text">iPadOS Chrome dropped to 60 Hz after switching tabs.</span>
+      <div class="dbg-iframe-actions">
+        <button class="dbg-btn dbg-btn-accent" type="button" id="play-coi-relock">Re-lock 120 Hz</button>
+        <button class="dbg-btn" type="button" id="play-coi-auto" aria-pressed="false">Auto: OFF</button>
+        <button class="dbg-btn" type="button" id="play-coi-dismiss" aria-label="Dismiss">×</button>
+      </div>
+    </div>
+
     <div class="panes play-panes">
       <div class="pane" id="pane2">
         <div class="pane-head">
@@ -139,6 +157,7 @@
             <span class="dbg-hud-stat" id="dbg-hud-text">— Hz · — FPS · 0 stutters</span>
             <button class="dbg-btn" type="button" id="dbg-hud-toggle" aria-pressed="true">Pause</button>
             <button class="dbg-btn" type="button" id="dbg-hud-scale" aria-pressed="true">Auto</button>
+            <button class="dbg-btn dbg-btn-accent" type="button" id="dbg-hud-relock" hidden>Re-lock 120 Hz</button>
           </div>
           <div class="tip" id="tip" hidden></div>
           <span class="hint" id="pat-hint">Drag to slide</span>

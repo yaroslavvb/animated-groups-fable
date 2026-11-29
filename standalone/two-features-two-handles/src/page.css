@@ -15,6 +15,16 @@
   box-sizing: border-box;
 }
 
+/* On iOS/iPadOS third-party WKWebView (CriOS/FxiOS/EdgiOS), any CSS transition or
+   @keyframes calls WKDisplayLinkHandler::setWantsHighFrameRate -> updateFrameRate(),
+   permanently clamping CADisplayLink from 120 Hz down to 60 Hz. */
+html.ios-wk-120 *,
+html.ios-wk-120 *::before,
+html.ios-wk-120 *::after {
+  transition: none !important;
+  animation: none !important;
+}
+
 .handles-app {
   max-width: 1220px;
   margin: 0 auto;
@@ -702,6 +712,7 @@
   cursor: pointer;
 }
 .dbg-btn:hover { color: var(--ink); }
+.dbg-btn[hidden] { display: none; }
 .dbg-btn[aria-pressed="true"] {
   background: var(--blue-bg);
   color: var(--blue);
@@ -729,6 +740,9 @@
 }
 .dbg-iframe-bar[hidden] {
   display: none;
+}
+.play-coi-bar {
+  margin-bottom: 10px;
 }
 .dbg-iframe-text {
   font-size: 0.82rem;

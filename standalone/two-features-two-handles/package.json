@@ -5,6 +5,6 @@
   "scripts": {
     "test": "node --test",
     "test:120hz": "node tools/jitter-120hz-check.mjs",
-    "build": "cd ../classification-of-surfaces && node build.mjs --template ../two-features-two-handles/src/page.template.html --entry ../two-features-two-handles/src/page.js --css src/styles.css,../two-features-two-handles/src/page.css --out ../two-features-two-handles/site/index.html && cp ../two-features-two-handles/site/index.html ../../docs/two-features-two-handles.html"
+    "build": "cd ../classification-of-surfaces && node build.mjs --template ../two-features-two-handles/src/page.template.html --entry ../two-features-two-handles/src/page.js --css src/styles.css,../two-features-two-handles/src/page.css --out ../two-features-two-handles/site/index.html && cp ../two-features-two-handles/site/index.html ../../docs/two-features-two-handles.html && cp ../two-features-two-handles/src/two-features-coi-sw.js ../two-features-two-handles/site/two-features-coi-sw.js && cp ../two-features-two-handles/src/two-features-coi-sw.js ../../docs/two-features-coi-sw.js"
   }
 }

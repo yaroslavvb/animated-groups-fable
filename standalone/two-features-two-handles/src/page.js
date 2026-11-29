@@ -13,6 +13,7 @@ import {
 import { createPattern, locateTilePSU } from './pattern-ext.js';
 import { createCustomField } from './custom-ui.js';
 import { SyncJitterMonitor, drawJitterGraph } from './perf-monitor.js';
+import { isIosThirdPartyWebKit, createIos120HzController } from './ios-120hz.js';
 import { mul, apply, det, I3 } from '../../classification-of-surfaces/src/sym/geom.js';
 import { buildSurface } from '../../classification-of-surfaces/src/sym/surface.js';
 import { createStage } from '../../classification-of-surfaces/src/stage.js';
@@ -25,6 +26,10 @@ const mqReduce = typeof window.matchMedia === 'function' ? window.matchMedia('(p
 const isDark = () => !!(mqDark && mqDark.matches);
 const prefersReduced = () => !!(mqReduce && mqReduce.matches);
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+const IS_IOS_WK_THIRD_PARTY = isIosThirdPartyWebKit();
+if (IS_IOS_WK_THIRD_PARTY && typeof document !== 'undefined' && document.documentElement) {
+  document.documentElement.classList.add('ios-wk-120');
+}
 
 // ---- DOM elements
 const $ = (s) => document.querySelector(s);
@@ -97,6 +102,17 @@ const dbgIframeBar = $('#dbg-iframe-bar');
 const dbgUnlockBtn = $('#dbg-unlock-btn');
 const dbgOpenDirect = $('#dbg-open-direct');
 const dbgDirectBtn = $('#dbg-direct-btn');
+const dbgRelockBtn = $('#dbg-relock-btn');
+const dbgAutoRelockBtn = $('#dbg-auto-relock');
+const dbgCoiBar = $('#dbg-coi-bar');
+const dbgCoiRelockBtn = $('#dbg-coi-relock');
+const dbgCoiDismissBtn = $('#dbg-coi-dismiss');
+const dbgHudRelockBtn = $('#dbg-hud-relock');
+const playCoiBar = $('#play-coi-bar');
+const playCoiRelockBtn = $('#play-coi-relock');
+const playCoiAutoBtn = $('#play-coi-auto');
+const playCoiDismissBtn = $('#play-coi-dismiss');
+const customInEl = $('#custom-in');
 
 const MOMENT_COPY = {
   length: 'At Length = 0.80, the two 3-cones sit 1.18 apart (above the ln 3 ≈ 1.10 floor) with tree-to-cut distance 1.64. Slide Length up to draw them further apart.',
@@ -931,6 +947,47 @@ function syncDirectLinks() {
   if (dbgIframeBar) dbgIframeBar.hidden = !(tab === 'debug' && inCrossOriginFrame && !iframeInteracted);
 }
 
+let coiCtrl = null;
+
+function syncCoiUI() {
+  if (!coiCtrl) return;
+  const cs = coiCtrl.getState();
+  const showControls = cs.isIosWk && cs.swSupported && !inCrossOriginFrame;
+  const autoOn = cs.autoRelock && !cs.autoDisabled;
+  const showBanner = showControls && cs.tabPoisoned && !cs.dismissed && (!autoOn || cs.autoSkipped);
+
+  if (dbgRelockBtn) {
+    dbgRelockBtn.hidden = !showControls;
+    dbgRelockBtn.disabled = cs.flipping;
+    dbgRelockBtn.classList.toggle('dbg-btn-accent', cs.tabPoisoned || cs.autoDisabled);
+    dbgRelockBtn.textContent = cs.flipping ? 'Re-locking…' : 'Re-lock 120 Hz';
+  }
+  if (dbgAutoRelockBtn) {
+    dbgAutoRelockBtn.hidden = !showControls;
+    dbgAutoRelockBtn.setAttribute('aria-pressed', String(autoOn));
+    dbgAutoRelockBtn.textContent = autoOn ? 'Auto 120: ON' : 'Auto 120: OFF';
+  }
+  if (dbgHudRelockBtn) {
+    dbgHudRelockBtn.hidden = !(showControls && cs.tabPoisoned);
+    dbgHudRelockBtn.disabled = cs.flipping;
+    dbgHudRelockBtn.textContent = cs.flipping ? 'Re-locking…' : 'Re-lock 120 Hz';
+  }
+  if (dbgCoiBar) dbgCoiBar.hidden = !(tab === 'debug' && showBanner);
+  if (dbgCoiRelockBtn) {
+    dbgCoiRelockBtn.disabled = cs.flipping;
+    dbgCoiRelockBtn.textContent = cs.flipping ? 'Re-locking…' : 'Re-lock 120 Hz';
+  }
+  if (playCoiBar) playCoiBar.hidden = !(tab === 'play' && showBanner);
+  if (playCoiRelockBtn) {
+    playCoiRelockBtn.disabled = cs.flipping;
+    playCoiRelockBtn.textContent = cs.flipping ? 'Re-locking…' : 'Re-lock 120 Hz';
+  }
+  if (playCoiAutoBtn) {
+    playCoiAutoBtn.setAttribute('aria-pressed', String(autoOn));
+    playCoiAutoBtn.textContent = autoOn ? 'Auto: ON' : 'Auto: OFF';
+  }
+}
+
 function syncDebugControls() {
   if (dbgToggleBtn) {
     dbgToggleBtn.setAttribute('aria-pressed', String(debugRunning));
@@ -949,6 +1006,7 @@ function syncDebugControls() {
   }
   if (dbgFsHud) dbgFsHud.hidden = tab !== 'debug' || !isPatternFs();
   syncDirectLinks();
+  syncCoiUI();
 }
 
 function renderDebugDOM(snap) {
@@ -960,9 +1018,12 @@ function renderDebugDOM(snap) {
 
   if (dbgHzEl) dbgHzEl.textContent = snap.hzDisplay;
   if (dbgDriftEl) {
+    const coiTag = (IS_IOS_WK_THIRD_PARTY || window.crossOriginIsolated)
+      ? ` · ${window.crossOriginIsolated ? 'COI' : 'shared'}`
+      : '';
     dbgDriftEl.textContent = snap.drift
-      ? `drift ${snap.drift.min.toFixed(1)}..+${snap.drift.max.toFixed(1)} ms · ${snap.samples}s`
-      : `est ~${snap.unverifiedHz ? snap.unverifiedHz.toFixed(1) : '—'} Hz · ${snap.samples}s`;
+      ? `drift ${snap.drift.min.toFixed(1)}..+${snap.drift.max.toFixed(1)} ms · ${snap.samples}s${coiTag}`
+      : `est ~${snap.unverifiedHz ? snap.unverifiedHz.toFixed(1) : '—'} Hz · ${snap.samples}s${coiTag}`;
   }
   if (dbgFpsEl) dbgFpsEl.textContent = `${snap.fps > 0 ? snap.fps : '—'} FPS · ${snap.dtMs > 0 ? snap.dtMs.toFixed(2) : '—'} ms`;
   if (dbgIdealEl) dbgIdealEl.textContent = `target ${snap.idealMs.toFixed(2)} ms · lock ${snap.goodSeconds}s`;
@@ -1302,6 +1363,7 @@ window.addEventListener('scroll', () => { patWheelArmed = false; }, { passive: t
 
 document.addEventListener('visibilitychange', () => {
   if (tab === 'debug') debugMonitor.onVisibilityChange(document.hidden);
+  if (coiCtrl) coiCtrl.onVisibilityChange(document.hidden);
 });
 window.addEventListener('resize', () => {
   dbgGraphSize = null;
@@ -1458,6 +1520,7 @@ function debugSummary() {
     scaleMode: debugScaleMode,
     inCrossOriginFrame,
     iframeInteracted,
+    coi: coiCtrl ? coiCtrl.getState() : null,
     ...debugMonitor.snapshot(),
   };
 }
@@ -1569,6 +1632,7 @@ window.__handles = {
     return stateSummary();
   },
   debug() { return debugSummary(); },
+  coi() { return coiCtrl ? coiCtrl.getState() : null; },
   trace: {
     start(opts) {
       traceUiStart = { syncUI: uiSyncCount, readout: readoutSyncCount };
@@ -1595,5 +1659,77 @@ window.__handles = {
   get built() { return built; },
 };
 
+// ---- iPadOS/iOS third-party WKWebView (CriOS) 120 Hz COOP unlock & tab-return re-lock
+coiCtrl = createIos120HzController({
+  inCrossOriginFrame,
+  beforeNavigate: () => { writeHashNow(); },
+  getSnapshot: () => ({
+    patView: pattern.getView(),
+    surfView: stage.R.getView(),
+    debugMode,
+    debugSpeed,
+    debugScaleMode,
+    debugRunning,
+    fallbackFs: isPatternFs(),
+    scrollY: Math.round(window.scrollY || 0),
+  }),
+  canAutoRelockNow: () => ({
+    tab,
+    editingCustomInput: !!(customInEl && document.activeElement === customInEl),
+  }),
+  onChange: () => {
+    syncCoiUI();
+    if (tab === 'debug') renderDebugDOM(debugMonitor.snapshot());
+  },
+});
+
+const triggerManualRelock = () => { if (coiCtrl) coiCtrl.flip('manual'); };
+const toggleAutoRelock = () => {
+  if (!coiCtrl) return;
+  const cs = coiCtrl.getState();
+  coiCtrl.setAutoRelock(!(cs.autoRelock && !cs.autoDisabled));
+};
+const dismissCoiBanner = () => { if (coiCtrl) coiCtrl.dismissBanner(); };
+
+if (dbgRelockBtn) dbgRelockBtn.addEventListener('click', triggerManualRelock);
+if (dbgCoiRelockBtn) dbgCoiRelockBtn.addEventListener('click', triggerManualRelock);
+if (dbgHudRelockBtn) dbgHudRelockBtn.addEventListener('click', triggerManualRelock);
+if (playCoiRelockBtn) playCoiRelockBtn.addEventListener('click', triggerManualRelock);
+if (dbgAutoRelockBtn) dbgAutoRelockBtn.addEventListener('click', toggleAutoRelock);
+if (playCoiAutoBtn) playCoiAutoBtn.addEventListener('click', toggleAutoRelock);
+if (dbgCoiDismissBtn) dbgCoiDismissBtn.addEventListener('click', dismissCoiBanner);
+if (playCoiDismissBtn) playCoiDismissBtn.addEventListener('click', dismissCoiBanner);
+
 // ---- Boot
 applyHash(window.location.hash, { initial: true });
+
+const restoredFlip = coiCtrl.getPendingRestore();
+if (restoredFlip && restoredFlip.state && typeof restoredFlip.state === 'object') {
+  const rs = restoredFlip.state;
+  if (rs.debugMode === 'pan' || rs.debugMode === 'twist') debugMode = rs.debugMode;
+  if (rs.debugSpeed && DEBUG_SPEEDS[rs.debugSpeed]) debugSpeed = rs.debugSpeed;
+  if (rs.debugScaleMode === 'auto' || rs.debugScaleMode === 'half' || rs.debugScaleMode === 'native') {
+    debugScaleMode = rs.debugScaleMode;
+  }
+  if (typeof rs.debugRunning === 'boolean') debugRunning = rs.debugRunning;
+  if (tab === 'debug') {
+    if (!debugRunning) pattern.setInteractiveScale(false);
+    else pattern.setInteractiveScale(dbgUseScale(), dbgScaleOverride());
+  }
+  if (rs.patView) pattern.setView(rs.patView, { moving: false, sync: true });
+  if (rs.surfView && typeof rs.surfView === 'object') {
+    stage.R.setView(rs.surfView);
+    stage.R.render();
+  }
+  if (rs.fallbackFs) {
+    fallbackFs = true;
+    syncFsUI();
+  } else {
+    syncDebugControls();
+  }
+  if (Number.isFinite(rs.scrollY) && rs.scrollY > 0 && !rs.fallbackFs) {
+    try { window.scrollTo(0, rs.scrollY); } catch {}
+  }
+}
+
+coiCtrl.init();
