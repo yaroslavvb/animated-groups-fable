@@ -3,7 +3,7 @@
 import {
   PRESETS, CARD_KEYS, PART_HEX, GH, GE, hypToDisc, discToHyp,
   recentreCameraV, kindOf, keyOf, featureLabel, featureOrder, featureName,
-  ordersOf, signatureOf, toHash, fromHash, lengthText, twistText,
+  ordersOf, signatureOf, triangle, toHash, fromHash, lengthText, twistText,
   invH, psuMul, psuToSO21, so21ToPSU, I3, mul, apply, inv, det,
 } from './pqrs-engine.mjs';
 
@@ -16,12 +16,17 @@ import {
   applyWeaveInput,
   getWeaveTiles,
   buildWeaveScene,
+  isWeaveStateSafe,
+  computeSafeTwistRange,
+  clampWeaveStateToSafe,
 } from './weave-math.mjs';
 
 import { PALETTES, renderWeaveScene } from './weave-renderer.mjs';
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const rawState = (ws) => ws?.baseState || ws?.state || ws;
+const useLockMarking = (sol) => !!sol && !sol.isBaseline && !!sol.supportsExtendedTwist;
+const usePeriodicReanchor = (sol) => !!sol && !sol.isBaseline && !sol.supportsExtendedTwist;
 
 const LAYER_ORDER_OPTIONS = [
   { value: '2,1,0', label: 'Blue > Orange > Purple', order: [2, 1, 0] },
@@ -42,7 +47,7 @@ const MATRIX_ROWS = [
     name: '1. Stratified Stack',
     jump0: ['Zero', 'ok'],
     periodic: ['No (locked)', 'no'],
-    extended: ['Yes (±1.5)', 'ok'],
+    extended: ['Yes (±1.25)', 'ok'],
     cardFlip: ['Continuous', 'ok'],
     alwaysTop: ['Yes (User)', 'ok'],
     true3D: ['Stacked planes', 'no'],
@@ -53,7 +58,7 @@ const MATRIX_ROWS = [
     name: '2. 3D Plain Cloth',
     jump0: ['Zero', 'ok'],
     periodic: ['No (locked)', 'no'],
-    extended: ['Yes (±1.5)', 'ok'],
+    extended: ['Yes (±1.25)', 'ok'],
     cardFlip: ['Continuous', 'ok'],
     alwaysTop: ['Top Binder', 'ok'],
     true3D: ['Yes (Over/Under)', 'ok'],
@@ -64,7 +69,7 @@ const MATRIX_ROWS = [
     name: '3. Offset Kagome',
     jump0: ['Zero', 'ok'],
     periodic: ['No (locked)', 'no'],
-    extended: ['Yes (±1.5)', 'ok'],
+    extended: ['Yes (±1.25)', 'ok'],
     cardFlip: ['Continuous', 'ok'],
     alwaysTop: ['Cyclic 3-braid', 'no'],
     true3D: ['Yes (Triaxial)', 'ok'],
@@ -157,66 +162,6 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     palette: 'parchment',
   };
 
-  // ---- Restore from URL Hash ----
-  if (typeof window !== 'undefined' && window.location.hash && window.location.hash.length > 1) {
-    try {
-      const params = new URLSearchParams(window.location.hash.slice(1));
-      const sParam = params.get('s');
-      if (sParam && SOLUTIONS.some((s) => s.id === sParam)) {
-        solutionId = sParam;
-      }
-      if (params.get('ext') === '1') extendedTwist = true;
-
-      if (params.has('k') || params.has('m') || params.has('l') || params.has('tri')) {
-        const parsed = fromHash(window.location.hash);
-        if (parsed && parsed.state) {
-          const ord = ordersOf(parsed.state);
-          wState = setWeaveOrders(wState, ord);
-          const k = keyOf(parsed.state);
-          const solObj = SOLUTIONS.find((s) => s.id === solutionId);
-          const useExt = extendedTwist && !!solObj?.supportsExtendedTwist;
-          const twParam = parseFloat(params.get('tw'));
-          const twVal = Number.isFinite(twParam) && useExt ? clamp(twParam, -1.5, 1.5) : parsed.state.tw;
-          const res = applyWeaveInput(wState, k, { L: parsed.state.L, tw: twVal }, {
-            lockMarking: !solObj?.isBaseline,
-            extendedTwist: useExt,
-          });
-          if (res && res.wState) wState = res.wState;
-          else if (res && res.state) wState = { ...wState, baseState: res.state, ...res.state };
-        }
-      }
-
-      const lo = params.get('a_layerOrder');
-      if (lo) opts.layerOrder = parseOrderList(lo, 3, opts.layerOrder);
-      const co = params.get('a_coneOrder');
-      if (co) opts.coneOrder = parseOrderList(co, 4, opts.coneOrder);
-
-      const numKeys = [
-        ['ribbonWidth', 3, 18],
-        ['shadowStrength', 0, 1],
-        ['tiltDeg', 0, 55],
-        ['kagomeOffset', 0.02, 0.16],
-        ['fanCutoff', 0.75, 1.55],
-        ['collarOverlap', 0.85, 1.25],
-      ];
-      for (const [k, mn, mx] of numKeys) {
-        const raw = params.get('a_' + k);
-        if (raw !== null) {
-          const v = parseFloat(raw);
-          if (Number.isFinite(v)) opts[k] = clamp(v, mn, mx);
-        }
-      }
-      if (params.get('a_showBinder') !== null) opts.showBinder = params.get('a_showBinder') === '1';
-      if (params.get('a_showBelt') !== null) opts.showBelt = params.get('a_showBelt') === '1';
-      const pal = params.get('a_palette');
-      if (pal && PALETTES[pal]) opts.palette = pal;
-    } catch (err) {
-      wState = createWeaveState([2, 2, 2, 2]);
-    }
-  }
-
-  const getSolution = () => SOLUTIONS.find((s) => s.id === solutionId) || SOLUTIONS[0];
-
   const camera = {
     kind: kindOf(rawState(wState)),
     V: I3.slice(),
@@ -231,6 +176,169 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
   let sweepRafId = 0;
   let tiltAnimId = 0;
   let hashTimer = 0;
+  let copyTimer = 0;
+  let hadUrlParams = false;
+
+  // ---- Restore from URL Search + Hash (hash overrides search) ----
+  if (typeof window !== 'undefined') {
+    try {
+      const combined = new URLSearchParams();
+      if (window.location.search && window.location.search.length > 1) {
+        hadUrlParams = true;
+        for (const [pk, pv] of new URLSearchParams(window.location.search.slice(1))) {
+          combined.set(pk, pv);
+        }
+      }
+      if (window.location.hash && window.location.hash.length > 1) {
+        hadUrlParams = true;
+        for (const [pk, pv] of new URLSearchParams(window.location.hash.slice(1))) {
+          combined.set(pk, pv);
+        }
+      }
+
+      if (hadUrlParams) {
+        const getP = (shortK, legacyK) => combined.get(shortK) ?? (legacyK ? combined.get(legacyK) : null);
+
+        const sParam = combined.get('s');
+        if (sParam && SOLUTIONS.some((s) => s.id === sParam)) {
+          solutionId = sParam;
+        }
+        const solObj = SOLUTIONS.find((s) => s.id === solutionId) || SOLUTIONS[0];
+        if (combined.get('ext') === '1') extendedTwist = true;
+        const ovParam = combined.get('ov');
+        if (ovParam === '0' || ovParam === 'false') showOverlay = false;
+
+        const useExt = extendedTwist && !!solObj.supportsExtendedTwist;
+        const lockM = useLockMarking(solObj);
+
+        if (combined.has('k') || combined.has('m') || combined.has('l') || combined.has('tw') || combined.has('tri')) {
+          const forFromHash = new URLSearchParams();
+          if (combined.has('k')) forFromHash.set('k', combined.get('k'));
+          if (combined.has('m')) forFromHash.set('m', combined.get('m'));
+          if (combined.has('l')) forFromHash.set('l', combined.get('l'));
+          if (combined.has('tri')) forFromHash.set('tri', combined.get('tri'));
+          const rawTw = parseFloat(combined.get('tw'));
+          if (Number.isFinite(rawTw)) {
+            const wrapped = clamp(rawTw - Math.round(rawTw), -0.5, 0.5);
+            forFromHash.set('tw', String(Math.abs(rawTw) <= 0.5 ? rawTw : wrapped));
+          }
+
+          const parsed = fromHash('#' + forFromHash.toString());
+          if (parsed && parsed.state) {
+            let base = parsed.state;
+            const twMaxLim = useExt ? 1.25 : 0.5;
+            const twUnwrapped = Number.isFinite(rawTw)
+              ? clamp(rawTw, -twMaxLim, twMaxLim)
+              : base.tw;
+
+            let lockedTri = null;
+            const ltStr = combined.get('lt');
+            const ltMatch = ltStr ? /^(-?\d+)\.(-?\d+)\.(-?\d+)$/.exec(ltStr.trim()) : null;
+            if (ltMatch) {
+              lockedTri = {
+                k: parseInt(ltMatch[1], 10),
+                lo: parseInt(ltMatch[2], 10),
+                hi: parseInt(ltMatch[3], 10),
+              };
+            } else {
+              const tr = triangle(base).tri;
+              lockedTri = {
+                k: Number.isInteger(tr.k) ? tr.k : 0,
+                lo: Number.isInteger(tr.lo) ? tr.lo : 0,
+                hi: Number.isInteger(tr.hi) ? tr.hi : 0,
+              };
+            }
+
+            const wrapShift = Math.abs(twUnwrapped) <= 0.5 + 1e-12 ? 0 : Math.round(twUnwrapped);
+            const twWrap = clamp(twUnwrapped - wrapShift, -0.5, 0.5);
+            if (lockM) {
+              const { tri: _drop, ...bare } = base;
+              base = {
+                ...bare,
+                tw: twWrap,
+                tri: {
+                  k: lockedTri.k + 2 * wrapShift,
+                  lo: lockedTri.lo,
+                  hi: lockedTri.hi,
+                  L: bare.L,
+                  tw: twWrap,
+                },
+              };
+            } else {
+              const { tri: _drop, ...bare } = base;
+              base = { ...bare, tw: clamp(twUnwrapped, -0.5, 0.5) };
+            }
+            wState = clampWeaveStateToSafe({
+              ...base,
+              baseState: base,
+              twUnwrapped,
+              lockedTri,
+            }, { lockMarking: lockM, extendedTwist: useExt });
+          }
+        }
+
+        const lo = getP('lo', 'a_layerOrder');
+        if (lo) opts.layerOrder = parseOrderList(lo, 3, opts.layerOrder);
+        const co = getP('co', 'a_coneOrder');
+        if (co) opts.coneOrder = parseOrderList(co, 4, opts.coneOrder);
+
+        const numKeys = [
+          ['rw', 'a_ribbonWidth', 'ribbonWidth', 3, 18],
+          ['sh', 'a_shadowStrength', 'shadowStrength', 0, 1],
+          ['tilt', 'a_tiltDeg', 'tiltDeg', 0, 55],
+          ['off', 'a_kagomeOffset', 'kagomeOffset', 0.02, 0.16],
+          ['cut', 'a_fanCutoff', 'fanCutoff', 0.75, 1.55],
+          ['ovl', 'a_collarOverlap', 'collarOverlap', 0.85, 1.25],
+        ];
+        for (const [sk, lk, ok, mn, mx] of numKeys) {
+          const raw = getP(sk, lk);
+          if (raw !== null) {
+            const v = parseFloat(raw);
+            if (Number.isFinite(v)) opts[ok] = clamp(v, mn, mx);
+          }
+        }
+        const bindP = getP('bind', 'a_showBinder');
+        if (bindP !== null) opts.showBinder = bindP !== '0' && bindP !== 'false';
+        const beltP = getP('belt', 'a_showBelt');
+        if (beltP !== null) opts.showBelt = beltP !== '0' && beltP !== 'false';
+        const pal = getP('pal', 'a_palette');
+        if (pal && PALETTES[pal]) opts.palette = pal;
+
+        camera.kind = kindOf(rawState(wState));
+        const camStr = combined.get('cam');
+        if (camStr) {
+          const parts = camStr.split(',').map((x) => parseFloat(x));
+          if (parts.length === 4 && parts.every(Number.isFinite)) {
+            let [cx, cy, rot, zoom] = parts;
+            camera.zoom = clamp(zoom, 0.35, 12);
+            if (camera.kind === 'H') {
+              const r = Math.hypot(cx, cy);
+              if (r >= 0.992) {
+                cx *= 0.992 / r;
+                cy *= 0.992 / r;
+              }
+              const cHyp = discToHyp([cx, cy]);
+              const B = GH.translate(cHyp, [0, 0, 1]);
+              const cr = Math.cos(rot), sr = Math.sin(rot);
+              const R = [cr, -sr, 0, sr, cr, 0, 0, 0, 1];
+              camera.V = GH.fix(mul(R, B), 1);
+            } else {
+              const cr = Math.cos(rot), sr = Math.sin(rot);
+              const R = [cr, -sr, 0, sr, cr, 0, 0, 0, 1];
+              const T = [1, 0, -cx, 0, 1, -cy, 0, 0, 1];
+              camera.V = GE.fix(mul(R, T), 1);
+            }
+          }
+        }
+      }
+    } catch (err) {
+      wState = createWeaveState([2, 2, 2, 2]);
+      camera.V = I3.slice();
+      camera.zoom = 1.0;
+    }
+  }
+
+  const getSolution = () => SOLUTIONS.find((s) => s.id === solutionId) || SOLUTIONS[0];
 
   function resetView() {
     camera.V = I3.slice();
@@ -306,6 +414,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     onClick: () => {
       showOverlay = !showOverlay;
       overlayBtn.setAttribute('aria-pressed', showOverlay ? 'true' : 'false');
+      scheduleHash();
       scheduleRender();
     },
   }, 'Overlay');
@@ -316,6 +425,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     onClick: () => {
       resetView();
       cachedTilesKey = '';
+      scheduleHash();
       scheduleRender();
     },
   }, 'Reset View');
@@ -325,6 +435,12 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     type: 'button',
     onClick: () => exportPNG(),
   }, 'Export PNG');
+
+  const copyBtn = el('button', {
+    class: 'pqw-btn',
+    type: 'button',
+    onClick: () => copyShareLink(),
+  }, 'Copy Link');
 
   const canvas = el('canvas', { class: 'pqw-canvas' });
   const stageEl = el('div', {
@@ -354,7 +470,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
   const stagePanel = el('section', { class: 'pqw-stage-panel' },
     el('div', { class: 'pqw-toolbar' },
       el('div', { class: 'pqw-badge' }, badgeSig, badgeKind),
-      el('div', { class: 'pqw-tool-btns' }, sweepBtn, reliefBtn, overlayBtn, resetBtn, exportBtn)
+      el('div', { class: 'pqw-tool-btns' }, sweepBtn, reliefBtn, overlayBtn, resetBtn, exportBtn, copyBtn)
     ),
     stageEl,
     diagStrip
@@ -414,8 +530,9 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
       extendedTwist = !extendedTwist;
       extTwistToggle.setAttribute('aria-checked', extendedTwist ? 'true' : 'false');
       if (!extendedTwist) {
+        const sol = getSolution();
         const k = keyOf(rawState(wState));
-        const cards = getWeaveCards(wState, { lockMarking: !getSolution().isBaseline });
+        const cards = getWeaveCards(wState, { lockMarking: useLockMarking(sol), extendedTwist: true });
         const act = cards.find((c) => c.active);
         if (act && Math.abs(act.tw) > 0.5) {
           const wrapped = act.tw - Math.round(act.tw);
@@ -428,7 +545,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
       scheduleRender();
     },
   },
-    el('span', {}, 'Extended Twist (±1.5)'),
+    el('span', {}, 'Extended Twist (±1.25)'),
     el('span', { class: 'pqw-switch', 'aria-hidden': 'true' })
   );
 
@@ -448,12 +565,13 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
         'aria-label': `${key} ${which === 'L' ? 'Length' : 'Twist'}`,
       });
       const out = el('output', { class: 'pqw-sval' }, '');
+      const wrap = el('span', { class: which === 'tw' ? 'pqw-swrap pqw-swrap--twist' : 'pqw-swrap' }, input);
       const row = el('label', { class: 'pqw-srow' },
         el('span', { class: 'pqw-slabel' }, which === 'L' ? 'Length' : 'Twist'),
-        el('span', { class: 'pqw-swrap' }, input),
+        wrap,
         out
       );
-      const slotState = { which, input, out, row, held: false, range: [0, 1], value: 0, shownValue: 0 };
+      const slotState = { which, input, wrap, out, row, held: false, range: [0, 1], value: 0, shownValue: 0 };
 
       input.addEventListener('pointerdown', () => {
         slotState.held = true;
@@ -935,7 +1053,13 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     overlapCtrl.row.hidden = !sol.supportsOverlap;
     beltCtrl.row.hidden = !sol.supportsBeltToggle;
 
-    const cards = getWeaveCards(wState, { lockMarking: !sol.isBaseline });
+    const lockM = useLockMarking(sol);
+    const cards = getWeaveCards(wState, { lockMarking: lockM, extendedTwist: useExt });
+    const [safeLo, safeHi] = computeSafeTwistRange(wState, keyOf(st), {
+      lockMarking: lockM,
+      extendedTwist: useExt,
+    });
+
     cards.forEach((card, idx) => {
       const slot = cardSlots[idx];
       slot.active = card.active;
@@ -949,7 +1073,17 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
       slot.t1.textContent = aPair.map((f) => featureLabel(st, f)).join(' ');
       slot.t2.textContent = bPair.map((f) => featureLabel(st, f)).join(' ');
 
-      const twRange = useExt ? [-1.5, 1.5] : card.twRange;
+      const twRange = useExt && card.active ? [-1.25, 1.25] : card.twRange;
+      if (card.active) {
+        const span = Math.max(1e-6, twRange[1] - twRange[0]);
+        const pctLo = clamp(((safeLo - twRange[0]) / span) * 100, 0, 100);
+        const pctHi = clamp(((safeHi - twRange[0]) / span) * 100, 0, 100);
+        slot.twRow.wrap.style.setProperty('--safe-lo', `${pctLo.toFixed(2)}%`);
+        slot.twRow.wrap.style.setProperty('--safe-hi', `${pctHi.toFixed(2)}%`);
+      } else {
+        slot.twRow.wrap.style.setProperty('--safe-lo', '0%');
+        slot.twRow.wrap.style.setProperty('--safe-hi', '100%');
+      }
 
       const syncSlider = (S, val, range, text) => {
         const r = S.held ? S.range : range;
@@ -987,8 +1121,9 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
       fanCutoff: opts.fanCutoff,
       collarOverlap: opts.collarOverlap,
       showBelt: opts.showBelt,
-      lockMarking: !sol.isBaseline,
+      lockMarking: useLockMarking(sol),
       extendedTwist: extendedTwist && sol.supportsExtendedTwist,
+      cameraV: camera.V,
     };
     const scene = buildWeaveScene(solutionId, wState, tiles, buildOpts);
     lastScene = scene;
@@ -1026,39 +1161,103 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
   // ---- URL Hash Sync ----
   function writeHashNow() {
     if (typeof window === 'undefined' || !window.history?.replaceState) return;
-    let baseHash = toHash(rawState(wState), {});
-    const extra = [];
-    if (solutionId !== 'stratified') extra.push(`s=${encodeURIComponent(solutionId)}`);
+    const st = rawState(wState);
     const sol = getSolution();
-    if (extendedTwist && sol.supportsExtendedTwist) {
-      extra.push('ext=1');
-      if (Number.isFinite(wState.twUnwrapped) && Math.abs(wState.twUnwrapped) > 0.5) {
-        extra.push(`tw=${wState.twUnwrapped.toFixed(4)}`);
-      }
-    }
-    if (opts.layerOrder.join(',') !== '2,1,0') extra.push(`a_layerOrder=${opts.layerOrder.join(',')}`);
-    if (opts.coneOrder.join(',') !== '3,2,1,0') extra.push(`a_coneOrder=${opts.coneOrder.join(',')}`);
-    if (Math.abs(opts.ribbonWidth - 9.0) > 0.01) extra.push(`a_ribbonWidth=${opts.ribbonWidth}`);
-    if (Math.abs(opts.shadowStrength - 0.55) > 0.01) extra.push(`a_shadowStrength=${opts.shadowStrength}`);
-    if (Math.abs(opts.tiltDeg) > 0.1) extra.push(`a_tiltDeg=${Math.round(opts.tiltDeg)}`);
-    if (!opts.showBinder) extra.push('a_showBinder=0');
-    if (Math.abs(opts.kagomeOffset - 0.075) > 0.001) extra.push(`a_kagomeOffset=${opts.kagomeOffset}`);
-    if (Math.abs(opts.fanCutoff - 1.0) > 0.01) extra.push(`a_fanCutoff=${opts.fanCutoff}`);
-    if (Math.abs(opts.collarOverlap - 1.08) > 0.01) extra.push(`a_collarOverlap=${opts.collarOverlap}`);
-    if (!opts.showBelt) extra.push('a_showBelt=0');
-    if (opts.palette !== 'parchment') extra.push(`a_palette=${opts.palette}`);
+    const useExt = extendedTwist && !!sol.supportsExtendedTwist;
+    const params = new URLSearchParams();
 
-    if (extra.length) {
-      baseHash += (baseHash.length > 1 ? '&' : '') + extra.join('&');
+    params.set('k', ordersOf(st).join(''));
+    params.set('m', st.perm.join(''));
+    params.set('l', st.L.toFixed(6));
+    const twVal = useExt && Number.isFinite(wState.twUnwrapped) ? wState.twUnwrapped : st.tw;
+    params.set('tw', twVal.toFixed(6));
+    params.set('s', solutionId);
+
+    if (sol.supportsExtendedTwist && wState.lockedTri) {
+      params.set('lt', `${wState.lockedTri.k}.${wState.lockedTri.lo}.${wState.lockedTri.hi}`);
     }
+    if (useExt) params.set('ext', '1');
+    if (!showOverlay) params.set('ov', '0');
+
+    let cx = 0, cy = 0, rot = 0;
+    if (kindOf(st) === 'H') {
+      const cHyp = apply(invH(camera.V), [0, 0, 1]);
+      const d = hypToDisc(cHyp);
+      cx = d[0];
+      cy = d[1];
+      const B = GH.translate(discToHyp(d), [0, 0, 1]);
+      const Rmat = mul(camera.V, invH(B));
+      rot = Math.atan2(Rmat[3], Rmat[0]);
+    } else {
+      const c = apply(inv(camera.V), [0, 0, 1]);
+      cx = c[0];
+      cy = c[1];
+      rot = Math.atan2(camera.V[3], camera.V[0]);
+    }
+    if (Math.abs(cx) > 1e-3 || Math.abs(cy) > 1e-3 || Math.abs(rot) > 1e-3 || Math.abs(camera.zoom - 1) > 1e-3) {
+      params.set('cam', `${cx.toFixed(6)},${cy.toFixed(6)},${rot.toFixed(6)},${camera.zoom.toFixed(6)}`);
+    }
+
+    if (opts.layerOrder.join(',') !== '2,1,0') params.set('lo', opts.layerOrder.join(','));
+    if (opts.coneOrder.join(',') !== '3,2,1,0') params.set('co', opts.coneOrder.join(','));
+    if (Math.abs(opts.ribbonWidth - 9.0) > 0.01) params.set('rw', String(opts.ribbonWidth));
+    if (Math.abs(opts.shadowStrength - 0.55) > 0.005) params.set('sh', opts.shadowStrength.toFixed(2));
+    if (Math.abs(opts.tiltDeg) > 0.1) params.set('tilt', String(Math.round(opts.tiltDeg)));
+    if (!opts.showBinder) params.set('bind', '0');
+    if (Math.abs(opts.kagomeOffset - 0.075) > 0.0005) params.set('off', opts.kagomeOffset.toFixed(3));
+    if (Math.abs(opts.fanCutoff - 1.0) > 0.005) params.set('cut', opts.fanCutoff.toFixed(2));
+    if (Math.abs(opts.collarOverlap - 1.08) > 0.005) params.set('ovl', opts.collarOverlap.toFixed(2));
+    if (!opts.showBelt) params.set('belt', '0');
+    if (opts.palette !== 'parchment') params.set('pal', opts.palette);
+
     try {
-      window.history.replaceState(null, '', baseHash);
+      window.history.replaceState(null, '', '#' + params.toString());
     } catch (err) {}
   }
 
   function scheduleHash() {
     clearTimeout(hashTimer);
     hashTimer = setTimeout(writeHashNow, 120);
+  }
+
+  function copyShareLink() {
+    writeHashNow();
+    const canonicalMeta = document.querySelector('meta[name="pqw-canonical-url"]')?.getAttribute('content');
+    const hash = window.location.hash || '';
+    let shareUrl;
+    if (canonicalMeta && canonicalMeta.trim()) {
+      shareUrl = canonicalMeta.trim().replace(/#.*$/, '') + hash;
+    } else if (window.location.origin && window.location.origin !== 'null') {
+      shareUrl = window.location.origin + window.location.pathname + hash;
+    } else {
+      shareUrl = window.location.href.split('#')[0] + hash;
+    }
+
+    let copied = false;
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = shareUrl;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-9999px';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      copied = document.execCommand('copy');
+      document.body.removeChild(ta);
+    } catch (err) {}
+
+    if (!copied && navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(shareUrl).catch(() => {});
+    }
+
+    copyBtn.dataset.copied = 'true';
+    copyBtn.textContent = 'Copied ✓';
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => {
+      delete copyBtn.dataset.copied;
+      copyBtn.textContent = 'Copy Link';
+    }, 1600);
   }
 
   // ---- State Handlers ----
@@ -1079,26 +1278,34 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     if (!SOLUTIONS.some((s) => s.id === nextId)) return;
     solutionId = nextId;
     const sol = getSolution();
+    const lockM = useLockMarking(sol);
+    const useExt = extendedTwist && sol.supportsExtendedTwist;
+
     if (!sol.supportsExtendedTwist && Number.isFinite(wState.twUnwrapped) && Math.abs(wState.twUnwrapped) > 0.5) {
       const wrappedTw = wState.twUnwrapped - Math.round(wState.twUnwrapped);
       const res = applyWeaveInput(wState, keyOf(rawState(wState)), { tw: wrappedTw }, {
-        lockMarking: !sol.isBaseline,
+        lockMarking: lockM,
+        periodicReanchor: usePeriodicReanchor(sol),
         extendedTwist: false,
       });
-      applyInputResult(res, false);
-    } else {
-      cachedTilesKey = '';
-      refreshUI(null);
-      scheduleHash();
-      scheduleRender();
+      if (res?.wState) wState = res.wState;
     }
+    wState = clampWeaveStateToSafe(wState, { lockMarking: lockM, extendedTwist: useExt });
+    cachedTilesKey = '';
+    refreshUI(null);
+    scheduleHash();
+    scheduleRender();
   }
 
   function handleOrderStep(featIdx, delta) {
     const oldKind = kindOf(rawState(wState));
     const next = stepWeaveOrders(wState, featIdx, delta);
     if (next === wState) return;
-    wState = next;
+    const sol = getSolution();
+    wState = clampWeaveStateToSafe(next, {
+      lockMarking: useLockMarking(sol),
+      extendedTwist: extendedTwist && sol.supportsExtendedTwist,
+    });
     if (kindOf(rawState(wState)) !== oldKind) resetView();
     cachedTilesKey = '';
     refreshUI(null);
@@ -1109,7 +1316,11 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
   function handlePreset(sig) {
     const oldKind = kindOf(rawState(wState));
     const orders = sig.split('').map(Number);
-    wState = setWeaveOrders(wState, orders);
+    const sol = getSolution();
+    wState = clampWeaveStateToSafe(setWeaveOrders(wState, orders), {
+      lockMarking: useLockMarking(sol),
+      extendedTwist: extendedTwist && sol.supportsExtendedTwist,
+    });
     if (kindOf(rawState(wState)) !== oldKind) resetView();
     cachedTilesKey = '';
     refreshUI(null);
@@ -1120,10 +1331,11 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
   function handleCardActivate(key) {
     const sol = getSolution();
     const res = applyWeaveInput(wState, key, {}, {
-      lockMarking: !sol.isBaseline,
+      lockMarking: useLockMarking(sol),
+      periodicReanchor: usePeriodicReanchor(sol),
       extendedTwist: extendedTwist && sol.supportsExtendedTwist,
     });
-    applyInputResult(res, false);
+    applyInputResult(res, true);
   }
 
   function handleCardInput(key, input) {
@@ -1134,7 +1346,8 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     }
     const sol = getSolution();
     const res = applyWeaveInput(wState, key, input, {
-      lockMarking: !sol.isBaseline,
+      lockMarking: useLockMarking(sol),
+      periodicReanchor: usePeriodicReanchor(sol),
       extendedTwist: extendedTwist && sol.supportsExtendedTwist,
     });
     applyInputResult(res, true);
@@ -1142,6 +1355,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
 
   // ---- Sweep Twist Animation ----
   function setSweeping(active) {
+    const wasSweeping = sweeping;
     sweeping = !!active;
     sweepBtn.setAttribute('aria-pressed', sweeping ? 'true' : 'false');
     sweepBtn.textContent = sweeping ? '⏸ Pause Sweep' : '▶ Sweep Twist';
@@ -1150,13 +1364,23 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
       cancelAnimationFrame(sweepRafId);
       sweepRafId = 0;
     }
-    if (!sweeping) return;
+    if (!sweeping) {
+      if (wasSweeping) scheduleHash();
+      return;
+    }
 
     const sol = getSolution();
-    const cards = getWeaveCards(wState, { lockMarking: !sol.isBaseline });
+    const useExt = extendedTwist && sol.supportsExtendedTwist;
+    const lockM = useLockMarking(sol);
+    const cards = getWeaveCards(wState, { lockMarking: lockM, extendedTwist: useExt });
     const act = cards.find((c) => c.active);
-    const amp = extendedTwist && sol.supportsExtendedTwist ? 1.25 : 0.49;
-    const initSin = clamp((act ? act.tw : 0) / amp, -1, 1);
+    const [initLo, initHi] = computeSafeTwistRange(wState, keyOf(rawState(wState)), {
+      lockMarking: lockM,
+      extendedTwist: useExt,
+    });
+    const lo0 = initLo * 0.96, hi0 = initHi * 0.96;
+    const mid0 = 0.5 * (lo0 + hi0), half0 = Math.max(0.01, 0.5 * (hi0 - lo0));
+    const initSin = clamp(((act ? act.tw : 0) - mid0) / half0, -1, 1);
     sweepPhase = Math.asin(initSin);
 
     let lastTs = 0;
@@ -1168,14 +1392,24 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
       lastTs = ts;
 
       const curSol = getSolution();
-      const useExt = extendedTwist && curSol.supportsExtendedTwist;
-      const curAmp = useExt ? 1.25 : 0.49;
-      sweepPhase += dt * (useExt ? 0.95 : 1.25);
-      const nextTw = curAmp * Math.sin(sweepPhase);
+      const curUseExt = extendedTwist && curSol.supportsExtendedTwist;
+      const curLockM = useLockMarking(curSol);
+      const [sLo, sHi] = computeSafeTwistRange(wState, keyOf(rawState(wState)), {
+        lockMarking: curLockM,
+        extendedTwist: curUseExt,
+      });
+      const lo = sLo * 0.96;
+      const hi = sHi * 0.96;
+      const mid = 0.5 * (lo + hi);
+      const half = Math.max(0.01, 0.5 * (hi - lo));
+
+      sweepPhase += dt * (curUseExt ? 0.95 : 1.25);
+      const nextTw = clamp(mid + half * Math.sin(sweepPhase), lo, hi);
 
       const res = applyWeaveInput(wState, keyOf(rawState(wState)), { tw: nextTw }, {
-        lockMarking: !curSol.isBaseline,
-        extendedTwist: useExt,
+        lockMarking: curLockM,
+        periodicReanchor: usePeriodicReanchor(curSol),
+        extendedTwist: curUseExt,
       });
       const nextWs = res?.wState || (res?.state ? { ...wState, baseState: res.state, ...res.state } : wState);
       if (res && res.changed && res.invQ) {
@@ -1242,10 +1476,12 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     return [e.clientX - r.left, e.clientY - r.top];
   };
 
+  let pointerDidMove = false;
   stageEl.addEventListener('pointerdown', (e) => {
     stageEl.setPointerCapture(e.pointerId);
     const pt = localXY(e);
     pointers.set(e.pointerId, { x: pt[0], y: pt[1] });
+    pointerDidMove = false;
     if (pointers.size === 2) {
       const pts = Array.from(pointers.values());
       lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
@@ -1256,6 +1492,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     const rec = pointers.get(e.pointerId);
     if (!rec) return;
     const pt = localXY(e);
+    if (Math.hypot(pt[0] - rec.x, pt[1] - rec.y) > 0.5) pointerDidMove = true;
 
     if (pointers.size === 1) {
       const { isH, cxPx, cyPx, scale } = screenMetrics();
@@ -1295,6 +1532,10 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
   const endPointer = (e) => {
     pointers.delete(e.pointerId);
     if (pointers.size < 2) lastPinchDist = 0;
+    if (pointerDidMove) {
+      pointerDidMove = false;
+      scheduleHash();
+    }
   };
   stageEl.addEventListener('pointerup', endPointer);
   stageEl.addEventListener('pointercancel', endPointer);
@@ -1303,12 +1544,14 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     e.preventDefault();
     const factor = Math.exp(-e.deltaY * 0.0015);
     camera.zoom = clamp(camera.zoom * factor, 0.35, 12);
+    scheduleHash();
     scheduleRender();
   }, { passive: false });
 
   stageEl.addEventListener('dblclick', () => {
     resetView();
     cachedTilesKey = '';
+    scheduleHash();
     scheduleRender();
   });
 
@@ -1330,6 +1573,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
   refreshUI(null);
   handleResize();
   performRender();
+  if (hadUrlParams) writeHashNow();
 
   return {
     getState: () => wState,

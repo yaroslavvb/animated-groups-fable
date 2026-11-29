@@ -248,7 +248,33 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
   const tiltRad = (tiltClamped * Math.PI) / 180;
   const cosTilt = Math.cos(tiltRad);
   const sinTilt = Math.sin(tiltRad);
-  const baseZScale = (Number.isFinite(Number(zSpacing)) ? Number(zSpacing) : 18) * (minDim / 620);
+
+  const ribbons = scene.ribbons || [];
+  const margin = 90;
+
+  // Compute scene Z bounds so multi-tier scenes normalize & center cleanly in 3D relief
+  let minSceneZ = Infinity, maxSceneZ = -Infinity;
+  for (let i = 0; i < ribbons.length; i++) {
+    const zs = ribbons[i].zs;
+    if (zs && zs.length) {
+      for (let k = 0; k < zs.length; k++) {
+        if (zs[k] < minSceneZ) minSceneZ = zs[k];
+        if (zs[k] > maxSceneZ) maxSceneZ = zs[k];
+      }
+    } else if (Number.isFinite(ribbons[i].layerIndex)) {
+      minSceneZ = Math.min(minSceneZ, ribbons[i].layerIndex);
+      maxSceneZ = Math.max(maxSceneZ, ribbons[i].layerIndex);
+    }
+  }
+  if (!Number.isFinite(minSceneZ)) {
+    minSceneZ = 0;
+    maxSceneZ = 0;
+  }
+  const zSpan = Math.max(0, maxSceneZ - minSceneZ);
+  const zMid = 0.5 * (minSceneZ + maxSceneZ);
+  const rawZSpacing = Number.isFinite(Number(zSpacing)) ? Number(zSpacing) : 18;
+  const effZSpacing = rawZSpacing * Math.min(1, 2.8 / Math.max(2.8, zSpan));
+  const baseZScale = effZSpacing * (minDim / 620);
 
   const localScaleAt = (sx, sy) => {
     if (!isH) return clamp(zoom * 0.85, 0.45, 1.8);
@@ -264,7 +290,7 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
     const nx = (sx - cxPx) / scale;
     const ny = (sy - cyPx) / scale;
     const r2 = nx * nx + ny * ny;
-    const conf = clamp(1 - r2, 0.15, 1);
+    const conf = Math.pow(Math.max(0, 1 - r2), 1.15);
     return baseZScale * conf;
   };
 
@@ -273,9 +299,10 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
       return [sx, sy, z];
     }
     const dy = sy - cyPx;
+    const zCentered = z - zMid;
     const zPxScale = zScaleAt(sx, sy);
-    const sy3 = cyPx + dy * cosTilt - z * zPxScale * sinTilt;
-    const zEye = dy * sinTilt + z * zPxScale * cosTilt;
+    const sy3 = cyPx + dy * cosTilt - zCentered * zPxScale * sinTilt;
+    const zEye = dy * sinTilt + zCentered * zPxScale * cosTilt;
     return [sx, sy3, zEye];
   };
 
@@ -323,22 +350,7 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
         ? 'z-sorted'
         : scene.mode || 'layered';
 
-  const ribbons = scene.ribbons || [];
-  const margin = 90;
-
-  // Compute minimum scene Z for consistent ground shadow projection
-  let minSceneZ = 0;
-  for (let i = 0; i < ribbons.length; i++) {
-    const zs = ribbons[i].zs;
-    if (zs && zs.length) {
-      for (let k = 0; k < zs.length; k++) {
-        if (zs[k] < minSceneZ) minSceneZ = zs[k];
-      }
-    } else if (Number.isFinite(ribbons[i].layerIndex)) {
-      minSceneZ = Math.min(minSceneZ, ribbons[i].layerIndex);
-    }
-  }
-  const zGround = Math.min(-1.2, minSceneZ - 0.35);
+  const zGround = Math.min(minSceneZ - 0.35, zMid - 1.2);
 
   // ---- MODE 1: LAYERED (2D, tilt === 0, zero circular clip hacks) ----
   if (effectiveMode === 'layered') {
@@ -504,16 +516,104 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
       const { fill, border } = getRibbonColors(r, pal);
       const alpha = ws < 0.75 ? clamp(ws * 1.35, 0.12, 1) : 1;
 
-      projectedRibbons.push({
-        ribbon: r,
-        sx: subSX,
-        sy: subSY,
-        z: subZ,
-        halfW: subW,
-        fill,
-        border,
-        alpha,
-      });
+      if (!isH) {
+        projectedRibbons.push({
+          ribbon: r,
+          closed: !!r.closed,
+          sx: subSX,
+          sy: subSY,
+          z: subZ,
+          halfW: subW,
+          fill,
+          border,
+          alpha,
+        });
+      } else {
+        // Clip flat Poincaré disc coordinates strictly inside r <= 0.9975 so nothing escapes the rim
+        const R_CLIP = 0.9975;
+        const R2 = R_CLIP * R_CLIP;
+        let allInside = true;
+        for (let k = 0; k < subSX.length; k++) {
+          const ux = (subSX[k] - cxPx) / scale;
+          const uy = (subSY[k] - cyPx) / scale;
+          if (ux * ux + uy * uy > R2) { allInside = false; break; }
+        }
+        if (allInside) {
+          projectedRibbons.push({
+            ribbon: r,
+            closed: !!r.closed,
+            sx: subSX,
+            sy: subSY,
+            z: subZ,
+            halfW: subW,
+            fill,
+            border,
+            alpha,
+          });
+        } else {
+          let curSX = [], curSY = [], curZ = [], curW = [];
+          const flushRun = () => {
+            if (curSX.length >= 2) {
+              projectedRibbons.push({
+                ribbon: r,
+                closed: false,
+                sx: curSX,
+                sy: curSY,
+                z: curZ,
+                halfW: curW,
+                fill,
+                border,
+                alpha,
+              });
+            }
+            curSX = []; curSY = []; curZ = []; curW = [];
+          };
+          const interpPush = (k, t) => {
+            curSX.push(subSX[k] + (subSX[k + 1] - subSX[k]) * t);
+            curSY.push(subSY[k] + (subSY[k + 1] - subSY[k]) * t);
+            curZ.push(subZ[k] + (subZ[k + 1] - subZ[k]) * t);
+            curW.push(subW[k] + (subW[k + 1] - subW[k]) * t);
+          };
+          for (let k = 0; k < subSX.length - 1; k++) {
+            const u0 = (subSX[k] - cxPx) / scale, v0 = (subSY[k] - cyPx) / scale;
+            const u1 = (subSX[k + 1] - cxPx) / scale, v1 = (subSY[k + 1] - cyPx) / scale;
+            const du = u1 - u0, dv = v1 - v0;
+            const a = du * du + dv * dv;
+            const b = 2 * (u0 * du + v0 * dv);
+            const c = u0 * u0 + v0 * v0 - R2;
+            const in0 = c <= 0;
+            const in1 = (u1 * u1 + v1 * v1 - R2) <= 0;
+            if (in0 && in1) {
+              if (curSX.length === 0) interpPush(k, 0);
+              interpPush(k, 1);
+            } else if (a > 1e-12) {
+              const disc = b * b - 4 * a * c;
+              if (disc > 0) {
+                const sq = Math.sqrt(disc);
+                const tA = clamp((-b - sq) / (2 * a), 0, 1);
+                const tB = clamp((-b + sq) / (2 * a), 0, 1);
+                if (in0 && !in1) {
+                  if (curSX.length === 0) interpPush(k, 0);
+                  interpPush(k, tB);
+                  flushRun();
+                } else if (!in0 && in1) {
+                  interpPush(k, tA);
+                  interpPush(k, 1);
+                } else if (tB > tA + 1e-4) {
+                  interpPush(k, tA);
+                  interpPush(k, tB);
+                  flushRun();
+                }
+              } else {
+                flushRun();
+              }
+            } else {
+              flushRun();
+            }
+          }
+          flushRun();
+        }
+      }
     }
 
     // Ground pass: skeletons first, then drop shadows onto ground plane when shadowStrength > 0
@@ -530,7 +630,7 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
       ctx.strokeStyle = pr.fill;
       ctx.lineWidth = 1.4;
       ctx.globalAlpha = 0.5;
-      strokePolyline(ctx, gPts, !!pr.ribbon.closed);
+      strokePolyline(ctx, gPts, !!pr.closed);
       ctx.restore();
     }
 
@@ -558,7 +658,7 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
         if (avgHalfW < 0.4) continue;
         ctx.lineWidth = avgHalfW * 2.15;
         ctx.globalAlpha = pr.alpha * (0.28 + 0.36 * shStr);
-        strokePolyline(ctx, shPts, !!pr.ribbon.closed);
+        strokePolyline(ctx, shPts, !!pr.closed);
       }
       ctx.restore();
     }
@@ -581,7 +681,7 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
       }
 
       // Check closed wrap (avoid duplicate closing vertex)
-      const isClosed = !!pr.ribbon.closed;
+      const isClosed = !!pr.closed;
       const closedMatch = isClosed && n > 2 && Math.hypot(px[0] - px[n - 1], py[0] - py[n - 1]) < 1.0;
       const vCount = closedMatch ? n - 1 : n;
       if (vCount < 2) continue;
@@ -692,7 +792,7 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
     for (let i = 0; i < quads.length; i++) {
       const q = quads[i];
       ctx.globalAlpha = q.alpha;
-      ctx.fillStyle = modulateHex(q.fillHex, q.z, shStr, pal.dark);
+      ctx.fillStyle = modulateHex(q.fillHex, q.z - zMid, shStr, pal.dark);
       ctx.beginPath();
       ctx.moveTo(q.l0x, q.l0y);
       ctx.lineTo(q.r0x, q.r0y);

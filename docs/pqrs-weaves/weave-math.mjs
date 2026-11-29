@@ -2,7 +2,7 @@
 // Implements 5 distinct solutions + original baseline across Euclidean (2222) and Hyperbolic (pqrs) orbifolds.
 
 import {
-  CARD_KEYS, GH, GE, hypToDisc, discToHyp, layout, triangle, solidOf, canonicalStar,
+  CARD_KEYS, GH, GE, hypToDisc, discToHyp, layout, triangle, stateFor, solidOf, canonicalStar,
   kindOf, keyOf, ordersOf, signatureOf, reducedLoopLengths, nominalSliderRange, isWithinBounds,
   createPQRSState, setOrders, stepOrder, getCards, applyCardInput, getTiles,
   cardsOf, activate, withNumbers, flip, neighbour, isFlat, reducedTriangulation,
@@ -187,6 +187,210 @@ function packWeaveState(baseState, twUnwrapped, lockedTri) {
   };
 }
 
+function maxConeDist(state) {
+  const kind = kindOf(state);
+  const lay = layout(state);
+  const pts = [lay.X(0), lay.X(1), lay.Y(0), lay.Y(1)];
+  if (kind === 'E') {
+    let m = 0;
+    for (const p of pts) m = Math.max(m, Math.hypot(p[0], p[1]));
+    return m;
+  }
+  let m = 0;
+  for (const p of pts) m = Math.max(m, Math.acosh(Math.max(1, p[2])));
+  return m;
+}
+
+function swapCutState(state) {
+  const kind = kindOf(state);
+  const a = flip(state, 'lo');
+  const b = {
+    ...a.state,
+    tri: {
+      k: a.state.tri.k - 1,
+      lo: null,
+      hi: null,
+      L: a.state.L,
+      tw: a.state.tw,
+    },
+  };
+  const c = flip(b, 'lo');
+  const Q = mul(c.Q, a.Q);
+  const invQ = kind === 'E' ? GE.fix(inv(Q), 1) : invH(Q);
+  return { state: c.state, Q, invQ };
+}
+
+export function isWeaveStateSafe(cand, { lockMarking = true, extendedTwist = false } = {}) {
+  try {
+    const st = cand?.baseState ? cand.baseState : cand;
+    if (!st || !Array.isArray(st.orders) || !Number.isFinite(st.L) || !Number.isFinite(st.tw)) return false;
+    const twUnwrapped = cand?.twUnwrapped ?? st.tw;
+    if (!Number.isFinite(twUnwrapped)) return false;
+    if (lockMarking && Math.abs(twUnwrapped) > (extendedTwist ? 1.25 : 0.5) + 1e-9) return false;
+    if (!lockMarking && Math.abs(twUnwrapped) > 0.5 + 1e-9) return false;
+
+    const kind = kindOf(st);
+    const sig = signatureOf(st);
+    const def = stateFor(sig) || createPQRSState(sig);
+    const defRed = reducedLoopLengths(def);
+    const defMin = Math.min(...defRed);
+    const defMax = Math.max(...defRed);
+    const defConeR = maxConeDist(def);
+
+    const red = reducedLoopLengths(st).slice().sort((a, b) => a - b);
+    if (!red.every((x) => Number.isFinite(x) && x > 0)) return false;
+    const [rMin, , rMax] = red;
+
+    if (kind === 'E') {
+      if (rMin < 0.65 - 1e-9 || rMax / rMin > 2.25 + 1e-9) return false;
+      if (st.L < 0.62 - 1e-9 || st.L > 2.35 + 1e-9) return false;
+      if (maxConeDist(st) > 2.8 + 1e-9) return false;
+    } else {
+      const hMin = Math.max(0.72, 0.56 * defMin);
+      const hMax = Math.min(6.4, 1.50 * defMax);
+      if (rMin < hMin - 1e-9 || rMax > hMax + 1e-9 || rMax / rMin > 2.9 + 1e-9) return false;
+      const cutMax = Math.min(6.4, 1.65 * defMax);
+      if (st.L < hMin - 1e-9 || st.L > cutMax + 1e-9) return false;
+      const coneLim = Math.min(4.0, Math.max(2.6, defConeR + 1.15));
+      if (maxConeDist(st) > coneLim + 1e-9) return false;
+    }
+
+    const tr = triangle(st);
+    if (!tr || !Number.isFinite(tr.err) || tr.err > 1e-3) return false;
+    const sol = solidOf(st);
+    if (!sol || !sol.faces || sol.faces.length !== 4) return false;
+
+    if (lockMarking) {
+      const maxLockedL = Math.max(...tr.loops.map((l) => l.L));
+      if (!Number.isFinite(maxLockedL)) return false;
+      if (kind === 'E') {
+        if (maxLockedL > 2.85 + 1e-9) return false;
+      } else if (maxLockedL > Math.min(8.6, 2.25 * defMax) + 1e-9) {
+        return false;
+      }
+    }
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
+
+export function clampWeaveStateToSafe(wState, { lockMarking = true, extendedTwist = false } = {}) {
+  const base = wState.baseState;
+  const curTwUnwrapped = wState.twUnwrapped ?? base.tw;
+  const lockedTri = wState.lockedTri || makeLockedTriFromState(base);
+
+  if (lockMarking) {
+    const { wrapped } = withWrappedTri(base, curTwUnwrapped, lockedTri);
+    const packed = packWeaveState(wrapped, curTwUnwrapped, lockedTri);
+    if (isWeaveStateSafe(packed, { lockMarking: true, extendedTwist })) return packed;
+  } else if (isWeaveStateSafe(base, { lockMarking: false, extendedTwist: false })) {
+    return packWeaveState(base, base.tw, makeLockedTriFromState(base));
+  }
+
+  const curKey = keyOf(base);
+  const def0 = createPQRSState(signatureOf(base));
+  const defAct = curKey === keyOf(def0) ? def0 : activate(def0, curKey).state;
+  const targetL = defAct.L;
+  const targetTw = clamp(defAct.tw, -0.5, 0.5);
+  const twMin = lockMarking && extendedTwist ? -1.25 : -0.5;
+  const twMax = lockMarking && extendedTwist ? 1.25 : 0.5;
+  const startL = base.L;
+  const startTw = clamp(curTwUnwrapped, twMin, twMax);
+
+  const buildProbe = (Lm, twm, tri) => {
+    const { tri: _d, ...bare } = base;
+    if (lockMarking) {
+      const { wrapped } = withWrappedTri({ ...bare, L: Lm }, twm, tri);
+      return packWeaveState(wrapped, twm, tri);
+    }
+    const st = { ...bare, L: Lm, tw: clamp(twm, -0.5, 0.5) };
+    return packWeaveState(st, st.tw, makeLockedTriFromState(st));
+  };
+
+  // Bisect from current (L, tw) toward canonical default on the active partition
+  let lo = 0;
+  let hi = 1;
+  let best = null;
+  for (let it = 0; it < 16; it++) {
+    const mid = 0.5 * (lo + hi);
+    const Lm = startL + mid * (targetL - startL);
+    const twm = startTw + mid * (targetTw - startTw);
+    const probe = buildProbe(Lm, twm, lockedTri);
+    if (isWeaveStateSafe(probe, { lockMarking, extendedTwist })) {
+      best = probe;
+      hi = mid;
+    } else {
+      lo = mid;
+    }
+  }
+  if (best) return best;
+
+  // Fallback directly to canonical default on the active partition
+  const defLocked = makeLockedTriFromState(defAct);
+  const { wrapped: defWrapped } = withWrappedTri(defAct, defAct.tw, defLocked);
+  if (isWeaveStateSafe(packWeaveState(defWrapped, defAct.tw, defLocked), { lockMarking, extendedTwist })) {
+    return packWeaveState(defWrapped, defAct.tw, defLocked);
+  }
+  const baseDefLocked = makeLockedTriFromState(def0);
+  const { wrapped: baseDefWrapped } = withWrappedTri(def0, def0.tw, baseDefLocked);
+  return packWeaveState(baseDefWrapped, def0.tw, baseDefLocked);
+}
+
+export function computeSafeTwistRange(wState, key = null, { lockMarking = true, extendedTwist = false } = {}) {
+  let active = clampWeaveStateToSafe(wState, { lockMarking, extendedTwist });
+  const curKey = keyOf(active.baseState);
+  if (key && key !== curKey) {
+    active = applyWeaveInput(active, key, {}, { lockMarking, extendedTwist, periodicReanchor: !lockMarking }).wState;
+  }
+
+  const twMin = lockMarking && extendedTwist ? -1.25 : -0.5;
+  const twMax = lockMarking && extendedTwist ? 1.25 : 0.5;
+  const curTw = clamp(active.twUnwrapped ?? active.baseState.tw, twMin, twMax);
+  const curL = active.baseState.L;
+  const lockedTri = active.lockedTri || makeLockedTriFromState(active.baseState);
+
+  const isTwSafe = (twCand) => {
+    const { tri: _d, ...bare } = active.baseState;
+    if (lockMarking) {
+      const { wrapped } = withWrappedTri({ ...bare, L: curL }, twCand, lockedTri);
+      return isWeaveStateSafe(packWeaveState(wrapped, twCand, lockedTri), { lockMarking: true, extendedTwist });
+    }
+    const st = { ...bare, L: curL, tw: clamp(twCand, -0.5, 0.5) };
+    return isWeaveStateSafe(packWeaveState(st, st.tw, lockedTri), { lockMarking: false, extendedTwist: false });
+  };
+
+  let safeHi = curTw;
+  if (isTwSafe(twMax)) {
+    safeHi = twMax;
+  } else {
+    let lo = curTw;
+    let hi = twMax;
+    for (let it = 0; it < 14; it++) {
+      const mid = 0.5 * (lo + hi);
+      if (isTwSafe(mid)) lo = mid;
+      else hi = mid;
+    }
+    safeHi = lo;
+  }
+
+  let safeLo = curTw;
+  if (isTwSafe(twMin)) {
+    safeLo = twMin;
+  } else {
+    let lo = twMin;
+    let hi = curTw;
+    for (let it = 0; it < 14; it++) {
+      const mid = 0.5 * (lo + hi);
+      if (isTwSafe(mid)) hi = mid;
+      else lo = mid;
+    }
+    safeLo = hi;
+  }
+
+  return [safeLo, safeHi];
+}
+
 export function createWeaveState(orders = [2, 2, 2, 2]) {
   const base0 = createPQRSState(orders);
   const lockedTri = makeLockedTriFromState(base0);
@@ -199,7 +403,7 @@ export function stepWeaveOrders(wState, featIdx, delta) {
   if (signatureOf(nextRaw) === signatureOf(wState.baseState)) return wState;
   const lockedTri = makeLockedTriFromState(nextRaw);
   const { wrapped } = withWrappedTri(nextRaw, nextRaw.tw, lockedTri);
-  return packWeaveState(wrapped, nextRaw.tw, lockedTri);
+  return clampWeaveStateToSafe(packWeaveState(wrapped, nextRaw.tw, lockedTri), { lockMarking: true, extendedTwist: false });
 }
 
 export function setWeaveOrders(wState, orders) {
@@ -207,7 +411,7 @@ export function setWeaveOrders(wState, orders) {
   if (signatureOf(nextRaw) === signatureOf(wState.baseState)) return wState;
   const lockedTri = makeLockedTriFromState(nextRaw);
   const { wrapped } = withWrappedTri(nextRaw, nextRaw.tw, lockedTri);
-  return packWeaveState(wrapped, nextRaw.tw, lockedTri);
+  return clampWeaveStateToSafe(packWeaveState(wrapped, nextRaw.tw, lockedTri), { lockMarking: true, extendedTwist: false });
 }
 
 export function getWeaveCards(wState, { lockMarking = true, extendedTwist = false } = {}) {
@@ -219,7 +423,7 @@ export function getWeaveCards(wState, { lockMarking = true, extendedTwist = fals
     const cards = getCards(base);
     return cards.map((c) => ({
       ...c,
-      twRange: useExt && c.active ? [-1.5, 1.5] : [-0.5, 0.5],
+      twRange: useExt && c.active ? [-1.25, 1.25] : [-0.5, 0.5],
     }));
   }
 
@@ -235,36 +439,117 @@ export function getWeaveCards(wState, { lockMarking = true, extendedTwist = fals
     return {
       ...c,
       tw: twUnwrapped,
-      twRange: useExt ? [-1.5, 1.5] : [-0.5, 0.5],
+      twRange: useExt ? [-1.25, 1.25] : [-0.5, 0.5],
       seals,
     };
   });
 }
 
-export function applyWeaveInput(wState, key, input = {}, { lockMarking = true, extendedTwist = false } = {}) {
-  const base = wState.baseState;
+export function applyWeaveInput(wState, key, input = {}, { lockMarking = true, extendedTwist = false, periodicReanchor = false } = {}) {
+  const safeStart = clampWeaveStateToSafe(wState, { lockMarking, extendedTwist: lockMarking && extendedTwist });
+  const base = safeStart.baseState;
   const curKey = keyOf(base);
   const targetKey = key || curKey;
 
   if (!lockMarking) {
-    const res = applyCardInput(base, targetKey, input);
-    const nextLocked = makeLockedTriFromState(res.state);
+    let sAct = base;
+    let invQ = I3.slice();
+    let changed = false;
+
+    if (targetKey !== curKey) {
+      const act = activate(base, targetKey);
+      sAct = act.state;
+      invQ = act.invQ;
+      changed = act.changed;
+      if (periodicReanchor && !isWeaveStateSafe(sAct, { lockMarking: false, extendedTwist: false })) {
+        try {
+          const sw = swapCutState(sAct);
+          if (sw.state.L < sAct.L && isWeaveStateSafe(sw.state, { lockMarking: false, extendedTwist: false })) {
+            sAct = sw.state;
+            invQ = mul(invQ, sw.invQ);
+          }
+        } catch (err) {
+          // Fall back to safe clamping below
+        }
+        if (!isWeaveStateSafe(sAct, { lockMarking: false, extendedTwist: false })) {
+          const clampedSafe = clampWeaveStateToSafe(packWeaveState(sAct, sAct.tw, makeLockedTriFromState(sAct)), { lockMarking: false, extendedTwist: false });
+          sAct = clampedSafe.baseState;
+        }
+      }
+    }
+
+    const hasL = input && input.L !== undefined && Number.isFinite(input.L);
+    const hasTw = input && input.tw !== undefined && Number.isFinite(input.tw);
+    if (!hasL && !hasTw) {
+      const nextLocked = makeLockedTriFromState(sAct);
+      return {
+        wState: packWeaveState(sAct, sAct.tw, nextLocked),
+        clamped: false,
+        invQ,
+        changed,
+      };
+    }
+
+    const [nomLo, nomHi] = nominalSliderRange(sAct);
+    const effLo = Math.min(nomLo, sAct.L);
+    const effHi = Math.max(nomHi, sAct.L);
+
+    let clamped = false;
+    let targetL = sAct.L;
+    let targetTw = sAct.tw;
+
+    if (hasL) {
+      const cL = clamp(input.L, effLo, effHi);
+      if (Math.abs(cL - input.L) > 1e-12) clamped = true;
+      targetL = cL;
+    }
+    if (hasTw) {
+      const cTw = clamp(input.tw, -0.5, 0.5);
+      if (Math.abs(cTw - input.tw) > 1e-12) clamped = true;
+      targetTw = cTw;
+    }
+
+    const cand = withNumbers(sAct, { L: targetL, tw: targetTw }, { lRange: [effLo, effHi] });
+    if (isWeaveStateSafe(cand, { lockMarking: false, extendedTwist: false })) {
+      return {
+        wState: packWeaveState(cand, cand.tw, makeLockedTriFromState(cand)),
+        clamped,
+        invQ,
+        changed,
+      };
+    }
+
+    let lo = 0;
+    let hi = 1;
+    let best = sAct;
+    for (let it = 0; it < 16; it++) {
+      const mid = 0.5 * (lo + hi);
+      const Lm = sAct.L + mid * (targetL - sAct.L);
+      const twm = sAct.tw + mid * (targetTw - sAct.tw);
+      const probe = withNumbers(sAct, { L: Lm, tw: twm }, { lRange: [effLo, effHi] });
+      if (isWeaveStateSafe(probe, { lockMarking: false, extendedTwist: false })) {
+        lo = mid;
+        best = probe;
+      } else {
+        hi = mid;
+      }
+    }
     return {
-      wState: packWeaveState(res.state, res.state.tw, nextLocked),
-      clamped: res.clamped,
-      invQ: res.invQ,
-      changed: res.changed,
+      wState: packWeaveState(best, best.tw, makeLockedTriFromState(best)),
+      clamped: true,
+      invQ,
+      changed,
     };
   }
 
   // Build state with explicit locked tri before any activation or parameter edit
-  const curTwUnwrapped = wState.twUnwrapped ?? base.tw;
-  const { wrapped: curWrapped } = withWrappedTri(base, curTwUnwrapped, wState.lockedTri);
+  const curTwUnwrapped = safeStart.twUnwrapped ?? base.tw;
+  const { wrapped: curWrapped } = withWrappedTri(base, curTwUnwrapped, safeStart.lockedTri);
 
   let sAct = curWrapped;
   let invQ = I3.slice();
   let changed = false;
-  let activeLocked = { ...wState.lockedTri };
+  let activeLocked = { ...safeStart.lockedTri };
   let activeTwUnwrapped = curTwUnwrapped;
 
   if (targetKey !== curKey) {
@@ -276,6 +561,12 @@ export function applyWeaveInput(wState, key, input = {}, { lockMarking = true, e
     activeLocked = sAct.tri
       ? { k: sAct.tri.k, lo: sAct.tri.lo, hi: sAct.tri.hi }
       : makeLockedTriFromState(sAct);
+    if (!isWeaveStateSafe(packWeaveState(sAct, activeTwUnwrapped, activeLocked), { lockMarking: true, extendedTwist })) {
+      const safeAct = clampWeaveStateToSafe(packWeaveState(sAct, activeTwUnwrapped, activeLocked), { lockMarking: true, extendedTwist });
+      sAct = safeAct.baseState;
+      activeTwUnwrapped = safeAct.twUnwrapped;
+      activeLocked = safeAct.lockedTri;
+    }
   }
 
   const hasL = input && input.L !== undefined && Number.isFinite(input.L);
@@ -289,12 +580,11 @@ export function applyWeaveInput(wState, key, input = {}, { lockMarking = true, e
     };
   }
 
-  const Ldef = createPQRSState(signatureOf(sAct)).L;
   const [nomLo, nomHi] = nominalSliderRange(sAct);
   const effLo = Math.min(nomLo, sAct.L);
   const effHi = Math.max(nomHi, sAct.L);
-  const twMin = extendedTwist ? -1.5 : -0.5;
-  const twMax = extendedTwist ? 1.5 : 0.5;
+  const twMin = extendedTwist ? -1.25 : -0.5;
+  const twMax = extendedTwist ? 1.25 : 0.5;
 
   let clamped = false;
   let targetL = sAct.L;
@@ -319,7 +609,7 @@ export function applyWeaveInput(wState, key, input = {}, { lockMarking = true, e
   };
 
   const cand = buildCandidate(targetL, targetTw);
-  if (isWithinBounds(cand, Ldef)) {
+  if (isWeaveStateSafe(packWeaveState(cand, targetTw, activeLocked), { lockMarking: true, extendedTwist })) {
     return {
       wState: packWeaveState(cand, targetTw, activeLocked),
       clamped,
@@ -328,20 +618,18 @@ export function applyWeaveInput(wState, key, input = {}, { lockMarking = true, e
     };
   }
 
-  // Binary search 10 iterations toward valid region
+  // Binary search 16 iterations toward safe region
   let lo = 0;
   let hi = 1;
-  let bestL = sAct.L;
   let bestTw = activeTwUnwrapped;
   let bestState = sAct;
-  for (let it = 0; it < 10; it++) {
+  for (let it = 0; it < 16; it++) {
     const mid = 0.5 * (lo + hi);
     const Lm = sAct.L + mid * (targetL - sAct.L);
     const twm = activeTwUnwrapped + mid * (targetTw - activeTwUnwrapped);
     const probe = buildCandidate(Lm, twm);
-    if (isWithinBounds(probe, Ldef)) {
+    if (isWeaveStateSafe(packWeaveState(probe, twm, activeLocked), { lockMarking: true, extendedTwist })) {
       lo = mid;
-      bestL = Lm;
       bestTw = twm;
       bestState = probe;
     } else {
@@ -480,47 +768,92 @@ function pointOnLineE(curve, delta, s) {
   return [ox + s * curve.t[0], oy + s * curve.t[1], 1];
 }
 
-function sBoundsH(curve, delta, maxR) {
+function cameraOriginFor(kind, cameraV) {
+  if (!cameraV) return [0, 0, 1];
+  if (kind === 'H') return GH.norm(apply(invH(cameraV), [0, 0, 1]));
+  return GE.norm(apply(inv(cameraV), [0, 0, 1]));
+}
+
+function ensureTilesForCamera(base, kind, tiles, camOrigin) {
+  const G = kind === 'H' ? GH : GE;
+  const dCam = G.dist(camOrigin, [0, 0, 1]);
+  if (dCam <= 0.25) return tiles;
+  const camTiles = kind === 'H'
+    ? getTiles(base, { focus: hypToDisc(camOrigin), radius: 6.0, max: 1400 })
+    : getTiles(base, { center: [camOrigin[0], camOrigin[1]], radius: 10.0, max: 600 });
+  // Merge world-origin tiles and camera-centered tiles while deduplicating by tile transform
+  const seen = new Set();
+  const out = [];
+  const addList = (arr) => {
+    for (let i = 0; i < arr.length; i++) {
+      const M = arr[i].M;
+      const key = `${Math.round(M[2] * 1e4)},${Math.round(M[5] * 1e4)},${Math.round(M[0] * 1e3)},${Math.round(M[1] * 1e3)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(arr[i]);
+    }
+  };
+  addList(camTiles);
+  addList(tiles);
+  return out;
+}
+
+function sBoundsH(curve, delta, maxR, camOrigin = [0, 0, 1]) {
   const chDel = Math.cosh(delta), shDel = Math.sinh(delta);
-  const rhs = (Math.cosh(maxR) - shDel * curve.n[2]) / (chDel * curve.chd0);
+  const A = -chDel * ldot(curve.p0, camOrigin);
+  const B = -chDel * ldot(curve.t, camOrigin);
+  const K = -shDel * ldot(curve.n, camOrigin);
+  const R = Math.sqrt(Math.max(1e-12, A * A - B * B));
+  const rhs = (Math.cosh(maxR) - K) / R;
   if (!(rhs > 1.0001)) return null;
-  return Math.acosh(rhs);
+  const sStar = -Math.atanh(clamp(B / A, -1 + 1e-14, 1 - 1e-14));
+  const halfSpan = Math.acosh(rhs);
+  const distCam = Math.acosh(Math.max(1, R + K));
+  return [sStar - halfSpan, sStar + halfSpan, distCam];
 }
 
-function sBoundsE(curve, delta, maxR) {
-  const dEff = curve.d0 + delta;
-  if (Math.abs(dEff) >= maxR - 1e-4) return null;
-  return Math.sqrt(maxR * maxR - dEff * dEff);
+function sBoundsE(curve, delta, maxR, camOrigin = [0, 0, 1]) {
+  const ox = curve.p0[0] + delta * curve.n[0];
+  const oy = curve.p0[1] + delta * curve.n[1];
+  const dx = ox - camOrigin[0], dy = oy - camOrigin[1];
+  const dCam = dx * curve.n[0] + dy * curve.n[1];
+  if (Math.abs(dCam) >= maxR - 1e-4) return null;
+  const sStar = -(dx * curve.t[0] + dy * curve.t[1]);
+  const halfSpan = Math.sqrt(maxR * maxR - dCam * dCam);
+  return [sStar - halfSpan, sStar + halfSpan, Math.abs(dCam)];
 }
 
-function sampleHypercycleH(curve, delta, maxR = 5.55) {
-  const sMax = sBoundsH(curve, delta, maxR);
-  if (sMax === null) return null;
-  const nPts = Math.max(24, Math.min(140, Math.ceil((2 * sMax) / 0.08) + 1));
+function sampleHypercycleH(curve, delta, maxR = 6.8, camOrigin = [0, 0, 1]) {
+  const bnd = sBoundsH(curve, delta, maxR, camOrigin);
+  if (!bnd) return null;
+  const [sMin, sMax] = bnd;
+  const nPts = Math.max(24, Math.min(180, Math.ceil((sMax - sMin) / 0.08) + 1));
   const pts = new Array(nPts);
   for (let i = 0; i < nPts; i++) {
-    const s = -sMax + (2 * sMax * i) / (nPts - 1);
+    const s = sMin + ((sMax - sMin) * i) / (nPts - 1);
     pts[i] = pointOnHypercycleH(curve, delta, s);
   }
   return pts;
 }
 
-function sampleLineE(curve, delta, maxR = 9.0) {
-  const sMax = sBoundsE(curve, delta, maxR);
-  if (sMax === null) return null;
-  const nPts = Math.max(16, Math.min(96, Math.ceil((2 * sMax) / 0.22) + 1));
+function sampleLineE(curve, delta, maxR = 11.0, camOrigin = [0, 0, 1]) {
+  const bnd = sBoundsE(curve, delta, maxR, camOrigin);
+  if (!bnd) return null;
+  const [sMin, sMax] = bnd;
+  const nPts = Math.max(16, Math.min(140, Math.ceil((sMax - sMin) / 0.18) + 1));
   const pts = new Array(nPts);
   for (let i = 0; i < nPts; i++) {
-    const s = -sMax + (2 * sMax * i) / (nPts - 1);
+    const s = sMin + ((sMax - sMin) * i) / (nPts - 1);
     pts[i] = pointOnLineE(curve, delta, s);
   }
   return pts;
 }
 
-function sampleWaveRibbon(kind, baseCurve, curveObj, period, anchors, maxR) {
+function sampleWaveRibbon(kind, baseCurve, curveObj, period, anchors, maxR, camOrigin = [0, 0, 1]) {
   const { curve, tile, delta } = curveObj;
-  const sMax = kind === 'H' ? sBoundsH(curve, delta, maxR) : sBoundsE(curve, delta, maxR);
-  if (sMax === null) return null;
+  const bnd = kind === 'H' ? sBoundsH(curve, delta, maxR, camOrigin) : sBoundsE(curve, delta, maxR, camOrigin);
+  if (!bnd) return null;
+  const [sMin, sMax] = bnd;
 
   const pMid = kind === 'H' ? pointOnHypercycleH(curve, delta, 0) : pointOnLineE(curve, delta, 0);
   const s0 = kind === 'H'
@@ -528,20 +861,20 @@ function sampleWaveRibbon(kind, baseCurve, curveObj, period, anchors, maxR) {
     : arcParamBaseE(baseCurve, pMid, tile.invM);
 
   const baseStep = kind === 'H' ? 0.08 : 0.14;
-  const nBase = Math.max(20, Math.min(140, Math.ceil((2 * sMax) / baseStep) + 1));
+  const nBase = Math.max(20, Math.min(180, Math.ceil((sMax - sMin) / baseStep) + 1));
   const sList = [];
   for (let i = 0; i < nBase; i++) {
-    sList.push(-sMax + (2 * sMax * i) / (nBase - 1));
+    sList.push(sMin + ((sMax - sMin) * i) / (nBase - 1));
   }
 
   // Insert exact crossing anchor positions so z(s) never clips a ±1 peak between sample points
   if (anchors && anchors.length > 0 && period > 1e-9) {
-    const mMin = Math.floor((-sMax + s0) / period) - 1;
+    const mMin = Math.floor((sMin + s0) / period) - 1;
     const mMax = Math.ceil((sMax + s0) / period) + 1;
     for (let m = mMin; m <= mMax; m++) {
       for (let ai = 0; ai < anchors.length; ai++) {
         const sw = anchors[ai].s + m * period - s0;
-        if (sw > -sMax + 1e-6 && sw < sMax - 1e-6) {
+        if (sw > sMin + 1e-6 && sw < sMax - 1e-6) {
           sList.push(sw);
         }
       }
@@ -551,7 +884,7 @@ function sampleWaveRibbon(kind, baseCurve, curveObj, period, anchors, maxR) {
   sList.sort((a, b) => a - b);
   const sDedup = [];
   for (let i = 0; i < sList.length; i++) {
-    if (sDedup.length === 0 || sList[i] - sDedup[sDedup.length - 1] > 1e-5) {
+    if (sDedup.length === 0 || sList[i] - sDedup[sDedup.length - 1] > 1e-6) {
       sDedup.push(sList[i]);
     }
   }
@@ -658,7 +991,7 @@ function orientSegmentPSide(kind, card) {
 }
 
 // Build lifted, deduplicated world-space curves for a given family from its base [sa, sb] and offset delta
-function buildDeduplicatedCurvesForFamily(kind, tiles, sa, sb, delta, maxR, oriented) {
+function buildDeduplicatedCurvesForFamily(kind, tiles, sa, sb, delta, maxR, oriented, camOrigin = [0, 0, 1]) {
   const dedup = new LineDeduplicator(kind, oriented);
   const baseCurve = kind === 'H' ? makeCurveH(sa, sb) : makeCurveE(sa, sb);
 
@@ -677,14 +1010,13 @@ function buildDeduplicatedCurvesForFamily(kind, tiles, sa, sb, delta, maxR, orie
   const curves = [];
   for (let i = 0; i < dedup.items.length; i++) {
     const { curve, tile } = dedup.items[i].payload;
+    const bnd = kind === 'H' ? sBoundsH(curve, delta, maxR, camOrigin) : sBoundsE(curve, delta, maxR, camOrigin);
+    if (!bnd) continue;
     const pts = kind === 'H'
-      ? sampleHypercycleH(curve, delta, maxR)
-      : sampleLineE(curve, delta, maxR);
+      ? sampleHypercycleH(curve, delta, maxR, camOrigin)
+      : sampleLineE(curve, delta, maxR, camOrigin);
     if (pts && pts.length >= 2) {
-      const distOrigin = kind === 'H'
-        ? Math.abs(Math.acosh(Math.max(1, curve.chd0)) - Math.abs(delta))
-        : Math.abs(curve.d0 + delta);
-      curves.push({ curve, tile, pts, delta, distOrigin });
+      curves.push({ curve, tile, pts, delta, distOrigin: bnd[2] });
     }
   }
   curves.sort((a, b) => a.distOrigin - b.distOrigin);
@@ -712,11 +1044,12 @@ function evalC2Wave(anchors, period, sRaw) {
   return anchors[0].z;
 }
 
-function buildWaveAnchors(kind, baseCurve, selfCurves, delta, period, otherFamilies) {
+function buildWaveAnchors(kind, baseCurve, selfCurves, delta, period, otherFamilies, camOrigin = [0, 0, 1]) {
   const raw = [];
-  const lim2 = kind === 'H' ? 0.92 * 0.92 : 6.0 * 6.0;
-  // Intersect across visible selfCurves near origin so even long periods (e.g. extended twist) capture all orbits
-  const maxSelf = Math.min(selfCurves.length, 16);
+  const G = kind === 'H' ? GH : GE;
+  const maxCamD = kind === 'H' ? 5.2 : 8.0;
+  // Intersect across visible selfCurves near camOrigin so even long periods (e.g. extended twist on 4444) capture all orbits
+  const maxSelf = Math.min(selfCurves.length, 24);
   for (let si = 0; si < maxSelf; si++) {
     const sc = selfCurves[si];
     for (const other of otherFamilies) {
@@ -726,12 +1059,7 @@ function buildWaveAnchors(kind, baseCurve, selfCurves, delta, period, otherFamil
           ? intersectHypercyclesH(sc.curve, delta, oc.curve, oc.delta)
           : intersectLinesE(sc.curve, delta, oc.curve, oc.delta);
         for (const p of pts) {
-          if (kind === 'H') {
-            const d = hypToDisc(p);
-            if (d[0] * d[0] + d[1] * d[1] > lim2) continue;
-          } else if (p[0] * p[0] + p[1] * p[1] > lim2) {
-            continue;
-          }
+          if (G.dist(p, camOrigin) > maxCamD) continue;
           const sRaw = kind === 'H'
             ? arcParamBaseH(baseCurve, p, sc.tile.invM)
             : arcParamBaseE(baseCurve, p, sc.tile.invM);
@@ -753,11 +1081,17 @@ function buildWaveAnchors(kind, baseCurve, selfCurves, delta, period, otherFamil
       continue;
     }
     const prev = anchors[anchors.length - 1];
-    if (Math.abs(item.s - prev.s) < 1e-3) continue;
+    if (Math.abs(item.s - prev.s) < 1e-3 && Math.abs(item.z - prev.z) < 0.1) continue;
+    if (Math.abs(item.s - prev.s) < 1e-6) continue;
     anchors.push(item);
   }
-  if (anchors.length >= 2 && Math.abs(anchors[0].s + period - anchors[anchors.length - 1].s) < 1e-3) {
-    anchors.pop();
+  if (anchors.length >= 2) {
+    const first = anchors[0], last = anchors[anchors.length - 1];
+    if (Math.abs(first.s + period - last.s) < 1e-3 && Math.abs(first.z - last.z) < 0.1) {
+      anchors.pop();
+    } else if (Math.abs(first.s + period - last.s) < 1e-6) {
+      anchors.pop();
+    }
   }
   return anchors;
 }
@@ -798,8 +1132,9 @@ function normalizeConeOrder4(coneOrder, layerOrder) {
 
 // ---- Crossing & Diagnostics Analyzer --------------------------------------------------------------------------------
 
-function toDiag2D(kind, p) {
-  return kind === 'H' ? hypToDisc(p) : [p[0], p[1]];
+function toDiag2D(kind, p, cameraV = null) {
+  const q = cameraV ? (kind === 'H' ? GH.norm(apply(cameraV, p)) : GE.norm(apply(cameraV, p))) : p;
+  return kind === 'H' ? hypToDisc(q) : [q[0], q[1]];
 }
 
 function segIntersect2D(a, b, c, d) {
@@ -816,9 +1151,9 @@ function segIntersect2D(a, b, c, d) {
   return null;
 }
 
-function analyzeSceneCrossings(kind, ribbons, mode) {
+function analyzeSceneCrossings(kind, ribbons, mode, cameraV = null) {
   const vis = ribbons.filter((r) => r.widthScale > 0.02 && r.pts.length >= 2 && r.familyKind !== 'skeleton');
-  const pts2 = vis.map((r) => r.pts.map((p) => toDiag2D(kind, p)));
+  const pts2 = vis.map((r) => r.pts.map((p) => toDiag2D(kind, p, cameraV)));
   const lim = kind === 'H' ? 0.88 : 5.5;
   const lim2 = lim * lim;
 
@@ -905,10 +1240,14 @@ function analyzeSceneCrossings(kind, ribbons, mode) {
 // ---- Solution 1: Stratified Marked Loom -----------------------------------------------------------------------------
 
 function buildStratifiedScene(wState, tiles, opts) {
-  const kind = kindOf(wState.baseState);
+  const base = wState.baseState;
+  const kind = kindOf(base);
+  const cameraV = opts.cameraV || null;
+  const camOrigin = cameraOriginFor(kind, cameraV);
+  const effTiles = ensureTilesForCamera(base, kind, tiles, camOrigin);
   const cards = getWeaveCards(wState, { lockMarking: true, extendedTwist: true });
   const layerOrder = normalizeLayerOrder3(opts.layerOrder);
-  const maxR = kind === 'H' ? (opts.clipRadiusH ?? 5.55) : (opts.clipRadiusE ?? 9.0);
+  const maxR = kind === 'H' ? (opts.clipRadiusH ?? 6.8) : (opts.clipRadiusE ?? 11.0);
   const zVals = [-1.0, 0.0, 1.0];
 
   const ribbons = [];
@@ -916,7 +1255,7 @@ function buildStratifiedScene(wState, tiles, opts) {
     const fam = layerOrder[rank];
     const card = cards[fam];
     const [sa, sb] = orientSegmentPSide(kind, card);
-    const { curves } = buildDeduplicatedCurvesForFamily(kind, tiles, sa, sb, 0, maxR, false);
+    const { curves } = buildDeduplicatedCurvesForFamily(kind, effTiles, sa, sb, 0, maxR, false, camOrigin);
     const zConst = zVals[rank];
     curves.forEach((c, idx) => {
       ribbons.push({
@@ -933,14 +1272,14 @@ function buildStratifiedScene(wState, tiles, opts) {
   }
 
   const topFam = layerOrder[2];
-  const diag = analyzeSceneCrossings(kind, ribbons, 'layered');
+  const diag = analyzeSceneCrossings(kind, ribbons, 'layered', cameraV);
   return {
     solutionId: 'stratified',
     kind,
     mode: 'layered',
     ribbons,
     metrics: {
-      continuityLabel: 'Continuous at tw=0 & ±1.5',
+      continuityLabel: 'Continuous at tw=0 & ±1.25',
       depthModelLabel: '3 Planar Strata (z = -1, 0, +1)',
       topLayerLabel: `${CARD_LABELS[CARD_KEYS[topFam]]} always on top`,
       minClearanceZ: Math.max(1.0, diag.minClearanceZ),
@@ -957,17 +1296,20 @@ function buildStratifiedScene(wState, tiles, opts) {
 // ---- Solution 2: 3D Plain-Weave Cloth + Top Binder ------------------------------------------------------------------
 
 function buildPlainClothScene(wState, tiles, opts) {
-  const kind = kindOf(wState.baseState);
+  const base = wState.baseState;
+  const kind = kindOf(base);
+  const cameraV = opts.cameraV || null;
+  const camOrigin = cameraOriginFor(kind, cameraV);
+  const effTiles = ensureTilesForCamera(base, kind, tiles, camOrigin);
   const cards = getWeaveCards(wState, { lockMarking: true, extendedTwist: true });
   const layerOrder = normalizeLayerOrder3(opts.layerOrder);
   const showBinder = opts.showBinder !== false;
-  const maxR = kind === 'H' ? (opts.clipRadiusH ?? 5.55) : (opts.clipRadiusE ?? 9.0);
+  const maxR = kind === 'H' ? (opts.clipRadiusH ?? 6.8) : (opts.clipRadiusE ?? 11.0);
 
   // Pick Top Binder: prefer an onTree (2,2) curve if present & not all 3 are onTree
   const onTreeFams = [0, 1, 2].filter((f) => Boolean(cards[f].onTree));
   let binderFam = layerOrder[2];
   if (onTreeFams.length > 0 && onTreeFams.length < 3) {
-    // Pick highest-ranked onTree family in layerOrder
     for (let r = 2; r >= 0; r--) {
       if (onTreeFams.includes(layerOrder[r])) {
         binderFam = layerOrder[r];
@@ -980,9 +1322,8 @@ function buildPlainClothScene(wState, tiles, opts) {
   const fA = weaveFams[0];
   const fB = weaveFams[1];
 
-  // If both weaving families are onTree (e.g. 2223), offset them cleanly so cone meetings become 2 transverse orbits
   const bothOnTree = Boolean(cards[fA].onTree && cards[fB].onTree);
-  const redLens = reducedLoopLengths(wState.baseState).map((x) => (kind === 'E' ? 2 * x : x)).sort((a, b) => a - b);
+  const redLens = reducedLoopLengths(base).map((x) => (kind === 'E' ? 2 * x : x)).sort((a, b) => a - b);
   const medLen = redLens[1] || redLens[0] || 2.0;
   const deltaWeave = bothOnTree ? 0.065 * medLen : 0;
 
@@ -990,10 +1331,9 @@ function buildPlainClothScene(wState, tiles, opts) {
   const [saB, sbB] = orientSegmentPSide(kind, cards[fB]);
   const orientedWeave = Math.abs(deltaWeave) > 1e-6;
 
-  const famAData = buildDeduplicatedCurvesForFamily(kind, tiles, saA, sbA, deltaWeave, maxR, orientedWeave);
-  const famBData = buildDeduplicatedCurvesForFamily(kind, tiles, saB, sbB, deltaWeave, maxR, orientedWeave);
+  const famAData = buildDeduplicatedCurvesForFamily(kind, effTiles, saA, sbA, deltaWeave, maxR, orientedWeave, camOrigin);
+  const famBData = buildDeduplicatedCurvesForFamily(kind, effTiles, saB, sbB, deltaWeave, maxR, orientedWeave, camOrigin);
 
-  // Orientation-invariant crossing sign at intersection p: fA over (+1) if det(tA, tB, p) > 0 else under (-1)
   const signAtCrossing = (p, cA, cB, flipSign) => {
     let cross;
     if (kind === 'H') {
@@ -1028,22 +1368,21 @@ function buildPlainClothScene(wState, tiles, opts) {
       curves: famAData.curves,
       targetZFn: (p, cA, cB) => signAtSelfCrossing(p, cA, cB),
     },
-  ]);
+  ], camOrigin);
   const anchorsB = buildWaveAnchors(kind, famBData.baseCurve, famBData.curves, deltaWeave, cards[fB].length, [
     {
       curves: famAData.curves,
-      // Here baseCurve is B and other is A, so negate signAtCrossing(p, cA, cB) -> signAtCrossing(p, cB, cA) matches!
       targetZFn: (p, cB, cA) => -signAtCrossing(p, cA, cB, false),
     },
     {
       curves: famBData.curves,
       targetZFn: (p, cA, cB) => signAtSelfCrossing(p, cA, cB),
     },
-  ]);
+  ], camOrigin);
 
   const ribbons = [];
   famAData.curves.forEach((c, idx) => {
-    const sampled = sampleWaveRibbon(kind, famAData.baseCurve, c, cards[fA].length, anchorsA, maxR);
+    const sampled = sampleWaveRibbon(kind, famAData.baseCurve, c, cards[fA].length, anchorsA, maxR, camOrigin);
     if (!sampled) return;
     ribbons.push({
       id: `cloth-f${fA}-${idx}`,
@@ -1057,7 +1396,7 @@ function buildPlainClothScene(wState, tiles, opts) {
     });
   });
   famBData.curves.forEach((c, idx) => {
-    const sampled = sampleWaveRibbon(kind, famBData.baseCurve, c, cards[fB].length, anchorsB, maxR);
+    const sampled = sampleWaveRibbon(kind, famBData.baseCurve, c, cards[fB].length, anchorsB, maxR, camOrigin);
     if (!sampled) return;
     ribbons.push({
       id: `cloth-f${fB}-${idx}`,
@@ -1073,7 +1412,7 @@ function buildPlainClothScene(wState, tiles, opts) {
 
   if (showBinder) {
     const [saTop, sbTop] = orientSegmentPSide(kind, cards[binderFam]);
-    const binderData = buildDeduplicatedCurvesForFamily(kind, tiles, saTop, sbTop, 0, maxR, false);
+    const binderData = buildDeduplicatedCurvesForFamily(kind, effTiles, saTop, sbTop, 0, maxR, false, camOrigin);
     binderData.curves.forEach((c, idx) => {
       ribbons.push({
         id: `cloth-binder-f${binderFam}-${idx}`,
@@ -1088,14 +1427,14 @@ function buildPlainClothScene(wState, tiles, opts) {
     });
   }
 
-  const diag = analyzeSceneCrossings(kind, ribbons, 'z-sorted');
+  const diag = analyzeSceneCrossings(kind, ribbons, 'z-sorted', cameraV);
   return {
     solutionId: 'plain-cloth',
     kind,
     mode: 'z-sorted',
     ribbons,
     metrics: {
-      continuityLabel: 'Continuous at tw=0 & ±1.5',
+      continuityLabel: 'Continuous at tw=0 & ±1.25',
       depthModelLabel: showBinder ? 'C² Wave + Top Binder' : '2-Way C² Plain Weave',
       topLayerLabel: showBinder ? `${CARD_LABELS[CARD_KEYS[binderFam]]} Top Binder` : 'Balanced 2-way weave',
       minClearanceZ: diag.minClearanceZ,
@@ -1112,30 +1451,32 @@ function buildPlainClothScene(wState, tiles, opts) {
 // ---- Solution 3: Offset Triaxial Kagome 3D Wave ---------------------------------------------------------------------
 
 function buildKagomeOffsetScene(wState, tiles, opts) {
-  const kind = kindOf(wState.baseState);
+  const base = wState.baseState;
+  const kind = kindOf(base);
+  const cameraV = opts.cameraV || null;
+  const camOrigin = cameraOriginFor(kind, cameraV);
+  const effTiles = ensureTilesForCamera(base, kind, tiles, camOrigin);
   const cards = getWeaveCards(wState, { lockMarking: true, extendedTwist: true });
   const layerOrder = normalizeLayerOrder3(opts.layerOrder);
-  const maxR = kind === 'H' ? (opts.clipRadiusH ?? 5.55) : (opts.clipRadiusE ?? 9.0);
+  const maxR = kind === 'H' ? (opts.clipRadiusH ?? 6.8) : (opts.clipRadiusE ?? 11.0);
 
-  const redLens = reducedLoopLengths(wState.baseState).map((x) => (kind === 'E' ? 2 * x : x)).sort((a, b) => a - b);
+  const redLens = reducedLoopLengths(base).map((x) => (kind === 'E' ? 2 * x : x)).sort((a, b) => a - b);
   const medLen = redLens[1] || redLens[0] || 2.0;
   const offFrac = opts.kagomeOffset !== undefined && Number.isFinite(opts.kagomeOffset)
     ? opts.kagomeOffset
     : 0.075;
   const delta = offFrac * medLen;
 
-  // Cyclic order [c0, c1, c2] from layerOrder: c0 > c1 > c2 > c0
   const cyc = layerOrder;
   const rankOfFam = [0, 0, 0];
   cyc.forEach((f, idx) => { rankOfFam[f] = idx; });
 
-  const lay = layout(wState.baseState);
+  const lay = layout(base);
   const homeCones = [lay.X(0), lay.X(1), lay.Y(0), lay.Y(1)];
   const G = kind === 'H' ? GH : GE;
 
   const famDatas = [0, 1, 2].map((f) => {
     const [sa, sb] = orientSegmentPSide(kind, cards[f]);
-    // Ensure non-zero cone distance is never crossed by hypercycle offset (prevents R(cone) self-collision at |tw|>0.5)
     let minCone = Infinity;
     for (const cp of homeCones) {
       const d = G.lineDist(cp, sa, sb);
@@ -1144,7 +1485,7 @@ function buildKagomeOffsetScene(wState, tiles, opts) {
     const maxSafe = Number.isFinite(minCone) ? 0.42 * minCone : Math.abs(delta);
     const deltaF = Math.sign(delta) * Math.min(Math.abs(delta), maxSafe);
     const famOriented = Math.abs(deltaF) > 1e-6;
-    return { ...buildDeduplicatedCurvesForFamily(kind, tiles, sa, sb, deltaF, maxR, famOriented), deltaF };
+    return { ...buildDeduplicatedCurvesForFamily(kind, effTiles, sa, sb, deltaF, maxR, famOriented, camOrigin), deltaF };
   });
 
   const signAtSelfCrossing = (p, cA, cB) => {
@@ -1162,16 +1503,16 @@ function buildKagomeOffsetScene(wState, tiles, opts) {
   const ribbons = [];
   for (let f = 0; f < 3; f++) {
     const rank = rankOfFam[f];
-    const nextFam = cyc[(rank + 1) % 3]; // f goes OVER nextFam (+1)
-    const prevFam = cyc[(rank + 2) % 3]; // f goes UNDER prevFam (-1)
+    const nextFam = cyc[(rank + 1) % 3];
+    const prevFam = cyc[(rank + 2) % 3];
     const anchors = buildWaveAnchors(kind, famDatas[f].baseCurve, famDatas[f].curves, famDatas[f].deltaF, cards[f].length, [
       { curves: famDatas[nextFam].curves, targetZ: +1.0 },
       { curves: famDatas[prevFam].curves, targetZ: -1.0 },
       { curves: famDatas[f].curves, targetZFn: signAtSelfCrossing },
-    ]);
+    ], camOrigin);
 
     famDatas[f].curves.forEach((c, idx) => {
-      const sampled = sampleWaveRibbon(kind, famDatas[f].baseCurve, c, cards[f].length, anchors, maxR);
+      const sampled = sampleWaveRibbon(kind, famDatas[f].baseCurve, c, cards[f].length, anchors, maxR, camOrigin);
       if (!sampled) return;
       ribbons.push({
         id: `kagome-f${f}-${idx}`,
@@ -1186,14 +1527,14 @@ function buildKagomeOffsetScene(wState, tiles, opts) {
     });
   }
 
-  const diag = analyzeSceneCrossings(kind, ribbons, 'z-sorted');
+  const diag = analyzeSceneCrossings(kind, ribbons, 'z-sorted', cameraV);
   return {
     solutionId: 'kagome-offset',
     kind,
     mode: 'z-sorted',
     ribbons,
     metrics: {
-      continuityLabel: 'Continuous at tw=0 & ±1.5',
+      continuityLabel: 'Continuous at tw=0 & ±1.25',
       depthModelLabel: 'Triaxial 3D Wave (z ∈ [-1, +1])',
       topLayerLabel: 'Balanced cyclic over/under',
       minClearanceZ: diag.minClearanceZ,
@@ -1237,8 +1578,11 @@ function loopSegFor(state, K, j, lengthL) {
 function buildModularFanScene(wState, tiles, opts) {
   const base = wState.baseState;
   const kind = kindOf(base);
+  const cameraV = opts.cameraV || null;
+  const camOrigin = cameraOriginFor(kind, cameraV);
+  const effTiles = ensureTilesForCamera(base, kind, tiles, camOrigin);
   const layerOrder = normalizeLayerOrder3(opts.layerOrder);
-  const maxR = kind === 'H' ? (opts.clipRadiusH ?? 5.55) : (opts.clipRadiusE ?? 9.0);
+  const maxR = kind === 'H' ? (opts.clipRadiusH ?? 6.8) : (opts.clipRadiusE ?? 11.0);
   const cutoffMul = opts.fanCutoff !== undefined && Number.isFinite(opts.fanCutoff) ? opts.fanCutoff : 1.0;
 
   // Intrinsic cutoff calibrated smoothly above tw=0 tie length and below 2-step twin length
@@ -1247,7 +1591,6 @@ function buildModularFanScene(wState, tiles, opts) {
   const fadeStart = 1.05 * maxRed * cutoffMul;
   const lMax = 1.48 * maxRed * cutoffMul;
 
-  // Build canonical triple around lockedTri (continuous across tw=0) AND reduced/natural triple (periodic at tw=±0.5)
   const buildTriple = (seedState) => {
     const map = new Map();
     map.set(keyOf(seedState), { state: seedState, invQ: I3.slice() });
@@ -1292,7 +1635,6 @@ function buildModularFanScene(wState, tiles, opts) {
     return out;
   };
 
-  // Prefer lockedTriple (continuous across tw=0) and supplement with naturalTriple (ensures full set at tw=±0.5)
   const candidatesByFam = [[], [], []];
   for (let f = 0; f < 3; f++) {
     for (const c of collectFromTriple(lockedTriple, f)) candidatesByFam[f].push({ ...c, srcRank: 0 });
@@ -1302,25 +1644,24 @@ function buildModularFanScene(wState, tiles, opts) {
   const ribbons = [];
   for (let macroRank = 0; macroRank < 3; macroRank++) {
     const fam = layerOrder[macroRank];
-    const zBase = macroRank; // 0, 1, 2
+    const zBase = macroRank * 1.6;
     const famLiftedDedup = new LineDeduplicator(kind, false);
+    const tierCurves2D = [[], [], [], []];
 
-    // Locked-triple candidates first (for tw=0 parity continuity), then shortest first
     const cands = candidatesByFam[fam].slice().sort((a, b) => (a.srcRank - b.srcRank) || (a.L - b.L));
     let curveIdx = 0;
     for (const cand of cands) {
       const [sa, sb] = cand.seg;
 
-      // Lift this orbifold curve across all tiles and check if already emitted in famLiftedDedup
       const localDedup = new LineDeduplicator(kind, false);
       let alreadyInFam = false;
-      for (let ti = 0; ti < tiles.length; ti++) {
-        const t = tiles[ti];
+      for (let ti = 0; ti < effTiles.length; ti++) {
+        const t = effTiles[ti];
         const a = apply(t.M, sa);
         const b = apply(t.M, sb);
         const curve = kind === 'H' ? makeCurveH(a, b) : makeCurveE(a, b);
         const sig = kind === 'H' ? lineSignatureH(curve.n, false) : lineSignatureE(curve.n, curve.d0, false);
-        if (ti < 12 && famLiftedDedup.has(sig)) {
+        if (ti < 24 && famLiftedDedup.has(sig)) {
           alreadyInFam = true;
           break;
         }
@@ -1332,24 +1673,60 @@ function buildModularFanScene(wState, tiles, opts) {
         famLiftedDedup.add(item.sig, item.payload);
       }
 
-      const zSub = cand.parity === 0 ? 0.0 : 0.4;
-      const zVal = zBase + zSub;
-      const layerIndex = macroRank * 2 + cand.parity;
-
+      const sampledList = [];
       for (const item of localDedup.items) {
         const pts = kind === 'H'
-          ? sampleHypercycleH(item.payload, 0, maxR)
-          : sampleLineE(item.payload, 0, maxR);
+          ? sampleHypercycleH(item.payload, 0, maxR, camOrigin)
+          : sampleLineE(item.payload, 0, maxR, camOrigin);
         if (!pts || pts.length < 2) continue;
+        const pts2 = pts.map((p) => toDiag2D(kind, p, cameraV));
+        sampledList.push({ pts, pts2 });
+      }
+      if (sampledList.length === 0) continue;
+
+      // Prefer canonical twin parity (0 or 1), bumping sub-tier only if extreme lopsidedness causes >2 crossing curves
+      const tryOrder = [cand.parity, 1 - cand.parity, 2, 3];
+      let chosenSr = cand.parity;
+      const curvesCross = (listA, listB) => {
+        for (const a of listA) {
+          for (const b of listB) {
+            for (let i = 0; i < a.pts2.length - 1; i++) {
+              const p0 = a.pts2[i], p1 = a.pts2[i + 1];
+              for (let j = 0; j < b.pts2.length - 1; j++) {
+                const q0 = b.pts2[j], q1 = b.pts2[j + 1];
+                if (Math.max(p0[0], p1[0]) < Math.min(q0[0], q1[0])
+                  || Math.min(p0[0], p1[0]) > Math.max(q0[0], q1[0])
+                  || Math.max(p0[1], p1[1]) < Math.min(q0[1], q1[1])
+                  || Math.min(p0[1], p1[1]) > Math.max(q0[1], q1[1])) continue;
+                if (segIntersect2D(p0, p1, q0, q1)) return true;
+              }
+            }
+          }
+        }
+        return false;
+      };
+      for (const sr of tryOrder) {
+        if (tierCurves2D[sr].length === 0 || !curvesCross(sampledList, tierCurves2D[sr])) {
+          chosenSr = sr;
+          break;
+        }
+      }
+      tierCurves2D[chosenSr].push(...sampledList);
+
+      const zSub = chosenSr * 0.4;
+      const zVal = zBase + zSub;
+      const layerIndex = macroRank * 4 + chosenSr;
+
+      for (const item of sampledList) {
         ribbons.push({
-          id: `fan-f${fam}-c${curveIdx}-p${cand.parity}-${ribbons.length}`,
+          id: `fan-f${fam}-c${curveIdx}-p${chosenSr}-${ribbons.length}`,
           family: fam,
           familyKind: 'part',
           layerIndex,
           widthScale: cand.widthScale,
           closed: false,
-          pts,
-          zs: constantZs(pts.length, zVal),
+          pts: item.pts,
+          zs: constantZs(item.pts.length, zVal),
         });
       }
       curveIdx++;
@@ -1358,7 +1735,7 @@ function buildModularFanScene(wState, tiles, opts) {
 
   ribbons.sort((a, b) => a.layerIndex - b.layerIndex);
   const topFam = layerOrder[2];
-  const diag = analyzeSceneCrossings(kind, ribbons, 'layered');
+  const diag = analyzeSceneCrossings(kind, ribbons, 'layered', cameraV);
   return {
     solutionId: 'modular-fan',
     kind,
@@ -1458,117 +1835,156 @@ function boostFromOriginH(p) {
   return [1 + x * x * k, x * y * k, x, x * y * k, 1 + y * y * k, y, x, y, z];
 }
 
+function subdivideLocalGeodesicH(polyKlein, steps = 3) {
+  const n = polyKlein.length;
+  if (n < 3) return polyKlein;
+  const toHyp = ([u, v]) => {
+    const r2 = u * u + v * v;
+    const s = 1 / Math.sqrt(Math.max(1e-6, 1 - Math.min(0.9998, r2)));
+    return [u * s, v * s, s];
+  };
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const a = toHyp(polyKlein[i]);
+    const b = toHyp(polyKlein[(i + 1) % n]);
+    out.push([a[0] / a[2], a[1] / a[2]]);
+    for (let k = 1; k < steps; k++) {
+      const m = GH.mix(a, b, k / steps);
+      out.push([m[0] / m[2], m[1] / m[2]]);
+    }
+  }
+  return out;
+}
+
 function buildVoronoiChainmailScene(wState, tiles, opts) {
   const base = wState.baseState;
   const kind = kindOf(base);
+  const cameraV = opts.cameraV || I3;
+  const camOrigin = cameraOriginFor(kind, cameraV);
+  const effTiles = ensureTilesForCamera(base, kind, tiles, camOrigin);
   const coneOrder = normalizeConeOrder4(opts.coneOrder, opts.layerOrder);
   const overlap = opts.collarOverlap !== undefined && Number.isFinite(opts.collarOverlap) ? opts.collarOverlap : 1.08;
   const showBelt = opts.showBelt !== false;
   const showSkeleton = opts.showSkeleton !== false;
-  const maxR = kind === 'H' ? (opts.clipRadiusH ?? 5.55) : (opts.clipRadiusE ?? 9.0);
-  const cellCenterLim = kind === 'H' ? 4.35 : 6.8;
+  const maxR = kind === 'H' ? (opts.clipRadiusH ?? 6.8) : (opts.clipRadiusE ?? 11.0);
+  const G = kind === 'H' ? GH : GE;
 
   const lay = layout(base);
   const homePts = [lay.X(0), lay.X(1), lay.Y(0), lay.Y(1)];
-  const homeFeats = base.perm;
+  const radiiTiers = kind === 'H' ? [4.6, 5.8, 6.8] : [6.5, 8.5, 10.5];
 
-  // Deduplicate all cone points across tiles, preserving feature index 0..3
-  const conePts = [];
-  const grid = new Map();
-  const cell = 0.05;
+  // 1. Build 4 canonical closed Voronoi prototypes (one per cone feature f = 0..3)
+  const protos = new Array(4);
+  let maxKleinR = 0;
 
-  const addCone = (coord, feat) => {
-    const p2 = kind === 'H' ? hypToDisc(coord) : [coord[0], coord[1]];
-    const gx = Math.round(p2[0] / cell), gy = Math.round(p2[1] / cell);
-    const G = kind === 'H' ? GH : GE;
-    for (let dx = -1; dx <= 1; dx++) {
-      for (let dy = -1; dy <= 1; dy++) {
-        const arr = grid.get(`${gx + dx},${gy + dy}`);
-        if (!arr) continue;
-        for (const idx of arr) {
-          if (G.dist(conePts[idx].coord, coord) < 1e-4) return;
+  for (let feat = 0; feat < 4; feat++) {
+    const slot = base.perm.indexOf(feat);
+    const center = homePts[slot];
+    const F0 = kind === 'H' ? boostToOriginH(center) : [1, 0, -center[0], 0, 1, -center[1], 0, 0, 1];
+    const invF0 = kind === 'H' ? boostFromOriginH(center) : [1, 0, center[0], 0, 1, center[1], 0, 0, 1];
+
+    let bestSkel = [];
+    let bestCollar = [];
+    let bestLocalR = Infinity;
+
+    for (let ti = 0; ti < radiiTiers.length; ti++) {
+      const localR = radiiTiers[ti];
+      const localTiles = kind === 'H'
+        ? getTiles(base, { focus: hypToDisc(center), radius: localR, max: 1400 })
+        : getTiles(base, { center: [center[0], center[1]], radius: localR, max: 600 });
+
+      const localCones = [];
+      const grid = new Map();
+      const cell = 0.05;
+      for (let k = 0; k < localTiles.length; k++) {
+        const t = localTiles[k];
+        for (let s = 0; s < 4; s++) {
+          const coord = kind === 'H' ? GH.norm(apply(t.M, homePts[s])) : GE.norm(apply(t.M, homePts[s]));
+          const p2 = kind === 'H' ? hypToDisc(coord) : [coord[0], coord[1]];
+          const gx = Math.round(p2[0] / cell), gy = Math.round(p2[1] / cell);
+          let dup = false;
+          for (let dx = -1; dx <= 1 && !dup; dx++) {
+            for (let dy = -1; dy <= 1 && !dup; dy++) {
+              const arr = grid.get(`${gx + dx},${gy + dy}`);
+              if (!arr) continue;
+              for (const idx of arr) {
+                if (G.dist(localCones[idx].coord, coord) < 1e-4) { dup = true; break; }
+              }
+            }
+          }
+          if (!dup) {
+            const idx = localCones.length;
+            localCones.push({ coord, feat: base.perm[s] });
+            const bk = `${gx},${gy}`;
+            let arr = grid.get(bk);
+            if (!arr) { arr = []; grid.set(bk, arr); }
+            arr.push(idx);
+          }
         }
       }
-    }
-    const idx = conePts.length;
-    conePts.push({ coord, feat, rCenter: kind === 'H' ? Math.acosh(Math.max(1, coord[2])) : Math.hypot(coord[0], coord[1]) });
-    const bk = `${gx},${gy}`;
-    let arr = grid.get(bk);
-    if (!arr) { arr = []; grid.set(bk, arr); }
-    arr.push(idx);
-  };
 
-  for (let ti = 0; ti < tiles.length; ti++) {
-    const t = tiles[ti];
-    for (let s = 0; s < 4; s++) {
-      const w = apply(t.M, homePts[s]);
-      addCone(kind === 'H' ? GH.norm(w) : GE.norm(w), homeFeats[s]);
-    }
-  }
+      const nbrs = [];
+      for (let j = 0; j < localCones.length; j++) {
+        const d = G.dist(center, localCones[j].coord);
+        if (d > 1e-6) nbrs.push({ d, pt: localCones[j].coord, feat: localCones[j].feat });
+      }
+      nbrs.sort((a, b) => a.d - b.d);
+      const kMax = Math.min(nbrs.length, 64);
 
-  const tierOfFeat = [0, 0, 0, 0];
-  coneOrder.forEach((f, tier) => { tierOfFeat[f] = tier; });
+      const initR = kind === 'H' ? 0.997 : 10.0;
+      let polyCollar = [];
+      let polySkel = [];
+      for (let a = 0; a < 8; a++) {
+        const ang = (a / 8) * TAU;
+        const v = [initR * Math.cos(ang), initR * Math.sin(ang)];
+        polyCollar.push(v);
+        polySkel.push(v);
+      }
 
-  const ribbons = [];
-  const G = kind === 'H' ? GH : GE;
+      for (let k = 0; k < kMax; k++) {
+        const nb = nbrs[k];
+        const q = apply(F0, nb.pt);
+        const len = Math.hypot(q[0], q[1]);
+        if (len < 1e-12) continue;
+        const ux = q[0] / len, uy = q[1] / len;
+        const halfD = nb.d * 0.5;
+        const sameFeat = nb.feat === feat;
 
-  // Compute Voronoi polygon & smooth collar for each visible cone point
-  for (let ci = 0; ci < conePts.length; ci++) {
-    const c0 = conePts[ci];
-    if (c0.rCenter > cellCenterLim) continue;
+        const effDistCollar = sameFeat ? Math.min(0.84, overlap) * halfD : overlap * halfD;
+        const rhsSkel = kind === 'H' ? Math.tanh(halfD) : halfD;
+        const rhsCollar = kind === 'H' ? Math.tanh(effDistCollar) : effDistCollar;
 
-    // Collect nearest neighbors
-    const nbrs = [];
-    for (let cj = 0; cj < conePts.length; cj++) {
-      if (cj === ci) continue;
-      const d = G.dist(c0.coord, conePts[cj].coord);
-      if (d > 1e-6 && d < 6.0) nbrs.push({ d, pt: conePts[cj].coord, feat: conePts[cj].feat });
-    }
-    nbrs.sort((a, b) => a.d - b.d);
-    const kMax = Math.min(nbrs.length, 32);
+        polySkel = clipConvexPoly2D(polySkel, ux, uy, rhsSkel);
+        polyCollar = clipConvexPoly2D(polyCollar, ux, uy, rhsCollar);
+        if (polyCollar.length < 3) break;
+      }
 
-    const F0 = kind === 'H' ? boostToOriginH(c0.coord) : [1, 0, -c0.coord[0], 0, 1, -c0.coord[1], 0, 0, 1];
-    const invF0 = kind === 'H' ? boostFromOriginH(c0.coord) : [1, 0, c0.coord[0], 0, 1, c0.coord[1], 0, 0, 1];
+      // Post-clip re-enforcement on same-feature neighbors (0.85 * halfD)
+      for (let k = 0; k < kMax; k++) {
+        if (nbrs[k].feat !== feat) continue;
+        const q = apply(F0, nbrs[k].pt);
+        const len = Math.hypot(q[0], q[1]);
+        if (len < 1e-12) continue;
+        const rhsMax = kind === 'H' ? Math.tanh(0.85 * nbrs[k].d * 0.5) : 0.85 * nbrs[k].d * 0.5;
+        polyCollar = clipConvexPoly2D(polyCollar, q[0] / len, q[1] / len, rhsMax);
+      }
 
-    // Initial large octagon in local Klein disc (H) or plane (E)
-    const initR = kind === 'H' ? 0.995 : 8.0;
-    const initPoly = [];
-    for (let a = 0; a < 8; a++) {
-      const ang = (a / 8) * TAU;
-      initPoly.push([initR * Math.cos(ang), initR * Math.sin(ang)]);
-    }
+      let curMaxR = 0;
+      for (const v of polySkel) curMaxR = Math.max(curMaxR, Math.hypot(v[0], v[1]));
+      for (const v of polyCollar) curMaxR = Math.max(curMaxR, Math.hypot(v[0], v[1]));
 
-    let polyCollar = initPoly;
-    let polySkel = initPoly;
+      bestSkel = polySkel;
+      bestCollar = polyCollar;
+      bestLocalR = curMaxR;
 
-    for (let k = 0; k < kMax; k++) {
-      const nb = nbrs[k];
-      const q = apply(F0, nb.pt);
-      const len = Math.hypot(q[0], q[1]);
-      if (len < 1e-12) continue;
-      const ux = q[0] / len, uy = q[1] / len;
-      const halfD = nb.d * 0.5;
-      const sameFeat = nb.feat === c0.feat;
-
-      // Strict same-feature clamp <= 0.86 * halfD so same-feature collars NEVER collide
-      const effDistCollar = sameFeat ? Math.min(0.84, overlap) * halfD : overlap * halfD;
-      const rhsSkel = kind === 'H' ? Math.tanh(halfD) : halfD;
-      const rhsCollar = kind === 'H' ? Math.tanh(effDistCollar) : effDistCollar;
-
-      polySkel = clipConvexPoly2D(polySkel, ux, uy, rhsSkel);
-      polyCollar = clipConvexPoly2D(polyCollar, ux, uy, rhsCollar);
-      if (polyCollar.length < 3) break;
+      if (kind === 'H') {
+        if (polySkel.length >= 3 && polyCollar.length >= 3 && curMaxR < 0.98) break;
+      } else {
+        if (polySkel.length >= 3 && polyCollar.length >= 3 && curMaxR < localR * 0.85) break;
+      }
     }
 
-    // Re-enforce same-feature half-space clamp after all clips to guarantee corner safety
-    for (let k = 0; k < kMax; k++) {
-      if (nbrs[k].feat !== c0.feat) continue;
-      const q = apply(F0, nbrs[k].pt);
-      const len = Math.hypot(q[0], q[1]);
-      if (len < 1e-12) continue;
-      const rhsMax = kind === 'H' ? Math.tanh(0.85 * nbrs[k].d * 0.5) : 0.85 * nbrs[k].d * 0.5;
-      polyCollar = clipConvexPoly2D(polyCollar, q[0] / len, q[1] / len, rhsMax);
-    }
+    if (kind === 'H') maxKleinR = Math.max(maxKleinR, bestLocalR);
 
     const toWorld = ([u, v]) => {
       if (kind === 'E') return apply(invF0, [u, v, 1]);
@@ -1577,36 +1993,90 @@ function buildVoronoiChainmailScene(wState, tiles, opts) {
       return GH.norm(apply(invF0, [u * s, v * s, s]));
     };
 
-    if (showSkeleton && polySkel.length >= 3) {
-      const skelPts = polySkel.map(toWorld);
-      skelPts.push(skelPts[0]);
-      ribbons.push({
-        id: `voronoi-skel-${ci}`,
-        family: c0.feat,
-        familyKind: 'skeleton',
-        layerIndex: 0,
-        widthScale: 0.35,
-        closed: true,
-        pts: skelPts,
-        zs: constantZs(skelPts.length, -1.0),
-      });
-    }
+    const skelLocal = kind === 'H' ? subdivideLocalGeodesicH(bestSkel, 3) : bestSkel;
+    const skelWorld = skelLocal.length >= 3 ? skelLocal.map(toWorld) : [];
+    if (skelWorld.length >= 3) skelWorld.push(skelWorld[0]);
 
-    if (polyCollar.length >= 3) {
-      const smooth = smoothClosedPolygon(polyCollar, 32, 3);
-      const worldPts = smooth.map(toWorld);
-      worldPts.push(worldPts[0]);
-      const tier = tierOfFeat[c0.feat];
-      ribbons.push({
-        id: `voronoi-collar-c${c0.feat}-${ci}`,
-        family: c0.feat,
-        familyKind: 'cone',
-        layerIndex: tier + 1,
-        widthScale: 1,
-        closed: true,
-        pts: worldPts,
-        zs: constantZs(worldPts.length, tier),
-      });
+    const collarSub = kind === 'H' ? subdivideLocalGeodesicH(bestCollar, 3) : bestCollar;
+    const collarSmooth = collarSub.length >= 3 ? smoothClosedPolygon(collarSub, 36, 2) : [];
+    const collarWorld = collarSmooth.map(toWorld);
+    if (collarWorld.length >= 3) collarWorld.push(collarWorld[0]);
+
+    protos[feat] = { feat, center, skelWorld, collarWorld };
+  }
+
+  // 2. Lift the 4 canonical prototypes across effTiles and deduplicate in camera space
+  const tierOfFeat = [0, 0, 0, 0];
+  coneOrder.forEach((f, tier) => { tierOfFeat[f] = tier; });
+
+  const ribbons = [];
+  const camCones = [];
+  const camGrid = new Map();
+  const camCell = 0.05;
+  const camLimE = opts.clipRadiusE ?? 10.5;
+
+  for (let ti = 0; ti < effTiles.length; ti++) {
+    const t = effTiles[ti];
+    for (let feat = 0; feat < 4; feat++) {
+      const proto = protos[feat];
+      const wCenter = G.norm(apply(t.M, proto.center));
+      const camCenter = G.norm(apply(cameraV, wCenter));
+      const cam2 = kind === 'H' ? hypToDisc(camCenter) : [camCenter[0], camCenter[1]];
+
+      if (kind === 'H') {
+        if (cam2[0] * cam2[0] + cam2[1] * cam2[1] >= 0.985 * 0.985) continue;
+      } else if (Math.hypot(cam2[0], cam2[1]) > camLimE) {
+        continue;
+      }
+
+      const gx = Math.round(cam2[0] / camCell), gy = Math.round(cam2[1] / camCell);
+      let dup = false;
+      for (let dx = -1; dx <= 1 && !dup; dx++) {
+        for (let dy = -1; dy <= 1 && !dup; dy++) {
+          const arr = camGrid.get(`${gx + dx},${gy + dy}`);
+          if (!arr) continue;
+          for (const idx of arr) {
+            if (G.dist(camCones[idx], camCenter) < 1e-4) { dup = true; break; }
+          }
+        }
+      }
+      if (dup) continue;
+
+      const ci = camCones.length;
+      camCones.push(camCenter);
+      const bk = `${gx},${gy}`;
+      let arr = camGrid.get(bk);
+      if (!arr) { arr = []; camGrid.set(bk, arr); }
+      arr.push(ci);
+
+      if (showSkeleton && proto.skelWorld.length >= 3) {
+        const skelPts = proto.skelWorld.map((p) => G.norm(apply(t.M, p)));
+        ribbons.push({
+          id: `voronoi-skel-${ci}`,
+          family: feat,
+          familyKind: 'skeleton',
+          layerIndex: 0,
+          widthScale: 0.35,
+          closed: true,
+          pts: skelPts,
+          zs: constantZs(skelPts.length, -1.0),
+        });
+      }
+
+      if (proto.collarWorld.length >= 3) {
+        const worldPts = proto.collarWorld.map((p) => G.norm(apply(t.M, p)));
+        const tier = tierOfFeat[feat];
+        ribbons.push({
+          id: `voronoi-collar-c${feat}-${ci}`,
+          family: feat,
+          familyKind: 'cone',
+          layerIndex: tier + 1,
+          widthScale: 1,
+          closed: true,
+          pts: worldPts,
+          zs: constantZs(worldPts.length, tier),
+        });
+      }
     }
   }
 
@@ -1615,7 +2085,7 @@ function buildVoronoiChainmailScene(wState, tiles, opts) {
     const cutCard = cards.find((c) => c.active) || cards[0];
     const fam = CARD_KEYS.indexOf(cutCard.key);
     const [sa, sb] = orientSegmentPSide(kind, cutCard);
-    const beltData = buildDeduplicatedCurvesForFamily(kind, tiles, sa, sb, 0, maxR, false);
+    const beltData = buildDeduplicatedCurvesForFamily(kind, effTiles, sa, sb, 0, maxR, false, camOrigin);
     beltData.curves.forEach((c, idx) => {
       ribbons.push({
         id: `voronoi-belt-f${fam}-${idx}`,
@@ -1632,7 +2102,7 @@ function buildVoronoiChainmailScene(wState, tiles, opts) {
 
   ribbons.sort((a, b) => a.layerIndex - b.layerIndex);
   const coneNames = coneOrder.slice().reverse().map((f) => 'PQRS'[f]).join(' > ');
-  const diag = analyzeSceneCrossings(kind, ribbons, 'layered');
+  const diag = analyzeSceneCrossings(kind, ribbons, 'layered', cameraV);
   return {
     solutionId: 'voronoi-chainmail',
     kind,
@@ -1648,6 +2118,8 @@ function buildVoronoiChainmailScene(wState, tiles, opts) {
       escherCycles: 0,
       isTwistPeriodic: true,
       isFlipInvariant: true,
+      voronoiClosed: kind === 'H' ? maxKleinR < 0.985 : true,
+      maxKleinR: kind === 'H' ? maxKleinR : 0,
       activeRibbonCount: ribbons.length,
     },
   };

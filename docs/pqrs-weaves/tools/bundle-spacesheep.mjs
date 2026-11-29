@@ -60,11 +60,17 @@ function buildBundle() {
     // Prevent premature closing </script> inside string literals
     bundledJs = bundledJs.replace(/<\/script/gi, '<\\/script');
 
-    // Ensure viewport meta tag exists
+    // Ensure viewport meta tag and Spacesheep canonical URL meta tag exist
     if (!/<meta[^>]+name=["']viewport["']/i.test(html)) {
       html = html.replace(
         /<head[^>]*>/i,
         '$&\n  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
+      );
+    }
+    if (!/<meta[^>]+name=["']pqw-canonical-url["']/i.test(html)) {
+      html = html.replace(
+        /<head[^>]*>/i,
+        '$&\n  <meta name="pqw-canonical-url" content="https://spacesheep.dev/@yaroslavvb/pqrs-weaves">'
       );
     }
 
@@ -80,7 +86,7 @@ function buildBundle() {
     html = html.replace(/<script[^>]+src=["'][^"']*app\.mjs["'][^>]*><\/script>\s*/gi, '');
     const scriptBlock = `<script>\n${bundledJs}\n</script>`;
     if (/<\/body>/i.test(html)) {
-      html = html.replace(/<\/body>/i, `${scriptBlock}\n</body>`);
+      html = html.replace(/<\/body>/i, () => `${scriptBlock}\n</body>`);
     } else {
       html += `\n${scriptBlock}\n`;
     }

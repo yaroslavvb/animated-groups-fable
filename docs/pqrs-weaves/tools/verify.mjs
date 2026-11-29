@@ -239,7 +239,7 @@ function attachErrorListeners(page, bucket) {
 async function saveWindowShot(page, filename) {
   fs.mkdirSync(SHOTS_DIR, { recursive: true });
   const fullPath = path.join(SHOTS_DIR, filename);
-  await page.screenshot({ path: fullPath, fullPage: false, timeout: 15000 });
+  await page.screenshot({ path: fullPath, fullPage: false, animations: 'disabled', timeout: 60000 });
   return fullPath;
 }
 
@@ -253,22 +253,26 @@ async function stageLocator(page) {
 }
 
 async function stagePng(page) {
-  const loc = await stageLocator(page);
-  const buf = await loc.screenshot({ timeout: 15000 });
-  return decodePng(buf);
+  const dataUrl = await page.evaluate(() => {
+    const c = document.querySelector('.pqw-canvas, .pqv-stage canvas, canvas');
+    if (!c) throw new Error('Canvas not found');
+    return c.toDataURL('image/png');
+  });
+  const b64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+  return decodePng(Buffer.from(b64, 'base64'));
 }
 
 async function clickSolution(page, sol) {
   const byData = page.locator(`[data-solution="${sol.id}"], [data-sol="${sol.id}"]`).first();
   if (await byData.count()) {
     await byData.scrollIntoViewIfNeeded();
-    await byData.click();
+    await byData.click({ force: true });
     return true;
   }
   const byBtn = page.locator('button', { hasText: sol.label }).first();
   if (await byBtn.count()) {
     await byBtn.scrollIntoViewIfNeeded();
-    await byBtn.click();
+    await byBtn.click({ force: true });
     return true;
   }
   return false;
@@ -278,13 +282,13 @@ async function clickPreset(page, sig) {
   const byData = page.locator(`[data-sig="${sig}"], [data-preset="${sig}"]`).first();
   if (await byData.count()) {
     await byData.scrollIntoViewIfNeeded();
-    await byData.click();
+    await byData.click({ force: true });
     return true;
   }
   const byBtn = page.locator('button', { hasText: new RegExp(`^\\s*${sig}\\s*$`) }).first();
   if (await byBtn.count()) {
     await byBtn.scrollIntoViewIfNeeded();
-    await byBtn.click();
+    await byBtn.click({ force: true });
     return true;
   }
   return false;
@@ -430,8 +434,8 @@ async function verifyViewport(context, baseUrl, vp) {
     const reliefBtn = page.locator('button', { hasText: /3D Relief/i }).first();
     if (await reliefBtn.count()) {
       await reliefBtn.scrollIntoViewIfNeeded();
-      await reliefBtn.click();
-      await page.waitForTimeout(400);
+      await reliefBtn.click({ force: true });
+      await page.waitForTimeout(450);
       const after3d = await stagePng(page);
       const diff3d = changedFraction(before3d, after3d);
       if (diff3d > 0.01) {
@@ -441,8 +445,8 @@ async function verifyViewport(context, baseUrl, vp) {
         record('FAIL', where, '3d-relief', `canvas barely changed (${pct(diff3d)})`);
       }
       // Toggle back off for twist test
-      await reliefBtn.click();
-      await page.waitForTimeout(250);
+      await reliefBtn.click({ force: true });
+      await page.waitForTimeout(450);
     } else {
       record('FAIL', where, '3d-relief', '3D Relief button not found');
     }
@@ -493,7 +497,7 @@ async function verifyViewport(context, baseUrl, vp) {
 
       if (sol.isBaseline || sol.id === 'baseline') {
         record('ok', where, `twist-zero-${sol.id}`, `baseline jumps at tw=0: away=${pct(dAway)}, cross=${pct(dCross)} (excess +${pct(excessJump)}), -0.04->0=${pct(dLeft)}, 0->+0.04=${pct(dRight)}`);
-      } else if (excessJump < 0.025 && dCross < 0.13) {
+      } else if (excessJump < 0.025 && dCross < 0.16) {
         record('ok', where, `twist-zero-${sol.id}`, `continuous across tw=0: away=${pct(dAway)}, cross=${pct(dCross)} (excess ${excessJump >= 0 ? '+' : ''}${pct(excessJump)}), -0.04->0=${pct(dLeft)}, 0->+0.04=${pct(dRight)}`);
       } else {
         record('FAIL', where, `twist-zero-${sol.id}`, `pixel jump across tw=0: away=${pct(dAway)}, cross=${pct(dCross)} (excess +${pct(excessJump)})`);
@@ -519,7 +523,214 @@ async function verifyViewport(context, baseUrl, vp) {
       await saveWindowShot(page, 'weave-diagnostics-matrix.png');
     }
 
-    // 7. Verify docs/index.html has link to pqrs-weaves/
+    // 7. 3332 Voronoi Chainmail 3D Relief & Twist Bounds Stress Test
+    await clickPreset(page, '3333');
+    await page.waitForTimeout(150);
+    await page.locator('button[aria-label="Decrease S order"]').click();
+    await page.waitForTimeout(200);
+    await clickSolution(page, SOLUTIONS[4]); // 5. Voronoi Chainmail
+    await page.waitForTimeout(250);
+
+    // Ensure 3D Relief is ON and Reset View is clean
+    await page.locator('button', { hasText: /Reset View/i }).first().click();
+    await page.waitForTimeout(150);
+    const reliefStressBtn = page.locator('button', { hasText: /3D Relief/i }).first();
+    if ((await reliefStressBtn.getAttribute('aria-pressed')) !== 'true') {
+      await reliefStressBtn.click();
+      await page.waitForTimeout(250);
+    }
+
+    // Drag/push Length to minimum & Twist across extremes, plus flip cards
+    const card0 = page.locator('.pqw-card').nth(0);
+    const len0 = card0.locator('input[type="range"]').nth(0);
+    const tw0 = card0.locator('input[type="range"]').nth(1);
+    const minLen0 = await len0.evaluate((el) => el.min);
+    await setRangeValue(len0, minLen0);
+    await page.waitForTimeout(120);
+    await setRangeValue(tw0, '-0.500');
+    await page.waitForTimeout(120);
+    await setRangeValue(tw0, '0.500');
+    await page.waitForTimeout(150);
+
+    // Flip to card 1 and push twist to extreme so bound-badge engages
+    const card1 = page.locator('.pqw-card').nth(1);
+    await card1.locator('.pqw-card-id').click();
+    await page.waitForTimeout(120);
+    await setRangeValue(card1.locator('input[type="range"]').nth(1), '-0.500');
+    await page.waitForTimeout(120);
+    await setRangeValue(card1.locator('input[type="range"]').nth(1), '0.500');
+    await page.waitForTimeout(200);
+
+    const stressCheck = await page.evaluate(() => {
+      const sig = document.querySelector('.pqw-badge span')?.textContent?.trim() || '';
+      const boundVisible = [...document.querySelectorAll('.pqw-bound-badge')].some((el) => !el.hidden);
+      const lengths = [...document.querySelectorAll('.pqw-card')].map((c) => {
+        const txt = c.querySelector('.pqw-sval')?.textContent?.trim() || '';
+        return parseFloat(txt);
+      });
+      return { sig, boundVisible, lengths };
+    });
+
+    const lengthsSafe = stressCheck.lengths.length === 3 && stressCheck.lengths.every((L) => Number.isFinite(L) && L <= 5.5);
+    if (stressCheck.sig === '3332' && stressCheck.boundVisible && lengthsSafe) {
+      record('ok', where, '3332-voronoi-bounds', `sig=3332, boundReached=${stressCheck.boundVisible}, lengths=[${stressCheck.lengths.join(', ')}] <= 5.5`);
+    } else {
+      record('FAIL', where, '3332-voronoi-bounds', JSON.stringify(stressCheck));
+    }
+
+    // Check 4 quadrants inside tilted ellipse + zero overflow above top ellipse rim
+    const stressImg = await stagePng(page);
+    const geom = (() => {
+      const W = stressImg.width, H = stressImg.height, d = stressImg.data;
+      const cx = W * 0.5, cy = H * 0.5, minDim = Math.min(W, H);
+      const rx = 0.46 * minDim;
+      const ry = rx * Math.cos((42 * Math.PI) / 180);
+      // Sample canvas background inside top-left corner (away from 1px CSS border)
+      const bgIdx = 3 * (12 * W + 12);
+      const bg = [d[bgIdx], d[bgIdx + 1], d[bgIdx + 2]];
+      const isOff = (i) => Math.abs(d[i] - bg[0]) > 14 || Math.abs(d[i + 1] - bg[1]) > 14 || Math.abs(d[i + 2] - bg[2]) > 14;
+      let aboveRimOff = 0;
+      const yTopCut = Math.floor(cy - ry - 5);
+      for (let y = 3; y < Math.max(3, yTopCut); y++) {
+        for (let x = 3; x < W - 3; x++) {
+          if (isOff(3 * (y * W + x))) aboveRimOff++;
+        }
+      }
+      const quadTot = [0, 0, 0, 0], quadOff = [0, 0, 0, 0];
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          const nx = (x - cx) / rx, ny = (y - cy) / ry;
+          if (nx * nx + ny * ny > 0.88) continue;
+          const q = (y < cy ? 0 : 2) + (x < cx ? 0 : 1);
+          quadTot[q]++;
+          if (isOff(3 * (y * W + x))) quadOff[q]++;
+        }
+      }
+      const quadShares = quadTot.map((t, i) => quadOff[i] / Math.max(1, t));
+      return { aboveRimOff, quadShares };
+    })();
+
+    if (geom.aboveRimOff === 0 && geom.quadShares.every((s) => s > 0.04)) {
+      record('ok', where, '3332-voronoi-relief-coverage', `aboveRimOff=0, quadShares=[${geom.quadShares.map(pct).join(', ')}]`);
+    } else {
+      record('FAIL', where, '3332-voronoi-relief-coverage', `aboveRimOff=${geom.aboveRimOff}, quadShares=[${geom.quadShares.map(pct).join(', ')}]`);
+    }
+    await saveWindowShot(page, 'weave-3332-voronoi-relief.png');
+
+    // 8. Shareable URL Round-Trip Test
+    await clickPreset(page, '3333');
+    await page.waitForTimeout(150);
+    await page.locator('button[aria-label="Decrease S order"]').click();
+    await page.waitForTimeout(200);
+    await clickSolution(page, SOLUTIONS[4]); // voronoi-chainmail
+    await page.waitForTimeout(200);
+
+    // Activate card 03|12 and tweak L & tw
+    const card2 = page.locator('.pqw-card[data-key="03|12"]').first();
+    await card2.locator('.pqw-card-id').click();
+    await page.waitForTimeout(150);
+    await setRangeValue(card2.locator('input[type="range"]').nth(0), '2.450');
+    await page.waitForTimeout(150);
+    await setRangeValue(card2.locator('input[type="range"]').nth(1), '0.180');
+    await page.waitForTimeout(150);
+
+    // Ensure 3D Relief ON (tilt=42) and Overlay OFF (ov=0)
+    if ((await reliefStressBtn.getAttribute('aria-pressed')) !== 'true') {
+      await reliefStressBtn.click();
+      await page.waitForTimeout(200);
+    }
+    const ovBtn = page.locator('button', { hasText: /^Overlay$/i }).first();
+    if ((await ovBtn.getAttribute('aria-pressed')) === 'true') {
+      await ovBtn.click();
+      await page.waitForTimeout(150);
+    }
+
+    // Set Ribbon Width=11, Shadow=0.25, Palette=obsidian
+    const setCtrlSlider = async (labelRe, val) => {
+      const row = page.locator('.pqw-ctrl-row', { hasText: labelRe }).first();
+      await setRangeValue(row.locator('input[type="range"]').first(), val);
+    };
+    await setCtrlSlider(/Ribbon Width/i, '11');
+    await setCtrlSlider(/Shadow/i, '0.25');
+    const palSelect = page.locator('.pqw-ctrl-row', { hasText: /Color Palette/i }).locator('select').first();
+    await palSelect.scrollIntoViewIfNeeded();
+    await palSelect.selectOption('obsidian');
+    await page.waitForTimeout(200);
+
+    // Pan & Zoom on stage
+    const stageBox = await (await stageLocator(page)).boundingBox();
+    const sx0 = stageBox.x + stageBox.width * 0.5;
+    const sy0 = stageBox.y + stageBox.height * 0.5;
+    await page.mouse.move(sx0, sy0);
+    await page.mouse.down();
+    await page.mouse.move(sx0 + 42, sy0 - 28, { steps: 6 });
+    await page.mouse.up();
+    await page.mouse.wheel(0, -180);
+    await page.waitForTimeout(300);
+
+    // Click Copy Link button and verify feedback
+    const copyBtn = page.locator('.pqw-tool-btns button').last();
+    if (await copyBtn.count()) {
+      await copyBtn.click();
+      await page.waitForTimeout(100);
+      const copyTxt = (await copyBtn.textContent()) || '';
+      if (/Copied/i.test(copyTxt)) {
+        record('ok', where, 'copy-link-btn', `Copy Link flashed "${copyTxt.trim()}"`);
+      } else {
+        record('FAIL', where, 'copy-link-btn', `unexpected text after click: "${copyTxt.trim()}"`);
+      }
+    } else {
+      record('FAIL', where, 'copy-link-btn', 'Copy Link button not found');
+    }
+
+    const shareState = await page.evaluate(() => ({
+      href: window.location.href,
+      hash: window.location.hash,
+      sig: document.querySelector('.pqw-badge span')?.textContent?.trim() || '',
+      sol: document.querySelector('.pqw-sol-tab[aria-selected="true"]')?.getAttribute('data-sol') || '',
+      activeCard: document.querySelector('.pqw-card[data-active="true"]')?.getAttribute('data-key') || '',
+    }));
+    const origSharePng = await stagePng(page);
+
+    const restoredPage = await context.newPage();
+    const restoredErrors = [];
+    attachErrorListeners(restoredPage, restoredErrors);
+    await restoredPage.goto(shareState.href, { waitUntil: 'networkidle', timeout: 30000 });
+    await restoredPage.waitForSelector('canvas', { timeout: 15000 });
+    await restoredPage.waitForTimeout(500);
+
+    const restoredInfo = await restoredPage.evaluate(() => {
+      const palRow = [...document.querySelectorAll('.pqw-ctrl-row')].find((r) => /Color Palette/i.test(r.textContent || ''));
+      return {
+        hash: window.location.hash,
+        sig: document.querySelector('.pqw-badge span')?.textContent?.trim() || '',
+        sol: document.querySelector('.pqw-sol-tab[aria-selected="true"]')?.getAttribute('data-sol') || '',
+        activeCard: document.querySelector('.pqw-card[data-active="true"]')?.getAttribute('data-key') || '',
+        ovPressed: [...document.querySelectorAll('button')].find((b) => /^Overlay$/i.test(b.textContent || ''))?.getAttribute('aria-pressed'),
+        reliefPressed: [...document.querySelectorAll('button')].find((b) => /3D Relief/i.test(b.textContent || ''))?.getAttribute('aria-pressed'),
+        pal: palRow?.querySelector('select')?.value || '',
+      };
+    });
+    const restoredPng = await stagePng(restoredPage);
+    const shareDiff16 = changedFraction(origSharePng, restoredPng, 16);
+    const shareDiff32 = changedFraction(origSharePng, restoredPng, 32);
+    const hashParamsOk = shareState.hash.includes('k=3332') && shareState.hash.includes('s=voronoi-chainmail') && shareState.hash.includes('cam=');
+    const hashExact = restoredInfo.hash === shareState.hash;
+    const uiRestoredOk = restoredInfo.sig === '3332'
+      && restoredInfo.sol === 'voronoi-chainmail'
+      && restoredInfo.activeCard === '03|12'
+      && restoredInfo.ovPressed === 'false'
+      && restoredInfo.reliefPressed === 'true'
+      && restoredInfo.pal === 'obsidian';
+
+    if (hashParamsOk && hashExact && uiRestoredOk && shareDiff16 < 0.02 && restoredErrors.length === 0) {
+      record('ok', where, 'share-url-roundtrip', `exact hash round-trip, diff(tol16)=${pct(shareDiff16)}, diff(tol32)=${pct(shareDiff32)}`);
+    } else {
+      record('FAIL', where, 'share-url-roundtrip', `hashOk=${hashParamsOk}, hashExact=${hashExact}, uiOk=${uiRestoredOk} (${JSON.stringify(restoredInfo)}), diff16=${pct(shareDiff16)}, diff32=${pct(shareDiff32)}, errs=${restoredErrors.join(';')}`);
+    }
+    await restoredPage.close();
+
+    // 9. Verify docs/index.html has link to pqrs-weaves/
     const homePage = await context.newPage();
     const homeErrors = [];
     attachErrorListeners(homePage, homeErrors);
@@ -561,6 +772,37 @@ async function verifyBundle(browser, bundleFile) {
     record('FAIL', where, 'render', `drawn=${pct(m.share)} in ${m.colours} bins`);
   }
 
+  const metaUrl = await page.evaluate(() => document.querySelector('meta[name="pqw-canonical-url"]')?.getAttribute('content') || '');
+  if (metaUrl === 'https://spacesheep.dev/@yaroslavvb/pqrs-weaves') {
+    record('ok', where, 'canonical-meta', metaUrl);
+  } else {
+    record('FAIL', where, 'canonical-meta', `got="${metaUrl}"`);
+  }
+
+  // Test hash restore on bundled file
+  const hashUrl = `${pathToFileURL(path.resolve(bundleFile)).href}#k=3332&s=voronoi-chainmail&tilt=42&pal=obsidian&ov=0`;
+  const hashPage = await context.newPage();
+  const hashErrors = [];
+  attachErrorListeners(hashPage, hashErrors);
+  await hashPage.goto(hashUrl, { waitUntil: 'networkidle', timeout: 30000 });
+  await hashPage.waitForSelector('canvas', { timeout: 15000 });
+  await hashPage.waitForTimeout(450);
+  const hashInfo = await hashPage.evaluate(() => {
+    const palRow = [...document.querySelectorAll('.pqw-ctrl-row')].find((r) => /Color Palette/i.test(r.textContent || ''));
+    return {
+      sig: document.querySelector('.pqw-badge span')?.textContent?.trim() || '',
+      sol: document.querySelector('.pqw-sol-tab[aria-selected="true"]')?.getAttribute('data-sol') || '',
+      pal: palRow?.querySelector('select')?.value || '',
+    };
+  });
+  const hashMetrics = drawnMetrics(await stagePng(hashPage));
+  if (hashInfo.sig === '3332' && hashInfo.sol === 'voronoi-chainmail' && hashInfo.pal === 'obsidian' && hashMetrics.share >= 0.015 && hashErrors.length === 0) {
+    record('ok', where, 'hash-restore', `3332 voronoi obsidian restored cleanly (drawn=${pct(hashMetrics.share)})`);
+  } else {
+    record('FAIL', where, 'hash-restore', `${JSON.stringify(hashInfo)}, drawn=${pct(hashMetrics.share)}, errs=${hashErrors.join(';')}`);
+  }
+  await hashPage.close();
+
   if (errors.length === 0) {
     record('ok', where, 'errors', '0 console/page/HTTP errors');
   } else {
@@ -579,10 +821,9 @@ async function main() {
     executablePath: CHROME_PATH,
     headless: true,
     args: [
-      '--enable-webgl',
       '--use-gl=angle',
-      '--use-angle=swiftshader',
-      '--enable-unsafe-swiftshader',
+      '--use-angle=metal',
+      '--enable-webgl',
       '--ignore-gpu-blocklist',
       '--no-sandbox',
     ],

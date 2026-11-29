@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  CARD_KEYS, GH, GE, keyOf, signatureOf, kindOf, apply,
+  CARD_KEYS, GH, GE, keyOf, signatureOf, kindOf, apply, mul, hypToDisc,
+  psuBoostX, psuRotate, psuMul, psuToSO21,
 } from '../pqrs-engine.mjs';
 import {
   SOLUTIONS,
@@ -14,9 +15,13 @@ import {
   getWeaveTiles,
   buildWeaveScene,
   measureSceneJump,
+  isWeaveStateSafe,
+  computeSafeTwistRange,
+  clampWeaveStateToSafe,
 } from '../weave-math.mjs';
 
 const SIGNATURES = ['2222', '3333', '2223', '2233', '2345', '4444'];
+const ALL_SIGNATURES = ['2222', '3333', '3332', '2223', '2233', '2345', '4444'];
 const PROTOTYPES = ['stratified', 'plain-cloth', 'kagome-offset', 'modular-fan', 'voronoi-chainmail'];
 
 function transformScene(scene, M, kind) {
@@ -160,13 +165,15 @@ test('21-step Twist sweep in [-0.5, +0.5] is smooth for all 5 prototypes, and [-
       }
     }
 
-    // Extended twist [-1.2, +1.2] for Solutions 1-3 (48 steps -> Δtw = 0.05)
+    // Extended twist [-1.25, +1.25] (respecting safe clamping) for Solutions 1-3 (48 steps)
     const extTileOpts = { radius: kind === 'H' ? 5.0 : 6.2, max: 750 };
     for (const solId of ['stratified', 'plain-cloth', 'kagome-offset']) {
       let prevScene = null;
       for (let step = 0; step <= 48; step++) {
-        const tw = -1.2 + (step / 48) * 2.4;
-        const ws = applyWeaveInput(ws0, key, { tw }, { lockMarking: true, extendedTwist: true }).wState;
+        const tw = -1.25 + (step / 48) * 2.5;
+        const res = applyWeaveInput(ws0, key, { tw }, { lockMarking: true, extendedTwist: true });
+        const ws = res.wState;
+        assert.ok(isWeaveStateSafe(ws, { lockMarking: true, extendedTwist: true }), `${solId} ${sig} ext tw=${tw.toFixed(2)} safe`);
         const scene = buildWeaveScene(solId, ws, getWeaveTiles(ws, extTileOpts), {});
         assert.equal(scene.metrics.sameLayerConflicts, 0, `${solId} ${sig} ext tw=${tw.toFixed(2)} conflict`);
         assert.ok(scene.metrics.minClearanceZ > 0.25, `${solId} ${sig} ext tw=${tw.toFixed(2)} dz=${scene.metrics.minClearanceZ}`);
@@ -233,6 +240,134 @@ test('Twist periodicity (tw = -0.5 vs tw = +0.5) for Solutions 4 & 5', () => {
         jump < 0.05,
         `${solId} on ${sig} periodicity (-0.5 vs +0.5) jump=${jump.toFixed(4)}`,
       );
+    }
+  }
+});
+
+test('Twist & Length boundary fuzz test across 7 signatures keeps states safe and conflict-free', () => {
+  for (const sig of ALL_SIGNATURES) {
+    let ws = createWeaveState(sig.split('').map(Number));
+    const kind = kindOf(ws);
+    const tileOpts = { radius: kind === 'H' ? 5.0 : 7.0, max: 750 };
+
+    // Chained extreme drags + card switches + order steppers
+    const actions = [
+      { key: '01|23', input: { L: 0.2, tw: 0.48 }, lockMarking: true, extendedTwist: false },
+      { key: '02|13', input: { L: 9.0, tw: -0.48 }, lockMarking: true, extendedTwist: false },
+      { key: '03|12', input: { L: 0.3, tw: 1.25 }, lockMarking: true, extendedTwist: true },
+      { key: '01|23', input: { L: 8.5, tw: -1.25 }, lockMarking: true, extendedTwist: true },
+      { key: '03|12', input: { L: 0.4, tw: 0.45 }, lockMarking: false, periodicReanchor: true },
+      { key: '02|13', input: { L: 7.5, tw: -0.45 }, lockMarking: false, periodicReanchor: true },
+    ];
+
+    for (const act of actions) {
+      const res = applyWeaveInput(ws, act.key, act.input, {
+        lockMarking: act.lockMarking,
+        extendedTwist: act.extendedTwist,
+        periodicReanchor: Boolean(act.periodicReanchor),
+      });
+      ws = res.wState;
+      assert.ok(
+        isWeaveStateSafe(ws, { lockMarking: act.lockMarking, extendedTwist: act.extendedTwist }),
+        `${sig} after ${act.key} ${JSON.stringify(act.input)} must remain safe`,
+      );
+
+      const tiles = getWeaveTiles(ws, tileOpts);
+      const sols = act.extendedTwist
+        ? ['stratified', 'plain-cloth', 'kagome-offset']
+        : PROTOTYPES;
+      for (const solId of sols) {
+        const scene = buildWeaveScene(solId, ws, tiles, {});
+        assert.equal(scene.metrics.sameLayerConflicts, 0, `${sig} ${solId} fuzz conflict`);
+        assert.ok(scene.metrics.minClearanceZ > 0.25, `${sig} ${solId} fuzz dz=${scene.metrics.minClearanceZ}`);
+      }
+    }
+
+    // Order steppers from an extreme state stay safe
+    const stepped = stepWeaveOrders(ws, 0, +1);
+    assert.ok(isWeaveStateSafe(stepped, { lockMarking: true, extendedTwist: false }), `${sig} stepped safe`);
+    // Clamp unsafe manual state back to safe
+    const bad = { ...ws, baseState: { ...ws.baseState, L: 0.1 }, L: 0.1 };
+    const clamped = clampWeaveStateToSafe(bad, { lockMarking: true, extendedTwist: false });
+    assert.ok(isWeaveStateSafe(clamped, { lockMarking: true, extendedTwist: false }), `${sig} clampWeaveStateToSafe`);
+  }
+});
+
+test('computeSafeTwistRange endpoints are safe and stepping outside triggers clamped: true', () => {
+  for (const sig of ALL_SIGNATURES) {
+    const ws0 = createWeaveState(sig.split('').map(Number));
+    // Test at both default L and shortened L
+    const wsShort = applyWeaveInput(ws0, keyOf(ws0), { L: ws0.L * 0.72 }, { lockMarking: true }).wState;
+    for (const ws of [ws0, wsShort]) {
+      for (const extendedTwist of [false, true]) {
+        const lockMarking = true;
+        const [sLo, sHi] = computeSafeTwistRange(ws, null, { lockMarking, extendedTwist });
+        assert.ok(sLo <= sHi + 1e-9, `${sig} safe twist range valid`);
+
+        const rLo = applyWeaveInput(ws, keyOf(ws), { tw: sLo }, { lockMarking, extendedTwist });
+        const rHi = applyWeaveInput(ws, keyOf(ws), { tw: sHi }, { lockMarking, extendedTwist });
+        assert.ok(isWeaveStateSafe(rLo.wState, { lockMarking, extendedTwist }), `${sig} sLo=${sLo} safe`);
+        assert.ok(isWeaveStateSafe(rHi.wState, { lockMarking, extendedTwist }), `${sig} sHi=${sHi} safe`);
+
+        // Stepping outside global limit or safe boundary triggers clamped: true
+        const outHi = applyWeaveInput(ws, keyOf(ws), { tw: sHi + 0.15 }, { lockMarking, extendedTwist });
+        assert.equal(outHi.clamped, true, `${sig} tw > sHi+0.15 should clamp`);
+        const outLo = applyWeaveInput(ws, keyOf(ws), { tw: sLo - 0.15 }, { lockMarking, extendedTwist });
+        assert.equal(outLo.clamped, true, `${sig} tw < sLo-0.15 should clamp`);
+      }
+    }
+  }
+});
+
+test('Voronoi Chainmail closedness, all-4-quadrant coverage under panned cameraV, and Cut Belt reach', () => {
+  for (const sig of ['2222', '3333', '3332', '2233', '2345']) {
+    const ws0 = createWeaveState(sig.split('').map(Number));
+    const ws = applyWeaveInput(ws0, keyOf(ws0), { L: ws0.L * 0.8, tw: 0.28 }, { lockMarking: false }).wState;
+    const kind = kindOf(ws);
+    const tiles = getWeaveTiles(ws, { radius: kind === 'H' ? 5.2 : 7.5, max: 700 });
+
+    const cameraV = kind === 'H'
+      ? psuToSO21(psuMul(psuRotate([0, 0, 1], 0.4), psuBoostX(1.35)))
+      : [1, 0, -2.2, 0, 1, 1.4, 0, 0, 1];
+
+    const scene = buildWeaveScene('voronoi-chainmail', ws, tiles, { cameraV, showBelt: true });
+    assert.equal(scene.metrics.voronoiClosed, true, `${sig} voronoiClosed`);
+    if (kind === 'H') {
+      assert.ok(scene.metrics.maxKleinR < 0.985, `${sig} maxKleinR=${scene.metrics.maxKleinR}`);
+    }
+
+    // Verify cone collar centers cover all 4 quadrants in camera space
+    const cones = scene.ribbons.filter((r) => r.familyKind === 'cone');
+    assert.ok(cones.length >= 8, `${sig} should emit collars`);
+    const quads = new Set();
+    for (const r of cones) {
+      let sx = 0, sy = 0;
+      const n = r.pts.length - 1;
+      for (let i = 0; i < n; i++) {
+        const camPt = kind === 'H' ? GH.norm(apply(cameraV, r.pts[i])) : GE.norm(apply(cameraV, r.pts[i]));
+        const p2 = kind === 'H' ? hypToDisc(camPt) : [camPt[0], camPt[1]];
+        sx += p2[0] / n;
+        sy += p2[1] / n;
+      }
+      quads.add(`${sx >= 0 ? '+' : '-'}${sy >= 0 ? '+' : '-'}`);
+    }
+    assert.equal(quads.size, 4, `${sig} all 4 camera quadrants covered (got ${[...quads].join(',')})`);
+
+    // Verify Cut Belt chords reach r_disc_cam >= 0.95 (in H) or r_cam >= 6.0 (in E)
+    const belts = scene.ribbons.filter((r) => r.familyKind === 'belt');
+    assert.ok(belts.length > 0, `${sig} Cut Belt emitted`);
+    let maxBeltCamR = 0;
+    for (const b of belts) {
+      for (const pt of b.pts) {
+        const camPt = kind === 'H' ? GH.norm(apply(cameraV, pt)) : GE.norm(apply(cameraV, pt));
+        const r = kind === 'H' ? Math.hypot(...hypToDisc(camPt)) : Math.hypot(camPt[0], camPt[1]);
+        if (r > maxBeltCamR) maxBeltCamR = r;
+      }
+    }
+    if (kind === 'H') {
+      assert.ok(maxBeltCamR >= 0.95, `${sig} Cut Belt max r_disc_cam=${maxBeltCamR.toFixed(4)} >= 0.95`);
+    } else {
+      assert.ok(maxBeltCamR >= 6.0, `${sig} Cut Belt max r_cam=${maxBeltCamR.toFixed(4)} >= 6.0`);
     }
   }
 });

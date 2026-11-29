@@ -295,6 +295,11 @@ a {
   border-color: var(--pqw-accent);
   color: #ffffff;
 }
+.pqw-btn[data-copied="true"] {
+  background: var(--pqw-ok-soft);
+  border-color: var(--pqw-ok);
+  color: var(--pqw-ok);
+}
 
 .pqw-stage {
   position: relative;
@@ -624,11 +629,37 @@ a {
   background: var(--part-col);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
 }
+.pqw-swrap--twist {
+  --safe-lo: 0%;
+  --safe-hi: 100%;
+}
+.pqw-card[data-active="true"] .pqw-swrap--twist input[type="range"]::-webkit-slider-runnable-track {
+  background: linear-gradient(
+    to right,
+    var(--pqw-warn-soft) 0%,
+    var(--pqw-warn-soft) var(--safe-lo),
+    color-mix(in srgb, var(--part-col) 42%, var(--pqw-hairline)) var(--safe-lo),
+    color-mix(in srgb, var(--part-col) 42%, var(--pqw-hairline)) var(--safe-hi),
+    var(--pqw-warn-soft) var(--safe-hi),
+    var(--pqw-warn-soft) 100%
+  );
+}
 .pqw-swrap input[type="range"]::-moz-range-track {
   height: 4px;
   border: 0;
   border-radius: 2px;
   background: color-mix(in srgb, var(--part-col) 28%, var(--pqw-hairline));
+}
+.pqw-card[data-active="true"] .pqw-swrap--twist input[type="range"]::-moz-range-track {
+  background: linear-gradient(
+    to right,
+    var(--pqw-warn-soft) 0%,
+    var(--pqw-warn-soft) var(--safe-lo),
+    color-mix(in srgb, var(--part-col) 42%, var(--pqw-hairline)) var(--safe-lo),
+    color-mix(in srgb, var(--part-col) 42%, var(--pqw-hairline)) var(--safe-hi),
+    var(--pqw-warn-soft) var(--safe-hi),
+    var(--pqw-warn-soft) 100%
+  );
 }
 .pqw-swrap input[type="range"]::-moz-range-thumb {
   box-sizing: border-box;
