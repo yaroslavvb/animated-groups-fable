@@ -21,10 +21,16 @@
 //   - a longer cut is a wider neck, and what stands too near it makes room, and comes back when it narrows: every end
 //     has a HOME, and stands at its home pushed off only as far as its neighbours' feet need.
 //
+// A HANDLE is a tube from one of its ends to the other, cut open at its waist: each end (o- and o+, features like the
+// cone points) is a PORT on the ball of its piece, and the tube runs from port to port through space, whichever
+// pieces the two have come to stand on. A waist is no edge of the tree of pieces: with the waists open the surface
+// is a sphere with holes, and every other cut parts it.
+//
 // Everything here is plain numbers; no drawing. A LAYOUT is the tree of pieces with what places it:
 //   { root, next, pieces: { id: { id, parent: cutId | null, R, ends: [end] } },
 //     cuts: { id: { id, a: pieceId (the near side), b: pieceId, roll, base, rho, sep, lens } } }
-//   end: { key, f | c, d, h, fr, hf }   d: where it stands, a unit vector in its piece's own frame (the ring is the
+//   (a handle's waist is in cuts too, with waist: true and no pieces a, b; its two ends have s = 0 and 1)
+//   end: { key, f | c (, s), d, h, fr, hf }   d: where it stands, a unit vector in its piece's own frame (the ring is the
 //        x-z plane, z up, y the front; the neck to the parent piece is at [0, 0, -1]); h: its home; fr: for a neck,
 //        the front of what hangs there (a unit vector across d), hf: that at home
 //   roll: how far the far piece is turned about the neck, roll = base - 2 pi twist; base is set when the cut is made
@@ -50,7 +56,7 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const wrapPi = (a) => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI; };
-const keyOf = (e) => (e.f !== undefined ? 'f' + e.f : 'c' + e.c);
+const keyOf = (e) => (e.f !== undefined ? 'f' + e.f : 'c' + e.c + (e.s === 0 ? '-' : e.s === 1 ? '+' : ''));
 
 export const bodyR = (k) => 0.64 + 0.1 * k;
 export const rhoOf = (len) => clamp(0.19 + 0.042 * len, 0.2, 0.5);
@@ -181,6 +187,7 @@ export function build(view) {
     if (parentCut !== null) L.cuts[parentCut].b = id;
     for (const e of ends) {
       if (e.c === undefined || e.c === parentCut) continue;
+      if (e.s !== undefined) { if (!L.cuts[e.c]) L.cuts[e.c] = { id: e.c, waist: true, a: -1, b: -1, roll: 0, base: 0, rho: rhoOf(cm[e.c] ? cm[e.c].len : 2), sep: 1, lens: null }; continue; }
       const other = view.pieces.findIndex((q, j) => j !== mi && q.ends.some((x) => x.c === e.c));
       if (other < 0) continue;
       L.cuts[e.c] = { id: e.c, a: id, b: -1, roll: 0, base: 0, rho: rhoOf(cm[e.c] ? cm[e.c].len : 2.6), sep: 1, lens: null };
@@ -476,15 +483,34 @@ export function lensAt(s, { RX, alpha }, Rcap, Roth, rhoC) {
 }
 
 /**
+ * The middle line of a handle's tube, from the rim of one port (centre a.rimC, heading out along a.dir) to the rim of
+ * the other: a smooth curve that leaves each port square to its rim and swings wide of the balls it starts from.
+ * 49 points, evenly spaced in the curve's own parameter.
+ */
+export function tubePath(a, b) {
+  const P0 = a.rimC, P3 = b.rimC, chord = Math.hypot(P3[0] - P0[0], P3[1] - P0[1], P3[2] - P0[2]);
+  // (two ports that face away from each other need a longer swing than two that face each other)
+  const away = 1 - V.dot(a.dir, V.norm(V.sub(P3, P0))) + 1 + V.dot(b.dir, V.norm(V.sub(P3, P0))), h = clamp(0.38 * chord * (0.7 + 0.45 * away), 0.45, 3.2);
+  const P1 = V.add(P0, V.scale(a.dir, h)), P2 = V.add(P3, V.scale(b.dir, h)), out = [];
+  for (let i = 0; i <= 48; i++) {
+    const t = i / 48, u = 1 - t, k0 = u * u * u, k1 = 3 * u * u * t, k2 = 3 * u * t * t, k3 = t * t * t;
+    out.push([k0 * P0[0] + k1 * P1[0] + k2 * P2[0] + k3 * P3[0], k0 * P0[1] + k1 * P1[1] + k2 * P2[1] + k3 * P3[1], k0 * P0[2] + k1 * P1[2] + k2 * P2[2] + k3 * P3[2]]);
+  }
+  return out;
+}
+
+/**
  * pose(layout, view) -> {
  *   pieces: [{ id, c, F: [x, y, z] (unit vectors), R, ends: [end] }],
  *   end: { key, f | c, dir (world unit), kind: 'spike', th0, h, tip }
  *      | { key, c, dir, kind: 'neck', rimH, rimR, zb, thB, blend, rimC (centre of the rim), open (0..1: the gap),
  *          mark (a point of the rim: the bead. The beads of the two sides of a cut face each other when its twist is 0) },
+ *      | the same with kind: 'port', s (0: o-, 1: o+), front: one end of a handle, where its tube sets out,
+ *   tubes: [{ c, a, b (the two ports), rho, tw, path: [points of its middle line] }],
  *   centre, radius }
  */
 export function pose(L, view) {
-  const out = [], byId = {};
+  const out = [], byId = {}, ports = [];
   const place = (id, c, F) => {
     const p = L.pieces[id];
     let R = p.R;
@@ -525,6 +551,8 @@ export function pose(L, view) {
       // the bead: on the near side at the front of what hangs there; on the far side where that front is when the twist is 0
       const bead = cc.b === id ? V.turn(F[1], F[2], -(cc.base || 0)) : span(F, e.fr);
       const end = { key: e.key, c: e.c, dir, kind: 'neck', x, rimH, rimR, zb, thB: Math.acos(zb / R), blend, open: gap / GAP, rimC: V.add(c, V.scale(dir, rimH)), mark: V.add(V.add(c, V.scale(dir, rimH)), V.scale(bead, rimR)) };
+      // one end of a handle: a port, from which its tube sets out (front: a direction across it, to start the tube's own frame from)
+      if (e.s !== undefined) { end.kind = 'port'; end.s = e.s; end.front = bead; end.piece = id; ports.push(end); }
       rec.ends.push(end);
       // the piece across the cut, if this is the near side
       if (cc.a === id && L.pieces[cc.b]) {
@@ -545,7 +573,17 @@ export function pose(L, view) {
   let radius = 1;
   const reach = (q, pad) => { radius = Math.max(radius, Math.hypot(q[0] - centre[0], q[1] - centre[1], q[2] - centre[2]) + pad); };
   for (const p of out) { reach(p.c, p.R + 0.1); for (const e of p.ends) if (e.kind === 'spike') reach(e.tip, 0.34); }
-  return { pieces: out, byId, centre, radius };
+  // the handles: a tube from the port of o- to the port of o+, as wide as the waist is long; tw: its twist
+  const tubes = [], cm = cutMap(view);
+  for (const a of ports) {
+    if (a.s !== 0) continue;
+    const b = ports.find((q) => q.s === 1 && q.c === a.c);
+    if (!b) continue;
+    const path = tubePath(a, b);
+    tubes.push({ c: a.c, a, b, rho: a.rimR, tw: cm[a.c] ? cm[a.c].tw : 0, path });
+    for (const q of path) reach(q, a.rimR + 0.25);
+  }
+  return { pieces: out, byId, centre, radius, tubes };
 }
 
 export { keyOf, cloneLayout };

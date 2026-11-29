@@ -2,9 +2,16 @@
 //
 // THE STATE (plain data, the whole shape):
 //   orders  [p0, p1, ...]            the cone points: feature f has order orders[f]
-//   pants   [[e, e, e], ...]         each end { f } (a cone point) or { c } (a cut), counter-clockwise round the hexagon
+//   H                                the number of handles (0 on a sphere)
+//   pants   [[e, e, e], ...]         each end { f } (a cone point), { c } (a cut) or { c, s } (one END of a handle: side
+//                                    s = 0, "o-", or 1, "o+", of its waist), counter-clockwise round the hexagon
 //   cuts    { id: { len, tw, vis } } a cut's length, its twist in turns, and vis = 0 (hidden: a coordinate the page
 //                                    holds still) or 1, 2, 3 ... (cut by the person, in that order)
+//                                    A handle's WAIST (the curve round its tube) is a cut with o = the handle's
+//                                    number: it is there from the start, always visible, and both of its sides are
+//                                    features (his words, 27 Nov 2026: "labeling features like o-, o+ for the handle
+//                                    points"). With every waist cut open the surface is a sphere with holes, so each
+//                                    piece is planar and every other cut parts it in two.
 //   root, view                       the pair of pants whose standard position the motion `view` carries into the picture
 //
 // Every cut, hidden or not, is a Fenchel-Nielsen coordinate pair; the hidden ones complete the visible ones to a full
@@ -26,8 +33,20 @@ const FLIP_X = [-1, 0, 0, 0, 1, 0, 0, 0, 1], FLIP_Y = [1, 0, 0, 0, -1, 0, 0, 0, 
 export const LEN_MIN = 0.6, LEN_MAX = 7;
 export const wrapTw = (t) => { let r = t - Math.round(t); if (r <= -0.5 + 1e-12) r += 1; return Math.abs(r) < 1e-13 ? 0 : r; };
 
-export const isHyperbolic = (orders) => orders.length >= 3 && orders.reduce((s, p) => s + 1 - 1 / p, 0) > 2 + 1e-12;
-export const areaOf = (orders) => 2 * Math.PI * (orders.reduce((s, p) => s + 1 - 1 / p, 0) - 2);
+/** The name of an end, the same wherever it is met: f3, c7, or c7- / c7+ for the two ends of a handle. */
+export const keyOf = (e) => (e.f !== undefined ? 'f' + e.f : 'c' + e.c + (e.s === 0 ? '-' : e.s === 1 ? '+' : ''));
+export const sameEnd = (a, b) => keyOf(a) === keyOf(b);
+
+/** Minus the Euler characteristic: cone points and handles. Positive: the surface is hyperbolic. */
+const deficit = (orders, H = 0) => orders.reduce((s, p) => s + 1 - 1 / p, 0) + 2 * H - 2;
+export const isHyperbolic = (orders, H = 0) => orders.length + 2 * H >= 3 && deficit(orders, H) > 1e-12;
+export const areaOf = (orders, H = 0) => 2 * Math.PI * deficit(orders, H);
+/**
+ * The lengths a surface with handles opens with: its waists, and its hidden cuts. Thin handles in roomy pieces:
+ * with every cut as long as the cuff of a regular pair of pants (2.63) the cut round one end of each of two handles
+ * would be 8 to 11 long; with these it is 5 to 9, and can be made.
+ */
+export const WAIST0 = 2.0, HIDDEN0 = 3.6;
 
 /** The inradius and the corners' directions of the polygon with angles pi / p_i that has an inscribed circle. */
 export function tangential(orders) {
@@ -44,10 +63,35 @@ export function tangential(orders) {
   return { r, phi, theta, touch, gap };
 }
 
-export function defaultState(orders) {
+export function defaultState(orders, H = 0) {
   const n = orders.length;
-  if (!isHyperbolic(orders)) throw new Error('defaultState: not a hyperbolic sphere with cone points');
-  const st = { orders: orders.slice(), pants: [], cuts: {}, root: 0, view: I3.slice(), nextCut: 1, born: 0 };
+  if (!isHyperbolic(orders, H)) throw new Error('defaultState: not a hyperbolic surface');
+  const st = { orders: orders.slice(), H, pants: [], cuts: {}, root: 0, view: I3.slice(), nextCut: 1, born: 0 };
+  if (H > 0) {
+    // every handle is cut open along its waist (cuts 1 .. H, there from the start); what is left is a sphere whose
+    // features are the cone points and the two ends of each handle. The hidden cuts: one round each handle's two
+    // ends, then those and the cone points in a row.
+    for (let k = 0; k < H; k++) st.cuts[k + 1] = { len: WAIST0, tw: 0, vis: k + 1, o: k };
+    st.nextCut = H + 1; st.born = H;
+    const hidden = () => { const id = st.nextCut++; st.cuts[id] = { len: HIDDEN0, tw: 0, vis: 0 }; return id; };
+    const ends = (k) => [{ c: k + 1, s: 0 }, { c: k + 1, s: 1 }];
+    if (H + n >= 3) {
+      const units = [];
+      for (let k = 0; k < H; k++) { const c = hidden(); st.pants.push([...ends(k), { c }]); units.push({ c }); }
+      for (let f = 0; f < n; f++) units.push({ f });
+      const M = units.length;
+      if (M === 3) st.pants.push(units);
+      else {
+        let c = hidden();
+        st.pants.push([units[0], units[1], { c }]);
+        for (let j = 2; j <= M - 3; j++) { const d = hidden(); st.pants.push([{ c }, units[j], { c: d }]); c = d; }
+        st.pants.push([{ c }, units[M - 2], units[M - 1]]);
+      }
+    } else if (H === 2) { const c = hidden(); st.pants.push([...ends(0), { c }], [{ c }, ...ends(1)]); }
+    else st.pants.push([...ends(0), { f: 0 }]);
+    centreView(st);
+    return st;
+  }
   if (n === 3) st.pants.push([{ f: 0 }, { f: 1 }, { f: 2 }]);
   else {
     const T = tangential(orders);
@@ -61,26 +105,30 @@ export function defaultState(orders) {
   return st;
 }
 
-/** Put the middle of the cone points at the picture's centre (the pattern itself is not changed by a view). */
+/** Put the middle of the cone points (with none: of the standing pair of pants) at the picture's centre. The pattern itself is not changed by a view. */
 export function centreView(st) {
   st.view = I3.slice();
   const geo = geometry(st);
   const c = [0, 0, 0];
   for (let f = 0; f < st.orders.length; f++) { const p = conePoint(geo, f); c[0] += p[0]; c[1] += p[1]; c[2] += p[2]; }
+  if (!st.orders.length) { const p = apply(geo.M[st.root], geo.hex[st.root].centre); c[0] = p[0]; c[1] = p[1]; c[2] = p[2]; }
   st.view = toOrigin(unitPt(c));
   return st;
 }
 
-export const cloneState = (st) => ({ orders: st.orders.slice(), pants: st.pants.map((p) => p.map((e) => ({ ...e }))), cuts: Object.fromEntries(Object.entries(st.cuts).map(([k, v]) => [k, { ...v }])), root: st.root, view: st.view.slice(), nextCut: st.nextCut, born: st.born });
+export const cloneState = (st) => ({ orders: st.orders.slice(), H: st.H || 0, pants: st.pants.map((p) => p.map((e) => ({ ...e }))), cuts: Object.fromEntries(Object.entries(st.cuts).map(([k, v]) => [k, { ...v }])), root: st.root, view: st.view.slice(), nextCut: st.nextCut, born: st.born });
+/** Is the cut c a handle's waist? */
+export const isWaist = (st, c) => !!st.cuts[c] && st.cuts[c].o !== undefined;
 
 // ---------------------------------------------------------------------------------------------------------------
 export const endSpec = (st, e) => (e.f !== undefined ? { cone: st.orders[e.f] } : { cuff: st.cuts[e.c].len });
 
-/** Where each cut and each cone point sits in the tree: sides[c] = [{ y, i }, { y, i }], home[f] = { y, i }. */
+/** Where each cut and each cone point sits: sides[c] = [{ y, i }, { y, i }] (a waist's side s at sides[c][s]), home[f] = { y, i }. */
 export function incidence(st) {
   const sides = {}, home = [];
   st.pants.forEach((p, y) => p.forEach((e, i) => {
     if (e.f !== undefined) home[e.f] = { y, i };
+    else if (e.s !== undefined) (sides[e.c] = sides[e.c] || [])[e.s] = { y, i };
     else (sides[e.c] = sides[e.c] || []).push({ y, i });
   }));
   return { sides, home };
@@ -89,9 +137,12 @@ export function incidence(st) {
 export function checkState(st) {
   const { sides, home } = incidence(st);
   for (let f = 0; f < st.orders.length; f++) if (!home[f]) return `cone point ${f} is on no pair of pants`;
-  for (const c of Object.keys(st.cuts)) if (!sides[c] || sides[c].length !== 2) return `cut ${c} has ${sides[c] ? sides[c].length : 0} sides`;
+  for (const c of Object.keys(st.cuts)) if (!sides[c] || sides[c].length !== 2 || !sides[c][0] || !sides[c][1]) return `cut ${c} has ${sides[c] ? sides[c].filter(Boolean).length : 0} sides`;
   for (const c of Object.keys(sides)) if (!st.cuts[c]) return `an end names the unknown cut ${c}`;
-  if (st.pants.length !== Math.max(1, st.orders.length - 2)) return `${st.pants.length} pairs of pants for ${st.orders.length} cone points`;
+  for (const p of st.pants) for (const e of p) if (e.c !== undefined && (e.s !== undefined) !== isWaist(st, e.c)) return `the cut ${e.c} is ${isWaist(st, e.c) ? 'a waist: its ends have sides' : 'no waist: its ends have no sides'}`;
+  const H = st.H || 0;
+  if (Object.values(st.cuts).filter((c) => c.o !== undefined).length !== H) return `${H} handles, but not ${H} waists`;
+  if (st.pants.length !== Math.max(1, st.orders.length + 2 * H - 2)) return `${st.pants.length} pairs of pants for ${st.orders.length} cone points and ${H} handles`;
   for (const p of st.pants) if (!exists(p.map((e) => endSpec(st, e)))) return 'a pair of pants that does not exist';
   // connected
   const seen = new Set([0]), todo = [0];
@@ -203,8 +254,8 @@ export function tilesWithin(geo, zmax, { from = null, cross = null, max = 60000 
 /** The motion of even parity that stands for a tile at one of its ends: the tile's own, or its mirror image in a seam at that end. */
 export const evenAt = (geo, t, i) => (t.par === 0 ? t.M : mul(t.M, geo.hex[t.y].refl[(i + 1) % 3]));
 
-/** The tile that holds the point x (walking from `from`); null if none is found within `max` tiles. accept(tile): of the tiles that hold x (on a border there are several), take one that passes. A pair of pants squeezed onto a segment holds no point but those of its segment; it is looked at only with flatOk. */
-export function locate(geo, x, from = null, max = 4000, accept = null, tol = 1e-9, flatOk = false) {
+/** The tile that holds the point x (walking from `from`); null if none is found within `max` tiles. accept(tile): of the tiles that hold x (on a border there are several), take one that passes. A pair of pants squeezed onto a segment holds no point but those of its segment; it is looked at only with flatOk. cross(c): the cuts the walk may cross (a piece that has both ends of a handle meets copies of itself across the waist: only a walk that stays inside knows which copy a tile belongs to). */
+export function locate(geo, x, from = null, max = 4000, accept = null, tol = 1e-9, flatOk = false, cross = null) {
   const start = from || { y: geo.st.root, par: 0, M: geo.M[geo.st.root] };
   const seen = new TileSet();
   const heap = [], push = (t) => { t.d = -mdot(apply(t.M, geo.hex[t.y].centre), x); let i = heap.length; heap.push(t); while (i > 0) { const p = (i - 1) >> 1; if (heap[p].d <= heap[i].d) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
@@ -221,6 +272,7 @@ export function locate(geo, x, from = null, max = 4000, accept = null, tol = 1e-
       if (inside && (!accept || accept(t))) return t;
     }
     for (const r of geo.nb[t.y][t.par]) {
+      if (cross && r.via.cut !== undefined && !cross(r.via.cut)) continue;
       const Mn = mul(t.M, r.M);
       if (seen.add(r.y, r.par, apply(Mn, geo.hex[r.y].centre))) push({ y: r.y, par: r.par, M: Mn });
     }
@@ -279,7 +331,7 @@ export function pieces(st) {
       piece.pants.push(y);
       for (const e of st.pants[y]) {
         if (e.f !== undefined) piece.ends.push({ f: e.f });
-        else if (st.cuts[e.c].vis) piece.ends.push({ c: e.c });
+        else if (st.cuts[e.c].vis) piece.ends.push(e.s !== undefined ? { c: e.c, s: e.s } : { c: e.c });
         else for (const s of sides[e.c]) if (of[s.y] < 0) { of[s.y] = id; todo.push(s.y); }
       }
     }
@@ -289,22 +341,29 @@ export function pieces(st) {
   return { of, list };
 }
 
-/** The cone points on each side of a cut: [[f, ...], [f, ...]], the side of sides[c][0] first. */
-export function partOf(st, c) {
+/**
+ * The features on each side of a cut, by key: [[key, ...], [key, ...]], the side of sides[c][0] first. A feature is a
+ * cone point or one end of a handle (no walk goes through a handle's waist: with the waists open the surface is a
+ * sphere with holes, and the cut parts it). For a waist itself: its two ends.
+ */
+export function partKeys(st, c) {
+  if (isWaist(st, c)) return [['c' + c + '-'], ['c' + c + '+']];
   const { sides } = incidence(st);
-  const walk = (y0, banned) => {
-    const seen = new Set([y0]), todo = [y0], fs = [];
+  const walk = (y0) => {
+    const seen = new Set([y0]), todo = [y0], out = [];
     while (todo.length) {
       const y = todo.pop();
       for (const e of st.pants[y]) {
-        if (e.f !== undefined) fs.push(e.f);
-        else if (String(e.c) !== String(banned)) for (const s of sides[e.c]) if (!seen.has(s.y)) { seen.add(s.y); todo.push(s.y); }
+        if (e.f !== undefined || e.s !== undefined) out.push(keyOf(e));
+        else if (String(e.c) !== String(c)) for (const s of sides[e.c]) if (!seen.has(s.y)) { seen.add(s.y); todo.push(s.y); }
       }
     }
-    return fs.sort((a, b) => a - b);
+    return out.sort();
   };
-  return [walk(sides[c][0].y, c), walk(sides[c][1].y, c)];
+  return [walk(sides[c][0].y), walk(sides[c][1].y)];
 }
+/** The cone points on each side of a cut: [[f, ...], [f, ...]], the side of sides[c][0] first. */
+export const partOf = (st, c) => partKeys(st, c).map((side) => side.filter((k) => k[0] === 'f').map((k) => Number(k.slice(1))).sort((x, y) => x - y));
 
 export const sameView = (a, b) => matDiff(a, b) < 1e-9;
 export { dist, toDisc, rot, tx, ROT_PI };

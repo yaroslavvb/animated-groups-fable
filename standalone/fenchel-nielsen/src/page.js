@@ -4,13 +4,14 @@
 // together and comes apart at a cut; the pattern (pattern.js, disc.js) is the surface's own chainmail, which no cut
 // and no slider breaks. A feature is chosen by a tap in either picture; the last two chosen are what Cut carves off.
 
-import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, settle, recentre, encode, decode, nameOf, COLORS } from './model.js';
+import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, settle, recentre, encode, decode, featuresOf, sigOf, sigText, COLORS } from './model.js';
 import { collars, scene, pick } from './pattern.js';
-import { commaPolys, sizesFor, framesOf, retie } from './commas.js';
+import { sizesFor, polysFor, framesOf, retie } from './commas.js';
 import { build, planCut, planJoin, retarget, mix, pose, capOf } from './figure.js';
 import { createStage3, hex3 } from './gl3.js';
 import { createDisc } from './disc.js';
 import { apply, mul, inv, tx, frameToward, dist, fromDisc } from './hyp.js';
+import { keyOf } from './tree.js';
 
 const $ = (id) => document.getElementById(id);
 // the page's own icon, set from here because the one-file build keeps the page free of <link>s; without one a
@@ -21,13 +22,15 @@ try {
   icon.href = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="27" r="24" fill="#80c9bf"/><circle cx="50" cy="75" r="22" fill="#80c9bf"/><rect x="34" y="47" width="32" height="7" rx="3" fill="#22222a"/></svg>');
   document.head.append(icon);
 } catch { /* a page without a head to add to still works */ }
-const keyOf = (e) => (e.f !== undefined ? 'f' + e.f : 'c' + e.c);
 const same = (a, b) => keyOf(a) === keyOf(b);
+/** An end as the engine names it, from anything that carries one (a tap's hit, a piece's end). */
+const endOf = (e) => (e.f !== undefined ? { f: e.f } : e.s !== undefined ? { c: e.c, s: e.s } : { c: e.c });
 const RGB = COLORS.map(hex3);
 const mq = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 const still = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let m = null;                 // the model
+let feats = [], featAt = new Map();   // its features (cone points, then the ends of handles), and each by its key
 let L = null;                 // the figure at rest
 let now3 = null;              // the figure as drawn (L, or between two layouts while it moves)
 let phases = [], phaseAt = 0; // the moves still to play
@@ -41,24 +44,29 @@ const print = { chain: false, theta: [], size: [], polys: [] };
 
 const viewOf = () => ({ orders: m.st.orders, pieces: piecesOf(m), cuts: cutsOf(m) });
 const cutNo = (id) => { const i = cutsOf(m).findIndex((c) => c.id === id); return i < 0 ? '' : String(i + 1); };
-const label = (e) => (e.f !== undefined ? nameOf(m, e.f) : 'cut ' + cutNo(e.c));
+const isFeat = (e) => e.f !== undefined || e.s !== undefined;
+const label = (e) => (isFeat(e) ? featAt.get(keyOf(e)).name : 'cut ' + cutNo(e.c));
+/** The pieces on the two sides of an ordinary cut, and from a piece the one across a cut (a handle's waist leads nowhere: its ends are features). */
+const across = (ps, i, e) => (e.s !== undefined ? -1 : ps.findIndex((q, k) => k !== i && q.ends.some((x) => x.c === e.c && x.s === undefined)));
 
 /**
- * The cone points on the carved side of a cut: the side away from the piece that can still be cut (if both sides
- * can, or neither, the smaller side).
+ * The features on the carved side of a cut, as their numbers: the side away from the piece that can still be cut (if
+ * both sides can, or neither, the smaller side). For a handle's waist: its two ends.
  */
 function carvedSide(id) {
-  const ps = piecesOf(m), ab = ps.map((p, i) => i).filter((i) => ps[i].ends.some((e) => e.c === id));
+  const c = cutsOf(m).find((q) => q.id === id);
+  if (c && c.o !== undefined) return c.sides.flat().map((k) => featAt.get(k).i);
+  const ps = piecesOf(m), ab = ps.map((p, i) => i).filter((i) => ps[i].ends.some((e) => e.c === id && e.s === undefined));
   if (ab.length !== 2) return [];
-  // the cone points on a piece's side of the cut: over every piece reached from it without crossing the cut
+  // the features on a piece's side of the cut: over every piece reached from it without crossing the cut
   const side = (start) => {
     const seen = new Set([start]), todo = [start], fs = [];
     while (todo.length) {
       const i = todo.pop();
       for (const e of ps[i].ends) {
-        if (e.f !== undefined) { fs.push(e.f); continue; }
+        if (isFeat(e)) { fs.push(featAt.get(keyOf(e)).i); continue; }
         if (e.c === id) continue;
-        const j = ps.findIndex((q, k) => k !== i && q.ends.some((x) => x.c === e.c));
+        const j = across(ps, i, e);
         if (j >= 0 && !seen.has(j)) { seen.add(j); todo.push(j); }
       }
     }
@@ -83,7 +91,7 @@ function promote(item) {
     const i = todo.shift();
     for (const e of ps[i].ends) {
       if (e.c === undefined) continue;
-      const j = ps.findIndex((q, k) => k !== i && q.ends.some((x) => x.c === e.c));
+      const j = across(ps, i, e);
       if (j < 0 || seen.has(j)) continue;
       if (cuttable(ps[j])) return { c: e.c };
       seen.add(j); todo.push(j);
@@ -96,7 +104,7 @@ function promote(item) {
 // the two pictures
 let eyeAt = null;             // where the eye was when the loop round the two chosen was last worked out
 const stage = createStage3($('c3'), $('labels3'), {
-  onTap: (end) => { hush(); choose(end ? promote(end.f !== undefined ? { f: end.f } : { c: end.c }) : null); },
+  onTap: (end) => { hush(); choose(end ? promote(endOf(end)) : null); },
   // (which way two opposite ends will part depends on where he looks from: turned far enough, the arc is drawn again)
   onChange: () => { if (sel.length === 2 && eyeAt) { const e = stage.eye(); if (e[0] * eyeAt[0] + e[1] * eyeAt[1] + e[2] * eyeAt[2] < 0.9945) { dirty3 = true; request(); } } },
 });
@@ -108,7 +116,8 @@ const disc = createDisc($('c2'), {
   onReset: () => centre(),
 });
 function hush() { $('hint3').dataset.off = '1'; }
-const hitAt = (p, unit) => (sc ? pick(m, $('belts').checked ? sc : { ...sc, lines: [] }, p, Math.min(1.3, Math.max(0.42, 15 * unit)), Math.max(0.1, 7 * unit)) : null);
+/** The feature under a point of the pattern, as the engine names it (the pattern's own list numbers every feature: cone points, then the ends of handles). */
+const hitAt = (p, unit) => { const h = sc ? pick(m, $('belts').checked ? sc : { ...sc, lines: [] }, p, Math.min(1.3, Math.max(0.42, 15 * unit)), Math.max(0.1, 7 * unit)) : null; return h && h.f !== undefined ? feats[h.f].end : h; };
 $('c2').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch') return; const r = ev.currentTarget.getBoundingClientRect(), at = disc.toPoint(ev.clientX - r.left, ev.clientY - r.top); ev.currentTarget.style.cursor = at && hitAt(at.p, disc.unitAt(at.p)) ? 'pointer' : ''; });
 
 function movePattern(from, to) {
@@ -143,7 +152,7 @@ function draw3() {
       loop = { piece: p.id, a, b, n: [n[0] / nl, n[1] / nl, n[2] / nl], total: Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))), cap: cap.still ? [cap.u[0], cap.u[1], cap.u[2], cap.alpha] : null };
     }
   }
-  stage.setPose(P, { color: (f) => RGB[f], name: (f) => nameOf(m, f), selected, loop, cutNo, cutSide: (c) => (now3.cuts[c] ? now3.cuts[c].a : -1) });
+  stage.setPose(P, { color: (f) => RGB[f], name: (f) => feats[f].name, port: (key) => { const x = featAt.get(key); return x ? { name: x.name, color: RGB[x.i % RGB.length] } : null; }, selected, loop, cutNo, cutSide: (c) => (now3.cuts[c] ? now3.cuts[c].a : -1) });
   stage.frame(P.centre, P.radius, draw3.first);
   draw3.first = false;
 }
@@ -154,14 +163,18 @@ function draw2() {
   if (!print.chain) times.collars = 0;
   disc.kind = m.kind;
   const t1 = performance.now();
-  sc = scene(m, disc.radius());
+  // (the pane's list of what to print: the copies of the cone points, and one comma a turn for every end of a handle)
+  const raw = scene(m, disc.radius()), frames = framesOf(m, print.theta);
+  sc = { ...raw, cones: raw.cones.concat((raw.rows || []).map((r) => { const x = featAt.get(keyOf(r)), T = r.F, C = frames[x.i], q = mul(T, C); return { f: x.i, T, p: [q[2], q[5], q[8]], port: true }; })) };
   times.scene = performance.now() - t1; times.cones = sc.cones.length;
   const t2 = performance.now();
   $('sub2').textContent = m.kind === 'H' ? 'Poincaré disc' : 'the plane';
   // a chosen cut shows as the collars of the cone points it carved off
-  const cones = new Set(sel.filter((e) => e.f !== undefined).map((e) => e.f)), cuts = new Set(sel.filter((e) => e.c !== undefined).map((e) => e.c));
+  const cones = new Set(sel.filter(isFeat).map((e) => featAt.get(keyOf(e)).i)), cuts = new Set(sel.filter((e) => !isFeat(e)).map((e) => e.c));
   for (const c of cuts) for (const f of carvedSide(c)) cones.add(f);
-  disc.draw({ kind: m.kind, scene: sc, collar: print.chain ? collar : [], commas: print.chain ? null : { polys: print.polys, frames: framesOf(m, print.theta), size: print.size }, colors: COLORS, sel: { cones, cuts }, mark: active !== null ? new Set(carvedSide(active)) : null, preview: sel.length === 2 ? pv : null, names: m.st.orders.map((_, f) => nameOf(m, f)), dark: !!(mq && mq.matches), belts: $('belts').checked });
+  // (with the chainmail the cone points have collars; an end of a handle keeps its comma in either print)
+  const polys = print.chain ? print.polys.map((pp, i) => (feats[i].kind === 'port' ? pp : null)) : print.polys;
+  disc.draw({ kind: m.kind, scene: sc, collar: print.chain ? collar : [], commas: { polys, frames, size: print.size }, colors: feats.map((x) => x.color), sel: { cones, cuts }, mark: active !== null ? new Set(carvedSide(active)) : null, preview: sel.length === 2 ? pv : null, names: feats.map((x) => x.name), dark: !!(mq && mq.matches), belts: $('belts').checked });
   times.paint = performance.now() - t2;
 }
 function tick(t) {
@@ -195,7 +208,8 @@ function choose(item) {
 }
 function say(text = null, tone = '') {
   const sub = $('sub3'), cutBtn = $('cut');
-  const total = Math.max(0, m.st.orders.length - 3), made = cutsOf(m).length;
+  // (a handle's waist is there from the start and is not counted: the cuts to make are those between the features)
+  const total = Math.max(0, feats.length - 3), made = cutsOf(m).filter((c) => c.o === undefined).length, H = m.st.H || 0;
   const ready = !!(sel.length === 2 && pv && pv.ok);
   // when a cut becomes possible the button flashes (and stays ringed while it is)
   if (ready && cutBtn.disabled) { cutBtn.classList.remove('flash'); void cutBtn.offsetWidth; cutBtn.classList.add('flash'); } else if (!ready) cutBtn.classList.remove('flash');
@@ -208,16 +222,17 @@ function say(text = null, tone = '') {
   if (text !== null) { st.innerHTML = text; st.dataset.tone = tone; }
   else if (!st.innerHTML || st.dataset.auto === '1') {
     st.dataset.tone = '';
-    st.innerHTML = total === 0 ? 'Three cone points make a single pair of pants: it is rigid, and there is nothing to cut.'
-      : made === 0 ? `A sphere with ${m.st.orders.length} cone points takes <b>${total}</b> cut${total > 1 ? 's' : ''}.`
+    const what = H ? `${H > 1 ? H + ' handles' : 'A handle'}${m.st.orders.length ? ' and ' + m.st.orders.length + ' cone point' + (m.st.orders.length > 1 ? 's' : '') : ''}: ${feats.length} features, each handle open at its waist` : `A sphere with ${m.st.orders.length} cone points`;
+    st.innerHTML = total === 0 ? (H ? 'A handle and one more feature make a single pair of pants: the handle\'s own Length and Twist are all its shape.' : 'Three cone points make a single pair of pants: it is rigid, and there is nothing to cut.')
+      : made === 0 ? `${what}. It takes <b>${total}</b> cut${total > 1 ? 's' : ''}.`
         : made < total ? `<b>${made}</b> of ${total} cuts made.`
-          : `Cut into pairs of pants: the ${total > 1 ? total + ' lengths and twists' : 'length and twist'} below are its Fenchel–Nielsen coordinates.`;
+          : `Cut into pairs of pants: the ${cutsOf(m).length > 1 ? cutsOf(m).length + ' lengths and twists' : 'length and twist'} below are its Fenchel–Nielsen coordinates.`;
   }
   st.dataset.auto = text === null ? '1' : '0';
 }
 function partsHtml(c) {
-  const side = (fs) => fs.map((f) => `<span data-f="${f}" style="color:${COLORS[f]}">${nameOf(m, f)}</span>`).join('');
-  const [a, b] = c.parts[0].length <= c.parts[1].length ? c.parts : [c.parts[1], c.parts[0]];
+  const side = (ks) => ks.map((k) => { const x = featAt.get(k); return `<span data-f="${x.i}" style="color:${x.color}">${x.name}</span>`; }).join('');
+  const [a, b] = c.o !== undefined || c.sides[0].length <= c.sides[1].length ? c.sides : [c.sides[1], c.sides[0]];
   return side(a) + '<span class="bar">|</span>' + side(b);
 }
 const fmtTw = (v) => { const s = (Math.abs(v) < 5e-4 ? 0 : v).toFixed(3); return s; };
@@ -226,49 +241,52 @@ function buildCards() {
   box.textContent = '';
   if (!cuts.length) {
     const p = document.createElement('p'); p.className = 'empty';
-    p.textContent = m.st.orders.length <= 3 ? 'No cuts: a pair of pants has no shape to change.' : 'No cuts yet. Each cut you make gets a card here, with its Length and its Twist.';
+    p.textContent = feats.length <= 3 ? 'No cuts: a pair of pants has no shape to change.' : 'No cuts yet. Each cut you make gets a card here, with its Length and its Twist.';
     box.appendChild(p); buildFeats(); return;
   }
   cuts.forEach((c, i) => {
     const card = document.createElement('article');
     card.className = 'card'; card.dataset.cut = String(c.id);
     const hi = Math.max(R.hi, Math.ceil(c.len * 10) / 10), lo = Math.min(R.lo, Math.floor(c.len * 10) / 10);
-    card.innerHTML = `<div class="card-head"><button class="card-pick" type="button" aria-pressed="false" title="Choose this cut as a feature"><span class="no">${i + 1}</span><span class="parts">${partsHtml(c)}</span></button><button class="btn-quiet join" type="button" title="Join the two pieces again">Join</button></div>
+    // (a handle's waist: its two ends are the features; it is there for good, so no Join)
+    const waist = c.o !== undefined;
+    card.innerHTML = `<div class="card-head"><button class="card-pick" type="button" aria-pressed="false" title="${waist ? 'The handle\'s waist: choose its two ends' : 'Choose this cut as a feature'}"><span class="no">${i + 1}</span><span class="parts">${partsHtml(c)}</span>${waist ? '<span class="kind">handle</span>' : ''}</button>${waist ? '' : '<button class="btn-quiet join" type="button" title="Join the two pieces again">Join</button>'}</div>
 <div class="row"><label for="len${c.id}">Length</label><input id="len${c.id}" type="range" min="${lo}" max="${hi}" step="0.01" value="${c.len}"><output>${c.len.toFixed(2)}</output></div>
 <div class="row"><label for="tw${c.id}">Twist</label><input id="tw${c.id}" type="range" min="-0.5" max="0.5" step="0.001" value="${c.tw}"><output>${fmtTw(c.tw)}</output></div>`;
     const [len, tw] = card.querySelectorAll('input'), [lenOut, twOut] = card.querySelectorAll('output');
     len.addEventListener('input', () => { slide(() => setLen(m, c.id, Number(len.value))); lenOut.textContent = Number(len.value).toFixed(2); });
     tw.addEventListener('input', () => { slide(() => setTw(m, c.id, Number(tw.value))); twOut.textContent = fmtTw(Number(tw.value)); });
     for (const el of [len, tw]) el.addEventListener('change', () => { settle(m); address(); });
-    card.querySelector('.card-pick').addEventListener('click', () => choose(promote({ c: c.id })));
+    card.querySelector('.card-pick').addEventListener('click', () => { if (waist) { choose(null); choose(promote({ c: c.id, s: 0 })); choose(promote({ c: c.id, s: 1 })); } else choose(promote({ c: c.id })); });
     const point = (on) => { const next = on ? c.id : (active === c.id ? null : active); if (next !== active) { active = next; dirty2 = dirty3 = true; request(); } };
     card.addEventListener('pointerenter', () => point(true)); card.addEventListener('pointerleave', () => point(false));
     card.addEventListener('focusin', () => point(true)); card.addEventListener('focusout', () => point(false));
-    card.querySelector('.join').addEventListener('click', () => joinNow(c.id));
+    if (!waist) card.querySelector('.join').addEventListener('click', () => joinNow(c.id));
     box.appendChild(card);
   });
   buildFeats();
 }
-/** The row of chips over the surface: every cone point in its colour, every cut by its number. A tap chooses, as a tap in a picture does. */
+/** The row of chips over the surface: every feature in its colour (the cone points, the two ends of each handle), every cut made by its number. A tap chooses, as a tap in a picture does. */
 function buildFeats() {
-  const box = $('feats'), ps = piecesOf(m);
+  const box = $('feats'), ps = piecesOf(m), open = ps.filter((p) => p.ends.length >= 4);
   box.textContent = '';
-  m.st.orders.forEach((_, f) => {
+  for (const x of feats) {
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'feat'; b.dataset.key = 'f' + f; b.textContent = nameOf(m, f); b.style.color = COLORS[f];
-    // a cone point of a piece that is a pair of pants already stands for the cut that carved it off
-    if (!ps.some((p) => p.ends.length >= 4 && p.ends.some((e) => e.f === f)) && ps.some((p) => p.ends.length >= 4)) b.dataset.inside = '1';
-    b.title = b.dataset.inside ? 'Carved off already: a tap chooses its cut' : 'Cone point of order ' + m.st.orders[f];
-    b.addEventListener('click', () => choose(promote({ f })));
+    b.type = 'button'; b.className = 'feat'; b.dataset.key = x.key; b.textContent = x.name; b.style.color = x.color;
+    // a feature of a piece that is a pair of pants already stands for the cut that carved it off
+    if (open.length && !open.some((p) => p.ends.some((e) => keyOf(e) === x.key))) b.dataset.inside = '1';
+    b.title = b.dataset.inside ? 'Carved off already: a tap chooses its cut' : x.kind === 'cone' ? 'Cone point of order ' + x.order : 'One end of the handle' + ((m.st.H || 0) > 1 ? ' ' + (x.o + 1) : '');
+    b.addEventListener('click', () => choose(promote(x.end)));
     box.appendChild(b);
-  });
+  }
   cutsOf(m).forEach((c, i) => {
+    if (c.o !== undefined) return;                                        // (a waist is not a feature: its two ends are)
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'feat'; b.dataset.key = 'c' + c.id; b.dataset.cut = '1';
     b.innerHTML = `<span class="no">${i + 1}</span>cut`;
     // a cut with a pair of pants on either side cannot be cut off with anything any more: it is used up, and grayed
     // like a carved cone point (his ask, Sun 29 Nov 2026); a tap on it chooses the cut round it, as for those
-    if (ps.some((p) => p.ends.length >= 4) && !ps.some((p) => p.ends.length >= 4 && p.ends.some((e) => e.c === c.id))) b.dataset.inside = '1';
+    if (open.length && !open.some((p) => p.ends.some((e) => e.c === c.id && e.s === undefined))) b.dataset.inside = '1';
     b.title = b.dataset.inside ? 'The cut ' + (i + 1) + ' is used up (a pair of pants on either side): a tap chooses the cut round it' : 'The cut ' + (i + 1) + ', as a feature';
     b.addEventListener('click', () => choose(promote({ c: c.id })));
     box.appendChild(b);
@@ -276,7 +294,7 @@ function buildFeats() {
   syncCards();
 }
 function syncCards() {
-  for (const b of $('feats').querySelectorAll('.feat')) b.setAttribute('aria-pressed', String(sel.some((e) => keyOf(e) === b.dataset.key))); for (const card of $('cards').querySelectorAll('.card')) { const on = sel.some((e) => e.c !== undefined && String(e.c) === card.dataset.cut); card.dataset.on = on ? '1' : '0'; card.querySelector('.card-pick').setAttribute('aria-pressed', String(on)); } }
+  for (const b of $('feats').querySelectorAll('.feat')) b.setAttribute('aria-pressed', String(sel.some((e) => keyOf(e) === b.dataset.key))); for (const card of $('cards').querySelectorAll('.card')) { const on = sel.some((e) => e.c !== undefined && String(e.c) === card.dataset.cut) && (!card.querySelector('.kind') || sel.filter((e) => String(e.c) === card.dataset.cut).length === 2); card.dataset.on = on ? '1' : '0'; card.querySelector('.card-pick').setAttribute('aria-pressed', String(on)); } }
 function slide(change) {
   finishMoves();
   change();
@@ -297,8 +315,8 @@ function cutNow() {
   phases = planCut(L, view, { x: keyOf(x), y: keyOf(y), id: r.id, toward: stage.eye ? stage.eye() : null }); phaseAt = 0;
   sel = []; pv = null;
   buildCards();
-  const names = (fs) => fs.map((f) => nameOf(m, f)).join(' ');
-  say(`Cut <b>${cutNo(r.id)}</b>: ${names(c.parts[0])} | ${names(c.parts[1])}, length ${c.len.toFixed(2)}, twist ${fmtTw(c.tw)}.` + (r.fresh ? ' The pattern has not moved; the coordinates were read off it afresh.' : ''));
+  const names = (ks) => ks.map((k) => featAt.get(k).name).join(' ');
+  say(`Cut <b>${cutNo(r.id)}</b>: ${names(c.sides[0])} | ${names(c.sides[1])}, length ${c.len.toFixed(2)}, twist ${fmtTw(c.tw)}.` + (r.fresh ? ' The pattern has not moved; the coordinates were read off it afresh.' : ''));
   address();
   dirty2 = dirty3 = true; request();
 }
@@ -327,16 +345,19 @@ function printOf(hash, n) {
 function load(model, { keepField = false, look = null } = {}) {
   m = model;
   sel = []; pv = null; phases = []; phaseAt = 0; collarFor = ''; active = null;
+  feats = featuresOf(m); featAt = new Map(feats.map((x) => [x.key, x]));
   // the commas: as large as the cone points of the surface's default shape leave room for, and then never resized
-  const n = m.st.orders.length;
-  print.size = sizesFor(makeModel(m.st.orders));
-  print.polys = m.st.orders.map((p, f) => commaPolys(p, print.size[f], m.kind));
+  const n = feats.length;
+  print.size = sizesFor(makeModel(sigOf(m)));
+  print.polys = polysFor(m, print.size);
   print.theta = look ? look.theta : new Array(n).fill(0);
   if (look) print.chain = look.chain;
-  $('chain').checked = print.chain;
+  // (the chainmail is made of the cone points' cells: a surface with none has only the commas)
+  if (!m.st.orders.length) print.chain = false;
+  $('chain').checked = print.chain; $('chain').disabled = !m.st.orders.length;
   L = build(viewOf()); now3 = L;
   draw3.first = true;
-  const sig = m.st.orders.join('');
+  const sig = sigText(m);
   let chip = false;
   for (const b of document.querySelectorAll('.chip')) { const on = b.dataset.sig === sig; b.setAttribute('aria-pressed', String(on)); chip = chip || on; }
   const field = $('custom-in');
@@ -347,19 +368,19 @@ function load(model, { keepField = false, look = null } = {}) {
   address();
   dirty2 = dirty3 = true; request();
 }
-for (const b of document.querySelectorAll('.chip')) b.addEventListener('click', () => load(makeModel(parseSignature(b.dataset.sig).orders)));
+for (const b of document.querySelectorAll('.chip')) b.addEventListener('click', () => load(makeModel(parseSignature(b.dataset.sig))));
 $('custom-in').addEventListener('input', (ev) => {
   const r = parseSignature(ev.target.value), pop = $('custom-pop');
-  if (r.orders) { load(makeModel(r.orders), { keepField: true }); return; }
+  if (r.orders) { load(makeModel(r), { keepField: true }); return; }
   pop.hidden = !r.error; pop.textContent = r.error || '';
 });
 $('cut').addEventListener('click', cutNow);
-$('startover').addEventListener('click', () => load(makeModel(m.st.orders)));
+$('startover').addEventListener('click', () => load(makeModel(sigOf(m))));
 $('reset3').addEventListener('click', () => { stage.resetView(); });
 $('reset2').addEventListener('click', centre);
 $('belts').addEventListener('change', () => { dirty2 = true; request(); });
 $('chain').addEventListener('change', (ev) => { print.chain = ev.target.checked; address(); dirty2 = true; request(); });
-window.addEventListener('hashchange', () => { if (location.hash.slice(1) !== fullAddress()) { const d = decode(location.hash); if (d) load(d, { look: printOf(location.hash, d.st.orders.length) }); } });
+window.addEventListener('hashchange', () => { if (location.hash.slice(1) !== fullAddress()) { const d = decode(location.hash); if (d) load(d, { look: printOf(location.hash, featuresOf(d).length) }); } });
 window.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') choose(null); else if ((ev.key === 'c' || ev.key === 'C') && !ev.metaKey && !ev.ctrlKey && document.activeElement !== $('custom-in')) { if (!$('cut').disabled) cutNow(); } });
 if (typeof ResizeObserver === 'function') new ResizeObserver(() => { dirty2 = true; request(); }).observe($('c2'));
 function theme() {
@@ -369,8 +390,8 @@ function theme() {
 }
 if (mq) { if (mq.addEventListener) mq.addEventListener('change', theme); else if (mq.addListener) mq.addListener(theme); }
 
-{ const d = decode(location.hash); if (d) load(d, { look: printOf(location.hash, d.st.orders.length) }); else load(makeModel([3, 3, 3, 3])); }
+{ const d = decode(location.hash); if (d) load(d, { look: printOf(location.hash, featuresOf(d).length) }); else load(makeModel([3, 3, 3, 3])); }
 theme();
 if (!stage.ok) $('hint3').textContent = 'This browser has no WebGL2: the surface cannot be drawn here.';
 // for the checks (tools/check.mjs): the page's state in plain words
-window.fn = { state: () => ({ sig: m.st.orders.join(''), kind: m.kind, cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0, address: fullAddress(), print: print.chain ? 'chain' : 'commas', theta: print.theta.slice(), canCut: !$('cut').disabled }), choose: (k) => choose(k), cut: cutNow, join: joinNow, stage, disc, scene: () => sc, model: () => m, collar: () => collar, times };
+window.fn = { state: () => ({ sig: sigText(m), kind: m.kind, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0, address: fullAddress(), print: print.chain ? 'chain' : 'commas', theta: print.theta.slice(), canCut: !$('cut').disabled }), choose: (k) => choose(k), cut: cutNow, join: joinNow, stage, disc, scene: () => sc, model: () => m, collar: () => collar, times };

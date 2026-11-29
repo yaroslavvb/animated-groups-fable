@@ -10,7 +10,7 @@
 //
 //   collars(model)            -> [polygon per cone point], in the frame of the point's own pair of pants (hyperbolic)
 //                                or round its model point (flat); a polygon is a closed list of points [x, y, z]
-//   scene(model, R)           -> { kind, cones: [{ f, T, p }], lines: [...], collar: [...] }
+//   scene(model, R)           -> { kind, cones: [{ f, T, p }], rows: [{ c, s, F, p }], lines: [...] }
 //
 // A model is { kind: 'H', st, geo } or { kind: 'E', st } (model.js builds them).
 
@@ -130,17 +130,23 @@ export const collars = (model, overlap = OVERLAP) => (model.kind === 'H' ? colla
 /**
  * What the pattern pane draws within the distance R of its centre.
  *   cones  [{ f, T, p }]       a copy of the cone point f at p; T carries its collar polygon there
+ *   rows   [{ c, s, F, p }]    one end (side s) of a handle's waist c, once a turn of the waist: F is the frame on the
+ *                              waist at p, heading along it with that end's pair of pants on its left
  *   lines  [{ c, n }] (H: a geodesic by its normal)  or  [{ c, p, t }] (E: a point and a direction)
  */
 export function scene(model, R) {
-  if (model.kind === 'E') return sceneFlat(model.st, R);
+  if (model.kind === 'E') return { ...sceneFlat(model.st, R), rows: [] };
   const { st, geo } = model, zmax = Math.cosh(R);
   const tiles = tilesWithin(geo, Math.cosh(R + 0.6), { max: 30000 });
-  const cones = [], lines = [], seenP = new TileSet(), seenL = new Map();
+  const cones = [], rows = [], lines = [], seenP = new TileSet(), seenR = new TileSet(), seenL = new Map();
   for (const t of tiles) {
     const H = geo.hex[t.y];
     for (let i = 0; i < 3; i++) {
       const e = st.pants[t.y][i];
+      if (e.s !== undefined) {
+        const F = mul(evenAt(geo, t, i), H.end[i].K), p = [F[2], F[5], F[8]];
+        if (p[2] <= Math.cosh(R + st.cuts[e.c].len / 2 + 0.6) && seenR.add(Number(e.c) % 30, e.s, p)) rows.push({ c: e.c, s: e.s, F, p });
+      }
       if (e.f !== undefined) {
         const T = evenAt(geo, t, i), p = apply(T, H.end[i].P);
         if (p[2] > zmax || !seenP.add(e.f, 0, p)) continue;
@@ -159,7 +165,7 @@ export function scene(model, R) {
       }
     }
   }
-  return { kind: 'H', cones, lines };
+  return { kind: 'H', cones, rows, lines };
 }
 
 /** The nearest thing to the point x of the picture: { f } or { c }, within the given reaches (distances); else null. */

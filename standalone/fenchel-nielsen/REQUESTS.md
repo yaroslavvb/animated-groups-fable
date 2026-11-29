@@ -57,3 +57,19 @@ pieces it lies between has four ends or more; its chip then gets the same `data-
 (same gray), and its tooltip says so. A tap on it already chose the cut round it (`promote`), as for carved cone
 points. Unchanged, and the same for cone points and cuts: when every piece is a pair of pants nothing is grayed.
 
+## Sun 29 Nov 2026, about 12:45, in the session
+
+*"Extend this visualizer to support handles (o), simulat functionality was initially implemented in this session
+https://spacesheep.dev/sessions/claude-code/e8fa2e26-ad93-5b95-88ff-41a0c219345e . I want this pants decomposition to
+also support handles and mirrors (mirror with corner points is a crown)"*
+
+That session built the Orbifold editor (gyroscope `reports/2026-11/2026-11-26-orbifold-editor/`, live at
+https://spacesheep.dev/@yaroslavvb/orbifold-editor). What he settled there and what is taken from it: a feature is a
+cone point, a mirror, or one END of a handle (*"labeling features like o-, o+ for the handle points"*); a handle is cut
+open along the curve round its tube, which has a length and a twist; a mirror with no corners is its own curve (a
+length); a mirror with corners is a neck (length, twist) with a collar behind it, cut by arcs square to the mirror.
+
+**Handles: built** the same day (session `b28002b1`). The README has what and how; `test/handles.test.js`.
+
+**Mirrors and crowns: not built yet** when this was written; the plan is in the README's "Not built".
+

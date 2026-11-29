@@ -15,9 +15,14 @@
 //   framesOf(model, theta)          -> [C_f]: world = T * C_f * polygon, T from a scene's cone entry
 //   retie(before, after, theta)     -> the angles that leave every comma where it is
 
-import { mul, inv, apply, rot, frameToward, dist } from './hyp.js';
+import { mul, inv, apply, rot, tx, frameToward, dist } from './hyp.js';
 import { modelOf, move } from './flat.js';
 import { scene } from './pattern.js';
+import { featuresOf } from './model.js';
+
+/** One end of a handle is printed as a single comma beside its waist, this large and with its middle this far from the waist. */
+export const PORT_SIZE = 0.4, PORT_OFF = 0.4;
+const up = (h) => [1, 0, 0, 0, Math.cosh(h), Math.sinh(h), 0, Math.sinh(h), Math.cosh(h)];
 
 /** The commas of one cone point: p of them, a head and a tail that curls on round the point. */
 export function commaPolys(order, size, kind) {
@@ -45,8 +50,13 @@ export function sizesFor(model) {
     if (!base) continue;
     for (const c of sc.cones) { const x = far(c.p, base.p); if (x > 1e-6 && x < d[f]) d[f] = x; }
   }
-  return d.map((x) => Math.max(0.16, Math.min(0.66, 0.46 * (Number.isFinite(x) ? x : 1.2))));
+  const sizes = d.map((x) => Math.max(0.16, Math.min(0.66, 0.46 * (Number.isFinite(x) ? x : 1.2))));
+  // (then one size for every end of a handle)
+  for (const x of featuresOf(model)) if (x.kind === 'port') sizes[x.i] = PORT_SIZE;
+  return sizes;
 }
+/** The outlines of every feature's print: a pinwheel for a cone point, one comma for an end of a handle. */
+export const polysFor = (model, sizes) => featuresOf(model).map((x) => (x.kind === 'cone' ? commaPolys(x.order, sizes[x.i], model.kind) : commaPolys(1, sizes[x.i], 'H')));
 
 /** The cone point's own frame on its pair of pants: at the corner, heading along the hexagon's side that leaves it. */
 function cornerFrame(geo, f) {
@@ -55,10 +65,13 @@ function cornerFrame(geo, f) {
   for (let s = 1; s <= H.verts.length && dist(q, P) < 1e-9; s++) q = H.verts[(k + s) % H.verts.length];
   return frameToward(P, q);
 }
-/** C_f for every cone point: a scene's cone entry { f, T } has its commas at T * C_f * polygon. */
+/**
+ * C for every feature: a scene's cone entry { f, T } has its commas at T * C_f * polygon; a row { c, s, F } of a
+ * handle's end has its comma at F * C * polygon, theta along the waist from the row's point and PORT_OFF off it.
+ */
 export function framesOf(model, theta) {
   if (model.kind === 'E') { const m = modelOf(model.st); return model.st.orders.map((_, f) => mul(move(m.pts[f][0], m.pts[f][1]), rot(theta[f] || 0))); }
-  return model.st.orders.map((_, f) => mul(cornerFrame(model.geo, f), rot(theta[f] || 0)));
+  return featuresOf(model).map((x) => (x.kind === 'cone' ? mul(cornerFrame(model.geo, x.end.f), rot(theta[x.i] || 0)) : mul(tx(theta[x.i] || 0), up(PORT_OFF))));
 }
 
 /**
@@ -68,11 +81,12 @@ export function framesOf(model, theta) {
  */
 export function retie(before, after, theta) {
   const n = after.st.orders.length;
+  // (n cone points; the ends of handles follow them in theta, as in featuresOf)
   if (after.kind === 'E') {
     const turn = (V) => Math.atan2(V[3], V[0]);
     return theta.map((t) => (t || 0) + turn(before.st.view) - turn(after.st.view));
   }
-  const oldC = framesOf(before, theta), newC = framesOf(after, new Array(n).fill(0)), out = new Array(n).fill(0);
+  const oldC = framesOf(before, theta), newC = framesOf(after, new Array(theta.length).fill(0)), out = new Array(Math.max(n, theta.length)).fill(0);
   for (let f = 0; f < n; f++) {
     const h = after.geo.home[f], Wnew = mul(after.geo.M[h.y], newC[f]), p = [Wnew[2], Wnew[5], Wnew[8]];
     const sc = scene(before, Math.acosh(Math.max(1, p[2])) + 0.6);
@@ -81,6 +95,23 @@ export function retie(before, after, theta) {
     if (!hit) { out[f] = theta[f] || 0; continue; }
     const rel = mul(inv(Wnew), mul(hit.T, oldC[f]));
     out[f] = Math.atan2(rel[3], rel[0]);
+  }
+  // an end of a handle: its comma rides on the waist; the new pair of pants there starts its side of the waist at
+  // another point of it, so the comma's place along the waist is counted from that point instead
+  for (const x of featuresOf(after)) {
+    if (x.kind !== 'port') continue;
+    const { c, s } = x.end, L = after.st.cuts[c].len, at = after.geo.sides[c][s], Fn = mul(after.geo.M[at.y], after.geo.hex[at.y].end[at.i].K);
+    const sc = scene(before, Math.acosh(Math.max(1, Fn[8])) + 0.6);
+    let best = null;
+    for (const r of sc.rows) {
+      if (String(r.c) !== String(c) || r.s !== s) continue;
+      const rel = mul(inv(Fn), r.F);
+      if (Math.abs(rel[5]) > 1e-5 * (1 + Math.abs(rel[8])) || rel[0] < 0 || rel[4] < 0) continue;       // not this copy of the waist, or not this side of it
+      const d = Math.asinh(rel[2]);
+      if (best === null || Math.abs(d) < Math.abs(best)) best = d;
+    }
+    const was = theta[x.i] || 0;
+    out[x.i] = best === null ? was : best + was - L * Math.round((best + was) / L);
   }
   return out;
 }

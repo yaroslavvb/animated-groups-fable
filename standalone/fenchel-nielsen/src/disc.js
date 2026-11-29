@@ -59,6 +59,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     if (o.commas) {
       for (let f = n - 1; f >= 0; f--) {
         const polys = o.commas.polys[f], C = o.commas.frames[f], size = o.commas.size[f], path = new Path2D();
+        if (!polys) continue;
         for (const c of byF[f]) {
           const k = scaleAt(c.p);
           if (k * size < 1.4) continue;                                   // a speck: its dot will do
@@ -79,8 +80,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     }
     // ---- collars, tier by tier; within a tier by width (a few buckets), so that a tier is a handful of strokes
     const RIB = o.ribbon || 0.075;
-    for (let f = n - 1; f >= 0 && !o.commas; f--) {
-      const poly = o.collar[f];
+    for (let f = n - 1; f >= 0; f--) {
+      const poly = o.collar ? o.collar[f] : null;
       if (!poly || poly.length < 3) continue;
       const buckets = new Map(), m = poly.length;
       for (const c of byF[f]) {
@@ -108,6 +109,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     // (a cut is shown by the cone points it parts, not by a line: those on its carved side are drawn large, in their colour)
     const big = o.mark || null;
     for (const c of sc.cones) {
+      if (c.port) continue;                                               // (an end of a handle is no point: its comma is all of it)
       const k = scaleAt(c.p), r = Math.max(0.7, Math.min(4.2, 0.045 * k));
       if (big && big.has(c.f)) {
         const R2 = Math.max(1.6, Math.min(8.5, 0.1 * k));

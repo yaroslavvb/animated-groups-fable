@@ -1,7 +1,7 @@
 # Fenchel–Nielsen
 
-Tap two features of a sphere with cone points, press **Cut**, and the geodesic that isolates them carves them off as
-a pair of pants: the surface in space comes apart there, and a card with the cut's Length and Twist appears. What was
+Tap two features of a surface with cone points and handles, press **Cut**, and the geodesic that isolates them carves
+them off as a pair of pants: the surface in space comes apart there, and a card with the cut's Length and Twist appears. What was
 carved off is a feature too, so it can be chosen for the next cut. The pattern beside it (commas tied to the cone
 points, or Voronoi chainmail) is not moved by a cut and not broken by a slider.
 
@@ -53,6 +53,14 @@ button should just be a little icon."*
 A fifth, from the board a little later: *"If the cut point has been used up and is no longer a valid feature, it should be
 grayed out like the other used features."*
 
+A sixth, in the session (Sun 29 Nov 2026, about 12:45; `REQUESTS.md`): *"Extend this visualizer to support handles (o),
+simulat functionality was initially implemented in this session
+https://spacesheep.dev/sessions/claude-code/e8fa2e26-ad93-5b95-88ff-41a0c219345e . I want this pants decomposition to
+also support handles and mirrors (mirror with corner points is a crown)"*. That session built the
+[Orbifold editor](https://spacesheep.dev/@yaroslavvb/orbifold-editor) (gyroscope,
+`reports/2026-11/2026-11-26-orbifold-editor/`), where he had settled how a handle is taken: *"labeling features like
+o-, o+ for the handle points"*. **Handles are built** (below); mirrors and crowns are the next stage.
+
 ## What is built
 
 | his words | here |
@@ -65,14 +73,15 @@ grayed out like the other used features."*
 | the existing thing forms a feature, so I can select it too | a cut is chosen by its rim on the surface, by its card, or by a tap on any cone point it carved off (a cone point that cannot be cut any more stands for its piece) |
 | if the cut point has been used up … grayed out like the other used features | a cut with a pair of pants on either side can be cut off with nothing any more: its chip is grayed exactly like the chips of carved cone points, and a tap on it chooses the cut round it, as a tap on those does. When nothing at all is left to cut, no chip is grayed (as before): each then simply chooses its feature |
 | creates extra controls | a card per cut: Length, Twist, Join |
+| support handles (o) | a handle is open from the start along its waist, the curve round its tube: the waist has its own card (Length, Twist, no Join) and its two sides, o⁻ and o⁺, are features with a chip, a colour and a comma in the pattern. On the surface the handle is a tube from port to port, open at its waist, whichever pieces its two ends come to stand on. `o33`, `oo`, `o2222` are chips; any signature of o's and digits with at most eight features can be typed (`o` alone is flat and refused) |
 | modify controls without getting everything off | the cuts not made yet are hidden coordinates, held still; every slider moves one number |
 | rotate the corners less | a Cut pinches the ball where the ends stand. Two that stand side by side: no cone point turns (it was 77 to 223 degrees). Two opposite, or with another between them: they lean about 20 degrees, the rest lean away, and the piece comes off; nothing is spread out again, and no piece is turned to show the twist (it was 208 to 289 degrees for two opposite corners of 3333; now 22 for the lean, and up to 40 more if the piece has to swing aside to stay in sight) |
 | a much simpler rendering (ie, commas) that is fast | the print the page opens with: round every copy of a cone point of order p a pinwheel of p commas in its colour, rigid, tied to the cone point (no cells to work out: 2 to 3 ms a frame) |
 | voronoi chainmail … without obvious cuts | tick `chainmail`: collars round every copy of every cone point, one colour and one tier per cone point. In either print cuts are not drawn (tick `cuts` for thin lines); pointing at a card marks the cone points on its carved side large |
 
-**Which surfaces.** Spheres with 3 to 8 cone points of orders 2 to 9 that are hyperbolic, and 2222 (flat). Chips for a
-few; any other typed in the gray field. Mirrors, crosscaps and handles are refused with a pointer to Two features, two
-handles.
+**Which surfaces.** Cone points of orders 2 to 9 and handles, hyperbolic, with at most eight features (a cone point is
+one, a handle two), and 2222 (flat). Chips for a few; any other typed in the gray field. Mirrors and crosscaps are
+refused with a pointer to Two features, two handles.
 
 ## How it works
 
@@ -82,7 +91,11 @@ handles.
 - `pants.js` a pair of pants as two copies of a generalized right-angled hexagon: three seam lines with
   `<w_j, w_k> = -c_i`, `c_i = cos(pi/p)` for a cone point, `cosh(L/2)` for a cuff. Two cone points of order 2 squeeze the
   hexagon onto a segment; the same formulas build it (`flat`).
-- `tree.js` the state: a tree of pants, each cut with `len`, `tw` and `vis` (0 = a hidden coordinate). `geometry()`
+- `tree.js` the state: pairs of pants glued along cuts, each cut with `len`, `tw` and `vis` (0 = a hidden coordinate). A
+  handle's waist is a cut with `o` set, visible for good, and the ends of pants on it carry a side `s` (0: o⁻, 1: o⁺);
+  with the waists open the pants form a tree. An end is named by `keyOf` (`f3`, `c7`, `c1-`, `c1+`) everywhere. A
+  surface with handles opens with waists 2.0 long and hidden cuts 3.6 long (with everything 2.63, the cuff of a regular
+  pair of pants, the cut round one end of each of two handles is 8 to 11 long; so it is 5 to 9). `geometry()`
   gives every tile's neighbours (in the cuff's own coordinate, so no large motions have to cancel), `tilesWithin()`
   walks the tiling. The default is the double of the polygon with an inscribed circle (3333: cut length 2.634, as on
   Two features, two handles).
@@ -94,18 +107,30 @@ handles.
   if the pattern would slip by more than 1e-4 anywhere near the centre (only in shapes with cuts longer than about 8).
   Of a pair of pants' two hexagons the one is taken that keeps the twist within a quarter turn, so symmetric shapes
   read twist 0.
+  With handles (29 Nov): a piece can have both ends of a waist, and then meets copies of itself across it, so every
+  walk stays inside one copy (`locate(…, cross)`), and the waist's twist is read between the two new pairs of pants
+  with the motion that carried the old one across. Cuts go to 12 now; four things had to change for that, each found
+  as a hang or a wrong refusal: (1) a walk along one turn of a long cut is done in stretches of 3 with coordinates of
+  their own (`alongTurn`): 9 away from the centre two points can no longer be told from a third between them, and the
+  walk took every tile for one that touches the cut; (2) coordinates are re-centred on the point itself and in steps of
+  3 (`restand`): a tile looked up 10 away stands a ten-millionth askew; (3) a twist is read from the sinh of the slide,
+  not its tanh; (4) the points that must not move are listed by the distance to each tile, not to its middle
+  (`landmarks`, `tilesTouching`), and on a surface of handles alone they are the feet of the common perpendiculars of
+  neighbouring copies of the waists. A search for the next end stops at 6.5; what cannot be made exactly is refused.
 - `flat.js` 2222: the pillowcase, area 2, one cut.
 - `pattern.js` the collars (Voronoi cell rims, pushed out by 1.08, held back to 0.84 from copies of the same cone
   point; sampled in directions counted from the nearest other cone point, so that a re-cut leaves them pixel for
   pixel) and the scene for the pane.
-- `commas.js` the plain print. A comma's place is one angle per cone point, counted from the cone point's own frame
+- `commas.js` the plain print (an end of a handle: one comma a turn riding beside the waist, `scene().rows`; its place
+  along the waist is re-read after a cut like a pinwheel's angle). A comma's place is one angle per cone point, counted from the cone point's own frame
   on its pair of pants (the hexagon's corner, heading along the side that leaves it): a Length or a Twist moves the
   frame, and the commas with it; a Cut that re-cuts the piece re-reads the angles off the picture (`retie`), so no
   comma moves. Sizes are fixed from the surface's default shape and never change.
 - `model.js` one set of verbs over both geometries; the address (`#k=…&p=…&c=…`, then `&print=chain` and the commas'
   angles `&a=…`).
-- `figure.js` where the pieces stand: each a ball with a spike per cone point (tip angle of a paper cone of that order)
-  and a neck per cut, as wide as the cut is long. **The figure** opens flat, the ends of the one piece on a ring; after
+- `figure.js` where the pieces stand: each a ball with a spike per cone point (tip angle of a paper cone of that order),
+  a neck per cut, as wide as the cut is long, and a port per end of a handle (`pose().tubes`: the tube from port to
+  port, a curve that leaves each rim squarely; `gl3.js` draws it in two halves that stop short of the waist). **The figure** opens flat, the ends of the one piece on a ring; after
   that an end is a point of its ball and moves only when it must:
   - `capPlan`: a Cut pinches the ball along a circle with the two chosen ends on one side and the rest on the other.
     If the smallest circle round the two is free as they stand, nothing moves. If not (two opposite ends have no such
@@ -133,11 +158,11 @@ handles.
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 33 tests, about 10 s: tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 41 tests, about 10 s (8 of them on handles: test/handles.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>]   # 70 checks in headless Chrome: taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>]   # 85 checks in headless Chrome (15 on o33 and oo): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -171,12 +196,18 @@ Deploy: commit and push `main` (Pages serves `docs/`); Spacesheep: copy `site/in
   carved off.
 - The hidden coordinates: when a cut crosses hidden cuts, the twists of neighbouring visible cuts are re-read and
   their sliders may show new numbers (the pattern does not move).
-- Lengths 0.6 to 7, twists within half a turn; a cut longer than 8 is refused.
+- Lengths 0.6 to 7 on the sliders (a cut made longer keeps its own range), twists within half a turn; a cut longer
+  than 12 is refused.
 - Eight colours, one per cone point (blue, vermillion, green, purple, as on PQRS, then four more).
 
 ## Not built
 
-- Mirrors, crosscaps, handles (Chaim's other features); more than eight cone points.
+- Mirrors and crowns (his ask of 29 Nov: next); crosscaps; more than eight features.
+- On a surface with handles the cuts are long. One longer than 12 is refused, and when a cut leaves a piece whose next
+  hidden cut would be very long it is refused too ("make a shorter cut first"): the rest of a piece is still re-cut as
+  a chain grown from the new cut, which is not the shortest way to cut it.
+- A handle's waist cannot be chosen anew (another curve round the same tube), nor joined away.
+- The pattern of a surface with no cone points (`oo`) is thin: one comma a turn for each end of a handle.
 - The pattern on the surface itself (the figure carries only the cone points' colours).
 - A twist beyond half a turn; a flip that re-cuts without joining first (Join, then Cut).
 - Safari / WebKit and a real phone were not run; the check is Chrome only.

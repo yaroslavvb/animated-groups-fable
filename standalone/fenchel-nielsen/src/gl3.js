@@ -1,7 +1,7 @@
 // gl3.js — draws a pose of the figure (figure.js) with WebGL2: balls with holes, spikes, open necks; picks; labels.
 //
 //   const S = createStage3(canvas, labelLayer, { onTap(key | null), onChange() });
-//   S.setPose(pose, deco)     deco: { color(f) -> [r,g,b], name(f), selected: Set(keys), cutNo(c) -> text, cutSide(c) -> piece id,
+//   S.setPose(pose, deco)     deco: { color(f) -> [r,g,b], name(f), port(key) -> { name, color } (an end of a handle), selected: Set(keys), cutNo(c) -> text, cutSide(c) -> piece id,
 //                                     loop: { piece, a, b, n, total, cap: [x, y, z, angle] | null } | null }   (the arc from a to b in the plane across n; the loop Cut will pinch)
 //   S.eye()                   the direction from the figure to the eye
 //   S.frame(centre, radius, immediate)   what must stay in view (eased)
@@ -201,6 +201,60 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     return rings;
   }
 
+  /**
+   * A handle: the tube along t.path from port to port, cut open at its waist (the middle), where each half ends in an
+   * inked rim with a bead. The bead of the o+ half stands off the other's by the twist.
+   */
+  function tube(t, deco, th, beads) {
+    const P = t.path, n = P.length, rho = t.rho, GAPH = 0.085, SECT = 28;
+    // arc length, tangents, and a frame carried along without turning
+    const acc = [0];
+    for (let i = 1; i < n; i++) acc.push(acc[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1], P[i][2] - P[i - 1][2]));
+    const total = acc[n - 1], T = [], N = [];
+    for (let i = 0; i < n; i++) { const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)]; T.push(norm([b[0] - a[0], b[1] - a[1], b[2] - a[2]])); }
+    let nn = t.a.front;
+    for (let i = 0; i < n; i++) { const d = dot(nn, T[i]); nn = norm([nn[0] - T[i][0] * d, nn[1] - T[i][1] * d, nn[2] - T[i][2] * d]); N.push(nn); }
+    const at = (sArc) => {
+      // the point, tangent and frame at the arc length sArc
+      let i = 1;
+      while (i < n - 1 && acc[i] < sArc) i++;
+      const u = Math.max(0, Math.min(1, (sArc - acc[i - 1]) / Math.max(1e-9, acc[i] - acc[i - 1]))), mixv = (a, b) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u];
+      const c = mixv(P[i - 1], P[i]), tg = norm(mixv(T[i - 1], T[i]));
+      let nv = mixv(N[i - 1], N[i]);
+      const d = dot(nv, tg);
+      nv = norm([nv[0] - tg[0] * d, nv[1] - tg[1] * d, nv[2] - tg[2] * d]);
+      return { c, tg, nv, bv: cross(tg, nv) };
+    };
+    const half = (from, to, key, piece) => {
+      // rings from the port (s = from) to the waist's rim (s = to); t = 0 at the rim, where the ink is
+      const K = 22, sel = deco.selected && deco.selected.has(key), col = sel ? th.hi : th.ink, line = [];
+      room((K + 1) * SECT, K * SECT * 6);
+      const base = pn;
+      for (let k = 0; k <= K; k++) {
+        const sArc = from + ((to - from) * k) / K, f = at(sArc), tt = Math.min(1, Math.abs(to - sArc) / 0.5);
+        line.push(f.c);
+        for (let j = 0; j < SECT; j++) {
+          const ph = (2 * Math.PI * j) / SECT, cs = Math.cos(ph), sn = Math.sin(ph), u = [f.nv[0] * cs + f.bv[0] * sn, f.nv[1] * cs + f.bv[1] * sn, f.nv[2] * cs + f.bv[2] * sn];
+          put([f.c[0] + u[0] * rho, f.c[1] + u[1] * rho, f.c[2] + u[2] * rho], u, [col[0], col[1], col[2], 1], tt, 1);
+        }
+      }
+      const flip = to > from;
+      for (let k = 0; k < K; k++) for (let j = 0; j < SECT; j++) {
+        const p0 = base + k * SECT + j, p1 = base + k * SECT + ((j + 1) % SECT), q0 = p0 + SECT, q1 = p1 + SECT;
+        if (flip) { pidx[pi++] = p0; pidx[pi++] = p1; pidx[pi++] = q0; pidx[pi++] = p1; pidx[pi++] = q1; pidx[pi++] = q0; }
+        else { pidx[pi++] = p0; pidx[pi++] = q0; pidx[pi++] = p1; pidx[pi++] = p1; pidx[pi++] = q0; pidx[pi++] = q1; }
+      }
+      S.tubeLines.push({ key, line, rho, piece });
+      return sel;
+    };
+    const mid = total / 2, selA = half(0, mid - GAPH, t.a.key, t.a.piece), selB = half(total, mid + GAPH, t.b.key, t.b.piece);
+    const ra = at(mid - GAPH), rb = at(mid + GAPH), ang = -2 * Math.PI * t.tw, ca = Math.cos(ang), sa = Math.sin(ang);
+    beads.push({ c: [ra.c[0] + ra.nv[0] * rho, ra.c[1] + ra.nv[1] * rho, ra.c[2] + ra.nv[2] * rho], r: 0.036, col: selA ? th.hi : th.ink });
+    beads.push({ c: [rb.c[0] + (rb.nv[0] * ca + rb.bv[0] * sa) * rho, rb.c[1] + (rb.nv[1] * ca + rb.bv[1] * sa) * rho, rb.c[2] + (rb.nv[2] * ca + rb.bv[2] * sa) * rho], r: 0.036, col: selB ? th.hi : th.ink });
+    t.mid = at(mid).c;
+    t.nearA = at(Math.min(0.45, mid * 0.5)); t.nearB = at(total - Math.min(0.45, mid * 0.5));
+  }
+
   // ---- camera
   let target = [0, 0, 0], radius = 2, goal = { c: [0, 0, 0], r: 2 }, dirty = true, raf = 0;
   const FOV = 0.5;
@@ -262,13 +316,23 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
         if (covered(e.tip, p.id)) continue;
         const c = deco.color ? deco.color(e.f) : [0, 0, 0];
         show(e.key, deco.name ? deco.name(e.f) : '', add(e.tip, scale(e.dir, 0.2 * radius * 0.16 + 0.13)), deco.selected && deco.selected.has(e.key) ? 'is-on' : '', `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`, facing < -0.25);
-      } else if (deco.cutNo && e.open > 0.6 && S.pose.byId && p.id === (deco.cutSide ? deco.cutSide(e.c) : p.id)) {
+      } else if (e.kind !== 'port' && deco.cutNo && e.open > 0.6 && S.pose.byId && p.id === (deco.cutSide ? deco.cutSide(e.c) : p.id)) {
         // on the side of the rim that faces the eye (seen from the side, that is the middle of the gap)
         const toEye = norm([cam.eye[0] - e.rimC[0], cam.eye[1] - e.rimC[1], cam.eye[2] - e.rimC[2]]), al = dot(toEye, e.dir), off = [toEye[0] - e.dir[0] * al, toEye[1] - e.dir[1] * al, toEye[2] - e.dir[2] * al], ol = Math.hypot(off[0], off[1], off[2]);
         const at = add(add(e.rimC, scale(e.dir, 0.085)), ol > 1e-6 ? scale(off, (0.85 * e.rimR) / ol) : [0, 0, 0]);
         if (covered(at, p.id)) continue;
         show(e.key, deco.cutNo(e.c), at, 'is-cut' + (deco.selected && deco.selected.has(e.key) ? ' is-on' : ''), '', false);
       }
+    }
+    for (const t of S.pose.tubes || []) {
+      if (!t.mid) continue;
+      for (const [e, f] of [[t.a, t.nearA], [t.b, t.nearB]]) {
+        const who = deco.port ? deco.port(e.key) : null;
+        if (!who || !f) continue;
+        const c = who.color || [0, 0, 0], at = add(f.c, scale(f.nv, t.rho + 0.17));
+        show(e.key, who.name, at, deco.selected && deco.selected.has(e.key) ? 'is-on' : '', `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`, false);
+      }
+      if (deco.cutNo) show('w' + t.c, deco.cutNo(t.c), t.mid, 'is-cut', '', false);
     }
     for (const [k, el] of labels) if (!want.has(k)) { el.remove(); labels.delete(k); }
   }
@@ -308,8 +372,10 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
           coss[i] = Math.cos(e.thB);
           const c = sel ? th.hi : th.ink;
           rings.set([c[0], c[1], c[2], sel ? 1 : 0], 4 * i); bands[i] = sel ? 0.06 : 0;
-          revolve(p.c, e.dir, neckRings(p.R, e), [c[0], c[1], c[2], Math.min(1, e.blend * 1.4)], 1, 48, true);
-          if (e.open > 0.05) beads.push({ c: e.mark, r: 0.036 * e.open, col: sel ? th.hi : th.ink });
+          // (one end of a handle: the same neck, with no rim of its own: its tube goes on from there)
+          const port = e.kind === 'port';
+          revolve(p.c, e.dir, neckRings(p.R, e), [c[0], c[1], c[2], port ? 0 : Math.min(1, e.blend * 1.4)], 1, 48, true);
+          if (!port && e.open > 0.05) beads.push({ c: e.mark, r: 0.036 * e.open, col: sel ? th.hi : th.ink });
         }
       });
       gl.uniform3fv(ball.u.uC, p.c); gl.uniform1f(ball.u.uR, p.R);
@@ -320,6 +386,9 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       if (lp) { gl.uniform3fv(ball.u.uLoopA, lp.a); gl.uniform3fv(ball.u.uLoopN, lp.n); gl.uniform4fv(ball.u.uCap, lp.cap || [0, 0, 1, 0]); }
       gl.drawElements(gl.TRIANGLES, ballMesh.n, gl.UNSIGNED_INT, 0);
     }
+    // the handles' tubes, each in two halves that stop short of the waist
+    S.tubeLines = [];
+    for (const t of S.pose.tubes || []) tube(t, deco, th, beads);
     // the ends
     gl.useProgram(patch.p); common(patch);
     gl.bindVertexArray(pvao);
@@ -360,8 +429,21 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       return false;
     };
     const seg = (a, b) => { const vx = b.x - a.x, vy = b.y - a.y, l2 = vx * vx + vy * vy || 1, t = Math.max(0, Math.min(1, ((x - a.x) * vx + (y - a.y) * vy) / l2)); return Math.hypot(x - a.x - t * vx, y - a.y - t * vy); };
+    // an end of a handle: by its half of the tube
+    for (const tl of S.tubeLines || []) {
+      const end = S.pose.byId[tl.piece] && S.pose.byId[tl.piece].ends.find((q) => q.key === tl.key);
+      if (!end) continue;
+      for (const q of tl.line) {
+        const a = project(q), b = project(add(q, scale(cam.r, tl.rho)));
+        if (!a || !b) continue;
+        const dd = Math.hypot(x - a.x, y - a.y) - Math.max(9, Math.hypot(b.x - a.x, b.y - a.y) + 3);
+        if (dd > 0 || hidden(q, -1)) continue;
+        if (!best || a.w < best.depth) best = { key: tl.key, depth: a.w, end };
+      }
+    }
     for (const p of S.pose.pieces) for (const e of p.ends) {
       let d, depth, at;
+      if (e.kind === 'port') continue;
       if (e.kind === 'spike') {
         const a = project(add(p.c, scale(e.dir, p.R * 0.96))), b = project(e.tip);
         if (!a || !b) continue;

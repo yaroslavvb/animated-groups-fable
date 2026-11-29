@@ -262,8 +262,61 @@ try {
   ok((await state(page)).sig === '22233', 'typing 22233 opens it');
   await page.fill('#custom-in', '236'); await page.waitForTimeout(200);
   ok((await state(page)).sig === '22233' && !(await page.evaluate(() => document.getElementById('custom-pop').hidden)), 'typing 236 is refused with a reason, and nothing changes');
-  await page.fill('#custom-in', 'o33'); await page.waitForTimeout(200);
-  ok(/Two features/.test(await page.textContent('#custom-pop')), 'a handle is sent to Two features, two handles');
+  await page.fill('#custom-in', '3*3'); await page.waitForTimeout(200);
+  ok(/mirrors/.test(await page.textContent('#custom-pop')) && (await state(page)).sig === '22233', 'a mirror is refused with a reason (they are not cut here)');
+  // ---- handles (his ask, Sun 29 Nov 2026: "Extend this visualizer to support handles (o)")
+  await page.fill('#custom-in', 'o33'); await page.waitForTimeout(500);
+  st = await state(page);
+  ok(st.sig === 'o33' && st.feats.join() === 'f0,f1,c1-,c1+' && st.pieces.length === 1 && st.cuts.length === 1 && st.cuts[0].o === 0, 'typing o33 opens it: two cone points and the two ends of a handle, its waist a cut that is there');
+  ok((await page.locator('.feat').count()) === 4 && (await page.locator('.feat[data-key="c1-"]').textContent()) === 'o⁻' && (await page.locator('.card').count()) === 1 && (await page.locator('.card .join').count()) === 0, 'chips for o⁻ and o⁺; the handle has its card (Length, Twist) and no Join');
+  ok(await page.evaluate(() => { const P = window.fn.stage.pose; return P.tubes.length === 1 && P.pieces.length === 1 && P.pieces[0].ends.filter((e) => e.kind === 'port').length === 2; }), 'the figure has the handle as a tube between two ports of the one ball');
+  await page.click('.chip[data-sig="o33"]'); await page.waitForTimeout(500);
+  for (let i = 0; i < 3; i++) { await snap(page, 'warm'); await page.waitForTimeout(60); }
+  await snap(page, 'h0');
+  // a tap on one half of the tube chooses that end of the handle
+  {
+    const at = await page.evaluate(() => { const S = window.fn.stage, r = S.canvas.getBoundingClientRect(), t = S.pose.tubes[0], q = S.project(t.path[8]); return [r.left + q.x, r.top + q.y]; });
+    await page.mouse.click(at[0], at[1]);
+    ok((await state(page)).sel.join() === 'c1-', 'a tap on the tube near o⁻ chooses that end of the handle');
+  }
+  await page.click('.feat[data-key="c1+"]');
+  st = await state(page);
+  ok(st.sel.join() === 'c1-,c1+' && st.canCut && /3\.60 long/.test(await page.textContent('#sub3')), 'both ends chosen: Cut is ready (round the handle, 3.60 long)');
+  await page.click('#cut'); await rest(page);
+  st = await state(page);
+  ok(st.cuts.length === 2 && st.pieces.length === 2 && await page.evaluate(() => { const t = window.fn.stage.pose.tubes[0]; return t.a.piece === t.b.piece; }), 'the cut round the handle: two pieces, the handle whole on one of them');
+  await page.evaluate(() => window.fn.choose(null)); await page.waitForTimeout(150);
+  await snap(page, 'h1');
+  ok((await diff(page, 'h0', 'h1')) < 0.002, 'and the pattern has not moved', `(${((await diff(page, 'h0', 'h1')) * 100).toFixed(3)} %)`);
+  await page.click('#startover'); await page.waitForTimeout(400);
+  await page.click('.feat[data-key="c1-"]'); await page.click('.feat[data-key="f0"]');
+  await page.click('#cut'); await rest(page);
+  st = await state(page);
+  ok(st.cuts.length === 2 && st.cuts[1].sides.map((x) => x.join()).sort().join('|') === 'f0,c1-|f1,c1+' && await page.evaluate(() => { const t = window.fn.stage.pose.tubes[0]; return t.a.piece !== t.b.piece; }), 'a cut round o⁻ and P: the handle now runs from one piece to the other');
+  await page.evaluate(() => window.fn.choose(null)); await page.waitForTimeout(150);
+  await snap(page, 'h2');
+  ok((await diff(page, 'h0', 'h2')) < 0.002, 'and that cut has not moved the pattern either (its coordinates were read afresh)', `(${((await diff(page, 'h0', 'h2')) * 100).toFixed(3)} %)`);
+  {
+    // the handle's own Twist: the pattern slides along the waist, no piece of the figure moves
+    const c0 = await page.evaluate(() => window.fn.stage.pose.pieces.map((p) => p.c));
+    await setRange(page, 1, 0.3); await page.waitForTimeout(250);
+    await snap(page, 'h3');
+    const c1 = await page.evaluate(() => window.fn.stage.pose.pieces.map((p) => p.c));
+    ok(Math.abs((await state(page)).cuts[0].tw - 0.3) < 1e-9 && (await diff(page, 'h2', 'h3')) > 0.0003 && JSON.stringify(c0) === JSON.stringify(c1), 'the handle\'s Twist changes the pattern (beyond its waist) and moves no piece of the figure');
+    const addrH = (await state(page)).address;
+    ok(/^k=o33&p=/.test(addrH) && /_o0/.test(addrH), 'the address says which cut is the handle\'s waist');
+    await page.goto(base + '#' + addrH, { waitUntil: 'load' }); await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => window.fn && window.fn.state); await page.waitForTimeout(400);
+    st = await state(page);
+    ok(st.sig === 'o33' && st.cuts.length === 2 && Math.abs(st.cuts[0].tw - 0.3) < 1e-4 && st.pieces.length === 2, 'and brings the handle, its twist and the cut back');
+  }
+  await page.click('.chip[data-sig="oo"]'); await page.waitForTimeout(500);
+  st = await state(page);
+  ok(st.sig === 'oo' && st.feats.length === 4 && (await page.locator('.feat').allTextContents()).join(' ') === 'o₁⁻ o₁⁺ o₂⁻ o₂⁺' && await page.isDisabled('#chain'), 'oo: two handles, four ends named o₁⁻ o₁⁺ o₂⁻ o₂⁺ (no cone points: no chainmail)');
+  ok((await inked(page, 'c2')) > 8, 'its pattern is painted: a comma for every end of a handle, riding on the waist');
+  await page.evaluate(() => { window.fn.choose({ c: 1, s: 1 }); window.fn.choose({ c: 2, s: 0 }); window.fn.cut(); }); await rest(page);
+  st = await state(page);
+  ok(st.cuts.length === 3 && st.pieces.length === 2 && await page.evaluate(() => window.fn.stage.pose.tubes.every((t) => t.a.piece !== t.b.piece)), 'a cut round one end of each: two pairs of pants joined by the cut and by both handles');
   await ctx.close();
   // ---- a phone
   ({ ctx, page } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }));

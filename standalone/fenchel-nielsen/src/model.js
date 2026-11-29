@@ -1,48 +1,78 @@
-// model.js — one surface with cone points, hyperbolic or flat, behind one set of verbs for the page.
+// model.js — one surface with cone points and handles, hyperbolic or flat, behind one set of verbs for the page.
 //
 //   const m = makeModel([3, 3, 3, 3]);          m.kind is 'H' (hyperbolic) or 'E' (2222)
+//   makeModel({ orders: [3, 3], handles: 1 })   o33: a handle is two features, its ends o- and o+
+//   featuresOf(m)    the features in the order of their colours: [{ i, key, end, kind, name, color }]
 //   cutsOf(m)        the cuts the person has made, oldest first: [{ id, len, tw, parts: [[f..], [f..]] }]
 //   piecesOf(m)      what they part the surface into: [{ ends: [{ f } | { c }] }]
 //   canCut / preview / doCut / doJoin, setLen / setTw / rangeOf, pan, encode / decode
 
 import { mul, inv, tx, apply, frameToward, dist, fromDisc, ORIGIN } from './hyp.js';
-import { defaultState, geometry, pieces, partOf, setLength, setTwist, moveView, reroot, isHyperbolic, checkState, centreView, conePoint, LEN_MIN, LEN_MAX } from './tree.js';
+import { defaultState, geometry, pieces, partOf, partKeys, setLength, setTwist, moveView, reroot, isHyperbolic, checkState, centreView, conePoint, LEN_MIN, LEN_MAX } from './tree.js';
 import { canCut, findArc, cut, join, CUT_LEN_MAX } from './carve.js';
 import { isFlat, defaultFlat, piecesFlat, canCutFlat, findArcFlat, cutFlat, joinFlat, setLengthFlat, setTwistFlat, move, conePointFlat, FLAT_LEN_MIN, FLAT_LEN_MAX } from './flat.js';
 
 export const LETTERS = 'PQRSTUVW';
 export const MAX_CONES = 8;
-/** One colour per cone point, for good: the collars round it, its mark on the surface, its letter. */
+/** A feature is a cone point or one end of a handle; a surface here has eight at most (one colour each). */
+export const MAX_FEATURES = 8;
+/** One colour per feature, for good: its print in the pattern, its mark on the surface, its name. */
 export const COLORS = ['#0072B2', '#D55E00', '#009E73', '#882E72', '#E69F00', '#56B4E9', '#CC79A7', '#8C6D1F'];
 /** Cuts are drawn in ink; they are told apart by their number. */
 export const CUT_INK = '#22222a';
 
-/** Read a signature: digits 2..9, at least three; spaces, commas and dots are skipped. { orders } or { error }. */
+/**
+ * Read a signature: handles (o) and the orders of the cone points (digits 2..9); spaces, commas and dots are skipped.
+ * { orders, handles } or { error }.
+ */
 export function parseSignature(text) {
   const t = String(text || '').replace(/[\s,.·]/g, '');
   if (!t) return { error: '' };
-  if (/[*x×o∗]/i.test(t)) return { error: 'this page cuts spheres with cone points only: mirrors, crosscaps and handles are on Two features, two handles' };
-  if (!/^[2-9]+$/.test(t)) return { error: 'type the orders of the cone points, each 2 to 9: 2345, 22233' };
-  const orders = [...t].map(Number);
-  if (orders.length < 3) return { error: 'three cone points at least' };
-  if (orders.length > MAX_CONES) return { error: 'eight cone points at most on this page' };
-  if (!isFlat(orders) && !isHyperbolic(orders)) return { error: orders.join('') + ' is not hyperbolic (the cone points take up too little): add a cone point or raise an order' };
-  return { orders };
+  if (/[*x×∗]/i.test(t)) return { error: 'mirrors and crosscaps are not cut on this page: they are on Two features, two handles' };
+  if (!/^[oO2-9]+$/.test(t)) return { error: 'type handles (o) and the orders of the cone points, each 2 to 9: 2345, o33, oo' };
+  const handles = (t.match(/o/gi) || []).length, orders = [...t.replace(/o/gi, '')].map(Number), feats = orders.length + 2 * handles;
+  if (handles === 1 && !orders.length) return { error: 'o alone is flat: a torus, with nothing to cut it into (it is on The twist of o)' };
+  if (feats < 3) return { error: 'three features at least (a cone point is one, a handle two)' };
+  if (feats > MAX_FEATURES) return { error: 'eight features at most on this page (a cone point is one, a handle two)' };
+  if (!handles && isFlat(orders)) return { orders, handles: 0 };
+  if (!isHyperbolic(orders, handles)) return { error: orders.join('') + ' is not hyperbolic (the cone points take up too little): add a cone point or raise an order' };
+  return { orders, handles };
 }
 
-export function makeModel(orders) {
-  if (isFlat(orders)) return { kind: 'E', st: defaultFlat() };
-  const st = defaultState(orders);
+/** A model of a signature: makeModel([3, 3, 3, 3]) or makeModel({ orders: [3, 3], handles: 1 }). */
+export function makeModel(sig) {
+  const orders = Array.isArray(sig) ? sig : sig.orders, H = Array.isArray(sig) ? 0 : sig.handles || 0;
+  if (!H && isFlat(orders)) return { kind: 'E', st: defaultFlat() };
+  const st = defaultState(orders, H);
   reroot(st);
   return { kind: 'H', st, geo: geometry(st) };
 }
 export const refresh = (m) => { if (m.kind === 'H') m.geo = geometry(m.st); return m; };
 export const ordersOf = (m) => m.st.orders;
+export const sigOf = (m) => ({ orders: m.st.orders.slice(), handles: m.st.H || 0 });
+export const sigText = (m) => 'o'.repeat(m.st.H || 0) + m.st.orders.join('');
 export const nameOf = (m, f) => LETTERS[f] + m.st.orders[f];
+const SUB = '₀₁₂₃₄₅₆₇₈₉';
+/**
+ * The features, in the order of their colours: the cone points, then the two ends of each handle (o- and o+).
+ * Each { i, key, end, kind: 'cone' | 'port', name, color } (end: what the engine calls it).
+ */
+export function featuresOf(m) {
+  const out = m.st.orders.map((p, f) => ({ key: 'f' + f, end: { f }, kind: 'cone', order: p, name: LETTERS[f] + p }));
+  if (m.kind === 'H') {
+    const H = m.st.H || 0, waists = Object.entries(m.st.cuts).filter(([, c]) => c.o !== undefined).sort((a, b) => a[1].o - b[1].o);
+    for (const [id, c] of waists) for (const s of [0, 1]) out.push({ key: 'c' + id + (s ? '+' : '-'), end: { c: Number(id), s }, kind: 'port', o: c.o, cut: Number(id), name: 'o' + (H > 1 ? SUB[c.o + 1] : '') + (s ? '⁺' : '⁻') });
+  }
+  out.forEach((x, i) => { x.i = i; x.color = COLORS[i % COLORS.length]; });
+  return out;
+}
 
+/** Feature keys in the order of the features: the cone points by number, then the ends of handles, o- before o+. */
+const byFeature = (a, b) => (a[0] === b[0] ? (a[0] === 'f' ? Number(a.slice(1)) - Number(b.slice(1)) : parseInt(a.slice(1), 10) - parseInt(b.slice(1), 10) || (a.endsWith('-') ? -1 : 1)) : a[0] === 'f' ? -1 : 1);
 export function cutsOf(m) {
-  if (m.kind === 'E') return m.st.vis ? [{ id: 1, len: m.st.len, tw: m.st.tw, born: m.st.vis, parts: [m.st.pair.slice().sort(), m.st.other.slice().sort()] }] : [];
-  return Object.entries(m.st.cuts).filter(([, c]) => c.vis).map(([id, c]) => ({ id: Number(id), len: c.len, tw: c.tw, born: c.vis, parts: partOf(m.st, id) })).sort((a, b) => a.born - b.born);
+  if (m.kind === 'E') return m.st.vis ? [{ id: 1, len: m.st.len, tw: m.st.tw, born: m.st.vis, parts: [m.st.pair.slice().sort(), m.st.other.slice().sort()], sides: [m.st.pair.slice().sort().map((f) => 'f' + f), m.st.other.slice().sort().map((f) => 'f' + f)] }] : [];
+  // (a handle's waist is among them from the start, with o = the handle's number; sides: the features on either side, by key)
+  return Object.entries(m.st.cuts).filter(([, c]) => c.vis).map(([id, c]) => ({ id: Number(id), len: c.len, tw: c.tw, born: c.vis, parts: partOf(m.st, id), sides: partKeys(m.st, id).map((side) => side.sort(byFeature)), ...(c.o !== undefined ? { o: c.o } : {}) })).sort((a, b) => a.born - b.born);
 }
 export const piecesOf = (m) => (m.kind === 'E' ? piecesFlat(m.st) : pieces(m.st).list.map((p) => ({ ends: p.ends })));
 export const canCutM = (m, x, y) => (m.kind === 'E' ? canCutFlat(m.st, x, y) : canCut(m.st, x, y));
@@ -99,11 +129,12 @@ export const coneAt = (m, f) => (m.kind === 'E' ? conePointFlat(m.st, f) : coneP
 // ---- the address: enough to come back to the same shape and the same cuts
 const num = (v) => String(Math.round(v * 1e5) / 1e5);
 export function encode(m) {
-  const k = m.st.orders.join('');
+  const k = sigText(m);
   if (m.kind === 'E') return `k=${k}&e=${m.st.pair.join('')}.${m.st.other.join('')}_${num(m.st.len)}_${num(m.st.tw)}_${m.st.vis | 0}`;
+  // a cut is a letter, in the order of the cuts' numbers; the o+ end of a handle's waist is that letter as a capital
   const ids = Object.keys(m.st.cuts).map(Number).sort((a, b) => a - b), letter = new Map(ids.map((id, i) => [id, String.fromCharCode(97 + i)]));
-  const p = m.st.pants.map((pp) => pp.map((e) => (e.f !== undefined ? String(e.f) : letter.get(e.c))).join('')).join('.');
-  const c = ids.map((id) => `${num(m.st.cuts[id].len)}_${num(m.st.cuts[id].tw)}_${m.st.cuts[id].vis | 0}`).join(',');
+  const p = m.st.pants.map((pp) => pp.map((e) => (e.f !== undefined ? String(e.f) : e.s === 1 ? letter.get(e.c).toUpperCase() : letter.get(e.c))).join('')).join('.');
+  const c = ids.map((id) => `${num(m.st.cuts[id].len)}_${num(m.st.cuts[id].tw)}_${m.st.cuts[id].vis | 0}` + (m.st.cuts[id].o !== undefined ? '_o' + m.st.cuts[id].o : '')).join(',');
   return `k=${k}&p=${p}&c=${c}`;
 }
 /** A model from an address, or null if it does not describe one. */
@@ -111,24 +142,34 @@ export function decode(text) {
   try {
     const q = new URLSearchParams(String(text || '').replace(/^#/, '')), sig = parseSignature(q.get('k') || '');
     if (!sig.orders) return null;
-    const m = makeModel(sig.orders);
+    const m = makeModel(sig);
     if (m.kind === 'E') {
       const e = q.get('e');
       if (!e) return m;
       const [who, len, tw, vis] = e.split('_'), [pair, other] = who.split('.').map((s) => [...s].map(Number));
       if ([...pair, ...other].sort().join('') !== '0123') return m;
       Object.assign(m.st, { pair, other, len: Math.max(FLAT_LEN_MIN, Math.min(FLAT_LEN_MAX, Number(len))), tw: Math.max(-0.5, Math.min(0.5, Number(tw))), vis: Number(vis) | 0, born: Number(vis) | 0 });
-      if (!Number.isFinite(m.st.len + m.st.tw)) return makeModel(sig.orders);
+      if (!Number.isFinite(m.st.len + m.st.tw)) return makeModel(sig);
       recentre(m);
       return m;
     }
     const p = q.get('p'), c = q.get('c');
     if (!p) return m;
-    const st = { orders: sig.orders, pants: [], cuts: {}, root: 0, view: [1, 0, 0, 0, 1, 0, 0, 0, 1], nextCut: 1, born: 0 };
+    const st = { orders: sig.orders, H: sig.handles, pants: [], cuts: {}, root: 0, view: [1, 0, 0, 0, 1, 0, 0, 0, 1], nextCut: 1, born: 0 };
     const cs = c ? c.split(',') : [];
-    cs.forEach((t, i) => { const [len, tw, vis] = t.split('_').map(Number); st.cuts[i + 1] = { len: Math.max(LEN_MIN, Math.min(CUT_LEN_MAX + 1, len)), tw: Math.max(-0.5, Math.min(0.5, tw)), vis: vis | 0 }; st.born = Math.max(st.born, vis | 0); });
+    cs.forEach((t, i) => {
+      const [len, tw, vis, o] = t.split('_');
+      st.cuts[i + 1] = { len: Math.max(LEN_MIN, Math.min(CUT_LEN_MAX + 1, Number(len))), tw: Math.max(-0.5, Math.min(0.5, Number(tw))), vis: Number(vis) | 0 };
+      if (o && /^o\d$/.test(o)) { st.cuts[i + 1].o = Number(o.slice(1)); st.cuts[i + 1].vis = Math.max(1, st.cuts[i + 1].vis); }
+      st.born = Math.max(st.born, st.cuts[i + 1].vis);
+    });
     st.nextCut = cs.length + 1;
-    for (const pp of p.split('.')) st.pants.push([...pp].map((ch) => (/[0-9]/.test(ch) ? { f: Number(ch) } : { c: ch.charCodeAt(0) - 96 })));
+    const endOf = (ch) => {
+      if (/[0-9]/.test(ch)) return { f: Number(ch) };
+      const id = ch.toLowerCase().charCodeAt(0) - 96;
+      return st.cuts[id] && st.cuts[id].o !== undefined ? { c: id, s: ch === ch.toLowerCase() ? 0 : 1 } : { c: id };
+    };
+    for (const pp of p.split('.')) st.pants.push([...pp].map(endOf));
     if (st.pants.some((pp) => pp.length !== 3) || Object.values(st.cuts).some((x) => !Number.isFinite(x.len + x.tw)) || checkState(st)) return m;
     centreView(st); reroot(st);
     return { kind: 'H', st, geo: geometry(st) };
