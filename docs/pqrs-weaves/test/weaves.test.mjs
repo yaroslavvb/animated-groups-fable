@@ -204,11 +204,10 @@ test('Continuity across card switch (01|23 -> 02|13 -> 03|12) for all 5 prototyp
     const tiles2 = getWeaveTiles(res2.wState, tileOpts);
 
     for (const solId of PROTOTYPES) {
-      const sceneOpts = solId === 'voronoi-chainmail' ? { showBelt: false } : {};
-      const s0 = buildWeaveScene(solId, ws0, tiles0, sceneOpts);
-      const s1 = transformScene(buildWeaveScene(solId, res1.wState, tiles1, sceneOpts), res1.invQ, kind);
+      const s0 = buildWeaveScene(solId, ws0, tiles0, {});
+      const s1 = transformScene(buildWeaveScene(solId, res1.wState, tiles1, {}), res1.invQ, kind);
       // Note: invQ2 maps res2 -> res1, and res1.invQ maps res1 -> ws0
-      const s2raw = buildWeaveScene(solId, res2.wState, tiles2, sceneOpts);
+      const s2raw = buildWeaveScene(solId, res2.wState, tiles2, {});
       const s2in1 = transformScene(s2raw, res2.invQ, kind);
       const s2 = transformScene(s2in1, res1.invQ, kind);
 
@@ -319,7 +318,7 @@ test('computeSafeTwistRange endpoints are safe and stepping outside triggers cla
   }
 });
 
-test('Voronoi Chainmail closedness, all-4-quadrant coverage under panned cameraV, and Cut Belt reach', () => {
+test('Voronoi Chainmail closedness, all-4-quadrant coverage under panned cameraV, zero belt lines, and geodesic camera reach', () => {
   for (const sig of ['2222', '3333', '3332', '2233', '2345']) {
     const ws0 = createWeaveState(sig.split('').map(Number));
     const ws = applyWeaveInput(ws0, keyOf(ws0), { L: ws0.L * 0.8, tw: 0.28 }, { lockMarking: false }).wState;
@@ -330,11 +329,15 @@ test('Voronoi Chainmail closedness, all-4-quadrant coverage under panned cameraV
       ? psuToSO21(psuMul(psuRotate([0, 0, 1], 0.4), psuBoostX(1.35)))
       : [1, 0, -2.2, 0, 1, 1.4, 0, 0, 1];
 
-    const scene = buildWeaveScene('voronoi-chainmail', ws, tiles, { cameraV, showBelt: true });
+    const scene = buildWeaveScene('voronoi-chainmail', ws, tiles, { cameraV });
     assert.equal(scene.metrics.voronoiClosed, true, `${sig} voronoiClosed`);
     if (kind === 'H') {
       assert.ok(scene.metrics.maxKleinR < 0.985, `${sig} maxKleinR=${scene.metrics.maxKleinR}`);
     }
+
+    // Verify 0 belt ribbons emitted on voronoi-chainmail
+    const belts = scene.ribbons.filter((r) => r.familyKind === 'belt');
+    assert.equal(belts.length, 0, `${sig} voronoi-chainmail should emit 0 belt ribbons`);
 
     // Verify cone collar centers cover all 4 quadrants in camera space
     const cones = scene.ribbons.filter((r) => r.familyKind === 'cone');
@@ -353,21 +356,20 @@ test('Voronoi Chainmail closedness, all-4-quadrant coverage under panned cameraV
     }
     assert.equal(quads.size, 4, `${sig} all 4 camera quadrants covered (got ${[...quads].join(',')})`);
 
-    // Verify Cut Belt chords reach r_disc_cam >= 0.95 (in H) or r_cam >= 6.0 (in E)
-    const belts = scene.ribbons.filter((r) => r.familyKind === 'belt');
-    assert.ok(belts.length > 0, `${sig} Cut Belt emitted`);
-    let maxBeltCamR = 0;
-    for (const b of belts) {
-      for (const pt of b.pts) {
+    // Verify camera-centered geodesic reach on stratified under panned cameraV
+    const stratScene = buildWeaveScene('stratified', ws, tiles, { cameraV });
+    let maxStratCamR = 0;
+    for (const r of stratScene.ribbons) {
+      for (const pt of r.pts) {
         const camPt = kind === 'H' ? GH.norm(apply(cameraV, pt)) : GE.norm(apply(cameraV, pt));
-        const r = kind === 'H' ? Math.hypot(...hypToDisc(camPt)) : Math.hypot(camPt[0], camPt[1]);
-        if (r > maxBeltCamR) maxBeltCamR = r;
+        const rad = kind === 'H' ? Math.hypot(...hypToDisc(camPt)) : Math.hypot(camPt[0], camPt[1]);
+        if (rad > maxStratCamR) maxStratCamR = rad;
       }
     }
     if (kind === 'H') {
-      assert.ok(maxBeltCamR >= 0.95, `${sig} Cut Belt max r_disc_cam=${maxBeltCamR.toFixed(4)} >= 0.95`);
+      assert.ok(maxStratCamR >= 0.95, `${sig} stratified max r_disc_cam=${maxStratCamR.toFixed(4)} >= 0.95`);
     } else {
-      assert.ok(maxBeltCamR >= 6.0, `${sig} Cut Belt max r_cam=${maxBeltCamR.toFixed(4)} >= 6.0`);
+      assert.ok(maxStratCamR >= 6.0, `${sig} stratified max r_cam=${maxStratCamR.toFixed(4)} >= 6.0`);
     }
   }
 });

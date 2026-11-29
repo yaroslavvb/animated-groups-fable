@@ -639,7 +639,7 @@ async function verifyViewport(context, baseUrl, vp) {
       await reliefStressBtn.click();
       await page.waitForTimeout(200);
     }
-    const ovBtn = page.locator('button', { hasText: /^Overlay$/i }).first();
+    const ovBtn = page.locator('button', { hasText: /^(Overlay|Centers)$/i }).first();
     if ((await ovBtn.getAttribute('aria-pressed')) === 'true') {
       await ovBtn.click();
       await page.waitForTimeout(150);
@@ -706,7 +706,7 @@ async function verifyViewport(context, baseUrl, vp) {
         sig: document.querySelector('.pqw-badge span')?.textContent?.trim() || '',
         sol: document.querySelector('.pqw-sol-tab[aria-selected="true"]')?.getAttribute('data-sol') || '',
         activeCard: document.querySelector('.pqw-card[data-active="true"]')?.getAttribute('data-key') || '',
-        ovPressed: [...document.querySelectorAll('button')].find((b) => /^Overlay$/i.test(b.textContent || ''))?.getAttribute('aria-pressed'),
+        ovPressed: [...document.querySelectorAll('button')].find((b) => /^(Overlay|Centers)$/i.test(b.textContent || ''))?.getAttribute('aria-pressed'),
         reliefPressed: [...document.querySelectorAll('button')].find((b) => /3D Relief/i.test(b.textContent || ''))?.getAttribute('aria-pressed'),
         pal: palRow?.querySelector('select')?.value || '',
       };

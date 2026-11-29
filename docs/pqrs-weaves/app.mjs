@@ -93,7 +93,7 @@ const MATRIX_ROWS = [
     periodic: ['Yes (tw ± 1)', 'ok'],
     extended: ['N/A (Periodic)', 'no'],
     cardFlip: ['100% Invariant', 'ok'],
-    alwaysTop: ['Cut Belt / Cone', 'ok'],
+    alwaysTop: ['Top Cone Tier', 'ok'],
     true3D: ['4-Tier Collars', 'ok'],
     triple2233: ['Safe (Metric)', 'ok'],
   },
@@ -158,7 +158,6 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     kagomeOffset: 0.075,
     fanCutoff: 1.0,
     collarOverlap: 1.08,
-    showBelt: true,
     palette: 'parchment',
   };
 
@@ -299,8 +298,6 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
         }
         const bindP = getP('bind', 'a_showBinder');
         if (bindP !== null) opts.showBinder = bindP !== '0' && bindP !== 'false';
-        const beltP = getP('belt', 'a_showBelt');
-        if (beltP !== null) opts.showBelt = beltP !== '0' && beltP !== 'false';
         const pal = getP('pal', 'a_palette');
         if (pal && PALETTES[pal]) opts.palette = pal;
 
@@ -417,7 +414,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
       scheduleHash();
       scheduleRender();
     },
-  }, 'Overlay');
+  }, 'Centers');
 
   const resetBtn = el('button', {
     class: 'pqw-btn',
@@ -738,7 +735,6 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
   const offsetCtrl = makeSliderCtrl('kagomeOffset', 'Kagome Offset δ', 0.02, 0.16, 0.005, (v) => Number(v).toFixed(3));
   const cutoffCtrl = makeSliderCtrl('fanCutoff', 'Fan Length Cutoff', 0.75, 1.55, 0.05, (v) => `${Number(v).toFixed(2)}×`);
   const overlapCtrl = makeSliderCtrl('collarOverlap', 'Collar Overlap ρ', 0.85, 1.25, 0.02, (v) => Number(v).toFixed(2));
-  const beltCtrl = makeToggleCtrl('showBelt', 'Top Cut Belt');
 
   const paletteSelect = el('select', { class: 'pqw-select', 'aria-label': 'Color Palette' },
     ...Object.entries(PALETTES).map(([val, p]) =>
@@ -769,7 +765,6 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
       offsetCtrl.row,
       cutoffCtrl.row,
       overlapCtrl.row,
-      beltCtrl.row,
       paletteRow
     )
   );
@@ -968,17 +963,14 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     }
 
     // voronoi-chainmail
-    const tierYs = [51, 41, 31, 21];
+    const tierYs = [51, 38, 25, 12];
     const bars = opts.coneOrder.map((coneIdx, rank) => {
       const y = tierYs[rank];
       const lbl = ['P', 'Q', 'R', 'S'][coneIdx];
-      return `<rect x="14" y="${y - 3}" width="${W - 42}" height="6" rx="3" fill="${cones[coneIdx]}" stroke="${pal.border}" stroke-width="0.8"/>
+      return `<rect x="14" y="${y - 3.5}" width="${W - 44}" height="7" rx="3.5" fill="${cones[coneIdx]}" stroke="${pal.border}" stroke-width="0.8"/>
               <text x="${W - 12}" y="${y + 3}" text-anchor="end" font-size="8.5" font-weight="700" fill="currentColor">${lbl}</text>`;
     }).join('');
-    const belt = opts.showBelt
-      ? `<rect x="14" y="7" width="${W - 42}" height="5" rx="2.5" fill="${pal.belt}"/><text x="${W - 12}" y="12" text-anchor="end" font-size="8" font-weight="700" fill="currentColor">Belt</text>`
-      : '';
-    return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${bars}${belt}</svg>`;
+    return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${bars}</svg>`;
   }
 
   function updateDiagnostics(scene) {
@@ -1051,7 +1043,6 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     offsetCtrl.row.hidden = !sol.supportsOffset;
     cutoffCtrl.row.hidden = !sol.supportsCutoff;
     overlapCtrl.row.hidden = !sol.supportsOverlap;
-    beltCtrl.row.hidden = !sol.supportsBeltToggle;
 
     const lockM = useLockMarking(sol);
     const cards = getWeaveCards(wState, { lockMarking: lockM, extendedTwist: useExt });
@@ -1120,7 +1111,6 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
       kagomeOffset: opts.kagomeOffset,
       fanCutoff: opts.fanCutoff,
       collarOverlap: opts.collarOverlap,
-      showBelt: opts.showBelt,
       lockMarking: useLockMarking(sol),
       extendedTwist: extendedTwist && sol.supportsExtendedTwist,
       cameraV: camera.V,
@@ -1207,7 +1197,6 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     if (Math.abs(opts.kagomeOffset - 0.075) > 0.0005) params.set('off', opts.kagomeOffset.toFixed(3));
     if (Math.abs(opts.fanCutoff - 1.0) > 0.005) params.set('cut', opts.fanCutoff.toFixed(2));
     if (Math.abs(opts.collarOverlap - 1.08) > 0.005) params.set('ovl', opts.collarOverlap.toFixed(2));
-    if (!opts.showBelt) params.set('belt', '0');
     if (opts.palette !== 'parchment') params.set('pal', opts.palette);
 
     try {

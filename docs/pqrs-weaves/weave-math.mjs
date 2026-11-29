@@ -112,17 +112,17 @@ export const SOLUTIONS = [
     id: 'voronoi-chainmail',
     short: '5. Voronoi Chainmail',
     title: 'Intrinsic Voronoi Chainmail Collars',
-    summary: 'Constructs intrinsic Voronoi collars around P, Q, R, S across 4 z-tiers with safe different-cone overlap and an optional top cut belt.',
+    summary: 'Constructs intrinsic Voronoi collars around P, Q, R, S across 4 z-tiers with safe different-cone overlap.',
     continuity: 'Intrinsic metric (no marking)',
-    depthModel: '4 Cone Tiers + Top Belt (z = 0..4)',
-    topModel: 'Cut Belt + Cone hierarchy',
+    depthModel: '4 Cone Tiers (z = 0..3)',
+    topModel: 'User-chosen cone hierarchy',
     supportsExtendedTwist: false,
     supportsLayerOrder: true,
     supportsBinderToggle: false,
     supportsOffset: false,
     supportsCutoff: false,
     supportsOverlap: true,
-    supportsBeltToggle: true,
+    supportsBeltToggle: false,
     isBaseline: false,
   },
   {
@@ -1864,9 +1864,7 @@ function buildVoronoiChainmailScene(wState, tiles, opts) {
   const effTiles = ensureTilesForCamera(base, kind, tiles, camOrigin);
   const coneOrder = normalizeConeOrder4(opts.coneOrder, opts.layerOrder);
   const overlap = opts.collarOverlap !== undefined && Number.isFinite(opts.collarOverlap) ? opts.collarOverlap : 1.08;
-  const showBelt = opts.showBelt !== false;
   const showSkeleton = opts.showSkeleton !== false;
-  const maxR = kind === 'H' ? (opts.clipRadiusH ?? 6.8) : (opts.clipRadiusE ?? 11.0);
   const G = kind === 'H' ? GH : GE;
 
   const lay = layout(base);
@@ -2080,26 +2078,6 @@ function buildVoronoiChainmailScene(wState, tiles, opts) {
     }
   }
 
-  if (showBelt) {
-    const cards = getWeaveCards(wState, { lockMarking: false });
-    const cutCard = cards.find((c) => c.active) || cards[0];
-    const fam = CARD_KEYS.indexOf(cutCard.key);
-    const [sa, sb] = orientSegmentPSide(kind, cutCard);
-    const beltData = buildDeduplicatedCurvesForFamily(kind, effTiles, sa, sb, 0, maxR, false, camOrigin);
-    beltData.curves.forEach((c, idx) => {
-      ribbons.push({
-        id: `voronoi-belt-f${fam}-${idx}`,
-        family: fam,
-        familyKind: 'belt',
-        layerIndex: 5,
-        widthScale: 1,
-        closed: false,
-        pts: c.pts,
-        zs: constantZs(c.pts.length, 4.0),
-      });
-    });
-  }
-
   ribbons.sort((a, b) => a.layerIndex - b.layerIndex);
   const coneNames = coneOrder.slice().reverse().map((f) => 'PQRS'[f]).join(' > ');
   const diag = analyzeSceneCrossings(kind, ribbons, 'layered', cameraV);
@@ -2110,8 +2088,8 @@ function buildVoronoiChainmailScene(wState, tiles, opts) {
     ribbons,
     metrics: {
       continuityLabel: 'Intrinsic metric (no marking)',
-      depthModelLabel: showBelt ? '4 Cone Tiers + Top Belt' : '4 Cone Tiers (z = 0..3)',
-      topLayerLabel: showBelt ? `Cut Belt + ${coneNames}` : coneNames,
+      depthModelLabel: '4 Cone Tiers (z = 0..3)',
+      topLayerLabel: coneNames,
       minClearanceZ: Math.max(1.0, diag.minClearanceZ),
       crossingCount: diag.crossingCount,
       sameLayerConflicts: diag.sameLayerConflicts,

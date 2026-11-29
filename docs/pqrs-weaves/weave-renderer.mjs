@@ -5,7 +5,6 @@
 import {
   GH, GE, solidOf, canonicalStar, featureLabel, layout, I3, apply,
 } from './pqrs-engine.mjs';
-import { getWeaveCards } from './weave-math.mjs';
 
 const TAU = 2 * Math.PI;
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
@@ -979,31 +978,21 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
     }
   }
 
-  // ---- Optional Orbifold Overlay (Canonical Seals + Cone Badges P, Q, R, S) ----
+  // ---- Optional Orbifold Cone Centers Overlay (Dots + Labeled Badges P, Q, R, S) ----
   const pqrsState = wState ? (wState.baseState || wState.state || wState) : null;
   if (showOverlay && pqrsState && tiles && tiles.length) {
-    let sealEdges;
     let conePts;
     let coneLabels;
     let centroid;
 
     if (scene.mode === 'baseline') {
       const star = canonicalStar(solidOf(pqrsState));
-      sealEdges = star.edges;
       conePts = [star.P[0], star.P[1], star.P[2], star.W[0]];
       coneLabels = [0, 1, 2, 3].map((f) => featureLabel(pqrsState, f));
       centroid = star.centroid;
     } else {
       const twU = wState?.twUnwrapped ?? pqrsState.tw ?? 0;
       const ws = Math.abs(twU) <= 0.5 + 1e-12 ? 0 : Math.round(twU);
-      const cards = getWeaveCards(wState, { lockMarking: true, extendedTwist: Math.abs(twU) > 0.5 + 1e-9 });
-      sealEdges = [];
-      for (let ci = 0; ci < cards.length; ci++) {
-        const col = pal.parts[ci % pal.parts.length];
-        for (const pts of cards[ci].seals) {
-          sealEdges.push({ pts, color: col });
-        }
-      }
       const K = layout(pqrsState);
       conePts = [K.X(0), K.X(1), K.Y(2 * ws), K.Y(2 * ws + 1)];
       coneLabels = [0, 1, 2, 3].map((i) => featureLabel(pqrsState, pqrsState.perm[i]));
@@ -1025,36 +1014,6 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
     }
     const centerTile = centerTileObj.M;
     const overlayZ = 0;
-
-    const projectGeo3D = (a, b, M, steps) => {
-      const out = new Array(steps + 1);
-      for (let i = 0; i <= steps; i++) {
-        const t = i / steps;
-        const p = isH ? GH.mix(a, b, t) : [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), 1];
-        const [sx, sy] = projectWorldPoint(M ? apply(M, p) : p);
-        const [sx3, sy3] = project3D(sx, sy, overlayZ);
-        out[i] = [sx3, sy3];
-      }
-      return out;
-    };
-
-    const drawSeals = (M, alpha, lw) => {
-      for (const edge of sealEdges) {
-        ctx.strokeStyle = edge.color;
-        ctx.globalAlpha = alpha;
-        ctx.lineWidth = lw;
-        ctx.lineCap = 'round';
-        const pts = projectGeo3D(edge.pts[0], edge.pts[1], M, isH ? 14 : 2);
-        strokePolyline(ctx, pts, false);
-      }
-    };
-
-    const maxSealTiles = Math.min(tiles.length, isH ? 30 : 20);
-    for (let ti = 0; ti < maxSealTiles; ti++) {
-      if (tiles[ti] === centerTileObj) continue;
-      drawSeals(tiles[ti].M, 0.28, 1.3);
-    }
-    drawSeals(centerTile, 0.88, 2.4);
 
     // Cone dots and labeled badges
     ctx.globalAlpha = 1;
