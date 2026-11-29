@@ -76,6 +76,9 @@ export function featuresOf(m) {
       if (c.mir !== undefined) out.push({ key: 'c' + id, end: { c: Number(id) }, kind: 'mirror', mir: c.mir, cut: Number(id), name: '∗' + (plain > 1 ? SUB[mirrors.filter(([, q]) => q.mir !== undefined && q.mir <= c.mir).length] : '') });
       else out.push({ key: 'c' + id, end: { c: Number(id) }, kind: 'crown', crown: c.crown, cut: Number(id), corners: m.st.crowns[c.crown].corners.slice(), orders: m.st.crowns[c.crown].corners.map((j) => m.st.corners[j]), name: '∗' + m.st.crowns[c.crown].corners.map((j) => m.st.corners[j]).join('') });
     }
+    // two crowns with the same corners are told apart by a number on the star, as two mirrors are (2*2*2: ∗₁2 and ∗₂2)
+    const crowns = out.filter((x) => x.kind === 'crown'), base = crowns.map((x) => x.name);
+    crowns.forEach((x, i) => { if (base.filter((b) => b === base[i]).length > 1) x.name = '∗' + SUB[base.slice(0, i + 1).filter((b) => b === base[i]).length] + base[i].slice(1); });
   }
   out.forEach((x, i) => { x.i = i; x.color = COLORS[i % COLORS.length]; });
   return out;

@@ -192,4 +192,7 @@ test('a crown is a feature: it is cut round with anything else, its neck has a L
   assert.equal(P.pieces.length, 2);
   const e = P.pieces.flatMap((p) => p.ends).find((q) => q.kind === 'crown');
   assert.deepEqual(e.corners, [4]);
+  // two crowns with the same corners are told apart by a number on the star, as two mirrors are
+  assert.deepEqual(featuresOf(makeModel(parseSignature('22*2*2'))).map((x) => x.name), ['P2', 'Q2', '∗₁2', '∗₂2']);
+  assert.deepEqual(featuresOf(makeModel(parseSignature('23*2*3'))).map((x) => x.name), ['P2', 'Q3', '∗2', '∗3']);
 });
