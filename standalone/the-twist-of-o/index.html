@@ -39,7 +39,7 @@
   <h1>The twist of <span class="o">o</span></h1>
   <div class="panes">
     <div class="pane"><canvas id="plane" role="img" aria-label="The pattern in the plane: one hexagon to a tile, the tiles stacked along the lattice"></canvas></div>
-    <div class="pane"><canvas id="torus" role="img" aria-label="The same pattern on a torus, which the Unfold slider cuts open, lays flat and stacks; drag to turn it"></canvas></div>
+    <div class="pane"><canvas id="torus" role="img" aria-label="The same pattern on a torus, which the Unfold slider cuts open, lays flat and stacks; drag, or slide two fingers on a trackpad, to turn it; pinch to zoom"></canvas></div>
   </div>
   <div class="ctl">
     <button id="play" class="play" type="button" aria-label="Play the twist">▶</button>
@@ -212,7 +212,7 @@
 
   const torus = document.getElementById('torus');
   const gl = torus.getContext('webgl', { antialias: true, alpha: false });
-  const view = { az: 0, el: 56, daz: 0, del: 0 };
+  const view = { az: 0, el: 56, daz: 0, del: 0, zoom: 1 };
   let prog = null, count = 0, bufP = null, bufN = null, glTexA = null, glTexB = null, U = {};
   if (gl) {
     const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
@@ -274,7 +274,7 @@
     const a = az * Math.PI / 180, e = el * Math.PI / 180;
     const s = mix(mix(mix(0.58, 0.42, ease(jn / 0.3)) - 0.07 * Math.sin(Math.PI * open), Math.min(0.42, 1.9 / (S * (1 + t))), flat), 1 / (VIEW.half * S), far), m = Math.min(w, h);
     gl.uniform2f(U.az, Math.cos(a), Math.sin(a)); gl.uniform2f(U.el, Math.cos(e), Math.sin(e));
-    gl.uniform2f(U.scale, s * m / w, s * m / h);
+    gl.uniform2f(U.scale, view.zoom * s * m / w, view.zoom * s * m / h);
     // what the eye looks at: the torus's middle, then the tile's, then the place the plane pane is centred on
     const mid = [RT + S * t * (0.5 - VA), (0.5 - VA) * HT * S], see = ease(jn / 0.5);
     gl.uniform2f(U.shift, mix(0, mid[0], see) + far * S * (VIEW.cx - 0.5 - t / 2), mix(-0.1 * RT, mid[1], see));
@@ -297,13 +297,33 @@
   // a turntable: left-right turns about the vertical, up-down tilts. While the tiles stack the drag turns them from
   // where the eye is, and that turn is forgotten when the journey moves again.
   let drag = null;
+  function turn(dx, dy) {
+    if (jn > 1) { view.daz += dx; view.del += dy; } else { view.az += dx; view.el = Math.max(-89, Math.min(89, view.el + dy)); }
+    drawTorus();
+  }
+  function zoomBy(f) { view.zoom = Math.max(0.5, Math.min(4, view.zoom * f)); drawTorus(); }
   torus.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; torus.setPointerCapture(e.pointerId); });
   torus.addEventListener('pointermove', (e) => {
     if (!drag) return;
     const dx = (e.clientX - drag.x) * 0.45, dy = (e.clientY - drag.y) * 0.45;
-    if (jn > 1) { view.daz += dx; view.del += dy; } else { view.az += dx; view.el = Math.max(-89, Math.min(89, view.el + dy)); }
-    drag = { x: e.clientX, y: e.clientY }; drawTorus();
+    drag = { x: e.clientX, y: e.clientY }; turn(dx, dy);
   });
+  // A trackpad: two fingers sliding turn the torus as a drag does (they reach the page as wheel events), and a pinch
+  // zooms (a wheel with ctrl in Chrome and Firefox, gesture events in Safari, where two fingers turning also turn it).
+  // A mouse's wheel turns it too.
+  torus.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+    if (e.ctrlKey) zoomBy(Math.exp(-e.deltaY * unit * 0.01)); else turn(-e.deltaX * unit * 0.3, -e.deltaY * unit * 0.3);
+  }, { passive: false });
+  let pinch = null;
+  torus.addEventListener('gesturestart', (e) => { e.preventDefault(); pinch = { scale: e.scale, rot: e.rotation }; });
+  torus.addEventListener('gesturechange', (e) => {
+    e.preventDefault(); if (!pinch) return;
+    const f = e.scale / pinch.scale, r = e.rotation - pinch.rot; pinch = { scale: e.scale, rot: e.rotation };
+    view.zoom = Math.max(0.5, Math.min(4, view.zoom * f)); turn(-r, 0);
+  });
+  torus.addEventListener('gestureend', (e) => { e.preventDefault(); pinch = null; });
   const drop = () => { drag = null; };
   torus.addEventListener('pointerup', drop); torus.addEventListener('pointercancel', drop);
 
