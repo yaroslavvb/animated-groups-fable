@@ -822,6 +822,61 @@ async function verifyFlipStillness(context, baseUrl, viz, sigs) {
   await page.close();
 }
 
+// ---- Escher Twist=0 Continuity Regression Check ----
+async function verifyEscherTwistContinuity(context, baseUrl) {
+  for (const [modeIdx, modeName] of [[0, 'voronoi'], [1, 'tetra']]) {
+    const where = `escher-tw0-${modeName}`;
+    const page = await context.newPage();
+    const errors = [];
+    attachErrorListeners(page, errors);
+
+    await page.goto(
+      `${baseUrl}/pqrs-visualizations/escher-tiles.html#k=3222&m=0123&l=1.510&tw=-0.005`,
+      { waitUntil: 'networkidle', timeout: 30000 }
+    );
+    await page.waitForSelector('.pqv-stage canvas', { timeout: 15000 });
+    await page.waitForSelector('.pqv-card', { timeout: 15000 });
+    await page.waitForTimeout(350);
+
+    const modeBtn = page.locator('.pqv-art-seg[aria-label="Tiling Mode"] button').nth(modeIdx);
+    if ((await modeBtn.getAttribute('aria-pressed')) !== 'true') {
+      await modeBtn.click();
+      await page.waitForTimeout(350);
+    }
+
+    const tw0 = page.locator('.pqv-card').nth(0).locator('input[type="range"]').nth(1);
+    const imgNeg = (await captureLayerPngs(page)).base;
+
+    await setRangeValue(tw0, '0.005');
+    await page.waitForTimeout(350);
+    const imgPos = (await captureLayerPngs(page)).base;
+
+    await setRangeValue(tw0, '0.015');
+    await page.waitForTimeout(350);
+    const imgNext = (await captureLayerPngs(page)).base;
+
+    const crossZero = changedFraction(imgNeg, imgPos, 8);
+    const sameSide = changedFraction(imgPos, imgNext, 8);
+
+    if (crossZero <= sameSide + 0.06 && errors.length === 0) {
+      record(
+        'ok',
+        where,
+        'twist-0-continuity',
+        `cross(-0.005->+0.005)=${pct(crossZero)} <= same(+0.005->+0.015)+6% (${pct(sameSide + 0.06)})`
+      );
+    } else {
+      record(
+        'FAIL',
+        where,
+        'twist-0-continuity',
+        `crossZero=${pct(crossZero)}, sameSide=${pct(sameSide)}, errors=${errors.join('; ') || 'none'}`
+      );
+    }
+    await page.close();
+  }
+}
+
 // ---- Main ----
 const { server, baseUrl } = await startStaticServer(DOCS_DIR);
 const { chromium } = await import(pathToFileURL(PW_PATH).href);
@@ -857,6 +912,7 @@ try {
       for (const viz of VISUALIZERS) {
         await verifyFlipStillness(ctx, baseUrl, viz, ['2222', '3333', '2345']);
       }
+      await verifyEscherTwistContinuity(ctx, baseUrl);
     }
     await ctx.close();
   }
