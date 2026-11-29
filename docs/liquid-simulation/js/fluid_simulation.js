@@ -540,39 +540,50 @@ function addUIListeners(){
       updatePointerUpData(canvas, pointers[0]);
   });
 
+  // Touch. Each finger has its own pointer, found by the touch's identifier, so fingers can land and lift in any
+  // order; pointers[0] stays the mouse's. Positions are page coordinates: the canvas sits at the top left of the
+  // page (the mouse handlers use offsetX/offsetY), and reading them needs no layout.
+  // Until 29 Nov 2026 touchstart called updatePointerDownData without its first argument, canvas, so it threw
+  // TypeError on every touch and no finger ever registered: on an iPad only the trackpad stirred the fluid.
+  const touchPointer = touch => pointers.find((p, i) => i > 0 && p.down && p.id == touch.identifier);
+
   canvas.addEventListener('touchstart', e => {
       e.preventDefault();
-      const touches = e.targetTouches;
-      while (touches.length >= pointers.length)
-          pointers.push(new pointerPrototype());
+      const touches = e.changedTouches;
       for (let i = 0; i < touches.length; i++) {
+          let pointer = pointers.find((p, j) => j > 0 && !p.down);
+          if (pointer == null) {
+              pointer = new pointerPrototype();
+              pointers.push(pointer);
+          }
           let posX = scaleByPixelRatio(touches[i].pageX);
           let posY = scaleByPixelRatio(touches[i].pageY);
-          updatePointerDownData(pointers[i + 1], touches[i].identifier, posX, posY);
+          updatePointerDownData(canvas, pointer, touches[i].identifier, posX, posY);
       }
-  });
+  }, { passive: false });
 
   canvas.addEventListener('touchmove', e => {
       e.preventDefault();
-      const touches = e.targetTouches;
+      const touches = e.changedTouches;
       for (let i = 0; i < touches.length; i++) {
-          let pointer = pointers[i + 1];
-          if (!pointer.down) continue;
+          let pointer = touchPointer(touches[i]);
+          if (pointer == null) continue;
           let posX = scaleByPixelRatio(touches[i].pageX);
           let posY = scaleByPixelRatio(touches[i].pageY);
           updatePointerMoveData(canvas, pointer, posX, posY);
       }
-  }, false);
+  }, { passive: false });
 
-  window.addEventListener('touchend', e => {
+  const onTouchEnd = e => {
       const touches = e.changedTouches;
-      for (let i = 0; i < touches.length; i++)
-      {
-          let pointer = pointers.find(p => p.id == touches[i].identifier);
-          if (pointer == null) continue;
-          updatePointerUpData(canvas, pointer);
+      for (let i = 0; i < touches.length; i++) {
+          let pointer = touchPointer(touches[i]);
+          if (pointer != null)
+              updatePointerUpData(canvas, pointer);
       }
-  });
+  };
+  window.addEventListener('touchend', onTouchEnd);
+  window.addEventListener('touchcancel', onTouchEnd);
 
   window.addEventListener('keydown', e => {
       if (e.code === 'KeyP')

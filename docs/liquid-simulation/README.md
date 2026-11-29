@@ -17,7 +17,12 @@ commit of this folder is the zip as received, byte for byte, without its 13 `.ba
 
 - `index.html`, a copy of `simulation.html`, so the folder's URL opens the app;
 - the credit line at the bottom right of both pages, linking Vladimir Bulatov's site and this folder on GitHub;
-- this README, `deploy.sh` and `LICENSE-WebGL-Fluid-Simulation.txt`.
+- this README, `deploy.sh` and `LICENSE-WebGL-Fluid-Simulation.txt`;
+- touch input (29 Nov 2026). The touch handlers in `js/fluid_simulation.js` called `updatePointerDownData` without its
+  first argument, `canvas`, so every `touchstart` threw a TypeError ("Attempted to assign to readonly property." in
+  Safari) and no finger registered: on an iPad only the trackpad stirred the fluid. Now each finger has its own pointer,
+  found by its touch identifier, so fingers can land and lift in any order; `touchcancel` ends a touch like
+  `touchend`; and the canvas has `touch-action: none`.
 
 ## Credits
 
