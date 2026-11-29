@@ -25,6 +25,9 @@
 //                points lie where the pane has them (also after the pattern is slid), the address says print=chain and
 //                opens ticked; unticked, both panes are as they were, pixel for pixel
 //   chain switch the same "switch" lines with the box ticked: a flip changes nothing in the chainmail either
+//   play         a Twist's play button (his ask of Sun 29 Nov 2026): pressed on a card that is not the cut, that card's
+//                Twist rises and both panes move; it goes round (past +1/2 it comes in at -1/2) and the other cards'
+//                Lengths never jump; one plays at a time; the same button, or a slider grabbed, stops it
 //   journey      ONE press of Part runs from the surface to the open crowns, one press of Join runs back; opened,
 //                another card's slider changes nothing and another "part along" chip does
 //   address      opening the address again restores the orbifold, the cut, the numbers, the journey
@@ -75,8 +78,8 @@ const SEL = {
   journeyRange: '#j-range', journeyLeft: '#j-left', journeyRight: '#j-right',
   tableRows: '#pillows-body tr', tableNote: '#pillows-note',
   cardSwatch: '.pq-swatch', cardsBox: '#cards', journeyBox: '#journey', journeyChips: '.pq-jchip',
-  tapTargets: 'button.chip[data-sig], .tab2, #j-left, #j-right, .pq-jchip, .pq-check',
-  chainBox: '#chain', chainLabel: 'label.pq-check',
+  tapTargets: 'button.chip[data-sig], .tab2, #j-left, #j-right, .pq-jchip, .pq-check, .pq-play',
+  chainBox: '#chain', chainLabel: 'label.pq-check', playBtn: 'button.pq-play',
 };
 // PQRS weaves' four cone colours (P, Q, R, S), as the chainmail draws its cone points
 const CONE_RGB = [[0, 114, 178], [213, 94, 0], [0, 158, 115], [136, 46, 114]];
@@ -638,6 +641,70 @@ async function runViewport(vp) {
     }
     // back to the commas for what follows
     if (await box.isChecked()) await press();
+  }
+
+  // ---- play: a card's Twist round and round (his ask of Sun 29 Nov 2026)
+  if (!gotCards || !(await has(SEL.playBtn))) say('skip', where, 'play', `no cards or no ${SEL.playBtn}`);
+  else {
+    if (chipSigs.includes('3333')) await pressChip('3333');
+    await settle(1500);
+    await page.mouse.move(2, 2);
+    const btn = (i) => F.locator(SEL.cards).nth(i).locator(SEL.playBtn).first();
+    const pressed = () => F.evaluate((S) => [...document.querySelectorAll(S.cards)].map((c) => { const b = c.querySelector(S.playBtn); return b ? b.getAttribute('aria-pressed') === 'true' : null; }), SEL);
+    const surfBare = async (name) => {
+      if (!(await has(SEL.surfacePane))) return null;
+      await F.evaluate((sel) => { const l = document.querySelector(`${sel} .labels`); if (l) l.style.visibility = 'hidden'; }, SEL.surfacePane);
+      const img = await shot(SEL.surfacePane, name);
+      await F.evaluate((sel) => { const l = document.querySelector(`${sel} .labels`); if (l) l.style.visibility = ''; }, SEL.surfacePane);
+      return img;
+    };
+    const count = await F.locator(SEL.playBtn).count(), before = await readCards(), was = await pressed();
+    const pat0 = await shot(SEL.patternPane, 'play-0-pattern'), surf0 = await surfBare('play-0-surface');
+    // card 2 is not the cut: its button makes it the cut (nothing to see) and its Twist rises
+    await btn(1).scrollIntoViewIfNeeded(); await btn(1).click();
+    await page.mouse.move(2, 2);
+    const reads = [];
+    for (let i = 0; i < 30; i++) { await page.waitForTimeout(150); const c = await readCards(); reads.push({ tw: num(c[1].values[1]), L: c.map((x) => num(x.values[0])), active: c[1].active }); }
+    const on1 = await pressed(), pat1 = await shot(SEL.patternPane, 'play-1-pattern'), surf1 = await surfBare('play-1-surface');
+    // one at a time: card 3's button takes over
+    await btn(2).click(); await page.waitForTimeout(500);
+    const on2 = await pressed();
+    // the same button again: it stops, and stays where it is
+    await btn(2).click(); await settle(500);
+    const off1 = await pressed(), restA = await readCards(); await settle(500);
+    const restB = await readCards(), hashRest = await hashNow();
+    // a slider grabbed stops a play
+    await btn(0).click(); await page.waitForTimeout(600);
+    const on3 = await pressed();
+    await touchSlider(1, 'length'); await settle(500);
+    const off2 = await pressed(), restC = await readCards(); await settle(400);
+    const restD = await readCards();
+    let rises = 0, wraps = 0, falls = 0, jumpL = 0;
+    for (let i = 1; i < reads.length; i++) {
+      const d = reads[i].tw - reads[i - 1].tw;
+      if (d > 1e-9 && d < 0.2) rises++; else if (d < -0.8) wraps++; else if (d < -1e-9) falls++;
+      reads[i].L.forEach((L, k) => { jumpL = Math.max(jumpL, Math.abs(L - reads[i - 1].L[k]) / Math.max(1, L)); });
+    }
+    const span = reads.length ? (reads[reads.length - 1].tw - reads[0].tw + wraps) : 0, dPat = changed(pat0, pat1), dSurf = surf0 ? changed(surf0, surf1) : null;
+    const problems = [];
+    if (count !== 3) problems.push(`${count} play buttons, three cards`);
+    if (was.some(Boolean)) problems.push('a Twist was playing before any button was pressed');
+    if (JSON.stringify(on1) !== '[false,true,false]') problems.push(`after a press on card 2's button the pressed ones are ${JSON.stringify(on1)}`);
+    if (!reads.every((r) => r.active)) problems.push('the card whose Twist plays is not the cut');
+    if (rises < 20 || falls > 0) problems.push(`in 4.5 s the playing Twist rose ${rises} times of ${reads.length - 1} reads and fell ${falls} times`);
+    if (wraps !== 1) problems.push(`the Twist came round ${wraps} times in 4.5 s from ${reads[0] ? reads[0].tw : '?'} (once is expected: 0.16 turns a second)`);
+    if (!(span > 0.55 && span < 0.9)) problems.push(`in 4.35 s the Twist rose by ${span.toFixed(3)} turns (about 0.7 at 0.16 a second)`);
+    if (jumpL > 0.12) problems.push(`a card's Length jumped by ${pct(jumpL)} between two reads`);
+    if (dPat < 0.02) problems.push(`playing, only ${pct(dPat)} of the Pattern pane changed`);
+    if (dSurf !== null && dSurf < 0.01) problems.push(`playing, only ${pct(dSurf)} of the Surface pane changed`);
+    if (JSON.stringify(on2) !== '[false,false,true]') problems.push(`after a press on card 3's button the pressed ones are ${JSON.stringify(on2)} (one plays at a time)`);
+    if (off1.some(Boolean)) problems.push(`the same button pressed again did not stop it (${JSON.stringify(off1)})`);
+    if (JSON.stringify(restA.map(numbersOf)) !== JSON.stringify(restB.map(numbersOf))) problems.push('stopped, the numbers still move');
+    if (!/(^|[#&])tw=/.test(hashRest)) problems.push(`stopped, the address does not hold the Twist (${hashRest})`);
+    if (JSON.stringify(on3) !== '[true,false,false]') problems.push(`card 1's button did not start its Twist (${JSON.stringify(on3)})`);
+    if (off2.some(Boolean)) problems.push(`a press on another card's slider did not stop the play (${JSON.stringify(off2)})`);
+    if (JSON.stringify(restC.map(numbersOf)) !== JSON.stringify(restD.map(numbersOf))) problems.push('after a slider was pressed the numbers still move');
+    say(problems.length ? 'FAIL' : 'ok', where, 'play', problems.length ? problems.join('; ') : `card 2's button: its Twist rose in ${rises} of ${reads.length - 1} reads, by ${span.toFixed(2)} turns in 4.35 s, came round once (${reads[0].tw.toFixed(3)} … ${reads[reads.length - 1].tw.toFixed(3)}), no Length jumped (${pct(jumpL, 1)} at most between reads); the Pattern pane changed by ${pct(dPat, 0)}, the Surface by ${dSurf === null ? '-' : pct(dSurf, 0)}; card 3's button took over; the same button stopped it at ${lineOf(restB)}; a slider pressed stopped card 1's`);
   }
 
   // ---- the journey

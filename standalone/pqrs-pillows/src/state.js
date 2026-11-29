@@ -24,6 +24,7 @@
 //
 // EXPORTS (SPEC § 3.1)
 //   PRESETS, CARD_KEYS, DEFAULT_UI
+//   turnTwist(state, step)        the cut's Twist moved by `step` turns, going round (past +1/2 it comes in at -1/2)
 //   stateFor(text) -> state | null            four cone points of orders 2..9, at the engine's defaults
 //   kindOf(state) -> 'H' | 'E'                featureOrder(state, f), featureName(f), featureLabel(state, f), keyOf(state)
 //   cardsOf(state) -> [card, card, card]      in the fixed order of CARD_KEYS
@@ -246,6 +247,38 @@ export function withNumbers(state, { L, tw } = {}, { lRange = null } = {}) {
   if (L1 === state.L && tw1 === state.tw) return state;
   const { tri, ...rest } = state;
   return continued(state, { ...rest, L: L1, tw: tw1 });
+}
+
+/**
+ * The same state with the cut's Twist written one turn on (`turns` = -1: +1/2 becomes -1/2). A Twist is read up to
+ * whole turns: the far pair's chain is the same row of points, each named two steps on (flips.js: Y_j at Twist tw is
+ * Y_{j+2} at tw - 1), so loop j is loop j + 2 there and the triangle's index moves by two; the two indices its
+ * neighbours carry (lo, hi) stay. Nothing of the orbifold, of the three loops or of their numbers changes: only how
+ * the cut's own Twist is written.
+ */
+function oneTurnOn(state, turns) {
+  const tr = triangle(state).tri, tw = state.tw + turns, { tri, ...rest } = state;
+  return { ...rest, tw, tri: { k: tr.k - 2 * turns, lo: tr.lo, hi: tr.hi, L: state.L, tw } };
+}
+
+/**
+ * The cut's Twist moved by `step` turns, going ROUND (his ask, Sun 29 Nov 2026: a button that "plays the twist in a
+ * loop", as PQRS weaves does): past +1/2 it comes in again at -1/2, and the other way. It goes to the end of
+ * [-1/2, 1/2] as a slider would (withNumbers: the other two cards continue), is written one turn on there
+ * (oneTurnOn: the same state), and goes on from the other end. After a whole turn the state is the one it was: the
+ * same orbifold and, from a natural triangle, the same three loops with the same numbers.
+ */
+export function turnTwist(state, step) {
+  let st = state, left = Number(step);
+  if (!Number.isFinite(left) || left === 0) return state;
+  for (let guard = 0; guard < 16; guard++) {
+    const end = left > 0 ? TW_RANGE[1] : TW_RANGE[0], room = end - st.tw;
+    if (Math.abs(left) <= Math.abs(room)) return withNumbers(st, { tw: st.tw + left });
+    st = oneTurnOn(withNumbers(st, { tw: end }), left > 0 ? -1 : 1);
+    left -= room;
+    if (left === 0) return st;
+  }
+  return st;
 }
 
 // ---- the address ----------------------------------------------------------------------------------------------------

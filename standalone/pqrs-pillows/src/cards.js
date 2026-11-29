@@ -2,9 +2,15 @@
 // DOM only; it knows nothing of the geometry. The page hands it `cards` (state.js cardsOf: FIXED order, keyed by
 // pairing) after every change, and is told what the reader did:
 //
-//   const ui = createCards(host, { onActivate(key), onInput(key, { L } | { tw }, { dragging, range }), format? });
+//   const ui = createCards(host, { onActivate(key), onInput(key, { L } | { tw }, { dragging, range }), onPlay(key), onGrab(key, which), format? });
 //   ui.update(cards, state)         every card refreshed: its name, both sliders and numbers
 //                                   (state: the engine's, read only for the features' orders: "P3 Q3 | R3 S3")
+//   ui.setPlaying(key | null)       which card's Twist is playing (its button shows two bars)
+//
+// PLAY (his ask, Sun 29 Nov 2026: "the twist controls should have a button which plays the twist in a loop, like was
+// done for the pqrs-weaves animation"). The name of a Twist row is a button, "Twist" and a small round mark: a press
+// tells the page onPlay(key), which runs that Twist round and round (page.js) and says so with setPlaying. A slider
+// that is grabbed, or moved with the keys, tells the page onGrab first: the page stops a Twist that is playing.
 //
 // THE THREE CARDS ARE EQUALS (his ask, Fri 27 Nov 2026, 22:55: "when I switch between sliders, there shouldn't be
 // any change. The only change will be when I'm actually moving the slider"). Each wears its partition's own colour
@@ -34,6 +40,8 @@ export const lengthText = (L) => Number(L).toFixed(3);
 
 export function createCards(host, opts = {}) {
   const onActivate = opts.onActivate || (() => {}), onInput = opts.onInput || (() => {});
+  const onPlay = opts.onPlay || (() => {}), onGrab = opts.onGrab || (() => {});
+  let playing = null;        // the key of the card whose Twist is playing
   let labelOf = opts.labelOf || ((f) => 'PQRS'[f]);
   let flat = false;
   const fmtL = (opts.format && opts.format.length) || lengthText, fmtTw = (opts.format && opts.format.twist) || twistText;
@@ -43,8 +51,20 @@ export function createCards(host, opts = {}) {
   let current = [];          // the cards last shown
 
   function sliderRow(slot, which) {
-    const row = el('label', 'pq-srow');
-    const name = el('span', 'pq-slabel', which === 'L' ? 'Length' : 'Twist');
+    // (the Twist's row is a plain box, not a label: it holds a button, and a label would hand its clicks to it)
+    const row = el(which === 'tw' ? 'div' : 'label', 'pq-srow');
+    let name, play = null;
+    if (which === 'tw') {
+      // the row's name is its play button: "Twist" and a small round mark, a triangle that turns into two bars
+      name = el('button', 'pq-slabel pq-play');
+      name.type = 'button';
+      name.setAttribute('aria-pressed', 'false');
+      const mark = el('i', 'pq-play-ico');
+      mark.setAttribute('aria-hidden', 'true');
+      name.append(el('span', '', 'Twist'), mark);
+      name.addEventListener('click', () => onPlay(slot.key));
+      play = name;
+    } else name = el('span', 'pq-slabel', 'Length');
     const sub = which === 'L' ? el('small', '', '') : null;
     if (sub) { sub.hidden = true; name.appendChild(sub); }
     const wrap = el('span', 'pq-swrap');
@@ -65,14 +85,14 @@ export function createCards(host, opts = {}) {
     if (unit) out.appendChild(unit);
     row.append(name, wrap, out);
 
-    const S = { which, row, input, num, sub, value: 0, range: [0, 1], held: false };
+    const S = { which, row, input, num, sub, play, value: 0, range: [0, 1], held: false };
     const send = (v, dragging) => {
       const x = clamp(v, S.range[0], S.range[1]);
       onInput(slot.key, which === 'L' ? { L: x } : { tw: x }, { dragging, range: S.range.slice() });
     };
     // a grab: the card becomes the active one before the first movement. (A finger may only be scrolling the page
     // past the cards: there the card is made active by the first movement of the slider itself, through onInput.)
-    input.addEventListener('pointerdown', (e) => { S.held = true; if (!slot.active && !(e && e.pointerType === 'touch')) onActivate(slot.key); });
+    input.addEventListener('pointerdown', (e) => { S.held = true; onGrab(slot.key, which); if (!slot.active && !(e && e.pointerType === 'touch')) onActivate(slot.key); });
     const release = () => { S.held = false; };
     input.addEventListener('pointerup', release);
     input.addEventListener('pointercancel', release);
@@ -89,6 +109,7 @@ export function createCards(host, opts = {}) {
       else if (e.key === 'End') v = S.range[1];
       if (v === null || !(span > 0)) return;
       e.preventDefault();
+      onGrab(slot.key, which);
       send(Math.round(v * 1000) / 1000, false);
     });
     return S;
@@ -151,13 +172,30 @@ export function createCards(host, opts = {}) {
       if (slot.len.sub) { slot.len.sub.hidden = !flat; if (flat && slot.len.sub.textContent !== 'pair spacing') slot.len.sub.textContent = 'pair spacing'; }
       setSlider(slot.len, card.L, card.lRange || [0.4, 7], fmtL(card.L), `Length of the loop ${a} | ${b}${flat ? ' (pair spacing)' : ''}`);
       setSlider(slot.tw, card.tw, card.twRange || [-0.5, 0.5], fmtTw(card.tw), `Twist of the loop ${a} | ${b}, in turns`);
+      slot.name = `${a} | ${b}`;
     });
+    showPlaying();
   }
+
+  /** The play buttons as they are: the one that plays is pressed (two bars), the others offer to play. */
+  function showPlaying() {
+    for (const slot of slots) {
+      const b = slot.tw.play, on = slot.key === playing;
+      if (!b) continue;
+      const pressed = String(on), label = `${on ? 'Pause' : 'Play'} the Twist of the loop ${slot.name || ''}: round and round`;
+      if (b.getAttribute('aria-pressed') !== pressed) b.setAttribute('aria-pressed', pressed);
+      if (b.getAttribute('aria-label') !== label) { b.setAttribute('aria-label', label); b.setAttribute('title', on ? 'Pause' : 'Play the Twist round and round'); }
+    }
+  }
+  /** key: the card whose Twist is playing now; null: none is. */
+  function setPlaying(key) { playing = key || null; showPlaying(); }
 
   return {
     update,
+    setPlaying,
+    get playing() { return playing; },
     /** For checks: what the cards show. */
-    read: () => slots.map((s) => ({ key: s.key, active: s.active, L: s.len.value, tw: s.tw.value, LText: s.len.num.textContent, twText: s.tw.num.textContent, label: `${s.t1.textContent} | ${s.t2.textContent}` })),
+    read: () => slots.map((s) => ({ key: s.key, active: s.active, L: s.len.value, tw: s.tw.value, LText: s.len.num.textContent, twText: s.tw.num.textContent, label: `${s.t1.textContent} | ${s.t2.textContent}`, playing: s.key === playing })),
     get cards() { return current; },
   };
 }

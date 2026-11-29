@@ -12,6 +12,8 @@
 //   sm.update(state, { hold });    new numbers: the solid as it now is, turned as little as can be from where it was shown
 //                                  (hold: [f, g], two cone points to keep in place: the moved card's first pair, the
 //                                  one the Pattern pane keeps in place)
+//   sm.update(state, { steady: true })   a Twist is playing: the pose is the state's own (its level pose, turned as the
+//                                  picture was when the play began), so that every whole turn ends where it began
 //   sm.frame(j = 0, part = 0, { chain }) -> {   j in [0, 2]: the journey, ONE move from the surface (0) to the open crowns (2):
 //                                  the pillows part while each opens along its seal (journeyPhases), along the loop
 //                                  of partition `part` (0, 1, 2: PQ|RS, PR|QS, PS|QR). At j = 0 `part` plays no role
@@ -155,6 +157,7 @@ export function createSurfaceModel(opts = {}) {
   let curves = null, marks = null, positions32 = null, cards = [];
   let jm = null, jmKey = '', jVersion = 1000;         // the journey's mesh for (the state shown, a partition), made when first asked for
   let rings = null, ringsFor = -1;                    // the chainmail's four collars on the solid, made when first asked for
+  let steadyBase = null, steadyKey = '';              // while a Twist plays: what the level pose is turned by (see build)
   const view = { center: [0, 0, 0], radius: 1 };
 
   const sameOrders = (a, b) => a && b && a.k === b.k && a.orders.length === b.orders.length && [0, 1, 2, 3].every((f) => a.orders[a.perm.indexOf(f)] === b.orders[b.perm.indexOf(f)]);
@@ -166,12 +169,25 @@ export function createSurfaceModel(opts = {}) {
     if (fresh || extent > view.radius / 1.04 || extent < 0.52 * view.radius) view.radius = 1.16 * extent;
   }
 
-  function build(fresh, hold = null) {
+  function build(fresh, hold = null, steady = false) {
+    const was = S && shown ? { R: S.rotation, V0: S.vertex0 } : null;          // the solid as it is shown, before the new one is made
     S = solidOf(st);
-    const V0 = S.vertex0;
+    const V0 = S.vertex0, [a, b, c, d] = st.perm;
     let R;
-    if (fresh || !shown) R = levelPose(V0, st.perm[0], st.perm[1], st.perm[2], st.perm[3]);
-    else {
+    if (fresh || !shown) { R = levelPose(V0, a, b, c, d); steadyBase = null; }
+    else if (steady && was) {
+      // A Twist that plays round and round (page.js). Fitted step by step to the picture before, the solid would
+      // drift: after a whole turn it would stand turned by a seventh to a half of its size, and further every turn.
+      // So here the pose is a FUNCTION of the state: the level pose of the cut's own two pairs (the first pair's seal
+      // along one line, the other pair turning about the line through the two seals' middles), turned once and for
+      // all by what the picture was turned by when the play began. Nothing jumps at its start, and after every whole
+      // turn the solid stands exactly where it stood.
+      const key = st.perm.join('');
+      if (!steadyBase || steadyKey !== key) { steadyBase = mul9(was.R, transpose(levelPose(was.V0, a, b, c, d))); steadyKey = key; }
+      R = mul9(steadyBase, levelPose(V0, a, b, c, d));
+      if (!R.every(Number.isFinite)) { R = was.R; steadyBase = null; }
+    } else {
+      steadyBase = null;
       // as little turned from the last picture as can be: the best rotation of the four named cone points. While a
       // card's slider moves, that card's first pair is HELD (it weighs 30 times the other pair: the page hands over the
       // pair the Pattern pane keeps in place), so a Twist is seen as the other pair turning against it (as on The real
@@ -180,7 +196,7 @@ export function createSurfaceModel(opts = {}) {
       for (let f = 0; f < 4; f++) { A.set(V0[f], 3 * f); B.set(shown[f], 3 * f); }
       if (hold && hold.length === 2) { W.fill(1 / 30); W[hold[0]] = 1; W[hold[1]] = 1; }
       R = fitRigid(4, A, B, W, true).R;
-      if (!R.every(Number.isFinite)) R = levelPose(V0, st.perm[0], st.perm[1], st.perm[2], st.perm[3]);
+      if (!R.every(Number.isFinite)) R = levelPose(V0, a, b, c, d);
     }
     S.setRotation(R);
     shown = S.vertex;
@@ -235,11 +251,15 @@ export function createSurfaceModel(opts = {}) {
   }
 
   function set(state) { st = state; build(true); return api; }
-  /** opts.hold: two features [f, g] to hold in place as far as can be (the moved card's first pair). */
-  function update(state, { hold = null } = {}) {
+  /**
+   * opts.hold: two features [f, g] to hold in place as far as can be (the moved card's first pair).
+   * opts.steady: a Twist is playing: the pose is the state's own level pose, turned as the picture was when the play
+   * began (see build), so that a whole turn brings the solid back exactly.
+   */
+  function update(state, { hold = null, steady = false } = {}) {
     const fresh = !st || !sameOrders(state, st);
     st = state;
-    build(fresh, hold);
+    build(fresh, hold, !!steady);
     return api;
   }
   /** Back to the level pose. Returns the rotation that carries the NEW pose onto the old one (for the pane's turn), or null. */

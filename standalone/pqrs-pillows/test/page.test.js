@@ -90,3 +90,13 @@ test('the "Voronoi chainmail" box: in the Pattern pane\'s head, named so, untick
   assert.ok(read('pattern-glue.js').includes("chainCanvas.className = 'pq-chain'") && css.includes('canvas.pq-chain'));
   assert.ok(css.includes('.pq-key[hidden]'), 'a hidden key is not shown (the class sets display)');
 });
+
+test('a Twist that plays: the cards tell the page, the page runs it through its one door and stops it for anything else', () => {
+  for (const name of ['onPlay: (key) => togglePlay(key)', 'onGrab: () => stopPlay()', 'turnTwist(state, step)', 'function haltPlay()', 'function stopPlay()', 'play: true', 'steady: !!playing', 'if (play && !opts.play) haltPlay();', "if (tab !== 'play') stopPlay();"]) assert.ok(page.includes(name), name);
+  assert.ok(existsSync(resolve(src, 'play.js')));
+  const cards = read('cards.js');
+  assert.ok(cards.includes("el('button', 'pq-slabel pq-play')") && cards.includes('setPlaying'));
+  for (const rule of ['.pq-play {', '.pq-play-ico {', '.pq-play[aria-pressed="true"] .pq-play-ico']) assert.ok(css.includes(rule), rule);
+  // the play is not in the address: only the Twist it stops at is
+  assert.ok(!/play=/.test(read('state.js')));
+});

@@ -12,11 +12,12 @@
 // signature and a link are drawn at once, in the task that asked.
 
 import {
-  PRESETS, DEFAULT_UI, CARD_KEYS, stateFor, kindOf, keyOf, featureLabel, cardsOf, activate, withNumbers, toHash, fromHash, pillowsOf,
+  PRESETS, DEFAULT_UI, CARD_KEYS, stateFor, kindOf, keyOf, featureLabel, cardsOf, activate, withNumbers, turnTwist, toHash, fromHash, pillowsOf,
   pillowsByPartition, lengthText, twistText,
 } from './state.js';
 import { createPatternGlue } from './pattern-glue.js';
 import { createCards } from './cards.js';
+import { advance as playAdvance, startAt as playStartAt } from './play.js';
 import { createTimeline } from '../../classification-of-surfaces/src/vendor/the-folding/timeline.js';
 import { shareHash } from '../../classification-of-surfaces/src/sharehash.js';
 // ---- the Surface pane's three modules (SPEC 3.3, 3.4) ----
@@ -41,6 +42,8 @@ const glue = createPatternGlue($('pattern'), { tip: $('tip') });
 const cards = createCards($('cards'), {
   onActivate: (key) => activateCard(key),
   onInput: (key, numbers, meta) => inputCard(key, numbers, meta),
+  onPlay: (key) => togglePlay(key),
+  onGrab: () => stopPlay(),
   format: { length: lengthText, twist: twistText },
 });
 
@@ -180,7 +183,7 @@ function drawSurfaceFrame({ dragging = false, bake = null } = {}) {
  * keeps the state it was made for). dragging: a slider is moving (a small print); cold: a new signature or a link;
  * journey: only the journey moved.
  */
-function showSurface(st, { flip = null, dragging = false, cold = false, journey = false, moved = null } = {}) {
+function showSurface(st, { flip = null, dragging = false, cold = false, journey = false, moved = null, steady = false } = {}) {
   const S = surface;
   if (!S.on) return;
   if (flip && S.started && !cold) { S.ms.model = 0; S.ms.bake = 0; S.ms.baked = false; S.ms.chart = 0; S.ms.pane = 0; return; }
@@ -191,7 +194,8 @@ function showSurface(st, { flip = null, dragging = false, cold = false, journey 
         // The card whose slider moved is the cut now: its first pair (the engine's picked pair, state.perm[0], [1]) is
         // the one the Pattern pane keeps in place while the numbers move. The solid holds the SAME pair still, so in
         // both panes a Twist shows as the other pair moving against it.
-        S.sm.update(st, { hold: moved && moved === keyOf(st) ? [st.perm[0], st.perm[1]] : null });
+        // (steady: a Twist is playing; the model then poses the solid by its state alone, so that a turn ends where it began)
+        S.sm.update(st, { hold: moved && moved === keyOf(st) ? [st.perm[0], st.perm[1]] : null, steady });
       }
     }
     S.ms.model = now() - tM;
@@ -294,7 +298,7 @@ let pending = null, frame = 0;
 const perf = { last: null, drag: null };
 function perfReset() { perf.drag = { n: 0, pattern: 0, cards: 0, surface: 0, model: 0, bake: 0, bakes: 0, chart: 0, pane: 0, rest: 0, total: 0, worst: 0 }; }
 perfReset();
-function draw(next, { flip = null, cold = false, dragging = false, moved = null } = {}) {
+function draw(next, { flip = null, cold = false, dragging = false, moved = null, play: playing = false } = {}) {
   const t0 = now();
   state = next;
   // a flip moves nothing: the Pattern pane is left exactly as it is (the motion is remembered for the next slider
@@ -304,7 +308,7 @@ function draw(next, { flip = null, cold = false, dragging = false, moved = null 
   const t1 = now();
   cards.update(cardsOf(state), state);
   const t2 = now();
-  showSurface(state, { flip, cold, dragging, moved });
+  showSurface(state, { flip, cold, dragging, moved, steady: !!playing });
   const t3 = now();
   fillTable();
   syncShell();
@@ -331,6 +335,8 @@ function flush() {
  */
 function apply(next, opts = {}) {
   if (!next) return;
+  // anything but the play's own step ends a Twist that is playing: a slider moved, another card, another orbifold
+  if (play && !opts.play) haltPlay();
   if (next === state && !opts.flip && !opts.cold) {
     // nothing changed. The end of a drag still says so: the frame not yet drawn is drawn at rest, or the surface
     // (last drawn in a hurry) is let settle, and the address is written
@@ -343,6 +349,58 @@ function apply(next, opts = {}) {
   pending = { state: next, opts: { dragging: !!opts.dragging, moved: opts.moved || null } };
   state = next;                                   // what the next input builds on
   if (!frame) frame = requestAnimationFrame(() => { frame = 0; const p = pending; pending = null; if (p) draw(p.state, p.opts); });
+}
+
+// ---- play: a card's Twist round and round ---------------------------------------------------------------------------
+// His ask (Sun 29 Nov 2026, from the Session tab): "the twist controls should have a button which plays the twist in
+// a loop, like was done for the https://spacesheep.dev/@yaroslavvb/pqrs-weaves animation". As there: the Twist goes
+// up by 0.16 turns a second (play.js has the pace) and, a Twist being read up to whole turns, comes in again at -1/2
+// when it passes +1/2 (state.js turnTwist: at that moment nothing but the cut's own number changes); one Twist
+// plays at a time; a press on the same button, a slider grabbed, another orbifold or another tab stops it. Every step
+// is drawn as a slider's step is (the one door, dragging: true), so both panes, the cards and the table follow; the
+// solid is posed by its state alone meanwhile (surface-model's `steady`), so that a turn ends where it began.
+let play = null;                                   // { key, raf, last, clock } while a Twist plays
+/** The play ends where it is; nothing is drawn. */
+function haltPlay() {
+  if (!play) return false;
+  cancelAnimationFrame(play.raf);
+  play = null;
+  cards.setPlaying(null);
+  return true;
+}
+/** The play ends, and the frame drawn last (in a hurry, as under a drag) settles; the address is written. */
+function stopPlay() {
+  if (!haltPlay()) return false;
+  apply(state, { dragging: false });
+  return true;
+}
+function playStep(ts) {
+  if (!play) return;
+  play.raf = requestAnimationFrame(playStep);
+  const dt = play.last ? Math.min(0.05, Math.max(0, (ts - play.last) / 1000)) : 1 / 60;
+  play.last = ts;
+  if (document.hidden || tab !== 'play' || !state) return;
+  if (keyOf(state) !== play.key) { stopPlay(); return; }
+  const step = playAdvance(play.clock, dt);
+  if (!(step > 0)) return;
+  let next;
+  try { next = turnTwist(state, step); } catch (err) { stopPlay(); return; }
+  apply(next, { now: true, dragging: true, moved: play.key, play: true });
+}
+function startPlay(key) {
+  stopPlay();
+  if (!state || !CARD_KEYS.includes(key)) return false;
+  if (key !== keyOf(state)) activateCard(key);      // that card's loop becomes the cut: a flip, nothing changes on the page
+  flush();
+  dropHint('view-hint');
+  play = { key, raf: 0, last: 0, clock: playStartAt(state.tw) };
+  cards.setPlaying(key);
+  play.raf = requestAnimationFrame(playStep);
+  return true;
+}
+function togglePlay(key) {
+  if (play && play.key === key) return !stopPlay();
+  return startPlay(key);
 }
 
 function activateCard(key) {
@@ -476,6 +534,7 @@ if (chainBox) chainBox.addEventListener('change', () => setChain(chainBox.checke
 // ---- tabs ----------------------------------------------------------------------------------------------------------
 function showTab(next) {
   tab = next === 'tutorial' ? 'tutorial' : 'play';
+  if (tab !== 'play') stopPlay();
   for (const b of document.querySelectorAll('.tab2[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
   $('play').hidden = tab !== 'play';
   $('tutorial').hidden = tab !== 'tutorial';
@@ -594,6 +653,8 @@ window.__pqrs = {
   journey: (j, part) => { if (part === 0 || part === 1 || part === 2) { ui.jp = part; syncJourney(); } setJourney(j); if (surface.on && state) showSurface(state, { journey: true }); return ui.j; },
   tab: (t) => { showTab(t); return tab; },
   chain: (on) => { if (on !== undefined) setChain(!!on); return ui.chain; },
+  play: (key) => { if (key === null) stopPlay(); else if (key !== undefined) togglePlay(key); return play ? play.key : null; },
+  turn: (step) => { apply(turnTwist(state, Number(step) || 0), { now: true, moved: keyOf(state) }); return window.__pqrs.state(); },
   chainInfo: () => glue.chainInfo,
   chainProbe: () => glue.chainProbe(),
   flush,

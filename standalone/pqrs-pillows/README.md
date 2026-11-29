@@ -43,6 +43,12 @@ And on Sun 29 Nov 2026, 09:52, from the page's own Session tab (it reaches the s
 > add a checkbox called "Voronoi chainmail" which for the pattern, impplements Voronoi chainmail from
 > https://spacesheep.dev/@yaroslavvb/pqrs-weaves
 
+And the same day, about 11:00, again from the Session tab (message `JXP3SEAA4N26`; this file's § "A Twist that
+plays"):
+
+> the twist controls should have a button which plays the twist in a loop, like was done for the
+> https://spacesheep.dev/@yaroslavvb/pqrs-weaves animation
+
 What started it is Chaim Goodman-Strauss's reply to Two features, two handles, public on the critique page linked
 above: *"So the PQRS orbifold is made of two of these pillows, each with two regular corners and with one joining
 loop."* The page is built from that reply as Yaroslav Bulatov understood it; Chaim Goodman-Strauss has not seen it.
@@ -55,7 +61,7 @@ loop."* The page is built from that reply as Yaroslav Bulatov understood it; Cha
 | Pattern pane | the pattern in the Poincaré disc (the plane for 2222), from Two features, two handles; on it, at all times, every partition's two seals (bold) and its loop (thin) in the partition's colour |
 | The box `Voronoi chainmail` in the Pattern pane's head | ticked: PQRS weaves' Voronoi chainmail in place of the commas and the partitions' lines, in both panes (a collar round every copy of every cone point; on the solid one ring round each); unticked (the page opens so): everything as it was |
 | Surface pane | the solid, a turntable; the pattern's own commas printed on it; the same six seals and three loops; the cone points labelled `P3` … |
-| Three cards `PQ\|RS` blue, `PR\|QS` vermillion, `PS\|QR` purple | Length and Twist of each partition's loop; all three are equals, none is shown as "active" |
+| Three cards `PQ\|RS` blue, `PR\|QS` vermillion, `PS\|QR` purple | Length and Twist of each partition's loop; all three are equals, none is shown as "active". The name of each Twist row is a play button: it runs that Twist round and round |
 | The pillows of each partition, a table | for each partition its two pillows: corners, loop, seal, heights, area; a line that says the solid is exact, when it is flat, and when a loop has left the edges |
 | Journey: Join, Part, a scrubber, three chips | one move from the `surface` to the `open crowns` and back: one press each way; along the loop of the partition its chips choose |
 | Tutorial tab | six short sections with the formulas (`src/tutorial.html`) |
@@ -200,6 +206,39 @@ Interlink, its parchment palette (P `#0072B2`, Q `#D55E00`, R `#009E73`, S `#882
   is baked for the solid meanwhile). Of it the collars are 3 to 5 ms a state (worked out once and shared by the two
   panes: `chainmailOf` keeps the one made for a state), their copies in sight 2 to 5 ms, the drawing 2 to 4 ms.
 
+## A Twist that plays (`src/play.js`, `state.js` `turnTwist`, `page.js`)
+
+His ask of Sun 29 Nov 2026, about 11:00 (above): as on [PQRS weaves](https://spacesheep.dev/@yaroslavvb/pqrs-weaves),
+whose every slider row begins with a small round play button and whose Twist plays at 0.16 turns a second, coming
+round at the end of its range.
+
+- **The button** (`cards.js`). The name of a Twist row is the button: "Twist" and a small round mark, a triangle
+  that turns into two bars in the card's own colour while that Twist plays. One Twist plays at a time. The same
+  button stops it; so does a slider grabbed or moved with the keys, another orbifold, an address, the Tutorial tab.
+  The play is not written into the address (the Twist it stops at is).
+- **Round and round** (`state.js` `turnTwist`). A Twist is read up to whole turns: the far pair's chain of copies is
+  the same row of points at Twist `tw` and at `tw - 1`, each named two steps on. So at +1/2 the state is written anew
+  at -1/2 with the triangle's index moved by two (`oneTurnOn`), and nothing of the orbifold, of the three loops or of
+  their numbers changes: only the cut's own number, and its slider's thumb goes from one end to the other.
+  `test/state.test.js`: the same seals and numbers on both sides; a whole turn in small steps returns all three
+  cards' numbers. In the browser the Pattern pane differs by 0.13 % of its pixels by 1 of 255 across that moment.
+- **What does change on the way**, as under a drag: at Twist 0 and at ±1/2 one of the two other cards' loops is as
+  long as its twin and gives way to it (its Length goes on, its Twist changes sign, its lines in the Pattern pane go
+  over to their mirror images). In an endless twist a loop has to be let go somewhere; this is the one place where
+  nothing else moves. Each of the two other cards does it once a turn.
+- **The solid's pose** (`surface-model.js` `update(state, { steady: true })`). Under a slider the solid is fitted step
+  by step to the picture before; played round, that drifts (after one turn the cone points stood 0.14 to 0.5 of the
+  solid's size from where they began, and further every turn: `node dev/solid/probe-play.mjs --fit`). While a Twist
+  plays the pose is therefore a function of the state: the level pose of the cut's own two pairs (the first pair's
+  seal along one line, the other pair turning about the line through the two seals' middles), turned once and for
+  all by what the picture was turned by when the play began. Nothing jumps at the start, and every whole turn ends
+  exactly where it began (`test/play.test.js`).
+- **The pace** (`play.js`). 0.16 turns a second, a whole turn in 6.4 s. One thing is this page's own: at Twist 0 and
+  ±1/2 the solid is flat and its thickness grows like the square root of the Twist's distance from there, so at an
+  even pace it would go through the flat state in three frames (a sixth of its size in one of them). Within 0.006
+  of a flat Twist the pace is the square root's instead: the solid closes and opens at an even speed (no frame moves
+  a cone point by more than 6 % of its size), and the Twist is slower for 0.15 s.
+
 ## Files
 
 | File | What |
@@ -214,6 +253,7 @@ Interlink, its parchment palette (P `#0072B2`, Q `#D55E00`, R `#009E73`, S `#882
 | `src/pillow.js`, `test/pillow.test.js` | one pillow {p, q, L}: its six data, Fermi charts, the crown (the table and the journey read them; its meshes are no longer drawn) |
 | `src/surface-pane.js` | the renderer's glue (The Folding's `render3d.js`), the look by partition, the turn of a reset |
 | `src/print3d.js`, `test/print3d.test.js` | comma outlines baked into a signed-distance texture; chart points |
+| `src/play.js`, `test/play.test.js` | the pace of a Twist that plays; the tests of its button, of the solid's pose meanwhile |
 | `src/cards.js`, `src/pattern-glue.js`, `test/cards.test.js`, `test/pattern-glue.test.js` | the three cards; the Pattern pane with all three partitions' lines, left alone on a flip |
 | `src/page.js`, `src/page.template.html`, `src/page.css`, `test/page.test.js` | the page |
 | `src/tutorial.html` | the Tutorial tab's text; `node dev/integration/paste-tutorial.mjs` puts it between the template's markers |
@@ -234,7 +274,7 @@ the engine and the Pattern pane from `../two-features-two-handles/src/`, the 3D 
 
 ```sh
 cd standalone/pqrs-pillows
-node --test                              # every module's tests (no browser; 129 passed in 23 s on the Intel, 29 Nov)
+node --test                              # every module's tests (no browser; 137 passed in 24 s on the Intel, 29 Nov)
 node --test test/contract.test.js        # under a second: run it after every fast-forward of the branch
 ```
 
@@ -271,7 +311,7 @@ npm run build        # = from ../classification-of-surfaces:
 ## Check (the gate before the page is shown)
 
 ```sh
-node tools/check.mjs --budget 600         # site/index.html, desktop 1280x900 and phone 390x844, about 3.5 min
+node tools/check.mjs --budget 700         # site/index.html, desktop 1280x900 and phone 390x844, about 4 min
 node tools/check.mjs <file | url> [--only desktop|phone] [--shots <dir>]
 node tools/check.mjs --compare a.png b.png        # no browser: the pixel measures on two saved pictures
 ```
@@ -298,11 +338,14 @@ line a check, `ok …`, `FAIL …` or `skip …` (a part of the page that is not
   cone point's mark lies where the pane itself has that cone point (also after the pattern is slid), the address
   says `print=chain` and opens ticked in a browser of its own; unticked: both panes as they were, no pixel differing
   by more than 1 of 255. Then the **switch** lines again with the box ticked, on 3333 and 2222;
+- **play**: card 2's play button pressed (a card that is not the cut): its Twist rises read after read, comes round
+  once in 4.5 s, no card's Length jumps, both panes move; card 3's button takes over (one at a time); the same button
+  stops it and the numbers rest; a press on another card's slider stops a play;
 - nothing is wider than the screen; the panes stay side by side; on the phone, tap targets of 44 px and 16 px field text;
 - opening the address again restores the state; the Tutorial tab has its sections, typeset;
 - the built file holds none of the three refused letter sequences.
 
-On the build of 29 Nov (with the chainmail's lines): 89 ok, 0 FAIL, 0 skip in 207 s.
+On the build of 29 Nov (with the chainmail's and the play's lines): 91 ok, 0 FAIL, 0 skip in 232 s.
 
 `node dev/solid/perf.mjs`: script time of a slider frame in headless Chrome on the Intel, at device scale 2: 12 to
 16 ms, of which the solid 1.4 ms, the print's bake 3 to 9 ms, the Pattern pane 2 to 6 ms.

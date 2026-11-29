@@ -562,3 +562,77 @@ test('numbers as the cards write them', () => {
   assert.equal(S.twistText(-0.0004), '+0.000');
   assert.equal(S.twistText(0), '+0.000');
 });
+
+// ---- the Twist taken round (turnTwist): his ask of Sun 29 Nov 2026, a button that plays the twist in a loop ----
+const close = (a, b, tol = 1e-9) => Math.abs(a - b) <= tol;
+const samePoint = (p, q, tol = 1e-8) => p.length === q.length && p.every((x, i) => Math.abs(x - q[i]) <= tol * Math.max(1, Math.abs(x)));
+const wrap1 = (x) => x - Math.round(x);
+
+test('turnTwist inside the range is withNumbers; past +1/2 the Twist comes in again at -1/2, and the other way', () => {
+  for (const sig of ['3333', '2345', '2223', '2222']) {
+    const st = S.withNumbers(S.stateFor(sig), { tw: 0.2 });
+    const a = S.turnTwist(st, 0.1), b = S.withNumbers(st, { tw: 0.3 });
+    assert.ok(close(a.tw, b.tw, 1e-12) && close(a.L, b.L, 0));
+    S.cardsOf(a).forEach((c, i) => { const d = S.cardsOf(b)[i]; assert.ok(c.key === d.key && close(c.L, d.L, 1e-12) && close(c.tw, d.tw, 1e-12), `${sig} ${c.key}`); });
+    assert.equal(S.turnTwist(st, 0), st);
+    const over = S.turnTwist(st, 0.4);                       // 0.2 + 0.4 = 0.6: comes in at -0.4
+    assert.ok(close(over.tw, -0.4, 1e-12), `${sig}: ${over.tw}`);
+    const under = S.turnTwist(S.withNumbers(st, { tw: -0.45 }), -0.1);        // -0.55: comes in at +0.45
+    assert.ok(close(under.tw, 0.45, 1e-12), `${sig}: ${under.tw}`);
+    assert.equal(S.keyOf(over), S.keyOf(st));
+    assert.deepEqual(over.perm, st.perm);
+  }
+});
+
+test('at the end of the range nothing but the cut\'s own number changes: the same three loops, lines and numbers on both sides of the wrap', () => {
+  for (const sig of ['3333', '2345', '2223', '2222', '2346']) for (const from of [0.31, -0.12]) {
+    let st = S.withNumbers(S.stateFor(sig), { tw: from });
+    // also from a state reached by a flip (a carried triangle), and with another Length
+    for (const prep of [(x) => x, (x) => S.activate(x, '02|13').state, (x) => S.withNumbers(x, { L: x.L * 1.3 })]) {
+      const base = prep(st), plus = S.withNumbers(base, { tw: 0.5 }), minus = S.turnTwist(plus, 1e-13);
+      assert.ok(close(plus.tw, 0.5, 0) && close(minus.tw, -0.5, 1e-12), `${sig}: ${plus.tw} -> ${minus.tw}`);
+      const A = S.cardsOf(plus), B = S.cardsOf(minus);
+      A.forEach((a, i) => {
+        const b = B[i];
+        assert.equal(a.key, b.key);
+        assert.equal(a.active, b.active);
+        assert.ok(close(a.L, b.L, 1e-9 * Math.max(1, a.L)), `${sig} ${a.key}: Length ${a.L} -> ${b.L}`);
+        if (a.active) assert.ok(close(a.tw, 0.5) && close(b.tw, -0.5, 1e-9));
+        else assert.ok(close(a.tw, b.tw, 1e-9), `${sig} ${a.key}: Twist ${a.tw} -> ${b.tw}`);
+        // the lines drawn: the seals are the same arcs (the cut's far seal one turn of the cut on: the same arc of the pattern)
+        if (!a.active) a.seals.forEach((seal, n) => seal.forEach((p, e) => assert.ok(samePoint(p, b.seals[n][e]), `${sig} ${a.key}: seal ${n} end ${e}`)));
+        else a.seals[0].forEach((p, e) => assert.ok(samePoint(p, b.seals[0][e]), `${sig}: the cut's own first seal`));
+      });
+    }
+  }
+});
+
+test('a whole turn of a Twist, in small steps, returns the state it started from: the same numbers on all three cards', () => {
+  for (const sig of ['3333', '2345', '2223', '2222']) for (const start of [0, 0.17, -0.33]) for (const dir of [1, -1]) {
+    const st0 = S.withNumbers(S.stateFor(sig), { tw: start });
+    let st = st0, seen = 0, least = Infinity, most = -Infinity;
+    const lengths = S.cardsOf(st0).map((c) => c.L);
+    for (let i = 0; i < 250; i++) {
+      const before = S.cardsOf(st), prev = st.tw;
+      st = S.turnTwist(st, dir * 0.004);
+      const after = S.cardsOf(st);
+      if (Math.abs(st.tw - prev) > 0.5) seen++;                                // the wrap
+      least = Math.min(least, st.tw); most = Math.max(most, st.tw);
+      // every card's Length moves continuously; a Twist continuously up to its sign (a loop gives way to its twin) and whole turns
+      after.forEach((c, k) => {
+        assert.ok(Math.abs(c.L - before[k].L) < 0.2 * Math.max(1, c.L), `${sig}: ${c.key} Length ${before[k].L} -> ${c.L} at Twist ${st.tw}`);
+        const d = Math.min(Math.abs(wrap1(c.tw - before[k].tw)), Math.abs(wrap1(c.tw + before[k].tw)));
+        assert.ok(d < 0.05, `${sig}: ${c.key} Twist ${before[k].tw} -> ${c.tw} at Twist ${st.tw}`);
+      });
+    }
+    assert.equal(seen, 1, `${sig} from ${start}: one wrap in a whole turn`);
+    assert.ok(least >= -0.5 && most <= 0.5);
+    assert.ok(close(wrap1(st.tw - st0.tw), 0, 1e-9), `${sig}: back at Twist ${st0.tw} (${st.tw})`);
+    const end = S.cardsOf(st);
+    end.forEach((c, k) => {
+      assert.ok(close(c.L, lengths[k], 1e-7 * Math.max(1, c.L)), `${sig} from ${start}: ${c.key} Length ${lengths[k]} came back as ${c.L}`);
+      const t0 = S.cardsOf(st0)[k].tw;
+      assert.ok(Math.min(Math.abs(wrap1(c.tw - t0)), Math.abs(wrap1(c.tw + t0))) < 1e-7, `${sig} from ${start}: ${c.key} Twist ${t0} came back as ${c.tw}`);
+    });
+  }
+});

@@ -267,7 +267,7 @@
 
 .pq-srow {
   display: grid;
-  grid-template-columns: 54px minmax(0, 1fr) 86px;
+  grid-template-columns: 66px minmax(0, 1fr) 86px;
   align-items: center;
   gap: 8px;
   min-height: 44px;
@@ -285,6 +285,62 @@
   font-weight: 500;
   color: var(--faint);
   white-space: nowrap;
+}
+/* the Twist's play button (his ask, Sun 29 Nov 2026): the row's own name and a small round mark, a triangle that
+   turns into two bars while that Twist plays; in the card's own colour then */
+.pq-play {
+  -webkit-appearance: none;
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.pq-play:focus-visible { outline: 2px solid var(--part-col); outline-offset: 1px; }
+.pq-play-ico {
+  flex: none;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--hairline);
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ground);
+  color: var(--muted);
+}
+.pq-play-ico::before {
+  content: '';
+  width: 8px;
+  height: 10px;
+  margin-left: 2px;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.pq-play:hover .pq-play-ico { border-color: var(--part-col); color: var(--part-col); }
+.pq-play[aria-pressed="true"] .pq-play-ico { background: var(--part-col); border-color: var(--part-col); color: #fff; }
+.pq-play[aria-pressed="true"] .pq-play-ico::before {
+  width: 8px;
+  height: 9px;
+  margin-left: 0;
+  clip-path: none;
+  background: linear-gradient(to right, currentColor 0 36%, transparent 36% 64%, currentColor 64% 100%);
 }
 .pq-swrap {
   position: relative;
@@ -476,7 +532,7 @@
 
 /* ---- a narrower desk ---- */
 @media (max-width: 1100px) {
-  .pq-srow { grid-template-columns: 50px minmax(0, 1fr) 82px; gap: 6px; }
+  .pq-srow { grid-template-columns: 64px minmax(0, 1fr) 82px; gap: 6px; }
   .pq-card { padding: 2px 10px 6px; }
   .pq-card-id { font-size: 14px; gap: 6px; }
 }
@@ -512,7 +568,7 @@
   #surf-wrap .labels { font-size: 12px; }
   .pq-key { min-height: 0; font-size: 12px; gap: 2px 10px; }
   .pq-cards { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  .pq-srow { grid-template-columns: 54px minmax(0, 1fr) 86px; gap: 8px; }
+  .pq-srow { grid-template-columns: 66px minmax(0, 1fr) 86px; gap: 8px; }
   .pq-card { padding: 0 12px 4px; }
   .pq-table { font-size: 13px; }
   .pq-table th, .pq-table td { padding-right: 10px; }
