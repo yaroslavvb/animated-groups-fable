@@ -555,3 +555,125 @@ test('Voronoi Chainmail centerPt, identical quick/settled collars (33 pts), and 
     assert.ok(maxCenterStep < 0.25, `${sig} maxCenterStep=${maxCenterStep.toFixed(5)} < 0.25`);
   }
 });
+
+test('14. Voronoi chainmail interlink: Hopf-linked crossings, continuity, and warm quick speed across all 7 signatures', () => {
+  const sol = SOLUTIONS.find((s) => s.id === 'voronoi-chainmail');
+  assert.equal(sol?.supportsInterlinkToggle, true);
+  for (const s of SOLUTIONS) {
+    if (s.id !== 'voronoi-chainmail') assert.equal(s.supportsInterlinkToggle, false);
+  }
+
+  const sigOrders = {
+    '2222': [2, 2, 2, 2],
+    '3333': [3, 3, 3, 3],
+    '3332': [3, 3, 3, 2],
+    '2223': [2, 2, 2, 3],
+    '2233': [2, 2, 3, 3],
+    '2345': [2, 3, 4, 5],
+    '4444': [4, 4, 4, 4],
+  };
+
+  const to2D = (pt, kind) => (kind === 'E' ? [pt[0], pt[1]] : [pt[0] / (1 + pt[2]), pt[1] / (1 + pt[2])]);
+  const segInt = (a, b, c, d) => {
+    const dx1 = b[0] - a[0], dy1 = b[1] - a[1];
+    const dx2 = d[0] - c[0], dy2 = d[1] - c[1];
+    const den = dx1 * dy2 - dy1 * dx2;
+    if (Math.abs(den) < 1e-12) return null;
+    const s = ((c[0] - a[0]) * dy2 - (c[1] - a[1]) * dx2) / den;
+    const t = ((c[0] - a[0]) * dy1 - (c[1] - a[1]) * dx1) / den;
+    return s >= 0 && s <= 1 && t >= 0 && t <= 1 ? { s, t } : null;
+  };
+
+  const verifyTopology = (sig, tw, collarOverlap) => {
+    let ws = createWeaveState(sigOrders[sig]);
+    const key = getWeaveCards(ws)[0].key;
+    ws = applyWeaveInput(ws, key, { tw }).wState;
+    const tiles = getWeaveTiles(ws);
+    const scene = buildWeaveScene('voronoi-chainmail', ws, tiles, { interlink: true, collarOverlap });
+
+    assert.equal(scene.mode, 'z-sorted', `${sig} tw=${tw} mode`);
+    assert.equal(scene.metrics.interlinked, true, `${sig} tw=${tw} interlinked`);
+    assert.ok(scene.metrics.minClearanceZ >= 0.35, `${sig} tw=${tw} ovl=${collarOverlap} minClearanceZ=${scene.metrics.minClearanceZ}`);
+    assert.equal(scene.metrics.sameLayerConflicts, 0, `${sig} tw=${tw} ovl=${collarOverlap} sameLayerConflicts`);
+    assert.equal(scene.metrics.escherCycles, 0, `${sig} tw=${tw} ovl=${collarOverlap} escherCycles`);
+
+    const skel = scene.ribbons.find((r) => r.familyKind === 'skeleton');
+    assert.ok(skel && Math.abs(skel.zs[0] + 1.2) < 1e-5, `${sig} skeleton at z=-1.2`);
+
+    const cones = scene.ribbons.filter((r) => r.familyKind === 'cone');
+    assert.ok(cones.length > 0 && cones.every((r) => r.closed && r.layerIndex === 0 && r.centerPt));
+
+    const rMax = scene.kind === 'E' ? 3.8 : 0.85;
+    const pts2d = cones.map((r) => r.pts.map((p) => to2D(p, scene.kind)));
+    const boxes = pts2d.map((arr) => {
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const [x, y] of arr) {
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+      }
+      return [minX, maxX, minY, maxY];
+    });
+
+    let crossingPairs = 0;
+    for (let i = 0; i < cones.length; i++) {
+      const bi = boxes[i];
+      for (let j = i + 1; j < cones.length; j++) {
+        const bj = boxes[j];
+        if (bi[1] < bj[0] || bj[1] < bi[0] || bi[3] < bj[2] || bj[3] < bi[2]) continue;
+        const hits = [];
+        for (let a = 0; a < pts2d[i].length - 1; a++) {
+          for (let b = 0; b < pts2d[j].length - 1; b++) {
+            const hit = segInt(pts2d[i][a], pts2d[i][a + 1], pts2d[j][b], pts2d[j][b + 1]);
+            if (!hit) continue;
+            const x = pts2d[i][a][0] + hit.s * (pts2d[i][a + 1][0] - pts2d[i][a][0]);
+            const y = pts2d[i][a][1] + hit.s * (pts2d[i][a + 1][1] - pts2d[i][a][1]);
+            const zi = cones[i].zs[a] + hit.s * (cones[i].zs[a + 1] - cones[i].zs[a]);
+            const zj = cones[j].zs[b] + hit.t * (cones[j].zs[b + 1] - cones[j].zs[b]);
+            hits.push({ dz: zi - zj, r: Math.hypot(x, y) });
+          }
+        }
+        if (hits.length > 0 && hits.every((h) => h.r <= rMax)) {
+          crossingPairs++;
+          assert.equal(hits.length, 2, `${sig} tw=${tw} pair (${i},${j}) hits=${hits.length}`);
+          assert.ok(hits[0].dz * hits[1].dz < 0, `${sig} tw=${tw} pair (${i},${j}) unlinked dz=(${hits[0].dz.toFixed(3)}, ${hits[1].dz.toFixed(3)})`);
+        }
+      }
+    }
+    assert.ok(crossingPairs > 0, `${sig} tw=${tw} must have Hopf-linked crossing pairs`);
+  };
+
+  for (const sig of Object.keys(sigOrders)) {
+    verifyTopology(sig, 0, 1.08);
+    verifyTopology(sig, 0.25, 1.08);
+
+    const buildAt = (tw) => {
+      let ws = createWeaveState(sigOrders[sig]);
+      ws = applyWeaveInput(ws, getWeaveCards(ws)[0].key, { tw }).wState;
+      return buildWeaveScene('voronoi-chainmail', ws, getWeaveTiles(ws), { interlink: true });
+    };
+    const kind = sig === '2222' ? 'E' : 'H';
+    const jump0 = measureSceneJump(buildAt(-0.002), buildAt(0.002), kind);
+    const jumpSeam = measureSceneJump(buildAt(0.498), buildAt(-0.498), kind);
+    assert.ok(jump0 < 0.06, `${sig} tw=-0.002->0.002 jump=${jump0.toFixed(5)} < 0.06`);
+    assert.ok(jumpSeam < 0.06, `${sig} tw=0.498->-0.498 jump=${jumpSeam.toFixed(5)} < 0.06`);
+  }
+
+  for (const sig of ['2222', '3332']) {
+    verifyTopology(sig, 0, 1.25);
+    verifyTopology(sig, 0.25, 1.25);
+  }
+
+  for (const sig of ['3332', '2222']) {
+    const ws = createWeaveState(sigOrders[sig]);
+    const tiles = getWeaveTiles(ws);
+    const opts = { interlink: true, skipDiagnostics: true, tilesCenteredAtCamera: true };
+    buildWeaveScene('voronoi-chainmail', ws, tiles, opts);
+    const t0 = performance.now();
+    for (let i = 0; i < 10; i++) {
+      buildWeaveScene('voronoi-chainmail', ws, tiles, opts);
+    }
+    const avgMs = (performance.now() - t0) / 10;
+    assert.ok(avgMs < 15, `${sig} warm interlink quick avg=${avgMs.toFixed(3)} ms < 15 ms`);
+  }
+});
+

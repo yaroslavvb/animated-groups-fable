@@ -170,6 +170,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     kagomeOffset: 0.075,
     fanCutoff: 1.0,
     collarOverlap: 1.08,
+    interlink: false,
     palette: 'parchment',
   };
 
@@ -373,6 +374,8 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
         }
         const bindP = getP('bind', 'a_showBinder');
         if (bindP !== null) opts.showBinder = bindP !== '0' && bindP !== 'false';
+        const ilP = getP('il', 'a_interlink');
+        if (ilP !== null) opts.interlink = ilP === '1' || ilP === 'true';
         const pal = getP('pal', 'a_palette');
         if (pal && PALETTES[pal]) opts.palette = pal;
 
@@ -1098,7 +1101,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     return ctrlObj;
   };
 
-  const makeToggleCtrl = (key, label, invalidatesScene = false) => {
+  const makeToggleCtrl = (key, label, invalidatesScene = false, onToggle = null) => {
     const btn = el('button', {
       class: 'pqw-toggle',
       type: 'button',
@@ -1108,6 +1111,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
         opts[key] = !opts[key];
         btn.setAttribute('aria-checked', opts[key] ? 'true' : 'false');
         if (invalidatesScene) invalidateSceneCache();
+        if (onToggle) onToggle(opts[key]);
         scheduleHash();
         scheduleRender('manual');
       },
@@ -1156,6 +1160,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
   const shadowCtrl = makeSliderCtrl('shadowStrength', 'Shadow & Depth', 0, 1, 0.05, (v) => Number(v).toFixed(2), false);
   const tiltCtrl = makeSliderCtrl('tiltDeg', '3D Tilt Angle (0°–55°)', 0, 55, 1, (v) => `${Math.round(v)}°`, false);
 
+  const interlinkCtrl = makeToggleCtrl('interlink', 'Interlink', true, () => refreshUI(null));
   const binderCtrl = makeToggleCtrl('showBinder', 'Top Binder Weave', true);
   const offsetCtrl = makeSliderCtrl('kagomeOffset', 'Kagome Offset δ', 0.02, 0.16, 0.005, (v) => Number(v).toFixed(3), true);
   const cutoffCtrl = makeSliderCtrl('fanCutoff', 'Fan Length Cutoff', 0.75, 1.55, 0.05, (v) => `${Number(v).toFixed(2)}×`, true);
@@ -1193,6 +1198,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     ),
     el('div', { class: 'pqw-ctrl-list' },
       layerOrderRow,
+      interlinkCtrl.row,
       coneOrderRow,
       ribbonWidthCtrl.row,
       shadowCtrl.row,
@@ -1369,6 +1375,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
       opts.kagomeOffset.toFixed(4),
       opts.fanCutoff.toFixed(3),
       opts.collarOverlap.toFixed(3),
+      opts.interlink ? 1 : 0,
     ].join('|');
 
     const camOrigin = getCamOrigin(st, camera.V);
@@ -1391,6 +1398,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
       kagomeOffset: opts.kagomeOffset,
       fanCutoff: opts.fanCutoff,
       collarOverlap: opts.collarOverlap,
+      interlink: opts.interlink,
       lockMarking: useLockMarking(sol),
       extendedTwist: useExt,
       cameraV: camera.V,
@@ -1478,6 +1486,20 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
       return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${bars}</svg>`;
     }
 
+    if (sol.id === 'voronoi-chainmail' && opts.interlink) {
+      const waves = [0, 1, 2, 3].map((idx) => {
+        const phase = (idx * Math.PI) / 2;
+        const pts = [];
+        for (let i = 0; i <= 28; i++) {
+          const x = 14 + (i / 28) * (W - 28);
+          const y = 31 - 16 * Math.sin((i / 28) * 2 * Math.PI + phase);
+          pts.push(`${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`);
+        }
+        return `<path d="${pts.join(' ')}" fill="none" stroke="${cones[idx]}" stroke-width="2.6" stroke-linecap="round"/>`;
+      }).join('');
+      return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${waves}</svg>`;
+    }
+
     const tierYs = [51, 38, 25, 12];
     const bars = opts.coneOrder.map((coneIdx, rank) => {
       const y = tierYs[rank];
@@ -1508,6 +1530,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
       opts.layerOrder.join(','),
       opts.coneOrder.join(','),
       opts.showBinder ? 1 : 0,
+      opts.interlink ? 1 : 0,
     ].join('|');
 
     if (diagKey === lastDiagKey) return;
@@ -1579,7 +1602,12 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
 
     const isConeMode = sol.id === 'voronoi-chainmail';
     layerOrderRow.hidden = !sol.supportsLayerOrder || isConeMode;
+    interlinkCtrl.row.hidden = !sol.supportsInterlinkToggle;
+    interlinkCtrl.sync(opts.interlink);
     coneOrderRow.hidden = !sol.supportsLayerOrder || !isConeMode;
+    const coneOrderLocked = isConeMode && opts.interlink;
+    coneOrderSelect.disabled = coneOrderLocked;
+    coneOrderRow.dataset.disabled = coneOrderLocked ? 'true' : 'false';
     binderCtrl.row.hidden = !sol.supportsBinderToggle;
     offsetCtrl.row.hidden = !sol.supportsOffset;
     cutoffCtrl.row.hidden = !sol.supportsCutoff;
@@ -1671,7 +1699,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
 
   // ---- Core Render & Settle Pipeline ----
   function ensureCanvasDpr(interactive) {
-    const targetDpr = (interactive && solutionId !== 'voronoi-chainmail') ? Math.min(dpr, 1.0) : dpr;
+    const targetDpr = (interactive && !(solutionId === 'voronoi-chainmail' && !opts.interlink)) ? Math.min(dpr, 1.0) : dpr;
     const targetW = Math.round(cssW * targetDpr);
     const targetH = Math.round(cssH * targetDpr);
     if (targetDpr !== activeCanvasDpr || canvas.width !== targetW || canvas.height !== targetH) {
@@ -1811,6 +1839,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     if (Math.abs(opts.shadowStrength - 0.55) > 0.005) params.set('sh', opts.shadowStrength.toFixed(2));
     if (Math.abs(opts.tiltDeg) > 0.1) params.set('tilt', String(Math.round(opts.tiltDeg)));
     if (!opts.showBinder) params.set('bind', '0');
+    if (opts.interlink) params.set('il', '1');
     if (Math.abs(opts.kagomeOffset - 0.075) > 0.0005) params.set('off', opts.kagomeOffset.toFixed(3));
     if (Math.abs(opts.fanCutoff - 1.0) > 0.005) params.set('cut', opts.fanCutoff.toFixed(2));
     if (Math.abs(opts.collarOverlap - 1.08) > 0.005) params.set('ovl', opts.collarOverlap.toFixed(2));
