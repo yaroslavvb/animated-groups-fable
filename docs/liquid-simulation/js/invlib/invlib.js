@@ -1,0 +1,25 @@
+// external exports 
+
+export {  
+  splaneToString,
+  SPLANE_PLANE,
+  SPLANE_SPHERE,
+  iSplane,
+  iPlane,
+  iSphere,
+  iPoint,
+  iDrawSplane, 
+  normalize, 
+  dot, 
+  mul, 
+  abs,
+  sin,
+  cos,
+  sqrt,
+  PI,
+  getParam,
+  isDefined, 
+  TORADIANS,
+  EventProcessor, 
+  iReflectU4,
+} from './Modules.js';
