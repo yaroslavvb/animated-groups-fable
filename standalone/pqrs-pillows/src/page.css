@@ -611,6 +611,8 @@
   display: none;
 }
 .pq-key[hidden] { display: none; }
+/* the "interlinked" box in the chainmail's key */
+.pq-key .pq-check-key { position: static; margin: 0 4px 0 0; padding: 0; flex: none; }
 #chain-key .pq-key-how { white-space: normal; }
 .pq-kcone {
   display: inline-block;

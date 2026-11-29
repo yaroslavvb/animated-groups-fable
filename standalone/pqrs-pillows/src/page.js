@@ -35,7 +35,7 @@ const now = () => (window.performance ? window.performance.now() : Date.now());
 
 // ---- the one state, the one ui -------------------------------------------------------------------------------------
 let state = null;
-const ui = { j: DEFAULT_UI.j, jp: 0, az: DEFAULT_UI.az, el: DEFAULT_UI.el, chain: false };      // jp: the partition the journey parts along (0..2); chain: the "Voronoi chainmail" box
+const ui = { j: DEFAULT_UI.j, jp: 0, az: DEFAULT_UI.az, el: DEFAULT_UI.el, chain: false, link: false };      // jp: the partition the journey parts along (0..2); chain: the "Voronoi chainmail" box
 let tab = 'play';
 
 const glue = createPatternGlue($('pattern'), { tip: $('tip') });
@@ -135,7 +135,7 @@ function bakePrint(size) {
 function drawSurfaceFrame({ dragging = false, bake = null } = {}) {
   // With the "Voronoi chainmail" box ticked the solid carries no print: plain paper, and the chainmail's four rings
   // in place of the partitions' lines (surface-model's frame(…, { chain })). Nothing is baked then.
-  const S = surface, st = S.sm.state, tA = now(), chain = ui.chain, fr = S.sm.frame(clamp(ui.j, 0, 2), ui.jp, { chain });
+  const S = surface, st = S.sm.state, tA = now(), chain = ui.chain, fr = S.sm.frame(clamp(ui.j, 0, 2), ui.jp, { chain, link: ui.link });
   let baked = false;
   if (S.print && bake && !chain) {
     // a bake is a few ms here: under a drag every frame gets a small one; where a bake is slow they are spaced out
@@ -255,6 +255,7 @@ function fillTable() {
     const el = $(`key-cone-${f}`), text = featureLabel(state, f);
     if (el && el.textContent !== text) el.textContent = text;
   }
+  fillChainKey();
   fillNote();
 }
 /** The one line under the table: what the solid is, and what it is doing now (flat; a loop that left its edges). */
@@ -276,7 +277,7 @@ function fillNote() {
 
 // ---- the address ---------------------------------------------------------------------------------------------------
 let hashTimer = 0, lastHash = null;
-const hashNow = () => toHash(state, surface.userView ? ui : { j: ui.j, jp: ui.jp, chain: ui.chain });
+const hashNow = () => toHash(state, surface.userView ? ui : { j: ui.j, jp: ui.jp, chain: ui.chain, link: ui.link });
 function writeHash() {
   clearTimeout(hashTimer);
   hashTimer = 0;
@@ -509,13 +510,31 @@ jChips.forEach((b, i) => b.addEventListener('click', () => {
 // chainmail in place of the commas and the partitions' lines (pattern-glue.js setChain), and the solid carries the
 // same four collars as rings round its cone points, on plain paper (drawSurfaceFrame). Unticked, everything is as it
 // was. It is one more thing a flip does not touch.
-const chainBox = $('chain');
+const chainBox = $('chain'), linkBox = $('link');
+/**
+ * The line of the chainmail's key: what a collar is; interlinked, which collars are linked (those of each pillow of
+ * the loop moved last), and which pillow has no room for it at this Length.
+ */
+function fillChainKey() {
+  const el = $('chain-how');
+  if (!el) return;
+  let text = "collar: the rim of a cone point's Voronoi cell, pushed out to link";
+  const info = ui.chain && ui.link ? glue.chainInfo : null;
+  if (info && info.linked) {
+    const name = (p) => `${featureLabel(state, p.x)} with ${featureLabel(state, p.y)}`, yes = info.linked.filter((p) => p.ok), no = info.linked.filter((p) => !p.ok);
+    text = yes.length ? `linked: ${yes.map(name).join(', ')} (the two pillows of the loop moved last; a Twist slides one over the other)` : 'linked: none';
+    if (no.length) text += `; ${no.map(name).join(', ')}: no room at this Length`;
+  }
+  if (el.textContent !== text) el.textContent = text;
+}
 /** The box's state everywhere but the Surface's frame: ui, the box, the Pattern pane, the keys, the solid's paper. */
-function applyChain(on) {
+function applyChain(on, link = ui.link) {
   ui.chain = !!on;
+  ui.link = !!link;
   if (chainBox) chainBox.checked = ui.chain;
-  $('play').dataset.print = ui.chain ? 'chain' : 'commas';
-  glue.setChain(ui.chain);
+  if (linkBox) linkBox.checked = ui.link;
+  $('play').dataset.print = ui.chain ? (ui.link ? 'linked' : 'chain') : 'commas';
+  glue.setChain(ui.chain, { link: ui.link });
   $('pat-key').hidden = ui.chain;
   $('chain-key').hidden = !ui.chain;
   if (surface.on && typeof surface.pane.setPaper === 'function') { try { surface.pane.setPaper(ui.chain ? 'chain' : null); } catch (err) { /* the paper stays */ } }
@@ -530,6 +549,22 @@ function setChain(on) {
   writeHash();
 }
 if (chainBox) chainBox.addEventListener('change', () => setChain(chainBox.checked));
+/**
+ * INTERLINKED (his question, Sun 29 Nov 2026: "Is it possible to make the chainmail interlinked and have the twists
+ * proceed without breaking the chain?"). Not all of it: after a whole turn of a Twist every copy on one side of the
+ * loop has slid by a whole period along it against the copies on the other side, so two collars on opposite sides
+ * that were linked would have to stretch without end. What can stay linked for ever are the two collars of each
+ * PILLOW of the loop that is twisted: chainmail.js links those (of the engine's cut: the loop whose slider moved
+ * last), and the Twist slides the two pillows' collars over one another.
+ */
+function setLink(on) {
+  if (!!on === ui.link) return;
+  applyChain(ui.chain, !!on);
+  if (surface.on && surface.started && ui.chain) { try { drawSurfaceFrame({ bake: null }); } catch (err) { surfaceFailed(err); } }
+  fillChainKey();
+  writeHash();
+}
+if (linkBox) linkBox.addEventListener('change', () => setLink(linkBox.checked));
 
 // ---- tabs ----------------------------------------------------------------------------------------------------------
 function showTab(next) {
@@ -592,7 +627,7 @@ function openAddress(raw, { initial = false } = {}) {
   if (surface.on && (viewed || !initial)) { try { surface.pane.setView({ az: ui.az, el: ui.el }); } catch (err) { /* the view stays */ } }
   journey.set(ui.j / 2);
   syncJourney();
-  applyChain(!!u.chain);
+  applyChain(!!u.chain, !!u.link);
   sigIn.value = PRESETS.includes(got.state.k) ? '' : got.state.k;
   lastHash = null;
   apply(got.state, { cold: true });
@@ -653,6 +688,7 @@ window.__pqrs = {
   journey: (j, part) => { if (part === 0 || part === 1 || part === 2) { ui.jp = part; syncJourney(); } setJourney(j); if (surface.on && state) showSurface(state, { journey: true }); return ui.j; },
   tab: (t) => { showTab(t); return tab; },
   chain: (on) => { if (on !== undefined) setChain(!!on); return ui.chain; },
+  link: (on) => { if (on !== undefined) setLink(!!on); return ui.link; },
   play: (key) => { if (key === null) stopPlay(); else if (key !== undefined) togglePlay(key); return play ? play.key : null; },
   turn: (step) => { apply(turnTwist(state, Number(step) || 0), { now: true, moved: keyOf(state) }); return window.__pqrs.state(); },
   chainInfo: () => glue.chainInfo,

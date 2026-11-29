@@ -103,7 +103,7 @@ export function createPatternGlue(canvas, opts = {}) {
   // shows the commas exactly as they were. The collars are those of `shownState`, the state the pane last DREW (after
   // a flip that is still the old cut's: nothing is redrawn here either), laid by the pane's own view, which is read
   // every frame while the box is ticked (the pane has no word for "the view moved").
-  let chainOn = false, chainCanvas = null, layer = null, chain = null, chainOf = null, shownState = null, drawnKey = '', poll = 0, chainError = null;
+  let chainOn = false, chainLink = false, chainCanvas = null, layer = null, chain = null, chainOf = null, shownState = null, drawnKey = '', poll = 0, chainError = null;
   /** The pane's own layout, read off the pane: where the middle of the view is on the canvas, and a unit in css px. */
   function paneLayout(view) {
     const M = mul(view.V, view.base);
@@ -124,10 +124,10 @@ export function createPatternGlue(canvas, opts = {}) {
     try { L = paneLayout(view); } catch (err) { return false; }
     if (!(L.R > 0) || !Number.isFinite(L.cx) || !Number.isFinite(L.cy)) return false;
     const dark = isDark(), rect = chainCanvas.getBoundingClientRect();
-    const key = view.V.map((x) => x.toFixed(9)).join(',') + '|' + [L.cx, L.cy, L.R, Math.round(rect.width), Math.round(rect.height), dark ? 1 : 0, window.devicePixelRatio || 1].join(',');
+    const key = view.V.map((x) => x.toFixed(9)).join(',') + '|' + [L.cx, L.cy, L.R, Math.round(rect.width), Math.round(rect.height), dark ? 1 : 0, chainLink ? 1 : 0, window.devicePixelRatio || 1].join(',');
     if (!force && key === drawnKey && chainOf === shownState) return false;
     try {
-      if (chainOf !== shownState || !chain) { chain = chainmailOf(shownState); chainOf = shownState; }
+      if (chainOf !== shownState || !chain || !!chain.link !== chainLink) { chain = chainmailOf(shownState, { link: chainLink }); chainOf = shownState; }
       layer.draw({ kind, chain, V: view.V, cx: L.cx, cy: L.cy, R: L.R, dark });
       chainError = null;
     } catch (err) {
@@ -139,9 +139,13 @@ export function createPatternGlue(canvas, opts = {}) {
     return true;
   }
   const tick = () => { poll = requestAnimationFrame(tick); drawChain(); };
-  /** The box: on, the chainmail lies over the pane's print; off, the pane is as it was. */
-  function setChain(on) {
+  /**
+   * The box: on, the chainmail lies over the pane's print; off, the pane is as it was. link: INTERLINKED, the two
+   * collars of each pillow of the cut linked (chainmail.js).
+   */
+  function setChain(on, { link = chainLink } = {}) {
     on = !!on;
+    if (!!link !== chainLink) { chainLink = !!link; chain = null; drawnKey = ''; if (on && on === chainOn) drawChain(true); }
     if (on === chainOn) return;
     chainOn = on;
     if (on) {
@@ -222,7 +226,7 @@ export function createPatternGlue(canvas, opts = {}) {
         return { f, x: xy[0], y: xy[1], ...best };
       });
     },
-    get chainInfo() { return { on: chainOn, error: chainError, stats: layer ? { ...layer.stats } : null, exact: chain ? chain.cones.map((c) => !!(c && c.exact)) : null }; },
+    get chainInfo() { return { on: chainOn, link: chainLink, linked: chain && chain.link ? chain.link.pairs.map((p) => ({ x: p.x, y: p.y, ok: p.ok, free: p.free })) : null, error: chainError, stats: layer ? { ...layer.stats } : null, exact: chain ? chain.cones.map((c) => !!(c && c.exact)) : null }; },
     pattern,
     get model() { return model; },
     get kind() { return kind; },

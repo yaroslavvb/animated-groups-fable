@@ -25,6 +25,10 @@
 //                points lie where the pane has them (also after the pattern is slid), the address says print=chain and
 //                opens ticked; unticked, both panes are as they were, pixel for pixel
 //   chain switch the same "switch" lines with the box ticked: a flip changes nothing in the chainmail either
+//   interlinked  the chainmail's "interlinked" box (his question of Sun 29 Nov 2026): ticked, the two collars of each
+//                pillow of the cut are linked (P with Q, R with S on 3333's opening cut); a Twist played right round
+//                never undoes a link; another card's slider pressed changes nothing, and once it moves the links are
+//                that card's pillows'; the address says print=linked
 //   play         a Twist's play button (his ask of Sun 29 Nov 2026): pressed on a card that is not the cut, that card's
 //                Twist rises and both panes move; it goes round (past +1/2 it comes in at -1/2) and the other cards'
 //                Lengths never jump; one plays at a time; the same button, or a slider grabbed, stops it
@@ -79,7 +83,7 @@ const SEL = {
   tableRows: '#pillows-body tr', tableNote: '#pillows-note',
   cardSwatch: '.pq-swatch', cardsBox: '#cards', journeyBox: '#journey', journeyChips: '.pq-jchip',
   tapTargets: 'button.chip[data-sig], .tab2, #j-left, #j-right, .pq-jchip, .pq-check, .pq-play',
-  chainBox: '#chain', chainLabel: 'label.pq-check', playBtn: 'button.pq-play',
+  chainBox: '#chain', chainLabel: 'label.pq-check:not(.pq-check-key)', playBtn: 'button.pq-play', linkBox: '#link', linkLabel: 'label.pq-check-key',
 };
 // PQRS weaves' four cone colours (P, Q, R, S), as the chainmail draws its cone points
 const CONE_RGB = [[0, 114, 178], [213, 94, 0], [0, 158, 115], [136, 46, 114]];
@@ -641,6 +645,57 @@ async function runViewport(vp) {
     }
     // back to the commas for what follows
     if (await box.isChecked()) await press();
+  }
+
+  // ---- the chainmail interlinked: the two collars of each pillow of the cut, for ever (his question of Sun 29 Nov 2026)
+  if (!gotCards || !(await has(SEL.linkBox)) || !(await has(SEL.playBtn))) say('skip', where, 'interlinked', `no cards, no ${SEL.linkBox} or no ${SEL.playBtn}`);
+  else {
+    if (chipSigs.includes('3333')) await pressChip('3333');
+    await settle(1200);
+    const chainLabel = F.locator(SEL.chainLabel).first(), linkLabel = F.locator(SEL.linkLabel).first();
+    const info = () => F.evaluate(() => (window.__pqrs && window.__pqrs.chainInfo ? window.__pqrs.chainInfo() : null));
+    const names = (inf) => (inf && inf.linked ? inf.linked.map((p) => `${'PQRS'[p.x]}${'PQRS'[p.y]}${p.ok ? '' : '!'}`).join(' ') : 'none');
+    await chainLabel.scrollIntoViewIfNeeded(); await chainLabel.click(); await page.mouse.move(2, 2); await settle(800);
+    const plain = await shot(SEL.patternPane, 'link-0-plain'), plainSurf = (await has(SEL.surfacePane)) ? await shot(SEL.surfacePane, 'link-0-plain-surface') : null;
+    await linkLabel.scrollIntoViewIfNeeded(); await linkLabel.click(); await page.mouse.move(2, 2); await settle(900);
+    const ticked = await F.locator(SEL.linkBox).first().isChecked(), linked = await shot(SEL.patternPane, 'link-1-linked'), linkedSurf = plainSurf ? await shot(SEL.surfacePane, 'link-1-linked-surface') : null;
+    const i0 = await info(), hash1 = await hashNow();
+    // a Twist played right round: at every read both pillows are linked, and the same two
+    const btn = (i) => F.locator(SEL.cards).nth(i).locator(SEL.playBtn).first();
+    await btn(0).scrollIntoViewIfNeeded(); await btn(0).click(); await page.mouse.move(2, 2);
+    const seen = [];
+    let wraps = 0, lastTw = null;
+    for (let i = 0; i < 44; i++) {
+      await page.waitForTimeout(150);
+      const inf = await info(), tw = num((await readCards())[0].values[1]);
+      if (lastTw !== null && tw - lastTw < -0.8) wraps++;
+      lastTw = tw;
+      seen.push(names(inf));
+    }
+    await btn(0).click(); await settle(600);
+    // another card's slider pressed: nothing changes; once its Twist plays, the links are that card's pillows'
+    const before = await shot(SEL.patternPane, 'link-2-before-press');
+    await touchSlider(1, 'length'); await settle(500);
+    const after = await shot(SEL.patternPane, 'link-2-after-press'), i1 = await info();
+    await btn(1).click(); await page.waitForTimeout(900); await btn(1).click(); await settle(600);
+    const i2 = await info();
+    const dLink = changed(plain, linked), dSurf = plainSurf ? changed(plainSurf, linkedSurf) : null, dPress = changed(before, after, 1);
+    const problems = [];
+    if (!ticked) problems.push('a press on "interlinked" did not tick it');
+    if (dLink < 0.05) problems.push(`interlinked, only ${pct(dLink)} of the Pattern pane changed`);
+    if (dSurf !== null && dSurf < 0.003) problems.push(`interlinked, only ${pct(dSurf)} of the Surface pane changed`);
+    if (names(i0) !== 'RS PQ') problems.push(`on 3333's opening cut the linked pairs are "${names(i0)}", not R with S and P with Q`);
+    if (!/(^|[#&])print=linked(&|$)/.test(hash1)) problems.push(`the address does not say print=linked (${hash1})`);
+    const odd = seen.filter((s) => s !== 'RS PQ');
+    if (odd.length) problems.push(`while the Twist played, ${odd.length} of ${seen.length} reads were not "RS PQ" (${[...new Set(odd)].join(' | ')}): a link was undone`);
+    if (wraps < 1) problems.push('the Twist did not come round while it played (6.6 s)');
+    if (dPress > 0) problems.push(`a press on another card's slider changed ${pct(dPress, 4)} of the Pattern pane`);
+    if (names(i1) !== 'RS PQ') problems.push(`after that press the links are "${names(i1)}"`);
+    if (names(i2) !== 'QS PR') problems.push(`after card 2's Twist moved the linked pairs are "${names(i2)}", not Q with S and P with R`);
+    say(problems.length ? 'FAIL' : 'ok', where, 'interlinked', problems.length ? problems.join('; ') : `ticked: ${pct(dLink, 0)} of the Pattern pane and ${dSurf === null ? 'no' : pct(dSurf, 1) + ' of the'} Surface pane change, R with S and P with Q linked; a Twist played for 6.6 s (it came round ${wraps === 1 ? 'once' : wraps + ' times'}): both links there at all ${seen.length} reads; another card's slider pressed: ${pct(dPress, 4)} of the picture changes; after that card's Twist moved: Q with S and P with R; ${hash1}`);
+    // back to the commas for what follows
+    if (await F.locator(SEL.linkBox).first().isChecked()) { await linkLabel.click(); await settle(300); }
+    if (await F.locator(SEL.chainBox).first().isChecked()) { await chainLabel.scrollIntoViewIfNeeded(); await chainLabel.click(); await settle(600); }
   }
 
   // ---- play: a card's Twist round and round (his ask of Sun 29 Nov 2026)

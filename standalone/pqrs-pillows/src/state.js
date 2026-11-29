@@ -336,7 +336,8 @@ export function toHash(state, ui = {}) {
   // the loop the journey parts along (1, 2: the second or third partition), said only where the journey is under way
   if (j !== '0' && ui && (ui.jp === 1 || ui.jp === 2)) parts.push(`jp=${ui.jp}`);
   // the print: the commas (nothing said) or the Voronoi chainmail (the Pattern pane's box)
-  if (ui && ui.chain) parts.push('print=chain');
+  // (print=linked: the chainmail, interlinked)
+  if (ui && ui.chain) parts.push(ui.link ? 'print=linked' : 'print=chain');
   if (ui && Number.isFinite(ui.az) && Number.isFinite(ui.el)) {
     const az = num(wrapDeg(ui.az), 1), el = num(clamp(ui.el, -90, 90), 1);
     if (az !== num(DEFAULT_UI.az, 1) || el !== num(DEFAULT_UI.el, 1)) parts.push(`v=${az}%2C${el}`);
@@ -384,7 +385,8 @@ export function fromHash(text) {
   if (Number.isFinite(jv)) ui.j = clamp(jv, 0, 2);
   const jp = params.get('jp');
   if (jp === '1' || jp === '2') ui.jp = Number(jp);
-  if (params.get('print') === 'chain') ui.chain = true;
+  if (params.get('print') === 'chain' || params.get('print') === 'linked') ui.chain = true;
+  if (params.get('print') === 'linked') ui.link = true;
   if (v.length === 2 && v.every(Number.isFinite)) { ui.az = wrapDeg(v[0]); ui.el = clamp(v[1], -90, 90); }
   return { state: st, ui };
 }

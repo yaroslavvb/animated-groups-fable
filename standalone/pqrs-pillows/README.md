@@ -49,6 +49,12 @@ plays"):
 > the twist controls should have a button which plays the twist in a loop, like was done for the
 > https://spacesheep.dev/@yaroslavvb/pqrs-weaves animation
 
+And the same day, about 12:10, typed in the session (this file's § "The chainmail, interlinked"):
+
+> Is it possible to make the chainmail interlinked and have the twists proceed without breaking the chain? This would
+> certainly require making the individual rings larger. Analyze if it's possible, and if it's possible, proceed and
+> do it.
+
 What started it is Chaim Goodman-Strauss's reply to Two features, two handles, public on the critique page linked
 above: *"So the PQRS orbifold is made of two of these pillows, each with two regular corners and with one joining
 loop."* The page is built from that reply as Yaroslav Bulatov understood it; Chaim Goodman-Strauss has not seen it.
@@ -60,12 +66,13 @@ loop."* The page is built from that reply as Yaroslav Bulatov understood it; Cha
 | Presets `2222 3333 2223 2345 4444` and a text field | four orders, each 2 to 9; 2222 is flat, the rest hyperbolic |
 | Pattern pane | the pattern in the Poincaré disc (the plane for 2222), from Two features, two handles; on it, at all times, every partition's two seals (bold) and its loop (thin) in the partition's colour |
 | The box `Voronoi chainmail` in the Pattern pane's head | ticked: PQRS weaves' Voronoi chainmail in place of the commas and the partitions' lines, in both panes (a collar round every copy of every cone point; on the solid one ring round each); unticked (the page opens so): everything as it was |
+| The box `interlinked` in the chainmail's key | the two collars of each pillow of the loop moved last are linked (larger rings, each under and over its mate); a Twist slides the two pillows' rings over one another and never undoes a link |
 | Surface pane | the solid, a turntable; the pattern's own commas printed on it; the same six seals and three loops; the cone points labelled `P3` … |
 | Three cards `PQ\|RS` blue, `PR\|QS` vermillion, `PS\|QR` purple | Length and Twist of each partition's loop; all three are equals, none is shown as "active". The name of each Twist row is a play button: it runs that Twist round and round |
 | The pillows of each partition, a table | for each partition its two pillows: corners, loop, seal, heights, area; a line that says the solid is exact, when it is flat, and when a loop has left the edges |
 | Journey: Join, Part, a scrubber, three chips | one move from the `surface` to the `open crowns` and back: one press each way; along the loop of the partition its chips choose |
 | Tutorial tab | six short sections with the formulas (`src/tutorial.html`) |
-| Address | `#k=<orders>&m=<marking>&l=<Length>&tw=<Twist>[&tri=…][&j=<journey>[&jp=<loop>]][&print=chain][&v=<az>,<el>]` |
+| Address | `#k=<orders>&m=<marking>&l=<Length>&tw=<Twist>[&tri=…][&j=<journey>[&jp=<loop>]][&print=chain \| linked][&v=<az>,<el>]` |
 
 ## What changed on 27 November, late (his three asks, 22:55)
 
@@ -206,6 +213,46 @@ Interlink, its parchment palette (P `#0072B2`, Q `#D55E00`, R `#009E73`, S `#882
   is baked for the solid meanwhile). Of it the collars are 3 to 5 ms a state (worked out once and shared by the two
   panes: `chainmailOf` keeps the one made for a state), their copies in sight 2 to 5 ms, the drawing 2 to 4 ms.
 
+## The chainmail, interlinked (`src/chainmail.js`, the box `interlinked` in the chainmail's key)
+
+His question of Sun 29 Nov 2026 (above). PQRS weaves had an Interlink mode (every collar Hopf-linked with all its
+neighbours) and took it out again the same day (`0f3009e3`): its links opened and closed as the Twist moved.
+
+**What cannot be** (`src/chainmail.js`, head; `test/chainmail.test.js` "what cannot be"). Let the cut's Twist go round
+once. The orbifold is the one it was, and so is every picture of it; but in the plane every copy on one side of a
+lift of the loop has slid by one whole period of the loop against the copies on its other side: that is what a Twist
+is. Two rings that are linked stay linked for as long as neither is broken, wherever their cone points go. So a ring
+linked with a ring across the loop would, after n turns, be linked with a ring n periods away. On 3333 the copy of R
+that stands 1.76 from P at Twist 0 is 3.40 away after one turn, 5.97 after two, 8.60 after three, and a collar
+reaches 1.1 (1.3 where it is linked; `node dev/solid/probe-apart.mjs`): larger rings buy turns, a ring's reach of 1.3 more for each one, and never the endless loop the play
+button runs. If the picture is to be the same after every turn, a ring must be linked with all the copies along the
+loop or with none. **Nothing can be linked across the loop that is twisted.** And any two of the four cone points are
+parted by one of the three loops, so nothing stays linked under the Twists of all three cards.
+
+**What can.** The copies that do not slide against one another are those of one pillow of the loop. So the two
+collars of each pillow of the cut are linked, for ever:
+
+- toward its mate a collar reaches 1.4 of the half distance instead of 1.08 (the rings are larger there, as he
+  foresaw), the two lie over one another round the middle of the seal, and each goes under and then over its mate
+  (each collar is over at the crossing on its left as it looks to its mate). Round a cone point of order n there are
+  n mates: a tree of linked rings, one tree for each lift of a pillow; on 2222 they are chains;
+- the two pillows are two layers. The pillow of P lies over the other everywhere; a Twist slides one layer over the
+  other, and nothing is undone: `test/chainmail.test.js` goes round the Twist on five orbifolds (the two collars
+  cross twice at every step; two collars of one colour never touch), `tools/check.mjs` plays a Twist in the browser
+  for 6.6 s and reads the links at 44 moments;
+- the cut is the loop whose slider moved last. A press on another card's slider changes nothing (as everywhere on
+  the page); once that slider moves, the links are those of that card's pillows. That is the one moment rings are
+  taken apart, and by the paragraph above it cannot be avoided;
+- **not at every Length.** With a long loop the two cone points of a pillow stand far apart and copies of their own
+  names come between them, and two collars of one colour never touch (an order-2 turn exchanges two such copies:
+  were they to cross, they would be linked across the loop). `freeToLink` tries the Twists round a whole turn and
+  links a pillow only if at every one both collars keep the middle of the seal: it depends on the Length alone, so
+  a Twist never undoes a link and never makes one. On 3333 a pillow is linked up to Length 4.25 (it opens at 2.63),
+  on 2222 up to 1.69 (opens at 1); beyond, its two collars are the plain ones, one lying on the other, and the key
+  says "no room at this Length";
+- on the solid the same: pillow by pillow its two rings, and the piece of one that lies over the other drawn again
+  on top; in the address `print=linked`.
+
 ## A Twist that plays (`src/play.js`, `state.js` `turnTwist`, `page.js`)
 
 His ask of Sun 29 Nov 2026, about 11:00 (above): as on [PQRS weaves](https://spacesheep.dev/@yaroslavvb/pqrs-weaves),
@@ -274,7 +321,7 @@ the engine and the Pattern pane from `../two-features-two-handles/src/`, the 3D 
 
 ```sh
 cd standalone/pqrs-pillows
-node --test                              # every module's tests (no browser; 137 passed in 24 s on the Intel, 29 Nov)
+node --test                              # every module's tests (no browser; 141 passed in 30 s on the Intel, 29 Nov)
 node --test test/contract.test.js        # under a second: run it after every fast-forward of the branch
 ```
 
@@ -311,7 +358,7 @@ npm run build        # = from ../classification-of-surfaces:
 ## Check (the gate before the page is shown)
 
 ```sh
-node tools/check.mjs --budget 700         # site/index.html, desktop 1280x900 and phone 390x844, about 4 min
+node tools/check.mjs --budget 800         # site/index.html, desktop 1280x900 and phone 390x844, about 4.5 min
 node tools/check.mjs <file | url> [--only desktop|phone] [--shots <dir>]
 node tools/check.mjs --compare a.png b.png        # no browser: the pixel measures on two saved pictures
 ```
@@ -338,6 +385,10 @@ line a check, `ok …`, `FAIL …` or `skip …` (a part of the page that is not
   cone point's mark lies where the pane itself has that cone point (also after the pattern is slid), the address
   says `print=chain` and opens ticked in a browser of its own; unticked: both panes as they were, no pixel differing
   by more than 1 of 255. Then the **switch** lines again with the box ticked, on 3333 and 2222;
+- **interlinked**: the chainmail's `interlinked` box: on 3333 R with S and P with Q are linked; card 1's Twist played
+  for 6.6 s (it comes round once): both links are there at every one of 44 reads; another card's slider pressed
+  changes no pixel; after that card's Twist moved the links are Q with S and P with R; the address says
+  `print=linked`;
 - **play**: card 2's play button pressed (a card that is not the cut): its Twist rises read after read, comes round
   once in 4.5 s, no card's Length jumps, both panes move; card 3's button takes over (one at a time); the same button
   stops it and the numbers rest; a press on another card's slider stops a play;
@@ -345,7 +396,7 @@ line a check, `ok …`, `FAIL …` or `skip …` (a part of the page that is not
 - opening the address again restores the state; the Tutorial tab has its sections, typeset;
 - the built file holds none of the three refused letter sequences.
 
-On the build of 29 Nov (with the chainmail's and the play's lines): 91 ok, 0 FAIL, 0 skip in 232 s.
+On the build of 29 Nov (with the chainmail's, the play's and the links' lines): 93 ok, 0 FAIL, 0 skip in 267 s.
 
 `node dev/solid/perf.mjs`: script time of a slider frame in headless Chrome on the Intel, at device scale 2: 12 to
 16 ms, of which the solid 1.4 ms, the print's bake 3 to 9 ms, the Pattern pane 2 to 6 ms.

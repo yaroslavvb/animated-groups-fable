@@ -176,3 +176,118 @@ test('the look: PQRS weaves\' four cone colours, P blue, Q vermillion, R green, 
   for (const c of CONE_RGB) assert.ok(c.length === 3 && c.every((x) => x >= 0 && x <= 1));
   for (const R of [120, 165, 240, 320]) for (const kind of ['H', 'E']) { const w = ribbonPx(R, kind); assert.ok(w >= 4.5 && w <= 9, `${kind} ${R}: ${w}`); }
 });
+
+// ---- INTERLINKED (his question of Sun 29 Nov 2026: can the chainmail be interlinked and the twists go on without breaking the chain?) ----
+import { LINK } from '../src/chainmail.js';
+import { layout } from '../src/flips.js';
+import { turnTwist, cardsOf } from '../src/state.js';
+
+/** How often two closed chains of points cross (as the pattern draws them: straight between the points, in the disc or the plane). */
+function crossCount(A, B) {
+  const flat = (p) => (p.length === 3 && p[2] !== 1 ? [p[0] / (1 + p[2]), p[1] / (1 + p[2])] : [p[0], p[1]]);
+  const a = A.map(flat), b = B.map(flat);
+  let n = 0;
+  for (let i = 0; i < a.length; i++) for (let j = 0; j < b.length; j++) {
+    const p = a[i], q = a[(i + 1) % a.length], r = b[j], s = b[(j + 1) % b.length];
+    const d = (q[0] - p[0]) * (s[1] - r[1]) - (q[1] - p[1]) * (s[0] - r[0]);
+    if (Math.abs(d) < 1e-18) continue;
+    const t = ((r[0] - p[0]) * (s[1] - r[1]) - (r[1] - p[1]) * (s[0] - r[0])) / d, u = ((r[0] - p[0]) * (q[1] - p[1]) - (r[1] - p[1]) * (q[0] - p[0])) / d;
+    if (t >= 0 && t < 1 && u >= 0 && u < 1) n++;
+  }
+  return n;
+}
+
+test('what cannot be: across the loop that is twisted two cone points slide a whole period apart every turn, further than any collar reaches', () => {
+  for (const sig of ['3333', '2345', '2222']) {
+    const st = stateFor(sig), C = chainmailOf(st, { link: true }), d = distOf(C), reach = Math.max(...C.cones.map((c) => c.reach));
+    // the copy of the far pair's first cone point that stands by the near pair's first at Twist 0, followed for three turns
+    const apart = [0, 1, 2, 3].map((turns) => { const K = layout({ ...st, tw: turns, tri: undefined }); return d(K.X(0), K.Y(0)); });
+    for (let n = 1; n < apart.length; n++) assert.ok(apart[n] > apart[n - 1] + 0.5 * (sig === '2222' ? 2 * st.L : st.L), `${sig}: after ${n} turns they are ${apart[n]} apart (${apart[n - 1]} before)`);
+    assert.ok(apart[0] < 2 * reach, `${sig}: at Twist 0 their collars could meet (${apart[0]} apart, a collar reaches ${reach})`);
+    assert.ok(apart[2] > 2 * reach, `${sig}: two turns on they cannot (${apart[2]} apart)`);
+    // and the same picture after every turn: the two states are the same orbifold
+    const once = turnTwist(st, 1 - 1e-13);
+    cardsOf(once).forEach((c, i) => assert.ok(Math.abs(c.L - cardsOf(st)[i].L) < 1e-7));
+  }
+});
+
+test('what can: the two collars of each pillow of the cut are linked, and stay so all the way round the Twist', () => {
+  for (const sig of ['3333', '2345', '2223', '2222', '4444']) {
+    let st = stateFor(sig);
+    const first = chainmailOf(st, { link: true }).link.pairs.map((p) => `${p.x}${p.y}`);
+    for (let i = 0; i < 24; i++) {
+      st = turnTwist(st, 1 / 24);
+      const C = chainmailOf(st, { link: true });
+      assert.deepEqual(C.link.pairs.map((p) => `${p.x}${p.y}`), first, 'the same two pairs');
+      // the cut's pillows: slots 0, 1 and 2, 3; the pillow of P on top (last)
+      const want = [[st.perm[0], st.perm[1]], [st.perm[2], st.perm[3]]].map((pr) => pr.slice().sort()).sort((a, b) => (a[0] === 0 ? 1 : 0) - (b[0] === 0 ? 1 : 0));
+      assert.deepEqual(C.link.pairs.map((p) => [p.x, p.y]), want);
+      assert.equal(C.link.pairs[1].x, 0, 'the pillow of P is the upper layer');
+      for (const pr of C.link.pairs) {
+        assert.ok(pr.free && pr.ok, `${sig} at Twist ${st.tw}: ${'PQRS'[pr.x]} and ${'PQRS'[pr.y]} are linked`);
+        const X = C.cones[pr.x], Y = C.cones[pr.y];
+        assert.equal(crossCount(X.fine, Y.fine), 2, `${sig} at Twist ${st.tw}: the two collars cross twice`);
+        assert.equal(Y.over.length, Y.order, 'one piece over each mate');
+        assert.equal(X.over.length, 0);
+        for (const piece of Y.over) {
+          assert.ok(piece.edge.length >= 3 && piece.body.length >= piece.edge.length);
+          for (const p of [...piece.edge, ...piece.body]) assert.ok(p.every(Number.isFinite));
+        }
+        // larger rings: toward its mate a collar reaches LINK of the half distance, past the middle of the seal
+        const d = distOf(C), seal = d(X.centre, Y.centre);
+        assert.ok(X.reach > 0.55 * seal && Y.reach > 0.55 * seal && X.reach < 0.95 * seal, `${sig}: a collar reaches ${X.reach} of a seal of ${seal}`);
+        assert.ok(LINK > 1.2);
+      }
+      // two collars of one colour never touch: a collar's own copies round its mate
+      for (const c of C.cones) {
+        const copies = C.copies(c.centre, 2.2 * c.reach + 0.2).filter((cp) => cp.f === c.f).map((cp) => c.fine.map((p) => app(cp.M, p)));
+        const d = distOf(C), others = copies.filter((ring) => d(app([1, 0, 0, 0, 1, 0, 0, 0, 1], ring[0]), c.fine[0]) > 1e-6);
+        for (const ring of others) assert.equal(crossCount(c.fine, ring), 0, `${sig} at Twist ${st.tw}: two collars of ${'PQRS'[c.f]} touch`);
+      }
+    }
+  }
+});
+
+test('whether a pillow can be linked depends on the Length alone, never on the Twist; where it cannot, its collars are the plain ones', () => {
+  for (const sig of ['3333', '2345', '2222']) {
+    const base = stateFor(sig), [lo, hi] = cardsOf(base)[0].lRange;
+    let sawFree = false, sawNot = false;
+    for (const share of [0.05, 0.3, 0.5, 0.75, 1]) {
+      let st = withNumbers(base, { L: lo + share * (hi - lo) }, { lRange: [lo, hi] }), first = null;
+      for (let i = 0; i < 12; i++) {
+        st = turnTwist(st, 1 / 12);
+        const C = chainmailOf(st, { link: true }), free = C.link.pairs.map((p) => p.free).join();
+        if (first === null) first = free;
+        assert.equal(free, first, `${sig} at Length ${st.L}: the answer is the same at Twist ${st.tw}`);
+        const plain = chainmailOf(st);
+        for (const pr of C.link.pairs) {
+          if (pr.free) { sawFree = true; assert.ok(pr.ok, `${sig} L ${st.L} tw ${st.tw}: free, so linked`); continue; }
+          sawNot = true;
+          assert.ok(!pr.ok);
+          for (const f of [pr.x, pr.y]) {
+            assert.equal(C.cones[f].over.length, 0);
+            C.cones[f].ring.forEach((p, i) => p.forEach((v, k) => assert.ok(Math.abs(v - plain.cones[f].ring[i][k]) < 1e-9, `${sig}: the plain collar of ${'PQRS'[f]}`)));
+          }
+        }
+      }
+    }
+    assert.ok(sawFree && sawNot, `${sig}: linked at its short Lengths, not at its longest`);
+  }
+});
+
+test('interlinked on the solid: pillow by pillow, its two rings and then the piece of one that lies over the other; and in the address', () => {
+  const sm = createSurfaceModel({ levels: 3 }).set(twisted('3333', 0.16)), f = sm.frame(0, 0, { chain: true, link: true });
+  assert.deepEqual(f.linked.map((p) => [p.x, p.y, p.ok]), [[2, 3, true], [0, 1, true]]);
+  assert.deepEqual(f.curves.map((c) => `${c.id}${c.feature}${c.piece ? '+' : ''}`), [
+    'ring-edge3', 'ring3', 'ring-edge2', 'ring2', 'ring-edge3+', 'ring3+',
+    'ring-edge1', 'ring1', 'ring-edge0', 'ring0', 'ring-edge1+', 'ring1+',
+  ]);
+  for (const c of f.curves) { assert.equal(c.closed, !c.piece); assert.ok(c.points.length >= 9 && Array.from(c.points).every(Number.isFinite)); }
+  assert.equal(sm.frame(0, 0, { chain: true }).linked, null);
+  assert.ok(!sm.frame().linked);
+  const st = twisted('2345', 0.2), h = toHash(st, { j: 0, chain: true, link: true });
+  assert.match(h, /(^#|&)print=linked$/);
+  assert.deepEqual([fromHash(h).ui.chain, fromHash(h).ui.link], [true, true]);
+  assert.ok(!fromHash(toHash(st, { j: 0, chain: true })).ui.link);
+  assert.ok(!toHash(st, { j: 0, link: true }).includes('print'), 'no chainmail, nothing to link');
+});

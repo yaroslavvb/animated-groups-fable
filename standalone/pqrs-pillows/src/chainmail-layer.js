@@ -7,7 +7,9 @@
 //
 //   const layer = createChainmailLayer(canvas);
 //   layer.draw({ kind, chain, V, cx, cy, R, dark })
-//       chain        chainmail.js chainmailOf(state)
+//       chain        chainmail.js chainmailOf(state), or chainmailOf(state, { link: true }): INTERLINKED, the two
+//                    collars of each pillow of the cut linked (each goes under, then over, its mate), the pillow of P
+//                    lying over the other one
 //       V            the view: the motion (row-major 9) from the engine's pair frame of that state to the pane's
 //                    view frame, as the shared pane's getView().V has it
 //       cx, cy, R    the pane's own layout in css px: the middle of the view and what a unit of the view is (the
@@ -34,6 +36,7 @@ export const FLOOR_RGB = [1, 3, 5].map((i) => parseInt(CHAIN_PALETTE.light.floor
 
 const TAU = 2 * Math.PI;
 const W_MIN = 0.4;                      // a ribbon thinner than this (css px) is not drawn: its collar is a speck by the rim
+const FINE_PX = 30;                     // a collar reaching this far on the screen (css px) is drawn as its smooth curve
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 /** The widest a ribbon is drawn, in css px, on a pane whose unit is R px. */
 export const ribbonPx = (R, kind) => (kind === 'H' ? clamp(0.034 * R, 5, 9) : clamp(0.085 * R, 4.5, 9));
@@ -118,34 +121,72 @@ export function createChainmailLayer(canvas) {
     }
     ctx.globalAlpha = 0.55; ctx.strokeStyle = pal.cell; ctx.lineWidth = 1.4; ctx.stroke(rims); ctx.globalAlpha = 1;
 
-    // ---- the collars, tier by tier (S lowest, P on top); within a tier by width, a few strokes
+    // ---- the collars, one cone point's at a time; within one by width, a few strokes
     let drawn = 0;
-    for (let f = 3; f >= 0; f--) {
-      const cone = chain.cones[f];
-      if (!cone || cone.ring.length < 3) continue;
-      const buckets = new Map(), N = cone.ring.length;
-      for (const it of byF[f]) {
-        const b = Math.round(Math.log2(it.w) * 6), px = cone.reach * it.k;        // the collar's size on the screen
-        let bucket = buckets.get(b);
-        if (!bucket) { bucket = { w: Math.pow(2, b / 6), path: new Path2D() }; buckets.set(b, bucket); }
-        if (px >= 70 && cone.fine && cone.fine.length > N) { trace(bucket.path, it.T, cone.fine, 1); drawn++; continue; }          // a large one: the smooth curve
-        const step = px < 5 ? Math.max(1, Math.floor(N / 6)) : px < 14 ? Math.max(1, Math.floor(N / 12)) : px < 40 ? 2 : 1;
-        trace(bucket.path, it.T, cone.ring, N % step === 0 ? step : 1);
-        drawn++;
+    /** One layer of ribbons: [{ w, path }] in the colour of f: a soft shadow, the dark edge, the colour, a light middle line. */
+    const ribbons = (list, f, shadow) => {
+      if (shadow) {                                                  // the ribbon again, a little down and to the right
+        ctx.save(); ctx.translate(0.9, 1.4); ctx.strokeStyle = pal.shadow;
+        for (const b of list) if (b.w >= 2) { ctx.lineWidth = b.w + 2.2 * clamp(b.w * 0.16, 0.9, 2.2); ctx.stroke(b.path); }
+        ctx.restore();
       }
-      const list = [...buckets.values()];
-      // the shadow: the ribbon again, a little down and to the right
-      ctx.save(); ctx.translate(0.9, 1.4); ctx.strokeStyle = pal.shadow;
-      for (const b of list) if (b.w >= 2) { ctx.lineWidth = b.w + 2.2 * clamp(b.w * 0.16, 0.9, 2.2); ctx.stroke(b.path); }
-      ctx.restore();
       // the dark edge (a thin ribbon keeps a thin one, so that its colour still shows; a hairline has none)
       ctx.strokeStyle = pal.edge;
       for (const b of list) if (b.w >= 0.9) { ctx.lineWidth = b.w + 2 * clamp(b.w * 0.16, 0.3, 2.2); ctx.stroke(b.path); }
+      // (a piece's colour runs a little past its edge at both ends: `body`)
       ctx.strokeStyle = pal.cones[f];
-      for (const b of list) { ctx.lineWidth = b.w; ctx.stroke(b.path); }
+      for (const b of list) { ctx.lineWidth = b.w; ctx.stroke(b.body || b.path); }
       ctx.strokeStyle = pal.light;
-      for (const b of list) if (b.w >= 3.2) { ctx.lineWidth = Math.max(0.7, b.w * 0.25); ctx.stroke(b.path); }
-    }
+      for (const b of list) if (b.w >= 3.2) { ctx.lineWidth = Math.max(0.7, b.w * 0.25); ctx.stroke(b.body || b.path); }
+    };
+    const bucketOf = (buckets, w) => {
+      const b = Math.round(Math.log2(w) * 6);
+      let bucket = buckets.get(b);
+      if (!bucket) { bucket = { w: Math.pow(2, b / 6), path: new Path2D() }; buckets.set(b, bucket); }
+      return bucket;
+    };
+    /** Every copy of f's collar, whole. */
+    const collars = (f) => {
+      const cone = chain.cones[f];
+      if (!cone || cone.ring.length < 3) return;
+      const buckets = new Map(), N = cone.ring.length;
+      for (const it of byF[f]) {
+        const bucket = bucketOf(buckets, it.w), px = cone.reach * it.k;        // the collar's size on the screen
+        if (px >= FINE_PX && cone.fine && cone.fine.length > N) { trace(bucket.path, it.T, cone.fine, 1); drawn++; continue; }          // a large one: the smooth curve
+        const step = px < 5 ? Math.max(1, Math.floor(N / 6)) : px < 12 ? Math.max(1, Math.floor(N / 12)) : px < 20 ? 2 : 1;
+        trace(bucket.path, it.T, cone.ring, N % step === 0 ? step : 1);
+        drawn++;
+      }
+      ribbons([...buckets.values()], f, true);
+    };
+    /**
+     * INTERLINKED: the pieces of f's collars that lie OVER its mates' (chainmail.js: cones[f].over), drawn again on
+     * top of the mate's collar: a stretch of the same ribbon, cut square at both ends, so that outside the crossing
+     * it only repaints itself.
+     */
+    const overs = (f) => {
+      const cone = chain.cones[f];
+      if (!cone || !cone.over || !cone.over.length) return;
+      const buckets = new Map();
+      for (const it of byF[f]) {
+        // (only where the collar itself is drawn as its smooth curve: a piece is a stretch of that curve)
+        if (cone.reach * it.k < FINE_PX || it.w < 1.6) continue;
+        const bucket = bucketOf(buckets, it.w);
+        if (!bucket.body) bucket.body = new Path2D();
+        for (const piece of cone.over) for (const [path, pts] of [[bucket.path, piece.edge], [bucket.body, piece.body]]) {
+          path.moveTo(X(it.T, pts[0]), Y(it.T, pts[0]));
+          for (let i = 1; i < pts.length; i++) path.lineTo(X(it.T, pts[i]), Y(it.T, pts[i]));
+        }
+      }
+      ctx.lineCap = 'butt';
+      ribbons([...buckets.values()], f, false);
+      ctx.lineCap = 'round';
+    };
+    if (chain.link) {
+      // each pillow of the cut is a layer: its two collars linked (the second name's first, then the first name's on
+      // top, then the pieces of the second that lie over it); the pillow of P last, over the other one everywhere
+      for (const pr of chain.link.pairs) { collars(pr.y); collars(pr.x); if (pr.ok) overs(pr.y); }
+    } else for (let f = 3; f >= 0; f--) collars(f);           // tier by tier, S lowest, P on top
 
     // ---- the cone points: P a disc, Q a square, R a diamond, S a triangle
     const mark = (path, f, x, y, r) => {
