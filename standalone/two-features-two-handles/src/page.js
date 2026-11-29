@@ -151,6 +151,9 @@ let followState = null;
 let glideState = null;
 let moveTimer = 0;
 let suppressSlider = false;
+let sliderDragging = false;
+let paramRaf = 0;
+let lastParamInputTs = 0;
 
 let built = null;
 let loopCache = { key: '', loop: null };
@@ -211,16 +214,39 @@ function ensureBStops() {
   bScrub.setStops(ticks.filter(([v]) => v >= lo - 1e-6 && v <= hi + 1e-6).map(([v, label]) => ({ t: bToU(v), label })));
 }
 
+function cancelParamRaf() {
+  if (paramRaf) { cancelAnimationFrame(paramRaf); paramRaf = 0; }
+}
+
+function flushParamInput(moving) {
+  if (isStill()) return;
+  drawPattern({ keepView: true, moving });
+  stage.decorate();
+  stage.R.render();
+  if (moving) syncReadoutOnly();
+  else syncUI();
+  scheduleHashWrite();
+  scheduleSettle(moving);
+}
+
 function onParamInput(dragging) {
   if (isStill()) return;
   if (isMulti()) { state.Ls[state.active] = state.L; state.tws[state.active] = state.tw; }          // the sliders move the picked pair's numbers
   if (followState && followState.active) followState.data = followTreeData(state);
-  drawPattern({ keepView: true, moving: dragging });
-  stage.decorate();
-  stage.R.render();
-  syncUI();
-  scheduleHashWrite();
-  scheduleSettle(dragging);
+  const now = performance.now();
+  const rapid = !!(dragging || sliderDragging || (now - lastParamInputTs < 120));
+  lastParamInputTs = now;
+  if (sliderDragging && typeof requestAnimationFrame === 'function') {
+    if (!paramRaf) {
+      paramRaf = requestAnimationFrame(() => {
+        paramRaf = 0;
+        flushParamInput(true);
+      });
+    }
+    return;
+  }
+  cancelParamRaf();
+  flushParamInput(rapid);
 }
 
 const lenScrub = createTimeline({
@@ -271,6 +297,27 @@ const tauScrub = createTimeline({
   },
 });
 
+const finishSliderScrub = () => {
+  const wasDragging = sliderDragging || !!paramRaf;
+  sliderDragging = false;
+  cancelParamRaf();
+  if (wasDragging && !isStill()) {
+    clearTimeout(moveTimer);
+    flushParamInput(false);
+  }
+};
+for (const el of [lenRange, twRange, bRange, tauRange]) {
+  if (!el) continue;
+  el.addEventListener('pointerdown', () => { sliderDragging = true; }, { passive: true });
+  el.addEventListener('pointerup', finishSliderScrub, { passive: true });
+  el.addEventListener('pointercancel', finishSliderScrub, { passive: true });
+  el.addEventListener('change', () => {
+    sliderDragging = false;
+    cancelParamRaf();
+    if (!isStill()) { clearTimeout(moveTimer); flushParamInput(false); }
+  });
+}
+
 const HALF_TURN_STOPS = [
   { t: 0, label: '-0.5' },
   { t: 0.25, label: '-0.25' },
@@ -286,6 +333,7 @@ function scheduleSettle(dragging) {
   if (dragging && !(tab === 'debug' && debugRunning)) {
     moveTimer = setTimeout(() => {
       drawPattern({ keepView: true, moving: false });
+      syncUI();
     }, 150);
   }
 }
@@ -469,6 +517,31 @@ function fmtSigned(v, dec) {
   return n > 0 ? '+' + s : n < 0 ? s : '0.' + '0'.repeat(dec);
 }
 
+function syncReadoutOnly() {
+  const fam = FAMILIES[state.k], many = isMulti(), still = isStill();
+  const hasB = !!fam.bRange, hasTau = !!fam.tauLabel;
+  valLen.textContent = state.L.toFixed(2);
+  valTw.textContent = fmtSigned(state.tw, 3);
+  if (hasB) valB.textContent = state.b.toFixed(2);
+  if (hasTau) valTau.textContent = fmtSigned(state.tau, 3);
+
+  outLen.textContent = state.L.toFixed(2);
+  outTw.textContent = fmtSigned(state.tw, 3);
+  const { d, mDist } = pairMetrics();
+  const cutDistText = mDist < 1e-4 ? 'tree on cut' : `tree to cut ${mDist.toFixed(2)}`;
+  if (many) {
+    outGeo.textContent = `pair ${state.active + 1} (${fam.featLabels[state.perm[0]]}·${fam.featLabels[state.perm[1]]}) ${d.toFixed(2)} apart · ${cutDistText}`;
+  } else if (still) {
+    outGeo.textContent = '';
+  } else if (fam.mode === 'cones' || fam.mode === 'pillow') {
+    outGeo.textContent = `pair ${d.toFixed(2)} apart · ${cutDistText}`;
+  } else if (fam.mode === 'handle') {
+    outGeo.textContent = `arc ${d.toFixed(2)} · cut ${mDist.toFixed(2)} · shift ${fmtSigned(state.tau, 3)}`;
+  } else {
+    outGeo.textContent = `arc ${d.toFixed(2)} · tree to cut ${mDist.toFixed(2)}`;
+  }
+}
+
 function syncUI() {
   const fam = FAMILIES[state.k], still = isStill(), many = isMulti();
   for (const b of famBtns) b.setAttribute('aria-pressed', String((b.dataset.k || b.dataset.fam) === state.k));
@@ -536,26 +609,7 @@ function syncUI() {
   if (hasTau) tauScrub.set(twToU(state.tau));
   suppressSlider = false;
 
-  valLen.textContent = state.L.toFixed(2);
-  valTw.textContent = fmtSigned(state.tw, 3);
-  if (hasB) valB.textContent = state.b.toFixed(2);
-  if (hasTau) valTau.textContent = fmtSigned(state.tau, 3);
-
-  outLen.textContent = state.L.toFixed(2);
-  outTw.textContent = fmtSigned(state.tw, 3);
-  const { d, mDist } = pairMetrics();
-  const cutDistText = mDist < 1e-4 ? 'tree on cut' : `tree to cut ${mDist.toFixed(2)}`;
-  if (many) {
-    outGeo.textContent = `pair ${state.active + 1} (${fam.featLabels[state.perm[0]]}·${fam.featLabels[state.perm[1]]}) ${d.toFixed(2)} apart · ${cutDistText}`;
-  } else if (still) {
-    outGeo.textContent = '';
-  } else if (fam.mode === 'cones' || fam.mode === 'pillow') {
-    outGeo.textContent = `pair ${d.toFixed(2)} apart · ${cutDistText}`;
-  } else if (fam.mode === 'handle') {
-    outGeo.textContent = `arc ${d.toFixed(2)} · cut ${mDist.toFixed(2)} · shift ${fmtSigned(state.tau, 3)}`;
-  } else {
-    outGeo.textContent = `arc ${d.toFixed(2)} · tree to cut ${mDist.toFixed(2)}`;
-  }
+  syncReadoutOnly();
 
   for (const b of momentBtns) b.setAttribute('aria-pressed', String(b.dataset.moment === activeMoment));
   momentNote.textContent = activeMoment === 'follow'
@@ -648,6 +702,8 @@ function activatePair(i) {
   if (!isMulti() || i < 0 || i >= fam.pairs.length) return stateSummary();
   cancelGlide();
   cancelFollow();
+  cancelParamRaf();
+  sliderDragging = false;
   const had = !!currentModel;
   state.active = i;
   state.shown = Math.max(state.shown, i + 1);
@@ -673,6 +729,8 @@ function pickPair(i, j, { glide = true } = {}) {
   if (i === j || i < 0 || i > 3 || j < 0 || j > 3) return stateSummary();
   cancelGlide();
   cancelFollow();
+  cancelParamRaf();
+  sliderDragging = false;
   activeMoment = null;
 
   const fam = FAMILIES[state.k];
@@ -767,6 +825,8 @@ function setFamily(k, opts = {}) {
   if (!key) return;
   cancelGlide();
   cancelFollow();
+  cancelParamRaf();
+  sliderDragging = false;
   const fam = FAMILIES[key];
   const prevK = state.k;
   if (fam.mode === 'multi' || fam.mode === 'still') {
@@ -950,6 +1010,10 @@ function stopDebugLoop() {
 function showTab(nextTab, { writeHash = true } = {}) {
   const prevTab = tab;
   tab = nextTab === 'tutorial' ? 'tutorial' : nextTab === 'debug' ? 'debug' : 'play';
+  if (prevTab === 'play' && tab !== 'play') {
+    cancelParamRaf();
+    sliderDragging = false;
+  }
   for (const b of tabBtns) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
   playSec.hidden = tab === 'tutorial';
   tutSec.hidden = tab !== 'tutorial';
@@ -1077,6 +1141,8 @@ for (const b of momentBtns) {
 }
 
 function resetAll() {
+  cancelParamRaf();
+  sliderDragging = false;
   patWheelArmed = false;
   setFamily(state.k);
   stage.R.resetView();

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   GH, GE, FAMILIES, normalizeFamilyKey, multiState,
-  buildPatternModel, defaultCommas, psuInv, psuApplyDisc, so21ToPSU,
+  buildPatternModel, defaultCommas, psuInv, psuApplyDisc, psuToSO21, so21ToPSU, discDist,
 } from '../src/handles.js';
 import { createPattern, tilesPSU, wheelPanTransform } from '../src/pattern-ext.js';
 import { geometry, mul, apply, I3 } from '../../classification-of-surfaces/src/sym/geom.js';
@@ -112,6 +112,151 @@ describe('Debug scroll stability & center-anchored wheel pan', () => {
     } finally {
       globalThis.window = prevWin;
       globalThis.Path2D = prevPath2D;
+    }
+  });
+
+  it('wheelPanTransform is linearly additive under event coalescing on H', () => {
+    const R = 260;
+    const step1 = wheelPanTransform(GH, R, 0, 120);
+    const twoSteps = GH.fix(mul(step1, step1), 1);
+    const coalesced = wheelPanTransform(GH, R, 0, 240);
+    const maxDiff = Math.max(...twoSteps.map((v, i) => Math.abs(v - coalesced[i])));
+    assert.ok(maxDiff < 1e-12, `coalesced wheel pan mismatch ${maxDiff}`);
+    const dH = GH.dist(GH.origin, [coalesced[2], coalesced[5], coalesced[8]]);
+    assert.ok(Math.abs(dH - (2 * 240) / R) < 1e-12, `linear hyperbolic dist ${dH}`);
+  });
+
+  it('120 Hz tangent-vector wheel smoother avoids first-frame jump, 60-on-120 ripple, Thomas rotation, and stale latch', () => {
+    const prevWin = globalThis.window;
+    const prevDoc = globalThis.document;
+    const prevPath2D = globalThis.Path2D;
+    const prevPerf = globalThis.performance;
+    const prevRAF = globalThis.requestAnimationFrame;
+    const prevCAF = globalThis.cancelAnimationFrame;
+
+    const noop = () => {};
+    let nowPerf = 1000;
+    let nextRafId = 1;
+    let rafQueue = new Map();
+    const canvasListeners = {};
+    const stubCtx = {
+      setTransform: noop, clearRect: noop, save: noop, restore: noop,
+      beginPath: noop, arc: noop, clip: noop, fillRect: noop, fill: noop,
+      stroke: noop, setLineDash: noop, moveTo: noop, lineTo: noop,
+      bezierCurveTo: noop, closePath: noop,
+    };
+    const stubCanvas = {
+      width: 500, height: 500,
+      getContext: () => stubCtx,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 500, height: 500 }),
+      addEventListener: (type, fn) => { (canvasListeners[type] ||= []).push(fn); },
+    };
+
+    globalThis.window = { matchMedia: () => ({ matches: false }), devicePixelRatio: 1, addEventListener: noop };
+    globalThis.document = { addEventListener: noop };
+    globalThis.Path2D = class { moveTo() {} lineTo() {} quadraticCurveTo() {} bezierCurveTo() {} closePath() {} arc() {} };
+    globalThis.performance = { now: () => nowPerf };
+    globalThis.requestAnimationFrame = (cb) => { const id = nextRafId++; rafQueue.set(id, cb); return id; };
+    globalThis.cancelAnimationFrame = (id) => { rafQueue.delete(id); };
+
+    const flushRaf = (rafTs) => {
+      const entries = [...rafQueue.entries()];
+      rafQueue.clear();
+      for (const [, cb] of entries) cb(rafTs);
+    };
+
+    try {
+      const m = buildPatternModel({
+        k: '3333', perm: [0, 1, 2, 3], orders: [3, 3, 3, 3],
+        L: FAMILIES['3333'].defaultL, tw: 0, b: 0, tau: 0,
+        thetas: defaultCommas('3333').map((s) => (s ? s.theta : 0)),
+      });
+      let allowWheel = true;
+      const P = createPattern(stubCanvas, { canWheel: () => allowWheel });
+      P.set(m);
+      const emitWheel = (dx, dy) => {
+        for (const fn of canvasListeners.wheel || []) {
+          fn({ deltaX: dx, deltaY: dy, deltaMode: 0, ctrlKey: false, preventDefault: noop });
+        }
+      };
+
+      // 1. Frame-1 rAF timestamp before performance.now() (-3 ms): should use estFrameMs (~10 ms), no huge jump on frame 2
+      nowPerf = 1003;
+      emitWheel(0, 150);
+      const p0 = P.state().panDist;
+      flushRaf(1000); // rAF ts 3ms earlier than event performance.now()
+      const s1 = P.state().panDist - p0;
+      nowPerf = 1008.3333;
+      flushRaf(1008.3333);
+      const s2 = P.state().panDist - p0 - s1;
+      assert.ok(s1 > 0.05 && s2 / s1 < 2.5, `first-frame negative-dt ratio=${(s2 / Math.max(1e-9, s1)).toFixed(2)}`);
+
+      // Drain remaining motion before next sub-check
+      for (let i = 0; i < 60; i++) {
+        nowPerf += 1000 / 120;
+        flushRaf(nowPerf);
+      }
+
+      // 2. Steady 60 Hz wheel events on 120 Hz display: low CV and low adjacent frame ratio
+      const steps60on120 = [];
+      for (let f = 0; f < 96; f++) {
+        nowPerf += 1000 / 120;
+        if (f % 2 === 0) emitWheel(0, 150);
+        const beforePan = P.state().panDist;
+        flushRaf(nowPerf);
+        steps60on120.push(P.state().panDist - beforePan);
+      }
+      const steady = steps60on120.slice(32, 92);
+      const mean = steady.reduce((a, b) => a + b, 0) / steady.length;
+      const sd = Math.sqrt(steady.reduce((a, b) => a + (b - mean) ** 2, 0) / steady.length);
+      const cv = sd / mean;
+      const maxAdjRatio = Math.max(...steady.slice(1).map((v, i) => Math.max(v / steady[i], steady[i] / v)));
+      assert.ok(cv < 0.04, `expected 60-on-120 steady CV < 0.04, got ${cv.toFixed(4)}`);
+      assert.ok(maxAdjRatio < 1.08, `expected max adjacent step ratio < 1.08, got ${maxAdjRatio.toFixed(4)}`);
+
+      for (let i = 0; i < 60; i++) {
+        nowPerf += 1000 / 120;
+        flushRaf(nowPerf);
+      }
+
+      // 3. Fast vertical up/down burst cycle drains back to exact identity (zero holonomy)
+      P.resetView();
+      flushRaf(nowPerf);
+      const vInit = P.getView().V;
+      for (let f = 0; f < 16; f++) {
+        nowPerf += 1000 / 120;
+        emitWheel(0, f < 8 ? 180 : -180);
+        flushRaf(nowPerf);
+      }
+      for (let i = 0; i < 80; i++) {
+        nowPerf += 1000 / 120;
+        flushRaf(nowPerf);
+      }
+      const viewEnd = P.getView();
+      const vWorld = mul(viewEnd.V, viewEnd.base);
+      const rotSin = Math.abs(vWorld[3] - vInit[3]);
+      const maxDrift = Math.max(...vWorld.map((x, i) => Math.abs(x - vInit[i])));
+      assert.ok(rotSin < 1e-11, `fast vertical burst rotated by ${rotSin}`);
+      assert.ok(maxDrift < 1e-10, `fast vertical burst drifted by ${maxDrift}`);
+
+      // 4. Stale pageScrollLatched expires automatically after 450ms without pointermove
+      allowWheel = false;
+      nowPerf += 20;
+      emitWheel(0, 60); // latches page scroll until nowPerf + 450
+      allowWheel = true;
+      nowPerf += 500;
+      const beforeExpirePan = P.state().panDist;
+      emitWheel(0, 60);
+      nowPerf += 1000 / 120;
+      flushRaf(nowPerf);
+      assert.ok(P.state().panDist > beforeExpirePan + 0.01, 'expired pageScrollLatched should allow canvas wheel without pointermove');
+    } finally {
+      globalThis.window = prevWin;
+      globalThis.document = prevDoc;
+      globalThis.Path2D = prevPath2D;
+      globalThis.performance = prevPerf;
+      globalThis.requestAnimationFrame = prevRAF;
+      globalThis.cancelAnimationFrame = prevCAF;
     }
   });
 });

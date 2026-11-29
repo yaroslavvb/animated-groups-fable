@@ -60,10 +60,18 @@ export function wheelPanTransform(G, R, dx, dy) {
     if (d2 >= 1) { const l = Math.sqrt(d2); to = [u / l, v / l, 0]; }
     else to = [u, v, Math.sqrt(1 - d2)];
   } else {
-    const m = Math.min(1, 0.93 / Math.sqrt(d2 || 1e-12)), a = u * m, b = v * m, q = a * a + b * b;
-    to = [(2 * a) / (1 - q), (2 * b) / (1 - q), (1 + q) / (1 - q)];
+    const d = Math.min(12, 2 * Math.sqrt(d2));
+    if (d < 1e-12) return I3.slice();
+    to = G.polar(d, Math.atan2(v, u));
   }
   return G.translate(G.origin, to);
+}
+
+function psuBoostVec(vx, vy) {
+  const d = Math.hypot(vx, vy);
+  if (!(d > 1e-12)) return psuI();
+  const ch = Math.cosh(0.5 * d), sh = Math.sinh(0.5 * d);
+  return [ch, 0, sh * (vx / d), sh * (vy / d), 0];
 }
 
 /** Exact fractional exponential power g^alpha in PSU(1,1) (orientation-preserving) for sub-frame motion smoothing. */
@@ -362,7 +370,8 @@ export function tilesPSU(D, A, { focus = [0, 0], radius = 5.6, max = 4200, ms = 
 export function createPattern(canvas, opts = {}) {
   const ctx = canvas.getContext('2d'), tipEl = opts.tip || null;
   const gl = createHyperbolicGL(canvas);
-  let W = 0, H = 0, dpr = 1;
+  let W = 0, H = 0, dpr = 1, sizeDirty = true;
+  const hasResizeObserver = typeof ResizeObserver === 'function';
   let usingGL = false, overlayDirty = true;
   let model = null, G = null, V = I3.slice(), base = I3.slice(), sel = null, quick = false;
   // Does V turn the plane over? Does base? Kept as facts (each flips when the middle of the view crosses onto a
@@ -380,9 +389,12 @@ export function createPattern(canvas, opts = {}) {
   let raf = 0;
   let hots = [], hot = null, home = null;      // the outlined tile's glued edges on the screen, the pair a pointer is on (a, b, ...), the tile's middle
 
-  function size() {
-    const r = canvas.getBoundingClientRect(), d = Math.min(2, window.devicePixelRatio || 1);      // 2 is sharp enough, and a 3x phone fills 2.25 times fewer pixels
+  function size(force = false) {
+    const d = Math.min(2, window.devicePixelRatio || 1);      // 2 is sharp enough, and a 3x phone fills 2.25 times fewer pixels
+    if (!force && hasResizeObserver && !sizeDirty && W > 0 && H > 0 && d === dpr) return;
+    const r = canvas.getBoundingClientRect();
     const w = Math.max(1, Math.round(r.width)), h = Math.max(1, Math.round(r.height));
+    sizeDirty = false;
     if (w === W && h === H && d === dpr) return;
     W = w; H = h; dpr = d;
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
@@ -1132,7 +1144,7 @@ export function createPattern(canvas, opts = {}) {
   function placeTip() {
     if (!tipEl) return;
     const all = hot === null ? [] : hots.filter((h) => h.letter === hot);
-    if (!all.length) { tipEl.hidden = true; if (hot !== null && !hots.some((h) => h.letter === hot)) hot = null; return; }
+    if (!all.length) { if (!tipEl.hidden) tipEl.hidden = true; if (hot !== null && !hots.some((h) => h.letter === hot)) hot = null; return; }
     const h = all.reduce((a, b) => (b.y < a.y ? b : a));                // the upper of its edges: the note sits above it
     tipEl.textContent = all.length > 1 ? 'These two edges are glued to each other, arrow onto arrow, when the pattern folds up.' : 'This edge is glued to the other one of its colour, arrow onto arrow, when the pattern folds up.';
     tipEl.hidden = false;
@@ -1149,20 +1161,30 @@ export function createPattern(canvas, opts = {}) {
 
   // ---- sliding the pattern about
   let drag = null, lastTap = 0, still = 0;
-  const local = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const local = (e, rect) => { const r = rect || canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   // A slide coasts on a little once the hand lets go, and slows to a stop (his ask, Sat 21 Nov 2026 10:47: "add slight
   // inertia for when I slide things"). Shepherd, the page's own agent, added it to the live page at 10:49 by editing the
   // built file; this is that glide in the source, with its numbers: the speed is the hand's over its last 90 ms, none
   // below 0.12 px per ms or once the hand rested 70 ms before letting go, at most 2.5 px per ms, and it falls to a third
   // in about a fifth of a second. Each frame moves the point under the place the hand let go, as one more step of the
   // drag would. A new touch, a wheel, a key, a reset or a pattern from another screen stops it; reduced motion has none.
-  const WHEEL_TAU = 22;
+  const WHEEL_TAU = 30;
+  const WHEEL_STOP_EPS = 4e-5;
   const PAGE_SCROLL_HOLD_MS = 450;
-  let coast = 0, wheelRaf = 0, wPrev = 0, wRem = psuI(), wLead = psuI(), panDist = 0;
+  let coast = 0, wheelRaf = 0, wPrev = 0, estFrameMs = 10, estFrameN = 0;
+  let wRemX = 0, wRemY = 0, wLeadX = 0, wLeadY = 0, panDist = 0;
+  const recordFrameDt = (rawDt) => {
+    if (rawDt >= 3 && rawDt <= 35) {
+      const k = estFrameN < 6 ? 0.5 : 0.15;
+      estFrameMs = estFrameN === 0 ? rawDt : estFrameMs * (1 - k) + rawDt * k;
+      estFrameN++;
+    }
+  };
   let autoTrack = null;
   let pageScrollLatched = false, pageScrollUntil = 0;
   let lastPtrX = NaN, lastPtrY = NaN, scrollPtrX = NaN, scrollPtrY = NaN;
   const markPageScroll = () => {
+    if (drag) drag.rect = null;
     pageScrollLatched = true;
     pageScrollUntil = performance.now() + PAGE_SCROLL_HOLD_MS;
     scrollPtrX = lastPtrX;
@@ -1170,8 +1192,11 @@ export function createPattern(canvas, opts = {}) {
   };
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener('scroll', markPageScroll, { passive: true });
+    window.addEventListener('resize', () => { sizeDirty = true; }, { passive: true });
   }
   if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('fullscreenchange', () => { sizeDirty = true; });
+    document.addEventListener('webkitfullscreenchange', () => { sizeDirty = true; });
     document.addEventListener('wheel', (e) => {
       if (e.target !== canvas && !(canvas.contains && canvas.contains(e.target))) markPageScroll();
     }, { capture: true, passive: true });
@@ -1186,7 +1211,6 @@ export function createPattern(canvas, opts = {}) {
   }
   let glInteractive = false, glRefine = 0;
   const FADE = 200, MIN_SPEED = 0.12, MAX_SPEED = 2.5;      // ms; px per ms
-  const isSmallPsu = (g) => Math.abs(Math.abs(g[0]) - 1) < 1e-8 && Math.hypot(g[1], g[2], g[3]) < 4e-5;
   const psuStepDist = (g) => 2 * Math.asinh(Math.hypot(g[2], g[3]));
   const markGlInteractive = (ms = 140) => {
     glInteractive = true;
@@ -1203,52 +1227,72 @@ export function createPattern(canvas, opts = {}) {
     autoTrack = null;
     if (coast) { cancelAnimationFrame(coast); coast = 0; }
     if (wheelRaf) { cancelAnimationFrame(wheelRaf); wheelRaf = 0; }
-    if (commit && model && G && G.kind === 'H' && (!isIdentityPsu(wRem) || !isIdentityPsu(wLead))) {
-      const remAll = psuMul(wRem, wLead);
-      panDist += psuStepDist(remAll);
-      vPsu = psuMul(remAll, vPsu);
-      V = psuToSO21(vPsu); vRev = !!vPsu[4];
-      recentre(null);
+    if (commit && model && G && G.kind === 'H') {
+      const rx = wRemX + wLeadX, ry = wRemY + wLeadY, rd = Math.hypot(rx, ry);
+      if (rd > 1e-12) {
+        panDist += rd;
+        vPsu = psuMul(psuBoostVec(rx, ry), vPsu);
+        V = psuToSO21(vPsu); vRev = !!vPsu[4];
+        recentre(null);
+      }
     }
-    wRem = psuI(); wLead = psuI();
+    wRemX = 0; wRemY = 0; wLeadX = 0; wLeadY = 0; wPrev = 0;
     clearTimeout(glRefine); glRefine = 0;
     glInteractive = false;
   };
   function stepWheel(now) {
     wheelRaf = 0;
     if (!model || G.kind !== 'H') return;
-    const dt = Math.min(40, Math.max(4, now - wPrev));
+    let dt;
+    if (!wPrev) {
+      dt = estFrameMs;
+    } else {
+      const rawDt = now - wPrev;
+      recordFrameDt(rawDt);
+      dt = Math.min(40, Math.max(2, rawDt));
+    }
     wPrev = now;
     const a = 1 - Math.exp(-dt / WHEEL_TAU);
-    const stepMid = psuPow(wRem, a);
-    wRem = psuMul(wRem, psuInv(stepMid));
-    wLead = psuMul(stepMid, wLead);
-    const stepV = psuPow(wLead, a);
-    wLead = psuMul(wLead, psuInv(stepV));
-    panDist += psuStepDist(stepV);
-    vPsu = psuMul(stepV, vPsu);
-    V = psuToSO21(vPsu); vRev = !!vPsu[4];
-    recentre(null);
-    if (usingGL) settle();
-    if (!isSmallPsu(wRem) || !isSmallPsu(wLead)) {
+    const midX = wRemX * a, midY = wRemY * a;
+    wRemX -= midX; wRemY -= midY;
+    wLeadX += midX; wLeadY += midY;
+    const stepX = wLeadX * a, stepY = wLeadY * a;
+    wLeadX -= stepX; wLeadY -= stepY;
+    const stepD = Math.hypot(stepX, stepY);
+    if (stepD > 1e-12) {
+      panDist += stepD;
+      vPsu = psuMul(psuBoostVec(stepX, stepY), vPsu);
+      V = psuToSO21(vPsu); vRev = !!vPsu[4];
+      recentre(null);
+      if (usingGL) settle();
+    }
+    if (Math.hypot(wRemX, wRemY) >= WHEEL_STOP_EPS || Math.hypot(wLeadX, wLeadY) >= WHEEL_STOP_EPS) {
       glInteractive = true;
       quick = !usingGL;
+      clearTimeout(glRefine); glRefine = 0;
       if (raf) { cancelAnimationFrame(raf); raf = 0; }
       draw();
       wheelRaf = requestAnimationFrame(stepWheel);
     } else {
-      const remAll = psuMul(wRem, wLead);
-      if (!isIdentityPsu(remAll)) {
-        panDist += psuStepDist(remAll);
-        vPsu = psuMul(remAll, vPsu);
+      const rx = wRemX + wLeadX, ry = wRemY + wLeadY, rd = Math.hypot(rx, ry);
+      if (rd > 1e-12) {
+        panDist += rd;
+        vPsu = psuMul(psuBoostVec(rx, ry), vPsu);
         V = psuToSO21(vPsu); vRev = !!vPsu[4];
         recentre(null);
         if (usingGL) settle();
       }
-      wRem = psuI(); wLead = psuI();
-      glInteractive = false; quick = false;
+      wRemX = 0; wRemY = 0; wLeadX = 0; wLeadY = 0; wPrev = 0;
+      quick = false;
       if (raf) { cancelAnimationFrame(raf); raf = 0; }
-      draw();
+      if (usingGL) {
+        glInteractive = true;
+        draw();
+        markGlInteractive(160);
+      } else {
+        glInteractive = false;
+        draw();
+      }
     }
   }
   function release(was, t) {
@@ -1265,12 +1309,15 @@ export function createPattern(canvas, opts = {}) {
     if (s < MIN_SPEED) return false;
     if (s > MAX_SPEED) { vx *= MAX_SPEED / s; vy *= MAX_SPEED / s; }
     const x = last.x, y = last.y;
-    let prev = performance.now();
+    let prev = 0;
     const step = (now) => {
       coast = 0;
       if (!model) return;
       autoTrack = null;
-      const dt2 = Math.min(50, Math.max(0, now - prev)), k = Math.exp(-dt2 / FADE);
+      let dt2;
+      if (!prev) dt2 = estFrameMs;
+      else { const rawDt = now - prev; recordFrameDt(rawDt); dt2 = Math.min(50, Math.max(2, rawDt)); }
+      const k = Math.exp(-dt2 / FADE);
       prev = now;
       const dx = vx * FADE * (1 - k), dy = vy * FADE * (1 - k);
       vx *= k; vy *= k;
@@ -1295,9 +1342,16 @@ export function createPattern(canvas, opts = {}) {
       }
       const moved = settle();                                                 // the outlined tile went out of sight: it comes back
       clearTimeout(still); clearTimeout(glRefine); glRefine = 0;
-      quick = false; glInteractive = false;
+      quick = false;
       if (raf) { cancelAnimationFrame(raf); raf = 0; }
-      if (usingGL || moved || model.outline !== false || (!usingGL && G.kind === 'H' && (!hCache || (hCache.max < H_FULL_MAX && hCache.list.length >= hCache.max)))) draw();
+      if (usingGL) {
+        glInteractive = true;
+        draw();
+        markGlInteractive(160);
+        return;
+      }
+      glInteractive = false;
+      if (moved || model.outline !== false || (!usingGL && G.kind === 'H' && (!hCache || (hCache.max < H_FULL_MAX && hCache.list.length >= hCache.max)))) draw();
     };
     coast = requestAnimationFrame(step);
     return true;
@@ -1306,18 +1360,20 @@ export function createPattern(canvas, opts = {}) {
     pageScrollLatched = false; pageScrollUntil = 0;
     stopMotion(true);
     if (!model || (e.pointerType === 'mouse' && e.button !== 0)) return;
-    const [x, y] = local(e);
-    drag = { id: e.pointerId, p0: unproject(x, y), V0: V.slice(), v0Psu: G.kind === 'H' ? vPsu.slice() : null, x, y, moved: false, trail: [{ x, y, t: performance.now() }] };
+    const rect = canvas.getBoundingClientRect();
+    const [x, y] = local(e, rect);
+    drag = { id: e.pointerId, rect, p0: unproject(x, y), V0: V.slice(), v0Psu: G.kind === 'H' ? vPsu.slice() : null, x, y, moved: false, trail: [{ x, y, t: performance.now() }] };
     try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* a synthetic pointer: no capture, the drag still works */ }
   });
   canvas.addEventListener('pointermove', (e) => {
     if (!drag) {
       // a mouse resting on a glued edge of the outlined tile: say what it is
-      if (model && e.pointerType === 'mouse') { const [hx, hy] = local(e), h = spotAt(hx, hy, 9); setHot(h ? h.letter : null); }
+      if (model && e.pointerType === 'mouse' && hots.length) { const [hx, hy] = local(e), h = spotAt(hx, hy, 9); setHot(h ? h.letter : null); }
       return;
     }
     if (drag.id !== e.pointerId) return;
-    const [x, y] = local(e);
+    if (sizeDirty || !drag.rect) drag.rect = canvas.getBoundingClientRect();
+    const [x, y] = local(e, drag.rect);
     const t = performance.now();
     drag.trail.push({ x, y, t });
     while (drag.trail.length > 2 && t - drag.trail[0].t > 120) drag.trail.shift();
@@ -1376,27 +1432,35 @@ export function createPattern(canvas, opts = {}) {
   // pinch does nothing here.
   canvas.addEventListener('wheel', (e) => {
     if (!model || e.ctrlKey) return;
-    if (pageScrollLatched) { pageScrollUntil = performance.now() + PAGE_SCROLL_HOLD_MS; return; }
+    if (pageScrollLatched) {
+      const tNow = performance.now();
+      if (tNow <= pageScrollUntil) { pageScrollUntil = tNow + PAGE_SCROLL_HOLD_MS; return; }
+      pageScrollLatched = false;
+    }
     if (opts.canWheel && !opts.canWheel(e)) { markPageScroll(); return; }
     e.preventDefault();
     autoTrack = null;
     if (coast) { cancelAnimationFrame(coast); coast = 0; }
     let dx = e.deltaX, dy = e.deltaY;
     if (e.deltaMode === 1) { dx *= 30; dy *= 30; } else if (e.deltaMode === 2) { dx *= 300; dy *= 300; }
-    dx = Math.max(-240, Math.min(240, dx)); dy = Math.max(-240, Math.min(240, dy));
+    dx = Math.max(-2000, Math.min(2000, dx)); dy = Math.max(-2000, Math.min(2000, dy));
     if (!dx && !dy) return;
     setHot(null);
-    const T = wheelPanTransform(G, lay().R, dx, dy);
     if (G.kind === 'H' && !calm && typeof requestAnimationFrame === 'function') {
-      wRem = psuMul(so21ToPSU(T, false), wRem);
+      const R = Math.max(1, lay().R);
+      let vx = (-2 * dx) / R, vy = (2 * dy) / R;
+      const vd = Math.hypot(vx, vy);
+      if (vd > 12) { vx *= 12 / vd; vy *= 12 / vd; }
+      wRemX += vx; wRemY += vy;
       clearTimeout(glRefine); glRefine = 0;
       glInteractive = true;
       if (!wheelRaf) {
-        wPrev = performance.now();
+        wPrev = 0;
         wheelRaf = requestAnimationFrame(stepWheel);
       }
       return;
     }
+    const T = wheelPanTransform(G, lay().R, dx, dy);
     if (G.kind === 'H') {
       vPsu = psuMul(so21ToPSU(T, false), vPsu);
       V = psuToSO21(vPsu); vRev = !!vPsu[4];
@@ -1437,7 +1501,7 @@ export function createPattern(canvas, opts = {}) {
     settle();
     schedule();
   });
-  if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (model) schedule(); }).observe(canvas);
+  if (hasResizeObserver) new ResizeObserver(() => { sizeDirty = true; if (model) schedule(); }).observe(canvas);
 
   const api = {
     /**
@@ -1450,7 +1514,7 @@ export function createPattern(canvas, opts = {}) {
     set(m, o = {}) {
       stopMotion(!!o.keepView);
       hot = null; hots = []; home = null; if (tipEl) tipEl.hidden = true;
-      if (!m) { usingGL = false; if (gl) gl.setVisible(false); overlayDirty = false; model = null; G = null; sel = null; hCache = null; hMidSamples = []; des = []; desAt = []; desRad = []; desExpNeg = []; desSamples = []; stats = { tiles: 0, drawn: 0 }; size(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H); return; }      // a signature no pattern has
+      if (!m) { usingGL = false; if (gl) gl.setVisible(false); overlayDirty = false; model = null; G = null; sel = null; hCache = null; hMidSamples = []; des = []; desAt = []; desRad = []; desExpNeg = []; desSamples = []; stats = { tiles: 0, drawn: 0 }; size(true); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H); return; }      // a signature no pattern has
       const keep = !!(o.keepView && model && G && G.kind === m.D.G.kind);
       model = m; G = m.D.G; if (o.sel !== undefined) sel = o.sel; else if (!keep) sel = null; quick = false;
       cache = new Map();
@@ -1487,7 +1551,7 @@ export function createPattern(canvas, opts = {}) {
           for (let k = 0; k < 6; k++) desSamples.push(pts[Math.floor((k * pts.length) / 6)]);
         }
       }
-      size();
+      size(!keep || W === 0);
       const wantGL = !!(gl && gl.isReady() && G.kind === 'H' && m.D.n > 0 && m.D.n <= 32 && m.outline === false);
       usingGL = wantGL ? gl.setModel(m, { des, desAt, desRad, area, smoothClosedPath, locateTile: locateTilePSU }) : false;
       if (gl) gl.setVisible(usingGL);
@@ -1548,7 +1612,7 @@ export function createPattern(canvas, opts = {}) {
     /** Read composited RGBA pixel patch around CSS pixel `(xCss, yCss)` (for pixel verification across WebGL2 and 2D). */
     readPatch(xCss, yCss, rPx = 3) {
       if (!model) return null;
-      size();
+      size(true);
       if (usingGL && gl && gl.isReady()) {
         const L = lay();
         const pick = sel !== null && model.binding && model.binding[sel] ? model.binding[sel] : null;
@@ -1558,7 +1622,8 @@ export function createPattern(canvas, opts = {}) {
       const cxPx = Math.round(xCss * dpr), cyPx = Math.round(yCss * dpr);
       return ctx.getImageData(cxPx - rPx, cyPx - rPx, 2 * rPx + 1, 2 * rPx + 1).data;
     },
-    draw, redraw: schedule,
+    draw: () => { sizeDirty = true; draw(); },
+    redraw: schedule,
     /** Advance continuous Debug-mode pan by `dtMs` inside the master rAF loop (zero secondary rAF scheduling). */
     stepAuto(dtMs, { speed = 0.75, angle = 0, useScale = true } = {}) {
       if (!model || !G || drag || coast || wheelRaf) return false;
