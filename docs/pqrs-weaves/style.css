@@ -815,10 +815,6 @@ a {
   font-size: 13.5px;
   cursor: pointer;
 }
-.pqw-select:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
 
 .pqw-toggle {
   display: flex;

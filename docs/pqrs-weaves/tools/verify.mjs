@@ -1116,8 +1116,7 @@ async function verifyViewport(context, baseUrl, vp) {
     const lenImg2 = await stagePng(page);
     const lenAnimDiff = changedFraction(lenImg1, lenImg2, 16);
     await lenSlider3.dispatchEvent('pointerdown');
-    await lenSlider3.dispatchEvent('pointerup');
-    await page.waitForTimeout(340);
+    await page.waitForTimeout(100);
     const activeAfterLenPtr = await page.evaluate(() => window.__pqw?.getActiveAnim?.());
 
     // 5) Collar Overlap play loop on Voronoi -> animates value & canvas, switching to Stratified stops hidden opt
@@ -1177,156 +1176,17 @@ async function verifyViewport(context, baseUrl, vp) {
       }));
     }
 
-    // 9g. Voronoi Chainmail Interlink mode (#80 / #81 / #86)
-    await clickPreset(page, '2222');
-    await page.waitForTimeout(80);
-    await clickPreset(page, '3333');
-    await page.waitForTimeout(100);
-    await page.locator('button[aria-label="Decrease S order"]').click();
-    await page.waitForTimeout(140);
-    await clickSolution(page, SOLUTIONS[4]); // 3332 Voronoi Chainmail
-    await page.waitForTimeout(180);
-
-    const ilBtn = page.locator('button.pqw-toggle[role="switch"]', { hasText: /Interlink/i }).first();
-    const coneSel = page.locator('select[aria-label="Cone Tier Order"]').first();
-    const ilVisible3332 = await ilBtn.isVisible();
-    const ilInitChecked = await ilBtn.getAttribute('aria-checked');
-    const coneEnabledInit = !(await coneSel.isDisabled());
-    const stacked3332Img = await stagePng(page);
-
-    await ilBtn.scrollIntoViewIfNeeded();
-    await ilBtn.click();
-    await page.waitForTimeout(260);
-    const ilOnChecked = await ilBtn.getAttribute('aria-checked');
-    const coneDisabledOn = await coneSel.isDisabled();
-    const ilHash3332 = await page.evaluate(() => window.location.hash);
-    const ilDiag3332 = await page.evaluate(() => ({
-      chips: [...document.querySelectorAll('.pqw-dchip')].map((e) => e.textContent.trim()),
-      zPaths: document.querySelectorAll('.pqw-zprofile svg path').length,
-      zRects: document.querySelectorAll('.pqw-zprofile svg rect').length,
-    }));
-    const interlink3332Img = await stagePng(page);
-    const ilVisualDiff3332 = changedFraction(stacked3332Img, interlink3332Img, 16);
-    await saveWindowShot(page, 'weave-3332-voronoi-interlink.png');
-
-    // Check diagnostics text: Interlinked 3D Chainmail, 0 Escher Cycles · 0 Conflicts, Min Δz >= 0.40
-    const diagText3332 = ilDiag3332.chips.join(' | ');
-    const minDzMatch = /Min\s*[Δ∆]z\s*[:=]?\s*([0-9]+(?:\.[0-9]+)?)/i.exec(diagText3332);
-    const minDzVal = minDzMatch ? parseFloat(minDzMatch[1]) : 0;
-    const diag3332Ok = /Interlinked 3D Chainmail/i.test(diagText3332)
-      && /0 Escher Cycles\s*·\s*0 Conflicts/i.test(diagText3332)
-      && minDzVal >= 0.40
-      && ilDiag3332.zPaths === 4 && ilDiag3332.zRects === 0;
-
-    // Switch to 2222 Voronoi Chainmail with Interlink ON, save screenshot, test URL round-trip
-    await clickPreset(page, '2222');
-    await page.waitForTimeout(140);
-    await page.locator('button', { hasText: /Reset View/i }).first().click();
-    const tiltRow2222 = page.locator('.pqw-ctrl-row', { hasText: /3D Tilt Angle/i }).locator('input[type="range"]').first();
-    await setRangeValue(tiltRow2222, '42');
-    await page.waitForTimeout(450);
-    const il2222Metrics = drawnMetrics(await stagePng(page));
-    const il2222Diag = await page.evaluate(() => [...document.querySelectorAll('.pqw-dchip')].map((e) => e.textContent.trim()).join(' | '));
-    const il2222ConflictsOk = /0 Escher Cycles\s*·\s*0 Conflicts/i.test(il2222Diag);
-    const il2222Href = await page.evaluate(() => window.location.href);
-    const il2222Img = await stagePng(page);
-    await saveWindowShot(page, 'weave-2222-voronoi-interlink.png');
-
-    const ilPage2 = await context.newPage();
-    const ilErrs2 = [];
-    attachErrorListeners(ilPage2, ilErrs2);
-    await ilPage2.goto(il2222Href, { waitUntil: 'networkidle', timeout: 30000 });
-    await ilPage2.waitForSelector('canvas', { timeout: 15000 });
-    await ilPage2.waitForTimeout(400);
-    const ilRoundtripInfo = await ilPage2.evaluate(() => ({
-      hash: window.location.hash,
-      ilChecked: [...document.querySelectorAll('button.pqw-toggle[role="switch"]')].find((b) => /Interlink/i.test(b.textContent || ''))?.getAttribute('aria-checked') || '',
-      coneDisabled: !!document.querySelector('select[aria-label="Cone Tier Order"]')?.disabled,
-    }));
-    const il2222RestoredImg = await stagePng(ilPage2);
-    const ilRoundtripDiff = changedFraction(il2222Img, il2222RestoredImg, 16);
-    await ilPage2.close();
-
-    // Toggle Interlink back OFF and verify Cone Tier Order re-enables
-    await ilBtn.scrollIntoViewIfNeeded();
-    await ilBtn.click();
-    await page.waitForTimeout(180);
-    const ilOffChecked = await ilBtn.getAttribute('aria-checked');
-    const coneReenabled = !(await coneSel.isDisabled());
-
-    const interlinkOk = ilVisible3332 && ilInitChecked === 'false' && coneEnabledInit
-      && ilOnChecked === 'true' && coneDisabledOn && ilHash3332.includes('il=1')
-      && diag3332Ok && ilVisualDiff3332 > 0.03
-      && il2222Metrics.share >= 0.015 && il2222ConflictsOk
-      && ilRoundtripInfo.hash.includes('il=1') && ilRoundtripInfo.ilChecked === 'true' && ilRoundtripInfo.coneDisabled
-      && ilRoundtripDiff < 0.02 && ilErrs2.length === 0
-      && ilOffChecked === 'false' && coneReenabled;
-
-    if (interlinkOk) {
-      record('ok', where, 'voronoi-interlink', `3332 diff=${pct(ilVisualDiff3332)}, minDz=${minDzVal.toFixed(2)}, zPaths=${ilDiag3332.zPaths}, 2222 drawn=${pct(il2222Metrics.share)}, il=1 roundtrip diff=${pct(ilRoundtripDiff)}`);
-    } else {
-      record('FAIL', where, 'voronoi-interlink', JSON.stringify({
-        ilVisible3332, ilInitChecked, coneEnabledInit, ilOnChecked, coneDisabledOn, ilHash3332,
-        ilDiag3332, minDzVal, diag3332Ok, ilVisualDiff3332, il2222Metrics, il2222Diag,
-        ilRoundtripInfo, ilRoundtripDiff, ilErrs2, ilOffChecked, coneReenabled,
-      }));
-    }
-
-    // Exact user-reported regression state: k=3332, active card 02|13 L=3.320 tw=0.418, il=1, ovl=1.08, rw=11, ov=1
-    const regPage = await context.newPage();
-    const regErrs = [];
-    attachErrorListeners(regPage, regErrs);
-    await regPage.goto(`${baseUrl}/pqrs-weaves/#k=3332&m=0213&l=3.320000&tw=0.418000&s=voronoi-chainmail&il=1&ovl=1.08&rw=11&ov=1`, { waitUntil: 'networkidle', timeout: 30000 });
-    await regPage.waitForSelector('canvas', { timeout: 15000 });
-    await regPage.waitForTimeout(400);
-    const regInfo = await regPage.evaluate(() => {
-      const chips = [...document.querySelectorAll('.pqw-dchip')].map((e) => e.textContent.trim());
-      const activeCard = document.querySelector('.pqw-card[data-active="true"]')?.getAttribute('data-key') || '';
-      const actTw = document.querySelector('.pqw-card[data-active="true"] input[type="range"]')?.nextElementSibling;
-      const vals = [...document.querySelectorAll('.pqw-card[data-active="true"] .pqw-sval')].map((e) => e.textContent.trim());
-      return { chips, activeCard, vals, sig: document.querySelector('.pqw-badge span')?.textContent?.trim() || '' };
-    });
-    const regDiagTxt = regInfo.chips.join(' | ');
-    const regDzM = /Min\s*[Δ∆]z\s*[:=]?\s*([0-9]+(?:\.[0-9]+)?)/i.exec(regDiagTxt);
-    const regDz = regDzM ? parseFloat(regDzM[1]) : 0;
-    const regOk = regErrs.length === 0
-      && regInfo.sig === '3332'
-      && regInfo.activeCard === '02|13'
-      && /Interlinked 3D Chainmail/i.test(regDiagTxt)
-      && /0 Escher Cycles\s*·\s*0 Conflicts/i.test(regDiagTxt)
-      && regDz >= 1.0;
-
-    await saveWindowShot(regPage, 'weave-3332-interlink-regression.png');
-    const regStageBox = await (await stageLocator(regPage)).boundingBox();
-    const zoomClip = {
-      x: Math.max(0, Math.round(regStageBox.x + regStageBox.width * 0.5 - 210)),
-      y: Math.max(0, Math.round(regStageBox.y + regStageBox.height * 0.5 - 200)),
-      width: 360,
-      height: 440,
-    };
-    fs.mkdirSync(SHOTS_DIR, { recursive: true });
-    await regPage.screenshot({ path: path.join(SHOTS_DIR, 'weave-3332-interlink-zoom.png'), clip: zoomClip, animations: 'disabled', timeout: 60000 });
-    await regPage.close();
-
-    if (regOk) {
-      record('ok', where, 'voronoi-interlink-regression', `3332 02|13 L=${regInfo.vals[0] || '3.320'} tw=${regInfo.vals[1] || '+0.418'}: Min Δz=${regDz.toFixed(2)}, 0 Escher Cycles · 0 Conflicts`);
-    } else {
-      record('FAIL', where, 'voronoi-interlink-regression', JSON.stringify({ regInfo, regDz, regErrs }));
-    }
-
-    // 10. 60 Hz Smoothness / Zero-Skip CDP Wheel Stream Audit across all 10 configs
+    // 10. 60 Hz Smoothness / Zero-Skip CDP Wheel Stream Audit across all 8 configs
     const cdp = await context.newCDPSession(page);
     const configs60 = [
-      { name: 'voronoi-3332-2d', sig: '3332', sol: 'voronoi-chainmail', tilt: false, interlink: false },
-      { name: 'voronoi-3332-interlink', sig: '3332', sol: 'voronoi-chainmail', tilt: false, interlink: true },
-      { name: 'voronoi-2222-2d', sig: '2222', sol: 'voronoi-chainmail', tilt: false, interlink: false },
-      { name: 'voronoi-2222-3d', sig: '2222', sol: 'voronoi-chainmail', tilt: true, interlink: false },
-      { name: 'voronoi-2222-interlink', sig: '2222', sol: 'voronoi-chainmail', tilt: false, interlink: true },
-      { name: 'stratified-3332-2d', sig: '3332', sol: 'stratified', tilt: false, interlink: false },
-      { name: 'stratified-3332-3d', sig: '3332', sol: 'stratified', tilt: true, interlink: false },
-      { name: 'plain-cloth-3332', sig: '3332', sol: 'plain-cloth', tilt: false, interlink: false },
-      { name: 'kagome-offset-3332', sig: '3332', sol: 'kagome-offset', tilt: false, interlink: false },
-      { name: 'modular-fan-3332', sig: '3332', sol: 'modular-fan', tilt: false, interlink: false },
+      { name: 'voronoi-3332-2d', sig: '3332', sol: 'voronoi-chainmail', tilt: false },
+      { name: 'voronoi-2222-2d', sig: '2222', sol: 'voronoi-chainmail', tilt: false },
+      { name: 'voronoi-2222-3d', sig: '2222', sol: 'voronoi-chainmail', tilt: true },
+      { name: 'stratified-3332-2d', sig: '3332', sol: 'stratified', tilt: false },
+      { name: 'stratified-3332-3d', sig: '3332', sol: 'stratified', tilt: true },
+      { name: 'plain-cloth-3332', sig: '3332', sol: 'plain-cloth', tilt: false },
+      { name: 'kagome-offset-3332', sig: '3332', sol: 'kagome-offset', tilt: false },
+      { name: 'modular-fan-3332', sig: '3332', sol: 'modular-fan', tilt: false },
     ];
     for (const cfg of configs60) {
       if (cfg.sig === '3332') {
@@ -1339,14 +1199,6 @@ async function verifyViewport(context, baseUrl, vp) {
       await page.waitForTimeout(120);
       await page.evaluate((id) => window.__pqw?.selectSolution?.(id), cfg.sol);
       await page.waitForTimeout(150);
-      if (cfg.sol === 'voronoi-chainmail') {
-        const sw = page.locator('button.pqw-toggle[role="switch"]', { hasText: /Interlink/i }).first();
-        const isIl = (await sw.getAttribute('aria-checked')) === 'true';
-        if (isIl !== !!cfg.interlink) {
-          await sw.click({ force: true });
-          await page.waitForTimeout(180);
-        }
-      }
       const rBtn = page.locator('button', { hasText: /3D Relief/i }).first();
       const rState = (await rBtn.getAttribute('aria-pressed')) === 'true';
       if (rState !== cfg.tilt) {

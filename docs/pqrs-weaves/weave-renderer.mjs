@@ -786,16 +786,11 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
       let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
       let maxW = 0;
       const flat2D = tiltClamped <= 0.001;
-      let cHw = -1;
-      if (r.centerPt && r.familyKind !== 'skeleton') {
-        const cp = projectWorldPoint(r.centerPt);
-        cHw = 0.5 * baseRibbonW * ws * localScaleAt(cp[0], cp[1]);
-      }
       for (let k = 0; k < rawN; k++) {
         const p = projectWorldPoint(r.pts[k]);
         const sx = p[0], sy = p[1];
         const z = r.zs && r.zs.length > k ? r.zs[k] : (r.layerIndex ?? 0);
-        const hw = cHw >= 0 ? cHw : 0.5 * baseRibbonW * ws * localScaleAt(sx, sy);
+        const hw = 0.5 * baseRibbonW * ws * localScaleAt(sx, sy);
         sxArr[k] = sx;
         syArr[k] = sy;
         zArr[k] = z;
@@ -838,7 +833,7 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
         const dx = sxArr[k] - lastX;
         const dy = syArr[k] - lastY;
         const segLen = Math.hypot(dx, dy);
-        if (k < rawN - 1 && segLen < minDecimPx && (!quick || Math.abs(zArr[k] - lastZ) < 0.25)) {
+        if (k < rawN - 1 && segLen < minDecimPx && (!quick || Math.abs(zArr[k] - lastZ) < 0.35)) {
           continue;
         }
         if (segLen < 0.05) continue;
