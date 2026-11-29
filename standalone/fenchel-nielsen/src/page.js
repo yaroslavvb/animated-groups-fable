@@ -266,7 +266,10 @@ function buildFeats() {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'feat'; b.dataset.key = 'c' + c.id; b.dataset.cut = '1';
     b.innerHTML = `<span class="no">${i + 1}</span>cut`;
-    b.title = 'The cut ' + (i + 1) + ', as a feature';
+    // a cut with a pair of pants on either side cannot be cut off with anything any more: it is used up, and grayed
+    // like a carved cone point (his ask, Sun 29 Nov 2026); a tap on it chooses the cut round it, as for those
+    if (ps.some((p) => p.ends.length >= 4) && !ps.some((p) => p.ends.length >= 4 && p.ends.some((e) => e.c === c.id))) b.dataset.inside = '1';
+    b.title = b.dataset.inside ? 'The cut ' + (i + 1) + ' is used up (a pair of pants on either side): a tap chooses the cut round it' : 'The cut ' + (i + 1) + ', as a feature';
     b.addEventListener('click', () => choose(promote({ c: c.id })));
     box.appendChild(b);
   });

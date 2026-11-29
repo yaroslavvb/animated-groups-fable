@@ -44,3 +44,16 @@ highlight it somehow. The reset view button should just be a little icon."*
 - Reset view is a 32 px counter-clockwise arrow at the right of the head (title and aria-label keep the words).
   "Centre" in the Pattern pane is still a word: he named only Reset view.
 
+## Sun 29 Nov 2026, about 11:30, from the page's board (sessionpipe message 6W0GT5MAZBN1)
+
+*"If the cut point has been used up and is no longer a valid feature, it should be grayed out like the other used
+features."*
+
+Read as: in the row of feature chips, the chip of a cut that can take part in no further cut should look like the
+chips of the cone points already carved off (those are at 55 % opacity).
+
+**Built** the same hour (session `b28002b1`), `buildFeats` in `src/page.js`: a cut is used up when neither of the two
+pieces it lies between has four ends or more; its chip then gets the same `data-inside` mark as a carved cone point
+(same gray), and its tooltip says so. A tap on it already chose the cut round it (`promote`), as for carved cone
+points. Unchanged, and the same for cone points and cuts: when every piece is a pair of pants nothing is grayed.
+

@@ -50,6 +50,9 @@ A fourth ask, from the page's board (Sun 29 Nov 2026, about 11:10; `REQUESTS.md`
 below the row with P3, Q3 etc, and when the cut becomes available maybe flash or highlight it somehow. The reset view
 button should just be a little icon."*
 
+A fifth, from the board a little later: *"If the cut point has been used up and is no longer a valid feature, it should be
+grayed out like the other used features."*
+
 ## What is built
 
 | his words | here |
@@ -60,6 +63,7 @@ button should just be a little icon."*
 | the reset view button should just be a little icon | a counter-clockwise arrow at the right of the pane's head, 32 px with a 44 px touch area, named "Reset view" on hover and for a screen reader |
 | my surface to split at that point | the ball pinches along the loop round the two and comes apart into two pieces with open necks facing each other over a gap |
 | the existing thing forms a feature, so I can select it too | a cut is chosen by its rim on the surface, by its card, or by a tap on any cone point it carved off (a cone point that cannot be cut any more stands for its piece) |
+| if the cut point has been used up … grayed out like the other used features | a cut with a pair of pants on either side can be cut off with nothing any more: its chip is grayed exactly like the chips of carved cone points, and a tap on it chooses the cut round it, as a tap on those does. When nothing at all is left to cut, no chip is grayed (as before): each then simply chooses its feature |
 | creates extra controls | a card per cut: Length, Twist, Join |
 | modify controls without getting everything off | the cuts not made yet are hidden coordinates, held still; every slider moves one number |
 | rotate the corners less | a Cut pinches the ball where the ends stand. Two that stand side by side: no cone point turns (it was 77 to 223 degrees). Two opposite, or with another between them: they lean about 20 degrees, the rest lean away, and the piece comes off; nothing is spread out again, and no piece is turned to show the twist (it was 208 to 289 degrees for two opposite corners of 3333; now 22 for the lean, and up to 40 more if the piece has to swing aside to stay in sight) |
@@ -133,7 +137,7 @@ node --test          # 33 tests, about 10 s: tiling covers the plane once (any t
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>]   # 67 checks in headless Chrome: taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>]   # 70 checks in headless Chrome: taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)

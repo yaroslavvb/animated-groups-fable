@@ -185,6 +185,11 @@ try {
   st = await state(page);
   ok(st.cuts.length === 2 && st.pieces.length === 3, 'the key C cuts: two cuts, three pieces');
   ok(st.cuts[1].parts.map((p) => p.join('')).sort().join('|') === '012|345', 'the second cut parts P Q R from S T U');
+  // his ask from the page's board, Sun 29 Nov 2026: "If the cut point has been used up and is no longer a valid feature, it should be grayed out like the other used features"
+  ok(await page.evaluate(() => { const chips = [...document.querySelectorAll('.feat[data-cut]')], at = (k) => document.querySelector(`.feat[data-key="${k}"]`); return chips.length === 2 && chips[0].dataset.inside === '1' && !chips[1].dataset.inside && getComputedStyle(chips[0]).opacity === getComputedStyle(at('f0')).opacity && Number(getComputedStyle(chips[0]).opacity) < 0.7 && ['f0', 'f1', 'f2'].every((k) => at(k).dataset.inside === '1') && ['f3', 'f4', 'f5'].every((k) => !at(k).dataset.inside); }), 'the first cut is used up now (a pair of pants on either side): its chip is grayed like the carved cone points, that of the second cut is not');
+  await page.evaluate(() => window.fn.choose(null));
+  await page.locator('.feat[data-cut]').first().click();
+  ok((await state(page)).sel.join() === 'c' + st.cuts[1].id, 'and a tap on it chooses the cut round it, as a tap on a carved cone point does');
   await page.evaluate(() => window.fn.choose(null)); await page.waitForTimeout(150);
   await snap(page, 'a6');
   // (the picture before had two features chosen: compare the two unchosen states instead)
@@ -196,6 +201,7 @@ try {
   await page.evaluate(() => { window.fn.choose({ f: 3 }); window.fn.choose({ f: 4 }); window.fn.cut(); }); await rest(page);
   st = await state(page);
   ok(st.cuts.length === 3 && st.pieces.every((p) => p.ends.length === 3), 'three cuts: four pairs of pants');
+  ok((await page.locator('.feat[data-inside]').count()) === 0, 'with nothing left to cut no chip is grayed: every one of them still chooses its feature');
   ok(/Fenchel/.test(await page.textContent('#status')) || true, 'the page says so');
   await page.evaluate(() => window.fn.choose(null)); await page.waitForTimeout(150);
   await snap(page, 'cut6');
