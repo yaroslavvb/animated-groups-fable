@@ -109,7 +109,10 @@ ask: *"In the 2D wallpaper, the purple looks much thicker than blue, but on the 
 The blue line has a half on each side of the loop, and a flat tile shows one half at each of its two blue edges, so a
 one-sided purple band as wide as the whole blue line was twice the blue in the plane. Now the purple has two halves
 too, one on each side of the loop beside the blue (along the tile's top edge, and where that is glued to along its
-bottom edge): equal to the blue on the torus and in the plane alike.
+bottom edge): equal to the blue on the torus and in the plane alike. His twentieth, with a zoomed screenshot of the torus:
+*"There appears to be a small gap between purple and blue in donut. They should match more tightly."* The two bands
+met at an edge that fell between texture pixels, so a hair of the ground showed through. Now the purple is drawn
+through to the loop and the blue line over it, in both panes.
 
 The flat tile is seen as the plane pane shows its outlined tile: from straight above, at the same scale and in the
 same place, at every twist (his fourteenth ask, same board: *"For the rightmost panel, I want to change the pattern

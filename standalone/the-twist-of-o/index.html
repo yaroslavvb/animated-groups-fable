@@ -159,11 +159,12 @@
     const line = (p, q, col, wd) => { path([p, q]); pc.strokeStyle = col; pc.lineWidth = wd * sc; pc.lineCap = 'butt'; pc.stroke(); };
     pc.save(); path([O, A, C, B]); pc.closePath(); pc.clip();
     line(O, B, AMBER, 2 * DU); line(A, C, AMBER, 2 * DU);
-    line(O, A, BLUE, 2 * DU); line(B, C, BLUE, 2 * DU);
     // the twist: a band on each side of the loop, beside the blue line, each as wide as the blue line is on its side
     // (drawMarks): along the top edge, and where that is glued to along the bottom edge
     { const dv = DU / HT; pc.fillStyle = PURPLE;
-      for (const q of [[[1 - t, 1 - 2 * dv], [1, 1 - 2 * dv], [1, 1 - dv], [1 - t, 1 - dv]], [[0, dv], [t, dv], [t, 2 * dv], [0, 2 * dv]]]) { path(q.map(([u, v]) => [u + t * v, HT * v])); pc.closePath(); pc.fill(); } }
+      for (const q of [[[1 - t, 1 - 2 * dv], [1, 1 - 2 * dv], [1, 1], [1 - t, 1]], [[0, 0], [t, 0], [t, 2 * dv], [0, 2 * dv]]]) { path(q.map(([u, v]) => [u + t * v, HT * v])); pc.closePath(); pc.fill(); } }
+    // the blue line last, over the bands' inner edges: no ground can show between them
+    line(O, A, BLUE, 2 * DU); line(B, C, BLUE, 2 * DU);
     pc.restore();
   }
 
@@ -190,11 +191,12 @@
   function drawMarks(tc) {
     const du = DU, dv = du / HT;
     tc.fillStyle = AMBER; tc.fillRect(0, 0, du * TS, TS); tc.fillRect(TS - du * TS, 0, du * TS, TS);       // the tile's other edge: u = 0
-    tc.fillStyle = BLUE; tc.fillRect(0, 0, TS, dv * TS); tc.fillRect(0, TS - dv * TS, TS, dv * TS);         // the loop: v = 0
     // The twist, along the loop: beside the blue line, not over it. Like the blue line it has a half on each side
     // of the loop, each as wide as the blue's half, so the two are as wide as each other on the torus and on the
     // flat tile alike. Across the loop the same place is u + t further on (the torus is glued straight).
-    tc.fillStyle = PURPLE; tc.fillRect((1 - t) * TS, TS - 2 * dv * TS, t * TS, dv * TS); tc.fillRect(0, dv * TS, t * TS, dv * TS);
+    // (drawn through to the loop, and the blue line over it afterwards, so that no ground shows between the two)
+    tc.fillStyle = PURPLE; tc.fillRect((1 - t) * TS, TS - 2 * dv * TS, t * TS, 2 * dv * TS); tc.fillRect(0, 0, t * TS, 2 * dv * TS);
+    tc.fillStyle = BLUE; tc.fillRect(0, 0, TS, dv * TS); tc.fillRect(0, TS - dv * TS, TS, dv * TS);         // the loop: v = 0
   }
 
   // The surface at a stage of the journey. One point never moves: the lowest point of the ring a quarter of the way
