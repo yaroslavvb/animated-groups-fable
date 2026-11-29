@@ -70,7 +70,13 @@ is its lowest line). The tile is unrolled and stacked as cut: in the plane row k
 rows fit at ½ and miss each other elsewhere. With it off, the print leans with the lattice and never breaks (the
 second ask), the cut stays level on the torus, and the twist is let go while unfolding.
 
-Each slider has its own Play: the twist runs from 0 to 1 and back, 9 seconds each way; the unfolding from torus to lattice and back, 12 seconds each way (his sixth ask, same board: *"unfold should also have play button"*). Touching a slider stops its Play; the two can run together.
+Each slider has its own Play (his sixth ask, same board: *"unfold should also have play button"*). His thirteenth:
+*"for the unfold, skip the stacking, just do a single unfold. Also, for the twist animation, instead of back and
+forth, loop it by scrolling back to beginning"*. So the Unfold slider now ends at the flat tile (0 to 1; `JMAX`; the
+stacking described above, 1 to 2, is still in the code and is drawn if `JMAX` is 2), and its Play runs there and
+back, 7 seconds each way. The twist's Play runs 0 to 1 in 9 seconds and starts again from 0: a twist of 1 cuts the
+same lattice as 0, so the plane does not jump, only the amber cut does. Touching a slider stops its Play; the two can
+run together.
 
 Choices he has not seen: the palette is reused, the renderer is not (a 60-line WebGL torus with a canvas texture, so
 the page stays one small file); Twist 0 to 1, no Length; light theme only. A drag turns the torus; so do two fingers sliding on a trackpad (wheel events: his ninth ask, same

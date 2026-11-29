@@ -56,17 +56,17 @@
   <div class="ctl">
     <button id="jplay" class="play" type="button" aria-label="Play the unfolding">▶</button>
     <label for="j">Unfold</label>
-    <input id="j" type="range" min="0" max="2" step="0.005" value="0">
+    <input id="j" type="range" min="0" max="1" step="0.005" value="0">
     <output id="jv" for="j">torus</output>
   </div>
-  <div class="ticks"><span>torus</span><span>cut the loop: a tube</span><span>cut the edge: the tile</span><span></span><span>stacked: the lattice</span></div>
+  <div class="ticks"><span>torus</span><span>cut the loop: a tube</span><span>cut the edge: the tile</span></div>
   <label class="opt"><input id="rigid" type="checkbox" checked> Keep the pattern fixed on the torus: the twist only moves the cut</label>
   <p class="key">
     <span class="sw" style="background:var(--blue)"></span>the loop the torus is cut along ·
     <span class="sw" style="background:var(--amber)"></span>the tile’s other edge ·
     <span class="sw" style="background:#1a1a1f"></span>the plumb line, square to the loop ·
     <span class="sw" style="background:#7A5CC7"></span>the twist: how far along the loop the plumb line lands from the lattice point.
-    The torus carries one hexagon: three edges meeting at two points. Cut along blue, then amber, it lies flat as one tile; stacked, the tiles make the honeycomb at twist ½, and rows that miss each other at any other twist.
+    The torus carries one hexagon: three edges meeting at two points. Cut along blue, then amber, it lies flat as one tile. The plane on the left is that tile repeated: the honeycomb at twist ½, rows that miss each other at any other twist.
   </p>
 </main>
 <script>
@@ -117,6 +117,7 @@
     }
   }
   let rigid = true;                                                    // the print is the tube's own and the twist only moves the cut
+  const JMAX = 1;   // the journey ends at the flat tile (the stacking that followed, 1 to 2, is still drawn if this is 2)
   let t = 0.5, jn = 0;                                                 // the twist; the journey: 0 torus, 1/2 tube, 1 tile, 2 lattice
 
   // ---- left: the plane
@@ -373,22 +374,23 @@
     drawPlane(); uploadTextures(); drawTorus(); say();
   }
   function setJourney(v, fromSlider) {
-    jn = Math.max(0, Math.min(2, v)); if (jn <= 1) { view.daz = 0; view.del = 0; }
+    jn = Math.max(0, Math.min(JMAX, v)); if (jn <= 1) { view.daz = 0; view.del = 0; }
     if (!fromSlider) jslider.value = String(jn);
     jout.textContent = jn < 0.02 ? 'torus' : jn < 0.5 ? 'cutting' : jn < 0.52 ? 'tube' : jn < 1 ? 'unrolling' : jn < 1.02 ? 'tile' : jn < 2 ? 'stacking' : 'lattice';
     drawTorus(); say();
   }
-  // Play: a slider's value runs to its far end and back. The twist takes 9 seconds each way, the unfolding 12.
-  function player(btn, name, get, put, max, seconds) {
+  // Play: the twist runs from 0 to 1 in 9 seconds and starts again from 0 (a twist of 1 cuts the same lattice as
+  // a twist of 0); the unfolding runs to the flat tile and back, 7 seconds each way.
+  function player(btn, name, get, put, max, seconds, loop) {
     let run = null;
     const stop = () => { if (run) cancelAnimationFrame(run.id); run = null; btn.textContent = '▶'; btn.setAttribute('aria-label', 'Play ' + name); };
     const play = () => {
-      run = { id: 0, dir: get() >= max ? -1 : 1, last: performance.now() };
+      run = { id: 0, dir: get() >= max && !loop ? -1 : 1, last: performance.now() };
       btn.textContent = '❚❚'; btn.setAttribute('aria-label', 'Pause ' + name);
       const tick = (now) => {
         if (!run) return;
         let v = get() + run.dir * Math.min(0.1, (now - run.last) / 1000) * max / seconds; run.last = now;
-        if (v >= max) { v = max; run.dir = -1; } else if (v <= 0) { v = 0; run.dir = 1; }
+        if (loop) { if (v >= max) v -= max; } else if (v >= max) { v = max; run.dir = -1; } else if (v <= 0) { v = 0; run.dir = 1; }
         put(v); run.id = requestAnimationFrame(tick);
       };
       run.id = requestAnimationFrame(tick);
@@ -396,8 +398,8 @@
     btn.addEventListener('click', () => (run ? stop() : play()));
     return { play, stop };
   }
-  const twistPlay = player(document.getElementById('play'), 'the twist', () => t, (v) => set(v), 1, 9);
-  const foldPlay = player(document.getElementById('jplay'), 'the unfolding', () => jn, (v) => setJourney(v), 2, 12);
+  const twistPlay = player(document.getElementById('play'), 'the twist', () => t, (v) => set(v), 1, 9, true);
+  const foldPlay = player(document.getElementById('jplay'), 'the unfolding', () => jn, (v) => setJourney(v), JMAX, 7);
   const play = twistPlay.play, stop = twistPlay.stop;
   slider.addEventListener('pointerdown', twistPlay.stop);
   slider.addEventListener('input', () => { twistPlay.stop(); set(+slider.value, true); });
@@ -410,7 +412,7 @@
   window.addEventListener('hashchange', () => { const v = fromHash('t'), j = fromHash('j'), r = fromHash('r') !== 0; if (r !== rigid) setRigid(r); if (j != null && Math.abs(j - jn) > 1e-6) setJourney(j); if (v != null && Math.abs(v - t) > 1e-6) set(v); });
   new ResizeObserver(() => { drawPlane(); drawTorus(); }).observe(plane);
   window.__twist = { set, setJourney, setRigid, get t() { return t; }, get j() { return jn; }, view, draw: drawTorus, play, stop, foldPlay };
-  jn = Math.max(0, Math.min(2, fromHash('j') ?? 0)); jslider.value = String(jn); setJourney(jn);
+  jn = Math.max(0, Math.min(JMAX, fromHash('j') ?? 0)); jslider.value = String(jn); setJourney(jn);
   rigid = fromHash('r') !== 0; rigidBox.checked = rigid;
   set(fromHash('t') ?? 0.5);
 })();
