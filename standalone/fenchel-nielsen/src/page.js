@@ -12,6 +12,14 @@ import { createDisc } from './disc.js';
 import { apply, mul, inv, tx, frameToward, dist, fromDisc } from './hyp.js';
 
 const $ = (id) => document.getElementById(id);
+// the page's own icon, set from here because the one-file build keeps the page free of <link>s; without one a
+// browser asks the site for favicon.ico, which it does not have
+try {
+  const icon = document.createElement('link');
+  icon.rel = 'icon';
+  icon.href = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="27" r="24" fill="#80c9bf"/><circle cx="50" cy="75" r="22" fill="#80c9bf"/><rect x="34" y="47" width="32" height="7" rx="3" fill="#22222a"/></svg>');
+  document.head.append(icon);
+} catch { /* a page without a head to add to still works */ }
 const keyOf = (e) => (e.f !== undefined ? 'f' + e.f : 'c' + e.c);
 const same = (a, b) => keyOf(a) === keyOf(b);
 const RGB = COLORS.map(hex3);
@@ -111,22 +119,37 @@ function draw3() {
   if (active !== null) selected.add('c' + active);
   let loop = null;
   if (sel.length === 2) {
-    for (const p of P.pieces) { const a = p.ends.find((e) => e.key === keyOf(sel[0])), b = p.ends.find((e) => e.key === keyOf(sel[1])); if (a && b) loop = { piece: p.id, a: a.dir, b: b.dir, ring: 0 }; }
+    for (const p of P.pieces) {
+      const a = p.ends.find((e) => e.key === keyOf(sel[0])), b = p.ends.find((e) => e.key === keyOf(sel[1]));
+      if (!a || !b || p.ends.length < 4) continue;
+      // the loop that Cut will pinch: round the two, if no other end stands in its way (else only the arc between them; they gather first)
+      const foot = (e) => (e.kind === 'spike' ? e.th0 : e.thB), w = Math.max(foot(a), foot(b)) + 0.1;
+      const dotv = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2], ang = (u, v) => Math.acos(Math.max(-1, Math.min(1, dotv(u, v))));
+      const n = [a.dir[1] * b.dir[2] - a.dir[2] * b.dir[1], a.dir[2] * b.dir[0] - a.dir[0] * b.dir[2], a.dir[0] * b.dir[1] - a.dir[1] * b.dir[0]], nl = Math.hypot(n[0], n[1], n[2]) || 1, total = ang(a.dir, b.dir);
+      const away = (d) => { const off = dotv(d, n) / nl, q = [d[0] - (n[0] / nl) * off, d[1] - (n[1] / nl) * off, d[2] - (n[2] / nl) * off], ql = Math.hypot(q[0], q[1], q[2]) || 1, qa = ang([q[0] / ql, q[1] / ql, q[2] / ql], a.dir), qb = ang([q[0] / ql, q[1] / ql, q[2] / ql], b.dir); return Math.abs(qa + qb - total) < 1e-6 ? Math.abs(Math.asin(Math.max(-1, Math.min(1, off)))) : Math.min(ang(d, a.dir), ang(d, b.dir)); };
+      const clear = total < 2.6 && p.ends.every((e) => e === a || e === b || away(e.dir) > w + foot(e) + 0.03);
+      loop = { piece: p.id, a: a.dir, b: b.dir, ring: clear ? w : 0 };
+    }
   }
   stage.setPose(P, { color: (f) => RGB[f], name: (f) => nameOf(m, f), selected, loop, cutNo, cutSide: (c) => (now3.cuts[c] ? now3.cuts[c].a : -1) });
   stage.frame(P.centre, P.radius, draw3.first);
   draw3.first = false;
 }
+const times = { collars: 0, scene: 0, paint: 0, cones: 0 };
 function draw2() {
-  const key = encode(m);
-  if (key !== collarFor) { collar = collars(m); collarFor = key; }
+  const key = encode(m), t0 = performance.now();
+  if (key !== collarFor) { collar = collars(m); collarFor = key; times.collars = performance.now() - t0; }
   disc.kind = m.kind;
+  const t1 = performance.now();
   sc = scene(m, disc.radius());
+  times.scene = performance.now() - t1; times.cones = sc.cones.length;
+  const t2 = performance.now();
   $('sub2').textContent = m.kind === 'H' ? 'Poincaré disc' : 'the plane';
   // a chosen cut shows as the collars of the cone points it carved off
   const cones = new Set(sel.filter((e) => e.f !== undefined).map((e) => e.f)), cuts = new Set(sel.filter((e) => e.c !== undefined).map((e) => e.c));
   for (const c of cuts) for (const f of carvedSide(c)) cones.add(f);
   disc.draw({ kind: m.kind, scene: sc, collar, colors: COLORS, sel: { cones, cuts }, mark: active !== null ? new Set(carvedSide(active)) : null, preview: sel.length === 2 ? pv : null, names: m.st.orders.map((_, f) => nameOf(m, f)), dark: !!(mq && mq.matches), belts: $('belts').checked });
+  times.paint = performance.now() - t2;
 }
 function tick(t) {
   raf = 0;
@@ -291,4 +314,4 @@ load(decode(location.hash) || makeModel([3, 3, 3, 3]));
 theme();
 if (!stage.ok) $('hint3').textContent = 'This browser has no WebGL2: the surface cannot be drawn here.';
 // for the checks (tools/check.mjs): the page's state in plain words
-window.fn = { state: () => ({ sig: m.st.orders.join(''), kind: m.kind, cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0, address: encode(m), canCut: !$('cut').disabled }), choose: (k) => choose(k), cut: cutNow, join: joinNow, stage, disc, scene: () => sc, model: () => m, collar: () => collar };
+window.fn = { state: () => ({ sig: m.st.orders.join(''), kind: m.kind, cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0, address: encode(m), canCut: !$('cut').disabled }), choose: (k) => choose(k), cut: cutNow, join: joinNow, stage, disc, scene: () => sc, model: () => m, collar: () => collar, times };
