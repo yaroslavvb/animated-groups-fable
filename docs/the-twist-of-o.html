@@ -180,16 +180,17 @@
   // line comes to lie straight along the top.
   // flat: 0 the tube, 1 the tile: cut along the amber edge, every ring rolls out flat about its own top point.
   // Flat, (u, v) lies at S (u + t v, HT v), about the tile's middle.
+  const VA = 0.25;   // the ring that never moves: a quarter of the way round from the cut, which so faces the eye
   const NU = 72, NV = 96, sinc = (x) => (Math.abs(x) < 1e-6 ? 1 : Math.sin(x) / x), mix = (a, b, k) => a + (b - a) * k;
   const pos = new Float32Array((NU + 1) * (NV + 1) * 3), nor = new Float32Array(pos.length);
   function buildSurface(open, flat) {
     const te = open * t, Ls = mix(2 * Math.PI * RT, HT * S, open), Th = 2 * Math.PI * (1 - open), Psi = 2 * Math.PI * (1 - flat);
     let o = 0;
     for (let j = 0; j <= NV; j++) {
-      const v = j / NV, d = (v - 0.5) * Ls, ph = Th * (v - 0.5);
+      const v = j / NV, d = (v - VA) * Ls, ph = Th * (v - VA);
       // the tube's middle line, bent to a circle or straight along y; E points away from the circle's middle
       const px = RT - d * (ph / 2) * sinc(ph / 2) ** 2, py = d * sinc(ph), ex = Math.cos(ph), ey = Math.sin(ph);
-      const a0 = -te * (v - 0.5);                                      // the place round this ring that sits on top
+      const a0 = -te * (v - VA);                                      // the place round this ring that sits on top
       for (let i = 0; i <= NU; i++) {
         const rel = i / NU - 0.5 - a0, al = Psi * rel, g = -Math.PI / 2 + al / 2, k = S * rel * sinc(al / 2);
         const cx = -k * Math.sin(g), cz = rt - k * Math.cos(g);
@@ -208,18 +209,18 @@
 
   const torus = document.getElementById('torus');
   const gl = torus.getContext('webgl', { antialias: true, alpha: false });
-  const view = { az: 0, el: 52, daz: 0, del: 0 };
+  const view = { az: 0, el: 56, daz: 0, del: 0 };
   let prog = null, count = 0, bufP = null, bufN = null, glTexA = null, glTexB = null, U = {};
   if (gl) {
     const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
     prog = gl.createProgram();
     gl.attachShader(prog, sh(gl.VERTEX_SHADER, `
       attribute vec3 p; attribute vec3 n; attribute vec2 uv;
-      uniform vec2 az; uniform vec2 el; uniform vec2 scale; uniform vec3 off; uniform float shift;
+      uniform vec2 az; uniform vec2 el; uniform vec2 scale; uniform vec3 off; uniform vec2 shift;
       varying vec2 vUv; varying vec3 vN;
       vec3 cam(vec3 q) { vec3 r = vec3(az.x * q.x - az.y * q.y, az.y * q.x + az.x * q.y, q.z);
         return vec3(r.x, r.z * el.x + r.y * el.y, r.z * el.y - r.y * el.x); }
-      void main() { vec3 c = cam(p + off + vec3(shift, 0.0, 0.0)); vUv = uv; vN = cam(n); gl_Position = vec4(c.x * scale.x, c.y * scale.y, -c.z * 0.04, 1.0); }`));
+      void main() { vec3 c = cam(p + off - vec3(shift, 0.0)); vUv = uv; vN = cam(n); gl_Position = vec4(c.x * scale.x, c.y * scale.y, -c.z * 0.04, 1.0); }`));
     gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, `
       precision mediump float;
       uniform sampler2D tex; varying vec2 vUv; varying vec3 vN;
@@ -268,10 +269,12 @@
     let az = ((view.az % 360) + 540) % 360 - 180;
     az = mix(az, 0, up) + view.daz; const el = Math.max(-89.9, Math.min(90, mix(view.el, 90, up) + view.del));
     const a = az * Math.PI / 180, e = el * Math.PI / 180;
-    const s = mix(mix(mix(0.58, 0.42, ease(jn / 0.3)), Math.min(0.42, 1.9 / (S * (1 + t))), flat), 1 / (VIEW.half * S), far), m = Math.min(w, h);
+    const s = mix(mix(mix(0.58, 0.42, ease(jn / 0.3)) - 0.07 * Math.sin(Math.PI * open), Math.min(0.42, 1.9 / (S * (1 + t))), flat), 1 / (VIEW.half * S), far), m = Math.min(w, h);
     gl.uniform2f(U.az, Math.cos(a), Math.sin(a)); gl.uniform2f(U.el, Math.cos(e), Math.sin(e));
     gl.uniform2f(U.scale, s * m / w, s * m / h);
-    gl.uniform1f(U.shift, -mix(0.1 * RT, RT, ease(jn / 0.5)) - far * S * (VIEW.cx - 0.5 - t / 2));
+    // what the eye looks at: the torus's middle, then the tile's, then the place the plane pane is centred on
+    const mid = [RT + S * t * (0.5 - VA), (0.5 - VA) * HT * S], see = ease(jn / 0.5);
+    gl.uniform2f(U.shift, mix(0, mid[0], see) + far * S * (VIEW.cx - 0.5 - t / 2), mix(-0.1 * RT, mid[1], see));
     // the copies, sliding out from under the tile to their places: the eight round it, then the sixteen round those
     if (stack > 0) {
       gl.bindTexture(gl.TEXTURE_2D, glTexB);

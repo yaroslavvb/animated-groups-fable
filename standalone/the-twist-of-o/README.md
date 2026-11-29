@@ -32,8 +32,11 @@ The Unfold slider (0 to 2; `&j=` in the address) is one journey in the 3D pane, 
 (`buildSurface`). His fifth ask, same board, on its first version (the piece was re-centred, turned and warped on
 the way, and the eye swung to straight above while it unrolled): *"simplify the unfold, right now there's quite a bit
 of movement of the unfolded part, try to make it easier to visualize to reduce amount of movement while unfolding"*.
-So now one point never moves, the middle of the tile on top of the tube, and the tile ends flat in the plane that
-touches the torus there. 0 to ½: cut along the blue loop, the tube straightens along its tangent at that point and
+So now one point never moves, on top of the tube, and the tile ends flat in the plane that touches the torus there.
+That point is a quarter of the way round from the cut (`VA`), on the right, so the cut is the nearest part of the
+torus (his seventh ask, same board: *"Change it so that the cut is on the side facing the camera … so that when it's
+cut I can see it being cut"*; before, the fixed point was opposite the cut, which so opened at the back) and the
+tile still lies as the plane pane has it. 0 to ½: cut along the blue loop, the tube straightens along its tangent at that point and
 shrinks to its true length, and the twist is let go (each ring turns about the axis, the middle one not at all), so
 the plumb line lies straight along the top. ½ to 1: cut along the amber helix, every ring rolls out flat about its own
 top point. The eye keeps the reader's view through both, only gliding from the torus's middle to the tile's and
