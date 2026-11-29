@@ -98,6 +98,14 @@ landing point), no arrowheads; the plane pane draws its tile's amber, blue, purp
 texture has (`DU`, in the loop's length), clipped to the tile as the texture's are; the print's lines have one width
 in both (`HEXW`).
 
+The plumb line is no longer drawn, in either pane, and the purple mark of the twist is a band beside the blue line,
+not over it, as wide as the blue line is on the torus (his eighteenth ask, same board, with three screenshots:
+*"There are some mismatches on the torus with respect to the blue and the purple lane. Have the twist add the purple
+line to the pattern without overlapping with the blue line, and also have this extra purple line, the same width as
+the blue. Also, drop a visualization of the single black segment to the right of the comma."*). The purple band runs
+along the loop from where a cut going straight round would come back to where the amber cut does: its length is the
+twist. Wherever this file still speaks of the plumb line, read it as that straight-round line, not drawn.
+
 The flat tile is seen as the plane pane shows its outlined tile: from straight above, at the same scale and in the
 same place, at every twist (his fourteenth ask, same board: *"For the rightmost panel, I want to change the pattern
 so that in canonical view, the comma has the same size as the comma in the pattern on the left, for all values of
