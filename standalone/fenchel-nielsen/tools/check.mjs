@@ -122,6 +122,24 @@ try {
   await page.click('.card .join'); await rest(page);
   st = await state(page);
   ok(st.cuts.length === 0 && st.pieces.length === 1, 'Join makes one piece of the two');
+  // ---- dragging: the pattern slides, the surface turns
+  {
+    const r2 = await page.evaluate(() => { const r = document.getElementById('c2').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+    await snap(page, 'p0');
+    await page.mouse.move(r2[0], r2[1]); await page.mouse.down(); await page.mouse.move(r2[0] + 60, r2[1] + 25, { steps: 6 }); await page.mouse.up();
+    await page.waitForTimeout(200); await snap(page, 'p1');
+    ok((await diff(page, 'p0', 'p1')) > 0.05 && (await state(page)).sel.length === 0, 'a drag slides the pattern (and chooses nothing)');
+    await page.mouse.move(r2[0], r2[1]); await page.mouse.wheel(40, -30); await page.waitForTimeout(350); await snap(page, 'p2');
+    ok((await diff(page, 'p1', 'p2')) > 0.02, 'two fingers on a trackpad slide it too');
+    await page.click('#reset2'); await page.waitForTimeout(200);
+    const v0 = await page.evaluate(() => ({ ...window.fn.stage.view }));
+    const r3 = await page.evaluate(() => { const r = document.getElementById('c3').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height * 0.3]; });
+    await page.mouse.move(r3[0], r3[1]); await page.mouse.down(); await page.mouse.move(r3[0] + 80, r3[1] + 30, { steps: 6 }); await page.mouse.up();
+    const v1 = await page.evaluate(() => ({ ...window.fn.stage.view }));
+    ok(Math.abs(v1.az - v0.az) > 0.3 && Math.abs(v1.el - v0.el) > 0.1 && (await state(page)).sel.length === 0, 'a drag turns the surface (and chooses nothing)');
+    await page.click('#reset3');
+    ok(Math.abs((await page.evaluate(() => window.fn.stage.view.az)) - v0.az) < 1e-9, 'Reset view turns it back');
+  }
   // ---- six cone points: taps on the surface, a cut of a cut
   await page.click('.chip[data-sig="222222"]'); await page.waitForTimeout(500);
   st = await state(page);

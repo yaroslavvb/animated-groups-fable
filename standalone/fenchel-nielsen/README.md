@@ -84,7 +84,7 @@ handles.
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
 node --test          # 25 tests, about 9 s: tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up
-node tools/check.mjs [--url <live url>]   # 48 checks in headless Chrome: taps in both panes, Cut, sliders, Join, the
+node tools/check.mjs [--url <live url>]   # 52 checks in headless Chrome: taps in both panes, Cut, sliders, Join, the
                      # address, 2222, typing, a phone, dark; the pattern is compared pixel by pixel across cuts
 node tools/shots.mjs <dir> --steps steps.json   # pictures of any states
 ```
