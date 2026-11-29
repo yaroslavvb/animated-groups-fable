@@ -454,7 +454,7 @@ let currentModel = null;
  * the picked pair is what stays where it is: its model is in the frame of its tile and says by `pose` where the
  * pair lies, so the view goes with the change of pose.
  */
-function drawPattern({ keepView = false, moving = false, still = false, frameTs = NaN } = {}) {
+function drawPattern({ keepView = false, moving = false, still = false, scaleOverride = 0, frameTs = NaN } = {}) {
   const model = buildPatternModel(state, {
     dark: isDark(),
     follow: followState && followState.active ? followState : null,
@@ -463,7 +463,7 @@ function drawPattern({ keepView = false, moving = false, still = false, frameTs 
   currentModel = model;
   let carry = null;
   if (keepView && !still && model.pose && last && last.pose) carry = psuMul(psuInv(so21ToPSU(last.pose, false)), so21ToPSU(model.pose, false));
-  pattern.set(model, { keepView, moving, carry, sel: custom.cursor(), frameTs });
+  pattern.set(model, { keepView, moving, scaleOverride, carry, sel: custom.cursor(), frameTs });
 }
 
 function renderAll({ keepView = false, moving = false } = {}) {
@@ -901,12 +901,15 @@ let debugRaf = 0;
 let debugRunning = true;
 let debugMode = 'pan';
 let debugSpeed = 'med';
-let debugUseScale = true;
+let debugScaleMode = 'auto';
+const dbgUseScale = () => debugScaleMode !== 'native';
+const dbgScaleOverride = () => (debugScaleMode === 'half' ? 0.5 : 0);
 let debugPrevTs = 0;
 let lastDbgUiTs = 0;
 let lastDbgGraphTs = 0;
 let lastDbgStatusCode = '';
 let lastTwistSyncTs = 0;
+let lastTwistViewTs = 0;
 let dbgGraphSize = null;
 
 function getDbgGraphSize() {
@@ -939,10 +942,10 @@ function syncDebugControls() {
   }
   for (const b of dbgMotionBtns) b.setAttribute('aria-pressed', String(b.dataset.dbgMotion === debugMode));
   for (const b of dbgSpeedBtns) b.setAttribute('aria-pressed', String(b.dataset.dbgSpeed === debugSpeed));
-  for (const b of dbgScaleBtns) b.setAttribute('aria-pressed', String((b.dataset.dbgScale === 'auto') === debugUseScale));
+  for (const b of dbgScaleBtns) b.setAttribute('aria-pressed', String(b.dataset.dbgScale === debugScaleMode));
   if (dbgHudScale) {
-    dbgHudScale.setAttribute('aria-pressed', String(debugUseScale));
-    dbgHudScale.textContent = debugUseScale ? 'Auto' : '1×';
+    dbgHudScale.setAttribute('aria-pressed', String(dbgUseScale()));
+    dbgHudScale.textContent = debugScaleMode === 'auto' ? 'Auto' : debugScaleMode === 'half' ? '½×' : '1×';
   }
   if (dbgFsHud) dbgFsHud.hidden = tab !== 'debug' || !isPatternFs();
   syncDirectLinks();
@@ -970,11 +973,18 @@ function renderDebugDOM(snap) {
       ? `in ${snap.inputLatencyMs.toFixed(1)} · JS ${snap.renderP50Ms.toFixed(2)} ms`
       : `rAF ${snap.rafLatencyP50Ms.toFixed(1)} · JS ${snap.renderP50Ms.toFixed(2)} ms`;
   }
+  const ps = pattern.state();
+  const gi = ps.glInfo || {};
+  const dim = gi.targetW && gi.targetH ? (gi.targetW === gi.targetH ? `${gi.targetW}²` : `${gi.targetW}×${gi.targetH}`) : '';
+  const scPct = `${Math.round(snap.glScale * 100)}%`;
   if (dbgGpuEl) {
-    const scPct = `${Math.round(snap.glScale * 100)}%`;
-    dbgGpuEl.textContent = snap.gpuP50Ms !== null
-      ? `GPU ${snap.gpuP50Ms.toFixed(2)}/${snap.gpuP95Ms.toFixed(2)} ms · ${scPct}`
-      : `GPU ${pattern.gpuTimerSupported() ? 'warming' : 'n/a'} · ${scPct}`;
+    if (ps.gl) {
+      dbgGpuEl.textContent = snap.gpuP50Ms !== null
+        ? `GL2 ${snap.gpuP50Ms.toFixed(1)}/${snap.gpuP95Ms.toFixed(1)}ms · ${dim} (${scPct})`
+        : `GL2 · ${dim} (${scPct})${gi.mode === 'direct' ? ' · direct' : ''}`;
+    } else {
+      dbgGpuEl.textContent = `2D fallback${gi.initError ? ` (${gi.initError})` : ''} · ${gi.canvasW || 0}×${gi.canvasH || 0}`;
+    }
   }
   if (dbgFsHud && !dbgFsHud.hidden) {
     if (dbgHudStatus) {
@@ -983,8 +993,10 @@ function renderDebugDOM(snap) {
     }
     if (dbgHudText) {
       const hzTxt = snap.hz > 0 ? `${snap.hz.toFixed(2)} Hz` : '… Hz';
-      const gpuTxt = snap.gpuP50Ms !== null ? ` · GPU ${snap.gpuP50Ms.toFixed(1)}ms` : '';
-      dbgHudText.textContent = `${hzTxt} · ${snap.fps || '—'} FPS · ±${Math.abs(snap.jitterMs).toFixed(1)}ms · ${snap.stutters} stut${gpuTxt} · ${Math.round(snap.glScale * 100)}%`;
+      const gpuTxt = ps.gl
+        ? (snap.gpuP50Ms !== null ? ` · GL2 ${snap.gpuP50Ms.toFixed(1)}ms` : ` · GL2 ${dim}`)
+        : ' · 2D';
+      dbgHudText.textContent = `${hzTxt} · ${snap.fps || '—'} FPS · ±${Math.abs(snap.jitterMs).toFixed(1)}ms · ${snap.stutters} stut${gpuTxt} · ${scPct}`;
     }
   }
 }
@@ -1003,9 +1015,12 @@ function debugTick(rafTs) {
       if (nextTw >= 0.5) nextTw -= 1.0;
       state.tw = nextTw;
       if (isMulti()) state.tws[state.active] = state.tw;
-      drawPattern({ keepView: true, moving: debugUseScale, frameTs: rafTs });
-      stage.decorate();
-      stage.R.render();
+      drawPattern({ keepView: true, moving: dbgUseScale(), scaleOverride: dbgScaleOverride(), frameTs: rafTs });
+      if (!isPatternFs() && nowStart - lastTwistViewTs >= 33) {
+        lastTwistViewTs = nowStart;
+        stage.decorate();
+        stage.R.render();
+      }
       if (nowStart - lastTwistSyncTs >= 120) {
         lastTwistSyncTs = nowStart;
         suppressSlider = true;
@@ -1015,7 +1030,7 @@ function debugTick(rafTs) {
         outTw.textContent = fmtSigned(state.tw, 3);
       }
     } else {
-      pattern.stepAuto(dt, { speed: DEBUG_SPEEDS[debugSpeed], angle: 0, useScale: debugUseScale, frameTs: rafTs });
+      pattern.stepAuto(dt, { speed: DEBUG_SPEEDS[debugSpeed], angle: 0, useScale: dbgUseScale(), scaleOverride: dbgScaleOverride(), frameTs: rafTs });
     }
   } else {
     debugPrevTs = 0;
@@ -1204,20 +1219,26 @@ function toggleDebugRunning() {
   debugRunning = !debugRunning;
   debugPrevTs = 0;
   if (!debugRunning) pattern.setInteractiveScale(false);
-  else pattern.setInteractiveScale(debugUseScale);
+  else pattern.setInteractiveScale(dbgUseScale(), dbgScaleOverride());
   syncDebugControls();
 }
 
-function setDebugScale(useAuto) {
-  debugUseScale = !!useAuto;
-  if (tab === 'debug') pattern.setInteractiveScale(debugRunning && debugUseScale);
+function setDebugScale(mode) {
+  const next = typeof mode === 'boolean' ? (mode ? 'auto' : 'native')
+    : (mode === 'half' || mode === 'native' ? mode : 'auto');
+  debugScaleMode = next;
+  if (tab === 'debug') pattern.setInteractiveScale(debugRunning && dbgUseScale(), dbgScaleOverride());
   syncDebugControls();
   renderDebugDOM(debugMonitor.snapshot());
 }
 
 if (dbgToggleBtn) dbgToggleBtn.addEventListener('click', toggleDebugRunning);
 if (dbgHudToggle) dbgHudToggle.addEventListener('click', toggleDebugRunning);
-if (dbgHudScale) dbgHudScale.addEventListener('click', () => setDebugScale(!debugUseScale));
+if (dbgHudScale) {
+  dbgHudScale.addEventListener('click', () => {
+    setDebugScale(debugScaleMode === 'auto' ? 'half' : debugScaleMode === 'half' ? 'native' : 'auto');
+  });
+}
 if (dbgResyncBtn) {
   dbgResyncBtn.addEventListener('click', () => {
     debugMonitor.resync('Manual resync...', true);
@@ -1260,7 +1281,7 @@ for (const b of dbgSpeedBtns) {
   });
 }
 for (const b of dbgScaleBtns) {
-  b.addEventListener('click', () => setDebugScale(b.dataset.dbgScale === 'auto'));
+  b.addEventListener('click', () => setDebugScale(b.dataset.dbgScale));
 }
 
 const recordDbgInput = (e) => {
@@ -1433,7 +1454,8 @@ function debugSummary() {
     running: debugRunning,
     mode: debugMode,
     speed: debugSpeed,
-    useScale: debugUseScale,
+    useScale: dbgUseScale(),
+    scaleMode: debugScaleMode,
     inCrossOriginFrame,
     iframeInteracted,
     ...debugMonitor.snapshot(),

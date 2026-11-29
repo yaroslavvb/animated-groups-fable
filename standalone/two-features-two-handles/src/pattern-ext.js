@@ -46,7 +46,7 @@ import { design } from '../../classification-of-surfaces/src/sym/motifs.js';
 import { PRINT_FRONT, hexToRgb } from '../../classification-of-surfaces/src/vendor/the-folding/palette.js';
 import { pairStyle } from '../../classification-of-surfaces/src/sym/pairs.js';
 import { invH, psuI, psuNorm, psuInv, psuMul, psuBoostX, psuApplyDisc, psuToSO21, so21ToPSU, discDist } from './handles.js';
-import { createHyperbolicGL } from './pattern-gl.js';
+import { createHyperbolicGL, getLastGlInitError } from './pattern-gl.js';
 
 const TAU = 2 * Math.PI;
 export const BLUE = [0, 0.447, 0.698], RED = [0.835, 0.369, 0];
@@ -372,7 +372,8 @@ export function createPattern(canvas, opts = {}) {
   const gl = createHyperbolicGL(canvas);
   let W = 0, H = 0, dpr = 1, sizeDirty = true;
   const hasResizeObserver = typeof ResizeObserver === 'function';
-  let usingGL = false, overlayDirty = true;
+  let usingGL = false, overlayDirty = true, overlayHidden = false;
+  let glScaleOverride = 0;
   let model = null, G = null, V = I3.slice(), base = I3.slice(), sel = null, quick = false;
   // Does V turn the plane over? Does base? Kept as facts (each flips when the middle of the view crosses onto a
   // mirror-image neighbour; base's is set when the outline moves), never read back off a determinant: a long way
@@ -421,6 +422,35 @@ export function createPattern(canvas, opts = {}) {
     lastStepRotDeg = 0;
   };
 
+  function ensureOverlayCanvasSize() {
+    const wPx = Math.max(1, Math.round(W * dpr));
+    const hPx = Math.max(1, Math.round(H * dpr));
+    if (canvas.width !== wPx || canvas.height !== hPx) {
+      canvas.width = wPx;
+      canvas.height = hPx;
+    }
+    if (overlayHidden) {
+      canvas.style.opacity = '';
+      overlayHidden = false;
+    }
+  }
+
+  function hideEmptyOverlay() {
+    if (overlayDirty) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      overlayDirty = false;
+    }
+    if (!overlayHidden) {
+      canvas.style.opacity = '0';
+      if (canvas.width !== 1 || canvas.height !== 1) {
+        canvas.width = 1;
+        canvas.height = 1;
+      }
+      overlayHidden = true;
+    }
+  }
+
   function size(force = false) {
     const d = Math.min(2, window.devicePixelRatio || 1);      // 2 is sharp enough, and a 3x phone fills 2.25 times fewer pixels
     if (!force && hasResizeObserver && !sizeDirty && W > 0 && H > 0 && d === dpr) return;
@@ -430,8 +460,10 @@ export function createPattern(canvas, opts = {}) {
     sizeDirty = false;
     if (w === W && h === H && d === dpr) return;
     W = w; H = h; dpr = d;
-    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-    if (gl) gl.resize(canvas.width, canvas.height);
+    if (!overlayHidden) {
+      canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    }
+    if (gl) gl.resize(Math.round(W * dpr), Math.round(H * dpr));
     overlayDirty = true;
   }
   // what a unit of the geometry is on the screen, and where its origin goes
@@ -693,7 +725,7 @@ export function createPattern(canvas, opts = {}) {
     };
 
     if (usingGL && gl && gl.isReady()) {
-      gl.render({ W, H, dpr, cx, cy, R, vPsu, pick, also, interactive: glInteractive });
+      gl.render({ W, H, dpr, cx, cy, R, vPsu, pick, also, interactive: glInteractive, scaleOverride: glInteractive ? glScaleOverride : 0 });
       const M = psuToSO21(psuMul(vPsu, bPsu)), c = apply(M, D.at), ppu = R / (1 + c[2]), px = D.clear * ppu;
       home = (n && px > 3) ? [X(c), Y(c), px] : null;
       hots = [];
@@ -704,14 +736,11 @@ export function createPattern(canvas, opts = {}) {
       const hasDots = !!(model.dots && model.dots.length);
       const hasStillO = !!(pick && pick.t === 'o' && !hasHandleLines && n);
       if (!hasOnce && !hasDots && !hasStillO) {
-        if (overlayDirty) {
-          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          ctx.clearRect(0, 0, W, H);
-          overlayDirty = false;
-        }
+        hideEmptyOverlay();
         recordTrace(t0, frameTs);
         return;
       }
+      ensureOverlayCanvasSize();
       overlayDirty = true;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
@@ -726,6 +755,7 @@ export function createPattern(canvas, opts = {}) {
       return;
     }
 
+    ensureOverlayCanvasSize();
     const list = tileList();
     overlayDirty = true;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1258,6 +1288,7 @@ export function createPattern(canvas, opts = {}) {
       glRefine = 0;
       if (!drag && !coast && !wheelRaf && glInteractive) {
         glInteractive = false;
+        glScaleOverride = 0;
         if (model) schedule();
       }
     }, ms);
@@ -1291,6 +1322,7 @@ export function createPattern(canvas, opts = {}) {
     wRemX = 0; wRemY = 0; wLeadX = 0; wLeadY = 0; wPrev = 0;
     clearTimeout(glRefine); glRefine = 0;
     glInteractive = false;
+    glScaleOverride = 0;
   };
   function stepWheel(now) {
     wheelRaf = 0;
@@ -1565,7 +1597,7 @@ export function createPattern(canvas, opts = {}) {
     set(m, o = {}) {
       stopMotion(!!o.keepView);
       hot = null; hots = []; home = null; if (tipEl) tipEl.hidden = true;
-      if (!m) { usingGL = false; if (gl) gl.setVisible(false); overlayDirty = false; model = null; G = null; sel = null; hCache = null; hMidSamples = []; des = []; desAt = []; desRad = []; desExpNeg = []; desSamples = []; stats = { tiles: 0, drawn: 0 }; size(true); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H); return; }      // a signature no pattern has
+      if (!m) { usingGL = false; if (gl) gl.setVisible(false); ensureOverlayCanvasSize(); overlayDirty = false; glScaleOverride = 0; model = null; G = null; sel = null; hCache = null; hMidSamples = []; des = []; desAt = []; desRad = []; desExpNeg = []; desSamples = []; stats = { tiles: 0, drawn: 0 }; size(true); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H); return; }      // a signature no pattern has
       const keep = !!(o.keepView && model && G && G.kind === m.D.G.kind);
       model = m; G = m.D.G; if (o.sel !== undefined) sel = o.sel; else if (!keep) sel = null; quick = false;
       cache = new Map();
@@ -1631,10 +1663,14 @@ export function createPattern(canvas, opts = {}) {
           else recentre(null);
         }
         if (o.moving) {
-          if (usingGL) markGlInteractive(140);
-          else { quick = true; clearTimeout(still); still = setTimeout(() => { quick = false; schedule(); }, 180); }
+          if (usingGL) {
+            glScaleOverride = o.scaleOverride || 0;
+            markGlInteractive(140);
+          } else {
+            quick = true; clearTimeout(still); still = setTimeout(() => { quick = false; schedule(); }, 180);
+          }
         } else if (usingGL) {
-          clearTimeout(glRefine); glRefine = 0; glInteractive = false;
+          clearTimeout(glRefine); glRefine = 0; glInteractive = false; glScaleOverride = 0;
         }
       }
       drawSource = 'set';
@@ -1669,7 +1705,7 @@ export function createPattern(canvas, opts = {}) {
         const L = lay();
         const pick = sel !== null && model.binding && model.binding[sel] ? model.binding[sel] : null;
         const also = !pick && model.marks ? model.marks : null;
-        return gl.readPatch(xCss, yCss, rPx, canvas, { W, H, dpr, cx: L.cx, cy: L.cy, R: L.R, vPsu, pick, also });
+        return gl.readPatch(xCss, yCss, rPx, overlayHidden ? null : canvas, { W, H, dpr, cx: L.cx, cy: L.cy, R: L.R, vPsu, pick, also });
       }
       const cxPx = Math.round(xCss * dpr), cyPx = Math.round(yCss * dpr);
       return ctx.getImageData(cxPx - rPx, cyPx - rPx, 2 * rPx + 1, 2 * rPx + 1).data;
@@ -1677,7 +1713,7 @@ export function createPattern(canvas, opts = {}) {
     draw: () => { sizeDirty = true; drawSource = 'external'; draw(); },
     redraw: schedule,
     /** Advance continuous Debug-mode pan by `dtMs` inside the master rAF loop (zero secondary rAF scheduling). */
-    stepAuto(dtMs, { speed = 0.75, angle = 0, useScale = true, frameTs = NaN } = {}) {
+    stepAuto(dtMs, { speed = 0.75, angle = 0, useScale = true, scaleOverride = 0, frameTs = NaN } = {}) {
       if (!model || !G || drag || coast || wheelRaf) return false;
       const dtSec = Math.min(0.05, Math.max(0.001, dtMs / 1000));
       const stepDist = speed * dtSec;
@@ -1744,6 +1780,7 @@ export function createPattern(canvas, opts = {}) {
         V = G.fix(mul(T, V), vHand());
       }
       glInteractive = usingGL && !!useScale;
+      glScaleOverride = glInteractive ? (scaleOverride || 0) : 0;
       quick = !usingGL && !!useScale;
       clearTimeout(glRefine); clearTimeout(still);
       glRefine = 0; still = 0;
@@ -1752,8 +1789,9 @@ export function createPattern(canvas, opts = {}) {
       draw(frameTs);
       return true;
     },
-    setInteractiveScale(on) {
+    setInteractiveScale(on, scaleOverride = 0) {
       glInteractive = usingGL && !!on;
+      glScaleOverride = glInteractive ? (scaleOverride || 0) : 0;
       quick = !usingGL && !!on;
       clearTimeout(glRefine); glRefine = 0;
       if (model) draw();
@@ -1835,7 +1873,24 @@ export function createPattern(canvas, opts = {}) {
     isTracing: () => !!trace,
     /** For the tests: bring out a glued pair as a pointer on it does. Pairs are named a, b, ... in the order they are met going round the tile (null: none). */
     point(letter) { setHot(letter); if (model) draw(); },
-    state: () => ({ kind: G && G.kind, gl: usingGL, glScale: usingGL && gl ? gl.lastScale() : 1, panDist, ...stats, V: V.slice(), base: base.slice(), sel, turned: bRev, shapes: des.length, home: home && home.slice(), hot, edges: hots.map((h) => ({ letter: h.letter, x: Math.round(h.x), y: Math.round(h.y), color: css(h.color), heads: h.heads })) }),
+    state: () => ({
+      kind: G && G.kind,
+      gl: usingGL,
+      glScale: usingGL && gl ? gl.lastScale() : 1,
+      glInfo: usingGL && gl && gl.renderInfo
+        ? gl.renderInfo()
+        : { scale: 1, targetW: canvas.width, targetH: canvas.height, canvasW: canvas.width, canvasH: canvas.height, mode: '2d', initError: getLastGlInitError() },
+      panDist,
+      ...stats,
+      V: V.slice(),
+      base: base.slice(),
+      sel,
+      turned: bRev,
+      shapes: des.length,
+      home: home && home.slice(),
+      hot,
+      edges: hots.map((h) => ({ letter: h.letter, x: Math.round(h.x), y: Math.round(h.y), color: css(h.color), heads: h.heads })),
+    }),
   };
   return api;
 }

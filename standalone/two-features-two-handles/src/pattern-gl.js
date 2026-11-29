@@ -19,6 +19,15 @@ const MAX_ITEMS = 128;
 const MAX_EDGES = 32;
 const MAX_POLY_VERTS = 256;
 
+const IS_WEBKIT = typeof navigator !== 'undefined'
+  && /AppleWebKit/i.test(navigator.userAgent)
+  && (!/Chrome|Chromium|Edg|OPR/i.test(navigator.userAgent) || /CriOS|FxiOS|EdgiOS/i.test(navigator.userAgent));
+
+let lastGlInitError = '';
+export function getLastGlInitError() {
+  return lastGlInitError;
+}
+
 const FOLD_UBO_FLOATS = MAX_EDGES * 4 * 4;
 const COMMA_UBO_FLOATS = MAX_ITEMS * 3 * 4;
 const SEG_UBO_FLOATS = MAX_ITEMS * 5 * 4;
@@ -99,6 +108,8 @@ uniform vec4 uParams;     // (hScale, showEdges, dimMarksFlag, maxSegHalfW)
 uniform ivec4 uCounts;    // (nEdges, nCommas, nSegs, nMarks)
 uniform vec4 uPick;       // (pickType, pickId, pickExtra, dimAlpha)
 uniform vec3 uRimColor;   // fallback rim color when folding reaches max steps
+uniform vec3 uFoldCtrl;   // (maxSteps, rimStop, rimFadeStart)
+uniform float uHasMirrors; // 1.0 if orbifold has mirrors else 0.0
 
 layout(std140) uniform FoldBlock {
   vec4 eNorm[32];  // Euclidean-unit (Nx, Ny, Pz) + starPlus1
@@ -162,24 +173,6 @@ vec2 psuApply(vec4 g, float flip, vec2 w) {
   float di = g.z * v - g.w * u - g.y;
   float d2 = max(1e-20, dr * dr + di * di);
   return vec2(nr * dr + ni * di, ni * dr - nr * di) / d2;
-}
-
-vec4 psuInv(vec4 g, float flip) {
-  return flip > 0.5 ? vec4(g.x, g.y, -g.z, g.w) : vec4(g.x, -g.y, -g.z, -g.w);
-}
-
-vec4 psuMul(vec4 g1, float f1, vec4 g2, float f2, out float fout) {
-  float s = f1 > 0.5 ? -1.0 : 1.0;
-  float ar2 = g2.x, ai2 = s * g2.y, br2 = g2.z, bi2 = s * g2.w;
-  vec4 r = vec4(
-    (g1.x * ar2 - g1.y * ai2) + (g1.z * br2 + g1.w * bi2),
-    (g1.x * ai2 + g1.y * ar2) + (g1.w * br2 - g1.z * bi2),
-    (g1.x * br2 - g1.y * bi2) + (g1.z * ar2 + g1.w * ai2),
-    (g1.x * bi2 + g1.y * br2) + (g1.w * ar2 - g1.z * ai2)
-  );
-  float n2 = max(1e-12, dot(r.xy, r.xy) - dot(r.zw, r.zw));
-  fout = abs(f1 - f2);
-  return r * inversesqrt(n2);
 }
 
 float segDistHyp(vec2 q, vec4 S, float lenH) {
@@ -273,20 +266,20 @@ void main() {
   float hScale = uParams.x;
   float sPx = hScale * pxPerHyp;
 
-  vec4 T = uInvView;
-  float Tflip = uInvViewFlip;
-  vec2 qD = clampDisc(psuApply(T, Tflip, wClamped));
+  vec2 qD = clampDisc(psuApply(uInvView, uInvViewFlip, wClamped));
   int nEdges = uCounts.x;
+  int maxSteps = int(uFoldCtrl.x + 0.5);
   bool converged = false;
 
-  if (rs < 0.996) {
+  if (rs < uFoldCtrl.y) {
     vec2 pD = uAtD;
+    vec2 pK = discToKlein(pD);
     int lastEdge = -1;
     int zeroRun = 0;
 
     for (int step = 0; step < 56; step++) {
+      if (step >= maxSteps) break;
       vec2 qK = discToKlein(qD);
-      vec2 pK = discToKlein(pD);
       float minSq = 1e9;
       int bestEdge = -1;
       float bestT = 1e9;
@@ -320,6 +313,7 @@ void main() {
         zeroRun++;
         if (zeroRun > 10) {
           pD = mix(pD, uAtD, 1e-4);
+          pK = discToKlein(pD);
           zeroRun = 0;
           lastEdge = -1;
           continue;
@@ -331,11 +325,9 @@ void main() {
       vec4 meta = eMeta[bestEdge];
       float invFlip = meta.x;
       qD = clampDisc(psuApply(invM, invFlip, qD));
-      float nextFlip;
-      T = psuMul(invM, invFlip, T, Tflip, nextFlip);
-      Tflip = nextFlip;
       vec2 wK = mix(pK, qK, bestT);
       pD = clampDisc(psuApply(invM, invFlip, kleinToDisc(wK)));
+      pK = discToKlein(pD);
       lastEdge = int(meta.y + 0.5);
     }
   }
@@ -350,183 +342,190 @@ void main() {
 
     // ---- 1. Smooth Commas (1-dot Minkowski cull + coherent SDF/mip branch)
     int nCommas = uCounts.y;
-    float commaCov = 0.0;
-    for (int i = 0; i < 128; i++) {
-      if (i >= nCommas) break;
-      vec4 bnd = cBound[i];
-      if (dot(Q, bnd.xyz) > bnd.w) continue;
-      vec4 cMetaV = cMeta[i];
-      vec2 qc = psuApply(cM[i], cMetaV.x, qD);
-      float rBox = cMetaV.z;
-      if (abs(qc.x) > rBox || abs(qc.y) > rBox) continue;
-      float inv2rBox = cMetaV.w;
-      vec2 uv = 0.5 + qc * inv2rBox;
-      float duv = ((1.0 - dot(qc, qc)) / oneMinusWs2) * inv2rBox / (R * dpr);
-      float layer = cMetaV.y;
-      float tpp = duv * ${COMMA_TEX_SIZE}.0;
-      float cov;
-      if (tpp <= 0.75) {
-        float sdfR = textureLod(uCommaTex, vec3(uv, layer), 0.0).r;
-        float sdPx = (sdfR - 0.5) * 0.22 / max(duv, 1e-6);
-        cov = smoothstep(0.65, -0.65, sdPx);
-      } else if (tpp >= 2.2) {
-        cov = textureGrad(uCommaTex, vec3(uv, layer), vec2(duv, 0.0), vec2(0.0, duv)).g;
-      } else {
-        float sdfR = textureLod(uCommaTex, vec3(uv, layer), 0.0).r;
-        float covMip = textureGrad(uCommaTex, vec3(uv, layer), vec2(duv, 0.0), vec2(0.0, duv)).g;
-        float sdPx = (sdfR - 0.5) * 0.22 / max(duv, 1e-6);
-        float covSdf = smoothstep(0.65, -0.65, sdPx);
-        cov = mix(covSdf, covMip, smoothstep(0.75, 2.2, tpp));
+    if (nCommas > 0) {
+      float commaCov = 0.0;
+      for (int i = 0; i < 128; i++) {
+        if (i >= nCommas) break;
+        vec4 bnd = cBound[i];
+        if (dot(Q, bnd.xyz) > bnd.w) continue;
+        vec4 cMetaV = cMeta[i];
+        vec2 qc = psuApply(cM[i], cMetaV.x, qD);
+        float rBox = cMetaV.z;
+        if (abs(qc.x) > rBox || abs(qc.y) > rBox) continue;
+        float inv2rBox = cMetaV.w;
+        vec2 uv = 0.5 + qc * inv2rBox;
+        float duv = ((1.0 - dot(qc, qc)) / oneMinusWs2) * inv2rBox / (R * dpr);
+        float layer = cMetaV.y;
+        float tpp = duv * ${COMMA_TEX_SIZE}.0;
+        float cov;
+        if (tpp <= 0.75) {
+          float sdfR = textureLod(uCommaTex, vec3(uv, layer), 0.0).r;
+          float sdPx = (sdfR - 0.5) * 0.22 / max(duv, 1e-6);
+          cov = smoothstep(0.65, -0.65, sdPx);
+        } else if (tpp >= 2.2) {
+          cov = textureGrad(uCommaTex, vec3(uv, layer), vec2(duv, 0.0), vec2(0.0, duv)).g;
+        } else {
+          float sdfR = textureLod(uCommaTex, vec3(uv, layer), 0.0).r;
+          float covMip = textureGrad(uCommaTex, vec3(uv, layer), vec2(duv, 0.0), vec2(0.0, duv)).g;
+          float sdPx = (sdfR - 0.5) * 0.22 / max(duv, 1e-6);
+          float covSdf = smoothstep(0.65, -0.65, sdPx);
+          cov = mix(covSdf, covMip, smoothstep(0.75, 2.2, tpp));
+        }
+        commaCov = max(commaCov, cov);
       }
-      commaCov = max(commaCov, cov);
+      col = mix(col, C_INK, commaCov);
     }
-    col = mix(col, C_INK, commaCov);
 
     // ---- 2. Tile Edges & Mirrors (1-dot Minkowski cull)
     bool showEdges = uParams.y > 0.5;
+    bool hasMirrors = uHasMirrors > 0.5;
     float edgeFade = showEdges ? smoothstep(1.5, 2.5, sPx) : 0.0;
-    float edgeW = bucket3(sPx, 0.9, 0.7, 0.5);
-    float edgeA = bucket3(sPx, 0.20, 0.16, 0.12) * edgeFade;
-    float mirWBase = bucket3(sPx, 2.1, 1.4, 0.8);
-
-    float minEdgeD = 1e9;
-    float minMirNormD = 1e9;
-    float minMirDimD = 1e9;
-    float minMirPickD = 1e9;
-
     float pickType = uPick.x;
     float pickId = uPick.y;
     float pickExtra = uPick.z;
     float dimA = uPick.w;
 
-    float maxEdgeW = (pickType > 0.5 && pickType < 1.5) ? 1.8 * mirWBase : 0.5 * mirWBase;
-    float maxEdgeSinh = sinh(min(4.0, (max(0.5 * edgeW, maxEdgeW) + 1.5) / pxPerHyp)) * 1.05 + 2e-3;
+    if (edgeFade > 0.0 || hasMirrors) {
+      float edgeW = bucket3(sPx, 0.9, 0.7, 0.5);
+      float edgeA = bucket3(sPx, 0.20, 0.16, 0.12) * edgeFade;
+      float mirWBase = bucket3(sPx, 2.1, 1.4, 0.8);
 
-    for (int i = 0; i < 32; i++) {
-      if (i >= nEdges) break;
-      vec4 en = eNorm[i];
-      float starIdx = en.w - 1.0;
-      if (edgeFade <= 0.0 && starIdx < -0.5) continue;
-      if (abs(dot(Q, en.xyz)) * eMeta[i].w > maxEdgeSinh) continue;
-      float dCss = segDistHyp(qD, eS[i], eMeta[i].z) * pxPerHyp;
-      if (edgeFade > 0.0) minEdgeD = min(minEdgeD, dCss);
-      if (starIdx >= -0.5) {
-        bool isOn = (pickType > 0.5 && pickType < 1.5 && abs(starIdx - pickId) < 0.25);
-        bool isNear = (pickType > 3.5 && pickExtra > -0.5 && abs(starIdx - pickExtra) < 0.25);
-        if (isOn) minMirPickD = min(minMirPickD, dCss);
-        else if (isNear || pickType < 0.5) minMirNormD = min(minMirNormD, dCss);
-        else minMirDimD = min(minMirDimD, dCss);
+      float minEdgeD = 1e9;
+      float minMirNormD = 1e9;
+      float minMirDimD = 1e9;
+      float minMirPickD = 1e9;
+
+      float maxEdgeW = (pickType > 0.5 && pickType < 1.5) ? 1.8 * mirWBase : 0.5 * mirWBase;
+      float maxEdgeSinh = sinh(min(4.0, (max(0.5 * edgeW, maxEdgeW) + 1.5) / pxPerHyp)) * 1.05 + 2e-3;
+
+      for (int i = 0; i < 32; i++) {
+        if (i >= nEdges) break;
+        vec4 en = eNorm[i];
+        float starIdx = en.w - 1.0;
+        if (edgeFade <= 0.0 && starIdx < -0.5) continue;
+        if (abs(dot(Q, en.xyz)) * eMeta[i].w > maxEdgeSinh) continue;
+        float dCss = segDistHyp(qD, eS[i], eMeta[i].z) * pxPerHyp;
+        if (edgeFade > 0.0) minEdgeD = min(minEdgeD, dCss);
+        if (starIdx >= -0.5) {
+          bool isOn = (pickType > 0.5 && pickType < 1.5 && abs(starIdx - pickId) < 0.25);
+          bool isNear = (pickType > 3.5 && pickExtra > -0.5 && abs(starIdx - pickExtra) < 0.25);
+          if (isOn) minMirPickD = min(minMirPickD, dCss);
+          else if (isNear || pickType < 0.5) minMirNormD = min(minMirNormD, dCss);
+          else minMirDimD = min(minMirDimD, dCss);
+        }
       }
-    }
-    if (edgeFade > 0.0 && minEdgeD < 0.5 * edgeW + 1.0) {
-      col = mix(col, C_DARK, lineCov(minEdgeD, 0.5 * edgeW, dpr) * edgeA);
-    }
-    if (pickType > 0.5 && pickType < 1.5 && minMirPickD < 1.8 * mirWBase + 1.5) {
-      col = mix(col, C_RED, lineCov(minMirPickD, 1.8 * mirWBase, dpr) * 0.25);
-    }
-    if (minMirDimD < 0.5 * mirWBase + 1.0) {
-      col = mix(col, C_RED, lineCov(minMirDimD, 0.5 * mirWBase, dpr) * dimA);
-    }
-    if (minMirNormD < 0.5 * mirWBase + 1.0) {
-      col = mix(col, C_RED, lineCov(minMirNormD, 0.5 * mirWBase, dpr));
-    }
-    if (pickType > 0.5 && pickType < 1.5 && minMirPickD < 0.925 * mirWBase + 1.0) {
-      col = mix(col, C_RED, lineCov(minMirPickD, 0.925 * mirWBase, dpr));
+      if (edgeFade > 0.0 && minEdgeD < 0.5 * edgeW + 1.0) {
+        col = mix(col, C_DARK, lineCov(minEdgeD, 0.5 * edgeW, dpr) * edgeA);
+      }
+      if (pickType > 0.5 && pickType < 1.5 && minMirPickD < 1.8 * mirWBase + 1.5) {
+        col = mix(col, C_RED, lineCov(minMirPickD, 1.8 * mirWBase, dpr) * 0.25);
+      }
+      if (minMirDimD < 0.5 * mirWBase + 1.0) {
+        col = mix(col, C_RED, lineCov(minMirDimD, 0.5 * mirWBase, dpr) * dimA);
+      }
+      if (minMirNormD < 0.5 * mirWBase + 1.0) {
+        col = mix(col, C_RED, lineCov(minMirNormD, 0.5 * mirWBase, dpr));
+      }
+      if (pickType > 0.5 && pickType < 1.5 && minMirPickD < 0.925 * mirWBase + 1.0) {
+        col = mix(col, C_RED, lineCov(minMirPickD, 0.925 * mirWBase, dpr));
+      }
     }
 
     // ---- 3. Repeating Segments (1-dot Minkowski cull + rigid intrinsic hyperbolic dashing)
     int nSegs = uCounts.z;
-    float maxSegHalfW = uParams.w;
-    float maxSegSinh = sinh(min(4.0, (maxSegHalfW + 1.5) / pxPerHyp)) * 1.05 + 2e-3;
-    float scaleM0 = bucket3(sPx, 2.1, 1.4, 0.8) / 2.1;
-    float scaleM1 = bucket3(sPx, 1.0, 0.7, 0.4);
-    float invRef = 2.0 / R;
+    if (nSegs > 0) {
+      float maxSegHalfW = uParams.w;
+      float maxSegSinh = sinh(min(4.0, (maxSegHalfW + 1.5) / pxPerHyp)) * 1.05 + 2e-3;
+      float scaleM0 = bucket3(sPx, 2.1, 1.4, 0.8) / 2.1;
+      float scaleM1 = bucket3(sPx, 1.0, 0.7, 0.4);
+      float invRef = 2.0 / R;
 
-    if (pickType > 1.5 && pickType < 3.5 && nSegs > 0) {
-      float glowMaxSinh = sinh(min(4.0, (maxSegHalfW * 3.8 + 1.5) / pxPerHyp)) * 1.05 + 2e-3;
-      float glowCov = 0.0;
-      vec3 glowCol = vec3(0.0);
-      float glowAlpha = 0.0;
+      if (pickType > 1.5 && pickType < 3.5) {
+        float glowMaxSinh = sinh(min(4.0, (maxSegHalfW * 3.8 + 1.5) / pxPerHyp)) * 1.05 + 2e-3;
+        float glowCov = 0.0;
+        vec3 glowCol = vec3(0.0);
+        float glowAlpha = 0.0;
+        for (int i = 0; i < 128; i++) {
+          if (i >= nSegs) break;
+          vec4 sn = sNorm[i];
+          if (abs(dot(Q, sn.xyz)) > glowMaxSinh) continue;
+          vec4 sMetaV = sMeta[i];
+          float kind = sMetaV.x;
+          float grpIdx = sMetaV.y;
+          bool isOn = (pickType < 2.5 && kind < 0.5 && abs(grpIdx - pickId) < 0.25) ||
+                      (pickType > 2.5 && kind > 1.5);
+          if (!isOn) continue;
+          vec4 wd = sWd[i];
+          float dCss = segDistHyp(qD, sS[i], wd.y) * pxPerHyp;
+          float scaleF = sMetaV.z < 0.5 ? scaleM0 : scaleM1;
+          float halfGW = kind < 0.5 ? 1.8 * 2.1 * scaleF : 1.6 * wd.x * scaleF;
+          if (dCss < halfGW + 1.5) {
+            float cov = lineCov(dCss, halfGW, dpr);
+            vec3 gCol = kind < 0.5 ? C_RED : sCol[i].rgb;
+            float gA = kind < 0.5 ? 0.24 : 0.26;
+            if (cov > glowCov) { glowCov = cov; glowCol = gCol; glowAlpha = gA; }
+          }
+        }
+        if (glowCov > 0.0) col = mix(col, glowCol, glowCov * glowAlpha);
+      }
+
+      float curGroup = -1.0;
+      float grpCov = 0.0;
+      vec3 grpCol = vec3(0.0);
+      float grpAlpha = 0.0;
+
       for (int i = 0; i < 128; i++) {
         if (i >= nSegs) break;
         vec4 sn = sNorm[i];
-        if (abs(dot(Q, sn.xyz)) > glowMaxSinh) continue;
+        if (abs(dot(Q, sn.xyz)) > maxSegSinh) continue;
+
+        vec4 wd = sWd[i];
         vec4 sMetaV = sMeta[i];
+        float grpId = sn.w;
         float kind = sMetaV.x;
         float grpIdx = sMetaV.y;
-        bool isOn = (pickType < 2.5 && kind < 0.5 && abs(grpIdx - pickId) < 0.25) ||
-                    (pickType > 2.5 && kind > 1.5);
-        if (!isOn) continue;
-        vec4 wd = sWd[i];
-        float dCss = segDistHyp(qD, sS[i], wd.y) * pxPerHyp;
         float scaleF = sMetaV.z < 0.5 ? scaleM0 : scaleM1;
-        float halfGW = kind < 0.5 ? 1.8 * 2.1 * scaleF : 1.6 * wd.x * scaleF;
-        if (dCss < halfGW + 1.5) {
-          float cov = lineCov(dCss, halfGW, dpr);
-          vec3 gCol = kind < 0.5 ? C_RED : sCol[i].rgb;
-          float gA = kind < 0.5 ? 0.24 : 0.26;
-          if (cov > glowCov) { glowCov = cov; glowCol = gCol; glowAlpha = gA; }
+        bool isOn = (pickType > 1.5 && pickType < 2.5 && kind < 0.5 && abs(grpIdx - pickId) < 0.25) ||
+                    (pickType > 2.5 && pickType < 3.5 && kind > 1.5);
+        float halfW = 0.5 * wd.x * (isOn ? (kind < 0.5 ? 1.85 : 1.8) : 1.0) * scaleF;
+
+        float sSym;
+        float dCss = segDistAndSymH(qD, sS[i], wd.y, sMetaV.w, sSym) * pxPerHyp;
+        if (dCss >= halfW + 1.5) continue;
+
+        if (curGroup > -0.5 && abs(grpId - curGroup) > 0.25) {
+          if (grpCov > 0.0) col = mix(col, grpCol, grpCov * grpAlpha);
+          grpCov = 0.0;
         }
-      }
-      if (glowCov > 0.0) col = mix(col, glowCol, glowCov * glowAlpha);
-    }
 
-    float curGroup = -1.0;
-    float grpCov = 0.0;
-    vec3 grpCol = vec3(0.0);
-    float grpAlpha = 0.0;
-
-    for (int i = 0; i < 128; i++) {
-      if (i >= nSegs) break;
-      vec4 sn = sNorm[i];
-      if (abs(dot(Q, sn.xyz)) > maxSegSinh) continue;
-
-      vec4 wd = sWd[i];
-      vec4 sMetaV = sMeta[i];
-      float grpId = sn.w;
-      float kind = sMetaV.x;
-      float grpIdx = sMetaV.y;
-      float scaleF = sMetaV.z < 0.5 ? scaleM0 : scaleM1;
-      bool isOn = (pickType > 1.5 && pickType < 2.5 && kind < 0.5 && abs(grpIdx - pickId) < 0.25) ||
-                  (pickType > 2.5 && pickType < 3.5 && kind > 1.5);
-      float halfW = 0.5 * wd.x * (isOn ? (kind < 0.5 ? 1.85 : 1.8) : 1.0) * scaleF;
-
-      float sSym;
-      float dCss = segDistAndSymH(qD, sS[i], wd.y, sMetaV.w, sSym) * pxPerHyp;
-      if (dCss >= halfW + 1.5) continue;
-
-      if (curGroup > -0.5 && abs(grpId - curGroup) > 0.25) {
-        if (grpCov > 0.0) col = mix(col, grpCol, grpCov * grpAlpha);
-        grpCov = 0.0;
-      }
-
-      vec4 ca = sCol[i];
-      float alpha = isOn ? 1.0 : ca.a * (kind < 0.5 ? (pickType > 0.5 ? dimA : 1.0) : (pickType > 0.5 ? 0.38 : 1.0));
-      float cov = lineCov(dCss, halfW, dpr);
-      if (wd.z > 0.0 && wd.w > 0.0) {
-        float dOnH = wd.z * invRef;
-        float dOffH = wd.w * invRef;
-        float perH = dOnH + dOffH;
-        float perPx = perH * pxPerHyp;
-        float dBlend = smoothstep(2.2, 4.8, perPx);
-        alpha *= mix(0.78, 1.0, dBlend);
-        if (dBlend > 0.01) {
-          float phH = mod(sSym + 0.5 * dOnH, perH);
-          float sdAlongH = phH <= dOnH ? -min(phH, dOnH - phH) : min(phH - dOnH, perH - phH);
-          float aa = 0.6 / dpr;
-          float dashCov = 1.0 - smoothstep(-aa, aa, sdAlongH * pxPerHyp);
-          cov *= mix(1.0, dashCov, dBlend);
+        vec4 ca = sCol[i];
+        float alpha = isOn ? 1.0 : ca.a * (kind < 0.5 ? (pickType > 0.5 ? dimA : 1.0) : (pickType > 0.5 ? 0.38 : 1.0));
+        float cov = lineCov(dCss, halfW, dpr);
+        if (wd.z > 0.0 && wd.w > 0.0) {
+          float dOnH = wd.z * invRef;
+          float dOffH = wd.w * invRef;
+          float perH = dOnH + dOffH;
+          float perPx = perH * pxPerHyp;
+          float dBlend = smoothstep(2.2, 4.8, perPx);
+          alpha *= mix(0.78, 1.0, dBlend);
+          if (dBlend > 0.01) {
+            float phH = mod(sSym + 0.5 * dOnH, perH);
+            float sdAlongH = phH <= dOnH ? -min(phH, dOnH - phH) : min(phH - dOnH, perH - phH);
+            float aa = 0.6 / dpr;
+            float dashCov = 1.0 - smoothstep(-aa, aa, sdAlongH * pxPerHyp);
+            cov *= mix(1.0, dashCov, dBlend);
+          }
         }
+        if (cov > grpCov) {
+          grpCov = cov;
+          grpCol = ca.rgb;
+          grpAlpha = alpha;
+        }
+        curGroup = grpId;
       }
-      if (cov > grpCov) {
-        grpCov = cov;
-        grpCol = ca.rgb;
-        grpAlpha = alpha;
+      if (curGroup > -0.5 && grpCov > 0.0) {
+        col = mix(col, grpCol, grpCov * grpAlpha);
       }
-      curGroup = grpId;
-    }
-    if (curGroup > -0.5 && grpCov > 0.0) {
-      col = mix(col, grpCol, grpCov * grpAlpha);
     }
 
     // ---- 4. Marked Vertices (1-dot Minkowski cull + exact intrinsic conformal frame)
@@ -608,8 +607,8 @@ void main() {
       }
     }
 
-    if (rs > 0.992) {
-      col = mix(col, uRimColor, smoothstep(0.992, 0.996, rs));
+    if (rs > uFoldCtrl.z) {
+      col = mix(col, uRimColor, smoothstep(uFoldCtrl.z, uFoldCtrl.y, rs));
     }
   }
 
@@ -980,7 +979,11 @@ export function createHyperbolicGL(canvas2d) {
       premultipliedAlpha: true,
       powerPreference: 'high-performance',
     });
-  } catch (e) { gl = null; }
+    if (!gl) lastGlInitError = 'WebGL2 context unavailable';
+  } catch (e) {
+    lastGlInitError = (e && e.message) ? String(e.message) : 'WebGL2 init exception';
+    gl = null;
+  }
   if (!gl) { glCanvas.remove(); return null; }
 
   let lost = false;
@@ -1016,6 +1019,9 @@ export function createHyperbolicGL(canvas2d) {
   let modelInfo = null;
   let lastBox = { left: 0, top: 0, w: 0, h: 0 };
   let lastRenderScale = 1;
+  let lastTargetW = 0;
+  let lastTargetH = 0;
+  let lastScaleMode = 'native';
 
   function makeUbo(floatLen) {
     const buf = gl.createBuffer();
@@ -1046,6 +1052,8 @@ export function createHyperbolicGL(canvas2d) {
       uCounts: gl.getUniformLocation(mainProg, 'uCounts'),
       uPick: gl.getUniformLocation(mainProg, 'uPick'),
       uRimColor: gl.getUniformLocation(mainProg, 'uRimColor'),
+      uFoldCtrl: gl.getUniformLocation(mainProg, 'uFoldCtrl'),
+      uHasMirrors: gl.getUniformLocation(mainProg, 'uHasMirrors'),
       uCommaTex: gl.getUniformLocation(mainProg, 'uCommaTex'),
     };
 
@@ -1086,7 +1094,9 @@ export function createHyperbolicGL(canvas2d) {
 
   try {
     initResources();
+    lastGlInitError = '';
   } catch (err) {
+    lastGlInitError = (err && err.message) ? String(err.message) : 'WebGL2 shader init error';
     glCanvas.remove();
     return null;
   }
@@ -1165,6 +1175,15 @@ export function createHyperbolicGL(canvas2d) {
     isReady: () => !lost && !!mainProg,
 
     lastScale: () => lastRenderScale,
+
+    renderInfo: () => ({
+      scale: lastRenderScale,
+      targetW: lastTargetW,
+      targetH: lastTargetH,
+      canvasW: glCanvas.width,
+      canvasH: glCanvas.height,
+      mode: lastScaleMode,
+    }),
 
     setGpuTiming(on) {
       gpuTiming = !!on;
@@ -1414,6 +1433,7 @@ export function createHyperbolicGL(canvas2d) {
         atD: toDisc(D.at),
         hScale,
         showEdges: model.tileEdges !== false ? 1 : 0,
+        hasMirrors: A.stars.length > 0 ? 1 : 0,
         dimMarks: model.dimMarks === false ? 0 : 1,
         maxSegHalfW,
         nEdges: n,
@@ -1426,7 +1446,7 @@ export function createHyperbolicGL(canvas2d) {
       return true;
     },
 
-    render({ W, H, dpr, cx, cy, R, vPsu, pick, also, interactive = false }) {
+    render({ W, H, dpr, cx, cy, R, vPsu, pick, also, interactive = false, scaleOverride = 0 }) {
       if (!gl || lost || !modelInfo || !W || !H) return;
       const pad = 4;
       const gLeft = Math.max(0, Math.floor(cx - R - pad));
@@ -1444,22 +1464,33 @@ export function createHyperbolicGL(canvas2d) {
       }
       const wPx = Math.max(1, Math.round(gW * dpr));
       const hPx = Math.max(1, Math.round(gH * dpr));
-      if (glCanvas.width !== wPx || glCanvas.height !== hPx) {
-        glCanvas.width = wPx;
-        glCanvas.height = hPx;
-      }
 
-      const scale = interactive && (dpr > 1.25 || wPx * hPx > 1_600_000)
-        ? Math.min(0.75, Math.max(0.40, Math.sqrt(1_250_000 / Math.max(1, wPx * hPx))))
-        : 1.0;
+      let scale = 1.0;
+      if (scaleOverride > 0 && scaleOverride < 0.99) {
+        scale = Math.max(0.35, Math.min(0.95, scaleOverride));
+      } else if (interactive && (dpr > 1.25 || wPx * hPx > 1_200_000)) {
+        scale = Math.min(0.68, Math.max(0.40, Math.sqrt(750_000 / Math.max(1, wPx * hPx))));
+      }
       lastRenderScale = scale;
 
       const scaled = scale < 0.95;
       const targetW = scaled ? Math.max(64, Math.round(wPx * scale)) : wPx;
       const targetH = scaled ? Math.max(64, Math.round(hPx * scale)) : hPx;
       const effDpr = dpr * scale;
+      const useDirectScale = IS_WEBKIT && scaled;
+      const useFboBlit = !IS_WEBKIT && scaled;
 
-      if (scaled) {
+      const wantCanvasW = useDirectScale ? targetW : wPx;
+      const wantCanvasH = useDirectScale ? targetH : hPx;
+      if (glCanvas.width !== wantCanvasW || glCanvas.height !== wantCanvasH) {
+        glCanvas.width = wantCanvasW;
+        glCanvas.height = wantCanvasH;
+      }
+      lastTargetW = targetW;
+      lastTargetH = targetH;
+      lastScaleMode = useDirectScale ? 'direct' : useFboBlit ? 'blit' : 'native';
+
+      if (useFboBlit) {
         ensureInteractTarget(targetW, targetH);
         gl.bindFramebuffer(gl.FRAMEBUFFER, interactFbo);
         gl.enable(gl.SCISSOR_TEST);
@@ -1472,7 +1503,7 @@ export function createHyperbolicGL(canvas2d) {
       gl.disable(gl.BLEND);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
-      if (scaled) gl.disable(gl.SCISSOR_TEST);
+      if (useFboBlit) gl.disable(gl.SCISSOR_TEST);
 
       const cxL = cx - gLeft, cyL = cy - gTop;
       const cxNdc = (2 * cxL) / gW - 1;
@@ -1493,6 +1524,7 @@ export function createHyperbolicGL(canvas2d) {
         }
       }
       const dimAlpha = pick ? 0.32 : also ? 0.38 : 1.0;
+      const isMotion = interactive || scaled;
 
       gl.useProgram(mainProg);
       gl.bindVertexArray(emptyVao);
@@ -1511,6 +1543,8 @@ export function createHyperbolicGL(canvas2d) {
       gl.uniform4i(mainLocs.uCounts, modelInfo.nEdges, modelInfo.nCommas, modelInfo.nSegs, modelInfo.nMarks);
       gl.uniform4f(mainLocs.uPick, pickType, pickId, pickExtra, dimAlpha);
       gl.uniform3f(mainLocs.uRimColor, modelInfo.rimColor[0], modelInfo.rimColor[1], modelInfo.rimColor[2]);
+      gl.uniform3f(mainLocs.uFoldCtrl, isMotion ? 36 : 56, isMotion ? 0.992 : 0.996, isMotion ? 0.986 : 0.992);
+      gl.uniform1f(mainLocs.uHasMirrors, modelInfo.hasMirrors);
 
       let timingQ = null;
       if (gpuTiming && tqExt) {
@@ -1520,7 +1554,7 @@ export function createHyperbolicGL(canvas2d) {
 
       gl.drawArrays(gl.TRIANGLES, 0, 96);
 
-      if (scaled) {
+      if (useFboBlit) {
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, interactFbo);
         gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
         gl.blitFramebuffer(0, 0, targetW, targetH, 0, 0, wPx, hPx, gl.COLOR_BUFFER_BIT, gl.LINEAR);
@@ -1546,7 +1580,7 @@ export function createHyperbolicGL(canvas2d) {
 
     /** Render current native-resolution frame and return top-down RGBA Uint8ClampedArray patch (composited over white + 2D overlay). */
     readPatch(xCss, yCss, rPx, overlayCanvas, frame) {
-      this.render({ ...frame, interactive: false });
+      this.render({ ...frame, interactive: false, scaleOverride: 0 });
       const dpr = frame.dpr;
       const wPx = glCanvas.width, hPx = glCanvas.height;
       const glCxPx = Math.round((xCss - lastBox.left) * dpr);

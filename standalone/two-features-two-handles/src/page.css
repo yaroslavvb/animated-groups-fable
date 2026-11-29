@@ -829,8 +829,7 @@
   padding: 6px 8px;
   border: 1px solid var(--hairline);
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(8px);
+  background: rgba(255, 255, 255, 0.94);
   font-size: 0.78rem;
   font-variant-numeric: tabular-nums;
   color: var(--ink);
@@ -848,7 +847,7 @@
   .dbg-sw-ok { background: #52d287; }
   .dbg-sw-gpu { background: #56b4e9; }
   .dbg-sw-js { background: #c084fc; }
-  .debug-fs-hud { background: rgba(18, 20, 26, 0.86); }
+  .debug-fs-hud { background: rgba(18, 20, 26, 0.94); }
 }
 @media (max-width: 720px) {
   .dbg-metrics {
