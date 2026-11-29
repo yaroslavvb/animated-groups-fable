@@ -472,6 +472,34 @@
   slider.addEventListener('input', () => { twistPlay.stop(); set(+slider.value, true); });
   jslider.addEventListener('pointerdown', foldPlay.stop);
   jslider.addEventListener('input', () => { foldPlay.stop(); setJourney(+jslider.value, true); });
+  // Two fingers sliding sideways on a trackpad move a slider while the pointer is over its row: the knob goes the way
+  // the fingers go, and as far as the page would have scrolled, so a flick carries it on. A swipe up or down is left
+  // to the page, which has to scroll. Which of the two a swipe is, is settled as it starts and kept while it runs
+  // (its after-glide too), unless it plainly turns the other way. A sideways swipe is taken even with the knob at an
+  // end: left to the browser there, it would go back a page. A mouse's wheel with shift held does the same.
+  function scrub(row, input, max, get, put, halt) {
+    let way = null, last = -1e9, owed = 0, frame = 0;
+    row.addEventListener('wheel', (e) => {
+      const now = performance.now(), fresh = now - last > 180;
+      last = now;
+      if (e.ctrlKey) return;                                         // a pinch: the browser's
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? input.clientWidth : 1, dx = e.deltaX * unit, dy = e.deltaY * unit;
+      const ax = Math.abs(dx), ay = Math.abs(dy);
+      if (fresh || !way) { if (!ax && !ay) return; way = ax > ay ? 'along' : 'across'; }
+      else if (way === 'across' && ax > 3 * ay && ax >= 3) way = 'along';
+      else if (way === 'along' && ay > 3 * ax && ay >= 3) way = 'across';
+      if (way !== 'along') return;
+      e.preventDefault();
+      // Safari says whether the fingers and the scroll run opposite ways ("natural", a trackpad's default); if not, turn it round
+      const withFingers = e.webkitDirectionInvertedFromDevice !== false ? -dx : dx;
+      owed += withFingers / Math.max(40, input.clientWidth - 16) * max;
+      halt();
+      // once a frame: a trackpad sends more events than there are frames, and each change redraws both panes
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; const v = get() + owed; owed = 0; put(v); });
+    }, { passive: false });
+  }
+  scrub(slider.closest('.ctl'), slider, 1, () => t, (v) => set(v), twistPlay.stop);
+  scrub(jslider.closest('.ctl'), jslider, JMAX, () => jn, (v) => setJourney(v), foldPlay.stop);
   const rigidBox = document.getElementById('rigid');
   const mainEl = document.querySelector('main');
   function setRigid(on) { rigid = !!on; rigidBox.checked = rigid; mainEl.classList.toggle('leaning', !rigid); drawPlane(); uploadTextures(); drawTorus(); say(); }

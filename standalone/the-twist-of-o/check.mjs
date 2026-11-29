@@ -1,5 +1,6 @@
-// check.mjs — the page's controls, in a headless browser: Play once then back, pause, reset, the keyboard, and
-// that nothing overflows a narrow screen.
+// check.mjs — the page in a headless browser: the controls (Play once then back, pause, reset, the keyboard, a
+// trackpad's swipe over a slider), the colour of the loop's line in both panes, and that nothing overflows a
+// narrow screen.
 //
 //   node check.mjs [url]                 Chrome (default: the index.html beside this file)
 //   BROWSER=webkit node check.mjs [url]  Safari's engine, where Playwright's WebKit is installed (the M5; README)
@@ -109,6 +110,65 @@ await pg.keyboard.press(TAB); const foc = await pg.evaluate(() => document.activ
 ok('Tab goes from play to its reset', foc === 'jreset', foc);
 await pg.keyboard.press('Enter'); await pg.waitForTimeout(50);
 ok('keyboard reset keeps the focus and resets', Math.abs(await J()) < 1e-9 && (await pg.evaluate(() => document.activeElement.id)) === 'jreset');
+
+// --- two fingers sliding sideways on a trackpad move a slider under the pointer; up and down is the page's.
+// Wheel events stand in for the trackpad. With natural scrolling, a Mac's default, fingers going right are a wheel
+// going left. Safari's engine says of a made-up event that it is NOT natural, and the page then rightly reads it the
+// other way round: so right() below asks the engine which way it has to send.
+{
+  const p4 = await b.newPage({ viewport: { width: 1200, height: 640 } });   // a short window, so that the page has to scroll
+  p4.on('pageerror', (e) => errs.push(String(e)));
+  await p4.goto(url); await p4.waitForTimeout(300);
+  const T4 = () => p4.evaluate(() => window.__twist.t), J4 = () => p4.evaluate(() => window.__twist.j), Y4 = () => p4.evaluate(() => scrollY);
+  const over = async (sel) => { await p4.evaluate((q) => document.querySelector(q).scrollIntoView({ block: 'center' }), sel); const q = await (await p4.$(sel)).boundingBox(); await p4.mouse.move(q.x + q.width / 2, q.y + q.height / 2); return q; };
+  const rest = () => p4.waitForTimeout(260);   // longer than a swipe is remembered
+  const R = await p4.evaluate(() => (new WheelEvent('wheel').webkitDirectionInvertedFromDevice === false ? 1 : -1));
+  const right = (px, dy = 0) => p4.mouse.wheel(R * px, dy);   // the fingers go px to the right
+  const q = await over('#t'); await rest();
+  await right(200); await p4.waitForTimeout(80);
+  const t1 = await T4();
+  ok('swipe: fingers to the right over the twist move it forward, as far as the page would have scrolled', Math.abs(t1 - 200 / (q.width - 16)) < 0.01, t1.toFixed(3));
+  await right(-80); await p4.waitForTimeout(80);
+  const t2 = await T4();
+  ok('swipe: fingers to the left move it back', Math.abs(t1 - t2 - 80 / (q.width - 16)) < 0.01, t2.toFixed(3));
+  ok('swipe: the knob and the read-out follow', Math.abs(+(await p4.inputValue('#t')) - t2) < 0.003 && (await p4.textContent('#tv')) === t2.toFixed(2));
+  await rest();
+  const y0 = await Y4(); await p4.mouse.wheel(0, 120); await p4.waitForTimeout(150);
+  ok('swipe: up or down over the slider leaves it alone and scrolls the page', (await T4()) === t2 && (await Y4()) !== y0, `${y0} -> ${await Y4()}`);
+  await p4.mouse.wheel(4, 30); await p4.waitForTimeout(40); await p4.mouse.wheel(-12, 10); await p4.waitForTimeout(60);
+  ok('swipe: a wobble in a scroll does not move the slider', (await T4()) === t2);
+  await rest(); await over('#t'); await rest();
+  await right(60, 14); await p4.waitForTimeout(80);
+  ok('swipe: mostly sideways, with a little drift, moves it', (await T4()) > t2);
+  await rest(); await right(-4000); await p4.waitForTimeout(80);
+  ok('swipe: it stops at the start', (await T4()) === 0);
+  const sent = (init) => p4.evaluate((i) => { const e = new WheelEvent('wheel', { ...i, bubbles: true, cancelable: true }); document.getElementById('t').dispatchEvent(e); return e.defaultPrevented; }, init);
+  ok('swipe: sideways at an end is still taken (the browser would go back a page)', (await sent({ deltaX: -R * 50, deltaY: 0 })) === true && (await T4()) === 0);
+  await rest();
+  ok('swipe: up and down is not taken', (await sent({ deltaX: 0, deltaY: 50 })) === false);
+  await rest();
+  ok('swipe: a pinch is not taken', (await sent({ deltaX: 30, deltaY: 0, ctrlKey: true })) === false && (await T4()) === 0);
+  // Safari tells the page whether scrolling is "natural"; either way the knob has to go the way the fingers go
+  const told = async (natural, deltaX) => { await rest(); await p4.evaluate(() => window.__twist.set(0.5)); await p4.evaluate(({ natural, deltaX }) => {
+    const e = new WheelEvent('wheel', { deltaX, deltaY: 0, bubbles: true, cancelable: true }); Object.defineProperty(e, 'webkitDirectionInvertedFromDevice', { value: natural });
+    document.getElementById('t').dispatchEvent(e); }, { natural, deltaX }); await p4.waitForTimeout(80); return (await T4()) - 0.5; };
+  const nat = await told(true, -100), trad = await told(false, 100);
+  ok('swipe: natural scrolling on or off, fingers to the right move the knob right', nat > 0.1 && Math.abs(nat - trad) < 1e-9, `${nat.toFixed(3)} ${trad.toFixed(3)}`);
+  await p4.evaluate(() => window.__twist.set(0));
+  await rest(); const lab = await (await p4.$('label[for=t]')).boundingBox(); await p4.mouse.move(lab.x + 5, lab.y + 5); await right(100); await p4.waitForTimeout(80);
+  ok('swipe: the whole row takes it (here over the name)', (await T4()) > 0.1);
+  await rest(); await p4.click('#play'); await p4.waitForTimeout(200); await over('#t'); await right(30); await p4.waitForTimeout(120);
+  ok('swipe: it stops Play', (await p4.evaluate(() => window.__twist.twistPlay.running)) === false);
+  await rest(); await right(5000); await p4.waitForTimeout(100);
+  ok('swipe: to the end, and the button turns to reverse', (await T4()) === 1 && (await p4.evaluate(() => document.getElementById('play').dataset.state)) === 'back');
+  await rest(); const qj = await over('#j'); await rest(); await right(300); await p4.waitForTimeout(100);
+  const j1 = await J4();
+  ok('swipe: the unfolding the same, the twist left alone', Math.abs(j1 - 300 / (qj.width - 16)) < 0.01 && (await T4()) === 1, j1.toFixed(3));
+  await rest(); await p4.evaluate(() => scrollTo(0, 0)); const pl = await (await p4.$('#plane')).boundingBox(); await p4.mouse.move(pl.x + 100, pl.y + 100);
+  const y2 = await Y4(); await p4.mouse.wheel(-150, 0); await p4.waitForTimeout(100); await p4.mouse.wheel(0, 100); await p4.waitForTimeout(150);
+  ok('swipe: over the plane pane it is the page\'s', (await T4()) === 1 && (await J4()) === j1 && (await Y4()) !== y2);
+  await p4.close();
+}
 
 // --- the loop's line: along the twist purple takes the blue's place, and the two panes mark the tile alike.
 // Read a pixel in the middle of the line, on the plane's tile and on the unrolled tile, at places given in the

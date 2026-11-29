@@ -85,6 +85,19 @@ for both, that scrolls the slider to the beginning and resets the direction."* S
   is dimmed while there is nothing to reset.
 - Touching a slider stops its Play; the two can run together.
 
+**A trackpad over a slider** (his twenty-third ask: *"When I'm hovering over the unfold/fold and twist scroll bars, I
+should be able to scroll forward and backward with two fingers on my trackpad"*; `scrub()` in the page). With the
+pointer anywhere on a slider's row, two fingers sliding sideways move it:
+
+- the knob goes the way the fingers go, and as far as the page would have scrolled, so a flick carries it on. The
+  page assumes "natural" scrolling, a trackpad's default; Safari says when it is off, and the page then turns the
+  reading round; Chrome does not say, so there, with natural scrolling off, the knob goes against the fingers;
+- a swipe up or down is left to the page. The page is taller than most windows and has to scroll, and inside
+  Spacesheep's viewer it cannot even tell whether it does, so it must not take those. Which of the two a swipe is, is
+  settled as it starts and kept through its after-glide, unless it plainly turns;
+- a sideways swipe is taken even with the knob at an end (left to the browser there, it would go back a page);
+- it stops that slider's Play, as a hand on the slider does; a mouse's wheel with shift held does the same.
+
 On a screen narrower than 720 px a control takes three lines (buttons, name and value; the slider at full width;
 its marks), where the first versions squeezed a 130 px slider and overlapping marks into one.
 
@@ -167,12 +180,13 @@ orientation of donut to the original"*).
 `window.__twist.set(t)`, `.setJourney(j)`, `.twistPlay` and `.foldPlay` (`.play()`, `.stop()`, `.reset()`, `.dir`,
 `.running`) drive it from a console or a check.
 
-**Checks.** `node check.mjs` (55 checks, about 45 seconds; Playwright from the Codex runtime, not a dependency of
+**Checks.** `node check.mjs` (71 checks, about a minute; Playwright from the Codex runtime, not a dependency of
 the repo): the two players (once to the end, the reverse button, back, a pause, the reset, a slider moved by hand, a
-link that opens at an end, the keyboard); the colour of the loop's line read off the plane's tile and off the unrolled
+link that opens at an end, the keyboard); a trackpad's swipe over a slider, as wheel events (both ways, up and down
+left to the page, the ends, natural scrolling on and off); the colour of the loop's line read off the plane's tile and off the unrolled
 tile at the same places, at four twists and both settings of the checkbox; the legend following the checkbox; nothing
 wider than the screen at 320 to 1200 px; WebGL. On Sun 29 Nov 2026
 it passed in headless Chrome on the Intel and in Playwright's WebKit 26.5, Safari's engine, on the M5: the Intel has
 no WebKit, so copy `index.html` and `check.mjs` to the M5 and run `BROWSER=webkit node check.mjs` there with the
-Codex runtime's node. Until then the page had only been looked at in Chrome. Not checked: a real trackpad, a real
-phone, Safari itself.
+Codex runtime's node. Until then the page had only been looked at in Chrome. Not checked: a real trackpad (every swipe above is a made-up
+wheel event), a real phone, Safari itself.
