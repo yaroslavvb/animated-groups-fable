@@ -50,16 +50,25 @@ drawing back a little. 1 to 2: copies of the tile slide out from under it to the
 while the eye rises to straight above and draws back until the pane shows what the plane pane shows. The round torus
 is not the flat one's shape, so lengths change in the first half; from the tube on, everything is to scale.
 
-The checkbox "Keep the pattern as it is on the tube" (`&r=1`; his tenth ask, same board: *"add a checkbox which
-allows me to remove distortion on the twist … the twist changes how the cut is made, but the pattern is not affected.
-At the twist of 1/2, I should get regular hexagonal lattice, but at other twists, there would be some mismatches …
-the pattern on the cylinder does not change with the twist, only the cut changes, the pattern is unfolded as is"*).
-With it on, the print is the tube's own: the strip 0 ≤ y ≤ √3/2 of the regular honeycomb, the same at every twist.
-In the plane row k is that strip slid by k t, so the rows fit at ½ and miss each other elsewhere. The tube neither
-changes nor turns with the twist (the plane's line x = 5/8 is its lowest line, always); only the amber cut moves
-over it, and the tile is unrolled and stacked as cut. The closed torus cannot stay the same: its ends are glued with
-the twist, so the print leans there and misses itself at the loop. With it off, the print leans with the lattice
-and never breaks (the second ask).
+The checkbox "Keep the pattern fixed on the torus: the twist only moves the cut", ON by default (`&r=0` is off).
+His tenth ask, same board: *"add a checkbox which allows me to remove distortion on the twist … the twist changes how
+the cut is made, but the pattern is not affected. At the twist of 1/2, I should get regular hexagonal lattice, but at
+other twists, there would be some mismatches … the pattern on the cylinder does not change with the twist, only the
+cut changes, the pattern is unfolded as is"*; and his eleventh, on its first version (print fixed on the tube only,
+the torus's print still leaning with the twist, and the twist let go while unfolding): *"the twisting is done
+incorrectly as the cut remains level and the twist is applied while unfolding. Instead I should treat the cut as a
+virtual cut along a physical torus, so "twist" should move the location of the cut on the torus, while the torus
+pattern remains unchanged."*
+
+With it on, there is one physical torus, the same at every twist: the one that carries the regular honeycomb (a tube
+with the strip 0 ≤ y ≤ √3/2 of it, its ends glued half a turn apart, so the print is whole across the blue loop).
+The twist does nothing to it. It only says where the amber cut runs: from the lattice point on the loop once round
+the torus, t − ½ of a turn round the tube, back to the loop t along it. In the mesh's terms (`buildSurface`, `a0`)
+the tile's own (u, v) is laid on that torus at the tube angle u + (t − ½) v. Unfolding lets go only of the torus's
+own half turn, the same at every twist; the tube neither changes nor turns with the twist (the plane's line x = 5/8
+is its lowest line). The tile is unrolled and stacked as cut: in the plane row k is the strip slid by k t, so the
+rows fit at ½ and miss each other elsewhere. With it off, the print leans with the lattice and never breaks (the
+second ask), the cut stays level on the torus, and the twist is let go while unfolding.
 
 Each slider has its own Play: the twist runs from 0 to 1 and back, 9 seconds each way; the unfolding from torus to lattice and back, 12 seconds each way (his sixth ask, same board: *"unfold should also have play button"*). Touching a slider stops its Play; the two can run together.
 
