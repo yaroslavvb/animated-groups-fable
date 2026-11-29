@@ -82,8 +82,9 @@ const SEL = {
   journeyRange: '#j-range', journeyLeft: '#j-left', journeyRight: '#j-right',
   tableRows: '#pillows-body tr', tableNote: '#pillows-note',
   cardSwatch: '.pq-swatch', cardsBox: '#cards', journeyBox: '#journey', journeyChips: '.pq-jchip',
-  tapTargets: 'button.chip[data-sig], .tab2, #j-left, #j-right, .pq-jchip, .pq-check, .pq-play',
-  chainBox: '#chain', chainLabel: 'label.pq-check:not(.pq-check-key)', playBtn: 'button.pq-play', linkBox: '#link', linkLabel: 'label.pq-check-key',
+  tapTargets: 'button.chip[data-sig], .tab2, #j-left, #j-right, .pq-jchip, .pq-check, .pq-play, .pq-fs',
+  chainBox: '#chain', chainLabel: 'label.pq-check[for="chain"]', playBtn: 'button.pq-play', linkBox: '#link', linkLabel: 'label.pq-check-key',
+  smoothBox: '#smooth', smoothLabel: 'label.pq-check[for="smooth"]', surfaceSub: '#surf-sub', fsBtn: '#fs2', patternCanvas: '#pattern',
 };
 // PQRS weaves' four cone colours (P, Q, R, S), as the chainmail draws its cone points
 const CONE_RGB = [[0, 114, 178], [213, 94, 0], [0, 158, 115], [136, 46, 114]];
@@ -311,7 +312,13 @@ async function runViewport(vp) {
   const has = async (sel) => (await F.locator(sel).count()) > 0;
   const settle = (ms = 450) => page.waitForTimeout(ms);
   async function shot(sel, label) {
-    const buf = await F.locator(sel).first().screenshot({ timeout: 15000 });
+    const loc = F.locator(sel).first();
+    // Photographed in the MIDDLE of the window. A viewer lays its own bar over the top of the frame that holds the
+    // page, and the bar's shadow falls on whatever stands under it: on a phone-size screen, after a scroll down to a
+    // card and back, a pane stood right under it, and 14 % of its pixels "changed" (seen on the live page, 29 Nov).
+    await loc.evaluate((e) => e.scrollIntoView({ block: 'center', inline: 'nearest' })).catch(() => {});
+    await page.waitForTimeout(80);
+    const buf = await loc.screenshot({ timeout: 15000 });
     if (shotsDir) { fs.mkdirSync(shotsDir, { recursive: true }); fs.writeFileSync(path.join(shotsDir, `${where}-${String(++shotNo).padStart(2, '0')}-${label}.png`), buf); }
     return decodePng(buf);
   }
@@ -760,6 +767,140 @@ async function runViewport(vp) {
     if (off2.some(Boolean)) problems.push(`a press on another card's slider did not stop the play (${JSON.stringify(off2)})`);
     if (JSON.stringify(restC.map(numbersOf)) !== JSON.stringify(restD.map(numbersOf))) problems.push('after a slider was pressed the numbers still move');
     say(problems.length ? 'FAIL' : 'ok', where, 'play', problems.length ? problems.join('; ') : `card 2's button: its Twist rose in ${rises} of ${reads.length - 1} reads, by ${span.toFixed(2)} turns in 4.35 s, came round once (${reads[0].tw.toFixed(3)} … ${reads[reads.length - 1].tw.toFixed(3)}), no Length jumped (${pct(jumpL, 1)} at most between reads); the Pattern pane changed by ${pct(dPat, 0)}, the Surface by ${dSurf === null ? '-' : pct(dSurf, 0)}; card 3's button took over; the same button stopped it at ${lineOf(restB)}; a slider pressed stopped card 1's`);
+  }
+
+  // ---- interlinked, crossing by crossing: a collar is on top where it lies over its mate, and its mate where it
+  // lies under (his report of Sun 29 Nov 2026, of the first address: "You can see blue and mauve links intersecting
+  // each other": the piece painted over a mate ran on, cut square, onto the next collar of that mate's colour)
+  if (!gotCards || !(await has(SEL.linkBox))) say('skip', where, 'linked crossings', `no cards or no ${SEL.linkBox}`);
+  else {
+    const top = page.url().split('#')[0], lines = [], problems = [];
+    for (const hash of ['#k=2223&m=0132&l=1.925&tw=0.29&print=linked', '#k=3333&tw=0.15&print=linked', '#k=2222&l=1.5&tw=-0.0625&print=linked']) {
+      const ctx4 = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: SCALE, isMobile: vp.phone, hasTouch: vp.phone });
+      const again = await open(top + hash, ctx4);
+      let got = null;
+      for (let i = 0; i < 16; i++) {
+        got = await again.F.evaluate(() => { const pr = window.__pqrs && window.__pqrs.chainProbe ? window.__pqrs.chainProbe() : null; return { links: pr && pr.links ? pr.links : null, info: window.__pqrs && window.__pqrs.chainInfo ? window.__pqrs.chainInfo() : null }; });
+        if (got.links && got.links.length) break;
+        await again.pg.waitForTimeout(250);
+      }
+      if (!got || !got.info || !got.info.on || !got.links) problems.push(`${hash}: the page does not say where its linked collars cross (${JSON.stringify(got && got.info)})`);
+      else {
+        if (got.links.length !== 2) problems.push(`${hash}: ${got.links.length} linked pillows read, two are expected`);
+        if (!(got.info.stats && got.info.stats.pieces > 0)) problems.push(`${hash}: no piece of a collar was painted over its mate`);
+        for (const l of got.links) {
+          const y = 'PQRS'[l.y], x = 'PQRS'[l.x];
+          if (!(l.over.off <= 40)) problems.push(`${hash}: where ${y}'s collar lies over ${x}'s the picture is ${l.over.off} of 255 from ${y}'s colour (${JSON.stringify(l.over.rgb)})`);
+          if (!(l.under.off <= 60)) problems.push(`${hash}: where ${x}'s collar lies over ${y}'s the picture is ${l.under.off} of 255 from ${x}'s colour (${JSON.stringify(l.under.rgb)})`);
+        }
+        lines.push(`${hash.split('&print')[0]}: ${got.links.map((l) => `${'PQRS'[l.y]} over ${'PQRS'[l.x]} (${l.over.off}), ${'PQRS'[l.x]} over ${'PQRS'[l.y]} (${l.under.off})`).join('; ')}, ${got.info.stats.pieces} pieces`);
+      }
+      await ctx4.close();
+    }
+    say(problems.length ? 'FAIL' : 'ok', where, 'linked crossings', problems.length ? problems.join('; ') : `at each crossing of a linked pair the right collar is on top (how far the picture is from its colour, of 255): ${lines.join(' | ')}`);
+  }
+
+  // ---- the "smooth" box: the orbifold on a round sphere, on which a Twist is a plain turn (his ask of Sun 29 Nov 2026)
+  if (!gotCards || !(await has(SEL.smoothBox)) || !(await has(SEL.surfacePane))) say('skip', where, 'smooth', `no cards, no ${SEL.smoothBox} or no ${SEL.surfacePane}`);
+  else {
+    if (chipSigs.includes('3333')) await pressChip('3333');
+    {                                                                             // away from the flat opening state
+      const c = await readCards(), k = Math.max(0, c.findIndex((x) => x.active));
+      await dragRange(F.locator(SEL.cards).nth(k).locator(SEL.cardRange).nth(sliderOf(c[k], 'twist')), 0.17);
+    }
+    await settle(1800);
+    const box = F.locator(SEL.smoothBox).first(), label = F.locator(SEL.smoothLabel).first();
+    const bare = async (name) => {
+      await F.evaluate((sel) => { const l = document.querySelector(`${sel} .labels`); if (l) l.style.visibility = 'hidden'; }, SEL.surfacePane);
+      const img = await shot(SEL.surfacePane, name);
+      await F.evaluate((sel) => { const l = document.querySelector(`${sel} .labels`); if (l) l.style.visibility = ''; }, SEL.surfacePane);
+      return img;
+    };
+    const press = async () => { await label.scrollIntoViewIfNeeded(); await label.click(); await page.mouse.move(2, 2); await settle(1300); };
+    const read = () => F.evaluate((S) => {
+      const q = window.__pqrs, s = q.surface(), pane = q.pane(), st = q.state();
+      return { smooth: !!(s.info && s.info.smooth), perm: st.perm, sub: (document.querySelector(S.surfaceSub) || {}).textContent || '', marks: ['P', 'Q', 'R', 'S'].map((id) => (pane && pane.markAt ? pane.markAt(id) : null)) };
+    }, SEL);
+    const wasTicked = await box.isChecked(), surf0 = await bare('smooth-0-solid'), hash0 = await hashNow(), r0 = await read();
+    await press();
+    const ticked = await box.isChecked(), surf1 = await bare('smooth-1-sphere'), hash1 = await hashNow(), r1 = await read();
+    await press();
+    const surf2 = await bare('smooth-2-solid-again'), hash2s = await hashNow(), r2 = await read();
+    await press();
+    // a Twist of the cut: on the sphere its first pair stays where it stands and the other pair turns
+    const a = await read();
+    await F.evaluate(() => { window.__pqrs.turn(0.12); });
+    await settle(900);
+    const b = await read(), surf3 = await bare('smooth-3-twisted');
+    const moved = (f) => (a.marks[f] && b.marks[f] ? Math.hypot(a.marks[f][0] - b.marks[f][0], a.marks[f][1] - b.marks[f][1]) : NaN);
+    const first = a.perm.slice(0, 2), second = a.perm.slice(2, 4);
+    const dSphere = changed(surf0, surf1), back = changed(surf0, surf2, 1), dTwist = changed(surf1, surf3);
+    const problems = [];
+    if (wasTicked) problems.push('the page opened with the box ticked');
+    if (!ticked) problems.push('a press on the box\'s label did not tick it');
+    if (r0.smooth || !r1.smooth || r2.smooth) problems.push(`the page says smooth ${r0.smooth} / ${r1.smooth} / ${r2.smooth} for unticked / ticked / unticked`);
+    if (dSphere < 0.05) problems.push(`ticked, only ${pct(dSphere)} of the Surface pane changed`);
+    if (!/^smooth/.test(r1.sub)) problems.push(`ticked, the pane's line reads "${r1.sub}"`);
+    if (/^smooth/.test(r2.sub)) problems.push(`unticked, the pane's line still reads "${r2.sub}"`);
+    if (!/(^|[#&])surf=smooth(&|$)/.test(hash1)) problems.push(`ticked, the address does not say surf=smooth (${hash1})`);
+    if (/surf=/.test(hash0) || /surf=/.test(hash2s)) problems.push(`unticked, the address still names a surface (${hash0} / ${hash2s})`);
+    if (back > 0) problems.push(`unticked, the Surface pane is not as it was: ${pct(back, 4)} of its pixels differ by more than 1 of 255`);
+    if (a.marks.some((m) => !m) || b.marks.some((m) => !m)) problems.push(`a cone point has no mark on the sphere (${JSON.stringify(a.marks)})`);
+    else {
+      if (!(Math.max(moved(first[0]), moved(first[1])) < 1.5)) problems.push(`under a Twist the cut's first pair moved by ${moved(first[0]).toFixed(1)} and ${moved(first[1]).toFixed(1)} px on the sphere (it should stay)`);
+      if (!(Math.min(moved(second[0]), moved(second[1])) > 4)) problems.push(`under a Twist of 0.12 the other pair moved by only ${moved(second[0]).toFixed(1)} and ${moved(second[1]).toFixed(1)} px on the sphere`);
+    }
+    if (dTwist < 0.01) problems.push(`a Twist changed only ${pct(dTwist)} of the sphere's picture`);
+    say(problems.length ? 'FAIL' : 'ok', where, 'smooth', problems.length ? problems.join('; ') : `ticked: ${pct(dSphere, 0)} of the Surface pane changes, "${r1.sub}"; unticked: the solid as it was (${pct(back, 4)}); a Twist of 0.12 on the sphere: ${'PQRS'[first[0]]} and ${'PQRS'[first[1]]} stay (${moved(first[0]).toFixed(1)}, ${moved(first[1]).toFixed(1)} px), ${'PQRS'[second[0]]} and ${'PQRS'[second[1]]} turn (${moved(second[0]).toFixed(0)}, ${moved(second[1]).toFixed(0)} px); ${hash1}`);
+    // the address opens ticked, in a browser of its own
+    {
+      const hash = await hashNow(), top = page.url().split('#')[0];
+      const ctx5 = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: SCALE, isMobile: vp.phone, hasTouch: vp.phone });
+      const again = await open(top + hash, ctx5);
+      let got = null;
+      for (let i = 0; i < 20; i++) {
+        got = await again.F.evaluate((S) => ({ ticked: !!(document.querySelector(S.smoothBox) || {}).checked, smooth: !!(window.__pqrs && window.__pqrs.surface().info && window.__pqrs.surface().info.smooth) }), SEL);
+        if (got.ticked && got.smooth) break;
+        await again.pg.waitForTimeout(250);
+      }
+      say(got && got.ticked && got.smooth ? 'ok' : 'FAIL', where, 'smooth address', got && got.ticked && got.smooth ? `${hash} opens with the box ticked and the sphere shown` : `${hash} did not open with the sphere (${JSON.stringify(got)})`);
+      await ctx5.close();
+    }
+    // back to the solid, and the Twist where it was, for what follows
+    await F.evaluate(() => { window.__pqrs.turn(-0.12); });
+    if (await box.isChecked()) await press();
+  }
+
+  // ---- full screen for the Pattern pane (his ask of Sun 29 Nov 2026: 'add a functional "full screen" icon')
+  if (!(await has(SEL.fsBtn)) || !(await has(SEL.patternPane))) say('skip', where, 'full screen', `no ${SEL.fsBtn} or no ${SEL.patternPane}`);
+  else {
+    const btn = F.locator(SEL.fsBtn).first();
+    const read = () => F.evaluate((S) => {
+      const pane = document.querySelector(S.patternBox), c = document.querySelector(S.patternCanvas), b = document.querySelector(S.fsBtn), r = pane.getBoundingClientRect(), cr = c.getBoundingClientRect();
+      return { pane: [r.left, r.top, r.width, r.height], canvas: [cr.width, cr.height], pressed: b.getAttribute('aria-pressed'), view: [window.innerWidth, window.innerHeight], fs: window.__pqrs && window.__pqrs.fullscreen ? window.__pqrs.fullscreen() : null };
+    }, SEL);
+    await F.evaluate(() => window.scrollTo(0, 0));
+    await page.mouse.move(2, 2);
+    await settle(500);
+    const r0 = await read(), pat0 = await shot(SEL.patternPane, 'fs-0-pattern');
+    await btn.scrollIntoViewIfNeeded(); await btn.click(); await page.mouse.move(2, 2); await settle(1200);
+    const r1 = await read(), pat1 = await shot(SEL.patternPane, 'fs-1-full');
+    await F.locator(SEL.fsBtn).first().click(); await page.mouse.move(2, 2); await settle(1200);
+    await F.evaluate(() => window.scrollTo(0, 0));
+    await settle(300);
+    const r2 = await read(), pat2 = await shot(SEL.patternPane, 'fs-2-back');
+    const near = (x, y, tol = 1.5) => Math.abs(x - y) <= tol, back = pat0.width === pat2.width && pat0.height === pat2.height ? changed(pat0, pat2, 1) : 1;
+    const problems = [];
+    if (r0.pressed !== 'false' || (r0.fs && r0.fs.on)) problems.push('the pane was full screen before the button was pressed');
+    if (r1.pressed !== 'true' || !(r1.fs && r1.fs.on)) problems.push(`after a press the button says pressed=${r1.pressed} and the page ${JSON.stringify(r1.fs)}`);
+    if (!(near(r1.pane[0], 0) && near(r1.pane[1], 0) && near(r1.pane[2], r1.view[0]) && near(r1.pane[3], r1.view[1]))) problems.push(`full screen, the pane is at ${r1.pane.map((x) => Math.round(x))} in a window of ${r1.view}`);
+    if (!(r1.canvas[0] * r1.canvas[1] > 1.4 * r0.canvas[0] * r0.canvas[1])) problems.push(`full screen, the pattern's canvas is ${r1.canvas.map(Math.round)} (it was ${r0.canvas.map(Math.round)})`);
+    const full = drawn(pat1);
+    if (!isDrawn(full) || full.share < 0.2) problems.push(`full screen, only ${pct(full.share)} of the pane is drawn, in ${full.colours} colours`);
+    if (r2.pressed !== 'false' || (r2.fs && r2.fs.on)) problems.push(`after a second press the button says pressed=${r2.pressed} and the page ${JSON.stringify(r2.fs)}`);
+    if (!r2.pane.every((x, i) => near(x, r0.pane[i], 2))) problems.push(`back, the pane is at ${r2.pane.map((x) => Math.round(x))}, it was at ${r0.pane.map((x) => Math.round(x))}`);
+    if (back > 0.001) problems.push(`back, the Pattern pane is not as it was: ${pct(back, 3)} of its pixels differ`);
+    say(problems.length ? 'FAIL' : 'ok', where, 'full screen', problems.length ? problems.join('; ') : `a press: the Pattern pane fills the window (${r1.view.join(' x ')}, ${r1.fs.native ? 'the browser\'s own full screen' : 'laid over the page: the browser\'s own is not allowed here'}), its canvas ${r1.canvas.map(Math.round).join(' x ')} from ${r0.canvas.map(Math.round).join(' x ')}, ${pct(full.share, 0)} of it drawn; a second press: the pane where it was, its picture as it was (${pct(back, 3)})`);
   }
 
   // ---- the journey

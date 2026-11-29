@@ -42,6 +42,11 @@ export const FLOOR_RGB = [1, 3, 5].map((i) => parseInt(CHAIN_PALETTE.light.floor
 const TAU = 2 * Math.PI;
 const W_MIN = 0.4;                      // a ribbon thinner than this (css px) is not drawn: its collar is a speck by the rim
 const FINE_PX = 30;                     // a collar reaching this far on the screen (css px) is drawn as its smooth curve
+// INTERLINKED: a collar this large already is drawn as its smooth curve, because the pieces that lie over its mates
+// are stretches of that curve. (With the 30 px above, a phone's pane of 170 px drew no piece at all on 2223 at
+// Length 1.925, whose collars reach 29 px there: its rings lay on one another, linked nowhere. tools/check.mjs
+// "linked crossings" found it, Sun 29 Nov 2026.)
+const FINE_LINKED_PX = 9;
 const MARK = 0.76;                      // a cone point's mark: its half size, as a share of its collar's ribbon width
 const MARK_STUD = 3;                    // a mark this large (css px) or larger is an embossed stud; a smaller one is flat
 const BEVEL = 0.27;                     // the bevel's width at its widest, as a share of the mark's half size
@@ -97,7 +102,7 @@ export function createChainmailLayer(canvas) {
       for (const c of chain.cones) if (c) far = Math.max(far, c.reach);
       radius = Math.hypot(W, H) / (2 * R) + far + 0.02;
     }
-    const copies = chain.copies(focus, radius), wMax = ribbonPx(R, kind);
+    const copies = chain.copies(focus, radius), wMax = ribbonPx(R, kind), fineAt = chain.link ? FINE_LINKED_PX : FINE_PX;
     // every copy: where its centre is in the view, and how large the pattern is there (css px a unit)
     const byF = [[], [], [], []];
     for (const cp of copies) {
@@ -162,7 +167,7 @@ export function createChainmailLayer(canvas) {
       const buckets = new Map(), N = cone.ring.length;
       for (const it of byF[f]) {
         const bucket = bucketOf(buckets, it.w), px = cone.reach * it.k;        // the collar's size on the screen
-        if (px >= FINE_PX && cone.fine && cone.fine.length > N) { trace(bucket.path, it.T, cone.fine, 1); drawn++; continue; }          // a large one: the smooth curve
+        if (px >= fineAt && cone.fine && cone.fine.length > N) { trace(bucket.path, it.T, cone.fine, 1); drawn++; continue; }          // a large one: the smooth curve
         const step = px < 5 ? Math.max(1, Math.floor(N / 6)) : px < 12 ? Math.max(1, Math.floor(N / 12)) : px < 20 ? 2 : 1;
         trace(bucket.path, it.T, cone.ring, N % step === 0 ? step : 1);
         drawn++;
@@ -184,7 +189,7 @@ export function createChainmailLayer(canvas) {
       ctx.lineCap = 'butt';
       for (const it of byF[f]) {
         // (only where the collar itself is drawn as its smooth curve: a piece is a stretch of that curve)
-        if (cone.reach * it.k < FINE_PX || it.w < 1.6) continue;
+        if (cone.reach * it.k < fineAt || it.w < 1.6) continue;
         const w = snap(it.w);
         for (const piece of cone.over) {
           const pts = piece.full || piece.body, band = piece.band;

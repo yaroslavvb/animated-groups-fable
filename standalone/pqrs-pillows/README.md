@@ -55,6 +55,23 @@ And the same day, about 12:10, typed in the session (this file's § "The chainma
 > certainly require making the individual rings larger. Analyze if it's possible, and if it's possible, proceed and
 > do it.
 
+And that afternoon, typed in the session, four more (this file's § "The smooth sphere", § "Full screen for the
+Pattern pane", § "The Voronoi chainmail" on its marks, § "The chainmail, interlinked" on where a piece ends):
+
+> add a checkbox called "smooth" to the surface pane vis which allows me to do a twist without experiencing any
+> creases. I still want to see the corners as special feature points, and I want to see the chainmail drawn over
+> there. I want this visualization for better understanding why we can't have interlocking of all the rings
+
+> add afunctional "full screen" icon to the poincare disk
+
+> For the point career disc, also add a slight three-dimensional embossing to the markers of the orbifold centers. To
+> match the style of the braids
+
+> I think there's a bug. You can see blue and mauve links intersecting each other, in
+> https://spacesheep.dev/@yaroslavvb/pqrs-pillows#k=2223&m=0132&l=1.925&tw=0.29&print=linked&v=-101.2%2C68.8
+
+("point career disc" is the Poincaré disc as a voice note wrote it.)
+
 What started it is Chaim Goodman-Strauss's reply to Two features, two handles, public on the critique page linked
 above: *"So the PQRS orbifold is made of two of these pillows, each with two regular corners and with one joining
 loop."* The page is built from that reply as Yaroslav Bulatov understood it; Chaim Goodman-Strauss has not seen it.
@@ -67,12 +84,14 @@ loop."* The page is built from that reply as Yaroslav Bulatov understood it; Cha
 | Pattern pane | the pattern in the Poincaré disc (the plane for 2222), from Two features, two handles; on it, at all times, every partition's two seals (bold) and its loop (thin) in the partition's colour |
 | The box `Voronoi chainmail` in the Pattern pane's head | ticked: PQRS weaves' Voronoi chainmail in place of the commas and the partitions' lines, in both panes (a collar round every copy of every cone point; on the solid one ring round each); unticked (the page opens so): everything as it was |
 | The box `interlinked` in the chainmail's key | the two collars of each pillow of the loop moved last are linked (larger rings, each under and over its mate); a Twist slides the two pillows' rings over one another and never undoes a link |
+| A full-screen button in the Pattern pane's corner | the pane over the whole screen (the browser's own full screen, or laid over the page where that is refused); the same button or Esc brings it back |
 | Surface pane | the solid, a turntable; the pattern's own commas printed on it; the same six seals and three loops; the cone points labelled `P3` … |
+| The box `smooth` in the Surface pane's head | ticked: a round sphere in place of the solid, the loop moved last its equator, a Twist a plain turn of one half against the other; the print, the lines and the chainmail's rings laid on it, the cone points as larger marks |
 | Three cards `PQ\|RS` blue, `PR\|QS` vermillion, `PS\|QR` purple | Length and Twist of each partition's loop; all three are equals, none is shown as "active". The name of each Twist row is a play button: it runs that Twist round and round |
 | The pillows of each partition, a table | for each partition its two pillows: corners, loop, seal, heights, area; a line that says the solid is exact, when it is flat, and when a loop has left the edges |
 | Journey: Join, Part, a scrubber, three chips | one move from the `surface` to the `open crowns` and back: one press each way; along the loop of the partition its chips choose |
 | Tutorial tab | six short sections with the formulas (`src/tutorial.html`) |
-| Address | `#k=<orders>&m=<marking>&l=<Length>&tw=<Twist>[&tri=…][&j=<journey>[&jp=<loop>]][&print=chain \| linked][&v=<az>,<el>]` |
+| Address | `#k=<orders>&m=<marking>&l=<Length>&tw=<Twist>[&tri=…][&j=<journey>[&jp=<loop>]][&print=chain \| linked][&surf=smooth][&v=<az>,<el>]` |
 
 ## What changed on 27 November, late (his three asks, 22:55)
 
@@ -213,6 +232,14 @@ Interlink, its parchment palette (P `#0072B2`, Q `#D55E00`, R `#009E73`, S `#882
   is baked for the solid meanwhile). Of it the collars are 3 to 5 ms a state (worked out once and shared by the two
   panes: `chainmailOf` keeps the one made for a state), their copies in sight 2 to 5 ms, the drawing 2 to 4 ms.
 
+**The cone points' marks are embossed** (his ask of that afternoon, above: "a slight three-dimensional embossing … To
+match the style of the braids"; `chainmail-layer.js`). A mark of 3 px or more is a stud in the collars' own style:
+their soft shadow down and to the right, their dark edge, the colour, and a bevel inside the edge, light on the upper
+left and dark on the lower right (what of the stud is not covered by itself moved away from the light, and toward
+it). Its middle keeps the plain colour. A mark is 0.76 of its collar's ribbon width in half size (it was 0.6: the
+bevel needs the room). In the Pattern pane with the chainmail only: the commas' own cone-point marks are the shared
+pane's, used by other pages, and were left.
+
 ## The chainmail, interlinked (`src/chainmail.js`, the box `interlinked` in the chainmail's key)
 
 His question of Sun 29 Nov 2026 (above). PQRS weaves had an Interlink mode (every collar Hopf-linked with all its
@@ -252,6 +279,74 @@ collars of each pillow of the cut are linked, for ever:
   says "no room at this Length";
 - on the solid the same: pillow by pillow its two rings, and the piece of one that lies over the other drawn again
   on top; in the address `print=linked`.
+
+**Where a piece ends** (his report of that afternoon, above: "blue and mauve links intersecting each other"). A collar
+is drawn whole, then its mate's collars whole, then the PIECE of it that lies over a mate once more, on top. A piece
+was as long as a ribbon is wide over the crossing's sine, 0.16 to 0.46, whatever stood near. Round a cone point of
+order 3 the next mate's collar stands that near: the piece's far end lay on it, where the collar passes UNDER, and
+its square cut showed in the middle of that ribbon (on 2223 at Length 1.925, Twist 0.29: the mauve collar of S3 cut
+on the green collars of R2, inside a blue ring). Two fixes, `chainmail.js` `overPieces`:
+
+- **in the Pattern pane a piece is painted only on its own mate's ribbon** (`chainmail-layer.js` `overs`: clipped to
+  the stretch of the mate's collar round the crossing, `over[k].band`, as wide as that ribbon with its dark edge and
+  shadow). It is drawn there as any collar lying on another, its shadow on the mate included, and shows nowhere
+  else, however crowded the place is. `tools/check.mjs` "linked crossings" reads the picture at both crossings of
+  each linked pair, on three addresses (his among them): the collar's own colour where it is over, its mate's where
+  it is under;
+- **on the solid and the sphere a piece is a line and cannot be clipped**: there it is `over[k].body`, which ends
+  before any collar of the mate's name comes onto the collar again (walked from the crossing in steps of 0.015).
+  Where no clear place is left between the mate's ribbon and the next one it ends between the two and covers less
+  than the crossing: 33 of 1,048 linked pillows in a sweep of 14 orbifolds, 5 Lengths and 8 Twists
+  (`node dev/solid/probe-pieces.mjs --sweep`); `test/chainmail.test.js` holds the rest to it.
+
+## The smooth sphere (`src/smooth.js`, the box `smooth` in the Surface pane's head)
+
+His ask of that afternoon (above): a Twist without creases, the corners still marked, the chainmail on it, "for better
+understanding why we can't have interlocking of all the rings". The solid is exact, so it is creased, and its creases
+move with every Twist. The sphere is the other thing: **not to scale**, and nothing on it moves under a Twist but the
+Twist itself.
+
+- **What is where.** The loop moved last (the engine's cut) is the equator, to scale along itself. Each of its two
+  pillows is a hemisphere: the cut's first pair below, the other above. A pillow's seal is an arc of a great circle
+  over its pole, its two cone points the ends of that arc (3333: 42 degrees from the equator). A Twist turns the
+  upper hemisphere against the lower by the Twist's share of a whole turn (`test/smooth.test.js`: to 1e-9; the lower
+  pair does not move at all).
+- **How a pillow is laid on its hemisphere.** In the loop's own chart a pillow is the strip between the loop and its
+  seal, folded along the seal. That disc gets a grid (96 round, 18 across; the seal's points counted once) and is
+  laid in the unit disc with the loop evenly round the rim and every other point at the mean of its neighbours,
+  weighed by the pillow's own angles and lengths (Floater's mean value coordinates; one to one by Tutte's theorem).
+  The seal is a line INSIDE that disc, not an edge of it, so whatever crosses the seal crosses its arc on the sphere
+  without a corner; the first map tried (each point slid along a great arc from the seal to the equator) folded
+  there, and every ring had a sharp peak on the seal. The disc is then the hemisphere seen from its pole. It depends
+  on the pillow alone: a Twist does not make it again (kept in a memo), a Length does, starting from the one before.
+- **A cone point is no corner here.** Round one of order n the sphere shows the pattern n times as wide (the print's
+  commas swell there), and a line that passes near it winds round it. Its mark says where it is: 14 px instead of 9,
+  seen through the sphere, in its collar's colour when the chainmail is on.
+- **A pair of 2s on the loop** (2223, 22xy when that pair is cut off): it has no pillow, the loop is its seal run
+  there and back. The other pillow is then the whole sphere, its disc closed along its rim as the loop is folded
+  (z to (z + 1/z)/2), and the pair's seal is half a great circle over the other pole. A Twist slides the pillow
+  round under that arc: no plain turn there, and no equator is drawn.
+- **What it shows about the links.** With the chainmail on, the equator is drawn (thin, the cut's colour) and the
+  four rings lie two below it and two above, each over the equator a little. A Twist carries the upper two round
+  against the lower two. On 3333 at Twist 0 the ring of R lies over the ring of P along half the equator; a quarter
+  turn on, along a quarter of it, and over the ring of Q along another; after a half turn it lies over Q's alone.
+  Linked with P's it could not go: it would be held there, and wound once round the sphere with every turn. The two
+  rings of one hemisphere turn together, and stay linked.
+- **What stays as it was.** Pressing another card's slider changes nothing; once that slider moves, its loop is the
+  equator (the picture is laid anew: a sphere has one equator). The journey parts the solid: under way the picture
+  is the solid's. `&surf=smooth` in the address.
+- Lines on it are true geodesics of the pattern, laid point by point (`trace`: a point the share t of the way is
+  `sinh((1-t)d) a + sinh(td) b` over `sinh d`; a first version took the chord's point straight up to the
+  hyperboloid, which is right only through the frame's origin, and drew the cut's own loop 60 degrees off the
+  equator: `test/smooth.test.js` "the loop is the equator" found it).
+
+## Full screen for the Pattern pane (`page.js` `togglePatternFs`, the button `#fs2`)
+
+His ask of that afternoon (above). A button in the pane's corner, where the Surface pane has its reset. It is Two
+features, two handles' own way, whose sheet the page already carries (`#pane2.pane-fs`, `#pane2:fullscreen`): the
+browser's full screen where it is allowed; where it is refused (a frame without the permission, an iPhone) the pane
+is laid over the whole page instead, so the button always does something. The same button, or Esc, brings the pane
+back; the chainmail's canvas follows the pane's size. Leaving for the Tutorial tab leaves full screen.
 
 ## A Twist that plays (`src/play.js`, `state.js` `turnTwist`, `page.js`)
 
@@ -301,6 +396,7 @@ round at the end of its range.
 | `src/surface-pane.js` | the renderer's glue (The Folding's `render3d.js`), the look by partition, the turn of a reset |
 | `src/print3d.js`, `test/print3d.test.js` | comma outlines baked into a signed-distance texture; chart points |
 | `src/play.js`, `test/play.test.js` | the pace of a Twist that plays; the tests of its button, of the solid's pose meanwhile |
+| `src/smooth.js`, `test/smooth.test.js` | the orbifold on a round sphere: each pillow's disc, the two hemispheres, a point's place, a geodesic's chain, the mesh with the print's chart |
 | `src/cards.js`, `src/pattern-glue.js`, `test/cards.test.js`, `test/pattern-glue.test.js` | the three cards; the Pattern pane with all three partitions' lines, left alone on a flip |
 | `src/page.js`, `src/page.template.html`, `src/page.css`, `test/page.test.js` | the page |
 | `src/tutorial.html` | the Tutorial tab's text; `node dev/integration/paste-tutorial.mjs` puts it between the template's markers |
@@ -308,7 +404,7 @@ round at the end of its range.
 | `test/contract.test.js` | pins what the page leans on in files it does not own |
 | `tools/check.mjs` | the built page in headless Chrome |
 | `site/index.html` | the build |
-| `dev/solid/` | this round's tools: `probe.mjs`, `probe-journey.mjs` (the solid and the journey in numbers), `shot.mjs` (pictures of states), `perf.mjs`, `perf-journey.mjs`, `pixdiff.mjs`, `diffmap.mjs`, `sheet.mjs`, `crop.mjs` |
+| `dev/solid/` | this round's tools: `probe.mjs`, `probe-journey.mjs` (the solid and the journey in numbers), `shot.mjs` (pictures of states), `perf.mjs`, `perf-journey.mjs`, `pixdiff.mjs`, `diffmap.mjs`, `sheet.mjs`, `crop.mjs`; of 29 Nov: `probe-smooth.mjs`, `probe-smooth2.mjs`, `probe-smooth3.mjs` (the sphere in numbers: its mesh, the print's handedness, the rings round their cone points, the lines' sharpest turns), `probe-pieces.mjs`, `probe-pieces2.mjs` (the over-pieces of linked collars, one state or a sweep), `probe-tips.mjs` (which collar is on top at each crossing, read off the page), `probe-time.mjs` |
 | `dev/core`, `dev/pane`, `dev/shell`, `dev/surface`, `dev/final`, `dev/integration` | the first build's scratch (27 Nov, afternoon). What imports the solver or the old surface model there no longer runs |
 
 Nothing is copied from the sibling pages except `flat2222.js`; the rest is imported by relative path (`SPEC.md` § 2.1):
@@ -321,7 +417,7 @@ the engine and the Pattern pane from `../two-features-two-handles/src/`, the 3D 
 
 ```sh
 cd standalone/pqrs-pillows
-node --test                              # every module's tests (no browser; 141 passed in 30 s on the Intel, 29 Nov)
+node --test                              # every module's tests (no browser; 151 passed in 35 s on the Intel, 29 Nov)
 node --test test/contract.test.js        # under a second: run it after every fast-forward of the branch
 ```
 
@@ -392,11 +488,25 @@ line a check, `ok …`, `FAIL …` or `skip …` (a part of the page that is not
 - **play**: card 2's play button pressed (a card that is not the cut): its Twist rises read after read, comes round
   once in 4.5 s, no card's Length jumps, both panes move; card 3's button takes over (one at a time); the same button
   stops it and the numbers rest; a press on another card's slider stops a play;
+- **linked crossings**: three addresses with `print=linked` (the one of his report, 3333, and a 2222 where the
+  rings stand close), each in a browser of its own: at the two crossings of each linked pair the picture is the
+  collar's own colour where it lies over its mate, and the mate's where it lies under; pieces were painted;
+- **smooth**: the box ticked by a press on its label: the Surface pane changes, its line says so, the address says
+  `surf=smooth` and opens ticked in a browser of its own; unticked: the solid as it was, no pixel differing by more
+  than 1 of 255; on the sphere a Twist of 0.12 leaves the marks of the cut's first pair where they are (under 1.5 px)
+  and moves the other pair's;
+- **full screen**: a press on the Pattern pane's button: the pane fills the window, its canvas is larger and drawn;
+  a second press: the pane where it was, its picture as it was;
 - nothing is wider than the screen; the panes stay side by side; on the phone, tap targets of 44 px and 16 px field text;
 - opening the address again restores the state; the Tutorial tab has its sections, typeset;
 - the built file holds none of the three refused letter sequences.
 
-On the build of 29 Nov (with the chainmail's, the play's and the links' lines): 93 ok, 0 FAIL, 0 skip in 267 s.
+Every picture is taken with its element in the middle of the window: a viewer lays its own bar over the top of the
+frame that holds the page, and on a phone-size screen the bar's shadow fell on a pane that stood under it after a
+scroll (14 % of the pane "changed" on the live page, 29 Nov; nothing of the page's).
+
+On the build of 29 Nov (with the chainmail's, the play's, the links', the sphere's and the full screen's lines):
+101 ok, 0 FAIL, 0 skip in 306 s.
 
 `node dev/solid/perf.mjs`: script time of a slider frame in headless Chrome on the Intel, at device scale 2: 12 to
 16 ms, of which the solid 1.4 ms, the print's bake 3 to 9 ms, the Pattern pane 2 to 6 ms.
@@ -416,7 +526,9 @@ a paper net; sound; saving pictures; the twin move as a control (the triangle fo
 marks. Of PQRS weaves' chainmail: its Interlink mode (collars linked over and under), its choice of the cone tiers'
 order, of the ribbon's width and of the palette, its 3D relief. The chainmail's rings are not carried through the
 journey (they fade out; the solid's print is one signed-distance texture of two tones, which cannot hold four
-colours). Safari / WebKit and a real phone have not been looked at.
+colours). The sphere is not carried through the journey either (under way the picture is the solid's), and it is not
+to scale: no sphere of four cone points is. Full screen for the Surface pane; an emboss on the commas' own cone-point
+marks (the shared pane's) and on the solid's dots. Safari / WebKit and a real phone have not been looked at.
 
 ## Where the mathematics is written down
 
