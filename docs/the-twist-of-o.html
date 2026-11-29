@@ -28,6 +28,8 @@
   .ctl output { min-width: 4.8em; font-variant-numeric: tabular-nums; color: var(--muted); }
   input[type=range] { flex: 1; height: 44px; margin: 0; accent-color: var(--accent); }
   .ticks { display: flex; justify-content: space-between; color: var(--muted); font-size: 14px; margin: -8px 0 10px; padding: 0 calc(4.8em + 14px) 0 116px; }
+  .opt { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0 0 8px 58px; font-size: 16px; cursor: pointer; }
+  .opt input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); flex: none; }
   p.key { margin: 0; color: var(--muted); font-size: 16px; max-width: 70ch; }
   .sw { display: inline-block; width: 18px; height: 4px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
   .ctl .gap { width: 44px; flex: none; }
@@ -55,6 +57,7 @@
     <output id="jv" for="j">torus</output>
   </div>
   <div class="ticks"><span>torus</span><span>cut the loop: a tube</span><span>cut the edge: the tile</span><span></span><span>stacked: the lattice</span></div>
+  <label class="opt"><input id="rigid" type="checkbox"> Keep the pattern as it is on the tube: the twist only moves the cut</label>
   <p class="key">
     <span class="sw" style="background:var(--blue)"></span>the loop the torus is cut along ·
     <span class="sw" style="background:var(--amber)"></span>the tile’s other edge ·
@@ -110,6 +113,7 @@
       hexPath(ctx, to, m + 0.5, k + 0.5, 1); ctx.strokeStyle = EDGE; ctx.lineWidth = wd; ctx.stroke();
     }
   }
+  let rigid = false;                                                   // the print is the tube's own and the twist only moves the cut
   let t = 0.5, jn = 0;                                                 // the twist; the journey: 0 torus, 1/2 tube, 1 tile, 2 lattice
 
   // ---- left: the plane
@@ -123,9 +127,20 @@
     const uv = (u, v) => to(u + t * v, HT * v);
     pc.setTransform(1, 0, 0, 1, 0, 0); pc.fillStyle = tone(0); pc.fillRect(0, 0, W, H);
     const M0 = -7, M1 = 7, K0 = -4, K1 = 4;
-    honeycomb(pc, uv, M0, M1, K0, K1, 2.2 * dpr);
-    // one comma to a tile: never sheared, only carried
-    for (let k = K0; k <= K1; k++) for (let m = M0; m <= M1; m++) fillComma(pc, to, m + 0.5 + t * (k + 0.5), HT * (k + 0.5), COMMA_R, COMMA_R);
+    if (rigid) {
+      // every row carries the same strip of the regular honeycomb, and row k is slid by k t: at 1/2 the strips fit
+      for (let k = K0; k <= K1; k++) {
+        const sh = k * (t - 0.5), y1 = to(0, HT * (k + 1))[1], y0 = to(0, HT * k)[1];
+        pc.save(); pc.beginPath(); pc.rect(0, y1, W, y0 - y1); pc.clip();
+        honeycomb(pc, (u, v) => to(u + 0.5 * v + sh, HT * v), M0, M1, k - 1, k + 1, 2.2 * dpr);
+        for (let m = M0; m <= M1; m++) fillComma(pc, to, m + 0.5 + 0.5 * (k + 0.5) + sh, HT * (k + 0.5), COMMA_R, COMMA_R);
+        pc.restore();
+      }
+    } else {
+      honeycomb(pc, uv, M0, M1, K0, K1, 2.2 * dpr);
+      // one comma to a tile: never sheared, only carried
+      for (let k = K0; k <= K1; k++) for (let m = M0; m <= M1; m++) fillComma(pc, to, m + 0.5 + t * (k + 0.5), HT * (k + 0.5), COMMA_R, COMMA_R);
+    }
     pc.fillStyle = INK;
     for (let k = K0; k <= K1 + 1; k++) for (let m = M0; m <= M1 + 1; m++) { const q = uv(m, k); pc.beginPath(); pc.arc(q[0], q[1], 2.6 * dpr, 0, 7); pc.fill(); }
     // one tile, its glued pairs of edges in one colour each
@@ -156,9 +171,16 @@
     tc.setTransform(1, 0, 0, 1, 0, 0);
     const to = (u, v) => [u * TS, v * TS];
     tc.fillStyle = tone(0); tc.fillRect(0, 0, TS, TS);
+    const fromPlane = (x, y) => [(x - t * y / HT) * TS, (y / HT) * TS];   // a point of row 0 of the plane, in the tile's (u, v)
+    if (rigid) {
+      // the strip of the regular honeycomb, as it lies on the tube whatever the twist; it misses itself at the loop
+      honeycomb(tc, (u, v) => fromPlane(u + 0.5 * v, HT * v), -4, 4, -1, 1, 10);
+      for (let m = -3; m <= 3; m++) fillComma(tc, fromPlane, m + 0.75, HT / 2, COMMA_R, COMMA_R);
+      return;
+    }
     honeycomb(tc, to, -1, 1, -1, 1, 10);
     // the comma is rigid in the plane, so in the tile's own (u, v) it leans the other way
-    fillComma(tc, (x, y) => [(x - t * y / HT) * TS, (y / HT) * TS], 0.5 + t / 2, HT / 2, COMMA_R, COMMA_R);
+    fillComma(tc, fromPlane, 0.5 + t / 2, HT / 2, COMMA_R, COMMA_R);
   }
   function drawMarks(tc) {
     const du = 0.009, dv = du / HT;
@@ -193,7 +215,9 @@
       const v = j / NV, d = (v - VA) * Ls, ph = Th * (v - VA);
       // the tube's middle line, bent to a circle or straight along y; E points away from the circle's middle
       const px = RT - d * (ph / 2) * sinc(ph / 2) ** 2, py = d * sinc(ph), ex = Math.cos(ph), ey = Math.sin(ph);
-      const a0 = -te * (v - VA);                                      // the place round this ring that is lowest
+      // the place round this ring that is lowest. With the print kept as it is on the tube, the tube must not turn
+      // with the twist either: the same line of the plane (x = 5/8) lies along its lowest line at every twist.
+      const a0 = rigid ? 0.125 - te * v : -te * (v - VA);
       for (let i = 0; i <= NU; i++) {
         const rel = i / NU - 0.5 - a0, al = Psi * rel, k = S * rel * sinc(al / 2);
         const cx = k * Math.cos(al / 2), cz = -rt + k * Math.sin(al / 2);   // up from the lowest point, round the tube's middle
@@ -277,7 +301,7 @@
     gl.uniform2f(U.scale, view.zoom * s * m / w, view.zoom * s * m / h);
     // what the eye looks at: the torus's middle, then the tile's, then the place the plane pane is centred on
     const mid = [RT + S * t * (0.5 - VA), (0.5 - VA) * HT * S], see = ease(jn / 0.5);
-    gl.uniform2f(U.shift, mix(0, mid[0], see) + far * S * (VIEW.cx - 0.5 - t / 2), mix(-0.1 * RT, mid[1], see));
+    gl.uniform2f(U.shift, rigid ? mix(0, RT + 0.125 * S, see) : mix(0, mid[0], see) + far * S * (VIEW.cx - 0.5 - t / 2), mix(-0.1 * RT, mid[1], see));
     // the copies, sliding out from under the tile to their places: the eight round it, then the sixteen round those
     if (stack > 0) {
       gl.bindTexture(gl.TEXTURE_2D, glTexB);
@@ -330,7 +354,7 @@
   // ---- the controls
   const slider = document.getElementById('t'), out = document.getElementById('tv'), jslider = document.getElementById('j'), jout = document.getElementById('jv');
   let hashTimer = 0;
-  const say = () => { clearTimeout(hashTimer); hashTimer = setTimeout(() => { try { history.replaceState(null, '', '#t=' + (+t.toFixed(3)) + (jn ? '&j=' + (+jn.toFixed(3)) : '')); } catch (_) { /* a sandboxed frame */ } }, 300); };
+  const say = () => { clearTimeout(hashTimer); hashTimer = setTimeout(() => { try { history.replaceState(null, '', '#t=' + (+t.toFixed(3)) + (jn ? '&j=' + (+jn.toFixed(3)) : '') + (rigid ? '&r=1' : '')); } catch (_) { /* a sandboxed frame */ } }, 300); };
   function set(v, fromSlider) {
     t = Math.max(0, Math.min(1, v));
     if (!fromSlider) slider.value = String(t);
@@ -368,11 +392,15 @@
   slider.addEventListener('input', () => { twistPlay.stop(); set(+slider.value, true); });
   jslider.addEventListener('pointerdown', foldPlay.stop);
   jslider.addEventListener('input', () => { foldPlay.stop(); setJourney(+jslider.value, true); });
+  const rigidBox = document.getElementById('rigid');
+  function setRigid(on) { rigid = !!on; rigidBox.checked = rigid; drawPlane(); uploadTextures(); drawTorus(); say(); }
+  rigidBox.addEventListener('change', () => setRigid(rigidBox.checked));
   const fromHash = (k) => { const m = new RegExp('(?:^|[#&])' + k + '=(-?[\\d.]+)').exec(location.hash); return m && isFinite(+m[1]) ? +m[1] : null; };
-  window.addEventListener('hashchange', () => { const v = fromHash('t'), j = fromHash('j'); if (j != null && Math.abs(j - jn) > 1e-6) setJourney(j); if (v != null && Math.abs(v - t) > 1e-6) set(v); });
+  window.addEventListener('hashchange', () => { const v = fromHash('t'), j = fromHash('j'), r = fromHash('r'); if (!!r !== rigid) setRigid(r); if (j != null && Math.abs(j - jn) > 1e-6) setJourney(j); if (v != null && Math.abs(v - t) > 1e-6) set(v); });
   new ResizeObserver(() => { drawPlane(); drawTorus(); }).observe(plane);
-  window.__twist = { set, setJourney, get t() { return t; }, get j() { return jn; }, view, draw: drawTorus, play, stop, foldPlay };
+  window.__twist = { set, setJourney, setRigid, get t() { return t; }, get j() { return jn; }, view, draw: drawTorus, play, stop, foldPlay };
   jn = Math.max(0, Math.min(2, fromHash('j') ?? 0)); jslider.value = String(jn); setJourney(jn);
+  rigid = !!fromHash('r'); rigidBox.checked = rigid;
   set(fromHash('t') ?? 0.5);
 })();
 </script>

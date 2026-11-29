@@ -50,6 +50,17 @@ drawing back a little. 1 to 2: copies of the tile slide out from under it to the
 while the eye rises to straight above and draws back until the pane shows what the plane pane shows. The round torus
 is not the flat one's shape, so lengths change in the first half; from the tube on, everything is to scale.
 
+The checkbox "Keep the pattern as it is on the tube" (`&r=1`; his tenth ask, same board: *"add a checkbox which
+allows me to remove distortion on the twist … the twist changes how the cut is made, but the pattern is not affected.
+At the twist of 1/2, I should get regular hexagonal lattice, but at other twists, there would be some mismatches …
+the pattern on the cylinder does not change with the twist, only the cut changes, the pattern is unfolded as is"*).
+With it on, the print is the tube's own: the strip 0 ≤ y ≤ √3/2 of the regular honeycomb, the same at every twist.
+In the plane row k is that strip slid by k t, so the rows fit at ½ and miss each other elsewhere. The tube neither
+changes nor turns with the twist (the plane's line x = 5/8 is its lowest line, always); only the amber cut moves
+over it, and the tile is unrolled and stacked as cut. The closed torus cannot stay the same: its ends are glued with
+the twist, so the print leans there and misses itself at the loop. With it off, the print leans with the lattice
+and never breaks (the second ask).
+
 Each slider has its own Play: the twist runs from 0 to 1 and back, 9 seconds each way; the unfolding from torus to lattice and back, 12 seconds each way (his sixth ask, same board: *"unfold should also have play button"*). Touching a slider stops its Play; the two can run together.
 
 Choices he has not seen: the palette is reused, the renderer is not (a 60-line WebGL torus with a canvas texture, so
