@@ -14,7 +14,7 @@
 //
 // A model is { kind: 'H', st, geo } or { kind: 'E', st } (model.js builds them).
 
-import { I3, mul, apply, inv, mdot, dist, toOrigin, unitPt } from './hyp.js';
+import { I3, mul, apply, inv, mdot, dist, toOrigin, unitPt, frameToward, ORIGIN } from './hyp.js';
 import { tilesWithin, evenAt, TileSet } from './tree.js';
 import { Heap, gapTo } from './carve.js';
 import { sceneFlat, neighboursFlat, modelOf } from './flat.js';
@@ -133,16 +133,32 @@ export const collars = (model, overlap = OVERLAP) => (model.kind === 'H' ? colla
  *   rows   [{ c, s, F, p }]    one end (side s) of a handle's waist c, once a turn of the waist: F is the frame on the
  *                              waist at p, heading along it with that end's pair of pants on its left
  *   lines  [{ c, n }] (H: a geodesic by its normal)  or  [{ c, p, t }] (E: a point and a direction)
+ *   corners [{ k, T, p }]      a copy of the corner k of a crown; T: a frame there whose x axis runs along a mirror
+ *   segs   [[a, b], ...]       the stretches of mirror inside the collars of crowns (a mirror with corners is no one
+ *                              line: it is made of the seams of the collar's pants, and of its top pants' middle line)
  */
 export function scene(model, R) {
-  if (model.kind === 'E') return { ...sceneFlat(model.st, R), rows: [] };
+  if (model.kind === 'E') return { ...sceneFlat(model.st, R), rows: [], corners: [], segs: [] };
   const { st, geo } = model, zmax = Math.cosh(R);
   const tiles = tilesWithin(geo, Math.cosh(R + 0.6), { max: 30000 });
-  const cones = [], rows = [], lines = [], seenP = new TileSet(), seenR = new TileSet(), seenL = new Map();
+  const cones = [], rows = [], lines = [], corners = [], segs = [], seenP = new TileSet(), seenR = new TileSet(), seenK = new TileSet(), seenL = new Map();
   for (const t of tiles) {
-    const H = geo.hex[t.y];
+    const H = geo.hex[t.y], pp = st.pants[t.y], top = !!pp[1].twin, collar = top || pp.some((e) => e.k !== undefined);
+    if (collar) {
+      // the mirror in this tile: its three seams, or (the top pants) the line from the middle of seam 2 to the far end
+      const far = top ? (H.end[2].kind === 'cone' ? H.end[2].P : apply(H.end[2].K, [Math.sinh(H.end[2].len / 4), 0, Math.cosh(H.end[2].len / 4)])) : null;
+      const list = top ? [[ORIGIN, far]] : H.sides.filter((sd) => sd.seam !== undefined).map((sd) => [H.verts[sd.from], H.verts[(sd.from + 1) % H.verts.length]]);
+      for (const [a, b] of list) { const A = apply(t.M, a), Bp = apply(t.M, b); if (Math.min(A[2], Bp[2]) <= zmax && dist(A, Bp) > 1e-9) segs.push([A, Bp]); }
+    }
     for (let i = 0; i < 3; i++) {
-      const e = st.pants[t.y][i];
+      const e = pp[i];
+      if (e.twin) continue;
+      if (e.k !== undefined) {
+        // a corner: a frame along a mirror through it (a seam; in the top pants, the middle line)
+        const P = H.end[i].P, to = top ? ORIGIN : H.verts[(H.verts.indexOf(P) + 1) % H.verts.length], T = mul(t.M, frameToward(P, to)), p = [T[2], T[5], T[8]];
+        if (p[2] <= zmax && seenK.add(e.k % 30, 0, p)) corners.push({ k: e.k, T, p });
+        continue;
+      }
       if (e.s !== undefined) {
         const F = mul(evenAt(geo, t, i), H.end[i].K), p = [F[2], F[5], F[8]];
         if (p[2] <= Math.cosh(R + st.cuts[e.c].len / 2 + 0.6) && seenR.add(Number(e.c) % 30, e.s, p)) rows.push({ c: e.c, s: e.s, F, p });
@@ -165,7 +181,7 @@ export function scene(model, R) {
       }
     }
   }
-  return { kind: 'H', cones, rows, lines };
+  return { kind: 'H', cones, rows, lines, corners, segs };
 }
 
 /** The nearest thing to the point x of the picture: { f } or { c }, within the given reaches (distances); else null. */

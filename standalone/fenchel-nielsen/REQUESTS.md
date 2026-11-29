@@ -73,5 +73,7 @@ length); a mirror with corners is a neck (length, twist) with a collar behind it
 
 **Mirrors: built** the same day (a mirror with no corners: `333*`, `o*`, `23**`); `test/mirrors.test.js`.
 
-**A mirror with corners (a crown): not built yet** when this was written; the README's "Not built" says what it needs.
+**Crowns: built** the same day (`33*23`, `333*4`, `o*22`: a crown hangs by a neck with a Length and a Twist and is one
+feature). Not built: the arcs that part a crown's corners (held still), and crowns on surfaces with fewer than three
+features (`*2345`, `3*33`). The README has the rest.
 

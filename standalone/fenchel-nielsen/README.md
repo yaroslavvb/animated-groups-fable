@@ -59,7 +59,7 @@ https://spacesheep.dev/sessions/claude-code/e8fa2e26-ad93-5b95-88ff-41a0c219345e
 also support handles and mirrors (mirror with corner points is a crown)"*. That session built the
 [Orbifold editor](https://spacesheep.dev/@yaroslavvb/orbifold-editor) (gyroscope,
 `reports/2026-11/2026-11-26-orbifold-editor/`), where he had settled how a handle is taken: *"labeling features like
-o-, o+ for the handle points"*. **Handles and mirrors are built** (below); a mirror with corners (a crown) is not yet.
+o-, o+ for the handle points"*. **Handles, mirrors and crowns are built** (below); the arcs inside a crown are not.
 
 ## What is built
 
@@ -75,14 +75,16 @@ o-, o+ for the handle points"*. **Handles and mirrors are built** (below); a mir
 | creates extra controls | a card per cut: Length, Twist, Join |
 | support handles (o) | a handle is open from the start along its waist, the curve round its tube: the waist has its own card (Length, Twist, no Join) and its two sides, o⁻ and o⁺, are features with a chip, a colour and a comma in the pattern. On the surface the handle is a tube from port to port, open at its waist, whichever pieces its two ends come to stand on. `o33`, `oo`, `o2222` are chips; any signature of o's and digits with at most eight features can be typed (`o` alone is flat and refused) |
 | also support … mirrors | a mirror (∗, after the cone points: `333*`, `o*`, `23**`) is a closed curve the surface ends at: a cut with one side, there from the start, with a card that has a Length and nothing else, and a feature with a chip. The pattern is reflected in it (its lines are drawn thin; the copies beyond them are mirror images, of the other hand). On the surface it is a neck that ends in a pane of glass |
+| mirror with corner points is a crown | digits after a ∗ are that mirror's corners (`33*23`, `333*4`, `o*22`). A crown hangs on the surface by a neck, a cut that is there from the start with a card of its own (Length, Twist, no Join), and the crown is ONE feature with a chip: cuts go round its neck. Behind the neck the pattern is reflected in the crown's lines (drawn thin from corner to corner) and every corner of order n has a print of 2n commas, each the mirror image of its neighbours. On the surface the crown is a cup with a point for every corner, turned by the neck's Twist. Its corners are not cut apart here: the arcs between them are numbers held still |
 | modify controls without getting everything off | the cuts not made yet are hidden coordinates, held still; every slider moves one number |
 | rotate the corners less | a Cut pinches the ball where the ends stand. Two that stand side by side: no cone point turns (it was 77 to 223 degrees). Two opposite, or with another between them: they lean about 20 degrees, the rest lean away, and the piece comes off; nothing is spread out again, and no piece is turned to show the twist (it was 208 to 289 degrees for two opposite corners of 3333; now 22 for the lean, and up to 40 more if the piece has to swing aside to stay in sight) |
 | a much simpler rendering (ie, commas) that is fast | the print the page opens with: round every copy of a cone point of order p a pinwheel of p commas in its colour, rigid, tied to the cone point (no cells to work out: 2 to 3 ms a frame) |
 | voronoi chainmail … without obvious cuts | tick `chainmail`: collars round every copy of every cone point, one colour and one tier per cone point. In either print cuts are not drawn (tick `cuts` for thin lines); pointing at a card marks the cone points on its carved side large |
 
-**Which surfaces.** Cone points of orders 2 to 9, handles and mirrors, hyperbolic, with three to eight features (a cone
-point is one, a mirror one, a handle two), and 2222 (flat). Chips for a few; any other typed in the gray field. A
-mirror with corners and crosscaps are refused with a reason.
+**Which surfaces.** Cone points of orders 2 to 9, handles, mirrors and crowns (a mirror with up to six corners),
+hyperbolic, with three to eight features (a cone point is one, a mirror or a crown one, a handle two), and 2222
+(flat). Chips for a few; any other typed in the gray field. Crosscaps, and a crown on a surface with fewer than three
+features (the polygon `*2345`, `3*33`), are refused with a reason.
 
 ## How it works
 
@@ -121,6 +123,15 @@ mirror with corners and crosscaps are refused with a reason.
   A mirror (29 Nov) is a cut with `mir` set and ONE side: across it lies the same hexagon reflected in the cuff (one more
   entry in the table of neighbours), so the tiling then holds mirror images of every tile; a tile's motion says
   which (its determinant), and a print carried by it comes out reflected. No walk inside a piece crosses a mirror.
+  A crown (29 Nov) is built as the DOUBLE of what it is, so that no new kind of tile is needed. Its neck is an ordinary
+  cut (`crown` set, visible for good). Behind it, the collar's top pants is `[neck, twin, x]`: the pants is symmetric
+  in the line between its first two ends, that line is the mirror, and across the twin end (`{ c, twin: 1 }`) lies
+  the mirror image, in that line, of what lies across the neck (`geometry`: the neck's neighbours with the reflection
+  `x -> -x` in front). A corner is an end `{ k }`, a cone point of the double; the other collar pants
+  `[corner, corner, arc]`, `[arc, corner, arc]` are ordinary pants whose SEAMS are mirrors, glued seam on seam (twist
+  0) and to the top pants a quarter turn on, so that its middle line meets a seam. `test/mirrors.test.js` holds the
+  pattern to its reflection in every stretch of a crown's mirror. `pieces()` marks the collar (`collar: true`); the
+  model does not list it: the neck stands for the crown.
 - `flat.js` 2222: the pillowcase, area 2, one cut.
 - `pattern.js` the collars (Voronoi cell rims, pushed out by 1.08, held back to 0.84 from copies of the same cone
   point; sampled in directions counted from the nearest other cone point, so that a re-cut leaves them pixel for
@@ -162,11 +173,11 @@ mirror with corners and crosscaps are refused with a reason.
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 46 tests, about 12 s (8 on handles, 5 on mirrors: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 49 tests, about 12 s (8 on handles, 8 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>]   # 93 checks in headless Chrome (15 on o33 and oo, 8 on 333*): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>]   # 100 checks in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -206,10 +217,13 @@ Deploy: commit and push `main` (Pages serves `docs/`); Spacesheep: copy `site/in
 
 ## Not built
 
-- A mirror with corners, his "crown" (`*2345`, `3*33`): a neck with a collar behind it, cut by arcs square to the
-  mirror (as on the Orbifold editor). The engine needs one more thing for it: an end that leads to the mirror image of
-  what lies across its twin. Not built.
+- The arcs inside a crown: its corners cannot be chosen or cut apart, and the lengths of the arcs between them (one
+  number less than there are corners) open at 2.4 and are held still. On the Orbifold editor they have sliders.
+- A crown on a surface with fewer than three features: the polygon `*2345` (no neck: the whole surface is the
+  collar) and `3*33` (a cone point's neck is the cone point). The Orbifold editor has them.
 - Crosscaps; more than eight features; fewer than three (a disc with one cone point and a mirror has no curve to cut).
+- A crown's print in the pattern is small and far out: the collar lies behind the neck, away from the centre the page
+  opens on (drag the pattern to bring it in).
 - On a surface with handles the cuts are long. One longer than 12 is refused, and when a cut leaves a piece whose next
   hidden cut would be very long it is refused too ("make a shorter cut first"): the rest of a piece is still re-cut as
   a chain grown from the new cut, which is not the shortest way to cut it.

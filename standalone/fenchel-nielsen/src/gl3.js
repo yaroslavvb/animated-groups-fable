@@ -256,6 +256,31 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     t.nearA = at(Math.min(0.45, mid * 0.5)); t.nearB = at(total - Math.min(0.45, mid * 0.5));
   }
 
+  /**
+   * A crown: beyond the gap of its neck, a cup that widens to a rim with a point for every corner. The rim is the
+   * mirror (drawn like glass); the cup turns about the neck with the twist.
+   */
+  function crown(p, e, deco, th, beads, sel) {
+    const k = e.corners.length, SECT = 2 * k * Math.max(2, Math.ceil(20 / k)), K = 7, rho = e.rimR, h0 = e.rimH + 0.17, body = 0.3, amp = 0.3;
+    const f0 = e.front, b0 = cross(e.dir, f0), ca = Math.cos(e.roll || 0), sa = Math.sin(e.roll || 0);
+    const e1 = [f0[0] * ca + b0[0] * sa, f0[1] * ca + b0[1] * sa, f0[2] * ca + b0[2] * sa], e2 = cross(e.dir, e1);
+    const tri = (phi) => { const x = ((phi * k) / (2 * Math.PI)) % 1; return 1 - 2 * Math.abs(x - 0.5); };
+    const pt = (u, phi) => { const top = body + amp * tri(phi), h = h0 + top * u, r = rho * (1 + 0.42 * Math.pow(u, 1.5)), cs = Math.cos(phi), sn = Math.sin(phi), rad = [e1[0] * cs + e2[0] * sn, e1[1] * cs + e2[1] * sn, e1[2] * cs + e2[2] * sn]; return { p: [p.c[0] + e.dir[0] * h + rad[0] * r, p.c[1] + e.dir[1] * h + rad[1] * r, p.c[2] + e.dir[2] * h + rad[2] * r], n: rad }; };
+    const g = th.glass || [0.8, 0.86, 0.92], ink = sel ? th.hi : th.ink;
+    // two bands: the lower inked at the gap (like the far rim of any cut), the upper edged in glass
+    for (const [u0, u1, col, rimAt] of [[0, 0.5, ink, 0], [0.5, 1, g, 1]]) {
+      room((K + 1) * SECT, K * SECT * 6);
+      const base = pn;
+      for (let r = 0; r <= K; r++) for (let j = 0; j < SECT; j++) { const u = u0 + ((u1 - u0) * r) / K, q = pt(u, (2 * Math.PI * j) / SECT); put(q.p, q.n, [col[0], col[1], col[2], 1], Math.min(1, Math.abs(u - rimAt) * 2.4), 1); }
+      for (let r = 0; r < K; r++) for (let j = 0; j < SECT; j++) { const p0 = base + r * SECT + j, p1 = base + r * SECT + ((j + 1) % SECT), q0 = p0 + SECT, q1 = p1 + SECT; pidx[pi++] = p0; pidx[pi++] = p1; pidx[pi++] = q0; pidx[pi++] = p1; pidx[pi++] = q1; pidx[pi++] = q0; }
+    }
+    // the bead on the cup's side of the gap (it faces the neck's own bead when the twist is 0), and one at every point
+    beads.push({ c: [p.c[0] + e.dir[0] * h0 + e1[0] * rho, p.c[1] + e.dir[1] * h0 + e1[1] * rho, p.c[2] + e.dir[2] * h0 + e1[2] * rho], r: 0.036, col: ink });
+    const who = deco.port ? deco.port(e.key) : null, cc = who && who.color ? who.color : th.ink;
+    for (let i = 0; i < k; i++) beads.push({ c: pt(1, ((i + 0.5) * 2 * Math.PI) / k).p, r: 0.05, col: cc });
+    e.top = [p.c[0] + e.dir[0] * (h0 + body + amp + 0.22), p.c[1] + e.dir[1] * (h0 + body + amp + 0.22), p.c[2] + e.dir[2] * (h0 + body + amp + 0.22)];
+  }
+
   // ---- camera
   let target = [0, 0, 0], radius = 2, goal = { c: [0, 0, 0], r: 2 }, dirty = true, raf = 0;
   const FOV = 0.5;
@@ -317,8 +342,8 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
         if (covered(e.tip, p.id)) continue;
         const c = deco.color ? deco.color(e.f) : [0, 0, 0];
         show(e.key, deco.name ? deco.name(e.f) : '', add(e.tip, scale(e.dir, 0.2 * radius * 0.16 + 0.13)), deco.selected && deco.selected.has(e.key) ? 'is-on' : '', `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`, facing < -0.25);
-      } else if (e.kind === 'mirror') {
-        const who = deco.port ? deco.port(e.key) : null, at = add(e.rimC, scale(e.dir, 0.2));
+      } else if (e.kind === 'mirror' || e.kind === 'crown') {
+        const who = deco.port ? deco.port(e.key) : null, at = e.kind === 'crown' && e.top ? e.top : add(e.rimC, scale(e.dir, 0.2));
         if (who && !covered(at, p.id)) { const c = who.color || [0, 0, 0]; show(e.key, who.name, at, deco.selected && deco.selected.has(e.key) ? 'is-on' : '', `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`, facing < -0.25); }
       } else if (e.kind !== 'port' && deco.cutNo && e.open > 0.6 && S.pose.byId && p.id === (deco.cutSide ? deco.cutSide(e.c) : p.id)) {
         // on the side of the rim that faces the eye (seen from the side, that is the middle of the gap)
@@ -382,6 +407,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
           // (a mirror: the neck ends in a pane of glass, a little inside its rim)
           if (mirror) { const g = th.glass || [0.8, 0.86, 0.92]; revolve(p.c, e.dir, [{ A: e.rimH - 0.012, B: e.rimR, nA: 1, nB: 0, t: 0.5 }, { A: e.rimH - 0.012, B: 1e-4, nA: 1, nB: 0, t: 0.5 }], [g[0], g[1], g[2], 1], 3, 40); }
           if (!port && !mirror && e.open > 0.05) beads.push({ c: e.mark, r: 0.036 * e.open, col: sel ? th.hi : th.ink });
+          if (e.kind === 'crown') crown(p, e, deco, th, beads, sel);
         }
       });
       gl.uniform3fv(ball.u.uC, p.c); gl.uniform1f(ball.u.uR, p.R);

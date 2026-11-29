@@ -129,6 +129,15 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       if (selK.has(l.c)) { ctx.lineWidth = 6; ctx.strokeStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)'; ctx.stroke(); }
       ctx.lineWidth = 1.3; ctx.strokeStyle = o.mirrorInk || (dark ? 'rgba(210,222,232,0.8)' : 'rgba(70,84,104,0.75)'); ctx.stroke();
     }
+    // (the mirror of a crown: stretches of line from corner to corner)
+    if (o.kind === 'H' && sc.segs && sc.segs.length) {
+      ctx.beginPath();
+      for (const [a, b] of sc.segs) {
+        const c = -(a[0] * b[0] + a[1] * b[1] - a[2] * b[2]), d = Math.acosh(Math.max(1, c)), sh = Math.sinh(d) || 1, n = Math.max(2, Math.min(14, Math.round(d * 5)));
+        for (let i = 0; i <= n; i++) { const t = (i / n) * d, ka = Math.sinh(d - t) / sh, kb = Math.sinh(t) / sh, p = [a[0] * ka + b[0] * kb, a[1] * ka + b[1] * kb, a[2] * ka + b[2] * kb]; if (i) ctx.lineTo(X(p), Y(p)); else ctx.moveTo(X(p), Y(p)); }
+      }
+      ctx.lineWidth = 1.3; ctx.strokeStyle = o.mirrorInk || (dark ? 'rgba(210,222,232,0.8)' : 'rgba(70,84,104,0.75)'); ctx.stroke();
+    }
     // ---- belts: every cut that has been made, along its geodesic
     if (o.belts) {
       const BELT = 0.022;
@@ -195,6 +204,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         if (!nc) continue;
         const c = nc.c, k = scaleAt(c.p);
         if (k < (o.kind === 'H' ? 0.07 * Rpx : 1)) continue;
+        if (!o.names[c.f]) continue;
         const x = X(c.p), y = Y(c.p) - 13, t = o.names[c.f], w = ctx.measureText(t).width + 8;
         ctx.fillStyle = dark ? 'rgba(23,34,32,0.86)' : 'rgba(255,255,255,0.88)';
         ctx.beginPath(); ctx.roundRect(x - w / 2, y - 9, w, 18, 5); ctx.fill();

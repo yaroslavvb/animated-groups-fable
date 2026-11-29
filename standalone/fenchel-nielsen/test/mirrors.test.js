@@ -18,7 +18,8 @@ test('signatures with mirrors: a * each; a mirror with corners is not built, a f
   assert.deepEqual(parseSignature('33*'), { orders: [3, 3], handles: 0, mirrors: [[]] });
   assert.deepEqual(parseSignature('o ∗'), { orders: [], handles: 1, mirrors: [[]] });
   assert.deepEqual(parseSignature('23**'), { orders: [2, 3], handles: 0, mirrors: [[], []] });
-  assert.match(parseSignature('3*3').error, /crown/);
+  assert.match(parseSignature('3*3').error, /less than three features/);
+  assert.deepEqual(parseSignature('33*23'), { orders: [3, 3], handles: 0, mirrors: [[2, 3]] });
   assert.match(parseSignature('22*').error, /not hyperbolic/);
   assert.match(parseSignature('**').error, /three features/);
   assert.match(parseSignature('3*o').error, /handles first/);
@@ -109,4 +110,86 @@ test('the figure: a mirror is a neck that leads nowhere; a cut round it and a co
   setLen(m, 1, 5);
   const P2 = pose(retarget(L, viewOf(m)), viewOf(m));
   assert.ok(P2.pieces.find((p) => p.ends.some((e) => e.kind === 'mirror')).ends.find((e) => e.kind === 'mirror').rimR > before, 'a longer mirror is a wider neck');
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// crowns (his words: "mirror with corner points is a crown")
+const CROWNS = [[[3, 3], 0, [[3]]], [[3, 3], 0, [[2, 3]]], [[2, 3], 0, [[], [3, 4, 5]]], [[], 1, [[2, 2]]], [[3, 3, 3], 0, [[4]]], [[2, 2], 0, [[2, 2, 2, 2]]]];
+const crownName = ([orders, H, mirrors]) => 'o'.repeat(H) + orders.join('') + mirrors.map((c) => '*' + c.join('')).join('');
+
+test('a crown hangs by its neck: behind it a collar of pants whose mirror images make up the rest; the plane is tiled once', () => {
+  const R = rng(12);
+  for (const sig of CROWNS) {
+    const [orders, H, mirrors] = sig;
+    for (let trial = 0; trial < 3; trial++) {
+      const st = defaultState(orders, H, mirrors);
+      if (trial) for (const c of Object.values(st.cuts)) { c.len = 1 + 3 * R(); if (c.mir === undefined && c.arc === undefined) c.tw = R() - 0.5; }
+      reroot(st);
+      assert.equal(checkState(st), null, crownName(sig));
+      assert.equal(st.corners.length, mirrors.reduce((s, c) => s + c.length, 0));
+      // the surface's own pieces: one, with the crown's neck among its ends; the collar is no piece to cut
+      const P = pieces(st);
+      assert.equal(P.list.filter((p) => !p.collar).length, 1);
+      assert.equal(P.list.filter((p) => p.collar).length, mirrors.filter((c) => c.length).length);
+      const geo = geometry(st), tiles = tilesWithin(geo, Math.cosh(4.4));
+      for (let q = 0; q < 40; q++) {
+        const r = 0.8 * Math.sqrt(R()), a = TAU * R(), x = fromDisc(r * Math.cos(a), r * Math.sin(a));
+        let inside = 0, edge = false;
+        for (const t of tiles) { const Hx = geo.hex[t.y]; if (Hx.flat) continue; const loc = apply(inv(t.M), x); let mm = -Infinity; for (const sd of Hx.sides) mm = Math.max(mm, mdot(loc, sd.n)); if (mm < -1e-7) inside++; else if (mm < 1e-7) edge = true; }
+        if (!edge) assert.equal(inside, 1, `${crownName(sig)} trial ${trial}: a point lies in ${inside} tiles`);
+      }
+    }
+  }
+});
+
+test('the pattern is reflected in the mirror of a crown: in every stretch of it, from corner to corner', () => {
+  for (const text of ['33*23', '333*4', '23**345']) {
+    const m = makeModel(parseSignature(text)), sc = scene(m, 5.6);
+    assert.ok(sc.segs.length >= 2 && sc.corners.length >= 1, text + ': stretches of mirror and corners in view');
+    let checked = 0;
+    for (const [a, b] of sc.segs) {
+      if (Math.min(a[2], b[2]) > Math.cosh(3.2) || dist(a, b) < 0.05) continue;
+      // the line through a and b: its normal is their cross product for the form of the plane
+      const n0 = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], -(a[0] * b[1] - a[1] * b[0])], l = Math.sqrt(Math.abs(n0[0] * n0[0] + n0[1] * n0[1] - n0[2] * n0[2])), n = n0.map((v) => v / l), Rf = reflect(n);
+      assert.ok(Math.abs(mdot(n, a)) < 1e-7 && Math.abs(mdot(n, b)) < 1e-7);
+      for (const c of sc.cones) {
+        const q = apply(Rf, c.p);
+        if (c.p[2] > Math.cosh(2.6) || q[2] > Math.cosh(4.8)) continue;
+        assert.ok(sc.cones.some((d) => d.f === c.f && dist(d.p, q) < 1e-5), `${text}: a copy of cone point ${c.f} has no image in a stretch of the crown's mirror`);
+        checked++;
+      }
+      if (checked > 40) break;
+    }
+    assert.ok(checked >= 1, text);
+  }
+});
+
+test('a crown is a feature: it is cut round with anything else, its neck has a Length and a Twist and stays', () => {
+  for (const sig of [[[3, 3, 3], 0, [[4]]], [[2, 3], 0, [[], [3, 4, 5]]], [[3], 1, [[2, 3]]]]) {
+    const [orders, H, mirrors] = sig, st = reroot(defaultState(orders, H, mirrors)), ends = pieces(st).list.find((p) => !p.collar).ends;
+    assert.ok(ends.length >= 4);
+    for (let i = 0; i < ends.length; i++) for (let j = i + 1; j < ends.length; j++) {
+      const r = cut(st, ends[i], ends[j]);
+      assert.equal(checkState(r.st), null);
+      if (r.fresh) assert.ok(r.slip < 1e-6, `${crownName(sig)} ${keyOf(ends[i])} ${keyOf(ends[j])}: the pattern slips by ${r.slip}`);
+      assert.equal(pieces(r.st).list.filter((p) => !p.collar).length, 2);
+      assert.equal(pieces(r.st).list.filter((p) => p.collar).length, mirrors.filter((c) => c.length).length, 'the collar is as it was');
+    }
+  }
+  const m = makeModel(parseSignature('333*4'));
+  assert.deepEqual(featuresOf(m).map((x) => [x.key, x.name, x.kind]), [['f0', 'P3', 'cone'], ['f1', 'Q3', 'cone'], ['f2', 'R3', 'cone'], ['c1', '∗4', 'crown']]);
+  assert.equal(piecesOf(m).length, 1, 'the collar is not listed among the pieces');
+  const r = doCut(m, { f: 2 }, { c: 1 });
+  assert.deepEqual(cutsOf(m).find((c) => c.id === r.id).sides.map((s) => s.join()).sort(), ['f0,f1', 'f2,c1']);
+  setTw(m, 1, 0.2); setLen(m, 1, 3);
+  assert.ok(Math.abs(cutsOf(m)[0].tw - 0.2) < 1e-12 && cutsOf(m)[0].crown === 0, 'a crown\'s neck takes a twist');
+  assert.ok(join(m.st, 1).cuts[1].vis, 'and cannot be joined away');
+  const back = decode(encode(m));
+  assert.equal(encode(back), encode(m));
+  assert.equal(sigText(back), '333*4');
+  // on the figure: the crown is an end with its corners; the collar is no ball
+  const viewOf = (mm) => ({ orders: mm.st.orders, pieces: piecesOf(mm), cuts: cutsOf(mm) }), P = pose(build(viewOf(m)), viewOf(m));
+  assert.equal(P.pieces.length, 2);
+  const e = P.pieces.flatMap((p) => p.ends).find((q) => q.kind === 'crown');
+  assert.deepEqual(e.corners, [4]);
 });

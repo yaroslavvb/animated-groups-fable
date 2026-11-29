@@ -543,7 +543,10 @@ export function landmarks(state, g, R) {
     if (e.f !== undefined) {
       const p = apply(t.M, g.hex[t.y].end[i].P);
       if (p[2] < Math.cosh(R) && !pts.some((q) => q.tag === 'f' + e.f && dist(q.p, p) < 1e-5)) pts.push({ tag: 'f' + e.f, p });
-    } else if (e.s !== undefined || state.cuts[e.c].mir !== undefined) {
+    } else if (e.k !== undefined) {
+      const p = apply(t.M, g.hex[t.y].end[i].P);
+      if (p[2] < Math.cosh(R) && !pts.some((q) => q.tag === 'k' + e.k && dist(q.p, p) < 1e-5)) pts.push({ tag: 'k' + e.k, p });
+    } else if (!e.twin && (e.s !== undefined || state.cuts[e.c].mir !== undefined)) {
       let n = apply(t.M, g.hex[t.y].end[i].n);
       if (n[2] < 0 || (n[2] === 0 && (n[0] < 0 || (n[0] === 0 && n[1] < 0)))) n = [-n[0], -n[1], -n[2]];
       if (!lines.some((q) => q.c === e.c && Math.abs(q.n[0] - n[0]) + Math.abs(q.n[1] - n[1]) + Math.abs(q.n[2] - n[2]) < 1e-5 * (1 + Math.abs(n[2])))) lines.push({ c: e.c, n });
@@ -562,6 +565,6 @@ export function landmarks(state, g, R) {
 }
 
 /** Hide a cut again: the pieces on its two sides are one piece, and its numbers stay as hidden coordinates. */
-export function join(st0, c) { const st = cloneState(st0); if (st.cuts[c] && !isWaist(st, c) && !isMirror(st, c)) st.cuts[c].vis = 0; return st; }   // (a handle's waist stays: it is what makes its two ends features)
+export function join(st0, c) { const st = cloneState(st0); if (st.cuts[c] && !isWaist(st, c) && !isMirror(st, c) && st.cuts[c].crown === undefined) st.cuts[c].vis = 0; return st; }   // (a handle's waist stays: it is what makes its two ends features)
 
 export { nameOf, same, Heap, gapTo, tilesAlong as _tilesAlong, segStart as _segStart };

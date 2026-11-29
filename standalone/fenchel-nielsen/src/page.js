@@ -6,7 +6,7 @@
 
 import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, settle, recentre, encode, decode, featuresOf, sigOf, sigText, COLORS } from './model.js';
 import { collars, scene, pick } from './pattern.js';
-import { sizesFor, polysFor, framesOf, retie } from './commas.js';
+import { sizesFor, polysFor, framesOf, retie, kaleidoPolys, CORNER_SIZE } from './commas.js';
 import { build, planCut, planJoin, retarget, mix, pose, capOf } from './figure.js';
 import { createStage3, hex3 } from './gl3.js';
 import { createDisc } from './disc.js';
@@ -40,7 +40,7 @@ let collar = null, collarFor = '';
 let dirty2 = true, dirty3 = true, raf = 0, sc = null;
 let active = null;             // the cut whose card is pointed at or being moved
 // the print: commas (plain, fast: his ask of 29 Nov) or the chainmail; the commas' angles, sizes and outlines
-const print = { chain: false, theta: [], size: [], polys: [] };
+const print = { chain: false, theta: [], size: [], polys: [], corner: [] };
 
 const viewOf = () => ({ orders: m.st.orders, pieces: piecesOf(m), cuts: cutsOf(m) });
 const cutNo = (id) => { const i = cutsOf(m).findIndex((c) => c.id === id); return i < 0 ? '' : String(i + 1); };
@@ -55,7 +55,7 @@ const across = (ps, i, e) => (e.s !== undefined ? -1 : ps.findIndex((q, k) => k 
  */
 function carvedSide(id) {
   const c = cutsOf(m).find((q) => q.id === id);
-  if (c && (c.o !== undefined || c.mir !== undefined)) return c.sides.flat().map((k) => featAt.get(k).i);
+  if (c && (c.o !== undefined || c.mir !== undefined || c.crown !== undefined)) return c.sides.flat().map((k) => featAt.get(k).i);
   const ps = piecesOf(m), ab = ps.map((p, i) => i).filter((i) => ps[i].ends.some((e) => e.c === id && e.s === undefined));
   if (ab.length !== 2) return [];
   // the features on a piece's side of the cut: over every piece reached from it without crossing the cut
@@ -117,7 +117,7 @@ const disc = createDisc($('c2'), {
 });
 function hush() { $('hint3').dataset.off = '1'; }
 /** The feature under a point of the pattern, as the engine names it (the pattern's own list numbers every feature: cone points, then the ends of handles). */
-const hitAt = (p, unit) => { const h = sc ? pick(m, $('belts').checked ? sc : { ...sc, lines: sc.lines.filter((l) => l.mirror) }, p, Math.min(1.3, Math.max(0.42, 15 * unit)), Math.max(0.1, 7 * unit)) : null; return h && h.f !== undefined ? feats[h.f].end : h; };
+const hitAt = (p, unit) => { const h = sc ? pick(m, $('belts').checked ? sc : { ...sc, lines: sc.lines.filter((l) => l.mirror) }, p, Math.min(1.3, Math.max(0.42, 15 * unit)), Math.max(0.1, 7 * unit)) : null; return h && h.f !== undefined ? (h.f < feats.length ? feats[h.f].end : (feats.find((x) => x.kind === 'crown' && x.corners.includes(h.f - feats.length)) || {}).end || null) : h; };
 $('c2').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch') return; const r = ev.currentTarget.getBoundingClientRect(), at = disc.toPoint(ev.clientX - r.left, ev.clientY - r.top); ev.currentTarget.style.cursor = at && hitAt(at.p, disc.unitAt(at.p)) ? 'pointer' : ''; });
 
 function movePattern(from, to) {
@@ -165,16 +165,21 @@ function draw2() {
   const t1 = performance.now();
   // (the pane's list of what to print: the copies of the cone points, and one comma a turn for every end of a handle)
   const raw = scene(m, disc.radius()), frames = framesOf(m, print.theta);
-  sc = { ...raw, cones: raw.cones.concat((raw.rows || []).map((r) => { const x = featAt.get(keyOf(r)), T = r.F, C = frames[x.i], q = mul(T, C); return { f: x.i, T, p: [q[2], q[5], q[8]], port: true }; })) };
+  // (and the corners of the crowns: each printed in its crown's colour; in the pane's list they come after the features)
+  const nF = feats.length, corners = m.kind === 'H' ? m.st.corners || [] : [], crownOf = (k) => feats.find((x) => x.kind === 'crown' && x.corners.includes(k));
+  sc = { ...raw, cones: raw.cones.concat((raw.rows || []).map((r) => { const x = featAt.get(keyOf(r)), T = r.F, C = frames[x.i], q = mul(T, C); return { f: x.i, T, p: [q[2], q[5], q[8]], port: true }; }), (raw.corners || []).map((c) => ({ f: nF + c.k, T: c.T, p: c.p, port: true }))) };
+  if (print.corner.length !== corners.length) print.corner = corners.map((p) => kaleidoPolys(p, CORNER_SIZE));
   times.scene = performance.now() - t1; times.cones = sc.cones.length;
   const t2 = performance.now();
   $('sub2').textContent = m.kind === 'H' ? 'Poincaré disc' : 'the plane';
   // a chosen cut shows as the collars of the cone points it carved off
   const cones = new Set(sel.filter(isFeat).map((e) => featAt.get(keyOf(e)).i)), cuts = new Set(sel.filter((e) => !isFeat(e)).map((e) => e.c));
   for (const c of cuts) for (const f of carvedSide(c)) cones.add(f);
+  for (const x of feats) if (x.kind === 'crown' && cones.has(x.i)) for (const k of x.corners) cones.add(nF + k);      // (a chosen crown lights its corners)
   // (with the chainmail the cone points have collars; an end of a handle keeps its comma in either print)
-  const polys = print.chain ? print.polys.map((pp, i) => (feats[i].kind === 'cone' ? null : pp)) : print.polys;
-  disc.draw({ kind: m.kind, scene: sc, collar: print.chain ? collar : [], commas: { polys, frames, size: print.size }, colors: feats.map((x) => x.color), sel: { cones, cuts }, mark: active !== null ? new Set(carvedSide(active)) : null, preview: sel.length === 2 ? pv : null, names: feats.map((x) => x.name), dark: !!(mq && mq.matches), belts: $('belts').checked });
+  const polys = (print.chain ? print.polys.map((pp, i) => (feats[i].kind === 'cone' ? null : pp)) : print.polys).map((pp, i) => (feats[i].kind === 'crown' ? null : pp)).concat(print.corner);
+  const ID = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  disc.draw({ kind: m.kind, scene: sc, collar: print.chain ? collar : [], commas: { polys, frames: frames.concat(corners.map(() => ID)), size: print.size.concat(corners.map(() => CORNER_SIZE)) }, colors: feats.map((x) => x.color).concat(corners.map((_, k) => (crownOf(k) || { color: '#555' }).color)), sel: { cones, cuts }, mark: active !== null ? new Set(carvedSide(active)) : null, preview: sel.length === 2 ? pv : null, names: feats.map((x) => (x.kind === 'crown' ? null : x.name)).concat(corners.map(() => null)), dark: !!(mq && mq.matches), belts: $('belts').checked });
   times.paint = performance.now() - t2;
 }
 function tick(t) {
@@ -209,7 +214,7 @@ function choose(item) {
 function say(text = null, tone = '') {
   const sub = $('sub3'), cutBtn = $('cut');
   // (a handle's waist is there from the start and is not counted: the cuts to make are those between the features)
-  const total = Math.max(0, feats.length - 3), made = cutsOf(m).filter((c) => c.o === undefined && c.mir === undefined).length, H = m.st.H || 0, B = m.st.B || 0;
+  const total = Math.max(0, feats.length - 3), made = cutsOf(m).filter((c) => c.o === undefined && c.mir === undefined && c.crown === undefined).length, H = m.st.H || 0, B = m.st.B || 0;
   const ready = !!(sel.length === 2 && pv && pv.ok);
   // when a cut becomes possible the button flashes (and stays ringed while it is)
   if (ready && cutBtn.disabled) { cutBtn.classList.remove('flash'); void cutBtn.offsetWidth; cutBtn.classList.add('flash'); } else if (!ready) cutBtn.classList.remove('flash');
@@ -224,7 +229,7 @@ function say(text = null, tone = '') {
     st.dataset.tone = '';
     const n = m.st.orders.length, list = [H ? (H > 1 ? H + ' handles' : 'a handle') : '', n ? n + ' cone point' + (n > 1 ? 's' : '') : '', B ? (B > 1 ? B + ' mirrors' : 'a mirror') : ''].filter(Boolean).join(', ');
     const what = H || B ? `${list[0].toUpperCase() + list.slice(1)}: ${feats.length} features${H ? ', each handle open at its waist' : ''}` : `A sphere with ${n} cone points`;
-    st.innerHTML = total === 0 ? (H || B ? 'Three features make a single pair of pants: the lengths below (and a handle\'s twist) are all its shape.' : 'Three cone points make a single pair of pants: it is rigid, and there is nothing to cut.')
+    st.innerHTML = total === 0 ? (H || B ? 'Three features make a single pair of pants: there is nothing to cut. The numbers below belong to the features themselves.' : 'Three cone points make a single pair of pants: it is rigid, and there is nothing to cut.')
       : made === 0 ? `${what}. It takes <b>${total}</b> cut${total > 1 ? 's' : ''}.`
         : made < total ? `<b>${made}</b> of ${total} cuts made.`
           : `Cut into pairs of pants: the ${cutsOf(m).length > 1 ? cutsOf(m).length + ' lengths and twists' : 'length and twist'} below are its Fenchel–Nielsen coordinates.`;
@@ -233,7 +238,7 @@ function say(text = null, tone = '') {
 }
 function partsHtml(c) {
   const side = (ks) => ks.map((k) => { const x = featAt.get(k); return `<span data-f="${x.i}" style="color:${x.color}">${x.name}</span>`; }).join('');
-  if (c.mir !== undefined) return side(c.sides[0]);
+  if (c.mir !== undefined || c.crown !== undefined) return side(c.sides[0]);
   const [a, b] = c.o !== undefined || c.sides[0].length <= c.sides[1].length ? c.sides : [c.sides[1], c.sides[0]];
   return side(a) + '<span class="bar">|</span>' + side(b);
 }
@@ -252,8 +257,8 @@ function buildCards() {
     const hi = Math.max(R.hi, Math.ceil(c.len * 10) / 10), lo = Math.min(R.lo, Math.floor(c.len * 10) / 10);
     // (a handle's waist: its two ends are the features; it is there for good, so no Join)
     // (a mirror: a length and no twist; it too is there for good)
-    const waist = c.o !== undefined, mirror = c.mir !== undefined, fixed = waist || mirror;
-    card.innerHTML = `<div class="card-head"><button class="card-pick" type="button" aria-pressed="false" title="${waist ? 'The handle\'s waist: choose its two ends' : mirror ? 'Choose this mirror as a feature' : 'Choose this cut as a feature'}"><span class="no">${i + 1}</span><span class="parts">${partsHtml(c)}</span>${fixed ? `<span class="kind">${waist ? 'handle' : 'mirror'}</span>` : ''}</button>${fixed ? '' : '<button class="btn-quiet join" type="button" title="Join the two pieces again">Join</button>'}</div>
+    const waist = c.o !== undefined, mirror = c.mir !== undefined, crown = c.crown !== undefined, fixed = waist || mirror || crown;
+    card.innerHTML = `<div class="card-head"><button class="card-pick" type="button" aria-pressed="false" title="${waist ? 'The handle\'s waist: choose its two ends' : mirror ? 'Choose this mirror as a feature' : crown ? 'The crown\'s neck: choose the crown as a feature' : 'Choose this cut as a feature'}"><span class="no">${i + 1}</span><span class="parts">${partsHtml(c)}</span>${fixed ? `<span class="kind">${waist ? 'handle' : mirror ? 'mirror' : 'crown'}</span>` : ''}</button>${fixed ? '' : '<button class="btn-quiet join" type="button" title="Join the two pieces again">Join</button>'}</div>
 <div class="row"><label for="len${c.id}">Length</label><input id="len${c.id}" type="range" min="${lo}" max="${hi}" step="0.01" value="${c.len}"><output>${c.len.toFixed(2)}</output></div>` + (mirror ? '' : `
 <div class="row"><label for="tw${c.id}">Twist</label><input id="tw${c.id}" type="range" min="-0.5" max="0.5" step="0.001" value="${c.tw}"><output>${fmtTw(c.tw)}</output></div>`);
     const [len, tw] = card.querySelectorAll('input'), [lenOut, twOut] = card.querySelectorAll('output');
@@ -278,12 +283,12 @@ function buildFeats() {
     b.type = 'button'; b.className = 'feat'; b.dataset.key = x.key; b.textContent = x.name; b.style.color = x.color;
     // a feature of a piece that is a pair of pants already stands for the cut that carved it off
     if (open.length && !open.some((p) => p.ends.some((e) => keyOf(e) === x.key))) b.dataset.inside = '1';
-    b.title = b.dataset.inside ? 'Carved off already: a tap chooses its cut' : x.kind === 'cone' ? 'Cone point of order ' + x.order : x.kind === 'mirror' ? 'A mirror: the surface ends there, and the pattern is reflected in it' : 'One end of the handle' + ((m.st.H || 0) > 1 ? ' ' + (x.o + 1) : '');
+    b.title = b.dataset.inside ? 'Carved off already: a tap chooses its cut' : x.kind === 'cone' ? 'Cone point of order ' + x.order : x.kind === 'mirror' ? 'A mirror: the surface ends there, and the pattern is reflected in it' : x.kind === 'crown' ? 'A crown: a mirror with corners of order ' + x.orders.join(', ') + ', hanging by its neck' : 'One end of the handle' + ((m.st.H || 0) > 1 ? ' ' + (x.o + 1) : '');
     b.addEventListener('click', () => choose(promote(x.end)));
     box.appendChild(b);
   }
   cutsOf(m).forEach((c, i) => {
-    if (c.o !== undefined || c.mir !== undefined) return;                 // (a waist is not a feature: its two ends are; a mirror has its chip among the features)
+    if (c.o !== undefined || c.mir !== undefined || c.crown !== undefined) return;   // (a waist is not a feature: its two ends are; a mirror or a crown has its chip among the features)
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'feat'; b.dataset.key = 'c' + c.id; b.dataset.cut = '1';
     b.innerHTML = `<span class="no">${i + 1}</span>cut`;
@@ -348,7 +353,7 @@ function printOf(hash, n) {
 function load(model, { keepField = false, look = null } = {}) {
   m = model;
   sel = []; pv = null; phases = []; phaseAt = 0; collarFor = ''; active = null;
-  feats = featuresOf(m); featAt = new Map(feats.map((x) => [x.key, x]));
+  feats = featuresOf(m); featAt = new Map(feats.map((x) => [x.key, x])); print.corner = [];
   // the commas: as large as the cone points of the surface's default shape leave room for, and then never resized
   const n = feats.length;
   print.size = sizesFor(makeModel(sigOf(m)));

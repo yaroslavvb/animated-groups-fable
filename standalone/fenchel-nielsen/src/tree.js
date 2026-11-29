@@ -16,6 +16,18 @@
 //                                    the surface ends at, with the pattern's own reflection in it. It has a length and
 //                                    no twist, ONE side (one end of one pair of pants), is there from the start, and is
 //                                    a feature like a cone point.
+//   corners [m0, m1, ...]            the corner points of the crowns. A CROWN is a mirror with corners (his words,
+//                                    29 Nov 2026: "mirror with corner points is a crown"): where two mirror lines meet
+//                                    at the angle pi / m. It hangs on the surface by a NECK, a cut with crown = its
+//                                    number (two sides, a length and a twist, there from the start; from the surface's
+//                                    side it is a feature), and behind the neck lies its COLLAR, built here as the
+//                                    double of what it is: pairs of pants whose own mirror images make up the rest.
+//                                      - the collar's top pants is [neck, neck's twin, x]: end 1 = { c: neck, twin: 1 }
+//                                        leads to the MIRROR IMAGE of what lies across the neck (the pants are
+//                                        symmetric in the line between the two, and that line is the mirror);
+//                                      - a corner is an end { k } (a cone point of the double, of order corners[k]);
+//                                        the other collar pants have corners and hidden cuts for ends, and their
+//                                        SEAMS are mirrors (a hidden cut there is an arc square to the mirror, twice).
 //   root, view                       the pair of pants whose standard position the motion `view` carries into the picture
 //
 // Every cut, hidden or not, is a Fenchel-Nielsen coordinate pair; the hidden ones complete the visible ones to a full
@@ -38,12 +50,16 @@ export const LEN_MIN = 0.6, LEN_MAX = 7;
 export const wrapTw = (t) => { let r = t - Math.round(t); if (r <= -0.5 + 1e-12) r += 1; return Math.abs(r) < 1e-13 ? 0 : r; };
 
 /** The name of an end, the same wherever it is met: f3, c7, or c7- / c7+ for the two ends of a handle. */
-export const keyOf = (e) => (e.f !== undefined ? 'f' + e.f : 'c' + e.c + (e.s === 0 ? '-' : e.s === 1 ? '+' : ''));
+export const keyOf = (e) => (e.f !== undefined ? 'f' + e.f : e.k !== undefined ? 'k' + e.k : 'c' + e.c + (e.twin ? '~' : e.s === 0 ? '-' : e.s === 1 ? '+' : ''));
 export const sameEnd = (a, b) => keyOf(a) === keyOf(b);
 
-/** Minus the Euler characteristic: cone points, handles and mirrors. Positive: the surface is hyperbolic. */
-const deficit = (orders, H = 0, B = 0) => orders.reduce((s, p) => s + 1 - 1 / p, 0) + 2 * H + B - 2;
-export const isHyperbolic = (orders, H = 0, B = 0) => orders.length + 2 * H + B >= 3 && deficit(orders, H, B) > 1e-12;
+/**
+ * Minus the Euler characteristic: cone points, handles and mirrors (B: how many, or the list of their corners:
+ * a corner of order m counts half of what a cone point of that order does). Positive: the surface is hyperbolic.
+ */
+const mirrorsOf = (B) => (Array.isArray(B) ? B : Array.from({ length: B || 0 }, () => []));
+const deficit = (orders, H = 0, B = 0) => orders.reduce((s, p) => s + 1 - 1 / p, 0) + 2 * H + mirrorsOf(B).reduce((s, cs) => s + 1 + cs.reduce((t, m) => t + (1 - 1 / m) / 2, 0), 0) - 2;
+export const isHyperbolic = (orders, H = 0, B = 0) => orders.length + 2 * H + mirrorsOf(B).length >= 3 && deficit(orders, H, B) > 1e-12;
 export const areaOf = (orders, H = 0, B = 0) => 2 * Math.PI * deficit(orders, H, B);
 /**
  * The lengths a surface with handles opens with: its waists, and its hidden cuts. Thin handles in roomy pieces:
@@ -51,8 +67,8 @@ export const areaOf = (orders, H = 0, B = 0) => 2 * Math.PI * deficit(orders, H,
  * would be 8 to 11 long; with these it is 5 to 9, and can be made.
  */
 export const WAIST0 = 2.0, HIDDEN0 = 3.6;
-/** The length a mirror opens with. */
-export const MIRROR0 = 2.4;
+/** The length a mirror opens with; a crown's neck; the closed curve of an arc across a crown's collar. */
+export const MIRROR0 = 2.4, NECK0 = 2.4, ARC0 = 2.4;
 
 /** The inradius and the corners' directions of the polygon with angles pi / p_i that has an inscribed circle. */
 export function tangential(orders) {
@@ -69,17 +85,18 @@ export function tangential(orders) {
   return { r, phi, theta, touch, gap };
 }
 
-export function defaultState(orders, H = 0, B = 0) {
-  const n = orders.length;
-  if (!isHyperbolic(orders, H, B)) throw new Error('defaultState: not a hyperbolic surface');
-  const st = { orders: orders.slice(), H, B, pants: [], cuts: {}, root: 0, view: I3.slice(), nextCut: 1, born: 0 };
+export function defaultState(orders, H = 0, mirrors = 0) {
+  const n = orders.length, list = mirrorsOf(mirrors), B = list.length;
+  if (!isHyperbolic(orders, H, list)) throw new Error('defaultState: not a hyperbolic surface');
+  const st = { orders: orders.slice(), H, B, corners: [], crowns: [], pants: [], cuts: {}, root: 0, view: I3.slice(), nextCut: 1, born: 0 };
   if (H > 0 || B > 0) {
     // every handle is cut open along its waist (cuts 1 .. H) and every mirror is a cut with one side (H + 1 .. H + B),
     // all there from the start; what is left is a sphere whose features are the cone points, the two ends of each
     // handle and the mirrors. The hidden cuts: one round each handle's two ends, then those, the cone points and the
     // mirrors in a row.
     for (let k = 0; k < H; k++) st.cuts[k + 1] = { len: WAIST0, tw: 0, vis: k + 1, o: k };
-    for (let k = 0; k < B; k++) st.cuts[H + k + 1] = { len: MIRROR0, tw: 0, vis: H + k + 1, mir: k };
+    // (a mirror with corners: the cut is its neck, with two sides and a twist; its collar is added below)
+    for (let k = 0; k < B; k++) st.cuts[H + k + 1] = list[k].length ? { len: NECK0, tw: 0, vis: H + k + 1, crown: k } : { len: MIRROR0, tw: 0, vis: H + k + 1, mir: k };
     st.nextCut = H + B + 1; st.born = H + B;
     const hidden = () => { const id = st.nextCut++; st.cuts[id] = { len: HIDDEN0, tw: 0, vis: 0 }; return id; };
     const ends = (k) => [{ c: k + 1, s: 0 }, { c: k + 1, s: 1 }];
@@ -100,6 +117,25 @@ export function defaultState(orders, H = 0, B = 0) {
       }
     } else if (H === 2) { const c = hidden(); st.pants.push([...ends(0), { c }], [{ c }, ...ends(1)]); }
     else st.pants.push([...ends(0), plain[0]]);
+    // the collars: behind each crown's neck. Corners a, b, c, ...: the pants [a, b, arc], [arc, c, arc'], ... whose
+    // seams are the mirror, then the top pants [neck, twin, last arc] (with one corner: [neck, twin, corner]). Where
+    // two collar pants meet their mirrors must meet: seams on seams (twist 0), and the top pants' own mirror, the line
+    // through the middle of its side, on a seam of the one below (a quarter turn).
+    for (let k = 0; k < B; k++) {
+      const cs = list[k], neck = H + k + 1;
+      if (!cs.length) continue;
+      const first = st.corners.length;
+      st.corners.push(...cs);
+      st.crowns[k] = { neck, corners: cs.map((_, j) => first + j) };
+      let last = { k: first };
+      for (let j = 1; j < cs.length; j++) {
+        const id = st.nextCut++;
+        st.cuts[id] = { len: ARC0, tw: j === cs.length - 1 ? 0.25 : 0, vis: 0, arc: k };
+        st.pants.push([last, { k: first + j }, { c: id }]);
+        last = { c: id };
+      }
+      st.pants.push([{ c: neck }, { c: neck, twin: 1 }, last]);
+    }
     centreView(st);
     return st;
   }
@@ -127,23 +163,30 @@ export function centreView(st) {
   return st;
 }
 
-export const cloneState = (st) => ({ orders: st.orders.slice(), H: st.H || 0, B: st.B || 0, pants: st.pants.map((p) => p.map((e) => ({ ...e }))), cuts: Object.fromEntries(Object.entries(st.cuts).map(([k, v]) => [k, { ...v }])), root: st.root, view: st.view.slice(), nextCut: st.nextCut, born: st.born });
+export const cloneState = (st) => ({ orders: st.orders.slice(), H: st.H || 0, B: st.B || 0, corners: (st.corners || []).slice(), crowns: (st.crowns || []).map((c) => (c ? { neck: c.neck, corners: c.corners.slice() } : c)), pants: st.pants.map((p) => p.map((e) => ({ ...e }))), cuts: Object.fromEntries(Object.entries(st.cuts).map(([k, v]) => [k, { ...v }])), root: st.root, view: st.view.slice(), nextCut: st.nextCut, born: st.born });
 /** Is the cut c a handle's waist? A mirror? Either is there for good. */
 export const isWaist = (st, c) => !!st.cuts[c] && st.cuts[c].o !== undefined;
 export const isMirror = (st, c) => !!st.cuts[c] && st.cuts[c].mir !== undefined;
+/** Is the cut c a crown's neck? */
+export const isCrown = (st, c) => !!st.cuts[c] && st.cuts[c].crown !== undefined;
+/** Is this a pair of pants of a crown's collar (it has a corner, or the neck's twin, for an end)? */
+export const inCollar = (pp) => pp.some((e) => e.k !== undefined || e.twin);
 
 // ---------------------------------------------------------------------------------------------------------------
-export const endSpec = (st, e) => (e.f !== undefined ? { cone: st.orders[e.f] } : { cuff: st.cuts[e.c].len });
+export const endSpec = (st, e) => (e.f !== undefined ? { cone: st.orders[e.f] } : e.k !== undefined ? { cone: st.corners[e.k] } : { cuff: st.cuts[e.c].len });
 
 /** Where each cut and each cone point sits: sides[c] = [{ y, i }, { y, i }] (a waist's side s at sides[c][s]), home[f] = { y, i }. */
 export function incidence(st) {
   const sides = {}, home = [];
+  const corner = [];
   st.pants.forEach((p, y) => p.forEach((e, i) => {
     if (e.f !== undefined) home[e.f] = { y, i };
+    else if (e.k !== undefined) corner[e.k] = { y, i };
+    else if (e.twin) { /* the neck's twin: no side of the neck */ }
     else if (e.s !== undefined) (sides[e.c] = sides[e.c] || [])[e.s] = { y, i };
     else (sides[e.c] = sides[e.c] || []).push({ y, i });
   }));
-  return { sides, home };
+  return { sides, home, corner };
 }
 
 export function checkState(st) {
@@ -151,15 +194,16 @@ export function checkState(st) {
   for (let f = 0; f < st.orders.length; f++) if (!home[f]) return `cone point ${f} is on no pair of pants`;
   for (const c of Object.keys(st.cuts)) { const want = isMirror(st, c) ? 1 : 2; if (!sides[c] || sides[c].length !== want || sides[c].some((x) => !x)) return `cut ${c} has ${sides[c] ? sides[c].filter(Boolean).length : 0} sides`; }
   for (const c of Object.keys(sides)) if (!st.cuts[c]) return `an end names the unknown cut ${c}`;
-  for (const p of st.pants) for (const e of p) if (e.c !== undefined && (e.s !== undefined) !== isWaist(st, e.c)) return `the cut ${e.c} is ${isWaist(st, e.c) ? 'a waist: its ends have sides' : 'no waist: its ends have no sides'}`;
+  for (const p of st.pants) for (const e of p) if (e.c !== undefined && !e.twin && (e.s !== undefined) !== isWaist(st, e.c)) return `the cut ${e.c} is ${isWaist(st, e.c) ? 'a waist: its ends have sides' : 'no waist: its ends have no sides'}`;
   const H = st.H || 0, B = st.B || 0;
   if (Object.values(st.cuts).filter((c) => c.o !== undefined).length !== H) return `${H} handles, but not ${H} waists`;
-  if (Object.values(st.cuts).filter((c) => c.mir !== undefined).length !== B) return `${B} mirrors, but not ${B} cuts that are mirrors`;
-  if (st.pants.length !== Math.max(1, st.orders.length + 2 * H + B - 2)) return `${st.pants.length} pairs of pants for ${st.orders.length} cone points, ${H} handles and ${B} mirrors`;
+  if (Object.values(st.cuts).filter((c) => c.mir !== undefined || c.crown !== undefined).length !== B) return `${B} mirrors, but not ${B} cuts that are mirrors or the necks of crowns`;
+  if (st.pants.length !== Math.max(1, st.orders.length + 2 * H + B - 2) + (st.corners || []).length) return `${st.pants.length} pairs of pants for ${st.orders.length} cone points, ${H} handles, ${B} mirrors and ${(st.corners || []).length} corners`;
+  for (const p of st.pants) if (p.some((e) => e.twin) && !(p[1].twin && p[0].c === p[1].c && !p[0].twin)) return 'a collar\'s top pair of pants must be [neck, its twin, the rest]';
   for (const p of st.pants) if (!exists(p.map((e) => endSpec(st, e)))) return 'a pair of pants that does not exist';
   // connected
   const seen = new Set([0]), todo = [0];
-  while (todo.length) { const y = todo.pop(); for (const e of st.pants[y]) if (e.c !== undefined) for (const s of sides[e.c]) if (!seen.has(s.y)) { seen.add(s.y); todo.push(s.y); } }
+  while (todo.length) { const y = todo.pop(); for (const e of st.pants[y]) if (e.c !== undefined && !e.twin) for (const s of sides[e.c]) if (!seen.has(s.y)) { seen.add(s.y); todo.push(s.y); } }
   if (seen.size !== st.pants.length) return 'the pairs of pants do not hang together';
   return null;
 }
@@ -170,7 +214,7 @@ export function checkState(st) {
  *   (multiply the tile's motion by M on the right); via = { seam } or { cut }.
  */
 export function geometry(st) {
-  const { sides, home } = incidence(st);
+  const { sides, home, corner } = incidence(st);
   const hex = st.pants.map((p) => hexagon(p.map((e) => endSpec(st, e))));
   const nb = st.pants.map(() => [[], []]);
   const glueOf = {};
@@ -179,7 +223,7 @@ export function geometry(st) {
     for (let k = 0; k < 3; k++) { nb[y][0].push({ M: H.refl[k], y, par: 1, via: { seam: k } }); nb[y][1].push({ M: H.refl[k], y, par: 0, via: { seam: k } }); }
     for (let i = 0; i < 3; i++) {
       const e = st.pants[y][i];
-      if (e.c === undefined) continue;
+      if (e.c === undefined || e.twin) continue;
       // a mirror: across it lies this very hexagon, reflected in the cuff
       if (st.cuts[e.c].mir !== undefined) { const Rf = reflect(H.end[i].n); nb[y][0].push({ M: Rf, y, par: 0, via: { mirror: e.c } }); nb[y][1].push({ M: Rf, y, par: 1, via: { mirror: e.c } }); continue; }
       const cut = st.cuts[e.c], L = cut.len, o = sides[e.c][0].y === y && sides[e.c][0].i === i ? sides[e.c][1] : sides[e.c][0];
@@ -199,6 +243,13 @@ export function geometry(st) {
       }
     }
   }
+  // a neck's twin (end 1 of a collar's top pants, which is symmetric in the line x = 0): across it lies the mirror
+  // image, in that line, of what lies across the neck (end 0)
+  for (let y = 0; y < st.pants.length; y++) {
+    if (!st.pants[y][1].twin) continue;
+    const c = st.pants[y][1].c;
+    for (const par of [0, 1]) for (const r of nb[y][par].slice()) if (r.via.cut !== undefined && String(r.via.cut) === String(c)) nb[y][par].push({ M: mul(FLIP_X, r.M), y: r.y, par: r.par, via: { mirror: c } });
+  }
   // where each pair of pants stands
   const M = new Array(st.pants.length).fill(null);
   M[st.root] = st.view.slice();
@@ -207,14 +258,14 @@ export function geometry(st) {
     const y = todo.shift();
     for (let i = 0; i < 3; i++) {
       const e = st.pants[y][i];
-      if (e.c === undefined || st.cuts[e.c].mir !== undefined) continue;
+      if (e.c === undefined || e.twin || st.cuts[e.c].mir !== undefined) continue;
       const o = sides[e.c][0].y === y && sides[e.c][0].i === i ? sides[e.c][1] : sides[e.c][0];
       if (M[o.y]) continue;
       M[o.y] = mul(M[y], glueOf[y + ':' + i]);
       todo.push(o.y);
     }
   }
-  return { st, hex, nb, M, sides, home, glueOf };
+  return { st, hex, nb, M, sides, home, corner, glueOf };
 }
 
 /** The cone point f where the standing pants put it (one of its copies). */
@@ -347,6 +398,7 @@ export function pieces(st) {
       piece.pants.push(y);
       for (const e of st.pants[y]) {
         if (e.f !== undefined) piece.ends.push({ f: e.f });
+        else if (e.k !== undefined || e.twin) piece.collar = true;       // (a crown's collar: listed, and marked: nothing in it is cut)
         else if (st.cuts[e.c].vis) piece.ends.push(e.s !== undefined ? { c: e.c, s: e.s } : { c: e.c });
         else for (const s of sides[e.c]) if (of[s.y] < 0) { of[s.y] = id; todo.push(s.y); }
       }
@@ -364,14 +416,15 @@ export function pieces(st) {
  */
 export function partKeys(st, c) {
   if (isWaist(st, c)) return [['c' + c + '-'], ['c' + c + '+']];
-  if (isMirror(st, c)) return [['c' + c], []];
+  if (isMirror(st, c) || isCrown(st, c)) return [['c' + c], []];
   const { sides } = incidence(st);
   const walk = (y0) => {
     const seen = new Set([y0]), todo = [y0], out = [];
     while (todo.length) {
       const y = todo.pop();
       for (const e of st.pants[y]) {
-        if (e.f !== undefined || e.s !== undefined || isMirror(st, e.c)) out.push(keyOf(e));
+        if (e.k !== undefined || e.twin) continue;
+        if (e.f !== undefined || e.s !== undefined || isMirror(st, e.c) || isCrown(st, e.c)) out.push(keyOf(e));
         else if (String(e.c) !== String(c)) for (const s of sides[e.c]) if (!seen.has(s.y)) { seen.add(s.y); todo.push(s.y); }
       }
     }

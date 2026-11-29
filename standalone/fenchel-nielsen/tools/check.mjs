@@ -263,7 +263,26 @@ try {
   await page.fill('#custom-in', '236'); await page.waitForTimeout(200);
   ok((await state(page)).sig === '22233' && !(await page.evaluate(() => document.getElementById('custom-pop').hidden)), 'typing 236 is refused with a reason, and nothing changes');
   await page.fill('#custom-in', '3*3'); await page.waitForTimeout(200);
-  ok(/crown/.test(await page.textContent('#custom-pop')) && (await state(page)).sig === '22233', 'a mirror with corners (a crown) is refused with a reason');
+  ok(/less than three features/.test(await page.textContent('#custom-pop')) && (await state(page)).sig === '22233', 'a crown on a surface with less than three features is refused with a reason');
+  // ---- crowns ("mirror with corner points is a crown")
+  await page.fill('#custom-in', '333*4'); await page.waitForTimeout(600);
+  st = await state(page);
+  ok(st.sig === '333*4' && st.feats.join() === 'f0,f1,f2,c1' && st.pieces.length === 1 && st.cuts.length === 1 && st.cuts[0].crown === 0 && st.cuts[0].corners.join() === '4', 'typing 333*4 opens it: three cone points and a crown, which hangs by its neck and is a feature');
+  ok((await page.locator('.feat').allTextContents()).join(' ') === 'P3 Q3 R3 ∗4' && (await page.locator('.card input[type=range]').count()) === 2 && (await page.locator('.card .join').count()) === 0, 'the crown has a chip, and its neck a card with a Length and a Twist and no Join');
+  ok(await page.evaluate(() => { const sc = window.fn.scene(), e = window.fn.stage.pose.pieces[0].ends.find((q) => q.kind === 'crown'); return sc.segs.length >= 1 && !!e && e.corners.join() === '4'; }), 'its mirror is in the pattern, stretch by stretch, and it is a pointed cup on the surface');
+  for (let i = 0; i < 3; i++) { await snap(page, 'warm'); await page.waitForTimeout(60); }
+  await snap(page, 'k0');
+  await page.click('.feat[data-key="c1"]'); await page.click('.feat[data-key="f2"]');
+  st = await state(page);
+  ok(st.sel.join() === 'c1,f2' && st.canCut, 'a crown and a cone point can be cut off together');
+  await page.click('#cut'); await rest(page);
+  st = await state(page);
+  ok(st.cuts.length === 2 && st.pieces.length === 2 && st.cuts[1].sides.map((x) => x.join()).sort().join('|') === 'f0,f1|f2,c1', 'the cut parts R and the crown from P and Q');
+  await page.evaluate(() => window.fn.choose(null)); await page.waitForTimeout(150);
+  await snap(page, 'k1');
+  ok((await diff(page, 'k0', 'k1')) < 0.002, 'and has not moved the pattern', `(${((await diff(page, 'k0', 'k1')) * 100).toFixed(3)} %)`);
+  await setRange(page, 1, 0.25); await page.waitForTimeout(250);
+  ok(Math.abs((await state(page)).cuts[0].tw - 0.25) < 1e-9 && await page.evaluate(() => Math.abs(window.fn.stage.pose.pieces.flatMap((p) => p.ends).find((q) => q.kind === 'crown').roll + Math.PI / 2) < 1e-9), 'the neck\'s Twist turns the crown about its neck, a quarter turn for a quarter');
   // ---- mirrors (the same ask: "also support handles and mirrors")
   await page.fill('#custom-in', '333*'); await page.waitForTimeout(500);
   st = await state(page);

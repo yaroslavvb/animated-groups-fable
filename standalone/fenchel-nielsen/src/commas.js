@@ -39,6 +39,28 @@ export function commaPolys(order, size, kind) {
   return out;
 }
 
+/** How large a corner's print is. */
+export const CORNER_SIZE = 0.62;
+/**
+ * The print of a corner of order p, where 2 p mirror lines' rays meet: one small comma in every wedge between two
+ * of them, each the mirror image of its neighbours, so that the print has the corner's own symmetry and no more.
+ * In a frame whose x axis runs along one of the mirrors.
+ */
+export function kaleidoPolys(order, size) {
+  const p = order, w = Math.PI / p, rh = 0.6 * size, a = Math.min(0.34 * rh, 0.22 * rh * w), phi0 = 1.25 * (a / rh), sweep = Math.max(0.05, w - 2 * phi0), N = 10;
+  const at = (r, phi) => [Math.sinh(r) * Math.cos(phi), Math.sinh(r) * Math.sin(phi), Math.cosh(r)];
+  const one = (base, hand) => {
+    const poly = [];
+    for (let i = 0; i <= N; i++) { const u = i / N, v = a * Math.pow(1 - u, 1.25); poly.push(at(rh * (1 - 0.08 * u) + v, base + hand * (phi0 + sweep * u))); }
+    for (let i = N; i >= 0; i--) { const u = i / N, v = a * Math.pow(1 - u, 1.25); poly.push(at(rh * (1 - 0.08 * u) - v, base + hand * (phi0 + sweep * u))); }
+    for (let i = 1; i < 6; i++) { const t = Math.PI + (Math.PI * i) / 6, hx = rh + a * Math.cos(t), hy = a * Math.sin(t) * 0.9; poly.push(at(Math.hypot(hx, hy), base + hand * (phi0 + Math.atan2(hy, hx)))); }
+    return poly;
+  };
+  const out = [];
+  for (let k = 0; k < p; k++) { out.push(one((2 * Math.PI * k) / p, 1)); out.push(one((2 * Math.PI * k) / p, -1)); }
+  return out;
+}
+
 /** The copies of all cone points near the picture's centre, and for each cone point the distance to its nearest neighbour. */
 export function sizesFor(model) {
   const n = model.st.orders.length, sc = scene(model, model.kind === 'H' ? 4.6 : 6), d = new Array(n).fill(Infinity);
@@ -52,7 +74,7 @@ export function sizesFor(model) {
   }
   const sizes = d.map((x) => Math.max(0.16, Math.min(0.66, 0.46 * (Number.isFinite(x) ? x : 1.2))));
   // (then one size for every end of a handle)
-  for (const x of featuresOf(model)) if (x.kind !== 'cone') sizes[x.i] = x.kind === 'port' ? PORT_SIZE : 0;
+  for (const x of featuresOf(model)) if (x.kind !== 'cone') sizes[x.i] = x.kind === 'port' ? PORT_SIZE : x.kind === 'crown' ? CORNER_SIZE : 0;
   return sizes;
 }
 /** The outlines of every feature's print: a pinwheel for a cone point, one comma for an end of a handle. */

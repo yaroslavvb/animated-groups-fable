@@ -26,7 +26,8 @@
 // pieces the two have come to stand on. A waist is no edge of the tree of pieces: with the waists open the surface
 // is a sphere with holes, and every other cut parts it.
 //
-// A MIRROR is an end where the surface stops: a neck that leads nowhere, its rim the mirror itself.
+// A MIRROR is an end where the surface stops: a neck that leads nowhere, its rim the mirror itself. A CROWN (a
+// mirror with corners) is a neck with a gap, a cut like any other, and beyond it a cup with a point for every corner.
 //
 // Everything here is plain numbers; no drawing. A LAYOUT is the tree of pieces with what places it:
 //   { root, next, pieces: { id: { id, parent: cutId | null, R, ends: [end] } },
@@ -191,6 +192,7 @@ export function build(view) {
       if (e.c === undefined || e.c === parentCut) continue;
       if (e.s !== undefined) { if (!L.cuts[e.c]) L.cuts[e.c] = { id: e.c, waist: true, a: -1, b: -1, roll: 0, base: 0, rho: rhoOf(cm[e.c] ? cm[e.c].len : 2), sep: 1, lens: null }; continue; }
       if (cm[e.c] && cm[e.c].mir !== undefined) { L.cuts[e.c] = { id: e.c, mirror: true, a: -1, b: -1, roll: 0, base: 0, rho: rhoOf(cm[e.c].len), sep: 1, lens: null }; continue; }
+      if (cm[e.c] && cm[e.c].crown !== undefined) { L.cuts[e.c] = { id: e.c, crown: cm[e.c].corners.slice(), a: -1, b: -1, roll: 0, base: 0, rho: rhoOf(cm[e.c].len), sep: 1, lens: null }; continue; }
       const other = view.pieces.findIndex((q, j) => j !== mi && q.ends.some((x) => x.c === e.c));
       if (other < 0) continue;
       L.cuts[e.c] = { id: e.c, a: id, b: -1, roll: 0, base: 0, rho: rhoOf(cm[e.c] ? cm[e.c].len : 2.6), sep: 1, lens: null };
@@ -558,6 +560,9 @@ export function pose(L, view) {
       if (e.s !== undefined) { end.kind = 'port'; end.s = e.s; end.front = bead; end.piece = id; ports.push(end); }
       // a mirror: the surface ends there, at the rim (no gap: nothing lies across)
       else if (cc.mirror) { end.kind = 'mirror'; end.rimH = x; end.rimC = V.add(c, V.scale(dir, x)); }
+      // a crown: across the neck's gap stands its collar, a cup whose rim is the mirror, with a point for every corner;
+      // it is turned about the neck by the twist (roll), like any piece that hangs on a cut
+      else if (cc.crown) { end.kind = 'crown'; end.corners = cc.crown; end.front = bead; end.roll = cc.roll; }
       rec.ends.push(end);
       // the piece across the cut, if this is the near side
       if (cc.a === id && L.pieces[cc.b]) {
