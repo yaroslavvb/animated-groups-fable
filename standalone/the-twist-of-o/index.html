@@ -43,7 +43,7 @@
 <main>
   <h1>The twist of <span class="o">o</span></h1>
   <div class="panes">
-    <div class="pane"><canvas id="plane" role="img" aria-label="The pattern in the plane: one cell to a tile, the tiles stacked along the lattice"></canvas></div>
+    <div class="pane"><canvas id="plane" role="img" aria-label="The pattern in the plane: one hexagon to a tile, the tiles stacked along the lattice"></canvas></div>
     <div class="pane"><canvas id="torus" role="img" aria-label="The same pattern on a torus, which the Unfold slider cuts open, lays flat and stacks; drag, or slide two fingers on a trackpad, to turn it; pinch to zoom"></canvas><button id="home" class="home" type="button" aria-label="Reset the view" title="Reset the view" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button></div>
   </div>
   <div class="ctl">
@@ -66,7 +66,7 @@
     <span class="sw" style="background:var(--amber)"></span>the tile’s other edge ·
     <span class="sw" style="background:#1a1a1f"></span>the plumb line, square to the loop ·
     <span class="sw" style="background:#7A5CC7"></span>the twist: how far along the loop the plumb line lands from the lattice point.
-    The torus carries one rectangular cell, and at twist 0 the amber cut runs straight round it, back to where it began. Cut along blue, then amber, it lies flat as one tile. The plane on the left is that tile repeated: rows that fit at twist 0, and slide along each other at any other twist.
+    At twist 0 the amber cut runs straight round the torus, back to where it began; at any other twist it winds round the tube. Cut along blue, then amber, the torus lies flat as one tile. The plane on the left is that tile repeated: the honeycomb at twist ½, rows that miss each other at any other twist, as the print does across the blue loop on the torus.
   </p>
 </main>
 <script>
@@ -101,11 +101,14 @@
 
   // The lattice is (1, 0), (t, HT): rectangular at twist 0, hexagonal at 1/2. A place in the tile is (u, v), the
   // point u (1, 0) + v (t, HT).
-  // T0 is the twist of the torus the print is made for: on it the print is whole, and the amber cut of twist T0 runs
-  // straight round it and closes. The print: one cell about the middle of each tile of the lattice of twist T0 (CELL,
-  // in that lattice's own coordinates): the tile itself for T0 = 0, a regular hexagon for T0 = 1/2 (as it was until
-  // his ask for a rectangular start).
-  const HT = Math.sqrt(3) / 2, T0 = 0;
+  // T0 is the twist the print is made for: one cell about the middle of each tile of the lattice of twist T0 (CELL,
+  // in that lattice's own coordinates), a regular hexagon for T0 = 1/2 (a rectangle, the tile itself, for T0 = 0).
+  // So in the plane the rows fit at twist T0.
+  // GLUE is the twist of the torus that is drawn (with the print fixed on it): a tube closed up with its ends GLUE
+  // of a turn apart. On it the amber cut of twist GLUE runs straight round and closes; the cut of twist t winds
+  // t - GLUE of a turn round the tube. With GLUE = 0 (his ask: the straight cut at twist 0, the plane unchanged) the
+  // hexagon print cannot be whole on the torus: across the blue loop it is half a hexagon out.
+  const HT = Math.sqrt(3) / 2, T0 = 0.5, GLUE = 0;
   const HEX = T0 === 0.5 ? [[1, 1], [-1, 2], [-2, 1], [-1, -1], [1, -2], [2, -1]].map(([a, b]) => [a / 3, b / 3]) : [[0.5, 0.5], [-0.5, 0.5], [-0.5, -0.5], [0.5, -0.5]];
   function hexPath(ctx, to, cu, cv, f) {
     ctx.beginPath();
@@ -223,12 +226,11 @@
       // the tube's middle line, bent to a circle or straight along y; E points away from the circle's middle
       const px = RT - d * (ph / 2) * sinc(ph / 2) ** 2, py = d * sinc(ph), ex = Math.cos(ph), ey = Math.sin(ph);
       // The place round this ring that is lowest.
-      // With the print fixed on the torus, the torus is the one of twist T0, on which the print is whole. The twist
-      // does nothing to it: it only says where the amber cut (u = 0) runs, a line that goes t - T0 of a turn round
-      // the tube on its way round the torus (for T0 = 0: straight round at twist 0). Straightened, the tube lets go
-      // of the torus's own twist T0 (none for T0 = 0), the same at every t, and the same line of the plane is its
+      // With the print fixed on the torus, the torus is the tube closed up with twist GLUE, the same at every t. The
+      // twist only says where the amber cut (u = 0) runs: t - GLUE of a turn round the tube on its way round the
+      // torus. Straightened, the tube lets go of GLUE (nothing for GLUE = 0), and the same line of the plane is its
       // lowest line at every twist.
-      const a0 = rigid ? T0 * VA - t * v + T0 * (1 - open) * (v - VA) : -te * (v - VA);
+      const a0 = rigid ? T0 * VA - t * v + GLUE * (1 - open) * (v - VA) : -te * (v - VA);
       for (let i = 0; i <= NU; i++) {
         const rel = i / NU - 0.5 - a0, al = Psi * rel, k = S * rel * sinc(al / 2);
         const cx = k * Math.cos(al / 2), cz = -rt + k * Math.sin(al / 2);   // up from the lowest point, round the tube's middle
