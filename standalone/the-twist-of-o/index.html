@@ -19,6 +19,9 @@
   .panes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .pane { position: relative; aspect-ratio: 1; border: 1px solid var(--hairline); border-radius: 10px; overflow: hidden; background: #fff; }
   .pane canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .home { position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--hairline); border-radius: 22px; background: rgba(255,255,255,0.92); color: var(--muted); cursor: pointer; padding: 0; }
+  .home[hidden] { display: none; }
+  .home:hover { color: var(--accent); }
   #torus { touch-action: none; cursor: grab; }
   #torus:active { cursor: grabbing; }
   .ctl { display: flex; align-items: center; gap: 14px; margin: 14px 0 6px; }
@@ -41,7 +44,7 @@
   <h1>The twist of <span class="o">o</span></h1>
   <div class="panes">
     <div class="pane"><canvas id="plane" role="img" aria-label="The pattern in the plane: one hexagon to a tile, the tiles stacked along the lattice"></canvas></div>
-    <div class="pane"><canvas id="torus" role="img" aria-label="The same pattern on a torus, which the Unfold slider cuts open, lays flat and stacks; drag, or slide two fingers on a trackpad, to turn it; pinch to zoom"></canvas></div>
+    <div class="pane"><canvas id="torus" role="img" aria-label="The same pattern on a torus, which the Unfold slider cuts open, lays flat and stacks; drag, or slide two fingers on a trackpad, to turn it; pinch to zoom"></canvas><button id="home" class="home" type="button" aria-label="Reset the view" title="Reset the view" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button></div>
   </div>
   <div class="ctl">
     <button id="play" class="play" type="button" aria-label="Play the twist">▶</button>
@@ -239,7 +242,7 @@
 
   const torus = document.getElementById('torus');
   const gl = torus.getContext('webgl', { antialias: true, alpha: false });
-  const view = { az: 0, el: 56, daz: 0, del: 0, zoom: 1 };
+  const HOME = { az: 0, el: 56, daz: 0, del: 0, zoom: 1 }, view = { ...HOME };
   let prog = null, count = 0, bufP = null, bufN = null, glTexA = null, glTexB = null, U = {};
   if (gl) {
     const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
@@ -283,7 +286,12 @@
     for (const [x, c] of [[glTexA, texA], [glTexB, texB]]) { gl.bindTexture(gl.TEXTURE_2D, x); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D); }
   }
   const clamp01 = (x) => Math.max(0, Math.min(1, x)), ease = (x) => { x = clamp01(x); return x * x * (3 - 2 * x); };
+  // the reset button shows only while the view is not the one the page opens with
+  const homeBtn = document.getElementById('home');
+  const away = () => Object.keys(HOME).some((k) => Math.abs(view[k] - HOME[k]) > 1e-6);
+  homeBtn.addEventListener('click', () => { Object.assign(view, HOME); drawTorus(); });
   function drawTorus() {
+    homeBtn.hidden = !away();
     if (!gl) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2), w = Math.round(torus.clientWidth * dpr), h = Math.round(torus.clientHeight * dpr);
     if (torus.width !== w || torus.height !== h) { torus.width = w; torus.height = h; }

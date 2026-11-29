@@ -76,5 +76,7 @@ Choices he has not seen: the palette is reused, the renderer is not (a 60-line W
 the page stays one small file); Twist 0 to 1, no Length; light theme only. A drag turns the torus; so do two fingers sliding on a trackpad (wheel events: his ninth ask, same
 board, *"For the donut I want two fingered rotation of the donut, using my touchpad on macos"*), and a pinch zooms
 (ctrl+wheel in Chrome and Firefox, gesture events in Safari). So over the 3D pane a swipe no longer scrolls the page,
-and a mouse wheel turns too. Checked with synthetic wheel events in headless Chrome, not on a real trackpad.
+and a mouse wheel turns too. Checked with synthetic wheel events in headless Chrome, not on a real trackpad. A round-arrow button in the pane's corner puts the view back as the page opens with it (turn
+and zoom); it shows only while the view is not that one (his twelfth ask, same board: *"add a reset icon to reset
+orientation of donut to the original"*).
 `window.__twist.set(t)`, `.setJourney(j)`, `.play()`, `.stop()` drive it from a console or a check.
