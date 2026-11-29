@@ -1,0 +1,1352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>WebKit 120→60 Hz Tab-Switch Repro &amp; Telemetry</title>
+<style>
+  /* IMPORTANT: ZERO CSS transitions, ZERO @keyframes, ZERO backdrop-filter on initial load
+     so nothing accidentally triggers WebKit WKDisplayLinkHandler::setWantsHighFrameRate() or updateFrameRate(). */
+  :root {
+    --bg: #0b0e14;
+    --panel: #121722;
+    --card: #182030;
+    --line: #273247;
+    --ink: #ecf1fa;
+    --muted: #98a6be;
+    --green: #22c55e;
+    --green-bg: rgba(34, 197, 94, 0.16);
+    --amber: #f59e0b;
+    --amber-bg: rgba(245, 158, 11, 0.16);
+    --red: #ef4444;
+    --red-bg: rgba(239, 68, 68, 0.16);
+    --blue: #38bdf8;
+    --blue-bg: rgba(56, 189, 248, 0.16);
+    --purple: #c084fc;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    font-size: 14px;
+    line-height: 1.4;
+    -webkit-text-size-adjust: 100%;
+  }
+  .wrap {
+    max-width: 1060px;
+    margin: 0 auto;
+    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+    padding: 12px 14px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+  .title-block {
+    flex: 1 1 260px;
+    min-width: 0;
+  }
+  h1 {
+    margin: 0;
+    font-size: 1.12rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .sub {
+    margin: 2px 0 0;
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+  .regime-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    font-weight: 800;
+    font-size: 1rem;
+    font-variant-numeric: tabular-nums;
+    border: 1.5px solid var(--line);
+    background: var(--card);
+    white-space: nowrap;
+  }
+  .regime-pill[data-cat="120"] { color: var(--green); border-color: var(--green); background: var(--green-bg); }
+  .regime-pill[data-cat="60"]  { color: var(--amber); border-color: var(--amber); background: var(--amber-bg); }
+  .regime-pill[data-cat="low"] { color: var(--red); border-color: var(--red); background: var(--red-bg); }
+  .regime-pill[data-cat="sync"] { color: var(--blue); border-color: var(--blue); background: var(--blue-bg); }
+  .dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  .grid-4 {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 10px 12px;
+    min-width: 0;
+  }
+  .kpi-k {
+    display: block;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+  }
+  .kpi-v {
+    display: block;
+    margin-top: 2px;
+    font-size: 1.05rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .kpi-s {
+    display: block;
+    margin-top: 2px;
+    font-size: 0.76rem;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .canvas-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .canvas-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+  .canvas-head strong { color: var(--ink); }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    font-size: 0.74rem;
+  }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .sw { display: inline-block; width: 10px; height: 3px; border-radius: 2px; }
+  canvas.scope {
+    display: block;
+    width: 100%;
+    background: #06080d;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+  #dev-graph { height: 150px; }
+  #motion-strip { height: 66px; }
+  #gl-probe { display: none; width: 64px; height: 32px; }
+
+  .sec-title {
+    margin: 0 0 8px;
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--ink);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .sec-note {
+    font-size: 0.78rem;
+    font-weight: 400;
+    color: var(--muted);
+  }
+  .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  button, a.btn {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--ink);
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  button[aria-pressed="true"] {
+    border-color: var(--blue);
+    background: var(--blue-bg);
+    color: var(--blue);
+  }
+  button.poison { border-color: rgba(239, 68, 68, 0.55); }
+  button.recover { border-color: rgba(34, 197, 94, 0.55); }
+  button.primary { border-color: var(--blue); background: var(--blue-bg); color: var(--blue); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  .checklist {
+    margin: 0;
+    padding-left: 18px;
+    color: var(--muted);
+    font-size: 0.82rem;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .checklist strong { color: var(--ink); }
+
+  .sandbox-stage {
+    min-height: 24px;
+    margin-top: 8px;
+    padding: 6px 10px;
+    border: 1px dashed var(--line);
+    border-radius: 8px;
+    font-size: 0.78rem;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    overflow: hidden;
+  }
+  #anim-box {
+    width: 28px;
+    height: 16px;
+    border-radius: 4px;
+    background: var(--purple);
+    display: none;
+  }
+
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.78rem;
+    font-variant-numeric: tabular-nums;
+  }
+  th, td {
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    background: var(--card);
+    color: var(--muted);
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  tr:last-child td { border-bottom: 0; }
+  .tag {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .tag-vis { background: var(--red-bg); color: var(--red); }
+  .tag-regime { background: var(--green-bg); color: var(--green); }
+  .tag-drop { background: var(--amber-bg); color: var(--amber); }
+  .tag-exp { background: rgba(192, 132, 252, 0.18); color: var(--purple); }
+  .tag-sys { background: var(--blue-bg); color: var(--blue); }
+
+  textarea#report-box {
+    width: 100%;
+    min-height: 130px;
+    margin-top: 8px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: #06080d;
+    color: #cfe0ff;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.74rem;
+    resize: vertical;
+  }
+  .scroll-spacer {
+    height: 280px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: 12px;
+    color: var(--muted);
+    font-size: 0.76rem;
+  }
+  @media (max-width: 760px) {
+    .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #dev-graph { height: 128px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="title-block">
+      <h1>WebKit / iPadOS Chrome 120→60 Hz Tab-Switch Repro</h1>
+      <p class="sub">Zero CSS transitions, zero <code>@keyframes</code>, and zero iframes on load — isolates <code>WKDisplayLinkHandler</code> poisoning across tab switches, CSS animations, COOP/COEP, and reloads.</p>
+    </div>
+    <div class="regime-pill" id="regime-pill" data-cat="sync">
+      <span class="dot"></span>
+      <span id="regime-text">SYNCING…</span>
+    </div>
+  </header>
+
+  <section class="grid-4">
+    <div class="card">
+      <span class="kpi-k">Estimated Refresh</span>
+      <strong class="kpi-v" id="kpi-hz">Measuring…</strong>
+      <span class="kpi-s" id="kpi-hz-sub">rolling — Hz · 0 frames</span>
+    </div>
+    <div class="card">
+      <span class="kpi-k">Frame Interval (dt)</span>
+      <strong class="kpi-v" id="kpi-dt">— ms</strong>
+      <span class="kpi-s" id="kpi-dt-sub">p95 — · quantum — ms</span>
+    </div>
+    <div class="card">
+      <span class="kpi-k">Regime &amp; Lifecycle</span>
+      <strong class="kpi-v" id="kpi-regime">Start: —</strong>
+      <span class="kpi-s" id="kpi-events">0 vis · 0 resize · 0 drops</span>
+    </div>
+    <div class="card">
+      <span class="kpi-k">Isolation &amp; Process</span>
+      <strong class="kpi-v" id="kpi-coi">—</strong>
+      <span class="kpi-s" id="kpi-nav">—</span>
+    </div>
+  </section>
+
+  <section class="card canvas-panel">
+    <div class="canvas-head">
+      <strong>Animation Timing Deviation Graph (±4 ms around ideal VSYNC)</strong>
+      <div class="legend">
+        <span><i class="sw" style="background:#22c55e"></i>dt deviation</span>
+        <span><i class="sw" style="background:#ef4444"></i>visibilitychange</span>
+        <span><i class="sw" style="background:#f59e0b"></i>resize / viewport</span>
+        <span><i class="sw" style="background:#c084fc"></i>experiment</span>
+        <span><i class="sw" style="background:#38bdf8"></i>focus / blur</span>
+      </div>
+    </div>
+    <canvas class="scope" id="dev-graph" width="960" height="150" aria-label="Animation timing deviation graph"></canvas>
+    <div class="canvas-head">
+      <span><strong>Visual Motion Strip</strong> — Top: every rAF tick · Bottom: half rAF · Right: alternating cyan/magenta frame-skip indicator</span>
+      <span id="strip-meta">workload: minimal 2D</span>
+    </div>
+    <canvas class="scope" id="motion-strip" width="960" height="66" aria-label="Dual-rate motion strip"></canvas>
+    <canvas id="gl-probe" width="64" height="32" aria-hidden="true"></canvas>
+  </section>
+
+  <section class="card">
+    <h2 class="sec-title">
+      Repro Protocol (iPadOS Chrome)
+      <span class="sec-note" id="hypothesis-status">Watching for first regime lock…</span>
+    </h2>
+    <ol class="checklist">
+      <li><strong>Step 1 (Fresh tab):</strong> Open this URL in a <em>brand-new Chrome tab</em>. Wait 2 seconds and note <strong>Start Hz</strong> (plain vs <strong>Enable COOP/COEP (?coi=1)</strong>).</li>
+      <li><strong>Step 2 (Tab switch):</strong> Switch to another Chrome tab for ~2 seconds, then switch back. Watch the red vertical band and Event Timeline for <code>120 → 60 Hz</code>.</li>
+      <li><strong>Step 3 (Poison without tab switch):</strong> On a fresh 120 Hz load, tap <strong>Poison: CSS @keyframes (1s)</strong> or <strong>Poison: CSS transition</strong> to test whether <code>WKDisplayLinkHandler::updateFrameRate</code> locks the tab to 60 Hz immediately.</li>
+      <li><strong>Step 4 (Copy Report):</strong> Tap <strong>Copy Full Report</strong> below and paste it back for analysis.</li>
+    </ol>
+  </section>
+
+  <section class="card">
+    <h2 class="sec-title">
+      Controlled Experiments
+      <span class="sec-note">Each test records before-Hz, trigger event, after-Hz (1.5s later), and next 16 frame dts.</span>
+    </h2>
+
+    <div style="display:flex;flex-direction:column;gap:8px;">
+      <div class="btn-row">
+        <button type="button" id="btn-spin" aria-pressed="false">Workload: TestUFO 3.3ms CPU Spin (OFF)</button>
+        <button type="button" id="btn-gl" aria-pressed="false">Workload: WebGL2 Clear (OFF)</button>
+        <button type="button" id="btn-coi-on" class="primary">Enable COOP/COEP (?coi=1)</button>
+        <button type="button" id="btn-coi-off" hidden>Disable COOP/COEP</button>
+      </div>
+
+      <div class="btn-row">
+        <button type="button" id="btn-poison-kf" class="poison">Poison 1: CSS @keyframes (1s)</button>
+        <button type="button" id="btn-poison-tr" class="poison">Poison 2: CSS transition (250ms)</button>
+        <button type="button" id="btn-poison-iframe" class="poison">Poison 3: Cross-origin iframe (1s)</button>
+        <button type="button" id="btn-poison-pause" class="poison">Test 4: Pause rAF (2s)</button>
+        <button type="button" id="btn-poison-scroll" class="poison">Test 5: Scroll down &amp; back</button>
+      </div>
+
+      <div class="btn-row">
+        <button type="button" id="btn-rec-reload" class="recover">Recovery A: location.reload()</button>
+        <button type="button" id="btn-rec-nav" class="recover">Recovery B: Same-origin Nav (?n=…)</button>
+        <button type="button" id="btn-rec-fs" class="recover">Recovery C: Toggle Fullscreen</button>
+        <button type="button" id="btn-clear-hist">Clear Session History</button>
+      </div>
+    </div>
+
+    <div class="sandbox-stage" id="sandbox-stage">
+      <span id="sandbox-status">Sandbox idle — zero CSS animations or iframes attached.</span>
+      <div id="anim-box"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 class="sec-title">
+      Lifecycle &amp; Regime Event Timeline
+      <div class="btn-row">
+        <button type="button" id="btn-copy" class="primary">Copy Full Report</button>
+        <button type="button" id="btn-refresh-report">Refresh Text</button>
+        <button type="button" id="btn-download">Download JSON</button>
+      </div>
+    </h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Type</th>
+            <th>Event / Detail</th>
+            <th>Before → After Hz</th>
+            <th>First 8 post-event dts (ms)</th>
+          </tr>
+        </thead>
+        <tbody id="event-tbody"></tbody>
+      </table>
+    </div>
+    <textarea id="report-box" readonly spellcheck="false" aria-label="Full diagnostic report"></textarea>
+  </section>
+
+  <section class="card">
+    <h2 class="sec-title">
+      Prior Loads in This Tab (sessionStorage)
+      <span class="sec-note">Tracks whether reload / navigation / restoration resets 60 Hz → 120 Hz.</span>
+    </h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Time</th>
+            <th>Nav Type</th>
+            <th>COI</th>
+            <th>Start Hz</th>
+            <th>Final Hz</th>
+            <th>Notes</th>
+          </tr>
+        </thead>
+        <tbody id="session-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="scroll-spacer">Scroll area for testing Chrome address-bar collapse / visualViewport resize.</div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const tOrigin = performance.now();
+  const initialVisibility = document.visibilityState;
+  const initialHasFocus = typeof document.hasFocus === 'function' ? document.hasFocus() : null;
+  const inIframe = (() => { try { return window.self !== window.top; } catch { return true; } })();
+  const urlObj = new URL(window.location.href);
+  const wantCoiParam = urlObj.searchParams.get('coi') === '1';
+
+  const navEntry = (() => {
+    try {
+      const entries = performance.getEntriesByType('navigation');
+      if (entries && entries.length) {
+        const n = entries[0];
+        return {
+          type: n.type || 'unknown',
+          redirectCount: n.redirectCount || 0,
+          transferSize: n.transferSize || 0,
+          domInteractiveMs: Math.round(n.domInteractive || 0),
+        };
+      }
+    } catch {}
+    return { type: 'unknown', redirectCount: 0, transferSize: 0, domInteractiveMs: 0 };
+  })();
+
+  // Measure timer quantum immediately (proves crossOriginIsolated sub-ms precision vs WebKit 1ms coarsening)
+  function measureTimerQuantum() {
+    const steps = [];
+    const t0 = performance.now();
+    let prev = t0;
+    while (steps.length < 40 && prev - t0 < 4) {
+      let cur = performance.now();
+      while (cur === prev && cur - t0 < 4) cur = performance.now();
+      const d = cur - prev;
+      prev = cur;
+      if (d > 0) steps.push(d);
+    }
+    if (!steps.length) return 1;
+    steps.sort((a, b) => a - b);
+    const med = steps[steps.length >> 1];
+    const good = steps.filter((d) => d >= 0.4 * med && d <= 1.6 * med);
+    const q = good.length ? Math.min(...good) : steps[0];
+    return Math.round(q * 1000) / 1000;
+  }
+  const timerQuantumMs = measureTimerQuantum();
+
+  // ---- OLS Refresh Rate & Rolling Window Estimator
+  const WINDOW = 60;
+  const rafDts = [];
+  const perfDts = [];
+  let totalFrames = 0;
+  let lastRafTs = 0;
+  let lastPerfTs = 0;
+  let rafId = 0;
+  let rafPaused = false;
+
+  // OLS state (resets on regime shift)
+  let olsAnchor = 0;
+  let olsCycle = 0;
+  let olsPeriod = 0;
+  let olsX = [], olsY = [];
+  let olsHz = 0;
+
+  function resetOls() {
+    olsAnchor = 0;
+    olsCycle = 0;
+    olsPeriod = 0;
+    olsX = [];
+    olsY = [];
+    olsHz = 0;
+  }
+
+  function medianOf(arr) {
+    if (!arr.length) return 0;
+    const s = arr.slice().sort((a, b) => a - b);
+    const m = s.length >> 1;
+    return (s.length & 1) ? s[m] : 0.5 * (s[m - 1] + s[m]);
+  }
+  function pctOf(arr, p) {
+    if (!arr.length) return 0;
+    const s = arr.slice().sort((a, b) => a - b);
+    return s[Math.min(s.length - 1, Math.floor((s.length - 1) * p))];
+  }
+
+  function updateOls(ts, dt) {
+    if (!(dt > 2 && dt < 50)) return;
+    if (!olsPeriod) {
+      if (rafDts.length >= 16) {
+        const recent = rafDts.slice(-16);
+        const med = medianOf(recent);
+        const inliers = recent.filter((x) => Math.abs(x - med) <= Math.max(2.5, med * 0.25));
+        if (inliers.length >= 12) {
+          const mean = inliers.reduce((a, b) => a + b, 0) / inliers.length;
+          if (mean > 3 && mean < 45) {
+            olsPeriod = mean;
+            olsAnchor = ts;
+            olsCycle = 0;
+            olsX = [0];
+            olsY = [0];
+          }
+        }
+      }
+      return;
+    }
+    const step = Math.round((ts - olsAnchor) / olsPeriod) - olsCycle;
+    if (step <= 0 || step > 6) {
+      resetOls();
+      return;
+    }
+    const expected = olsAnchor + (olsCycle + step) * olsPeriod;
+    if (Math.abs(ts - expected) > Math.max(4.0, olsPeriod * 0.45)) {
+      resetOls();
+      return;
+    }
+    olsCycle += step;
+    olsX.push(olsCycle);
+    olsY.push(ts - olsAnchor);
+    if (olsX.length > 360) {
+      olsX.shift();
+      olsY.shift();
+    }
+    if (olsX.length >= 12) {
+      const n = olsX.length;
+      let sx = 0, sy = 0, sxx = 0, sxy = 0;
+      for (let i = 0; i < n; i++) {
+        sx += olsX[i]; sy += olsY[i];
+        sxx += olsX[i] * olsX[i]; sxy += olsX[i] * olsY[i];
+      }
+      const den = n * sxx - sx * sx;
+      if (den > 0) {
+        const slope = (n * sxy - sx * sy) / den;
+        if (slope > 2 && slope < 50) {
+          olsPeriod = slope;
+          olsHz = 1000 / slope;
+        }
+      }
+    }
+  }
+
+  function currentRollingHz() {
+    if (rafDts.length < 6) return 0;
+    const slice = rafDts.slice(-30);
+    const med = medianOf(slice);
+    return med > 0 ? 1000 / med : 0;
+  }
+
+  function classifyRegime(hz) {
+    if (!hz || hz < 5) return { label: 'SYNCING', bucket: 0, cat: 'sync' };
+    if (hz >= 100) return { label: `${Math.round(hz)} Hz`, bucket: 120, cat: '120' };
+    if (hz >= 72) return { label: `${Math.round(hz)} Hz`, bucket: 80, cat: '120' };
+    if (hz >= 52) return { label: `${Math.round(hz)} Hz`, bucket: 60, cat: '60' };
+    return { label: `${Math.round(hz)} Hz`, bucket: Math.round(hz), cat: 'low' };
+  }
+
+  // ---- Graph buffer (stores deviation + event markers)
+  const GRAPH_LEN = 320;
+  const graphSamples = []; // { devMs, dt, cat, marker: null | { kind, label } }
+  let pendingMarker = null;
+
+  // ---- Event Timeline & Post-Event dt Capture
+  const events = [];
+  const pendingCaptures = []; // { ev, wantFrames, rafDts, perfDts, settleAt }
+  let startRegime = null;
+  let currentBucket = 0;
+  let stableBucketCand = 0;
+  let stableBucketCount = 0;
+  let dropCount = 0;
+  let visCount = 0;
+  let resizeCount = 0;
+  let hiddenAt = 0;
+  let lastTriggerLabel = 'initial-load';
+
+  function fmtMs(x) { return Number.isFinite(x) ? x.toFixed(2) : '—'; }
+  function fmtHz(x) { return x > 0 ? x.toFixed(2) : '—'; }
+
+  function recordEvent(kind, label, detail = {}) {
+    const tMs = +(performance.now() - tOrigin).toFixed(1);
+    const beforeHz = +(olsHz || currentRollingHz()).toFixed(2);
+    const ev = {
+      id: events.length + 1,
+      tMs,
+      wallIso: new Date().toISOString().slice(11, 23),
+      kind, // 'sys' | 'vis' | 'resize' | 'focus' | 'exp' | 'regime' | 'drop'
+      label,
+      detail,
+      beforeHz,
+      afterHz: null,
+      postRafDts: [],
+      postPerfDts: [],
+      viewport: `${window.innerWidth}x${window.innerHeight}` + (window.visualViewport ? ` (vv ${Math.round(window.visualViewport.width)}x${Math.round(window.visualViewport.height)} y=${Math.round(window.visualViewport.offsetTop)})` : ''),
+      visibility: document.visibilityState,
+      focused: typeof document.hasFocus === 'function' ? document.hasFocus() : null,
+    };
+    events.push(ev);
+    if (events.length > 80) events.shift();
+    if (kind !== 'regime' && kind !== 'drop') {
+      lastTriggerLabel = `${label} @ ${(tMs / 1000).toFixed(1)}s`;
+      pendingMarker = { kind, label };
+      pendingCaptures.push({
+        ev,
+        wantFrames: 16,
+        settleAt: performance.now() + 1400,
+      });
+    }
+    renderEventTable();
+    return ev;
+  }
+
+  // ---- Session history across reloads in same tab
+  const SESSION_KEY = 'webkit_120hz_repro_sessions_v1';
+  const sessionId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  let sessionList = [];
+  try {
+    sessionList = JSON.parse(sessionStorage.getItem(SESSION_KEY) || '[]');
+    if (!Array.isArray(sessionList)) sessionList = [];
+  } catch { sessionList = []; }
+
+  const thisSession = {
+    id: sessionId,
+    time: new Date().toTimeString().slice(0, 8),
+    navType: navEntry.type,
+    coi: !!window.crossOriginIsolated,
+    startHz: null,
+    finalHz: null,
+    notes: wantCoiParam ? 'coi=1' : 'plain',
+  };
+  sessionList.push(thisSession);
+  if (sessionList.length > 10) sessionList = sessionList.slice(-10);
+  function saveSession() {
+    try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(sessionList)); } catch {}
+    renderSessionTable();
+  }
+
+  // ---- Workloads
+  let spinOn = false;
+  let glOn = false;
+  let glCtx = null;
+  let glRendererStr = 'not-initialized';
+
+  function initWebGLProbe() {
+    if (glCtx) return glCtx;
+    try {
+      const c = document.getElementById('gl-probe');
+      glCtx = c.getContext('webgl2', { powerPreference: 'high-performance', antialias: false });
+      if (glCtx) {
+        const ext = glCtx.getExtension('WEBGL_debug_renderer_info');
+        glRendererStr = ext ? glCtx.getParameter(ext.UNMASKED_RENDERER_WEBGL) : glCtx.getParameter(glCtx.RENDERER);
+      } else {
+        glRendererStr = 'webgl2-null';
+      }
+    } catch (e) {
+      glRendererStr = 'err:' + (e && e.message);
+    }
+    return glCtx;
+  }
+
+  // ---- DOM refs
+  const regimePill = document.getElementById('regime-pill');
+  const regimeText = document.getElementById('regime-text');
+  const kpiHz = document.getElementById('kpi-hz');
+  const kpiHzSub = document.getElementById('kpi-hz-sub');
+  const kpiDt = document.getElementById('kpi-dt');
+  const kpiDtSub = document.getElementById('kpi-dt-sub');
+  const kpiRegime = document.getElementById('kpi-regime');
+  const kpiEvents = document.getElementById('kpi-events');
+  const kpiCoi = document.getElementById('kpi-coi');
+  const kpiNav = document.getElementById('kpi-nav');
+  const hypStatus = document.getElementById('hypothesis-status');
+  const stripMeta = document.getElementById('strip-meta');
+  const sandboxStatus = document.getElementById('sandbox-status');
+  const animBox = document.getElementById('anim-box');
+  const eventTbody = document.getElementById('event-tbody');
+  const sessionTbody = document.getElementById('session-tbody');
+  const reportBox = document.getElementById('report-box');
+  const devCanvas = document.getElementById('dev-graph');
+  const devCtx = devCanvas.getContext('2d');
+  const stripCanvas = document.getElementById('motion-strip');
+  const stripCtx = stripCanvas.getContext('2d');
+
+  // ---- Lifecycle Listeners
+  document.addEventListener('visibilitychange', () => {
+    visCount++;
+    if (document.visibilityState === 'hidden') {
+      hiddenAt = performance.now();
+      saveSession();
+      recordEvent('vis', 'visibility:hidden', {});
+    } else {
+      const dur = hiddenAt ? Math.round(performance.now() - hiddenAt) : 0;
+      hiddenAt = 0;
+      resetOls();
+      recordEvent('vis', `visibility:visible (${dur}ms away)`, { hiddenMs: dur });
+    }
+  });
+
+  window.addEventListener('pageshow', (e) => {
+    recordEvent('sys', `pageshow (persisted=${e.persisted})`, { persisted: e.persisted });
+  });
+  window.addEventListener('pagehide', (e) => {
+    saveSession();
+    recordEvent('sys', `pagehide (persisted=${e.persisted})`, { persisted: e.persisted });
+  });
+  document.addEventListener('freeze', () => recordEvent('sys', 'document:freeze', {}));
+  document.addEventListener('resume', () => {
+    resetOls();
+    recordEvent('sys', 'document:resume', {});
+  });
+  window.addEventListener('focus', () => recordEvent('focus', 'window:focus', {}));
+  window.addEventListener('blur', () => recordEvent('focus', 'window:blur', {}));
+
+  let lastResizeLog = 0;
+  window.addEventListener('resize', () => {
+    resizeCount++;
+    const now = performance.now();
+    if (now - lastResizeLog > 200) {
+      lastResizeLog = now;
+      recordEvent('resize', `window:resize ${window.innerWidth}x${window.innerHeight}`, {});
+    }
+  });
+  if (window.visualViewport) {
+    let lastVvW = Math.round(window.visualViewport.width);
+    let lastVvH = Math.round(window.visualViewport.height);
+    let lastVvLog = 0;
+    window.visualViewport.addEventListener('resize', () => {
+      const w = Math.round(window.visualViewport.width);
+      const h = Math.round(window.visualViewport.height);
+      const now = performance.now();
+      if ((w !== lastVvW || h !== lastVvH) && now - lastVvLog > 200) {
+        lastVvW = w; lastVvH = h; lastVvLog = now;
+        resizeCount++;
+        recordEvent('resize', `visualViewport:resize ${w}x${h}`, { w, h });
+      }
+    });
+  }
+
+  // ---- Render Deviation Graph & Motion Strip
+  let stripXFull = 0;
+  let stripXHalf = 0;
+
+  function drawStrip(frameIdx) {
+    const w = stripCanvas.width, h = stripCanvas.height;
+    stripCtx.fillStyle = '#06080d';
+    stripCtx.fillRect(0, 0, w, h);
+
+    // Mid divider
+    stripCtx.fillStyle = '#1f293d';
+    stripCtx.fillRect(0, h >> 1, w - 84, 1);
+
+    // Top row: moves every rAF tick
+    stripXFull = (stripXFull + 6) % (w - 110);
+    stripCtx.fillStyle = '#22c55e';
+    stripCtx.fillRect(stripXFull, 6, 36, 20);
+    stripCtx.fillStyle = '#98a6be';
+    stripCtx.font = 'bold 12px -apple-system, sans-serif';
+    stripCtx.fillText('1× rAF', 8, 21);
+
+    // Bottom row: moves every 2nd rAF tick
+    if ((frameIdx & 1) === 0) stripXHalf = (stripXHalf + 12) % (w - 110);
+    stripCtx.fillStyle = '#38bdf8';
+    stripCtx.fillRect(stripXHalf, 39, 36, 20);
+    stripCtx.fillStyle = '#98a6be';
+    stripCtx.fillText('½× rAF', 8, 53);
+
+    // Frame-skip alternating indicator (cyan / magenta / black like TestUFO)
+    const phase = frameIdx % 3;
+    const cols = ['#ff00ff', '#00ffff', '#111622'];
+    for (let i = 0; i < 3; i++) {
+      stripCtx.fillStyle = cols[(i + phase) % 3];
+      stripCtx.fillRect(w - 76 + i * 24, 15, 22, 36);
+    }
+    stripCtx.strokeStyle = '#98a6be';
+    stripCtx.strokeRect(w - 77.5, 14.5, 73, 37);
+  }
+
+  function drawDevGraph() {
+    const w = devCanvas.width, h = devCanvas.height;
+    const midY = h * 0.5;
+    const scalePxPerMs = (h * 0.44) / 4.0; // ±4 ms full scale
+
+    devCtx.fillStyle = '#06080d';
+    devCtx.fillRect(0, 0, w, h);
+
+    // Grid lines at ±1, ±2, ±3, ±4 ms
+    devCtx.font = '11px ui-monospace, Menlo, monospace';
+    for (let ms = -3; ms <= 3; ms++) {
+      const y = Math.round(midY - ms * scalePxPerMs) + 0.5;
+      devCtx.strokeStyle = ms === 0 ? 'rgba(148, 163, 184, 0.45)' : 'rgba(56, 189, 248, 0.14)';
+      devCtx.beginPath();
+      devCtx.moveTo(0, y);
+      devCtx.lineTo(w, y);
+      devCtx.stroke();
+      if (ms !== 0) {
+        devCtx.fillStyle = '#64748b';
+        devCtx.fillText((ms > 0 ? '+' : '') + ms + ' ms', 6, y - 2);
+      }
+    }
+
+    const n = graphSamples.length;
+    if (!n) return;
+    const stepX = w / GRAPH_LEN;
+    const xStart = w - n * stepX;
+
+    for (let i = 0; i < n; i++) {
+      const s = graphSamples[i];
+      const x = xStart + i * stepX;
+      if (s.marker) {
+        const col = s.marker.kind === 'vis' ? 'rgba(239, 68, 68, 0.55)'
+          : s.marker.kind === 'resize' ? 'rgba(245, 158, 11, 0.50)'
+          : s.marker.kind === 'exp' ? 'rgba(192, 132, 252, 0.55)'
+          : 'rgba(56, 189, 248, 0.45)';
+        devCtx.fillStyle = col;
+        devCtx.fillRect(x - 1, 0, 3, h);
+      }
+      const clampedDev = Math.max(-4, Math.min(4, s.devMs));
+      const y = midY - clampedDev * scalePxPerMs;
+      devCtx.strokeStyle = Math.abs(s.devMs) > 3.5 ? '#ef4444' : (s.dt < 11 ? '#22c55e' : '#f59e0b');
+      devCtx.beginPath();
+      devCtx.moveTo(x, midY);
+      devCtx.lineTo(x, y);
+      devCtx.stroke();
+    }
+
+    // Bottom overlay label like TestUFO
+    devCtx.fillStyle = '#ef4444';
+    devCtx.font = 'bold 13px -apple-system, sans-serif';
+    const est = olsHz > 0 ? olsHz.toFixed(4) : (currentRollingHz() > 0 ? currentRollingHz().toFixed(2) : '—');
+    devCtx.fillText(`Estimated Refresh Rate: ${est} Hz`, 10, h - 10);
+  }
+
+  // ---- UI Rendering (throttled ~5 Hz)
+  function renderEventTable() {
+    const rows = events.slice(-20).reverse();
+    eventTbody.innerHTML = rows.map((ev) => {
+      const cls = ev.kind === 'vis' ? 'tag-vis'
+        : ev.kind === 'regime' ? 'tag-regime'
+        : ev.kind === 'drop' ? 'tag-drop'
+        : ev.kind === 'exp' ? 'tag-exp'
+        : 'tag-sys';
+      const dts = ev.postRafDts.length ? ev.postRafDts.slice(0, 8).map((x) => x.toFixed(1)).join(', ') : '—';
+      const hzPair = ev.afterHz !== null ? `${ev.beforeHz} → ${ev.afterHz}` : `${ev.beforeHz} → …`;
+      return `<tr>
+        <td>${(ev.tMs / 1000).toFixed(1)}s</td>
+        <td><span class="tag ${cls}">${ev.kind}</span></td>
+        <td>${escapeHtml(ev.label)}</td>
+        <td>${hzPair}</td>
+        <td>${dts}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  function renderSessionTable() {
+    sessionTbody.innerHTML = sessionList.slice().reverse().map((s, idx) => `<tr>
+      <td>${sessionList.length - idx}</td>
+      <td>${escapeHtml(s.time)}</td>
+      <td>${escapeHtml(s.navType)}</td>
+      <td>${s.coi ? 'true' : 'false'}</td>
+      <td>${s.startHz !== null ? s.startHz + ' Hz' : '—'}</td>
+      <td>${s.finalHz !== null ? s.finalHz + ' Hz' : '—'}</td>
+      <td>${escapeHtml(s.notes)}</td>
+    </tr>`).join('');
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function buildReport() {
+    const rollHz = currentRollingHz();
+    const medRaf = medianOf(rafDts);
+    const medPerf = medianOf(perfDts);
+    const p95Raf = pctOf(rafDts, 0.95);
+    const swControlled = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
+    const summary = {
+      url: window.location.href,
+      frame: inIframe ? 'iframe' : 'top-level',
+      ua: navigator.userAgent,
+      dpr: window.devicePixelRatio || 1,
+      screen: `${screen.width}x${screen.height}`,
+      viewport: `${window.innerWidth}x${window.innerHeight}`,
+      visualViewport: window.visualViewport ? `${Math.round(window.visualViewport.width)}x${Math.round(window.visualViewport.height)}` : null,
+      crossOriginIsolated: !!window.crossOriginIsolated,
+      swControlled,
+      timerQuantumMs,
+      nav: navEntry,
+      initialVisibility,
+      initialHasFocus,
+      startRegimeHz: startRegime,
+      currentOlsHz: +(olsHz || 0).toFixed(4),
+      currentRollingHz: +rollHz.toFixed(2),
+      medianRafDtMs: +medRaf.toFixed(3),
+      medianPerfDtMs: +medPerf.toFixed(3),
+      p95RafDtMs: +p95Raf.toFixed(3),
+      totalFrames,
+      dropCount,
+      visCount,
+      resizeCount,
+      workloads: { spinOn, glOn, glRendererStr },
+      last24RafDts: rafDts.slice(-24).map((x) => +x.toFixed(2)),
+      last24PerfDts: perfDts.slice(-24).map((x) => +x.toFixed(2)),
+      events: events.map((e) => ({
+        tSec: +(e.tMs / 1000).toFixed(2),
+        kind: e.kind,
+        label: e.label,
+        beforeHz: e.beforeHz,
+        afterHz: e.afterHz,
+        postRafDts: e.postRafDts.map((x) => +x.toFixed(2)),
+        postPerfDts: e.postPerfDts.map((x) => +x.toFixed(2)),
+        viewport: e.viewport,
+        visibility: e.visibility,
+      })),
+      sessionHistory: sessionList,
+    };
+    return JSON.stringify(summary, null, 2);
+  }
+
+  let lastUiTs = 0;
+  function updateUI(now) {
+    if (now - lastUiTs < 180) return;
+    lastUiTs = now;
+
+    const rollHz = currentRollingHz();
+    const displayHz = olsHz > 0 ? olsHz : rollHz;
+    const reg = classifyRegime(displayHz);
+
+    regimePill.dataset.cat = reg.cat;
+    regimeText.textContent = reg.bucket ? `${reg.label} (${olsHz > 0 ? olsHz.toFixed(2) : rollHz.toFixed(1)})` : 'SYNCING…';
+
+    kpiHz.textContent = olsHz > 0 ? `${olsHz.toFixed(4)} Hz` : (rollHz > 0 ? `~${rollHz.toFixed(1)} Hz` : 'Measuring…');
+    kpiHzSub.textContent = `rolling ${rollHz > 0 ? rollHz.toFixed(1) : '—'} Hz · ${totalFrames} frames`;
+
+    const medR = medianOf(rafDts), medP = medianOf(perfDts), p95 = pctOf(rafDts, 0.95);
+    kpiDt.textContent = medR > 0 ? `${medR.toFixed(2)} ms` : '— ms';
+    kpiDtSub.textContent = `perf ${medP > 0 ? medP.toFixed(2) : '—'} · p95 ${p95 > 0 ? p95.toFixed(1) : '—'} · q=${timerQuantumMs}ms`;
+
+    kpiRegime.textContent = `Start: ${startRegime ? startRegime + ' Hz' : '…'} → Now: ${reg.bucket || '…'} Hz`;
+    kpiEvents.textContent = `${visCount} vis · ${resizeCount} resize · ${dropCount} drops`;
+
+    const swOn = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
+    kpiCoi.textContent = `COI=${window.crossOriginIsolated ? 'TRUE' : 'false'} · ${inIframe ? 'iframe' : 'top'}`;
+    kpiNav.textContent = `nav=${navEntry.type} · SW=${swOn ? 'on' : 'off'} · vis0=${initialVisibility}`;
+
+    if (startRegime && reg.bucket && startRegime >= 100 && reg.bucket <= 65) {
+      hypStatus.textContent = `REPRODUCED: started at ${startRegime} Hz, dropped to ${reg.bucket} Hz after ${lastTriggerLabel}`;
+    } else if (startRegime && startRegime >= 100) {
+      hypStatus.textContent = `Running at ${startRegime} Hz — switch tabs & return (or run Poison 1/2/3) to test 120→60 drop.`;
+    } else if (startRegime && startRegime <= 65) {
+      hypStatus.textContent = `Started at ${startRegime} Hz — try opening in a brand-new tab or tapping Enable COOP/COEP (?coi=1).`;
+    }
+
+    stripMeta.textContent = `workload: 2D${spinOn ? ' + 3.3ms spin' : ''}${glOn ? ' + WebGL2' : ''}`;
+    reportBox.value = buildReport();
+  }
+
+  // ---- Main rAF Loop
+  function tick(rafTs) {
+    rafId = 0;
+    if (rafPaused) return;
+    const perfNow = performance.now();
+    totalFrames++;
+
+    if (lastRafTs > 0) {
+      const rDt = rafTs - lastRafTs;
+      const pDt = perfNow - lastPerfTs;
+      if (rDt > 0 && rDt < 500) {
+        rafDts.push(rDt);
+        perfDts.push(pDt);
+        if (rafDts.length > WINDOW) rafDts.shift();
+        if (perfDts.length > WINDOW) perfDts.shift();
+
+        updateOls(rafTs, rDt);
+
+        const ideal = olsPeriod > 0 ? olsPeriod : (rDt < 11 ? 8.3333 : 16.6667);
+        graphSamples.push({
+          devMs: rDt - ideal,
+          dt: rDt,
+          marker: pendingMarker,
+        });
+        pendingMarker = null;
+        if (graphSamples.length > GRAPH_LEN) graphSamples.shift();
+
+        // Feed pending post-event captures
+        for (let i = pendingCaptures.length - 1; i >= 0; i--) {
+          const cap = pendingCaptures[i];
+          if (cap.ev.postRafDts.length < cap.wantFrames) {
+            cap.ev.postRafDts.push(rDt);
+            cap.ev.postPerfDts.push(pDt);
+          }
+          if (perfNow >= cap.settleAt) {
+            cap.ev.afterHz = +(olsHz || currentRollingHz()).toFixed(2);
+            pendingCaptures.splice(i, 1);
+            renderEventTable();
+          }
+        }
+
+        // Stable regime change detection (18 consecutive frames in new bucket)
+        const roll = currentRollingHz();
+        const reg = classifyRegime(roll);
+        if (reg.bucket > 0) {
+          if (reg.bucket === stableBucketCand) {
+            stableBucketCount++;
+          } else {
+            stableBucketCand = reg.bucket;
+            stableBucketCount = 1;
+          }
+          if (stableBucketCount === 18 && reg.bucket !== currentBucket) {
+            const prev = currentBucket;
+            currentBucket = reg.bucket;
+            if (startRegime === null) {
+              startRegime = currentBucket;
+              thisSession.startHz = startRegime;
+              thisSession.finalHz = currentBucket;
+              saveSession();
+              recordEvent('regime', `initial lock: ${currentBucket} Hz (med=${medianOf(rafDts).toFixed(2)}ms)`, { bucket: currentBucket });
+            } else {
+              const isDrop = currentBucket < prev;
+              if (isDrop) dropCount++;
+              thisSession.finalHz = currentBucket;
+              thisSession.notes = `${wantCoiParam ? 'coi=1' : 'plain'} · ${prev}→${currentBucket} after ${lastTriggerLabel}`;
+              saveSession();
+              recordEvent(isDrop ? 'drop' : 'regime', `REGIME CHANGE: ${prev} Hz → ${currentBucket} Hz (last: ${lastTriggerLabel})`, { prev, next: currentBucket });
+            }
+          }
+        }
+      }
+    }
+    lastRafTs = rafTs;
+    lastPerfTs = perfNow;
+
+    // Lightweight visual motion strip + deviation graph (every 2nd frame for graph so GPU cost stays ~0)
+    drawStrip(totalFrames);
+    if ((totalFrames & 1) === 0) drawDevGraph();
+
+    if (glOn) {
+      const gl = initWebGLProbe();
+      if (gl) {
+        gl.clearColor((totalFrames % 60) / 60, 0.2, 0.4, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+      }
+    }
+
+    if (spinOn) {
+      const spinEnd = performance.now() + 3.3;
+      while (performance.now() < spinEnd) {}
+    }
+
+    updateUI(perfNow);
+    rafId = requestAnimationFrame(tick);
+  }
+
+  // ---- Experiments
+  const btnSpin = document.getElementById('btn-spin');
+  const btnGl = document.getElementById('btn-gl');
+  const btnCoiOn = document.getElementById('btn-coi-on');
+  const btnCoiOff = document.getElementById('btn-coi-off');
+
+  btnSpin.addEventListener('click', () => {
+    spinOn = !spinOn;
+    btnSpin.setAttribute('aria-pressed', String(spinOn));
+    btnSpin.textContent = `Workload: TestUFO 3.3ms CPU Spin (${spinOn ? 'ON' : 'OFF'})`;
+    recordEvent('exp', `toggle CPU spin ${spinOn ? 'ON' : 'OFF'}`, { spinOn });
+  });
+
+  btnGl.addEventListener('click', () => {
+    glOn = !glOn;
+    if (glOn) initWebGLProbe();
+    btnGl.setAttribute('aria-pressed', String(glOn));
+    btnGl.textContent = `Workload: WebGL2 Clear (${glOn ? 'ON' : 'OFF'})`;
+    recordEvent('exp', `toggle WebGL2 clear ${glOn ? 'ON' : 'OFF'} (${glRendererStr})`, { glOn, glRendererStr });
+  });
+
+  // COOP/COEP Service Worker controls (HTTPS GitHub Pages only)
+  async function checkCoiSwSupport() {
+    if (window.crossOriginIsolated) {
+      btnCoiOn.hidden = true;
+      btnCoiOff.hidden = false;
+      return;
+    }
+    if (!window.isSecureContext || !('serviceWorker' in navigator) || inIframe) {
+      btnCoiOn.disabled = true;
+      btnCoiOn.textContent = inIframe ? 'COOP/COEP N/A inside iframe' : 'COOP/COEP requires HTTPS';
+      return;
+    }
+    try {
+      const r = await fetch('./webkit-120hz-coi-sw.js', { method: 'HEAD' });
+      if (!r.ok) {
+        btnCoiOn.disabled = true;
+        btnCoiOn.textContent = 'COOP/COEP SW not hosted here';
+      }
+    } catch {
+      btnCoiOn.disabled = true;
+      btnCoiOn.textContent = 'COOP/COEP SW not hosted here';
+    }
+  }
+  checkCoiSwSupport();
+
+  btnCoiOn.addEventListener('click', async () => {
+    try {
+      sandboxStatus.textContent = 'Registering COOP/COEP Service Worker…';
+      const reg = await navigator.serviceWorker.register('./webkit-120hz-coi-sw.js', { scope: './webkit-120hz-tab-repro.html' });
+      await navigator.serviceWorker.ready;
+      if (reg.waiting) reg.waiting.postMessage('skipWaiting');
+      const next = new URL(window.location.href);
+      next.searchParams.set('coi', '1');
+      next.searchParams.set('n', Date.now().toString(36));
+      recordEvent('exp', 'registering COI SW & navigating to ?coi=1', {});
+      saveSession();
+      window.location.href = next.toString();
+    } catch (err) {
+      sandboxStatus.textContent = `COI SW error: ${err && err.message}`;
+      recordEvent('exp', `COI SW failed: ${err && err.message}`, {});
+    }
+  });
+
+  btnCoiOff.addEventListener('click', async () => {
+    try {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      for (const r of regs) {
+        if (r.scope.includes('webkit-120hz-tab-repro')) await r.unregister();
+      }
+    } catch {}
+    const next = new URL(window.location.href);
+    next.searchParams.delete('coi');
+    next.searchParams.set('n', Date.now().toString(36));
+    saveSession();
+    window.location.href = next.toString();
+  });
+
+  // Poison 1: Dynamic CSS @keyframes translate3d (1s)
+  let dynStyleEl = null;
+  document.getElementById('btn-poison-kf').addEventListener('click', () => {
+    if (!dynStyleEl) {
+      dynStyleEl = document.createElement('style');
+      dynStyleEl.textContent = '@keyframes wkPoisonSlide { 0% { transform: translate3d(0,0,0); } 100% { transform: translate3d(180px,0,0); } }';
+      document.head.appendChild(dynStyleEl);
+    }
+    animBox.style.display = 'block';
+    animBox.style.animation = 'wkPoisonSlide 1s linear 1';
+    sandboxStatus.textContent = 'Running 1s CSS @keyframes translate3d (triggers setWantsHighFrameRate)…';
+    recordEvent('exp', 'POISON 1: CSS @keyframes translate3d (1s)', {});
+    setTimeout(() => {
+      animBox.style.animation = 'none';
+      animBox.style.display = 'none';
+      sandboxStatus.textContent = 'CSS @keyframes finished — check if Hz dropped to 60 permanently.';
+    }, 1050);
+  });
+
+  // Poison 2: Dynamic CSS transition (250ms)
+  document.getElementById('btn-poison-tr').addEventListener('click', () => {
+    animBox.style.display = 'block';
+    animBox.style.transition = 'transform 250ms linear';
+    animBox.style.transform = 'translate3d(0,0,0)';
+    void animBox.offsetWidth;
+    animBox.style.transform = 'translate3d(140px,0,0)';
+    sandboxStatus.textContent = 'Running 250ms CSS transition: transform…';
+    recordEvent('exp', 'POISON 2: CSS transition transform (250ms)', {});
+    setTimeout(() => {
+      animBox.style.transition = 'none';
+      animBox.style.transform = 'none';
+      animBox.style.display = 'none';
+      sandboxStatus.textContent = 'CSS transition finished — check if Hz dropped to 60.';
+    }, 320);
+  });
+
+  // Poison 3: Temporary cross-origin iframe (1s)
+  document.getElementById('btn-poison-iframe').addEventListener('click', () => {
+    const f = document.createElement('iframe');
+    f.src = 'https://example.com/';
+    f.style.cssText = 'width:40px;height:20px;border:0;opacity:0.01;';
+    document.getElementById('sandbox-stage').appendChild(f);
+    sandboxStatus.textContent = 'Injected cross-origin iframe (example.com) for 1s…';
+    recordEvent('exp', 'POISON 3: Cross-origin iframe injected (1s)', {});
+    setTimeout(() => {
+      f.remove();
+      sandboxStatus.textContent = 'Cross-origin iframe removed — check if Hz dropped to 60.';
+    }, 1050);
+  });
+
+  // Test 4: Pause rAF for 2s (pauses CADisplayLink without changing preferredFramesPerSecond)
+  document.getElementById('btn-poison-pause').addEventListener('click', () => {
+    if (rafPaused) return;
+    rafPaused = true;
+    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+    sandboxStatus.textContent = 'Paused rAF for 2s (CADisplayLink paused)…';
+    recordEvent('exp', 'TEST 4: Pause rAF (2s)', {});
+    setTimeout(() => {
+      rafPaused = false;
+      lastRafTs = 0;
+      lastPerfTs = 0;
+      resetOls();
+      sandboxStatus.textContent = 'Resumed rAF — check if 120 Hz survived CADisplayLink pause.';
+      rafId = requestAnimationFrame(tick);
+    }, 2000);
+  });
+
+  // Test 5: Programmatic scroll to test visualViewport / toolbar resize
+  document.getElementById('btn-poison-scroll').addEventListener('click', () => {
+    recordEvent('exp', 'TEST 5: Scroll down 260px & back', {});
+    sandboxStatus.textContent = 'Scrolling down 260px, then returning…';
+    window.scrollTo(0, 260);
+    setTimeout(() => {
+      window.scrollTo(0, 0);
+      sandboxStatus.textContent = 'Scroll round-trip complete.';
+    }, 700);
+  });
+
+  // Recovery A / B / C
+  document.getElementById('btn-rec-reload').addEventListener('click', () => {
+    saveSession();
+    window.location.reload();
+  });
+  document.getElementById('btn-rec-nav').addEventListener('click', () => {
+    saveSession();
+    const next = new URL(window.location.href);
+    next.searchParams.set('n', Date.now().toString(36));
+    window.location.href = next.toString();
+  });
+  document.getElementById('btn-rec-fs').addEventListener('click', async () => {
+    recordEvent('exp', 'RECOVERY C: Toggle Fullscreen', {});
+    try {
+      const el = document.documentElement;
+      if (document.fullscreenElement || document.webkitFullscreenElement) {
+        await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      } else {
+        await (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
+      }
+    } catch (e) {
+      sandboxStatus.textContent = `Fullscreen unavailable: ${e && e.message}`;
+    }
+  });
+  document.getElementById('btn-clear-hist').addEventListener('click', () => {
+    sessionList = [thisSession];
+    saveSession();
+  });
+
+  // Copy & Download report
+  const btnCopy = document.getElementById('btn-copy');
+  btnCopy.addEventListener('click', async () => {
+    const txt = buildReport();
+    reportBox.value = txt;
+    try {
+      await navigator.clipboard.writeText(txt);
+      btnCopy.textContent = 'Copied!';
+      setTimeout(() => { btnCopy.textContent = 'Copy Full Report'; }, 1500);
+    } catch {
+      reportBox.focus();
+      reportBox.select();
+      try { document.execCommand('copy'); btnCopy.textContent = 'Copied!'; } catch { btnCopy.textContent = 'Select text below'; }
+      setTimeout(() => { btnCopy.textContent = 'Copy Full Report'; }, 1800);
+    }
+  });
+  document.getElementById('btn-refresh-report').addEventListener('click', () => {
+    reportBox.value = buildReport();
+  });
+  document.getElementById('btn-download').addEventListener('click', () => {
+    const blob = new Blob([buildReport()], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `webkit-120hz-repro-${Date.now()}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  });
+
+  // Start immediately
+  saveSession();
+  recordEvent('sys', `load (nav=${navEntry.type}, coi=${window.crossOriginIsolated}, q=${timerQuantumMs}ms)`, { nav: navEntry });
+  rafId = requestAnimationFrame(tick);
+
+  // Expose API for automated checks
+  window.__repro120 = {
+    report: () => JSON.parse(buildReport()),
+    events: () => events.slice(),
+  };
+})();
+</script>
+</body>
+</html>
