@@ -210,6 +210,61 @@ ok('keyboard reset keeps the focus and resets', Math.abs(await J()) < 1e-9 && (a
   await p3.evaluate(() => window.__twist.setRigid(false)); const w0 = await words();
   await p3.evaluate(() => window.__twist.setRigid(true)); const w1 = await words();
   ok('the legend follows the checkbox', w0[0] === false && w0[1] === true && w1[0] === true && w1[1] === false, JSON.stringify([w0, w1]));
+
+  // --- one pen for every line: as wide on the torus as on the tile, round the tube as along it, and the cuts'
+  // lines as wide as the print's.
+  // (1) the pen itself, on a blank sheet with the torus's lengths: a stroke round the tube is the same width at
+  // three places where the tube is 3.7, 4.2 and 7.6 long, and a stroke along the tube the same again
+  const pen = await p3.evaluate(() => {
+    const T = window.__twist, { lie, stroke, S } = T.pen, W = 600, H = 1200, h = 0.06;
+    const sheet = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); return g; };
+    const px = (u, v) => [u * W, v * H];
+    const dark = (g) => { const d = g.getImageData(0, 0, W, H).data; return (x, y) => d[4 * (y * W + x)] < 128; };
+    const out = {};
+    for (const t of [0, 0.5]) {
+      T.setRigid(true); T.set(t); T.setJourney(0);
+      const L = lie(0);
+      let g = sheet(); stroke(g, px, L, [0.2, 0.5], [0.8, 0.5], h, '#000'); let at = dark(g);
+      out['round' + t] = [0.3, 0.5, 0.7].map((u) => { const x = Math.round(u * W); let n = 0; for (let y = 0; y < H; y++) if (at(x, y)) n++; return n / H * L.Lv(u, 0.5) / (2 * h); });
+      g = sheet(); stroke(g, px, L, [0.5, 0.2], [0.5, 0.8], h, '#000'); at = dark(g);
+      out['along' + t] = [0.3, 0.5, 0.7].map((v) => { const y = Math.round(v * H), lv = L.Lv(0.5, v); let n = 0; for (let x = 0; x < W; x++) if (at(x, y)) n++; return n / W * S * lv / Math.hypot(S * L.tau, lv) / (2 * h); });
+    }
+    // (2) the widths the lines are given: on the torus the loop's two halves together, and the amber edge's, against a line of the print; on the tile one edge's line against it
+    const { tileLines, DU, HEXW } = T.pen, print = HEXW * S;
+    const of = (lines, colour) => lines.find((l) => l[3] === colour)[2];
+    const torus = tileLines(0.001, 0, 0), tile = tileLines(0.001, 1, 1);
+    out.given = { loopOnTorus: 2 * of(torus, '#0072B2') / print, amberOnTorus: 2 * of(torus, '#E69F00') / print, loopOnTile: of(tile, '#0072B2') / print, amberOnTile: of(tile, '#E69F00') / print };
+    return out;
+  });
+  const near1 = (list, tol) => list.every((x) => Math.abs(x - 1) < tol), show = (list) => list.map((x) => x.toFixed(2)).join(' ');
+  ok('pen: a stroke round the tube is as wide wherever the tube is longer or shorter', near1(pen.round0, 0.1) && near1(pen['round0.5'], 0.1), `${show(pen.round0)} | ${show(pen['round0.5'])} of the width asked`);
+  ok('pen: and a stroke along the tube as wide as that', near1(pen.along0, 0.1) && near1(pen['along0.5'], 0.1), `${show(pen.along0)} | ${show(pen['along0.5'])}`);
+  ok('widths: on the torus the loop\'s line and the amber edge\'s are as wide as the print\'s', near1(Object.values(pen.given), 0.15), JSON.stringify(Object.fromEntries(Object.entries(pen.given).map(([k, v]) => [k, +v.toFixed(2)]))));
+  // (3) the picture itself: the torus from straight above at twist 0. Down the middle runs the loop's line, blue;
+  // up the middle the far side, crossed by a line of the print (green) and by the amber edge, both on a slope of
+  // 45 degrees, which shows them 0.71 as wide. Measured in pixels and compared with each other, not with a scale.
+  const seen = await p3.evaluate(() => {
+    const T = window.__twist; T.setRigid(true); T.set(0); T.setJourney(0); Object.assign(T.view, { az: 0, el: 90, daz: 0, del: 0, zoom: 1.2 }); T.draw();
+    const c = document.getElementById('torus'), k = document.createElement('canvas'); k.width = c.width; k.height = c.height;
+    const g = k.getContext('2d'); g.drawImage(c, 0, 0);
+    const W = c.width, H = c.height, d = g.getImageData(0, 0, W, H).data;
+    const REF = { ground: [240, 249, 247], fill: [155, 208, 200], green: [47, 131, 119], blue: [0, 114, 178], purple: [122, 92, 199], amber: [230, 159, 0] };
+    const hue = (r, gg, b) => { const s = r + gg + b || 1; return [r / s, gg / s, b / s]; }, REFH = Object.entries(REF).map(([n, q]) => [n, hue(...q)]);
+    const what = (x, y) => { const i = 4 * (y * W + x), q = hue(d[i], d[i + 1], d[i + 2]); let best = '', far = 9; for (const [n, r] of REFH) { const e = Math.hypot(q[0] - r[0], q[1] - r[1], q[2] - r[2]); if (e < far) { far = e; best = n; } } return best; };
+    const x0 = W >> 1, y0 = H >> 1;
+    // the loop's line down the middle: its two ends, then its width a quarter and three quarters of the way along
+    let top = -1, end = -1; for (let y = y0; y < H; y++) if (what(x0, y) === 'blue') { if (top < 0) top = y; end = y; }
+    const across = (y) => { let a = x0, b = x0; while (a > 0 && what(a - 1, y) === 'blue') a--; while (b < W - 1 && what(b + 1, y) === 'blue') b++; return b - a + 1; };
+    const blue = [across(Math.round(top + 0.25 * (end - top))), across(Math.round(top + 0.75 * (end - top)))];
+    // up the middle: the first run of green and the first of amber
+    const run = (name) => { let n = 0; for (let y = y0; y >= 0; y--) { if (what(x0, y) === name) n++; else if (n) break; } return n; };
+    Object.assign(T.view, { az: 0, el: 56, daz: 0, del: 0, zoom: 1 }); T.draw();
+    return { blue, green: run('green'), amber: run('amber'), long: end - top };
+  });
+  const bl = (seen.blue[0] + seen.blue[1]) / 2;
+  ok('donut: the loop\'s line is as wide near the hole as on the outside', seen.long > 100 && Math.abs(seen.blue[0] - seen.blue[1]) <= Math.max(2, 0.15 * bl), `${seen.blue.join(' and ')} px, over ${seen.long} px of it`);
+  ok('donut: a line of the print is as wide as the loop\'s line', seen.green > 3 && Math.abs(seen.green / 0.707 / bl - 1) < 0.3, `green ${seen.green} px on a 45 degree slope, so ${(seen.green / 0.707).toFixed(1)}; blue ${bl}`);
+  ok('donut: and so is the amber edge\'s', seen.amber > 3 && Math.abs(seen.amber / 0.707 / bl - 1) < 0.3, `amber ${seen.amber} px on the slope, so ${(seen.amber / 0.707).toFixed(1)}; blue ${bl}`);
   await p3.close();
 }
 

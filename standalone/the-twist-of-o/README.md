@@ -154,14 +154,42 @@ the same one:
   of the loop before the cut, how far the tile's top edge is slid past its bottom edge. On the tile, the last t of
   both edges. (With the first rule this torus showed purple on one side of the loop and blue on the other.)
 
-Both panes now paint the tile's marks from one list of rectangles in the tile's own (u, v) (`tileMarks`), so they
-cannot differ: the amber edges too, which the plane pane used to draw up to a third thicker at large twists. Where
+Both panes now paint the tile's marks from one list in the tile's own (u, v) (then rectangles, `tileMarks`; since
+his twenty-fourth ask lines for the pen, `tileLines`), so they cannot differ: the amber edges too, which the plane pane used to draw up to a third thicker at large twists. Where
 purple meets blue the purple runs one pixel on under the blue, so the join is exact and shows no ground. Two things
 that put a line down the middle of the loop's band are gone with it: the texture no longer wraps (across the loop
 its neighbour is not the torus's neighbour, so a wrapped sample bled the wrong colour in), and the normals at the
 mesh's edges are taken over three points (the one-sided two-point ones shaded the two sides of the loop apart). The
 legend under the sliders has two wordings, one for each setting of the checkbox; until now it described only the
 first.
+
+**One pen for every line** (his twenty-fourth ask: *"Can you double-check the widths on the donut? The blue seems
+considerably wider than the green, whereas on the 2D, they look to be the same width. Check this for consistency."*).
+He was right. Seen from straight above at twist 0, the loop's line measured 46 px across by the hole and 98 px on the
+outside, against about 14 for a line of the print and 21 for the amber edge. Three things had piled up:
+
+- the two halves: a cut's line lies half on each side of the cut, and each half was drawn as wide as a whole line of
+  the print, so that a tile's edges matched the print in the plane; uncut, on the torus, the loop was so twice as
+  wide;
+- the stretch: the torus is two and a half times as long round its top as the flat tile is tall (3.7 times on the
+  outside, 1.4 by the hole). The loop's line was a band of the texture across that direction and was stretched by all
+  of it; a line running the other way, the amber edge or most of the print, was not;
+- and the band was 15 % taller than wide in the texture to begin with (which made it right in the plane).
+
+Now every line is drawn with one pen, `stroke`, which measures on the surface as it is shown at that stage of the
+unfolding (`lie`: how long a step of the tile's (u, v) is round the tube and along it, at each place). So a line is
+as wide on the torus as on the flat tile, by the hole as on the outside, round the tube as along it. That holds for
+the print's own lines too, which used to be up to twice as wide round the tube as along it; the print's shapes
+(the hexagon, the comma) are stretched with the torus as before, only the weight of its lines is not. A cut's line is
+one pen-width while the cut is not made, and its halves grow to a pen-width each as it opens (the loop's during the
+first half of the unfolding, the amber edge's during the second): so a tile's edges are still as wide as the print's
+lines in the plane, and the amber edge is now the same thickness at every twist (it used to thin as it leaned). After
+the change the same view gives 14 px for the loop's line everywhere along it, 14 for a line of the print and 14 for
+the amber edge (those two read off a 45 degree slope and turned upright).
+
+The texture is 1024 by 2048 now: its rows run the long way round the torus, where a line across them was only a few
+rows wide and came out soft. It is drawn afresh while the torus opens (the pen follows the stretch), which with the
+taller texture costs about 5 ms a frame on the Intel's own graphics; a frame of the twist's Play costs 7.
 
 The flat tile is seen as the plane pane shows its outlined tile: from straight above, at the same scale and in the
 same place, at every twist (his fourteenth ask, same board: *"For the rightmost panel, I want to change the pattern
@@ -180,11 +208,13 @@ orientation of donut to the original"*).
 `window.__twist.set(t)`, `.setJourney(j)`, `.twistPlay` and `.foldPlay` (`.play()`, `.stop()`, `.reset()`, `.dir`,
 `.running`) drive it from a console or a check.
 
-**Checks.** `node check.mjs` (71 checks, about a minute; Playwright from the Codex runtime, not a dependency of
+**Checks.** `node check.mjs` (77 checks, about a minute; Playwright from the Codex runtime, not a dependency of
 the repo): the two players (once to the end, the reverse button, back, a pause, the reset, a slider moved by hand, a
 link that opens at an end, the keyboard); a trackpad's swipe over a slider, as wheel events (both ways, up and down
 left to the page, the ends, natural scrolling on and off); the colour of the loop's line read off the plane's tile and off the unrolled
-tile at the same places, at four twists and both settings of the checkbox; the legend following the checkbox; nothing
+tile at the same places, at four twists and both settings of the checkbox; the pen (a stroke is the width asked
+wherever on the torus and whichever way it runs) and the widths on the donut itself, measured in pixels from above
+(the loop's line the same by the hole as outside, and the same as the print's and the amber edge's); the legend following the checkbox; nothing
 wider than the screen at 320 to 1200 px; WebGL. On Sun 29 Nov 2026
 it passed in headless Chrome on the Intel and in Playwright's WebKit 26.5, Safari's engine, on the M5: the Intel has
 no WebKit, so copy `index.html` and `check.mjs` to the M5 and run `BROWSER=webkit node check.mjs` there with the

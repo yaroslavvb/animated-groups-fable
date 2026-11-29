@@ -130,8 +130,8 @@
   // t - GLUE of a turn round the tube. With GLUE = 0 (his ask: the straight cut at twist 0, the plane unchanged) the
   // hexagon print cannot be whole on the torus: across the blue loop it is half a hexagon out.
   const HT = Math.sqrt(3) / 2, T0 = 0.5, GLUE = 0;
-  const HEXW = 0.013;   // the width of the print's lines, likewise
-  const DU = 0.014;   // the width of a tile's edge lines, in the loop's length, in both panes
+  // One pen for every line, the print's and the cuts': its width, in the loop's length (see stroke and tileLines).
+  const DU = 0.014, HEXW = DU;   // DU: a cut's line; HEXW: a line of the print
   const HEX = T0 === 0.5 ? [[1, 1], [-1, 2], [-2, 1], [-1, -1], [1, -2], [2, -1]].map(([a, b]) => [a / 3, b / 3]) : [[0.5, 0.5], [-0.5, 0.5], [-0.5, -0.5], [0.5, -0.5]];
   function hexPath(ctx, to, cu, cv, f) {
     ctx.beginPath();
@@ -174,40 +174,88 @@
       // one comma to a tile: never sheared, only carried
       for (let k = K0; k <= K1; k++) for (let m = M0; m <= M1; m++) fillComma(pc, to, m + 0.5 + t * (k + 0.5), HT * (k + 0.5), COMMA_R, COMMA_R);
     }
-    // One tile, marked exactly as the tile in the other pane is: the same rectangles of the tile's own (u, v)
-    // (tileMarks), here laid in the plane; no dots, no arrowheads.
+    // One tile, marked exactly as the unrolled tile in the other pane is: the same lines (tileLines), drawn with the
+    // same pen (stroke) as that tile has them; no dots, no arrowheads.
     const O = [0, 0], A = [1, 0], B = [t, HT], C = [1 + t, HT];
     const path = (pts) => { pc.beginPath(); pts.forEach((p, i) => { const q = to(p[0], p[1]); if (i) pc.lineTo(q[0], q[1]); else pc.moveTo(q[0], q[1]); }); };
+    const flatLie = lie(1);
     pc.save(); path([O, A, C, B]); pc.closePath(); pc.clip();
-    for (const [u0, u1, v0, v1, col] of tileMarks(1 / sc)) { path([[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(([u, v]) => [u + t * v, HT * v])); pc.closePath(); pc.fillStyle = col; pc.fill(); }
+    for (const [a, b, h, col] of tileLines(1 / sc, 1, 1)) stroke(pc, uv, flatLie, a, b, h, col);
     pc.restore();
   }
 
   // ---- right: the torus and its way to the plane. The texture is the tile in its own (u, v): u round the tube
   // (along the loop), v the long way. Two of them: the tile with its marks, and the bare print for the stacked copies.
-  const RT = 1, rt = 0.46, S = 2 * Math.PI * rt, TS = 1024;   // S: the loop's length in the 3D pane
-  const mk = () => { const c = document.createElement('canvas'); c.width = c.height = TS; return c; };
+  const RT = 1, rt = 0.46, S = 2 * Math.PI * rt;   // S: the loop's length in the 3D pane
+  // The texture: TS across u, TSV along v. Taller than wide: on the torus v is stretched over the long way round, more
+  // than three times u's length on the outside, and a line running round the tube is only a few of its rows wide.
+  const TS = 1024, TSV = 2048;
+  const mk = () => { const c = document.createElement('canvas'); c.width = TS; c.height = TSV; return c; };
   const texA = mk(), texB = mk();
-  function drawPrint(tc) {
-    tc.setTransform(1, 0, 0, 1, 0, 0);
-    const to = (u, v) => [u * TS, v * TS];
-    tc.fillStyle = tone(0); tc.fillRect(0, 0, TS, TS);
-    const fromPlane = (x, y) => [(x - t * y / HT) * TS, (y / HT) * TS];   // a point of row 0 of the plane, in the tile's (u, v)
-    if (rigid) {
-      // the strip of the print, as it lies on the tube whatever the twist
-      honeycomb(tc, (u, v) => fromPlane(u + T0 * v, HT * v), -4, 4, -1, 1, HEXW * TS);
-      for (let m = -3; m <= 3; m++) fillComma(tc, fromPlane, m + 0.5 + T0 / 2, HT / 2, COMMA_R, COMMA_R);
-      return;
-    }
-    honeycomb(tc, to, -1, 1, -1, 1, HEXW * TS);
-    // the comma is rigid in the plane, so in the tile's own (u, v) it leans the other way
-    fillComma(tc, fromPlane, 0.5 + t / 2, HT / 2, COMMA_R, COMMA_R);
+  /** The place round the ring v that is lowest, as u - 1/2 (see buildSurface). */
+  const lowest = (v, open) => (rigid ? T0 * VA - t * v + GLUE * (1 - open) * (v - VA) : -open * t * (v - VA));
+  /**
+   * The lengths of the surface as it is drawn at a stage, for the tile's own (u, v): a step (du, dv) is S (du + tau dv)
+   * round the tube and Lv dv along it, the two at right angles. tau: how far each ring is turned against the next.
+   * Lv: how long the tube is at that place round it: on the torus longer outside the bend than inside, about two and
+   * a half times the tile's height on its top; the tube's own length once it is straight, and so on the flat tile
+   * (unrolling does not stretch). lie(1) is the plane's own measure.
+   */
+  function lie(open) {
+    const Ls = mix(2 * Math.PI * RT, HT * S, open), Th = 2 * Math.PI * (1 - open);
+    return { tau: rigid ? t - GLUE * (1 - open) : open * t, Lv: (u, v) => Ls + Th * rt * Math.sin(2 * Math.PI * (u - 0.5 - lowest(v, open))) };
   }
   /**
-   * The marks on a tile, as rectangles [u0, u1, v0, v1, colour] of its own (u, v), in the order they are painted.
-   * Both panes draw exactly these, so they cannot differ. e: one pixel of the picture, in the loop's length.
-   *   amber   the tile's other edge, u = 0: a half on each side of the cut
-   *   blue    the loop, v = 0: a half on each side of it
+   * The pen. Every line of the page is drawn with it: the print's, and the cuts'. It draws on the surface as it is
+   * seen: the stroke of the straight piece a -> b of the tile's (u, v), h wide to each side as measured on the
+   * surface (L, from lie), filled on a canvas through px. So a line is as wide on the stretched torus as it is on
+   * the flat tile, and as wide running round the tube as along it. (A line stroked in the texture itself came out up
+   * to two and a half times wider across the tube than along it.)
+   */
+  function stroke(ctx, px, L, a, b, h, colour) {
+    const du = b[0] - a[0], dv = b[1] - a[1], n = Math.max(1, Math.ceil(Math.max(Math.abs(du), Math.abs(dv)) / 0.03));
+    const left = [], right = [];
+    for (let i = 0; i <= n; i++) {
+      const u = a[0] + du * i / n, v = a[1] + dv * i / n, lv = L.Lv(u, v);
+      const wx = S * (du + L.tau * dv), wy = lv * dv, l = Math.hypot(wx, wy) || 1, nx = -wy / l, ny = wx / l;   // across the line, in the surface's lengths
+      const ou = h * (nx / S - ny * L.tau / lv), ov = h * ny / lv;                                                // and in (u, v)
+      left.push(px(u + ou, v + ov)); right.push(px(u - ou, v - ov));
+    }
+    ctx.beginPath(); left.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])));
+    for (let i = n; i >= 0; i--) ctx.lineTo(right[i][0], right[i][1]);
+    ctx.closePath(); ctx.fillStyle = colour; ctx.fill();
+  }
+  /** The pen set down at p: a dot, round on the surface, of radius h (the joint of two strokes). */
+  function dot(ctx, px, L, p, h, colour) {
+    const lv = L.Lv(p[0], p[1]);
+    ctx.beginPath();
+    for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, x = h * Math.cos(a), y = h * Math.sin(a), q = px(p[0] + x / S - y * L.tau / lv, p[1] + y / lv); if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); }
+    ctx.closePath(); ctx.fillStyle = colour; ctx.fill();
+  }
+  function drawPrint(tc, L) {
+    tc.setTransform(1, 0, 0, 1, 0, 0);
+    const px = (u, v) => [u * TS, v * TSV];
+    tc.fillStyle = tone(0); tc.fillRect(0, 0, TS, TSV);
+    const fromPlane = (x, y) => [x - t * y / HT, y / HT];              // a point of row 0 of the plane, in the tile's (u, v)
+    // a cell's corners in the tile's (u, v): of the strip of the print, as it lies on the tube whatever the twist; or of the tile's own cell
+    const corner = rigid ? (a, b) => fromPlane(a + T0 * b, HT * b) : (a, b) => [a, b];
+    const m0 = rigid ? -4 : -1, m1 = rigid ? 4 : 1, hw = HEXW * S / 2;
+    for (let k = -1; k <= 1; k++) for (let m = m0; m <= m1; m++) {
+      const cell = (f) => HEX.map(([a, b]) => corner(m + 0.5 + f * a, k + 0.5 + f * b)), inner = cell(0.7), outer = cell(1);
+      tc.beginPath(); inner.forEach((p, i) => { const q = px(p[0], p[1]); if (i) tc.lineTo(q[0], q[1]); else tc.moveTo(q[0], q[1]); }); tc.closePath(); tc.fillStyle = tone(3); tc.fill();
+      outer.forEach((p, i) => { stroke(tc, px, L, p, outer[(i + 1) % outer.length], hw, EDGE); dot(tc, px, L, p, hw, EDGE); });
+    }
+    // the comma is rigid in the plane, so with the print leaning it leans the other way in the tile's own (u, v)
+    const commaPx = (x, y) => { const p = fromPlane(x, y); return px(p[0], p[1]); };
+    if (rigid) for (let m = -3; m <= 3; m++) fillComma(tc, commaPx, m + 0.5 + T0 / 2, HT / 2, COMMA_R, COMMA_R);
+    else fillComma(tc, commaPx, 0.5 + t / 2, HT / 2, COMMA_R, COMMA_R);
+  }
+  /**
+   * The lines marked on a tile, in the order they are painted: [a, b, half-width, colour], a and b in the tile's own
+   * (u, v), the half-width as the pen takes it (stroke). Both panes draw exactly these, the plane pane as the flat
+   * tile has them (open 1, flat 1), so the two cannot differ. e: one pixel of the picture, in the loop's length.
+   *   amber   the tile's other edge, u = 0
+   *   blue    the loop, v = 0
    *   purple  the twist. Not a line of its own: a stretch of the loop, t of it, is purple in place of blue; at twist
    *           0 the loop is all blue, at 1 all purple. Which stretch it is depends on the torus that is drawn, since
    *           the two sides of the loop must show the same one:
@@ -217,21 +265,29 @@
    *           - the print leaning with the lattice (the torus of twist t: across the loop the same place has the same
    *             u, and the amber cut closes up): the last t of the loop before the cut, which is how far the tile's
    *             top edge is slid past its bottom edge. On the tile, the last t of both edges.
+   * Widths. A cut's line lies half on each side of the cut. While the cut is not made the two halves are one line,
+   * and that line is as wide as a line of the print (DU against HEXW). Once it is made each edge is outlined with a
+   * line of that full width, so the halves grow as the cut opens: the loop's with open, the amber edge's with flat.
+   * (Before, the halves were full width already on the torus: a loop twice the print's lines, and stretched on top.)
+   * Each line runs on past the tile's corners and is cut off by the tile; along the loop the colours repeat every
+   * whole turn, so that what the pen leaves beside a corner has the colour of the place it is beside.
    * Where purple meets blue, the purple runs a pixel on under the blue, which is painted last: no ground shows
    * between them, and the blue's own end, which is the join, is exactly where it should be on both sides of the loop.
    */
-  function tileMarks(e) {
-    const du = DU, dv = DU / HT, m = [[0, du, 0, 1, AMBER], [1 - du, 1, 0, 1, AMBER]];
-    const side = (v0, v1, p0, p1) => {   // one side of the loop: purple from p0 to p1, blue the rest
-      if (t > 0) m.push([p0 > 0 ? p0 - e : 0, p1 < 1 ? p1 + e : 1, v0, v1, PURPLE]);
-      if (t < 1) { if (p0 > 0) m.push([0, p0, v0, v1, BLUE]); if (p1 < 1) m.push([p1, 1, v0, v1, BLUE]); }
+  function tileLines(e, open, flat) {
+    const out = [], M = 0.08, ha = DU * S / 2 * (1 + flat), hb = DU * S / 2 * (1 + open), over = t < 1 ? e : 0;
+    out.push([[0, -M], [0, 1 + M], ha, AMBER], [[1, -M], [1, 1 + M], ha, AMBER]);
+    const side = (v, p0, p1) => {   // one of the loop's two lines: purple from p0 to p1 and every whole turn from there, blue between
+      if (t > 0) for (let k = -1; k <= 1; k++) out.push([[Math.max(-M, p0 + k - over), v], [Math.min(1 + M, p1 + k + over), v], hb, PURPLE]);
+      if (t < 1) for (let k = -1; k <= 1; k++) out.push([[Math.max(-M, p1 + k), v], [Math.min(1 + M, p0 + k + 1), v], hb, BLUE]);
     };
-    if (rigid) side(0, dv, 0, t); else side(0, dv, 1 - t, 1);
-    side(1 - dv, 1, 1 - t, 1);
-    return m;
+    if (rigid) side(0, 0, t); else side(0, 1 - t, 1);
+    side(1, 1 - t, 1);
+    return out.filter(([a, b]) => b[0] > a[0] || b[1] > a[1]);
   }
-  function drawMarks(tc) {
-    for (const [u0, u1, v0, v1, col] of tileMarks(1 / TS)) { tc.fillStyle = col; tc.fillRect(u0 * TS, v0 * TS, (u1 - u0) * TS, (v1 - v0) * TS); }
+  function drawMarks(tc, L, open, flat) {
+    const px = (u, v) => [u * TS, v * TSV];
+    for (const [a, b, h, col] of tileLines(1 / TS, open, flat)) stroke(tc, px, L, a, b, h, col);
   }
 
   // The surface at a stage of the journey. One point never moves: the lowest point of the ring a quarter of the way
@@ -251,7 +307,7 @@
   const stencil = (k, K) => (k === 0 ? [0, 1, 2, -3, 4, -1] : k === K ? [K - 2, K - 1, K, 1, -4, 3] : [k - 1, k, k + 1, -1, 0, 1]);
   const EDGE_U = Array.from({ length: NU + 1 }, (_, i) => stencil(i, NU)), EDGE_V = Array.from({ length: NV + 1 }, (_, j) => stencil(j, NV));
   function buildSurface(open, flat) {
-    const te = open * t, Ls = mix(2 * Math.PI * RT, HT * S, open), Th = 2 * Math.PI * (1 - open), Psi = 2 * Math.PI * (1 - flat);
+    const Ls = mix(2 * Math.PI * RT, HT * S, open), Th = 2 * Math.PI * (1 - open), Psi = 2 * Math.PI * (1 - flat);
     let o = 0;
     for (let j = 0; j <= NV; j++) {
       const v = j / NV, d = (v - VA) * Ls, ph = Th * (v - VA);
@@ -262,7 +318,7 @@
       // twist only says where the amber cut (u = 0) runs: t - GLUE of a turn round the tube on its way round the
       // torus. Straightened, the tube lets go of GLUE (nothing for GLUE = 0), and the same line of the plane is its
       // lowest line at every twist.
-      const a0 = rigid ? T0 * VA - t * v + GLUE * (1 - open) * (v - VA) : -te * (v - VA);
+      const a0 = lowest(v, open);
       for (let i = 0; i <= NU; i++) {
         const rel = i / NU - 0.5 - a0, al = Psi * rel, k = S * rel * sinc(al / 2);
         const cx = k * Math.cos(al / 2), cz = -rt + k * Math.sin(al / 2);   // up from the lowest point, round the tube's middle
@@ -328,10 +384,18 @@
     glTexA = mkTex(); glTexB = mkTex();
     gl.enable(gl.DEPTH_TEST); gl.clearColor(1, 1, 1, 1);
   }
-  function uploadTextures() {
-    if (!gl) return;
-    drawPrint(texB.getContext('2d')); const a = texA.getContext('2d'); a.drawImage(texB, 0, 0); drawMarks(a);
-    for (const [x, c] of [[glTexA, texA], [glTexB, texB]]) { gl.bindTexture(gl.TEXTURE_2D, x); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D); }
+  // The textures are drawn afresh when what they show has changed: the print with the twist, the checkbox and the
+  // torus's opening (the pen follows the surface's stretch); the marks with those and with the unrolling (the edges'
+  // lines grow). The bare print goes to the card only if copies are stacked.
+  let printKey = '', marksKey = '';
+  const upload = (x, c) => { gl.bindTexture(gl.TEXTURE_2D, x); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D); };
+  function refreshTextures(open, flat) {
+    const pk = [t, rigid, open].join(' '), mk = pk + ' ' + flat;
+    if (mk === marksKey) return;
+    const L = lie(open);
+    if (pk !== printKey) { drawPrint(texB.getContext('2d'), L); printKey = pk; if (JMAX > 1) upload(glTexB, texB); }
+    const a = texA.getContext('2d'); a.setTransform(1, 0, 0, 1, 0, 0); a.drawImage(texB, 0, 0); drawMarks(a, L, open, flat);
+    upload(glTexA, texA); marksKey = mk;
   }
   const clamp01 = (x) => Math.max(0, Math.min(1, x)), ease = (x) => { x = clamp01(x); return x * x * (3 - 2 * x); };
   // the reset button shows only while the view is not the one the page opens with
@@ -345,6 +409,7 @@
     if (torus.width !== w || torus.height !== h) { torus.width = w; torus.height = h; }
     gl.viewport(0, 0, w, h); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const open = ease(jn / 0.5), flat = ease((jn - 0.5) / 0.5), stack = clamp01(jn - 1);
+    refreshTextures(open, flat);
     buildSurface(open, flat);
     gl.bindBuffer(gl.ARRAY_BUFFER, bufP); gl.bufferData(gl.ARRAY_BUFFER, pos, gl.DYNAMIC_DRAW);
     gl.bindBuffer(gl.ARRAY_BUFFER, bufN); gl.bufferData(gl.ARRAY_BUFFER, nor, gl.DYNAMIC_DRAW);
@@ -420,7 +485,7 @@
     t = Math.max(0, Math.min(1, v));
     if (!fromSlider) slider.value = String(t);
     out.textContent = t.toFixed(2);
-    drawPlane(); uploadTextures(); drawTorus(); say(); twistPlay.show();
+    drawPlane(); drawTorus(); say(); twistPlay.show();
   }
   function setJourney(v, fromSlider) {
     jn = Math.max(0, Math.min(JMAX, v)); if (jn < JMAX) { view.daz = 0; view.del = 0; }
@@ -502,12 +567,12 @@
   scrub(jslider.closest('.ctl'), jslider, JMAX, () => jn, (v) => setJourney(v), foldPlay.stop);
   const rigidBox = document.getElementById('rigid');
   const mainEl = document.querySelector('main');
-  function setRigid(on) { rigid = !!on; rigidBox.checked = rigid; mainEl.classList.toggle('leaning', !rigid); drawPlane(); uploadTextures(); drawTorus(); say(); }
+  function setRigid(on) { rigid = !!on; rigidBox.checked = rigid; mainEl.classList.toggle('leaning', !rigid); drawPlane(); drawTorus(); say(); }
   rigidBox.addEventListener('change', () => setRigid(rigidBox.checked));
   const fromHash = (k) => { const m = new RegExp('(?:^|[#&])' + k + '=(-?[\\d.]+)').exec(location.hash); return m && isFinite(+m[1]) ? +m[1] : null; };
   window.addEventListener('hashchange', () => { const v = fromHash('t'), j = fromHash('j'), r = fromHash('r') !== 0; if (r !== rigid) setRigid(r); if (j != null && Math.abs(j - jn) > 1e-6) setJourney(j); if (v != null && Math.abs(v - t) > 1e-6) set(v); });
   new ResizeObserver(() => { drawPlane(); drawTorus(); }).observe(plane);
-  window.__twist = { set, setJourney, setRigid, get t() { return t; }, get j() { return jn; }, view, draw: drawTorus, play, stop, twistPlay, foldPlay };
+  window.__twist = { pen: { lie, stroke, tileLines, S, HT, DU, HEXW }, set, setJourney, setRigid, get t() { return t; }, get j() { return jn; }, view, draw: drawTorus, play, stop, twistPlay, foldPlay };
   jn = Math.max(0, Math.min(JMAX, fromHash('j') ?? 0)); jslider.value = String(jn); setJourney(jn);
   rigid = fromHash('r') !== 0; rigidBox.checked = rigid; mainEl.classList.toggle('leaning', !rigid);
   set(fromHash('t') ?? 0);
