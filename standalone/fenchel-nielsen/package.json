@@ -1,0 +1,9 @@
+{
+  "name": "fenchel-nielsen",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "build": "cd ../classification-of-surfaces && node build.mjs --template ../fenchel-nielsen/src/page.template.html --entry ../fenchel-nielsen/src/page.js --css ../fenchel-nielsen/src/page.css --out ../fenchel-nielsen/site/index.html && cp ../fenchel-nielsen/site/index.html ../../docs/fenchel-nielsen-cut.html"
+  }
+}

@@ -1,0 +1,310 @@
+// tree.js — a sphere with cone points as a tree of pairs of pants, and its pattern as a tiling by their hexagons.
+//
+// THE STATE (plain data, the whole shape):
+//   orders  [p0, p1, ...]            the cone points: feature f has order orders[f]
+//   pants   [[e, e, e], ...]         each end { f } (a cone point) or { c } (a cut), counter-clockwise round the hexagon
+//   cuts    { id: { len, tw, vis } } a cut's length, its twist in turns, and vis = 0 (hidden: a coordinate the page
+//                                    holds still) or 1, 2, 3 ... (cut by the person, in that order)
+//   root, view                       the pair of pants whose standard position the motion `view` carries into the picture
+//
+// Every cut, hidden or not, is a Fenchel-Nielsen coordinate pair; the hidden ones complete the visible ones to a full
+// set, so that moving one slider says what stays put.
+//
+//   defaultState(orders)             the double of the polygon with those corner angles that has an inscribed circle
+//   geometry(state) -> geo           hexagons, neighbours of every tile, where each pair of pants stands
+//   tilesWithin(geo, zmax)           the hexagon tiles whose centre is within acosh(zmax) of the picture's centre
+//   pieces(state)                    what the visible cuts part the surface into
+//
+// A TILE is { y, par, M }: the hexagon of pants y (par 0) or its mirror image (par 1), carried by the motion M
+// (orientation-reversing when par is 1) from the standard position of pants y.
+
+import { I3, mul, mulAll, apply, inv, tx, rot, ROT_PI, toDisc, mdot, unitPt, toOrigin, dist, ORIGIN, matDiff, tidy } from './hyp.js';
+import { hexagon, glue, exists } from './pants.js';
+
+export const TW_HALF = 0.5;
+const FLIP_X = [-1, 0, 0, 0, 1, 0, 0, 0, 1], FLIP_Y = [1, 0, 0, 0, -1, 0, 0, 0, 1];
+export const LEN_MIN = 0.35, LEN_MAX = 7.5;
+export const wrapTw = (t) => { let r = t - Math.round(t); if (r <= -0.5 + 1e-12) r += 1; return Math.abs(r) < 1e-13 ? 0 : r; };
+
+export const isHyperbolic = (orders) => orders.length >= 3 && orders.reduce((s, p) => s + 1 - 1 / p, 0) > 2 + 1e-12;
+export const areaOf = (orders) => 2 * Math.PI * (orders.reduce((s, p) => s + 1 - 1 / p, 0) - 2);
+
+/** The inradius and the corners' directions of the polygon with angles pi / p_i that has an inscribed circle. */
+export function tangential(orders) {
+  const al = orders.map((p) => Math.PI / (2 * p));
+  const sum = (r) => al.reduce((s, a) => s + Math.asin(Math.min(1, Math.cos(a) / Math.cosh(r))), 0);
+  let lo = 0, hi = 30;                         // sum decreases from (n pi - sum of the angles) / 2 > pi to 0
+  for (let it = 0; it < 200; it++) { const mid = (lo + hi) / 2; if (sum(mid) > Math.PI) lo = mid; else hi = mid; }
+  const r = (lo + hi) / 2, phi = al.map((a) => Math.asin(Math.min(1, Math.cos(a) / Math.cosh(r))));
+  const theta = [0];
+  for (let i = 1; i < orders.length; i++) theta.push(theta[i - 1] + phi[i - 1] + phi[i]);
+  // side i joins corners i and i + 1 and touches the circle at theta_i + phi_i
+  const touch = theta.map((t, i) => t + phi[i]);
+  const gap = (i, j) => { const c = Math.sinh(r) ** 2 - Math.cosh(r) ** 2 * Math.cos(touch[i] - touch[j]); return Math.acosh(Math.max(1, c)); };
+  return { r, phi, theta, touch, gap };
+}
+
+export function defaultState(orders) {
+  const n = orders.length;
+  if (!isHyperbolic(orders)) throw new Error('defaultState: not a hyperbolic sphere with cone points');
+  const st = { orders: orders.slice(), pants: [], cuts: {}, root: 0, view: I3.slice(), nextCut: 1, born: 0 };
+  if (n === 3) st.pants.push([{ f: 0 }, { f: 1 }, { f: 2 }]);
+  else {
+    const T = tangential(orders);
+    for (let j = 1; j <= n - 3; j++) st.cuts[j] = { len: 2 * T.gap(j, n - 1), tw: 0, vis: 0 };
+    st.nextCut = n - 2;
+    st.pants.push([{ f: 0 }, { f: 1 }, { c: 1 }]);
+    for (let j = 1; j <= n - 4; j++) st.pants.push([{ c: j }, { f: j + 1 }, { c: j + 1 }]);
+    st.pants.push([{ c: n - 3 }, { f: n - 2 }, { f: n - 1 }]);
+  }
+  centreView(st);
+  return st;
+}
+
+/** Put the middle of the cone points at the picture's centre (the pattern itself is not changed by a view). */
+export function centreView(st) {
+  st.view = I3.slice();
+  const geo = geometry(st);
+  const c = [0, 0, 0];
+  for (let f = 0; f < st.orders.length; f++) { const p = conePoint(geo, f); c[0] += p[0]; c[1] += p[1]; c[2] += p[2]; }
+  st.view = toOrigin(unitPt(c));
+  return st;
+}
+
+export const cloneState = (st) => ({ orders: st.orders.slice(), pants: st.pants.map((p) => p.map((e) => ({ ...e }))), cuts: Object.fromEntries(Object.entries(st.cuts).map(([k, v]) => [k, { ...v }])), root: st.root, view: st.view.slice(), nextCut: st.nextCut, born: st.born });
+
+// ---------------------------------------------------------------------------------------------------------------
+export const endSpec = (st, e) => (e.f !== undefined ? { cone: st.orders[e.f] } : { cuff: st.cuts[e.c].len });
+
+/** Where each cut and each cone point sits in the tree: sides[c] = [{ y, i }, { y, i }], home[f] = { y, i }. */
+export function incidence(st) {
+  const sides = {}, home = [];
+  st.pants.forEach((p, y) => p.forEach((e, i) => {
+    if (e.f !== undefined) home[e.f] = { y, i };
+    else (sides[e.c] = sides[e.c] || []).push({ y, i });
+  }));
+  return { sides, home };
+}
+
+export function checkState(st) {
+  const { sides, home } = incidence(st);
+  for (let f = 0; f < st.orders.length; f++) if (!home[f]) return `cone point ${f} is on no pair of pants`;
+  for (const c of Object.keys(st.cuts)) if (!sides[c] || sides[c].length !== 2) return `cut ${c} has ${sides[c] ? sides[c].length : 0} sides`;
+  for (const c of Object.keys(sides)) if (!st.cuts[c]) return `an end names the unknown cut ${c}`;
+  if (st.pants.length !== Math.max(1, st.orders.length - 2)) return `${st.pants.length} pairs of pants for ${st.orders.length} cone points`;
+  for (const p of st.pants) if (!exists(p.map((e) => endSpec(st, e)))) return 'a pair of pants that does not exist';
+  // connected
+  const seen = new Set([0]), todo = [0];
+  while (todo.length) { const y = todo.pop(); for (const e of st.pants[y]) if (e.c !== undefined) for (const s of sides[e.c]) if (!seen.has(s.y)) { seen.add(s.y); todo.push(s.y); } }
+  if (seen.size !== st.pants.length) return 'the tree is not connected';
+  return null;
+}
+
+/**
+ * Everything the pictures need of a state. cross(c) says which cuts a walk over tiles may cross (default: all).
+ *   hex[y], M[y] (where pants y stands), nb[y][par] = [{ M, y, par, via }] the tiles next to a tile of pants y
+ *   (multiply the tile's motion by M on the right); via = { seam } or { cut }.
+ */
+export function geometry(st) {
+  const { sides, home } = incidence(st);
+  const hex = st.pants.map((p) => hexagon(p.map((e) => endSpec(st, e))));
+  const nb = st.pants.map(() => [[], []]);
+  const glueOf = {};
+  for (let y = 0; y < st.pants.length; y++) {
+    const H = hex[y];
+    for (let k = 0; k < 3; k++) { nb[y][0].push({ M: H.refl[k], y, par: 1, via: { seam: k } }); nb[y][1].push({ M: H.refl[k], y, par: 0, via: { seam: k } }); }
+    for (let i = 0; i < 3; i++) {
+      const e = st.pants[y][i];
+      if (e.c === undefined) continue;
+      const cut = st.cuts[e.c], L = cut.len, o = sides[e.c][0].y === y && sides[e.c][0].i === i ? sides[e.c][1] : sides[e.c][0];
+      // Everything is written in the cuff's own coordinate (K_i: 0 at this hexagon's in-foot, running along its side):
+      // this hexagon's side is [0, L/2], its mirror image's [-L/2, 0]; the hexagons across the cuff have their in-feet at
+      // s + m L and run the other way. Each neighbour is K_i * (a slide and a flip) * K_j^-1: no product of large
+      // motions that must cancel, so the tables stay exact to rounding however long the cut is.
+      const HB = hex[o.y], s = L / 2 + cut.tw * L, Ki = H.end[i].K, Kji = inv(HB.end[o.i].K), eps = 1e-9 * L;
+      glueOf[y + ':' + i] = mulAll(Ki, tx(s), ROT_PI, Kji);
+      for (let m = -2; m <= 2; m++) {
+        const u = s + m * L;
+        const cands = [{ D: ROT_PI, par: 0, lo: u - L / 2, hi: u }, { D: FLIP_Y, par: 1, lo: u, hi: u + L / 2 }];
+        for (const cd of cands) {
+          if (Math.min(cd.hi, L / 2) - Math.max(cd.lo, 0) > eps) nb[y][0].push({ M: mulAll(Ki, tx(u), cd.D, Kji), y: o.y, par: cd.par, via: { cut: e.c } });
+          if (Math.min(cd.hi, 0) - Math.max(cd.lo, -L / 2) > eps) nb[y][1].push({ M: mulAll(Ki, tx(-u), FLIP_X, cd.D, Kji), y: o.y, par: cd.par, via: { cut: e.c } });
+        }
+      }
+    }
+  }
+  // where each pair of pants stands
+  const M = new Array(st.pants.length).fill(null);
+  M[st.root] = st.view.slice();
+  const todo = [st.root];
+  while (todo.length) {
+    const y = todo.shift();
+    for (let i = 0; i < 3; i++) {
+      const e = st.pants[y][i];
+      if (e.c === undefined) continue;
+      const o = sides[e.c][0].y === y && sides[e.c][0].i === i ? sides[e.c][1] : sides[e.c][0];
+      if (M[o.y]) continue;
+      M[o.y] = mul(M[y], glueOf[y + ':' + i]);
+      todo.push(o.y);
+    }
+  }
+  return { st, hex, nb, M, sides, home, glueOf };
+}
+
+/** The cone point f where the standing pants put it (one of its copies). */
+export const conePoint = (geo, f) => { const h = geo.home[f]; return apply(geo.M[h.y], geo.hex[h.y].end[h.i].P); };
+
+// ---------------------------------------------------------------------------------------------------------------
+// a set of tiles, looked up by where their centre lies in the disc
+
+export class TileSet {
+  constructor() { this.map = new Map(); this.n = 0; }
+  static key(ix, iy, tag) { return ((ix + 2097152) * 4194304 + (iy + 2097152)) * 64 + tag; }
+  /** true if the tile was new (and is now remembered). */
+  add(y, par, c) {
+    const k = 1 / (1 + c[2]), x = c[0] * k, w = c[1] * k, Q = 262144, ix = Math.floor(x * Q), iy = Math.floor(w * Q), tag = y * 2 + par;
+    const tol = 1e-10 + 1e-6 * (1 - x * x - w * w);
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      const cell = this.map.get(TileSet.key(ix + dx, iy + dy, tag));
+      if (!cell) continue;
+      for (let q = 0; q < cell.length; q += 2) if (Math.abs(cell[q] - x) < tol && Math.abs(cell[q + 1] - w) < tol) return false;
+    }
+    const key = TileSet.key(ix, iy, tag), cell = this.map.get(key);
+    if (cell) cell.push(x, w); else this.map.set(key, [x, w]);
+    this.n++;
+    return true;
+  }
+}
+
+/**
+ * The tiles whose centre has height at most zmax (cosh of its distance from the picture's centre), walking from the
+ * tile `from` (default: the standing root). `cross` (optional) says which cuts the walk may cross.
+ */
+export function tilesWithin(geo, zmax, { from = null, cross = null, max = 60000 } = {}) {
+  const start = from || { y: geo.st.root, par: 0, M: geo.M[geo.st.root] };
+  const seen = new TileSet(), out = [start];
+  seen.add(start.y, start.par, apply(start.M, geo.hex[start.y].centre));
+  for (let q = 0; q < out.length && out.length < max; q++) {
+    const t = out[q], list = geo.nb[t.y][t.par];
+    for (let k = 0; k < list.length; k++) {
+      const r = list[k];
+      if (cross && r.via.cut !== undefined && !cross(r.via.cut)) continue;
+      const Mn = mul(t.M, r.M), c0 = geo.hex[r.y].centre;
+      const cz = Mn[6] * c0[0] + Mn[7] * c0[1] + Mn[8] * c0[2];
+      if (cz > zmax) continue;
+      const c = [Mn[0] * c0[0] + Mn[1] * c0[1] + Mn[2] * c0[2], Mn[3] * c0[0] + Mn[4] * c0[1] + Mn[5] * c0[2], cz];
+      if (!seen.add(r.y, r.par, c)) continue;
+      out.push({ y: r.y, par: r.par, M: Mn });
+    }
+  }
+  return out;
+}
+
+/** The motion of even parity that stands for a tile at one of its ends: the tile's own, or its mirror image in a seam at that end. */
+export const evenAt = (geo, t, i) => (t.par === 0 ? t.M : mul(t.M, geo.hex[t.y].refl[(i + 1) % 3]));
+
+/** The tile that holds the point x (walking from `from`); null if none is found within `max` tiles. accept(tile): of the tiles that hold x (on a border there are several), take one that passes. A pair of pants squeezed onto a segment holds no point but those of its segment; it is looked at only with flatOk. */
+export function locate(geo, x, from = null, max = 4000, accept = null, tol = 1e-9, flatOk = false) {
+  const start = from || { y: geo.st.root, par: 0, M: geo.M[geo.st.root] };
+  const seen = new TileSet();
+  const heap = [], push = (t) => { t.d = -mdot(apply(t.M, geo.hex[t.y].centre), x); let i = heap.length; heap.push(t); while (i > 0) { const p = (i - 1) >> 1; if (heap[p].d <= heap[i].d) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { let m = i; const l = 2 * i + 1, r = l + 1; if (l < heap.length && heap[l].d < heap[m].d) m = l; if (r < heap.length && heap[r].d < heap[m].d) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+  seen.add(start.y, start.par, apply(start.M, geo.hex[start.y].centre));
+  push(start);
+  let count = 0;
+  while (heap.length && count++ < max) {
+    const t = pop(), H = geo.hex[t.y];
+    if (flatOk || !H.flat) {
+      const loc = apply(inv(t.M), x);
+      let inside = true;
+      for (const s of H.sides) if (mdot(loc, s.n) > tol) { inside = false; break; }
+      if (inside && (!accept || accept(t))) return t;
+    }
+    for (const r of geo.nb[t.y][t.par]) {
+      const Mn = mul(t.M, r.M);
+      if (seen.add(r.y, r.par, apply(Mn, geo.hex[r.y].centre))) push({ y: r.y, par: r.par, M: Mn });
+    }
+  }
+  return null;
+}
+
+/** Stand the tree on the tile that holds the picture's centre, so that numbers stay small. The pattern does not change. */
+export function reroot(st, geo = null) {
+  geo = geo || geometry(st);
+  const t = locate(geo, ORIGIN);
+  if (!t) return st;
+  // (tidy: a motion reached by a long walk back from far away is no longer exactly a motion; make it one again)
+  if (t.par === 0) { st.root = t.y; st.view = tidy(t.M); }
+  else { st.root = t.y; st.view = tidy(mul(t.M, geo.hex[t.y].refl[2])); }
+  return st;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// moving a coordinate
+
+/** Set a cut's twist. The side of the cut that holds the picture's centre stays where it is. */
+export function setTwist(st, c, tw) { st.cuts[c].tw = Math.max(-TW_HALF, Math.min(TW_HALF, tw)); return st; }
+
+/** Set a cut's length. If the standing pair of pants has that cut, the cut's line stays where it is. */
+export function setLength(st, c, len) {
+  len = Math.max(LEN_MIN, Math.min(LEN_MAX, len));
+  const i = st.pants[st.root].findIndex((e) => e.c === Number(c) || e.c === c);
+  if (i < 0) { st.cuts[c].len = len; return st; }
+  const before = hexagon(st.pants[st.root].map((e) => endSpec(st, e))).end[i].K;
+  st.cuts[c].len = len;
+  const after = hexagon(st.pants[st.root].map((e) => endSpec(st, e))).end[i].K;
+  st.view = mulAll(st.view, before, inv(after));
+  return st;
+}
+
+/** Move the picture: the motion V is applied to everything. */
+export function moveView(st, V) { st.view = tidy(mul(V, st.view)); return st; }
+
+// ---------------------------------------------------------------------------------------------------------------
+// the pieces the visible cuts part the surface into
+
+/**
+ * pieces(st) -> { of: [piece index of each pair of pants], list: [{ pants: [y], ends: [{ f } | { c }] }] }
+ * A piece's ends are its cone points and the visible cuts on its rim.
+ */
+export function pieces(st) {
+  const { sides } = incidence(st);
+  const of = new Array(st.pants.length).fill(-1), list = [];
+  for (let y0 = 0; y0 < st.pants.length; y0++) {
+    if (of[y0] >= 0) continue;
+    const id = list.length, piece = { pants: [], ends: [] }, todo = [y0];
+    of[y0] = id;
+    while (todo.length) {
+      const y = todo.pop();
+      piece.pants.push(y);
+      for (const e of st.pants[y]) {
+        if (e.f !== undefined) piece.ends.push({ f: e.f });
+        else if (st.cuts[e.c].vis) piece.ends.push({ c: e.c });
+        else for (const s of sides[e.c]) if (of[s.y] < 0) { of[s.y] = id; todo.push(s.y); }
+      }
+    }
+    piece.pants.sort((a, b) => a - b);
+    list.push(piece);
+  }
+  return { of, list };
+}
+
+/** The cone points on each side of a cut: [[f, ...], [f, ...]], the side of sides[c][0] first. */
+export function partOf(st, c) {
+  const { sides } = incidence(st);
+  const walk = (y0, banned) => {
+    const seen = new Set([y0]), todo = [y0], fs = [];
+    while (todo.length) {
+      const y = todo.pop();
+      for (const e of st.pants[y]) {
+        if (e.f !== undefined) fs.push(e.f);
+        else if (String(e.c) !== String(banned)) for (const s of sides[e.c]) if (!seen.has(s.y)) { seen.add(s.y); todo.push(s.y); }
+      }
+    }
+    return fs.sort((a, b) => a - b);
+  };
+  return [walk(sides[c][0].y, c), walk(sides[c][1].y, c)];
+}
+
+export const sameView = (a, b) => matDiff(a, b) < 1e-9;
+export { dist, toDisc, rot, tx, ROT_PI };
