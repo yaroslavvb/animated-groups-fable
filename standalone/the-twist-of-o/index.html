@@ -43,16 +43,16 @@
   <div class="ctl">
     <button id="play" type="button" aria-label="Play">▶</button>
     <label for="t">Twist</label>
-    <input id="t" type="range" min="0" max="1" step="0.005" value="0.25">
-    <output id="tv" for="t">0.25</output>
+    <input id="t" type="range" min="0" max="1" step="0.005" value="0">
+    <output id="tv" for="t">0.00</output>
   </div>
-  <div class="ticks"><span>0 · square</span><span>½</span><span>1 · square again</span></div>
+  <div class="ticks"><span>0 · hexagons</span><span>⅓ · again</span><span>⅔ · again</span><span>1 · again</span></div>
   <p class="key">
     <span class="sw" style="background:var(--blue)"></span>the loop the torus is cut along ·
     <span class="sw" style="background:var(--amber)"></span>the tile’s other edge ·
     <span class="sw" style="background:#1a1a1f"></span>the plumb line, square to the loop ·
     <span class="sw" style="background:#7A5CC7"></span>the twist: how far along the loop the plumb line lands from the lattice point.
-    The stripes follow the tile’s edge, so on the torus they stay put while the plumb line winds round the tube.
+    The tile is 3 hexagons along the loop by 8 rows. The hexagons lean with the lattice and are regular again at ⅓, ⅔ and 1; on the torus they stay put while the plumb line winds round the tube.
   </p>
 </main>
 <script>
@@ -62,8 +62,8 @@
   const N = 6;
   const LIGHT = [240, 249, 247], DARK = [98, 180, 168];            // the paper's teal, light to dark
   const tone = (j) => { const k = j / (N - 1); return 'rgb(' + LIGHT.map((c, i) => Math.round(c + k * (DARK[i] - c))).join(',') + ')'; };
-  const PURPLE = '#7A5CC7', RULE = 'rgba(40,110,102,0.45)', BLUE = '#0072B2', AMBER = '#E69F00', INK = '#1a1a1f', COMMA = 'rgba(42,74,72,0.62)';
-  const COMMA_R = 0.26, COMMA_TURN = -0.6;
+  const EDGE = '#2f8377', PURPLE = '#7A5CC7', RULE = 'rgba(40,110,102,0.45)', BLUE = '#0072B2', AMBER = '#E69F00', INK = '#1a1a1f', COMMA = 'rgba(30,60,58,0.8)';
+  const COMMA_R = 0.33, COMMA_TURN = -0.6;
   // the Classification page's big comma (sym/motifs.js strokeComma), fitted into the unit disc
   const comma = (() => {
     const turn = 3.25, fat = 0.6, taper = 0.9, n = 40;
@@ -86,37 +86,49 @@
     ctx.closePath(); ctx.fillStyle = COMMA; ctx.fill();
   }
 
-  let t = 0.25;
+  // The print is a honeycomb of regular hexagons, one unit wide. A torus of revolution carries regular hexagons only if
+  // its tile is a rectangle of them, so the tile is PW hexagons along the loop and Q rows across: the lattice is
+  // (PW, 0), (t PW, QH). A place in the tile is (u, v), the point u (PW, 0) + v (t PW, QH); the honeycomb is fixed in
+  // (u, v), so it leans with the lattice and is regular again at every twist j / PW.
+  const HT = Math.sqrt(3) / 2, PW = 3, Q = 8, QH = Q * HT;
+  const HEX = [[0, 2], [-1, 1], [-1, -1], [0, -2], [1, -1], [1, 1]].map(([a, b]) => [a / 2 / PW, b / (2 * Math.sqrt(3)) / QH]);
+  const CELLS = [];
+  for (let j = 0; j < Q; j++) for (let i = 0; i < PW; i++) CELLS.push([(i + (j % 2) / 2) / PW, j / Q]);
+  const COMMA_AT = [2 / PW, 4 / Q];                                    // the middle of one hexagon, mid tile
+  /** The hexagon about (cu, cv), drawn in by the factor f, as a path; to(u, v) -> canvas. */
+  function hexPath(ctx, to, cu, cv, f) {
+    ctx.beginPath();
+    HEX.forEach(([a, b], i) => { const q = to(cu + f * a, cv + f * b); if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); });
+    ctx.closePath();
+  }
+  function honeycomb(ctx, to, m0, m1, k0, k1, wd) {
+    ctx.lineJoin = 'round';
+    for (let k = k0; k <= k1; k++) for (let m = m0; m <= m1; m++) for (const [cu, cv] of CELLS) {
+      hexPath(ctx, to, m + cu, k + cv, 0.7); ctx.fillStyle = tone(3); ctx.fill();
+      hexPath(ctx, to, m + cu, k + cv, 1); ctx.strokeStyle = EDGE; ctx.lineWidth = wd; ctx.stroke();
+    }
+  }
+  let t = 0;
 
   // ---- left: the plane. The lattice is (1, 0), (t, 1): row k is row 0 slid by k t.
   const plane = document.getElementById('plane'), pc = plane.getContext('2d');
-  const VIEW = { cx: 0.75, cy: 0.5, half: 1.95 };
+  const VIEW = { cx: 0.75 * PW, cy: QH / 2, half: 4.6 };
   function drawPlane() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2), w = plane.clientWidth, h = plane.clientHeight;
     if (plane.width !== Math.round(w * dpr) || plane.height !== Math.round(h * dpr)) { plane.width = Math.round(w * dpr); plane.height = Math.round(h * dpr); }
     const W = plane.width, H = plane.height, sc = Math.min(W, H) / (2 * VIEW.half);
     const to = (x, y) => [W / 2 + (x - VIEW.cx) * sc, H / 2 - (y - VIEW.cy) * sc];
-    const hx = W / 2 / sc, hy = H / 2 / sc;
-    pc.setTransform(1, 0, 0, 1, 0, 0); pc.fillStyle = '#fff'; pc.fillRect(0, 0, W, H);
-    const k0 = Math.floor(VIEW.cy - hy), k1 = Math.floor(VIEW.cy + hy);
-    // the stripes run along the lattice's second edge (t, 1): drawn upright in the sheared frame (x + t y, y)
-    pc.setTransform(sc, 0, sc * t, -sc, W / 2 - VIEW.cx * sc, H / 2 + VIEW.cy * sc);
-    const y0 = VIEW.cy - hy - 0.1, y1 = VIEW.cy + hy + 0.1, lean = Math.abs(t) * (hy + 1);
-    for (let m = Math.floor(VIEW.cx - hx - lean) - 1; m <= Math.ceil(VIEW.cx + hx + lean); m++) for (let j = 0; j < N; j++) {
-      pc.fillStyle = tone(j); pc.fillRect(m + j / N, y0, 1 / N + 0.003, y1 - y0);
-      pc.fillStyle = RULE; pc.fillRect(m + j / N - 0.003, y0, 0.006, y1 - y0);
-    }
-    pc.setTransform(1, 0, 0, 1, 0, 0);
-    // one comma in the middle of every tile: never sheared, only carried
-    for (let k = k0; k <= k1; k++) { const s = (k + 0.5) * t; for (let m = Math.floor(VIEW.cx - hx - s) - 1; m <= Math.ceil(VIEW.cx + hx - s); m++) fillComma(pc, to, m + s + 0.5, k + 0.5, COMMA_R, COMMA_R); }
-    // where the rows meet
-    pc.strokeStyle = 'rgba(255,255,255,0.95)'; pc.lineWidth = 1.5 * dpr;
-    for (let k = k0; k <= k1 + 1; k++) { const y = to(0, k)[1]; pc.beginPath(); pc.moveTo(0, y); pc.lineTo(W, y); pc.stroke(); }
+    const uv = (u, v) => to(PW * (u + t * v), QH * v);
+    pc.setTransform(1, 0, 0, 1, 0, 0); pc.fillStyle = tone(0); pc.fillRect(0, 0, W, H);
+    const M0 = -4, M1 = 4, K0 = -2, K1 = 2;
+    honeycomb(pc, uv, M0, M1, K0, K1, 1.5 * dpr);
+    // one comma to a tile: never sheared, only carried
+    for (let k = K0; k <= K1; k++) for (let m = M0; m <= M1; m++) { const u = m + COMMA_AT[0], v = k + COMMA_AT[1]; fillComma(pc, to, PW * (u + t * v), QH * v, COMMA_R, COMMA_R); }
     // the lattice
     pc.fillStyle = INK;
-    for (let k = k0; k <= k1 + 1; k++) for (let m = Math.floor(VIEW.cx - hx - k * t); m <= Math.ceil(VIEW.cx + hx - k * t); m++) { const p = to(m + k * t, k); pc.beginPath(); pc.arc(p[0], p[1], 2.6 * dpr, 0, 7); pc.fill(); }
+    for (let k = K0; k <= K1 + 1; k++) for (let m = M0; m <= M1 + 1; m++) { const q = uv(m, k); pc.beginPath(); pc.arc(q[0], q[1], 2.6 * dpr, 0, 7); pc.fill(); }
     // one tile, its glued pairs of edges in one colour each
-    const O = [0, 0], A = [1, 0], B = [t, 1], C = [1 + t, 1];
+    const O = [0, 0], A = [PW, 0], B = [t * PW, QH], C = [PW + t * PW, QH];
     const edge = (p, q, col, heads) => {
       const a = to(p[0], p[1]), b = to(q[0], q[1]);
       pc.strokeStyle = col; pc.lineWidth = 3.4 * dpr; pc.lineCap = 'round'; pc.lineJoin = 'round';
@@ -131,25 +143,24 @@
     // the plumb line from a lattice point, square to the loop, and how far along the loop it lands from the next
     // lattice point: the twist
     const line = (p, q, col, wd) => { const a = to(p[0], p[1]), b = to(q[0], q[1]); pc.strokeStyle = col; pc.lineWidth = wd * dpr; pc.lineCap = 'round'; pc.beginPath(); pc.moveTo(a[0], a[1]); pc.lineTo(b[0], b[1]); pc.stroke(); };
-    line([0, 1], B, PURPLE, 7); line(O, [0, 1], INK, 2.6);
-    { const q = to(0, 1); pc.fillStyle = '#fff'; pc.strokeStyle = INK; pc.lineWidth = 2.2 * dpr; pc.beginPath(); pc.arc(q[0], q[1], 4.2 * dpr, 0, 7); pc.fill(); pc.stroke(); }
+    line([0, QH], B, PURPLE, 7); line(O, [0, QH], INK, 2.6);
+    { const q = to(0, QH); pc.fillStyle = '#fff'; pc.strokeStyle = INK; pc.lineWidth = 2.2 * dpr; pc.beginPath(); pc.arc(q[0], q[1], 4.2 * dpr, 0, 7); pc.fill(); pc.stroke(); }
     for (const p of [O, A, B, C]) { const q = to(p[0], p[1]); pc.fillStyle = INK; pc.beginPath(); pc.arc(q[0], q[1], 4.2 * dpr, 0, 7); pc.fill(); }
   }
 
   // ---- right: the torus. Its chart: v the long way round (across a row), u round the tube (along the loop). The row
-  // is laid on it with the twist spread evenly along the tube: the plane's (x, y) sits at u = x - t y, v = y. The comma
+  // is laid on it with the twist spread evenly along the tube: the tile's (u, v) is the chart itself, so the honeycomb stays put. The comma
   // is not sheared, only carried.
-  const RT = 1, rt = 0.42, TS = 1024, U0 = 0.14;
+  const RT = 1, rt = 1 / Math.sqrt(1 + (QH / PW) ** 2), TS = 1024, U0 = 0.12;
   const tex = document.createElement('canvas'); tex.width = tex.height = TS;
   const tc = tex.getContext('2d');
   function drawTexture() {
-    tc.setTransform(TS, 0, 0, TS, 0, 0);                              // (u, v) -> pixels
-    for (let j = 0; j < N; j++) { tc.fillStyle = tone(j); tc.fillRect(j / N, 0, 1 / N + 0.002, 1); }
-    tc.fillStyle = RULE; for (let j = 1; j < N; j++) tc.fillRect(j / N - 0.002, 0, 0.004, 1);
     tc.setTransform(1, 0, 0, 1, 0, 0);
     const to = (u, v) => [u * TS, v * TS];
-    const du = 0.0075, dv = du * (rt / RT);                            // the tube is that much shorter round than the torus is long
-    fillComma(tc, to, 0.5, 0.5, COMMA_R, COMMA_R * (rt / RT));
+    tc.fillStyle = tone(0); tc.fillRect(0, 0, TS, TS);
+    honeycomb(tc, to, -1, 1, -1, 1, 5);
+    const du = 0.0075, dv = du * PW / QH;                              // as thick along the tube as round it
+    fillComma(tc, to, COMMA_AT[0], COMMA_AT[1], COMMA_R / PW, COMMA_R / QH);
     tc.fillStyle = AMBER; tc.fillRect(0, 0, du * TS, TS); tc.fillRect(TS - du * TS, 0, du * TS, TS);       // the tile's other edge: u = 0
     tc.fillStyle = BLUE; tc.fillRect(0, 0, TS, dv * TS); tc.fillRect(0, TS - dv * TS, TS, dv * TS);         // the loop: v = 0
     // the twist: along the loop from where the plumb line lands (u = -t) to the lattice point (u = 0)
@@ -184,9 +195,11 @@
         vec3 c = texture2D(tex, vUv).rgb * (0.58 + 0.42 * d) + vec3(0.05) * pow(d, 30.0);
         gl_FragColor = vec4(c, 1.0); }`));
     gl.linkProgram(prog); gl.useProgram(prog);
-    const nu = 72, nv = 160, P = [], Nn = [], UV = [], I = [];
+    const nu = 120, nv = 200, KC = Math.sqrt((RT + rt) / (RT - rt)), P = [], Nn = [], UV = [], I = [];
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
-      const u = i / nu, v = j / nv, th = 2 * Math.PI * (u - U0), ph = 2 * Math.PI * v;
+      const u = i / nu, v = j / nv, w = u - U0 - Math.round(u - U0), th = Math.abs(Math.abs(w) - 0.5) < 1e-9 ? Math.PI : 2 * Math.atan(KC * Math.tan(Math.PI * w)), ph = 2 * Math.PI * v;
+      // The chart is conformal: u is spaced round the tube so that a small square of the tile is a small square on the
+      // torus (RT / rt is chosen so that the tile's shape at twist 0 fits), and regular hexagons stay regular.
       // u = U0 is the outer equator, so the lattice point (u = 0) rides the tube's top and outer side; u runs so that (u, v, outward) is right-handed: the print keeps its hand seen from outside
       const nx = Math.cos(th) * Math.cos(ph), ny = Math.cos(th) * Math.sin(ph), nz = -Math.sin(th);
       P.push(RT * Math.cos(ph) + rt * nx, RT * Math.sin(ph) + rt * ny, rt * nz); Nn.push(nx, ny, nz); UV.push(u, v);
@@ -209,7 +222,7 @@
     const dpr = Math.min(window.devicePixelRatio || 1, 2), w = Math.round(torus.clientWidth * dpr), h = Math.round(torus.clientHeight * dpr);
     if (torus.width !== w || torus.height !== h) { torus.width = w; torus.height = h; }
     gl.viewport(0, 0, w, h); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    const a = view.az * Math.PI / 180, e = view.el * Math.PI / 180, s = 0.64, m = Math.min(w, h);
+    const a = view.az * Math.PI / 180, e = view.el * Math.PI / 180, s = 0.66, m = Math.min(w, h);
     gl.uniform2f(gl.getUniformLocation(prog, 'az'), Math.cos(a), Math.sin(a));
     gl.uniform2f(gl.getUniformLocation(prog, 'el'), Math.cos(e), Math.sin(e));
     gl.uniform2f(gl.getUniformLocation(prog, 'scale'), s * m / w, s * m / h);
@@ -259,7 +272,7 @@
   window.addEventListener('hashchange', () => { const v = fromHash(); if (v != null && Math.abs(v - t) > 1e-6) set(v); });
   new ResizeObserver(() => { drawPlane(); drawTorus(); }).observe(plane);
   window.__twist = { set, get t() { return t; }, view, draw: drawTorus, play, stop };
-  set(fromHash() ?? 0.25);
+  set(fromHash() ?? 0);
 })();
 </script>
 </body>
