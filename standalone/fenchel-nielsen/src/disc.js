@@ -36,6 +36,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   };
   /** css pixels per unit of length at a point (the disc shrinks towards its rim). */
   const scaleAt = (p) => (D.kind === 'H' ? Rpx / (1 + p[2]) : D.scaleE);
+  D.unitAt = (p) => 1 / scaleAt(p);
   const X = (p) => (D.kind === 'H' ? cx + (Rpx * p[0]) / (1 + p[2]) : cx + D.scaleE * p[0]);
   const Y = (p) => (D.kind === 'H' ? cy - (Rpx * p[1]) / (1 + p[2]) : cy - D.scaleE * p[1]);
 

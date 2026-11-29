@@ -64,6 +64,11 @@ try {
   ok(await page.evaluate(() => window.fn.stage.ok), 'the surface has WebGL2');
   ok((await inked(page, 'c2')) > 12, 'the pattern is painted');
   ok(await page.evaluate(() => document.getElementById('cut').disabled), 'Cut waits for two features');
+  ok((await page.locator('.feat').count()) === 4, 'a chip for every cone point');
+  await page.click('.feat[data-key="f2"]');
+  ok((await state(page)).sel.join() === 'f2' && (await page.getAttribute('.feat[data-key="f2"]', 'aria-pressed')) === 'true', 'a tap on a chip chooses its cone point');
+  await page.click('.feat[data-key="f2"]');
+  ok((await state(page)).sel.length === 0, 'and a second tap lets it go');
   // (Chrome moves a canvas that is read back several times from the GPU to the CPU, and the two do not round alike:
   // read it a few times first, so that every picture compared below was painted the same way)
   for (let i = 0; i < 4; i++) { await snap(page, 'warm'); await page.evaluate(() => window.fn.choose(null)); await page.waitForTimeout(80); }
@@ -90,6 +95,7 @@ try {
   const moved = await diff(page, 'before', 'after');
   ok(moved < 0.002, 'Cut does not move the pattern', `(${(moved * 100).toFixed(3)} % of its pixels differ${moved ? ', within ' + (await box(page)) : ''})`);
   ok((await page.locator('.card').count()) === 1 && (await page.locator('.card input[type=range]').count()) === 2, 'a card with a Length and a Twist');
+  ok((await page.locator('.feat[data-cut]').count()) === 1, 'and a chip for the cut, as a feature');
   ok(await page.evaluate(() => window.fn.stage.pose.pieces.length === 2 && window.fn.stage.pose.pieces.every((p) => p.ends.filter((e) => e.kind === 'neck').length === 1)), 'the figure is two pieces, each with an open neck');
   // sliders
   await setRange(page, 1, 0.2); await page.waitForTimeout(200);

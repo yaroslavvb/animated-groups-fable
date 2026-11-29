@@ -92,13 +92,16 @@ function promote(item) {
 // ---------------------------------------------------------------------------------------------------------------
 // the two pictures
 const stage = createStage3($('c3'), $('labels3'), { onTap: (end) => { hush(); choose(end ? promote(end.f !== undefined ? { f: end.f } : { c: end.c }) : null); } });
+$('c3').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch') return; const r = ev.currentTarget.getBoundingClientRect(); ev.currentTarget.style.cursor = stage.pick(ev.clientX - r.left, ev.clientY - r.top) ? 'pointer' : ''; });
 const disc = createDisc($('c2'), {
-  onTap: (p, unit) => { const hit = sc ? pick(m, $('belts').checked ? sc : { ...sc, lines: [] }, p, Math.min(1.3, Math.max(0.42, 15 * unit)), Math.max(0.1, 7 * unit)) : null; choose(hit ? promote(hit) : null); },
+  onTap: (p, unit) => { const hit = hitAt(p, unit); choose(hit ? promote(hit) : null); },
   onPan: (from, to) => { movePattern(from, to); },
   onPanEnd: () => { settle(m); dirty2 = true; request(); },
   onReset: () => centre(),
 });
 function hush() { $('hint3').dataset.off = '1'; }
+const hitAt = (p, unit) => (sc ? pick(m, $('belts').checked ? sc : { ...sc, lines: [] }, p, Math.min(1.3, Math.max(0.42, 15 * unit)), Math.max(0.1, 7 * unit)) : null);
+$('c2').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch') return; const r = ev.currentTarget.getBoundingClientRect(), at = disc.toPoint(ev.clientX - r.left, ev.clientY - r.top); ev.currentTarget.style.cursor = at && hitAt(at.p, disc.unitAt(at.p)) ? 'pointer' : ''; });
 
 function movePattern(from, to) {
   // the same motion for the preview, so that it rides along
@@ -211,7 +214,7 @@ function buildCards() {
   if (!cuts.length) {
     const p = document.createElement('p'); p.className = 'empty';
     p.textContent = m.st.orders.length <= 3 ? 'No cuts: a pair of pants has no shape to change.' : 'No cuts yet. Each cut you make gets a card here, with its Length and its Twist.';
-    box.appendChild(p); return;
+    box.appendChild(p); buildFeats(); return;
   }
   cuts.forEach((c, i) => {
     const card = document.createElement('article');
@@ -231,9 +234,33 @@ function buildCards() {
     card.querySelector('.join').addEventListener('click', () => joinNow(c.id));
     box.appendChild(card);
   });
+  buildFeats();
+}
+/** The row of chips over the surface: every cone point in its colour, every cut by its number. A tap chooses, as a tap in a picture does. */
+function buildFeats() {
+  const box = $('feats'), ps = piecesOf(m);
+  box.textContent = '';
+  m.st.orders.forEach((_, f) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'feat'; b.dataset.key = 'f' + f; b.textContent = nameOf(m, f); b.style.color = COLORS[f];
+    // a cone point of a piece that is a pair of pants already stands for the cut that carved it off
+    if (!ps.some((p) => p.ends.length >= 4 && p.ends.some((e) => e.f === f)) && ps.some((p) => p.ends.length >= 4)) b.dataset.inside = '1';
+    b.title = b.dataset.inside ? 'Carved off already: a tap chooses its cut' : 'Cone point of order ' + m.st.orders[f];
+    b.addEventListener('click', () => choose(promote({ f })));
+    box.appendChild(b);
+  });
+  cutsOf(m).forEach((c, i) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'feat'; b.dataset.key = 'c' + c.id; b.dataset.cut = '1';
+    b.innerHTML = `<span class="no">${i + 1}</span>cut`;
+    b.title = 'The cut ' + (i + 1) + ', as a feature';
+    b.addEventListener('click', () => choose(promote({ c: c.id })));
+    box.appendChild(b);
+  });
   syncCards();
 }
-function syncCards() { for (const card of $('cards').querySelectorAll('.card')) { const on = sel.some((e) => e.c !== undefined && String(e.c) === card.dataset.cut); card.dataset.on = on ? '1' : '0'; card.querySelector('.card-pick').setAttribute('aria-pressed', String(on)); } }
+function syncCards() {
+  for (const b of $('feats').querySelectorAll('.feat')) b.setAttribute('aria-pressed', String(sel.some((e) => keyOf(e) === b.dataset.key))); for (const card of $('cards').querySelectorAll('.card')) { const on = sel.some((e) => e.c !== undefined && String(e.c) === card.dataset.cut); card.dataset.on = on ? '1' : '0'; card.querySelector('.card-pick').setAttribute('aria-pressed', String(on)); } }
 function slide(change) {
   finishMoves();
   change();
