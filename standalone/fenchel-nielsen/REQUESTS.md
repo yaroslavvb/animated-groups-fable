@@ -8,3 +8,8 @@
   - given "maybe overkill", make the simple print the default and the chainmail the option (my reading; he did not
     say which should be the default);
   - keep the choice in the address (`#...&print=commas|chain`), and let clicking a feature in the disc work in both.
+
+  **Built** the same day (session `b28002b1`): `src/commas.js`, the `chainmail` tick in the Pattern pane's head, the
+  plain print as the default, `&print=chain` and the commas' angles `&a=` in the address; a tap chooses in both.
+  One comma per copy of a cone point would break the cone point's own symmetry, so each copy carries as many commas
+  as its order (a pinwheel). The README has the rest.

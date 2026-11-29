@@ -6,6 +6,7 @@
 
 import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, settle, recentre, encode, decode, nameOf, COLORS } from './model.js';
 import { collars, scene, pick } from './pattern.js';
+import { commaPolys, sizesFor, framesOf, retie } from './commas.js';
 import { build, planCut, planJoin, retarget, mix, pose } from './figure.js';
 import { createStage3, hex3 } from './gl3.js';
 import { createDisc } from './disc.js';
@@ -35,6 +36,8 @@ let pv = null;                // what Cut would do with them
 let collar = null, collarFor = '';
 let dirty2 = true, dirty3 = true, raf = 0, sc = null;
 let active = null;             // the cut whose card is pointed at or being moved
+// the print: commas (plain, fast: his ask of 29 Nov) or the chainmail; the commas' angles, sizes and outlines
+const print = { chain: false, theta: [], size: [], polys: [] };
 
 const viewOf = () => ({ orders: m.st.orders, pieces: piecesOf(m), cuts: cutsOf(m) });
 const cutNo = (id) => { const i = cutsOf(m).findIndex((c) => c.id === id); return i < 0 ? '' : String(i + 1); };
@@ -141,7 +144,8 @@ function draw3() {
 const times = { collars: 0, scene: 0, paint: 0, cones: 0 };
 function draw2() {
   const key = encode(m), t0 = performance.now();
-  if (key !== collarFor) { collar = collars(m); collarFor = key; times.collars = performance.now() - t0; }
+  if (print.chain && key !== collarFor) { collar = collars(m); collarFor = key; times.collars = performance.now() - t0; }
+  if (!print.chain) times.collars = 0;
   disc.kind = m.kind;
   const t1 = performance.now();
   sc = scene(m, disc.radius());
@@ -151,7 +155,7 @@ function draw2() {
   // a chosen cut shows as the collars of the cone points it carved off
   const cones = new Set(sel.filter((e) => e.f !== undefined).map((e) => e.f)), cuts = new Set(sel.filter((e) => e.c !== undefined).map((e) => e.c));
   for (const c of cuts) for (const f of carvedSide(c)) cones.add(f);
-  disc.draw({ kind: m.kind, scene: sc, collar, colors: COLORS, sel: { cones, cuts }, mark: active !== null ? new Set(carvedSide(active)) : null, preview: sel.length === 2 ? pv : null, names: m.st.orders.map((_, f) => nameOf(m, f)), dark: !!(mq && mq.matches), belts: $('belts').checked });
+  disc.draw({ kind: m.kind, scene: sc, collar: print.chain ? collar : [], commas: print.chain ? null : { polys: print.polys, frames: framesOf(m, print.theta), size: print.size }, colors: COLORS, sel: { cones, cuts }, mark: active !== null ? new Set(carvedSide(active)) : null, preview: sel.length === 2 ? pv : null, names: m.st.orders.map((_, f) => nameOf(m, f)), dark: !!(mq && mq.matches), belts: $('belts').checked });
   times.paint = performance.now() - t2;
 }
 function tick(t) {
@@ -272,9 +276,11 @@ function slide(change) {
 function cutNow() {
   if (sel.length !== 2) return;
   finishMoves();
-  const [x, y] = sel;
+  const [x, y] = sel, before = { kind: m.kind, st: m.st, geo: m.geo };
   let r;
   try { r = doCut(m, x, y); } catch (e) { say(String(e.message || e).replace(/^carve: /, ''), 'warn'); return; }
+  // the commas stay where they are: their angles are read again in the new pants' frames
+  try { print.theta = retie(before, m, print.theta); } catch { /* keep the angles */ }
   const view = viewOf(), c = cutsOf(m).find((q) => q.id === r.id);
   phases = planCut(L, view, { x: keyOf(x), y: keyOf(y), id: r.id }); phaseAt = 0;
   sel = []; pv = null;
@@ -299,10 +305,23 @@ function joinNow(id) {
 
 // ---------------------------------------------------------------------------------------------------------------
 // which surface
-function address() { try { history.replaceState(null, '', '#' + encode(m)); } catch { /* a sandboxed frame may refuse; the page works without */ } }
-function load(model, { keepField = false } = {}) {
+const fullAddress = () => encode(m) + (print.chain ? '&print=chain' : '') + (print.theta.some((t) => Math.abs(t) > 5e-4) ? '&a=' + print.theta.map((t) => String(Math.round(t * 1e4) / 1e4)).join(',') : '');
+function address() { try { history.replaceState(null, '', '#' + fullAddress()); } catch { /* a sandboxed frame may refuse; the page works without */ } }
+/** What an address says of the print: { chain, theta } */
+function printOf(hash, n) {
+  const q = new URLSearchParams(String(hash || '').replace(/^#/, '')), a = (q.get('a') || '').split(',').map(Number);
+  return { chain: q.get('print') === 'chain', theta: Array.from({ length: n }, (_, f) => (Number.isFinite(a[f]) ? a[f] : 0)) };
+}
+function load(model, { keepField = false, look = null } = {}) {
   m = model;
   sel = []; pv = null; phases = []; phaseAt = 0; collarFor = ''; active = null;
+  // the commas: as large as the cone points of the surface's default shape leave room for, and then never resized
+  const n = m.st.orders.length;
+  print.size = sizesFor(makeModel(m.st.orders));
+  print.polys = m.st.orders.map((p, f) => commaPolys(p, print.size[f], m.kind));
+  print.theta = look ? look.theta : new Array(n).fill(0);
+  if (look) print.chain = look.chain;
+  $('chain').checked = print.chain;
   L = build(viewOf()); now3 = L;
   draw3.first = true;
   const sig = m.st.orders.join('');
@@ -327,7 +346,8 @@ $('startover').addEventListener('click', () => load(makeModel(m.st.orders)));
 $('reset3').addEventListener('click', () => { stage.resetView(); });
 $('reset2').addEventListener('click', centre);
 $('belts').addEventListener('change', () => { dirty2 = true; request(); });
-window.addEventListener('hashchange', () => { if (location.hash.slice(1) !== encode(m)) { const d = decode(location.hash); if (d) load(d); } });
+$('chain').addEventListener('change', (ev) => { print.chain = ev.target.checked; address(); dirty2 = true; request(); });
+window.addEventListener('hashchange', () => { if (location.hash.slice(1) !== fullAddress()) { const d = decode(location.hash); if (d) load(d, { look: printOf(location.hash, d.st.orders.length) }); } });
 window.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') choose(null); else if ((ev.key === 'c' || ev.key === 'C') && !ev.metaKey && !ev.ctrlKey && document.activeElement !== $('custom-in')) { if (!$('cut').disabled) cutNow(); } });
 if (typeof ResizeObserver === 'function') new ResizeObserver(() => { dirty2 = true; request(); }).observe($('c2'));
 function theme() {
@@ -337,8 +357,8 @@ function theme() {
 }
 if (mq) { if (mq.addEventListener) mq.addEventListener('change', theme); else if (mq.addListener) mq.addListener(theme); }
 
-load(decode(location.hash) || makeModel([3, 3, 3, 3]));
+{ const d = decode(location.hash); if (d) load(d, { look: printOf(location.hash, d.st.orders.length) }); else load(makeModel([3, 3, 3, 3])); }
 theme();
 if (!stage.ok) $('hint3').textContent = 'This browser has no WebGL2: the surface cannot be drawn here.';
 // for the checks (tools/check.mjs): the page's state in plain words
-window.fn = { state: () => ({ sig: m.st.orders.join(''), kind: m.kind, cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0, address: encode(m), canCut: !$('cut').disabled }), choose: (k) => choose(k), cut: cutNow, join: joinNow, stage, disc, scene: () => sc, model: () => m, collar: () => collar, times };
+window.fn = { state: () => ({ sig: m.st.orders.join(''), kind: m.kind, cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0, address: fullAddress(), print: print.chain ? 'chain' : 'commas', theta: print.theta.slice(), canCut: !$('cut').disabled }), choose: (k) => choose(k), cut: cutNow, join: joinNow, stage, disc, scene: () => sc, model: () => m, collar: () => collar, times };

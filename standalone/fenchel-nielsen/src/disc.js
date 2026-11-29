@@ -52,12 +52,34 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     ctx.fillStyle = ground; ctx.fill();
     ctx.clip();
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-    const sc = o.scene, n = o.collar.length, selC = (o.sel && o.sel.cones) || new Set(), selK = (o.sel && o.sel.cuts) || new Set();
-    // ---- collars, tier by tier; within a tier by width (a few buckets), so that a tier is a handful of strokes
+    const sc = o.scene, n = o.colors.length && o.names ? o.names.length : o.collar.length, selC = (o.sel && o.sel.cones) || new Set(), selK = (o.sel && o.sel.cuts) || new Set();
     const byF = Array.from({ length: n }, () => []);
     for (const c of sc.cones) byF[c.f].push(c);
+    // ---- the plain print: a pinwheel of commas round every copy of every cone point (o.commas), one fill per cone point
+    if (o.commas) {
+      for (let f = n - 1; f >= 0; f--) {
+        const polys = o.commas.polys[f], C = o.commas.frames[f], size = o.commas.size[f], path = new Path2D();
+        for (const c of byF[f]) {
+          const k = scaleAt(c.p);
+          if (k * size < 1.4) continue;                                   // a speck: its dot will do
+          const T = c.T, M0 = T[0] * C[0] + T[1] * C[3] + T[2] * C[6], M1 = T[0] * C[1] + T[1] * C[4] + T[2] * C[7], M2 = T[0] * C[2] + T[1] * C[5] + T[2] * C[8], M3 = T[3] * C[0] + T[4] * C[3] + T[5] * C[6], M4 = T[3] * C[1] + T[4] * C[4] + T[5] * C[7], M5 = T[3] * C[2] + T[4] * C[5] + T[5] * C[8], M6 = T[6] * C[0] + T[7] * C[3] + T[8] * C[6], M7 = T[6] * C[1] + T[7] * C[4] + T[8] * C[7], M8 = T[6] * C[2] + T[7] * C[5] + T[8] * C[8];
+          const step = k * size < 9 ? 3 : 1;
+          for (const poly of polys) {
+            for (let j = 0; j < poly.length; j += step) {
+              const q = poly[j], x = M0 * q[0] + M1 * q[1] + M2 * q[2], y = M3 * q[0] + M4 * q[1] + M5 * q[2], z = M6 * q[0] + M7 * q[1] + M8 * q[2];
+              const px = o.kind === 'H' ? cx + (Rpx * x) / (1 + z) : cx + D.scaleE * x, py = o.kind === 'H' ? cy - (Rpx * y) / (1 + z) : cy - D.scaleE * y;
+              if (j === 0) path.moveTo(px, py); else path.lineTo(px, py);
+            }
+            path.closePath();
+          }
+        }
+        if (selC.has(f)) { ctx.strokeStyle = dark ? 'rgba(255,214,64,0.95)' : 'rgba(255,196,0,0.98)'; ctx.lineWidth = 5; ctx.stroke(path); }
+        ctx.fillStyle = o.colors[f]; ctx.fill(path);
+      }
+    }
+    // ---- collars, tier by tier; within a tier by width (a few buckets), so that a tier is a handful of strokes
     const RIB = o.ribbon || 0.075;
-    for (let f = n - 1; f >= 0; f--) {
+    for (let f = n - 1; f >= 0 && !o.commas; f--) {
       const poly = o.collar[f];
       if (!poly || poly.length < 3) continue;
       const buckets = new Map(), m = poly.length;

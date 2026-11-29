@@ -30,20 +30,35 @@ function clip(poly, nx, ny, rhs) {
   }
   return out;
 }
-/** A closed polygon as `n` points evenly spaced along it, rounded off by a few passes of averaging. */
-function smooth(poly, n = SAMPLES, passes = 3) {
-  const m = poly.length, cum = [0];
-  for (let i = 0; i < m; i++) { const a = poly[i], b = poly[(i + 1) % m]; cum.push(cum[i] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
-  const per = cum[m];
-  let pts = [], seg = 0;
+/**
+ * A convex polygon round the origin as a ring of points, one in each of n evenly spaced directions starting from the
+ * direction `phi0`, rounded off by a few passes of averaging. The directions are counted from phi0, the direction
+ * to the nearest other cone point, and n is a multiple of the cone point's order: so the ring is the same set of
+ * points whichever pair of pants' frame it is worked out in, and a re-cut leaves the chainmail pixel for pixel.
+ */
+function smooth(poly, order = 1, phi0 = 0, passes = 3) {
+  const m = poly.length, n = order * Math.max(1, Math.round(SAMPLES / order));
+  let pts = [];
   for (let k = 0; k < n; k++) {
-    const t = (k / n) * per;
-    while (seg + 1 < m && cum[seg + 1] < t) seg++;
-    const u = (t - cum[seg]) / Math.max(1e-12, cum[seg + 1] - cum[seg]), a = poly[seg], b = poly[(seg + 1) % m];
-    pts.push([a[0] + u * (b[0] - a[0]), a[1] + u * (b[1] - a[1])]);
+    const phi = phi0 + (2 * Math.PI * k) / n, dx = Math.cos(phi), dy = Math.sin(phi);
+    let best = Infinity;
+    for (let i = 0; i < m; i++) {
+      const a = poly[i], b = poly[(i + 1) % m], ex = b[0] - a[0], ey = b[1] - a[1], den = dx * ey - dy * ex;
+      if (Math.abs(den) < 1e-14) continue;
+      const t = (a[0] * ey - a[1] * ex) / den, u = (a[0] * dy - a[1] * dx) / den;
+      if (t > 0 && u >= -1e-9 && u <= 1 + 1e-9 && t < best) best = t;
+    }
+    if (!Number.isFinite(best)) best = 0;
+    pts.push([best * dx, best * dy]);
   }
   for (let p = 0; p < passes; p++) pts = pts.map((c, i) => { const a = pts[(i + n - 1) % n], b = pts[(i + 1) % n]; return [0.25 * a[0] + 0.5 * c[0] + 0.25 * b[0], 0.25 * a[1] + 0.5 * c[1] + 0.25 * b[1]]; });
   return pts;
+}
+/** The direction to count from: to the nearest other cone point (of equally near ones, the one of the lowest index). */
+function countFrom(nbrs) {
+  let best = null;
+  for (const q of nbrs) if (!best || q.d < best.d - 1e-7 || (Math.abs(q.d - best.d) <= 1e-7 && q.f < best.f)) best = q;
+  return best ? Math.atan2(best.u[1], best.u[0]) : 0;
 }
 /**
  * The collar round the origin of a chart in which straight lines are geodesics (the Klein disc of the hyperbolic
@@ -96,7 +111,7 @@ function collarsH(model, overlap) {
     }
     nbrs.sort((a, b) => a.d - b.d);
     const got = collarIn(f, nbrs, Math.tanh, 0.9999, overlap);
-    const pts = got.ring.length >= 3 ? smooth(got.ring) : [];
+    const pts = got.ring.length >= 3 ? smooth(got.ring, st.orders[f], countFrom(nbrs)) : [];
     out.push(pts.map(([u, v]) => { const s = 1 / Math.sqrt(Math.max(1e-12, 1 - u * u - v * v)); return apply(Bi, [u * s, v * s, s]); }));
   }
   return out;
@@ -106,7 +121,7 @@ function collarsE(model, overlap) {
   for (let f = 0; f < 4; f++) {
     const c = m.pts[f], nbrs = neighboursFlat(st, f, 3 * Math.max(m.L, m.h * 2)).map((q) => ({ f: q.f, u: [(q.p[0] - c[0]) / q.d, (q.p[1] - c[1]) / q.d], d: q.d })).sort((a, b) => a.d - b.d);
     const got = collarIn(f, nbrs, (x) => x, 50, overlap);
-    out.push(smooth(got.ring).map(([u, v]) => [c[0] + u, c[1] + v, 1]));
+    out.push(smooth(got.ring, 2, countFrom(nbrs)).map(([u, v]) => [c[0] + u, c[1] + v, 1]));
   }
   return out;
 }

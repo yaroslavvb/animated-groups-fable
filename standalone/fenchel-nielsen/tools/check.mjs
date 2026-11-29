@@ -61,6 +61,7 @@ try {
   let { ctx, page } = await open({ viewport: { width: 1440, height: 900 } });
   let st = await state(page);
   ok(st.sig === '3333' && st.kind === 'H' && st.cuts.length === 0 && st.pieces.length === 1, 'opens on 3333, one piece, no cut');
+  ok(st.print === 'commas' && !(await page.isChecked('#chain')), 'the plain print (commas) is the one it opens with');
   ok(await page.evaluate(() => window.fn.stage.ok), 'the surface has WebGL2');
   ok((await inked(page, 'c2')) > 12, 'the pattern is painted');
   ok(await page.evaluate(() => document.getElementById('cut').disabled), 'Cut waits for two features');
@@ -178,6 +179,29 @@ try {
   await snap(page, 'cut6');
   const moved6 = await diff(page, 'fresh6', 'cut6');
   ok(moved6 < 0.004, 'three cuts have not moved the pattern', `(${(moved6 * 100).toFixed(3)} % of its pixels differ)`);
+  // the chainmail, on request: it changes the picture, a cut does not move it either, and the address keeps it
+  {
+    await page.click('#startover'); await page.waitForTimeout(300);
+    await snap(page, 'commas6');
+    await page.check('#chain'); await page.waitForTimeout(250);
+    await snap(page, 'chain6');
+    ok((await state(page)).print === 'chain' && (await diff(page, 'commas6', 'chain6')) > 0.08, 'ticking "chainmail" draws the collars instead of the commas');
+    await page.evaluate(() => { window.fn.choose({ f: 0 }); window.fn.choose({ f: 3 }); window.fn.cut(); }); await rest(page);
+    await page.evaluate(() => { window.fn.choose({ f: 1 }); window.fn.choose({ f: 2 }); window.fn.cut(); }); await rest(page);
+    await page.evaluate(() => window.fn.choose(null)); await page.waitForTimeout(150);
+    await snap(page, 'chain6cut');
+    const movedC = await diff(page, 'chain6', 'chain6cut');
+    ok((await state(page)).cuts.length === 2 && movedC < 0.004, 'two cuts (the first re-cuts everything) have not moved the chainmail', `(${(movedC * 100).toFixed(3)} % of its pixels differ)`);
+    ok(/print=chain/.test((await state(page)).address), 'the address says which print');
+    await page.uncheck('#chain'); await page.waitForTimeout(200);
+    ok((await state(page)).theta.some((t) => Math.abs(t) > 1e-3) && /&a=/.test((await state(page)).address), 'and how the commas were turned to stay put when the piece was re-cut');
+    await page.click('#startover'); await page.waitForTimeout(300);
+    for (const f of [0, 1]) await page.evaluate((f) => window.fn.choose({ f }), f);
+    await page.evaluate(() => window.fn.cut()); await rest(page);
+    await page.evaluate(() => { const s = window.fn.state(); window.fn.choose({ c: s.cuts[0].id }); window.fn.choose({ f: 2 }); window.fn.cut(); }); await rest(page);
+    await page.evaluate(() => { window.fn.choose({ f: 3 }); window.fn.choose({ f: 4 }); window.fn.cut(); }); await rest(page);
+    await page.evaluate(() => window.fn.choose(null)); await page.waitForTimeout(150);
+  }
   // the cuts as lines, on request
   await page.check('#belts'); await page.waitForTimeout(150);
   await snap(page, 'belts6');

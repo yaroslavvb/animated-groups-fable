@@ -2,8 +2,8 @@
 
 Tap two features of a sphere with cone points, press **Cut**, and the geodesic that isolates them carves them off as
 a pair of pants: the surface in space comes apart there, and a card with the cut's Length and Twist appears. What was
-carved off is a feature too, so it can be chosen for the next cut. The pattern beside it (Voronoi chainmail) is not
-moved by a cut and not broken by a slider.
+carved off is a feature too, so it can be chosen for the next cut. The pattern beside it (commas tied to the cone
+points, or Voronoi chainmail) is not moved by a cut and not broken by a slider.
 
 - **GitHub Pages:** https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html
 - **Spacesheep:** https://spacesheep.dev/@yaroslavvb/fenchel-nielsen
@@ -32,6 +32,11 @@ line"). And, from the PQRS weaves session the next morning (06:57), about the ch
 visualizing cuts, visualizing centers is sufficient"*; from the explorer session (27 Nov): mark the special points on
 the two sides of a cut instead of drawing it, limits on lengths and twists, the parameters in the address.
 
+A second ask reached a copy of the session while the page was being built (Sun 29 Nov 2026, 08:27 UTC, from the
+board; `REQUESTS.md`): *"actually maybe voronoi chainmail is an overkill, also give an option (checkbox) to use a much
+simpler rendering (ie, commas) that is fast"*. The copy answered that the plain print would be the default and the
+chainmail the option (its reading of "maybe overkill"; he did not say which), and that is how it is built.
+
 ## What is built
 
 | his words | here |
@@ -42,7 +47,8 @@ the two sides of a cut instead of drawing it, limits on lengths and twists, the 
 | the existing thing forms a feature, so I can select it too | a cut is chosen by its rim on the surface, by its card, or by a tap on any cone point it carved off (a cone point that cannot be cut any more stands for its piece) |
 | creates extra controls | a card per cut: Length, Twist, Join |
 | modify controls without getting everything off | the cuts not made yet are hidden coordinates, held still; every slider moves one number |
-| voronoi chainmail … without obvious cuts | collars round every copy of every cone point, one colour and one tier per cone point; cuts are not drawn (tick `cuts` for thin lines); pointing at a card marks the cone points on its carved side large |
+| a much simpler rendering (ie, commas) that is fast | the print the page opens with: round every copy of a cone point of order p a pinwheel of p commas in its colour, rigid, tied to the cone point (no cells to work out: 2 to 3 ms a frame) |
+| voronoi chainmail … without obvious cuts | tick `chainmail`: collars round every copy of every cone point, one colour and one tier per cone point. In either print cuts are not drawn (tick `cuts` for thin lines); pointing at a card marks the cone points on its carved side large |
 
 **Which surfaces.** Spheres with 3 to 8 cone points of orders 2 to 9 that are hyperbolic, and 2222 (flat). Chips for a
 few; any other typed in the gray field. Mirrors, crosscaps and handles are refused with a pointer to Two features, two
@@ -70,8 +76,14 @@ handles.
   read twist 0.
 - `flat.js` 2222: the pillowcase, area 2, one cut.
 - `pattern.js` the collars (Voronoi cell rims, pushed out by 1.08, held back to 0.84 from copies of the same cone
-  point) and the scene for the pane.
-- `model.js` one set of verbs over both geometries; the address (`#k=…&p=…&c=…`).
+  point; sampled in directions counted from the nearest other cone point, so that a re-cut leaves them pixel for
+  pixel) and the scene for the pane.
+- `commas.js` the plain print. A comma's place is one angle per cone point, counted from the cone point's own frame
+  on its pair of pants (the hexagon's corner, heading along the side that leaves it): a Length or a Twist moves the
+  frame, and the commas with it; a Cut that re-cuts the piece re-reads the angles off the picture (`retie`), so no
+  comma moves. Sizes are fixed from the surface's default shape and never change.
+- `model.js` one set of verbs over both geometries; the address (`#k=…&p=…&c=…`, then `&print=chain` and the commas'
+  angles `&a=…`).
 - `figure.js` where the pieces stand: each a ball with a spike per cone point (tip angle of a paper cone of that order)
   and a neck per cut; the ends on a ring; a child piece turned about its neck by the twist; a neck as wide as its cut
   is long. `planCut` / `planJoin` give the phases of the pinch (`lensAt`: two balls that start as one).
@@ -82,10 +94,11 @@ handles.
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 25 tests, about 9 s: tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 27 tests, about 9 s: tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up
-node tools/check.mjs [--url <live url>]   # 52 checks in headless Chrome: taps in both panes, Cut, sliders, Join, the
-                     # address, 2222, typing, a phone, dark; the pattern is compared pixel by pixel across cuts
+node tools/check.mjs [--url <live url>]   # 57 checks in headless Chrome: taps in both panes, chips, drags, Cut, sliders,
+                     # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
+                     # pixel across cuts (0 pixels differ, in either print)
 node tools/shots.mjs <dir> --steps steps.json   # pictures of any states
 ```
 
@@ -98,7 +111,10 @@ Deploy: commit and push `main` (Pages serves `docs/`); Spacesheep: copy `site/in
   whole piece; a neck's width follows the cut's length.
 - A cone point that cannot be cut any more stands for the cut that carved it off (so a carved pair is chosen with one
   tap, in either pane).
-- Cuts are not drawn in the pattern unless `cuts` is ticked; a chosen cut lights the collars of what it carved off.
+- The plain print is the default and the chainmail the option; the commas are pinwheels at the cone points (not one
+  large comma per tile as on the Classification page: a comma there would have to be re-laid at every cut).
+- Cuts are not drawn in the pattern unless `cuts` is ticked; a chosen cut lights the commas (or collars) of what it
+  carved off.
 - The hidden coordinates: when a cut crosses hidden cuts, the twists of neighbouring visible cuts are re-read and
   their sliders may show new numbers (the pattern does not move).
 - Lengths 0.6 to 7, twists within half a turn; a cut longer than 8 is refused.

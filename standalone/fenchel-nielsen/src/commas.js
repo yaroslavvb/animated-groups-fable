@@ -1,0 +1,88 @@
+// commas.js — the plain print: round every copy of a cone point of order p, a pinwheel of p commas in its colour.
+//
+// His ask (Sun 29 Nov 2026, from the page's board, while the page was being built): "actually maybe voronoi chainmail
+// is an overkill, also give an option (checkbox) to use a much simpler rendering (ie, commas) that is fast".
+//
+// A comma is RIGID and TIED TO ITS CONE POINT (his rule of 26 and 27 Nov: a motif is laid once and then only moved,
+// with the special point it is tied to). Its place is one angle per cone point, theta[f]: how far the pinwheel is
+// turned from the cone point's own frame on its pair of pants (the frame at the corner of the hexagon, heading along
+// the seam that leaves it). A Length or a Twist moves that frame continuously, and the commas with it. A Cut that
+// re-cuts the piece changes the pair of pants the frame belongs to, so the angles are re-read off the picture there
+// (retie): the commas stay exactly where they were.
+//
+//   commaPolys(order, size, kind)   -> [polygon per comma], in the frame's own coordinates (points [x, y, z])
+//   sizesFor(model)                 -> one size per cone point, from how near its nearest neighbour stands
+//   framesOf(model, theta)          -> [C_f]: world = T * C_f * polygon, T from a scene's cone entry
+//   retie(before, after, theta)     -> the angles that leave every comma where it is
+
+import { mul, inv, apply, rot, frameToward, dist } from './hyp.js';
+import { modelOf, move } from './flat.js';
+import { scene } from './pattern.js';
+
+/** The commas of one cone point: p of them, a head and a tail that curls on round the point. */
+export function commaPolys(order, size, kind) {
+  const p = order, rh = 0.6 * size, a = Math.min(0.38 * rh, (1.9 * rh) / p), sweep = Math.min(2.0, (0.94 * 2 * Math.PI) / p), out = [];
+  const at = (r, phi) => (kind === 'H' ? [Math.sinh(r) * Math.cos(phi), Math.sinh(r) * Math.sin(phi), Math.cosh(r)] : [r * Math.cos(phi), r * Math.sin(phi), 1]);
+  for (let k = 0; k < p; k++) {
+    const base = (2 * Math.PI * k) / p, poly = [], N = 12;
+    // outer side from the head to the tip, then the inner side back, then the round of the head
+    for (let i = 0; i <= N; i++) { const u = i / N, w = a * Math.pow(1 - u, 1.25); poly.push(at(rh * (1 - 0.08 * u) + w, base + sweep * u)); }
+    for (let i = N; i >= 0; i--) { const u = i / N, w = a * Math.pow(1 - u, 1.25); poly.push(at(rh * (1 - 0.08 * u) - w, base + sweep * u)); }
+    for (let i = 1; i < 6; i++) { const t = Math.PI + (Math.PI * i) / 6, hx = rh + a * Math.cos(t), hy = -a * 0.0 + a * Math.sin(t) * 0.9; const r = Math.hypot(hx, hy), phi = Math.atan2(hy, hx); poly.push(at(r, base + phi)); }
+    out.push(poly);
+  }
+  return out;
+}
+
+/** The copies of all cone points near the picture's centre, and for each cone point the distance to its nearest neighbour. */
+export function sizesFor(model) {
+  const n = model.st.orders.length, sc = scene(model, model.kind === 'H' ? 4.6 : 6), d = new Array(n).fill(Infinity);
+  const far = (p, q) => (model.kind === 'H' ? dist(p, q) : Math.hypot(p[0] - q[0], p[1] - q[1]));
+  for (let f = 0; f < n; f++) {
+    // its copy nearest the centre, and that copy's nearest neighbour
+    let base = null;
+    for (const c of sc.cones) if (c.f === f && (!base || (model.kind === 'H' ? c.p[2] < base.p[2] : Math.hypot(c.p[0], c.p[1]) < Math.hypot(base.p[0], base.p[1])))) base = c;
+    if (!base) continue;
+    for (const c of sc.cones) { const x = far(c.p, base.p); if (x > 1e-6 && x < d[f]) d[f] = x; }
+  }
+  return d.map((x) => Math.max(0.16, Math.min(0.66, 0.46 * (Number.isFinite(x) ? x : 1.2))));
+}
+
+/** The cone point's own frame on its pair of pants: at the corner, heading along the hexagon's side that leaves it. */
+function cornerFrame(geo, f) {
+  const h = geo.home[f], H = geo.hex[h.y], P = H.end[h.i].P;
+  let k = H.verts.indexOf(P), q = P;
+  for (let s = 1; s <= H.verts.length && dist(q, P) < 1e-9; s++) q = H.verts[(k + s) % H.verts.length];
+  return frameToward(P, q);
+}
+/** C_f for every cone point: a scene's cone entry { f, T } has its commas at T * C_f * polygon. */
+export function framesOf(model, theta) {
+  if (model.kind === 'E') { const m = modelOf(model.st); return model.st.orders.map((_, f) => mul(move(m.pts[f][0], m.pts[f][1]), rot(theta[f] || 0))); }
+  return model.st.orders.map((_, f) => mul(cornerFrame(model.geo, f), rot(theta[f] || 0)));
+}
+
+/**
+ * The angles for the model `after` that leave every comma where it is in the model `before` (same pattern, another
+ * way of cutting it, or another view). For each cone point: the copy the new frame stands on is looked up in the old
+ * picture, and the new angle is the old comma's heading read in the new frame.
+ */
+export function retie(before, after, theta) {
+  const n = after.st.orders.length;
+  if (after.kind === 'E') {
+    const turn = (V) => Math.atan2(V[3], V[0]);
+    return theta.map((t) => (t || 0) + turn(before.st.view) - turn(after.st.view));
+  }
+  const oldC = framesOf(before, theta), newC = framesOf(after, new Array(n).fill(0)), out = new Array(n).fill(0);
+  for (let f = 0; f < n; f++) {
+    const h = after.geo.home[f], Wnew = mul(after.geo.M[h.y], newC[f]), p = [Wnew[2], Wnew[5], Wnew[8]];
+    const sc = scene(before, Math.acosh(Math.max(1, p[2])) + 0.6);
+    let hit = null;
+    for (const c of sc.cones) if (c.f === f && dist(c.p, p) < 1e-5) { hit = c; break; }
+    if (!hit) { out[f] = theta[f] || 0; continue; }
+    const rel = mul(inv(Wnew), mul(hit.T, oldC[f]));
+    out[f] = Math.atan2(rel[3], rel[0]);
+  }
+  return out;
+}
+
+export { apply };
