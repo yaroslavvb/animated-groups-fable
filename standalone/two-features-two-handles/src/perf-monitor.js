@@ -358,12 +358,16 @@ export class SyncJitterMonitor {
     this._resyncMsg = '';
     this._browserFroze = false;
     this._browserMoved = false;
+    this._fastShiftCount = 0;
+    this._fastShiftSum = 0;
   }
 
   resync(reason = 'Resynchronizing...', hard = true) {
     this._resyncMode = hard ? 'hard' : 'soft';
     this._resyncMsg = reason;
     this.goodSeconds = 0;
+    this._fastShiftCount = 0;
+    this._fastShiftSum = 0;
     this.status = STATUS.SYNCING;
     this.message = reason;
     if (hard) this.hertz.reset(reason);
@@ -484,15 +488,34 @@ export class SyncJitterMonitor {
       || (dt > 0 && Math.abs(dt - idealMs) > 200)
       || (this.lastSecondTs > 0 && this.frameStart - this.lastSecondTs >= 1500);
 
+    if (dt > 0 && estHz > 0 && dt < idealMs * 0.65 && dt >= 1) {
+      const avgFast = this._fastShiftCount > 0 ? this._fastShiftSum / this._fastShiftCount : dt;
+      if (Math.abs(dt - avgFast) <= Math.max(2.5, avgFast * 0.25)) {
+        this._fastShiftCount++;
+        this._fastShiftSum += dt;
+      } else {
+        this._fastShiftCount = 1;
+        this._fastShiftSum = dt;
+      }
+      if (this._fastShiftCount >= 12 && 1000 / (this._fastShiftSum / this._fastShiftCount) >= this.minGoodHz) {
+        this.reset('Framerate changed, resynchronizing...', true);
+        return;
+      }
+    } else {
+      this._fastShiftCount = 0;
+      this._fastShiftSum = 0;
+    }
+
     if (paused && this.frameCount > 2) {
       if (!this._browserFroze || !this._browserMoved) {
         this._browserFroze = true;
         this.resync('Browser pause detected, resynchronizing...', true);
       }
-    } else if (dt > 0 && this.fps > 0 && estHz > 0 && Math.abs(jitterMs) > idealMs * 0.5) {
+    } else if (dt > 0 && this.fps > 0 && estHz > 0 && Math.abs(jitterMs) > idealMs * 0.5 && !(this._fastShiftCount > 0)) {
       isStutter = true;
+      const isFaster = dt < idealMs;
       const ratio = Math.abs(jitterMs) / idealMs;
-      const missed = Math.max(1, Math.round(dt / idealMs) - 1);
+      const missed = isFaster ? 0 : Math.max(1, Math.round(dt / idealMs) - 1);
       this.jitterAmountTotal += ratio;
       if (ratio > 1) this.jitterMajor += ratio;
       this.jitterCount++;
@@ -500,7 +523,7 @@ export class SyncJitterMonitor {
       this.totalDroppedFrames += missed;
       this.jitterProblem++;
       this.goodSeconds = 0;
-      this.hertz.ignoreNextCycle(1);
+      if (!isFaster) this.hertz.ignoreNextCycle(1);
       this.stutterEvents.push({ t: this.frameStart, dt, idealMs, jitterMs, missed });
       if (this.stutterEvents.length > 20) this.stutterEvents.shift();
 
@@ -582,10 +605,11 @@ export class SyncJitterMonitor {
       if (avgPos > 1.5 && 3 * avgPos < avgNeg) {
         canLock = false;
         this.resync('Unusual stuttering detected, resynchronizing...', false);
-      } else if (this.jitterCount === 0 && this.refreshDisplayed > 0 && Math.abs(this.refreshDisplayed - Math.round(measuredFps)) >= 2) {
+      } else if ((this.jitterCount === 0 && this.refreshDisplayed > 0 && Math.abs(this.refreshDisplayed - Math.round(measuredFps)) >= 2)
+        || (this.refreshDisplayed > 0 && measuredFps >= this.minGoodHz && Math.abs(this.refreshDisplayed - Math.round(measuredFps)) >= Math.max(6, Math.round(this.refreshDisplayed * 0.2)))) {
         canLock = false;
         this.refreshDisplayed = 0;
-        this.resync('Framerate changed, resynchronizing...', true);
+        this.reset('Framerate changed, resynchronizing...', true);
       } else if (this._avgCpu(3) > this.cpuConsumeLimitMs) {
         canLock = false;
         this.status = STATUS.HIGH_CPU;
@@ -672,11 +696,11 @@ export class SyncJitterMonitor {
 }
 
 /** Render live scrolling frame-interval, jitter threshold, GPU time, and CPU render sparkline. */
-export function drawJitterGraph(canvas, monitor, dark) {
+export function drawJitterGraph(canvas, monitor, dark, cachedSize = null) {
   if (!canvas || !monitor) return;
-  const rect = canvas.getBoundingClientRect();
-  const W = Math.max(120, Math.round(rect.width || canvas.clientWidth || 320));
-  const H = Math.max(52, Math.round(rect.height || canvas.clientHeight || 68));
+  const rect = cachedSize && cachedSize.w > 0 && cachedSize.h > 0 ? null : canvas.getBoundingClientRect();
+  const W = Math.max(120, Math.round(rect ? (rect.width || canvas.clientWidth || 320) : cachedSize.w));
+  const H = Math.max(52, Math.round(rect ? (rect.height || canvas.clientHeight || 68) : cachedSize.h));
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const wPx = Math.round(W * dpr), hPx = Math.round(H * dpr);
   if (canvas.width !== wPx || canvas.height !== hPx) {

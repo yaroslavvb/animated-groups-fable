@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STATUS, RefreshRateCalculator, SyncJitterMonitor } from '../src/perf-monitor.js';
+import { STATUS, RefreshRateCalculator, SyncJitterMonitor, drawJitterGraph } from '../src/perf-monitor.js';
 
 test('RefreshRateCalculator recovers 60 Hz, 59.94 Hz, and 120 Hz to < 0.01 Hz with realistic jitter', () => {
   for (const targetHz of [60, 59.94, 120]) {
@@ -115,4 +115,64 @@ test('SyncJitterMonitor locks to READY at 60 Hz, flags stutters & MAJOR STUTTERI
   mon.beginFrame(t + 400, t + 400);
   mon.endFrame(t + 401, { glScale: 1 });
   assert.equal(mon.snapshot().status.code, STATUS.SYNCING.code);
+});
+
+test('SyncJitterMonitor transitions cleanly from 60 Hz to 120 Hz on both sub-ms and 1 ms WebKit clocks', () => {
+  for (const quant of [0, 1]) {
+    const mon = new SyncJitterMonitor({ timerQuantum: quant || 0.005 });
+    let t = 1000;
+    const q = (x) => (quant ? Math.round(x / quant) * quant : x);
+    for (let i = 0; i < 240; i++) {
+      t += 1000 / 60;
+      const ts = q(t);
+      mon.beginFrame(ts, ts);
+      mon.endFrame(ts + 0.4, { glScale: 0.75 });
+    }
+    const s60 = mon.snapshot();
+    assert.equal(s60.status.code, STATUS.GOOD.code);
+    assert.equal(s60.fps, 60);
+
+    // Step up to 120 Hz (e.g. WebKit cross-origin iframe unlocked by tap)
+    for (let i = 0; i < 420; i++) {
+      t += 1000 / 120;
+      const ts = q(t);
+      mon.beginFrame(ts, ts);
+      mon.endFrame(ts + 0.4, { glScale: 0.75 });
+    }
+    const s120 = mon.snapshot();
+    assert.equal(s120.status.code, STATUS.GOOD.code);
+    assert.ok(Math.abs(s120.hz - 120) < 0.1, `quant=${quant}: expected ~120 Hz, got ${s120.hz}`);
+    assert.equal(s120.fps, 120);
+    assert.equal(s120.stutters, 0);
+    assert.equal(s120.droppedFrames, 0);
+  }
+});
+
+test('drawJitterGraph uses cached size without calling getBoundingClientRect()', () => {
+  const origWindow = globalThis.window;
+  globalThis.window = { devicePixelRatio: 2 };
+  try {
+    let rectCalls = 0;
+    const noop = () => {};
+    const ctx = {
+      setTransform: noop, clearRect: noop, setLineDash: noop, beginPath: noop,
+      moveTo: noop, lineTo: noop, stroke: noop, fillRect: noop, fillText: noop,
+    };
+    const canvas = {
+      width: 0,
+      height: 0,
+      getBoundingClientRect() { rectCalls++; return { width: 320, height: 68 }; },
+      getContext() { return ctx; },
+    };
+    const mon = new SyncJitterMonitor({ timerQuantum: 0.005 });
+    mon.beginFrame(16, 16);
+    mon.endFrame(17, { glScale: 1 });
+    drawJitterGraph(canvas, mon, false, { w: 320, h: 68 });
+    assert.equal(rectCalls, 0);
+    assert.equal(canvas.width, 640);
+    assert.equal(canvas.height, 136);
+  } finally {
+    if (origWindow === undefined) delete globalThis.window;
+    else globalThis.window = origWindow;
+  }
 });

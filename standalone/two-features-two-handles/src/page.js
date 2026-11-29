@@ -93,6 +93,10 @@ const dbgHudStatus = $('#dbg-hud-status');
 const dbgHudText = $('#dbg-hud-text');
 const dbgHudToggle = $('#dbg-hud-toggle');
 const dbgHudScale = $('#dbg-hud-scale');
+const dbgIframeBar = $('#dbg-iframe-bar');
+const dbgUnlockBtn = $('#dbg-unlock-btn');
+const dbgOpenDirect = $('#dbg-open-direct');
+const dbgDirectBtn = $('#dbg-direct-btn');
 
 const MOMENT_COPY = {
   length: 'At Length = 0.80, the two 3-cones sit 1.18 apart (above the ln 3 ≈ 1.10 floor) with tree-to-cut distance 1.64. Slide Length up to draw them further apart.',
@@ -659,6 +663,7 @@ function writeHashNow() {
     try { window.history.replaceState(null, '', h); } catch {}
   }
   shareHash(h);
+  syncDirectLinks();
 }
 function scheduleHashWrite() {
   clearTimeout(hashTimer);
@@ -885,6 +890,13 @@ const custom = createCustomField({
 
 const DEBUG_SPEEDS = { slow: 0.35, med: 0.85, fast: 1.75 };
 const debugMonitor = new SyncJitterMonitor();
+let inCrossOriginFrame = false;
+try {
+  inCrossOriginFrame = window.self !== window.top && window.top.location.origin !== window.location.origin;
+} catch {
+  inCrossOriginFrame = true;
+}
+let iframeInteracted = !inCrossOriginFrame;
 let debugRaf = 0;
 let debugRunning = true;
 let debugMode = 'pan';
@@ -892,8 +904,29 @@ let debugSpeed = 'med';
 let debugUseScale = true;
 let debugPrevTs = 0;
 let lastDbgUiTs = 0;
+let lastDbgGraphTs = 0;
 let lastDbgStatusCode = '';
 let lastTwistSyncTs = 0;
+let dbgGraphSize = null;
+
+function getDbgGraphSize() {
+  if (!dbgGraph) return null;
+  if (!dbgGraphSize) {
+    const r = dbgGraph.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) dbgGraphSize = { w: r.width, h: r.height };
+  }
+  return dbgGraphSize;
+}
+
+function syncDirectLinks() {
+  const url = window.location.href;
+  if (dbgOpenDirect) dbgOpenDirect.href = url;
+  if (dbgDirectBtn) {
+    dbgDirectBtn.href = url;
+    dbgDirectBtn.hidden = !inCrossOriginFrame;
+  }
+  if (dbgIframeBar) dbgIframeBar.hidden = !(tab === 'debug' && inCrossOriginFrame && !iframeInteracted);
+}
 
 function syncDebugControls() {
   if (dbgToggleBtn) {
@@ -912,6 +945,7 @@ function syncDebugControls() {
     dbgHudScale.textContent = debugUseScale ? 'Auto' : '1×';
   }
   if (dbgFsHud) dbgFsHud.hidden = tab !== 'debug' || !isPatternFs();
+  syncDirectLinks();
 }
 
 function renderDebugDOM(snap) {
@@ -969,7 +1003,7 @@ function debugTick(rafTs) {
       if (nextTw >= 0.5) nextTw -= 1.0;
       state.tw = nextTw;
       if (isMulti()) state.tws[state.active] = state.tw;
-      drawPattern({ keepView: true, moving: debugUseScale });
+      drawPattern({ keepView: true, moving: debugUseScale, frameTs: rafTs });
       stage.decorate();
       stage.R.render();
       if (nowStart - lastTwistSyncTs >= 120) {
@@ -988,7 +1022,10 @@ function debugTick(rafTs) {
   }
   const gpuSamples = pattern.consumeGpuSamples();
   debugMonitor.endFrame(performance.now(), { gpuSamples, glScale: pattern.state().glScale });
-  drawJitterGraph(dbgGraph, debugMonitor, isDark());
+  if (nowStart - lastDbgGraphTs >= 33) {
+    lastDbgGraphTs = nowStart;
+    drawJitterGraph(dbgGraph, debugMonitor, isDark(), getDbgGraphSize());
+  }
   const snap = debugMonitor.snapshot();
   if (snap.status.code !== lastDbgStatusCode || nowStart - lastDbgUiTs >= 180) {
     lastDbgStatusCode = snap.status.code;
@@ -1002,6 +1039,7 @@ function startDebugLoop() {
   if (debugRaf) return;
   debugPrevTs = 0;
   lastDbgUiTs = 0;
+  lastDbgGraphTs = 0;
   lastDbgStatusCode = '';
   debugRaf = requestAnimationFrame(debugTick);
 }
@@ -1032,8 +1070,10 @@ function showTab(nextTab, { writeHash = true } = {}) {
       debugMonitor.reset('Measuring refresh rate...', true);
     }
     pattern.setGpuTiming(true);
+    dbgGraphSize = null;
     syncDebugControls();
     renderDebugDOM(debugMonitor.snapshot());
+    drawJitterGraph(dbgGraph, debugMonitor, isDark(), getDbgGraphSize());
     stage.R.resize();
     stage.R.render();
     pattern.draw();
@@ -1182,9 +1222,31 @@ if (dbgResyncBtn) {
   dbgResyncBtn.addEventListener('click', () => {
     debugMonitor.resync('Manual resync...', true);
     lastDbgStatusCode = '';
+    lastDbgGraphTs = 0;
     renderDebugDOM(debugMonitor.snapshot());
+    drawJitterGraph(dbgGraph, debugMonitor, isDark(), getDbgGraphSize());
   });
 }
+const onFirstFrameGesture = () => {
+  if (iframeInteracted) return;
+  iframeInteracted = true;
+  for (const ev of ['pointerdown', 'touchstart', 'click', 'keydown']) {
+    document.removeEventListener(ev, onFirstFrameGesture, true);
+  }
+  syncDirectLinks();
+  if (tab === 'debug') {
+    debugMonitor.reset('Iframe unlocked — syncing full refresh rate…', true);
+    lastDbgStatusCode = '';
+    lastDbgGraphTs = 0;
+    renderDebugDOM(debugMonitor.snapshot());
+  }
+};
+if (inCrossOriginFrame) {
+  for (const ev of ['pointerdown', 'touchstart', 'click', 'keydown']) {
+    document.addEventListener(ev, onFirstFrameGesture, { capture: true, passive: true });
+  }
+}
+if (dbgUnlockBtn) dbgUnlockBtn.addEventListener('click', onFirstFrameGesture);
 for (const b of dbgMotionBtns) {
   b.addEventListener('click', () => {
     debugMode = b.dataset.dbgMotion === 'twist' ? 'twist' : 'pan';
@@ -1221,6 +1283,7 @@ document.addEventListener('visibilitychange', () => {
   if (tab === 'debug') debugMonitor.onVisibilityChange(document.hidden);
 });
 window.addEventListener('resize', () => {
+  dbgGraphSize = null;
   if (tab === 'debug') debugMonitor.onResize();
 });
 
@@ -1349,12 +1412,18 @@ if (typeof ResizeObserver === 'function') {
       stage.R.render();
     }
   }).observe(viewCanvas);
+  if (dbgGraph) {
+    new ResizeObserver((entries) => {
+      const r = entries && entries[0] && entries[0].contentRect;
+      if (r && r.width > 0 && r.height > 0) dbgGraphSize = { w: r.width, h: r.height };
+    }).observe(dbgGraph);
+  }
 }
 
 if (mqDark && typeof mqDark.addEventListener === 'function') {
   mqDark.addEventListener('change', () => {
     renderAll({ keepView: true, moving: false });
-    if (tab === 'debug') drawJitterGraph(dbgGraph, debugMonitor, isDark());
+    if (tab === 'debug') drawJitterGraph(dbgGraph, debugMonitor, isDark(), getDbgGraphSize());
   });
 }
 window.addEventListener('hashchange', () => applyHash(window.location.hash, { initial: false }));
@@ -1365,6 +1434,8 @@ function debugSummary() {
     mode: debugMode,
     speed: debugSpeed,
     useScale: debugUseScale,
+    inCrossOriginFrame,
+    iframeInteracted,
     ...debugMonitor.snapshot(),
   };
 }
