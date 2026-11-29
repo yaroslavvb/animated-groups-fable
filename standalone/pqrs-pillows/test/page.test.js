@@ -79,3 +79,14 @@ test('phones: the panes stay side by side, fields are 16 px, sliders 44 px tall'
   assert.match(css, /\.pq-card-head \{[^}]*min-height: 44px/);
   assert.match(css, /\.pq-swrap input\[type="range"\] \{[^}]*font-size: 16px/);
 });
+
+test('the "Voronoi chainmail" box: in the Pattern pane\'s head, named so, unticked; its key; the hooks the gate uses', () => {
+  const head = template.slice(template.indexOf('id="pane2"'), template.indexOf('id="pat-wrap"'));
+  assert.match(head, /<label class="pq-check" for="chain"><input type="checkbox" id="chain"><span>Voronoi chainmail<\/span><\/label>/);
+  assert.ok(!/id="chain"[^>]*checked/.test(template), 'the page opens with the commas');
+  assert.match(template, /<div class="pq-key" id="chain-key"[^>]*hidden>/);
+  assert.deepEqual([...template.matchAll(/class="pq-kcone" data-cone="(\d)"/g)].map((m) => m[1]), ['0', '1', '2', '3']);
+  for (const name of ['applyChain', 'setChain', 'chainInfo', 'chainProbe']) assert.ok(page.includes(name), name);
+  assert.ok(read('pattern-glue.js').includes("chainCanvas.className = 'pq-chain'") && css.includes('canvas.pq-chain'));
+  assert.ok(css.includes('.pq-key[hidden]'), 'a hidden key is not shown (the class sets display)');
+});

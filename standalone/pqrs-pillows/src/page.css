@@ -517,3 +517,63 @@
   .pq-table { font-size: 13px; }
   .pq-table th, .pq-table td { padding-right: 10px; }
 }
+
+/* ---- the "Voronoi chainmail" box in the Pattern pane's head (his ask, Sun 29 Nov 2026), its canvas, its key ---- */
+.pq-check {
+  position: relative;
+  z-index: 3;
+  margin: -7px 0 -7px auto;
+  padding: 7px 2px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  box-sizing: border-box;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.pq-check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex: none;
+  cursor: pointer;
+  accent-color: var(--accent);
+}
+.pq-check:hover { color: var(--ink); }
+/* the chainmail's own canvas: over the pane's two, which go on working underneath */
+.canvas-wrap canvas.pq-chain {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  pointer-events: none;
+  display: none;
+}
+.pq-key[hidden] { display: none; }
+#chain-key .pq-key-how { white-space: normal; }
+.pq-kcone {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  flex: none;
+}
+.pq-kcone[data-cone="0"] { background: #0072B2; border-radius: 50%; }
+.pq-kcone[data-cone="1"] { background: #D55E00; }
+.pq-kcone[data-cone="2"] { background: #009E73; transform: rotate(45deg) scale(0.8); }
+.pq-kcone[data-cone="3"] { background: #882E72; clip-path: polygon(50% 4%, 100% 96%, 0 96%); }
+/* phones: the two panes stay side by side, about 170 px each: too narrow for "Pattern" and the box's whole name on
+   one line. The Pattern pane's head takes a second line for the box, and the Surface pane's head is as tall, so that
+   the two pictures stay level. */
+@media (max-width: 640px) {
+  .pq-panes .pq-pane-pat .pane-head { flex-wrap: wrap; align-content: flex-start; gap: 0 6px; height: 46px; min-height: 46px; }
+  .pq-panes .pq-pane-surf .pane-head { align-items: flex-start; height: 46px; min-height: 46px; }
+  .pq-panes .pane-title { line-height: 20px; }
+  .pq-check { flex: 0 0 100%; margin: -9px 0; padding: 0 0 0 1px; font-size: 12px; justify-content: flex-start; }
+  .pq-check input { width: 15px; height: 15px; }
+}
+}

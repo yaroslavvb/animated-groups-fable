@@ -21,6 +21,10 @@
 //                pane and the cards no pixel may differ by more than 1 of 255 (on the built file none differs at all)
 //                (his ask of Fri 27 Nov 2026, 22:55; 3333 after a Twist drag; 2345, 2223 with its pair of 2s, and 2222
 //                with a Twist; first the gauge)
+//   chainmail    the "Voronoi chainmail" box (his ask of Sun 29 Nov 2026): ticked, both panes change, the chainmail's cone
+//                points lie where the pane has them (also after the pattern is slid), the address says print=chain and
+//                opens ticked; unticked, both panes are as they were, pixel for pixel
+//   chain switch the same "switch" lines with the box ticked: a flip changes nothing in the chainmail either
 //   journey      ONE press of Part runs from the surface to the open crowns, one press of Join runs back; opened,
 //                another card's slider changes nothing and another "part along" chip does
 //   address      opening the address again restores the orbifold, the cut, the numbers, the journey
@@ -71,8 +75,11 @@ const SEL = {
   journeyRange: '#j-range', journeyLeft: '#j-left', journeyRight: '#j-right',
   tableRows: '#pillows-body tr', tableNote: '#pillows-note',
   cardSwatch: '.pq-swatch', cardsBox: '#cards', journeyBox: '#journey', journeyChips: '.pq-jchip',
-  tapTargets: 'button.chip[data-sig], .tab2, #j-left, #j-right, .pq-jchip',
+  tapTargets: 'button.chip[data-sig], .tab2, #j-left, #j-right, .pq-jchip, .pq-check',
+  chainBox: '#chain', chainLabel: 'label.pq-check',
 };
+// PQRS weaves' four cone colours (P, Q, R, S), as the chainmail draws its cone points
+const CONE_RGB = [[0, 114, 178], [213, 94, 0], [0, 158, 115], [136, 46, 114]];
 const PRESETS = ['2222', '3333', '2223', '2345', '4444'];
 const VIEWPORTS = [
   { name: 'desktop', width: 1280, height: 900, phone: false },
@@ -487,7 +494,7 @@ async function runViewport(vp) {
   }
 
   // ---- switching between sliders changes nothing: both panes and the cards, before and after another card is touched
-  async function switchOn(sig) {
+  async function switchOn(sig, pre = '') {
     if (sig && chipSigs.includes(sig)) await pressChip(sig);
     {                                                                             // away from the symmetric opening state
       const c = await readCards(), k = Math.max(0, c.findIndex((x) => x.active));
@@ -496,7 +503,7 @@ async function runViewport(vp) {
     }
     const first = await readCards(), start = Math.max(0, first.findIndex((c) => c.active));
     const order = [1, 2, 0].map((d) => (start + d) % 3);                           // the two others, then back
-    const tag = (label) => `${label}-${sig}`;
+    const tag = (label) => `${pre.trim() ? pre.trim() + '-' : ''}${label}-${sig}`;
     await page.mouse.move(2, 2);
     const base = await shot(SEL.patternPane, tag('pattern-start'));
     let prevSurf = (await has(SEL.surfacePane)) ? await shot(SEL.surfacePane, tag('surface-start')) : null;
@@ -508,7 +515,7 @@ async function runViewport(vp) {
     const gauge = T ? printMoved(base, shifted(base, 1, 0), T) : noPrint;
     // (for the reader only: the lines below are gated on EVERY pixel being the same, which no shift can pass; the print
     // measure is printed beside it, and this says how much a shift of one device pixel would move it in this pane)
-    say('ok', where, `switch ${sig} gauge`, `the start picture against itself one device pixel (half a CSS pixel) to the right: ${pct(gauge.ratio)} of ${gauge.samples} print pixels change tone, ${pct(changed(base, shifted(base, 1, 0), 0), 1)} of all pixels differ` + (gauge.ratio >= 2 * STILL_GATE ? '' : ' (a small pane: the print measure alone would not see such a shift here; the gate is on every pixel)'));
+    say('ok', where, `${pre}switch ${sig} gauge`, `the start picture against itself one device pixel (half a CSS pixel) to the right: ${pct(gauge.ratio)} of ${gauge.samples} print pixels change tone, ${pct(changed(base, shifted(base, 1, 0), 0), 1)} of all pixels differ` + (gauge.ratio >= 2 * STILL_GATE ? '' : ' (a small pane: the print measure alone would not see such a shift here; the gate is on every pixel)'));
     let prev = base, n = 0;
     for (const i of order) {
       const word = n++ % 2 ? 'length' : 'twist', before = await readCards();
@@ -541,12 +548,93 @@ async function runViewport(vp) {
       if (surfRaw !== null && surfRaw > 0) problems.push(`the Surface pane changed: ${pct(surfRaw, 4)} of its pixels differ by more than 1 of 255`);
       if (cardsRaw !== null && cardsRaw > 0) problems.push(`the cards changed their look: ${pct(cardsRaw, 4)} of their pixels differ by more than 1 of 255`);
       const back = i === start && T ? `; back at the start, against the first picture: ${pct(printMoved(base, img, T).ratio)}` : '';
-      say(problems.length ? 'FAIL' : 'ok', where, `switch ${sig} ${first[i].key}`, (problems.length ? problems.join('; ') : `${how}: ${off1 === 0 ? 'not one pixel differs' : `no pixel differs by more than 1 of 255 (${pct(off1, 2)} by exactly 1: the browser's compositing of a viewer's frame)`} in the Surface pane, the Pattern pane (print ${pct(m.ratio)} of ${m.samples}) or the cards`) + back);
+      say(problems.length ? 'FAIL' : 'ok', where, `${pre}switch ${sig} ${first[i].key}`, (problems.length ? problems.join('; ') : `${how}: ${off1 === 0 ? 'not one pixel differs' : `no pixel differs by more than 1 of 255 (${pct(off1, 2)} by exactly 1: the browser's compositing of a viewer's frame)`} in the Surface pane, the Pattern pane (print ${pct(m.ratio)} of ${m.samples}) or the cards`) + back);
       prev = img; prevSurf = surf; prevCards = cardsImg;
     }
   }
   if (!gotCards || !(await has(SEL.patternPane))) say('skip', where, 'switch', `no cards or no ${SEL.patternPane}`);
   else for (const sig of ['3333', '2345', '2223', '2222']) await switchOn(sig);
+
+  // ---- the "Voronoi chainmail" box: PQRS weaves' chainmail in place of the commas (his ask of Sun 29 Nov 2026)
+  if (!(await has(SEL.chainBox)) || !(await has(SEL.patternPane))) say('skip', where, 'chainmail', `no ${SEL.chainBox} or no ${SEL.patternPane}`);
+  else {
+    if (chipSigs.includes('3333')) await pressChip('3333');
+    {                                                                             // away from the symmetric opening state
+      const c = await readCards(), k = Math.max(0, c.findIndex((x) => x.active));
+      await dragRange(F.locator(SEL.cards).nth(k).locator(SEL.cardRange).nth(sliderOf(c[k], 'twist')), 0.17);
+    }
+    await settle(1800);
+    const box = F.locator(SEL.chainBox).first(), label = F.locator(SEL.chainLabel).first();
+    const surfBare = async (name) => {                                            // (without the labels: see the journey)
+      if (!(await has(SEL.surfacePane))) return null;
+      await F.evaluate((sel) => { const l = document.querySelector(`${sel} .labels`); if (l) l.style.visibility = 'hidden'; }, SEL.surfacePane);
+      const img = await shot(SEL.surfacePane, name);
+      await F.evaluate((sel) => { const l = document.querySelector(`${sel} .labels`); if (l) l.style.visibility = ''; }, SEL.surfacePane);
+      return img;
+    };
+    const press = async () => { await label.scrollIntoViewIfNeeded(); await label.click(); await page.mouse.move(2, 2); await settle(900); };
+    const probe = () => F.evaluate(() => (window.__pqrs && window.__pqrs.chainProbe ? window.__pqrs.chainProbe() : null));
+    /** How far the chainmail's own pixel at each cone point's place in the pane is from that cone point's colour (the worst channel of the worst of the four). */
+    const probeOff = (pr) => (pr && pr.length === 4 ? Math.max(...pr.map((q) => (q.alpha < 250 ? 255 : Math.max(...q.rgb.map((v, i) => Math.abs(v - CONE_RGB[q.f][i])))))) : 255);
+    await page.mouse.move(2, 2);
+    const wasTicked = await box.isChecked();
+    const pat0 = await shot(SEL.patternPane, 'chain-0-pattern'), surf0 = await surfBare('chain-0-surface'), hash0 = await hashNow();
+    await press();
+    const ticked = await box.isChecked();
+    const pat1 = await shot(SEL.patternPane, 'chain-1-pattern'), surf1 = await surfBare('chain-1-surface'), hash1 = await hashNow();
+    const info = await F.evaluate(() => (window.__pqrs && window.__pqrs.chainInfo ? window.__pqrs.chainInfo() : null)), pr1 = await probe();
+    await press();
+    const pat2 = await shot(SEL.patternPane, 'chain-2-pattern'), surf2 = await surfBare('chain-2-surface'), hash2c = await hashNow();
+    await press();
+    // slide the pattern under the chainmail: the chainmail goes with the pane
+    const pb = await F.locator(SEL.patternPane).first().boundingBox();
+    await page.mouse.move(pb.x + pb.width * 0.5, pb.y + pb.height * 0.5);
+    await page.mouse.down();
+    for (let i = 1; i <= 8; i++) { await page.mouse.move(pb.x + pb.width * (0.5 + 0.012 * i), pb.y + pb.height * (0.5 + 0.007 * i)); await page.waitForTimeout(30); }
+    await page.mouse.up();
+    await page.mouse.move(2, 2);
+    await settle(1500);                                                            // (the slide coasts to rest)
+    const pat3 = await shot(SEL.patternPane, 'chain-3-slid'), pr3 = await probe();
+    const dPat = changed(pat0, pat1), dSurf = surf0 ? changed(surf0, surf1) : null, backPat = changed(pat0, pat2, 1), backSurf = surf0 ? changed(surf0, surf2, 1) : null, dSlid = changed(pat1, pat3);
+    const problems = [];
+    if (wasTicked) problems.push('the page opened with the box ticked');
+    if (!ticked) problems.push('a press on the box\'s label did not tick it');
+    if (dPat < 0.2) problems.push(`ticked, only ${pct(dPat)} of the Pattern pane changed`);
+    if (dSurf !== null && dSurf < 0.01) problems.push(`ticked, only ${pct(dSurf)} of the Surface pane changed`);
+    if (!info || !info.on) problems.push('the page does not say the chainmail is on');
+    else if (info.error) problems.push(`the chainmail could not be worked out: ${info.error}`);
+    else {
+      if (!info.exact || !info.exact.every(Boolean)) problems.push(`a collar was worked out without all its neighbours (${JSON.stringify(info.exact)})`);
+      if (!info.stats || info.stats.drawn < 12) problems.push(`only ${info.stats ? info.stats.drawn : 0} collars drawn`);
+    }
+    if (probeOff(pr1) > 40) problems.push(`the chainmail's cone points are not where the pane has them (${JSON.stringify(pr1)})`);
+    if (probeOff(pr3) > 40) problems.push(`after a slide of the pattern the chainmail's cone points are not where the pane has them (${JSON.stringify(pr3)})`);
+    if (dSlid < 0.02) problems.push(`sliding the pattern moved only ${pct(dSlid)} of the chainmail`);
+    if (!/(^|[#&])print=chain(&|$)/.test(hash1)) problems.push(`ticked, the address does not say print=chain (${hash1})`);
+    if (/print=/.test(hash0) || /print=/.test(hash2c)) problems.push(`unticked, the address still names a print (${hash0} / ${hash2c})`);
+    if (backPat > 0) problems.push(`unticked, the Pattern pane is not as it was: ${pct(backPat, 4)} of its pixels differ by more than 1 of 255`);
+    if (backSurf !== null && backSurf > 0) problems.push(`unticked, the Surface pane is not as it was: ${pct(backSurf, 4)} of its pixels differ by more than 1 of 255`);
+    say(problems.length ? 'FAIL' : 'ok', where, 'chainmail', problems.length ? problems.join('; ') : `ticked: ${pct(dPat, 0)} of the Pattern pane and ${dSurf === null ? 'no' : pct(dSurf, 1) + ' of the'} Surface pane change, ${info.stats.drawn} collars drawn in ${info.stats.ms.toFixed(1)} ms, each cone point's mark where the pane has it (off by ${probeOff(pr1)} of 255 at most; ${probeOff(pr3)} after a slide that moved ${pct(dSlid, 0)} of the picture); unticked: both panes as they were (${pct(backPat, 4)}, ${backSurf === null ? '-' : pct(backSurf, 4)}); ${hash1}`);
+    // a flip changes nothing with the box ticked either (the pictures are the chainmail's now)
+    if (gotCards) for (const sig of ['3333', '2222']) await switchOn(sig, 'chain ');
+    // the address opens ticked, in a browser of its own
+    {
+      const hash = await hashNow(), top = page.url().split('#')[0];
+      const ctx3 = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: SCALE, isMobile: vp.phone, hasTouch: vp.phone });
+      const again = await open(top + hash, ctx3);
+      let got = null;
+      for (let i = 0; i < 20; i++) {
+        got = await again.F.evaluate((S) => ({ ticked: !!(document.querySelector(S.chainBox) || {}).checked, info: window.__pqrs && window.__pqrs.chainInfo ? window.__pqrs.chainInfo() : null }), SEL);
+        if (got.ticked) break;
+        await again.pg.waitForTimeout(250);
+      }
+      const okAgain = got && got.ticked && got.info && got.info.on && !got.info.error;
+      say(okAgain ? 'ok' : 'FAIL', where, 'chainmail address', okAgain ? `${hash} opens with the box ticked and ${got.info.stats ? got.info.stats.drawn : 0} collars drawn` : `${hash} did not open with the chainmail (${JSON.stringify(got)})`);
+      await ctx3.close();
+    }
+    // back to the commas for what follows
+    if (await box.isChecked()) await press();
+  }
 
   // ---- the journey
   const journeyShown = (await has(SEL.journeyRange)) && (await has(SEL.journeyRight)) && (await F.locator(SEL.journeyRight).first().isVisible());

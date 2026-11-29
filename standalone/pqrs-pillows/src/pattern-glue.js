@@ -9,6 +9,8 @@
 //   glue.reset()                       the pattern's first view
 //   glue.redraw()                      after the pane was hidden (a tab), or resized
 //   glue.pattern                       the createPattern object (state(), getView(), readPatch(): for checks)
+//   glue.setChain(on)                  the "Voronoi chainmail" box: the chainmail of PQRS weaves in place of the commas
+//                                      (drawn over the pane; see below)
 //
 // What is changed in the model (pairModel), and nothing else:
 //   lines   for each of the three cards (state.js cardsOf), in the partition's own colour (colors.js): its two seals
@@ -20,12 +22,14 @@
 //   dots    none.
 
 import {
-  buildPatternModel, GE, psuMul, psuInv, psuApplyDisc, psuToSO21, so21ToPSU,
+  buildPatternModel, GE, psuMul, psuInv, psuApplyDisc, psuToSO21, so21ToPSU, invH,
 } from '../../two-features-two-handles/src/handles.js';
 import { createPattern, locateTilePSU } from '../../two-features-two-handles/src/pattern-ext.js';
-import { mul, apply, det, I3 } from '../../classification-of-surfaces/src/sym/geom.js';
+import { mul, apply, det, inv, I3 } from '../../classification-of-surfaces/src/sym/geom.js';
 import { cardsOf, CARD_KEYS } from './state.js';
 import { PART_RGB } from './colors.js';
+import { chainmailOf } from './chainmail.js';
+import { createChainmailLayer } from './chainmail-layer.js';
 
 export const SEAL_WIDTH = 2, LOOP_WIDTH = 1, LOOP_ALPHA = 0.6;
 
@@ -93,6 +97,72 @@ export function createPatternGlue(canvas, opts = {}) {
     if (nextState) show(nextState, o);
   }
 
+  // ---- the Voronoi chainmail (his ask, Sun 29 Nov 2026: a checkbox "Voronoi chainmail"; chainmail.js) ---------------
+  // It is drawn over the pane on a canvas of its own (chainmail-layer.js), opaque where the pane draws; the pane goes
+  // on underneath as it is, so its view, its slide and the stillness of a flip are untouched, and unticking the box
+  // shows the commas exactly as they were. The collars are those of `shownState`, the state the pane last DREW (after
+  // a flip that is still the old cut's: nothing is redrawn here either), laid by the pane's own view, which is read
+  // every frame while the box is ticked (the pane has no word for "the view moved").
+  let chainOn = false, chainCanvas = null, layer = null, chain = null, chainOf = null, shownState = null, drawnKey = '', poll = 0, chainError = null;
+  /** The pane's own layout, read off the pane: where the middle of the view is on the canvas, and a unit in css px. */
+  function paneLayout(view) {
+    const M = mul(view.V, view.base);
+    if (kind === 'H') {
+      const Mi = invH(M), a = 2 * Math.atanh(0.5);
+      const o = pattern.projectTile(apply(Mi, [0, 0, 1])), u = pattern.projectTile(apply(Mi, [Math.sinh(a), 0, Math.cosh(a)]));
+      return { cx: o[0], cy: o[1], R: 2 * (u[0] - o[0]) };
+    }
+    const Mi = inv(M), o = pattern.projectTile(apply(Mi, [0, 0, 1])), u = pattern.projectTile(apply(Mi, [1, 0, 1]));
+    return { cx: o[0], cy: o[1], R: u[0] - o[0] };
+  }
+  /** Draw the chainmail if the box is ticked and anything it depends on changed (or `force`). */
+  function drawChain(force = false) {
+    if (!chainOn || !layer || !model || !shownState || (kind !== 'H' && kind !== 'E')) return false;
+    const view = pattern.getView();
+    if (!view || !view.V) return false;
+    let L;
+    try { L = paneLayout(view); } catch (err) { return false; }
+    if (!(L.R > 0) || !Number.isFinite(L.cx) || !Number.isFinite(L.cy)) return false;
+    const dark = isDark(), rect = chainCanvas.getBoundingClientRect();
+    const key = view.V.map((x) => x.toFixed(9)).join(',') + '|' + [L.cx, L.cy, L.R, Math.round(rect.width), Math.round(rect.height), dark ? 1 : 0, window.devicePixelRatio || 1].join(',');
+    if (!force && key === drawnKey && chainOf === shownState) return false;
+    try {
+      if (chainOf !== shownState || !chain) { chain = chainmailOf(shownState); chainOf = shownState; }
+      layer.draw({ kind, chain, V: view.V, cx: L.cx, cy: L.cy, R: L.R, dark });
+      chainError = null;
+    } catch (err) {
+      // (numbers the chainmail cannot be worked out for: the pane's own print shows instead)
+      chain = null; chainOf = shownState; chainError = String(err && err.message ? err.message : err);
+      layer.clear();
+    }
+    drawnKey = key;
+    return true;
+  }
+  const tick = () => { poll = requestAnimationFrame(tick); drawChain(); };
+  /** The box: on, the chainmail lies over the pane's print; off, the pane is as it was. */
+  function setChain(on) {
+    on = !!on;
+    if (on === chainOn) return;
+    chainOn = on;
+    if (on) {
+      if (!layer) {
+        chainCanvas = document.createElement('canvas');
+        chainCanvas.className = 'pq-chain';
+        chainCanvas.setAttribute('aria-hidden', 'true');
+        canvas.parentNode.insertBefore(chainCanvas, canvas.nextSibling);
+        layer = createChainmailLayer(chainCanvas);
+      }
+      chainCanvas.style.display = 'block';
+      drawnKey = '';
+      drawChain(true);
+      if (!poll && typeof requestAnimationFrame === 'function') poll = requestAnimationFrame(tick);
+    } else {
+      if (poll) cancelAnimationFrame(poll);
+      poll = 0;
+      if (chainCanvas) { layer.clear(); chainCanvas.style.display = 'none'; }
+    }
+  }
+
   function show(state, { keepView = false } = {}) {
     const next = pairModel(state, { dark: isDark() }), nextKind = next.D.G.kind;
     const before = pending && keepView && nextKind === kind ? pattern.getView() : null;
@@ -109,13 +179,41 @@ export function createPatternGlue(canvas, opts = {}) {
     }
     pending = null;
     model = next; kind = nextKind;
+    shownState = state;
+    if (chainOn) drawChain(true);
   }
 
   return {
     show,
     still,
     reset() { pending = null; pattern.resetView(); },
-    redraw() { pattern.draw(); },
+    redraw() { pattern.draw(); if (chainOn) drawChain(true); },
+    setChain,
+    get chainOn() { return chainOn; },
+    /** The chainmail's own canvas (null until the box is first ticked), its last error, and what it last drew. */
+    get chainCanvas() { return chainCanvas; },
+    /**
+     * For the checks: for each cone point, its copy nearest the middle of the view; where the PANE has that point
+     * (its own projection, css px in the canvas), and the chainmail's own pixel there (its mark, if the two agree).
+     */
+    chainProbe() {
+      if (!chainOn || !chain || !chainCanvas || !model) return null;
+      const view = pattern.getView();
+      if (!view) return null;
+      const isH = kind === 'H', Vi = isH ? invH(view.V) : inv(view.V), Bi = isH ? invH(view.base) : inv(view.base);
+      const c2 = chainCanvas.getContext('2d'), k = chainCanvas.width / Math.max(1, chainCanvas.clientWidth);
+      const near = [null, null, null, null];
+      for (const cp of chain.copies(apply(Vi, [0, 0, 1]), 3)) {
+        const p = apply(cp.M, chain.cones[cp.f].centre), q = apply(view.V, p), far = isH ? q[2] : Math.hypot(q[0], q[1]);
+        if (!near[cp.f] || far < near[cp.f].far) near[cp.f] = { far, p };
+      }
+      return near.map((n, f) => {
+        if (!n) return { f, x: NaN, y: NaN, rgb: [0, 0, 0], alpha: 0 };
+        const xy = pattern.projectTile(apply(Bi, n.p)), px = c2.getImageData(Math.round(xy[0] * k), Math.round(xy[1] * k), 1, 1).data;
+        return { f, x: xy[0], y: xy[1], rgb: [px[0], px[1], px[2]], alpha: px[3] };
+      });
+    },
+    get chainInfo() { return { on: chainOn, error: chainError, stats: layer ? { ...layer.stats } : null, exact: chain ? chain.cones.map((c) => !!(c && c.exact)) : null }; },
     pattern,
     get model() { return model; },
     get kind() { return kind; },

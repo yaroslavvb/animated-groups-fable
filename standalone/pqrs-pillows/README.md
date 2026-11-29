@@ -37,6 +37,12 @@ fixes are the commits `a2de3b78`, `7238d8f1`, `60ed340f`, `25456d34`):
 > when I'm actually moving the slider, so maybe the image can always be painted there correspondingly. The surface
 > currently looks quite wobbly maybe find a better surface parameterization
 
+And on Sun 29 Nov 2026, 09:52, from the page's own Session tab (it reaches the session as a message from
+"spacesheep.dev board", message `G0W82HPM3J4W`; this file's § "The Voronoi chainmail"):
+
+> add a checkbox called "Voronoi chainmail" which for the pattern, impplements Voronoi chainmail from
+> https://spacesheep.dev/@yaroslavvb/pqrs-weaves
+
 What started it is Chaim Goodman-Strauss's reply to Two features, two handles, public on the critique page linked
 above: *"So the PQRS orbifold is made of two of these pillows, each with two regular corners and with one joining
 loop."* The page is built from that reply as Yaroslav Bulatov understood it; Chaim Goodman-Strauss has not seen it.
@@ -47,12 +53,13 @@ loop."* The page is built from that reply as Yaroslav Bulatov understood it; Cha
 |---|---|
 | Presets `2222 3333 2223 2345 4444` and a text field | four orders, each 2 to 9; 2222 is flat, the rest hyperbolic |
 | Pattern pane | the pattern in the Poincaré disc (the plane for 2222), from Two features, two handles; on it, at all times, every partition's two seals (bold) and its loop (thin) in the partition's colour |
+| The box `Voronoi chainmail` in the Pattern pane's head | ticked: PQRS weaves' Voronoi chainmail in place of the commas and the partitions' lines, in both panes (a collar round every copy of every cone point; on the solid one ring round each); unticked (the page opens so): everything as it was |
 | Surface pane | the solid, a turntable; the pattern's own commas printed on it; the same six seals and three loops; the cone points labelled `P3` … |
 | Three cards `PQ\|RS` blue, `PR\|QS` vermillion, `PS\|QR` purple | Length and Twist of each partition's loop; all three are equals, none is shown as "active" |
 | The pillows of each partition, a table | for each partition its two pillows: corners, loop, seal, heights, area; a line that says the solid is exact, when it is flat, and when a loop has left the edges |
 | Journey: Join, Part, a scrubber, three chips | one move from the `surface` to the `open crowns` and back: one press each way; along the loop of the partition its chips choose |
 | Tutorial tab | six short sections with the formulas (`src/tutorial.html`) |
-| Address | `#k=<orders>&m=<marking>&l=<Length>&tw=<Twist>[&tri=…][&j=<journey>[&jp=<loop>]][&v=<az>,<el>]` |
+| Address | `#k=<orders>&m=<marking>&l=<Length>&tw=<Twist>[&tri=…][&j=<journey>[&jp=<loop>]][&print=chain][&v=<az>,<el>]` |
 
 ## What changed on 27 November, late (his three asks, 22:55)
 
@@ -154,6 +161,45 @@ changes it, and pressing a card's slider while the pillows are open changes not 
 Cost: the journey's mesh is made anew for every slider frame while the solid is parted, about 10 ms in headless
 Chrome on the Intel (`node dev/solid/perf-journey.mjs`: 17 to 34 ms a frame in all, against 12 to 16 closed).
 
+## The Voronoi chainmail (`src/chainmail.js`, `src/chainmail-layer.js`)
+
+His ask of Sun 29 Nov 2026 (above). It is solution 5 of [PQRS weaves](https://spacesheep.dev/@yaroslavvb/pqrs-weaves),
+"Intrinsic Voronoi Chainmail Collars" (`docs/pqrs-weaves/weave-math.mjs` `computeVoronoiPrototypes`), built again on
+this page's own engine imports, with that page's defaults: collar overlap 1.08, cone tiers P over Q over R over S, no
+Interlink, its parchment palette (P `#0072B2`, Q `#D55E00`, R `#009E73`, S `#882E72`).
+
+- **A collar.** Round every copy of every cone point: the rim of that copy's Voronoi cell among all copies of all four
+  cone points, pushed out to 1.08 of the half distance toward cone points of another name (neighbouring collars lie
+  over one another and link) and held to 0.84 of it toward copies of its own name (two collars of one colour never
+  touch). The cell is worked out in the chart round the cone point in which straight lines are geodesics (the Klein
+  disc; the plane for 2222): a convex polygon, one cut a neighbour, nearest first, until no farther cone point can
+  cut. `exact` says that every cone point near enough to cut was looked at (the tiles are walked out to 3.4, then
+  4.6, 5.8, 6.8 until it is so). The polygon is handed over as about 36 points evenly spaced along it, rounded by two
+  passes of averaging, the same under the cone point's own turn.
+- **It belongs to the orbifold, not to a cut.** Nothing in it reads which loop is the engine's cut except to find the
+  cone points: `test/chainmail.test.js` makes each other partition the cut and finds the same cells, corner for corner.
+  It moves continuously with every Length and Twist.
+- **In the Pattern pane** (`chainmail-layer.js`, `pattern-glue.js` `setChain`) it is drawn on a canvas of its own lying
+  over the shared pane's two, opaque where the pane draws. The pane goes on underneath exactly as it is: its view, its
+  slide, the stillness of a flip. So unticking the box shows the commas as they were, pixel for pixel, and a flip
+  changes nothing in the chainmail either (it is drawn for the state the pane last drew). The pane has no word for
+  "the view moved", so while the box is ticked its view is read every frame and the chainmail redrawn when it changed.
+  The pane's own layout (the middle of the view, a unit in px) is read off the pane with `projectTile`, not copied.
+  The look is PQRS weaves' layered mode: pale floor; the cells' own rims thin and pale; the collars tier by tier, each
+  a soft shadow, a dark edge, its colour and a light middle line, as wide as the pattern is large there (the disc
+  thins toward its rim; 5 to 9 px at the middle); the cone points in their colour and their own shape (P a disc, Q a
+  square, R a diamond, S a triangle). The partitions' lines are not drawn (his words about the chainmail on PQRS
+  weaves, 29 Nov, 06:57: *"get rid of the dark lines visualizing cuts, visualizing centers is sufficient"*).
+- **On the solid** (`surface-model.js` `frame(j, part, { chain: true })`) each collar is ONE closed ring round its
+  cone point (the collar's first turn: the cone point's own turn closes it), laid along the faces and over the edges
+  by `solid.trace`, a dark edge under its colour, S first and P last; the paper is plain (no commas are baked) and the
+  cone points' dots take their collars' colours. Under way in the journey the rings fade out in the first quarter, as
+  the other partitions' lines do, and the loop the solid parts along is drawn as always.
+- **Cost** (`node dev/solid/perf.mjs --chain`, headless Chrome on the Intel, device scale 2): a slider frame with the
+  box ticked is 9 to 11 ms of script on 3333, 15 to 16 on 2345, 11 on 2222, against 13 to 17 with the commas (nothing
+  is baked for the solid meanwhile). Of it the collars are 3 to 5 ms a state (worked out once and shared by the two
+  panes: `chainmailOf` keeps the one made for a state), their copies in sight 2 to 5 ms, the drawing 2 to 4 ms.
+
 ## Files
 
 | File | What |
@@ -162,6 +208,7 @@ Chrome on the Intel (`node dev/solid/perf-journey.mjs`: 17 to 34 ms a frame in a
 | `src/surface-model.js`, `test/surface-model.test.js` | what the Surface pane is handed: the solid's mesh, every partition's curves, marks, the pose |
 | `src/journey.js`, `test/journey.test.js` | the journey: the solid cut along one loop into cells, each point's place on the crowns |
 | `src/colors.js`, `test/colors.test.js` | the three partitions' colours (and that `page.css` has the same) |
+| `src/chainmail.js`, `src/chainmail-layer.js`, `test/chainmail.test.js` | the Voronoi chainmail: the four collars of a state and their copies near a place (pure); its drawing over the Pattern pane, the palette |
 | `src/flips.js`, `test/flips.test.js` | the three loops, their numbers, a flip and its motion |
 | `src/state.js`, `test/state.test.js` | presets, typed orders, cards, activation, numbers, address, the pillows in numbers |
 | `src/pillow.js`, `test/pillow.test.js` | one pillow {p, q, L}: its six data, Fermi charts, the crown (the table and the journey read them; its meshes are no longer drawn) |
@@ -187,7 +234,7 @@ the engine and the Pattern pane from `../two-features-two-handles/src/`, the 3D 
 
 ```sh
 cd standalone/pqrs-pillows
-node --test                              # every module's tests (no browser; 119 passed in 25 s on the Intel, 28 Nov, 01:30)
+node --test                              # every module's tests (no browser; 129 passed in 23 s on the Intel, 29 Nov)
 node --test test/contract.test.js        # under a second: run it after every fast-forward of the branch
 ```
 
@@ -224,7 +271,7 @@ npm run build        # = from ../classification-of-surfaces:
 ## Check (the gate before the page is shown)
 
 ```sh
-node tools/check.mjs                      # site/index.html, desktop 1280x900 and phone 390x844, about 2 min
+node tools/check.mjs --budget 600         # site/index.html, desktop 1280x900 and phone 390x844, about 3.5 min
 node tools/check.mjs <file | url> [--only desktop|phone] [--shots <dir>]
 node tools/check.mjs --compare a.png b.png        # no browser: the pixel measures on two saved pictures
 ```
@@ -247,11 +294,15 @@ line a check, `ok …`, `FAIL …` or `skip …` (a part of the page that is not
   changes nothing; choosing another loop does, and back on the first loop the crowns are the same. These pictures
   are taken without the cone points' labels: the renderer keeps a label on its side of a cone point until another
   side is clearly better, so after a round trip a label may sit elsewhere while the solid is the same to the pixel;
+- **chainmail**: the box ticked by a press on its label: both panes change, every collar had all its neighbours, each
+  cone point's mark lies where the pane itself has that cone point (also after the pattern is slid), the address
+  says `print=chain` and opens ticked in a browser of its own; unticked: both panes as they were, no pixel differing
+  by more than 1 of 255. Then the **switch** lines again with the box ticked, on 3333 and 2222;
 - nothing is wider than the screen; the panes stay side by side; on the phone, tap targets of 44 px and 16 px field text;
 - opening the address again restores the state; the Tutorial tab has its sections, typeset;
 - the built file holds none of the three refused letter sequences.
 
-On the build of 28 Nov, 01:30: 69 ok, 0 FAIL, 0 skip in 150 s.
+On the build of 29 Nov (with the chainmail's lines): 89 ok, 0 FAIL, 0 skip in 207 s.
 
 `node dev/solid/perf.mjs`: script time of a slider frame in headless Chrome on the Intel, at device scale 2: 12 to
 16 ms, of which the solid 1.4 ms, the print's bake 3 to 9 ms, the Pattern pane 2 to 6 ms.
@@ -268,7 +319,10 @@ On the build of 28 Nov, 01:30: 69 ok, 0 FAIL, 0 skip in 150 s.
 
 Mirrors, crosscaps, handles, more than four cone points, cusps; dragging on the pattern to change Length or Twist;
 a paper net; sound; saving pictures; the twin move as a control (the triangle follows the sliders); a pick on the 3D
-marks. Safari / WebKit and a real phone have not been looked at.
+marks. Of PQRS weaves' chainmail: its Interlink mode (collars linked over and under), its choice of the cone tiers'
+order, of the ribbon's width and of the palette, its 3D relief. The chainmail's rings are not carried through the
+journey (they fade out; the solid's print is one signed-distance texture of two tones, which cannot hold four
+colours). Safari / WebKit and a real phone have not been looked at.
 
 ## Where the mathematics is written down
 

@@ -34,7 +34,7 @@ const now = () => (window.performance ? window.performance.now() : Date.now());
 
 // ---- the one state, the one ui -------------------------------------------------------------------------------------
 let state = null;
-const ui = { j: DEFAULT_UI.j, jp: 0, az: DEFAULT_UI.az, el: DEFAULT_UI.el };      // jp: the partition the journey parts along (0..2)
+const ui = { j: DEFAULT_UI.j, jp: 0, az: DEFAULT_UI.az, el: DEFAULT_UI.el, chain: false };      // jp: the partition the journey parts along (0..2); chain: the "Voronoi chainmail" box
 let tab = 'play';
 
 const glue = createPatternGlue($('pattern'), { tip: $('tip') });
@@ -130,9 +130,11 @@ function bakePrint(size) {
  * only when a bake was made, or when the mesh itself is another.
  */
 function drawSurfaceFrame({ dragging = false, bake = null } = {}) {
-  const S = surface, st = S.sm.state, tA = now(), fr = S.sm.frame(clamp(ui.j, 0, 2), ui.jp);
+  // With the "Voronoi chainmail" box ticked the solid carries no print: plain paper, and the chainmail's four rings
+  // in place of the partitions' lines (surface-model's frame(…, { chain })). Nothing is baked then.
+  const S = surface, st = S.sm.state, tA = now(), chain = ui.chain, fr = S.sm.frame(clamp(ui.j, 0, 2), ui.jp, { chain });
   let baked = false;
-  if (S.print && bake) {
+  if (S.print && bake && !chain) {
     // a bake is a few ms here: under a drag every frame gets a small one; where a bake is slow they are spaced out
     const slow = S.bakeMs > 90, quick = S.bakeMs < 12;
     if (bake === 'full') baked = bakePrint(1024);
@@ -150,11 +152,11 @@ function drawSurfaceFrame({ dragging = false, bake = null } = {}) {
   // A new mesh needs a new chart, and a chart is only right beside the texture of ITS state: where this frame's bake
   // was skipped (a slow bake under a drag) and the corners changed, bake after all.
   const needChart = fr.version !== S.version || fr.cornersVersion !== S.cornersVersion || !S.charted;
-  if (S.print && !baked && needChart && S.bakedFor !== st) baked = bakePrint(dragging ? 512 : 1024);
+  if (S.print && !chain && !baked && needChart && S.bakedFor !== st) baked = bakePrint(dragging ? 512 : 1024);
   // uv: undefined keeps the chart shown (the pane's rule), null is no print, an array is this state's chart
   const tB = now();
   let uv;
-  if (!S.print) uv = null;
+  if (!S.print || chain) { uv = null; S.charted = false; }
   else if (fr.corners && typeof S.print.chartOf === 'function' && (baked || needChart)) {
     try {
       uv = S.print.chartOf(fr.corners);
@@ -245,6 +247,10 @@ function fillTable() {
     const el = $(`key-part-${i + 1}`), [x, y] = partitionName(c), text = `${x} | ${y}`;
     if (el && el.textContent !== text) el.textContent = text;
   });
+  for (let f = 0; f < 4; f++) {
+    const el = $(`key-cone-${f}`), text = featureLabel(state, f);
+    if (el && el.textContent !== text) el.textContent = text;
+  }
   fillNote();
 }
 /** The one line under the table: what the solid is, and what it is doing now (flat; a loop that left its edges). */
@@ -266,7 +272,7 @@ function fillNote() {
 
 // ---- the address ---------------------------------------------------------------------------------------------------
 let hashTimer = 0, lastHash = null;
-const hashNow = () => toHash(state, surface.userView ? ui : { j: ui.j, jp: ui.jp });
+const hashNow = () => toHash(state, surface.userView ? ui : { j: ui.j, jp: ui.jp, chain: ui.chain });
 function writeHash() {
   clearTimeout(hashTimer);
   hashTimer = 0;
@@ -439,6 +445,34 @@ jChips.forEach((b, i) => b.addEventListener('click', () => {
   scheduleHash();
 }));
 
+// ---- the print: the commas, or the Voronoi chainmail ------------------------------------------------------------------
+// His ask (Sun 29 Nov 2026, 09:52): 'add a checkbox called "Voronoi chainmail" which for the pattern, impplements
+// Voronoi chainmail from https://spacesheep.dev/@yaroslavvb/pqrs-weaves'. Ticked, the Pattern pane shows that page's
+// chainmail in place of the commas and the partitions' lines (pattern-glue.js setChain), and the solid carries the
+// same four collars as rings round its cone points, on plain paper (drawSurfaceFrame). Unticked, everything is as it
+// was. It is one more thing a flip does not touch.
+const chainBox = $('chain');
+/** The box's state everywhere but the Surface's frame: ui, the box, the Pattern pane, the keys, the solid's paper. */
+function applyChain(on) {
+  ui.chain = !!on;
+  if (chainBox) chainBox.checked = ui.chain;
+  $('play').dataset.print = ui.chain ? 'chain' : 'commas';
+  glue.setChain(ui.chain);
+  $('pat-key').hidden = ui.chain;
+  $('chain-key').hidden = !ui.chain;
+  if (surface.on && typeof surface.pane.setPaper === 'function') { try { surface.pane.setPaper(ui.chain ? 'chain' : null); } catch (err) { /* the paper stays */ } }
+}
+function setChain(on) {
+  if (!!on === ui.chain) return;
+  applyChain(on);
+  if (surface.on && surface.started) {
+    // back to the commas: the print's chart is taken anew (the bake itself is print3d's own, kept for this state)
+    try { drawSurfaceFrame({ bake: ui.chain ? null : 'auto' }); } catch (err) { surfaceFailed(err); }
+  }
+  writeHash();
+}
+if (chainBox) chainBox.addEventListener('change', () => setChain(chainBox.checked));
+
 // ---- tabs ----------------------------------------------------------------------------------------------------------
 function showTab(next) {
   tab = next === 'tutorial' ? 'tutorial' : 'play';
@@ -499,6 +533,7 @@ function openAddress(raw, { initial = false } = {}) {
   if (surface.on && (viewed || !initial)) { try { surface.pane.setView({ az: ui.az, el: ui.el }); } catch (err) { /* the view stays */ } }
   journey.set(ui.j / 2);
   syncJourney();
+  applyChain(!!u.chain);
   sigIn.value = PRESETS.includes(got.state.k) ? '' : got.state.k;
   lastHash = null;
   apply(got.state, { cold: true });
@@ -529,6 +564,8 @@ function patternPixels() {
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
   if (glc && glc.style.display !== 'none') ctx.drawImage(glc, glc.offsetLeft, glc.offsetTop, glc.clientWidth, glc.clientHeight);
   ctx.drawImage(over, 0, 0, W, H);
+  // the chainmail lies over both (its own canvas), when its box is ticked
+  if (glue.chainOn && glue.chainCanvas) ctx.drawImage(glue.chainCanvas, 0, 0, W, H);
   return ctx.getImageData(0, 0, W, H);
 }
 /** The print's two tones: 'p' paper #9ad5cc, 'i' comma #4fa397, 'o' anything else (a line, a mark, the rim, the page). */
@@ -556,6 +593,9 @@ window.__pqrs = {
   set: (numbers = {}, { key = null, dragging = false } = {}) => { inputCard(key || keyOf(state), numbers, { dragging }); flush(); return window.__pqrs.state(); },
   journey: (j, part) => { if (part === 0 || part === 1 || part === 2) { ui.jp = part; syncJourney(); } setJourney(j); if (surface.on && state) showSurface(state, { journey: true }); return ui.j; },
   tab: (t) => { showTab(t); return tab; },
+  chain: (on) => { if (on !== undefined) setChain(!!on); return ui.chain; },
+  chainInfo: () => glue.chainInfo,
+  chainProbe: () => glue.chainProbe(),
   flush,
   perf: () => ({ last: perf.last && { ...perf.last }, drag: { ...perf.drag } }),
   perfReset,

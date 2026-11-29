@@ -12,7 +12,7 @@
 //   sm.update(state, { hold });    new numbers: the solid as it now is, turned as little as can be from where it was shown
 //                                  (hold: [f, g], two cone points to keep in place: the moved card's first pair, the
 //                                  one the Pattern pane keeps in place)
-//   sm.frame(j = 0, part = 0) -> {       j in [0, 2]: the journey, ONE move from the surface (0) to the open crowns (2):
+//   sm.frame(j = 0, part = 0, { chain }) -> {   j in [0, 2]: the journey, ONE move from the surface (0) to the open crowns (2):
 //                                  the pillows part while each opens along its seal (journeyPhases), along the loop
 //                                  of partition `part` (0, 1, 2: PQ|RS, PR|QS, PS|QR). At j = 0 `part` plays no role
 //     version,                     changes when the triangles change (never, for one `levels`): the pane then needs setMesh
@@ -22,6 +22,9 @@
 //     corners,                     Float64Array, 9 per triangle: each corner's point in the engine's PAIR FRAME of
 //                                  sm.state (hyperboloid [x, y, z]; 2222: the plane point [x, y, 1]): for print3d.chartOf
 //     curves: [{ id: 'seal' | 'loop', part: 0 | 1 | 2, key: '01|23' …, points: Float32Array(3 n), closed }],
+//                                  with { chain: true } (the "Voronoi chainmail" box) instead of the partitions' lines
+//                                  the chainmail's four collars, each ONE ring round its cone point:
+//                                  [{ id: 'ring-edge' | 'ring', feature: 0..3, points, closed: true }], S first, P last
 //     marks:  [{ id: 'P' …, feature, order, label: 'P3', p: [x, y, z] }],
 //     frame: { center, radius }, kind, exact: true, flat, thick, swaps, edges: { '01': length, … } }
 //   At j > 0 the mesh is the journey's (journey.js: the solid's faces cut along that loop and its seals), with its
@@ -43,6 +46,7 @@
 import { solidOf } from './solid.js';
 import { journeyOf } from './journey.js';
 import { cardsOf, CARD_KEYS } from './state.js';
+import { chainmailOf } from './chainmail.js';
 
 const I3 = () => [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
@@ -150,6 +154,7 @@ export function createSurfaceModel(opts = {}) {
   let shown = null;                                  // the four cone points as last shown, by feature
   let curves = null, marks = null, positions32 = null, cards = [];
   let jm = null, jmKey = '', jVersion = 1000;         // the journey's mesh for (the state shown, a partition), made when first asked for
+  let rings = null, ringsFor = -1;                    // the chainmail's four collars on the solid, made when first asked for
   const view = { center: [0, 0, 0], radius: 1 };
 
   const sameOrders = (a, b) => a && b && a.k === b.k && a.orders.length === b.orders.length && [0, 1, 2, 3].every((f) => a.orders[a.perm.indexOf(f)] === b.orders[b.perm.indexOf(f)]);
@@ -198,6 +203,35 @@ export function createSurfaceModel(opts = {}) {
     }
     marks = [0, 1, 2, 3].map((f) => ({ id: 'PQRS'[f], feature: f, order: S.orders[f], label: `${'PQRS'[f]}${S.orders[f]}`, p: shown[f].slice() }));
     fitView(fresh);
+  }
+
+  /**
+   * The Voronoi chainmail on the solid (chainmail.js): each cone point's collar is ONE closed ring round its vertex
+   * (the collar's points 0 .. m: the cone point's own turn closes it), laid along the faces and over the edges. Two
+   * curves a ring, its dark edge and its colour, in the order they are to be drawn: S lowest, P on top.
+   */
+  function ringCurves() {
+    if (ringsFor === cornersVersion && rings) return rings;
+    rings = []; ringsFor = cornersVersion;
+    let C = null;
+    try { C = chainmailOf(st); } catch (err) { return rings; }
+    for (let f = 3; f >= 0; f--) {
+      const cone = C.cones[f];
+      if (!cone || cone.ring.length < 3) continue;
+      try {
+        const ring = cone.fine && cone.fine.length >= 3 ? cone.fine : cone.ring, N = ring.length, turn = N / cone.order, pts = [];
+        for (let i = 0; i < turn; i++) {
+          const seg = S.trace(ring[i], ring[(i + 1) % N], 1);
+          for (let k = i ? 3 : 0; k < seg.length; k++) pts.push(seg[k]);
+        }
+        // the last point is the first again (its turned copy): the ring is closed
+        const n = pts.length;
+        if (n >= 9 && Math.hypot(pts[n - 3] - pts[0], pts[n - 2] - pts[1], pts[n - 1] - pts[2]) < 1e-4 * (1 + view.radius)) pts.length = n - 3;
+        const points = Float32Array.from(pts);
+        rings.push({ id: 'ring-edge', feature: f, points, closed: true }, { id: 'ring', feature: f, points, closed: true });
+      } catch (err) { /* a collar that cannot be laid is left out */ }
+    }
+    return rings;
   }
 
   function set(state) { st = state; build(true); return api; }
@@ -296,7 +330,7 @@ export function createSurfaceModel(opts = {}) {
     };
   }
 
-  function journeyFrame(j, part) {
+  function journeyFrame(j, part, chain = false) {
     const m = journeyMesh(part);
     if (!m) return null;
     const J = m.J, nV = J.nVertices, put = placer(m, j), ph = journeyPhases(j), f = ph.open;
@@ -312,8 +346,12 @@ export function createSurfaceModel(opts = {}) {
       if (f > 0) out.push({ id: 'seal', part, key, pillow: k, points: lineOf(k, J.seals[k].closed, m.sealCrown[k][1]), closed: false });
     }
     // the other partitions' lines stay on the solid and fade out in the first quarter of the way
+    // (with the chainmail shown: its rings instead; the loop the solid parts along is drawn, as always)
     const fade = Math.max(0, 1 - 4 * j);
-    if (fade > 0) for (const c of curves) if (c.part !== part) out.push({ ...c, fade });
+    if (fade > 0) {
+      if (chain) for (const c of ringCurves()) out.push({ ...c, fade });
+      else for (const c of curves) if (c.part !== part) out.push({ ...c, fade });
+    }
     const jMarks = J.cones.map((cn, i) => {
       put(cn.pillow, cn.closed, 0, m.coneCrown[i], 0, tmp, 0);
       return { id: 'PQRS'[cn.feature], feature: cn.feature, order: S.orders[cn.feature], label: `${'PQRS'[cn.feature]}${S.orders[cn.feature]}`, p: tmp.slice(), pillow: cn.pillow };
@@ -326,24 +364,24 @@ export function createSurfaceModel(opts = {}) {
     };
   }
 
-  function frame(j = 0, part = 0) {
+  function frame(j = 0, part = 0, { chain = false } = {}) {
     if (!st) throw new Error('surface-model: frame() before set()');
     j = Math.min(2, Math.max(0, Number(j) || 0));
     part = [0, 1, 2].includes(part) ? part : 0;
-    const base = baseFrame();
+    const base = baseFrame(!!chain);
     if (j <= 0) return base;
     let jf = null;
-    try { jf = journeyFrame(j, part); } catch (err) { jf = null; }
+    try { jf = journeyFrame(j, part, !!chain); } catch (err) { jf = null; }
     return jf ? { ...base, ...jf } : base;
   }
 
-  function baseFrame() {
+  function baseFrame(chain = false) {
     const nT = mesh.triangles.length / 3, edges = {};
     for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) edges[`${a}${b}`] = S.dist[a][b];
     return {
       version, cornersVersion, nVertices: positions32.length / 3, positions: positions32,
       triangles: mesh.triangles, pillow: new Uint8Array(nT), corners: mesh.corners,
-      curves, marks,
+      curves: chain ? ringCurves() : curves, marks, chain,
       frame: { center: view.center.slice(), radius: view.radius },
       kind: S.kind, exact: true, flat: S.thick < 1e-4, thick: S.thick, swaps: S.swaps, edges,
       stats: { strainMean: 0, strainMax: 0, exact: true },

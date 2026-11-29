@@ -8,7 +8,8 @@ const browser = await chromium.launch({ executablePath: '/Applications/Google Ch
 try {
   for (const sig of ['3333', '2345', '2222']) {
     const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 })).newPage();
-    await page.goto(pathToFileURL(resolve(here, '../../site/index.html')).href + `#k=${sig}`, { waitUntil: 'load' });
+    // (node dev/solid/perf.mjs --chain: with the "Voronoi chainmail" box ticked)
+    await page.goto(pathToFileURL(resolve(here, '../../site/index.html')).href + `#k=${sig}${process.argv.includes('--chain') ? '&print=chain' : ''}`, { waitUntil: 'load' });
     await page.waitForTimeout(1200);
     const r = await page.evaluate(async () => {
       const P = window.__pqrs, out = {};

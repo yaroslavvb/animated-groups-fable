@@ -63,6 +63,7 @@
 
 import { createRenderer } from '../../the-folding/src/render3d.js';
 import { PART_RGB, INK_RGB } from './colors.js';
+import { CONE_RGB, FLOOR_RGB } from './chainmail-layer.js';
 
 const INK = INK_RGB;
 /**
@@ -75,6 +76,11 @@ export const LOOK = {
   seal: { width: 3, xray: 0.3 },
   loop: { width: 1.3, alpha: 0.75, xray: 0.1 },
   mark: { color: INK, size: 9, labelColor: '' },
+  // the Voronoi chainmail (frame.chain): a collar is a ring in its cone point's colour with a dark edge, on plain paper
+  cones: CONE_RGB,
+  ring: { width: 4.4, xray: 0.16 },
+  ringEdge: { width: 6.6, xray: 0.1, color: [0.11, 0.106, 0.094] },
+  paper: FLOOR_RGB,
 };
 
 const DEFAULTS = {
@@ -221,6 +227,9 @@ export function createSurfacePane(canvas, opts = {}) {
     R.setStyle({ print: { mode: 3, A: [e1[0], e1[1], e2[0], e2[1]], I: [e2[1] / d, -e2[0] / d, -e1[1] / d, e1[0] / d], O: [origin[0], origin[1], pr.range], tex: { size: pr.size, data: pr.data, range: pr.range } } });
   }
 
+  /** The paper's colour where no print lies on it: [r, g, b] in 0..1, or 'chain' for the chainmail's floor; null: the pane's own. */
+  function setPaper(rgb) { R.setStyle({ front: rgb === 'chain' ? look.paper : rgb || O.front }); }
+
   // ---- curves and marks: kept as given, laid on the current positions by place() ----
   let curves = [], marks = [], laid = [], labelLooks = [];
   function setCurves(list) { curves = (list || []).filter(Boolean); place(); }
@@ -296,6 +305,12 @@ export function createSurfacePane(canvas, opts = {}) {
       else setPositions(f.positions);
       shown.version = f.version; shown.cornersVersion = f.cornersVersion; shown.uv = uv ? (fresh ? Float32Array.from(uv) : shown.uv) : null;
       curves = (f.curves || []).filter((c) => c && (c.chain || c.points)).map((c) => {
+        if (c.id === 'ring' || c.id === 'ring-edge') {
+          // (a ring is thinner in a small pane: at a phone's 170 px about 0.6 of its width on a desk)
+          const st = c.id === 'ring' ? look.ring : look.ringEdge, color = c.id === 'ring' ? look.cones[c.feature] || INK : st.color;
+          const thin = Math.min(1, Math.max(0.6, (canvas.clientWidth || 520) / 520));
+          return { ...st, color, ...c, width: (c.width ?? st.width) * thin, alpha: (c.alpha ?? st.alpha ?? 1) * (c.fade ?? 1) };
+        }
         const color = look.parts[c.part] || INK, st = c.id === 'loop' ? look.loop : look.seal;
         // fade: a share of the line's own strength (the journey lets the other partitions' lines go)
         return { color, ...st, ...c, alpha: (c.alpha ?? st.alpha ?? 1) * (c.fade ?? 1) };
@@ -304,7 +319,8 @@ export function createSurfacePane(canvas, opts = {}) {
       marks = (f.marks || []).filter(Boolean).map((k) => {
         let label = k.label;
         if (label == null) label = typeof labels === 'function' ? labels(k) : labels && labels[k.id] != null ? labels[k.id] : orders && orders[k.feature] != null ? String(k.id) + orders[k.feature] : k.id;
-        return { ...look.mark, ...k, label };
+        // (with the chainmail a cone point's dot takes its collar's colour)
+        return { ...look.mark, ...(f.chain && look.cones[k.feature] ? { color: look.cones[k.feature] } : {}), ...k, label };
       });
     } finally { hold = false; }
     place();
@@ -506,7 +522,7 @@ export function createSurfacePane(canvas, opts = {}) {
 
   return {
     ok: R.ok, R,
-    setMesh, setPositions, setOffsets, setPrint, setCurves, setMarks, render,
+    setMesh, setPositions, setOffsets, setPrint, setPaper, setCurves, setMarks, render,
     showFrame, turn, markAt,
     get turning() { return !!turnRaf; },
     get charted() { return !!shown.uv; },          // a chart is laid (the print can show)
