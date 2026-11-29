@@ -3,7 +3,10 @@
 // pane draws. The look is PQRS weaves' "Voronoi Chainmail" on its parchment palette (docs/pqrs-weaves/
 // weave-renderer.mjs, the layered mode): a pale floor; under everything the cells' own rims, thin and pale; the collars
 // tier by tier, S lowest and P on top, each a soft shadow, a dark edge, its colour and a light middle line; then the
-// cone points themselves in their colour and their own shape (P a disc, Q a square, R a diamond, S a triangle).
+// cone points themselves in their colour and their own shape (P a disc, Q a square, R a diamond, S a triangle),
+// EMBOSSED in the collars' own style (his ask, Sun 29 Nov 2026: "add a slight three-dimensional embossing to the
+// markers of the orbifold centers. To match the style of the braids"): the collars' soft shadow down and to the right,
+// their dark edge, the colour, and a bevel inside the edge, light on the upper left and dark on the lower right.
 //
 //   const layer = createChainmailLayer(canvas);
 //   layer.draw({ kind, chain, V, cx, cy, R, dark })
@@ -15,7 +18,7 @@
 //       cx, cy, R    the pane's own layout in css px: the middle of the view and what a unit of the view is (the
 //                    disc's radius; a unit of the plane)
 //   layer.clear()    nothing drawn, the canvas see-through
-//   layer.stats      { copies, drawn, ms } of the last draw
+//   layer.stats      { copies, drawn, pieces, ms } of the last draw (pieces: the over-pieces of an interlinked one)
 //
 // A ribbon is as wide as the pattern is large where its collar lies (the disc thins toward its rim), never wider than
 // RIBBON_PX at the pane's size.
@@ -24,10 +27,12 @@ export const CHAIN_PALETTE = {
   light: {
     floor: '#f1ede2', rim: '#7a776d', ink: '#1a1a1f', edge: '#1c1b18', cell: '#c5bfb1', halo: '#ffffff',
     cones: ['#0072B2', '#D55E00', '#009E73', '#882E72'], shadow: 'rgba(18, 16, 12, 0.24)', light: 'rgba(255, 255, 255, 0.30)',
+    lit: 'rgba(255, 255, 255, 0.58)', shade: 'rgba(0, 0, 0, 0.30)',
   },
   dark: {
     floor: '#1a1d24', rim: '#6f6c64', ink: '#ece8dc', edge: '#0a0b0e', cell: '#373c4a', halo: '#14161c',
     cones: ['#3897d3', '#e67e22', '#2fb38e', '#b55ea0'], shadow: 'rgba(0, 0, 0, 0.56)', light: 'rgba(255, 255, 255, 0.22)',
+    lit: 'rgba(255, 255, 255, 0.46)', shade: 'rgba(0, 0, 0, 0.42)',
   },
 };
 /** The cone points' colours as [r, g, b] in 0..1 (P, Q, R, S), for the Surface pane. */
@@ -37,6 +42,11 @@ export const FLOOR_RGB = [1, 3, 5].map((i) => parseInt(CHAIN_PALETTE.light.floor
 const TAU = 2 * Math.PI;
 const W_MIN = 0.4;                      // a ribbon thinner than this (css px) is not drawn: its collar is a speck by the rim
 const FINE_PX = 30;                     // a collar reaching this far on the screen (css px) is drawn as its smooth curve
+const MARK = 0.76;                      // a cone point's mark: its half size, as a share of its collar's ribbon width
+const MARK_STUD = 3;                    // a mark this large (css px) or larger is an embossed stud; a smaller one is flat
+const BEVEL = 0.27;                     // the bevel's width at its widest, as a share of the mark's half size
+/** The light comes from the upper left, as the collars' shadow says (it falls 0.9 right, 1.4 down). */
+const LIGHT = [0.54, 0.84];
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 /** The widest a ribbon is drawn, in css px, on a pane whose unit is R px. */
 export const ribbonPx = (R, kind) => (kind === 'H' ? clamp(0.034 * R, 5, 9) : clamp(0.085 * R, 4.5, 9));
@@ -44,7 +54,7 @@ export const ribbonPx = (R, kind) => (kind === 'H' ? clamp(0.034 * R, 5, 9) : cl
 export function createChainmailLayer(canvas) {
   const ctx = canvas.getContext('2d');
   let W = 0, H = 0, dpr = 1;
-  const stats = { copies: 0, drawn: 0, ms: 0 };
+  const stats = { copies: 0, drawn: 0, pieces: 0, ms: 0 };
 
   function size() {
     const r = canvas.getBoundingClientRect(), d = Math.min(2, window.devicePixelRatio || 1);
@@ -122,7 +132,7 @@ export function createChainmailLayer(canvas) {
     ctx.globalAlpha = 0.55; ctx.strokeStyle = pal.cell; ctx.lineWidth = 1.4; ctx.stroke(rims); ctx.globalAlpha = 1;
 
     // ---- the collars, one cone point's at a time; within one by width, a few strokes
-    let drawn = 0;
+    let drawn = 0, pieces = 0;
     /** One layer of ribbons: [{ w, path }] in the colour of f: a soft shadow, the dark edge, the colour, a light middle line. */
     const ribbons = (list, f, shadow) => {
       if (shadow) {                                                  // the ribbon again, a little down and to the right
@@ -161,25 +171,53 @@ export function createChainmailLayer(canvas) {
     };
     /**
      * INTERLINKED: the pieces of f's collars that lie OVER its mates' (chainmail.js: cones[f].over), drawn again on
-     * top of the mate's collar: a stretch of the same ribbon, cut square at both ends, so that outside the crossing
-     * it only repaints itself.
+     * top of the mate's collar, each ONLY ON THAT MATE'S RIBBON (the region its ribbon, dark edge and shadow took:
+     * `band`, one quad a step). So a piece shows nowhere but at its own crossing, whatever other collars pass near,
+     * and it is drawn there as any collar lying over another: its shadow on the mate, its dark edge, its colour, its
+     * light line. (His report, Sun 29 Nov 2026: "You can see blue and mauve links intersecting each other": a piece
+     * laid down whole, cut square, showed its cut wherever another collar of the mate's name had come over it.)
      */
     const overs = (f) => {
       const cone = chain.cones[f];
       if (!cone || !cone.over || !cone.over.length) return;
-      const buckets = new Map();
+      const snap = (w) => Math.pow(2, Math.round(Math.log2(w) * 6) / 6);          // (the width its collar is drawn with: bucketOf)
+      ctx.lineCap = 'butt';
       for (const it of byF[f]) {
         // (only where the collar itself is drawn as its smooth curve: a piece is a stretch of that curve)
         if (cone.reach * it.k < FINE_PX || it.w < 1.6) continue;
-        const bucket = bucketOf(buckets, it.w);
-        if (!bucket.body) bucket.body = new Path2D();
-        for (const piece of cone.over) for (const [path, pts] of [[bucket.path, piece.edge], [bucket.body, piece.body]]) {
+        const w = snap(it.w);
+        for (const piece of cone.over) {
+          const pts = piece.full || piece.body, band = piece.band;
+          if (!pts || pts.length < 2 || !band || band.length < 2) continue;
+          // the mate's own ribbon is as wide as the pattern is large where IT stands
+          let wm = w;
+          if (piece.centre) { const c = piece.centre, z = isH ? it.T[6] * c[0] + it.T[7] * c[1] + it.T[8] * c[2] : 1; wm = snap(isH ? (wMax * 2) / (1 + z) : wMax * 0.85); }
+          const h = wm / 2 + clamp(wm * 0.16, 0.3, 2.2) + 3, region = new Path2D();
+          let px = 0, py = 0;
+          for (let i = 0; i < band.length; i++) {
+            const x = X(it.T, band[i]), y = Y(it.T, band[i]);
+            if (i) {
+              const dx = x - px, dy = y - py, l = Math.hypot(dx, dy);
+              if (l > 1e-6) {
+                const ux = dx / l, uy = dy / l, nx = -uy * h, ny = ux * h, ex = 0.5 * ux, ey = 0.5 * uy;
+                region.moveTo(px - ex + nx, py - ey + ny); region.lineTo(x + ex + nx, y + ey + ny); region.lineTo(x + ex - nx, y + ey - ny); region.lineTo(px - ex - nx, py - ey - ny); region.closePath();
+              }
+            }
+            px = x; py = y;
+          }
+          const path = new Path2D();
           path.moveTo(X(it.T, pts[0]), Y(it.T, pts[0]));
           for (let i = 1; i < pts.length; i++) path.lineTo(X(it.T, pts[i]), Y(it.T, pts[i]));
+          ctx.save();
+          ctx.clip(region);
+          if (w >= 2) { ctx.save(); ctx.translate(0.9, 1.4); ctx.strokeStyle = pal.shadow; ctx.lineWidth = w + 2.2 * clamp(w * 0.16, 0.9, 2.2); ctx.stroke(path); ctx.restore(); }
+          if (w >= 0.9) { ctx.strokeStyle = pal.edge; ctx.lineWidth = w + 2 * clamp(w * 0.16, 0.3, 2.2); ctx.stroke(path); }
+          ctx.strokeStyle = pal.cones[f]; ctx.lineWidth = w; ctx.stroke(path);
+          if (w >= 3.2) { ctx.strokeStyle = pal.light; ctx.lineWidth = Math.max(0.7, w * 0.25); ctx.stroke(path); }
+          ctx.restore();
+          pieces++;
         }
       }
-      ctx.lineCap = 'butt';
-      ribbons([...buckets.values()], f, false);
       ctx.lineCap = 'round';
     };
     if (chain.link) {
@@ -196,23 +234,36 @@ export function createChainmailLayer(canvas) {
       else { const d = 1.18 * r; path.moveTo(x, y - d); path.lineTo(x + 0.866 * d, y + 0.5 * d); path.lineTo(x - 0.866 * d, y + 0.5 * d); path.closePath(); }
     };
     for (let f = 0; f < 4; f++) {
-      const big = new Path2D(), small = new Path2D();
-      let anyBig = false, anySmall = false;
+      const small = new Path2D(), studs = new Map();          // studs: by size, [{ r, path, around }]
+      let anySmall = false;
       for (const it of byF[f]) {
-        const r = 0.6 * it.w;
+        const r = MARK * it.w;
         if (r < 1.2) continue;
-        if (r < 2.6) { mark(small, f, it.sx, it.sy, r); anySmall = true; } else { mark(big, f, it.sx, it.sy, r); anyBig = true; }
+        if (r < MARK_STUD) { mark(small, f, it.sx, it.sy, r); anySmall = true; continue; }
+        const b = Math.round(Math.log2(r) * 4);
+        let stud = studs.get(b);
+        if (!stud) { stud = { r: Math.pow(2, b / 4), path: new Path2D(), around: new Path2D() }; stud.around.rect(-1e4, -1e4, 2e4, 2e4); studs.set(b, stud); }
+        mark(stud.path, f, it.sx, it.sy, r); mark(stud.around, f, it.sx, it.sy, r);
       }
       if (anySmall) { ctx.fillStyle = pal.cones[f]; ctx.fill(small); ctx.strokeStyle = pal.ink; ctx.lineWidth = 0.6; ctx.stroke(small); }
-      if (anyBig) {
-        ctx.strokeStyle = pal.halo; ctx.lineWidth = 2.6; ctx.stroke(big);
-        ctx.fillStyle = pal.cones[f]; ctx.fill(big);
-        ctx.strokeStyle = pal.ink; ctx.lineWidth = 0.85; ctx.stroke(big);
+      for (const stud of studs.values()) {
+        const edge = clamp(0.22 * stud.r, 0.7, 1.5), d = clamp(BEVEL * stud.r, 0.8, 2);
+        // the shadow: the stud again, a little down and to the right (as a collar's)
+        ctx.save(); ctx.translate(0.9, 1.4); ctx.fillStyle = pal.shadow; ctx.strokeStyle = pal.shadow; ctx.lineWidth = 2 * edge; ctx.fill(stud.path); ctx.stroke(stud.path); ctx.restore();
+        // its dark edge and its colour
+        ctx.strokeStyle = pal.edge; ctx.lineWidth = 2 * edge; ctx.stroke(stud.path);
+        ctx.fillStyle = pal.cones[f]; ctx.fill(stud.path);
+        // the bevel: what of the stud is not covered by the stud moved away from the light is lit, and what is not
+        // covered by the stud moved toward the light is in shade (widest on the diagonal, nothing at the sides)
+        ctx.save(); ctx.clip(stud.path);
+        ctx.translate(LIGHT[0] * d, LIGHT[1] * d); ctx.fillStyle = pal.lit; ctx.fill(stud.around, 'evenodd');
+        ctx.translate(-2 * LIGHT[0] * d, -2 * LIGHT[1] * d); ctx.fillStyle = pal.shade; ctx.fill(stud.around, 'evenodd');
+        ctx.restore();
       }
     }
     ctx.restore();
     if (isH) { ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.lineWidth = 1.2; ctx.strokeStyle = pal.rim; ctx.stroke(); }
-    stats.copies = copies.length; stats.drawn = drawn; stats.ms = performance.now() - t0;
+    stats.copies = copies.length; stats.drawn = drawn; stats.pieces = pieces; stats.ms = performance.now() - t0;
   }
 
   return { draw, clear, stats, get size() { return [W, H]; } };

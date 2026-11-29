@@ -338,6 +338,8 @@ export function toHash(state, ui = {}) {
   // the print: the commas (nothing said) or the Voronoi chainmail (the Pattern pane's box)
   // (print=linked: the chainmail, interlinked)
   if (ui && ui.chain) parts.push(ui.link ? 'print=linked' : 'print=chain');
+  // the Surface pane's "smooth" box: the round sphere in place of the solid
+  if (ui && ui.smooth) parts.push('surf=smooth');
   if (ui && Number.isFinite(ui.az) && Number.isFinite(ui.el)) {
     const az = num(wrapDeg(ui.az), 1), el = num(clamp(ui.el, -90, 90), 1);
     if (az !== num(DEFAULT_UI.az, 1) || el !== num(DEFAULT_UI.el, 1)) parts.push(`v=${az}%2C${el}`);
@@ -387,6 +389,7 @@ export function fromHash(text) {
   if (jp === '1' || jp === '2') ui.jp = Number(jp);
   if (params.get('print') === 'chain' || params.get('print') === 'linked') ui.chain = true;
   if (params.get('print') === 'linked') ui.link = true;
+  if (params.get('surf') === 'smooth') ui.smooth = true;
   if (v.length === 2 && v.every(Number.isFinite)) { ui.az = wrapDeg(v[0]); ui.el = clamp(v[1], -90, 90); }
   return { state: st, ui };
 }

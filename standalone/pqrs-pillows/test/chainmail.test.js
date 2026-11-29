@@ -291,3 +291,42 @@ test('interlinked on the solid: pillow by pillow, its two rings and then the pie
   assert.ok(!fromHash(toHash(st, { j: 0, chain: true })).ui.link);
   assert.ok(!toHash(st, { j: 0, link: true }).includes('print'), 'no chainmail, nothing to link');
 });
+
+test('interlinked: a piece ends where only its own collar is seen, never on another collar of its mate\'s name', () => {
+  // his report (Sun 29 Nov 2026), of the first address below: "You can see blue and mauve links intersecting each
+  // other": a piece of S's collar, laid over its mate R's, ran on until it lay on the next R's collar, and was cut there
+  const states = [fromHash('#k=2223&m=0132&l=1.925&tw=0.29').state, twisted('3333', 0.15), twisted('2345', 0.3), twisted('4444', -0.2), twisted('2222', 0.15), twisted('2223', 0.4375, 1.975)];
+  let pieces = 0, clean = 0;
+  for (const st of states) {
+    const C = chainmailOf(st, { link: true }), d = distOf(C), flat = C.kind === 'E';
+    const mid = (a, b) => (flat ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 1] : (() => { const x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2, z = (a[2] + b[2]) / 2, k = 1 / Math.sqrt(z * z - x * x - y * y); return [x * k, y * k, z * k]; })());
+    /** How far a point is from a closed chain (its points and the middles of its steps). */
+    const off = (p, ring) => { let best = Infinity; for (let i = 0; i < ring.length; i++) { const a = ring[i], b = ring[(i + 1) % ring.length]; best = Math.min(best, d(p, a), d(p, mid(a, b))); } return best; };
+    for (const pr of C.link.pairs) {
+      if (!pr.ok) continue;
+      const y = C.cones[pr.y], x = C.cones[pr.x];
+      assert.equal(y.over.length, y.order, 'a piece for each mate round the cone point');
+      // every collar of the mate's name near this cone point
+      const rings = C.copies(y.centre, y.reach + x.reach + 0.4).filter((cp) => cp.f === pr.x).map((cp) => ({ centre: app(cp.M, x.centre), ring: x.fine.map((p) => app(cp.M, p)) }));
+      for (const piece of y.over) {
+        pieces++;
+        const mate = rings.find((r) => d(r.centre, piece.centre) < 1e-6);
+        assert.ok(mate, 'the piece knows its mate');
+        // the band is a stretch of that mate's collar, round the crossing
+        for (const p of piece.band) assert.ok(off(p, mate.ring) < 0.04, 'the band lies on the mate\'s collar');
+        for (const chain of [piece.edge, piece.body, piece.full]) { assert.ok(chain.length >= 3); for (const p of chain) assert.ok(off(p, y.fine) < 0.04, 'a piece is a stretch of its own collar'); }
+        // forward (the last point: away from the lens the two collars make) the piece as it is laid down ends clear of
+        // every other collar of the mate's name: it used to end ON the next one. (Where the next one stands so near
+        // that no clear place is left, clean: false, it ends between the two: not on it, but nearer.)
+        const end = piece.body[piece.body.length - 1];
+        for (const r of rings) if (r !== mate) assert.ok(off(end, r.ring) > (pr.clean[0] ? 0.08 : 0.045), `${st.k}: a piece ends ${off(end, r.ring).toFixed(3)} from another collar of its mate's name`);
+        if (pr.clean[0]) { clean++; assert.ok(off(end, mate.ring) > 0.1, 'and, where there is room, clear of its mate\'s too'); }
+        // the piece that is painted only on the mate's ribbon is at least as long, both ways
+        assert.ok(piece.full.length >= piece.body.length - 1);
+        const far = piece.full[piece.full.length - 1];
+        if (pr.walked[0].covered > 0) assert.ok(off(far, mate.ring) > 0.1, 'full: past the mate\'s ribbon');
+      }
+    }
+  }
+  assert.ok(pieces >= 24 && clean >= 0.5 * pieces, `${clean} of ${pieces} pieces end in the clear`);
+});

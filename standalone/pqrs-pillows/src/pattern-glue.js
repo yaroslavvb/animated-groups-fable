@@ -211,20 +211,35 @@ export function createPatternGlue(canvas, opts = {}) {
       const near = [null, null, null, null];
       for (const cp of chain.copies(apply(Vi, [0, 0, 1]), 3)) {
         const p = apply(cp.M, chain.cones[cp.f].centre), q = apply(view.V, p), far = isH ? q[2] : Math.hypot(q[0], q[1]);
-        if (!near[cp.f] || far < near[cp.f].far) near[cp.f] = { far, p };
+        if (!near[cp.f] || far < near[cp.f].far) near[cp.f] = { far, p, M: cp.M };
       }
       const cones = (isDark() ? CHAIN_PALETTE.dark : CHAIN_PALETTE.light).cones.map((hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)));
-      return near.map((n, f) => {
-        if (!n) return { f, x: NaN, y: NaN, rgb: [0, 0, 0], alpha: 0, off: 255 };
-        const xy = pattern.projectTile(apply(Bi, n.p)), reach = Math.max(1, Math.round(k)), side = 2 * reach + 1;
+      /** Of the pixels within one css pixel of a place of the pane, the one nearest cone point f's colour. */
+      const read = (xy, f) => {
+        const reach = Math.max(1, Math.round(k)), side = 2 * reach + 1;
         const img = c2.getImageData(Math.round(xy[0] * k) - reach, Math.round(xy[1] * k) - reach, side, side).data;
         let best = null;
         for (let i = 0; i < img.length; i += 4) {
           const off = img[i + 3] < 250 ? 255 : Math.max(Math.abs(img[i] - cones[f][0]), Math.abs(img[i + 1] - cones[f][1]), Math.abs(img[i + 2] - cones[f][2]));
           if (!best || off < best.off) best = { off, rgb: [img[i], img[i + 1], img[i + 2]], alpha: img[i + 3] };
         }
-        return { f, x: xy[0], y: xy[1], ...best };
+        return best;
+      };
+      const out = near.map((n, f) => {
+        if (!n) return { f, x: NaN, y: NaN, rgb: [0, 0, 0], alpha: 0, off: 255 };
+        const xy = pattern.projectTile(apply(Bi, n.p));
+        return { f, x: xy[0], y: xy[1], ...read(xy, f) };
       });
+      // INTERLINKED: for each linked pair, the two places where the collar of its second name crosses its mate's, on
+      // the copy nearest the middle of the view: `over` (the second name's collar is on top: how far the picture is
+      // from ITS colour there) and `under` (the mate's is on top: how far from the mate's colour)
+      if (chain.link) {
+        out.links = chain.link.pairs.filter((pr) => pr.ok && chain.cones[pr.y].tips && near[pr.y]).map((pr) => {
+          const M = near[pr.y].M, [left, right] = chain.cones[pr.y].tips.map((t) => pattern.projectTile(apply(Bi, apply(M, t))));
+          return { x: pr.x, y: pr.y, clean: pr.clean, over: { x: left[0], y: left[1], ...read(left, pr.y) }, under: { x: right[0], y: right[1], ...read(right, pr.x) } };
+        });
+      }
+      return out;
     },
     get chainInfo() { return { on: chainOn, link: chainLink, linked: chain && chain.link ? chain.link.pairs.map((p) => ({ x: p.x, y: p.y, ok: p.ok, free: p.free })) : null, error: chainError, stats: layer ? { ...layer.stats } : null, exact: chain ? chain.cones.map((c) => !!(c && c.exact)) : null }; },
     pattern,

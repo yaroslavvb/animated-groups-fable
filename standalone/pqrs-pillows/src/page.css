@@ -94,6 +94,25 @@
 .pq-pane-surf .pane-head {
   padding-right: 40px;          /* the reset button's corner */
 }
+/* the Pattern pane's full-screen button: in the pane's corner, as the Surface pane's reset. The pane itself is laid
+   over the whole screen by the shared sheet (#pane2.pane-fs, #pane2:fullscreen: Two features, two handles' own). */
+.pq-pane-pat > .pq-fs {
+  top: 0;
+  right: 0;
+  z-index: 3;
+}
+.pq-pane-pat .pane-head {
+  padding-right: 40px;
+}
+.pq-fs .ic-exit,
+.pq-fs[aria-pressed="true"] .ic-enter { display: none; }
+.pq-fs[aria-pressed="true"] .ic-exit { display: block; }
+#pane2.pane-fs > .pq-fs,
+#pane2:fullscreen > .pq-fs,
+#pane2:-webkit-full-screen > .pq-fs {
+  top: max(6px, env(safe-area-inset-top));
+  right: max(10px, env(safe-area-inset-right));
+}
 .pq-wait {
   position: absolute;
   left: 50%;
@@ -629,9 +648,8 @@
    the two pictures stay level. */
 @media (max-width: 640px) {
   .pq-panes .pq-pane-pat .pane-head { flex-wrap: wrap; align-content: flex-start; gap: 0 6px; height: 46px; min-height: 46px; }
-  .pq-panes .pq-pane-surf .pane-head { align-items: flex-start; height: 46px; min-height: 46px; }
+  .pq-panes .pq-pane-surf .pane-head { flex-wrap: wrap; align-content: flex-start; gap: 0 6px; height: 46px; min-height: 46px; }
   .pq-panes .pane-title { line-height: 20px; }
   .pq-check { flex: 0 0 100%; margin: -9px 0; padding: 0 0 0 1px; font-size: 12px; justify-content: flex-start; }
   .pq-check input { width: 15px; height: 15px; }
-}
 }

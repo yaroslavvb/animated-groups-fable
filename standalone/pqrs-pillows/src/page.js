@@ -35,7 +35,7 @@ const now = () => (window.performance ? window.performance.now() : Date.now());
 
 // ---- the one state, the one ui -------------------------------------------------------------------------------------
 let state = null;
-const ui = { j: DEFAULT_UI.j, jp: 0, az: DEFAULT_UI.az, el: DEFAULT_UI.el, chain: false, link: false };      // jp: the partition the journey parts along (0..2); chain: the "Voronoi chainmail" box
+const ui = { j: DEFAULT_UI.j, jp: 0, az: DEFAULT_UI.az, el: DEFAULT_UI.el, chain: false, link: false, smooth: false };      // jp: the partition the journey parts along (0..2); chain: the "Voronoi chainmail" box
 let tab = 'play';
 
 const glue = createPatternGlue($('pattern'), { tip: $('tip') });
@@ -135,7 +135,7 @@ function bakePrint(size) {
 function drawSurfaceFrame({ dragging = false, bake = null } = {}) {
   // With the "Voronoi chainmail" box ticked the solid carries no print: plain paper, and the chainmail's four rings
   // in place of the partitions' lines (surface-model's frame(…, { chain })). Nothing is baked then.
-  const S = surface, st = S.sm.state, tA = now(), chain = ui.chain, fr = S.sm.frame(clamp(ui.j, 0, 2), ui.jp, { chain, link: ui.link });
+  const S = surface, st = S.sm.state, tA = now(), chain = ui.chain, fr = S.sm.frame(clamp(ui.j, 0, 2), ui.jp, { chain, link: ui.link, smooth: ui.smooth });
   let baked = false;
   if (S.print && bake && !chain) {
     // a bake is a few ms here: under a drag every frame gets a small one; where a bake is slow they are spaced out
@@ -172,7 +172,7 @@ function drawSurfaceFrame({ dragging = false, bake = null } = {}) {
   S.pane.showFrame(fr, o);
   S.version = fr.version; S.cornersVersion = fr.cornersVersion;
   S.exact = fr.exact;
-  S.info = { kind: fr.kind, flat: fr.flat, thick: fr.thick, swaps: fr.swaps, edges: fr.edges, journey: fr.journey || null };
+  S.info = { kind: fr.kind, flat: fr.flat, thick: fr.thick, swaps: fr.swaps, edges: fr.edges, journey: fr.journey || null, smooth: !!fr.smooth };
   S.pane.render();
   S.ms.bake = baked ? tB - tA : 0; S.ms.baked = baked; S.ms.chart = tC - tB; S.ms.pane = now() - tC;
   return fr;
@@ -261,11 +261,12 @@ function fillTable() {
 /** The one line under the table: what the solid is, and what it is doing now (flat; a loop that left its edges). */
 function fillNote() {
   const kind = kindOf(state), parts = [], info = surface.on ? surface.info : null;
-  parts.push(kind === 'E'
+  if (info && info.smooth) parts.push('Smooth: the orbifold laid on a round sphere, not to scale. The loop moved last is the equator, each of its two pillows a hemisphere with its seal over the pole, and a Twist turns one hemisphere against the other.');
+  else parts.push(kind === 'E'
     ? 'The solid is exact: the tetrahedron whose surface is this flat orbifold. Its six edges are the six seals.'
     : 'The solid is exact: the convex solid of hyperbolic space whose surface is this orbifold, shown in the Poincaré ball. Its six edges are the six seals.');
-  if (info && info.flat) parts.push('Here it is flat: a doubled quadrilateral.');
-  if (info && info.swaps > 0) parts.push('A loop here is longer than its twin: its seals no longer run along edges, they cross the faces.');
+  if (info && !info.smooth && info.flat) parts.push('Here it is flat: a doubled quadrilateral.');
+  if (info && !info.smooth && info.swaps > 0) parts.push('A loop here is longer than its twin: its seals no longer run along edges, they cross the faces.');
   const jn = info && ui.j > 0.004 ? info.journey : null;
   if (jn && jn.degenerate.some(Boolean)) parts.push('A pair of 2s has no pillow of its own: its pillow is its seal, lying on the loop.');
   if (jn && jn.opened > 0) parts.push(kind === 'E'
@@ -277,7 +278,7 @@ function fillNote() {
 
 // ---- the address ---------------------------------------------------------------------------------------------------
 let hashTimer = 0, lastHash = null;
-const hashNow = () => toHash(state, surface.userView ? ui : { j: ui.j, jp: ui.jp, chain: ui.chain, link: ui.link });
+const hashNow = () => toHash(state, surface.userView ? ui : { j: ui.j, jp: ui.jp, chain: ui.chain, link: ui.link, smooth: ui.smooth });
 function writeHash() {
   clearTimeout(hashTimer);
   hashTimer = 0;
@@ -473,7 +474,7 @@ function syncJourney() {
   jChips.forEach((b, i) => b.setAttribute('aria-checked', String(i === ui.jp)));
   if (state) {
     const flat = kindOf(state) === 'E';
-    $('surf-sub').textContent = j <= e ? (flat ? 'the exact solid' : 'the exact solid, in the Poincaré ball') : j < 2 - e ? 'two pillows, opening along their seals' : flat ? 'each pillow opened along its seal: a tube' : 'each pillow opened along its seal: a crown';
+    $('surf-sub').textContent = j <= e ? (ui.smooth ? 'smooth: a sphere, the loop moved last its equator' : flat ? 'the exact solid' : 'the exact solid, in the Poincaré ball') : j < 2 - e ? 'two pillows, opening along their seals' : flat ? 'each pillow opened along its seal: a tube' : 'each pillow opened along its seal: a crown';
   }
 }
 function setJourney(j, { fromScrub = false } = {}) {
@@ -566,10 +567,90 @@ function setLink(on) {
 }
 if (linkBox) linkBox.addEventListener('change', () => setLink(linkBox.checked));
 
+// ---- smooth: the round sphere in place of the solid -------------------------------------------------------------------
+// His ask (Sun 29 Nov 2026, about 13:00): 'add a checkbox called "smooth" to the surface pane vis which allows me to
+// do a twist without experiencing any creases. I still want to see the corners as special feature points, and I want
+// to see the chainmail drawn over there.' smooth.js lays the orbifold on a round sphere: the loop of the cut is its
+// equator, each pillow a hemisphere, and a Twist turns one hemisphere against the other. The journey parts the solid:
+// under way it is the solid's picture.
+const smoothBox = $('smooth');
+function applySmooth(on) {
+  ui.smooth = !!on;
+  if (smoothBox) smoothBox.checked = ui.smooth;
+  $('play').dataset.surf = ui.smooth ? 'smooth' : 'solid';
+}
+function setSmooth(on) {
+  if (!!on === ui.smooth) return;
+  applySmooth(on);
+  if (surface.on && surface.started) {
+    surface.charted = false;                          // another mesh: its chart is taken anew
+    try { drawSurfaceFrame({ bake: ui.chain ? null : 'auto' }); } catch (err) { surfaceFailed(err); }
+  }
+  syncJourney();
+  fillNote();
+  writeHash();
+}
+if (smoothBox) smoothBox.addEventListener('change', () => setSmooth(smoothBox.checked));
+
+// ---- the Pattern pane, full screen -----------------------------------------------------------------------------------
+// His ask (Sun 29 Nov 2026, about 13:50): 'add a functional "full screen" icon to the poincare disk'. The button in the
+// Pattern pane's corner: the pane takes the whole screen, by the browser's own full screen where that is allowed; where
+// it is not (a sandboxed frame, an iPhone) the pane is laid over the whole page instead, so the button always does
+// something. The same button, or Esc, brings the pane back. It is Two features, two handles' way (its page.js
+// togglePatternFs), and the shared sheet dresses it (#pane2.pane-fs, #pane2:fullscreen).
+const fsBtn = $('fs2'), fsPane = $('pane2');
+const nativeFsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+let fallbackFs = false;
+const isPatternFs = () => !!fsPane && (nativeFsEl() === fsPane || fallbackFs);
+function syncFs() {
+  if (!fsPane) return;
+  const on = isPatternFs();
+  fsPane.classList.toggle('pane-fs', on);
+  document.documentElement.style.overflow = fallbackFs ? 'hidden' : '';
+  if (fsBtn) {
+    fsBtn.setAttribute('aria-pressed', String(on));
+    fsBtn.setAttribute('aria-label', on ? 'Leave full screen' : 'Pattern, full screen');
+    fsBtn.title = on ? 'Leave full screen (Esc)' : 'Full screen';
+  }
+  // the pane has another size: drawn now, and again once the browser has laid it out
+  try { glue.redraw(); } catch (err) { /* drawn on the next change */ }
+  requestAnimationFrame(() => { try { glue.redraw(); } catch (err) { /* likewise */ } });
+}
+async function togglePatternFs() {
+  if (!fsPane) return;
+  if (isPatternFs()) {
+    fallbackFs = false;
+    if (nativeFsEl() === fsPane) {
+      const exit = document.exitFullscreen || document.webkitExitFullscreen;
+      if (exit) { try { const r = exit.call(document); if (r && typeof r.then === 'function') await r; } catch (err) { /* the browser keeps it: Esc leaves */ } }
+    }
+    syncFs();
+    return;
+  }
+  const req = fsPane.requestFullscreen || fsPane.webkitRequestFullscreen;
+  if (req && (document.fullscreenEnabled || document.webkitFullscreenEnabled)) {
+    try {
+      const r = req.call(fsPane);
+      if (r && typeof r.then === 'function') await r;
+      fallbackFs = false;
+      syncFs();
+      return;
+    } catch (err) { /* refused (a frame without the permission): the pane over the whole page instead */ }
+  }
+  fallbackFs = true;
+  syncFs();
+}
+if (fsBtn) fsBtn.addEventListener('click', () => { togglePatternFs(); });
+const onFsChange = () => { if (nativeFsEl() !== fsPane) fallbackFs = false; syncFs(); };
+document.addEventListener('fullscreenchange', onFsChange);
+document.addEventListener('webkitfullscreenchange', onFsChange);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && fallbackFs) { fallbackFs = false; syncFs(); } });
+
 // ---- tabs ----------------------------------------------------------------------------------------------------------
 function showTab(next) {
   tab = next === 'tutorial' ? 'tutorial' : 'play';
   if (tab !== 'play') stopPlay();
+  if (tab !== 'play' && isPatternFs()) togglePatternFs();
   for (const b of document.querySelectorAll('.tab2[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
   $('play').hidden = tab !== 'play';
   $('tutorial').hidden = tab !== 'tutorial';
@@ -628,6 +709,7 @@ function openAddress(raw, { initial = false } = {}) {
   journey.set(ui.j / 2);
   syncJourney();
   applyChain(!!u.chain, !!u.link);
+  applySmooth(!!u.smooth);
   sigIn.value = PRESETS.includes(got.state.k) ? '' : got.state.k;
   lastHash = null;
   apply(got.state, { cold: true });
@@ -689,6 +771,8 @@ window.__pqrs = {
   tab: (t) => { showTab(t); return tab; },
   chain: (on) => { if (on !== undefined) setChain(!!on); return ui.chain; },
   link: (on) => { if (on !== undefined) setLink(!!on); return ui.link; },
+  smooth: (on) => { if (on !== undefined) setSmooth(!!on); return ui.smooth; },
+  fullscreen: () => ({ on: isPatternFs(), native: nativeFsEl() === fsPane, fallback: fallbackFs }),
   play: (key) => { if (key === null) stopPlay(); else if (key !== undefined) togglePlay(key); return play ? play.key : null; },
   turn: (step) => { apply(turnTwist(state, Number(step) || 0), { now: true, moved: keyOf(state) }); return window.__pqrs.state(); },
   chainInfo: () => glue.chainInfo,

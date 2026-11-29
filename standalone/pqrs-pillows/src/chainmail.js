@@ -58,9 +58,12 @@
 //                          come between them, and collars of one colour never touch; then the pillow's collars are
 //                          the plain ones, one lying on the other). It depends on the Length alone, never on the Twist
 //       ok                 they are linked (they cross twice)
-//   C.cones[y].over        [{ edge, body }] one for each of y's mates: the stretch of y's collar that lies OVER x's
-//                          (chains of points of the pair frame; `body` is `edge` and a little more at both ends).
-//                          Drawn after x's collar; everywhere else x's collar is on top.
+//       clean              [forward, back]: the piece of y's collar ends, either way, where only the collar is seen
+//   C.cones[y].over        [{ edge, body, full, band, centre }] one for each of y's mates: the stretch of y's collar
+//                          that lies OVER x's (chains of points of the pair frame). Drawn after x's collar; everywhere
+//                          else x's collar is on top. `full` is to be painted only on that mate's ribbon (`band`: the
+//                          stretch of its collar there; `centre`: its cone point); `edge` and `body` (`edge` and a
+//                          little more at both ends) are cut to be laid down as they are (overPieces says where)
 
 import { fourConeCentered } from '../../two-features-two-handles/src/handles.js';
 import { tilesPSU } from '../../two-features-two-handles/src/pattern-ext.js';
@@ -77,6 +80,10 @@ export const LINK = 1.4;
 const LINK_SIDE = 0.3;                  // ... and no cone point of another name cuts into it within this share of the seal to either side
 const LINK_SIDE_LEAST = 0.07;           // the two are linked only where both keep this share of the seal to either side of its middle
 const PIECE_WIDTH = 0.13;               // the widest a ribbon is, in the pattern's own lengths (a phone's pane)
+const PIECE_STEP = 0.015;               // a collar is walked in steps of this, from a crossing outward
+const PIECE_PAD = 0.02;                 // a piece ends this far clear of every ribbon it must not paint over
+const PIECE_MORE = 0.06;                // its colour runs this much past its dark edge at both ends
+const PIECE_FAR = 1.5;                  // the farthest a piece is looked for, from its crossing
 const NO_COMMAS = [null, null, null, null];
 const TAU = 2 * Math.PI;
 const WALKS = [3.4, 4.6, 5.8, 6.8];     // how far the cone points round one are looked for (hyperbolic), tried in turn
@@ -268,24 +275,56 @@ function crossings(A, B) {
   return out;
 }
 
+/** The point of a closed chain nearest a chart point (as the chart measures: near its middle that is the nearest). */
+function nearestOn(p, ring) {
+  let best = Infinity, bx = p[0], by = p[1];
+  for (let j = 0, m = ring.length; j < m; j++) {
+    const a = ring[j], b = ring[j + 1 === m ? 0 : j + 1], ex = b[0] - a[0], ey = b[1] - a[1], l2 = ex * ex + ey * ey;
+    let t = l2 > 0 ? ((p[0] - a[0]) * ex + (p[1] - a[1]) * ey) / l2 : 0;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const x = a[0] + t * ex, y = a[1] + t * ey, d2 = (p[0] - x) * (p[0] - x) + (p[1] - y) * (p[1] - y);
+    if (d2 < best) { best = d2; bx = x; by = y; }
+  }
+  return [bx, by];
+}
+
 /**
  * INTERLINKED: the pieces of a collar that lie OVER its mates' collars. Y the collar (its smooth chain, in its own
  * chart, counter-clockwise), X one mate's collar in the same chart, u0 the direction to that mate, order the cone
- * point's own, lengthOf(p, q) the distance between two chart points. The two collars cross twice, on the two sides
- * of the seal; the collar is over at the crossing on its LEFT as it looks to its mate (so both collars are over on
- * their own left: each goes under, then over, every mate it meets on its way round). A piece is the stretch of Y round
- * that crossing, long enough to cover what the mate's ribbon has painted over, never as far as the other crossing.
- * Returns { tips: [left, right] chart points, pieces: [{ edge, body }] one a mate } (chains of chart points; `body`
- * is `edge` and a little more at both ends), or null where the two do not cross twice.
+ * point's own, lengthOf(p, q) the distance between two chart points, Xc the mate's cone point (a chart point). The
+ * two collars cross twice, on the two sides of the seal; the collar is over at the crossing on its LEFT as it looks
+ * to its mate (so both collars are over on their own left: each goes under, then over, every mate it meets on its way
+ * round). A piece is the stretch of Y round that crossing which is drawn again, on top of the mate's collar.
+ *
+ * WHERE A PIECE ENDS (his report, Sun 29 Nov 2026, of 2223 at Length 1.925, Twist 0.29: "You can see blue and mauve
+ * links intersecting each other"). A piece is cut square, and its cut shows unless the collar itself is what one sees
+ * at that place: there the piece only paints its own collar again. What is drawn between a collar and its pieces are
+ * the collars of the mate's NAME, all of them: the mate, the other mates round the cone point, and whatever other
+ * copies of that name stand near (`others`, in the same chart). Till that day a piece was as long as the ribbon is
+ * wide over the crossing's sine, 0.16 to 0.46, wherever that led: at an order 3 its far end lay ON the next mate's
+ * collar, where the collar passes under, and the cut showed in the middle of that ribbon. Now the collar is walked
+ * from the crossing, both ways (into the lens the two collars make: no farther than the lens's middle), and a piece
+ * comes in two cuts:
+ *   full          until the mate's ribbon lies clear of the collar (`covered`: PIECE_WIDTH away) and a little on,
+ *                 whatever else is near: for a drawing that paints the piece ONLY ON THE MATE'S RIBBON (`band`: the
+ *                 stretch of the mate's collar round the crossing; chainmail-layer.js clips to it). Exact however
+ *                 crowded the place is.
+ *   edge, body    the same, but ended before any ribbon of the mate's name comes onto the collar again (`blocked`):
+ *                 for a drawing that can only lay the piece down as it is (the lines of the solid). Where no clear
+ *                 place is left between the mate's ribbon and the next (clean: false; 3 pillows in 100) it ends
+ *                 between the two, and covers less than the crossing.
+ *
+ * Returns { tips: [left, right] chart points, pieces: [{ edge, body, full, band, centre }] one a mate, clean, … }
+ * (chains of chart points; `body` is `edge` and a little more at both ends), or null where the two do not cross twice.
  */
-function overPieces(Y, X, u0, order, lengthOf) {
+function overPieces(Y, X, u0, order, lengthOf, others = [], Xc = null) {
   const hits = crossings(Y, X);
   if (hits.length < 2) return null;
   const side = (h) => u0[0] * h.p[1] - u0[1] * h.p[0];
   let left = hits[0], right = hits[0];
   for (const h of hits) { if (side(h) > side(left)) left = h; if (side(h) < side(right)) right = h; }
   if (!(side(left) > 0 && side(right) < 0)) return null;
-  const n = Y.length, at = (i) => Y[((i % n) + n) % n];
+  const n = Y.length, at = (i) => Y[((i % n) + n) % n], m = X.length, xat = (j) => X[((j % m) + m) % m];
   // how far it is along Y, forward, from one crossing to the other
   const gap = (from, to) => {
     if (from.i === to.i && to.t > from.t) return lengthOf(from.p, to.p);
@@ -294,28 +333,70 @@ function overPieces(Y, X, u0, order, lengthOf) {
     return L + lengthOf(at(to.i), to.p);
   };
   const fwdRoom = gap(left, right), backRoom = gap(right, left);
-  const want = PIECE_WIDTH / Math.max(0.3, left.sin) + 0.03;
-  const run = (dir, len) => {
-    // the chain from the crossing on, `len` long: points of Y, the last one cut to length
-    const pts = [];
-    let i = dir > 0 ? left.i + 1 : left.i, p = left.p, done = 0;
-    for (let g = 0; g < n; g++) {
-      const q = at(i), step = lengthOf(p, q);
-      if (done + step >= len) { const t = step > 0 ? (len - done) / step : 0; pts.push([p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])]); break; }
-      pts.push(q); done += step; p = q; i += dir;
+  /**
+   * A closed chain walked from the left crossing, forward (1) or backward (-1): `first` the index of its first point
+   * that way. Returns at(s): the point s along it (s rising from call to call), and chain(len): its points as far as len.
+   */
+  const walk = (ring, first, dir) => {
+    const size = ring.length, pick = (i) => ring[((i % size) + size) % size];
+    let i = first, p = left.p, done = 0;
+    return {
+      at(s) {
+        for (let g = 0; g < 4 * size; g++) {
+          const q = pick(i), step = lengthOf(p, q);
+          if (done + step >= s) { const t = step > 0 ? (s - done) / step : 0; return [p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])]; }
+          done += step; p = q; i += dir;
+        }
+        return p;
+      },
+      chain(len) {
+        const pts = [];
+        let j = first, a = left.p, gone = 0;
+        for (let g = 0; g < size; g++) {
+          const q = pick(j), step = lengthOf(a, q);
+          if (gone + step >= len) { const t = step > 0 ? (len - gone) / step : 0; pts.push([a[0] + t * (q[0] - a[0]), a[1] + t * (q[1] - a[1])]); break; }
+          pts.push(q); gone += step; a = q; j += dir;
+        }
+        return pts;
+      },
+    };
+  };
+  const off = (p, ring) => lengthOf(p, nearestOn(p, ring));
+  // only the collars that come anywhere near this crossing can matter
+  const nearby = others.filter((O) => off(left.p, O) < PIECE_FAR + PIECE_WIDTH);
+  /**
+   * How far the piece goes one way: { full, body, edge, clean, covered, blocked }. limit: the farthest it may go;
+   * inLens: that way lies the lens (the mate's ring is all round: nothing else of its name can come in).
+   */
+  const reachOut = (dir, limit, inLens) => {
+    const w = walk(Y, dir > 0 ? left.i + 1 : left.i, dir);
+    let covered = -1, blocked = -1;
+    for (let s = PIECE_STEP; s <= limit + 1e-9; s += PIECE_STEP) {
+      const p = w.at(s), dX = off(p, X);
+      if (covered < 0) { if (dX >= PIECE_WIDTH) covered = s; } else if (blocked < 0 && dX < PIECE_WIDTH) blocked = s;          // the mate again
+      if (blocked < 0 && !inLens) for (const O of nearby) if (off(p, O) < PIECE_WIDTH) { blocked = s; break; }
+      if (covered >= 0 && (blocked >= 0 || s > covered + PIECE_PAD + PIECE_MORE + PIECE_STEP)) break;          // (nothing farther matters)
     }
-    return pts;
+    const full = covered < 0 ? limit : Math.min(limit, covered + PIECE_PAD + PIECE_MORE);
+    const far = blocked < 0 ? limit : Math.max(0, blocked - PIECE_PAD);
+    let body, clean = false;
+    if (covered < 0) body = blocked < 0 ? limit : far;          // a thin lens (to its middle), or another ribbon comes first (to before it)
+    else if (far >= covered + PIECE_PAD) { body = Math.min(covered + PIECE_PAD + PIECE_MORE, far); clean = true; }
+    else body = Math.max(far, Math.min(covered, 0.5 * (covered + Math.max(0, blocked))));          // between the two
+    const edge = clean ? Math.max(body - PIECE_MORE, Math.min(body, covered + PIECE_PAD)) : Math.max(0.5 * body, body - PIECE_MORE);
+    return { full, body, edge, clean, covered, blocked };
   };
-  const piece = (extra) => {
-    const f = run(1, Math.min(want + extra, 0.45 * fwdRoom)), b = run(-1, Math.min(want + extra, 0.45 * backRoom));
-    return [...b.reverse(), left.p, ...f];
-  };
-  const one = { edge: piece(0), body: piece(0.06) }, out = [];
+  const fwd = reachOut(1, Math.min(0.45 * fwdRoom, PIECE_FAR), false), back = reachOut(-1, 0.5 * backRoom, true);
+  const piece = (which) => [...walk(Y, left.i, -1).chain(back[which]).reverse(), left.p, ...walk(Y, left.i + 1, 1).chain(fwd[which])];
+  // the mate's collar round the crossing: as far either way as the piece is long, and two ribbons' widths more
+  const span = Math.max(fwd.full, back.full) + 2 * PIECE_WIDTH;
+  const band = [...walk(X, left.j, -1).chain(span).reverse(), left.p, ...walk(X, left.j + 1, 1).chain(span)];
+  const one = { edge: piece('edge'), body: piece('body'), full: piece('full'), band }, out = [];
   for (let k = 0; k < order; k++) {
-    const c = Math.cos((TAU * k) / order), s = Math.sin((TAU * k) / order), turn = (pts) => pts.map((p) => [c * p[0] - s * p[1], s * p[0] + c * p[1]]);
-    out.push({ edge: turn(one.edge), body: turn(one.body) });
+    const c = Math.cos((TAU * k) / order), s = Math.sin((TAU * k) / order), turn = (pts) => pts.map((q) => [c * q[0] - s * q[1], s * q[0] + c * q[1]]);
+    out.push({ edge: turn(one.edge), body: turn(one.body), full: turn(one.full), band: turn(one.band), centre: Xc ? turn([Xc])[0] : null });
   }
-  return { tips: [left.p, right.p], pieces: out };
+  return { tips: [left.p, right.p], pieces: out, clean: [fwd.clean, back.clean], walked: [fwd, back], rooms: [fwdRoom, backRoom], sin: left.sin };
 }
 
 /**
@@ -415,7 +496,23 @@ function chainmailH(state, overlap, link) {
     };
     charts[slot] = { fine: ring.fine, u0, order, toFrame, toChart: (p) => { const q = app(F, p); return [q[0] / q[2], q[1] / q[2]]; } };
   }
-  const linked = link ? linkUp(state, cones, charts, lengthOf, free) : null;
+  /**
+   * INTERLINKED: the collars of every copy of cone point x near the cone point of slot sy, in that cone point's
+   * chart; its mate along the seal left out (the other mates, round it, are among them).
+   */
+  const around = (sy, x) => {
+    const sx = state.perm.indexOf(x), ch = charts[sy], F = slideTo0(home[sy]), out = [], seen = [], mate = app(F, home[sy ^ 1]);
+    const far = cones[state.perm[sy]].reach + cones[x].reach + PIECE_WIDTH + 0.1;
+    for (const t of walk(home[sy], Math.max(WALKS[0], far + 1), 6000, 200)) {
+      const q = app(mul3(F, t.M), home[sx]);
+      if (Math.asinh(Math.hypot(q[0], q[1])) > far || Math.abs(q[0] - mate[0]) + Math.abs(q[1] - mate[1]) < 1e-6) continue;
+      if (seen.some((w) => Math.abs(w[0] - q[0]) + Math.abs(w[1] - q[1]) < 1e-6)) continue;          // (met through another tile)
+      seen.push(q);
+      out.push(cones[x].fine.map((p) => ch.toChart(app(t.M, p))));
+    }
+    return out;
+  };
+  const linked = link ? linkUp(state, cones, charts, lengthOf, free, around) : null;
 
   // the copies near a place: the tiles round it, each cone point of each tile once
   // (asked again from a place nearby, the list made last will do: it is made with room to spare, little the first time,
@@ -456,20 +553,20 @@ function chainmailH(state, overlap, link) {
  * the other one everywhere. free: the pillow's collars can stay linked all the way round the Twist (freeToLink: if
  * not, they are the plain collars, one lying on the other); ok: they are linked here (they cross twice).
  */
-function linkUp(state, cones, charts, lengthOf, free) {
+function linkUp(state, cones, charts, lengthOf, free, around = null) {
   const pairs = [];
   for (const [s0, s1] of [[0, 1], [2, 3]]) {
     const f0 = state.perm[s0], f1 = state.perm[s1], x = Math.min(f0, f1), y = Math.max(f0, f1), sy = f0 === y ? s0 : s1, ch = charts[sy];
     let got = null;
     if (free[s0 >> 1]) {
       const X = cones[x].fine.map(ch.toChart);
-      try { got = ch.fine.length >= 3 && X.length >= 3 ? overPieces(ch.fine, X, ch.u0, ch.order, lengthOf) : null; } catch (err) { got = null; }
+      try { got = ch.fine.length >= 3 && X.length >= 3 ? overPieces(ch.fine, X, ch.u0, ch.order, lengthOf, around ? around(sy, x) : [], ch.toChart(cones[x].centre)) : null; } catch (err) { got = null; }
     }
-    cones[y].over = got ? got.pieces.map((p) => ({ edge: p.edge.map(ch.toFrame), body: p.body.map(ch.toFrame) })) : [];
+    cones[y].over = got ? got.pieces.map((p) => ({ edge: p.edge.map(ch.toFrame), body: p.body.map(ch.toFrame), full: p.full.map(ch.toFrame), band: p.band.map(ch.toFrame), centre: p.centre ? ch.toFrame(p.centre) : null })) : [];
     cones[x].over = [];
     cones[y].tips = got ? got.tips.map(ch.toFrame) : null;
     cones[x].mate = y; cones[y].mate = x;
-    pairs.push({ x, y, ok: !!got, free: !!free[s0 >> 1] });
+    pairs.push({ x, y, ok: !!got, free: !!free[s0 >> 1], clean: got ? got.clean.slice() : null, walked: got ? got.walked : null, rooms: got ? got.rooms : null, sin: got ? got.sin : null });
   }
   pairs.sort((a, b) => (a.x === 0 ? 1 : 0) - (b.x === 0 ? 1 : 0));          // the pillow of P last: on top
   return { pairs };
@@ -508,7 +605,19 @@ function chainmailE(state, overlap, link) {
     cones[f] = { f, slot, order: 2, centre: centre.slice(), m: ring.m, exact, ring: ring.pts.map(toFrame), fine: ring.fine.map(toFrame), cell: got.cell.map(toFrame), reach: reachOf(ring.pts) };
     charts[slot] = { fine: ring.fine, u0, order: 2, toFrame, toChart: (p) => [p[0] - centre[0], p[1] - centre[1]] };
   }
-  const linked = link ? linkUp(state, cones, charts, (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]), free) : null;
+  /** INTERLINKED: the collars of every copy of cone point x near the cone point of slot sy, in its chart; the mate left out. */
+  const around = (sy, x) => {
+    const sx = state.perm.indexOf(x), c = home[sy], out = [], far = cones[state.perm[sy]].reach + cones[x].reach + PIECE_WIDTH + 0.1;
+    const span = Math.ceil((far + Math.hypot(home[sx][0] - c[0], home[sx][1] - c[1])) / (2 * rows)) + 1;
+    for (let i = -span; i <= span; i++) for (let j = -span; j <= span; j++) {
+      if (!i && !j) continue;                                            // the mate itself
+      const tx = 2 * (i * a[0] + j * b[0]), ty = 2 * (i * a[1] + j * b[1]);
+      if (Math.hypot(home[sx][0] + tx - c[0], home[sx][1] + ty - c[1]) > far) continue;
+      out.push(cones[x].fine.map((p) => [p[0] + tx - c[0], p[1] + ty - c[1]]));
+    }
+    return out;
+  };
+  const linked = link ? linkUp(state, cones, charts, (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]), free, around) : null;
   function copies(focus, radius) {
     const list = [], det = a[0] * b[1] - a[1] * b[0];
     const u0 = ((focus[0] - A[0]) * b[1] - (focus[1] - A[1]) * b[0]) / det, v0 = (a[0] * (focus[1] - A[1]) - a[1] * (focus[0] - A[0])) / det;

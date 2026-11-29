@@ -42,6 +42,10 @@
           <span class="pane-sub" id="pat-sub">Poincaré disc</span>
           <label class="pq-check" for="chain"><input type="checkbox" id="chain"><span>Voronoi chainmail</span></label>
         </div>
+        <button type="button" class="btn-quiet pane-reset pq-fs" id="fs2" aria-label="Pattern, full screen" aria-pressed="false" title="Full screen">
+          <svg class="ic-enter" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg>
+          <svg class="ic-exit" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2.5V6H2.5M13.5 6H10V2.5M10 13.5V10h3.5M2.5 10H6v3.5"/></svg>
+        </button>
         <div class="canvas-wrap ratio-pq" id="pat-wrap">
           <canvas id="pattern" tabindex="0" aria-label="The repeating pattern of the orbifold; drag to slide it"></canvas>
           <div class="pane-tip" id="tip" hidden></div>
@@ -53,6 +57,7 @@
         <div class="pane-head">
           <span class="pane-title">Surface</span>
           <span class="pane-sub" id="surf-sub">the exact solid, in the Poincaré ball</span>
+          <label class="pq-check" for="smooth"><input type="checkbox" id="smooth"><span>smooth</span></label>
         </div>
         <button type="button" class="btn-quiet pane-reset" id="reset-view" aria-label="Reset the 3D view" title="Reset the view" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6L4 8.7"/><path d="M4 4v4.7h4.7"/></svg>

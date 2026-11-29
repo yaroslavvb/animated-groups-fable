@@ -35,6 +35,10 @@
 //   At j > 0 the mesh is the journey's (journey.js: the solid's faces cut along that loop and its seals), with its
 //   own version; the loop is drawn on both rims, that partition's seals on their pillows (both sides of each once it
 //   opens), and the other partitions' lines fade out in the first quarter of the way.
+//   sm.frame(0, 0, { smooth: true })   SMOOTH (smooth.js): the orbifold laid on a round sphere in place of the solid, the
+//                                  loop of the cut its equator, each pillow a hemisphere, so that a Twist is a plain
+//                                  turn of one hemisphere against the other; not to scale. The same frame otherwise
+//                                  (mesh, corners, curves, marks), with smooth: true and exact: false
 //   sm.relevel() -> turn | null    back to the level pose; `turn` (row-major 9) carries the new pose onto the old one,
 //                                  for the pane's eased turn
 //   sm.state                       the state the picture was made for (its pair frame is the chart's)
@@ -52,6 +56,7 @@ import { solidOf } from './solid.js';
 import { journeyOf } from './journey.js';
 import { cardsOf, CARD_KEYS } from './state.js';
 import { chainmailOf } from './chainmail.js';
+import { smoothOf } from './smooth.js';
 
 const I3 = () => [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
@@ -161,6 +166,8 @@ export function createSurfaceModel(opts = {}) {
   let jm = null, jmKey = '', jVersion = 1000;         // the journey's mesh for (the state shown, a partition), made when first asked for
   let rings = null, ringsFor = '';                    // the chainmail's four collars on the solid, made when first asked for
   let steadyBase = null, steadyKey = '';              // while a Twist plays: what the level pose is turned by (see build)
+  let smooth = null, smoothFor = -1, smoothKey = '', smoothVersion = 5000;          // the round sphere (smooth.js), made when first asked for
+  const smoothMemo = {};                             // its two discs, kept from one state to the next (a Twist does not change them)
   const view = { center: [0, 0, 0], radius: 1 };
 
   const sameOrders = (a, b) => a && b && a.k === b.k && a.orders.length === b.orders.length && [0, 1, 2, 3].every((f) => a.orders[a.perm.indexOf(f)] === b.orders[b.perm.indexOf(f)]);
@@ -229,18 +236,19 @@ export function createSurfaceModel(opts = {}) {
    * (the collar's points 0 .. m: the cone point's own turn closes it), laid along the faces and over the edges. Two
    * curves a ring, its dark edge and its colour, in the order they are to be drawn: S lowest, P on top.
    */
-  function ringCurves(link = false) {
-    const key = `${cornersVersion}/${link ? 1 : 0}`;
+  function ringCurves(link = false, on = null) {
+    const key = `${cornersVersion}/${link ? 1 : 0}/${on ? 'smooth' : 'solid'}`;
     if (ringsFor === key && rings) return rings;
     rings = []; ringsFor = key;
     let C = null;
     try { C = chainmailOf(st, { link }); } catch (err) { return rings; }
-    /** A chain of points of the pair frame, laid on the solid: 3 numbers a point. */
+    const surface = on || S;                           // (the solid, or the round sphere: both lay a geodesic of the pair frame)
+    /** A chain of points of the pair frame, laid on the surface: 3 numbers a point. */
     const laid = (chain, closed) => {
       const pts = [], n = closed ? chain.length : chain.length - 1;
       for (let i = 0; i < n; i++) {
-        const seg = S.trace(chain[i], chain[(i + 1) % chain.length], 1);
-        for (let k = i ? 3 : 0; k < seg.length; k++) pts.push(seg[k]);
+        const seg = surface.trace(chain[i], chain[(i + 1) % chain.length], 1);
+        for (let k = i && pts.length ? 3 : 0; k < seg.length; k++) pts.push(seg[k]);
       }
       return pts;
     };
@@ -274,6 +282,54 @@ export function createSurfaceModel(opts = {}) {
     else for (let f = 3; f >= 0; f--) whole(f);
     rings.linked = C.link ? C.link.pairs.map((p) => ({ x: p.x, y: p.y, ok: p.ok, free: p.free })) : null;
     return rings;
+  }
+
+  // ---- smooth: the orbifold on a round sphere, the cut's loop its equator (smooth.js) ---------------------------------
+  function smoothModel() {
+    if (smooth && smoothFor === cornersVersion) return smooth;
+    const card = cards.find((c) => c.active) || cards[0];
+    let extent = 0;
+    for (const p of shown) extent = Math.max(extent, len(p));
+    smooth = smoothOf(st, card, { radius: 0.86 * (view.radius / 1.16 || extent || 1), memo: smoothMemo });
+    smoothFor = cornersVersion;
+    return smooth;
+  }
+  /**
+   * The frame of the round sphere: its mesh (the print's chart goes by its corners, as the solid's), the four cone
+   * points at the ends of the two seals' arcs, and the lines: every partition's two seals and loop, or, with the
+   * chainmail, its rings and the cut's own loop, the equator, thin (it is the line the Twist turns about).
+   */
+  function smoothFrame(chain, link) {
+    const Sm = smoothModel(), mesh = Sm.mesh();
+    if (mesh.key !== smoothKey) { smoothKey = mesh.key; smoothVersion++; }
+    const out = [], cut = cards.find((c) => c.active) || cards[0], cutPart = CARD_KEYS.indexOf(cut.key);
+    if (chain) {
+      if (Sm.equator) out.push({ id: 'loop', part: cutPart, key: cut.key, points: Sm.equator, closed: true, fade: 0.8 });
+      for (const c of ringCurves(link, Sm)) out.push(c);
+    } else {
+      for (const card of cards) {
+        const part = CARD_KEYS.indexOf(card.key);
+        for (const seal of card.seals || []) {
+          if (!seal || !seal[0] || !seal[1]) continue;
+          try { out.push({ id: 'seal', part, key: card.key, points: Sm.trace(seal[0], seal[1], sealSteps), closed: false }); } catch (err) { /* left out */ }
+        }
+        if (!card.onTree && card.seg) {
+          try { out.push({ id: 'loop', part, key: card.key, points: Sm.trace(card.seg[0], card.seg[1], loopSteps), closed: true }); } catch (err) { /* left out */ }
+        }
+      }
+    }
+    const nT = mesh.triangles.length / 3, edges = {};
+    for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) edges[`${a}${b}`] = S.dist[a][b];
+    return {
+      version: smoothVersion, cornersVersion, nVertices: mesh.positions.length / 3, positions: Float32Array.from(mesh.positions),
+      triangles: mesh.triangles, pillow: new Uint8Array(nT), corners: mesh.corners,
+      curves: out, chain, linked: chain && link ? ringCurves(link, Sm).linked : null, smooth: true,
+      // (a cone point is no corner here: its mark is what shows it, so it is larger, and seen through the sphere)
+      marks: Sm.cones.map((c) => ({ id: 'PQRS'[c.feature], feature: c.feature, order: S.orders[c.feature], label: `${'PQRS'[c.feature]}${S.orders[c.feature]}`, p: c.p.slice(), size: 14, xray: 0.7 })).sort((a, b) => a.feature - b.feature),
+      frame: { center: view.center.slice(), radius: view.radius },
+      kind: S.kind, exact: false, flat: false, thick: S.thick, swaps: S.swaps, edges, cut: cut.key,
+      stats: { strainMean: 0, strainMax: 0, exact: false },
+    };
   }
 
   function set(state) { st = state; build(true); return api; }
@@ -410,10 +466,12 @@ export function createSurfaceModel(opts = {}) {
     };
   }
 
-  function frame(j = 0, part = 0, { chain = false, link = false } = {}) {
+  function frame(j = 0, part = 0, { chain = false, link = false, smooth: round = false } = {}) {
     if (!st) throw new Error('surface-model: frame() before set()');
     j = Math.min(2, Math.max(0, Number(j) || 0));
     part = [0, 1, 2].includes(part) ? part : 0;
+    // smooth: the round sphere in place of the solid (the journey parts the solid: under way it is the solid's)
+    if (round && j <= 0) { try { return smoothFrame(!!chain, !!chain && !!link); } catch (err) { /* the solid will do */ } }
     const base = baseFrame(!!chain, !!chain && !!link);
     if (j <= 0) return base;
     let jf = null;

@@ -319,8 +319,10 @@ export function createSurfacePane(canvas, opts = {}) {
       marks = (f.marks || []).filter(Boolean).map((k) => {
         let label = k.label;
         if (label == null) label = typeof labels === 'function' ? labels(k) : labels && labels[k.id] != null ? labels[k.id] : orders && orders[k.feature] != null ? String(k.id) + orders[k.feature] : k.id;
-        // (with the chainmail a cone point's dot takes its collar's colour)
-        return { ...look.mark, ...(f.chain && look.cones[k.feature] ? { color: look.cones[k.feature] } : {}), ...k, label };
+        // (with the chainmail a cone point's dot takes its collar's colour; a mark that asks for a size of its own,
+        // as the round sphere's do, is smaller in a small pane, as a ring is thinner, and never smaller than the page's)
+        const size = k.size == null ? look.mark.size : Math.max(look.mark.size, k.size * Math.min(1, Math.max(0.6, (canvas.clientWidth || 520) / 520)));
+        return { ...look.mark, ...(f.chain && look.cones[k.feature] ? { color: look.cones[k.feature] } : {}), ...k, size, label };
       });
     } finally { hold = false; }
     place();
