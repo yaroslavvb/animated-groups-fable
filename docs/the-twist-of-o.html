@@ -43,14 +43,14 @@
 <main>
   <h1>The twist of <span class="o">o</span></h1>
   <div class="panes">
-    <div class="pane"><canvas id="plane" role="img" aria-label="The pattern in the plane: one hexagon to a tile, the tiles stacked along the lattice"></canvas></div>
+    <div class="pane"><canvas id="plane" role="img" aria-label="The pattern in the plane: one cell to a tile, the tiles stacked along the lattice"></canvas></div>
     <div class="pane"><canvas id="torus" role="img" aria-label="The same pattern on a torus, which the Unfold slider cuts open, lays flat and stacks; drag, or slide two fingers on a trackpad, to turn it; pinch to zoom"></canvas><button id="home" class="home" type="button" aria-label="Reset the view" title="Reset the view" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button></div>
   </div>
   <div class="ctl">
     <button id="play" class="play" type="button" aria-label="Play the twist">▶</button>
     <label for="t">Twist</label>
-    <input id="t" type="range" min="0" max="1" step="0.005" value="0.5">
-    <output id="tv" for="t">0.50</output>
+    <input id="t" type="range" min="0" max="1" step="0.005" value="0">
+    <output id="tv" for="t">0.00</output>
   </div>
   <div class="ticks"><span>0 · rectangular</span><span>½ · hexagonal</span><span>1 · rectangular again</span></div>
   <div class="ctl">
@@ -66,7 +66,7 @@
     <span class="sw" style="background:var(--amber)"></span>the tile’s other edge ·
     <span class="sw" style="background:#1a1a1f"></span>the plumb line, square to the loop ·
     <span class="sw" style="background:#7A5CC7"></span>the twist: how far along the loop the plumb line lands from the lattice point.
-    The torus carries one hexagon: three edges meeting at two points. Cut along blue, then amber, it lies flat as one tile. The plane on the left is that tile repeated: the honeycomb at twist ½, rows that miss each other at any other twist.
+    The torus carries one rectangular cell, and at twist 0 the amber cut runs straight round it, back to where it began. Cut along blue, then amber, it lies flat as one tile. The plane on the left is that tile repeated: rows that fit at twist 0, and slide along each other at any other twist.
   </p>
 </main>
 <script>
@@ -99,11 +99,14 @@
     ctx.closePath(); ctx.fillStyle = COMMA; ctx.fill();
   }
 
-  // The lattice is (1, 0), (t, HT): at twist 1/2 the hexagonal lattice. A place in the tile is (u, v), the point
-  // u (1, 0) + v (t, HT). The print is fixed in (u, v): one hexagon about the middle of the tile (the torus is one
-  // hexagon with its opposite sides glued), regular at twist 1/2.
-  const HT = Math.sqrt(3) / 2;
-  const HEX = [[1, 1], [-1, 2], [-2, 1], [-1, -1], [1, -2], [2, -1]].map(([a, b]) => [a / 3, b / 3]);
+  // The lattice is (1, 0), (t, HT): rectangular at twist 0, hexagonal at 1/2. A place in the tile is (u, v), the
+  // point u (1, 0) + v (t, HT).
+  // T0 is the twist of the torus the print is made for: on it the print is whole, and the amber cut of twist T0 runs
+  // straight round it and closes. The print: one cell about the middle of each tile of the lattice of twist T0 (CELL,
+  // in that lattice's own coordinates): the tile itself for T0 = 0, a regular hexagon for T0 = 1/2 (as it was until
+  // his ask for a rectangular start).
+  const HT = Math.sqrt(3) / 2, T0 = 0;
+  const HEX = T0 === 0.5 ? [[1, 1], [-1, 2], [-2, 1], [-1, -1], [1, -2], [2, -1]].map(([a, b]) => [a / 3, b / 3]) : [[0.5, 0.5], [-0.5, 0.5], [-0.5, -0.5], [0.5, -0.5]];
   function hexPath(ctx, to, cu, cv, f) {
     ctx.beginPath();
     HEX.forEach(([a, b], i) => { const q = to(cu + f * a, cv + f * b); if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); });
@@ -118,7 +121,7 @@
   }
   let rigid = true;                                                    // the print is the tube's own and the twist only moves the cut
   const JMAX = 1;   // the journey ends at the flat tile (the stacking that followed, 1 to 2, is still drawn if this is 2)
-  let t = 0.5, jn = 0;                                                 // the twist; the journey: 0 torus, 1/2 tube, 1 tile, 2 lattice
+  let t = 0, jn = 0;                                                   // the twist; the journey: 0 torus, 1/2 tube, 1 tile, 2 lattice
 
   // ---- left: the plane
   const plane = document.getElementById('plane'), pc = plane.getContext('2d');
@@ -132,12 +135,12 @@
     pc.setTransform(1, 0, 0, 1, 0, 0); pc.fillStyle = tone(0); pc.fillRect(0, 0, W, H);
     const M0 = -7, M1 = 7, K0 = -4, K1 = 4;
     if (rigid) {
-      // every row carries the same strip of the regular honeycomb, and row k is slid by k t: at 1/2 the strips fit
+      // every row carries the same strip of the print, and row k is slid by k t: at T0 the strips fit
       for (let k = K0; k <= K1; k++) {
-        const sh = k * (t - 0.5), y1 = to(0, HT * (k + 1))[1], y0 = to(0, HT * k)[1];
+        const sh = k * (t - T0), y1 = to(0, HT * (k + 1))[1], y0 = to(0, HT * k)[1];
         pc.save(); pc.beginPath(); pc.rect(0, y1, W, y0 - y1); pc.clip();
-        honeycomb(pc, (u, v) => to(u + 0.5 * v + sh, HT * v), M0, M1, k - 1, k + 1, 2.2 * dpr);
-        for (let m = M0; m <= M1; m++) fillComma(pc, to, m + 0.5 + 0.5 * (k + 0.5) + sh, HT * (k + 0.5), COMMA_R, COMMA_R);
+        honeycomb(pc, (u, v) => to(u + T0 * v + sh, HT * v), M0, M1, k - 1, k + 1, 2.2 * dpr);
+        for (let m = M0; m <= M1; m++) fillComma(pc, to, m + 0.5 + T0 * (k + 0.5) + sh, HT * (k + 0.5), COMMA_R, COMMA_R);
         pc.restore();
       }
     } else {
@@ -177,9 +180,9 @@
     tc.fillStyle = tone(0); tc.fillRect(0, 0, TS, TS);
     const fromPlane = (x, y) => [(x - t * y / HT) * TS, (y / HT) * TS];   // a point of row 0 of the plane, in the tile's (u, v)
     if (rigid) {
-      // the strip of the regular honeycomb, as it lies on the tube whatever the twist; it misses itself at the loop
-      honeycomb(tc, (u, v) => fromPlane(u + 0.5 * v, HT * v), -4, 4, -1, 1, 10);
-      for (let m = -3; m <= 3; m++) fillComma(tc, fromPlane, m + 0.75, HT / 2, COMMA_R, COMMA_R);
+      // the strip of the print, as it lies on the tube whatever the twist
+      honeycomb(tc, (u, v) => fromPlane(u + T0 * v, HT * v), -4, 4, -1, 1, 10);
+      for (let m = -3; m <= 3; m++) fillComma(tc, fromPlane, m + 0.5 + T0 / 2, HT / 2, COMMA_R, COMMA_R);
       return;
     }
     honeycomb(tc, to, -1, 1, -1, 1, 10);
@@ -220,11 +223,12 @@
       // the tube's middle line, bent to a circle or straight along y; E points away from the circle's middle
       const px = RT - d * (ph / 2) * sinc(ph / 2) ** 2, py = d * sinc(ph), ex = Math.cos(ph), ey = Math.sin(ph);
       // The place round this ring that is lowest.
-      // With the print fixed on the torus, the torus is the one that carries the regular honeycomb: a tube whose
-      // ends are glued half a turn apart. The twist does nothing to it: it only says where the amber cut (u = 0)
-      // runs, a line that goes t - 1/2 of a turn round the tube on its way round the torus. Straightened, the tube
-      // lets go of its own half turn, the same at every twist, and the plane's line x = 5/8 is its lowest line.
-      const a0 = rigid ? 0.125 - t * v + 0.5 * (1 - open) * (v - VA) : -te * (v - VA);
+      // With the print fixed on the torus, the torus is the one of twist T0, on which the print is whole. The twist
+      // does nothing to it: it only says where the amber cut (u = 0) runs, a line that goes t - T0 of a turn round
+      // the tube on its way round the torus (for T0 = 0: straight round at twist 0). Straightened, the tube lets go
+      // of the torus's own twist T0 (none for T0 = 0), the same at every t, and the same line of the plane is its
+      // lowest line at every twist.
+      const a0 = rigid ? T0 * VA - t * v + T0 * (1 - open) * (v - VA) : -te * (v - VA);
       for (let i = 0; i <= NU; i++) {
         const rel = i / NU - 0.5 - a0, al = Psi * rel, k = S * rel * sinc(al / 2);
         const cx = k * Math.cos(al / 2), cz = -rt + k * Math.sin(al / 2);   // up from the lowest point, round the tube's middle
@@ -315,7 +319,7 @@
     gl.uniform2f(U.scale, view.zoom * s * m / w, view.zoom * s * m / h);
     // what the eye looks at: the torus's middle, then the tile's, then the place the plane pane is centred on
     const mid = [RT + S * t * (0.5 - VA), (0.5 - VA) * HT * S], see = ease(jn / 0.5);
-    gl.uniform2f(U.shift, rigid ? mix(mix(mix(0, RT, see), RT + S * (t / 2 - 0.125), flat), RT + 0.125 * S, far) : mix(0, mid[0], see) + far * S * (VIEW.cx - 0.5 - t / 2), mix(-0.1 * RT, mid[1], see));
+    gl.uniform2f(U.shift, rigid ? mix(mix(mix(0, RT, see), RT + S * (t / 2 - T0 * VA), flat), RT + S * (VIEW.cx - 0.5 - T0 * VA), far) : mix(0, mid[0], see) + far * S * (VIEW.cx - 0.5 - t / 2), mix(-0.1 * RT, mid[1], see));
     // the copies, sliding out from under the tile to their places: the eight round it, then the sixteen round those
     if (stack > 0) {
       gl.bindTexture(gl.TEXTURE_2D, glTexB);
@@ -416,7 +420,7 @@
   window.__twist = { set, setJourney, setRigid, get t() { return t; }, get j() { return jn; }, view, draw: drawTorus, play, stop, foldPlay };
   jn = Math.max(0, Math.min(JMAX, fromHash('j') ?? 0)); jslider.value = String(jn); setJourney(jn);
   rigid = fromHash('r') !== 0; rigidBox.checked = rigid;
-  set(fromHash('t') ?? 0.5);
+  set(fromHash('t') ?? 0);
 })();
 </script>
 </body>

@@ -78,6 +78,17 @@ back, 7 seconds each way. The twist's Play runs 0 to 1 in 9 seconds and starts a
 same lattice as 0, so the plane does not jump, only the amber cut does. Touching a slider stops its Play; the two can
 run together.
 
+**The print is now rectangular, and the page opens at twist 0** (his fifteenth ask, same board: *"Change the
+pattern so that the starting point is rectangular, but also the pattern is changed so that the cut goes in a straight
+line around the torus and ends in the same place (currently this happens for twist=1/2)"*). `T0` in the page is the
+twist of the torus the print is made for; it was ½ (the hexagon torus described above, whose ends are glued half a
+turn apart) and is 0 now: the print is one rectangular cell, the tile of the lattice (1, 0), (0, √3/2) itself, with
+its inset and comma. On that torus the amber cut of twist 0 runs straight round and closes, nothing has to be let go
+when it is straightened, and the cut of twist t winds t of a turn round the tube. In the plane the rows are courses
+of bricks: they fit at 0 and 1 and slide along each other between (a running bond at ½, where the lattice is the
+hexagonal one). Setting `T0 = 0.5` brings the hexagon back. Not kept: regular hexagons with a rectangular start,
+which need a tile two rows tall (1 by √3).
+
 The flat tile is seen as the plane pane shows its outlined tile: from straight above, at the same scale and in the
 same place, at every twist (his fourteenth ask, same board: *"For the rightmost panel, I want to change the pattern
 so that in canonical view, the comma has the same size as the comma in the pattern on the left, for all values of
