@@ -20,8 +20,9 @@
 //   layer.clear()    nothing drawn, the canvas see-through
 //   layer.stats      { copies, drawn, pieces, ms } of the last draw (pieces: the over-pieces of an interlinked one)
 //
-// A ribbon is as wide as the pattern is large where its collar lies (the disc thins toward its rim), never wider than
-// RIBBON_PX at the pane's size.
+// A ribbon is as wide as the pattern is large where its collar lies (the disc thins toward its rim), 5 to 14 px at
+// the middle of the pane, in step with the pane's size (ribbonPx; till the pane had its full-screen button the widest
+// was 9 px, which is what a disc of 530 px takes: over the whole screen the collars looked thin).
 
 export const CHAIN_PALETTE = {
   light: {
@@ -54,7 +55,7 @@ const BEVEL = 0.27;                     // the bevel's width at its widest, as a
 const LIGHT = [0.54, 0.84];
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 /** The widest a ribbon is drawn, in css px, on a pane whose unit is R px. */
-export const ribbonPx = (R, kind) => (kind === 'H' ? clamp(0.034 * R, 5, 9) : clamp(0.085 * R, 4.5, 9));
+export const ribbonPx = (R, kind) => (kind === 'H' ? clamp(0.034 * R, 5, 14) : clamp(0.085 * R, 4.5, 14));
 
 export function createChainmailLayer(canvas) {
   const ctx = canvas.getContext('2d');

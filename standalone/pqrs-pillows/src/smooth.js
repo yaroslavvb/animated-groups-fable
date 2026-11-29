@@ -119,7 +119,7 @@ function discOf(pl, cuff, flat, from = null) {
       re[v] += dx; im[v] += dy;
       worst = Math.max(worst, Math.abs(dx), Math.abs(dy));
     }
-    if (worst < 2e-7) break;
+    if (worst < 1e-6) break;          // (a point is then within 3e-5 of its place: a hundredth of a pixel)
   }
   // the pillow is the same seen in its seal's mirror: so is its disc, exactly
   for (let j = 1; j <= J; j++) for (let i = 0; i <= A / 2; i++) {
@@ -136,10 +136,22 @@ export function smoothOf(state, card, { radius = 1, memo = null } = {}) {
   // each pillow's disc: made once for a pillow (its two orders and the loop's length), begun from the one before
   const discs = pillows.map((pl, k) => {
     if (degenerate[k]) return null;
-    const key = `${flat ? 'E' : 'H'}:${pl.p}:${pl.q}:${cuff}:${pl.hP}:${pl.hQ}`, slot = memo ? (memo[k] || (memo[k] = {})) : {};
+    const key = `${flat ? 'E' : 'H'}:${pl.p}:${pl.q}:${cuff}:${pl.hP}:${pl.hQ}`, slot = memo ? (memo[k] || (memo[k] = {})) : {}, shape = `${flat ? 'E' : 'H'}:${pl.p}:${pl.q}`;
     if (slot.key === key && slot.disc) return slot.disc;
-    const disc = discOf(pl, cuff, flat, slot.disc && slot.shape === `${pl.p}:${pl.q}` ? slot.disc : null);
-    slot.key = key; slot.shape = `${pl.p}:${pl.q}`; slot.disc = disc;
+    // begun from the disc made last for this kind of pillow; and where there are two (a Length that is being moved),
+    // from the last one carried on by as much again as the loop has grown since: a third of the rounds
+    let from = slot.disc && slot.shape === shape ? slot.disc : null;
+    if (from && slot.before && slot.beforeCuff !== slot.cuff) {
+      const t = (cuff - slot.cuff) / (slot.cuff - slot.beforeCuff);
+      if (Math.abs(t) <= 3) {
+        const re = new Float64Array(from.re.length), im = new Float64Array(from.im.length), old = slot.before;
+        for (let v = 0; v < re.length; v++) { re[v] = from.re[v] + t * (from.re[v] - old.re[v]); im[v] = from.im[v] + t * (from.im[v] - old.im[v]); }
+        from = { re, im };
+      }
+    }
+    const disc = discOf(pl, cuff, flat, from);
+    slot.before = slot.disc && slot.shape === shape ? slot.disc : null; slot.beforeCuff = slot.cuff;
+    slot.key = key; slot.shape = shape; slot.cuff = cuff; slot.disc = disc;
     return disc;
   });
   const lonOf = (th) => (TAU * th) / cuff;

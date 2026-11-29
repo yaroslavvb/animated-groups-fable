@@ -219,7 +219,8 @@ Interlink, its parchment palette (P `#0072B2`, Q `#D55E00`, R `#009E73`, S `#882
   The pane's own layout (the middle of the view, a unit in px) is read off the pane with `projectTile`, not copied.
   The look is PQRS weaves' layered mode: pale floor; the cells' own rims thin and pale; the collars tier by tier, each
   a soft shadow, a dark edge, its colour and a light middle line, as wide as the pattern is large there (the disc
-  thins toward its rim; 5 to 9 px at the middle); the cone points in their colour and their own shape (P a disc, Q a
+  thins toward its rim; 5 to 14 px at the middle, in step with the pane: 7 px in the page's own pane, 14 over the
+  whole screen); the cone points in their colour and their own shape (P a disc, Q a
   square, R a diamond, S a triangle). The partitions' lines are not drawn (his words about the chainmail on PQRS
   weaves, 29 Nov, 06:57: *"get rid of the dark lines visualizing cuts, visualizing centers is sufficient"*).
 - **On the solid** (`surface-model.js` `frame(j, part, { chain: true })`) each collar is ONE closed ring round its
@@ -318,7 +319,10 @@ Twist itself.
   The seal is a line INSIDE that disc, not an edge of it, so whatever crosses the seal crosses its arc on the sphere
   without a corner; the first map tried (each point slid along a great arc from the seal to the equator) folded
   there, and every ring had a sharp peak on the seal. The disc is then the hemisphere seen from its pole. It depends
-  on the pillow alone: a Twist does not make it again (kept in a memo), a Length does, starting from the one before.
+  on the pillow alone: a Twist does not make it again (kept in a memo), a Length does, starting from the last one
+  carried on by as much again as the loop grew since (3 rounds of the solver instead of 265; a frame of a Length drag
+  takes the sphere 15 ms instead of 50, a frame of a Twist 2 to 3 ms: `node dev/solid/probe-smooth-time.mjs`,
+  `probe-smooth-sweeps.mjs`).
 - **A cone point is no corner here.** Round one of order n the sphere shows the pattern n times as wide (the print's
   commas swell there), and a line that passes near it winds round it. Its mark says where it is: 14 px instead of 9,
   seen through the sphere, in its collar's colour when the chainmail is on.
@@ -500,6 +504,10 @@ line a check, `ok …`, `FAIL …` or `skip …` (a part of the page that is not
 - nothing is wider than the screen; the panes stay side by side; on the phone, tap targets of 44 px and 16 px field text;
 - opening the address again restores the state; the Tutorial tab has its sections, typeset;
 - the built file holds none of the three refused letter sequences.
+
+Inside a viewer's frame, and only there, up to 0.02 % of a "switch" picture may differ by up to 6 of 255: a handful
+of pixels on the slanted edge of a play button's triangle came out 2 to 4 lighter from one raster of the frame to the
+next (the live page on a phone-size screen, 29 Nov). On the built file not one pixel may.
 
 Every picture is taken with its element in the middle of the window: a viewer lays its own bar over the top of the
 frame that holds the page, and on a phone-size screen the bar's shadow fell on a pane that stood under it after a

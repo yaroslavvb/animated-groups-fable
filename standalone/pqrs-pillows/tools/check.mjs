@@ -551,7 +551,13 @@ async function runViewport(vp) {
       // Gate: no pixel may differ by more than 1 of 255. On the built file the pictures are the same pixel for pixel.
       // Inside a viewer's frame (the live page on a phone-size screen) the browser's own compositing moves about 2 %
       // of the pixels by exactly 1 of 255, in both panes alike, when the frame is scrolled: that is not the page.
-      const m = T ? printMoved(prev, img, T) : { ...noPrint, sized: prev.width === img.width && prev.height === img.height }, raw = changed(prev, img, 1), surfRaw = surf ? changed(prevSurf, surf, 1) : null, cardsRaw = cardsImg ? changed(prevCards, cardsImg, 1) : null;
+      // And there a handful of pixels on a slanted edge come out 2 to 4 of 255 lighter or darker from one raster of the
+      // frame to the next (29 Nov: 13 to 23 pixels of 631,000, on the triangle of a play button, in some runs and not
+      // in others). So inside a viewer's frame, and only there, up to 0.02 % of a picture may differ by up to 6 of 255.
+      const inViewer = F !== page.mainFrame();
+      const over = (a, b) => { const o = changed(a, b, 1); return inViewer && o <= 2e-4 && changed(a, b, 6) === 0 ? 0 : o; };
+      const m = T ? printMoved(prev, img, T) : { ...noPrint, sized: prev.width === img.width && prev.height === img.height }, raw = over(prev, img), surfRaw = surf ? over(prevSurf, surf) : null, cardsRaw = cardsImg ? over(prevCards, cardsImg) : null;
+      const noise = Math.max(changed(prev, img, 1), surf ? changed(prevSurf, surf, 1) : 0, cardsImg ? changed(prevCards, cardsImg, 1) : 0);
       const off1 = Math.max(changed(prev, img, 0), surf ? changed(prevSurf, surf, 0) : 0, cardsImg ? changed(prevCards, cardsImg, 0) : 0);
       const problems = [];
       if (!cards[i].active || cards.filter((c) => c.active).length !== 1) problems.push(`the card ${first[i].key} did not become the cut`);
@@ -562,7 +568,7 @@ async function runViewport(vp) {
       if (surfRaw !== null && surfRaw > 0) problems.push(`the Surface pane changed: ${pct(surfRaw, 4)} of its pixels differ by more than 1 of 255`);
       if (cardsRaw !== null && cardsRaw > 0) problems.push(`the cards changed their look: ${pct(cardsRaw, 4)} of their pixels differ by more than 1 of 255`);
       const back = i === start && T ? `; back at the start, against the first picture: ${pct(printMoved(base, img, T).ratio)}` : '';
-      say(problems.length ? 'FAIL' : 'ok', where, `${pre}switch ${sig} ${first[i].key}`, (problems.length ? problems.join('; ') : `${how}: ${off1 === 0 ? 'not one pixel differs' : `no pixel differs by more than 1 of 255 (${pct(off1, 2)} by exactly 1: the browser's compositing of a viewer's frame)`} in the Surface pane, the Pattern pane (print ${pct(m.ratio)} of ${m.samples}) or the cards`) + back);
+      say(problems.length ? 'FAIL' : 'ok', where, `${pre}switch ${sig} ${first[i].key}`, (problems.length ? problems.join('; ') : `${how}: ${off1 === 0 ? 'not one pixel differs' : `no pixel differs by more than 1 of 255 (${pct(off1, 2)} by exactly 1: the browser's compositing of a viewer's frame)`}${noise > 0 ? ` but ${pct(noise, 4)} that differ by 2 to 6 (a viewer's frame, rastered again)` : ''} in the Surface pane, the Pattern pane (print ${pct(m.ratio)} of ${m.samples}) or the cards`) + back);
       prev = img; prevSurf = surf; prevCards = cardsImg;
     }
   }

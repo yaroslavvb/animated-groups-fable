@@ -170,11 +170,13 @@ test('the address says print=chain when the box is ticked, and nothing otherwise
   assert.ok(!fromHash('#print=commas').ui.chain);
 });
 
-test('the look: PQRS weaves\' four cone colours, P blue, Q vermillion, R green, S purple; a ribbon is 5 to 9 px', () => {
+test('the look: PQRS weaves\' four cone colours, P blue, Q vermillion, R green, S purple; a ribbon is 5 to 14 px', () => {
   assert.deepEqual(CHAIN_PALETTE.light.cones, ['#0072B2', '#D55E00', '#009E73', '#882E72']);
   assert.equal(CONE_RGB.length, 4);
   for (const c of CONE_RGB) assert.ok(c.length === 3 && c.every((x) => x >= 0 && x <= 1));
-  for (const R of [120, 165, 240, 320]) for (const kind of ['H', 'E']) { const w = ribbonPx(R, kind); assert.ok(w >= 4.5 && w <= 9, `${kind} ${R}: ${w}`); }
+  for (const R of [60, 120, 165, 240, 320, 420, 900]) for (const kind of ['H', 'E']) { const w = ribbonPx(R, kind); assert.ok(w >= 4.5 && w <= 14, `${kind} ${R}: ${w}`); }
+  // a pane of the page's own size keeps the ribbon it had; over the whole screen it grows with the disc
+  assert.ok(Math.abs(ribbonPx(209, 'H') - 7.106) < 1e-3 && ribbonPx(420, 'H') === 14 && ribbonPx(420, 'H') > ribbonPx(260, 'H'));
 });
 
 // ---- INTERLINKED (his question of Sun 29 Nov 2026: can the chainmail be interlinked and the twists go on without breaking the chain?) ----
