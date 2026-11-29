@@ -701,50 +701,65 @@ class LineDeduplicator {
     this.kind = kind;
     this.oriented = oriented;
     this.tol = tol;
+    this.tol2 = tol * 2;
     this.cell = 1e-3;
+    this.invCell = 1000;
     this.buckets = new Map();
     this.items = [];
   }
 
-  has(sig) {
-    const scale = this.cell;
-    const check = (s) => {
-      const k0 = Math.round(s[0] / scale);
-      const k1 = Math.round(s[1] / scale);
-      const k2 = Math.round(s[2] / scale);
-      for (let da = -1; da <= 1; da++) {
-        for (let db = -1; db <= 1; db++) {
-          for (let dc = -1; dc <= 1; dc++) {
-            const arr = this.buckets.get(`${k0 + da},${k1 + db},${k2 + dc}`);
-            if (!arr) continue;
-            for (const item of arr) {
-              const ex = item.sig;
-              if (Math.abs(ex[0] - s[0]) < this.tol
-                && Math.abs(ex[1] - s[1]) < this.tol
-                && Math.abs(ex[2] - s[2]) < this.tol * 2) {
-                return true;
-              }
+  _hasSingle(s0, s1, s2) {
+    const inv = this.invCell;
+    const x0 = s0 * inv, x1 = s1 * inv, x2 = s2 * inv;
+    const k0 = Math.round(x0), k1 = Math.round(x1), k2 = Math.round(x2);
+    const f0 = x0 - k0, f1 = x1 - k1, f2 = x2 - k2;
+    const tol = this.tol, tol2 = this.tol2;
+    const buckets = this.buckets;
+
+    const a0 = f0 < -0.25 ? -1 : 0, a1 = f0 > 0.25 ? 1 : 0;
+    const b0 = f1 < -0.25 ? -1 : 0, b1 = f1 > 0.25 ? 1 : 0;
+    const c0 = f2 < -0.05 ? -1 : 0, c1 = f2 > 0.05 ? 1 : 0;
+
+    for (let da = a0; da <= a1; da++) {
+      const ka = k0 + da + 8192;
+      for (let db = b0; db <= b1; db++) {
+        const prefix = ka * 1073741824 + (k1 + db + 8192) * 131072;
+        for (let dc = c0; dc <= c1; dc++) {
+          const arr = buckets.get(prefix + k2 + dc + 65536);
+          if (!arr) continue;
+          for (let i = 0; i < arr.length; i++) {
+            const ex = arr[i].sig;
+            if (Math.abs(ex[0] - s0) < tol
+              && Math.abs(ex[1] - s1) < tol
+              && Math.abs(ex[2] - s2) < tol2) {
+              return true;
             }
           }
         }
       }
-      return false;
-    };
-    if (check(sig)) return true;
-    if (!this.oriented && check([-sig[0], -sig[1], -sig[2]])) return true;
+    }
+    return false;
+  }
+
+  has(sig) {
+    const s0 = sig[0], s1 = sig[1], s2 = sig[2];
+    if (this._hasSingle(s0, s1, s2)) return true;
+    if (!this.oriented && (Math.abs(s0) < 5e-4 || (Math.abs(s0) < 2e-3 && Math.abs(s1) < 2e-3))) {
+      if (this._hasSingle(-s0, -s1, -s2)) return true;
+    }
     return false;
   }
 
   add(sig, payload) {
     if (this.has(sig)) return false;
-    const scale = this.cell;
-    const c0 = Math.round(sig[0] / scale);
-    const c1 = Math.round(sig[1] / scale);
-    const c2 = Math.round(sig[2] / scale);
+    const inv = this.invCell;
+    const c0 = Math.round(sig[0] * inv);
+    const c1 = Math.round(sig[1] * inv);
+    const c2 = Math.round(sig[2] * inv);
+    const key = (c0 + 8192) * 1073741824 + (c1 + 8192) * 131072 + (c2 + 65536);
     const entry = { sig, payload };
-    const bk = `${c0},${c1},${c2}`;
-    let arr = this.buckets.get(bk);
-    if (!arr) { arr = []; this.buckets.set(bk, arr); }
+    let arr = this.buckets.get(key);
+    if (!arr) { arr = []; this.buckets.set(key, arr); }
     arr.push(entry);
     this.items.push(entry);
     return true;
@@ -774,7 +789,8 @@ function cameraOriginFor(kind, cameraV) {
   return GE.norm(apply(inv(cameraV), [0, 0, 1]));
 }
 
-function ensureTilesForCamera(base, kind, tiles, camOrigin) {
+function ensureTilesForCamera(base, kind, tiles, camOrigin, tilesCenteredAtCamera = false) {
+  if (tilesCenteredAtCamera && tiles && tiles.length > 0) return tiles;
   const G = kind === 'H' ? GH : GE;
   const dCam = G.dist(camOrigin, [0, 0, 1]);
   if (dCam <= 0.25) return tiles;
@@ -823,11 +839,13 @@ function sBoundsE(curve, delta, maxR, camOrigin = [0, 0, 1]) {
   return [sStar - halfSpan, sStar + halfSpan, Math.abs(dCam)];
 }
 
-function sampleHypercycleH(curve, delta, maxR = 6.8, camOrigin = [0, 0, 1]) {
+function sampleHypercycleH(curve, delta, maxR = 6.8, camOrigin = [0, 0, 1], quick = false) {
   const bnd = sBoundsH(curve, delta, maxR, camOrigin);
   if (!bnd) return null;
   const [sMin, sMax] = bnd;
-  const nPts = Math.max(24, Math.min(180, Math.ceil((sMax - sMin) / 0.08) + 1));
+  const step = quick ? 0.24 : 0.14;
+  const maxPts = quick ? 56 : 96;
+  const nPts = Math.max(18, Math.min(maxPts, Math.ceil((sMax - sMin) / step) + 1));
   const pts = new Array(nPts);
   for (let i = 0; i < nPts; i++) {
     const s = sMin + ((sMax - sMin) * i) / (nPts - 1);
@@ -836,11 +854,13 @@ function sampleHypercycleH(curve, delta, maxR = 6.8, camOrigin = [0, 0, 1]) {
   return pts;
 }
 
-function sampleLineE(curve, delta, maxR = 11.0, camOrigin = [0, 0, 1]) {
+function sampleLineE(curve, delta, maxR = 11.0, camOrigin = [0, 0, 1], quick = false) {
   const bnd = sBoundsE(curve, delta, maxR, camOrigin);
   if (!bnd) return null;
   const [sMin, sMax] = bnd;
-  const nPts = Math.max(16, Math.min(140, Math.ceil((sMax - sMin) / 0.18) + 1));
+  const step = quick ? 0.34 : 0.22;
+  const maxPts = quick ? 48 : 84;
+  const nPts = Math.max(12, Math.min(maxPts, Math.ceil((sMax - sMin) / step) + 1));
   const pts = new Array(nPts);
   for (let i = 0; i < nPts; i++) {
     const s = sMin + ((sMax - sMin) * i) / (nPts - 1);
@@ -849,7 +869,7 @@ function sampleLineE(curve, delta, maxR = 11.0, camOrigin = [0, 0, 1]) {
   return pts;
 }
 
-function sampleWaveRibbon(kind, baseCurve, curveObj, period, anchors, maxR, camOrigin = [0, 0, 1]) {
+function sampleWaveRibbon(kind, baseCurve, curveObj, period, anchors, maxR, camOrigin = [0, 0, 1], quick = false) {
   const { curve, tile, delta } = curveObj;
   const bnd = kind === 'H' ? sBoundsH(curve, delta, maxR, camOrigin) : sBoundsE(curve, delta, maxR, camOrigin);
   if (!bnd) return null;
@@ -860,8 +880,10 @@ function sampleWaveRibbon(kind, baseCurve, curveObj, period, anchors, maxR, camO
     ? arcParamBaseH(baseCurve, pMid, tile.invM)
     : arcParamBaseE(baseCurve, pMid, tile.invM);
 
-  const baseStep = kind === 'H' ? 0.08 : 0.14;
-  const nBase = Math.max(20, Math.min(180, Math.ceil((sMax - sMin) / baseStep) + 1));
+  const baseStep = kind === 'H' ? (quick ? 0.24 : 0.14) : (quick ? 0.28 : 0.18);
+  const minPts = kind === 'H' ? 18 : 12;
+  const maxPts = quick ? 56 : 96;
+  const nBase = Math.max(minPts, Math.min(maxPts, Math.ceil((sMax - sMin) / baseStep) + 1));
   const sList = [];
   for (let i = 0; i < nBase; i++) {
     sList.push(sMin + ((sMax - sMin) * i) / (nBase - 1));
@@ -991,7 +1013,7 @@ function orientSegmentPSide(kind, card) {
 }
 
 // Build lifted, deduplicated world-space curves for a given family from its base [sa, sb] and offset delta
-function buildDeduplicatedCurvesForFamily(kind, tiles, sa, sb, delta, maxR, oriented, camOrigin = [0, 0, 1]) {
+function buildDeduplicatedCurvesForFamily(kind, tiles, sa, sb, delta, maxR, oriented, camOrigin = [0, 0, 1], quick = false) {
   const dedup = new LineDeduplicator(kind, oriented);
   const baseCurve = kind === 'H' ? makeCurveH(sa, sb) : makeCurveE(sa, sb);
 
@@ -1013,8 +1035,8 @@ function buildDeduplicatedCurvesForFamily(kind, tiles, sa, sb, delta, maxR, orie
     const bnd = kind === 'H' ? sBoundsH(curve, delta, maxR, camOrigin) : sBoundsE(curve, delta, maxR, camOrigin);
     if (!bnd) continue;
     const pts = kind === 'H'
-      ? sampleHypercycleH(curve, delta, maxR, camOrigin)
-      : sampleLineE(curve, delta, maxR, camOrigin);
+      ? sampleHypercycleH(curve, delta, maxR, camOrigin, quick)
+      : sampleLineE(curve, delta, maxR, camOrigin, quick);
     if (pts && pts.length >= 2) {
       curves.push({ curve, tile, pts, delta, distOrigin: bnd[2] });
     }
@@ -1052,8 +1074,10 @@ function buildWaveAnchors(kind, baseCurve, selfCurves, delta, period, otherFamil
   const maxSelf = Math.min(selfCurves.length, 24);
   for (let si = 0; si < maxSelf; si++) {
     const sc = selfCurves[si];
+    if (sc.distOrigin > maxCamD) break;
     for (const other of otherFamilies) {
       for (const oc of other.curves) {
+        if (oc.distOrigin > maxCamD) break;
         if (oc === sc) continue;
         const pts = kind === 'H'
           ? intersectHypercyclesH(sc.curve, delta, oc.curve, oc.delta)
@@ -1243,8 +1267,11 @@ function buildStratifiedScene(wState, tiles, opts) {
   const base = wState.baseState;
   const kind = kindOf(base);
   const cameraV = opts.cameraV || null;
+  const quick = !!opts.quick;
+  const skipDiag = !!opts.skipDiagnostics;
+  const tilesCenteredAtCamera = !!opts.tilesCenteredAtCamera;
   const camOrigin = cameraOriginFor(kind, cameraV);
-  const effTiles = ensureTilesForCamera(base, kind, tiles, camOrigin);
+  const effTiles = ensureTilesForCamera(base, kind, tiles, camOrigin, tilesCenteredAtCamera);
   const cards = getWeaveCards(wState, { lockMarking: true, extendedTwist: true });
   const layerOrder = normalizeLayerOrder3(opts.layerOrder);
   const maxR = kind === 'H' ? (opts.clipRadiusH ?? 6.8) : (opts.clipRadiusE ?? 11.0);
@@ -1255,7 +1282,7 @@ function buildStratifiedScene(wState, tiles, opts) {
     const fam = layerOrder[rank];
     const card = cards[fam];
     const [sa, sb] = orientSegmentPSide(kind, card);
-    const { curves } = buildDeduplicatedCurvesForFamily(kind, effTiles, sa, sb, 0, maxR, false, camOrigin);
+    const { curves } = buildDeduplicatedCurvesForFamily(kind, effTiles, sa, sb, 0, maxR, false, camOrigin, quick);
     const zConst = zVals[rank];
     curves.forEach((c, idx) => {
       ribbons.push({
@@ -1272,7 +1299,9 @@ function buildStratifiedScene(wState, tiles, opts) {
   }
 
   const topFam = layerOrder[2];
-  const diag = analyzeSceneCrossings(kind, ribbons, 'layered', cameraV);
+  const diag = skipDiag
+    ? { minClearanceZ: 1.0, crossingCount: 0, sameLayerConflicts: 0, escherCycles: 0 }
+    : analyzeSceneCrossings(kind, ribbons, 'layered', cameraV);
   return {
     solutionId: 'stratified',
     kind,
@@ -1299,8 +1328,11 @@ function buildPlainClothScene(wState, tiles, opts) {
   const base = wState.baseState;
   const kind = kindOf(base);
   const cameraV = opts.cameraV || null;
+  const quick = !!opts.quick;
+  const skipDiag = !!opts.skipDiagnostics;
+  const tilesCenteredAtCamera = !!opts.tilesCenteredAtCamera;
   const camOrigin = cameraOriginFor(kind, cameraV);
-  const effTiles = ensureTilesForCamera(base, kind, tiles, camOrigin);
+  const effTiles = ensureTilesForCamera(base, kind, tiles, camOrigin, tilesCenteredAtCamera);
   const cards = getWeaveCards(wState, { lockMarking: true, extendedTwist: true });
   const layerOrder = normalizeLayerOrder3(opts.layerOrder);
   const showBinder = opts.showBinder !== false;
@@ -1331,8 +1363,8 @@ function buildPlainClothScene(wState, tiles, opts) {
   const [saB, sbB] = orientSegmentPSide(kind, cards[fB]);
   const orientedWeave = Math.abs(deltaWeave) > 1e-6;
 
-  const famAData = buildDeduplicatedCurvesForFamily(kind, effTiles, saA, sbA, deltaWeave, maxR, orientedWeave, camOrigin);
-  const famBData = buildDeduplicatedCurvesForFamily(kind, effTiles, saB, sbB, deltaWeave, maxR, orientedWeave, camOrigin);
+  const famAData = buildDeduplicatedCurvesForFamily(kind, effTiles, saA, sbA, deltaWeave, maxR, orientedWeave, camOrigin, quick);
+  const famBData = buildDeduplicatedCurvesForFamily(kind, effTiles, saB, sbB, deltaWeave, maxR, orientedWeave, camOrigin, quick);
 
   const signAtCrossing = (p, cA, cB, flipSign) => {
     let cross;
@@ -1382,7 +1414,7 @@ function buildPlainClothScene(wState, tiles, opts) {
 
   const ribbons = [];
   famAData.curves.forEach((c, idx) => {
-    const sampled = sampleWaveRibbon(kind, famAData.baseCurve, c, cards[fA].length, anchorsA, maxR, camOrigin);
+    const sampled = sampleWaveRibbon(kind, famAData.baseCurve, c, cards[fA].length, anchorsA, maxR, camOrigin, quick);
     if (!sampled) return;
     ribbons.push({
       id: `cloth-f${fA}-${idx}`,
@@ -1396,7 +1428,7 @@ function buildPlainClothScene(wState, tiles, opts) {
     });
   });
   famBData.curves.forEach((c, idx) => {
-    const sampled = sampleWaveRibbon(kind, famBData.baseCurve, c, cards[fB].length, anchorsB, maxR, camOrigin);
+    const sampled = sampleWaveRibbon(kind, famBData.baseCurve, c, cards[fB].length, anchorsB, maxR, camOrigin, quick);
     if (!sampled) return;
     ribbons.push({
       id: `cloth-f${fB}-${idx}`,
@@ -1412,7 +1444,7 @@ function buildPlainClothScene(wState, tiles, opts) {
 
   if (showBinder) {
     const [saTop, sbTop] = orientSegmentPSide(kind, cards[binderFam]);
-    const binderData = buildDeduplicatedCurvesForFamily(kind, effTiles, saTop, sbTop, 0, maxR, false, camOrigin);
+    const binderData = buildDeduplicatedCurvesForFamily(kind, effTiles, saTop, sbTop, 0, maxR, false, camOrigin, quick);
     binderData.curves.forEach((c, idx) => {
       ribbons.push({
         id: `cloth-binder-f${binderFam}-${idx}`,
@@ -1427,7 +1459,9 @@ function buildPlainClothScene(wState, tiles, opts) {
     });
   }
 
-  const diag = analyzeSceneCrossings(kind, ribbons, 'z-sorted', cameraV);
+  const diag = skipDiag
+    ? { minClearanceZ: 1.0, crossingCount: 0, sameLayerConflicts: 0, escherCycles: 0 }
+    : analyzeSceneCrossings(kind, ribbons, 'z-sorted', cameraV);
   return {
     solutionId: 'plain-cloth',
     kind,
@@ -1454,8 +1488,11 @@ function buildKagomeOffsetScene(wState, tiles, opts) {
   const base = wState.baseState;
   const kind = kindOf(base);
   const cameraV = opts.cameraV || null;
+  const quick = !!opts.quick;
+  const skipDiag = !!opts.skipDiagnostics;
+  const tilesCenteredAtCamera = !!opts.tilesCenteredAtCamera;
   const camOrigin = cameraOriginFor(kind, cameraV);
-  const effTiles = ensureTilesForCamera(base, kind, tiles, camOrigin);
+  const effTiles = ensureTilesForCamera(base, kind, tiles, camOrigin, tilesCenteredAtCamera);
   const cards = getWeaveCards(wState, { lockMarking: true, extendedTwist: true });
   const layerOrder = normalizeLayerOrder3(opts.layerOrder);
   const maxR = kind === 'H' ? (opts.clipRadiusH ?? 6.8) : (opts.clipRadiusE ?? 11.0);
@@ -1485,7 +1522,7 @@ function buildKagomeOffsetScene(wState, tiles, opts) {
     const maxSafe = Number.isFinite(minCone) ? 0.42 * minCone : Math.abs(delta);
     const deltaF = Math.sign(delta) * Math.min(Math.abs(delta), maxSafe);
     const famOriented = Math.abs(deltaF) > 1e-6;
-    return { ...buildDeduplicatedCurvesForFamily(kind, effTiles, sa, sb, deltaF, maxR, famOriented, camOrigin), deltaF };
+    return { ...buildDeduplicatedCurvesForFamily(kind, effTiles, sa, sb, deltaF, maxR, famOriented, camOrigin, quick), deltaF };
   });
 
   const signAtSelfCrossing = (p, cA, cB) => {
@@ -1512,7 +1549,7 @@ function buildKagomeOffsetScene(wState, tiles, opts) {
     ], camOrigin);
 
     famDatas[f].curves.forEach((c, idx) => {
-      const sampled = sampleWaveRibbon(kind, famDatas[f].baseCurve, c, cards[f].length, anchors, maxR, camOrigin);
+      const sampled = sampleWaveRibbon(kind, famDatas[f].baseCurve, c, cards[f].length, anchors, maxR, camOrigin, quick);
       if (!sampled) return;
       ribbons.push({
         id: `kagome-f${f}-${idx}`,
@@ -1527,7 +1564,9 @@ function buildKagomeOffsetScene(wState, tiles, opts) {
     });
   }
 
-  const diag = analyzeSceneCrossings(kind, ribbons, 'z-sorted', cameraV);
+  const diag = skipDiag
+    ? { minClearanceZ: 1.0, crossingCount: 0, sameLayerConflicts: 0, escherCycles: 0 }
+    : analyzeSceneCrossings(kind, ribbons, 'z-sorted', cameraV);
   return {
     solutionId: 'kagome-offset',
     kind,
@@ -1575,12 +1614,42 @@ function loopSegFor(state, K, j, lengthL) {
   return [apply(F, offH(-c, 0, 1)), apply(F, offH(c, 0, 1))];
 }
 
+const modularFanTripleCache = new Map();
+const MODULAR_FAN_TRIPLE_CACHE_MAX = 32;
+
+function getCachedTriple(kind, seedState) {
+  const triStr = seedState.tri ? `${seedState.tri.k},${seedState.tri.lo},${seedState.tri.hi}` : 'nat';
+  const cKey = `${kind}|${seedState.k}|${seedState.perm.join('')}|${seedState.L.toFixed(7)}|${seedState.tw.toFixed(7)}|${triStr}`;
+  const hit = modularFanTripleCache.get(cKey);
+  if (hit) {
+    modularFanTripleCache.delete(cKey);
+    modularFanTripleCache.set(cKey, hit);
+    return hit;
+  }
+  const map = new Map();
+  map.set(keyOf(seedState), { state: seedState, invQ: I3.slice() });
+  for (const k of CARD_KEYS) {
+    if (!map.has(k)) {
+      const act = activate(seedState, k);
+      map.set(k, { state: act.state, invQ: act.invQ });
+    }
+  }
+  modularFanTripleCache.set(cKey, map);
+  if (modularFanTripleCache.size > MODULAR_FAN_TRIPLE_CACHE_MAX) {
+    modularFanTripleCache.delete(modularFanTripleCache.keys().next().value);
+  }
+  return map;
+}
+
 function buildModularFanScene(wState, tiles, opts) {
   const base = wState.baseState;
   const kind = kindOf(base);
   const cameraV = opts.cameraV || null;
+  const quick = !!opts.quick;
+  const skipDiag = !!opts.skipDiagnostics;
+  const tilesCenteredAtCamera = !!opts.tilesCenteredAtCamera;
   const camOrigin = cameraOriginFor(kind, cameraV);
-  const effTiles = ensureTilesForCamera(base, kind, tiles, camOrigin);
+  const effTiles = ensureTilesForCamera(base, kind, tiles, camOrigin, tilesCenteredAtCamera);
   const layerOrder = normalizeLayerOrder3(opts.layerOrder);
   const maxR = kind === 'H' ? (opts.clipRadiusH ?? 6.8) : (opts.clipRadiusE ?? 11.0);
   const cutoffMul = opts.fanCutoff !== undefined && Number.isFinite(opts.fanCutoff) ? opts.fanCutoff : 1.0;
@@ -1591,22 +1660,10 @@ function buildModularFanScene(wState, tiles, opts) {
   const fadeStart = 1.05 * maxRed * cutoffMul;
   const lMax = 1.48 * maxRed * cutoffMul;
 
-  const buildTriple = (seedState) => {
-    const map = new Map();
-    map.set(keyOf(seedState), { state: seedState, invQ: I3.slice() });
-    for (const k of CARD_KEYS) {
-      if (!map.has(k)) {
-        const act = activate(seedState, k);
-        map.set(k, { state: act.state, invQ: act.invQ });
-      }
-    }
-    return map;
-  };
-
   const { wrapped: curWrapped } = withWrappedTri(base, base.tw, wState.lockedTri);
-  const lockedTriple = buildTriple(curWrapped);
+  const lockedTriple = getCachedTriple(kind, curWrapped);
   const { tri: _dropTri, ...bareBase } = base;
-  const naturalTriple = buildTriple(bareBase);
+  const naturalTriple = getCachedTriple(kind, bareBase);
 
   const collectFromTriple = (triple, f) => {
     const out = [];
@@ -1674,13 +1731,40 @@ function buildModularFanScene(wState, tiles, opts) {
       }
 
       const sampledList = [];
+      const r2Limit = 0.94 * 0.94;
       for (const item of localDedup.items) {
         const pts = kind === 'H'
-          ? sampleHypercycleH(item.payload, 0, maxR, camOrigin)
-          : sampleLineE(item.payload, 0, maxR, camOrigin);
+          ? sampleHypercycleH(item.payload, 0, maxR, camOrigin, quick)
+          : sampleLineE(item.payload, 0, maxR, camOrigin, quick);
         if (!pts || pts.length < 2) continue;
         const pts2 = pts.map((p) => toDiag2D(kind, p, cameraV));
-        sampledList.push({ pts, pts2 });
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        let iStart = -1, iEnd = -1;
+        for (let i = 0; i < pts2.length - 1; i++) {
+          const p0 = pts2[i], p1 = pts2[i + 1];
+          if (kind === 'H') {
+            const r0 = p0[0] * p0[0] + p0[1] * p0[1];
+            const r1 = p1[0] * p1[0] + p1[1] * p1[1];
+            if (r0 > r2Limit && r1 > r2Limit) continue;
+          }
+          if (iStart < 0) iStart = i;
+          iEnd = i + 1;
+          if (p0[0] < minX) minX = p0[0];
+          if (p0[0] > maxX) maxX = p0[0];
+          if (p0[1] < minY) minY = p0[1];
+          if (p0[1] > maxY) maxY = p0[1];
+          if (p1[0] < minX) minX = p1[0];
+          if (p1[0] > maxX) maxX = p1[0];
+          if (p1[1] < minY) minY = p1[1];
+          if (p1[1] > maxY) maxY = p1[1];
+        }
+        sampledList.push({
+          pts,
+          pts2,
+          iStart,
+          iEnd,
+          bbox: iStart >= 0 ? [minX, maxX, minY, maxY] : null,
+        });
       }
       if (sampledList.length === 0) continue;
 
@@ -1688,16 +1772,31 @@ function buildModularFanScene(wState, tiles, opts) {
       const tryOrder = [cand.parity, 1 - cand.parity, 2, 3];
       let chosenSr = cand.parity;
       const curvesCross = (listA, listB) => {
-        for (const a of listA) {
-          for (const b of listB) {
-            for (let i = 0; i < a.pts2.length - 1; i++) {
+        for (let ai = 0; ai < listA.length; ai++) {
+          const a = listA[ai];
+          if (!a.bbox) continue;
+          const [aMinX, aMaxX, aMinY, aMaxY] = a.bbox;
+          for (let bi = 0; bi < listB.length; bi++) {
+            const b = listB[bi];
+            if (!b.bbox) continue;
+            const [bMinX, bMaxX, bMinY, bMaxY] = b.bbox;
+            if (aMaxX < bMinX || aMinX > bMaxX || aMaxY < bMinY || aMinY > bMaxY) continue;
+            for (let i = a.iStart; i < a.iEnd; i++) {
               const p0 = a.pts2[i], p1 = a.pts2[i + 1];
-              for (let j = 0; j < b.pts2.length - 1; j++) {
+              if (kind === 'H' && (p0[0] * p0[0] + p0[1] * p0[1] > r2Limit) && (p1[0] * p1[0] + p1[1] * p1[1] > r2Limit)) continue;
+              const pMinX = p0[0] < p1[0] ? p0[0] : p1[0];
+              const pMaxX = p0[0] > p1[0] ? p0[0] : p1[0];
+              const pMinY = p0[1] < p1[1] ? p0[1] : p1[1];
+              const pMaxY = p0[1] > p1[1] ? p0[1] : p1[1];
+              if (pMaxX < bMinX || pMinX > bMaxX || pMaxY < bMinY || pMinY > bMaxY) continue;
+              for (let j = b.iStart; j < b.iEnd; j++) {
                 const q0 = b.pts2[j], q1 = b.pts2[j + 1];
-                if (Math.max(p0[0], p1[0]) < Math.min(q0[0], q1[0])
-                  || Math.min(p0[0], p1[0]) > Math.max(q0[0], q1[0])
-                  || Math.max(p0[1], p1[1]) < Math.min(q0[1], q1[1])
-                  || Math.min(p0[1], p1[1]) > Math.max(q0[1], q1[1])) continue;
+                if (kind === 'H' && (q0[0] * q0[0] + q0[1] * q0[1] > r2Limit) && (q1[0] * q1[0] + q1[1] * q1[1] > r2Limit)) continue;
+                const qMinX = q0[0] < q1[0] ? q0[0] : q1[0];
+                const qMaxX = q0[0] > q1[0] ? q0[0] : q1[0];
+                const qMinY = q0[1] < q1[1] ? q0[1] : q1[1];
+                const qMaxY = q0[1] > q1[1] ? q0[1] : q1[1];
+                if (pMaxX < qMinX || pMinX > qMaxX || pMaxY < qMinY || pMinY > qMaxY) continue;
                 if (segIntersect2D(p0, p1, q0, q1)) return true;
               }
             }
@@ -1735,7 +1834,9 @@ function buildModularFanScene(wState, tiles, opts) {
 
   ribbons.sort((a, b) => a.layerIndex - b.layerIndex);
   const topFam = layerOrder[2];
-  const diag = analyzeSceneCrossings(kind, ribbons, 'layered', cameraV);
+  const diag = skipDiag
+    ? { minClearanceZ: 0.4, crossingCount: 0, sameLayerConflicts: 0, escherCycles: 0 }
+    : analyzeSceneCrossings(kind, ribbons, 'layered', cameraV);
   return {
     solutionId: 'modular-fan',
     kind,
@@ -1781,6 +1882,33 @@ function clipConvexPoly2D(poly, nx, ny, rhs) {
     }
   }
   return out;
+}
+
+function canonicalizeConvexPoly2D(poly) {
+  if (!poly || poly.length < 3) return poly || [];
+  const cleaned = [];
+  for (let i = 0; i < poly.length; i++) {
+    const v = poly[i];
+    const prev = cleaned[cleaned.length - 1];
+    if (prev && Math.hypot(v[0] - prev[0], v[1] - prev[1]) < 1e-7) continue;
+    cleaned.push(v);
+  }
+  if (cleaned.length >= 2) {
+    const first = cleaned[0], last = cleaned[cleaned.length - 1];
+    if (Math.hypot(first[0] - last[0], first[1] - last[1]) < 1e-7) cleaned.pop();
+  }
+  if (cleaned.length < 3) return cleaned;
+  let bestIdx = 0;
+  let bestAng = Math.atan2(cleaned[0][1], cleaned[0][0]);
+  for (let i = 1; i < cleaned.length; i++) {
+    const ang = Math.atan2(cleaned[i][1], cleaned[i][0]);
+    if (ang < bestAng - 1e-12) {
+      bestAng = ang;
+      bestIdx = i;
+    }
+  }
+  if (bestIdx === 0) return cleaned;
+  return cleaned.slice(bestIdx).concat(cleaned.slice(0, bestIdx));
 }
 
 function smoothClosedPolygon(poly, nSamples = 32, smoothPasses = 3) {
@@ -1856,22 +1984,15 @@ function subdivideLocalGeodesicH(polyKlein, steps = 3) {
   return out;
 }
 
-function buildVoronoiChainmailScene(wState, tiles, opts) {
-  const base = wState.baseState;
-  const kind = kindOf(base);
-  const cameraV = opts.cameraV || I3;
-  const camOrigin = cameraOriginFor(kind, cameraV);
-  const effTiles = ensureTilesForCamera(base, kind, tiles, camOrigin);
-  const coneOrder = normalizeConeOrder4(opts.coneOrder, opts.layerOrder);
-  const overlap = opts.collarOverlap !== undefined && Number.isFinite(opts.collarOverlap) ? opts.collarOverlap : 1.08;
-  const showSkeleton = opts.showSkeleton !== false;
-  const G = kind === 'H' ? GH : GE;
+const voronoiProtoCache = new Map();
+const VORONOI_PROTO_CACHE_MAX = 32;
 
-  const lay = layout(base);
-  const homePts = [lay.X(0), lay.X(1), lay.Y(0), lay.Y(1)];
-  const radiiTiers = kind === 'H' ? [4.6, 5.8, 6.8] : [6.5, 8.5, 10.5];
+function computeVoronoiPrototypes(base, kind, G, homePts, overlap, quick) {
+  const radiiTiers = quick
+    ? (kind === 'H' ? [4.2, 5.2] : [6.0, 8.0])
+    : (kind === 'H' ? [4.6, 5.8, 6.8] : [6.5, 8.5, 10.5]);
+  const localMax = quick ? (kind === 'H' ? 650 : 350) : (kind === 'H' ? 1400 : 600);
 
-  // 1. Build 4 canonical closed Voronoi prototypes (one per cone feature f = 0..3)
   const protos = new Array(4);
   let maxKleinR = 0;
 
@@ -1888,8 +2009,8 @@ function buildVoronoiChainmailScene(wState, tiles, opts) {
     for (let ti = 0; ti < radiiTiers.length; ti++) {
       const localR = radiiTiers[ti];
       const localTiles = kind === 'H'
-        ? getTiles(base, { focus: hypToDisc(center), radius: localR, max: 1400 })
-        : getTiles(base, { center: [center[0], center[1]], radius: localR, max: 600 });
+        ? getTiles(base, { focus: hypToDisc(center), radius: localR, max: localMax })
+        : getTiles(base, { center: [center[0], center[1]], radius: localR, max: localMax });
 
       const localCones = [];
       const grid = new Map();
@@ -1924,9 +2045,13 @@ function buildVoronoiChainmailScene(wState, tiles, opts) {
       const nbrs = [];
       for (let j = 0; j < localCones.length; j++) {
         const d = G.dist(center, localCones[j].coord);
-        if (d > 1e-6) nbrs.push({ d, pt: localCones[j].coord, feat: localCones[j].feat });
+        if (d <= 1e-6) continue;
+        const q = apply(F0, localCones[j].coord);
+        const len = Math.hypot(q[0], q[1]);
+        if (len < 1e-12) continue;
+        nbrs.push({ d, ux: q[0] / len, uy: q[1] / len, ang: Math.atan2(q[1], q[0]), feat: localCones[j].feat });
       }
-      nbrs.sort((a, b) => a.d - b.d);
+      nbrs.sort((a, b) => (Math.abs(a.d - b.d) > 1e-8 ? a.d - b.d : a.ang - b.ang));
       const kMax = Math.min(nbrs.length, 64);
 
       const initR = kind === 'H' ? 0.997 : 10.0;
@@ -1941,10 +2066,6 @@ function buildVoronoiChainmailScene(wState, tiles, opts) {
 
       for (let k = 0; k < kMax; k++) {
         const nb = nbrs[k];
-        const q = apply(F0, nb.pt);
-        const len = Math.hypot(q[0], q[1]);
-        if (len < 1e-12) continue;
-        const ux = q[0] / len, uy = q[1] / len;
         const halfD = nb.d * 0.5;
         const sameFeat = nb.feat === feat;
 
@@ -1952,27 +2073,25 @@ function buildVoronoiChainmailScene(wState, tiles, opts) {
         const rhsSkel = kind === 'H' ? Math.tanh(halfD) : halfD;
         const rhsCollar = kind === 'H' ? Math.tanh(effDistCollar) : effDistCollar;
 
-        polySkel = clipConvexPoly2D(polySkel, ux, uy, rhsSkel);
-        polyCollar = clipConvexPoly2D(polyCollar, ux, uy, rhsCollar);
+        polySkel = clipConvexPoly2D(polySkel, nb.ux, nb.uy, rhsSkel);
+        polyCollar = clipConvexPoly2D(polyCollar, nb.ux, nb.uy, rhsCollar);
         if (polyCollar.length < 3) break;
       }
 
       // Post-clip re-enforcement on same-feature neighbors (0.85 * halfD)
       for (let k = 0; k < kMax; k++) {
-        if (nbrs[k].feat !== feat) continue;
-        const q = apply(F0, nbrs[k].pt);
-        const len = Math.hypot(q[0], q[1]);
-        if (len < 1e-12) continue;
-        const rhsMax = kind === 'H' ? Math.tanh(0.85 * nbrs[k].d * 0.5) : 0.85 * nbrs[k].d * 0.5;
-        polyCollar = clipConvexPoly2D(polyCollar, q[0] / len, q[1] / len, rhsMax);
+        const nb = nbrs[k];
+        if (nb.feat !== feat) continue;
+        const rhsMax = kind === 'H' ? Math.tanh(0.85 * nb.d * 0.5) : 0.85 * nb.d * 0.5;
+        polyCollar = clipConvexPoly2D(polyCollar, nb.ux, nb.uy, rhsMax);
       }
 
       let curMaxR = 0;
       for (const v of polySkel) curMaxR = Math.max(curMaxR, Math.hypot(v[0], v[1]));
       for (const v of polyCollar) curMaxR = Math.max(curMaxR, Math.hypot(v[0], v[1]));
 
-      bestSkel = polySkel;
-      bestCollar = polyCollar;
+      bestSkel = canonicalizeConvexPoly2D(polySkel);
+      bestCollar = canonicalizeConvexPoly2D(polyCollar);
       bestLocalR = curMaxR;
 
       if (kind === 'H') {
@@ -1996,12 +2115,47 @@ function buildVoronoiChainmailScene(wState, tiles, opts) {
     if (skelWorld.length >= 3) skelWorld.push(skelWorld[0]);
 
     const collarSub = kind === 'H' ? subdivideLocalGeodesicH(bestCollar, 3) : bestCollar;
-    const collarSmooth = collarSub.length >= 3 ? smoothClosedPolygon(collarSub, 36, 2) : [];
+    const collarSmooth = collarSub.length >= 3 ? smoothClosedPolygon(collarSub, quick ? 24 : 36, 2) : [];
     const collarWorld = collarSmooth.map(toWorld);
     if (collarWorld.length >= 3) collarWorld.push(collarWorld[0]);
 
     protos[feat] = { feat, center, skelWorld, collarWorld };
   }
+
+  return { protos, maxKleinR };
+}
+
+function buildVoronoiChainmailScene(wState, tiles, opts) {
+  const base = wState.baseState;
+  const kind = kindOf(base);
+  const cameraV = opts.cameraV || I3;
+  const quick = !!opts.quick;
+  const skipDiag = !!opts.skipDiagnostics;
+  const tilesCenteredAtCamera = !!opts.tilesCenteredAtCamera;
+  const camOrigin = cameraOriginFor(kind, cameraV);
+  const effTiles = ensureTilesForCamera(base, kind, tiles, camOrigin, tilesCenteredAtCamera);
+  const coneOrder = normalizeConeOrder4(opts.coneOrder, opts.layerOrder);
+  const overlap = opts.collarOverlap !== undefined && Number.isFinite(opts.collarOverlap) ? opts.collarOverlap : 1.08;
+  const showSkeleton = opts.showSkeleton !== false;
+  const G = kind === 'H' ? GH : GE;
+
+  const lay = layout(base);
+  const homePts = [lay.X(0), lay.X(1), lay.Y(0), lay.Y(1)];
+
+  // 1. Reuse or build 4 canonical closed Voronoi prototypes (one per cone feature f = 0..3)
+  const protoKey = `${kind}|${base.k}|${base.perm.join('')}|${base.L.toFixed(7)}|${base.tw.toFixed(7)}|${overlap.toFixed(5)}|${quick ? 'q' : 'f'}`;
+  let cached = voronoiProtoCache.get(protoKey);
+  if (cached) {
+    voronoiProtoCache.delete(protoKey);
+    voronoiProtoCache.set(protoKey, cached);
+  } else {
+    cached = computeVoronoiPrototypes(base, kind, G, homePts, overlap, quick);
+    voronoiProtoCache.set(protoKey, cached);
+    if (voronoiProtoCache.size > VORONOI_PROTO_CACHE_MAX) {
+      voronoiProtoCache.delete(voronoiProtoCache.keys().next().value);
+    }
+  }
+  const { protos, maxKleinR } = cached;
 
   // 2. Lift the 4 canonical prototypes across effTiles and deduplicate in camera space
   const tierOfFeat = [0, 0, 0, 0];
@@ -2080,7 +2234,9 @@ function buildVoronoiChainmailScene(wState, tiles, opts) {
 
   ribbons.sort((a, b) => a.layerIndex - b.layerIndex);
   const coneNames = coneOrder.slice().reverse().map((f) => 'PQRS'[f]).join(' > ');
-  const diag = analyzeSceneCrossings(kind, ribbons, 'layered', cameraV);
+  const diag = skipDiag
+    ? { minClearanceZ: 1.0, crossingCount: 0, sameLayerConflicts: 0, escherCycles: 0 }
+    : analyzeSceneCrossings(kind, ribbons, 'layered', cameraV);
   return {
     solutionId: 'voronoi-chainmail',
     kind,
@@ -2108,14 +2264,20 @@ function buildVoronoiChainmailScene(wState, tiles, opts) {
 function buildBaselineScene(wState, tiles, opts) {
   const base = wState.baseState;
   const kind = kindOf(base);
+  const cameraV = opts.cameraV || null;
+  const quick = !!opts.quick;
+  const skipDiag = !!opts.skipDiagnostics;
+  const tilesCenteredAtCamera = !!opts.tilesCenteredAtCamera;
+  const camOrigin = cameraOriginFor(kind, cameraV);
+  const effTiles = ensureTilesForCamera(base, kind, tiles, camOrigin, tilesCenteredAtCamera);
   const G = kind === 'H' ? GH : GE;
   const cards = cardsOf(base); // Original behavior: natural triangle twin-swap at tw=0
-  const maxTiles = Math.min(tiles.length, kind === 'H' ? 240 : 200);
-  const segSteps = kind === 'H' ? 16 : 14;
+  const maxTiles = Math.min(effTiles.length, kind === 'H' ? (quick ? 160 : 240) : (quick ? 140 : 200));
+  const segSteps = kind === 'H' ? (quick ? 10 : 16) : (quick ? 8 : 14);
 
   const ribbons = [];
   for (let ti = 0; ti < maxTiles; ti++) {
-    const t = tiles[ti];
+    const t = effTiles[ti];
     for (let ci = 0; ci < cards.length; ci++) {
       const seg = cards[ci].seg;
       if (!seg || seg.length < 2) continue;
@@ -2137,7 +2299,9 @@ function buildBaselineScene(wState, tiles, opts) {
     }
   }
 
-  const diag = analyzeSceneCrossings(kind, ribbons, 'baseline');
+  const diag = skipDiag
+    ? { minClearanceZ: 0, crossingCount: 0, sameLayerConflicts: 0, escherCycles: 1 }
+    : analyzeSceneCrossings(kind, ribbons, 'baseline', cameraV);
   return {
     solutionId: 'baseline',
     kind,

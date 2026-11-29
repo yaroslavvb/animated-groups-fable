@@ -657,7 +657,7 @@ async function verifyViewport(context, baseUrl, vp) {
     await palSelect.selectOption('obsidian');
     await page.waitForTimeout(200);
 
-    // Pan & Zoom on stage
+    // Pan & Pinch-Zoom on stage
     const stageBox = await (await stageLocator(page)).boundingBox();
     const sx0 = stageBox.x + stageBox.width * 0.5;
     const sy0 = stageBox.y + stageBox.height * 0.5;
@@ -665,8 +665,11 @@ async function verifyViewport(context, baseUrl, vp) {
     await page.mouse.down();
     await page.mouse.move(sx0 + 42, sy0 - 28, { steps: 6 });
     await page.mouse.up();
-    await page.mouse.wheel(0, -180);
-    await page.waitForTimeout(300);
+    await page.evaluate(({ x, y }) => {
+      const st = document.querySelector('.pqw-stage');
+      st?.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: x, clientY: y, deltaY: -40, ctrlKey: true }));
+    }, { x: sx0, y: sy0 });
+    await page.waitForTimeout(380);
 
     // Click Copy Link button and verify feedback
     const copyBtn = page.locator('.pqw-tool-btns button').last();
@@ -730,7 +733,226 @@ async function verifyViewport(context, baseUrl, vp) {
     }
     await restoredPage.close();
 
-    // 9. Verify docs/index.html has link to pqrs-weaves/
+    // 9. Hover Two-Finger Trackpad Controls (3332 & 2222) + Anti-Scroll-Hijack
+    for (const sigTrack of ['3332', '2222']) {
+      if (sigTrack === '3332') {
+        await clickPreset(page, '3333');
+        await page.waitForTimeout(100);
+        await page.locator('button[aria-label="Decrease S order"]').click();
+      } else {
+        await clickPreset(page, '2222');
+      }
+      await page.waitForTimeout(140);
+      await clickSolution(page, SOLUTIONS[4]); // voronoi-chainmail
+      await page.locator('button', { hasText: /Reset View/i }).first().click();
+      const reliefBtnNow = page.locator('button', { hasText: /3D Relief/i }).first();
+      if ((await reliefBtnNow.getAttribute('aria-pressed')) === 'true') {
+        await reliefBtnNow.click({ force: true });
+        await page.waitForTimeout(350);
+      }
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.waitForTimeout(150);
+
+      const stageLoc = await stageLocator(page);
+      const stBox = await stageLoc.boundingBox();
+      const stCx = stBox.x + stBox.width * 0.5;
+      const stCy = stBox.y + stBox.height * 0.5;
+
+      // 9a. Hover pointer over stageEl WITHOUT clicking -> 3x WheelEvent pan
+      const beforeHoverPan = await stagePng(page);
+      await page.mouse.move(stCx, stCy);
+      await page.evaluate(({ x, y }) => {
+        const st = document.querySelector('.pqw-stage');
+        for (let i = 0; i < 3; i++) {
+          st?.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: x, clientY: y, deltaX: -60, deltaY: -40, ctrlKey: false }));
+        }
+      }, { x: stCx, y: stCy });
+      await page.waitForTimeout(380);
+      const afterHoverPan = await stagePng(page);
+      const panVisualDiff = changedFraction(beforeHoverPan, afterHoverPan, 16);
+      const panState = await page.evaluate(() => ({
+        hash: window.location.hash,
+        zoom: window.__pqw?.getCamera?.()?.zoom || 0,
+        scrollY: window.scrollY,
+      }));
+      if (panVisualDiff > 0.02 && panState.hash.includes('cam=') && Math.abs(panState.zoom - 1) < 1e-4 && panState.scrollY === 0) {
+        record('ok', where, `hover-trackpad-pan-${sigTrack}`, `diff=${pct(panVisualDiff)}, zoom=${panState.zoom.toFixed(6)}, scrollY=0`);
+      } else {
+        record('FAIL', where, `hover-trackpad-pan-${sigTrack}`, `diff=${pct(panVisualDiff)}, state=${JSON.stringify(panState)}`);
+      }
+
+      // 9b. Hover over stageEl -> pinch WheelEvent (ctrlKey: true)
+      const beforePinch = afterHoverPan;
+      await page.evaluate(({ x, y }) => {
+        const st = document.querySelector('.pqw-stage');
+        st?.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: x, clientY: y, deltaY: -120, ctrlKey: true }));
+      }, { x: stCx, y: stCy });
+      await page.waitForTimeout(250);
+      const afterPinch = await stagePng(page);
+      const pinchDiff = changedFraction(beforePinch, afterPinch, 16);
+      const pinchZoom = await page.evaluate(() => window.__pqw?.getCamera?.()?.zoom || 0);
+      if (pinchZoom > 1.2 && pinchDiff > 0.02) {
+        record('ok', where, `hover-pinch-zoom-${sigTrack}`, `zoom=${pinchZoom.toFixed(3)}, diff=${pct(pinchDiff)}`);
+      } else {
+        record('FAIL', where, `hover-pinch-zoom-${sigTrack}`, `zoom=${pinchZoom}, diff=${pct(pinchDiff)}`);
+      }
+
+      // 9c. Drag-flick coasting inertia on stageEl
+      await page.locator('button', { hasText: /Reset View/i }).first().click();
+      await page.waitForTimeout(200);
+      const camPreFlick = await page.evaluate(() => window.__pqw?.getCamera?.()?.V?.slice() || []);
+      await page.mouse.move(stCx, stCy);
+      await page.mouse.down();
+      await page.mouse.move(stCx + 30, stCy - 18, { steps: 3 });
+      await page.mouse.move(stCx + 95, stCy - 55, { steps: 3 });
+      await page.mouse.up();
+      const camAtUp = await page.evaluate(() => window.__pqw?.getCamera?.()?.V?.slice() || []);
+      await page.waitForTimeout(280);
+      const camAfterCoast = await page.evaluate(() => window.__pqw?.getCamera?.()?.V?.slice() || []);
+      const coastMoved = camAtUp.length === 9 && camAfterCoast.some((v, idx) => Math.abs(v - camAtUp[idx]) > 1e-3);
+      const flickTotal = camPreFlick.length === 9 && camAfterCoast.some((v, idx) => Math.abs(v - camPreFlick[idx]) > 0.02);
+      if (flickTotal && coastMoved) {
+        record('ok', where, `drag-flick-coast-${sigTrack}`, 'coasting inertia advanced and settled cleanly');
+      } else {
+        record('FAIL', where, `drag-flick-coast-${sigTrack}`, `flickTotal=${flickTotal}, coastMoved=${coastMoved}`);
+      }
+      await page.locator('button', { hasText: /Reset View/i }).first().click();
+      await page.waitForTimeout(160);
+    }
+
+    // 9d. Hover over Voronoi Chainmail sliders WITHOUT clicking first (3332)
+    await clickPreset(page, '3333');
+    await page.waitForTimeout(100);
+    await page.locator('button[aria-label="Decrease S order"]').click();
+    await page.waitForTimeout(140);
+    await clickSolution(page, SOLUTIONS[4]); // voronoi-chainmail
+    await page.waitForTimeout(180);
+
+    const testHoverSlider = async (label, sliderLoc, wheelOpts) => {
+      await sliderLoc.scrollIntoViewIfNeeded();
+      const b = await sliderLoc.boundingBox();
+      const beforeVal = parseFloat(await sliderLoc.inputValue());
+      const beforePng = await stagePng(page);
+      const px = b.x + b.width * 0.5, py = b.y + b.height * 0.5;
+      // Deliberate move > 12px onto slider to clear any page-scroll latch
+      await page.mouse.move(b.x + 4, py);
+      await page.mouse.move(px, py, { steps: 3 });
+      await sliderLoc.evaluate((el, opts) => {
+        el.dispatchEvent(new WheelEvent('wheel', {
+          bubbles: true,
+          cancelable: true,
+          clientX: opts.px,
+          clientY: opts.py,
+          deltaX: opts.dx,
+          deltaY: opts.dy,
+          ctrlKey: false,
+        }));
+      }, { px, py, dx: wheelOpts.dx, dy: wheelOpts.dy });
+      await page.waitForTimeout(220);
+      const afterVal = parseFloat(await sliderLoc.inputValue());
+      const afterPng = await stagePng(page);
+      const diff = changedFraction(beforePng, afterPng, 16);
+      return { beforeVal, afterVal, diff };
+    };
+
+    const sTwist = await testHoverSlider('Twist', page.locator('.pqw-card').nth(0).locator('input[type="range"]').nth(1), { dx: -70, dy: 0 });
+    const sOverlap = await testHoverSlider('Overlap', page.locator('.pqw-ctrl-row', { hasText: /Collar Overlap/i }).locator('input[type="range"]').first(), { dx: -70, dy: 0 });
+    const sTilt = await testHoverSlider('Tilt', page.locator('.pqw-ctrl-row', { hasText: /3D Tilt Angle/i }).locator('input[type="range"]').first(), { dx: -70, dy: 0 });
+    const sWidth = await testHoverSlider('Width', page.locator('.pqw-ctrl-row', { hasText: /Ribbon Width/i }).locator('input[type="range"]').first(), { dx: 0, dy: -50 });
+    const reliefPressedAfterTilt = await page.locator('button', { hasText: /3D Relief/i }).first().getAttribute('aria-pressed');
+    const slidersOk = [sTwist, sOverlap, sTilt, sWidth].every((s) => Math.abs(s.afterVal - s.beforeVal) > 1e-4 && s.diff > 0.003)
+      && reliefPressedAfterTilt === 'true';
+    if (slidersOk) {
+      record('ok', where, 'hover-voronoi-sliders', `tw:${sTwist.beforeVal}->${sTwist.afterVal}, ovl:${sOverlap.beforeVal}->${sOverlap.afterVal}, tilt:${sTilt.beforeVal}->${sTilt.afterVal}(relief=true), rw:${sWidth.beforeVal}->${sWidth.afterVal}`);
+    } else {
+      record('FAIL', where, 'hover-voronoi-sliders', JSON.stringify({ sTwist, sOverlap, sTilt, sWidth, reliefPressedAfterTilt }));
+    }
+
+    // 9e. Anti-scroll-hijack check: vertical wheel on non-slider sidebar scrolls page
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(100);
+    const secHeadBox = await page.locator('.pqw-sec-head').first().boundingBox();
+    await page.mouse.move(secHeadBox.x + secHeadBox.width * 0.5, secHeadBox.y + secHeadBox.height * 0.5);
+    await page.mouse.wheel(0, 180);
+    await page.waitForTimeout(200);
+    const scrollAfterSidebarWheel = await page.evaluate(() => window.scrollY);
+    if (scrollAfterSidebarWheel > 50) {
+      record('ok', where, 'anti-scroll-hijack', `sidebar vertical wheel scrolled page to scrollY=${scrollAfterSidebarWheel}`);
+    } else {
+      record('FAIL', where, 'anti-scroll-hijack', `expected page scroll > 50, got scrollY=${scrollAfterSidebarWheel}`);
+    }
+
+    // 10. 60 Hz Smoothness / Zero-Skip CDP Wheel Stream Audit across all 7 configs
+    const cdp = await context.newCDPSession(page);
+    const configs60 = [
+      { name: 'voronoi-3332-2d', sig: '3332', sol: 'voronoi-chainmail', tilt: false },
+      { name: 'voronoi-3332-3d', sig: '3332', sol: 'voronoi-chainmail', tilt: true },
+      { name: 'stratified-3332', sig: '3332', sol: 'stratified', tilt: false },
+      { name: 'plain-cloth-3332', sig: '3332', sol: 'plain-cloth', tilt: false },
+      { name: 'kagome-offset-3332', sig: '3332', sol: 'kagome-offset', tilt: false },
+      { name: 'modular-fan-3332', sig: '3332', sol: 'modular-fan', tilt: false },
+      { name: 'voronoi-2222', sig: '2222', sol: 'voronoi-chainmail', tilt: false },
+    ];
+    for (const cfg of configs60) {
+      if (cfg.sig === '3332') {
+        await clickPreset(page, '3333');
+        await page.waitForTimeout(80);
+        await page.locator('button[aria-label="Decrease S order"]').click({ force: true });
+      } else {
+        await clickPreset(page, cfg.sig);
+      }
+      await page.waitForTimeout(120);
+      await page.evaluate((id) => window.__pqw?.selectSolution?.(id), cfg.sol);
+      await page.waitForTimeout(150);
+      const rBtn = page.locator('button', { hasText: /3D Relief/i }).first();
+      const rState = (await rBtn.getAttribute('aria-pressed')) === 'true';
+      if (rState !== cfg.tilt) {
+        await rBtn.click({ force: true });
+        await page.waitForTimeout(380);
+      }
+      await page.locator('button', { hasText: /Reset View/i }).first().click({ force: true });
+      await page.waitForTimeout(180);
+
+      const stLoc = await stageLocator(page);
+      await stLoc.scrollIntoViewIfNeeded();
+      const box60 = await stLoc.boundingBox();
+      const wx = Math.round(box60.x + box60.width * 0.5);
+      const wy = Math.round(box60.y + box60.height * 0.5);
+      await page.mouse.move(wx, wy);
+
+      await page.evaluate(() => window.__pqw?.trace?.start?.());
+      const t0 = performance.now();
+      for (let i = 0; i < 45; i++) {
+        await cdp.send('Input.dispatchMouseEvent', {
+          type: 'mouseWheel',
+          x: wx,
+          y: wy,
+          deltaX: 6,
+          deltaY: -4,
+        });
+        const targetMs = (i + 1) * 16.67;
+        const rem = targetMs - (performance.now() - t0);
+        if (rem > 1) await new Promise((r) => setTimeout(r, rem));
+      }
+      await page.waitForTimeout(180);
+      const tr = await page.evaluate(() => window.__pqw?.trace?.stop?.());
+      const s = tr?.summary || {};
+      const ok60 = tr
+        && s.count >= 20
+        && s.totalLayoutReads === 0
+        && s.maxStepRotDeg < 0.01
+        && s.jsP95 < 14
+        && s.drops60 === 0;
+      const msg = `count=${s.count}, hz=${s.hz?.toFixed?.(1)}, jsP50=${s.jsP50?.toFixed?.(2)}ms, jsP95=${s.jsP95?.toFixed?.(2)}ms, drops60=${s.drops60}, rot=${s.maxStepRotDeg?.toFixed?.(5)}deg, layoutReads=${s.totalLayoutReads}, scales=${JSON.stringify(s.scales)}`;
+      if (ok60) {
+        record('ok', where, `60hz-${cfg.name}`, msg);
+      } else {
+        record('FAIL', where, `60hz-${cfg.name}`, msg);
+      }
+    }
+    await cdp.detach();
+
+    // 11. Verify docs/index.html has link to pqrs-weaves/
     const homePage = await context.newPage();
     const homeErrors = [];
     attachErrorListeners(homePage, homeErrors);

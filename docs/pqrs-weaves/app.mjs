@@ -1,10 +1,10 @@
-// app.mjs — Interactive controller, diagnostics, Z-profile diagram & trade-off matrix for PQRS Weaves
+// app.mjs — 60 Hz Interactive Controller, Trackpad Poincaré Controls, Diagnostics & Shareable URLs for PQRS Weaves
 
 import {
   PRESETS, CARD_KEYS, PART_HEX, GH, GE, hypToDisc, discToHyp,
   recentreCameraV, kindOf, keyOf, featureLabel, featureOrder, featureName,
   ordersOf, signatureOf, triangle, toHash, fromHash, lengthText, twistText,
-  invH, psuMul, psuToSO21, so21ToPSU, I3, mul, apply, inv, det,
+  invH, psuI, psuMul, psuToSO21, so21ToPSU, I3, mul, apply, inv, det,
 } from './pqrs-engine.mjs';
 
 import {
@@ -27,6 +27,14 @@ const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const rawState = (ws) => ws?.baseState || ws?.state || ws;
 const useLockMarking = (sol) => !!sol && !sol.isBaseline && !!sol.supportsExtendedTwist;
 const usePeriodicReanchor = (sol) => !!sol && !sol.isBaseline && !sol.supportsExtendedTwist;
+
+function psuBoostVec(vx, vy) {
+  const d = Math.hypot(vx, vy);
+  if (!(d > 1e-12)) return psuI();
+  const ch = Math.cosh(0.5 * d);
+  const sh = Math.sinh(0.5 * d);
+  return [ch, 0, sh * (vx / d), sh * (vy / d), 0];
+}
 
 const LAYER_ORDER_OPTIONS = [
   { value: '2,1,0', label: 'Blue > Orange > Purple', order: [2, 1, 0] },
@@ -139,6 +147,11 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
   const root = rootEl;
   root.textContent = '';
 
+  const prefersReducedMotion =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
   // ---- App State ----
   let solutionId = SOLUTIONS[0]?.id || 'stratified';
   let wState = createWeaveState([2, 2, 2, 2]);
@@ -164,19 +177,82 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
   const camera = {
     kind: kindOf(rawState(wState)),
     V: I3.slice(),
+    vPsu: psuI(),
     zoom: 1.0,
   };
+
+  function syncVPsuFromCameraV() {
+    if (kindOf(rawState(wState)) === 'H') {
+      camera.vPsu = so21ToPSU(camera.V, det(camera.V) < 0);
+    } else {
+      camera.vPsu = psuI();
+    }
+  }
+
   let cssW = 600, cssH = 600, dpr = 1;
+  let activeCanvasDpr = 0;
+  let stageRect = { left: 0, top: 0, width: 600, height: 600 };
+  let rectDirty = true;
+  let layoutReadCount = 0;
+
   let cachedTiles = [];
   let cachedTilesKey = '';
+  let cachedTilesOrigin = null;
+  let cachedTilesRadius = 0;
+
+  let cachedScene = null;
+  let cachedSceneKey = '';
+  let cachedSceneOrigin = null;
+  let cachedSceneQuick = false;
   let lastScene = null;
+  let lastDiagKey = '';
+
   let pendingRender = false;
   let rafRenderId = 0;
   let sweepRafId = 0;
   let tiltAnimId = 0;
+  let settleTimer = 0;
   let hashTimer = 0;
   let copyTimer = 0;
   let hadUrlParams = false;
+
+  // Interactive motion / smoother state
+  const WHEEL_TAU = 26;
+  const WHEEL_STOP_EPS = 1.5e-4;
+  const PAGE_SCROLL_HOLD_MS = 450;
+  const FADE = 180, MIN_SPEED = 0.12, MAX_SPEED = 2.5;
+  let drag = null;
+  let coastRaf = 0;
+  let wheelRaf = 0;
+  let wPrev = 0;
+  let estFrameMs = 16.67;
+  let estFrameN = 0;
+  let wRemX = 0, wRemY = 0, wLeadX = 0, wLeadY = 0;
+  let panDist = 0;
+  let lastStepRotDeg = 0;
+  let sliderActive = false;
+  let sliderIdleTimer = 0;
+  let pinchActive = false;
+  let pinchIdleTimer = 0;
+  let lastSafariGestureTs = 0;
+  let gestureState = null;
+
+  let pageScrollLatched = false;
+  let pageScrollUntil = 0;
+  let lastPtrX = NaN, lastPtrY = NaN, scrollPtrX = NaN, scrollPtrY = NaN;
+
+  let pendingCardEdit = null;
+  let traceState = null;
+
+  const isInteractive = () => !!(drag || coastRaf || wheelRaf || sliderActive || pinchActive || sweeping);
+
+  const recordFrameDt = (rawDt) => {
+    if (rawDt >= 3 && rawDt <= 50) {
+      const k = estFrameN < 6 ? 0.5 : 0.15;
+      estFrameMs = estFrameN === 0 ? rawDt : estFrameMs * (1 - k) + rawDt * k;
+      estFrameN++;
+    }
+  };
 
   // ---- Restore from URL Search + Hash (hash overrides search) ----
   if (typeof window !== 'undefined') {
@@ -327,30 +403,61 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
             }
           }
         }
+        syncVPsuFromCameraV();
       }
     } catch (err) {
       wState = createWeaveState([2, 2, 2, 2]);
       camera.V = I3.slice();
+      camera.vPsu = psuI();
       camera.zoom = 1.0;
     }
   }
 
   const getSolution = () => SOLUTIONS.find((s) => s.id === solutionId) || SOLUTIONS[0];
 
+  function invalidateSceneCache() {
+    cachedScene = null;
+    cachedSceneKey = '';
+  }
+
+  function invalidateAllCaches() {
+    cachedTilesKey = '';
+    cachedTilesOrigin = null;
+    invalidateSceneCache();
+  }
+
+  function stopMotion(commit = false) {
+    if (coastRaf) { cancelAnimationFrame(coastRaf); coastRaf = 0; }
+    if (wheelRaf) { cancelAnimationFrame(wheelRaf); wheelRaf = 0; }
+    if (commit && (wRemX || wRemY || wLeadX || wLeadY)) {
+      applyWheelStep(wRemX + wLeadX, wRemY + wLeadY);
+    }
+    wRemX = 0;
+    wRemY = 0;
+    wLeadX = 0;
+    wLeadY = 0;
+    wPrev = 0;
+  }
+
   function resetView() {
+    stopMotion(false);
     camera.V = I3.slice();
+    camera.vPsu = psuI();
     camera.zoom = 1.0;
     camera.kind = kindOf(rawState(wState));
+    invalidateAllCaches();
   }
 
   function applyStillness(invQ, nextState) {
     if (!invQ) return;
     if (kindOf(nextState) === 'H') {
-      camera.V = psuToSO21(psuMul(so21ToPSU(camera.V, det(camera.V) < 0), so21ToPSU(invQ, false)));
+      camera.vPsu = psuMul(so21ToPSU(camera.V, det(camera.V) < 0), so21ToPSU(invQ, false));
+      camera.V = psuToSO21(camera.vPsu);
     } else {
       camera.V = GE.fix(mul(camera.V, invQ), 1);
     }
     camera.V = recentreCameraV(camera.V, nextState);
+    syncVPsuFromCameraV();
   }
 
   // ---- Top Navigation Bar ----
@@ -412,7 +519,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
       showOverlay = !showOverlay;
       overlayBtn.setAttribute('aria-pressed', showOverlay ? 'true' : 'false');
       scheduleHash();
-      scheduleRender();
+      scheduleRender('manual');
     },
   }, 'Centers');
 
@@ -421,9 +528,8 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     type: 'button',
     onClick: () => {
       resetView();
-      cachedTilesKey = '';
       scheduleHash();
-      scheduleRender();
+      scheduleRender('manual');
     },
   }, 'Reset View');
 
@@ -446,7 +552,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     'aria-label': 'PQRS Weave interactive canvas',
   },
     canvas,
-    el('span', { class: 'pqw-hint' }, 'Drag to pan · Scroll/pinch to zoom · Double-click to reset')
+    el('span', { class: 'pqw-hint' }, 'Drag or two-finger scroll to pan · Pinch to zoom · Double-click to reset')
   );
 
   // ---- Diagnostics Strip ----
@@ -472,6 +578,101 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     stageEl,
     diagStrip
   );
+
+  // ---- Trackpad Anti-Hijack Latch ----
+  const markPageScroll = () => {
+    pageScrollLatched = true;
+    pageScrollUntil = performance.now() + PAGE_SCROLL_HOLD_MS;
+    scrollPtrX = lastPtrX;
+    scrollPtrY = lastPtrY;
+  };
+
+  // ---- Reusable Hover Two-Finger Trackpad Slider Scrubber ----
+  const wheelCleanups = [];
+  function attachSliderTrackpadWheel(containerEl, inputEl, { getRange, getValue, setValue, step, pixelsPerSpan, onStart, onIdle }) {
+    inputEl.setAttribute('title', 'Drag or slide two fingers on trackpad to adjust');
+    if (containerEl !== inputEl) {
+      containerEl.setAttribute('title', 'Drag or slide two fingers on trackpad to adjust');
+    }
+
+    let accVal = null;
+    let idleTimer = 0;
+
+    const resetAcc = () => { accVal = null; };
+    const onNativePointerDown = () => { resetAcc(); };
+    const onNativeInput = () => { resetAcc(); };
+    const onNativeChange = () => { resetAcc(); };
+
+    inputEl.addEventListener('pointerdown', onNativePointerDown);
+    inputEl.addEventListener('input', onNativeInput);
+    inputEl.addEventListener('change', onNativeChange);
+
+    const onWheel = (e) => {
+      if (e.ctrlKey) return;
+      let dx = e.deltaX || 0;
+      let dy = e.deltaY || 0;
+      if (e.deltaMode === 1) { dx *= 30; dy *= 30; }
+      else if (e.deltaMode === 2) { dx *= 300; dy *= 300; }
+      dx = clamp(dx, -2000, 2000);
+      dy = clamp(dy, -2000, 2000);
+      if (!dx && !dy) return;
+
+      const isHoriz = Math.abs(dx) >= Math.abs(dy) * 0.75 && Math.abs(dx) > 0;
+      let scrollDeltaPx = 0;
+      if (isHoriz) {
+        scrollDeltaPx = -dx;
+      } else if (e.target === inputEl) {
+        if (pageScrollLatched) {
+          const tNow = performance.now();
+          if (tNow <= pageScrollUntil) {
+            pageScrollUntil = tNow + PAGE_SCROLL_HOLD_MS;
+            return;
+          }
+          pageScrollLatched = false;
+        }
+        if (Math.abs(dy) > 0) scrollDeltaPx = dy;
+      } else {
+        return;
+      }
+
+      if (!scrollDeltaPx) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      const [mn, mx] = getRange();
+      const span = Math.max(1e-9, mx - mn);
+      if (accVal === null) accVal = getValue();
+      accVal = clamp(accVal + (scrollDeltaPx / pixelsPerSpan) * span, mn, mx);
+
+      const st = step > 0 ? step : 0.001;
+      const quant = clamp(Math.round((accVal - mn) / st) * st + mn, mn, mx);
+
+      onStart?.();
+      setValue(quant, (actualVal) => {
+        if (Number.isFinite(actualVal) && Math.abs(actualVal - quant) > 1e-6) {
+          accVal = actualVal;
+        }
+      });
+
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        idleTimer = 0;
+        onIdle?.();
+      }, 150);
+    };
+
+    containerEl.addEventListener('wheel', onWheel, { passive: false });
+
+    const cleanup = () => {
+      clearTimeout(idleTimer);
+      inputEl.removeEventListener('pointerdown', onNativePointerDown);
+      inputEl.removeEventListener('input', onNativeInput);
+      inputEl.removeEventListener('change', onNativeChange);
+      containerEl.removeEventListener('wheel', onWheel);
+    };
+    wheelCleanups.push(cleanup);
+    return { resetAcc };
+  }
 
   // ---- Sidebar: Orbifold Orders ----
   const stepperUI = [0, 1, 2, 3].map((f) => {
@@ -533,18 +734,35 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
         const act = cards.find((c) => c.active);
         if (act && Math.abs(act.tw) > 0.5) {
           const wrapped = act.tw - Math.round(act.tw);
-          handleCardInput(k, { tw: wrapped });
+          handleCardInputImmediate(k, { tw: wrapped });
           return;
         }
       }
+      invalidateSceneCache();
       refreshUI(null);
       scheduleHash();
-      scheduleRender();
+      scheduleRender('state');
     },
   },
     el('span', {}, 'Extended Twist (±1.25)'),
     el('span', { class: 'pqw-switch', 'aria-hidden': 'true' })
   );
+
+  function markSliderActive(active) {
+    if (active) {
+      sliderActive = true;
+      clearTimeout(sliderIdleTimer);
+      clearTimeout(settleTimer);
+      settleTimer = 0;
+    } else {
+      clearTimeout(sliderIdleTimer);
+      sliderIdleTimer = setTimeout(() => {
+        sliderIdleTimer = 0;
+        sliderActive = false;
+        scheduleSettle(150);
+      }, 150);
+    }
+  }
 
   const cardsContainer = el('div', { class: 'pqw-cards' });
   const cardSlots = CARD_KEYS.map((key, idx) => {
@@ -568,28 +786,79 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
         wrap,
         out
       );
-      const slotState = { which, input, wrap, out, row, held: false, range: [0, 1], value: 0, shownValue: 0 };
+      const slotState = {
+        which,
+        input,
+        wrap,
+        out,
+        row,
+        held: false,
+        range: [0, 1],
+        value: 0,
+        shownValue: 0,
+        resetAcc: () => {},
+      };
+
+      const queueCardVal = (val, onApplied = null) => {
+        if (Math.abs(val - slotState.value) < 1e-7 && Math.abs(val - slotState.shownValue) < 1e-6) return;
+        pendingCardEdit = {
+          key,
+          input: which === 'L' ? { L: val } : { tw: val },
+          onApplied,
+        };
+        scheduleRender('slider');
+      };
 
       input.addEventListener('pointerdown', () => {
         slotState.held = true;
+        sliderActive = true;
+        clearTimeout(sliderIdleTimer);
         if (sweeping) setSweeping(false);
       });
-      const release = () => { slotState.held = false; };
+      const release = () => {
+        if (slotState.held) {
+          slotState.held = false;
+          markSliderActive(false);
+        }
+      };
       input.addEventListener('pointerup', release);
       input.addEventListener('pointercancel', release);
       input.addEventListener('input', () => {
         const val = parseFloat(input.value);
         if (Number.isFinite(val)) {
-          handleCardInput(key, which === 'L' ? { L: val } : { tw: val });
+          markSliderActive(true);
+          queueCardVal(val);
         }
       });
       input.addEventListener('change', () => {
         slotState.held = false;
         const val = parseFloat(input.value);
         if (Number.isFinite(val)) {
-          handleCardInput(key, which === 'L' ? { L: val } : { tw: val });
+          flushPendingCardEdit({ key, input: which === 'L' ? { L: val } : { tw: val } });
         }
+        markSliderActive(false);
       });
+
+      const scrubber = attachSliderTrackpadWheel(row, input, {
+        getRange: () => slotState.range,
+        getValue: () => slotState.value,
+        setValue: (val, syncAcc) => {
+          if (sweeping) setSweeping(false);
+          queueCardVal(val, (appliedVal) => {
+            if (syncAcc) syncAcc(appliedVal);
+          });
+        },
+        step: 0.001,
+        pixelsPerSpan: 320,
+        onStart: () => {
+          markSliderActive(true);
+        },
+        onIdle: () => {
+          sliderActive = false;
+          scheduleSettle(150);
+        },
+      });
+      slotState.resetAcc = scrubber.resetAcc;
       return slotState;
     };
 
@@ -643,7 +912,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
   );
 
   // ---- Sidebar: Weave Controls ----
-  const makeSliderCtrl = (key, label, min, max, step, fmt) => {
+  const makeSliderCtrl = (key, label, min, max, step, fmt, invalidatesScene = false) => {
     const valOut = el('span', { class: 'pqw-ctrl-val' }, fmt(opts[key]));
     const input = el('input', {
       class: 'pqw-slider',
@@ -654,8 +923,13 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
       value: String(opts[key]),
       'aria-label': label,
     });
-    input.addEventListener('input', () => {
-      const v = parseFloat(input.value);
+    const row = el('div', { class: 'pqw-ctrl-row' },
+      el('div', { class: 'pqw-ctrl-head' }, el('span', {}, label), valOut),
+      input
+    );
+
+    let resetAccFn = () => {};
+    const applyVal = (v) => {
       if (!Number.isFinite(v)) return;
       if (key === 'tiltDeg' && tiltAnimId) {
         cancelAnimationFrame(tiltAnimId);
@@ -663,20 +937,64 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
       }
       opts[key] = v;
       valOut.textContent = fmt(v);
+      input.value = String(v);
       if (key === 'tiltDeg') {
         reliefBtn.setAttribute('aria-pressed', v > 0.5 ? 'true' : 'false');
       }
-      scheduleHash();
-      scheduleRender();
+      if (invalidatesScene) invalidateSceneCache();
+      scheduleRender('slider');
+    };
+
+    input.addEventListener('pointerdown', () => {
+      sliderActive = true;
+      clearTimeout(sliderIdleTimer);
     });
-    const row = el('div', { class: 'pqw-ctrl-row' },
-      el('div', { class: 'pqw-ctrl-head' }, el('span', {}, label), valOut),
-      input
-    );
-    return { row, input, valOut, sync: (v) => { input.value = String(v); valOut.textContent = fmt(v); } };
+    const endNative = () => {
+      if (sliderActive) markSliderActive(false);
+    };
+    input.addEventListener('pointerup', endNative);
+    input.addEventListener('pointercancel', endNative);
+    input.addEventListener('input', () => {
+      const v = parseFloat(input.value);
+      if (!Number.isFinite(v)) return;
+      markSliderActive(true);
+      applyVal(v);
+    });
+    input.addEventListener('change', () => {
+      const v = parseFloat(input.value);
+      if (Number.isFinite(v)) applyVal(v);
+      markSliderActive(false);
+    });
+
+    const scrubber = attachSliderTrackpadWheel(row, input, {
+      getRange: () => [min, max],
+      getValue: () => opts[key],
+      setValue: (v) => applyVal(v),
+      step,
+      pixelsPerSpan: 280,
+      onStart: () => {
+        markSliderActive(true);
+      },
+      onIdle: () => {
+        sliderActive = false;
+        scheduleSettle(150);
+      },
+    });
+    resetAccFn = scrubber.resetAcc;
+
+    return {
+      row,
+      input,
+      valOut,
+      sync: (v) => {
+        resetAccFn();
+        input.value = String(v);
+        valOut.textContent = fmt(v);
+      },
+    };
   };
 
-  const makeToggleCtrl = (key, label) => {
+  const makeToggleCtrl = (key, label, invalidatesScene = false) => {
     const btn = el('button', {
       class: 'pqw-toggle',
       type: 'button',
@@ -685,8 +1003,9 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
       onClick: () => {
         opts[key] = !opts[key];
         btn.setAttribute('aria-checked', opts[key] ? 'true' : 'false');
+        if (invalidatesScene) invalidateSceneCache();
         scheduleHash();
-        scheduleRender();
+        scheduleRender('manual');
       },
     },
       el('span', {}, label),
@@ -703,8 +1022,9 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
   layerOrderSelect.addEventListener('change', () => {
     const found = LAYER_ORDER_OPTIONS.find((o) => o.value === layerOrderSelect.value);
     if (found) opts.layerOrder = found.order.slice();
+    invalidateSceneCache();
     scheduleHash();
-    scheduleRender();
+    scheduleRender('manual');
   });
   const layerOrderRow = el('div', { class: 'pqw-ctrl-row' },
     el('div', { class: 'pqw-ctrl-head' }, el('span', {}, 'Top / Layer Order')),
@@ -719,22 +1039,23 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
   coneOrderSelect.addEventListener('change', () => {
     const found = CONE_ORDER_OPTIONS.find((o) => o.value === coneOrderSelect.value);
     if (found) opts.coneOrder = found.order.slice();
+    invalidateSceneCache();
     scheduleHash();
-    scheduleRender();
+    scheduleRender('manual');
   });
   const coneOrderRow = el('div', { class: 'pqw-ctrl-row' },
     el('div', { class: 'pqw-ctrl-head' }, el('span', {}, 'Cone Tier Order')),
     coneOrderSelect
   );
 
-  const ribbonWidthCtrl = makeSliderCtrl('ribbonWidth', 'Ribbon Width', 3, 18, 0.5, (v) => `${Number(v).toFixed(1)} px`);
-  const shadowCtrl = makeSliderCtrl('shadowStrength', 'Shadow & Depth', 0, 1, 0.05, (v) => Number(v).toFixed(2));
-  const tiltCtrl = makeSliderCtrl('tiltDeg', '3D Tilt Angle (0°–55°)', 0, 55, 1, (v) => `${Math.round(v)}°`);
+  const ribbonWidthCtrl = makeSliderCtrl('ribbonWidth', 'Ribbon Width', 3, 18, 0.5, (v) => `${Number(v).toFixed(1)} px`, false);
+  const shadowCtrl = makeSliderCtrl('shadowStrength', 'Shadow & Depth', 0, 1, 0.05, (v) => Number(v).toFixed(2), false);
+  const tiltCtrl = makeSliderCtrl('tiltDeg', '3D Tilt Angle (0°–55°)', 0, 55, 1, (v) => `${Math.round(v)}°`, false);
 
-  const binderCtrl = makeToggleCtrl('showBinder', 'Top Binder Weave');
-  const offsetCtrl = makeSliderCtrl('kagomeOffset', 'Kagome Offset δ', 0.02, 0.16, 0.005, (v) => Number(v).toFixed(3));
-  const cutoffCtrl = makeSliderCtrl('fanCutoff', 'Fan Length Cutoff', 0.75, 1.55, 0.05, (v) => `${Number(v).toFixed(2)}×`);
-  const overlapCtrl = makeSliderCtrl('collarOverlap', 'Collar Overlap ρ', 0.85, 1.25, 0.02, (v) => Number(v).toFixed(2));
+  const binderCtrl = makeToggleCtrl('showBinder', 'Top Binder Weave', true);
+  const offsetCtrl = makeSliderCtrl('kagomeOffset', 'Kagome Offset δ', 0.02, 0.16, 0.005, (v) => Number(v).toFixed(3), true);
+  const cutoffCtrl = makeSliderCtrl('fanCutoff', 'Fan Length Cutoff', 0.75, 1.55, 0.05, (v) => `${Number(v).toFixed(2)}×`, true);
+  const overlapCtrl = makeSliderCtrl('collarOverlap', 'Collar Overlap ρ', 0.85, 1.25, 0.02, (v) => Number(v).toFixed(2), true);
 
   const paletteSelect = el('select', { class: 'pqw-select', 'aria-label': 'Color Palette' },
     ...Object.entries(PALETTES).map(([val, p]) =>
@@ -743,8 +1064,9 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
   );
   paletteSelect.addEventListener('change', () => {
     opts.palette = paletteSelect.value;
+    lastDiagKey = '';
     scheduleHash();
-    scheduleRender();
+    scheduleRender('manual');
   });
   const paletteRow = el('div', { class: 'pqw-ctrl-row' },
     el('div', { class: 'pqw-ctrl-head' }, el('span', {}, 'Color Palette')),
@@ -830,7 +1152,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
   const workspace = el('div', { class: 'pqw-workspace' }, stagePanel, sidebar);
   root.append(topbar, header, solBar, workspace, matrixSection);
 
-  // ---- Canvas Projection & Tiling ----
+  // ---- Canvas Projection, World-Space Tile & Scene Caching ----
   const ctx = canvas.getContext('2d');
 
   function screenMetrics() {
@@ -855,42 +1177,121 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     return [sx, cyPx + (sy - cyPx) / cosT];
   }
 
-  function ensureTiles() {
+  function getCamOrigin(st, V) {
+    const k = kindOf(st);
+    if (k === 'H') {
+      return GH.norm(apply(invH(V), [0, 0, 1]));
+    }
+    return apply(inv(V), [0, 0, 1]);
+  }
+
+  function ensureTiles(interactive) {
     const st = rawState(wState);
     const k = kindOf(st);
-    const invV = k === 'H' ? invH(camera.V) : inv(camera.V);
-    const centerPt = apply(invV, [0, 0, 1]);
+    const G = k === 'H' ? GH : GE;
+    const camOrigin = getCamOrigin(st, camera.V);
     const minDim = Math.max(1, Math.min(cssW, cssH));
+    const twWrap = Number.isFinite(wState.twUnwrapped)
+      ? wState.twUnwrapped - Math.round(wState.twUnwrapped)
+      : st.tw;
+    const metricKey = `${st.k}|${st.perm.join('')}|${st.L.toFixed(6)}|${twWrap.toFixed(6)}|${k}`;
 
+    let neededRadius;
+    if (k === 'H') {
+      const radiusPx = 0.46 * minDim;
+      const rVis = Math.min(0.992, (Math.hypot(cssW, cssH) * 0.5) / Math.max(1, camera.zoom * radiusPx));
+      neededRadius = Math.min(5.6, Math.max(2.6, 2 * Math.atanh(rVis) + 0.6));
+    } else {
+      const radiusPx = (0.46 * minDim) / 2.2;
+      const halfDiag = (Math.hypot(cssW, cssH) * 0.5) / Math.max(1, camera.zoom * radiusPx);
+      neededRadius = Math.min(35, Math.max(4, halfDiag + 1.5));
+    }
+
+    const distLim = interactive ? 1.8 : 0.25;
+    if (
+      cachedTiles.length > 0 &&
+      cachedTilesKey === metricKey &&
+      cachedTilesOrigin &&
+      G.dist(camOrigin, cachedTilesOrigin) <= distLim &&
+      cachedTilesRadius >= neededRadius - 0.15
+    ) {
+      return cachedTiles;
+    }
+
+    if (k === 'H') {
+      const focus = hypToDisc(camOrigin);
+      cachedTiles = getWeaveTiles(wState, { focus, radius: neededRadius, max: interactive ? 1800 : 2800 });
+    } else {
+      cachedTiles = getWeaveTiles(wState, { center: [camOrigin[0], camOrigin[1]], radius: neededRadius, max: interactive ? 650 : 900 });
+    }
+    cachedTilesKey = metricKey;
+    cachedTilesOrigin = camOrigin;
+    cachedTilesRadius = neededRadius;
+    return cachedTiles;
+  }
+
+  function ensureScene(interactive, tiles) {
+    const st = rawState(wState);
+    const k = kindOf(st);
+    const G = k === 'H' ? GH : GE;
+    const sol = getSolution();
+    const useExt = extendedTwist && !!sol.supportsExtendedTwist;
     const twWrap = Number.isFinite(wState.twUnwrapped)
       ? wState.twUnwrapped - Math.round(wState.twUnwrapped)
       : st.tw;
 
-    if (k === 'H') {
-      const focus = hypToDisc(centerPt);
-      const radiusPx = 0.46 * minDim;
-      const rVis = Math.min(0.992, (Math.hypot(cssW, cssH) * 0.5) / Math.max(1, camera.zoom * radiusPx));
-      const radius = Math.min(5.6, Math.max(2.6, 2 * Math.atanh(rVis) + 0.6));
-      const key = `${st.k}|${st.perm.join('')}|${st.L.toFixed(4)}|${twWrap.toFixed(4)}|H|${focus[0].toFixed(2)},${focus[1].toFixed(2)}|${radius.toFixed(2)}`;
-      if (key !== cachedTilesKey) {
-        cachedTiles = getWeaveTiles(wState, { focus, radius, max: 2800 });
-        cachedTilesKey = key;
-      }
-    } else {
-      const radiusPx = (0.46 * minDim) / 2.2;
-      const halfDiag = (Math.hypot(cssW, cssH) * 0.5) / Math.max(1, camera.zoom * radiusPx);
-      const radius = Math.min(35, Math.max(4, halfDiag + 1.5));
-      const key = `${st.k}|${st.perm.join('')}|${st.L.toFixed(4)}|${twWrap.toFixed(4)}|E|${centerPt[0].toFixed(2)},${centerPt[1].toFixed(2)}|${radius.toFixed(2)}`;
-      if (key !== cachedTilesKey) {
-        cachedTiles = getWeaveTiles(wState, { center: [centerPt[0], centerPt[1]], radius, max: 900 });
-        cachedTilesKey = key;
-      }
+    const sceneKey = [
+      solutionId,
+      st.k,
+      st.perm.join(''),
+      st.L.toFixed(6),
+      twWrap.toFixed(6),
+      useExt ? (wState.twUnwrapped ?? st.tw).toFixed(6) : 'w',
+      sol.supportsExtendedTwist && wState.lockedTri ? `${wState.lockedTri.k}.${wState.lockedTri.lo}.${wState.lockedTri.hi}` : 'nl',
+      opts.layerOrder.join(','),
+      opts.coneOrder.join(','),
+      opts.showBinder ? 1 : 0,
+      opts.kagomeOffset.toFixed(4),
+      opts.fanCutoff.toFixed(3),
+      opts.collarOverlap.toFixed(3),
+    ].join('|');
+
+    const camOrigin = getCamOrigin(st, camera.V);
+    const distLim = interactive ? 2.0 : 0.25;
+
+    if (
+      cachedScene &&
+      cachedSceneKey === sceneKey &&
+      cachedSceneOrigin &&
+      G.dist(camOrigin, cachedSceneOrigin) <= distLim &&
+      !(!interactive && cachedSceneQuick)
+    ) {
+      return cachedScene;
     }
-    return cachedTiles;
+
+    const buildOpts = {
+      layerOrder: opts.layerOrder,
+      coneOrder: opts.coneOrder,
+      showBinder: opts.showBinder,
+      kagomeOffset: opts.kagomeOffset,
+      fanCutoff: opts.fanCutoff,
+      collarOverlap: opts.collarOverlap,
+      lockMarking: useLockMarking(sol),
+      extendedTwist: useExt,
+      cameraV: camera.V,
+      quick: interactive,
+      skipDiagnostics: interactive,
+      tilesCenteredAtCamera: true,
+    };
+    cachedScene = buildWeaveScene(solutionId, wState, tiles, buildOpts);
+    cachedSceneKey = sceneKey;
+    cachedSceneOrigin = camOrigin;
+    cachedSceneQuick = interactive;
+    return cachedScene;
   }
 
   // ---- SVG Layer Stack / Z-Profile Mini-Diagram ----
-  function renderZProfileSVG(sol, scene) {
+  function renderZProfileSVG(sol) {
     const pal = PALETTES[opts.palette] || PALETTES.parchment;
     const W = 170, H = 62;
     const parts = pal.parts;
@@ -962,7 +1363,6 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
       return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${bars}</svg>`;
     }
 
-    // voronoi-chainmail
     const tierYs = [51, 38, 25, 12];
     const bars = opts.coneOrder.map((coneIdx, rank) => {
       const y = tierYs[rank];
@@ -977,6 +1377,26 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     const sol = getSolution();
     const m = scene?.metrics || {};
     const isBase = !!sol.isBaseline;
+    const minZ = Number.isFinite(m.minClearanceZ) ? m.minClearanceZ : 0;
+    const cyc = m.escherCycles ?? 0;
+    const conf = m.sameLayerConflicts ?? 0;
+
+    const diagKey = [
+      solutionId,
+      m.continuityLabel || sol.continuity,
+      m.depthModelLabel || sol.depthModel,
+      m.topLayerLabel || sol.topModel,
+      minZ.toFixed(2),
+      cyc,
+      conf,
+      opts.palette,
+      opts.layerOrder.join(','),
+      opts.coneOrder.join(','),
+      opts.showBinder ? 1 : 0,
+    ].join('|');
+
+    if (diagKey === lastDiagKey) return;
+    lastDiagKey = diagKey;
 
     diagContinuity.textContent = m.continuityLabel || sol.continuity;
     diagContinuity.dataset.tone = isBase ? 'warn' : 'ok';
@@ -987,16 +1407,13 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     diagTop.textContent = m.topLayerLabel || sol.topModel;
     diagTop.dataset.tone = 'neutral';
 
-    const minZ = Number.isFinite(m.minClearanceZ) ? m.minClearanceZ : 0;
     diagClearance.textContent = `Min Δz ${minZ.toFixed(2)}`;
     diagClearance.dataset.tone = minZ >= 0.25 ? 'ok' : 'warn';
 
-    const cyc = m.escherCycles ?? 0;
-    const conf = m.sameLayerConflicts ?? 0;
     diagConflicts.textContent = `${cyc} Escher Cycles · ${conf} Conflicts`;
     diagConflicts.dataset.tone = cyc === 0 && conf === 0 ? 'ok' : 'warn';
 
-    zProfileWrap.innerHTML = renderZProfileSVG(sol, scene);
+    zProfileWrap.innerHTML = renderZProfileSVG(sol);
   }
 
   // ---- UI Sync ----
@@ -1035,7 +1452,6 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     periodicBadge.hidden = sol.supportsExtendedTwist;
     periodicBadge.textContent = sol.isBaseline ? 'Unlocked Twin-Swap' : 'Twist Periodic (tw ± 1)';
 
-    // Contextual Weave Controls
     const isConeMode = sol.id === 'voronoi-chainmail';
     layerOrderRow.hidden = !sol.supportsLayerOrder || isConeMode;
     coneOrderRow.hidden = !sol.supportsLayerOrder || !isConeMode;
@@ -1083,6 +1499,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
         S.input.min = String(r[0]);
         S.input.max = String(r[1]);
         const shown = clamp(val, r[0], r[1]).toFixed(3);
+        if (!S.held) S.resetAcc();
         S.input.value = shown;
         S.shownValue = parseFloat(shown);
         S.out.textContent = text;
@@ -1100,28 +1517,64 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     });
   }
 
-  // ---- Render Loop ----
-  function performRender() {
-    const tiles = ensureTiles();
+  // ---- Card Input Flushing ----
+  function flushPendingCardEdit(explicit = null) {
+    const edit = explicit || pendingCardEdit;
+    pendingCardEdit = null;
+    if (!edit) return;
     const sol = getSolution();
-    const buildOpts = {
-      layerOrder: opts.layerOrder,
-      coneOrder: opts.coneOrder,
-      showBinder: opts.showBinder,
-      kagomeOffset: opts.kagomeOffset,
-      fanCutoff: opts.fanCutoff,
-      collarOverlap: opts.collarOverlap,
+    const res = applyWeaveInput(wState, edit.key, edit.input, {
       lockMarking: useLockMarking(sol),
+      periodicReanchor: usePeriodicReanchor(sol),
       extendedTwist: extendedTwist && sol.supportsExtendedTwist,
-      cameraV: camera.V,
-    };
-    const scene = buildWeaveScene(solutionId, wState, tiles, buildOpts);
+    });
+    if (!res) return;
+    const nextWs = res.wState || (res.state ? { ...wState, baseState: res.state, ...res.state } : wState);
+    if (res.changed && res.invQ) {
+      applyStillness(res.invQ, rawState(nextWs));
+    }
+    wState = nextWs;
+    invalidateSceneCache();
+    refreshUI(res.clamped ? keyOf(rawState(wState)) : null);
+    if (edit.onApplied) {
+      const act = getWeaveCards(wState, {
+        lockMarking: useLockMarking(sol),
+        extendedTwist: extendedTwist && sol.supportsExtendedTwist,
+      }).find((c) => c.active);
+      if (act) {
+        edit.onApplied('L' in edit.input ? act.L : act.tw);
+      }
+    }
+  }
+
+  // ---- Core Render & Settle Pipeline ----
+  function ensureCanvasDpr(interactive) {
+    const targetDpr = interactive ? Math.min(dpr, 1.0) : dpr;
+    const targetW = Math.round(cssW * targetDpr);
+    const targetH = Math.round(cssH * targetDpr);
+    if (targetDpr !== activeCanvasDpr || canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+      activeCanvasDpr = targetDpr;
+    }
+    return targetDpr;
+  }
+
+  function performRender(interactive = isInteractive(), source = 'manual', frameNow = performance.now()) {
+    const t0 = performance.now();
+    if (pendingCardEdit) flushPendingCardEdit();
+
+    const targetDpr = ensureCanvasDpr(interactive);
+    const tiles = ensureTiles(interactive);
+    const scene = ensureScene(interactive, tiles);
     lastScene = scene;
+
+    const renderStats = traceState ? { ribbons: 0, quads: 0 } : null;
 
     renderWeaveScene(ctx, scene, {
       width: cssW,
       height: cssH,
-      dpr,
+      dpr: targetDpr,
       camera,
       projectWorldPoint,
       palette: opts.palette,
@@ -1132,24 +1585,66 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
       showOverlay,
       wState,
       tiles,
+      quick: interactive,
+      statsOut: renderStats,
     });
 
-    updateDiagnostics(scene);
+    if (!cachedSceneQuick) {
+      updateDiagnostics(scene);
+    }
+
+    if (traceState && traceState.frames.length < traceState.maxFrames) {
+      const dt = traceState.prevTs ? frameNow - traceState.prevTs : 0;
+      traceState.prevTs = frameNow;
+      const jsMs = +(performance.now() - t0).toFixed(3);
+      const dPan = panDist - traceState.prevPan;
+      traceState.prevPan = panDist;
+      const rotDeg = lastStepRotDeg;
+      lastStepRotDeg = 0;
+      const layoutReads = layoutReadCount - traceState.prevLayoutReads;
+      traceState.prevLayoutReads = layoutReadCount;
+      traceState.frames.push({
+        dt: +dt.toFixed(3),
+        jsMs,
+        dPan: +dPan.toFixed(6),
+        rotDeg: +rotDeg.toFixed(6),
+        layoutReads,
+        dprScale: targetDpr,
+        interactive,
+        source,
+        ribbons: renderStats ? renderStats.ribbons : 0,
+        quads: renderStats ? renderStats.quads : 0,
+      });
+    }
   }
 
-  function scheduleRender() {
+  let renderSource = 'manual';
+  function scheduleRender(source = 'manual') {
+    renderSource = source;
     if (pendingRender) return;
     pendingRender = true;
     if (rafRenderId) return;
-    rafRenderId = requestAnimationFrame(() => {
+    rafRenderId = requestAnimationFrame((now) => {
       rafRenderId = 0;
       pendingRender = false;
-      performRender();
+      performRender(isInteractive(), renderSource, now);
     });
+  }
+
+  function scheduleSettle(ms = 150) {
+    clearTimeout(settleTimer);
+    settleTimer = setTimeout(() => {
+      settleTimer = 0;
+      if (isInteractive()) return;
+      performRender(false, 'settle', performance.now());
+      writeHashNow();
+    }, ms);
   }
 
   // ---- URL Hash Sync ----
   function writeHashNow() {
+    clearTimeout(hashTimer);
+    hashTimer = 0;
     if (typeof window === 'undefined' || !window.history?.replaceState) return;
     const st = rawState(wState);
     const sol = getSolution();
@@ -1210,7 +1705,13 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
   }
 
   function copyShareLink() {
+    stopMotion(true);
+    sliderActive = false;
+    pinchActive = false;
+    invalidateAllCaches();
+    performRender(false, 'manual', performance.now());
     writeHashNow();
+
     const canonicalMeta = document.querySelector('meta[name="pqw-canonical-url"]')?.getAttribute('content');
     const hash = window.location.hash || '';
     let shareUrl;
@@ -1250,21 +1751,29 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
   }
 
   // ---- State Handlers ----
-  function applyInputResult(res, boundCheck = false) {
+  function handleCardInputImmediate(key, input) {
+    const sol = getSolution();
+    const res = applyWeaveInput(wState, key, input, {
+      lockMarking: useLockMarking(sol),
+      periodicReanchor: usePeriodicReanchor(sol),
+      extendedTwist: extendedTwist && sol.supportsExtendedTwist,
+    });
     if (!res) return;
     const nextWs = res.wState || (res.state ? { ...wState, baseState: res.state, ...res.state } : wState);
     if (res.changed && res.invQ) {
       applyStillness(res.invQ, rawState(nextWs));
     }
     wState = nextWs;
-    cachedTilesKey = '';
-    refreshUI(boundCheck && res.clamped ? keyOf(rawState(wState)) : null);
+    invalidateSceneCache();
+    refreshUI(res.clamped ? keyOf(rawState(wState)) : null);
     scheduleHash();
-    scheduleRender();
+    scheduleRender('manual');
   }
 
   function selectSolution(nextId) {
     if (!SOLUTIONS.some((s) => s.id === nextId)) return;
+    pendingCardEdit = null;
+    stopMotion(true);
     solutionId = nextId;
     const sol = getSolution();
     const lockM = useLockMarking(sol);
@@ -1280,13 +1789,16 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
       if (res?.wState) wState = res.wState;
     }
     wState = clampWeaveStateToSafe(wState, { lockMarking: lockM, extendedTwist: useExt });
-    cachedTilesKey = '';
+    invalidateAllCaches();
+    lastDiagKey = '';
     refreshUI(null);
     scheduleHash();
-    scheduleRender();
+    scheduleRender('manual');
   }
 
   function handleOrderStep(featIdx, delta) {
+    pendingCardEdit = null;
+    stopMotion(false);
     const oldKind = kindOf(rawState(wState));
     const next = stepWeaveOrders(wState, featIdx, delta);
     if (next === wState) return;
@@ -1296,13 +1808,16 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
       extendedTwist: extendedTwist && sol.supportsExtendedTwist,
     });
     if (kindOf(rawState(wState)) !== oldKind) resetView();
-    cachedTilesKey = '';
+    invalidateAllCaches();
+    lastDiagKey = '';
     refreshUI(null);
     scheduleHash();
-    scheduleRender();
+    scheduleRender('manual');
   }
 
   function handlePreset(sig) {
+    pendingCardEdit = null;
+    stopMotion(false);
     const oldKind = kindOf(rawState(wState));
     const orders = sig.split('').map(Number);
     const sol = getSolution();
@@ -1311,35 +1826,15 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
       extendedTwist: extendedTwist && sol.supportsExtendedTwist,
     });
     if (kindOf(rawState(wState)) !== oldKind) resetView();
-    cachedTilesKey = '';
+    invalidateAllCaches();
+    lastDiagKey = '';
     refreshUI(null);
     scheduleHash();
-    scheduleRender();
+    scheduleRender('manual');
   }
 
   function handleCardActivate(key) {
-    const sol = getSolution();
-    const res = applyWeaveInput(wState, key, {}, {
-      lockMarking: useLockMarking(sol),
-      periodicReanchor: usePeriodicReanchor(sol),
-      extendedTwist: extendedTwist && sol.supportsExtendedTwist,
-    });
-    applyInputResult(res, true);
-  }
-
-  function handleCardInput(key, input) {
-    const slot = cardSlots[CARD_KEYS.indexOf(key)];
-    if (slot) {
-      if ('L' in input && Math.abs(input.L - slot.lenRow.shownValue) < 1e-6) return;
-      if ('tw' in input && Math.abs(input.tw - slot.twRow.shownValue) < 1e-6) return;
-    }
-    const sol = getSolution();
-    const res = applyWeaveInput(wState, key, input, {
-      lockMarking: useLockMarking(sol),
-      periodicReanchor: usePeriodicReanchor(sol),
-      extendedTwist: extendedTwist && sol.supportsExtendedTwist,
-    });
-    applyInputResult(res, true);
+    handleCardInputImmediate(key, {});
   }
 
   // ---- Sweep Twist Animation ----
@@ -1354,10 +1849,14 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
       sweepRafId = 0;
     }
     if (!sweeping) {
-      if (wasSweeping) scheduleHash();
+      if (wasSweeping) {
+        scheduleSettle(0);
+        scheduleHash();
+      }
       return;
     }
 
+    stopMotion(false);
     const sol = getSolution();
     const useExt = extendedTwist && sol.supportsExtendedTwist;
     const lockM = useLockMarking(sol);
@@ -1405,9 +1904,9 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
         applyStillness(res.invQ, rawState(nextWs));
       }
       wState = nextWs;
-      cachedTilesKey = '';
+      invalidateSceneCache();
       refreshUI(null);
-      performRender();
+      performRender(true, 'sweep', ts);
     };
     sweepRafId = requestAnimationFrame(tick);
   }
@@ -1427,21 +1926,28 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     reliefBtn.setAttribute('aria-pressed', targetTilt > 0 ? 'true' : 'false');
 
     const startTs = performance.now();
-    const duration = 260;
+    const duration = prefersReducedMotion ? 0 : 260;
+    if (duration === 0) {
+      opts.tiltDeg = targetTilt;
+      tiltCtrl.sync(targetTilt);
+      performRender(false, 'manual', performance.now());
+      scheduleHash();
+      return;
+    }
     const step = (now) => {
       const u = clamp((now - startTs) / duration, 0, 1);
       const ease = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
       opts.tiltDeg = startTilt + (targetTilt - startTilt) * ease;
       tiltCtrl.sync(Math.round(opts.tiltDeg));
-      performRender();
+      performRender(u < 1, 'manual', now);
       if (u < 1) {
         tiltAnimId = requestAnimationFrame(step);
       } else {
         tiltAnimId = 0;
         opts.tiltDeg = targetTilt;
         tiltCtrl.sync(targetTilt);
+        performRender(false, 'manual', now);
         scheduleHash();
-        scheduleRender();
       }
     };
     tiltAnimId = requestAnimationFrame(step);
@@ -1449,6 +1955,8 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
 
   // ---- PNG Export ----
   function exportPNG() {
+    stopMotion(true);
+    performRender(false, 'manual', performance.now());
     const url = canvas.toDataURL('image/png');
     const a = document.createElement('a');
     a.href = url;
@@ -1456,22 +1964,199 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     a.click();
   }
 
-  // ---- Pointer Pan / Pinch-Zoom / Wheel ----
+  // ---- Camera Step Helpers (Wheel / Coast / Gesture) ----
+  function applyWheelStep(vx, vy) {
+    const d = Math.hypot(vx, vy);
+    if (!(d > 1e-12)) return;
+    panDist += d;
+    const st = rawState(wState);
+    if (kindOf(st) === 'H') {
+      const stepPsu = psuBoostVec(vx, vy);
+      lastStepRotDeg = 2 * Math.atan2(Math.abs(stepPsu[1]), Math.abs(stepPsu[0])) * (180 / Math.PI);
+      camera.vPsu = psuMul(stepPsu, camera.vPsu);
+      camera.V = psuToSO21(camera.vPsu);
+    } else {
+      lastStepRotDeg = 0;
+      camera.V = GE.fix(mul([1, 0, vx, 0, 1, vy, 0, 0, 1], camera.V), 1);
+    }
+    camera.V = recentreCameraV(camera.V, st);
+    syncVPsuFromCameraV();
+  }
+
+  function rotateCamera(dRad) {
+    if (Math.abs(dRad) <= 1e-9) return;
+    const c = Math.cos(dRad), s = Math.sin(dRad);
+    const R = [c, -s, 0, s, c, 0, 0, 0, 1];
+    const st = rawState(wState);
+    if (kindOf(st) === 'H') {
+      camera.vPsu = psuMul(so21ToPSU(R, false), camera.vPsu);
+      camera.V = psuToSO21(camera.vPsu);
+    } else {
+      camera.V = GE.fix(mul(R, camera.V), 1);
+    }
+    camera.V = recentreCameraV(camera.V, st);
+    syncVPsuFromCameraV();
+  }
+
+  function stepWheel(now) {
+    wheelRaf = 0;
+    let dt;
+    if (!wPrev) {
+      dt = estFrameMs;
+    } else {
+      const rawDt = now - wPrev;
+      recordFrameDt(rawDt);
+      dt = Math.min(40, Math.max(2, rawDt));
+    }
+    wPrev = now;
+    const a = 1 - Math.exp(-dt / WHEEL_TAU);
+    const midX = wRemX * a, midY = wRemY * a;
+    wRemX -= midX;
+    wRemY -= midY;
+    wLeadX += midX;
+    wLeadY += midY;
+    const stepX = wLeadX * a, stepY = wLeadY * a;
+    wLeadX -= stepX;
+    wLeadY -= stepY;
+
+    applyWheelStep(stepX, stepY);
+
+    if (Math.hypot(wRemX, wRemY) >= WHEEL_STOP_EPS || Math.hypot(wLeadX, wLeadY) >= WHEEL_STOP_EPS) {
+      clearTimeout(settleTimer);
+      settleTimer = 0;
+      if (rafRenderId) { cancelAnimationFrame(rafRenderId); rafRenderId = 0; pendingRender = false; }
+      performRender(true, 'wheel', now);
+      wheelRaf = requestAnimationFrame(stepWheel);
+    } else {
+      applyWheelStep(wRemX + wLeadX, wRemY + wLeadY);
+      wRemX = 0;
+      wRemY = 0;
+      wLeadX = 0;
+      wLeadY = 0;
+      wPrev = 0;
+      if (rafRenderId) { cancelAnimationFrame(rafRenderId); rafRenderId = 0; pendingRender = false; }
+      performRender(false, 'wheel', now);
+      writeHashNow();
+    }
+  }
+
+  function unprojectFlat(sx, sy) {
+    const { isH, cxPx, cyPx, scale } = screenMetrics();
+    const [fx, fy] = screenToFlat(sx, sy);
+    if (isH) {
+      let x = (fx - cxPx) / scale;
+      let y = -(fy - cyPx) / scale;
+      const r = Math.hypot(x, y);
+      if (r > 0.94) { x *= 0.94 / r; y *= 0.94 / r; }
+      return discToHyp([x, y]);
+    }
+    return [(fx - cxPx) / scale, -(fy - cyPx) / scale, 1];
+  }
+
+  function releaseCoast(trail, t) {
+    if (prefersReducedMotion || !trail || trail.length < 2) return false;
+    const last = trail[trail.length - 1];
+    if (t - last.t > 70) return false;
+    let first = last;
+    for (let i = trail.length - 2; i >= 0 && last.t - trail[i].t <= 90; i--) first = trail[i];
+    const dt = last.t - first.t;
+    if (dt < 8) return false;
+    let vx = (last.x - first.x) / dt;
+    let vy = (last.y - first.y) / dt;
+    const s = Math.hypot(vx, vy);
+    if (s < MIN_SPEED) return false;
+    if (s > MAX_SPEED) { vx *= MAX_SPEED / s; vy *= MAX_SPEED / s; }
+
+    const x = last.x, y = last.y;
+    let prev = 0;
+    const step = (now) => {
+      coastRaf = 0;
+      let dt2;
+      if (!prev) {
+        dt2 = estFrameMs;
+      } else {
+        const rawDt = now - prev;
+        recordFrameDt(rawDt);
+        dt2 = Math.min(50, Math.max(2, rawDt));
+      }
+      prev = now;
+      const k = Math.exp(-dt2 / FADE);
+      const dx = vx * FADE * (1 - k);
+      const dy = vy * FADE * (1 - k);
+      vx *= k;
+      vy *= k;
+
+      if (dx || dy) {
+        const st = rawState(wState);
+        if (kindOf(st) === 'H') {
+          const p0 = unprojectFlat(x, y);
+          const p1 = unprojectFlat(x + dx, y + dy);
+          const T = GH.translate(p0, p1);
+          const stepPsu = so21ToPSU(T, false);
+          lastStepRotDeg = 2 * Math.atan2(Math.abs(stepPsu[1]), Math.abs(stepPsu[0])) * (180 / Math.PI);
+          panDist += 2 * Math.asinh(Math.hypot(stepPsu[2], stepPsu[3]));
+          camera.vPsu = psuMul(stepPsu, camera.vPsu);
+          camera.V = psuToSO21(camera.vPsu);
+        } else {
+          const { scale } = screenMetrics();
+          const [, fy0] = screenToFlat(x, y);
+          const [, fy1] = screenToFlat(x + dx, y + dy);
+          const wx = dx / scale;
+          const wy = -(fy1 - fy0) / scale;
+          panDist += Math.hypot(wx, wy);
+          lastStepRotDeg = 0;
+          camera.V = GE.fix(mul([1, 0, wx, 0, 1, wy, 0, 0, 1], camera.V), 1);
+        }
+        camera.V = recentreCameraV(camera.V, st);
+        syncVPsuFromCameraV();
+      }
+
+      if (Math.hypot(vx, vy) > 0.02) {
+        clearTimeout(settleTimer);
+        settleTimer = 0;
+        if (rafRenderId) { cancelAnimationFrame(rafRenderId); rafRenderId = 0; pendingRender = false; }
+        performRender(true, 'coast', now);
+        coastRaf = requestAnimationFrame(step);
+      } else {
+        if (rafRenderId) { cancelAnimationFrame(rafRenderId); rafRenderId = 0; pendingRender = false; }
+        scheduleSettle(0);
+      }
+    };
+    coastRaf = requestAnimationFrame(step);
+    return true;
+  }
+
+  // ---- Pointer Pan / Pinch-Zoom / Hover Trackpad Pan & Pinch / Keyboard ----
   const pointers = new Map();
   let lastPinchDist = 0;
+  let lastTapTs = 0;
 
-  const localXY = (e) => {
-    const r = stageEl.getBoundingClientRect();
-    return [e.clientX - r.left, e.clientY - r.top];
-  };
+  const localXY = (e) => [e.clientX - stageRect.left, e.clientY - stageRect.top];
 
-  let pointerDidMove = false;
   stageEl.addEventListener('pointerdown', (e) => {
+    stopMotion(false);
+    clearTimeout(settleTimer);
+    settleTimer = 0;
+    if (rectDirty) {
+      layoutReadCount++;
+      const r = stageEl.getBoundingClientRect();
+      stageRect = { left: r.left, top: r.top, width: r.width, height: r.height };
+      rectDirty = false;
+    }
     stageEl.setPointerCapture(e.pointerId);
     const pt = localXY(e);
     pointers.set(e.pointerId, { x: pt[0], y: pt[1] });
-    pointerDidMove = false;
-    if (pointers.size === 2) {
+    if (pointers.size === 1) {
+      const now = performance.now();
+      drag = {
+        id: e.pointerId,
+        x: pt[0],
+        y: pt[1],
+        moved: false,
+        trail: [{ x: pt[0], y: pt[1], t: now }],
+      };
+    } else if (pointers.size === 2) {
+      drag = null;
       const pts = Array.from(pointers.values());
       lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
     }
@@ -1481,9 +2166,14 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     const rec = pointers.get(e.pointerId);
     if (!rec) return;
     const pt = localXY(e);
-    if (Math.hypot(pt[0] - rec.x, pt[1] - rec.y) > 0.5) pointerDidMove = true;
 
-    if (pointers.size === 1) {
+    if (pointers.size === 1 && drag && drag.id === e.pointerId) {
+      const now = performance.now();
+      drag.trail.push({ x: pt[0], y: pt[1], t: now });
+      while (drag.trail.length > 2 && now - drag.trail[0].t > 120) drag.trail.shift();
+      if (Math.hypot(pt[0] - drag.x, pt[1] - drag.y) > 3) drag.moved = true;
+
+      const st = rawState(wState);
       const { isH, cxPx, cyPx, scale } = screenMetrics();
       const [fx0, fy0] = screenToFlat(rec.x, rec.y);
       const [fx1, fy1] = screenToFlat(pt[0], pt[1]);
@@ -1496,15 +2186,24 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
         const r1 = Math.hypot(x1, y1);
         if (r1 > 0.94) { x1 *= 0.94 / r1; y1 *= 0.94 / r1; }
         const T = GH.translate(discToHyp([x0, y0]), discToHyp([x1, y1]));
-        camera.V = GH.fix(mul(T, camera.V), 1);
+        const stepPsu = so21ToPSU(T, false);
+        lastStepRotDeg = 2 * Math.atan2(Math.abs(stepPsu[1]), Math.abs(stepPsu[0])) * (180 / Math.PI);
+        panDist += 2 * Math.asinh(Math.hypot(stepPsu[2], stepPsu[3]));
+        camera.vPsu = psuMul(stepPsu, camera.vPsu);
+        camera.V = psuToSO21(camera.vPsu);
       } else {
         const wx = (fx1 - fx0) / scale;
         const wy = -(fy1 - fy0) / scale;
-        camera.V = mul([1, 0, wx, 0, 1, wy, 0, 0, 1], camera.V);
+        panDist += Math.hypot(wx, wy);
+        lastStepRotDeg = 0;
+        camera.V = GE.fix(mul([1, 0, wx, 0, 1, wy, 0, 0, 1], camera.V), 1);
       }
+      camera.V = recentreCameraV(camera.V, st);
+      syncVPsuFromCameraV();
+
       rec.x = pt[0];
       rec.y = pt[1];
-      scheduleRender();
+      scheduleRender('drag');
     } else if (pointers.size === 2) {
       rec.x = pt[0];
       rec.y = pt[1];
@@ -1512,7 +2211,10 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
       const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
       if (lastPinchDist > 1 && dist > 1) {
         camera.zoom = clamp(camera.zoom * (dist / lastPinchDist), 0.35, 12);
-        scheduleRender();
+        pinchActive = true;
+        clearTimeout(pinchIdleTimer);
+        pinchIdleTimer = setTimeout(() => { pinchActive = false; scheduleSettle(150); }, 150);
+        scheduleRender('pinch');
       }
       lastPinchDist = dist;
     }
@@ -1521,61 +2223,295 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
   const endPointer = (e) => {
     pointers.delete(e.pointerId);
     if (pointers.size < 2) lastPinchDist = 0;
-    if (pointerDidMove) {
-      pointerDidMove = false;
-      scheduleHash();
+    if (drag && drag.id === e.pointerId) {
+      const was = drag;
+      drag = null;
+      if (!was.moved) {
+        const now = performance.now();
+        if (e.pointerType !== 'mouse' && now - lastTapTs < 320) {
+          resetView();
+          scheduleHash();
+          scheduleRender('manual');
+          lastTapTs = 0;
+        } else {
+          lastTapTs = now;
+        }
+        return;
+      }
+      if (e.type === 'pointerup' && releaseCoast(was.trail, performance.now())) return;
+      scheduleSettle(150);
+    } else if (pointers.size === 0 && pinchActive) {
+      pinchActive = false;
+      scheduleSettle(150);
     }
   };
   stageEl.addEventListener('pointerup', endPointer);
   stageEl.addEventListener('pointercancel', endPointer);
 
   stageEl.addEventListener('wheel', (e) => {
+    if (e.ctrlKey) {
+      e.preventDefault();
+      if (performance.now() - lastSafariGestureTs < 150) return;
+      let dy = e.deltaY || 0;
+      if (e.deltaMode === 1) dy *= 30;
+      else if (e.deltaMode === 2) dy *= 300;
+      camera.zoom = clamp(camera.zoom * Math.exp(-dy * 0.008), 0.35, 12);
+      pinchActive = true;
+      clearTimeout(pinchIdleTimer);
+      pinchIdleTimer = setTimeout(() => {
+        pinchIdleTimer = 0;
+        pinchActive = false;
+        scheduleSettle(150);
+      }, 150);
+      scheduleRender('pinch');
+      return;
+    }
+
+    if (pageScrollLatched) {
+      const tNow = performance.now();
+      if (tNow <= pageScrollUntil) {
+        pageScrollUntil = tNow + PAGE_SCROLL_HOLD_MS;
+        return;
+      }
+      pageScrollLatched = false;
+    }
+
     e.preventDefault();
-    const factor = Math.exp(-e.deltaY * 0.0015);
-    camera.zoom = clamp(camera.zoom * factor, 0.35, 12);
-    scheduleHash();
-    scheduleRender();
+    if (coastRaf) { cancelAnimationFrame(coastRaf); coastRaf = 0; }
+
+    let dx = e.deltaX || 0;
+    let dy = e.deltaY || 0;
+    if (e.deltaMode === 1) { dx *= 30; dy *= 30; }
+    else if (e.deltaMode === 2) { dx *= 300; dy *= 300; }
+    dx = clamp(dx, -2000, 2000);
+    dy = clamp(dy, -2000, 2000);
+    if (!dx && !dy) return;
+
+    const { isH, scale } = screenMetrics();
+    const R = Math.max(1, scale);
+    const factor = isH ? 2 : 1;
+    const dyFlat = opts.tiltDeg > 0.001
+      ? dy / Math.max(0.25, Math.cos((opts.tiltDeg * Math.PI) / 180))
+      : dy;
+    let vx = (-factor * dx) / R;
+    let vy = (factor * dyFlat) / R;
+    const vd = Math.hypot(vx, vy);
+    if (vd > 12) { vx *= 12 / vd; vy *= 12 / vd; }
+
+    if (prefersReducedMotion) {
+      applyWheelStep(vx, vy);
+      scheduleRender('wheel');
+      scheduleSettle(150);
+      return;
+    }
+
+    wRemX += vx;
+    wRemY += vy;
+    clearTimeout(settleTimer);
+    settleTimer = 0;
+    if (!wheelRaf) {
+      wPrev = 0;
+      wheelRaf = requestAnimationFrame(stepWheel);
+    }
   }, { passive: false });
+
+  // Safari trackpad pinch / rotate gesture events
+  const onGestureStart = (e) => {
+    e.preventDefault();
+    lastSafariGestureTs = performance.now();
+    stopMotion(false);
+    gestureState = { zoom0: camera.zoom, rot0: e.rotation || 0 };
+  };
+  const onGestureChange = (e) => {
+    e.preventDefault();
+    lastSafariGestureTs = performance.now();
+    if (!gestureState) return;
+    camera.zoom = clamp(gestureState.zoom0 * (e.scale || 1), 0.35, 12);
+    const dRot = ((e.rotation || 0) - gestureState.rot0) * (Math.PI / 180);
+    gestureState.rot0 = e.rotation || 0;
+    if (Math.abs(dRot) > 1e-5) rotateCamera(-dRot);
+    pinchActive = true;
+    scheduleRender('pinch');
+  };
+  const onGestureEnd = (e) => {
+    e.preventDefault();
+    lastSafariGestureTs = performance.now();
+    gestureState = null;
+    pinchActive = false;
+    scheduleSettle(150);
+  };
+  stageEl.addEventListener('gesturestart', onGestureStart, { passive: false });
+  stageEl.addEventListener('gesturechange', onGestureChange, { passive: false });
+  stageEl.addEventListener('gestureend', onGestureEnd, { passive: false });
 
   stageEl.addEventListener('dblclick', () => {
     resetView();
-    cachedTilesKey = '';
     scheduleHash();
-    scheduleRender();
+    scheduleRender('manual');
   });
+
+  stageEl.addEventListener('keydown', (e) => {
+    if (e.key === '0' || e.key === 'Home') {
+      e.preventDefault();
+      resetView();
+      scheduleHash();
+      scheduleRender('manual');
+      return;
+    }
+    const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+    if (!dir) return;
+    e.preventDefault();
+    stopMotion(false);
+    const step = kindOf(rawState(wState)) === 'H' ? 0.16 / Math.max(0.5, camera.zoom) : 0.24 / Math.max(0.5, camera.zoom);
+    applyWheelStep(dir[0] * step, dir[1] * step);
+    scheduleRender('key');
+    scheduleSettle(150);
+  });
+
+  // ---- Global Window/Document Listeners (Cached Bounds + Page-Scroll Latch) ----
+  const onWindowScroll = () => {
+    rectDirty = true;
+    markPageScroll();
+  };
+  const onWindowResize = () => {
+    rectDirty = true;
+  };
+  const onDocWheel = (e) => {
+    if (e.target === stageEl || stageEl.contains(e.target)) return;
+    if (e.target?.closest?.('input[type="range"], .pqw-srow, .pqw-ctrl-row')) return;
+    markPageScroll();
+  };
+  const onDocPointerMove = (e) => {
+    const movedFromScroll = !Number.isFinite(scrollPtrX) || Math.hypot(e.clientX - scrollPtrX, e.clientY - scrollPtrY) > 12;
+    const movedSmall = !Number.isFinite(scrollPtrX) || Math.hypot(e.clientX - scrollPtrX, e.clientY - scrollPtrY) > 4;
+    lastPtrX = e.clientX;
+    lastPtrY = e.clientY;
+    if (pageScrollLatched && (movedFromScroll || (movedSmall && performance.now() > pageScrollUntil))) {
+      pageScrollLatched = false;
+    }
+  };
+  if (typeof window !== 'undefined') {
+    window.addEventListener('scroll', onWindowScroll, { passive: true });
+    window.addEventListener('resize', onWindowResize, { passive: true });
+  }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('wheel', onDocWheel, { capture: true, passive: true });
+    document.addEventListener('pointermove', onDocPointerMove, { capture: true, passive: true });
+  }
 
   // ---- Resize Observer ----
   function handleResize() {
+    layoutReadCount++;
     const r = stageEl.getBoundingClientRect();
+    stageRect = { left: r.left, top: r.top, width: r.width, height: r.height };
+    rectDirty = false;
     cssW = Math.max(100, Math.round(r.width));
     cssH = Math.max(100, Math.round(r.height));
     dpr = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = Math.round(cssW * dpr);
-    canvas.height = Math.round(cssH * dpr);
-    scheduleRender();
+    activeCanvasDpr = 0;
+    scheduleRender('resize');
   }
 
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(handleResize) : null;
   if (ro) ro.observe(stageEl);
 
+  // ---- Opt-In 60 Hz Trace & Inspection API (`window.__pqw`) ----
+  const traceApi = {
+    start(maxFrames = 240) {
+      traceState = {
+        maxFrames,
+        frames: [],
+        prevTs: 0,
+        prevPan: panDist,
+        prevLayoutReads: layoutReadCount,
+      };
+      return true;
+    },
+    stop() {
+      if (!traceState) return null;
+      const frames = traceState.frames;
+      traceState = null;
+      const pct = (arr, p) => (arr.length ? arr[Math.min(arr.length - 1, Math.floor(arr.length * p))] : 0);
+      const dts = frames.slice(1).map((f) => f.dt).filter((d) => d > 0 && d < 250).sort((a, b) => a - b);
+      const medDt = pct(dts, 0.5);
+      const maxDt = dts.length ? dts[dts.length - 1] : 0;
+      const hz = medDt > 0 ? +(1000 / medDt).toFixed(1) : 0;
+      const drops60 = frames.slice(1).filter((f) => f.dt > 25).length;
+      const jsArr = frames.map((f) => f.jsMs).sort((a, b) => a - b);
+      const jsP50 = pct(jsArr, 0.5);
+      const jsP95 = pct(jsArr, 0.95);
+      const maxJsMs = jsArr.length ? jsArr[jsArr.length - 1] : 0;
+      const maxStepRotDeg = frames.length ? Math.max(0, ...frames.map((f) => f.rotDeg)) : 0;
+      const totalLayoutReads = frames.reduce((s, f) => s + f.layoutReads, 0);
+      const scales = [...new Set(frames.map((f) => f.dprScale))];
+      const active = frames.filter((f) => f.dPan > 1e-4);
+      const mid = active.slice(Math.floor(active.length * 0.25), Math.floor(active.length * 0.75));
+      const panMean = mid.length ? mid.reduce((s, f) => s + f.dPan, 0) / mid.length : 0;
+      const panSd = mid.length ? Math.sqrt(mid.reduce((s, f) => s + (f.dPan - panMean) ** 2, 0) / mid.length) : 0;
+      const panCV = panMean > 0 ? +(panSd / panMean).toFixed(4) : 0;
+      return {
+        frames,
+        summary: {
+          count: frames.length,
+          hz,
+          medDt: +medDt.toFixed(2),
+          maxDt: +maxDt.toFixed(2),
+          drops60,
+          jsP50: +jsP50.toFixed(3),
+          jsP95: +jsP95.toFixed(3),
+          maxJsMs: +maxJsMs.toFixed(3),
+          maxStepRotDeg: +maxStepRotDeg.toFixed(6),
+          totalLayoutReads,
+          scales,
+          panCV,
+        },
+      };
+    },
+    active: () => !!traceState,
+  };
+
   // Initial sync & render
   refreshUI(null);
   handleResize();
-  performRender();
+  performRender(false, 'init', performance.now());
   if (hadUrlParams) writeHashNow();
 
-  return {
+  const api = {
     getState: () => wState,
     getSolutionId: () => solutionId,
     selectSolution,
     getLastScene: () => lastScene,
+    getCamera: () => ({ zoom: camera.zoom, V: camera.V.slice() }),
+    trace: traceApi,
     destroy: () => {
       if (ro) ro.disconnect();
       if (rafRenderId) cancelAnimationFrame(rafRenderId);
       if (sweepRafId) cancelAnimationFrame(sweepRafId);
       if (tiltAnimId) cancelAnimationFrame(tiltAnimId);
+      if (coastRaf) cancelAnimationFrame(coastRaf);
+      if (wheelRaf) cancelAnimationFrame(wheelRaf);
+      clearTimeout(settleTimer);
+      clearTimeout(sliderIdleTimer);
+      clearTimeout(pinchIdleTimer);
+      clearTimeout(hashTimer);
+      clearTimeout(copyTimer);
+      for (const cleanup of wheelCleanups) cleanup();
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('scroll', onWindowScroll);
+        window.removeEventListener('resize', onWindowResize);
+      }
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('wheel', onDocWheel, { capture: true });
+        document.removeEventListener('pointermove', onDocPointerMove, { capture: true });
+      }
     },
   };
+
+  if (typeof window !== 'undefined') {
+    window.__pqw = api;
+  }
+
+  return api;
 }
 
 if (typeof document !== 'undefined') {

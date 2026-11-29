@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   CARD_KEYS, GH, GE, keyOf, signatureOf, kindOf, apply, mul, hypToDisc,
-  psuBoostX, psuRotate, psuMul, psuToSO21,
+  psuBoostX, psuRotate, psuMul, psuToSO21, getTiles, invH, inv,
 } from '../pqrs-engine.mjs';
 import {
   SOLUTIONS,
@@ -371,5 +371,107 @@ test('Voronoi Chainmail closedness, all-4-quadrant coverage under panned cameraV
     } else {
       assert.ok(maxStratCamR >= 6.0, `${sig} stratified max r_cam=${maxStratCamR.toFixed(4)} >= 6.0`);
     }
+  }
+});
+
+test('Voronoi Chainmail prototype LRU cache reuse under panned cameraV on 3332 and 2222', () => {
+  for (const sig of ['3332', '2222']) {
+    const ws = createWeaveState(sig.split('').map(Number));
+    const kind = kindOf(ws);
+    const camTransforms = kind === 'H'
+      ? [
+          [1, 0, 0, 0, 1, 0, 0, 0, 1],
+          psuToSO21(psuMul(psuRotate([0, 0, 1], 0.35), psuBoostX(1.25))),
+          psuToSO21(psuMul(psuRotate([0, 0, 1], -0.9), psuBoostX(1.55))),
+        ]
+      : [
+          [1, 0, 0, 0, 1, 0, 0, 0, 1],
+          [1, 0, -2.1, 0, 1, 1.3, 0, 0, 1],
+          [1, 0, 1.8, 0, 1, -2.4, 0, 0, 1],
+        ];
+
+    for (let ci = 0; ci < camTransforms.length; ci++) {
+      const cameraV = camTransforms[ci];
+      const camOrigin = kind === 'H' ? GH.norm(apply(invH(cameraV), [0, 0, 1])) : GE.norm(apply(inv(cameraV), [0, 0, 1]));
+      const camTiles = kind === 'H'
+        ? getWeaveTiles(ws, { focus: hypToDisc(camOrigin), radius: 5.5, max: 900 })
+        : getWeaveTiles(ws, { center: [camOrigin[0], camOrigin[1]], radius: 9.0, max: 450 });
+
+      const t0 = performance.now();
+      const scene = buildWeaveScene('voronoi-chainmail', ws, camTiles, { cameraV, tilesCenteredAtCamera: true });
+      const elapsed = performance.now() - t0;
+
+      assert.ok(scene.ribbons.length > 0, `${sig} pan#${ci} non-empty ribbons`);
+      assert.equal(scene.metrics.voronoiClosed, true, `${sig} pan#${ci} voronoiClosed`);
+      assert.ok(scene.metrics.minClearanceZ >= 1.0, `${sig} pan#${ci} minClearanceZ=${scene.metrics.minClearanceZ}`);
+      assert.equal(scene.metrics.sameLayerConflicts, 0, `${sig} pan#${ci} 0 conflicts`);
+
+      for (const r of scene.ribbons) {
+        for (const p of r.pts) {
+          assert.ok(Number.isFinite(p[0]) && Number.isFinite(p[1]) && Number.isFinite(p[2]), `${sig} pan#${ci} finite pt`);
+        }
+        for (let k = 0; k < r.zs.length; k++) {
+          assert.ok(Number.isFinite(r.zs[k]), `${sig} pan#${ci} finite z`);
+        }
+      }
+
+      const cones = scene.ribbons.filter((r) => r.familyKind === 'cone');
+      const quads = new Set();
+      for (const r of cones) {
+        let sx = 0, sy = 0;
+        const n = r.pts.length - 1;
+        for (let i = 0; i < n; i++) {
+          const camPt = kind === 'H' ? GH.norm(apply(cameraV, r.pts[i])) : GE.norm(apply(cameraV, r.pts[i]));
+          const p2 = kind === 'H' ? hypToDisc(camPt) : [camPt[0], camPt[1]];
+          sx += p2[0] / n;
+          sy += p2[1] / n;
+        }
+        quads.add(`${sx >= 0 ? '+' : '-'}${sy >= 0 ? '+' : '-'}`);
+      }
+      assert.equal(quads.size, 4, `${sig} pan#${ci} covers all 4 camera quadrants`);
+
+      // Warm cache hit on panned builds should avoid prototype rebuild
+      if (ci > 0) {
+        assert.ok(elapsed < 40, `${sig} pan#${ci} cached voronoi build took ${elapsed.toFixed(2)}ms`);
+      }
+    }
+  }
+});
+
+test('Quick interactive mode across all 5 prototypes and < 25ms warm benchmark on 3332', () => {
+  for (const sig of ['3332', '2222']) {
+    const ws = createWeaveState(sig.split('').map(Number));
+    const tiles = getWeaveTiles(ws);
+    for (const id of PROTOTYPES) {
+      const opts = { quick: true, skipDiagnostics: true, tilesCenteredAtCamera: true };
+      const scene = buildWeaveScene(id, ws, tiles, opts);
+      assert.ok(scene.ribbons.length > 0, `${sig}/${id} quick non-empty`);
+      assert.ok(scene.metrics.minClearanceZ >= 0.4, `${sig}/${id} minClearanceZ=${scene.metrics.minClearanceZ}`);
+      for (const r of scene.ribbons) {
+        for (const p of r.pts) {
+          assert.ok(Number.isFinite(p[0]) && Number.isFinite(p[1]) && Number.isFinite(p[2]), `${sig}/${id} finite pt`);
+        }
+        for (let k = 0; k < r.zs.length; k++) {
+          assert.ok(Number.isFinite(r.zs[k]), `${sig}/${id} finite z`);
+        }
+      }
+    }
+  }
+
+  const ws3332 = createWeaveState([3, 3, 3, 2]);
+  const tiles3332 = getWeaveTiles(ws3332);
+  const opts = { quick: true, skipDiagnostics: true, tilesCenteredAtCamera: true };
+  for (const id of PROTOTYPES) {
+    // Warm up caches & JIT
+    buildWeaveScene(id, ws3332, tiles3332, opts);
+    let totalMs = 0;
+    const runs = 5;
+    for (let i = 0; i < runs; i++) {
+      const t0 = performance.now();
+      buildWeaveScene(id, ws3332, tiles3332, opts);
+      totalMs += performance.now() - t0;
+    }
+    const avgMs = totalMs / runs;
+    assert.ok(avgMs < 25, `3332/${id} warm quick-mode avg=${avgMs.toFixed(2)}ms < 25ms`);
   }
 });

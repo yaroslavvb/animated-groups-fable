@@ -83,10 +83,17 @@ function hexToRgb(hex) {
   return c;
 }
 
-function modulateHex(hex, z, shadowStrength, isDark) {
+const shadeCache = new Map();
+function modulateHexFast(hex, zRel, shadowStrength, isDark) {
+  const qz = Math.round(zRel * 8);
+  const qsh = Math.round(shadowStrength * 20);
+  const key = `${hex}|${qz}|${qsh}|${isDark ? 1 : 0}`;
+  const cached = shadeCache.get(key);
+  if (cached) return cached;
+
   const [r, g, b] = hexToRgb(hex);
-  const strength = 0.35 + 0.65 * shadowStrength;
-  const shift = clamp(z * 0.095 * strength, -0.26, 0.24);
+  const strength = 0.35 + 0.65 * (qsh / 20);
+  const shift = clamp((qz / 8) * 0.095 * strength, -0.26, 0.24);
   let nr, ng, nb;
   if (shift >= 0) {
     const t = isDark ? shift * 0.85 : shift;
@@ -100,7 +107,79 @@ function modulateHex(hex, z, shadowStrength, isDark) {
     ng = Math.round(g + (target - g) * t);
     nb = Math.round(b + (target - b) * t);
   }
-  return `rgb(${nr},${ng},${nb})`;
+  const out = `rgb(${nr},${ng},${nb})`;
+  if (shadeCache.size > 4096) shadeCache.clear();
+  shadeCache.set(key, out);
+  return out;
+}
+
+/** Clip a flat screen-space polyline/polygon strictly inside Poincaré disc r <= R_CLIP. */
+function clipFlatToDisc(subSX, subSY, subZ, subW, cxPx, cyPx, scale, isClosed, R_CLIP = 0.9975) {
+  const R2 = R_CLIP * R_CLIP;
+  let allInside = true;
+  for (let k = 0; k < subSX.length; k++) {
+    const ux = (subSX[k] - cxPx) / scale;
+    const uy = (subSY[k] - cyPx) / scale;
+    if (ux * ux + uy * uy > R2) { allInside = false; break; }
+  }
+  if (allInside) {
+    return [{ sx: subSX, sy: subSY, z: subZ, halfW: subW, closed: !!isClosed }];
+  }
+
+  const runs = [];
+  let curSX = [], curSY = [], curZ = [], curW = [];
+  const flushRun = () => {
+    if (curSX.length >= 2) {
+      runs.push({ sx: curSX, sy: curSY, z: curZ, halfW: curW, closed: false });
+    }
+    curSX = []; curSY = []; curZ = []; curW = [];
+  };
+  const interpPush = (k, t) => {
+    curSX.push(subSX[k] + (subSX[k + 1] - subSX[k]) * t);
+    curSY.push(subSY[k] + (subSY[k + 1] - subSY[k]) * t);
+    if (subZ) curZ.push(subZ[k] + (subZ[k + 1] - subZ[k]) * t);
+    if (subW) curW.push(subW[k] + (subW[k + 1] - subW[k]) * t);
+  };
+
+  for (let k = 0; k < subSX.length - 1; k++) {
+    const u0 = (subSX[k] - cxPx) / scale, v0 = (subSY[k] - cyPx) / scale;
+    const u1 = (subSX[k + 1] - cxPx) / scale, v1 = (subSY[k + 1] - cyPx) / scale;
+    const du = u1 - u0, dv = v1 - v0;
+    const a = du * du + dv * dv;
+    const b = 2 * (u0 * du + v0 * dv);
+    const c = u0 * u0 + v0 * v0 - R2;
+    const in0 = c <= 0;
+    const in1 = (u1 * u1 + v1 * v1 - R2) <= 0;
+    if (in0 && in1) {
+      if (curSX.length === 0) interpPush(k, 0);
+      interpPush(k, 1);
+    } else if (a > 1e-12) {
+      const disc = b * b - 4 * a * c;
+      if (disc > 0) {
+        const sq = Math.sqrt(disc);
+        const tA = clamp((-b - sq) / (2 * a), 0, 1);
+        const tB = clamp((-b + sq) / (2 * a), 0, 1);
+        if (in0 && !in1) {
+          if (curSX.length === 0) interpPush(k, 0);
+          interpPush(k, tB);
+          flushRun();
+        } else if (!in0 && in1) {
+          interpPush(k, tA);
+          interpPush(k, 1);
+        } else if (tB > tA + 1e-4) {
+          interpPush(k, tA);
+          interpPush(k, tB);
+          flushRun();
+        }
+      } else {
+        flushRun();
+      }
+    } else {
+      flushRun();
+    }
+  }
+  flushRun();
+  return runs;
 }
 
 function getRibbonColors(ribbon, pal) {
@@ -230,6 +309,8 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
     showOverlay = true,
     wState = null,
     tiles = [],
+    quick = false,
+    statsOut = null,
   } = opts;
 
   const pal = PALETTES[palette] || PALETTES.parchment;
@@ -346,14 +427,18 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
     scene.mode === 'baseline'
       ? 'baseline'
       : tiltClamped > 0.001
-        ? 'z-sorted'
+        ? (scene.mode === 'layered' ? 'layered-3d' : 'z-sorted')
         : scene.mode || 'layered';
 
   const zGround = Math.min(minSceneZ - 0.35, zMid - 1.2);
+  let renderedRibbons = 0;
+  let renderedQuads = 0;
 
   // ---- MODE 1: LAYERED (2D, tilt === 0, zero circular clip hacks) ----
   if (effectiveMode === 'layered') {
     const groups = new Map();
+    const minLen = quick ? 4 : 3;
+    const minW = quick ? 0.9 : 0.75;
     for (let i = 0; i < ribbons.length; i++) {
       const r = ribbons[i];
       if ((r.widthScale ?? 1) <= 0.02 || !r.pts || r.pts.length < 2) continue;
@@ -371,12 +456,12 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
         if (k > 0) lenPx += Math.hypot(sx - sPts[k - 1][0], sy - sPts[k - 1][1]);
       }
       if (maxX < -margin || minX > width + margin || maxY < -margin || minY > height + margin) continue;
-      if (lenPx < 3) continue;
+      if (lenPx < minLen) continue;
 
       const mid = sPts[sPts.length >> 1];
       const scaleW = localScaleAt(mid[0], mid[1]);
       const w = (r.familyKind === 'skeleton' ? 1.6 : baseRibbonW * (r.widthScale ?? 1) * scaleW);
-      if (w < 0.75) continue;
+      if (w < minW) continue;
 
       const li = r.layerIndex ?? 0;
       let arr = groups.get(li);
@@ -387,6 +472,13 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
     const layerKeys = Array.from(groups.keys()).sort((a, b) => a - b);
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
+    let lastAlpha = -1;
+    const setAlpha = (a) => {
+      if (Math.abs(a - lastAlpha) > 1e-3) {
+        ctx.globalAlpha = a;
+        lastAlpha = a;
+      }
+    };
 
     for (let liIdx = 0; liIdx < layerKeys.length; liIdx++) {
       const layerKey = layerKeys[liIdx];
@@ -399,34 +491,37 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
         const { fill, border } = getRibbonColors(ribbon, pal);
         const ws = ribbon.widthScale ?? 1;
         const alpha = ws < 0.75 ? clamp(ws * 1.35, 0.12, 1) : 1;
+        renderedRibbons++;
 
         if (ribbon.familyKind === 'skeleton') {
-          ctx.save();
           ctx.strokeStyle = fill;
           ctx.lineWidth = Math.max(1, w);
-          ctx.globalAlpha = 0.55;
+          setAlpha(0.55);
           strokePolyline(ctx, pts, !!ribbon.closed);
-          ctx.restore();
           continue;
         }
 
         const borderW = clamp(w * 0.16, 0.9, 2.2);
 
         // 1. Soft drop shadow stroke offset slightly in (dx, dy)
-        if (shStr > 0.02) {
+        if (shStr > 0.02 && !(quick && w < 2.0)) {
           const off = (1.1 + depthIdx * 0.45) * shStr;
-          ctx.save();
-          ctx.translate(off * 0.8, off * 1.25);
+          const dxOff = off * 0.8;
+          const dyOff = off * 1.25;
           ctx.strokeStyle = pal.shadow;
           ctx.lineWidth = w + borderW * 2.2;
-          ctx.globalAlpha = alpha * (0.45 + 0.4 * shStr);
-          strokePolyline(ctx, pts, !!ribbon.closed);
-          ctx.restore();
+          setAlpha(alpha * (0.45 + 0.4 * shStr));
+          ctx.beginPath();
+          ctx.moveTo(pts[0][0] + dxOff, pts[0][1] + dyOff);
+          for (let k = 1; k < pts.length; k++) {
+            ctx.lineTo(pts[k][0] + dxOff, pts[k][1] + dyOff);
+          }
+          if (ribbon.closed) ctx.closePath();
+          ctx.stroke();
         }
 
         // 2. Crisp dark border stroke
-        ctx.save();
-        ctx.globalAlpha = alpha;
+        setAlpha(alpha);
         ctx.strokeStyle = border;
         ctx.lineWidth = w + 2 * borderW;
         strokePolyline(ctx, pts, !!ribbon.closed);
@@ -437,20 +532,170 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
         strokePolyline(ctx, pts, !!ribbon.closed);
 
         // 4. Subtle silk center highlight stroke
-        if (w >= 3.2) {
+        if (!quick && w >= 3.2) {
           ctx.strokeStyle = pal.highlight;
           ctx.lineWidth = Math.max(0.7, w * 0.25);
-          ctx.globalAlpha = alpha * 0.72;
+          setAlpha(alpha * 0.72);
           strokePolyline(ctx, pts, !!ribbon.closed);
         }
-        ctx.restore();
       }
     }
+    ctx.globalAlpha = 1;
   }
 
-  // ---- MODE 2: Z-SORTED (Solutions 2 & 3, or ANY non-baseline solution when tiltDeg > 0) ----
+  // ---- MODE 1B: LAYERED-3D (Fast depth-sorted 3D polylines for constant-z layered scenes when tiltDeg > 0) ----
+  else if (effectiveMode === 'layered-3d') {
+    const skelRuns = [];
+    const ribbonRuns = [];
+    const minLen = quick ? 4 : 2.5;
+    const minW = quick ? 0.9 : 0.65;
+
+    for (let i = 0; i < ribbons.length; i++) {
+      const r = ribbons[i];
+      const ws = r.widthScale ?? 1;
+      if (ws <= 0.02 || !r.pts || r.pts.length < 2) continue;
+
+      const rawN = r.pts.length;
+      const sxArr = new Array(rawN);
+      const syArr = new Array(rawN);
+      const z0 = r.zs && r.zs.length > 0 ? r.zs[0] : (r.layerIndex ?? 0);
+
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (let k = 0; k < rawN; k++) {
+        const [sx, sy] = projectWorldPoint(r.pts[k]);
+        sxArr[k] = sx;
+        syArr[k] = sy;
+        const [sx3, sy3] = project3D(sx, sy, z0);
+        if (sx3 < minX) minX = sx3;
+        if (sx3 > maxX) maxX = sx3;
+        if (sy3 < minY) minY = sy3;
+        if (sy3 > maxY) maxY = sy3;
+      }
+      if (maxX < -margin || minX > width + margin || maxY < -margin || minY > height + margin) continue;
+
+      const { fill, border } = getRibbonColors(r, pal);
+      const alpha = ws < 0.75 ? clamp(ws * 1.35, 0.12, 1) : 1;
+      const clippedRuns = isH
+        ? clipFlatToDisc(sxArr, syArr, null, null, cxPx, cyPx, scale, !!r.closed)
+        : [{ sx: sxArr, sy: syArr, closed: !!r.closed }];
+
+      for (let ci = 0; ci < clippedRuns.length; ci++) {
+        const cr = clippedRuns[ci];
+        const n = cr.sx.length;
+        if (n < 2) continue;
+        const pts3 = new Array(n);
+        let lenPx = 0;
+        let sumSy = 0;
+        for (let k = 0; k < n; k++) {
+          const [x3, y3] = project3D(cr.sx[k], cr.sy[k], z0);
+          pts3[k] = [x3, y3];
+          sumSy += y3;
+          if (k > 0) lenPx += Math.hypot(x3 - pts3[k - 1][0], y3 - pts3[k - 1][1]);
+        }
+        if (lenPx < minLen) continue;
+
+        const midIdx = n >> 1;
+        const w = r.familyKind === 'skeleton'
+          ? 1.5
+          : baseRibbonW * ws * localScaleAt(cr.sx[midIdx], cr.sy[midIdx]);
+        if (w < minW) continue;
+
+        const runObj = {
+          ribbon: r,
+          sx: cr.sx,
+          sy: cr.sy,
+          pts3,
+          closed: cr.closed,
+          z0,
+          layerIndex: r.layerIndex ?? z0,
+          avgSy: sumSy / n,
+          w,
+          fill,
+          border,
+          alpha,
+        };
+        if (r.familyKind === 'skeleton') skelRuns.push(runObj);
+        else ribbonRuns.push(runObj);
+      }
+    }
+
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    // Skeletons on ground plane
+    if (skelRuns.length) {
+      ctx.strokeStyle = pal.skeleton;
+      ctx.lineWidth = 1.4;
+      ctx.globalAlpha = 0.5;
+      for (let i = 0; i < skelRuns.length; i++) {
+        strokePolyline(ctx, skelRuns[i].pts3, !!skelRuns[i].closed);
+      }
+    }
+
+    // Back-to-front sort by (layerIndex, avgSy)
+    ribbonRuns.sort((a, b) => (a.layerIndex - b.layerIndex) || (a.avgSy - b.avgSy));
+
+    // Ground-plane drop shadows (full settle only)
+    if (shStr > 0.02 && !quick) {
+      ctx.strokeStyle = pal.shadow;
+      for (let i = 0; i < ribbonRuns.length; i++) {
+        const rr = ribbonRuns[i];
+        const n = rr.sx.length;
+        const shPts = new Array(n);
+        const zLift = Math.max(0, rr.z0 - zGround);
+        for (let k = 0; k < n; k++) {
+          const zPx = zScaleAt(rr.sx[k], rr.sy[k]);
+          const lightOffX = (1.6 + zLift * 0.24 * zPx) * shStr;
+          const lightOffY = (2.2 + zLift * 0.18 * zPx) * shStr;
+          const [gx, gy] = project3D(rr.sx[k], rr.sy[k], zGround);
+          shPts[k] = [gx + lightOffX, gy + lightOffY];
+        }
+        ctx.lineWidth = rr.w * 1.1;
+        ctx.globalAlpha = rr.alpha * (0.28 + 0.36 * shStr);
+        strokePolyline(ctx, shPts, !!rr.closed);
+      }
+    }
+
+    let lastAlpha = -1;
+    const setAlpha = (a) => {
+      if (Math.abs(a - lastAlpha) > 1e-3) {
+        ctx.globalAlpha = a;
+        lastAlpha = a;
+      }
+    };
+
+    for (let i = 0; i < ribbonRuns.length; i++) {
+      const rr = ribbonRuns[i];
+      const w = rr.w;
+      const borderW = clamp(w * 0.16, 0.9, 2.2);
+      renderedRibbons++;
+
+      setAlpha(rr.alpha);
+      ctx.strokeStyle = rr.border;
+      ctx.lineWidth = w + 2 * borderW;
+      strokePolyline(ctx, rr.pts3, !!rr.closed);
+
+      ctx.strokeStyle = modulateHexFast(rr.fill, rr.z0 - zMid, shStr, pal.dark);
+      ctx.lineWidth = w;
+      strokePolyline(ctx, rr.pts3, !!rr.closed);
+
+      if (!quick && w >= 3.2) {
+        ctx.strokeStyle = pal.highlight;
+        ctx.lineWidth = Math.max(0.7, w * 0.25);
+        setAlpha(rr.alpha * 0.72);
+        strokePolyline(ctx, rr.pts3, !!rr.closed);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // ---- MODE 2: Z-SORTED (Solutions 2 & 3, 2D or 3D over/under quads) ----
   else if (effectiveMode === 'z-sorted') {
     const projectedRibbons = [];
+    const subStepPx = quick ? 42 : 14;
+    const maxSubSteps = quick ? 6 : 10;
+    const minMaxW = quick ? 2.3 : 0.55;
+    const minDecimPx = quick ? 5.8 : 0.05;
 
     for (let i = 0; i < ribbons.length; i++) {
       const r = ribbons[i];
@@ -464,49 +709,63 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
       const wArr = new Float64Array(rawN);
 
       let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      let maxW = 0;
       for (let k = 0; k < rawN; k++) {
         const [sx, sy] = projectWorldPoint(r.pts[k]);
         const z = r.zs && r.zs.length > k ? r.zs[k] : (r.layerIndex ?? 0);
         const [sx3, sy3] = project3D(sx, sy, z);
+        const hw = 0.5 * baseRibbonW * ws * localScaleAt(sx, sy);
         sxArr[k] = sx;
         syArr[k] = sy;
         zArr[k] = z;
-        wArr[k] = 0.5 * baseRibbonW * ws * localScaleAt(sx, sy);
+        wArr[k] = hw;
+        if (hw * 2 > maxW) maxW = hw * 2;
         if (sx3 < minX) minX = sx3;
         if (sx3 > maxX) maxX = sx3;
         if (sy3 < minY) minY = sy3;
         if (sy3 > maxY) maxY = sy3;
       }
 
+      if (maxW < minMaxW) continue;
       if (maxX < -margin || minX > width + margin || maxY < -margin || minY > height + margin) continue;
 
-      // Subdivide any long segments (>14px in screen space) for smooth zEye sorting & 3D curves
+      // Decimate tight clusters and subdivide long segments
       const subSX = [];
       const subSY = [];
       const subZ = [];
       const subW = [];
+      let lastX = sxArr[0], lastY = syArr[0], lastZ = zArr[0], lastW = wArr[0];
       const pushV = (sx, sy, z, hw) => {
         subSX.push(sx);
         subSY.push(sy);
         subZ.push(z);
         subW.push(hw);
+        lastX = sx;
+        lastY = sy;
+        lastZ = z;
+        lastW = hw;
       };
 
-      pushV(sxArr[0], syArr[0], zArr[0], wArr[0]);
-      for (let k = 0; k < rawN - 1; k++) {
-        const dx = sxArr[k + 1] - sxArr[k];
-        const dy = syArr[k + 1] - syArr[k];
+      pushV(lastX, lastY, lastZ, lastW);
+      for (let k = 1; k < rawN; k++) {
+        const dx = sxArr[k] - lastX;
+        const dy = syArr[k] - lastY;
         const segLen = Math.hypot(dx, dy);
+        if (k < rawN - 1 && segLen < minDecimPx && (!quick || Math.abs(zArr[k] - lastZ) < 0.35)) {
+          continue;
+        }
         if (segLen < 0.05) continue;
-        const steps = segLen > 14 ? Math.min(20, Math.ceil(segLen / 12)) : 1;
-        for (let s = 1; s <= steps; s++) {
-          const t = s / steps;
-          pushV(
-            sxArr[k] + dx * t,
-            syArr[k] + dy * t,
-            zArr[k] + (zArr[k + 1] - zArr[k]) * t,
-            wArr[k] + (wArr[k + 1] - wArr[k]) * t
-          );
+        if (segLen > subStepPx) {
+          const steps = Math.min(maxSubSteps, Math.ceil(segLen / subStepPx));
+          const x0 = lastX, y0 = lastY, z0 = lastZ, w0 = lastW;
+          const dz = zArr[k] - z0;
+          const dw = wArr[k] - w0;
+          for (let s = 1; s <= steps; s++) {
+            const t = s / steps;
+            pushV(x0 + dx * t, y0 + dy * t, z0 + dz * t, w0 + dw * t);
+          }
+        } else {
+          pushV(sxArr[k], syArr[k], zArr[k], wArr[k]);
         }
       }
 
@@ -514,108 +773,29 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
 
       const { fill, border } = getRibbonColors(r, pal);
       const alpha = ws < 0.75 ? clamp(ws * 1.35, 0.12, 1) : 1;
+      renderedRibbons++;
 
-      if (!isH) {
+      const clippedRuns = isH
+        ? clipFlatToDisc(subSX, subSY, subZ, subW, cxPx, cyPx, scale, !!r.closed)
+        : [{ sx: subSX, sy: subSY, z: subZ, halfW: subW, closed: !!r.closed }];
+
+      for (let ci = 0; ci < clippedRuns.length; ci++) {
+        const cr = clippedRuns[ci];
         projectedRibbons.push({
           ribbon: r,
-          closed: !!r.closed,
-          sx: subSX,
-          sy: subSY,
-          z: subZ,
-          halfW: subW,
+          closed: cr.closed,
+          sx: cr.sx,
+          sy: cr.sy,
+          z: cr.z,
+          halfW: cr.halfW,
           fill,
           border,
           alpha,
         });
-      } else {
-        // Clip flat Poincaré disc coordinates strictly inside r <= 0.9975 so nothing escapes the rim
-        const R_CLIP = 0.9975;
-        const R2 = R_CLIP * R_CLIP;
-        let allInside = true;
-        for (let k = 0; k < subSX.length; k++) {
-          const ux = (subSX[k] - cxPx) / scale;
-          const uy = (subSY[k] - cyPx) / scale;
-          if (ux * ux + uy * uy > R2) { allInside = false; break; }
-        }
-        if (allInside) {
-          projectedRibbons.push({
-            ribbon: r,
-            closed: !!r.closed,
-            sx: subSX,
-            sy: subSY,
-            z: subZ,
-            halfW: subW,
-            fill,
-            border,
-            alpha,
-          });
-        } else {
-          let curSX = [], curSY = [], curZ = [], curW = [];
-          const flushRun = () => {
-            if (curSX.length >= 2) {
-              projectedRibbons.push({
-                ribbon: r,
-                closed: false,
-                sx: curSX,
-                sy: curSY,
-                z: curZ,
-                halfW: curW,
-                fill,
-                border,
-                alpha,
-              });
-            }
-            curSX = []; curSY = []; curZ = []; curW = [];
-          };
-          const interpPush = (k, t) => {
-            curSX.push(subSX[k] + (subSX[k + 1] - subSX[k]) * t);
-            curSY.push(subSY[k] + (subSY[k + 1] - subSY[k]) * t);
-            curZ.push(subZ[k] + (subZ[k + 1] - subZ[k]) * t);
-            curW.push(subW[k] + (subW[k + 1] - subW[k]) * t);
-          };
-          for (let k = 0; k < subSX.length - 1; k++) {
-            const u0 = (subSX[k] - cxPx) / scale, v0 = (subSY[k] - cyPx) / scale;
-            const u1 = (subSX[k + 1] - cxPx) / scale, v1 = (subSY[k + 1] - cyPx) / scale;
-            const du = u1 - u0, dv = v1 - v0;
-            const a = du * du + dv * dv;
-            const b = 2 * (u0 * du + v0 * dv);
-            const c = u0 * u0 + v0 * v0 - R2;
-            const in0 = c <= 0;
-            const in1 = (u1 * u1 + v1 * v1 - R2) <= 0;
-            if (in0 && in1) {
-              if (curSX.length === 0) interpPush(k, 0);
-              interpPush(k, 1);
-            } else if (a > 1e-12) {
-              const disc = b * b - 4 * a * c;
-              if (disc > 0) {
-                const sq = Math.sqrt(disc);
-                const tA = clamp((-b - sq) / (2 * a), 0, 1);
-                const tB = clamp((-b + sq) / (2 * a), 0, 1);
-                if (in0 && !in1) {
-                  if (curSX.length === 0) interpPush(k, 0);
-                  interpPush(k, tB);
-                  flushRun();
-                } else if (!in0 && in1) {
-                  interpPush(k, tA);
-                  interpPush(k, 1);
-                } else if (tB > tA + 1e-4) {
-                  interpPush(k, tA);
-                  interpPush(k, tB);
-                  flushRun();
-                }
-              } else {
-                flushRun();
-              }
-            } else {
-              flushRun();
-            }
-          }
-          flushRun();
-        }
       }
     }
 
-    // Ground pass: skeletons first, then drop shadows onto ground plane when shadowStrength > 0
+    // Ground pass: skeletons first, then drop shadows onto ground plane when shadowStrength > 0 && !quick
     for (let ri = 0; ri < projectedRibbons.length; ri++) {
       const pr = projectedRibbons[ri];
       if (pr.ribbon.familyKind !== 'skeleton') continue;
@@ -625,15 +805,14 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
         const [gx, gy] = project3D(pr.sx[k], pr.sy[k], pr.z[k]);
         gPts[k] = [gx, gy];
       }
-      ctx.save();
       ctx.strokeStyle = pr.fill;
       ctx.lineWidth = 1.4;
       ctx.globalAlpha = 0.5;
       strokePolyline(ctx, gPts, !!pr.closed);
-      ctx.restore();
     }
+    ctx.globalAlpha = 1;
 
-    if (shStr > 0.02) {
+    if (shStr > 0.02 && !quick) {
       ctx.save();
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
@@ -664,6 +843,9 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
 
     // Build mitered quads for all non-skeleton ribbons
     const quads = [];
+    const minSegLen = quick ? 5.5 : 0.35;
+    const minHalfW = quick ? 1.15 : 0.4;
+
     for (let ri = 0; ri < projectedRibbons.length; ri++) {
       const pr = projectedRibbons[ri];
       if (pr.ribbon.familyKind === 'skeleton') continue;
@@ -679,13 +861,11 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
         zEye[k] = ze;
       }
 
-      // Check closed wrap (avoid duplicate closing vertex)
       const isClosed = !!pr.closed;
       const closedMatch = isClosed && n > 2 && Math.hypot(px[0] - px[n - 1], py[0] - py[n - 1]) < 1.0;
       const vCount = closedMatch ? n - 1 : n;
       if (vCount < 2) continue;
 
-      // Compute smooth mitered left/right rails at each vertex
       const Lx = new Float64Array(vCount);
       const Ly = new Float64Array(vCount);
       const Rx = new Float64Array(vCount);
@@ -753,10 +933,10 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
         const dx = px[k1] - px[k];
         const dy = py[k1] - py[k];
         const segLen = Math.hypot(dx, dy);
-        if (segLen < 0.15) continue;
+        if (segLen < minSegLen) continue;
 
         const avgHalfW = 0.5 * (pr.halfW[k] + pr.halfW[k1]);
-        if (avgHalfW < 0.35) continue;
+        if (avgHalfW < minHalfW) continue;
 
         const ux = dx / segLen;
         const uy = dy / segLen;
@@ -774,6 +954,7 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
           l1y: Ly[k1] + uy * ext1,
           zEye: 0.5 * (zEye[k] + zEye[k1]),
           z: 0.5 * (pr.z[k] + pr.z[k1]),
+          avgHalfW,
           fillHex: pr.fill,
           border: pr.border,
           borderW: clamp(avgHalfW * 0.30, 0.85, 2.1),
@@ -785,13 +966,26 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
 
     // Strict back-to-front painter's sort by zEye (which equals z when tiltDeg === 0)
     quads.sort((a, b) => (a.zEye - b.zEye) || (a.ri - b.ri));
+    renderedQuads = quads.length;
 
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
+    let lastAlpha = -1;
+    let lastFill = '';
+    let lastStroke = '';
+    let lastLineW = -1;
+
     for (let i = 0; i < quads.length; i++) {
       const q = quads[i];
-      ctx.globalAlpha = q.alpha;
-      ctx.fillStyle = modulateHex(q.fillHex, q.z - zMid, shStr, pal.dark);
+      if (Math.abs(q.alpha - lastAlpha) > 1e-3) {
+        ctx.globalAlpha = q.alpha;
+        lastAlpha = q.alpha;
+      }
+      const fillCol = modulateHexFast(q.fillHex, q.z - zMid, shStr, pal.dark);
+      if (fillCol !== lastFill) {
+        ctx.fillStyle = fillCol;
+        lastFill = fillCol;
+      }
       ctx.beginPath();
       ctx.moveTo(q.l0x, q.l0y);
       ctx.lineTo(q.r0x, q.r0y);
@@ -800,15 +994,23 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
       ctx.closePath();
       ctx.fill();
 
-      // Side-rail border lines ONLY (zero internal cross-strokes)
-      ctx.strokeStyle = q.border;
-      ctx.lineWidth = q.borderW;
-      ctx.beginPath();
-      ctx.moveTo(q.l0x, q.l0y);
-      ctx.lineTo(q.l1x, q.l1y);
-      ctx.moveTo(q.r0x, q.r0y);
-      ctx.lineTo(q.r1x, q.r1y);
-      ctx.stroke();
+      // Side-rail border lines ONLY (skip on thin quads during quick interactive frames)
+      if (!(quick && q.avgHalfW < 1.8)) {
+        if (q.border !== lastStroke) {
+          ctx.strokeStyle = q.border;
+          lastStroke = q.border;
+        }
+        if (Math.abs(q.borderW - lastLineW) > 0.04) {
+          ctx.lineWidth = q.borderW;
+          lastLineW = q.borderW;
+        }
+        ctx.beginPath();
+        ctx.moveTo(q.l0x, q.l0y);
+        ctx.lineTo(q.l1x, q.l1y);
+        ctx.moveTo(q.r0x, q.r0y);
+        ctx.lineTo(q.r1x, q.r1y);
+        ctx.stroke();
+      }
     }
     ctx.globalAlpha = 1;
   }
@@ -848,6 +1050,7 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
         fam: r.family,
       });
     }
+    renderedRibbons = strands.length;
 
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
@@ -1075,6 +1278,11 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
     ctx.strokeStyle = pal.rim;
     ctx.lineWidth = 2;
     ctx.stroke();
+  }
+
+  if (statsOut && typeof statsOut === 'object') {
+    statsOut.ribbons = renderedRibbons;
+    statsOut.quads = renderedQuads;
   }
 
   ctx.restore();
