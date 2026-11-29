@@ -50,7 +50,7 @@ loop."* The page is built from that reply as Yaroslav Bulatov understood it; Cha
 | Surface pane | the solid, a turntable; the pattern's own commas printed on it; the same six seals and three loops; the cone points labelled `P3` … |
 | Three cards `PQ\|RS` blue, `PR\|QS` vermillion, `PS\|QR` purple | Length and Twist of each partition's loop; all three are equals, none is shown as "active" |
 | The pillows of each partition, a table | for each partition its two pillows: corners, loop, seal, heights, area; a line that says the solid is exact, when it is flat, and when a loop has left the edges |
-| Journey scrubber, with three chips | `surface` → `two pillows` → `open crowns` (Join / Part, Zip / Unzip), along the loop of the partition its chips choose |
+| Journey: Join, Part, a scrubber, three chips | one move from the `surface` to the `open crowns` and back: one press each way; along the loop of the partition its chips choose |
 | Tutorial tab | six short sections with the formulas (`src/tutorial.html`) |
 | Address | `#k=<orders>&m=<marking>&l=<Length>&tw=<Twist>[&tri=…][&j=<journey>[&jp=<loop>]][&v=<az>,<el>]` |
 
@@ -120,10 +120,17 @@ have faces with the Euclidean angle sum (the Tutorial, § 2).
 
 ## The journey (`src/journey.js`)
 
-`surface` → `two pillows` → `open crowns`: the solid is parted along ONE partition's loop, then each pillow opens
-along its seal onto its crown. **Which loop is the journey's own choice** (the three chips "part along", `ui.jp`,
-`&jp=` in the address): no slider changes it, and pressing a card's slider while the solid is parted changes not
-one pixel (`tools/check.mjs` "journey").
+From the `surface` to the `open crowns`, in ONE move: the solid is parted along one partition's loop while each
+pillow opens along its seal onto its crown. One press of **Part** runs the whole way, one press of **Join** runs
+back; the scrubber can be dragged to any place between. (His ask, Sat 28 Nov 2026, 22:05, on the page's Session tab:
+*"the part and join should have a 1 stage animation not a 2 stages of animation. I should only want to click once to
+fully unzip"*. Until then the way had a stop in the middle, "two pillows", and two more words, Zip and Unzip.)
+`surface-model.js journeyPhases(j)` has the two motions as shares of the way: parting is done by `j = 1.1`, opening
+runs from `j = 0.4`; they overlap, so a run never comes to rest before its end.
+
+**Which loop is the journey's own choice** (the three chips "part along", `ui.jp`, `&jp=` in the address): no slider
+changes it, and pressing a card's slider while the pillows are open changes not one pixel (`tools/check.mjs`
+"journey").
 
 - **Cells.** In the loop's own chart (Fermi coordinates about it) a pillow is the strip between the loop and its
   roof, the seal's copies laid end to end: a convex strip. Every face of the solid, a triangle of the pattern's
@@ -137,10 +144,10 @@ one pixel (`tools/check.mjs` "journey").
   open; the two sides of the loop are different cells, so the pillows can part. Checked in `test/journey.test.js`:
   the crowns' area is the orbifold's (within 1.2 %, the triangles' chords), and a side's length on the crown is its
   length in the pattern's plane (within 2 %).
-- **The frames** (`surface-model.js frame(j, part)`): 0 → 1 the pillows part by a gap along the line through the
-  two seals' middles; 1 → 2 each pillow goes from its closed shape to its crown, laid on the solid by the best rigid
-  motion (so the crowns stand where the pillows stood) and turned back gradually, so the shape opens instead of
-  cross-fading. One mesh for the whole way; the other partitions' lines fade out in the first quarter.
+- **The frames** (`surface-model.js frame(j, part)`, `j` from 0 to 2): the pillows part by a gap along the line
+  through the two seals' middles; each pillow goes from its closed shape to its crown, laid on the solid by the best
+  rigid motion (so the crowns stand where the pillows stood) and turned back gradually, so the shape opens instead
+  of cross-fading. One mesh for the whole way; the other partitions' lines fade out in the first eighth of it.
 - A pair of 2s in a hyperbolic orbifold has no pillow of its own: its pillow is its seal, lying on the loop, and
   the other pillow is the whole surface. The line under the table says so.
 
@@ -235,10 +242,11 @@ line a check, `ok …`, `FAIL …` or `skip …` (a part of the page that is not
   pane or in the cards, read off screenshots of the three elements; on the built file none differs at all (inside
   the spacesheep viewer on a phone-size screen the browser's compositing moves about 2 % of the pixels by exactly 1). Each run prints a gauge first, for the reader (what a shift of
   the Pattern picture by one device pixel would read);
-- **journey**: the three stops change the Surface's pixels, the buttons read Join / Part / Zip / Unzip; parted,
-  pressing another card's slider changes not one pixel; choosing another loop does, and back on the first loop the
-  solid is the same (under 2 % of pixels: a label may sit on another side of its cone point, by the renderer's rule
-  that a label keeps its spot until another is clearly better);
+- **journey**: one press of Part runs from the surface to the open crowns (the scrubber is under way after 0.7 s
+  and rests at its end), one press of Join runs back to the same solid; opened, pressing another card's slider
+  changes nothing; choosing another loop does, and back on the first loop the crowns are the same. These pictures
+  are taken without the cone points' labels: the renderer keeps a label on its side of a cone point until another
+  side is clearly better, so after a round trip a label may sit elsewhere while the solid is the same to the pixel;
 - nothing is wider than the screen; the panes stay side by side; on the phone, tap targets of 44 px and 16 px field text;
 - opening the address again restores the state; the Tutorial tab has its sections, typeset;
 - the built file holds none of the three refused letter sequences.

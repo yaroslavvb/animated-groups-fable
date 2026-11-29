@@ -40,8 +40,12 @@ test('the shell: title, the one sentence, the presets in order, the quiet field,
   assert.deepEqual(chips, PRESETS);
   assert.ok(template.includes('placeholder="or type four orders: 2346"'));
   assert.deepEqual([...template.matchAll(/data-tab="(\w+)"/g)].map((m) => m[1]), ['play', 'tutorial']);
-  assert.ok(template.includes('<span>surface</span><span>two pillows</span><span>open crowns</span>'));
-  for (const word of ['Join', 'Zip', 'Part', 'Unzip']) assert.ok(page.includes(`'${word}'`), word);
+  // the journey is one move: two ends, two buttons (Join, Part), no stop between
+  assert.ok(template.includes('<span>surface</span><span>open crowns</span>'));
+  assert.match(template, /id="j-left"[^>]*>Join</);
+  assert.match(template, /id="j-right"[^>]*>Part</);
+  for (const word of ['Zip', 'Unzip']) assert.ok(!page.includes(`'${word}'`), `no second stage: ${word}`);
+  assert.ok(page.includes('journeyTo(2)') && page.includes('journeyTo(0)'), 'one press runs the whole way');
   // the journey's own choice of loop: three chips, in the cards' order
   assert.deepEqual([...template.matchAll(/class="pq-jchip"[^>]*data-part="(\d)"/g)].map((m) => m[1]), ['1', '2', '3']);
 });

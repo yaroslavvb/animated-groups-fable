@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { journeyOf, chartOf, cellsOf } from '../src/journey.js';
 import { solidOf } from '../src/solid.js';
-import { createSurfaceModel } from '../src/surface-model.js';
+import { createSurfaceModel, journeyPhases } from '../src/surface-model.js';
 import { stateFor, withNumbers, activate, cardsOf, toHash, fromHash, CARD_KEYS } from '../src/state.js';
 
 const dist3 = (A, i, B, j) => Math.hypot(A[3 * i] - B[3 * j], A[3 * i + 1] - B[3 * j + 1], A[3 * i + 2] - B[3 * j + 2]);
@@ -79,16 +79,32 @@ test('the loop, the seals and the cone points: on the solid and on the crowns', 
   }
 });
 
+test('the journey is ONE move: the pillows part while each opens along its seal, and a run never rests on the way', () => {
+  assert.deepEqual(journeyPhases(0), { part: 0, open: 0 });
+  assert.deepEqual(journeyPhases(2), { part: 1, open: 1 });
+  let last = journeyPhases(0);
+  for (let j = 0.05; j < 2; j += 0.05) {
+    const ph = journeyPhases(j);
+    assert.ok(ph.part >= last.part && ph.open >= last.open, `nothing goes back at ${j}`);
+    assert.ok(ph.part > last.part + 1e-6 || ph.open > last.open + 1e-6, `something moves at every place (${j.toFixed(2)}): no rest on the way`);
+    last = ph;
+  }
+  const mid = journeyPhases(1);
+  assert.ok(mid.part > 0.9 && mid.open > 0.2 && mid.open < 0.5, `half way the pillows are apart and partly open (${mid.part}, ${mid.open})`);
+  assert.equal(journeyPhases(0.4).open, 0, 'the first stretch only parts');
+});
+
 test('the journey\'s frames: parted along the axis by the gap, then each point on its crown; one mesh for the whole way', () => {
   for (const [sig, tw] of [['3333', 0.15], ['2222', 0.2], ['2345', 0.1]]) {
     const st = twisted(sig, tw), sm = createSurfaceModel({ levels: 3 }).set(st);
-    const f0 = sm.frame(0, 1), f1 = sm.frame(1, 1), fh = sm.frame(0.5, 1), f2 = sm.frame(2, 1);
+    // 0.4: parted some, not yet open; 0.2: parted less; 2: open crowns
+    const f0 = sm.frame(0, 1), f1 = sm.frame(0.4, 1), fh = sm.frame(0.2, 1), f2 = sm.frame(2, 1);
     assert.equal(f0.journey, undefined, 'the closed surface is the solid\'s own mesh');
     assert.ok(f1.version !== f0.version && f1.version === fh.version && f1.version === f2.version, `${sig}: one mesh for the journey, another than the closed one`);
     assert.equal(f1.journey.part, 1);
     assert.equal(f1.positions.length, f2.positions.length);
     assert.ok(Array.from(f1.positions).every(Number.isFinite) && Array.from(f2.positions).every(Number.isFinite));
-    // parted: within a pillow nothing moved against anything else; the two pillows stand `gap` further apart
+    // parted: within a pillow nothing moved against anything else; the two pillows stand a share of the gap further apart
     const pil = f1.journey.vertexPillow, J = journeyOf(sm.solid, st, cardsOf(st)[1]);
     const pick = [0, 1].map((k) => [...pil.keys()].filter((v) => pil[v] === k).filter((v, i) => i % 97 === 0));
     for (const k of [0, 1]) for (let a = 0; a + 1 < pick[k].length; a++) {
@@ -98,11 +114,12 @@ test('the journey\'s frames: parted along the axis by the gap, then each point o
       assert.ok(Math.abs(dist3(f2.positions, u, f2.positions, v) - dist3(J.crown, u, J.crown, v)) < 1e-5, `${sig}: an open pillow is its crown`);
     }
     const u = pick[0][0], v = pick[1][0], shift = (fr) => [0, 1, 2].map((x) => (fr.positions[3 * v + x] - J.closed[3 * v + x]) - (fr.positions[3 * u + x] - J.closed[3 * u + x]));
-    assert.ok(Math.abs(Math.hypot(...shift(f1)) - f1.journey.gap) < 1e-5, `${sig}: at the second stop the pillows are the gap apart`);
-    assert.ok(Math.abs(Math.hypot(...shift(fh)) - 0.5 * f1.journey.gap) < 1e-5, `${sig}: half way, half the gap`);
+    assert.ok(Math.abs(Math.hypot(...shift(f1)) - journeyPhases(0.4).part * f1.journey.gap) < 1e-5, `${sig}: at 0.4 the pillows are that share of the gap apart`);
+    assert.ok(Math.abs(Math.hypot(...shift(fh)) - journeyPhases(0.2).part * f1.journey.gap) < 1e-5, `${sig}: at 0.2 likewise`);
+    assert.ok(f1.journey.parted > fh.journey.parted && f1.journey.opened === 0 && f2.journey.opened === 1 && f2.journey.parted === 1);
     assert.ok(f1.frame.radius >= f0.frame.radius && f2.frame.radius >= f1.frame.radius - 1e-9, 'the camera makes room');
-    // lines: this partition's loop on both rims and its seals; the others gone after the first quarter
-    assert.ok(f1.curves.every((c) => c.part === 1), `${sig}: at the second stop only the parted partition's lines are left`);
+    // lines: this partition's loop on both rims and its seals; the others gone after the first eighth of the way
+    assert.ok(f1.curves.every((c) => c.part === 1), `${sig}: under way only the parted partition's lines are left`);
     assert.equal(f1.curves.filter((c) => c.id === 'loop').length, 2);
     assert.equal(f1.curves.filter((c) => c.id === 'seal').length, 2);
     assert.equal(f2.curves.filter((c) => c.id === 'seal').length, 4, 'an open seal has two sides');

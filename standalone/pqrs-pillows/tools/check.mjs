@@ -21,7 +21,8 @@
 //                pane and the cards no pixel may differ by more than 1 of 255 (on the built file none differs at all)
 //                (his ask of Fri 27 Nov 2026, 22:55; 3333 after a Twist drag; 2345, 2223 with its pair of 2s, and 2222
 //                with a Twist; first the gauge)
-//   journey      the journey goes through its three stops (the Surface's pixels change at each), buttons as in SPEC 1.4
+//   journey      ONE press of Part runs from the surface to the open crowns, one press of Join runs back; opened,
+//                another card's slider changes nothing and another "part along" chip does
 //   address      opening the address again restores the orbifold, the cut, the numbers, the journey
 //   tutorial     the Tutorial tab opens: its sections, formulas typeset, no raw TeX left
 //   overflow     nothing is wider than the screen (Play and Tutorial)
@@ -553,59 +554,75 @@ async function runViewport(vp) {
   else {
     if (chipSigs.includes('3333')) await pressChip('3333');
     const jr = F.locator(SEL.journeyRange).first(), left = F.locator(SEL.journeyLeft).first(), right = F.locator(SEL.journeyRight).first();
-    const stop = async () => {                                 // wait until the scrubber rests
-      let last = null;
-      for (let i = 0; i < 40; i++) {
+    const stop = async () => {                                 // wait until the scrubber rests; says whether it rested on the way
+      let last = null, rests = [];
+      for (let i = 0; i < 60; i++) {
         const v = await jr.evaluate((e) => Number(e.value));
-        if (last !== null && Math.abs(v - last) < 1e-6) return v;
+        if (last !== null && Math.abs(v - last) < 1e-6) return { v, rests };
         last = v;
         await page.waitForTimeout(160);
       }
-      return last;
+      return { v: last, rests };
     };
     const texts = async () => [(await left.textContent()).trim(), (await right.textContent()).trim()];
-    const range = await jr.evaluate((e) => ({ min: Number(e.min), max: Number(e.max) }));
-    const at = [], pics = [], labels = [];
-    at.push(await stop()); labels.push(await texts()); pics.push(await shot(SEL.surfacePane, 'journey-0-surface'));
-    await right.scrollIntoViewIfNeeded(); await right.click(); await settle(300);
-    at.push(await stop()); await settle(1800); labels.push(await texts()); pics.push(await shot(SEL.surfacePane, 'journey-1-pillows'));      // (the camera's frame eases in: 0.16 s to 1/e)
+    // The journey's pictures are taken WITHOUT the cone points' labels: the renderer keeps a label on its side of a
+    // cone point until another side is clearly better, so after a round trip a label may sit elsewhere while the
+    // solid is the same to the pixel (seen: 1 to 17 % of a pane's pixels, all of them labels).
+    const bare = async (label) => {
+      await F.evaluate((sel) => { const l = document.querySelector(`${sel} .labels`); if (l) l.style.visibility = 'hidden'; }, SEL.surfacePane);
+      const img = await shot(SEL.surfacePane, label);
+      await F.evaluate((sel) => { const l = document.querySelector(`${sel} .labels`); if (l) l.style.visibility = ''; }, SEL.surfacePane);
+      return img;
+    };
+    const able = async () => [!(await left.isDisabled()), !(await right.isDisabled())];
+    const range = await jr.evaluate((e) => ({ min: Number(e.min), max: Number(e.max) })), span = range.max - range.min;
+    const labels = [], can = [], pics = [];
+    await settle(1800);                                        // the camera's frame eases in after the chip (it rests after about 1.3 s)
+    labels.push(await texts()); can.push(await able()); pics.push(await bare('journey-0-surface'));
+    // ONE press of Part runs the whole way to the open crowns (his ask of Sat 28 Nov 2026, 22:05)
+    await right.scrollIntoViewIfNeeded(); await right.click();
+    await page.waitForTimeout(700);
+    const midway = (await jr.evaluate((e) => Number(e.value)) - range.min) / span;
+    const midPic = await bare('journey-1-under-way');
+    const end = ((await stop()).v - range.min) / span;
+    await settle(1800);                                        // (the camera's frame eases in: 0.16 s to 1/e)
+    labels.push(await texts()); can.push(await able()); pics.push(await bare('journey-2-crowns'));
+    const hash2 = await hashNow();
     // the loop it parts along is the journey's own choice: another card's slider, pressed, changes nothing; another chip does
     let own = null;
     if (await has(SEL.journeyChips)) {
       await touchSlider(2, 'twist');
       await settle(400);
-      const afterTouch = await shot(SEL.surfacePane, 'journey-1-after-touch'), chips = F.locator(SEL.journeyChips);
+      const afterTouch = await bare('journey-2-after-touch'), chips = F.locator(SEL.journeyChips);
       await chips.nth(2).scrollIntoViewIfNeeded(); await chips.nth(2).click(); await settle(1800);
-      const otherLoop = await shot(SEL.surfacePane, 'journey-1-other-loop'), hashChip = await hashNow();
+      const otherLoop = await bare('journey-2-other-loop'), hashChip = await hashNow();
       await chips.nth(0).click(); await settle(1800);
-      const backLoop = await shot(SEL.surfacePane, 'journey-1-first-loop');
-      own = { touch: changed(pics[1], afterTouch, 1), chip: changed(pics[1], otherLoop), back: changed(pics[1], backLoop), hash: hashChip };
+      const backLoop = await bare('journey-2-first-loop');
+      own = { touch: changed(pics[1], afterTouch, 1), chip: changed(pics[1], otherLoop), back: changed(pics[1], backLoop, 1), hash: hashChip };
     }
-    await right.click(); await settle(300);
-    at.push(await stop()); await settle(500); labels.push(await texts()); pics.push(await shot(SEL.surfacePane, 'journey-2-crowns'));
-    const hash2 = await hashNow();
-    // back by hand: the scrubber dragged to its start
-    await dragRange(jr, -1.1);
-    await settle(900);
-    const home = await stop(), backPic = await shot(SEL.surfacePane, 'journey-3-back'), d01 = changed(pics[0], pics[1]), d12 = changed(pics[1], pics[2]), d20 = changed(pics[2], backPic), d00 = changed(pics[0], backPic);
-    const span = range.max - range.min, pos = at.map((v) => (v - range.min) / span);
+    // ONE press of Join runs all the way back
+    await left.scrollIntoViewIfNeeded(); await left.click();
+    const home = ((await stop()).v - range.min) / span;
+    await settle(1800);
+    labels.push(await texts()); can.push(await able());
+    const backPic = await bare('journey-3-back'), d02 = changed(pics[0], pics[1]), d0m = changed(pics[0], midPic), dm2 = changed(midPic, pics[1]), d00 = changed(pics[0], backPic, 1);
     const problems = [];
-    if (!(Math.abs(pos[0]) < 0.02 && Math.abs(pos[1] - 0.5) < 0.03 && Math.abs(pos[2] - 1) < 0.02)) problems.push(`the two presses did not stop at the middle and the end of the scrubber (${pos.map((v) => v.toFixed(2)).join(', ')})`);
-    if (d01 < 0.01) problems.push(`surface -> two pillows changed ${pct(d01)} of the Surface's pixels`);
-    if (d12 < 0.01) problems.push(`two pillows -> open crowns changed ${pct(d12)}`);
-    if (Math.abs((home - range.min) / span) > 0.02) problems.push(`dragging the scrubber back left it at ${((home - range.min) / span).toFixed(2)}`);
-    else if (d20 < 0.01) problems.push('dragging the scrubber back did not change the picture');
-    if (!/^part$/i.test(labels[0][1]) || !/^join$/i.test(labels[1][0]) || !/^unzip$/i.test(labels[1][1]) || !/^zip$/i.test(labels[2][0])) problems.push(`button words (left / right at the three stops): ${labels.map((l) => l.join(' / ')).join(', ')}; SPEC 1.4: Join / Part, Join / Unzip, Zip / ...`);
-    if (!/(^|[#&])j=/.test(hash2)) problems.push(`the address carries no j at the last stop (${hash2 || 'empty'})`);
+    if (Math.abs(end - 1) > 0.02) problems.push(`one press of ${labels[0][1]} stopped at ${end.toFixed(2)} of the scrubber, not at its end (the journey must be one move)`);
+    if (!(midway > 0.05 && midway < 0.95)) problems.push(`0.7 s after the press the scrubber stood at ${midway.toFixed(2)}: no run to watch`);
+    if (d02 < 0.01) problems.push(`surface -> open crowns changed ${pct(d02)} of the Surface's pixels`);
+    if (d0m < 0.005 || dm2 < 0.005) problems.push(`under way the picture was not between the two (${pct(d0m)} from the surface, ${pct(dm2)} from the crowns)`);
+    if (Math.abs(home) > 0.02) problems.push(`one press of ${labels[1][0]} stopped at ${home.toFixed(2)}, not at the start`);
+    else if (d00 > 0) problems.push(`back at the start the solid is not the one it was (${pct(d00, 4)} of the pixels differ by more than 1 of 255, labels left out)`);
+    if (!/^join$/i.test(labels[0][0]) || !/^part$/i.test(labels[0][1]) || !/^join$/i.test(labels[1][0]) || !/^part$/i.test(labels[1][1])) problems.push(`the two buttons read ${labels.map((l) => l.join(' / ')).join(', ')}: Join / Part at both ends`);
+    if (can[0][0] || !can[0][1] || !can[1][0] || can[1][1]) problems.push(`at the start Join must be off and Part on, at the end the other way round (${JSON.stringify(can.slice(0, 2))})`);
+    if (!/(^|[#&])j=2(&|$)/.test(hash2)) problems.push(`the address does not carry j=2 at the end (${hash2 || 'empty'})`);
     if (own) {
-      if (own.touch > 0) problems.push(`parted, pressing another card's slider changed ${pct(own.touch, 4)} of the Surface's pixels (the journey's loop must not follow the cards)`);
+      if (own.touch > 0) problems.push(`opened, pressing another card's slider changed ${pct(own.touch, 4)} of the Surface's pixels (the journey's loop must not follow the cards)`);
       if (own.chip < 0.01) problems.push(`choosing another loop to part along changed only ${pct(own.chip)} of the Surface's pixels`);
-      // (back on the first loop the solid is the same; a label may sit on another side of its cone point, by the
-      // renderer's own rule that a label keeps a spot until another is clearly better: hence a share, not zero)
-      if (own.back > 0.02) problems.push(`back on the first loop the picture is another one (${pct(own.back, 2)} of its pixels)`);
+      if (own.back > 0) problems.push(`back on the first loop the crowns are not the ones they were (${pct(own.back, 4)} of the pixels differ by more than 1 of 255, labels left out)`);
       if (!/(^|[#&])jp=2(&|$)/.test(own.hash)) problems.push(`the address does not name the loop chosen (${own.hash})`);
     }
-    say(problems.length ? 'FAIL' : 'ok', where, 'journey', problems.length ? problems.join('; ') : `stops at ${pos.map((v) => v.toFixed(2)).join(', ')} of the scrubber; pixels changed ${pct(d01, 1)}, ${pct(d12, 1)}, back ${pct(d20, 1)} (against the first picture ${pct(d00, 1)}); buttons ${labels.map((l) => l.join(' / ')).join(', ')}; ${hash2}${own ? `; parted, another card's slider pressed: ${pct(own.touch, 4)} of pixels differ; another loop chosen: ${pct(own.chip, 1)}; back on the first: ${pct(own.back, 2)} (labels may sit elsewhere)` : ''}`);
+    say(problems.length ? 'FAIL' : 'ok', where, 'journey', problems.length ? problems.join('; ') : `one press of Part runs from the surface to the open crowns (the scrubber at ${midway.toFixed(2)} after 0.7 s, at ${end.toFixed(2)} at rest; pixels changed ${pct(d02, 1)}), one press of Join runs back (${home.toFixed(2)}) to the same solid (${pct(d00, 4)} of pixels differ by more than 1 of 255, labels left out); ${hash2}${own ? `; opened, another card's slider pressed: ${pct(own.touch, 4)}; another loop chosen: ${pct(own.chip, 1)}; back on the first: ${pct(own.back, 4)}` : ''}`);
   }
 
   // ---- the address restores the state
@@ -617,7 +634,7 @@ async function runViewport(vp) {
     const c = await readCards(), k = Math.max(0, c.findIndex((x) => x.active));
     await dragRange(F.locator(SEL.cards).nth(k).locator(SEL.cardRange).last(), 0);
     await settle(500);
-    if (journeyShown && !(await F.locator(SEL.journeyRight).first().isDisabled())) { await F.locator(SEL.journeyRight).first().click(); await settle(1600); }
+    if (journeyShown && !(await F.locator(SEL.journeyRight).first().isDisabled())) { await F.locator(SEL.journeyRight).first().click(); await settle(2800); }
     await settle(600);
     const read = async (frame) => frame.evaluate((S) => ({
       chip: (document.querySelector(`${S.chips}[aria-pressed="true"]`) || { getAttribute: () => null }).getAttribute(S.chipAttr),

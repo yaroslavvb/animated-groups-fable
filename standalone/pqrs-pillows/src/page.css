@@ -203,15 +203,14 @@
 }
 .pq-jstops {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   margin: -3px 2px 0;
   color: var(--muted);
   font-size: 12px;
   line-height: 1.2;
   white-space: nowrap;
 }
-.pq-jstops > span:nth-child(2) { text-align: center; }
-.pq-jstops > span:nth-child(3) { text-align: right; }
+.pq-jstops > span:nth-child(2) { text-align: right; }
 .pq-jstops > span[data-at="1"] { color: var(--ink); font-weight: 600; }
 
 /* ---- the three partition cards (the feel of The real 2222) ---- */

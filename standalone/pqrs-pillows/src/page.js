@@ -257,7 +257,7 @@ function fillNote() {
   if (info && info.swaps > 0) parts.push('A loop here is longer than its twin: its seals no longer run along edges, they cross the faces.');
   const jn = info && ui.j > 0.004 ? info.journey : null;
   if (jn && jn.degenerate.some(Boolean)) parts.push('A pair of 2s has no pillow of its own: its pillow is its seal, lying on the loop.');
-  if (jn && ui.j > 1.004) parts.push(kind === 'E'
+  if (jn && jn.opened > 0) parts.push(kind === 'E'
     ? 'The open pillows are exact too: each lies on a tube.'
     : jn.crownsExact ? 'The open crowns are exact too, in ordinary space: each lies on the surface of revolution r = (L / 2π) cosh s.' : 'The open crowns: a peak stands past the rim of the surface of revolution r = (L / 2π) cosh s; a level flange stands in for it there (parallels come out short).');
   const text = parts.join(' '), el = $('pillows-note');
@@ -394,22 +394,21 @@ function syncShell() {
   syncJourney();
 }
 
-// ---- the journey: surface -> two pillows -> open crowns --------------------------------------------------------------
-// It parts the solid along the loop of the partition chosen HERE (three chips, ui.jp), never along "the card touched
-// last": a slider changes the numbers and nothing else.
+// ---- the journey: surface -> open crowns, ONE move -------------------------------------------------------------------
+// One press of Part runs the whole way (the pillows part while each opens along its seal); one press of Join runs back
+// (his ask, Sat 28 Nov 2026, 22:05: "I should only want to click once to fully unzip"). The scrubber can be dragged to
+// any place between. The loop is the one chosen HERE (three chips, ui.jp), never "the card touched last".
 const jLeft = $('j-left'), jRight = $('j-right'), jStops = Array.from(document.querySelectorAll('.pq-jstops > span'));
 const jChips = Array.from(document.querySelectorAll('.pq-jchip'));
 function syncJourney() {
   const j = ui.j, e = 0.004;
-  jLeft.textContent = j > 1 + e ? 'Zip' : 'Join';
   jLeft.disabled = j <= e;
-  jRight.textContent = j >= 1 - e ? 'Unzip' : 'Part';
   jRight.disabled = j >= 2 - e;
-  jStops.forEach((s, i) => { s.dataset.at = Math.abs(j - i) <= e ? '1' : '0'; });
+  jStops.forEach((s, i) => { s.dataset.at = Math.abs(j - 2 * i) <= e ? '1' : '0'; });
   jChips.forEach((b, i) => b.setAttribute('aria-checked', String(i === ui.jp)));
   if (state) {
     const flat = kindOf(state) === 'E';
-    $('surf-sub').textContent = j <= e ? (flat ? 'the exact solid' : 'the exact solid, in the Poincaré ball') : j <= 1 + e ? 'two pillows, joined at the loop' : flat ? 'each pillow opened along its seal: a tube' : 'each pillow opened along its seal: a crown';
+    $('surf-sub').textContent = j <= e ? (flat ? 'the exact solid' : 'the exact solid, in the Poincaré ball') : j < 2 - e ? 'two pillows, opening along their seals' : flat ? 'each pillow opened along its seal: a tube' : 'each pillow opened along its seal: a crown';
   }
 }
 function setJourney(j, { fromScrub = false } = {}) {
@@ -423,14 +422,14 @@ function setJourney(j, { fromScrub = false } = {}) {
   scheduleHash();
 }
 const journey = createTimeline({ slider: $('j-range'), keyTarget: null, onChange: (t) => setJourney(2 * t, { fromScrub: true }) });
-journey.setStops([{ t: 0, label: 'surface' }, { t: 0.5, label: 'two pillows' }, { t: 1, label: 'open crowns' }]);
-journey.setDuration(2.4);                          // the whole run; one stop to the next takes half of it
+journey.setStops([{ t: 0, label: 'surface' }, { t: 1, label: 'open crowns' }]);
+journey.setDuration(2);                            // the whole run, in one move
 function journeyTo(target) {
   if (reducedMotion()) { setJourney(target); return; }
   journey.play(clamp(target, 0, 2) / 2);
 }
-jLeft.addEventListener('click', () => journeyTo(ui.j > 1.004 ? 1 : 0));
-jRight.addEventListener('click', () => journeyTo(ui.j >= 0.996 ? 2 : 1));
+jLeft.addEventListener('click', () => journeyTo(0));
+jRight.addEventListener('click', () => journeyTo(2));
 jChips.forEach((b, i) => b.addEventListener('click', () => {
   if (ui.jp === i) return;
   ui.jp = i;

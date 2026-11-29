@@ -12,7 +12,8 @@
 //   sm.update(state, { hold });    new numbers: the solid as it now is, turned as little as can be from where it was shown
 //                                  (hold: [f, g], two cone points to keep in place: the moved card's first pair, the
 //                                  one the Pattern pane keeps in place)
-//   sm.frame(j = 0, part = 0) -> {       j in [0, 2]: the journey (0 surface, 1 two pillows, 2 open crowns), along the loop
+//   sm.frame(j = 0, part = 0) -> {       j in [0, 2]: the journey, ONE move from the surface (0) to the open crowns (2):
+//                                  the pillows part while each opens along its seal (journeyPhases), along the loop
 //                                  of partition `part` (0, 1, 2: PQ|RS, PR|QS, PS|QR). At j = 0 `part` plays no role
 //     version,                     changes when the triangles change (never, for one `levels`): the pane then needs setMesh
 //     cornersVersion,              changes with every set / update (the print's chart follows the corners)
@@ -130,6 +131,17 @@ export function levelPose(V, a, b, c, d) {
 const mul9 = (A, B) => { const C = new Array(9); for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) C[3 * r + c] = A[3 * r] * B[c] + A[3 * r + 1] * B[3 + c] + A[3 * r + 2] * B[6 + c]; return C; };
 const transpose = (M) => [M[0], M[3], M[6], M[1], M[4], M[7], M[2], M[5], M[8]];
 
+/**
+ * The journey at its place j in [0, 2], as ONE move (his ask, Sat 28 Nov 2026, 22:05: "the part and join should have
+ * a 1 stage animation not a 2 stages of animation. I should only want to click once to fully unzip"): how far the two
+ * pillows have parted (`part`, 0..1, done by j = 1.1) and how far each has opened along its seal (`open`, 0..1, from
+ * j = 0.4 on). The two overlap, so a run from 0 to 2 never comes to rest on the way.
+ */
+export function journeyPhases(j) {
+  const u = Math.min(1, Math.max(0, (Number(j) || 0) / 2)), ss = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+  return { part: ss(u / 0.55), open: ss((u - 0.2) / 0.8) };
+}
+
 export function createSurfaceModel(opts = {}) {
   const levels = opts.levels ?? 5;
   const loopSteps = opts.loopSteps ?? 72, sealSteps = opts.sealSteps ?? 28;
@@ -206,8 +218,7 @@ export function createSurfaceModel(opts = {}) {
     return moved ? turn : null;
   }
 
-  // ---- the journey: surface -> two pillows -> open crowns, along one partition's loop -------------------------------
-  const ease = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
+  // ---- the journey: surface -> open crowns, ONE move, along one partition's loop -----------------------------------
   const rot3 = (R, p) => [R[0] * p[0] + R[1] * p[1] + R[2] * p[2], R[3] * p[0] + R[4] * p[1] + R[5] * p[2], R[6] * p[0] + R[7] * p[1] + R[8] * p[2]];
   /** A rotation matrix as a unit axis and an angle in [0, pi]. */
   function axisAngle(R) {
@@ -268,7 +279,7 @@ export function createSurfaceModel(opts = {}) {
 
   /** Where a point of pillow k stands at the journey's place j: C its place on the solid, O on the crowns (laid). */
   function placer(m, j) {
-    const e1 = ease(Math.min(1, j)), f = ease(Math.max(0, j - 1));
+    const { part: e1, open: f } = journeyPhases(j);
     const n = unit([(1 - f) * m.axisC[0] + f * m.axisW[0], (1 - f) * m.axisC[1] + f * m.axisW[1], (1 - f) * m.axisC[2] + f * m.axisW[2]]) || m.axisW;
     const half = 0.5 * m.gap * e1, off = [[-half * n[0], -half * n[1], -half * n[2]], [half * n[0], half * n[1], half * n[2]]];
     const turn = m.fits.map((ft) => (f > 0 ? rotation(ft.axis, (1 - f) * ft.angle) : null));
@@ -288,7 +299,7 @@ export function createSurfaceModel(opts = {}) {
   function journeyFrame(j, part) {
     const m = journeyMesh(part);
     if (!m) return null;
-    const J = m.J, nV = J.nVertices, put = placer(m, j), f = Math.max(0, j - 1);
+    const J = m.J, nV = J.nVertices, put = placer(m, j), ph = journeyPhases(j), f = ph.open;
     const positions = new Float32Array(3 * nV), tmp = [0, 0, 0];
     for (let v = 0; v < nV; v++) put(J.pillow[v], J.closed, 3 * v, m.crown, 3 * v, positions, 3 * v);
     const key = CARD_KEYS[part], out = [];
@@ -307,11 +318,11 @@ export function createSurfaceModel(opts = {}) {
       put(cn.pillow, cn.closed, 0, m.coneCrown[i], 0, tmp, 0);
       return { id: 'PQRS'[cn.feature], feature: cn.feature, order: S.orders[cn.feature], label: `${'PQRS'[cn.feature]}${S.orders[cn.feature]}`, p: tmp.slice(), pillow: cn.pillow };
     }).sort((a, b) => a.feature - b.feature);
-    const u = ease(Math.min(1, j)), radius = view.radius + u * Math.max(0, 1.08 * m.reach - view.radius);
+    const radius = view.radius + ph.part * Math.max(0, 1.08 * m.reach - view.radius);
     return {
       version: m.version, cornersVersion, nVertices: nV, positions, triangles: J.triangles, pillow: new Uint8Array(J.triangles.length / 3), corners: J.corners,
       curves: out, marks: jMarks, frame: { center: view.center.slice(), radius },
-      journey: { j, part, key, cells: J.cells, gap: m.gap, crownsExact: J.exact, degenerate: J.degenerate.slice(), vertexPillow: J.pillow },
+      journey: { j, part, key, parted: ph.part, opened: ph.open, cells: J.cells, gap: m.gap, crownsExact: J.exact, degenerate: J.degenerate.slice(), vertexPillow: J.pillow },
     };
   }
 
