@@ -26,7 +26,7 @@
   #torus:active { cursor: grabbing; }
   /* A control: play, reset, name, slider, value on one line, the slider's marks under it. On a narrow screen the
      slider and its marks take lines of their own. */
-  .ctl { display: grid; grid-template-columns: 44px 32px 3.6em minmax(0, 1fr) 4.8em; grid-template-areas: "play reset name slider value" ". . . ticks ."; align-items: center; column-gap: 12px; margin: 12px 0 10px; }
+  .ctl { display: grid; grid-template-columns: 44px 32px 4em minmax(0, 1fr) 4.8em; grid-template-areas: "play reset name slider value" ". . . ticks ."; align-items: center; column-gap: 12px; margin: 12px 0 10px; }
   .ctl label { grid-area: name; font-weight: 600; }
   .ctl output { grid-area: value; font-variant-numeric: tabular-nums; color: var(--muted); }
   .ctl input[type=range] { grid-area: slider; width: 100%; min-width: 0; height: 44px; margin: 0; accent-color: var(--accent); }
