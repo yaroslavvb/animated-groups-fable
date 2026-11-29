@@ -1272,6 +1272,48 @@ async function verifyViewport(context, baseUrl, vp) {
       }));
     }
 
+    // Exact user-reported regression state: k=3332, active card 02|13 L=3.320 tw=0.418, il=1, ovl=1.08, rw=11, ov=1
+    const regPage = await context.newPage();
+    const regErrs = [];
+    attachErrorListeners(regPage, regErrs);
+    await regPage.goto(`${baseUrl}/pqrs-weaves/#k=3332&m=0213&l=3.320000&tw=0.418000&s=voronoi-chainmail&il=1&ovl=1.08&rw=11&ov=1`, { waitUntil: 'networkidle', timeout: 30000 });
+    await regPage.waitForSelector('canvas', { timeout: 15000 });
+    await regPage.waitForTimeout(400);
+    const regInfo = await regPage.evaluate(() => {
+      const chips = [...document.querySelectorAll('.pqw-dchip')].map((e) => e.textContent.trim());
+      const activeCard = document.querySelector('.pqw-card[data-active="true"]')?.getAttribute('data-key') || '';
+      const actTw = document.querySelector('.pqw-card[data-active="true"] input[type="range"]')?.nextElementSibling;
+      const vals = [...document.querySelectorAll('.pqw-card[data-active="true"] .pqw-sval')].map((e) => e.textContent.trim());
+      return { chips, activeCard, vals, sig: document.querySelector('.pqw-badge span')?.textContent?.trim() || '' };
+    });
+    const regDiagTxt = regInfo.chips.join(' | ');
+    const regDzM = /Min\s*[Δ∆]z\s*[:=]?\s*([0-9]+(?:\.[0-9]+)?)/i.exec(regDiagTxt);
+    const regDz = regDzM ? parseFloat(regDzM[1]) : 0;
+    const regOk = regErrs.length === 0
+      && regInfo.sig === '3332'
+      && regInfo.activeCard === '02|13'
+      && /Interlinked 3D Chainmail/i.test(regDiagTxt)
+      && /0 Escher Cycles\s*·\s*0 Conflicts/i.test(regDiagTxt)
+      && regDz >= 1.0;
+
+    await saveWindowShot(regPage, 'weave-3332-interlink-regression.png');
+    const regStageBox = await (await stageLocator(regPage)).boundingBox();
+    const zoomClip = {
+      x: Math.max(0, Math.round(regStageBox.x + regStageBox.width * 0.5 - 210)),
+      y: Math.max(0, Math.round(regStageBox.y + regStageBox.height * 0.5 - 200)),
+      width: 360,
+      height: 440,
+    };
+    fs.mkdirSync(SHOTS_DIR, { recursive: true });
+    await regPage.screenshot({ path: path.join(SHOTS_DIR, 'weave-3332-interlink-zoom.png'), clip: zoomClip, animations: 'disabled', timeout: 60000 });
+    await regPage.close();
+
+    if (regOk) {
+      record('ok', where, 'voronoi-interlink-regression', `3332 02|13 L=${regInfo.vals[0] || '3.320'} tw=${regInfo.vals[1] || '+0.418'}: Min Δz=${regDz.toFixed(2)}, 0 Escher Cycles · 0 Conflicts`);
+    } else {
+      record('FAIL', where, 'voronoi-interlink-regression', JSON.stringify({ regInfo, regDz, regErrs }));
+    }
+
     // 10. 60 Hz Smoothness / Zero-Skip CDP Wheel Stream Audit across all 10 configs
     const cdp = await context.newCDPSession(page);
     const configs60 = [

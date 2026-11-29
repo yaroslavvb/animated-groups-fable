@@ -1990,6 +1990,56 @@ function subdivideLocalGeodesicH(polyKlein, steps = 3) {
   return out;
 }
 
+function clipConvexPoly2DTagged(poly, nx, ny, rhs, newTag) {
+  if (!poly || poly.length < 3) return [];
+  const out = [];
+  const EPS = 1e-11;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    const da = a.x * nx + a.y * ny - rhs;
+    const db = b.x * nx + b.y * ny - rhs;
+    const inA = da <= EPS;
+    const inB = db <= EPS;
+    if (inA && inB) {
+      out.push(b);
+    } else if (inA && !inB) {
+      const t = da / (da - db);
+      out.push({ x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y), tag: newTag });
+    } else if (!inA && inB) {
+      const t = da / (da - db);
+      out.push({ x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y), tag: a.tag });
+      out.push(b);
+    }
+  }
+  const cleaned = [];
+  for (let i = 0; i < out.length; i++) {
+    const v = out[i];
+    const prev = cleaned[cleaned.length - 1];
+    if (prev && Math.hypot(v.x - prev.x, v.y - prev.y) < 1e-7) {
+      cleaned[cleaned.length - 1] = v;
+    } else {
+      cleaned.push(v);
+    }
+  }
+  if (cleaned.length >= 2) {
+    const first = cleaned[0];
+    const last = cleaned[cleaned.length - 1];
+    if (Math.hypot(first.x - last.x, first.y - last.y) < 1e-7) cleaned.pop();
+  }
+  if (cleaned.length < 3) return [];
+  let bestIdx = 0;
+  let bestAng = Math.atan2(cleaned[0].y, cleaned[0].x);
+  for (let i = 1; i < cleaned.length; i++) {
+    const ang = Math.atan2(cleaned[i].y, cleaned[i].x);
+    if (ang < bestAng - 1e-12) {
+      bestAng = ang;
+      bestIdx = i;
+    }
+  }
+  return bestIdx === 0 ? cleaned : cleaned.slice(bestIdx).concat(cleaned.slice(0, bestIdx));
+}
+
 const voronoiProtoCache = new Map();
 const VORONOI_PROTO_CACHE_MAX = 32;
 
@@ -2044,6 +2094,7 @@ function collectVoronoiNeighbors(base, kind, G, homePts, center, F0, localR, loc
       uy: q[1] / len,
       ang: Math.atan2(q[1], q[0]),
       feat: localCones[j].feat,
+      localCoord: kind === 'H' ? GH.norm(q) : [q[0], q[1]],
     });
   }
   nbrs.sort((a, b) => (Math.abs(a.d - b.d) > 1e-8 ? a.d - b.d : a.ang - b.ang));
@@ -2149,17 +2200,23 @@ function computeVoronoiPrototypes(base, kind, G, homePts, overlap) {
   return { protos, maxKleinR };
 }
 
-function computeVoronoiInterlinkPrototypes(base, kind, G, homePts, overlap) {
+function computeVoronoiInterlinkPrototypes(base, kind, G, homePts, overlap, coneOrder) {
   const radiiTiers = kind === 'H' ? [4.6, 5.8, 6.8] : [6.5, 8.5, 10.5];
   const localMax = kind === 'H' ? 1100 : 500;
-  const effOvl = overlap <= 1.0 ? overlap : 1.0 + 0.145 * Math.tanh((overlap - 1.0) / 0.10);
-  const N = 80;
-  const gamma = 32;
-  const beta = 7.0;
-  const eps = 0.006;
+  const toHyp = (x, y) => {
+    const r2 = x * x + y * y;
+    const s = 1 / Math.sqrt(Math.max(1e-6, 1 - Math.min(0.9998, r2)));
+    return [x * s, y * s, s];
+  };
+  const localDist = (a, b) => (
+    kind === 'E'
+      ? Math.hypot(a[0] - b[0], a[1] - b[1])
+      : Math.acosh(Math.max(1, -ldot(a, b)))
+  );
 
-  const protos = new Array(4);
-  let maxKleinR = 0;
+  // Pass 1: exact tagged Voronoi polygons for all 4 cones & globalMinHalfD
+  const cellData = new Array(4);
+  let globalMinHalfD = Infinity;
 
   for (let feat = 0; feat < 4; feat++) {
     const slot = base.perm.indexOf(feat);
@@ -2175,17 +2232,17 @@ function computeVoronoiInterlinkPrototypes(base, kind, G, homePts, overlap) {
       const nbrs = collectVoronoiNeighbors(base, kind, G, homePts, center, F0, localR, localMax);
       const kMax = Math.min(nbrs.length, 64);
 
-      let polySkel = makeVoronoiSeedOctagon(kind);
+      let polySkel = makeVoronoiSeedOctagon(kind).map(([x, y]) => ({ x, y, tag: -1 }));
       for (let k = 0; k < kMax; k++) {
         const nb = nbrs[k];
         const rhsSkel = kind === 'H' ? nb.thHalf : nb.halfD;
-        polySkel = clipConvexPoly2D(polySkel, nb.ux, nb.uy, rhsSkel);
+        polySkel = clipConvexPoly2DTagged(polySkel, nb.ux, nb.uy, rhsSkel, k);
         if (polySkel.length < 3) break;
       }
 
       let curMaxR = 0;
-      for (const v of polySkel) curMaxR = Math.max(curMaxR, Math.hypot(v[0], v[1]));
-      bestSkel = canonicalizeConvexPoly2D(polySkel);
+      for (const v of polySkel) curMaxR = Math.max(curMaxR, Math.hypot(v.x, v.y));
+      bestSkel = polySkel;
       bestNbrs = nbrs;
 
       if (kind === 'H') {
@@ -2195,87 +2252,330 @@ function computeVoronoiInterlinkPrototypes(base, kind, G, homePts, overlap) {
       }
     }
 
-    const useNbrs = bestNbrs.slice(0, 48);
-    const nNbr = useNbrs.length;
-    const invTs = new Float64Array(nNbr);
-    const qVals = new Float64Array(nNbr);
-
-    const evalRay = (th) => {
-      const cx = Math.cos(th), sy = Math.sin(th);
-      let sumP = 0;
-      let sumQ = 0;
-      for (let j = 0; j < nNbr; j++) {
-        const nb = useNbrs[j];
-        const dot = cx * nb.ux + sy * nb.uy;
-        let invT = 0;
-        if (kind === 'E') {
-          if (dot > 1e-6) invT = dot / nb.halfD;
-        } else if (dot > nb.thHalf + 1e-7) {
-          const tj = Math.atanh(Math.min(0.9999999, nb.thHalf / dot));
-          if (tj > 1e-7) invT = 1 / tj;
-        }
-        invTs[j] = invT;
-        if (invT > 0) {
-          const t2 = invT * invT;
-          const t4 = t2 * t2;
-          const t8 = t4 * t4;
-          sumP += t4 * t2; // p = 6
-          sumQ += t8 * t8; // q = 16
-        }
-      }
-      const Sp = Math.pow(Math.max(1e-12, sumP), 1 / 6);
-      const Sq = Math.pow(Math.max(1e-12, sumQ), 1 / 16);
-      // Corner-pinching quotient Sq^(kappa-1) / Sp^kappa (kappa = 1.7):
-      // keeps corners < t_skel (0 bad 3-way hits) while bulging every face (narrow or wide) past 1.0.
-      const dRing = effOvl * Math.pow(Sq, 0.7) / Math.pow(Sp, 1.7);
-      let qMax = -Infinity;
-      for (let j = 0; j < nNbr; j++) {
-        if (invTs[j] > 0) {
-          const qv = dRing * invTs[j];
-          qVals[j] = qv;
-          if (qv > qMax) qMax = qv;
-        }
-      }
-      let lse = 0;
-      if (Number.isFinite(qMax)) {
-        for (let j = 0; j < nNbr; j++) {
-          if (invTs[j] > 0) lse += Math.exp(gamma * (qVals[j] - qMax));
-        }
-      } else {
-        qMax = 0;
-      }
-      const B = qMax + Math.log(Math.max(1e-12, lse)) / gamma;
-      return { dRing, B, cx, sy };
-    };
-
-    const collarWorld = new Array(N + 1);
-    const collarZs = new Float32Array(N + 1);
-    const collarZsNeg = new Float32Array(N + 1);
-    let maxDRing = 0;
-
-    for (let k = 0; k < N; k++) {
-      const th = (k / N) * TAU;
-      const { dRing, cx, sy } = evalRay(th);
-      const dB = (evalRay(th + eps).B - evalRay(th - eps).B) / (2 * eps);
-      const zVal = Math.tanh(beta * dB);
-      collarZs[k] = zVal;
-      collarZsNeg[k] = -zVal;
-      if (dRing > maxDRing) maxDRing = dRing;
-
-      if (kind === 'E') {
-        collarWorld[k] = apply(invF0, [dRing * cx, dRing * sy, 1]);
-      } else {
-        const dc = Math.min(4.2, dRing);
-        collarWorld[k] = GH.norm(apply(invF0, [Math.sinh(dc) * cx, Math.sinh(dc) * sy, Math.cosh(dc)]));
+    for (let m = 0; m < bestSkel.length; m++) {
+      const tag = bestSkel[m].tag;
+      if (tag >= 0 && tag < bestNbrs.length) {
+        globalMinHalfD = Math.min(globalMinHalfD, bestNbrs[tag].halfD);
       }
     }
-    collarWorld[N] = collarWorld[0];
-    collarZs[N] = collarZs[0];
-    collarZsNeg[N] = collarZsNeg[0];
+    cellData[feat] = { feat, center, invF0, bestSkel, bestNbrs };
+  }
 
-    if (kind === 'H') maxKleinR = Math.max(maxKleinR, Math.tanh(maxDRing));
+  if (!Number.isFinite(globalMinHalfD)) globalMinHalfD = 0.3;
 
-    const skelLocal = kind === 'H' ? subdivideLocalGeodesicH(bestSkel, 3) : bestSkel;
+  // Symmetric intrinsic parameters
+  const cInBase = Math.min(0.092, 0.31 * globalMinHalfD);
+  const cGuard = cInBase * 1.12;
+  const bulgeScale = overlap <= 0.96 ? 0 : smoothstep(0.96, 1.04, overlap);
+  const deltaTarget = bulgeScale * (0.116 + 0.18 * Math.max(0, overlap - 1.08));
+  const minLuneOpen = 0.185;
+  const minLinkSpan = 0.34;
+  const slideStartSpan = 0.17;
+  const A_hopf = 1.65;
+
+  const tierOfFeat = [0, 0, 0, 0];
+  coneOrder.forEach((f, tier) => { tierOfFeat[f] = tier; });
+
+  const evalGamma = (edge, s) => {
+    if (kind === 'E') {
+      return [edge.Mid[0] + s * edge.T[0], edge.Mid[1] + s * edge.T[1]];
+    }
+    const cs = Math.cosh(s), ss = Math.sinh(s);
+    return GH.norm([
+      cs * edge.Mid[0] + ss * edge.T[0],
+      cs * edge.Mid[1] + ss * edge.T[1],
+      cs * edge.Mid[2] + ss * edge.T[2],
+    ]);
+  };
+
+  const evalFermi = (edge, s, eta) => {
+    if (kind === 'E') {
+      return [
+        edge.Mid[0] + s * edge.T[0] + eta * edge.N[0],
+        edge.Mid[1] + s * edge.T[1] + eta * edge.N[1],
+      ];
+    }
+    const ce = Math.cosh(eta), se = Math.sinh(eta);
+    const cs = Math.cosh(s), ss = Math.sinh(s);
+    return GH.norm([
+      ce * (cs * edge.Mid[0] + ss * edge.T[0]) + se * edge.N[0],
+      ce * (cs * edge.Mid[1] + ss * edge.T[1]) + se * edge.N[1],
+      ce * (cs * edge.Mid[2] + ss * edge.T[2]) + se * edge.N[2],
+    ]);
+  };
+
+  const evalS = (v, edge) => {
+    if (kind === 'E') {
+      return (v.x - edge.Mid[0]) * edge.T[0] + (v.y - edge.Mid[1]) * edge.T[1];
+    }
+    const P = toHyp(v.x, v.y);
+    return Math.atanh(clamp(ldot(P, edge.T) / Math.max(1e-12, -ldot(P, edge.Mid)), -0.9999999, 0.9999999));
+  };
+
+  const buildEdgeInfo = (v0, v1, tag, nbrs, feat) => {
+    const nb = nbrs[tag];
+    let L_m, Mid, T, N;
+    if (kind === 'E') {
+      const dx = v1.x - v0.x, dy = v1.y - v0.y;
+      L_m = Math.hypot(dx, dy);
+      if (L_m < 1e-9) return null;
+      Mid = [0.5 * (v0.x + v1.x), 0.5 * (v0.y + v1.y)];
+      T = [dx / L_m, dy / L_m];
+      N = [T[1], -T[0]];
+      if (N[0] * nb.ux + N[1] * nb.uy < 0) N = [-N[0], -N[1]];
+    } else {
+      const P0 = toHyp(v0.x, v0.y);
+      const P1 = toHyp(v1.x, v1.y);
+      L_m = Math.acosh(Math.max(1, -ldot(P0, P1)));
+      if (L_m < 1e-9) return null;
+      Mid = GH.norm([P0[0] + P1[0], P0[1] + P1[1], P0[2] + P1[2]]);
+      const tRaw = [P1[0] - P0[0], P1[1] - P0[1], P1[2] - P0[2]];
+      const tn = Math.sqrt(Math.max(1e-24, ldot(tRaw, tRaw)));
+      T = [tRaw[0] / tn, tRaw[1] / tn, tRaw[2] / tn];
+      const nRaw = lcross(Mid, T);
+      const nn = Math.sqrt(Math.max(1e-24, ldot(nRaw, nRaw)));
+      N = [nRaw[0] / nn, nRaw[1] / nn, nRaw[2] / nn];
+      if (ldot(N, nb.localCoord) < 0 || N[2] < 0) N = [-N[0], -N[1], -N[2]];
+    }
+
+    const frame = { L_m, Mid, T, N };
+    const kLim = Math.min(nbrs.length, 36);
+    const thirdMarginAt = (s) => {
+      const gp = evalGamma(frame, s);
+      const d0 = kind === 'E' ? Math.hypot(gp[0], gp[1]) : Math.acosh(Math.max(1, gp[2]));
+      let minM = Infinity;
+      for (let k = 0; k < kLim; k++) {
+        if (k === tag) continue;
+        const dK = localDist(gp, nbrs[k].localCoord);
+        const m = 0.5 * (dK - d0);
+        if (m < minM) minM = m;
+      }
+      return minM;
+    };
+
+    const halfL = 0.5 * L_m;
+    let bestS = 0;
+    let bestM = thirdMarginAt(0);
+    if (bestM < cGuard) {
+      const probes = [-0.5 * halfL, -0.25 * halfL, 0.25 * halfL, 0.5 * halfL];
+      for (let pi = 0; pi < probes.length; pi++) {
+        const m = thirdMarginAt(probes[pi]);
+        if (m > bestM) {
+          bestM = m;
+          bestS = probes[pi];
+        }
+      }
+    }
+
+    let sLo = 0;
+    let sHi = 0;
+    let usableSpan = 0;
+    if (bestM > cGuard) {
+      let a = -halfL, b = bestS;
+      for (let it = 0; it < 10; it++) {
+        const mid = 0.5 * (a + b);
+        if (thirdMarginAt(mid) > cGuard) b = mid;
+        else a = mid;
+      }
+      sLo = b;
+
+      a = bestS;
+      b = halfL;
+      for (let it = 0; it < 10; it++) {
+        const mid = 0.5 * (a + b);
+        if (thirdMarginAt(mid) > cGuard) a = mid;
+        else b = mid;
+      }
+      sHi = a;
+      usableSpan = Math.max(0, sHi - sLo);
+    }
+
+    const sameFeat = nb.feat === feat;
+    const midMargin = usableSpan > 0 ? thirdMarginAt(0.5 * (sLo + sHi)) : 0;
+    const maxSafeDelta = Math.max(0, Math.min(deltaTarget, 0.34 * nb.halfD, Math.max(0, midMargin - cInBase * 0.72)));
+    const spanFrac = smoothstep(slideStartSpan, minLinkSpan, usableSpan);
+    const canHopf = !sameFeat && usableSpan >= minLinkSpan && (2 * maxSafeDelta) >= minLuneOpen;
+    const deltaM = sameFeat ? -cInBase : (-cInBase + (cInBase + maxSafeDelta) * spanFrac);
+    const doBulge = !sameFeat && usableSpan > slideStartSpan && maxSafeDelta > 1e-4;
+
+    return {
+      L_m, Mid, T, N, tag, nb,
+      sLo, sHi, usableSpan,
+      sMid: 0.5 * (sLo + sHi),
+      halfSpan: 0.5 * usableSpan,
+      deltaM, canHopf, doBulge,
+    };
+  };
+
+  // Pass 2: build Fermi-bulge Hopf-linked collar prototypes
+  const protos = new Array(4);
+  let maxKleinR = 0;
+
+  for (let feat = 0; feat < 4; feat++) {
+    const { center, invF0, bestSkel, bestNbrs } = cellData[feat];
+    const zTier = (tierOfFeat[feat] - 1.5) * 0.40;
+    const kMax = Math.min(bestNbrs.length, 64);
+
+    let inPoly = makeVoronoiSeedOctagon(kind).map(([x, y]) => ({ x, y, tag: -1 }));
+    for (let k = 0; k < kMax; k++) {
+      const nb = bestNbrs[k];
+      const effD = Math.max(0.035, nb.halfD - cInBase);
+      const rhsIn = kind === 'H' ? Math.tanh(effD) : effD;
+      inPoly = clipConvexPoly2DTagged(inPoly, nb.ux, nb.uy, rhsIn, k);
+      if (inPoly.length < 3) break;
+    }
+
+    const edgeByTag = new Map();
+    for (let m = 0; m < bestSkel.length; m++) {
+      const v0 = bestSkel[m];
+      const v1 = bestSkel[(m + 1) % bestSkel.length];
+      if (v0.tag < 0 || v0.tag >= bestNbrs.length) continue;
+      const info = buildEdgeInfo(v0, v1, v0.tag, bestNbrs, feat);
+      if (info) edgeByTag.set(v0.tag, info);
+    }
+
+    const edgeWalks = [];
+    for (let i = 0; i < inPoly.length; i++) {
+      const vA = inPoly[i];
+      const vB = inPoly[(i + 1) % inPoly.length];
+      const tag = vA.tag;
+      let edge = tag >= 0 ? edgeByTag.get(tag) : null;
+      if (!edge && tag >= 0 && tag < bestNbrs.length) {
+        const fb = buildEdgeInfo(vA, vB, tag, bestNbrs, feat);
+        if (fb) {
+          fb.doBulge = false;
+          fb.canHopf = false;
+          edge = fb;
+        }
+      }
+      if (!edge) continue;
+      const sA = evalS(vA, edge);
+      const sB = evalS(vB, edge);
+      if (sB <= sA + 1e-7) continue;
+
+      const maxTrim = 0.3 * (sB - sA);
+      const trimStart = edge.doBulge
+        ? Math.min(0.06, maxTrim, Math.max(0, edge.sLo - sA))
+        : Math.min(0.06, maxTrim);
+      const trimEnd = edge.doBulge
+        ? Math.min(0.06, maxTrim, Math.max(0, sB - edge.sHi))
+        : Math.min(0.06, maxTrim);
+      const sStart = sA + trimStart;
+      const sEnd = sB - trimEnd;
+
+      edgeWalks.push({
+        edge,
+        vA,
+        sStart,
+        sEnd,
+        startPt: evalFermi(edge, sStart, -cInBase),
+        endPt: evalFermi(edge, sEnd, -cInBase),
+      });
+    }
+
+    const ptsLocal = [];
+    const zHopfs = [];
+    const pushPt = (p, zh) => {
+      ptsLocal.push(p);
+      zHopfs.push(zh);
+    };
+
+    const nw = edgeWalks.length;
+    for (let i = 0; i < nw; i++) {
+      const prev = edgeWalks[(i - 1 + nw) % nw];
+      const cur = edgeWalks[i];
+      const chord = localDist(prev.endPt, cur.startPt);
+      if (chord > 0.015) {
+        const ctrl = kind === 'E' ? [cur.vA.x, cur.vA.y] : toHyp(cur.vA.x, cur.vA.y);
+        for (const t of [0.3, 0.7]) {
+          const omt = 1 - t;
+          const w0 = omt * omt, w1 = 2 * t * omt, w2 = t * t;
+          if (kind === 'E') {
+            pushPt([
+              w0 * prev.endPt[0] + w1 * ctrl[0] + w2 * cur.startPt[0],
+              w0 * prev.endPt[1] + w1 * ctrl[1] + w2 * cur.startPt[1],
+            ], 0);
+          } else {
+            pushPt(GH.norm([
+              w0 * prev.endPt[0] + w1 * ctrl[0] + w2 * cur.startPt[0],
+              w0 * prev.endPt[1] + w1 * ctrl[1] + w2 * cur.startPt[1],
+              w0 * prev.endPt[2] + w1 * ctrl[2] + w2 * cur.startPt[2],
+            ]), 0);
+          }
+        }
+      }
+
+      const { edge, sStart, sEnd } = cur;
+      if (edge.doBulge) {
+        const bLo = Math.max(sStart, edge.sLo);
+        const bHi = Math.min(sEnd, edge.sHi);
+        if (bHi > bLo + 1e-6) {
+          if (bLo > sStart + 1e-4) {
+            const leadSpan = bLo - sStart;
+            const leadSteps = clamp(Math.ceil(leadSpan / 0.3), 1, 3);
+            for (let k = 0; k < leadSteps; k++) {
+              const s = sStart + (k / leadSteps) * leadSpan;
+              pushPt(evalFermi(edge, s, -cInBase), 0);
+            }
+          }
+          const bulgeSteps = 10;
+          for (let k = 0; k <= bulgeSteps; k++) {
+            const s = bLo + (k / bulgeSteps) * (bHi - bLo);
+            const u = clamp((s - edge.sMid) / edge.halfSpan, -1, 1);
+            const cHalf = Math.cos(0.5 * PI * u);
+            const eta = -cInBase + (cInBase + edge.deltaM) * cHalf * cHalf;
+            const zh = edge.canHopf ? -A_hopf * Math.sin(PI * u) : 0;
+            pushPt(evalFermi(edge, s, eta), zh);
+          }
+          if (sEnd > bHi + 1e-4) {
+            const tailSpan = sEnd - bHi;
+            const tailSteps = clamp(Math.ceil(tailSpan / 0.3), 1, 3);
+            for (let k = 1; k <= tailSteps; k++) {
+              const s = bHi + (k / tailSteps) * tailSpan;
+              pushPt(evalFermi(edge, s, -cInBase), 0);
+            }
+          }
+        } else {
+          const span = Math.max(0, sEnd - sStart);
+          const steps = clamp(Math.ceil(span / 0.3), 1, 3);
+          for (let k = 0; k <= steps; k++) {
+            pushPt(evalFermi(edge, sStart + (k / steps) * span, -cInBase), 0);
+          }
+        }
+      } else {
+        const span = Math.max(0, sEnd - sStart);
+        const steps = clamp(Math.ceil(span / 0.3), 1, 3);
+        for (let k = 0; k <= steps; k++) {
+          pushPt(evalFermi(edge, sStart + (k / steps) * span, -cInBase), 0);
+        }
+      }
+    }
+
+    const nPts = ptsLocal.length;
+    const collarWorld = new Array(nPts > 0 ? nPts + 1 : 0);
+    const collarZs = new Float32Array(nPts > 0 ? nPts + 1 : 0);
+    const collarZsNeg = new Float32Array(nPts > 0 ? nPts + 1 : 0);
+
+    for (let k = 0; k < nPts; k++) {
+      const p = ptsLocal[k];
+      if (kind === 'E') {
+        collarWorld[k] = apply(invF0, [p[0], p[1], 1]);
+      } else {
+        const rk = Math.hypot(p[0] / p[2], p[1] / p[2]);
+        if (rk > maxKleinR) maxKleinR = rk;
+        collarWorld[k] = GH.norm(apply(invF0, p));
+      }
+      collarZs[k] = zTier + zHopfs[k];
+      collarZsNeg[k] = zTier - zHopfs[k];
+    }
+    if (nPts > 0) {
+      collarWorld[nPts] = collarWorld[0];
+      collarZs[nPts] = collarZs[0];
+      collarZsNeg[nPts] = collarZsNeg[0];
+    }
+
+    const skel2D = canonicalizeConvexPoly2D(bestSkel.map((v) => [v.x, v.y]));
+    const skelLocal = kind === 'H' ? subdivideLocalGeodesicH(skel2D, 3) : skel2D;
     const skelWorld = mapLocalPolyToWorld(kind, invF0, skelLocal);
 
     protos[feat] = { feat, center, skelWorld, collarWorld, collarZs, collarZsNeg };
@@ -2302,14 +2602,14 @@ function buildVoronoiChainmailScene(wState, tiles, opts) {
   const homePts = [lay.X(0), lay.X(1), lay.Y(0), lay.Y(1)];
 
   // 1. Reuse or build 4 canonical closed Voronoi prototypes (one per cone feature f = 0..3)
-  const protoKey = `${kind}|${base.k}|${base.perm.join('')}|${base.L.toFixed(7)}|${base.tw.toFixed(7)}|${overlap.toFixed(5)}|${interlink ? 'il' : 'st'}`;
+  const protoKey = `${kind}|${base.k}|${base.perm.join('')}|${base.L.toFixed(7)}|${base.tw.toFixed(7)}|${overlap.toFixed(5)}|${interlink ? 'il-' + coneOrder.join('') : 'st'}`;
   let cached = voronoiProtoCache.get(protoKey);
   if (cached) {
     voronoiProtoCache.delete(protoKey);
     voronoiProtoCache.set(protoKey, cached);
   } else {
     cached = interlink
-      ? computeVoronoiInterlinkPrototypes(base, kind, G, homePts, overlap)
+      ? computeVoronoiInterlinkPrototypes(base, kind, G, homePts, overlap, coneOrder)
       : computeVoronoiPrototypes(base, kind, G, homePts, overlap);
     voronoiProtoCache.set(protoKey, cached);
     if (voronoiProtoCache.size > VORONOI_PROTO_CACHE_MAX) {
@@ -2327,7 +2627,7 @@ function buildVoronoiChainmailScene(wState, tiles, opts) {
   const camGrid = new Map();
   const camCell = 0.05;
   const camLimE = opts.clipRadiusE ?? 10.5;
-  const skelZ = interlink ? -1.2 : -1.0;
+  const skelZ = interlink ? -2.4 : -1.0;
 
   for (let ti = 0; ti < effTiles.length; ti++) {
     const t = effTiles[ti];
@@ -2409,7 +2709,7 @@ function buildVoronoiChainmailScene(wState, tiles, opts) {
     ribbons,
     metrics: {
       continuityLabel: 'Intrinsic metric (no marking)',
-      depthModelLabel: interlink ? 'Interlinked 3D Chainmail (z ∈ [-1, +1])' : '4 Cone Tiers (z = 0..3)',
+      depthModelLabel: interlink ? 'Interlinked 3D Chainmail (z ∈ [-2.3, +2.3])' : '4 Cone Tiers (z = 0..3)',
       topLayerLabel: interlink ? 'Hopf-linked over/under rings' : coneNames,
       minClearanceZ: interlink ? (skipDiag ? 1.0 : diag.minClearanceZ) : Math.max(1.0, diag.minClearanceZ),
       crossingCount: diag.crossingCount,

@@ -598,7 +598,7 @@ test('14. Voronoi chainmail interlink: Hopf-linked crossings, continuity, and wa
     assert.equal(scene.metrics.escherCycles, 0, `${sig} tw=${tw} ovl=${collarOverlap} escherCycles`);
 
     const skel = scene.ribbons.find((r) => r.familyKind === 'skeleton');
-    assert.ok(skel && Math.abs(skel.zs[0] + 1.2) < 1e-5, `${sig} skeleton at z=-1.2`);
+    assert.ok(skel && Math.abs(skel.zs[0] + 2.4) < 1e-5, `${sig} skeleton at z=-2.4`);
 
     const cones = scene.ribbons.filter((r) => r.familyKind === 'cone');
     assert.ok(cones.length > 0 && cones.every((r) => r.closed && r.layerIndex === 0 && r.centerPt));
@@ -614,7 +614,7 @@ test('14. Voronoi chainmail interlink: Hopf-linked crossings, continuity, and wa
       return [minX, maxX, minY, maxY];
     });
 
-    let crossingPairs = 0;
+    let hopfPairs = 0;
     for (let i = 0; i < cones.length; i++) {
       const bi = boxes[i];
       for (let j = i + 1; j < cones.length; j++) {
@@ -633,13 +633,21 @@ test('14. Voronoi chainmail interlink: Hopf-linked crossings, continuity, and wa
           }
         }
         if (hits.length > 0 && hits.every((h) => h.r <= rMax)) {
-          crossingPairs++;
           assert.equal(hits.length, 2, `${sig} tw=${tw} pair (${i},${j}) hits=${hits.length}`);
-          assert.ok(hits[0].dz * hits[1].dz < 0, `${sig} tw=${tw} pair (${i},${j}) unlinked dz=(${hits[0].dz.toFixed(3)}, ${hits[1].dz.toFixed(3)})`);
+          if (hits[0].dz * hits[1].dz < 0) {
+            hopfPairs++;
+          } else {
+            // Soft tier-slide crossing on narrow/short Voronoi edge must preserve distinct cone tiers
+            assert.notEqual(cones[i].family, cones[j].family, `${sig} tw=${tw} same-cone overlap`);
+            assert.ok(
+              Math.abs(hits[0].dz) >= 0.35 && Math.abs(hits[1].dz) >= 0.35,
+              `${sig} tw=${tw} pair (${i},${j}) tier-slide dz=(${hits[0].dz.toFixed(3)}, ${hits[1].dz.toFixed(3)})`
+            );
+          }
         }
       }
     }
-    assert.ok(crossingPairs > 0, `${sig} tw=${tw} must have Hopf-linked crossing pairs`);
+    assert.ok(hopfPairs > 0, `${sig} tw=${tw} must have Hopf-linked crossing pairs`);
   };
 
   for (const sig of Object.keys(sigOrders)) {
@@ -676,4 +684,172 @@ test('14. Voronoi chainmail interlink: Hopf-linked crossings, continuity, and wa
     assert.ok(avgMs < 15, `${sig} warm interlink quick avg=${avgMs.toFixed(3)} ms < 15 ms`);
   }
 });
+
+test('15. Voronoi interlink finite-width 3D tube non-interpenetration & 3332 L=3.320 tw=0.418 regression', () => {
+  const sigOrders = {
+    '2222': [2, 2, 2, 2],
+    '3333': [3, 3, 3, 3],
+    '3332': [3, 3, 3, 2],
+    '2223': [2, 2, 2, 3],
+    '2233': [2, 2, 3, 3],
+    '2345': [2, 3, 4, 5],
+    '4444': [4, 4, 4, 4],
+  };
+
+  const to2D = (pt, kind) => (kind === 'E' ? [pt[0], pt[1]] : [pt[0] / (1 + pt[2]), pt[1] / (1 + pt[2])]);
+  const segInt = (a, b, c, d) => {
+    const dx1 = b[0] - a[0], dy1 = b[1] - a[1];
+    const dx2 = d[0] - c[0], dy2 = d[1] - c[1];
+    const den = dx1 * dy2 - dy1 * dx2;
+    if (Math.abs(den) < 1e-12) return null;
+    const s = ((c[0] - a[0]) * dy2 - (c[1] - a[1]) * dx2) / den;
+    const t = ((c[0] - a[0]) * dy1 - (c[1] - a[1]) * dx1) / den;
+    return s >= 0 && s <= 1 && t >= 0 && t <= 1 ? { s, t } : null;
+  };
+  const segDist2D = (a, b, c, d) => {
+    const ux = b[0] - a[0], uy = b[1] - a[1];
+    const vx = d[0] - c[0], vy = d[1] - c[1];
+    const wx = a[0] - c[0], wy = a[1] - c[1];
+    const A = ux * ux + uy * uy;
+    const B = ux * vx + uy * vy;
+    const C = vx * vx + vy * vy;
+    const D = ux * wx + uy * wy;
+    const E = vx * wx + vy * wy;
+    const den = A * C - B * B;
+    let sN, sD = den, tN, tD = den;
+    if (den < 1e-12) { sN = 0; sD = 1; tN = E; tD = C; }
+    else {
+      sN = B * E - C * D;
+      tN = A * E - B * D;
+      if (sN < 0) { sN = 0; tN = E; tD = C; }
+      else if (sN > sD) { sN = sD; tN = E + B; tD = C; }
+    }
+    if (tN < 0) {
+      tN = 0;
+      if (-D < 0) sN = 0;
+      else if (-D > A) sN = sD;
+      else { sN = -D; sD = A; }
+    } else if (tN > tD) {
+      tN = tD;
+      if (-D + B < 0) sN = 0;
+      else if (-D + B > A) sN = sD;
+      else { sN = -D + B; sD = A; }
+    }
+    const sc = Math.abs(sN) < 1e-12 ? 0 : sN / sD;
+    const tc = Math.abs(tN) < 1e-12 ? 0 : tN / tD;
+    return { dist: Math.hypot(wx + sc * ux - tc * vx, wy + sc * uy - tc * vy), s: sc, t: tc };
+  };
+
+  const inspectTube = (scene, ribbonWidthPx) => {
+    const isH = scene.kind === 'H';
+    const minDim = 700;
+    const scale = isH ? 0.46 * minDim : (0.46 * minDim) / 2.2;
+    const rMax = isH ? 0.85 : 3.8;
+    const localScaleAt = (x2, y2) => {
+      if (!isH) return 0.85;
+      return Math.max(0.18, Math.min(1.45, Math.max(0.10, Math.min(1, 1 - (x2 * x2 + y2 * y2)))));
+    };
+    const cones = scene.ribbons.filter((r) => r.familyKind === 'cone');
+    const pts2d = cones.map((r) => r.pts.map((p) => to2D(p, scene.kind)));
+    const hws = cones.map((r, idx) => {
+      const c2 = r.centerPt ? to2D(r.centerPt, scene.kind) : pts2d[idx][0];
+      return 0.5 * ribbonWidthPx * localScaleAt(c2[0], c2[1]);
+    });
+    const ptsPx = pts2d.map((arr) => arr.map(([x, y]) => [x * scale, y * scale]));
+    const boxesPx = ptsPx.map((arr, idx) => {
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const [x, y] of arr) {
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+      }
+      const pad = hws[idx] + 1;
+      return [minX - pad, maxX + pad, minY - pad, maxY + pad];
+    });
+
+    let selfIntersections = 0;
+    for (let i = 0; i < cones.length; i++) {
+      const c2 = cones[i].centerPt ? to2D(cones[i].centerPt, scene.kind) : [0, 0];
+      if (Math.hypot(c2[0], c2[1]) > rMax + 0.1) continue;
+      const p = pts2d[i];
+      const n = p.length - 1;
+      for (let a = 0; a < n; a++) {
+        for (let b = a + 2; b < n; b++) {
+          if (a === 0 && b === n - 1) continue;
+          if (segInt(p[a], p[a + 1], p[b], p[b + 1])) selfIntersections++;
+        }
+      }
+    }
+
+    let minDz = Infinity;
+    let hopfPairs = 0;
+    for (let i = 0; i < cones.length; i++) {
+      const bi = boxesPx[i];
+      for (let j = i + 1; j < cones.length; j++) {
+        const bj = boxesPx[j];
+        if (bi[1] < bj[0] || bj[1] < bi[0] || bi[3] < bj[2] || bj[3] < bi[2]) continue;
+        const thresh = hws[i] + hws[j];
+        const hits = [];
+        for (let a = 0; a < ptsPx[i].length - 1; a++) {
+          for (let b = 0; b < ptsPx[j].length - 1; b++) {
+            const hit = segInt(pts2d[i][a], pts2d[i][a + 1], pts2d[j][b], pts2d[j][b + 1]);
+            if (hit) {
+              const x = pts2d[i][a][0] + hit.s * (pts2d[i][a + 1][0] - pts2d[i][a][0]);
+              const y = pts2d[i][a][1] + hit.s * (pts2d[i][a + 1][1] - pts2d[i][a][1]);
+              const zi = cones[i].zs[a] + hit.s * (cones[i].zs[a + 1] - cones[i].zs[a]);
+              const zj = cones[j].zs[b] + hit.t * (cones[j].zs[b + 1] - cones[j].zs[b]);
+              hits.push({ dz: zi - zj, r: Math.hypot(x, y) });
+            }
+            const sd = segDist2D(ptsPx[i][a], ptsPx[i][a + 1], ptsPx[j][b], ptsPx[j][b + 1]);
+            if (sd.dist < thresh) {
+              const x = pts2d[i][a][0] + sd.s * (pts2d[i][a + 1][0] - pts2d[i][a][0]);
+              const y = pts2d[i][a][1] + sd.s * (pts2d[i][a + 1][1] - pts2d[i][a][1]);
+              if (Math.hypot(x, y) <= rMax) {
+                const zi = cones[i].zs[a] + sd.s * (cones[i].zs[a + 1] - cones[i].zs[a]);
+                const zj = cones[j].zs[b] + sd.t * (cones[j].zs[b + 1] - cones[j].zs[b]);
+                minDz = Math.min(minDz, Math.abs(zi - zj));
+              }
+            }
+          }
+        }
+        if (hits.length === 2 && hits.every((h) => h.r <= rMax) && hits[0].dz * hits[1].dz < 0) {
+          hopfPairs++;
+        }
+      }
+    }
+    return { selfIntersections, minDz, hopfPairs };
+  };
+
+  // Exact reported screenshot state: 3332, 02|13, L = 3.320, tw = 0.418
+  {
+    let ws = createWeaveState([3, 3, 3, 2]);
+    ws = applyWeaveInput(ws, '02|13', { L: 3.320, tw: 0.418 }).wState;
+    const tiles = getWeaveTiles(ws);
+    const scene = buildWeaveScene('voronoi-chainmail', ws, tiles, { interlink: true, collarOverlap: 1.08 });
+    const r11 = inspectTube(scene, 11);
+    const r16 = inspectTube(scene, 16);
+    assert.equal(r11.selfIntersections, 0, '3332 repro selfIntersections');
+    assert.ok(r11.minDz >= 0.35, `3332 repro 11px minDz=${r11.minDz.toFixed(3)} >= 0.35`);
+    assert.ok(r16.minDz >= 0.25, `3332 repro 16px minDz=${r16.minDz.toFixed(3)} >= 0.25`);
+    assert.ok(r11.hopfPairs >= 6, `3332 repro hopfPairs=${r11.hopfPairs} >= 6`);
+  }
+
+  // Sweep all 7 signatures x twists [-0.41, 0, 0.25, 0.418] x overlaps [0.90, 1.00, 1.08, 1.25]
+  for (const sig of Object.keys(sigOrders)) {
+    for (const tw of [-0.41, 0, 0.25, 0.418]) {
+      let ws = createWeaveState(sigOrders[sig]);
+      ws = applyWeaveInput(ws, getWeaveCards(ws)[0].key, { tw }).wState;
+      const tiles = getWeaveTiles(ws);
+      for (const collarOverlap of [0.90, 1.00, 1.08, 1.25]) {
+        const scene = buildWeaveScene('voronoi-chainmail', ws, tiles, { interlink: true, collarOverlap });
+        const r11 = inspectTube(scene, 11);
+        assert.equal(r11.selfIntersections, 0, `${sig} tw=${tw} ovl=${collarOverlap} selfIntersections`);
+        assert.ok(r11.minDz >= 0.35, `${sig} tw=${tw} ovl=${collarOverlap} 11px minDz=${r11.minDz.toFixed(3)} >= 0.35`);
+        if (collarOverlap === 1.08) {
+          assert.ok(r11.hopfPairs > 0, `${sig} tw=${tw} ovl=1.08 hopfPairs=${r11.hopfPairs} > 0`);
+        }
+      }
+    }
+  }
+});
+
 
