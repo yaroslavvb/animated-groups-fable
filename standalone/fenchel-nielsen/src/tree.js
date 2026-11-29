@@ -12,6 +12,10 @@
 //                                    features (his words, 27 Nov 2026: "labeling features like o-, o+ for the handle
 //                                    points"). With every waist cut open the surface is a sphere with holes, so each
 //                                    piece is planar and every other cut parts it in two.
+//   B                                the number of mirrors. A MIRROR is a cut with mir = its number: a closed geodesic
+//                                    the surface ends at, with the pattern's own reflection in it. It has a length and
+//                                    no twist, ONE side (one end of one pair of pants), is there from the start, and is
+//                                    a feature like a cone point.
 //   root, view                       the pair of pants whose standard position the motion `view` carries into the picture
 //
 // Every cut, hidden or not, is a Fenchel-Nielsen coordinate pair; the hidden ones complete the visible ones to a full
@@ -25,7 +29,7 @@
 // A TILE is { y, par, M }: the hexagon of pants y (par 0) or its mirror image (par 1), carried by the motion M
 // (orientation-reversing when par is 1) from the standard position of pants y.
 
-import { I3, mul, mulAll, apply, inv, tx, rot, ROT_PI, toDisc, mdot, unitPt, toOrigin, dist, ORIGIN, matDiff, tidy } from './hyp.js';
+import { I3, mul, mulAll, apply, inv, tx, rot, ROT_PI, toDisc, mdot, unitPt, toOrigin, dist, ORIGIN, matDiff, tidy, reflect, det } from './hyp.js';
 import { hexagon, glue, exists } from './pants.js';
 
 export const TW_HALF = 0.5;
@@ -37,16 +41,18 @@ export const wrapTw = (t) => { let r = t - Math.round(t); if (r <= -0.5 + 1e-12)
 export const keyOf = (e) => (e.f !== undefined ? 'f' + e.f : 'c' + e.c + (e.s === 0 ? '-' : e.s === 1 ? '+' : ''));
 export const sameEnd = (a, b) => keyOf(a) === keyOf(b);
 
-/** Minus the Euler characteristic: cone points and handles. Positive: the surface is hyperbolic. */
-const deficit = (orders, H = 0) => orders.reduce((s, p) => s + 1 - 1 / p, 0) + 2 * H - 2;
-export const isHyperbolic = (orders, H = 0) => orders.length + 2 * H >= 3 && deficit(orders, H) > 1e-12;
-export const areaOf = (orders, H = 0) => 2 * Math.PI * deficit(orders, H);
+/** Minus the Euler characteristic: cone points, handles and mirrors. Positive: the surface is hyperbolic. */
+const deficit = (orders, H = 0, B = 0) => orders.reduce((s, p) => s + 1 - 1 / p, 0) + 2 * H + B - 2;
+export const isHyperbolic = (orders, H = 0, B = 0) => orders.length + 2 * H + B >= 3 && deficit(orders, H, B) > 1e-12;
+export const areaOf = (orders, H = 0, B = 0) => 2 * Math.PI * deficit(orders, H, B);
 /**
  * The lengths a surface with handles opens with: its waists, and its hidden cuts. Thin handles in roomy pieces:
  * with every cut as long as the cuff of a regular pair of pants (2.63) the cut round one end of each of two handles
  * would be 8 to 11 long; with these it is 5 to 9, and can be made.
  */
 export const WAIST0 = 2.0, HIDDEN0 = 3.6;
+/** The length a mirror opens with. */
+export const MIRROR0 = 2.4;
 
 /** The inradius and the corners' directions of the polygon with angles pi / p_i that has an inscribed circle. */
 export function tangential(orders) {
@@ -63,22 +69,27 @@ export function tangential(orders) {
   return { r, phi, theta, touch, gap };
 }
 
-export function defaultState(orders, H = 0) {
+export function defaultState(orders, H = 0, B = 0) {
   const n = orders.length;
-  if (!isHyperbolic(orders, H)) throw new Error('defaultState: not a hyperbolic surface');
-  const st = { orders: orders.slice(), H, pants: [], cuts: {}, root: 0, view: I3.slice(), nextCut: 1, born: 0 };
-  if (H > 0) {
-    // every handle is cut open along its waist (cuts 1 .. H, there from the start); what is left is a sphere whose
-    // features are the cone points and the two ends of each handle. The hidden cuts: one round each handle's two
-    // ends, then those and the cone points in a row.
+  if (!isHyperbolic(orders, H, B)) throw new Error('defaultState: not a hyperbolic surface');
+  const st = { orders: orders.slice(), H, B, pants: [], cuts: {}, root: 0, view: I3.slice(), nextCut: 1, born: 0 };
+  if (H > 0 || B > 0) {
+    // every handle is cut open along its waist (cuts 1 .. H) and every mirror is a cut with one side (H + 1 .. H + B),
+    // all there from the start; what is left is a sphere whose features are the cone points, the two ends of each
+    // handle and the mirrors. The hidden cuts: one round each handle's two ends, then those, the cone points and the
+    // mirrors in a row.
     for (let k = 0; k < H; k++) st.cuts[k + 1] = { len: WAIST0, tw: 0, vis: k + 1, o: k };
-    st.nextCut = H + 1; st.born = H;
+    for (let k = 0; k < B; k++) st.cuts[H + k + 1] = { len: MIRROR0, tw: 0, vis: H + k + 1, mir: k };
+    st.nextCut = H + B + 1; st.born = H + B;
     const hidden = () => { const id = st.nextCut++; st.cuts[id] = { len: HIDDEN0, tw: 0, vis: 0 }; return id; };
     const ends = (k) => [{ c: k + 1, s: 0 }, { c: k + 1, s: 1 }];
-    if (H + n >= 3) {
+    const plain = [];                                              // the features that are one end each
+    for (let f = 0; f < n; f++) plain.push({ f });
+    for (let k = 0; k < B; k++) plain.push({ c: H + k + 1 });
+    if (H + plain.length >= 3) {
       const units = [];
       for (let k = 0; k < H; k++) { const c = hidden(); st.pants.push([...ends(k), { c }]); units.push({ c }); }
-      for (let f = 0; f < n; f++) units.push({ f });
+      units.push(...plain);
       const M = units.length;
       if (M === 3) st.pants.push(units);
       else {
@@ -88,7 +99,7 @@ export function defaultState(orders, H = 0) {
         st.pants.push([{ c }, units[M - 2], units[M - 1]]);
       }
     } else if (H === 2) { const c = hidden(); st.pants.push([...ends(0), { c }], [{ c }, ...ends(1)]); }
-    else st.pants.push([...ends(0), { f: 0 }]);
+    else st.pants.push([...ends(0), plain[0]]);
     centreView(st);
     return st;
   }
@@ -116,9 +127,10 @@ export function centreView(st) {
   return st;
 }
 
-export const cloneState = (st) => ({ orders: st.orders.slice(), H: st.H || 0, pants: st.pants.map((p) => p.map((e) => ({ ...e }))), cuts: Object.fromEntries(Object.entries(st.cuts).map(([k, v]) => [k, { ...v }])), root: st.root, view: st.view.slice(), nextCut: st.nextCut, born: st.born });
-/** Is the cut c a handle's waist? */
+export const cloneState = (st) => ({ orders: st.orders.slice(), H: st.H || 0, B: st.B || 0, pants: st.pants.map((p) => p.map((e) => ({ ...e }))), cuts: Object.fromEntries(Object.entries(st.cuts).map(([k, v]) => [k, { ...v }])), root: st.root, view: st.view.slice(), nextCut: st.nextCut, born: st.born });
+/** Is the cut c a handle's waist? A mirror? Either is there for good. */
 export const isWaist = (st, c) => !!st.cuts[c] && st.cuts[c].o !== undefined;
+export const isMirror = (st, c) => !!st.cuts[c] && st.cuts[c].mir !== undefined;
 
 // ---------------------------------------------------------------------------------------------------------------
 export const endSpec = (st, e) => (e.f !== undefined ? { cone: st.orders[e.f] } : { cuff: st.cuts[e.c].len });
@@ -137,17 +149,18 @@ export function incidence(st) {
 export function checkState(st) {
   const { sides, home } = incidence(st);
   for (let f = 0; f < st.orders.length; f++) if (!home[f]) return `cone point ${f} is on no pair of pants`;
-  for (const c of Object.keys(st.cuts)) if (!sides[c] || sides[c].length !== 2 || !sides[c][0] || !sides[c][1]) return `cut ${c} has ${sides[c] ? sides[c].filter(Boolean).length : 0} sides`;
+  for (const c of Object.keys(st.cuts)) { const want = isMirror(st, c) ? 1 : 2; if (!sides[c] || sides[c].length !== want || sides[c].some((x) => !x)) return `cut ${c} has ${sides[c] ? sides[c].filter(Boolean).length : 0} sides`; }
   for (const c of Object.keys(sides)) if (!st.cuts[c]) return `an end names the unknown cut ${c}`;
   for (const p of st.pants) for (const e of p) if (e.c !== undefined && (e.s !== undefined) !== isWaist(st, e.c)) return `the cut ${e.c} is ${isWaist(st, e.c) ? 'a waist: its ends have sides' : 'no waist: its ends have no sides'}`;
-  const H = st.H || 0;
+  const H = st.H || 0, B = st.B || 0;
   if (Object.values(st.cuts).filter((c) => c.o !== undefined).length !== H) return `${H} handles, but not ${H} waists`;
-  if (st.pants.length !== Math.max(1, st.orders.length + 2 * H - 2)) return `${st.pants.length} pairs of pants for ${st.orders.length} cone points and ${H} handles`;
+  if (Object.values(st.cuts).filter((c) => c.mir !== undefined).length !== B) return `${B} mirrors, but not ${B} cuts that are mirrors`;
+  if (st.pants.length !== Math.max(1, st.orders.length + 2 * H + B - 2)) return `${st.pants.length} pairs of pants for ${st.orders.length} cone points, ${H} handles and ${B} mirrors`;
   for (const p of st.pants) if (!exists(p.map((e) => endSpec(st, e)))) return 'a pair of pants that does not exist';
   // connected
   const seen = new Set([0]), todo = [0];
   while (todo.length) { const y = todo.pop(); for (const e of st.pants[y]) if (e.c !== undefined) for (const s of sides[e.c]) if (!seen.has(s.y)) { seen.add(s.y); todo.push(s.y); } }
-  if (seen.size !== st.pants.length) return 'the tree is not connected';
+  if (seen.size !== st.pants.length) return 'the pairs of pants do not hang together';
   return null;
 }
 
@@ -167,6 +180,8 @@ export function geometry(st) {
     for (let i = 0; i < 3; i++) {
       const e = st.pants[y][i];
       if (e.c === undefined) continue;
+      // a mirror: across it lies this very hexagon, reflected in the cuff
+      if (st.cuts[e.c].mir !== undefined) { const Rf = reflect(H.end[i].n); nb[y][0].push({ M: Rf, y, par: 0, via: { mirror: e.c } }); nb[y][1].push({ M: Rf, y, par: 1, via: { mirror: e.c } }); continue; }
       const cut = st.cuts[e.c], L = cut.len, o = sides[e.c][0].y === y && sides[e.c][0].i === i ? sides[e.c][1] : sides[e.c][0];
       // Everything is written in the cuff's own coordinate (K_i: 0 at this hexagon's in-foot, running along its side):
       // this hexagon's side is [0, L/2], its mirror image's [-L/2, 0]; the hexagons across the cuff have their in-feet at
@@ -192,7 +207,7 @@ export function geometry(st) {
     const y = todo.shift();
     for (let i = 0; i < 3; i++) {
       const e = st.pants[y][i];
-      if (e.c === undefined) continue;
+      if (e.c === undefined || st.cuts[e.c].mir !== undefined) continue;
       const o = sides[e.c][0].y === y && sides[e.c][0].i === i ? sides[e.c][1] : sides[e.c][0];
       if (M[o.y]) continue;
       M[o.y] = mul(M[y], glueOf[y + ':' + i]);
@@ -239,7 +254,7 @@ export function tilesWithin(geo, zmax, { from = null, cross = null, max = 60000 
     const t = out[q], list = geo.nb[t.y][t.par];
     for (let k = 0; k < list.length; k++) {
       const r = list[k];
-      if (cross && r.via.cut !== undefined && !cross(r.via.cut)) continue;
+      if (cross && (r.via.mirror !== undefined ? !cross(r.via.mirror) : r.via.cut !== undefined && !cross(r.via.cut))) continue;
       const Mn = mul(t.M, r.M), c0 = geo.hex[r.y].centre;
       const cz = Mn[6] * c0[0] + Mn[7] * c0[1] + Mn[8] * c0[2];
       if (cz > zmax) continue;
@@ -272,7 +287,7 @@ export function locate(geo, x, from = null, max = 4000, accept = null, tol = 1e-
       if (inside && (!accept || accept(t))) return t;
     }
     for (const r of geo.nb[t.y][t.par]) {
-      if (cross && r.via.cut !== undefined && !cross(r.via.cut)) continue;
+      if (cross && (r.via.mirror !== undefined ? !cross(r.via.mirror) : r.via.cut !== undefined && !cross(r.via.cut))) continue;
       const Mn = mul(t.M, r.M);
       if (seen.add(r.y, r.par, apply(Mn, geo.hex[r.y].centre))) push({ y: r.y, par: r.par, M: Mn });
     }
@@ -283,7 +298,8 @@ export function locate(geo, x, from = null, max = 4000, accept = null, tol = 1e-
 /** Stand the tree on the tile that holds the picture's centre, so that numbers stay small. The pattern does not change. */
 export function reroot(st, geo = null) {
   geo = geo || geometry(st);
-  const t = locate(geo, ORIGIN);
+  // (with a mirror the plane holds mirror images of every tile: stand on one that is none, so that the view stays a motion)
+  const t = locate(geo, ORIGIN, null, 4000, (q) => (det(q.M) > 0) === (q.par === 0)) || (st.B ? null : locate(geo, ORIGIN));
   if (!t) return st;
   // (tidy: a motion reached by a long walk back from far away is no longer exactly a motion; make it one again)
   if (t.par === 0) { st.root = t.y; st.view = tidy(t.M); }
@@ -295,7 +311,7 @@ export function reroot(st, geo = null) {
 // moving a coordinate
 
 /** Set a cut's twist. The side of the cut that holds the picture's centre stays where it is. */
-export function setTwist(st, c, tw) { st.cuts[c].tw = Math.max(-TW_HALF, Math.min(TW_HALF, tw)); return st; }
+export function setTwist(st, c, tw) { if (!isMirror(st, c)) st.cuts[c].tw = Math.max(-TW_HALF, Math.min(TW_HALF, tw)); return st; }
 
 /** Set a cut's length. If the standing pair of pants has that cut, the cut's line stays where it is. */
 export function setLength(st, c, len) {
@@ -348,13 +364,14 @@ export function pieces(st) {
  */
 export function partKeys(st, c) {
   if (isWaist(st, c)) return [['c' + c + '-'], ['c' + c + '+']];
+  if (isMirror(st, c)) return [['c' + c], []];
   const { sides } = incidence(st);
   const walk = (y0) => {
     const seen = new Set([y0]), todo = [y0], out = [];
     while (todo.length) {
       const y = todo.pop();
       for (const e of st.pants[y]) {
-        if (e.f !== undefined || e.s !== undefined) out.push(keyOf(e));
+        if (e.f !== undefined || e.s !== undefined || isMirror(st, e.c)) out.push(keyOf(e));
         else if (String(e.c) !== String(c)) for (const s of sides[e.c]) if (!seen.has(s.y)) { seen.add(s.y); todo.push(s.y); }
       }
     }

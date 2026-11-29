@@ -120,6 +120,15 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       if (r < 0.9) continue;
       ctx.beginPath(); ctx.arc(X(c.p), Y(c.p), big ? r * 0.8 : r, 0, TAU); ctx.fillStyle = ink; ctx.fill();
     }
+    // ---- the mirrors: lines of the pattern itself (it is reflected in them), drawn thin whatever is ticked
+    if (o.kind === 'H') for (const l of sc.lines) {
+      if (!l.mirror) continue;
+      const n = l.n, p0 = unitPt([n[2] * n[0], n[2] * n[1], 1 + n[2] * n[2]]), v = mcross(n, p0), tmax = Math.acosh(Math.max(1.0001, (Rpx / 1.5) / p0[2]));
+      ctx.beginPath();
+      for (let i = 0; i <= 40; i++) { const t = (-1 + (2 * i) / 40) * tmax, p = [p0[0] * Math.cosh(t) + v[0] * Math.sinh(t), p0[1] * Math.cosh(t) + v[1] * Math.sinh(t), p0[2] * Math.cosh(t) + v[2] * Math.sinh(t)]; if (i) ctx.lineTo(X(p), Y(p)); else ctx.moveTo(X(p), Y(p)); }
+      if (selK.has(l.c)) { ctx.lineWidth = 6; ctx.strokeStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)'; ctx.stroke(); }
+      ctx.lineWidth = 1.3; ctx.strokeStyle = o.mirrorInk || (dark ? 'rgba(210,222,232,0.8)' : 'rgba(70,84,104,0.75)'); ctx.stroke();
+    }
     // ---- belts: every cut that has been made, along its geodesic
     if (o.belts) {
       const BELT = 0.022;
@@ -145,6 +154,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         return path;
       };
       for (const l of sc.lines) {
+        if (l.mirror) continue;
         const on = selK.has(l.c);
         if (on) { const h = band(l, BELT * 3.2); if (h) { ctx.fillStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)'; ctx.fill(h); } }
         const b = band(l, BELT);

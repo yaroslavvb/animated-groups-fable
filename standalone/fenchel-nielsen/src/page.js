@@ -44,7 +44,7 @@ const print = { chain: false, theta: [], size: [], polys: [] };
 
 const viewOf = () => ({ orders: m.st.orders, pieces: piecesOf(m), cuts: cutsOf(m) });
 const cutNo = (id) => { const i = cutsOf(m).findIndex((c) => c.id === id); return i < 0 ? '' : String(i + 1); };
-const isFeat = (e) => e.f !== undefined || e.s !== undefined;
+const isFeat = (e) => featAt.has(keyOf(e));
 const label = (e) => (isFeat(e) ? featAt.get(keyOf(e)).name : 'cut ' + cutNo(e.c));
 /** The pieces on the two sides of an ordinary cut, and from a piece the one across a cut (a handle's waist leads nowhere: its ends are features). */
 const across = (ps, i, e) => (e.s !== undefined ? -1 : ps.findIndex((q, k) => k !== i && q.ends.some((x) => x.c === e.c && x.s === undefined)));
@@ -55,7 +55,7 @@ const across = (ps, i, e) => (e.s !== undefined ? -1 : ps.findIndex((q, k) => k 
  */
 function carvedSide(id) {
   const c = cutsOf(m).find((q) => q.id === id);
-  if (c && c.o !== undefined) return c.sides.flat().map((k) => featAt.get(k).i);
+  if (c && (c.o !== undefined || c.mir !== undefined)) return c.sides.flat().map((k) => featAt.get(k).i);
   const ps = piecesOf(m), ab = ps.map((p, i) => i).filter((i) => ps[i].ends.some((e) => e.c === id && e.s === undefined));
   if (ab.length !== 2) return [];
   // the features on a piece's side of the cut: over every piece reached from it without crossing the cut
@@ -117,7 +117,7 @@ const disc = createDisc($('c2'), {
 });
 function hush() { $('hint3').dataset.off = '1'; }
 /** The feature under a point of the pattern, as the engine names it (the pattern's own list numbers every feature: cone points, then the ends of handles). */
-const hitAt = (p, unit) => { const h = sc ? pick(m, $('belts').checked ? sc : { ...sc, lines: [] }, p, Math.min(1.3, Math.max(0.42, 15 * unit)), Math.max(0.1, 7 * unit)) : null; return h && h.f !== undefined ? feats[h.f].end : h; };
+const hitAt = (p, unit) => { const h = sc ? pick(m, $('belts').checked ? sc : { ...sc, lines: sc.lines.filter((l) => l.mirror) }, p, Math.min(1.3, Math.max(0.42, 15 * unit)), Math.max(0.1, 7 * unit)) : null; return h && h.f !== undefined ? feats[h.f].end : h; };
 $('c2').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch') return; const r = ev.currentTarget.getBoundingClientRect(), at = disc.toPoint(ev.clientX - r.left, ev.clientY - r.top); ev.currentTarget.style.cursor = at && hitAt(at.p, disc.unitAt(at.p)) ? 'pointer' : ''; });
 
 function movePattern(from, to) {
@@ -173,7 +173,7 @@ function draw2() {
   const cones = new Set(sel.filter(isFeat).map((e) => featAt.get(keyOf(e)).i)), cuts = new Set(sel.filter((e) => !isFeat(e)).map((e) => e.c));
   for (const c of cuts) for (const f of carvedSide(c)) cones.add(f);
   // (with the chainmail the cone points have collars; an end of a handle keeps its comma in either print)
-  const polys = print.chain ? print.polys.map((pp, i) => (feats[i].kind === 'port' ? pp : null)) : print.polys;
+  const polys = print.chain ? print.polys.map((pp, i) => (feats[i].kind === 'cone' ? null : pp)) : print.polys;
   disc.draw({ kind: m.kind, scene: sc, collar: print.chain ? collar : [], commas: { polys, frames, size: print.size }, colors: feats.map((x) => x.color), sel: { cones, cuts }, mark: active !== null ? new Set(carvedSide(active)) : null, preview: sel.length === 2 ? pv : null, names: feats.map((x) => x.name), dark: !!(mq && mq.matches), belts: $('belts').checked });
   times.paint = performance.now() - t2;
 }
@@ -209,7 +209,7 @@ function choose(item) {
 function say(text = null, tone = '') {
   const sub = $('sub3'), cutBtn = $('cut');
   // (a handle's waist is there from the start and is not counted: the cuts to make are those between the features)
-  const total = Math.max(0, feats.length - 3), made = cutsOf(m).filter((c) => c.o === undefined).length, H = m.st.H || 0;
+  const total = Math.max(0, feats.length - 3), made = cutsOf(m).filter((c) => c.o === undefined && c.mir === undefined).length, H = m.st.H || 0, B = m.st.B || 0;
   const ready = !!(sel.length === 2 && pv && pv.ok);
   // when a cut becomes possible the button flashes (and stays ringed while it is)
   if (ready && cutBtn.disabled) { cutBtn.classList.remove('flash'); void cutBtn.offsetWidth; cutBtn.classList.add('flash'); } else if (!ready) cutBtn.classList.remove('flash');
@@ -222,8 +222,9 @@ function say(text = null, tone = '') {
   if (text !== null) { st.innerHTML = text; st.dataset.tone = tone; }
   else if (!st.innerHTML || st.dataset.auto === '1') {
     st.dataset.tone = '';
-    const what = H ? `${H > 1 ? H + ' handles' : 'A handle'}${m.st.orders.length ? ' and ' + m.st.orders.length + ' cone point' + (m.st.orders.length > 1 ? 's' : '') : ''}: ${feats.length} features, each handle open at its waist` : `A sphere with ${m.st.orders.length} cone points`;
-    st.innerHTML = total === 0 ? (H ? 'A handle and one more feature make a single pair of pants: the handle\'s own Length and Twist are all its shape.' : 'Three cone points make a single pair of pants: it is rigid, and there is nothing to cut.')
+    const n = m.st.orders.length, list = [H ? (H > 1 ? H + ' handles' : 'a handle') : '', n ? n + ' cone point' + (n > 1 ? 's' : '') : '', B ? (B > 1 ? B + ' mirrors' : 'a mirror') : ''].filter(Boolean).join(', ');
+    const what = H || B ? `${list[0].toUpperCase() + list.slice(1)}: ${feats.length} features${H ? ', each handle open at its waist' : ''}` : `A sphere with ${n} cone points`;
+    st.innerHTML = total === 0 ? (H || B ? 'Three features make a single pair of pants: the lengths below (and a handle\'s twist) are all its shape.' : 'Three cone points make a single pair of pants: it is rigid, and there is nothing to cut.')
       : made === 0 ? `${what}. It takes <b>${total}</b> cut${total > 1 ? 's' : ''}.`
         : made < total ? `<b>${made}</b> of ${total} cuts made.`
           : `Cut into pairs of pants: the ${cutsOf(m).length > 1 ? cutsOf(m).length + ' lengths and twists' : 'length and twist'} below are its Fenchel–Nielsen coordinates.`;
@@ -232,6 +233,7 @@ function say(text = null, tone = '') {
 }
 function partsHtml(c) {
   const side = (ks) => ks.map((k) => { const x = featAt.get(k); return `<span data-f="${x.i}" style="color:${x.color}">${x.name}</span>`; }).join('');
+  if (c.mir !== undefined) return side(c.sides[0]);
   const [a, b] = c.o !== undefined || c.sides[0].length <= c.sides[1].length ? c.sides : [c.sides[1], c.sides[0]];
   return side(a) + '<span class="bar">|</span>' + side(b);
 }
@@ -249,19 +251,20 @@ function buildCards() {
     card.className = 'card'; card.dataset.cut = String(c.id);
     const hi = Math.max(R.hi, Math.ceil(c.len * 10) / 10), lo = Math.min(R.lo, Math.floor(c.len * 10) / 10);
     // (a handle's waist: its two ends are the features; it is there for good, so no Join)
-    const waist = c.o !== undefined;
-    card.innerHTML = `<div class="card-head"><button class="card-pick" type="button" aria-pressed="false" title="${waist ? 'The handle\'s waist: choose its two ends' : 'Choose this cut as a feature'}"><span class="no">${i + 1}</span><span class="parts">${partsHtml(c)}</span>${waist ? '<span class="kind">handle</span>' : ''}</button>${waist ? '' : '<button class="btn-quiet join" type="button" title="Join the two pieces again">Join</button>'}</div>
-<div class="row"><label for="len${c.id}">Length</label><input id="len${c.id}" type="range" min="${lo}" max="${hi}" step="0.01" value="${c.len}"><output>${c.len.toFixed(2)}</output></div>
-<div class="row"><label for="tw${c.id}">Twist</label><input id="tw${c.id}" type="range" min="-0.5" max="0.5" step="0.001" value="${c.tw}"><output>${fmtTw(c.tw)}</output></div>`;
+    // (a mirror: a length and no twist; it too is there for good)
+    const waist = c.o !== undefined, mirror = c.mir !== undefined, fixed = waist || mirror;
+    card.innerHTML = `<div class="card-head"><button class="card-pick" type="button" aria-pressed="false" title="${waist ? 'The handle\'s waist: choose its two ends' : mirror ? 'Choose this mirror as a feature' : 'Choose this cut as a feature'}"><span class="no">${i + 1}</span><span class="parts">${partsHtml(c)}</span>${fixed ? `<span class="kind">${waist ? 'handle' : 'mirror'}</span>` : ''}</button>${fixed ? '' : '<button class="btn-quiet join" type="button" title="Join the two pieces again">Join</button>'}</div>
+<div class="row"><label for="len${c.id}">Length</label><input id="len${c.id}" type="range" min="${lo}" max="${hi}" step="0.01" value="${c.len}"><output>${c.len.toFixed(2)}</output></div>` + (mirror ? '' : `
+<div class="row"><label for="tw${c.id}">Twist</label><input id="tw${c.id}" type="range" min="-0.5" max="0.5" step="0.001" value="${c.tw}"><output>${fmtTw(c.tw)}</output></div>`);
     const [len, tw] = card.querySelectorAll('input'), [lenOut, twOut] = card.querySelectorAll('output');
     len.addEventListener('input', () => { slide(() => setLen(m, c.id, Number(len.value))); lenOut.textContent = Number(len.value).toFixed(2); });
-    tw.addEventListener('input', () => { slide(() => setTw(m, c.id, Number(tw.value))); twOut.textContent = fmtTw(Number(tw.value)); });
-    for (const el of [len, tw]) el.addEventListener('change', () => { settle(m); address(); });
+    if (tw) tw.addEventListener('input', () => { slide(() => setTw(m, c.id, Number(tw.value))); twOut.textContent = fmtTw(Number(tw.value)); });
+    for (const el of [len, tw]) if (el) el.addEventListener('change', () => { settle(m); address(); });
     card.querySelector('.card-pick').addEventListener('click', () => { if (waist) { choose(null); choose(promote({ c: c.id, s: 0 })); choose(promote({ c: c.id, s: 1 })); } else choose(promote({ c: c.id })); });
     const point = (on) => { const next = on ? c.id : (active === c.id ? null : active); if (next !== active) { active = next; dirty2 = dirty3 = true; request(); } };
     card.addEventListener('pointerenter', () => point(true)); card.addEventListener('pointerleave', () => point(false));
     card.addEventListener('focusin', () => point(true)); card.addEventListener('focusout', () => point(false));
-    if (!waist) card.querySelector('.join').addEventListener('click', () => joinNow(c.id));
+    if (!fixed) card.querySelector('.join').addEventListener('click', () => joinNow(c.id));
     box.appendChild(card);
   });
   buildFeats();
@@ -275,12 +278,12 @@ function buildFeats() {
     b.type = 'button'; b.className = 'feat'; b.dataset.key = x.key; b.textContent = x.name; b.style.color = x.color;
     // a feature of a piece that is a pair of pants already stands for the cut that carved it off
     if (open.length && !open.some((p) => p.ends.some((e) => keyOf(e) === x.key))) b.dataset.inside = '1';
-    b.title = b.dataset.inside ? 'Carved off already: a tap chooses its cut' : x.kind === 'cone' ? 'Cone point of order ' + x.order : 'One end of the handle' + ((m.st.H || 0) > 1 ? ' ' + (x.o + 1) : '');
+    b.title = b.dataset.inside ? 'Carved off already: a tap chooses its cut' : x.kind === 'cone' ? 'Cone point of order ' + x.order : x.kind === 'mirror' ? 'A mirror: the surface ends there, and the pattern is reflected in it' : 'One end of the handle' + ((m.st.H || 0) > 1 ? ' ' + (x.o + 1) : '');
     b.addEventListener('click', () => choose(promote(x.end)));
     box.appendChild(b);
   }
   cutsOf(m).forEach((c, i) => {
-    if (c.o !== undefined) return;                                        // (a waist is not a feature: its two ends are)
+    if (c.o !== undefined || c.mir !== undefined) return;                 // (a waist is not a feature: its two ends are; a mirror has its chip among the features)
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'feat'; b.dataset.key = 'c' + c.id; b.dataset.cut = '1';
     b.innerHTML = `<span class="no">${i + 1}</span>cut`;

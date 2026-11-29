@@ -59,7 +59,7 @@ https://spacesheep.dev/sessions/claude-code/e8fa2e26-ad93-5b95-88ff-41a0c219345e
 also support handles and mirrors (mirror with corner points is a crown)"*. That session built the
 [Orbifold editor](https://spacesheep.dev/@yaroslavvb/orbifold-editor) (gyroscope,
 `reports/2026-11/2026-11-26-orbifold-editor/`), where he had settled how a handle is taken: *"labeling features like
-o-, o+ for the handle points"*. **Handles are built** (below); mirrors and crowns are the next stage.
+o-, o+ for the handle points"*. **Handles and mirrors are built** (below); a mirror with corners (a crown) is not yet.
 
 ## What is built
 
@@ -74,14 +74,15 @@ o-, o+ for the handle points"*. **Handles are built** (below); mirrors and crown
 | if the cut point has been used up … grayed out like the other used features | a cut with a pair of pants on either side can be cut off with nothing any more: its chip is grayed exactly like the chips of carved cone points, and a tap on it chooses the cut round it, as a tap on those does. When nothing at all is left to cut, no chip is grayed (as before): each then simply chooses its feature |
 | creates extra controls | a card per cut: Length, Twist, Join |
 | support handles (o) | a handle is open from the start along its waist, the curve round its tube: the waist has its own card (Length, Twist, no Join) and its two sides, o⁻ and o⁺, are features with a chip, a colour and a comma in the pattern. On the surface the handle is a tube from port to port, open at its waist, whichever pieces its two ends come to stand on. `o33`, `oo`, `o2222` are chips; any signature of o's and digits with at most eight features can be typed (`o` alone is flat and refused) |
+| also support … mirrors | a mirror (∗, after the cone points: `333*`, `o*`, `23**`) is a closed curve the surface ends at: a cut with one side, there from the start, with a card that has a Length and nothing else, and a feature with a chip. The pattern is reflected in it (its lines are drawn thin; the copies beyond them are mirror images, of the other hand). On the surface it is a neck that ends in a pane of glass |
 | modify controls without getting everything off | the cuts not made yet are hidden coordinates, held still; every slider moves one number |
 | rotate the corners less | a Cut pinches the ball where the ends stand. Two that stand side by side: no cone point turns (it was 77 to 223 degrees). Two opposite, or with another between them: they lean about 20 degrees, the rest lean away, and the piece comes off; nothing is spread out again, and no piece is turned to show the twist (it was 208 to 289 degrees for two opposite corners of 3333; now 22 for the lean, and up to 40 more if the piece has to swing aside to stay in sight) |
 | a much simpler rendering (ie, commas) that is fast | the print the page opens with: round every copy of a cone point of order p a pinwheel of p commas in its colour, rigid, tied to the cone point (no cells to work out: 2 to 3 ms a frame) |
 | voronoi chainmail … without obvious cuts | tick `chainmail`: collars round every copy of every cone point, one colour and one tier per cone point. In either print cuts are not drawn (tick `cuts` for thin lines); pointing at a card marks the cone points on its carved side large |
 
-**Which surfaces.** Cone points of orders 2 to 9 and handles, hyperbolic, with at most eight features (a cone point is
-one, a handle two), and 2222 (flat). Chips for a few; any other typed in the gray field. Mirrors and crosscaps are
-refused with a pointer to Two features, two handles.
+**Which surfaces.** Cone points of orders 2 to 9, handles and mirrors, hyperbolic, with three to eight features (a cone
+point is one, a mirror one, a handle two), and 2222 (flat). Chips for a few; any other typed in the gray field. A
+mirror with corners and crosscaps are refused with a reason.
 
 ## How it works
 
@@ -117,6 +118,9 @@ refused with a pointer to Two features, two handles.
   not its tanh; (4) the points that must not move are listed by the distance to each tile, not to its middle
   (`landmarks`, `tilesTouching`), and on a surface of handles alone they are the feet of the common perpendiculars of
   neighbouring copies of the waists. A search for the next end stops at 6.5; what cannot be made exactly is refused.
+  A mirror (29 Nov) is a cut with `mir` set and ONE side: across it lies the same hexagon reflected in the cuff (one more
+  entry in the table of neighbours), so the tiling then holds mirror images of every tile; a tile's motion says
+  which (its determinant), and a print carried by it comes out reflected. No walk inside a piece crosses a mirror.
 - `flat.js` 2222: the pillowcase, area 2, one cut.
 - `pattern.js` the collars (Voronoi cell rims, pushed out by 1.08, held back to 0.84 from copies of the same cone
   point; sampled in directions counted from the nearest other cone point, so that a re-cut leaves them pixel for
@@ -158,11 +162,11 @@ refused with a pointer to Two features, two handles.
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 41 tests, about 10 s (8 of them on handles: test/handles.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 46 tests, about 12 s (8 on handles, 5 on mirrors: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>]   # 85 checks in headless Chrome (15 on o33 and oo): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>]   # 93 checks in headless Chrome (15 on o33 and oo, 8 on 333*): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -202,7 +206,10 @@ Deploy: commit and push `main` (Pages serves `docs/`); Spacesheep: copy `site/in
 
 ## Not built
 
-- Mirrors and crowns (his ask of 29 Nov: next); crosscaps; more than eight features.
+- A mirror with corners, his "crown" (`*2345`, `3*33`): a neck with a collar behind it, cut by arcs square to the
+  mirror (as on the Orbifold editor). The engine needs one more thing for it: an end that leads to the mirror image of
+  what lies across its twin. Not built.
+- Crosscaps; more than eight features; fewer than three (a disc with one cone point and a mirror has no curve to cut).
 - On a surface with handles the cuts are long. One longer than 12 is refused, and when a cut leaves a piece whose next
   hidden cut would be very long it is refused too ("make a shorter cut first"): the rest of a piece is still re-cut as
   a chain grown from the new cut, which is not the shortest way to cut it.

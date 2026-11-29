@@ -161,7 +161,7 @@ export function scene(model, R) {
         const key = e.c + ':' + Math.round(a * 2e5) + ':' + Math.round(b * 2e5) + ':' + Math.round(c * 2e5);
         if (seenL.has(key)) continue;
         seenL.set(key, 1);
-        lines.push({ c: e.c, n });
+        lines.push(st.cuts[e.c].mir !== undefined ? { c: e.c, n, mirror: true } : { c: e.c, n });
       }
     }
   }

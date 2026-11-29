@@ -71,5 +71,7 @@ length); a mirror with corners is a neck (length, twist) with a collar behind it
 
 **Handles: built** the same day (session `b28002b1`). The README has what and how; `test/handles.test.js`.
 
-**Mirrors and crowns: not built yet** when this was written; the plan is in the README's "Not built".
+**Mirrors: built** the same day (a mirror with no corners: `333*`, `o*`, `23**`); `test/mirrors.test.js`.
+
+**A mirror with corners (a crown): not built yet** when this was written; the README's "Not built" says what it needs.
 

@@ -10,12 +10,13 @@ test('signatures', () => {
   assert.deepEqual(parseSignature('3333').orders, [3, 3, 3, 3]);
   assert.deepEqual(parseSignature('2 2 2 2').orders, [2, 2, 2, 2]);
   // handles (his ask of 29 Nov 2026: "extend this visualizer to support handles (o)"): an o each, two features
-  assert.deepEqual(parseSignature('o33'), { orders: [3, 3], handles: 1 });
-  assert.deepEqual(parseSignature('oo'), { orders: [], handles: 2 });
-  assert.deepEqual(parseSignature('2o2 O'), { orders: [2, 2], handles: 2 });
+  assert.deepEqual(parseSignature('o33'), { orders: [3, 3], handles: 1, mirrors: [] });
+  assert.deepEqual(parseSignature('oo'), { orders: [], handles: 2, mirrors: [] });
+  assert.deepEqual(parseSignature('2o2 O'), { orders: [2, 2], handles: 2, mirrors: [] });
   assert.match(parseSignature('o').error, /flat/);
   assert.match(parseSignature('ooooo').error, /eight features/);
-  assert.match(parseSignature('3*3').error, /mirrors/);
+  assert.match(parseSignature('3*3').error, /crown/);
+  assert.match(parseSignature('33x').error, /crosscaps/);
   assert.ok(parseSignature('222').error);
   assert.ok(parseSignature('2223').orders);
   assert.ok(parseSignature('237').orders);

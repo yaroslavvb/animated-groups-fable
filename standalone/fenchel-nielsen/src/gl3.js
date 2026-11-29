@@ -86,6 +86,7 @@ void main() {
   // vT.x: 0 at the tip of a spike or the rim of a neck, 1 at the foot; vT.y: 0 a spike, 1 a neck
   float w = fwidth(vT.x) * 1.2;
   if (vT.y < 0.5) base = mix(base, vCol.rgb, smoothstep(0.36 + w, 0.24, vT.x) * vCol.a);
+  else if (vT.y > 2.5) { base = vCol.rgb; n = normalize(vN); if (dot(n, normalize(uEye - vWorld)) < 0.0) n = -n; }      // a pane of glass: its own colour, lit from whichever side it is seen
   else base = mix(base, vCol.rgb, smoothstep(0.17 + w, 0.17, vT.x) * (gl_FrontFacing ? 1.0 : 0.55) * vCol.a);
   o = vec4(shade(base, n, vWorld), 1.0);
 }`;
@@ -316,6 +317,9 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
         if (covered(e.tip, p.id)) continue;
         const c = deco.color ? deco.color(e.f) : [0, 0, 0];
         show(e.key, deco.name ? deco.name(e.f) : '', add(e.tip, scale(e.dir, 0.2 * radius * 0.16 + 0.13)), deco.selected && deco.selected.has(e.key) ? 'is-on' : '', `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`, facing < -0.25);
+      } else if (e.kind === 'mirror') {
+        const who = deco.port ? deco.port(e.key) : null, at = add(e.rimC, scale(e.dir, 0.2));
+        if (who && !covered(at, p.id)) { const c = who.color || [0, 0, 0]; show(e.key, who.name, at, deco.selected && deco.selected.has(e.key) ? 'is-on' : '', `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`, facing < -0.25); }
       } else if (e.kind !== 'port' && deco.cutNo && e.open > 0.6 && S.pose.byId && p.id === (deco.cutSide ? deco.cutSide(e.c) : p.id)) {
         // on the side of the rim that faces the eye (seen from the side, that is the middle of the gap)
         const toEye = norm([cam.eye[0] - e.rimC[0], cam.eye[1] - e.rimC[1], cam.eye[2] - e.rimC[2]]), al = dot(toEye, e.dir), off = [toEye[0] - e.dir[0] * al, toEye[1] - e.dir[1] * al, toEye[2] - e.dir[2] * al], ol = Math.hypot(off[0], off[1], off[2]);
@@ -373,9 +377,11 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
           const c = sel ? th.hi : th.ink;
           rings.set([c[0], c[1], c[2], sel ? 1 : 0], 4 * i); bands[i] = sel ? 0.06 : 0;
           // (one end of a handle: the same neck, with no rim of its own: its tube goes on from there)
-          const port = e.kind === 'port';
+          const port = e.kind === 'port', mirror = e.kind === 'mirror';
           revolve(p.c, e.dir, neckRings(p.R, e), [c[0], c[1], c[2], port ? 0 : Math.min(1, e.blend * 1.4)], 1, 48, true);
-          if (!port && e.open > 0.05) beads.push({ c: e.mark, r: 0.036 * e.open, col: sel ? th.hi : th.ink });
+          // (a mirror: the neck ends in a pane of glass, a little inside its rim)
+          if (mirror) { const g = th.glass || [0.8, 0.86, 0.92]; revolve(p.c, e.dir, [{ A: e.rimH - 0.012, B: e.rimR, nA: 1, nB: 0, t: 0.5 }, { A: e.rimH - 0.012, B: 1e-4, nA: 1, nB: 0, t: 0.5 }], [g[0], g[1], g[2], 1], 3, 40); }
+          if (!port && !mirror && e.open > 0.05) beads.push({ c: e.mark, r: 0.036 * e.open, col: sel ? th.hi : th.ink });
         }
       });
       gl.uniform3fv(ball.u.uC, p.c); gl.uniform1f(ball.u.uR, p.R);

@@ -26,6 +26,8 @@
 // pieces the two have come to stand on. A waist is no edge of the tree of pieces: with the waists open the surface
 // is a sphere with holes, and every other cut parts it.
 //
+// A MIRROR is an end where the surface stops: a neck that leads nowhere, its rim the mirror itself.
+//
 // Everything here is plain numbers; no drawing. A LAYOUT is the tree of pieces with what places it:
 //   { root, next, pieces: { id: { id, parent: cutId | null, R, ends: [end] } },
 //     cuts: { id: { id, a: pieceId (the near side), b: pieceId, roll, base, rho, sep, lens } } }
@@ -188,6 +190,7 @@ export function build(view) {
     for (const e of ends) {
       if (e.c === undefined || e.c === parentCut) continue;
       if (e.s !== undefined) { if (!L.cuts[e.c]) L.cuts[e.c] = { id: e.c, waist: true, a: -1, b: -1, roll: 0, base: 0, rho: rhoOf(cm[e.c] ? cm[e.c].len : 2), sep: 1, lens: null }; continue; }
+      if (cm[e.c] && cm[e.c].mir !== undefined) { L.cuts[e.c] = { id: e.c, mirror: true, a: -1, b: -1, roll: 0, base: 0, rho: rhoOf(cm[e.c].len), sep: 1, lens: null }; continue; }
       const other = view.pieces.findIndex((q, j) => j !== mi && q.ends.some((x) => x.c === e.c));
       if (other < 0) continue;
       L.cuts[e.c] = { id: e.c, a: id, b: -1, roll: 0, base: 0, rho: rhoOf(cm[e.c] ? cm[e.c].len : 2.6), sep: 1, lens: null };
@@ -553,6 +556,8 @@ export function pose(L, view) {
       const end = { key: e.key, c: e.c, dir, kind: 'neck', x, rimH, rimR, zb, thB: Math.acos(zb / R), blend, open: gap / GAP, rimC: V.add(c, V.scale(dir, rimH)), mark: V.add(V.add(c, V.scale(dir, rimH)), V.scale(bead, rimR)) };
       // one end of a handle: a port, from which its tube sets out (front: a direction across it, to start the tube's own frame from)
       if (e.s !== undefined) { end.kind = 'port'; end.s = e.s; end.front = bead; end.piece = id; ports.push(end); }
+      // a mirror: the surface ends there, at the rim (no gap: nothing lies across)
+      else if (cc.mirror) { end.kind = 'mirror'; end.rimH = x; end.rimC = V.add(c, V.scale(dir, x)); }
       rec.ends.push(end);
       // the piece across the cut, if this is the near side
       if (cc.a === id && L.pieces[cc.b]) {

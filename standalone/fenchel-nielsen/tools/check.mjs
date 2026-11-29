@@ -263,7 +263,34 @@ try {
   await page.fill('#custom-in', '236'); await page.waitForTimeout(200);
   ok((await state(page)).sig === '22233' && !(await page.evaluate(() => document.getElementById('custom-pop').hidden)), 'typing 236 is refused with a reason, and nothing changes');
   await page.fill('#custom-in', '3*3'); await page.waitForTimeout(200);
-  ok(/mirrors/.test(await page.textContent('#custom-pop')) && (await state(page)).sig === '22233', 'a mirror is refused with a reason (they are not cut here)');
+  ok(/crown/.test(await page.textContent('#custom-pop')) && (await state(page)).sig === '22233', 'a mirror with corners (a crown) is refused with a reason');
+  // ---- mirrors (the same ask: "also support handles and mirrors")
+  await page.fill('#custom-in', '333*'); await page.waitForTimeout(500);
+  st = await state(page);
+  ok(st.sig === '333*' && st.feats.join() === 'f0,f1,f2,c1' && st.cuts.length === 1 && st.cuts[0].mir === 0, 'typing 333* opens it: three cone points and a mirror, which is a feature');
+  ok((await page.locator('.feat').allTextContents()).join(' ') === 'P3 Q3 R3 ∗' && (await page.locator('.card input[type=range]').count()) === 1 && (await page.locator('.card .join').count()) === 0, 'the mirror has a chip and a card with a Length and nothing else');
+  ok(await page.evaluate(() => { const sc = window.fn.scene(); return sc.lines.filter((l) => l.mirror).length >= 2 && window.fn.stage.pose.pieces[0].ends.some((e) => e.kind === 'mirror'); }), 'its lines are in the pattern, and it is a neck that ends in glass on the surface');
+  await page.click('.chip[data-sig="333*"]'); await page.waitForTimeout(500);
+  for (let i = 0; i < 3; i++) { await snap(page, 'warm'); await page.waitForTimeout(60); }
+  await snap(page, 'm0');
+  {
+    // a tap on the mirror's rim on the surface chooses it
+    const at = await page.evaluate(() => { const S = window.fn.stage, r = S.canvas.getBoundingClientRect(), e = S.pose.pieces[0].ends.find((q) => q.kind === 'mirror'), q = S.project(e.rimC); return [r.left + q.x, r.top + q.y]; });
+    await page.mouse.click(at[0], at[1]);
+    ok((await state(page)).sel.join() === 'c1', 'a tap on the mirror\'s rim chooses the mirror');
+  }
+  await page.click('.feat[data-key="f0"]');
+  st = await state(page);
+  ok(st.sel.join() === 'c1,f0' && st.canCut, 'a mirror and a cone point can be cut off together');
+  await page.click('#cut'); await rest(page);
+  st = await state(page);
+  ok(st.cuts.length === 2 && st.pieces.length === 2 && st.cuts[1].sides.map((x) => x.join()).sort().join('|') === 'f0,c1|f1,f2', 'the cut parts P and the mirror from Q and R');
+  await page.evaluate(() => window.fn.choose(null)); await page.waitForTimeout(150);
+  await snap(page, 'm1');
+  ok((await diff(page, 'm0', 'm1')) < 0.002, 'and has not moved the pattern', `(${((await diff(page, 'm0', 'm1')) * 100).toFixed(3)} %)`);
+  await setRange(page, 0, 3.4); await page.waitForTimeout(250);
+  await snap(page, 'm2');
+  ok(Math.abs((await state(page)).cuts[0].len - 3.4) < 1e-9 && (await diff(page, 'm1', 'm2')) > 0.01, 'the mirror\'s Length changes the pattern');
   // ---- handles (his ask, Sun 29 Nov 2026: "Extend this visualizer to support handles (o)")
   await page.fill('#custom-in', 'o33'); await page.waitForTimeout(500);
   st = await state(page);

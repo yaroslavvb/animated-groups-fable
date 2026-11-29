@@ -52,11 +52,11 @@ export function sizesFor(model) {
   }
   const sizes = d.map((x) => Math.max(0.16, Math.min(0.66, 0.46 * (Number.isFinite(x) ? x : 1.2))));
   // (then one size for every end of a handle)
-  for (const x of featuresOf(model)) if (x.kind === 'port') sizes[x.i] = PORT_SIZE;
+  for (const x of featuresOf(model)) if (x.kind !== 'cone') sizes[x.i] = x.kind === 'port' ? PORT_SIZE : 0;
   return sizes;
 }
 /** The outlines of every feature's print: a pinwheel for a cone point, one comma for an end of a handle. */
-export const polysFor = (model, sizes) => featuresOf(model).map((x) => (x.kind === 'cone' ? commaPolys(x.order, sizes[x.i], model.kind) : commaPolys(1, sizes[x.i], 'H')));
+export const polysFor = (model, sizes) => featuresOf(model).map((x) => (x.kind === 'cone' ? commaPolys(x.order, sizes[x.i], model.kind) : x.kind === 'port' ? commaPolys(1, sizes[x.i], 'H') : null));   // (a mirror has no print of its own: the pattern is reflected in it)
 
 /** The cone point's own frame on its pair of pants: at the corner, heading along the hexagon's side that leaves it. */
 function cornerFrame(geo, f) {
@@ -71,7 +71,7 @@ function cornerFrame(geo, f) {
  */
 export function framesOf(model, theta) {
   if (model.kind === 'E') { const m = modelOf(model.st); return model.st.orders.map((_, f) => mul(move(m.pts[f][0], m.pts[f][1]), rot(theta[f] || 0))); }
-  return featuresOf(model).map((x) => (x.kind === 'cone' ? mul(cornerFrame(model.geo, x.end.f), rot(theta[x.i] || 0)) : mul(tx(theta[x.i] || 0), up(PORT_OFF))));
+  return featuresOf(model).map((x) => (x.kind === 'cone' ? mul(cornerFrame(model.geo, x.end.f), rot(theta[x.i] || 0)) : x.kind === 'port' ? mul(tx(theta[x.i] || 0), up(PORT_OFF)) : [1, 0, 0, 0, 1, 0, 0, 0, 1]));
 }
 
 /**

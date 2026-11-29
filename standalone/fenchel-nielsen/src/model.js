@@ -22,57 +22,63 @@ export const COLORS = ['#0072B2', '#D55E00', '#009E73', '#882E72', '#E69F00', '#
 export const CUT_INK = '#22222a';
 
 /**
- * Read a signature: handles (o) and the orders of the cone points (digits 2..9); spaces, commas and dots are skipped.
- * { orders, handles } or { error }.
+ * Read a signature: handles (o), the orders of the cone points (digits 2..9), then a * for each mirror; spaces, commas
+ * and dots are skipped. { orders, handles, mirrors: [[corner orders], ...] } or { error }.
  */
 export function parseSignature(text) {
-  const t = String(text || '').replace(/[\s,.·]/g, '');
+  const t = String(text || '').replace(/[\s,.·]/g, '').replace(/∗/g, '*');
   if (!t) return { error: '' };
-  if (/[*x×∗]/i.test(t)) return { error: 'mirrors and crosscaps are not cut on this page: they are on Two features, two handles' };
-  if (!/^[oO2-9]+$/.test(t)) return { error: 'type handles (o) and the orders of the cone points, each 2 to 9: 2345, o33, oo' };
-  const handles = (t.match(/o/gi) || []).length, orders = [...t.replace(/o/gi, '')].map(Number), feats = orders.length + 2 * handles;
-  if (handles === 1 && !orders.length) return { error: 'o alone is flat: a torus, with nothing to cut it into (it is on The twist of o)' };
-  if (feats < 3) return { error: 'three features at least (a cone point is one, a handle two)' };
-  if (feats > MAX_FEATURES) return { error: 'eight features at most on this page (a cone point is one, a handle two)' };
-  if (!handles && isFlat(orders)) return { orders, handles: 0 };
-  if (!isHyperbolic(orders, handles)) return { error: orders.join('') + ' is not hyperbolic (the cone points take up too little): add a cone point or raise an order' };
-  return { orders, handles };
+  if (/[x×]/i.test(t)) return { error: 'crosscaps are not cut on this page: they are on the Orbifold editor' };
+  if (!/^[oO2-9*]+$/.test(t)) return { error: 'type handles (o), the orders of the cone points (2 to 9) and mirrors (*): 2345, o33, 33*' };
+  const [head, ...tails] = t.split('*');
+  if (tails.some((x) => /o/i.test(x))) return { error: 'write the handles first: o33*, not 33*o' };
+  const handles = (head.match(/o/gi) || []).length, orders = [...head.replace(/o/gi, '')].map(Number), mirrors = tails.map((x) => [...x].map(Number));
+  if (mirrors.some((c) => c.length)) return { error: 'a mirror with corners (a crown) is not cut on this page yet: type the mirror alone, as in 33* or o*' };
+  const feats = orders.length + 2 * handles + mirrors.length;
+  if (handles === 1 && feats === 2) return { error: 'o alone is flat: a torus, with nothing to cut it into (it is on The twist of o)' };
+  if (feats < 3) return { error: 'three features at least (a cone point is one, a mirror one, a handle two)' };
+  if (feats > MAX_FEATURES) return { error: 'eight features at most on this page (a cone point is one, a mirror one, a handle two)' };
+  if (!handles && !mirrors.length && isFlat(orders)) return { orders, handles: 0, mirrors: [] };
+  if (!isHyperbolic(orders, handles, mirrors.length)) return { error: t + ' is not hyperbolic (its features take up too little): add a feature or raise an order' };
+  return { orders, handles, mirrors };
 }
 
-/** A model of a signature: makeModel([3, 3, 3, 3]) or makeModel({ orders: [3, 3], handles: 1 }). */
+/** A model of a signature: makeModel([3, 3, 3, 3]) or makeModel({ orders: [3, 3], handles: 1, mirrors: [[]] }). */
 export function makeModel(sig) {
-  const orders = Array.isArray(sig) ? sig : sig.orders, H = Array.isArray(sig) ? 0 : sig.handles || 0;
-  if (!H && isFlat(orders)) return { kind: 'E', st: defaultFlat() };
-  const st = defaultState(orders, H);
+  const orders = Array.isArray(sig) ? sig : sig.orders, H = Array.isArray(sig) ? 0 : sig.handles || 0, B = Array.isArray(sig) ? 0 : (sig.mirrors || []).length;
+  if (!H && !B && isFlat(orders)) return { kind: 'E', st: defaultFlat() };
+  const st = defaultState(orders, H, B);
   reroot(st);
   return { kind: 'H', st, geo: geometry(st) };
 }
 export const refresh = (m) => { if (m.kind === 'H') m.geo = geometry(m.st); return m; };
 export const ordersOf = (m) => m.st.orders;
-export const sigOf = (m) => ({ orders: m.st.orders.slice(), handles: m.st.H || 0 });
-export const sigText = (m) => 'o'.repeat(m.st.H || 0) + m.st.orders.join('');
+export const sigOf = (m) => ({ orders: m.st.orders.slice(), handles: m.st.H || 0, mirrors: Array.from({ length: m.st.B || 0 }, () => []) });
+export const sigText = (m) => 'o'.repeat(m.st.H || 0) + m.st.orders.join('') + '*'.repeat(m.st.B || 0);
 export const nameOf = (m, f) => LETTERS[f] + m.st.orders[f];
 const SUB = '₀₁₂₃₄₅₆₇₈₉';
 /**
- * The features, in the order of their colours: the cone points, then the two ends of each handle (o- and o+).
- * Each { i, key, end, kind: 'cone' | 'port', name, color } (end: what the engine calls it).
+ * The features, in the order of their colours: the cone points, the two ends of each handle (o- and o+), the mirrors.
+ * Each { i, key, end, kind: 'cone' | 'port' | 'mirror', name, color } (end: what the engine calls it).
  */
 export function featuresOf(m) {
   const out = m.st.orders.map((p, f) => ({ key: 'f' + f, end: { f }, kind: 'cone', order: p, name: LETTERS[f] + p }));
   if (m.kind === 'H') {
     const H = m.st.H || 0, waists = Object.entries(m.st.cuts).filter(([, c]) => c.o !== undefined).sort((a, b) => a[1].o - b[1].o);
     for (const [id, c] of waists) for (const s of [0, 1]) out.push({ key: 'c' + id + (s ? '+' : '-'), end: { c: Number(id), s }, kind: 'port', o: c.o, cut: Number(id), name: 'o' + (H > 1 ? SUB[c.o + 1] : '') + (s ? '⁺' : '⁻') });
+    const B = m.st.B || 0, mirrors = Object.entries(m.st.cuts).filter(([, c]) => c.mir !== undefined).sort((a, b) => a[1].mir - b[1].mir);
+    for (const [id, c] of mirrors) out.push({ key: 'c' + id, end: { c: Number(id) }, kind: 'mirror', mir: c.mir, cut: Number(id), name: '∗' + (B > 1 ? SUB[c.mir + 1] : '') });
   }
   out.forEach((x, i) => { x.i = i; x.color = COLORS[i % COLORS.length]; });
   return out;
 }
 
-/** Feature keys in the order of the features: the cone points by number, then the ends of handles, o- before o+. */
+/** Feature keys in the order of the features: the cone points by number, then the cuts that are features by number (waists come before mirrors), o- before o+. */
 const byFeature = (a, b) => (a[0] === b[0] ? (a[0] === 'f' ? Number(a.slice(1)) - Number(b.slice(1)) : parseInt(a.slice(1), 10) - parseInt(b.slice(1), 10) || (a.endsWith('-') ? -1 : 1)) : a[0] === 'f' ? -1 : 1);
 export function cutsOf(m) {
   if (m.kind === 'E') return m.st.vis ? [{ id: 1, len: m.st.len, tw: m.st.tw, born: m.st.vis, parts: [m.st.pair.slice().sort(), m.st.other.slice().sort()], sides: [m.st.pair.slice().sort().map((f) => 'f' + f), m.st.other.slice().sort().map((f) => 'f' + f)] }] : [];
   // (a handle's waist is among them from the start, with o = the handle's number; sides: the features on either side, by key)
-  return Object.entries(m.st.cuts).filter(([, c]) => c.vis).map(([id, c]) => ({ id: Number(id), len: c.len, tw: c.tw, born: c.vis, parts: partOf(m.st, id), sides: partKeys(m.st, id).map((side) => side.sort(byFeature)), ...(c.o !== undefined ? { o: c.o } : {}) })).sort((a, b) => a.born - b.born);
+  return Object.entries(m.st.cuts).filter(([, c]) => c.vis).map(([id, c]) => ({ id: Number(id), len: c.len, tw: c.tw, born: c.vis, parts: partOf(m.st, id), sides: partKeys(m.st, id).map((side) => side.sort(byFeature)), ...(c.o !== undefined ? { o: c.o } : {}), ...(c.mir !== undefined ? { mir: c.mir } : {}) })).sort((a, b) => a.born - b.born);
 }
 export const piecesOf = (m) => (m.kind === 'E' ? piecesFlat(m.st) : pieces(m.st).list.map((p) => ({ ends: p.ends })));
 export const canCutM = (m, x, y) => (m.kind === 'E' ? canCutFlat(m.st, x, y) : canCut(m.st, x, y));
@@ -134,7 +140,7 @@ export function encode(m) {
   // a cut is a letter, in the order of the cuts' numbers; the o+ end of a handle's waist is that letter as a capital
   const ids = Object.keys(m.st.cuts).map(Number).sort((a, b) => a - b), letter = new Map(ids.map((id, i) => [id, String.fromCharCode(97 + i)]));
   const p = m.st.pants.map((pp) => pp.map((e) => (e.f !== undefined ? String(e.f) : e.s === 1 ? letter.get(e.c).toUpperCase() : letter.get(e.c))).join('')).join('.');
-  const c = ids.map((id) => `${num(m.st.cuts[id].len)}_${num(m.st.cuts[id].tw)}_${m.st.cuts[id].vis | 0}` + (m.st.cuts[id].o !== undefined ? '_o' + m.st.cuts[id].o : '')).join(',');
+  const c = ids.map((id) => `${num(m.st.cuts[id].len)}_${num(m.st.cuts[id].tw)}_${m.st.cuts[id].vis | 0}` + (m.st.cuts[id].o !== undefined ? '_o' + m.st.cuts[id].o : m.st.cuts[id].mir !== undefined ? '_m' + m.st.cuts[id].mir : '')).join(',');
   return `k=${k}&p=${p}&c=${c}`;
 }
 /** A model from an address, or null if it does not describe one. */
@@ -155,12 +161,13 @@ export function decode(text) {
     }
     const p = q.get('p'), c = q.get('c');
     if (!p) return m;
-    const st = { orders: sig.orders, H: sig.handles, pants: [], cuts: {}, root: 0, view: [1, 0, 0, 0, 1, 0, 0, 0, 1], nextCut: 1, born: 0 };
+    const st = { orders: sig.orders, H: sig.handles, B: (sig.mirrors || []).length, pants: [], cuts: {}, root: 0, view: [1, 0, 0, 0, 1, 0, 0, 0, 1], nextCut: 1, born: 0 };
     const cs = c ? c.split(',') : [];
     cs.forEach((t, i) => {
       const [len, tw, vis, o] = t.split('_');
       st.cuts[i + 1] = { len: Math.max(LEN_MIN, Math.min(CUT_LEN_MAX + 1, Number(len))), tw: Math.max(-0.5, Math.min(0.5, Number(tw))), vis: Number(vis) | 0 };
       if (o && /^o\d$/.test(o)) { st.cuts[i + 1].o = Number(o.slice(1)); st.cuts[i + 1].vis = Math.max(1, st.cuts[i + 1].vis); }
+      if (o && /^m\d$/.test(o)) { st.cuts[i + 1].mir = Number(o.slice(1)); st.cuts[i + 1].tw = 0; st.cuts[i + 1].vis = Math.max(1, st.cuts[i + 1].vis); }
       st.born = Math.max(st.born, st.cuts[i + 1].vis);
     });
     st.nextCut = cs.length + 1;
