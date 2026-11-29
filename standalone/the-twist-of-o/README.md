@@ -104,7 +104,12 @@ not over it, as wide as the blue line is on the torus (his eighteenth ask, same 
 line to the pattern without overlapping with the blue line, and also have this extra purple line, the same width as
 the blue. Also, drop a visualization of the single black segment to the right of the comma."*). The purple band runs
 along the loop from where a cut going straight round would come back to where the amber cut does: its length is the
-twist. Wherever this file still speaks of the plumb line, read it as that straight-round line, not drawn.
+twist. Wherever this file still speaks of the plumb line, read it as that straight-round line, not drawn. His nineteenth
+ask: *"In the 2D wallpaper, the purple looks much thicker than blue, but on the donut, it looks the same thickness."*
+The blue line has a half on each side of the loop, and a flat tile shows one half at each of its two blue edges, so a
+one-sided purple band as wide as the whole blue line was twice the blue in the plane. Now the purple has two halves
+too, one on each side of the loop beside the blue (along the tile's top edge, and where that is glued to along its
+bottom edge): equal to the blue on the torus and in the plane alike.
 
 The flat tile is seen as the plane pane shows its outlined tile: from straight above, at the same scale and in the
 same place, at every twist (his fourteenth ask, same board: *"For the rightmost panel, I want to change the pattern

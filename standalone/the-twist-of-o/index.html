@@ -160,8 +160,10 @@
     pc.save(); path([O, A, C, B]); pc.closePath(); pc.clip();
     line(O, B, AMBER, 2 * DU); line(A, C, AMBER, 2 * DU);
     line(O, A, BLUE, 2 * DU); line(B, C, BLUE, 2 * DU);
-    // the twist: beside the blue line, as wide as it is on the torus (drawMarks)
-    { const dv = DU / HT; path([[1 - t, 1 - 3 * dv], [1, 1 - 3 * dv], [1, 1 - dv], [1 - t, 1 - dv]].map(([u, v]) => [u + t * v, HT * v])); pc.closePath(); pc.fillStyle = PURPLE; pc.fill(); }
+    // the twist: a band on each side of the loop, beside the blue line, each as wide as the blue line is on its side
+    // (drawMarks): along the top edge, and where that is glued to along the bottom edge
+    { const dv = DU / HT; pc.fillStyle = PURPLE;
+      for (const q of [[[1 - t, 1 - 2 * dv], [1, 1 - 2 * dv], [1, 1 - dv], [1 - t, 1 - dv]], [[0, dv], [t, dv], [t, 2 * dv], [0, 2 * dv]]]) { path(q.map(([u, v]) => [u + t * v, HT * v])); pc.closePath(); pc.fill(); } }
     pc.restore();
   }
 
@@ -189,8 +191,10 @@
     const du = DU, dv = du / HT;
     tc.fillStyle = AMBER; tc.fillRect(0, 0, du * TS, TS); tc.fillRect(TS - du * TS, 0, du * TS, TS);       // the tile's other edge: u = 0
     tc.fillStyle = BLUE; tc.fillRect(0, 0, TS, dv * TS); tc.fillRect(0, TS - dv * TS, TS, dv * TS);         // the loop: v = 0
-    // the twist, along the loop: beside the blue line, not over it, and as wide as the blue line is on the torus
-    tc.fillStyle = PURPLE; tc.fillRect((1 - t) * TS, TS - 3 * dv * TS, t * TS, 2 * dv * TS);
+    // The twist, along the loop: beside the blue line, not over it. Like the blue line it has a half on each side
+    // of the loop, each as wide as the blue's half, so the two are as wide as each other on the torus and on the
+    // flat tile alike. Across the loop the same place is u + t further on (the torus is glued straight).
+    tc.fillStyle = PURPLE; tc.fillRect((1 - t) * TS, TS - 2 * dv * TS, t * TS, dv * TS); tc.fillRect(0, dv * TS, t * TS, dv * TS);
   }
 
   // The surface at a stage of the journey. One point never moves: the lowest point of the ring a quarter of the way
