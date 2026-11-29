@@ -157,8 +157,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
   let wState = createWeaveState([2, 2, 2, 2]);
   let extendedTwist = false;
   let showOverlay = true;
-  let sweeping = false;
-  let sweepPhase = 0;
+  let activeAnim = null; // null | { id, kind, key, which, phase, continuousTw, curTw, safeLenRange }
 
   const opts = {
     layerOrder: [2, 1, 0],
@@ -209,7 +208,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
 
   let pendingRender = false;
   let rafRenderId = 0;
-  let sweepRafId = 0;
+  let animRafId = 0;
   let tiltAnimId = 0;
   let settleTimer = 0;
   let hashTimer = 0;
@@ -244,7 +243,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
   let pendingCardEdit = null;
   let traceState = null;
 
-  const isInteractive = () => !!(drag || coastRaf || wheelRaf || sliderActive || pinchActive || sweeping);
+  const isInteractive = () => !!(drag || coastRaf || wheelRaf || sliderActive || pinchActive || activeAnim);
 
   const recordFrameDt = (rawDt) => {
     if (rawDt >= 3 && rawDt <= 50) {
@@ -678,8 +677,50 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     return { resetAcc };
   }
 
-  // ---- Sidebar: Orbifold Orders ----
+  // ---- Reusable Play / Pause Button & Stepper SVG Helpers ----
   const SVG_NS = 'http://www.w3.org/2000/svg';
+  const playBtnEntries = [];
+  function makePlayBtn(playId, ariaName, onClick) {
+    const playSvg = document.createElementNS(SVG_NS, 'svg');
+    playSvg.setAttribute('viewBox', '0 0 12 12');
+    playSvg.setAttribute('class', 'pqw-ico-play');
+    playSvg.setAttribute('aria-hidden', 'true');
+    const tri = document.createElementNS(SVG_NS, 'polygon');
+    tri.setAttribute('points', '3,1.8 10,6 3,10.2');
+    playSvg.appendChild(tri);
+
+    const pauseSvg = document.createElementNS(SVG_NS, 'svg');
+    pauseSvg.setAttribute('viewBox', '0 0 12 12');
+    pauseSvg.setAttribute('class', 'pqw-ico-pause');
+    pauseSvg.setAttribute('aria-hidden', 'true');
+    const barL = document.createElementNS(SVG_NS, 'rect');
+    barL.setAttribute('x', '2.5');
+    barL.setAttribute('y', '2');
+    barL.setAttribute('width', '2.4');
+    barL.setAttribute('height', '8');
+    barL.setAttribute('rx', '0.6');
+    const barR = document.createElementNS(SVG_NS, 'rect');
+    barR.setAttribute('x', '7.1');
+    barR.setAttribute('y', '2');
+    barR.setAttribute('width', '2.4');
+    barR.setAttribute('height', '8');
+    barR.setAttribute('rx', '0.6');
+    pauseSvg.append(barL, barR);
+
+    const btn = el('button', {
+      class: 'pqw-play-btn',
+      type: 'button',
+      'aria-pressed': 'false',
+      dataset: { playId },
+      'aria-label': `Play ${ariaName} loop`,
+      title: `Play/pause ${ariaName} loop`,
+      onClick,
+    }, playSvg, pauseSvg);
+    playBtnEntries.push({ btn, playId, ariaName });
+    return btn;
+  }
+
+  // ---- Sidebar: Orbifold Orders ----
   const makeStepperMarkerSvg = (f) => {
     const svg = document.createElementNS(SVG_NS, 'svg');
     svg.setAttribute('viewBox', '0 0 12 12');
@@ -808,22 +849,27 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     const activeDot = el('span', { class: 'pqw-active-dot', title: 'Active partition' });
 
     const makeRow = (which) => {
+      const ariaName = `${key} ${which === 'L' ? 'Length' : 'Twist'}`;
+      const playId = `card:${key}:${which}`;
+      const playBtn = makePlayBtn(playId, ariaName, () => toggleSliderAnim(playId));
       const input = el('input', {
         type: 'range',
         step: '0.001',
         min: which === 'tw' ? '-0.5' : '0.65',
         max: which === 'tw' ? '0.5' : '1.65',
-        'aria-label': `${key} ${which === 'L' ? 'Length' : 'Twist'}`,
+        'aria-label': ariaName,
       });
       const out = el('output', { class: 'pqw-sval' }, '');
       const wrap = el('span', { class: which === 'tw' ? 'pqw-swrap pqw-swrap--twist' : 'pqw-swrap' }, input);
-      const row = el('label', { class: 'pqw-srow' },
+      const row = el('div', { class: 'pqw-srow' },
+        playBtn,
         el('span', { class: 'pqw-slabel' }, which === 'L' ? 'Length' : 'Twist'),
         wrap,
         out
       );
       const slotState = {
         which,
+        playBtn,
         input,
         wrap,
         out,
@@ -849,7 +895,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
         slotState.held = true;
         sliderActive = true;
         clearTimeout(sliderIdleTimer);
-        if (sweeping) setSweeping(false);
+        if (activeAnim) stopSliderAnim();
       });
       const release = () => {
         if (slotState.held) {
@@ -879,7 +925,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
         getRange: () => slotState.range,
         getValue: () => slotState.value,
         setValue: (val, syncAcc) => {
-          if (sweeping) setSweeping(false);
+          if (activeAnim) stopSliderAnim();
           queueCardVal(val, (appliedVal) => {
             if (syncAcc) syncAcc(appliedVal);
           });
@@ -887,6 +933,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
         step: 0.001,
         pixelsPerSpan: 320,
         onStart: () => {
+          if (activeAnim) stopSliderAnim();
           markSliderActive(true);
         },
         onIdle: () => {
@@ -948,8 +995,11 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
   );
 
   // ---- Sidebar: Weave Controls ----
+  const optSliderMap = new Map();
   const makeSliderCtrl = (key, label, min, max, step, fmt, invalidatesScene = false) => {
     const valOut = el('span', { class: 'pqw-ctrl-val' }, fmt(opts[key]));
+    const playId = `opt:${key}`;
+    const playBtn = makePlayBtn(playId, label, () => toggleSliderAnim(playId));
     const input = el('input', {
       class: 'pqw-slider',
       type: 'range',
@@ -961,12 +1011,11 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     });
     const row = el('div', { class: 'pqw-ctrl-row' },
       el('div', { class: 'pqw-ctrl-head' }, el('span', {}, label), valOut),
-      input
+      el('div', { class: 'pqw-ctrl-slider-row' }, playBtn, input)
     );
 
     let resetAccFn = () => {};
-    const applyVal = (v) => {
-      if (!Number.isFinite(v)) return;
+    const setOptVisual = (v) => {
       if (key === 'tiltDeg' && tiltAnimId) {
         cancelAnimationFrame(tiltAnimId);
         tiltAnimId = 0;
@@ -978,12 +1027,17 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
         reliefBtn.setAttribute('aria-pressed', !isTiltIgnored() && v > 0.5 ? 'true' : 'false');
       }
       if (invalidatesScene) invalidateSceneCache();
+    };
+    const applyVal = (v) => {
+      if (!Number.isFinite(v)) return;
+      setOptVisual(v);
       scheduleRender('slider');
     };
 
     input.addEventListener('pointerdown', () => {
       sliderActive = true;
       clearTimeout(sliderIdleTimer);
+      if (activeAnim) stopSliderAnim();
     });
     const endNative = () => {
       if (sliderActive) markSliderActive(false);
@@ -1005,10 +1059,14 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     const scrubber = attachSliderTrackpadWheel(row, input, {
       getRange: () => [min, max],
       getValue: () => opts[key],
-      setValue: (v) => applyVal(v),
+      setValue: (v) => {
+        if (activeAnim) stopSliderAnim();
+        applyVal(v);
+      },
       step,
       pixelsPerSpan: 280,
       onStart: () => {
+        if (activeAnim) stopSliderAnim();
         markSliderActive(true);
       },
       onIdle: () => {
@@ -1018,16 +1076,26 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     });
     resetAccFn = scrubber.resetAcc;
 
-    return {
+    const ctrlObj = {
+      key,
+      label,
+      min,
+      max,
+      fmt,
+      invalidatesScene,
       row,
       input,
       valOut,
+      playBtn,
+      setOptVisual,
       sync: (v) => {
         resetAccFn();
         input.value = String(v);
         valOut.textContent = fmt(v);
       },
     };
+    optSliderMap.set(key, ctrlObj);
+    return ctrlObj;
   };
 
   const makeToggleCtrl = (key, label, invalidatesScene = false) => {
@@ -1500,6 +1568,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     reliefBtn.setAttribute('aria-pressed', !tiltOff && opts.tiltDeg > 0.5 ? 'true' : 'false');
     reliefBtn.title = tiltOff ? '3D Relief tilt is only enabled on Euclidean (2222) for Voronoi Chainmail' : '';
     tiltCtrl.input.disabled = tiltOff;
+    tiltCtrl.playBtn.disabled = tiltOff;
     tiltCtrl.row.dataset.disabled = tiltOff ? 'true' : 'false';
     tiltCtrl.valOut.textContent = tiltOff ? '2222 only' : `${Math.round(opts.tiltDeg)}°`;
 
@@ -1518,10 +1587,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
 
     const lockM = useLockMarking(sol);
     const cards = getWeaveCards(wState, { lockMarking: lockM, extendedTwist: useExt });
-    const [safeLo, safeHi] = computeSafeTwistRange(wState, keyOf(st), {
-      lockMarking: lockM,
-      extendedTwist: useExt,
-    });
+    const [safeLo, safeHi] = getCachedSafeTwistRange(wState, keyOf(st), lockM, useExt);
 
     cards.forEach((card, idx) => {
       const slot = cardSlots[idx];
@@ -1826,6 +1892,252 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     scheduleRender('manual');
   }
 
+  // ---- Safe-Range Helpers & Unified Indefinite Slider Loop Controller ----
+  const safeTwistCache = new Map();
+  function getCachedSafeTwistRange(ws, key, lockM, useExt) {
+    const st = rawState(ws);
+    const cKey = `${st.k}|${st.perm.join('')}|${st.L.toFixed(5)}|${key}|${lockM}|${useExt}`;
+    const hit = safeTwistCache.get(cKey);
+    if (hit) {
+      safeTwistCache.delete(cKey);
+      safeTwistCache.set(cKey, hit);
+      return hit;
+    }
+    const res = computeSafeTwistRange(ws, key, { lockMarking: lockM, extendedTwist: useExt });
+    safeTwistCache.set(cKey, res);
+    if (safeTwistCache.size > 32) {
+      safeTwistCache.delete(safeTwistCache.keys().next().value);
+    }
+    return res;
+  }
+
+  function computeSafeLengthRange(ws, key, lockM, useExt, cardRange) {
+    const curL = rawState(ws).L;
+    const minL = cardRange ? cardRange[0] : Math.min(curL, 0.7);
+    const maxL = cardRange ? cardRange[1] : Math.max(curL, 5.5);
+    const isLSafe = (candL) => {
+      const res = applyWeaveInput(ws, key, { L: candL }, {
+        lockMarking: lockM,
+        periodicReanchor: !lockM,
+        extendedTwist: useExt,
+      });
+      return !!(res && !res.clamped && isWeaveStateSafe(res.wState, { lockMarking: lockM, extendedTwist: useExt }));
+    };
+
+    let safeHi = curL;
+    if (isLSafe(maxL)) {
+      safeHi = maxL;
+    } else {
+      let lo = curL, hi = maxL;
+      for (let it = 0; it < 12; it++) {
+        const mid = 0.5 * (lo + hi);
+        if (isLSafe(mid)) lo = mid;
+        else hi = mid;
+      }
+      safeHi = lo;
+    }
+
+    let safeLo = curL;
+    if (isLSafe(minL)) {
+      safeLo = minL;
+    } else {
+      let lo = minL, hi = curL;
+      for (let it = 0; it < 12; it++) {
+        const mid = 0.5 * (lo + hi);
+        if (isLSafe(mid)) hi = mid;
+        else lo = mid;
+      }
+      safeLo = hi;
+    }
+
+    const margin = Math.max(0, safeHi - safeLo) * 0.02;
+    return [safeLo + margin, safeHi - margin];
+  }
+
+  function syncPlayButtons() {
+    for (let i = 0; i < playBtnEntries.length; i++) {
+      const entry = playBtnEntries[i];
+      const on = !!(activeAnim && activeAnim.id === entry.playId);
+      entry.btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      entry.btn.setAttribute('aria-label', `${on ? 'Pause' : 'Play'} ${entry.ariaName} loop`);
+    }
+    const twOn = !!(activeAnim && activeAnim.kind === 'card' && activeAnim.which === 'tw');
+    sweepBtn.setAttribute('aria-pressed', twOn ? 'true' : 'false');
+    sweepBtn.textContent = twOn ? '⏸ Pause Sweep' : '▶ Sweep Twist';
+  }
+
+  function stopSliderAnim(settle = true) {
+    const hadAnim = !!activeAnim;
+    activeAnim = null;
+    if (animRafId) {
+      cancelAnimationFrame(animRafId);
+      animRafId = 0;
+    }
+    syncPlayButtons();
+    if (hadAnim && settle) {
+      scheduleSettle(0);
+      scheduleHash();
+    }
+  }
+
+  function startSliderAnim(id) {
+    if (!id) return;
+    let kind, key, which;
+    if (id.startsWith('card:')) {
+      const rest = id.slice(5);
+      const sep = rest.lastIndexOf(':');
+      if (sep <= 0) return;
+      kind = 'card';
+      key = rest.slice(0, sep);
+      which = rest.slice(sep + 1);
+      if (which !== 'tw' && which !== 'L') return;
+    } else if (id.startsWith('opt:')) {
+      kind = 'opt';
+      key = id.slice(4);
+      which = key;
+      const ctrl = optSliderMap.get(key);
+      if (!ctrl || ctrl.input.disabled || ctrl.row.hidden) return;
+    } else {
+      return;
+    }
+
+    if (animRafId) {
+      cancelAnimationFrame(animRafId);
+      animRafId = 0;
+    }
+    activeAnim = null;
+    pendingCardEdit = null;
+    clearTimeout(settleTimer);
+    settleTimer = 0;
+
+    if (kind === 'card') {
+      const sol = getSolution();
+      const useExt = extendedTwist && sol.supportsExtendedTwist;
+      const lockM = useLockMarking(sol);
+      if (keyOf(rawState(wState)) !== key) {
+        handleCardInputImmediate(key, {});
+      }
+      const cards = getWeaveCards(wState, { lockMarking: lockM, extendedTwist: useExt });
+      const act = cards.find((c) => c.active);
+      if (which === 'tw') {
+        const [sLo, sHi] = getCachedSafeTwistRange(wState, key, lockM, useExt);
+        const curTw = act ? act.tw : rawState(wState).tw;
+        const canWrap = !lockM && sLo <= -0.495 && sHi >= 0.495;
+        const lo0 = sLo * 0.96, hi0 = sHi * 0.96;
+        const mid0 = 0.5 * (lo0 + hi0), half0 = Math.max(0.01, 0.5 * (hi0 - lo0));
+        const phase = Math.asin(clamp((curTw - mid0) / half0, -1, 1));
+        activeAnim = { id, kind, key, which, phase, continuousTw: canWrap, curTw, safeLenRange: null };
+      } else {
+        const curL = act ? act.L : rawState(wState).L;
+        const cardRange = act ? act.lRange : [0.7, 5.5];
+        const [lLo, lHi] = computeSafeLengthRange(wState, key, lockM, useExt, cardRange);
+        if (lHi - lLo < 1e-4) {
+          syncPlayButtons();
+          return;
+        }
+        const mid0 = 0.5 * (lLo + lHi), half0 = Math.max(1e-4, 0.5 * (lHi - lLo));
+        const phase = Math.asin(clamp((curL - mid0) / half0, -1, 1));
+        activeAnim = { id, kind, key, which, phase, continuousTw: false, curTw: 0, safeLenRange: [lLo, lHi] };
+      }
+    } else {
+      const ctrl = optSliderMap.get(key);
+      const mid0 = 0.5 * (ctrl.min + ctrl.max);
+      const half0 = Math.max(1e-6, 0.5 * (ctrl.max - ctrl.min));
+      const phase = Math.asin(clamp((opts[key] - mid0) / half0, -1, 1));
+      activeAnim = { id, kind, key, which, phase, continuousTw: false, curTw: 0, safeLenRange: null };
+    }
+
+    syncPlayButtons();
+
+    let lastTs = 0;
+    const tick = (ts) => {
+      if (!activeAnim) return;
+      animRafId = requestAnimationFrame(tick);
+      if (document.hidden) { lastTs = ts; return; }
+      const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0.016;
+      lastTs = ts;
+
+      if (activeAnim.kind === 'card') {
+        const curSol = getSolution();
+        const curUseExt = extendedTwist && curSol.supportsExtendedTwist;
+        const curLockM = useLockMarking(curSol);
+        const curKey = keyOf(rawState(wState));
+        activeAnim.key = curKey;
+
+        let inputPatch;
+        if (activeAnim.which === 'tw') {
+          const [sLo, sHi] = getCachedSafeTwistRange(wState, curKey, curLockM, curUseExt);
+          const canWrap = !curLockM && sLo <= -0.495 && sHi >= 0.495;
+          let nextTw;
+          if (canWrap) {
+            if (!activeAnim.continuousTw) {
+              const cardsNow = getWeaveCards(wState, { lockMarking: curLockM, extendedTwist: curUseExt });
+              const actNow = cardsNow.find((c) => c.active);
+              activeAnim.curTw = actNow ? actNow.tw : rawState(wState).tw;
+              activeAnim.continuousTw = true;
+            }
+            activeAnim.curTw += dt * 0.16;
+            while (activeAnim.curTw > 0.5) activeAnim.curTw -= 1.0;
+            while (activeAnim.curTw < -0.5) activeAnim.curTw += 1.0;
+            nextTw = activeAnim.curTw;
+          } else {
+            const lo = sLo * 0.96, hi = sHi * 0.96;
+            const mid = 0.5 * (lo + hi), half = Math.max(0.01, 0.5 * (hi - lo));
+            if (activeAnim.continuousTw) {
+              activeAnim.phase = Math.asin(clamp((activeAnim.curTw - mid) / half, -1, 1));
+              activeAnim.continuousTw = false;
+            }
+            activeAnim.phase += dt * (curUseExt ? 0.95 : 1.25);
+            nextTw = clamp(mid + half * Math.sin(activeAnim.phase), lo, hi);
+            activeAnim.curTw = nextTw;
+          }
+          inputPatch = { tw: nextTw };
+        } else {
+          const [lLo, lHi] = activeAnim.safeLenRange;
+          const mid = 0.5 * (lLo + lHi), half = Math.max(1e-4, 0.5 * (lHi - lLo));
+          activeAnim.phase += dt * 0.9;
+          const nextL = clamp(mid + half * Math.sin(activeAnim.phase), lLo, lHi);
+          inputPatch = { L: nextL };
+        }
+
+        const res = applyWeaveInput(wState, curKey, inputPatch, {
+          lockMarking: curLockM,
+          periodicReanchor: usePeriodicReanchor(curSol),
+          extendedTwist: curUseExt,
+        });
+        const nextWs = res?.wState || (res?.state ? { ...wState, baseState: res.state, ...res.state } : wState);
+        if (res && res.changed && res.invQ) {
+          applyStillness(res.invQ, rawState(nextWs));
+        }
+        wState = nextWs;
+        invalidateSceneCache();
+        refreshUI(null);
+        performRender(true, 'sweep', ts);
+      } else {
+        const ctrl = optSliderMap.get(activeAnim.key);
+        if (!ctrl || ctrl.input.disabled || ctrl.row.hidden) {
+          stopSliderAnim();
+          return;
+        }
+        const mid = 0.5 * (ctrl.min + ctrl.max);
+        const half = Math.max(1e-6, 0.5 * (ctrl.max - ctrl.min));
+        activeAnim.phase += dt * 0.85;
+        const nextVal = clamp(mid + half * Math.sin(activeAnim.phase), ctrl.min, ctrl.max);
+        ctrl.setOptVisual(nextVal);
+        performRender(true, 'sweep', ts);
+      }
+    };
+    animRafId = requestAnimationFrame(tick);
+  }
+
+  function toggleSliderAnim(id) {
+    if (activeAnim && activeAnim.id === id) {
+      stopSliderAnim();
+    } else {
+      startSliderAnim(id);
+    }
+  }
+
   function selectSolution(nextId) {
     if (!SOLUTIONS.some((s) => s.id === nextId)) return;
     pendingCardEdit = null;
@@ -1848,6 +2160,25 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     invalidateAllCaches();
     lastDiagKey = '';
     refreshUI(null);
+    if (activeAnim) {
+      if (activeAnim.kind === 'opt') {
+        const ctrl = optSliderMap.get(activeAnim.key);
+        if (!ctrl || ctrl.row.hidden || ctrl.input.disabled) {
+          stopSliderAnim(false);
+        }
+      } else if (activeAnim.kind === 'card' && activeAnim.which === 'L') {
+        const act = getWeaveCards(wState, { lockMarking: lockM, extendedTwist: useExt }).find((c) => c.active);
+        const [lLo, lHi] = computeSafeLengthRange(wState, keyOf(rawState(wState)), lockM, useExt, act?.lRange);
+        if (lHi - lLo < 1e-4) {
+          stopSliderAnim(false);
+        } else {
+          activeAnim.safeLenRange = [lLo, lHi];
+          const mid = 0.5 * (lLo + lHi), half = Math.max(1e-4, 0.5 * (lHi - lLo));
+          activeAnim.phase = Math.asin(clamp(((act ? act.L : rawState(wState).L) - mid) / half, -1, 1));
+        }
+      }
+      syncPlayButtons();
+    }
     scheduleHash();
     scheduleRender('manual');
   }
@@ -1855,6 +2186,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
   function handleOrderStep(featIdx, delta) {
     pendingCardEdit = null;
     stopMotion(false);
+    if (activeAnim) stopSliderAnim(false);
     const oldKind = kindOf(rawState(wState));
     const next = stepWeaveOrders(wState, featIdx, delta);
     if (next === wState) return;
@@ -1874,6 +2206,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
   function handlePreset(sig) {
     pendingCardEdit = null;
     stopMotion(false);
+    if (activeAnim) stopSliderAnim(false);
     const oldKind = kindOf(rawState(wState));
     const orders = sig.split('').map(Number);
     const sol = getSolution();
@@ -1893,87 +2226,14 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     handleCardInputImmediate(key, {});
   }
 
-  // ---- Sweep Twist Animation ----
-  function setSweeping(active) {
-    const wasSweeping = sweeping;
-    sweeping = !!active;
-    sweepBtn.setAttribute('aria-pressed', sweeping ? 'true' : 'false');
-    sweepBtn.textContent = sweeping ? '⏸ Pause Sweep' : '▶ Sweep Twist';
-
-    if (sweepRafId) {
-      cancelAnimationFrame(sweepRafId);
-      sweepRafId = 0;
-    }
-    if (!sweeping) {
-      if (wasSweeping) {
-        scheduleSettle(0);
-        scheduleHash();
-      }
-      return;
-    }
-
-    stopMotion(false);
-    const sol = getSolution();
-    const useExt = extendedTwist && sol.supportsExtendedTwist;
-    const lockM = useLockMarking(sol);
-    const cards = getWeaveCards(wState, { lockMarking: lockM, extendedTwist: useExt });
-    const act = cards.find((c) => c.active);
-    const [initLo, initHi] = computeSafeTwistRange(wState, keyOf(rawState(wState)), {
-      lockMarking: lockM,
-      extendedTwist: useExt,
-    });
-    const lo0 = initLo * 0.96, hi0 = initHi * 0.96;
-    const mid0 = 0.5 * (lo0 + hi0), half0 = Math.max(0.01, 0.5 * (hi0 - lo0));
-    const initSin = clamp(((act ? act.tw : 0) - mid0) / half0, -1, 1);
-    sweepPhase = Math.asin(initSin);
-
-    let lastTs = 0;
-    const tick = (ts) => {
-      if (!sweeping) return;
-      sweepRafId = requestAnimationFrame(tick);
-      if (document.hidden) { lastTs = ts; return; }
-      const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0.016;
-      lastTs = ts;
-
-      const curSol = getSolution();
-      const curUseExt = extendedTwist && curSol.supportsExtendedTwist;
-      const curLockM = useLockMarking(curSol);
-      const [sLo, sHi] = computeSafeTwistRange(wState, keyOf(rawState(wState)), {
-        lockMarking: curLockM,
-        extendedTwist: curUseExt,
-      });
-      const lo = sLo * 0.96;
-      const hi = sHi * 0.96;
-      const mid = 0.5 * (lo + hi);
-      const half = Math.max(0.01, 0.5 * (hi - lo));
-
-      sweepPhase += dt * (curUseExt ? 0.95 : 1.25);
-      const nextTw = clamp(mid + half * Math.sin(sweepPhase), lo, hi);
-
-      const res = applyWeaveInput(wState, keyOf(rawState(wState)), { tw: nextTw }, {
-        lockMarking: curLockM,
-        periodicReanchor: usePeriodicReanchor(curSol),
-        extendedTwist: curUseExt,
-      });
-      const nextWs = res?.wState || (res?.state ? { ...wState, baseState: res.state, ...res.state } : wState);
-      if (res && res.changed && res.invQ) {
-        applyStillness(res.invQ, rawState(nextWs));
-      }
-      wState = nextWs;
-      invalidateSceneCache();
-      refreshUI(null);
-      performRender(true, 'sweep', ts);
-    };
-    sweepRafId = requestAnimationFrame(tick);
-  }
-
   function toggleSweep() {
-    setSweeping(!sweeping);
+    toggleSliderAnim(`card:${keyOf(rawState(wState))}:tw`);
   }
 
   // ---- Smooth 3D Relief Toggle ----
   function toggleRelief() {
     if (isTiltIgnored()) return;
+    if (activeAnim && activeAnim.id === 'opt:tiltDeg') stopSliderAnim(false);
     if (tiltAnimId) {
       cancelAnimationFrame(tiltAnimId);
       tiltAnimId = 0;
@@ -2540,11 +2800,13 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     selectSolution,
     getLastScene: () => lastScene,
     getCamera: () => ({ zoom: camera.zoom, V: camera.V.slice() }),
+    getActiveAnim: () => (activeAnim ? activeAnim.id : null),
     trace: traceApi,
     destroy: () => {
       if (ro) ro.disconnect();
       if (rafRenderId) cancelAnimationFrame(rafRenderId);
-      if (sweepRafId) cancelAnimationFrame(sweepRafId);
+      if (animRafId) cancelAnimationFrame(animRafId);
+      activeAnim = null;
       if (tiltAnimId) cancelAnimationFrame(tiltAnimId);
       if (coastRaf) cancelAnimationFrame(coastRaf);
       if (wheelRaf) cancelAnimationFrame(wheelRaf);

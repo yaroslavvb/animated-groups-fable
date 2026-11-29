@@ -1034,6 +1034,148 @@ async function verifyViewport(context, baseUrl, vp) {
       record('FAIL', where, 'anti-scroll-hijack', `expected page scroll > 50, got scrollY=${scrollAfterSidebarWheel}`);
     }
 
+    // 9f. Per-slider Play/Pause indefinite loop controls (#73 / #75)
+    await clickPreset(page, '3333');
+    await page.waitForTimeout(120);
+    await page.locator('button[aria-label="Decrease S order"]').click();
+    await page.waitForTimeout(160);
+    await clickSolution(page, SOLUTIONS[4]); // 3332 Voronoi Chainmail
+    await page.waitForTimeout(160);
+    await page.locator('button', { hasText: /Reset View/i }).first().click();
+    await page.waitForTimeout(140);
+
+    // 1) Verify 12 total play buttons, >= 9 visible on 3332 Voronoi, 0 nested inside <label>
+    const playDomInfo = await page.evaluate(() => {
+      const btns = [...document.querySelectorAll('.pqw-play-btn')];
+      const visibleCount = btns.filter((b) => b.offsetParent !== null).length;
+      const nestedInLabel = btns.filter((b) => !!b.closest('label')).length;
+      const tiltBtnDisabled3332 = !!document.querySelector('.pqw-play-btn[data-play-id="opt:tiltDeg"]')?.disabled;
+      return { count: btns.length, visibleCount, nestedInLabel, tiltBtnDisabled3332 };
+    });
+
+    // 2) Click inactive Partition 2 Twist play button -> activates Card 2, syncs Sweep button, animates Twist + canvas
+    const card2PlayInfo = await page.evaluate(() => {
+      const cards = [...document.querySelectorAll('.pqw-card')];
+      const inactive = cards.find((c) => c.getAttribute('data-active') !== 'true') || cards[1];
+      const key = inactive.getAttribute('data-key');
+      return { key, playId: `card:${key}:tw` };
+    });
+    const twPlayBtn = page.locator(`.pqw-play-btn[data-play-id="${card2PlayInfo.playId}"]`);
+    const twInputInactive = page.locator(`.pqw-card[data-key="${card2PlayInfo.key}"] input[type="range"]`).nth(1);
+    const twBeforePlay = parseFloat(await twInputInactive.inputValue());
+    const twImg1 = await stagePng(page);
+    await twPlayBtn.scrollIntoViewIfNeeded();
+    await twPlayBtn.click();
+    await page.waitForTimeout(450);
+    const card2Activated = await page.locator(`.pqw-card[data-key="${card2PlayInfo.key}"]`).getAttribute('data-active');
+    const twPlayPressed = await twPlayBtn.getAttribute('aria-pressed');
+    const sweepBtnToolbar = page.locator('.pqw-tool-btns button').first();
+    const sweepSynced = await sweepBtnToolbar.getAttribute('aria-pressed');
+    const twAfterPlay = parseFloat(await twInputInactive.inputValue());
+    const twImg2 = await stagePng(page);
+    const twAnimDiff = changedFraction(twImg1, twImg2, 16);
+
+    // Pause, then 3) Test continuous one-way wrap across +0.5 -> -0.5 on clean 3332 Voronoi Chainmail (01|23 has full [-0.5, +0.5] range)
+    await twPlayBtn.click();
+    await page.waitForTimeout(100);
+    await clickPreset(page, '2222');
+    await page.waitForTimeout(80);
+    await clickPreset(page, '3333');
+    await page.waitForTimeout(100);
+    await page.locator('button[aria-label="Decrease S order"]').click();
+    await page.waitForTimeout(140);
+    await clickSolution(page, SOLUTIONS[4]);
+    await page.waitForTimeout(120);
+    const wrapCard = page.locator('.pqw-card[data-key="01|23"]').first();
+    await wrapCard.locator('.pqw-card-id').click();
+    await page.waitForTimeout(100);
+    const wrapTwInput = wrapCard.locator('input[type="range"]').nth(1);
+    const wrapPlayBtn = page.locator('.pqw-play-btn[data-play-id="card:01|23:tw"]');
+    await setRangeValue(wrapTwInput, '0.460');
+    await page.waitForTimeout(120);
+    await wrapPlayBtn.click();
+    await page.waitForTimeout(650); // ~0.46 + 0.65*0.16 = +0.564 -> wraps to ~ -0.436 (< 0.2)
+    const wrappedTw = parseFloat(await wrapTwInput.inputValue());
+    const wrapStillPressed = await wrapPlayBtn.getAttribute('aria-pressed');
+    await wrapPlayBtn.click();
+    await page.waitForTimeout(100);
+    const afterWrapPausePressed = await wrapPlayBtn.getAttribute('aria-pressed');
+    const activeAfterTwPause = await page.evaluate(() => window.__pqw?.getActiveAnim?.());
+
+    // 4) Partition Length play loop -> animates value & canvas, pointerdown stops cleanly
+    const lenKey = '03|12';
+    const lenPlayBtn = page.locator(`.pqw-play-btn[data-play-id="card:${lenKey}:L"]`);
+    const lenSlider3 = page.locator(`.pqw-card[data-key="${lenKey}"] input[type="range"]`).nth(0);
+    const lenBefore = parseFloat(await lenSlider3.inputValue());
+    const lenImg1 = await stagePng(page);
+    await lenPlayBtn.scrollIntoViewIfNeeded();
+    await lenPlayBtn.click();
+    await page.waitForTimeout(360);
+    const activeLen = await page.evaluate(() => window.__pqw?.getActiveAnim?.());
+    const lenAfter = parseFloat(await lenSlider3.inputValue());
+    const lenImg2 = await stagePng(page);
+    const lenAnimDiff = changedFraction(lenImg1, lenImg2, 16);
+    await lenSlider3.dispatchEvent('pointerdown');
+    await page.waitForTimeout(100);
+    const activeAfterLenPtr = await page.evaluate(() => window.__pqw?.getActiveAnim?.());
+
+    // 5) Collar Overlap play loop on Voronoi -> animates value & canvas, switching to Stratified stops hidden opt
+    const ovlPlayBtn = page.locator('.pqw-play-btn[data-play-id="opt:collarOverlap"]');
+    const ovlSlider = page.locator('.pqw-ctrl-row', { hasText: /Collar Overlap/i }).locator('input[type="range"]').first();
+    const ovlBefore = parseFloat(await ovlSlider.inputValue());
+    const ovlImg1 = await stagePng(page);
+    await ovlPlayBtn.scrollIntoViewIfNeeded();
+    await ovlPlayBtn.click();
+    await page.waitForTimeout(360);
+    const activeOvl = await page.evaluate(() => window.__pqw?.getActiveAnim?.());
+    const ovlAfter = parseFloat(await ovlSlider.inputValue());
+    const ovlImg2 = await stagePng(page);
+    const ovlAnimDiff = changedFraction(ovlImg1, ovlImg2, 16);
+    await clickSolution(page, SOLUTIONS[0]); // Stratified hides collarOverlap -> stops loop
+    await page.waitForTimeout(140);
+    const activeAfterHideOpt = await page.evaluate(() => window.__pqw?.getActiveAnim?.());
+
+    // 6) 3D Tilt Angle play button re-enables and animates on Euclidean 2222 Voronoi, then pauses cleanly
+    await clickPreset(page, '2222');
+    await page.waitForTimeout(140);
+    await clickSolution(page, SOLUTIONS[4]); // 2222 Voronoi
+    await page.waitForTimeout(160);
+    const tiltPlayBtn = page.locator('.pqw-play-btn[data-play-id="opt:tiltDeg"]');
+    const tiltPlayDisabled2222 = await tiltPlayBtn.isDisabled();
+    const tiltImg1 = await stagePng(page);
+    await tiltPlayBtn.scrollIntoViewIfNeeded();
+    await tiltPlayBtn.click();
+    await page.waitForTimeout(360);
+    const activeTilt2222 = await page.evaluate(() => window.__pqw?.getActiveAnim?.());
+    const tiltImg2 = await stagePng(page);
+    const tiltAnimDiff = changedFraction(tiltImg1, tiltImg2, 16);
+    await tiltPlayBtn.click();
+    await page.waitForTimeout(100);
+    const activeAfterTiltPause = await page.evaluate(() => window.__pqw?.getActiveAnim?.());
+
+    const playLoopsOk = playDomInfo.count === 12
+      && playDomInfo.visibleCount >= 9
+      && playDomInfo.nestedInLabel === 0
+      && playDomInfo.tiltBtnDisabled3332
+      && card2Activated === 'true' && twPlayPressed === 'true' && sweepSynced === 'true'
+      && Math.abs(twAfterPlay - twBeforePlay) > 1e-3 && twAnimDiff > 0.015
+      && wrappedTw < 0.2 && wrapStillPressed === 'true' && afterWrapPausePressed === 'false' && activeAfterTwPause === null
+      && activeLen === `card:${lenKey}:L` && Math.abs(lenAfter - lenBefore) > 1e-4 && lenAnimDiff > 0.005 && activeAfterLenPtr === null
+      && activeOvl === 'opt:collarOverlap' && Math.abs(ovlAfter - ovlBefore) > 1e-4 && ovlAnimDiff > 0.005 && activeAfterHideOpt === null
+      && !tiltPlayDisabled2222 && activeTilt2222 === 'opt:tiltDeg' && tiltAnimDiff > 0.01 && activeAfterTiltPause === null;
+
+    if (playLoopsOk) {
+      record('ok', where, 'slider-play-loops', `12 play btns (${playDomInfo.visibleCount} visible, 0 in label), wrap(0.46->${wrappedTw.toFixed(3)}), twDiff=${pct(twAnimDiff)}, lenDiff=${pct(lenAnimDiff)}, ovlDiff=${pct(ovlAnimDiff)}, 2222-tiltDiff=${pct(tiltAnimDiff)}`);
+    } else {
+      record('FAIL', where, 'slider-play-loops', JSON.stringify({
+        playDomInfo, card2Activated, twPlayPressed, sweepSynced, twBeforePlay, twAfterPlay, twAnimDiff,
+        wrappedTw, wrapStillPressed, afterWrapPausePressed, activeAfterTwPause,
+        activeLen, lenBefore, lenAfter, lenAnimDiff, activeAfterLenPtr,
+        activeOvl, ovlBefore, ovlAfter, ovlAnimDiff, activeAfterHideOpt,
+        tiltPlayDisabled2222, activeTilt2222, tiltAnimDiff, activeAfterTiltPause,
+      }));
+    }
+
     // 10. 60 Hz Smoothness / Zero-Skip CDP Wheel Stream Audit across all 8 configs
     const cdp = await context.newCDPSession(page);
     const configs60 = [
