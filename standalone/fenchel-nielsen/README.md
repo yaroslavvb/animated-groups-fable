@@ -37,6 +37,15 @@ board; `REQUESTS.md`): *"actually maybe voronoi chainmail is an overkill, also g
 simpler rendering (ie, commas) that is fast"*. The copy answered that the plain print would be the default and the
 chainmail the option (its reading of "maybe overkill"; he did not say which), and that is how it is built.
 
+A third ask, in [the session](https://spacesheep.dev/sessions/claude-code/b28002b1-724b-561c-88f5-e85518377d71) (Sun 29 Nov 2026, after the page was
+live; `REQUESTS.md`): *"There are a bit of excessive rotations
+there when I select the cut. Can you find a way to rotate the corners less?"* Read as: the cone points of the figure
+swing round more than they need to when Cut is pressed. They did: every Cut first gathered the two chosen ends side
+by side, spread the others over the rest of the ring, parted the ball, spread both halves out evenly again, and turned
+the far piece by the twist the cut was born with (a quarter turn for two opposite corners of 3333). Measured over 188
+random cuts on eight surfaces, the cone point that travelled most went through 146 degrees on average. Now it is 22,
+and 102 of those cuts move nothing at all (the table below, and "The figure" under How it works).
+
 ## What is built
 
 | his words | here |
@@ -47,6 +56,7 @@ chainmail the option (its reading of "maybe overkill"; he did not say which), an
 | the existing thing forms a feature, so I can select it too | a cut is chosen by its rim on the surface, by its card, or by a tap on any cone point it carved off (a cone point that cannot be cut any more stands for its piece) |
 | creates extra controls | a card per cut: Length, Twist, Join |
 | modify controls without getting everything off | the cuts not made yet are hidden coordinates, held still; every slider moves one number |
+| rotate the corners less | a Cut pinches the ball where the ends stand. Two that stand side by side: no cone point turns (it was 77 to 223 degrees). Two opposite, or with another between them: they lean about 20 degrees, the rest lean away, and the piece comes off; nothing is spread out again, and no piece is turned to show the twist (it was 208 to 289 degrees for two opposite corners of 3333; now 22 for the lean, and up to 40 more if the piece has to swing aside to stay in sight) |
 | a much simpler rendering (ie, commas) that is fast | the print the page opens with: round every copy of a cone point of order p a pinwheel of p commas in its colour, rigid, tied to the cone point (no cells to work out: 2 to 3 ms a frame) |
 | voronoi chainmail … without obvious cuts | tick `chainmail`: collars round every copy of every cone point, one colour and one tier per cone point. In either print cuts are not drawn (tick `cuts` for thin lines); pointing at a card marks the cone points on its carved side large |
 
@@ -85,8 +95,27 @@ handles.
 - `model.js` one set of verbs over both geometries; the address (`#k=…&p=…&c=…`, then `&print=chain` and the commas'
   angles `&a=…`).
 - `figure.js` where the pieces stand: each a ball with a spike per cone point (tip angle of a paper cone of that order)
-  and a neck per cut; the ends on a ring; a child piece turned about its neck by the twist; a neck as wide as its cut
-  is long. `planCut` / `planJoin` give the phases of the pinch (`lensAt`: two balls that start as one).
+  and a neck per cut, as wide as the cut is long. **The figure** opens flat, the ends of the one piece on a ring; after
+  that an end is a point of its ball and moves only when it must:
+  - `capPlan`: a Cut pinches the ball along a circle with the two chosen ends on one side and the rest on the other.
+    If the smallest circle round the two is free as they stand, nothing moves. If not (two opposite ends have no such
+    circle on a ring), the circle is searched for that asks the ends to move least (weighted squares; a neck counts
+    for more than a spike, the neck to the parent piece cannot move): for a ring that is a circle round its pole, and
+    the two lean towards the pole by about 22 degrees, the rest away by about 16.
+  - both halves keep their ends where they stood (`planCut`); where an end stands becomes its HOME, and `relax` moves
+    it off its home only as far as a neighbour's foot needs (a longer cut is a wider neck; when it narrows the end
+    is back).
+  - a cut's `roll` is `base - 2 pi twist`, and `base` is set so that the roll is 0 when the cut is made (and unchanged
+    for every other cut, whose twist a re-cut may have re-read): a piece turns only while the Twist slider moves. The
+    bead on the far rim is fixed to the far piece where it faces the near bead at twist 0, so the two beads still
+    show the twist.
+  - `aside`: after ends had to lean, the loop often faces the eye, and the piece that comes off would land in front
+    of the other. Then its neck swings aside while the two part, by the least of 4, 8, ... 40 degrees that puts the
+    neck 45 degrees off the line of sight with no cone point of either piece behind the other's ball.
+  - `planJoin` runs it backwards: the two balls run together with every end where it is (an end leans only if it
+    would stand across the loop they meet at), and nothing is spread out afterwards.
+  - `pose` places everything; `lensAt` is the pinch (two balls that start as one); half-way through a pinch the
+    neck's flared foot stops short of the other ends' feet.
 - `gl3.js` WebGL2: balls with per-pixel holes, spikes and necks as surfaces of revolution, labels, picking, turning.
 - `disc.js` the pattern on a 2D canvas; `page.js`, `page.template.html`, `page.css`.
 
@@ -94,11 +123,14 @@ handles.
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 27 tests, about 9 s: tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
-                     # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up
-node tools/check.mjs [--url <live url>]   # 57 checks in headless Chrome: taps in both panes, chips, drags, Cut, sliders,
+node --test          # 33 tests, about 10 s: tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+                     # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
+                     # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
+                     # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
+node tools/check.mjs [--url <live url>]   # 63 checks in headless Chrome: taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
-                     # pixel across cuts (0 pixels differ, in either print)
+                     # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
+                     # and after a Cut (0 degrees for two side by side)
 node tools/shots.mjs <dir> --steps steps.json   # pictures of any states
 ```
 
@@ -107,8 +139,20 @@ Deploy: commit and push `main` (Pages serves `docs/`); Spacesheep: copy `site/in
 
 ## Choices of mine he has not judged
 
-- The figure is schematic (how the pieces hang together), not metric: flat when every twist is 0; a twist turns a
-  whole piece; a neck's width follows the cut's length.
+- The figure is schematic (how the pieces hang together), not metric; a neck's width follows the cut's length.
+- Since his 29 Nov ask the figure no longer shows the twist a cut is born with by how the far piece is turned (that
+  turn was most of the "excessive rotation"): a piece turns only while its Twist slider moves, and the two beads on a
+  cut's rims show the twist (they face each other at 0). So the figure is flat when it opens, and after cuts it is
+  whatever the least moving left it; a page opened from an address with cuts in it is still drawn the old way (flat
+  at twist 0), because there is no "as it stood" to keep.
+- Two opposite ends part front to back (the loop round them passes over the front of the ball). The piece that comes
+  off then swings up to 40 degrees to the side when it would hide a cone point from where he looks; so where it comes
+  to rest depends on the view at the moment of the Cut. Without that swing it lands in front of the other piece and
+  he has to turn the figure to see it; the swing is `aside` in `figure.js`, one line to take out.
+- The loop Cut will pinch is drawn dashed on the ball when nothing has to move first; otherwise only the arc between
+  the two (over the front, for two that stand opposite).
+- A label of something that stands behind another piece's ball is not drawn; a cut's number sits on the side of its
+  rim that faces the eye.
 - A cone point that cannot be cut any more stands for the cut that carved it off (so a carved pair is chosen with one
   tap, in either pane).
 - The plain print is the default and the chainmail the option; the commas are pinwheels at the cone points (not one

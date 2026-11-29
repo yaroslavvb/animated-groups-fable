@@ -7,7 +7,7 @@
 import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, settle, recentre, encode, decode, nameOf, COLORS } from './model.js';
 import { collars, scene, pick } from './pattern.js';
 import { commaPolys, sizesFor, framesOf, retie } from './commas.js';
-import { build, planCut, planJoin, retarget, mix, pose } from './figure.js';
+import { build, planCut, planJoin, retarget, mix, pose, capOf } from './figure.js';
 import { createStage3, hex3 } from './gl3.js';
 import { createDisc } from './disc.js';
 import { apply, mul, inv, tx, frameToward, dist, fromDisc } from './hyp.js';
@@ -94,7 +94,12 @@ function promote(item) {
 
 // ---------------------------------------------------------------------------------------------------------------
 // the two pictures
-const stage = createStage3($('c3'), $('labels3'), { onTap: (end) => { hush(); choose(end ? promote(end.f !== undefined ? { f: end.f } : { c: end.c }) : null); } });
+let eyeAt = null;             // where the eye was when the loop round the two chosen was last worked out
+const stage = createStage3($('c3'), $('labels3'), {
+  onTap: (end) => { hush(); choose(end ? promote(end.f !== undefined ? { f: end.f } : { c: end.c }) : null); },
+  // (which way two opposite ends will part depends on where he looks from: turned far enough, the arc is drawn again)
+  onChange: () => { if (sel.length === 2 && eyeAt) { const e = stage.eye(); if (e[0] * eyeAt[0] + e[1] * eyeAt[1] + e[2] * eyeAt[2] < 0.9945) { dirty3 = true; request(); } } },
+});
 $('c3').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch') return; const r = ev.currentTarget.getBoundingClientRect(); ev.currentTarget.style.cursor = stage.pick(ev.clientX - r.left, ev.clientY - r.top) ? 'pointer' : ''; });
 const disc = createDisc($('c2'), {
   onTap: (p, unit) => { const hit = hitAt(p, unit); choose(hit ? promote(hit) : null); },
@@ -125,16 +130,17 @@ function draw3() {
   if (active !== null) selected.add('c' + active);
   let loop = null;
   if (sel.length === 2) {
-    for (const p of P.pieces) {
-      const a = p.ends.find((e) => e.key === keyOf(sel[0])), b = p.ends.find((e) => e.key === keyOf(sel[1]));
-      if (!a || !b || p.ends.length < 4) continue;
-      // the loop that Cut will pinch: round the two, if no other end stands in its way (else only the arc between them; they gather first)
-      const foot = (e) => (e.kind === 'spike' ? e.th0 : e.thB), w = Math.max(foot(a), foot(b)) + 0.1;
-      const dotv = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2], ang = (u, v) => Math.acos(Math.max(-1, Math.min(1, dotv(u, v))));
-      const n = [a.dir[1] * b.dir[2] - a.dir[2] * b.dir[1], a.dir[2] * b.dir[0] - a.dir[0] * b.dir[2], a.dir[0] * b.dir[1] - a.dir[1] * b.dir[0]], nl = Math.hypot(n[0], n[1], n[2]) || 1, total = ang(a.dir, b.dir);
-      const away = (d) => { const off = dotv(d, n) / nl, q = [d[0] - (n[0] / nl) * off, d[1] - (n[1] / nl) * off, d[2] - (n[2] / nl) * off], ql = Math.hypot(q[0], q[1], q[2]) || 1, qa = ang([q[0] / ql, q[1] / ql, q[2] / ql], a.dir), qb = ang([q[0] / ql, q[1] / ql, q[2] / ql], b.dir); return Math.abs(qa + qb - total) < 1e-6 ? Math.abs(Math.asin(Math.max(-1, Math.min(1, off)))) : Math.min(ang(d, a.dir), ang(d, b.dir)); };
-      const clear = total < 2.6 && p.ends.every((e) => e === a || e === b || away(e.dir) > w + foot(e) + 0.03);
-      loop = { piece: p.id, a: a.dir, b: b.dir, ring: clear ? w : 0 };
+    // the arc between the two chosen ends, and the loop Cut will pinch if nothing has to move first
+    eyeAt = stage.eye ? stage.eye() : null;
+    const ka = keyOf(sel[0]), kb = keyOf(sel[1]), cap = capOf(now3, view, ka, kb, eyeAt), p = cap && P.byId[cap.piece];
+    if (p) {
+      const a = p.ends.find((e) => e.key === ka).dir, b = p.ends.find((e) => e.key === kb).dir;
+      const cr = (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      // (two that stand opposite each other: the arc over the loop's middle)
+      let n = cr(a, b);
+      if (Math.hypot(n[0], n[1], n[2]) < 0.06) n = cr(a, cap.u);
+      const nl = Math.hypot(n[0], n[1], n[2]) || 1;
+      loop = { piece: p.id, a, b, n: [n[0] / nl, n[1] / nl, n[2] / nl], total: Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))), cap: cap.still ? [cap.u[0], cap.u[1], cap.u[2], cap.alpha] : null };
     }
   }
   stage.setPose(P, { color: (f) => RGB[f], name: (f) => nameOf(m, f), selected, loop, cutNo, cutSide: (c) => (now3.cuts[c] ? now3.cuts[c].a : -1) });
@@ -282,7 +288,7 @@ function cutNow() {
   // the commas stay where they are: their angles are read again in the new pants' frames
   try { print.theta = retie(before, m, print.theta); } catch { /* keep the angles */ }
   const view = viewOf(), c = cutsOf(m).find((q) => q.id === r.id);
-  phases = planCut(L, view, { x: keyOf(x), y: keyOf(y), id: r.id }); phaseAt = 0;
+  phases = planCut(L, view, { x: keyOf(x), y: keyOf(y), id: r.id, toward: stage.eye ? stage.eye() : null }); phaseAt = 0;
   sel = []; pv = null;
   buildCards();
   const names = (fs) => fs.map((f) => nameOf(m, f)).join(' ');

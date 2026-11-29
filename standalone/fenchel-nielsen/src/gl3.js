@@ -1,7 +1,9 @@
 // gl3.js — draws a pose of the figure (figure.js) with WebGL2: balls with holes, spikes, open necks; picks; labels.
 //
 //   const S = createStage3(canvas, labelLayer, { onTap(key | null), onChange() });
-//   S.setPose(pose, deco)     deco: { color(f) -> [r,g,b], name(f), selected: Set(keys), loop: { a, b } | null, cutNo(c) -> text, dim: Set(keys) }
+//   S.setPose(pose, deco)     deco: { color(f) -> [r,g,b], name(f), selected: Set(keys), cutNo(c) -> text, cutSide(c) -> piece id,
+//                                     loop: { piece, a, b, n, total, cap: [x, y, z, angle] | null } | null }   (the arc from a to b in the plane across n; the loop Cut will pinch)
+//   S.eye()                   the direction from the figure to the eye
 //   S.frame(centre, radius, immediate)   what must stay in view (eased)
 //   S.render()                draw now;  S.resetView();  S.ok (false without WebGL2)
 //
@@ -32,7 +34,7 @@ const FS_BALL = `#version 300 es
 precision highp float;
 in vec3 vDir; in vec3 vWorld; out vec4 o;
 uniform int uN; uniform vec3 uDir[${MAXE}]; uniform float uCos[${MAXE}]; uniform vec4 uRing[${MAXE}]; uniform float uBand[${MAXE}];
-uniform vec3 uLoopA; uniform vec3 uLoopB; uniform vec2 uLoop; uniform vec3 uInk;
+uniform vec3 uLoopA; uniform vec3 uLoopN; uniform vec2 uLoop; uniform vec4 uCap; uniform vec3 uInk;
 ${FS_COMMON}
 void main() {
   vec3 d = normalize(vDir);
@@ -49,17 +51,19 @@ void main() {
     }
   }
   if (uLoop.x > 0.5 && gl_FrontFacing) {
-    // the arc between the two chosen ends, dashed
-    vec3 n = normalize(cross(uLoopA, uLoopB));
-    float off = asin(clamp(dot(d, n), -1.0, 1.0));
-    vec3 p = normalize(d - n * dot(d, n));
-    float along = acos(clamp(dot(p, uLoopA), -1.0, 1.0)), total = acos(clamp(dot(uLoopA, uLoopB), -1.0, 1.0));
-    bool inside = dot(cross(uLoopA, p), n) > 0.0 && along < total;
-    float dist = inside ? abs(off) : min(acos(clamp(dot(d, uLoopA), -1.0, 1.0)), acos(clamp(dot(d, uLoopB), -1.0, 1.0)));
-    float w = fwidth(dist) * 1.2, t = 0.022;
-    float dash = step(0.5, fract(along / 0.11));
-    float line = inside ? smoothstep(t + w, t, abs(off)) * dash : 0.0;
-    if (uLoop.y > 0.0) { float ring = smoothstep(t * 0.8 + w, t * 0.8, abs(dist - uLoop.y)); line = max(line, ring * step(0.5, fract((inside ? along : atan(dot(d, n), dot(d, normalize(cross(n, uLoopA)))) ) / 0.11))); }
+    // the arc between the two chosen ends, dashed (uLoopN: the plane it lies in; uLoop.y: how long it is)
+    float t = 0.022, line = 0.0;
+    float off = asin(clamp(dot(d, uLoopN), -1.0, 1.0)), wo = fwidth(off) * 1.2;
+    vec3 p = normalize(d - uLoopN * dot(d, uLoopN));
+    float along = acos(clamp(dot(p, uLoopA), -1.0, 1.0));
+    if (dot(cross(uLoopA, p), uLoopN) > 0.0 && along < uLoop.y) line = smoothstep(t + wo, t, abs(off)) * step(0.5, fract(along / 0.11));
+    // the loop that Cut will pinch: the circle round uCap.xyz at the angle uCap.w from it (0: none to show yet)
+    float a = acos(clamp(dot(d, uCap.xyz), -1.0, 1.0)), wa = fwidth(a) * 1.2;
+    if (uCap.w > 0.0) {
+      vec3 e1 = normalize(cross(uCap.xyz, abs(uCap.z) < 0.9 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0))), e2 = cross(uCap.xyz, e1);
+      float nd = floor(6.2831853 * sin(uCap.w) / 0.11 + 0.5);
+      line = max(line, smoothstep(t * 0.8 + wa, t * 0.8, abs(a - uCap.w)) * step(0.5, fract(atan(dot(d, e2), dot(d, e1)) * nd / 6.2831853)));
+    }
     base = mix(base, uInk, line * 0.9);
   }
   vec3 n = gl_FrontFacing ? d : -d;
@@ -118,6 +122,8 @@ const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] 
 export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = () => {} } = {}) {
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
   const S = { ok: !!gl, canvas, view: { az: -0.32, el: 0.2, zoom: 1 }, pose: null, deco: null, theme: { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16], hi: [1.0, 0.80, 0.16] } };
+  /** The direction from the figure to the eye. */
+  S.eye = () => { const v = S.view, ce = Math.cos(v.el); return [-Math.sin(v.az) * ce, Math.cos(v.az) * ce, Math.sin(v.el)]; };
   if (!gl) { S.setPose = S.frame = S.render = S.resetView = () => {}; S.pick = () => null; return S; }
   const compile = (vs, fs) => {
     const p = gl.createProgram();
@@ -200,7 +206,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   const FOV = 0.5;
   function matrices() {
     const w = canvas.width, h = canvas.height, aspect = w / Math.max(1, h), v = S.view;
-    const ce = Math.cos(v.el), eyeDir = [-Math.sin(v.az) * ce, Math.cos(v.az) * ce, Math.sin(v.el)];
+    const eyeDir = S.eye();
     const fit = Math.max(1, 1 / Math.min(1, aspect)), dist = ((radius * fit) / Math.sin(FOV / 2)) * 1.02 / v.zoom;
     const eye = add(target, scale(eyeDir, dist)), f = scale(eyeDir, -1), r = norm(cross(f, [0, 0, 1])), u = cross(r, f);
     const near = Math.max(0.05, dist - radius * 3), farP = dist + radius * 3, ft = 1 / Math.tan(FOV / 2);
@@ -240,13 +246,28 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       el.style.transform = `translate(${q.x.toFixed(1)}px, ${q.y.toFixed(1)}px) translate(-50%, -50%)`;
       el.style.opacity = away ? '0.28' : '1';
     };
+    // (what stands behind another piece's ball has no label: it would sit on that ball)
+    const covered = (pt, self) => {
+      const v = [pt[0] - cam.eye[0], pt[1] - cam.eye[1], pt[2] - cam.eye[2]], far = Math.hypot(v[0], v[1], v[2]), dir = [v[0] / far, v[1] / far, v[2] / far];
+      for (const q of S.pose.pieces) {
+        if (q.id === self) continue;
+        const oc = [cam.eye[0] - q.c[0], cam.eye[1] - q.c[1], cam.eye[2] - q.c[2]], b = dot(oc, dir), disc = b * b - (dot(oc, oc) - q.R * q.R);
+        if (disc > 0 && -b - Math.sqrt(disc) > 0 && -b - Math.sqrt(disc) < far - 0.05) return true;
+      }
+      return false;
+    };
     for (const p of S.pose.pieces) for (const e of p.ends) {
       const facing = dot(e.dir, norm([cam.eye[0] - p.c[0], cam.eye[1] - p.c[1], cam.eye[2] - p.c[2]]));
       if (e.kind === 'spike') {
+        if (covered(e.tip, p.id)) continue;
         const c = deco.color ? deco.color(e.f) : [0, 0, 0];
         show(e.key, deco.name ? deco.name(e.f) : '', add(e.tip, scale(e.dir, 0.2 * radius * 0.16 + 0.13)), deco.selected && deco.selected.has(e.key) ? 'is-on' : '', `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`, facing < -0.25);
       } else if (deco.cutNo && e.open > 0.6 && S.pose.byId && p.id === (deco.cutSide ? deco.cutSide(e.c) : p.id)) {
-        show(e.key, deco.cutNo(e.c), add(e.rimC, scale(e.dir, 0.085)), 'is-cut' + (deco.selected && deco.selected.has(e.key) ? ' is-on' : ''), '', false);
+        // on the side of the rim that faces the eye (seen from the side, that is the middle of the gap)
+        const toEye = norm([cam.eye[0] - e.rimC[0], cam.eye[1] - e.rimC[1], cam.eye[2] - e.rimC[2]]), al = dot(toEye, e.dir), off = [toEye[0] - e.dir[0] * al, toEye[1] - e.dir[1] * al, toEye[2] - e.dir[2] * al], ol = Math.hypot(off[0], off[1], off[2]);
+        const at = add(add(e.rimC, scale(e.dir, 0.085)), ol > 1e-6 ? scale(off, (0.85 * e.rimR) / ol) : [0, 0, 0]);
+        if (covered(at, p.id)) continue;
+        show(e.key, deco.cutNo(e.c), at, 'is-cut' + (deco.selected && deco.selected.has(e.key) ? ' is-on' : ''), '', false);
       }
     }
     for (const [k, el] of labels) if (!want.has(k)) { el.remove(); labels.delete(k); }
@@ -295,8 +316,8 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       gl.uniformMatrix3fv(ball.u.uF, false, [1, 0, 0, 0, 1, 0, 0, 0, 1]);
       gl.uniform1i(ball.u.uN, n); gl.uniform3fv(ball.u.uDir, dirs); gl.uniform1fv(ball.u.uCos, coss); gl.uniform4fv(ball.u.uRing, rings); gl.uniform1fv(ball.u.uBand, bands);
       const lp = deco.loop && deco.loop.piece === p.id ? deco.loop : null;
-      gl.uniform2f(ball.u.uLoop, lp ? 1 : 0, lp && lp.ring ? lp.ring : 0);
-      if (lp) { gl.uniform3fv(ball.u.uLoopA, lp.a); gl.uniform3fv(ball.u.uLoopB, lp.b); }
+      gl.uniform2f(ball.u.uLoop, lp ? 1 : 0, lp ? lp.total : 0);
+      if (lp) { gl.uniform3fv(ball.u.uLoopA, lp.a); gl.uniform3fv(ball.u.uLoopN, lp.n); gl.uniform4fv(ball.u.uCap, lp.cap || [0, 0, 1, 0]); }
       gl.drawElements(gl.TRIANGLES, ballMesh.n, gl.UNSIGNED_INT, 0);
     }
     // the ends

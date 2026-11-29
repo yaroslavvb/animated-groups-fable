@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { build, planCut, planJoin, retarget, mix, pose, lensAt, bodyR, V, GAP, Q2 } from '../src/figure.js';
-import { makeModel, cutsOf, piecesOf, doCut, doJoin, setTw } from '../src/model.js';
+import { makeModel, cutsOf, piecesOf, doCut, doJoin, setTw, setLen } from '../src/model.js';
 import { rng } from './support.js';
 
 const viewOf = (m) => ({ orders: m.st.orders, pieces: piecesOf(m), cuts: cutsOf(m) });
@@ -81,4 +81,159 @@ test('a cut starts as the same picture and ends at rest; so does a join', () => 
     }
     assert.equal(Object.keys(L.pieces).length, 1);
   }
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// His ask, Sun 29 Nov 2026: "There are a bit of excessive rotations there when I select the cut. Can you find a way to
+// rotate the corners less?"
+
+const deg = (a, b) => (Math.atan2(Math.hypot(...V.cross(a, b)), V.dot(a, b)) * 180) / Math.PI;
+/** Where every cone point of the figure points, by key. */
+const spikes = (P) => { const out = {}; for (const p of P.pieces) for (const e of p.ends) if (e.kind === 'spike') out[e.key] = e.dir; return out; };
+/** How far each cone point's direction travels through the phases (degrees), and the most it is ever off where it began. */
+function travel(phases, view, start) {
+  const path = {}, off = {};
+  let last = start;
+  for (const k of Object.keys(start)) { path[k] = 0; off[k] = 0; }
+  for (const ph of phases) for (let i = 0; i <= 20; i++) { const d = spikes(pose(mix(ph.from, ph.to, i / 20), view)); for (const k of Object.keys(d)) { path[k] += deg(last[k], d[k]); off[k] = Math.max(off[k], deg(start[k], d[k])); } last = d; }
+  return { path, off, most: Math.max(...Object.values(path)) };
+}
+
+test('a Cut of two ends that stand side by side turns no cone point: the ball parts where they stand', () => {
+  for (const sig of [[3, 3, 3, 3], [2, 2, 2, 2], [2, 3, 4, 5], [3, 3, 3, 3, 3], [2, 2, 2, 2, 2, 2], [2, 3, 4, 5, 6, 7, 8, 9]]) {
+    for (let i = 0; i < sig.length; i++) {
+      const m = makeModel(sig), L = build(viewOf(m)), start = spikes(pose(L, viewOf(m)));
+      const x = { f: i }, y = { f: (i + 1) % sig.length }, r = doCut(m, x, y), view = viewOf(m);
+      const phases = planCut(L, view, { x: keyOf(x), y: keyOf(y), id: r.id });
+      assert.equal(phases.length, 1, `${sig.join('')} ${i}: nothing has to make room first`);
+      const t = travel(phases, view, start);
+      assert.ok(t.most < 1e-6, `${sig.join('')}: cutting ${i} and ${i + 1} turns a cone point by ${t.most.toFixed(3)} degrees`);
+      // and the pieces it leaves are the model's
+      const end = pose(retarget(phases[0].to, view), view);
+      assert.equal(end.pieces.length, 2);
+      for (const k of Object.keys(start)) assert.ok(deg(spikes(end)[k], start[k]) < 1e-6);
+    }
+  }
+});
+
+test('two ends that stand opposite lean a little, the others lean away, and nothing whirls round', () => {
+  for (const [sig, x, y] of [[[3, 3, 3, 3], 0, 2], [[2, 2, 2, 2], 1, 3], [[2, 3, 4, 5], 0, 2], [[2, 2, 2, 2, 2, 2], 0, 3], [[3, 3, 3, 3, 3], 0, 2]]) {
+    // seen from the side the loop does not face the eye, and nothing but the leaning happens
+    for (const toward of [[1, 0, 0], [0, 1, 0], [0.31, 0.93, 0.2]]) {
+      const m = makeModel(sig), L = build(viewOf(m)), start = spikes(pose(L, viewOf(m)));
+      const r = doCut(m, { f: x }, { f: y }), view = viewOf(m), phases = planCut(L, view, { x: 'f' + x, y: 'f' + y, id: r.id, toward });
+      assert.equal(phases.length, 2, 'they lean, then the ball parts');
+      const lean = travel(phases.slice(0, 1), view, start), all = travel(phases, view, start);
+      assert.ok(lean.most > 5 && lean.most < 33, `${sig.join('')}: the lean is small (${lean.most.toFixed(1)} degrees at most)`);
+      // the two chosen lean towards each other, never apart
+      const a0 = deg(start['f' + x], start['f' + y]), mid = spikes(pose(mix(phases[0].from, phases[0].to, 1), view));
+      assert.ok(deg(mid['f' + x], mid['f' + y]) < a0 + 1e-6);
+      assert.ok(all.most < (toward[0] === 1 ? 33 : 75), `${sig.join('')} seen from ${toward}: a cone point travels ${all.most.toFixed(1)} degrees in all`);
+    }
+  }
+});
+
+test('a Cut turns no piece, whatever twist the cut is born with; the Twist slider turns the far piece, a full turn for 1', () => {
+  const m = makeModel([3, 3, 3, 3]);
+  let L = build(viewOf(m));
+  const r = doCut(m, { f: 0 }, { f: 2 }), tw0 = cutsOf(m)[0].tw;
+  assert.ok(Math.abs(Math.abs(tw0) - 0.25) < 1e-9, 'the cut round two opposite corners of the default 3333 is born with a quarter twist');
+  const view = viewOf(m), phases = planCut(L, view, { x: 'f0', y: 'f2', id: r.id, toward: [1, 0, 0] });
+  L = retarget(phases[phases.length - 1].to, view);
+  assert.equal(L.cuts[r.id].roll, 0, 'the far piece is not turned to show it');
+  // the beads show it: across the cut they stand apart by the twist
+  const beads = (P) => { const [a, b] = P.pieces.map((p) => p.ends.find((e) => e.kind === 'neck')); return deg(V.sub(a.mark, a.rimC), V.sub(b.mark, b.rimC)); };
+  const P0 = pose(L, view);
+  assert.ok(Math.abs(beads(P0) - 90) < 1e-6, `the beads stand a quarter turn apart (${beads(P0).toFixed(2)})`);
+  const far = (P) => P.pieces.find((p) => p.id === L.cuts[r.id].b).F;
+  setTw(m, r.id, tw0 + 0.2);
+  const P1 = pose(retarget(L, viewOf(m)), viewOf(m));
+  assert.ok(Math.abs(deg(far(P0)[1], far(P1)[1]) - 72) < 1e-6, 'a fifth of a twist turns the far piece a fifth of a turn');
+  assert.ok(deg(far(P0)[2], far(P1)[2]) < 1e-9, 'about its neck');
+  setTw(m, r.id, 0);
+  const P2 = pose(retarget(L, viewOf(m)), viewOf(m));
+  assert.ok(beads(P2) < 1e-6, 'at twist 0 the two beads face each other');
+  setTw(m, r.id, tw0);
+  const P3 = pose(retarget(L, viewOf(m)), viewOf(m));
+  for (const k of Object.keys(spikes(P0))) assert.ok(deg(spikes(P0)[k], spikes(P3)[k]) < 1e-9, 'the slider put back, everything is where it was');
+});
+
+test('a Join after a Cut is the Cut run backwards: no cone point turns that did not have to', () => {
+  for (const [sig, x, y] of [[[3, 3, 3, 3], 0, 1], [[3, 3, 3, 3], 0, 2], [[2, 2, 2, 2, 2, 2], 2, 3], [[2, 3, 4, 5, 6], 1, 3]]) {
+    const m = makeModel(sig);
+    let L = build(viewOf(m));
+    const r = doCut(m, { f: x }, { f: y }), view = viewOf(m), cut = planCut(L, view, { x: 'f' + x, y: 'f' + y, id: r.id, toward: [1, 0, 0] });
+    L = retarget(cut[cut.length - 1].to, view);
+    const start = spikes(pose(L, view));
+    doJoin(m, r.id);
+    const join = planJoin(L, viewOf(m), r.id), t = travel(join.slice(0, 1), view, start), end = spikes(pose(retarget(join[1].to, viewOf(m)), viewOf(m)));
+    assert.ok(t.most < 1e-6, `${sig.join('')}: joining back turns a cone point by ${t.most.toFixed(3)} degrees`);
+    for (const k of Object.keys(start)) assert.ok(deg(end[k], start[k]) < 1e-6);
+    assert.equal(join[1].seconds, 0, 'and nothing is spread out again afterwards');
+  }
+});
+
+test('whatever is cut, joined and slid: no two feet overlap at rest, and a slider put back puts every end back', () => {
+  const R = rng(4), foot = (e) => ((e.kind === 'spike' ? e.th0 : e.thB) * 180) / Math.PI;
+  let pushed = 0;
+  for (const sig of [[3, 3, 3, 3], [2, 2, 2, 2, 2], [2, 2, 2, 2, 2, 2], [2, 3, 4, 5, 6, 7], [2, 2, 2, 2, 2, 2, 2, 2]]) {
+    for (let run = 0; run < 4; run++) {
+      const m = makeModel(sig);
+      let L = build(viewOf(m));
+      for (let step = 0; step < 10; step++) {
+        const cuts = cutsOf(m), dice = R();
+        if (cuts.length && dice < 0.3) {
+          // a Length to its longest and back
+          const c = cuts[Math.floor(R() * cuts.length)], before = spikes(pose(L, viewOf(m))), len = c.len;
+          try { setLen(m, c.id, 7); } catch { continue; }
+          const wide = spikes(pose(retarget(L, viewOf(m)), viewOf(m)));
+          if (Object.keys(before).some((k) => deg(before[k], wide[k]) > 0.01)) pushed++;
+          setLen(m, c.id, len);
+          L = retarget(L, viewOf(m));
+          const back = spikes(pose(L, viewOf(m)));
+          for (const k of Object.keys(before)) assert.ok(deg(before[k], back[k]) < 1e-6, `${sig.join('')}: ${k} is ${deg(before[k], back[k]).toFixed(3)} degrees off after a Length went out and back`);
+        } else if (cuts.length && dice < 0.45) {
+          const c = cuts[Math.floor(R() * cuts.length)];
+          doJoin(m, c.id);
+          const ph = planJoin(L, viewOf(m), c.id);
+          L = retarget(ph[ph.length - 1].to, viewOf(m));
+        } else {
+          const big = piecesOf(m).filter((p) => p.ends.length >= 4);
+          if (!big.length) continue;
+          const piece = big[Math.floor(R() * big.length)], x = piece.ends[Math.floor(R() * piece.ends.length)];
+          let y = piece.ends[Math.floor(R() * piece.ends.length)];
+          while (y === x) y = piece.ends[Math.floor(R() * piece.ends.length)];
+          let r;
+          try { r = doCut(m, x, y); } catch { continue; }
+          const ph = planCut(L, viewOf(m), { x: keyOf(x), y: keyOf(y), id: r.id, toward: [[0, 1, 0], [0.31, 0.93, 0.2], [0.8, 0.5, 0.33]][Math.floor(R() * 3)] });
+          L = retarget(ph[ph.length - 1].to, viewOf(m));
+        }
+        const P = pose(L, viewOf(m));
+        assert.equal(P.pieces.length, viewOf(m).pieces.length);
+        for (const p of P.pieces) for (let i = 0; i < p.ends.length; i++) for (let j = i + 1; j < p.ends.length; j++) assert.ok(deg(p.ends[i].dir, p.ends[j].dir) - foot(p.ends[i]) - foot(p.ends[j]) > 4.9, `${sig.join('')}: ${p.ends[i].key} and ${p.ends[j].key} stand too near`);
+      }
+    }
+  }
+  void pushed;   // (in these runs a neck always has room to widen; the next test stands an end in its way)
+});
+
+test('a neck that widens pushes what stands too near out of its way, and it comes back when the neck narrows', () => {
+  const m = makeModel([3, 3, 3, 3]);
+  let L = build(viewOf(m));
+  const r = doCut(m, { f: 0 }, { f: 1 }), ph = planCut(L, viewOf(m), { x: 'f0', y: 'f1', id: r.id });
+  L = retarget(ph[ph.length - 1].to, viewOf(m));
+  // stand the cone point R at 62 degrees from the neck, on the piece that has both
+  const near = Object.values(L.pieces).find((p) => p.ends.some((e) => e.key === 'f2')), neck = near.ends.find((e) => e.c === r.id), e = near.ends.find((q) => q.key === 'f2');
+  const k = V.norm(V.cross(neck.d, e.d)), home = V.turn(neck.d, k, (62 * Math.PI) / 180);
+  e.h = home; e.d = home;
+  L = retarget(L, viewOf(m));
+  const at = (LL) => { const P = pose(LL, viewOf(m)), p = P.pieces.find((q) => q.ends.some((x) => x.key === 'f2')); return deg(p.ends.find((x) => x.key === 'f2').dir, p.ends.find((x) => x.kind === 'neck').dir); };
+  assert.ok(Math.abs(at(L) - 62) < 1e-6, 'it has room there while the cut is 2.63 long');
+  const len = cutsOf(m)[0].len;
+  setLen(m, r.id, 7);
+  const wide = retarget(L, viewOf(m)), P = pose(wide, viewOf(m)), p = P.pieces.find((q) => q.ends.some((x) => x.key === 'f2'));
+  const neckFoot = (p.ends.find((x) => x.kind === 'neck').thB * 180) / Math.PI, foot = (p.ends.find((x) => x.key === 'f2').th0 * 180) / Math.PI;
+  assert.ok(at(wide) > 70 && Math.abs(at(wide) - neckFoot - foot - 5) < 1e-6, `the longest cut pushes it to ${at(wide).toFixed(1)} degrees: its foot 5 degrees clear of the neck's`);
+  setLen(m, r.id, len);
+  assert.ok(Math.abs(at(retarget(wide, viewOf(m))) - 62) < 1e-6, 'and it is back where it stood');
 });

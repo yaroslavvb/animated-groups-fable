@@ -54,6 +54,11 @@ const snap = (page, name) => page.evaluate((name) => { const c = document.getEle
 const diff = (page, a, b) => page.evaluate(([a, b]) => { const A = window['__' + a], B = window['__' + b]; if (!A || !B || A.length !== B.length) return 1; const w = document.getElementById('c2').width; let n = 0, x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1; for (let i = 0; i < A.length; i += 4) if (Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2]) > 24) { n++; const x = (i / 4) % w, y = Math.floor(i / 4 / w); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } window.__box = n ? [x0, y0, x1, y1, w] : null; return n / (A.length / 4); }, [a, b]);
 const box = (page) => page.evaluate(() => JSON.stringify(window.__box));
 const inked = (page, id) => page.evaluate((id) => { const c = document.getElementById(id); if (id === 'c2') { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const seen = new Set(); for (let i = 0; i < d.length; i += 4 * 97) seen.add((d[i] >> 4) + ',' + (d[i + 1] >> 4) + ',' + (d[i + 2] >> 4)); return seen.size; } return c.width * c.height > 100 ? 99 : 0; }, id);
+/** where every cone point of the figure points, by key; and the most any of them has turned between two such readings (degrees) */
+const spikeDirs = (page) => page.evaluate(() => { const o = {}; for (const p of window.fn.stage.pose.pieces) for (const e of p.ends) if (e.kind === 'spike') o[e.key] = e.dir; return o; });
+const turned = (a, b) => Math.max(...Object.keys(a).map((k) => { const u = a[k], v = b[k], c = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; return (Math.atan2(Math.hypot(...c), u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) * 180) / Math.PI; }));
+/** the names of the cone points that have a label on the figure (one hidden behind a ball has none) */
+const named = (page) => page.evaluate(() => [...document.querySelectorAll('.fig-label:not(.is-cut)')].map((el) => el.textContent).sort().join(' '));
 const setRange = (page, sel, v) => page.evaluate(([sel, v]) => { const el = document.querySelectorAll('.card input[type=range]')[sel]; el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return Number(el.value); }, [sel, v]);
 
 try {
@@ -80,15 +85,25 @@ try {
   await page.mouse.click(b[0], b[1]);
   st = await state(page);
   ok(st.sel.join() === 'f0,f1' && st.canCut, 'two chosen: Cut is ready');
+  await page.waitForTimeout(120);
+  ok(await page.evaluate(() => { const l = window.fn.stage.deco.loop; return !!(l && l.cap && l.cap[3] > 0.6 && l.cap[3] < 1.5); }), 'the loop Cut will pinch is drawn round the two (they stand side by side: nothing has to move)');
   ok(/2\.63 long/.test(await page.textContent('#sub3')), 'the cut that would be made is announced (2.63 long)');
   await page.keyboard.press('Escape');
   ok((await state(page)).sel.length === 0, 'Escape lets go');
   await page.waitForTimeout(150);
   await snap(page, 'before');
   await page.mouse.click(a[0], a[1]); await page.mouse.click(b[0], b[1]);
+  const dirs0 = await spikeDirs(page);
   await page.click('#cut');
   ok((await state(page)).moving, 'the figure starts to come apart');
+  await page.waitForTimeout(500);
+  const dirsMid = await spikeDirs(page);
   await rest(page);
+  {
+    // his ask of 29 Nov: "excessive rotations ... rotate the corners less"
+    const t = Math.max(turned(dirs0, dirsMid), turned(dirs0, await spikeDirs(page)));
+    ok(t < 1e-4, 'Cut turns no cone point of the figure: the ball parts where the two stand', `(${t.toFixed(4)} degrees at most)`);
+  }
   st = await state(page);
   ok(st.cuts.length === 1 && st.pieces.length === 2 && st.sel.length === 0, 'one cut, two pieces, nothing chosen');
   ok(Math.abs(st.cuts[0].len - 2.6339) < 1e-3 && Math.abs(st.cuts[0].tw) < 1e-9, 'the cut round P and Q of the default 3333: length 2.634, twist 0');
@@ -148,7 +163,9 @@ try {
   for (const f of [0, 1]) { const p = await spikeAt(page, f); await page.mouse.click(p[0], p[1]); }
   st = await state(page);
   ok(st.sel.join() === 'f0,f1' && st.canCut, 'taps on two spikes of the surface choose them');
+  const six0 = await spikeDirs(page);
   await page.click('#cut'); await rest(page);
+  ok(turned(six0, await spikeDirs(page)) < 1e-4, 'and that Cut turns none of the six cone points either');
   const id1 = (await state(page)).cuts[0].id;
   // now a carved cone point stands for its cut
   a = await discAt(page, 0);
@@ -212,9 +229,19 @@ try {
   st = await state(page);
   ok(st.kind === 'E' && /plane/.test(await page.textContent('#sub2')), '2222 is flat: its pattern lies in the plane');
   await snap(page, 'e0');
-  await page.evaluate(() => { window.fn.choose({ f: 0 }); window.fn.choose({ f: 2 }); window.fn.cut(); }); await rest(page);
+  await page.evaluate(() => { window.fn.choose({ f: 0 }); window.fn.choose({ f: 2 }); }); await page.waitForTimeout(150);
+  ok(await page.evaluate(() => { const l = window.fn.stage.deco.loop; return !!(l && !l.cap && l.total > 3); }), 'two opposite corners: the arc between them is drawn over the front, and no loop yet (they have to lean first)');
+  const opp0 = await spikeDirs(page);
+  await page.evaluate(() => window.fn.cut()); await page.waitForTimeout(330);
+  const oppLean = turned(opp0, await spikeDirs(page));
+  await rest(page);
   st = await state(page);
   ok(st.cuts.length === 1 && Math.abs(st.cuts[0].len - 2 * Math.SQRT2) < 1e-6, 'its cut round opposite corners is 2.83 long');
+  {
+    const t = turned(opp0, await spikeDirs(page));
+    ok(oppLean > 3 && oppLean < 30 && t < 70, 'the four corners lean a little, and none whirls round', `(${oppLean.toFixed(1)} degrees while they lean, ${t.toFixed(1)} at most in all)`);
+    ok((await named(page)) === 'P2 Q2 R2 S2' && (await page.locator('.fig-label.is-cut').count()) === 1, 'the far piece comes off to the side: all four corners and the cut are in sight', `(${await named(page)})`);
+  }
   await snap(page, 'e1');
   ok((await diff(page, 'e0', 'e1')) < 0.002, 'and has not moved the pattern');
   // ---- typing a surface
