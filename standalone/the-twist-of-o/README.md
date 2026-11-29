@@ -129,6 +129,27 @@ bottom edge): equal to the blue on the torus and in the plane alike. His twentie
 met at an edge that fell between texture pixels, so a hair of the ground showed through. Now the purple is drawn
 through to the loop and the blue line over it, in both panes.
 
+**Purple in place of blue** (his twenty-second ask: *"Okay, instead of drawing both blue and purple, half the purple
+gradually replaces blue as I'm twisting"*; I read "half the" as "have the"). The twist is no longer a band of its
+own beside the loop's line. A stretch of the loop's own line, t of it, is purple where it was blue: none at twist 0,
+the whole loop at 1. Which stretch depends on the torus that is drawn, because the two sides of the loop must show
+the same one:
+
+- the pattern fixed on the torus (the checkbox on): from where the amber cut leaves the loop to where it comes back.
+  On the tile that is the first t of the bottom edge and the last t of the top edge, one stretch on that torus;
+- the pattern leaning with the lattice (the checkbox off; there the amber cut closes up at every twist): the last t
+  of the loop before the cut, how far the tile's top edge is slid past its bottom edge. On the tile, the last t of
+  both edges. (With the first rule this torus showed purple on one side of the loop and blue on the other.)
+
+Both panes now paint the tile's marks from one list of rectangles in the tile's own (u, v) (`tileMarks`), so they
+cannot differ: the amber edges too, which the plane pane used to draw up to a third thicker at large twists. Where
+purple meets blue the purple runs one pixel on under the blue, so the join is exact and shows no ground. Two things
+that put a line down the middle of the loop's band are gone with it: the texture no longer wraps (across the loop
+its neighbour is not the torus's neighbour, so a wrapped sample bled the wrong colour in), and the normals at the
+mesh's edges are taken over three points (the one-sided two-point ones shaded the two sides of the loop apart). The
+legend under the sliders has two wordings, one for each setting of the checkbox; until now it described only the
+first.
+
 The flat tile is seen as the plane pane shows its outlined tile: from straight above, at the same scale and in the
 same place, at every twist (his fourteenth ask, same board: *"For the rightmost panel, I want to change the pattern
 so that in canonical view, the comma has the same size as the comma in the pattern on the left, for all values of
@@ -146,9 +167,11 @@ orientation of donut to the original"*).
 `window.__twist.set(t)`, `.setJourney(j)`, `.twistPlay` and `.foldPlay` (`.play()`, `.stop()`, `.reset()`, `.dir`,
 `.running`) drive it from a console or a check.
 
-**Checks.** `node check.mjs` (44 checks, about 40 seconds; Playwright from the Codex runtime, not a dependency of
+**Checks.** `node check.mjs` (55 checks, about 45 seconds; Playwright from the Codex runtime, not a dependency of
 the repo): the two players (once to the end, the reverse button, back, a pause, the reset, a slider moved by hand, a
-link that opens at an end, the keyboard), nothing wider than the screen at 320 to 1200 px, WebGL. On Sun 29 Nov 2026
+link that opens at an end, the keyboard); the colour of the loop's line read off the plane's tile and off the unrolled
+tile at the same places, at four twists and both settings of the checkbox; the legend following the checkbox; nothing
+wider than the screen at 320 to 1200 px; WebGL. On Sun 29 Nov 2026
 it passed in headless Chrome on the Intel and in Playwright's WebKit 26.5, Safari's engine, on the M5: the Intel has
 no WebKit, so copy `index.html` and `check.mjs` to the M5 and run `BROWSER=webkit node check.mjs` there with the
 Codex runtime's node. Until then the page had only been looked at in Chrome. Not checked: a real trackpad, a real

@@ -45,6 +45,8 @@
   .opt { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0 0 8px 100px; font-size: 16px; cursor: pointer; }
   .opt input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); flex: none; }
   p.key { margin: 0; color: var(--muted); font-size: 16px; max-width: 70ch; }
+  /* the words that fit the checkbox: the pattern fixed on the torus, or leaning with the lattice */
+  main.leaning .when-fixed, main:not(.leaning) .when-leaning { display: none; }
   .sw { display: inline-block; width: 18px; height: 4px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
   @media (max-width: 720px) {
     .panes { grid-template-columns: 1fr; }
@@ -81,8 +83,11 @@
   <p class="key">
     <span class="sw" style="background:var(--blue)"></span>the loop the torus is cut along ·
     <span class="sw" style="background:var(--amber)"></span>the tile’s other edge ·
-    <span class="sw" style="background:#7A5CC7"></span>the twist: how far along the loop the amber cut comes back from where it left.
-    At twist 0 the amber cut runs straight round the torus, back to where it began; at any other twist it winds round the tube. Cut along blue, then amber, the torus lies flat as one tile. The plane on the left is that tile repeated: the honeycomb at twist ½, rows that miss each other at any other twist, as the print does across the blue loop on the torus.
+    <span class="sw" style="background:#7A5CC7"></span>the twist, in place of the blue:
+    <span class="when-fixed">the stretch of the loop from where the amber cut leaves it to where it comes back.
+    At twist 0 the amber cut runs straight round the torus, back to where it began; at any other twist it winds round the tube. Cut along blue, then amber, the torus lies flat as one tile. The plane on the left is that tile repeated: the honeycomb at twist ½, rows that miss each other at any other twist, as the print does across the loop on the torus.</span>
+    <span class="when-leaning">the stretch of the loop by which the tile’s top edge is slid past its bottom edge.
+    Here the pattern leans with the lattice and never breaks (at twist ½ it is the regular honeycomb): the torus is another one at every twist, and the amber cut always runs straight round it. Cut along blue, then amber, and with the twist let go, it lies flat as one tile. The plane on the left is that tile repeated.</span>
   </p>
 </main>
 <script>
@@ -169,19 +174,12 @@
       // one comma to a tile: never sheared, only carried
       for (let k = K0; k <= K1; k++) for (let m = M0; m <= M1; m++) fillComma(pc, to, m + 0.5 + t * (k + 0.5), HT * (k + 0.5), COMMA_R, COMMA_R);
     }
-    // One tile, marked exactly as the tile in the other pane is (drawMarks): the same lines, of the same widths in
-    // the tile's own measure, lying inside the tile; no dots, no arrowheads.
+    // One tile, marked exactly as the tile in the other pane is: the same rectangles of the tile's own (u, v)
+    // (tileMarks), here laid in the plane; no dots, no arrowheads.
     const O = [0, 0], A = [1, 0], B = [t, HT], C = [1 + t, HT];
     const path = (pts) => { pc.beginPath(); pts.forEach((p, i) => { const q = to(p[0], p[1]); if (i) pc.lineTo(q[0], q[1]); else pc.moveTo(q[0], q[1]); }); };
-    const line = (p, q, col, wd) => { path([p, q]); pc.strokeStyle = col; pc.lineWidth = wd * sc; pc.lineCap = 'butt'; pc.stroke(); };
     pc.save(); path([O, A, C, B]); pc.closePath(); pc.clip();
-    line(O, B, AMBER, 2 * DU); line(A, C, AMBER, 2 * DU);
-    // the twist: a band on each side of the loop, beside the blue line, each as wide as the blue line is on its side
-    // (drawMarks): along the top edge, and where that is glued to along the bottom edge
-    { const dv = DU / HT; pc.fillStyle = PURPLE;
-      for (const q of [[[1 - t, 1 - 2 * dv], [1, 1 - 2 * dv], [1, 1], [1 - t, 1]], [[0, 0], [t, 0], [t, 2 * dv], [0, 2 * dv]]]) { path(q.map(([u, v]) => [u + t * v, HT * v])); pc.closePath(); pc.fill(); } }
-    // the blue line last, over the bands' inner edges: no ground can show between them
-    line(O, A, BLUE, 2 * DU); line(B, C, BLUE, 2 * DU);
+    for (const [u0, u1, v0, v1, col] of tileMarks(1 / sc)) { path([[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(([u, v]) => [u + t * v, HT * v])); pc.closePath(); pc.fillStyle = col; pc.fill(); }
     pc.restore();
   }
 
@@ -205,15 +203,35 @@
     // the comma is rigid in the plane, so in the tile's own (u, v) it leans the other way
     fillComma(tc, fromPlane, 0.5 + t / 2, HT / 2, COMMA_R, COMMA_R);
   }
+  /**
+   * The marks on a tile, as rectangles [u0, u1, v0, v1, colour] of its own (u, v), in the order they are painted.
+   * Both panes draw exactly these, so they cannot differ. e: one pixel of the picture, in the loop's length.
+   *   amber   the tile's other edge, u = 0: a half on each side of the cut
+   *   blue    the loop, v = 0: a half on each side of it
+   *   purple  the twist. Not a line of its own: a stretch of the loop, t of it, is purple in place of blue; at twist
+   *           0 the loop is all blue, at 1 all purple. Which stretch it is depends on the torus that is drawn, since
+   *           the two sides of the loop must show the same one:
+   *           - the print fixed on the torus (glued straight: across the loop the same place is u + t further on):
+   *             from where the amber cut leaves the loop to where it comes back. On the tile, the first t of the
+   *             bottom edge and the last t of the top edge.
+   *           - the print leaning with the lattice (the torus of twist t: across the loop the same place has the same
+   *             u, and the amber cut closes up): the last t of the loop before the cut, which is how far the tile's
+   *             top edge is slid past its bottom edge. On the tile, the last t of both edges.
+   * Where purple meets blue, the purple runs a pixel on under the blue, which is painted last: no ground shows
+   * between them, and the blue's own end, which is the join, is exactly where it should be on both sides of the loop.
+   */
+  function tileMarks(e) {
+    const du = DU, dv = DU / HT, m = [[0, du, 0, 1, AMBER], [1 - du, 1, 0, 1, AMBER]];
+    const side = (v0, v1, p0, p1) => {   // one side of the loop: purple from p0 to p1, blue the rest
+      if (t > 0) m.push([p0 > 0 ? p0 - e : 0, p1 < 1 ? p1 + e : 1, v0, v1, PURPLE]);
+      if (t < 1) { if (p0 > 0) m.push([0, p0, v0, v1, BLUE]); if (p1 < 1) m.push([p1, 1, v0, v1, BLUE]); }
+    };
+    if (rigid) side(0, dv, 0, t); else side(0, dv, 1 - t, 1);
+    side(1 - dv, 1, 1 - t, 1);
+    return m;
+  }
   function drawMarks(tc) {
-    const du = DU, dv = du / HT;
-    tc.fillStyle = AMBER; tc.fillRect(0, 0, du * TS, TS); tc.fillRect(TS - du * TS, 0, du * TS, TS);       // the tile's other edge: u = 0
-    // The twist, along the loop: beside the blue line, not over it. Like the blue line it has a half on each side
-    // of the loop, each as wide as the blue's half, so the two are as wide as each other on the torus and on the
-    // flat tile alike. Across the loop the same place is u + t further on (the torus is glued straight).
-    // (drawn through to the loop, and the blue line over it afterwards, so that no ground shows between the two)
-    tc.fillStyle = PURPLE; tc.fillRect((1 - t) * TS, TS - 2 * dv * TS, t * TS, 2 * dv * TS); tc.fillRect(0, 0, t * TS, 2 * dv * TS);
-    tc.fillStyle = BLUE; tc.fillRect(0, 0, TS, dv * TS); tc.fillRect(0, TS - dv * TS, TS, dv * TS);         // the loop: v = 0
+    for (const [u0, u1, v0, v1, col] of tileMarks(1 / TS)) { tc.fillStyle = col; tc.fillRect(u0 * TS, v0 * TS, (u1 - u0) * TS, (v1 - v0) * TS); }
   }
 
   // The surface at a stage of the journey. One point never moves: the lowest point of the ring a quarter of the way
@@ -229,6 +247,9 @@
   const VA = 0.25;   // the ring that never moves: a quarter of the way round from the cut, which so faces the eye
   const NU = 72, NV = 96, sinc = (x) => (Math.abs(x) < 1e-6 ? 1 : Math.sin(x) / x), mix = (a, b, k) => a + (b - a) * k;
   const pos = new Float32Array((NU + 1) * (NV + 1) * 3), nor = new Float32Array(pos.length);
+  // the three points, and their weights, of a derivative at place k of 0 .. K (twice the step is left in: only its direction is used)
+  const stencil = (k, K) => (k === 0 ? [0, 1, 2, -3, 4, -1] : k === K ? [K - 2, K - 1, K, 1, -4, 3] : [k - 1, k, k + 1, -1, 0, 1]);
+  const EDGE_U = Array.from({ length: NU + 1 }, (_, i) => stencil(i, NU)), EDGE_V = Array.from({ length: NV + 1 }, (_, j) => stencil(j, NV));
   function buildSurface(open, flat) {
     const te = open * t, Ls = mix(2 * Math.PI * RT, HT * S, open), Th = 2 * Math.PI * (1 - open), Psi = 2 * Math.PI * (1 - flat);
     let o = 0;
@@ -248,13 +269,20 @@
         pos[o++] = px + cx * ex; pos[o++] = py + cx * ey; pos[o++] = cz;
       }
     }
-    // normals: across u, then across v
+    // Normals: across u, then across v. At the mesh's four edges the difference is one-sided, and taken over three
+    // points so that it is as true as the two-sided one inside: the torus's two ends, and the tube's two edges,
+    // lie on one another, and a rougher normal there shades the two sides apart, a line down the loop.
     const at = (i, j) => 3 * (j * (NU + 1) + i);
-    for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) {
-      const a = at(Math.max(i - 1, 0), j), b = at(Math.min(i + 1, NU), j), c = at(i, Math.max(j - 1, 0)), e = at(i, Math.min(j + 1, NV)), n = at(i, j);
-      const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], vx = pos[e] - pos[c], vy = pos[e + 1] - pos[c + 1], vz = pos[e + 2] - pos[c + 2];
-      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz) || 1;
-      nor[n] = nx / l; nor[n + 1] = ny / l; nor[n + 2] = nz / l;
+    for (let j = 0; j <= NV; j++) {
+      const [j0, j1, j2, b0, b1, b2] = EDGE_V[j];
+      for (let i = 0; i <= NU; i++) {
+        const [i0, i1, i2, a0, a1, a2] = EDGE_U[i], n = at(i, j);
+        const p = at(i0, j), q = at(i1, j), r = at(i2, j), c = at(i, j0), d = at(i, j1), e = at(i, j2);
+        const ux = a0 * pos[p] + a1 * pos[q] + a2 * pos[r], uy = a0 * pos[p + 1] + a1 * pos[q + 1] + a2 * pos[r + 1], uz = a0 * pos[p + 2] + a1 * pos[q + 2] + a2 * pos[r + 2];
+        const vx = b0 * pos[c] + b1 * pos[d] + b2 * pos[e], vy = b0 * pos[c + 1] + b1 * pos[d + 1] + b2 * pos[e + 1], vz = b0 * pos[c + 2] + b1 * pos[d + 2] + b2 * pos[e + 2];
+        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz) || 1;
+        nor[n] = nx / l; nor[n + 1] = ny / l; nor[n + 2] = nz / l;
+      }
     }
   }
 
@@ -290,7 +318,9 @@
     const an = gl.getExtension('EXT_texture_filter_anisotropic');
     const mkTex = () => {
       const x = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, x);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+      // no wrapping: the mesh has both ends of u and of v, and across the loop the texture's neighbour is not the
+      // torus's (that one is t further on), so a wrapped sample would bleed the wrong colour into the loop's line
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
       return x;
@@ -443,14 +473,15 @@
   jslider.addEventListener('pointerdown', foldPlay.stop);
   jslider.addEventListener('input', () => { foldPlay.stop(); setJourney(+jslider.value, true); });
   const rigidBox = document.getElementById('rigid');
-  function setRigid(on) { rigid = !!on; rigidBox.checked = rigid; drawPlane(); uploadTextures(); drawTorus(); say(); }
+  const mainEl = document.querySelector('main');
+  function setRigid(on) { rigid = !!on; rigidBox.checked = rigid; mainEl.classList.toggle('leaning', !rigid); drawPlane(); uploadTextures(); drawTorus(); say(); }
   rigidBox.addEventListener('change', () => setRigid(rigidBox.checked));
   const fromHash = (k) => { const m = new RegExp('(?:^|[#&])' + k + '=(-?[\\d.]+)').exec(location.hash); return m && isFinite(+m[1]) ? +m[1] : null; };
   window.addEventListener('hashchange', () => { const v = fromHash('t'), j = fromHash('j'), r = fromHash('r') !== 0; if (r !== rigid) setRigid(r); if (j != null && Math.abs(j - jn) > 1e-6) setJourney(j); if (v != null && Math.abs(v - t) > 1e-6) set(v); });
   new ResizeObserver(() => { drawPlane(); drawTorus(); }).observe(plane);
   window.__twist = { set, setJourney, setRigid, get t() { return t; }, get j() { return jn; }, view, draw: drawTorus, play, stop, twistPlay, foldPlay };
   jn = Math.max(0, Math.min(JMAX, fromHash('j') ?? 0)); jslider.value = String(jn); setJourney(jn);
-  rigid = fromHash('r') !== 0; rigidBox.checked = rigid;
+  rigid = fromHash('r') !== 0; rigidBox.checked = rigid; mainEl.classList.toggle('leaning', !rigid);
   set(fromHash('t') ?? 0);
 })();
 </script>

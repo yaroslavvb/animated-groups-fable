@@ -110,6 +110,49 @@ ok('Tab goes from play to its reset', foc === 'jreset', foc);
 await pg.keyboard.press('Enter'); await pg.waitForTimeout(50);
 ok('keyboard reset keeps the focus and resets', Math.abs(await J()) < 1e-9 && (await pg.evaluate(() => document.activeElement.id)) === 'jreset');
 
+// --- the loop's line: along the twist purple takes the blue's place, and the two panes mark the tile alike.
+// Read a pixel in the middle of the line, on the plane's tile and on the unrolled tile, at places given in the
+// tile's own (u, v); the unrolled tile lies where the plane's does, so the same place is the same pixel.
+{
+  const p3 = await b.newPage({ viewport: { width: 1200, height: 960 }, deviceScaleFactor: 2 });
+  p3.on('pageerror', (e) => errs.push(String(e)));
+  await p3.goto(url); await p3.waitForTimeout(300);
+  const BLUE = [0, 114, 178], PURPLE = [122, 92, 199];
+  const far = (c, k) => Math.hypot(c[0] - k[0], c[1] - k[1], c[2] - k[2]);
+  const name = (c) => (far(c, PURPLE) < far(c, BLUE) ? 'purple' : 'blue') + (Math.min(far(c, PURPLE), far(c, BLUE)) > 110 ? '?' : '');
+  const read = (fixed, t, places) => p3.evaluate(({ fixed, t, places }) => {
+    const T = window.__twist, HT = Math.sqrt(3) / 2, DU = 0.014, dv = DU / HT;
+    T.setRigid(fixed); T.set(t); T.setJourney(1); Object.assign(T.view, { az: 0, el: 56, daz: 0, del: 0, zoom: 1 }); T.draw();
+    const px = (id) => {
+      const c = document.getElementById(id), k = document.createElement('canvas'); k.width = c.width; k.height = c.height;
+      const g = k.getContext('2d'); g.drawImage(c, 0, 0);   // the 3D pane too: read in the turn it was drawn in
+      const sc = Math.min(c.width, c.height) / (2 * 1.95);
+      return places.map(([u, edge]) => { const v = edge === 'top' ? 1 - dv / 2 : dv / 2, x = u + t * v, y = HT * v;
+        return Array.from(g.getImageData(Math.round(c.width / 2 + (x - 0.75) * sc), Math.round(c.height / 2 - (y - HT / 2) * sc), 1, 1).data.slice(0, 3)); });
+    };
+    return { plane: px('plane'), tile: px('torus') };
+  }, { fixed, t, places });
+  // [the checkbox, the twist, [u, edge, what is there]...]
+  const cases = [
+    [true, 0.3, [[0.15, 'bottom', 'purple'], [0.65, 'bottom', 'blue'], [0.85, 'top', 'purple'], [0.35, 'top', 'blue']]],
+    [true, 0.7, [[0.35, 'bottom', 'purple'], [0.85, 'bottom', 'blue'], [0.65, 'top', 'purple'], [0.15, 'top', 'blue']]],
+    [true, 0, [[0.5, 'bottom', 'blue'], [0.5, 'top', 'blue']]],
+    [true, 1, [[0.5, 'bottom', 'purple'], [0.5, 'top', 'purple']]],
+    [false, 0.3, [[0.85, 'bottom', 'purple'], [0.35, 'bottom', 'blue'], [0.85, 'top', 'purple'], [0.35, 'top', 'blue']]],
+  ];
+  for (const [fixed, t, places] of cases) {
+    const got = await read(fixed, t, places.map(([u, e]) => [u, e]));
+    const want = places.map((q) => q[2]).join(' '), plane = got.plane.map(name).join(' '), tile = got.tile.map(name).join(' ');
+    ok(`${fixed ? 'pattern fixed' : 'pattern leaning'}, twist ${t}: the plane's tile is ${want}`, plane === want, plane);
+    ok(`${fixed ? 'pattern fixed' : 'pattern leaning'}, twist ${t}: the unrolled tile is the same`, tile === want, tile);
+  }
+  const words = async () => p3.evaluate(() => ['when-fixed', 'when-leaning'].map((c) => getComputedStyle(document.querySelector('.' + c)).display !== 'none'));
+  await p3.evaluate(() => window.__twist.setRigid(false)); const w0 = await words();
+  await p3.evaluate(() => window.__twist.setRigid(true)); const w1 = await words();
+  ok('the legend follows the checkbox', w0[0] === false && w0[1] === true && w1[0] === true && w1[1] === false, JSON.stringify([w0, w1]));
+  await p3.close();
+}
+
 // --- nothing wider than the screen, at four widths
 for (const w of [320, 390, 768, 1200]) {
   const p2 = await b.newPage({ viewport: { width: w, height: 800 } });
