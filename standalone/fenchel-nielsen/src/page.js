@@ -196,7 +196,10 @@ function choose(item) {
 function say(text = null, tone = '') {
   const sub = $('sub3'), cutBtn = $('cut');
   const total = Math.max(0, m.st.orders.length - 3), made = cutsOf(m).length;
-  cutBtn.disabled = !(sel.length === 2 && pv && pv.ok);
+  const ready = !!(sel.length === 2 && pv && pv.ok);
+  // when a cut becomes possible the button flashes (and stays ringed while it is)
+  if (ready && cutBtn.disabled) { cutBtn.classList.remove('flash'); void cutBtn.offsetWidth; cutBtn.classList.add('flash'); } else if (!ready) cutBtn.classList.remove('flash');
+  cutBtn.disabled = !ready;
   if (sel.length === 0) sub.textContent = made >= total ? (total ? 'Every piece is a pair of pants' : 'One pair of pants: nothing to cut') : 'Tap two features';
   else if (sel.length === 1) sub.innerHTML = `<b>${label(sel[0])}</b> · tap another`;
   else if (pv && pv.ok) sub.innerHTML = `<b>${label(sel[0])}</b> + <b>${label(sel[1])}</b> · the cut round them is ${pv.len.toFixed(2)} long`;

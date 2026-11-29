@@ -31,3 +31,16 @@ degrees a cut to 22, and 102 cuts move nothing. One thing added that he did not 
 would land in front of the other and hide a cone point, it swings up to 40 degrees aside (`aside`). The README has the
 rest under "Choices of mine he has not judged".
 
+## Sun 29 Nov 2026, about 11:10, from the page's board (sessionpipe message 1J7T91T7VPYE)
+
+*"move the button "Cut" to be right below the row with P3, Q3 etc, and when the cut becomes available maybe flash or
+highlight it somehow. The reset view button should just be a little icon."*
+
+**Built** the same hour (session `b28002b1`): `src/page.template.html`, `src/page.css`, `src/page.js` (`say`).
+- Cut is in a row of its own right below the feature chips, under the first chip; the line that says how long the cut
+  would be stays in the pane's head (he asked for the button only).
+- When two features that can be cut are chosen, Cut pulses twice and stays ringed in the yellow of the chosen chips
+  until it is pressed or the choice is let go (`prefers-reduced-motion`: the ring without the pulse).
+- Reset view is a 32 px counter-clockwise arrow at the right of the head (title and aria-label keep the words).
+  "Centre" in the Pattern pane is still a word: he named only Reset view.
+

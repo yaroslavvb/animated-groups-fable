@@ -71,6 +71,9 @@ try {
   ok((await inked(page, 'c2')) > 12, 'the pattern is painted');
   ok(await page.evaluate(() => document.getElementById('cut').disabled), 'Cut waits for two features');
   ok((await page.locator('.feat').count()) === 4, 'a chip for every cone point');
+  // his ask from the page's board, Sun 29 Nov 2026: Cut right below the row of features, flashing when it can be used; Reset view a little icon
+  ok(await page.evaluate(() => { const c = document.getElementById('cut').getBoundingClientRect(), f = document.getElementById('feats').getBoundingClientRect(), p = document.querySelector('.feat').getBoundingClientRect(), s = document.getElementById('c3').getBoundingClientRect(); return c.top >= f.bottom - 1 && c.top - f.bottom < 12 && Math.abs(c.left - p.left) < 2 && c.bottom <= s.top + 1; }), 'Cut stands right below the row of features, under the first of them');
+  ok(await page.evaluate(() => { const b = document.getElementById('reset3'), r = b.getBoundingClientRect(); return r.width <= 34 && r.height <= 34 && !!b.querySelector('svg') && b.textContent.trim() === '' && !!b.getAttribute('aria-label') && b.title === 'Reset view'; }), 'Reset view is a little icon (named for a reader, and on hover)');
   await page.click('.feat[data-key="f2"]');
   ok((await state(page)).sel.join() === 'f2' && (await page.getAttribute('.feat[data-key="f2"]', 'aria-pressed')) === 'true', 'a tap on a chip chooses its cone point');
   await page.click('.feat[data-key="f2"]');
@@ -85,12 +88,14 @@ try {
   await page.mouse.click(b[0], b[1]);
   st = await state(page);
   ok(st.sel.join() === 'f0,f1' && st.canCut, 'two chosen: Cut is ready');
+  ok(await page.evaluate(() => { const b = document.getElementById('cut'), cs = getComputedStyle(b); return b.classList.contains('flash') && cs.animationName === 'cut-ready' && cs.boxShadow !== 'none'; }), 'Cut flashes when the cut becomes possible, and stays ringed while it is');
   await page.waitForTimeout(120);
   ok(await page.evaluate(() => { const l = window.fn.stage.deco.loop; return !!(l && l.cap && l.cap[3] > 0.6 && l.cap[3] < 1.5); }), 'the loop Cut will pinch is drawn round the two (they stand side by side: nothing has to move)');
   ok(/2\.63 long/.test(await page.textContent('#sub3')), 'the cut that would be made is announced (2.63 long)');
   await page.keyboard.press('Escape');
   ok((await state(page)).sel.length === 0, 'Escape lets go');
-  await page.waitForTimeout(150);
+  await page.waitForTimeout(350);
+  ok(await page.evaluate(() => { const b = document.getElementById('cut'); return b.disabled && !b.classList.contains('flash') && getComputedStyle(b).boxShadow === 'none'; }), 'and Cut is plain again');
   await snap(page, 'before');
   await page.mouse.click(a[0], a[1]); await page.mouse.click(b[0], b[1]);
   const dirs0 = await spikeDirs(page);

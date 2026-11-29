@@ -46,12 +46,18 @@ the far piece by the twist the cut was born with (a quarter turn for two opposit
 random cuts on eight surfaces, the cone point that travelled most went through 146 degrees on average. Now it is 22,
 and 102 of those cuts move nothing at all (the table below, and "The figure" under How it works).
 
+A fourth ask, from the page's board (Sun 29 Nov 2026, about 11:10; `REQUESTS.md`): *"move the button "Cut" to be right
+below the row with P3, Q3 etc, and when the cut becomes available maybe flash or highlight it somehow. The reset view
+button should just be a little icon."*
+
 ## What is built
 
 | his words | here |
 |---|---|
 | click a couple of points … on the Poincaré disk and on the orbifold | a tap on a spike of the surface, on a collar of the pattern, or on a chip over the surface chooses that cone point; the last two chosen count; Esc lets go |
-| a button called "Cut" | in the Surface pane's head (key `C`); it is on only when the two can be cut, and the head says how long the cut would be, or why not |
+| a button called "Cut" | right below the row of feature chips, under the first of them (key `C`); it is on only when the two can be cut, and the pane's head says how long the cut would be, or why not |
+| when the cut becomes available maybe flash or highlight it | the moment two features that can be cut are chosen, Cut pulses twice (a ring that runs outward) and stays ringed in the yellow of the two chosen until it is used or they are let go; with reduced motion only the ring |
+| the reset view button should just be a little icon | a counter-clockwise arrow at the right of the pane's head, 32 px with a 44 px touch area, named "Reset view" on hover and for a screen reader |
 | my surface to split at that point | the ball pinches along the loop round the two and comes apart into two pieces with open necks facing each other over a gap |
 | the existing thing forms a feature, so I can select it too | a cut is chosen by its rim on the surface, by its card, or by a tap on any cone point it carved off (a cone point that cannot be cut any more stands for its piece) |
 | creates extra controls | a card per cut: Length, Twist, Join |
@@ -127,7 +133,7 @@ node --test          # 33 tests, about 10 s: tiling covers the plane once (any t
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>]   # 63 checks in headless Chrome: taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>]   # 67 checks in headless Chrome: taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
