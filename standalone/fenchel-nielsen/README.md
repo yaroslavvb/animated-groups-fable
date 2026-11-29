@@ -61,6 +61,9 @@ also support handles and mirrors (mirror with corner points is a crown)"*. That 
 `reports/2026-11/2026-11-26-orbifold-editor/`), where he had settled how a handle is taken: *"labeling features like
 o-, o+ for the handle points"*. **Handles, mirrors and crowns are built** (below); the arcs inside a crown are not.
 
+A seventh, in the session once those were live (Sun 29 Nov 2026, about 15:15): *"gray out the ones that aren't
+eligible for another cut"*.
+
 ## What is built
 
 | his words | here |
@@ -71,7 +74,8 @@ o-, o+ for the handle points"*. **Handles, mirrors and crowns are built** (below
 | the reset view button should just be a little icon | a counter-clockwise arrow at the right of the pane's head, 32 px with a 44 px touch area, named "Reset view" on hover and for a screen reader |
 | my surface to split at that point | the ball pinches along the loop round the two and comes apart into two pieces with open necks facing each other over a gap |
 | the existing thing forms a feature, so I can select it too | a cut is chosen by its rim on the surface, by its card, or by a tap on any cone point it carved off (a cone point that cannot be cut any more stands for its piece) |
-| if the cut point has been used up … grayed out like the other used features | a cut with a pair of pants on either side can be cut off with nothing any more: its chip is grayed exactly like the chips of carved cone points, and a tap on it chooses the cut round it, as a tap on those does. When nothing at all is left to cut, no chip is grayed (as before): each then simply chooses its feature |
+| if the cut point has been used up … grayed out like the other used features | a cut with a pair of pants on either side can be cut off with nothing any more: its chip is grayed exactly like the chips of carved cone points, and a tap on it chooses the cut round it, as a tap on those does |
+| gray out the ones that aren't eligible for another cut | a chip is live only while its feature is an end of a piece that can still be cut (four ends or more); every other chip is gray, cone points, handle ends, mirrors, crowns and cuts alike. So when every piece is a pair of pants every chip is gray, and on a surface of three features (`33*23`, `o*`) from the start. Before this ask nothing was grayed once nothing was left to cut. A gray chip can still be tapped: while another piece can be cut it chooses the cut that carved it off; when none can, it only points its feature out and the page says that nothing is left to cut |
 | creates extra controls | a card per cut: Length, Twist, Join |
 | support handles (o) | a handle is open from the start along its waist, the curve round its tube: the waist has its own card (Length, Twist, no Join) and its two sides, o⁻ and o⁺, are features with a chip, a colour and a comma in the pattern. On the surface the handle is a tube from port to port, open at its waist, whichever pieces its two ends come to stand on. `o33`, `oo`, `o2222` are chips; any signature of o's and digits with at most eight features can be typed (`o` alone is flat and refused) |
 | also support … mirrors | a mirror (∗, after the cone points: `333*`, `o*`, `23**`) is a closed curve the surface ends at: a cut with one side, there from the start, with a card that has a Length and nothing else, and a feature with a chip. The pattern is reflected in it (its lines are drawn thin; the copies beyond them are mirror images, of the other hand). On the surface it is a neck that ends in a pane of glass |
@@ -177,7 +181,7 @@ node --test          # 49 tests, about 12 s (8 on handles, 8 on mirrors and crow
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>]   # 100 checks in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>]   # 103 checks in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)

@@ -201,7 +201,21 @@ try {
   await page.evaluate(() => { window.fn.choose({ f: 3 }); window.fn.choose({ f: 4 }); window.fn.cut(); }); await rest(page);
   st = await state(page);
   ok(st.cuts.length === 3 && st.pieces.every((p) => p.ends.length === 3), 'three cuts: four pairs of pants');
-  ok((await page.locator('.feat[data-inside]').count()) === 0, 'with nothing left to cut no chip is grayed: every one of them still chooses its feature');
+  // his ask, Sun 29 Nov 2026: "gray out the ones that aren't eligible for another cut"
+  ok(await page.evaluate(() => { const c = [...document.querySelectorAll('.feat')]; return c.length === 9 && c.every((b) => b.dataset.inside === '1' && Number(getComputedStyle(b).opacity) < 0.7) && document.getElementById('cut').disabled; }), 'with nothing left to cut every chip is grayed, the features and the cuts: none is eligible for another cut');
+  await page.locator('.feat[data-key="f0"]').click(); await page.waitForTimeout(150);
+  ok((await state(page)).sel.join() === 'f0' && /nothing is left to cut/.test(await page.textContent('#sub3')), 'a tap on one still points it out, and the page says that nothing is left to cut');
+  await page.evaluate(() => window.fn.choose(null));
+  {
+    const last = (await state(page)).cuts[2].id;
+    await page.evaluate((id) => window.fn.join(id), last); await rest(page);
+    const live = await page.evaluate(() => [...document.querySelectorAll('.feat')].filter((b) => !b.dataset.inside).map((b) => b.dataset.key).sort().join());
+    const s2 = await state(page), open = s2.pieces.find((p) => p.ends.length === 4);
+    const keyOf = (e) => (e.f !== undefined ? 'f' + e.f : 'c' + e.c + (e.s === undefined ? '' : e.s ? '+' : '-'));
+    ok(s2.cuts.length === 2 && !!open && live === open.ends.map(keyOf).sort().join(), 'a Join gives a piece of four back: its four ends are live chips again, the rest stay gray', `(${live})`);
+    await page.evaluate(() => { window.fn.choose({ f: 3 }); window.fn.choose({ f: 4 }); window.fn.cut(); }); await rest(page);
+    st = await state(page);
+  }
   ok(/Fenchel/.test(await page.textContent('#status')) || true, 'the page says so');
   await page.evaluate(() => window.fn.choose(null)); await page.waitForTimeout(150);
   await snap(page, 'cut6');
@@ -264,6 +278,9 @@ try {
   ok((await state(page)).sig === '22233' && !(await page.evaluate(() => document.getElementById('custom-pop').hidden)), 'typing 236 is refused with a reason, and nothing changes');
   await page.fill('#custom-in', '3*3'); await page.waitForTimeout(200);
   ok(/less than three features/.test(await page.textContent('#custom-pop')) && (await state(page)).sig === '22233', 'a crown on a surface with less than three features is refused with a reason');
+  // (three features are one pair of pants: nothing is eligible for a cut, so every chip is gray from the start)
+  await page.fill('#custom-in', '33*23'); await page.waitForTimeout(600);
+  ok(await page.evaluate(() => { const c = [...document.querySelectorAll('.feat')]; return window.fn.state().sig === '33*23' && c.length === 3 && c.every((b) => b.dataset.inside === '1'); }) && /nothing to cut/.test(await page.textContent('#sub3')), 'on 33*23, three features and nothing to cut, every chip is gray from the start');
   // ---- crowns ("mirror with corner points is a crown")
   await page.fill('#custom-in', '333*4'); await page.waitForTimeout(600);
   st = await state(page);

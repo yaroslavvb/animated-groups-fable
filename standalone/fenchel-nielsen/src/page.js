@@ -220,7 +220,7 @@ function say(text = null, tone = '') {
   if (ready && cutBtn.disabled) { cutBtn.classList.remove('flash'); void cutBtn.offsetWidth; cutBtn.classList.add('flash'); } else if (!ready) cutBtn.classList.remove('flash');
   cutBtn.disabled = !ready;
   if (sel.length === 0) sub.textContent = made >= total ? (total ? 'Every piece is a pair of pants' : 'One pair of pants: nothing to cut') : 'Tap two features';
-  else if (sel.length === 1) sub.innerHTML = `<b>${label(sel[0])}</b> · tap another`;
+  else if (sel.length === 1) sub.innerHTML = `<b>${label(sel[0])}</b> · ${made >= total ? 'nothing is left to cut' : 'tap another'}`;
   else if (pv && pv.ok) sub.innerHTML = `<b>${label(sel[0])}</b> + <b>${label(sel[1])}</b> · the cut round them is ${pv.len.toFixed(2)} long`;
   else sub.innerHTML = `<b>${label(sel[0])}</b> + <b>${label(sel[1])}</b> · ${pv ? pv.why : ''}`;
   const st = $('status');
@@ -281,9 +281,11 @@ function buildFeats() {
   for (const x of feats) {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'feat'; b.dataset.key = x.key; b.textContent = x.name; b.style.color = x.color;
-    // a feature of a piece that is a pair of pants already stands for the cut that carved it off
-    if (open.length && !open.some((p) => p.ends.some((e) => keyOf(e) === x.key))) b.dataset.inside = '1';
-    b.title = b.dataset.inside ? 'Carved off already: a tap chooses its cut' : x.kind === 'cone' ? 'Cone point of order ' + x.order : x.kind === 'mirror' ? 'A mirror: the surface ends there, and the pattern is reflected in it' : x.kind === 'crown' ? 'A crown: a mirror with corners of order ' + x.orders.join(', ') + ', hanging by its neck' : 'One end of the handle' + ((m.st.H || 0) > 1 ? ' ' + (x.o + 1) : '');
+    // a feature that can take part in no further cut is grayed (his ask, Sun 29 Nov 2026: "gray out the ones that
+    // aren't eligible for another cut"): its piece is a pair of pants already. While another piece can still be cut, a
+    // tap on it chooses the cut that carved it off; when none can, every chip is gray and a tap only points it out
+    if (!open.some((p) => p.ends.some((e) => keyOf(e) === x.key))) b.dataset.inside = '1';
+    b.title = b.dataset.inside ? (open.length ? 'Carved off already: a tap chooses its cut' : 'Nothing is left to cut round it: every piece is a pair of pants') : x.kind === 'cone' ? 'Cone point of order ' + x.order : x.kind === 'mirror' ? 'A mirror: the surface ends there, and the pattern is reflected in it' : x.kind === 'crown' ? 'A crown: a mirror with corners of order ' + x.orders.join(', ') + ', hanging by its neck' : 'One end of the handle' + ((m.st.H || 0) > 1 ? ' ' + (x.o + 1) : '');
     b.addEventListener('click', () => choose(promote(x.end)));
     box.appendChild(b);
   }
@@ -294,8 +296,8 @@ function buildFeats() {
     b.innerHTML = `<span class="no">${i + 1}</span>cut`;
     // a cut with a pair of pants on either side cannot be cut off with anything any more: it is used up, and grayed
     // like a carved cone point (his ask, Sun 29 Nov 2026); a tap on it chooses the cut round it, as for those
-    if (open.length && !open.some((p) => p.ends.some((e) => e.c === c.id && e.s === undefined))) b.dataset.inside = '1';
-    b.title = b.dataset.inside ? 'The cut ' + (i + 1) + ' is used up (a pair of pants on either side): a tap chooses the cut round it' : 'The cut ' + (i + 1) + ', as a feature';
+    if (!open.some((p) => p.ends.some((e) => e.c === c.id && e.s === undefined))) b.dataset.inside = '1';
+    b.title = b.dataset.inside ? 'The cut ' + (i + 1) + ' is used up (a pair of pants on either side)' + (open.length ? ': a tap chooses the cut round it' : '') : 'The cut ' + (i + 1) + ', as a feature';
     b.addEventListener('click', () => choose(promote({ c: c.id })));
     box.appendChild(b);
   });

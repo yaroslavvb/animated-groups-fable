@@ -55,7 +55,8 @@ chips of the cone points already carved off (those are at 55 % opacity).
 **Built** the same hour (session `b28002b1`), `buildFeats` in `src/page.js`: a cut is used up when neither of the two
 pieces it lies between has four ends or more; its chip then gets the same `data-inside` mark as a carved cone point
 (same gray), and its tooltip says so. A tap on it already chose the cut round it (`promote`), as for carved cone
-points. Unchanged, and the same for cone points and cuts: when every piece is a pair of pants nothing is grayed.
+points. Unchanged, and the same for cone points and cuts: when every piece is a pair of pants nothing is grayed
+(changed by his ask of 15:15 below: then every chip is gray).
 
 ## Sun 29 Nov 2026, about 12:45, in the session
 
@@ -77,3 +78,16 @@ length); a mirror with corners is a neck (length, twist) with a collar behind it
 feature). Not built: the arcs that part a crown's corners (held still), and crowns on surfaces with fewer than three
 features (`*2345`, `3*33`). The README has the rest.
 
+## Sun 29 Nov 2026, about 15:15, in the session
+
+*"gray out the ones that aren't eligible for another cut"*
+
+Read as: in the row of chips, every feature that can take part in no further cut is gray, not only those carved off
+while something else can still be cut. Until now, once every piece was a pair of pants no chip was grayed (a choice of
+mine he had not judged: see the ask of 11:30 above), and on a surface of three features none ever was.
+
+**Built** the same hour (session `b28002b1`), `buildFeats` in `src/page.js`: a chip is live only while its feature is an
+end of a piece with four ends or more. When nothing is left to cut every chip is gray, the cuts' too; on `33*23` or
+`o*` from the start. A tap on a gray chip still works: it chooses the cut that carved the feature off while another
+piece can be cut, and otherwise only points the feature out (the head then says "nothing is left to cut", no longer
+"tap another"). The pictures are as they were: nothing is grayed on the surface or in the pattern.
