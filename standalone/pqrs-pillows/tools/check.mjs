@@ -574,8 +574,12 @@ async function runViewport(vp) {
     };
     const press = async () => { await label.scrollIntoViewIfNeeded(); await label.click(); await page.mouse.move(2, 2); await settle(900); };
     const probe = () => F.evaluate(() => (window.__pqrs && window.__pqrs.chainProbe ? window.__pqrs.chainProbe() : null));
-    /** How far the chainmail's own pixel at each cone point's place in the pane is from that cone point's colour (the worst channel of the worst of the four). */
-    const probeOff = (pr) => (pr && pr.length === 4 ? Math.max(...pr.map((q) => (q.alpha < 250 ? 255 : Math.max(...q.rgb.map((v, i) => Math.abs(v - CONE_RGB[q.f][i])))))) : 255);
+    /**
+     * How far the chainmail's own picture at each cone point's place in the pane is from that cone point's colour: the
+     * worst of the four, each read within one css pixel of the place (the page's own measure `off`; a small mark's
+     * middle pixel may lie under its dark outline).
+     */
+    const probeOff = (pr) => (pr && pr.length === 4 ? Math.max(...pr.map((q) => (Number.isFinite(q.off) ? q.off : q.alpha < 250 ? 255 : Math.max(...q.rgb.map((v, i) => Math.abs(v - CONE_RGB[q.f][i])))))) : 255);
     await page.mouse.move(2, 2);
     const wasTicked = await box.isChecked();
     const pat0 = await shot(SEL.patternPane, 'chain-0-pattern'), surf0 = await surfBare('chain-0-surface'), hash0 = await hashNow();

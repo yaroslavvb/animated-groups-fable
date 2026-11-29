@@ -29,7 +29,7 @@ import { mul, apply, det, inv, I3 } from '../../classification-of-surfaces/src/s
 import { cardsOf, CARD_KEYS } from './state.js';
 import { PART_RGB } from './colors.js';
 import { chainmailOf } from './chainmail.js';
-import { createChainmailLayer } from './chainmail-layer.js';
+import { createChainmailLayer, CHAIN_PALETTE } from './chainmail-layer.js';
 
 export const SEAL_WIDTH = 2, LOOP_WIDTH = 1, LOOP_ALPHA = 0.6;
 
@@ -194,7 +194,9 @@ export function createPatternGlue(canvas, opts = {}) {
     get chainCanvas() { return chainCanvas; },
     /**
      * For the checks: for each cone point, its copy nearest the middle of the view; where the PANE has that point
-     * (its own projection, css px in the canvas), and the chainmail's own pixel there (its mark, if the two agree).
+     * (its own projection, css px in the canvas), and the chainmail's own picture there: of the pixels within one css
+     * pixel of that place, the one nearest the cone point's colour (a small mark's own middle pixel may lie under
+     * its dark outline), and `off`, how far that pixel is from the colour (the worst channel, of 255).
      */
     chainProbe() {
       if (!chainOn || !chain || !chainCanvas || !model) return null;
@@ -207,10 +209,17 @@ export function createPatternGlue(canvas, opts = {}) {
         const p = apply(cp.M, chain.cones[cp.f].centre), q = apply(view.V, p), far = isH ? q[2] : Math.hypot(q[0], q[1]);
         if (!near[cp.f] || far < near[cp.f].far) near[cp.f] = { far, p };
       }
+      const cones = (isDark() ? CHAIN_PALETTE.dark : CHAIN_PALETTE.light).cones.map((hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)));
       return near.map((n, f) => {
-        if (!n) return { f, x: NaN, y: NaN, rgb: [0, 0, 0], alpha: 0 };
-        const xy = pattern.projectTile(apply(Bi, n.p)), px = c2.getImageData(Math.round(xy[0] * k), Math.round(xy[1] * k), 1, 1).data;
-        return { f, x: xy[0], y: xy[1], rgb: [px[0], px[1], px[2]], alpha: px[3] };
+        if (!n) return { f, x: NaN, y: NaN, rgb: [0, 0, 0], alpha: 0, off: 255 };
+        const xy = pattern.projectTile(apply(Bi, n.p)), reach = Math.max(1, Math.round(k)), side = 2 * reach + 1;
+        const img = c2.getImageData(Math.round(xy[0] * k) - reach, Math.round(xy[1] * k) - reach, side, side).data;
+        let best = null;
+        for (let i = 0; i < img.length; i += 4) {
+          const off = img[i + 3] < 250 ? 255 : Math.max(Math.abs(img[i] - cones[f][0]), Math.abs(img[i + 1] - cones[f][1]), Math.abs(img[i + 2] - cones[f][2]));
+          if (!best || off < best.off) best = { off, rgb: [img[i], img[i + 1], img[i + 2]], alpha: img[i + 3] };
+        }
+        return { f, x: xy[0], y: xy[1], ...best };
       });
     },
     get chainInfo() { return { on: chainOn, error: chainError, stats: layer ? { ...layer.stats } : null, exact: chain ? chain.cones.map((c) => !!(c && c.exact)) : null }; },
