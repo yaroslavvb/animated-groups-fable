@@ -38,12 +38,28 @@
                 overflow: visible;
             }
 
+            #credit {
+                position: fixed;
+                right: 8px;
+                bottom: 8px;
+                padding: 6px 10px;
+                border-radius: 4px;
+                background: rgba(0, 0, 0, 0.6);
+                color: #ccc;
+                font: 13px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+            }
+
+            #credit a {
+                color: #fff;
+            }
+
         </style>
     </head>
     <body>
-    
+
         <canvas></canvas>
-       
+        <div id="credit">Based on <a href="https://bulatov.org/" target="_blank" rel="noopener">Vladimir Bulatov</a>'s work · <a href="https://github.com/yaroslavvb/animated-groups-fable/tree/main/docs/liquid-simulation" target="_blank" rel="noopener">source on GitHub</a></div>
+
         <script type="module" src="./js/fluid_simulation.js"></script>
     </body>
 </html>
