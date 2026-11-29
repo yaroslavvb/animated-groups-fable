@@ -51,8 +51,19 @@ const CONE_ORDER_OPTIONS = [
 
 const MATRIX_ROWS = [
   {
+    id: 'voronoi-chainmail',
+    name: 'Voronoi Chainmail',
+    jump0: ['Zero', 'ok'],
+    periodic: ['Yes (tw ± 1)', 'ok'],
+    extended: ['N/A (Periodic)', 'no'],
+    cardFlip: ['100% Invariant', 'ok'],
+    alwaysTop: ['Top Cone Tier', 'ok'],
+    true3D: ['4-Tier Collars', 'ok'],
+    triple2233: ['Safe (Metric)', 'ok'],
+  },
+  {
     id: 'stratified',
-    name: '1. Stratified Stack',
+    name: 'Stratified Stack',
     jump0: ['Zero', 'ok'],
     periodic: ['No (locked)', 'no'],
     extended: ['Yes (±1.25)', 'ok'],
@@ -63,7 +74,7 @@ const MATRIX_ROWS = [
   },
   {
     id: 'plain-cloth',
-    name: '2. 3D Plain Cloth',
+    name: '3D Plain Cloth',
     jump0: ['Zero', 'ok'],
     periodic: ['No (locked)', 'no'],
     extended: ['Yes (±1.25)', 'ok'],
@@ -74,7 +85,7 @@ const MATRIX_ROWS = [
   },
   {
     id: 'kagome-offset',
-    name: '3. Offset Kagome',
+    name: 'Offset Kagome',
     jump0: ['Zero', 'ok'],
     periodic: ['No (locked)', 'no'],
     extended: ['Yes (±1.25)', 'ok'],
@@ -85,7 +96,7 @@ const MATRIX_ROWS = [
   },
   {
     id: 'modular-fan',
-    name: '4. Modular Fan',
+    name: 'Modular Fan',
     jump0: ['Zero', 'ok'],
     periodic: ['Yes (tw ± 1)', 'ok'],
     extended: ['N/A (Periodic)', 'no'],
@@ -93,17 +104,6 @@ const MATRIX_ROWS = [
     alwaysTop: ['Yes (User)', 'ok'],
     true3D: ['Stratified twins', 'no'],
     triple2233: ['Safe (Δz ≥ 0.4)', 'ok'],
-  },
-  {
-    id: 'voronoi-chainmail',
-    name: '5. Voronoi Chainmail',
-    jump0: ['Zero', 'ok'],
-    periodic: ['Yes (tw ± 1)', 'ok'],
-    extended: ['N/A (Periodic)', 'no'],
-    cardFlip: ['100% Invariant', 'ok'],
-    alwaysTop: ['Top Cone Tier', 'ok'],
-    true3D: ['4-Tier Collars', 'ok'],
-    triple2233: ['Safe (Metric)', 'ok'],
   },
   {
     id: 'baseline',
@@ -153,7 +153,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // ---- App State ----
-  let solutionId = SOLUTIONS[0]?.id || 'stratified';
+  let solutionId = 'voronoi-chainmail';
   let wState = createWeaveState([2, 2, 2, 2]);
   let extendedTwist = false;
   let showOverlay = true;
@@ -277,7 +277,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
         if (sParam && SOLUTIONS.some((s) => s.id === sParam)) {
           solutionId = sParam;
         }
-        const solObj = SOLUTIONS.find((s) => s.id === solutionId) || SOLUTIONS[0];
+        const solObj = SOLUTIONS.find((s) => s.id === solutionId) || SOLUTIONS.find((s) => s.id === 'voronoi-chainmail') || SOLUTIONS[0];
         if (combined.get('ext') === '1') extendedTwist = true;
         const ovParam = combined.get('ov');
         if (ovParam === '0' || ovParam === 'false') showOverlay = false;
@@ -412,7 +412,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     }
   }
 
-  const getSolution = () => SOLUTIONS.find((s) => s.id === solutionId) || SOLUTIONS[0];
+  const getSolution = () => SOLUTIONS.find((s) => s.id === solutionId) || SOLUTIONS.find((s) => s.id === 'voronoi-chainmail') || SOLUTIONS[0];
 
   function invalidateSceneCache() {
     cachedScene = null;
@@ -474,21 +474,39 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
   );
 
   // ---- Solution Selector Bar ----
-  const solTabs = SOLUTIONS.map((sol) =>
-    el('button', {
+  const primarySol = SOLUTIONS.find((s) => s.id === 'voronoi-chainmail');
+  const tabSolutions = primarySol
+    ? [primarySol, ...SOLUTIONS.filter((s) => s.id !== 'voronoi-chainmail')]
+    : SOLUTIONS;
+
+  const solTabs = tabSolutions.map((sol) => {
+    const isPrimary = sol.id === 'voronoi-chainmail';
+    const label = sol.isBaseline
+      ? 'Compare: Original (Jumps)'
+      : sol.short.replace(/^\d+\.\s*/, '');
+    return el('button', {
       class: 'pqw-sol-tab',
       type: 'button',
       role: 'tab',
-      dataset: { sol: sol.id, baseline: sol.isBaseline ? 'true' : 'false' },
+      dataset: {
+        sol: sol.id,
+        primary: isPrimary ? 'true' : 'false',
+        secondary: isPrimary ? 'false' : 'true',
+        baseline: sol.isBaseline ? 'true' : 'false',
+      },
       'aria-selected': sol.id === solutionId ? 'true' : 'false',
       onClick: () => selectSolution(sol.id),
-    }, sol.isBaseline ? 'Compare: Original (Jumps)' : sol.short)
-  );
+    }, label);
+  });
+
+  const tabChildren = primarySol && solTabs.length > 1
+    ? [solTabs[0], el('span', { class: 'pqw-sol-divider', 'aria-hidden': 'true' }), ...solTabs.slice(1)]
+    : solTabs;
 
   const summaryTitle = el('span', { class: 'pqw-sol-summary-title' }, '');
   const summaryText = el('span', { class: 'pqw-sol-summary-text' }, '');
   const solBar = el('section', { class: 'pqw-sol-bar', 'aria-label': 'Weave prototypes' },
-    el('div', { class: 'pqw-sol-tabs', role: 'tablist' }, ...solTabs),
+    el('div', { class: 'pqw-sol-tabs', role: 'tablist' }, ...tabChildren),
     el('div', { class: 'pqw-sol-summary' }, summaryTitle, summaryText)
   );
 

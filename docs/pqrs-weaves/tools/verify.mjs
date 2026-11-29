@@ -381,6 +381,40 @@ async function verifyViewport(context, baseUrl, vp) {
   }
   await checkLayout(page, where, vp.mobile);
 
+  if (!vp.mobile) {
+    const tabInfo = await page.evaluate(() => {
+      const tabs = [...document.querySelectorAll('.pqw-sol-tab')];
+      const active = document.querySelector('.pqw-sol-tab[aria-selected="true"]');
+      const primary = tabs[0];
+      const pRect = primary?.getBoundingClientRect();
+      const pFont = primary ? parseFloat(getComputedStyle(primary).fontSize) : 0;
+      const secondaries = tabs.filter((t) => t.dataset.secondary === 'true').map((t) => ({
+        sol: t.dataset.sol,
+        h: t.getBoundingClientRect().height,
+        font: parseFloat(getComputedStyle(t).fontSize),
+      }));
+      return {
+        firstSol: primary?.dataset?.sol || '',
+        firstPrimary: primary?.dataset?.primary || '',
+        activeSol: active?.dataset?.sol || '',
+        primaryH: pRect?.height || 0,
+        primaryFont: pFont,
+        secondaries,
+      };
+    });
+    const tabsHierarchyOk = tabInfo.firstSol === 'voronoi-chainmail'
+      && tabInfo.firstPrimary === 'true'
+      && tabInfo.activeSol === 'voronoi-chainmail'
+      && tabInfo.secondaries.length === 5
+      && tabInfo.secondaries.every((s) => s.h <= tabInfo.primaryH - 5 && s.font <= tabInfo.primaryFont - 1.5);
+    if (tabsHierarchyOk) {
+      record('ok', where, 'default-voronoi-tab', `default=${tabInfo.activeSol}, primary=${tabInfo.primaryH}px/${tabInfo.primaryFont}px, secondaryMax=${Math.max(...tabInfo.secondaries.map((s) => s.h))}px/${Math.max(...tabInfo.secondaries.map((s) => s.font))}px`);
+    } else {
+      record('FAIL', where, 'default-voronoi-tab', JSON.stringify(tabInfo));
+    }
+    await saveWindowShot(page, 'weave-boot-voronoi.png');
+  }
+
   if (vp.mobile) {
     await saveWindowShot(page, 'weave-mobile.png');
   }
@@ -1209,8 +1243,10 @@ async function verifyViewport(context, baseUrl, vp) {
       await page.waitForTimeout(420);
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
+      await page.evaluate(() => window.scrollTo(0, 0));
       const stLoc = await stageLocator(page);
       await stLoc.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(500);
       const box60 = await stLoc.boundingBox();
       const wx = Math.round(box60.x + box60.width * 0.5);
       const wy = Math.round(box60.y + box60.height * 0.5);
