@@ -1,0 +1,666 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PQRS Visualizations — Spacetime Groups</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎞️</text></svg>">
+<link rel="stylesheet" href="../css/style.css?v=collapsible-header-v1">
+<script defer src="../js/site-header.js?v=collapsible-header-v1"></script>
+<style>
+  :root {
+    --pq-part-1: #0072B2;
+    --pq-part-2: #D55E00;
+    --pq-part-3: #882E72;
+    --pq-teal: #0f766e;
+    --pq-teal-soft: rgba(15, 118, 110, 0.12);
+  }
+
+  body {
+    overflow-x: hidden;
+  }
+
+  header.site .title {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  header.site nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+  }
+
+  main.pq-hub {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 1.25rem max(16px, env(safe-area-inset-right, 0px)) 3.5rem max(16px, env(safe-area-inset-left, 0px));
+  }
+
+  .hub-subnav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 1.1rem;
+  }
+
+  .hub-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1px solid var(--rule);
+    background: var(--panel);
+    color: var(--ink);
+    text-decoration: none;
+    font-size: 0.9rem;
+    font-weight: 600;
+    transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+  }
+  .hub-pill:hover {
+    border-color: var(--pq-teal);
+    color: var(--pq-teal);
+    background: var(--pq-teal-soft);
+  }
+
+  .hub-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(260px, 0.95fr);
+    gap: 1.4rem;
+    align-items: center;
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    border-radius: 14px;
+    padding: 1.35rem 1.45rem;
+    box-shadow: var(--shadow);
+    margin-bottom: 1.6rem;
+  }
+
+  .hub-hero h1 {
+    margin: 0 0 0.45rem;
+    font-size: clamp(1.65rem, 3vw, 2.25rem);
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+  }
+
+  .hub-lede {
+    margin: 0 0 0.75rem;
+    font-size: 1.02rem;
+    line-height: 1.55;
+    color: var(--ink);
+  }
+
+  .hub-detail {
+    margin: 0 0 0.9rem;
+    font-size: 0.94rem;
+    line-height: 1.55;
+    color: var(--muted);
+  }
+
+  .hub-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .hub-swatch {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--bg);
+    border: 1px solid var(--rule);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .hub-swatch i {
+    display: inline-block;
+    width: 14px;
+    height: 4px;
+    border-radius: 2px;
+  }
+
+  .hub-diagram {
+    background: var(--bg);
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    padding: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .hub-diagram svg {
+    width: 100%;
+    max-width: 310px;
+    height: auto;
+    display: block;
+  }
+
+  .hub-diagram-cap {
+    margin: 0;
+    font-size: 0.78rem;
+    color: var(--muted);
+    text-align: center;
+    line-height: 1.35;
+  }
+
+  .hub-sec-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px 14px;
+    margin: 0 0 0.95rem;
+  }
+
+  .hub-sec-head h2 {
+    margin: 0;
+    border: 0;
+    padding: 0;
+    font-size: 1.3rem;
+  }
+
+  .hub-sec-note {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+
+  .viz-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.1rem;
+  }
+
+  .viz-card {
+    display: flex;
+    flex-direction: column;
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: var(--shadow);
+    text-decoration: none;
+    color: inherit;
+    transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+  }
+
+  .viz-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--pq-teal);
+    box-shadow: 0 6px 22px rgba(30, 35, 50, 0.1);
+  }
+
+  .viz-card:focus-visible {
+    outline: 2px solid var(--pq-teal);
+    outline-offset: 2px;
+  }
+
+  .viz-preview {
+    position: relative;
+    aspect-ratio: 16 / 10;
+    background: #f5f3ec;
+    border-bottom: 1px solid var(--rule);
+    overflow: hidden;
+  }
+
+  .viz-preview svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .viz-tag {
+    position: absolute;
+    left: 10px;
+    top: 10px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.92);
+    border: 1px solid var(--rule);
+    color: var(--ink);
+    font-size: 0.74rem;
+    font-weight: 650;
+    letter-spacing: 0.02em;
+  }
+
+  .viz-body {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    padding: 0.9rem 1rem 1rem;
+    gap: 0.45rem;
+  }
+
+  .viz-title {
+    margin: 0;
+    font-size: 1.08rem;
+    line-height: 1.25;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .viz-card:hover .viz-title {
+    color: var(--pq-teal);
+  }
+
+  .viz-desc {
+    margin: 0;
+    font-size: 0.89rem;
+    line-height: 1.48;
+    color: var(--muted);
+    flex: 1 1 auto;
+  }
+
+  .viz-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 44px;
+    margin-top: 0.35rem;
+    padding: 0 12px;
+    border-radius: 9px;
+    background: var(--bg);
+    border: 1px solid var(--rule);
+    color: var(--pq-teal);
+    font-size: 0.88rem;
+    font-weight: 650;
+  }
+
+  .viz-card:hover .viz-cta {
+    background: var(--pq-teal-soft);
+    border-color: var(--pq-teal);
+  }
+
+  .hub-footer-note {
+    margin-top: 1.8rem;
+    padding: 0.95rem 1.15rem;
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    border-left: 3px solid var(--pq-teal);
+    border-radius: 0 10px 10px 0;
+    font-size: 0.9rem;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+  .hub-footer-note strong {
+    color: var(--ink);
+  }
+
+  @media (max-width: 980px) {
+    .hub-hero {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .viz-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 640px) {
+    header.site nav a {
+      min-height: 44px;
+    }
+    main.pq-hub {
+      padding: 0.9rem 12px 2.5rem;
+    }
+    .hub-hero {
+      padding: 1rem;
+      gap: 1rem;
+    }
+    .viz-grid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.95rem;
+    }
+    .hub-pill {
+      font-size: 0.86rem;
+      padding: 0 12px;
+    }
+  }
+</style>
+</head>
+<body>
+<header class="site">
+  <div class="inner">
+    <a class="title" href="../index.html">Spacetime Groups</a>
+    <nav>
+      <span class="navgroup">
+        <span class="navgroup-label">Background</span>
+        <a href="../index.html">Tutorial</a>
+        <a href="../notation.html">Notation</a>
+        <a href="../colourings-tutorial.html">Colourings</a>
+        <a href="../subgroups-vs-colourings.html">Subgroups</a>
+        <a href="../torus-cayley.html">Torus Cayley graphs</a>
+        <a href="../hierarchy.html">Hierarchy</a>
+        <a href="../history.html">History</a>
+      </span>
+      <span class="navgroup">
+        <span class="navgroup-label">Catalogues</span>
+        <a href="../showcase/">Showcase</a>
+        <a href="../catalog.html">275 spacetime</a>
+        <a href="../wallpaper.html">275 spacetime (grouped)</a>
+        <a href="../correspondence.html">68 colored&lt;&gt;polar crystals</a>
+        <a href="../patterns.html">609 patterns</a>
+        <a href="../escher.html">107 Escher</a>
+        <a href="../escher-orbifolds.html">Escher orbifolds</a>
+        <a href="../fenchel-nielsen.html">Fenchel–Nielsen</a>
+        <a href="../pqrs.html">PQRS (4-cone)</a>
+        <a href="../gallery.html">Gallery</a>
+        <a href="../scott-gray-groups.html">Reaction–diffusion</a>
+      </span>
+      <span class="navgroup">
+        <span class="navgroup-label">Colourings</span>
+        <a href="../colour/">Entangled colourings</a>
+        <a href="../colour/gyre/">Gyre</a>
+        <a href="../colour/trefoil/">Trefoil</a>
+        <a href="../monochrome/">Monochrome</a>
+        <a href="../shubnikov/">Shubnikov</a>
+      </span>
+      <span class="navgroup">
+        <span class="navgroup-label">Developer</span>
+        <a href="../reports/">Reports</a>
+        <a href="../motifs.html">Motifs</a>
+        <a href="../designer.html">Designer</a>
+        <a href="../shubnikov/studio/">Studio</a>
+        <a href="../billiards.html">Billiards</a>
+        <a href="../two-features-two-handles.html">Two features, two handles</a>
+        <a href="../pqrs-pillows.html">PQRS pillows</a>
+        <a href="./" class="here" aria-current="page">PQRS visualizations</a>
+        <a href="../orbifold-through-local-flips.html">Orbifold through local flips</a>
+        <a href="../the-twist-of-o.html">The twist of o</a>
+        <a href="../conway-table-12-1.html">Conway Table 12.1</a>
+      </span>
+      <span class="navgroup navgroup-superseded">
+        <span class="navgroup-label">Superseded</span>
+        <a href="../crystals-colored.html">269 coloured crystals</a>
+      </span>
+    </nav>
+  </div>
+</header>
+
+<main class="pq-hub">
+  <nav class="hub-subnav" aria-label="Related PQRS pages">
+    <a class="hub-pill" href="../index.html">← Tutorial &amp; Home</a>
+    <a class="hub-pill" href="../pqrs-pillows.html">PQRS pillows</a>
+    <a class="hub-pill" href="../pqrs.html">PQRS (4-cone)</a>
+    <a class="hub-pill" href="../fenchel-nielsen.html">Fenchel–Nielsen</a>
+  </nav>
+
+  <section class="hub-hero">
+    <div>
+      <h1>PQRS Visualizations</h1>
+      <p class="hub-lede">
+        Every pattern below is defined intrinsically on the closed 4-cone orbifold
+        <i>S</i><sup>2</sup>(<i>p</i>, <i>q</i>, <i>r</i>, <i>s</i>) and lifted to the universal
+        cover: the Euclidean plane 𝔼<sup>2</sup> for <code>2222</code> (wallpaper group <i>p</i>2)
+        and the hyperbolic Poincaré disc ℍ<sup>2</sup> whenever
+        1/<i>p</i> + 1/<i>q</i> + 1/<i>r</i> + 1/<i>s</i> &lt; 2.
+      </p>
+      <p class="hub-detail">
+        Deforming one of the three interlinked Fenchel–Nielsen length/twist partitions
+        automatically updates the other two via flip coordinates while compensating camera
+        stillness. Anti-lopsided bounds keep every reduced-triangle loop well-conditioned so
+        fields, meshes, weaves, and foliations stay smooth across the entire parameter space.
+      </p>
+      <div class="hub-legend" aria-label="Three Fenchel–Nielsen partition colors">
+        <span class="hub-swatch"><i style="background: var(--pq-part-1);"></i>PQ|RS (01|23)</span>
+        <span class="hub-swatch"><i style="background: var(--pq-part-2);"></i>PR|QS (02|13)</span>
+        <span class="hub-swatch"><i style="background: var(--pq-part-3);"></i>PS|QR (03|12)</span>
+      </div>
+    </div>
+
+    <div class="hub-diagram">
+      <svg viewBox="0 0 280 190" role="img" aria-label="4-cone orbifold pillow showing cones P, Q, R, S and the three Fenchel-Nielsen partition loops">
+        <defs>
+          <radialGradient id="pillowGrad" cx="42%" cy="38%" r="65%">
+            <stop offset="0%" stop-color="#ffffff"/>
+            <stop offset="65%" stop-color="#efeadd"/>
+            <stop offset="100%" stop-color="#dfd7c4"/>
+          </radialGradient>
+        </defs>
+        <path d="M 48 44 C 102 32, 178 32, 232 44 C 244 78, 244 112, 232 146 C 178 158, 102 158, 48 146 C 36 112, 36 78, 48 44 Z"
+              fill="url(#pillowGrad)" stroke="#55544e" stroke-width="1.6"/>
+        <!-- Partition 1: PQ|RS (blue) vertical waist -->
+        <ellipse cx="140" cy="95" rx="14" ry="59" fill="none" stroke="#0072B2" stroke-width="2.6" stroke-dasharray="5 3" opacity="0.45"/>
+        <path d="M 140 36 C 151 36, 154 62, 154 95 C 154 128, 151 154, 140 154" fill="none" stroke="#0072B2" stroke-width="3"/>
+        <!-- Partition 2: PR|QS (vermillion) horizontal waist -->
+        <ellipse cx="140" cy="95" rx="98" ry="13" fill="none" stroke="#D55E00" stroke-width="2.4" stroke-dasharray="5 3" opacity="0.45"/>
+        <path d="M 42 95 C 42 104, 86 108, 140 108 C 194 108, 238 104, 238 95" fill="none" stroke="#D55E00" stroke-width="3"/>
+        <!-- Partition 3: PS|QR (purple) diagonal loop -->
+        <path d="M 62 42 C 110 74, 170 116, 218 148" fill="none" stroke="#882E72" stroke-width="2.8" stroke-linecap="round"/>
+        <path d="M 62 42 C 118 52, 178 96, 218 148" fill="none" stroke="#882E72" stroke-width="2" stroke-dasharray="4 3" opacity="0.5"/>
+        <!-- Cone points P, Q, R, S -->
+        <g font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#1a1a1f">
+          <circle cx="48" cy="44" r="6" fill="#0f766e" stroke="#ffffff" stroke-width="1.8"/>
+          <text x="27" y="41">P</text>
+          <circle cx="48" cy="146" r="6" fill="#0f766e" stroke="#ffffff" stroke-width="1.8"/>
+          <text x="27" y="156">Q</text>
+          <circle cx="232" cy="44" r="6" fill="#0f766e" stroke="#ffffff" stroke-width="1.8"/>
+          <text x="242" y="41">R</text>
+          <circle cx="232" cy="146" r="6" fill="#0f766e" stroke="#ffffff" stroke-width="1.8"/>
+          <text x="242" y="156">S</text>
+        </g>
+      </svg>
+      <p class="hub-diagram-cap">
+        4 cone points on <i>S</i><sup>2</sup>(<i>p</i>,<i>q</i>,<i>r</i>,<i>s</i>) linked by the three Fenchel–Nielsen separating cuffs.
+      </p>
+    </div>
+  </section>
+
+  <section aria-labelledby="viz-grid-title">
+    <div class="hub-sec-head">
+      <h2 id="viz-grid-title">Six Interactive Pattern Visualizers</h2>
+      <p class="hub-sec-note">Each opens in Euclidean <code>2222</code> and steps continuously through hyperbolic <code>pqrs</code> signatures.</p>
+    </div>
+
+    <div class="viz-grid">
+      <!-- 1. Poincare Series -->
+      <a class="viz-card" href="poincare-series.html">
+        <div class="viz-preview">
+          <span class="viz-tag">Orbit Sums · 𝔼² / ℍ²</span>
+          <svg viewBox="0 0 320 200" aria-hidden="true">
+            <rect width="320" height="200" fill="#eef3f6"/>
+            <defs>
+              <radialGradient id="psDisc" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#fdfcf8"/>
+                <stop offset="72%" stop-color="#e4eff4"/>
+                <stop offset="100%" stop-color="#c3d9e6"/>
+              </radialGradient>
+            </defs>
+            <circle cx="160" cy="100" r="84" fill="url(#psDisc)" stroke="#0072B2" stroke-width="2"/>
+            <g fill="none" stroke-opacity="0.72">
+              <circle cx="160" cy="100" r="18" stroke="#0f766e" stroke-width="2.2"/>
+              <circle cx="160" cy="100" r="34" stroke="#0072B2" stroke-width="1.8"/>
+              <circle cx="160" cy="100" r="52" stroke="#D55E00" stroke-width="1.6" stroke-dasharray="6 4"/>
+              <circle cx="122" cy="78" r="22" stroke="#0072B2" stroke-width="1.5"/>
+              <circle cx="198" cy="78" r="22" stroke="#882E72" stroke-width="1.5"/>
+              <circle cx="122" cy="122" r="22" stroke="#882E72" stroke-width="1.5"/>
+              <circle cx="198" cy="122" r="22" stroke="#0072B2" stroke-width="1.5"/>
+              <path d="M 96 46 Q 160 95 224 46" stroke="#0f766e" stroke-width="1.4"/>
+              <path d="M 96 154 Q 160 105 224 154" stroke="#0f766e" stroke-width="1.4"/>
+              <path d="M 88 100 Q 160 66 232 100" stroke="#D55E00" stroke-width="1.3"/>
+              <path d="M 88 100 Q 160 134 232 100" stroke="#D55E00" stroke-width="1.3"/>
+            </g>
+            <g fill="#1a1a1f">
+              <circle cx="122" cy="78" r="4" fill="#0072B2"/>
+              <circle cx="198" cy="78" r="4" fill="#D55E00"/>
+              <circle cx="122" cy="122" r="4" fill="#882E72"/>
+              <circle cx="198" cy="122" r="4" fill="#0f766e"/>
+            </g>
+          </svg>
+        </div>
+        <div class="viz-body">
+          <h3 class="viz-title">Poincaré Series &amp; Radial Kernels</h3>
+          <p class="viz-desc">Hyperbolic and Euclidean orbit-summed wave, chirp, and swirl fields averaged over group cosets with automatic stillness compensation.</p>
+          <span class="viz-cta">Open Poincaré Series <span>→</span></span>
+        </div>
+      </a>
+
+      <!-- 2. Eigenmodes -->
+      <a class="viz-card" href="eigenmodes.html">
+        <div class="viz-preview">
+          <span class="viz-tag">Spectrum · Chladni Waves</span>
+          <svg viewBox="0 0 320 200" aria-hidden="true">
+            <rect width="320" height="200" fill="#f7f4ec"/>
+            <g opacity="0.88">
+              <path d="M 30 20 Q 95 55 160 20 T 290 20 L 290 100 Q 225 65 160 100 T 30 100 Z" fill="#b7d4e6"/>
+              <path d="M 30 100 Q 95 135 160 100 T 290 100 L 290 180 Q 225 145 160 180 T 30 180 Z" fill="#f2cbb2"/>
+            </g>
+            <g fill="none" stroke="#1a1a1f" stroke-width="2" stroke-linecap="round">
+              <path d="M 24 62 C 78 26, 128 92, 160 62 C 192 32, 242 98, 296 62"/>
+              <path d="M 24 138 C 78 174, 128 108, 160 138 C 192 168, 242 102, 296 138"/>
+              <path d="M 96 16 C 122 72, 72 128, 96 184" stroke="#0072B2" stroke-width="1.8"/>
+              <path d="M 224 16 C 198 72, 248 128, 224 184" stroke="#D55E00" stroke-width="1.8"/>
+            </g>
+            <circle cx="160" cy="100" r="32" fill="none" stroke="#882E72" stroke-width="2.2" stroke-dasharray="5 3"/>
+            <g fill="#0f766e" stroke="#ffffff" stroke-width="1.5">
+              <circle cx="96" cy="62" r="4.5"/>
+              <circle cx="224" cy="62" r="4.5"/>
+              <circle cx="96" cy="138" r="4.5"/>
+              <circle cx="224" cy="138" r="4.5"/>
+            </g>
+          </svg>
+        </div>
+        <div class="viz-body">
+          <h3 class="viz-title">Laplace–Beltrami Eigenmodes</h3>
+          <p class="viz-desc">Intrinsic cotangent-Laplacian standing waves, Chladni nodal lines, and chiral mode mixing solved directly on the glued orbifold surface.</p>
+          <span class="viz-cta">Open Eigenmodes <span>→</span></span>
+        </div>
+      </a>
+
+      <!-- 3. Escher Tiles -->
+      <a class="viz-card" href="escher-tiles.html">
+        <div class="viz-preview">
+          <span class="viz-tag">Tessellation · Chiral Edges</span>
+          <svg viewBox="0 0 320 200" aria-hidden="true">
+            <rect width="320" height="200" fill="#f3f1ea"/>
+            <g stroke="#1a1a1f" stroke-width="1.6" stroke-linejoin="round">
+              <path d="M 40 30 C 75 18, 95 52, 130 35 C 142 68, 110 92, 128 122 C 92 132, 72 98, 38 115 C 26 82, 58 58, 40 30 Z" fill="#4f97bf"/>
+              <path d="M 130 35 C 165 18, 185 52, 220 35 C 232 68, 200 92, 218 122 C 182 132, 162 98, 128 122 C 110 92, 142 68, 130 35 Z" fill="#e59254"/>
+              <path d="M 220 35 C 255 18, 275 52, 304 38 L 304 120 C 272 132, 252 98, 218 122 C 200 92, 232 68, 220 35 Z" fill="#a86497"/>
+              <path d="M 38 115 C 72 98, 92 132, 128 122 C 142 152, 112 178, 126 196 L 34 196 C 24 166, 54 142, 38 115 Z" fill="#4aa89c"/>
+              <path d="M 128 122 C 162 98, 182 132, 218 122 C 232 152, 202 178, 216 196 L 126 196 C 112 178, 142 152, 128 122 Z" fill="#4f97bf"/>
+              <path d="M 218 122 C 252 98, 272 132, 304 120 L 304 196 L 216 196 C 202 178, 232 152, 218 122 Z" fill="#e59254"/>
+            </g>
+            <g fill="#ffffff" stroke="#1a1a1f" stroke-width="1.4">
+              <circle cx="128" cy="122" r="4"/>
+              <circle cx="218" cy="122" r="4"/>
+              <circle cx="130" cy="35" r="4"/>
+              <circle cx="220" cy="35" r="4"/>
+            </g>
+          </svg>
+        </div>
+        <div class="viz-body">
+          <h3 class="viz-title">Parametric Escher &amp; Voronoi Tiles</h3>
+          <p class="viz-desc">Interlocking chiral edge-deformed fundamental domains and orbifold Voronoi cells that morph continuously without gaps or overlaps.</p>
+          <span class="viz-cta">Open Escher Tiles <span>→</span></span>
+        </div>
+      </a>
+
+      <!-- 4. Geodesic Weave -->
+      <a class="viz-card" href="geodesic-weave.html">
+        <div class="viz-preview">
+          <span class="viz-tag">Geometry · Strapwork &amp; Gears</span>
+          <svg viewBox="0 0 320 200" aria-hidden="true">
+            <rect width="320" height="200" fill="#f7f5ee"/>
+            <!-- Rosette gears in background -->
+            <g fill="none" stroke="#d5cfc0" stroke-width="2">
+              <circle cx="95" cy="100" r="34" stroke-dasharray="8 6"/>
+              <circle cx="225" cy="100" r="34" stroke-dasharray="8 6"/>
+            </g>
+            <!-- Under strands -->
+            <path d="M 25 148 C 95 148, 125 52, 195 52 C 245 52, 268 120, 300 132" fill="none" stroke="#882E72" stroke-width="11" stroke-linecap="round"/>
+            <path d="M 25 148 C 95 148, 125 52, 195 52 C 245 52, 268 120, 300 132" fill="none" stroke="#faf9f6" stroke-width="3"/>
+            <!-- Crossing mask + over strand 1 -->
+            <path d="M 25 52 C 95 52, 125 148, 195 148 C 245 148, 268 80, 300 68" fill="none" stroke="#f7f5ee" stroke-width="17" stroke-linecap="round"/>
+            <path d="M 25 52 C 95 52, 125 148, 195 148 C 245 148, 268 80, 300 68" fill="none" stroke="#0072B2" stroke-width="11" stroke-linecap="round"/>
+            <path d="M 25 52 C 95 52, 125 148, 195 148 C 245 148, 268 80, 300 68" fill="none" stroke="#faf9f6" stroke-width="2.5"/>
+            <!-- Central vertical loop -->
+            <path d="M 160 22 C 195 62, 195 138, 160 178 C 125 138, 125 62, 160 22 Z" fill="none" stroke="#f7f5ee" stroke-width="15"/>
+            <path d="M 160 22 C 195 62, 195 138, 160 178 C 125 138, 125 62, 160 22 Z" fill="none" stroke="#D55E00" stroke-width="9"/>
+            <circle cx="95" cy="100" r="8" fill="#0f766e" stroke="#ffffff" stroke-width="2"/>
+            <circle cx="225" cy="100" r="8" fill="#0f766e" stroke="#ffffff" stroke-width="2"/>
+          </svg>
+        </div>
+        <div class="viz-body">
+          <h3 class="viz-title">Geodesic Weaves &amp; Rosette Gears</h3>
+          <p class="viz-desc">Interlaced over/under partition strapwork and tangent-scaled spiral rosette gears pinned to the four orbifold cone points.</p>
+          <span class="viz-cta">Open Geodesic Weave <span>→</span></span>
+        </div>
+      </a>
+
+      <!-- 5. Orbifold PDE -->
+      <a class="viz-card" href="orbifold-pde.html">
+        <div class="viz-preview">
+          <span class="viz-tag">Dynamics · CGL &amp; Gray–Scott</span>
+          <svg viewBox="0 0 320 200" aria-hidden="true">
+            <rect width="320" height="200" fill="#17242c"/>
+            <g fill="none" stroke-linecap="round">
+              <path d="M 105 100 C 105 84, 125 78, 134 90 C 146 106, 128 134, 102 128 C 68 120, 62 72, 92 52 C 128 28, 174 52, 174 100" stroke="#3cb8ab" stroke-width="6"/>
+              <path d="M 105 100 C 105 116, 85 122, 76 110 C 64 94, 82 66, 108 72 C 142 80, 148 128, 118 148 C 82 172, 36 148, 36 100" stroke="#e0913c" stroke-width="5"/>
+              <path d="M 215 100 C 215 84, 195 78, 186 90 C 174 106, 192 134, 218 128 C 252 120, 258 72, 228 52 C 192 28, 146 52, 146 100" stroke="#e57c52" stroke-width="5.5"/>
+              <path d="M 215 100 C 215 116, 235 122, 244 110 C 256 94, 238 66, 212 72 C 178 80, 172 128, 202 148 C 238 172, 284 148, 284 100" stroke="#7dd3c8" stroke-width="4.5"/>
+            </g>
+            <g fill="#f5d08a">
+              <circle cx="52" cy="40" r="4"/>
+              <circle cx="268" cy="40" r="4"/>
+              <circle cx="52" cy="160" r="4"/>
+              <circle cx="268" cy="160" r="4"/>
+            </g>
+          </svg>
+        </div>
+        <div class="viz-body">
+          <h3 class="viz-title">Orbifold Reaction–Diffusion &amp; Spiral Waves</h3>
+          <p class="viz-desc">Real-time Complex Ginzburg–Landau spirals and Gray–Scott Turing patterns evolving seamlessly across glued orbifold seams.</p>
+          <span class="viz-cta">Open Orbifold PDE <span>→</span></span>
+        </div>
+      </a>
+
+      <!-- 6. Quadratic Foliation -->
+      <a class="viz-card" href="quadratic-foliation.html">
+        <div class="viz-preview">
+          <span class="viz-tag">Conformal · ℂP¹ Pullback</span>
+          <svg viewBox="0 0 320 200" aria-hidden="true">
+            <rect width="320" height="200" fill="#f6f2f6"/>
+            <g fill="none" stroke-width="1.6">
+              <path d="M 20 35 C 90 35, 135 55, 160 100 C 185 145, 230 165, 300 165" stroke="#882E72"/>
+              <path d="M 20 55 C 82 55, 124 70, 148 100 C 124 130, 82 145, 20 145" stroke="#882E72"/>
+              <path d="M 300 55 C 238 55, 196 70, 172 100 C 196 130, 238 145, 300 145" stroke="#882E72"/>
+              <path d="M 20 165 C 90 165, 135 145, 160 100 C 185 55, 230 35, 300 35" stroke="#0072B2"/>
+              <path d="M 160 14 C 160 52, 160 76, 160 100 C 160 124, 160 148, 160 186" stroke="#0072B2" stroke-dasharray="5 4"/>
+              <path d="M 48 18 C 95 45, 128 70, 160 100 C 192 130, 225 155, 272 182" stroke="#0f766e" opacity="0.75"/>
+              <path d="M 272 18 C 225 45, 192 70, 160 100 C 128 130, 95 155, 48 182" stroke="#D55E00" opacity="0.75"/>
+            </g>
+            <g fill="#ffffff" stroke-width="2.2">
+              <circle cx="96" cy="100" r="6" stroke="#882E72"/>
+              <circle cx="224" cy="100" r="6" stroke="#882E72"/>
+              <circle cx="160" cy="52" r="5" stroke="#0072B2"/>
+              <circle cx="160" cy="148" r="5" stroke="#0072B2"/>
+            </g>
+            <circle cx="160" cy="100" r="5" fill="#1a1a1f"/>
+          </svg>
+        </div>
+        <div class="viz-body">
+          <h3 class="viz-title">Conformal Pullback &amp; Quadratic Foliations</h3>
+          <p class="viz-desc">Uniformization from the 4-cone orbifold to ℂP¹ and meromorphic quadratic differentials whose horizontal trajectories pull back to the plane or disc.</p>
+          <span class="viz-cta">Open Quadratic Foliation <span>→</span></span>
+        </div>
+      </a>
+    </div>
+  </section>
+
+  <aside class="hub-footer-note">
+    <strong>Shared controls across all six pages:</strong> Step each cone order <i>P, Q, R, S</i> in 2…9, drag length and twist on any of the three Fenchel–Nielsen partitions, toggle the live orbifold mesh overlay, and bookmark or share exact states via the URL hash.
+  </aside>
+</main>
+</body>
+</html>
