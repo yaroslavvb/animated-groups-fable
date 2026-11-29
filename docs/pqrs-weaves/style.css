@@ -286,6 +286,7 @@ a {
   white-space: nowrap;
 }
 .pqw-btn:hover { background: var(--pqw-card); }
+.pqw-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .pqw-btn[aria-pressed="true"] {
   background: var(--pqw-accent-soft);
   border-color: var(--pqw-accent);
@@ -447,9 +448,17 @@ a {
   border: 1px solid var(--pqw-hairline);
 }
 .pqw-stepper-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: 12px;
   font-weight: 700;
   color: var(--pqw-muted);
+}
+.pqw-stepper-marker {
+  width: 12px;
+  height: 12px;
+  flex: none;
 }
 .pqw-stepper-row {
   display: flex;
@@ -713,6 +722,9 @@ a {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+.pqw-ctrl-row[data-disabled="true"] {
+  opacity: 0.5;
 }
 
 .pqw-ctrl-head {

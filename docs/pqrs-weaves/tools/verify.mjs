@@ -523,21 +523,54 @@ async function verifyViewport(context, baseUrl, vp) {
       await saveWindowShot(page, 'weave-diagnostics-matrix.png');
     }
 
-    // 7. 3332 Voronoi Chainmail 3D Relief & Twist Bounds Stress Test
+    // 7. 3332 Voronoi Chainmail Flat Poincaré Disc (Euclidean-Only Tilt) & Twist Bounds Stress Test
+    // First set tilt=42 while on 3333 Stratified, then switch to 3332 Voronoi and compare against tilt=0
     await clickPreset(page, '3333');
     await page.waitForTimeout(150);
-    await page.locator('button[aria-label="Decrease S order"]').click();
-    await page.waitForTimeout(200);
-    await clickSolution(page, SOLUTIONS[4]); // 5. Voronoi Chainmail
-    await page.waitForTimeout(250);
-
-    // Ensure 3D Relief is ON and Reset View is clean
-    await page.locator('button', { hasText: /Reset View/i }).first().click();
+    await clickSolution(page, SOLUTIONS[0]); // Stratified
     await page.waitForTimeout(150);
     const reliefStressBtn = page.locator('button', { hasText: /3D Relief/i }).first();
     if ((await reliefStressBtn.getAttribute('aria-pressed')) !== 'true') {
       await reliefStressBtn.click();
       await page.waitForTimeout(250);
+    }
+    await page.locator('button[aria-label="Decrease S order"]').click();
+    await page.waitForTimeout(200);
+    await clickSolution(page, SOLUTIONS[4]); // 5. Voronoi Chainmail (stored tilt=42 ignored!)
+    await page.waitForTimeout(250);
+    await page.locator('button', { hasText: /Reset View/i }).first().click();
+    await page.waitForTimeout(160);
+    const voronoi3332WithStoredTilt = await stagePng(page);
+
+    // Now set tilt=0 via Stratified, return to 3332 Voronoi, and verify pixel-identical PNG
+    await clickSolution(page, SOLUTIONS[0]);
+    await page.waitForTimeout(120);
+    if ((await reliefStressBtn.getAttribute('aria-pressed')) === 'true') {
+      await reliefStressBtn.click();
+      await page.waitForTimeout(250);
+    }
+    await clickSolution(page, SOLUTIONS[4]);
+    await page.waitForTimeout(200);
+    const voronoi3332WithZeroTilt = await stagePng(page);
+    const tiltIgnoreDiff = changedFraction(voronoi3332WithStoredTilt, voronoi3332WithZeroTilt, 0);
+
+    const hVoronoiTiltState = await page.evaluate(() => {
+      const btn = [...document.querySelectorAll('button')].find((b) => /3D Relief/i.test(b.textContent || ''));
+      const row = [...document.querySelectorAll('.pqw-ctrl-row')].find((r) => /3D Tilt Angle/i.test(r.textContent || ''));
+      return {
+        btnDisabled: !!btn?.disabled,
+        btnPressed: btn?.getAttribute('aria-pressed'),
+        rowDisabled: row?.dataset?.disabled,
+        inputDisabled: !!row?.querySelector('input[type="range"]')?.disabled,
+        valText: row?.querySelector('.pqw-ctrl-val')?.textContent?.trim() || '',
+      };
+    });
+    if (hVoronoiTiltState.btnDisabled && hVoronoiTiltState.btnPressed === 'false'
+        && hVoronoiTiltState.rowDisabled === 'true' && hVoronoiTiltState.inputDisabled
+        && hVoronoiTiltState.valText === '2222 only' && tiltIgnoreDiff === 0) {
+      record('ok', where, '3332-voronoi-tilt-disabled', '3D Relief & Tilt disabled ("2222 only"), tilt=42 pixel-identical to tilt=0');
+    } else {
+      record('FAIL', where, '3332-voronoi-tilt-disabled', `${JSON.stringify(hVoronoiTiltState)}, tiltIgnoreDiff=${pct(tiltIgnoreDiff)}`);
     }
 
     // Drag/push Length to minimum & Twist across extremes, plus flip cards
@@ -578,22 +611,22 @@ async function verifyViewport(context, baseUrl, vp) {
       record('FAIL', where, '3332-voronoi-bounds', JSON.stringify(stressCheck));
     }
 
-    // Check 4 quadrants inside tilted ellipse + zero overflow above top ellipse rim
+    // Check 4 quadrants inside circular Poincaré disc (tilt ignored on hyperbolic Voronoi) + zero overflow outside rim (r > 1.01)
     const stressImg = await stagePng(page);
     const geom = (() => {
       const W = stressImg.width, H = stressImg.height, d = stressImg.data;
       const cx = W * 0.5, cy = H * 0.5, minDim = Math.min(W, H);
       const rx = 0.46 * minDim;
-      const ry = rx * Math.cos((42 * Math.PI) / 180);
+      const ry = rx;
       // Sample canvas background inside top-left corner (away from 1px CSS border)
       const bgIdx = 3 * (12 * W + 12);
       const bg = [d[bgIdx], d[bgIdx + 1], d[bgIdx + 2]];
       const isOff = (i) => Math.abs(d[i] - bg[0]) > 14 || Math.abs(d[i + 1] - bg[1]) > 14 || Math.abs(d[i + 2] - bg[2]) > 14;
-      let aboveRimOff = 0;
-      const yTopCut = Math.floor(cy - ry - 5);
-      for (let y = 3; y < Math.max(3, yTopCut); y++) {
+      let outsideRimOff = 0;
+      for (let y = 3; y < H - 3; y++) {
         for (let x = 3; x < W - 3; x++) {
-          if (isOff(3 * (y * W + x))) aboveRimOff++;
+          const nx = (x - cx) / rx, ny = (y - cy) / ry;
+          if (nx * nx + ny * ny > 1.01 * 1.01 && isOff(3 * (y * W + x))) outsideRimOff++;
         }
       }
       const quadTot = [0, 0, 0, 0], quadOff = [0, 0, 0, 0];
@@ -607,15 +640,113 @@ async function verifyViewport(context, baseUrl, vp) {
         }
       }
       const quadShares = quadTot.map((t, i) => quadOff[i] / Math.max(1, t));
-      return { aboveRimOff, quadShares };
+      return { outsideRimOff, quadShares };
     })();
 
-    if (geom.aboveRimOff === 0 && geom.quadShares.every((s) => s > 0.04)) {
-      record('ok', where, '3332-voronoi-relief-coverage', `aboveRimOff=0, quadShares=[${geom.quadShares.map(pct).join(', ')}]`);
+    if (geom.outsideRimOff === 0 && geom.quadShares.every((s) => s > 0.04)) {
+      record('ok', where, '3332-voronoi-disc-coverage', `outsideRimOff=0, quadShares=[${geom.quadShares.map(pct).join(', ')}]`);
     } else {
-      record('FAIL', where, '3332-voronoi-relief-coverage', `aboveRimOff=${geom.aboveRimOff}, quadShares=[${geom.quadShares.map(pct).join(', ')}]`);
+      record('FAIL', where, '3332-voronoi-disc-coverage', `outsideRimOff=${geom.outsideRimOff}, quadShares=[${geom.quadShares.map(pct).join(', ')}]`);
     }
     await saveWindowShot(page, 'weave-3332-voronoi-relief.png');
+
+    // Euclidean 2222 Voronoi respects 3D Relief tilt
+    await clickPreset(page, '2222');
+    await page.waitForTimeout(160);
+    const e2222Before = await stagePng(page);
+    const e2222BtnDisabled = await reliefStressBtn.isDisabled();
+    await reliefStressBtn.click();
+    await page.waitForTimeout(260);
+    const e2222After = await stagePng(page);
+    const e2222Diff = changedFraction(e2222Before, e2222After, 16);
+    if (!e2222BtnDisabled && e2222Diff > 0.01) {
+      record('ok', where, '2222-voronoi-relief', `3D Relief enabled on 2222, canvas changed ${pct(e2222Diff)}`);
+    } else {
+      record('FAIL', where, '2222-voronoi-relief', `disabled=${e2222BtnDisabled}, diff=${pct(e2222Diff)}`);
+    }
+    if ((await reliefStressBtn.getAttribute('aria-pressed')) === 'true') {
+      await reliefStressBtn.click();
+      await page.waitForTimeout(220);
+    }
+
+    // Switch back to 3332 Voronoi: check Centers toggle + smooth Twist sweep [-0.35 .. +0.35] with Centers ON
+    await clickPreset(page, '3333');
+    await page.waitForTimeout(120);
+    await page.locator('button[aria-label="Decrease S order"]').click();
+    await page.waitForTimeout(180);
+    await clickSolution(page, SOLUTIONS[4]);
+    await page.waitForTimeout(180);
+    const ovStressBtn = page.locator('button', { hasText: /^(Overlay|Centers)$/i }).first();
+    if ((await ovStressBtn.getAttribute('aria-pressed')) !== 'true') {
+      await ovStressBtn.click();
+      await page.waitForTimeout(150);
+    }
+    const imgWithCenters = await stagePng(page);
+    await ovStressBtn.click();
+    await page.waitForTimeout(150);
+    const imgNoCenters = await stagePng(page);
+    const centersToggleDiff = changedFraction(imgWithCenters, imgNoCenters, 16);
+    await ovStressBtn.click();
+    await page.waitForTimeout(150);
+
+    const sweepCardTw = page.locator('.pqw-card').nth(0).locator('input[type="range"]').nth(1);
+    let prevSweepImg = null;
+    let maxSweepStepDiff = 0;
+    for (let tw = -0.35; tw <= 0.3501; tw += 0.05) {
+      await setRangeValue(sweepCardTw, tw.toFixed(3));
+      await page.waitForTimeout(60);
+      const curImg = await stagePng(page);
+      if (prevSweepImg) {
+        const dStep = changedFraction(prevSweepImg, curImg, 16);
+        if (dStep > maxSweepStepDiff) maxSweepStepDiff = dStep;
+      }
+      prevSweepImg = curImg;
+    }
+    if (centersToggleDiff > 0.0005 && maxSweepStepDiff < 0.22) {
+      record('ok', where, 'voronoi-centers-twist-sweep', `Centers toggle=${pct(centersToggleDiff)}, maxStepDiff=${pct(maxSweepStepDiff)} < 22% across tw=-0.35..+0.35`);
+    } else {
+      record('FAIL', where, 'voronoi-centers-twist-sweep', `centersToggleDiff=${pct(centersToggleDiff)}, maxSweepStepDiff=${pct(maxSweepStepDiff)}`);
+    }
+
+    // Quick-vs-settled bit parity + 4 unique corner markers + palette sync
+    const quickSettledCheck = await page.evaluate(async () => {
+      const tw = document.querySelectorAll('.pqw-card input[type="range"]')[1];
+      if (!tw) return { ok: false, reason: 'missing twist slider' };
+      tw.value = '0.123';
+      tw.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const c = document.querySelector('.pqw-canvas');
+      const quickUrl = c.toDataURL('image/png');
+      await new Promise((r) => setTimeout(r, 260));
+      const settledUrl = c.toDataURL('image/png');
+      return { ok: quickUrl === settledUrl, quickLen: quickUrl.length, settledLen: settledUrl.length };
+    });
+    if (quickSettledCheck.ok) {
+      record('ok', where, 'voronoi-quick-settled-parity', `bit-identical PNG (${quickSettledCheck.quickLen} chars)`);
+    } else {
+      record('FAIL', where, 'voronoi-quick-settled-parity', JSON.stringify(quickSettledCheck));
+    }
+
+    const markerPaletteInfo = await page.evaluate(() => {
+      const svgs = [...document.querySelectorAll('.pqw-stepper-marker')];
+      const tags = svgs.map((s) => s.firstElementChild?.tagName?.toLowerCase() || '');
+      const fills = svgs.map((s) => s.firstElementChild?.getAttribute('fill') || '');
+      return { count: svgs.length, tags, fills };
+    });
+    const palBeforeMarkers = await page.locator('.pqw-ctrl-row', { hasText: /Color Palette/i }).locator('select').first().inputValue();
+    await page.locator('.pqw-ctrl-row', { hasText: /Color Palette/i }).locator('select').first().selectOption('obsidian');
+    await page.waitForTimeout(120);
+    const fillsObsidian = await page.evaluate(() => [...document.querySelectorAll('.pqw-stepper-marker')].map((s) => s.firstElementChild?.getAttribute('fill') || ''));
+    await page.locator('.pqw-ctrl-row', { hasText: /Color Palette/i }).locator('select').first().selectOption(palBeforeMarkers);
+    await page.waitForTimeout(100);
+    const markersOk = markerPaletteInfo.count === 4
+      && markerPaletteInfo.tags.join(',') === 'circle,rect,polygon,polygon'
+      && fillsObsidian.some((f, i) => f && f !== markerPaletteInfo.fills[i]);
+    if (markersOk) {
+      record('ok', where, 'corner-markers-key', `4 SVG markers (${markerPaletteInfo.tags.join(',')}) synced with palette`);
+    } else {
+      record('FAIL', where, 'corner-markers-key', JSON.stringify({ markerPaletteInfo, fillsObsidian }));
+    }
 
     // 8. Shareable URL Round-Trip Test
     await clickPreset(page, '3333');
@@ -634,24 +765,29 @@ async function verifyViewport(context, baseUrl, vp) {
     await setRangeValue(card2.locator('input[type="range"]').nth(1), '0.180');
     await page.waitForTimeout(150);
 
-    // Ensure 3D Relief ON (tilt=42) and Overlay OFF (ov=0)
+    // Enable 3D Relief ON (tilt=42) while on Stratified, then switch back to 3332 Voronoi (tilt preserved in URL, disabled on 3332)
+    await clickSolution(page, SOLUTIONS[0]);
+    await page.waitForTimeout(120);
     if ((await reliefStressBtn.getAttribute('aria-pressed')) !== 'true') {
       await reliefStressBtn.click();
-      await page.waitForTimeout(200);
+      await page.waitForTimeout(180);
     }
+    await clickSolution(page, SOLUTIONS[4]); // back to voronoi-chainmail
+    await page.waitForTimeout(180);
     const ovBtn = page.locator('button', { hasText: /^(Overlay|Centers)$/i }).first();
     if ((await ovBtn.getAttribute('aria-pressed')) === 'true') {
       await ovBtn.click();
       await page.waitForTimeout(150);
     }
 
-    // Set Ribbon Width=11, Shadow=0.25, Palette=obsidian
+    // Set Ribbon Width=11, Shadow=0.25, Collar Overlap=1.12, Palette=obsidian
     const setCtrlSlider = async (labelRe, val) => {
       const row = page.locator('.pqw-ctrl-row', { hasText: labelRe }).first();
       await setRangeValue(row.locator('input[type="range"]').first(), val);
     };
     await setCtrlSlider(/Ribbon Width/i, '11');
     await setCtrlSlider(/Shadow/i, '0.25');
+    await setCtrlSlider(/Collar Overlap/i, '1.12');
     const palSelect = page.locator('.pqw-ctrl-row', { hasText: /Color Palette/i }).locator('select').first();
     await palSelect.scrollIntoViewIfNeeded();
     await palSelect.selectOption('obsidian');
@@ -723,7 +859,7 @@ async function verifyViewport(context, baseUrl, vp) {
       && restoredInfo.sol === 'voronoi-chainmail'
       && restoredInfo.activeCard === '03|12'
       && restoredInfo.ovPressed === 'false'
-      && restoredInfo.reliefPressed === 'true'
+      && restoredInfo.reliefPressed === 'false'
       && restoredInfo.pal === 'obsidian';
 
     if (hashParamsOk && hashExact && uiRestoredOk && shareDiff16 < 0.02 && restoredErrors.length === 0) {
@@ -857,15 +993,31 @@ async function verifyViewport(context, baseUrl, vp) {
 
     const sTwist = await testHoverSlider('Twist', page.locator('.pqw-card').nth(0).locator('input[type="range"]').nth(1), { dx: -70, dy: 0 });
     const sOverlap = await testHoverSlider('Overlap', page.locator('.pqw-ctrl-row', { hasText: /Collar Overlap/i }).locator('input[type="range"]').first(), { dx: -70, dy: 0 });
-    const sTilt = await testHoverSlider('Tilt', page.locator('.pqw-ctrl-row', { hasText: /3D Tilt Angle/i }).locator('input[type="range"]').first(), { dx: -70, dy: 0 });
+    const sTiltDisabled = await testHoverSlider('Tilt-3332', page.locator('.pqw-ctrl-row', { hasText: /3D Tilt Angle/i }).locator('input[type="range"]').first(), { dx: -70, dy: 0 });
     const sWidth = await testHoverSlider('Width', page.locator('.pqw-ctrl-row', { hasText: /Ribbon Width/i }).locator('input[type="range"]').first(), { dx: 0, dy: -50 });
-    const reliefPressedAfterTilt = await page.locator('button', { hasText: /3D Relief/i }).first().getAttribute('aria-pressed');
-    const slidersOk = [sTwist, sOverlap, sTilt, sWidth].every((s) => Math.abs(s.afterVal - s.beforeVal) > 1e-4 && s.diff > 0.003)
-      && reliefPressedAfterTilt === 'true';
+    const sShadow = await testHoverSlider('Shadow', page.locator('.pqw-ctrl-row', { hasText: /Shadow/i }).locator('input[type="range"]').first(), { dx: -70, dy: 0 });
+    const reliefDisabledOn3332 = await page.locator('button', { hasText: /3D Relief/i }).first().isDisabled();
+
+    // Switch to 2222 Voronoi Chainmail and confirm 3D Tilt slider & 3D Relief re-enable cleanly
+    await clickPreset(page, '2222');
+    await page.waitForTimeout(160);
+    const tiltBtn2222 = page.locator('button', { hasText: /3D Relief/i }).first();
+    if ((await tiltBtn2222.getAttribute('aria-pressed')) === 'true') {
+      await tiltBtn2222.click({ force: true });
+      await page.waitForTimeout(260);
+    }
+    const sTilt2222 = await testHoverSlider('Tilt-2222', page.locator('.pqw-ctrl-row', { hasText: /3D Tilt Angle/i }).locator('input[type="range"]').first(), { dx: -70, dy: 0 });
+    const reliefPressed2222 = await tiltBtn2222.getAttribute('aria-pressed');
+
+    const slidersOk = [sTwist, sOverlap, sWidth, sShadow].every((s) => Math.abs(s.afterVal - s.beforeVal) > 1e-4 && s.diff > 0.003)
+      && reliefDisabledOn3332
+      && sTiltDisabled.diff === 0
+      && Math.abs(sTilt2222.afterVal - sTilt2222.beforeVal) > 1e-4 && sTilt2222.diff > 0.003
+      && reliefPressed2222 === 'true';
     if (slidersOk) {
-      record('ok', where, 'hover-voronoi-sliders', `tw:${sTwist.beforeVal}->${sTwist.afterVal}, ovl:${sOverlap.beforeVal}->${sOverlap.afterVal}, tilt:${sTilt.beforeVal}->${sTilt.afterVal}(relief=true), rw:${sWidth.beforeVal}->${sWidth.afterVal}`);
+      record('ok', where, 'hover-voronoi-sliders', `tw:${sTwist.beforeVal}->${sTwist.afterVal}, ovl:${sOverlap.beforeVal}->${sOverlap.afterVal}, rw:${sWidth.beforeVal}->${sWidth.afterVal}, sh:${sShadow.beforeVal}->${sShadow.afterVal}, 3332-tilt-disabled=true, 2222-tilt:${sTilt2222.beforeVal}->${sTilt2222.afterVal}(relief=true)`);
     } else {
-      record('FAIL', where, 'hover-voronoi-sliders', JSON.stringify({ sTwist, sOverlap, sTilt, sWidth, reliefPressedAfterTilt }));
+      record('FAIL', where, 'hover-voronoi-sliders', JSON.stringify({ sTwist, sOverlap, sTiltDisabled, sWidth, sShadow, reliefDisabledOn3332, sTilt2222, reliefPressed2222 }));
     }
 
     // 9e. Anti-scroll-hijack check: vertical wheel on non-slider sidebar scrolls page
@@ -882,16 +1034,17 @@ async function verifyViewport(context, baseUrl, vp) {
       record('FAIL', where, 'anti-scroll-hijack', `expected page scroll > 50, got scrollY=${scrollAfterSidebarWheel}`);
     }
 
-    // 10. 60 Hz Smoothness / Zero-Skip CDP Wheel Stream Audit across all 7 configs
+    // 10. 60 Hz Smoothness / Zero-Skip CDP Wheel Stream Audit across all 8 configs
     const cdp = await context.newCDPSession(page);
     const configs60 = [
       { name: 'voronoi-3332-2d', sig: '3332', sol: 'voronoi-chainmail', tilt: false },
-      { name: 'voronoi-3332-3d', sig: '3332', sol: 'voronoi-chainmail', tilt: true },
-      { name: 'stratified-3332', sig: '3332', sol: 'stratified', tilt: false },
+      { name: 'voronoi-2222-2d', sig: '2222', sol: 'voronoi-chainmail', tilt: false },
+      { name: 'voronoi-2222-3d', sig: '2222', sol: 'voronoi-chainmail', tilt: true },
+      { name: 'stratified-3332-2d', sig: '3332', sol: 'stratified', tilt: false },
+      { name: 'stratified-3332-3d', sig: '3332', sol: 'stratified', tilt: true },
       { name: 'plain-cloth-3332', sig: '3332', sol: 'plain-cloth', tilt: false },
       { name: 'kagome-offset-3332', sig: '3332', sol: 'kagome-offset', tilt: false },
       { name: 'modular-fan-3332', sig: '3332', sol: 'modular-fan', tilt: false },
-      { name: 'voronoi-2222', sig: '2222', sol: 'voronoi-chainmail', tilt: false },
     ];
     for (const cfg of configs60) {
       if (cfg.sig === '3332') {
@@ -908,10 +1061,11 @@ async function verifyViewport(context, baseUrl, vp) {
       const rState = (await rBtn.getAttribute('aria-pressed')) === 'true';
       if (rState !== cfg.tilt) {
         await rBtn.click({ force: true });
-        await page.waitForTimeout(380);
+        await page.waitForTimeout(440);
       }
       await page.locator('button', { hasText: /Reset View/i }).first().click({ force: true });
-      await page.waitForTimeout(180);
+      await page.waitForTimeout(420);
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
       const stLoc = await stageLocator(page);
       await stLoc.scrollIntoViewIfNeeded();

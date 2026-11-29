@@ -497,6 +497,9 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
   const badgeSig = el('span', {}, signatureOf(rawState(wState)));
   const badgeKind = el('span', { class: 'pqw-badge-kind' }, '');
 
+  const isTiltIgnored = () => solutionId === 'voronoi-chainmail' && kindOf(rawState(wState)) !== 'E';
+  const effectiveTiltDeg = () => (isTiltIgnored() ? 0 : opts.tiltDeg);
+
   const sweepBtn = el('button', {
     class: 'pqw-btn pqw-btn-primary',
     type: 'button',
@@ -514,6 +517,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
   const overlayBtn = el('button', {
     class: 'pqw-btn',
     type: 'button',
+    title: 'Show/hide unique corner markers: P ●, Q ■, R ◆, S ▲',
     'aria-pressed': showOverlay ? 'true' : 'false',
     onClick: () => {
       showOverlay = !showOverlay;
@@ -608,7 +612,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     inputEl.addEventListener('change', onNativeChange);
 
     const onWheel = (e) => {
-      if (e.ctrlKey) return;
+      if (e.ctrlKey || inputEl.disabled) return;
       let dx = e.deltaX || 0;
       let dy = e.deltaY || 0;
       if (e.deltaMode === 1) { dx *= 30; dy *= 30; }
@@ -675,8 +679,40 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
   }
 
   // ---- Sidebar: Orbifold Orders ----
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const makeStepperMarkerSvg = (f) => {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 12 12');
+    svg.setAttribute('class', 'pqw-stepper-marker');
+    svg.setAttribute('aria-hidden', 'true');
+    let shape;
+    if (f === 0) {
+      shape = document.createElementNS(SVG_NS, 'circle');
+      shape.setAttribute('cx', '6');
+      shape.setAttribute('cy', '6');
+      shape.setAttribute('r', '4.1');
+    } else if (f === 1) {
+      shape = document.createElementNS(SVG_NS, 'rect');
+      shape.setAttribute('x', '2.2');
+      shape.setAttribute('y', '2.2');
+      shape.setAttribute('width', '7.6');
+      shape.setAttribute('height', '7.6');
+    } else if (f === 2) {
+      shape = document.createElementNS(SVG_NS, 'polygon');
+      shape.setAttribute('points', '6,1.2 10.8,6 6,10.8 1.2,6');
+    } else {
+      shape = document.createElementNS(SVG_NS, 'polygon');
+      shape.setAttribute('points', '6,1.3 10.4,9.1 1.6,9.1');
+    }
+    shape.setAttribute('stroke-width', '1');
+    shape.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(shape);
+    return { svg, shape };
+  };
+
   const stepperUI = [0, 1, 2, 3].map((f) => {
     const valSpan = el('span', { class: 'pqw-step-val' }, String(featureOrder(rawState(wState), f)));
+    const { svg: markerSvg, shape: markerShape } = makeStepperMarkerSvg(f);
     const minusBtn = el('button', {
       class: 'pqw-step-btn',
       type: 'button',
@@ -690,10 +726,10 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
       onClick: () => handleOrderStep(f, 1),
     }, '+');
     const wrap = el('div', { class: 'pqw-stepper' },
-      el('span', { class: 'pqw-stepper-label' }, featureName(f)),
+      el('span', { class: 'pqw-stepper-label' }, markerSvg, featureName(f)),
       el('div', { class: 'pqw-stepper-row' }, minusBtn, valSpan, plusBtn)
     );
-    return { f, wrap, valSpan, minusBtn, plusBtn };
+    return { f, wrap, valSpan, minusBtn, plusBtn, markerShape };
   });
 
   const WEAVE_PRESETS = PRESETS.includes('2233')
@@ -939,7 +975,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
       valOut.textContent = fmt(v);
       input.value = String(v);
       if (key === 'tiltDeg') {
-        reliefBtn.setAttribute('aria-pressed', v > 0.5 ? 'true' : 'false');
+        reliefBtn.setAttribute('aria-pressed', !isTiltIgnored() && v > 0.5 ? 'true' : 'false');
       }
       if (invalidatesScene) invalidateSceneCache();
       scheduleRender('slider');
@@ -1062,9 +1098,19 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
       el('option', { value: val, selected: val === opts.palette }, p.name)
     )
   );
+  const syncStepperMarkers = () => {
+    const pal = PALETTES[opts.palette] || PALETTES.parchment;
+    const cones = pal.cones || PALETTES.parchment.cones;
+    for (const s of stepperUI) {
+      s.markerShape.setAttribute('fill', cones[s.f] || pal.ink);
+      s.markerShape.setAttribute('stroke', pal.ink);
+    }
+  };
+
   paletteSelect.addEventListener('change', () => {
     opts.palette = paletteSelect.value;
     lastDiagKey = '';
+    syncStepperMarkers();
     scheduleHash();
     scheduleRender('manual');
   });
@@ -1172,8 +1218,9 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
 
   function screenToFlat(sx, sy) {
     const { cyPx } = screenMetrics();
-    if (opts.tiltDeg <= 0.001) return [sx, sy];
-    const cosT = Math.max(0.25, Math.cos((opts.tiltDeg * Math.PI) / 180));
+    const tilt = effectiveTiltDeg();
+    if (tilt <= 0.001) return [sx, sy];
+    const cosT = Math.max(0.25, Math.cos((tilt * Math.PI) / 180));
     return [sx, cyPx + (sy - cyPx) / cosT];
   }
 
@@ -1443,9 +1490,18 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
       s.minusBtn.disabled = ord <= 2;
       s.plusBtn.disabled = ord >= 9;
     }
+    syncStepperMarkers();
     for (const chip of presetChips) {
       chip.setAttribute('aria-pressed', chip.dataset.sig === sig ? 'true' : 'false');
     }
+
+    const tiltOff = isTiltIgnored();
+    reliefBtn.disabled = tiltOff;
+    reliefBtn.setAttribute('aria-pressed', !tiltOff && opts.tiltDeg > 0.5 ? 'true' : 'false');
+    reliefBtn.title = tiltOff ? '3D Relief tilt is only enabled on Euclidean (2222) for Voronoi Chainmail' : '';
+    tiltCtrl.input.disabled = tiltOff;
+    tiltCtrl.row.dataset.disabled = tiltOff ? 'true' : 'false';
+    tiltCtrl.valOut.textContent = tiltOff ? '2222 only' : `${Math.round(opts.tiltDeg)}°`;
 
     extTwistToggle.hidden = !sol.supportsExtendedTwist;
     extTwistToggle.setAttribute('aria-checked', useExt ? 'true' : 'false');
@@ -1549,7 +1605,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
 
   // ---- Core Render & Settle Pipeline ----
   function ensureCanvasDpr(interactive) {
-    const targetDpr = interactive ? Math.min(dpr, 1.0) : dpr;
+    const targetDpr = (interactive && solutionId !== 'voronoi-chainmail') ? Math.min(dpr, 1.0) : dpr;
     const targetW = Math.round(cssW * targetDpr);
     const targetH = Math.round(cssH * targetDpr);
     if (targetDpr !== activeCanvasDpr || canvas.width !== targetW || canvas.height !== targetH) {
@@ -1580,7 +1636,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
       palette: opts.palette,
       ribbonWidth: opts.ribbonWidth,
       shadowStrength: opts.shadowStrength,
-      tiltDeg: opts.tiltDeg,
+      tiltDeg: effectiveTiltDeg(),
       zSpacing: opts.zSpacing,
       showOverlay,
       wState,
@@ -1589,7 +1645,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
       statsOut: renderStats,
     });
 
-    if (!cachedSceneQuick) {
+    if (!interactive && !cachedSceneQuick) {
       updateDiagnostics(scene);
     }
 
@@ -1917,6 +1973,7 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
 
   // ---- Smooth 3D Relief Toggle ----
   function toggleRelief() {
+    if (isTiltIgnored()) return;
     if (tiltAnimId) {
       cancelAnimationFrame(tiltAnimId);
       tiltAnimId = 0;
@@ -2290,8 +2347,9 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     const { isH, scale } = screenMetrics();
     const R = Math.max(1, scale);
     const factor = isH ? 2 : 1;
-    const dyFlat = opts.tiltDeg > 0.001
-      ? dy / Math.max(0.25, Math.cos((opts.tiltDeg * Math.PI) / 180))
+    const effTilt = effectiveTiltDeg();
+    const dyFlat = effTilt > 0.001
+      ? dy / Math.max(0.25, Math.cos((effTilt * Math.PI) / 180))
       : dy;
     let vx = (-factor * dx) / R;
     let vy = (factor * dyFlat) / R;

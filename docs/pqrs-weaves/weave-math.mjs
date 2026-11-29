@@ -1987,11 +1987,9 @@ function subdivideLocalGeodesicH(polyKlein, steps = 3) {
 const voronoiProtoCache = new Map();
 const VORONOI_PROTO_CACHE_MAX = 32;
 
-function computeVoronoiPrototypes(base, kind, G, homePts, overlap, quick) {
-  const radiiTiers = quick
-    ? (kind === 'H' ? [4.2, 5.2] : [6.0, 8.0])
-    : (kind === 'H' ? [4.6, 5.8, 6.8] : [6.5, 8.5, 10.5]);
-  const localMax = quick ? (kind === 'H' ? 650 : 350) : (kind === 'H' ? 1400 : 600);
+function computeVoronoiPrototypes(base, kind, G, homePts, overlap) {
+  const radiiTiers = kind === 'H' ? [4.6, 5.8, 6.8] : [6.5, 8.5, 10.5];
+  const localMax = kind === 'H' ? 1100 : 500;
 
   const protos = new Array(4);
   let maxKleinR = 0;
@@ -2115,7 +2113,7 @@ function computeVoronoiPrototypes(base, kind, G, homePts, overlap, quick) {
     if (skelWorld.length >= 3) skelWorld.push(skelWorld[0]);
 
     const collarSub = kind === 'H' ? subdivideLocalGeodesicH(bestCollar, 3) : bestCollar;
-    const collarSmooth = collarSub.length >= 3 ? smoothClosedPolygon(collarSub, quick ? 24 : 36, 2) : [];
+    const collarSmooth = collarSub.length >= 3 ? smoothClosedPolygon(collarSub, 32, 2) : [];
     const collarWorld = collarSmooth.map(toWorld);
     if (collarWorld.length >= 3) collarWorld.push(collarWorld[0]);
 
@@ -2129,7 +2127,6 @@ function buildVoronoiChainmailScene(wState, tiles, opts) {
   const base = wState.baseState;
   const kind = kindOf(base);
   const cameraV = opts.cameraV || I3;
-  const quick = !!opts.quick;
   const skipDiag = !!opts.skipDiagnostics;
   const tilesCenteredAtCamera = !!opts.tilesCenteredAtCamera;
   const camOrigin = cameraOriginFor(kind, cameraV);
@@ -2143,13 +2140,13 @@ function buildVoronoiChainmailScene(wState, tiles, opts) {
   const homePts = [lay.X(0), lay.X(1), lay.Y(0), lay.Y(1)];
 
   // 1. Reuse or build 4 canonical closed Voronoi prototypes (one per cone feature f = 0..3)
-  const protoKey = `${kind}|${base.k}|${base.perm.join('')}|${base.L.toFixed(7)}|${base.tw.toFixed(7)}|${overlap.toFixed(5)}|${quick ? 'q' : 'f'}`;
+  const protoKey = `${kind}|${base.k}|${base.perm.join('')}|${base.L.toFixed(7)}|${base.tw.toFixed(7)}|${overlap.toFixed(5)}`;
   let cached = voronoiProtoCache.get(protoKey);
   if (cached) {
     voronoiProtoCache.delete(protoKey);
     voronoiProtoCache.set(protoKey, cached);
   } else {
-    cached = computeVoronoiPrototypes(base, kind, G, homePts, overlap, quick);
+    cached = computeVoronoiPrototypes(base, kind, G, homePts, overlap);
     voronoiProtoCache.set(protoKey, cached);
     if (voronoiProtoCache.size > VORONOI_PROTO_CACHE_MAX) {
       voronoiProtoCache.delete(voronoiProtoCache.keys().next().value);
@@ -2210,6 +2207,7 @@ function buildVoronoiChainmailScene(wState, tiles, opts) {
           layerIndex: 0,
           widthScale: 0.35,
           closed: true,
+          centerPt: wCenter,
           pts: skelPts,
           zs: constantZs(skelPts.length, -1.0),
         });
@@ -2225,6 +2223,7 @@ function buildVoronoiChainmailScene(wState, tiles, opts) {
           layerIndex: tier + 1,
           widthScale: 1,
           closed: true,
+          centerPt: wCenter,
           pts: worldPts,
           zs: constantZs(worldPts.length, tier),
         });

@@ -475,3 +475,83 @@ test('Quick interactive mode across all 5 prototypes and < 25ms warm benchmark o
     assert.ok(avgMs < 25, `3332/${id} warm quick-mode avg=${avgMs.toFixed(2)}ms < 25ms`);
   }
 });
+
+test('Voronoi Chainmail centerPt, identical quick/settled collars (33 pts), and smooth Twist width scaling', () => {
+  for (const sig of ['3332', '2222']) {
+    const ws0 = createWeaveState(sig.split('').map(Number));
+    const kind = kindOf(ws0);
+    const key = keyOf(ws0);
+    const tiles0 = getWeaveTiles(ws0);
+
+    const scFull = buildWeaveScene('voronoi-chainmail', ws0, tiles0, { quick: false, skipDiagnostics: true, tilesCenteredAtCamera: true });
+    const scQuick = buildWeaveScene('voronoi-chainmail', ws0, tiles0, { quick: true, skipDiagnostics: true, tilesCenteredAtCamera: true });
+
+    const fullCones = scFull.ribbons.filter((r) => r.familyKind === 'cone');
+    const quickCones = scQuick.ribbons.filter((r) => r.familyKind === 'cone');
+    assert.equal(quickCones.length, fullCones.length, `${sig} quick/settled collar count matches`);
+    assert.ok(fullCones.length >= 8, `${sig} emits collars`);
+
+    for (let i = 0; i < fullCones.length; i++) {
+      const a = fullCones[i];
+      const b = quickCones[i];
+      assert.equal(a.pts.length, 33, `${sig} collar[${i}] has 33 pts (32 smooth + close)`);
+      assert.equal(b.pts.length, 33, `${sig} quick collar[${i}] has 33 pts`);
+      assert.ok(Array.isArray(a.centerPt) && a.centerPt.length === 3 && a.centerPt.every(Number.isFinite), `${sig} finite centerPt`);
+      assert.ok(Array.isArray(b.centerPt) && b.centerPt.length === 3 && b.centerPt.every(Number.isFinite), `${sig} quick finite centerPt`);
+      for (let k = 0; k < a.pts.length; k++) {
+        for (let c = 0; c < 3; c++) {
+          assert.ok(Math.abs(a.pts[k][c] - b.pts[k][c]) < 1e-12, `${sig} quick vs settled collar[${i}] matches`);
+        }
+      }
+    }
+
+    const fullSkels = scFull.ribbons.filter((r) => r.familyKind === 'skeleton');
+    for (const s of fullSkels) {
+      assert.ok(Array.isArray(s.centerPt) && s.centerPt.length === 3 && s.centerPt.every(Number.isFinite), `${sig} skel finite centerPt`);
+    }
+
+    // Twist sweep tw = -0.40 .. +0.40 in 0.02 steps: track inner collars & verify smooth conformal scale (1 - r^2)
+    let prevInner = null;
+    let maxDeltaScale = 0;
+    let maxCenterStep = 0;
+    const G = kind === 'H' ? GH : GE;
+    for (let step = -20; step <= 20; step++) {
+      const tw = +(step * 0.02).toFixed(4);
+      const ws = applyWeaveInput(ws0, key, { tw }, { lockMarking: false }).wState;
+      const tiles = getWeaveTiles(ws, { radius: kind === 'H' ? 4.2 : 6.0, max: 400 });
+      const sc = buildWeaveScene('voronoi-chainmail', ws, tiles, { quick: true, skipDiagnostics: true, tilesCenteredAtCamera: true });
+      const cones = sc.ribbons.filter((r) => r.familyKind === 'cone');
+      const curInner = [];
+      for (const r of cones) {
+        const d2 = kind === 'H' ? hypToDisc(r.centerPt) : [r.centerPt[0], r.centerPt[1]];
+        const r2 = d2[0] * d2[0] + d2[1] * d2[1];
+        const inside = kind === 'H' ? r2 < 0.72 * 0.72 : Math.hypot(d2[0], d2[1]) < 3.2;
+        if (inside) {
+          curInner.push({ fam: r.family, centerPt: r.centerPt, scale: kind === 'H' ? Math.max(0, 1 - r2) : 1 });
+        }
+      }
+      assert.ok(curInner.length >= 4, `${sig} tw=${tw} has inner collars`);
+      if (prevInner) {
+        for (const p of prevInner) {
+          let best = null;
+          let bestD = Infinity;
+          for (const c of curInner) {
+            if (c.fam !== p.fam) continue;
+            const d = G.dist(p.centerPt, c.centerPt);
+            if (d < bestD) {
+              bestD = d;
+              best = c;
+            }
+          }
+          if (best && bestD < 0.35) {
+            maxCenterStep = Math.max(maxCenterStep, bestD);
+            maxDeltaScale = Math.max(maxDeltaScale, Math.abs(best.scale - p.scale));
+          }
+        }
+      }
+      prevInner = curInner;
+    }
+    assert.ok(maxDeltaScale < 0.04, `${sig} maxDeltaScale=${maxDeltaScale.toFixed(5)} < 0.04`);
+    assert.ok(maxCenterStep < 0.25, `${sig} maxCenterStep=${maxCenterStep.toFixed(5)} < 0.25`);
+  }
+});

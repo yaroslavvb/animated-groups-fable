@@ -3,7 +3,7 @@
 // 'baseline' (authentic circular-clip crossing bridges from geodesic-weave), and 3D Exploded Relief.
 
 import {
-  GH, GE, solidOf, canonicalStar, featureLabel, layout, I3, apply,
+  GH, GE, layout, apply,
 } from './pqrs-engine.mjs';
 
 const TAU = 2 * Math.PI;
@@ -218,6 +218,17 @@ function strokePolyline(ctx, pts, closed = false) {
   ctx.stroke();
 }
 
+function strokeFlatArrays(ctx, xs, ys, len, closed = false) {
+  if (len < 2) return;
+  ctx.beginPath();
+  ctx.moveTo(xs[0], ys[0]);
+  for (let i = 1; i < len; i++) {
+    ctx.lineTo(xs[i], ys[i]);
+  }
+  if (closed) ctx.closePath();
+  ctx.stroke();
+}
+
 function segIntersect(ax, ay, bx, by, cx, cy, dx, dy) {
   const rx = bx - ax;
   const ry = by - ay;
@@ -324,7 +335,8 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
 
   const baseRibbonW = clamp(Number(ribbonWidth) || 9, 2.5, 22);
   const shStr = clamp(Number(shadowStrength) ?? 0.55, 0, 1);
-  const tiltClamped = clamp(Number(tiltDeg) || 0, 0, 55);
+  const ignoreTilt = scene.solutionId === 'voronoi-chainmail' && scene.kind !== 'E';
+  const tiltClamped = ignoreTilt ? 0 : clamp(Number(tiltDeg) || 0, 0, 55);
   const tiltRad = (tiltClamped * Math.PI) / 180;
   const cosTilt = Math.cos(tiltRad);
   const sinTilt = Math.sin(tiltRad);
@@ -430,15 +442,39 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
         ? (scene.mode === 'layered' ? 'layered-3d' : 'z-sorted')
         : scene.mode || 'layered';
 
+  const anchorScaleAt = (r, xs, ys = null) => {
+    if (r.centerPt) {
+      const [csx, csy] = projectWorldPoint(r.centerPt);
+      return localScaleAt(csx, csy);
+    }
+    let bestD2 = Infinity;
+    let bestX = ys ? xs[0] : xs[0][0];
+    let bestY = ys ? ys[0] : xs[0][1];
+    for (let k = 0; k < xs.length; k++) {
+      const px = ys ? xs[k] : xs[k][0];
+      const py = ys ? ys[k] : xs[k][1];
+      const dx = px - cxPx;
+      const dy = py - cyPx;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        bestX = px;
+        bestY = py;
+      }
+    }
+    return localScaleAt(bestX, bestY);
+  };
+
   const zGround = Math.min(minSceneZ - 0.35, zMid - 1.2);
+  const effQuick = quick && scene.solutionId !== 'voronoi-chainmail';
   let renderedRibbons = 0;
   let renderedQuads = 0;
 
   // ---- MODE 1: LAYERED (2D, tilt === 0, zero circular clip hacks) ----
   if (effectiveMode === 'layered') {
     const groups = new Map();
-    const minLen = quick ? 4 : 3;
-    const minW = quick ? 0.9 : 0.75;
+    const minLen = effQuick ? 4 : 3;
+    const minW = effQuick ? 0.9 : 0.75;
     for (let i = 0; i < ribbons.length; i++) {
       const r = ribbons[i];
       if ((r.widthScale ?? 1) <= 0.02 || !r.pts || r.pts.length < 2) continue;
@@ -458,8 +494,7 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
       if (maxX < -margin || minX > width + margin || maxY < -margin || minY > height + margin) continue;
       if (lenPx < minLen) continue;
 
-      const mid = sPts[sPts.length >> 1];
-      const scaleW = localScaleAt(mid[0], mid[1]);
+      const scaleW = anchorScaleAt(r, sPts);
       const w = (r.familyKind === 'skeleton' ? 1.6 : baseRibbonW * (r.widthScale ?? 1) * scaleW);
       if (w < minW) continue;
 
@@ -504,7 +539,7 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
         const borderW = clamp(w * 0.16, 0.9, 2.2);
 
         // 1. Soft drop shadow stroke offset slightly in (dx, dy)
-        if (shStr > 0.02 && !(quick && w < 2.0)) {
+        if (shStr > 0.02 && !(effQuick && w < 2.0)) {
           const off = (1.1 + depthIdx * 0.45) * shStr;
           const dxOff = off * 0.8;
           const dyOff = off * 1.25;
@@ -532,7 +567,7 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
         strokePolyline(ctx, pts, !!ribbon.closed);
 
         // 4. Subtle silk center highlight stroke
-        if (!quick && w >= 3.2) {
+        if (!effQuick && w >= 3.2) {
           ctx.strokeStyle = pal.highlight;
           ctx.lineWidth = Math.max(0.7, w * 0.25);
           setAlpha(alpha * 0.72);
@@ -547,8 +582,12 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
   else if (effectiveMode === 'layered-3d') {
     const skelRuns = [];
     const ribbonRuns = [];
-    const minLen = quick ? 4 : 2.5;
-    const minW = quick ? 0.9 : 0.65;
+    const minLen = effQuick ? 4 : 3;
+    const minW = effQuick ? 0.9 : 0.75;
+    let scratchCap = 0;
+    let scratchSX = null;
+    let scratchSY = null;
+    let maxRunN = 0;
 
     for (let i = 0; i < ribbons.length; i++) {
       const r = ribbons[i];
@@ -556,55 +595,88 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
       if (ws <= 0.02 || !r.pts || r.pts.length < 2) continue;
 
       const rawN = r.pts.length;
-      const sxArr = new Array(rawN);
-      const syArr = new Array(rawN);
+      if (rawN > scratchCap) {
+        scratchCap = Math.max(rawN, scratchCap * 2, 64);
+        scratchSX = new Float64Array(scratchCap);
+        scratchSY = new Float64Array(scratchCap);
+      }
       const z0 = r.zs && r.zs.length > 0 ? r.zs[0] : (r.layerIndex ?? 0);
 
       let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
       for (let k = 0; k < rawN; k++) {
-        const [sx, sy] = projectWorldPoint(r.pts[k]);
-        sxArr[k] = sx;
-        syArr[k] = sy;
-        const [sx3, sy3] = project3D(sx, sy, z0);
-        if (sx3 < minX) minX = sx3;
-        if (sx3 > maxX) maxX = sx3;
-        if (sy3 < minY) minY = sy3;
-        if (sy3 > maxY) maxY = sy3;
+        const p = projectWorldPoint(r.pts[k]);
+        const sx = p[0], sy = p[1];
+        scratchSX[k] = sx;
+        scratchSY[k] = sy;
+        if (sx < minX) minX = sx;
+        if (sx > maxX) maxX = sx;
+        if (sy < minY) minY = sy;
+        if (sy > maxY) maxY = sy;
       }
-      if (maxX < -margin || minX > width + margin || maxY < -margin || minY > height + margin) continue;
+      const padY = margin + Math.abs(z0 - zMid) * baseZScale * sinTilt + 16;
+      const minY3 = cyPx + (minY - cyPx) * cosTilt - padY;
+      const maxY3 = cyPx + (maxY - cyPx) * cosTilt + padY;
+      if (maxX < -margin || minX > width + margin || maxY3 < 0 || minY3 > height) continue;
 
       const { fill, border } = getRibbonColors(r, pal);
       const alpha = ws < 0.75 ? clamp(ws * 1.35, 0.12, 1) : 1;
+      const sxSlice = scratchSX.subarray(0, rawN);
+      const sySlice = scratchSY.subarray(0, rawN);
       const clippedRuns = isH
-        ? clipFlatToDisc(sxArr, syArr, null, null, cxPx, cyPx, scale, !!r.closed)
-        : [{ sx: sxArr, sy: syArr, closed: !!r.closed }];
+        ? clipFlatToDisc(sxSlice, sySlice, null, null, cxPx, cyPx, scale, !!r.closed)
+        : [{ sx: Float64Array.from(sxSlice), sy: Float64Array.from(sySlice), closed: !!r.closed }];
+
+      const zOffSin = (z0 - zMid) * sinTilt;
+      let centerScale = -1;
+      if (r.centerPt && r.familyKind !== 'skeleton') {
+        const cp = projectWorldPoint(r.centerPt);
+        centerScale = localScaleAt(cp[0], cp[1]);
+      }
 
       for (let ci = 0; ci < clippedRuns.length; ci++) {
         const cr = clippedRuns[ci];
-        const n = cr.sx.length;
+        const crSX = cr.sx;
+        const crSY = cr.sy;
+        const n = crSX.length;
         if (n < 2) continue;
-        const pts3 = new Array(n);
+        const y3Arr = new Float64Array(n);
         let lenPx = 0;
         let sumSy = 0;
+        let bestD2 = Infinity;
+        let bestX = crSX[0];
+        let bestY = crSY[0];
+
         for (let k = 0; k < n; k++) {
-          const [x3, y3] = project3D(cr.sx[k], cr.sy[k], z0);
-          pts3[k] = [x3, y3];
+          const xk = crSX[k];
+          const yk = crSY[k];
+          const y3 = cyPx + (yk - cyPx) * cosTilt - zOffSin * zScaleAt(xk, yk);
+          y3Arr[k] = y3;
           sumSy += y3;
-          if (k > 0) lenPx += Math.hypot(x3 - pts3[k - 1][0], y3 - pts3[k - 1][1]);
+          if (k > 0) lenPx += Math.hypot(xk - crSX[k - 1], y3 - y3Arr[k - 1]);
+          if (centerScale < 0 && r.familyKind !== 'skeleton') {
+            const dxC = xk - cxPx;
+            const dyC = yk - cyPx;
+            const d2 = dxC * dxC + dyC * dyC;
+            if (d2 < bestD2) {
+              bestD2 = d2;
+              bestX = xk;
+              bestY = yk;
+            }
+          }
         }
         if (lenPx < minLen) continue;
 
-        const midIdx = n >> 1;
         const w = r.familyKind === 'skeleton'
           ? 1.5
-          : baseRibbonW * ws * localScaleAt(cr.sx[midIdx], cr.sy[midIdx]);
+          : baseRibbonW * ws * (centerScale >= 0 ? centerScale : localScaleAt(bestX, bestY));
         if (w < minW) continue;
+        if (n > maxRunN) maxRunN = n;
 
         const runObj = {
-          ribbon: r,
-          sx: cr.sx,
-          sy: cr.sy,
-          pts3,
+          sx: crSX,
+          sy: crSY,
+          y3: y3Arr,
+          n,
           closed: cr.closed,
           z0,
           layerIndex: r.layerIndex ?? z0,
@@ -628,31 +700,34 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
       ctx.lineWidth = 1.4;
       ctx.globalAlpha = 0.5;
       for (let i = 0; i < skelRuns.length; i++) {
-        strokePolyline(ctx, skelRuns[i].pts3, !!skelRuns[i].closed);
+        const sr = skelRuns[i];
+        strokeFlatArrays(ctx, sr.sx, sr.y3, sr.n, !!sr.closed);
       }
     }
 
     // Back-to-front sort by (layerIndex, avgSy)
     ribbonRuns.sort((a, b) => (a.layerIndex - b.layerIndex) || (a.avgSy - b.avgSy));
 
-    // Ground-plane drop shadows (full settle only)
-    if (shStr > 0.02 && !quick) {
+    // Ground-plane drop shadows (full settle only, except Voronoi Chainmail stays consistent)
+    if (shStr > 0.02 && !effQuick && maxRunN > 1) {
+      const shX = new Float64Array(maxRunN);
+      const shY = new Float64Array(maxRunN);
+      const zGroundOffSin = (zGround - zMid) * sinTilt;
       ctx.strokeStyle = pal.shadow;
       for (let i = 0; i < ribbonRuns.length; i++) {
         const rr = ribbonRuns[i];
-        const n = rr.sx.length;
-        const shPts = new Array(n);
+        const n = rr.n;
         const zLift = Math.max(0, rr.z0 - zGround);
         for (let k = 0; k < n; k++) {
-          const zPx = zScaleAt(rr.sx[k], rr.sy[k]);
-          const lightOffX = (1.6 + zLift * 0.24 * zPx) * shStr;
-          const lightOffY = (2.2 + zLift * 0.18 * zPx) * shStr;
-          const [gx, gy] = project3D(rr.sx[k], rr.sy[k], zGround);
-          shPts[k] = [gx + lightOffX, gy + lightOffY];
+          const xk = rr.sx[k];
+          const yk = rr.sy[k];
+          const zPx = zScaleAt(xk, yk);
+          shX[k] = xk + (1.6 + zLift * 0.24 * zPx) * shStr;
+          shY[k] = cyPx + (yk - cyPx) * cosTilt - zGroundOffSin * zPx + (2.2 + zLift * 0.18 * zPx) * shStr;
         }
         ctx.lineWidth = rr.w * 1.1;
         ctx.globalAlpha = rr.alpha * (0.28 + 0.36 * shStr);
-        strokePolyline(ctx, shPts, !!rr.closed);
+        strokeFlatArrays(ctx, shX, shY, n, !!rr.closed);
       }
     }
 
@@ -673,17 +748,17 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
       setAlpha(rr.alpha);
       ctx.strokeStyle = rr.border;
       ctx.lineWidth = w + 2 * borderW;
-      strokePolyline(ctx, rr.pts3, !!rr.closed);
+      strokeFlatArrays(ctx, rr.sx, rr.y3, rr.n, !!rr.closed);
 
       ctx.strokeStyle = modulateHexFast(rr.fill, rr.z0 - zMid, shStr, pal.dark);
       ctx.lineWidth = w;
-      strokePolyline(ctx, rr.pts3, !!rr.closed);
+      strokeFlatArrays(ctx, rr.sx, rr.y3, rr.n, !!rr.closed);
 
-      if (!quick && w >= 3.2) {
+      if (!effQuick && w >= 3.2) {
         ctx.strokeStyle = pal.highlight;
         ctx.lineWidth = Math.max(0.7, w * 0.25);
         setAlpha(rr.alpha * 0.72);
-        strokePolyline(ctx, rr.pts3, !!rr.closed);
+        strokeFlatArrays(ctx, rr.sx, rr.y3, rr.n, !!rr.closed);
       }
     }
     ctx.globalAlpha = 1;
@@ -710,20 +785,27 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
 
       let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
       let maxW = 0;
+      const flat2D = tiltClamped <= 0.001;
       for (let k = 0; k < rawN; k++) {
-        const [sx, sy] = projectWorldPoint(r.pts[k]);
+        const p = projectWorldPoint(r.pts[k]);
+        const sx = p[0], sy = p[1];
         const z = r.zs && r.zs.length > k ? r.zs[k] : (r.layerIndex ?? 0);
-        const [sx3, sy3] = project3D(sx, sy, z);
         const hw = 0.5 * baseRibbonW * ws * localScaleAt(sx, sy);
         sxArr[k] = sx;
         syArr[k] = sy;
         zArr[k] = z;
         wArr[k] = hw;
         if (hw * 2 > maxW) maxW = hw * 2;
-        if (sx3 < minX) minX = sx3;
-        if (sx3 > maxX) maxX = sx3;
-        if (sy3 < minY) minY = sy3;
-        if (sy3 > maxY) maxY = sy3;
+        if (sx < minX) minX = sx;
+        if (sx > maxX) maxX = sx;
+        if (flat2D) {
+          if (sy < minY) minY = sy;
+          if (sy > maxY) maxY = sy;
+        } else {
+          const sy3 = cyPx + (sy - cyPx) * cosTilt - (z - zMid) * zScaleAt(sx, sy) * sinTilt;
+          if (sy3 < minY) minY = sy3;
+          if (sy3 > maxY) maxY = sy3;
+        }
       }
 
       if (maxW < minMaxW) continue;
@@ -841,35 +923,51 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
       ctx.restore();
     }
 
-    // Build mitered quads for all non-skeleton ribbons
+    // Build mitered quads for all non-skeleton ribbons (reuse typed scratch buffers)
     const quads = [];
     const minSegLen = quick ? 5.5 : 0.35;
     const minHalfW = quick ? 1.15 : 0.4;
+    let zCap = 0;
+    let px = null, py = null, zEye = null, Lx = null, Ly = null, Rx = null, Ry = null;
 
     for (let ri = 0; ri < projectedRibbons.length; ri++) {
       const pr = projectedRibbons[ri];
       if (pr.ribbon.familyKind === 'skeleton') continue;
 
       const n = pr.sx.length;
-      const px = new Float64Array(n);
-      const py = new Float64Array(n);
-      const zEye = new Float64Array(n);
-      for (let k = 0; k < n; k++) {
-        const [x3, y3, ze] = project3D(pr.sx[k], pr.sy[k], pr.z[k]);
-        px[k] = x3;
-        py[k] = y3;
-        zEye[k] = ze;
+      if (n > zCap) {
+        zCap = Math.max(n, zCap * 2, 64);
+        px = new Float64Array(zCap);
+        py = new Float64Array(zCap);
+        zEye = new Float64Array(zCap);
+        Lx = new Float64Array(zCap);
+        Ly = new Float64Array(zCap);
+        Rx = new Float64Array(zCap);
+        Ry = new Float64Array(zCap);
+      }
+      if (tiltClamped <= 0.001) {
+        for (let k = 0; k < n; k++) {
+          px[k] = pr.sx[k];
+          py[k] = pr.sy[k];
+          zEye[k] = pr.z[k];
+        }
+      } else {
+        for (let k = 0; k < n; k++) {
+          const xk = pr.sx[k];
+          const yk = pr.sy[k];
+          const zc = pr.z[k] - zMid;
+          const zs = zScaleAt(xk, yk);
+          const dy = yk - cyPx;
+          px[k] = xk;
+          py[k] = cyPx + dy * cosTilt - zc * zs * sinTilt;
+          zEye[k] = dy * sinTilt + zc * zs * cosTilt;
+        }
       }
 
       const isClosed = !!pr.closed;
       const closedMatch = isClosed && n > 2 && Math.hypot(px[0] - px[n - 1], py[0] - py[n - 1]) < 1.0;
       const vCount = closedMatch ? n - 1 : n;
       if (vCount < 2) continue;
-
-      const Lx = new Float64Array(vCount);
-      const Ly = new Float64Array(vCount);
-      const Rx = new Float64Array(vCount);
-      const Ry = new Float64Array(vCount);
 
       for (let k = 0; k < vCount; k++) {
         const hasPrev = isClosed || k > 0;
@@ -1181,92 +1279,153 @@ export function renderWeaveScene(ctx, scene, opts = {}) {
     }
   }
 
-  // ---- Optional Orbifold Cone Centers Overlay (Dots + Labeled Badges P, Q, R, S) ----
+  // ---- Optional Orbifold Cone Corner Markers (4 Γ-equivariant shapes across all tiles) ----
   const pqrsState = wState ? (wState.baseState || wState.state || wState) : null;
   if (showOverlay && pqrsState && tiles && tiles.length) {
-    let conePts;
-    let coneLabels;
-    let centroid;
+    const K = layout(pqrsState);
+    const homePts = [K.X(0), K.X(1), K.Y(0), K.Y(1)];
+    const markerZ = tiltClamped > 0.001 ? 0.35 : 0;
+    const rLim2 = 0.965 * 0.965;
+    const minDist2 = 3.5 * 3.5;
+    const cellPx = 6;
+    const grid = new Map();
+    const placed = [];
+    const haloStroke = pal.dark ? '#14161c' : '#ffffff';
+    const coneColors = pal.cones || PALETTES.parchment.cones;
 
-    if (scene.mode === 'baseline') {
-      const star = canonicalStar(solidOf(pqrsState));
-      conePts = [star.P[0], star.P[1], star.P[2], star.W[0]];
-      coneLabels = [0, 1, 2, 3].map((f) => featureLabel(pqrsState, f));
-      centroid = star.centroid;
-    } else {
-      const twU = wState?.twUnwrapped ?? pqrsState.tw ?? 0;
-      const ws = Math.abs(twU) <= 0.5 + 1e-12 ? 0 : Math.round(twU);
-      const K = layout(pqrsState);
-      conePts = [K.X(0), K.X(1), K.Y(2 * ws), K.Y(2 * ws + 1)];
-      coneLabels = [0, 1, 2, 3].map((i) => featureLabel(pqrsState, pqrsState.perm[i]));
-      const sxC = (conePts[0][0] + conePts[1][0] + conePts[2][0] + conePts[3][0]) * 0.25;
-      const syC = (conePts[0][1] + conePts[1][1] + conePts[2][1] + conePts[3][1]) * 0.25;
-      const szC = (conePts[0][2] + conePts[1][2] + conePts[2][2] + conePts[3][2]) * 0.25;
-      centroid = isH ? GH.norm([sxC, syC, szC]) : [sxC, syC, 1];
-    }
-
-    let centerTileObj = tiles[0] || { M: I3 };
-    let bestDist2 = Infinity;
-    for (let ti = 0; ti < tiles.length; ti++) {
-      const [sx, sy] = projectWorldPoint(apply(tiles[ti].M, centroid));
-      const d2 = (sx - cxPx) * (sx - cxPx) + (sy - cyPx) * (sy - cyPx);
-      if (d2 < bestDist2) {
-        bestDist2 = d2;
-        centerTileObj = tiles[ti];
-      }
-    }
-    const centerTile = centerTileObj.M;
-    const overlayZ = 0;
-
-    // Cone dots and labeled badges
     ctx.globalAlpha = 1;
-    const maxDotTiles = Math.min(tiles.length, 44);
-    ctx.fillStyle = pal.ink;
-    for (let ti = 0; ti < maxDotTiles; ti++) {
-      if (tiles[ti] === centerTileObj) continue;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    for (let ti = 0; ti < tiles.length; ti++) {
       const M = tiles[ti].M;
-      for (let feat = 0; feat < 4; feat++) {
-        const [sx, sy] = projectWorldPoint(apply(M, conePts[feat]));
-        const [sx3, sy3] = project3D(sx, sy, overlayZ);
+      for (let slot = 0; slot < 4; slot++) {
+        const feat = pqrsState.perm[slot];
+        const [sx, sy] = projectWorldPoint(apply(M, homePts[slot]));
+        if (isH) {
+          const nx = (sx - cxPx) / scale;
+          const ny = (sy - cyPx) / scale;
+          if (nx * nx + ny * ny > rLim2) continue;
+        }
+        const mr = 5.4 * localScaleAt(sx, sy);
+        if (mr < 1.35) continue;
+
+        const [sx3, sy3] = project3D(sx, sy, markerZ);
         if (sx3 < -20 || sx3 > width + 20 || sy3 < -20 || sy3 > height + 20) continue;
-        ctx.beginPath();
-        ctx.arc(sx3, sy3, 2.3, 0, TAU);
-        ctx.fill();
+
+        const gx = Math.floor(sx3 / cellPx);
+        const gy = Math.floor(sy3 / cellPx);
+        let dup = false;
+        for (let dx = -1; dx <= 1 && !dup; dx++) {
+          for (let dy = -1; dy <= 1 && !dup; dy++) {
+            const bucketKey = (gx + dx + 8192) * 65536 + (gy + dy + 8192);
+            const arr = grid.get(bucketKey);
+            if (!arr) continue;
+            for (let ai = 0; ai < arr.length; ai++) {
+              const prev = placed[arr[ai]];
+              if (prev.feat === feat) {
+                const ox = sx3 - prev.x;
+                const oy = sy3 - prev.y;
+                if (ox * ox + oy * oy < minDist2) {
+                  dup = true;
+                  break;
+                }
+              }
+            }
+          }
+        }
+        if (dup) continue;
+
+        const idx = placed.length;
+        placed.push({ feat, x: sx3, y: sy3, mr });
+        const key = (gx + 8192) * 65536 + (gy + 8192);
+        let bucket = grid.get(key);
+        if (!bucket) {
+          bucket = [];
+          grid.set(key, bucket);
+        }
+        bucket.push(idx);
       }
     }
 
-    ctx.font = '700 12px system-ui, -apple-system, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const badgeZ = tiltClamped > 0.001 ? 0.35 : 0;
+    const addMarkerSubpath = (m) => {
+      const x = m.x, y = m.y, mr = m.mr;
+      if (m.feat === 0) {
+        ctx.moveTo(x + mr * 0.92, y);
+        ctx.arc(x, y, mr * 0.92, 0, TAU);
+      } else if (m.feat === 1) {
+        const hs = mr * 0.84;
+        ctx.rect(x - hs, y - hs, hs * 2, hs * 2);
+      } else if (m.feat === 2) {
+        const d = mr * 1.15;
+        ctx.moveTo(x, y - d);
+        ctx.lineTo(x + d, y);
+        ctx.lineTo(x, y + d);
+        ctx.lineTo(x - d, y);
+        ctx.closePath();
+      } else {
+        const R = mr * 1.18;
+        const dx = R * 0.8660254037844386;
+        const dy = R * 0.5;
+        ctx.moveTo(x, y - R);
+        ctx.lineTo(x + dx, y + dy);
+        ctx.lineTo(x - dx, y + dy);
+        ctx.closePath();
+      }
+    };
 
-    for (let feat = 0; feat < 4; feat++) {
-      const lbl = coneLabels[feat];
-      const [sx, sy] = projectWorldPoint(apply(centerTile, conePts[feat]));
-      const [sx3, sy3] = project3D(sx, sy, badgeZ);
-      if (sx3 < -30 || sx3 > width + 30 || sy3 < -30 || sy3 > height + 30) continue;
+    // Batch tiny outer-rim markers (mr < 2.6) to eliminate ~1000 canvas draw calls per frame
+    let hasSmall = false;
+    for (let i = 0; i < placed.length; i++) {
+      if (placed[i].mr < 2.6) { hasSmall = true; break; }
+    }
+    if (hasSmall) {
+      ctx.beginPath();
+      for (let i = 0; i < placed.length; i++) {
+        if (placed[i].mr < 2.6) addMarkerSubpath(placed[i]);
+      }
+      ctx.strokeStyle = haloStroke;
+      ctx.lineWidth = 1.55;
+      ctx.stroke();
+
+      for (let f = 0; f < 4; f++) {
+        ctx.beginPath();
+        let anyF = false;
+        for (let i = 0; i < placed.length; i++) {
+          const m = placed[i];
+          if (m.mr < 2.6 && m.feat === f) { addMarkerSubpath(m); anyF = true; }
+        }
+        if (anyF) {
+          ctx.fillStyle = coneColors[f] || pal.ink;
+          ctx.fill();
+        }
+      }
 
       ctx.beginPath();
-      ctx.arc(sx3, sy3, 4.5, 0, TAU);
-      ctx.fillStyle = pal.dark ? '#181a20' : '#ffffff';
-      ctx.fill();
-      ctx.lineWidth = 2;
+      for (let i = 0; i < placed.length; i++) {
+        if (placed[i].mr < 2.6) addMarkerSubpath(placed[i]);
+      }
       ctx.strokeStyle = pal.ink;
+      ctx.lineWidth = 0.85;
       ctx.stroke();
+    }
 
-      const tw = ctx.measureText(lbl).width + 10;
-      const bx = sx3 + 11;
-      const by = sy3 - 14;
-      ctx.fillStyle = pal.dark ? 'rgba(24, 26, 32, 0.90)' : 'rgba(255, 255, 255, 0.92)';
-      ctx.strokeStyle = pal.dark ? 'rgba(236, 232, 220, 0.35)' : 'rgba(26, 26, 31, 0.35)';
-      ctx.lineWidth = 1;
+    // Draw larger central markers individually in painter's order
+    for (let i = 0; i < placed.length; i++) {
+      const m = placed[i];
+      if (m.mr < 2.6) continue;
       ctx.beginPath();
-      ctx.roundRect(bx - tw * 0.5, by - 9, tw, 18, 5);
-      ctx.fill();
+      addMarkerSubpath(m);
+      ctx.strokeStyle = haloStroke;
+      ctx.lineWidth = Math.max(1.5, m.mr * 0.36);
       ctx.stroke();
 
-      ctx.fillStyle = pal.ink;
-      ctx.fillText(lbl, bx, by + 0.5);
+      ctx.fillStyle = coneColors[m.feat] || pal.ink;
+      ctx.fill();
+
+      ctx.strokeStyle = pal.ink;
+      ctx.lineWidth = 0.85;
+      ctx.stroke();
     }
   }
 
