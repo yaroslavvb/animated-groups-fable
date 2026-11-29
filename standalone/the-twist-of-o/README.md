@@ -73,8 +73,9 @@ second ask), the cut stays level on the torus, and the twist is let go while unf
 Each slider has its own Play (his sixth ask, same board: *"unfold should also have play button"*). His thirteenth:
 *"for the unfold, skip the stacking, just do a single unfold. Also, for the twist animation, instead of back and
 forth, loop it by scrolling back to beginning"*. So the Unfold slider now ends at the flat tile (0 to 1; `JMAX`; the
-stacking described above, 1 to 2, is still in the code and is drawn if `JMAX` is 2), and its Play runs there and
-back, 7 seconds each way. The twist's Play runs 0 to 1 in 9 seconds and starts again from 0: a twist of 1 cuts the
+stacking described above, 1 to 2, is still in the code and is drawn if `JMAX` is 2), and its Play runs there once, in 7
+seconds, and stops; pressed again at the end it starts from the torus (his seventeenth ask: *"The unfolding
+animation should just play once to the end and stop, no looping"*; it used to run there and back). The twist's Play runs 0 to 1 in 9 seconds and starts again from 0: a twist of 1 cuts the
 same lattice as 0, so the plane does not jump, only the amber cut does. Touching a slider stops its Play; the two can
 run together.
 

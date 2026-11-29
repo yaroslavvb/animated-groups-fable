@@ -379,17 +379,18 @@
     drawTorus(); say();
   }
   // Play: the twist runs from 0 to 1 in 9 seconds and starts again from 0 (a twist of 1 cuts the same lattice as
-  // a twist of 0); the unfolding runs to the flat tile and back, 7 seconds each way.
+  // a twist of 0); the unfolding runs once to the flat tile, in 7 seconds, and stops (pressed again there, it starts from the torus).
   function player(btn, name, get, put, max, seconds, loop) {
     let run = null;
     const stop = () => { if (run) cancelAnimationFrame(run.id); run = null; btn.textContent = '▶'; btn.setAttribute('aria-label', 'Play ' + name); };
     const play = () => {
-      run = { id: 0, dir: get() >= max && !loop ? -1 : 1, last: performance.now() };
+      if (!loop && get() >= max) put(0);   // played out: from the start again
+      run = { id: 0, dir: 1, last: performance.now() };
       btn.textContent = '❚❚'; btn.setAttribute('aria-label', 'Pause ' + name);
       const tick = (now) => {
         if (!run) return;
         let v = get() + run.dir * Math.min(0.1, (now - run.last) / 1000) * max / seconds; run.last = now;
-        if (loop) { if (v >= max) v -= max; } else if (v >= max) { v = max; run.dir = -1; } else if (v <= 0) { v = 0; run.dir = 1; }
+        if (loop) { if (v >= max) v -= max; } else if (v >= max) { put(max); stop(); return; }
         put(v); run.id = requestAnimationFrame(tick);
       };
       run.id = requestAnimationFrame(tick);
