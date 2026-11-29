@@ -12,3 +12,12 @@ For every user-requested website change in this repository, treat commit, push, 
 # Local previews
 
 For preview links, host the current work on the local webserver using the existing Claude/Tailscale setup. Discover this machine's current Tailscale DNS name or IP and provide a verified URL with the server port and page path, so the user can open it from any device on their tailnet. A localhost-only link is insufficient. Reuse `.claude/launch.json` and the existing server when possible; this preference does not replace the GitHub Pages delivery steps above.
+
+# 120 Hz smoothness & headless verification
+
+- Before publishing changes to `standalone/two-features-two-handles` (or any real-time canvas/WebGL explorer), run `cd standalone/two-features-two-handles && npm run test:120hz` on `mini`. It drives headless Chrome (Metal WebGL2 + virtual `8.3333 ms` 120 Hz pacer + CDP `Performance.getMetrics` + opt-in `window.__handles.trace`) to catch `> 12.5 ms` frame drops, per-frame `getBoundingClientRect()` layout reads, wheel-coalescing surges, negative first-frame `rAF` clock skew, Thomas-precession rotation, `E`/`S` 60 Hz caps, or unthrottled `1×` slider scrubs. Pass `--headed` when running on a real ProMotion Mac (with Energy Saver disabled if on low battery, since Chrome caps rAF to `30 Hz` below ~20% battery).
+- Key invariants to preserve: map hyperbolic wheel deltas linearly (`2 * hypot(dx, dy) / R`), smooth all geometries (`H`, `E`, `S`) via the 2-stage tangent-space vector filter (`psuBoostVec`), estimate frame-1 `dt` from prior rAF intervals rather than `performance.now()`, defer `1×` native WebGL refine after scroll/coast (`markGlInteractive`), cache canvas bounds across `ResizeObserver`/`resize`, and coalesce interactive slider scrubs onto `requestAnimationFrame` with interactive resolution scaling.
+
+## Changelog
+
+- **2026-11-28 (Sat, week 48)** — Documented 120 Hz smoothness lessons/invariants and added the `npm run test:120hz` headless verification guideline on `mini`. *Why:* preference + constraint — Yaroslav's ask on 28 Nov 2026 to summarize 120 Hz lessons and add instrumentation for testing 120 Hz jitter in headless browser on `mini` (re-check: run `cd standalone/two-features-two-handles && npm run test:120hz`).

@@ -368,6 +368,32 @@ describe('Debug scroll stability & center-anchored wheel pan', () => {
       const meanS = steadyS.reduce((a, b) => a + b, 0) / steadyS.length;
       const sdS = Math.sqrt(steadyS.reduce((a, b) => a + (b - meanS) ** 2, 0) / steadyS.length);
       assert.ok(sdS / meanS < 0.04, `332 60-on-120 CV ${(sdS / meanS).toFixed(4)}`);
+
+      // Opt-in in-page trace API records 120 Hz telemetry without leaking state when stopped
+      assert.equal(P.stopTrace(), null, 'stopTrace returns null when inactive');
+      for (let i = 0; i < 60; i++) {
+        nowPerf += 1000 / 120;
+        flushRaf(nowPerf);
+      }
+      const mH = buildPatternModel({
+        k: '3333', perm: [0, 1, 2, 3], orders: [3, 3, 3, 3],
+        L: FAMILIES['3333'].defaultL, tw: 0, b: 0, tau: 0,
+        thetas: defaultCommas('3333').map((s) => (s ? s.theta : 0)),
+      });
+      P.set(mH);
+      assert.equal(P.startTrace({ maxFrames: 200 }), true);
+      assert.equal(P.isTracing(), true);
+      for (let f = 0; f < 90; f++) {
+        nowPerf += 1000 / 120;
+        if (f % 2 === 0) emitWheel(Math.round(40 * Math.sin(f * 0.2)), 160);
+        flushRaf(nowPerf);
+      }
+      const tr = P.stopTrace();
+      assert.equal(P.isTracing(), false);
+      assert.ok(tr && tr.summary.count > 40, `expected > 40 traced frames, got ${tr?.summary?.count}`);
+      assert.equal(tr.summary.drops120, 0, `expected 0 drops in trace, got ${tr.summary.drops120}`);
+      assert.ok(tr.summary.maxStepRotDeg < 1e-9, `expected zero Thomas rotation, got ${tr.summary.maxStepRotDeg}`);
+      assert.ok(tr.summary.panCV < 0.04, `expected trace panCV < 0.04, got ${tr.summary.panCV}`);
     } finally {
       globalThis.window = prevWin;
       globalThis.document = prevDoc;

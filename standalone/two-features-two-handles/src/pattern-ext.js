@@ -388,10 +388,43 @@ export function createPattern(canvas, opts = {}) {
   const smBuf = { cap: 0, ptCap: 0, sx: null, sy: null, dx: null, dy: null, len: null, rt: null, tx: null, ty: null, sharp: null };
   let raf = 0;
   let hots = [], hot = null, home = null;      // the outlined tile's glued edges on the screen, the pair a pointer is on (a, b, ...), the tile's middle
+  let trace = null, drawSource = 'raf', lastStepRotDeg = 0, layoutReadCount = 0, gpuTimingOn = false;
+
+  const recordTrace = (t0, frameTs) => {
+    if (!trace) return;
+    const now = performance.now();
+    const jsMs = now - t0;
+    const ts = Number.isFinite(frameTs) ? frameTs : t0;
+    const dt = trace.prevTs > 0 ? ts - trace.prevTs : 0;
+    const wallDt = trace.prevWall > 0 ? t0 - trace.prevWall : 0;
+    const gpus = usingGL && gl && gl.consumeGpuSamples ? gl.consumeGpuSamples() : [];
+    if (trace.frames.length < trace.maxFrames) {
+      trace.frames.push({
+        t: +ts.toFixed(3),
+        dt: +dt.toFixed(3),
+        wallDt: +wallDt.toFixed(3),
+        jsMs: +jsMs.toFixed(3),
+        gpuMs: gpus.length ? +gpus[gpus.length - 1].toFixed(3) : null,
+        dPan: +(panDist - trace.prevPan).toFixed(6),
+        rotDeg: +lastStepRotDeg.toFixed(6),
+        glScale: usingGL && gl ? gl.lastScale() : 1,
+        gl: usingGL,
+        interactive: glInteractive,
+        source: drawSource,
+        layoutReads: layoutReadCount - trace.prevLayoutReads,
+      });
+    }
+    trace.prevTs = ts;
+    trace.prevWall = t0;
+    trace.prevPan = panDist;
+    trace.prevLayoutReads = layoutReadCount;
+    lastStepRotDeg = 0;
+  };
 
   function size(force = false) {
     const d = Math.min(2, window.devicePixelRatio || 1);      // 2 is sharp enough, and a 3x phone fills 2.25 times fewer pixels
     if (!force && hasResizeObserver && !sizeDirty && W > 0 && H > 0 && d === dpr) return;
+    layoutReadCount++;
     const r = canvas.getBoundingClientRect();
     const w = Math.max(1, Math.round(r.width)), h = Math.max(1, Math.round(r.height));
     sizeDirty = false;
@@ -511,7 +544,7 @@ export function createPattern(canvas, opts = {}) {
   }
 
   // ---- drawing
-  function draw() {
+  function draw(frameTs = NaN) {
     raf = 0;
     if (!model) return;
     const t0 = performance.now();
@@ -676,6 +709,7 @@ export function createPattern(canvas, opts = {}) {
           ctx.clearRect(0, 0, W, H);
           overlayDirty = false;
         }
+        recordTrace(t0, frameTs);
         return;
       }
       overlayDirty = true;
@@ -688,6 +722,7 @@ export function createPattern(canvas, opts = {}) {
       const glAfterDots = (px > 3 || model.outline === false) && n ? drawTileAnnotations(M, Q, c) : [];
       ctx.restore();
       drawAfterDots(glAfterDots);
+      recordTrace(t0, frameTs);
       return;
     }
 
@@ -1127,8 +1162,9 @@ export function createPattern(canvas, opts = {}) {
       if (emaMs > 18) budget = Math.max(1600, Math.round(budget * 0.88));
       else if (emaMs < 11 && budget < H_FULL_MAX) budget = Math.min(H_FULL_MAX, Math.round(budget * 1.15));
     }
+    recordTrace(t0, frameTs);
   }
-  const schedule = () => { if (!raf) raf = requestAnimationFrame(draw); };
+  const schedule = () => { if (!raf) raf = requestAnimationFrame((ts) => { drawSource = drag ? 'drag' : 'raf'; draw(ts); }); };
 
   // ---- the note on a glued edge of the outlined tile
   /** The glued edge that passes within r px of a point of the canvas, or null. */
@@ -1161,7 +1197,10 @@ export function createPattern(canvas, opts = {}) {
 
   // ---- sliding the pattern about
   let drag = null, lastTap = 0, still = 0;
-  const local = (e, rect) => { const r = rect || canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const local = (e, rect) => {
+    const r = rect || (layoutReadCount++, canvas.getBoundingClientRect());
+    return [e.clientX - r.left, e.clientY - r.top];
+  };
   // A slide coasts on a little once the hand lets go, and slows to a stop (his ask, Sat 21 Nov 2026 10:47: "add slight
   // inertia for when I slide things"). Shepherd, the page's own agent, added it to the live page at 10:49 by editing the
   // built file; this is that glide in the source, with its numbers: the speed is the hand's over its last 90 ms, none
@@ -1228,11 +1267,15 @@ export function createPattern(canvas, opts = {}) {
     if (!(d > 1e-12)) return;
     panDist += d;
     if (G.kind === 'H') {
-      vPsu = psuMul(psuBoostVec(vx, vy), vPsu);
+      const stepPsu = psuBoostVec(vx, vy);
+      lastStepRotDeg = 2 * Math.atan2(Math.abs(stepPsu[1]), Math.abs(stepPsu[0])) * (180 / Math.PI);
+      vPsu = psuMul(stepPsu, vPsu);
       V = psuToSO21(vPsu); vRev = !!vPsu[4];
     } else if (G.kind === 'E') {
+      lastStepRotDeg = 0;
       V = G.fix(mul(G.translate(G.origin, [vx, vy, 1]), V), vHand());
     } else {
+      lastStepRotDeg = 0;
       V = G.fix(mul(G.translate(G.origin, G.polar(d, Math.atan2(vy, vx))), V), vHand());
     }
     recentre(null);
@@ -1274,21 +1317,23 @@ export function createPattern(canvas, opts = {}) {
       clearTimeout(glRefine); glRefine = 0;
       clearTimeout(still); still = 0;
       if (raf) { cancelAnimationFrame(raf); raf = 0; }
-      draw();
+      drawSource = 'wheel';
+      draw(now);
       wheelRaf = requestAnimationFrame(stepWheel);
     } else {
       applyWheelStep(wRemX + wLeadX, wRemY + wLeadY);
       wRemX = 0; wRemY = 0; wLeadX = 0; wLeadY = 0; wPrev = 0;
       quick = false;
       if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      drawSource = 'wheel';
       if (usingGL) {
         glInteractive = true;
-        draw();
+        draw(now);
         markGlInteractive(160);
       } else {
         settle();
         glInteractive = false;
-        draw();
+        draw(now);
       }
     }
   }
@@ -1321,9 +1366,12 @@ export function createPattern(canvas, opts = {}) {
       if (dx || dy) {
         const T = G.translate(unproject(x, y), unproject(x + dx, y + dy));
         if (G.kind === 'H') {
-          vPsu = psuMul(so21ToPSU(T, false), vPsu);
+          const stepPsu = so21ToPSU(T, false);
+          lastStepRotDeg = 2 * Math.atan2(Math.abs(stepPsu[1]), Math.abs(stepPsu[0])) * (180 / Math.PI);
+          vPsu = psuMul(stepPsu, vPsu);
           V = psuToSO21(vPsu); vRev = !!vPsu[4];
         } else {
+          lastStepRotDeg = 0;
           V = G.fix(mul(T, V), vHand());
         }
         recentre(null);
@@ -1333,7 +1381,8 @@ export function createPattern(canvas, opts = {}) {
         glInteractive = usingGL;
         clearTimeout(glRefine); glRefine = 0;
         if (raf) { cancelAnimationFrame(raf); raf = 0; }
-        draw();
+        drawSource = 'coast';
+        draw(now);
         coast = requestAnimationFrame(step);
         return;
       }
@@ -1341,14 +1390,15 @@ export function createPattern(canvas, opts = {}) {
       clearTimeout(still); clearTimeout(glRefine); glRefine = 0;
       quick = false;
       if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      drawSource = 'coast';
       if (usingGL) {
         glInteractive = true;
-        draw();
+        draw(now);
         markGlInteractive(160);
         return;
       }
       glInteractive = false;
-      if (moved || model.outline !== false || (!usingGL && G.kind === 'H' && (!hCache || (hCache.max < H_FULL_MAX && hCache.list.length >= hCache.max)))) draw();
+      if (moved || model.outline !== false || (!usingGL && G.kind === 'H' && (!hCache || (hCache.max < H_FULL_MAX && hCache.list.length >= hCache.max)))) draw(now);
     };
     coast = requestAnimationFrame(step);
     return true;
@@ -1357,6 +1407,7 @@ export function createPattern(canvas, opts = {}) {
     pageScrollLatched = false; pageScrollUntil = 0;
     stopMotion(true);
     if (!model || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    layoutReadCount++;
     const rect = canvas.getBoundingClientRect();
     const [x, y] = local(e, rect);
     drag = { id: e.pointerId, rect, p0: unproject(x, y), V0: V.slice(), v0Psu: G.kind === 'H' ? vPsu.slice() : null, x, y, moved: false, trail: [{ x, y, t: performance.now() }] };
@@ -1369,7 +1420,7 @@ export function createPattern(canvas, opts = {}) {
       return;
     }
     if (drag.id !== e.pointerId) return;
-    if (sizeDirty || !drag.rect) drag.rect = canvas.getBoundingClientRect();
+    if (sizeDirty || !drag.rect) { layoutReadCount++; drag.rect = canvas.getBoundingClientRect(); }
     const [x, y] = local(e, drag.rect);
     const t = performance.now();
     drag.trail.push({ x, y, t });
@@ -1586,7 +1637,8 @@ export function createPattern(canvas, opts = {}) {
           clearTimeout(glRefine); glRefine = 0; glInteractive = false;
         }
       }
-      draw();
+      drawSource = 'set';
+      draw(o.frameTs);
     },
     select(i) { const next = i === undefined ? null : i; if (next === sel) return; sel = next; if (model) schedule(); },
     resetView() { stopMotion(false); if (!model) return; hCache = null; emaMs = 8; budget = H_FULL_MAX; firstView(); quick = false; schedule(); },
@@ -1622,10 +1674,10 @@ export function createPattern(canvas, opts = {}) {
       const cxPx = Math.round(xCss * dpr), cyPx = Math.round(yCss * dpr);
       return ctx.getImageData(cxPx - rPx, cyPx - rPx, 2 * rPx + 1, 2 * rPx + 1).data;
     },
-    draw: () => { sizeDirty = true; draw(); },
+    draw: () => { sizeDirty = true; drawSource = 'external'; draw(); },
     redraw: schedule,
     /** Advance continuous Debug-mode pan by `dtMs` inside the master rAF loop (zero secondary rAF scheduling). */
-    stepAuto(dtMs, { speed = 0.75, angle = 0, useScale = true } = {}) {
+    stepAuto(dtMs, { speed = 0.75, angle = 0, useScale = true, frameTs = NaN } = {}) {
       if (!model || !G || drag || coast || wheelRaf) return false;
       const dtSec = Math.min(0.05, Math.max(0.001, dtMs / 1000));
       const stepDist = speed * dtSec;
@@ -1696,7 +1748,8 @@ export function createPattern(canvas, opts = {}) {
       clearTimeout(glRefine); clearTimeout(still);
       glRefine = 0; still = 0;
       if (raf) { cancelAnimationFrame(raf); raf = 0; }
-      draw();
+      drawSource = 'auto';
+      draw(frameTs);
       return true;
     },
     setInteractiveScale(on) {
@@ -1706,9 +1759,80 @@ export function createPattern(canvas, opts = {}) {
       if (model) draw();
     },
     isUserInteracting: () => !!(drag || coast || wheelRaf),
-    setGpuTiming(on) { if (gl && gl.setGpuTiming) gl.setGpuTiming(on); },
+    setGpuTiming(on) { gpuTimingOn = !!on; if (gl && gl.setGpuTiming) gl.setGpuTiming(gpuTimingOn); },
     gpuTimerSupported: () => !!(usingGL && gl && gl.gpuTimerSupported && gl.gpuTimerSupported()),
     consumeGpuSamples: () => (usingGL && gl && gl.consumeGpuSamples ? gl.consumeGpuSamples() : []),
+    startTrace({ maxFrames = 600 } = {}) {
+      const prevGpuTiming = gpuTimingOn;
+      if (gl && gl.setGpuTiming) gl.setGpuTiming(true);
+      gpuTimingOn = true;
+      if (gl && gl.consumeGpuSamples) gl.consumeGpuSamples();
+      trace = {
+        maxFrames,
+        frames: [],
+        prevTs: 0,
+        prevWall: 0,
+        prevPan: panDist,
+        prevLayoutReads: layoutReadCount,
+        prevGpuTiming,
+      };
+      return true;
+    },
+    stopTrace() {
+      if (!trace) return null;
+      const t = trace;
+      trace = null;
+      if (gl && gl.setGpuTiming) gl.setGpuTiming(t.prevGpuTiming);
+      gpuTimingOn = t.prevGpuTiming;
+      const frames = t.frames;
+      const pct = (arr, p) => (arr.length ? arr[Math.min(arr.length - 1, Math.floor(arr.length * p))] : null);
+      const dts = frames.filter((f) => f.dt > 0 && f.dt < 120).map((f) => f.dt).sort((a, b) => a - b);
+      const medDt = pct(dts, 0.5) || 0;
+      const p95Dt = pct(dts, 0.95) || 0;
+      const maxDt = dts.length ? dts[dts.length - 1] : 0;
+      const hz = medDt > 0 ? +(1000 / medDt).toFixed(1) : 0;
+      const drops120 = dts.filter((d) => d > 12.5).length;
+      const jsArr = frames.map((f) => f.jsMs).sort((a, b) => a - b);
+      const gpuArr = frames.map((f) => f.gpuMs).filter((x) => x !== null).sort((a, b) => a - b);
+      const active = frames.filter((f) => f.dPan > 1e-4);
+      const mid = active.slice(Math.floor(active.length * 0.25), Math.floor(active.length * 0.75));
+      const panMean = mid.length ? mid.reduce((s, f) => s + f.dPan, 0) / mid.length : 0;
+      const panSd = mid.length ? Math.sqrt(mid.reduce((s, f) => s + (f.dPan - panMean) ** 2, 0) / mid.length) : 0;
+      let maxAdjPanRatio = 1;
+      for (let i = 1; i < mid.length; i++) {
+        const r = Math.max(mid[i].dPan / mid[i - 1].dPan, mid[i - 1].dPan / mid[i].dPan);
+        if (r > maxAdjPanRatio) maxAdjPanRatio = r;
+      }
+      const maxStepRotDeg = frames.length ? Math.max(0, ...frames.map((f) => f.rotDeg)) : 0;
+      const totalLayoutReads = frames.reduce((s, f) => s + f.layoutReads, 0);
+      const scales = [...new Set(frames.map((f) => f.glScale))];
+      const midMotionFullRes = frames.filter((f) => f.gl && ((f.source === 'wheel' && f.dPan > 1e-4) || f.source === 'drag' || f.source === 'coast') && f.glScale >= 0.99).length;
+      return {
+        frames,
+        summary: {
+          count: frames.length,
+          hz,
+          medDt: +medDt.toFixed(2),
+          p95Dt: +p95Dt.toFixed(2),
+          maxDt: +maxDt.toFixed(2),
+          drops120,
+          jsP50: pct(jsArr, 0.5) ?? 0,
+          jsP95: pct(jsArr, 0.95) ?? 0,
+          jsMax: jsArr.length ? jsArr[jsArr.length - 1] : 0,
+          gpuP50: pct(gpuArr, 0.5),
+          gpuP95: pct(gpuArr, 0.95),
+          gpuMax: gpuArr.length ? gpuArr[gpuArr.length - 1] : null,
+          panMean: +panMean.toFixed(4),
+          panCV: panMean > 0 ? +(panSd / panMean).toFixed(4) : 0,
+          maxAdjPanRatio: +maxAdjPanRatio.toFixed(3),
+          maxStepRotDeg: +maxStepRotDeg.toFixed(6),
+          totalLayoutReads,
+          scales,
+          midMotionFullRes,
+        },
+      };
+    },
+    isTracing: () => !!trace,
     /** For the tests: bring out a glued pair as a pointer on it does. Pairs are named a, b, ... in the order they are met going round the tile (null: none). */
     point(letter) { setHot(letter); if (model) draw(); },
     state: () => ({ kind: G && G.kind, gl: usingGL, glScale: usingGL && gl ? gl.lastScale() : 1, panDist, ...stats, V: V.slice(), base: base.slice(), sel, turned: bRev, shapes: des.length, home: home && home.slice(), hot, edges: hots.map((h) => ({ letter: h.letter, x: Math.round(h.x), y: Math.round(h.y), color: css(h.color), heads: h.heads })) }),

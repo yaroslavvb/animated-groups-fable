@@ -154,6 +154,9 @@ let suppressSlider = false;
 let sliderDragging = false;
 let paramRaf = 0;
 let lastParamInputTs = 0;
+let uiSyncCount = 0;
+let readoutSyncCount = 0;
+let traceUiStart = null;
 
 let built = null;
 let loopCache = { key: '', loop: null };
@@ -218,9 +221,9 @@ function cancelParamRaf() {
   if (paramRaf) { cancelAnimationFrame(paramRaf); paramRaf = 0; }
 }
 
-function flushParamInput(moving) {
+function flushParamInput(moving, frameTs = NaN) {
   if (isStill()) return;
-  drawPattern({ keepView: true, moving });
+  drawPattern({ keepView: true, moving, frameTs });
   stage.decorate();
   stage.R.render();
   if (moving) syncReadoutOnly();
@@ -238,9 +241,9 @@ function onParamInput(dragging) {
   lastParamInputTs = now;
   if (sliderDragging && typeof requestAnimationFrame === 'function') {
     if (!paramRaf) {
-      paramRaf = requestAnimationFrame(() => {
+      paramRaf = requestAnimationFrame((ts) => {
         paramRaf = 0;
-        flushParamInput(true);
+        flushParamInput(true, ts);
       });
     }
     return;
@@ -308,9 +311,11 @@ const finishSliderScrub = () => {
 };
 for (const el of [lenRange, twRange, bRange, tauRange]) {
   if (!el) continue;
-  el.addEventListener('pointerdown', () => { sliderDragging = true; }, { passive: true });
-  el.addEventListener('pointerup', finishSliderScrub, { passive: true });
-  el.addEventListener('pointercancel', finishSliderScrub, { passive: true });
+  const target = el.parentElement && el.parentElement.hasAttribute('data-scrub') ? el.parentElement : el;
+  target.addEventListener('pointerdown', () => { sliderDragging = true; }, { capture: true, passive: true });
+  target.addEventListener('pointerup', finishSliderScrub, { passive: true });
+  target.addEventListener('pointercancel', finishSliderScrub, { passive: true });
+  target.addEventListener('lostpointercapture', finishSliderScrub, { passive: true });
   el.addEventListener('change', () => {
     sliderDragging = false;
     cancelParamRaf();
@@ -445,7 +450,7 @@ let currentModel = null;
  * the picked pair is what stays where it is: its model is in the frame of its tile and says by `pose` where the
  * pair lies, so the view goes with the change of pose.
  */
-function drawPattern({ keepView = false, moving = false, still = false } = {}) {
+function drawPattern({ keepView = false, moving = false, still = false, frameTs = NaN } = {}) {
   const model = buildPatternModel(state, {
     dark: isDark(),
     follow: followState && followState.active ? followState : null,
@@ -454,7 +459,7 @@ function drawPattern({ keepView = false, moving = false, still = false } = {}) {
   currentModel = model;
   let carry = null;
   if (keepView && !still && model.pose && last && last.pose) carry = psuMul(psuInv(so21ToPSU(last.pose, false)), so21ToPSU(model.pose, false));
-  pattern.set(model, { keepView, moving, carry, sel: custom.cursor() });
+  pattern.set(model, { keepView, moving, carry, sel: custom.cursor(), frameTs });
 }
 
 function renderAll({ keepView = false, moving = false } = {}) {
@@ -518,6 +523,7 @@ function fmtSigned(v, dec) {
 }
 
 function syncReadoutOnly() {
+  readoutSyncCount++;
   const fam = FAMILIES[state.k], many = isMulti(), still = isStill();
   const hasB = !!fam.bRange, hasTau = !!fam.tauLabel;
   valLen.textContent = state.L.toFixed(2);
@@ -543,6 +549,7 @@ function syncReadoutOnly() {
 }
 
 function syncUI() {
+  uiSyncCount++;
   const fam = FAMILIES[state.k], still = isStill(), many = isMulti();
   for (const b of famBtns) b.setAttribute('aria-pressed', String((b.dataset.k || b.dataset.fam) === state.k));
   custom.sync();          // the text field after the chips: lit while the orbifold shown is the one typed there
@@ -974,7 +981,7 @@ function debugTick(rafTs) {
         outTw.textContent = fmtSigned(state.tw, 3);
       }
     } else {
-      pattern.stepAuto(dt, { speed: DEBUG_SPEEDS[debugSpeed], angle: 0, useScale: debugUseScale });
+      pattern.stepAuto(dt, { speed: DEBUG_SPEEDS[debugSpeed], angle: 0, useScale: debugUseScale, frameTs: rafTs });
     }
   } else {
     debugPrevTs = 0;
@@ -1469,6 +1476,22 @@ window.__handles = {
     return stateSummary();
   },
   debug() { return debugSummary(); },
+  trace: {
+    start(opts) {
+      traceUiStart = { syncUI: uiSyncCount, readout: readoutSyncCount };
+      return pattern.startTrace(opts);
+    },
+    stop() {
+      const res = pattern.stopTrace();
+      if (!res) return null;
+      const ui = traceUiStart
+        ? { syncUI: uiSyncCount - traceUiStart.syncUI, readout: readoutSyncCount - traceUiStart.readout }
+        : { syncUI: 0, readout: 0 };
+      traceUiStart = null;
+      return { ...res, ui };
+    },
+    active: () => pattern.isTracing(),
+  },
   moment(id) { applyMoment(id); return stateSummary(); },
   reset() { resetAll(); return stateSummary(); },
   custom,
