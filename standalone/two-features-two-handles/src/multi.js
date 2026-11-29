@@ -295,28 +295,32 @@ export function createMulti({ GH, psu }) {
     own.edges = edges;
     // the cone points on the tile: each one's copy nearest `base` is a corner of it (looked for in the tile's own frame)
     const A = { maps, stars: [], glides: [], pairs: [], letter: [], classes: [], cls: new Array(verts.length).fill(-1) };
+    own.coneMaps = [];
     built.cones.forEach((c, f) => {
-      const p = intoOwn(own, G.norm(apply(B, c)));
+      const { p, M } = intoOwnWith(own, G.norm(apply(B, c)));
       let best = 0, bd = Infinity;
       own.verts.forEach((v, i) => { const dd = chord(v, p); if (dd < bd) { bd = dd; best = i; } });
       A.classes.push({ id: f, kind: 'cone', n: orders[f], verts: [best], off: bd });
       A.cls[best] = f;
+      own.coneMaps.push(M);
     });
     return { D, A, own };
   }
 
   /** How far apart two close points are: 2 sinh(d / 2), from their difference (no acosh of a product that is 1 for one point). */
   const chord = (p, q) => { const x = p[0] - q[0], y = p[1] - q[1], z = p[2] - q[2]; return Math.sqrt(Math.max(0, x * x + y * y - z * z)); };
-  /** A point brought into the tile `own` (its copy nearest the tile's own point, which is the plane's own). */
-  function intoOwn(own, p) {
+  /** A point brought into the tile `own`, together with the exact group motion M (in `own`'s frame) that carried it there. */
+  function intoOwnWith(own, p) {
     const near = own.maps.map((M) => apply(M, O));
+    let g = [1, 0, 0, 0, 0];
     for (let guard = 0; guard < 200; guard++) {
       let best = -1, bd = G.dist(p, O) - 1e-9;
       for (let i = 0; i < near.length; i++) { const d = G.dist(p, near[i]); if (d < bd) { bd = d; best = i; } }
       if (best < 0) break;
+      g = psu.mul(psu.inv(own.maps2[best]), g);
       p = G.norm(apply(inv(own.maps[best]), p));
     }
-    return p;
+    return { p, M: psu.toSO21(g) };
   }
 
   const areaOf = (orders) => TAU * (orders.reduce((s, n) => s + 1 - 1 / n, 0) - 2);
@@ -478,7 +482,17 @@ export function createMulti({ GH, psu }) {
         toCut: G.lineDist(G.mix(cut.A, cut.B, 0.5), cut.seg[0], cut.seg[1]),
       };
     });
-    return { D, A, home: b.cones.map(move), pairs, shapes, marks: [2 * a, 2 * a + 1], pose: mul(Q, Bi), view: mul(pr.view, Bi), scale: sc, built: b };
+    // Stable intrinsic orientation for every cone marker: locked to each feature's own rigid frameOf(b, f)
+    // and transported by the exact group element own.coneMaps[f] onto the Dirichlet vertex, so Dirichlet
+    // edge flips during Twist or Length never jump any rotational symmetry indicator.
+    const markRefs = {};
+    A.classes.forEach((cls) => {
+      if (cls.n <= 1) return;
+      const f = cls.id;
+      const FR = mul(own.coneMaps[f], mul(B, frameOf(b, f)));
+      markRefs[cls.id] = { v: cls.verts[0], dir: apply(FR, [1, 0, 0]) };
+    });
+    return { D, A, home: b.cones.map(move), pairs, shapes, marks: [2 * a, 2 * a + 1], markRefs, pose: mul(Q, Bi), view: mul(pr.view, Bi), scale: sc, built: b };
   }
 
   return { defaults, build, dirichlet, at, tie, printOf, scaleOf, centred, areaOf };

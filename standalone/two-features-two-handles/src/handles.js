@@ -2149,7 +2149,7 @@ function multiModel(state, dark) {
     D: c.D, A: c.A, home: c.home, outline: false, tileEdges: false, center: GH.mix(c.home[c.marks[0]], c.home[c.marks[1]], 0.5),
     activeCut: c.pairs[state.active].cut, cutPeriod: c.pairs[state.active].L,
     firstV: classified ? c.view : c.pose, classified, pose: c.pose,
-    design: () => c.shapes, lines, dots: [], marks: c.marks, dimMarks: false,
+    design: () => c.shapes, lines, dots: [], marks: c.marks, dimMarks: false, markRefs: c.markRefs,
     binding: state.orders.map((_, f) => ({ t: 'd', role: 'cone', cls: f })),
   };
 }

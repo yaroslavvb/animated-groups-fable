@@ -323,3 +323,70 @@ test('(2, 2) pairs single-cover their cut geodesic at length L/2 with zero doubl
     assertDisjointCutCopies(m, cutLn, L / 2, `${famKey} perm=${perm.join('')}`);
   }
 });
+
+test('multi-pair cone markers keep continuous orientation (markRefs) across Dirichlet flips during Twist', () => {
+  const checkNoJump = (sig, Ls, baseTws, active, twSteps) => {
+    const k = normalizeFamilyKey(sig);
+    const orders = sig.split('').map(Number);
+    let prev = null;
+    for (const tw of twSteps) {
+      const tws = baseTws.slice();
+      tws[active] = tw;
+      const st = multiState(k, { active, shown: Ls.length, Ls: Ls.slice(), tws });
+      const m = buildPatternModel(st, { dark: false });
+      assert.ok(m.markRefs, `${sig} tw=${tw}: markRefs must be populated`);
+      for (const cls of m.A.classes) {
+        if (cls.n > 1) assert.ok(m.markRefs[cls.id] && m.markRefs[cls.id].dir, `${sig} cls ${cls.id} missing markRef`);
+      }
+      const V = m.pose;
+      const ts = tiles(m.D, m.A, { radius: 3.6, max: 140 });
+      const cur = [];
+      for (const cls of m.A.classes) {
+        if (cls.n <= 1) continue;
+        const ref = m.markRefs[cls.id];
+        const p0 = m.D.verts[ref.v];
+        for (const t of ts) {
+          const M = mul(V, t.M);
+          const p = apply(M, p0);
+          if (p[2] > Math.cosh(2.2)) continue;
+          if (cur.some((o) => o.id === cls.id && G.dist(o.p, p) < 1e-4)) continue;
+          const u = apply(M, ref.dir);
+          const ang = Math.atan2(-(u[1] * (1 + p[2]) - p[1] * u[2]), u[0] * (1 + p[2]) - p[0] * u[2]);
+          cur.push({ id: cls.id, n: cls.n, p, ang });
+        }
+      }
+      if (prev) {
+        for (const a of cur) {
+          let best = null, bd = Infinity;
+          for (const b of prev) {
+            if (b.id !== a.id) continue;
+            const d = G.dist(a.p, b.p);
+            if (d < bd) { bd = d; best = b; }
+          }
+          if (best && bd < 0.2) {
+            const per = (2 * Math.PI) / a.n;
+            let da = a.ang - best.ang;
+            da = ((da + per / 2) % per + per) % per - per / 2;
+            const deg = (Math.abs(da) * 180) / Math.PI;
+            assert.ok(deg < 4.0, `${sig} tw=${tw.toFixed(4)} cls=${a.id} jumped by ${deg.toFixed(2)}deg (dPos=${bd.toFixed(4)})`);
+            if (bd < 1e-5) {
+              assert.ok(deg < 1e-4, `${sig} tw=${tw.toFixed(4)} stationary cls=${a.id} jumped by ${deg.toFixed(4)}deg`);
+            }
+          }
+        }
+      }
+      prev = cur;
+    }
+  };
+
+  // Exact reported URL: 333333 at L=3.85, tw=[-0.1318, -0.5, tw2] sweeping right through ±0.25 Dirichlet flips
+  const fine = [];
+  for (let i = 0; i <= 20; i++) fine.push(0.24 + (0.04 * i) / 20);
+  checkNoJump('333333', [3.85, 3.85, 3.85], [-0.1318, -0.5, 0.2591], 2, fine);
+  const fineNeg = [];
+  for (let i = 0; i <= 20; i++) fineNeg.push(-0.27 + (0.04 * i) / 20);
+  checkNoJump('333333', [3.85, 3.85, 3.85], [-0.1318, -0.5, -0.25], 2, fineNeg);
+  // Also verify 5-cone (33333) and order-2 6-cone (222222)
+  checkNoJump('33333', [3.2, 3.2], [0.1, -0.28], 1, [-0.30, -0.29, -0.28, -0.27, -0.26]);
+  checkNoJump('222222', [3.2, 3.2, 3.2], [0, 0.25, 0], 1, [0.23, 0.24, 0.25, 0.26, 0.27]);
+});
