@@ -1223,18 +1223,27 @@ export function createPattern(canvas, opts = {}) {
       }
     }, ms);
   };
+  const applyWheelStep = (vx, vy) => {
+    const d = Math.hypot(vx, vy);
+    if (!(d > 1e-12)) return;
+    panDist += d;
+    if (G.kind === 'H') {
+      vPsu = psuMul(psuBoostVec(vx, vy), vPsu);
+      V = psuToSO21(vPsu); vRev = !!vPsu[4];
+    } else if (G.kind === 'E') {
+      V = G.fix(mul(G.translate(G.origin, [vx, vy, 1]), V), vHand());
+    } else {
+      V = G.fix(mul(G.translate(G.origin, G.polar(d, Math.atan2(vy, vx))), V), vHand());
+    }
+    recentre(null);
+    if (usingGL) settle();
+  };
   const stopMotion = (commit = false) => {
     autoTrack = null;
     if (coast) { cancelAnimationFrame(coast); coast = 0; }
     if (wheelRaf) { cancelAnimationFrame(wheelRaf); wheelRaf = 0; }
-    if (commit && model && G && G.kind === 'H') {
-      const rx = wRemX + wLeadX, ry = wRemY + wLeadY, rd = Math.hypot(rx, ry);
-      if (rd > 1e-12) {
-        panDist += rd;
-        vPsu = psuMul(psuBoostVec(rx, ry), vPsu);
-        V = psuToSO21(vPsu); vRev = !!vPsu[4];
-        recentre(null);
-      }
+    if (commit && model && G) {
+      applyWheelStep(wRemX + wLeadX, wRemY + wLeadY);
     }
     wRemX = 0; wRemY = 0; wLeadX = 0; wLeadY = 0; wPrev = 0;
     clearTimeout(glRefine); glRefine = 0;
@@ -1242,7 +1251,7 @@ export function createPattern(canvas, opts = {}) {
   };
   function stepWheel(now) {
     wheelRaf = 0;
-    if (!model || G.kind !== 'H') return;
+    if (!model || !G) return;
     let dt;
     if (!wPrev) {
       dt = estFrameMs;
@@ -1258,30 +1267,17 @@ export function createPattern(canvas, opts = {}) {
     wLeadX += midX; wLeadY += midY;
     const stepX = wLeadX * a, stepY = wLeadY * a;
     wLeadX -= stepX; wLeadY -= stepY;
-    const stepD = Math.hypot(stepX, stepY);
-    if (stepD > 1e-12) {
-      panDist += stepD;
-      vPsu = psuMul(psuBoostVec(stepX, stepY), vPsu);
-      V = psuToSO21(vPsu); vRev = !!vPsu[4];
-      recentre(null);
-      if (usingGL) settle();
-    }
+    applyWheelStep(stepX, stepY);
     if (Math.hypot(wRemX, wRemY) >= WHEEL_STOP_EPS || Math.hypot(wLeadX, wLeadY) >= WHEEL_STOP_EPS) {
-      glInteractive = true;
+      glInteractive = usingGL;
       quick = !usingGL;
       clearTimeout(glRefine); glRefine = 0;
+      clearTimeout(still); still = 0;
       if (raf) { cancelAnimationFrame(raf); raf = 0; }
       draw();
       wheelRaf = requestAnimationFrame(stepWheel);
     } else {
-      const rx = wRemX + wLeadX, ry = wRemY + wLeadY, rd = Math.hypot(rx, ry);
-      if (rd > 1e-12) {
-        panDist += rd;
-        vPsu = psuMul(psuBoostVec(rx, ry), vPsu);
-        V = psuToSO21(vPsu); vRev = !!vPsu[4];
-        recentre(null);
-        if (usingGL) settle();
-      }
+      applyWheelStep(wRemX + wLeadX, wRemY + wLeadY);
       wRemX = 0; wRemY = 0; wLeadX = 0; wLeadY = 0; wPrev = 0;
       quick = false;
       if (raf) { cancelAnimationFrame(raf); raf = 0; }
@@ -1290,6 +1286,7 @@ export function createPattern(canvas, opts = {}) {
         draw();
         markGlInteractive(160);
       } else {
+        settle();
         glInteractive = false;
         draw();
       }
@@ -1446,14 +1443,17 @@ export function createPattern(canvas, opts = {}) {
     dx = Math.max(-2000, Math.min(2000, dx)); dy = Math.max(-2000, Math.min(2000, dy));
     if (!dx && !dy) return;
     setHot(null);
-    if (G.kind === 'H' && !calm && typeof requestAnimationFrame === 'function') {
+    if (!calm && typeof requestAnimationFrame === 'function') {
       const R = Math.max(1, lay().R);
-      let vx = (-2 * dx) / R, vy = (2 * dy) / R;
+      const scale = G.kind === 'H' ? 2 : 1;
+      const cap = G.kind === 'S' ? Math.PI : 12;
+      let vx = (-scale * dx) / R, vy = (scale * dy) / R;
       const vd = Math.hypot(vx, vy);
-      if (vd > 12) { vx *= 12 / vd; vy *= 12 / vd; }
+      if (vd > cap) { vx *= cap / vd; vy *= cap / vd; }
       wRemX += vx; wRemY += vy;
       clearTimeout(glRefine); glRefine = 0;
-      glInteractive = true;
+      clearTimeout(still); still = 0;
+      glInteractive = usingGL;
       if (!wheelRaf) {
         wPrev = 0;
         wheelRaf = requestAnimationFrame(stepWheel);

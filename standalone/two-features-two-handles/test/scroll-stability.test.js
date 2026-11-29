@@ -43,7 +43,8 @@ describe('Debug scroll stability & center-anchored wheel pan', () => {
       setTransform: noop, clearRect: noop, save: noop, restore: noop,
       beginPath: noop, arc: noop, clip: noop, fillRect: noop, fill: noop,
       stroke: noop, setLineDash: noop, moveTo: noop, lineTo: noop,
-      bezierCurveTo: noop, closePath: noop,
+      quadraticCurveTo: noop, bezierCurveTo: noop, closePath: noop,
+      createRadialGradient: () => ({ addColorStop: noop }),
     };
     const stubCanvas = {
       width: 500, height: 500,
@@ -143,7 +144,8 @@ describe('Debug scroll stability & center-anchored wheel pan', () => {
       setTransform: noop, clearRect: noop, save: noop, restore: noop,
       beginPath: noop, arc: noop, clip: noop, fillRect: noop, fill: noop,
       stroke: noop, setLineDash: noop, moveTo: noop, lineTo: noop,
-      bezierCurveTo: noop, closePath: noop,
+      quadraticCurveTo: noop, bezierCurveTo: noop, closePath: noop,
+      createRadialGradient: () => ({ addColorStop: noop }),
     };
     const stubCanvas = {
       width: 500, height: 500,
@@ -250,6 +252,122 @@ describe('Debug scroll stability & center-anchored wheel pan', () => {
       nowPerf += 1000 / 120;
       flushRaf(nowPerf);
       assert.ok(P.state().panDist > beforeExpirePan + 0.01, 'expired pageScrollLatched should allow canvas wheel without pointermove');
+    } finally {
+      globalThis.window = prevWin;
+      globalThis.document = prevDoc;
+      globalThis.Path2D = prevPath2D;
+      globalThis.performance = prevPerf;
+      globalThis.requestAnimationFrame = prevRAF;
+      globalThis.cancelAnimationFrame = prevCAF;
+    }
+  });
+
+  it('Euclidean 2222 and Spherical 332 drive stepWheel smoothly at full 120 Hz', () => {
+    const prevWin = globalThis.window;
+    const prevDoc = globalThis.document;
+    const prevPath2D = globalThis.Path2D;
+    const prevPerf = globalThis.performance;
+    const prevRAF = globalThis.requestAnimationFrame;
+    const prevCAF = globalThis.cancelAnimationFrame;
+
+    const noop = () => {};
+    let nowPerf = 1000;
+    let nextRafId = 1;
+    let rafQueue = new Map();
+    const canvasListeners = {};
+    const stubCtx = {
+      setTransform: noop, clearRect: noop, save: noop, restore: noop,
+      beginPath: noop, arc: noop, clip: noop, fillRect: noop, fill: noop,
+      stroke: noop, setLineDash: noop, moveTo: noop, lineTo: noop,
+      quadraticCurveTo: noop, bezierCurveTo: noop, closePath: noop,
+      createRadialGradient: () => ({ addColorStop: noop }),
+    };
+    const stubCanvas = {
+      width: 500, height: 500,
+      getContext: () => stubCtx,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 500, height: 500 }),
+      addEventListener: (type, fn) => { (canvasListeners[type] ||= []).push(fn); },
+    };
+
+    globalThis.window = { matchMedia: () => ({ matches: false }), devicePixelRatio: 1, addEventListener: noop };
+    globalThis.document = { addEventListener: noop };
+    globalThis.Path2D = class { moveTo() {} lineTo() {} quadraticCurveTo() {} bezierCurveTo() {} closePath() {} arc() {} };
+    globalThis.performance = { now: () => nowPerf };
+    globalThis.requestAnimationFrame = (cb) => { const id = nextRafId++; rafQueue.set(id, cb); return id; };
+    globalThis.cancelAnimationFrame = (id) => { rafQueue.delete(id); };
+
+    const flushRaf = (rafTs) => {
+      const entries = [...rafQueue.entries()];
+      rafQueue.clear();
+      for (const [, cb] of entries) cb(rafTs);
+    };
+
+    try {
+      const mE = buildPatternModel({
+        k: '2222', perm: [0, 1, 2, 3], orders: [2, 2, 2, 2],
+        L: FAMILIES['2222'].defaultL, tw: 0, b: 0, tau: 0,
+        thetas: defaultCommas('2222').map((s) => (s ? s.theta : 0)),
+      });
+      const P = createPattern(stubCanvas);
+      P.set(mE);
+      const emitWheel = (dx, dy) => {
+        for (const fn of canvasListeners.wheel || []) {
+          fn({ deltaX: dx, deltaY: dy, deltaMode: 0, ctrlKey: false, preventDefault: noop });
+        }
+      };
+
+      const stepsE = [];
+      for (let f = 0; f < 96; f++) {
+        nowPerf += 1000 / 120;
+        if (f % 2 === 0) emitWheel(0, 150);
+        const before = P.state().panDist;
+        flushRaf(nowPerf);
+        stepsE.push(P.state().panDist - before);
+      }
+      const steadyE = stepsE.slice(32, 92);
+      assert.equal(steadyE.filter((v) => v <= 1e-4).length, 0, '2222 should step on every 120 Hz frame');
+      const meanE = steadyE.reduce((a, b) => a + b, 0) / steadyE.length;
+      const sdE = Math.sqrt(steadyE.reduce((a, b) => a + (b - meanE) ** 2, 0) / steadyE.length);
+      const maxRatioE = Math.max(...steadyE.slice(1).map((v, i) => Math.max(v / steadyE[i], steadyE[i] / v)));
+      assert.ok(sdE / meanE < 0.04, `2222 60-on-120 CV ${(sdE / meanE).toFixed(4)}`);
+      assert.ok(maxRatioE < 1.08, `2222 maxAdjRatio ${maxRatioE.toFixed(4)}`);
+
+      for (let i = 0; i < 60; i++) {
+        nowPerf += 1000 / 120;
+        flushRaf(nowPerf);
+      }
+      P.resetView();
+      flushRaf(nowPerf);
+      const vInitE = P.getView().V;
+      for (let f = 0; f < 16; f++) {
+        nowPerf += 1000 / 120;
+        emitWheel(0, f < 8 ? 150 : -150);
+        flushRaf(nowPerf);
+      }
+      for (let i = 0; i < 80; i++) {
+        nowPerf += 1000 / 120;
+        flushRaf(nowPerf);
+      }
+      const viewEndE = P.getView();
+      const vWorldE = mul(viewEndE.V, viewEndE.base);
+      const driftE = Math.max(...vWorldE.map((x, i) => Math.abs(x - vInitE[i])));
+      assert.ok(driftE < 1e-10, `2222 vertical burst drifted by ${driftE}`);
+
+      const mS = buildPatternModel({ k: normalizeFamilyKey('332'), mode: 'still' });
+      P.set(mS);
+      const stepsS = [];
+      for (let f = 0; f < 96; f++) {
+        nowPerf += 1000 / 120;
+        if (f % 2 === 0) emitWheel(0, 120);
+        const before = P.state().panDist;
+        flushRaf(nowPerf);
+        stepsS.push(P.state().panDist - before);
+      }
+      const steadyS = stepsS.slice(32, 92);
+      assert.equal(steadyS.filter((v) => v <= 1e-4).length, 0, '332 should step on every 120 Hz frame');
+      const meanS = steadyS.reduce((a, b) => a + b, 0) / steadyS.length;
+      const sdS = Math.sqrt(steadyS.reduce((a, b) => a + (b - meanS) ** 2, 0) / steadyS.length);
+      assert.ok(sdS / meanS < 0.04, `332 60-on-120 CV ${(sdS / meanS).toFixed(4)}`);
     } finally {
       globalThis.window = prevWin;
       globalThis.document = prevDoc;
