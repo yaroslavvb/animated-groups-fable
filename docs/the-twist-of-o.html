@@ -23,8 +23,8 @@
   #torus:active { cursor: grabbing; }
   .ctl { display: flex; align-items: center; gap: 14px; margin: 14px 0 6px; }
   .ctl label { font-weight: 600; min-width: 3.4em; }
-  #play { width: 44px; height: 44px; flex: none; border: 1px solid var(--hairline); border-radius: 22px; background: #fff; color: var(--accent); font-size: 17px; line-height: 1; cursor: pointer; padding: 0; }
-  #play:hover { background: #f4f8f7; }
+  .play { width: 44px; height: 44px; flex: none; border: 1px solid var(--hairline); border-radius: 22px; background: #fff; color: var(--accent); font-size: 17px; line-height: 1; cursor: pointer; padding: 0; }
+  .play:hover { background: #f4f8f7; }
   .ctl output { min-width: 4.8em; font-variant-numeric: tabular-nums; color: var(--muted); }
   input[type=range] { flex: 1; height: 44px; margin: 0; accent-color: var(--accent); }
   .ticks { display: flex; justify-content: space-between; color: var(--muted); font-size: 14px; margin: -8px 0 10px; padding: 0 calc(4.8em + 14px) 0 116px; }
@@ -42,14 +42,14 @@
     <div class="pane"><canvas id="torus" role="img" aria-label="The same pattern on a torus, which the Unfold slider cuts open, lays flat and stacks; drag to turn it"></canvas></div>
   </div>
   <div class="ctl">
-    <button id="play" type="button" aria-label="Play">▶</button>
+    <button id="play" class="play" type="button" aria-label="Play the twist">▶</button>
     <label for="t">Twist</label>
     <input id="t" type="range" min="0" max="1" step="0.005" value="0.5">
     <output id="tv" for="t">0.50</output>
   </div>
   <div class="ticks"><span>0 · rectangular</span><span>½ · hexagonal</span><span>1 · rectangular again</span></div>
   <div class="ctl">
-    <span class="gap"></span>
+    <button id="jplay" class="play" type="button" aria-label="Play the unfolding">▶</button>
     <label for="j">Unfold</label>
     <input id="j" type="range" min="0" max="2" step="0.005" value="0">
     <output id="jv" for="j">torus</output>
@@ -312,34 +312,40 @@
     drawPlane(); uploadTextures(); drawTorus(); say();
   }
   function setJourney(v, fromSlider) {
-    jn = Math.max(0, Math.min(2, v)); view.daz = 0; view.del = 0;
+    jn = Math.max(0, Math.min(2, v)); if (jn <= 1) { view.daz = 0; view.del = 0; }
     if (!fromSlider) jslider.value = String(jn);
     jout.textContent = jn < 0.02 ? 'torus' : jn < 0.5 ? 'cutting' : jn < 0.52 ? 'tube' : jn < 1 ? 'unrolling' : jn < 1.02 ? 'tile' : jn < 2 ? 'stacking' : 'lattice';
     drawTorus(); say();
   }
-  // Play: the twist runs from 0 to 1 and back, 9 seconds each way
-  const playBtn = document.getElementById('play');
-  let playing = null;
-  function stop() { if (playing) cancelAnimationFrame(playing.id); playing = null; playBtn.textContent = '▶'; playBtn.setAttribute('aria-label', 'Play'); }
-  function play() {
-    playing = { id: 0, dir: t >= 1 ? -1 : 1, last: performance.now() };
-    playBtn.textContent = '❚❚'; playBtn.setAttribute('aria-label', 'Pause');
-    const tick = (now) => {
-      if (!playing) return;
-      let v = t + playing.dir * Math.min(0.1, (now - playing.last) / 1000) / 9; playing.last = now;
-      if (v >= 1) { v = 1; playing.dir = -1; } else if (v <= 0) { v = 0; playing.dir = 1; }
-      set(v); playing.id = requestAnimationFrame(tick);
+  // Play: a slider's value runs to its far end and back. The twist takes 9 seconds each way, the unfolding 12.
+  function player(btn, name, get, put, max, seconds) {
+    let run = null;
+    const stop = () => { if (run) cancelAnimationFrame(run.id); run = null; btn.textContent = '▶'; btn.setAttribute('aria-label', 'Play ' + name); };
+    const play = () => {
+      run = { id: 0, dir: get() >= max ? -1 : 1, last: performance.now() };
+      btn.textContent = '❚❚'; btn.setAttribute('aria-label', 'Pause ' + name);
+      const tick = (now) => {
+        if (!run) return;
+        let v = get() + run.dir * Math.min(0.1, (now - run.last) / 1000) * max / seconds; run.last = now;
+        if (v >= max) { v = max; run.dir = -1; } else if (v <= 0) { v = 0; run.dir = 1; }
+        put(v); run.id = requestAnimationFrame(tick);
+      };
+      run.id = requestAnimationFrame(tick);
     };
-    playing.id = requestAnimationFrame(tick);
+    btn.addEventListener('click', () => (run ? stop() : play()));
+    return { play, stop };
   }
-  playBtn.addEventListener('click', () => (playing ? stop() : play()));
-  slider.addEventListener('pointerdown', stop);
-  slider.addEventListener('input', () => { stop(); set(+slider.value, true); });
-  jslider.addEventListener('input', () => setJourney(+jslider.value, true));
+  const twistPlay = player(document.getElementById('play'), 'the twist', () => t, (v) => set(v), 1, 9);
+  const foldPlay = player(document.getElementById('jplay'), 'the unfolding', () => jn, (v) => setJourney(v), 2, 12);
+  const play = twistPlay.play, stop = twistPlay.stop;
+  slider.addEventListener('pointerdown', twistPlay.stop);
+  slider.addEventListener('input', () => { twistPlay.stop(); set(+slider.value, true); });
+  jslider.addEventListener('pointerdown', foldPlay.stop);
+  jslider.addEventListener('input', () => { foldPlay.stop(); setJourney(+jslider.value, true); });
   const fromHash = (k) => { const m = new RegExp('(?:^|[#&])' + k + '=(-?[\\d.]+)').exec(location.hash); return m && isFinite(+m[1]) ? +m[1] : null; };
   window.addEventListener('hashchange', () => { const v = fromHash('t'), j = fromHash('j'); if (j != null && Math.abs(j - jn) > 1e-6) setJourney(j); if (v != null && Math.abs(v - t) > 1e-6) set(v); });
   new ResizeObserver(() => { drawPlane(); drawTorus(); }).observe(plane);
-  window.__twist = { set, setJourney, get t() { return t; }, get j() { return jn; }, view, draw: drawTorus, play, stop };
+  window.__twist = { set, setJourney, get t() { return t; }, get j() { return jn; }, view, draw: drawTorus, play, stop, foldPlay };
   jn = Math.max(0, Math.min(2, fromHash('j') ?? 0)); jslider.value = String(jn); setJourney(jn);
   set(fromHash('t') ?? 0.5);
 })();

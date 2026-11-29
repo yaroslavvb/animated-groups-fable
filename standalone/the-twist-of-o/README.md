@@ -41,7 +41,7 @@ drawing back a little. 1 to 2: copies of the tile slide out from under it to the
 while the eye rises to straight above and draws back until the pane shows what the plane pane shows. The round torus
 is not the flat one's shape, so lengths change in the first half; from the tube on, everything is to scale.
 
-Play runs the twist from 0 to 1 and back, 9 seconds each way; touching the slider stops it.
+Each slider has its own Play: the twist runs from 0 to 1 and back, 9 seconds each way; the unfolding from torus to lattice and back, 12 seconds each way (his sixth ask, same board: *"unfold should also have play button"*). Touching a slider stops its Play; the two can run together.
 
 Choices he has not seen: the palette is reused, the renderer is not (a 60-line WebGL torus with a canvas texture, so
 the page stays one small file); Twist 0 to 1, no Length; light theme only; a drag turns the torus, nothing zooms.
