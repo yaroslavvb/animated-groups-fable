@@ -173,12 +173,15 @@
     for (const m of [0, 1]) for (const cv of [0, 1]) dot(m, cv, INK);
   }
 
-  // The surface at a stage of the journey. One point never moves: the middle of the tile, on top of the tube, and
-  // the tile ends up flat in the plane that touches the torus there.
+  // The surface at a stage of the journey. One point never moves: the lowest point of the ring a quarter of the way
+  // round from the first cut, and the tile ends up flat in the plane the torus rests on. Both cuts are made where
+  // the eye sees them: the loop on the near side, the amber edge along the top of the tube. So the tube opens upward
+  // and the tile shows the face that was inside; the print goes through the paper, and it is laid on the torus so
+  // that this face reads as the plane does (from outside, the torus shows it in a mirror).
   // open: 0 the torus, 1 the tube: cut along the loop, it straightens along the line that touches it at that point,
-  // and the twist is let go (each ring turns about the tube's axis, the middle ring not at all), so the plumb
-  // line comes to lie straight along the top.
-  // flat: 0 the tube, 1 the tile: cut along the amber edge, every ring rolls out flat about its own top point.
+  // and the twist is let go (each ring turns about the tube's axis, the fixed ring not at all), so the plumb
+  // line comes to lie straight along the tube.
+  // flat: 0 the tube, 1 the tile: cut along the amber edge, every ring rolls out flat about its own lowest point.
   // Flat, (u, v) lies at S (u + t v, HT v), about the tile's middle.
   const VA = 0.25;   // the ring that never moves: a quarter of the way round from the cut, which so faces the eye
   const NU = 72, NV = 96, sinc = (x) => (Math.abs(x) < 1e-6 ? 1 : Math.sin(x) / x), mix = (a, b, k) => a + (b - a) * k;
@@ -190,10 +193,10 @@
       const v = j / NV, d = (v - VA) * Ls, ph = Th * (v - VA);
       // the tube's middle line, bent to a circle or straight along y; E points away from the circle's middle
       const px = RT - d * (ph / 2) * sinc(ph / 2) ** 2, py = d * sinc(ph), ex = Math.cos(ph), ey = Math.sin(ph);
-      const a0 = -te * (v - VA);                                      // the place round this ring that sits on top
+      const a0 = -te * (v - VA);                                      // the place round this ring that is lowest
       for (let i = 0; i <= NU; i++) {
-        const rel = i / NU - 0.5 - a0, al = Psi * rel, g = -Math.PI / 2 + al / 2, k = S * rel * sinc(al / 2);
-        const cx = -k * Math.sin(g), cz = rt - k * Math.cos(g);
+        const rel = i / NU - 0.5 - a0, al = Psi * rel, k = S * rel * sinc(al / 2);
+        const cx = k * Math.cos(al / 2), cz = -rt + k * Math.sin(al / 2);   // up from the lowest point, round the tube's middle
         pos[o++] = px + cx * ex; pos[o++] = py + cx * ey; pos[o++] = cz;
       }
     }

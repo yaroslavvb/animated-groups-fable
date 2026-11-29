@@ -32,14 +32,20 @@ The Unfold slider (0 to 2; `&j=` in the address) is one journey in the 3D pane, 
 (`buildSurface`). His fifth ask, same board, on its first version (the piece was re-centred, turned and warped on
 the way, and the eye swung to straight above while it unrolled): *"simplify the unfold, right now there's quite a bit
 of movement of the unfolded part, try to make it easier to visualize to reduce amount of movement while unfolding"*.
-So now one point never moves, on top of the tube, and the tile ends flat in the plane that touches the torus there.
+So now one point never moves, and the tile ends flat in the plane that touches the torus there.
 That point is a quarter of the way round from the cut (`VA`), on the right, so the cut is the nearest part of the
 torus (his seventh ask, same board: *"Change it so that the cut is on the side facing the camera … so that when it's
 cut I can see it being cut"*; before, the fixed point was opposite the cut, which so opened at the back) and the
-tile still lies as the plane pane has it. 0 to ½: cut along the blue loop, the tube straightens along its tangent at that point and
+tile still lies as the plane pane has it. His eighth ask, same board: *"The cut still ends up on the other side when
+it's unfolded, so when the donut is unrolled, the cut should be facing the camera"*: the rings rolled out about their
+top points, so the amber cut ran along the underside. Now the fixed point is the LOWEST point of that ring, the
+amber cut runs along the top of the tube, and the tube opens upward onto the plane the torus rests on. The tile so
+shows the face that was inside the tube. The print goes through the paper, and the torus's chart is turned over so
+that this inside face reads as the plane pane does; seen from outside, the torus carries the print in a mirror (the
+comma's hand, the sense the plumb line winds). The comma sits under the torus until it is unrolled. 0 to ½: cut along the blue loop, the tube straightens along its tangent at that point and
 shrinks to its true length, and the twist is let go (each ring turns about the axis, the middle one not at all), so
 the plumb line lies straight along the top. ½ to 1: cut along the amber helix, every ring rolls out flat about its own
-top point. The eye keeps the reader's view through both, only gliding from the torus's middle to the tile's and
+lowest point. The eye keeps the reader's view through both, only gliding from the torus's middle to the tile's and
 drawing back a little. 1 to 2: copies of the tile slide out from under it to their lattice places, ring by ring,
 while the eye rises to straight above and draws back until the pane shows what the plane pane shows. The round torus
 is not the flat one's shape, so lengths change in the first half; from the tube on, everything is to scale.
