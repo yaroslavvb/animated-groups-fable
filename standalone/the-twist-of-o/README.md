@@ -78,6 +78,13 @@ back, 7 seconds each way. The twist's Play runs 0 to 1 in 9 seconds and starts a
 same lattice as 0, so the plane does not jump, only the amber cut does. Touching a slider stops its Play; the two can
 run together.
 
+The flat tile is seen as the plane pane shows its outlined tile: from straight above, at the same scale and in the
+same place, at every twist (his fourteenth ask, same board: *"For the rightmost panel, I want to change the pattern
+so that in canonical view, the comma has the same size as the comma in the pattern on the left, for all values of
+twist"*; I read "canonical view" as the unrolled tile, where the comma was 2.4 times the left one's and changed with
+the twist, because the pane zoomed to fit the tile). So while the tube unrolls the eye rises to straight above and
+draws back.
+
 Choices he has not seen: the palette is reused, the renderer is not (a 60-line WebGL torus with a canvas texture, so
 the page stays one small file); Twist 0 to 1, no Length; light theme only. A drag turns the torus; so do two fingers sliding on a trackpad (wheel events: his ninth ask, same
 board, *"For the donut I want two fingered rotation of the donut, using my touchpad on macos"*), and a pinch zooms

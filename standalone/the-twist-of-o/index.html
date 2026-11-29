@@ -258,8 +258,8 @@
     gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, `
       precision mediump float;
       uniform sampler2D tex; varying vec2 vUv; varying vec3 vN;
-      void main() { vec3 n = normalize(vN); float d = abs(dot(n, normalize(vec3(-0.3, 0.4, 0.866))));
-        vec3 c = texture2D(tex, vUv).rgb * (0.52 + 0.5 * d) + vec3(0.05) * pow(d, 30.0);
+      void main() { vec3 n = normalize(vN); float d = abs(dot(n, normalize(vec3(-0.2, 0.3, 0.933))));
+        vec3 c = texture2D(tex, vUv).rgb * (0.5 + 0.535 * d) + vec3(0.05) * pow(d, 30.0);
         gl_FragColor = vec4(c, 1.0); }`));
     gl.linkProgram(prog); gl.useProgram(prog);
     for (const k of ['az', 'el', 'scale', 'off', 'shift']) U[k] = gl.getUniformLocation(prog, k);
@@ -304,11 +304,13 @@
     // the eye keeps the reader's own view while the torus is cut and unrolled, only gliding from the torus's middle
     // to the tile's and drawing back a little; while the copies stack it rises to straight above and draws back
     // until the tiles fill the pane as the plane does on the left
-    const far = ease(stack), up = ease(stack / 0.5);
+    // The flat tile is seen as the plane pane shows its outlined tile: from straight above, at the same scale and
+    // in the same place, at every twist; so the comma on it is the size of the commas on the left.
+    const far = JMAX > 1 ? ease(stack) : flat, up = JMAX > 1 ? ease(stack / 0.5) : flat;
     let az = ((view.az % 360) + 540) % 360 - 180;
     az = mix(az, 0, up) + view.daz; const el = Math.max(-89.9, Math.min(90, mix(view.el, 90, up) + view.del));
     const a = az * Math.PI / 180, e = el * Math.PI / 180;
-    const s = mix(mix(mix(0.58, 0.42, ease(jn / 0.3)) - 0.07 * Math.sin(Math.PI * open), Math.min(0.42, 1.9 / (S * (1 + t))), flat), 1 / (VIEW.half * S), far), m = Math.min(w, h);
+    const s = mix(mix(0.58, 0.36, ease(jn / 0.5)) - 0.05 * Math.sin(Math.PI * open), 1 / (VIEW.half * S), far), m = Math.min(w, h);
     gl.uniform2f(U.az, Math.cos(a), Math.sin(a)); gl.uniform2f(U.el, Math.cos(e), Math.sin(e));
     gl.uniform2f(U.scale, view.zoom * s * m / w, view.zoom * s * m / h);
     // what the eye looks at: the torus's middle, then the tile's, then the place the plane pane is centred on
@@ -334,7 +336,7 @@
   // where the eye is, and that turn is forgotten when the journey moves again.
   let drag = null;
   function turn(dx, dy) {
-    if (jn > 1) { view.daz += dx; view.del += dy; } else { view.az += dx; view.el = Math.max(-89, Math.min(89, view.el + dy)); }
+    if (jn >= JMAX) { view.daz += dx; view.del += dy; } else { view.az += dx; view.el = Math.max(-89, Math.min(89, view.el + dy)); }
     drawTorus();
   }
   function zoomBy(f) { view.zoom = Math.max(0.5, Math.min(4, view.zoom * f)); drawTorus(); }
@@ -374,7 +376,7 @@
     drawPlane(); uploadTextures(); drawTorus(); say();
   }
   function setJourney(v, fromSlider) {
-    jn = Math.max(0, Math.min(JMAX, v)); if (jn <= 1) { view.daz = 0; view.del = 0; }
+    jn = Math.max(0, Math.min(JMAX, v)); if (jn < JMAX) { view.daz = 0; view.del = 0; }
     if (!fromSlider) jslider.value = String(jn);
     jout.textContent = jn < 0.02 ? 'torus' : jn < 0.5 ? 'cutting' : jn < 0.52 ? 'tube' : jn < 1 ? 'unrolling' : jn < 1.02 ? 'tile' : jn < 2 ? 'stacking' : 'lattice';
     drawTorus(); say();
