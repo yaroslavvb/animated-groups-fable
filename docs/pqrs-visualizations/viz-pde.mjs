@@ -3,7 +3,7 @@
 // intrinsic orbifold mesh via exact cotangent Laplacian (K, M) with Gershgorin CFL substepping.
 
 import {
-  kindOf, apply, inv, invH, GH, GE, getTiles,
+  kindOf, apply, inv, invH, GH, GE, getTiles, intrinsicMetricKey,
 } from './pqrs-engine.mjs';
 import { buildOrbifoldMesh } from './orbifold-mesh.mjs';
 import { mountVisualizer } from './pqrs-shell.mjs';
@@ -132,6 +132,7 @@ export function createPDESolver(initialState, levels = 4) {
   let mesh = buildOrbifoldMesh(initialState, levels);
   let lap = mesh.cotanLaplacian();
   let ops = buildMeshOperators(mesh, lap);
+  let lastMetricKey = intrinsicMetricKey(initialState);
 
   const V = mesh.V;
   const u = new Float64Array(V);
@@ -236,11 +237,17 @@ export function createPDESolver(initialState, levels = 4) {
 
   function updateState(nextState) {
     const nextMesh = buildOrbifoldMesh(nextState, levels);
+    const nextKey = intrinsicMetricKey(nextState);
+    if (nextKey === lastMetricKey) {
+      mesh = nextMesh;
+      return;
+    }
     const nextLap = nextMesh.cotanLaplacian();
     const nextOps = buildMeshOperators(nextMesh, nextLap);
     mesh = nextMesh;
     lap = nextLap;
     ops = nextOps;
+    lastMetricKey = nextKey;
     // Guard against any non-finite residue while preserving u, v across V = 514
     for (let i = 0; i < V; i++) {
       if (!Number.isFinite(u[i]) || !Number.isFinite(v[i])) {

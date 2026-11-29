@@ -6,9 +6,11 @@ import { fileURLToPath } from 'node:url';
 
 import {
   createPQRSState, stepOrder, setOrders, getCards, applyCardInput,
-  solidOf, kindOf, featureLabel, featureOrder, PARTITION_COLORS,
+  solidOf, canonicalFaces, canonicalStar, intrinsicMetricKey, recentreCameraV,
+  kindOf, featureLabel, featureOrder, PARTITION_COLORS,
   getTiles, GH, GE, hypToDisc, discToHyp, centredFor, layout, triangle, stateFor,
-  reducedLoopLengths, signatureOf, isWithinBounds, invH, apply, mul, inv,
+  reducedLoopLengths, signatureOf, isWithinBounds, invH, apply, mul, inv, det,
+  psuMul, psuToSO21, so21ToPSU, I3,
 } from '../pqrs-engine.mjs';
 import { buildOrbifoldMesh } from '../orbifold-mesh.mjs';
 
@@ -269,6 +271,83 @@ test('getTiles is non-empty and covers the origin cleanly for E and H', () => {
     }
   }
   assert.ok(hitsOriginH >= 1, 'origin must be covered by hyperbolic tiling');
+});
+
+test('flip invariance: canonicalFaces, canonicalStar, intrinsicMetricKey, mesh M/K, and recentreCameraV', () => {
+  for (const sig of ['2222', '3333', '2345']) {
+    let s0 = applyCardInput(createPQRSState(sig), '01|23', { tw: 0.22 }).state;
+    let V = I3.slice();
+    const sol0 = solidOf(s0);
+    const cf0 = canonicalFaces(sol0);
+    const star0 = canonicalStar(sol0);
+    const key0 = intrinsicMetricKey(s0);
+    const mesh0 = buildOrbifoldMesh(s0, 3);
+    const lap0 = mesh0.cotanLaplacian();
+
+    assert.deepEqual(cf0.map((fc) => fc.opp), [3, 2, 1, 0]);
+    for (const fc of cf0) {
+      assert.ok(fc.f[0] < fc.f[1] && fc.f[0] < fc.f[2]);
+    }
+    assert.deepEqual(star0.f, [0, 1, 2, 3]);
+    assert.deepEqual(star0.edges.map((e) => e.pair), [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]]);
+
+    const screenCone0 = [0, 1, 2, 3].map((f) => {
+      const p = f < 3 ? star0.P[f] : star0.W[0];
+      return apply(V, p);
+    });
+
+    for (const key of ['02|13', '03|12', '01|23']) {
+      const res = applyCardInput(s0, key, {});
+      assert.equal(res.changed, true);
+      const s1 = res.state;
+      const isH = kindOf(s1) === 'H';
+      const G = isH ? GH : GE;
+
+      if (isH) {
+        V = psuToSO21(psuMul(so21ToPSU(V, det(V) < 0), so21ToPSU(res.invQ, false)));
+      } else {
+        V = GE.fix(mul(V, res.invQ), 1);
+      }
+      V = recentreCameraV(V, s1);
+
+      assert.equal(intrinsicMetricKey(s1), key0);
+      const sol1 = solidOf(s1);
+      const cf1 = canonicalFaces(sol1);
+      const star1 = canonicalStar(sol1);
+      assert.deepEqual(cf1.map((fc) => fc.f), cf0.map((fc) => fc.f));
+      assert.deepEqual(star1.orders, star0.orders);
+
+      const mesh1 = buildOrbifoldMesh(s1, 3);
+      const lap1 = mesh1.cotanLaplacian();
+      assert.deepEqual(Array.from(mesh1.tris), Array.from(mesh0.tris));
+      for (let i = 0; i < mesh0.V; i++) {
+        assert.ok(Math.abs(lap0.M[i] - lap1.M[i]) < 1e-11, `${sig} ${key} M[${i}] mismatch`);
+      }
+      assert.equal(lap0.values.length, lap1.values.length);
+      for (let i = 0; i < lap0.values.length; i++) {
+        assert.ok(Math.abs(lap0.values[i] - lap1.values[i]) < 1e-11, `${sig} ${key} K[${i}] mismatch`);
+      }
+
+      // Check every cone point in screenCone0 matches V * tiles * star1 cone point
+      const tiles1 = getTiles(s1, { radius: 4.5 });
+      for (let f = 0; f < 4; f++) {
+        const p1 = f < 3 ? star1.P[f] : star1.W[0];
+        let minDist = Infinity;
+        for (const t of tiles1) {
+          const q = apply(V, apply(t.M, p1));
+          const d = G.dist(screenCone0[f], q);
+          if (d < minDist) minDist = d;
+        }
+        assert.ok(minDist < 1e-8, `${sig} ${key} cone ${f} drifted by ${minDist}`);
+      }
+
+      // recentreCameraV keeps camera V bounded
+      if (isH) assert.ok(V[8] < 4.0, `V[8] grew too large: ${V[8]}`);
+      else assert.ok(Math.hypot(V[2], V[5]) < 4.0, `E translation grew too large`);
+
+      s0 = s1;
+    }
+  }
 });
 
 test('no CDN URLs in core Wave 1 files', () => {

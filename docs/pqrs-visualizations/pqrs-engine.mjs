@@ -1519,8 +1519,9 @@ function createMulti({ GH: GH2, psu }) {
     const D = makeDomain(G, verts, edges, { at: base });
     own.edges = edges;
     const A = { maps, stars: [], glides: [], pairs: [], letter: [], classes: [], cls: new Array(verts.length).fill(-1) };
+    own.coneMaps = [];
     built.cones.forEach((c, f) => {
-      const p = intoOwn(own, G.norm(apply(B, c)));
+      const { p, M } = intoOwnWith(own, G.norm(apply(B, c)));
       let best = 0, bd = Infinity;
       own.verts.forEach((v, i) => {
         const dd = chord(v, p);
@@ -1531,6 +1532,7 @@ function createMulti({ GH: GH2, psu }) {
       });
       A.classes.push({ id: f, kind: "cone", n: orders[f], verts: [best], off: bd });
       A.cls[best] = f;
+      own.coneMaps.push(M);
     });
     return { D, A, own };
   }
@@ -1538,8 +1540,9 @@ function createMulti({ GH: GH2, psu }) {
     const x = p[0] - q[0], y = p[1] - q[1], z = p[2] - q[2];
     return Math.sqrt(Math.max(0, x * x + y * y - z * z));
   };
-  function intoOwn(own, p) {
+  function intoOwnWith(own, p) {
     const near = own.maps.map((M) => apply(M, O2));
+    let g = [1, 0, 0, 0, 0];
     for (let guard = 0; guard < 200; guard++) {
       let best = -1, bd = G.dist(p, O2) - 1e-9;
       for (let i = 0; i < near.length; i++) {
@@ -1550,9 +1553,10 @@ function createMulti({ GH: GH2, psu }) {
         }
       }
       if (best < 0) break;
+      g = psu.mul(psu.inv(own.maps2[best]), g);
       p = G.norm(apply(inv2(own.maps[best]), p));
     }
-    return p;
+    return { p, M: psu.toSO21(g) };
   }
   const areaOf = (orders) => TAU4 * (orders.reduce((s, n) => s + 1 - 1 / n, 0) - 2);
   const pairOf = (f, n) => n === 5 && f === 4 ? -1 : f >> 1;
@@ -1714,7 +1718,14 @@ function createMulti({ GH: GH2, psu }) {
         toCut: G.lineDist(G.mix(cut.A, cut.B, 0.5), cut.seg[0], cut.seg[1])
       };
     });
-    return { D, A, home: b.cones.map(move), pairs, shapes, marks: [2 * a, 2 * a + 1], pose: mul(Q, Bi), view: mul(pr.view, Bi), scale: sc, built: b };
+    const markRefs = {};
+    A.classes.forEach((cls) => {
+      if (cls.n <= 1) return;
+      const f = cls.id;
+      const FR = mul(own.coneMaps[f], mul(B, frameOf(b, f)));
+      markRefs[cls.id] = { v: cls.verts[0], dir: apply(FR, [1, 0, 0]) };
+    });
+    return { D, A, home: b.cones.map(move), pairs, shapes, marks: [2 * a, 2 * a + 1], markRefs, pose: mul(Q, Bi), view: mul(pr.view, Bi), scale: sc, built: b };
   }
   return { defaults, build, dirichlet, at, tie, printOf, scaleOf, centred, areaOf };
 }
@@ -5692,8 +5703,9 @@ function getTiles(state, opts = {}) {
     k: state.k
   });
   const sol = solidOf(state);
+  const cFaces = canonicalFaces(sol);
   const extraSamples = [];
-  for (const fc of sol.faces) {
+  for (const fc of cFaces) {
     extraSamples.push(fc.P[0], fc.P[1], fc.P[2]);
     extraSamples.push(GH.norm([
       fc.P[0][0] + fc.P[1][0] + fc.P[2][0],
@@ -5714,6 +5726,131 @@ function getTiles(state, opts = {}) {
     flip: t.flip
   }));
 }
+function canonicalFaces(sol) {
+  return sol.faces.map((fc) => {
+    const opp = 6 - (fc.f[0] + fc.f[1] + fc.f[2]);
+    let rot = 0;
+    if (fc.f[1] < fc.f[rot]) rot = 1;
+    if (fc.f[2] < fc.f[rot]) rot = 2;
+    return {
+      opp,
+      f: [fc.f[rot], fc.f[(rot + 1) % 3], fc.f[(rot + 2) % 3]],
+      P: [fc.P[rot].slice(), fc.P[(rot + 1) % 3].slice(), fc.P[(rot + 2) % 3].slice()]
+    };
+  }).sort((a, b) => b.opp - a.opp);
+}
+function canonicalStar(sol) {
+  const G = sol.G;
+  const kind = sol.kind;
+  const cFaces = canonicalFaces(sol);
+  const base = cFaces[0];
+  const [fa, fb, fc] = base.f;
+  const [Pa, Pb, Pc] = base.P;
+  const q = [0, 1, 2, 3].map((u) => [0, 1, 2, 3].map((v) => u === v ? kind === "H" ? 1 : 0 : G.ofDist(sol.dist[u][v])));
+  const W0 = G.third(Pa, Pb, q[fa][3], q[fb][3], false);
+  const W1 = G.third(Pb, Pc, q[fb][3], q[fc][3], false);
+  const W2 = G.third(Pc, Pa, q[fc][3], q[fa][3], false);
+  const byFeat = [null, null, null];
+  byFeat[fa] = Pa;
+  byFeat[fb] = Pb;
+  byFeat[fc] = Pc;
+  const [P0, P1, P2] = byFeat;
+  const wing0 = { f: [fb, fa, 3], P: [Pb, Pa, W0] };
+  const wing1 = { f: [fc, fb, 3], P: [Pc, Pb, W1] };
+  const wing2 = { f: [fa, fc, 3], P: [Pa, Pc, W2] };
+  const faces = canonicalFaces({ faces: [base, wing0, wing1, wing2] });
+  const edges = [
+    { pair: [0, 1], partKey: "01|23", color: PARTITION_COLORS["01|23"], pts: [P0, P1], dist: sol.dist[0][1] },
+    { pair: [0, 2], partKey: "02|13", color: PARTITION_COLORS["02|13"], pts: [P0, P2], dist: sol.dist[0][2] },
+    { pair: [0, 3], partKey: "03|12", color: PARTITION_COLORS["03|12"], pts: [P0, W0], dist: sol.dist[0][3] },
+    { pair: [1, 2], partKey: "03|12", color: PARTITION_COLORS["03|12"], pts: [P1, P2], dist: sol.dist[1][2] },
+    { pair: [1, 3], partKey: "02|13", color: PARTITION_COLORS["02|13"], pts: [P1, W1], dist: sol.dist[1][3] },
+    { pair: [2, 3], partKey: "01|23", color: PARTITION_COLORS["01|23"], pts: [P2, W1], dist: sol.dist[2][3] }
+  ];
+  const centroid = G.norm([
+    P0[0] + P1[0] + P2[0],
+    P0[1] + P1[1] + P2[1],
+    P0[2] + P1[2] + P2[2]
+  ]);
+  return {
+    kind,
+    G,
+    orders: sol.orders.slice(),
+    f: [0, 1, 2, 3],
+    P: [P0, P1, P2],
+    W: [W0, W1, W2],
+    faces,
+    edges,
+    centroid
+  };
+}
+function intrinsicMetricKey(state) {
+  const sol = solidOf(state);
+  const d2 = [
+    sol.dist[0][1],
+    sol.dist[0][2],
+    sol.dist[0][3],
+    sol.dist[1][2],
+    sol.dist[1][3],
+    sol.dist[2][3]
+  ].map((x) => Number(x).toFixed(6));
+  return signatureOf(state) + ":" + d2.join(",");
+}
+function recentreCameraV(V, state) {
+  const kind = kindOf(state);
+  if (kind === "E") {
+    const ell = state.L;
+    const tw = state.tw;
+    const [b1, b2] = reduceBasis2D([2 * ell, 0], [4 * ell * tw, 2 / ell]);
+    const detB = b1[0] * b2[1] - b1[1] * b2[0];
+    const invB = Math.abs(detB) > 1e-12 ? (px, py) => [(b2[1] * px - b2[0] * py) / detB, (-b1[1] * px + b1[0] * py) / detB] : () => [0, 0];
+    const invV = inv(V);
+    const target = apply(invV, [0, 0, 1]);
+    const [u0, v0] = invB(target[0], target[1]);
+    const [u1, v1] = invB(target[0] - ell, target[1]);
+    const m0 = Math.round(u0), n0 = Math.round(v0);
+    const m1 = Math.round(u1), n1 = Math.round(v1);
+    let bestM = V;
+    let bestD2 = Infinity;
+    for (let dm = -1; dm <= 1; dm++) {
+      for (let dn = -1; dn <= 1; dn++) {
+        const vx0 = (m0 + dm) * b1[0] + (n0 + dn) * b2[0];
+        const vy0 = (m0 + dm) * b1[1] + (n0 + dn) * b2[1];
+        const g0 = [1, 0, vx0, 0, 1, vy0, 0, 0, 1];
+        const M0 = mul(V, g0);
+        const p0 = apply(M0, [0, 0, 1]);
+        const d02 = p0[0] * p0[0] + p0[1] * p0[1];
+        if (d02 < bestD2) {
+          bestD2 = d02;
+          bestM = M0;
+        }
+        const vx1 = ell + (m1 + dm) * b1[0] + (n1 + dn) * b2[0];
+        const vy1 = (m1 + dm) * b1[1] + (n1 + dn) * b2[1];
+        const g1 = [-1, 0, vx1, 0, -1, vy1, 0, 0, 1];
+        const M1 = mul(V, g1);
+        const p1 = apply(M1, [0, 0, 1]);
+        const d1 = p1[0] * p1[0] + p1[1] * p1[1];
+        if (d1 < bestD2) {
+          bestD2 = d1;
+          bestM = M1;
+        }
+      }
+    }
+    return GE.fix(bestM, 1);
+  }
+  try {
+    const { D, A } = fourConeCentered(state.orders, state.L, state.tw, {
+      commas: [null, null, null, null],
+      perm: state.perm,
+      k: state.k
+    });
+    const vPsu = so21ToPSU(V, det(V) < 0);
+    const { g } = locateTilePSU(D, A, psuApplyDisc(psuInv(vPsu), [0, 0]));
+    return psuToSO21(psuMul(vPsu, g));
+  } catch (err) {
+    return V;
+  }
+}
 export {
   CARD_KEYS,
   DEFAULT_UI,
@@ -5727,6 +5864,8 @@ export {
   activate,
   apply,
   applyCardInput,
+  canonicalFaces,
+  canonicalStar,
   cardsOf,
   centredFor,
   createPQRSState,
@@ -5742,6 +5881,7 @@ export {
   getCards,
   getTiles,
   hypToDisc,
+  intrinsicMetricKey,
   inv,
   invH,
   isFlat,
@@ -5767,6 +5907,7 @@ export {
   psuPow,
   psuRotate,
   psuToSO21,
+  recentreCameraV,
   reducedLoopLengths,
   reducedTriangulation,
   setOrders,

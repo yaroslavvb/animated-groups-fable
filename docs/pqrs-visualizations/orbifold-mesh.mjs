@@ -2,7 +2,7 @@
 // and shared WebGL2 instanced renderer (with Canvas2D fallback) for PQRS visualizers.
 
 import {
-  GH, GE, solidOf, kindOf, invH, mul, apply, inv, I3,
+  GH, GE, solidOf, canonicalFaces, kindOf, invH, mul, apply, inv, I3,
 } from './pqrs-engine.mjs';
 
 const PI = Math.PI;
@@ -42,7 +42,7 @@ export function buildOrbifoldMesh(state, levels = 4) {
   const sol = solidOf(state);
   const kind = sol.kind;
   const G = kind === 'H' ? GH : GE;
-  const faces = sol.faces;
+  const faces = canonicalFaces(sol);
 
   const numEdgeInt = 6 * (N - 1);
   const perFaceInt = ((N - 1) * (N - 2)) / 2;

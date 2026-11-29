@@ -4,8 +4,9 @@
 import {
   PRESETS, CARD_KEYS, PARTITION_COLORS, PART_HEX,
   createPQRSState, stepOrder, setOrders, getCards, applyCardInput,
-  getTiles, solidOf, kindOf, featureLabel, featureOrder, featureName, ordersOf, signatureOf,
-  GH, GE, hypToDisc, discToHyp, layout, stateFor,
+  getTiles, solidOf, canonicalStar, recentreCameraV, kindOf, keyOf,
+  featureLabel, featureOrder, featureName, ordersOf, signatureOf,
+  GH, GE, hypToDisc, discToHyp, stateFor,
   toHash, fromHash, lengthText, twistText,
   invH, psuMul, psuToSO21, so21ToPSU, I3, mul, apply, inv, det,
 } from './pqrs-engine.mjs';
@@ -167,13 +168,14 @@ export function mountVisualizer(opts = {}) {
     syncCameraDerived();
   }
 
-  function applyStillness(invQ) {
+  function applyStillness(invQ, nextState = state) {
     if (!invQ) return;
-    if (kindOf(state) === 'H') {
+    if (kindOf(nextState) === 'H') {
       camera.V = psuToSO21(psuMul(so21ToPSU(camera.V, det(camera.V) < 0), so21ToPSU(invQ, false)));
     } else {
       camera.V = GE.fix(mul(camera.V, invQ), 1);
     }
+    camera.V = recentreCameraV(camera.V, nextState);
     syncCameraDerived();
   }
 
@@ -305,13 +307,10 @@ export function mountVisualizer(opts = {}) {
         el('span', { class: 'pqv-swrap' }, input),
         out
       );
-      const slotState = { which, input, out, held: false, range: [0, 1], value: 0 };
+      const slotState = { which, input, out, held: false, range: [0, 1], value: 0, shownValue: 0 };
 
-      input.addEventListener('pointerdown', (e) => {
+      input.addEventListener('pointerdown', () => {
         slotState.held = true;
-        if (!cardSlot.active && e.pointerType !== 'touch') {
-          handleCardActivate(key);
-        }
       });
       const release = () => { slotState.held = false; };
       input.addEventListener('pointerup', release);
@@ -664,12 +663,13 @@ export function mountVisualizer(opts = {}) {
     };
   }
 
-  // ---- Built-in Overlay: 3-color Partition Seals + Cone Point Labels ----
+  // ---- Built-in Overlay: Flip-invariant 3-color Partition Seals + Cone Point Labels ----
   function drawBuiltInOverlay(ctx, renderCtx) {
     if (!showOverlay) return;
-    const { cards, tiles, kind } = renderCtx;
+    const { tiles, kind } = renderCtx;
     const isH = kind === 'H';
     const { cxPx, cyPx, scale } = screenMetrics();
+    const star = canonicalStar(solidOf(state));
 
     ctx.save();
     if (isH) {
@@ -678,33 +678,42 @@ export function mountVisualizer(opts = {}) {
       ctx.clip();
     }
 
-    // Draw 3-color partition seals on nearby tiles
-    const maxSealTiles = Math.min(tiles.length, isH ? 36 : 24);
-    for (let ti = 0; ti < maxSealTiles; ti++) {
-      const M = tiles[ti].M;
-      const isCentral = ti === 0;
-      const alpha = isCentral ? 0.92 : 0.35;
-      const width = isCentral ? 2.6 : 1.5;
+    // Pick tile whose canonical base-face centroid projects closest to screen center
+    let centerTileObj = tiles[0] || { M: I3 };
+    let bestDist2 = Infinity;
+    for (let ti = 0; ti < tiles.length; ti++) {
+      const [sx, sy] = projectWorldPoint(apply(tiles[ti].M, star.centroid));
+      const d2 = (sx - cxPx) * (sx - cxPx) + (sy - cyPx) * (sy - cyPx);
+      if (d2 < bestDist2) {
+        bestDist2 = d2;
+        centerTileObj = tiles[ti];
+      }
+    }
+    const centerTile = centerTileObj.M;
 
-      for (const card of cards) {
-        ctx.strokeStyle = card.color;
+    // Draw 6 canonical edges (3-color partition seals) on nearby tiles, plus centerTile bold
+    const maxSealTiles = Math.min(tiles.length, isH ? 36 : 24);
+    const drawTileSeals = (M, alpha, width) => {
+      for (const edge of star.edges) {
+        ctx.strokeStyle = edge.color;
         ctx.globalAlpha = alpha;
         ctx.lineWidth = width;
         ctx.lineCap = 'round';
-        for (const seal of card.seals || []) {
-          const pts = projectGeodesic(seal[0], seal[1], M, isH ? 14 : 2);
-          ctx.beginPath();
-          ctx.moveTo(pts[0][0], pts[0][1]);
-          for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
-          ctx.stroke();
-        }
+        const pts = projectGeodesic(edge.pts[0], edge.pts[1], M, isH ? 14 : 2);
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+        ctx.stroke();
       }
+    };
+    for (let ti = 0; ti < maxSealTiles; ti++) {
+      if (tiles[ti] === centerTileObj) continue;
+      drawTileSeals(tiles[ti].M, 0.35, 1.5);
     }
+    drawTileSeals(centerTile, 0.92, 2.6);
 
-    // Draw cone point labels (P2, Q2, ...) on the tile nearest the screen center
-    const lay = layout(state);
-    const homePts = [lay.X(0), lay.X(1), lay.Y(0), lay.Y(1)];
-    const centerTile = tiles[0] ? tiles[0].M : I3;
+    // Cone points in canonical feature order [P, Q, R, S] = [star.P[0], star.P[1], star.P[2], star.W[0]]
+    const conePts = [star.P[0], star.P[1], star.P[2], star.W[0]];
     ctx.globalAlpha = 1;
     ctx.font = '700 12px ' + getComputedStyle(document.body).fontFamily;
     ctx.textAlign = 'center';
@@ -713,10 +722,11 @@ export function mountVisualizer(opts = {}) {
     // Small cone dots on nearby tiles
     const maxDotTiles = Math.min(tiles.length, 48);
     ctx.fillStyle = '#1a1a1f';
-    for (let ti = 1; ti < maxDotTiles; ti++) {
+    for (let ti = 0; ti < maxDotTiles; ti++) {
+      if (tiles[ti] === centerTileObj) continue;
       const M = tiles[ti].M;
-      for (let slot = 0; slot < 4; slot++) {
-        const [sx, sy] = projectWorldPoint(apply(M, homePts[slot]));
+      for (let feat = 0; feat < 4; feat++) {
+        const [sx, sy] = projectWorldPoint(apply(M, conePts[feat]));
         if (sx < -20 || sx > cssW + 20 || sy < -20 || sy > cssH + 20) continue;
         ctx.beginPath();
         ctx.arc(sx, sy, 2.5, 0, TAU);
@@ -725,10 +735,9 @@ export function mountVisualizer(opts = {}) {
     }
 
     // Labeled badges on central tile
-    for (let slot = 0; slot < 4; slot++) {
-      const feat = state.perm[slot];
+    for (let feat = 0; feat < 4; feat++) {
       const lbl = featureLabel(state, feat);
-      const [sx, sy] = projectWorldPoint(apply(centerTile, homePts[slot]));
+      const [sx, sy] = projectWorldPoint(apply(centerTile, conePts[feat]));
       if (sx < -30 || sx > cssW + 30 || sy < -30 || sy > cssH + 30) continue;
 
       ctx.beginPath();
@@ -832,7 +841,9 @@ export function mountVisualizer(opts = {}) {
         S.value = val;
         S.input.min = String(r[0]);
         S.input.max = String(r[1]);
-        S.input.value = String(clamp(val, r[0], r[1]).toFixed(3));
+        const shown = clamp(val, r[0], r[1]).toFixed(3);
+        S.input.value = shown;
+        S.shownValue = parseFloat(shown);
         S.out.textContent = text;
       };
       syncSlider(slot.lenRow, card.L, card.lRange, lengthText(card.L));
@@ -898,7 +909,7 @@ export function mountVisualizer(opts = {}) {
   function handleCardActivate(key) {
     const res = applyCardInput(state, key, {});
     if (res.changed) {
-      applyStillness(res.invQ);
+      applyStillness(res.invQ, res.state);
       state = res.state;
       cachedTilesKey = '';
       refreshUI(null);
@@ -908,9 +919,14 @@ export function mountVisualizer(opts = {}) {
   }
 
   function handleCardInput(key, input) {
+    const slot = cardSlots[CARD_KEYS.indexOf(key)];
+    if (slot) {
+      if ('L' in input && Math.abs(input.L - slot.lenRow.shownValue) < 1e-6) return;
+      if ('tw' in input && Math.abs(input.tw - slot.twRow.shownValue) < 1e-6) return;
+    }
     const res = applyCardInput(state, key, input);
     if (res.changed) {
-      applyStillness(res.invQ);
+      applyStillness(res.invQ, res.state);
     }
     state = res.state;
     cachedTilesKey = '';

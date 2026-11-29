@@ -358,15 +358,16 @@ export function getTiles(state, opts = {}) {
     return out.length > max ? out.slice(0, max) : out;
   }
 
-  // Hyperbolic 'H': tilesPSU via fourConeCentered + extraSamples from solidOf(state).faces
+  // Hyperbolic 'H': tilesPSU via fourConeCentered + extraSamples from canonicalFaces(solidOf(state))
   const { D, A } = fourConeCentered(state.orders, state.L, state.tw, {
     commas: [null, null, null, null],
     perm: state.perm,
     k: state.k,
   });
   const sol = solidOf(state);
+  const cFaces = canonicalFaces(sol);
   const extraSamples = [];
-  for (const fc of sol.faces) {
+  for (const fc of cFaces) {
     extraSamples.push(fc.P[0], fc.P[1], fc.P[2]);
     extraSamples.push(GH.norm([
       fc.P[0][0] + fc.P[1][0] + fc.P[2][0],
@@ -386,6 +387,155 @@ export function getTiles(state, opts = {}) {
     d: t.d,
     flip: t.flip,
   }));
+}
+
+/**
+ * Normalizes the 4 faces of solidOf(state) into canonical order opp = 3, 2, 1, 0
+ * ({0,1,2}, {0,1,3}, {0,2,3}, {1,2,3}), cyclically rotating each face so its
+ * smallest feature ID is at index 0 while preserving CCW orientation.
+ */
+export function canonicalFaces(sol) {
+  return sol.faces.map((fc) => {
+    const opp = 6 - (fc.f[0] + fc.f[1] + fc.f[2]);
+    let rot = 0;
+    if (fc.f[1] < fc.f[rot]) rot = 1;
+    if (fc.f[2] < fc.f[rot]) rot = 2;
+    return {
+      opp,
+      f: [fc.f[rot], fc.f[(rot + 1) % 3], fc.f[(rot + 2) % 3]],
+      P: [fc.P[rot].slice(), fc.P[(rot + 1) % 3].slice(), fc.P[(rot + 2) % 3].slice()],
+    };
+  }).sort((a, b) => b.opp - a.opp);
+}
+
+/**
+ * Develops the canonical star around base face opp=3 ({0,1,2}) with the 3 adjacent
+ * wing faces in fixed order [across 0-1, across 1-2, across 2-0] (of base face).
+ * Returns { kind, G, orders, f: [0,1,2,3], P: [P0,P1,P2], W: [W0,W1,W2], faces, edges, centroid }.
+ */
+export function canonicalStar(sol) {
+  const G = sol.G;
+  const kind = sol.kind;
+  const cFaces = canonicalFaces(sol);
+  const base = cFaces[0]; // opp = 3 ({0, 1, 2})
+  const [fa, fb, fc] = base.f;
+  const [Pa, Pb, Pc] = base.P;
+  const q = [0, 1, 2, 3].map((u) => [0, 1, 2, 3].map((v) => (u === v ? (kind === 'H' ? 1 : 0) : G.ofDist(sol.dist[u][v]))));
+
+  const W0 = G.third(Pa, Pb, q[fa][3], q[fb][3], false);
+  const W1 = G.third(Pb, Pc, q[fb][3], q[fc][3], false);
+  const W2 = G.third(Pc, Pa, q[fc][3], q[fa][3], false);
+
+  const byFeat = [null, null, null];
+  byFeat[fa] = Pa;
+  byFeat[fb] = Pb;
+  byFeat[fc] = Pc;
+  const [P0, P1, P2] = byFeat;
+
+  const wing0 = { f: [fb, fa, 3], P: [Pb, Pa, W0] };
+  const wing1 = { f: [fc, fb, 3], P: [Pc, Pb, W1] };
+  const wing2 = { f: [fa, fc, 3], P: [Pa, Pc, W2] };
+  const faces = canonicalFaces({ faces: [base, wing0, wing1, wing2] });
+
+  const edges = [
+    { pair: [0, 1], partKey: '01|23', color: PARTITION_COLORS['01|23'], pts: [P0, P1], dist: sol.dist[0][1] },
+    { pair: [0, 2], partKey: '02|13', color: PARTITION_COLORS['02|13'], pts: [P0, P2], dist: sol.dist[0][2] },
+    { pair: [0, 3], partKey: '03|12', color: PARTITION_COLORS['03|12'], pts: [P0, W0], dist: sol.dist[0][3] },
+    { pair: [1, 2], partKey: '03|12', color: PARTITION_COLORS['03|12'], pts: [P1, P2], dist: sol.dist[1][2] },
+    { pair: [1, 3], partKey: '02|13', color: PARTITION_COLORS['02|13'], pts: [P1, W1], dist: sol.dist[1][3] },
+    { pair: [2, 3], partKey: '01|23', color: PARTITION_COLORS['01|23'], pts: [P2, W1], dist: sol.dist[2][3] },
+  ];
+
+  const centroid = G.norm([
+    P0[0] + P1[0] + P2[0],
+    P0[1] + P1[1] + P2[1],
+    P0[2] + P1[2] + P2[2],
+  ]);
+
+  return {
+    kind,
+    G,
+    orders: sol.orders.slice(),
+    f: [0, 1, 2, 3],
+    P: [P0, P1, P2],
+    W: [W0, W1, W2],
+    faces,
+    edges,
+    centroid,
+  };
+}
+
+/**
+ * Returns a flip-invariant metric key combining signatureOf(state) and the 6 canonical
+ * reduced edge lengths sol.dist[u][v] (u < v) to 6 decimal places.
+ */
+export function intrinsicMetricKey(state) {
+  const sol = solidOf(state);
+  const d = [
+    sol.dist[0][1], sol.dist[0][2], sol.dist[0][3],
+    sol.dist[1][2], sol.dist[1][3], sol.dist[2][3],
+  ].map((x) => Number(x).toFixed(6));
+  return signatureOf(state) + ':' + d.join(',');
+}
+
+/**
+ * Right-multiplies camera view matrix V by a group element g in Gamma bringing the tile
+ * currently under screen center back near the origin without changing any rendered pixel.
+ */
+export function recentreCameraV(V, state) {
+  const kind = kindOf(state);
+  if (kind === 'E') {
+    const ell = state.L;
+    const tw = state.tw;
+    const [b1, b2] = reduceBasis2D([2 * ell, 0], [4 * ell * tw, 2 / ell]);
+    const detB = b1[0] * b2[1] - b1[1] * b2[0];
+    const invB = Math.abs(detB) > 1e-12
+      ? (px, py) => [(b2[1] * px - b2[0] * py) / detB, (-b1[1] * px + b1[0] * py) / detB]
+      : () => [0, 0];
+
+    const invV = inv(V);
+    const target = apply(invV, [0, 0, 1]);
+    const [u0, v0] = invB(target[0], target[1]);
+    const [u1, v1] = invB(target[0] - ell, target[1]);
+    const m0 = Math.round(u0), n0 = Math.round(v0);
+    const m1 = Math.round(u1), n1 = Math.round(v1);
+
+    let bestM = V;
+    let bestD2 = Infinity;
+    for (let dm = -1; dm <= 1; dm++) {
+      for (let dn = -1; dn <= 1; dn++) {
+        const vx0 = (m0 + dm) * b1[0] + (n0 + dn) * b2[0];
+        const vy0 = (m0 + dm) * b1[1] + (n0 + dn) * b2[1];
+        const g0 = [1, 0, vx0, 0, 1, vy0, 0, 0, 1];
+        const M0 = mul(V, g0);
+        const p0 = apply(M0, [0, 0, 1]);
+        const d0 = p0[0] * p0[0] + p0[1] * p0[1];
+        if (d0 < bestD2) { bestD2 = d0; bestM = M0; }
+
+        const vx1 = ell + (m1 + dm) * b1[0] + (n1 + dn) * b2[0];
+        const vy1 = (m1 + dm) * b1[1] + (n1 + dn) * b2[1];
+        const g1 = [-1, 0, vx1, 0, -1, vy1, 0, 0, 1];
+        const M1 = mul(V, g1);
+        const p1 = apply(M1, [0, 0, 1]);
+        const d1 = p1[0] * p1[0] + p1[1] * p1[1];
+        if (d1 < bestD2) { bestD2 = d1; bestM = M1; }
+      }
+    }
+    return GE.fix(bestM, 1);
+  }
+
+  try {
+    const { D, A } = fourConeCentered(state.orders, state.L, state.tw, {
+      commas: [null, null, null, null],
+      perm: state.perm,
+      k: state.k,
+    });
+    const vPsu = so21ToPSU(V, det(V) < 0);
+    const { g } = locateTilePSU(D, A, psuApplyDisc(psuInv(vPsu), [0, 0]));
+    return psuToSO21(psuMul(vPsu, g));
+  } catch (err) {
+    return V;
+  }
 }
 
 export {

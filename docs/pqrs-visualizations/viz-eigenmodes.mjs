@@ -2,7 +2,7 @@
 // Computes the lowest K=16 non-trivial generalized eigenmodes of K * psi = lambda * M * psi
 // using RCM banded Cholesky shift-invert + Block Krylov & subspace refinement.
 
-import { signatureOf, kindOf } from './pqrs-engine.mjs';
+import { signatureOf, intrinsicMetricKey } from './pqrs-engine.mjs';
 import { buildOrbifoldMesh } from './orbifold-mesh.mjs';
 import { mountVisualizer } from './pqrs-shell.mjs';
 
@@ -465,6 +465,7 @@ function updateSpectrumUI(lambdas, k1, k2) {
 
 // ---- Geometry & Eigenmode Cache ----
 let cachedGeoKey = '';
+let cachedMetricKey = '';
 let cachedMesh = null;
 let cachedEigen = null;
 
@@ -475,12 +476,161 @@ let scalarBuf = new Float32Array(0);
 let vec2Buf = new Float32Array(0);
 let colorBuf = new Float32Array(0);
 
+function dotM(u, v, M, totalArea) {
+  let s = 0;
+  for (let i = 0; i < u.length; i++) s += M[i] * u[i] * v[i];
+  return s / totalArea;
+}
+
+/** Computes orthogonal Procrustes factor R = U * V^T for d x d overlap matrix C (one-sided Jacobi SVD). */
+function polarFactor(C, d) {
+  if (d === 2) {
+    const c00 = C[0], c01 = C[1], c10 = C[2], c11 = C[3];
+    const rx = c00 + c11, ry = c10 - c01;
+    const fx = c00 - c11, fy = c10 + c01;
+    const rN = Math.hypot(rx, ry);
+    const fN = Math.hypot(fx, fy);
+    if (rN >= fN) {
+      const inv = rN > 1e-12 ? 1 / rN : 1;
+      const c = rN > 1e-12 ? rx * inv : 1;
+      const s = rN > 1e-12 ? ry * inv : 0;
+      return [c, -s, s, c];
+    }
+    const inv = fN > 1e-12 ? 1 / fN : 1;
+    const c = fN > 1e-12 ? fx * inv : 1;
+    const s = fN > 1e-12 ? fy * inv : 0;
+    return [c, s, s, -c];
+  }
+
+  // One-sided Jacobi SVD on columns of U = C * V -> U = U_orth * Sigma
+  const U = C.slice();
+  const V = new Float64Array(d * d);
+  for (let i = 0; i < d; i++) V[i * d + i] = 1;
+
+  for (let sw = 0; sw < 14; sw++) {
+    let maxOff = 0;
+    for (let p = 0; p < d; p++) {
+      for (let q = p + 1; q < d; q++) {
+        let a = 0, b = 0, g = 0;
+        for (let r = 0; r < d; r++) {
+          const up = U[r * d + p], uq = U[r * d + q];
+          a += up * up;
+          b += uq * uq;
+          g += up * uq;
+        }
+        maxOff = Math.max(maxOff, Math.abs(g));
+        if (Math.abs(g) < 1e-14 * Math.sqrt(Math.max(1e-30, a * b))) continue;
+        const tau = (b - a) / (2 * g);
+        const t = tau >= 0 ? 1 / (tau + Math.sqrt(1 + tau * tau)) : -1 / (-tau + Math.sqrt(1 + tau * tau));
+        const c = 1 / Math.sqrt(1 + t * t), s = t * c;
+        for (let r = 0; r < d; r++) {
+          const up = U[r * d + p], uq = U[r * d + q];
+          U[r * d + p] = c * up - s * uq;
+          U[r * d + q] = s * up + c * uq;
+          const vp = V[r * d + p], vq = V[r * d + q];
+          V[r * d + p] = c * vp - s * vq;
+          V[r * d + q] = s * vp + c * vq;
+        }
+      }
+    }
+    if (maxOff < 1e-13) break;
+  }
+
+  // Orthonormalize columns of U (completing any null singular directions)
+  for (let p = 0; p < d; p++) {
+    for (let j = 0; j < p; j++) {
+      let dot = 0;
+      for (let r = 0; r < d; r++) dot += U[r * d + p] * U[r * d + j];
+      for (let r = 0; r < d; r++) U[r * d + p] -= dot * U[r * d + j];
+    }
+    let nm = 0;
+    for (let r = 0; r < d; r++) nm += U[r * d + p] * U[r * d + p];
+    if (nm < 1e-12) {
+      // Pick standard basis vector most orthogonal to earlier columns
+      let bestK = 0, bestNorm = -1;
+      for (let k = 0; k < d; k++) {
+        const cand = new Float64Array(d);
+        cand[k] = 1;
+        for (let j = 0; j < p; j++) {
+          let dot = 0;
+          for (let r = 0; r < d; r++) dot += cand[r] * U[r * d + j];
+          for (let r = 0; r < d; r++) cand[r] -= dot * U[r * d + j];
+        }
+        let cn = 0;
+        for (let r = 0; r < d; r++) cn += cand[r] * cand[r];
+        if (cn > bestNorm) {
+          bestNorm = cn;
+          bestK = k;
+        }
+      }
+      for (let r = 0; r < d; r++) U[r * d + p] = r === bestK ? 1 : 0;
+      for (let j = 0; j < p; j++) {
+        let dot = 0;
+        for (let r = 0; r < d; r++) dot += U[r * d + p] * U[r * d + j];
+        for (let r = 0; r < d; r++) U[r * d + p] -= dot * U[r * d + j];
+      }
+      nm = 0;
+      for (let r = 0; r < d; r++) nm += U[r * d + p] * U[r * d + p];
+    }
+    const invN = 1 / Math.sqrt(Math.max(1e-30, nm));
+    for (let r = 0; r < d; r++) U[r * d + p] *= invN;
+  }
+
+  // R = U * V^T
+  const R = new Float64Array(d * d);
+  for (let i = 0; i < d; i++) {
+    for (let j = 0; j < d; j++) {
+      let s = 0;
+      for (let k = 0; k < d; k++) s += U[i * d + k] * V[j * d + k];
+      R[i * d + j] = s;
+    }
+  }
+  return R;
+}
+
+/** Aligns newly solved modes to prevModes via M-inner-product sign and cluster Procrustes. */
+function alignModesToPrev(modes, lambdas, prevModes, M, totalArea) {
+  const K = modes.length;
+  const n = modes[0].length;
+  let i = 0;
+  while (i < K) {
+    let j = i + 1;
+    const tol = 0.04 * Math.max(1, lambdas[i]);
+    while (j < K && Math.abs(lambdas[j] - lambdas[i]) < tol) j++;
+    const d = j - i;
+    if (d === 1) {
+      if (dotM(modes[i], prevModes[i], M, totalArea) < 0) {
+        for (let v = 0; v < n; v++) modes[i][v] = -modes[i][v];
+      }
+    } else {
+      const C = new Float64Array(d * d);
+      for (let a = 0; a < d; a++) {
+        for (let b = 0; b < d; b++) {
+          C[a * d + b] = dotM(modes[i + a], prevModes[i + b], M, totalArea);
+        }
+      }
+      const R = polarFactor(C, d);
+      const aligned = Array.from({ length: d }, () => new Float64Array(n));
+      for (let b = 0; b < d; b++) {
+        for (let a = 0; a < d; a++) {
+          const w = R[a * d + b];
+          const src = modes[i + a];
+          const dst = aligned[b];
+          for (let v = 0; v < n; v++) dst[v] += w * src[v];
+        }
+      }
+      for (let b = 0; b < d; b++) modes[i + b] = aligned[b];
+    }
+    i = j;
+  }
+}
+
 function ensureEigenData(state) {
-  const geoKey = `${signatureOf(state)}|${state.perm.join('')}|${state.L.toFixed(6)}|${state.tw.toFixed(6)}`;
-  if (geoKey !== cachedGeoKey || !cachedMesh || !cachedEigen) {
+  const sig = signatureOf(state);
+  const geoKey = `${sig}|${state.perm.join('')}|${state.L.toFixed(6)}|${state.tw.toFixed(6)}`;
+  if (geoKey !== cachedGeoKey || !cachedMesh) {
     cachedGeoKey = geoKey;
     cachedMesh = buildOrbifoldMesh(state, 4);
-    cachedEigen = solveOrbifoldEigenmodes(cachedMesh, NUM_MODES);
     const V = cachedMesh.V;
     if (freBuf.length !== V) {
       freBuf = new Float32Array(V);
@@ -490,6 +640,25 @@ function ensureEigenData(state) {
       colorBuf = new Float32Array(4 * V);
     }
   }
+
+  const metricKey = intrinsicMetricKey(state);
+  if (metricKey !== cachedMetricKey || !cachedEigen) {
+    const prevEigen = cachedEigen;
+    cachedMetricKey = metricKey;
+    const nextEigen = solveOrbifoldEigenmodes(cachedMesh, NUM_MODES);
+    if (
+      prevEigen &&
+      prevEigen.signature === sig &&
+      prevEigen.modes.length === nextEigen.modes.length &&
+      prevEigen.modes[0].length === nextEigen.modes[0].length
+    ) {
+      const lap = cachedMesh.cotanLaplacian();
+      alignModesToPrev(nextEigen.modes, nextEigen.lambdas, prevEigen.modes, lap.M, lap.totalArea);
+    }
+    nextEigen.signature = sig;
+    cachedEigen = nextEigen;
+  }
+
   return { mesh: cachedMesh, eigen: cachedEigen };
 }
 

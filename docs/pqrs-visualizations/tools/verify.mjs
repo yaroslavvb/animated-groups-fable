@@ -643,6 +643,185 @@ async function verifyVisualizer(context, baseUrl, viz, vp) {
   await page.close();
 }
 
+// ---- Flip-Stillness Regression Suite (Wave C) ----
+async function captureLayerPngs(page) {
+  await page.evaluate(() => {
+    const ov = document.querySelector('.pqv-overlay-canvas');
+    const hint = document.querySelector('.pqv-hint');
+    if (ov) ov.style.visibility = 'hidden';
+    if (hint) hint.style.visibility = 'hidden';
+  });
+  const baseBuf = await page.locator('.pqv-stage').first().screenshot({ timeout: 15000 });
+  await page.evaluate(() => {
+    const base = document.querySelector('.pqv-base-canvas');
+    const ov = document.querySelector('.pqv-overlay-canvas');
+    if (base) base.style.visibility = 'hidden';
+    if (ov) ov.style.visibility = 'visible';
+  });
+  const ovBuf = await page.locator('.pqv-stage').first().screenshot({ timeout: 15000 });
+  await page.evaluate(() => {
+    const base = document.querySelector('.pqv-base-canvas');
+    const ov = document.querySelector('.pqv-overlay-canvas');
+    const hint = document.querySelector('.pqv-hint');
+    if (base) base.style.visibility = '';
+    if (ov) ov.style.visibility = '';
+    if (hint) hint.style.visibility = '';
+  });
+  return { base: decodePng(baseBuf), overlay: decodePng(ovBuf) };
+}
+
+async function setRangeValue(locator, valueStr) {
+  await locator.scrollIntoViewIfNeeded();
+  await locator.evaluate((el, v) => {
+    el.value = v;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }, valueStr);
+}
+
+async function clickThumbWithoutMoving(page, locator) {
+  await locator.scrollIntoViewIfNeeded();
+  const box = await locator.boundingBox();
+  if (!box) throw new Error('Slider boundingBox unavailable');
+  const r = await locator.evaluate((el) => ({
+    value: Number(el.value),
+    min: Number(el.min),
+    max: Number(el.max),
+  }));
+  const at = (r.value - r.min) / ((r.max - r.min) || 1);
+  const thumb = 18;
+  const run = Math.max(1, box.width - thumb);
+  const x = box.x + thumb / 2 + Math.max(0, Math.min(1, at)) * run;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.waitForTimeout(60);
+  await page.mouse.up();
+  await page.mouse.move(2, 2);
+}
+
+async function verifyFlipStillness(context, baseUrl, viz, sigs) {
+  const page = await context.newPage();
+  const errors = [];
+  attachErrorListeners(page, errors);
+
+  await page.goto(`${baseUrl}/pqrs-visualizations/${viz.file}`, { waitUntil: 'networkidle', timeout: 30000 });
+  await page.waitForSelector('.pqv-stage canvas', { timeout: 15000 });
+  await page.waitForSelector('.pqv-card', { timeout: 15000 });
+  await page.waitForTimeout(500);
+
+  // Pause PDE animation on orbifold-pde.html before comparing frames
+  const playToggle = page.locator('.pqv-art-toggle', { hasText: /Play/i }).first();
+  if (await playToggle.count()) {
+    const checked = await playToggle.getAttribute('aria-checked');
+    if (checked === 'true') {
+      await playToggle.click();
+      await page.waitForTimeout(200);
+    }
+  }
+
+  for (const sig of sigs) {
+    const where = `${viz.id}-stillness-${sig}`;
+    await page.locator(`.pqv-chip[data-sig="${sig}"]`).click();
+    await page.waitForTimeout(350);
+
+    // Ensure Overlay is ON so we test overlay stillness too
+    const ovBtn = page.locator('.pqv-tool-btns button', { hasText: 'Overlay' }).first();
+    if ((await ovBtn.getAttribute('aria-pressed')) !== 'true') {
+      await ovBtn.click();
+      await page.waitForTimeout(150);
+    }
+
+    // 1. Set card 1 (PQ|RS) twist to 0.12
+    const tw0 = page.locator('.pqv-card').nth(0).locator('input[type="range"]').nth(1);
+    await setRangeValue(tw0, '0.120');
+    await page.waitForTimeout(300);
+
+    // 2. Click / pointerdown+pointerup on card 2 (PR|QS) twist slider WITHOUT changing value -> 0.00% diff
+    const beforeTouchCards = await readCards(page);
+    const beforeTouch = await captureLayerPngs(page);
+    const tw1 = page.locator('.pqv-card').nth(1).locator('input[type="range"]').nth(1);
+    await clickThumbWithoutMoving(page, tw1);
+    await page.waitForTimeout(250);
+    const afterTouchCards = await readCards(page);
+    const afterTouch = await captureLayerPngs(page);
+
+    const touchBaseDiff = changedFraction(beforeTouch.base, afterTouch.base, 1);
+    const touchOvDiff = changedFraction(beforeTouch.overlay, afterTouch.overlay, 1);
+    const touchValSame = cardsEqual(beforeTouchCards[1], afterTouchCards[1]);
+
+    if (touchValSame && touchBaseDiff === 0 && touchOvDiff === 0) {
+      record('ok', where, 'touch-no-change', 'base=0.00%, overlay=0.00%');
+    } else {
+      record(
+        'FAIL',
+        where,
+        'touch-no-change',
+        `valSame=${touchValSame}, base=${pct(touchBaseDiff)}, overlay=${pct(touchOvDiff)}`
+      );
+    }
+
+    // 3. Switch card 1 -> card 2 -> card 3 with tiny +0.001 twist nudges
+    //    Compare against a same-card +0.002 twist nudge baseline (isolating flip jump from physical shear):
+    //    assert excess jump < 3.5% on base canvas and < 1.5% on overlay canvas.
+    let prev = afterTouch;
+    const transitions = [
+      [0, 1, 'C1->C2'],
+      [1, 2, 'C2->C3'],
+    ];
+    for (const [fromIdx, toIdx, label] of transitions) {
+      const cardsNow = await readCards(page);
+      const sl = cardsNow[toIdx].sliders[1];
+      const stepDir = sl.value + 0.003 <= sl.max ? 1 : -1;
+      const nextTw = sl.value + stepDir * 0.001;
+      const targetLoc = page.locator('.pqv-card').nth(toIdx).locator('input[type="range"]').nth(1);
+      await setRangeValue(targetLoc, nextTw.toFixed(3));
+      await page.waitForTimeout(300);
+
+      const cardsNext = await readCards(page);
+      const cur = await captureLayerPngs(page);
+      const flipBase = changedFraction(prev.base, cur.base, 8);
+      const flipOv = changedFraction(prev.overlay, cur.overlay, 8);
+      const switched = cardsNext[toIdx].active && !cardsNext[fromIdx].active;
+
+      // Same-card +0.002 nudge (no flip) to measure physical twist shear alone
+      const sameTw = nextTw + stepDir * 0.002;
+      await setRangeValue(targetLoc, sameTw.toFixed(3));
+      await page.waitForTimeout(300);
+      const afterSame = await captureLayerPngs(page);
+      const sameBase = changedFraction(cur.base, afterSame.base, 8);
+      const sameOv = changedFraction(cur.overlay, afterSame.overlay, 8);
+
+      const excessBase = flipBase - sameBase;
+      const excessOv = flipOv - sameOv;
+
+      if (switched && excessBase < 0.035 && excessOv < 0.015) {
+        record(
+          'ok',
+          where,
+          `flip-${label}`,
+          `flip=(${pct(flipBase)}, ${pct(flipOv)}), same2=(${pct(sameBase)}, ${pct(sameOv)}), excess=(${pct(excessBase)} < 3.5%, ${pct(excessOv)} < 1.5%)`
+        );
+      } else {
+        record(
+          'FAIL',
+          where,
+          `flip-${label}`,
+          `switched=${switched}, flip=(${pct(flipBase)}, ${pct(flipOv)}), same2=(${pct(sameBase)}, ${pct(sameOv)}), excess=(${pct(excessBase)}, ${pct(excessOv)})`
+        );
+      }
+      prev = afterSame;
+    }
+  }
+
+  if (errors.length === 0) {
+    record('ok', `${viz.id}-stillness`, 'errors', '0 console/page/HTTP errors');
+  } else {
+    record('FAIL', `${viz.id}-stillness`, 'errors', errors.join(' | '));
+  }
+  await page.close();
+}
+
 // ---- Main ----
 const { server, baseUrl } = await startStaticServer(DOCS_DIR);
 const { chromium } = await import(pathToFileURL(PW_PATH).href);
@@ -673,6 +852,11 @@ try {
     await verifyHub(ctx, baseUrl, vp);
     for (const viz of VISUALIZERS) {
       await verifyVisualizer(ctx, baseUrl, viz, vp);
+    }
+    if (!vp.mobile) {
+      for (const viz of VISUALIZERS) {
+        await verifyFlipStillness(ctx, baseUrl, viz, ['2222', '3333', '2345']);
+      }
     }
     await ctx.close();
   }

@@ -5,7 +5,7 @@ import {
   mountVisualizer,
 } from './pqrs-shell.mjs';
 import {
-  GH, GE, solidOf, apply, invH,
+  GH, GE, solidOf, canonicalStar, CARD_KEYS, apply, invH,
 } from './pqrs-engine.mjs';
 
 const TAU = 2 * Math.PI;
@@ -210,14 +210,24 @@ function sampleCollarArc(kind, G, center, p0, p1, swirl, steps) {
   return pts;
 }
 
-function buildStrapworkCollars(sol, G, swirl) {
-  const fc = sol.faces;
-  const orders = sol.orders;
-  const [i, j, k, l] = sol.features;
-  const Pi = fc[0].P[0];
-  const Pj = fc[0].P[1];
-  const Pk = fc[0].P[2];
-  const W0 = fc[1].P[2];
+function buildStrapworkCollars(star, G, swirl) {
+  const base = star.faces[0]; // opp=3, features {0,1,2} rotated so f[0] === 0
+  const [i, j, k] = base.f;
+  const l = 3;
+  const Pi = base.P[0];
+  const Pj = base.P[1];
+  const Pk = base.P[2];
+  const W0 = star.W[0];
+  const W1 = star.W[1];
+  const W2 = star.W[2];
+  const orders = star.orders;
+
+  const fc = [
+    base,
+    { f: [j, i, l], P: [Pj, Pi, W0] },
+    { f: [k, j, l], P: [Pk, Pj, W1] },
+    { f: [i, k, l], P: [Pi, Pk, W2] },
+  ];
 
   const reach = 0.62;
   const g31 = G.fit(fc[3].P[2], fc[3].P[0], W0, Pi, false);
@@ -230,22 +240,22 @@ function buildStrapworkCollars(sol, G, swirl) {
       feat: i,
       order: orders[i],
       center: Pi,
-      neighbors: [Pj, Pk, fc[3].P[2]],
-      prevNeighbor: fc[1].P[2],
+      neighbors: [Pj, Pk, W2],
+      prevNeighbor: W0,
     },
     {
       feat: j,
       order: orders[j],
       center: Pj,
-      neighbors: [Pk, Pi, fc[1].P[2]],
-      prevNeighbor: fc[2].P[2],
+      neighbors: [Pk, Pi, W0],
+      prevNeighbor: W1,
     },
     {
       feat: k,
       order: orders[k],
       center: Pk,
-      neighbors: [Pi, Pj, fc[2].P[2]],
-      prevNeighbor: fc[3].P[2],
+      neighbors: [Pi, Pj, W1],
+      prevNeighbor: W2,
     },
     {
       feat: l,
@@ -266,7 +276,7 @@ function buildStrapworkCollars(sol, G, swirl) {
     const wedge = [];
     const arcSteps = 8;
     for (let s = 0; s < 3; s++) {
-      const arc = sampleCollarArc(sol.kind, G, sp.center, portals[s], portals[s + 1], swirl, arcSteps);
+      const arc = sampleCollarArc(star.kind, G, sp.center, portals[s], portals[s + 1], swirl, arcSteps);
       for (let m = 0; m < arc.length - 1; m++) wedge.push(arc[m]);
     }
     const R = G.rotate(sp.center, TAU / sp.order);
@@ -299,17 +309,11 @@ function buildStrapworkCollars(sol, G, swirl) {
   });
 }
 
-function buildSpiralGearPrototype(sol, G, swirl) {
-  const fc = sol.faces;
-  const orders = sol.orders;
-  const [i, j, k, l] = sol.features;
+function buildSpiralGearPrototype(star, sol, G, swirl) {
+  const orders = star.orders;
 
-  const centers = [null, null, null, null];
-  const refs = [null, null, null, null];
-  centers[i] = fc[0].P[0]; refs[i] = fc[0].P[1];
-  centers[j] = fc[0].P[1]; refs[j] = fc[0].P[2];
-  centers[k] = fc[0].P[2]; refs[k] = fc[0].P[0];
-  centers[l] = fc[1].P[2]; refs[l] = fc[1].P[0];
+  const centers = [star.P[0], star.P[1], star.P[2], star.W[0]];
+  const refs = [star.P[1], star.P[2], star.P[0], star.P[0]];
 
   // Shortest incident seal length at each cone point guarantees gears NEVER collide across any (L, tw)
   const gears = [0, 1, 2, 3].map((feat) => {
@@ -386,9 +390,36 @@ function buildSpiralGearPrototype(sol, G, swirl) {
   return gears;
 }
 
+function det3(a, b, c) {
+  return a[0] * (b[1] * c[2] - b[2] * c[1])
+    - a[1] * (b[0] * c[2] - b[2] * c[0])
+    + a[2] * (b[0] * c[1] - b[1] * c[0]);
+}
+
+function orientLoopSegment(G, card) {
+  let [a, b] = card.seg;
+  const pIdx = card.pairs[0].includes(0) ? 0 : 1;
+  const fIdx = card.pairs[pIdx].indexOf(0);
+  const sidePt = card.seals[pIdx][fIdx];
+  const sign = det3(a, b, sidePt);
+  if (Math.abs(sign) > 1e-6) {
+    if (sign < 0) { const tmp = a; a = b; b = tmp; }
+  } else {
+    // Cone point 0 lies on the loop itself (p=2, q=2): orient from smaller feature ID to larger
+    const [fa, fb] = card.pairs[pIdx];
+    const [sa, sb] = card.seals[pIdx];
+    const p0 = fa < fb ? sa : sb;
+    if (G.dist(a, p0) > G.dist(b, p0)) {
+      const tmp = a; a = b; b = tmp;
+    }
+  }
+  return [a, b];
+}
+
 function buildWeavePrototype(state, cards, artistic) {
   const sol = solidOf(state);
-  const kind = sol.kind;
+  const star = canonicalStar(sol);
+  const kind = star.kind;
   const G = kind === 'H' ? GH : GE;
   const family = artistic.weaveFamily;
   const swirl = Number(artistic.swirlChirality) || 0;
@@ -404,10 +435,11 @@ function buildWeavePrototype(state, cards, artistic) {
     for (let ci = 0; ci < cards.length; ci++) {
       const seg = cards[ci].seg;
       if (!seg || seg.length < 2) continue;
+      const [sa, sb] = orientLoopSegment(G, cards[ci]);
       loopStrands.push({
         kind: 'loop',
         fam: ci,
-        pts: sampleSwirlSegment(kind, G, seg[0], seg[1], amp, segSteps),
+        pts: sampleSwirlSegment(kind, G, sa, sb, amp, segSteps),
       });
     }
   }
@@ -415,26 +447,45 @@ function buildWeavePrototype(state, cards, artistic) {
   if (family === 'loops-seals' || family === 'strapwork' || family === 'gears') {
     const sealSteps = kind === 'H' ? 14 : 10;
     const sealAmp = family === 'strapwork' ? swirl * 0.12 : swirl * 0.09;
-    for (let ci = 0; ci < cards.length; ci++) {
-      for (const s of cards[ci].seals || []) {
-        // Trim slightly away from exact cone centers in loops-seals / gears so cone junctions stay tidy
-        const pA = G.mix(s[0], s[1], 0.04);
-        const pB = G.mix(s[0], s[1], 0.96);
+    if (sol.swaps === 0 && star.edges && star.edges.length === 6) {
+      // Canonical flip-invariant 6 seals oriented u < v
+      for (const ed of star.edges) {
+        const fam = CARD_KEYS.indexOf(ed.partKey);
+        const pA = G.mix(ed.pts[0], ed.pts[1], 0.04);
+        const pB = G.mix(ed.pts[0], ed.pts[1], 0.96);
         sealStrands.push({
           kind: 'seal',
-          fam: ci,
+          fam: fam >= 0 ? fam : 0,
           pts: sampleSwirlSegment(kind, G, pA, pB, sealAmp, sealSteps),
         });
+      }
+    } else {
+      for (let ci = 0; ci < cards.length; ci++) {
+        const seals = cards[ci].seals || [];
+        const pairs = cards[ci].pairs || [];
+        for (let pi = 0; pi < seals.length; pi++) {
+          const s = seals[pi];
+          const [fa, fb] = pairs[pi] || [0, 1];
+          const u0 = fa < fb ? s[0] : s[1];
+          const u1 = fa < fb ? s[1] : s[0];
+          const pA = G.mix(u0, u1, 0.04);
+          const pB = G.mix(u0, u1, 0.96);
+          sealStrands.push({
+            kind: 'seal',
+            fam: ci,
+            pts: sampleSwirlSegment(kind, G, pA, pB, sealAmp, sealSteps),
+          });
+        }
       }
     }
   }
 
   if (family === 'strapwork') {
-    collars = buildStrapworkCollars(sol, G, swirl);
+    collars = buildStrapworkCollars(star, G, swirl);
   }
 
   if (family === 'gears') {
-    gears = buildSpiralGearPrototype(sol, G, swirl);
+    gears = buildSpiralGearPrototype(star, sol, G, swirl);
   }
 
   return { kind, family, loopStrands, sealStrands, collars, gears };

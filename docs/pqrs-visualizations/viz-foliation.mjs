@@ -4,7 +4,7 @@
 // meromorphic quadratic differential foliations per-pixel on WebGL2 via S^2 stereographic charts.
 
 import {
-  kindOf, featureOrder, GH, GE,
+  kindOf, featureOrder, GH, GE, intrinsicMetricKey,
 } from './pqrs-engine.mjs';
 import { buildOrbifoldMesh, cameraMatrix } from './orbifold-mesh.mjs';
 import { mountVisualizer } from './pqrs-shell.mjs';
@@ -789,14 +789,16 @@ function createFoliationGL(canvas) {
     uRimColor: gl.getUniformLocation(rimProg, 'uRimColor'),
   };
 
-  let cachedSolution = null;
+  let cachedMesh = null;
+  let cachedSph = null;
   let nCorners = 0;
   let cornerSphBuf = new Float32Array(0);
   let tileFloatBuf = new Float32Array(0);
 
   function uploadSolution(sol) {
-    if (cachedSolution === sol) return;
-    cachedSolution = sol;
+    if (cachedMesh === sol.mesh && cachedSph === sol.sphereCoords) return;
+    cachedMesh = sol.mesh;
+    cachedSph = sol.sphereCoords;
     const mesh = sol.mesh;
     nCorners = 3 * mesh.F;
 
@@ -903,6 +905,7 @@ function formatComplex(re, im) {
 
 if (typeof document !== 'undefined') {
   let cachedSol = null;
+  let cachedMetricKey = '';
   let lastState = null;
   let folGL = null;
   let lambdaReadoutEl = null;
@@ -996,7 +999,13 @@ if (typeof document !== 'undefined') {
 
   function ensureSolution(state) {
     if (!cachedSol || lastState !== state) {
-      cachedSol = solveConformalMap(state, 4);
+      const mKey = intrinsicMetricKey(state);
+      if (cachedSol && mKey === cachedMetricKey) {
+        cachedSol = { ...cachedSol, mesh: buildOrbifoldMesh(state, 4) };
+      } else {
+        cachedSol = solveConformalMap(state, 4);
+        cachedMetricKey = mKey;
+      }
       lastState = state;
       if (lambdaReadoutEl) {
         lambdaReadoutEl.textContent = `λ = ${formatComplex(cachedSol.lamRe, cachedSol.lamIm)}`;

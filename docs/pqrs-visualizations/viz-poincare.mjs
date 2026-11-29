@@ -2,8 +2,8 @@
 // Evaluates F(z) = sum_{gamma, k} c_k * K_k(d(z, gamma z_k), phi) per pixel in a custom WebGL2 fragment shader.
 
 import {
-  GH, GE, solidOf, layout, kindOf, signatureOf,
-  apply, inv, invH,
+  GH, GE, solidOf, canonicalFaces, canonicalStar, featureOrder,
+  kindOf, signatureOf, apply, inv, invH,
 } from './pqrs-engine.mjs';
 import { cameraMatrix } from './orbifold-mesh.mjs';
 import { mountVisualizer } from './pqrs-shell.mjs';
@@ -302,30 +302,40 @@ function linkProgram(gl, vsSrc, fsSrc) {
   return p;
 }
 
-/** Computes the 5 home generators (P, Q, R, S + intrinsic asymmetric interior seed) in pair-frame. */
+/** Computes the 5 home generators (P, Q, R, S + intrinsic asymmetric interior seed) intrinsically from canonicalStar. */
 function getHomeGenerators(state) {
-  const kind = kindOf(state);
+  const sol = solidOf(state);
+  const star = canonicalStar(sol);
+  const kind = star.kind;
   const G = kind === 'H' ? GH : GE;
-  const lay = layout(state);
-  const slotPts = [lay.X(0), lay.X(1), lay.Y(0), lay.Y(1)];
+  const conePts = [star.P[0], star.P[1], star.P[2], star.W[0]];
+  const neighborIdx = [1, 2, 0, 0];
   const gens = [];
 
-  for (let feat = 0; feat < 4; feat++) {
-    const slot = state.perm.indexOf(feat);
-    const pt = slotPts[slot];
-    let e1;
+  const tangentToward = (pt, nb) => {
     if (kind === 'H') {
-      const ref = G.dist(pt, [0, 0, 1]) > 1e-3 ? [0, 0, 1] : G.polar(0.5, 0);
-      const F = G.frame(pt, ref);
-      e1 = [F[0], F[3], F[6]];
-    } else {
-      e1 = [1, 0, 0];
+      const F = G.frame(pt, nb);
+      return [F[0], F[3], F[6]];
     }
-    gens.push({ pt, e1, order: state.orders[feat], gen: feat });
+    const dx = nb[0] - pt[0];
+    const dy = nb[1] - pt[1];
+    const len = Math.hypot(dx, dy) || 1;
+    return [dx / len, dy / len, 0];
+  };
+
+  for (let feat = 0; feat < 4; feat++) {
+    const pt = conePts[feat];
+    const nb = conePts[neighborIdx[feat]];
+    gens.push({
+      pt,
+      e1: tangentToward(pt, nb),
+      order: featureOrder(state, feat),
+      gen: feat,
+    });
   }
 
-  // Intrinsic asymmetric interior seed point inside face 0 of solidOf(state)
-  const fc0 = solidOf(state).faces[0];
+  // Intrinsic asymmetric interior seed point inside canonicalFaces(sol)[0] (opp = 3, features {0,1,2})
+  const fc0 = canonicalFaces(sol)[0];
   const ws = fc0.f.map((f) => SEED_BARY_BY_FEAT[f]);
   const wSum = ws[0] + ws[1] + ws[2];
   const seedPt = G.norm([
@@ -333,15 +343,12 @@ function getHomeGenerators(state) {
     (ws[0] * fc0.P[0][1] + ws[1] * fc0.P[1][1] + ws[2] * fc0.P[2][1]) / wSum,
     (ws[0] * fc0.P[0][2] + ws[1] * fc0.P[1][2] + ws[2] * fc0.P[2][2]) / wSum,
   ]);
-  let seedE1;
-  if (kind === 'H') {
-    const ref = G.dist(seedPt, [0, 0, 1]) > 1e-3 ? [0, 0, 1] : G.polar(0.5, 0);
-    const F = G.frame(seedPt, ref);
-    seedE1 = [F[0], F[3], F[6]];
-  } else {
-    seedE1 = [1, 0, 0];
-  }
-  gens.push({ pt: seedPt, e1: seedE1, order: 1, gen: 4 });
+  gens.push({
+    pt: seedPt,
+    e1: tangentToward(seedPt, conePts[0]),
+    order: 1,
+    gen: 4,
+  });
   return gens;
 }
 

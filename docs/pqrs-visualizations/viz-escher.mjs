@@ -5,7 +5,7 @@ import {
   mountVisualizer,
 } from './pqrs-shell.mjs';
 import {
-  GH, GE, solidOf, apply,
+  GH, GE, solidOf, canonicalFaces, canonicalStar, apply,
 } from './pqrs-engine.mjs';
 
 const TAU = 2 * Math.PI;
@@ -204,13 +204,14 @@ function makeSubRings(G, center, boundary, scales) {
 
 function buildEscherPrototype(state, artistic) {
   const sol = solidOf(state);
-  const kind = sol.kind;
+  const star = canonicalStar(sol);
+  const kind = star.kind;
   const G = kind === 'H' ? GH : GE;
-  const fc = sol.faces;
-  const orders = sol.orders;
+  const orders = star.orders;
   const mode = artistic.tilingMode === 'tetra' ? 'tetra' : 'voronoi';
 
   if (mode === 'tetra') {
+    const fc = canonicalFaces(sol);
     const edgeSteps = 20;
     // Compute minimum altitude / clearance to cap wave amplitude cleanly
     let minEdgeLen = Infinity;
@@ -254,29 +255,40 @@ function buildEscherPrototype(state, artistic) {
       };
     });
 
-    // Unique cone point representatives for badges in tetra mode
+    // Unique cone point representatives for badges in tetra mode (canonical 0,1,2,3)
     const coneVerts = [
-      { feat: sol.features[0], order: orders[sol.features[0]], pt: fc[0].P[0], ref: fc[0].P[1] },
-      { feat: sol.features[1], order: orders[sol.features[1]], pt: fc[0].P[1], ref: fc[0].P[2] },
-      { feat: sol.features[2], order: orders[sol.features[2]], pt: fc[0].P[2], ref: fc[0].P[0] },
-      { feat: sol.features[3], order: orders[sol.features[3]], pt: fc[1].P[2], ref: fc[1].P[0] },
+      { feat: 0, order: orders[0], pt: star.P[0], ref: star.P[1] },
+      { feat: 1, order: orders[1], pt: star.P[1], ref: star.P[2] },
+      { feat: 2, order: orders[2], pt: star.P[2], ref: star.P[0] },
+      { feat: 3, order: orders[3], pt: star.W[0], ref: star.P[0] },
     ];
 
     return { kind, mode, tiles, coneVerts, deduplicate: false };
   }
 
-  // ---- Voronoi around P, Q, R, S ----
+  // ---- Voronoi around P, Q, R, S (canonical flip-invariant star) ----
+  const base = star.faces[0]; // opp=3, features {0,1,2} rotated so f[0] === 0
+  const [i, j, k] = base.f;
+  const l = 3;
+  const Pi = base.P[0];
+  const Pj = base.P[1];
+  const Pk = base.P[2];
+  const W0 = star.W[0]; // wing across Pi->Pj
+  const W1 = star.W[1]; // wing across Pj->Pk
+  const W2 = star.W[2]; // wing across Pk->Pi
+
+  const fc = [
+    base,
+    { f: [j, i, l], P: [Pj, Pi, W0] },
+    { f: [k, j, l], P: [Pk, Pj, W1] },
+    { f: [i, k, l], P: [Pi, Pk, W2] },
+  ];
+
   const C = fc.map((f) => G.norm([
     f.P[0][0] + f.P[1][0] + f.P[2][0],
     f.P[0][1] + f.P[1][1] + f.P[2][1],
     f.P[0][2] + f.P[1][2] + f.P[2][2],
   ]));
-
-  const [i, j, k, l] = sol.features;
-  const Pi = fc[0].P[0];
-  const Pj = fc[0].P[1];
-  const Pk = fc[0].P[2];
-  const W0 = fc[1].P[2];
 
   const Ri = G.rotate(Pi, TAU / orders[i]);
   const Rj = G.rotate(Pj, TAU / orders[j]);
