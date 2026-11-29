@@ -149,7 +149,7 @@
 
   // ---- right: the torus and its way to the plane. The texture is the tile in its own (u, v): u round the tube
   // (along the loop), v the long way. Two of them: the tile with its marks, and the bare print for the stacked copies.
-  const RT = 1, rt = 0.46, S = 2 * Math.PI * rt, TS = 1024, U0 = 0;   // S: the loop's length in the 3D pane
+  const RT = 1, rt = 0.46, S = 2 * Math.PI * rt, TS = 1024;   // S: the loop's length in the 3D pane
   const mk = () => { const c = document.createElement('canvas'); c.width = c.height = TS; return c; };
   const texA = mk(), texB = mk();
   function drawPrint(tc) {
@@ -173,10 +173,13 @@
     for (const m of [0, 1]) for (const cv of [0, 1]) dot(m, cv, INK);
   }
 
-  // The surface at a stage of the journey. open: 0 the torus, 1 the tube (cut along the loop, straightened, and the
-  // twist let go: its ends turn by t of a turn against each other, so the plumb line runs straight along it).
-  // flat: 0 the tube, 1 the tile (cut along the amber edge, unrolled). Flat, (u, v) lies at S (u + t v, HT v), about
-  // the tile's middle, in the plane z = 0.
+  // The surface at a stage of the journey. One point never moves: the middle of the tile, on top of the tube, and
+  // the tile ends up flat in the plane that touches the torus there.
+  // open: 0 the torus, 1 the tube: cut along the loop, it straightens along the line that touches it at that point,
+  // and the twist is let go (each ring turns about the tube's axis, the middle ring not at all), so the plumb
+  // line comes to lie straight along the top.
+  // flat: 0 the tube, 1 the tile: cut along the amber edge, every ring rolls out flat about its own top point.
+  // Flat, (u, v) lies at S (u + t v, HT v), about the tile's middle.
   const NU = 72, NV = 96, sinc = (x) => (Math.abs(x) < 1e-6 ? 1 : Math.sin(x) / x), mix = (a, b, k) => a + (b - a) * k;
   const pos = new Float32Array((NU + 1) * (NV + 1) * 3), nor = new Float32Array(pos.length);
   function buildSurface(open, flat) {
@@ -185,12 +188,11 @@
     for (let j = 0; j <= NV; j++) {
       const v = j / NV, d = (v - 0.5) * Ls, ph = Th * (v - 0.5);
       // the tube's middle line, bent to a circle or straight along y; E points away from the circle's middle
-      const px = RT * (1 - open) - d * (ph / 2) * sinc(ph / 2) ** 2, py = d * sinc(ph), ex = Math.cos(ph), ey = Math.sin(ph);
-      const thm = 2 * Math.PI * (0.5 + te * v - U0), be = mix(thm, -Math.PI / 2, flat);
-      const cmx = mix(rt * Math.cos(thm), S * (0.5 + te * v - 0.5 - te / 2), flat), cmz = mix(-rt * Math.sin(thm), 0, flat);
+      const px = RT - d * (ph / 2) * sinc(ph / 2) ** 2, py = d * sinc(ph), ex = Math.cos(ph), ey = Math.sin(ph);
+      const a0 = -te * (v - 0.5);                                      // the place round this ring that sits on top
       for (let i = 0; i <= NU; i++) {
-        const a = i / NU - 0.5, al = Psi * a, g = be + al / 2, k = S * a * sinc(al / 2);
-        const cx = cmx - k * Math.sin(g), cz = cmz - k * Math.cos(g);
+        const rel = i / NU - 0.5 - a0, al = Psi * rel, g = -Math.PI / 2 + al / 2, k = S * rel * sinc(al / 2);
+        const cx = -k * Math.sin(g), cz = rt - k * Math.cos(g);
         pos[o++] = px + cx * ex; pos[o++] = py + cx * ey; pos[o++] = cz;
       }
     }
@@ -206,7 +208,7 @@
 
   const torus = document.getElementById('torus');
   const gl = torus.getContext('webgl', { antialias: true, alpha: false });
-  const view = { az: -70, el: 46, daz: 0, del: 0 };
+  const view = { az: 0, el: 52, daz: 0, del: 0 };
   let prog = null, count = 0, bufP = null, bufN = null, glTexA = null, glTexB = null, U = {};
   if (gl) {
     const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
@@ -259,15 +261,17 @@
     buildSurface(open, flat);
     gl.bindBuffer(gl.ARRAY_BUFFER, bufP); gl.bufferData(gl.ARRAY_BUFFER, pos, gl.DYNAMIC_DRAW);
     gl.bindBuffer(gl.ARRAY_BUFFER, bufN); gl.bufferData(gl.ARRAY_BUFFER, nor, gl.DYNAMIC_DRAW);
-    // the eye: the reader's own view of the torus, turning to straight above the tile as it flattens; then it
-    // draws back until the stacked tiles fill the pane as the plane does on the left
+    // the eye keeps the reader's own view while the torus is cut and unrolled, only gliding from the torus's middle
+    // to the tile's and drawing back a little; while the copies stack it rises to straight above and draws back
+    // until the tiles fill the pane as the plane does on the left
+    const far = ease(stack), up = ease(stack / 0.5);
     let az = ((view.az % 360) + 540) % 360 - 180;
-    az = mix(az, 0, flat) + view.daz; const el = Math.max(-89.9, Math.min(90, mix(view.el, 90, flat) + view.del));
-    const a = az * Math.PI / 180, e = el * Math.PI / 180, far = ease(stack);
-    const s = mix(mix(mix(0.6, 0.5, open) - 0.2 * Math.sin(Math.PI * open), 0.36, flat), 1 / (VIEW.half * S), far), m = Math.min(w, h);
+    az = mix(az, 0, up) + view.daz; const el = Math.max(-89.9, Math.min(90, mix(view.el, 90, up) + view.del));
+    const a = az * Math.PI / 180, e = el * Math.PI / 180;
+    const s = mix(mix(mix(0.58, 0.42, ease(jn / 0.3)), Math.min(0.42, 1.9 / (S * (1 + t))), flat), 1 / (VIEW.half * S), far), m = Math.min(w, h);
     gl.uniform2f(U.az, Math.cos(a), Math.sin(a)); gl.uniform2f(U.el, Math.cos(e), Math.sin(e));
     gl.uniform2f(U.scale, s * m / w, s * m / h);
-    gl.uniform1f(U.shift, -far * S * (VIEW.cx - 0.5 - t / 2));
+    gl.uniform1f(U.shift, -mix(0.1 * RT, RT, ease(jn / 0.5)) - far * S * (VIEW.cx - 0.5 - t / 2));
     // the copies, sliding out from under the tile to their places: the eight round it, then the sixteen round those
     if (stack > 0) {
       gl.bindTexture(gl.TEXTURE_2D, glTexB);
@@ -284,14 +288,14 @@
     gl.bindTexture(gl.TEXTURE_2D, glTexA); gl.uniform3f(U.off, 0, 0, 0);
     gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
   }
-  // a turntable: left-right turns about the vertical, up-down tilts. Once the tile lies flat the drag turns it from
-  // straight above, and that turn is forgotten when the journey moves again.
+  // a turntable: left-right turns about the vertical, up-down tilts. While the tiles stack the drag turns them from
+  // where the eye is, and that turn is forgotten when the journey moves again.
   let drag = null;
   torus.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; torus.setPointerCapture(e.pointerId); });
   torus.addEventListener('pointermove', (e) => {
     if (!drag) return;
     const dx = (e.clientX - drag.x) * 0.45, dy = (e.clientY - drag.y) * 0.45;
-    if (jn > 0.5) { view.daz += dx; view.del += dy; } else { view.az += dx; view.el = Math.max(-89, Math.min(89, view.el + dy)); }
+    if (jn > 1) { view.daz += dx; view.del += dy; } else { view.az += dx; view.el = Math.max(-89, Math.min(89, view.el + dy)); }
     drag = { x: e.clientX, y: e.clientY }; drawTorus();
   });
   const drop = () => { drag = null; };

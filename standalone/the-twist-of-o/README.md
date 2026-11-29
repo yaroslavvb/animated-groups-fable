@@ -29,12 +29,17 @@ the torus). The plumb line from a lattice point, square to the loop (ink), and t
 lands and the next lattice point (purple, t of the loop) show the twist.
 
 The Unfold slider (0 to 2; `&j=` in the address) is one journey in the 3D pane, all of it closed formulas
-(`buildSurface`): 0 to ½ the torus is cut along the blue loop and straightened to a tube, while the twist is let go
-(the ends turn by t against each other, so the plumb line ends up straight and the amber edge a helix) and the tube
-shrinks to its true length; ½ to 1 the tube is cut along the amber helix and unrolled into the flat tile, the eye
-turning to straight above; 1 to 2 copies of the tile slide out from under it to their lattice places, ring by ring,
-and the eye draws back until the pane shows what the plane pane shows. The round torus is not the flat one's shape,
-so lengths change in the first half; from the tube on, everything is to scale.
+(`buildSurface`). His fifth ask, same board, on its first version (the piece was re-centred, turned and warped on
+the way, and the eye swung to straight above while it unrolled): *"simplify the unfold, right now there's quite a bit
+of movement of the unfolded part, try to make it easier to visualize to reduce amount of movement while unfolding"*.
+So now one point never moves, the middle of the tile on top of the tube, and the tile ends flat in the plane that
+touches the torus there. 0 to ½: cut along the blue loop, the tube straightens along its tangent at that point and
+shrinks to its true length, and the twist is let go (each ring turns about the axis, the middle one not at all), so
+the plumb line lies straight along the top. ½ to 1: cut along the amber helix, every ring rolls out flat about its own
+top point. The eye keeps the reader's view through both, only gliding from the torus's middle to the tile's and
+drawing back a little. 1 to 2: copies of the tile slide out from under it to their lattice places, ring by ring,
+while the eye rises to straight above and draws back until the pane shows what the plane pane shows. The round torus
+is not the flat one's shape, so lengths change in the first half; from the tube on, everything is to scale.
 
 Play runs the twist from 0 to 1 and back, 9 seconds each way; touching the slider stops it.
 
