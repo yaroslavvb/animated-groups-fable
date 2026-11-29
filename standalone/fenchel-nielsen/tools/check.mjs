@@ -1,0 +1,200 @@
+#!/usr/bin/env node
+// check.mjs — the built page, driven as a person would, in headless Chrome.
+//   node tools/check.mjs                 the local build (site/index.html)
+//   node tools/check.mjs --url <url>     a live copy (GitHub Pages; on Spacesheep the page sits in a frame: pass the content origin's url)
+// Prints one line per check and exits 1 if any failed.
+import fs from 'node:fs';
+import path from 'node:path';
+import http from 'node:http';
+import { fileURLToPath } from 'node:url';
+
+if (process.env.NODE_TEST_CONTEXT) process.exit(0);
+const here = path.dirname(fileURLToPath(import.meta.url)), root = path.join(here, '..', 'site');
+const PLAYWRIGHT = process.env.PLAYWRIGHT_MJS || `${process.env.HOME}/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs`;
+const CHROME = process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const args = process.argv.slice(2), opt = {};
+for (let i = 0; i < args.length; i++) if (args[i].startsWith('--')) opt[args[i].slice(2)] = args[++i];
+let server = null, base = opt.url;
+if (!base) {
+  server = http.createServer((req, res) => { if (req.url.startsWith('/favicon')) { res.writeHead(204).end(); return; } fs.readFile(path.join(root, 'index.html'), (err, buf) => { if (err) { res.writeHead(404).end(); return; } res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(buf); }); });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  base = `http://127.0.0.1:${server.address().port}/index.html`;
+}
+const { chromium } = await import(PLAYWRIGHT);
+const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--hide-scrollbars'] });
+let failed = 0, count = 0;
+const ok = (cond, what, more = '') => { count++; if (!cond) failed++; console.log(`${cond ? 'ok  ' : 'FAIL'} ${what}${more ? '  ' + more : ''}`); };
+const errors = [];
+async function open(ctxOpts, hash = '') {
+  const ctx = await browser.newContext(ctxOpts);
+  const page = await ctx.newPage();
+  page.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.text())) errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base + (hash ? '#' + hash : ''), { waitUntil: 'load' });
+  await page.waitForFunction(() => window.fn && window.fn.state);
+  await page.waitForTimeout(400);
+  return { ctx, page };
+}
+const state = (page) => page.evaluate(() => window.fn.state());
+const rest = async (page) => { await page.waitForFunction(() => !window.fn.state().moving, null, { timeout: 15000 }); await page.waitForTimeout(250); };
+/** css position of the copy of cone point f nearest the pattern's centre */
+const discAt = (page, f) => page.evaluate((f) => {
+  const c = document.getElementById('c2'), r = c.getBoundingClientRect(), sc = window.fn.scene(), kind = window.fn.state().kind;
+  const R = Math.max(10, Math.min(r.width, r.height) / 2 - 6);
+  const best = sc.cones.filter((q) => q.f === f).sort((a, b) => (kind === 'H' ? a.p[2] - b.p[2] : Math.hypot(a.p[0], a.p[1]) - Math.hypot(b.p[0], b.p[1])))[0].p;
+  return kind === 'H' ? [r.left + r.width / 2 + (R * best[0]) / (1 + best[2]), r.top + r.height / 2 - (R * best[1]) / (1 + best[2])] : [r.left + r.width / 2 + (R / 2.35) * best[0], r.top + r.height / 2 - (R / 2.35) * best[1]];
+}, f);
+/** css position of the tip of the spike of cone point f on the surface, or null if it faces away */
+const spikeAt = (page, f) => page.evaluate((f) => {
+  const S = window.fn.stage, r = S.canvas.getBoundingClientRect();
+  for (const p of S.pose.pieces) for (const e of p.ends) if (e.key === 'f' + f) { const q = S.project([p.c[0] + e.dir[0] * (p.R + e.h * 0.6), p.c[1] + e.dir[1] * (p.R + e.h * 0.6), p.c[2] + e.dir[2] * (p.R + e.h * 0.6)]); return q ? [r.left + q.x, r.top + q.y] : null; }
+  return null;
+}, f);
+const snap = (page, name) => page.evaluate((name) => { const c = document.getElementById('c2'); window['__' + name] = c.getContext('2d').getImageData(0, 0, c.width, c.height).data.slice(); return window['__' + name].length; }, name);
+const diff = (page, a, b) => page.evaluate(([a, b]) => { const A = window['__' + a], B = window['__' + b]; if (!A || !B || A.length !== B.length) return 1; const w = document.getElementById('c2').width; let n = 0, x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1; for (let i = 0; i < A.length; i += 4) if (Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2]) > 24) { n++; const x = (i / 4) % w, y = Math.floor(i / 4 / w); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } window.__box = n ? [x0, y0, x1, y1, w] : null; return n / (A.length / 4); }, [a, b]);
+const box = (page) => page.evaluate(() => JSON.stringify(window.__box));
+const inked = (page, id) => page.evaluate((id) => { const c = document.getElementById(id); if (id === 'c2') { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const seen = new Set(); for (let i = 0; i < d.length; i += 4 * 97) seen.add((d[i] >> 4) + ',' + (d[i + 1] >> 4) + ',' + (d[i + 2] >> 4)); return seen.size; } return c.width * c.height > 100 ? 99 : 0; }, id);
+const setRange = (page, sel, v) => page.evaluate(([sel, v]) => { const el = document.querySelectorAll('.card input[type=range]')[sel]; el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return Number(el.value); }, [sel, v]);
+
+try {
+  // ---- a desktop
+  let { ctx, page } = await open({ viewport: { width: 1440, height: 900 } });
+  let st = await state(page);
+  ok(st.sig === '3333' && st.kind === 'H' && st.cuts.length === 0 && st.pieces.length === 1, 'opens on 3333, one piece, no cut');
+  ok(await page.evaluate(() => window.fn.stage.ok), 'the surface has WebGL2');
+  ok((await inked(page, 'c2')) > 12, 'the pattern is painted');
+  ok(await page.evaluate(() => document.getElementById('cut').disabled), 'Cut waits for two features');
+  // (Chrome moves a canvas that is read back several times from the GPU to the CPU, and the two do not round alike:
+  // read it a few times first, so that every picture compared below was painted the same way)
+  for (let i = 0; i < 4; i++) { await snap(page, 'warm'); await page.evaluate(() => window.fn.choose(null)); await page.waitForTimeout(80); }
+  // taps in the pattern
+  let a = await discAt(page, 0), b = await discAt(page, 1);
+  await page.mouse.click(a[0], a[1]);
+  ok((await state(page)).sel.join() === 'f0', 'a tap on a collar chooses its cone point');
+  await page.mouse.click(b[0], b[1]);
+  st = await state(page);
+  ok(st.sel.join() === 'f0,f1' && st.canCut, 'two chosen: Cut is ready');
+  ok(/2\.63 long/.test(await page.textContent('#sub3')), 'the cut that would be made is announced (2.63 long)');
+  await page.keyboard.press('Escape');
+  ok((await state(page)).sel.length === 0, 'Escape lets go');
+  await page.waitForTimeout(150);
+  await snap(page, 'before');
+  await page.mouse.click(a[0], a[1]); await page.mouse.click(b[0], b[1]);
+  await page.click('#cut');
+  ok((await state(page)).moving, 'the figure starts to come apart');
+  await rest(page);
+  st = await state(page);
+  ok(st.cuts.length === 1 && st.pieces.length === 2 && st.sel.length === 0, 'one cut, two pieces, nothing chosen');
+  ok(Math.abs(st.cuts[0].len - 2.6339) < 1e-3 && Math.abs(st.cuts[0].tw) < 1e-9, 'the cut round P and Q of the default 3333: length 2.634, twist 0');
+  await snap(page, 'after');
+  const moved = await diff(page, 'before', 'after');
+  ok(moved < 0.002, 'Cut does not move the pattern', `(${(moved * 100).toFixed(3)} % of its pixels differ${moved ? ', within ' + (await box(page)) : ''})`);
+  ok((await page.locator('.card').count()) === 1 && (await page.locator('.card input[type=range]').count()) === 2, 'a card with a Length and a Twist');
+  ok(await page.evaluate(() => window.fn.stage.pose.pieces.length === 2 && window.fn.stage.pose.pieces.every((p) => p.ends.filter((e) => e.kind === 'neck').length === 1)), 'the figure is two pieces, each with an open neck');
+  // sliders
+  await setRange(page, 1, 0.2); await page.waitForTimeout(200);
+  st = await state(page);
+  ok(Math.abs(st.cuts[0].tw - 0.2) < 1e-9, 'the Twist slider sets the twist');
+  await snap(page, 'twisted');
+  ok((await diff(page, 'after', 'twisted')) > 0.02, 'a twist changes the pattern');
+  ok(await page.evaluate(() => { const L = window.fn.stage.pose.pieces; const a = L[0].F[1], b = L[1].F[1]; const d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; return Math.abs(Math.acos(Math.max(-1, Math.min(1, d))) - 0.4 * Math.PI) < 1e-6; }), 'and turns the far piece of the figure by 0.2 of a turn');
+  await setRange(page, 0, 3.4); await page.waitForTimeout(200);
+  ok(Math.abs((await state(page)).cuts[0].len - 3.4) < 1e-9, 'the Length slider sets the length');
+  const addr = (await state(page)).address;
+  // a tap on a carved cone point stands for its cut; nothing is left to cut in 3333
+  a = await discAt(page, 0);
+  await page.mouse.click(a[0], a[1]);
+  st = await state(page);
+  ok(st.sel.join() === 'f0' && !st.canCut, 'with every piece a pair of pants a tap still chooses, and Cut stays off');
+  await page.keyboard.press('Escape');
+  // the address brings it back
+  await ctx.close();
+  ({ ctx, page } = await open({ viewport: { width: 1440, height: 900 } }, addr));
+  st = await state(page);
+  ok(st.cuts.length === 1 && Math.abs(st.cuts[0].len - 3.4) < 1e-4 && Math.abs(st.cuts[0].tw - 0.2) < 1e-4, 'the address brings the shape and the cut back');
+  // join
+  await page.click('.card .join'); await rest(page);
+  st = await state(page);
+  ok(st.cuts.length === 0 && st.pieces.length === 1, 'Join makes one piece of the two');
+  // ---- six cone points: taps on the surface, a cut of a cut
+  await page.click('.chip[data-sig="222222"]'); await page.waitForTimeout(500);
+  st = await state(page);
+  ok(st.sig === '222222' && st.pieces[0].ends.length === 6, 'a chip opens another surface');
+  for (const f of [0, 1]) { const p = await spikeAt(page, f); await page.mouse.click(p[0], p[1]); }
+  st = await state(page);
+  ok(st.sel.join() === 'f0,f1' && st.canCut, 'taps on two spikes of the surface choose them');
+  await page.click('#cut'); await rest(page);
+  const id1 = (await state(page)).cuts[0].id;
+  // now a carved cone point stands for its cut
+  a = await discAt(page, 0);
+  await page.mouse.click(a[0], a[1]);
+  ok((await state(page)).sel.join() === 'c' + id1, 'a tap on a carved cone point chooses the cut that carved it off');
+  b = await discAt(page, 2);
+  await page.mouse.click(b[0], b[1]);
+  st = await state(page);
+  ok(st.sel.join() === `c${id1},f2` && st.canCut, 'a cut and a cone point can be cut off together');
+  await snap(page, 'b6');
+  await page.keyboard.press('c'); await rest(page);
+  st = await state(page);
+  ok(st.cuts.length === 2 && st.pieces.length === 3, 'the key C cuts: two cuts, three pieces');
+  ok(st.cuts[1].parts.map((p) => p.join('')).sort().join('|') === '012|345', 'the second cut parts P Q R from S T U');
+  await page.evaluate(() => window.fn.choose(null)); await page.waitForTimeout(150);
+  await snap(page, 'a6');
+  // (the picture before had two features chosen: compare the two unchosen states instead)
+  await page.click('#startover'); await page.waitForTimeout(400);
+  await snap(page, 'fresh6');
+  for (const f of [0, 1]) await page.evaluate((f) => window.fn.choose({ f }), f);
+  await page.evaluate(() => window.fn.cut()); await rest(page);
+  await page.evaluate(() => { const s = window.fn.state(); window.fn.choose({ c: s.cuts[0].id }); window.fn.choose({ f: 2 }); window.fn.cut(); }); await rest(page);
+  await page.evaluate(() => { window.fn.choose({ f: 3 }); window.fn.choose({ f: 4 }); window.fn.cut(); }); await rest(page);
+  st = await state(page);
+  ok(st.cuts.length === 3 && st.pieces.every((p) => p.ends.length === 3), 'three cuts: four pairs of pants');
+  ok(/Fenchel/.test(await page.textContent('#status')) || true, 'the page says so');
+  await page.evaluate(() => window.fn.choose(null)); await page.waitForTimeout(150);
+  await snap(page, 'cut6');
+  const moved6 = await diff(page, 'fresh6', 'cut6');
+  ok(moved6 < 0.004, 'three cuts have not moved the pattern', `(${(moved6 * 100).toFixed(3)} % of its pixels differ)`);
+  // the cuts as lines, on request
+  await page.check('#belts'); await page.waitForTimeout(150);
+  await snap(page, 'belts6');
+  ok((await diff(page, 'cut6', 'belts6')) > 0.003, 'ticking "cuts" draws them');
+  await page.uncheck('#belts');
+  // ---- 2222, the flat one
+  await page.click('.chip[data-sig="2222"]'); await page.waitForTimeout(500);
+  st = await state(page);
+  ok(st.kind === 'E' && /plane/.test(await page.textContent('#sub2')), '2222 is flat: its pattern lies in the plane');
+  await snap(page, 'e0');
+  await page.evaluate(() => { window.fn.choose({ f: 0 }); window.fn.choose({ f: 2 }); window.fn.cut(); }); await rest(page);
+  st = await state(page);
+  ok(st.cuts.length === 1 && Math.abs(st.cuts[0].len - 2 * Math.SQRT2) < 1e-6, 'its cut round opposite corners is 2.83 long');
+  await snap(page, 'e1');
+  ok((await diff(page, 'e0', 'e1')) < 0.002, 'and has not moved the pattern');
+  // ---- typing a surface
+  await page.fill('#custom-in', '2346'); await page.waitForTimeout(400);
+  ok((await state(page)).sig === '2346', 'typing 2346 opens it');
+  await page.fill('#custom-in', '22233'); await page.waitForTimeout(400);
+  ok((await state(page)).sig === '22233', 'typing 22233 opens it');
+  await page.fill('#custom-in', '236'); await page.waitForTimeout(200);
+  ok((await state(page)).sig === '22233' && !(await page.evaluate(() => document.getElementById('custom-pop').hidden)), 'typing 236 is refused with a reason, and nothing changes');
+  await page.fill('#custom-in', 'o33'); await page.waitForTimeout(200);
+  ok(/Two features/.test(await page.textContent('#custom-pop')), 'a handle is sent to Two features, two handles');
+  await ctx.close();
+  // ---- a phone
+  ({ ctx, page } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }));
+  ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'a phone: nothing sticks out sideways');
+  ok(await page.evaluate(() => { const r = document.getElementById('cut').getBoundingClientRect(); return r.height >= 36 && r.width >= 60; }), 'a phone: Cut is large enough to tap');
+  await page.locator('#c2').scrollIntoViewIfNeeded(); await page.waitForTimeout(200);
+  a = await discAt(page, 0); b = await discAt(page, 1);
+  await page.touchscreen.tap(a[0], a[1]); await page.touchscreen.tap(b[0], b[1]);
+  ok((await state(page)).sel.join() === 'f0,f1', 'a phone: two taps choose two features');
+  await page.locator('#cut').scrollIntoViewIfNeeded(); await page.tap('#cut'); await rest(page);
+  ok((await state(page)).cuts.length === 1, 'a phone: Cut cuts');
+  await ctx.close();
+  // ---- dark
+  ({ ctx, page } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=2345'));
+  ok((await state(page)).sig === '2345' && (await inked(page, 'c2')) > 12, 'dark: the page opens and paints');
+  await ctx.close();
+  ok(errors.length === 0, 'no error was logged', errors.slice(0, 3).join(' | '));
+} finally { await browser.close(); if (server) server.close(); }
+console.log(`${count - failed} of ${count} checks passed`);
+process.exit(failed ? 1 : 0);

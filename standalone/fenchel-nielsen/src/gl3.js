@@ -1,0 +1,396 @@
+// gl3.js — draws a pose of the figure (figure.js) with WebGL2: balls with holes, spikes, open necks; picks; labels.
+//
+//   const S = createStage3(canvas, labelLayer, { onTap(key | null), onChange() });
+//   S.setPose(pose, deco)     deco: { color(f) -> [r,g,b], name(f), selected: Set(keys), loop: { a, b } | null, cutNo(c) -> text, dim: Set(keys) }
+//   S.frame(centre, radius, immediate)   what must stay in view (eased)
+//   S.render()                draw now;  S.resetView();  S.ok (false without WebGL2)
+//
+// A ball is one unit sphere mesh, moved and scaled; where an end stands on it the fragments are dropped (a clean
+// round hole at every size), and the end's own surface (a spike, a neck: surfaces of revolution about the end's axis)
+// is built on the CPU each frame and meets the ball along that hole's rim. Both sides of every surface are shaded:
+// the outside teal, the inside sand, as on the Classification page.
+
+const MAXE = 12;
+const VS_BALL = `#version 300 es
+precision highp float;
+layout(location=0) in vec3 aPos;
+uniform mat4 uVP; uniform vec3 uC; uniform float uR; uniform mat3 uF;
+out vec3 vDir; out vec3 vWorld;
+void main() { vec3 d = uF * aPos; vDir = d; vWorld = uC + uR * d; gl_Position = uVP * vec4(vWorld, 1.0); }`;
+const FS_COMMON = `
+uniform vec3 uEye; uniform vec3 uFront; uniform vec3 uBack; uniform vec3 uLight;
+vec3 shade(vec3 base, vec3 n, vec3 world) {
+  vec3 v = normalize(uEye - world);
+  float wrap = 0.5 + 0.5 * dot(n, uLight);
+  vec3 h = normalize(uLight + v);
+  float spec = pow(max(dot(n, h), 0.0), 48.0) * 0.16;
+  float rim = smoothstep(0.42, 0.0, abs(dot(n, v)));
+  vec3 c = base * (0.60 + 0.46 * wrap) + spec;
+  return mix(c, c * 0.70, rim);
+}`;
+const FS_BALL = `#version 300 es
+precision highp float;
+in vec3 vDir; in vec3 vWorld; out vec4 o;
+uniform int uN; uniform vec3 uDir[${MAXE}]; uniform float uCos[${MAXE}]; uniform vec4 uRing[${MAXE}]; uniform float uBand[${MAXE}];
+uniform vec3 uLoopA; uniform vec3 uLoopB; uniform vec2 uLoop; uniform vec3 uInk;
+${FS_COMMON}
+void main() {
+  vec3 d = normalize(vDir);
+  vec3 base = gl_FrontFacing ? uFront : uBack;
+  for (int i = 0; i < ${MAXE}; i++) {
+    if (i >= uN) break;
+    float c = dot(d, uDir[i]);
+    if (c > uCos[i]) discard;
+    if (uBand[i] > 0.0) {
+      // a band round the end's foot, in the end's colour: from the foot out to uBand radians beyond it
+      float a = acos(clamp(c, -1.0, 1.0)), a0 = acos(clamp(uCos[i], -1.0, 1.0)), w = fwidth(a) * 1.2;
+      float k = smoothstep(a0 + uBand[i] + w, a0 + uBand[i], a) * uRing[i].a;
+      base = mix(base, uRing[i].rgb, k);
+    }
+  }
+  if (uLoop.x > 0.5 && gl_FrontFacing) {
+    // the arc between the two chosen ends, dashed
+    vec3 n = normalize(cross(uLoopA, uLoopB));
+    float off = asin(clamp(dot(d, n), -1.0, 1.0));
+    vec3 p = normalize(d - n * dot(d, n));
+    float along = acos(clamp(dot(p, uLoopA), -1.0, 1.0)), total = acos(clamp(dot(uLoopA, uLoopB), -1.0, 1.0));
+    bool inside = dot(cross(uLoopA, p), n) > 0.0 && along < total;
+    float dist = inside ? abs(off) : min(acos(clamp(dot(d, uLoopA), -1.0, 1.0)), acos(clamp(dot(d, uLoopB), -1.0, 1.0)));
+    float w = fwidth(dist) * 1.2, t = 0.022;
+    float dash = step(0.5, fract(along / 0.11));
+    float line = inside ? smoothstep(t + w, t, abs(off)) * dash : 0.0;
+    if (uLoop.y > 0.0) { float ring = smoothstep(t * 0.8 + w, t * 0.8, abs(dist - uLoop.y)); line = max(line, ring * step(0.5, fract((inside ? along : atan(dot(d, n), dot(d, normalize(cross(n, uLoopA)))) ) / 0.11))); }
+    base = mix(base, uInk, line * 0.9);
+  }
+  vec3 n = gl_FrontFacing ? d : -d;
+  o = vec4(shade(base, n, vWorld), 1.0);
+}`;
+const VS_PATCH = `#version 300 es
+precision highp float;
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in vec4 aCol; layout(location=3) in vec2 aT;
+uniform mat4 uVP;
+out vec3 vN; out vec3 vWorld; out vec4 vCol; out vec2 vT;
+void main() { vN = aNrm; vWorld = aPos; vCol = aCol; vT = aT; gl_Position = uVP * vec4(aPos, 1.0); }`;
+const FS_PATCH = `#version 300 es
+precision highp float;
+in vec3 vN; in vec3 vWorld; in vec4 vCol; in vec2 vT; out vec4 o;
+${FS_COMMON}
+void main() {
+  vec3 n = normalize(vN);
+  if (!gl_FrontFacing) n = -n;
+  vec3 base = gl_FrontFacing ? uFront : uBack;
+  // vT.x: 0 at the tip of a spike or the rim of a neck, 1 at the foot; vT.y: 0 a spike, 1 a neck
+  float w = fwidth(vT.x) * 1.2;
+  if (vT.y < 0.5) base = mix(base, vCol.rgb, smoothstep(0.36 + w, 0.24, vT.x) * vCol.a);
+  else base = mix(base, vCol.rgb, smoothstep(0.17 + w, 0.17, vT.x) * (gl_FrontFacing ? 1.0 : 0.55) * vCol.a);
+  o = vec4(shade(base, n, vWorld), 1.0);
+}`;
+const VS_BEAD = `#version 300 es
+precision highp float;
+layout(location=0) in vec3 aPos;
+uniform mat4 uVP; uniform vec3 uC; uniform float uR;
+out vec3 vDir; out vec3 vWorld;
+void main() { vDir = aPos; vWorld = uC + uR * aPos; gl_Position = uVP * vec4(vWorld, 1.0); }`;
+const FS_BEAD = `#version 300 es
+precision highp float;
+in vec3 vDir; in vec3 vWorld; out vec4 o; uniform vec3 uCol;
+${FS_COMMON}
+void main() { o = vec4(shade(uCol, normalize(vDir), vWorld), 1.0); }`;
+
+function icosphere(level) {
+  const t = (1 + Math.sqrt(5)) / 2;
+  let verts = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]].map((v) => { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; });
+  let faces = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
+  for (let l = 0; l < level; l++) {
+    const mid = new Map(), next = [];
+    const m = (a, b) => { const k = a < b ? a * 1e6 + b : b * 1e6 + a; if (mid.has(k)) return mid.get(k); const p = [verts[a][0] + verts[b][0], verts[a][1] + verts[b][1], verts[a][2] + verts[b][2]], n = Math.hypot(...p); verts.push([p[0] / n, p[1] / n, p[2] / n]); mid.set(k, verts.length - 1); return verts.length - 1; };
+    for (const [a, b, c] of faces) { const ab = m(a, b), bc = m(b, c), ca = m(c, a); next.push([a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]); }
+    faces = next;
+  }
+  return { pos: new Float32Array(verts.flat()), idx: new Uint32Array(faces.flat()) };
+}
+
+const hex3 = (h) => { const n = parseInt(h.slice(1), 16); return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], scale = (a, s) => [a[0] * s, a[1] * s, a[2] * s], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+
+export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = () => {} } = {}) {
+  const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
+  const S = { ok: !!gl, canvas, view: { az: -0.32, el: 0.2, zoom: 1 }, pose: null, deco: null, theme: { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16], hi: [1.0, 0.80, 0.16] } };
+  if (!gl) { S.setPose = S.frame = S.render = S.resetView = () => {}; S.pick = () => null; return S; }
+  const compile = (vs, fs) => {
+    const p = gl.createProgram();
+    for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < n; i++) { const info = gl.getActiveUniform(p, i), name = info.name.replace(/\[0\]$/, ''); u[name] = gl.getUniformLocation(p, info.name); }
+    return { p, u };
+  };
+  let ball, patch, bead;
+  try { ball = compile(VS_BALL, FS_BALL); patch = compile(VS_PATCH, FS_PATCH); bead = compile(VS_BEAD, FS_BEAD); } catch (e) { S.ok = false; S.error = String(e.message || e); S.setPose = S.frame = S.render = S.resetView = () => {}; S.pick = () => null; return S; }
+  const ico = icosphere(5), icoSmall = icosphere(2);
+  const mkMesh = (m) => { const vao = gl.createVertexArray(); gl.bindVertexArray(vao); const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, m.pos, gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0); const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.idx, gl.STATIC_DRAW); gl.bindVertexArray(null); return { vao, n: m.idx.length }; };
+  const ballMesh = mkMesh(ico), beadMesh = mkMesh(icoSmall);
+  // the ends' surfaces: one growing buffer
+  const pvao = gl.createVertexArray(), pvb = gl.createBuffer(), pib = gl.createBuffer();
+  gl.bindVertexArray(pvao); gl.bindBuffer(gl.ARRAY_BUFFER, pvb);
+  const STRIDE = 12 * 4;
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, STRIDE, 0);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, STRIDE, 12);
+  gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, STRIDE, 24);
+  gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 2, gl.FLOAT, false, STRIDE, 40);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pib); gl.bindVertexArray(null);
+  let pverts = new Float32Array(12 * 4096), pidx = new Uint32Array(6 * 4096), pn = 0, pi = 0;
+  const room = (nv, ni) => {
+    if ((pn + nv) * 12 > pverts.length) { const a = new Float32Array(Math.max(pverts.length * 2, (pn + nv) * 12)); a.set(pverts); pverts = a; }
+    if (pi + ni > pidx.length) { const a = new Uint32Array(Math.max(pidx.length * 2, pi + ni)); a.set(pidx); pidx = a; }
+  };
+  const put = (p, n, col, t, kind) => { const o = pn * 12; pverts[o] = p[0]; pverts[o + 1] = p[1]; pverts[o + 2] = p[2]; pverts[o + 3] = n[0]; pverts[o + 4] = n[1]; pverts[o + 5] = n[2]; pverts[o + 6] = col[0]; pverts[o + 7] = col[1]; pverts[o + 8] = col[2]; pverts[o + 9] = col[3]; pverts[o + 10] = t; pverts[o + 11] = kind; return pn++; };
+  /** A surface of revolution about the axis `a` through c: rings[k] = { A (along the axis), B (from it), nA, nB (normal), t }. */
+  function revolve(c, a, rings, col, kind, sectors, flip = false) {
+    const e1 = norm(Math.abs(a[2]) < 0.9 ? cross(a, [0, 0, 1]) : cross(a, [1, 0, 0])), e2 = cross(a, e1);
+    room(rings.length * sectors, (rings.length - 1) * sectors * 6);
+    const base = pn;
+    for (const r of rings) for (let j = 0; j < sectors; j++) {
+      const ph = (2 * Math.PI * j) / sectors, cs = Math.cos(ph), sn = Math.sin(ph), u = [e1[0] * cs + e2[0] * sn, e1[1] * cs + e2[1] * sn, e1[2] * cs + e2[2] * sn];
+      put([c[0] + a[0] * r.A + u[0] * r.B, c[1] + a[1] * r.A + u[1] * r.B, c[2] + a[2] * r.A + u[2] * r.B], [a[0] * r.nA + u[0] * r.nB, a[1] * r.nA + u[1] * r.nB, a[2] * r.nA + u[2] * r.nB], col, r.t, kind);
+    }
+    for (let k = 0; k + 1 < rings.length; k++) for (let j = 0; j < sectors; j++) {
+      const p0 = base + k * sectors + j, p1 = base + k * sectors + ((j + 1) % sectors), q0 = p0 + sectors, q1 = p1 + sectors;
+      if (flip) { pidx[pi++] = p0; pidx[pi++] = p1; pidx[pi++] = q0; pidx[pi++] = p1; pidx[pi++] = q1; pidx[pi++] = q0; }
+      else { pidx[pi++] = p0; pidx[pi++] = q0; pidx[pi++] = p1; pidx[pi++] = p1; pidx[pi++] = q0; pidx[pi++] = q1; }
+    }
+  }
+  const OVER = 0.006;      // the ends' surfaces run this far (radians) onto the ball past the hole's rim, so that no crack shows
+  function spikeRings(R, th0, h) {
+    const rings = [], m = 16;
+    for (let i = 0; i <= m + 1; i++) {
+      const t = i <= m ? i / m : 1 + OVER / th0, tt = Math.min(1, t), th = th0 * t, z = h * Math.pow(1 - tt, 1.5), rad = R + z;
+      const dz = i <= m ? -1.5 * h * Math.sqrt(Math.max(0, 1 - tt)) : 0;
+      const dA = dz * Math.cos(th) - rad * Math.sin(th) * th0, dB = dz * Math.sin(th) + rad * Math.cos(th) * th0, l = Math.hypot(dA, dB) || 1;
+      rings.push({ A: rad * Math.cos(th), B: Math.max(i === 0 ? 1e-4 : 0, rad * Math.sin(th)), nA: dB / l, nB: -dA / l, t: tt });
+    }
+    return rings;
+  }
+  function neckRings(R, e) {
+    // from the ball (a little past the foot's circle) along a smooth profile to the rim
+    const rings = [], thB = e.thB, m = 18;
+    const P0 = [R * Math.cos(thB), R * Math.sin(thB)], P1 = [e.rimH, e.rimR], T0 = [Math.sin(thB), -Math.cos(thB)];
+    const ch = [P1[0] - P0[0], P1[1] - P0[1]], L = Math.hypot(ch[0], ch[1]);
+    let T1 = L > 1e-6 ? [ch[0] / L, ch[1] / L] : T0.slice();
+    T1 = [T1[0] + (1 - T1[0]) * e.blend, T1[1] * (1 - e.blend)];
+    const l1 = Math.hypot(T1[0], T1[1]) || 1; T1 = [T1[0] / l1, T1[1] / l1];
+    rings.push({ A: R * Math.cos(thB + OVER), B: R * Math.sin(thB + OVER), nA: Math.cos(thB + OVER), nB: Math.sin(thB + OVER), t: 1 });
+    for (let i = 0; i <= m; i++) {
+      const t = i / m, h00 = 2 * t * t * t - 3 * t * t + 1, h10 = t * t * t - 2 * t * t + t, h01 = -2 * t * t * t + 3 * t * t, h11 = t * t * t - t * t;
+      const d00 = 6 * t * t - 6 * t, d10 = 3 * t * t - 4 * t + 1, d01 = -6 * t * t + 6 * t, d11 = 3 * t * t - 2 * t;
+      const A = h00 * P0[0] + h10 * T0[0] * L + h01 * P1[0] + h11 * T1[0] * L, B = h00 * P0[1] + h10 * T0[1] * L + h01 * P1[1] + h11 * T1[1] * L;
+      let dA = d00 * P0[0] + d10 * T0[0] * L + d01 * P1[0] + d11 * T1[0] * L, dB = d00 * P0[1] + d10 * T0[1] * L + d01 * P1[1] + d11 * T1[1] * L;
+      if (L < 1e-6) { dA = T0[0]; dB = T0[1]; }
+      const l = Math.hypot(dA, dB) || 1;
+      rings.push({ A, B: Math.max(0, B), nA: -dB / l, nB: dA / l, t: 1 - t });
+    }
+    return rings;
+  }
+
+  // ---- camera
+  let target = [0, 0, 0], radius = 2, goal = { c: [0, 0, 0], r: 2 }, dirty = true, raf = 0;
+  const FOV = 0.5;
+  function matrices() {
+    const w = canvas.width, h = canvas.height, aspect = w / Math.max(1, h), v = S.view;
+    const ce = Math.cos(v.el), eyeDir = [-Math.sin(v.az) * ce, Math.cos(v.az) * ce, Math.sin(v.el)];
+    const fit = Math.max(1, 1 / Math.min(1, aspect)), dist = ((radius * fit) / Math.sin(FOV / 2)) * 1.02 / v.zoom;
+    const eye = add(target, scale(eyeDir, dist)), f = scale(eyeDir, -1), r = norm(cross(f, [0, 0, 1])), u = cross(r, f);
+    const near = Math.max(0.05, dist - radius * 3), farP = dist + radius * 3, ft = 1 / Math.tan(FOV / 2);
+    const V = [r[0], u[0], -f[0], 0, r[1], u[1], -f[1], 0, r[2], u[2], -f[2], 0, -dot(r, eye), -dot(u, eye), dot(f, eye), 1];
+    const P = [ft / aspect, 0, 0, 0, 0, ft, 0, 0, 0, 0, (farP + near) / (near - farP), -1, 0, 0, (2 * farP * near) / (near - farP), 0];
+    const VP = new Float32Array(16);
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { let s = 0; for (let k = 0; k < 4; k++) s += P[k * 4 + j] * V[i * 4 + k]; VP[i * 4 + j] = s; }
+    return { VP, eye, r, u, f, dist };
+  }
+  let cam = null;
+  /** css px of a world point, and its depth along the view; null behind the eye */
+  function project(p) {
+    const m = cam.VP, x = m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], y = m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13], w = m[3] * p[0] + m[7] * p[1] + m[11] * p[2] + m[15];
+    if (w <= 1e-6) return null;
+    const rect = canvas.getBoundingClientRect();
+    return { x: (x / w * 0.5 + 0.5) * rect.width, y: (1 - (y / w * 0.5 + 0.5)) * rect.height, w };
+  }
+  S.project = project;
+
+  function resize() {
+    const rect = canvas.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.max(2, Math.round(rect.width * dpr)), h = Math.max(2, Math.round(rect.height * dpr));
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  }
+  const labels = new Map();
+  function placeLabels() {
+    if (!labelLayer || !S.pose) return;
+    const want = new Set(), deco = S.deco || {};
+    const show = (key, text, p, cls, color, away) => {
+      const q = project(p);
+      if (!q) return;
+      want.add(key);
+      let el = labels.get(key);
+      if (!el) { el = document.createElement('span'); el.className = 'fig-label'; labelLayer.appendChild(el); labels.set(key, el); }
+      if (el.textContent !== text) el.textContent = text;
+      el.className = 'fig-label ' + cls;
+      el.style.color = color || '';
+      el.style.transform = `translate(${q.x.toFixed(1)}px, ${q.y.toFixed(1)}px) translate(-50%, -50%)`;
+      el.style.opacity = away ? '0.28' : '1';
+    };
+    for (const p of S.pose.pieces) for (const e of p.ends) {
+      const facing = dot(e.dir, norm([cam.eye[0] - p.c[0], cam.eye[1] - p.c[1], cam.eye[2] - p.c[2]]));
+      if (e.kind === 'spike') {
+        const c = deco.color ? deco.color(e.f) : [0, 0, 0];
+        show(e.key, deco.name ? deco.name(e.f) : '', add(e.tip, scale(e.dir, 0.2 * radius * 0.16 + 0.13)), deco.selected && deco.selected.has(e.key) ? 'is-on' : '', `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`, facing < -0.25);
+      } else if (deco.cutNo && e.open > 0.6 && S.pose.byId && p.id === (deco.cutSide ? deco.cutSide(e.c) : p.id)) {
+        show(e.key, deco.cutNo(e.c), add(e.rimC, scale(e.dir, 0.085)), 'is-cut' + (deco.selected && deco.selected.has(e.key) ? ' is-on' : ''), '', false);
+      }
+    }
+    for (const [k, el] of labels) if (!want.has(k)) { el.remove(); labels.delete(k); }
+  }
+
+  function draw() {
+    raf = 0; dirty = false;
+    resize();
+    // ease the frame
+    const k = 0.18;
+    let moving = false;
+    for (let i = 0; i < 3; i++) { const d = goal.c[i] - target[i]; if (Math.abs(d) > 1e-4) { target[i] += d * k; moving = true; } else target[i] = goal.c[i]; }
+    { const d = goal.r - radius; if (Math.abs(d) > 1e-4) { radius += d * k; moving = true; } else radius = goal.r; }
+    cam = matrices();
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
+    if (!S.pose) return;
+    const deco = S.deco || {}, th = S.theme, light = norm(add(add(scale(cam.f, -1), scale(cam.u, 0.75)), scale(cam.r, -0.5)));
+    const common = (pr) => { gl.uniformMatrix4fv(pr.u.uVP, false, cam.VP); gl.uniform3fv(pr.u.uEye, cam.eye); gl.uniform3fv(pr.u.uFront, th.front); gl.uniform3fv(pr.u.uBack, th.back); gl.uniform3fv(pr.u.uLight, light); };
+    // the balls
+    gl.useProgram(ball.p); common(ball); gl.uniform3fv(ball.u.uInk, th.ink);
+    gl.bindVertexArray(ballMesh.vao);
+    pn = 0; pi = 0;
+    const beads = [];
+    for (const p of S.pose.pieces) {
+      const n = Math.min(MAXE, p.ends.length), dirs = new Float32Array(3 * MAXE), coss = new Float32Array(MAXE), rings = new Float32Array(4 * MAXE), bands = new Float32Array(MAXE);
+      p.ends.slice(0, n).forEach((e, i) => {
+        dirs.set(e.dir, 3 * i);
+        const sel = deco.selected && deco.selected.has(e.key);
+        if (e.kind === 'spike') {
+          coss[i] = Math.cos(e.th0);
+          // the tip in the cone point's own colour; when chosen, a bright band round the foot
+          const c = deco.color ? deco.color(e.f) : th.ink;
+          rings.set([th.hi[0], th.hi[1], th.hi[2], 1], 4 * i); bands[i] = sel ? 0.1 : 0;
+          revolve(p.c, e.dir, spikeRings(p.R, e.th0, e.h), [c[0], c[1], c[2], 1], 0, 40);
+        } else {
+          coss[i] = Math.cos(e.thB);
+          const c = sel ? th.hi : th.ink;
+          rings.set([c[0], c[1], c[2], sel ? 1 : 0], 4 * i); bands[i] = sel ? 0.06 : 0;
+          revolve(p.c, e.dir, neckRings(p.R, e), [c[0], c[1], c[2], Math.min(1, e.blend * 1.4)], 1, 48, true);
+          if (e.open > 0.05) beads.push({ c: e.mark, r: 0.036 * e.open, col: sel ? th.hi : th.ink });
+        }
+      });
+      gl.uniform3fv(ball.u.uC, p.c); gl.uniform1f(ball.u.uR, p.R);
+      gl.uniformMatrix3fv(ball.u.uF, false, [1, 0, 0, 0, 1, 0, 0, 0, 1]);
+      gl.uniform1i(ball.u.uN, n); gl.uniform3fv(ball.u.uDir, dirs); gl.uniform1fv(ball.u.uCos, coss); gl.uniform4fv(ball.u.uRing, rings); gl.uniform1fv(ball.u.uBand, bands);
+      const lp = deco.loop && deco.loop.piece === p.id ? deco.loop : null;
+      gl.uniform2f(ball.u.uLoop, lp ? 1 : 0, lp && lp.ring ? lp.ring : 0);
+      if (lp) { gl.uniform3fv(ball.u.uLoopA, lp.a); gl.uniform3fv(ball.u.uLoopB, lp.b); }
+      gl.drawElements(gl.TRIANGLES, ballMesh.n, gl.UNSIGNED_INT, 0);
+    }
+    // the ends
+    gl.useProgram(patch.p); common(patch);
+    gl.bindVertexArray(pvao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, pvb); gl.bufferData(gl.ARRAY_BUFFER, pverts.subarray(0, pn * 12), gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, pidx.subarray(0, pi), gl.DYNAMIC_DRAW);
+    gl.drawElements(gl.TRIANGLES, pi, gl.UNSIGNED_INT, 0);
+    // a bead on each rim, on the piece's front: across a cut the two beads stand apart by the twist
+    gl.useProgram(bead.p); common(bead); gl.bindVertexArray(beadMesh.vao);
+    for (const b of beads) { gl.uniform3fv(bead.u.uC, b.c); gl.uniform1f(bead.u.uR, b.r); gl.uniform3fv(bead.u.uCol, b.col); gl.drawElements(gl.TRIANGLES, beadMesh.n, gl.UNSIGNED_INT, 0); }
+    gl.bindVertexArray(null);
+    placeLabels();
+    onChange();
+    if (moving) request();
+  }
+  function request() { dirty = true; if (!raf) raf = requestAnimationFrame(draw); }
+  S.render = () => { if (raf) { cancelAnimationFrame(raf); raf = 0; } draw(); };
+  S.request = request;
+  S.setPose = (pose, deco) => { S.pose = pose; if (deco) S.deco = deco; request(); };
+  S.setTheme = (t) => { Object.assign(S.theme, t); request(); };
+  S.frame = (c, r, immediate = false) => { goal = { c: c.slice(), r }; if (immediate) { target = c.slice(); radius = r; } request(); };
+  S.resetView = () => { S.view = { az: -0.32, el: 0.2, zoom: 1 }; request(); };
+
+  // ---- picking: the end under a tap
+  S.pick = (x, y) => {
+    if (!S.pose || !cam) return null;
+    let best = null;
+    const rect = canvas.getBoundingClientRect();
+    // the ray through the pixel, to test what a ball hides
+    const nx = (x / rect.width) * 2 - 1, ny = 1 - (y / rect.height) * 2, tanH = Math.tan(FOV / 2), aspect = rect.width / Math.max(1, rect.height);
+    const dir = norm(add(add(cam.f, scale(cam.r, nx * tanH * aspect)), scale(cam.u, ny * tanH)));
+    const hidden = (p, self) => {
+      const tp = dot([p[0] - cam.eye[0], p[1] - cam.eye[1], p[2] - cam.eye[2]], dir);
+      for (const q of S.pose.pieces) {
+        if (q.id === self) continue;
+        const oc = [cam.eye[0] - q.c[0], cam.eye[1] - q.c[1], cam.eye[2] - q.c[2]], b = dot(oc, dir), c2 = dot(oc, oc) - q.R * q.R, disc = b * b - c2;
+        if (disc > 0 && -b - Math.sqrt(disc) < tp - 0.05 && -b - Math.sqrt(disc) > 0) return true;
+      }
+      return false;
+    };
+    const seg = (a, b) => { const vx = b.x - a.x, vy = b.y - a.y, l2 = vx * vx + vy * vy || 1, t = Math.max(0, Math.min(1, ((x - a.x) * vx + (y - a.y) * vy) / l2)); return Math.hypot(x - a.x - t * vx, y - a.y - t * vy); };
+    for (const p of S.pose.pieces) for (const e of p.ends) {
+      let d, depth, at;
+      if (e.kind === 'spike') {
+        const a = project(add(p.c, scale(e.dir, p.R * 0.96))), b = project(e.tip);
+        if (!a || !b) continue;
+        d = seg(a, b) - 14; depth = b.w; at = e.tip;
+      } else {
+        const a = project(e.rimC), b = project(add(e.rimC, scale(cam.r, e.rimR)));
+        if (!a || !b) continue;
+        d = Math.hypot(x - a.x, y - a.y) - Math.max(12, Math.hypot(b.x - a.x, b.y - a.y) + 6); depth = a.w; at = e.rimC;
+      }
+      if (d > 0) continue;
+      if (hidden(at, p.id)) continue;
+      // an end pointing away, on the far side of its own ball, is not what was tapped
+      if (dot(e.dir, norm([cam.eye[0] - p.c[0], cam.eye[1] - p.c[1], cam.eye[2] - p.c[2]])) < -0.35) continue;
+      if (!best || depth < best.depth) best = { key: e.key, depth, end: e };
+    }
+    return best ? best.end : null;
+  };
+
+  // ---- turning: drag, two fingers on a trackpad, pinch
+  const pts = new Map();
+  let moved = 0, pinch0 = 0, downAt = null;
+  canvas.addEventListener('pointerdown', (ev) => { canvas.setPointerCapture(ev.pointerId); pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY }); if (pts.size === 1) { moved = 0; downAt = { x: ev.clientX, y: ev.clientY, t: performance.now() }; } if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y) / S.view.zoom; } });
+  canvas.addEventListener('pointermove', (ev) => {
+    const p = pts.get(ev.pointerId);
+    if (!p) return;
+    const dx = ev.clientX - p.x, dy = ev.clientY - p.y;
+    p.x = ev.clientX; p.y = ev.clientY;
+    if (pts.size === 1) { moved += Math.abs(dx) + Math.abs(dy); if (moved > 5) { S.view.az -= dx * 0.008; S.view.el = Math.max(-1.45, Math.min(1.45, S.view.el + dy * 0.008)); request(); } }
+    else if (pts.size === 2) { const [a, b] = [...pts.values()]; S.view.zoom = Math.max(0.45, Math.min(3.5, Math.hypot(a.x - b.x, a.y - b.y) / pinch0)); moved = 99; request(); }
+  });
+  const up = (ev) => {
+    const had = pts.has(ev.pointerId);
+    pts.delete(ev.pointerId);
+    if (had && pts.size === 0 && moved <= 5 && downAt && ev.type === 'pointerup') { const rect = canvas.getBoundingClientRect(); onTap(S.pick(ev.clientX - rect.left, ev.clientY - rect.top)); }
+  };
+  canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+  canvas.addEventListener('wheel', (ev) => {
+    ev.preventDefault();
+    if (ev.ctrlKey) S.view.zoom = Math.max(0.45, Math.min(3.5, S.view.zoom * Math.exp(-ev.deltaY * 0.012)));
+    else { const k = ev.deltaMode === 1 ? 0.06 : 0.0045; S.view.az += ev.deltaX * k; S.view.el = Math.max(-1.45, Math.min(1.45, S.view.el - ev.deltaY * k)); }
+    request();
+  }, { passive: false });
+  canvas.addEventListener('keydown', (ev) => {
+    const step = 0.09;
+    if (ev.key === 'ArrowLeft') S.view.az += step; else if (ev.key === 'ArrowRight') S.view.az -= step; else if (ev.key === 'ArrowUp') S.view.el = Math.min(1.45, S.view.el + step); else if (ev.key === 'ArrowDown') S.view.el = Math.max(-1.45, S.view.el - step);
+    else if (ev.key === '+' || ev.key === '=') S.view.zoom = Math.min(3.5, S.view.zoom * 1.12); else if (ev.key === '-') S.view.zoom = Math.max(0.45, S.view.zoom / 1.12); else if (ev.key === '0' || ev.key === 'Home') S.view = { az: -0.32, el: 0.2, zoom: 1 }; else return;
+    ev.preventDefault(); request();
+  });
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => request()).observe(canvas);
+  S.hex3 = hex3;
+  return S;
+}
+export { hex3 };

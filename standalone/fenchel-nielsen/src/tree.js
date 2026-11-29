@@ -23,7 +23,7 @@ import { hexagon, glue, exists } from './pants.js';
 
 export const TW_HALF = 0.5;
 const FLIP_X = [-1, 0, 0, 0, 1, 0, 0, 0, 1], FLIP_Y = [1, 0, 0, 0, -1, 0, 0, 0, 1];
-export const LEN_MIN = 0.35, LEN_MAX = 7.5;
+export const LEN_MIN = 0.6, LEN_MAX = 7;
 export const wrapTw = (t) => { let r = t - Math.round(t); if (r <= -0.5 + 1e-12) r += 1; return Math.abs(r) < 1e-13 ? 0 : r; };
 
 export const isHyperbolic = (orders) => orders.length >= 3 && orders.reduce((s, p) => s + 1 - 1 / p, 0) > 2 + 1e-12;

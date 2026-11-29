@@ -1,0 +1,209 @@
+// disc.js — the pattern pane: the chainmail in the Poincare disc (or, for 2222, in the plane), on a 2D canvas.
+//
+//   const D = createDisc(canvas, { onTap(point), onPan(from, to), onPanEnd(), onReset() });
+//   D.draw({ kind, scene, collar, colors, sel: { cones: Set(f), cuts: Set(c) }, preview, names, ink, dark, belts })
+//   D.radius()   the distance from the centre out to which a scene is wanted
+//   D.toPoint(x, y)  the picture's point under a css pixel (null outside the disc)
+//
+// The disc: a point p of the hyperboloid is drawn at its Poincare point; the plane (2222): model units scaled.
+// Collars are drawn tier by tier (the last cone point lowest), each a dark-edged ribbon as wide as the pattern is
+// large there; the belts of the cuts lie on top.
+
+import { apply, mcross, unitPt, fromDisc } from './hyp.js';
+
+const TAU = 2 * Math.PI;
+const mixHex = (a, b, t) => { const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16), ch = (s) => Math.round(((pa >> s) & 255) * (1 - t) + ((pb >> s) & 255) * t); return `rgb(${ch(16)},${ch(8)},${ch(0)})`; };
+
+export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEnd = () => {}, onReset = () => {} } = {}) {
+  const ctx = canvas.getContext('2d');
+  const D = { canvas, kind: 'H', scaleE: 1 };
+  let W = 2, H = 2, dpr = 1, cx = 1, cy = 1, Rpx = 1;
+  function resize() {
+    const r = canvas.getBoundingClientRect();
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = Math.max(2, Math.round(r.width * dpr)), h = Math.max(2, Math.round(r.height * dpr));
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    W = r.width; H = r.height; cx = W / 2; cy = H / 2; Rpx = Math.max(10, Math.min(W, H) / 2 - 6);
+    D.scaleE = Rpx / 2.35;
+  }
+  D.resize = resize;
+  /** How far out a scene is needed: to where a collar is about a pixel and a half across (the disc), or to the canvas's corners (the plane). */
+  D.radius = () => { resize(); return D.kind === 'H' ? Math.min(6.6, 2 * Math.atanh(Math.max(0.5, 1 - 3.2 / Rpx))) : Math.hypot(W, H) / (2 * D.scaleE) + 0.5; };
+  D.toPoint = (x, y) => {
+    const u = (x - cx) / (D.kind === 'H' ? Rpx : D.scaleE), v = -(y - cy) / (D.kind === 'H' ? Rpx : D.scaleE);
+    if (D.kind === 'H') { if (u * u + v * v >= 0.9985) return null; return { z: [u, v], p: fromDisc(u, v) }; }
+    return { z: [u, v], p: [u, v, 1] };
+  };
+  /** css pixels per unit of length at a point (the disc shrinks towards its rim). */
+  const scaleAt = (p) => (D.kind === 'H' ? Rpx / (1 + p[2]) : D.scaleE);
+  const X = (p) => (D.kind === 'H' ? cx + (Rpx * p[0]) / (1 + p[2]) : cx + D.scaleE * p[0]);
+  const Y = (p) => (D.kind === 'H' ? cy - (Rpx * p[1]) / (1 + p[2]) : cy - D.scaleE * p[1]);
+
+  D.draw = (o) => {
+    D.kind = o.kind;
+    resize();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    const dark = !!o.dark, ground = dark ? '#172220' : '#f3faf8', ink = o.ink || (dark ? '#e8e8ee' : '#22222a'), edge = dark ? '#0c1211' : '#1d1d24';
+    ctx.save();
+    ctx.beginPath();
+    if (o.kind === 'H') ctx.arc(cx, cy, Rpx, 0, TAU); else ctx.rect(0, 0, W, H);
+    ctx.fillStyle = ground; ctx.fill();
+    ctx.clip();
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    const sc = o.scene, n = o.collar.length, selC = (o.sel && o.sel.cones) || new Set(), selK = (o.sel && o.sel.cuts) || new Set();
+    // ---- collars, tier by tier; within a tier by width (a few buckets), so that a tier is a handful of strokes
+    const byF = Array.from({ length: n }, () => []);
+    for (const c of sc.cones) byF[c.f].push(c);
+    const RIB = o.ribbon || 0.075;
+    for (let f = n - 1; f >= 0; f--) {
+      const poly = o.collar[f];
+      if (!poly || poly.length < 3) continue;
+      const buckets = new Map(), m = poly.length;
+      for (const c of byF[f]) {
+        const k = scaleAt(c.p), w = Math.max(0.5, Math.min(11, RIB * 2 * k));
+        if (k * 0.9 < 1.1) continue;                                        // too small to see
+        const step = k < 7 ? 4 : k < 18 ? 2 : 1, b = Math.round(Math.log2(w) * 5);
+        let path = buckets.get(b);
+        if (!path) { path = { w: Math.pow(2, b / 5), d: new Path2D() }; buckets.set(b, path); }
+        const T = c.T;
+        for (let j = 0; j < m; j += step) {
+          const q = poly[j], x = T[0] * q[0] + T[1] * q[1] + T[2] * q[2], y = T[3] * q[0] + T[4] * q[1] + T[5] * q[2], z = T[6] * q[0] + T[7] * q[1] + T[8] * q[2];
+          const px = o.kind === 'H' ? cx + (Rpx * x) / (1 + z) : cx + D.scaleE * x, py = o.kind === 'H' ? cy - (Rpx * y) / (1 + z) : cy - D.scaleE * y;
+          if (j === 0) path.d.moveTo(px, py); else path.d.lineTo(px, py);
+        }
+        path.d.closePath();
+      }
+      const on = selC.has(f), col = o.colors[f];
+      if (on) { ctx.strokeStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)'; for (const p of buckets.values()) { ctx.lineWidth = p.w + Math.max(4, p.w * 0.9); ctx.stroke(p.d); } }
+      ctx.strokeStyle = mixHex(col, edge, 0.62);
+      for (const p of buckets.values()) { ctx.lineWidth = p.w + Math.max(1.1, p.w * 0.34); ctx.stroke(p.d); }
+      ctx.strokeStyle = col;
+      for (const p of buckets.values()) { ctx.lineWidth = p.w; ctx.stroke(p.d); }
+    }
+    // ---- the cone points themselves
+    // (a cut is shown by the cone points it parts, not by a line: those on its carved side are drawn large, in their colour)
+    const big = o.mark || null;
+    for (const c of sc.cones) {
+      const k = scaleAt(c.p), r = Math.max(0.7, Math.min(4.2, 0.045 * k));
+      if (big && big.has(c.f)) {
+        const R2 = Math.max(1.6, Math.min(8.5, 0.1 * k));
+        ctx.beginPath(); ctx.arc(X(c.p), Y(c.p), R2, 0, TAU); ctx.fillStyle = o.colors[c.f]; ctx.fill();
+        ctx.lineWidth = Math.max(0.6, R2 * 0.22); ctx.strokeStyle = ink; ctx.stroke();
+        continue;
+      }
+      if (r < 0.9) continue;
+      ctx.beginPath(); ctx.arc(X(c.p), Y(c.p), big ? r * 0.8 : r, 0, TAU); ctx.fillStyle = ink; ctx.fill();
+    }
+    // ---- belts: every cut that has been made, along its geodesic
+    if (o.belts) {
+      const BELT = 0.022;
+      const band = (l, half) => {
+        const path = new Path2D();
+        if (o.kind === 'H') {
+          // the two curves at the distance `half` from the line with normal n: p(t) cosh(half) +- n sinh(half)
+          const n = l.n, p0 = unitPt([n[2] * n[0], n[2] * n[1], 1 + n[2] * n[2]]), v = mcross(n, p0), zmax = 2 / Math.max(1e-3, 3 / Rpx) , tmax = Math.acosh(Math.max(1.0001, zmax / p0[2]));
+          if (!(tmax > 0)) return null;
+          const N = Math.max(8, Math.min(60, Math.round(tmax * 14))), ch = Math.cosh(half), sh = Math.sinh(half), pts = [];
+          for (let s = -1; s <= 1; s += 2) for (let i = 0; i <= N; i++) {
+            const t = (s < 0 ? -1 + (2 * i) / N : 1 - (2 * i) / N) * tmax, a = Math.cosh(t), b = Math.sinh(t);
+            const p = [(p0[0] * a + v[0] * b) * ch - s * n[0] * sh, (p0[1] * a + v[1] * b) * ch - s * n[1] * sh, (p0[2] * a + v[2] * b) * ch - s * n[2] * sh];
+            pts.push([X(p), Y(p)]);
+          }
+          pts.forEach((q, i) => (i ? path.lineTo(q[0], q[1]) : path.moveTo(q[0], q[1])));
+        } else {
+          const big = Math.hypot(W, H) / D.scaleE, nx = -l.t[1], ny = l.t[0];
+          const P = (a, b) => [cx + D.scaleE * (l.p[0] + l.t[0] * a + nx * b), cy - D.scaleE * (l.p[1] + l.t[1] * a + ny * b)];
+          [P(-big, half), P(big, half), P(big, -half), P(-big, -half)].forEach((q, i) => (i ? path.lineTo(q[0], q[1]) : path.moveTo(q[0], q[1])));
+        }
+        path.closePath();
+        return path;
+      };
+      for (const l of sc.lines) {
+        const on = selK.has(l.c);
+        if (on) { const h = band(l, BELT * 3.2); if (h) { ctx.fillStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)'; ctx.fill(h); } }
+        const b = band(l, BELT);
+        if (!b) continue;
+        ctx.fillStyle = dark ? 'rgba(236,236,240,0.78)' : 'rgba(34,34,42,0.72)'; ctx.fill(b);
+      }
+    }
+    // ---- what Cut would do: the arc between the two chosen, and the cut round them
+    if (o.preview && o.preview.a) {
+      const pv = o.preview;
+      ctx.setLineDash([5, 4]); ctx.lineWidth = 1.8; ctx.strokeStyle = pv.ok ? ink : (dark ? '#f08a4b' : '#c2500a');
+      ctx.beginPath();
+      if (o.kind === 'H') {
+        // the geodesic from a to b
+        const a = pv.a, b = pv.b, c = -(a[0] * b[0] + a[1] * b[1] - a[2] * b[2]), d = Math.acosh(Math.max(1, c)), sh = Math.sinh(d) || 1;
+        for (let i = 0; i <= 24; i++) { const t = (i / 24) * d, ka = Math.sinh(d - t) / sh, kb = Math.sinh(t) / sh, p = [a[0] * ka + b[0] * kb, a[1] * ka + b[1] * kb, a[2] * ka + b[2] * kb]; if (i) ctx.lineTo(X(p), Y(p)); else ctx.moveTo(X(p), Y(p)); }
+      } else { ctx.moveTo(X(pv.a), Y(pv.a)); ctx.lineTo(X(pv.b), Y(pv.b)); }
+      ctx.stroke();
+      const line = o.kind === 'H' ? (pv.line ? { n: pv.line } : null) : (pv.p ? { p: pv.p, t: pv.t } : null);
+      if (line) {
+        ctx.setLineDash([7, 5]); ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        if (o.kind === 'H') {
+          const n = line.n, p0 = unitPt([n[2] * n[0], n[2] * n[1], 1 + n[2] * n[2]]), v = mcross(n, p0), tmax = Math.acosh(Math.max(1.0001, (Rpx / 1.5) / p0[2]));
+          for (let i = 0; i <= 48; i++) { const t = (-1 + (2 * i) / 48) * tmax, p = [p0[0] * Math.cosh(t) + v[0] * Math.sinh(t), p0[1] * Math.cosh(t) + v[1] * Math.sinh(t), p0[2] * Math.cosh(t) + v[2] * Math.sinh(t)]; if (i) ctx.lineTo(X(p), Y(p)); else ctx.moveTo(X(p), Y(p)); }
+        } else { const big = Math.hypot(W, H) / D.scaleE; ctx.moveTo(cx + D.scaleE * (line.p[0] - line.t[0] * big), cy - D.scaleE * (line.p[1] - line.t[1] * big)); ctx.lineTo(cx + D.scaleE * (line.p[0] + line.t[0] * big), cy - D.scaleE * (line.p[1] + line.t[1] * big)); }
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+    }
+    // ---- names, where there is room for them
+    if (o.names) {
+      ctx.font = '600 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      // one name per cone point: on its copy nearest the centre (if that copy is large enough to carry one)
+      const nearest = new Array(n).fill(null);
+      for (const c of sc.cones) { const d = o.kind === 'H' ? c.p[2] : Math.hypot(c.p[0], c.p[1]); if (!nearest[c.f] || d < nearest[c.f].d) nearest[c.f] = { c, d }; }
+      for (const nc of nearest) {
+        if (!nc) continue;
+        const c = nc.c, k = scaleAt(c.p);
+        if (k < (o.kind === 'H' ? 0.07 * Rpx : 1)) continue;
+        const x = X(c.p), y = Y(c.p) - 13, t = o.names[c.f], w = ctx.measureText(t).width + 8;
+        ctx.fillStyle = dark ? 'rgba(23,34,32,0.86)' : 'rgba(255,255,255,0.88)';
+        ctx.beginPath(); ctx.roundRect(x - w / 2, y - 9, w, 18, 5); ctx.fill();
+        ctx.fillStyle = selC.has(c.f) ? ink : o.colors[c.f]; ctx.fillText(t, x, y + 0.5);
+      }
+    }
+    ctx.restore();
+    if (o.kind === 'H') { ctx.beginPath(); ctx.arc(cx, cy, Rpx, 0, TAU); ctx.lineWidth = 1.2; ctx.strokeStyle = dark ? '#5d6b68' : '#7d8a87'; ctx.stroke(); }
+  };
+
+  // ---- taps and pans
+  const pts = new Map();
+  let moved = 0, last = null;
+  canvas.addEventListener('pointerdown', (ev) => { canvas.setPointerCapture(ev.pointerId); pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY }); if (pts.size === 1) { moved = 0; const r = canvas.getBoundingClientRect(); last = D.toPoint(ev.clientX - r.left, ev.clientY - r.top); } });
+  canvas.addEventListener('pointermove', (ev) => {
+    const p = pts.get(ev.pointerId);
+    if (!p) return;
+    moved += Math.abs(ev.clientX - p.x) + Math.abs(ev.clientY - p.y);
+    p.x = ev.clientX; p.y = ev.clientY;
+    if (moved <= 5 || pts.size !== 1) return;
+    const r = canvas.getBoundingClientRect(), now = D.toPoint(ev.clientX - r.left, ev.clientY - r.top);
+    if (last && now) onPan(last.z, now.z);
+    last = now;
+  });
+  const up = (ev) => {
+    const had = pts.has(ev.pointerId);
+    pts.delete(ev.pointerId);
+    if (!had || pts.size) return;
+    if (moved <= 5 && ev.type === 'pointerup') { const r = canvas.getBoundingClientRect(), at = D.toPoint(ev.clientX - r.left, ev.clientY - r.top); if (at) onTap(at.p, 1 / scaleAt(at.p)); }
+    else onPanEnd();
+  };
+  canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+  let wheelEnd = 0;
+  canvas.addEventListener('wheel', (ev) => {
+    const r = canvas.getBoundingClientRect(), at = D.toPoint(ev.clientX - r.left, ev.clientY - r.top);
+    if (!at || ev.ctrlKey) return;
+    ev.preventDefault();
+    const k = (ev.deltaMode === 1 ? 16 : 1) / (D.kind === 'H' ? Rpx : D.scaleE), dx = -ev.deltaX * k, dy = ev.deltaY * k, len = Math.hypot(dx, dy);
+    if (len < 1e-6) return;
+    const cap = D.kind === 'H' ? Math.min(0.6, len) / len : 1;
+    onPan([0, 0], [dx * cap * (D.kind === 'H' ? 0.5 : 1), dy * cap * (D.kind === 'H' ? 0.5 : 1)]);
+    clearTimeout(wheelEnd); wheelEnd = setTimeout(onPanEnd, 140);
+  }, { passive: false });
+  canvas.addEventListener('dblclick', () => onReset());
+  D.apply = apply;
+  return D;
+}

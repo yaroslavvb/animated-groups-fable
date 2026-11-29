@@ -1,0 +1,99 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, encode, decode, pan, settle, canCutM } from '../src/model.js';
+import { collars, scene, pick } from '../src/pattern.js';
+import { areaOf } from '../src/tree.js';
+import { apply, inv, toOrigin, dist, fromDisc, mdot } from '../src/hyp.js';
+import { cutFlat, defaultFlat, sceneFlat, modelOf } from '../src/flat.js';
+
+test('signatures', () => {
+  assert.deepEqual(parseSignature('3333').orders, [3, 3, 3, 3]);
+  assert.deepEqual(parseSignature('2 2 2 2').orders, [2, 2, 2, 2]);
+  assert.ok(parseSignature('o33').error);
+  assert.ok(parseSignature('222').error);
+  assert.ok(parseSignature('2223').orders);
+  assert.ok(parseSignature('237').orders);
+  assert.ok(parseSignature('236').error);
+  assert.ok(parseSignature('222222222').error);
+});
+
+test('the collars are the Voronoi cells, pushed out: with no overlap their areas add up to the surface', () => {
+  for (const orders of [[3, 3, 3, 3], [2, 2, 2, 3], [2, 3, 4, 5], [2, 2, 2, 2, 2, 2], [2, 3, 7]]) {
+    const m = makeModel(orders), cs = collars(m, 1);
+    // collars(…, 1) are the cells themselves, but rounded off; so compare with a generous margin, from below
+    let sum = 0;
+    cs.forEach((poly, f) => {
+      const h = m.geo.home[f], P = m.geo.hex[h.y].end[h.i].P, B = toOrigin(P);
+      // area of a polygon round the origin in the hyperbolic plane: integrate (cosh r - 1) d(theta) over its rim
+      let area = 0;
+      const pts = poly.map((p) => apply(B, p));
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i], b = pts[(i + 1) % pts.length];
+        let dth = Math.atan2(b[1], b[0]) - Math.atan2(a[1], a[0]);
+        while (dth > Math.PI) dth -= 2 * Math.PI; while (dth < -Math.PI) dth += 2 * Math.PI;
+        area += (0.5 * (a[2] + b[2]) - 1) * dth;
+      }
+      sum += Math.abs(area) / orders[f];
+    });
+    const A = areaOf(orders);
+    assert.ok(sum < A * 1.02 && sum > A * 0.7, `${orders.join('')}: collars cover ${sum.toFixed(3)} of ${A.toFixed(3)}`);
+  }
+});
+
+test('a collar is the same round every copy: carried there, it is centred on the copy', () => {
+  const m = makeModel([2, 3, 4, 5]), cs = collars(m), sc = scene(m, 4);
+  assert.ok(sc.cones.length > 30);
+  for (const c of sc.cones.slice(0, 40)) {
+    const poly = cs[c.f].map((p) => apply(c.T, p));
+    const ds = poly.map((p) => dist(p, c.p));
+    assert.ok(Math.max(...ds) < 3 && Math.min(...ds) > 0.05);
+    // its mirror images under the turn about the copy: the polygon is invariant, so distances repeat with period n / order
+    const n = poly.length, k = m.st.orders[c.f];
+    if (n % k === 0) for (let i = 0; i < n; i++) assert.ok(Math.abs(ds[i] - ds[(i + n / k) % n]) < 0.08, 'the collar has the cone point\'s symmetry');
+  }
+});
+
+test('cut, slide, join; the address brings the same shape back', () => {
+  const m = makeModel([2, 2, 2, 2, 2, 2]);
+  assert.equal(piecesOf(m).length, 1);
+  assert.equal(preview(m, { f: 0 }, { f: 1 }).ok, true);
+  const r = doCut(m, { f: 0 }, { f: 1 });
+  assert.equal(cutsOf(m).length, 1);
+  assert.deepEqual(cutsOf(m)[0].parts[0].length + cutsOf(m)[0].parts[1].length, 6);
+  const r2 = doCut(m, { c: r.id }, { f: 2 });
+  assert.equal(cutsOf(m).length, 2);
+  setTw(m, r2.id, 0.2); setLen(m, r.id, 2.2);
+  const back = decode(encode(m));
+  assert.deepEqual(cutsOf(back).map((c) => [Math.round(c.len * 1e4), Math.round(c.tw * 1e4), c.parts.map((p) => p.join(''))]), cutsOf(m).map((c) => [Math.round(c.len * 1e4), Math.round(c.tw * 1e4), c.parts.map((p) => p.join(''))]));
+  doJoin(m, r.id);
+  assert.equal(cutsOf(m).length, 1);
+  assert.equal(canCutM(m, { f: 0 }, { f: 5 }).ok, false, 'not in one piece');
+  // a pan and a settle leave the scene a scene
+  pan(m, [0, 0], [0.3, 0.1]); settle(m);
+  const sc = scene(m, 4.5);
+  assert.ok(sc.cones.length > 50 && sc.lines.length > 3);
+  const hit = pick(m, sc, sc.cones[0].p, 0.2, 0.1);
+  assert.deepEqual(hit, { f: sc.cones[0].f });
+});
+
+test('2222: the flat pillow is cut round any pair without moving, and the address brings it back', () => {
+  const m = makeModel([2, 2, 2, 2]);
+  assert.equal(m.kind, 'E');
+  const before = sceneFlat(m.st, 4).cones;
+  for (const [a, b] of [[0, 1], [2, 3], [0, 2], [1, 3], [0, 3], [1, 2]]) {
+    const r = cutFlat(m.st, { f: a }, { f: b }), after = sceneFlat(r.st, 4).cones;
+    for (const p of before) { if (Math.hypot(p.p[0], p.p[1]) > 3) continue; assert.ok(after.some((q) => q.f === p.f && Math.hypot(q.p[0] - p.p[0], q.p[1] - p.p[1]) < 1e-9), `pair ${a}${b}: cone point ${p.f} moved`); }
+    assert.ok(Math.abs(r.st.len * (2 / r.st.len) - 2) < 1e-12);
+    assert.equal(r.fresh, !((a === 0 && b === 1) || (a === 2 && b === 3)));
+    const mm = { kind: 'E', st: r.st };
+    const back = decode(encode(mm));
+    assert.ok(Math.abs(back.st.len - r.st.len) < 1e-4 && Math.abs(back.st.tw - r.st.tw) < 1e-4);
+    assert.equal(collars(mm).length, 4);
+  }
+  const r = doCut(m, { f: 0 }, { f: 2 });
+  assert.equal(cutsOf(m).length, 1);
+  assert.ok(Math.abs(cutsOf(m)[0].len - 2 * Math.SQRT2) < 1e-9);
+  assert.equal(piecesOf(m).length, 2);
+  assert.equal(scene(m, 4).lines.length > 2, true);
+  void r; void modelOf; void inv; void fromDisc; void mdot;
+});

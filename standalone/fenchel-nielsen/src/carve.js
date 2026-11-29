@@ -456,4 +456,4 @@ function snapView(st, geo, out) {
 /** Hide a cut again: the pieces on its two sides are one piece, and its numbers stay as hidden coordinates. */
 export function join(st0, c) { const st = cloneState(st0); if (st.cuts[c]) st.cuts[c].vis = 0; return st; }
 
-export { nameOf, same };
+export { nameOf, same, Heap, gapTo };

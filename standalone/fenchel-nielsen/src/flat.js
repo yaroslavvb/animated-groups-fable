@@ -1,0 +1,151 @@
+// flat.js — 2222, the one flat sphere with cone points: a pillowcase, and its pattern in the Euclidean plane.
+//
+// The pillow is a cylinder of girth L whose two ends are each folded flat onto a segment between two cone points.
+// Its only cut runs round the cylinder, parting one pair of cone points from the other; L is the cut's length and
+// tw (in turns) says how far the far fold is slid round against the near one. The area is held at 2, so the height
+// is 2 / L; the default, L = 2 and no twist, is the square pillow.
+//
+//   state  { orders: [2,2,2,2], pair: [a, b], other: [c, d], len, tw, vis, view }
+//          the picture: view carries the model's plane into it; in the model a = (0,0), b = (L/2, 0),
+//          c = (tw L, h), d = (tw L + L/2, h), and the pattern is all of that turned by half turns about those points
+//
+// Points are [x, y, 1] and motions 3 x 3 matrices, as in the hyperbolic case, so the pictures share their code.
+
+import { mul, apply } from './hyp.js';
+
+export const AREA = 2;
+export const FLAT_LEN_MIN = 0.8, FLAT_LEN_MAX = 5;
+export const isFlat = (orders) => orders.length === 4 && orders.every((p) => p === 2);
+const wrapTw = (t) => { let r = t - Math.round(t); if (r <= -0.5 + 1e-12) r += 1; return Math.abs(r) < 1e-13 ? 0 : r; };
+
+export const move = (x, y, a = 0) => { const c = Math.cos(a), s = Math.sin(a); return [c, -s, x, s, c, y, 0, 0, 1]; };
+export const invMove = (M) => { const c = M[0], s = M[3], x = M[2], y = M[5]; return [c, s, -(c * x + s * y), -s, c, -(-s * x + c * y), 0, 0, 1]; };
+
+export function defaultFlat() {
+  const st = { orders: [2, 2, 2, 2], pair: [0, 1], other: [3, 2], len: 2, tw: 0, vis: 0, born: 0, view: move(-0.5, -0.5) };
+  // (other = [3, 2]: the cone points go round the square counter-clockwise, as in the hyperbolic default)
+  return st;
+}
+export const cloneFlat = (st) => ({ ...st, orders: st.orders.slice(), pair: st.pair.slice(), other: st.other.slice(), view: st.view.slice() });
+
+/** The model's numbers: the four cone points and the two translations that span the pattern's lattice. */
+export function modelOf(st) {
+  const L = st.len, h = AREA / L, s = st.tw * L, pts = [];
+  pts[st.pair[0]] = [0, 0, 1]; pts[st.pair[1]] = [L / 2, 0, 1];
+  pts[st.other[0]] = [s, h, 1]; pts[st.other[1]] = [s + L / 2, h, 1];
+  return { L, h, pts, v1: [L, 0], v2: [2 * s, 2 * h] };
+}
+
+/** Where the cone point f stands in the picture (one copy). */
+export const conePointFlat = (st, f) => apply(st.view, modelOf(st).pts[f]);
+
+/**
+ * Everything the pattern pane draws, within the distance R of the picture's centre:
+ *   cones [{ f, T, p }]  a copy of the cone point f at p; T carries the collar of f (drawn round its model point) there
+ *   lines [{ c: 1, p, t }] the cut's copies (a point and a unit direction), when it is visible
+ */
+export function sceneFlat(st, R) {
+  const m = modelOf(st), V = st.view, Vi = invMove(V), o = apply(Vi, [0, 0, 1]);
+  const cones = [], lines = [];
+  // lattice coordinates of the picture's centre, and how far to go
+  const det = m.v1[0] * m.v2[1] - m.v1[1] * m.v2[0];
+  const reach = (v, w) => Math.ceil((R * Math.hypot(w[0], w[1])) / Math.abs(det)) + 1;      // steps along v to cover a disc of radius R
+  const na = reach(m.v1, m.v2), nb = reach(m.v2, m.v1);
+  const a0 = Math.round((o[0] * m.v2[1] - o[1] * m.v2[0]) / det), b0 = Math.round((m.v1[0] * o[1] - m.v1[1] * o[0]) / det);
+  for (let i = a0 - na; i <= a0 + na; i++) for (let j = b0 - nb; j <= b0 + nb; j++) {
+    const tx = i * m.v1[0] + j * m.v2[0], ty = i * m.v1[1] + j * m.v2[1];
+    for (let f = 0; f < 4; f++) {
+      const q = [m.pts[f][0] + tx, m.pts[f][1] + ty, 1];
+      if (Math.hypot(q[0] - o[0], q[1] - o[1]) > R + 1) continue;
+      cones.push({ f, T: mul(V, move(tx, ty)), p: apply(V, q) });
+    }
+  }
+  if (st.vis) {
+    const dir = [V[0], V[3]];
+    for (let j = 2 * (b0 - nb) - 1; j <= 2 * (b0 + nb) + 1; j++) {
+      // the waists: half-way between the rows of cone points, y = (j + 1/2) h
+      const p = apply(V, [o[0], (j + 0.5) * m.h, 1]);
+      if (Math.hypot(p[0], p[1]) <= R + 1) lines.push({ c: 1, p, t: dir });
+    }
+  }
+  return { kind: 'E', cones, lines };
+}
+
+/** The cone points round a model point, for its collar: every copy of every cone point within r of the model point of f. */
+export function neighboursFlat(st, f, r) {
+  const m = modelOf(st), c = m.pts[f], out = [];
+  const n = Math.ceil(r / Math.min(m.L / 2, m.h)) + 2;
+  for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) for (let g = 0; g < 4; g++) {
+    const q = [m.pts[g][0] + i * m.v1[0] + j * m.v2[0], m.pts[g][1] + i * m.v1[1] + j * m.v2[1]];
+    const d = Math.hypot(q[0] - c[0], q[1] - c[1]);
+    if (d > 1e-9 && d <= r) out.push({ f: g, p: q, d });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+export const piecesFlat = (st) => (st.vis ? [{ ends: [{ f: st.pair[0] }, { f: st.pair[1] }, { c: 1 }] }, { ends: [{ f: st.other[0] }, { f: st.other[1] }, { c: 1 }] }] : [{ ends: [0, 1, 2, 3].map((f) => ({ f })) }]);
+
+export function canCutFlat(st, x, y) {
+  if (!x || !y) return { ok: false, why: 'pick two features' };
+  if (x.f === undefined || y.f === undefined) return { ok: false, why: st.vis ? 'both pieces are pairs of pants already: nothing is left to cut' : 'pick two cone points' };
+  if (x.f === y.f) return { ok: false, why: 'pick two different features' };
+  if (st.vis) return { ok: false, why: 'both pieces are pairs of pants already: nothing is left to cut' };
+  return { ok: true };
+}
+
+/** The shortest arc between the cone points x and y (model coordinates of its two ends), over all copies of y. */
+function arcFlat(st, x, y) {
+  const m = modelOf(st), a = m.pts[x];
+  let best = null;
+  for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) {
+    const b = [m.pts[y][0] + i * m.v1[0] + j * m.v2[0], m.pts[y][1] + i * m.v1[1] + j * m.v2[1]], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    // of equal arcs, the one that turns least from the +x direction of the model (a rule, so that the choice is steady)
+    if (!best || d < best.d - 1e-9 || (d < best.d + 1e-9 && Math.atan2(b[1] - a[1], b[0] - a[0]) ** 2 < Math.atan2(best.b[1] - a[1], best.b[0] - a[0]) ** 2 - 1e-9)) best = { a, b, d };
+  }
+  return best;
+}
+
+export function findArcFlat(st, x, y) {
+  const can = canCutFlat(st, x, y);
+  if (!can.ok) throw new Error(can.why);
+  const A = arcFlat(st, x.f, y.f), V = st.view, len = 2 * A.d;
+  const a = apply(V, [A.a[0], A.a[1], 1]), b = apply(V, [A.b[0], A.b[1], 1]);
+  return { a, b, d: A.d, len, model: A, tooLong: len > FLAT_LEN_MAX + 1e-9 };
+}
+
+/** Cut round x and y: the pattern does not move; the pillow is now described from the fold that joins x to y. */
+export function cutFlat(st0, x, y) {
+  const A = findArcFlat(st0, x, y), m = modelOf(st0), st = cloneFlat(st0);
+  if (A.tooLong) throw new Error('these two are too far apart: the cut round them would be ' + A.len.toFixed(1) + ' long (this page goes to ' + FLAT_LEN_MAX + ')');
+  const a = A.model.a, b = A.model.b, e = [(b[0] - a[0]) / A.d, (b[1] - a[1]) / A.d], nrm = [-e[1], e[0]];
+  const rest = [0, 1, 2, 3].filter((f) => f !== x.f && f !== y.f);
+  // the new frame: its origin at a, its x axis along the arc. The other two cone points: their copies in the next row up.
+  const L = 2 * A.d, h = AREA / L;
+  const rowOf = (f) => {
+    let best = null;
+    for (let i = -8; i <= 8; i++) for (let j = -8; j <= 8; j++) {
+      const q = [m.pts[f][0] + i * m.v1[0] + j * m.v2[0] - a[0], m.pts[f][1] + i * m.v1[1] + j * m.v2[1] - a[1]];
+      const hh = q[0] * nrm[0] + q[1] * nrm[1], s = q[0] * e[0] + q[1] * e[1];
+      if (Math.abs(hh - h) > 1e-6 * (1 + h)) continue;
+      const tw = wrapTw(s / L);
+      if (!best || Math.abs(tw) < Math.abs(best) - 1e-9) best = tw;
+    }
+    return best;
+  };
+  const t0 = rowOf(rest[0]), t1 = rowOf(rest[1]);
+  if (t0 === null || t1 === null) throw new Error('flat: the far fold was not found');
+  // the one nearer above the arc's start comes first
+  const first = Math.abs(t0) <= Math.abs(t1) + 1e-9 ? 0 : 1;
+  st.pair = [x.f, y.f]; st.other = [rest[first], rest[1 - first]];
+  st.len = L; st.tw = first === 0 ? t0 : t1;
+  st.view = mul(st0.view, [e[0], nrm[0], a[0], e[1], nrm[1], a[1], 0, 0, 1]);
+  st.born = (st0.born || 0) + 1; st.vis = st.born;
+  const same = Math.abs(L - st0.len) < 1e-9 && ((x.f === st0.pair[0] || x.f === st0.pair[1]) === (y.f === st0.pair[0] || y.f === st0.pair[1]));
+  return { st, id: 1, fresh: !same };
+}
+export function joinFlat(st0) { const st = cloneFlat(st0); st.vis = 0; return st; }
+
+export function setLengthFlat(st, len) { st.len = Math.max(FLAT_LEN_MIN, Math.min(FLAT_LEN_MAX, len)); return st; }
+export function setTwistFlat(st, tw) { st.tw = Math.max(-0.5, Math.min(0.5, tw)); return st; }
+export { wrapTw as wrapTwFlat };

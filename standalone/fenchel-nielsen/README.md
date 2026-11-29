@@ -1,0 +1,112 @@
+# Fenchel–Nielsen
+
+Tap two features of a sphere with cone points, press **Cut**, and the geodesic that isolates them carves them off as
+a pair of pants: the surface in space comes apart there, and a card with the cut's Length and Twist appears. What was
+carved off is a feature too, so it can be chosen for the next cut. The pattern beside it (Voronoi chainmail) is not
+moved by a cut and not broken by a slider.
+
+- **GitHub Pages:** https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html
+- **Spacesheep:** https://spacesheep.dev/@yaroslavvb/fenchel-nielsen
+- **Builds on:** [Two features, two handles](https://spacesheep.dev/@yaroslavvb/two-features-two-handles) (one pair at a
+  time, all five kinds of feature), the [Fenchel–Nielsen orbifold explorer](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen.html)
+  (random carvings, Reshuffle) and the Voronoi chainmail of [PQRS weaves](https://spacesheep.dev/@yaroslavvb/pqrs-weaves).
+
+## The ask (Sat 28 Nov 2026, 23:23, session `b28002b1`)
+
+> Create a new page building on …two-features-two-handles that lets me interactively create features to get
+> Fenchel–Nielsen pants decomposition … I like the existing visualizations with the surface, and I want to be able to
+> click a couple of points, which will then carve it off, and I want my surface to split at that point, which then gives
+> me an option to select two more points when it will carve off again. And the existing thing forms a feature, so I can
+> select it too. I want a three-dimensional dynamic visualization … This will be a dynamic 3D figure which breaks off, and
+> creates extra controls. You should be able to modify controls without getting everything off. Also, I should be able to
+> select the features by clicking them on the Poincaré disk and on the orbifold. There should be a button called "Cut",
+> which does the cutting of the last two features that I've selected. Call the page Fenchel-Nielsen. Main focus is to
+> have a nice 3D visualization where I can select the points on the surface. Also for the pattern, implement something
+> like voronoi chainmail parametric pattern. The goal is to be able to visualize the composition without necessarily
+> requiring obvious cuts.
+
+with the e-mail thread "Twists of 2222" (Chaim Goodman-Strauss, 25 Nov 2026: between two features there is a shortest
+arc; features and arc are a tree; one geodesic separates that tree from everything else; "at each step, the carving-off
+geodesic becomes a feature in its own right"; "two 2's together become a new kind of feature … their tree is just a
+line"). And, from the PQRS weaves session the next morning (06:57), about the chainmail: *"get rid of the dark lines
+visualizing cuts, visualizing centers is sufficient"*; from the explorer session (27 Nov): mark the special points on
+the two sides of a cut instead of drawing it, limits on lengths and twists, the parameters in the address.
+
+## What is built
+
+| his words | here |
+|---|---|
+| click a couple of points … on the Poincaré disk and on the orbifold | a tap on a spike of the surface or on a collar of the pattern chooses that cone point; the last two chosen count; Esc lets go |
+| a button called "Cut" | in the Surface pane's head (key `C`); it is on only when the two can be cut, and the head says how long the cut would be, or why not |
+| my surface to split at that point | the ball pinches along the loop round the two and comes apart into two pieces with open necks facing each other over a gap |
+| the existing thing forms a feature, so I can select it too | a cut is chosen by its rim on the surface, by its card, or by a tap on any cone point it carved off (a cone point that cannot be cut any more stands for its piece) |
+| creates extra controls | a card per cut: Length, Twist, Join |
+| modify controls without getting everything off | the cuts not made yet are hidden coordinates, held still; every slider moves one number |
+| voronoi chainmail … without obvious cuts | collars round every copy of every cone point, one colour and one tier per cone point; cuts are not drawn (tick `cuts` for thin lines); pointing at a card marks the cone points on its carved side large |
+
+**Which surfaces.** Spheres with 3 to 8 cone points of orders 2 to 9 that are hyperbolic, and 2222 (flat). Chips for a
+few; any other typed in the gray field. Mirrors, crosscaps and handles are refused with a pointer to Two features, two
+handles.
+
+## How it works
+
+`src/` (all pure except the last four):
+
+- `hyp.js` the hyperbolic plane on the hyperboloid; motions as 3 x 3 matrices.
+- `pants.js` a pair of pants as two copies of a generalized right-angled hexagon: three seam lines with
+  `<w_j, w_k> = -c_i`, `c_i = cos(pi/p)` for a cone point, `cosh(L/2)` for a cuff. Two cone points of order 2 squeeze the
+  hexagon onto a segment; the same formulas build it (`flat`).
+- `tree.js` the state: a tree of pants, each cut with `len`, `tw` and `vis` (0 = a hidden coordinate). `geometry()`
+  gives every tile's neighbours (in the cuff's own coordinate, so no large motions have to cancel), `tilesWithin()`
+  walks the tiling. The default is the double of the polygon with an inscribed circle (3333: cut length 2.634, as on
+  Two features, two handles).
+- `carve.js` **Cut**. The shortest arc between the two features is found by walking the hexagon tiles of their piece
+  outward (exact distances to tiles, so only tiles within reach are visited). If the cut it gives is a hidden cut, that
+  cut is shown. Otherwise the hidden cuts it crosses are given up and that part is cut afresh as a chain grown from the
+  new cut (the nearest free end, then the next; seen from a cut the nearest copy of an end always lies beyond it). The
+  twists are read off the picture; the new view is laid on the old picture at two cone points, and the cut is refused
+  if the pattern would slip by more than 1e-4 anywhere near the centre (only in shapes with cuts longer than about 8).
+  Of a pair of pants' two hexagons the one is taken that keeps the twist within a quarter turn, so symmetric shapes
+  read twist 0.
+- `flat.js` 2222: the pillowcase, area 2, one cut.
+- `pattern.js` the collars (Voronoi cell rims, pushed out by 1.08, held back to 0.84 from copies of the same cone
+  point) and the scene for the pane.
+- `model.js` one set of verbs over both geometries; the address (`#k=…&p=…&c=…`).
+- `figure.js` where the pieces stand: each a ball with a spike per cone point (tip angle of a paper cone of that order)
+  and a neck per cut; the ends on a ring; a child piece turned about its neck by the twist; a neck as wide as its cut
+  is long. `planCut` / `planJoin` give the phases of the pinch (`lensAt`: two balls that start as one).
+- `gl3.js` WebGL2: balls with per-pixel holes, spikes and necks as surfaces of revolution, labels, picking, turning.
+- `disc.js` the pattern on a 2D canvas; `page.js`, `page.template.html`, `page.css`.
+
+## Build, test, check
+
+```sh
+npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
+node --test          # 25 tests, about 9 s: tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+                     # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up
+node tools/check.mjs [--url <live url>]   # 44 checks in headless Chrome: taps in both panes, Cut, sliders, Join, the
+                     # address, 2222, typing, a phone, dark; the pattern is compared pixel by pixel across cuts
+node tools/shots.mjs <dir> --steps steps.json   # pictures of any states
+```
+
+Deploy: commit and push `main` (Pages serves `docs/`); Spacesheep: copy `site/index.html` to
+`~/spacesheep/yaroslavvb/fenchel-nielsen/index.html`, then `spacesheep deploy . --space <uuid> -m "…"` there.
+
+## Choices of mine he has not judged
+
+- The figure is schematic (how the pieces hang together), not metric: flat when every twist is 0; a twist turns a
+  whole piece; a neck's width follows the cut's length.
+- A cone point that cannot be cut any more stands for the cut that carved it off (so a carved pair is chosen with one
+  tap, in either pane).
+- Cuts are not drawn in the pattern unless `cuts` is ticked; a chosen cut lights the collars of what it carved off.
+- The hidden coordinates: when a cut crosses hidden cuts, the twists of neighbouring visible cuts are re-read and
+  their sliders may show new numbers (the pattern does not move).
+- Lengths 0.6 to 7, twists within half a turn; a cut longer than 8 is refused.
+- Eight colours, one per cone point (blue, vermillion, green, purple, as on PQRS, then four more).
+
+## Not built
+
+- Mirrors, crosscaps, handles (Chaim's other features); more than eight cone points.
+- The pattern on the surface itself (the figure carries only the cone points' colours).
+- A twist beyond half a turn; a flip that re-cuts without joining first (Join, then Cut).
+- Safari / WebKit and a real phone were not run; the check is Chrome only.
