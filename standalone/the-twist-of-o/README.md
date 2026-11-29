@@ -70,14 +70,29 @@ is its lowest line). The tile is unrolled and stacked as cut: in the plane row k
 rows fit at ½ and miss each other elsewhere. With it off, the print leans with the lattice and never breaks (the
 second ask), the cut stays level on the torus, and the twist is let go while unfolding.
 
-Each slider has its own Play (his sixth ask, same board: *"unfold should also have play button"*). His thirteenth:
-*"for the unfold, skip the stacking, just do a single unfold. Also, for the twist animation, instead of back and
-forth, loop it by scrolling back to beginning"*. So the Unfold slider now ends at the flat tile (0 to 1; `JMAX`; the
-stacking described above, 1 to 2, is still in the code and is drawn if `JMAX` is 2), and its Play runs there once, in 7
-seconds, and stops; pressed again at the end it starts from the torus (his seventeenth ask: *"The unfolding
-animation should just play once to the end and stop, no looping"*; it used to run there and back). The twist's Play runs 0 to 1 in 9 seconds and starts again from 0: a twist of 1 cuts the
-same lattice as 0, so the plane does not jump, only the amber cut does. Touching a slider stops its Play; the two can
-run together.
+**Play and reset.** Each slider has its own Play (his sixth ask, same board: *"unfold should also have play
+button"*) and, beside it, a small reset. How they behave now is his twenty-first ask: *"If I press Unfold, it should
+play at the end and stop, and when it stops, the play button should change to the reverse play button. Clicking the
+button plays it in reverse. Have the same behavior for the twist slider. I should also have a little reset button
+for both, that scrolls the slider to the beginning and resets the direction."* So (`player()` in the page):
+
+- Play runs the slider once to its end and stops (the twist in 9 seconds, the unfolding in 7). The button then shows
+  a triangle pointing back; pressed, it plays back to the start and stops, and shows the forward triangle again.
+- A player has a direction, and its button shows it while it rests: at an end only the way back is left; anywhere
+  between, it is the way it last went. So a pause, or a hand on the slider, in mid course leaves the direction alone,
+  and a slider dragged to an end turns the button round.
+- Reset (the round arrow): the slider back to the start and the direction forward, whether it was running or not. It
+  is dimmed while there is nothing to reset.
+- Touching a slider stops its Play; the two can run together.
+
+On a screen narrower than 720 px a control takes three lines (buttons, name and value; the slider at full width;
+its marks), where the first versions squeezed a 130 px slider and overlapping marks into one.
+
+What went before, for the record. His thirteenth ask: *"for the unfold, skip the stacking, just do a single unfold.
+Also, for the twist animation, instead of back and forth, loop it by scrolling back to beginning"*: the Unfold slider
+ends at the flat tile (0 to 1; `JMAX`; the stacking described above, 1 to 2, is still in the code and is drawn if
+`JMAX` is 2), and the twist's Play looped from 1 back to 0 (it no longer does). His seventeenth: *"The unfolding
+animation should just play once to the end and stop, no looping"*.
 
 **The torus that is drawn is glued straight, and the page opens at twist 0.** His fifteenth ask, same board:
 *"Change the pattern so that the starting point is rectangular, but also the pattern is changed so that the cut goes
@@ -128,4 +143,13 @@ board, *"For the donut I want two fingered rotation of the donut, using my touch
 and a mouse wheel turns too. Checked with synthetic wheel events in headless Chrome, not on a real trackpad. A round-arrow button in the pane's corner puts the view back as the page opens with it (turn
 and zoom); it shows only while the view is not that one (his twelfth ask, same board: *"add a reset icon to reset
 orientation of donut to the original"*).
-`window.__twist.set(t)`, `.setJourney(j)`, `.play()`, `.stop()` drive it from a console or a check.
+`window.__twist.set(t)`, `.setJourney(j)`, `.twistPlay` and `.foldPlay` (`.play()`, `.stop()`, `.reset()`, `.dir`,
+`.running`) drive it from a console or a check.
+
+**Checks.** `node check.mjs` (44 checks, about 40 seconds; Playwright from the Codex runtime, not a dependency of
+the repo): the two players (once to the end, the reverse button, back, a pause, the reset, a slider moved by hand, a
+link that opens at an end, the keyboard), nothing wider than the screen at 320 to 1200 px, WebGL. On Sun 29 Nov 2026
+it passed in headless Chrome on the Intel and in Playwright's WebKit 26.5, Safari's engine, on the M5: the Intel has
+no WebKit, so copy `index.html` and `check.mjs` to the M5 and run `BROWSER=webkit node check.mjs` there with the
+Codex runtime's node. Until then the page had only been looked at in Chrome. Not checked: a real trackpad, a real
+phone, Safari itself.
