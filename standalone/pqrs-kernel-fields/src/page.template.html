@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en" data-page="pqrs-kernel-fields">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>PQRS kernel fields</title>
+<style>/*__INLINE_CSS__*/</style>
+</head>
+<body>
+<!--__MATH_CACHE__-->
+<main class="app handles-app pq-app kf-app">
+  <header class="top pq-top">
+    <div class="title-row">
+      <h1>PQRS kernel fields</h1>
+    </div>
+    <nav class="tabs2" role="tablist" aria-label="Mode">
+      <button class="tab2" type="button" role="tab" id="tab-play" data-tab="play" aria-controls="play" aria-selected="true">Play</button>
+      <button class="tab2" type="button" role="tab" id="tab-tutorial" data-tab="tutorial" aria-controls="tutorial" aria-selected="false">Tutorial</button>
+    </nav>
+  </header>
+
+  <section id="play" role="tabpanel" aria-labelledby="tab-play">
+    <p class="lede">A pattern with exactly the symmetry PQRS: a radial kernel at every image of its four cone points, with \(n\) arms at a point of order \(n\). Move any card, or the kernel.</p>
+
+    <div class="ctrl-bar">
+      <div class="seg" role="group" aria-label="Orbifold">
+        <button class="chip" type="button" data-sig="2222" aria-pressed="false">2222</button>
+        <button class="chip" type="button" data-sig="3333" aria-pressed="true">3333</button>
+        <button class="chip" type="button" data-sig="2223" aria-pressed="false">2223</button>
+        <button class="chip" type="button" data-sig="2345" aria-pressed="false">2345</button>
+        <button class="chip" type="button" data-sig="4444" aria-pressed="false">4444</button>
+        <span class="custom-field"><input class="custom-in" id="sig-in" type="text" inputmode="numeric" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="8" placeholder="or type four orders: 2346" aria-label="Four orders, each from 2 to 9, such as 2346" aria-describedby="sig-pop" data-on="0"></span>
+      </div>
+      <p class="custom-pop" id="sig-pop" role="status" aria-live="polite" hidden></p>
+    </div>
+
+    <div class="panes play-panes pq-panes kf-panes">
+      <div class="pane pq-pane-pat" id="pane2">
+        <div class="pane-head">
+          <span class="pane-title">Pattern</span>
+          <span class="pane-sub" id="pat-sub">Poincaré disc</span>
+        </div>
+        <button type="button" class="btn-quiet pane-reset pq-fs" id="fs2" aria-label="Pattern, full screen" aria-pressed="false" title="Full screen">
+          <svg class="ic-enter" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg>
+          <svg class="ic-exit" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2.5V6H2.5M13.5 6H10V2.5M10 13.5V10h3.5M2.5 10H6v3.5"/></svg>
+        </button>
+        <div class="canvas-wrap ratio-pq" id="pat-wrap">
+          <canvas id="pattern" tabindex="0" aria-label="The pattern: the field on the hyperbolic plane; drag to slide it"></canvas>
+          <div class="pane-tip" id="tip" hidden></div>
+          <span class="hint" id="pat-hint">Drag to slide</span>
+        </div>
+      </div>
+
+      <div class="pane pq-pane-surf" id="pane">
+        <div class="pane-head">
+          <span class="pane-title">Surface</span>
+          <span class="pane-sub" id="surf-sub">the solid, in the Poincaré ball</span>
+        </div>
+        <button type="button" class="btn-quiet pane-reset" id="reset-view" aria-label="Reset the 3D view" title="Reset the view" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6L4 8.7"/><path d="M4 4v4.7h4.7"/></svg>
+        </button>
+        <div class="canvas-wrap ratio-pq" id="surf-wrap">
+          <canvas id="view" tabindex="0" aria-label="The orbifold in space as a solid, printed with the same field; drag to turn it"></canvas>
+          <div class="labels" id="labels" aria-hidden="true"></div>
+          <p class="pq-wait" id="surf-wait">surface loading</p>
+          <span class="hint" id="view-hint" hidden>Drag to turn</span>
+        </div>
+      </div>
+
+      <section class="pane kf-panel" id="kf-panel" aria-label="The kernel: its look and the partition lines"></section>
+
+      <div class="pq-cards" id="cards" role="group" aria-label="The three partitions: Length and Twist of each"></div>
+    </div>
+
+    <div id="kf-syms" hidden><span data-sym="alpha">\(\alpha\)</span><span data-sym="omega">\(\omega\)</span><span data-sym="beta">\(\beta\)</span><span data-sym="mu">\(\mu\)</span></div>
+  </section>
+
+  <section id="tutorial" class="tut" role="tabpanel" aria-labelledby="tab-tutorial" hidden>
+<!-- TUTORIAL:BEGIN -->
+    <p class="lede">\(S^2(p, q, r, s)\) is the sphere with four cone points \(P, Q, R, S\) of orders \(p, q, r, s\): flat for \(2222\), hyperbolic otherwise, with group \(\Gamma\). The Play tab draws one function \(F\) on the universal cover, made from the orbifold alone, in both panes. Below: what \(F\) is, why it cannot jump, and how the Lengths are bounded.</p>
+
+    <section class="tut-sec" id="tut-field">
+      <h2>1. The field</h2>
+      <p>Write \(x_f\) for the cone point with the label \(f \in \{P, Q, R, S\}\) and \(n_f\) for its order. Every image \(a \in \Gamma x_f\) is an <strong>atom</strong> with the label \(f(a) = f\). Write \(x_a = d(z, a)/r_{f(a)}\) for the distance in the atom's own radius (§4), \(s(x) = \sqrt{x^2 + 0.12^2} - 0.12\), and \(\psi_a(z)\) for the angle at \(a\) from a ray \(\ast\) fixed at \(a\) (the one \(V_f\) is read from, §3; it cancels) to the geodesic \(az\). Then</p>
+      \[
+        \begin{gathered}
+        F(z) = \sum_{a} c_{f(a)}\,E(x_a)\,e^{2\pi i\,\omega\,s(x_a)}\,B_a(z),\\[4pt]
+        B_a(z) = 1 + \mu\,\overline{Q_{f(a)}}\,\sigma(x_a)\,e^{\,i\varphi_a(z)},\\[4pt]
+        \varphi_a(z) = 2\pi\beta\,s(x_a) + n_{f(a)}\,\psi_a(z),
+        \end{gathered}
+      \]
+      <p>with the envelope \(E(x) = e^{-\alpha\,s(x)}\,\bigl(1 - x^2/2.5^2\bigr)_+^{3}\), the arm core \(\sigma(x) = x^2/(x^2 + 0.2^2)\), and four label weights \(c_f = \rho_f\,e^{2\pi i\,\theta_f}\) for \(P, Q, R, S\), with \(\rho = (1.05,\ 0.91,\ 0.80,\ 0.72)\) and \(\theta = (0,\ 0.2355,\ 0.4647,\ 0.6971)\). The first term of \(B_a\) gives rings; the second gives \(n_f\) arms, each turning by \(\beta/n_f\) of a turn per own radius, the sign of \(\beta\) being the hand. The panel's numbers are Decay \(\alpha\), Frequency \(\omega\), Swirl \(\beta\) and Arms \(\mu\). Since \(|Q_f| \lt 1\) and \(\sigma \lt 1\), for \(\mu \le 1\) the bracket \(B_a\) never vanishes: the kernel of one atom has no zero, and its phase does not wind about the atom. For \(\mu|Q_f| \gt 1\) it has \(n_f\) zeros, on the circle \(\sigma(x) = 1/(\mu|Q_f|)\), that is \(x = 0.2/\sqrt{\mu|Q_f| - 1}\) (when that is under \(2.5\)). (Where the kernels of neighbouring atoms are as strong, \(F\) itself can vanish between them: at the opening look \(F\) winds \(3\) times about each cone point of \(3333\) on the circle of one own radius.)</p>
+      <p><strong>Print</strong> colours a value by \(m = |F|\) and \(p = \arg F/2\pi + \tfrac12\): the colour is \(\mathrm{mix}\bigl(\text{paper},\ \mathrm{ink}(p),\ a(m)\tanh 4m\bigr)\), with four inks at \(p = 0, \tfrac14, \tfrac12, \tfrac34\) and \(a(m) = 0.10 + 0.86\,h(m)\), where \(h(m) = 3u^2 - 2u^3\) with \(u = (m - 0.06)/0.28\) clamped to \([0, 1]\). It is continuous in \(F\), and a zero of \(F\) is paper whatever its phase. On Mint the labels' phases put \(P\) on gold, \(Q\) on moss, \(R\) on dark teal and \(S\) on cream. <strong>Contours</strong> and <strong>Glass</strong> are two styles of the Radial Kernel Fields page of PQRS visualizations that stay legible on this field, read on \(G = 0.6\,F\), with their colour maps repaired: the colour does not depend on \(\arg F\) as \(F \to 0\), and their thin lines (one to one and a half device pixels wide) come only from functions without a branch cut.</p>
+      <p>The Surface pane prints the same \(F\) on the solid of PQRS pillows: every point of the solid is a point of the orbifold, and \(F\) is evaluated there for every fragment, so the print is exact on every face and runs on across every edge of the solid. The solid itself is drawn flatter than it is near a flat state (Twist \(0\) or \(\pm\tfrac12\) of a card, and a change of its triangulation): there the exact solid opens like the square root of the distance to that state, which a drag at constant speed would see open at infinite speed, so its thinnest spread (the least principal axis of its four cone points) is eased to grow in step with the Twist. On \(3333\) it is the exact solid from about \(0.15\) of a turn away from a flat state; on mixed orders such as \(2345\) it stays a few per cent thinner all the way round.</p>
+    </section>
+
+    <section class="tut-sec" id="tut-jumps">
+      <h2>2. Why the field cannot jump</h2>
+      <p>\(F\) is built from distances from \(z\) to images of the four cone points, oriented angles at an image between the geodesics to other images and to \(z\), and the labels and orders. An isometry that keeps orientation and labels keeps all three. So \(F \circ \gamma = F\) for \(\gamma \in \Gamma\), and \(F\) is a function of the labelled, oriented orbifold alone: the cut, the cards' loops, a tile, a frame and a triangulation do not enter it.</p>
+      <p>The sums are complete: \(E\) vanishes beyond 2.5 own radii, \(V_f\) (§3) has a finite reach, and every image within reach is summed, however the tiles are laid out. Nothing is chosen: no nearest image, no sort, no truncated list, no branch of an argument (an angle enters as \(e^{in\psi}\), a polynomial in a unit vector). Every summand is \(C^1\) in the point and continuous in the structure. So \(F\) moves continuously with every Length and Twist, through Twist \(0\) and \(\pm\tfrac12\), through a loop giving way to its twin, and through the solid's change of triangulation.</p>
+      <p>The picture is computed the same way: each pixel is folded into the Dirichlet cell of a fixed centre (which image of the pixel is used changes; the value of a complete sum does not), and a fixed list of atoms, complete for that cell, is summed on the GPU, in the Poincaré disc of the fold, with the motions written as elements \((a, b)\) of \(\mathrm{SU}(1,1)\), \(|a|^2 - |b|^2 = 1\). The same picture is drawn through any card: a press on another card's slider draws nothing, and the next move draws, from the new cut, the same field.</p>
+    </section>
+
+    <section class="tut-sec" id="tut-reference">
+      <h2>3. The arms' reference, and the turn it owes</h2>
+      <p>The arms need an \(n_f\)-fold direction at each cone point, chosen by the orbifold. Of the pairs \((f{+}1, f{+}2)\), \((f{+}1, f{+}3)\), \((f{+}2, f{+}3)\) of other labels (cyclically, \(P \to Q \to R \to S \to P\)) take the one \((g_+, g_-)\) whose orders are nearest, the least \(|\log\sin\frac{\pi}{n_+} - \log\sin\frac{\pi}{n_-}|\), the first among equals; take an image \(a\) of \(x_f\), and the mean \(n_f\)-th harmonic of the images \(b\) of each of the two, seen from \(a\):</p>
+      \[
+        M_f^{(g)} = \frac{\sum_{b \in \Gamma x_g} w_f\bigl(d(a, b)\bigr)\,e^{\,i\,n_f \angle_a(\ast,\,b)}}{\varepsilon_W + \sum_{b \in \Gamma x_g} w_f\bigl(d(a, b)\bigr)},
+      \]
+      \[
+        \begin{gathered}
+        V_f = M_f^{(g_+)} - M_f^{(g_-)},\\[4pt]
+        Q_f = \frac{V_f}{\sqrt{|V_f|^2 + 0.12^2}},
+        \end{gathered}
+      \]
+      <p>with the weight \(w_f(d) = e^{-4.5\,d/u_f}\,\bigl(1 - d^2/D_f^2\bigr)_+^{3}\), the scale \(u_f = r_f + \tfrac13\sum_{g \ne f} r_g\), the reach \(D_f = \min(2u_f, 7)\) and \(\varepsilon_W = 10^{-3}\,n_f\,e^{-4.5}\). The ray \(\ast\) at \(a\) cancels in \(\overline{Q_f}\,e^{\,i\,n_f\psi_a(z)}\), and the same number serves every image of \(x_f\): the arms of \(f\) leave in the directions \(\arg V_f/n_f\) modulo \(2\pi/n_f\). A difference of two labels is used because the mean harmonic of a single label can vanish by symmetry: at the openings of \(2222\), \(3333\) and \(4444\) each label's sum over the opposite label is exactly \(0\).</p>
+      <p>No reference can be free of a price. The \(n_f\)-th power of the tangent line at \(x_f\) is a line bundle over the moduli space of labelled orbifolds, a sphere with three cusps, one for each partition, where that partition's loop is pinched. Over the moduli space itself it is trivial; extended over the three cusps (by the cone point's tangent line in the limiting triangle orbifold) it has degree \(\pm1\). So a continuous reference has one zero, counted with sign, cusps included. \(V_f\) puts it at the cusp of the loop that parts \(\{g_+, g_-\}\) from the other two, which the region (§5) leaves out. What is owed instead: at every Length of that card's track, one whole turn of its Twist turns the rosette of \(f\), against its edge to the other cone point on its side of the loop, by one arm spacing \(2\pi/n_f\); the other two cards owe it nothing (measured on \(14\) signatures, every label, nine Lengths of every track). It comes back to itself (Twist \(-\tfrac12\) and \(+\tfrac12\) are one picture); the turn can be moved to another card, not removed.</p>
+    </section>
+
+    <section class="tut-sec" id="tut-radii">
+      <h2>4. Own radii</h2>
+      <p>Every length in a kernel is measured in the <strong>own radius</strong> of its cone point: the radius of the disc about it, a cone of angle \(2\pi/n_f\), that holds a quarter of the area \(A = 2\pi\bigl(2 - \sum_f 1/n_f\bigr)\):</p>
+      \[
+        \cosh r_f = 1 + \frac{n_f\,A}{8\pi}
+      \]
+      <p>(on \(2222\), where \(A = 2\): \(r_f = \sqrt{n_f A/4\pi} = 0.564\)). So \(r = 0.962\) on \(3333\); \(0.405\) for the 2s of \(2223\) and \(0.495\) for its 3; \(0.823,\ 0.995,\ 1.135,\ 1.255\) on \(2345\); \(2.185\) on \(9999\). A distance between two cone points is measured in \(r_f + r_g\): over the region no two cone points of different labels come nearer than half of that unit (on the \(28\) signatures with three 2s, whose floors are lowered, §5: down to \(0.37\) of it, on \(2223\)), and every kernel ends at \(2.5\) own radii, which is why one set of constants serves every signature from \(2222\) to \(9999\).</p>
+    </section>
+
+    <section class="tut-sec" id="tut-region">
+      <h2>5. The cards, the region, and the tracks</h2>
+      <p>Each card is a partition and its loop. Cut along the loop, the orbifold is two discs with two cone points each; the card's Length \(\ell\) and Twist \(t\) are the Fenchel–Nielsen coordinates of that cut, \(t\) in turns (\(t\ell\) is the twist distance; \(t\) and \(t + 1\) differ by a Dehn twist about the loop, the same labelled orbifold). On \(2222\) the Length is the pairs' spacing, half the loop. The cut is the loop of the card last moved; each of the other two cards shows its partition's shortest loop, and where that loop ties its <strong>twin</strong> (the other loop of its partition that meets each of the other two cards' loops twice) it gives way to it.</p>
+      <p>The Lengths are bounded by a region \(R\) of orbifolds, stated without a cut: every partition's <strong>shortest</strong> loop is at least a floor, \(\tfrac58\) of the shortest loop of the signature's opening state, and every edge of the solid, the distance between two cone points, is at least \(\tfrac12(r_f + r_g)\). An edge \(fg\) and the shortest loop that parts \(\{f, g\}\) from the other two fix each other:</p>
+      \[
+        \cosh d_{fg} = \frac{X + \cos\frac{\pi}{n_f}\cos\frac{\pi}{n_g}}{\sin\frac{\pi}{n_f}\sin\frac{\pi}{n_g}},
+      \]
+      <p>with \(X = \cosh\frac{\text{length}}{2}\) (on \(2222\), \(d_{fg} = X\), the Length). So both clauses bound the three shortest loops from below. The shortest loops are reached from the cards' three loops \(X, Y, Z\) by Vieta descent on Fricke's cubic: a loop is exchanged for its twin, \(X' = 2YZ - 2\kappa_X - X\), with \(\kappa_X = \cos\frac{\pi}{n_f}\cos\frac{\pi}{n_g} + \cos\frac{\pi}{n_h}\cos\frac{\pi}{n_k}\) for the loop parting \(\{f, g\}\) from \(\{h, k\}\) (on \(2222\): \(X'^2 = 2Y^2 + 2Z^2 - X^2\)), while the twin is shorter.</p>
+      <p>Each card has a <strong>track</strong> \([l_{\min}, l_{\max}]\), a constant of the signature: the largest interval of Lengths such that, with that card's loop as the cut, every Twist gives a state of \(R\) in which the cut is still the shortest loop of its partition. (Without the second clause, a press while the cut is longer than its twin would hand that loop to another card, and Play of the new cut would lengthen it without end.) So every card always shows its partition's shortest loop. The card's Length slider runs over its track and stops at its ends; inside its track the card's Twist is free all the way round.</p>
+      <p>The three Lengths are tied by Fricke's cubic, so another card's Twist can put a card's Length off its track. That card then says so (its rail is lighter outside the track, with a tick at the track's end, and its number is muted), and its slider can only bring it back. A Twist moved at a Length off its track stops at the edge of \(R\), found by a certified search along the path (no forbidden stretch, however narrow, is stepped over) and held a relative \(10^{-9}\) inside; it can always move back. Every preset and every typed signature opens inside \(R\), the Length of the card it opens on lying on its track; \(216\) signatures with two or three 2s open with another card above its track, by \(R\) itself (by up to \(21.6\,\%\)).</p>
+      <p>Two exceptions, both made so that every track is usable: for the \(28\) signatures with three 2s (\(222n\) in its four placements) both floors are lowered, by a factor from \(0.735\) (\(2223\)) to \(0.965\) (\(2225\)), so that every track is at least a fifth of the Length slider's range \([0.4, 7]\) (\([0.5, 2]\) on \(2222\)); and the cut may be longer than its twin by at most \(0.03\,\%\) (of \(\cosh\frac{\text{length}}{2}\)), because every opening has Twist \(0\), where one card stands exactly at a tie with its twin.</p>
+    </section>
+
+    <section class="tut-sec" id="tut-play">
+      <h2>6. Play</h2>
+      <p>The Twist's name is a button (with its round mark): it plays that Twist round and round, at the pace of PQRS pillows: \(0.16\) turn a second, slower within \(0.006\) turn of the flat states \(0\) and \(\pm\tfrac12\) (kept from pillows, whose exact solid opens like a square root there). Twist \(t\) and \(t - 1\) differ by a Dehn twist about the loop, the same labelled orbifold: past \(+\tfrac12\) the Twist comes in at \(-\tfrac12\), and the picture does not change there. Numbers do: this card's Twist, and the card whose loop then ties its twin, which shows the twin from there on: its Length goes on, its Twist changes sign (\(-\tfrac14\) to \(+\tfrac14\) on \(3333\)), its thumb gliding there in about a fifth of a second. A dragged Twist passing \(0\) makes the same exchange. Only an exchange glides: every other change of a card's Twist is shown as it is, a press on a gliding card lets the glide go on, and a thumb whose Twist only touches \(\pm\tfrac12\) keeps the end it came from (within \(0.005\) turn past it). If the card's Length is off its track, Play first glides it onto the track (about \(0.4\) s, eased), then loops. It never stops or turns back by itself; a press on any card's slider, the same button, another orbifold or the Tutorial tab stops it; a change of the look does not.</p>
+    </section>
+<!-- TUTORIAL:END -->
+  </section>
+
+  <footer class="foot">
+    <span>Siblings:</span>
+    <a href="https://spacesheep.dev/@yaroslavvb/pqrs-pillows">PQRS pillows</a>
+    <span aria-hidden="true">·</span>
+    <a href="https://spacesheep.dev/@yaroslavvb/pqrs-visualizations">PQRS visualizations</a>
+    <span aria-hidden="true">·</span>
+    <a href="https://spacesheep.dev/@yaroslavvb/two-features-two-handles">Two features, two handles</a>
+  </footer>
+</main>
+<script>/*__INLINE_JS__*/</script>
+</body>
+</html>

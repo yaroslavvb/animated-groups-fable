@@ -1,0 +1,4 @@
+# scratch of the build round: pictures and data of the prototypes stay on disk, not in the repository
+# (dev/shell and dev/gate have their own: dev builds, the generated mirror, planted pages)
+dev/**/*.png
+dev/render-proto/data/

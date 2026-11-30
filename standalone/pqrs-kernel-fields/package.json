@@ -1,0 +1,11 @@
+{
+  "name": "pqrs-kernel-fields",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "build": "node dev/shell/paste-tutorial.mjs && cd ../classification-of-surfaces && node build.mjs --template ../pqrs-kernel-fields/src/page.template.html --entry ../pqrs-kernel-fields/src/page.js --css src/styles.css,../two-features-two-handles/src/page.css,../pqrs-pillows/src/page.css,../pqrs-kernel-fields/src/page.css --out ../pqrs-kernel-fields/site/index.html && cp ../pqrs-kernel-fields/site/index.html ../../docs/pqrs-kernel-fields.html",
+    "build:site": "node dev/shell/paste-tutorial.mjs && cd ../classification-of-surfaces && node build.mjs --template ../pqrs-kernel-fields/src/page.template.html --entry ../pqrs-kernel-fields/src/page.js --css src/styles.css,../two-features-two-handles/src/page.css,../pqrs-pillows/src/page.css,../pqrs-kernel-fields/src/page.css --out ../pqrs-kernel-fields/site/index.html",
+    "build:dev": "node dev/shell/build-dev.mjs"
+  }
+}

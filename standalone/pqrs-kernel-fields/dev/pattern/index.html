@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pattern pane dev</title>
+<script>
+  // dev only: ?kf=stub maps src/kf/ to the stand-in of dev/pattern/kf-stub/ (the core's src/kf/ is the default)
+  (function () {
+    var q = new URLSearchParams(location.search), kf = q.get('kf') || 'real';
+    if (kf === 'stub') document.write('<script type="importmap">' + JSON.stringify({ imports: {
+      '/standalone/pqrs-kernel-fields/src/kf/': '/standalone/pqrs-kernel-fields/dev/pattern/kf-stub/',
+    } }) + '<\/script>');
+    window.__kfSource = kf;
+  })();
+</script>
+<style>
+  :root { color-scheme: light; --ink: #1a1a1f; --line: #d8d6cf; }
+  body { margin: 0; padding: 16px; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: #fbfaf7; }
+  .row { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+  .canvas-wrap { position: relative; width: var(--pane, 444px); height: var(--pane, 444px); background: #fff; border: 1px solid var(--line); box-sizing: content-box; }
+  .canvas-wrap canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  .pane-tip { position: absolute; z-index: 3; pointer-events: none; }
+  #side { display: grid; gap: 8px; min-width: 340px; }
+  .card { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: #fff; }
+  .card[data-active="1"] { box-shadow: 0 0 0 2px #888 inset; }
+  .card h3 { margin: 0 0 4px; font-size: 13px; }
+  .card label { display: grid; grid-template-columns: 56px 1fr 64px; gap: 6px; align-items: center; font-size: 12px; }
+  .card input[type=range] { width: 100%; }
+  button { font: inherit; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  button[aria-pressed="true"] { background: #1a1a1f; color: #fff; }
+  #note { font-size: 12px; color: #555; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div class="row">
+  <div class="canvas-wrap" id="pat-wrap">
+    <canvas id="pattern" tabindex="0" aria-label="the pattern"></canvas>
+    <div class="pane-tip" id="tip" hidden></div>
+  </div>
+  <div id="side">
+    <div id="sigs"></div>
+    <div id="cards"></div>
+    <div>
+      <label><input type="checkbox" id="kf-lines"> Partition lines</label>
+      <select id="look"></select>
+      <button id="reset">Reset view</button>
+    </div>
+    <div id="note"></div>
+  </div>
+</div>
+<script type="module" src="./dev.js"></script>
+</body>
+</html>

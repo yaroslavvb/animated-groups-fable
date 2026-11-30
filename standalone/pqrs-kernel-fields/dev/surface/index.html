@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Surface pane harness</title>
+<link rel="stylesheet" href="../../../classification-of-surfaces/src/styles.css">
+<link rel="stylesheet" href="../../../two-features-two-handles/src/page.css">
+<link rel="stylesheet" href="../../../pqrs-pillows/src/page.css">
+<style>
+  body { background: #fbfaf6; margin: 0; padding: 12px; font: 14px system-ui, sans-serif; }
+  #surf-wrap { position: relative; width: 560px; height: 520px; border: 1px solid #ddd8cc; background: #fff; }
+  #view { width: 100%; height: 100%; display: block; touch-action: none; }
+  #labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  #cards { width: 560px; margin-top: 10px; display: grid; gap: 8px; }
+  #note { font: 12px ui-monospace, monospace; white-space: pre-wrap; width: 560px; }
+</style>
+<!-- The pane imports ../kf/glsl.js and ../kf/params.js (the field core's files). While src/kf/glsl.js does not exist,
+     an import map points the three src/kf modules at dev/surface/kf-proto/ (the round-1 prototype's stand-in field,
+     same names); #kf=proto forces it, #kf=real forbids it. -->
+<script>
+(async () => {
+  const want = /(?:^|[#&])kf=(proto|real)/.exec(location.hash);
+  let proto = want ? want[1] === 'proto' : false;
+  if (!want) { try { proto = !(await fetch('../../src/kf/glsl.js', { method: 'HEAD', cache: 'no-store' })).ok; } catch (e) { proto = true; } }
+  window.__kfProto = proto;
+  if (proto) {
+    const at = (p) => new URL(p, location.href).pathname, map = { imports: {} };
+    for (const f of ['glsl.js', 'data.js', 'params.js']) map.imports[at('../../src/kf/' + f)] = at('./kf-proto/' + f);
+    const im = document.createElement('script'); im.type = 'importmap'; im.textContent = JSON.stringify(map); document.head.appendChild(im);
+  }
+  const s = document.createElement('script'); s.type = 'module'; s.src = './harness.js'; document.head.appendChild(s);
+})();
+</script>
+</head>
+<body>
+<div id="surf-wrap"><canvas id="view" tabindex="0" aria-label="the solid"></canvas><div id="labels"></div></div>
+<div id="cards" class="pq-cards"></div>
+<pre id="note"></pre>
+</body>
+</html>

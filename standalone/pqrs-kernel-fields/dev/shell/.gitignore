@@ -1,0 +1,5 @@
+# the shell's scratch: dev builds, the generated mirror of src/ with its stand-ins, pictures
+index*.html
+entry/
+*.png
+*.json

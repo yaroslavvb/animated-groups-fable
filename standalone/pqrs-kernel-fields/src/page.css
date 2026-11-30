@@ -1,0 +1,439 @@
+/* page.css — PQRS kernel fields, over classification-of-surfaces/src/styles.css, two-features-two-handles/src/page.css
+   and pqrs-pillows/src/page.css (the look is theirs: header, tabs, chips, the quiet field, panes, cards, hints).
+   Only what this page adds or changes: one grid for the two panes, the kernel panel and the cards; the panel; a
+   card's track on its Length slider. */
+
+/* ONE theme, the light one, as pillows has it (decision 4): the panes paint their own light paper (the Surface pane a
+   white ground, the Pattern pane a light model), so the page does not follow a dark device either. The shared sheets'
+   dark values (styles.css, two-features' page.css) are put back to their light ones. */
+:root { color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #1a1a1f;
+    --muted: #52514a;
+    --faint: #8a8a93;
+    --hairline: #e5e5ea;
+    --card: #f7f7f8;
+    --ground: #ffffff;
+    --accent: #0f766e;
+    --accent-soft: rgba(15,118,110,0.14);
+    --zip: #0072B2;
+    --blue: #0072B2;
+    --red: #C2500A;
+    --amber: #e69f00;
+    --blue-bg: rgba(0, 114, 178, 0.12);
+    --blue-ring: rgba(0, 114, 178, 0.34);
+  }
+}
+
+/* a wider desk than pillows' 1220 px: at 1280 x 900 the two panes stay as large as pillows' (444 px) beside the panel */
+.handles-app.kf-app {
+  max-width: 1320px;
+}
+
+/* ---- the panes, the kernel panel and the cards: one grid ---- */
+.play-panes.pq-panes.kf-panes {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas: "pat surf" "cards cards" "kern kern";
+  gap: 12px 16px;
+  margin-bottom: 4px;
+}
+.kf-panes .kf-panel { grid-area: kern; }
+.kf-panes .pq-cards { grid-area: cards; margin-bottom: 0; }
+.canvas-wrap.ratio-pq {
+  max-height: clamp(240px, calc(100vh - 404px), 640px);       /* pillows': 456 px, with its key and journey under the panes */
+}
+/* a wide desk: the panel to the right of the panes, as tall as they are */
+@media (min-width: 1100px) {
+  .play-panes.pq-panes.kf-panes {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 300px;
+    grid-template-areas: "pat surf kern" "cards cards cards";
+  }
+  .kf-panes .kf-panel { align-self: stretch; }
+}
+
+/* The pills over the panes' canvases (the two hints, the Pattern pane's legend) each in a compositor layer of its own.
+   Laid over a WebGL canvas without one, Chrome re-blends a pill's antialiased edge now and then while nothing moves
+   (9 to 20 pixels by 1 to 5 of 255, pictures 300 ms apart at rest: dev/integrate/probe-hint.mjs, probe-hint2.mjs),
+   which the gate's chain read as a press changing pixels. With will-change: 0 pixels in 6 s. Nothing animates. */
+.kf-app .canvas-wrap .hint,
+.kf-app #pat-wrap .kf-legend { will-change: transform; }
+
+/* ---- the kernel panel (panel.js builds it) ---- */
+.play-panes .pane.kf-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 10px 8px;
+}
+.kf-panel .kf-head {
+  min-height: 30px;
+  margin-bottom: 2px;
+  padding-right: 40px;            /* the reset's corner */
+}
+.kf-panel .kf-reset {
+  top: 0;
+  right: 0;
+  z-index: 3;
+}
+.kf-panel .kf-reset[aria-disabled="true"] { opacity: 0.45; }
+.kf-looks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin-bottom: 4px;
+}
+.pq-app .chip.kf-look {
+  padding: 0 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.pq-app .chip.kf-look[aria-pressed="true"] { color: var(--ink); }
+.kf-row {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}
+.kf-rlabel,
+.kf-slabel {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--ink);
+  white-space: nowrap;
+}
+/* Style: three segments in one rounded box */
+.kf-seg {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  min-width: 0;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.kf-segbtn {
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.kf-segbtn[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.kf-segbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* Palette: small swatches, the style's own, and the name of the one shown */
+.kf-palbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.kf-pals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+.kf-pal-now {
+  min-width: 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kf-pal {
+  -webkit-appearance: none;
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.kf-pal[aria-pressed="true"] {
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+.kf-pal:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.kf-sw {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  flex: none;
+  width: 28px;
+  height: 18px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14);
+}
+.kf-sw > b {
+  display: block;
+  width: 4px;
+  height: 10px;
+  border-radius: 2px;
+}
+/* the four sliders: a name with its symbol, the slider, the number */
+.kf-sliders {
+  display: flex;
+  flex-direction: column;
+}
+.kf-srow {
+  display: grid;
+  grid-template-columns: 98px minmax(0, 1fr) 42px;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin: 0;
+}
+.kf-slabel {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+}
+.kf-sym,
+.kf-greek {
+  color: var(--muted);
+  font-weight: 400;
+}
+.kf-greek { font-family: "Times New Roman", Times, serif; font-size: 15px; font-style: italic; }
+.kf-swrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 44px;
+  min-width: 0;
+}
+.kf-swrap input[type="range"] {
+  position: relative;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+  touch-action: pan-y;
+  font-size: 16px;
+}
+.kf-swrap input[type="range"]:focus { outline: none; }
+.kf-swrap input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--hairline);
+}
+.kf-swrap input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -9px;
+  border: 2px solid var(--ground);
+  border-radius: 50%;
+  background: var(--muted);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+.kf-swrap input[type="range"]::-moz-range-track {
+  height: 4px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--hairline);
+}
+.kf-swrap input[type="range"]::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--ground);
+  border-radius: 50%;
+  background: var(--muted);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+.kf-swrap input[type="range"]:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
+.kf-swrap input[type="range"]:focus-visible::-moz-range-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
+.kf-sval {
+  text-align: right;
+  font-size: 13.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  white-space: nowrap;
+}
+/* the box "Partition lines": pillows' quiet box, in the panel's flow */
+.kf-panel .pq-check.kf-check {
+  margin: 0;
+  padding: 0 2px;
+  align-self: flex-start;
+}
+
+/* ---- a card's track on its Length slider ----
+   A card whose Length is off its track (another card's Twist carried it there; data-off="1", set by page.js) shows the
+   track on its rail: the part outside it is lighter, and the number is muted. --t0, --t1: the track's ends as shares of
+   the slider's range (page.js), placed under the thumb's centre (half a thumb, 11 px, in from each end). */
+.pq-card[data-off="1"] label.pq-srow input[type="range"]::-webkit-slider-runnable-track {
+  background: linear-gradient(to right,
+    color-mix(in srgb, var(--part-col) 8%, var(--ground)) 0 var(--s0, 0px),
+    color-mix(in srgb, var(--part-col) 26%, var(--hairline)) var(--s0, 0px) var(--s1, 100%),
+    color-mix(in srgb, var(--part-col) 8%, var(--ground)) var(--s1, 100%) 100%);
+}
+.pq-card[data-off="1"] label.pq-srow input[type="range"]::-moz-range-track {
+  background: linear-gradient(to right,
+    color-mix(in srgb, var(--part-col) 8%, var(--ground)) 0 var(--s0, 0px),
+    color-mix(in srgb, var(--part-col) 26%, var(--hairline)) var(--s0, 0px) var(--s1, 100%),
+    color-mix(in srgb, var(--part-col) 8%, var(--ground)) var(--s1, 100%) 100%);
+}
+.pq-card[data-off="1"] label.pq-srow .pq-sval { color: var(--muted); font-style: italic; }
+/* (verification round, Sun 29 Nov 2026: verify/visual off-track-rail-cue) --s0, --s1 are the track's ends on the rail
+   (page.js markTracks): 0 and 100 % where the track reaches the slider's end, so no light stub is painted there; and
+   the end of the track the card is beyond is marked by a tick under the rail, which stays visible beside the thumb
+   even when the part outside the track is shorter than the thumb (2229: 21 px under a 22 px thumb). */
+.kf-trackend {
+  position: absolute;
+  bottom: 4px;
+  width: 2px;
+  height: 8px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--part-col);
+  opacity: 0.85;
+  pointer-events: none;
+}
+.kf-trackend[hidden] { display: none; }
+
+/* ---- a tablet, or a narrow desk: the two panes, the cards, then the panel in two columns ---- */
+@media (min-width: 641px) and (max-width: 1099px) {
+  .play-panes .pane.kf-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-auto-flow: row dense;
+    align-items: start;
+    column-gap: 28px;
+    row-gap: 4px;
+  }
+  .kf-panel > .kf-head { grid-column: 1 / -1; }
+  .kf-panel > .kf-looks,
+  .kf-panel > .kf-row,
+  .kf-panel > .kf-check { grid-column: 1; }
+  .kf-panel > .kf-sliders { grid-column: 2; grid-row: 2 / span 4; }
+  .kf-panel .kf-seg { max-width: 330px; }
+}
+
+/* ---- a phone: as pillows (the two panes side by side at half width, the cards stacked), then the panel ---- */
+@media (max-width: 640px) {
+  /* the Pattern pane's legend (pattern/legend.js, inline styles) in one column of small entries: in two columns it
+     covered a quarter of the 170 px disc */
+  #pat-wrap .kf-legend { left: 2px !important; top: 2px !important; grid-template-columns: auto !important; gap: 0 !important; padding: 2px 4px !important; font-size: 9.5px !important; line-height: 12px !important; }
+  #pat-wrap .kf-legend svg { width: 11px; height: 11px; }
+  #pat-wrap .kf-legend > span { gap: 3px !important; }
+  .play-panes.pq-panes.kf-panes {
+    grid-template-areas: "pat surf" "cards cards" "kern kern";
+    gap: 8px 6px;
+  }
+  /* no box in the Pattern pane's head here: both heads one line again */
+  .pq-panes.kf-panes .pq-pane-pat .pane-head,
+  .pq-panes.kf-panes .pq-pane-surf .pane-head { height: auto; min-height: 26px; flex-wrap: nowrap; align-content: normal; align-items: center; }
+  .play-panes .pane.kf-panel { padding: 2px 10px 6px; border-radius: 10px; }
+  .kf-panel .kf-head { min-height: 32px; }
+  .kf-srow { grid-template-columns: 98px minmax(0, 1fr) 42px; }
+}
+
+/* ---- every slider follows the pointer's motion (slider-drag.js; verification round, Sun 29 Nov 2026) ----
+   The range takes no pointer event: its wrap does, and moves the value by the pointer's travel from the press, so a
+   press anywhere on a slider changes nothing and a grab never snaps the thumb to the pointer. A vertical swipe on a
+   slider still scrolls the page (pan-y); the keys are the range's own. */
+.pq-cards .pq-swrap input[type="range"],
+.kf-panel .kf-swrap input[type="range"] { pointer-events: none; }
+.pq-cards .pq-swrap,
+.kf-panel .kf-swrap {
+  touch-action: pan-y;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+/* a slider a pointer gave focus to (slider-drag.js data-pfocus, dropped at the first key) draws no focus ring: the ring
+   is the keyboard's (round 2: after any typing Chrome took the script's focus for the keyboard's, and a ring stayed on
+   every pressed thumb, verify/rejumps-1 H, verify/revisual-1 focus-ring-on-mouse-press). One vendor a rule. */
+.pq-cards .pq-swrap input[type="range"][data-pfocus]:focus-visible::-webkit-slider-thumb { outline: none; }
+.pq-cards .pq-swrap input[type="range"][data-pfocus]:focus-visible::-moz-range-thumb { outline: none; }
+.kf-panel .kf-swrap input[type="range"][data-pfocus]:focus-visible::-webkit-slider-thumb { outline: none; }
+.kf-panel .kf-swrap input[type="range"][data-pfocus]:focus-visible::-moz-range-thumb { outline: none; }
+
+/* ---- the legend on a narrow screen: one row under the Pattern pane's disc, not over it (page.js; verification round,
+   Sun 29 Nov 2026: verify/visual phone-legend-over-disc: in a 170 px pane its column covered the disc's upper left) */
+#pane2 > .kf-legend.kf-legend-out {
+  position: static !important;
+  display: flex !important;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 10px !important;
+  margin: 4px 0 0;
+  padding: 0 !important;
+  background: none !important;
+  box-shadow: none !important;
+  font-size: 10.5px !important;
+  line-height: 14px !important;
+}
+#pane2 > .kf-legend.kf-legend-out svg { width: 13px; height: 13px; }
+#pane2 > .kf-legend.kf-legend-out > span { gap: 3px !important; }
+/* there both panes are as tall as their row, so that their frames end on one line (round 2: the legend's row made the
+   Pattern pane 18 css px taller than the Surface pane beside it, verify/revisual-1 panes-unequal-height-narrow) */
+@media (max-width: 900px) {
+  .play-panes.pq-panes.kf-panes > .pq-pane-pat,
+  .play-panes.pq-panes.kf-panes > .pq-pane-surf { align-self: stretch; }
+}
+
+/* ---- the status line under the orders field never wider than the page (verify/visual phone-status-line-overflow:
+   449 px wide on a 390 px phone, the page scrolled sideways and the text was cut) */
+.kf-app .custom-pop {
+  max-width: 100%;
+  box-sizing: border-box;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+/* ---- one way to show a selection in the kernel panel: the palette swatch as the style's segments and the looks
+   (verify/visual panel-selection-styles: a black ring there was the darkest mark of the panel) */
+.kf-pal[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+/* the Surface pane's reset dimmed while there is nothing to reset (page.js syncReset), as the Kernel's reset is */
+.kf-app #reset-view[aria-disabled="true"] { opacity: 0.45; }
