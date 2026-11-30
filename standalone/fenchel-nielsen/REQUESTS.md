@@ -145,3 +145,40 @@ pairs of pants cut into hexagons instead.
 it, the knob following the fingers (the slider's width for its whole range); up and down scrolls the page as before;
 the address is written when the fingers rest. Only the Twist rows, as asked.
 
+## Mon 30 Nov 2026, in the session, with a link to the state
+
+*"Also, this cut is freezing up. It's extremely slow."* on
+`#k=oo&p=BAc.bca&c=2_0.4127_1_o0/2_0.4127_2_o1/6.41665_0.114_3&…` (`oo` with a cut 6.4 long across both handles).
+
+**Found:** measured on the live page, every slider step there took 1.45 s (any of the three cards). The pane of Two
+features, two handles walks from copy to copy of the tile by its gluings, with a time limit of 1.5 s; this page handed
+it the tile in the picture's coordinates, where in that state it lay 2.4 off the origin, and the walk no longer knew
+the copies it had met. **Fixed:** the tile is handed over in its own frame, its point at the origin
+(`pane.js` returns `C`, `Ci`; `page.js` gives the pane `firstV` or `carry`). The same step now takes 6 ms. A check opens
+that state and times it.
+
+## Mon 30 Nov 2026, from the page's board (sessionpipe message 8W60B69VMDQ2), on `oo2` with the chainmail
+
+*"chainmail view is kind of broken … I only have a single color of the chainmail, and I have the commas also. For the
+chainmail, I don't need the commas."*
+
+**Built:** a collar for every feature (`rims` in `src/pattern.js`; before, cone points only), and no commas while the
+chainmail is ticked. An end of a handle has a rim that runs beside its waist on its own side. `test/rims.test.js`.
+
+## Mon 30 Nov 2026, in the session, a second slow state
+
+*"I just went to adjust the mirror, and things became extremely slow. … Either restrict the controls or optimize the
+thing to be more efficient."* on `#k=oo*&p=aBd.dce.eAb&c=2_0.387_1_o0/2_-0.314_2_o1/3.3_0_3_m0/8.67409_0.25_4/6.77904_0.25_0…`
+
+The same cause as the first (above): measured 1.5 to 8 s a step on the live page, 5 to 6 ms with the tile handed
+over in its own frame. No control was restricted.
+
+## Mon 30 Nov 2026, in the session
+
+*"You should use different colors for the dashed line connecting the two points I selected and the cut that separates
+them. Use the same color for the dashed line of the cut and the button which says "Cut"."* **Built:** the arc in ink,
+the cut in the Cut button's colour, in the pattern and on the figure.
+
+*"Also, make the twist of the handle more prominent in the three-dimensional visualization. Right now, it's hardly
+visible."* **Built:** a band along each half of the tube in its end's colour; they meet at the waist at Twist 0.
+

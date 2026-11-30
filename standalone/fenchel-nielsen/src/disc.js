@@ -87,20 +87,22 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     for (let f = n - 1; f >= 0; f--) {
       const poly = o.collar ? o.collar[f] : null;
       if (!poly || poly.length < 3) continue;
-      const buckets = new Map(), m = poly.length;
-      for (const c of byF[f]) {
+      // (a mirror's or a neck's rim is laid along its line turn by turn: where, the scene says in `rims`)
+      const buckets = new Map(), m = poly.length, open = !!poly.open, at = sc.rims && sc.rims.length ? byF[f].concat(sc.rims.filter((c) => c.f === f)) : byF[f];
+      for (const c of at) {
         const k = scaleAt(c.p), w = Math.max(0.5, Math.min(11, RIB * 2 * k));
         if (k * 0.9 < 1.1) continue;                                        // too small to see
         const step = k < 7 ? 4 : k < 18 ? 2 : 1, b = Math.round(Math.log2(w) * 5);
         let path = buckets.get(b);
         if (!path) { path = { w: Math.pow(2, b / 5), d: new Path2D() }; buckets.set(b, path); }
         const T = c.T;
-        for (let j = 0; j < m; j += step) {
+        // (an open rim, one turn of it: its last point is where the next turn begins, so it is always drawn)
+        for (let j = 0; j < m; j = j < m - 1 && j + step > m - 1 && open ? m - 1 : j + step) {
           const q = poly[j], x = T[0] * q[0] + T[1] * q[1] + T[2] * q[2], y = T[3] * q[0] + T[4] * q[1] + T[5] * q[2], z = T[6] * q[0] + T[7] * q[1] + T[8] * q[2];
           const px = o.kind === 'H' ? cx + (Rpx * x) / (1 + z) : cx + D.scaleE * x, py = o.kind === 'H' ? cy - (Rpx * y) / (1 + z) : cy - D.scaleE * y;
           if (j === 0) path.d.moveTo(px, py); else path.d.lineTo(px, py);
         }
-        path.d.closePath();
+        if (!open) path.d.closePath();
       }
       const on = selC.has(f), col = o.colors[f];
       if (on) { ctx.strokeStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)'; for (const p of buckets.values()) { ctx.lineWidth = p.w + Math.max(4, p.w * 0.9); ctx.stroke(p.d); } }
@@ -189,12 +191,17 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       ctx.stroke();
       const line = o.kind === 'H' ? (pv.line ? { n: pv.line } : null) : (pv.p ? { p: pv.p, t: pv.t } : null);
       if (line) {
-        ctx.setLineDash([7, 5]); ctx.lineWidth = 2.2;
+        // the cut itself: in the colour of the button that makes it (his ask, Mon 30 Nov 2026: "use different colors
+        // for the dashed line connecting the two points I selected and the cut that separates them. Use the same color
+        // for the dashed line of the cut and the button which says Cut"); the arc between the two stays in ink
+        ctx.setLineDash([7, 5]); ctx.lineWidth = 2.6;
+        if (pv.ok && o.cutInk) ctx.strokeStyle = o.cutInk;
         ctx.beginPath();
         if (o.kind === 'H') {
           const n = line.n, p0 = unitPt([n[2] * n[0], n[2] * n[1], 1 + n[2] * n[2]]), v = mcross(n, p0), tmax = Math.acosh(Math.max(1.0001, (Rpx / 1.5) / p0[2]));
           for (let i = 0; i <= 48; i++) { const t = (-1 + (2 * i) / 48) * tmax, p = [p0[0] * Math.cosh(t) + v[0] * Math.sinh(t), p0[1] * Math.cosh(t) + v[1] * Math.sinh(t), p0[2] * Math.cosh(t) + v[2] * Math.sinh(t)]; if (i) ctx.lineTo(X(p), Y(p)); else ctx.moveTo(X(p), Y(p)); }
         } else { const big = Math.hypot(W, H) / D.scaleE; ctx.moveTo(cx + D.scaleE * (line.p[0] - line.t[0] * big), cy - D.scaleE * (line.p[1] - line.t[1] * big)); ctx.lineTo(cx + D.scaleE * (line.p[0] + line.t[0] * big), cy - D.scaleE * (line.p[1] + line.t[1] * big)); }
+        if (pv.ok && o.cutInk) { const ink2 = ctx.strokeStyle; ctx.save(); ctx.setLineDash([]); ctx.lineWidth = 5; ctx.strokeStyle = dark ? 'rgba(12,18,17,0.5)' : 'rgba(255,255,255,0.62)'; ctx.stroke(); ctx.restore(); ctx.strokeStyle = ink2; }
         ctx.stroke();
       }
       ctx.setLineDash([]);

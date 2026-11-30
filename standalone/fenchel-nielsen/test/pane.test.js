@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tileOf, spinorOf, surfaceArea, moved } from '../src/pane.js';
+import { tileOf, spinorOf, surfaceArea } from '../src/pane.js';
 import { makeModel, parseSignature, cutsOf, piecesOf, doCut, setTw, setLen, settle, pan } from '../src/model.js';
 import { scene } from '../src/pattern.js';
 import { apply, inv, mul, dist, rot, tx } from '../src/hyp.js';
@@ -45,6 +45,9 @@ test('every surface has its tile: convex, of the surface\'s own area, every edge
     assert.equal(unglued(T), 0, text + ': every edge on its partner');
     assert.ok(convex(T), text + ': convex');
     assert.ok(dist(T.p0, [0, 0, 1]) < 2.5, text + ': about a point of the pair of pants the picture stands on');
+    // it is handed over in its own frame: that point at the origin, every corner within reach, C and Ci each other's inverse
+    assert.ok(dist(apply(T.C, T.p0), [0, 0, 1]) < 1e-9 && dist(T.D.at, [0, 0, 1]) < 1e-12 && dist(apply(T.Ci, apply(T.C, [0.3, 0.4, Math.sqrt(1.25)])), [0.3, 0.4, Math.sqrt(1.25)]) < 1e-9, text);
+    assert.ok(Math.max(...T.D.verts.map((v) => dist(v, [0, 0, 1]))) < 6, text + ': near its frame\'s origin');
     if (want[text]) assert.equal(T.n, want[text], text + ': edges');
     // analyse() reads the surface back off the gluings
     const sig = signatureOf(T.A), s = parseSignature(text);
@@ -61,7 +64,7 @@ test('the pattern is the same under every gluing of the tile: a mark carried acr
     const near = marks.filter(([, p]) => p[2] < Math.cosh(2.4));
     assert.ok(near.length >= 1, text);
     for (const g of T.A.maps) for (const [k, p] of near) {
-      const q = apply(g, p);
+      const q = apply(T.Ci, apply(g, apply(T.C, p)));                    // (the gluing, in the picture)
       if (q[2] > Math.cosh(5.6)) continue;
       assert.ok(marks.some(([kk, pp]) => kk === k && dist(pp, q) < 1e-6), `${text}: ${k} carried across an edge is a ${k}`);
     }
@@ -83,10 +86,7 @@ test('cut, slid and stood elsewhere, a surface still has its tile (and where non
       assert.equal(unglued(T), 0, text + ': every edge on its partner');
       assert.ok(convex(T), text + ': convex');
       assert.ok(Math.abs(Math.abs(GH.area(T.D.verts)) - surfaceArea(m)) < 1e-4, text);
-      // carried by a motion it is the same tile elsewhere
-      const X = mul(rot(0.7), tx(0.9)), Tm = moved(T, X);
-      assert.equal(unglued(Tm), 0, text + ': carried');
-      assert.ok(dist(Tm.p0, apply(X, T.p0)) < 1e-9);
+      assert.ok(dist(T.D.at, [0, 0, 1]) < 1e-12, text + ': in its own frame');
     }
   }
   assert.ok(tiles >= 44 && none <= 4, `${tiles} tiles, ${none} shapes without one`);

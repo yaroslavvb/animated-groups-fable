@@ -18,9 +18,9 @@
 // of the standing hexagon within a short reach), and the farther ones are their products. The tile is right exactly
 // when its area is the surface's (Gauss-Bonnet): that is checked every time, and products are added until it holds.
 //
-//   tileOf(model)                 -> { D, A, p0, n, rounds } | null     (in the picture's own coordinates)
-//   spinorOf(M)                   -> [ar, ai, br, bi, flip]             (the motion M as the pane's spinor)
-//   moved(tile, X)                -> the same tile carried by the motion X
+//   tileOf(model)   -> { D, A, C, Ci, p0, n, rounds, reach } | null   the tile in its OWN frame (p0 at the origin);
+//                      C carries the picture into that frame, Ci back; p0 is the point in the picture
+//   spinorOf(M)     -> [ar, ai, br, bi, flip]                           the motion M as the pane's spinor
 
 import { mul, inv, apply, det, dist, toOrigin } from './hyp.js';
 import { tilesWithin, areaOf } from './tree.js';
@@ -148,13 +148,15 @@ function tileFrom(poly, els, Ci, C, p0) {
     edges[i] = { to: j, rev: e.flip, owner: edges[i].owner };
   }
   for (const e of edges) delete e.owner;
-  // back in the picture's own coordinates
-  const toPic = (g) => mul(Ci, mul(g, C));
-  const verts = corners.map((q) => apply(Ci, q)), maps = gOf.map((e) => toPic(e.g));
-  const D = makeDomain(GH, verts, edges, { at: p0 });
+  // The tile stays in its OWN frame, p0 at the origin, and C / Ci carry the picture to it and back. The pane walks
+  // from copy to copy by the gluings: a tile lying 2 or 3 off its frame's origin has gluings with entries a
+  // hundred times larger, the walk no longer knows a copy it has met, and runs into its time limit (1.5 s a
+  // slider step: his report of Mon 30 Nov 2026, "this cut is freezing up", on oo with a cut 6.4 long).
+  const maps = gOf.map((e) => e.g);
+  const D = makeDomain(GH, corners, edges, { at: [0, 0, 1] });
   let A;
   try { A = analyse(D); } catch (e) { return fail('analyse: ' + (e && e.message)); }
-  return { D, A: { ...A, maps, maps2: maps.map(spinorOf) }, p0, n: edges.length };
+  return { D, A: { ...A, maps, maps2: maps.map(spinorOf) }, C, Ci, p0, n: edges.length };
 }
 
 /**
@@ -220,11 +222,4 @@ export function tileOf(m, log = null, from = 0) {
     }
   }
   return fail(lastFail || 'no tile of the surface\'s area within reach');
-}
-
-/** The same tile, carried by the motion X (its corners, its point and its gluings). */
-export function moved(tile, X) {
-  const Xi = inv(X), maps = tile.A.maps.map((g) => mul(X, mul(g, Xi)));
-  const D = makeDomain(GH, tile.D.verts.map((v) => apply(X, v)), tile.D.edges, { at: apply(X, tile.D.at) });
-  return { ...tile, D, A: { ...tile.A, maps, maps2: maps.map(spinorOf) }, p0: apply(X, tile.p0) };
 }

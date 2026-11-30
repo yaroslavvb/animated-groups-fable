@@ -34,7 +34,7 @@ const FS_BALL = `#version 300 es
 precision highp float;
 in vec3 vDir; in vec3 vWorld; out vec4 o;
 uniform int uN; uniform vec3 uDir[${MAXE}]; uniform float uCos[${MAXE}]; uniform vec4 uRing[${MAXE}]; uniform float uBand[${MAXE}];
-uniform vec3 uLoopA; uniform vec3 uLoopN; uniform vec2 uLoop; uniform vec4 uCap; uniform vec3 uInk;
+uniform vec3 uLoopA; uniform vec3 uLoopN; uniform vec2 uLoop; uniform vec4 uCap; uniform vec3 uInk; uniform vec3 uCut;
 ${FS_COMMON}
 void main() {
   vec3 d = normalize(vDir);
@@ -52,7 +52,7 @@ void main() {
   }
   if (uLoop.x > 0.5 && gl_FrontFacing) {
     // the arc between the two chosen ends, dashed (uLoopN: the plane it lies in; uLoop.y: how long it is)
-    float t = 0.022, line = 0.0;
+    float t = 0.022, line = 0.0, loopLine = 0.0;
     float off = asin(clamp(dot(d, uLoopN), -1.0, 1.0)), wo = fwidth(off) * 1.2;
     vec3 p = normalize(d - uLoopN * dot(d, uLoopN));
     float along = acos(clamp(dot(p, uLoopA), -1.0, 1.0));
@@ -62,9 +62,11 @@ void main() {
     if (uCap.w > 0.0) {
       vec3 e1 = normalize(cross(uCap.xyz, abs(uCap.z) < 0.9 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0))), e2 = cross(uCap.xyz, e1);
       float nd = floor(6.2831853 * sin(uCap.w) / 0.11 + 0.5);
-      line = max(line, smoothstep(t * 0.8 + wa, t * 0.8, abs(a - uCap.w)) * step(0.5, fract(atan(dot(d, e2), dot(d, e1)) * nd / 6.2831853)));
+      loopLine = smoothstep(t * 0.8 + wa, t * 0.8, abs(a - uCap.w)) * step(0.5, fract(atan(dot(d, e2), dot(d, e1)) * nd / 6.2831853));
     }
+    // (the arc between the two chosen in ink; the loop Cut will pinch in the colour of the Cut button)
     base = mix(base, uInk, line * 0.9);
+    base = mix(base, uCut, loopLine * 0.95);
   }
   vec3 n = gl_FrontFacing ? d : -d;
   o = vec4(shade(base, n, vWorld), 1.0);
@@ -250,8 +252,26 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     };
     const mid = total / 2, selA = half(0, mid - GAPH, t.a.key, t.a.piece), selB = half(total, mid + GAPH, t.b.key, t.b.piece);
     const ra = at(mid - GAPH), rb = at(mid + GAPH), ang = -2 * Math.PI * t.tw, ca = Math.cos(ang), sa = Math.sin(ang);
-    beads.push({ c: [ra.c[0] + ra.nv[0] * rho, ra.c[1] + ra.nv[1] * rho, ra.c[2] + ra.nv[2] * rho], r: 0.036, col: selA ? th.hi : th.ink });
-    beads.push({ c: [rb.c[0] + (rb.nv[0] * ca + rb.bv[0] * sa) * rho, rb.c[1] + (rb.nv[1] * ca + rb.bv[1] * sa) * rho, rb.c[2] + (rb.nv[2] * ca + rb.bv[2] * sa) * rho], r: 0.036, col: selB ? th.hi : th.ink });
+    // The handle's Twist, in plain sight (his ask, Mon 30 Nov 2026: "make the twist of the handle more prominent in
+    // the three-dimensional visualization. Right now, it's hardly visible"): a stripe along each half of the tube, in
+    // the colour of the end it sets out from. At Twist 0 the two meet across the waist as one line; a Twist turns the
+    // o+ half's stripe round the tube by that part of a turn. (The two beads on the rims said the same, too small.)
+    const stripe = (from, to, phi0, col) => {
+      // (a band that lies on the tube: five points across it, each on the tube's own round, a little proud of it)
+      const K = 22, M = 5, DW = 0.36, r2 = rho * 1.02;
+      room((K + 1) * M, K * (M - 1) * 6);
+      const base = pn;
+      for (let k = 0; k <= K; k++) {
+        const f = at(from + ((to - from) * k) / K);
+        for (let j = 0; j < M; j++) { const ph = phi0 + DW * ((2 * j) / (M - 1) - 1), cs = Math.cos(ph), sn = Math.sin(ph), u = [f.nv[0] * cs + f.bv[0] * sn, f.nv[1] * cs + f.bv[1] * sn, f.nv[2] * cs + f.bv[2] * sn]; put([f.c[0] + u[0] * r2, f.c[1] + u[1] * r2, f.c[2] + u[2] * r2], u, [col[0], col[1], col[2], 1], 1, 3); }
+      }
+      for (let k = 0; k < K; k++) for (let j = 0; j < M - 1; j++) { const a = base + k * M + j, b2 = a + 1, c = a + M, d = c + 1; pidx[pi++] = a; pidx[pi++] = b2; pidx[pi++] = c; pidx[pi++] = b2; pidx[pi++] = d; pidx[pi++] = c; }
+    };
+    const pa = deco.port ? deco.port(t.a.key) : null, pb = deco.port ? deco.port(t.b.key) : null, colA = pa ? pa.color : th.ink, colB = pb ? pb.color : th.ink;
+    stripe(Math.min(0.06, mid * 0.2), mid - GAPH, 0, colA);
+    stripe(total - Math.min(0.06, mid * 0.2), mid + GAPH, ang, colB);
+    beads.push({ c: [ra.c[0] + ra.nv[0] * rho, ra.c[1] + ra.nv[1] * rho, ra.c[2] + ra.nv[2] * rho], r: 0.052, col: selA ? th.hi : colA });
+    beads.push({ c: [rb.c[0] + (rb.nv[0] * ca + rb.bv[0] * sa) * rho, rb.c[1] + (rb.nv[1] * ca + rb.bv[1] * sa) * rho, rb.c[2] + (rb.nv[2] * ca + rb.bv[2] * sa) * rho], r: 0.052, col: selB ? th.hi : colB });
     t.mid = at(mid).c;
     t.nearA = at(Math.min(0.45, mid * 0.5)); t.nearB = at(total - Math.min(0.45, mid * 0.5));
   }
@@ -382,7 +402,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     const deco = S.deco || {}, th = S.theme, light = norm(add(add(scale(cam.f, -1), scale(cam.u, 0.75)), scale(cam.r, -0.5)));
     const common = (pr) => { gl.uniformMatrix4fv(pr.u.uVP, false, cam.VP); gl.uniform3fv(pr.u.uEye, cam.eye); gl.uniform3fv(pr.u.uFront, th.front); gl.uniform3fv(pr.u.uBack, th.back); gl.uniform3fv(pr.u.uLight, light); };
     // the balls
-    gl.useProgram(ball.p); common(ball); gl.uniform3fv(ball.u.uInk, th.ink);
+    gl.useProgram(ball.p); common(ball); gl.uniform3fv(ball.u.uInk, th.ink); gl.uniform3fv(ball.u.uCut, th.cut || th.ink);
     gl.bindVertexArray(ballMesh.vao);
     pn = 0; pi = 0;
     const beads = [];

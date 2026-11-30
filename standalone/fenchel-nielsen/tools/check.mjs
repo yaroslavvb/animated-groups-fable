@@ -377,7 +377,7 @@ try {
   }
   await page.click('.chip[data-sig="oo"]'); await page.waitForTimeout(500);
   st = await state(page);
-  ok(st.sig === 'oo' && st.feats.length === 4 && (await page.locator('.feat').allTextContents()).join(' ') === 'o₁⁻ o₁⁺ o₂⁻ o₂⁺' && await page.isDisabled('#chain'), 'oo: two handles, four ends named o₁⁻ o₁⁺ o₂⁻ o₂⁺ (no cone points: no chainmail)');
+  ok(st.sig === 'oo' && st.feats.length === 4 && (await page.locator('.feat').allTextContents()).join(' ') === 'o₁⁻ o₁⁺ o₂⁻ o₂⁺' && !(await page.isDisabled('#chain')), 'oo: two handles, four ends named o₁⁻ o₁⁺ o₂⁻ o₂⁺ (no cone points; the chainmail can be ticked all the same: every end has its rim)');
   ok((await inked(page, 'c2')) > 8, 'its pattern is painted: a comma for every end of a handle, riding on the waist');
   await page.evaluate(() => { window.fn.choose({ c: 1, s: 1 }); window.fn.choose({ c: 2, s: 0 }); window.fn.cut(); }); await rest(page);
   st = await state(page);
@@ -514,6 +514,38 @@ try {
     await P.click('.chip[data-sig="2222"]'); await P.waitForTimeout(600);
     ok(!(await state(P)).pane && (await inked(P, 'c2')) > 6, '2222 (flat) is drawn by the page itself');
     await P.context().close();
+    // his report, Mon 30 Nov 2026: "this cut is freezing up. It's extremely slow", on oo with a cut 6.4 long across both
+    // handles (every slider step took 1.5 s: the pane's walk ran into its time limit on a tile lying off its frame's origin)
+    const Z = (await open({ viewport: { width: 1440, height: 1000 } }, 'k=oo&p=BAc.bca&c=2_0.4127_1_o0/2_0.4127_2_o1/6.41665_0.114_3&a=-0.5873_-0.5873_0.4127_0.4127&v=1_0.9684561_2.4035359_-1.8998888&eye=1.494_-0.083_1')).page;
+    await Z.waitForTimeout(600);
+    const slow = await Z.evaluate(() => { const s = window.fn.state(), out = {}; for (const [which, id, d] of [['tw', s.cuts[2].id, 0.004], ['len', s.cuts[2].id, 0.02], ['tw', s.cuts[0].id, 0.004]]) { const el = document.getElementById(which + id), v0 = Number(el.value), ts = []; for (let k = 1; k <= 9; k++) { el.value = String(v0 + d * k); const t = performance.now(); el.dispatchEvent(new Event('input', { bubbles: true })); ts.push(performance.now() - t); } el.dispatchEvent(new Event('change', { bubbles: true })); ts.sort((a, b) => a - b); out[which + id] = ts[4]; } return { pane: s.pane, len: window.fn.state().cuts[2].len, worst: Math.max(...Object.values(out)) }; });
+    ok(slow.pane && Math.abs(slow.len - 6.41665 - 0.18) < 0.02 && slow.worst < 200, 'oo with a cut 6.4 long: a step of its Twist, of its Length or of a waist\'s Twist is quick (it took 1.5 s)', `(the slowest of the three: ${slow.worst.toFixed(1)} ms a step)`);
+    await Z.context().close();
+    // his note from the board, Mon 30 Nov 2026, on oo2 with the chainmail: "I only have a single color of the chainmail, and
+    // I have the commas also. For the chainmail, I don't need the commas"
+    const C = (await open({ viewport: { width: 1440, height: 900 } }, 'k=oo2&p=aAc.bBd.cd0&c=2_0_1_o0/2_0_2_o1/3.6_0_0/3.6_0_0&print=chain')).page;
+    await C.waitForTimeout(700);
+    // (how much of the Pattern pane is in each feature's own colour)
+    const inks = () => C.evaluate(() => { const d = window.fn.shot().data, cols = ['#0072B2', '#D55E00', '#009E73', '#882E72', '#E69F00'].map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]), n = cols.map(() => 0); for (let i = 0; i < d.length; i += 4) cols.forEach((c, k) => { if (Math.abs(d[i] - c[0]) + Math.abs(d[i + 1] - c[1]) + Math.abs(d[i + 2] - c[2]) < 36) n[k]++; }); return n.map((x) => x / (d.length / 4)); });
+    const chained = await inks(), rimsOf = await C.evaluate(() => (window.fn.collar() || []).map((c) => (c ? (c.open ? 'open' : 'ring') : 'none')).join());
+    ok((await state(C)).print === 'chain' && !(await state(C)).pane && rimsOf === 'ring,open,open,open,open', 'oo2 with the chainmail: a collar round the cone point and a rim beside its waist for each of the four ends of handles', `(${rimsOf})`);
+    ok(chained.every((x) => x > 0.004), 'each of the five in its own colour', `(${chained.map((x) => (x * 100).toFixed(1)).join(' ')} % of the pane)`);
+    await C.uncheck('#chain'); await C.waitForTimeout(500);
+    await C.evaluate(() => window.fn.usePane(false)); await C.waitForTimeout(400);
+    const commas = await inks();
+    await C.evaluate(() => window.fn.usePane(true)); await C.check('#chain'); await C.waitForTimeout(500);
+    ok(commas[1] > 1.5 * chained[1] || commas[2] > 1.5 * chained[2] || commas[1] + commas[2] + commas[3] + commas[4] > 0.01, 'the commas of the ends are a filled print of their own (the page\'s own drawing, chainmail unticked)', `(${commas.map((x) => (x * 100).toFixed(1)).join(' ')} %)`);
+    ok(await C.evaluate(() => { const c = window.fn.model(); return window.fn.state().print === 'chain' && !document.getElementById('chain').disabled; }) && await C.evaluate(() => { document.querySelector('.chip[data-sig="oo"]').click(); return true; }) && (await C.waitForTimeout(600), true) && await C.evaluate(() => (window.fn.collar() || []).filter(Boolean).length === 4 && !document.getElementById('chain').disabled), 'a surface with no cone point (oo) has its chainmail too: four rims');
+    await C.context().close();
+    // his ask, Mon 30 Nov 2026: "use different colors for the dashed line connecting the two points I selected and the cut
+    // that separates them. Use the same color for the dashed line of the cut and the button which says Cut"
+    const Q = (await open({ viewport: { width: 1440, height: 900 } }, 'k=33333')).page;
+    const accent = () => Q.evaluate(() => { const d = window.fn.shot().data; let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - 15) + Math.abs(d[i + 1] - 118) + Math.abs(d[i + 2] - 110) < 30) n++; return n; });
+    const none = await accent();
+    await Q.evaluate(() => { window.fn.choose({ f: 0 }); window.fn.choose({ f: 1 }); }); await Q.waitForTimeout(500);
+    const pending = await accent();
+    ok(pending - none > 300 && await Q.evaluate(() => { const b = getComputedStyle(document.getElementById('cut')).backgroundColor.match(/\d+/g).map(Number); return Math.abs(b[0] - 15) + Math.abs(b[1] - 118) + Math.abs(b[2] - 110) < 6 && !document.getElementById('cut').disabled; }), 'with two chosen, the cut round them is dashed in the colour of the Cut button (the arc between them stays in ink)', `(${pending - none} pixels of that colour appear in the pattern)`);
+    await Q.context().close();
   }
   // ---- a phone
   ({ ctx, page } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }));

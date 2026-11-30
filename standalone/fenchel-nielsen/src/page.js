@@ -5,14 +5,14 @@
 // and no slider breaks. A feature is chosen by a tap in either picture; the last two chosen are what Cut carves off.
 
 import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, settle, recentre, refresh, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, COLORS } from './model.js';
-import { collars, scene, pick } from './pattern.js';
+import { collars, rims, scene, pick } from './pattern.js';
 import { sizesFor, polysFor, framesOf, retie, kaleidoPolys, CORNER_SIZE } from './commas.js';
 import { build, planCut, planJoin, retarget, mix, pose, capOf, layoutToken, layoutFrom } from './figure.js';
 import { createStage3, hex3 } from './gl3.js';
 import { createDisc } from './disc.js';
 import { apply, mul, inv, tx, frameToward, dist, fromDisc, toDisc, footOn, pointOn, tidy, I3, ORIGIN } from './hyp.js';
 import { keyOf } from './tree.js';
-import { tileOf, moved } from './pane.js';
+import { tileOf, spinorOf } from './pane.js';
 import { createPattern } from '../../two-features-two-handles/src/pattern-ext.js';
 
 const $ = (id) => document.getElementById(id);
@@ -163,11 +163,11 @@ function markRefsOf(T, raw) {
   const refs = {}, frames = framesOf(m, print.theta);
   for (const c of T.A.classes) {
     if (!(c.n > 1) || !c.verts || !c.verts.length) continue;
-    const P = T.D.verts[c.verts[0]];
+    const P = apply(T.Ci, T.D.verts[c.verts[0]]);                         // (the corner, in the picture)
     let dir = null;
     if (c.kind === 'cone') { for (const q of raw.cones) if (dist(q.p, P) < 1e-6) { dir = apply(mul(q.T, frames[q.f]), [1, 0, 0]); break; } }
     else { for (const q of raw.corners || []) if (dist(q.p, P) < 1e-6) { dir = apply(q.T, [1, 0, 0]); break; } }
-    if (dir) refs[c.id] = { v: c.verts[0], dir };
+    if (dir) refs[c.id] = { v: c.verts[0], dir: apply(T.C, dir) };         // (and back in the tile's frame)
   }
   return refs;
 }
@@ -183,16 +183,14 @@ function paneBuild(moving = false, fresh = false) {
   try { T = tileOf(m, null, paneSig === sigText(m) ? paneReach : 0); } catch { T = null; }
   if (!T) { paneOff(); return; }
   paneSig = sigText(m); paneReach = T.reach;
-  const raw = scene(m, disc.radius()), shapes = designOf(raw), refs = markRefsOf(T, raw);
-  const modelOf2 = (TT, sh, mr) => ({ D: TT.D, A: TT.A, design: () => sh, lines: [], dots: [], markRefs: mr, outline: false, tileEdges: false, dimMarks: false, center: TT.D.at });
+  // (everything is handed over in the tile's own frame: picture = Ci frame)
+  const raw = scene(m, disc.radius()), shapes = designOf(raw).map((sh) => ({ pts: sh.pts.map((q) => apply(T.C, q)) })), refs = markRefsOf(T, raw);
+  const model = { D: T.D, A: T.A, design: () => shapes, lines: [], dots: [], markRefs: refs, outline: false, tileEdges: false, dimMarks: false, center: [0, 0, 1] };
   try {
-    if (!paneOn || fresh) pane.set({ ...modelOf2(T, shapes, refs), firstV: I3.slice() }, {});
-    else {
-      // (in the pane's own frame, so that its view stays as it is: picture = V frame)
-      const X = inv(pane.getView().V), carried = {};
-      for (const k of Object.keys(refs)) carried[k] = { v: refs[k].v, dir: apply(X, refs[k].dir) };
-      pane.set(modelOf2(moved(T, X), shapes.map((sh) => ({ pts: sh.pts.map((q) => apply(X, q)) })), carried), { keepView: true, moving });
-    }
+    const v = paneOn && !fresh ? pane.getView() : null;
+    if (!v) pane.set({ ...model, firstV: T.Ci.slice() }, {});
+    // (the pane keeps its view, and is told by what motion this frame differs from the last one's: then nothing moves on the screen)
+    else pane.set(model, { keepView: true, moving, carry: spinorOf(mul(inv(mul(v.V, v.base)), T.Ci)) });
   } catch { paneOff(); return; }
   paneOn = true; stage2.dataset.pane = '1';
   paneSync();
@@ -351,9 +349,21 @@ function draw3() {
   draw3.first = false;
 }
 const times = { collars: 0, scene: 0, paint: 0, cones: 0 };
+/**
+ * The chainmail: a collar for every feature, by its place in the list of features. Cone points alone: their cells are
+ * cut exactly (pattern.js, collars). With handles, mirrors or crowns every feature has a rim (rims): an end of a
+ * handle one that runs beside its waist, counted from where that end's comma stands (which no Cut moves).
+ */
+function chainOf() {
+  if (m.kind === 'E' || !((m.st.H || 0) + (m.st.B || 0))) return collars(m);
+  const starts = {};
+  for (const x of feats) if (x.kind === 'port') starts[x.key] = print.theta[x.i] || 0;
+  const got = rims(m, starts);
+  return feats.map((x) => { const r = got[x.key]; if (!r) return null; const pts = r.pts; pts.open = r.open; return pts; });
+}
 function draw2() {
   const key = encode(m), t0 = performance.now();
-  if (print.chain && key !== collarFor) { collar = collars(m); collarFor = key; times.collars = performance.now() - t0; }
+  if (print.chain && key !== collarFor) { collar = chainOf(); collarFor = key; times.collars = performance.now() - t0; }
   if (!print.chain) times.collars = 0;
   disc.kind = m.kind;
   const t1 = performance.now();
@@ -361,7 +371,7 @@ function draw2() {
   const raw = scene(m, disc.radius()), frames = framesOf(m, print.theta);
   // (and the corners of the crowns: each printed in its crown's colour; in the pane's list they come after the features)
   const nF = feats.length, corners = m.kind === 'H' ? m.st.corners || [] : [], crownOf = (k) => feats.find((x) => x.kind === 'crown' && x.corners.includes(k));
-  sc = { ...raw, cones: raw.cones.concat((raw.rows || []).map((r) => { const x = featAt.get(keyOf(r)), T = r.F, C = frames[x.i], q = mul(T, C); return { f: x.i, T, p: [q[2], q[5], q[8]], port: true }; }), (raw.corners || []).map((c) => ({ f: nF + c.k, T: c.T, p: c.p, port: true }))) };
+  sc = { ...raw, rims: (raw.edges || []).map((e) => { const x = featAt.get('c' + e.c); return x ? { f: x.i, T: e.F, p: e.p } : null; }).filter(Boolean), cones: raw.cones.concat((raw.rows || []).map((r) => { const x = featAt.get(keyOf(r)), T = r.F, C = frames[x.i], q = mul(T, C); return { f: x.i, T, p: [q[2], q[5], q[8]], port: true }; }), (raw.corners || []).map((c) => ({ f: nF + c.k, T: c.T, p: c.p, port: true }))) };
   if (print.corner.length !== corners.length) print.corner = corners.map((p) => kaleidoPolys(p, CORNER_SIZE));
   times.scene = performance.now() - t1; times.cones = sc.cones.length;
   if (probe) { const pr = probe; probe = null; hint(pr.id, movedInSight(pr.before, sc.cones)); }
@@ -372,9 +382,10 @@ function draw2() {
   for (const c of cuts) for (const f of carvedSide(c)) cones.add(f);
   for (const x of feats) if (x.kind === 'crown' && cones.has(x.i)) for (const k of x.corners) cones.add(nF + k);      // (a chosen crown lights its corners)
   // (with the chainmail the cone points have collars; an end of a handle keeps its comma in either print)
-  const polys = (print.chain ? print.polys.map((pp, i) => (feats[i].kind === 'cone' ? null : pp)) : print.polys).map((pp, i) => (feats[i].kind === 'crown' ? null : pp)).concat(print.corner);
+  // (the chainmail has no commas at all: his note of Mon 30 Nov 2026, "For the chainmail, I don't need the commas")
+  const polys = (print.chain ? print.polys.map(() => null) : print.polys).map((pp, i) => (feats[i].kind === 'crown' ? null : pp)).concat(print.chain ? print.corner.map(() => null) : print.corner);
   const ID = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-  disc.draw({ kind: m.kind, scene: sc, collar: print.chain ? collar : [], commas: { polys, frames: frames.concat(corners.map(() => ID)), size: print.size.concat(corners.map(() => CORNER_SIZE)) }, colors: feats.map((x) => x.color).concat(corners.map((_, k) => (crownOf(k) || { color: '#555' }).color)), sel: { cones, cuts }, mark: active !== null ? new Set(carvedSide(active)) : null, preview: sel.length === 2 ? pv : null, names: feats.map((x) => (x.kind === 'crown' ? null : x.name)).concat(corners.map(() => null)), dark: !!(mq && mq.matches), belts: $('belts').checked, over: paneOn });
+  disc.draw({ kind: m.kind, scene: sc, collar: print.chain ? collar : [], commas: { polys, frames: frames.concat(corners.map(() => ID)), size: print.size.concat(corners.map(() => CORNER_SIZE)) }, colors: feats.map((x) => x.color).concat(corners.map((_, k) => (crownOf(k) || { color: '#555' }).color)), sel: { cones, cuts }, mark: active !== null ? new Set(carvedSide(active)) : null, preview: sel.length === 2 ? pv : null, names: feats.map((x) => (x.kind === 'crown' ? null : x.name)).concat(corners.map(() => null)), dark: !!(mq && mq.matches), belts: $('belts').checked, over: paneOn, cutInk: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#0f766e' });
   times.paint = performance.now() - t2;
 }
 /** What is printed in plain sight: the copies of the features within SIGHT of the picture's centre (a comma there is a fifth of its full size). */
@@ -687,9 +698,8 @@ function load(model, { keepField = false, look = null } = {}) {
   print.polys = polysFor(m, print.size);
   print.theta = look ? look.theta : new Array(n).fill(0);
   if (look) print.chain = look.chain;
-  // (the chainmail is made of the cone points' cells: a surface with none has only the commas)
-  if (!m.st.orders.length) print.chain = false;
-  $('chain').checked = print.chain; $('chain').disabled = !m.st.orders.length;
+  // (every feature has its collar in the chainmail, the ends of handles too: any surface can be shown that way)
+  $('chain').checked = print.chain; $('chain').disabled = false;
   // (from an address: the figure as it stood, where he looked at it from, and the cuts drawn or not)
   L = (look && look.g && layoutFrom(viewOf(), look.g, endTokens(m).end)) || build(viewOf()); now3 = L;
   if (look) { stage.view = { ...look.eye }; $('belts').checked = look.cuts; }
@@ -733,7 +743,8 @@ window.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') choose(nul
 if (typeof ResizeObserver === 'function') new ResizeObserver(() => { dirty2 = true; request(); }).observe($('c2'));
 function theme() {
   const dark = !!(mq && mq.matches);
-  stage.setTheme(dark ? { front: [0.42, 0.74, 0.7], back: [0.88, 0.78, 0.52], ink: [0.93, 0.93, 0.95], hi: [1.0, 0.84, 0.25] } : { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16], hi: [1.0, 0.77, 0.0] });
+  // (cut: the colour of the Cut button, for the loop it will pinch)
+  stage.setTheme(dark ? { front: [0.42, 0.74, 0.7], back: [0.88, 0.78, 0.52], ink: [0.93, 0.93, 0.95], hi: [1.0, 0.84, 0.25], cut: [0.235, 0.722, 0.671] } : { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16], hi: [1.0, 0.77, 0.0], cut: [0.03, 0.36, 0.33] });
   dirty2 = dirty3 = true; request();
 }
 if (mq) { if (mq.addEventListener) mq.addEventListener('change', theme); else if (mq.addListener) mq.addListener(theme); }
