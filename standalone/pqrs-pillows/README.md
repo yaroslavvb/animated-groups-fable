@@ -334,6 +334,10 @@ Twist itself.
   carried on by as much again as the loop grew since (3 rounds of the solver instead of 265; a frame of a Length drag
   takes the sphere 15 ms instead of 50, a frame of a Twist 2 to 3 ms: `node dev/solid/probe-smooth-time.mjs`,
   `probe-smooth-sweeps.mjs`).
+- **The sphere is opaque** (his word, about 16:20: "when I use a smooth visualization on the right box, don't use
+  opacity. Make the sphere non-transparent"): drawn with no see-through, and no line or stud is shown through it
+  (`frame.opaque`, every curve's `xray` 0). What lies on the far side is seen by turning it. The solid stays as it
+  was, slightly translucent with its far lines showing.
 - **A cone point is no corner here.** Round one of order n the sphere shows the pattern n times as wide (the print's
   commas swell there), and a line that passes near it winds round it. What says where it is is its symbol, a stud
   lying on the sphere (§ "The symbols").

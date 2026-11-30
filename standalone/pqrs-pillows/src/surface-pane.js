@@ -296,7 +296,7 @@ export function createSurfacePane(canvas, opts = {}) {
   function render() { R.render(); styleLabels(); }
 
   // ---- a frame of the surface model, whole ----
-  const shown = { version: undefined, cornersVersion: undefined, uv: null, frameKey: '' };
+  const shown = { version: undefined, cornersVersion: undefined, uv: null, frameKey: '', opaque: false };
   const sameChart = (a, b) => {
     if (a === b) return true;
     if (!a || !b || a.length !== b.length) return false;
@@ -317,6 +317,8 @@ export function createSurfacePane(canvas, opts = {}) {
     const fresh = !same || !sameChart(uv, shown.uv);
     let info = null;
     if (f.frame && f.frame.radius > 0) frameR = f.frame.radius;      // (before the mesh is laid: the paper's thickness goes by it)
+    // an opaque frame (the round sphere) is drawn as a solid thing: nothing of its far side shows through
+    if (!!f.opaque !== shown.opaque) { shown.opaque = !!f.opaque; R.setStyle({ opacity: shown.opaque ? 1 : O.opacity }); }
     hold = true;
     try {
       if (fresh) info = setMesh({ positions: f.positions, triangles: f.triangles, pillow: f.pillow || null, uv });

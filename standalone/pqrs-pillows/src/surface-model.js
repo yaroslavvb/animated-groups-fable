@@ -345,15 +345,18 @@ export function createSurfaceModel(opts = {}) {
         }
       }
     }
-    // each stud's outline once more as lines, last: on the near side they sharpen its rim, and a stud on the far side
-    // is seen through the sphere by them (its shape, dark, and its colour inside)
+    // each stud's outline once more as lines, last: they sharpen its rim
     studs.forEach((s, f) => { out.push({ id: 'stud-edge', feature: f, points: s.rim, closed: true }, { id: 'stud', feature: f, points: s.crown, closed: true }); });
+    // THE SPHERE IS OPAQUE (his word, Sun 29 Nov 2026, about 16:20: "when I use a smooth visualization on the right box,
+    // don't use opacity. Make the sphere non-transparent"): the pane draws it with no see-through (frame.opaque), and
+    // no line is shown through it (xray 0): what lies on the far side is seen by turning the sphere.
+    const lines = out.map((c) => ({ ...c, xray: 0 }));
     const edges = {};
     for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) edges[`${a}${b}`] = S.dist[a][b];
     return {
       version: smoothVersion, cornersVersion, nVertices: studded.nV, positions,
       triangles: studded.triangles, pillow: studded.tints, corners: studded.corners,
-      curves: out, chain, linked: chain && link ? ringCurves(link, Sm).linked : null, smooth: true,
+      curves: lines, chain, linked: chain && link ? ringCurves(link, Sm).linked : null, smooth: true, opaque: true,
       // (the marks say where the cone points are, for the page and its checks; nothing is drawn for them, nor
       // written: the studs are the marks. `name` is what a label would say.)
       marks: Sm.cones.map((c) => ({ id: 'PQRS'[c.feature], feature: c.feature, order: S.orders[c.feature], label: '', name: `${'PQRS'[c.feature]}${S.orders[c.feature]}`, p: c.p.slice(), size: 9, alpha: 0, stud: true })).sort((a, b) => a.feature - b.feature),

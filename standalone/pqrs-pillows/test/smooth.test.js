@@ -194,6 +194,9 @@ test('the surface model: with { smooth } the frame is the sphere, with the same 
   assert.ok(Math.max(...Array.from(f.triangles)) === f.nVertices - 1);
   // the rings are the solid's rings, laid on the sphere: not the same points
   assert.notDeepEqual(Array.from(chain.curves[2].points.slice(0, 6)), Array.from(sm.frame(0, 0, { chain: true }).curves[1].points.slice(0, 6)));
+  // the sphere is opaque: the pane is told so, and no line is drawn through it
+  for (const fr of [f, chain, linked]) { assert.equal(fr.opaque, true); assert.ok(fr.curves.every((c) => c.xray === 0)); }
+  assert.ok(!solid.opaque && solid.curves.every((c) => c.xray === undefined));
   // the journey parts the solid: under way the frame is the solid's
   assert.ok(!sm.frame(0.8, 0, { smooth: true }).smooth);
   // a Twist: the sphere's mesh keeps its triangles (the pane only moves its points)
