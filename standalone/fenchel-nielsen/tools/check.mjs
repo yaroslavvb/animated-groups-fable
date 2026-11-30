@@ -438,6 +438,31 @@ try {
     ok(sB.address === addr && sB.sel.length === 2 && a1.chips === b1.chips && a1.cards === b1.cards && b1.belts && a1.sub === b1.sub, 'a page opened on that address shows the same cards, the same chips and the same two chosen', sB.address === addr ? '' : `(${sB.address})`);
     ok(a1.px.length === b1.px.length && dpx / a1.px.length < 0.004, 'the same pattern, where it stood', `(${((100 * dpx) / a1.px.length).toFixed(3)} % of its pixels differ)`);
     ok(a1.pts.length === b1.pts.length && off < 4e-3 && a1.eye.every((x, i) => Math.abs(x - b1.eye[i]) < 2e-3), 'and the same figure, standing as it stood and seen from where he looked', `(the tip or rim farthest from its place: ${off.toFixed(5)})`);
+    // his ask, Sun 29 Nov 2026: "for the twist controls, allow two fingered drag on trackpad to adjust them"
+    {
+      const sel = `#tw${c7}`, bx = await A.locator(sel).boundingBox(), v0 = Number(await A.inputValue(sel));
+      await A.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2);
+      for (let i = 0; i < 8; i++) { await A.mouse.wheel(-6, 0); await A.waitForTimeout(16); }
+      const v1 = Number(await A.inputValue(sel)), want = v0 + 48 / bx.width;
+      ok(Math.abs(v1 - want) < 0.004 && Math.abs((await state(A)).cuts[6].tw - v1) < 1e-9 && (await A.locator(`.card[data-cut="${c7}"] output`).nth(1).textContent()) === v1.toFixed(3), 'two fingers dragged to the right on a Twist move it as far as the fingers went, and the shape with it', `(${v0.toFixed(3)} to ${v1.toFixed(3)}, a knob's travel of 48 px)`);
+      await A.waitForTimeout(450);
+      ok(new RegExp(`3\\.6_${String(Math.round(v1 * 1e5) / 1e5).replace('.', '\\.')}_7`).test(await A.evaluate(() => decodeURIComponent(location.hash))), 'when the fingers rest the address has the new Twist');
+      const y0 = await A.evaluate(() => window.scrollY);
+      for (let i = 0; i < 6; i++) { await A.mouse.wheel(0, 30); await A.waitForTimeout(16); }
+      await A.waitForTimeout(260);
+      const canScroll = await A.evaluate(() => document.documentElement.scrollHeight > window.innerHeight + 60);
+      ok(Number(await A.inputValue(sel)) === v1 && (!canScroll || (await A.evaluate(() => window.scrollY)) > y0), 'two fingers dragged up or down there scroll the page and leave the Twist alone', canScroll ? '' : '(the page is too short to scroll here)');
+      // on the label or the number of the row it works as well; on a Length nothing changes
+      const lab = await A.locator(`.card[data-cut="${c7}"] label[for="tw${c7}"]`).boundingBox();
+      await A.mouse.move(lab.x + lab.width / 2, lab.y + lab.height / 2);
+      for (let i = 0; i < 5; i++) { await A.mouse.wheel(8, 0); await A.waitForTimeout(16); }
+      const v2 = Number(await A.inputValue(sel));
+      const lb = await A.locator(`#len${c7}`).boundingBox(), l0 = await A.inputValue(`#len${c7}`);
+      await A.mouse.move(lb.x + lb.width / 2, lb.y + lb.height / 2);
+      for (let i = 0; i < 5; i++) { await A.mouse.wheel(-8, 0); await A.waitForTimeout(16); }
+      ok(Math.abs(v2 - (v1 - 40 / bx.width)) < 0.004 && (await A.inputValue(`#len${c7}`)) === l0, 'the same from anywhere on the Twist row (to the left: back); a Length is not moved this way');
+      await A.waitForTimeout(300);
+    }
     // without letting go of a slider the address follows, a little behind
     await drag(1, 'tw', 0.31, { release: false }); await A.waitForTimeout(600);
     ok(/c=2_0\.31_1_o0\//.test(await A.evaluate(() => decodeURIComponent(location.hash))), 'while a slider is still held, the address already has its value');

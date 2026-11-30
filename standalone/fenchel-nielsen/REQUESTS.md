@@ -115,3 +115,31 @@ at rest: every end's home and front, nine characters each), `s` (what is chosen)
 which shows it in the address bar and hands it back to the frame when the link is opened. Lists are parted by `/`
 now (the viewer takes no comma); an address with commas is still read.
 
+## Sun 29 Nov 2026, in the evening, in the session (while the address was being built)
+
+*"For the Poincaré disk, reuse the poincare visualizer developed in
+https://spacesheep.dev/@yaroslavvb/two-features-two-handles page"*
+
+That visualizer is `createPattern` in `standalone/two-features-two-handles/src/pattern-ext.js` (a 2D canvas with a
+WebGL2 canvas behind it, `pattern-gl.js`): the teal print of Classification of Surfaces, sharp to the rim. It takes
+ONE convex tile with its edges glued in pairs (`sym/domains.js`) and folds every pixel into it; this page's engine has
+pairs of pants cut into hexagons instead.
+
+**In work** (not yet on the page when this was written):
+- `src/pane.js`, the adapter: the Dirichlet tile of a point of the standing hexagon, cut out of the engine's own
+  tiling (copies near by read off the tiles, the farther ones as products, accepted only when its area is the
+  surface's). Works for cone points, handles, mirrors and crowns in 1 to 5 ms; `ooo` 30 edges, `oooo` 42.
+- Still to do: put the pane into the page (its own view against this page's `st.view`; taps; names and the chosen
+  marks on a canvas above it), the print (one comma per orbit, in the pane's one ink), 2222, the checks.
+- Known limits found so far: the WebGL path takes tiles of at most 32 edges (`oooo` has 42: it is then drawn by the
+  pane's 2D path); some stretched shapes of the largest surfaces give no tile within reach, and need a way back to
+  this page's own drawing.
+
+## Sun 29 Nov 2026, about 21:25, in the session
+
+*"for the twist controls, allow two fingered drag on trackpad to adjust them"*
+
+**Built** the same hour (`wheelTwist` in `src/page.js`): two fingers dragged sideways anywhere on a Twist's row move
+it, the knob following the fingers (the slider's width for its whole range); up and down scrolls the page as before;
+the address is written when the fingers rest. Only the Twist rows, as asked.
+

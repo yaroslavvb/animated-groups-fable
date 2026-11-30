@@ -325,6 +325,33 @@ function partsHtml(c) {
   return side(a) + '<span class="bar">|</span>' + side(b);
 }
 const fmtTw = (v) => { const s = (Math.abs(v) < 5e-4 ? 0 : v).toFixed(3); return s; };
+/**
+ * Two fingers dragged sideways on a trackpad, with the pointer anywhere on a Twist's row, move that Twist as a drag
+ * of its knob would: the knob goes with the fingers, a slider's width for its whole range (his ask, Sun 29 Nov
+ * 2026: "for the twist controls, allow two fingered drag on trackpad to adjust them"). Up and down stays the page's
+ * own scroll: which of the two a gesture is, is settled by its first few pixels and held until the fingers rest.
+ */
+function wheelTwist(tw) {
+  const row = tw.closest('.row') || tw;
+  let lock = '', sx = 0, sy = 0, value = null, rest = 0;
+  row.addEventListener('wheel', (ev) => {
+    if (ev.ctrlKey || tw.disabled) return;                                  // (a pinch is no drag)
+    const unit = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 120 : 1, dx = ev.deltaX * unit, dy = ev.deltaY * unit;
+    clearTimeout(rest);
+    rest = setTimeout(() => { const moved = value !== null; lock = ''; sx = sy = 0; value = null; if (moved) tw.dispatchEvent(new Event('change', { bubbles: true })); }, 180);
+    if (!lock) { sx += dx; sy += dy; if (Math.abs(sx) + Math.abs(sy) >= 3) lock = Math.abs(sx) > Math.abs(sy) ? 'x' : 'y'; }
+    if (lock === 'y' || (!lock && Math.abs(dx) <= Math.abs(dy))) return;     // (the page scrolls)
+    ev.preventDefault();
+    if (!dx) return;
+    // (the knob follows the fingers: with macOS's natural scrolling they give a negative deltaX going right; WebKit says when it is the other way)
+    const dir = ev.webkitDirectionInvertedFromDevice === false ? 1 : -1, w = tw.getBoundingClientRect().width || 200, lo = Number(tw.min), hi = Number(tw.max);
+    if (value === null) value = Number(tw.value);
+    value = Math.max(lo, Math.min(hi, value + (dir * dx * (hi - lo)) / w));
+    const before = tw.value;
+    tw.value = String(value);
+    if (tw.value !== before) tw.dispatchEvent(new Event('input', { bubbles: true }));
+  }, { passive: false });
+}
 /** The target on a card: bring this cut to the middle of the pattern. */
 const TARGET = '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="5.2"/><path d="M10 1.8v3.2M10 15v3.2M1.8 10h3.2M15 10h3.2"/><circle cx="10" cy="10" r="1.3" fill="currentColor" stroke="none"/></svg>';
 function buildCards() {
@@ -349,6 +376,7 @@ function buildCards() {
     len.addEventListener('input', () => { slide(() => setLen(m, c.id, Number(len.value)), c.id); lenOut.textContent = Number(len.value).toFixed(2); });
     if (tw) tw.addEventListener('input', () => { slide(() => setTw(m, c.id, Number(tw.value)), c.id); twOut.textContent = fmtTw(Number(tw.value)); });
     for (const el of [len, tw]) if (el) el.addEventListener('change', () => { settle(m); address(); });
+    if (tw) wheelTwist(tw);
     card.querySelector('.card-pick').addEventListener('click', () => { if (waist) { choose(null); choose(promote({ c: c.id, s: 0 })); choose(promote({ c: c.id, s: 1 })); } else choose(promote({ c: c.id })); });
     const point = (on) => { const next = on ? c.id : (active === c.id ? null : active); if (next !== active) { active = next; dirty2 = dirty3 = true; request(); } };
     card.addEventListener('pointerenter', () => point(true)); card.addEventListener('pointerleave', () => point(false));
