@@ -239,11 +239,12 @@ ok('keyboard reset keeps the focus and resets', Math.abs(await J()) < 1e-9 && (a
   ok('pen: a stroke round the tube is as wide wherever the tube is longer or shorter', near1(pen.round0, 0.1) && near1(pen['round0.5'], 0.1), `${show(pen.round0)} | ${show(pen['round0.5'])} of the width asked`);
   ok('pen: and a stroke along the tube as wide as that', near1(pen.along0, 0.1) && near1(pen['along0.5'], 0.1), `${show(pen.along0)} | ${show(pen['along0.5'])}`);
   ok('widths: on the torus the loop\'s line and the amber edge\'s are as wide as the print\'s', near1(Object.values(pen.given), 0.15), JSON.stringify(Object.fromEntries(Object.entries(pen.given).map(([k, v]) => [k, +v.toFixed(2)]))));
-  // (3) the picture itself: the torus from straight above at twist 0. Down the middle runs the loop's line, blue;
-  // up the middle the far side, crossed by a line of the print (green) and by the amber edge, both on a slope of
-  // 45 degrees, which shows them 0.71 as wide. Measured in pixels and compared with each other, not with a scale.
+  // (3) the picture itself: the torus at twist 0, seen from 45 degrees up. Down the middle runs the loop's line,
+  // blue, seen at its true width. Up the middle is the far side: first the wall of the hole, where a line of the
+  // print (green) runs along the tube, then the top, where the amber cut does; the eye sees both at 45 degrees,
+  // which shows them 0.71 as wide. Measured in pixels and compared with each other, not with a scale.
   const seen = await p3.evaluate(() => {
-    const T = window.__twist; T.setRigid(true); T.set(0); T.setJourney(0); Object.assign(T.view, { az: 0, el: 90, daz: 0, del: 0, zoom: 1.2 }); T.draw();
+    const T = window.__twist; T.setRigid(true); T.set(0); T.setJourney(0); Object.assign(T.view, { az: 0, el: 45, daz: 0, del: 0, zoom: 1.2 }); T.draw();
     const c = document.getElementById('torus'), k = document.createElement('canvas'); k.width = c.width; k.height = c.height;
     const g = k.getContext('2d'); g.drawImage(c, 0, 0);
     const W = c.width, H = c.height, d = g.getImageData(0, 0, W, H).data;
@@ -262,8 +263,27 @@ ok('keyboard reset keeps the focus and resets', Math.abs(await J()) < 1e-9 && (a
   });
   const bl = (seen.blue[0] + seen.blue[1]) / 2;
   ok('donut: the loop\'s line is as wide near the hole as on the outside', seen.long > 100 && Math.abs(seen.blue[0] - seen.blue[1]) <= Math.max(2, 0.15 * bl), `${seen.blue.join(' and ')} px, over ${seen.long} px of it`);
-  ok('donut: a line of the print is as wide as the loop\'s line', seen.green > 3 && Math.abs(seen.green / 0.707 / bl - 1) < 0.3, `green ${seen.green} px on a 45 degree slope, so ${(seen.green / 0.707).toFixed(1)}; blue ${bl}`);
-  ok('donut: and so is the amber edge\'s', seen.amber > 3 && Math.abs(seen.amber / 0.707 / bl - 1) < 0.3, `amber ${seen.amber} px on the slope, so ${(seen.amber / 0.707).toFixed(1)}; blue ${bl}`);
+  ok('donut: a line of the print is as wide as the loop\'s line', seen.green > 3 && Math.abs(seen.green / 0.707 / bl - 1) < 0.3, `green ${seen.green} px seen at 45 degrees, so ${(seen.green / 0.707).toFixed(1)}; blue ${bl}`);
+  ok('donut: and so is the amber edge\'s', seen.amber > 3 && Math.abs(seen.amber / 0.707 / bl - 1) < 0.3, `amber ${seen.amber} px seen at 45 degrees, so ${(seen.amber / 0.707).toFixed(1)}; blue ${bl}`);
+
+  // (4) where the print sits: at twist 0 the amber cut runs along the very top of the torus. From straight above,
+  // up the middle and down the middle, the amber line is then half way between the hole's edge and the outer edge
+  // (it used to run an eighth of a turn down the outside, at 0.85 of the way).
+  const top = await p3.evaluate(() => {
+    const T = window.__twist; T.setRigid(true); T.set(0); T.setJourney(0); Object.assign(T.view, { az: 0, el: 90, daz: 0, del: 0, zoom: 1 }); T.draw();
+    const c = document.getElementById('torus'), k = document.createElement('canvas'); k.width = c.width; k.height = c.height;
+    const g = k.getContext('2d'); g.drawImage(c, 0, 0);
+    const W = c.width, H = c.height, d = g.getImageData(0, 0, W, H).data, x0 = W >> 1;
+    const px = (y) => { const i = 4 * (y * W + x0); return [d[i], d[i + 1], d[i + 2]]; };
+    const white = (q) => q[0] > 250 && q[1] > 250 && q[2] > 250, amber = (q) => q[0] > 150 && q[2] < 90 && q[0] - q[2] > 110;
+    // up the middle from the page's centre: the hole (white), the far side of the torus, white again
+    let y = H >> 1; while (y > 0 && white(px(y))) y--; const inner = y; let a0 = -1, a1 = -1;
+    while (y > 0 && !white(px(y))) { if (amber(px(y))) { if (a0 < 0) a0 = y; a1 = y; } y--; }
+    const outer = y + 1;
+    Object.assign(T.view, { az: 0, el: 56, daz: 0, del: 0, zoom: 1 }); T.draw();
+    return { inner, outer, amber: (a0 + a1) / 2, at: (inner - (a0 + a1) / 2) / (inner - outer) };
+  });
+  ok('donut: at twist 0 the amber cut runs along the very top', Math.abs(top.at - 0.5) < 0.03, `${top.at.toFixed(3)} of the way from the hole to the outside`);
   await p3.close();
 }
 

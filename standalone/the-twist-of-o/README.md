@@ -10,10 +10,10 @@ right, I want to have this pattern on a torus, as a three-dimensional surface. R
 - **Code:** `index.html`, one file, no build, no dependencies. Copy it to `docs/the-twist-of-o.html` and to
   `~/spacesheep/yaroslavvb/the-twist-of-o/index.html`, then `spacesheep deploy . -m "…"` there.
 
-**The page now** (after 25 asks; the rest of this file is how it came to be, each ask in his words, in order).
+**The page now** (after 26 asks; the rest of this file is how it came to be, each ask in his words, in order).
 Two panes and two sliders, no other text. Left: the wallpaper, one hexagon and one comma to a tile of the lattice
 (1, 0), (t, √3/2), one tile outlined. Right: one torus, the same at every twist, carrying that print; on it the blue
-loop, and the amber cut, which the Twist slider winds round the tube (straight round at twist 0). The stretch of the
+loop, and the amber cut, which the Twist slider winds round the tube (straight round, along the torus's very top, at twist 0). The stretch of the
 loop between where the amber cut leaves it and where it comes back is purple instead of blue. The Unfold slider cuts
 the torus along the loop into a tube and the tube along the amber cut into the flat tile, which ends up drawn exactly
 as the outlined tile on the left. Each slider has Play (once to the end, then back), a reset, three small pictures
@@ -53,7 +53,8 @@ top points, so the amber cut ran along the underside. Now the fixed point is the
 amber cut runs along the top of the tube, and the tube opens upward onto the plane the torus rests on. The tile so
 shows the face that was inside the tube. The print goes through the paper, and the torus's chart is turned over so
 that this inside face reads as the plane pane does; seen from outside, the torus carries the print in a mirror (the
-comma's hand, the sense the plumb line winds). The comma sits under the torus until it is unrolled. 0 to ½: cut along the blue loop, the tube straightens along its tangent at that point and
+comma's hand, the sense the plumb line winds). The comma sat under the torus until it was unrolled (since his twenty-sixth ask it sits on the outer side: see
+"Where the print sits"). 0 to ½: cut along the blue loop, the tube straightens along its tangent at that point and
 shrinks to its true length, and the twist is let go (each ring turns about the axis, the middle one not at all), so
 the plumb line lies straight along the top. ½ to 1: cut along the amber helix, every ring rolls out flat about its own
 lowest point. The eye keeps the reader's view through both, only gliding from the torus's middle to the tile's and
@@ -76,7 +77,7 @@ with the strip 0 ≤ y ≤ √3/2 of it, its ends glued half a turn apart, so th
 The twist does nothing to it. It only says where the amber cut runs: from the lattice point on the loop once round
 the torus, t − ½ of a turn round the tube, back to the loop t along it. In the mesh's terms (`buildSurface`, `a0`)
 the tile's own (u, v) is laid on that torus at the tube angle u + (t − ½) v. Unfolding lets go only of the torus's
-own half turn, the same at every twist; the tube neither changes nor turns with the twist (the plane's line x = 5/8
+own half turn, the same at every twist; the tube neither changes nor turns with the twist (the plane's line x = 5/8, x = 1/2 since his twenty-sixth ask,
 is its lowest line). The tile is unrolled and stacked as cut: in the plane row k is the strip slid by k t, so the
 rows fit at ½ and miss each other elsewhere. With it off, the print leans with the lattice and never breaks (the
 second ask), the cut stays level on the torus, and the twist is let go while unfolding.
@@ -194,6 +195,18 @@ mesh's edges are taken over three points (the one-sided two-point ones shaded th
 legend under the sliders has two wordings, one for each setting of the checkbox; until now it described only the
 first.
 
+**Where the print sits round the tube** (his twenty-sixth ask: *"Move the pattern location in three dimensions so
+that the starting cut lies directly at the top of the donut. Right now, it's shifted off diagonally. The entire
+pattern should be rotated inwards a little bit on the donut, but the 2D pattern should stay unchanged."*). The cut of
+twist 0, which the page opens with, ran an eighth of a turn down the outside of the tube: the print's place round the
+tube was still the one that had put the cut of twist ½ on top of the ring that never moves, from the days the page
+opened at ½. Now `LOW = 0`: the plane's line x = ½ lies along the tube's lowest line and x = 0 along its top, so the
+amber cut of twist 0 is the circle along the very top of the torus, and the point where it meets the loop is the top
+of the tube at the front. The whole print is turned an eighth of a turn inward with it; the plane pane and the flat
+tile are as they were. What follows from it: at twist 0 the tube is cut exactly along its top and the tile unrolls
+evenly to both sides; the hexagon's inside now covers the top of the far half of the torus; and the comma, which was
+underneath, sits on the outer side of the far half, where its upper end shows as a dark edge along the rim.
+
 **One pen for every line** (his twenty-fourth ask: *"Can you double-check the widths on the donut? The blue seems
 considerably wider than the green, whereas on the 2D, they look to be the same width. Check this for consistency."*).
 He was right. Seen from straight above at twist 0, the loop's line measured 46 px across by the hole and 98 px on the
@@ -239,14 +252,15 @@ orientation of donut to the original"*).
 `window.__twist.set(t)`, `.setJourney(j)`, `.twistPlay` and `.foldPlay` (`.play()`, `.stop()`, `.reset()`, `.dir`,
 `.running`) drive it from a console or a check.
 
-**Checks.** `node check.mjs` (86 checks, about a minute; Playwright from the Codex runtime, not a dependency of
+**Checks.** `node check.mjs` (87 checks, about a minute; Playwright from the Codex runtime, not a dependency of
 the repo): the two players (once to the end in the time it should take, the reverse button, back, a pause, the reset, a
 slider moved by hand, a link that opens at an end, the keyboard); that the page has no checkbox and no text under
 the sliders, and that the marks are pictures which put a slider exactly where they stand; a trackpad's swipe over a slider, as wheel events (both ways, up and down
 left to the page, the ends, natural scrolling on and off); the colour of the loop's line read off the plane's tile and off the unrolled
 tile at the same places, at four twists and both settings of the checkbox; the pen (a stroke is the width asked
 wherever on the torus and whichever way it runs) and the widths on the donut itself, measured in pixels from above
-(the loop's line the same by the hole as outside, and the same as the print's and the amber edge's); the legend following the checkbox; nothing
+(the loop's line the same by the hole as outside, and the same as the print's and the amber edge's), and that the
+cut of twist 0 runs along the torus's very top; the legend following the checkbox; nothing
 wider than the screen at 320 to 1200 px; WebGL. On Sun 29 Nov 2026
 it passed in headless Chrome on the Intel and in Playwright's WebKit 26.5, Safari's engine, on the M5: the Intel has
 no WebKit, so copy `index.html` and `check.mjs` to the M5 and run `BROWSER=webkit node check.mjs` there with the

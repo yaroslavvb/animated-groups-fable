@@ -177,8 +177,13 @@
   const TS = 1024, TSV = 2048;
   const mk = () => { const c = document.createElement('canvas'); c.width = TS; c.height = TSV; return c; };
   const texA = mk(), texB = mk();
+  // Where the print sits round the tube. With the print fixed on the torus, the plane's line x = 1/2 + LOW lies
+  // along the tube's lowest line at every twist, so x = LOW, where the amber cut of twist 0 runs, lies along its
+  // top: LOW = 0 puts that cut on the very top of the torus. (It was 1/8, from the days the page opened at twist
+  // 1/2, and the cut of twist 0 ran an eighth of a turn down the outside.)
+  const LOW = 0;
   /** The place round the ring v that is lowest, as u - 1/2 (see buildSurface). */
-  const lowest = (v, open) => (rigid ? T0 * VA - t * v + GLUE * (1 - open) * (v - VA) : -open * t * (v - VA));
+  const lowest = (v, open) => (rigid ? LOW - t * v + GLUE * (1 - open) * (v - VA) : -open * t * (v - VA));
   /**
    * The lengths of the surface as it is drawn at a stage, for the tile's own (u, v): a step (du, dv) is S (du + tau dv)
    * round the tube and Lv dv along it, the two at right angles. tau: how far each ring is turned against the next.
@@ -412,7 +417,7 @@
     gl.uniform2f(U.scale, view.zoom * s * m / w, view.zoom * s * m / h);
     // what the eye looks at: the torus's middle, then the tile's, then the place the plane pane is centred on
     const mid = [RT + S * t * (0.5 - VA), (0.5 - VA) * HT * S], see = ease(jn / 0.5);
-    gl.uniform2f(U.shift, rigid ? mix(mix(mix(0, RT, see), RT + S * (t / 2 - T0 * VA), flat), RT + S * (VIEW.cx - 0.5 - T0 * VA), far) : mix(0, mid[0], see) + far * S * (VIEW.cx - 0.5 - t / 2), mix(-0.1 * RT, mid[1], see));
+    gl.uniform2f(U.shift, rigid ? mix(mix(mix(0, RT, see), RT + S * (t / 2 - LOW), flat), RT + S * (VIEW.cx - 0.5 - LOW), far) : mix(0, mid[0], see) + far * S * (VIEW.cx - 0.5 - t / 2), mix(-0.1 * RT, mid[1], see));
     // the copies, sliding out from under the tile to their places: the eight round it, then the sixteen round those
     if (stack > 0) {
       gl.bindTexture(gl.TEXTURE_2D, glTexB);
