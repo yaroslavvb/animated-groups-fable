@@ -1,0 +1,9 @@
+{
+  "name": "spherical-pillow-playground",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "build": "cd ../classification-of-surfaces && node build.mjs --template ../spherical-pillow-playground/src/page.template.html --entry ../spherical-pillow-playground/src/page.js --css src/styles.css,../two-features-two-handles/src/page.css,../pqrs-pillows/src/page.css,../spherical-pillow-playground/src/page.css --out ../spherical-pillow-playground/site/index.html && cp ../spherical-pillow-playground/site/index.html ../../docs/spherical-pillow-playground.html"
+  }
+}

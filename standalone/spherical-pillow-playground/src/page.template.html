@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en" data-page="spherical-pillow-playground">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Spherical pillow playground</title>
+<style>/*__INLINE_CSS__*/</style>
+</head>
+<body>
+<!--__MATH_CACHE__-->
+<main class="app handles-app pq-app sp-app">
+  <header class="top pq-top sp-top">
+    <div class="title-row">
+      <h1>Spherical pillow playground</h1>
+    </div>
+    <div class="sp-top-links">
+      <a class="sp-back-link" href="https://spacesheep.dev/@yaroslavvb/pqrs-pillows#k=3333&m=1203&l=3.85&tw=0.25&print=chain&surf=smooth">PQRS pillows</a>
+    </div>
+  </header>
+
+  <section id="play">
+    <p class="lede sp-lede">Draw circles, Voronoi collars, bands, waves, or freehand ribbons on the smooth PQRS sphere and watch how they lift into the Poincaré disk as the cone points move and twist.</p>
+
+    <div class="sp-toolbar">
+      <div class="ctrl-bar sp-orb-bar">
+        <div class="seg" role="group" aria-label="Orbifold">
+          <button class="chip" type="button" data-sig="2222" aria-pressed="false">2222</button>
+          <button class="chip" type="button" data-sig="3333" aria-pressed="true">3333</button>
+          <button class="chip" type="button" data-sig="2223" aria-pressed="false">2223</button>
+          <button class="chip" type="button" data-sig="2345" aria-pressed="false">2345</button>
+          <button class="chip" type="button" data-sig="4444" aria-pressed="false">4444</button>
+          <span class="custom-field"><input class="custom-in" id="sig-in" type="text" inputmode="numeric" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="8" placeholder="custom: 2346" aria-label="Four orders, each from 2 to 9, such as 2346" aria-describedby="sig-pop" data-on="0"></span>
+        </div>
+        <p class="custom-pop" id="sig-pop" role="status" aria-live="polite" hidden></p>
+      </div>
+
+      <nav class="sp-mode-tabs" id="mode-tabs" role="tablist" aria-label="Chainmail selection approach"></nav>
+    </div>
+
+    <div class="panes play-panes pq-panes sp-panes">
+      <div class="pane pq-pane-pat" id="pane2">
+        <div class="pane-head">
+          <span class="pane-title">Pattern</span>
+          <span class="pane-sub" id="pat-sub">Poincaré disc</span>
+        </div>
+        <button type="button" class="btn-quiet pane-reset pq-fs" id="fs2" aria-label="Pattern, full screen" aria-pressed="false" title="Full screen">
+          <svg class="ic-enter" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg>
+          <svg class="ic-exit" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2.5V6H2.5M13.5 6H10V2.5M10 13.5V10h3.5M2.5 10H6v3.5"/></svg>
+        </button>
+        <div class="canvas-wrap ratio-pq" id="pat-wrap">
+          <canvas id="pattern" tabindex="0" aria-label="Lifted chainmail pattern in the Poincaré disk; drag to slide"></canvas>
+          <div class="pane-tip" id="tip" hidden></div>
+          <span class="hint" id="pat-hint">Drag to slide</span>
+        </div>
+      </div>
+
+      <div class="pane pq-pane-surf" id="pane">
+        <div class="pane-head">
+          <span class="pane-title">Smooth sphere</span>
+          <span class="pane-sub" id="surf-sub">round sphere · twist along equator</span>
+        </div>
+        <button type="button" class="btn-quiet pane-reset" id="reset-view" aria-label="Reset the 3D view" title="Reset the view">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6L4 8.7"/><path d="M4 4v4.7h4.7"/></svg>
+        </button>
+        <div class="canvas-wrap ratio-pq" id="surf-wrap">
+          <canvas id="view" tabindex="0" aria-label="Smooth round sphere showing the selected curves and cone points"></canvas>
+          <div class="labels" id="labels" aria-hidden="true"></div>
+          <p class="pq-wait" id="surf-wait" hidden>surface loading</p>
+          <span class="hint" id="view-hint">Drag to turn</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="sp-strip">
+      <div class="sp-topo-key" id="topo-key" aria-label="Live lifted curve topology"></div>
+      <div class="sp-display-opts" role="group" aria-label="Display options">
+        <label class="sp-inline-range" for="opt-width">
+          <span>Ribbon</span>
+          <input id="opt-width" type="range" min="0.45" max="1.75" step="0.05" value="1" aria-label="Ribbon width">
+        </label>
+        <label class="sp-inline-check" for="opt-marks"><input id="opt-marks" type="checkbox" checked><span>Cone marks</span></label>
+        <label class="sp-inline-check" for="opt-eq"><input id="opt-eq" type="checkbox" checked><span>Equator</span></label>
+      </div>
+    </div>
+
+    <section class="sp-panel" id="mode-panel" aria-label="Pattern mode controls"></section>
+
+    <div class="pq-cards sp-cards" id="cards" role="group" aria-label="The three partitions: Length and Twist of each"></div>
+  </section>
+
+  <footer class="foot">
+    <span>Built from:</span>
+    <a href="https://spacesheep.dev/@yaroslavvb/pqrs-pillows#k=3333&m=1203&l=3.85&tw=0.25&print=chain&surf=smooth">PQRS pillows</a>
+    <span aria-hidden="true">·</span>
+    <a href="https://spacesheep.dev/@yaroslavvb/pqrs-weaves">PQRS weaves</a>
+    <span aria-hidden="true">·</span>
+    <a href="https://spacesheep.dev/@yaroslavvb/two-features-two-handles">Two features, two handles</a>
+  </footer>
+</main>
+<script>/*__INLINE_JS__*/</script>
+</body>
+</html>

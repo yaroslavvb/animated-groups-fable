@@ -1,0 +1,194 @@
+#!/usr/bin/env node
+// verify.mjs — headless Chrome verification and screenshot capture for Spherical pillow playground.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const HTML = path.resolve(HERE, '../site/index.html');
+const SHOTS = process.argv[2] || '/Users/solid/.gemini/antigravity/brain/a80c95bf-847e-4a2d-b59c-8e142f5751d7/scratch/shots';
+const PW = process.env.PLAYWRIGHT_MJS || `${process.env.HOME}/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs`;
+const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+
+fs.mkdirSync(SHOTS, { recursive: true });
+const { chromium } = await import(pathToFileURL(PW).href);
+
+const browser = await chromium.launch({
+  executablePath: fs.existsSync(CHROME) ? CHROME : undefined,
+  headless: true,
+  args: ['--use-gl=angle', '--use-angle=metal', '--enable-webgl', '--ignore-gpu-blocklist'],
+});
+
+const fails = [];
+const ok = (msg) => console.log(`  ok  ${msg}`);
+const fail = (msg) => { console.log(` FAIL ${msg}`); fails.push(msg); };
+
+async function runDesktop() {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(`console.error: ${m.text()}`); });
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+
+  await page.goto(pathToFileURL(HTML).href, { waitUntil: 'load' });
+  await page.waitForTimeout(300);
+
+  // 1. Default view (Fixed circles on 3333 m=1203 L=3.85 tw=0.25)
+  const st0 = await page.evaluate(() => window.__playground.state());
+  if (st0.k === '3333' && st0.mode === 'fixed') ok(`default state: ${st0.hash} (${st0.mode})`);
+  else fail(`unexpected default state: ${JSON.stringify(st0)}`);
+
+  const overflowDesk = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+  if (overflowDesk) ok('desktop no horizontal overflow');
+  else fail('desktop horizontal overflow');
+
+  const mono0 = await page.evaluate(() => window.__playground.monodromies());
+  ok(`fixed monodromies: ${mono0.map((m) => `${m.label}=${m.type}`).join(', ')}`);
+  await page.screenshot({ path: path.join(SHOTS, '01-fixed-desktop.png') });
+
+  // 2. Cone circles (sphere + disk)
+  await page.click('[data-mode="cones"]');
+  await page.waitForTimeout(200);
+  await page.evaluate(() => window.__playground.setParams({ rings: 2, s0: 1.2, s3: 0.78 }));
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: path.join(SHOTS, '02-cones-sphere.png') });
+  ok(`cones (sphere) perf: ${JSON.stringify(await page.evaluate(() => window.__playground.perf()))}`);
+
+  await page.click('[data-set="space"][data-v="disk"]');
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: path.join(SHOTS, '03-cones-disk.png') });
+  ok('cones (disk) rendered');
+
+  // 3. Voronoi (disk + sphere)
+  await page.click('[data-mode="voronoi"]');
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: path.join(SHOTS, '05-voronoi-disk.png') });
+  await page.click('[data-set="metric"][data-v="sphere"]');
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: path.join(SHOTS, '04-voronoi-sphere.png') });
+  ok(`voronoi (sphere) perf: ${JSON.stringify(await page.evaluate(() => window.__playground.perf()))}`);
+
+  // 4. Bands & rings (great circles)
+  await page.click('[data-mode="bands"]');
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: path.join(SHOTS, '06-bands-great.png') });
+  ok(`bands (great) monodromies: ${(await page.evaluate(() => window.__playground.monodromies())).map((m) => m.type).join(', ')}`);
+
+  // 5. Waves & spirals (tennis seam)
+  await page.click('[data-mode="waves"]');
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: path.join(SHOTS, '07-waves-tennis.png') });
+  ok(`waves (tennis) perf: ${JSON.stringify(await page.evaluate(() => window.__playground.perf()))}`);
+
+  // 6. Draw on sphere (interactive click-drag on the 3D sphere canvas!)
+  await page.click('[data-mode="draw"]');
+  await page.waitForTimeout(200);
+  const beforeCount = await page.evaluate(() => window.__playground.state().params.strokes.length);
+  const box = await page.locator('#view').boundingBox();
+  // Place a new circle near center of sphere by dragging outward 35px
+  await page.mouse.move(box.x + box.width * 0.52, box.y + box.height * 0.46);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.62, box.y + box.height * 0.46, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  const afterCircle = await page.evaluate(() => window.__playground.state().params.strokes.length);
+  if (afterCircle === beforeCount + 1) ok(`draw tab place-circle added stroke (${beforeCount} -> ${afterCircle})`);
+  else fail(`draw tab place-circle failed (${beforeCount} -> ${afterCircle})`);
+
+  // Sketch a freehand ribbon across the sphere
+  await page.click('[data-set="tool"][data-v="draw"]');
+  await page.click('[data-color="1"]');
+  await page.mouse.move(box.x + box.width * 0.38, box.y + box.height * 0.52);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.50, box.y + box.height * 0.36, { steps: 8 });
+  await page.mouse.move(box.x + box.width * 0.64, box.y + box.height * 0.56, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  const afterFree = await page.evaluate(() => window.__playground.state().params.strokes.length);
+  if (afterFree === afterCircle + 1) ok(`draw tab freehand added stroke (${afterCircle} -> ${afterFree})`);
+  else fail(`draw tab freehand failed (${afterCircle} -> ${afterFree})`);
+  await page.screenshot({ path: path.join(SHOTS, '08-draw-interactive.png') });
+
+  // 7. Flat 2222 and degenerate 2223 orbifolds
+  await page.click('[data-mode="fixed"]');
+  await page.click('[data-sig="2222"]');
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: path.join(SHOTS, '09-2222-fixed.png') });
+  ok('2222 fixed rendered');
+
+  await page.click('[data-sig="2223"]');
+  await page.click('[data-mode="cones"]');
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: path.join(SHOTS, '10-2223-cones.png') });
+  ok('2223 cones rendered');
+
+  // 8. Twist playback smoothness benchmark on 3333 Fixed circles
+  await page.click('[data-sig="3333"]');
+  await page.click('[data-mode="fixed"]');
+  await page.waitForTimeout(200);
+  await page.evaluate(() => window.__playground.playTwist());
+  const samples = [];
+  for (let i = 0; i < 12; i++) {
+    await page.waitForTimeout(45);
+    samples.push(await page.evaluate(() => window.__playground.perf().lastMs));
+  }
+  await page.evaluate(() => window.__playground.stopTwist());
+  const avgMs = samples.reduce((a, b) => a + b, 0) / samples.length;
+  const maxMs = Math.max(...samples);
+  if (avgMs < 25) ok(`twist playback script avg=${avgMs.toFixed(1)}ms max=${maxMs.toFixed(1)}ms`);
+  else fail(`twist playback too slow: avg=${avgMs.toFixed(1)}ms max=${maxMs.toFixed(1)}ms`);
+
+  // 9. Fullscreen toggle check
+  await page.click('#fs2');
+  await page.waitForTimeout(150);
+  const fsOn = await page.evaluate(() => document.getElementById('pane2').classList.contains('pane-fs'));
+  if (fsOn) ok('pattern fullscreen enters cleanly');
+  else fail('pattern fullscreen did not activate');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(150);
+
+  if (!errors.length) ok('desktop zero console/page errors');
+  else fail(`desktop errors: ${errors.join(' | ')}`);
+  await ctx.close();
+}
+
+async function runMobileAndDark() {
+  // Phone 390x844
+  const mCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true });
+  const mPage = await mCtx.newPage();
+  const mErrs = [];
+  mPage.on('console', (m) => { if (m.type() === 'error') mErrs.push(m.text()); });
+  mPage.on('pageerror', (e) => mErrs.push(e.message));
+  await mPage.goto(pathToFileURL(HTML).href, { waitUntil: 'load' });
+  await mPage.waitForTimeout(300);
+  const overflowMob = await mPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+  if (overflowMob) ok('mobile (390px) no horizontal overflow');
+  else fail('mobile (390px) horizontal overflow');
+  await mPage.screenshot({ path: path.join(SHOTS, '11-mobile.png'), fullPage: true });
+  if (!mErrs.length) ok('mobile zero console/page errors');
+  else fail(`mobile errors: ${mErrs.join(' | ')}`);
+  await mCtx.close();
+
+  // Dark mode desktop
+  const dCtx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2, colorScheme: 'dark' });
+  const dPage = await dCtx.newPage();
+  await dPage.goto(pathToFileURL(HTML).href + '#k=3333&m=1203&l=3.85&tw=0.25&tab=fixed', { waitUntil: 'load' });
+  await dPage.waitForTimeout(300);
+  await dPage.screenshot({ path: path.join(SHOTS, '12-dark.png') });
+  ok('dark mode rendered');
+  await dCtx.close();
+}
+
+try {
+  await runDesktop();
+  await runMobileAndDark();
+} finally {
+  await browser.close();
+}
+
+if (fails.length) {
+  console.error(`\nFAILED (${fails.length}):\n- ${fails.join('\n- ')}`);
+  process.exit(1);
+}
+console.log('\nALL CHECKS PASSED');
