@@ -347,10 +347,18 @@ export function locate(geo, x, from = null, max = 4000, accept = null, tol = 1e-
 }
 
 /** Stand the tree on the tile that holds the picture's centre, so that numbers stay small. The pattern does not change. */
+/** Is the tile q no mirror image? (Its motion keeps the plane's hand exactly when it is a front hexagon.) */
+const plain = (q) => (det(q.M) > 0) === (q.par === 0);
+/** The tile under the middle of the picture, mirror image or not (the walks that list what is drawn set out from it); null if none is found. */
+export const tileHere = (geo) => locate(geo, ORIGIN);
 export function reroot(st, geo = null) {
   geo = geo || geometry(st);
-  // (with a mirror the plane holds mirror images of every tile: stand on one that is none, so that the view stays a motion)
-  const t = locate(geo, ORIGIN, null, 4000, (q) => (det(q.M) > 0) === (q.par === 0)) || (st.B ? null : locate(geo, ORIGIN));
+  // With a mirror the plane holds mirror images of every tile, and beyond a mirror's line there is nothing else, as
+  // far as one cares to go: so the page stands on whatever tile is under the middle, an image or not, and the view
+  // then turns the plane over (st.view with a negative determinant: everything drawn from it comes out mirrored, as
+  // it is there). Until Mon 30 Nov 2026 it stood on plain tiles only, was left behind beyond a mirror, and the
+  // picture was lost after a few swipes (his report: "everything disappeared", v=0_0_NaN_NaN).
+  const t = locate(geo, ORIGIN, null, 4000, plain) || locate(geo, ORIGIN);
   if (!t) return st;
   // (tidy: a motion reached by a long walk back from far away is no longer exactly a motion; make it one again)
   if (t.par === 0) { st.root = t.y; st.view = tidy(t.M); }

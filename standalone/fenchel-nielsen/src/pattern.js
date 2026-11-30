@@ -15,7 +15,7 @@
 // A model is { kind: 'H', st, geo } or { kind: 'E', st } (model.js builds them).
 
 import { I3, mul, apply, inv, det, mdot, dist, toOrigin, unitPt, frameToward, footOn, tx, ORIGIN } from './hyp.js';
-import { tilesWithin, evenAt, TileSet } from './tree.js';
+import { tilesWithin, tileHere, evenAt, TileSet } from './tree.js';
 import { Heap, gapTo } from './carve.js';
 import { sceneFlat, neighboursFlat, modelOf } from './flat.js';
 
@@ -140,7 +140,9 @@ export const collars = (model, overlap = OVERLAP) => (model.kind === 'H' ? colla
 export function scene(model, R) {
   if (model.kind === 'E') return { ...sceneFlat(model.st, R), rows: [], corners: [], segs: [] };
   const { st, geo } = model, zmax = Math.cosh(R);
-  const tiles = tilesWithin(geo, Math.cosh(R + 0.6), { max: 30000 });
+  // (the walk sets out from the tile under the middle of the picture: the pair of pants the page stands on may be a
+  // long way off, beyond a mirror, and a walk from there finds nothing near the middle)
+  const tiles = tilesWithin(geo, Math.cosh(R + 0.6), { from: tileHere(geo) || undefined, max: 30000 });
   const cones = [], rows = [], lines = [], corners = [], segs = [], edges = [], seenP = new TileSet(), seenR = new TileSet(), seenK = new TileSet(), seenE = new TileSet(), seenL = new Map();
   for (const t of tiles) {
     const H = geo.hex[t.y], pp = st.pants[t.y], top = !!pp[1].twin, collar = top || pp.some((e) => e.k !== undefined);

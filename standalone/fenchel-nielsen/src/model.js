@@ -7,7 +7,7 @@
 //   piecesOf(m)      what they part the surface into: [{ ends: [{ f } | { c }] }]
 //   canCut / preview / doCut / doJoin, setLen / setTw / rangeOf, pan, encode / decode
 
-import { mul, inv, tx, rot, apply, frameToward, dist, fromDisc, posOf, toOrigin, tidy, ORIGIN } from './hyp.js';
+import { mul, inv, det, tx, rot, apply, frameToward, dist, fromDisc, posOf, toOrigin, tidy, ORIGIN } from './hyp.js';
 import { defaultState, geometry, pieces, partOf, partKeys, setLength, setTwist, moveView, reroot, isHyperbolic, checkState, centreView, conePoint, LEN_MIN, LEN_MAX } from './tree.js';
 import { canCut, findArc, cut, join, CUT_LEN_MAX } from './carve.js';
 import { isFlat, defaultFlat, piecesFlat, canCutFlat, findArcFlat, cutFlat, joinFlat, setLengthFlat, setTwistFlat, move, conePointFlat, FLAT_LEN_MIN, FLAT_LEN_MAX } from './flat.js';
@@ -131,8 +131,10 @@ export function pan(m, from, to) {
   if (m.kind === 'E') { m.st.view = mul(move(to[0] - from[0], to[1] - from[1]), m.st.view); return; }
   const a = fromDisc(from[0], from[1]), b = fromDisc(to[0], to[1]), d = dist(a, b);
   if (!(d > 1e-12)) return;
-  const F = frameToward(a, b);
+  if (!Number.isFinite(d) || !(a[2] >= 1) || !(b[2] >= 1)) return;         // (a point at or beyond the rim: no move)
+  const F = frameToward(a, b), was = m.st.view;
   moveView(m.st, mul(mul(F, tx(d)), inv(F)));
+  if (!m.st.view.every(Number.isFinite)) m.st.view = was;
   refresh(m);
 }
 /** After a pan: stand the tree on the tile under the centre again (numbers stay small). */
@@ -183,12 +185,19 @@ export function encode(m) {
  * that pair of pants lies (the direction and the distance of its own origin from the picture's centre, and its turn).
  * For 2222: the plane's shift and turn.
  */
+const FLIP = [1, 0, 0, 0, -1, 0, 0, 0, 1];
 export function viewToken(m) {
   const V = m.st.view;
+  if (!V.every(Number.isFinite)) return '';                                // (no view to write: the address goes without)
   if (m.kind === 'E') return `${fine(V[2])}_${fine(V[5])}_${fine(Math.atan2(V[3], V[0]))}` + (V[0] * V[4] - V[1] * V[3] < 0 ? '_f' : '');
-  const p = posOf(V), d = Math.acosh(Math.max(1, p[2])), phi = d > 1e-9 ? Math.atan2(p[1], p[0]) : 0;
-  const R = mul(inv(mul(rot(phi), tx(d))), V);
-  return `${m.st.root}_${fine(phi)}_${fine(d)}_${fine(Math.atan2(R[3], R[0]))}`;
+  // (beyond a mirror the page stands on a mirror image of a pair of pants: the view then turns the plane over, said by an f)
+  const flip = det(V) < 0, P = flip ? mul(V, FLIP) : V;
+  const p = posOf(P), d = Math.acosh(Math.max(1, p[2])), phi = d > 1e-9 ? Math.atan2(p[1], p[0]) : 0;
+  const R = mul(inv(mul(rot(phi), tx(d))), P);
+  // (ten places: on a surface with long cuts the pair of pants' own origin can lie 8 or 9 from the middle, and an
+  // angle there counts e^9 times over at the middle)
+  const finer = (v) => String(Math.round(v * 1e10) / 1e10);
+  return `${m.st.root}_${finer(phi)}_${finer(d)}_${finer(Math.atan2(R[3], R[0]))}` + (flip ? '_f' : '');
 }
 /** Stand the pattern as a viewToken says. False (and nothing changed) if the token does not fit this surface. */
 export function applyView(m, token) {
@@ -199,9 +208,11 @@ export function applyView(m, token) {
     m.st.view = [c, -s * f, n[0], s, c * f, n[1], 0, 0, 1];
     return true;
   }
-  if (t.length !== 4 || !n.every(Number.isFinite) || !Number.isInteger(n[0]) || n[0] < 0 || n[0] >= m.st.pants.length || !(n[2] >= 0 && n[2] < 40)) return false;
+  const flip = t.length === 5 && t[4] === 'f';
+  if ((t.length !== 4 && !flip) || !n.slice(0, 4).every(Number.isFinite) || !Number.isInteger(n[0]) || n[0] < 0 || n[0] >= m.st.pants.length || !(n[2] >= 0 && n[2] < 40) || (flip && !m.st.B)) return false;
   m.st.root = n[0];
-  m.st.view = tidy(mul(mul(rot(n[1]), tx(n[2])), rot(n[3])));
+  const P = mul(mul(rot(n[1]), tx(n[2])), rot(n[3]));
+  m.st.view = tidy(flip ? mul(P, FLIP) : P);
   refresh(m);
   return true;
 }

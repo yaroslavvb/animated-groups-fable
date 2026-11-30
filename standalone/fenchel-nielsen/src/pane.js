@@ -23,7 +23,7 @@
 //   spinorOf(M)     -> [ar, ai, br, bi, flip]                           the motion M as the pane's spinor
 
 import { mul, inv, apply, det, dist, toOrigin } from './hyp.js';
-import { tilesWithin, areaOf } from './tree.js';
+import { tilesWithin, areaOf, geometry } from './tree.js';
 import { GH } from '../../two-features-two-handles/src/handles.js';
 import { makeDomain } from '../../classification-of-surfaces/src/sym/domains.js';
 import { analyse } from '../../classification-of-surfaces/src/sym/orbifold.js';
@@ -166,12 +166,14 @@ function tileFrom(poly, els, Ci, C, p0) {
 export function tileOf(m, log = null, from = 0) {
   lastFail = '';
   if (m.kind !== 'H') return null;
-  const geo = m.geo, st = geo.st, H = geo.hex[st.root], M0 = geo.M[st.root], M0i = inv(M0), target = surfaceArea(m);
+  const geo = m.geo, st = geo.st, H = geo.hex[st.root], M0 = geo.M[st.root], target = surfaceArea(m);
   // p0: in the standing hexagon, off its middle
   const c = H.centre, v0 = H.verts[0], v1 = H.verts[Math.floor(H.verts.length / 2)];
   const local = GH.norm([c[0] + NUDGE[0] * (v0[0] - c[0]) + NUDGE[1] * (v1[0] - c[0]), c[1] + NUDGE[0] * (v0[1] - c[1]) + NUDGE[1] * (v1[1] - c[1]), c[2] + NUDGE[0] * (v0[2] - c[2]) + NUDGE[1] * (v1[2] - c[2])]);
   const p0 = apply(M0, local), C = toOrigin(p0), Ci = inv(C);
-  // the symmetries, each as its motion in the frame that has p0 at the origin: g -> C g C^-1
+  // (the same tiling seen from p0: the walk for copies is then round p0, wherever in the picture the page stands)
+  const geoC = geometry({ ...st, view: mul(C, st.view) }), M0ci = inv(geoC.M[st.root]);
+  // the symmetries, each as its motion in the frame that has p0 at the origin
   const els = [], seen = new Seen();
   seen.add([0, 0, 1], false);
   // (whether a symmetry turns the plane over is kept as a fact, from the tile it was read off and through every
@@ -191,7 +193,7 @@ export function tileOf(m, log = null, from = 0) {
   for (const reach of REACHES) {
     if (reach < from - 1e-9) continue;
     const z = Math.cosh(reach);
-    for (const t of tilesWithin(geo, z)) if (t.y === st.root && t.par === 0) { const g = mul(t.M, M0i), flip = det(g) < 0; if (flip && !st.B) continue; take(mul(C, mul(g, Ci)), flip); }
+    for (const t of tilesWithin(geoC, z)) if (t.y === st.root && t.par === 0) { const g = mul(t.M, M0ci), flip = det(g) < 0; if (flip && !st.B) continue; take(g, flip); }
     if (!els.length) continue;
     // (for the products: the nearest few of them; all of them would be thousands on a large surface)
     const near = els.slice().sort((a, b) => a.w[2] - b.w[2]).slice(0, 48);

@@ -182,3 +182,17 @@ the cut in the Cut button's colour, in the pattern and on the figure.
 *"Also, make the twist of the handle more prominent in the three-dimensional visualization. Right now, it's hardly
 visible."* **Built:** a band along each half of the tube in its end's colour; they meet at the waist at Twist 0.
 
+## Mon 30 Nov 2026, in the session, with a picture of a blank pattern
+
+*"I just went to the page and scrolled diagonally, a couple of swipes, and everything disappeared. … I just get a blank
+Poincaré pattern."* The address he pasted had `v=0_0_NaN_NaN` (`oo*` with long cuts, chainmail ticked).
+
+Reproduced on the live page with six long two-finger swipes. Two faults, both older than the pane:
+- The page stood anew on the tile under the middle only at the end of a gesture; the walks that list what is drawn set
+  out from the pair of pants it stands on and give up on tiles whose middles are far. A long swipe left it 8 away:
+  nothing was found, and a few more moves overflowed the view. **Fixed:** it re-stands as it goes; the scene's walk
+  sets out from the tile under the middle; a move after which no tile lies under the middle is not made.
+- Beyond a mirror's line everything is a mirror image, as far as one goes, and the page stood on plain tiles only.
+  **Fixed:** it stands on the image; `st.view` then turns the plane over, and `v` in the address ends in `_f`.
+`test/beyond-mirror.test.js`; two checks swipe six times on his surface, in the chainmail and in the pane.
+

@@ -521,6 +521,20 @@ try {
     const slow = await Z.evaluate(() => { const s = window.fn.state(), out = {}; for (const [which, id, d] of [['tw', s.cuts[2].id, 0.004], ['len', s.cuts[2].id, 0.02], ['tw', s.cuts[0].id, 0.004]]) { const el = document.getElementById(which + id), v0 = Number(el.value), ts = []; for (let k = 1; k <= 9; k++) { el.value = String(v0 + d * k); const t = performance.now(); el.dispatchEvent(new Event('input', { bubbles: true })); ts.push(performance.now() - t); } el.dispatchEvent(new Event('change', { bubbles: true })); ts.sort((a, b) => a - b); out[which + id] = ts[4]; } return { pane: s.pane, len: window.fn.state().cuts[2].len, worst: Math.max(...Object.values(out)) }; });
     ok(slow.pane && Math.abs(slow.len - 6.41665 - 0.18) < 0.02 && slow.worst < 200, 'oo with a cut 6.4 long: a step of its Twist, of its Length or of a waist\'s Twist is quick (it took 1.5 s)', `(the slowest of the three: ${slow.worst.toFixed(1)} ms a step)`);
     await Z.context().close();
+    // his report, Mon 30 Nov 2026: "scrolled diagonally, a couple of swipes, and everything disappeared ... I just get a
+    // blank Poincaré pattern" (v=0_0_NaN_NaN in the address): long two-finger swipes over the pattern, in the chainmail
+    // (the page's own drawing) and in the pane, on the surface he had (oo* with a cut 8.7 long)
+    for (const mode of ['&print=chain', '']) {
+      const W = (await open({ viewport: { width: 1440, height: 1000 } }, 'k=oo%2A&p=aBd.dce.eAb&c=2_0.387_1_o0/2_-0.314_2_o1/3.3_0_3_m0/8.67409_0.25_4/6.77904_0.25_0' + mode + '&a=0.6905_0_0_-0.6905_0')).page;
+      await W.waitForTimeout(500);
+      const wb = await W.locator('.stage-disc').boundingBox();
+      await W.mouse.move(wb.x + wb.width / 2, wb.y + wb.height / 2);
+      for (let swipe = 0; swipe < 6; swipe++) { for (let i = 0; i < 14; i++) { await W.mouse.wheel(40 + 25 * swipe, 30 + 22 * swipe); await W.waitForTimeout(8); } await W.waitForTimeout(60); }
+      await rest(W); await W.waitForTimeout(400);
+      const after = await W.evaluate(() => { const s = window.fn.state(), mm = window.fn.model(), sc = window.fn.scene(); const c = [mm.st.view[2], mm.st.view[5], mm.st.view[8]]; return { finite: mm.st.view.every(Number.isFinite), rows: sc ? sc.rows.length : 0, address: s.address, pane: s.pane, hash: decodeURIComponent(location.hash) }; });
+      ok(after.finite && after.rows > 20 && !/NaN|Infinity/.test(after.address + after.hash) && (await inked(W, 'c2')) > 6, `six long diagonal swipes over the pattern (${mode ? 'the chainmail' : 'the pane'}): it is still there, and the address has a place for it`, `(${after.rows} rows of commas' places in the scene)`);
+      await W.context().close();
+    }
     // his note from the board, Mon 30 Nov 2026, on oo2 with the chainmail: "I only have a single color of the chainmail, and
     // I have the commas also. For the chainmail, I don't need the commas"
     const C = (await open({ viewport: { width: 1440, height: 900 } }, 'k=oo2&p=aAc.bBd.cd0&c=2_0_1_o0/2_0_2_o1/3.6_0_0/3.6_0_0&print=chain')).page;

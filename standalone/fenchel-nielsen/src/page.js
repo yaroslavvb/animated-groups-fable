@@ -11,7 +11,7 @@ import { build, planCut, planJoin, retarget, mix, pose, capOf, layoutToken, layo
 import { createStage3, hex3 } from './gl3.js';
 import { createDisc } from './disc.js';
 import { apply, mul, inv, tx, frameToward, dist, fromDisc, toDisc, footOn, pointOn, tidy, I3, ORIGIN } from './hyp.js';
-import { keyOf } from './tree.js';
+import { keyOf, tileHere } from './tree.js';
 import { tileOf, spinorOf } from './pane.js';
 import { createPattern } from '../../two-features-two-handles/src/pattern-ext.js';
 
@@ -201,7 +201,7 @@ function paneSync() { const v = paneOn ? pane.getView() : null; if (v) { paneB =
 function panePush(moving = false) {
   const v = paneOn ? pane.getView() : null;
   if (!v || !paneB) return;
-  pane.setView({ V: tidy(mul(m.st.view, inv(paneB))), base: v.base, turned: v.turned }, { moving });
+  pane.setView({ V: mul(m.st.view, inv(paneB)), base: v.base, turned: v.turned }, { moving });
   paneV = pane.getView().V.join();
 }
 /** The pane moved the picture (a drag, its coast, the wheel, the arrow keys): the page's state follows. True if it had moved. */
@@ -209,13 +209,15 @@ function panePull() {
   const v = paneOn ? pane.getView() : null;
   if (!v || !paneB || v.V.join() === paneV) return false;
   paneV = v.V.join();
-  const was = m.st.view;
+  if (!v.V.every(Number.isFinite)) { panePush(false); return false; }
+  // (beyond a mirror the pane's view turns the plane over, and so does this page's then: it stands on a mirror image)
+  const was = m.st.view, wasRoot = m.st.root;
   m.st.view = tidy(mul(v.V, paneB)); refresh(m);
   // (what Cut would do rides along)
   if (pv && pv.a) { const X = mul(m.st.view, inv(was)); pv.a = apply(X, pv.a); pv.b = apply(X, pv.b); if (pv.line) pv.line = apply(X, pv.line); }
-  // (the pane keeps its own view small by stepping from copy to copy; then this page stands on the pair of pants under the middle again)
-  const c = apply(m.geo.M[m.st.root], m.geo.hex[m.st.root].centre);
-  if (!(c[2] < Math.cosh(2.4))) settleAll();
+  // (the pane keeps its own view small by stepping from copy to copy; then this page stands on the pair of pants
+  // under the middle again. If it cannot, the pane is put back where the page last stood)
+  if (!standing()) { m.st.view = was; m.st.root = wasRoot; refresh(m); paneSync(); panePush(false); refreshPreview(); }
   return true;
 }
 function settleAll() { settle(m); paneSync(); }
@@ -277,9 +279,28 @@ function movePattern(from, to) {
       if (d > 1e-12) { const F = frameToward(a, b), V = mul(mul(F, tx(d)), inv(F)); pv.a = apply(V, pv.a); pv.b = apply(V, pv.b); if (pv.line) pv.line = apply(V, pv.line); }
     }
   }
+  const was = m.kind === 'H' ? { view: m.st.view.slice(), root: m.st.root } : null;
   pan(m, from, to);
+  // The page must go on standing on a pair of pants near the middle. A long swipe is many small moves with no rest
+  // between them: left to the end of the gesture, the pair of pants it stood on was soon 8 away, could not be found
+  // again, the picture went blank and the view overflowed (his report, Mon 30 Nov 2026: "scrolled diagonally, a
+  // couple of swipes, and everything disappeared", v=0_0_NaN_NaN in the address). So it re-stands as it goes, and
+  // a move after which it cannot stand is not made.
+  if (was && !standing()) { m.st.view = was.view; m.st.root = was.root; refresh(m); refreshPreview(); }
   panePush(true);
   dirty2 = true; request();
+}
+/**
+ * Is the picture still one the page can draw: its view a motion in numbers, and a tile of the pattern under its
+ * middle? (It stands anew first if the pair of pants it stood on has moved off.)
+ */
+function standing() {
+  if (!m.st.view.every(Number.isFinite)) return false;
+  const c = apply(m.geo.M[m.st.root], m.geo.hex[m.st.root].centre);
+  if (!c.every(Number.isFinite)) return false;
+  if (c[2] < Math.cosh(2.2)) return true;
+  settleAll();
+  return m.st.view.every(Number.isFinite) && !!tileHere(m.geo);
 }
 function centre() { glide = null; recentre(m); paneBuild(false, true); refreshPreview(); if (hinting !== null) { hinting = null; say(''); say(); } dirty2 = true; request(); address(); }
 
@@ -647,7 +668,7 @@ function fullAddress() {
   if (print.chain) parts.push('print=chain');
   if (print.theta.some((t) => Math.abs(t) > 5e-4)) parts.push('a=' + print.theta.map((t) => String(Math.round(t * 1e4) / 1e4)).join('_'));
   const v = viewToken(m);
-  if (!sameView(v, f.v)) parts.push('v=' + v);
+  if (v && !sameView(v, f.v)) parts.push('v=' + v);
   const e = stage.view;
   if (e && (Math.abs(e.az - EYE0.az) > 5e-4 || Math.abs(e.el - EYE0.el) > 5e-4 || Math.abs(e.zoom - EYE0.zoom) > 5e-4)) parts.push('eye=' + [e.az, e.el, e.zoom].map(r3).join('_'));
   const g = layoutToken(L, tok.of);
