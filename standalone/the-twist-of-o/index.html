@@ -63,7 +63,6 @@
     <button id="reset" class="reset" type="button" aria-label="Reset the twist: back to 0, playing forward" title="Reset the twist" aria-disabled="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>
     <label for="t">Twist</label>
     <input id="t" type="range" min="0" max="1" step="0.005" value="0">
-    <output id="tv" for="t">0.00</output>
     <div class="ticks"><button type="button" class="tick" data-for="t" data-at="0" aria-label="Twist 0: the rectangular lattice" title="Twist 0: the rectangular lattice"><svg viewBox="0 0 24 18" width="28" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="4.5" y="2.5" width="15" height="13"/></svg></button><button type="button" class="tick" data-for="t" data-at="0.5" aria-label="Twist ½: the hexagonal lattice" title="Twist ½: the hexagonal lattice"><svg viewBox="0 0 24 18" width="28" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 1l6.93 4v8L12 17l-6.93-4V5z"/></svg></button><button type="button" class="tick" data-for="t" data-at="1" aria-label="Twist 1: the rectangular lattice again" title="Twist 1: the rectangular lattice again"><svg viewBox="0 0 24 18" width="28" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="4.5" y="2.5" width="15" height="13"/></svg></button></div>
   </div>
   <div class="ctl">
@@ -468,13 +467,12 @@
   torus.addEventListener('pointerup', drop); torus.addEventListener('pointercancel', drop);
 
   // ---- the controls
-  const slider = document.getElementById('t'), out = document.getElementById('tv'), jslider = document.getElementById('j'), jout = document.getElementById('jv');
+  const slider = document.getElementById('t'), jslider = document.getElementById('j'), jout = document.getElementById('jv');
   let hashTimer = 0;
   const say = () => { clearTimeout(hashTimer); hashTimer = setTimeout(() => { try { history.replaceState(null, '', '#t=' + (+t.toFixed(3)) + (jn ? '&j=' + (+jn.toFixed(3)) : '') + (rigid ? '' : '&r=0')); } catch (_) { /* a sandboxed frame */ } }, 300); };
   function set(v, fromSlider) {
     t = Math.max(0, Math.min(1, v));
     if (!fromSlider) slider.value = String(t);
-    out.textContent = t.toFixed(2);
     drawPlane(); drawTorus(); say(); twistPlay.show(); lightTicks();
   }
   function setJourney(v, fromSlider) {
@@ -523,8 +521,22 @@
   const twistPlay = player(document.getElementById('play'), document.getElementById('reset'), 'the twist', () => t, (v) => set(v), 1, 4.5);
   const foldPlay = player(document.getElementById('jplay'), document.getElementById('jreset'), 'the unfolding', () => jn, (v) => setJourney(v), JMAX, 3.5);
   const play = twistPlay.play, stop = twistPlay.stop;
-  slider.addEventListener('pointerdown', twistPlay.stop);
-  slider.addEventListener('input', () => { twistPlay.stop(); set(+slider.value, true); });
+  // A slight catch at twist 1/2, the hexagonal lattice, for a hand on the slider and for two fingers on the trackpad:
+  // within CATCH of 1/2 the twist is 1/2 itself, and from there out to REACH it eases back to what the hand asks, so
+  // nothing jumps on the way in or out. Play, the arrow keys and a link pass 1/2 without it (the keys step onto 1/2
+  // by themselves, and a catch would hold them there).
+  const CATCH = 0.008, REACH = 0.024;
+  const caught = (x) => { const d = x - 0.5, a = Math.abs(d); return a >= REACH ? x : a <= CATCH ? 0.5 : 0.5 + Math.sign(d) * (a - CATCH) * REACH / (REACH - CATCH); };
+  let held = false;   // a pointer is down on the twist's slider
+  const letGo = () => { held = false; };
+  slider.addEventListener('pointerdown', () => { held = true; twistPlay.stop(); });
+  for (const what of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(what, letGo);
+  slider.addEventListener('keydown', letGo);
+  slider.addEventListener('input', () => {
+    twistPlay.stop();
+    const asked = +slider.value, v = held ? caught(asked) : asked;
+    set(v, !(v === 0.5 && asked !== 0.5));   // caught: the knob goes onto the mark as well
+  });
   jslider.addEventListener('pointerdown', foldPlay.stop);
   jslider.addEventListener('input', () => { foldPlay.stop(); setJourney(+jslider.value, true); });
   // Two fingers sliding sideways on a trackpad move a slider while the pointer is over its row: the knob goes the way
@@ -532,8 +544,8 @@
   // to the page, which has to scroll. Which of the two a swipe is, is settled as it starts and kept while it runs
   // (its after-glide too), unless it plainly turns the other way. A sideways swipe is taken even with the knob at an
   // end: left to the browser there, it would go back a page. A mouse's wheel with shift held does the same.
-  function scrub(row, input, max, get, put, halt) {
-    let way = null, last = -1e9, owed = 0, frame = 0;
+  function scrub(row, input, max, get, put, halt, ease) {
+    let way = null, last = -1e9, owed = 0, frame = 0, asked = 0;
     row.addEventListener('wheel', (e) => {
       const now = performance.now(), fresh = now - last > 180;
       last = now;
@@ -550,10 +562,17 @@
       owed += withFingers / Math.max(40, input.clientWidth - 16) * max;
       halt();
       // once a frame: a trackpad sends more events than there are frames, and each change redraws both panes
-      if (!frame) frame = requestAnimationFrame(() => { frame = 0; const v = get() + owed; owed = 0; put(v); });
+      if (!frame) frame = requestAnimationFrame(() => {
+        frame = 0;
+        // What the fingers ask for is kept apart from what a catch (ease) makes of it: counted from the caught
+        // value, a slow swipe could never leave the catch. It starts from the slider as it stands.
+        if (Math.abs((ease ? ease(asked) : asked) - get()) > 1e-12) asked = get();
+        asked = Math.max(0, Math.min(max, asked + owed)); owed = 0;
+        put(ease ? ease(asked) : asked);
+      });
     }, { passive: false });
   }
-  scrub(slider.closest('.ctl'), slider, 1, () => t, (v) => set(v), twistPlay.stop);
+  scrub(slider.closest('.ctl'), slider, 1, () => t, (v) => set(v), twistPlay.stop, caught);
   scrub(jslider.closest('.ctl'), jslider, JMAX, () => jn, (v) => setJourney(v), foldPlay.stop);
   // A slider's marks: pressed, they put it exactly there (the hexagonal lattice is twist 1/2 and nothing near it), and
   // they light up while it is there.

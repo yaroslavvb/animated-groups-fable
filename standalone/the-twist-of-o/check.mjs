@@ -132,7 +132,7 @@ ok('keyboard reset keeps the focus and resets', Math.abs(await J()) < 1e-9 && (a
   await right(-80); await p4.waitForTimeout(80);
   const t2 = await T4();
   ok('swipe: fingers to the left move it back', Math.abs(t1 - t2 - 80 / (q.width - 16)) < 0.01, t2.toFixed(3));
-  ok('swipe: the knob and the read-out follow', Math.abs(+(await p4.inputValue('#t')) - t2) < 0.003 && (await p4.textContent('#tv')) === t2.toFixed(2));
+  ok('swipe: the knob follows', Math.abs(+(await p4.inputValue('#t')) - t2) < 0.003);
   await rest();
   const y0 = await Y4(); await p4.mouse.wheel(0, -120); await p4.waitForTimeout(150);   // up: the sliders are at the page's foot
   ok('swipe: up or down over the slider leaves it alone and scrolls the page', (await T4()) === t2 && (await Y4()) !== y0, `${y0} -> ${await Y4()}`);
@@ -299,6 +299,8 @@ ok('keyboard reset keeps the focus and resets', Math.abs(await J()) < 1e-9 && (a
     fixed: window.__twist.rigid,
   }));
   ok('no checkbox and no text under the sliders', bare.checkbox === 0 && bare.legend === 0 && bare.after === 'ctl', JSON.stringify([bare.checkbox, bare.legend, bare.after]));
+  const outs = await p5.evaluate(() => [...document.querySelectorAll('.ctl')].map((c) => c.querySelectorAll('output').length));
+  ok('no number beside the twist (the unfolding keeps its word)', outs.join() === '0,1', outs.join());
   ok('the pattern is fixed on the torus', bare.fixed === true);
   ok('six marks, each a picture with no words on it and a name for a screen reader', bare.ticks.length === 6 && bare.ticks.every((q) => q[2] && q[3] === '' && q[4]), bare.ticks.map((q) => q[0] + '=' + q[1]).join(' '));
   const lit = () => p5.evaluate(() => [...document.querySelectorAll('.tick.on')].map((e) => e.dataset.for + '=' + e.dataset.at).join(' '));
@@ -311,6 +313,41 @@ ok('keyboard reset keeps the focus and resets', Math.abs(await J()) < 1e-9 && (a
   ok('pressing a mark stops Play', (await p5.evaluate(() => window.__twist.twistPlay.running)) === false && (await p5.evaluate(() => window.__twist.t)) === 0);
   await p5.evaluate(() => window.__twist.set(0.3)); await p5.waitForTimeout(40);
   ok('between marks none of the twist\'s is lit', (await lit()) === 'j=1', await lit());
+  // --- a slight catch at twist 1/2, the hexagonal lattice
+  const tw = () => p5.evaluate(() => window.__twist.t);
+  // (a) two fingers on the trackpad, slowly through it: it holds at exactly 1/2 for a moment, and lets go
+  {
+    await p5.evaluate(() => { window.__twist.setJourney(0); window.__twist.set(0.45); });
+    const q = await (await p5.$('#t')).boundingBox(); await p5.mouse.move(q.x + q.width / 2, q.y + q.height / 2); await p5.waitForTimeout(260);
+    const R = await p5.evaluate(() => (new WheelEvent('wheel').webkitDirectionInvertedFromDevice === false ? 1 : -1));
+    const path = [];
+    for (let i = 0; i < 12; i++) { await p5.mouse.wheel(R * 5, 0); await p5.waitForTimeout(45); path.push(await tw()); }
+    const asked = 0.45 + 12 * 5 / (q.width - 16), held = path.filter((x) => x === 0.5).length;
+    const rising = path.every((x, i) => i === 0 || x >= path[i - 1]);
+    ok('catch: a slow swipe through 1/2 holds at exactly 1/2', held >= 2 && rising, path.map((x) => x.toFixed(3)).join(' '));
+    ok('catch: and lets go, back to what the fingers ask', Math.abs(path[11] - asked) < 0.004 && path[11] > 0.52, `${path[11].toFixed(4)} for ${asked.toFixed(4)}`);
+    await p5.waitForTimeout(260);
+    // a swipe that ends inside it rests on 1/2
+    await p5.evaluate(() => window.__twist.set(0.47)); await p5.waitForTimeout(260);
+    await p5.mouse.wheel(R * 20, 0); await p5.waitForTimeout(80);
+    ok('catch: a swipe that ends near 1/2 rests on it, and the hexagon lights', (await tw()) === 0.5 && (await lit()).includes('t=0.5'), String(await tw()));
+    // (b) the mouse on the slider: 4 px past the middle is 1/2, knob and all; 40 px past is where the mouse is
+    await p5.waitForTimeout(260); await p5.evaluate(() => window.__twist.set(0.2));
+    await p5.mouse.click(q.x + q.width / 2 + 4, q.y + q.height / 2); await p5.waitForTimeout(60);
+    ok('catch: the mouse 4 px from the middle of the slider gives exactly 1/2, the knob on the mark', (await tw()) === 0.5 && (await p5.inputValue('#t')) === '0.5', `${await tw()} ${await p5.inputValue('#t')}`);
+    await p5.mouse.click(q.x + q.width / 2 + 40, q.y + q.height / 2); await p5.waitForTimeout(60);
+    const far = await tw();
+    ok('catch: 40 px from the middle is not caught', Math.abs(far - (0.5 + 40 / (q.width - 16))) < 0.012, far.toFixed(4));
+    // (c) the arrow keys step through 1/2 and are not held there
+    await p5.evaluate(() => window.__twist.set(0.49)); await p5.focus('#t');
+    const keys = []; for (let i = 0; i < 4; i++) { await p5.keyboard.press('ArrowRight'); await p5.waitForTimeout(40); keys.push(await tw()); }
+    ok('catch: the arrow keys step onto 1/2 and past it', Math.abs(keys[1] - 0.5) < 1e-9 && Math.abs(keys[3] - 0.51) < 1e-9, keys.map((x) => x.toFixed(3)).join(' '));
+    // (d) Play runs through 1/2 without stopping on it
+    await p5.evaluate(() => window.__twist.set(0.47)); await p5.click('#play');
+    const seenAt = []; for (let i = 0; i < 12; i++) { await p5.waitForTimeout(35); seenAt.push(await tw()); }
+    await p5.click('#play');
+    ok('catch: Play passes 1/2 without a halt', seenAt[11] > 0.53 && seenAt.filter((x) => x === 0.5).length === 0, seenAt.map((x) => x.toFixed(3)).join(' '));
+  }
   // the print that leans with the lattice is no longer offered, but a link can still ask for it
   await p5.goto(url + '#r=0&t=0.3'); await p5.reload(); await p5.waitForTimeout(300);
   ok('a link with r=0 still gives the leaning print', (await p5.evaluate(() => window.__twist.rigid)) === false);
