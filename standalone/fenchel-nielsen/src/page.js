@@ -4,14 +4,16 @@
 // together and comes apart at a cut; the pattern (pattern.js, disc.js) is the surface's own chainmail, which no cut
 // and no slider breaks. A feature is chosen by a tap in either picture; the last two chosen are what Cut carves off.
 
-import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, settle, recentre, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, COLORS } from './model.js';
+import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, settle, recentre, refresh, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, COLORS } from './model.js';
 import { collars, scene, pick } from './pattern.js';
 import { sizesFor, polysFor, framesOf, retie, kaleidoPolys, CORNER_SIZE } from './commas.js';
 import { build, planCut, planJoin, retarget, mix, pose, capOf, layoutToken, layoutFrom } from './figure.js';
 import { createStage3, hex3 } from './gl3.js';
 import { createDisc } from './disc.js';
-import { apply, mul, inv, tx, frameToward, dist, fromDisc, toDisc, footOn, pointOn, ORIGIN } from './hyp.js';
+import { apply, mul, inv, tx, frameToward, dist, fromDisc, toDisc, footOn, pointOn, tidy, I3, ORIGIN } from './hyp.js';
 import { keyOf } from './tree.js';
+import { tileOf, moved } from './pane.js';
+import { createPattern } from '../../two-features-two-handles/src/pattern-ext.js';
 
 const $ = (id) => document.getElementById(id);
 // the page's own icon, set from here because the one-file build keeps the page free of <link>s; without one a
@@ -121,9 +123,148 @@ $('c3').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerTy
 const disc = createDisc($('c2'), {
   onTap: (p, unit) => { const hit = hitAt(p, unit); choose(hit ? promote(hit) : null); },
   onPan: (from, to) => { glide = null; if (hinting !== null) { hinting = null; say(''); say(); } movePattern(from, to); },
-  onPanEnd: () => { settle(m); dirty2 = true; request(); address(); },
+  onPanEnd: () => { settleAll(); dirty2 = true; request(); address(); },
   onReset: () => centre(),
 });
+// ---------------------------------------------------------------------------------------------------------------
+// The pattern is drawn by the Poincaré pane of "Two features, two handles" (his ask, Sun 29 Nov 2026: "For the
+// Poincaré disk, reuse the poincare visualizer developed in https://spacesheep.dev/@yaroslavvb/two-features-two-handles
+// page"): createPattern on the canvas #p2, with its WebGL canvas behind. It takes one convex tile with its edges
+// glued (pane.js cuts it out of this page's tiling) and the print once, and lays the copies itself. This page's own
+// canvas lies over it for what is said about the pattern: what is chosen, the names, the cuts, what Cut would do.
+//
+// The pane has its own view V (it slides under the finger, with a coast). This page's state has one too (st.view:
+// how the standing pair of pants lies in the picture), which the address, the taps and the target go by. They are
+// kept as one: st.view = V B, with B how the standing pair of pants lies in the pane's own frame.
+let pane = null, paneOn = false, paneB = null, paneV = '', paneReach = 0, paneSig = '', paneWant = true;
+try { pane = createPattern($('p2'), { canWheel: () => true }); } catch { pane = null; }
+const stage2 = $('p2').parentElement;
+function paneOff() { if (paneOn) { paneOn = false; try { pane.set(null); } catch { /* it draws nothing either way */ } } stage2.dataset.pane = '0'; }
+/** The print as the pane takes it: ONE outline for every kind of comma (it lays the copies), in the picture's coordinates. */
+function designOf(raw) {
+  const frames = framesOf(m, print.theta), out = [];
+  for (const x of feats) {
+    const polys = print.polys[x.i];
+    if (!polys || !polys.length) continue;
+    let best = null;
+    if (x.kind === 'cone') { for (const c of raw.cones) if (c.f === x.end.f && (!best || c.p[2] < best.p[2])) best = c; if (best) { const T = mul(best.T, frames[x.i]); out.push({ pts: polys[0].map((q) => apply(T, q)) }); } }
+    else if (x.kind === 'port') { for (const r of raw.rows || []) if (keyOf(r) === x.key && (!best || r.p[2] < best.p[2])) best = r; if (best) { const T = mul(best.F, frames[x.i]); out.push({ pts: polys[0].map((q) => apply(T, q)) }); } }
+  }
+  const corners = m.st.corners || [];
+  if (print.corner.length !== corners.length) print.corner = corners.map((p) => kaleidoPolys(p, CORNER_SIZE));
+  corners.forEach((_, k) => { let best = null; for (const c of raw.corners || []) if (c.k === k && (!best || c.p[2] < best.p[2])) best = c; if (best) out.push({ pts: print.corner[k][0].map((q) => apply(best.T, q)) }); });
+  return out;
+}
+/**
+ * Which way the pane's own marks point (a triangle at a cone point of order 3, ...): along the feature's own print,
+ * so that a mark looks the same whichever tile the pane was handed (a Cut changes the tile, not the pattern).
+ */
+function markRefsOf(T, raw) {
+  const refs = {}, frames = framesOf(m, print.theta);
+  for (const c of T.A.classes) {
+    if (!(c.n > 1) || !c.verts || !c.verts.length) continue;
+    const P = T.D.verts[c.verts[0]];
+    let dir = null;
+    if (c.kind === 'cone') { for (const q of raw.cones) if (dist(q.p, P) < 1e-6) { dir = apply(mul(q.T, frames[q.f]), [1, 0, 0]); break; } }
+    else { for (const q of raw.corners || []) if (dist(q.p, P) < 1e-6) { dir = apply(q.T, [1, 0, 0]); break; } }
+    if (dir) refs[c.id] = { v: c.verts[0], dir };
+  }
+  return refs;
+}
+/**
+ * Hand the pane the pattern as it is now. moving: a slider is still held (the pane then draws coarser and fills in
+ * when it rests). fresh: a new surface or a jump of the picture: the pane starts from this page's view. If no tile
+ * can be had (pane.js says why), or the chainmail is ticked, or the surface is flat, the page draws the pattern
+ * itself as before.
+ */
+function paneBuild(moving = false, fresh = false) {
+  if (!pane || !paneWant || !m || m.kind !== 'H' || print.chain) { paneOff(); return; }
+  let T = null;
+  try { T = tileOf(m, null, paneSig === sigText(m) ? paneReach : 0); } catch { T = null; }
+  if (!T) { paneOff(); return; }
+  paneSig = sigText(m); paneReach = T.reach;
+  const raw = scene(m, disc.radius()), shapes = designOf(raw), refs = markRefsOf(T, raw);
+  const modelOf2 = (TT, sh, mr) => ({ D: TT.D, A: TT.A, design: () => sh, lines: [], dots: [], markRefs: mr, outline: false, tileEdges: false, dimMarks: false, center: TT.D.at });
+  try {
+    if (!paneOn || fresh) pane.set({ ...modelOf2(T, shapes, refs), firstV: I3.slice() }, {});
+    else {
+      // (in the pane's own frame, so that its view stays as it is: picture = V frame)
+      const X = inv(pane.getView().V), carried = {};
+      for (const k of Object.keys(refs)) carried[k] = { v: refs[k].v, dir: apply(X, refs[k].dir) };
+      pane.set(modelOf2(moved(T, X), shapes.map((sh) => ({ pts: sh.pts.map((q) => apply(X, q)) })), carried), { keepView: true, moving });
+    }
+  } catch { paneOff(); return; }
+  paneOn = true; stage2.dataset.pane = '1';
+  paneSync();
+}
+/** After the pane was handed a pattern, or the page stood itself on another pair of pants: B anew (st.view = V B). */
+function paneSync() { const v = paneOn ? pane.getView() : null; if (v) { paneB = mul(inv(v.V), m.st.view); paneV = v.V.join(); } }
+/** The page moved the picture (the target's slide, a drag in its own canvas): the pane follows. */
+function panePush(moving = false) {
+  const v = paneOn ? pane.getView() : null;
+  if (!v || !paneB) return;
+  pane.setView({ V: tidy(mul(m.st.view, inv(paneB))), base: v.base, turned: v.turned }, { moving });
+  paneV = pane.getView().V.join();
+}
+/** The pane moved the picture (a drag, its coast, the wheel, the arrow keys): the page's state follows. True if it had moved. */
+function panePull() {
+  const v = paneOn ? pane.getView() : null;
+  if (!v || !paneB || v.V.join() === paneV) return false;
+  paneV = v.V.join();
+  const was = m.st.view;
+  m.st.view = tidy(mul(v.V, paneB)); refresh(m);
+  // (what Cut would do rides along)
+  if (pv && pv.a) { const X = mul(m.st.view, inv(was)); pv.a = apply(X, pv.a); pv.b = apply(X, pv.b); if (pv.line) pv.line = apply(X, pv.line); }
+  // (the pane keeps its own view small by stepping from copy to copy; then this page stands on the pair of pants under the middle again)
+  const c = apply(m.geo.M[m.st.root], m.geo.hex[m.st.root].centre);
+  if (!(c[2] < Math.cosh(2.4))) settleAll();
+  return true;
+}
+function settleAll() { settle(m); paneSync(); }
+// while the pane is being moved (and for a moment after: it coasts), the page follows it frame by frame
+let paneWatch = 0, paneStill = 0;
+function watchPane() {
+  paneWatch = 0;
+  if (!paneOn) return;
+  if (panePull()) { paneStill = 0; glide = null; if (hinting !== null) { hinting = null; say(''); say(); } dirty2 = true; request(); } else paneStill++;
+  if (pane.isUserInteracting() || paneStill < 14) paneWatch = requestAnimationFrame(watchPane);
+  else { settleAll(); refreshPreview(); dirty2 = true; request(); address(); }
+}
+for (const type of ['pointerdown', 'wheel', 'keydown']) $('p2').addEventListener(type, () => { paneStill = 0; if (!paneWatch) paneWatch = requestAnimationFrame(watchPane); }, { passive: true });
+// a tap in the pane chooses the feature under it, as a tap in the page's own canvas does
+{
+  let down = null;
+  const at = (ev) => { const r = $('c2').getBoundingClientRect(); return disc.toPoint(ev.clientX - r.left, ev.clientY - r.top); };
+  $('p2').addEventListener('pointerdown', (ev) => { down = { x: ev.clientX, y: ev.clientY, t: performance.now() }; });
+  $('p2').addEventListener('pointerup', (ev) => {
+    const d = down; down = null;
+    if (!d || !paneOn || Math.hypot(ev.clientX - d.x, ev.clientY - d.y) > 5 || performance.now() - d.t > 700) return;
+    panePull();
+    const q = at(ev);
+    if (!q) return;
+    const hit = hitAt(q.p, disc.unitAt(q.p));
+    choose(hit ? promote(hit) : null);
+  });
+  $('p2').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch' || !paneOn) return; const q = at(ev); ev.currentTarget.style.cursor = q && hitAt(q.p, disc.unitAt(q.p)) ? 'pointer' : ''; });
+}
+/**
+ * For the checks: the Pattern pane as it is seen, all its canvases one over the other (the pane's WebGL canvas, its
+ * 2D canvas, this page's own), as pixels: { w, data }. The pane is drawn at once, so that its WebGL canvas can be read.
+ */
+function shot() {
+  const box = stage2.getBoundingClientRect(), k = Math.min(2, window.devicePixelRatio || 1), o = document.createElement('canvas');
+  o.width = Math.max(2, Math.round(box.width * k)); o.height = Math.max(2, Math.round(box.height * k));
+  const g = o.getContext('2d', { willReadFrequently: true });
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, o.width, o.height);
+  if (paneOn) { try { pane.draw(); } catch { /* as it stands */ } }
+  if (dirty2) { dirty2 = false; draw2(); }
+  for (const c of stage2.querySelectorAll('canvas')) {
+    if (getComputedStyle(c).visibility === 'hidden' || getComputedStyle(c).display === 'none' || !c.width || !c.height) continue;
+    const r = c.getBoundingClientRect();
+    try { g.drawImage(c, (r.left - box.left) * k, (r.top - box.top) * k, r.width * k, r.height * k); } catch { /* a canvas that cannot be read */ }
+  }
+  return { w: o.width, data: g.getImageData(0, 0, o.width, o.height).data };
+}
 function hush() { $('hint3').dataset.off = '1'; }
 /** The feature under a point of the pattern, as the engine names it (the pattern's own list numbers every feature: cone points, then the ends of handles). */
 const hitAt = (p, unit) => { const h = sc ? pick(m, $('belts').checked ? sc : { ...sc, lines: sc.lines.filter((l) => l.mirror) }, p, Math.min(1.3, Math.max(0.42, 15 * unit)), Math.max(0.1, 7 * unit)) : null; return h && h.f !== undefined ? (h.f < feats.length ? feats[h.f].end : (feats.find((x) => x.kind === 'crown' && x.corners.includes(h.f - feats.length)) || {}).end || null) : h; };
@@ -139,9 +280,10 @@ function movePattern(from, to) {
     }
   }
   pan(m, from, to);
+  panePush(true);
   dirty2 = true; request();
 }
-function centre() { glide = null; recentre(m); refreshPreview(); if (hinting !== null) { hinting = null; say(''); say(); } dirty2 = true; request(); address(); }
+function centre() { glide = null; recentre(m); paneBuild(false, true); refreshPreview(); if (hinting !== null) { hinting = null; say(''); say(); } dirty2 = true; request(); address(); }
 
 /** How a card's cut is called in a sentence. */
 function cutName(id) {
@@ -182,7 +324,7 @@ function stepGlide(t) {
   if (!g.t0) g.t0 = t;
   const u = Number.isFinite(t) ? Math.min(1, (t - g.t0) / 420) : 1, e = u * u * (3 - 2 * u), to = e * g.d;
   if (to > g.at) { movePattern(toDisc(pointOn(g.F, g.at)), toDisc(pointOn(g.F, to))); g.at = to; }
-  if (u >= 1) { glide = null; settle(m); refreshPreview(); dirty2 = true; address(); return false; }
+  if (u >= 1) { glide = null; settleAll(); refreshPreview(); dirty2 = true; address(); return false; }
   return true;
 }
 
@@ -232,7 +374,7 @@ function draw2() {
   // (with the chainmail the cone points have collars; an end of a handle keeps its comma in either print)
   const polys = (print.chain ? print.polys.map((pp, i) => (feats[i].kind === 'cone' ? null : pp)) : print.polys).map((pp, i) => (feats[i].kind === 'crown' ? null : pp)).concat(print.corner);
   const ID = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-  disc.draw({ kind: m.kind, scene: sc, collar: print.chain ? collar : [], commas: { polys, frames: frames.concat(corners.map(() => ID)), size: print.size.concat(corners.map(() => CORNER_SIZE)) }, colors: feats.map((x) => x.color).concat(corners.map((_, k) => (crownOf(k) || { color: '#555' }).color)), sel: { cones, cuts }, mark: active !== null ? new Set(carvedSide(active)) : null, preview: sel.length === 2 ? pv : null, names: feats.map((x) => (x.kind === 'crown' ? null : x.name)).concat(corners.map(() => null)), dark: !!(mq && mq.matches), belts: $('belts').checked });
+  disc.draw({ kind: m.kind, scene: sc, collar: print.chain ? collar : [], commas: { polys, frames: frames.concat(corners.map(() => ID)), size: print.size.concat(corners.map(() => CORNER_SIZE)) }, colors: feats.map((x) => x.color).concat(corners.map((_, k) => (crownOf(k) || { color: '#555' }).color)), sel: { cones, cuts }, mark: active !== null ? new Set(carvedSide(active)) : null, preview: sel.length === 2 ? pv : null, names: feats.map((x) => (x.kind === 'crown' ? null : x.name)).concat(corners.map(() => null)), dark: !!(mq && mq.matches), belts: $('belts').checked, over: paneOn });
   times.paint = performance.now() - t2;
 }
 /** What is printed in plain sight: the copies of the features within SIGHT of the picture's centre (a comma there is a fifth of its full size). */
@@ -375,7 +517,7 @@ function buildCards() {
     const [len, tw] = card.querySelectorAll('input'), [lenOut, twOut] = card.querySelectorAll('output');
     len.addEventListener('input', () => { slide(() => setLen(m, c.id, Number(len.value)), c.id); lenOut.textContent = Number(len.value).toFixed(2); });
     if (tw) tw.addEventListener('input', () => { slide(() => setTw(m, c.id, Number(tw.value)), c.id); twOut.textContent = fmtTw(Number(tw.value)); });
-    for (const el of [len, tw]) if (el) el.addEventListener('change', () => { settle(m); address(); });
+    for (const el of [len, tw]) if (el) el.addEventListener('change', () => { settleAll(); paneBuild(false); address(); });
     if (tw) wheelTwist(tw);
     card.querySelector('.card-pick').addEventListener('click', () => { if (waist) { choose(null); choose(promote({ c: c.id, s: 0 })); choose(promote({ c: c.id, s: 1 })); } else choose(promote({ c: c.id })); });
     const point = (on) => { const next = on ? c.id : (active === c.id ? null : active); if (next !== active) { active = next; dirty2 = dirty3 = true; request(); } };
@@ -428,6 +570,7 @@ function slide(change, id = null) {
   L = retarget(L, viewOf()); now3 = L;
   if (sel.length === 2) refreshPreview();
   say();
+  paneBuild(true);
   touch();
   dirty2 = dirty3 = true; request();
 }
@@ -445,6 +588,7 @@ function cutNow() {
   buildCards();
   const names = (ks) => ks.map((k) => featAt.get(k).name).join(' ');
   say(`Cut <b>${cutNo(r.id)}</b>: ${names(c.sides[0])} | ${names(c.sides[1])}, length ${c.len.toFixed(2)}, twist ${fmtTw(c.tw)}.` + (r.fresh ? ' The pattern has not moved; the coordinates were read off it afresh.' : ''));
+  paneBuild(false);
   address();
   dirty2 = dirty3 = true; request();
 }
@@ -457,6 +601,7 @@ function joinNow(id) {
   if (active === id) active = null;
   refreshPreview();
   buildCards(); say(''); say();
+  paneBuild(false);
   address();
   dirty2 = dirty3 = true; request();
 }
@@ -560,6 +705,7 @@ function load(model, { keepField = false, look = null } = {}) {
   // (and what was chosen)
   if (look && look.s) { const tok = endTokens(m); sel = [...look.s].map((ch) => tok.end(ch)).filter(Boolean).slice(-2); refreshPreview(); }
   say(); syncCards();
+  paneBuild(false, true);
   address();
   dirty2 = dirty3 = true; request();
 }
@@ -574,7 +720,7 @@ $('startover').addEventListener('click', () => load(makeModel(sigOf(m))));
 $('reset3').addEventListener('click', () => { stage.resetView(); });
 $('reset2').addEventListener('click', centre);
 $('belts').addEventListener('change', () => { address(); dirty2 = true; request(); });
-$('chain').addEventListener('change', (ev) => { print.chain = ev.target.checked; address(); dirty2 = true; request(); });
+$('chain').addEventListener('change', (ev) => { print.chain = ev.target.checked; paneBuild(false, true); address(); dirty2 = true; request(); });
 // (an address typed or pasted into the bar, or handed down by the page around this one)
 window.addEventListener('hashchange', () => {
   let h = location.hash.slice(1);
@@ -596,4 +742,4 @@ if (mq) { if (mq.addEventListener) mq.addEventListener('change', theme); else if
 theme();
 if (!stage.ok) $('hint3').textContent = 'This browser has no WebGL2: the surface cannot be drawn here.';
 // for the checks (tools/check.mjs): the page's state in plain words
-window.fn = { state: () => ({ sig: sigText(m), kind: m.kind, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide, address: fullAddress(), hinting, print: print.chain ? 'chain' : 'commas', theta: print.theta.slice(), canCut: !$('cut').disabled }), choose: (k) => choose(k), cut: cutNow, join: joinNow, show: showCut, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, times };
+window.fn = { state: () => ({ sig: sigText(m), kind: m.kind, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch, address: fullAddress(), hinting, pane: paneOn, print: print.chain ? 'chain' : 'commas', theta: print.theta.slice(), canCut: !$('cut').disabled }), choose: (k) => choose(k), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, times };

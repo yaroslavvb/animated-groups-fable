@@ -40,7 +40,7 @@ const rest = async (page) => { await page.waitForFunction(() => !window.fn.state
 /** css position of the copy of cone point f nearest the pattern's centre */
 const discAt = (page, f) => page.evaluate((f) => {
   const c = document.getElementById('c2'), r = c.getBoundingClientRect(), sc = window.fn.scene(), kind = window.fn.state().kind;
-  const R = Math.max(10, Math.min(r.width, r.height) / 2 - 6);
+  const R = Math.max(10, 0.94 * Math.min(r.width, r.height) / 2);
   const best = sc.cones.filter((q) => q.f === f).sort((a, b) => (kind === 'H' ? a.p[2] - b.p[2] : Math.hypot(a.p[0], a.p[1]) - Math.hypot(b.p[0], b.p[1])))[0].p;
   return kind === 'H' ? [r.left + r.width / 2 + (R * best[0]) / (1 + best[2]), r.top + r.height / 2 - (R * best[1]) / (1 + best[2])] : [r.left + r.width / 2 + (R / 2.35) * best[0], r.top + r.height / 2 - (R / 2.35) * best[1]];
 }, f);
@@ -50,10 +50,11 @@ const spikeAt = (page, f) => page.evaluate((f) => {
   for (const p of S.pose.pieces) for (const e of p.ends) if (e.key === 'f' + f) { const q = S.project([p.c[0] + e.dir[0] * (p.R + e.h * 0.6), p.c[1] + e.dir[1] * (p.R + e.h * 0.6), p.c[2] + e.dir[2] * (p.R + e.h * 0.6)]); return q ? [r.left + q.x, r.top + q.y] : null; }
   return null;
 }, f);
-const snap = (page, name) => page.evaluate((name) => { const c = document.getElementById('c2'); window['__' + name] = c.getContext('2d').getImageData(0, 0, c.width, c.height).data.slice(); return window['__' + name].length; }, name);
-const diff = (page, a, b) => page.evaluate(([a, b]) => { const A = window['__' + a], B = window['__' + b]; if (!A || !B || A.length !== B.length) return 1; const w = document.getElementById('c2').width; let n = 0, x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1; for (let i = 0; i < A.length; i += 4) if (Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2]) > 24) { n++; const x = (i / 4) % w, y = Math.floor(i / 4 / w); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } window.__box = n ? [x0, y0, x1, y1, w] : null; return n / (A.length / 4); }, [a, b]);
+// (the Pattern pane as it is seen: the pane of Two features, two handles with this page's own canvas over it)
+const snap = (page, name) => page.evaluate((name) => { const sh = window.fn.shot(); window['__' + name] = sh.data.slice(); window.__sw = sh.w; return window['__' + name].length; }, name);
+const diff = (page, a, b) => page.evaluate(([a, b]) => { const A = window['__' + a], B = window['__' + b]; if (!A || !B || A.length !== B.length) return 1; const w = window.__sw; let n = 0, x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1; for (let i = 0; i < A.length; i += 4) if (Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2]) > 24) { n++; const x = (i / 4) % w, y = Math.floor(i / 4 / w); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } window.__box = n ? [x0, y0, x1, y1, w] : null; return n / (A.length / 4); }, [a, b]);
 const box = (page) => page.evaluate(() => JSON.stringify(window.__box));
-const inked = (page, id) => page.evaluate((id) => { const c = document.getElementById(id); if (id === 'c2') { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const seen = new Set(); for (let i = 0; i < d.length; i += 4 * 97) seen.add((d[i] >> 4) + ',' + (d[i + 1] >> 4) + ',' + (d[i + 2] >> 4)); return seen.size; } return c.width * c.height > 100 ? 99 : 0; }, id);
+const inked = (page, id) => page.evaluate((id) => { const c = document.getElementById(id); if (id === 'c2') { const d = window.fn.shot().data; const seen = new Set(); for (let i = 0; i < d.length; i += 4 * 97) seen.add((d[i] >> 4) + ',' + (d[i + 1] >> 4) + ',' + (d[i + 2] >> 4)); return seen.size; } return c.width * c.height > 100 ? 99 : 0; }, id);
 /** where every cone point of the figure points, by key; and the most any of them has turned between two such readings (degrees) */
 const spikeDirs = (page) => page.evaluate(() => { const o = {}; for (const p of window.fn.stage.pose.pieces) for (const e of p.ends) if (e.kind === 'spike') o[e.key] = e.dir; return o; });
 const turned = (a, b) => Math.max(...Object.keys(a).map((k) => { const u = a[k], v = b[k], c = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; return (Math.atan2(Math.hypot(...c), u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) * 180) / Math.PI; }));
@@ -423,12 +424,12 @@ try {
     await A.mouse.move(box2.x + box2.width / 2, box2.y + box2.height / 2); await A.mouse.down(); await A.mouse.move(box2.x + box2.width / 2 - 60, box2.y + box2.height / 2 + 45, { steps: 6 }); await A.mouse.up();
     await A.check('#belts');
     await A.evaluate((id) => { window.fn.choose(null); window.fn.choose({ c: id }); window.fn.choose({ c: 3, s: 1 }); }, c7);
-    await A.waitForTimeout(700);
+    await rest(A); await A.waitForTimeout(500);
     sA = await state(A);
     const addr = sA.address;
     ok(/&v=/.test(addr) && /&eye=/.test(addr) && /&g=/.test(addr) && /&s=/.test(addr) && /&cuts=1/.test(addr) && /^[A-Za-z0-9_.=&\/*-]+$/.test(addr), 'the address holds where the pattern stands, where the figure is looked at from, how it stands, what is chosen and that the cuts are drawn', `(${addr.length} characters)`);
     ok((await A.evaluate(() => decodeURIComponent(location.hash.slice(1)))) === addr, 'and it is what the address bar shows');
-    const shot = (pg) => pg.evaluate(() => { const S = window.fn.stage, pts = []; for (const p of S.pose.pieces) { pts.push(p.c); for (const e of p.ends) pts.push(e.tip || e.rimC); } const c = document.getElementById('c2'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; return { pts, eye: [S.view.az, S.view.el, S.view.zoom], px: Array.from(d.filter((_, i) => i % 4 === 0 && (i / 4) % 7 === 0)), chips: [...document.querySelectorAll('.feat')].map((b) => b.textContent.trim() + (b.dataset.inside ? '.' : '') + b.getAttribute('aria-pressed')).join(' '), cards: [...document.querySelectorAll('.card')].map((el) => el.querySelector('.parts').textContent + [...el.querySelectorAll('output')].map((o) => o.textContent).join('/')).join(' '), belts: document.getElementById('belts').checked, sub: document.getElementById('sub3').textContent }; });
+    const shot = (pg) => pg.evaluate(() => { const S = window.fn.stage, pts = []; for (const p of S.pose.pieces) { pts.push(p.c); for (const e of p.ends) pts.push(e.tip || e.rimC); } const d = window.fn.shot().data; return { pts, eye: [S.view.az, S.view.el, S.view.zoom], px: Array.from(d.filter((_, i) => i % 4 === 0 && (i / 4) % 7 === 0)), chips: [...document.querySelectorAll('.feat')].map((b) => b.textContent.trim() + (b.dataset.inside ? '.' : '') + b.getAttribute('aria-pressed')).join(' '), cards: [...document.querySelectorAll('.card')].map((el) => el.querySelector('.parts').textContent + [...el.querySelectorAll('output')].map((o) => o.textContent).join('/')).join(' '), belts: document.getElementById('belts').checked, sub: document.getElementById('sub3').textContent }; });
     const B = (await open({ viewport: { width: 1440, height: 1500 } }, addr)).page;
     await rest(B); await B.waitForTimeout(300); await A.waitForTimeout(300);
     const a1 = await shot(A), b1 = await shot(B), sB = await state(B);
@@ -472,6 +473,47 @@ try {
     const sO = await state(O);
     ok(sO.sig === 'o33' && sO.cuts.length === 2 && Math.abs(sO.cuts[0].tw - 0.3) < 1e-4 && Math.abs(sO.cuts[1].tw - 0.1) < 1e-4, 'an address written before today (commas between the cuts) still opens');
     await O.context().close();
+  }
+  // ---- his ask, Sun 29 Nov 2026: "For the Poincaré disk, reuse the poincare visualizer developed in
+  // https://spacesheep.dev/@yaroslavvb/two-features-two-handles page"
+  {
+    const P = (await open({ viewport: { width: 1440, height: 900 } })).page;
+    const pane = () => P.evaluate(() => { const p = window.fn.pane(); return p ? { gl: p.gl, shapes: p.shapes, kind: p.kind } : null; });
+    // the two tones of that pane's print, counted in the Pattern pane as it is seen
+    const tones = () => P.evaluate(() => { const d = window.fn.shot().data; let ground = 0, ink = 0; for (let i = 0; i < d.length; i += 4) { const r = d[i], g = d[i + 1], b = d[i + 2]; if (Math.abs(r - 154) < 14 && Math.abs(g - 213) < 14 && Math.abs(b - 204) < 14) ground++; else if (Math.abs(r - 79) < 16 && Math.abs(g - 163) < 16 && Math.abs(b - 151) < 16) ink++; } return { ground: ground / (d.length / 4), ink: ink / (d.length / 4) }; });
+    let pn = await pane(), tn = await tones();
+    ok((await state(P)).pane && pn && pn.kind === 'H' && pn.shapes === 4 && await P.evaluate(() => !!document.querySelector('#p2') && !!document.querySelector('.stage > canvas.pat-gl') && document.getElementById('p2').parentElement.dataset.pane === '1'), 'the pattern is drawn by the pane of Two features, two handles (its canvas, with its WebGL canvas behind), handed 3333 as one tile and four commas');
+    ok(pn.gl, 'on its WebGL path');
+    ok(tn.ground > 0.35 && tn.ink > 0.03, 'in that pane\'s own two tones: its ground, and the commas in its one ink', `(${(tn.ground * 100).toFixed(0)} % ground, ${(tn.ink * 100).toFixed(1)} % ink)`);
+    ok(await P.evaluate(() => getComputedStyle(document.getElementById('c2')).pointerEvents === 'none' && Number(getComputedStyle(document.getElementById('c2')).zIndex) >= 2), 'this page\'s own canvas lies over it and lets every touch through');
+    // a drag in the pane slides its print and this page's names and state as one
+    const before = await P.evaluate(() => window.fn.model().st.view.join());
+    const at0 = await discAt(P, 0);
+    const bx = await P.locator('#p2').boundingBox();
+    await P.mouse.move(bx.x + bx.width / 2 + 10, bx.y + bx.height / 2 + 14); await P.mouse.down(); await P.mouse.move(bx.x + bx.width / 2 + 80, bx.y + bx.height / 2 - 30, { steps: 8 }); await P.mouse.up();
+    await rest(P); await P.waitForTimeout(300);
+    const at1 = await discAt(P, 0);
+    ok((await P.evaluate(() => window.fn.model().st.view.join())) !== before && Math.hypot(at1[0] - at0[0], at1[1] - at0[1]) > 20 && (await state(P)).sel.length === 0, 'a drag slides the pane, and this page\'s own state goes with it (nothing is chosen)');
+    // where this page says P is, the pane has drawn its mark: a tap there chooses P
+    await P.mouse.click(at1[0], at1[1]);
+    ok((await state(P)).sel.join() === 'f0', 'a tap where the page says P stands, after the slide, chooses P: the two agree on where things are');
+    await P.evaluate(() => window.fn.choose(null));
+    // surfaces: the largest that the WebGL path takes, and the one it does not
+    await P.fill('#custom-in', 'ooo'); await P.waitForTimeout(900);
+    pn = await pane();
+    ok(pn && pn.gl && pn.shapes === 6, 'ooo (a tile of 30 edges): still the WebGL path, six commas');
+    await P.fill('#custom-in', 'oooo'); await P.waitForTimeout(1200);
+    pn = await pane(); tn = await tones();
+    ok(pn && !pn.gl && pn.shapes === 8 && tn.ground > 0.35 && tn.ink > 0.01, 'oooo (a tile of 42 edges, over the 32 that path takes): the pane draws it the other way, the same two tones', `(${(tn.ink * 100).toFixed(1)} % ink)`);
+    // what the pane does not draw: the chainmail and 2222 are this page's own drawing
+    await P.click('.chip[data-sig="3333"]'); await P.waitForTimeout(600);
+    await P.check('#chain'); await P.waitForTimeout(500);
+    ok(!(await state(P)).pane && await P.evaluate(() => document.getElementById('p2').parentElement.dataset.pane === '0' && getComputedStyle(document.getElementById('c2')).pointerEvents !== 'none') && (await inked(P, 'c2')) > 12, 'ticking chainmail: the page draws the pattern itself, as before');
+    await P.uncheck('#chain'); await P.waitForTimeout(500);
+    ok((await state(P)).pane, 'and unticked, the pane again');
+    await P.click('.chip[data-sig="2222"]'); await P.waitForTimeout(600);
+    ok(!(await state(P)).pane && (await inked(P, 'c2')) > 6, '2222 (flat) is drawn by the page itself');
+    await P.context().close();
   }
   // ---- a phone
   ({ ctx, page } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }));

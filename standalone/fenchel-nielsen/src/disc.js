@@ -23,7 +23,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = Math.max(2, Math.round(r.width * dpr)), h = Math.max(2, Math.round(r.height * dpr));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-    W = r.width; H = r.height; cx = W / 2; cy = H / 2; Rpx = Math.max(10, Math.min(W, H) / 2 - 6);
+    // (the disc is as large as on the pane of Two features, two handles, which lies under this canvas: 0.94 of the half)
+    W = r.width; H = r.height; cx = W / 2; cy = H / 2; Rpx = Math.max(10, 0.94 * Math.min(W, H) / 2);
     D.scaleE = Rpx / 2.35;
   }
   D.resize = resize;
@@ -46,10 +47,13 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     const dark = !!o.dark, ground = dark ? '#172220' : '#f3faf8', ink = o.ink || (dark ? '#e8e8ee' : '#22222a'), edge = dark ? '#0c1211' : '#1d1d24';
+    // o.over: the print is drawn by the pane under this canvas; here only what is said about it (what is chosen, the
+    // names, the cuts as lines, what Cut would do)
+    const over = !!o.over;
     ctx.save();
     ctx.beginPath();
     if (o.kind === 'H') ctx.arc(cx, cy, Rpx, 0, TAU); else ctx.rect(0, 0, W, H);
-    ctx.fillStyle = ground; ctx.fill();
+    if (!over) { ctx.fillStyle = ground; ctx.fill(); }
     ctx.clip();
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     const sc = o.scene, n = o.colors.length && o.names ? o.names.length : o.collar.length, selC = (o.sel && o.sel.cones) || new Set(), selK = (o.sel && o.sel.cuts) || new Set();
@@ -62,7 +66,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         if (!polys) continue;
         for (const c of byF[f]) {
           const k = scaleAt(c.p);
-          if (k * size < 1.4) continue;                                   // a speck: its dot will do
+          if (k * size < 1.4 || (over && !selC.has(f))) continue;         // a speck: its dot will do (over the pane: only the chosen ones, as outlines)
           const T = c.T, M0 = T[0] * C[0] + T[1] * C[3] + T[2] * C[6], M1 = T[0] * C[1] + T[1] * C[4] + T[2] * C[7], M2 = T[0] * C[2] + T[1] * C[5] + T[2] * C[8], M3 = T[3] * C[0] + T[4] * C[3] + T[5] * C[6], M4 = T[3] * C[1] + T[4] * C[4] + T[5] * C[7], M5 = T[3] * C[2] + T[4] * C[5] + T[5] * C[8], M6 = T[6] * C[0] + T[7] * C[3] + T[8] * C[6], M7 = T[6] * C[1] + T[7] * C[4] + T[8] * C[7], M8 = T[6] * C[2] + T[7] * C[5] + T[8] * C[8];
           const step = k * size < 9 ? 3 : 1;
           for (const poly of polys) {
@@ -74,8 +78,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
             path.closePath();
           }
         }
-        if (selC.has(f)) { ctx.strokeStyle = dark ? 'rgba(255,214,64,0.95)' : 'rgba(255,196,0,0.98)'; ctx.lineWidth = 5; ctx.stroke(path); }
-        ctx.fillStyle = o.colors[f]; ctx.fill(path);
+        if (selC.has(f)) { ctx.strokeStyle = dark ? 'rgba(255,214,64,0.95)' : 'rgba(255,196,0,0.98)'; ctx.lineWidth = over ? 3.2 : 5; ctx.stroke(path); }
+        if (!over) { ctx.fillStyle = o.colors[f]; ctx.fill(path); }
       }
     }
     // ---- collars, tier by tier; within a tier by width (a few buckets), so that a tier is a handful of strokes
@@ -110,6 +114,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const big = o.mark || null;
     for (const c of sc.cones) {
       if (c.port) continue;                                               // (an end of a handle is no point: its comma is all of it)
+      if (over && !(big && big.has(c.f))) continue;                       // (the pane marks the cone points itself)
       const k = scaleAt(c.p), r = Math.max(0.7, Math.min(4.2, 0.045 * k));
       if (big && big.has(c.f)) {
         const R2 = Math.max(1.6, Math.min(8.5, 0.1 * k));
@@ -121,7 +126,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       ctx.beginPath(); ctx.arc(X(c.p), Y(c.p), big ? r * 0.8 : r, 0, TAU); ctx.fillStyle = ink; ctx.fill();
     }
     // ---- the mirrors: lines of the pattern itself (it is reflected in them), drawn thin whatever is ticked
-    if (o.kind === 'H') for (const l of sc.lines) {
+    if (o.kind === 'H' && !over) for (const l of sc.lines) {
       if (!l.mirror) continue;
       const n = l.n, p0 = unitPt([n[2] * n[0], n[2] * n[1], 1 + n[2] * n[2]]), v = mcross(n, p0), tmax = Math.acosh(Math.max(1.0001, (Rpx / 1.5) / p0[2]));
       ctx.beginPath();
@@ -130,7 +135,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       ctx.lineWidth = 1.3; ctx.strokeStyle = o.mirrorInk || (dark ? 'rgba(210,222,232,0.8)' : 'rgba(70,84,104,0.75)'); ctx.stroke();
     }
     // (the mirror of a crown: stretches of line from corner to corner)
-    if (o.kind === 'H' && sc.segs && sc.segs.length) {
+    if (o.kind === 'H' && !over && sc.segs && sc.segs.length) {
       ctx.beginPath();
       for (const [a, b] of sc.segs) {
         const c = -(a[0] * b[0] + a[1] * b[1] - a[2] * b[2]), d = Math.acosh(Math.max(1, c)), sh = Math.sinh(d) || 1, n = Math.max(2, Math.min(14, Math.round(d * 5)));
@@ -199,20 +204,23 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       ctx.font = '600 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       // one name per cone point: on its copy nearest the centre (if that copy is large enough to carry one)
       const nearest = new Array(n).fill(null);
-      for (const c of sc.cones) { const d = o.kind === 'H' ? c.p[2] : Math.hypot(c.p[0], c.p[1]); if (!nearest[c.f] || d < nearest[c.f].d) nearest[c.f] = { c, d }; }
+      // (two copies equally near, as on a symmetric shape: the upper one, then the one further left; else the name would
+      // jump from one to the other whenever the list comes in another order, as it does after a Cut)
+      const sooner = (a, b) => (Math.abs(a[1] - b[1]) > 1e-6 * (1 + a[2]) ? a[1] > b[1] : a[0] < b[0]);
+      for (const c of sc.cones) { const d = o.kind === 'H' ? c.p[2] : Math.hypot(c.p[0], c.p[1]), was = nearest[c.f]; if (!was || d < was.d - 1e-7 * (1 + d) || (Math.abs(d - was.d) <= 1e-7 * (1 + d) && sooner(c.p, was.c.p))) nearest[c.f] = { c, d }; }
       for (const nc of nearest) {
         if (!nc) continue;
         const c = nc.c, k = scaleAt(c.p);
         if (k < (o.kind === 'H' ? 0.07 * Rpx : 1)) continue;
         if (!o.names[c.f]) continue;
-        const x = X(c.p), y = Y(c.p) - 13, t = o.names[c.f], w = ctx.measureText(t).width + 8;
+        const x = X(c.p), y = Y(c.p) - (over ? 19 : 13), t = o.names[c.f], w = ctx.measureText(t).width + 8;       // (over the pane: clear of its own mark at the point)
         ctx.fillStyle = dark ? 'rgba(23,34,32,0.86)' : 'rgba(255,255,255,0.88)';
         ctx.beginPath(); ctx.roundRect(x - w / 2, y - 9, w, 18, 5); ctx.fill();
         ctx.fillStyle = selC.has(c.f) ? ink : o.colors[c.f]; ctx.fillText(t, x, y + 0.5);
       }
     }
     ctx.restore();
-    if (o.kind === 'H') { ctx.beginPath(); ctx.arc(cx, cy, Rpx, 0, TAU); ctx.lineWidth = 1.2; ctx.strokeStyle = dark ? '#5d6b68' : '#7d8a87'; ctx.stroke(); }
+    if (o.kind === 'H' && !over) { ctx.beginPath(); ctx.arc(cx, cy, Rpx, 0, TAU); ctx.lineWidth = 1.2; ctx.strokeStyle = dark ? '#5d6b68' : '#7d8a87'; ctx.stroke(); }
   };
 
   // ---- taps and pans

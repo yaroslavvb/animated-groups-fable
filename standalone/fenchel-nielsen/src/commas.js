@@ -20,8 +20,12 @@ import { modelOf, move } from './flat.js';
 import { scene } from './pattern.js';
 import { featuresOf } from './model.js';
 
-/** One end of a handle is printed as a single comma beside its waist, this large and with its middle this far from the waist. */
-export const PORT_SIZE = 0.4, PORT_OFF = 0.4;
+/**
+ * One end of a handle is printed as a single comma beside its waist, this large and with its middle this far from the
+ * waist: as large as leaves it on its own side of the waist and clear of the other commas at the shapes the page opens
+ * with (the nearest other comma's middle is then 1.35 away or more; a comma reaches 0.83 of its size from its middle).
+ */
+export const PORT_SIZE = 0.7, PORT_OFF = 0.62;
 const up = (h) => [1, 0, 0, 0, Math.cosh(h), Math.sinh(h), 0, Math.sinh(h), Math.cosh(h)];
 
 /** The commas of one cone point: p of them, a head and a tail that curls on round the point. */
@@ -72,7 +76,7 @@ export function sizesFor(model) {
     if (!base) continue;
     for (const c of sc.cones) { const x = far(c.p, base.p); if (x > 1e-6 && x < d[f]) d[f] = x; }
   }
-  const sizes = d.map((x) => Math.max(0.16, Math.min(0.66, 0.46 * (Number.isFinite(x) ? x : 1.2))));
+  const sizes = d.map((x) => Math.max(0.16, Math.min(0.9, 0.46 * (Number.isFinite(x) ? x : 1.2))));
   // (then one size for every end of a handle)
   for (const x of featuresOf(model)) if (x.kind !== 'cone') sizes[x.i] = x.kind === 'port' ? PORT_SIZE : x.kind === 'crown' ? CORNER_SIZE : 0;
   return sizes;

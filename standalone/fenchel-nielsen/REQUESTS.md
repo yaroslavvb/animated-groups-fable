@@ -125,15 +125,17 @@ WebGL2 canvas behind it, `pattern-gl.js`): the teal print of Classification of S
 ONE convex tile with its edges glued in pairs (`sym/domains.js`) and folds every pixel into it; this page's engine has
 pairs of pants cut into hexagons instead.
 
-**In work** (not yet on the page when this was written):
-- `src/pane.js`, the adapter: the Dirichlet tile of a point of the standing hexagon, cut out of the engine's own
-  tiling (copies near by read off the tiles, the farther ones as products, accepted only when its area is the
-  surface's). Works for cone points, handles, mirrors and crowns in 1 to 5 ms; `ooo` 30 edges, `oooo` 42.
-- Still to do: put the pane into the page (its own view against this page's `st.view`; taps; names and the chosen
-  marks on a canvas above it), the print (one comma per orbit, in the pane's one ink), 2222, the checks.
-- Known limits found so far: the WebGL path takes tiles of at most 32 edges (`oooo` has 42: it is then drawn by the
-  pane's 2D path); some stretched shapes of the largest surfaces give no tile within reach, and need a way back to
-  this page's own drawing.
+**Built** the same night (session `b28002b1`):
+- The Pattern pane is that visualizer: `createPattern` on the canvas `#p2`, imported from the sibling folder. This
+  page's own canvas lies over it (names, what is chosen, the cuts as lines, what Cut would do) and lets every touch
+  through; a tap is read by this page (`hitAt`), a drag by the pane.
+- `src/pane.js`: the tile the pane needs, the Dirichlet tile of a point of the standing hexagon (README, "How it
+  works"). Found for every surface the page takes, in 1 to 10 ms (`oooo`: 40 to 70).
+- The print: this page's commas, once per orbit, in the pane's one ink; larger than before.
+- The two views kept as one: `st.view = V B`.
+- Not converted: 2222 (flat) and the chainmail are drawn by this page as before. `oooo` (42 edges) is over the 32
+  edges of the pane's WebGL path and is drawn on the pane's 2D path. The features' own colours are no longer in the
+  print (the pane has one ink): they are in the names and on the surface.
 
 ## Sun 29 Nov 2026, about 21:25, in the session
 

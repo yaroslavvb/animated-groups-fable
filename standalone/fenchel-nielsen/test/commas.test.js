@@ -39,7 +39,7 @@ test('a Cut does not move a comma; a Twist and a Length carry the commas with th
   for (const sig of [[3, 3, 3, 3], [2, 2, 2, 3], [2, 3, 4, 5], [2, 2, 2, 2, 2, 2], [2, 3, 4, 5, 6], [2, 2, 2, 2]]) {
     const m = makeModel(sig), size = sizesFor(m);
     let theta = sig.map(() => 0);
-    assert.ok(size.every((s) => s >= 0.16 && s <= 0.66));
+    assert.ok(size.every((s) => s >= 0.16 && s <= 0.9));
     for (let step = 0; step < 5; step++) {
       const big = piecesOf(m).filter((p) => p.ends.length >= 4);
       if (!big.length) break;

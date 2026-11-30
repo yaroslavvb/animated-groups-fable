@@ -86,6 +86,7 @@ tenth (about 21:25): *"for the twist controls, allow two fingered drag on trackp
 | gray out the ones that aren't eligible for another cut | a chip is live only while its feature is an end of a piece that can still be cut (four ends or more); every other chip is gray, cone points, handle ends, mirrors, crowns and cuts alike. So when every piece is a pair of pants every chip is gray, and on a surface of three features (`33*23`, `o*`) from the start. Before this ask nothing was grayed once nothing was left to cut. A gray chip can still be tapped: while another piece can be cut it chooses the cut that carved it off; when none can, it only points its feature out and the page says that nothing is left to cut |
 | make sure that the URL encoded whatever I'm doing on the screen | the address holds the surface and its cuts (as before) and now also where the pattern stands (`v`), where the figure is looked at from (`eye`), how the figure stands (`g`), what is chosen (`s`) and whether the cuts are drawn (`cuts=1`); what a fresh page shows anyway is left out. It is written on every change, three times a second at most while something is dragged, and a page opened on it shows the same screen (checked pixel for pixel in the pattern, point for point on the figure). Inside Spacesheep's viewer the page's own address is out of sight, so it is also sent to the viewer (`ss-hash`), which puts it into its own address bar and hands it back when the link is opened |
 | modifying the twist on control 7 … nothing is happening on the poincare disk | not a miscount: a Twist moves what lies across the cut from the pair of pants the picture stands on, and on his screen the nearest comma across cut 7 stood at 95 % of the disc's radius. The page now says so when a slider moves nothing in plain sight ("what cut 7 moves lies at the rim …") and the **target** on that cut's card flashes; the target slides the pattern, without turning it, until the cut runs through the middle, and then the Twist slides one side against the other in plain sight. No slider moves the view (his rule of 27 Nov: nothing changes when he goes from one slider to another) |
+| For the Poincaré disk, reuse the poincare visualizer developed in … two-features-two-handles page | the Pattern pane IS that visualizer now: `createPattern` of `standalone/two-features-two-handles/src/pattern-ext.js` (with its WebGL renderer `pattern-gl.js`) on the canvas `#p2`, imported, not copied. It draws the print (its one ink on its ground, sharp to the rim), its marks at the cone points and the mirrors in red; this page's own canvas `#c2` lies over it for the names, the chosen ones, the cuts as lines and what Cut would do. `src/pane.js` makes what that pane needs, one convex tile with its edges glued: the Dirichlet tile of a point of the standing hexagon, cut out of this page's tiling. The print is this page's own commas (rigid, tied to the features), handed once per orbit; they are larger than before (an end of a handle: 0.7, was 0.4; a pinwheel up to 0.9, was 0.66). `oooo` has a tile of 42 edges, over the 32 the pane's WebGL path takes: the pane then draws it on its 2D path (the same look, slower). The chainmail and 2222 are still drawn by this page itself; so is any shape for which no tile is found |
 | for the twist controls, allow two fingered drag on trackpad to adjust them | two fingers dragged sideways with the pointer anywhere on a Twist's row move that Twist: the knob goes with the fingers, the slider's width for its whole range. Up and down there still scrolls the page (which of the two a gesture is, is settled by its first three pixels). The address is written when the fingers rest. Length rows are not moved this way: he named the Twist |
 | creates extra controls | a card per cut: Length, Twist, Join |
 | support handles (o) | a handle is open from the start along its waist, the curve round its tube: the waist has its own card (Length, Twist, no Join) and its two sides, o⁻ and o⁺, are features with a chip, a colour and a comma in the pattern. On the surface the handle is a tube from port to port, open at its waist, whichever pieces its two ends come to stand on. `o33`, `oo`, `o2222` are chips; any signature of o's and digits with at most eight features can be typed (`o` alone is flat and refused) |
@@ -147,6 +148,22 @@ features (the polygon `*2345`, `3*33`), are refused with a reason.
   0) and to the top pants a quarter turn on, so that its middle line meets a seam. `test/mirrors.test.js` holds the
   pattern to its reflection in every stretch of a crown's mirror. `pieces()` marks the collar (`collar: true`); the
   model does not list it: the neck stands for the crown.
+- `pane.js` (29 Nov, his ask to reuse the Poincaré disc of Two features, two handles): that pane wants ONE convex tile
+  with its edges glued in pairs (`classification-of-surfaces/src/sym/domains.js`), and folds every pixel into it. Here:
+  the Dirichlet tile of a point p0 of the standing hexagon. The symmetries near by are read off the engine's tiles
+  (the copies of the standing hexagon within a reach of 5.2, then 6.6, 8, 9.4); the farther ones are products of those
+  that own an edge. The polygon is cut in the Klein picture, where the lines half-way are straight, starting from a
+  square round the whole disc (a polygon with its corners ON the rim will not do: its sides pass within 3.4 of the
+  middle). A candidate is accepted when its area is the surface's AND every edge finds its partner AND `analyse()`
+  of the other page closes every corner (to 1e-6): area alone is fooled by a missing sliver. Lessons that cost time:
+  an edge of no length (three lines through one point) spoils the area; whether a symmetry turns the plane over must
+  be carried as a fact through every product (far out a determinant is rounding); a product of two far motions that
+  nearly undo each other is rounding too, and is left out (`SOUND`); `so21ToPSU` of the other page loses far motions,
+  so the spinors are read off the entries (`spinorOf`). 1 to 10 ms a shape; `oooo` 40 to 70 ms.
+- `page.js`, the pane and this page's view: the pane has its own view V (drag, coast, wheel, keys); this page's
+  state has `st.view`. They are kept as one by `st.view = V B` (`paneSync`, `panePull` while the pane moves,
+  `panePush` when the page moves the picture: the target, the page's own drag). A new shape is handed over in the
+  pane's own frame (`moved(tile, V^-1)`) with `keepView`, so the pane's view stays as it is.
 - `flat.js` 2222: the pillowcase, area 2, one cut.
 - `pattern.js` the collars (Voronoi cell rims, pushed out by 1.08, held back to 0.84 from copies of the same cone
   point; sampled in directions counted from the nearest other cone point, so that a re-cut leaves them pixel for
@@ -188,11 +205,11 @@ features (the polygon `*2345`, `3*33`), are refused with a reason.
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 51 tests, about 12 s (8 on handles, 8 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 55 tests, about 13 s (4 on the pane's tile: test/pane.test.js) (8 on handles, 8 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>]   # 121 checks in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>]   # 132 checks in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
