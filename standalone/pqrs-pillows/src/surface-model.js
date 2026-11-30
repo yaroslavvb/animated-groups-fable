@@ -39,6 +39,9 @@
 //                                  loop of the cut its equator, each pillow a hemisphere, so that a Twist is a plain
 //                                  turn of one hemisphere against the other; not to scale. The same frame otherwise
 //                                  (mesh, corners, curves, marks), with smooth: true and exact: false
+//   sm.frame(0, 0, { smooth: true, chain: true, fixed })   fixed: fixed.js fixedChain(…): the chainmail HELD STILL on the
+//                                  sphere (the "fix" box): its curves are drawn as they are, whatever the state is
+//                                  now, in place of the state's own rings; the frame says fixed: true
 //   sm.relevel() -> turn | null    back to the level pose; `turn` (row-major 9) carries the new pose onto the old one,
 //                                  for the pane's eased turn
 //   sm.state                       the state the picture was made for (its pair frame is the chart's)
@@ -301,7 +304,7 @@ export function createSurfaceModel(opts = {}) {
    * points at the ends of the two seals' arcs, and the lines: every partition's two seals and loop, or, with the
    * chainmail, its rings and the cut's own loop, the equator, thin (it is the line the Twist turns about).
    */
-  function smoothFrame(chain, link) {
+  function smoothFrame(chain, link, fixed = null) {
     const Sm = smoothModel(), mesh = Sm.mesh();
     if (mesh.key !== smoothKey) { smoothKey = mesh.key; smoothVersion++; }
     // THE CONE POINTS ARE STUDS (his ask, Sun 29 Nov 2026, about 15:00: "Take the little embossed versions of the four
@@ -332,7 +335,15 @@ export function createSurfaceModel(opts = {}) {
     const out = [], cut = cards.find((c) => c.active) || cards[0], cutPart = CARD_KEYS.indexOf(cut.key);
     if (chain) {
       if (Sm.equator) out.push({ id: 'loop', part: cutPart, key: cut.key, points: Sm.equator, closed: true, fade: 0.8 });
-      for (const c of ringCurves(link, Sm)) out.push(c);
+      if (fixed && fixed.curves) {
+        // THE CHAIN HELD STILL (the "fix" box; fixed.js): curves of the unit sphere, drawn where they are whatever
+        // the state is now; the cone points' studs go on under them
+        const on = (pts, drop) => { const n = pts.length - (drop ? 3 : 0), o = new Float32Array(n); for (let i = 0; i < n; i++) o[i] = pts[i] * Sm.radius; return o; };
+        for (const c of fixed.curves) {
+          if (c.kind === 'piece') out.push({ id: 'ring-edge', feature: c.f, points: on(c.edge || c.pts, false), closed: false, piece: true }, { id: 'ring', feature: c.f, points: on(c.pts, false), closed: false, piece: true });
+          else { const points = on(c.pts, true); out.push({ id: 'ring-edge', feature: c.f, points, closed: true }, { id: 'ring', feature: c.f, points, closed: true }); }
+        }
+      } else for (const c of ringCurves(link, Sm)) out.push(c);
     } else {
       for (const card of cards) {
         const part = CARD_KEYS.indexOf(card.key);
@@ -356,7 +367,7 @@ export function createSurfaceModel(opts = {}) {
     return {
       version: smoothVersion, cornersVersion, nVertices: studded.nV, positions,
       triangles: studded.triangles, pillow: studded.tints, corners: studded.corners,
-      curves: lines, chain, linked: chain && link ? ringCurves(link, Sm).linked : null, smooth: true, opaque: true,
+      curves: lines, chain, linked: chain && link && !(fixed && fixed.curves) ? ringCurves(link, Sm).linked : null, smooth: true, opaque: true, fixed: !!(chain && fixed && fixed.curves),
       // (the marks say where the cone points are, for the page and its checks; nothing is drawn for them, nor
       // written: the studs are the marks. `name` is what a label would say.)
       marks: Sm.cones.map((c) => ({ id: 'PQRS'[c.feature], feature: c.feature, order: S.orders[c.feature], label: '', name: `${'PQRS'[c.feature]}${S.orders[c.feature]}`, p: c.p.slice(), size: 9, alpha: 0, stud: true })).sort((a, b) => a.feature - b.feature),
@@ -500,12 +511,12 @@ export function createSurfaceModel(opts = {}) {
     };
   }
 
-  function frame(j = 0, part = 0, { chain = false, link = false, smooth: round = false } = {}) {
+  function frame(j = 0, part = 0, { chain = false, link = false, smooth: round = false, fixed = null } = {}) {
     if (!st) throw new Error('surface-model: frame() before set()');
     j = Math.min(2, Math.max(0, Number(j) || 0));
     part = [0, 1, 2].includes(part) ? part : 0;
     // smooth: the round sphere in place of the solid (the journey parts the solid: under way it is the solid's)
-    if (round && j <= 0) { try { return smoothFrame(!!chain, !!chain && !!link); } catch (err) { /* the solid will do */ } }
+    if (round && j <= 0) { try { return smoothFrame(!!chain, !!chain && !!link, fixed); } catch (err) { /* the solid will do */ } }
     const base = baseFrame(!!chain, !!chain && !!link);
     if (j <= 0) return base;
     let jf = null;

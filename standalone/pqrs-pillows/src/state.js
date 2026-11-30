@@ -340,6 +340,8 @@ export function toHash(state, ui = {}) {
   if (ui && ui.chain) parts.push(ui.link ? 'print=linked' : 'print=chain');
   // the Surface pane's "smooth" box: the round sphere in place of the solid
   if (ui && ui.smooth) parts.push('surf=smooth');
+  // the "fix" box: the chainmail held still on the sphere as it was at this Twist and Length of the cut
+  if (ui && ui.smooth && ui.chain && ui.fix && Number.isFinite(ui.fix.tw) && Number.isFinite(ui.fix.L)) parts.push(`fix=${num(ui.fix.tw, 4)}%2C${num(ui.fix.L, 3)}`);
   if (ui && Number.isFinite(ui.az) && Number.isFinite(ui.el)) {
     const az = num(wrapDeg(ui.az), 1), el = num(clamp(ui.el, -90, 90), 1);
     if (az !== num(DEFAULT_UI.az, 1) || el !== num(DEFAULT_UI.el, 1)) parts.push(`v=${az}%2C${el}`);
@@ -390,6 +392,8 @@ export function fromHash(text) {
   if (params.get('print') === 'chain' || params.get('print') === 'linked') ui.chain = true;
   if (params.get('print') === 'linked') ui.link = true;
   if (params.get('surf') === 'smooth') ui.smooth = true;
+  const fx = (params.get('fix') || '').split(',').map(parseFloat);
+  if (ui.smooth && ui.chain && fx.length === 2 && fx.every(Number.isFinite) && Math.abs(fx[0]) <= 0.5 && fx[1] > 0) ui.fix = { tw: fx[0], L: fx[1] };
   if (v.length === 2 && v.every(Number.isFinite)) { ui.az = wrapDeg(v[0]); ui.el = clamp(v[1], -90, 90); }
   return { state: st, ui };
 }

@@ -24,6 +24,7 @@ import { shareHash } from '../../classification-of-surfaces/src/sharehash.js';
 import { createSurfaceModel } from './surface-model.js';
 import { createSurfacePane } from './surface-pane.js';
 import { symbolHtml } from './symbols.js';
+import { fixedChain, liftChain } from './fixed.js';
 import { createPrint3d } from './print3d.js';
 
 /** THE SWITCH: false shows the quiet "surface loading" line instead of the 3D pane; everything else works. */
@@ -36,7 +37,7 @@ const now = () => (window.performance ? window.performance.now() : Date.now());
 
 // ---- the one state, the one ui -------------------------------------------------------------------------------------
 let state = null;
-const ui = { j: DEFAULT_UI.j, jp: 0, az: DEFAULT_UI.az, el: DEFAULT_UI.el, chain: false, link: false, smooth: false };      // jp: the partition the journey parts along (0..2); chain: the "Voronoi chainmail" box
+const ui = { j: DEFAULT_UI.j, jp: 0, az: DEFAULT_UI.az, el: DEFAULT_UI.el, chain: false, link: false, smooth: false, fix: null };      // jp: the partition the journey parts along (0..2); chain: the "Voronoi chainmail" box
 let tab = 'play';
 
 const glue = createPatternGlue($('pattern'), { tip: $('tip') });
@@ -145,7 +146,7 @@ function bakePrint(size) {
 function drawSurfaceFrame({ dragging = false, bake = null } = {}) {
   // With the "Voronoi chainmail" box ticked the solid carries no print: plain paper, and the chainmail's four rings
   // in place of the partitions' lines (surface-model's frame(…, { chain })). Nothing is baked then.
-  const S = surface, st = S.sm.state, tA = now(), chain = ui.chain, fr = S.sm.frame(clamp(ui.j, 0, 2), ui.jp, { chain, link: ui.link, smooth: ui.smooth });
+  const S = surface, st = S.sm.state, tA = now(), chain = ui.chain, fr = S.sm.frame(clamp(ui.j, 0, 2), ui.jp, { chain, link: ui.link, smooth: ui.smooth, fixed: fixedNow() });
   let baked = false;
   if (S.print && bake && !chain) {
     // a bake is a few ms here: under a drag every frame gets a small one; where a bake is slow they are spaced out
@@ -182,8 +183,10 @@ function drawSurfaceFrame({ dragging = false, bake = null } = {}) {
   S.pane.showFrame(fr, o);
   S.version = fr.version; S.cornersVersion = fr.cornersVersion;
   S.exact = fr.exact;
-  // (studs: the cone points drawn as studs lying on the sphere; letters: those that still have a label of their own)
-  S.info = { kind: fr.kind, flat: fr.flat, thick: fr.thick, swaps: fr.swaps, edges: fr.edges, journey: fr.journey || null, smooth: !!fr.smooth, studs: fr.curves.filter((c) => c.id === 'stud').length, letters: fr.marks.filter((m) => m.label != null && m.label !== '').length };
+  // (studs: the cone points drawn as studs lying on the sphere; letters: those that still have a label of their own;
+  // rings: where the chainmail's rings are in the picture, in short, for the checks: a chain that is held does not move)
+  const ringsAt = fr.curves.filter((c) => c.id === 'ring' && !c.piece).map((c) => `${c.feature}:${c.points.length}:${[0, 1, 2, 30, 31, 32].map((i) => (c.points[i] / (fr.frame && fr.frame.radius ? fr.frame.radius : 1)).toFixed(4)).join(',')}`).join('|');
+  S.info = { kind: fr.kind, flat: fr.flat, thick: fr.thick, swaps: fr.swaps, edges: fr.edges, journey: fr.journey || null, smooth: !!fr.smooth, fixed: !!fr.fixed, rings: ringsAt, studs: fr.curves.filter((c) => c.id === 'stud').length, letters: fr.marks.filter((m) => m.label != null && m.label !== '').length };
   S.pane.render();
   S.ms.bake = baked ? tB - tA : 0; S.ms.baked = baked; S.ms.chart = tC - tB; S.ms.pane = now() - tC;
   return fr;
@@ -277,7 +280,8 @@ function fillTable() {
 /** The one line under the table: what the solid is, and what it is doing now (flat; a loop that left its edges). */
 function fillNote() {
   const kind = kindOf(state), parts = [], info = surface.on ? surface.info : null;
-  if (info && info.smooth) parts.push('Smooth: the orbifold laid on a round sphere, not to scale. The loop moved last is the equator, each of its two pillows a hemisphere with its seal over the pole, and a Twist turns one hemisphere against the other.');
+  if (info && info.smooth) parts.push('Smooth: the orbifold laid on a round sphere. The loop moved last is a parallel of it, each of its two pillows a cap with its seal over the pole, and a Twist turns one cap against the other. The great circle through the four cone points at Twist 0 is to scale; the rest is not.');
+  if (info && info.smooth && info.fixed) parts.push('Fixed: the chainmail is left on the sphere where it was, and the Twist moves the cone points under it. The Pattern pane shows what those fixed curves are in the pattern now: a ring is a ring round its cone point only while the cone point is inside it.');
   else parts.push(kind === 'E'
     ? 'The solid is exact: the tetrahedron whose surface is this flat orbifold. Its six edges are the six seals.'
     : 'The solid is exact: the convex solid of hyperbolic space whose surface is this orbifold, shown in the Poincaré ball. Its six edges are the six seals.');
@@ -294,7 +298,7 @@ function fillNote() {
 
 // ---- the address ---------------------------------------------------------------------------------------------------
 let hashTimer = 0, lastHash = null;
-const hashNow = () => toHash(state, surface.userView ? ui : { j: ui.j, jp: ui.jp, chain: ui.chain, link: ui.link, smooth: ui.smooth });
+const hashNow = () => toHash(state, surface.userView ? ui : { j: ui.j, jp: ui.jp, chain: ui.chain, link: ui.link, smooth: ui.smooth, fix: ui.fix });
 function writeHash() {
   clearTimeout(hashTimer);
   hashTimer = 0;
@@ -318,6 +322,9 @@ function perfReset() { perf.drag = { n: 0, pattern: 0, cards: 0, surface: 0, mod
 perfReset();
 function draw(next, { flip = null, cold = false, dragging = false, moved = null, play: playing = false } = {}) {
   const t0 = now();
+  // a chain that is held still on the sphere belongs to one cut of one orbifold: it is let go when another card's
+  // slider MOVES (not when it is pressed: a press changes nothing), and with another orbifold or address
+  if (ui.fix && !flip && (cold || next.k !== ui.fix.k || keyOf(next) !== ui.fix.cut)) releaseFix();
   state = next;
   // a flip moves nothing: the Pattern pane is left exactly as it is (the motion is remembered for the next slider
   // move); so is the Surface pane (showSurface). Only what a slider changes is redrawn.
@@ -490,7 +497,7 @@ function syncJourney() {
   jChips.forEach((b, i) => b.setAttribute('aria-checked', String(i === ui.jp)));
   if (state) {
     const flat = kindOf(state) === 'E';
-    $('surf-sub').textContent = j <= e ? (ui.smooth ? 'smooth: a sphere, the loop moved last its equator' : flat ? 'the exact solid' : 'the exact solid, in the Poincaré ball') : j < 2 - e ? 'two pillows, opening along their seals' : flat ? 'each pillow opened along its seal: a tube' : 'each pillow opened along its seal: a crown';
+    $('surf-sub').textContent = j <= e ? (ui.smooth ? (ui.fix && ui.chain ? 'smooth: the chainmail held still, the cone points turn' : 'smooth: a sphere, the loop moved last a parallel of it') : flat ? 'the exact solid' : 'the exact solid, in the Poincaré ball') : j < 2 - e ? 'two pillows, opening along their seals' : flat ? 'each pillow opened along its seal: a tube' : 'each pillow opened along its seal: a crown';
   }
 }
 function setJourney(j, { fromScrub = false } = {}) {
@@ -536,7 +543,8 @@ function fillChainKey() {
   const el = $('chain-how');
   if (!el) return;
   let text = "collar: the rim of a cone point's Voronoi cell, pushed out to link", html = null;
-  const info = ui.chain && ui.link ? glue.chainInfo : null;
+  const info = ui.chain && ui.link && !ui.fix ? glue.chainInfo : null;
+  if (ui.fix) text = `fixed: the chainmail as it was at Twist ${twistText(ui.fix.tw)}, held still on the sphere; the cone points go on under it`;
   if (info && info.linked) {
     // (written twice: in names, which is what the line says to a reader of its text, and in symbols, which is what is shown)
     const yes = info.linked.filter((p) => p.ok), no = info.linked.filter((p) => !p.ok);
@@ -560,6 +568,7 @@ function applyChain(on, link = ui.link) {
 }
 function setChain(on) {
   if (!!on === ui.chain) return;
+  if (!on && ui.fix) releaseFix();                    // (no chainmail, nothing held)
   applyChain(on);
   if (surface.on && surface.started) {
     // back to the commas: the print's chart is taken anew (the bake itself is print3d's own, kept for this state)
@@ -579,6 +588,7 @@ if (chainBox) chainBox.addEventListener('change', () => setChain(chainBox.checke
 function setLink(on) {
   if (!!on === ui.link) return;
   applyChain(ui.chain, !!on);
+  if (ui.fix) applyFix();                             // (the chain that is held is that state's, linked or not: made again)
   if (surface.on && surface.started && ui.chain) { try { drawSurfaceFrame({ bake: null }); } catch (err) { surfaceFailed(err); } }
   fillChainKey();
   writeHash();
@@ -599,6 +609,7 @@ function applySmooth(on) {
 }
 function setSmooth(on) {
   if (!!on === ui.smooth) return;
+  if (!on && ui.fix) releaseFix();                    // (it is held on the sphere)
   applySmooth(on);
   if (surface.on && surface.started) {
     surface.charted = false;                          // another mesh: its chart is taken anew
@@ -609,6 +620,68 @@ function setSmooth(on) {
   writeHash();
 }
 if (smoothBox) smoothBox.addEventListener('change', () => setSmooth(smoothBox.checked));
+
+// ---- fix: the chainmail held still on the sphere ---------------------------------------------------------------------
+// His ask (Sun 29 Nov 2026, about 16:15): 'Add a checkbox "fix" to the rightmost visualization which fixes the current
+// state of chainmail on the sphere, that still allows the centers to rotate, and computues corresponding pattern
+// accordingly'. Ticked, the chainmail is the one of the state shown at that moment, drawn on the sphere and left
+// there (fixed.js fixedChain); the cut's Twist and Length go on moving the cone points under it, and the Pattern pane
+// shows what those fixed curves are in the pattern now (liftChain: the page works from the sphere to the pattern
+// there, the other way round from everywhere else). It needs the sphere and the chainmail, so it ticks both. It is
+// let go by its own box, by "smooth" or the chainmail unticked, and when another card's slider moves, or another
+// orbifold comes: the sphere is then laid by another loop, and the curves would mean nothing on it.
+const fixBox = $('fix');
+let fixCount = 0, fixedMade = null;
+const liftMemo = {};
+/** The chain that is held: fixed.js fixedChain of the state it was fixed at (made once for that state and "interlinked"). */
+function fixedNow() {
+  if (!ui.fix || !ui.smooth || !ui.chain) return null;
+  const key = `${ui.fix.id}|${ui.link ? 1 : 0}`;
+  if (!fixedMade || fixedMade.key !== key) {
+    let chainNow = null;
+    try { const st0 = ui.fix.state, card = cardsOf(st0).find((c) => c.active); chainNow = fixedChain(st0, card, { link: ui.link }); } catch (err) { chainNow = null; }
+    fixedMade = { key, chain: chainNow };
+  }
+  return fixedMade.chain;
+}
+/** The box, the Pattern pane's hook, the page's flag: as ui.fix says. Nothing is drawn. */
+function applyFix() {
+  if (fixBox) fixBox.checked = !!ui.fix;
+  $('play').dataset.fix = ui.fix ? 'on' : 'off';
+  fixedMade = null;
+  glue.setFixed(ui.fix ? (st) => {
+    const held = fixedNow();
+    if (!held) return null;
+    try { return liftChain(held, st, cardsOf(st).find((c) => c.active), liftMemo); } catch (err) { return null; }
+  } : null);
+}
+/** Let the chain go (nothing is drawn: who lets it go draws). */
+function releaseFix() {
+  if (!ui.fix) return;
+  ui.fix = null;
+  applyFix();
+  syncJourney();
+}
+function setFix(on) {
+  on = !!on;
+  if (on === !!ui.fix) { if (fixBox) fixBox.checked = on; return; }
+  if (on) {
+    if (!state || !surface.on || !surface.started) { if (fixBox) fixBox.checked = false; return; }
+    flush();
+    if (!ui.smooth) setSmooth(true);
+    if (!ui.chain) setChain(true);
+    // the state the Surface shows: a card pressed and not yet moved has not changed it
+    const st0 = surface.sm && surface.sm.state ? surface.sm.state : state;
+    ui.fix = { state: st0, tw: st0.tw, L: st0.L, k: st0.k, cut: keyOf(st0), id: ++fixCount };
+  } else ui.fix = null;
+  applyFix();
+  if (surface.on && surface.started) { try { drawSurfaceFrame({ bake: null }); } catch (err) { surfaceFailed(err); } }
+  syncJourney();
+  fillChainKey();
+  fillNote();
+  writeHash();
+}
+if (fixBox) fixBox.addEventListener('change', () => setFix(fixBox.checked));
 
 // ---- the Pattern pane, full screen -----------------------------------------------------------------------------------
 // His ask (Sun 29 Nov 2026, about 13:50): 'add a functional "full screen" icon to the poincare disk'. The button in the
@@ -731,6 +804,16 @@ function openAddress(raw, { initial = false } = {}) {
   sigIn.value = PRESETS.includes(got.state.k) ? '' : got.state.k;
   lastHash = null;
   apply(got.state, { cold: true });
+  // an address that holds a chain still: the chain of this cut at the Twist and Length it names
+  if (u.fix && ui.smooth && ui.chain && state) {
+    try {
+      const st0 = withNumbers(state, { L: u.fix.L, tw: u.fix.tw });
+      ui.fix = { state: st0, tw: st0.tw, L: st0.L, k: st0.k, cut: keyOf(st0), id: ++fixCount };
+      applyFix();
+      if (surface.on && surface.started) drawSurfaceFrame({ bake: null });
+      fillChainKey(); fillNote(); writeHash();
+    } catch (err) { ui.fix = null; applyFix(); }
+  }
   if (tab !== 'play') showTab('play');
 }
 window.addEventListener('hashchange', () => {
@@ -790,6 +873,7 @@ window.__pqrs = {
   chain: (on) => { if (on !== undefined) setChain(!!on); return ui.chain; },
   link: (on) => { if (on !== undefined) setLink(!!on); return ui.link; },
   smooth: (on) => { if (on !== undefined) setSmooth(!!on); return ui.smooth; },
+  fix: (on) => { if (on !== undefined) setFix(!!on); return ui.fix ? { tw: ui.fix.tw, L: ui.fix.L, cut: ui.fix.cut } : null; },
   fullscreen: () => ({ on: isPatternFs(), native: nativeFsEl() === fsPane, fallback: fallbackFs }),
   play: (key) => { if (key === null) stopPlay(); else if (key !== undefined) togglePlay(key); return play ? play.key : null; },
   turn: (step) => { apply(turnTwist(state, Number(step) || 0), { now: true, moved: keyOf(state) }); return window.__pqrs.state(); },

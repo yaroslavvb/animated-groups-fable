@@ -104,6 +104,9 @@ export function createPatternGlue(canvas, opts = {}) {
   // a flip that is still the old cut's: nothing is redrawn here either), laid by the pane's own view, which is read
   // every frame while the box is ticked (the pane has no word for "the view moved").
   let chainOn = false, chainLink = false, chainCanvas = null, layer = null, chain = null, chainOf = null, shownState = null, drawnKey = '', poll = 0, chainError = null;
+  // FIXED (the "fix" box): fixedOf(state) -> the chain held still on the sphere, as curves of that state's pattern
+  // (fixed.js liftChain; page.js hands the function over). They are drawn in place of the state's own collars.
+  let fixedOf = null, fixedFor = null, fixedCurves = null, fixedTurn = 0;
   /** The pane's own layout, read off the pane: where the middle of the view is on the canvas, and a unit in css px. */
   function paneLayout(view) {
     const M = mul(view.V, view.base);
@@ -124,11 +127,16 @@ export function createPatternGlue(canvas, opts = {}) {
     try { L = paneLayout(view); } catch (err) { return false; }
     if (!(L.R > 0) || !Number.isFinite(L.cx) || !Number.isFinite(L.cy)) return false;
     const dark = isDark(), rect = chainCanvas.getBoundingClientRect();
-    const key = view.V.map((x) => x.toFixed(9)).join(',') + '|' + [L.cx, L.cy, L.R, Math.round(rect.width), Math.round(rect.height), dark ? 1 : 0, chainLink ? 1 : 0, window.devicePixelRatio || 1].join(',');
+    const key = view.V.map((x) => x.toFixed(9)).join(',') + '|' + [L.cx, L.cy, L.R, Math.round(rect.width), Math.round(rect.height), dark ? 1 : 0, chainLink ? 1 : 0, window.devicePixelRatio || 1, fixedTurn].join(',');
     if (!force && key === drawnKey && chainOf === shownState) return false;
     try {
       if (chainOf !== shownState || !chain || !!chain.link !== chainLink) { chain = chainmailOf(shownState, { link: chainLink }); chainOf = shownState; }
-      layer.draw({ kind, chain, V: view.V, cx: L.cx, cy: L.cy, R: L.R, dark });
+      let fixed = null;
+      if (fixedOf) {
+        if (fixedFor !== shownState || !fixedCurves) { fixedCurves = fixedOf(shownState) || null; fixedFor = shownState; }
+        fixed = fixedCurves;
+      }
+      layer.draw({ kind, chain, V: view.V, cx: L.cx, cy: L.cy, R: L.R, dark, fixed });
       chainError = null;
     } catch (err) {
       // (numbers the chainmail cannot be worked out for: the pane's own print shows instead)
@@ -167,6 +175,13 @@ export function createPatternGlue(canvas, opts = {}) {
     }
   }
 
+  /** The chain held still on the sphere: fn(state) -> its curves in that state's pattern; null: the state's own collars again. */
+  function setFixed(fn) {
+    fixedOf = typeof fn === 'function' ? fn : null;
+    fixedFor = null; fixedCurves = null; fixedTurn++;
+    if (chainOn) drawChain(true);
+  }
+
   function show(state, { keepView = false } = {}) {
     const next = pairModel(state, { dark: isDark() }), nextKind = next.D.G.kind;
     const before = pending && keepView && nextKind === kind ? pattern.getView() : null;
@@ -193,6 +208,7 @@ export function createPatternGlue(canvas, opts = {}) {
     reset() { pending = null; pattern.resetView(); },
     redraw() { pattern.draw(); if (chainOn) drawChain(true); },
     setChain,
+    setFixed,
     get chainOn() { return chainOn; },
     /** The chainmail's own canvas (null until the box is first ticked), its last error, and what it last drew. */
     get chainCanvas() { return chainCanvas; },
@@ -233,7 +249,7 @@ export function createPatternGlue(canvas, opts = {}) {
       // INTERLINKED: for each linked pair, the two places where the collar of its second name crosses its mate's, on
       // the copy nearest the middle of the view: `over` (the second name's collar is on top: how far the picture is
       // from ITS colour there) and `under` (the mate's is on top: how far from the mate's colour)
-      if (chain.link) {
+      if (chain.link && !fixedOf) {
         out.links = chain.link.pairs.filter((pr) => pr.ok && chain.cones[pr.y].tips && near[pr.y]).map((pr) => {
           const M = near[pr.y].M, [left, right] = chain.cones[pr.y].tips.map((t) => pattern.projectTile(apply(Bi, apply(M, t))));
           return { x: pr.x, y: pr.y, clean: pr.clean, over: { x: left[0], y: left[1], ...read(left, pr.y) }, under: { x: right[0], y: right[1], ...read(right, pr.x) } };
@@ -241,7 +257,7 @@ export function createPatternGlue(canvas, opts = {}) {
       }
       return out;
     },
-    get chainInfo() { return { on: chainOn, link: chainLink, linked: chain && chain.link ? chain.link.pairs.map((p) => ({ x: p.x, y: p.y, ok: p.ok, free: p.free })) : null, error: chainError, stats: layer ? { ...layer.stats } : null, exact: chain ? chain.cones.map((c) => !!(c && c.exact)) : null }; },
+    get chainInfo() { return { on: chainOn, link: chainLink, fixed: !!fixedOf, curves: fixedOf && fixedCurves ? fixedCurves.length : 0, linked: chain && chain.link ? chain.link.pairs.map((p) => ({ x: p.x, y: p.y, ok: p.ok, free: p.free })) : null, error: chainError, stats: layer ? { ...layer.stats } : null, exact: chain ? chain.cones.map((c) => !!(c && c.exact)) : null }; },
     pattern,
     get model() { return model; },
     get kind() { return kind; },

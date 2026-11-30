@@ -677,5 +677,9 @@
   .pq-panes .pq-pane-surf .pane-head { flex-wrap: wrap; align-content: flex-start; gap: 0 6px; height: 46px; min-height: 46px; }
   .pq-panes .pane-title { line-height: 20px; }
   .pq-check { flex: 0 0 100%; margin: -9px 0; padding: 0 0 0 1px; font-size: 12px; justify-content: flex-start; }
+  /* the Surface pane has two boxes ("smooth", "fix"): side by side on its second line, under the title (which
+     takes the whole first line, as "Pattern" does beside it), each wide enough for a thumb */
+  .pq-panes .pq-pane-surf .pane-title { flex: 0 0 100%; }
+  .pq-panes .pq-pane-surf .pq-check { flex: 0 0 auto; min-width: 44px; margin-right: 8px; }
   .pq-check input { width: 15px; height: 15px; }
 }

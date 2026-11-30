@@ -52,18 +52,20 @@
 //   const M = smoothOf(state, card, { radius, memo });   card: the cut's card (state.js cardsOf(state), the active one)
 //   M.place(y, out) -> out | null     where a point y of the pair frame (any lift) lies on the sphere
 //   M.trace(a, b, n) -> Float32Array  the geodesic from a to b (pair frame) as a chain of points on the sphere
-//   M.mesh()                          { positions: Float64Array(3 n), triangles: Uint32Array(3 m), corners: Float64Array(9 m), key }
-//                                     corners: each corner's point of the pair frame (the print's chart)
+//   M.mesh()                          { positions: Float64Array(3 n), triangles: Uint32Array(3 m), corners: Float64Array(9 m), weld, key }
+//                                     corners: each corner's point of the pair frame (the print's chart); weld: for
+//                                     each point, the first of the mesh's points that is the same point of the pillow
 //   M.cones                           [{ feature, pillow, p: [x, y, z] } x 4]
 //   M.equator                         Float32Array(3 k): the loop, a parallel (null where a pair of 2s lies on it)
 //   M.scale                           rho: the sphere's radius in the pattern's own lengths (an arc a on the unit
 //                                     sphere stands for the length a rho); M.caps: each pillow's cap, its angular radius
+//   M.jumps                           the motions spherelift.js tries where the sphere's meshes only touch
 //   M.radius, M.kind, M.degenerate, M.sweeps (how many rounds the two discs took)
 //   memo: an object the caller keeps between calls ({}): the discs made last are kept in it and begun from.
 
 import { chartOf } from './journey.js';
 import * as P from './pillow.js';
-import { apply } from '../../classification-of-surfaces/src/sym/geom.js';
+import { apply, mul } from '../../classification-of-surfaces/src/sym/geom.js';
 
 const TAU = 2 * Math.PI;
 const AROUND = 96, ACROSS = 18;             // the grid of a pillow: points round the loop, rows from the loop to the roof
@@ -303,7 +305,7 @@ export function smoothOf(state, card, { radius = 1, memo = null } = {}) {
   let made = null;
   function mesh() {
     if (made) return made;
-    const positions = [], triangles = [], chart = [];
+    const positions = [], triangles = [], chart = [], weld = [];
     for (let k = 0; k < 2; k++) {
       const D = discs[k], pl = pillows[k];
       if (!D) continue;
@@ -317,6 +319,9 @@ export function smoothOf(state, card, { radius = 1, memo = null } = {}) {
         positions.push(radius * u[0], radius * u[1], radius * u[2]);
         const y = onH(apply(C.fromChart, G.point(side[k] * (j / J) * roof, base[k] + side[k] * thl)));
         chart.push(y[0], y[1], y[2]);
+        // (which of the grid's points this one is: the last column is the first, a point of the roof its mirror twin)
+        const i1 = i === A ? 0 : i;
+        weld.push(first + j * (A + 1) + (j === J && i1 > A / 2 ? A - i1 : i1));
       }
       const at = (i, j) => first + j * (A + 1) + i;
       // counter-clockwise seen from outside: found on the first square that has a size
@@ -335,7 +340,7 @@ export function smoothOf(state, card, { radius = 1, memo = null } = {}) {
     }
     const corners = new Float64Array(3 * triangles.length);
     for (let n = 0; n < triangles.length; n++) { const v = 3 * triangles[n]; corners[3 * n] = chart[v]; corners[3 * n + 1] = chart[v + 1]; corners[3 * n + 2] = chart[v + 2]; }
-    made = { positions: Float64Array.from(positions), triangles: Uint32Array.from(triangles), corners, key: `${A}x${J}:${degenerate.map(Number).join('')}` };
+    made = { positions: Float64Array.from(positions), triangles: Uint32Array.from(triangles), corners, weld: Int32Array.from(weld), key: `${A}x${J}:${degenerate.map(Number).join('')}` };
     return made;
   }
 
@@ -355,5 +360,32 @@ export function smoothOf(state, card, { radius = 1, memo = null } = {}) {
     for (let i = 0; i < 120; i++) { const a = (TAU * i) / 120; equator[3 * i] = rim * Math.cos(a); equator[3 * i + 1] = rim * Math.sin(a); equator[3 * i + 2] = z; }
   }
 
-  return { kind, radius, degenerate: degenerate.slice(), cuff, place, trace, mesh, cones, equator, scale, caps, chart: C, sweeps: discs.map((d) => (d ? d.sweeps : 0)) };
+  // The motions of the pattern (pair frame) that carry a chain on across a line where the sphere's meshes only touch
+  // (spherelift.js): whole turns of the loop, where the two caps' rims meet; with a pair of 2s on the loop, the half
+  // turns about its cone points, where the other pillow's rim is folded on itself.
+  //
+  // WHICH whole turns. In the pattern's plane a cap is the strip over ONE turn of the loop, and the two caps' turns
+  // may lie anywhere along the loop, one from the other (base: it is not kept within a turn). From one cap to the
+  // other a chain goes on by the whole turns that bring the two stretches together, one more or one less; back
+  // again, by as many the other way. (Till 29 Nov the list was one and two turns either way: at Length 4.6 the two
+  // stretches lay two turns apart and a ring that went over the loop and back needed three; it was drawn broken.)
+  // Each is made in one piece, as two half turns: a product of many turns loses its figures.
+  const jumps = (() => {
+    const inFrame = (Mc) => mul(C.fromChart, mul(Mc, C.toChart));
+    const halfTurn = (th) => (kind === 'H' ? G.turn(G.point(0, th), Math.PI) : G.turn([th, 0]));
+    const slide = (d) => mul(halfTurn(d / 2), halfTurn(0));          // along the loop by d
+    const middle = (k) => base[k] + (side[k] * cuff) / 2, apart = Math.round((middle(0) - middle(1)) / cuff);
+    const turns = new Set([1, -1, 2, -2]);
+    for (const k of [apart - 1, apart, apart + 1]) if (k) { turns.add(k); turns.add(-k); }
+    const out = [[1, 0, 0, 0, 1, 0, 0, 0, 1], ...[...turns].map((k) => inFrame(slide(k * cuff)))];
+    const o = degenerate.indexOf(true);
+    if (o >= 0) {
+      // (the cone points of the pair of 2s nearest the other pillow's own turn of the loop)
+      const near = Math.round((middle(1 - o) - base[o]) / (cuff / 2));
+      for (let m = near - 5; m <= near + 5; m++) out.push(inFrame(halfTurn(base[o] + (m * cuff) / 2)));
+    }
+    return out;
+  })();
+
+  return { kind, radius, degenerate: degenerate.slice(), cuff, place, trace, mesh, cones, equator, scale, caps, jumps, chart: C, sweeps: discs.map((d) => (d ? d.sweeps : 0)) };
 }

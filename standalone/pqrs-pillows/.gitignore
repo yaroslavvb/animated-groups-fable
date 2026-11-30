@@ -8,3 +8,4 @@ dev/pane/print3d.v3.js
 dev/**/site-*.html
 dev/core/patch*.py
 dev/core/*.before-*.js
+dev/**/page-plain.html

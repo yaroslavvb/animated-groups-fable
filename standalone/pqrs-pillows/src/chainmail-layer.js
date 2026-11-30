@@ -17,6 +17,10 @@
 //                    view frame, as the shared pane's getView().V has it
 //       cx, cy, R    the pane's own layout in css px: the middle of the view and what a unit of the view is (the
 //                    disc's radius; a unit of the plane)
+//       fixed        (the "fix" box; fixed.js liftChain) [{ kind: 'ring' | 'piece', f, pieces, edges? }]: curves of the
+//                    pair frame drawn IN PLACE OF the collars, each under every motion of the pattern in sight
+//                    (chain.tiles; on the hyperbolic plane cut tile by tile first, chain.pieces), in the order
+//                    given; the cone points' marks are the present state's
 //   layer.clear()    nothing drawn, the canvas see-through
 //   layer.stats      { copies, drawn, pieces, ms } of the last draw (pieces: the over-pieces of an interlinked one)
 //
@@ -45,10 +49,25 @@ export const CHAIN_PALETTE = {
 export const MARK_DISC = 0.92;
 export const MARK_CORNERS = [null, [[-0.84, -0.84], [0.84, -0.84], [0.84, 0.84], [-0.84, 0.84]], [[0, -1.32], [0.88, 0], [0, 1.32], [-0.88, 0]], [[0, 1.18], [-1.022, -0.59], [1.022, -0.59]]];
 /** The cone points' colours as [r, g, b] in 0..1 (P, Q, R, S), for the Surface pane. */
+/** A see-through colour laid over an opaque one, as one opaque colour: 'rgba(r, g, b, a)' over '#rrggbb'. */
+const laidOver = (rgba, hex) => {
+  const v = rgba.slice(rgba.indexOf('(') + 1, rgba.indexOf(')')).split(',').map(Number), a = Number.isFinite(v[3]) ? v[3] : 1;
+  return `rgb(${[1, 3, 5].map((i, k) => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - a) + v[k] * a)).join(', ')})`;
+};
+// A ribbon's light middle line, as an opaque colour: the palette's `light` over the ribbon's own colour. It is the
+// same line to the eye, and two stretches of one ribbon that overlap where they meet (a held curve is drawn stretch
+// by stretch) show no brighter spot there.
+const GLINT = { light: CHAIN_PALETTE.light.cones.map((c) => laidOver(CHAIN_PALETTE.light.light, c)), dark: CHAIN_PALETTE.dark.cones.map((c) => laidOver(CHAIN_PALETTE.dark.light, c)) };
 export const CONE_RGB = CHAIN_PALETTE.light.cones.map((hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255));
 export const FLOOR_RGB = [1, 3, 5].map((i) => parseInt(CHAIN_PALETTE.light.floor.slice(i, i + 2), 16) / 255);
 
 const TAU = 2 * Math.PI;
+// In the disc a held curve is laid as strips, not stroked: a step of a strip is STRIP_STEP_PX long or more (where
+// the curve's own points are farther apart), and the curve is taken in stretches no longer than CHUNK (a distance of
+// the pattern), each drawn or left out as a whole
+const STRIP_STEP_PX = 2.5, CHUNK = 0.5;
+const RING_LAYERS = [0, 1, 2, 3], BODY_LAYERS = [2, 3], EDGE_LAYERS = [1];
+const SX = [], SY = [], SW = [], NX = [], NY = [], LX = [], LY = [], RX = [], RY = [];          // (a part's points on the screen, its widths and normals there, its two sides)
 const W_MIN = 0.4;                      // a ribbon thinner than this (css px) is not drawn: its collar is a speck by the rim
 const FINE_PX = 30;                     // a collar reaching this far on the screen (css px) is drawn as its smooth curve
 // INTERLINKED: a collar this large already is drawn as its smooth curve, because the pieces that lie over its mates
@@ -85,10 +104,10 @@ export function createChainmailLayer(canvas) {
     ctx.clearRect(0, 0, W, H);
   }
 
-  function draw({ kind, chain, V, cx, cy, R, dark = false }) {
+  function draw({ kind, chain, V, cx, cy, R, dark = false, fixed = null }) {
     const t0 = performance.now();
     size();
-    const pal = dark ? CHAIN_PALETTE.dark : CHAIN_PALETTE.light, isH = kind === 'H';
+    const pal = dark ? CHAIN_PALETTE.dark : CHAIN_PALETTE.light, glint = dark ? GLINT.dark : GLINT.light, isH = kind === 'H';
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     ctx.save();
@@ -136,32 +155,40 @@ export function createChainmailLayer(canvas) {
       path.closePath();
     };
 
-    // ---- the cells' own rims, under everything
-    const rims = new Path2D();
-    for (let f = 0; f < 4; f++) {
-      const cone = chain.cones[f];
-      if (!cone || cone.cell.length < 3) continue;
-      for (const it of byF[f]) if (it.w >= 1.6) trace(rims, it.T, cone.cell, 1);
+    // ---- the cells' own rims, under everything (not under a chain that is held still: the cells are the present
+    // state's, and that chain is another state's)
+    if (!fixed) {
+      const rims = new Path2D();
+      for (let f = 0; f < 4; f++) {
+        const cone = chain.cones[f];
+        if (!cone || cone.cell.length < 3) continue;
+        for (const it of byF[f]) if (it.w >= 1.6) trace(rims, it.T, cone.cell, 1);
+      }
+      ctx.globalAlpha = 0.55; ctx.strokeStyle = pal.cell; ctx.lineWidth = 1.4; ctx.stroke(rims); ctx.globalAlpha = 1;
     }
-    ctx.globalAlpha = 0.55; ctx.strokeStyle = pal.cell; ctx.lineWidth = 1.4; ctx.stroke(rims); ctx.globalAlpha = 1;
 
     // ---- the collars, one cone point's at a time; within one by width, a few strokes
-    let drawn = 0, pieces = 0;
+    let drawn = 0, pieces = 0, wides = 0;
     /** One layer of ribbons: [{ w, path }] in the colour of f: a soft shadow, the dark edge, the colour, a light middle line. */
-    const ribbons = (list, f, shadow) => {
+    // wide: the same four layers as filled paths, [shadow, edge, colour, light] (a held curve's strips; see there)
+    const ribbons = (list, f, shadow, wide = null) => {
       if (shadow) {                                                  // the ribbon again, a little down and to the right
         ctx.save(); ctx.translate(0.9, 1.4); ctx.strokeStyle = pal.shadow;
         for (const b of list) if (b.w >= 2) { ctx.lineWidth = b.w + 2.2 * clamp(b.w * 0.16, 0.9, 2.2); ctx.stroke(b.path); }
+        if (wide) { ctx.fillStyle = pal.shadow; ctx.fill(wide[0]); }
         ctx.restore();
       }
       // the dark edge (a thin ribbon keeps a thin one, so that its colour still shows; a hairline has none)
       ctx.strokeStyle = pal.edge;
       for (const b of list) if (b.w >= 0.9) { ctx.lineWidth = b.w + 2 * clamp(b.w * 0.16, 0.3, 2.2); ctx.stroke(b.path); }
+      if (wide) { ctx.fillStyle = pal.edge; ctx.fill(wide[1]); }
       // (a piece's colour runs a little past its edge at both ends: `body`)
       ctx.strokeStyle = pal.cones[f];
       for (const b of list) { ctx.lineWidth = b.w; ctx.stroke(b.body || b.path); }
-      ctx.strokeStyle = pal.light;
+      if (wide) { ctx.fillStyle = pal.cones[f]; ctx.fill(wide[2]); }
+      ctx.strokeStyle = glint[f];
       for (const b of list) if (b.w >= 3.2) { ctx.lineWidth = Math.max(0.7, b.w * 0.25); ctx.stroke(b.body || b.path); }
+      if (wide) { ctx.fillStyle = glint[f]; ctx.fill(wide[3]); }
     };
     const bucketOf = (buckets, w) => {
       const b = Math.round(Math.log2(w) * 6);
@@ -227,14 +254,187 @@ export function createChainmailLayer(canvas) {
           if (w >= 2) { ctx.save(); ctx.translate(0.9, 1.4); ctx.strokeStyle = pal.shadow; ctx.lineWidth = w + 2.2 * clamp(w * 0.16, 0.9, 2.2); ctx.stroke(path); ctx.restore(); }
           if (w >= 0.9) { ctx.strokeStyle = pal.edge; ctx.lineWidth = w + 2 * clamp(w * 0.16, 0.3, 2.2); ctx.stroke(path); }
           ctx.strokeStyle = pal.cones[f]; ctx.lineWidth = w; ctx.stroke(path);
-          if (w >= 3.2) { ctx.strokeStyle = pal.light; ctx.lineWidth = Math.max(0.7, w * 0.25); ctx.stroke(path); }
+          if (w >= 3.2) { ctx.strokeStyle = glint[f]; ctx.lineWidth = Math.max(0.7, w * 0.25); ctx.stroke(path); }
           ctx.restore();
           pieces++;
         }
       }
       ctx.lineCap = 'round';
     };
-    if (chain.link) {
+    if (fixed) {
+      // THE CHAIN HELD STILL ON THE SPHERE (the "fix" box): its curves as the pattern has them now, each under every
+      // motion of the pattern in sight, in the order they have on the sphere. A curve is no ring round a cone point
+      // here (the cone points have moved on under it): it is a stretch from a point to a copy of that point, and its
+      // copies join end to end.
+      //
+      // On the hyperbolic plane a curve is first CUT tile by tile and each part brought home (chainmail.js pieces):
+      // the tiles in sight are then all it takes, however far the curve runs (drawn whole, a held ring that reaches
+      // 3.5 from where it began asked for every tile within 7 of the middle: thousands, each frame). A part is as
+      // wide as the pattern is large where IT lies. On the plane a curve is one part, under the lattice's slides.
+      const cut = typeof chain.pieces === 'function';
+      /** The part of `parts` a point lies on (the nearest of their points). */
+      const partAt = (parts, p) => {
+        let best = parts[0], near = Infinity;
+        for (const part of parts) for (const q of part.pts) {
+          const d = isH ? (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 - (q[2] - p[2]) ** 2 : (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2;
+          if (d < near) { near = d; best = part; }
+        }
+        return best;
+      };
+      /**
+       * A piece of a curve in stretches no longer than CHUNK (a distance of the pattern), each sharing a step with the
+       * next: [{ pts, first, last }]. A stretch is in sight or not as a whole, and is as fine as where it is nearest.
+       */
+      const stretches = (piece) => {
+        const pts = piece.pts, out = [];
+        let a = 0, len = 0;
+        for (let i = 1; i < pts.length - 1; i++) {
+          const p = pts[i - 1], q = pts[i];
+          len += 2 * Math.asinh(Math.sqrt(Math.max(0, (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 - (p[2] - q[2]) ** 2) / 4));
+          if (len >= CHUNK) { out.push({ pts: pts.slice(a, i + 1), first: false, last: false }); a = i - 1; len = 0; }
+        }
+        out.push({ pts: pts.slice(a), first: false, last: false });
+        out[0].first = !!piece.first; out[out.length - 1].last = !!piece.last;
+        return out;
+      };
+      let reach = cut ? 0 : 2.5;
+      for (const c of fixed) {
+        if (!c.pieces || !c.pieces.length) { c.parts = null; continue; }
+        if (c.cutBy !== chain) {
+          // (once for a state: the curves and the chain are that state's, and stay while only the view slides)
+          c.cutBy = chain; c.reach = cut ? 0 : 2.5;
+          /** A curve's pieces (sheet by sheet) as the parts that are drawn, in order; its own two ends marked. */
+          const bring = (runs) => {
+            const out = [];
+            for (const run of runs) {
+              if (!run || run.length < 2) continue;
+              if (!cut) { out.push({ pts: run, first: false, last: false }); continue; }
+              const got = chain.pieces(run);
+              if (got.reach > c.reach) c.reach = got.reach;
+              for (const piece of got.list) for (const part of stretches(piece)) out.push(part);
+            }
+            out.forEach((part, i) => { part.first = i === 0; part.last = i === out.length - 1; });
+            return out;
+          };
+          c.parts = bring(c.pieces).map((part) => ({ pts: part.pts, first: part.first, last: part.last, edges: [] }));
+          // (a piece's dark edge is a stretch of the same curve: each of its parts goes with the part it lies on)
+          if (c.kind === 'piece' && c.parts.length) for (const e of bring(c.edges && c.edges.length ? c.edges : c.pieces)) partAt(c.parts, e.pts[e.pts.length >> 1]).edges.push(e.pts);
+          if (!c.parts.length) c.parts = null;
+        }
+        if (c.parts && c.reach > reach) reach = c.reach;
+      }
+      const tiles = typeof chain.tiles === 'function' ? chain.tiles(focus, radius + reach) : [];
+      const lay = (target, T, pts, step) => {
+        const m = pts.length;
+        if (m < 2) return;
+        target.moveTo(X(T, pts[0]), Y(T, pts[0]));
+        for (let i = step; i < m - 1; i += step) target.lineTo(X(T, pts[i]), Y(T, pts[i]));
+        target.lineTo(X(T, pts[m - 1]), Y(T, pts[m - 1]));
+      };
+      // In the disc a held curve is not stroked. A stroke has one width, and a held curve runs across the disc, from
+      // where the pattern is large to where it is small: stroked part by part it stepped in width where two parts
+      // met, and the steps crept along it while a Twist moved the tiles. It is laid as a STRIP: at each of its points
+      // as wide as the pattern is large THERE, so that it tapers as everything in the disc does and its parts meet
+      // without a step. A part's strip is one outline for each of a ribbon's four layers, and all of a curve's are
+      // one path a layer: where strips overlap they are one area (all are laid the same way round), so nothing shows
+      // twice, a shadow or a light line least of all. (Where a tight bend folds a strip over itself, that part is
+      // laid step by step instead, a folded step as its two triangles: an outline that crosses itself would leave a
+      // hole.) Strips are also the cheaper drawing: with the thin parts stroked, a Twist frame of 3333 took 80 ms
+      // from one frame to the next in headless Chrome on the Intel, with every part a strip 33 ms (2223: 128, 57).
+      const halfOf = [
+        (w) => (w >= 2 ? (w + 2.2 * clamp(w * 0.16, 0.9, 2.2)) / 2 : 0),          // the shadow
+        (w) => (w >= 0.9 ? (w + 2 * clamp(w * 0.16, 0.3, 2.2)) / 2 : 0),          // the dark edge
+        (w) => w / 2,                                                              // the colour
+        (w) => (w >= 3.2 ? Math.max(0.7, w * 0.25) / 2 : 0),                       // the light middle line
+      ];
+      const tri = (path, ax, ay, bx, by, qx, qy) => {
+        path.moveTo(ax, ay);
+        if ((bx - ax) * (qy - ay) - (qx - ax) * (by - ay) >= 0) { path.lineTo(bx, by); path.lineTo(qx, qy); } else { path.lineTo(qx, qy); path.lineTo(bx, by); }
+      };
+      /**
+       * pts under T as a strip, for the layers named (places in halfOf), into wide[layer]; capA, capB: a round end.
+       * (Every stride-th point is looked at; one less than STRIP_STEP_PX from the one before it on the screen is left
+       * out, the two ends never. A path that is filled needs no closing: each of its outlines is closed as it is.)
+       */
+      const strips = (wide, layers, T, pts, stride, capA, capB) => {
+        const m = pts.length;
+        let n = 0;
+        for (let i = 0; i < m; i = i === m - 1 ? m : Math.min(m - 1, i + stride)) {
+          const q = pts[i], s = R / (1 + T[6] * q[0] + T[7] * q[1] + T[8] * q[2]);
+          const x = cx + (T[0] * q[0] + T[1] * q[1] + T[2] * q[2]) * s, y = cy - (T[3] * q[0] + T[4] * q[1] + T[5] * q[2]) * s;
+          if (n && i < m - 1 && Math.abs(x - SX[n - 1]) < STRIP_STEP_PX && Math.abs(y - SY[n - 1]) < STRIP_STEP_PX && Math.hypot(x - SX[n - 1], y - SY[n - 1]) < STRIP_STEP_PX) continue;
+          SX[n] = x; SY[n] = y; SW[n] = (2 * wMax * s) / R; n++;
+        }
+        if (n < 2) return;
+        for (let j = 0; j < n; j++) {
+          const a = j ? j - 1 : 0, b = j < n - 1 ? j + 1 : j, tx = SX[b] - SX[a], ty = SY[b] - SY[a], l = Math.hypot(tx, ty) || 1;
+          NX[j] = -ty / l; NY[j] = tx / l;
+        }
+        for (const layer of layers) {
+          const half = halfOf[layer], path = wide[layer];
+          let any = false, way = 0, folded = false;
+          for (let j = 0; j < n; j++) {
+            const h = half(SW[j]);
+            if (h > 0) any = true;
+            LX[j] = SX[j] + NX[j] * h; LY[j] = SY[j] + NY[j] * h; RX[j] = SX[j] - NX[j] * h; RY[j] = SY[j] - NY[j] * h;
+            if (j && !folded) {
+              // the way round of this step's two halves (a disc's is the positive one)
+              const a1 = (LX[j] - LX[j - 1]) * (RY[j] - LY[j - 1]) - (RX[j] - LX[j - 1]) * (LY[j] - LY[j - 1]);
+              const a2 = (RX[j] - LX[j - 1]) * (RY[j - 1] - LY[j - 1]) - (RX[j - 1] - LX[j - 1]) * (RY[j] - LY[j - 1]);
+              if (a1 * a2 < 0) folded = true;
+              else if (a1 + a2 !== 0) { const sg = a1 + a2 > 0 ? 1 : -1; if (!way) way = sg; else if (sg !== way) folded = true; }
+            }
+          }
+          if (!any) continue;
+          if (!folded) {
+            // one outline: along one side and back along the other, the positive way round
+            path.moveTo(LX[0], LY[0]);
+            if (way >= 0) { for (let j = 1; j < n; j++) path.lineTo(LX[j], LY[j]); for (let j = n - 1; j >= 0; j--) path.lineTo(RX[j], RY[j]); }
+            else { for (let j = 0; j < n; j++) path.lineTo(RX[j], RY[j]); for (let j = n - 1; j >= 1; j--) path.lineTo(LX[j], LY[j]); }
+          } else for (let j = 1; j < n; j++) {
+            tri(path, LX[j - 1], LY[j - 1], LX[j], LY[j], RX[j], RY[j]); tri(path, LX[j - 1], LY[j - 1], RX[j], RY[j], RX[j - 1], RY[j - 1]);
+          }
+          if (capA) { const h = half(SW[0]); if (h > 0) { path.moveTo(SX[0] + h, SY[0]); path.arc(SX[0], SY[0], h, 0, TAU); } }
+          if (capB) { const h = half(SW[n - 1]); if (h > 0) { path.moveTo(SX[n - 1] + h, SY[n - 1]); path.arc(SX[n - 1], SY[n - 1], h, 0, TAU); } }
+        }
+      };
+      for (const c of fixed) {
+        if (!c.parts) continue;
+        const buckets = new Map(), piece = c.kind === 'piece';
+        let wide = null;
+        for (const M of tiles) {
+          const T = [
+            V[0] * M[0] + V[1] * M[3] + V[2] * M[6], V[0] * M[1] + V[1] * M[4] + V[2] * M[7], V[0] * M[2] + V[1] * M[5] + V[2] * M[8],
+            V[3] * M[0] + V[4] * M[3] + V[5] * M[6], V[3] * M[1] + V[4] * M[4] + V[5] * M[7], V[3] * M[2] + V[4] * M[5] + V[5] * M[8],
+            V[6] * M[0] + V[7] * M[3] + V[8] * M[6], V[6] * M[1] + V[7] * M[4] + V[8] * M[7], V[6] * M[2] + V[7] * M[5] + V[8] * M[8],
+          ];
+          for (const part of c.parts) {
+            const pts = part.pts, mid = pts[pts.length >> 1];
+            const z = isH ? T[6] * mid[0] + T[7] * mid[1] + T[8] * mid[2] : 1, k = isH ? R / (1 + z) : R, w = isH ? (wMax * 2) / (1 + z) : wMax * 0.85;
+            // (a part may run from the middle of the disc to its rim: where it is nearest says whether it is in sight,
+            // and whether it is wide)
+            let zNear = z;
+            if (isH) { const a = pts[0], b = pts[pts.length - 1]; zNear = Math.min(z, T[6] * a[0] + T[7] * a[1] + T[8] * a[2], T[6] * b[0] + T[7] * b[1] + T[8] * b[2]); }
+            const wNear = isH ? (wMax * 2) / (1 + zNear) : w;
+            if (isH ? wNear < W_MIN : Math.abs(X(T, mid) - cx) > W / 2 + 3 * R || Math.abs(Y(T, mid) - cy) > H / 2 + 3 * R) continue;          // a speck; off the pane
+            if (piece && (k < FINE_LINKED_PX || w < 1.6)) continue;
+            if (isH) {
+              if (!wide) wide = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];
+              const kNear = R / (1 + zNear), stride = kNear < 10 ? 8 : kNear < 24 ? 4 : kNear < 60 ? 2 : 1;
+              if (piece) { strips(wide, BODY_LAYERS, T, pts, stride, false, false); for (const e of part.edges) strips(wide, EDGE_LAYERS, T, e, stride, false, false); }
+              else strips(wide, RING_LAYERS, T, pts, stride, part.first, part.last);
+              drawn++; wides++;
+              continue;
+            }
+            const step = k < 10 ? 8 : k < 24 ? 4 : k < 60 ? 2 : 1, bucket = bucketOf(buckets, Math.max(w, W_MIN));
+            if (piece) { if (!bucket.body) bucket.body = new Path2D(); lay(bucket.body, T, pts, step); for (const e of part.edges) lay(bucket.path, T, e, step); } else lay(bucket.path, T, pts, step);
+            drawn++;
+          }
+        }
+        if (piece) { ctx.lineCap = 'butt'; ribbons([...buckets.values()], c.f, false, wide); ctx.lineCap = 'round'; } else ribbons([...buckets.values()], c.f, true, wide);
+      }
+      stats.tiles = tiles.length; stats.wide = wides;
+    } else if (chain.link) {
       // each pillow of the cut is a layer: its two collars linked (the second name's first, then the first name's on
       // top, then the pieces of the second that lie over it); the pillow of P last, over the other one everywhere
       for (const pr of chain.link.pairs) { collars(pr.y); collars(pr.x); if (pr.ok) overs(pr.y); }

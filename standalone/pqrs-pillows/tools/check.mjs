@@ -86,6 +86,7 @@ const SEL = {
   chainBox: '#chain', chainLabel: 'label.pq-check[for="chain"]', playBtn: 'button.pq-play', linkBox: '#link', linkLabel: 'label.pq-check-key',
   smoothBox: '#smooth', smoothLabel: 'label.pq-check[for="smooth"]', surfaceSub: '#surf-sub', fsBtn: '#fs2', patternCanvas: '#pattern',
   legend: '#sym-key', symbol: '.pq-sym', surfaceLabels: '#labels .r3d-label',
+  fixBox: '#fix', fixLabel: 'label.pq-check[for="fix"]',
 };
 // PQRS weaves' four cone colours (P, Q, R, S), as the chainmail draws its cone points
 const CONE_RGB = [[0, 114, 178], [213, 94, 0], [0, 158, 115], [136, 46, 114]];
@@ -876,6 +877,83 @@ async function runViewport(vp) {
     // back to the solid, and the Twist where it was, for what follows
     await F.evaluate(() => { window.__pqrs.turn(-0.12); });
     if (await box.isChecked()) await press();
+  }
+
+  // ---- the "fix" box: the chainmail held still on the sphere while a Twist moves the cone points, and the Pattern
+  // pane worked out from the sphere (his ask of Sun 29 Nov 2026)
+  if (!gotCards || !(await has(SEL.fixBox)) || !(await has(SEL.smoothBox)) || !(await has(SEL.chainBox))) say('skip', where, 'fix', `no cards, no ${SEL.fixBox}, ${SEL.smoothBox} or ${SEL.chainBox}`);
+  else {
+    if (chipSigs.includes('3333')) await pressChip('3333');
+    {
+      const c = await readCards(), k = Math.max(0, c.findIndex((x) => x.active));
+      await dragRange(F.locator(SEL.cards).nth(k).locator(SEL.cardRange).nth(sliderOf(c[k], 'twist')), 0.1);
+    }
+    await settle(1500);
+    const label = F.locator(SEL.fixLabel).first();
+    const read = () => F.evaluate((S) => {
+      const q = window.__pqrs, s = q.surface(), info = s.info || {}, ci = q.chainInfo(), pane = q.pane();
+      return { fix: q.fix(), fixed: !!info.fixed, smooth: !!info.smooth, rings: info.rings || '', chain: !!ci.on, held: !!ci.fixed, curves: ci.curves, boxes: [S.fixBox, S.smoothBox, S.chainBox].map((sel) => !!(document.querySelector(sel) || {}).checked), marks: ['P', 'Q', 'R', 'S'].map((id) => (pane && pane.markAt ? pane.markAt(id) : null)), perm: q.state().perm };
+    }, SEL);
+    const press = async () => { await label.scrollIntoViewIfNeeded(); await label.click(); await page.mouse.move(2, 2); await settle(1500); };
+    const turn = async (by) => { await F.evaluate((b) => { window.__pqrs.turn(b); }, by); await settle(900); };
+    const r0 = await read();
+    // ticked from the plain page: the sphere and the chainmail come with it, and the chain is the state's own
+    await press();
+    const r1 = await read(), pat1 = await shot(SEL.patternPane, 'fix-1-pattern'), hash1 = await hashNow();
+    await turn(0.12);
+    const r2 = await read(), pat2 = await shot(SEL.patternPane, 'fix-2-pattern-turned');
+    // a whole turn on: the cone points are back, and so is the pattern
+    await turn(0.44); await turn(0.44);
+    const r3 = await read(), pat3 = await shot(SEL.patternPane, 'fix-3-pattern-whole-turn');
+    // let go, a little further on (at the whole turn the state's own chainmail IS the held one): the chainmail is
+    // the state's own again, and it has moved on with the Twist
+    await turn(0.12);
+    const r3b = await read(), pat3b = await shot(SEL.patternPane, 'fix-3b-pattern-turned-again');
+    await press();
+    const r4 = await read(), pat4 = await shot(SEL.patternPane, 'fix-4-pattern-free');
+    const moved = (a, b, f) => (a.marks[f] && b.marks[f] ? Math.hypot(a.marks[f][0] - b.marks[f][0], a.marks[f][1] - b.marks[f][1]) : NaN);
+    const first = r1.perm.slice(0, 2), second = r1.perm.slice(2, 4), dTurn = changed(pat1, pat2), dWhole = changed(pat1, pat3), dAgain = changed(pat2, pat3b), dFree = changed(pat3b, pat4);
+    const problems = [];
+    if (r0.fix || r0.fixed || r0.held) problems.push('a chain was held before the box was ticked');
+    if (!r1.boxes.every(Boolean)) problems.push(`ticked, the three boxes (fix, smooth, chainmail) read ${JSON.stringify(r1.boxes)}`);
+    if (!r1.fix || !r1.fixed || !r1.smooth || !r1.held || !(r1.curves >= 4)) problems.push(`ticked, the page says ${JSON.stringify({ fix: r1.fix, sphere: r1.fixed, pattern: r1.held, curves: r1.curves })}`);
+    if (!/(^|[#&])fix=/.test(hash1)) problems.push(`ticked, the address does not say fix= (${hash1})`);
+    if (!r1.rings || r2.rings !== r1.rings) problems.push('under a Twist the held rings moved on the sphere');
+    if (!(Math.max(moved(r1, r2, first[0]), moved(r1, r2, first[1])) < 1.5) || !(Math.min(moved(r1, r2, second[0]), moved(r1, r2, second[1])) > 4)) problems.push(`under a Twist of 0.12 the cone points moved by ${[0, 1, 2, 3].map((f) => moved(r1, r2, f).toFixed(1))} px (P Q R S)`);
+    if (dTurn < 0.01) problems.push(`with the chain held, a Twist changed only ${pct(dTurn)} of the Pattern pane`);
+    if (r3.rings !== r1.rings) problems.push('after a whole turn the held rings are not where they were');
+    if (dWhole > 0.02) problems.push(`after a whole turn the Pattern pane differs from the first picture by ${pct(dWhole)}`);
+    if (r3b.rings !== r1.rings) problems.push('a whole turn and 0.12 on, the held rings are not where they were');
+    if (dAgain > 0.02) problems.push(`a whole turn and 0.12 on, the Pattern pane differs from the picture at 0.12 by ${pct(dAgain)}`);
+    if (r4.fix || r4.fixed || r4.held || r4.boxes[0]) problems.push(`unticked, the page still holds a chain (${JSON.stringify({ fix: r4.fix, sphere: r4.fixed, pattern: r4.held })})`);
+    if (!r4.boxes[1] || !r4.boxes[2]) problems.push('unticking fix unticked the sphere or the chainmail too');
+    if (!r4.rings || r4.rings === r1.rings) problems.push('let go, the rings on the sphere are still the held ones');
+    if (dFree < 0.005) problems.push(`let go, only ${pct(dFree)} of the Pattern pane changed`);
+    say(problems.length ? 'FAIL' : 'ok', where, 'fix', problems.length ? problems.join('; ') : `ticked from the plain page: the sphere and the chainmail with it, ${r1.curves} curves held; a Twist of 0.12: the rings stay on the sphere, ${'PQRS'[second[0]]} and ${'PQRS'[second[1]]} turn under them (${moved(r1, r2, second[0]).toFixed(0)}, ${moved(r1, r2, second[1]).toFixed(0)} px), ${pct(dTurn, 0)} of the Pattern pane changes; a whole turn on: the first picture again (${pct(dWhole, 2)}), and 0.12 further the second (${pct(dAgain, 2)}); let go there: the state's own chainmail (${pct(dFree, 0)} of the pane changes); ${hash1}`);
+    // the address opens with the chain held, in a browser of its own
+    {
+      await press();
+      await turn(0.2);
+      const hash = await hashNow(), top = page.url().split('#')[0], mine = await read();
+      const ctx6 = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: SCALE, isMobile: vp.phone, hasTouch: vp.phone });
+      const again = await open(top + hash, ctx6);
+      let got = null;
+      for (let i = 0; i < 20; i++) {
+        got = await again.F.evaluate(() => { const q = window.__pqrs, s = q.surface(); return { fix: q.fix(), fixed: !!(s.info && s.info.fixed), held: !!q.chainInfo().fixed, rings: (s.info && s.info.rings) || '' }; });
+        if (got.fix && got.fixed && got.held) break;
+        await again.pg.waitForTimeout(250);
+      }
+      const same = got && got.rings && mine.rings && got.rings.split('|').length === mine.rings.split('|').length;
+      const okAgain = got && got.fix && got.fixed && got.held && same;
+      say(okAgain ? 'ok' : 'FAIL', where, 'fix address', okAgain ? `${hash} opens with the chain held as it was at Twist ${got.fix.tw}` : `${hash} did not open with the chain held (${JSON.stringify(got)})`);
+      await ctx6.close();
+      // back to the plain page for what follows
+      await press();
+      await turn(-0.2);
+      const sm = F.locator(SEL.smoothLabel).first(), ch = F.locator(SEL.chainLabel).first();
+      if (await F.locator(SEL.smoothBox).first().isChecked()) { await sm.scrollIntoViewIfNeeded(); await sm.click(); await settle(800); }
+      if (await F.locator(SEL.chainBox).first().isChecked()) { await ch.scrollIntoViewIfNeeded(); await ch.click(); await settle(800); }
+    }
   }
 
   // ---- the symbols: a legend, and the cone points drawn as their symbols instead of "P3" (his ask of Sun 29 Nov 2026)

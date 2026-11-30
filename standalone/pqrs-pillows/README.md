@@ -82,6 +82,19 @@ And about 15:00, from the Session tab again (message `T1X0C5G39B9A`; this file's
 
 (Read as: on the sphere no letters, the symbols only, as 3D icons lying on it.)
 
+And three more that evening, typed in the session (this file's § "The chain held still", and § "The smooth sphere" on
+its being opaque and on how far the cone points stand apart):
+
+> Add a checkbox "fix" to the rightmost visualization which fixes the current state of chainmail on the sphere, that
+> still allows the centers to rotate, and computues corresponding pattern accordingly
+
+> Also, when I use a smooth visualization on the right box, don't use opacity. Make the sphere non-transparent.
+
+> That visualization, when using the smooth sphere version, right now it seems like the centers are coming quite close
+> to each other, much closer than on the poincare disk. Stanislav, can you make sure that the visualization of
+> spheres' centers on the sphere uses some kind of coordinate so that the distances between the centers on the sphere
+> are a better apprxoimation of true ditsances
+
 What started it is Chaim Goodman-Strauss's reply to Two features, two handles, public on the critique page linked
 above: *"So the PQRS orbifold is made of two of these pillows, each with two regular corners and with one joining
 loop."* The page is built from that reply as Yaroslav Bulatov understood it; Chaim Goodman-Strauss has not seen it.
@@ -97,12 +110,13 @@ loop."* The page is built from that reply as Yaroslav Bulatov understood it; Cha
 | The box `interlinked` in the chainmail's key | the two collars of each pillow of the loop moved last are linked (larger rings, each under and over its mate); a Twist slides the two pillows' rings over one another and never undoes a link |
 | A full-screen button in the Pattern pane's corner | the pane over the whole screen (the browser's own full screen, or laid over the page where that is refused); the same button or Esc brings it back |
 | Surface pane | the solid, a turntable; the pattern's own commas printed on it; the same six seals and three loops; each cone point a dot in its colour with its symbol beside it |
-| The box `smooth` in the Surface pane's head | ticked: a round sphere in place of the solid, the loop moved last its equator, a Twist a plain turn of one half against the other; the print, the lines and the chainmail's rings laid on it, each cone point its symbol as a stud lying on the sphere |
+| The box `smooth` in the Surface pane's head | ticked: a round, opaque sphere in place of the solid, the loop moved last a parallel of it, a Twist a plain turn of one cap against the other; the print, the lines and the chainmail's rings laid on it, each cone point its symbol as a stud lying on the sphere |
+| The box `fix` beside it | ticked: the chainmail is left on the sphere as it is at that moment, the Twist goes on turning the cone points under it, and the Pattern pane shows what those fixed curves are in the pattern now. It ticks `smooth` and `Voronoi chainmail` with it |
 | Three cards `PQ\|RS` blue, `PR\|QS` vermillion, `PS\|QR` purple | Length and Twist of each partition's loop; all three are equals, none is shown as "active". The name of each Twist row is a play button: it runs that Twist round and round |
 | The pillows of each partition, a table | for each partition its two pillows: corners, loop, seal, heights, area; a line that says the solid is exact, when it is flat, and when a loop has left the edges |
 | Journey: Join, Part, a scrubber, three chips | one move from the `surface` to the `open crowns` and back: one press each way; along the loop of the partition its chips choose |
 | Tutorial tab | six short sections with the formulas (`src/tutorial.html`) |
-| Address | `#k=<orders>&m=<marking>&l=<Length>&tw=<Twist>[&tri=…][&j=<journey>[&jp=<loop>]][&print=chain \| linked][&surf=smooth][&v=<az>,<el>]` |
+| Address | `#k=<orders>&m=<marking>&l=<Length>&tw=<Twist>[&tri=…][&j=<journey>[&jp=<loop>]][&print=chain \| linked][&surf=smooth[&fix=<Twist>,<Length>]][&v=<az>,<el>]` |
 
 ## What changed on 27 November, late (his three asks, 22:55)
 
@@ -375,6 +389,64 @@ Twist itself.
   hyperboloid, which is right only through the frame's origin, and drew the cut's own loop 60 degrees off the
   equator: `test/smooth.test.js` "the loop is the equator" found it).
 
+## The chain held still (`src/fixed.js`, `src/spherelift.js`, the box `fix` in the Surface pane's head)
+
+His ask of that evening (above). Everywhere else on the page the pattern is the given thing and the sphere is laid by
+it; the chainmail belongs to the orbifold, so at every state its collars are that state's, and while a Twist turns the
+two upper cone points the collars re-form round them all the time. With `fix` it is the other way round:
+
+- **What is held.** The chainmail of the state shown when the box is ticked, as curves on the unit sphere
+  (`fixedChain`: each collar's one turn, a closed curve; interlinked, also the pieces that lie over a mate). They are
+  drawn where they are from then on, point for point (`sm.frame(0, 0, { smooth, chain, fixed })`;
+  `test/fixed.test.js`: not one point moves under an update).
+- **What goes on.** The cut's Twist (and Length): the upper cap turns under the held curves, with its two cone
+  points, whose studs are seen going.
+- **The pattern, from the sphere** (`spherelift.js`, `liftChain`). No formula of the sphere is turned round: its
+  mesh is walked. Each triangle knows its three corners' points of the pattern, so a point of the sphere inside it
+  has one; going on to the next triangle, where the two have their corners in two sheets of the pattern (at the seam
+  where the loop closes, along a seal) the motion that carries one sheet's edge onto the other's is exact; where two
+  meshes only touch (the loop, the two caps' rims being two polygons; a pair of 2s' seal) the next triangle is
+  looked for among all and the motion is the one of a short list that keeps the chain in one piece (whole turns of
+  the loop, half turns about the pair of 2s). Tests: every partition's own loop, laid on the sphere and followed
+  back, is one straight piece as long as the loop, on five orbifolds; unmoved, each held ring is one turn of its
+  collar.
+- **How it is drawn** (`spherelift.js pieces`, `chainmail.js pieces` and `tiles`, `chainmail-layer.js`). Three
+  things, each found the hard way that evening:
+  - *Sheet by sheet.* A held curve is handed over as the stretches it has in each sheet of the pattern, in the
+    chart's own points (near the middle of the pattern), two stretches sharing the step where they meet. The one
+    unbroken path (`path`, still there for the tests) multiplies the seams' motions up as it goes; a loop of Length
+    4.6 gone over twice left the product with no figures, a far candidate read as "0 away", and R's ring was drawn
+    with straight lines across the disc. `smooth.js jumps` also lists the right whole turns now: the two caps' charts
+    lie whole turns of the loop apart, more as the loop grows, and one and two turns either way were not always
+    among them. `node dev/solid/probe-lift-breaks.mjs <orders>`: the longest step of every curve over six Lengths,
+    two Twists held and five turned (3333, 2345, 4444, 2222 and 3333 interlinked: no break).
+  - *Tile by tile.* Each stretch is cut where it leaves a tile and brought home (`locateTilePSU`); the tiles in
+    sight, with room for how far a part lies from its tile's own marks, then carry all of it. Drawn whole, a curve
+    that ran 3.5 from where it began asked for every tile within 7 of the middle (3,400 for 3333, the 9,000 the walk
+    stops at for 2223).
+  - *Strips, not strokes.* In the disc a part is laid as a strip, at each point as wide as the pattern is large
+    there: a held curve runs from the middle of the disc to its rim, and stroked part by part it stepped in width
+    where two parts met, the steps creeping along it while a Twist moved the tiles. Strips are also cheaper: a Twist
+    frame of 3333 with the chain held takes 32 ms from frame to frame in headless Chrome on the Intel (27 ms free;
+    57 ms drawn whole and stroked), 2223 58 ms (68 ms free). On the plane (2222) a curve is stroked as before.
+  - *Not right yet:* where a pair of 2s lies on the loop (2223) and the Length is at the far end of its slider
+    (6), a held curve that passes close to one of the pair is drawn with a kink there, up to 0.8 along the loop:
+    the sphere's mesh is too coarse at the fold's end to be followed back.
+- **What it shows.** A collar is a ring round its cone point only while the cone point is inside it. Turned on, an
+  upper cone point walks to the edge of its own ring and through it into its neighbour's: a held ring then has two
+  cone points inside, or none, or another one, and in the pattern it is an endless line, or a small loop that
+  repeats, or a ring of another kind. A whole turn brings the cone points back, and the first picture with them
+  (`tools/check.mjs` "fix": within 0.02 of the pane).
+- **When it is let go.** By its own box; by `smooth` or `Voronoi chainmail` unticked (it needs both); when another
+  card's slider MOVES (a press changes nothing, as everywhere), or another orbifold or address comes: the sphere is
+  then laid by another loop, and the curves would mean nothing on it. `interlinked` may be ticked or unticked while
+  the chain is held: the held chain is then that state's with or without its links.
+- **The address** says `fix=<Twist>,<Length>`: the chain of this cut as it was at those two numbers.
+- **Another reading of his words** was not built: the chain glued to the SURFACE, so that the upper cap carries its
+  part of every ring along and a ring that crosses the loop is drawn out along it, one turn of the loop longer with
+  every turn of the Twist. That is the picture of why nothing stays linked across the loop; here the chain is held
+  in space, and the picture repeats with every whole turn.
+
 ## The symbols (`src/symbols.js`)
 
 His ask of about 15:00 (above). The four cone points had symbols already, in the chainmail: P a disc, Q a square, R a
@@ -462,6 +534,7 @@ round at the end of its range.
 | `src/print3d.js`, `test/print3d.test.js` | comma outlines baked into a signed-distance texture; chart points |
 | `src/play.js`, `test/play.test.js` | the pace of a Twist that plays; the tests of its button, of the solid's pose meanwhile |
 | `src/smooth.js`, `test/smooth.test.js` | the orbifold on a round sphere: each pillow's disc, the two hemispheres, a point's place, a geodesic's chain, the mesh with the print's chart |
+| `src/fixed.js`, `src/spherelift.js`, `test/fixed.test.js` | the chain held still on the sphere (the box `fix`): its curves; a chain of the sphere followed back into the pattern by walking the sphere's mesh |
 | `src/symbols.js`, `test/symbols.test.js` | the four cone points' symbols: their outlines, the embossed picture the page draws in place of a name, the stud that lies on the sphere |
 | `src/cards.js`, `src/pattern-glue.js`, `test/cards.test.js`, `test/pattern-glue.test.js` | the three cards; the Pattern pane with all three partitions' lines, left alone on a flip |
 | `src/page.js`, `src/page.template.html`, `src/page.css`, `test/page.test.js` | the page |
@@ -483,7 +556,7 @@ the engine and the Pattern pane from `../two-features-two-handles/src/`, the 3D 
 
 ```sh
 cd standalone/pqrs-pillows
-node --test                              # every module's tests (no browser; 155 passed in 35 s on the Intel, 29 Nov)
+node --test                              # every module's tests (no browser; 167 passed in 30 s on the Intel, 29 Nov)
 node --test test/contract.test.js        # under a second: run it after every fast-forward of the branch
 ```
 
@@ -520,7 +593,7 @@ npm run build        # = from ../classification-of-surfaces:
 ## Check (the gate before the page is shown)
 
 ```sh
-node tools/check.mjs --budget 800         # site/index.html, desktop 1280x900 and phone 390x844, about 4.5 min
+node tools/check.mjs --budget 1000        # site/index.html, desktop 1280x900 and phone 390x844, about 6.5 min
 node tools/check.mjs <file | url> [--only desktop|phone] [--shots <dir>]
 node tools/check.mjs --compare a.png b.png        # no browser: the pixel measures on two saved pictures
 ```
@@ -561,6 +634,11 @@ line a check, `ok …`, `FAIL …` or `skip …` (a part of the page that is not
   `surf=smooth` and opens ticked in a browser of its own; unticked: the solid as it was, no pixel differing by more
   than 1 of 255; on the sphere a Twist of 0.12 leaves the marks of the cut's first pair where they are (under 1.5 px)
   and moves the other pair's;
+- **fix**: the box ticked from the plain page: `smooth` and the chainmail come with it and the chain is held; a
+  Twist of 0.12: the rings stay on the sphere, the cut's first pair stays and the other pair turns under them, the
+  Pattern pane changes; a whole turn on, the first picture again, and 0.12 further the second; unticked there: the
+  state's own chainmail (at the whole turn itself it IS the held one), and the two other boxes stay ticked; the
+  address says `fix=` and opens with the chain held in a browser of its own;
 - **symbols**: on 2345 the legend reads `P2, Q3, R4, S5` beside the four symbols; the cards' heads, the journey's
   chips and the table's six rows draw symbols and show no letters; on the solid the four labels are the four
   symbols; on the sphere four studs are drawn and no label is shown;
@@ -579,7 +657,7 @@ frame that holds the page, and on a phone-size screen the bar's shadow fell on a
 scroll (14 % of the pane "changed" on the live page, 29 Nov; nothing of the page's).
 
 On the build of 29 Nov (with the chainmail's, the play's, the links', the sphere's and the full screen's lines):
-103 ok, 0 FAIL, 0 skip in 348 s (with the symbols' line).
+107 ok, 0 FAIL, 0 skip in 390 s (with the symbols' line and the two of `fix`).
 
 `node dev/solid/perf.mjs`: script time of a slider frame in headless Chrome on the Intel, at device scale 2: 12 to
 16 ms, of which the solid 1.4 ms, the print's bake 3 to 9 ms, the Pattern pane 2 to 6 ms.

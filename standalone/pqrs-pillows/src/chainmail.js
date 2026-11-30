@@ -31,6 +31,13 @@
 //   C.copies(focus, radius)   the copies of the four cone points within `radius` of `focus` (a point of the pair
 //                          frame): [{ f, M }], M the motion of the pair frame (row-major 9) that carries cone point
 //                          f's home ring and cell onto that copy's. Each copy once.
+//   C.tiles(focus, radius)    every motion of the pattern near that place: [M], one a tile (the orbifold's whole
+//                          group, as far as it reaches there): what is not a ring round one cone point is drawn by them
+//   C.pieces(path)         (the hyperbolic plane only) a chain of points of the pair frame, cut where it leaves a
+//                          tile, each piece brought home into the first tile:
+//                          { list: [{ pts: [[x, y, z], …], first, last }], reach }   (first, last: the chain's own ends)
+//                          Under every motion of C.tiles(focus, radius + reach) the pieces are the chain under every
+//                          motion of the pattern, each stretch once, and none within `radius` of the focus is missed
 //
 // INTERLINKED: chainmailOf(state, { link: true }). His question (Sun 29 Nov 2026): "Is it possible to make the
 // chainmail interlinked and have the twists proceed without breaking the chain? This would certainly require making
@@ -65,8 +72,8 @@
 //                          stretch of its collar there; `centre`: its cone point); `edge` and `body` (`edge` and a
 //                          little more at both ends) are cut to be laid down as they are (overPieces says where)
 
-import { fourConeCentered } from '../../two-features-two-handles/src/handles.js';
-import { tilesPSU } from '../../two-features-two-handles/src/pattern-ext.js';
+import { fourConeCentered, psuI, psuInv, psuMul, psuApplyDisc, discDist } from '../../two-features-two-handles/src/handles.js';
+import { tilesPSU, locateTilePSU } from '../../two-features-two-handles/src/pattern-ext.js';
 import { layout } from './flips.js';
 
 export const OVERLAP = 1.08;            // a collar toward a cone point of another name: this share of the half distance
@@ -543,7 +550,60 @@ function chainmailH(state, overlap, link) {
     last = { focus: fo, radius: R, list };
     return list;
   }
-  return { kind: 'H', cones, copies, link: linked };
+  // every motion of the pattern near a place, one a tile: for what is drawn tile by tile (the "fix" box's curves).
+  // A tile is in the list when one of its own marks (its middle, its corners) is within the radius. (Room to spare
+  // as in copies(): little the first time.)
+  let lastTiles = null, askedTiles = 0;
+  function tiles(focus, radius) {
+    const fo = onH(focus);
+    if (lastTiles && Math.acosh(Math.max(1, lastTiles.focus[2] * fo[2] - lastTiles.focus[0] * fo[0] - lastTiles.focus[1] * fo[1])) + radius <= lastTiles.radius + 1e-9) return lastTiles.list;
+    const R = radius + (askedTiles++ ? 0.6 : 0.1), list = walk(fo, R, 9000, 400).map((t) => t.M);
+    lastTiles = { focus: fo, radius: R, list };
+    return list;
+  }
+  // ---- a chain of points of the pair frame, tile by tile (the "fix" box's curves) ----------------------------------
+  // A curve that is no ring round one cone point may run a long way from where it began (a held ring that two cone
+  // points have walked into is an endless line). Drawn whole under every motion of the pattern, it needs the motions
+  // of every tile it passes through anywhere, far beyond what is in sight: thousands, each frame. So it is CUT where
+  // it leaves a tile, and each piece is brought home, into the tile the walk starts from. Laid under each motion of
+  // tiles(), the pieces are the curve under every motion of the pattern, each stretch of it once, and the tiles in
+  // sight are enough.
+  //   a piece has one point more at either end where the curve goes on: the two that meet there share that step, so
+  //   no gap shows between them. first, last: the piece has the chain's own first point, its last.
+  //   reach: how far a point of a piece lies from the nearest of its tile's own marks.
+  const tileMarks = [c.D.at, ...c.D.verts].map(disc);
+  const up2 = (w) => { const r2 = w[0] * w[0] + w[1] * w[1], k = 1 / Math.max(1e-12, 1 - r2); return [2 * w[0] * k, 2 * w[1] * k, (1 + r2) * k]; };
+  function cutByTile(path) {
+    const list = [];
+    let gi = psuI(), run = null, before = null, reach = 0;          // gi: brings the tile the chain is in home
+    let count = 0;
+    const add = (q) => {
+      if (count++ % 3 === 0) {                                        // (every third point: they are close together)
+        let near = Infinity;
+        for (const m of tileMarks) { const d = discDist(q, m); if (d < near) near = d; }
+        if (near > reach) reach = near;
+      }
+      return up2(q);
+    };
+    for (const p of path) {
+      const w = disc(p);
+      let q = psuApplyDisc(gi, w);
+      const at = locateTilePSU(c.D, c.A, q, 80);
+      // (a step that came back to the tile it left is no step: the motion is the identity, to a sign)
+      if (at.steps > 0 && (Math.abs(Math.abs(at.g[0]) - 1) > 1e-12 || Math.hypot(at.g[1], at.g[2], at.g[3]) > 1e-12)) {
+        if (run) run.push(add(q));                                  // (the point over the border, as this tile has it)
+        gi = psuMul(psuInv(at.g), gi);
+        q = psuApplyDisc(gi, w);
+        run = before ? [add(psuApplyDisc(gi, before)), add(q)] : [add(q)];
+        list.push({ pts: run, first: !before, last: false });
+      } else if (run) run.push(add(q));
+      else { run = [add(q)]; list.push({ pts: run, first: true, last: false }); }
+      before = w;
+    }
+    if (list.length) list[list.length - 1].last = true;
+    return { list, reach: reach + 0.08 };          // (and a little for the points not looked at)
+  }
+  return { kind: 'H', cones, copies, tiles, pieces: cutByTile, link: linked };
 }
 
 /**
@@ -630,7 +690,19 @@ function chainmailE(state, overlap, link) {
     }
     return list;
   }
-  return { kind: 'E', cones, copies, link: linked };
+  // every motion of the plane's pattern near a place: the slides by two steps of the lattice, each with and without
+  // the half turn about the first cone point
+  function tiles(focus, radius) {
+    const list = [], det = a[0] * b[1] - a[1] * b[0];
+    const u0 = ((focus[0] - A[0]) * b[1] - (focus[1] - A[1]) * b[0]) / det, v0 = (a[0] * (focus[1] - A[1]) - a[1] * (focus[0] - A[0])) / det;
+    const du = (radius * lb) / area + 3, dv = (radius * la) / area + 3;
+    for (let i = Math.ceil((u0 - du) / 2); i <= Math.floor((u0 + du) / 2); i++) for (let j = Math.ceil((v0 - dv) / 2); j <= Math.floor((v0 + dv) / 2); j++) {
+      const tx = 2 * (i * a[0] + j * b[0]), ty = 2 * (i * a[1] + j * b[1]);
+      list.push([1, 0, tx, 0, 1, ty, 0, 0, 1], [-1, 0, 2 * A[0] + tx, 0, -1, 2 * A[1] + ty, 0, 0, 1]);
+    }
+    return list;
+  }
+  return { kind: 'E', cones, copies, tiles, link: linked };
 }
 
 /**
