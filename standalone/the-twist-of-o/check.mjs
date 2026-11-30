@@ -34,6 +34,7 @@ ok('unfold shows pause while it runs', (await st('jplay')).state === 'pause', JS
 ok('unfold reset is live while it runs', (await dim('jreset')) === 'false');
 const t0 = Date.now();
 ok('unfold reaches the end and stops', await until(async () => (await st('jplay')).state !== 'pause'), `after ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+ok('the unfolding takes about 3.5 seconds', (Date.now() - t0) / 1000 > 3.2 && (Date.now() - t0) / 1000 < 4.2, `${((Date.now() - t0) / 1000).toFixed(2)} s`);
 ok('unfold is at the end', Math.abs((await J()) - 1) < 1e-9, String(await J()));
 let s = await st('jplay');
 ok('unfold button is now reverse play', s.state === 'back' && /backwards/.test(s.label), JSON.stringify(s));
@@ -83,7 +84,7 @@ ok('twist at 1, button is reverse play', Math.abs((await T()) - 1) < 1e-9 && s.s
 await pg.waitForTimeout(600);
 ok('twist stays at 1 (no loop)', Math.abs((await T()) - 1) < 1e-9);
 await pg.click('#play'); await pg.waitForTimeout(500); const tm = await T(); await pg.click('#play');
-ok('twist plays in reverse', tm < 0.99 && tm > 0.9, String(tm));
+ok('twist plays in reverse, 1 in 4.5 seconds', tm < 0.93 && tm > 0.84, String(tm));
 await pg.evaluate(() => window.__twist.set(0.08)); await pg.click('#play');
 ok('twist returns to 0 and stops', await until(async () => (await st('play')).state !== 'pause', 4000));
 ok('twist at 0, button forward', Math.abs(await T()) < 1e-9 && (await st('play')).state === 'play');
@@ -133,9 +134,10 @@ ok('keyboard reset keeps the focus and resets', Math.abs(await J()) < 1e-9 && (a
   ok('swipe: fingers to the left move it back', Math.abs(t1 - t2 - 80 / (q.width - 16)) < 0.01, t2.toFixed(3));
   ok('swipe: the knob and the read-out follow', Math.abs(+(await p4.inputValue('#t')) - t2) < 0.003 && (await p4.textContent('#tv')) === t2.toFixed(2));
   await rest();
-  const y0 = await Y4(); await p4.mouse.wheel(0, 120); await p4.waitForTimeout(150);
+  const y0 = await Y4(); await p4.mouse.wheel(0, -120); await p4.waitForTimeout(150);   // up: the sliders are at the page's foot
   ok('swipe: up or down over the slider leaves it alone and scrolls the page', (await T4()) === t2 && (await Y4()) !== y0, `${y0} -> ${await Y4()}`);
-  await p4.mouse.wheel(4, 30); await p4.waitForTimeout(40); await p4.mouse.wheel(-12, 10); await p4.waitForTimeout(60);
+  await over('#t'); await rest();
+  await p4.mouse.wheel(4, -30); await p4.waitForTimeout(40); await p4.mouse.wheel(-12, -10); await p4.waitForTimeout(60);
   ok('swipe: a wobble in a scroll does not move the slider', (await T4()) === t2);
   await rest(); await over('#t'); await rest();
   await right(60, 14); await p4.waitForTimeout(80);
@@ -206,10 +208,7 @@ ok('keyboard reset keeps the focus and resets', Math.abs(await J()) < 1e-9 && (a
     ok(`${fixed ? 'pattern fixed' : 'pattern leaning'}, twist ${t}: the plane's tile is ${want}`, plane === want, plane);
     ok(`${fixed ? 'pattern fixed' : 'pattern leaning'}, twist ${t}: the unrolled tile is the same`, tile === want, tile);
   }
-  const words = async () => p3.evaluate(() => ['when-fixed', 'when-leaning'].map((c) => getComputedStyle(document.querySelector('.' + c)).display !== 'none'));
-  await p3.evaluate(() => window.__twist.setRigid(false)); const w0 = await words();
-  await p3.evaluate(() => window.__twist.setRigid(true)); const w1 = await words();
-  ok('the legend follows the checkbox', w0[0] === false && w0[1] === true && w1[0] === true && w1[1] === false, JSON.stringify([w0, w1]));
+  await p3.evaluate(() => window.__twist.setRigid(true));
 
   // --- one pen for every line: as wide on the torus as on the tile, round the tube as along it, and the cuts'
   // lines as wide as the print's.
@@ -266,6 +265,36 @@ ok('keyboard reset keeps the focus and resets', Math.abs(await J()) < 1e-9 && (a
   ok('donut: a line of the print is as wide as the loop\'s line', seen.green > 3 && Math.abs(seen.green / 0.707 / bl - 1) < 0.3, `green ${seen.green} px on a 45 degree slope, so ${(seen.green / 0.707).toFixed(1)}; blue ${bl}`);
   ok('donut: and so is the amber edge\'s', seen.amber > 3 && Math.abs(seen.amber / 0.707 / bl - 1) < 0.3, `amber ${seen.amber} px on the slope, so ${(seen.amber / 0.707).toFixed(1)}; blue ${bl}`);
   await p3.close();
+}
+
+// --- the page is bare: no checkbox, no words under the sliders; the sliders' marks are pictures that can be pressed
+{
+  const p5 = await b.newPage({ viewport: { width: 1200, height: 960 } });
+  p5.on('pageerror', (e) => errs.push(String(e)));
+  await p5.goto(url); await p5.waitForTimeout(300);
+  const bare = await p5.evaluate(() => ({
+    checkbox: document.querySelectorAll('input[type=checkbox]').length, legend: document.querySelectorAll('p').length,
+    after: [...document.querySelector('main').children].pop().className,
+    ticks: [...document.querySelectorAll('.tick')].map((e) => [e.dataset.for, e.dataset.at, !!e.querySelector('svg'), e.textContent.trim(), e.getAttribute('aria-label')]),
+    fixed: window.__twist.rigid,
+  }));
+  ok('no checkbox and no text under the sliders', bare.checkbox === 0 && bare.legend === 0 && bare.after === 'ctl', JSON.stringify([bare.checkbox, bare.legend, bare.after]));
+  ok('the pattern is fixed on the torus', bare.fixed === true);
+  ok('six marks, each a picture with no words on it and a name for a screen reader', bare.ticks.length === 6 && bare.ticks.every((q) => q[2] && q[3] === '' && q[4]), bare.ticks.map((q) => q[0] + '=' + q[1]).join(' '));
+  const lit = () => p5.evaluate(() => [...document.querySelectorAll('.tick.on')].map((e) => e.dataset.for + '=' + e.dataset.at).join(' '));
+  ok('at the start the marks at 0 are lit', (await lit()) === 't=0 j=0', await lit());
+  await p5.click('.tick[data-for=t][data-at="0.5"]'); await p5.waitForTimeout(60);
+  ok('pressing the hexagon puts the twist at exactly 1/2', (await p5.evaluate(() => window.__twist.t)) === 0.5 && (await p5.inputValue('#t')) === '0.5' && (await lit()) === 't=0.5 j=0', await lit());
+  await p5.click('.tick[data-for=j][data-at="1"]'); await p5.waitForTimeout(60);
+  ok('pressing the tile unrolls it, and the button turns to reverse', (await p5.evaluate(() => window.__twist.j)) === 1 && (await p5.evaluate(() => document.getElementById('jplay').dataset.state)) === 'back');
+  await p5.click('#play'); await p5.waitForTimeout(150); await p5.click('.tick[data-for=t][data-at="0"]'); await p5.waitForTimeout(250);
+  ok('pressing a mark stops Play', (await p5.evaluate(() => window.__twist.twistPlay.running)) === false && (await p5.evaluate(() => window.__twist.t)) === 0);
+  await p5.evaluate(() => window.__twist.set(0.3)); await p5.waitForTimeout(40);
+  ok('between marks none of the twist\'s is lit', (await lit()) === 'j=1', await lit());
+  // the print that leans with the lattice is no longer offered, but a link can still ask for it
+  await p5.goto(url + '#r=0&t=0.3'); await p5.reload(); await p5.waitForTimeout(300);
+  ok('a link with r=0 still gives the leaning print', (await p5.evaluate(() => window.__twist.rigid)) === false);
+  await p5.close();
 }
 
 // --- nothing wider than the screen, at four widths

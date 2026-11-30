@@ -10,6 +10,17 @@ right, I want to have this pattern on a torus, as a three-dimensional surface. R
 - **Code:** `index.html`, one file, no build, no dependencies. Copy it to `docs/the-twist-of-o.html` and to
   `~/spacesheep/yaroslavvb/the-twist-of-o/index.html`, then `spacesheep deploy . -m "…"` there.
 
+**The page now** (after 25 asks; the rest of this file is how it came to be, each ask in his words, in order).
+Two panes and two sliders, no other text. Left: the wallpaper, one hexagon and one comma to a tile of the lattice
+(1, 0), (t, √3/2), one tile outlined. Right: one torus, the same at every twist, carrying that print; on it the blue
+loop, and the amber cut, which the Twist slider winds round the tube (straight round at twist 0). The stretch of the
+loop between where the amber cut leaves it and where it comes back is purple instead of blue. The Unfold slider cuts
+the torus along the loop into a tube and the tube along the amber cut into the flat tile, which ends up drawn exactly
+as the outlined tile on the left. Each slider has Play (once to the end, then back), a reset, three small pictures
+for marks (rectangle, hexagon, rectangle; torus, tube, tile) that can be pressed, and answers to two fingers sliding
+sideways on a trackpad. Every line, of the print and of the cuts, is drawn with one pen. The rows of the wallpaper
+fit at twist ½ only.
+
 His second ask, the same day, on the first version (rigid striped rows that broke by t where rows met, and at the cut
 on the torus): *"Change the twist pattern so that there are no breaks, and add a play button so that I can just play
 it and see the twists evolve continuously."*
@@ -76,7 +87,8 @@ play at the end and stop, and when it stops, the play button should change to th
 button plays it in reverse. Have the same behavior for the twist slider. I should also have a little reset button
 for both, that scrolls the slider to the beginning and resets the direction."* So (`player()` in the page):
 
-- Play runs the slider once to its end and stops (the twist in 9 seconds, the unfolding in 7). The button then shows
+- Play runs the slider once to its end and stops (the twist in 4.5 seconds, the unfolding in 3.5; twice that until
+  his twenty-fifth ask). The button then shows
   a triangle pointing back; pressed, it plays back to the start and stops, and shows the forward triangle again.
 - A player has a direction, and its button shows it while it rests: at an end only the way back is left; anywhere
   between, it is the way it last went. So a pause, or a hand on the slider, in mid course leaves the direction alone,
@@ -84,6 +96,25 @@ for both, that scrolls the slider to the beginning and resets the direction."* S
 - Reset (the round arrow): the slider back to the start and the direction forward, whether it was running or not. It
   is dimmed while there is nothing to reset.
 - Touching a slider stops its Play; the two can run together.
+
+**Bare controls** (his twenty-fifth ask: *"Have both of these animations play twice as fast, and also remove the
+explanatory text at the bottom. Also, remove that checkbox about keeping the pattern fixed. This should now be the
+default behavior. Also, simplify the labels on the scratch scrollbars. Maybe just use an icon, rectangular or
+hexagonal, instead of words. Have little symbols for the corresponding lattices, and for the unfold, also have
+symbols or shorter keywords."*). So:
+
+- both Plays take half the time;
+- the legend under the sliders is gone, both wordings of it, and nothing on the page says what the colours are;
+- the checkbox is gone and the print is fixed on the torus. The print that leans with the lattice (the second ask) is
+  still drawn if a link asks for it, `#r=0`, or a check does, `window.__twist.setRigid(false)`; nothing on the page
+  leads there, so wherever this file says "the checkbox", read "that link";
+- a slider's marks are small pictures in place of words: for the twist the cell of the lattice at that twist, a
+  rectangle at 0 and at 1 and a regular hexagon at ½; for the unfolding a torus, a tube and a tile. Each has its
+  words as a name for a screen reader and as what the pointer shows when it rests on it. The value's read-out beside
+  each slider stayed (a number; torus, cutting, tube, unrolling, tile).
+
+Not asked for, mine: a mark can be pressed, and puts its slider exactly there, and it is lit while the slider is
+exactly there. The hexagonal lattice is twist ½ and nothing near it, and a trackpad does not land on ½.
 
 **A trackpad over a slider** (his twenty-third ask: *"When I'm hovering over the unfold/fold and twist scroll bars, I
 should be able to scroll forward and backward with two fingers on my trackpad"*; `scrub()` in the page). With the
@@ -208,9 +239,10 @@ orientation of donut to the original"*).
 `window.__twist.set(t)`, `.setJourney(j)`, `.twistPlay` and `.foldPlay` (`.play()`, `.stop()`, `.reset()`, `.dir`,
 `.running`) drive it from a console or a check.
 
-**Checks.** `node check.mjs` (77 checks, about a minute; Playwright from the Codex runtime, not a dependency of
-the repo): the two players (once to the end, the reverse button, back, a pause, the reset, a slider moved by hand, a
-link that opens at an end, the keyboard); a trackpad's swipe over a slider, as wheel events (both ways, up and down
+**Checks.** `node check.mjs` (86 checks, about a minute; Playwright from the Codex runtime, not a dependency of
+the repo): the two players (once to the end in the time it should take, the reverse button, back, a pause, the reset, a
+slider moved by hand, a link that opens at an end, the keyboard); that the page has no checkbox and no text under
+the sliders, and that the marks are pictures which put a slider exactly where they stand; a trackpad's swipe over a slider, as wheel events (both ways, up and down
 left to the page, the ends, natural scrolling on and off); the colour of the loop's line read off the plane's tile and off the unrolled
 tile at the same places, at four twists and both settings of the checkbox; the pen (a stroke is the width asked
 wherever on the torus and whichever way it runs) and the widths on the donut itself, measured in pixels from above

@@ -38,21 +38,16 @@
   .reset:hover { color: var(--accent); background: #f4f8f7; }
   .reset[aria-disabled=true] { opacity: 0.32; cursor: default; }
   .reset[aria-disabled=true]:hover { color: var(--muted); background: none; }
-  .ticks { grid-area: ticks; align-self: start; display: flex; gap: 8px; color: var(--muted); font-size: 14px; line-height: 1.25; margin-top: -8px; }
-  .ticks span { flex: 1 1 0; }
-  .ticks span:nth-child(2) { text-align: center; }
-  .ticks span:last-child { text-align: right; }
-  .opt { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0 0 8px 100px; font-size: 16px; cursor: pointer; }
-  .opt input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); flex: none; }
-  p.key { margin: 0; color: var(--muted); font-size: 16px; max-width: 70ch; }
-  /* the words that fit the checkbox: the pattern fixed on the torus, or leaning with the lattice */
-  main.leaning .when-fixed, main:not(.leaning) .when-leaning { display: none; }
-  .sw { display: inline-block; width: 18px; height: 4px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+  /* a slider's marks: small pictures at the values they stand for (no words); pressed, they put the slider there */
+  .ticks { grid-area: ticks; align-self: start; display: flex; justify-content: space-between; margin-top: -8px; }
+  .tick { border: 0; background: none; padding: 5px 9px; margin: 0 -9px; border-radius: 8px; color: var(--muted); cursor: pointer; line-height: 0; }
+  .tick svg { display: block; }
+  .tick:hover { color: var(--accent); background: #f4f8f7; }
+  .tick.on { color: var(--accent); }
   @media (max-width: 720px) {
     .panes { grid-template-columns: 1fr; }
     .ctl { grid-template-columns: 44px 32px minmax(0, 1fr) auto; grid-template-areas: "play reset name value" "slider slider slider slider" "ticks ticks ticks ticks"; }
     .ctl output { text-align: right; }
-    .opt { margin-left: 0; }
   }
 </style>
 </head>
@@ -61,7 +56,7 @@
   <h1>The twist of <span class="o">o</span></h1>
   <div class="panes">
     <div class="pane"><canvas id="plane" role="img" aria-label="The pattern in the plane: one hexagon to a tile, the tiles stacked along the lattice"></canvas></div>
-    <div class="pane"><canvas id="torus" role="img" aria-label="The same pattern on a torus, which the Unfold slider cuts open, lays flat and stacks; drag, or slide two fingers on a trackpad, to turn it; pinch to zoom"></canvas><button id="home" class="home" type="button" aria-label="Reset the view" title="Reset the view" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button></div>
+    <div class="pane"><canvas id="torus" role="img" aria-label="The same pattern on a torus, which the Unfold slider cuts open and lays flat; drag, or slide two fingers on a trackpad, to turn it; pinch to zoom"></canvas><button id="home" class="home" type="button" aria-label="Reset the view" title="Reset the view" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button></div>
   </div>
   <div class="ctl">
     <button id="play" class="play" type="button" data-state="play" aria-label="Play the twist" title="Play the twist"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
@@ -69,7 +64,7 @@
     <label for="t">Twist</label>
     <input id="t" type="range" min="0" max="1" step="0.005" value="0">
     <output id="tv" for="t">0.00</output>
-    <div class="ticks"><span>0 · rectangular</span><span>½ · hexagonal</span><span>1 · rectangular again</span></div>
+    <div class="ticks"><button type="button" class="tick" data-for="t" data-at="0" aria-label="Twist 0: the rectangular lattice" title="Twist 0: the rectangular lattice"><svg viewBox="0 0 24 18" width="28" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="4.5" y="2.5" width="15" height="13"/></svg></button><button type="button" class="tick" data-for="t" data-at="0.5" aria-label="Twist ½: the hexagonal lattice" title="Twist ½: the hexagonal lattice"><svg viewBox="0 0 24 18" width="28" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 1l6.93 4v8L12 17l-6.93-4V5z"/></svg></button><button type="button" class="tick" data-for="t" data-at="1" aria-label="Twist 1: the rectangular lattice again" title="Twist 1: the rectangular lattice again"><svg viewBox="0 0 24 18" width="28" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="4.5" y="2.5" width="15" height="13"/></svg></button></div>
   </div>
   <div class="ctl">
     <button id="jplay" class="play" type="button" data-state="play" aria-label="Play the unfolding" title="Play the unfolding"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
@@ -77,18 +72,8 @@
     <label for="j">Unfold</label>
     <input id="j" type="range" min="0" max="1" step="0.005" value="0">
     <output id="jv" for="j">torus</output>
-    <div class="ticks"><span>torus</span><span>cut the loop: a tube</span><span>cut the edge: the tile</span></div>
+    <div class="ticks"><button type="button" class="tick" data-for="j" data-at="0" aria-label="The torus" title="The torus"><svg viewBox="0 0 24 18" width="28" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="9" rx="9.6" ry="6.4"/><ellipse cx="12" cy="8.5" rx="3.7" ry="1.8"/></svg></button><button type="button" class="tick" data-for="j" data-at="0.5" aria-label="The tube: the torus cut along the loop" title="The tube: the torus cut along the loop"><svg viewBox="0 0 24 18" width="28" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="4.2" rx="5.6" ry="2.4"/><path d="M6.4 4.2v9.6a5.6 2.4 0 0 0 11.2 0V4.2"/></svg></button><button type="button" class="tick" data-for="j" data-at="1" aria-label="The tile: the tube cut along its other edge and unrolled" title="The tile: the tube cut along its other edge and unrolled"><svg viewBox="0 0 24 18" width="28" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4.5 15.5h11.5l3.5-13H8z"/></svg></button></div>
   </div>
-  <label class="opt"><input id="rigid" type="checkbox" checked> Keep the pattern fixed on the torus: the twist only moves the cut</label>
-  <p class="key">
-    <span class="sw" style="background:var(--blue)"></span>the loop the torus is cut along ·
-    <span class="sw" style="background:var(--amber)"></span>the tile’s other edge ·
-    <span class="sw" style="background:#7A5CC7"></span>the twist, in place of the blue:
-    <span class="when-fixed">the stretch of the loop from where the amber cut leaves it to where it comes back.
-    At twist 0 the amber cut runs straight round the torus, back to where it began; at any other twist it winds round the tube. Cut along blue, then amber, the torus lies flat as one tile. The plane on the left is that tile repeated: the honeycomb at twist ½, rows that miss each other at any other twist, as the print does across the loop on the torus.</span>
-    <span class="when-leaning">the stretch of the loop by which the tile’s top edge is slid past its bottom edge.
-    Here the pattern leans with the lattice and never breaks (at twist ½ it is the regular honeycomb): the torus is another one at every twist, and the amber cut always runs straight round it. Cut along blue, then amber, and with the twist let go, it lies flat as one tile. The plane on the left is that tile repeated.</span>
-  </p>
 </main>
 <script>
 (() => {
@@ -485,15 +470,15 @@
     t = Math.max(0, Math.min(1, v));
     if (!fromSlider) slider.value = String(t);
     out.textContent = t.toFixed(2);
-    drawPlane(); drawTorus(); say(); twistPlay.show();
+    drawPlane(); drawTorus(); say(); twistPlay.show(); lightTicks();
   }
   function setJourney(v, fromSlider) {
     jn = Math.max(0, Math.min(JMAX, v)); if (jn < JMAX) { view.daz = 0; view.del = 0; }
     if (!fromSlider) jslider.value = String(jn);
     jout.textContent = jn < 0.02 ? 'torus' : jn < 0.5 ? 'cutting' : jn < 0.52 ? 'tube' : jn < 1 ? 'unrolling' : jn < 1.02 ? 'tile' : jn < 2 ? 'stacking' : 'lattice';
-    drawTorus(); say(); foldPlay.show();
+    drawTorus(); say(); foldPlay.show(); lightTicks();
   }
-  // Play runs a slider once to its end and stops there (the twist in 9 seconds, the unfolding in 7); the button then
+  // Play runs a slider once to its end and stops there (the twist in 4.5 seconds, the unfolding in 3.5); the button then
   // plays it back to the start, and stops again. A player has a direction, which its button shows while it rests: at
   // an end only the way back is left, anywhere between it is the way it last went. Reset: back to the start, playing
   // forward. Pressing the button while it runs, or touching the slider, stops it where it is.
@@ -530,8 +515,8 @@
     resetBtn.addEventListener('click', reset);
     return { play, stop, reset, show, get dir() { return dir; }, get running() { return !!run; } };
   }
-  const twistPlay = player(document.getElementById('play'), document.getElementById('reset'), 'the twist', () => t, (v) => set(v), 1, 9);
-  const foldPlay = player(document.getElementById('jplay'), document.getElementById('jreset'), 'the unfolding', () => jn, (v) => setJourney(v), JMAX, 7);
+  const twistPlay = player(document.getElementById('play'), document.getElementById('reset'), 'the twist', () => t, (v) => set(v), 1, 4.5);
+  const foldPlay = player(document.getElementById('jplay'), document.getElementById('jreset'), 'the unfolding', () => jn, (v) => setJourney(v), JMAX, 3.5);
   const play = twistPlay.play, stop = twistPlay.stop;
   slider.addEventListener('pointerdown', twistPlay.stop);
   slider.addEventListener('input', () => { twistPlay.stop(); set(+slider.value, true); });
@@ -565,16 +550,20 @@
   }
   scrub(slider.closest('.ctl'), slider, 1, () => t, (v) => set(v), twistPlay.stop);
   scrub(jslider.closest('.ctl'), jslider, JMAX, () => jn, (v) => setJourney(v), foldPlay.stop);
-  const rigidBox = document.getElementById('rigid');
-  const mainEl = document.querySelector('main');
-  function setRigid(on) { rigid = !!on; rigidBox.checked = rigid; mainEl.classList.toggle('leaning', !rigid); drawPlane(); drawTorus(); say(); }
-  rigidBox.addEventListener('change', () => setRigid(rigidBox.checked));
+  // A slider's marks: pressed, they put it exactly there (the hexagonal lattice is twist 1/2 and nothing near it), and
+  // they light up while it is there.
+  const ticks = [...document.querySelectorAll('.tick')];
+  for (const b of ticks) b.addEventListener('click', () => { const at = +b.dataset.at; if (b.dataset.for === 't') { twistPlay.stop(); set(at); } else { foldPlay.stop(); setJourney(at); } });
+  const lightTicks = () => { for (const b of ticks) b.classList.toggle('on', Math.abs((b.dataset.for === 't' ? t : jn) - +b.dataset.at) < 1e-9); };
+  // The print fixed on the torus is how the page is. The print leaning with the lattice (his second ask; it had a
+  // checkbox until his twenty-fifth) is still drawn for a link that asks for it, #r=0, and for the checks.
+  function setRigid(on) { rigid = !!on; drawPlane(); drawTorus(); say(); }
   const fromHash = (k) => { const m = new RegExp('(?:^|[#&])' + k + '=(-?[\\d.]+)').exec(location.hash); return m && isFinite(+m[1]) ? +m[1] : null; };
   window.addEventListener('hashchange', () => { const v = fromHash('t'), j = fromHash('j'), r = fromHash('r') !== 0; if (r !== rigid) setRigid(r); if (j != null && Math.abs(j - jn) > 1e-6) setJourney(j); if (v != null && Math.abs(v - t) > 1e-6) set(v); });
   new ResizeObserver(() => { drawPlane(); drawTorus(); }).observe(plane);
-  window.__twist = { pen: { lie, stroke, tileLines, S, HT, DU, HEXW }, set, setJourney, setRigid, get t() { return t; }, get j() { return jn; }, view, draw: drawTorus, play, stop, twistPlay, foldPlay };
+  window.__twist = { pen: { lie, stroke, tileLines, S, HT, DU, HEXW }, set, setJourney, setRigid, get t() { return t; }, get j() { return jn; }, get rigid() { return rigid; }, view, draw: drawTorus, play, stop, twistPlay, foldPlay };
   jn = Math.max(0, Math.min(JMAX, fromHash('j') ?? 0)); jslider.value = String(jn); setJourney(jn);
-  rigid = fromHash('r') !== 0; rigidBox.checked = rigid; mainEl.classList.toggle('leaning', !rigid);
+  rigid = fromHash('r') !== 0;
   set(fromHash('t') ?? 0);
 })();
 </script>
