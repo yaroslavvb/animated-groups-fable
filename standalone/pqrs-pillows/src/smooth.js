@@ -8,12 +8,26 @@
 // The solid of solid.js is exact, and so it is creased, and its creases move with the Twist. This is the other
 // thing: NOT to scale, and nothing on it moves under a Twist but the Twist itself.
 //
-//   the loop of the cut   is the equator, to scale along itself;
-//   each pillow           is a hemisphere: the pillow of the cut's first pair below, the other above;
-//   a pillow's seal       is an arc of a great circle through its pole; its two cone points are two points of that
-//                         arc, marked as before (round one of order n the pattern is opened n times as wide);
+//   the loop of the cut   is a parallel of the sphere (a circle about its axis);
+//   each pillow           is a cap: the pillow of the cut's first pair below the loop, the other above;
+//   a pillow's seal       is an arc of a great circle through its pole; its two cone points are the ends of that
+//                         arc (round one of order n the pattern is opened n times as wide);
 //   a Twist               slides everything on one side of the loop along it against the other side: here it TURNS
-//                         the upper hemisphere against the lower, by the Twist's share of a whole turn, and nothing else.
+//                         the upper cap against the lower, by the Twist's share of a whole turn, and nothing else.
+//
+// HOW FAR THE CONE POINTS STAND APART (his word, Sun 29 Nov 2026, about 16:40: "the centers are coming quite close to
+// each other, much closer than on the poincare disk … make sure that the visualization of spheres' centers on the
+// sphere uses some kind of coordinate so that the distances between the centers on the sphere are a better
+// approximation of true distances"). ONE GREAT CIRCLE IS TO SCALE: the one through both poles on which, at Twist 0,
+// all four cone points stand. Going round it: from the loop up to a cone point (its height h above the loop), along
+// its pillow's seal (d) to the other cone point, down to the loop (h'), and the same through the other pillow. So the
+// sphere's radius is rho = (hP + d + hQ + hR + d' + hS) / (2 pi) of the pattern's lengths (M.scale); a pillow's cap
+// reaches (hP + d + hQ) / (2 rho) from its pole; and a cone point stands h / rho from the loop. The four "sides" of
+// the flat state (P to Q and R to S along the seals, Q to S and R to P across the loop) are then true arcs at Twist
+// 0. With a Twist the two upper cone points turn: a distance across the loop is true where the two stand on one
+// meridian and reads too long elsewhere (a sphere has no room for the width of a hyperbolic plane: on 3333 the
+// diagonal reads 3.53 for 2.29). Till then a cone point stood where a conformal map happened to put it: on 2223, 13
+// degrees from a neighbour that is as far from it as the next one, 167 degrees on.
 //
 // HOW A PILLOW IS LAID ON ITS HEMISPHERE. A pillow is a disc: in the loop's own chart (journey.js chartOf: Fermi
 // coordinates, s the distance from the loop, theta along it) it is the strip between the loop and its roof, the seal,
@@ -23,12 +37,16 @@
 // neighbours, weighed by the pillow's own angles and lengths (Floater's mean value coordinates). Such a map is one to
 // one (Tutte; Rado, Kneser and Choquet for the smooth one it stands for), and it is smooth ACROSS THE SEAL: the seal
 // is not an edge of the disc, only a line in it, so what crosses the seal on the pillow crosses its arc on the sphere
-// without a corner. The unit disc is then the hemisphere seen from its pole (stereographic). The map depends on the
-// pillow alone, not on the Twist: it is made anew only when a Length moves (and then from the map before).
+// without a corner. The unit disc is then the cap seen from its pole (stereographic, for a cap of that size), after
+// two smooth moves that leave its rim alone and put both cone points at their distance from the loop (capOf). The
+// map depends on the pillow alone, not on the Twist: it is made anew only when a Length moves (and then from the
+// map before).
 //
 // A pair of 2s in a hyperbolic orbifold has no pillow but its seal, which lies on the loop: the loop is that seal run
-// there and back. Then the other pillow fills the whole sphere: its disc is closed along the unit circle as the loop
-// is folded (z -> (z + 1 / z) / 2), and the pair's seal is half a great circle over the other pole. A Twist then
+// there and back. Then the other pillow fills the whole sphere: its disc is closed along its rim as the loop is
+// folded, round the pair's seal, an arc over the other pole as long as the seal is (in confocal coordinates about the
+// arc's two ends: z -> cosh(mu + i nu), mu = -log |z|). Each of the pillow's own two cone points stands its height
+// from the loop, at its foot on that arc, as on a cap (slitOf), and the coordinates are drawn after it. A Twist then
 // slides the pillow round under that arc: no plain turn, but smooth.
 //
 //   const M = smoothOf(state, card, { radius, memo });   card: the cut's card (state.js cardsOf(state), the active one)
@@ -37,7 +55,9 @@
 //   M.mesh()                          { positions: Float64Array(3 n), triangles: Uint32Array(3 m), corners: Float64Array(9 m), key }
 //                                     corners: each corner's point of the pair frame (the print's chart)
 //   M.cones                           [{ feature, pillow, p: [x, y, z] } x 4]
-//   M.equator                         Float32Array(3 k): the loop (null where a pair of 2s lies on it)
+//   M.equator                         Float32Array(3 k): the loop, a parallel (null where a pair of 2s lies on it)
+//   M.scale                           rho: the sphere's radius in the pattern's own lengths (an arc a on the unit
+//                                     sphere stands for the length a rho); M.caps: each pillow's cap, its angular radius
 //   M.radius, M.kind, M.degenerate, M.sweeps (how many rounds the two discs took)
 //   memo: an object the caller keeps between calls ({}): the discs made last are kept in it and begun from.
 
@@ -48,11 +68,7 @@ import { apply } from '../../classification-of-surfaces/src/sym/geom.js';
 const TAU = 2 * Math.PI;
 const AROUND = 96, ACROSS = 18;             // the grid of a pillow: points round the loop, rows from the loop to the roof
 const STEP = 0.06;                          // a chain's steps on the sphere are no longer than this (radians)
-// A pair of 2s on the loop: its seal is HALF a great circle over its pole, from the equator to the equator. With that
-// length (1: the seal from -1 to 1 seen from the pole) closing the other pillow's disc along its rim is the mildest
-// map there is: the disc is a hemisphere, and the angle about the axis through the seal's two ends is doubled. A
-// shorter seal blows the middle of the disc up over the far half of the sphere (at 38 degrees: 3 % of it).
-const SLIT = 1;
+const WARP = 6;                              // the most a radius is drawn in or out by, as a power, to put a cone point at its place
 
 /**
  * A pillow's disc: the complex numbers z of its grid, re and im, (A x (J + 1)): [j * A + i], row 0 the loop (the unit
@@ -157,22 +173,80 @@ export function smoothOf(state, card, { radius = 1, memo = null } = {}) {
   const lonOf = (th) => (TAU * th) / cuff;
   const local = (k, th) => P.wrapSym(side[k] * (th - base[k]), cuff);
 
+  // ---- the layout: one great circle to scale (see the head) ---------------------------------------------------------
+  const meridian = pillows.map((pl) => pl.hP + pl.d + pl.hQ), scale = (meridian[0] + meridian[1]) / TAU;
+  const caps = meridian.map((m) => (Math.PI * m) / (meridian[0] + meridian[1]));          // each pillow's cap: its angular radius
+  const wrapPi = (x) => x - TAU * Math.round(x / TAU);
+  const ease = (t) => (t >= 1 ? 1 : t <= 0 ? 0 : t * (2 - t));
+  // where each pillow's two cone points are in its disc: on the real axis, the first to the right
+  const spots = discs.map((D) => (D ? [Math.abs(D.re[D.id(0, J)]), Math.abs(D.re[D.id(A / 2, J)])] : null));
+  /**
+   * A pillow with a pillow across the loop: its disc as a cap, each cone point at its height from the loop. Two
+   * smooth moves do it, and both leave the rim where it is: the disc's inside is slid along the seal's line
+   * (z -> z + a (1 - |z|^2): nothing at the rim, a at the middle), and every radius is then drawn in or out by one
+   * power k. a and k are the two numbers that put the two cone points at their two places.
+   */
+  const capOf = (k) => {
+    const cap = caps[k], T = Math.tan(cap / 2), f = (r) => (2 * Math.atan(r * T)) / cap;          // the cap seen from its pole
+    const [xP, xQ] = spots[k], wantP = (cap - pillows[k].hP / scale) / cap, wantQ = (cap - pillows[k].hQ / scale) / cap;
+    const none = { cap, f, a: 0, k: 1 };
+    if (!(wantP > 1e-6 && wantP < 1 - 1e-9 && wantQ > 1e-6 && wantQ < 1 - 1e-9 && xP > 0.02 && xQ > 0.02 && xP < 0.999 && xQ < 0.999)) return none;
+    const rP = (a) => xP + a * (1 - xP * xP), rQ = (a) => xQ - a * (1 - xQ * xQ), ratio = Math.log(wantP) / Math.log(wantQ);
+    // (the slide keeps every point on its side of the middle, and is one to one: |a| < 1/2)
+    let lo = Math.max(-0.45, -(xP - 0.02) / (1 - xP * xP)), hi = Math.min(0.45, (xQ - 0.02) / (1 - xQ * xQ));
+    const off = (a) => Math.log(f(rP(a))) / Math.log(f(rQ(a))) - ratio;          // falls as a rises
+    if (off(lo) <= 0) hi = lo; else if (off(hi) >= 0) lo = hi;
+    for (let it = 0; it < 60 && hi - lo > 1e-14; it++) { const mid = (lo + hi) / 2; if (off(mid) > 0) lo = mid; else hi = mid; }
+    const a = (lo + hi) / 2;
+    return { cap, f, a, k: Math.min(WARP, Math.max(1 / WARP, Math.log(wantP) / Math.log(f(rP(a))))) };
+  };
+  /**
+   * A pillow whose neighbour is a pair of 2s on the loop (pillow o): the confocal coordinates round that pair's seal,
+   * an arc of half length `half` over pole o, and where they put this pillow's two cone points. The rule is the caps'
+   * own: a cone point stands its height h (over rho) from the loop, at its foot; and its foot is as far along the
+   * seal from the seal's end as it is along the loop. (So at Twist 0 it stands on the seal's own great circle, beyond
+   * an end, and that circle is to scale. Its true distances to the seal's two ends cannot both be kept: a cone point
+   * of order 2 is opened to twice its angle here, and what is straight through it on the sphere is not in the pattern.)
+   */
+  const slitOf = (k) => {
+    const o = 1 - k, half = caps[o], sl = Math.tan(half / 2), fold = (TAU * local(k, base[o])) / cuff, pl = pillows[k];
+    /** How far apart two points seen from the pole are on the sphere (an arc). */
+    const arc = (ax, ay, bx, by) => 2 * Math.asin(Math.min(1, Math.hypot(ax - bx, ay - by) / Math.sqrt((1 + ax * ax + ay * ay) * (1 + bx * bx + by * by))));
+    const cone = (angle, x, h) => {
+      const nu = wrapPi(angle - fold), mu = -Math.log(Math.max(1e-9, x));          // where its foot is on the loop, and how far in it stands
+      // its foot on the seal: as far from the seal's middle, along it, as the loop has it
+      const along = half * (1 - (2 * Math.abs(nu)) / Math.PI), nuT = Math.acos(Math.max(-1, Math.min(1, Math.tan(along / 2) / sl))) * (nu < 0 ? -1 : 1);
+      const c = Math.cos(nuT), sn = Math.sin(nuT), want = Math.min(Math.PI - 1e-6, h / scale);
+      let lo = 0, hi = 12;
+      for (let it = 0; it < 60; it++) {
+        const m = (lo + hi) / 2;
+        if (arc(sl * Math.cosh(m) * c, sl * Math.sinh(m) * sn, sl * c, 0) < want) lo = m; else hi = m;
+      }
+      return { nu, mu, k: Math.min(WARP, Math.max(1 / WARP, mu > 1e-9 ? (lo + hi) / 2 / mu : 1)), turn: wrapPi(nuT - nu) };
+    };
+    return { o, sl, fold, cf: Math.cos(fold), sf: Math.sin(fold), P: cone(0, spots[k][0], pl.hP), Q: cone(Math.PI, spots[k][1], pl.hQ) };
+  };
+  const layouts = discs.map((D, k) => (!D ? null : degenerate[1 - k] ? slitOf(k) : capOf(k)));
+
   /** A disc point of pillow k (z = x + i y) on the unit sphere. */
   function onSphere(k, x, y) {
-    const o = 1 - k;
+    const o = 1 - k, W = layouts[k];
     if (!degenerate[o]) {
-      // the hemisphere seen from its pole; the loop's own angle runs with theta above, against it below
-      const lon = lonOf(base[k]), c = Math.cos(lon), s = Math.sin(lon), yy = side[k] * y, r2 = x * x + y * y, d = 1 + r2;
-      return [(2 * (c * x - s * yy)) / d, (2 * (s * x + c * yy)) / d, (side[k] * (1 - r2)) / d];
+      // the cap seen from its pole; the loop's own angle runs with theta above, against it below. The disc's inside
+      // slid along the seal's line, every radius drawn in or out by one power (capOf)
+      const x1 = x + W.a * (1 - Math.min(1, x * x + y * y)), r = Math.hypot(x1, y);
+      if (r < 1e-12) return [0, 0, side[k]];
+      const colat = W.cap * Math.pow(W.f(Math.min(1, r)), W.k), az = lonOf(base[k]) + Math.atan2(side[k] * y, x1), sn = Math.sin(colat);
+      return [sn * Math.cos(az), sn * Math.sin(az), side[k] * Math.cos(colat)];
     }
     // the other pair lies on the loop: the disc is closed along the unit circle as the loop is folded there, about
-    // that pair's first point; its seal is then the stretch from -1 to 1, laid over the other pole
-    const fold = (TAU * local(k, base[o])) / cuff, cf = Math.cos(fold), sf = Math.sin(fold);
-    let zx = x * cf + y * sf, zy = -x * sf + y * cf;
-    const r2 = Math.max(1e-18, zx * zx + zy * zy);
-    let wx = (zx + zx / r2) / 2, wy = (zy - zy / r2) / 2;                 // (z + 1 / z) / 2
-    wy *= side[o];                                                     // (the print the right way round, seen from outside)
-    const lon = lonOf(base[o]), c = Math.cos(lon), s = Math.sin(lon), ux = SLIT * (c * wx - s * wy), uy = SLIT * (s * wx + c * wy), d = 1 + ux * ux + uy * uy;
+    // that pair's first point, in confocal coordinates round the pair's seal (mu = 0: the seal itself)
+    const zx = x * W.cf + y * W.sf, zy = -x * W.sf + y * W.cf, r = Math.max(1e-9, Math.min(1, Math.hypot(zx, zy))), nu = Math.atan2(zy, zx), mu = -Math.log(r);
+    const c2 = Math.cos((nu - W.P.nu) / 2) ** 2, muS = Math.min(30, mu * (W.P.k * c2 + W.Q.k * (1 - c2)));
+    const nuS = nu + W.P.turn * ease(mu / W.P.mu) * c2 + W.Q.turn * ease(mu / W.Q.mu) * (1 - c2);
+    // w = cosh(mu - i nu): (z + 1 / z) / 2 where nothing is drawn in or out (the print the right way round, seen from outside)
+    const wx = W.sl * Math.cosh(muS) * Math.cos(nuS), wy = -W.sl * Math.sinh(muS) * Math.sin(nuS) * side[o];
+    const lon = lonOf(base[o]), c = Math.cos(lon), sn = Math.sin(lon), ux = c * wx - sn * wy, uy = sn * wx + c * wy, d = 1 + ux * ux + uy * uy;
     return [(2 * ux) / d, (2 * uy) / d, (side[o] * (1 - ux * ux - uy * uy)) / d];
   }
   /** Pillow k's point `thl` along the loop from its first cone point's foot, the share t of the way from the loop to its roof. */
@@ -273,11 +347,13 @@ export function smoothOf(state, card, { radius = 1, memo = null } = {}) {
     else { const o = 1 - k, thl = local(o, base[k] + (w ? cuff / 2 : 0)); u = unit(o, thl, 0); }
     cones.push({ feature: sX.perm[2 * k + w], pillow: k, p: [radius * u[0], radius * u[1], radius * u[2]] });
   }
+  // the loop: the parallel where the two caps meet
   let equator = null;
   if (!degenerate[0] && !degenerate[1]) {
     equator = new Float32Array(3 * 120);
-    for (let i = 0; i < 120; i++) { const a = (TAU * i) / 120; equator[3 * i] = radius * Math.cos(a); equator[3 * i + 1] = radius * Math.sin(a); equator[3 * i + 2] = 0; }
+    const rim = radius * Math.sin(caps[0]), z = radius * side[0] * Math.cos(caps[0]);
+    for (let i = 0; i < 120; i++) { const a = (TAU * i) / 120; equator[3 * i] = rim * Math.cos(a); equator[3 * i + 1] = rim * Math.sin(a); equator[3 * i + 2] = z; }
   }
 
-  return { kind, radius, degenerate: degenerate.slice(), cuff, place, trace, mesh, cones, equator, chart: C, sweeps: discs.map((d) => (d ? d.sweeps : 0)) };
+  return { kind, radius, degenerate: degenerate.slice(), cuff, place, trace, mesh, cones, equator, scale, caps, chart: C, sweeps: discs.map((d) => (d ? d.sweeps : 0)) };
 }

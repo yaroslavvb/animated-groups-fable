@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { smoothOf } from '../src/smooth.js';
 import { chainmailOf } from '../src/chainmail.js';
+import { solidOf } from '../src/solid.js';
 import { createSurfaceModel } from '../src/surface-model.js';
 import { stateFor, withNumbers, cardsOf, toHash, fromHash } from '../src/state.js';
 
@@ -65,22 +66,55 @@ test('a point of the pattern lies where the mesh has it, whichever sheet of the 
   }
 });
 
-test('the loop is the equator, each pillow a hemisphere with its two cone points on an arc over its pole', () => {
+test('the loop is a parallel, each pillow a cap with its two cone points on an arc over its pole', () => {
   for (const sig of ['3333', '2345', '2222', '4444']) {
     const { st, M } = sphere(sig, 0.13);
     assert.deepEqual(M.degenerate, [false, false]);
     assert.equal(M.cones.length, 4);
     assert.deepEqual(M.cones.map((c) => c.feature), st.perm, 'the cut\'s first pair, then its second');
-    const [a, b, c, d] = M.cones.map((x) => x.p);
-    assert.ok(a[2] < -0.2 && b[2] < -0.2 && c[2] > 0.2 && d[2] > 0.2, `${sig}: the first pair below, the second above`);
+    assert.ok(Math.abs(M.caps[0] + M.caps[1] - Math.PI) < 1e-12, 'the two caps are the whole sphere');
+    const zL = -Math.cos(M.caps[0]), [a, b, c, d] = M.cones.map((x) => x.p);
+    assert.ok(a[2] < zL - 0.05 && b[2] < zL - 0.05 && c[2] > zL + 0.05 && d[2] > zL + 0.05, `${sig}: the first pair below the loop, the second above`);
     // the two cone points of a pillow and its pole lie on one great circle
     assert.ok(Math.abs(det(a, b, [0, 0, -1])) < 1e-9 && Math.abs(det(c, d, [0, 0, 1])) < 1e-9);
-    // the equator: a circle in the plane z = 0, and the loop of the cut is laid on it
+    // the loop: a circle about the axis, where the caps meet, and the cut's loop is laid on it
     assert.ok(M.equator && M.equator.length >= 3 * 60);
-    for (let i = 0; i < M.equator.length; i += 3) assert.ok(Math.abs(M.equator[i + 2]) < 1e-12 && Math.abs(Math.hypot(M.equator[i], M.equator[i + 1]) - 1) < 1e-6);
+    for (let i = 0; i < M.equator.length; i += 3) assert.ok(Math.abs(M.equator[i + 2] - zL) < 1e-6 && Math.abs(Math.hypot(M.equator[i], M.equator[i + 1]) - Math.sin(M.caps[0])) < 1e-6);
     const loop = M.trace(cut(st).seg[0], cut(st).seg[1], 24);
-    for (let i = 0; i < loop.length; i += 3) assert.ok(Math.abs(loop[i + 2]) < 2e-3, `${sig}: the loop lies on the equator (${loop[i + 2]})`);
+    for (let i = 0; i < loop.length; i += 3) assert.ok(Math.abs(loop[i + 2] - zL) < 2e-3, `${sig}: the loop lies on its parallel (${loop[i + 2]} against ${zL})`);
   }
+});
+
+test('one great circle is to scale: a cone point stands its height from the loop, a seal has its length', () => {
+  // his word (Sun 29 Nov 2026): "the centers are coming quite close to each other, much closer than on the poincare
+  // disk … the distances between the centers on the sphere [should be] a better approximation of true distances"
+  const arc = (p, q) => Math.acos(Math.max(-1, Math.min(1, dot(p, q))));
+  for (const sig of ['3333', '2345', '2222', '4444', '2399', '2346']) for (const tw of [0, 0.21]) {
+    const { M } = sphere(sig, tw), pl = M.chart.pillows;
+    assert.ok(Math.abs(M.scale - (pl[0].hP + pl[0].d + pl[0].hQ + pl[1].hP + pl[1].d + pl[1].hQ) / TAU) < 1e-12);
+    for (let k = 0; k < 2; k++) {
+      const pole = [0, 0, k ? 1 : -1], first = M.cones[2 * k].p, second = M.cones[2 * k + 1].p;
+      assert.ok(Math.abs(M.caps[k] * M.scale - (pl[k].hP + pl[k].d + pl[k].hQ) / 2) < 1e-9, 'the cap reaches half its pillow\'s way round');
+      assert.ok(Math.abs((M.caps[k] - arc(pole, first)) * M.scale - pl[k].hP) < 1e-6, `${sig}: the first cone point stands its height from the loop`);
+      assert.ok(Math.abs((M.caps[k] - arc(pole, second)) * M.scale - pl[k].hQ) < 1e-6, `${sig}: and the second`);
+      assert.ok(Math.abs(arc(first, second) * M.scale - pl[k].d) < 1e-6, `${sig}: the seal has its length`);
+    }
+  }
+});
+
+test('no two cone points stand much closer on the sphere than they are; at the flat states their four sides are true', () => {
+  const arc = (p, q) => Math.acos(Math.max(-1, Math.min(1, dot(p, q))));
+  let least = Infinity;
+  for (const sig of ['3333', '2345', '2222', '4444', '2223', '2246', '2229']) for (const tw of [0, 0.125, 0.25, 0.375, 0.5, -0.3]) {
+    const st = twisted(sig, tw), M = smoothOf(st, cut(st), { radius: 1 }), truth = solidOf(st).dist, at = (f) => M.cones.find((c) => c.feature === f).p;
+    const ratios = [];
+    for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) ratios.push((arc(at(a), at(b)) * M.scale) / truth[a][b]);
+    least = Math.min(least, ...ratios);
+    assert.ok(Math.min(...ratios) > 0.85, `${sig} tw ${tw}: a pair stands at ${Math.min(...ratios).toFixed(2)} of its true distance`);
+    // flat (Twist 0 and 1/2): the orbifold is a doubled quadrilateral, and its four sides are arcs of one great circle
+    if (tw === 0 || tw === 0.5) assert.equal(ratios.filter((r) => Math.abs(r - 1) < 1e-4).length, 4, `${sig} tw ${tw}: four true sides (${ratios.map((r) => r.toFixed(3))})`);
+  }
+  assert.ok(least < 1, 'and the sphere does not flatter them either');
 });
 
 test('a Twist turns the upper hemisphere against the lower by its share of a whole turn, and nothing else moves', () => {
@@ -144,18 +178,26 @@ test('the chainmail on the sphere: every collar is one ring round its own cone p
   }
 });
 
-test('a pair of 2s on the loop: the other pillow is the whole sphere, the pair\'s seal half a great circle over a pole', () => {
-  for (const sig of ['2223', '2246']) {
-    const { st, M } = sphere(sig, 0.2), k = M.degenerate.indexOf(true);
+test('a pair of 2s on the loop: the other pillow is the whole sphere, the pair\'s seal an arc over a pole, as long as it is', () => {
+  const arc = (p, q) => Math.acos(Math.max(-1, Math.min(1, dot(p, q))));
+  for (const sig of ['2223', '2246']) for (const tw of [0, 0.2]) {
+    const { st, M } = sphere(sig, tw), k = M.degenerate.indexOf(true);
     assert.ok(k === 0 || k === 1, `${sig}: one pillow is no pillow`);
     assert.equal(M.equator, null);
-    const pair = M.cones.filter((c) => c.pillow === k), rest = M.cones.filter((c) => c.pillow !== k);
+    const pair = M.cones.filter((c) => c.pillow === k), rest = M.cones.filter((c) => c.pillow !== k), pole = [0, 0, k ? 1 : -1];
     assert.deepEqual(pair.map((c) => st.orders[st.perm.indexOf(c.feature)]), [2, 2]);
-    // its two ends: opposite points of the equator
-    assert.ok(Math.abs(pair[0].p[2]) < 1e-3 && Math.abs(pair[1].p[2]) < 1e-3, `${sig}: on the equator (${pair[0].p[2]}, ${pair[1].p[2]})`);
-    assert.ok(Math.hypot(pair[0].p[0] + pair[1].p[0], pair[0].p[1] + pair[1].p[1]) < 1e-3, 'opposite');
-    // the other two cone points are four different places from them
-    for (const a of rest) for (const b of pair) assert.ok(Math.hypot(a.p[0] - b.p[0], a.p[1] - b.p[1], a.p[2] - b.p[2]) > 0.15);
+    // its two ends: as far from the pole either way as half the seal is long, on one great circle through the pole
+    for (const c of pair) assert.ok(Math.abs(arc(pole, c.p) - M.caps[k]) < 1e-6, `${sig}: an end of the seal stands ${arc(pole, c.p)} from the pole (${M.caps[k]})`);
+    assert.ok(Math.abs(det(pair[0].p, pair[1].p, pole)) < 1e-6 && arc(pair[0].p, pair[1].p) > 1.99 * M.caps[k]);
+    assert.ok(Math.abs(arc(pair[0].p, pair[1].p) * M.scale - M.cuff / 2) < 1e-6, 'the seal is half the loop long');
+    // the other two cone points: each its height from the loop, measured to its foot on the seal
+    for (const a of rest) for (const b of pair) assert.ok(arc(a.p, b.p) * M.scale > 0.5);
+    if (tw === 0) {
+      // flat: all four on the seal's great circle, each of the other two its height beyond an end
+      const pl = M.chart.pillows[1 - k], heights = [pl.hP, pl.hQ].sort(), gaps = rest.map((a) => Math.min(...pair.map((b) => arc(a.p, b.p))) * M.scale).sort();
+      for (const a of rest) assert.ok(Math.abs(det(a.p, pair[0].p, pair[1].p)) < 1e-6);
+      assert.ok(Math.abs(gaps[0] - heights[0]) < 1e-5 && Math.abs(gaps[1] - heights[1]) < 1e-5, `${sig}: ${gaps} against ${heights}`);
+    }
   }
 });
 

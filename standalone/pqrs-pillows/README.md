@@ -318,11 +318,23 @@ understanding why we can't have interlocking of all the rings". The solid is exa
 move with every Twist. The sphere is the other thing: **not to scale**, and nothing on it moves under a Twist but the
 Twist itself.
 
-- **What is where.** The loop moved last (the engine's cut) is the equator, to scale along itself. Each of its two
-  pillows is a hemisphere: the cut's first pair below, the other above. A pillow's seal is an arc of a great circle
-  over its pole, its two cone points the ends of that arc (3333: 42 degrees from the equator). A Twist turns the
-  upper hemisphere against the lower by the Twist's share of a whole turn (`test/smooth.test.js`: to 1e-9; the lower
-  pair does not move at all).
+- **What is where.** The loop moved last (the engine's cut) is a parallel of the sphere. Each of its two pillows is
+  a cap: the cut's first pair below the loop, the other above. A pillow's seal is an arc of a great circle over its
+  pole, its two cone points the ends of that arc. A Twist turns the upper cap against the lower by the Twist's share
+  of a whole turn (`test/smooth.test.js`: to 1e-9; the lower pair does not move at all).
+- **How far the cone points stand apart** (his word, about 16:40: "the centers are coming quite close to each other,
+  much closer than on the poincare disk … the distances between the centers on the sphere [should be] a better
+  approximation of true distances"). One great circle is to scale: the one through both poles on which all four cone
+  points stand at Twist 0. Round it: from the loop up to a cone point (its height h), along the seal (d) to the other
+  one, down to the loop, and the same through the other pillow. So the sphere's radius is
+  (hP + d + hQ + hR + d' + hS) / 2π of the pattern's lengths (`M.scale`), a pillow's cap reaches half its own share
+  of that circle, and a cone point stands h from the loop. At the flat states (Twist 0, ±1/2) the four sides of the
+  doubled quadrilateral are true arcs; the two diagonals read long (3333: 3.53 for 2.29), and so does a distance
+  across the loop while its two points are not on one meridian: a sphere has no room for the width of a hyperbolic
+  plane. No pair stands closer than 0.87 of its true distance (`node dev/solid/probe-centres.mjs`). Before, a cone
+  point stood where a conformal map put it: on 2223, 13 degrees from one neighbour and 167 from the next, which are
+  equally far from it. The disc is brought there by two smooth moves that leave its rim alone: its inside slid along
+  the seal's line, and every radius drawn in or out by one power.
 - **How a pillow is laid on its hemisphere.** In the loop's own chart a pillow is the strip between the loop and its
   seal, folded along the seal. That disc gets a grid (96 round, 18 across; the seal's points counted once) and is
   laid in the unit disc with the loop evenly round the rim and every other point at the mean of its neighbours,
@@ -343,8 +355,12 @@ Twist itself.
   lying on the sphere (§ "The symbols").
 - **A pair of 2s on the loop** (2223, 22xy when that pair is cut off): it has no pillow, the loop is its seal run
   there and back. The other pillow is then the whole sphere, its disc closed along its rim as the loop is folded
-  (z to (z + 1/z)/2), and the pair's seal is half a great circle over the other pole. A Twist slides the pillow
-  round under that arc: no plain turn there, and no equator is drawn.
+  (confocal coordinates round the seal), and the pair's seal is an arc over the other pole, as long as it is. The
+  other two cone points stand their heights from the loop, each at its foot on that arc: at Twist 0 all four are on
+  the arc's great circle, to scale. A Twist slides the pillow round under the arc: no plain turn there, and no
+  parallel is drawn. (A cone point of order 2 is opened to twice its angle on the sphere, so the true distances from
+  a cone point to BOTH ends of the arc cannot be kept: the pillow's own seal reads up to 1.75 of its length at
+  Twist 1/4.)
 - **What it shows about the links.** With the chainmail on, the equator is drawn (thin, the cut's colour) and the
   four rings lie two below it and two above, each over the equator a little. A Twist carries the upper two round
   against the lower two. On 3333 at Twist 0 the ring of R lies over the ring of P along half the equator; a quarter
