@@ -81,6 +81,7 @@ const dbgStatusEl = $('#dbg-status');
 const dbgMsgEl = $('#dbg-msg');
 const dbgToggleBtn = $('#dbg-toggle');
 const dbgResyncBtn = $('#dbg-resync');
+const dbgZeroDomBtn = $('#dbg-zerodom');
 const dbgMotionBtns = [...document.querySelectorAll('[data-dbg-motion]')];
 const dbgSpeedBtns = [...document.querySelectorAll('[data-dbg-speed]')];
 const dbgScaleBtns = [...document.querySelectorAll('[data-dbg-scale]')];
@@ -915,6 +916,7 @@ try {
 let iframeInteracted = !inCrossOriginFrame;
 let debugRaf = 0;
 let debugRunning = true;
+let debugZeroDom = true;
 let debugMode = 'pan';
 let debugSpeed = 'med';
 let debugScaleMode = 'auto';
@@ -993,6 +995,10 @@ function syncDebugControls() {
     dbgToggleBtn.setAttribute('aria-pressed', String(debugRunning));
     dbgToggleBtn.textContent = debugRunning ? 'Pause' : 'Resume';
   }
+  if (dbgZeroDomBtn) {
+    dbgZeroDomBtn.setAttribute('aria-pressed', String(debugZeroDom));
+    dbgZeroDomBtn.textContent = debugZeroDom ? 'Zero-DOM: ON' : 'Zero-DOM: OFF';
+  }
   if (dbgHudToggle) {
     dbgHudToggle.setAttribute('aria-pressed', String(debugRunning));
     dbgHudToggle.textContent = debugRunning ? 'Pause' : 'Resume';
@@ -1028,7 +1034,7 @@ function renderDebugDOM(snap) {
   if (dbgFpsEl) dbgFpsEl.textContent = `${snap.fps > 0 ? snap.fps : '—'} FPS · ${snap.dtMs > 0 ? snap.dtMs.toFixed(2) : '—'} ms`;
   if (dbgIdealEl) dbgIdealEl.textContent = `target ${snap.idealMs.toFixed(2)} ms · lock ${snap.goodSeconds}s`;
   if (dbgJitterEl) dbgJitterEl.textContent = `±${Math.abs(snap.jitterMs).toFixed(2)} ms · p95 ${snap.jitterP95Ms.toFixed(1)}`;
-  if (dbgStuttersEl) dbgStuttersEl.textContent = `${snap.stutters} stutters · ${snap.droppedFrames} drops`;
+  if (dbgStuttersEl) dbgStuttersEl.textContent = `${snap.stutters} stut · ${snap.rafSkips}R/${snap.lateSkips}L/${snap.gpuSkips}G`;
   if (dbgLatEl) {
     dbgLatEl.textContent = snap.inputLatencyP95Ms !== null
       ? `in ${snap.inputLatencyMs.toFixed(1)} · JS ${snap.renderP50Ms.toFixed(2)} ms`
@@ -1082,7 +1088,7 @@ function debugTick(rafTs) {
         stage.decorate();
         stage.R.render();
       }
-      if (nowStart - lastTwistSyncTs >= 120) {
+      if (!debugZeroDom && nowStart - lastTwistSyncTs >= 120) {
         lastTwistSyncTs = nowStart;
         suppressSlider = true;
         twScrub.set(twToU(state.tw));
@@ -1098,15 +1104,16 @@ function debugTick(rafTs) {
   }
   const gpuSamples = pattern.consumeGpuSamples();
   debugMonitor.endFrame(performance.now(), { gpuSamples, glScale: pattern.state().glScale });
-  if (nowStart - lastDbgGraphTs >= 33) {
+  const graphInterval = debugZeroDom ? 100 : 66;
+  if (nowStart - lastDbgGraphTs >= graphInterval) {
     lastDbgGraphTs = nowStart;
     drawJitterGraph(dbgGraph, debugMonitor, isDark(), getDbgGraphSize());
   }
-  const snap = debugMonitor.snapshot();
-  if (snap.status.code !== lastDbgStatusCode || nowStart - lastDbgUiTs >= 180) {
-    lastDbgStatusCode = snap.status.code;
+  const stCode = debugMonitor.status.code;
+  if (stCode !== lastDbgStatusCode || (!debugZeroDom && nowStart - lastDbgUiTs >= 1000)) {
+    lastDbgStatusCode = stCode;
     lastDbgUiTs = nowStart;
-    renderDebugDOM(snap);
+    renderDebugDOM(debugMonitor.snapshot());
   }
   debugRaf = requestAnimationFrame(debugTick);
 }
@@ -1145,7 +1152,7 @@ function showTab(nextTab, { writeHash = true } = {}) {
       patWheelArmed = false;
       debugMonitor.reset('Measuring refresh rate...', true);
     }
-    pattern.setGpuTiming(true);
+    pattern.setGpuTiming(true, { sampleStride: 8 });
     dbgGraphSize = null;
     syncDebugControls();
     renderDebugDOM(debugMonitor.snapshot());
@@ -1157,7 +1164,10 @@ function showTab(nextTab, { writeHash = true } = {}) {
   } else {
     stopDebugLoop();
     pattern.setGpuTiming(false);
-    if (prevTab === 'debug') pattern.setInteractiveScale(false);
+    if (prevTab === 'debug') {
+      pattern.setInteractiveScale(false);
+      if (debugMode === 'twist') syncUI();
+    }
     syncDebugControls();
     if (tab === 'play') {
       stage.R.resize();
@@ -1279,8 +1289,13 @@ const isPatternFs = () => nativeFsEl() === pane2El || fallbackFs;
 function toggleDebugRunning() {
   debugRunning = !debugRunning;
   debugPrevTs = 0;
-  if (!debugRunning) pattern.setInteractiveScale(false);
-  else pattern.setInteractiveScale(dbgUseScale(), dbgScaleOverride());
+  if (!debugRunning) {
+    pattern.setInteractiveScale(false);
+    if (debugMode === 'twist') syncUI();
+    renderDebugDOM(debugMonitor.snapshot());
+  } else {
+    pattern.setInteractiveScale(dbgUseScale(), dbgScaleOverride());
+  }
   syncDebugControls();
 }
 
@@ -1307,6 +1322,14 @@ if (dbgResyncBtn) {
     lastDbgGraphTs = 0;
     renderDebugDOM(debugMonitor.snapshot());
     drawJitterGraph(dbgGraph, debugMonitor, isDark(), getDbgGraphSize());
+  });
+}
+if (dbgZeroDomBtn) {
+  dbgZeroDomBtn.addEventListener('click', () => {
+    debugZeroDom = !debugZeroDom;
+    lastDbgUiTs = 0;
+    syncDebugControls();
+    renderDebugDOM(debugMonitor.snapshot());
   });
 }
 const onFirstFrameGesture = () => {
@@ -1514,6 +1537,7 @@ window.addEventListener('hashchange', () => applyHash(window.location.hash, { in
 function debugSummary() {
   return {
     running: debugRunning,
+    zeroDom: debugZeroDom,
     mode: debugMode,
     speed: debugSpeed,
     useScale: dbgUseScale(),

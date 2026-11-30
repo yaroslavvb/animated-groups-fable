@@ -988,20 +988,42 @@ export function createHyperbolicGL(canvas2d) {
 
   let lost = false;
   let gpuTiming = false;
+  let gpuSampleStride = 1;
+  let gpuSampleCd = 0;
   let tqExt = null;
-  const gpuQueries = [];
+  const gpuQueryPool = [null, null, null, null];
+  const gpuQueryPending = [0, 0, 0, 0];
+  const gpuQueryAge = [0, 0, 0, 0];
+  let gpuQueryIdx = 0;
   const gpuSamples = [];
 
+  const ensureGpuQueries = () => {
+    if (!tqExt || !gl || lost) return;
+    for (let i = 0; i < 4; i++) {
+      if (!gpuQueryPool[i]) gpuQueryPool[i] = gl.createQuery();
+    }
+  };
+
   const clearGpuQueries = () => {
-    while (gpuQueries.length) {
-      const q = gpuQueries.pop();
+    for (let i = 0; i < 4; i++) {
+      const q = gpuQueryPool[i];
+      gpuQueryPool[i] = null;
+      gpuQueryPending[i] = 0;
+      gpuQueryAge[i] = 0;
       if (gl && !lost && q) try { gl.deleteQuery(q); } catch {}
     }
+    gpuQueryIdx = 0;
+    gpuSampleCd = 0;
     gpuSamples.length = 0;
   };
 
   glCanvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; clearGpuQueries(); });
-  glCanvas.addEventListener('webglcontextrestored', () => { lost = false; tqExt = gpuTiming ? gl.getExtension('EXT_disjoint_timer_query_webgl2') : null; initResources(); });
+  glCanvas.addEventListener('webglcontextrestored', () => {
+    lost = false;
+    tqExt = gpuTiming ? gl.getExtension('EXT_disjoint_timer_query_webgl2') : null;
+    initResources();
+    if (gpuTiming && tqExt) ensureGpuQueries();
+  });
 
   let bakeProg = null, mainProg = null, emptyVao = null;
   let polyTex = null, commaTex = null, bakeFbo = null;
@@ -1185,11 +1207,18 @@ export function createHyperbolicGL(canvas2d) {
       mode: lastScaleMode,
     }),
 
-    setGpuTiming(on) {
+    setGpuTiming(on, opts = {}) {
       gpuTiming = !!on;
+      const nextStride = Math.max(1, (opts && opts.sampleStride) ? (opts.sampleStride | 0) : 1);
+      if (nextStride !== gpuSampleStride) {
+        gpuSampleStride = nextStride;
+        gpuSampleCd = 0;
+      }
       if (gpuTiming) {
         if (!tqExt && gl && !lost) tqExt = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+        if (tqExt) ensureGpuQueries();
       } else {
+        gpuSampleStride = 1;
         clearGpuQueries();
       }
     },
@@ -1546,10 +1575,54 @@ export function createHyperbolicGL(canvas2d) {
       gl.uniform3f(mainLocs.uFoldCtrl, isMotion ? 36 : 56, isMotion ? 0.992 : 0.996, isMotion ? 0.986 : 0.992);
       gl.uniform1f(mainLocs.uHasMirrors, modelInfo.hasMirrors);
 
-      let timingQ = null;
+      let activeSlot = -1;
+      let activeQ = null;
       if (gpuTiming && tqExt) {
-        timingQ = gl.createQuery();
-        gl.beginQuery(tqExt.TIME_ELAPSED_EXT, timingQ);
+        // Poll completed queries before starting a new one; skip availability IPC until 3 frames in when sampled
+        let checkedDisjoint = false;
+        let isDisjoint = false;
+        for (let k = 0; k < 4; k++) {
+          const s = (gpuQueryIdx + k) & 3;
+          if (!gpuQueryPending[s]) continue;
+          gpuQueryAge[s]++;
+          if (gpuSampleStride > 1 && gpuQueryAge[s] < 3) continue;
+          const q = gpuQueryPool[s];
+          if (!q) {
+            gpuQueryPending[s] = 0;
+            gpuQueryAge[s] = 0;
+            continue;
+          }
+          try {
+            if (gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) {
+              if (!checkedDisjoint) {
+                checkedDisjoint = true;
+                isDisjoint = !!gl.getParameter(tqExt.GPU_DISJOINT_EXT);
+              }
+              if (!isDisjoint) {
+                const ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6;
+                if (Number.isFinite(ms) && ms > 0) {
+                  gpuSamples.push(ms);
+                  if (gpuSamples.length > 64) gpuSamples.shift();
+                }
+              }
+              gpuQueryPending[s] = 0;
+              gpuQueryAge[s] = 0;
+            } else if (gpuQueryAge[s] > 32) {
+              gpuQueryPending[s] = 0;
+              gpuQueryAge[s] = 0;
+            }
+          } catch {
+            gpuQueryPending[s] = 0;
+            gpuQueryAge[s] = 0;
+          }
+        }
+        if (gpuSampleCd > 0) {
+          gpuSampleCd--;
+        } else if (!gpuQueryPending[gpuQueryIdx] && gpuQueryPool[gpuQueryIdx]) {
+          activeSlot = gpuQueryIdx;
+          activeQ = gpuQueryPool[gpuQueryIdx];
+          try { gl.beginQuery(tqExt.TIME_ELAPSED_EXT, activeQ); } catch { activeQ = null; activeSlot = -1; }
+        }
       }
 
       gl.drawArrays(gl.TRIANGLES, 0, 96);
@@ -1561,20 +1634,14 @@ export function createHyperbolicGL(canvas2d) {
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
       }
 
-      if (timingQ) {
-        gl.endQuery(tqExt.TIME_ELAPSED_EXT);
-        gpuQueries.push(timingQ);
-        while (gpuQueries.length > 3 && gl.getQueryParameter(gpuQueries[0], gl.QUERY_RESULT_AVAILABLE)) {
-          const q = gpuQueries.shift();
-          if (!gl.getParameter(tqExt.GPU_DISJOINT_EXT)) {
-            const ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6;
-            if (Number.isFinite(ms) && ms > 0) {
-              gpuSamples.push(ms);
-              if (gpuSamples.length > 64) gpuSamples.shift();
-            }
-          }
-          gl.deleteQuery(q);
-        }
+      if (activeQ) {
+        try {
+          gl.endQuery(tqExt.TIME_ELAPSED_EXT);
+          gpuQueryPending[activeSlot] = 1;
+          gpuQueryAge[activeSlot] = 0;
+          gpuQueryIdx = (activeSlot + 1) & 3;
+          gpuSampleCd = gpuSampleStride - 1;
+        } catch {}
       }
     },
 

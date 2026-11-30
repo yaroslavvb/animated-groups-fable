@@ -389,7 +389,7 @@ export function createPattern(canvas, opts = {}) {
   const smBuf = { cap: 0, ptCap: 0, sx: null, sy: null, dx: null, dy: null, len: null, rt: null, tx: null, ty: null, sharp: null };
   let raf = 0;
   let hots = [], hot = null, home = null;      // the outlined tile's glued edges on the screen, the pair a pointer is on (a, b, ...), the tile's middle
-  let trace = null, drawSource = 'raf', lastStepRotDeg = 0, layoutReadCount = 0, gpuTimingOn = false;
+  let trace = null, drawSource = 'raf', lastStepRotDeg = 0, layoutReadCount = 0, gpuTimingOn = false, gpuTimingOpts = {};
 
   const recordTrace = (t0, frameTs) => {
     if (!trace) return;
@@ -1797,13 +1797,19 @@ export function createPattern(canvas, opts = {}) {
       if (model) draw();
     },
     isUserInteracting: () => !!(drag || coast || wheelRaf),
-    setGpuTiming(on) { gpuTimingOn = !!on; if (gl && gl.setGpuTiming) gl.setGpuTiming(gpuTimingOn); },
+    setGpuTiming(on, opts = {}) {
+      gpuTimingOn = !!on;
+      gpuTimingOpts = opts || {};
+      if (gl && gl.setGpuTiming) gl.setGpuTiming(gpuTimingOn, gpuTimingOpts);
+    },
     gpuTimerSupported: () => !!(usingGL && gl && gl.gpuTimerSupported && gl.gpuTimerSupported()),
     consumeGpuSamples: () => (usingGL && gl && gl.consumeGpuSamples ? gl.consumeGpuSamples() : []),
     startTrace({ maxFrames = 600 } = {}) {
       const prevGpuTiming = gpuTimingOn;
-      if (gl && gl.setGpuTiming) gl.setGpuTiming(true);
+      const prevGpuOpts = gpuTimingOpts;
+      if (gl && gl.setGpuTiming) gl.setGpuTiming(true, { sampleStride: 1 });
       gpuTimingOn = true;
+      gpuTimingOpts = { sampleStride: 1 };
       if (gl && gl.consumeGpuSamples) gl.consumeGpuSamples();
       trace = {
         maxFrames,
@@ -1813,6 +1819,7 @@ export function createPattern(canvas, opts = {}) {
         prevPan: panDist,
         prevLayoutReads: layoutReadCount,
         prevGpuTiming,
+        prevGpuOpts,
       };
       return true;
     },
@@ -1820,8 +1827,9 @@ export function createPattern(canvas, opts = {}) {
       if (!trace) return null;
       const t = trace;
       trace = null;
-      if (gl && gl.setGpuTiming) gl.setGpuTiming(t.prevGpuTiming);
+      if (gl && gl.setGpuTiming) gl.setGpuTiming(t.prevGpuTiming, t.prevGpuOpts);
       gpuTimingOn = t.prevGpuTiming;
+      gpuTimingOpts = t.prevGpuOpts || {};
       const frames = t.frames;
       const pct = (arr, p) => (arr.length ? arr[Math.min(arr.length - 1, Math.floor(arr.length * p))] : null);
       const dts = frames.filter((f) => f.dt > 0 && f.dt < 120).map((f) => f.dt).sort((a, b) => a - b);

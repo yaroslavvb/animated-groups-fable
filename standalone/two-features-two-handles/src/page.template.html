@@ -75,6 +75,7 @@
             <button class="dbg-btn" type="button" data-dbg-scale="native" aria-pressed="false">1×</button>
           </span>
           <button class="dbg-btn" type="button" id="dbg-resync">Resync</button>
+          <button class="dbg-btn" type="button" id="dbg-zerodom" aria-pressed="true">Zero-DOM: ON</button>
           <button class="dbg-btn" type="button" id="dbg-relock-btn" hidden>Re-lock 120 Hz</button>
           <button class="dbg-btn" type="button" id="dbg-auto-relock" aria-pressed="true" hidden>Auto 120: ON</button>
           <a class="dbg-btn dbg-link" id="dbg-direct-btn" target="_blank" rel="noopener" hidden>Direct ↗</a>
@@ -117,7 +118,7 @@
         </div>
       </div>
       <div class="dbg-graph-wrap">
-        <canvas id="dbg-graph" height="68" aria-label="Frame time and jitter graph"></canvas>
+        <canvas id="dbg-graph" height="86" aria-label="Frame time and jitter graph"></canvas>
         <div class="dbg-legend">
           <span><i class="dbg-sw dbg-sw-ok"></i>Frame dt</span>
           <span><i class="dbg-sw dbg-sw-warn"></i>±½T stutter</span>

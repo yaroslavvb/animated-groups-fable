@@ -399,7 +399,7 @@
         <button type="button" id="btn-ren-worker" aria-pressed="false">Worker GL</button>
       </div>
       <div class="seg-group">
-        <button type="button" id="btn-strobe">Strobe: Dual</button>
+        <button type="button" id="btn-strobe">Strobe: Dual (60Hz+8G)</button>
         <button type="button" id="btn-zerodom" aria-pressed="true">Zero-DOM: ON</button>
         <button type="button" id="btn-reset-skips">Reset Skips</button>
         <button type="button" id="btn-pause" aria-pressed="false">Pause</button>
@@ -419,7 +419,7 @@
       </div>
       <span id="strip-meta">Live HUD renders inside canvas · 0 DOM mutations per frame</span>
     </div>
-    <p class="sub" style="margin:0;font-size:0.74rem;">JS detects rAF gaps (<strong>R</strong>), late-commit/lag spikes (<strong>L</strong>), and Metal GPU stalls (<strong>G</strong>). If the 8-Cell Grid shows a checkerboard (every other box dark) at 0 skips, frames are dropping downstream in WindowServer / ProMotion or on a 60 Hz display — try <strong>Fullscreen</strong> on the 120 Hz screen.</p>
+    <p class="sub" style="margin:0;font-size:0.74rem;"><strong>60 Hz Fusion Pair</strong> (top-right, Rose↔Teal antiphase) blends steadily at clean 120 Hz without false 40 Hz flicker, flashes on any single dropped VSync, and strobes at 30 Hz on 60 Hz. <strong>8-Cell Grid (0–7)</strong> catches downstream WindowServer / multi-monitor 10 ms cutoff drops when JS skips (<strong>R</strong>/<strong>L</strong>/<strong>G</strong> sampled at 5 Hz) read 0 — try <strong>Fullscreen</strong> or <strong>Worker GL</strong>.</p>
   </section>
 
   <section class="grid-4" data-ss-id="auto-section-1k3g91">
@@ -489,7 +489,7 @@
       <span class="sec-note" id="hypothesis-status">Watching for first regime lock…</span>
     </h2>
     <ol class="checklist">
-      <li><strong>M5 Zero-Skip Check:</strong> With <strong>WebGL2</strong> + <strong>Zero-DOM: ON</strong>, watch the <strong>3-Color Strobe</strong> and <strong>8-Cell Frame-Skip Grid (0–7)</strong> on the right of the strip and <code>SKIPS (R/L/G)</code> in the GPU HUD. Toggle <strong>Stress: Old 180ms DOM Churn</strong> to compare against the old textarea/layout stall.</li>
+      <li><strong>M5 Zero-Skip Check:</strong> With <strong>WebGL2</strong> + <strong>Zero-DOM: ON</strong>, check that the <strong>60 Hz Fusion Pair</strong> holds a steady blend (flashes only on real skips), the <strong>8-Cell Grid (0–7)</strong> steps cleanly without checkerboard skips, and <code>SKIPS (R/L/G)</code> stays 0. Toggle <strong>Stress: Old 180ms DOM Churn</strong> to compare against legacy layout churn.</li>
       <li><strong>Worker GL Isolation:</strong> Switch to <strong>Worker GL</strong> to run <code>requestAnimationFrame</code> + WebGL2 on a dedicated worker thread via <code>OffscreenCanvas</code>, immune to main-thread DOM work.</li>
       <li><strong>iPadOS Chrome Tab-Switch Drop:</strong> Open the top-level GitHub Pages URL, switch tabs for 2 seconds and return to watch <code>120 → 60 Hz</code>, then tap <strong>COOP Flip (Re-lock 120 Hz)</strong> to force a fresh <code>WKDisplayLinkHandler</code>.</li>
       <li><strong>Copy Report:</strong> Tap <strong>Copy Full Report</strong> below (report JSON builds lazily on demand so it never costs frame time).</li>
@@ -564,13 +564,19 @@
     const OLS_CAP = 360;
     const MAX_RECTS = 1600;
     const MAX_CHARS = 384;
+    const GPU_SAMPLE_STRIDE = 24;
+    const STROBE_COLS_3 = new Float32Array([1.0, 0.169, 0.839, 0.0, 0.961, 1.0, 0.086, 0.125, 0.200]);
+    const STROBE_HEX_3 = ['#ff2bd6', '#00f5ff', '#162033'];
+    const FUSION_COLS = new Float32Array([0.902, 0.302, 0.722, 0.125, 0.784, 0.847]);
+    const FUSION_HEX = ['#e64db8', '#20c8d8'];
+    const DIGIT_STRS = ['0', '1', '2', '3', '4', '5', '6', '7'];
 
     let canvas = null;
     let gl = null;
     let ctx2d = null;
     let use2d = false;
     let W = 600, H = 320, cssW = 600, cssH = 320, dpr = 1;
-    let strobeMode = 0; // 0: dual, 1: color3, 2: chase4
+    let strobeMode = 0; // 0: Dual (60Hz+8G), 1: 60Hz Fusion, 2: 8-Grid, 3: 3-Color 40Hz
     let paused = false;
     let spinOn = false;
     let rafId = 0;
@@ -599,7 +605,7 @@
     let gHead = 0, gCount = 0;
 
     let totalFrames = 0;
-    let warmupLeft = 20;
+    let warmupLeft = 30;
     let lastRafTs = 0, lastPerfTs = 0, prevJsMs = 0;
     let lastIdealPeriod = 8.3333;
     let stripXFull = 0, stripXHalf = 0;
@@ -623,9 +629,8 @@
     let rectVao = null, rectBuf = null, textVao = null, textBuf = null, atlasTex = null;
     let uRectRes = null, uTextRes = null, uTextSampler = null;
     let gpuTimerExt = null, hasGpuTimer = false;
-    const gpuQueries = [null, null, null, null];
-    const gpuQueryPending = [0, 0, 0, 0];
-    let gpuQueryIdx = 0;
+    const gpuQueries = [null, null];
+    let gpuQueryIdx = 0, gpuPendingSlot = -1, gpuPendingAge = 0, gpuSampleCd = 0;
     const rectVerts = new Float32Array(MAX_RECTS * 36);
     const textVerts = new Float32Array(MAX_CHARS * 48);
     let rectCount = 0, charCount = 0;
@@ -774,10 +779,12 @@
       try {
         gpuTimerExt = gl.getExtension('EXT_disjoint_timer_query_webgl2');
         if (gpuTimerExt) {
-          for (let i = 0; i < 4; i++) {
-            gpuQueries[i] = gl.createQuery();
-            gpuQueryPending[i] = 0;
-          }
+          gpuQueries[0] = gl.createQuery();
+          gpuQueries[1] = gl.createQuery();
+          gpuQueryIdx = 0;
+          gpuPendingSlot = -1;
+          gpuPendingAge = 0;
+          gpuSampleCd = 0;
           hasGpuTimer = true;
         }
       } catch {
@@ -1122,12 +1129,8 @@
       const sy0 = hudH + sPad;
       const shTotal = stripH - sPad * 2 - flashH - sGap;
 
+      const phase2 = totalFrames & 1;
       const phase3 = totalFrames % 3;
-      const cCols = [
-        1.0, 0.169, 0.839,
-        0.0, 0.961, 1.0,
-        0.086, 0.125, 0.200
-      ];
       const phase8 = totalFrames & 7;
       const gGap = Math.max(2, Math.round(3 * dpr));
 
@@ -1135,11 +1138,11 @@
         const topH = Math.round((shTotal - sGap) * 0.44);
         const botY = sy0 + topH + sGap;
         const botH = shTotal - topH - sGap;
-        const w3 = Math.floor((sw - sGap * 2) / 3);
-        for (let i = 0; i < 3; i++) {
-          const ci = ((i + phase3) % 3) * 3;
-          pushRect(sx0 + i * (w3 + sGap), sy0, w3, topH, cCols[ci], cCols[ci + 1], cCols[ci + 2], 1);
-        }
+        const w2 = Math.floor((sw - sGap) / 2);
+        const ci0 = phase2 * 3;
+        const ci1 = (phase2 ^ 1) * 3;
+        pushRect(sx0, sy0, w2, topH, FUSION_COLS[ci0], FUSION_COLS[ci0 + 1], FUSION_COLS[ci0 + 2], 1);
+        pushRect(sx0 + w2 + sGap, sy0, sw - w2 - sGap, topH, FUSION_COLS[ci1], FUSION_COLS[ci1 + 1], FUSION_COLS[ci1 + 2], 1);
         const cw = Math.floor((sw - gGap * 3) / 4);
         const ch = Math.floor((botH - gGap) / 2);
         for (let i = 0; i < 8; i++) {
@@ -1158,12 +1161,12 @@
           }
         }
       } else if (strobeMode === 1) {
-        const w3 = Math.floor((sw - sGap * 2) / 3);
-        for (let i = 0; i < 3; i++) {
-          const ci = ((i + phase3) % 3) * 3;
-          pushRect(sx0 + i * (w3 + sGap), sy0, w3, shTotal, cCols[ci], cCols[ci + 1], cCols[ci + 2], 1);
-        }
-      } else {
+        const w2 = Math.floor((sw - sGap) / 2);
+        const ci0 = phase2 * 3;
+        const ci1 = (phase2 ^ 1) * 3;
+        pushRect(sx0, sy0, w2, shTotal, FUSION_COLS[ci0], FUSION_COLS[ci0 + 1], FUSION_COLS[ci0 + 2], 1);
+        pushRect(sx0 + w2 + sGap, sy0, sw - w2 - sGap, shTotal, FUSION_COLS[ci1], FUSION_COLS[ci1 + 1], FUSION_COLS[ci1 + 2], 1);
+      } else if (strobeMode === 2) {
         const cw = Math.floor((sw - gGap * 3) / 4);
         const ch = Math.floor((shTotal - gGap) / 2);
         for (let i = 0; i < 8; i++) {
@@ -1180,6 +1183,12 @@
             pushRect(cx, cy, cw, ch, 0.067, 0.094, 0.153, 1);
             pushGlyph(48 + i, cx + Math.floor((cw - atlasCellW) * 0.5), cy + Math.floor((ch - atlasCellH) * 0.5), 0.36, 0.44, 0.56, 1);
           }
+        }
+      } else {
+        const w3 = Math.floor((sw - sGap * 2) / 3);
+        for (let i = 0; i < 3; i++) {
+          const ci = ((i + phase3) % 3) * 3;
+          pushRect(sx0 + i * (w3 + sGap), sy0, w3, shTotal, STROBE_COLS_3[ci], STROBE_COLS_3[ci + 1], STROBE_COLS_3[ci + 2], 1);
         }
       }
 
@@ -1239,44 +1248,53 @@
       pushStr('JS ms', Math.round(6 * dpr), scopeY + graphH + Math.round(3 * dpr), 0.50, 0.72, 0.90, 1);
 
       if (hasGpuTimer && gpuTimerExt) {
-        try {
-          const disjoint = gl.getParameter(gpuTimerExt.GPU_DISJOINT_EXT);
-          if (disjoint) {
-            for (let i = 0; i < 4; i++) gpuQueryPending[i] = 0;
-          } else {
-            const readIdx = (gpuQueryIdx + 1) & 3;
-            if (gpuQueryPending[readIdx]) {
-              const avail = gl.getQueryParameter(gpuQueries[readIdx], gl.QUERY_RESULT_AVAILABLE);
-              if (avail) {
-                const ns = gl.getQueryParameter(gpuQueries[readIdx], gl.QUERY_RESULT);
-                gpuQueryPending[readIdx] = 0;
-                const gMs = ns / 1e6;
-                lastGpuMs = gMs;
-                gpuRing[gpuHead] = gMs;
-                gpuHead = (gpuHead + 1) % WINDOW;
-                if (gpuCount < WINDOW) gpuCount++;
-                if (warmupLeft === 0 && gMs > lastIdealPeriod * 0.80) {
-                  gpuSkipCount++;
-                  if (perfNow - lastAnySkipTs > 45) {
-                    lastAnySkipTs = perfNow;
-                    skipCount++;
-                    pageSkipCount++;
-                    cleanStreakFrames = 0;
-                    skipFlashFrames = 24;
-                    skipFlashKind = 3;
-                    if (perfNow - lastSkipPostTs > 250) {
-                      lastSkipPostTs = perfNow;
-                      sendSnapshot('skip');
+        if (gpuPendingSlot >= 0) {
+          gpuPendingAge++;
+          if (gpuPendingAge >= 3) {
+            try {
+              const q = gpuQueries[gpuPendingSlot];
+              if (q && gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) {
+                const disjoint = gl.getParameter(gpuTimerExt.GPU_DISJOINT_EXT);
+                if (!disjoint) {
+                  const ns = gl.getQueryParameter(q, gl.QUERY_RESULT);
+                  const gMs = ns / 1e6;
+                  lastGpuMs = gMs;
+                  gpuRing[gpuHead] = gMs;
+                  gpuHead = (gpuHead + 1) % WINDOW;
+                  if (gpuCount < WINDOW) gpuCount++;
+                  if (warmupLeft === 0 && gMs > lastIdealPeriod * 0.80) {
+                    gpuSkipCount++;
+                    if (perfNow - lastAnySkipTs > 45) {
+                      lastAnySkipTs = perfNow;
+                      skipCount++;
+                      pageSkipCount++;
+                      cleanStreakFrames = 0;
+                      skipFlashFrames = 24;
+                      skipFlashKind = 3;
+                      if (perfNow - lastSkipPostTs > 250) {
+                        lastSkipPostTs = perfNow;
+                        sendSnapshot('skip');
+                      }
                     }
                   }
                 }
+                gpuPendingSlot = -1;
+                gpuPendingAge = 0;
+              } else if (gpuPendingAge > 30) {
+                gpuPendingSlot = -1;
+                gpuPendingAge = 0;
               }
+            } catch {
+              gpuPendingSlot = -1;
+              gpuPendingAge = 0;
             }
           }
-        } catch {}
+        } else if (gpuSampleCd > 0) {
+          gpuSampleCd--;
+        }
       }
 
-      const activeQuery = (hasGpuTimer && gpuTimerExt && !gpuQueryPending[gpuQueryIdx]) ? gpuQueries[gpuQueryIdx] : null;
+      const activeQuery = (hasGpuTimer && gpuTimerExt && gpuPendingSlot < 0 && gpuSampleCd <= 0) ? gpuQueries[gpuQueryIdx] : null;
       if (activeQuery) {
         try { gl.beginQuery(gpuTimerExt.TIME_ELAPSED_EXT, activeQuery); } catch {}
       }
@@ -1309,10 +1327,12 @@
       if (activeQuery) {
         try {
           gl.endQuery(gpuTimerExt.TIME_ELAPSED_EXT);
-          gpuQueryPending[gpuQueryIdx] = 1;
+          gpuPendingSlot = gpuQueryIdx;
+          gpuPendingAge = 0;
+          gpuQueryIdx ^= 1;
+          gpuSampleCd = GPU_SAMPLE_STRIDE;
         } catch {}
       }
-      gpuQueryIdx = (gpuQueryIdx + 1) & 3;
     }
 
     function drawAtlasStr2D(ctx, str, x, y, pal) {
@@ -1441,8 +1461,8 @@
       const sw = strobeW - sPad * 2;
       const sy0 = hudH + sPad;
       const shTotal = stripH - sPad * 2 - flashH - sGap;
+      const phase2 = totalFrames & 1;
       const phase3 = totalFrames % 3;
-      const cHex = ['#ff2bd6', '#00f5ff', '#162033'];
       const phase8 = totalFrames & 7;
       const gGap = Math.max(2, Math.round(3 * dpr));
 
@@ -1450,11 +1470,11 @@
         const topH = Math.round((shTotal - sGap) * 0.44);
         const botY = sy0 + topH + sGap;
         const botH = shTotal - topH - sGap;
-        const w3 = Math.floor((sw - sGap * 2) / 3);
-        for (let i = 0; i < 3; i++) {
-          ctx2d.fillStyle = cHex[(i + phase3) % 3];
-          ctx2d.fillRect(sx0 + i * (w3 + sGap), sy0, w3, topH);
-        }
+        const w2 = Math.floor((sw - sGap) / 2);
+        ctx2d.fillStyle = FUSION_HEX[phase2];
+        ctx2d.fillRect(sx0, sy0, w2, topH);
+        ctx2d.fillStyle = FUSION_HEX[phase2 ^ 1];
+        ctx2d.fillRect(sx0 + w2 + sGap, sy0, sw - w2 - sGap, topH);
         const cw = Math.floor((sw - gGap * 3) / 4);
         const ch = Math.floor((botH - gGap) / 2);
         for (let i = 0; i < 8; i++) {
@@ -1465,20 +1485,20 @@
             ctx2d.fillRect(cx, cy, cw, ch);
             ctx2d.fillStyle = '#22c55e';
             ctx2d.fillRect(cx + Math.round(2 * dpr), cy + Math.round(2 * dpr), Math.max(2, cw - Math.round(4 * dpr)), Math.max(2, ch - Math.round(4 * dpr)));
-            drawAtlasStr2D(ctx2d, String(i), cx + Math.floor((cw - atlasCellW) * 0.5), cy + Math.floor((ch - atlasCellH) * 0.5), 6);
+            drawAtlasStr2D(ctx2d, DIGIT_STRS[i], cx + Math.floor((cw - atlasCellW) * 0.5), cy + Math.floor((ch - atlasCellH) * 0.5), 6);
           } else {
             ctx2d.fillStyle = '#111827';
             ctx2d.fillRect(cx, cy, cw, ch);
-            drawAtlasStr2D(ctx2d, String(i), cx + Math.floor((cw - atlasCellW) * 0.5), cy + Math.floor((ch - atlasCellH) * 0.5), 1);
+            drawAtlasStr2D(ctx2d, DIGIT_STRS[i], cx + Math.floor((cw - atlasCellW) * 0.5), cy + Math.floor((ch - atlasCellH) * 0.5), 1);
           }
         }
       } else if (strobeMode === 1) {
-        const w3 = Math.floor((sw - sGap * 2) / 3);
-        for (let i = 0; i < 3; i++) {
-          ctx2d.fillStyle = cHex[(i + phase3) % 3];
-          ctx2d.fillRect(sx0 + i * (w3 + sGap), sy0, w3, shTotal);
-        }
-      } else {
+        const w2 = Math.floor((sw - sGap) / 2);
+        ctx2d.fillStyle = FUSION_HEX[phase2];
+        ctx2d.fillRect(sx0, sy0, w2, shTotal);
+        ctx2d.fillStyle = FUSION_HEX[phase2 ^ 1];
+        ctx2d.fillRect(sx0 + w2 + sGap, sy0, sw - w2 - sGap, shTotal);
+      } else if (strobeMode === 2) {
         const cw = Math.floor((sw - gGap * 3) / 4);
         const ch = Math.floor((shTotal - gGap) / 2);
         for (let i = 0; i < 8; i++) {
@@ -1489,12 +1509,18 @@
             ctx2d.fillRect(cx, cy, cw, ch);
             ctx2d.fillStyle = '#22c55e';
             ctx2d.fillRect(cx + Math.round(3 * dpr), cy + Math.round(3 * dpr), Math.max(2, cw - Math.round(6 * dpr)), Math.max(2, ch - Math.round(6 * dpr)));
-            drawAtlasStr2D(ctx2d, String(i), cx + Math.floor((cw - atlasCellW) * 0.5), cy + Math.floor((ch - atlasCellH) * 0.5), 6);
+            drawAtlasStr2D(ctx2d, DIGIT_STRS[i], cx + Math.floor((cw - atlasCellW) * 0.5), cy + Math.floor((ch - atlasCellH) * 0.5), 6);
           } else {
             ctx2d.fillStyle = '#111827';
             ctx2d.fillRect(cx, cy, cw, ch);
-            drawAtlasStr2D(ctx2d, String(i), cx + Math.floor((cw - atlasCellW) * 0.5), cy + Math.floor((ch - atlasCellH) * 0.5), 1);
+            drawAtlasStr2D(ctx2d, DIGIT_STRS[i], cx + Math.floor((cw - atlasCellW) * 0.5), cy + Math.floor((ch - atlasCellH) * 0.5), 1);
           }
+        }
+      } else {
+        const w3 = Math.floor((sw - sGap * 2) / 3);
+        for (let i = 0; i < 3; i++) {
+          ctx2d.fillStyle = STROBE_HEX_3[(i + phase3) % 3];
+          ctx2d.fillRect(sx0 + i * (w3 + sGap), sy0, w3, shTotal);
         }
       }
       ctx2d.fillStyle = skipFlashFrames > 0 ? (skipFlashFrames--, skipFlashKind === 1 ? '#ef4444' : skipFlashKind === 2 ? '#f59e0b' : '#c084fc') : '#162033';
@@ -1594,9 +1620,9 @@
 
           const isRafSkip = !isWarmup && (rDt > ideal * 1.38);
           const isLateSkip = !isWarmup && !isRafSkip && (
-            pDt > ideal * 1.38 ||
-            pDt < ideal * 0.58 ||
-            (ringCount >= 16 && lagDev > Math.max(3.0, ideal * 0.36))
+            pDt > ideal * 1.42 ||
+            pDt < ideal * 0.55 ||
+            (ringCount >= 16 && lagDev > Math.max(3.5, ideal * 0.42))
           );
           const isSkip = isRafSkip || isLateSkip;
           let isPageSkip = false;
@@ -1685,7 +1711,7 @@
       } else if (m.type === 'pause') {
         paused = !!m.paused;
         if (!paused) {
-          lastRafTs = 0; lastPerfTs = 0; warmupLeft = 4; resetOls();
+          lastRafTs = 0; lastPerfTs = 0; warmupLeft = 30; resetOls();
           if (!rafId) rafId = self.requestAnimationFrame(tick);
         } else if (rafId) {
           self.cancelAnimationFrame(rafId);
@@ -1695,6 +1721,7 @@
         skipCount = 0; rafSkipCount = 0; lateSkipCount = 0; gpuSkipCount = 0;
         pageSkipCount = 0; compSkipCount = 0; maxLagDevMs = 0;
         cleanStreakFrames = 0; bestCleanStreakFrames = 0; skipFlashFrames = 0;
+        gpuPendingSlot = -1; gpuPendingAge = 0; gpuSampleCd = 0;
         lastHudTextTs = -999;
         sendSnapshot('snapshot');
       } else if (m.type === 'snapshot') {
@@ -1802,6 +1829,12 @@
   const MAX_RECTS = 1600;
   const MAX_CHARS = 384;
   const SKIP_RING_CAP = 32;
+  const GPU_SAMPLE_STRIDE = 24;
+  const STROBE_COLS_3 = new Float32Array([1.0, 0.169, 0.839, 0.0, 0.961, 1.0, 0.086, 0.125, 0.200]);
+  const STROBE_HEX_3 = ['#ff2bd6', '#00f5ff', '#162033'];
+  const FUSION_COLS = new Float32Array([0.902, 0.302, 0.722, 0.125, 0.784, 0.847]);
+  const FUSION_HEX = ['#e64db8', '#20c8d8'];
+  const DIGIT_STRS = ['0', '1', '2', '3', '4', '5', '6', '7'];
 
   const rafRing = new Float64Array(WINDOW);
   const perfRing = new Float64Array(WINDOW);
@@ -1833,7 +1866,7 @@
   let skipRingHead = 0, skipRingCount = 0;
 
   let totalFrames = 0;
-  let warmupLeft = 20;
+  let warmupLeft = 30;
   let lastRafTs = 0, lastPerfTs = 0, prevJsMs = 0;
   let lastRDt = 0, lastPDt = 0, lastLagDev = 0, lastIdealPeriod = 8.3333, lastGpuMs = 0;
   let rafId = 0;
@@ -1841,7 +1874,7 @@
   let zeroDomMode = true;
   let spinOn = false;
   let stressDomChurnOn = false;
-  let strobeMode = 0; // 0: Dual, 1: 3-Color, 2: 8-Grid
+  let strobeMode = 0; // 0: Dual (60Hz+8G), 1: 60Hz Fusion, 2: 8-Grid, 3: 3-Color 40Hz
   let rendererMode = 'webgl2'; // 'webgl2' | 'canvas2d' | 'worker'
   let glRendererStr = 'not-initialized';
 
@@ -2299,9 +2332,8 @@
   let rectVao = null, rectBuf = null, textVao = null, textBuf = null, atlasTex = null;
   let uRectRes = null, uTextRes = null, uTextSampler = null;
   let gpuTimerExt = null, hasGpuTimer = false;
-  const gpuQueries = [null, null, null, null];
-  const gpuQueryPending = [0, 0, 0, 0];
-  let gpuQueryIdx = 0;
+  const gpuQueries = [null, null];
+  let gpuQueryIdx = 0, gpuPendingSlot = -1, gpuPendingAge = 0, gpuSampleCd = 0;
   const rectVerts = new Float32Array(MAX_RECTS * 36);
   const textVerts = new Float32Array(MAX_CHARS * 48);
   let rectCount = 0, charCount = 0;
@@ -2506,10 +2538,12 @@
     try {
       gpuTimerExt = gl.getExtension('EXT_disjoint_timer_query_webgl2');
       if (gpuTimerExt) {
-        for (let i = 0; i < 4; i++) {
-          gpuQueries[i] = gl.createQuery();
-          gpuQueryPending[i] = 0;
-        }
+        gpuQueries[0] = gl.createQuery();
+        gpuQueries[1] = gl.createQuery();
+        gpuQueryIdx = 0;
+        gpuPendingSlot = -1;
+        gpuPendingAge = 0;
+        gpuSampleCd = 0;
         hasGpuTimer = true;
       }
     } catch {
@@ -2730,12 +2764,8 @@
     const sy0 = hudH + sPad;
     const shTotal = stripH - sPad * 2 - flashH - sGap;
 
+    const phase2 = totalFrames & 1;
     const phase3 = totalFrames % 3;
-    const cCols = [
-      1.0, 0.169, 0.839,
-      0.0, 0.961, 1.0,
-      0.086, 0.125, 0.200
-    ];
     const phase8 = totalFrames & 7;
     const gGap = Math.max(2, Math.round(3 * dpr));
 
@@ -2743,11 +2773,11 @@
       const topH = Math.round((shTotal - sGap) * 0.44);
       const botY = sy0 + topH + sGap;
       const botH = shTotal - topH - sGap;
-      const w3 = Math.floor((sw - sGap * 2) / 3);
-      for (let i = 0; i < 3; i++) {
-        const ci = ((i + phase3) % 3) * 3;
-        pushRect(sx0 + i * (w3 + sGap), sy0, w3, topH, cCols[ci], cCols[ci + 1], cCols[ci + 2], 1);
-      }
+      const w2 = Math.floor((sw - sGap) / 2);
+      const ci0 = phase2 * 3;
+      const ci1 = (phase2 ^ 1) * 3;
+      pushRect(sx0, sy0, w2, topH, FUSION_COLS[ci0], FUSION_COLS[ci0 + 1], FUSION_COLS[ci0 + 2], 1);
+      pushRect(sx0 + w2 + sGap, sy0, sw - w2 - sGap, topH, FUSION_COLS[ci1], FUSION_COLS[ci1 + 1], FUSION_COLS[ci1 + 2], 1);
       const cw = Math.floor((sw - gGap * 3) / 4);
       const ch = Math.floor((botH - gGap) / 2);
       for (let i = 0; i < 8; i++) {
@@ -2764,12 +2794,12 @@
         }
       }
     } else if (strobeMode === 1) {
-      const w3 = Math.floor((sw - sGap * 2) / 3);
-      for (let i = 0; i < 3; i++) {
-        const ci = ((i + phase3) % 3) * 3;
-        pushRect(sx0 + i * (w3 + sGap), sy0, w3, shTotal, cCols[ci], cCols[ci + 1], cCols[ci + 2], 1);
-      }
-    } else {
+      const w2 = Math.floor((sw - sGap) / 2);
+      const ci0 = phase2 * 3;
+      const ci1 = (phase2 ^ 1) * 3;
+      pushRect(sx0, sy0, w2, shTotal, FUSION_COLS[ci0], FUSION_COLS[ci0 + 1], FUSION_COLS[ci0 + 2], 1);
+      pushRect(sx0 + w2 + sGap, sy0, sw - w2 - sGap, shTotal, FUSION_COLS[ci1], FUSION_COLS[ci1 + 1], FUSION_COLS[ci1 + 2], 1);
+    } else if (strobeMode === 2) {
       const cw = Math.floor((sw - gGap * 3) / 4);
       const ch = Math.floor((shTotal - gGap) / 2);
       for (let i = 0; i < 8; i++) {
@@ -2784,6 +2814,12 @@
           pushRect(cx, cy, cw, ch, 0.067, 0.094, 0.153, 1);
           pushGlyph(48 + i, cx + Math.floor((cw - atlasCellW) * 0.5), cy + Math.floor((ch - atlasCellH) * 0.5), 0.36, 0.44, 0.56, 1);
         }
+      }
+    } else {
+      const w3 = Math.floor((sw - sGap * 2) / 3);
+      for (let i = 0; i < 3; i++) {
+        const ci = ((i + phase3) % 3) * 3;
+        pushRect(sx0 + i * (w3 + sGap), sy0, w3, shTotal, STROBE_COLS_3[ci], STROBE_COLS_3[ci + 1], STROBE_COLS_3[ci + 2], 1);
       }
     }
 
@@ -2851,41 +2887,50 @@
     pushStr('JS ms', Math.round(6 * dpr), scopeY + graphH + Math.round(3 * dpr), 0.50, 0.72, 0.90, 1);
 
     if (hasGpuTimer && gpuTimerExt) {
-      try {
-        const disjoint = gl.getParameter(gpuTimerExt.GPU_DISJOINT_EXT);
-        if (disjoint) {
-          for (let i = 0; i < 4; i++) gpuQueryPending[i] = 0;
-        } else {
-          const readIdx = (gpuQueryIdx + 1) & 3;
-          if (gpuQueryPending[readIdx]) {
-            const avail = gl.getQueryParameter(gpuQueries[readIdx], gl.QUERY_RESULT_AVAILABLE);
-            if (avail) {
-              const ns = gl.getQueryParameter(gpuQueries[readIdx], gl.QUERY_RESULT);
-              gpuQueryPending[readIdx] = 0;
-              const gMs = ns / 1e6;
-              lastGpuMs = gMs;
-              gpuRing[gpuHead] = gMs;
-              gpuHead = (gpuHead + 1) % WINDOW;
-              if (gpuCount < WINDOW) gpuCount++;
-              if (warmupLeft === 0 && gMs > lastIdealPeriod * 0.80) {
-                gpuSkipCount++;
-                if (perfNow - lastAnySkipTs > 45) {
-                  lastAnySkipTs = perfNow;
-                  skipCount++;
-                  pageSkipCount++;
-                  cleanStreakFrames = 0;
-                  skipFlashFrames = 24;
-                  skipFlashKind = 3;
-                  recordSkipEntry(perfNow, lastRDt, lastPDt, lastLagDev, gMs, lastIdealPeriod, 'gpu', prevJsMs);
+      if (gpuPendingSlot >= 0) {
+        gpuPendingAge++;
+        if (gpuPendingAge >= 3) {
+          try {
+            const q = gpuQueries[gpuPendingSlot];
+            if (q && gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) {
+              const disjoint = gl.getParameter(gpuTimerExt.GPU_DISJOINT_EXT);
+              if (!disjoint) {
+                const ns = gl.getQueryParameter(q, gl.QUERY_RESULT);
+                const gMs = ns / 1e6;
+                lastGpuMs = gMs;
+                gpuRing[gpuHead] = gMs;
+                gpuHead = (gpuHead + 1) % WINDOW;
+                if (gpuCount < WINDOW) gpuCount++;
+                if (warmupLeft === 0 && gMs > lastIdealPeriod * 0.80) {
+                  gpuSkipCount++;
+                  if (perfNow - lastAnySkipTs > 45) {
+                    lastAnySkipTs = perfNow;
+                    skipCount++;
+                    pageSkipCount++;
+                    cleanStreakFrames = 0;
+                    skipFlashFrames = 24;
+                    skipFlashKind = 3;
+                    recordSkipEntry(perfNow, lastRDt, lastPDt, lastLagDev, gMs, lastIdealPeriod, 'gpu', prevJsMs);
+                  }
                 }
               }
+              gpuPendingSlot = -1;
+              gpuPendingAge = 0;
+            } else if (gpuPendingAge > 30) {
+              gpuPendingSlot = -1;
+              gpuPendingAge = 0;
             }
+          } catch {
+            gpuPendingSlot = -1;
+            gpuPendingAge = 0;
           }
         }
-      } catch {}
+      } else if (gpuSampleCd > 0) {
+        gpuSampleCd--;
+      }
     }
 
-    const activeQuery = (hasGpuTimer && gpuTimerExt && !gpuQueryPending[gpuQueryIdx]) ? gpuQueries[gpuQueryIdx] : null;
+    const activeQuery = (hasGpuTimer && gpuTimerExt && gpuPendingSlot < 0 && gpuSampleCd <= 0) ? gpuQueries[gpuQueryIdx] : null;
     if (activeQuery) {
       try { gl.beginQuery(gpuTimerExt.TIME_ELAPSED_EXT, activeQuery); } catch {}
     }
@@ -2918,10 +2963,12 @@
     if (activeQuery) {
       try {
         gl.endQuery(gpuTimerExt.TIME_ELAPSED_EXT);
-        gpuQueryPending[gpuQueryIdx] = 1;
+        gpuPendingSlot = gpuQueryIdx;
+        gpuPendingAge = 0;
+        gpuQueryIdx ^= 1;
+        gpuSampleCd = GPU_SAMPLE_STRIDE;
       } catch {}
     }
-    gpuQueryIdx = (gpuQueryIdx + 1) & 3;
   }
 
   function drawAtlasStr2D(ctx, str, x, y, pal) {
@@ -3051,8 +3098,8 @@
     const sw = strobeW - sPad * 2;
     const sy0 = hudH + sPad;
     const shTotal = stripH - sPad * 2 - flashH - sGap;
+    const phase2 = totalFrames & 1;
     const phase3 = totalFrames % 3;
-    const cHex = ['#ff2bd6', '#00f5ff', '#162033'];
     const phase8 = totalFrames & 7;
     const gGap = Math.max(2, Math.round(3 * dpr));
 
@@ -3060,11 +3107,11 @@
       const topH = Math.round((shTotal - sGap) * 0.44);
       const botY = sy0 + topH + sGap;
       const botH = shTotal - topH - sGap;
-      const w3 = Math.floor((sw - sGap * 2) / 3);
-      for (let i = 0; i < 3; i++) {
-        ctx2d.fillStyle = cHex[(i + phase3) % 3];
-        ctx2d.fillRect(sx0 + i * (w3 + sGap), sy0, w3, topH);
-      }
+      const w2 = Math.floor((sw - sGap) / 2);
+      ctx2d.fillStyle = FUSION_HEX[phase2];
+      ctx2d.fillRect(sx0, sy0, w2, topH);
+      ctx2d.fillStyle = FUSION_HEX[phase2 ^ 1];
+      ctx2d.fillRect(sx0 + w2 + sGap, sy0, sw - w2 - sGap, topH);
       const cw = Math.floor((sw - gGap * 3) / 4);
       const ch = Math.floor((botH - gGap) / 2);
       for (let i = 0; i < 8; i++) {
@@ -3075,20 +3122,20 @@
           ctx2d.fillRect(cx, cy, cw, ch);
           ctx2d.fillStyle = '#22c55e';
           ctx2d.fillRect(cx + Math.round(2 * dpr), cy + Math.round(2 * dpr), Math.max(2, cw - Math.round(4 * dpr)), Math.max(2, ch - Math.round(4 * dpr)));
-          drawAtlasStr2D(ctx2d, String(i), cx + Math.floor((cw - atlasCellW) * 0.5), cy + Math.floor((ch - atlasCellH) * 0.5), 6);
+          drawAtlasStr2D(ctx2d, DIGIT_STRS[i], cx + Math.floor((cw - atlasCellW) * 0.5), cy + Math.floor((ch - atlasCellH) * 0.5), 6);
         } else {
           ctx2d.fillStyle = '#111827';
           ctx2d.fillRect(cx, cy, cw, ch);
-          drawAtlasStr2D(ctx2d, String(i), cx + Math.floor((cw - atlasCellW) * 0.5), cy + Math.floor((ch - atlasCellH) * 0.5), 1);
+          drawAtlasStr2D(ctx2d, DIGIT_STRS[i], cx + Math.floor((cw - atlasCellW) * 0.5), cy + Math.floor((ch - atlasCellH) * 0.5), 1);
         }
       }
     } else if (strobeMode === 1) {
-      const w3 = Math.floor((sw - sGap * 2) / 3);
-      for (let i = 0; i < 3; i++) {
-        ctx2d.fillStyle = cHex[(i + phase3) % 3];
-        ctx2d.fillRect(sx0 + i * (w3 + sGap), sy0, w3, shTotal);
-      }
-    } else {
+      const w2 = Math.floor((sw - sGap) / 2);
+      ctx2d.fillStyle = FUSION_HEX[phase2];
+      ctx2d.fillRect(sx0, sy0, w2, shTotal);
+      ctx2d.fillStyle = FUSION_HEX[phase2 ^ 1];
+      ctx2d.fillRect(sx0 + w2 + sGap, sy0, sw - w2 - sGap, shTotal);
+    } else if (strobeMode === 2) {
       const cw = Math.floor((sw - gGap * 3) / 4);
       const ch = Math.floor((shTotal - gGap) / 2);
       for (let i = 0; i < 8; i++) {
@@ -3099,12 +3146,18 @@
           ctx2d.fillRect(cx, cy, cw, ch);
           ctx2d.fillStyle = '#22c55e';
           ctx2d.fillRect(cx + Math.round(3 * dpr), cy + Math.round(3 * dpr), Math.max(2, cw - Math.round(6 * dpr)), Math.max(2, ch - Math.round(6 * dpr)));
-          drawAtlasStr2D(ctx2d, String(i), cx + Math.floor((cw - atlasCellW) * 0.5), cy + Math.floor((ch - atlasCellH) * 0.5), 6);
+          drawAtlasStr2D(ctx2d, DIGIT_STRS[i], cx + Math.floor((cw - atlasCellW) * 0.5), cy + Math.floor((ch - atlasCellH) * 0.5), 6);
         } else {
           ctx2d.fillStyle = '#111827';
           ctx2d.fillRect(cx, cy, cw, ch);
-          drawAtlasStr2D(ctx2d, String(i), cx + Math.floor((cw - atlasCellW) * 0.5), cy + Math.floor((ch - atlasCellH) * 0.5), 1);
+          drawAtlasStr2D(ctx2d, DIGIT_STRS[i], cx + Math.floor((cw - atlasCellW) * 0.5), cy + Math.floor((ch - atlasCellH) * 0.5), 1);
         }
+      }
+    } else {
+      const w3 = Math.floor((sw - sGap * 2) / 3);
+      for (let i = 0; i < 3; i++) {
+        ctx2d.fillStyle = STROBE_HEX_3[(i + phase3) % 3];
+        ctx2d.fillRect(sx0 + i * (w3 + sGap), sy0, w3, shTotal);
       }
     }
     ctx2d.fillStyle = skipFlashFrames > 0 ? (skipFlashFrames--, skipFlashKind === 1 ? '#ef4444' : skipFlashKind === 2 ? '#f59e0b' : '#c084fc') : '#162033';
@@ -3175,9 +3228,9 @@
 
         const isRafSkip = !isWarmup && (rDt > ideal * 1.38);
         const isLateSkip = !isWarmup && !isRafSkip && (
-          pDt > ideal * 1.38 ||
-          pDt < ideal * 0.58 ||
-          (ringCount >= 16 && lagDev > Math.max(3.0, ideal * 0.36))
+          pDt > ideal * 1.42 ||
+          pDt < ideal * 0.55 ||
+          (ringCount >= 16 && lagDev > Math.max(3.5, ideal * 0.42))
         );
         const isSkip = isRafSkip || isLateSkip;
         let isPageSkip = false;
@@ -3317,7 +3370,8 @@
     }
     gl = null; rectProg = null; textProg = null;
     gpuTimerExt = null; hasGpuTimer = false;
-    for (let i = 0; i < 4; i++) { gpuQueries[i] = null; gpuQueryPending[i] = 0; }
+    gpuQueries[0] = null; gpuQueries[1] = null;
+    gpuPendingSlot = -1; gpuPendingAge = 0; gpuSampleCd = 0; gpuQueryIdx = 0;
     ctx2d = null; bg2d = null;
   }
 
@@ -3381,7 +3435,7 @@
         bg2d = null;
       }
       rendererMode = mode;
-      lastRafTs = 0; lastPerfTs = 0; warmupLeft = 6; lastHudTextTs = -9999;
+      lastRafTs = 0; lastPerfTs = 0; warmupLeft = 30; lastHudTextTs = -9999;
       if (!rafPaused) rafId = requestAnimationFrame(tick);
     }
 
@@ -3426,9 +3480,9 @@
     recordEvent('exp', 'renderer -> Worker GL', {});
   });
 
-  const STROBE_NAMES = ['Dual', '3-Color', '8-Grid'];
+  const STROBE_NAMES = ['Dual (60Hz+8G)', '60Hz Fusion', '8-Grid', '3-Color 40Hz'];
   btnStrobe.addEventListener('click', () => {
-    strobeMode = (strobeMode + 1) % 3;
+    strobeMode = (strobeMode + 1) % 4;
     btnStrobe.textContent = `Strobe: ${STROBE_NAMES[strobeMode]}`;
     bg2d = null;
     if (activeWorker) activeWorker.postMessage({ type: 'strobe', strobeMode });
@@ -3448,6 +3502,7 @@
     skipCount = 0; rafSkipCount = 0; lateSkipCount = 0; gpuSkipCount = 0;
     pageSkipCount = 0; compSkipCount = 0; maxLagDevMs = 0;
     cleanStreakFrames = 0; bestCleanStreakFrames = 0; skipFlashFrames = 0;
+    gpuPendingSlot = -1; gpuPendingAge = 0; gpuSampleCd = 0;
     skipRingHead = 0; skipRingCount = 0;
     lastHudTextTs = -9999;
     if (activeWorker) activeWorker.postMessage({ type: 'resetSkips' });
@@ -3462,7 +3517,7 @@
     if (activeWorker) {
       activeWorker.postMessage({ type: 'pause', paused: rafPaused });
     } else if (!rafPaused) {
-      lastRafTs = 0; lastPerfTs = 0; warmupLeft = 4; resetOls();
+      lastRafTs = 0; lastPerfTs = 0; warmupLeft = 30; resetOls();
       rafId = requestAnimationFrame(tick);
     } else if (rafId) {
       cancelAnimationFrame(rafId); rafId = 0;
@@ -3621,7 +3676,7 @@
     recordEvent('exp', 'TEST 4: Pause rAF (2s)', {});
     setTimeout(() => {
       rafPaused = false;
-      lastRafTs = 0; lastPerfTs = 0; warmupLeft = 4; resetOls();
+      lastRafTs = 0; lastPerfTs = 0; warmupLeft = 30; resetOls();
       sandboxStatus.textContent = 'Resumed rAF — check if 120 Hz survived CADisplayLink pause.';
       if (activeWorker) activeWorker.postMessage({ type: 'pause', paused: false });
       else rafId = requestAnimationFrame(tick);
@@ -3682,7 +3737,7 @@
     } else {
       const dur = hiddenAt ? Math.round(performance.now() - hiddenAt) : 0;
       hiddenAt = 0;
-      warmupLeft = 6;
+      warmupLeft = 30;
       resetOls();
       recordEvent('vis', `visibility:visible (${dur}ms away)`, { hiddenMs: dur });
       syncDomSnapshot(false);
@@ -3691,7 +3746,7 @@
   window.addEventListener('pageshow', (e) => recordEvent('sys', `pageshow (persisted=${e.persisted})`, { persisted: e.persisted }));
   window.addEventListener('pagehide', (e) => { saveSession(); recordEvent('sys', `pagehide (persisted=${e.persisted})`, { persisted: e.persisted }); });
   document.addEventListener('freeze', () => recordEvent('sys', 'document:freeze', {}));
-  document.addEventListener('resume', () => { warmupLeft = 6; resetOls(); recordEvent('sys', 'document:resume', {}); });
+  document.addEventListener('resume', () => { warmupLeft = 30; resetOls(); recordEvent('sys', 'document:resume', {}); });
   window.addEventListener('focus', () => recordEvent('focus', 'window:focus', {}));
   window.addEventListener('blur', () => recordEvent('focus', 'window:blur', {}));
 

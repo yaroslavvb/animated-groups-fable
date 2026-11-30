@@ -15,6 +15,8 @@ export const STATUS = Object.freeze({
 
 const STANDARD_HZ = new Set([60, 75, 100, 120, 144, 165, 200, 240, 280, 300, 360, 480, 540, 600, 720, 960, 1000]);
 
+const RING_CAP = 64;
+
 const medianOf = (arr) => {
   if (!arr || !arr.length) return 0;
   const s = arr.slice().sort((a, b) => a - b);
@@ -22,10 +24,24 @@ const medianOf = (arr) => {
   return s.length & 1 ? s[m] : 0.5 * (s[m - 1] + s[m]);
 };
 
-const pctOf = (arr, p) => {
-  if (!arr || !arr.length) return null;
-  const s = arr.slice().sort((a, b) => a - b);
-  return s[Math.min(s.length - 1, Math.floor((s.length - 1) * p))];
+const ringPush = (ring, head, count, val) => {
+  ring[head] = val;
+  return [(head + 1) % RING_CAP, count < RING_CAP ? count + 1 : RING_CAP];
+};
+
+const ringPct = (ring, head, count, p, scratch) => {
+  if (count <= 0) return null;
+  const start = (head - count + RING_CAP) % RING_CAP;
+  for (let i = 0; i < count; i++) {
+    const v = ring[(start + i) % RING_CAP];
+    let j = i - 1;
+    while (j >= 0 && scratch[j] > v) {
+      scratch[j + 1] = scratch[j];
+      j--;
+    }
+    scratch[j + 1] = v;
+  }
+  return scratch[Math.min(count - 1, Math.floor((count - 1) * p))];
 };
 
 /**
@@ -35,7 +51,7 @@ const pctOf = (arr, p) => {
 export class RefreshRateCalculator {
   constructor(opts = {}) {
     this.validateMs = opts.validateMs ?? 100;
-    this.maxStore = opts.maxStore ?? 240000;
+    this.maxStore = opts.maxStore ?? 1800;
     this.lowestValidHz = opts.lowestValidHz ?? 8;
     this.minAgeMs = opts.minAgeMs ?? 500;
     this.tightGroupMs = opts.tightGroupMs ?? 4;
@@ -307,6 +323,11 @@ export class SyncJitterMonitor {
     this.cpuConsumeLimitMs = opts.cpuConsumeLimitMs ?? 700;
     this.syncFailSeconds = opts.syncFailSeconds ?? 12;
     this.hertz = new RefreshRateCalculator(opts);
+    this._lagRing = new Float64Array(RING_CAP);
+    this._gpuRing = new Float64Array(RING_CAP);
+    this._renderRing = new Float64Array(RING_CAP);
+    this._inputRing = new Float64Array(RING_CAP);
+    this._sortScratch = new Float64Array(256);
     this.reset();
   }
 
@@ -346,12 +367,24 @@ export class SyncJitterMonitor {
     this.largePosTotal = 0;
     this.totalStutters = 0;
     this.totalDroppedFrames = 0;
+    this.rafSkips = 0;
+    this.lateSkips = 0;
+    this.gpuSkips = 0;
+    this.maxLagDevMs = 0;
+    this.medLagMs = 0;
+    this.medGpuMs = null;
+    this.medRenderMs = 0;
+    this.cleanStreakFrames = 0;
+    this.bestCleanStreakFrames = 0;
+    this._prevRafTs = 0;
+    this._lastRafDt = 0;
+    this._lastLagDev = 0;
+    this._lagHead = 0; this._lagCount = 0;
+    this._gpuHead = 0; this._gpuCount = 0;
+    this._renderHead = 0; this._renderCount = 0;
+    this._inputHead = 0; this._inputCount = 0;
     this.fpsHistory = [];
     this.cpuHistory = [];
-    this.gpuHistory = [];
-    this.rafLatHistory = [];
-    this.inputLatHistory = [];
-    this.renderHistory = [];
     this.history = [];
     this.stutterEvents = [];
     this._resyncMode = null;
@@ -366,6 +399,10 @@ export class SyncJitterMonitor {
     this._resyncMode = hard ? 'hard' : 'soft';
     this._resyncMsg = reason;
     this.goodSeconds = 0;
+    this.cleanStreakFrames = 0;
+    this._prevRafTs = 0;
+    this._lastRafDt = 0;
+    this._lastLagDev = 0;
     this._fastShiftCount = 0;
     this._fastShiftSum = 0;
     this.status = STATUS.SYNCING;
@@ -402,17 +439,23 @@ export class SyncJitterMonitor {
     this.prevFrameStart = this.frameStart;
     this.frameStart = now;
     this.lastDt = this.prevFrameStart > 0 ? Math.max(0, now - this.prevFrameStart) : 0;
-    const rafLat = Number.isFinite(rafTs) && rafTs > 0 && now >= rafTs && now - rafTs < 250 ? now - rafTs : 0;
+    const validRaf = Number.isFinite(rafTs) && rafTs > 0;
+    this._lastRafDt = validRaf && this._prevRafTs > 0 ? Math.max(0, rafTs - this._prevRafTs) : this.lastDt;
+    if (validRaf) this._prevRafTs = rafTs;
+    const rafLat = validRaf && now >= rafTs && now - rafTs < 250 ? now - rafTs : 0;
     this.lastRafLatencyMs = rafLat;
-    this.rafLatHistory.push(rafLat);
-    if (this.rafLatHistory.length > 60) this.rafLatHistory.shift();
+    const medLag = this._lagCount >= 12 ? ringPct(this._lagRing, this._lagHead, this._lagCount, 0.5, this._sortScratch) : rafLat;
+    this.medLagMs = medLag;
+    const lagDev = this._lagCount >= 16 ? rafLat - medLag : 0;
+    this._lastLagDev = lagDev;
+    if (this._lagCount >= 16 && lagDev > this.maxLagDevMs) this.maxLagDevMs = lagDev;
+    [this._lagHead, this._lagCount] = ringPush(this._lagRing, this._lagHead, this._lagCount, rafLat);
     if (this.pendingInputTs !== null) {
       const il = now - this.pendingInputTs;
       this.pendingInputTs = null;
       if (il >= 0 && il < 500) {
         this.lastInputLatencyMs = il;
-        this.inputLatHistory.push(il);
-        if (this.inputLatHistory.length > 60) this.inputLatHistory.shift();
+        [this._inputHead, this._inputCount] = ringPush(this._inputRing, this._inputHead, this._inputCount, il);
       }
     }
   }
@@ -454,19 +497,23 @@ export class SyncJitterMonitor {
   endFrame(nowEnd, { gpuSamples = [], glScale = 1 } = {}) {
     this.frameCount++;
     this.lastScale = glScale;
+    let maxNewGpu = 0;
     for (let i = 0; i < gpuSamples.length; i++) {
       const g = gpuSamples[i];
       if (Number.isFinite(g) && g > 0 && g < 500) {
         this.lastGpuMs = g;
-        this.gpuHistory.push(g);
-        if (this.gpuHistory.length > 60) this.gpuHistory.shift();
+        if (g > maxNewGpu) maxNewGpu = g;
+        [this._gpuHead, this._gpuCount] = ringPush(this._gpuRing, this._gpuHead, this._gpuCount, g);
       }
+    }
+    if (maxNewGpu > 0 && this._gpuCount > 0) {
+      this.medGpuMs = ringPct(this._gpuRing, this._gpuHead, this._gpuCount, 0.5, this._sortScratch);
     }
 
     const renderMs = Math.max(0, nowEnd - this.frameStart);
     this.lastRenderMs = renderMs;
-    this.renderHistory.push(renderMs);
-    if (this.renderHistory.length > 60) this.renderHistory.shift();
+    [this._renderHead, this._renderCount] = ringPush(this._renderRing, this._renderHead, this._renderCount, renderMs);
+    this.medRenderMs = ringPct(this._renderRing, this._renderHead, this._renderCount, 0.5, this._sortScratch) ?? renderMs;
     this.frameTimeTotal += renderMs;
 
     const dt = this.lastDt;
@@ -504,6 +551,30 @@ export class SyncJitterMonitor {
     } else {
       this._fastShiftCount = 0;
       this._fastShiftSum = 0;
+    }
+
+    // 3-signal R/L/G skip detector (rAF gap, late commit/lag spike, Metal GPU overrun)
+    const rDt = this._lastRafDt;
+    const detectActive = this.frameCount > 30 && this.fps > 0 && estHz > 0 && !paused && !(this._fastShiftCount > 0);
+    const isRafSkip = detectActive && rDt > idealMs * 1.38;
+    const isLateSkip = detectActive && !isRafSkip && (
+      this._lastLagDev > Math.max(3.5, idealMs * 0.42)
+      || dt > idealMs * 1.42
+      || (dt > 0 && dt < idealMs * 0.55)
+    );
+    const isGpuSkip = detectActive && maxNewGpu > idealMs * 0.80;
+    if (isRafSkip) this.rafSkips++;
+    if (isLateSkip) this.lateSkips++;
+    if (isGpuSkip) this.gpuSkips++;
+    if (detectActive) {
+      if (isRafSkip || isLateSkip || isGpuSkip) {
+        this.cleanStreakFrames = 0;
+      } else {
+        this.cleanStreakFrames++;
+        if (this.cleanStreakFrames > this.bestCleanStreakFrames) {
+          this.bestCleanStreakFrames = this.cleanStreakFrames;
+        }
+      }
     }
 
     if (paused && this.frameCount > 2) {
@@ -545,18 +616,17 @@ export class SyncJitterMonitor {
 
     if (!paused) this.hertz.countCycle(this.frameStart);
 
-    this.history.push({
-      t: this.frameStart,
-      dt,
-      idealMs,
-      jitterMs,
-      renderMs,
-      gpuMs: this.lastGpuMs,
-      rafLatencyMs: this.lastRafLatencyMs,
-      stutter: isStutter,
-      glScale,
-    });
-    if (this.history.length > this.maxHistory) this.history.shift();
+    const entry = this.history.length >= this.maxHistory ? this.history.shift() : {};
+    entry.t = this.frameStart;
+    entry.dt = dt;
+    entry.idealMs = idealMs;
+    entry.jitterMs = jitterMs;
+    entry.renderMs = renderMs;
+    entry.gpuMs = this.lastGpuMs;
+    entry.rafLatencyMs = this.lastRafLatencyMs;
+    entry.stutter = isStutter;
+    entry.glScale = glScale;
+    this.history.push(entry);
 
     if (this._resyncMode) {
       const hard = this._resyncMode === 'hard';
@@ -658,7 +728,28 @@ export class SyncJitterMonitor {
     const now = this.frameStart || this.hertz.nowFn();
     const filteredHz = this.hertz.getFilteredHz(now, this.hertz.minAgeMs);
     const hz = filteredHz > 0 ? filteredHz : this.hertz.getCurrentFrequency();
-    const recentJitters = this.history.slice(-120).filter((f) => f.dt > 0).map((f) => Math.abs(f.jitterMs));
+    let jCount = 0;
+    let jMax = 0;
+    const hLen = this.history.length;
+    const start = Math.max(0, hLen - 120);
+    for (let i = start; i < hLen; i++) {
+      const f = this.history[i];
+      if (f.dt > 0) {
+        const aj = Math.abs(f.jitterMs);
+        if (aj > jMax) jMax = aj;
+        if (jCount < this._sortScratch.length) {
+          let k = jCount - 1;
+          while (k >= 0 && this._sortScratch[k] > aj) {
+            this._sortScratch[k + 1] = this._sortScratch[k];
+            k--;
+          }
+          this._sortScratch[k + 1] = aj;
+          jCount++;
+        }
+      }
+    }
+    const jP95 = jCount > 0 ? this._sortScratch[Math.min(jCount - 1, Math.floor((jCount - 1) * 0.95))] : 0;
+    const estHz = hz > 0 ? hz : (this.fpsDecimal > 1 ? this.fpsDecimal : 0);
     return {
       status: this.status,
       message: this.message,
@@ -671,27 +762,176 @@ export class SyncJitterMonitor {
       idealMs: this.idealMs,
       dtMs: this.lastDt,
       jitterMs: this.jitterMs,
-      jitterP95Ms: pctOf(recentJitters, 0.95) ?? 0,
-      jitterMaxMs: recentJitters.length ? Math.max(...recentJitters) : 0,
+      jitterP95Ms: jP95,
+      jitterMaxMs: jMax,
       stutters: this.totalStutters,
       droppedFrames: this.totalDroppedFrames,
+      rafSkips: this.rafSkips,
+      lateSkips: this.lateSkips,
+      gpuSkips: this.gpuSkips,
+      medLagMs: this.medLagMs,
+      maxLagDevMs: this.maxLagDevMs,
+      cleanStreakSec: estHz > 0 ? this.cleanStreakFrames / estHz : 0,
+      bestCleanStreakSec: estHz > 0 ? this.bestCleanStreakFrames / estHz : 0,
       goodSeconds: this.goodSeconds,
       renderMs: this.lastRenderMs,
-      renderP50Ms: pctOf(this.renderHistory, 0.5) ?? 0,
-      renderP95Ms: pctOf(this.renderHistory, 0.95) ?? 0,
+      renderP50Ms: ringPct(this._renderRing, this._renderHead, this._renderCount, 0.5, this._sortScratch) ?? 0,
+      renderP95Ms: ringPct(this._renderRing, this._renderHead, this._renderCount, 0.95, this._sortScratch) ?? 0,
       rafLatencyMs: this.lastRafLatencyMs,
-      rafLatencyP50Ms: pctOf(this.rafLatHistory, 0.5) ?? 0,
+      rafLatencyP50Ms: ringPct(this._lagRing, this._lagHead, this._lagCount, 0.5, this._sortScratch) ?? 0,
       inputLatencyMs: this.lastInputLatencyMs,
-      inputLatencyP95Ms: pctOf(this.inputLatHistory, 0.95),
+      inputLatencyP95Ms: ringPct(this._inputRing, this._inputHead, this._inputCount, 0.95, this._sortScratch),
       gpuMs: this.lastGpuMs,
-      gpuP50Ms: pctOf(this.gpuHistory, 0.5),
-      gpuP95Ms: pctOf(this.gpuHistory, 0.95),
+      gpuP50Ms: ringPct(this._gpuRing, this._gpuHead, this._gpuCount, 0.5, this._sortScratch),
+      gpuP95Ms: ringPct(this._gpuRing, this._gpuHead, this._gpuCount, 0.95, this._sortScratch),
       glScale: this.lastScale,
       drift: this.hertz.getDrift(),
       samples: this.hertz.getSampleCount(),
       frameCount: this.frameCount,
       history: this.history,
     };
+  }
+}
+
+const graphCache = new WeakMap();
+const hudBuf = new Uint8Array(128);
+const hudNumBuf = new Uint8Array(24);
+
+function writeAscii(dst, pos, str) {
+  for (let i = 0; i < str.length && pos < dst.length; i++) dst[pos++] = str.charCodeAt(i);
+  return pos;
+}
+
+function writeFixed(dst, pos, val, decimals) {
+  if (!(val >= 0 && val < 1e7)) {
+    if (pos < dst.length) dst[pos++] = 45;
+    return pos;
+  }
+  let mult = 1;
+  for (let i = 0; i < decimals; i++) mult *= 10;
+  let n = Math.round(val * mult);
+  let len = 0;
+  do {
+    hudNumBuf[len++] = 48 + (n % 10);
+    n = (n / 10) | 0;
+    if (decimals > 0 && len === decimals) hudNumBuf[len++] = 46;
+  } while ((n > 0 || (decimals > 0 && len <= decimals + 1)) && len < hudNumBuf.length);
+  for (let i = len - 1; i >= 0 && pos < dst.length; i--) dst[pos++] = hudNumBuf[i];
+  return pos;
+}
+
+function makeScratchCanvas(w, h) {
+  if (typeof OffscreenCanvas === 'function') return new OffscreenCanvas(w, h);
+  if (typeof document !== 'undefined' && document.createElement) {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    return c;
+  }
+  return null;
+}
+
+function ensureGraphState(canvas, W, H, dpr, dark, ideal, hasHud) {
+  let st = graphCache.get(canvas);
+  if (!st) {
+    st = { atlas: null, atlasDpr: 0, atlasDark: null, cellW: 7, cellH: 13, bg: null, bgKey: '' };
+    graphCache.set(canvas, st);
+  }
+  if (!st.atlas || st.atlasDpr !== dpr || st.atlasDark !== dark) {
+    const fontPx = Math.max(10, Math.round(10.5 * dpr));
+    const cW = Math.ceil(fontPx * 0.63);
+    const cH = Math.ceil(fontPx * 1.32);
+    const cols = 16, rows = 6;
+    const pals = dark
+      ? ['#e8edf5', '#94a3b8', '#52d287', '#f0a830', '#ff5c5c']
+      : ['#161b22', '#5b6470', '#168a4c', '#b45309', '#d62828'];
+    const ac = makeScratchCanvas(cols * cW, rows * cH * pals.length);
+    if (ac) {
+      const actx = ac.getContext('2d');
+      actx.font = `700 ${fontPx}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+      actx.textBaseline = 'top';
+      const yPad = Math.max(1, Math.floor((cH - fontPx) * 0.5));
+      for (let p = 0; p < pals.length; p++) {
+        actx.fillStyle = pals[p];
+        const yOff = p * rows * cH;
+        for (let code = 32; code <= 126; code++) {
+          const idx = code - 32;
+          actx.fillText(String.fromCharCode(code), (idx & 15) * cW + 1, yOff + (idx >> 4) * cH + yPad);
+        }
+      }
+      st.atlas = ac;
+      st.atlasDpr = dpr;
+      st.atlasDark = dark;
+      st.cellW = cW;
+      st.cellH = cH;
+    }
+  }
+  const idealBucket = Math.round(ideal * 10);
+  const bgKey = `${W}x${H}@${dpr}:${dark ? 1 : 0}:${idealBucket}:${hasHud ? 1 : 0}`;
+  if (!st.bg || st.bgKey !== bgKey) {
+    const wPx = Math.round(W * dpr), hPx = Math.round(H * dpr);
+    const bg = makeScratchCanvas(wPx, hPx);
+    if (bg) {
+      const b = bg.getContext('2d');
+      b.setTransform(dpr, 0, 0, dpr, 0, 0);
+      b.clearRect(0, 0, W, H);
+      const hudH = hasHud ? 19 : 0;
+      if (hasHud) {
+        b.fillStyle = dark ? 'rgba(255,255,255,0.03)' : 'rgba(15,23,42,0.03)';
+        b.fillRect(0, 0, W, hudH);
+        b.fillStyle = dark ? 'rgba(255,255,255,0.10)' : 'rgba(15,23,42,0.10)';
+        b.fillRect(0, hudH - 1, W, 1);
+      }
+      const gTop = hudH + 2;
+      const gBot = H - 2;
+      const yMax = Math.max(ideal * 2.4, 36);
+      const yOf = (ms) => gBot - (Math.min(ms, yMax) / yMax) * Math.max(8, gBot - gTop);
+
+      b.lineWidth = 1;
+      b.setLineDash([3, 3]);
+      b.strokeStyle = dark ? 'rgba(240, 168, 48, 0.35)' : 'rgba(180, 110, 0, 0.28)';
+      for (const bound of [0.5 * ideal, 1.5 * ideal]) {
+        const y = Math.round(yOf(bound)) + 0.5;
+        b.beginPath();
+        b.moveTo(0, y);
+        b.lineTo(W, y);
+        b.stroke();
+      }
+      b.setLineDash([]);
+      b.strokeStyle = dark ? 'rgba(72, 200, 120, 0.45)' : 'rgba(20, 130, 70, 0.35)';
+      const yIdeal = Math.round(yOf(ideal)) + 0.5;
+      b.beginPath();
+      b.moveTo(0, yIdeal);
+      b.lineTo(W, yIdeal);
+      b.stroke();
+
+      b.font = '10px -apple-system, BlinkMacSystemFont, system-ui, monospace';
+      b.fillStyle = dark ? 'rgba(235, 240, 245, 0.65)' : 'rgba(30, 35, 45, 0.6)';
+      b.textBaseline = 'top';
+      b.fillText(`${yMax.toFixed(0)} ms`, 4, gTop);
+      b.textBaseline = 'bottom';
+      b.fillText(`${ideal.toFixed(1)} ms target`, 4, H - 1);
+
+      st.bg = bg;
+      st.bgKey = bgKey;
+    }
+  }
+  return st;
+}
+
+function drawAtlasBuf(ctx, st, buf, len, x, y, pal, dpr) {
+  if (!st || !st.atlas) return;
+  const cwPx = st.cellW, chPx = st.cellH;
+  const cwCss = cwPx / dpr, chCss = chPx / dpr;
+  const yOff = pal * 6 * chPx;
+  let cx = x;
+  for (let i = 0; i < len; i++) {
+    const code = buf[i];
+    if (code > 32 && code <= 126) {
+      const idx = code - 32;
+      ctx.drawImage(st.atlas, (idx & 15) * cwPx, yOff + (idx >> 4) * chPx, cwPx, chPx, cx, y, cwCss, chCss);
+    }
+    cx += cwCss;
   }
 }
 
@@ -710,50 +950,119 @@ export function drawJitterGraph(canvas, monitor, dark, cachedSize = null) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
+  const canCache = typeof ctx.drawImage === 'function'
+    && (typeof OffscreenCanvas === 'function' || (typeof document !== 'undefined' && !!document.createElement));
+  const hasHud = canCache && H >= 78;
+  const hudH = hasHud ? 19 : 0;
+  const gTop = hudH + 2;
+  const gBot = H - 2;
+
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, W, H);
 
   const hist = monitor.history;
   const ideal = monitor.idealMs > 0 ? monitor.idealMs : 16.6667;
   const yMax = Math.max(ideal * 2.4, 36);
-  const yOf = (ms) => H - 3 - (Math.min(ms, yMax) / yMax) * (H - 6);
+  const yOf = (ms) => gBot - (Math.min(ms, yMax) / yMax) * Math.max(8, gBot - gTop);
 
-  // Background guide lines: target idealMs (green) and ±50% stutter thresholds (amber dashed)
-  ctx.lineWidth = 1;
-  ctx.setLineDash([3, 3]);
-  ctx.strokeStyle = dark ? 'rgba(240, 168, 48, 0.35)' : 'rgba(180, 110, 0, 0.28)';
-  for (const bound of [0.5 * ideal, 1.5 * ideal]) {
-    const y = Math.round(yOf(bound)) + 0.5;
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(W, y);
-    ctx.stroke();
+  let st = null;
+  if (canCache) {
+    st = ensureGraphState(canvas, W, H, dpr, dark, ideal, hasHud);
   }
-  ctx.setLineDash([]);
-  ctx.strokeStyle = dark ? 'rgba(72, 200, 120, 0.45)' : 'rgba(20, 130, 70, 0.35)';
-  const yIdeal = Math.round(yOf(ideal)) + 0.5;
-  ctx.beginPath();
-  ctx.moveTo(0, yIdeal);
-  ctx.lineTo(W, yIdeal);
-  ctx.stroke();
+  if (st && st.bg) {
+    ctx.clearRect(0, 0, W, H);
+    ctx.drawImage(st.bg, 0, 0, W, H);
+  } else {
+    ctx.clearRect(0, 0, W, H);
+    // Background guide lines: target idealMs (green) and ±50% stutter thresholds (amber dashed)
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.strokeStyle = dark ? 'rgba(240, 168, 48, 0.35)' : 'rgba(180, 110, 0, 0.28)';
+    for (const bound of [0.5 * ideal, 1.5 * ideal]) {
+      const y = Math.round(yOf(bound)) + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.strokeStyle = dark ? 'rgba(72, 200, 120, 0.45)' : 'rgba(20, 130, 70, 0.35)';
+    const yIdeal = Math.round(yOf(ideal)) + 0.5;
+    ctx.beginPath();
+    ctx.moveTo(0, yIdeal);
+    ctx.lineTo(W, yIdeal);
+    ctx.stroke();
+
+    ctx.font = '10px -apple-system, BlinkMacSystemFont, system-ui, monospace';
+    ctx.fillStyle = dark ? 'rgba(235, 240, 245, 0.65)' : 'rgba(30, 35, 45, 0.6)';
+    ctx.textBaseline = 'top';
+    ctx.fillText(`${yMax.toFixed(0)} ms`, 4, gTop);
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(`${ideal.toFixed(1)} ms target`, 4, H - 1);
+  }
+
+  if (hasHud && st && st.atlas) {
+    const hzNow = monitor.hertz.getCurrentFrequency() || monitor.fpsDecimal || 0;
+    const cat = monitor.status ? monitor.status.category : 'syncing';
+    ctx.fillStyle = cat === 'good' ? (dark ? '#52d287' : '#168a4c')
+      : cat === 'warning' ? (dark ? '#f0a830' : '#b45309')
+      : cat === 'error' ? (dark ? '#ff5c5c' : '#d62828')
+      : '#38bdf8';
+    ctx.fillRect(5, 6, 7, 7);
+
+    let pos = 0;
+    if (hzNow > 0) {
+      pos = writeFixed(hudBuf, pos, hzNow, 2);
+      pos = writeAscii(hudBuf, pos, 'Hz');
+    } else {
+      pos = writeAscii(hudBuf, pos, 'SYNC');
+    }
+    const narrow = W < 540;
+    pos = writeAscii(hudBuf, pos, narrow ? ' DT ' : '  DT ');
+    pos = writeFixed(hudBuf, pos, monitor.lastDt, 2);
+    pos = writeAscii(hudBuf, pos, narrow ? ' L ' : 'ms  LAG ');
+    pos = writeFixed(hudBuf, pos, monitor.medLagMs, 1);
+    if (monitor.medGpuMs !== null) {
+      pos = writeAscii(hudBuf, pos, narrow ? ' G ' : 'ms  GPU ');
+      pos = writeFixed(hudBuf, pos, monitor.medGpuMs, 1);
+    } else {
+      pos = writeAscii(hudBuf, pos, narrow ? ' J ' : 'ms  JS ');
+      pos = writeFixed(hudBuf, pos, monitor.medRenderMs, 1);
+    }
+    pos = writeAscii(hudBuf, pos, narrow ? ' SK ' : 'ms  SKIPS ');
+    pos = writeFixed(hudBuf, pos, monitor.totalStutters, 0);
+    pos = writeAscii(hudBuf, pos, '(');
+    pos = writeFixed(hudBuf, pos, monitor.rafSkips, 0);
+    pos = writeAscii(hudBuf, pos, 'R/');
+    pos = writeFixed(hudBuf, pos, monitor.lateSkips, 0);
+    pos = writeAscii(hudBuf, pos, 'L/');
+    pos = writeFixed(hudBuf, pos, monitor.gpuSkips, 0);
+    pos = writeAscii(hudBuf, pos, 'G)');
+
+    const textY = Math.max(1, Math.round((hudH - st.cellH / dpr) * 0.5));
+    drawAtlasBuf(ctx, st, hudBuf, pos, 16, textY, 0, dpr);
+  }
 
   if (hist.length) {
     const n = hist.length;
     const step = W / monitor.maxHistory;
     const xOff = (monitor.maxHistory - n) * step;
+    const bw = Math.max(1.2, step - 0.5);
 
-    for (let i = 0; i < n; i++) {
-      const f = hist[i];
-      if (!(f.dt > 0)) continue;
-      const x = xOff + i * step;
-      const y = yOf(f.dt);
-      const major = f.dt >= 2 * ideal;
-      ctx.fillStyle = major
+    // Batch frame-dt bars in 3 color passes instead of per-bar fillStyle churn
+    for (let pass = 0; pass < 3; pass++) {
+      ctx.fillStyle = pass === 2
         ? (dark ? '#ff5c5c' : '#d62828')
-        : f.stutter
+        : pass === 1
           ? (dark ? '#f0a830' : '#d97706')
           : (dark ? 'rgba(82, 210, 135, 0.72)' : 'rgba(22, 138, 76, 0.65)');
-      ctx.fillRect(x, y, Math.max(1.2, step - 0.5), H - 2 - y);
+      for (let i = 0; i < n; i++) {
+        const f = hist[i];
+        if (!(f.dt > 0)) continue;
+        const cls = f.dt >= 2 * ideal ? 2 : f.stutter ? 1 : 0;
+        if (cls !== pass) continue;
+        const y = yOf(f.dt);
+        ctx.fillRect(xOff + i * step, y, bw, gBot - y);
+      }
     }
 
     // GPU time line (blue)
@@ -783,11 +1092,4 @@ export function drawJitterGraph(canvas, monitor, dark, cachedSize = null) {
     }
     ctx.stroke();
   }
-
-  ctx.font = '10px -apple-system, BlinkMacSystemFont, system-ui, monospace';
-  ctx.fillStyle = dark ? 'rgba(235, 240, 245, 0.65)' : 'rgba(30, 35, 45, 0.6)';
-  ctx.textBaseline = 'top';
-  ctx.fillText(`${yMax.toFixed(0)} ms`, 4, 2);
-  ctx.textBaseline = 'bottom';
-  ctx.fillText(`${ideal.toFixed(1)} ms target`, 4, H - 1);
 }

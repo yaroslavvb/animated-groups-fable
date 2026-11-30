@@ -176,3 +176,48 @@ test('drawJitterGraph uses cached size without calling getBoundingClientRect()',
     else globalThis.window = origWindow;
   }
 });
+
+test('SyncJitterMonitor tracks R/L/G skips and RefreshRateCalculator bounds sample storage', () => {
+  const period = 1000 / 120;
+  const calc = new RefreshRateCalculator({ warmupCycles: 4, validateMs: 20, maxStore: 60, timerQuantum: 0.005 });
+  let tc = 10;
+  for (let i = 0; i < 300; i++) {
+    calc.countCycle(tc);
+    tc += period;
+  }
+  assert.ok(calc.getSampleCount() <= 60, `expected bounded samples <= 60, got ${calc.getSampleCount()}`);
+
+  const mon = new SyncJitterMonitor({ warmupCycles: 6, validateMs: 30, timerQuantum: 0.005 });
+  let t = 100;
+  for (let i = 0; i < 200; i++) {
+    const rafTs = t;
+    const now = t + 0.6;
+    mon.beginFrame(now, rafTs);
+    mon.endFrame(now + 0.3, { gpuSamples: [0.4], glScale: 0.68 });
+    t += period;
+  }
+  let snap = mon.snapshot();
+  assert.equal(snap.rafSkips, 0);
+  assert.equal(snap.lateSkips, 0);
+  assert.equal(snap.gpuSkips, 0);
+
+  // 1. Late-commit / lag spike with flat rAF timestamp spacing (triggers L only)
+  mon.beginFrame(t + 5.2, t);
+  mon.endFrame(t + 5.5, { gpuSamples: [0.4], glScale: 0.68 });
+  t += period;
+
+  // 2. rAF skip (2 * period gap in rafTs, triggers R)
+  t += period;
+  mon.beginFrame(t + 0.6, t);
+  mon.endFrame(t + 0.9, { gpuSamples: [0.4], glScale: 0.68 });
+  t += period;
+
+  // 3. GPU overrun (> 0.80 * 8.333 = 6.67 ms, triggers G)
+  mon.beginFrame(t + 0.6, t);
+  mon.endFrame(t + 0.9, { gpuSamples: [7.5], glScale: 1.0 });
+
+  snap = mon.snapshot();
+  assert.equal(snap.lateSkips, 1);
+  assert.equal(snap.rafSkips, 1);
+  assert.equal(snap.gpuSkips, 1);
+});
