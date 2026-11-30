@@ -18,6 +18,7 @@ import {
   buildWeaveScene,
   isWeaveStateSafe,
   computeSafeTwistRange,
+  computeOptimalTwistLength,
   clampWeaveStateToSafe,
 } from './weave-math.mjs';
 
@@ -834,6 +835,14 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
         }
       }
       invalidateSceneCache();
+      if (activeAnim && activeAnim.kind === 'card' && activeAnim.which === 'tw') {
+        const curSol = getSolution();
+        const curLockM = useLockMarking(curSol);
+        const curUseExt = extendedTwist && !!curSol.supportsExtendedTwist;
+        const optL = getCachedOptimalTwistLength(wState, keyOf(rawState(wState)), curLockM, curUseExt);
+        activeAnim.targetL = optL && Number.isFinite(optL.L) ? optL.L : null;
+        activeAnim.targetLWrapSafe = !!(optL && optL.wrapSafe);
+      }
       refreshUI(null);
       scheduleHash();
       scheduleRender('state');
@@ -923,6 +932,8 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
       };
       input.addEventListener('pointerup', release);
       input.addEventListener('pointercancel', release);
+      window.addEventListener('pointerup', release);
+      window.addEventListener('pointercancel', release);
       input.addEventListener('input', () => {
         const val = parseFloat(input.value);
         if (Number.isFinite(val)) {
@@ -1932,6 +1943,25 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
     return res;
   }
 
+  const optimalTwistLenCache = new Map();
+  function getCachedOptimalTwistLength(ws, key, lockM, useExt) {
+    const st = rawState(ws);
+    const triKey = lockM && ws.lockedTri ? `${ws.lockedTri.k}.${ws.lockedTri.lo}.${ws.lockedTri.hi}` : '';
+    const cKey = `${signatureOf(st)}|${key}|${lockM}|${useExt}|${triKey}`;
+    const hit = optimalTwistLenCache.get(cKey);
+    if (hit) {
+      optimalTwistLenCache.delete(cKey);
+      optimalTwistLenCache.set(cKey, hit);
+      return hit;
+    }
+    const res = computeOptimalTwistLength(ws, key, { lockMarking: lockM, extendedTwist: useExt });
+    optimalTwistLenCache.set(cKey, res);
+    if (optimalTwistLenCache.size > 32) {
+      optimalTwistLenCache.delete(optimalTwistLenCache.keys().next().value);
+    }
+    return res;
+  }
+
   function computeSafeLengthRange(ws, key, lockM, useExt, cardRange) {
     const curL = rawState(ws).L;
     const minL = cardRange ? cardRange[0] : Math.min(curL, 0.7);
@@ -2051,12 +2081,26 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
       const act = cards.find((c) => c.active);
       if (which === 'tw') {
         const [sLo, sHi] = getCachedSafeTwistRange(wState, key, lockM, useExt);
+        const optL = getCachedOptimalTwistLength(wState, key, lockM, useExt);
+        const targetL = optL && Number.isFinite(optL.L) ? optL.L : null;
+        const targetLWrapSafe = !!(optL && optL.wrapSafe);
         const curTw = act ? act.tw : rawState(wState).tw;
-        const canWrap = !lockM && sLo <= -0.495 && sHi >= 0.495;
+        const canWrap = !lockM && (targetLWrapSafe || (sLo <= -0.495 && sHi >= 0.495));
         const lo0 = sLo * 0.96, hi0 = sHi * 0.96;
         const mid0 = 0.5 * (lo0 + hi0), half0 = Math.max(0.01, 0.5 * (hi0 - lo0));
         const phase = Math.asin(clamp((curTw - mid0) / half0, -1, 1));
-        activeAnim = { id, kind, key, which, phase, continuousTw: canWrap, curTw, safeLenRange: null };
+        activeAnim = {
+          id,
+          kind,
+          key,
+          which,
+          phase,
+          continuousTw: canWrap,
+          curTw,
+          safeLenRange: null,
+          targetL,
+          targetLWrapSafe,
+        };
       } else {
         const curL = act ? act.L : rawState(wState).L;
         const cardRange = act ? act.lRange : [0.7, 5.5];
@@ -2092,12 +2136,17 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
         const curUseExt = extendedTwist && curSol.supportsExtendedTwist;
         const curLockM = useLockMarking(curSol);
         const curKey = keyOf(rawState(wState));
+        if (activeAnim.which === 'tw' && curKey !== activeAnim.key) {
+          const optL = getCachedOptimalTwistLength(wState, curKey, curLockM, curUseExt);
+          activeAnim.targetL = optL && Number.isFinite(optL.L) ? optL.L : null;
+          activeAnim.targetLWrapSafe = !!(optL && optL.wrapSafe);
+        }
         activeAnim.key = curKey;
 
         let inputPatch;
         if (activeAnim.which === 'tw') {
           const [sLo, sHi] = getCachedSafeTwistRange(wState, curKey, curLockM, curUseExt);
-          const canWrap = !curLockM && sLo <= -0.495 && sHi >= 0.495;
+          const canWrap = !curLockM && (activeAnim.targetLWrapSafe || (sLo <= -0.495 && sHi >= 0.495));
           let nextTw;
           if (canWrap) {
             if (!activeAnim.continuousTw) {
@@ -2121,7 +2170,15 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
             nextTw = clamp(mid + half * Math.sin(activeAnim.phase), lo, hi);
             activeAnim.curTw = nextTw;
           }
-          inputPatch = { tw: nextTw };
+          const curL = rawState(wState).L;
+          if (Number.isFinite(activeAnim.targetL) && Math.abs(activeAnim.targetL - curL) > 1e-4) {
+            const ease = 1 - Math.exp(-dt * 2.6);
+            let nextL = curL + (activeAnim.targetL - curL) * ease;
+            if (Math.abs(activeAnim.targetL - nextL) < 1e-4) nextL = activeAnim.targetL;
+            inputPatch = { L: nextL, tw: nextTw };
+          } else {
+            inputPatch = { tw: nextTw };
+          }
         } else {
           const [lLo, lHi] = activeAnim.safeLenRange;
           const mid = 0.5 * (lLo + lHi), half = Math.max(1e-4, 0.5 * (lHi - lLo));
@@ -2130,11 +2187,42 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
           inputPatch = { L: nextL };
         }
 
-        const res = applyWeaveInput(wState, curKey, inputPatch, {
+        const applyOpts = {
           lockMarking: curLockM,
           periodicReanchor: usePeriodicReanchor(curSol),
           extendedTwist: curUseExt,
-        });
+        };
+        let res = applyWeaveInput(wState, curKey, inputPatch, applyOpts);
+        if (
+          activeAnim.which === 'tw'
+          && res
+          && res.clamped
+          && Number.isFinite(activeAnim.targetL)
+          && Math.abs(activeAnim.targetL - rawState(wState).L) > 1e-4
+        ) {
+          const startL = Number.isFinite(inputPatch.L) ? inputPatch.L : rawState(wState).L;
+          const goalL = activeAnim.targetL;
+          const desiredTw = inputPatch.tw;
+          let lo = 0;
+          let hi = 1;
+          let bestRes = null;
+          for (let it = 0; it < 10; it++) {
+            const mid = 0.5 * (lo + hi);
+            const tryL = startL + mid * (goalL - startL);
+            const tryRes = applyWeaveInput(wState, curKey, { L: tryL, tw: desiredTw }, applyOpts);
+            if (tryRes && !tryRes.clamped) {
+              bestRes = tryRes;
+              hi = mid;
+            } else {
+              lo = mid;
+            }
+          }
+          if (!bestRes) {
+            const fallbackRes = applyWeaveInput(wState, curKey, { L: goalL, tw: desiredTw }, applyOpts);
+            if (fallbackRes && !fallbackRes.clamped) bestRes = fallbackRes;
+          }
+          if (bestRes) res = bestRes;
+        }
         const nextWs = res?.wState || (res?.state ? { ...wState, baseState: res.state, ...res.state } : wState);
         if (res && res.changed && res.invQ) {
           applyStillness(res.invQ, rawState(nextWs));
@@ -2206,6 +2294,10 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
           const mid = 0.5 * (lLo + lHi), half = Math.max(1e-4, 0.5 * (lHi - lLo));
           activeAnim.phase = Math.asin(clamp(((act ? act.L : rawState(wState).L) - mid) / half, -1, 1));
         }
+      } else if (activeAnim.kind === 'card' && activeAnim.which === 'tw') {
+        const optL = getCachedOptimalTwistLength(wState, keyOf(rawState(wState)), lockM, useExt);
+        activeAnim.targetL = optL && Number.isFinite(optL.L) ? optL.L : null;
+        activeAnim.targetLWrapSafe = !!(optL && optL.wrapSafe);
       }
       syncPlayButtons();
     }
@@ -2839,6 +2931,8 @@ export function mountPQRSWeaves(rootEl = document.getElementById('app') || docum
           which: activeAnim.which,
           continuousTw: !!activeAnim.continuousTw,
           curTw: activeAnim.curTw,
+          targetL: activeAnim.targetL ?? null,
+          curL: rawState(wState).L,
         }
       : null),
     trace: traceApi,

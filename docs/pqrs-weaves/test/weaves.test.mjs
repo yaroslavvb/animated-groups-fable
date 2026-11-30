@@ -17,6 +17,7 @@ import {
   measureSceneJump,
   isWeaveStateSafe,
   computeSafeTwistRange,
+  computeOptimalTwistLength,
   clampWeaveStateToSafe,
 } from '../weave-math.mjs';
 
@@ -621,5 +622,53 @@ test('14. Sequential Twist1->Twist2->Twist3 animations wrap [-0.5,+0.5] forward 
       const tw = eLo + (i / 10) * (eHi - eLo);
       assert.ok(isWeaveStateSafe({ ...bareExt, tw }, { lockMarking: false }), `${sig} extreme-L interior tw=${tw.toFixed(3)} safe`);
     }
+  }
+});
+
+test('computeOptimalTwistLength minimizes perceptual distortion and guarantees wrap-safe Twist across all presets', () => {
+  const relSwingAt = (ws, L) => {
+    const { tri: _d, ...bare } = ws.baseState;
+    const oL0 = [];
+    const oL1 = [];
+    for (let j = 0; j < 8; j++) {
+      const tw = -0.5 + j / 8;
+      const cards = getWeaveCards({ ...ws, baseState: { ...bare, L, tw } }, { lockMarking: false });
+      const others = cards.filter((c) => !c.active);
+      oL0.push(others[0].L);
+      oL1.push(others[1].L);
+    }
+    const r = (a) => (Math.max(...a) - Math.min(...a)) / Math.max(1e-6, 0.5 * (Math.max(...a) + Math.min(...a)));
+    return 0.5 * (r(oL0) + r(oL1));
+  };
+
+  for (const sig of ALL_SIGNATURES) {
+    const ws0 = createWeaveState(sig.split('').map(Number));
+    for (const key of CARD_KEYS) {
+      const opt = computeOptimalTwistLength(ws0, key, { lockMarking: false, extendedTwist: false });
+      assert.equal(opt.wrapSafe, true, `${sig} ${key} opt.wrapSafe`);
+      assert.ok(opt.maxRatio <= 1.55, `${sig} ${key} maxRatio=${opt.maxRatio.toFixed(3)} <= 1.55`);
+      const wsOpt = applyWeaveInput(ws0, key, { L: opt.L }, { lockMarking: false, periodicReanchor: true }).wState;
+      const [sLo, sHi] = computeSafeTwistRange(wsOpt, key, { lockMarking: false });
+      assert.ok(sLo <= -0.495 && sHi >= 0.495, `${sig} ${key} range at L*=[${sLo.toFixed(3)},${sHi.toFixed(3)}]`);
+    }
+  }
+
+  for (const [sig, key] of [['2222', '03|12'], ['3333', '03|12'], ['4444', '02|13']]) {
+    const ws0 = createWeaveState(sig.split('').map(Number));
+    const wsAct = applyWeaveInput(ws0, key, {}, { lockMarking: false, periodicReanchor: true }).wState;
+    const defL = wsAct.baseState.L;
+    const defSwing = relSwingAt(wsAct, defL);
+    const opt = computeOptimalTwistLength(wsAct, key, { lockMarking: false, extendedTwist: false });
+    assert.ok(opt.avgOtherLSwing < defSwing, `${sig} ${key} L* avgOtherLSwing ${opt.avgOtherLSwing.toFixed(3)} < def ${defSwing.toFixed(3)}`);
+  }
+
+  for (const sig of ['4444', '2345']) {
+    const ws0 = createWeaveState(sig.split('').map(Number));
+    const ws1 = applyWeaveInput(ws0, '01|23', { tw: 0 }, { lockMarking: false, periodicReanchor: true }).wState;
+    const ws2 = applyWeaveInput(ws1, '02|13', { tw: 0 }, { lockMarking: false, periodicReanchor: true }).wState;
+    const ws3 = applyWeaveInput(ws2, '03|12', {}, { lockMarking: false, periodicReanchor: true }).wState;
+    const opt = computeOptimalTwistLength(ws3, '03|12', { lockMarking: false, extendedTwist: false });
+    assert.equal(opt.wrapSafe, true, `${sig} post-(tw1=0,tw2=0) 03|12 wrapSafe`);
+    assert.ok(opt.maxRatio <= 1.55, `${sig} post-(tw1=0,tw2=0) 03|12 maxRatio=${opt.maxRatio.toFixed(3)} <= 1.55`);
   }
 });

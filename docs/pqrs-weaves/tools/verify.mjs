@@ -1152,6 +1152,7 @@ async function verifyViewport(context, baseUrl, vp) {
     await lenSlider3.dispatchEvent('pointerdown');
     await page.waitForTimeout(100);
     const activeAfterLenPtr = await page.evaluate(() => window.__pqw?.getActiveAnim?.());
+    await lenSlider3.dispatchEvent('pointerup');
 
     // 5) Collar Overlap play loop on Voronoi -> animates value & canvas, switching to Stratified stops hidden opt
     const ovlPlayBtn = page.locator('.pqw-play-btn[data-play-id="opt:collarOverlap"]');
@@ -1297,10 +1298,92 @@ async function verifyViewport(context, baseUrl, vp) {
     if (!lenToTwOk) seqAllOk = false;
     seqDetails.push({ sig: '3333-L1-to-tw3', continuousTw: lenTwAnimState?.continuousTw, rev: lenTwRev, forwardMoves: lenTwFwd, samples: lenTwSamples });
 
+    // Validate 2222 03|12:tw relaxes L from ~1.414 strictly closer to targetL (~1.000) while staying forward-only
+    await clickPreset(page, '2222');
+    await page.waitForTimeout(100);
+    await clickSolution(page, SOLUTIONS[4]);
+    await page.waitForTimeout(120);
+    const c2222Tw3 = page.locator('.pqw-card[data-key="03|12"]');
+    await c2222Tw3.locator('.pqw-card-id').click();
+    await page.waitForTimeout(80);
+    const startL2222 = parseFloat(await c2222Tw3.locator('input[type="range"]').nth(0).inputValue());
+    const play2222Tw3 = page.locator('.pqw-play-btn[data-play-id="card:03|12:tw"]');
+    const in2222Tw3 = c2222Tw3.locator('input[type="range"]').nth(1);
+    await play2222Tw3.scrollIntoViewIfNeeded();
+    await play2222Tw3.click();
+    const s2222 = [];
+    let anim2222 = null;
+    for (let s = 0; s < 6; s++) {
+      await page.waitForTimeout(95);
+      s2222.push(parseFloat(await in2222Tw3.inputValue()));
+      anim2222 = await page.evaluate(() => window.__pqw?.getAnimState?.());
+    }
+    let rev2222 = 0, fwd2222 = 0;
+    for (let s = 1; s < s2222.length; s++) {
+      let d = s2222[s] - s2222[s - 1];
+      if (d < -0.5) d += 1.0;
+      if (d > 0.002) fwd2222++;
+      else if (d < -0.002) rev2222++;
+    }
+    await play2222Tw3.click();
+    await page.waitForTimeout(80);
+    const endL2222 = anim2222?.curL ?? startL2222;
+    const tgtL2222 = anim2222?.targetL ?? 1.0;
+    const glide2222Ok = !!anim2222 && anim2222.continuousTw === true && rev2222 === 0 && fwd2222 >= 2
+      && Math.abs(endL2222 - tgtL2222) < Math.abs(startL2222 - tgtL2222) - 0.05;
+    if (!glide2222Ok) seqAllOk = false;
+    seqDetails.push({ sig: '2222-glide', continuousTw: anim2222?.continuousTw, rev: rev2222, forwardMoves: fwd2222, startL: startL2222, endL: endL2222, targetL: tgtL2222 });
+
+    // Validate 4444 after (tw1=0, tw2=0) -> 03|12:tw recovers wrapSafe glide from L > 4.9 toward ~3.05 without stalling or reversing
+    await clickPreset(page, '4444');
+    await page.waitForTimeout(100);
+    await clickSolution(page, SOLUTIONS[4]);
+    await page.waitForTimeout(120);
+    const c4444_1 = page.locator('.pqw-card[data-key="01|23"]');
+    await c4444_1.locator('.pqw-card-id').click();
+    await page.waitForTimeout(80);
+    await setRangeValue(c4444_1.locator('input[type="range"]').nth(1), '0.000');
+    await page.waitForTimeout(80);
+    const c4444_2 = page.locator('.pqw-card[data-key="02|13"]');
+    await c4444_2.locator('.pqw-card-id').click();
+    await page.waitForTimeout(80);
+    await setRangeValue(c4444_2.locator('input[type="range"]').nth(1), '0.000');
+    await page.waitForTimeout(80);
+    const c4444_3 = page.locator('.pqw-card[data-key="03|12"]');
+    await c4444_3.locator('.pqw-card-id').click();
+    await page.waitForTimeout(80);
+    const startL4444 = parseFloat(await c4444_3.locator('input[type="range"]').nth(0).inputValue());
+    const play4444Tw3 = page.locator('.pqw-play-btn[data-play-id="card:03|12:tw"]');
+    const in4444Tw3 = c4444_3.locator('input[type="range"]').nth(1);
+    await play4444Tw3.scrollIntoViewIfNeeded();
+    await play4444Tw3.click();
+    const s4444 = [];
+    let anim4444 = null;
+    for (let s = 0; s < 6; s++) {
+      await page.waitForTimeout(95);
+      s4444.push(parseFloat(await in4444Tw3.inputValue()));
+      anim4444 = await page.evaluate(() => window.__pqw?.getAnimState?.());
+    }
+    let rev4444 = 0, fwd4444 = 0;
+    for (let s = 1; s < s4444.length; s++) {
+      let d = s4444[s] - s4444[s - 1];
+      if (d < -0.5) d += 1.0;
+      if (d > 0.002) fwd4444++;
+      else if (d < -0.002) rev4444++;
+    }
+    await play4444Tw3.click();
+    await page.waitForTimeout(80);
+    const endL4444 = anim4444?.curL ?? startL4444;
+    const tgtL4444 = anim4444?.targetL ?? 3.05;
+    const glide4444Ok = !!anim4444 && anim4444.continuousTw === true && rev4444 === 0 && fwd4444 >= 2
+      && startL4444 > 4.9 && endL4444 < startL4444 - 0.1 && Math.abs(tgtL4444 - 3.05) < 0.25;
+    if (!glide4444Ok) seqAllOk = false;
+    seqDetails.push({ sig: '4444-tw0-recover-glide', continuousTw: anim4444?.continuousTw, rev: rev4444, forwardMoves: fwd4444, startL: startL4444, endL: endL4444, targetL: tgtL4444 });
+
     if (seqAllOk) {
-      record('ok', where, 'twist-anim-sequence', `10 sequential sequences (2222, 3333, 3332 cards 1->2->3 + 3333 L1->tw3): all continuousTw=true, 0 reversals`);
+      record('ok', where, 'twist-anim-sequence', `12 sequential & optimal-L glide sequences (2222, 3333, 3332 cards 1->2->3, L1->tw3, 2222-glide, 4444-recover): all continuousTw=true, 0 reversals`);
     } else {
-      record('FAIL', where, 'twist-anim-sequence', JSON.stringify(seqDetails.filter((d) => !(d.continuousTw && d.rev === 0 && d.forwardMoves >= 2))));
+      record('FAIL', where, 'twist-anim-sequence', JSON.stringify(seqDetails));
     }
 
     // 10. 60 Hz Smoothness / Zero-Skip CDP Wheel Stream Audit across all 8 configs

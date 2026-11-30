@@ -406,6 +406,188 @@ export function computeSafeTwistRange(wState, key = null, { lockMarking = true, 
   return [safeLo, safeHi];
 }
 
+function circTwistSpan(vals) {
+  if (!vals.length) return 0;
+  const a = vals.map((v) => (((v + 0.5) % 1) + 1) % 1).sort((x, y) => x - y);
+  let maxGap = 0;
+  for (let i = 0; i < a.length; i++) {
+    const nxt = i + 1 < a.length ? a[i + 1] : a[0] + 1;
+    if (nxt - a[i] > maxGap) maxGap = nxt - a[i];
+  }
+  return Math.max(0, 1 - maxGap);
+}
+
+/**
+ * Find an active-partition cut length L* that maximizes perceptual clarity of the
+ * Twist animation while keeping other lengths/twists gentle and (in periodic
+ * mode) guaranteeing a full [-0.5, +0.5] wrap-safe cycle.
+ */
+export function computeOptimalTwistLength(wState, key = null, { lockMarking = false, extendedTwist = false } = {}) {
+  let active = clampWeaveStateToSafe(wState, { lockMarking, extendedTwist });
+  const curKey = keyOf(active.baseState);
+  if (key && key !== curKey) {
+    active = applyWeaveInput(active, key, {}, {
+      lockMarking,
+      extendedTwist,
+      periodicReanchor: !lockMarking,
+    }).wState;
+  }
+
+  const st0 = active.baseState;
+  const actKey = keyOf(st0);
+  const [nomLo, nomHi] = nominalSliderRange(st0);
+  const { tri: _dropTri, ...bare } = st0;
+  const relSwing = (arr) => {
+    const lo = Math.min(...arr);
+    const hi = Math.max(...arr);
+    return (hi - lo) / Math.max(1e-6, 0.5 * (lo + hi));
+  };
+
+  if (!lockMarking) {
+    const twUnique = [-0.5, -0.375, -0.25, -0.125, 0, 0.125, 0.25, 0.375];
+    const twGrid = [...twUnique, 0.5];
+    const coarse = [];
+    const N = 14;
+    for (let i = 0; i <= N; i++) {
+      const L = nomLo + (i / N) * (nomHi - nomLo);
+      let ok = true;
+      let maxRatio = 0;
+      for (let j = 0; j < twGrid.length; j++) {
+        const st = { ...bare, L, tw: twGrid[j] };
+        if (!isWeaveStateSafe(st, { lockMarking: false, extendedTwist: false })) {
+          ok = false;
+          break;
+        }
+        const red = reducedLoopLengths(st).slice().sort((a, b) => a - b);
+        const ratio = red[2] / red[0];
+        if (ratio > maxRatio) maxRatio = ratio;
+      }
+      if (ok) coarse.push({ L, maxRatio });
+    }
+
+    if (coarse.length > 0) {
+      coarse.sort((a, b) => a.maxRatio - b.maxRatio);
+      const top = coarse.slice(0, 4);
+
+      const evalExact = (L, preVerified = false) => {
+        let maxRatio = 0;
+        const oL0 = [];
+        const oL1 = [];
+        const oTw0 = [];
+        const oTw1 = [];
+        for (let j = 0; j < twGrid.length; j++) {
+          const st = { ...bare, L, tw: twGrid[j] };
+          if (!preVerified && !isWeaveStateSafe(st, { lockMarking: false, extendedTwist: false })) return null;
+          const red = reducedLoopLengths(st).slice().sort((a, b) => a - b);
+          const ratio = red[2] / red[0];
+          if (ratio > maxRatio) maxRatio = ratio;
+          if (j < twUnique.length) {
+            const others = getCards(st).filter((c) => !c.active);
+            oL0.push(others[0].L);
+            oL1.push(others[1].L);
+            oTw0.push(others[0].tw);
+            oTw1.push(others[1].tw);
+          }
+        }
+        const avgOtherLSwing = 0.5 * (relSwing(oL0) + relSwing(oL1));
+        const avgOtherTwSpan = 0.5 * (circTwistSpan(oTw0) + circTwistSpan(oTw1));
+        const cost = maxRatio + 0.75 * avgOtherLSwing + 0.35 * avgOtherTwSpan;
+        return { L, cost, maxRatio, avgOtherLSwing, avgOtherTwSpan };
+      };
+
+      const evaluated = [];
+      for (const c of top) {
+        const res = evalExact(c.L, true);
+        if (res) evaluated.push(res);
+      }
+
+      if (evaluated.length > 0) {
+        evaluated.sort((a, b) => a.cost - b.cost);
+        let best = evaluated[0];
+        let step = (nomHi - nomLo) / N;
+        for (let it = 0; it < 2; it++) {
+          step *= 0.5;
+          for (const candL of [best.L - step, best.L + step]) {
+            if (candL < nomLo || candL > nomHi) continue;
+            const res = evalExact(candL, false);
+            if (res && res.cost < best.cost) best = res;
+          }
+        }
+
+        const verifyCandidate = (cand) => {
+          const testWs = packWeaveState({ ...bare, L: cand.L, tw: st0.tw }, st0.tw, active.lockedTri || makeLockedTriFromState(st0));
+          const [sLo, sHi] = computeSafeTwistRange(testWs, actKey, { lockMarking: false, extendedTwist: false });
+          return sLo <= -0.495 && sHi >= 0.495;
+        };
+
+        const ordered = [best, ...evaluated.filter((e) => Math.abs(e.L - best.L) > 1e-6)];
+        for (const cand of ordered) {
+          if (verifyCandidate(cand)) {
+            return {
+              L: cand.L,
+              wrapSafe: true,
+              maxRatio: cand.maxRatio,
+              avgOtherLSwing: cand.avgOtherLSwing,
+              avgOtherTwSpan: cand.avgOtherTwSpan,
+            };
+          }
+        }
+      }
+    }
+
+    return { L: st0.L, wrapSafe: false, maxRatio: Infinity, avgOtherLSwing: 0, avgOtherTwSpan: 0 };
+  }
+
+  // Locked-marking mode (non-periodic solutions): maximize safe twist span, breaking ties by clarity
+  const twMin = extendedTwist ? -1.25 : -0.5;
+  const twMax = extendedTwist ? 1.25 : 0.5;
+  const lockedTri = active.lockedTri || makeLockedTriFromState(st0);
+  const M = 6;
+  const N = 12;
+  let best = null;
+  for (let i = 0; i <= N; i++) {
+    const L = nomLo + (i / N) * (nomHi - nomLo);
+    let safeCount = 0;
+    let maxRatio = 0;
+    const safeStates = [];
+    for (let j = 0; j <= M; j++) {
+      const tw = twMin + (j / M) * (twMax - twMin);
+      const { wrapped } = withWrappedTri({ ...bare, L }, tw, lockedTri);
+      const packed = packWeaveState(wrapped, tw, lockedTri);
+      if (isWeaveStateSafe(packed, { lockMarking: true, extendedTwist })) {
+        safeCount++;
+        const red = reducedLoopLengths(wrapped).slice().sort((a, b) => a - b);
+        const ratio = red[2] / red[0];
+        if (ratio > maxRatio) maxRatio = ratio;
+        safeStates.push(wrapped);
+      }
+    }
+    if (safeCount === 0 || (best && safeCount < best.safeCount)) continue;
+    const oL0 = [];
+    const oL1 = [];
+    for (const st of safeStates) {
+      const others = getCards(st).filter((c) => !c.active);
+      oL0.push(others[0].L);
+      oL1.push(others[1].L);
+    }
+    const avgOtherLSwing = oL0.length >= 2 ? 0.5 * (relSwing(oL0) + relSwing(oL1)) : 0;
+    const score = maxRatio + 0.5 * avgOtherLSwing;
+    if (!best || safeCount > best.safeCount || score < best.score) {
+      best = { L, safeCount, score, maxRatio, avgOtherLSwing };
+    }
+  }
+  if (!best) {
+    return { L: st0.L, wrapSafe: false, maxRatio: Infinity, avgOtherLSwing: 0, avgOtherTwSpan: 0 };
+  }
+  return {
+    L: best.L,
+    wrapSafe: false,
+    maxRatio: best.maxRatio,
+    avgOtherLSwing: best.avgOtherLSwing,
+    avgOtherTwSpan: 0,
+  };
+}
+
 export function createWeaveState(orders = [2, 2, 2, 2]) {
   const base0 = createPQRSState(orders);
   const lockedTri = makeLockedTriFromState(base0);
