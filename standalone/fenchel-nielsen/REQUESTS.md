@@ -196,3 +196,11 @@ Reproduced on the live page with six long two-finger swipes. Two faults, both ol
   **Fixed:** it stands on the image; `st.view` then turns the plane over, and `v` in the address ends in `_f`.
 `test/beyond-mirror.test.js`; two checks swipe six times on his surface, in the chainmail and in the pane.
 
+## Mon 30 Nov 2026, in the session, with a picture of `23**` in the chainmail
+
+*"Chainmail widths are non-uniform. It switches between tube and thin line"*
+
+**Fixed** (`src/disc.js`): one width per copy of a collar, taken at the copy's own point, was wrong for the rims that
+run beside a line (one turn of a rim is 3 or more long). Every stretch of a collar is now stroked at the width the
+disc's scale gives there.
+

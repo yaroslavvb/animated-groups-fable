@@ -89,20 +89,31 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       if (!poly || poly.length < 3) continue;
       // (a mirror's or a neck's rim is laid along its line turn by turn: where, the scene says in `rims`)
       const buckets = new Map(), m = poly.length, open = !!poly.open, at = sc.rims && sc.rims.length ? byF[f].concat(sc.rims.filter((c) => c.f === f)) : byF[f];
+      const into = (w) => { const b = Math.round(Math.log2(w) * 10); let path = buckets.get(b); if (!path) { path = { w: Math.pow(2, b / 10), d: new Path2D() }; buckets.set(b, path); } return path.d; };
+      const X2 = new Float64Array(m), Y2 = new Float64Array(m), K2 = new Float64Array(m);
       for (const c of at) {
-        const k = scaleAt(c.p), w = Math.max(0.5, Math.min(11, RIB * 2 * k));
-        if (k * 0.9 < 1.1) continue;                                        // too small to see
-        const step = k < 7 ? 4 : k < 18 ? 2 : 1, b = Math.round(Math.log2(w) * 5);
-        let path = buckets.get(b);
-        if (!path) { path = { w: Math.pow(2, b / 5), d: new Path2D() }; buckets.set(b, path); }
         const T = c.T;
-        // (an open rim, one turn of it: its last point is where the next turn begins, so it is always drawn)
-        for (let j = 0; j < m; j = j < m - 1 && j + step > m - 1 && open ? m - 1 : j + step) {
-          const q = poly[j], x = T[0] * q[0] + T[1] * q[1] + T[2] * q[2], y = T[3] * q[0] + T[4] * q[1] + T[5] * q[2], z = T[6] * q[0] + T[7] * q[1] + T[8] * q[2];
-          const px = o.kind === 'H' ? cx + (Rpx * x) / (1 + z) : cx + D.scaleE * x, py = o.kind === 'H' ? cy - (Rpx * y) / (1 + z) : cy - D.scaleE * y;
-          if (j === 0) path.d.moveTo(px, py); else path.d.lineTo(px, py);
+        if (o.kind !== 'H') {
+          // the plane: one scale everywhere, one width
+          const d = into(Math.max(0.5, Math.min(11, RIB * 2 * D.scaleE)));
+          for (let j = 0; j < m; j++) { const q = poly[j], px = cx + D.scaleE * (T[0] * q[0] + T[1] * q[1] + T[2] * q[2]), py = cy - D.scaleE * (T[3] * q[0] + T[4] * q[1] + T[5] * q[2]); if (j === 0) d.moveTo(px, py); else d.lineTo(px, py); }
+          if (!open) d.closePath();
+          continue;
         }
-        if (!open) path.d.closePath();
+        // The disc: a ribbon as wide everywhere on the surface is not as wide everywhere in the picture. Its width
+        // follows the disc's scale from point to point: every stretch between two of its points is stroked at the
+        // width the scale there gives. (One width for a whole copy, taken at the copy's own point, made a rim that
+        // runs a long way beside a line switch from thick to thin where one turn of it meets the next: his note of
+        // Mon 30 Nov 2026, "Chainmail widths are non-uniform. It switches between tube and thin line".)
+        let kmax = 0;
+        for (let j = 0; j < m; j++) { const q = poly[j], x = T[0] * q[0] + T[1] * q[1] + T[2] * q[2], y = T[3] * q[0] + T[4] * q[1] + T[5] * q[2], z = T[6] * q[0] + T[7] * q[1] + T[8] * q[2], k = Rpx / (1 + z); X2[j] = cx + k * x; Y2[j] = cy - k * y; K2[j] = k; if (k > kmax) kmax = k; }
+        if (kmax * 0.9 < 1.1) continue;                                     // too small to see
+        const step = kmax < 7 ? 4 : kmax < 18 ? 2 : 1, last = open ? m - 1 : m;
+        for (let j = 0; j < last;) {
+          const j2 = Math.min(j + step, last), a = j, b2 = j2 % m, kk = (K2[a] + K2[b2]) / 2;
+          if (kk * 0.9 >= 1.1) { const d = into(Math.max(0.5, Math.min(11, RIB * 2 * kk))); d.moveTo(X2[a], Y2[a]); d.lineTo(X2[b2], Y2[b2]); }
+          j = j2;
+        }
       }
       const on = selC.has(f), col = o.colors[f];
       if (on) { ctx.strokeStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)'; for (const p of buckets.values()) { ctx.lineWidth = p.w + Math.max(4, p.w * 0.9); ctx.stroke(p.d); } }
