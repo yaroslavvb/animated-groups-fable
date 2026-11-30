@@ -57,6 +57,7 @@ import { journeyOf } from './journey.js';
 import { cardsOf, CARD_KEYS } from './state.js';
 import { chainmailOf } from './chainmail.js';
 import { smoothOf } from './smooth.js';
+import { studOf } from './symbols.js';
 
 const I3 = () => [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
@@ -168,6 +169,7 @@ export function createSurfaceModel(opts = {}) {
   let steadyBase = null, steadyKey = '';              // while a Twist plays: what the level pose is turned by (see build)
   let smooth = null, smoothFor = -1, smoothKey = '', smoothVersion = 5000;          // the round sphere (smooth.js), made when first asked for
   const smoothMemo = {};                             // its two discs, kept from one state to the next (a Twist does not change them)
+  let studded = null;                                // the sphere's triangles with the four studs' after them (symbols.js), for one mesh
   const view = { center: [0, 0, 0], radius: 1 };
 
   const sameOrders = (a, b) => a && b && a.k === b.k && a.orders.length === b.orders.length && [0, 1, 2, 3].every((f) => a.orders[a.perm.indexOf(f)] === b.orders[b.perm.indexOf(f)]);
@@ -302,6 +304,31 @@ export function createSurfaceModel(opts = {}) {
   function smoothFrame(chain, link) {
     const Sm = smoothModel(), mesh = Sm.mesh();
     if (mesh.key !== smoothKey) { smoothKey = mesh.key; smoothVersion++; }
+    // THE CONE POINTS ARE STUDS (his ask, Sun 29 Nov 2026, about 15:00: "Take the little embossed versions of the four
+    // different symbols and render as if they're stuck on top of that sphere"): each a raised plate in its symbol's
+    // shape, lying on the sphere, part of the mesh itself (symbols.js studOf), so the renderer lights it and hides it
+    // as it does the sphere. In the order P, Q, R, S whatever the cut is: the triangles are the same for one mesh.
+    const studs = [0, 1, 2, 3].map((f) => { const c = Sm.cones.find((x) => x.feature === f); return studOf(f, [c.p[0] / Sm.radius, c.p[1] / Sm.radius, c.p[2] / Sm.radius], Sm.radius); });
+    const nV = mesh.positions.length / 3, nT = mesh.triangles.length / 3;
+    if (!studded || studded.key !== mesh.key || studded.nT !== nT) {
+      let more = 0, verts = nV;
+      for (const s of studs) more += s.tints.length;
+      const triangles = new Uint32Array(3 * (nT + more)), tints = new Uint8Array(nT + more), corners = new Float64Array(9 * (nT + more));
+      triangles.set(mesh.triangles);
+      let t0 = nT;
+      for (const s of studs) {
+        for (let i = 0; i < s.triangles.length; i++) triangles[3 * t0 + i] = verts + s.triangles[i];
+        tints.set(s.tints, t0);
+        verts += s.positions.length / 3; t0 += s.tints.length;
+      }
+      studded = { key: mesh.key, nT, triangles, tints, corners, nV: verts };
+    }
+    // (a stud carries no print: its corners are handed over as one point of the pattern, any)
+    studded.corners.set(mesh.corners);
+    for (let q = 9 * nT; q < studded.corners.length; q += 3) { studded.corners[q] = mesh.corners[0]; studded.corners[q + 1] = mesh.corners[1]; studded.corners[q + 2] = mesh.corners[2]; }
+    const positions = new Float32Array(3 * studded.nV);
+    positions.set(mesh.positions);
+    { let o = 3 * nV; for (const s of studs) { positions.set(s.positions, o); o += s.positions.length; } }
     const out = [], cut = cards.find((c) => c.active) || cards[0], cutPart = CARD_KEYS.indexOf(cut.key);
     if (chain) {
       if (Sm.equator) out.push({ id: 'loop', part: cutPart, key: cut.key, points: Sm.equator, closed: true, fade: 0.8 });
@@ -318,14 +345,18 @@ export function createSurfaceModel(opts = {}) {
         }
       }
     }
-    const nT = mesh.triangles.length / 3, edges = {};
+    // each stud's outline once more as lines, last: on the near side they sharpen its rim, and a stud on the far side
+    // is seen through the sphere by them (its shape, dark, and its colour inside)
+    studs.forEach((s, f) => { out.push({ id: 'stud-edge', feature: f, points: s.rim, closed: true }, { id: 'stud', feature: f, points: s.crown, closed: true }); });
+    const edges = {};
     for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) edges[`${a}${b}`] = S.dist[a][b];
     return {
-      version: smoothVersion, cornersVersion, nVertices: mesh.positions.length / 3, positions: Float32Array.from(mesh.positions),
-      triangles: mesh.triangles, pillow: new Uint8Array(nT), corners: mesh.corners,
+      version: smoothVersion, cornersVersion, nVertices: studded.nV, positions,
+      triangles: studded.triangles, pillow: studded.tints, corners: studded.corners,
       curves: out, chain, linked: chain && link ? ringCurves(link, Sm).linked : null, smooth: true,
-      // (a cone point is no corner here: its mark is what shows it, so it is larger, and seen through the sphere)
-      marks: Sm.cones.map((c) => ({ id: 'PQRS'[c.feature], feature: c.feature, order: S.orders[c.feature], label: `${'PQRS'[c.feature]}${S.orders[c.feature]}`, p: c.p.slice(), size: 14, xray: 0.7 })).sort((a, b) => a.feature - b.feature),
+      // (the marks say where the cone points are, for the page and its checks; nothing is drawn for them, nor
+      // written: the studs are the marks. `name` is what a label would say.)
+      marks: Sm.cones.map((c) => ({ id: 'PQRS'[c.feature], feature: c.feature, order: S.orders[c.feature], label: '', name: `${'PQRS'[c.feature]}${S.orders[c.feature]}`, p: c.p.slice(), size: 9, alpha: 0, stud: true })).sort((a, b) => a.feature - b.feature),
       frame: { center: view.center.slice(), radius: view.radius },
       kind: S.kind, exact: false, flat: false, thick: S.thick, swaps: S.swaps, edges, cut: cut.key,
       stats: { strainMean: 0, strainMax: 0, exact: false },

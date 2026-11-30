@@ -70,6 +70,13 @@
         </div>
       </div>
 
+      <div class="pq-keys">
+      <div class="pq-key pq-legend" id="sym-key" aria-label="Legend: the four cone points and their symbols">
+        <span class="pq-key-item"><i class="pq-sym" data-cone="0" data-name=""></i><span id="key-cone-0">P</span></span>
+        <span class="pq-key-item"><i class="pq-sym" data-cone="1" data-name=""></i><span id="key-cone-1">Q</span></span>
+        <span class="pq-key-item"><i class="pq-sym" data-cone="2" data-name=""></i><span id="key-cone-2">R</span></span>
+        <span class="pq-key-item"><i class="pq-sym" data-cone="3" data-name=""></i><span id="key-cone-3">S</span></span>
+      </div>
       <div class="pq-key" id="pat-key" aria-label="Key">
         <span class="pq-key-item"><i class="pq-kline" data-part="1"></i><span id="key-part-1">P Q | R S</span></span>
         <span class="pq-key-item"><i class="pq-kline" data-part="2"></i><span id="key-part-2">P R | Q S</span></span>
@@ -79,20 +86,17 @@
       </div>
 
       <div class="pq-key" id="chain-key" aria-label="Key" hidden>
-        <span class="pq-key-item"><i class="pq-kcone" data-cone="0"></i><span id="key-cone-0">P</span></span>
-        <span class="pq-key-item"><i class="pq-kcone" data-cone="1"></i><span id="key-cone-1">Q</span></span>
-        <span class="pq-key-item"><i class="pq-kcone" data-cone="2"></i><span id="key-cone-2">R</span></span>
-        <span class="pq-key-item"><i class="pq-kcone" data-cone="3"></i><span id="key-cone-3">S</span></span>
         <label class="pq-check pq-check-key" for="link"><input type="checkbox" id="link"><span>interlinked</span></label>
         <span class="pq-key-item pq-key-how"><span id="chain-how">collar: the rim of a cone point's Voronoi cell, pushed out to link</span></span>
+      </div>
       </div>
 
       <div class="pq-journey" id="journey" role="group" aria-label="Journey: from the surface to the open crowns">
         <div class="pq-jalong" role="radiogroup" aria-label="The loop to part along">
           <span class="pq-jalong-label">part along</span>
-          <button class="pq-jchip" type="button" role="radio" data-part="1" aria-checked="true" aria-label="the loop of PQ | RS"><i class="pq-kline" data-part="1"></i><span>PQ|RS</span></button>
-          <button class="pq-jchip" type="button" role="radio" data-part="2" aria-checked="false" aria-label="the loop of PR | QS"><i class="pq-kline" data-part="2"></i><span>PR|QS</span></button>
-          <button class="pq-jchip" type="button" role="radio" data-part="3" aria-checked="false" aria-label="the loop of PS | QR"><i class="pq-kline" data-part="3"></i><span>PS|QR</span></button>
+          <button class="pq-jchip" type="button" role="radio" data-part="1" aria-checked="true" aria-label="the loop of PQ | RS"><i class="pq-kline" data-part="1"></i><span class="pq-jname"><i class="pq-sym" data-cone="0"></i><i class="pq-sym" data-cone="1"></i><b>|</b><i class="pq-sym" data-cone="2"></i><i class="pq-sym" data-cone="3"></i></span></button>
+          <button class="pq-jchip" type="button" role="radio" data-part="2" aria-checked="false" aria-label="the loop of PR | QS"><i class="pq-kline" data-part="2"></i><span class="pq-jname"><i class="pq-sym" data-cone="0"></i><i class="pq-sym" data-cone="2"></i><b>|</b><i class="pq-sym" data-cone="1"></i><i class="pq-sym" data-cone="3"></i></span></button>
+          <button class="pq-jchip" type="button" role="radio" data-part="3" aria-checked="false" aria-label="the loop of PS | QR"><i class="pq-kline" data-part="3"></i><span class="pq-jname"><i class="pq-sym" data-cone="0"></i><i class="pq-sym" data-cone="3"></i><b>|</b><i class="pq-sym" data-cone="1"></i><i class="pq-sym" data-cone="2"></i></span></button>
         </div>
         <button class="btn-quiet pq-jbtn" type="button" id="j-left" disabled>Join</button>
         <div class="pq-jmid">
@@ -196,9 +200,10 @@
       <p>(Fricke's trace identity for four turns with product 1; residual below \(1.3 \times 10^{-15}\) on 2,083 triangles.) \(3333\) opens at \((X, Y, Z) = (2, 2, \tfrac72)\). The other root in one letter, \(X' = 2YZ - 2\kappa_X - X\), is the loop's twin: the other loop of that partition meeting the remaining two twice.</p>
       <p>While a card's slider moves, that card keeps its loop. Another card's loop gives way to its twin when the moving Twist passes \(0\) or \(\pm\tfrac12\): its Length continues, its Twist changes sign. There the solid is flat and the twin's seals lie on the old ones, front and back exchanged, so no line jumps. A loop dragged until it is longer than its own twin no longer runs round two edges of the solid: the edges are then the twin's seals, and the card's seals cross the faces. The line under the table says when.</p>
       <p>The mark beside a Twist's name plays that Twist round and round. A Twist is read up to whole turns: at \(\mathrm{tw}\) and at \(\mathrm{tw} - 1\) the far pair's copies are the same row of points, each named two steps on. So past \(+\tfrac12\) the Twist comes in again at \(-\tfrac12\), and nothing but its number changes there.</p>
+      <p>The page draws each cone point as its <strong>symbol</strong>: \(P\) a disc, \(Q\) a square, \(R\) a lozenge, \(S\) a triangle (the legend under the Pattern pane gives their orders).</p>
       <p><strong>Voronoi chainmail</strong> (the box over the Pattern pane) is a print that needs no partition at all, taken from <a href="https://spacesheep.dev/@yaroslavvb/pqrs-weaves">PQRS weaves</a>. Each cone point owns the points nearer to it than to any other cone point: its Voronoi cell, a convex geodesic polygon. Its collar is the cell's rim, pushed out to \(1.08\) of the half distance toward cone points of another name, so that neighbouring collars lie over one another and link like mail, and held to \(0.84\) of it toward copies of its own name, so that two collars of one colour never touch. Where collars cross, P lies over Q over R over S. On the solid each collar is one ring round its cone point. The collars move with every Length and Twist, and a touch of another card moves nothing in them either.</p>
       <p>Can the collars be <strong>interlinked</strong>, like mail, and a Twist still go on for ever? Not across the loop that is twisted. A Twist slides everything on one side of the loop along it against everything on the other side: after \(n\) turns, \(n\) whole lengths of the loop. Two linked rings stay linked wherever their cone points go, so a ring linked across the loop would have to reach \(n\) loops far: no size of ring does that for every \(n\). What does not slide is one pillow against itself. So the box "interlinked" links the two collars of each pillow of the loop moved last (larger rings: each reaches \(1.4\) of the half distance toward its mate, and goes under and then over it); the two pillows are two layers, and the Twist slides one over the other. Any two cone points are parted by one of the three loops, so no link outlasts the Twists of all three cards: when another card's slider moves, the links are that card's.</p>
-      <p><strong>Smooth</strong> (the box over the Surface pane) shows why. It lays the orbifold on a round sphere, not to scale: the loop moved last is the equator, each of its two pillows a hemisphere with its seal over the pole, and a Twist is a plain turn of the upper hemisphere against the lower. Nothing creases; a cone point is a mark there, and round one of order \(n\) the pattern is shown \(n\) times as wide. The rings of the upper two cone points go round against the rings of the lower two, turn after turn: a ring above, linked with a ring below, would be wound once round the sphere with every turn. The two rings of one hemisphere turn together, and those are the two the box "interlinked" links.</p>
+      <p><strong>Smooth</strong> (the box over the Surface pane) shows why. It lays the orbifold on a round sphere, not to scale: the loop moved last is the equator, each of its two pillows a hemisphere with its seal over the pole, and a Twist is a plain turn of the upper hemisphere against the lower. Nothing creases; a cone point is its symbol there, a small plate lying on the sphere, and round one of order \(n\) the pattern is shown \(n\) times as wide. The rings of the upper two cone points go round against the rings of the lower two, turn after turn: a ring above, linked with a ring below, would be wound once round the sphere with every turn. The two rings of one hemisphere turn together, and those are the two the box "interlinked" links.</p>
       <p>Hatcher and Thurston are cited for this only: pants decompositions are joined by elementary moves; on a sphere with four cone points the move is to a loop meeting the old one twice. The triangle and the cubic are this page's own statements.</p>
     </section>
 

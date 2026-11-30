@@ -23,6 +23,7 @@ import { shareHash } from '../../classification-of-surfaces/src/sharehash.js';
 // ---- the Surface pane's three modules (SPEC 3.3, 3.4) ----
 import { createSurfaceModel } from './surface-model.js';
 import { createSurfacePane } from './surface-pane.js';
+import { symbolHtml } from './symbols.js';
 import { createPrint3d } from './print3d.js';
 
 /** THE SWITCH: false shows the quiet "surface loading" line instead of the 3D pane; everything else works. */
@@ -45,7 +46,16 @@ const cards = createCards($('cards'), {
   onPlay: (key) => togglePlay(key),
   onGrab: () => stopPlay(),
   format: { length: lengthText, twist: twistText },
+  symbolOf: (f, name) => symbolHtml(f, name),
 });
+// ---- the symbols (his ask, Sun 29 Nov 2026, about 15:00: "Use the symbols as much as possible instead of P3, Q3, R3,
+// S3, I want to have a legend, and then in many other places, just use the symbols"). The legend under the Pattern
+// pane says which symbol is which cone point; everywhere else on this tab a cone point is drawn as its symbol
+// (symbols.js symbolHtml: the name stays in it as hidden text). The template's own ones are dressed here, once.
+// (the legend's own carry no name: the name stands beside them, in words)
+for (const el of document.querySelectorAll('i.pq-sym[data-cone]')) { const f = Number(el.dataset.cone); el.outerHTML = symbolHtml(f, el.dataset.name === undefined ? 'PQRS'[f] : el.dataset.name); }
+/** A cone point as the page draws it: its symbol. */
+const sym = (f) => symbolHtml(f, state ? featureLabel(state, f) : 'PQRS'[f]);
 
 // ---- the Surface pane: mountSurface(host) once, showSurface(state, { flip, dragging }) on every change ---------------
 // The surface is the solid of solid.js: exact, and the same whichever card is active. So an activation (a flip) does
@@ -77,7 +87,7 @@ function mountSurface(host) {
   if (!SURFACE || typeof createSurfaceModel !== 'function' || typeof createSurfacePane !== 'function') return false;
   try {
     surface.sm = createSurfaceModel({ levels: 5 });
-    surface.pane = createSurfacePane(host.canvas, { labelLayer: host.labels, view: { az: ui.az, el: ui.el, zoom: 1 } });
+    surface.pane = createSurfacePane(host.canvas, { labelLayer: host.labels, view: { az: ui.az, el: ui.el, zoom: 1 }, symbol: (f, name) => symbolHtml(f, name) });
     if (surface.pane && surface.pane.ok === false) throw new Error('no WebGL2 for the surface');
     try { surface.print = typeof createPrint3d === 'function' ? createPrint3d() : null; } catch (err) { surface.print = null; }
     if (typeof surface.pane.onView === 'function') {
@@ -172,7 +182,8 @@ function drawSurfaceFrame({ dragging = false, bake = null } = {}) {
   S.pane.showFrame(fr, o);
   S.version = fr.version; S.cornersVersion = fr.cornersVersion;
   S.exact = fr.exact;
-  S.info = { kind: fr.kind, flat: fr.flat, thick: fr.thick, swaps: fr.swaps, edges: fr.edges, journey: fr.journey || null, smooth: !!fr.smooth };
+  // (studs: the cone points drawn as studs lying on the sphere; letters: those that still have a label of their own)
+  S.info = { kind: fr.kind, flat: fr.flat, thick: fr.thick, swaps: fr.swaps, edges: fr.edges, journey: fr.journey || null, smooth: !!fr.smooth, studs: fr.curves.filter((c) => c.id === 'stud').length, letters: fr.marks.filter((m) => m.label != null && m.label !== '').length };
   S.pane.render();
   S.ms.bake = baked ? tB - tA : 0; S.ms.baked = baked; S.ms.chart = tC - tB; S.ms.pane = now() - tC;
   return fr;
@@ -228,11 +239,12 @@ function partitionName(card) {
  * The table: for each of the three partitions, in the cards' fixed order, its two pillows (the pillow with P first).
  * It does not depend on which card is active, like everything else on the page.
  */
+let tableHtml = null;
 function fillTable() {
   const groups = pillowsByPartition(state), body = $('pillows-body');
   // a pillow's two cone points are written in the order P, Q, R, S
   const inOrder = (r) => (r.features[0] <= r.features[1] ? [0, 1] : [1, 0]);
-  const nameOf = (r) => inOrder(r).map((i) => featureLabel(state, r.features[i])).join(' ');
+  const nameOf = (r) => inOrder(r).map((i) => sym(r.features[i])).join(' ');
   const html = groups.map((g, gi) => g.rows.map((r, i) => {
     const o = inOrder(r);
     const cells = [
@@ -245,11 +257,15 @@ function fillTable() {
     ];
     return `<tr data-part="${gi + 1}" data-pair="${i}"${i === 0 ? ' class="pq-tfirst"' : ''}>${cells.map((c) => `<td>${c}</td>`).join('')}</tr>`;
   }).join('')).join('');
-  if (body.innerHTML !== html) body.innerHTML = html;
+  // (compared with what was written last, not with the table: a browser writes a picture's markup back its own way)
+  if (tableHtml !== html) { body.innerHTML = html; tableHtml = html; }
   const cards = cardsOf(state);
   cards.forEach((c, i) => {
     const el = $(`key-part-${i + 1}`), [x, y] = partitionName(c), text = `${x} | ${y}`;
-    if (el && el.textContent !== text) el.textContent = text;
+    if (el && (el.textContent !== text || !el.firstElementChild)) {
+      const lead = c.pairs[0].includes(0) ? 0 : 1, draw = (pr) => pr.slice().sort((p, q) => p - q).map(sym).join(' ');
+      el.innerHTML = `${draw(c.pairs[lead])} | ${draw(c.pairs[1 - lead])}`;
+    }
   });
   for (let f = 0; f < 4; f++) {
     const el = $(`key-cone-${f}`), text = featureLabel(state, f);
@@ -519,14 +535,16 @@ const chainBox = $('chain'), linkBox = $('link');
 function fillChainKey() {
   const el = $('chain-how');
   if (!el) return;
-  let text = "collar: the rim of a cone point's Voronoi cell, pushed out to link";
+  let text = "collar: the rim of a cone point's Voronoi cell, pushed out to link", html = null;
   const info = ui.chain && ui.link ? glue.chainInfo : null;
   if (info && info.linked) {
-    const name = (p) => `${featureLabel(state, p.x)} with ${featureLabel(state, p.y)}`, yes = info.linked.filter((p) => p.ok), no = info.linked.filter((p) => !p.ok);
-    text = yes.length ? `linked: ${yes.map(name).join(', ')} (the two pillows of the loop moved last; a Twist slides one over the other)` : 'linked: none';
-    if (no.length) text += `; ${no.map(name).join(', ')}: no room at this Length`;
+    // (written twice: in names, which is what the line says to a reader of its text, and in symbols, which is what is shown)
+    const yes = info.linked.filter((p) => p.ok), no = info.linked.filter((p) => !p.ok);
+    const line = (name) => { let out = yes.length ? `linked: ${yes.map(name).join(', ')} (the two pillows of the loop moved last; a Twist slides one over the other)` : 'linked: none'; if (no.length) out += `; ${no.map(name).join(', ')}: no room at this Length`; return out; };
+    text = line((p) => `${featureLabel(state, p.x)} with ${featureLabel(state, p.y)}`);
+    html = line((p) => `${sym(p.x)} with ${sym(p.y)}`);
   }
-  if (el.textContent !== text) el.textContent = text;
+  if (el.textContent !== text || (html && !el.firstElementChild)) { if (html) el.innerHTML = html; else el.textContent = text; }
 }
 /** The box's state everywhere but the Surface's frame: ui, the box, the Pattern pane, the keys, the solid's paper. */
 function applyChain(on, link = ui.link) {

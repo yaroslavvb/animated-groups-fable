@@ -43,6 +43,9 @@ export function createCards(host, opts = {}) {
   const onPlay = opts.onPlay || (() => {}), onGrab = opts.onGrab || (() => {});
   let playing = null;        // the key of the card whose Twist is playing
   let labelOf = opts.labelOf || ((f) => 'PQRS'[f]);
+  // symbolOf(f, name) -> html: how a cone point is DRAWN in a card's head (page.js hands over symbols.js symbolHtml:
+  // its symbol, with the name kept as hidden text). Without it the head is the names, as before.
+  const symbolOf = typeof opts.symbolOf === 'function' ? opts.symbolOf : null;
   let flat = false;
   const fmtL = (opts.format && opts.format.length) || lengthText, fmtTw = (opts.format && opts.format.twist) || twistText;
   const doc = host.ownerDocument;
@@ -166,8 +169,14 @@ export function createCards(host, opts = {}) {
       const name = (pr) => pr.slice().sort((x, y) => x - y).map((f) => labelOf(f)).join(' ');
       const lead = card.pairs[0].includes(0) ? 0 : 1;
       const a = name(card.pairs[lead]), b = name(card.pairs[1 - lead]);
-      if (slot.t1.textContent !== a) slot.t1.textContent = a;
-      if (slot.t2.textContent !== b) slot.t2.textContent = b;
+      if (symbolOf) {
+        const draw = (pr) => pr.slice().sort((x, y) => x - y).map((f) => symbolOf(f, labelOf(f))).join(' ');
+        if (slot.t1.textContent !== a || !slot.t1.firstElementChild) slot.t1.innerHTML = draw(card.pairs[lead]);
+        if (slot.t2.textContent !== b || !slot.t2.firstElementChild) slot.t2.innerHTML = draw(card.pairs[1 - lead]);
+      } else {
+        if (slot.t1.textContent !== a) slot.t1.textContent = a;
+        if (slot.t2.textContent !== b) slot.t2.textContent = b;
+      }
       slot.root.setAttribute('aria-label', `Partition ${a} | ${b}`);
       if (slot.len.sub) { slot.len.sub.hidden = !flat; if (flat && slot.len.sub.textContent !== 'pair spacing') slot.len.sub.textContent = 'pair spacing'; }
       setSlider(slot.len, card.L, card.lRange || [0.4, 7], fmtL(card.L), `Length of the loop ${a} | ${b}${flat ? ' (pair spacing)' : ''}`);

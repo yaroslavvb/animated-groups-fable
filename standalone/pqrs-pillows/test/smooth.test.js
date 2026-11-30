@@ -167,17 +167,31 @@ test('the surface model: with { smooth } the frame is the sphere, with the same 
   assert.notEqual(f.version, solid.version);
   assert.equal(f.corners.length, 3 * f.triangles.length);
   // every partition's two seals and its loop, as on the solid
-  assert.deepEqual(f.curves.map((c) => `${c.id}${c.part}`).sort(), solid.curves.map((c) => `${c.id}${c.part}`).sort());
-  // the four cone points, by name, larger than the solid's and seen through the sphere
-  assert.deepEqual(f.marks.map((m) => m.label), ['P3', 'Q3', 'R3', 'S3']);
-  for (const m of f.marks) { assert.ok(m.size > 9 && m.xray > 0.45); assert.ok(Math.abs(Math.hypot(...m.p) - Math.hypot(...f.marks[0].p)) < 1e-9, 'on the sphere'); }
+  assert.deepEqual(f.curves.filter((c) => c.id === 'seal' || c.id === 'loop').map((c) => `${c.id}${c.part}`).sort(), solid.curves.map((c) => `${c.id}${c.part}`).sort());
+  // the four cone points: no dot and no letters (the studs are the marks), but the page is told where they are
+  assert.deepEqual(f.marks.map((m) => m.name), ['P3', 'Q3', 'R3', 'S3']);
+  for (const m of f.marks) { assert.equal(m.label, ''); assert.equal(m.alpha, 0); assert.ok(m.stud); assert.ok(Math.abs(Math.hypot(...m.p) - Math.hypot(...f.marks[0].p)) < 1e-9, 'on the sphere'); }
+  const lines = (fr) => fr.curves.filter((c) => c.id !== 'stud' && c.id !== 'stud-edge'), studLines = (fr) => fr.curves.filter((c) => c.id === 'stud' || c.id === 'stud-edge');
   // with the chainmail: the equator (the loop the Twist turns about), then the rings as on the solid
   const chain = sm.frame(0, 0, { smooth: true, chain: true }), linked = sm.frame(0, 0, { smooth: true, chain: true, link: true });
-  assert.deepEqual(chain.curves.map((c) => (c.id === 'loop' ? 'loop' : `${c.id}${c.feature}`)), ['loop', 'ring-edge3', 'ring3', 'ring-edge2', 'ring2', 'ring-edge1', 'ring1', 'ring-edge0', 'ring0']);
-  assert.deepEqual(linked.curves.map((c) => (c.id === 'loop' ? 'loop' : `${c.id}${c.feature}${c.piece ? '+' : ''}`)), [
+  assert.deepEqual(lines(chain).map((c) => (c.id === 'loop' ? 'loop' : `${c.id}${c.feature}`)), ['loop', 'ring-edge3', 'ring3', 'ring-edge2', 'ring2', 'ring-edge1', 'ring1', 'ring-edge0', 'ring0']);
+  // the studs' outlines come last (over the rings), a rim and a crown for each cone point, P to S
+  for (const fr of [f, chain, linked]) {
+    assert.deepEqual(studLines(fr).map((c) => `${c.id}${c.feature}`), ['stud-edge0', 'stud0', 'stud-edge1', 'stud1', 'stud-edge2', 'stud2', 'stud-edge3', 'stud3']);
+    assert.deepEqual(fr.curves.slice(-8), studLines(fr));
+  }
+  assert.deepEqual(lines(linked).map((c) => (c.id === 'loop' ? 'loop' : `${c.id}${c.feature}${c.piece ? '+' : ''}`)), [
     'loop', 'ring-edge3', 'ring3', 'ring-edge2', 'ring2', 'ring-edge3+', 'ring3+', 'ring-edge1', 'ring1', 'ring-edge0', 'ring0', 'ring-edge1+', 'ring1+',
   ]);
   assert.deepEqual(linked.linked.map((p) => [p.x, p.y, p.ok]), [[2, 3, true], [0, 1, true]]);
+  // the studs are part of the mesh: their triangles come after the sphere's, in the renderer's palette tints (4 + f
+  // the cone point's colour, 8 the dark rim), and carry no print
+  assert.equal(f.pillow.length, f.triangles.length / 3);
+  const tints = [...new Set(Array.from(f.pillow))].sort((a, b) => a - b);
+  assert.deepEqual(tints, [0, 4, 5, 6, 7, 8]);
+  assert.ok(Array.from(f.pillow).lastIndexOf(0) < Array.from(f.pillow).indexOf(4), 'the sphere first, then the studs');
+  assert.equal(f.positions.length, 3 * f.nVertices);
+  assert.ok(Math.max(...Array.from(f.triangles)) === f.nVertices - 1);
   // the rings are the solid's rings, laid on the sphere: not the same points
   assert.notDeepEqual(Array.from(chain.curves[2].points.slice(0, 6)), Array.from(sm.frame(0, 0, { chain: true }).curves[1].points.slice(0, 6)));
   // the journey parts the solid: under way the frame is the solid's

@@ -72,6 +72,16 @@ Pattern pane", § "The Voronoi chainmail" on its marks, § "The chainmail, inter
 
 ("point career disc" is the Poincaré disc as a voice note wrote it.)
 
+And about 15:00, from the Session tab again (message `T1X0C5G39B9A`; this file's § "The symbols"):
+
+> Use the symbols as much as possible instead of P3, Q3, R3, S3, I want to have a legend, and then in many other
+> places, just use the symbols. For instance, in the visualization of the sphere, don't get rid of the label marking.
+> Just have the symbols, and also perhaps use 3d icons of symbols. Take the little embossed versions of the four
+> different symbols and render as if they're stuck on top of that sphere, when doing the "smooth" animation (on top
+> of sphere)
+
+(Read as: on the sphere no letters, the symbols only, as 3D icons lying on it.)
+
 What started it is Chaim Goodman-Strauss's reply to Two features, two handles, public on the critique page linked
 above: *"So the PQRS orbifold is made of two of these pillows, each with two regular corners and with one joining
 loop."* The page is built from that reply as Yaroslav Bulatov understood it; Chaim Goodman-Strauss has not seen it.
@@ -82,11 +92,12 @@ loop."* The page is built from that reply as Yaroslav Bulatov understood it; Cha
 |---|---|
 | Presets `2222 3333 2223 2345 4444` and a text field | four orders, each 2 to 9; 2222 is flat, the rest hyperbolic |
 | Pattern pane | the pattern in the Poincaré disc (the plane for 2222), from Two features, two handles; on it, at all times, every partition's two seals (bold) and its loop (thin) in the partition's colour |
+| A legend under the Pattern pane | the four cone points' symbols and names: a blue disc `P3`, a vermillion square `Q3`, a green lozenge `R3`, a purple triangle `S3`. Everywhere else on the tab a cone point is drawn as its symbol: the keys, the cards' heads, the journey's chips, the table, the labels on the solid |
 | The box `Voronoi chainmail` in the Pattern pane's head | ticked: PQRS weaves' Voronoi chainmail in place of the commas and the partitions' lines, in both panes (a collar round every copy of every cone point; on the solid one ring round each); unticked (the page opens so): everything as it was |
 | The box `interlinked` in the chainmail's key | the two collars of each pillow of the loop moved last are linked (larger rings, each under and over its mate); a Twist slides the two pillows' rings over one another and never undoes a link |
 | A full-screen button in the Pattern pane's corner | the pane over the whole screen (the browser's own full screen, or laid over the page where that is refused); the same button or Esc brings it back |
-| Surface pane | the solid, a turntable; the pattern's own commas printed on it; the same six seals and three loops; the cone points labelled `P3` … |
-| The box `smooth` in the Surface pane's head | ticked: a round sphere in place of the solid, the loop moved last its equator, a Twist a plain turn of one half against the other; the print, the lines and the chainmail's rings laid on it, the cone points as larger marks |
+| Surface pane | the solid, a turntable; the pattern's own commas printed on it; the same six seals and three loops; each cone point a dot in its colour with its symbol beside it |
+| The box `smooth` in the Surface pane's head | ticked: a round sphere in place of the solid, the loop moved last its equator, a Twist a plain turn of one half against the other; the print, the lines and the chainmail's rings laid on it, each cone point its symbol as a stud lying on the sphere |
 | Three cards `PQ\|RS` blue, `PR\|QS` vermillion, `PS\|QR` purple | Length and Twist of each partition's loop; all three are equals, none is shown as "active". The name of each Twist row is a play button: it runs that Twist round and round |
 | The pillows of each partition, a table | for each partition its two pillows: corners, loop, seal, heights, area; a line that says the solid is exact, when it is flat, and when a loop has left the edges |
 | Journey: Join, Part, a scrubber, three chips | one move from the `surface` to the `open crowns` and back: one press each way; along the loop of the partition its chips choose |
@@ -324,8 +335,8 @@ Twist itself.
   takes the sphere 15 ms instead of 50, a frame of a Twist 2 to 3 ms: `node dev/solid/probe-smooth-time.mjs`,
   `probe-smooth-sweeps.mjs`).
 - **A cone point is no corner here.** Round one of order n the sphere shows the pattern n times as wide (the print's
-  commas swell there), and a line that passes near it winds round it. Its mark says where it is: 14 px instead of 9,
-  seen through the sphere, in its collar's colour when the chainmail is on.
+  commas swell there), and a line that passes near it winds round it. What says where it is is its symbol, a stud
+  lying on the sphere (§ "The symbols").
 - **A pair of 2s on the loop** (2223, 22xy when that pair is cut off): it has no pillow, the loop is its seal run
   there and back. The other pillow is then the whole sphere, its disc closed along its rim as the loop is folded
   (z to (z + 1/z)/2), and the pair's seal is half a great circle over the other pole. A Twist slides the pillow
@@ -343,6 +354,36 @@ Twist itself.
   `sinh((1-t)d) a + sinh(td) b` over `sinh d`; a first version took the chord's point straight up to the
   hyperboloid, which is right only through the frame's origin, and drew the cut's own loop 60 degrees off the
   equator: `test/smooth.test.js` "the loop is the equator" found it).
+
+## The symbols (`src/symbols.js`)
+
+His ask of about 15:00 (above). The four cone points had symbols already, in the chainmail: P a disc, Q a square, R a
+diamond, S a triangle, blue, vermillion, green, purple (PQRS weaves'). Now they stand for the cone points everywhere
+on the Play tab.
+
+- **A legend** under the Pattern pane (`#sym-key`), always shown: each symbol with its name and order, `P3`. It is
+  the one place the letters are written.
+- **Everywhere else, the symbol**: the partitions' key, the cards' heads, the journey's three chips, the table's first
+  column, the line that says what is linked, the cone points' labels on the solid. `symbolHtml(f, name)` is a small
+  embossed picture (the collars' shadow and dark edge, the colour, a lit line inside the upper left of the rim and a
+  shaded one inside the lower right), and the name stays in it as text nobody sees: a screen reader, a copy, the
+  tests and the gate still read `P3 Q3 | R3 S3`. Its colours are the sheet's `--pq-cone-0 … 3`, with a set for the
+  dark.
+- **On the round sphere a cone point IS its symbol, as a stud** (`studOf`): a raised plate in the symbol's shape,
+  bevelled, with a dark rim, lying on the sphere at the cone point, its top 3 % of the radius above it. No dot, no
+  letters. It is part of the surface's own mesh, in the renderer's palette tints (which carry no print), so the
+  renderer lights it from the upper left like everything else (that is the emboss) and hides it behind the sphere.
+  Its outline is drawn once more as two thin lines, which is how a stud on the far side is seen through the sphere.
+  A stud's "up" is the sphere's north: a triangle points to the pole along its meridian and turns with a Twist as
+  its cone point does.
+- **The diamond is a lozenge now** (0.88 wide, 1.32 tall, in all three places; `chainmail-layer.js` `MARK_CORNERS` is
+  the one list of the shapes). It was a square on its corner, and lying on a sphere, seen from any side, that is a
+  square.
+- **On the solid** the cone points are corners, and a plate on a corner would be seen edge on from most sides. There
+  each keeps a dot, in its colour now with either print, and its label is the symbol in place of `P3`
+  (`surface-pane.js` `styleLabels`).
+- **Not done:** with the commas, the Pattern pane marks its cone points with the shared pane's own polygons (other
+  pages use them), not with these symbols; with the chainmail it does. The Tutorial tab's prose keeps the letters.
 
 ## Full screen for the Pattern pane (`page.js` `togglePatternFs`, the button `#fs2`)
 
@@ -401,6 +442,7 @@ round at the end of its range.
 | `src/print3d.js`, `test/print3d.test.js` | comma outlines baked into a signed-distance texture; chart points |
 | `src/play.js`, `test/play.test.js` | the pace of a Twist that plays; the tests of its button, of the solid's pose meanwhile |
 | `src/smooth.js`, `test/smooth.test.js` | the orbifold on a round sphere: each pillow's disc, the two hemispheres, a point's place, a geodesic's chain, the mesh with the print's chart |
+| `src/symbols.js`, `test/symbols.test.js` | the four cone points' symbols: their outlines, the embossed picture the page draws in place of a name, the stud that lies on the sphere |
 | `src/cards.js`, `src/pattern-glue.js`, `test/cards.test.js`, `test/pattern-glue.test.js` | the three cards; the Pattern pane with all three partitions' lines, left alone on a flip |
 | `src/page.js`, `src/page.template.html`, `src/page.css`, `test/page.test.js` | the page |
 | `src/tutorial.html` | the Tutorial tab's text; `node dev/integration/paste-tutorial.mjs` puts it between the template's markers |
@@ -421,7 +463,7 @@ the engine and the Pattern pane from `../two-features-two-handles/src/`, the 3D 
 
 ```sh
 cd standalone/pqrs-pillows
-node --test                              # every module's tests (no browser; 151 passed in 35 s on the Intel, 29 Nov)
+node --test                              # every module's tests (no browser; 155 passed in 35 s on the Intel, 29 Nov)
 node --test test/contract.test.js        # under a second: run it after every fast-forward of the branch
 ```
 
@@ -499,6 +541,9 @@ line a check, `ok …`, `FAIL …` or `skip …` (a part of the page that is not
   `surf=smooth` and opens ticked in a browser of its own; unticked: the solid as it was, no pixel differing by more
   than 1 of 255; on the sphere a Twist of 0.12 leaves the marks of the cut's first pair where they are (under 1.5 px)
   and moves the other pair's;
+- **symbols**: on 2345 the legend reads `P2, Q3, R4, S5` beside the four symbols; the cards' heads, the journey's
+  chips and the table's six rows draw symbols and show no letters; on the solid the four labels are the four
+  symbols; on the sphere four studs are drawn and no label is shown;
 - **full screen**: a press on the Pattern pane's button: the pane fills the window, its canvas is larger and drawn;
   a second press: the pane where it was, its picture as it was;
 - nothing is wider than the screen; the panes stay side by side; on the phone, tap targets of 44 px and 16 px field text;
@@ -514,7 +559,7 @@ frame that holds the page, and on a phone-size screen the bar's shadow fell on a
 scroll (14 % of the pane "changed" on the live page, 29 Nov; nothing of the page's).
 
 On the build of 29 Nov (with the chainmail's, the play's, the links', the sphere's and the full screen's lines):
-101 ok, 0 FAIL, 0 skip in 306 s.
+103 ok, 0 FAIL, 0 skip in 348 s (with the symbols' line).
 
 `node dev/solid/perf.mjs`: script time of a slider frame in headless Chrome on the Intel, at device scale 2: 12 to
 16 ms, of which the solid 1.4 ms, the print's bake 3 to 9 ms, the Pattern pane 2 to 6 ms.
@@ -535,8 +580,8 @@ marks. Of PQRS weaves' chainmail: its Interlink mode (collars linked over and un
 order, of the ribbon's width and of the palette, its 3D relief. The chainmail's rings are not carried through the
 journey (they fade out; the solid's print is one signed-distance texture of two tones, which cannot hold four
 colours). The sphere is not carried through the journey either (under way the picture is the solid's), and it is not
-to scale: no sphere of four cone points is. Full screen for the Surface pane; an emboss on the commas' own cone-point
-marks (the shared pane's) and on the solid's dots. Safari / WebKit and a real phone have not been looked at.
+to scale: no sphere of four cone points is. Full screen for the Surface pane; the symbols in place of the commas' own
+cone-point marks (the shared pane's); studs on the solid's corners (they are dots with their symbol beside them). Safari / WebKit and a real phone have not been looked at.
 
 ## Where the mathematics is written down
 

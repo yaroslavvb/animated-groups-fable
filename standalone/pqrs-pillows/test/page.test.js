@@ -85,7 +85,9 @@ test('the "Voronoi chainmail" box: in the Pattern pane\'s head, named so, untick
   assert.match(head, /<label class="pq-check" for="chain"><input type="checkbox" id="chain"><span>Voronoi chainmail<\/span><\/label>/);
   assert.ok(!/id="chain"[^>]*checked/.test(template), 'the page opens with the commas');
   assert.match(template, /<div class="pq-key" id="chain-key"[^>]*hidden>/);
-  assert.deepEqual([...template.matchAll(/class="pq-kcone" data-cone="(\d)"/g)].map((m) => m[1]), ['0', '1', '2', '3']);
+  // (the four cone points' own key moved out of it: it is the legend now, shown with either print)
+  const chainKey = template.slice(template.indexOf('id="chain-key"'), template.indexOf('id="journey"'));
+  assert.ok(chainKey.includes('id="link"') && chainKey.includes('id="chain-how"') && !chainKey.includes('pq-sym'));
   for (const name of ['applyChain', 'setChain', 'chainInfo', 'chainProbe']) assert.ok(page.includes(name), name);
   assert.ok(read('pattern-glue.js').includes("chainCanvas.className = 'pq-chain'") && css.includes('canvas.pq-chain'));
   assert.ok(css.includes('.pq-key[hidden]'), 'a hidden key is not shown (the class sets display)');
@@ -99,4 +101,17 @@ test('a Twist that plays: the cards tell the page, the page runs it through its 
   for (const rule of ['.pq-play {', '.pq-play-ico {', '.pq-play[aria-pressed="true"] .pq-play-ico']) assert.ok(css.includes(rule), rule);
   // the play is not in the address: only the Twist it stops at is
   assert.ok(!/play=/.test(read('state.js')));
+});
+
+test('the symbols: a legend under the Pattern pane, and the template\'s own cone points drawn as symbols', () => {
+  // his ask (Sun 29 Nov 2026): "Use the symbols as much as possible instead of P3, Q3, R3, S3, I want to have a legend"
+  const legend = template.slice(template.indexOf('id="sym-key"'), template.indexOf('id="pat-key"'));
+  assert.deepEqual([...legend.matchAll(/<i class="pq-sym" data-cone="(\d)" data-name=""><\/i><span id="key-cone-(\d)">/g)].map((m) => m[1] + m[2]), ['00', '11', '22', '33']);
+  assert.ok(!/id="sym-key"[^>]*hidden/.test(template), 'the legend is always shown');
+  // the journey's three chips: PQ|RS, PR|QS, PS|QR, in symbols
+  const chips = [...template.matchAll(/class="pq-jname">(.*?)<\/span><\/button>/g)].map((m) => [...m[1].matchAll(/data-cone="(\d)"/g)].map((x) => x[1]).join(''));
+  assert.deepEqual(chips, ['0123', '0213', '0312']);
+  // page.js dresses them, hands the cards and the Surface pane the way to draw one, and writes the table and the keys with it
+  for (const part of ["document.querySelectorAll('i.pq-sym[data-cone]')", 'symbolOf: (f, name) => symbolHtml(f, name)', 'symbol: (f, name) => symbolHtml(f, name)', 'map(sym)']) assert.ok(page.includes(part), part);
+  assert.ok(css.includes('.pq-sym') && css.includes('.pq-vh') && css.includes('--pq-cone-0: #0072B2'));
 });

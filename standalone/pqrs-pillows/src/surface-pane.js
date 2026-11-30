@@ -64,6 +64,7 @@
 import { createRenderer } from '../../the-folding/src/render3d.js';
 import { PART_RGB, INK_RGB } from './colors.js';
 import { CONE_RGB, FLOOR_RGB } from './chainmail-layer.js';
+import { STUD_PALETTE } from './symbols.js';
 
 const INK = INK_RGB;
 /**
@@ -80,6 +81,9 @@ export const LOOK = {
   cones: CONE_RGB,
   ring: { width: 4.4, xray: 0.16 },
   ringEdge: { width: 6.6, xray: 0.1, color: [0.11, 0.106, 0.094] },
+  // the round sphere's studs (frame.smooth): the outline of a stud's foot, dark, and of its top, in its colour
+  stud: { width: 2, xray: 0.6 },
+  studEdge: { width: 1.5, xray: 0.5, color: [0.11, 0.106, 0.094] },
   paper: FLOOR_RGB,
 };
 
@@ -126,7 +130,7 @@ export function createSurfacePane(canvas, opts = {}) {
   const look = { ...LOOK, ...(opts.look || {}) };
   const labelLayer = O.labelLayer || null;
   const R = createRenderer(canvas, { labelLayer, fast: !!O.fast });   // fast: the renderer's knob for a GPU that cannot keep up
-  R.setStyle({ front: O.front, back: O.back, printFront: O.printFront, printBack: O.printBack, opacity: O.opacity, ghost: O.tint, ghostMix: O.tintMix });
+  R.setStyle({ front: O.front, back: O.back, printFront: O.printFront, printBack: O.printBack, opacity: O.opacity, ghost: O.tint, ghostMix: O.tintMix, palette: STUD_PALETTE });
   R.setView(O.view);
 
   // ---- the mesh, split for the renderer ----
@@ -146,17 +150,19 @@ export function createSurfacePane(canvas, opts = {}) {
     first = new Int32Array(2 * nSrc).fill(-1);
     // One render vertex for each (vertex, pillow) and, with a chart, for each chart point it has there. The render
     // vertices of one (vertex, pillow) are chained through `next` (nearly always one; two on a seal or the chart's seam).
-    const srcL = [], pilL = [], uvL = [], next = [], idx = new Uint32Array(3 * m);
+    // (pillow[t]: 0 or 1, the pillow; 4 and more: a tint of the renderer's palette, as the round sphere's studs have.
+    // A vertex belongs to triangles of one such number only.)
+    const srcL = [], pilL = [], tintL = [], uvL = [], next = [], idx = new Uint32Array(3 * m);
     for (let t = 0; t < m; t++) {
-      const p = pillow ? (pillow[t] ? 1 : 0) : 0;
+      const raw = pillow ? pillow[t] : 0, p = raw === 1 ? 1 : 0;
       for (let c = 0; c < 3; c++) {
         const v = triangles[3 * t + c], slot = 2 * v + p;
         let k = first[slot];
         if (uv) {
           const a = uv[2 * (3 * t + c)], b = uv[2 * (3 * t + c) + 1];
           while (k >= 0 && (Math.abs(uvL[2 * k] - a) > 1e-6 || Math.abs(uvL[2 * k + 1] - b) > 1e-6)) k = next[k];
-          if (k < 0) { k = srcL.length; srcL.push(v); pilL.push(p); uvL.push(a, b); next.push(first[slot]); first[slot] = k; }
-        } else if (k < 0) { k = srcL.length; first[slot] = k; srcL.push(v); pilL.push(p); }
+          if (k < 0) { k = srcL.length; srcL.push(v); pilL.push(p); tintL.push(raw); uvL.push(a, b); next.push(first[slot]); first[slot] = k; }
+        } else if (k < 0) { k = srcL.length; first[slot] = k; srcL.push(v); pilL.push(p); tintL.push(raw); }
         // sides 'paper': pillow 1 is wound the other way round, so the renderer shows its outside in the BACK's colours
         idx[3 * t + (paper && p === 1 && c > 0 ? 3 - c : c)] = k;
       }
@@ -165,7 +171,7 @@ export function createSurfacePane(canvas, opts = {}) {
     src = Uint32Array.from(srcL); pil = Uint8Array.from(pilL); P = new Float32Array(3 * nR);
     srcTri = Uint32Array.from(triangles); nrm = new Float32Array(3 * nSrc);
     scatter(positions);
-    R.setSurface({ positions: P, indices: idx, tint: paper ? undefined : pil, uv: uv ? Float32Array.from(uvL) : undefined });
+    R.setSurface({ positions: P, indices: idx, tint: paper ? undefined : Uint8Array.from(tintL), uv: uv ? Float32Array.from(uvL) : undefined });
     place();
     return { vertices: nR, triangles: m, split: nR - nSrc };
   }
@@ -231,7 +237,7 @@ export function createSurfacePane(canvas, opts = {}) {
   function setPaper(rgb) { R.setStyle({ front: rgb === 'chain' ? look.paper : rgb || O.front }); }
 
   // ---- curves and marks: kept as given, laid on the current positions by place() ----
-  let curves = [], marks = [], laid = [], labelLooks = [];
+  let curves = [], marks = [], laid = [], labelLooks = [], labelSyms = [];
   function setCurves(list) { curves = (list || []).filter(Boolean); place(); }
   function setMarks(list) { marks = (list || []).filter(Boolean); place(); }
   function place() {
@@ -248,14 +254,14 @@ export function createSurfacePane(canvas, opts = {}) {
       if (c.pick) laid.push({ kind: 'curve', id: c.id, pts, closed: !!c.closed });
     }
     const ms = [], tmp = [0, 0, 0];
-    labelLooks = [];
+    labelLooks = []; labelSyms = [];
     for (const k of marks) {
       let p = k.p;
       if (k.vertex != null) { vertexPoint(k.vertex, k.pillow, tmp, 0); p = tmp.slice(); }
       else if (p && Q) { p = [p[0], p[1], p[2]]; turned(p, 0); }
       if (!p) continue;
-      ms.push({ p, color: k.color, size: k.size == null ? 10 : k.size, shape: k.shape || 'dot', label: k.label, xray: k.xray == null ? 0.45 : k.xray });
-      if (k.label != null && k.label !== '') labelLooks.push(k.labelColor || '');
+      ms.push({ p, color: k.color, size: k.size == null ? 10 : k.size, shape: k.shape || 'dot', label: k.label, xray: k.xray == null ? 0.45 : k.xray, alpha: k.alpha == null ? 1 : k.alpha });
+      if (k.label != null && k.label !== '') { labelLooks.push(k.labelColor || ''); labelSyms.push(k.symbol == null ? -1 : k.symbol); }
       if (k.pick) laid.push({ kind: 'mark', id: k.id, p });
     }
     R.setLines(lines);
@@ -269,11 +275,23 @@ export function createSurfacePane(canvas, opts = {}) {
     if (k.vertex != null) { if (!lastPos) return null; p = [0, 0, 0]; vertexPoint(k.vertex, k.pillow, p, 0); } else if (p && Q) turned(p, 0);
     return p ? R.project(p) : null;
   }
-  /** A label takes its mark's colour: the renderer writes them all in ink, one span a labelled mark, in the marks' order. */
+  /**
+   * A label takes its mark's colour: the renderer writes them all in ink, one span a labelled mark, in the marks'
+   * order. And a cone point's label is its SYMBOL, not its letters (his ask, Sun 29 Nov 2026: "Use the symbols as
+   * much as possible instead of P3, Q3, R3, S3"): where the mark has one (`symbol`) and the page has given the pane a
+   * way to draw it (opts.symbol(f, name) -> html), the span's text gives way to that picture. The renderer writes the
+   * text again only when it changes, and measures the span again once its `_w` is 0.
+   */
   function styleLabels() {
     if (!labelLayer) return;
     const els = labelLayer.querySelectorAll('.r3d-label');
-    for (let i = 0; i < els.length; i++) { const c = labelLooks[i] || ''; if (els[i].style.color !== c) els[i].style.color = c; }
+    for (let i = 0; i < els.length; i++) {
+      const el = els[i], c = labelLooks[i] || '', sym = labelSyms[i] == null ? -1 : labelSyms[i];
+      if (el.style.color !== c) el.style.color = c;
+      if (sym >= 0 && typeof O.symbol === 'function') {
+        if (el.dataset.sym !== String(sym) || !el.firstElementChild) { el.innerHTML = O.symbol(sym, el._text || el.textContent || ''); el.dataset.sym = String(sym); el._w = 0; }
+      } else if (el.dataset.sym !== undefined) { delete el.dataset.sym; if (el.firstElementChild) el.textContent = el._text || ''; el._w = 0; }
+    }
   }
   function render() { R.render(); styleLabels(); }
 
@@ -311,6 +329,10 @@ export function createSurfacePane(canvas, opts = {}) {
           const thin = Math.min(1, Math.max(0.6, (canvas.clientWidth || 520) / 520));
           return { ...st, color, ...c, width: (c.width ?? st.width) * thin, alpha: (c.alpha ?? st.alpha ?? 1) * (c.fade ?? 1) };
         }
+        if (c.id === 'stud' || c.id === 'stud-edge') {
+          const st = c.id === 'stud' ? look.stud : look.studEdge;
+          return { ...st, color: c.id === 'stud' ? look.cones[c.feature] || INK : st.color, ...c };
+        }
         const color = look.parts[c.part] || INK, st = c.id === 'loop' ? look.loop : look.seal;
         // fade: a share of the line's own strength (the journey lets the other partitions' lines go)
         return { color, ...st, ...c, alpha: (c.alpha ?? st.alpha ?? 1) * (c.fade ?? 1) };
@@ -322,7 +344,8 @@ export function createSurfacePane(canvas, opts = {}) {
         // (with the chainmail a cone point's dot takes its collar's colour; a mark that asks for a size of its own,
         // as the round sphere's do, is smaller in a small pane, as a ring is thinner, and never smaller than the page's)
         const size = k.size == null ? look.mark.size : Math.max(look.mark.size, k.size * Math.min(1, Math.max(0.6, (canvas.clientWidth || 520) / 520)));
-        return { ...look.mark, ...(f.chain && look.cones[k.feature] ? { color: look.cones[k.feature] } : {}), ...k, size, label };
+        // (a cone point's dot wears its symbol's colour, and its label is that symbol: see styleLabels)
+        return { ...look.mark, ...(look.cones[k.feature] ? { color: look.cones[k.feature] } : {}), ...(k.feature != null && label !== '' ? { symbol: k.feature } : {}), ...k, size, label };
       });
     } finally { hold = false; }
     place();

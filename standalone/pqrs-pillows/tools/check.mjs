@@ -85,6 +85,7 @@ const SEL = {
   tapTargets: 'button.chip[data-sig], .tab2, #j-left, #j-right, .pq-jchip, .pq-check, .pq-play, .pq-fs',
   chainBox: '#chain', chainLabel: 'label.pq-check[for="chain"]', playBtn: 'button.pq-play', linkBox: '#link', linkLabel: 'label.pq-check-key',
   smoothBox: '#smooth', smoothLabel: 'label.pq-check[for="smooth"]', surfaceSub: '#surf-sub', fsBtn: '#fs2', patternCanvas: '#pattern',
+  legend: '#sym-key', symbol: '.pq-sym', surfaceLabels: '#labels .r3d-label',
 };
 // PQRS weaves' four cone colours (P, Q, R, S), as the chainmail draws its cone points
 const CONE_RGB = [[0, 114, 178], [213, 94, 0], [0, 158, 115], [136, 46, 114]];
@@ -875,6 +876,49 @@ async function runViewport(vp) {
     // back to the solid, and the Twist where it was, for what follows
     await F.evaluate(() => { window.__pqrs.turn(-0.12); });
     if (await box.isChecked()) await press();
+  }
+
+  // ---- the symbols: a legend, and the cone points drawn as their symbols instead of "P3" (his ask of Sun 29 Nov 2026)
+  if (!gotCards || !(await has(SEL.legend))) say('skip', where, 'symbols', `no cards or no ${SEL.legend}`);
+  else {
+    if (chipSigs.includes('2345')) await pressChip('2345');
+    await settle(1200);
+    const read = () => F.evaluate((S) => {
+      const drawn = (el) => [...el.querySelectorAll(`${S.symbol}[data-cone]`)].filter((s) => s.querySelector('svg') && s.getBoundingClientRect().width >= 9).map((s) => s.dataset.cone).join('');
+      const q = window.__pqrs, info = q.surface().info || {};
+      return {
+        legend: [...document.querySelectorAll(`${S.legend} .pq-key-item`)].map((it) => `${drawn(it)}:${it.textContent.trim()}`),
+        cards: [...document.querySelectorAll(S.cards)].map((c) => { const head = c.querySelector(S.cardHead); return { symbols: drawn(head), text: head.textContent.replace(/\s+/g, ' ').trim(), letters: [...head.querySelectorAll('*')].filter((e) => !e.closest('.pq-vh') && e.children.length === 0 && /[PQRS]\d/.test(e.textContent)).length }; }),
+        chips: [...document.querySelectorAll(S.journeyChips)].map(drawn),
+        table: [...document.querySelectorAll(S.tableRows)].map((r) => drawn(r.cells[0])),
+        labels: [...document.querySelectorAll(S.surfaceLabels)].filter((l) => l.offsetParent !== null && getComputedStyle(l).visibility !== 'hidden').map((l) => ({ symbol: drawn(l), text: l.textContent.trim() })),
+        studs: info.studs, letters: info.letters, smooth: !!info.smooth,
+      };
+    }, SEL);
+    const solid = await read();
+    const label = F.locator(SEL.smoothLabel).first(), hasSmooth = await has(SEL.smoothBox);
+    let sphere = null, studShot = null, plainShot = null;
+    if (hasSmooth) {
+      await label.scrollIntoViewIfNeeded(); await label.click(); await page.mouse.move(2, 2); await settle(1400);
+      sphere = await read();
+      studShot = await shot(SEL.surfacePane, 'symbols-sphere');
+      await label.click(); await page.mouse.move(2, 2); await settle(1200);
+    }
+    const problems = [];
+    if (JSON.stringify(solid.legend) !== JSON.stringify(['0:P2', '1:Q3', '2:R4', '3:S5'])) problems.push(`on 2345 the legend reads ${JSON.stringify(solid.legend)}`);
+    solid.cards.forEach((c, i) => {
+      const want = ['0123', '0213', '0312'][i];
+      if (c.symbols !== want) problems.push(`card ${i + 1}'s head draws the symbols "${c.symbols}", not ${want}`);
+      if (c.letters) problems.push(`card ${i + 1}'s head still shows letters (${c.text})`);
+    });
+    if (JSON.stringify(solid.chips) !== JSON.stringify(['0123', '0213', '0312'])) problems.push(`the journey's chips draw ${JSON.stringify(solid.chips)}`);
+    if (solid.table.length !== 6 || solid.table.some((t) => t.length !== 2)) problems.push(`the table's rows draw ${JSON.stringify(solid.table)}`);
+    if (solid.labels.length !== 4 || solid.labels.map((l) => l.symbol).sort().join('') !== '0123') problems.push(`on the solid the cone points' labels are ${JSON.stringify(solid.labels)}, not the four symbols`);
+    if (sphere) {
+      if (!sphere.smooth || sphere.studs !== 4) problems.push(`on the sphere ${sphere.studs} studs are drawn (smooth: ${sphere.smooth})`);
+      if (sphere.letters !== 0 || sphere.labels.length) problems.push(`on the sphere ${sphere.labels.length} labels are still shown (${JSON.stringify(sphere.labels)})`);
+    }
+    say(problems.length ? 'FAIL' : 'ok', where, 'symbols', problems.length ? problems.join('; ') : `the legend: ${solid.legend.join(', ')}; the cards, the journey's chips and the table's ${solid.table.length} rows draw symbols and no letters; on the solid the four labels are the four symbols${sphere ? `; on the sphere ${sphere.studs} studs and no label` : ''}`);
   }
 
   // ---- full screen for the Pattern pane (his ask of Sun 29 Nov 2026: 'add a functional "full screen" icon')

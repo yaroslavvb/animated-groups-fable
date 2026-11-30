@@ -53,7 +53,7 @@
 }
 .pq-panes .pq-pane-pat { grid-area: pat; }
 .pq-panes .pq-pane-surf { grid-area: surf; }
-.pq-panes .pq-key { grid-area: key; }
+.pq-panes .pq-keys { grid-area: key; display: flex; flex-direction: column; min-width: 0; }
 .pq-panes .pq-journey { grid-area: journey; }
 .play-panes.pq-panes .pane {
   padding: 6px 10px 10px;
@@ -156,6 +156,40 @@
 .pq-kline[data-part="2"] { background: var(--pq-part-2); }
 .pq-kline[data-part="3"] { background: var(--pq-part-3); }
 .pq-key-how { color: var(--faint); }
+/* the four cone points' colours (chainmail-layer.js CHAIN_PALETTE: light, and dark), for the symbols drawn in the page */
+.pq-app { --pq-cone-0: #0072B2; --pq-cone-1: #D55E00; --pq-cone-2: #009E73; --pq-cone-3: #882E72; --pq-cone-edge: #1c1b18; }
+@media (prefers-color-scheme: dark) {
+  .pq-app { --pq-cone-0: #3897d3; --pq-cone-1: #e67e22; --pq-cone-2: #2fb38e; --pq-cone-3: #b55ea0; --pq-cone-edge: #0a0b0e; }
+}
+/* the legend: which symbol is which cone point (his ask, Sun 29 Nov 2026) */
+.pq-key.pq-legend { min-height: 30px; gap: 4px 16px; color: var(--ink); font-weight: 600; }
+/* a cone point drawn as its symbol (symbols.js symbolHtml): a small embossed picture; its name is kept in it, unseen */
+.pq-sym {
+  position: relative;
+  display: inline-block;
+  width: 1.2em;
+  height: 1.2em;
+  flex: none;
+  vertical-align: -0.24em;
+  line-height: 0;
+}
+.pq-sym > svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.pq-vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.pq-jname { display: inline-flex; align-items: center; gap: 1px; }
+.pq-jname > b { font-weight: 400; margin: 0 2px; color: var(--faint); }
+/* on the solid a cone point's label is its symbol */
+#surf-wrap .labels .r3d-label[data-sym] { text-shadow: none; line-height: 0; font-size: 15px; }
 .pq-kbold { height: 3px; opacity: 0.55; }
 .pq-kthin { height: 1.3px; opacity: 0.55; }
 
@@ -584,6 +618,8 @@
   #view-hint { display: none; }          /* the small solid reaches the pane's foot: nothing is laid over it */
   .pq-jstops { font-size: 11.5px; }
   .pq-jchip { min-height: 44px; min-width: 44px; padding: 0 9px; }
+  /* (the three chips are four symbols each now: "part along" takes a line of its own over them) */
+  .pq-jalong-label { flex: 0 0 100%; }
   #surf-wrap .labels { font-size: 12px; }
   .pq-key { min-height: 0; font-size: 12px; gap: 2px 10px; }
   .pq-cards { grid-template-columns: minmax(0, 1fr); gap: 8px; }
@@ -633,16 +669,6 @@
 /* the "interlinked" box in the chainmail's key */
 .pq-key .pq-check-key { position: static; margin: 0 4px 0 0; padding: 0; flex: none; }
 #chain-key .pq-key-how { white-space: normal; }
-.pq-kcone {
-  display: inline-block;
-  width: 11px;
-  height: 11px;
-  flex: none;
-}
-.pq-kcone[data-cone="0"] { background: #0072B2; border-radius: 50%; }
-.pq-kcone[data-cone="1"] { background: #D55E00; }
-.pq-kcone[data-cone="2"] { background: #009E73; transform: rotate(45deg) scale(0.8); }
-.pq-kcone[data-cone="3"] { background: #882E72; clip-path: polygon(50% 4%, 100% 96%, 0 96%); }
 /* phones: the two panes stay side by side, about 170 px each: too narrow for "Pattern" and the box's whole name on
    one line. The Pattern pane's head takes a second line for the box, and the Surface pane's head is as tall, so that
    the two pictures stay level. */

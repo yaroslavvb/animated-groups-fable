@@ -36,6 +36,14 @@ export const CHAIN_PALETTE = {
     lit: 'rgba(255, 255, 255, 0.46)', shade: 'rgba(0, 0, 0, 0.42)',
   },
 };
+/**
+ * The four marks' shapes, in units of a mark's half size (y up, counter-clockwise): P a disc (its radius), Q a square,
+ * R a lozenge, S a triangle (their corners). One place for the chainmail's marks, the page's symbols and the round
+ * sphere's studs (symbols.js). The lozenge is narrower than it is tall (it was a square on its corner till the studs
+ * came, Sun 29 Nov 2026): lying on a sphere, seen from any side, a square on its corner IS a square.
+ */
+export const MARK_DISC = 0.92;
+export const MARK_CORNERS = [null, [[-0.84, -0.84], [0.84, -0.84], [0.84, 0.84], [-0.84, 0.84]], [[0, -1.32], [0.88, 0], [0, 1.32], [-0.88, 0]], [[0, 1.18], [-1.022, -0.59], [1.022, -0.59]]];
 /** The cone points' colours as [r, g, b] in 0..1 (P, Q, R, S), for the Surface pane. */
 export const CONE_RGB = CHAIN_PALETTE.light.cones.map((hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255));
 export const FLOOR_RGB = [1, 3, 5].map((i) => parseInt(CHAIN_PALETTE.light.floor.slice(i, i + 2), 16) / 255);
@@ -232,12 +240,13 @@ export function createChainmailLayer(canvas) {
       for (const pr of chain.link.pairs) { collars(pr.y); collars(pr.x); if (pr.ok) overs(pr.y); }
     } else for (let f = 3; f >= 0; f--) collars(f);           // tier by tier, S lowest, P on top
 
-    // ---- the cone points: P a disc, Q a square, R a diamond, S a triangle
+    // ---- the cone points: P a disc, Q a square, R a lozenge, S a triangle (MARK_DISC, MARK_CORNERS)
     const mark = (path, f, x, y, r) => {
-      if (f === 0) { path.moveTo(x + 0.92 * r, y); path.arc(x, y, 0.92 * r, 0, TAU); }
-      else if (f === 1) path.rect(x - 0.84 * r, y - 0.84 * r, 1.68 * r, 1.68 * r);
-      else if (f === 2) { const d = 1.15 * r; path.moveTo(x, y - d); path.lineTo(x + d, y); path.lineTo(x, y + d); path.lineTo(x - d, y); path.closePath(); }
-      else { const d = 1.18 * r; path.moveTo(x, y - d); path.lineTo(x + 0.866 * d, y + 0.5 * d); path.lineTo(x - 0.866 * d, y + 0.5 * d); path.closePath(); }
+      if (f === 0) { path.moveTo(x + MARK_DISC * r, y); path.arc(x, y, MARK_DISC * r, 0, TAU); return; }
+      const cs = MARK_CORNERS[f];
+      path.moveTo(x + r * cs[0][0], y - r * cs[0][1]);
+      for (let i = 1; i < cs.length; i++) path.lineTo(x + r * cs[i][0], y - r * cs[i][1]);
+      path.closePath();
     };
     for (let f = 0; f < 4; f++) {
       const small = new Path2D(), studs = new Map();          // studs: by size, [{ r, path, around }]
