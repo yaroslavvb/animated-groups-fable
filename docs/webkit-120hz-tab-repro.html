@@ -3,10 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<link rel="icon" href="data:,">
-<title>WebKit 120→60 Hz Tab-Switch Repro &amp; Telemetry</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⏱️</text></svg>">
+<title>Framebeat — 120 Hz Cadence &amp; Skip Scope</title>
 <style>
-  /* IMPORTANT: ZERO CSS transitions, ZERO @keyframes, ZERO backdrop-filter on initial load
+  /* IMPORTANT: ZERO CSS transitions, ZERO CSS keyframe animations, ZERO backdrop-filter on load
      so nothing accidentally triggers WebKit WKDisplayLinkHandler::setWantsHighFrameRate() or updateFrameRate(). */
   :root {
     --bg: #0b0e14;
@@ -35,9 +35,10 @@
     font-size: 14px;
     line-height: 1.4;
     -webkit-text-size-adjust: 100%;
+    overflow-x: hidden;
   }
   .wrap {
-    max-width: 1060px;
+    max-width: 1080px;
     margin: 0 auto;
     padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
     display: flex;
@@ -60,14 +61,36 @@
   }
   h1 {
     margin: 0;
-    font-size: 1.12rem;
+    font-size: 1.18rem;
+    font-weight: 800;
+    letter-spacing: -0.015em;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.72rem;
     font-weight: 700;
-    letter-spacing: -0.01em;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    background: var(--blue-bg);
+    color: var(--blue);
+    border: 1px solid rgba(56, 189, 248, 0.35);
   }
   .sub {
-    margin: 2px 0 0;
+    margin: 3px 0 0;
     font-size: 0.82rem;
     color: var(--muted);
+  }
+  .header-right {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
   }
   .regime-pill {
     display: inline-flex;
@@ -76,7 +99,7 @@
     padding: 7px 14px;
     border-radius: 999px;
     font-weight: 800;
-    font-size: 1rem;
+    font-size: 0.96rem;
     font-variant-numeric: tabular-nums;
     border: 1.5px solid var(--line);
     background: var(--card);
@@ -93,17 +116,69 @@
     background: currentColor;
   }
 
-  .grid-4 {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 8px;
-  }
   .card {
     background: var(--panel);
     border: 1px solid var(--line);
     border-radius: 10px;
     padding: 10px 12px;
     min-width: 0;
+  }
+  .scope-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .scope-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .seg-group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .scope-frame {
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    overflow: hidden;
+    background: #06080d;
+    width: 100%;
+  }
+  #scope {
+    display: block;
+    width: 100%;
+    height: 320px;
+    contain: strict;
+    will-change: transform;
+  }
+  .scope-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+    font-size: 0.76rem;
+    color: var(--muted);
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    font-size: 0.74rem;
+  }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .sw { display: inline-block; width: 10px; height: 3px; border-radius: 2px; }
+
+  .grid-4 {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .grid-4 > .card {
+    contain: layout style paint;
   }
   .kpi-k {
     display: block;
@@ -116,7 +191,7 @@
   .kpi-v {
     display: block;
     margin-top: 2px;
-    font-size: 1.05rem;
+    font-size: 1.02rem;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -133,40 +208,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-
-  .canvas-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .canvas-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px 12px;
-    font-size: 0.8rem;
-    color: var(--muted);
-  }
-  .canvas-head strong { color: var(--ink); }
-  .legend {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 12px;
-    font-size: 0.74rem;
-  }
-  .legend span { display: inline-flex; align-items: center; gap: 5px; }
-  .sw { display: inline-block; width: 10px; height: 3px; border-radius: 2px; }
-  canvas.scope {
-    display: block;
-    width: 100%;
-    background: #06080d;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-  }
-  #dev-graph { height: 150px; }
-  #motion-strip { height: 66px; }
-  #gl-probe { display: none; width: 64px; height: 32px; }
 
   .sec-title {
     margin: 0 0 8px;
@@ -201,7 +242,7 @@
     background: var(--card);
     color: var(--ink);
     font: inherit;
-    font-size: 0.82rem;
+    font-size: 0.81rem;
     font-weight: 600;
     text-decoration: none;
     cursor: pointer;
@@ -215,6 +256,7 @@
   button.poison { border-color: rgba(239, 68, 68, 0.55); }
   button.recover { border-color: rgba(34, 197, 94, 0.55); }
   button.primary { border-color: var(--blue); background: var(--blue-bg); color: var(--blue); }
+  button.warn-on[aria-pressed="true"] { border-color: var(--amber); background: var(--amber-bg); color: var(--amber); }
   button:disabled { opacity: 0.45; cursor: not-allowed; }
   button[hidden] { display: none; }
 
@@ -230,7 +272,7 @@
   .checklist strong { color: var(--ink); }
 
   .sandbox-stage {
-    min-height: 24px;
+    min-height: 28px;
     margin-top: 8px;
     padding: 6px 10px;
     border: 1px dashed var(--line);
@@ -289,9 +331,24 @@
   .tag-exp { background: rgba(192, 132, 252, 0.18); color: var(--purple); }
   .tag-sys { background: var(--blue-bg); color: var(--blue); }
 
+  details#report-details {
+    margin-top: 8px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #0d121c;
+    padding: 6px 10px;
+  }
+  details#report-details summary {
+    cursor: pointer;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--muted);
+    user-select: none;
+    padding: 2px 0;
+  }
   textarea#report-box {
     width: 100%;
-    min-height: 130px;
+    min-height: 140px;
     margin-top: 8px;
     padding: 8px 10px;
     border-radius: 8px;
@@ -303,7 +360,7 @@
     resize: vertical;
   }
   .scroll-spacer {
-    height: 280px;
+    height: 240px;
     display: flex;
     align-items: flex-end;
     justify-content: center;
@@ -313,7 +370,8 @@
   }
   @media (max-width: 760px) {
     .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    #dev-graph { height: 128px; }
+    #scope { height: 276px; }
+    button, a.btn { min-height: 44px; font-size: 0.8rem; padding: 6px 10px; }
   }
 </style>
 </head>
@@ -321,30 +379,63 @@
 <div class="wrap">
   <header>
     <div class="title-block">
-      <h1>WebKit / iPadOS Chrome 120→60 Hz Tab-Switch Repro</h1>
-      <p class="sub">Zero CSS transitions, zero <code>@keyframes</code>, and zero iframes on load — isolates <code>WKDisplayLinkHandler</code> poisoning across tab switches, CSS animations, COOP/COEP, and reloads.</p>
+      <h1 data-ss-id="auto-h1-1tqwbd">Framebeat <span class="badge">120 Hz Scope</span></h1>
+      <p class="sub" data-ss-id="auto-p-uvylmh">Zero-DOM, zero-allocation frame-pacing scope, cadence strobe, and WebKit / ProMotion drop lab.</p>
     </div>
-    <div class="regime-pill" id="regime-pill" data-cat="sync">
-      <span class="dot"></span>
-      <span id="regime-text">SYNCING…</span>
+    <div class="header-right">
+      <a class="btn" id="twin-link" href="https://yaroslavvb.github.io/animated-groups-fable/framebeat.html" rel="noopener">Top-Level (GitHub Pages) ↗</a>
+      <div class="regime-pill" id="regime-pill" data-cat="sync">
+        <span class="dot"></span>
+        <span id="regime-text">SYNCING…</span>
+      </div>
     </div>
   </header>
 
-  <section class="grid-4">
+  <section class="card scope-card" id="scope-panel" data-ss-id="auto-section-08uhuq">
+    <div class="scope-toolbar">
+      <div class="seg-group" role="group" aria-label="Renderer backend">
+        <button type="button" id="btn-ren-gl" aria-pressed="true">WebGL2</button>
+        <button type="button" id="btn-ren-2d" aria-pressed="false">Canvas 2D</button>
+        <button type="button" id="btn-ren-worker" aria-pressed="false">Worker GL</button>
+      </div>
+      <div class="seg-group">
+        <button type="button" id="btn-strobe">Strobe: Dual</button>
+        <button type="button" id="btn-zerodom" aria-pressed="true">Zero-DOM: ON</button>
+        <button type="button" id="btn-reset-skips">Reset Skips</button>
+        <button type="button" id="btn-pause" aria-pressed="false">Pause</button>
+        <button type="button" id="btn-scope-fs">Fullscreen</button>
+      </div>
+    </div>
+    <div class="scope-frame" id="scope-frame">
+      <canvas id="scope" role="img" aria-label="Framebeat 120 Hz cadence strip, color strobe, and VSYNC timing deviation oscilloscope"></canvas>
+    </div>
+    <div class="scope-foot">
+      <div class="legend">
+        <span><i class="sw" style="background:#22c55e"></i>120 Hz lock</span>
+        <span><i class="sw" style="background:#f59e0b"></i>60 Hz / jitter</span>
+        <span><i class="sw" style="background:#ef4444"></i>skip (&gt;1.55×)</span>
+        <span><i class="sw" style="background:#38bdf8"></i>JS ms sparkline</span>
+        <span><i class="sw" style="background:#c084fc"></i>experiment</span>
+      </div>
+      <span id="strip-meta">Live HUD renders inside canvas · 0 DOM mutations per frame</span>
+    </div>
+  </section>
+
+  <section class="grid-4" data-ss-id="auto-section-1k3g91">
     <div class="card">
       <span class="kpi-k">Estimated Refresh</span>
       <strong class="kpi-v" id="kpi-hz">Measuring…</strong>
       <span class="kpi-s" id="kpi-hz-sub">rolling — Hz · 0 frames</span>
     </div>
     <div class="card">
-      <span class="kpi-k">Frame Interval (dt)</span>
+      <span class="kpi-k">Frame Interval &amp; JS</span>
       <strong class="kpi-v" id="kpi-dt">— ms</strong>
-      <span class="kpi-s" id="kpi-dt-sub">p95 — · quantum — ms</span>
+      <span class="kpi-s" id="kpi-dt-sub">p95 — · js — ms · q=— ms</span>
     </div>
     <div class="card">
-      <span class="kpi-k">Regime &amp; Lifecycle</span>
-      <strong class="kpi-v" id="kpi-regime">Start: —</strong>
-      <span class="kpi-s" id="kpi-events">0 vis · 0 resize · 0 drops</span>
+      <span class="kpi-k">Skips &amp; Clean Streak</span>
+      <strong class="kpi-v" id="kpi-skips">0 skips</strong>
+      <span class="kpi-s" id="kpi-skips-sub">0 page · 0 comp · best —s</span>
     </div>
     <div class="card">
       <span class="kpi-k">Isolation &amp; Process</span>
@@ -353,66 +444,35 @@
     </div>
   </section>
 
-  <section class="card canvas-panel">
-    <div class="canvas-head">
-      <strong>Animation Timing Deviation Graph (±4 ms around ideal VSYNC)</strong>
-      <div class="legend">
-        <span><i class="sw" style="background:#22c55e"></i>dt deviation</span>
-        <span><i class="sw" style="background:#ef4444"></i>visibilitychange</span>
-        <span><i class="sw" style="background:#f59e0b"></i>resize / viewport</span>
-        <span><i class="sw" style="background:#c084fc"></i>experiment</span>
-        <span><i class="sw" style="background:#38bdf8"></i>focus / blur</span>
-      </div>
-    </div>
-    <canvas class="scope" id="dev-graph" width="960" height="150" aria-label="Animation timing deviation graph"></canvas>
-    <div class="canvas-head">
-      <span><strong>Visual Motion Strip</strong> — Top: every rAF tick · Bottom: half rAF · Right: alternating cyan/magenta frame-skip indicator</span>
-      <span id="strip-meta">workload: minimal 2D</span>
-    </div>
-    <canvas class="scope" id="motion-strip" width="960" height="66" aria-label="Dual-rate motion strip"></canvas>
-    <canvas id="gl-probe" width="64" height="32" aria-hidden="true"></canvas>
-  </section>
-
-  <section class="card">
-    <h2 class="sec-title">
-      Repro Protocol (iPadOS Chrome)
-      <span class="sec-note" id="hypothesis-status">Watching for first regime lock…</span>
-    </h2>
-    <ol class="checklist">
-      <li><strong>Step 1 (Fresh tab):</strong> Open this URL in a <em>brand-new Chrome tab</em>. Wait 2 seconds and note <strong>Start Hz</strong> (plain vs <strong>Enable COOP/COEP (?coi=1)</strong>).</li>
-      <li><strong>Step 2 (Tab switch):</strong> Switch to another Chrome tab for ~2 seconds, then switch back. Watch the red vertical band and Event Timeline for <code>120 → 60 Hz</code>.</li>
-      <li><strong>Step 3 (Poison without tab switch):</strong> On a fresh 120 Hz load, tap <strong>Poison: CSS @keyframes (1s)</strong> or <strong>Poison: CSS transition</strong> to test whether <code>WKDisplayLinkHandler::updateFrameRate</code> locks the tab to 60 Hz immediately.</li>
-      <li><strong>Step 4 (Copy Report):</strong> Tap <strong>Copy Full Report</strong> below and paste it back for analysis.</li>
-    </ol>
-  </section>
-
-  <section class="card">
-    <h2 class="sec-title">
-      Controlled Experiments
-      <span class="sec-note">Each test records before-Hz, trigger event, after-Hz (1.5s later), and next 16 frame dts.</span>
+  <section class="card" data-ss-id="auto-section-bis1kn">
+    <h2 class="sec-title" data-ss-id="auto-h2-o4wq1y">
+      Controlled Experiments &amp; A/B Stress Tests
+      <span class="sec-note">Discrete snapshot updates on events; toggle Old 180ms DOM Churn to reproduce legacy skips.</span>
     </h2>
 
     <div style="display:flex;flex-direction:column;gap:8px;">
       <div class="btn-row">
-        <button type="button" id="btn-spin" aria-pressed="false">Workload: TestUFO 3.3ms CPU Spin (OFF)</button>
-        <button type="button" id="btn-gl" aria-pressed="false">Workload: WebGL2 Clear (OFF)</button>
-        <button type="button" id="btn-coi-on" class="primary">Enable COOP/COEP (?coi=1)</button>
+        <button type="button" id="btn-spin" aria-pressed="false">Stress: 3.3ms CPU Spin (OFF)</button>
+        <button type="button" id="btn-dom-churn" class="warn-on" aria-pressed="false">Stress: Old 180ms DOM Churn (OFF)</button>
+        <button type="button" id="btn-coi-flip" class="primary">COOP Flip (Re-lock 120 Hz)</button>
+        <button type="button" id="btn-coi-on">Enable COOP/COEP (?coi=1)</button>
         <button type="button" id="btn-coi-off" hidden>Disable COOP/COEP</button>
       </div>
 
       <div class="btn-row">
-        <button type="button" id="btn-poison-kf" class="poison">Poison 1: CSS @keyframes (1s)</button>
-        <button type="button" id="btn-poison-tr" class="poison">Poison 2: CSS transition (250ms)</button>
+        <button type="button" id="btn-poison-kf" class="poison">Poison 1: CSS Keyframes (1s)</button>
+        <button type="button" id="btn-poison-tr" class="poison">Poison 2: CSS Transition (250ms)</button>
         <button type="button" id="btn-poison-iframe" class="poison">Poison 3: Cross-origin iframe (1s)</button>
         <button type="button" id="btn-poison-pause" class="poison">Test 4: Pause rAF (2s)</button>
         <button type="button" id="btn-poison-scroll" class="poison">Test 5: Scroll down &amp; back</button>
       </div>
 
       <div class="btn-row">
-        <button type="button" id="btn-rec-reload" class="recover">Recovery A: location.reload()</button>
-        <button type="button" id="btn-rec-nav" class="recover">Recovery B: Same-origin Nav (?n=…)</button>
-        <button type="button" id="btn-rec-fs" class="recover">Recovery C: Toggle Fullscreen</button>
-        <button type="button" id="btn-clear-hist">Clear Session History</button>
+        <button type="button" id="btn-rec-reload" class="recover">Recovery A: reload()</button>
+        <button type="button" id="btn-rec-nav" class="recover">Recovery B: Same-origin Nav</button>
+        <button type="button" id="btn-rec-fs" class="recover">Recovery C: Fullscreen</button>
+        <button type="button" id="btn-sync-dom">Sync Snapshot</button>
+        <button type="button" id="btn-clear-hist">Clear History</button>
       </div>
     </div>
 
@@ -422,9 +482,22 @@
     </div>
   </section>
 
-  <section class="card">
-    <h2 class="sec-title">
-      Lifecycle &amp; Regime Event Timeline
+  <section class="card" data-ss-id="auto-section-d821m4">
+    <h2 class="sec-title" data-ss-id="auto-h2-lax76p">
+      M5 Skip A/B &amp; WebKit Drop Protocol
+      <span class="sec-note" id="hypothesis-status">Watching for first regime lock…</span>
+    </h2>
+    <ol class="checklist">
+      <li><strong>M5 Zero-Skip Check:</strong> With <strong>WebGL2</strong> + <strong>Zero-DOM: ON</strong>, watch the <strong>3-Color Strobe</strong> and <strong>4-Cell Chase</strong> on the right of the strip and <code>SKIPS</code> in the GPU HUD. Toggle <strong>Stress: Old 180ms DOM Churn</strong> to compare against the old textarea/layout stall.</li>
+      <li><strong>Worker GL Isolation:</strong> Switch to <strong>Worker GL</strong> to run <code>requestAnimationFrame</code> + WebGL2 on a dedicated worker thread via <code>OffscreenCanvas</code>, immune to main-thread DOM work.</li>
+      <li><strong>iPadOS Chrome Tab-Switch Drop:</strong> Open the top-level GitHub Pages URL, switch tabs for 2 seconds and return to watch <code>120 → 60 Hz</code>, then tap <strong>COOP Flip (Re-lock 120 Hz)</strong> to force a fresh <code>WKDisplayLinkHandler</code>.</li>
+      <li><strong>Copy Report:</strong> Tap <strong>Copy Full Report</strong> below (report JSON builds lazily on demand so it never costs frame time).</li>
+    </ol>
+  </section>
+
+  <section class="card" data-ss-id="auto-section-4idqd7">
+    <h2 class="sec-title" data-ss-id="auto-h2-9bfd26">
+      Lifecycle, Skips &amp; Event Timeline
       <div class="btn-row">
         <button type="button" id="btn-copy" class="primary">Copy Full Report</button>
         <button type="button" id="btn-refresh-report">Refresh Text</button>
@@ -432,7 +505,7 @@
       </div>
     </h2>
     <div class="table-wrap">
-      <table>
+      <table data-ss-id="auto-table-mxbuxv">
         <thead>
           <tr>
             <th>Time</th>
@@ -445,16 +518,19 @@
         <tbody id="event-tbody"></tbody>
       </table>
     </div>
-    <textarea id="report-box" readonly spellcheck="false" aria-label="Full diagnostic report"></textarea>
+    <details id="report-details">
+      <summary>Diagnostic JSON Report (lazy — generated on demand)</summary>
+      <textarea id="report-box" readonly spellcheck="false" aria-label="Full diagnostic report"></textarea>
+    </details>
   </section>
 
-  <section class="card">
-    <h2 class="sec-title">
-      Prior Loads in This Tab (sessionStorage)
-      <span class="sec-note">Tracks whether reload / navigation / restoration resets 60 Hz → 120 Hz.</span>
+  <section class="card" data-ss-id="auto-section-j8bol9">
+    <h2 class="sec-title" data-ss-id="auto-h2-hywjr8">
+      Prior Loads in This Tab / Origin (localStorage)
+      <span class="sec-note">Survives COOP Shared ↔ Isolated flips and tracks 60 Hz → 120 Hz recovery.</span>
     </h2>
     <div class="table-wrap">
-      <table>
+      <table data-ss-id="auto-table-r1rj2e">
         <thead>
           <tr>
             <th>#</th>
@@ -478,6 +554,1023 @@
 (() => {
   'use strict';
 
+  // =========================================================================
+  // 1. Self-contained Worker GL engine (also reusable structure for main thread)
+  // =========================================================================
+  function framebeatWorkerMain() {
+    const WINDOW = 64;
+    const GRAPH_LEN = 360;
+    const OLS_CAP = 360;
+    const MAX_RECTS = 1600;
+    const MAX_CHARS = 384;
+
+    let canvas = null;
+    let gl = null;
+    let ctx2d = null;
+    let use2d = false;
+    let W = 600, H = 320, cssW = 600, cssH = 320, dpr = 1;
+    let strobeMode = 0; // 0: dual, 1: color3, 2: chase4
+    let paused = false;
+    let spinOn = false;
+    let rafId = 0;
+
+    // Pre-allocated ring buffers (zero per-frame heap allocation)
+    const rafRing = new Float64Array(WINDOW);
+    const perfRing = new Float64Array(WINDOW);
+    const jsRing = new Float64Array(WINDOW);
+    const sortScratch = new Float64Array(WINDOW);
+    let ringHead = 0, ringCount = 0;
+
+    const olsX = new Float64Array(OLS_CAP);
+    const olsY = new Float64Array(OLS_CAP);
+    let olsHead = 0, olsCount = 0;
+    let olsAnchor = 0, olsCycle = 0, olsPeriod = 0, olsHz = 0;
+    let sumX = 0, sumY = 0, sumXX = 0, sumXY = 0;
+
+    const gDev = new Float32Array(GRAPH_LEN);
+    const gDt = new Float32Array(GRAPH_LEN);
+    const gJs = new Float32Array(GRAPH_LEN);
+    const gFlags = new Uint8Array(GRAPH_LEN); // bit0=skip, bit1=pageSkip, bit2=dt60
+    const gMarker = new Uint8Array(GRAPH_LEN); // 0=none,1=vis,2=resize,3=exp,4=focus
+    let gHead = 0, gCount = 0;
+
+    let totalFrames = 0;
+    let warmupLeft = 20;
+    let lastRafTs = 0, lastPerfTs = 0, prevJsMs = 0;
+    let stripXFull = 0, stripXHalf = 0;
+    let skipCount = 0, pageSkipCount = 0, compSkipCount = 0;
+    let cleanStreakFrames = 0, bestCleanStreakFrames = 0;
+    let skipFlashFrames = 0, skipFlashPage = 0;
+    let lastHudTextTs = -999;
+
+    // HUD cached ASCII codes (2 lines max, zero allocation per frame)
+    const hudLine1 = new Uint8Array(96);
+    const hudLine2 = new Uint8Array(96);
+    let hudLen1 = 0, hudLen2 = 0, hudRegCat = 0; // 0=sync,1=120,2=60,3=low
+    const numBuf = new Uint8Array(24);
+
+    // WebGL2 state
+    let rectProg = null, textProg = null;
+    let rectVao = null, rectBuf = null, textVao = null, textBuf = null, atlasTex = null;
+    let uRectRes = null, uTextRes = null, uTextSampler = null;
+    const rectVerts = new Float32Array(MAX_RECTS * 36);
+    const textVerts = new Float32Array(MAX_CHARS * 48);
+    let rectCount = 0, charCount = 0;
+
+    // Glyph atlas metrics
+    let atlasCanvas = null, atlasCellW = 8, atlasCellH = 14, atlasTexW = 128, atlasTexH = 84;
+    let bg2d = null, bg2dW = 0, bg2dH = 0, bg2dMode = -1;
+
+    function buildAtlas(scale, multiPalette) {
+      const fontPx = Math.max(10, Math.round(11.5 * scale));
+      const cW = Math.ceil(fontPx * 0.64);
+      const cH = Math.ceil(fontPx * 1.32);
+      const cols = 16, rows = 6;
+      const palettes = multiPalette ? 6 : 1;
+      const tW = cols * cW;
+      const tH = rows * cH * palettes;
+      const ac = new OffscreenCanvas(tW, tH);
+      const actx = ac.getContext('2d');
+      actx.clearRect(0, 0, tW, tH);
+      actx.font = '700 ' + fontPx + 'px ui-monospace, SFMono-Regular, Menlo, monospace';
+      actx.textBaseline = 'top';
+      const colors = ['#ecf1fa', '#98a6be', '#22c55e', '#f59e0b', '#ef4444', '#38bdf8'];
+      const yPad = Math.max(1, Math.floor((cH - fontPx) * 0.5));
+      for (let p = 0; p < palettes; p++) {
+        actx.fillStyle = colors[p];
+        const yOff = p * rows * cH;
+        for (let code = 32; code <= 126; code++) {
+          const idx = code - 32;
+          const col = idx & 15;
+          const row = idx >> 4;
+          actx.fillText(String.fromCharCode(code), col * cW + 1, yOff + row * cH + yPad);
+        }
+      }
+      atlasCanvas = ac;
+      atlasCellW = cW;
+      atlasCellH = cH;
+      atlasTexW = tW;
+      atlasTexH = tH;
+    }
+
+    function compileShader(type, src) {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+        throw new Error(gl.getShaderInfoLog(s) || 'shader compile error');
+      }
+      return s;
+    }
+
+    function linkProg(vsSrc, fsSrc) {
+      const p = gl.createProgram();
+      gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vsSrc));
+      gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fsSrc));
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+        throw new Error(gl.getProgramInfoLog(p) || 'program link error');
+      }
+      return p;
+    }
+
+    function initGL() {
+      gl = canvas.getContext('webgl2', {
+        alpha: false,
+        antialias: false,
+        depth: false,
+        stencil: false,
+        preserveDrawingBuffer: false,
+        powerPreference: 'high-performance',
+      });
+      if (!gl) return false;
+      const vsRect = `#version 300 es
+        in vec2 a_pos;
+        in vec4 a_col;
+        uniform vec2 u_res;
+        out vec4 v_col;
+        void main() {
+          vec2 clip = (a_pos / u_res) * 2.0 - 1.0;
+          gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
+          v_col = a_col;
+        }`;
+      const fsRect = `#version 300 es
+        precision mediump float;
+        in vec4 v_col;
+        out vec4 outCol;
+        void main() { outCol = v_col; }`;
+      const vsText = `#version 300 es
+        in vec2 a_pos;
+        in vec2 a_uv;
+        in vec4 a_col;
+        uniform vec2 u_res;
+        out vec2 v_uv;
+        out vec4 v_col;
+        void main() {
+          vec2 clip = (a_pos / u_res) * 2.0 - 1.0;
+          gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
+          v_uv = a_uv;
+          v_col = a_col;
+        }`;
+      const fsText = `#version 300 es
+        precision mediump float;
+        uniform sampler2D u_tex;
+        in vec2 v_uv;
+        in vec4 v_col;
+        out vec4 outCol;
+        void main() {
+          float a = texture(u_tex, v_uv).a;
+          outCol = vec4(v_col.rgb, v_col.a * a);
+        }`;
+
+      rectProg = linkProg(vsRect, fsRect);
+      textProg = linkProg(vsText, fsText);
+      uRectRes = gl.getUniformLocation(rectProg, 'u_res');
+      uTextRes = gl.getUniformLocation(textProg, 'u_res');
+      uTextSampler = gl.getUniformLocation(textProg, 'u_tex');
+
+      rectVao = gl.createVertexArray();
+      gl.bindVertexArray(rectVao);
+      rectBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, rectBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, rectVerts.byteLength, gl.STREAM_DRAW);
+      const rPos = gl.getAttribLocation(rectProg, 'a_pos');
+      const rCol = gl.getAttribLocation(rectProg, 'a_col');
+      gl.enableVertexAttribArray(rPos);
+      gl.vertexAttribPointer(rPos, 2, gl.FLOAT, false, 24, 0);
+      gl.enableVertexAttribArray(rCol);
+      gl.vertexAttribPointer(rCol, 4, gl.FLOAT, false, 24, 8);
+
+      textVao = gl.createVertexArray();
+      gl.bindVertexArray(textVao);
+      textBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, textBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, textVerts.byteLength, gl.STREAM_DRAW);
+      const tPos = gl.getAttribLocation(textProg, 'a_pos');
+      const tUv = gl.getAttribLocation(textProg, 'a_uv');
+      const tCol = gl.getAttribLocation(textProg, 'a_col');
+      gl.enableVertexAttribArray(tPos);
+      gl.vertexAttribPointer(tPos, 2, gl.FLOAT, false, 32, 0);
+      gl.enableVertexAttribArray(tUv);
+      gl.vertexAttribPointer(tUv, 2, gl.FLOAT, false, 32, 8);
+      gl.enableVertexAttribArray(tCol);
+      gl.vertexAttribPointer(tCol, 4, gl.FLOAT, false, 32, 16);
+
+      atlasTex = gl.createTexture();
+      uploadAtlasGL(dpr);
+      return true;
+    }
+
+    function uploadAtlasGL(scale) {
+      buildAtlas(scale, false);
+      if (!gl || !atlasTex) return;
+      gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlasCanvas);
+    }
+
+    function pushRect(x, y, w, h, r, g, b, a) {
+      if (rectCount >= MAX_RECTS || w <= 0 || h <= 0) return;
+      const o = rectCount * 36;
+      const x2 = x + w, y2 = y + h;
+      rectVerts[o] = x;      rectVerts[o + 1] = y;  rectVerts[o + 2] = r; rectVerts[o + 3] = g; rectVerts[o + 4] = b; rectVerts[o + 5] = a;
+      rectVerts[o + 6] = x2; rectVerts[o + 7] = y;  rectVerts[o + 8] = r; rectVerts[o + 9] = g; rectVerts[o + 10] = b; rectVerts[o + 11] = a;
+      rectVerts[o + 12] = x; rectVerts[o + 13] = y2; rectVerts[o + 14] = r; rectVerts[o + 15] = g; rectVerts[o + 16] = b; rectVerts[o + 17] = a;
+      rectVerts[o + 18] = x2; rectVerts[o + 19] = y; rectVerts[o + 20] = r; rectVerts[o + 21] = g; rectVerts[o + 22] = b; rectVerts[o + 23] = a;
+      rectVerts[o + 24] = x2; rectVerts[o + 25] = y2; rectVerts[o + 26] = r; rectVerts[o + 27] = g; rectVerts[o + 28] = b; rectVerts[o + 29] = a;
+      rectVerts[o + 30] = x; rectVerts[o + 31] = y2; rectVerts[o + 32] = r; rectVerts[o + 33] = g; rectVerts[o + 34] = b; rectVerts[o + 35] = a;
+      rectCount++;
+    }
+
+    function pushGlyph(code, x, y, r, g, b, a) {
+      if (charCount >= MAX_CHARS || code <= 32 || code > 126) return;
+      const idx = code - 32;
+      const col = idx & 15;
+      const row = idx >> 4;
+      const u1 = (col * atlasCellW) / atlasTexW;
+      const v1 = (row * atlasCellH) / atlasTexH;
+      const u2 = ((col + 1) * atlasCellW) / atlasTexW;
+      const v2 = ((row + 1) * atlasCellH) / atlasTexH;
+      const x2 = x + atlasCellW, y2 = y + atlasCellH;
+      const o = charCount * 48;
+      textVerts[o] = x;       textVerts[o + 1] = y;   textVerts[o + 2] = u1;  textVerts[o + 3] = v1;  textVerts[o + 4] = r;  textVerts[o + 5] = g;  textVerts[o + 6] = b;  textVerts[o + 7] = a;
+      textVerts[o + 8] = x2;  textVerts[o + 9] = y;   textVerts[o + 10] = u2; textVerts[o + 11] = v1; textVerts[o + 12] = r; textVerts[o + 13] = g; textVerts[o + 14] = b; textVerts[o + 15] = a;
+      textVerts[o + 16] = x;  textVerts[o + 17] = y2; textVerts[o + 18] = u1; textVerts[o + 19] = v2; textVerts[o + 20] = r; textVerts[o + 21] = g; textVerts[o + 22] = b; textVerts[o + 23] = a;
+      textVerts[o + 24] = x2; textVerts[o + 25] = y;  textVerts[o + 26] = u2; textVerts[o + 27] = v1; textVerts[o + 28] = r; textVerts[o + 29] = g; textVerts[o + 30] = b; textVerts[o + 31] = a;
+      textVerts[o + 32] = x2; textVerts[o + 33] = y2; textVerts[o + 34] = u2; textVerts[o + 35] = v2; textVerts[o + 36] = r; textVerts[o + 37] = g; textVerts[o + 38] = b; textVerts[o + 39] = a;
+      textVerts[o + 40] = x;  textVerts[o + 41] = y2; textVerts[o + 42] = u1; textVerts[o + 43] = v2; textVerts[o + 44] = r; textVerts[o + 45] = g; textVerts[o + 46] = b; textVerts[o + 47] = a;
+      charCount++;
+    }
+
+    function pushStr(str, x, y, r, g, b, a) {
+      let cx = x;
+      for (let i = 0; i < str.length; i++) {
+        pushGlyph(str.charCodeAt(i), cx, y, r, g, b, a);
+        cx += atlasCellW;
+      }
+    }
+
+    function pushBuf(buf, len, x, y, r, g, b, a) {
+      let cx = x;
+      for (let i = 0; i < len; i++) {
+        pushGlyph(buf[i], cx, y, r, g, b, a);
+        cx += atlasCellW;
+      }
+    }
+
+    function writeAscii(dst, pos, str) {
+      for (let i = 0; i < str.length; i++) dst[pos++] = str.charCodeAt(i);
+      return pos;
+    }
+
+    function writeFixed(dst, pos, val, decimals) {
+      if (!(val >= 0 && val < 1e7)) {
+        dst[pos++] = 45;
+        return pos;
+      }
+      let mult = 1;
+      for (let i = 0; i < decimals; i++) mult *= 10;
+      let n = Math.round(val * mult);
+      let len = 0;
+      do {
+        numBuf[len++] = 48 + (n % 10);
+        n = (n / 10) | 0;
+        if (decimals > 0 && len === decimals) {
+          numBuf[len++] = 46;
+        }
+      } while (n > 0 || (decimals > 0 && len <= decimals + 1));
+      for (let i = len - 1; i >= 0; i--) dst[pos++] = numBuf[i];
+      return pos;
+    }
+
+    function writeInt(dst, pos, val) {
+      return writeFixed(dst, pos, Math.max(0, val | 0), 0);
+    }
+
+    function ringMedian(ring, count, head, tailN) {
+      const n = Math.min(count, tailN);
+      if (n <= 0) return 0;
+      const start = (head - n + WINDOW) % WINDOW;
+      for (let i = 0; i < n; i++) {
+        const v = ring[(start + i) % WINDOW];
+        let j = i - 1;
+        while (j >= 0 && sortScratch[j] > v) {
+          sortScratch[j + 1] = sortScratch[j];
+          j--;
+        }
+        sortScratch[j + 1] = v;
+      }
+      const m = n >> 1;
+      return (n & 1) ? sortScratch[m] : 0.5 * (sortScratch[m - 1] + sortScratch[m]);
+    }
+
+    function ringPct(ring, count, p) {
+      if (count <= 0) return 0;
+      const start = (headIndex(ringHead, count)) % WINDOW;
+      for (let i = 0; i < count; i++) {
+        const v = ring[(start + i) % WINDOW];
+        let j = i - 1;
+        while (j >= 0 && sortScratch[j] > v) {
+          sortScratch[j + 1] = sortScratch[j];
+          j--;
+        }
+        sortScratch[j + 1] = v;
+      }
+      const idx = Math.min(count - 1, Math.floor((count - 1) * p));
+      return sortScratch[idx];
+    }
+
+    function headIndex(head, count) {
+      return (head - count + WINDOW) % WINDOW;
+    }
+
+    function resetOls() {
+      olsHead = 0; olsCount = 0;
+      olsAnchor = 0; olsCycle = 0; olsPeriod = 0; olsHz = 0;
+      sumX = 0; sumY = 0; sumXX = 0; sumXY = 0;
+    }
+
+    function updateOls(ts, dt) {
+      if (!(dt > 2 && dt < 50)) return;
+      if (!olsPeriod) {
+        if (ringCount >= 16) {
+          const med = ringMedian(rafRing, ringCount, ringHead, 16);
+          const tol = Math.max(2.5, med * 0.25);
+          let inSum = 0, inCnt = 0;
+          const start = (ringHead - 16 + WINDOW) % WINDOW;
+          for (let i = 0; i < 16; i++) {
+            const v = rafRing[(start + i) % WINDOW];
+            if (Math.abs(v - med) <= tol) { inSum += v; inCnt++; }
+          }
+          if (inCnt >= 12) {
+            const mean = inSum / inCnt;
+            if (mean > 3 && mean < 45) {
+              olsPeriod = mean;
+              olsAnchor = ts;
+              olsCycle = 0;
+              olsX[0] = 0; olsY[0] = 0;
+              olsHead = 1; olsCount = 1;
+              sumX = 0; sumY = 0; sumXX = 0; sumXY = 0;
+            }
+          }
+        }
+        return;
+      }
+      const step = Math.round((ts - olsAnchor) / olsPeriod) - olsCycle;
+      if (step <= 0 || step > 6) { resetOls(); return; }
+      const expected = olsAnchor + (olsCycle + step) * olsPeriod;
+      if (Math.abs(ts - expected) > Math.max(4.0, olsPeriod * 0.45)) { resetOls(); return; }
+      olsCycle += step;
+      const y = ts - olsAnchor;
+      if (olsCount === OLS_CAP) {
+        const oldX = olsX[olsHead];
+        const oldY = olsY[olsHead];
+        sumX -= oldX; sumY -= oldY;
+        sumXX -= oldX * oldX; sumXY -= oldX * oldY;
+      } else {
+        olsCount++;
+      }
+      olsX[olsHead] = olsCycle;
+      olsY[olsHead] = y;
+      olsHead = (olsHead + 1) % OLS_CAP;
+      sumX += olsCycle; sumY += y;
+      sumXX += olsCycle * olsCycle; sumXY += olsCycle * y;
+
+      if ((olsCycle & 255) === 0 && olsCount >= 12) {
+        let sx = 0, sy = 0, sxx = 0, sxy = 0;
+        for (let i = 0; i < olsCount; i++) {
+          const xi = olsX[i], yi = olsY[i];
+          sx += xi; sy += yi; sxx += xi * xi; sxy += xi * yi;
+        }
+        sumX = sx; sumY = sy; sumXX = sxx; sumXY = sxy;
+      }
+
+      if (olsCount >= 12) {
+        const den = olsCount * sumXX - sumX * sumX;
+        if (den > 0) {
+          const slope = (olsCount * sumXY - sumX * sumY) / den;
+          if (slope > 2 && slope < 50) {
+            olsPeriod = slope;
+            olsHz = 1000 / slope;
+          }
+        }
+      }
+    }
+
+    function refreshHudText(perfNow) {
+      if (perfNow - lastHudTextTs < 240) return;
+      lastHudTextTs = perfNow;
+
+      const medDt = ringMedian(rafRing, ringCount, ringHead, 30);
+      const rollHz = medDt > 0 ? 1000 / medDt : 0;
+      const dispHz = olsHz > 0 ? olsHz : rollHz;
+      const p95Dt = ringPct(rafRing, ringCount, 0.95);
+      const medJs = ringMedian(jsRing, ringCount, ringHead, 30);
+
+      hudRegCat = !dispHz || dispHz < 5 ? 0 : dispHz >= 72 ? 1 : dispHz >= 52 ? 2 : 3;
+
+      let p1 = 0;
+      if (dispHz > 0) {
+        p1 = writeFixed(hudLine1, p1, dispHz, 2);
+        p1 = writeAscii(hudLine1, p1, ' HZ');
+      } else {
+        p1 = writeAscii(hudLine1, p1, 'SYNCING');
+      }
+      if (cssW < 520) {
+        p1 = writeAscii(hudLine1, p1, use2d ? ' [W2D] ' : ' [WGL] ');
+        p1 = writeFixed(hudLine1, p1, medDt, 2);
+        p1 = writeAscii(hudLine1, p1, 'ms JS ');
+        p1 = writeFixed(hudLine1, p1, medJs, 2);
+        p1 = writeAscii(hudLine1, p1, 'ms');
+      } else {
+        p1 = writeAscii(hudLine1, p1, use2d ? ' [WORKER-2D]' : ' [WORKER-GL]');
+        p1 = writeAscii(hudLine1, p1, '  DT ');
+        p1 = writeFixed(hudLine1, p1, medDt, 2);
+        p1 = writeAscii(hudLine1, p1, 'ms  P95 ');
+        p1 = writeFixed(hudLine1, p1, p95Dt, 1);
+        p1 = writeAscii(hudLine1, p1, '  JS ');
+        p1 = writeFixed(hudLine1, p1, medJs, 2);
+        p1 = writeAscii(hudLine1, p1, 'ms');
+      }
+      hudLen1 = p1;
+
+      let p2 = 0;
+      p2 = writeAscii(hudLine2, p2, 'SKIPS ');
+      p2 = writeInt(hudLine2, p2, skipCount);
+      p2 = writeAscii(hudLine2, p2, ' (');
+      p2 = writeInt(hudLine2, p2, pageSkipCount);
+      p2 = writeAscii(hudLine2, p2, 'P/');
+      p2 = writeInt(hudLine2, p2, compSkipCount);
+      p2 = writeAscii(hudLine2, p2, cssW < 520 ? 'C) STRK ' : 'C)  STREAK ');
+      const streakSec = dispHz > 0 ? (cleanStreakFrames / dispHz) : 0;
+      p2 = writeFixed(hudLine2, p2, streakSec, 1);
+      p2 = writeAscii(hudLine2, p2, cssW < 520 ? 's BEST ' : 's  BEST ');
+      const bestSec = dispHz > 0 ? (bestCleanStreakFrames / dispHz) : 0;
+      p2 = writeFixed(hudLine2, p2, bestSec, 1);
+      p2 = writeAscii(hudLine2, p2, 's');
+      hudLen2 = p2;
+    }
+
+    function drawFrameGL() {
+      rectCount = 0;
+      charCount = 0;
+      const hudH = Math.round((cssW < 620 ? 48 : 32) * dpr);
+      const stripH = Math.round(118 * dpr);
+      const scopeY = hudH + stripH;
+      const scopeH = Math.max(60, H - scopeY);
+      const strobeW = Math.round(Math.max(126, Math.min(204, cssW * 0.23)) * dpr);
+      const laneW = W - strobeW;
+
+      // Band 1: HUD
+      pushRect(0, 0, W, hudH, 0.047, 0.067, 0.110, 1);
+      pushRect(0, hudH - 1, W, 1, 0.145, 0.200, 0.290, 1);
+
+      let rr = 0.220, rg = 0.741, rb = 0.973;
+      if (hudRegCat === 1) { rr = 0.133; rg = 0.773; rb = 0.369; }
+      else if (hudRegCat === 2) { rr = 0.961; rg = 0.620; rb = 0.043; }
+      else if (hudRegCat === 3) { rr = 0.937; rg = 0.267; rb = 0.267; }
+
+      const padX = Math.round(10 * dpr);
+      const dotSz = Math.round(9 * dpr);
+      const lineY1 = Math.round(8 * dpr);
+      pushRect(padX, lineY1 + Math.round((atlasCellH - dotSz) * 0.5), dotSz, dotSz, rr, rg, rb, 1);
+      const tx1 = padX + dotSz + Math.round(7 * dpr);
+      pushBuf(hudLine1, hudLen1, tx1, lineY1, 0.925, 0.945, 0.980, 1);
+      if (cssW < 620) {
+        pushBuf(hudLine2, hudLen2, padX, lineY1 + atlasCellH + Math.round(4 * dpr), 0.596, 0.651, 0.745, 1);
+      } else {
+        const rightX = Math.max(tx1 + hudLen1 * atlasCellW + Math.round(14 * dpr), W - padX - hudLen2 * atlasCellW);
+        pushBuf(hudLine2, hudLen2, rightX, lineY1, 0.596, 0.651, 0.745, 1);
+      }
+
+      // Band 2: Motion strip + Strobe
+      const laneHalf = stripH >> 1;
+      const laneMidY = hudH + laneHalf;
+      pushRect(0, laneMidY, laneW, 1, 0.122, 0.161, 0.239, 1);
+      pushRect(0, hudH + stripH - 1, W, 1, 0.145, 0.200, 0.290, 1);
+      pushRect(laneW, hudH, Math.max(1, Math.round(dpr)), stripH, 0.153, 0.200, 0.290, 1);
+
+      const labelArea = Math.round(74 * dpr);
+      const travelW = Math.max(80, laneW - labelArea - Math.round(58 * dpr));
+      const stepPx = Math.max(4, Math.round(6 * dpr));
+      const tickStep = Math.max(24, stepPx * 6);
+      for (let vx = labelArea; vx < laneW - 10; vx += tickStep) {
+        pushRect(vx, hudH + Math.round(6 * dpr), 1, laneHalf - Math.round(12 * dpr), 0.094, 0.133, 0.204, 1);
+        pushRect(vx, laneMidY + Math.round(6 * dpr), 1, laneHalf - Math.round(12 * dpr), 0.094, 0.133, 0.204, 1);
+      }
+
+      const gliderW = Math.round(46 * dpr);
+      const gliderH = Math.round(24 * dpr);
+      const y1 = hudH + Math.round((laneHalf - gliderH) * 0.5);
+      const y2 = laneMidY + Math.round((laneHalf - gliderH) * 0.5);
+
+      stripXFull = (stripXFull + stepPx) % travelW;
+      if ((totalFrames & 1) === 0) stripXHalf = (stripXHalf + 2 * stepPx) % travelW;
+
+      const x1 = labelArea + stripXFull;
+      const x2 = labelArea + stripXHalf;
+      for (let t = 1; t <= 3; t++) {
+        const tx = labelArea + ((stripXFull - t * stepPx + travelW) % travelW);
+        const alpha = 0.42 - t * 0.10;
+        pushRect(tx, y1 + Math.round(4 * dpr), Math.max(2, Math.round(2 * dpr)), gliderH - Math.round(8 * dpr), 0.133, 0.773, 0.369, alpha);
+      }
+      pushRect(x1, y1, gliderW, gliderH, 0.133, 0.773, 0.369, 1);
+      pushRect(x1 + gliderW - Math.round(3 * dpr), y1, Math.round(3 * dpr), gliderH, 0.973, 0.980, 0.988, 1);
+
+      pushRect(x2, y2, gliderW, gliderH, 0.220, 0.741, 0.973, 1);
+      pushRect(x2 + gliderW - Math.round(3 * dpr), y2, Math.round(3 * dpr), gliderH, 0.878, 0.949, 0.996, 1);
+
+      pushStr('1x VSYNC', Math.round(8 * dpr), hudH + Math.round((laneHalf - atlasCellH) * 0.5), 0.596, 0.651, 0.745, 1);
+      pushStr('1/2x REF', Math.round(8 * dpr), laneMidY + Math.round((laneHalf - atlasCellH) * 0.5), 0.596, 0.651, 0.745, 1);
+
+      // Right strobe pad
+      const sPad = Math.round(8 * dpr);
+      const sGap = Math.round(5 * dpr);
+      const flashH = Math.round(5 * dpr);
+      const sx0 = laneW + sPad;
+      const sw = strobeW - sPad * 2;
+      const sy0 = hudH + sPad;
+      const shTotal = stripH - sPad * 2 - flashH - sGap;
+
+      const phase3 = totalFrames % 3;
+      const cCols = [
+        1.0, 0.169, 0.839,
+        0.0, 0.961, 1.0,
+        0.086, 0.125, 0.200
+      ];
+      const phase4 = totalFrames & 3;
+
+      if (strobeMode === 0) {
+        const topH = (shTotal - sGap) >> 1;
+        const botY = sy0 + topH + sGap;
+        const botH = shTotal - topH - sGap;
+        const w3 = Math.floor((sw - sGap * 2) / 3);
+        for (let i = 0; i < 3; i++) {
+          const ci = ((i + phase3) % 3) * 3;
+          pushRect(sx0 + i * (w3 + sGap), sy0, w3, topH, cCols[ci], cCols[ci + 1], cCols[ci + 2], 1);
+        }
+        const w4 = Math.floor((sw - sGap * 3) / 4);
+        for (let i = 0; i < 4; i++) {
+          const active = i === phase4;
+          const cx = sx0 + i * (w4 + sGap);
+          if (active) {
+            pushRect(cx, botY, w4, botH, 0.925, 0.992, 0.961, 1);
+            pushRect(cx + Math.round(3 * dpr), botY + Math.round(3 * dpr), Math.max(2, w4 - Math.round(6 * dpr)), Math.max(2, botH - Math.round(6 * dpr)), 0.133, 0.773, 0.369, 1);
+          } else {
+            pushRect(cx, botY, w4, botH, 0.067, 0.094, 0.153, 1);
+          }
+        }
+      } else if (strobeMode === 1) {
+        const w3 = Math.floor((sw - sGap * 2) / 3);
+        for (let i = 0; i < 3; i++) {
+          const ci = ((i + phase3) % 3) * 3;
+          pushRect(sx0 + i * (w3 + sGap), sy0, w3, shTotal, cCols[ci], cCols[ci + 1], cCols[ci + 2], 1);
+        }
+      } else {
+        const w4 = Math.floor((sw - sGap * 3) / 4);
+        for (let i = 0; i < 4; i++) {
+          const active = i === phase4;
+          const cx = sx0 + i * (w4 + sGap);
+          if (active) {
+            pushRect(cx, sy0, w4, shTotal, 0.925, 0.992, 0.961, 1);
+            pushRect(cx + Math.round(3 * dpr), sy0 + Math.round(3 * dpr), Math.max(2, w4 - Math.round(6 * dpr)), Math.max(2, shTotal - Math.round(6 * dpr)), 0.133, 0.773, 0.369, 1);
+          } else {
+            pushRect(cx, sy0, w4, shTotal, 0.067, 0.094, 0.153, 1);
+          }
+        }
+      }
+
+      if (skipFlashFrames > 0) {
+        skipFlashFrames--;
+        if (skipFlashPage) pushRect(sx0, hudH + stripH - sPad - flashH, sw, flashH, 0.937, 0.267, 0.267, 1);
+        else pushRect(sx0, hudH + stripH - sPad - flashH, sw, flashH, 0.961, 0.620, 0.043, 1);
+      } else {
+        pushRect(sx0, hudH + stripH - sPad - flashH, sw, flashH, 0.086, 0.125, 0.200, 1);
+      }
+
+      // Band 3: ±4ms Deviation Oscilloscope + bottom JS sparkline
+      const jsStripH = Math.round(20 * dpr);
+      const graphH = Math.max(40, scopeH - jsStripH);
+      const midY = scopeY + graphH * 0.5;
+      const scalePxPerMs = (graphH * 0.44) / 4.0;
+      const jsBaseY = H - Math.round(2 * dpr);
+      const jsScale = (jsStripH - Math.round(4 * dpr)) / 8.3333;
+
+      for (let ms = -3; ms <= 3; ms++) {
+        const gy = Math.round(midY - ms * scalePxPerMs);
+        pushRect(0, gy, W, 1, ms === 0 ? 0.35 : 0.12, ms === 0 ? 0.42 : 0.25, ms === 0 ? 0.52 : 0.40, ms === 0 ? 0.55 : 0.28);
+      }
+      pushRect(0, scopeY + graphH, W, 1, 0.145, 0.200, 0.290, 1);
+
+      const barW = Math.max(1, W / GRAPH_LEN);
+      const xStart = W - gCount * barW;
+      const startIdx = (gHead - gCount + GRAPH_LEN) % GRAPH_LEN;
+      for (let i = 0; i < gCount; i++) {
+        const idx = (startIdx + i) % GRAPH_LEN;
+        const x = xStart + i * barW;
+        const dev = gDev[idx];
+        const fl = gFlags[idx];
+        const cl = dev < -4 ? -4 : dev > 4 ? 4 : dev;
+        const y = midY - cl * scalePxPerMs;
+        const top = y < midY ? y : midY;
+        const bh = Math.max(Math.max(1, dpr), Math.abs(y - midY));
+
+        if ((fl & 1) || Math.abs(dev) > 3.5) {
+          pushRect(x, top, Math.max(1, barW * 0.85), bh, 0.937, 0.267, 0.267, 1);
+          if (fl & 1) pushRect(x, scopeY + Math.round(2 * dpr), Math.max(2, barW), Math.round(3 * dpr), 0.937, 0.267, 0.267, 1);
+        } else if ((fl & 4) || Math.abs(dev) > 1.5) {
+          pushRect(x, top, Math.max(1, barW * 0.85), bh, 0.961, 0.620, 0.043, 1);
+        } else {
+          pushRect(x, top, Math.max(1, barW * 0.85), bh, 0.133, 0.773, 0.369, 1);
+        }
+
+        const jv = gJs[idx];
+        const jh = Math.max(1, Math.min(jsStripH - 2, jv * jsScale));
+        pushRect(x, jsBaseY - jh, Math.max(1, barW * 0.85), jh, 0.220, 0.741, 0.973, 0.9);
+      }
+
+      pushStr('+3ms', Math.round(6 * dpr), Math.round(midY - 3 * scalePxPerMs - atlasCellH * 0.5), 0.68, 0.76, 0.86, 1);
+      pushStr('0', Math.round(6 * dpr), Math.round(midY - atlasCellH * 0.5), 0.78, 0.85, 0.94, 1);
+      pushStr('-3ms', Math.round(6 * dpr), Math.round(midY + 3 * scalePxPerMs - atlasCellH * 0.5), 0.68, 0.76, 0.86, 1);
+      pushStr('JS ms', Math.round(6 * dpr), scopeY + graphH + Math.round(3 * dpr), 0.50, 0.72, 0.90, 1);
+
+      gl.viewport(0, 0, W, H);
+      gl.clearColor(0.0235, 0.0314, 0.0510, 1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+      if (rectCount > 0) {
+        gl.useProgram(rectProg);
+        gl.uniform2f(uRectRes, W, H);
+        gl.bindVertexArray(rectVao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, rectBuf);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, rectVerts, 0, rectCount * 36);
+        gl.drawArrays(gl.TRIANGLES, 0, rectCount * 6);
+      }
+      if (charCount > 0) {
+        gl.useProgram(textProg);
+        gl.uniform2f(uTextRes, W, H);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+        gl.uniform1i(uTextSampler, 0);
+        gl.bindVertexArray(textVao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, textBuf);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, textVerts, 0, charCount * 48);
+        gl.drawArrays(gl.TRIANGLES, 0, charCount * 6);
+      }
+    }
+
+    function drawAtlasStr2D(ctx, str, x, y, pal) {
+      const yOff = pal * 6 * atlasCellH;
+      let cx = x;
+      for (let i = 0; i < str.length; i++) {
+        const code = str.charCodeAt(i);
+        if (code > 32 && code <= 126) {
+          const idx = code - 32;
+          ctx.drawImage(atlasCanvas, (idx & 15) * atlasCellW, yOff + (idx >> 4) * atlasCellH, atlasCellW, atlasCellH, cx, y, atlasCellW, atlasCellH);
+        }
+        cx += atlasCellW;
+      }
+    }
+
+    function drawAtlasBuf2D(ctx, buf, len, x, y, pal) {
+      const yOff = pal * 6 * atlasCellH;
+      let cx = x;
+      for (let i = 0; i < len; i++) {
+        const code = buf[i];
+        if (code > 32 && code <= 126) {
+          const idx = code - 32;
+          ctx.drawImage(atlasCanvas, (idx & 15) * atlasCellW, yOff + (idx >> 4) * atlasCellH, atlasCellW, atlasCellH, cx, y, atlasCellW, atlasCellH);
+        }
+        cx += atlasCellW;
+      }
+    }
+
+    function ensureBg2D(hudH, stripH, scopeY, laneW, strobeW, graphH, midY, scalePxPerMs) {
+      if (bg2d && bg2dW === W && bg2dH === H && bg2dMode === strobeMode) return;
+      bg2dW = W; bg2dH = H; bg2dMode = strobeMode;
+      bg2d = new OffscreenCanvas(W, H);
+      const b = bg2d.getContext('2d', { alpha: false });
+      b.fillStyle = '#06080d';
+      b.fillRect(0, 0, W, H);
+      b.fillStyle = '#0c111c';
+      b.fillRect(0, 0, W, hudH);
+      b.fillStyle = '#25334a';
+      b.fillRect(0, hudH - 1, W, 1);
+      const laneHalf = stripH >> 1;
+      const laneMidY = hudH + laneHalf;
+      b.fillStyle = '#1f293d';
+      b.fillRect(0, laneMidY, laneW, 1);
+      b.fillStyle = '#25334a';
+      b.fillRect(0, scopeY - 1, W, 1);
+      b.fillRect(laneW, hudH, Math.max(1, Math.round(dpr)), stripH);
+      const labelArea = Math.round(74 * dpr);
+      const stepPx = Math.max(4, Math.round(6 * dpr));
+      const tickStep = Math.max(24, stepPx * 6);
+      b.fillStyle = '#182234';
+      for (let vx = labelArea; vx < laneW - 10; vx += tickStep) {
+        b.fillRect(vx, hudH + Math.round(6 * dpr), 1, laneHalf - Math.round(12 * dpr));
+        b.fillRect(vx, laneMidY + Math.round(6 * dpr), 1, laneHalf - Math.round(12 * dpr));
+      }
+      drawAtlasStr2D(b, '1x VSYNC', Math.round(8 * dpr), hudH + Math.round((laneHalf - atlasCellH) * 0.5), 1);
+      drawAtlasStr2D(b, '1/2x REF', Math.round(8 * dpr), laneMidY + Math.round((laneHalf - atlasCellH) * 0.5), 1);
+      for (let ms = -3; ms <= 3; ms++) {
+        const gy = Math.round(midY - ms * scalePxPerMs);
+        b.fillStyle = ms === 0 ? 'rgba(148,163,184,0.45)' : 'rgba(56,189,248,0.14)';
+        b.fillRect(0, gy, W, 1);
+      }
+      b.fillStyle = '#25334a';
+      b.fillRect(0, scopeY + graphH, W, 1);
+      drawAtlasStr2D(b, '+3ms', Math.round(6 * dpr), Math.round(midY - 3 * scalePxPerMs - atlasCellH * 0.5), 1);
+      drawAtlasStr2D(b, '0', Math.round(6 * dpr), Math.round(midY - atlasCellH * 0.5), 1);
+      drawAtlasStr2D(b, '-3ms', Math.round(6 * dpr), Math.round(midY + 3 * scalePxPerMs - atlasCellH * 0.5), 1);
+      drawAtlasStr2D(b, 'JS ms', Math.round(6 * dpr), scopeY + graphH + Math.round(3 * dpr), 5);
+    }
+
+    function drawFrame2D() {
+      const hudH = Math.round((cssW < 620 ? 48 : 32) * dpr);
+      const stripH = Math.round(118 * dpr);
+      const scopeY = hudH + stripH;
+      const scopeH = Math.max(60, H - scopeY);
+      const strobeW = Math.round(Math.max(126, Math.min(204, cssW * 0.23)) * dpr);
+      const laneW = W - strobeW;
+      const jsStripH = Math.round(20 * dpr);
+      const graphH = Math.max(40, scopeH - jsStripH);
+      const midY = scopeY + graphH * 0.5;
+      const scalePxPerMs = (graphH * 0.44) / 4.0;
+      ensureBg2D(hudH, stripH, scopeY, laneW, strobeW, graphH, midY, scalePxPerMs);
+      ctx2d.drawImage(bg2d, 0, 0);
+
+      const padX = Math.round(10 * dpr);
+      const dotSz = Math.round(9 * dpr);
+      const lineY1 = Math.round(8 * dpr);
+      ctx2d.fillStyle = hudRegCat === 1 ? '#22c55e' : hudRegCat === 2 ? '#f59e0b' : hudRegCat === 3 ? '#ef4444' : '#38bdf8';
+      ctx2d.fillRect(padX, lineY1 + Math.round((atlasCellH - dotSz) * 0.5), dotSz, dotSz);
+      const tx1 = padX + dotSz + Math.round(7 * dpr);
+      drawAtlasBuf2D(ctx2d, hudLine1, hudLen1, tx1, lineY1, 0);
+      if (cssW < 620) {
+        drawAtlasBuf2D(ctx2d, hudLine2, hudLen2, padX, lineY1 + atlasCellH + Math.round(4 * dpr), 1);
+      } else {
+        const rightX = Math.max(tx1 + hudLen1 * atlasCellW + Math.round(14 * dpr), W - padX - hudLen2 * atlasCellW);
+        drawAtlasBuf2D(ctx2d, hudLine2, hudLen2, rightX, lineY1, 1);
+      }
+
+      const laneHalf = stripH >> 1;
+      const laneMidY = hudH + laneHalf;
+      const labelArea = Math.round(74 * dpr);
+      const travelW = Math.max(80, laneW - labelArea - Math.round(58 * dpr));
+      const stepPx = Math.max(4, Math.round(6 * dpr));
+      const gliderW = Math.round(46 * dpr);
+      const gliderH = Math.round(24 * dpr);
+      const y1 = hudH + Math.round((laneHalf - gliderH) * 0.5);
+      const y2 = laneMidY + Math.round((laneHalf - gliderH) * 0.5);
+
+      stripXFull = (stripXFull + stepPx) % travelW;
+      if ((totalFrames & 1) === 0) stripXHalf = (stripXHalf + 2 * stepPx) % travelW;
+      const x1 = labelArea + stripXFull;
+      const x2 = labelArea + stripXHalf;
+
+      ctx2d.fillStyle = '#22c55e';
+      ctx2d.fillRect(x1, y1, gliderW, gliderH);
+      ctx2d.fillStyle = '#f8fafc';
+      ctx2d.fillRect(x1 + gliderW - Math.round(3 * dpr), y1, Math.round(3 * dpr), gliderH);
+      ctx2d.fillStyle = '#38bdf8';
+      ctx2d.fillRect(x2, y2, gliderW, gliderH);
+      ctx2d.fillStyle = '#e0f2fe';
+      ctx2d.fillRect(x2 + gliderW - Math.round(3 * dpr), y2, Math.round(3 * dpr), gliderH);
+
+      const sPad = Math.round(8 * dpr);
+      const sGap = Math.round(5 * dpr);
+      const flashH = Math.round(5 * dpr);
+      const sx0 = laneW + sPad;
+      const sw = strobeW - sPad * 2;
+      const sy0 = hudH + sPad;
+      const shTotal = stripH - sPad * 2 - flashH - sGap;
+      const phase3 = totalFrames % 3;
+      const cHex = ['#ff2bd6', '#00f5ff', '#162033'];
+      const phase4 = totalFrames & 3;
+
+      if (strobeMode === 0) {
+        const topH = (shTotal - sGap) >> 1;
+        const botY = sy0 + topH + sGap;
+        const botH = shTotal - topH - sGap;
+        const w3 = Math.floor((sw - sGap * 2) / 3);
+        for (let i = 0; i < 3; i++) {
+          ctx2d.fillStyle = cHex[(i + phase3) % 3];
+          ctx2d.fillRect(sx0 + i * (w3 + sGap), sy0, w3, topH);
+        }
+        const w4 = Math.floor((sw - sGap * 3) / 4);
+        for (let i = 0; i < 4; i++) {
+          const cx = sx0 + i * (w4 + sGap);
+          if (i === phase4) {
+            ctx2d.fillStyle = '#ecfdf5';
+            ctx2d.fillRect(cx, botY, w4, botH);
+            ctx2d.fillStyle = '#22c55e';
+            ctx2d.fillRect(cx + Math.round(3 * dpr), botY + Math.round(3 * dpr), Math.max(2, w4 - Math.round(6 * dpr)), Math.max(2, botH - Math.round(6 * dpr)));
+          } else {
+            ctx2d.fillStyle = '#111827';
+            ctx2d.fillRect(cx, botY, w4, botH);
+          }
+        }
+      } else if (strobeMode === 1) {
+        const w3 = Math.floor((sw - sGap * 2) / 3);
+        for (let i = 0; i < 3; i++) {
+          ctx2d.fillStyle = cHex[(i + phase3) % 3];
+          ctx2d.fillRect(sx0 + i * (w3 + sGap), sy0, w3, shTotal);
+        }
+      } else {
+        const w4 = Math.floor((sw - sGap * 3) / 4);
+        for (let i = 0; i < 4; i++) {
+          const cx = sx0 + i * (w4 + sGap);
+          if (i === phase4) {
+            ctx2d.fillStyle = '#ecfdf5';
+            ctx2d.fillRect(cx, sy0, w4, shTotal);
+            ctx2d.fillStyle = '#22c55e';
+            ctx2d.fillRect(cx + Math.round(3 * dpr), sy0 + Math.round(3 * dpr), Math.max(2, w4 - Math.round(6 * dpr)), Math.max(2, shTotal - Math.round(6 * dpr)));
+          } else {
+            ctx2d.fillStyle = '#111827';
+            ctx2d.fillRect(cx, sy0, w4, shTotal);
+          }
+        }
+      }
+      ctx2d.fillStyle = skipFlashFrames > 0 ? (skipFlashFrames--, skipFlashPage ? '#ef4444' : '#f59e0b') : '#162033';
+      ctx2d.fillRect(sx0, hudH + stripH - sPad - flashH, sw, flashH);
+
+      const barW = Math.max(1, W / GRAPH_LEN);
+      const xStart = W - gCount * barW;
+      const startIdx = (gHead - gCount + GRAPH_LEN) % GRAPH_LEN;
+      const jsBaseY = H - Math.round(2 * dpr);
+      const jsScale = (jsStripH - Math.round(4 * dpr)) / 8.3333;
+
+      // Batch by color pass for speed
+      for (let pass = 0; pass < 3; pass++) {
+        ctx2d.fillStyle = pass === 0 ? '#22c55e' : pass === 1 ? '#f59e0b' : '#ef4444';
+        for (let i = 0; i < gCount; i++) {
+          const idx = (startIdx + i) % GRAPH_LEN;
+          const dev = gDev[idx];
+          const fl = gFlags[idx];
+          const cls = ((fl & 1) || Math.abs(dev) > 3.5) ? 2 : ((fl & 4) || Math.abs(dev) > 1.5) ? 1 : 0;
+          if (cls !== pass) continue;
+          const cl = dev < -4 ? -4 : dev > 4 ? 4 : dev;
+          const y = midY - cl * scalePxPerMs;
+          ctx2d.fillRect(xStart + i * barW, y < midY ? y : midY, Math.max(1, barW * 0.85), Math.max(dpr, Math.abs(y - midY)));
+          if (pass === 2 && (fl & 1)) ctx2d.fillRect(xStart + i * barW, scopeY + Math.round(2 * dpr), Math.max(2, barW), Math.round(3 * dpr));
+        }
+      }
+      ctx2d.fillStyle = '#38bdf8';
+      for (let i = 0; i < gCount; i++) {
+        const idx = (startIdx + i) % GRAPH_LEN;
+        const jh = Math.max(1, Math.min(jsStripH - 2, gJs[idx] * jsScale));
+        ctx2d.fillRect(xStart + i * barW, jsBaseY - jh, Math.max(1, barW * 0.85), jh);
+      }
+    }
+
+    function sendSnapshot(kind) {
+      const medDt = ringMedian(rafRing, ringCount, ringHead, 30);
+      const rollHz = medDt > 0 ? 1000 / medDt : 0;
+      const p95Dt = ringPct(rafRing, ringCount, 0.95);
+      const medJs = ringMedian(jsRing, ringCount, ringHead, 30);
+      self.postMessage({
+        type: kind,
+        totalFrames,
+        olsHz,
+        rollHz,
+        medDt,
+        p95Dt,
+        medJs,
+        skipCount,
+        pageSkipCount,
+        compSkipCount,
+        cleanStreakFrames,
+        bestCleanStreakFrames,
+        backend: use2d ? 'worker-2d' : 'worker-gl',
+      });
+    }
+
+    function tick(rafTs) {
+      rafId = 0;
+      if (paused) return;
+      rafId = self.requestAnimationFrame(tick);
+      const perfNow = performance.now();
+      totalFrames++;
+
+      if (lastRafTs > 0) {
+        const rDt = rafTs - lastRafTs;
+        const pDt = perfNow - lastPerfTs;
+        if (rDt > 0 && rDt < 500) {
+          rafRing[ringHead] = rDt;
+          perfRing[ringHead] = pDt;
+          jsRing[ringHead] = prevJsMs;
+          ringHead = (ringHead + 1) % WINDOW;
+          if (ringCount < WINDOW) ringCount++;
+
+          updateOls(rafTs, rDt);
+
+          const ideal = olsPeriod > 0 ? olsPeriod : (rDt < 11 ? 8.3333 : 16.6667);
+          const isWarmup = warmupLeft > 0;
+          if (warmupLeft > 0) warmupLeft--;
+
+          const isSkip = !isWarmup && (rDt > ideal * 1.55 || pDt > ideal * 1.65);
+          let isPageSkip = false;
+          if (isSkip) {
+            isPageSkip = prevJsMs > 3.5;
+            skipCount++;
+            if (isPageSkip) pageSkipCount++; else compSkipCount++;
+            cleanStreakFrames = 0;
+            skipFlashFrames = 24;
+            skipFlashPage = isPageSkip ? 1 : 0;
+          } else {
+            cleanStreakFrames++;
+            if (cleanStreakFrames > bestCleanStreakFrames) bestCleanStreakFrames = cleanStreakFrames;
+          }
+
+          gDev[gHead] = rDt - ideal;
+          gDt[gHead] = rDt;
+          gJs[gHead] = prevJsMs;
+          gFlags[gHead] = (isSkip ? 1 : 0) | (isPageSkip ? 2 : 0) | (rDt >= 11 ? 4 : 0);
+          gMarker[gHead] = 0;
+          gHead = (gHead + 1) % GRAPH_LEN;
+          if (gCount < GRAPH_LEN) gCount++;
+
+          if (totalFrames === 24 || (totalFrames % 120) === 0) {
+            sendSnapshot('tick-state');
+          }
+        }
+      }
+      lastRafTs = rafTs;
+      lastPerfTs = perfNow;
+
+      refreshHudText(perfNow);
+      if (use2d) drawFrame2D();
+      else if (gl) drawFrameGL();
+
+      if (spinOn) {
+        const spinEnd = performance.now() + 3.3;
+        while (performance.now() < spinEnd) {}
+      }
+      prevJsMs = performance.now() - perfNow;
+    }
+
+    self.onmessage = (ev) => {
+      const m = ev.data;
+      if (!m) return;
+      if (m.type === 'init') {
+        canvas = m.canvas;
+        W = m.width; H = m.height; cssW = m.cssW; cssH = m.cssH; dpr = m.dpr;
+        strobeMode = m.strobeMode || 0;
+        spinOn = !!m.spinOn;
+        canvas.width = W; canvas.height = H;
+        let ok = false;
+        try { ok = initGL(); } catch { ok = false; }
+        if (!ok) {
+          use2d = true;
+          ctx2d = canvas.getContext('2d', { alpha: false });
+          buildAtlas(dpr, true);
+        }
+        sendSnapshot('ready');
+        if (!paused && !rafId) rafId = self.requestAnimationFrame(tick);
+      } else if (m.type === 'resize') {
+        W = m.width; H = m.height; cssW = m.cssW; cssH = m.cssH;
+        if (m.dpr !== dpr) {
+          dpr = m.dpr;
+          if (use2d) buildAtlas(dpr, true);
+          else uploadAtlasGL(dpr);
+        }
+        if (canvas) { canvas.width = W; canvas.height = H; }
+        bg2d = null;
+      } else if (m.type === 'strobe') {
+        strobeMode = m.strobeMode || 0;
+        bg2d = null;
+      } else if (m.type === 'spin') {
+        spinOn = !!m.spinOn;
+      } else if (m.type === 'pause') {
+        paused = !!m.paused;
+        if (!paused) {
+          lastRafTs = 0; lastPerfTs = 0; warmupLeft = 4; resetOls();
+          if (!rafId) rafId = self.requestAnimationFrame(tick);
+        } else if (rafId) {
+          self.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else if (m.type === 'resetSkips') {
+        skipCount = 0; pageSkipCount = 0; compSkipCount = 0;
+        cleanStreakFrames = 0; bestCleanStreakFrames = 0; skipFlashFrames = 0;
+        lastHudTextTs = -999;
+        sendSnapshot('snapshot');
+      } else if (m.type === 'snapshot') {
+        sendSnapshot('snapshot');
+      }
+    };
+  }
+
+  // =========================================================================
+  // 2. Main-thread Framebeat Engine & Telemetry
+  // =========================================================================
   const tOrigin = performance.now();
   const initialVisibility = document.visibilityState;
   const initialHasFocus = typeof document.hasFocus === 'function' ? document.hasFocus() : null;
@@ -501,7 +1594,6 @@
     return { type: 'unknown', redirectCount: 0, transferSize: 0, domInteractiveMs: 0 };
   })();
 
-  // Measure timer quantum immediately (proves crossOriginIsolated sub-ms precision vs WebKit 1ms coarsening)
   function measureTimerQuantum() {
     const steps = [];
     const t0 = performance.now();
@@ -522,91 +1614,216 @@
   }
   const timerQuantumMs = measureTimerQuantum();
 
-  // ---- OLS Refresh Rate & Rolling Window Estimator
-  const WINDOW = 60;
-  const rafDts = [];
-  const perfDts = [];
+  // ---- DOM refs
+  const twinLink = document.getElementById('twin-link');
+  const regimePill = document.getElementById('regime-pill');
+  const regimeText = document.getElementById('regime-text');
+  const scopeFrame = document.getElementById('scope-frame');
+  let scopeCanvas = document.getElementById('scope');
+  const stripMeta = document.getElementById('strip-meta');
+  const kpiHz = document.getElementById('kpi-hz');
+  const kpiHzSub = document.getElementById('kpi-hz-sub');
+  const kpiDt = document.getElementById('kpi-dt');
+  const kpiDtSub = document.getElementById('kpi-dt-sub');
+  const kpiSkips = document.getElementById('kpi-skips');
+  const kpiSkipsSub = document.getElementById('kpi-skips-sub');
+  const kpiCoi = document.getElementById('kpi-coi');
+  const kpiNav = document.getElementById('kpi-nav');
+  const hypStatus = document.getElementById('hypothesis-status');
+  const sandboxStatus = document.getElementById('sandbox-status');
+  const animBox = document.getElementById('anim-box');
+  const eventTbody = document.getElementById('event-tbody');
+  const sessionTbody = document.getElementById('session-tbody');
+  const reportDetails = document.getElementById('report-details');
+  const reportBox = document.getElementById('report-box');
+
+  const btnRenGl = document.getElementById('btn-ren-gl');
+  const btnRen2d = document.getElementById('btn-ren-2d');
+  const btnRenWorker = document.getElementById('btn-ren-worker');
+  const btnStrobe = document.getElementById('btn-strobe');
+  const btnZeroDom = document.getElementById('btn-zerodom');
+  const btnResetSkips = document.getElementById('btn-reset-skips');
+  const btnPause = document.getElementById('btn-pause');
+  const btnScopeFs = document.getElementById('btn-scope-fs');
+  const btnSpin = document.getElementById('btn-spin');
+  const btnDomChurn = document.getElementById('btn-dom-churn');
+  const btnCoiFlip = document.getElementById('btn-coi-flip');
+  const btnCoiOn = document.getElementById('btn-coi-on');
+  const btnCoiOff = document.getElementById('btn-coi-off');
+
+  if (inIframe) {
+    twinLink.href = 'https://yaroslavvb.github.io/animated-groups-fable/framebeat.html';
+    twinLink.target = '_top';
+    twinLink.textContent = 'Top-Level (GitHub Pages) ↗';
+  } else {
+    twinLink.href = 'https://spacesheep.dev/@yaroslavvb/webkit-120hz-tab-repro';
+    twinLink.textContent = 'Spacesheep ↗';
+  }
+
+  // ---- Zero-allocation Telemetry State
+  const WINDOW = 64;
+  const GRAPH_LEN = 360;
+  const OLS_CAP = 360;
+  const MAX_RECTS = 1600;
+  const MAX_CHARS = 384;
+  const SKIP_RING_CAP = 32;
+
+  const rafRing = new Float64Array(WINDOW);
+  const perfRing = new Float64Array(WINDOW);
+  const jsRing = new Float64Array(WINDOW);
+  const sortScratch = new Float64Array(WINDOW);
+  let ringHead = 0, ringCount = 0;
+
+  const olsX = new Float64Array(OLS_CAP);
+  const olsY = new Float64Array(OLS_CAP);
+  let olsHead = 0, olsCount = 0;
+  let olsAnchor = 0, olsCycle = 0, olsPeriod = 0, olsHz = 0;
+  let sumX = 0, sumY = 0, sumXX = 0, sumXY = 0;
+
+  const gDev = new Float32Array(GRAPH_LEN);
+  const gDt = new Float32Array(GRAPH_LEN);
+  const gJs = new Float32Array(GRAPH_LEN);
+  const gFlags = new Uint8Array(GRAPH_LEN);   // bit0=skip, bit1=pageSkip, bit2=dt60
+  const gMarker = new Uint8Array(GRAPH_LEN);  // 0=none, 1=vis, 2=resize, 3=exp, 4=focus
+  let gHead = 0, gCount = 0;
+  let pendingMarkerCode = 0;
+
+  const skipRing = new Array(SKIP_RING_CAP);
+  for (let i = 0; i < SKIP_RING_CAP; i++) {
+    skipRing[i] = { tSec: 0, rDt: 0, pDt: 0, ideal: 0, cause: '', jsMs: 0 };
+  }
+  let skipRingHead = 0, skipRingCount = 0;
+
   let totalFrames = 0;
-  let lastRafTs = 0;
-  let lastPerfTs = 0;
+  let warmupLeft = 20;
+  let lastRafTs = 0, lastPerfTs = 0, prevJsMs = 0;
   let rafId = 0;
   let rafPaused = false;
+  let zeroDomMode = true;
+  let spinOn = false;
+  let stressDomChurnOn = false;
+  let strobeMode = 0; // 0: Dual, 1: 3-Color, 2: 4-Chase
+  let rendererMode = 'webgl2'; // 'webgl2' | 'canvas2d' | 'worker'
+  let glRendererStr = 'not-initialized';
 
-  // OLS state (resets on regime shift)
-  let olsAnchor = 0;
-  let olsCycle = 0;
-  let olsPeriod = 0;
-  let olsX = [], olsY = [];
-  let olsHz = 0;
+  let skipCount = 0, pageSkipCount = 0, compSkipCount = 0;
+  let cleanStreakFrames = 0, bestCleanStreakFrames = 0;
+  let skipFlashFrames = 0, skipFlashPage = 0;
+  let lastLongTaskTs = -9999;
+  let lastDomWriteTs = -9999;
+  let lastSlowUiTs = 0;
+  let lastDomChurnTs = 0;
+  let lastHudTextTs = -9999;
+
+  // LongTask observer for accurate page vs compositor attribution
+  try {
+    if (typeof PerformanceObserver === 'function' && PerformanceObserver.supportedEntryTypes && PerformanceObserver.supportedEntryTypes.includes('longtask')) {
+      const po = new PerformanceObserver((list) => {
+        const entries = list.getEntries();
+        if (entries.length) lastLongTaskTs = performance.now();
+      });
+      po.observe({ type: 'longtask', buffered: false });
+    }
+  } catch {}
 
   function resetOls() {
-    olsAnchor = 0;
-    olsCycle = 0;
-    olsPeriod = 0;
-    olsX = [];
-    olsY = [];
-    olsHz = 0;
+    olsHead = 0; olsCount = 0;
+    olsAnchor = 0; olsCycle = 0; olsPeriod = 0; olsHz = 0;
+    sumX = 0; sumY = 0; sumXX = 0; sumXY = 0;
   }
 
-  function medianOf(arr) {
-    if (!arr.length) return 0;
-    const s = arr.slice().sort((a, b) => a - b);
-    const m = s.length >> 1;
-    return (s.length & 1) ? s[m] : 0.5 * (s[m - 1] + s[m]);
+  function ringMedian(ring, count, head, tailN) {
+    const n = count < tailN ? count : tailN;
+    if (n <= 0) return 0;
+    const start = (head - n + WINDOW) % WINDOW;
+    for (let i = 0; i < n; i++) {
+      const v = ring[(start + i) % WINDOW];
+      let j = i - 1;
+      while (j >= 0 && sortScratch[j] > v) {
+        sortScratch[j + 1] = sortScratch[j];
+        j--;
+      }
+      sortScratch[j + 1] = v;
+    }
+    const m = n >> 1;
+    return (n & 1) ? sortScratch[m] : 0.5 * (sortScratch[m - 1] + sortScratch[m]);
   }
-  function pctOf(arr, p) {
-    if (!arr.length) return 0;
-    const s = arr.slice().sort((a, b) => a - b);
-    return s[Math.min(s.length - 1, Math.floor((s.length - 1) * p))];
+
+  function ringPct(ring, count, p) {
+    if (count <= 0) return 0;
+    const start = (ringHead - count + WINDOW) % WINDOW;
+    for (let i = 0; i < count; i++) {
+      const v = ring[(start + i) % WINDOW];
+      let j = i - 1;
+      while (j >= 0 && sortScratch[j] > v) {
+        sortScratch[j + 1] = sortScratch[j];
+        j--;
+      }
+      sortScratch[j + 1] = v;
+    }
+    const idx = Math.min(count - 1, Math.floor((count - 1) * p));
+    return sortScratch[idx];
   }
 
   function updateOls(ts, dt) {
     if (!(dt > 2 && dt < 50)) return;
     if (!olsPeriod) {
-      if (rafDts.length >= 16) {
-        const recent = rafDts.slice(-16);
-        const med = medianOf(recent);
-        const inliers = recent.filter((x) => Math.abs(x - med) <= Math.max(2.5, med * 0.25));
-        if (inliers.length >= 12) {
-          const mean = inliers.reduce((a, b) => a + b, 0) / inliers.length;
+      if (ringCount >= 16) {
+        const med = ringMedian(rafRing, ringCount, ringHead, 16);
+        const tol = Math.max(2.5, med * 0.25);
+        let inSum = 0, inCnt = 0;
+        const start = (ringHead - 16 + WINDOW) % WINDOW;
+        for (let i = 0; i < 16; i++) {
+          const v = rafRing[(start + i) % WINDOW];
+          if (Math.abs(v - med) <= tol) { inSum += v; inCnt++; }
+        }
+        if (inCnt >= 12) {
+          const mean = inSum / inCnt;
           if (mean > 3 && mean < 45) {
             olsPeriod = mean;
             olsAnchor = ts;
             olsCycle = 0;
-            olsX = [0];
-            olsY = [0];
+            olsX[0] = 0; olsY[0] = 0;
+            olsHead = 1; olsCount = 1;
+            sumX = 0; sumY = 0; sumXX = 0; sumXY = 0;
           }
         }
       }
       return;
     }
     const step = Math.round((ts - olsAnchor) / olsPeriod) - olsCycle;
-    if (step <= 0 || step > 6) {
-      resetOls();
-      return;
-    }
+    if (step <= 0 || step > 6) { resetOls(); return; }
     const expected = olsAnchor + (olsCycle + step) * olsPeriod;
-    if (Math.abs(ts - expected) > Math.max(4.0, olsPeriod * 0.45)) {
-      resetOls();
-      return;
-    }
+    if (Math.abs(ts - expected) > Math.max(4.0, olsPeriod * 0.45)) { resetOls(); return; }
     olsCycle += step;
-    olsX.push(olsCycle);
-    olsY.push(ts - olsAnchor);
-    if (olsX.length > 360) {
-      olsX.shift();
-      olsY.shift();
+    const y = ts - olsAnchor;
+    if (olsCount === OLS_CAP) {
+      const oldX = olsX[olsHead];
+      const oldY = olsY[olsHead];
+      sumX -= oldX; sumY -= oldY;
+      sumXX -= oldX * oldX; sumXY -= oldX * oldY;
+    } else {
+      olsCount++;
     }
-    if (olsX.length >= 12) {
-      const n = olsX.length;
+    olsX[olsHead] = olsCycle;
+    olsY[olsHead] = y;
+    olsHead = (olsHead + 1) % OLS_CAP;
+    sumX += olsCycle; sumY += y;
+    sumXX += olsCycle * olsCycle; sumXY += olsCycle * y;
+
+    if ((olsCycle & 255) === 0 && olsCount >= 12) {
       let sx = 0, sy = 0, sxx = 0, sxy = 0;
-      for (let i = 0; i < n; i++) {
-        sx += olsX[i]; sy += olsY[i];
-        sxx += olsX[i] * olsX[i]; sxy += olsX[i] * olsY[i];
+      for (let i = 0; i < olsCount; i++) {
+        const xi = olsX[i], yi = olsY[i];
+        sx += xi; sy += yi; sxx += xi * xi; sxy += xi * yi;
       }
-      const den = n * sxx - sx * sx;
+      sumX = sx; sumY = sy; sumXX = sxx; sumXY = sxy;
+    }
+
+    if (olsCount >= 12) {
+      const den = olsCount * sumXX - sumX * sumX;
       if (den > 0) {
-        const slope = (n * sxy - sx * sy) / den;
+        const slope = (olsCount * sumXY - sumX * sumY) / den;
         if (slope > 2 && slope < 50) {
           olsPeriod = slope;
           olsHz = 1000 / slope;
@@ -616,28 +1833,29 @@
   }
 
   function currentRollingHz() {
-    if (rafDts.length < 6) return 0;
-    const slice = rafDts.slice(-30);
-    const med = medianOf(slice);
+    if (ringCount < 6) return 0;
+    const med = ringMedian(rafRing, ringCount, ringHead, 30);
     return med > 0 ? 1000 / med : 0;
   }
 
-  function classifyRegime(hz) {
-    if (!hz || hz < 5) return { label: 'SYNCING', bucket: 0, cat: 'sync' };
-    if (hz >= 100) return { label: `${Math.round(hz)} Hz`, bucket: 120, cat: '120' };
-    if (hz >= 72) return { label: `${Math.round(hz)} Hz`, bucket: 80, cat: '120' };
-    if (hz >= 52) return { label: `${Math.round(hz)} Hz`, bucket: 60, cat: '60' };
-    return { label: `${Math.round(hz)} Hz`, bucket: Math.round(hz), cat: 'low' };
+  function classifyBucket(hz) {
+    if (!hz || hz < 5) return 0;
+    if (hz >= 100) return 120;
+    if (hz >= 72) return 80;
+    if (hz >= 52) return 60;
+    return Math.round(hz);
   }
 
-  // ---- Graph buffer (stores deviation + event markers)
-  const GRAPH_LEN = 320;
-  const graphSamples = []; // { devMs, dt, cat, marker: null | { kind, label } }
-  let pendingMarker = null;
+  function bucketCategory(bucket) {
+    if (!bucket) return 'sync';
+    if (bucket >= 72) return '120';
+    if (bucket >= 52) return '60';
+    return 'low';
+  }
 
-  // ---- Event Timeline & Post-Event dt Capture
+  // ---- Events & Post-Event dt Capture
   const events = [];
-  const pendingCaptures = []; // { ev, wantFrames, rafDts, perfDts, settleAt }
+  const pendingCaptures = [];
   let startRegime = null;
   let currentBucket = 0;
   let stableBucketCand = 0;
@@ -648,264 +1866,12 @@
   let hiddenAt = 0;
   let lastTriggerLabel = 'initial-load';
 
-  function fmtMs(x) { return Number.isFinite(x) ? x.toFixed(2) : '—'; }
-  function fmtHz(x) { return x > 0 ? x.toFixed(2) : '—'; }
-
-  function recordEvent(kind, label, detail = {}) {
-    const tMs = +(performance.now() - tOrigin).toFixed(1);
-    const beforeHz = +(olsHz || currentRollingHz()).toFixed(2);
-    const ev = {
-      id: events.length + 1,
-      tMs,
-      wallIso: new Date().toISOString().slice(11, 23),
-      kind, // 'sys' | 'vis' | 'resize' | 'focus' | 'exp' | 'regime' | 'drop'
-      label,
-      detail,
-      beforeHz,
-      afterHz: null,
-      postRafDts: [],
-      postPerfDts: [],
-      viewport: `${window.innerWidth}x${window.innerHeight}` + (window.visualViewport ? ` (vv ${Math.round(window.visualViewport.width)}x${Math.round(window.visualViewport.height)} y=${Math.round(window.visualViewport.offsetTop)})` : ''),
-      visibility: document.visibilityState,
-      focused: typeof document.hasFocus === 'function' ? document.hasFocus() : null,
-    };
-    events.push(ev);
-    if (events.length > 80) events.shift();
-    if (kind !== 'regime' && kind !== 'drop') {
-      lastTriggerLabel = `${label} @ ${(tMs / 1000).toFixed(1)}s`;
-      pendingMarker = { kind, label };
-      pendingCaptures.push({
-        ev,
-        wantFrames: 16,
-        settleAt: performance.now() + 1400,
-      });
-    }
-    renderEventTable();
-    return ev;
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
 
-  // ---- Session history across reloads in same tab
-  const SESSION_KEY = 'webkit_120hz_repro_sessions_v1';
-  const sessionId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-  let sessionList = [];
-  try {
-    sessionList = JSON.parse(sessionStorage.getItem(SESSION_KEY) || '[]');
-    if (!Array.isArray(sessionList)) sessionList = [];
-  } catch { sessionList = []; }
-
-  const thisSession = {
-    id: sessionId,
-    time: new Date().toTimeString().slice(0, 8),
-    navType: navEntry.type,
-    coi: !!window.crossOriginIsolated,
-    startHz: null,
-    finalHz: null,
-    notes: wantCoiParam ? 'coi=1' : 'plain',
-  };
-  sessionList.push(thisSession);
-  if (sessionList.length > 10) sessionList = sessionList.slice(-10);
-  function saveSession() {
-    try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(sessionList)); } catch {}
-    renderSessionTable();
-  }
-
-  // ---- Workloads
-  let spinOn = false;
-  let glOn = false;
-  let glCtx = null;
-  let glRendererStr = 'not-initialized';
-
-  function initWebGLProbe() {
-    if (glCtx) return glCtx;
-    try {
-      const c = document.getElementById('gl-probe');
-      glCtx = c.getContext('webgl2', { powerPreference: 'high-performance', antialias: false });
-      if (glCtx) {
-        const ext = glCtx.getExtension('WEBGL_debug_renderer_info');
-        glRendererStr = ext ? glCtx.getParameter(ext.UNMASKED_RENDERER_WEBGL) : glCtx.getParameter(glCtx.RENDERER);
-      } else {
-        glRendererStr = 'webgl2-null';
-      }
-    } catch (e) {
-      glRendererStr = 'err:' + (e && e.message);
-    }
-    return glCtx;
-  }
-
-  // ---- DOM refs
-  const regimePill = document.getElementById('regime-pill');
-  const regimeText = document.getElementById('regime-text');
-  const kpiHz = document.getElementById('kpi-hz');
-  const kpiHzSub = document.getElementById('kpi-hz-sub');
-  const kpiDt = document.getElementById('kpi-dt');
-  const kpiDtSub = document.getElementById('kpi-dt-sub');
-  const kpiRegime = document.getElementById('kpi-regime');
-  const kpiEvents = document.getElementById('kpi-events');
-  const kpiCoi = document.getElementById('kpi-coi');
-  const kpiNav = document.getElementById('kpi-nav');
-  const hypStatus = document.getElementById('hypothesis-status');
-  const stripMeta = document.getElementById('strip-meta');
-  const sandboxStatus = document.getElementById('sandbox-status');
-  const animBox = document.getElementById('anim-box');
-  const eventTbody = document.getElementById('event-tbody');
-  const sessionTbody = document.getElementById('session-tbody');
-  const reportBox = document.getElementById('report-box');
-  const devCanvas = document.getElementById('dev-graph');
-  const devCtx = devCanvas.getContext('2d');
-  const stripCanvas = document.getElementById('motion-strip');
-  const stripCtx = stripCanvas.getContext('2d');
-
-  // ---- Lifecycle Listeners
-  document.addEventListener('visibilitychange', () => {
-    visCount++;
-    if (document.visibilityState === 'hidden') {
-      hiddenAt = performance.now();
-      saveSession();
-      recordEvent('vis', 'visibility:hidden', {});
-    } else {
-      const dur = hiddenAt ? Math.round(performance.now() - hiddenAt) : 0;
-      hiddenAt = 0;
-      resetOls();
-      recordEvent('vis', `visibility:visible (${dur}ms away)`, { hiddenMs: dur });
-    }
-  });
-
-  window.addEventListener('pageshow', (e) => {
-    recordEvent('sys', `pageshow (persisted=${e.persisted})`, { persisted: e.persisted });
-  });
-  window.addEventListener('pagehide', (e) => {
-    saveSession();
-    recordEvent('sys', `pagehide (persisted=${e.persisted})`, { persisted: e.persisted });
-  });
-  document.addEventListener('freeze', () => recordEvent('sys', 'document:freeze', {}));
-  document.addEventListener('resume', () => {
-    resetOls();
-    recordEvent('sys', 'document:resume', {});
-  });
-  window.addEventListener('focus', () => recordEvent('focus', 'window:focus', {}));
-  window.addEventListener('blur', () => recordEvent('focus', 'window:blur', {}));
-
-  let lastResizeLog = 0;
-  window.addEventListener('resize', () => {
-    resizeCount++;
-    const now = performance.now();
-    if (now - lastResizeLog > 200) {
-      lastResizeLog = now;
-      recordEvent('resize', `window:resize ${window.innerWidth}x${window.innerHeight}`, {});
-    }
-  });
-  if (window.visualViewport) {
-    let lastVvW = Math.round(window.visualViewport.width);
-    let lastVvH = Math.round(window.visualViewport.height);
-    let lastVvLog = 0;
-    window.visualViewport.addEventListener('resize', () => {
-      const w = Math.round(window.visualViewport.width);
-      const h = Math.round(window.visualViewport.height);
-      const now = performance.now();
-      if ((w !== lastVvW || h !== lastVvH) && now - lastVvLog > 200) {
-        lastVvW = w; lastVvH = h; lastVvLog = now;
-        resizeCount++;
-        recordEvent('resize', `visualViewport:resize ${w}x${h}`, { w, h });
-      }
-    });
-  }
-
-  // ---- Render Deviation Graph & Motion Strip
-  let stripXFull = 0;
-  let stripXHalf = 0;
-
-  function drawStrip(frameIdx) {
-    const w = stripCanvas.width, h = stripCanvas.height;
-    stripCtx.fillStyle = '#06080d';
-    stripCtx.fillRect(0, 0, w, h);
-
-    // Mid divider
-    stripCtx.fillStyle = '#1f293d';
-    stripCtx.fillRect(0, h >> 1, w - 84, 1);
-
-    // Top row: moves every rAF tick
-    stripXFull = (stripXFull + 6) % (w - 110);
-    stripCtx.fillStyle = '#22c55e';
-    stripCtx.fillRect(stripXFull, 6, 36, 20);
-    stripCtx.fillStyle = '#98a6be';
-    stripCtx.font = 'bold 12px -apple-system, sans-serif';
-    stripCtx.fillText('1× rAF', 8, 21);
-
-    // Bottom row: moves every 2nd rAF tick
-    if ((frameIdx & 1) === 0) stripXHalf = (stripXHalf + 12) % (w - 110);
-    stripCtx.fillStyle = '#38bdf8';
-    stripCtx.fillRect(stripXHalf, 39, 36, 20);
-    stripCtx.fillStyle = '#98a6be';
-    stripCtx.fillText('½× rAF', 8, 53);
-
-    // Frame-skip alternating indicator (cyan / magenta / black like TestUFO)
-    const phase = frameIdx % 3;
-    const cols = ['#ff00ff', '#00ffff', '#111622'];
-    for (let i = 0; i < 3; i++) {
-      stripCtx.fillStyle = cols[(i + phase) % 3];
-      stripCtx.fillRect(w - 76 + i * 24, 15, 22, 36);
-    }
-    stripCtx.strokeStyle = '#98a6be';
-    stripCtx.strokeRect(w - 77.5, 14.5, 73, 37);
-  }
-
-  function drawDevGraph() {
-    const w = devCanvas.width, h = devCanvas.height;
-    const midY = h * 0.5;
-    const scalePxPerMs = (h * 0.44) / 4.0; // ±4 ms full scale
-
-    devCtx.fillStyle = '#06080d';
-    devCtx.fillRect(0, 0, w, h);
-
-    // Grid lines at ±1, ±2, ±3, ±4 ms
-    devCtx.font = '11px ui-monospace, Menlo, monospace';
-    for (let ms = -3; ms <= 3; ms++) {
-      const y = Math.round(midY - ms * scalePxPerMs) + 0.5;
-      devCtx.strokeStyle = ms === 0 ? 'rgba(148, 163, 184, 0.45)' : 'rgba(56, 189, 248, 0.14)';
-      devCtx.beginPath();
-      devCtx.moveTo(0, y);
-      devCtx.lineTo(w, y);
-      devCtx.stroke();
-      if (ms !== 0) {
-        devCtx.fillStyle = '#64748b';
-        devCtx.fillText((ms > 0 ? '+' : '') + ms + ' ms', 6, y - 2);
-      }
-    }
-
-    const n = graphSamples.length;
-    if (!n) return;
-    const stepX = w / GRAPH_LEN;
-    const xStart = w - n * stepX;
-
-    for (let i = 0; i < n; i++) {
-      const s = graphSamples[i];
-      const x = xStart + i * stepX;
-      if (s.marker) {
-        const col = s.marker.kind === 'vis' ? 'rgba(239, 68, 68, 0.55)'
-          : s.marker.kind === 'resize' ? 'rgba(245, 158, 11, 0.50)'
-          : s.marker.kind === 'exp' ? 'rgba(192, 132, 252, 0.55)'
-          : 'rgba(56, 189, 248, 0.45)';
-        devCtx.fillStyle = col;
-        devCtx.fillRect(x - 1, 0, 3, h);
-      }
-      const clampedDev = Math.max(-4, Math.min(4, s.devMs));
-      const y = midY - clampedDev * scalePxPerMs;
-      devCtx.strokeStyle = Math.abs(s.devMs) > 3.5 ? '#ef4444' : (s.dt < 11 ? '#22c55e' : '#f59e0b');
-      devCtx.beginPath();
-      devCtx.moveTo(x, midY);
-      devCtx.lineTo(x, y);
-      devCtx.stroke();
-    }
-
-    // Bottom overlay label like TestUFO
-    devCtx.fillStyle = '#ef4444';
-    devCtx.font = 'bold 13px -apple-system, sans-serif';
-    const est = olsHz > 0 ? olsHz.toFixed(4) : (currentRollingHz() > 0 ? currentRollingHz().toFixed(2) : '—');
-    devCtx.fillText(`Estimated Refresh Rate: ${est} Hz`, 10, h - 10);
-  }
-
-  // ---- UI Rendering (throttled ~5 Hz)
   function renderEventTable() {
+    lastDomWriteTs = performance.now();
     const rows = events.slice(-20).reverse();
     eventTbody.innerHTML = rows.map((ev) => {
       const cls = ev.kind === 'vis' ? 'tag-vis'
@@ -925,7 +1891,71 @@
     }).join('');
   }
 
+  function recordEvent(kind, label, detail = {}) {
+    const tMs = +(performance.now() - tOrigin).toFixed(1);
+    const beforeHz = +(olsHz || currentRollingHz() || workerState.olsHz || workerState.rollHz || 0).toFixed(2);
+    const ev = {
+      id: events.length + 1,
+      tMs,
+      wallIso: new Date().toISOString().slice(11, 23),
+      kind,
+      label,
+      detail,
+      beforeHz,
+      afterHz: null,
+      postRafDts: [],
+      postPerfDts: [],
+      viewport: `${window.innerWidth}x${window.innerHeight}` + (window.visualViewport ? ` (vv ${Math.round(window.visualViewport.width)}x${Math.round(window.visualViewport.height)} y=${Math.round(window.visualViewport.offsetTop)})` : ''),
+      visibility: document.visibilityState,
+      focused: typeof document.hasFocus === 'function' ? document.hasFocus() : null,
+    };
+    events.push(ev);
+    if (events.length > 80) events.shift();
+    if (kind !== 'regime' && kind !== 'drop') {
+      lastTriggerLabel = `${label} @ ${(tMs / 1000).toFixed(1)}s`;
+      pendingMarkerCode = kind === 'vis' ? 1 : kind === 'resize' ? 2 : kind === 'exp' ? 3 : 4;
+      pendingCaptures.push({
+        ev,
+        wantFrames: 16,
+        settleAt: performance.now() + 1400,
+      });
+    }
+    renderEventTable();
+    return ev;
+  }
+
+  // ---- Session history across reloads & COOP flips (localStorage first, sessionStorage fallback)
+  const SESSION_KEY = 'framebeat_sessions_v1';
+  const sessionId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  let sessionList = [];
+  function readStore(key) {
+    try { const v = localStorage.getItem(key); if (v) return v; } catch {}
+    try { return sessionStorage.getItem(key); } catch {}
+    return null;
+  }
+  function writeStore(key, val) {
+    try { localStorage.setItem(key, val); } catch {}
+    try { sessionStorage.setItem(key, val); } catch {}
+  }
+  try {
+    sessionList = JSON.parse(readStore(SESSION_KEY) || '[]');
+    if (!Array.isArray(sessionList)) sessionList = [];
+  } catch { sessionList = []; }
+
+  const thisSession = {
+    id: sessionId,
+    time: new Date().toTimeString().slice(0, 8),
+    navType: navEntry.type,
+    coi: !!window.crossOriginIsolated,
+    startHz: null,
+    finalHz: null,
+    notes: wantCoiParam ? 'coi=1' : 'plain',
+  };
+  sessionList.push(thisSession);
+  if (sessionList.length > 12) sessionList = sessionList.slice(-12);
+
   function renderSessionTable() {
+    lastDomWriteTs = performance.now();
     sessionTbody.innerHTML = sessionList.slice().reverse().map((s, idx) => `<tr>
       <td>${sessionList.length - idx}</td>
       <td>${escapeHtml(s.time)}</td>
@@ -936,18 +1966,103 @@
       <td>${escapeHtml(s.notes)}</td>
     </tr>`).join('');
   }
+  function saveSession() {
+    writeStore(SESSION_KEY, JSON.stringify(sessionList));
+    renderSessionTable();
+  }
 
-  function escapeHtml(s) {
-    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  // ---- Discrete DOM Snapshot Updater (ONLY runs on events, toggle, or Zero-DOM OFF)
+  const workerState = {
+    totalFrames: 0,
+    olsHz: 0,
+    rollHz: 0,
+    medDt: 0,
+    p95Dt: 0,
+    medJs: 0,
+    skipCount: 0,
+    pageSkipCount: 0,
+    compSkipCount: 0,
+    cleanStreakFrames: 0,
+    bestCleanStreakFrames: 0,
+    backend: 'worker-gl',
+  };
+
+  function syncDomSnapshot(includeReportBox = false) {
+    lastDomWriteTs = performance.now();
+    const isW = rendererMode === 'worker';
+    const rollHz = isW ? workerState.rollHz : currentRollingHz();
+    const oHz = isW ? workerState.olsHz : olsHz;
+    const medR = isW ? workerState.medDt : ringMedian(rafRing, ringCount, ringHead, 60);
+    const medP = isW ? workerState.medDt : ringMedian(perfRing, ringCount, ringHead, 60);
+    const p95 = isW ? workerState.p95Dt : ringPct(rafRing, ringCount, 0.95);
+    const medJ = isW ? workerState.medJs : ringMedian(jsRing, ringCount, ringHead, 30);
+    const frames = isW ? workerState.totalFrames : totalFrames;
+    const skips = isW ? workerState.skipCount : skipCount;
+    const pSkips = isW ? workerState.pageSkipCount : pageSkipCount;
+    const cSkips = isW ? workerState.compSkipCount : compSkipCount;
+    const bestFrames = isW ? workerState.bestCleanStreakFrames : bestCleanStreakFrames;
+
+    const dispHz = oHz > 0 ? oHz : rollHz;
+    const bucket = classifyBucket(dispHz);
+    const cat = bucketCategory(bucket);
+    const bestSec = dispHz > 0 ? (bestFrames / dispHz).toFixed(1) : '—';
+
+    regimePill.dataset.cat = cat;
+    regimeText.textContent = bucket ? `${Math.round(dispHz)} Hz (${dispHz.toFixed(2)})` : 'SYNCING…';
+
+    kpiHz.textContent = oHz > 0 ? `${oHz.toFixed(4)} Hz` : (rollHz > 0 ? `~${rollHz.toFixed(1)} Hz` : 'Measuring…');
+    kpiHzSub.textContent = `rolling ${rollHz > 0 ? rollHz.toFixed(1) : '—'} Hz · ${frames} frames`;
+
+    kpiDt.textContent = medR > 0 ? `${medR.toFixed(2)} ms` : '— ms';
+    kpiDtSub.textContent = `p95 ${p95 > 0 ? p95.toFixed(1) : '—'} · js ${medJ > 0 ? medJ.toFixed(2) : '0.00'} ms · q=${timerQuantumMs}ms`;
+
+    kpiSkips.textContent = `${skips} skip${skips === 1 ? '' : 's'}`;
+    kpiSkipsSub.textContent = `${pSkips} page · ${cSkips} comp · best ${bestSec}s`;
+
+    const swOn = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
+    kpiCoi.textContent = `COI=${window.crossOriginIsolated ? 'TRUE' : 'false'} · ${inIframe ? 'iframe' : 'top'}`;
+    kpiNav.textContent = `nav=${navEntry.type} · SW=${swOn ? 'on' : 'off'} · vis0=${initialVisibility}`;
+
+    if (startRegime && bucket && startRegime >= 100 && bucket <= 65) {
+      hypStatus.textContent = `REPRODUCED: started ${startRegime} Hz → dropped to ${bucket} Hz after ${lastTriggerLabel}`;
+    } else if (startRegime && startRegime >= 100) {
+      hypStatus.textContent = `Locked ${startRegime} Hz (${rendererMode}) — skips: ${skips} (${pSkips} page / ${cSkips} comp)`;
+    } else if (startRegime && startRegime <= 65) {
+      hypStatus.textContent = `Locked ${startRegime} Hz — try Top-Level GitHub Pages or COOP Flip (?coi=1) for 120 Hz.`;
+    }
+
+    if (includeReportBox || reportDetails.open) {
+      reportBox.value = buildReport();
+    }
+  }
+
+  function extractRingTail(ring, count, head, want) {
+    const n = Math.min(count, want);
+    const out = new Array(n);
+    const start = (head - n + WINDOW) % WINDOW;
+    for (let i = 0; i < n; i++) out[i] = +ring[(start + i) % WINDOW].toFixed(2);
+    return out;
   }
 
   function buildReport() {
-    const rollHz = currentRollingHz();
-    const medRaf = medianOf(rafDts);
-    const medPerf = medianOf(perfDts);
-    const p95Raf = pctOf(rafDts, 0.95);
+    const isW = rendererMode === 'worker';
+    const rollHz = isW ? workerState.rollHz : currentRollingHz();
+    const oHz = isW ? workerState.olsHz : olsHz;
+    const medRaf = isW ? workerState.medDt : ringMedian(rafRing, ringCount, ringHead, 60);
+    const medPerf = isW ? workerState.medDt : ringMedian(perfRing, ringCount, ringHead, 60);
+    const p95Raf = isW ? workerState.p95Dt : ringPct(rafRing, ringCount, 0.95);
+    const medJs = isW ? workerState.medJs : ringMedian(jsRing, ringCount, ringHead, 30);
     const swControlled = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
-    const summary = {
+
+    const recentSkips = [];
+    const sStart = (skipRingHead - skipRingCount + SKIP_RING_CAP) % SKIP_RING_CAP;
+    for (let i = 0; i < skipRingCount; i++) {
+      const s = skipRing[(sStart + i) % SKIP_RING_CAP];
+      recentSkips.push({ tSec: s.tSec, rDt: s.rDt, pDt: s.pDt, ideal: s.ideal, cause: s.cause, jsMs: s.jsMs });
+    }
+
+    return JSON.stringify({
+      app: 'framebeat',
       url: window.location.href,
       frame: inIframe ? 'iframe' : 'top-level',
       ua: navigator.userAgent,
@@ -961,19 +2076,31 @@
       nav: navEntry,
       initialVisibility,
       initialHasFocus,
+      renderer: rendererMode,
+      glRendererStr,
+      zeroDomMode,
+      strobeMode,
+      workloads: { spinOn, stressDomChurnOn },
       startRegimeHz: startRegime,
-      currentOlsHz: +(olsHz || 0).toFixed(4),
+      currentOlsHz: +(oHz || 0).toFixed(4),
       currentRollingHz: +rollHz.toFixed(2),
       medianRafDtMs: +medRaf.toFixed(3),
       medianPerfDtMs: +medPerf.toFixed(3),
       p95RafDtMs: +p95Raf.toFixed(3),
-      totalFrames,
+      medianJsMs: +medJs.toFixed(3),
+      totalFrames: isW ? workerState.totalFrames : totalFrames,
+      skipCount: isW ? workerState.skipCount : skipCount,
+      pageSkipCount: isW ? workerState.pageSkipCount : pageSkipCount,
+      compSkipCount: isW ? workerState.compSkipCount : compSkipCount,
+      cleanStreakFrames: isW ? workerState.cleanStreakFrames : cleanStreakFrames,
+      bestCleanStreakFrames: isW ? workerState.bestCleanStreakFrames : bestCleanStreakFrames,
       dropCount,
       visCount,
       resizeCount,
-      workloads: { spinOn, glOn, glRendererStr },
-      last24RafDts: rafDts.slice(-24).map((x) => +x.toFixed(2)),
-      last24PerfDts: perfDts.slice(-24).map((x) => +x.toFixed(2)),
+      last24RafDts: extractRingTail(rafRing, ringCount, ringHead, 24),
+      last24PerfDts: extractRingTail(perfRing, ringCount, ringHead, 24),
+      last24JsMs: extractRingTail(jsRing, ringCount, ringHead, 24),
+      recentSkips,
       events: events.map((e) => ({
         tSec: +(e.tMs / 1000).toFixed(2),
         kind: e.kind,
@@ -986,52 +2113,756 @@
         visibility: e.visibility,
       })),
       sessionHistory: sessionList,
-    };
-    return JSON.stringify(summary, null, 2);
+    }, null, 2);
   }
 
-  let lastUiTs = 0;
-  function updateUI(now) {
-    if (now - lastUiTs < 180) return;
-    lastUiTs = now;
+  // =========================================================================
+  // 3. Main-Thread Unified Scope Renderer (WebGL2 & Canvas 2D)
+  // =========================================================================
+  let W = 960, H = 640, cssW = 960, cssH = 320, dpr = Math.min(window.devicePixelRatio || 1, 2);
+  let stripXFull = 0, stripXHalf = 0;
 
-    const rollHz = currentRollingHz();
-    const displayHz = olsHz > 0 ? olsHz : rollHz;
-    const reg = classifyRegime(displayHz);
+  // HUD cached ASCII buffers (updated at 4 Hz, zero per-frame allocation)
+  const hudLine1 = new Uint8Array(96);
+  const hudLine2 = new Uint8Array(96);
+  const numBuf = new Uint8Array(24);
+  let hudLen1 = 0, hudLen2 = 0, hudRegCat = 0;
 
-    regimePill.dataset.cat = reg.cat;
-    regimeText.textContent = reg.bucket ? `${reg.label} (${olsHz > 0 ? olsHz.toFixed(2) : rollHz.toFixed(1)})` : 'SYNCING…';
+  // WebGL2 objects
+  let gl = null, rectProg = null, textProg = null;
+  let rectVao = null, rectBuf = null, textVao = null, textBuf = null, atlasTex = null;
+  let uRectRes = null, uTextRes = null, uTextSampler = null;
+  const rectVerts = new Float32Array(MAX_RECTS * 36);
+  const textVerts = new Float32Array(MAX_CHARS * 48);
+  let rectCount = 0, charCount = 0;
 
-    kpiHz.textContent = olsHz > 0 ? `${olsHz.toFixed(4)} Hz` : (rollHz > 0 ? `~${rollHz.toFixed(1)} Hz` : 'Measuring…');
-    kpiHzSub.textContent = `rolling ${rollHz > 0 ? rollHz.toFixed(1) : '—'} Hz · ${totalFrames} frames`;
+  // Canvas 2D objects
+  let ctx2d = null, bg2d = null, bg2dW = 0, bg2dH = 0, bg2dMode = -1;
 
-    const medR = medianOf(rafDts), medP = medianOf(perfDts), p95 = pctOf(rafDts, 0.95);
-    kpiDt.textContent = medR > 0 ? `${medR.toFixed(2)} ms` : '— ms';
-    kpiDtSub.textContent = `perf ${medP > 0 ? medP.toFixed(2) : '—'} · p95 ${p95 > 0 ? p95.toFixed(1) : '—'} · q=${timerQuantumMs}ms`;
+  // Shared glyph atlas
+  let atlasCanvas = null, atlasCellW = 8, atlasCellH = 14, atlasTexW = 128, atlasTexH = 84;
 
-    kpiRegime.textContent = `Start: ${startRegime ? startRegime + ' Hz' : '…'} → Now: ${reg.bucket || '…'} Hz`;
-    kpiEvents.textContent = `${visCount} vis · ${resizeCount} resize · ${dropCount} drops`;
+  // Worker objects
+  let activeWorker = null, workerBlobUrl = '';
 
-    const swOn = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
-    kpiCoi.textContent = `COI=${window.crossOriginIsolated ? 'TRUE' : 'false'} · ${inIframe ? 'iframe' : 'top'}`;
-    kpiNav.textContent = `nav=${navEntry.type} · SW=${swOn ? 'on' : 'off'} · vis0=${initialVisibility}`;
+  function buildAtlas(scale, multiPalette) {
+    const fontPx = Math.max(10, Math.round(11.5 * scale));
+    const cW = Math.ceil(fontPx * 0.64);
+    const cH = Math.ceil(fontPx * 1.32);
+    const cols = 16, rows = 6;
+    const palettes = multiPalette ? 6 : 1;
+    const tW = cols * cW;
+    const tH = rows * cH * palettes;
+    const ac = document.createElement('canvas');
+    ac.width = tW; ac.height = tH;
+    const actx = ac.getContext('2d');
+    actx.clearRect(0, 0, tW, tH);
+    actx.font = `700 ${fontPx}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+    actx.textBaseline = 'top';
+    const colors = ['#ecf1fa', '#98a6be', '#22c55e', '#f59e0b', '#ef4444', '#38bdf8'];
+    const yPad = Math.max(1, Math.floor((cH - fontPx) * 0.5));
+    for (let p = 0; p < palettes; p++) {
+      actx.fillStyle = colors[p];
+      const yOff = p * rows * cH;
+      for (let code = 32; code <= 126; code++) {
+        const idx = code - 32;
+        actx.fillText(String.fromCharCode(code), (idx & 15) * cW + 1, yOff + (idx >> 4) * cH + yPad);
+      }
+    }
+    atlasCanvas = ac;
+    atlasCellW = cW;
+    atlasCellH = cH;
+    atlasTexW = tW;
+    atlasTexH = tH;
+  }
 
-    if (startRegime && reg.bucket && startRegime >= 100 && reg.bucket <= 65) {
-      hypStatus.textContent = `REPRODUCED: started at ${startRegime} Hz, dropped to ${reg.bucket} Hz after ${lastTriggerLabel}`;
-    } else if (startRegime && startRegime >= 100) {
-      hypStatus.textContent = `Running at ${startRegime} Hz — switch tabs & return (or run Poison 1/2/3) to test 120→60 drop.`;
-    } else if (startRegime && startRegime <= 65) {
-      hypStatus.textContent = `Started at ${startRegime} Hz — try opening in a brand-new tab or tapping Enable COOP/COEP (?coi=1).`;
+  function compileShader(context, type, src) {
+    const s = context.createShader(type);
+    context.shaderSource(s, src);
+    context.compileShader(s);
+    if (!context.getShaderParameter(s, context.COMPILE_STATUS)) {
+      throw new Error(context.getShaderInfoLog(s) || 'shader compile failed');
+    }
+    return s;
+  }
+
+  function linkProgram(context, vsSrc, fsSrc) {
+    const p = context.createProgram();
+    context.attachShader(p, compileShader(context, context.VERTEX_SHADER, vsSrc));
+    context.attachShader(p, compileShader(context, context.FRAGMENT_SHADER, fsSrc));
+    context.linkProgram(p);
+    if (!context.getProgramParameter(p, context.LINK_STATUS)) {
+      throw new Error(context.getProgramInfoLog(p) || 'program link failed');
+    }
+    return p;
+  }
+
+  function uploadAtlasGL(scale) {
+    buildAtlas(scale, false);
+    if (!gl || !atlasTex) return;
+    gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlasCanvas);
+  }
+
+  function initWebGL2Backend(canvasEl) {
+    gl = canvasEl.getContext('webgl2', {
+      alpha: false,
+      antialias: false,
+      depth: false,
+      stencil: false,
+      preserveDrawingBuffer: false,
+      powerPreference: 'high-performance',
+    });
+    if (!gl) {
+      glRendererStr = 'webgl2-null';
+      return false;
+    }
+    try {
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      glRendererStr = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+    } catch { glRendererStr = 'webgl2'; }
+
+    const vsRect = `#version 300 es
+      in vec2 a_pos;
+      in vec4 a_col;
+      uniform vec2 u_res;
+      out vec4 v_col;
+      void main() {
+        vec2 clip = (a_pos / u_res) * 2.0 - 1.0;
+        gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
+        v_col = a_col;
+      }`;
+    const fsRect = `#version 300 es
+      precision mediump float;
+      in vec4 v_col;
+      out vec4 outCol;
+      void main() { outCol = v_col; }`;
+    const vsText = `#version 300 es
+      in vec2 a_pos;
+      in vec2 a_uv;
+      in vec4 a_col;
+      uniform vec2 u_res;
+      out vec2 v_uv;
+      out vec4 v_col;
+      void main() {
+        vec2 clip = (a_pos / u_res) * 2.0 - 1.0;
+        gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
+        v_uv = a_uv;
+        v_col = a_col;
+      }`;
+    const fsText = `#version 300 es
+      precision mediump float;
+      uniform sampler2D u_tex;
+      in vec2 v_uv;
+      in vec4 v_col;
+      out vec4 outCol;
+      void main() {
+        float a = texture(u_tex, v_uv).a;
+        outCol = vec4(v_col.rgb, v_col.a * a);
+      }`;
+
+    rectProg = linkProgram(gl, vsRect, fsRect);
+    textProg = linkProgram(gl, vsText, fsText);
+    uRectRes = gl.getUniformLocation(rectProg, 'u_res');
+    uTextRes = gl.getUniformLocation(textProg, 'u_res');
+    uTextSampler = gl.getUniformLocation(textProg, 'u_tex');
+
+    rectVao = gl.createVertexArray();
+    gl.bindVertexArray(rectVao);
+    rectBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, rectBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, rectVerts.byteLength, gl.STREAM_DRAW);
+    const rPos = gl.getAttribLocation(rectProg, 'a_pos');
+    const rCol = gl.getAttribLocation(rectProg, 'a_col');
+    gl.enableVertexAttribArray(rPos);
+    gl.vertexAttribPointer(rPos, 2, gl.FLOAT, false, 24, 0);
+    gl.enableVertexAttribArray(rCol);
+    gl.vertexAttribPointer(rCol, 4, gl.FLOAT, false, 24, 8);
+
+    textVao = gl.createVertexArray();
+    gl.bindVertexArray(textVao);
+    textBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, textBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, textVerts.byteLength, gl.STREAM_DRAW);
+    const tPos = gl.getAttribLocation(textProg, 'a_pos');
+    const tUv = gl.getAttribLocation(textProg, 'a_uv');
+    const tCol = gl.getAttribLocation(textProg, 'a_col');
+    gl.enableVertexAttribArray(tPos);
+    gl.vertexAttribPointer(tPos, 2, gl.FLOAT, false, 32, 0);
+    gl.enableVertexAttribArray(tUv);
+    gl.vertexAttribPointer(tUv, 2, gl.FLOAT, false, 32, 8);
+    gl.enableVertexAttribArray(tCol);
+    gl.vertexAttribPointer(tCol, 4, gl.FLOAT, false, 32, 16);
+
+    atlasTex = gl.createTexture();
+    uploadAtlasGL(dpr);
+    return true;
+  }
+
+  function pushRect(x, y, w, h, r, g, b, a) {
+    if (rectCount >= MAX_RECTS || w <= 0 || h <= 0) return;
+    const o = rectCount * 36;
+    const x2 = x + w, y2 = y + h;
+    rectVerts[o] = x;      rectVerts[o + 1] = y;  rectVerts[o + 2] = r; rectVerts[o + 3] = g; rectVerts[o + 4] = b; rectVerts[o + 5] = a;
+    rectVerts[o + 6] = x2; rectVerts[o + 7] = y;  rectVerts[o + 8] = r; rectVerts[o + 9] = g; rectVerts[o + 10] = b; rectVerts[o + 11] = a;
+    rectVerts[o + 12] = x; rectVerts[o + 13] = y2; rectVerts[o + 14] = r; rectVerts[o + 15] = g; rectVerts[o + 16] = b; rectVerts[o + 17] = a;
+    rectVerts[o + 18] = x2; rectVerts[o + 19] = y; rectVerts[o + 20] = r; rectVerts[o + 21] = g; rectVerts[o + 22] = b; rectVerts[o + 23] = a;
+    rectVerts[o + 24] = x2; rectVerts[o + 25] = y2; rectVerts[o + 26] = r; rectVerts[o + 27] = g; rectVerts[o + 28] = b; rectVerts[o + 29] = a;
+    rectVerts[o + 30] = x; rectVerts[o + 31] = y2; rectVerts[o + 32] = r; rectVerts[o + 33] = g; rectVerts[o + 34] = b; rectVerts[o + 35] = a;
+    rectCount++;
+  }
+
+  function pushGlyph(code, x, y, r, g, b, a) {
+    if (charCount >= MAX_CHARS || code <= 32 || code > 126) return;
+    const idx = code - 32;
+    const col = idx & 15;
+    const row = idx >> 4;
+    const u1 = (col * atlasCellW) / atlasTexW;
+    const v1 = (row * atlasCellH) / atlasTexH;
+    const u2 = ((col + 1) * atlasCellW) / atlasTexW;
+    const v2 = ((row + 1) * atlasCellH) / atlasTexH;
+    const x2 = x + atlasCellW, y2 = y + atlasCellH;
+    const o = charCount * 48;
+    textVerts[o] = x;       textVerts[o + 1] = y;   textVerts[o + 2] = u1;  textVerts[o + 3] = v1;  textVerts[o + 4] = r;  textVerts[o + 5] = g;  textVerts[o + 6] = b;  textVerts[o + 7] = a;
+    textVerts[o + 8] = x2;  textVerts[o + 9] = y;   textVerts[o + 10] = u2; textVerts[o + 11] = v1; textVerts[o + 12] = r; textVerts[o + 13] = g; textVerts[o + 14] = b; textVerts[o + 15] = a;
+    textVerts[o + 16] = x;  textVerts[o + 17] = y2; textVerts[o + 18] = u1; textVerts[o + 19] = v2; textVerts[o + 20] = r; textVerts[o + 21] = g; textVerts[o + 22] = b; textVerts[o + 23] = a;
+    textVerts[o + 24] = x2; textVerts[o + 25] = y;  textVerts[o + 26] = u2; textVerts[o + 27] = v1; textVerts[o + 28] = r; textVerts[o + 29] = g; textVerts[o + 30] = b; textVerts[o + 31] = a;
+    textVerts[o + 32] = x2; textVerts[o + 33] = y2; textVerts[o + 34] = u2; textVerts[o + 35] = v2; textVerts[o + 36] = r; textVerts[o + 37] = g; textVerts[o + 38] = b; textVerts[o + 39] = a;
+    textVerts[o + 40] = x;  textVerts[o + 41] = y2; textVerts[o + 42] = u1; textVerts[o + 43] = v2; textVerts[o + 44] = r; textVerts[o + 45] = g; textVerts[o + 46] = b; textVerts[o + 47] = a;
+    charCount++;
+  }
+
+  function pushStr(str, x, y, r, g, b, a) {
+    let cx = x;
+    for (let i = 0; i < str.length; i++) {
+      pushGlyph(str.charCodeAt(i), cx, y, r, g, b, a);
+      cx += atlasCellW;
+    }
+  }
+
+  function pushBuf(buf, len, x, y, r, g, b, a) {
+    let cx = x;
+    for (let i = 0; i < len; i++) {
+      pushGlyph(buf[i], cx, y, r, g, b, a);
+      cx += atlasCellW;
+    }
+  }
+
+  function writeAscii(dst, pos, str) {
+    for (let i = 0; i < str.length; i++) dst[pos++] = str.charCodeAt(i);
+    return pos;
+  }
+
+  function writeFixed(dst, pos, val, decimals) {
+    if (!(val >= 0 && val < 1e7)) {
+      dst[pos++] = 45;
+      return pos;
+    }
+    let mult = 1;
+    for (let i = 0; i < decimals; i++) mult *= 10;
+    let n = Math.round(val * mult);
+    let len = 0;
+    do {
+      numBuf[len++] = 48 + (n % 10);
+      n = (n / 10) | 0;
+      if (decimals > 0 && len === decimals) numBuf[len++] = 46;
+    } while (n > 0 || (decimals > 0 && len <= decimals + 1));
+    for (let i = len - 1; i >= 0; i--) dst[pos++] = numBuf[i];
+    return pos;
+  }
+
+  function writeInt(dst, pos, val) {
+    return writeFixed(dst, pos, Math.max(0, val | 0), 0);
+  }
+
+  function refreshHudText(perfNow) {
+    if (perfNow - lastHudTextTs < 240) return;
+    lastHudTextTs = perfNow;
+
+    const medDt = ringMedian(rafRing, ringCount, ringHead, 30);
+    const rollHz = medDt > 0 ? 1000 / medDt : 0;
+    const dispHz = olsHz > 0 ? olsHz : rollHz;
+    const p95Dt = ringPct(rafRing, ringCount, 0.95);
+    const medJs = ringMedian(jsRing, ringCount, ringHead, 30);
+
+    hudRegCat = !dispHz || dispHz < 5 ? 0 : dispHz >= 72 ? 1 : dispHz >= 52 ? 2 : 3;
+
+    let p1 = 0;
+    if (dispHz > 0) {
+      p1 = writeFixed(hudLine1, p1, dispHz, 2);
+      p1 = writeAscii(hudLine1, p1, ' HZ');
+    } else {
+      p1 = writeAscii(hudLine1, p1, 'SYNCING');
+    }
+    if (cssW < 520) {
+      p1 = writeAscii(hudLine1, p1, rendererMode === 'webgl2' ? ' [GL] ' : ' [2D] ');
+      p1 = writeFixed(hudLine1, p1, medDt, 2);
+      p1 = writeAscii(hudLine1, p1, 'ms JS ');
+      p1 = writeFixed(hudLine1, p1, medJs, 2);
+      p1 = writeAscii(hudLine1, p1, 'ms');
+    } else {
+      p1 = writeAscii(hudLine1, p1, rendererMode === 'webgl2' ? ' [WEBGL2]' : ' [2D]');
+      p1 = writeAscii(hudLine1, p1, '  DT ');
+      p1 = writeFixed(hudLine1, p1, medDt, 2);
+      p1 = writeAscii(hudLine1, p1, 'ms  P95 ');
+      p1 = writeFixed(hudLine1, p1, p95Dt, 1);
+      p1 = writeAscii(hudLine1, p1, '  JS ');
+      p1 = writeFixed(hudLine1, p1, medJs, 2);
+      p1 = writeAscii(hudLine1, p1, 'ms');
+    }
+    hudLen1 = p1;
+
+    let p2 = 0;
+    p2 = writeAscii(hudLine2, p2, 'SKIPS ');
+    p2 = writeInt(hudLine2, p2, skipCount);
+    p2 = writeAscii(hudLine2, p2, ' (');
+    p2 = writeInt(hudLine2, p2, pageSkipCount);
+    p2 = writeAscii(hudLine2, p2, 'P/');
+    p2 = writeInt(hudLine2, p2, compSkipCount);
+    p2 = writeAscii(hudLine2, p2, cssW < 520 ? 'C) STRK ' : 'C)  STREAK ');
+    const streakSec = dispHz > 0 ? (cleanStreakFrames / dispHz) : 0;
+    p2 = writeFixed(hudLine2, p2, streakSec, 1);
+    p2 = writeAscii(hudLine2, p2, cssW < 520 ? 's BEST ' : 's  BEST ');
+    const bestSec = dispHz > 0 ? (bestCleanStreakFrames / dispHz) : 0;
+    p2 = writeFixed(hudLine2, p2, bestSec, 1);
+    p2 = writeAscii(hudLine2, p2, 's');
+    hudLen2 = p2;
+  }
+
+  function drawFrameGL() {
+    rectCount = 0;
+    charCount = 0;
+    const hudH = Math.round((cssW < 620 ? 48 : 32) * dpr);
+    const stripH = Math.round(118 * dpr);
+    const scopeY = hudH + stripH;
+    const scopeH = Math.max(60, H - scopeY);
+    const strobeW = Math.round(Math.max(126, Math.min(204, cssW * 0.23)) * dpr);
+    const laneW = W - strobeW;
+
+    // Band 1: HUD
+    pushRect(0, 0, W, hudH, 0.047, 0.067, 0.110, 1);
+    pushRect(0, hudH - 1, W, 1, 0.145, 0.200, 0.290, 1);
+
+    let rr = 0.220, rg = 0.741, rb = 0.973;
+    if (hudRegCat === 1) { rr = 0.133; rg = 0.773; rb = 0.369; }
+    else if (hudRegCat === 2) { rr = 0.961; rg = 0.620; rb = 0.043; }
+    else if (hudRegCat === 3) { rr = 0.937; rg = 0.267; rb = 0.267; }
+
+    const padX = Math.round(10 * dpr);
+    const dotSz = Math.round(9 * dpr);
+    const lineY1 = Math.round(8 * dpr);
+    pushRect(padX, lineY1 + Math.round((atlasCellH - dotSz) * 0.5), dotSz, dotSz, rr, rg, rb, 1);
+    const tx1 = padX + dotSz + Math.round(7 * dpr);
+    pushBuf(hudLine1, hudLen1, tx1, lineY1, 0.925, 0.945, 0.980, 1);
+    if (cssW < 620) {
+      pushBuf(hudLine2, hudLen2, padX, lineY1 + atlasCellH + Math.round(4 * dpr), 0.596, 0.651, 0.745, 1);
+    } else {
+      const rightX = Math.max(tx1 + hudLen1 * atlasCellW + Math.round(14 * dpr), W - padX - hudLen2 * atlasCellW);
+      pushBuf(hudLine2, hudLen2, rightX, lineY1, 0.596, 0.651, 0.745, 1);
     }
 
-    stripMeta.textContent = `workload: 2D${spinOn ? ' + 3.3ms spin' : ''}${glOn ? ' + WebGL2' : ''}`;
-    reportBox.value = buildReport();
+    // Band 2: Motion strip + Strobe
+    const laneHalf = stripH >> 1;
+    const laneMidY = hudH + laneHalf;
+    pushRect(0, laneMidY, laneW, 1, 0.122, 0.161, 0.239, 1);
+    pushRect(0, hudH + stripH - 1, W, 1, 0.145, 0.200, 0.290, 1);
+    pushRect(laneW, hudH, Math.max(1, Math.round(dpr)), stripH, 0.153, 0.200, 0.290, 1);
+
+    const labelArea = Math.round(74 * dpr);
+    const travelW = Math.max(80, laneW - labelArea - Math.round(58 * dpr));
+    const stepPx = Math.max(4, Math.round(6 * dpr));
+    const tickStep = Math.max(24, stepPx * 6);
+    for (let vx = labelArea; vx < laneW - 10; vx += tickStep) {
+      pushRect(vx, hudH + Math.round(6 * dpr), 1, laneHalf - Math.round(12 * dpr), 0.094, 0.133, 0.204, 1);
+      pushRect(vx, laneMidY + Math.round(6 * dpr), 1, laneHalf - Math.round(12 * dpr), 0.094, 0.133, 0.204, 1);
+    }
+
+    const gliderW = Math.round(46 * dpr);
+    const gliderH = Math.round(24 * dpr);
+    const y1 = hudH + Math.round((laneHalf - gliderH) * 0.5);
+    const y2 = laneMidY + Math.round((laneHalf - gliderH) * 0.5);
+
+    stripXFull = (stripXFull + stepPx) % travelW;
+    if ((totalFrames & 1) === 0) stripXHalf = (stripXHalf + 2 * stepPx) % travelW;
+
+    const x1 = labelArea + stripXFull;
+    const x2 = labelArea + stripXHalf;
+    for (let t = 1; t <= 3; t++) {
+      const tx = labelArea + ((stripXFull - t * stepPx + travelW) % travelW);
+      const alpha = 0.42 - t * 0.10;
+      pushRect(tx, y1 + Math.round(4 * dpr), Math.max(2, Math.round(2 * dpr)), gliderH - Math.round(8 * dpr), 0.133, 0.773, 0.369, alpha);
+    }
+    pushRect(x1, y1, gliderW, gliderH, 0.133, 0.773, 0.369, 1);
+    pushRect(x1 + gliderW - Math.round(3 * dpr), y1, Math.round(3 * dpr), gliderH, 0.973, 0.980, 0.988, 1);
+
+    pushRect(x2, y2, gliderW, gliderH, 0.220, 0.741, 0.973, 1);
+    pushRect(x2 + gliderW - Math.round(3 * dpr), y2, Math.round(3 * dpr), gliderH, 0.878, 0.949, 0.996, 1);
+
+    pushStr('1x VSYNC', Math.round(8 * dpr), hudH + Math.round((laneHalf - atlasCellH) * 0.5), 0.596, 0.651, 0.745, 1);
+    pushStr('1/2x REF', Math.round(8 * dpr), laneMidY + Math.round((laneHalf - atlasCellH) * 0.5), 0.596, 0.651, 0.745, 1);
+
+    // Right cadence strobe pad
+    const sPad = Math.round(8 * dpr);
+    const sGap = Math.round(5 * dpr);
+    const flashH = Math.round(5 * dpr);
+    const sx0 = laneW + sPad;
+    const sw = strobeW - sPad * 2;
+    const sy0 = hudH + sPad;
+    const shTotal = stripH - sPad * 2 - flashH - sGap;
+
+    const phase3 = totalFrames % 3;
+    const cCols = [
+      1.0, 0.169, 0.839,
+      0.0, 0.961, 1.0,
+      0.086, 0.125, 0.200
+    ];
+    const phase4 = totalFrames & 3;
+
+    if (strobeMode === 0) {
+      const topH = (shTotal - sGap) >> 1;
+      const botY = sy0 + topH + sGap;
+      const botH = shTotal - topH - sGap;
+      const w3 = Math.floor((sw - sGap * 2) / 3);
+      for (let i = 0; i < 3; i++) {
+        const ci = ((i + phase3) % 3) * 3;
+        pushRect(sx0 + i * (w3 + sGap), sy0, w3, topH, cCols[ci], cCols[ci + 1], cCols[ci + 2], 1);
+      }
+      const w4 = Math.floor((sw - sGap * 3) / 4);
+      for (let i = 0; i < 4; i++) {
+        const active = i === phase4;
+        const cx = sx0 + i * (w4 + sGap);
+        if (active) {
+          pushRect(cx, botY, w4, botH, 0.925, 0.992, 0.961, 1);
+          pushRect(cx + Math.round(3 * dpr), botY + Math.round(3 * dpr), Math.max(2, w4 - Math.round(6 * dpr)), Math.max(2, botH - Math.round(6 * dpr)), 0.133, 0.773, 0.369, 1);
+        } else {
+          pushRect(cx, botY, w4, botH, 0.067, 0.094, 0.153, 1);
+        }
+      }
+    } else if (strobeMode === 1) {
+      const w3 = Math.floor((sw - sGap * 2) / 3);
+      for (let i = 0; i < 3; i++) {
+        const ci = ((i + phase3) % 3) * 3;
+        pushRect(sx0 + i * (w3 + sGap), sy0, w3, shTotal, cCols[ci], cCols[ci + 1], cCols[ci + 2], 1);
+      }
+    } else {
+      const w4 = Math.floor((sw - sGap * 3) / 4);
+      for (let i = 0; i < 4; i++) {
+        const active = i === phase4;
+        const cx = sx0 + i * (w4 + sGap);
+        if (active) {
+          pushRect(cx, sy0, w4, shTotal, 0.925, 0.992, 0.961, 1);
+          pushRect(cx + Math.round(3 * dpr), sy0 + Math.round(3 * dpr), Math.max(2, w4 - Math.round(6 * dpr)), Math.max(2, shTotal - Math.round(6 * dpr)), 0.133, 0.773, 0.369, 1);
+        } else {
+          pushRect(cx, sy0, w4, shTotal, 0.067, 0.094, 0.153, 1);
+        }
+      }
+    }
+
+    if (skipFlashFrames > 0) {
+      skipFlashFrames--;
+      if (skipFlashPage) pushRect(sx0, hudH + stripH - sPad - flashH, sw, flashH, 0.937, 0.267, 0.267, 1);
+      else pushRect(sx0, hudH + stripH - sPad - flashH, sw, flashH, 0.961, 0.620, 0.043, 1);
+    } else {
+      pushRect(sx0, hudH + stripH - sPad - flashH, sw, flashH, 0.086, 0.125, 0.200, 1);
+    }
+
+    // Band 3: ±4ms Deviation Oscilloscope + JS sparkline
+    const jsStripH = Math.round(20 * dpr);
+    const graphH = Math.max(40, scopeH - jsStripH);
+    const midY = scopeY + graphH * 0.5;
+    const scalePxPerMs = (graphH * 0.44) / 4.0;
+    const jsBaseY = H - Math.round(2 * dpr);
+    const jsScale = (jsStripH - Math.round(4 * dpr)) / 8.3333;
+
+    for (let ms = -3; ms <= 3; ms++) {
+      const gy = Math.round(midY - ms * scalePxPerMs);
+      pushRect(0, gy, W, 1, ms === 0 ? 0.35 : 0.12, ms === 0 ? 0.42 : 0.25, ms === 0 ? 0.52 : 0.40, ms === 0 ? 0.55 : 0.28);
+    }
+    pushRect(0, scopeY + graphH, W, 1, 0.145, 0.200, 0.290, 1);
+
+    const barW = Math.max(1, W / GRAPH_LEN);
+    const xStart = W - gCount * barW;
+    const startIdx = (gHead - gCount + GRAPH_LEN) % GRAPH_LEN;
+    for (let i = 0; i < gCount; i++) {
+      const idx = (startIdx + i) % GRAPH_LEN;
+      const x = xStart + i * barW;
+      const mk = gMarker[idx];
+      if (mk > 0) {
+        if (mk === 1) pushRect(x - 1, scopeY, Math.max(3, barW), graphH, 0.937, 0.267, 0.267, 0.55);
+        else if (mk === 2) pushRect(x - 1, scopeY, Math.max(3, barW), graphH, 0.961, 0.620, 0.043, 0.50);
+        else if (mk === 3) pushRect(x - 1, scopeY, Math.max(3, barW), graphH, 0.753, 0.518, 0.988, 0.55);
+        else pushRect(x - 1, scopeY, Math.max(3, barW), graphH, 0.220, 0.741, 0.973, 0.45);
+      }
+
+      const dev = gDev[idx];
+      const fl = gFlags[idx];
+      const cl = dev < -4 ? -4 : dev > 4 ? 4 : dev;
+      const y = midY - cl * scalePxPerMs;
+      const top = y < midY ? y : midY;
+      const bh = Math.max(Math.max(1, dpr), Math.abs(y - midY));
+
+      if ((fl & 1) || Math.abs(dev) > 3.5) {
+        pushRect(x, top, Math.max(1, barW * 0.85), bh, 0.937, 0.267, 0.267, 1);
+        if (fl & 1) pushRect(x, scopeY + Math.round(2 * dpr), Math.max(2, barW), Math.round(3 * dpr), 0.937, 0.267, 0.267, 1);
+      } else if ((fl & 4) || Math.abs(dev) > 1.5) {
+        pushRect(x, top, Math.max(1, barW * 0.85), bh, 0.961, 0.620, 0.043, 1);
+      } else {
+        pushRect(x, top, Math.max(1, barW * 0.85), bh, 0.133, 0.773, 0.369, 1);
+      }
+
+      const jv = gJs[idx];
+      const jh = Math.max(1, Math.min(jsStripH - 2, jv * jsScale));
+      pushRect(x, jsBaseY - jh, Math.max(1, barW * 0.85), jh, 0.220, 0.741, 0.973, 0.9);
+    }
+
+    pushStr('+3ms', Math.round(6 * dpr), Math.round(midY - 3 * scalePxPerMs - atlasCellH * 0.5), 0.68, 0.76, 0.86, 1);
+    pushStr('0', Math.round(6 * dpr), Math.round(midY - atlasCellH * 0.5), 0.78, 0.85, 0.94, 1);
+    pushStr('-3ms', Math.round(6 * dpr), Math.round(midY + 3 * scalePxPerMs - atlasCellH * 0.5), 0.68, 0.76, 0.86, 1);
+    pushStr('JS ms', Math.round(6 * dpr), scopeY + graphH + Math.round(3 * dpr), 0.50, 0.72, 0.90, 1);
+
+    gl.viewport(0, 0, W, H);
+    gl.clearColor(0.0235, 0.0314, 0.0510, 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+    if (rectCount > 0) {
+      gl.useProgram(rectProg);
+      gl.uniform2f(uRectRes, W, H);
+      gl.bindVertexArray(rectVao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, rectBuf);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, rectVerts, 0, rectCount * 36);
+      gl.drawArrays(gl.TRIANGLES, 0, rectCount * 6);
+    }
+    if (charCount > 0) {
+      gl.useProgram(textProg);
+      gl.uniform2f(uTextRes, W, H);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+      gl.uniform1i(uTextSampler, 0);
+      gl.bindVertexArray(textVao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, textBuf);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, textVerts, 0, charCount * 48);
+      gl.drawArrays(gl.TRIANGLES, 0, charCount * 6);
+    }
   }
 
-  // ---- Main rAF Loop
+  function drawAtlasStr2D(ctx, str, x, y, pal) {
+    const yOff = pal * 6 * atlasCellH;
+    let cx = x;
+    for (let i = 0; i < str.length; i++) {
+      const code = str.charCodeAt(i);
+      if (code > 32 && code <= 126) {
+        const idx = code - 32;
+        ctx.drawImage(atlasCanvas, (idx & 15) * atlasCellW, yOff + (idx >> 4) * atlasCellH, atlasCellW, atlasCellH, cx, y, atlasCellW, atlasCellH);
+      }
+      cx += atlasCellW;
+    }
+  }
+
+  function drawAtlasBuf2D(ctx, buf, len, x, y, pal) {
+    const yOff = pal * 6 * atlasCellH;
+    let cx = x;
+    for (let i = 0; i < len; i++) {
+      const code = buf[i];
+      if (code > 32 && code <= 126) {
+        const idx = code - 32;
+        ctx.drawImage(atlasCanvas, (idx & 15) * atlasCellW, yOff + (idx >> 4) * atlasCellH, atlasCellW, atlasCellH, cx, y, atlasCellW, atlasCellH);
+      }
+      cx += atlasCellW;
+    }
+  }
+
+  function ensureBg2D(hudH, stripH, scopeY, laneW, strobeW, graphH, midY, scalePxPerMs) {
+    if (bg2d && bg2dW === W && bg2dH === H && bg2dMode === strobeMode) return;
+    bg2dW = W; bg2dH = H; bg2dMode = strobeMode;
+    bg2d = document.createElement('canvas');
+    bg2d.width = W; bg2d.height = H;
+    const b = bg2d.getContext('2d', { alpha: false });
+    b.fillStyle = '#06080d';
+    b.fillRect(0, 0, W, H);
+    b.fillStyle = '#0c111c';
+    b.fillRect(0, 0, W, hudH);
+    b.fillStyle = '#25334a';
+    b.fillRect(0, hudH - 1, W, 1);
+    const laneHalf = stripH >> 1;
+    const laneMidY = hudH + laneHalf;
+    b.fillStyle = '#1f293d';
+    b.fillRect(0, laneMidY, laneW, 1);
+    b.fillStyle = '#25334a';
+    b.fillRect(0, scopeY - 1, W, 1);
+    b.fillRect(laneW, hudH, Math.max(1, Math.round(dpr)), stripH);
+    const labelArea = Math.round(74 * dpr);
+    const stepPx = Math.max(4, Math.round(6 * dpr));
+    const tickStep = Math.max(24, stepPx * 6);
+    b.fillStyle = '#182234';
+    for (let vx = labelArea; vx < laneW - 10; vx += tickStep) {
+      b.fillRect(vx, hudH + Math.round(6 * dpr), 1, laneHalf - Math.round(12 * dpr));
+      b.fillRect(vx, laneMidY + Math.round(6 * dpr), 1, laneHalf - Math.round(12 * dpr));
+    }
+    drawAtlasStr2D(b, '1x VSYNC', Math.round(8 * dpr), hudH + Math.round((laneHalf - atlasCellH) * 0.5), 1);
+    drawAtlasStr2D(b, '1/2x REF', Math.round(8 * dpr), laneMidY + Math.round((laneHalf - atlasCellH) * 0.5), 1);
+    for (let ms = -3; ms <= 3; ms++) {
+      const gy = Math.round(midY - ms * scalePxPerMs);
+      b.fillStyle = ms === 0 ? 'rgba(148,163,184,0.45)' : 'rgba(56,189,248,0.14)';
+      b.fillRect(0, gy, W, 1);
+    }
+    b.fillStyle = '#25334a';
+    b.fillRect(0, scopeY + graphH, W, 1);
+    drawAtlasStr2D(b, '+3ms', Math.round(6 * dpr), Math.round(midY - 3 * scalePxPerMs - atlasCellH * 0.5), 1);
+    drawAtlasStr2D(b, '0', Math.round(6 * dpr), Math.round(midY - atlasCellH * 0.5), 1);
+    drawAtlasStr2D(b, '-3ms', Math.round(6 * dpr), Math.round(midY + 3 * scalePxPerMs - atlasCellH * 0.5), 1);
+    drawAtlasStr2D(b, 'JS ms', Math.round(6 * dpr), scopeY + graphH + Math.round(3 * dpr), 5);
+  }
+
+  function drawFrame2D() {
+    const hudH = Math.round((cssW < 620 ? 48 : 32) * dpr);
+    const stripH = Math.round(118 * dpr);
+    const scopeY = hudH + stripH;
+    const scopeH = Math.max(60, H - scopeY);
+    const strobeW = Math.round(Math.max(126, Math.min(204, cssW * 0.23)) * dpr);
+    const laneW = W - strobeW;
+    const jsStripH = Math.round(20 * dpr);
+    const graphH = Math.max(40, scopeH - jsStripH);
+    const midY = scopeY + graphH * 0.5;
+    const scalePxPerMs = (graphH * 0.44) / 4.0;
+    ensureBg2D(hudH, stripH, scopeY, laneW, strobeW, graphH, midY, scalePxPerMs);
+    ctx2d.drawImage(bg2d, 0, 0);
+
+    const padX = Math.round(10 * dpr);
+    const dotSz = Math.round(9 * dpr);
+    const lineY1 = Math.round(8 * dpr);
+    ctx2d.fillStyle = hudRegCat === 1 ? '#22c55e' : hudRegCat === 2 ? '#f59e0b' : hudRegCat === 3 ? '#ef4444' : '#38bdf8';
+    ctx2d.fillRect(padX, lineY1 + Math.round((atlasCellH - dotSz) * 0.5), dotSz, dotSz);
+    const tx1 = padX + dotSz + Math.round(7 * dpr);
+    drawAtlasBuf2D(ctx2d, hudLine1, hudLen1, tx1, lineY1, 0);
+    if (cssW < 620) {
+      drawAtlasBuf2D(ctx2d, hudLine2, hudLen2, padX, lineY1 + atlasCellH + Math.round(4 * dpr), 1);
+    } else {
+      const rightX = Math.max(tx1 + hudLen1 * atlasCellW + Math.round(14 * dpr), W - padX - hudLen2 * atlasCellW);
+      drawAtlasBuf2D(ctx2d, hudLine2, hudLen2, rightX, lineY1, 1);
+    }
+
+    const laneHalf = stripH >> 1;
+    const laneMidY = hudH + laneHalf;
+    const labelArea = Math.round(74 * dpr);
+    const travelW = Math.max(80, laneW - labelArea - Math.round(58 * dpr));
+    const stepPx = Math.max(4, Math.round(6 * dpr));
+    const gliderW = Math.round(46 * dpr);
+    const gliderH = Math.round(24 * dpr);
+    const y1 = hudH + Math.round((laneHalf - gliderH) * 0.5);
+    const y2 = laneMidY + Math.round((laneHalf - gliderH) * 0.5);
+
+    stripXFull = (stripXFull + stepPx) % travelW;
+    if ((totalFrames & 1) === 0) stripXHalf = (stripXHalf + 2 * stepPx) % travelW;
+    const x1 = labelArea + stripXFull;
+    const x2 = labelArea + stripXHalf;
+
+    ctx2d.fillStyle = '#22c55e';
+    ctx2d.fillRect(x1, y1, gliderW, gliderH);
+    ctx2d.fillStyle = '#f8fafc';
+    ctx2d.fillRect(x1 + gliderW - Math.round(3 * dpr), y1, Math.round(3 * dpr), gliderH);
+    ctx2d.fillStyle = '#38bdf8';
+    ctx2d.fillRect(x2, y2, gliderW, gliderH);
+    ctx2d.fillStyle = '#e0f2fe';
+    ctx2d.fillRect(x2 + gliderW - Math.round(3 * dpr), y2, Math.round(3 * dpr), gliderH);
+
+    const sPad = Math.round(8 * dpr);
+    const sGap = Math.round(5 * dpr);
+    const flashH = Math.round(5 * dpr);
+    const sx0 = laneW + sPad;
+    const sw = strobeW - sPad * 2;
+    const sy0 = hudH + sPad;
+    const shTotal = stripH - sPad * 2 - flashH - sGap;
+    const phase3 = totalFrames % 3;
+    const cHex = ['#ff2bd6', '#00f5ff', '#162033'];
+    const phase4 = totalFrames & 3;
+
+    if (strobeMode === 0) {
+      const topH = (shTotal - sGap) >> 1;
+      const botY = sy0 + topH + sGap;
+      const botH = shTotal - topH - sGap;
+      const w3 = Math.floor((sw - sGap * 2) / 3);
+      for (let i = 0; i < 3; i++) {
+        ctx2d.fillStyle = cHex[(i + phase3) % 3];
+        ctx2d.fillRect(sx0 + i * (w3 + sGap), sy0, w3, topH);
+      }
+      const w4 = Math.floor((sw - sGap * 3) / 4);
+      for (let i = 0; i < 4; i++) {
+        const cx = sx0 + i * (w4 + sGap);
+        if (i === phase4) {
+          ctx2d.fillStyle = '#ecfdf5';
+          ctx2d.fillRect(cx, botY, w4, botH);
+          ctx2d.fillStyle = '#22c55e';
+          ctx2d.fillRect(cx + Math.round(3 * dpr), botY + Math.round(3 * dpr), Math.max(2, w4 - Math.round(6 * dpr)), Math.max(2, botH - Math.round(6 * dpr)));
+        } else {
+          ctx2d.fillStyle = '#111827';
+          ctx2d.fillRect(cx, botY, w4, botH);
+        }
+      }
+    } else if (strobeMode === 1) {
+      const w3 = Math.floor((sw - sGap * 2) / 3);
+      for (let i = 0; i < 3; i++) {
+        ctx2d.fillStyle = cHex[(i + phase3) % 3];
+        ctx2d.fillRect(sx0 + i * (w3 + sGap), sy0, w3, shTotal);
+      }
+    } else {
+      const w4 = Math.floor((sw - sGap * 3) / 4);
+      for (let i = 0; i < 4; i++) {
+        const cx = sx0 + i * (w4 + sGap);
+        if (i === phase4) {
+          ctx2d.fillStyle = '#ecfdf5';
+          ctx2d.fillRect(cx, sy0, w4, shTotal);
+          ctx2d.fillStyle = '#22c55e';
+          ctx2d.fillRect(cx + Math.round(3 * dpr), sy0 + Math.round(3 * dpr), Math.max(2, w4 - Math.round(6 * dpr)), Math.max(2, shTotal - Math.round(6 * dpr)));
+        } else {
+          ctx2d.fillStyle = '#111827';
+          ctx2d.fillRect(cx, sy0, w4, shTotal);
+        }
+      }
+    }
+    ctx2d.fillStyle = skipFlashFrames > 0 ? (skipFlashFrames--, skipFlashPage ? '#ef4444' : '#f59e0b') : '#162033';
+    ctx2d.fillRect(sx0, hudH + stripH - sPad - flashH, sw, flashH);
+
+    const barW = Math.max(1, W / GRAPH_LEN);
+    const xStart = W - gCount * barW;
+    const startIdx = (gHead - gCount + GRAPH_LEN) % GRAPH_LEN;
+    const jsBaseY = H - Math.round(2 * dpr);
+    const jsScale = (jsStripH - Math.round(4 * dpr)) / 8.3333;
+
+    for (let pass = 0; pass < 3; pass++) {
+      ctx2d.fillStyle = pass === 0 ? '#22c55e' : pass === 1 ? '#f59e0b' : '#ef4444';
+      for (let i = 0; i < gCount; i++) {
+        const idx = (startIdx + i) % GRAPH_LEN;
+        const dev = gDev[idx];
+        const fl = gFlags[idx];
+        const cls = ((fl & 1) || Math.abs(dev) > 3.5) ? 2 : ((fl & 4) || Math.abs(dev) > 1.5) ? 1 : 0;
+        if (cls !== pass) continue;
+        const cl = dev < -4 ? -4 : dev > 4 ? 4 : dev;
+        const y = midY - cl * scalePxPerMs;
+        ctx2d.fillRect(xStart + i * barW, y < midY ? y : midY, Math.max(1, barW * 0.85), Math.max(dpr, Math.abs(y - midY)));
+        if (pass === 2 && (fl & 1)) ctx2d.fillRect(xStart + i * barW, scopeY + Math.round(2 * dpr), Math.max(2, barW), Math.round(3 * dpr));
+      }
+    }
+    ctx2d.fillStyle = '#38bdf8';
+    for (let i = 0; i < gCount; i++) {
+      const idx = (startIdx + i) % GRAPH_LEN;
+      const jh = Math.max(1, Math.min(jsStripH - 2, gJs[idx] * jsScale));
+      ctx2d.fillRect(xStart + i * barW, jsBaseY - jh, Math.max(1, barW * 0.85), jh);
+    }
+  }
+
+  // ---- Main rAF Loop (ZERO DOM mutations when zeroDomMode is true!)
   function tick(rafTs) {
     rafId = 0;
-    if (rafPaused) return;
+    if (rafPaused || rendererMode === 'worker') return;
+    rafId = requestAnimationFrame(tick);
+
     const perfNow = performance.now();
     totalFrames++;
 
@@ -1039,23 +2870,52 @@
       const rDt = rafTs - lastRafTs;
       const pDt = perfNow - lastPerfTs;
       if (rDt > 0 && rDt < 500) {
-        rafDts.push(rDt);
-        perfDts.push(pDt);
-        if (rafDts.length > WINDOW) rafDts.shift();
-        if (perfDts.length > WINDOW) perfDts.shift();
+        rafRing[ringHead] = rDt;
+        perfRing[ringHead] = pDt;
+        jsRing[ringHead] = prevJsMs;
+        ringHead = (ringHead + 1) % WINDOW;
+        if (ringCount < WINDOW) ringCount++;
 
         updateOls(rafTs, rDt);
 
         const ideal = olsPeriod > 0 ? olsPeriod : (rDt < 11 ? 8.3333 : 16.6667);
-        graphSamples.push({
-          devMs: rDt - ideal,
-          dt: rDt,
-          marker: pendingMarker,
-        });
-        pendingMarker = null;
-        if (graphSamples.length > GRAPH_LEN) graphSamples.shift();
+        const isWarmup = warmupLeft > 0;
+        if (warmupLeft > 0) warmupLeft--;
 
-        // Feed pending post-event captures
+        const isSkip = !isWarmup && (rDt > ideal * 1.55 || pDt > ideal * 1.65);
+        let isPageSkip = false;
+        if (isSkip) {
+          isPageSkip = (prevJsMs > 3.5) || (perfNow - lastLongTaskTs < 40) || (perfNow - lastDomWriteTs < 30);
+          skipCount++;
+          if (isPageSkip) pageSkipCount++; else compSkipCount++;
+          cleanStreakFrames = 0;
+          skipFlashFrames = 24;
+          skipFlashPage = isPageSkip ? 1 : 0;
+
+          const sr = skipRing[skipRingHead];
+          sr.tSec = +((perfNow - tOrigin) / 1000).toFixed(2);
+          sr.rDt = +rDt.toFixed(2);
+          sr.pDt = +pDt.toFixed(2);
+          sr.ideal = +ideal.toFixed(2);
+          sr.cause = isPageSkip ? 'page' : 'compositor';
+          sr.jsMs = +prevJsMs.toFixed(2);
+          skipRingHead = (skipRingHead + 1) % SKIP_RING_CAP;
+          if (skipRingCount < SKIP_RING_CAP) skipRingCount++;
+        } else {
+          cleanStreakFrames++;
+          if (cleanStreakFrames > bestCleanStreakFrames) bestCleanStreakFrames = cleanStreakFrames;
+        }
+
+        gDev[gHead] = rDt - ideal;
+        gDt[gHead] = rDt;
+        gJs[gHead] = prevJsMs;
+        gFlags[gHead] = (isSkip ? 1 : 0) | (isPageSkip ? 2 : 0) | (rDt >= 11 ? 4 : 0);
+        gMarker[gHead] = pendingMarkerCode;
+        pendingMarkerCode = 0;
+        gHead = (gHead + 1) % GRAPH_LEN;
+        if (gCount < GRAPH_LEN) gCount++;
+
+        // Pending post-event captures
         for (let i = pendingCaptures.length - 1; i >= 0; i--) {
           const cap = pendingCaptures[i];
           if (cap.ev.postRafDts.length < cap.wantFrames) {
@@ -1066,28 +2926,30 @@
             cap.ev.afterHz = +(olsHz || currentRollingHz()).toFixed(2);
             pendingCaptures.splice(i, 1);
             renderEventTable();
+            syncDomSnapshot(false);
           }
         }
 
-        // Stable regime change detection (18 consecutive frames in new bucket)
+        // Stable regime detection (18 consecutive frames in new bucket)
         const roll = currentRollingHz();
-        const reg = classifyRegime(roll);
-        if (reg.bucket > 0) {
-          if (reg.bucket === stableBucketCand) {
+        const bucket = classifyBucket(roll);
+        if (bucket > 0) {
+          if (bucket === stableBucketCand) {
             stableBucketCount++;
           } else {
-            stableBucketCand = reg.bucket;
+            stableBucketCand = bucket;
             stableBucketCount = 1;
           }
-          if (stableBucketCount === 18 && reg.bucket !== currentBucket) {
+          if (stableBucketCount === 18 && bucket !== currentBucket) {
             const prev = currentBucket;
-            currentBucket = reg.bucket;
+            currentBucket = bucket;
             if (startRegime === null) {
               startRegime = currentBucket;
               thisSession.startHz = startRegime;
               thisSession.finalHz = currentBucket;
               saveSession();
-              recordEvent('regime', `initial lock: ${currentBucket} Hz (med=${medianOf(rafDts).toFixed(2)}ms)`, { bucket: currentBucket });
+              recordEvent('regime', `initial lock: ${currentBucket} Hz (med=${ringMedian(rafRing, ringCount, ringHead, 30).toFixed(2)}ms)`, { bucket: currentBucket });
+              syncDomSnapshot(false);
             } else {
               const isDrop = currentBucket < prev;
               if (isDrop) dropCount++;
@@ -1095,6 +2957,7 @@
               thisSession.notes = `${wantCoiParam ? 'coi=1' : 'plain'} · ${prev}→${currentBucket} after ${lastTriggerLabel}`;
               saveSession();
               recordEvent(isDrop ? 'drop' : 'regime', `REGIME CHANGE: ${prev} Hz → ${currentBucket} Hz (last: ${lastTriggerLabel})`, { prev, next: currentBucket });
+              syncDomSnapshot(false);
             }
           }
         }
@@ -1103,16 +2966,11 @@
     lastRafTs = rafTs;
     lastPerfTs = perfNow;
 
-    // Lightweight visual motion strip + deviation graph (every 2nd frame for graph so GPU cost stays ~0)
-    drawStrip(totalFrames);
-    if ((totalFrames & 1) === 0) drawDevGraph();
-
-    if (glOn) {
-      const gl = initWebGLProbe();
-      if (gl) {
-        gl.clearColor((totalFrames % 60) / 60, 0.2, 0.4, 1);
-        gl.clear(gl.COLOR_BUFFER_BIT);
-      }
+    refreshHudText(perfNow);
+    if (rendererMode === 'webgl2' && gl) {
+      drawFrameGL();
+    } else if (ctx2d) {
+      drawFrame2D();
     }
 
     if (spinOn) {
@@ -1120,104 +2978,307 @@
       while (performance.now() < spinEnd) {}
     }
 
-    updateUI(perfNow);
-    rafId = requestAnimationFrame(tick);
+    if (stressDomChurnOn && perfNow - lastDomChurnTs >= 180) {
+      lastDomChurnTs = perfNow;
+      syncDomSnapshot(true);
+      reportBox.value = buildReport();
+    } else if (!zeroDomMode && perfNow - lastSlowUiTs >= 1000) {
+      lastSlowUiTs = perfNow;
+      syncDomSnapshot(false);
+    }
+
+    prevJsMs = performance.now() - perfNow;
   }
 
-  // ---- Experiments
-  const btnSpin = document.getElementById('btn-spin');
-  const btnGl = document.getElementById('btn-gl');
-  const btnCoiOn = document.getElementById('btn-coi-on');
-  const btnCoiOff = document.getElementById('btn-coi-off');
+  // ---- Sizing & Backend Switching
+  function measureScopeBox() {
+    const rect = scopeFrame.getBoundingClientRect();
+    cssW = Math.max(280, Math.round(rect.width || 960));
+    cssH = Math.max(200, Math.round(rect.height || 320));
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = Math.max(280, Math.round(cssW * dpr));
+    H = Math.max(200, Math.round(cssH * dpr));
+  }
+
+  function replaceScopeCanvas() {
+    const fresh = document.createElement('canvas');
+    fresh.id = 'scope';
+    fresh.setAttribute('role', 'img');
+    fresh.setAttribute('aria-label', scopeCanvas.getAttribute('aria-label'));
+    scopeFrame.replaceChild(fresh, scopeCanvas);
+    scopeCanvas = fresh;
+    return fresh;
+  }
+
+  function cleanupRenderers() {
+    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+    if (activeWorker) {
+      try { activeWorker.terminate(); } catch {}
+      activeWorker = null;
+    }
+    if (workerBlobUrl) {
+      try { URL.revokeObjectURL(workerBlobUrl); } catch {}
+      workerBlobUrl = '';
+    }
+    gl = null; rectProg = null; textProg = null;
+    ctx2d = null; bg2d = null;
+  }
+
+  const workerSupported = typeof Worker === 'function' && typeof OffscreenCanvas === 'function' && typeof HTMLCanvasElement.prototype.transferControlToOffscreen === 'function';
+  if (!workerSupported) {
+    btnRenWorker.disabled = true;
+    btnRenWorker.title = 'OffscreenCanvas / Worker unavailable in this browser';
+  }
+
+  function setRenderer(mode) {
+    if (mode === 'worker' && !workerSupported) return false;
+    cleanupRenderers();
+    const canvasEl = replaceScopeCanvas();
+    measureScopeBox();
+
+    if (mode === 'worker') {
+      try {
+        const offscreen = canvasEl.transferControlToOffscreen();
+        const blob = new Blob([`(${framebeatWorkerMain.toString()})();`], { type: 'application/javascript' });
+        workerBlobUrl = URL.createObjectURL(blob);
+        activeWorker = new Worker(workerBlobUrl);
+        activeWorker.onmessage = (ev) => {
+          const m = ev.data;
+          if (!m) return;
+          Object.assign(workerState, m);
+          if (startRegime === null && m.olsHz > 0) {
+            startRegime = classifyBucket(m.olsHz);
+            thisSession.startHz = startRegime;
+            thisSession.finalHz = startRegime;
+            saveSession();
+            recordEvent('regime', `initial lock (worker): ${startRegime} Hz`, { bucket: startRegime });
+            syncDomSnapshot(false);
+          } else if (m.type === 'snapshot' || !zeroDomMode) {
+            syncDomSnapshot(false);
+          }
+        };
+        activeWorker.onerror = (err) => {
+          recordEvent('exp', `Worker GL error: ${err && err.message || 'blocked'}`, {});
+          btnRenWorker.disabled = true;
+          setRenderer('webgl2');
+        };
+        rendererMode = 'worker';
+        glRendererStr = 'worker-offscreen';
+        activeWorker.postMessage({ type: 'init', canvas: offscreen, width: W, height: H, cssW, cssH, dpr, strobeMode, spinOn }, [offscreen]);
+      } catch (e) {
+        btnRenWorker.disabled = true;
+        mode = 'webgl2';
+      }
+    }
+
+    if (mode !== 'worker') {
+      canvasEl.width = W;
+      canvasEl.height = H;
+      if (mode === 'webgl2') {
+        const ok = initWebGL2Backend(canvasEl);
+        if (!ok) mode = 'canvas2d';
+      }
+      if (mode === 'canvas2d') {
+        ctx2d = canvasEl.getContext('2d', { alpha: false });
+        buildAtlas(dpr, true);
+        bg2d = null;
+      }
+      rendererMode = mode;
+      lastRafTs = 0; lastPerfTs = 0; warmupLeft = 6; lastHudTextTs = -9999;
+      if (!rafPaused) rafId = requestAnimationFrame(tick);
+    }
+
+    btnRenGl.setAttribute('aria-pressed', String(rendererMode === 'webgl2'));
+    btnRen2d.setAttribute('aria-pressed', String(rendererMode === 'canvas2d'));
+    btnRenWorker.setAttribute('aria-pressed', String(rendererMode === 'worker'));
+    syncDomSnapshot(false);
+    return true;
+  }
+
+  try {
+    const ro = new ResizeObserver(() => {
+      const oldW = W, oldH = H, oldDpr = dpr;
+      measureScopeBox();
+      if (W === oldW && H === oldH && dpr === oldDpr) return;
+      if (rendererMode === 'worker' && activeWorker) {
+        activeWorker.postMessage({ type: 'resize', width: W, height: H, cssW, cssH, dpr });
+      } else {
+        scopeCanvas.width = W;
+        scopeCanvas.height = H;
+        if (dpr !== oldDpr) {
+          if (rendererMode === 'webgl2') uploadAtlasGL(dpr);
+          else buildAtlas(dpr, true);
+        }
+        bg2d = null;
+      }
+    });
+    ro.observe(scopeFrame);
+  } catch {}
+
+  // ---- Controls & Listeners
+  btnRenGl.addEventListener('click', () => {
+    setRenderer('webgl2');
+    recordEvent('exp', 'renderer -> WebGL2', {});
+  });
+  btnRen2d.addEventListener('click', () => {
+    setRenderer('canvas2d');
+    recordEvent('exp', 'renderer -> Canvas 2D', {});
+  });
+  btnRenWorker.addEventListener('click', () => {
+    setRenderer('worker');
+    recordEvent('exp', 'renderer -> Worker GL', {});
+  });
+
+  const STROBE_NAMES = ['Dual', '3-Color', '4-Chase'];
+  btnStrobe.addEventListener('click', () => {
+    strobeMode = (strobeMode + 1) % 3;
+    btnStrobe.textContent = `Strobe: ${STROBE_NAMES[strobeMode]}`;
+    bg2d = null;
+    if (activeWorker) activeWorker.postMessage({ type: 'strobe', strobeMode });
+  });
+
+  btnZeroDom.addEventListener('click', () => {
+    zeroDomMode = !zeroDomMode;
+    btnZeroDom.setAttribute('aria-pressed', String(zeroDomMode));
+    btnZeroDom.textContent = `Zero-DOM: ${zeroDomMode ? 'ON' : 'OFF'}`;
+    stripMeta.textContent = zeroDomMode
+      ? 'Live HUD renders inside canvas · 0 DOM mutations per frame'
+      : 'Zero-DOM OFF · HTML KPI snapshot updates at 1 Hz';
+    syncDomSnapshot(false);
+  });
+
+  function resetSkips() {
+    skipCount = 0; pageSkipCount = 0; compSkipCount = 0;
+    cleanStreakFrames = 0; bestCleanStreakFrames = 0; skipFlashFrames = 0;
+    skipRingHead = 0; skipRingCount = 0;
+    lastHudTextTs = -9999;
+    if (activeWorker) activeWorker.postMessage({ type: 'resetSkips' });
+    syncDomSnapshot(false);
+  }
+  btnResetSkips.addEventListener('click', resetSkips);
+
+  btnPause.addEventListener('click', () => {
+    rafPaused = !rafPaused;
+    btnPause.setAttribute('aria-pressed', String(rafPaused));
+    btnPause.textContent = rafPaused ? 'Resume' : 'Pause';
+    if (activeWorker) {
+      activeWorker.postMessage({ type: 'pause', paused: rafPaused });
+    } else if (!rafPaused) {
+      lastRafTs = 0; lastPerfTs = 0; warmupLeft = 4; resetOls();
+      rafId = requestAnimationFrame(tick);
+    } else if (rafId) {
+      cancelAnimationFrame(rafId); rafId = 0;
+    }
+  });
+
+  btnScopeFs.addEventListener('click', async () => {
+    try {
+      if (document.fullscreenElement || document.webkitFullscreenElement) {
+        await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      } else {
+        await (scopeFrame.requestFullscreen || scopeFrame.webkitRequestFullscreen).call(scopeFrame);
+      }
+    } catch (e) {
+      sandboxStatus.textContent = `Fullscreen unavailable: ${e && e.message}`;
+    }
+  });
 
   btnSpin.addEventListener('click', () => {
     spinOn = !spinOn;
     btnSpin.setAttribute('aria-pressed', String(spinOn));
-    btnSpin.textContent = `Workload: TestUFO 3.3ms CPU Spin (${spinOn ? 'ON' : 'OFF'})`;
+    btnSpin.textContent = `Stress: 3.3ms CPU Spin (${spinOn ? 'ON' : 'OFF'})`;
+    if (activeWorker) activeWorker.postMessage({ type: 'spin', spinOn });
     recordEvent('exp', `toggle CPU spin ${spinOn ? 'ON' : 'OFF'}`, { spinOn });
   });
 
-  btnGl.addEventListener('click', () => {
-    glOn = !glOn;
-    if (glOn) initWebGLProbe();
-    btnGl.setAttribute('aria-pressed', String(glOn));
-    btnGl.textContent = `Workload: WebGL2 Clear (${glOn ? 'ON' : 'OFF'})`;
-    recordEvent('exp', `toggle WebGL2 clear ${glOn ? 'ON' : 'OFF'} (${glRendererStr})`, { glOn, glRendererStr });
+  btnDomChurn.addEventListener('click', () => {
+    stressDomChurnOn = !stressDomChurnOn;
+    btnDomChurn.setAttribute('aria-pressed', String(stressDomChurnOn));
+    btnDomChurn.textContent = `Stress: Old 180ms DOM Churn (${stressDomChurnOn ? 'ON' : 'OFF'})`;
+    recordEvent('exp', `toggle Old 180ms DOM Churn ${stressDomChurnOn ? 'ON' : 'OFF'}`, { stressDomChurnOn });
   });
 
-  // COOP/COEP Service Worker controls (HTTPS GitHub Pages only)
+  // COOP/COEP Service Worker controls
+  const swFile = window.location.pathname.endsWith('webkit-120hz-tab-repro.html') ? './webkit-120hz-coi-sw.js' : './framebeat-coi-sw.js';
+  const swScope = window.location.pathname.endsWith('webkit-120hz-tab-repro.html') ? './webkit-120hz-tab-repro.html' : './framebeat.html';
+  let swAvailable = false;
+
   async function checkCoiSwSupport() {
     if (window.crossOriginIsolated) {
       btnCoiOn.hidden = true;
       btnCoiOff.hidden = false;
-      return;
     }
     if (!window.isSecureContext || !('serviceWorker' in navigator) || inIframe) {
+      const msg = inIframe ? 'COOP/COEP N/A inside iframe' : 'COOP/COEP requires HTTPS';
       btnCoiOn.disabled = true;
-      btnCoiOn.textContent = inIframe ? 'COOP/COEP N/A inside iframe' : 'COOP/COEP requires HTTPS';
+      btnCoiOn.textContent = msg;
+      btnCoiFlip.disabled = true;
+      btnCoiFlip.title = msg;
       return;
     }
     try {
-      const r = await fetch('./webkit-120hz-coi-sw.js', { method: 'HEAD' });
-      if (!r.ok) {
-        btnCoiOn.disabled = true;
-        btnCoiOn.textContent = 'COOP/COEP SW not hosted here';
-      }
+      const r = await fetch(swFile, { method: 'HEAD', cache: 'no-cache' });
+      swAvailable = !!r.ok;
     } catch {
+      swAvailable = false;
+    }
+    if (!swAvailable) {
       btnCoiOn.disabled = true;
       btnCoiOn.textContent = 'COOP/COEP SW not hosted here';
+      btnCoiFlip.disabled = true;
     }
   }
   checkCoiSwSupport();
 
-  btnCoiOn.addEventListener('click', async () => {
+  async function flipCoiTo(targetCoi) {
     try {
-      sandboxStatus.textContent = 'Registering COOP/COEP Service Worker…';
-      const reg = await navigator.serviceWorker.register('./webkit-120hz-coi-sw.js', { scope: './webkit-120hz-tab-repro.html' });
-      await navigator.serviceWorker.ready;
-      if (reg.waiting) reg.waiting.postMessage('skipWaiting');
+      sandboxStatus.textContent = targetCoi ? 'Registering COOP/COEP SW & flipping to ?coi=1…' : 'Flipping to Shared mode (?coi=0)…';
+      if (targetCoi) {
+        const reg = await navigator.serviceWorker.register(swFile, { scope: swScope });
+        await navigator.serviceWorker.ready;
+        if (reg.waiting) reg.waiting.postMessage('skipWaiting');
+      }
       const next = new URL(window.location.href);
-      next.searchParams.set('coi', '1');
+      if (targetCoi) next.searchParams.set('coi', '1');
+      else next.searchParams.set('coi', '0');
       next.searchParams.set('n', Date.now().toString(36));
-      recordEvent('exp', 'registering COI SW & navigating to ?coi=1', {});
+      recordEvent('exp', `COOP flip -> coi=${targetCoi ? 1 : 0}`, {});
       saveSession();
-      window.location.href = next.toString();
+      window.location.replace(next.toString());
     } catch (err) {
-      sandboxStatus.textContent = `COI SW error: ${err && err.message}`;
-      recordEvent('exp', `COI SW failed: ${err && err.message}`, {});
+      sandboxStatus.textContent = `COOP flip error: ${err && err.message}`;
+      recordEvent('exp', `COOP flip failed: ${err && err.message}`, {});
     }
-  });
+  }
 
+  btnCoiFlip.addEventListener('click', () => flipCoiTo(!window.crossOriginIsolated));
+  btnCoiOn.addEventListener('click', () => flipCoiTo(true));
   btnCoiOff.addEventListener('click', async () => {
     try {
       const regs = await navigator.serviceWorker.getRegistrations();
       for (const r of regs) {
-        if (r.scope.includes('webkit-120hz-tab-repro')) await r.unregister();
+        if (r.scope.includes('webkit-120hz-tab-repro') || r.scope.includes('framebeat')) await r.unregister();
       }
     } catch {}
-    const next = new URL(window.location.href);
-    next.searchParams.delete('coi');
-    next.searchParams.set('n', Date.now().toString(36));
-    saveSession();
-    window.location.href = next.toString();
+    flipCoiTo(false);
   });
 
-  // Poison 1: Dynamic CSS @keyframes translate3d (1s)
+  // Poison 1: Dynamic CSS keyframes translate3d (1s)
   let dynStyleEl = null;
   document.getElementById('btn-poison-kf').addEventListener('click', () => {
     if (!dynStyleEl) {
       dynStyleEl = document.createElement('style');
-      dynStyleEl.textContent = '@keyframes wkPoisonSlide { 0% { transform: translate3d(0,0,0); } 100% { transform: translate3d(180px,0,0); } }';
+      dynStyleEl.textContent = '@' + 'keyframes wkPoisonSlide { 0% { transform: translate3d(0,0,0); } 100% { transform: translate3d(180px,0,0); } }';
       document.head.appendChild(dynStyleEl);
     }
     animBox.style.display = 'block';
     animBox.style.animation = 'wkPoisonSlide 1s linear 1';
-    sandboxStatus.textContent = 'Running 1s CSS @keyframes translate3d (triggers setWantsHighFrameRate)…';
-    recordEvent('exp', 'POISON 1: CSS @keyframes translate3d (1s)', {});
+    sandboxStatus.textContent = 'Running 1s CSS keyframe translate3d (triggers setWantsHighFrameRate)…';
+    recordEvent('exp', 'POISON 1: CSS Keyframes translate3d (1s)', {});
     setTimeout(() => {
       animBox.style.animation = 'none';
       animBox.style.display = 'none';
-      sandboxStatus.textContent = 'CSS @keyframes finished — check if Hz dropped to 60 permanently.';
+      sandboxStatus.textContent = 'CSS keyframe finished — check if Hz dropped to 60 permanently.';
     }, 1050);
   });
 
@@ -1252,24 +3313,24 @@
     }, 1050);
   });
 
-  // Test 4: Pause rAF for 2s (pauses CADisplayLink without changing preferredFramesPerSecond)
+  // Test 4: Pause rAF for 2s
   document.getElementById('btn-poison-pause').addEventListener('click', () => {
     if (rafPaused) return;
     rafPaused = true;
-    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+    if (activeWorker) activeWorker.postMessage({ type: 'pause', paused: true });
+    else if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
     sandboxStatus.textContent = 'Paused rAF for 2s (CADisplayLink paused)…';
     recordEvent('exp', 'TEST 4: Pause rAF (2s)', {});
     setTimeout(() => {
       rafPaused = false;
-      lastRafTs = 0;
-      lastPerfTs = 0;
-      resetOls();
+      lastRafTs = 0; lastPerfTs = 0; warmupLeft = 4; resetOls();
       sandboxStatus.textContent = 'Resumed rAF — check if 120 Hz survived CADisplayLink pause.';
-      rafId = requestAnimationFrame(tick);
+      if (activeWorker) activeWorker.postMessage({ type: 'pause', paused: false });
+      else rafId = requestAnimationFrame(tick);
     }, 2000);
   });
 
-  // Test 5: Programmatic scroll to test visualViewport / toolbar resize
+  // Test 5: Scroll down & back
   document.getElementById('btn-poison-scroll').addEventListener('click', () => {
     recordEvent('exp', 'TEST 5: Scroll down 260px & back', {});
     sandboxStatus.textContent = 'Scrolling down 260px, then returning…';
@@ -1280,7 +3341,7 @@
     }, 700);
   });
 
-  // Recovery A / B / C
+  // Recovery A / B / C & Sync
   document.getElementById('btn-rec-reload').addEventListener('click', () => {
     saveSession();
     window.location.reload();
@@ -1304,49 +3365,147 @@
       sandboxStatus.textContent = `Fullscreen unavailable: ${e && e.message}`;
     }
   });
+  document.getElementById('btn-sync-dom').addEventListener('click', () => {
+    if (activeWorker) activeWorker.postMessage({ type: 'snapshot' });
+    syncDomSnapshot(false);
+  });
   document.getElementById('btn-clear-hist').addEventListener('click', () => {
     sessionList = [thisSession];
     saveSession();
   });
 
-  // Copy & Download report
-  const btnCopy = document.getElementById('btn-copy');
-  btnCopy.addEventListener('click', async () => {
-    const txt = buildReport();
-    reportBox.value = txt;
-    try {
-      await navigator.clipboard.writeText(txt);
-      btnCopy.textContent = 'Copied!';
-      setTimeout(() => { btnCopy.textContent = 'Copy Full Report'; }, 1500);
-    } catch {
-      reportBox.focus();
-      reportBox.select();
-      try { document.execCommand('copy'); btnCopy.textContent = 'Copied!'; } catch { btnCopy.textContent = 'Select text below'; }
-      setTimeout(() => { btnCopy.textContent = 'Copy Full Report'; }, 1800);
+  // Lifecycle Listeners
+  document.addEventListener('visibilitychange', () => {
+    visCount++;
+    if (document.visibilityState === 'hidden') {
+      hiddenAt = performance.now();
+      saveSession();
+      recordEvent('vis', 'visibility:hidden', {});
+    } else {
+      const dur = hiddenAt ? Math.round(performance.now() - hiddenAt) : 0;
+      hiddenAt = 0;
+      warmupLeft = 6;
+      resetOls();
+      recordEvent('vis', `visibility:visible (${dur}ms away)`, { hiddenMs: dur });
+      syncDomSnapshot(false);
     }
   });
+  window.addEventListener('pageshow', (e) => recordEvent('sys', `pageshow (persisted=${e.persisted})`, { persisted: e.persisted }));
+  window.addEventListener('pagehide', (e) => { saveSession(); recordEvent('sys', `pagehide (persisted=${e.persisted})`, { persisted: e.persisted }); });
+  document.addEventListener('freeze', () => recordEvent('sys', 'document:freeze', {}));
+  document.addEventListener('resume', () => { warmupLeft = 6; resetOls(); recordEvent('sys', 'document:resume', {}); });
+  window.addEventListener('focus', () => recordEvent('focus', 'window:focus', {}));
+  window.addEventListener('blur', () => recordEvent('focus', 'window:blur', {}));
+
+  let lastResizeLog = 0;
+  window.addEventListener('resize', () => {
+    resizeCount++;
+    const now = performance.now();
+    if (now - lastResizeLog > 200) {
+      lastResizeLog = now;
+      recordEvent('resize', `window:resize ${window.innerWidth}x${window.innerHeight}`, {});
+    }
+  });
+  if (window.visualViewport) {
+    let lastVvW = Math.round(window.visualViewport.width);
+    let lastVvH = Math.round(window.visualViewport.height);
+    let lastVvLog = 0;
+    window.visualViewport.addEventListener('resize', () => {
+      const w = Math.round(window.visualViewport.width);
+      const h = Math.round(window.visualViewport.height);
+      const now = performance.now();
+      if ((w !== lastVvW || h !== lastVvH) && now - lastVvLog > 200) {
+        lastVvW = w; lastVvH = h; lastVvLog = now;
+        resizeCount++;
+        recordEvent('resize', `visualViewport:resize ${w}x${h}`, { w, h });
+      }
+    });
+  }
+
+  // Synchronous execCommand('copy') first (preserves iOS/iPadOS/iframe user gesture), async clipboard fallback
+  function copyTextSyncFirst(text) {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;font-size:16px';
+    area.setAttribute('readonly', '');
+    const focused = document.activeElement;
+    let copied = false;
+    try {
+      document.body.appendChild(area);
+      area.select();
+      area.setSelectionRange(0, text.length);
+      area.removeAttribute('readonly');
+      copied = document.execCommand('copy');
+    } catch {
+      // Fallback below
+    } finally {
+      area.remove();
+      if (focused && focused.focus) focused.focus({ preventScroll: true });
+    }
+    if (copied) return Promise.resolve();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text);
+    }
+    return Promise.reject(new Error('Copy unavailable'));
+  }
+
+  const btnCopy = document.getElementById('btn-copy');
+  btnCopy.addEventListener('click', () => {
+    const txt = buildReport();
+    if (reportDetails.open) reportBox.value = txt;
+    copyTextSyncFirst(txt).then(() => {
+      btnCopy.textContent = 'Copied!';
+      setTimeout(() => { btnCopy.textContent = 'Copy Full Report'; }, 1500);
+    }, () => {
+      reportDetails.open = true;
+      reportBox.value = txt;
+      reportBox.focus();
+      reportBox.select();
+      btnCopy.textContent = 'Select text below';
+      setTimeout(() => { btnCopy.textContent = 'Copy Full Report'; }, 1800);
+    });
+  });
+
+  reportDetails.addEventListener('toggle', () => {
+    if (reportDetails.open) reportBox.value = buildReport();
+  });
   document.getElementById('btn-refresh-report').addEventListener('click', () => {
+    reportDetails.open = true;
     reportBox.value = buildReport();
   });
   document.getElementById('btn-download').addEventListener('click', () => {
     const blob = new Blob([buildReport()], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `webkit-120hz-repro-${Date.now()}.json`;
+    a.download = `framebeat-${Date.now()}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   });
 
-  // Start immediately
+  // ---- Boot immediately with WebGL2 + Zero-DOM ON
   saveSession();
   recordEvent('sys', `load (nav=${navEntry.type}, coi=${window.crossOriginIsolated}, q=${timerQuantumMs}ms)`, { nav: navEntry });
-  rafId = requestAnimationFrame(tick);
+  setRenderer('webgl2');
 
-  // Expose API for automated checks
-  window.__repro120 = {
+  const api = {
     report: () => JSON.parse(buildReport()),
     events: () => events.slice(),
+    setRenderer,
+    setZeroDom: (v) => {
+      zeroDomMode = !!v;
+      btnZeroDom.setAttribute('aria-pressed', String(zeroDomMode));
+      btnZeroDom.textContent = `Zero-DOM: ${zeroDomMode ? 'ON' : 'OFF'}`;
+      syncDomSnapshot(false);
+    },
+    setStressDomChurn: (v) => {
+      stressDomChurnOn = !!v;
+      btnDomChurn.setAttribute('aria-pressed', String(stressDomChurnOn));
+      btnDomChurn.textContent = `Stress: Old 180ms DOM Churn (${stressDomChurnOn ? 'ON' : 'OFF'})`;
+    },
+    resetSkips,
   };
+  window.__repro120 = api;
+  window.__framebeat = api;
 })();
 </script>
 </body>

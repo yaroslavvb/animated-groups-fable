@@ -1,4 +1,8 @@
-// webkit-120hz-coi-sw.js — Scoped Service Worker that injects COOP/COEP headers ONLY when ?coi=1 is requested.
+// webkit-120hz-coi-sw.js — Scoped Service Worker that injects COOP/COEP headers
+// ONLY for webkit-120hz-tab-repro.html navigations when ?coi=1 is requested.
+// Crossing CrossOriginMode::Shared <-> Isolated forces WebKit on iPadOS Chrome (CriOS)
+// to swap BrowsingContextGroup and create a fresh 120 Hz WKDisplayLinkHandler.
+
 self.addEventListener('install', () => {
   self.skipWaiting();
 });
@@ -7,9 +11,15 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim());
 });
 
+self.addEventListener('message', (event) => {
+  if (event.data === 'skipWaiting') self.skipWaiting();
+});
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.cache === 'only-if-cached' && req.mode !== 'same-origin') return;
+  if (req.mode !== 'navigate') return;
+
   let url;
   try {
     url = new URL(req.url);
