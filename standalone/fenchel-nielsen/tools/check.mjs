@@ -381,6 +381,72 @@ try {
   st = await state(page);
   ok(st.cuts.length === 3 && st.pieces.length === 2 && await page.evaluate(() => window.fn.stage.pose.tubes.every((t) => t.a.piece !== t.b.piece)), 'a cut round one end of each: two pairs of pants joined by the cut and by both handles');
   await ctx.close();
+  // ---- his note with a screen of oooo, Sun 29 Nov 2026: "Can you make sure that the URL encoded whatever I'm doing on the
+  // screen. Also I found a suspected bug, I'm modifying the twist on control 7 in screenshot above, and nothing is
+  // happening on the poincare disk"
+  {
+    const A = (await open({ viewport: { width: 1440, height: 1500 } })).page;
+    await A.fill('#custom-in', 'oooo'); await A.waitForTimeout(700);
+    await A.evaluate(() => { const f = window.fn; f.choose({ c: 1, s: 0 }); f.choose({ c: 1, s: 1 }); f.cut(); }); await rest(A);
+    await A.evaluate(() => { const f = window.fn; f.choose({ c: 2, s: 0 }); f.choose({ c: 2, s: 1 }); f.cut(); }); await rest(A);
+    let sA = await state(A);
+    await A.evaluate(([a, b]) => { const f = window.fn; f.choose({ c: a }); f.choose({ c: b }); f.cut(); }, [sA.cuts[4].id, sA.cuts[5].id]); await rest(A);
+    sA = await state(A);
+    const c7 = sA.cuts[6].id;
+    ok(sA.cuts.length === 7 && sA.cuts[6].sides.map((x) => x.length).join() === '4,4', 'oooo with his three cuts: cut 7 parts handles 1 and 2 from handles 3 and 4');
+    // a slider moved as a drag moves it: input after input, and no letting go until told
+    const drag = async (id, which, to, { steps = 10, release = true } = {}) => {
+      const q = `#${which}${id}`, from = Number(await A.inputValue(q));
+      for (let i = 1; i <= steps; i++) { await A.evaluate(([q, v]) => { const el = document.querySelector(q); el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); }, [q, from + ((to - from) * i) / steps]); await A.waitForTimeout(35); }
+      if (release) { await A.evaluate((q) => document.querySelector(q).dispatchEvent(new Event('change', { bubbles: true })), q); await A.waitForTimeout(120); }
+    };
+    const inSight = () => A.evaluate(() => window.fn.scene().cones.filter((c) => c.p[2] < Math.cosh(2.4)).map((c) => [c.f, c.p]));
+    const movedOf = async (before) => { const now = await A.evaluate(() => window.fn.scene().cones.map((c) => [c.f, c.p])); return before.filter(([f, p]) => !now.some(([g, q]) => g === f && p[2] * q[2] - p[0] * q[0] - p[1] * q[1] < 1 + 5e-9)).length; };
+    let seen = await inSight();
+    await drag(c7, 'tw', 0.15);
+    ok(seen.length >= 4 && (await movedOf(seen)) === 0, 'from where the picture stands, the Twist of cut 7 moves nothing in plain sight (what it moves is at the rim): this is what he saw', `(${seen.length} commas in sight)`);
+    ok((await state(A)).hinting === c7 && /cut 7/.test(await A.textContent('#status')) && /rim/.test(await A.textContent('#status')) && await A.evaluate((id) => document.querySelector(`.card[data-cut="${id}"] .show`).classList.contains('flash'), c7), 'the page now says so, and the target on the card of cut 7 flashes');
+    const viewBefore = await A.evaluate(() => window.fn.model().st.view.join());
+    await A.hover(`.card[data-cut="${sA.cuts[4].id}"]`); await A.focus(`#tw${sA.cuts[5].id}`); await A.waitForTimeout(150);
+    ok((await A.evaluate(() => window.fn.model().st.view.join())) === viewBefore, 'pointing at another card, or putting the keys on another slider, moves the pattern not at all');
+    await A.click(`.card[data-cut="${c7}"] .show`); await rest(A);
+    const gap = await A.evaluate((id) => { let best = 9; for (const l of window.fn.scene().lines) if (String(l.c) === String(id)) best = Math.min(best, Math.asinh(Math.abs(l.n[2]))); return best; }, c7);
+    ok(gap < 0.01 && (await state(A)).hinting === null && /middle/.test(await A.textContent('#status')), 'the target brings cut 7 to the middle of the pattern, and the page says so', `(its line passes ${gap.toFixed(4)} from the centre)`);
+    seen = await inSight();
+    await drag(c7, 'tw', -0.2);
+    const n7 = await movedOf(seen);
+    ok(n7 >= 1 && n7 < seen.length && (await state(A)).hinting === null, 'and now its Twist moves what lies across it, in plain sight, while the side the picture stands on keeps still', `(${n7} of ${seen.length} commas in sight move)`);
+    // ---- the address: everything on the screen
+    const box3 = await A.locator('#c3').boundingBox(), box2 = await A.locator('#c2').boundingBox();
+    await A.mouse.move(box3.x + box3.width / 2, box3.y + box3.height / 2); await A.mouse.down(); await A.mouse.move(box3.x + box3.width / 2 + 80, box3.y + box3.height / 2 + 26, { steps: 6 }); await A.mouse.up();
+    await A.mouse.move(box2.x + box2.width / 2, box2.y + box2.height / 2); await A.mouse.down(); await A.mouse.move(box2.x + box2.width / 2 - 60, box2.y + box2.height / 2 + 45, { steps: 6 }); await A.mouse.up();
+    await A.check('#belts');
+    await A.evaluate((id) => { window.fn.choose(null); window.fn.choose({ c: id }); window.fn.choose({ c: 3, s: 1 }); }, c7);
+    await A.waitForTimeout(700);
+    sA = await state(A);
+    const addr = sA.address;
+    ok(/&v=/.test(addr) && /&eye=/.test(addr) && /&g=/.test(addr) && /&s=/.test(addr) && /&cuts=1/.test(addr) && /^[A-Za-z0-9_.=&\/*-]+$/.test(addr), 'the address holds where the pattern stands, where the figure is looked at from, how it stands, what is chosen and that the cuts are drawn', `(${addr.length} characters)`);
+    ok((await A.evaluate(() => decodeURIComponent(location.hash.slice(1)))) === addr, 'and it is what the address bar shows');
+    const shot = (pg) => pg.evaluate(() => { const S = window.fn.stage, pts = []; for (const p of S.pose.pieces) { pts.push(p.c); for (const e of p.ends) pts.push(e.tip || e.rimC); } const c = document.getElementById('c2'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; return { pts, eye: [S.view.az, S.view.el, S.view.zoom], px: Array.from(d.filter((_, i) => i % 4 === 0 && (i / 4) % 7 === 0)), chips: [...document.querySelectorAll('.feat')].map((b) => b.textContent.trim() + (b.dataset.inside ? '.' : '') + b.getAttribute('aria-pressed')).join(' '), cards: [...document.querySelectorAll('.card')].map((el) => el.querySelector('.parts').textContent + [...el.querySelectorAll('output')].map((o) => o.textContent).join('/')).join(' '), belts: document.getElementById('belts').checked, sub: document.getElementById('sub3').textContent }; });
+    const B = (await open({ viewport: { width: 1440, height: 1500 } }, addr)).page;
+    await rest(B); await B.waitForTimeout(300); await A.waitForTimeout(300);
+    const a1 = await shot(A), b1 = await shot(B), sB = await state(B);
+    const far3 = (u, v) => Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]);
+    const off = Math.max(...a1.pts.map((u) => Math.min(...b1.pts.map((v) => far3(u, v)))));
+    let dpx = 0; for (let i = 0; i < a1.px.length; i++) if (Math.abs(a1.px[i] - b1.px[i]) > 40) dpx++;
+    ok(sB.address === addr && sB.sel.length === 2 && a1.chips === b1.chips && a1.cards === b1.cards && b1.belts && a1.sub === b1.sub, 'a page opened on that address shows the same cards, the same chips and the same two chosen', sB.address === addr ? '' : `(${sB.address})`);
+    ok(a1.px.length === b1.px.length && dpx / a1.px.length < 0.004, 'the same pattern, where it stood', `(${((100 * dpx) / a1.px.length).toFixed(3)} % of its pixels differ)`);
+    ok(a1.pts.length === b1.pts.length && off < 4e-3 && a1.eye.every((x, i) => Math.abs(x - b1.eye[i]) < 2e-3), 'and the same figure, standing as it stood and seen from where he looked', `(the tip or rim farthest from its place: ${off.toFixed(5)})`);
+    // without letting go of a slider the address follows, a little behind
+    await drag(1, 'tw', 0.31, { release: false }); await A.waitForTimeout(600);
+    ok(/c=2_0\.31_1_o0\//.test(await A.evaluate(() => decodeURIComponent(location.hash))), 'while a slider is still held, the address already has its value');
+    await B.context().close(); await A.context().close();
+    // an address from before today (commas between the cuts, no view) still opens
+    const O = (await open({ viewport: { width: 1280, height: 800 } }, 'k=o33&p=aAb.01b&c=2_0.3_1_o0,3.6_0.1_2')).page;
+    const sO = await state(O);
+    ok(sO.sig === 'o33' && sO.cuts.length === 2 && Math.abs(sO.cuts[0].tw - 0.3) < 1e-4 && Math.abs(sO.cuts[1].tw - 0.1) < 1e-4, 'an address written before today (commas between the cuts) still opens');
+    await O.context().close();
+  }
   // ---- a phone
   ({ ctx, page } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }));
   ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'a phone: nothing sticks out sideways');

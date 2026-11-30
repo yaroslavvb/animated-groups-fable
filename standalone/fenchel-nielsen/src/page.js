@@ -4,13 +4,13 @@
 // together and comes apart at a cut; the pattern (pattern.js, disc.js) is the surface's own chainmail, which no cut
 // and no slider breaks. A feature is chosen by a tap in either picture; the last two chosen are what Cut carves off.
 
-import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, settle, recentre, encode, decode, featuresOf, sigOf, sigText, COLORS } from './model.js';
+import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, settle, recentre, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, COLORS } from './model.js';
 import { collars, scene, pick } from './pattern.js';
 import { sizesFor, polysFor, framesOf, retie, kaleidoPolys, CORNER_SIZE } from './commas.js';
-import { build, planCut, planJoin, retarget, mix, pose, capOf } from './figure.js';
+import { build, planCut, planJoin, retarget, mix, pose, capOf, layoutToken, layoutFrom } from './figure.js';
 import { createStage3, hex3 } from './gl3.js';
 import { createDisc } from './disc.js';
-import { apply, mul, inv, tx, frameToward, dist, fromDisc } from './hyp.js';
+import { apply, mul, inv, tx, frameToward, dist, fromDisc, toDisc, footOn, pointOn, ORIGIN } from './hyp.js';
 import { keyOf } from './tree.js';
 
 const $ = (id) => document.getElementById(id);
@@ -39,6 +39,9 @@ let pv = null;                // what Cut would do with them
 let collar = null, collarFor = '';
 let dirty2 = true, dirty3 = true, raf = 0, sc = null;
 let active = null;             // the cut whose card is pointed at or being moved
+let glide = null;              // the pattern on its way to a cut (the target on a card): { F, d, at, t0 }
+let probe = null;              // a slider has just moved: does anything in plain sight move with it? { id, before }
+let hinting = null;            // the cut whose slider moves nothing in sight (the page says so, and its target flashes)
 // the print: commas (plain, fast: his ask of 29 Nov) or the chainmail; the commas' angles, sizes and outlines
 const print = { chain: false, theta: [], size: [], polys: [], corner: [] };
 
@@ -106,13 +109,19 @@ let eyeAt = null;             // where the eye was when the loop round the two c
 const stage = createStage3($('c3'), $('labels3'), {
   onTap: (end) => { hush(); choose(end ? promote(endOf(end)) : null); },
   // (which way two opposite ends will part depends on where he looks from: turned far enough, the arc is drawn again)
-  onChange: () => { if (sel.length === 2 && eyeAt) { const e = stage.eye(); if (e[0] * eyeAt[0] + e[1] * eyeAt[1] + e[2] * eyeAt[2] < 0.9945) { dirty3 = true; request(); } } },
+  onChange: () => {
+    if (sel.length === 2 && eyeAt) { const e = stage.eye(); if (e[0] * eyeAt[0] + e[1] * eyeAt[1] + e[2] * eyeAt[2] < 0.9945) { dirty3 = true; request(); } }
+    // (the address holds where he looks from: written a little after he stops turning)
+    const v = stage.view, k = v ? v.az + '|' + v.el + '|' + v.zoom : '';
+    if (k !== eyeSeen) { const first = eyeSeen === null; eyeSeen = k; if (!first) touch(); }
+  },
 });
+let eyeSeen = null;
 $('c3').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch') return; const r = ev.currentTarget.getBoundingClientRect(); ev.currentTarget.style.cursor = stage.pick(ev.clientX - r.left, ev.clientY - r.top) ? 'pointer' : ''; });
 const disc = createDisc($('c2'), {
   onTap: (p, unit) => { const hit = hitAt(p, unit); choose(hit ? promote(hit) : null); },
-  onPan: (from, to) => { movePattern(from, to); },
-  onPanEnd: () => { settle(m); dirty2 = true; request(); },
+  onPan: (from, to) => { glide = null; if (hinting !== null) { hinting = null; say(''); say(); } movePattern(from, to); },
+  onPanEnd: () => { settle(m); dirty2 = true; request(); address(); },
   onReset: () => centre(),
 });
 function hush() { $('hint3').dataset.off = '1'; }
@@ -132,7 +141,50 @@ function movePattern(from, to) {
   pan(m, from, to);
   dirty2 = true; request();
 }
-function centre() { recentre(m); refreshPreview(); dirty2 = true; request(); }
+function centre() { glide = null; recentre(m); refreshPreview(); if (hinting !== null) { hinting = null; say(''); say(); } dirty2 = true; request(); address(); }
+
+/** How a card's cut is called in a sentence. */
+function cutName(id) {
+  const c = cutsOf(m).find((q) => q.id === id), n = cutNo(id);
+  return !c ? 'that cut' : c.o !== undefined ? `the handle's waist ${n}` : c.mir !== undefined ? `the mirror ${n}` : c.crown !== undefined ? `the crown's neck ${n}` : `cut ${n}`;
+}
+/**
+ * Bring a cut to the middle of the pattern (the target on its card). His note, Sun 29 Nov 2026: "I'm modifying the
+ * twist on control 7 ... and nothing is happening on the poincare disk": the twist moved what lies beyond cut 7, and
+ * from where the picture stood that was at the rim. The picture slides, without turning, the shortest way that puts
+ * the cut's nearest line through its centre (it stops a hair short, so that the side it came from is the one the
+ * picture stands on, and stays still while the other moves). Only this control does it: no slider moves the view.
+ */
+function showCut(id) {
+  if (m.kind !== 'H') return;
+  finishMoves(); glide = null;
+  // (its lines in the picture as drawn; if none is there, a wider look)
+  const of = (list) => list.filter((l) => String(l.c) === String(id));
+  let lines = sc ? of(sc.lines) : [];
+  if (!lines.length) lines = of(scene(m, 7).lines);
+  if (!lines.length) { say(`No line of ${cutName(id)} is within reach of the picture here: drag the pattern towards it.`, 'warn'); return; }
+  let best = lines[0];
+  for (const l of lines) if (Math.abs(l.n[2]) < Math.abs(best.n[2])) best = l;
+  const foot = footOn(ORIGIN, best.n), d = dist(ORIGIN, foot) - 0.002;
+  const name = cutName(id), Name = name[0].toUpperCase() + name.slice(1);
+  if (!(d > 1e-3)) { say(`<b>${Name}</b> runs through the middle of the pattern already.`); return; }
+  // (from the foot of the perpendicular towards the centre: every step of the slide is a shift along that one line)
+  glide = { id, F: frameToward(foot, ORIGIN), d, at: 0, t0: 0 };
+  hinting = null;
+  say(`<b>${Name}</b> runs through the middle of the pattern now: its sliders move the side across it.`);
+  if (still) stepGlide(Infinity);
+  request();
+}
+/** One step of the slide towards a cut; true while it goes on. */
+function stepGlide(t) {
+  const g = glide;
+  if (!g) return false;
+  if (!g.t0) g.t0 = t;
+  const u = Number.isFinite(t) ? Math.min(1, (t - g.t0) / 420) : 1, e = u * u * (3 - 2 * u), to = e * g.d;
+  if (to > g.at) { movePattern(toDisc(pointOn(g.F, g.at)), toDisc(pointOn(g.F, to))); g.at = to; }
+  if (u >= 1) { glide = null; settle(m); refreshPreview(); dirty2 = true; address(); return false; }
+  return true;
+}
 
 function draw3() {
   const view = viewOf(), P = pose(now3, view), selected = new Set(sel.map(keyOf));
@@ -170,6 +222,7 @@ function draw2() {
   sc = { ...raw, cones: raw.cones.concat((raw.rows || []).map((r) => { const x = featAt.get(keyOf(r)), T = r.F, C = frames[x.i], q = mul(T, C); return { f: x.i, T, p: [q[2], q[5], q[8]], port: true }; }), (raw.corners || []).map((c) => ({ f: nF + c.k, T: c.T, p: c.p, port: true }))) };
   if (print.corner.length !== corners.length) print.corner = corners.map((p) => kaleidoPolys(p, CORNER_SIZE));
   times.scene = performance.now() - t1; times.cones = sc.cones.length;
+  if (probe) { const pr = probe; probe = null; hint(pr.id, movedInSight(pr.before, sc.cones)); }
   const t2 = performance.now();
   $('sub2').textContent = m.kind === 'H' ? 'Poincaré disc' : 'the plane';
   // a chosen cut shows as the collars of the cone points it carved off
@@ -182,6 +235,32 @@ function draw2() {
   disc.draw({ kind: m.kind, scene: sc, collar: print.chain ? collar : [], commas: { polys, frames: frames.concat(corners.map(() => ID)), size: print.size.concat(corners.map(() => CORNER_SIZE)) }, colors: feats.map((x) => x.color).concat(corners.map((_, k) => (crownOf(k) || { color: '#555' }).color)), sel: { cones, cuts }, mark: active !== null ? new Set(carvedSide(active)) : null, preview: sel.length === 2 ? pv : null, names: feats.map((x) => (x.kind === 'crown' ? null : x.name)).concat(corners.map(() => null)), dark: !!(mq && mq.matches), belts: $('belts').checked });
   times.paint = performance.now() - t2;
 }
+/** What is printed in plain sight: the copies of the features within SIGHT of the picture's centre (a comma there is a fifth of its full size). */
+const SIGHT = 2.4;
+const inSight = (cones) => cones.filter((c) => c.p[2] < Math.cosh(SIGHT)).map((c) => ({ f: c.f, p: c.p }));
+/** Has any of them moved? (Each is looked for among the new ones of the same feature.) */
+function movedInSight(before, cones) {
+  for (const b of before) {
+    let found = false;
+    for (const c of cones) { if (c.f !== b.f) continue; const x = b.p[2] * c.p[2] - b.p[0] * c.p[0] - b.p[1] * c.p[1]; if (x < 1 + 5e-9) { found = true; break; } }
+    if (!found) return true;
+  }
+  return false;
+}
+/**
+ * A slider of the cut `id` has moved. If nothing in plain sight moved with it, the page says where the change is and
+ * the target on that cut's card flashes; once something does move, it takes that back.
+ */
+function hint(id, moved) {
+  // (a cut that runs through the middle already has its far side in sight, whatever is printed there)
+  if (!moved && sc && sc.lines.some((l) => String(l.c) === String(id) && Math.abs(l.n[2]) < 0.3)) moved = true;
+  if (moved) { if (hinting !== null) { hinting = null; say(''); say(); } return; }
+  if (hinting === id) return;
+  hinting = id;
+  say(''); say();                                                         // (the page's own line says it for as long as it holds)
+  const b = document.querySelector(`.card[data-cut="${id}"] .show`);
+  if (b) { b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); }
+}
 function tick(t) {
   raf = 0;
   if (phases.length) {
@@ -189,12 +268,13 @@ function tick(t) {
     if (!phaseAt) phaseAt = t;
     const u = still || ph.seconds <= 0 ? 1 : Math.min(1, (t - phaseAt) / (1000 * ph.seconds)), e = u * u * (3 - 2 * u);
     now3 = mix(ph.from, ph.to, e);
-    if (u >= 1) { phases.shift(); phaseAt = 0; if (!phases.length) { L = retarget(ph.to, viewOf()); now3 = L; } }
+    if (u >= 1) { phases.shift(); phaseAt = 0; if (!phases.length) { L = retarget(ph.to, viewOf()); now3 = L; touch(); } }
     dirty3 = true;
   }
+  const gliding = stepGlide(t);
   if (dirty3) { dirty3 = false; draw3(); }
   if (dirty2) { dirty2 = false; draw2(); }
-  if (phases.length) request();
+  if (phases.length || gliding) request();
 }
 function request() { if (!raf) raf = requestAnimationFrame(tick); }
 /** Drop any move still playing: the figure stands as it will at rest. */
@@ -209,6 +289,7 @@ function choose(item) {
   else { sel.push(item); if (sel.length > 2) sel.shift(); }
   refreshPreview();
   say(); syncCards();
+  address();
   dirty2 = dirty3 = true; request();
 }
 function say(text = null, tone = '') {
@@ -229,7 +310,8 @@ function say(text = null, tone = '') {
     st.dataset.tone = '';
     const n = m.st.orders.length, list = [H ? (H > 1 ? H + ' handles' : 'a handle') : '', n ? n + ' cone point' + (n > 1 ? 's' : '') : '', B ? (B > 1 ? B + ' mirrors' : 'a mirror') : ''].filter(Boolean).join(', ');
     const what = H || B ? `${list[0].toUpperCase() + list.slice(1)}: ${feats.length} features${H ? ', each handle open at its waist' : ''}` : `A sphere with ${n} cone points`;
-    st.innerHTML = total === 0 ? (H || B ? 'Three features make a single pair of pants: there is nothing to cut. The numbers below belong to the features themselves.' : 'Three cone points make a single pair of pants: it is rigid, and there is nothing to cut.')
+    st.innerHTML = hinting !== null ? `What <b>${cutName(hinting)}</b> moves lies at the rim of the pattern from here. The target on its card brings the cut to the middle.`
+      : total === 0 ? (H || B ? 'Three features make a single pair of pants: there is nothing to cut. The numbers below belong to the features themselves.' : 'Three cone points make a single pair of pants: it is rigid, and there is nothing to cut.')
       : made === 0 ? `${what}. It takes <b>${total}</b> cut${total > 1 ? 's' : ''}.`
         : made < total ? `<b>${made}</b> of ${total} cuts made.`
           : `Cut into pairs of pants: the ${cutsOf(m).length > 1 ? cutsOf(m).length + ' lengths and twists' : 'length and twist'} below are its Fenchel–Nielsen coordinates.`;
@@ -243,6 +325,8 @@ function partsHtml(c) {
   return side(a) + '<span class="bar">|</span>' + side(b);
 }
 const fmtTw = (v) => { const s = (Math.abs(v) < 5e-4 ? 0 : v).toFixed(3); return s; };
+/** The target on a card: bring this cut to the middle of the pattern. */
+const TARGET = '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="5.2"/><path d="M10 1.8v3.2M10 15v3.2M1.8 10h3.2M15 10h3.2"/><circle cx="10" cy="10" r="1.3" fill="currentColor" stroke="none"/></svg>';
 function buildCards() {
   const box = $('cards'), cuts = cutsOf(m), R = rangeOf(m);
   box.textContent = '';
@@ -258,18 +342,20 @@ function buildCards() {
     // (a handle's waist: its two ends are the features; it is there for good, so no Join)
     // (a mirror: a length and no twist; it too is there for good)
     const waist = c.o !== undefined, mirror = c.mir !== undefined, crown = c.crown !== undefined, fixed = waist || mirror || crown;
-    card.innerHTML = `<div class="card-head"><button class="card-pick" type="button" aria-pressed="false" title="${waist ? 'The handle\'s waist: choose its two ends' : mirror ? 'Choose this mirror as a feature' : crown ? 'The crown\'s neck: choose the crown as a feature' : 'Choose this cut as a feature'}"><span class="no">${i + 1}</span><span class="parts">${partsHtml(c)}</span>${fixed ? `<span class="kind">${waist ? 'handle' : mirror ? 'mirror' : 'crown'}</span>` : ''}</button>${fixed ? '' : '<button class="btn-quiet join" type="button" title="Join the two pieces again">Join</button>'}</div>
+    card.innerHTML = `<div class="card-head"><button class="card-pick" type="button" aria-pressed="false" title="${waist ? 'The handle\'s waist: choose its two ends' : mirror ? 'Choose this mirror as a feature' : crown ? 'The crown\'s neck: choose the crown as a feature' : 'Choose this cut as a feature'}"><span class="no">${i + 1}</span><span class="parts">${partsHtml(c)}</span>${fixed ? `<span class="kind">${waist ? 'handle' : mirror ? 'mirror' : 'crown'}</span>` : ''}</button>${m.kind === 'H' ? `<button class="btn-icon show" type="button" title="Bring this cut to the middle of the pattern" aria-label="Bring cut ${i + 1} to the middle of the pattern">${TARGET}</button>` : ''}${fixed ? '' : '<button class="btn-quiet join" type="button" title="Join the two pieces again">Join</button>'}</div>
 <div class="row"><label for="len${c.id}">Length</label><input id="len${c.id}" type="range" min="${lo}" max="${hi}" step="0.01" value="${c.len}"><output>${c.len.toFixed(2)}</output></div>` + (mirror ? '' : `
 <div class="row"><label for="tw${c.id}">Twist</label><input id="tw${c.id}" type="range" min="-0.5" max="0.5" step="0.001" value="${c.tw}"><output>${fmtTw(c.tw)}</output></div>`);
     const [len, tw] = card.querySelectorAll('input'), [lenOut, twOut] = card.querySelectorAll('output');
-    len.addEventListener('input', () => { slide(() => setLen(m, c.id, Number(len.value))); lenOut.textContent = Number(len.value).toFixed(2); });
-    if (tw) tw.addEventListener('input', () => { slide(() => setTw(m, c.id, Number(tw.value))); twOut.textContent = fmtTw(Number(tw.value)); });
+    len.addEventListener('input', () => { slide(() => setLen(m, c.id, Number(len.value)), c.id); lenOut.textContent = Number(len.value).toFixed(2); });
+    if (tw) tw.addEventListener('input', () => { slide(() => setTw(m, c.id, Number(tw.value)), c.id); twOut.textContent = fmtTw(Number(tw.value)); });
     for (const el of [len, tw]) if (el) el.addEventListener('change', () => { settle(m); address(); });
     card.querySelector('.card-pick').addEventListener('click', () => { if (waist) { choose(null); choose(promote({ c: c.id, s: 0 })); choose(promote({ c: c.id, s: 1 })); } else choose(promote({ c: c.id })); });
     const point = (on) => { const next = on ? c.id : (active === c.id ? null : active); if (next !== active) { active = next; dirty2 = dirty3 = true; request(); } };
     card.addEventListener('pointerenter', () => point(true)); card.addEventListener('pointerleave', () => point(false));
     card.addEventListener('focusin', () => point(true)); card.addEventListener('focusout', () => point(false));
     if (!fixed) card.querySelector('.join').addEventListener('click', () => joinNow(c.id));
+    const show = card.querySelector('.show');
+    if (show) show.addEventListener('click', () => showCut(c.id));
     box.appendChild(card);
   });
   buildFeats();
@@ -305,17 +391,21 @@ function buildFeats() {
 }
 function syncCards() {
   for (const b of $('feats').querySelectorAll('.feat')) b.setAttribute('aria-pressed', String(sel.some((e) => keyOf(e) === b.dataset.key))); for (const card of $('cards').querySelectorAll('.card')) { const on = sel.some((e) => e.c !== undefined && String(e.c) === card.dataset.cut) && (!card.querySelector('.kind') || sel.filter((e) => String(e.c) === card.dataset.cut).length === 2); card.dataset.on = on ? '1' : '0'; card.querySelector('.card-pick').setAttribute('aria-pressed', String(on)); } }
-function slide(change) {
-  finishMoves();
+function slide(change, id = null) {
+  finishMoves(); glide = null;
+  const was = id !== null && m.kind === 'H' ? encode(m) : '';
   change();
+  // (does anything in plain sight move with it? looked at when the pattern is next drawn)
+  if (was && sc && encode(m) !== was) probe = { id, before: inSight(sc.cones) };
   L = retarget(L, viewOf()); now3 = L;
   if (sel.length === 2) refreshPreview();
   say();
+  touch();
   dirty2 = dirty3 = true; request();
 }
 function cutNow() {
   if (sel.length !== 2) return;
-  finishMoves();
+  finishMoves(); hinting = null;
   const [x, y] = sel, before = { kind: m.kind, st: m.st, geo: m.geo };
   let r;
   try { r = doCut(m, x, y); } catch (e) { say(String(e.message || e).replace(/^carve: /, ''), 'warn'); return; }
@@ -331,7 +421,7 @@ function cutNow() {
   dirty2 = dirty3 = true; request();
 }
 function joinNow(id) {
-  finishMoves();
+  finishMoves(); hinting = null;
   doJoin(m, id);
   const view = viewOf();
   phases = planJoin(L, view, id); phaseAt = 0;
@@ -345,16 +435,72 @@ function joinNow(id) {
 
 // ---------------------------------------------------------------------------------------------------------------
 // which surface
-const fullAddress = () => encode(m) + (print.chain ? '&print=chain' : '') + (print.theta.some((t) => Math.abs(t) > 5e-4) ? '&a=' + print.theta.map((t) => String(Math.round(t * 1e4) / 1e4)).join(',') : '');
-function address() { try { history.replaceState(null, '', '#' + fullAddress()); } catch { /* a sandboxed frame may refuse; the page works without */ } }
-/** What an address says of the print: { chain, theta } */
-function printOf(hash, n) {
-  const q = new URLSearchParams(String(hash || '').replace(/^#/, '')), a = (q.get('a') || '').split(',').map(Number);
-  return { chain: q.get('print') === 'chain', theta: Array.from({ length: n }, (_, f) => (Number.isFinite(a[f]) ? a[f] : 0)) };
+// The address holds what is on the screen (his ask, Sun 29 Nov 2026: "make sure that the URL encoded whatever I'm
+// doing on the screen"): the surface and its cuts with their lengths and twists (encode), the print and how its
+// commas are turned, where the pattern stands in its pane (v), where he looks at the figure from (eye), how the
+// figure stands (g), what is chosen (s), and whether the cuts are drawn. What a fresh page would show anyway is left
+// out, so that a fresh page's address stays short.
+const EYE0 = { az: -0.32, el: 0.2, zoom: 1 };
+const r3 = (x) => String(Math.round(x * 1e3) / 1e3);
+let fresh = { key: '', v: '', g: '' };
+/** What a page opened on the bare address of this shape would show: where its pattern stands, how its figure stands. */
+function freshOf(base, tok) {
+  if (fresh.key !== base) {
+    let v = '';
+    try { const d = decode(base); if (d) v = viewToken(d); } catch { /* then the view is written out */ }
+    fresh = { key: base, v, g: layoutToken(build(viewOf()), tok.of) };
+  }
+  return fresh;
+}
+function fullAddress() {
+  const base = encode(m), tok = endTokens(m), f = freshOf(base, tok), parts = [base];
+  if (print.chain) parts.push('print=chain');
+  if (print.theta.some((t) => Math.abs(t) > 5e-4)) parts.push('a=' + print.theta.map((t) => String(Math.round(t * 1e4) / 1e4)).join('_'));
+  const v = viewToken(m);
+  if (v !== f.v) parts.push('v=' + v);
+  const e = stage.view;
+  if (e && (Math.abs(e.az - EYE0.az) > 5e-4 || Math.abs(e.el - EYE0.el) > 5e-4 || Math.abs(e.zoom - EYE0.zoom) > 5e-4)) parts.push('eye=' + [e.az, e.el, e.zoom].map(r3).join('_'));
+  const g = layoutToken(L, tok.of);
+  if (g && g !== f.g) parts.push('g=' + g);
+  if (sel.length) parts.push('s=' + sel.map(tok.of).join(''));
+  if ($('belts').checked) parts.push('cuts=1');
+  return parts.join('&');
+}
+/** Is the page shown inside another (Spacesheep's viewer)? Then its own address is out of sight. */
+const framed = (() => { try { return window.parent !== window; } catch { return true; } })();
+let addrTimer = 0, addrLast = null;
+/**
+ * Write the address now. While the figure is still moving it waits: how the figure stands is part of it.
+ * In a frame the address goes to the page around it as well: Spacesheep's viewer puts a frame's hash into its own
+ * address bar when sent { type: 'ss-hash', hash } (and hands its own hash to the frame when a link is opened). It
+ * takes letters, digits and _ . = % & / - only, so anything else (the * of a mirror) is sent as %XX.
+ */
+function address() {
+  clearTimeout(addrTimer); addrTimer = 0;
+  if (phases.length || glide) { addrTimer = setTimeout(address, 300); return; }
+  let a;
+  try { a = fullAddress(); } catch { return; }
+  if (a === addrLast) return;
+  addrLast = a;
+  try { history.replaceState(null, '', '#' + a); } catch { /* a sandboxed frame may refuse; the page works without */ }
+  if (framed) { try { window.parent.postMessage({ type: 'ss-hash', hash: '#' + a.replace(/[^A-Za-z0-9_.=&/-]/g, (ch) => '%' + ch.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')) }, '*'); } catch { /* no page around this one that listens */ } }
+}
+/** ... or soon: while something is dragged, three times a second at most (browsers refuse more) */
+function touch() { if (!addrTimer) addrTimer = setTimeout(address, 350); }
+/** What an address says beyond the shape: the print, the eye, the figure, what is chosen. */
+function lookOf(hash, model) {
+  const q = new URLSearchParams(String(hash || '').replace(/^#/, '')), n = featuresOf(model).length;
+  const a = (q.get('a') || '').split(/[,_]/).map(Number), eye = (q.get('eye') || '').split('_').map(Number);
+  const lim = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+  return {
+    chain: q.get('print') === 'chain', theta: Array.from({ length: n }, (_, f) => (Number.isFinite(a[f]) ? a[f] : 0)),
+    eye: eye.length === 3 && eye.every(Number.isFinite) ? { az: eye[0], el: lim(eye[1], -1.45, 1.45), zoom: lim(eye[2], 0.45, 3.5) } : { ...EYE0 },
+    g: q.get('g') || '', s: q.get('s') || '', cuts: q.get('cuts') === '1',
+  };
 }
 function load(model, { keepField = false, look = null } = {}) {
   m = model;
-  sel = []; pv = null; phases = []; phaseAt = 0; collarFor = ''; active = null;
+  sel = []; pv = null; phases = []; phaseAt = 0; collarFor = ''; active = null; glide = null; probe = null; hinting = null;
   feats = featuresOf(m); featAt = new Map(feats.map((x) => [x.key, x])); print.corner = [];
   // the commas: as large as the cone points of the surface's default shape leave room for, and then never resized
   const n = feats.length;
@@ -365,7 +511,9 @@ function load(model, { keepField = false, look = null } = {}) {
   // (the chainmail is made of the cone points' cells: a surface with none has only the commas)
   if (!m.st.orders.length) print.chain = false;
   $('chain').checked = print.chain; $('chain').disabled = !m.st.orders.length;
-  L = build(viewOf()); now3 = L;
+  // (from an address: the figure as it stood, where he looked at it from, and the cuts drawn or not)
+  L = (look && look.g && layoutFrom(viewOf(), look.g, endTokens(m).end)) || build(viewOf()); now3 = L;
+  if (look) { stage.view = { ...look.eye }; $('belts').checked = look.cuts; }
   draw3.first = true;
   const sig = sigText(m);
   let chip = false;
@@ -374,7 +522,10 @@ function load(model, { keepField = false, look = null } = {}) {
   if (!keepField) field.value = chip ? '' : sig;
   field.dataset.on = chip ? '0' : '1';
   $('custom-pop').hidden = true;
-  buildCards(); $('status').innerHTML = ''; say();
+  buildCards(); $('status').innerHTML = '';
+  // (and what was chosen)
+  if (look && look.s) { const tok = endTokens(m); sel = [...look.s].map((ch) => tok.end(ch)).filter(Boolean).slice(-2); refreshPreview(); }
+  say(); syncCards();
   address();
   dirty2 = dirty3 = true; request();
 }
@@ -388,9 +539,16 @@ $('cut').addEventListener('click', cutNow);
 $('startover').addEventListener('click', () => load(makeModel(sigOf(m))));
 $('reset3').addEventListener('click', () => { stage.resetView(); });
 $('reset2').addEventListener('click', centre);
-$('belts').addEventListener('change', () => { dirty2 = true; request(); });
+$('belts').addEventListener('change', () => { address(); dirty2 = true; request(); });
 $('chain').addEventListener('change', (ev) => { print.chain = ev.target.checked; address(); dirty2 = true; request(); });
-window.addEventListener('hashchange', () => { if (location.hash.slice(1) !== fullAddress()) { const d = decode(location.hash); if (d) load(d, { look: printOf(location.hash, featuresOf(d).length) }); } });
+// (an address typed or pasted into the bar, or handed down by the page around this one)
+window.addEventListener('hashchange', () => {
+  let h = location.hash.slice(1);
+  try { h = decodeURIComponent(h); } catch { /* as it is */ }
+  if (h === fullAddress()) return;
+  const d = decode(location.hash);
+  if (d) load(d, { look: lookOf(location.hash, d) });
+});
 window.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') choose(null); else if ((ev.key === 'c' || ev.key === 'C') && !ev.metaKey && !ev.ctrlKey && document.activeElement !== $('custom-in')) { if (!$('cut').disabled) cutNow(); } });
 if (typeof ResizeObserver === 'function') new ResizeObserver(() => { dirty2 = true; request(); }).observe($('c2'));
 function theme() {
@@ -400,8 +558,8 @@ function theme() {
 }
 if (mq) { if (mq.addEventListener) mq.addEventListener('change', theme); else if (mq.addListener) mq.addListener(theme); }
 
-{ const d = decode(location.hash); if (d) load(d, { look: printOf(location.hash, featuresOf(d).length) }); else load(makeModel([3, 3, 3, 3])); }
+{ const d = decode(location.hash); if (d) load(d, { look: lookOf(location.hash, d) }); else load(makeModel([3, 3, 3, 3])); }
 theme();
 if (!stage.ok) $('hint3').textContent = 'This browser has no WebGL2: the surface cannot be drawn here.';
 // for the checks (tools/check.mjs): the page's state in plain words
-window.fn = { state: () => ({ sig: sigText(m), kind: m.kind, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0, address: fullAddress(), print: print.chain ? 'chain' : 'commas', theta: print.theta.slice(), canCut: !$('cut').disabled }), choose: (k) => choose(k), cut: cutNow, join: joinNow, stage, disc, scene: () => sc, model: () => m, collar: () => collar, times };
+window.fn = { state: () => ({ sig: sigText(m), kind: m.kind, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide, address: fullAddress(), hinting, print: print.chain ? 'chain' : 'commas', theta: print.theta.slice(), canCut: !$('cut').disabled }), choose: (k) => choose(k), cut: cutNow, join: joinNow, show: showCut, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, times };

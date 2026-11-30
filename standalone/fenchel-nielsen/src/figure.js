@@ -234,6 +234,84 @@ export function mix(A, B, t) {
   return L;
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// a figure at rest, written down (his ask, Sun 29 Nov 2026: "make sure that the URL encoded whatever I'm doing on
+// the screen"): a figure opened from an address stands as it stood, not built anew. At rest a layout is its tree, the
+// order of every piece's ends, each end's home and front, and each cut's base; settle() makes the rest.
+const B36 = 46656;                                                        // three digits in base 36
+const b36 = (q) => (((Math.round(q) % B36) + B36) % B36).toString(36).padStart(3, '0');
+/** A unit vector in six characters: its angle from z (both poles exact) and its angle round z. */
+const packDir = (v) => Math.min(B36 - 1, Math.max(0, Math.round((Math.acos(clamp(v[2], -1, 1)) / Math.PI) * (B36 - 1)))).toString(36).padStart(3, '0') + b36(((Math.atan2(v[1], v[0]) + Math.PI) / TAU) * B36);
+function unpackDir(t) {
+  const a = parseInt(t.slice(0, 3), 36), b = parseInt(t.slice(3, 6), 36);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) throw new Error('figure: not a direction');
+  const th = (a / (B36 - 1)) * Math.PI, ph = (b / B36) * TAU - Math.PI;
+  return [Math.sin(th) * Math.cos(ph), Math.sin(th) * Math.sin(ph), Math.cos(th)];
+}
+/** A front in three characters: the angle of f about h, counted from a direction that h alone gives (h as it is read back). */
+function packFront(hText, f) { const h = unpackDir(hText), e1 = perp(h), e2 = V.cross(h, e1); return b36((Math.atan2(V.dot(f, e2), V.dot(f, e1)) / TAU) * B36); }
+function unpackFront(hText, t) { const h = unpackDir(hText), e1 = perp(h), e2 = V.cross(h, e1), q = parseInt(t, 36); if (!Number.isFinite(q)) throw new Error('figure: not a front'); const a = (q / B36) * TAU; return V.norm(V.add(V.scale(e1, Math.cos(a)), V.scale(e2, Math.sin(a)))); }
+/** An end's place in nine characters (home, then front), and back. */
+const packEnd = (e) => { const h = packDir(e.h); return h + packFront(h, e.hf); };
+const PLACE = 9;
+/**
+ * A layout at rest, as text: its pieces from the root outward, each "ends-neck-places" (the ends by the names
+ * `name` gives them, in their order; which of them is the neck to the parent piece, x for the root; nine
+ * characters an end: home, then front), parted by dots; then _ and each cut's name with its base.
+ */
+export function layoutToken(L, name) {
+  if (!L || !L.pieces[L.root]) return '';
+  const order = [];
+  const go = (id) => { order.push(id); for (const e of L.pieces[id].ends) { const c = e.c === undefined ? null : L.cuts[e.c]; if (c && c.a === id && L.pieces[c.b]) go(c.b); } };
+  go(L.root);
+  const pieces = order.map((id) => { const p = L.pieces[id], up = p.ends.findIndex((e) => isUp(p, e)); return p.ends.map(name).join('') + '-' + (up < 0 ? 'x' : String(up)) + '-' + p.ends.map(packEnd).join(''); });
+  const cuts = Object.values(L.cuts).map((c) => [name(c.waist ? { c: c.id, s: 0 } : { c: c.id }), c]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).map(([ch, c]) => ch + b36(((c.base || 0) / TAU) * B36)).join('');
+  return pieces.join('.') + '_' + cuts;
+}
+/** The layout a layoutToken describes, for this view; null if it is not one of this view's (then build() it). */
+export function layoutFrom(view, token, endOf) {
+  try {
+    const [body, bases = ''] = String(token || '').split('_'), groups = body.split('.'), cm = cutMap(view);
+    if (!body || groups.length !== view.pieces.length) return null;
+    const L = { root: 0, next: 0, pieces: {}, cuts: {} }, used = new Set();
+    for (const g of groups) {
+      const [names, up, data] = g.split('-');
+      if (!names || data === undefined || data.length !== PLACE * names.length) return null;
+      const ends = [...names].map((ch, i) => {
+        const e = endOf(ch);
+        if (!e) throw new Error('figure: no such end');
+        const at = data.slice(PLACE * i, PLACE * i + 6);
+        return { key: keyOf(e), ...e, h: unpackDir(at), hf: unpackFront(at, data.slice(PLACE * i + 6, PLACE * i + PLACE)) };
+      });
+      // one of the model's pieces, each once
+      const keys = ends.map((e) => e.key).sort().join(), mi = view.pieces.findIndex((q, i) => !used.has(i) && q.ends.map(keyOf).sort().join() === keys);
+      if (mi < 0) return null;
+      used.add(mi);
+      const id = L.next++, neck = up === 'x' ? null : ends[Number(up)];
+      if (up !== 'x' && (!neck || neck.c === undefined || neck.s !== undefined)) return null;
+      if ((up === 'x') !== (id === 0)) return null;
+      L.pieces[id] = { id, parent: neck ? neck.c : null, ends, R: bodyR(ends.length) };
+    }
+    for (const p of Object.values(L.pieces)) for (const e of p.ends) {
+      if (e.c === undefined) continue;
+      const mc = cm[e.c];
+      if (!mc) return null;
+      const fresh = { id: e.c, a: -1, b: -1, roll: 0, base: 0, rho: rhoOf(mc.len), sep: 1, lens: null };
+      if (e.s !== undefined) { L.cuts[e.c] = L.cuts[e.c] || { ...fresh, waist: true }; continue; }
+      if (mc.mir !== undefined) { L.cuts[e.c] = { ...fresh, mirror: true }; continue; }
+      if (mc.crown !== undefined) { L.cuts[e.c] = { ...fresh, crown: mc.corners.slice() }; continue; }
+      const c = L.cuts[e.c] = L.cuts[e.c] || fresh;
+      if (p.parent === e.c) c.b = p.id; else c.a = p.id;
+    }
+    // every other cut has a piece on either side, and every piece hangs from the root
+    for (const c of Object.values(L.cuts)) if (!c.waist && !c.mirror && !c.crown && (c.a < 0 || c.b < 0 || L.pieces[c.b].parent !== c.id)) return null;
+    for (let i = 0; i + 4 <= bases.length; i += 4) { const e = endOf(bases[i]), q = parseInt(bases.slice(i + 1, i + 4), 36); if (e && e.c !== undefined && L.cuts[e.c] && Number.isFinite(q)) L.cuts[e.c].base = (q / B36) * TAU; }
+    settle(L, view);
+    if (Object.keys(frames(L)).length !== groups.length) return null;
+    return L;
+  } catch { return null; }
+}
+
 /** Every piece's own frame in space, by id. */
 function frames(L) {
   const out = {};

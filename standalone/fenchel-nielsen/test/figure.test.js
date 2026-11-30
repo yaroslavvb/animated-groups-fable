@@ -237,3 +237,58 @@ test('a neck that widens pushes what stands too near out of its way, and it come
   setLen(m, r.id, len);
   assert.ok(Math.abs(at(retarget(wide, viewOf(m))) - 62) < 1e-6, 'and it is back where it stood');
 });
+
+// his ask, Sun 29 Nov 2026: "make sure that the URL encoded whatever I'm doing on the screen"
+test('a figure at rest is written down and stands again as it stood: every tip and every rim in its place', async () => {
+  const { layoutToken, layoutFrom } = await import('../src/figure.js');
+  const { endTokens, featuresOf, parseSignature, encode, decode } = await import('../src/model.js');
+  const R = rng(77);
+  let turned = 0;
+  for (const text of ['33333', '222222', 'o33', 'oooo', '333*', '333*4', 'o*22', '2222']) {
+    const m = makeModel(parseSignature(text));
+    let L = build(viewOf(m));
+    const fresh = layoutToken(L, endTokens(m).of);
+    // cut what can be cut, with the eye somewhere, and slide in between: the figure is no longer the one built anew
+    for (let n = 0; n < 4; n++) {
+      const open = piecesOf(m).find((p) => p.ends.length >= 4);
+      if (!open) break;
+      const i = Math.floor(R() * open.ends.length), j = (i + 1 + Math.floor(R() * (open.ends.length - 1))) % open.ends.length;
+      let r;
+      try { r = doCut(m, open.ends[i], open.ends[j]); } catch { continue; }
+      const k = (e) => (e.f !== undefined ? 'f' + e.f : 'c' + e.c + (e.s === 0 ? '-' : e.s === 1 ? '+' : ''));
+      const ph = planCut(L, viewOf(m), { x: k(open.ends[i]), y: k(open.ends[j]), id: r.id, toward: V.norm([R() - 0.5, R() - 0.5, R() - 0.5]) });
+      L = retarget(ph[ph.length - 1].to, viewOf(m));
+      const c = cutsOf(m)[Math.floor(R() * cutsOf(m).length)];
+      if (c.mir === undefined) { setTw(m, c.id, R() - 0.5); L = retarget(L, viewOf(m)); }
+    }
+    const tok = endTokens(m), text1 = layoutToken(L, tok.of);
+    assert.match(text1, /^[A-Za-z0-9_.-]+$/, text);
+    if (text1 !== fresh) turned++;
+    // read back on the model the address gives (its cuts are numbered anew, by their letters)
+    const back = decode(encode(m)), tb = endTokens(back), L2 = layoutFrom(viewOf(back), text1, tb.end);
+    assert.ok(L2, text + ': the figure is read back');
+    assert.equal(layoutToken(L2, tb.of), text1, text + ': and written the same again');
+    const A = pose(L, viewOf(m)), B = pose(L2, viewOf(back));
+    assert.equal(A.pieces.length, B.pieces.length);
+    assert.ok(Math.abs(A.radius - B.radius) < 2e-3 && far(A.centre, B.centre) < 2e-3, text);
+    // (pieces are matched by what they carry; a tip or a rim by its feature's name in the address)
+    const sigOf = (p, t) => p.ends.map((e) => t.of(e.f !== undefined ? { f: e.f } : e.s !== undefined ? { c: e.c, s: e.s } : { c: e.c })).sort().join('');
+    for (const pa of A.pieces) {
+      const pb = B.pieces.find((q) => sigOf(q, tb) === sigOf(pa, tok));
+      assert.ok(pb, text);
+      assert.ok(far(pa.c, pb.c) < 2e-3, `${text}: a piece stands ${far(pa.c, pb.c)} from where it stood`);
+      pa.ends.forEach((ea) => {
+        const name = tok.of(ea.f !== undefined ? { f: ea.f } : ea.s !== undefined ? { c: ea.c, s: ea.s } : { c: ea.c });
+        const eb = pb.ends.find((q) => tb.of(q.f !== undefined ? { f: q.f } : q.s !== undefined ? { c: q.c, s: q.s } : { c: q.c }) === name);
+        assert.ok(eb && eb.kind === ea.kind, text);
+        const pa3 = ea.kind === 'spike' ? ea.tip : ea.rimC, pb3 = eb.kind === 'spike' ? eb.tip : eb.rimC;
+        if (pa3 && pb3) assert.ok(far(pa3, pb3) < 3e-3, `${text} ${name}: ${far(pa3, pb3)} from its place`);
+      });
+    }
+    // what is not this surface's is refused (the page then builds the figure anew)
+    assert.equal(layoutFrom(viewOf(makeModel([2, 3, 4, 5, 6])), text1, endTokens(makeModel([2, 3, 4, 5, 6])).end), null);
+    assert.equal(layoutFrom(viewOf(back), text1.slice(0, 9), tb.end), null);
+    assert.equal(layoutFrom(viewOf(back), '', tb.end), null);
+  }
+  assert.ok(turned >= 5, 'the figures tried had been cut and turned');
+});

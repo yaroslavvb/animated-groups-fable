@@ -91,3 +91,27 @@ end of a piece with four ends or more. When nothing is left to cut every chip is
 `o*` from the start. A tap on a gray chip still works: it chooses the cut that carved the feature off while another
 piece can be cut, and otherwise only points the feature out (the head then says "nothing is left to cut", no longer
 "tap another"). The pictures are as they were: nothing is grayed on the surface or in the pattern.
+
+
+## Sun 29 Nov 2026, about 16:00, in the session, with a picture of his screen
+
+*"Can you make sure that the URL encoded whatever I'm doing on the screen. Also I found a suspected bug, I'm modifying
+the twist on control 7 in screenshot above, and nothing is happening on the poincare disk"*
+
+His screen: `oooo`, three cuts made (5: handle 1, 6: handle 2, 7: handles 1 and 2 from 3 and 4), cut 7 chosen, twists
+moved on six cards.
+
+**The twist of cut 7: not a miscount.** Reproduced from his numbers (scratch `t7.mjs`): the Twist of 7 moves 83 of the
+163 commas the picture lists, and the nearest of them stands 3.76 from the centre, at 95 % of the disc's radius. A
+Twist moves what lies across the cut from the pair of pants the picture stands on (the handle-1 pants there), and the
+pair of pants between cuts 5, 6 and 7 carries no print. **Built:** when a slider moves nothing within 2.4 of the
+centre the status line says where the change is, and the target on that cut's card flashes; the target (a control of
+its own on every card) slides the pattern until the cut runs through the middle. Not done on purpose: the view does
+not follow the slider (his rule, 27 Nov: no change when he goes from one slider to another).
+
+**The address: built.** Added to it: `v` (the pattern's place), `eye` (az, el, zoom of the figure), `g` (the figure
+at rest: every end's home and front, nine characters each), `s` (what is chosen), `cuts=1`. Written on every change
+(slider input, the end of a pan, a turn, a tap, a tick). In Spacesheep's viewer it is posted to the page around it,
+which shows it in the address bar and hands it back to the frame when the link is opened. Lists are parted by `/`
+now (the viewer takes no comma); an address with commas is still read.
+

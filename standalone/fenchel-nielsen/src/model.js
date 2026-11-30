@@ -7,7 +7,7 @@
 //   piecesOf(m)      what they part the surface into: [{ ends: [{ f } | { c }] }]
 //   canCut / preview / doCut / doJoin, setLen / setTw / rangeOf, pan, encode / decode
 
-import { mul, inv, tx, apply, frameToward, dist, fromDisc, ORIGIN } from './hyp.js';
+import { mul, inv, tx, rot, apply, frameToward, dist, fromDisc, posOf, toOrigin, tidy, ORIGIN } from './hyp.js';
 import { defaultState, geometry, pieces, partOf, partKeys, setLength, setTwist, moveView, reroot, isHyperbolic, checkState, centreView, conePoint, LEN_MIN, LEN_MAX } from './tree.js';
 import { canCut, findArc, cut, join, CUT_LEN_MAX } from './carve.js';
 import { isFlat, defaultFlat, piecesFlat, canCutFlat, findArcFlat, cutFlat, joinFlat, setLengthFlat, setTwistFlat, move, conePointFlat, FLAT_LEN_MIN, FLAT_LEN_MAX } from './flat.js';
@@ -145,7 +145,28 @@ export function recentre(m) {
 export const coneAt = (m, f) => (m.kind === 'E' ? conePointFlat(m.st, f) : conePoint(m.geo, f));
 
 // ---- the address: enough to come back to the same shape and the same cuts
+// (written with letters, digits and _ . = & / - only, and * for a mirror: Spacesheep's viewer takes no other
+// characters into its own address bar, so a list is parted by / and no longer by a comma; both are read)
 const num = (v) => String(Math.round(v * 1e5) / 1e5);
+const fine = (v) => String(Math.round(v * 1e7) / 1e7);
+/**
+ * The address's own names for the ends: a cone point is its digit, a cut a letter in the order of the cuts'
+ * numbers, the o+ end of a handle's waist that letter as a capital. { of(end) -> char, end(char) -> end | null }
+ */
+export function endTokens(m) {
+  if (m.kind === 'E') return { of: (e) => (e.f !== undefined ? String(e.f) : 'a'), end: (ch) => (/^[0-3]$/.test(ch) ? { f: Number(ch) } : ch === 'a' && m.st.vis ? { c: 1 } : null) };
+  const ids = Object.keys(m.st.cuts).map(Number).sort((a, b) => a - b), letter = new Map(ids.map((id, i) => [id, String.fromCharCode(97 + i)]));
+  return {
+    of: (e) => (e.f !== undefined ? String(e.f) : e.s === 1 ? letter.get(Number(e.c)).toUpperCase() : letter.get(Number(e.c))),
+    end: (ch) => {
+      if (/^[0-9]$/.test(ch)) return Number(ch) < m.st.orders.length ? { f: Number(ch) } : null;
+      const id = ids[ch.toLowerCase().charCodeAt(0) - 97], c = id === undefined ? null : m.st.cuts[id];
+      if (!c || !c.vis) return null;
+      if (c.o !== undefined) return { c: id, s: ch === ch.toLowerCase() ? 0 : 1 };
+      return ch === ch.toLowerCase() ? { c: id } : null;
+    },
+  };
+}
 export function encode(m) {
   const k = sigText(m);
   if (m.kind === 'E') return `k=${k}&e=${m.st.pair.join('')}.${m.st.other.join('')}_${num(m.st.len)}_${num(m.st.tw)}_${m.st.vis | 0}`;
@@ -154,8 +175,35 @@ export function encode(m) {
   // (a crown: the corner k is the letter k back from z; the twin of its neck is the neck's letter as a capital)
   const p = m.st.pants.map((pp) => pp.map((e) => (e.f !== undefined ? String(e.f) : e.k !== undefined ? String.fromCharCode(122 - e.k) : e.s === 1 || e.twin ? letter.get(e.c).toUpperCase() : letter.get(e.c))).join('')).join('.');
   const mark = (q) => (q.o !== undefined ? '_o' + q.o : q.mir !== undefined ? '_m' + q.mir : q.crown !== undefined ? '_c' + q.crown : q.arc !== undefined ? '_a' + q.arc : '');
-  const c = ids.map((id) => `${num(m.st.cuts[id].len)}_${num(m.st.cuts[id].tw)}_${m.st.cuts[id].vis | 0}` + mark(m.st.cuts[id])).join(',');
+  const c = ids.map((id) => `${num(m.st.cuts[id].len)}_${num(m.st.cuts[id].tw)}_${m.st.cuts[id].vis | 0}` + mark(m.st.cuts[id])).join('/');
   return `k=${k}&p=${p}&c=${c}`;
+}
+/**
+ * Where the pattern stands in its pane, as the address writes it: the pair of pants the picture stands on, and how
+ * that pair of pants lies (the direction and the distance of its own origin from the picture's centre, and its turn).
+ * For 2222: the plane's shift and turn.
+ */
+export function viewToken(m) {
+  const V = m.st.view;
+  if (m.kind === 'E') return `${fine(V[2])}_${fine(V[5])}_${fine(Math.atan2(V[3], V[0]))}` + (V[0] * V[4] - V[1] * V[3] < 0 ? '_f' : '');
+  const p = posOf(V), d = Math.acosh(Math.max(1, p[2])), phi = d > 1e-9 ? Math.atan2(p[1], p[0]) : 0;
+  const R = mul(inv(mul(rot(phi), tx(d))), V);
+  return `${m.st.root}_${fine(phi)}_${fine(d)}_${fine(Math.atan2(R[3], R[0]))}`;
+}
+/** Stand the pattern as a viewToken says. False (and nothing changed) if the token does not fit this surface. */
+export function applyView(m, token) {
+  const t = String(token || '').split('_'), n = t.map(Number);
+  if (m.kind === 'E') {
+    if (t.length < 3 || !n.slice(0, 3).every(Number.isFinite)) return false;
+    const c = Math.cos(n[2]), s = Math.sin(n[2]), f = t[3] === 'f' ? -1 : 1;
+    m.st.view = [c, -s * f, n[0], s, c * f, n[1], 0, 0, 1];
+    return true;
+  }
+  if (t.length !== 4 || !n.every(Number.isFinite) || !Number.isInteger(n[0]) || n[0] < 0 || n[0] >= m.st.pants.length || !(n[2] >= 0 && n[2] < 40)) return false;
+  m.st.root = n[0];
+  m.st.view = tidy(mul(mul(rot(n[1]), tx(n[2])), rot(n[3])));
+  refresh(m);
+  return true;
 }
 /** A model from an address, or null if it does not describe one. */
 export function decode(text) {
@@ -165,19 +213,20 @@ export function decode(text) {
     const m = makeModel(sig);
     if (m.kind === 'E') {
       const e = q.get('e');
-      if (!e) return m;
+      if (!e) { if (q.get('v')) applyView(m, q.get('v')); return m; }
       const [who, len, tw, vis] = e.split('_'), [pair, other] = who.split('.').map((s) => [...s].map(Number));
       if ([...pair, ...other].sort().join('') !== '0123') return m;
       Object.assign(m.st, { pair, other, len: Math.max(FLAT_LEN_MIN, Math.min(FLAT_LEN_MAX, Number(len))), tw: Math.max(-0.5, Math.min(0.5, Number(tw))), vis: Number(vis) | 0, born: Number(vis) | 0 });
       if (!Number.isFinite(m.st.len + m.st.tw)) return makeModel(sig);
       recentre(m);
+      if (q.get('v')) applyView(m, q.get('v'));
       return m;
     }
     const p = q.get('p'), c = q.get('c');
     if (!p) return m;
     const st = { orders: sig.orders, H: sig.handles, B: (sig.mirrors || []).length, corners: [], crowns: [], pants: [], cuts: {}, root: 0, view: [1, 0, 0, 0, 1, 0, 0, 0, 1], nextCut: 1, born: 0 };
     (sig.mirrors || []).forEach((cs, k) => { if (cs.length) { st.crowns[k] = { neck: 0, corners: cs.map((_, j) => st.corners.length + j) }; st.corners.push(...cs); } });
-    const cs = c ? c.split(',') : [];
+    const cs = c ? c.split(/[,/]/) : [];
     cs.forEach((t, i) => {
       const [len, tw, vis, o] = t.split('_');
       st.cuts[i + 1] = { len: Math.max(LEN_MIN, Math.min(CUT_LEN_MAX + 1, Number(len))), tw: Math.max(-0.5, Math.min(0.5, Number(tw))), vis: Number(vis) | 0 };
@@ -198,7 +247,9 @@ export function decode(text) {
     for (const pp of p.split('.')) st.pants.push([...pp].map(endOf));
     if (st.pants.some((pp) => pp.length !== 3) || Object.values(st.cuts).some((x) => !Number.isFinite(x.len + x.tw)) || checkState(st)) return m;
     centreView(st); reroot(st);
-    return { kind: 'H', st, geo: geometry(st) };
+    const mm = { kind: 'H', st, geo: geometry(st) };
+    if (q.get('v')) applyView(mm, q.get('v'));
+    return mm;
   } catch { return null; }
 }
 export { ORIGIN, apply };

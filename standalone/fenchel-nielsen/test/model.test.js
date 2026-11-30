@@ -104,3 +104,42 @@ test('2222: the flat pillow is cut round any pair without moving, and the addres
   assert.equal(scene(m, 4).lines.length > 2, true);
   void r; void modelOf; void inv; void fromDisc; void mdot;
 });
+
+// his ask, Sun 29 Nov 2026: "make sure that the URL encoded whatever I'm doing on the screen"
+test('the address keeps where the pattern stands: a picture slid about comes back where it was', async () => {
+  const { viewToken, applyView, endTokens, featuresOf } = await import('../src/model.js');
+  const spots = (m) => scene(m, 3.2).cones.concat(scene(m, 3.2).rows || []).map((c) => [c.f !== undefined ? 'f' + c.f : 'c' + c.c + (c.s ? '+' : '-'), c.p]);
+  for (const text of ['3333', '23456', 'o33', 'oo', '333*', '33*23']) {
+    const m = makeModel(parseSignature(text));
+    if (featuresOf(m).length > 3) { const F = featuresOf(m); try { doCut(m, F[0].end, F[1].end); } catch { /* the shape is as it is */ } }
+    pan(m, [0, 0], [0.31, -0.22]); pan(m, [0.1, 0.2], [-0.4, 0.15]); settle(m);
+    const address = encode(m) + '&v=' + viewToken(m);
+    assert.match(address, /^[A-Za-z0-9_.=&/*-]+$/, 'an address is made of letters, digits and _ . = & / - (and * for a mirror) only: ' + address);
+    const back = decode(address);
+    assert.equal(back.st.root, m.st.root, text);
+    const A = spots(m), B = spots(back);
+    assert.equal(A.length, B.length, text);
+    for (const [k, p] of A) assert.ok(B.some(([kb, q]) => kb === k && dist(p, q) < 2e-5), `${text}: ${k} is where it was`);
+    // without v the picture is the fresh one, which is another one
+    assert.ok(spots(decode(encode(m))).some(([k, p], i) => !A.some(([ka, q]) => ka === k && dist(p, q) < 1e-3)), text + ': the view is not in the bare address');
+    // a token that is not this surface's changes nothing
+    const keep = back.st.view.slice();
+    assert.equal(applyView(back, '99_0_0_0'), false);
+    assert.equal(applyView(back, 'x'), false);
+    assert.deepEqual(back.st.view, keep);
+    // the names of the ends: every feature and every cut made has one, and it reads back
+    const tok = endTokens(m);
+    for (const x of featuresOf(m)) assert.deepEqual(tok.end(tok.of(x.end)), x.end, text + ' ' + x.key);
+    for (const c of cutsOf(m)) if (c.o === undefined) assert.deepEqual(tok.end(tok.of({ c: c.id })), { c: c.id });
+  }
+  // an address written before (commas between the cuts) is still read
+  const m = makeModel(parseSignature('o33')), F = featuresOf(m);
+  doCut(m, F[0].end, F[1].end); setTw(m, cutsOf(m)[0].id, 0.21);
+  assert.equal(encode(decode(encode(m).replace(/\//g, ','))), encode(m));
+  assert.equal(encode(decode(encode(m).replace(/\*/g, '%2A'))), encode(m));
+  // 2222, flat: the plane's shift
+  const e = makeModel([2, 2, 2, 2]);
+  pan(e, [0, 0], [0.37, -0.12]);
+  const be = decode(encode(e) + '&v=' + viewToken(e));
+  for (let i = 0; i < 9; i++) assert.ok(Math.abs(be.st.view[i] - e.st.view[i]) < 1e-6);
+});
