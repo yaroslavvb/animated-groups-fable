@@ -187,7 +187,7 @@ node --test          # 51 tests, about 12 s (8 on handles, 8 on mirrors and crow
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>]   # 116 checks in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>]   # 117 checks in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)

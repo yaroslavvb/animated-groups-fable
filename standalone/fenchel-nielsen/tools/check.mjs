@@ -66,6 +66,7 @@ try {
   let { ctx, page } = await open({ viewport: { width: 1440, height: 900 } });
   let st = await state(page);
   ok(st.sig === '3333' && st.kind === 'H' && st.cuts.length === 0 && st.pieces.length === 1, 'opens on 3333, one piece, no cut');
+  ok(/^k=3333&p=[0-9a-z.]+&c=[0-9._]+$/.test(st.address), 'a fresh page has a short address: the surface and its cuts, nothing a fresh page shows anyway', `(${st.address})`);
   ok(st.print === 'commas' && !(await page.isChecked('#chain')), 'the plain print (commas) is the one it opens with');
   ok(await page.evaluate(() => window.fn.stage.ok), 'the surface has WebGL2');
   ok((await inked(page, 'c2')) > 12, 'the pattern is painted');

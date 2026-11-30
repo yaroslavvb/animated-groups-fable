@@ -452,12 +452,18 @@ function freshOf(base, tok) {
   }
   return fresh;
 }
+/** Do two view tokens say the same place? (The bare address rounds the lengths, so a fresh page's view is its own only to five places.) */
+function sameView(a, b) {
+  const x = a.split('_'), y = b.split('_');
+  if (x.length !== y.length || (m.kind === 'H' && x[0] !== y[0])) return false;
+  return x.every((t, i) => t === y[i] || Math.abs(Number(t) - Number(y[i])) < 5e-5);
+}
 function fullAddress() {
   const base = encode(m), tok = endTokens(m), f = freshOf(base, tok), parts = [base];
   if (print.chain) parts.push('print=chain');
   if (print.theta.some((t) => Math.abs(t) > 5e-4)) parts.push('a=' + print.theta.map((t) => String(Math.round(t * 1e4) / 1e4)).join('_'));
   const v = viewToken(m);
-  if (v !== f.v) parts.push('v=' + v);
+  if (!sameView(v, f.v)) parts.push('v=' + v);
   const e = stage.view;
   if (e && (Math.abs(e.az - EYE0.az) > 5e-4 || Math.abs(e.el - EYE0.el) > 5e-4 || Math.abs(e.zoom - EYE0.zoom) > 5e-4)) parts.push('eye=' + [e.az, e.el, e.zoom].map(r3).join('_'));
   const g = layoutToken(L, tok.of);
