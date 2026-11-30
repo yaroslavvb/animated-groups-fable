@@ -431,7 +431,11 @@ two upper cone points the collars re-form round them all the time. With `fix` it
     57 ms drawn whole and stroked), 2223 58 ms (68 ms free). On the plane (2222) a curve is stroked as before.
   - *Not right yet:* where a pair of 2s lies on the loop (2223) and the Length is at the far end of its slider
     (6), a held curve that passes close to one of the pair is drawn with a kink there, up to 0.8 along the loop:
-    the sphere's mesh is too coarse at the fold's end to be followed back.
+    the sphere's mesh is too coarse at the fold's end to be followed back. And magnified 16 times, a wide ribbon
+    shows a faint rung where two of its parts meet: the browser's fill leaves a hairline of less than full cover at
+    the end of a strip that lies inside another. Laying the three opaque layers twice takes it away and costs 40 to
+    60 % of the time from frame to frame (3333: 32 to 44 ms; 2223: 58 to 95 ms), so it was not kept; one outline
+    for all the parts of a curve that a tile shows in a row would be the way.
 - **What it shows.** A collar is a ring round its cone point only while the cone point is inside it. Turned on, an
   upper cone point walks to the edge of its own ring and through it into its neighbour's: a held ring then has two
   cone points inside, or none, or another one, and in the pattern it is an endless line, or a small loop that
