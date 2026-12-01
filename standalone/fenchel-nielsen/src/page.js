@@ -40,6 +40,7 @@ let sel = [];                 // the features chosen: the last two count
 let pv = null;                // what Cut would do with them
 let collar = null, collarFor = '';
 let dirty2 = true, dirty3 = true, raf = 0, sc = null;
+let twisting = null, twistOff = 0;   // the cut whose Twist is being moved just now (a handle's tube then shows its line)
 let active = null;             // the cut whose card is pointed at or being moved
 let glide = null;              // the pattern on its way to a cut (the target on a card): { F, d, at, t0 }
 let probe = null;              // a slider has just moved: does anything in plain sight move with it? { id, before }
@@ -372,7 +373,7 @@ function draw3() {
       loop = { piece: p.id, a, b, n: [n[0] / nl, n[1] / nl, n[2] / nl], total: Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))), cap: cap.still ? [cap.u[0], cap.u[1], cap.u[2], cap.alpha] : null };
     }
   }
-  stage.setPose(P, { color: (f) => RGB[f], name: (f) => feats[f].name, port: (key) => { const x = featAt.get(key); return x ? { name: x.name, color: RGB[x.i % RGB.length] } : null; }, selected, loop, cutNo, cutSide: (c) => (now3.cuts[c] ? now3.cuts[c].a : -1) });
+  stage.setPose(P, { color: (f) => RGB[f], name: (f) => feats[f].name, port: (key) => { const x = featAt.get(key); return x ? { name: x.name, color: RGB[x.i % RGB.length] } : null; }, twisting, selected, loop, cutNo, cutSide: (c) => (now3.cuts[c] ? now3.cuts[c].a : -1) });
   stage.frame(P.centre, P.radius, draw3.first);
   draw3.first = false;
 }
@@ -564,7 +565,9 @@ function buildCards() {
     const [len, tw] = card.querySelectorAll('input'), [lenOut, twOut] = card.querySelectorAll('output');
     // (the number shown is the length the surface has: where the engine holds a length back, the knob stops with it)
     len.addEventListener('input', () => { slide(() => setLen(m, c.id, Number(len.value)), c.id); const now = (cutsOf(m).find((q) => q.id === c.id) || c).len; if (Math.abs(now - Number(len.value)) > 0.006) len.value = String(now); lenOut.textContent = now.toFixed(2); });
-    if (tw) tw.addEventListener('input', () => { slide(() => setTw(m, c.id, Number(tw.value)), c.id); twOut.textContent = fmtTw(Number(tw.value)); });
+    if (tw) tw.addEventListener('input', () => { clearTimeout(twistOff); twisting = c.id; slide(() => setTw(m, c.id, Number(tw.value)), c.id); twOut.textContent = fmtTw(Number(tw.value)); });
+    // (let go: the line stays a moment, then goes)
+    if (tw) tw.addEventListener('change', () => { clearTimeout(twistOff); twistOff = setTimeout(() => { twisting = null; dirty3 = true; request(); }, 900); });
     for (const el of [len, tw]) if (el) el.addEventListener('change', () => { settleAll(); paneBuild(false); address(); });
     if (tw) wheelTwist(tw);
     card.querySelector('.card-pick').addEventListener('click', () => { if (waist) { choose(null); choose(promote({ c: c.id, s: 0 })); choose(promote({ c: c.id, s: 1 })); } else choose(promote({ c: c.id })); });

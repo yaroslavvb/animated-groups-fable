@@ -252,3 +252,12 @@ The canvas begins under the chips and is 51 px taller (the row Cut had to itself
 behind the button. On a wide window the figure was not cut off at the size it opens with: the room is for turning it
 and drawing it larger. On a narrow one it was: what keeps the figure in view counted balls and spikes, not a crown's
 cup. **Fixed** (`pose()` in `figure.js`): all the figure is made of is framed, about the middle of all of it.
+
+## Tue 1 Dec 2026, from the page's board
+
+*"the twist on the handle should be a slight diagonal line, similar to how the twist of o is done
+(https://spacesheep.dev/@yaroslavvb/the-twist-of-o), it should only appear when I'm adjusting the twist"*
+
+**Built:** the broad bands along a handle's tube (30 Nov) are gone. While that handle's Twist is being moved, one thin
+line runs along the tube from end to end, going round it by the twist: straight at Twist 0, a little aslant
+otherwise. It goes 0.9 s after the slider is let go.

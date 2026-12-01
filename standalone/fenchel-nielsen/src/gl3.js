@@ -252,24 +252,27 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     };
     const mid = total / 2, selA = half(0, mid - GAPH, t.a.key, t.a.piece), selB = half(total, mid + GAPH, t.b.key, t.b.piece);
     const ra = at(mid - GAPH), rb = at(mid + GAPH), ang = -2 * Math.PI * t.tw, ca = Math.cos(ang), sa = Math.sin(ang);
-    // The handle's Twist, in plain sight (his ask, Mon 30 Nov 2026: "make the twist of the handle more prominent in
-    // the three-dimensional visualization. Right now, it's hardly visible"): a stripe along each half of the tube, in
-    // the colour of the end it sets out from. At Twist 0 the two meet across the waist as one line; a Twist turns the
-    // o+ half's stripe round the tube by that part of a turn. (The two beads on the rims said the same, too small.)
-    const stripe = (from, to, phi0, col) => {
-      // (a band that lies on the tube: five points across it, each on the tube's own round, a little proud of it)
-      const K = 22, M = 5, DW = 0.36, r2 = rho * 1.02;
-      room((K + 1) * M, K * (M - 1) * 6);
-      const base = pn;
-      for (let k = 0; k <= K; k++) {
-        const f = at(from + ((to - from) * k) / K);
-        for (let j = 0; j < M; j++) { const ph = phi0 + DW * ((2 * j) / (M - 1) - 1), cs = Math.cos(ph), sn = Math.sin(ph), u = [f.nv[0] * cs + f.bv[0] * sn, f.nv[1] * cs + f.bv[1] * sn, f.nv[2] * cs + f.bv[2] * sn]; put([f.c[0] + u[0] * r2, f.c[1] + u[1] * r2, f.c[2] + u[2] * r2], u, [col[0], col[1], col[2], 1], 1, 3); }
-      }
-      for (let k = 0; k < K; k++) for (let j = 0; j < M - 1; j++) { const a = base + k * M + j, b2 = a + 1, c = a + M, d = c + 1; pidx[pi++] = a; pidx[pi++] = b2; pidx[pi++] = c; pidx[pi++] = b2; pidx[pi++] = d; pidx[pi++] = c; }
-    };
+    // The handle's Twist: one thin line along the tube, from end to end, that goes round the tube by the twist on its
+    // way, so it lies a little aslant, as the cut does on the torus of The twist of o; straight at Twist 0. It is there
+    // only while that Twist is being moved (his note from the page's board, Tue 1 Dec 2026: "the twist on the handle
+    // should be a slight diagonal line, similar to how the twist of o is done ..., it should only appear when I'm
+    // adjusting the twist"). Before that, since 30 Nov, each half of the tube carried a broad band in its end's
+    // colour at all times.
     const pa = deco.port ? deco.port(t.a.key) : null, pb = deco.port ? deco.port(t.b.key) : null, colA = pa ? pa.color : th.ink, colB = pb ? pb.color : th.ink;
-    stripe(Math.min(0.06, mid * 0.2), mid - GAPH, 0, colA);
-    stripe(total - Math.min(0.06, mid * 0.2), mid + GAPH, ang, colB);
+    if (deco.twisting !== undefined && deco.twisting !== null && String(deco.twisting) === String(t.c)) {
+      const s0 = Math.min(0.06, mid * 0.2), s1 = total - s0, col = th.hi, M = 3, DW = 0.055, r2 = rho * 1.025;
+      const run = (from, to) => {
+        const K = 20;
+        room((K + 1) * M, K * (M - 1) * 6);
+        const base = pn;
+        for (let k = 0; k <= K; k++) {
+          const sAt = from + ((to - from) * k) / K, f = at(sAt), phi0 = (ang * (sAt - s0)) / (s1 - s0);
+          for (let j = 0; j < M; j++) { const ph = phi0 + DW * ((2 * j) / (M - 1) - 1), cs = Math.cos(ph), sn = Math.sin(ph), u = [f.nv[0] * cs + f.bv[0] * sn, f.nv[1] * cs + f.bv[1] * sn, f.nv[2] * cs + f.bv[2] * sn]; put([f.c[0] + u[0] * r2, f.c[1] + u[1] * r2, f.c[2] + u[2] * r2], u, [col[0], col[1], col[2], 1], 1, 3); }
+        }
+        for (let k = 0; k < K; k++) for (let j = 0; j < M - 1; j++) { const a2 = base + k * M + j, b2 = a2 + 1, c = a2 + M, d = c + 1; pidx[pi++] = a2; pidx[pi++] = b2; pidx[pi++] = c; pidx[pi++] = b2; pidx[pi++] = d; pidx[pi++] = c; }
+      };
+      run(s0, mid - GAPH); run(mid + GAPH, s1);
+    }
     beads.push({ c: [ra.c[0] + ra.nv[0] * rho, ra.c[1] + ra.nv[1] * rho, ra.c[2] + ra.nv[2] * rho], r: 0.052, col: selA ? th.hi : colA });
     beads.push({ c: [rb.c[0] + (rb.nv[0] * ca + rb.bv[0] * sa) * rho, rb.c[1] + (rb.nv[1] * ca + rb.bv[1] * sa) * rho, rb.c[2] + (rb.nv[2] * ca + rb.bv[2] * sa) * rho], r: 0.052, col: selB ? th.hi : colB });
     t.mid = at(mid).c;
