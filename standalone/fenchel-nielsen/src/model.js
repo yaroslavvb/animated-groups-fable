@@ -10,7 +10,7 @@
 import { mul, inv, det, tx, rot, apply, frameToward, dist, fromDisc, posOf, toOrigin, tidy, ORIGIN } from './hyp.js';
 import { defaultState, geometry, pieces, partOf, partKeys, setLength, setTwist, moveView, reroot, isHyperbolic, checkState, centreView, conePoint, LEN_MIN, LEN_MAX, LEN_FLOOR, LEN_CEIL } from './tree.js';
 import { canCut, findArc, cut, join, CUT_LEN_MAX } from './carve.js';
-import { isFlat, defaultFlat, piecesFlat, canCutFlat, findArcFlat, cutFlat, joinFlat, setLengthFlat, setTwistFlat, move, conePointFlat, FLAT_LEN_MIN, FLAT_LEN_MAX } from './flat.js';
+import { isFlat, defaultFlat, piecesFlat, canCutFlat, findArcFlat, cutFlat, joinFlat, setLengthFlat, setTwistFlat, move, conePointFlat, modelOf, FLAT_LEN_MIN, FLAT_LEN_MAX } from './flat.js';
 
 export const LETTERS = 'PQRSTUVW';
 export const MAX_CONES = 8;
@@ -139,9 +139,15 @@ export function pan(m, from, to) {
 }
 /** After a pan: stand the tree on the tile under the centre again (numbers stay small). */
 export function settle(m) { if (m.kind === 'H') { reroot(m.st, m.geo); refresh(m); } }
+/**
+ * Centre: the pattern as a page opened on this shape's bare address shows it, its middle in the middle AND turned as
+ * it is there (his note from the page's board, Tue 1 Dec 2026: "the centre button should also centre the
+ * orientation"). Until then it put the middle of the cone points of the pair of pants the page happened to stand on
+ * in the middle, turned as that pair of pants lay: after a few drags that was any way round, or a mirror image.
+ */
 export function recentre(m) {
-  if (m.kind === 'E') { const c = [0, 1, 2, 3].map((f) => conePointFlat(m.st, f)); m.st.view = mul(move(-(c[0][0] + c[1][0] + c[2][0] + c[3][0]) / 4, -(c[0][1] + c[1][1] + c[2][1] + c[3][1]) / 4), m.st.view); return; }
-  const keep = m.st.view; void keep;
+  if (m.kind === 'E') { const p = modelOf(m.st).pts; m.st.view = move(-(p[0][0] + p[1][0] + p[2][0] + p[3][0]) / 4, -(p[0][1] + p[1][1] + p[2][1] + p[3][1]) / 4); return; }
+  m.st.root = 0;
   centreView(m.st); reroot(m.st); refresh(m);
 }
 export const coneAt = (m, f) => (m.kind === 'E' ? conePointFlat(m.st, f) : conePoint(m.geo, f));

@@ -261,3 +261,11 @@ cup. **Fixed** (`pose()` in `figure.js`): all the figure is made of is framed, a
 **Built:** the broad bands along a handle's tube (30 Nov) are gone. While that handle's Twist is being moved, one thin
 line runs along the tube from end to end, going round it by the twist: straight at Twist 0, a little aslant
 otherwise. It goes 0.9 s after the slider is let go.
+
+## Tue 1 Dec 2026, from the page's board
+
+*"the centre button should also centre the orientation"*
+
+**Built** (`recentre` in `src/model.js`): Centre shows the pattern as a page opened on the shape's bare address
+does, turned as it is there. It used to centre on the pair of pants the page happened to stand on, turned as that
+pair lay.
