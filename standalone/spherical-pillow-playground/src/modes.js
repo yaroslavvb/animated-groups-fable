@@ -59,7 +59,7 @@ function tangentBasis(n) {
 }
 
 /** Sample a circle of angular radius `rad` (radians) centered at unit vector `center` on S^2. */
-export function sphereCircle(center, rad, nPts = 72) {
+export function sphereCircle(center, rad, nPts = 96) {
   const n = unit3(center);
   const [e1, e2] = tangentBasis(n);
   const cr = Math.cos(rad), sr = Math.sin(rad);
@@ -501,7 +501,7 @@ function buildSphereSpec(mode, params, Sm) {
     strokes.forEach((st, i) => {
       if (st.kind === 'circle' && st.center) {
         specs.push({
-          pts: sphereCircle(st.center, clamp(st.radiusDeg || 32, 4, 88) * DEG, 72),
+          pts: sphereCircle(st.center, clamp(st.radiusDeg || 32, 4, 88) * DEG, 96),
           closed: true,
           color: (st.color | 0) & 3,
           label: `Circle ${i + 1}`,

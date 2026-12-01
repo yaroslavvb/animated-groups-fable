@@ -17,6 +17,67 @@ const unit3 = (v) => {
   return [v[0] / l, v[1] / l, v[2] / l];
 };
 
+/**
+ * Build a uniform, outward-CCW geodesic icosphere of unit radius (subdivisions=4 -> 2,562 verts, 5,120 equilateral tris,
+ * ~4.2° max edge, ~0.0007 chord sagitta). Used for 3D rendering instead of the conformal math mesh so the sphere
+ * always shades with silky-smooth normals and a razor-round silhouette on every orbifold (including stretched 2222).
+ */
+function buildGeodesicSphere(subdivisions = 4, radius = SPHERE_RADIUS) {
+  const phi = (1 + Math.sqrt(5)) * 0.5;
+  let verts = [
+    [-1, phi, 0], [1, phi, 0], [-1, -phi, 0], [1, -phi, 0],
+    [0, -1, phi], [0, 1, phi], [0, -1, -phi], [0, 1, -phi],
+    [phi, 0, -1], [phi, 0, 1], [-phi, 0, -1], [-phi, 0, 1],
+  ].map(unit3);
+  let tris = [
+    [0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11],
+    [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+    [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9],
+    [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1],
+  ];
+  for (let s = 0; s < subdivisions; s++) {
+    const midCache = new Map();
+    const mid = (a, b) => {
+      const k = a < b ? `${a},${b}` : `${b},${a}`;
+      let idx = midCache.get(k);
+      if (idx !== undefined) return idx;
+      const va = verts[a], vb = verts[b];
+      idx = verts.length;
+      verts.push(unit3([va[0] + vb[0], va[1] + vb[1], va[2] + vb[2]]));
+      midCache.set(k, idx);
+      return idx;
+    };
+    const next = new Array(tris.length * 4);
+    let w = 0;
+    for (let i = 0; i < tris.length; i++) {
+      const [a, b, c] = tris[i];
+      const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a);
+      next[w++] = [a, ab, ca];
+      next[w++] = [b, bc, ab];
+      next[w++] = [c, ca, bc];
+      next[w++] = [ab, bc, ca];
+    }
+    tris = next;
+  }
+  const nV = verts.length, nT = tris.length;
+  const positions = new Float32Array(3 * nV);
+  for (let i = 0; i < nV; i++) {
+    positions[3 * i] = verts[i][0] * radius;
+    positions[3 * i + 1] = verts[i][1] * radius;
+    positions[3 * i + 2] = verts[i][2] * radius;
+  }
+  const triangles = new Uint32Array(3 * nT);
+  for (let i = 0; i < nT; i++) {
+    triangles[3 * i] = tris[i][0];
+    triangles[3 * i + 1] = tris[i][1];
+    triangles[3 * i + 2] = tris[i][2];
+  }
+  const pillow = new Uint8Array(nT);
+  return { nV, nT, positions, triangles, pillow, key: `ico:${subdivisions}:${nV}:${nT}` };
+}
+
+const SMOOTH_SPHERE = buildGeodesicSphere(4, SPHERE_RADIUS);
+
 /** Quaternion [x, y, z, w] -> 3x3 rotation matrix (world -> camera space, matching render3d.js qToMat3). */
 function qToMat3(q) {
   const [x, y, z, w] = q;
@@ -143,6 +204,7 @@ export function createSphereSurface(canvas, opts = {}) {
     labelLayer: opts.labelLayer || null,
     view: opts.view || { az: 55, el: 16, zoom: 1 },
     opacity: 1,
+    puff: 0,
     wheel: 'turn',
     symbol: symbolHtml,
   });
@@ -175,8 +237,8 @@ export function createSphereSurface(canvas, opts = {}) {
    */
   function show(state, Sm, pattern, { cutKey = '01|23', widthMul = 1, showMarks = true, showEquator = true, selectedIdx = -1 } = {}) {
     if (!pane.ok || !Sm) return;
-    const mesh = Sm.mesh();
-    const topoKey = `${mesh.key}|${showMarks ? 1 : 0}`;
+    const scale = (Sm.radius || SPHERE_RADIUS) / SPHERE_RADIUS;
+    const topoKey = `${SMOOTH_SPHERE.key}|${showMarks ? 1 : 0}`;
     if (topoKey !== meshKey) { meshKey = topoKey; meshVersion++; studded = null; }
     cornersVersion++;
 
@@ -242,10 +304,10 @@ export function createSphereSurface(canvas, opts = {}) {
       });
     }
 
-    const nV = mesh.positions.length / 3, nT = mesh.triangles.length / 3;
-    let positions, triangles, pillow, corners, totalV;
+    const nV = SMOOTH_SPHERE.nV, nT = SMOOTH_SPHERE.nT;
+    let positions, triangles, pillow, totalV;
     if (showMarks) {
-      // 3D raised bevelled symbol studs (circle, square, lozenge, triangle) lying on the smooth sphere
+      // 3D raised bevelled symbol studs (circle, square, lozenge, triangle) lying on the smooth geodesic sphere
       const studs = [0, 1, 2, 3].map((f) => {
         const c = Sm.cones.find((x) => x.feature === f);
         return studOf(f, [c.p[0] / Sm.radius, c.p[1] / Sm.radius, c.p[2] / Sm.radius], Sm.radius);
@@ -255,8 +317,7 @@ export function createSphereSurface(canvas, opts = {}) {
         for (const s of studs) more += s.tints.length;
         const tris = new Uint32Array(3 * (nT + more));
         const tints = new Uint8Array(nT + more);
-        const crn = new Float64Array(9 * (nT + more));
-        tris.set(mesh.triangles);
+        tris.set(SMOOTH_SPHERE.triangles);
         let t0 = nT;
         for (const s of studs) {
           for (let i = 0; i < s.triangles.length; i++) tris[3 * t0 + i] = verts + s.triangles[i];
@@ -264,16 +325,16 @@ export function createSphereSurface(canvas, opts = {}) {
           verts += s.positions.length / 3;
           t0 += s.tints.length;
         }
-        studded = { key: topoKey, nT, triangles: tris, tints, corners: crn, nV: verts };
+        const pos = new Float32Array(3 * verts);
+        if (Math.abs(scale - 1) < 1e-6) pos.set(SMOOTH_SPHERE.positions);
+        else for (let i = 0; i < SMOOTH_SPHERE.positions.length; i++) pos[i] = SMOOTH_SPHERE.positions[i] * scale;
+        studded = { key: topoKey, nT, triangles: tris, tints, positions: pos, nV: verts };
       }
-      studded.corners.set(mesh.corners);
-      positions = new Float32Array(3 * studded.nV);
-      positions.set(mesh.positions);
+      positions = studded.positions;
       let o = 3 * nV;
       for (const s of studs) { positions.set(s.positions, o); o += s.positions.length; }
       triangles = studded.triangles;
       pillow = studded.tints;
-      corners = studded.corners;
       totalV = studded.nV;
       studs.forEach((s, f) => {
         curves.push(
@@ -282,10 +343,13 @@ export function createSphereSurface(canvas, opts = {}) {
         );
       });
     } else {
-      positions = Float32Array.from(mesh.positions);
-      triangles = mesh.triangles;
-      pillow = new Uint8Array(nT);
-      corners = mesh.corners;
+      if (Math.abs(scale - 1) < 1e-6) positions = SMOOTH_SPHERE.positions;
+      else {
+        positions = new Float32Array(SMOOTH_SPHERE.positions.length);
+        for (let i = 0; i < positions.length; i++) positions[i] = SMOOTH_SPHERE.positions[i] * scale;
+      }
+      triangles = SMOOTH_SPHERE.triangles;
+      pillow = SMOOTH_SPHERE.pillow;
       totalV = nV;
     }
 
@@ -312,11 +376,11 @@ export function createSphereSurface(canvas, opts = {}) {
       positions,
       triangles,
       pillow,
-      corners,
       curves,
       marks,
       chain: true,
       smooth: true,
+      opaque: true,
       frame: { center: FRAME.center.slice(), radius: FRAME.radius },
     }, { uv: null, render: true });
   }
