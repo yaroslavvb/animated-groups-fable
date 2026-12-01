@@ -279,6 +279,7 @@ const watchdog = setTimeout(async () => {
   process.exit(1);
 }, budgetMs);
 
+let viewerHanded = 0;
 async function runViewport(vp) {
   const where = vp.name;
   const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: SCALE, isMobile: vp.phone, hasTouch: vp.phone });
@@ -288,7 +289,20 @@ async function runViewport(vp) {
     pg.on('pageerror', (e) => errors.push('page error: ' + String(e && e.message ? e.message : e)));
     pg.on('console', (m) => { if (m.type() === 'error' && !/favicon/i.test(m.text())) errors.push('console: ' + m.text()); });
   };
-  /** Open an address and find the document that holds the page (the page itself, or a frame of a viewer). */
+  /**
+   * Open an address and find the document that holds the page (the page itself, or a frame of a viewer).
+   *
+   * INSIDE A VIEWER THE ADDRESS'S FRAGMENT MAY NOT COME DOWN, and that is not the page's doing. spacesheep's viewer
+   * navigates its frame to the fragment once, when its own script runs; where the frame's first address is just
+   * then being committed (it comes from a cache in a few ms) that navigation is dropped, and the page stands at its
+   * opening state with no fragment while the viewer's bar still has it (1 Dec 2026: from 2 of 11 to 4 of 8
+   * openings in browsers of their own, 9 of 10 in one browser whose cache was warm;
+   * `node dev/centre/probe-handdown.mjs`, `probe-warm.mjs`). The check then hands the fragment down itself, as the
+   * viewer does (the frame is navigated to its own address with the fragment: the page gets a hashchange), and the
+   * run says how often (`handed`): it is the viewer that is counted there, not the page. (Opening again was tried
+   * first: with half the openings lost, four in a row are not rare.)
+   */
+  let handed = 0;
   async function open(address, context = ctx) {
     const pg = await context.newPage();
     watch(pg);
@@ -311,6 +325,16 @@ async function runViewport(vp) {
       await pg.waitForTimeout(200);
     }
     await pg.waitForTimeout(700);
+    if (F !== pg.mainFrame() && /#./.test(address)) {
+      let down = false;
+      for (let i = 0; i < 12 && !down; i++) { down = await F.evaluate(() => window.location.hash.length > 1).catch(() => false); if (!down) await pg.waitForTimeout(250); }
+      const frag = new URL(pg.url()).hash;
+      if (!down && frag.length > 1) {
+        handed++;
+        await F.evaluate((h) => { window.location.replace(window.location.href.split('#')[0] + h); }, frag).catch(() => {});
+        await pg.waitForTimeout(900);
+      }
+    }
     return { pg, F };
   }
   let { pg: page, F } = await open(url);
@@ -1279,6 +1303,8 @@ async function runViewport(vp) {
   // ---- errors, over everything above
   const unique = [...new Set(errors)];
   say(unique.length ? 'FAIL' : 'ok', where, 'errors', unique.length ? `${errors.length} (${unique.length} different): ${unique.slice(0, 3).map((e) => e.slice(0, 200)).join(' || ')}` : 'no console error, no page error');
+  // (not a check of the page: how often the viewer round it did not hand an address down, and it was opened again)
+  if (handed) { console.log(`note ${where} viewer: ${handed} address${handed === 1 ? '' : 'es'} handed down to the page by the check itself: the viewer had not handed the fragment down`); viewerHanded += handed; }
   await ctx.close();
 }
 
@@ -1296,5 +1322,5 @@ try {
   clearTimeout(watchdog);
   await browser.close();
 }
-console.log(`check.mjs: ${tally.ok} ok, ${tally.FAIL} FAIL, ${tally.skip} skip in ${((Date.now() - started) / 1000).toFixed(0)} s on ${url}`);
+console.log(`check.mjs: ${tally.ok} ok, ${tally.FAIL} FAIL, ${tally.skip} skip in ${((Date.now() - started) / 1000).toFixed(0)} s on ${url}${viewerHanded ? ` (${viewerHanded} addresses handed down by the check: the viewer had lost them)` : ''}`);
 process.exit(tally.FAIL ? 1 : 0);

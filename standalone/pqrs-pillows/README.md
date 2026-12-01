@@ -716,21 +716,45 @@ next (the live page on a phone-size screen, 29 Nov). On the built file not one p
 
 A check that opens an address in a browser of its own waits until the page says it is there (the box ticked, the
 Twist the address names): inside a viewer the address reaches the framed page a moment after it has loaded. And each
-address has a browser of its own: opened a second time in one browser, the live page did not come up at the
-address's numbers. The `middle` check did neither at first: it slid the pattern of a page that was still opening,
-which stopped the whole run on the live page (1 Dec), and then found its second and third case elsewhere than it had
-asked. On the built file it had passed both times.
+address has a browser of its own (see the next paragraph for why). The `middle` check did neither at first: it slid
+the pattern of a page that was still opening, which stopped the whole run on the live page (1 Dec), and then found
+its second and third case at the opening state. On the built file it had passed both times.
 
-**A link to a state, inside a viewer** (`page.js` `quietStart`). The third live run of 1 Dec had the `middle`
-check pass and three address checks fail that had always passed: the page had opened on 3333. A viewer hands its
-#fragment down to the framed page a moment after the page has loaded (1 to 2.5 s on spacesheep) and takes `#` from
-the page as "clear the fragment"; the page, opened with no fragment, drew its opening state and said `#` at once.
-Heard before the fragment had come down, that cleared it: 2 of 27 openings of the live page, then 2 of 14 (the
-viewer's address bar had lost its fragment each time; on GitHub Pages, with no viewer, 12 of 12 arrived). Now a
-framed page that opened with no fragment does not say `#` until the viewer has spoken (a hashchange) or the page
-has had something else to say. `node dev/centre/viewer-race.mjs [built file ...]` opens a link in a stand-in viewer
-that hands the fragment down 0, 300 and 1200 ms after the frame has loaded: the build of 30 Nov loses the link all
-three times, this one keeps it. `node dev/centre/probe-address.mjs <url> [times]` times the real thing.
+**A link to a state, inside a viewer: it is lost there now and then, and not by this page** (found 1 Dec 2026,
+when the third live run had `middle` pass and three address checks fail that had always passed: the page had opened
+on 3333).
+
+- *How the address comes down.* spacesheep's viewer (`viewer-main.*.js`) has the page in a frame whose `src` has no
+  fragment. When its own script runs, once, it does `frame.contentWindow.location.replace(src + location.hash)`
+  (and again only on a `hashchange` of its own). The page tells the viewer its address with
+  `{ type: 'ss-hash', hash }`; `#` clears the viewer's fragment.
+- *Where it is lost.* If the frame's first address is just being committed when that `replace` is made, the
+  `replace` is dropped: the frame stays at the address without the fragment and the page opens on 3333. A frame that
+  is still far from loaded has its load aborted and begun again with the fragment (that works), and one that has
+  loaded gets the fragment as a `hashchange` (that works too). The content comes with `cache-control: public,
+  max-age=300`, and from a cache it is committed within 5 to 15 ms of being asked for, which is when the viewer's
+  script runs. Measured on the live page: in browsers of their own (a cold cache) 2 of 11 openings lost, 5 of 36,
+  3 of 16; in ONE browser, opened ten times (a warm cache, as a returning reader has for five minutes), 9 of 10
+  lost: `node dev/centre/probe-handdown.mjs <url>` prints the frame's requests of a lost opening,
+  `node dev/centre/probe-warm.mjs <url>` the ten, `node dev/centre/probe-address.mjs <url> [times]` three addresses.
+  On GitHub Pages, with no viewer, 12 of 12 arrive. Nothing of this page has run when it happens, and a framed page
+  cannot read the viewer's address: the cure is the viewer's (hand the fragment down again when the frame has
+  loaded).
+- *What the page did to make it worse, and no longer does* (`page.js` `quietStart`). Opened with no fragment, it drew
+  its opening state and said `#` at once, which cleared the viewer's fragment: the link was gone from the address
+  bar too, and a reload could not bring it back. Now a framed page that opened with no fragment says nothing until
+  the viewer has spoken (a `hashchange`) or the page has something other than `#` to say (the reader changed
+  something). After a lost opening the bar still has the link, and a reload tries again.
+  `node dev/centre/viewer-race.mjs [built file ...]` shows this part in a stand-in viewer that hands the fragment
+  down AFTER the frame has loaded and clears on `#`: the build of 30 Nov loses the link, this one keeps it. (The
+  stand-in is not spacesheep's viewer: it does not drop the hand-down.)
+- *The gate* (`tools/check.mjs` `open`). Where an address's fragment has not come down (the page has none, the
+  viewer's bar still has it) the check hands it down itself, as the viewer does: the frame is navigated to its own
+  address with the fragment, and the page gets a `hashchange`. The run says how often (`note … viewer: N addresses
+  handed down … by the check itself`, and in its last line): that counts the viewer, not the page. Opening again
+  in a new browser was tried first: on a run where half the openings were lost, eleven had to be repeated and two
+  were lost four times in a row. In one browser a second opening meets the warm cache: each case of a check has a
+  browser of its own.
 
 Every picture is taken with its element in the middle of the window: a viewer lays its own bar over the top of the
 frame that holds the page, and on a phone-size screen the bar's shadow fell on a pane that stood under it after a
