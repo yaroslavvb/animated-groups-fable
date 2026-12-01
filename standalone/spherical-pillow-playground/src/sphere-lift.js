@@ -1,8 +1,8 @@
-// sphere-lift.js — exact inverse of smooth.js (round sphere S^2 -> orbifold -> universal cover H^2 / E^2),
-// built directly on Sm.mesh() via a 6-face cubemap spherical triangle index (agnostic to smooth.js cap/slit warps),
-// with adaptive curve lifting, monodromy classification, and fundamental-group tiling. Pure math: no DOM.
+// sphere-lift.js — exact inverse of canonical-sphere.js / smooth.js (round sphere S^2 -> orbifold -> universal cover H^2 / E^2),
+// built directly on Sm.mesh() via a 6-face cubemap spherical triangle index, with adaptive curve lifting,
+// monodromy classification, and fundamental-group tiling. Pure math: no DOM.
 
-import { smoothOf } from '../../pqrs-pillows/src/smooth.js';
+import { canonicalSphereOf } from './canonical-sphere.js';
 import * as P from '../../pqrs-pillows/src/pillow.js';
 import { layout } from '../../pqrs-pillows/src/flips.js';
 import { fourConeCentered } from '../../two-features-two-handles/src/handles.js';
@@ -33,10 +33,10 @@ const mul3 = (A, B) => [
 const I3 = () => [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
 /**
- * Call smoothOf and return its model directly (smoothWithDiscs kept as export name for callers).
+ * Build the partition-independent canonical conformal sphere model (smoothWithDiscs kept as export name for callers).
  */
-export function smoothWithDiscs(state, card, { radius = 1, memo = {} } = {}) {
-  return smoothOf(state, card, { radius, memo });
+export function smoothWithDiscs(state, card, opts = {}) {
+  return canonicalSphereOf(state, card, opts);
 }
 
 /** Map a unit vector (x, y, z) to its primary cubemap face 0..5 and (u, v) in [-1, 1]^2. */
@@ -110,12 +110,17 @@ function indexSphereMesh(Sm) {
       abX[t] = -abX[t]; abY[t] = -abY[t]; abZ[t] = -abZ[t];
     }
 
-    const pIdx = t < perPillow ? firstK : 1 - firstK;
-    triPillow[t] = pIdx;
-    const localT = t % perPillow;
-    const cell = localT >> 1;
-    const ci = cell % A, cj = Math.floor(cell / A);
-    triBorder[t] = (cj <= 1 || cj >= J - 2 || ci <= 1 || ci >= A - 2) ? 1 : 0;
+    if (mesh.face && mesh.border) {
+      triPillow[t] = mesh.face[t];
+      triBorder[t] = mesh.border[t];
+    } else {
+      const pIdx = t < perPillow ? firstK : 1 - firstK;
+      triPillow[t] = pIdx;
+      const localT = t % perPillow;
+      const cell = localT >> 1;
+      const ci = cell % A, cj = Math.floor(cell / A);
+      triBorder[t] = (cj <= 1 || cj >= J - 2 || ci <= 1 || ci >= A - 2) ? 1 : 0;
+    }
 
     // Bin into every cubemap face touched by any vertex or centroid of the triangle
     const mx = ax + bx + cx, my = ay + by + cy, mz = az + bz + cz;
@@ -254,23 +259,26 @@ function buildSeamOps(C, Sm) {
 }
 
 /**
- * Create a sphere-to-universal-cover lifter for a smooth sphere model `Sm`.
+ * Create a sphere-to-universal-cover lifter for a canonical or smooth sphere model `Sm`.
  */
 export function createSphereLifter(state, Sm) {
-  const C = Sm.chart;
-  const { kind, G, cuff, pillows, base, side, degenerate, state: sX } = C;
+  const isCanon = !!Sm.canonical;
+  const C = isCanon ? null : Sm.chart;
+  const kind = isCanon ? Sm.kind : C.kind;
+  const G = isCanon ? Sm.G : C.G;
   const meshIndex = indexSphereMesh(Sm);
-  const seamOps = buildSeamOps(C, Sm);
-  const local = (k, th) => P.wrapSym(side[k] * (th - base[k]), cuff);
+  const seamOps = isCanon ? Sm.jumps : buildSeamOps(C, Sm);
   const coneUnits = Sm.cones.map((c) => ({ feature: c.feature, u: unit3(c.p) }));
 
-  // Cone point locations in chart coordinates (for identifying elliptic monodromy centers)
+  // Chart cone locations (legacy smoothOf fallback only)
+  const local = C ? (k, th) => P.wrapSym(C.side[k] * (th - C.base[k]), C.cuff) : null;
   const chartCones = [];
-  for (let k = 0; k < 2; k++) {
-    const pl = pillows[k], sd = side[k];
-    const h0 = pl.degenerate ? 0 : pl.hP, h1 = pl.degenerate ? 0 : pl.hQ;
-    chartCones.push({ feature: sX.perm[2 * k], order: sX.orders[2 * k], k, thl: 0, s: h0 });
-    chartCones.push({ feature: sX.perm[2 * k + 1], order: sX.orders[2 * k + 1], k, thl: cuff * 0.5, s: h1 });
+  if (C) {
+    for (let k = 0; k < 2; k++) {
+      const pl = C.pillows[k], h0 = pl.degenerate ? 0 : pl.hP, h1 = pl.degenerate ? 0 : pl.hQ;
+      chartCones.push({ feature: C.state.perm[2 * k], order: C.state.orders[2 * k], k, thl: 0, s: h0 });
+      chartCones.push({ feature: C.state.perm[2 * k + 1], order: C.state.orders[2 * k + 1], k, thl: C.cuff * 0.5, s: h1 });
+    }
   }
 
   /** Map a unit vector u on S^2 directly to { y, pair, t, k, border } using the exact sphere mesh. */
@@ -281,6 +289,9 @@ export function createSphereLifter(state, Sm) {
     const py = a * cr[o + 1] + b * cr[o + 4] + c * cr[o + 7];
     const pz = a * cr[o + 2] + b * cr[o + 5] + c * cr[o + 8];
     const pair = kind === 'H' ? G.norm([px, py, pz]) : [px / (pz || 1), py / (pz || 1), 1];
+    if (isCanon) {
+      return { y: pair, pair, t, k: meshIndex.triPillow[t], border: meshIndex.triBorder[t] };
+    }
     const yRaw = apply(C.toChart, pair);
     const y = kind === 'H' ? G.norm(yRaw) : [yRaw[0] / (yRaw[2] || 1), yRaw[1] / (yRaw[2] || 1), 1];
     return { y, pair, t, k: meshIndex.triPillow[t], border: meshIndex.triBorder[t] };
@@ -362,25 +373,36 @@ export function createSphereLifter(state, Sm) {
     return { h: bestH, d: bestD };
   }
 
-  /** Identify which cone feature 0..3 a chart fixed point belongs to. */
-  function identifyConeFeature(fixedChart) {
-    const fd = C.fold(fixedChart);
+  /** Identify which cone feature 0..3 a fixed point belongs to. */
+  function identifyConeFeature(fixedPt) {
+    if (isCanon) {
+      const s = Sm.place(fixedPt, [0, 0, 0]);
+      if (!s) return -1;
+      const u = unit3(s);
+      let bestF = -1, bestD = Infinity;
+      for (let i = 0; i < coneUnits.length; i++) {
+        const d = ang3(u, coneUnits[i].u);
+        if (d < bestD) { bestD = d; bestF = coneUnits[i].feature; }
+      }
+      return bestF;
+    }
+    const fd = C.fold(fixedPt);
     if (!fd) return -1;
-    const p = kind === 'H' ? G.norm(apply(fd.M, fixedChart)) : apply(fd.M, fixedChart);
+    const p = kind === 'H' ? G.norm(apply(fd.M, fixedPt)) : apply(fd.M, fixedPt);
     const [s, th] = G.fermi(p);
-    const k = fd.k, thl = ((local(k, th) % cuff) + cuff) % cuff;
+    const k = fd.k, thl = ((local(k, th) % C.cuff) + C.cuff) % C.cuff;
     let bestF = -1, bestD = Infinity;
     for (const cc of chartCones) {
-      if (cc.k !== k && !degenerate[cc.k]) continue;
+      if (cc.k !== k && !C.degenerate[cc.k]) continue;
       let dTh = Math.abs(thl - cc.thl);
-      if (dTh > cuff * 0.5) dTh = cuff - dTh;
+      if (dTh > C.cuff * 0.5) dTh = C.cuff - dTh;
       const d = Math.hypot(Math.abs(s) - cc.s, dTh);
       if (d < bestD) { bestD = d; bestF = cc.feature; }
     }
     return bestF;
   }
 
-  /** Classify the closed-curve monodromy matrix M (in loop chart coordinates). */
+  /** Classify the closed-curve monodromy matrix M. */
   function classifyMonodromy(M) {
     if (kind === 'E') {
       if (M[0] > 0) {
@@ -476,7 +498,7 @@ export function createSphereLifter(state, Sm) {
 
     const monodromy = closed ? classifyMonodromy(g) : { type: 'open', order: 0, feature: -1, length: 0 };
 
-    const pairPts = liftedChart.map((Y) => {
+    const pairPts = isCanon ? liftedChart : liftedChart.map((Y) => {
       const p = apply(C.fromChart, Y);
       return kind === 'H' ? G.norm(p) : [p[0] / (p[2] || 1), p[1] / (p[2] || 1), 1];
     });

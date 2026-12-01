@@ -283,6 +283,55 @@ async function runDesktop() {
     fail(`inactive card trackpad scroll failed (${keyBefore} -> ${afterInactive.key}, playing=${afterInactive.playing})`);
   }
 
+  // 8c. Multi-Twister marker continuity check (Twister 1 -> Twister 2 -> Twister 3 -> back to Twister 1: zero jump!)
+  await page.click('[data-sig="3333"]');
+  await page.click('[data-mode="fixed"]');
+  await page.waitForTimeout(200);
+  const readCones = () => page.evaluate(() => window.__playground.cones());
+  const maxConeAng = (a, b) => {
+    let worst = 0;
+    for (let f = 0; f < 4; f++) {
+      const ca = a.find((x) => x.feature === f).p, cb = b.find((x) => x.feature === f).p;
+      const la = Math.hypot(ca[0], ca[1], ca[2]) || 1, lb = Math.hypot(cb[0], cb[1], cb[2]) || 1;
+      const dot = Math.max(-1, Math.min(1, (ca[0]*cb[0] + ca[1]*cb[1] + ca[2]*cb[2]) / (la * lb)));
+      const deg = Math.acos(dot) * 180 / Math.PI;
+      if (deg > worst) worst = deg;
+    }
+    return worst;
+  };
+  let prevCones = await readCones();
+  // Move Twister 1 (active card)
+  await wheelCheck('#cards .pq-card[data-key="03|12"] div.pq-srow', { deltaX: -25, deltaY: 0 });
+  await page.waitForTimeout(220);
+  prevCones = await readCones();
+  // Tiny 1px step on Twister 2 (01|23): should NOT jump (was 90-170° before canonical conformal sphere)!
+  await wheelCheck('#cards .pq-card[data-key="01|23"] div.pq-srow', { deltaX: -1, deltaY: 0 });
+  await page.waitForTimeout(220);
+  let curCones = await readCones();
+  const jump12 = maxConeAng(prevCones, curCones);
+  // Larger move on Twister 2
+  await wheelCheck('#cards .pq-card[data-key="01|23"] div.pq-srow', { deltaX: -30, deltaY: 0 });
+  await page.waitForTimeout(220);
+  prevCones = await readCones();
+  // Tiny 1px step on Twister 3 (02|13): should NOT jump!
+  await wheelCheck('#cards .pq-card[data-key="02|13"] div.pq-srow', { deltaX: -1, deltaY: 0 });
+  await page.waitForTimeout(220);
+  curCones = await readCones();
+  const jump23 = maxConeAng(prevCones, curCones);
+  // Move Twister 3, then tiny 1px step BACK on Twister 1 (03|12): should NOT jump!
+  await wheelCheck('#cards .pq-card[data-key="02|13"] div.pq-srow', { deltaX: 25, deltaY: 0 });
+  await page.waitForTimeout(220);
+  prevCones = await readCones();
+  await wheelCheck('#cards .pq-card[data-key="03|12"] div.pq-srow', { deltaX: -1, deltaY: 0 });
+  await page.waitForTimeout(220);
+  curCones = await readCones();
+  const jump31 = maxConeAng(prevCones, curCones);
+  if (jump12 < 3 && jump23 < 3 && jump31 < 3) {
+    ok(`multi-Twister marker continuity verified (switches: ${jump12.toFixed(2)}°, ${jump23.toFixed(2)}°, ${jump31.toFixed(2)}°)`);
+  } else {
+    fail(`multi-Twister marker jump detected (${jump12.toFixed(2)}°, ${jump23.toFixed(2)}°, ${jump31.toFixed(2)}°)`);
+  }
+
   // 9. Fullscreen toggle check
   await page.click('#fs2');
   await page.waitForTimeout(150);

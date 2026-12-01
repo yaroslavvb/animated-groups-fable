@@ -367,9 +367,10 @@ function selectStroke(idx, { rebuild = true, focus = false } = {}) {
 initSphereHandles();
 
 // ---- Core recompute & render ----------------------------------------------------------------------------------------
-function buildSmoothFor(st) {
+function buildSmoothFor(st, { cold = false, steady = false } = {}) {
   const activeCard = cardsOf(st).find((c) => c.active) || cardsOf(st)[0];
-  return smoothWithDiscs(st, activeCard, { radius: 1, memo: smoothMemo });
+  const hold = activeCard && activeCard.pairs && activeCard.pairs[0] ? activeCard.pairs[0] : null;
+  return smoothWithDiscs(st, activeCard, { radius: 1, memo: smoothMemo, cold, steady, hold });
 }
 
 function formatMonodromy(m, st) {
@@ -450,7 +451,7 @@ function scheduleModeRender() {
   });
 }
 
-function drawState(next, { flip = null, cold = false, dragging = false } = {}) {
+function drawState(next, { flip = null, cold = false, dragging = false, play: playing = false } = {}) {
   const t0 = now();
   state = next;
   if (flip && !cold) {
@@ -460,7 +461,7 @@ function drawState(next, { flip = null, cold = false, dragging = false } = {}) {
     writeHash();
     return;
   }
-  smoothModel = buildSmoothFor(state);
+  smoothModel = buildSmoothFor(state, { cold, steady: !!playing });
   const t1 = now();
   currentPattern = computePattern(state, smoothModel, ui.mode, modeParams[ui.mode]);
   const t2 = now();
@@ -754,7 +755,7 @@ function syncShell() {
         ? 'drag to add circle · click any rim to edit'
         : t === 'draw'
           ? 'drag on sphere to sketch ribbon'
-          : `round sphere · equator ${eqName}`;
+          : `continuous sphere · cut ${eqName}`;
     if (viewHint) {
       viewHint.textContent = t === 'edit'
         ? 'Click circle to edit · drag background to turn'
@@ -765,7 +766,7 @@ function syncShell() {
             : 'Drag to turn';
     }
   } else {
-    $('surf-sub').textContent = `round sphere · equator ${eqName}`;
+    $('surf-sub').textContent = `continuous sphere · cut ${eqName}`;
     if (viewHint) viewHint.textContent = 'Drag to turn';
   }
   $('surf-wrap').dataset.drawMode = ui.mode === 'draw' ? modeParams.draw.tool : 'orbit';
@@ -1573,6 +1574,8 @@ openAddress(window.location.hash);
 // ---- Inspection / test hook -----------------------------------------------------------------------------------------
 window.__playground = {
   state: () => ({ ...state, key: keyOf(state), kind: kindOf(state), mode: ui.mode, params: { ...modeParams[ui.mode] }, hash: buildHash() }),
+  cones: () => (smoothModel ? smoothModel.cones.map((c) => ({ feature: c.feature, p: c.p.slice() })) : []),
+  activateCard: (key) => activateCard(key),
   setMode: (m) => setMode(m),
   setParams: (patch) => { Object.assign(modeParams[ui.mode], patch); buildModeControls(); renderModeOnly(); },
   selectStroke: (idx) => selectStroke(idx),

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stateFor, cardsOf, fromHash, featureOrder } from '../../pqrs-pillows/src/state.js';
+import { stateFor, cardsOf, fromHash, featureOrder, activate, turnTwist } from '../../pqrs-pillows/src/state.js';
 import { smoothWithDiscs, createSphereLifter } from '../src/sphere-lift.js';
 import { computePattern, defaultModeParams, sphereCircle, DRAW_PRESETS } from '../src/modes.js';
 
@@ -157,5 +157,80 @@ test('circle grazing a cone point transitions cleanly from bubble to collar at 0
   assert.equal(justIn.monodromy.type, 'collar');
   assert.equal(justIn.monodromy.order, 3);
   assert.equal(justIn.monodromy.feature, c.feature);
+});
+
+test('switching between all three Twisters has zero marker jump and continuous motion across tw=0', () => {
+  const memo = {};
+  const build = (st, opts = {}) => {
+    const card = cardsOf(st).find((c) => c.active);
+    return smoothWithDiscs(st, card, { radius: 1, memo, hold: card.pairs[0], ...opts });
+  };
+  const coneMap = (Sm) => [0, 1, 2, 3].map((f) => unit3(Sm.cones.find((c) => c.feature === f).p));
+  const maxMove = (a, b) => Math.max(...[0, 1, 2, 3].map((f) => ang3(a[f], b[f]) * 180 / Math.PI));
+
+  // 1. Multi-twister tour on 3333: move Twister 1 -> switch to Twister 2 -> move -> switch to Twister 3 -> switch back!
+  let st = fromHash('#k=3333&m=1203&l=3.85&tw=0.25').state;
+  let prev = coneMap(build(st, { cold: true }));
+
+  // Move Twister 1 (03|12)
+  st = turnTwist(st, 0.08);
+  prev = coneMap(build(st));
+
+  // Switch to Twister 2 (01|23): zero jump!
+  st = activate(st, '01|23').state;
+  let cur = coneMap(build(st));
+  assert.ok(maxMove(prev, cur) < 1e-4, `switch 03|12 -> 01|23 jumped ${maxMove(prev, cur)} deg`);
+  prev = cur;
+
+  // Move Twister 2 smoothly in small steps
+  for (let i = 0; i < 6; i++) {
+    st = turnTwist(st, 0.02);
+    cur = coneMap(build(st));
+    assert.ok(maxMove(prev, cur) < 8, `step on 01|23 jumped ${maxMove(prev, cur)} deg`);
+    prev = cur;
+  }
+
+  // Switch to Twister 3 (02|13): zero jump!
+  st = activate(st, '02|13').state;
+  cur = coneMap(build(st));
+  assert.ok(maxMove(prev, cur) < 1e-4, `switch 01|23 -> 02|13 jumped ${maxMove(prev, cur)} deg`);
+  prev = cur;
+
+  // Move Twister 3 backward, then switch back to Twister 1 (03|12): zero jump!
+  st = turnTwist(st, -0.05);
+  prev = coneMap(build(st));
+  st = activate(st, '03|12').state;
+  cur = coneMap(build(st));
+  assert.ok(maxMove(prev, cur) < 1e-4, `switch 02|13 -> 03|12 jumped ${maxMove(prev, cur)} deg`);
+
+  // 2. Smooth continuity across tw = 0 (flat doubled-quadrilateral twin flip)
+  let stFlat = fromHash('#k=3333&m=0123&l=2.634&tw=-0.015').state;
+  const memoFlat = {};
+  const buildFlat = (s, opts = {}) => {
+    const card = cardsOf(s).find((c) => c.active);
+    return smoothWithDiscs(s, card, { radius: 1, memo: memoFlat, hold: card.pairs[0], ...opts });
+  };
+  let pFlat = coneMap(buildFlat(stFlat, { cold: true }));
+  for (let i = 0; i < 6; i++) {
+    stFlat = turnTwist(stFlat, 0.005);
+    const cFlat = coneMap(buildFlat(stFlat));
+    assert.ok(maxMove(pFlat, cFlat) < 2.5, `tw=${stFlat.tw} across 0 jumped ${maxMove(pFlat, cFlat)} deg`);
+    pFlat = cFlat;
+  }
+
+  // 3. Steady Play returns to exact starting marker pose after 1.000 full turn
+  let stPlay = fromHash('#k=3333&m=1203&l=3.85&tw=0.25').state;
+  const memoPlay = {};
+  const buildPlay = (s, opts = {}) => {
+    const card = cardsOf(s).find((c) => c.active);
+    return smoothWithDiscs(s, card, { radius: 1, memo: memoPlay, hold: card.pairs[0], ...opts });
+  };
+  const startCones = coneMap(buildPlay(stPlay, { cold: true }));
+  for (let i = 0; i < 20; i++) {
+    stPlay = turnTwist(stPlay, 0.05);
+    buildPlay(stPlay, { steady: true });
+  }
+  const endCones = coneMap(buildPlay(stPlay, { steady: true }));
+  assert.ok(maxMove(startCones, endCones) < 0.05, `steady play drifted ${maxMove(startCones, endCones)} deg over 1 turn`);
 });
 
