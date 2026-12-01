@@ -455,7 +455,7 @@ function drawState(next, { flip = null, cold = false, dragging = false, play: pl
   const t0 = now();
   state = next;
   if (flip && !cold) {
-    patHost.still(flip.invQ);
+    patHost.still(flip.invQ, { now: state });
     cards.update(cardsOf(state), state);
     syncShell();
     writeHash();
@@ -1581,8 +1581,12 @@ window.__playground = {
   selectStroke: (idx) => selectStroke(idx),
   open: (sig) => openSignature(sig),
   setNumbers: (nums) => { inputCard(keyOf(state), nums, { dragging: false }); flushState(); },
+  turn: (delta) => { if (!state) return; applyState(turnTwist(state, delta), { now: true, dragging: true }); },
   playTwist: (key) => startPlay(key || keyOf(state)),
   stopTwist: () => stopPlay(),
+  held: () => patHost.held,
+  coneAt: (f, x, y) => patHost.coneAt(f, x, y),
+  resetPattern: () => patHost.reset(),
   perf: () => ({ ...perf, ribbon: patHost.stats }),
   monodromies: () => (currentPattern ? currentPattern.curves.map((c) => ({ label: c.label, ...c.monodromy })) : []),
 };

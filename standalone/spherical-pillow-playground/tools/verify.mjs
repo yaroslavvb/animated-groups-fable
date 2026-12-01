@@ -332,6 +332,108 @@ async function runDesktop() {
     fail(`multi-Twister marker jump detected (${jump12.toFixed(2)}°, ${jump23.toFixed(2)}°, ${jump31.toFixed(2)}°)`);
   }
 
+  // 8d. Center-stationary Twist framing after sliding vertically up/down (3333 mouse drag, trackpad wheel, card flip, and 2222)
+  const checkCenterHold = async (label, { sig = '3333', mode = 'fixed', slideKind = 'drag', fx = 0, fy = 0, flipKey = null, playDuringSlide = false } = {}) => {
+    await page.click(`[data-sig="${sig}"]`);
+    await page.click(`[data-mode="${mode}"]`);
+    await page.evaluate(() => window.__playground.resetPattern());
+    await page.waitForTimeout(220);
+
+    const patLoc = page.locator('#pattern');
+    await patLoc.scrollIntoViewIfNeeded();
+    const pb = await patLoc.boundingBox();
+    const cx = pb.x + pb.width / 2, cy = pb.y + pb.height / 2;
+
+    if (playDuringSlide) {
+      await page.evaluate(() => window.__playground.playTwist());
+      await page.waitForTimeout(120);
+    }
+
+    if (slideKind === 'drag' && (fx || fy)) {
+      await page.mouse.move(cx, cy);
+      await page.mouse.down();
+      for (let i = 1; i <= 10; i++) {
+        await page.mouse.move(cx + (fx * pb.width * i) / 10, cy + (fy * pb.height * i) / 10);
+        await page.waitForTimeout(18);
+      }
+      await page.waitForTimeout(260); // rest before releasing so it doesn't coast
+      await page.mouse.up();
+      await page.mouse.move(2, 2);
+      await page.waitForTimeout(220);
+    } else if (slideKind === 'wheel' && (fx || fy)) {
+      for (let i = 0; i < 8; i++) {
+        await page.evaluate(({ dx, dy }) => {
+          const el = document.getElementById('pattern');
+          el.dispatchEvent(new WheelEvent('wheel', { deltaX: dx, deltaY: dy, bubbles: true, cancelable: true }));
+        }, { dx: (fx * pb.width) / 8, dy: (fy * pb.height) / 8 });
+        await page.waitForTimeout(22);
+      }
+      await page.waitForTimeout(380);
+    }
+
+    if (playDuringSlide) {
+      await page.evaluate(() => window.__playground.stopTwist());
+      await page.waitForTimeout(120);
+    }
+
+    const r = await page.evaluate(async (flipKey) => {
+      const P = window.__playground;
+      const wait = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const far = (p, q) => (p && q ? Math.hypot(p[0] - q[0], p[1] - q[1]) : NaN);
+      if (flipKey) { P.activateCard(flipKey); await wait(); }
+      P.turn(0.004); await wait();
+      const first = P.held();
+      if (!first || !first.ends || !first.names) return { none: true };
+      const others = [0, 1, 2, 3].filter((n) => !first.names.includes(n));
+      let a = first.names.map((n, k) => P.coneAt(n, first.ends[k][0], first.ends[k][1]));
+      let o = others.map((n) => P.coneAt(n));
+      if (a.some((p) => !p) || o.some((p) => !p)) return { none: true };
+      let said = Math.max(far(a[0], first.ends[0]), far(a[1], first.ends[1]));
+      let stays = 0;
+      const goes = [0, 0];
+      const parts = new Set([`${first.part}:${first.names.join('')}`]);
+      for (let i = 0; i < 6; i++) {
+        P.turn(0.004); await wait();
+        const h = P.held();
+        const b = first.names.map((n, k) => P.coneAt(n, a[k][0], a[k][1]));
+        const o2 = others.map((n, k) => P.coneAt(n, o[k][0], o[k][1]));
+        if (b.some((p) => !p) || o2.some((p) => !p)) return { none: true };
+        parts.add(h ? `${h.part}:${(h.names || []).join('')}` : 'none');
+        for (const k of [0, 1]) {
+          stays = Math.max(stays, far(b[k], a[k]));
+          goes[k] = Math.max(goes[k], far(o2[k], o[k]));
+          if (h && h.ends) said = Math.max(said, far(h.ends[k], b[k]));
+        }
+        a = b; o = o2;
+      }
+      parts.delete(`${first.part}:${first.names.join('')}`);
+      return { part: first.part, names: first.names, tile: first.tile, changed: [...parts], stays, said, goes };
+    }, flipKey);
+
+    if (!r || r.none) {
+      fail(`center-hold (${label}): missing held/coneAt data`);
+    } else if (r.changed.length || !(r.stays < 0.25) || !(r.said < 0.8) || !(Math.min(...r.goes) > 0.05)) {
+      fail(`center-hold (${label}): part=${r.part} stays=${r.stays.toFixed(2)}px said=${r.said.toFixed(2)}px goes=${r.goes.map((x) => x.toFixed(2)).join(',')} changed=${JSON.stringify(r.changed)}`);
+    } else {
+      ok(`center-hold (${label}): ${r.part} [${r.names.join('')}] tile=${r.tile} stays=${r.stays.toFixed(3)}px, other moves ${r.goes.map((x) => x.toFixed(2)).join('/')}px`);
+    }
+    return r;
+  };
+
+  const rDown = await checkCenterHold('3333 drag down', { sig: '3333', mode: 'fixed', slideKind: 'drag', fx: 0.02, fy: 0.30 });
+  const rFar = await checkCenterHold('3333 far drag down (multi-tile)', { sig: '3333', mode: 'voronoi', slideKind: 'drag', fx: 0.01, fy: 0.72 });
+  const rUp = await checkCenterHold('3333 wheel up', { sig: '3333', mode: 'voronoi', slideKind: 'wheel', fx: 0, fy: -0.34 });
+  await checkCenterHold('3333 drag down during Play', { sig: '3333', mode: 'fixed', slideKind: 'drag', fx: 0.02, fy: 0.34, playDuringSlide: true });
+  await checkCenterHold('3333 wheel down during Play', { sig: '3333', mode: 'cones', slideKind: 'wheel', fx: 0, fy: 0.32, playDuringSlide: true });
+  await checkCenterHold('3333 drag down + switch Twister', { sig: '3333', mode: 'fixed', slideKind: 'drag', fx: 0.04, fy: 0.30, flipKey: '01|23' });
+  await checkCenterHold('2222 wheel down during Play', { sig: '2222', mode: 'fixed', slideKind: 'wheel', fx: 0, fy: 0.35, playDuringSlide: true });
+  // Confirm sliding vertically actually switched between pillows / re-anchored onto another tile or part!
+  if (rDown && rUp && rFar && (rDown.part === 'second' || rDown.tile || rUp.part === 'second' || rUp.tile || rFar.tile)) {
+    ok(`vertical slide re-anchored reference frame (down=${rDown.part}/tile=${rDown.tile}, far=${rFar.part}/tile=${rFar.tile}, up=${rUp.part}/tile=${rUp.tile})`);
+  } else {
+    fail(`vertical slide did not move off origin first pillow (down=${JSON.stringify(rDown)}, far=${JSON.stringify(rFar)}, up=${JSON.stringify(rUp)})`);
+  }
+
   // 9. Fullscreen toggle check
   await page.click('#fs2');
   await page.waitForTimeout(150);
