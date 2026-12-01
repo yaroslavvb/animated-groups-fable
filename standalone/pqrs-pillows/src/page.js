@@ -37,6 +37,8 @@ const now = () => (window.performance ? window.performance.now() : Date.now());
 
 // ---- the one state, the one ui -------------------------------------------------------------------------------------
 let state = null;
+// (chain, link, smooth: what the boxes show. They are false until the first address is opened, which ticks them as
+// it says: a plain link ticks the Voronoi chainmail and "smooth", DEFAULT_UI's since 1 Dec 2026.)
 const ui = { j: DEFAULT_UI.j, jp: 0, az: DEFAULT_UI.az, el: DEFAULT_UI.el, chain: false, link: false, smooth: false, fix: null };      // jp: the partition the journey parts along (0..2); chain: the "Voronoi chainmail" box
 let tab = 'play';
 
@@ -797,7 +799,8 @@ if (typeof ResizeObserver === 'function') {
 // ---- links -----------------------------------------------------------------------------------------------------------
 function openAddress(raw, { initial = false } = {}) {
   const text = String(raw || '');
-  if (/^#?tutorial$/.test(text)) { if (!state) apply(stateFor('3333'), { cold: true }); showTab('tutorial'); return; }
+  // (the Tutorial's own address: behind it the Play tab stands as a plain link opens it, the two boxes ticked)
+  if (/^#?tutorial$/.test(text)) { if (!state) openAddress('#', { initial }); showTab('tutorial'); return; }
   const got = fromHash(text) || fromHash('#');
   const u = got.ui || DEFAULT_UI;
   ui.j = Number.isFinite(u.j) ? u.j : 0;

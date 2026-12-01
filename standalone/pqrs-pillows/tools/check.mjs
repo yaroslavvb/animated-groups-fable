@@ -22,8 +22,8 @@
 //                (his ask of Fri 27 Nov 2026, 22:55; 3333 after a Twist drag; 2345, 2223 with its pair of 2s, and 2222
 //                with a Twist; first the gauge)
 //   chainmail    the "Voronoi chainmail" box (his ask of Sun 29 Nov 2026): ticked, both panes change, the chainmail's cone
-//                points lie where the pane has them (also after the pattern is slid), the address says print=chain and
-//                opens ticked; unticked, both panes are as they were, pixel for pixel
+//                points lie where the pane has them (also after the pattern is slid), the address names no print
+//                (print=commas when unticked) and opens ticked; unticked, both panes are as they were, pixel for pixel
 //   chain switch the same "switch" lines with the box ticked: a flip changes nothing in the chainmail either
 //   interlinked  the chainmail's "interlinked" box (his question of Sun 29 Nov 2026): ticked, the two collars of each
 //                pillow of the cut are linked (P with Q, R with S on 3333's opening cut); a Twist played right round
@@ -34,6 +34,8 @@
 //                Lengths never jump; one plays at a time; the same button, or a slider grabbed, stops it
 //   journey      ONE press of Part runs from the surface to the open crowns, one press of Join runs back; opened,
 //                another card's slider changes nothing and another "part along" chip does
+//   opens        a plain link, in a browser of its own: "Voronoi chainmail" and "smooth" are ticked, both panes show
+//                it, the address is "#"; both unticked the address says print=commas&surf=solid, and opens so
 //   middle       the pattern slid by the mouse, then the cut's Twist turned by small steps (the cut the page opens
 //                with, and another loop's): the two cone points of the pillow under the MIDDLE of the Pattern pane
 //                (the page says which, and where) stay where they are on the screen, the other two go by
@@ -280,6 +282,7 @@ const watchdog = setTimeout(async () => {
 }, budgetMs);
 
 let viewerHanded = 0;
+const START = '#print=commas&surf=solid';          // the address of the page with its two boxes unticked
 async function runViewport(vp) {
   const where = vp.name;
   const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: SCALE, isMobile: vp.phone, hasTouch: vp.phone });
@@ -337,7 +340,10 @@ async function runViewport(vp) {
     }
     return { pg, F };
   }
-  let { pg: page, F } = await open(url);
+  // THE RUN'S OWN PAGE IS OPENED WITH THE TWO BOXES UNTICKED (the commas, the solid): that is the page most of the
+  // checks below were written for, and they tick what they need. How a plain link opens (the Voronoi chainmail and
+  // the round sphere, since 1 Dec 2026) is the check `opens`.
+  let { pg: page, F } = await open(url + START);
   const has = async (sel) => (await F.locator(sel).count()) > 0;
   const settle = (ms = 450) => page.waitForTimeout(ms);
   async function shot(sel, label) {
@@ -409,7 +415,7 @@ async function runViewport(vp) {
       const pressed = await F.locator(`${SEL.chips}[${SEL.chipAttr}="${sig}"]`).first().getAttribute('aria-pressed');
       const cards = gotCards ? await readCards() : [], hash = await hashNow();
       const p = gotPanes ? await panesDraw(sig) : { ok: true, text: 'panes not there' };
-      const named = new RegExp(`(^|[#&])k=${sig}(&|$)`).test(hash) || (sig === '3333' && (hash === '' || hash === '#'));
+      const named = new RegExp(`(^|[#&])k=${sig}(&|$)`).test(hash) || (sig === '3333' && !/(^|[#&])k=/.test(hash));          // (3333 at its opening numbers is not named)
       const problems = [];
       if (pressed !== 'true') problems.push('the chip is not pressed');
       if (gotCards && (cards.length !== 3 || cards.filter((c) => c.active).length !== 1)) problems.push(`${cards.length} cards, ${cards.filter((c) => c.active).length} active`);
@@ -663,8 +669,9 @@ async function runViewport(vp) {
     if (probeOff(pr1) > 40) problems.push(`the chainmail's cone points are not where the pane has them (${JSON.stringify(pr1)})`);
     if (probeOff(pr3) > 40) problems.push(`after a slide of the pattern the chainmail's cone points are not where the pane has them (${JSON.stringify(pr3)})`);
     if (dSlid < 0.02) problems.push(`sliding the pattern moved only ${pct(dSlid)} of the chainmail`);
-    if (!/(^|[#&])print=chain(&|$)/.test(hash1)) problems.push(`ticked, the address does not say print=chain (${hash1})`);
-    if (/print=/.test(hash0) || /print=/.test(hash2c)) problems.push(`unticked, the address still names a print (${hash0} / ${hash2c})`);
+    // (the chainmail is what an address opens with: ticked, nothing is said of the print; unticked, print=commas)
+    if (/(^|[#&])print=/.test(hash1)) problems.push(`ticked, the address names a print (${hash1})`);
+    if (!/(^|[#&])print=commas(&|$)/.test(hash0) || !/(^|[#&])print=commas(&|$)/.test(hash2c)) problems.push(`unticked, the address does not say print=commas (${hash0} / ${hash2c})`);
     if (backPat > 0) problems.push(`unticked, the Pattern pane is not as it was: ${pct(backPat, 4)} of its pixels differ by more than 1 of 255`);
     if (backSurf !== null && backSurf > 0) problems.push(`unticked, the Surface pane is not as it was: ${pct(backSurf, 4)} of its pixels differ by more than 1 of 255`);
     say(problems.length ? 'FAIL' : 'ok', where, 'chainmail', problems.length ? problems.join('; ') : `ticked: ${pct(dPat, 0)} of the Pattern pane and ${dSurf === null ? 'no' : pct(dSurf, 1) + ' of the'} Surface pane change, ${info.stats.drawn} collars drawn in ${info.stats.ms.toFixed(1)} ms, each cone point's mark where the pane has it (off by ${probeOff(pr1)} of 255 at most; ${probeOff(pr3)} after a slide that moved ${pct(dSlid, 0)} of the picture); unticked: both panes as they were (${pct(backPat, 4)}, ${backSurf === null ? '-' : pct(backSurf, 4)}); ${hash1}`);
@@ -677,12 +684,13 @@ async function runViewport(vp) {
       const again = await open(top + hash, ctx3);
       let got = null;
       for (let i = 0; i < 20; i++) {
-        got = await again.F.evaluate((S) => ({ ticked: !!(document.querySelector(S.chainBox) || {}).checked, info: window.__pqrs && window.__pqrs.chainInfo ? window.__pqrs.chainInfo() : null }), SEL);
-        if (got.ticked) break;
+        got = await again.F.evaluate((S) => ({ ticked: !!(document.querySelector(S.chainBox) || {}).checked, solid: !(document.querySelector(S.smoothBox) || {}).checked, info: window.__pqrs && window.__pqrs.chainInfo ? window.__pqrs.chainInfo() : null }), SEL);
+        if (got.ticked && got.solid) break;
         await again.pg.waitForTimeout(250);
       }
-      const okAgain = got && got.ticked && got.info && got.info.on && !got.info.error;
-      say(okAgain ? 'ok' : 'FAIL', where, 'chainmail address', okAgain ? `${hash} opens with the box ticked and ${got.info.stats ? got.info.stats.drawn : 0} collars drawn` : `${hash} did not open with the chainmail (${JSON.stringify(got)})`);
+      // (the chainmail is what any address opens with: that THIS address was read shows in the solid, which it names)
+      const okAgain = got && got.ticked && got.solid && /(^|[#&])surf=solid(&|$)/.test(hash) && got.info && got.info.on && !got.info.error;
+      say(okAgain ? 'ok' : 'FAIL', where, 'chainmail address', okAgain ? `${hash} opens with the box ticked, ${got.info.stats ? got.info.stats.drawn : 0} collars drawn, and the solid it names` : `${hash} did not open with the chainmail and the solid (${JSON.stringify(got)})`);
       await ctx3.close();
     }
     // back to the commas for what follows
@@ -877,8 +885,9 @@ async function runViewport(vp) {
     if (dSphere < 0.05) problems.push(`ticked, only ${pct(dSphere)} of the Surface pane changed`);
     if (!/^smooth/.test(r1.sub)) problems.push(`ticked, the pane's line reads "${r1.sub}"`);
     if (/^smooth/.test(r2.sub)) problems.push(`unticked, the pane's line still reads "${r2.sub}"`);
-    if (!/(^|[#&])surf=smooth(&|$)/.test(hash1)) problems.push(`ticked, the address does not say surf=smooth (${hash1})`);
-    if (/surf=/.test(hash0) || /surf=/.test(hash2s)) problems.push(`unticked, the address still names a surface (${hash0} / ${hash2s})`);
+    // (the sphere is what an address opens with: ticked, nothing is said of the surface; unticked, surf=solid)
+    if (/(^|[#&])surf=/.test(hash1)) problems.push(`ticked, the address names a surface (${hash1})`);
+    if (!/(^|[#&])surf=solid(&|$)/.test(hash0) || !/(^|[#&])surf=solid(&|$)/.test(hash2s)) problems.push(`unticked, the address does not say surf=solid (${hash0} / ${hash2s})`);
     if (back > 0) problems.push(`unticked, the Surface pane is not as it was: ${pct(back, 4)} of its pixels differ by more than 1 of 255`);
     if (a.marks.some((m) => !m) || b.marks.some((m) => !m)) problems.push(`a cone point has no mark on the sphere (${JSON.stringify(a.marks)})`);
     else {
@@ -894,11 +903,13 @@ async function runViewport(vp) {
       const again = await open(top + hash, ctx5);
       let got = null;
       for (let i = 0; i < 20; i++) {
-        got = await again.F.evaluate((S) => ({ ticked: !!(document.querySelector(S.smoothBox) || {}).checked, smooth: !!(window.__pqrs && window.__pqrs.surface().info && window.__pqrs.surface().info.smooth) }), SEL);
-        if (got.ticked && got.smooth) break;
+        got = await again.F.evaluate((S) => ({ ticked: !!(document.querySelector(S.smoothBox) || {}).checked, smooth: !!(window.__pqrs && window.__pqrs.surface().info && window.__pqrs.surface().info.smooth), commas: !(document.querySelector(S.chainBox) || {}).checked }), SEL);
+        if (got.ticked && got.smooth && got.commas) break;
         await again.pg.waitForTimeout(250);
       }
-      say(got && got.ticked && got.smooth ? 'ok' : 'FAIL', where, 'smooth address', got && got.ticked && got.smooth ? `${hash} opens with the box ticked and the sphere shown` : `${hash} did not open with the sphere (${JSON.stringify(got)})`);
+      // (the sphere is what any address opens with: that THIS address was read shows in the commas, which it names)
+      const okSphere = got && got.ticked && got.smooth && got.commas && /(^|[#&])print=commas(&|$)/.test(hash);
+      say(okSphere ? 'ok' : 'FAIL', where, 'smooth address', okSphere ? `${hash} opens with the box ticked, the sphere shown, and the commas it names` : `${hash} did not open with the sphere and the commas (${JSON.stringify(got)})`);
       await ctx5.close();
     }
     // back to the solid, and the Twist where it was, for what follows
@@ -981,6 +992,47 @@ async function runViewport(vp) {
       if (await F.locator(SEL.smoothBox).first().isChecked()) { await sm.scrollIntoViewIfNeeded(); await sm.click(); await settle(800); }
       if (await F.locator(SEL.chainBox).first().isChecked()) { await ch.scrollIntoViewIfNeeded(); await ch.click(); await settle(800); }
     }
+  }
+
+  // ---- how the page opens: with the Voronoi chainmail and the round sphere (his ask of Tue 1 Dec 2026: '"voronoi"
+  // and "smooth" should be the default settings of on'). A plain link, in a browser of its own: the two boxes are
+  // ticked, both panes show it, the address is the plain one. Unticked, the address says so, and opens so.
+  if (!gotCards || !(await has(SEL.chainBox)) || !(await has(SEL.smoothBox))) say('skip', where, 'opens', `no cards, no ${SEL.chainBox} or ${SEL.smoothBox}`);
+  else {
+    const top = page.url().split('#')[0], problems = [];
+    const fresh = () => browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: SCALE, isMobile: vp.phone, hasTouch: vp.phone });
+    const look = (f) => f.evaluate((S) => {
+      const P = window.__pqrs, s = P.surface(), ci = P.chainInfo() || {}, box = (sel) => { const el = document.querySelector(sel); return el ? !!el.checked : null; };
+      return { boxes: [box(S.chainBox), box(S.smoothBox), box(S.fixBox), box(S.linkBox)], chain: !!ci.on, smooth: !!(s.info && s.info.smooth), hash: P.state().hash, own: window.location.hash, sub: (document.querySelector(S.surfaceSub) || {}).textContent || '' };
+    }, SEL);
+    const until = async (f, pg, want) => { let r = null; for (let i = 0; i < 24; i++) { r = await look(f).catch(() => null); if (r && want(r)) break; await pg.waitForTimeout(250); } return r; };
+    const ctxA = await fresh();
+    let r0 = null, r1 = null, r2 = null, r3 = null;
+    try {
+      const plain = await open(top, ctxA);
+      r0 = await until(plain.F, plain.pg, (r) => r.chain && r.smooth);
+      if (!r0 || JSON.stringify(r0.boxes) !== '[true,true,false,false]') problems.push(`a plain link opens with the boxes (chainmail, smooth, fix, interlinked) at ${JSON.stringify(r0 && r0.boxes)}`);
+      if (!r0 || !r0.chain) problems.push('a plain link opens without the chainmail in the Pattern pane');
+      if (!r0 || !r0.smooth) problems.push(`a plain link opens without the sphere ("${r0 && r0.sub}")`);
+      if (r0 && r0.hash !== '#') problems.push(`the plain page's address is ${r0.hash}`);
+      if (r0 && r0.own.length > 1) problems.push(`the plain page wrote itself the address ${r0.own}`);
+      // both unticked (a press on each label)
+      for (const sel of [SEL.chainLabel, SEL.smoothLabel]) { const l = plain.F.locator(sel).first(); await l.scrollIntoViewIfNeeded(); await l.click(); await plain.pg.mouse.move(2, 2); await plain.pg.waitForTimeout(700); }
+      r1 = await until(plain.F, plain.pg, (r) => !r.chain && !r.smooth);
+      if (!r1 || r1.boxes[0] || r1.boxes[1] || r1.chain || r1.smooth) problems.push(`unticked, the page shows ${JSON.stringify(r1 && { boxes: r1.boxes, chain: r1.chain, smooth: r1.smooth })}`);
+      if (r1 && r1.hash !== START) problems.push(`with both unticked the address is ${r1.hash} (${START} is expected)`);
+      // that address, in another browser: the commas and the solid
+      if (r1) {
+        const ctxB = await fresh();
+        try { const off = await open(top + r1.hash, ctxB); r2 = await until(off.F, off.pg, (r) => !r.boxes[0] && !r.boxes[1]); } finally { await ctxB.close(); }
+        if (!r2 || r2.boxes[0] || r2.boxes[1] || r2.chain || r2.smooth) problems.push(`${r1.hash} opens with ${JSON.stringify(r2 && { boxes: r2.boxes, chain: r2.chain, smooth: r2.smooth })}`);
+      }
+      // ticked again: the plain address again
+      for (const sel of [SEL.smoothLabel, SEL.chainLabel]) { const l = plain.F.locator(sel).first(); await l.scrollIntoViewIfNeeded(); await l.click(); await plain.pg.mouse.move(2, 2); await plain.pg.waitForTimeout(700); }
+      r3 = await until(plain.F, plain.pg, (r) => r.chain && r.smooth);
+      if (!r3 || r3.hash !== '#') problems.push(`ticked again, the address is ${r3 && r3.hash}`);
+    } finally { await ctxA.close(); }
+    say(problems.length ? 'FAIL' : 'ok', where, 'opens', problems.length ? problems.join('; ') : `a plain link opens with "Voronoi chainmail" and "smooth" ticked ("${r0.sub}"), nothing held or linked, at the address ${r0.hash}; both unticked: ${r1.hash}, which opens with the commas and the solid ("${r2.sub}"); ticked again: ${r3.hash}`);
   }
 
   // ---- the middle of the view: under a Twist the pillow under the middle of the Pattern pane stays where it is,

@@ -52,7 +52,11 @@ export const CARD_KEYS = ['01|23', '02|13', '03|12'];
  * seal, so at -20 the doubled square of 3333 and the flat envelope of 2222 stood edge-on. 70 = 90 - 20: the seal
  * across the screen, P to the left, turned by the spec's 20 degrees (the view of Twist of 2222's solid).
  */
-export const DEFAULT_UI = Object.freeze({ j: 0, jp: 0, az: 55, el: 16 });
+export const DEFAULT_UI = Object.freeze({ j: 0, jp: 0, az: 55, el: 16, chain: true, link: false, smooth: true });
+// chain, smooth: the page opens with the Voronoi chainmail and the round sphere. His ask (Tue 1 Dec 2026, through the
+// page's Session tab): '"voronoi" and "smooth" should be the default settings of on'. Till then it opened with the
+// commas and the solid, and an address said print=chain and surf=smooth where the boxes were ticked. What an address
+// does not say is the default: so an address written before that day which names neither now opens with both.
 
 // The Length slider's own range, and how far a Length may go at all. A flip can lead outside the slider's range
 // (seen: 0.11 to 11.4 from 0.4 .. 7), so a card's range follows its number by 8 %, up to the outer limits.
@@ -282,8 +286,12 @@ export function turnTwist(state, step) {
 }
 
 // ---- the address ----------------------------------------------------------------------------------------------------
-// #k=<sig>&m=<perm>&l=<L, 3 dec>&tw=<4 dec>[&tri=k.lo.hi][&j=<journey 0..2, 2 dec>[&jp=<1 | 2: the loop it parts along>]][&v=<az>%2C<el>]
-// "#" alone is 3333 at the engine's defaults. Only the characters [A-Za-z0-9_.=%&/-] are written.
+// #k=<sig>&m=<perm>&l=<L, 3 dec>&tw=<4 dec>[&tri=k.lo.hi][&j=<journey 0..2, 2 dec>[&jp=<1 | 2: the loop it parts along>]]
+//   [&print=commas | linked][&surf=solid][&fix=<Twist>%2C<Length>][&v=<az>%2C<el>]
+// "#" alone is 3333 at the engine's defaults, with the Voronoi chainmail and the round sphere. print: the commas, or
+// the chainmail interlinked (nothing said: the chainmail); surf=solid: the exact solid (nothing said: the sphere).
+// print=chain and surf=smooth, which addresses said till 1 Dec 2026, are read as what they said.
+// Only the characters [A-Za-z0-9_.=%&/-] are written.
 
 /** A number as the address writes it: `dec` decimals at most, no trailing zeros, never "-0". */
 const num = (x, dec) => { const n = Number(Number(x).toFixed(dec)); return Object.is(n, -0) || n === 0 ? '0' : String(n); };
@@ -320,8 +328,10 @@ function triForAddress(state, L, tw) {
 /**
  * The address of a state and of what the page shows of it.
  *   ui   { j: the journey 0..2 (0 surface, 1 two pillows, 2 open crowns), jp: the partition it parts along (0, 1, 2),
- *          az, el: the turntable's view in degrees }
- *        j = 0 (and then jp), jp = 0 and the view of DEFAULT_UI (or none) are left out.
+ *          az, el: the turntable's view in degrees; chain, link: the print (the Voronoi chainmail, interlinked);
+ *          smooth: the round sphere; fix: { tw, L }, the chain held still as it was there }
+ *        j = 0 (and then jp), jp = 0 and the view of DEFAULT_UI (or none) are left out; so are the chainmail and the
+ *        sphere, which are DEFAULT_UI's too (what ui does not say is DEFAULT_UI's).
  */
 export function toHash(state, ui = {}) {
   const fam = FAMILIES[state.k] || { defaultM: '', defaultL: NaN, defaultTw: NaN, kind: kindOf(state) };
@@ -335,13 +345,14 @@ export function toHash(state, ui = {}) {
   if (j !== '0') parts.push(`j=${j}`);
   // the loop the journey parts along (1, 2: the second or third partition), said only where the journey is under way
   if (j !== '0' && ui && (ui.jp === 1 || ui.jp === 2)) parts.push(`jp=${ui.jp}`);
-  // the print: the commas (nothing said) or the Voronoi chainmail (the Pattern pane's box)
-  // (print=linked: the chainmail, interlinked)
-  if (ui && ui.chain) parts.push(ui.link ? 'print=linked' : 'print=chain');
-  // the Surface pane's "smooth" box: the round sphere in place of the solid
-  if (ui && ui.smooth) parts.push('surf=smooth');
+  // the print: the Voronoi chainmail (nothing said), interlinked (print=linked), or the commas (the Pattern pane's
+  // box unticked: print=commas)
+  const chain = !ui || ui.chain === undefined ? DEFAULT_UI.chain : !!ui.chain, smooth = !ui || ui.smooth === undefined ? DEFAULT_UI.smooth : !!ui.smooth;
+  if (!chain) parts.push('print=commas'); else if (ui && ui.link) parts.push('print=linked');
+  // the Surface pane's "smooth" box: the round sphere (nothing said), or the solid (unticked: surf=solid)
+  if (!smooth) parts.push('surf=solid');
   // the "fix" box: the chainmail held still on the sphere as it was at this Twist and Length of the cut
-  if (ui && ui.smooth && ui.chain && ui.fix && Number.isFinite(ui.fix.tw) && Number.isFinite(ui.fix.L)) parts.push(`fix=${num(ui.fix.tw, 4)}%2C${num(ui.fix.L, 3)}`);
+  if (smooth && chain && ui && ui.fix && Number.isFinite(ui.fix.tw) && Number.isFinite(ui.fix.L)) parts.push(`fix=${num(ui.fix.tw, 4)}%2C${num(ui.fix.L, 3)}`);
   if (ui && Number.isFinite(ui.az) && Number.isFinite(ui.el)) {
     const az = num(wrapDeg(ui.az), 1), el = num(clamp(ui.el, -90, 90), 1);
     if (az !== num(DEFAULT_UI.az, 1) || el !== num(DEFAULT_UI.el, 1)) parts.push(`v=${az}%2C${el}`);
@@ -356,7 +367,8 @@ export function toHash(state, ui = {}) {
  * null when k is there and is not four cone points of orders 2..9.
  *   state.tri   as the address has it, stamped with the numbers read: it goes on with the sliders, as after a flip
  *   state.print the print a pick of that pair leaves (the engine's linkedPrint, as page.js does for a link)
- *   ui          { j, jp, az, el }, DEFAULT_UI where the address says nothing; chain: true where it says print=chain
+ *   ui          { j, jp, az, el, chain, link, smooth }, DEFAULT_UI where the address says nothing (print=commas:
+ *               chain false; print=linked: link too; surf=solid: smooth false); fix: { tw, L } where it says fix=
  */
 export function fromHash(text) {
   const raw = String(text == null ? '' : text), at = raw.indexOf('#'), body = at >= 0 ? raw.slice(at + 1) : raw;
@@ -389,9 +401,11 @@ export function fromHash(text) {
   if (Number.isFinite(jv)) ui.j = clamp(jv, 0, 2);
   const jp = params.get('jp');
   if (jp === '1' || jp === '2') ui.jp = Number(jp);
-  if (params.get('print') === 'chain' || params.get('print') === 'linked') ui.chain = true;
-  if (params.get('print') === 'linked') ui.link = true;
-  if (params.get('surf') === 'smooth') ui.smooth = true;
+  // (what is not one of the words below is the default: also print=chain and surf=smooth, the words of older addresses)
+  const print = params.get('print'), surf = params.get('surf');
+  if (print === 'commas') ui.chain = false;
+  else if (print === 'linked') ui.link = true;
+  if (surf === 'solid') ui.smooth = false;
   const fx = (params.get('fix') || '').split(',').map(parseFloat);
   if (ui.smooth && ui.chain && fx.length === 2 && fx.every(Number.isFinite) && Math.abs(fx[0]) <= 0.5 && fx[1] > 0) ui.fix = { tw: fx[0], L: fx[1] };
   if (v.length === 2 && v.every(Number.isFinite)) { ui.az = wrapDeg(v[0]); ui.el = clamp(v[1], -90, 90); }

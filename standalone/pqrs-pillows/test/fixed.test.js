@@ -236,10 +236,14 @@ test('the address says fix=<Twist>,<Length> when the chain is held, only beside 
   const h = toHash(st, { j: 0, chain: true, smooth: true, fix: held });
   assert.match(h, /(^#|&)fix=0\.0731%2C2\.536(&|$)/);
   assert.deepEqual(fromHash(h).ui.fix, { tw: 0.0731, L: 2.536 });
-  assert.ok(!toHash(st, { j: 0, chain: true, fix: held }).includes('fix='), 'no sphere, nothing held');
-  assert.ok(!toHash(st, { j: 0, smooth: true, fix: held }).includes('fix='), 'no chainmail, nothing held');
+  assert.ok(!toHash(st, { j: 0, chain: true, smooth: false, fix: held }).includes('fix='), 'no sphere, nothing held');
+  assert.ok(!toHash(st, { j: 0, chain: false, smooth: true, fix: held }).includes('fix='), 'no chainmail, nothing held');
   assert.ok(!toHash(st, { j: 0, chain: true, smooth: true }).includes('fix='));
-  assert.ok(!fromHash('#k=2345&surf=smooth&fix=0.1%2C2.5').ui.fix, 'read only beside the chainmail');
+  // (the sphere and the chainmail are what an address opens with: fix= alone says the rest)
+  assert.match(toHash(st, { j: 0, fix: held }), /^#k=2345&m=0132&l=[0-9.]+&tw=0\.2&fix=0\.0731%2C2\.536$/);
+  assert.deepEqual(fromHash('#k=2345&fix=0.1%2C2.5').ui.fix, { tw: 0.1, L: 2.5 });
+  assert.ok(!fromHash('#k=2345&print=commas&fix=0.1%2C2.5').ui.fix, 'read only beside the chainmail');
+  assert.ok(!fromHash('#k=2345&surf=solid&fix=0.1%2C2.5').ui.fix, 'and only on the sphere');
   assert.ok(!fromHash('#k=2345&print=chain&surf=smooth&fix=0.9%2C2.5').ui.fix, 'a Twist out of range holds nothing');
   assert.deepEqual(fromHash('#k=2345&print=linked&surf=smooth&fix=-0.25%2C3').ui.fix, { tw: -0.25, L: 3 });
 });

@@ -246,14 +246,20 @@ test('the surface model: with { smooth } the frame is the sphere, with the same 
   assert.equal(sm.frame(0, 0, { smooth: true }).version, f.version);
 });
 
-test('the address says surf=smooth when the box is ticked, and nothing otherwise', () => {
+test('the address says nothing of the sphere (the page opens with it), and surf=solid when the box is unticked', () => {
+  // (till 1 Dec 2026 it was the other way round: surf=smooth where the box was ticked, nothing for the solid)
   const st = twisted('2345', 0.2);
-  assert.ok(!toHash(st, { j: 0 }).includes('surf'));
-  const h = toHash(st, { j: 0, smooth: true });
-  assert.match(h, /(^#|&)surf=smooth(&|$)/);
-  assert.equal(fromHash(h).ui.smooth, true);
-  assert.ok(!fromHash(toHash(st, { j: 0 })).ui.smooth);
-  assert.ok(!fromHash('#surf=solid').ui.smooth);
+  assert.ok(!toHash(st, { j: 0 }).includes('surf'), 'what is not said is the sphere');
+  assert.ok(!toHash(st, { j: 0, smooth: true }).includes('surf'));
+  const h = toHash(st, { j: 0, smooth: false });
+  assert.match(h, /(^#|&)surf=solid(&|$)/);
+  assert.equal(fromHash(h).ui.smooth, false);
+  assert.equal(fromHash(toHash(st, { j: 0 })).ui.smooth, true);
+  assert.equal(fromHash('#surf=solid').ui.smooth, false);
+  assert.equal(fromHash('#surf=smooth').ui.smooth, true, 'an older address\'s own word for it is still read');
+  assert.equal(fromHash('#').ui.smooth, true);
   const both = toHash(st, { j: 0, chain: true, link: true, smooth: true });
   assert.deepEqual([fromHash(both).ui.chain, fromHash(both).ui.link, fromHash(both).ui.smooth], [true, true, true]);
+  const neither = toHash(st, { j: 0, chain: false, smooth: false });
+  assert.deepEqual([fromHash(neither).ui.chain, fromHash(neither).ui.link, fromHash(neither).ui.smooth], [false, false, false]);
 });

@@ -103,6 +103,10 @@ had been slid (see "What a slider leaves still in the Pattern pane"):
 > animation. I think it has to do with how I'm doing the centering, so improve the centering so that maybe the thing
 > in the center moves the least.
 
+And on Tuesday 1 December, the same way (see "How the page opens"):
+
+> "voronoi" and "smooth" should be the default settings of on
+
 What started it is Chaim Goodman-Strauss's reply to Two features, two handles, public on the critique page linked
 above: *"So the PQRS orbifold is made of two of these pillows, each with two regular corners and with one joining
 loop."* The page is built from that reply as Yaroslav Bulatov understood it; Chaim Goodman-Strauss has not seen it.
@@ -114,17 +118,37 @@ loop."* The page is built from that reply as Yaroslav Bulatov understood it; Cha
 | Presets `2222 3333 2223 2345 4444` and a text field | four orders, each 2 to 9; 2222 is flat, the rest hyperbolic |
 | Pattern pane | the pattern in the Poincaré disc (the plane for 2222), from Two features, two handles; on it, at all times, every partition's two seals (bold) and its loop (thin) in the partition's colour |
 | A legend under the Pattern pane | the four cone points' symbols and names: a blue disc `P3`, a vermillion square `Q3`, a green lozenge `R3`, a purple triangle `S3`. Everywhere else on the tab a cone point is drawn as its symbol: the keys, the cards' heads, the journey's chips, the table, the labels on the solid |
-| The box `Voronoi chainmail` in the Pattern pane's head | ticked: PQRS weaves' Voronoi chainmail in place of the commas and the partitions' lines, in both panes (a collar round every copy of every cone point; on the solid one ring round each); unticked (the page opens so): everything as it was |
+| The box `Voronoi chainmail` in the Pattern pane's head | ticked (the page opens so, since 1 Dec): PQRS weaves' Voronoi chainmail in place of the commas and the partitions' lines, in both panes (a collar round every copy of every cone point; on the solid one ring round each); unticked: the commas, and every partition's lines |
 | The box `interlinked` in the chainmail's key | the two collars of each pillow of the loop moved last are linked (larger rings, each under and over its mate); a Twist slides the two pillows' rings over one another and never undoes a link |
 | A full-screen button in the Pattern pane's corner | the pane over the whole screen (the browser's own full screen, or laid over the page where that is refused); the same button or Esc brings it back |
 | Surface pane | the solid, a turntable; the pattern's own commas printed on it; the same six seals and three loops; each cone point a dot in its colour with its symbol beside it |
-| The box `smooth` in the Surface pane's head | ticked: a round, opaque sphere in place of the solid, the loop moved last a parallel of it, a Twist a plain turn of one cap against the other; the print, the lines and the chainmail's rings laid on it, each cone point its symbol as a stud lying on the sphere |
+| The box `smooth` in the Surface pane's head | ticked (the page opens so, since 1 Dec; unticked: the solid): a round, opaque sphere in place of the solid, the loop moved last a parallel of it, a Twist a plain turn of one cap against the other; the print, the lines and the chainmail's rings laid on it, each cone point its symbol as a stud lying on the sphere |
 | The box `fix` beside it | ticked: the chainmail is left on the sphere as it is at that moment, the Twist goes on turning the cone points under it, and the Pattern pane shows what those fixed curves are in the pattern now. It ticks `smooth` and `Voronoi chainmail` with it |
 | Three cards `PQ\|RS` blue, `PR\|QS` vermillion, `PS\|QR` purple | Length and Twist of each partition's loop; all three are equals, none is shown as "active". The name of each Twist row is a play button: it runs that Twist round and round |
 | The pillows of each partition, a table | for each partition its two pillows: corners, loop, seal, heights, area; a line that says the solid is exact, when it is flat, and when a loop has left the edges |
 | Journey: Join, Part, a scrubber, three chips | one move from the `surface` to the `open crowns` and back: one press each way; along the loop of the partition its chips choose |
 | Tutorial tab | six short sections with the formulas (`src/tutorial.html`) |
-| Address | `#k=<orders>&m=<marking>&l=<Length>&tw=<Twist>[&tri=…][&j=<journey>[&jp=<loop>]][&print=chain \| linked][&surf=smooth[&fix=<Twist>,<Length>]][&v=<az>,<el>]` |
+| Address | `#k=<orders>&m=<marking>&l=<Length>&tw=<Twist>[&tri=…][&j=<journey>[&jp=<loop>]][&print=commas \| linked][&surf=solid][&fix=<Twist>,<Length>][&v=<az>,<el>]`; what is not said is how the page opens (the chainmail, the sphere) |
+
+## How the page opens (`state.js` `DEFAULT_UI`, `toHash`, `fromHash`)
+
+His ask of 1 December (above): '"voronoi" and "smooth" should be the default settings of on'.
+
+- A plain link opens with `Voronoi chainmail` and `smooth` ticked (`DEFAULT_UI.chain`, `.smooth`); `interlinked`
+  and `fix` are not. The page's shell stands that way before any script runs (the boxes `checked`, the chainmail's
+  key shown): nothing flashes.
+- **The address says what is NOT as the page opens.** Till then it said `print=chain` and `surf=smooth` where a box
+  was ticked and nothing for the commas and the solid. Now nothing is said of the chainmail or the sphere,
+  `print=commas` and `surf=solid` say a box is unticked, `print=linked` the links. `#` alone is still the page as it
+  opens. The old words are still read as what they said.
+- **Addresses written before 1 December that name neither now open with both** (the orbifold, its cut and numbers
+  as they were; the print and the surface as the page now opens). That is what "default" means, and it keeps an
+  address short; the other way (an address that names a state keeps the old meaning of saying nothing) would have
+  had a plain link and `#k=3333` open differently. The link of his report of 29 Nov (`…&print=linked&v=…`) opens
+  with its links, on the sphere.
+- The gate's own page is opened at `#print=commas&surf=solid`: most of its checks were written for the commas and
+  the solid and tick what they need. `opens` is the check of the plain link.
+- Under way the journey is the solid's, as before: Part, pressed on the sphere, shows the solid parting.
 
 ## What changed on 27 November, late (his three asks, 22:55)
 
@@ -391,7 +415,7 @@ Twist itself.
   rings of one hemisphere turn together, and stay linked.
 - **What stays as it was.** Pressing another card's slider changes nothing; once that slider moves, its loop is the
   equator (the picture is laid anew: a sphere has one equator). The journey parts the solid: under way the picture
-  is the solid's. `&surf=smooth` in the address.
+  is the solid's. In the address nothing is said of the sphere (it is how the page opens); `&surf=solid` is the solid.
 - Lines on it are true geodesics of the pattern, laid point by point (`trace`: a point the share t of the way is
   `sinh((1-t)d) a + sinh(td) b` over `sinh d`; a first version took the chord's point straight up to the
   hyperboloid, which is right only through the frame's origin, and drew the cut's own loop 60 degrees off the
@@ -676,8 +700,8 @@ line a check, `ok …`, `FAIL …` or `skip …` (a part of the page that is not
   side is clearly better, so after a round trip a label may sit elsewhere while the solid is the same to the pixel;
 - **chainmail**: the box ticked by a press on its label: both panes change, every collar had all its neighbours, each
   cone point's mark lies where the pane itself has that cone point (also after the pattern is slid), the address
-  says `print=chain` and opens ticked in a browser of its own; unticked: both panes as they were, no pixel differing
-  by more than 1 of 255. Then the **switch** lines again with the box ticked, on 3333 and 2222;
+  names no print (unticked: `print=commas`) and opens ticked in a browser of its own, with the solid it names;
+  unticked: both panes as they were, no pixel differing by more than 1 of 255. Then the **switch** lines again with the box ticked, on 3333 and 2222;
 - **interlinked**: the chainmail's `interlinked` box: on 3333 R with S and P with Q are linked; card 1's Twist played
   for 6.6 s (it comes round once): both links are there at every one of 44 reads; another card's slider pressed
   changes no pixel; after that card's Twist moved the links are Q with S and P with R; the address says
@@ -688,15 +712,18 @@ line a check, `ok …`, `FAIL …` or `skip …` (a part of the page that is not
 - **linked crossings**: three addresses with `print=linked` (the one of his report, 3333, and a 2222 where the
   rings stand close), each in a browser of its own: at the two crossings of each linked pair the picture is the
   collar's own colour where it lies over its mate, and the mate's where it lies under; pieces were painted;
-- **smooth**: the box ticked by a press on its label: the Surface pane changes, its line says so, the address says
-  `surf=smooth` and opens ticked in a browser of its own; unticked: the solid as it was, no pixel differing by more
-  than 1 of 255; on the sphere a Twist of 0.12 leaves the marks of the cut's first pair where they are (under 1.5 px)
+- **smooth**: the box ticked by a press on its label: the Surface pane changes, its line says so, the address
+  names no surface (unticked: `surf=solid`) and opens ticked in a browser of its own, with the commas it names;
+  unticked: the solid as it was, no pixel differing by more than 1 of 255; on the sphere a Twist of 0.12 leaves the marks of the cut's first pair where they are (under 1.5 px)
   and moves the other pair's;
 - **fix**: the box ticked from the plain page: `smooth` and the chainmail come with it and the chain is held; a
   Twist of 0.12: the rings stay on the sphere, the cut's first pair stays and the other pair turns under them, the
   Pattern pane changes; a whole turn on, the first picture again, and 0.12 further the second; unticked there: the
   state's own chainmail (at the whole turn itself it IS the held one), and the two other boxes stay ticked; the
   address says `fix=` and opens with the chain held in a browser of its own;
+- **opens**: a plain link in a browser of its own: `Voronoi chainmail` and `smooth` are ticked, `fix` and
+  `interlinked` are not, both panes show it, the address is `#`; both unticked, the address is
+  `#print=commas&surf=solid`, which opens with the commas and the solid in another browser; ticked again, `#`;
 - **middle**: three times in a browser of its own: the pattern slid by the mouse (down; left and up; down, with
   another loop's Twist), then the Twist turned by six steps of 0.004 turn: the two cone points of the pillow under
   the middle of the Pattern pane (the page says which, and where; each is followed by the chainmail's own copy of
@@ -761,7 +788,7 @@ frame that holds the page, and on a phone-size screen the bar's shadow fell on a
 scroll (14 % of the pane "changed" on the live page, 29 Nov; nothing of the page's).
 
 On the build of 29 Nov (with the chainmail's, the play's, the links', the sphere's and the full screen's lines):
-109 ok, 0 FAIL, 0 skip in 408 s (with the symbols' line, the two of `fix` and, on 30 Nov, `middle`). Once in
+111 ok, 0 FAIL, 0 skip in 439 s (with the symbols' line, the two of `fix`, on 30 Nov `middle`, on 1 Dec `opens`). Once in
 some thirty runs `play` has said "only 0.02 % of the Surface pane changed" on the desktop: the picture taken was the
 frame from before the play; the same build passed when run again (1 Dec).
 

@@ -40,7 +40,7 @@
         <div class="pane-head">
           <span class="pane-title">Pattern</span>
           <span class="pane-sub" id="pat-sub">Poincaré disc</span>
-          <label class="pq-check" for="chain"><input type="checkbox" id="chain"><span>Voronoi chainmail</span></label>
+          <label class="pq-check" for="chain"><input type="checkbox" id="chain" checked><span>Voronoi chainmail</span></label>
         </div>
         <button type="button" class="btn-quiet pane-reset pq-fs" id="fs2" aria-label="Pattern, full screen" aria-pressed="false" title="Full screen">
           <svg class="ic-enter" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg>
@@ -56,8 +56,8 @@
       <div class="pane pq-pane-surf" id="pane">
         <div class="pane-head">
           <span class="pane-title">Surface</span>
-          <span class="pane-sub" id="surf-sub">the exact solid, in the Poincaré ball</span>
-          <label class="pq-check" for="smooth"><input type="checkbox" id="smooth"><span>smooth</span></label>
+          <span class="pane-sub" id="surf-sub">smooth: a sphere, the loop moved last a parallel of it</span>
+          <label class="pq-check" for="smooth"><input type="checkbox" id="smooth" checked><span>smooth</span></label>
           <label class="pq-check" for="fix"><input type="checkbox" id="fix"><span>fix</span></label>
         </div>
         <button type="button" class="btn-quiet pane-reset" id="reset-view" aria-label="Reset the 3D view" title="Reset the view" hidden>
@@ -78,7 +78,7 @@
         <span class="pq-key-item"><i class="pq-sym" data-cone="2" data-name=""></i><span id="key-cone-2">R</span></span>
         <span class="pq-key-item"><i class="pq-sym" data-cone="3" data-name=""></i><span id="key-cone-3">S</span></span>
       </div>
-      <div class="pq-key" id="pat-key" aria-label="Key">
+      <div class="pq-key" id="pat-key" aria-label="Key" hidden>
         <span class="pq-key-item"><i class="pq-kline" data-part="1"></i><span id="key-part-1">P Q | R S</span></span>
         <span class="pq-key-item"><i class="pq-kline" data-part="2"></i><span id="key-part-2">P R | Q S</span></span>
         <span class="pq-key-item"><i class="pq-kline" data-part="3"></i><span id="key-part-3">P S | Q R</span></span>
@@ -86,7 +86,7 @@
         <span class="pq-key-item pq-key-how"><i class="pq-kline pq-kthin"></i><span>loop: parts the pairs</span></span>
       </div>
 
-      <div class="pq-key" id="chain-key" aria-label="Key" hidden>
+      <div class="pq-key" id="chain-key" aria-label="Key">
         <label class="pq-check pq-check-key" for="link"><input type="checkbox" id="link"><span>interlinked</span></label>
         <span class="pq-key-item pq-key-how"><span id="chain-how">collar: the rim of a cone point's Voronoi cell, pushed out to link</span></span>
       </div>
@@ -160,7 +160,7 @@
 
     <section class="tut-sec" id="tut-crown">
       <h2>3. A pillow alone: the crown</h2>
-      <p>Part, under the Surface pane, takes the solid apart along one loop (the chips choose which; a slider never does) and opens each pillow along its seal, in one move; Join brings it back. An open pillow needs no hyperbolic space. In Fermi coordinates about the loop (\(\theta\) along it, \(s\) the distance from it) the metric is \(ds^2 + \cosh^2 s\,d\theta^2\), and the surface of revolution</p>
+      <p>Part, under the Surface pane, takes the solid apart along one loop (the chips choose which; a slider never does) and opens each pillow along its seal, in one move; Join brings it back. (From the round sphere too: under way it is the solid that parts.) An open pillow needs no hyperbolic space. In Fermi coordinates about the loop (\(\theta\) along it, \(s\) the distance from it) the metric is \(ds^2 + \cosh^2 s\,d\theta^2\), and the surface of revolution</p>
       \[
         \begin{aligned}
         r(s) &= \frac{L}{2\pi}\cosh s, \qquad \varphi = \frac{2\pi\,\theta}{L},\\[6pt]
@@ -202,9 +202,9 @@
       <p>While a card's slider moves, that card keeps its loop. Another card's loop gives way to its twin when the moving Twist passes \(0\) or \(\pm\tfrac12\): its Length continues, its Twist changes sign. There the solid is flat and the twin's seals lie on the old ones, front and back exchanged, so no line jumps. A loop dragged until it is longer than its own twin no longer runs round two edges of the solid: the edges are then the twin's seals, and the card's seals cross the faces. The line under the table says when.</p>
       <p>The mark beside a Twist's name plays that Twist round and round. A Twist is read up to whole turns: at \(\mathrm{tw}\) and at \(\mathrm{tw} - 1\) the far pair's copies are the same row of points, each named two steps on. So past \(+\tfrac12\) the Twist comes in again at \(-\tfrac12\), and nothing but its number changes there.</p>
       <p>The page draws each cone point as its <strong>symbol</strong>: \(P\) a disc, \(Q\) a square, \(R\) a lozenge, \(S\) a triangle (the legend under the Pattern pane gives their orders).</p>
-      <p><strong>Voronoi chainmail</strong> (the box over the Pattern pane) is a print that needs no partition at all, taken from <a href="https://spacesheep.dev/@yaroslavvb/pqrs-weaves">PQRS weaves</a>. Each cone point owns the points nearer to it than to any other cone point: its Voronoi cell, a convex geodesic polygon. Its collar is the cell's rim, pushed out to \(1.08\) of the half distance toward cone points of another name, so that neighbouring collars lie over one another and link like mail, and held to \(0.84\) of it toward copies of its own name, so that two collars of one colour never touch. Where collars cross, P lies over Q over R over S. On the solid each collar is one ring round its cone point. The collars move with every Length and Twist, and a touch of another card moves nothing in them either.</p>
+      <p><strong>Voronoi chainmail</strong> (the box over the Pattern pane, ticked when the page opens; unticked, the print is the commas and each partition's lines) is a print that needs no partition at all, taken from <a href="https://spacesheep.dev/@yaroslavvb/pqrs-weaves">PQRS weaves</a>. Each cone point owns the points nearer to it than to any other cone point: its Voronoi cell, a convex geodesic polygon. Its collar is the cell's rim, pushed out to \(1.08\) of the half distance toward cone points of another name, so that neighbouring collars lie over one another and link like mail, and held to \(0.84\) of it toward copies of its own name, so that two collars of one colour never touch. Where collars cross, P lies over Q over R over S. On the solid each collar is one ring round its cone point. The collars move with every Length and Twist, and a touch of another card moves nothing in them either.</p>
       <p>Can the collars be <strong>interlinked</strong>, like mail, and a Twist still go on for ever? Not across the loop that is twisted. A Twist slides everything on one side of the loop along it against everything on the other side: after \(n\) turns, \(n\) whole lengths of the loop. Two linked rings stay linked wherever their cone points go, so a ring linked across the loop would have to reach \(n\) loops far: no size of ring does that for every \(n\). What does not slide is one pillow against itself. So the box "interlinked" links the two collars of each pillow of the loop moved last (larger rings: each reaches \(1.4\) of the half distance toward its mate, and goes under and then over it); the two pillows are two layers, and the Twist slides one over the other. Any two cone points are parted by one of the three loops, so no link outlasts the Twists of all three cards: when another card's slider moves, the links are that card's.</p>
-      <p><strong>Smooth</strong> (the box over the Surface pane) shows why. It lays the orbifold on a round sphere, not to scale: the loop moved last is the equator, each of its two pillows a hemisphere with its seal over the pole, and a Twist is a plain turn of the upper hemisphere against the lower. Nothing creases; a cone point is its symbol there, a small plate lying on the sphere, and round one of order \(n\) the pattern is shown \(n\) times as wide. The rings of the upper two cone points go round against the rings of the lower two, turn after turn: a ring above, linked with a ring below, would be wound once round the sphere with every turn. The two rings of one hemisphere turn together, and those are the two the box "interlinked" links.</p>
+      <p><strong>Smooth</strong> (the box over the Surface pane, ticked when the page opens; unticked, the pane shows the solid of §2) shows why. It lays the orbifold on a round sphere: the loop moved last is a parallel of it, each of its two pillows a cap with its seal over the pole, and a Twist is a plain turn of the upper cap against the lower. The great circle through the four cone points at Twist \(0\) is to scale, the rest is not. Nothing creases; a cone point is its symbol there, a small plate lying on the sphere, and round one of order \(n\) the pattern is shown \(n\) times as wide. The rings of the upper two cone points go round against the rings of the lower two, turn after turn: a ring above, linked with a ring below, would be wound once round the sphere with every turn. The two rings of one cap turn together, and those are the two the box "interlinked" links.</p>
       <p><strong>Fix</strong> (beside it) leaves the chainmail on the sphere as it is at that moment and lets the Twist go on. The cone points turn under the held rings, and the Pattern pane shows what those rings are in the pattern now: a ring is a ring round its cone point only while the cone point is inside it. After a whole turn everything is back.</p>
       <p>Hatcher and Thurston are cited for this only: pants decompositions are joined by elementary moves; on a sphere with four cone points the move is to a loop meeting the old one twice. The triangle and the cubic are this page's own statements.</p>
     </section>

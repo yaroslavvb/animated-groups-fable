@@ -383,8 +383,12 @@ test('under a real drag (each step from the state before) an inactive card\'s Tw
   assert.ok(jumps > 0, 'by the rule alone the Twist of an inactive card jumps by half a turn where it passes a quarter turn');
 });
 
+// what an address that says nothing of them opens with (the Voronoi chainmail and the round sphere, since 1 Dec 2026)
+const UI = (o = {}) => ({ j: 0, jp: 0, az: 55, el: 16, chain: true, link: false, smooth: true, ...o });
+
 test('the address: grammar, the allowed characters, defaults', () => {
   assert.equal(S.toHash(S.stateFor('3333')), '#');
+  assert.deepEqual({ ...S.DEFAULT_UI }, UI(), 'the page opens with the chainmail and the sphere');
   assert.equal(S.toHash(S.stateFor('3333'), S.DEFAULT_UI), '#');
   assert.equal(S.toHash(S.stateFor('2346')), '#k=2346&m=0132&l=2.559&tw=0');
   assert.equal(S.toHash(S.stateFor('2222')), '#k=2222&m=0123&l=1&tw=0');
@@ -402,7 +406,7 @@ test('the address: grammar, the allowed characters, defaults', () => {
   assert.equal(S.toHash(S.stateFor('3333'), { j: 7, az: 350.04, el: 123 }), '#j=2&v=-10%2C90');
   assert.equal(S.toHash(S.stateFor('3333'), { az: 12.345, el: -3.21 }), '#v=12.3%2C-3.2');
   // "#" alone, nothing, or parts that cannot be read: 3333 at the engine's defaults
-  for (const t of ['#', '', null, undefined, '#tutorial', '#m=zzzz&l=abc&tw=', '#k=']) assert.deepEqual(S.fromHash(t), { state: S.stateFor('3333'), ui: { j: 0, jp: 0, az: 55, el: 16 } }, String(t));
+  for (const t of ['#', '', null, undefined, '#tutorial', '#m=zzzz&l=abc&tw=', '#k=']) assert.deepEqual(S.fromHash(t), { state: S.stateFor('3333'), ui: UI() }, String(t));
   // not four cone points: null
   for (const t of ['#k=333*', '#k=22222', '#k=o33', '#k=33', '#k=hello', '#k=2341&m=0123']) assert.equal(S.fromHash(t), null, t);
   // only the allowed characters, for every state this file makes
@@ -413,6 +417,23 @@ test('the address: grammar, the allowed characters, defaults', () => {
     assert.match(h, /^#[A-Za-z0-9_.=%&/-]*$/, h);
     assert.match(h, /^#(k=[2-9]{4}&m=[0-3]{4}&l=[0-9.]+&tw=-?[0-9.]+(&tri=-?\d+\.(-?\d+|_)\.(-?\d+|_))?)?(&?j=[0-9.]+)?(&?v=-?[0-9.]+%2C-?[0-9.]+)?$/, h);
   }
+  // the two boxes: said only where they are NOT as the page opens (the commas, the links, the solid), in this order
+  const st = S.stateFor('2346');
+  assert.equal(S.toHash(st, { chain: true, smooth: true }), '#k=2346&m=0132&l=2.559&tw=0');
+  assert.equal(S.toHash(st, { chain: false, smooth: false }), '#k=2346&m=0132&l=2.559&tw=0&print=commas&surf=solid');
+  assert.equal(S.toHash(st, { chain: true, link: true, smooth: false, j: 1, az: 30, el: 20 }), '#k=2346&m=0132&l=2.559&tw=0&j=1&print=linked&surf=solid&v=30%2C20');
+  assert.equal(S.toHash(S.stateFor('3333'), { chain: false, smooth: false }), '#print=commas&surf=solid');
+  for (const chain of [true, false]) for (const link of [true, false]) for (const smooth of [true, false]) {
+    const h = S.toHash(st, { chain, link, smooth });
+    assert.match(h, /^#[A-Za-z0-9_.=%&/-]*$/, h);
+    assert.deepEqual(S.fromHash(h).ui, UI({ chain, link: chain && link, smooth }), h);
+    assert.equal(S.toHash(st, S.fromHash(h).ui), h, 'the address of what an address opens is that address');
+  }
+  // the words of addresses written before 1 Dec 2026 are still read as what they said
+  assert.deepEqual(S.fromHash('#k=2346&print=chain&surf=smooth').ui, UI());
+  assert.deepEqual(S.fromHash('#k=2346&print=linked').ui, UI({ link: true }));
+  // ... and a word that is none of them is no word
+  assert.deepEqual(S.fromHash('#k=2346&print=stripes&surf=cube').ui, UI());
 });
 
 test('the address: round trips (the five presets, a typed signature, a flipped state, a state with tri)', () => {
@@ -420,7 +441,7 @@ test('the address: round trips (the five presets, a typed signature, a flipped s
   for (const sig of SIGS) {
     const st = S.stateFor(sig), back = S.fromHash(S.toHash(st, { j: 2, az: 40, el: -10 }));
     assert.deepEqual(back.state, st, sig);
-    assert.deepEqual(back.ui, { j: 2, jp: 0, az: 40, el: -10 });
+    assert.deepEqual(back.ui, UI({ j: 2, az: 40, el: -10 }));
     assert.equal(S.fromHash(`#k=${sig}`).state.L, FAMILIES[sig].defaultL);
   }
   assert.equal(S.fromHash('#k=3333&m=0123&l=2.634&tw=0').state.L, 2 * Math.acosh(2));
@@ -492,9 +513,9 @@ test('the address: clamps, parts that cannot be read, a whole URL', () => {
   assert.deepEqual(S.fromHash('#k=3333&m=2031&l=2.634&tw=0&tri=0._._').state.tri, { k: 0, lo: null, hi: null, L: 2 * Math.acosh(2), tw: 0 });
   const u = S.fromHash('https://spacesheep.dev/@yaroslavvb/pqrs-pillows#k=2222&m=0123&l=1.2&tw=0.1&j=0.5&v=30,20');
   assert.equal(u.state.k, '2222'); assert.equal(u.state.L, 1.2); assert.equal(u.state.tw, 0.1);
-  assert.deepEqual(u.ui, { j: 0.5, jp: 0, az: 30, el: 20 }, 'a plain comma in v is read too');
-  assert.deepEqual(S.fromHash('k=2346&j=9&v=400%2C-200').ui, { j: 2, jp: 0, az: 40, el: -90 });
-  assert.deepEqual(S.fromHash('#k=2346&j=x&v=1').ui, { j: 0, jp: 0, az: 55, el: 16 });
+  assert.deepEqual(u.ui, UI({ j: 0.5, az: 30, el: 20 }), 'a plain comma in v is read too');
+  assert.deepEqual(S.fromHash('k=2346&j=9&v=400%2C-200').ui, UI({ j: 2, az: 40, el: -90 }));
+  assert.deepEqual(S.fromHash('#k=2346&j=x&v=1').ui, UI());
   // a link to another pair than the family's own opens with a print and four comma angles
   const st = S.fromHash('#k=3333&m=1203&l=3.85&tw=0.25').state;
   assert.equal(st.thetas.length, 4); assert.ok(st.thetas.every(Number.isFinite));

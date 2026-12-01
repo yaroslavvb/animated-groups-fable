@@ -158,16 +158,22 @@ test('on the solid: with { chain } a frame carries four rings (an edge and a col
   }
 });
 
-test('the address says print=chain when the box is ticked, and nothing otherwise', () => {
+test('the address says nothing of the chainmail (the page opens with it), and print=commas when the box is unticked', () => {
+  // (till 1 Dec 2026 it was the other way round: print=chain where the box was ticked, nothing for the commas)
   const st = twisted('2345', 0.2);
-  assert.ok(!toHash(st, { j: 0 }).includes('print'));
-  const h = toHash(st, { j: 0, chain: true });
-  assert.match(h, /(^#|&)print=chain$/);
-  assert.equal(fromHash(h).ui.chain, true);
-  assert.ok(!fromHash(toHash(st, { j: 0 })).ui.chain);
-  assert.equal(toHash(stateFor('3333'), { chain: true }), '#print=chain');
+  assert.ok(!toHash(st, { j: 0 }).includes('print'), 'what is not said is the chainmail');
+  assert.ok(!toHash(st, { j: 0, chain: true }).includes('print'));
+  const h = toHash(st, { j: 0, chain: false });
+  assert.match(h, /(^#|&)print=commas(&|$)/);
+  assert.equal(fromHash(h).ui.chain, false);
+  assert.equal(fromHash(toHash(st, { j: 0 })).ui.chain, true);
+  assert.equal(toHash(stateFor('3333'), { chain: true }), '#');
+  assert.equal(toHash(stateFor('3333'), { chain: false }), '#print=commas');
+  // an older address's own word for it is still read
   assert.equal(fromHash('#print=chain').state.k, '3333');
-  assert.ok(!fromHash('#print=commas').ui.chain);
+  assert.equal(fromHash('#print=chain').ui.chain, true);
+  assert.equal(fromHash('#print=commas').ui.chain, false);
+  assert.equal(fromHash('#').ui.chain, true);
 });
 
 test('the look: PQRS weaves\' four cone colours, P blue, Q vermillion, R green, S purple; a ribbon is 5 to 14 px', () => {
@@ -291,7 +297,9 @@ test('interlinked on the solid: pillow by pillow, its two rings and then the pie
   assert.match(h, /(^#|&)print=linked$/);
   assert.deepEqual([fromHash(h).ui.chain, fromHash(h).ui.link], [true, true]);
   assert.ok(!fromHash(toHash(st, { j: 0, chain: true })).ui.link);
-  assert.ok(!toHash(st, { j: 0, link: true }).includes('print'), 'no chainmail, nothing to link');
+  assert.match(toHash(st, { j: 0, chain: false, link: true }), /(^#|&)print=commas(&|$)/, 'no chainmail, nothing to link');
+  assert.equal(fromHash(toHash(st, { j: 0, chain: false, link: true })).ui.link, false);
+  assert.match(toHash(st, { j: 0, link: true }), /(^#|&)print=linked(&|$)/, 'the chainmail is what is not said: its links are');
 });
 
 test('interlinked: a piece ends where only its own collar is seen, never on another collar of its mate\'s name', () => {

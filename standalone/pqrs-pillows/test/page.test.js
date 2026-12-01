@@ -80,11 +80,17 @@ test('phones: the panes stay side by side, fields are 16 px, sliders 44 px tall'
   assert.match(css, /\.pq-swrap input\[type="range"\] \{[^}]*font-size: 16px/);
 });
 
-test('the "Voronoi chainmail" box: in the Pattern pane\'s head, named so, unticked; its key; the hooks the gate uses', () => {
+test('the "Voronoi chainmail" box: in the Pattern pane\'s head, named so, TICKED (as "smooth" is); its key; the hooks the gate uses', () => {
+  // (his ask, Tue 1 Dec 2026: '"voronoi" and "smooth" should be the default settings of on'; till then both were
+  // unticked. The shell stands as the page will: nothing flashes before the script has opened the address.)
   const head = template.slice(template.indexOf('id="pane2"'), template.indexOf('id="pat-wrap"'));
-  assert.match(head, /<label class="pq-check" for="chain"><input type="checkbox" id="chain"><span>Voronoi chainmail<\/span><\/label>/);
-  assert.ok(!/id="chain"[^>]*checked/.test(template), 'the page opens with the commas');
-  assert.match(template, /<div class="pq-key" id="chain-key"[^>]*hidden>/);
+  assert.match(head, /<label class="pq-check" for="chain"><input type="checkbox" id="chain" checked><span>Voronoi chainmail<\/span><\/label>/);
+  assert.match(template, /<label class="pq-check" for="smooth"><input type="checkbox" id="smooth" checked><span>smooth<\/span><\/label>/);
+  assert.ok(!/id="(fix|link)"[^>]*checked/.test(template), 'nothing is held and nothing linked when the page opens');
+  assert.match(template, /<div class="pq-key" id="pat-key"[^>]*hidden>/);
+  assert.ok(!/<div class="pq-key" id="chain-key"[^>]*hidden/.test(template), 'the chainmail\'s key is the one shown');
+  assert.match(template, /id="surf-sub">smooth: a sphere/);
+  assert.equal(read('state.js').includes('chain: true, link: false, smooth: true'), true, 'DEFAULT_UI says so');
   // (the four cone points' own key moved out of it: it is the legend now, shown with either print)
   const chainKey = template.slice(template.indexOf('id="chain-key"'), template.indexOf('id="journey"'));
   assert.ok(chainKey.includes('id="link"') && chainKey.includes('id="chain-how"') && !chainKey.includes('pq-sym'));
