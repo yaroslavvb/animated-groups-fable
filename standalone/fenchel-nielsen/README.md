@@ -77,7 +77,8 @@ tenth (about 21:25): *"for the twist controls, allow two fingered drag on trackp
 | his words | here |
 |---|---|
 | click a couple of points … on the Poincaré disk and on the orbifold | a tap on a spike of the surface, on a collar of the pattern, or on a chip over the surface chooses that cone point; the last two chosen count; Esc lets go |
-| a button called "Cut" | right below the row of feature chips, under the first of them (key `C`); it is on only when the two can be cut, and the pane's head says how long the cut would be, or why not |
+| a button called "Cut" | on the surface's canvas, at its top left, right below the row of feature chips and under the first of them (key `C`); it is on only when the two can be cut, and the pane's head says how long the cut would be, or why not |
+| currently it cuts off the top bit because of "Cut" button, the Cut button should be on canvas, so there's extra vertical space for the diagram (1 Dec, with a picture of `33*23`, the crown turned up and cut off at the canvas's edge) | since 29 Nov Cut had a row of its own between the chips and the canvas, 51 px high. It now stands on the canvas (`.stage > #cut`), the canvas begins right under the chips and has those 51 px, and the figure passes behind the button. While it waits the button is pale but solid, so the figure does not show through it. With it a fault of the framing went: what keeps the figure in view counted balls, spikes and tubes, not a crown's cup or a mirror's rim, so a crown stuck out of the frame (on a phone it was cut off at the canvas's edge as the page opened). `pose()` in `figure.js` now frames all the figure is made of, about the middle of all of it |
 | when the cut becomes available maybe flash or highlight it | the moment two features that can be cut are chosen, Cut pulses twice (a ring that runs outward) and stays ringed in the yellow of the two chosen until it is used or they are let go; with reduced motion only the ring |
 | the reset view button should just be a little icon | a counter-clockwise arrow at the right of the pane's head, 32 px with a 44 px touch area, named "Reset view" on hover and for a screen reader |
 | my surface to split at that point | the ball pinches along the loop round the two and comes apart into two pieces with open necks facing each other over a gap |
@@ -259,7 +260,7 @@ node --test          # 71 tests, about 45 s (11 on the chainmail holding still: 
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>]   # 154 checks in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>]   # 156 checks in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)

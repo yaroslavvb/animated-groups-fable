@@ -84,8 +84,14 @@ try {
   ok((await inked(page, 'c2')) > 12, 'the pattern is painted');
   ok(await page.evaluate(() => document.getElementById('cut').disabled), 'Cut waits for two features');
   ok((await page.locator('.feat').count()) === 4, 'a chip for every cone point');
-  // his ask from the page's board, Sun 29 Nov 2026: Cut right below the row of features, flashing when it can be used; Reset view a little icon
-  ok(await page.evaluate(() => { const c = document.getElementById('cut').getBoundingClientRect(), f = document.getElementById('feats').getBoundingClientRect(), p = document.querySelector('.feat').getBoundingClientRect(), s = document.getElementById('c3').getBoundingClientRect(); return c.top >= f.bottom - 1 && c.top - f.bottom < 12 && Math.abs(c.left - p.left) < 2 && c.bottom <= s.top + 1; }), 'Cut stands right below the row of features, under the first of them');
+  // his asks from the page's board. Sun 29 Nov 2026: Cut right below the row of features, flashing when it can be used;
+  // Reset view a little icon. Tue 1 Dec 2026: "currently it cuts off the top bit because of "Cut" button, the Cut button
+  // should be on canvas, so there's extra vertical space for the diagram"
+  ok(await page.evaluate(() => { const c = document.getElementById('cut').getBoundingClientRect(), f = document.getElementById('feats').getBoundingClientRect(), p = document.querySelector('.feat').getBoundingClientRect(); return c.top >= f.bottom - 1 && c.top - f.bottom < 12 && Math.abs(c.left - p.left) < 2; }), 'Cut stands right below the row of features, under the first of them');
+  {
+    const g = await page.evaluate(() => { const c = document.getElementById('cut').getBoundingClientRect(), f = document.getElementById('feats').getBoundingClientRect(), s = document.getElementById('c3').getBoundingClientRect(), at = document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2), want = Math.max(320, Math.min(560, 0.56 * window.innerHeight)) + 51; return { on: c.top >= s.top && c.bottom <= s.bottom && c.left >= s.left && c.right <= s.right, under: s.top - f.bottom, tall: s.height, want, top: at && at.id }; });
+    ok(g.on && g.top === 'cut' && Math.abs(g.under) < 2 && Math.abs(g.tall - g.want) < 2, 'and it stands ON the surface\'s canvas: the canvas begins right under the features and is taller by the row Cut had to itself', `(the canvas is ${Math.round(g.tall)} px high; it was ${Math.round(g.want - 51)})`);
+  }
   ok(await page.evaluate(() => { const b = document.getElementById('reset3'), r = b.getBoundingClientRect(); return r.width <= 34 && r.height <= 34 && !!b.querySelector('svg') && b.textContent.trim() === '' && !!b.getAttribute('aria-label') && b.title === 'Reset view'; }), 'Reset view is a little icon (named for a reader, and on hover)');
   await page.click('.feat[data-key="f2"]');
   ok((await state(page)).sel.join() === 'f2' && (await page.getAttribute('.feat[data-key="f2"]', 'aria-pressed')) === 'true', 'a tap on a chip chooses its cone point');
@@ -663,6 +669,22 @@ try {
   await page.locator('#cut').scrollIntoViewIfNeeded(); await page.tap('#cut'); await rest(page);
   ok((await state(page)).cuts.length === 1, 'a phone: Cut cuts');
   await ctx.close();
+  // his note from the board, Tue 1 Dec 2026, with a picture of 33*23: "currently it cuts off the top bit". What keeps
+  // the figure in view counted balls and spikes, not a crown's cup: on a canvas this narrow the crown was cut off at
+  // the edge as the page opened.
+  {
+    const K = (await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=33*23')).page;
+    await K.waitForTimeout(700);
+    const fit = await K.evaluate(() => {
+      const S = window.fn.stage, s = S.canvas.getBoundingClientRect(), labels = [...document.querySelectorAll('#labels3 .fig-label')].filter((el) => el.textContent.trim());
+      const out = labels.filter((el) => { const r = el.getBoundingClientRect(); return r.left < s.left + 1 || r.right > s.right - 1 || r.top < s.top + 1 || r.bottom > s.bottom - 1; }).map((el) => el.textContent);
+      // (and the points of the crown's cup themselves: the place of its name is the top of the cup)
+      const crown = S.pose.pieces.flatMap((p) => p.ends).find((e) => e.kind === 'crown'), top = crown && crown.top ? S.project(crown.top) : null;
+      return { n: labels.length, out, top: top ? [top.x, top.y, s.width, s.height] : null };
+    });
+    ok(fit.n >= 3 && fit.out.length === 0 && fit.top && fit.top[0] > 12 && fit.top[0] < fit.top[2] - 12 && fit.top[1] > 12 && fit.top[1] < fit.top[3] - 12, 'a phone, 33*23: the whole figure is in view as the page opens, its crown and the crown\'s name too', `(${fit.n} names, ${fit.out.length} of them over the edge)`);
+    await K.context().close();
+  }
   // ---- dark
   ({ ctx, page } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=2345'));
   ok((await state(page)).sig === '2345' && (await inked(page, 'c2')) > 12, 'dark: the page opens and paints');

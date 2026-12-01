@@ -77,9 +77,16 @@ a { color: var(--accent); text-underline-offset: 2px; }
 @media (prefers-color-scheme: dark) { .btn-primary { color: #06201d; } }
 .btn-primary:disabled { opacity: 0.38; cursor: default; }
 .btn-primary:not(:disabled):active { transform: translateY(1px); }
-/* Cut stands right below the row of features. When a cut becomes possible it flashes twice, and stays ringed in the
-   colour of the two chosen (his ask, Sun 29 Nov 2026: "when the cut becomes available maybe flash or highlight it") */
-.cut-row { display: flex; align-items: center; gap: 10px; padding: 3px 10px 10px 12px; }
+/* Cut stands ON the surface's canvas, at its top left, right under the row of features (his ask from the page's
+   board, Tue 1 Dec 2026: "the Cut button should be on canvas, so there's extra vertical space for the diagram"). In a
+   row of its own, since 29 Nov, it took 51 px off the figure's height, and a figure turned or drawn larger was cut off
+   under it. The canvas has that row's height now, and the figure passes behind the button.
+   When a cut becomes possible it flashes twice, and stays ringed in the colour of the two chosen (his ask, Sun 29 Nov
+   2026: "when the cut becomes available maybe flash or highlight it") */
+.pane-surface .stage { height: calc(clamp(320px, 56vh, 560px) + 51px); }
+.stage > #cut { position: absolute; left: 12px; top: 8px; z-index: 3; }
+/* (while it waits it is pale but solid: the figure behind it does not show through) */
+@supports (background: color-mix(in srgb, red 50%, blue)) { .stage > #cut:disabled { opacity: 1; background: color-mix(in srgb, var(--accent) 36%, var(--ground)); } }
 #cut { transition: box-shadow 0.18s, opacity 0.18s; }
 #cut:not(:disabled) { box-shadow: 0 0 0 3px var(--hi); }
 #cut:focus-visible { outline-offset: 5px; }
@@ -160,4 +167,5 @@ a { color: var(--accent); text-underline-offset: 2px; }
   .pane-head { flex-wrap: wrap; row-gap: 4px; }
   .pane-sub { flex: 1 1 100%; order: 5; white-space: normal; }
   .stage { height: clamp(300px, 52vh, 460px); }
+  .pane-surface .stage { height: calc(clamp(300px, 52vh, 460px) + 51px); }
 }

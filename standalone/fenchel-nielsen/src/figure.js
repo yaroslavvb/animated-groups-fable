@@ -654,13 +654,6 @@ export function pose(L, view) {
     }
   };
   if (L.pieces[L.root]) place(L.root, [0, 0, 0], I3);
-  // what must stay in view
-  let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-  for (const p of out) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p.c[k] - p.R); hi[k] = Math.max(hi[k], p.c[k] + p.R); }
-  const centre = out.length ? [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2] : [0, 0, 0];
-  let radius = 1;
-  const reach = (q, pad) => { radius = Math.max(radius, Math.hypot(q[0] - centre[0], q[1] - centre[1], q[2] - centre[2]) + pad); };
-  for (const p of out) { reach(p.c, p.R + 0.1); for (const e of p.ends) if (e.kind === 'spike') reach(e.tip, 0.34); }
   // the handles: a tube from the port of o- to the port of o+, as wide as the waist is long; tw: its twist
   const tubes = [], cm = cutMap(view);
   for (const a of ports) {
@@ -669,8 +662,27 @@ export function pose(L, view) {
     if (!b) continue;
     const path = tubePath(a, b);
     tubes.push({ c: a.c, a, b, rho: a.rimR, tw: cm[a.c] ? cm[a.c].tw : 0, path });
-    for (const q of path) reach(q, a.rimR + 0.25);
   }
+  // What must stay in view: every ball, and all that stands out of one: a spike, a tube, a mirror's rim, an open
+  // neck's, and a crown's cup, which reaches 0.77 past its rim and widens to 1.42 of it (gl3.js, crown). Each as a
+  // point with room round it. The middle is the middle of them all, so that a figure with a crown on one side is
+  // not held off-centre with half the canvas empty. (Until Tue 1 Dec 2026 only balls, spikes and tubes counted: a
+  // crown stuck out of what was kept in view, and on a narrow canvas was cut off at the edge as the page opened.)
+  const blobs = [];
+  for (const p of out) {
+    blobs.push([p.c, p.R + 0.1]);
+    for (const e of p.ends) {
+      if (e.kind === 'spike') blobs.push([e.tip, 0.34]);
+      else if (e.kind === 'crown') blobs.push([V.add(p.c, V.scale(e.dir, e.rimH + 0.77)), 1.42 * e.rimR + 0.3]);
+      else if (e.rimC && Number.isFinite(e.rimR)) blobs.push([e.rimC, e.rimR + 0.12]);
+    }
+  }
+  for (const t of tubes) for (const q of t.path) blobs.push([q, t.rho + 0.25]);
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const [q, pad] of blobs) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], q[k] - pad); hi[k] = Math.max(hi[k], q[k] + pad); }
+  const centre = blobs.length ? [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2] : [0, 0, 0];
+  let radius = 1;
+  for (const [q, pad] of blobs) radius = Math.max(radius, Math.hypot(q[0] - centre[0], q[1] - centre[1], q[2] - centre[2]) + pad);
   return { pieces: out, byId, centre, radius, tubes };
 }
 

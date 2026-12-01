@@ -240,3 +240,15 @@ collar were taken from one list made round the middle, and on that copy's far si
 `test/chain-steady.test.js` (11 tests), checks on both of his addresses in `tools/check.mjs` (among them every slider
 of the second dragged from end to end), and `node tools/steady.mjs '<address>'` for any state: no collar jumps
 anywhere along any slider of either state, nor on nine other surfaces tried.
+
+## Tue 1 Dec 2026, from the page's board, with a picture of `33*23`
+
+*"currently it cuts off the top bit because of "Cut" button, the Cut button should be on canvas, so there's extra
+vertical space for the diagram"* (in the picture the figure is turned crown up and drawn larger than it opens; the
+crown is cut off at the canvas's top edge, right under the Cut row).
+
+**Built:** Cut stands on the surface's canvas, at its top left, where it stood before: right under the first chip.
+The canvas begins under the chips and is 51 px taller (the row Cut had to itself since 29 Nov); the figure passes
+behind the button. On a wide window the figure was not cut off at the size it opens with: the room is for turning it
+and drawing it larger. On a narrow one it was: what keeps the figure in view counted balls and spikes, not a crown's
+cup. **Fixed** (`pose()` in `figure.js`): all the figure is made of is framed, about the middle of all of it.
