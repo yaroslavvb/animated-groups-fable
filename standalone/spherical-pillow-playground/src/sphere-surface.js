@@ -36,6 +36,7 @@ export function createSphereSurface(canvas, opts = {}) {
   const pane = createSurfacePane(canvas, {
     labelLayer: opts.labelLayer || null,
     view: opts.view || { az: 55, el: 16, zoom: 1 },
+    opacity: 1,
     wheel: 'turn',
     symbol: symbolHtml,
   });
@@ -46,6 +47,7 @@ export function createSphereSurface(canvas, opts = {}) {
       const dark = isDark();
       pane.R.setStyle({
         background: null,
+        opacity: 1,
         front: dark ? DARK_SPHERE : LOOK.paper,
         back: dark ? [0.16, 0.18, 0.23] : LOOK.paper,
       });
@@ -74,7 +76,7 @@ export function createSphereSurface(canvas, opts = {}) {
     const curves = [];
     const cutPart = Math.max(0, CARD_KEYS.indexOf(cutKey));
 
-    // Faint equator so the user sees the active cut's twist seam
+    // Faint equator so the user sees the active cut's twist seam (front side only — opaque sphere)
     if (showEquator && Sm.equator) {
       curves.push({
         id: 'loop',
@@ -83,11 +85,12 @@ export function createSphereSurface(canvas, opts = {}) {
         points: Sm.equator,
         closed: true,
         width: 1.5,
-        fade: 0.48,
+        fade: 0.55,
+        xray: 0,
       });
     }
 
-    // Curves drawn back-to-front so curve 0 sits on top, matching the Pattern pane
+    // Curves drawn back-to-front so curve 0 sits on top, matching the Pattern pane (no x-ray through sphere)
     const dark = isDark();
     const paletteRgb = dark ? COLOR_RGB_DARK : COLOR_RGB;
     const edgeCol = dark ? DARK_EDGE : LOOK.ringEdge.color;
@@ -106,7 +109,7 @@ export function createSphereSurface(canvas, opts = {}) {
         closed: !!sc.closed,
         width: wEdge,
         color: edgeCol,
-        xray: 0.1,
+        xray: 0,
       });
       curves.push({
         id: 'ring',
@@ -115,7 +118,7 @@ export function createSphereSurface(canvas, opts = {}) {
         closed: !!sc.closed,
         width: wFill,
         color: rgb,
-        xray: 0.16,
+        xray: 0,
       });
     }
 
@@ -154,8 +157,8 @@ export function createSphereSurface(canvas, opts = {}) {
       totalV = studded.nV;
       studs.forEach((s, f) => {
         curves.push(
-          { id: 'stud-edge', feature: f, points: s.rim, closed: true, color: edgeCol },
-          { id: 'stud', feature: f, points: s.crown, closed: true, color: paletteRgb[f] || COLOR_RGB[f] },
+          { id: 'stud-edge', feature: f, points: s.rim, closed: true, color: edgeCol, xray: 0 },
+          { id: 'stud', feature: f, points: s.crown, closed: true, color: paletteRgb[f] || COLOR_RGB[f], xray: 0 },
         );
       });
     } else {
@@ -177,6 +180,7 @@ export function createSphereSurface(canvas, opts = {}) {
         p: c.p.slice(),
         size: 9,
         alpha: 0,
+        xray: 0,
         stud: true,
       };
     }).sort((a, b) => a.feature - b.feature);

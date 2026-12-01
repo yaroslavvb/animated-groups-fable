@@ -1,6 +1,6 @@
 // sphere-lift.js — exact inverse of smooth.js (round sphere S^2 -> orbifold -> universal cover H^2 / E^2),
-// adaptive curve lifting with monodromy classification, and fundamental-group tiling for the Poincaré disk / plane.
-// Pure math: no DOM.
+// built directly on Sm.mesh() via a 6-face cubemap spherical triangle index (agnostic to smooth.js cap/slit warps),
+// with adaptive curve lifting, monodromy classification, and fundamental-group tiling. Pure math: no DOM.
 
 import { smoothOf } from '../../pqrs-pillows/src/smooth.js';
 import * as P from '../../pqrs-pillows/src/pillow.js';
@@ -10,9 +10,8 @@ import { tilesPSU } from '../../two-features-two-handles/src/pattern-ext.js';
 import { mul, apply } from '../../classification-of-surfaces/src/sym/geom.js';
 
 const TAU = 2 * Math.PI;
-const SLIT = 1; // matches smooth.js SLIT
 const NO_COMMAS = [null, null, null, null];
-const GRID = 32; // spatial lookup buckets per axis in [-1.02, 1.02]^2
+const CUBE_N = 16; // 16x16 buckets per cubemap face (1536 buckets total)
 
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
 const unit3 = (v) => {
@@ -34,153 +33,185 @@ const mul3 = (A, B) => [
 const I3 = () => [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
 /**
- * Call smoothOf while also exposing the two cached Tutte/Floater discs (from `memo`) so we can invert the map cleanly.
+ * Call smoothOf and return its model directly (smoothWithDiscs kept as export name for callers).
  */
 export function smoothWithDiscs(state, card, { radius = 1, memo = {} } = {}) {
-  const Sm = smoothOf(state, card, { radius, memo });
-  const discs = [0, 1].map((k) => (!Sm.degenerate[k] && memo[k] && memo[k].disc ? memo[k].disc : null));
-  return { ...Sm, discs };
+  return smoothOf(state, card, { radius, memo });
+}
+
+/** Map a unit vector (x, y, z) to its primary cubemap face 0..5 and (u, v) in [-1, 1]^2. */
+function cubeFaceUV(x, y, z) {
+  const ax = Math.abs(x), ay = Math.abs(y), az = Math.abs(z);
+  if (ax >= ay && ax >= az) {
+    return x >= 0 ? [0, y / ax, z / ax] : [1, -y / ax, z / ax];
+  }
+  if (ay >= ax && ay >= az) {
+    return y >= 0 ? [2, x / ay, z / ay] : [3, -x / ay, z / ay];
+  }
+  return z >= 0 ? [4, x / az, y / az] : [5, x / az, -y / az];
+}
+
+/** Project (x, y, z) onto a specific cubemap face `f` (clamped to [-1, 1] when crossing a face edge). */
+function projectToFace(f, x, y, z) {
+  let maj, u, v;
+  if (f === 0) { maj = x; u = y; v = z; }
+  else if (f === 1) { maj = -x; u = -y; v = z; }
+  else if (f === 2) { maj = y; u = x; v = z; }
+  else if (f === 3) { maj = -y; u = -x; v = z; }
+  else if (f === 4) { maj = z; u = x; v = y; }
+  else { maj = -z; u = x; v = -y; }
+  const d = Math.max(0.25, maj);
+  return [clamp(u / d, -1, 1), clamp(v / d, -1, 1)];
 }
 
 /**
- * Build (and cache on `disc`) a 32x32 spatial bucket index over the 2 * A * J Tutte triangles of a pillow's unit disc.
- * Lookup maps any (x, y) in the unit disc back to exact unwrapped strip coordinates { fi, fj } in [0, A] x [0, J].
+ * Build a 6-face cubemap spherical-triangle lookup index directly from `Sm.mesh()`.
+ * Works for ANY smooth.js surface parameterization (hemispheres, area caps, confocal slits, etc.).
  */
-function indexDisc(disc) {
-  if (disc.__liftIndex) return disc.__liftIndex;
-  const A = disc.roof.length;
-  const J = Math.round(disc.re.length / A) - 1;
-  const nTri = 2 * A * J;
-  // Flat typed arrays for fast barycentric tests
-  const ax = new Float64Array(nTri), ay = new Float64Array(nTri);
-  const bx = new Float64Array(nTri), by = new Float64Array(nTri);
-  const cx = new Float64Array(nTri), cy = new Float64Array(nTri);
-  const invD = new Float64Array(nTri);
-  const ia = new Uint16Array(nTri), ja = new Uint8Array(nTri);
-  const ib = new Uint16Array(nTri), jb = new Uint8Array(nTri);
-  const ic = new Uint16Array(nTri), jc = new Uint8Array(nTri);
-  const buckets = Array.from({ length: GRID * GRID }, () => []);
-  const lo = -1.02, span = 2.04, scale = GRID / span;
-  const bOf = (v) => clamp(Math.floor((v - lo) * scale), 0, GRID - 1);
+function indexSphereMesh(Sm) {
+  const mesh = Sm.mesh();
+  const { positions, triangles, corners } = mesh;
+  const nT = triangles.length / 3;
+  const invR = 1 / (Sm.radius || 1);
 
-  let t = 0;
-  const pushTri = (i0, j0, i1, j1, i2, j2) => {
-    const v0 = disc.id(i0, j0), v1 = disc.id(i1, j1), v2 = disc.id(i2, j2);
-    const x0 = disc.re[v0], y0 = disc.im[v0];
-    const x1 = disc.re[v1], y1 = disc.im[v1];
-    const x2 = disc.re[v2], y2 = disc.im[v2];
-    const det = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
-    ax[t] = x0; ay[t] = y0; bx[t] = x1; by[t] = y1; cx[t] = x2; cy[t] = y2;
-    invD[t] = Math.abs(det) > 1e-18 ? 1 / det : 0;
-    ia[t] = i0; ja[t] = j0; ib[t] = i1; jb[t] = j1; ic[t] = i2; jc[t] = j2;
-    const xMin = bOf(Math.min(x0, x1, x2)), xMax = bOf(Math.max(x0, x1, x2));
-    const yMin = bOf(Math.min(y0, y1, y2)), yMax = bOf(Math.max(y0, y1, y2));
-    for (let gy = yMin; gy <= yMax; gy++) {
-      for (let gx = xMin; gx <= xMax; gx++) buckets[gy * GRID + gx].push(t);
+  // Precompute the three edge cross-products (B x C, C x A, A x B) per triangle for 3-dot ray intersection!
+  const bcX = new Float64Array(nT), bcY = new Float64Array(nT), bcZ = new Float64Array(nT);
+  const caX = new Float64Array(nT), caY = new Float64Array(nT), caZ = new Float64Array(nT);
+  const abX = new Float64Array(nT), abY = new Float64Array(nT), abZ = new Float64Array(nT);
+  const triPillow = new Uint8Array(nT);
+  const triBorder = new Uint8Array(nT);
+
+  // Parse grid dimensions from mesh.key ("96x18:00") to mark border triangles (equator, seal, meridian cut)
+  const km = /^(\d+)x(\d+):(\d)(\d)/.exec(mesh.key || '');
+  const A = km ? Number(km[1]) : 96;
+  const J = km ? Number(km[2]) : 18;
+  const perPillow = 2 * A * J;
+  const firstK = km && km[3] === '1' ? 1 : 0;
+
+  const buckets = Array.from({ length: 6 * CUBE_N * CUBE_N }, () => []);
+  const bOf = (c) => clamp(Math.floor((c + 1) * 0.5 * CUBE_N), 0, CUBE_N - 1);
+
+  for (let t = 0; t < nT; t++) {
+    const i0 = 3 * triangles[3 * t], i1 = 3 * triangles[3 * t + 1], i2 = 3 * triangles[3 * t + 2];
+    const ax = positions[i0] * invR, ay = positions[i0 + 1] * invR, az = positions[i0 + 2] * invR;
+    const bx = positions[i1] * invR, by = positions[i1 + 1] * invR, bz = positions[i1 + 2] * invR;
+    const cx = positions[i2] * invR, cy = positions[i2 + 1] * invR, cz = positions[i2 + 2] * invR;
+
+    // Outward-facing CCW triangle: det(A, B, C) > 0
+    bcX[t] = by * cz - bz * cy; bcY[t] = bz * cx - bx * cz; bcZ[t] = bx * cy - by * cx;
+    caX[t] = cy * az - cz * ay; caY[t] = cz * ax - cx * az; caZ[t] = cx * ay - cy * ax;
+    abX[t] = ay * bz - az * by; abY[t] = az * bx - ax * bz; abZ[t] = ax * by - ay * bx;
+
+    // Flip orientation if a degenerate/inverted triangle ever has negative det(A, B, C)
+    const det = ax * bcX[t] + ay * bcY[t] + az * bcZ[t];
+    if (det < 0) {
+      bcX[t] = -bcX[t]; bcY[t] = -bcY[t]; bcZ[t] = -bcZ[t];
+      caX[t] = -caX[t]; caY[t] = -caY[t]; caZ[t] = -caZ[t];
+      abX[t] = -abX[t]; abY[t] = -abY[t]; abZ[t] = -abZ[t];
     }
-    t++;
-  };
 
-  for (let j = 0; j < J; j++) {
-    for (let i = 0; i < A; i++) {
-      const quarter = Math.floor((4 * i) / A);
-      if (quarter === 0 || quarter === 2) {
-        pushTri(i, j, i + 1, j, i, j + 1);
-        pushTri(i + 1, j, i + 1, j + 1, i, j + 1);
-      } else {
-        pushTri(i, j, i + 1, j, i + 1, j + 1);
-        pushTri(i, j, i + 1, j + 1, i, j + 1);
+    const pIdx = t < perPillow ? firstK : 1 - firstK;
+    triPillow[t] = pIdx;
+    const localT = t % perPillow;
+    const cell = localT >> 1;
+    const ci = cell % A, cj = Math.floor(cell / A);
+    triBorder[t] = (cj <= 1 || cj >= J - 2 || ci <= 1 || ci >= A - 2) ? 1 : 0;
+
+    // Bin into every cubemap face touched by any vertex or centroid of the triangle
+    const mx = ax + bx + cx, my = ay + by + cy, mz = az + bz + cz;
+    const faces = new Set([
+      cubeFaceUV(ax, ay, az)[0],
+      cubeFaceUV(bx, by, bz)[0],
+      cubeFaceUV(cx, cy, cz)[0],
+      cubeFaceUV(mx, my, mz)[0],
+    ]);
+    for (const f of faces) {
+      const [u0, v0] = projectToFace(f, ax, ay, az);
+      const [u1, v1] = projectToFace(f, bx, by, bz);
+      const [u2, v2] = projectToFace(f, cx, cy, cz);
+      const uMin = Math.max(0, bOf(Math.min(u0, u1, u2)) - 1);
+      const uMax = Math.min(CUBE_N - 1, bOf(Math.max(u0, u1, u2)) + 1);
+      const vMin = Math.max(0, bOf(Math.min(v0, v1, v2)) - 1);
+      const vMax = Math.min(CUBE_N - 1, bOf(Math.max(v0, v1, v2)) + 1);
+      const baseF = f * CUBE_N * CUBE_N;
+      for (let gv = vMin; gv <= vMax; gv++) {
+        for (let gu = uMin; gu <= uMax; gu++) buckets[baseF + gv * CUBE_N + gu].push(t);
       }
     }
   }
 
-  function lookup(x, y) {
-    // Keep strictly inside the unit disc so edge points hit the boundary ring cleanly
-    const r = Math.hypot(x, y);
-    if (r > 1) { x /= r; y /= r; }
-    const gx = bOf(x), gy = bOf(y);
-    let bestT = -1, bestMin = -Infinity, bestU = 0, bestV = 0, bestW = 1;
+  function lookup(u) {
+    const ux = u[0], uy = u[1], uz = u[2];
+    const [f, cu, cv] = cubeFaceUV(ux, uy, uz);
+    const gu = bOf(cu), gv = bOf(cv);
+    const list = buckets[f * CUBE_N * CUBE_N + gv * CUBE_N + gu];
+    let bestT = -1, bestMin = -Infinity, bestA = 1, bestB = 0, bestC = 0;
 
-    const testBucket = (list) => {
-      for (let k = 0; k < list.length; k++) {
-        const idx = list[k], id = invD[idx];
-        if (!id) continue;
-        const dx = x - ax[idx], dy = y - ay[idx];
-        const e1x = bx[idx] - ax[idx], e1y = by[idx] - ay[idx];
-        const e2x = cx[idx] - ax[idx], e2y = cy[idx] - ay[idx];
-        const u = (dx * e2y - dy * e2x) * id;
-        const v = (e1x * dy - e1y * dx) * id;
-        const w = 1 - u - v;
-        const mn = Math.min(u, v, w);
-        if (mn >= -1e-6) {
-          return {
-            fi: w * ia[idx] + u * ib[idx] + v * ic[idx],
-            fj: w * ja[idx] + u * jb[idx] + v * jc[idx],
-          };
-        }
-        if (mn > bestMin) { bestMin = mn; bestT = idx; bestU = u; bestV = v; bestW = w; }
+    const scan = (arr) => {
+      for (let k = 0; k < arr.length; k++) {
+        const t = arr[k];
+        const wA = ux * bcX[t] + uy * bcY[t] + uz * bcZ[t];
+        const wB = ux * caX[t] + uy * caY[t] + uz * caZ[t];
+        const wC = ux * abX[t] + uy * abY[t] + uz * abZ[t];
+        const s = wA + wB + wC;
+        if (!(s > 1e-18)) continue;
+        const a = wA / s, b = wB / s, c = wC / s;
+        const mn = Math.min(a, b, c);
+        if (mn >= -1e-6) return { t, a, b, c };
+        if (mn > bestMin) { bestMin = mn; bestT = t; bestA = a; bestB = b; bestC = c; }
       }
       return null;
     };
 
-    const hit = testBucket(buckets[gy * GRID + gx]);
+    const hit = scan(list);
     if (hit) return hit;
 
-    // Tiny sliver outside the inscribed 96-gon chord (up to 5e-4): scan 3x3 neighbor buckets
-    for (let dy = -1; dy <= 1; dy++) {
-      const ny = gy + dy;
-      if (ny < 0 || ny >= GRID) continue;
-      for (let dx = -1; dx <= 1; dx++) {
-        const nx = gx + dx;
-        if ((dx === 0 && dy === 0) || nx < 0 || nx >= GRID) continue;
-        const h2 = testBucket(buckets[ny * GRID + nx]);
+    // Fallback: scan neighboring buckets on same face
+    const baseF = f * CUBE_N * CUBE_N;
+    for (let dv = -1; dv <= 1; dv++) {
+      const nv = gv + dv;
+      if (nv < 0 || nv >= CUBE_N) continue;
+      for (let du = -1; du <= 1; du++) {
+        const nu = gu + du;
+        if ((du === 0 && dv === 0) || nu < 0 || nu >= CUBE_N) continue;
+        const h2 = scan(buckets[baseF + nv * CUBE_N + nu]);
         if (h2) return h2;
       }
     }
 
-    // Clamp onto the closest boundary triangle
     if (bestT >= 0) {
-      let u = Math.max(0, bestU), v = Math.max(0, bestV), w = Math.max(0, bestW);
-      const s = u + v + w || 1;
-      u /= s; v /= s; w /= s;
-      return {
-        fi: w * ia[bestT] + u * ib[bestT] + v * ic[bestT],
-        fj: w * ja[bestT] + u * jb[bestT] + v * jc[bestT],
-      };
+      let a = Math.max(0, bestA), b = Math.max(0, bestB), c = Math.max(0, bestC);
+      const s = a + b + c || 1;
+      return { t: bestT, a: a / s, b: b / s, c: c / s };
     }
-    // Ultimate fallback (should never happen): angle along loop
-    const ang = ((Math.atan2(y, x) / TAU) % 1 + 1) % 1;
-    return { fi: ang * A, fj: (1 - clamp(r, 0, 1)) * J };
+    return { t: 0, a: 1, b: 0, c: 0 };
   }
 
-  const idxObj = { A, J, lookup };
-  disc.__liftIndex = idxObj;
-  return idxObj;
+  return { corners, triPillow, triBorder, lookup };
 }
 
 /**
- * Build the exact small set of seam deck-transformations in the loop's chart C (cached per chart).
- * Every matrix is an exact orientation-preserving element of the orbifold fundamental group in C's coordinates.
+ * Build the exact small set of seam deck-transformations in the loop's chart C (including smooth.js jumps).
  */
-function buildSeamOps(C) {
+function buildSeamOps(C, Sm) {
   const { kind, G, cuff, pillows, base, side, state: sX } = C;
   const boost = (dx) => {
     if (kind === 'E') return [1, 0, dx, 0, 1, 0, 0, 0, 1];
     const ch = Math.cosh(dx), sh = Math.sinh(dx);
     return [ch, 0, sh, 0, 1, 0, sh, 0, ch];
   };
-  const normM = (M) => M; // matrices are composed of at most 2 exact factors, no drift
 
+  const middle = (k) => base[k] + (side[k] * cuff) * 0.5;
+  const apart = Math.round((middle(0) - middle(1)) / cuff);
+  const turnSet = new Set([0, 1, -1, 2, -2, apart - 1, apart, apart + 1, -(apart - 1), -apart, -(apart + 1)]);
   const T = new Map();
-  for (const m of [-2, -1, 0, 1, 2]) T.set(m, boost(m * cuff));
+  for (const m of turnSet) T.set(m, boost(m * cuff));
 
   const rots = [];
   for (let k = 0; k < 2; k++) {
     const pl = pillows[k], sd = side[k];
     const n0 = sX.orders[2 * k], n1 = sX.orders[2 * k + 1];
     const h0 = pl.degenerate ? 0 : pl.hP, h1 = pl.degenerate ? 0 : pl.hQ;
-    // Include all periodic copies of both cone points spanning [-2, +2] periods of the loop
-    // so both hemispheres' strips and degenerate (2,2) slit crossings are direct 1-step generators.
     const centers = [];
     for (let m = -2; m <= 2; m++) {
       centers.push({ pt: G.point(sd * h0, base[k] + m * cuff), n: n0 });
@@ -189,19 +220,19 @@ function buildSeamOps(C) {
     for (const { pt, n } of centers) {
       for (let r = 1; r < n; r++) {
         rots.push(kind === 'H' ? G.turn(pt, (TAU * r) / n) : G.turn(pt));
-        if (kind === 'E') break; // order 2 only has one non-trivial turn
+        if (kind === 'E') break;
       }
     }
   }
 
-  // Combine: I, translations T_{-2..2}, cone rotations R, and one-step products T_{\pm 1} * R, R * T_{\pm 1}
-  const raw = [I3(), T.get(1), T.get(-1), T.get(2), T.get(-2)];
+  const raw = [I3()];
+  for (const [m, Tm] of T) if (m !== 0) raw.push(Tm);
+  if (Sm && Array.isArray(Sm.jumps)) {
+    for (const Jm of Sm.jumps) raw.push(mul(C.toChart, mul(Jm, C.fromChart)));
+  }
+  const T1 = T.get(1), Tm1 = T.get(-1);
   for (const R of rots) {
-    raw.push(R);
-    raw.push(normM(mul(T.get(1), R)));
-    raw.push(normM(mul(T.get(-1), R)));
-    raw.push(normM(mul(R, T.get(1))));
-    raw.push(normM(mul(R, T.get(-1))));
+    raw.push(R, mul(T1, R), mul(Tm1, R), mul(R, T1), mul(R, Tm1));
   }
 
   // Deduplicate by exact action on two test points
@@ -223,14 +254,13 @@ function buildSeamOps(C) {
 }
 
 /**
- * Create a sphere-to-universal-cover lifter for a smooth sphere model `Sm` (returned by `smoothWithDiscs`).
+ * Create a sphere-to-universal-cover lifter for a smooth sphere model `Sm`.
  */
 export function createSphereLifter(state, Sm) {
   const C = Sm.chart;
   const { kind, G, cuff, pillows, base, side, degenerate, state: sX } = C;
-  const indices = Sm.discs.map((d) => (d ? indexDisc(d) : null));
-  const seamOps = buildSeamOps(C);
-  const lonOf = (th) => (TAU * th) / cuff;
+  const meshIndex = indexSphereMesh(Sm);
+  const seamOps = buildSeamOps(C, Sm);
   const local = (k, th) => P.wrapSym(side[k] * (th - base[k]), cuff);
   const coneUnits = Sm.cones.map((c) => ({ feature: c.feature, u: unit3(c.p) }));
 
@@ -243,59 +273,21 @@ export function createSphereLifter(state, Sm) {
     chartCones.push({ feature: sX.perm[2 * k + 1], order: sX.orders[2 * k + 1], k, thl: cuff * 0.5, s: h1 });
   }
 
-  /** Invert a unit vector u on S^2 into { k, x, y } in pillow k's unit disc. */
-  function sphereToDisc(u) {
-    if (!degenerate[0] && !degenerate[1]) {
-      const k = u[2] < 0 ? 0 : 1, sk = side[k];
-      const denom = Math.max(1e-12, 1 + sk * u[2]);
-      const rx = u[0] / denom, ry = u[1] / denom;
-      const lon = lonOf(base[k]), c = Math.cos(lon), s = Math.sin(lon);
-      return { k, x: c * rx + s * ry, y: sk * (-s * rx + c * ry) };
-    }
-    // One pillow is degenerate (a pair of 2s on the loop): the other pillow k covers the whole sphere via Joukowsky
-    const o = degenerate[0] ? 0 : 1, k = 1 - o, so = side[o];
-    const denom = 1 + so * u[2];
-    if (denom < 1e-13) return { k, x: 0, y: 0 };
-    const ux = u[0] / denom, uy = u[1] / denom;
-    const lon = lonOf(base[o]), c = Math.cos(lon), s = Math.sin(lon);
-    const wx = (c * ux + s * uy) / SLIT;
-    const wy = ((-s * ux + c * uy) / SLIT) * so;
-    // Solve z^2 - 2 w z + 1 = 0, pick root with |z| <= 1
-    const ar = wx * wx - wy * wy - 1, ai = 2 * wx * wy;
-    const r = Math.hypot(ar, ai);
-    const sr = Math.sqrt(Math.max(0, 0.5 * (r + ar)));
-    const si = (ai < 0 ? -1 : 1) * Math.sqrt(Math.max(0, 0.5 * (r - ar)));
-    const z1x = wx - sr, z1y = wy - si, m1 = z1x * z1x + z1y * z1y;
-    const z2x = wx + sr, z2y = wy + si, m2 = z2x * z2x + z2y * z2y;
-    const zx = m2 < m1 ? z2x : z1x, zy = m2 < m1 ? z2y : z1y;
-    const fold = (TAU * local(k, base[o])) / cuff, cf = Math.cos(fold), sf = Math.sin(fold);
-    return { k, x: zx * cf - zy * sf, y: zx * sf + zy * cf };
-  }
-
-  /** Map a unit vector u on S^2 directly to { y, k, fi, fj, A, J } in the loop's chart C. */
+  /** Map a unit vector u on S^2 directly to { y, pair, t, k, border } using the exact sphere mesh. */
   function sphereToChartMeta(u) {
-    const { k, x, y } = sphereToDisc(u);
-    const idx = indices[k];
-    if (!idx) return { y: G.point(0, base[k]), k, fi: 0, fj: 0, A: 1, J: 1 };
-    const { fi, fj } = idx.lookup(x, y);
-    const thl = (cuff * fi) / idx.A;
-    const t = clamp(fj / idx.J, 0, 1);
-    const roof = pillows[k].roofAt(Math.abs(P.wrapSym(thl, cuff)));
-    const s = t * roof;
-    return { y: G.point(side[k] * s, base[k] + side[k] * thl), k, fi, fj, A: idx.A, J: idx.J };
+    const { t, a, b, c } = meshIndex.lookup(u);
+    const cr = meshIndex.corners, o = 9 * t;
+    const px = a * cr[o] + b * cr[o + 3] + c * cr[o + 6];
+    const py = a * cr[o + 1] + b * cr[o + 4] + c * cr[o + 7];
+    const pz = a * cr[o + 2] + b * cr[o + 5] + c * cr[o + 8];
+    const pair = kind === 'H' ? G.norm([px, py, pz]) : [px / (pz || 1), py / (pz || 1), 1];
+    const yRaw = apply(C.toChart, pair);
+    const y = kind === 'H' ? G.norm(yRaw) : [yRaw[0] / (yRaw[2] || 1), yRaw[1] / (yRaw[2] || 1), 1];
+    return { y, pair, t, k: meshIndex.triPillow[t], border: meshIndex.triBorder[t] };
   }
 
-  /** Map a unit vector u on S^2 directly to a point Y in the loop's chart C. */
-  function sphereToChart(u) {
-    return sphereToChartMeta(u).y;
-  }
-
-  /** Map a unit vector u on S^2 to a point in the engine's pair frame (one lift). */
-  function sphereToPair(u) {
-    const Y = sphereToChart(u);
-    const p = apply(C.fromChart, Y);
-    return kind === 'H' ? G.norm(p) : [p[0] / (p[2] || 1), p[1] / (p[2] || 1), 1];
-  }
+  function sphereToChart(u) { return sphereToChartMeta(u).y; }
+  function sphereToPair(u) { return sphereToChartMeta(u).pair; }
 
   /** Minimum angular distance from unit vector u to any of the 4 cone points on S^2. */
   function minConeAngle(u) {
@@ -307,7 +299,7 @@ export function createSphereLifter(state, Sm) {
     return best;
   }
 
-  /** Nudge a point strictly sitting on a cone point off by 2e-4 rad so its chart lift is well-defined. */
+  /** Nudge a point strictly sitting on a cone point off by 3e-4 rad so its lift direction is deterministic. */
   function avoidCone(u, refTangent = null) {
     for (let i = 0; i < coneUnits.length; i++) {
       const c = coneUnits[i].u;
@@ -357,19 +349,10 @@ export function createSphereLifter(state, Sm) {
     return out;
   }
 
-  /** True when both chart samples lie strictly inside the same pillow strip, clear of equator, seal, and meridian seam. */
-  function strictlyInterior(a, b) {
-    if (a.k !== b.k) return false;
-    const jLo = 0.08 * a.J, jHi = 0.92 * a.J;
-    if (a.fj <= jLo || b.fj <= jLo || a.fj >= jHi || b.fj >= jHi) return false;
-    const dFi = Math.abs(a.fi - b.fi);
-    return dFi < 0.2 * a.A && a.fi > 1.5 && b.fi > 1.5 && a.fi < a.A - 1.5 && b.fi < b.A - 1.5;
-  }
-
   /** Find best seam transform h in seamOps minimizing G.dist(mPrev.y, h * mCurr.y). */
   function bestSeamStep(mPrev, mCurr) {
     const d0 = G.dist(mPrev.y, mCurr.y);
-    if (strictlyInterior(mPrev, mCurr) && d0 < 0.25) return { h: seamOps[0], d: d0 };
+    if (!mPrev.border && !mCurr.border && mPrev.k === mCurr.k && d0 < 0.25) return { h: seamOps[0], d: d0 };
     let bestH = seamOps[0], bestD = d0;
     for (let i = 1; i < seamOps.length; i++) {
       const q = apply(seamOps[i], mCurr.y);
@@ -405,11 +388,9 @@ export function createSphereLifter(state, Sm) {
         if (len < 1e-3) return { type: 'bubble', order: 1, feature: -1, length: 0 };
         return { type: 'wave', order: Infinity, feature: -1, length: len };
       }
-      // 180-degree rotation: fixed point is (M[2]/2, M[5]/2, 1)
       const fix = [M[2] * 0.5, M[5] * 0.5, 1];
       return { type: 'collar', order: 2, feature: identifyConeFeature(fix), length: 0 };
     }
-    // SO+(2, 1): trace = 1 + 2 cos(theta) (elliptic) or 1 + 2 cosh(L) (hyperbolic)
     const errI = Math.abs(M[0] - 1) + Math.abs(M[4] - 1) + Math.abs(M[8] - 1) +
       Math.abs(M[1]) + Math.abs(M[2]) + Math.abs(M[3]) + Math.abs(M[5]) + Math.abs(M[6]) + Math.abs(M[7]);
     if (errI < 1e-3) return { type: 'bubble', order: 1, feature: -1, length: 0 };
@@ -418,15 +399,11 @@ export function createSphereLifter(state, Sm) {
       const len = Math.acosh(Math.max(1, (tr - 1) * 0.5));
       return { type: 'wave', order: Infinity, feature: -1, length: len };
     }
-    // Elliptic rotation: extract angle and fixed point (axis of rotation in R^{2,1})
     const cosT = clamp((tr - 1) * 0.5, -1, 1);
     const ang = Math.acos(cosT);
     const order = ang > 1e-3 ? Math.max(2, Math.round(TAU / ang)) : 1;
-    // Fixed point in hyperboloid: for an SO(2,1) elliptic rotation, M - I has a 1D timelike kernel
-    // Find it from the cross product of two rows of M - I (or for angle pi, symmetric part M + I)
     let fix = null;
     if (Math.abs(ang - Math.PI) < 0.05) {
-      // Order 2: M + I has rank 1; column with largest norm is proportional to the timelike eigenvector
       const cols = [
         [M[0] + 1, M[3], M[6]],
         [M[1], M[4] + 1, M[7]],
@@ -442,8 +419,6 @@ export function createSphereLifter(state, Sm) {
         fix = G.norm([sgn * best[0], sgn * best[1], sgn * best[2]]);
       }
     } else {
-      // Lorentz antisymmetric part: (M - J M^T J) gives the exact rotation axis!
-      // For SO(2,1) with metric diag(1,1,-1): v = [M[5]+M[7], -(M[2]+M[6]), M[3]-M[1]]... let's use exact row cross products of (M - I)
       const r0 = [M[0] - 1, M[1], M[2]];
       const r1 = [M[3], M[4] - 1, M[5]];
       const r2 = [M[6], M[7], M[8] - 1];
@@ -464,8 +439,8 @@ export function createSphereLifter(state, Sm) {
   }
 
   /**
-   * Lift a curve on the unit sphere S^2 (`rawPts`: array of [x,y,z] unit vectors) to a continuous lifted arc
-   * in the engine's pair frame, split into short rendering chunks for conformal width tapering.
+   * Lift a curve on the unit sphere S^2 to a continuous lifted arc in the engine's pair frame,
+   * split into short rendering chunks for conformal width tapering.
    */
   function liftCurve(rawPts, closed = true, opts = {}) {
     const refined = refineOnSphere(rawPts, closed, opts);
@@ -477,7 +452,6 @@ export function createSphereLifter(state, Sm) {
     let mPrev = sphereToChartMeta(uPrev);
     liftedChart.push(mPrev.y);
 
-    // Push a segment from (uA, mA) to (uB, mB), adaptively bisecting if the lifted jump is too big (thin pillows!)
     const walkStep = (uA, mA, uB, mB, depth) => {
       const { h, d } = bestSeamStep(mA, mB);
       if (d > 0.28 && depth < 6 && ang3(uA, uB) > 5e-5) {
@@ -502,13 +476,11 @@ export function createSphereLifter(state, Sm) {
 
     const monodromy = closed ? classifyMonodromy(g) : { type: 'open', order: 0, feature: -1, length: 0 };
 
-    // Convert lifted chart points to the engine's pair frame
     const pairPts = liftedChart.map((Y) => {
       const p = apply(C.fromChart, Y);
       return kind === 'H' ? G.norm(p) : [p[0] / (p[2] || 1), p[1] / (p[2] || 1), 1];
     });
 
-    // Split into short overlapping chunks (max ~0.42 hyperbolic/Euclidean units or 14 points) so Poincaré width tapers smoothly
     const chunks = [];
     const maxChunkLen = kind === 'H' ? 0.42 : 0.65;
     const maxChunkPts = 14;
@@ -518,13 +490,11 @@ export function createSphereLifter(state, Sm) {
       accLen += G.dist(prev, pt);
       cur.push(pt);
       if (accLen >= maxChunkLen || cur.length >= maxChunkPts || i === pairPts.length - 1) {
-        const mid = cur[cur.length >> 1];
-        chunks.push({ pts: cur, mid });
+        chunks.push({ pts: cur, mid: cur[cur.length >> 1] });
         if (i < pairPts.length - 1) { cur = [pt]; accLen = 0; }
       }
     }
 
-    // Representative sample points along the lifted curve for tile-enumeration visibility bounds
     const samples = [];
     const stride = Math.max(1, Math.floor(pairPts.length / 10));
     for (let i = 0; i < pairPts.length; i += stride) samples.push(pairPts[i]);
@@ -535,7 +505,6 @@ export function createSphereLifter(state, Sm) {
 
   return {
     kind,
-    sphereToDisc,
     sphereToChart,
     sphereToPair,
     liftCurve,
@@ -544,7 +513,6 @@ export function createSphereLifter(state, Sm) {
 
 /**
  * Create a cached fundamental-group tile + cone-copy enumerator for a given state and extra curve samples.
- * Used by ribbon-layer.js to tile any lifted curves across the visible Poincaré disk (H) or plane (E).
  */
 export function createGroupTiler(state, extraSamples = []) {
   const flat = state.orders.every((n) => n === 2);
@@ -553,7 +521,6 @@ export function createGroupTiler(state, extraSamples = []) {
     const c = fourConeCentered(state.orders, state.L, state.tw, { commas: NO_COMMAS });
     const home = c.home.map(onH);
     const toDisc = (p) => [p[0] / (1 + p[2]), p[1] / (1 + p[2])];
-    // Thin extraSamples to at most 48 points so tilesPSU stays blazing fast
     let samples = extraSamples;
     if (samples.length > 48) {
       const step = samples.length / 48, out = [];
@@ -625,7 +592,6 @@ export function createGroupTiler(state, extraSamples = []) {
   const det = a[0] * b[1] - a[1] * b[0], det2 = 4 * det;
   const slotOf = (i, j) => (j & 1 ? 2 : 0) + (i & 1 ? 1 : 0);
 
-  // Reach of lifted curves from A0
   let far = Math.max(la, lb) * 1.5;
   for (let i = 0; i < extraSamples.length; i++) {
     far = Math.max(far, Math.hypot(extraSamples[i][0] - A0[0], extraSamples[i][1] - A0[1]));
@@ -642,9 +608,7 @@ export function createGroupTiler(state, extraSamples = []) {
         const tx = i * a2[0] + j * b2[0], ty = i * a2[1] + j * b2[1];
         const cx = A0[0] + tx, cy = A0[1] + ty;
         if (Math.hypot(cx - focus[0], cy - focus[1]) > R + 0.5 * (la + lb)) continue;
-        // s = +1 (translation)
         list.push({ M: [1, 0, tx, 0, 1, ty, 0, 0, 1] });
-        // s = -1 (180-deg turn about A0 + translation)
         list.push({ M: [-1, 0, 2 * A0[0] + tx, 0, -1, 2 * A0[1] + ty, 0, 0, 1] });
       }
     }
