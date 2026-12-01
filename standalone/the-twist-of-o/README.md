@@ -10,15 +10,16 @@ right, I want to have this pattern on a torus, as a three-dimensional surface. R
 - **Code:** `index.html`, one file, no build, no dependencies. Copy it to `docs/the-twist-of-o.html` and to
   `~/spacesheep/yaroslavvb/the-twist-of-o/index.html`, then `spacesheep deploy . -m "…"` there.
 
-**The page now** (after 28 asks; the rest of this file is how it came to be, each ask in his words, in order).
-Two panes and two sliders, no other text. Left: the wallpaper, one hexagon and one comma to a tile of the lattice
+**The page now** (after 29 asks; the rest of this file is how it came to be, each ask in his words, in order).
+Two panes and three sliders, no other text. Left: the wallpaper, one hexagon and one comma to a tile of the lattice
 (1, 0), (t, √3/2), one tile outlined. Right: one torus, the same at every twist, carrying that print; on it the blue
 loop, and the amber cut, which the Twist slider winds round the tube (straight round, along the torus's very top, at twist 0). The stretch of the
 loop between where the amber cut leaves it and where it comes back is purple instead of blue. The Unfold slider cuts
 the torus along the loop into a tube and the tube along the amber cut into the flat tile, which ends up drawn exactly
 as the outlined tile on the left. Each slider has Play (once to the end, then back), a reset, three small pictures
 for marks (rectangle, hexagon, rectangle; torus, tube, tile) that can be pressed, and answers to two fingers sliding
-sideways on a trackpad. The twist shows no number and catches slightly at ½. Every line, of the print and of the cuts, is drawn with one pen. The rows of the wallpaper
+sideways on a trackpad. The twist shows no number and catches slightly at ½. The third slider, Wiggle, lets the amber cut stray from the
+straight line in three waves: the same print, the same torus, a tile with two wavy edges. Every line, of the print and of the cuts, is drawn with one pen. The rows of the wallpaper
 fit at twist ½ only.
 
 His second ask, the same day, on the first version (rigid striped rows that broke by t where rows met, and at the cut
@@ -116,6 +117,33 @@ symbols or shorter keywords."*). So:
 
 Not asked for, mine: a mark can be pressed, and puts its slider exactly there, and it is lit while the slider is
 exactly there. The hexagonal lattice is twist ½ and nothing near it, and a trackpad does not land on ½.
+
+**Wiggle: the cut off the geodesic** (his twenty-ninth ask: *"Add the third slider something like "Waviness" (maybe
+come up with a better name), which allows the cut to deviate from the geodesic."*). The name is mine: Wiggle, one
+word like Twist and Unfold, and it fits the column the names stand in; Waviness, Wave, Slack and Meander were the
+others. It is one word to change (the label, and "the wiggle" in the buttons' names).
+
+What it does. The amber cut is a geodesic: straight in the plane, from one lattice point to the next. With a wiggle
+w it leaves that line: in the tile's row v it is w · 0.1 · sin(2π · 3 v) off it, measured along the loop (`wig`,
+`WAVES`, `WIG`): three whole waves on its way round, a tenth of the loop to either side at the most, nothing at the
+two ends. It is still one curve from the lattice point to the lattice point, and since it is a graph over v its copy
+one tile on never meets it, so what lies between the two is still one tile of the same lattice. Nothing else changes:
+not the print, not the torus, not the wallpaper. Only where the cut runs, and so the tile's outline: its two amber
+edges are the same wavy line. On the torus the cut wanders to either side of where the straight one ran (at twist 0,
+in and out of the crest); the tube is cut along it and unrolls into the tile with the wavy edges, which is the one
+outlined in the plane pane.
+
+How. The mesh was the tile with straight edges. Now each of its rows starts where the cut crosses that ring
+(`lowest(v) - wig(v)` in `buildSurface`) and reads the texture from there (its u is the mesh's own plus `wig(v)`,
+a buffer rewritten when the wiggle changes), so the texture wraps round u, which it could not before; along v it
+still does not. The texture itself and the print are as they were. The cut's line is drawn along the wavy curve in
+both panes from the one list (`tileLines`, which now gives each line as points), as one ribbon of the pen
+(`strokeLine`): a stroke for every piece and a dot for every joint drew the same in five hundred fills and took a
+frame of the twist's Play to 17 ms on the Intel's own graphics; the ribbon takes it to 10, and a frame of the
+wiggle's own Play to 8. The plane pane cuts its marks off at the wavy tile.
+
+The slider is like the other two: Play (3.5 seconds, once, then back), a reset, two marks to press (a straight
+line, a wavy one), two fingers on the trackpad, `&w=` in the address. No number.
 
 **No number, and a catch at ½** (his twenty-seventh ask: *"For the twist slider, I don't need the numeric indicator of
 magnitude of twist. Also introduce slight snapping around the hexagonal grid."*). The read-out beside the Twist
@@ -269,12 +297,14 @@ orientation of donut to the original"*).
 `window.__twist.set(t)`, `.setJourney(j)`, `.twistPlay` and `.foldPlay` (`.play()`, `.stop()`, `.reset()`, `.dir`,
 `.running`) drive it from a console or a check.
 
-**Checks.** `node check.mjs` (97 checks, about a minute; Playwright from the Codex runtime, not a dependency of
+**Checks.** `node check.mjs` (109 checks, about a minute and a half; Playwright from the Codex runtime, not a dependency of
 the repo): the two players (once to the end in the time it should take, the reverse button, back, a pause, the reset, a
 slider moved by hand, a link that opens at an end, the keyboard); that the page has no checkbox and no text under
 the sliders, and that the marks are pictures which put a slider exactly where they stand; the catch at ½ (a slow swipe holds
 there and gets away, the mouse near the mark lands on it, a real drag holds for the same few pixels on a long
-slider and a short one, the keys and Play pass through); a trackpad's swipe over a slider, as wheel events (both ways, up and down
+slider and a short one, the keys and Play pass through); the wiggle (its slider, Play, marks, swipe and link; the
+tile's edge a tenth of the loop off the straight line, the same in both panes; on the torus the cut gone out on one
+side and in on the other); a trackpad's swipe over a slider, as wheel events (both ways, up and down
 left to the page, the ends, natural scrolling on and off); the colour of the loop's line read off the plane's tile and off the unrolled
 tile at the same places, at four twists and both settings of the checkbox; the pen (a stroke is the width asked
 wherever on the torus and whichever way it runs) and the widths on the donut itself, measured in pixels from above

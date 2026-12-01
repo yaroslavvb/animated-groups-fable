@@ -230,7 +230,7 @@ ok('keyboard reset keeps the focus and resets', Math.abs(await J()) < 1e-9 && (a
     }
     // (2) the widths the lines are given: on the torus the loop's two halves together, and the amber edge's, against a line of the print; on the tile one edge's line against it
     const { tileLines, DU, HEXW } = T.pen, print = HEXW * S;
-    const of = (lines, colour) => lines.find((l) => l[3] === colour)[2];
+    const of = (lines, colour) => lines.find((l) => l[2] === colour)[1];   // a line: [points, half-width, colour]
     const torus = tileLines(0.001, 0, 0), tile = tileLines(0.001, 1, 1);
     out.given = { loopOnTorus: 2 * of(torus, '#0072B2') / print, amberOnTorus: 2 * of(torus, '#E69F00') / print, loopOnTile: of(tile, '#0072B2') / print, amberOnTile: of(tile, '#E69F00') / print };
     return out;
@@ -300,19 +300,19 @@ ok('keyboard reset keeps the focus and resets', Math.abs(await J()) < 1e-9 && (a
   }));
   ok('no checkbox and no text under the sliders', bare.checkbox === 0 && bare.legend === 0 && bare.after === 'ctl', JSON.stringify([bare.checkbox, bare.legend, bare.after]));
   const outs = await p5.evaluate(() => [...document.querySelectorAll('.ctl')].map((c) => c.querySelectorAll('output').length));
-  ok('no number beside the twist (the unfolding keeps its word)', outs.join() === '0,1', outs.join());
+  ok('no number beside the twist or the wiggle (the unfolding keeps its word)', outs.join() === '0,1,0', outs.join());
   ok('the pattern is fixed on the torus', bare.fixed === true);
-  ok('six marks, each a picture with no words on it and a name for a screen reader', bare.ticks.length === 6 && bare.ticks.every((q) => q[2] && q[3] === '' && q[4]), bare.ticks.map((q) => q[0] + '=' + q[1]).join(' '));
+  ok('eight marks, each a picture with no words on it and a name for a screen reader', bare.ticks.length === 8 && bare.ticks.every((q) => q[2] && q[3] === '' && q[4]), bare.ticks.map((q) => q[0] + '=' + q[1]).join(' '));
   const lit = () => p5.evaluate(() => [...document.querySelectorAll('.tick.on')].map((e) => e.dataset.for + '=' + e.dataset.at).join(' '));
-  ok('at the start the marks at 0 are lit', (await lit()) === 't=0 j=0', await lit());
+  ok('at the start the marks at 0 are lit', (await lit()) === 't=0 j=0 w=0', await lit());
   await p5.click('.tick[data-for=t][data-at="0.5"]'); await p5.waitForTimeout(60);
-  ok('pressing the hexagon puts the twist at exactly 1/2', (await p5.evaluate(() => window.__twist.t)) === 0.5 && (await p5.inputValue('#t')) === '0.5' && (await lit()) === 't=0.5 j=0', await lit());
+  ok('pressing the hexagon puts the twist at exactly 1/2', (await p5.evaluate(() => window.__twist.t)) === 0.5 && (await p5.inputValue('#t')) === '0.5' && (await lit()) === 't=0.5 j=0 w=0', await lit());
   await p5.click('.tick[data-for=j][data-at="1"]'); await p5.waitForTimeout(60);
   ok('pressing the tile unrolls it, and the button turns to reverse', (await p5.evaluate(() => window.__twist.j)) === 1 && (await p5.evaluate(() => document.getElementById('jplay').dataset.state)) === 'back');
   await p5.click('#play'); await p5.waitForTimeout(150); await p5.click('.tick[data-for=t][data-at="0"]'); await p5.waitForTimeout(250);
   ok('pressing a mark stops Play', (await p5.evaluate(() => window.__twist.twistPlay.running)) === false && (await p5.evaluate(() => window.__twist.t)) === 0);
   await p5.evaluate(() => window.__twist.set(0.3)); await p5.waitForTimeout(40);
-  ok('between marks none of the twist\'s is lit', (await lit()) === 'j=1', await lit());
+  ok('between marks none of the twist\'s is lit', (await lit()) === 'j=1 w=0', await lit());
   // --- a slight catch at twist 1/2, the hexagonal lattice
   const tw = () => p5.evaluate(() => window.__twist.t);
   // (a) two fingers on the trackpad, slowly through it: it holds at exactly 1/2 for a moment, and lets go
@@ -366,6 +366,83 @@ ok('keyboard reset keeps the focus and resets', Math.abs(await J()) < 1e-9 && (a
     await p5.click('#play');
     ok('catch: Play passes 1/2 without a halt', seenAt[11] > 0.53 && seenAt.filter((x) => x === 0.5).length === 0, seenAt.map((x) => x.toFixed(3)).join(' '));
   }
+  // --- the wiggle: the amber cut strays from the straight line; the print and the surface stay as they are
+  {
+    const wv = () => p5.evaluate(() => window.__twist.w);
+    await p5.evaluate(() => { const T = window.__twist; T.set(0.3); T.setJourney(0); T.setWiggle(0); });
+    ok('wiggle: a third slider, named, with its Play and reset', (await p5.textContent('label[for=w]')) === 'Wiggle' && (await p5.$('#wplay')) !== null && (await p5.$('#wreset')) !== null);
+    // its marks: the wavy one puts it at the end, the straight one at none
+    await p5.click('.tick[data-for=w][data-at="1"]'); await p5.waitForTimeout(60);
+    ok('wiggle: the wavy mark puts it at full, and the button turns to reverse', (await wv()) === 1 && (await p5.evaluate(() => document.getElementById('wplay').dataset.state)) === 'back');
+    await p5.click('.tick[data-for=w][data-at="0"]'); await p5.waitForTimeout(60);
+    ok('wiggle: the straight mark puts it at none', (await wv()) === 0);
+    // Play: once to the end, then the button plays it back
+    await p5.evaluate(() => window.__twist.setWiggle(0.8)); await p5.click('#wplay');
+    const done = async () => (await p5.evaluate(() => document.getElementById('wplay').dataset.state)) !== 'pause';
+    let waited = 0; while (!(await done()) && waited < 3000) { await p5.waitForTimeout(50); waited += 50; }
+    ok('wiggle: Play runs to the end and stops, the button turned to reverse', (await wv()) === 1 && (await p5.evaluate(() => document.getElementById('wplay').dataset.state)) === 'back', `${await wv()} after ${waited} ms`);
+    await p5.click('#wreset'); await p5.waitForTimeout(60);
+    ok('wiggle: reset puts it back to none, playing forward', (await wv()) === 0 && (await p5.evaluate(() => document.getElementById('wplay').dataset.state)) === 'play');
+    // two fingers on the trackpad over its row
+    const qw = await (await p5.$('#w')).boundingBox(); await p5.mouse.move(qw.x + qw.width / 2, qw.y + qw.height / 2); await p5.waitForTimeout(260);
+    const Rw = await p5.evaluate(() => (new WheelEvent('wheel').webkitDirectionInvertedFromDevice === false ? 1 : -1));
+    await p5.mouse.wheel(Rw * 200, 0); await p5.waitForTimeout(80);
+    ok('wiggle: two fingers sliding sideways over its row move it', Math.abs((await wv()) - 200 / (qw.width - 16)) < 0.01 && (await p5.evaluate(() => window.__twist.t)) === 0.3, String(await wv()));
+    // the address carries it
+    await p5.evaluate(() => window.__twist.setWiggle(0.5)); await p5.waitForTimeout(450);
+    ok('wiggle: the address carries it', /[#&]w=0\.5(&|$)/.test(await p5.evaluate(() => location.hash)), await p5.evaluate(() => location.hash));
+    // The tile: at full wiggle its amber edge has left the straight line, by a tenth of the loop a quarter of the way
+    // up, and the plane's tile and the unrolled tile have it in the same place. Read just inside the edge.
+    const p7 = await b.newPage({ viewport: { width: 1200, height: 1040 }, deviceScaleFactor: 2 });
+    p7.on('pageerror', (e) => errs.push(String(e)));
+    await p7.goto(url); await p7.waitForTimeout(300);
+    const edge = (w, at) => p7.evaluate(({ w, at }) => {
+      const T = window.__twist, HT = Math.sqrt(3) / 2, DU = 0.014, t = 0.3;
+      T.setRigid(true); T.set(t); T.setWiggle(w); T.setJourney(1); Object.assign(T.view, { az: 0, el: 56, daz: 0, del: 0, zoom: 1 }); T.draw();
+      const px = (id) => {
+        const c = document.getElementById(id), k = document.createElement('canvas'); k.width = c.width; k.height = c.height;
+        const g = k.getContext('2d'); g.drawImage(c, 0, 0);
+        const sc = Math.min(c.width, c.height) / (2 * 1.95);
+        return at.map(([u, v]) => { const x = u + DU / 2 + t * v, y = HT * v, q = g.getImageData(Math.round(c.width / 2 + (x - 0.75) * sc), Math.round(c.height / 2 - (y - HT / 2) * sc), 1, 1).data; return q[0] > 150 && q[0] - q[2] > 70 ? 'amber' : 'other'; });
+      };
+      return { plane: px('plane'), tile: px('torus'), wig: [0.25, 0.75].map((v) => T.wig(v)) };
+    }, { w, at });
+    const straight = await edge(0, [[0, 0.25], [-0.1, 0.25], [0, 0.75], [0.1, 0.75]]);
+    const wavy = await edge(1, [[0, 0.25], [-0.1, 0.25], [0, 0.75], [0.1, 0.75]]);
+    ok('wiggle: none, and the edge is on the straight line in both panes', straight.plane.join() === 'amber,other,amber,other' && straight.tile.join() === straight.plane.join(), `${straight.plane.join(' ')} | ${straight.tile.join(' ')}`);
+    ok('wiggle: full, and the edge is a tenth of the loop off it, one way and then the other, the same in both panes',
+      wavy.plane.join() === 'other,amber,other,amber' && wavy.tile.join() === wavy.plane.join() && Math.abs(wavy.wig[0] + 0.1) < 1e-9 && Math.abs(wavy.wig[1] - 0.1) < 1e-9, `${wavy.plane.join(' ')} | ${wavy.tile.join(' ')}`);
+    // The torus itself, from straight above at twist 0: on its right side the cut has gone out from the top, on its
+    // left side in, by the same amount (0.5 is the top; with no wiggle it is 0.5 on every side).
+    const where = (w) => p7.evaluate((w) => {
+      const T = window.__twist; T.setRigid(true); T.set(0); T.setJourney(0); T.setWiggle(w); Object.assign(T.view, { az: 0, el: 90, daz: 0, del: 0, zoom: 1 }); T.draw();
+      const c = document.getElementById('torus'), k = document.createElement('canvas'); k.width = c.width; k.height = c.height;
+      const g = k.getContext('2d'); g.drawImage(c, 0, 0);
+      const W = c.width, H = c.height, d = g.getImageData(0, 0, W, H).data;
+      const at = (x, y) => { const i = 4 * (y * W + x); return [d[i], d[i + 1], d[i + 2]]; };
+      const white = (q) => q[0] > 250 && q[1] > 250 && q[2] > 250, amber = (q) => q[0] > 150 && q[2] < 90 && q[0] - q[2] > 110;
+      // the torus's middle on the screen: half way between the hole's two edges along the middle row and column
+      const span = (dx, dy) => { let x = W >> 1, y = H >> 1; while (x > 0 && x < W - 1 && y > 0 && y < H - 1 && white(at(x, y))) { x += dx; y += dy; } return [x, y]; };
+      const cx = Math.round((span(1, 0)[0] + span(-1, 0)[0]) / 2), cy = Math.round((span(0, 1)[1] + span(0, -1)[1]) / 2);
+      const along = (dx, dy) => {   // from the middle outward: the hole's edge, the amber line, the outer edge
+        let x = cx, y = cy, n = 0; while (white(at(x, y))) { x += dx; y += dy; n++; }
+        const inner = n; let a0 = -1, a1 = -1;
+        while (x > 0 && x < W - 1 && y > 0 && y < H - 1 && !white(at(x, y))) { if (amber(at(x, y))) { if (a0 < 0) a0 = n; a1 = n; } x += dx; y += dy; n++; }
+        return ((a0 + a1) / 2 - inner) / (n - inner);
+      };
+      const out = { right: along(1, 0), left: along(-1, 0) };
+      Object.assign(T.view, { az: 0, el: 56, daz: 0, del: 0, zoom: 1 }); T.setWiggle(0); T.draw();
+      return out;
+    }, w);
+    const flat0 = await where(0), flat1 = await where(1);
+    ok('wiggle: none, and the cut is on top of the torus on both sides', Math.abs(flat0.right - 0.5) < 0.03 && Math.abs(flat0.left - 0.5) < 0.03, `${flat0.right.toFixed(3)} ${flat0.left.toFixed(3)}`);
+    ok('wiggle: full, and on the torus the cut has gone out on one side and in on the other', Math.abs(flat1.right - 0.79) < 0.04 && Math.abs(flat1.left - 0.21) < 0.04, `${flat1.right.toFixed(3)} ${flat1.left.toFixed(3)}`);
+    await p7.close();
+    await p5.evaluate(() => { const T = window.__twist; T.setWiggle(0); T.setJourney(0); T.set(0); });
+  }
+  // a link that opens wavy
+  await p5.goto(url + '#t=0.3&w=0.5'); await p5.reload(); await p5.waitForTimeout(300);
+  ok('wiggle: a link with w=0.5 opens with the cut half as wavy', (await p5.evaluate(() => window.__twist.w)) === 0.5 && (await p5.inputValue('#w')) === '0.5');
   // the print that leans with the lattice is no longer offered, but a link can still ask for it
   await p5.goto(url + '#r=0&t=0.3'); await p5.reload(); await p5.waitForTimeout(300);
   ok('a link with r=0 still gives the leaning print', (await p5.evaluate(() => window.__twist.rigid)) === false);

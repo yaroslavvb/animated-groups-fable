@@ -73,6 +73,13 @@
     <output id="jv" for="j">torus</output>
     <div class="ticks"><button type="button" class="tick" data-for="j" data-at="0" aria-label="The torus" title="The torus"><svg viewBox="0 0 24 18" width="28" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="9" rx="9.6" ry="6.4"/><ellipse cx="12" cy="8.5" rx="3.7" ry="1.8"/></svg></button><button type="button" class="tick" data-for="j" data-at="0.5" aria-label="The tube: the torus cut along the loop" title="The tube: the torus cut along the loop"><svg viewBox="0 0 24 18" width="28" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="4.2" rx="5.6" ry="2.4"/><path d="M6.4 4.2v9.6a5.6 2.4 0 0 0 11.2 0V4.2"/></svg></button><button type="button" class="tick" data-for="j" data-at="1" aria-label="The tile: the tube cut along its other edge and unrolled" title="The tile: the tube cut along its other edge and unrolled"><svg viewBox="0 0 24 18" width="28" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4.5 15.5h11.5l3.5-13H8z"/></svg></button></div>
   </div>
+  <div class="ctl">
+    <button id="wplay" class="play" type="button" data-state="play" aria-label="Play the wiggle" title="Play the wiggle"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
+    <button id="wreset" class="reset" type="button" aria-label="Reset the wiggle: back to the straight cut, playing forward" title="Reset the wiggle" aria-disabled="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>
+    <label for="w">Wiggle</label>
+    <input id="w" type="range" min="0" max="1" step="0.005" value="0">
+    <div class="ticks"><button type="button" class="tick" data-for="w" data-at="0" aria-label="No wiggle: the cut is a straight line" title="No wiggle: the cut is a straight line"><svg viewBox="0 0 24 18" width="28" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 9h18"/></svg></button><button type="button" class="tick" data-for="w" data-at="1" aria-label="Full wiggle: the cut strays from the straight line" title="Full wiggle: the cut strays from the straight line"><svg viewBox="0 0 24 18" width="28" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 9c1.5-5.4 3-5.4 4.5 0s3 5.4 4.5 0 3-5.4 4.5 0 3 5.4 4.5 0"/></svg></button></div>
+  </div>
 </main>
 <script>
 (() => {
@@ -132,6 +139,14 @@
   let rigid = true;                                                    // the print is the tube's own and the twist only moves the cut
   const JMAX = 1;   // the journey ends at the flat tile (the stacking that followed, 1 to 2, is still drawn if this is 2)
   let t = 0, jn = 0;                                                   // the twist; the journey: 0 torus, 1/2 tube, 1 tile, 2 lattice
+  // The wiggle: how far the amber cut strays from the straight line, the geodesic, between its two ends. In the tile's
+  // row v the cut is wig(v) off the straight line, measured along the loop, in the loop's length: WAVES whole waves
+  // on its way round and nothing at either end, so it still runs from the lattice point to the lattice point, and
+  // its copy one tile on never meets it. The print is not touched and neither is the surface: only where the cut runs
+  // on it, and so the outline of the tile, whose two amber edges are the same wavy line.
+  let wg = 0;
+  const WAVES = 3, WIG = 0.1;
+  const wig = (v) => wg * WIG * Math.sin(2 * Math.PI * WAVES * v);
 
   // ---- left: the plane
   const plane = document.getElementById('plane'), pc = plane.getContext('2d');
@@ -160,11 +175,12 @@
     }
     // One tile, marked exactly as the unrolled tile in the other pane is: the same lines (tileLines), drawn with the
     // same pen (stroke) as that tile has them; no dots, no arrowheads.
-    const O = [0, 0], A = [1, 0], B = [t, HT], C = [1 + t, HT];
-    const path = (pts) => { pc.beginPath(); pts.forEach((p, i) => { const q = to(p[0], p[1]); if (i) pc.lineTo(q[0], q[1]); else pc.moveTo(q[0], q[1]); }); };
     const flatLie = lie(1);
-    pc.save(); path([O, A, C, B]); pc.closePath(); pc.clip();
-    for (const [a, b, h, col] of tileLines(1 / sc, 1, 1)) stroke(pc, uv, flatLie, a, b, h, col);
+    // the tile: between the cut and its copy one tile on
+    const left = []; { const n = wg ? 96 : 1; for (let i = 0; i <= n; i++) left.push([wig(i / n), i / n]); }
+    const rim = left.concat(left.slice().reverse().map(([u, v]) => [u + 1, v]));
+    pc.save(); pc.beginPath(); rim.forEach(([u, v], i) => { const q = uv(u, v); if (i) pc.lineTo(q[0], q[1]); else pc.moveTo(q[0], q[1]); }); pc.closePath(); pc.clip();
+    for (const [pts, h, col] of tileLines(1 / sc, 1, 1)) strokeLine(pc, uv, flatLie, pts, h, col);
     pc.restore();
   }
 
@@ -221,6 +237,25 @@
     for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, x = h * Math.cos(a), y = h * Math.sin(a), q = px(p[0] + x / S - y * L.tau / lv, p[1] + y / lv); if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); }
     ctx.closePath(); ctx.fillStyle = colour; ctx.fill();
   }
+  /**
+   * A line of the pen through several points. Two points: a stroke. More, close together along a smooth curve (the
+   * wavy cut): one ribbon, h to each side of every point, square to the curve there as the surface measures it.
+   * (A stroke for each piece and a dot for each joint drew the same, in some five hundred fills where this is one.)
+   */
+  function strokeLine(ctx, px, L, pts, h, colour) {
+    if (pts.length === 2) { stroke(ctx, px, L, pts[0], pts[1], h, colour); return; }
+    const left = [], right = [], last = pts.length - 1;
+    for (let i = 0; i <= last; i++) {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(last, i + 1)], u = pts[i][0], v = pts[i][1], lv = L.Lv(u, v);
+      const du = b[0] - a[0], dv = b[1] - a[1];
+      const wx = S * (du + L.tau * dv), wy = lv * dv, l = Math.hypot(wx, wy) || 1, nx = -wy / l, ny = wx / l;
+      const ou = h * (nx / S - ny * L.tau / lv), ov = h * ny / lv;
+      left.push(px(u + ou, v + ov)); right.push(px(u - ou, v - ov));
+    }
+    ctx.beginPath(); left.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])));
+    for (let i = last; i >= 0; i--) ctx.lineTo(right[i][0], right[i][1]);
+    ctx.closePath(); ctx.fillStyle = colour; ctx.fill();
+  }
   function drawPrint(tc, L) {
     tc.setTransform(1, 0, 0, 1, 0, 0);
     const px = (u, v) => [u * TS, v * TSV];
@@ -240,10 +275,10 @@
     else fillComma(tc, commaPx, 0.5 + t / 2, HT / 2, COMMA_R, COMMA_R);
   }
   /**
-   * The lines marked on a tile, in the order they are painted: [a, b, half-width, colour], a and b in the tile's own
-   * (u, v), the half-width as the pen takes it (stroke). Both panes draw exactly these, the plane pane as the flat
+   * The lines marked on a tile, in the order they are painted: [points, half-width, colour], the points in the tile's
+   * own (u, v), the half-width as the pen takes it (strokeLine). Both panes draw exactly these, the plane pane as the flat
    * tile has them (open 1, flat 1), so the two cannot differ. e: one pixel of the picture, in the loop's length.
-   *   amber   the tile's other edge, u = 0
+   *   amber   the tile's other edge, the cut: u = 0, or with a wiggle the wavy line u = wig(v)
    *   blue    the loop, v = 0
    *   purple  the twist. Not a line of its own: a stretch of the loop, t of it, is purple in place of blue; at twist
    *           0 the loop is all blue, at 1 all purple. Which stretch it is depends on the torus that is drawn, since
@@ -264,19 +299,21 @@
    * between them, and the blue's own end, which is the join, is exactly where it should be on both sides of the loop.
    */
   function tileLines(e, open, flat) {
-    const out = [], M = 0.08, ha = DU * S / 2 * (1 + flat), hb = DU * S / 2 * (1 + open), over = t < 1 ? e : 0;
-    out.push([[0, -M], [0, 1 + M], ha, AMBER], [[1, -M], [1, 1 + M], ha, AMBER]);
+    const out = [], M = 0.12, ha = DU * S / 2 * (1 + flat), hb = DU * S / 2 * (1 + open), over = t < 1 ? e : 0;
+    const cut = []; { const n = wg ? 124 : 1; for (let i = 0; i <= n; i++) { const v = -M + (1 + 2 * M) * i / n; cut.push([wig(v), v]); } }
+    for (const k of [0, 1]) out.push([cut.map(([u, v]) => [u + k, v]), ha, AMBER]);   // the cut, and its copy one tile on
+    const piece = (u0, u1, v, colour) => { if (u1 > u0) out.push([[[u0, v], [u1, v]], hb, colour]); };
     const side = (v, p0, p1) => {   // one of the loop's two lines: purple from p0 to p1 and every whole turn from there, blue between
-      if (t > 0) for (let k = -1; k <= 1; k++) out.push([[Math.max(-M, p0 + k - over), v], [Math.min(1 + M, p1 + k + over), v], hb, PURPLE]);
-      if (t < 1) for (let k = -1; k <= 1; k++) out.push([[Math.max(-M, p1 + k), v], [Math.min(1 + M, p0 + k + 1), v], hb, BLUE]);
+      if (t > 0) for (let k = -1; k <= 1; k++) piece(Math.max(-M, p0 + k - over), Math.min(1 + M, p1 + k + over), v, PURPLE);
+      if (t < 1) for (let k = -1; k <= 1; k++) piece(Math.max(-M, p1 + k), Math.min(1 + M, p0 + k + 1), v, BLUE);
     };
     if (rigid) side(0, 0, t); else side(0, 1 - t, 1);
     side(1, 1 - t, 1);
-    return out.filter(([a, b]) => b[0] > a[0] || b[1] > a[1]);
+    return out;
   }
   function drawMarks(tc, L, open, flat) {
     const px = (u, v) => [u * TS, v * TSV];
-    for (const [a, b, h, col] of tileLines(1 / TS, open, flat)) stroke(tc, px, L, a, b, h, col);
+    for (const [pts, h, col] of tileLines(1 / TS, open, flat)) strokeLine(tc, px, L, pts, h, col);
   }
 
   // The surface at a stage of the journey. One point never moves: the lowest point of the ring a quarter of the way
@@ -307,7 +344,7 @@
       // twist only says where the amber cut (u = 0) runs: t - GLUE of a turn round the tube on its way round the
       // torus. Straightened, the tube lets go of GLUE (nothing for GLUE = 0), and the same line of the plane is its
       // lowest line at every twist.
-      const a0 = lowest(v, open);
+      const a0 = lowest(v, open) - wig(v);   // the mesh's first point on the ring is where the cut crosses it
       for (let i = 0; i <= NU; i++) {
         const rel = i / NU - 0.5 - a0, al = Psi * rel, k = S * rel * sinc(al / 2);
         const cx = k * Math.cos(al / 2), cz = -rt + k * Math.sin(al / 2);   // up from the lowest point, round the tube's middle
@@ -334,7 +371,7 @@
   const torus = document.getElementById('torus');
   const gl = torus.getContext('webgl', { antialias: true, alpha: false });
   const HOME = { az: 0, el: 56, daz: 0, del: 0, zoom: 1 }, view = { ...HOME };
-  let prog = null, count = 0, bufP = null, bufN = null, glTexA = null, glTexB = null, U = {};
+  let prog = null, count = 0, bufP = null, bufN = null, bufUV = null, glTexA = null, glTexB = null, U = {};
   if (gl) {
     const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
     prog = gl.createProgram();
@@ -353,19 +390,20 @@
         gl_FragColor = vec4(c, 1.0); }`));
     gl.linkProgram(prog); gl.useProgram(prog);
     for (const k of ['az', 'el', 'scale', 'off', 'shift']) U[k] = gl.getUniformLocation(prog, k);
-    const UV = [], I = [];
-    for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) UV.push(i / NU, j / NV);
+    const I = [];
     for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { const a = j * (NU + 1) + i, b = a + 1, c = a + NU + 1, d = c + 1; I.push(a, b, c, b, d, c); }
     count = I.length;
     const attr = (name, size, data) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); if (data) gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW); const l = gl.getAttribLocation(prog, name); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, gl.FLOAT, false, 0, 0); return b; };
-    bufP = attr('p', 3); bufN = attr('n', 3); attr('uv', 2, UV);
+    bufP = attr('p', 3); bufN = attr('n', 3); bufUV = attr('uv', 2);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(I), gl.STATIC_DRAW);
     const an = gl.getExtension('EXT_texture_filter_anisotropic');
     const mkTex = () => {
       const x = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, x);
-      // no wrapping: the mesh has both ends of u and of v, and across the loop the texture's neighbour is not the
-      // torus's (that one is t further on), so a wrapped sample would bleed the wrong colour into the loop's line
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      // Along v no wrapping: the mesh has both ends of v, and across the loop the texture's neighbour is not the
+      // torus's (that one is t further on), so a wrapped sample would bleed the wrong colour into the loop's line.
+      // Round u it wraps: the tile is a turn of the tube, the same at u and u + 1, and with a wiggle the mesh's rows
+      // start at the wavy cut and so run past the texture's edge.
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
       return x;
@@ -376,10 +414,11 @@
   // The textures are drawn afresh when what they show has changed: the print with the twist, the checkbox and the
   // torus's opening (the pen follows the surface's stretch); the marks with those and with the unrolling (the edges'
   // lines grow). The bare print goes to the card only if copies are stacked.
-  let printKey = '', marksKey = '';
+  let printKey = '', marksKey = '', uvFor = NaN;
+  const uvs = new Float32Array((NU + 1) * (NV + 1) * 2);
   const upload = (x, c) => { gl.bindTexture(gl.TEXTURE_2D, x); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D); };
   function refreshTextures(open, flat) {
-    const pk = [t, rigid, open].join(' '), mk = pk + ' ' + flat;
+    const pk = [t, rigid, open].join(' '), mk = pk + ' ' + flat + ' ' + wg;
     if (mk === marksKey) return;
     const L = lie(open);
     if (pk !== printKey) { drawPrint(texB.getContext('2d'), L); printKey = pk; if (JMAX > 1) upload(glTexB, texB); }
@@ -399,6 +438,12 @@
     gl.viewport(0, 0, w, h); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const open = ease(jn / 0.5), flat = ease((jn - 0.5) / 0.5), stack = clamp01(jn - 1);
     refreshTextures(open, flat);
+    // where each point of the mesh is in the tile: a row starts at the cut, wig(v) off the straight line
+    if (uvFor !== wg) {
+      let o = 0;
+      for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) { uvs[o++] = i / NU + wig(j / NV); uvs[o++] = j / NV; }
+      gl.bindBuffer(gl.ARRAY_BUFFER, bufUV); gl.bufferData(gl.ARRAY_BUFFER, uvs, gl.DYNAMIC_DRAW); uvFor = wg;
+    }
     buildSurface(open, flat);
     gl.bindBuffer(gl.ARRAY_BUFFER, bufP); gl.bufferData(gl.ARRAY_BUFFER, pos, gl.DYNAMIC_DRAW);
     gl.bindBuffer(gl.ARRAY_BUFFER, bufN); gl.bufferData(gl.ARRAY_BUFFER, nor, gl.DYNAMIC_DRAW);
@@ -467,9 +512,9 @@
   torus.addEventListener('pointerup', drop); torus.addEventListener('pointercancel', drop);
 
   // ---- the controls
-  const slider = document.getElementById('t'), jslider = document.getElementById('j'), jout = document.getElementById('jv');
+  const slider = document.getElementById('t'), jslider = document.getElementById('j'), jout = document.getElementById('jv'), wslider = document.getElementById('w');
   let hashTimer = 0;
-  const say = () => { clearTimeout(hashTimer); hashTimer = setTimeout(() => { try { history.replaceState(null, '', '#t=' + (+t.toFixed(3)) + (jn ? '&j=' + (+jn.toFixed(3)) : '') + (rigid ? '' : '&r=0')); } catch (_) { /* a sandboxed frame */ } }, 300); };
+  const say = () => { clearTimeout(hashTimer); hashTimer = setTimeout(() => { try { history.replaceState(null, '', '#t=' + (+t.toFixed(3)) + (jn ? '&j=' + (+jn.toFixed(3)) : '') + (wg ? '&w=' + (+wg.toFixed(3)) : '') + (rigid ? '' : '&r=0')); } catch (_) { /* a sandboxed frame */ } }, 300); };
   function set(v, fromSlider) {
     t = Math.max(0, Math.min(1, v));
     if (!fromSlider) slider.value = String(t);
@@ -481,7 +526,12 @@
     jout.textContent = jn < 0.02 ? 'torus' : jn < 0.5 ? 'cutting' : jn < 0.52 ? 'tube' : jn < 1 ? 'unrolling' : jn < 1.02 ? 'tile' : jn < 2 ? 'stacking' : 'lattice';
     drawTorus(); say(); foldPlay.show(); lightTicks();
   }
-  // Play runs a slider once to its end and stops there (the twist in 4.5 seconds, the unfolding in 3.5); the button then
+  function setWiggle(v, fromSlider) {
+    wg = Math.max(0, Math.min(1, v));
+    if (!fromSlider) wslider.value = String(wg);
+    drawPlane(); drawTorus(); say(); wigPlay.show(); lightTicks();
+  }
+  // Play runs a slider once to its end and stops there (the twist in 4.5 seconds, the unfolding and the wiggle in 3.5); the button then
   // plays it back to the start, and stops again. A player has a direction, which its button shows while it rests: at
   // an end only the way back is left, anywhere between it is the way it last went. Reset: back to the start, playing
   // forward. Pressing the button while it runs, or touching the slider, stops it where it is.
@@ -520,6 +570,7 @@
   }
   const twistPlay = player(document.getElementById('play'), document.getElementById('reset'), 'the twist', () => t, (v) => set(v), 1, 4.5);
   const foldPlay = player(document.getElementById('jplay'), document.getElementById('jreset'), 'the unfolding', () => jn, (v) => setJourney(v), JMAX, 3.5);
+  const wigPlay = player(document.getElementById('wplay'), document.getElementById('wreset'), 'the wiggle', () => wg, (v) => setWiggle(v), 1, 3.5);
   const play = twistPlay.play, stop = twistPlay.stop;
   // A slight catch at twist 1/2, the hexagonal lattice, for a hand on the slider and for two fingers on the trackpad:
   // within CATCH of 1/2 the twist is 1/2 itself, and from there out to REACH it eases back to what the hand asks, so
@@ -544,6 +595,8 @@
   });
   jslider.addEventListener('pointerdown', foldPlay.stop);
   jslider.addEventListener('input', () => { foldPlay.stop(); setJourney(+jslider.value, true); });
+  wslider.addEventListener('pointerdown', wigPlay.stop);
+  wslider.addEventListener('input', () => { wigPlay.stop(); setWiggle(+wslider.value, true); });
   // Two fingers sliding sideways on a trackpad move a slider while the pointer is over its row: the knob goes the way
   // the fingers go, and as far as the page would have scrolled, so a flick carries it on. A swipe up or down is left
   // to the page, which has to scroll. Which of the two a swipe is, is settled as it starts and kept while it runs
@@ -579,21 +632,25 @@
   }
   scrub(slider.closest('.ctl'), slider, 1, () => t, (v) => set(v), twistPlay.stop, caught);
   scrub(jslider.closest('.ctl'), jslider, JMAX, () => jn, (v) => setJourney(v), foldPlay.stop);
+  scrub(wslider.closest('.ctl'), wslider, 1, () => wg, (v) => setWiggle(v), wigPlay.stop);
   // A slider's marks: pressed, they put it exactly there (the hexagonal lattice is twist 1/2 and nothing near it), and
   // they light up while it is there.
   const ticks = [...document.querySelectorAll('.tick')];
-  for (const b of ticks) b.addEventListener('click', () => { const at = +b.dataset.at; if (b.dataset.for === 't') { twistPlay.stop(); set(at); } else { foldPlay.stop(); setJourney(at); } });
-  const lightTicks = () => { for (const b of ticks) b.classList.toggle('on', Math.abs((b.dataset.for === 't' ? t : jn) - +b.dataset.at) < 1e-9); };
+  const marked = { t: [() => t, (v) => { twistPlay.stop(); set(v); }], j: [() => jn, (v) => { foldPlay.stop(); setJourney(v); }], w: [() => wg, (v) => { wigPlay.stop(); setWiggle(v); }] };
+  for (const b of ticks) b.addEventListener('click', () => marked[b.dataset.for][1](+b.dataset.at));
+  const lightTicks = () => { for (const b of ticks) b.classList.toggle('on', Math.abs(marked[b.dataset.for][0]() - +b.dataset.at) < 1e-9); };
   // The print fixed on the torus is how the page is. The print leaning with the lattice (his second ask; it had a
   // checkbox until his twenty-fifth) is still drawn for a link that asks for it, #r=0, and for the checks.
   function setRigid(on) { rigid = !!on; drawPlane(); drawTorus(); say(); }
   const fromHash = (k) => { const m = new RegExp('(?:^|[#&])' + k + '=(-?[\\d.]+)').exec(location.hash); return m && isFinite(+m[1]) ? +m[1] : null; };
-  window.addEventListener('hashchange', () => { const v = fromHash('t'), j = fromHash('j'), r = fromHash('r') !== 0; if (r !== rigid) setRigid(r); if (j != null && Math.abs(j - jn) > 1e-6) setJourney(j); if (v != null && Math.abs(v - t) > 1e-6) set(v); });
+  window.addEventListener('hashchange', () => { const v = fromHash('t'), j = fromHash('j'), w = fromHash('w'), r = fromHash('r') !== 0; if (r !== rigid) setRigid(r); if (w != null && Math.abs(w - wg) > 1e-6) setWiggle(w); if (j != null && Math.abs(j - jn) > 1e-6) setJourney(j); if (v != null && Math.abs(v - t) > 1e-6) set(v); });
   new ResizeObserver(() => { drawPlane(); drawTorus(); }).observe(plane);
-  window.__twist = { pen: { lie, stroke, tileLines, S, HT, DU, HEXW }, set, setJourney, setRigid, get t() { return t; }, get j() { return jn; }, get rigid() { return rigid; }, view, draw: drawTorus, play, stop, twistPlay, foldPlay };
+  window.__twist = { pen: { lie, stroke, tileLines, S, HT, DU, HEXW }, set, setJourney, setRigid, setWiggle, wig, get t() { return t; }, get j() { return jn; }, get w() { return wg; }, get rigid() { return rigid; }, view, draw: drawTorus, play, stop, twistPlay, foldPlay, wigPlay };
   jn = Math.max(0, Math.min(JMAX, fromHash('j') ?? 0)); jslider.value = String(jn); setJourney(jn);
   rigid = fromHash('r') !== 0;
+  wg = Math.max(0, Math.min(1, fromHash('w') ?? 0)); wslider.value = String(wg);
   set(fromHash('t') ?? 0);
+  wigPlay.show();
 })();
 </script>
 </body>
