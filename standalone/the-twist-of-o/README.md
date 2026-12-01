@@ -10,7 +10,7 @@ right, I want to have this pattern on a torus, as a three-dimensional surface. R
 - **Code:** `index.html`, one file, no build, no dependencies. Copy it to `docs/the-twist-of-o.html` and to
   `~/spacesheep/yaroslavvb/the-twist-of-o/index.html`, then `spacesheep deploy . -m "…"` there.
 
-**The page now** (after 27 asks; the rest of this file is how it came to be, each ask in his words, in order).
+**The page now** (after 28 asks; the rest of this file is how it came to be, each ask in his words, in order).
 Two panes and two sliders, no other text. Left: the wallpaper, one hexagon and one comma to a tile of the lattice
 (1, 0), (t, √3/2), one tile outlined. Right: one torus, the same at every twist, carrying that print; on it the blue
 loop, and the amber cut, which the Twist slider winds round the tube (straight round, along the torus's very top, at twist 0). The stretch of the
@@ -120,13 +120,19 @@ exactly there. The hexagonal lattice is twist ½ and nothing near it, and a trac
 **No number, and a catch at ½** (his twenty-seventh ask: *"For the twist slider, I don't need the numeric indicator of
 magnitude of twist. Also introduce slight snapping around the hexagonal grid."*). The read-out beside the Twist
 slider is gone; its place in the row is kept, so the two sliders still line up, and the unfolding keeps its word. The
-catch (`caught` in the page): within 0.008 of ½ the twist is ½ itself, and from there out to 0.024 it eases back to
-what the hand asks, so nothing jumps on the way in or out. On the desktop's slider that is 6 px held to each side and
-19 px of reach. It acts on a hand on the slider, where the knob goes onto the mark as well, and on two fingers on the
+catch (`caught` in the page): within 10 px of the knob's travel from ½ the twist is ½ itself, and from there out to
+30 px it eases back to what the hand asks, so nothing jumps on the way in or out. It acts on a hand on the slider, where the knob goes onto the mark as well, and on two fingers on the
 trackpad, where what the fingers ask is kept apart from what the catch makes of it (`asked` in `scrub`): counted from
 the caught value, a slow swipe could never leave. Play, the arrow keys and a link pass ½ without it (the keys step
 onto ½ by themselves, and a catch would hold them there). The hexagon under the slider lights while the twist is
 exactly ½.
+
+The catch was first counted in twist, 0.008 held and 0.024 of reach: 6 px to each side on the desktop's 794 px slider,
+and under 3 px on a 358 px one (a phone, or the page in a narrow frame). Within the hour he asked again (his
+twenty-eighth ask: *"add slight snapping of the twist bar to the hexagonal grid"*), and I take it that he could not
+feel it. So it is counted in pixels now, the same on any slider, and a little more of it. A real drag, the mouse
+held down and moved 4 px at a time, holds at ½ for the mouse 8 px to either side of the middle on both sliders, in
+Chrome and in WebKit.
 
 **A trackpad over a slider** (his twenty-third ask: *"When I'm hovering over the unfold/fold and twist scroll bars, I
 should be able to scroll forward and backward with two fingers on my trackpad"*; `scrub()` in the page). With the
@@ -263,11 +269,12 @@ orientation of donut to the original"*).
 `window.__twist.set(t)`, `.setJourney(j)`, `.twistPlay` and `.foldPlay` (`.play()`, `.stop()`, `.reset()`, `.dir`,
 `.running`) drive it from a console or a check.
 
-**Checks.** `node check.mjs` (95 checks, about a minute; Playwright from the Codex runtime, not a dependency of
+**Checks.** `node check.mjs` (97 checks, about a minute; Playwright from the Codex runtime, not a dependency of
 the repo): the two players (once to the end in the time it should take, the reverse button, back, a pause, the reset, a
 slider moved by hand, a link that opens at an end, the keyboard); that the page has no checkbox and no text under
 the sliders, and that the marks are pictures which put a slider exactly where they stand; the catch at ½ (a slow swipe holds
-there and gets away, the mouse near the mark lands on it, the keys and Play pass through); a trackpad's swipe over a slider, as wheel events (both ways, up and down
+there and gets away, the mouse near the mark lands on it, a real drag holds for the same few pixels on a long
+slider and a short one, the keys and Play pass through); a trackpad's swipe over a slider, as wheel events (both ways, up and down
 left to the page, the ends, natural scrolling on and off); the colour of the loop's line read off the plane's tile and off the unrolled
 tile at the same places, at four twists and both settings of the checkbox; the pen (a stroke is the width asked
 wherever on the torus and whichever way it runs) and the widths on the donut itself, measured in pixels from above

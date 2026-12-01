@@ -321,11 +321,11 @@ ok('keyboard reset keeps the focus and resets', Math.abs(await J()) < 1e-9 && (a
     const q = await (await p5.$('#t')).boundingBox(); await p5.mouse.move(q.x + q.width / 2, q.y + q.height / 2); await p5.waitForTimeout(260);
     const R = await p5.evaluate(() => (new WheelEvent('wheel').webkitDirectionInvertedFromDevice === false ? 1 : -1));
     const path = [];
-    for (let i = 0; i < 12; i++) { await p5.mouse.wheel(R * 5, 0); await p5.waitForTimeout(45); path.push(await tw()); }
-    const asked = 0.45 + 12 * 5 / (q.width - 16), held = path.filter((x) => x === 0.5).length;
+    for (let i = 0; i < 17; i++) { await p5.mouse.wheel(R * 5, 0); await p5.waitForTimeout(45); path.push(await tw()); }
+    const asked = 0.45 + 17 * 5 / (q.width - 16), held = path.filter((x) => x === 0.5).length;
     const rising = path.every((x, i) => i === 0 || x >= path[i - 1]);
     ok('catch: a slow swipe through 1/2 holds at exactly 1/2', held >= 2 && rising, path.map((x) => x.toFixed(3)).join(' '));
-    ok('catch: and lets go, back to what the fingers ask', Math.abs(path[11] - asked) < 0.004 && path[11] > 0.52, `${path[11].toFixed(4)} for ${asked.toFixed(4)}`);
+    ok('catch: and lets go, back to what the fingers ask', Math.abs(path[16] - asked) < 0.002 && path[16] > 0.54, `${path[16].toFixed(4)} for ${asked.toFixed(4)}`);
     await p5.waitForTimeout(260);
     // a swipe that ends inside it rests on 1/2
     await p5.evaluate(() => window.__twist.set(0.47)); await p5.waitForTimeout(260);
@@ -338,6 +338,24 @@ ok('keyboard reset keeps the focus and resets', Math.abs(await J()) < 1e-9 && (a
     await p5.mouse.click(q.x + q.width / 2 + 40, q.y + q.height / 2); await p5.waitForTimeout(60);
     const far = await tw();
     ok('catch: 40 px from the middle is not caught', Math.abs(far - (0.5 + 40 / (q.width - 16))) < 0.012, far.toFixed(4));
+    // (b2) a real drag, the mouse held down and moved 4 px at a time across the middle: the twist holds at exactly
+    // 1/2 for about 10 px to each side, the knob with it, and is where the mouse is again 40 px on. The same on a
+    // slider less than half as long, where a catch counted in twist instead of pixels would be under 3 px.
+    for (const wide of [1200, 390]) {
+      const p6 = await b.newPage({ viewport: { width: wide, height: 900 } });
+      await p6.goto(url); await p6.waitForTimeout(300);
+      await p6.evaluate(() => document.getElementById('t').scrollIntoView({ block: 'center' }));
+      const s6 = await (await p6.$('#t')).boundingBox(), cx = s6.x + s6.width / 2, cy = s6.y + s6.height / 2;
+      await p6.mouse.move(cx - 60, cy); await p6.mouse.down();
+      const drag = [];
+      for (let dx = -40; dx <= 40; dx += 4) { await p6.mouse.move(cx + dx, cy); await p6.waitForTimeout(20); drag.push([dx, ...(await p6.evaluate(() => [window.__twist.t, document.getElementById('t').value]))]); }
+      await p6.mouse.up();
+      const at = drag.filter((d) => d[1] === 0.5), last = drag[drag.length - 1][1];
+      ok(`catch: dragged across the middle of a ${Math.round(s6.width)} px slider, it holds at exactly 1/2 and lets go`,
+        at.length >= 4 && at.length <= 7 && at.every((d) => d[2] === '0.5' && Math.abs(d[0]) <= 12) && drag.every((d, i) => i === 0 || d[1] >= drag[i - 1][1]) && last > 0.5 + 30 / s6.width,
+        `held for the mouse at ${at.map((d) => d[0]).join(', ')} px; then ${last.toFixed(3)}`);
+      await p6.close();
+    }
     // (c) the arrow keys step through 1/2 and are not held there
     await p5.evaluate(() => window.__twist.set(0.49)); await p5.focus('#t');
     const keys = []; for (let i = 0; i < 4; i++) { await p5.keyboard.press('ArrowRight'); await p5.waitForTimeout(40); keys.push(await tw()); }

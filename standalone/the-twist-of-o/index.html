@@ -523,10 +523,15 @@
   const play = twistPlay.play, stop = twistPlay.stop;
   // A slight catch at twist 1/2, the hexagonal lattice, for a hand on the slider and for two fingers on the trackpad:
   // within CATCH of 1/2 the twist is 1/2 itself, and from there out to REACH it eases back to what the hand asks, so
-  // nothing jumps on the way in or out. Play, the arrow keys and a link pass 1/2 without it (the keys step onto 1/2
-  // by themselves, and a catch would hold them there).
-  const CATCH = 0.008, REACH = 0.024;
-  const caught = (x) => { const d = x - 0.5, a = Math.abs(d); return a >= REACH ? x : a <= CATCH ? 0.5 : 0.5 + Math.sign(d) * (a - CATCH) * REACH / (REACH - CATCH); };
+  // nothing jumps on the way in or out. Both are distances on the screen, the knob's travel in pixels, so the catch
+  // is as easy to feel on a short slider as on a long one. (At first they were shares of the twist, 0.008 and 0.024:
+  // 6 px on the widest slider and under 3 px on a phone's, where nobody could feel it.) Play, the arrow keys and a
+  // link pass 1/2 without it (the keys step onto 1/2 by themselves, and a catch would hold them there).
+  const CATCH = 10, REACH = 30;
+  const caught = (x) => {
+    const run = Math.max(40, slider.clientWidth - 16), c = CATCH / run, r = REACH / run, d = x - 0.5, a = Math.abs(d);
+    return a >= r ? x : a <= c ? 0.5 : 0.5 + Math.sign(d) * (a - c) * r / (r - c);
+  };
   let held = false;   // a pointer is down on the twist's slider
   const letGo = () => { held = false; };
   slider.addEventListener('pointerdown', () => { held = true; twistPlay.stop(); });
