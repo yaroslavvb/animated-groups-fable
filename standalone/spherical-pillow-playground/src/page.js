@@ -1,5 +1,6 @@
 // page.js — Spherical pillow playground: controller wiring the 6 spherical-surface tabs,
-// smooth round sphere, lifted Poincaré disk ribbon renderer, and coupled PQRS partition cards.
+// smooth round sphere, interactive 3D circle editor (click to select + move & resize handles),
+// lifted Poincaré disk ribbon renderer, and coupled PQRS partition cards.
 
 import {
   PRESETS, DEFAULT_UI, CARD_KEYS, stateFor, kindOf, keyOf, featureLabel, cardsOf,
@@ -19,8 +20,63 @@ const DEFAULT_HASH = '#k=3333&m=1203&l=3.85&tw=0.25';
 const $ = (id) => document.getElementById(id);
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const now = () => (window.performance ? window.performance.now() : Date.now());
-const ang3 = (a, b) => Math.acos(clamp(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1, 1));
+const unit3 = (v) => {
+  const l = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [v[0] / l, v[1] / l, v[2] / l];
+};
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross3 = (a, b) => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
+const ang3 = (a, b) => Math.acos(clamp(dot3(a, b), -1, 1));
 const DEG = 180 / Math.PI;
+const RAD = Math.PI / 180;
+
+/** Rotate unit vector `v` by the minimal SO(3) rotation carrying `fromU` onto `toU`. */
+function rotateUnit(v, fromU, toU) {
+  const axis = cross3(fromU, toU);
+  const s = Math.hypot(axis[0], axis[1], axis[2]);
+  if (s < 1e-8) return unit3(v);
+  const c = clamp(dot3(fromU, toU), -1, 1);
+  const k = [axis[0] / s, axis[1] / s, axis[2] / s];
+  const kv = dot3(k, v);
+  const kxv = cross3(k, v);
+  return unit3([
+    c * v[0] + s * kxv[0] + (1 - c) * kv * k[0],
+    c * v[1] + s * kxv[1] + (1 - c) * kv * k[1],
+    c * v[2] + s * kxv[2] + (1 - c) * kv * k[2],
+  ]);
+}
+
+/** Build 4 screen-aligned cardinal rim points (E, N, W, S) on a spherical circle. */
+function circleRimPoints(center, radiusDeg, basis) {
+  const c = unit3(center);
+  const rx = basis ? basis.rx : [1, 0, 0];
+  const ry = basis ? basis.ry : [0, 1, 0];
+  let d = dot3(rx, c);
+  let t1 = [rx[0] - d * c[0], rx[1] - d * c[1], rx[2] - d * c[2]];
+  if (Math.hypot(t1[0], t1[1], t1[2]) < 0.15) {
+    d = dot3(ry, c);
+    t1 = [ry[0] - d * c[0], ry[1] - d * c[1], ry[2] - d * c[2]];
+  }
+  t1 = unit3(t1);
+  const t2 = unit3(cross3(c, t1));
+  const r = clamp(radiusDeg || 32, 4, 88) * RAD;
+  const cr = Math.cos(r), sr = Math.sin(r);
+  const dirs = [
+    t1,
+    t2,
+    [-t1[0], -t1[1], -t1[2]],
+    [-t2[0], -t2[1], -t2[2]],
+  ];
+  return dirs.map((dir) => unit3([
+    cr * c[0] + sr * dir[0],
+    cr * c[1] + sr * dir[1],
+    cr * c[2] + sr * dir[2],
+  ]));
+}
 
 const mqDark = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 const isDark = () => !!(mqDark && mqDark.matches);
@@ -44,8 +100,24 @@ const ui = {
   widthMul: 1.0,
   showMarks: true,
   showEquator: true,
-  spinOn: false, // optional slow auto-spin for Fixed circles / Bands / Waves
+  spinOn: false,
 };
+
+function getSelectedCircle() {
+  if (ui.mode !== 'draw') return null;
+  const p = modeParams.draw;
+  const idx = p.selected;
+  if (!Number.isInteger(idx) || idx < 0 || idx >= p.strokes.length) return null;
+  const st = p.strokes[idx];
+  return st && st.kind === 'circle' ? { index: idx, stroke: st } : null;
+}
+
+function selectedSphereIdx() {
+  const sel = getSelectedCircle();
+  if (!sel) return -1;
+  const tool = modeParams.draw.tool;
+  return tool === 'orbit' || tool === 'draw' ? -1 : sel.index;
+}
 
 // ---- Panes & cards --------------------------------------------------------------------------------------------------
 const patHost = createPatternHost($('pattern'), { tip: $('tip') });
@@ -56,6 +128,7 @@ const surf = createSphereSurface($('view'), {
 
 if (surf.ok) {
   surf.onView(() => {
+    syncSphereHandles();
     const v = surf.getView();
     if (!v || !Number.isFinite(v.az) || !Number.isFinite(v.el)) return;
     if (Math.abs(v.az - ui.az) < 0.05 && Math.abs(v.el - ui.el) < 0.05) return;
@@ -78,6 +151,221 @@ const cards = createCards($('cards'), {
   format: { length: lengthText, twist: twistText },
 });
 
+// ---- 3D Circle Editor Overlay Handles (Move center + 4 rim Resize knobs + dashed radius guide) ----------------------
+const handlesHost = $('sphere-handles');
+const MOVE_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M2 8h12M6 4l2-2 2 2M6 12l2 2 2-2M4 6L2 8l2 2M12 6l2 2-2 2"/></svg>';
+let handleUI = null;
+let handleDrag = null; // { id, kind: 'move' | 'size', sizeIdx, el, dir }
+
+function initSphereHandles() {
+  if (!handlesHost || handleUI) return;
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNS, 'svg');
+  svg.setAttribute('class', 'sp-handle-svg');
+  svg.setAttribute('aria-hidden', 'true');
+  const line = document.createElementNS(svgNS, 'line');
+  line.setAttribute('class', 'sp-guide-line');
+  line.style.display = 'none';
+  svg.appendChild(line);
+
+  const moveBtn = document.createElement('button');
+  moveBtn.type = 'button';
+  moveBtn.className = 'sp-handle sp-handle-move';
+  moveBtn.dataset.handle = 'move';
+  moveBtn.setAttribute('aria-label', 'Move circle location');
+  moveBtn.title = 'Drag to move circle';
+  moveBtn.innerHTML = `<span class="sp-hdot">${MOVE_ICON}</span>`;
+  moveBtn.hidden = true;
+
+  const sizeBtns = [0, 1, 2, 3].map((idx) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'sp-handle sp-handle-size';
+    b.dataset.handle = `size-${idx}`;
+    b.setAttribute('aria-label', 'Resize circle');
+    b.title = 'Drag to resize circle';
+    b.innerHTML = '<span class="sp-hdot"></span>';
+    b.hidden = true;
+    return b;
+  });
+
+  const badge = document.createElement('span');
+  badge.className = 'sp-handle-badge';
+  badge.hidden = true;
+
+  handlesHost.append(svg, moveBtn, ...sizeBtns, badge);
+  handleUI = { svg, line, moveBtn, sizeBtns, badge };
+
+  const startDrag = (btn, kind, sizeIdx) => (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const sel = getSelectedCircle();
+    if (!sel) return;
+    e.stopPropagation();
+    e.preventDefault();
+    try { btn.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    handleDrag = { id: e.pointerId, kind, sizeIdx, el: btn, dir: null };
+    btn.classList.add('is-active');
+    $('surf-wrap').dataset.draggingCircle = '1';
+    syncSphereHandles();
+  };
+
+  const moveDrag = (e) => {
+    if (!handleDrag || e.pointerId !== handleDrag.id) return;
+    const sel = getSelectedCircle();
+    if (!sel) return;
+    e.stopPropagation();
+    const hit = surf.screenToSphere(e.clientX, e.clientY);
+    if (!hit) return;
+    const st = sel.stroke;
+    if (handleDrag.kind === 'move') {
+      st.center = hit;
+    } else {
+      const c = unit3(st.center);
+      const rDeg = clamp(Math.round(ang3(c, hit) * DEG * 2) / 2, 4, 88);
+      st.radiusDeg = rDeg;
+      const d = dot3(hit, c);
+      const tang = [hit[0] - d * c[0], hit[1] - d * c[1], hit[2] - d * c[2]];
+      if (Math.hypot(tang[0], tang[1], tang[2]) > 1e-5) handleDrag.dir = unit3(tang);
+      // Sync live inspector radius slider & readout without rebuilding DOM
+      const rIn = document.getElementById('sel-radius');
+      const rOut = document.getElementById('sel-radius-val');
+      if (rIn) rIn.value = String(rDeg);
+      if (rOut) rOut.textContent = `${rDeg.toFixed(1)}°`;
+    }
+    scheduleModeRender();
+    syncSphereHandles();
+  };
+
+  const endDrag = (e) => {
+    if (!handleDrag || e.pointerId !== handleDrag.id) return;
+    e.stopPropagation();
+    try { handleDrag.el.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    handleDrag.el.classList.remove('is-active');
+    handleDrag = null;
+    delete $('surf-wrap').dataset.draggingCircle;
+    renderModeOnly();
+    refreshSelectedCirclePill();
+  };
+
+  moveBtn.addEventListener('pointerdown', startDrag(moveBtn, 'move', -1));
+  moveBtn.addEventListener('pointermove', moveDrag);
+  moveBtn.addEventListener('pointerup', endDrag);
+  moveBtn.addEventListener('pointercancel', endDrag);
+
+  sizeBtns.forEach((b, idx) => {
+    b.addEventListener('pointerdown', startDrag(b, 'size', idx));
+    b.addEventListener('pointermove', moveDrag);
+    b.addEventListener('pointerup', endDrag);
+    b.addEventListener('pointercancel', endDrag);
+  });
+}
+
+function syncSphereHandles() {
+  if (!handleUI) return;
+  const sel = getSelectedCircle();
+  const showIdx = selectedSphereIdx();
+  if (!sel || showIdx < 0 || !surf.ok) {
+    handleUI.moveBtn.hidden = true;
+    for (const b of handleUI.sizeBtns) b.hidden = true;
+    handleUI.line.style.display = 'none';
+    handleUI.badge.hidden = true;
+    return;
+  }
+
+  const st = sel.stroke;
+  const col = colorHex(st.color);
+  const basis = surf.cameraBasis();
+  const cProj = surf.projectPoint(st.center);
+  const rimPts = circleRimPoints(st.center, st.radiusDeg, basis);
+
+  // Move center handle
+  handleUI.moveBtn.style.setProperty('--hcol', col);
+  if (cProj && cProj.visible) {
+    handleUI.moveBtn.hidden = false;
+    handleUI.moveBtn.style.left = `${cProj.x.toFixed(1)}px`;
+    handleUI.moveBtn.style.top = `${cProj.y.toFixed(1)}px`;
+  } else {
+    handleUI.moveBtn.hidden = true;
+  }
+
+  // Resize rim handles (4 cardinal knobs; during active drag, pin dragged handle along cursor azimuth)
+  let guideTarget = null;
+  let badgePos = null;
+  handleUI.sizeBtns.forEach((b, idx) => {
+    b.style.setProperty('--hcol', col);
+    let u = rimPts[idx];
+    const isDragged = handleDrag && handleDrag.kind === 'size' && handleDrag.sizeIdx === idx && handleDrag.dir;
+    if (isDragged) {
+      const c = unit3(st.center), r = clamp(st.radiusDeg || 32, 4, 88) * RAD;
+      u = unit3([
+        Math.cos(r) * c[0] + Math.sin(r) * handleDrag.dir[0],
+        Math.cos(r) * c[1] + Math.sin(r) * handleDrag.dir[1],
+        Math.cos(r) * c[2] + Math.sin(r) * handleDrag.dir[2],
+      ]);
+    }
+    const pr = surf.projectPoint(u);
+    if (pr && pr.visible) {
+      b.hidden = false;
+      b.style.left = `${pr.x.toFixed(1)}px`;
+      b.style.top = `${pr.y.toFixed(1)}px`;
+      if (isDragged) { guideTarget = pr; badgePos = pr; }
+      else if (!guideTarget) guideTarget = pr;
+    } else {
+      b.hidden = true;
+    }
+  });
+
+  // Dashed guide line from center to active (or first visible) rim handle
+  if (cProj && cProj.visible && guideTarget) {
+    handleUI.line.style.display = '';
+    handleUI.line.setAttribute('x1', cProj.x.toFixed(1));
+    handleUI.line.setAttribute('y1', cProj.y.toFixed(1));
+    handleUI.line.setAttribute('x2', guideTarget.x.toFixed(1));
+    handleUI.line.setAttribute('y2', guideTarget.y.toFixed(1));
+  } else {
+    handleUI.line.style.display = 'none';
+  }
+
+  // Live degree badge while actively resizing
+  if (handleDrag && handleDrag.kind === 'size' && badgePos) {
+    handleUI.badge.hidden = false;
+    handleUI.badge.textContent = `${Number(st.radiusDeg).toFixed(1)}°`;
+    handleUI.badge.style.left = `${badgePos.x.toFixed(1)}px`;
+    handleUI.badge.style.top = `${badgePos.y.toFixed(1)}px`;
+  } else {
+    handleUI.badge.hidden = true;
+  }
+}
+
+function refreshSelectedCirclePill() {
+  const sel = getSelectedCircle();
+  if (!sel) return;
+  const pill = modePanelHost.querySelector(`.sp-cpill[data-sel="${sel.index}"]`);
+  if (pill) {
+    const lbl = pill.querySelector('.sp-cpill-r');
+    if (lbl) lbl.textContent = `${Math.round(sel.stroke.radiusDeg)}°`;
+  }
+}
+
+function selectStroke(idx, { rebuild = true, focus = false } = {}) {
+  const p = modeParams.draw;
+  if (idx >= 0 && idx < p.strokes.length && p.strokes[idx] && p.strokes[idx].kind === 'circle') {
+    p.selected = idx;
+    p.color = p.strokes[idx].color;
+    if (focus) {
+      const pr = surf.projectPoint(p.strokes[idx].center);
+      if (!pr || pr.dotEye < 0.55) surf.focusPoint(p.strokes[idx].center);
+    }
+  } else {
+    p.selected = -1;
+  }
+  if (rebuild && ui.mode === 'draw') buildModeControls();
+  syncShell();
+  renderModeOnly();
+}
+
+initSphereHandles();
+
 // ---- Core recompute & render ----------------------------------------------------------------------------------------
 function buildSmoothFor(st) {
   const activeCard = cardsOf(st).find((c) => c.active) || cardsOf(st)[0];
@@ -91,9 +379,7 @@ function formatMonodromy(m, st) {
     const who = m.feature >= 0 ? symbolHtml(m.feature, featureLabel(st, m.feature)) : `${m.order}-fold`;
     return { html: `collar ${who}`, kind: 'collar' };
   }
-  if (m.type === 'wave') {
-    return { html: '∞ wave', kind: 'wave' };
-  }
+  if (m.type === 'wave') return { html: '∞ wave', kind: 'wave' };
   return { html: 'open arc', kind: 'open' };
 }
 
@@ -105,7 +391,6 @@ function updateTopoKey() {
     host.innerHTML = '<span class="sp-topo-tag">No curves on sphere yet — tap or drag on the sphere to add one.</span>';
     return;
   }
-  // Summarize cleanly: up to 6 individual pills, otherwise group by monodromy type
   let html = '';
   if (curves.length <= 6) {
     html = curves.map((c, idx) => {
@@ -146,7 +431,9 @@ function renderModeOnly() {
     widthMul: ui.widthMul,
     showMarks: ui.showMarks,
     showEquator: ui.showEquator,
+    selectedIdx: selectedSphereIdx(),
   });
+  syncSphereHandles();
   updateTopoKey();
   const t2 = now();
   perf.patternMs = t1 - t0;
@@ -167,7 +454,6 @@ function drawState(next, { flip = null, cold = false, dragging = false } = {}) {
   const t0 = now();
   state = next;
   if (flip && !cold) {
-    // Switching cards without moving a slider changes NOTHING on either pane
     patHost.still(flip.invQ);
     cards.update(cardsOf(state), state);
     syncShell();
@@ -184,7 +470,9 @@ function drawState(next, { flip = null, cold = false, dragging = false } = {}) {
     widthMul: ui.widthMul,
     showMarks: ui.showMarks,
     showEquator: ui.showEquator,
+    selectedIdx: selectedSphereIdx(),
   });
+  syncSphereHandles();
   cards.update(cardsOf(state), state);
   updateTopoKey();
   syncShell();
@@ -334,7 +622,6 @@ function refuse(text) {
 function openSignature(text, { fromField = false } = {}) {
   const st = stateFor(text);
   if (!st) return false;
-  // Give newly chosen orbifolds a gentle twist so the smooth sphere isn't completely flat/symmetric unless desired
   const lifted = st.tw === 0 ? withNumbers(st, { tw: 0.18 }) : st;
   if (!fromField) sigIn.value = PRESETS.includes(lifted.k) ? '' : lifted.k;
   sigPop.hidden = true;
@@ -368,11 +655,30 @@ function syncShell() {
   $('pat-sub').textContent = kindOf(state) === 'E' ? 'Euclidean plane' : 'Poincaré disc';
   const active = cardsOf(state).find((c) => c.active);
   const eqName = active ? active.pairs.map((pr) => pr.map((f) => featureLabel(state, f)).join('')).join('|') : '';
-  $('surf-sub').textContent = ui.mode === 'draw' && modeParams.draw.tool !== 'orbit'
-    ? (modeParams.draw.tool === 'draw' ? 'drag on sphere to sketch ribbon' : 'click or drag on sphere to place circle')
-    : `round sphere · equator ${eqName}`;
+  const viewHint = $('view-hint');
+  if (ui.mode === 'draw') {
+    const t = modeParams.draw.tool;
+    $('surf-sub').textContent = t === 'edit'
+      ? 'click a circle to edit · drag handles to move/resize'
+      : t === 'circle'
+        ? 'drag to add circle · click any rim to edit'
+        : t === 'draw'
+          ? 'drag on sphere to sketch ribbon'
+          : `round sphere · equator ${eqName}`;
+    if (viewHint) {
+      viewHint.textContent = t === 'edit'
+        ? 'Click circle to edit · drag background to turn'
+        : t === 'circle'
+          ? 'Drag to add circle · click rim to edit'
+          : t === 'draw'
+            ? 'Drag on sphere to draw'
+            : 'Drag to turn';
+    }
+  } else {
+    $('surf-sub').textContent = `round sphere · equator ${eqName}`;
+    if (viewHint) viewHint.textContent = 'Drag to turn';
+  }
   $('surf-wrap').dataset.drawMode = ui.mode === 'draw' ? modeParams.draw.tool : 'orbit';
-  // Update per-cone badges if Cone circles tab is active
   if (ui.mode === 'cones') {
     for (let f = 0; f < 4; f++) {
       const b = document.getElementById(`cone-lbl-${f}`);
@@ -539,21 +845,52 @@ function buildModeControls() {
       </div>`;
   } else if (m === 'draw') {
     const tools = [
-      ['circle', 'Place circle'],
+      ['edit', 'Edit circle'],
+      ['circle', 'Add circle'],
       ['draw', 'Draw ribbon'],
-      ['orbit', 'Orbit sphere'],
+      ['orbit', 'Orbit'],
     ];
+    const sel = getSelectedCircle();
+    const activeColor = sel ? sel.stroke.color : p.color;
     const swatches = [0, 1, 2, 3].map((c) =>
-      `<button type="button" class="sp-swatch-btn" data-color="${c}" aria-pressed="${p.color === c}" aria-label="Color ${c + 1}" style="background:${colorHex(c)}"></button>`
+      `<button type="button" class="sp-swatch-btn" data-color="${c}" aria-pressed="${activeColor === c}" aria-label="${sel ? 'Recolor selected circle' : 'Ribbon color'} ${c + 1}" style="background:${colorHex(c)}"></button>`
     ).join('');
+
+    const circlePills = p.strokes.map((st, idx) => {
+      if (!st || st.kind !== 'circle') return '';
+      const isSel = sel && sel.index === idx;
+      return `<button type="button" class="sp-cpill" data-sel="${idx}" aria-pressed="${isSel}"><i class="sp-topo-dot" style="background:${colorHex(st.color)}"></i><span>Circle ${idx + 1}</span><span class="sp-topo-tag sp-cpill-r">${Math.round(st.radiusDeg)}°</span></button>`;
+    }).filter(Boolean).join('');
+
+    const editorSection = sel
+      ? `<div class="sp-editor-bar">
+          ${circlePills ? `<div class="sp-circle-list" role="group" aria-label="Editable circles"><span class="sp-chip-label">Circles</span>${circlePills}</div>` : ''}
+          <div class="sp-editor-row">
+            <label class="sp-srow sp-editor-slider">
+              <span class="sp-slabel">Circle ${sel.index + 1}</span>
+              <input id="sel-radius" type="range" min="4" max="88" step="0.5" value="${sel.stroke.radiusDeg}" style="accent-color:${colorHex(sel.stroke.color)}">
+              <output class="sp-sval" id="sel-radius-val">${Number(sel.stroke.radiusDeg).toFixed(1)}°</output>
+            </label>
+            <div class="sp-chip-row">
+              <button type="button" class="sp-chip sp-action" id="btn-dup">Duplicate</button>
+              <button type="button" class="sp-chip sp-danger" id="btn-del">Delete</button>
+              <button type="button" class="sp-chip" id="btn-desel">Done</button>
+            </div>
+          </div>
+        </div>`
+      : `<div class="sp-editor-bar">
+          ${circlePills ? `<div class="sp-circle-list" role="group" aria-label="Click a circle to edit"><span class="sp-chip-label">Edit a circle</span>${circlePills}</div>` : ''}
+          ${p.tool === 'circle' ? `<div class="sp-sliders">${sliderHtml('circleRadius', 'New circle', 8, 75, 1, p.circleRadius, (v) => `${Math.round(v)}°`)}</div>` : ''}
+        </div>`;
+
     body = `
       <div class="sp-panel-head">
         <div class="sp-chip-row">
           <div class="sp-chip-group" role="group" aria-label="Sphere tool">
             ${tools.map(([k, lbl]) => `<button type="button" class="sp-chip" data-set="tool" data-v="${k}" aria-pressed="${p.tool === k}">${lbl}</button>`).join('')}
           </div>
-          <div class="sp-swatches" role="group" aria-label="Ribbon color">${swatches}</div>
-          <label class="sp-inline-check" for="d-close"><input id="d-close" type="checkbox" ${p.closeLoop ? 'checked' : ''}><span>Close loop</span></label>
+          <div class="sp-swatches" role="group" aria-label="Color">${swatches}</div>
+          ${p.tool === 'draw' ? `<label class="sp-inline-check" for="d-close"><input id="d-close" type="checkbox" ${p.closeLoop ? 'checked' : ''}><span>Close loop</span></label>` : ''}
         </div>
         <div class="sp-chip-row">
           <button type="button" class="sp-chip sp-action" id="btn-undo" ${p.strokes.length ? '' : 'disabled'}>Undo</button>
@@ -563,10 +900,8 @@ function buildModeControls() {
           <button type="button" class="sp-chip sp-action" data-preset="belt">Belt</button>
         </div>
       </div>
-      <div class="sp-sliders">
-        ${sliderHtml('circleRadius', 'Tap radius', 8, 75, 1, p.circleRadius, (v) => `${Math.round(v)}°`)}
-      </div>
-      <p class="sp-draw-tip">In <strong>Place circle</strong>, click to stamp or drag outward to size a circle on the 3D sphere. In <strong>Draw ribbon</strong>, drag directly on the sphere to sketch. Hold <kbd>Shift</kbd> or pick <strong>Orbit sphere</strong> to rotate the camera.</p>`;
+      ${editorSection}
+      <p class="sp-draw-tip">Click any circle on the sphere (or pick one above) to show its <strong>move</strong> and <strong>resize</strong> handles — drag the center handle or rim to move it, or any square rim handle to resize it. In <strong>Edit circle</strong>, drag empty space to turn the sphere.</p>`;
   }
 
   modePanelHost.innerHTML = body;
@@ -606,10 +941,12 @@ function wireModeControls() {
       let v = btn.dataset.v;
       if (k === 'rings') v = Number(v);
       p[k] = v;
-      // Smart radius adjustment when switching polyhedron in Fixed circles
       if (m === 'fixed' && k === 'poly') {
         const poly = POLYHEDRA[v];
         if (poly) p.radius = Number((poly.kissDeg + 4).toFixed(1));
+      }
+      if (m === 'draw' && k === 'tool' && (v === 'draw' || v === 'orbit')) {
+        p.selected = -1;
       }
       buildModeControls();
       syncShell();
@@ -618,14 +955,73 @@ function wireModeControls() {
     });
   }
 
-  // Color swatches (Draw tab)
+  // Color swatches (Draw tab: also recolors selected circle live!)
   for (const btn of modePanelHost.querySelectorAll('.sp-swatch-btn[data-color]')) {
     btn.addEventListener('click', () => {
-      p.color = Number(btn.dataset.color);
+      const c = Number(btn.dataset.color);
+      p.color = c;
+      const sel = getSelectedCircle();
+      if (sel) {
+        sel.stroke.color = c;
+        buildModeControls();
+        renderModeOnly();
+        return;
+      }
       for (const b of modePanelHost.querySelectorAll('.sp-swatch-btn[data-color]')) {
-        b.setAttribute('aria-pressed', String(Number(b.dataset.color) === p.color));
+        b.setAttribute('aria-pressed', String(Number(b.dataset.color) === c));
       }
     });
+  }
+
+  // Circle selector pills (Draw tab — auto-frames circles on the far side of the sphere)
+  for (const btn of modePanelHost.querySelectorAll('.sp-cpill[data-sel]')) {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.sel);
+      if (p.tool === 'draw' || p.tool === 'orbit') p.tool = 'edit';
+      selectStroke(p.selected === idx ? -1 : idx, { focus: true });
+    });
+  }
+
+  // Selected circle live radius slider, Duplicate, Delete, Done
+  const selRad = $('sel-radius');
+  if (selRad) {
+    const selOut = $('sel-radius-val');
+    selRad.addEventListener('input', () => {
+      const sel = getSelectedCircle();
+      if (!sel) return;
+      const v = clamp(parseFloat(selRad.value), 4, 88);
+      sel.stroke.radiusDeg = v;
+      if (selOut) selOut.textContent = `${v.toFixed(1)}°`;
+      refreshSelectedCirclePill();
+      scheduleModeRender();
+      syncSphereHandles();
+    });
+  }
+  const btnDup = $('btn-dup');
+  if (btnDup) {
+    btnDup.addEventListener('click', () => {
+      const sel = getSelectedCircle();
+      if (!sel) return;
+      const c = unit3(sel.stroke.center);
+      const basis = surf.cameraBasis();
+      const shift = basis ? basis.rx : [0.3, 0.2, 0];
+      const nextCenter = unit3([c[0] + 0.28 * shift[0], c[1] + 0.28 * shift[1], c[2] + 0.28 * shift[2]]);
+      p.strokes.push({
+        kind: 'circle',
+        center: nextCenter,
+        radiusDeg: sel.stroke.radiusDeg,
+        color: (sel.stroke.color + 1) % 4,
+      });
+      selectStroke(p.strokes.length - 1);
+    });
+  }
+  const btnDel = $('btn-del');
+  if (btnDel) {
+    btnDel.addEventListener('click', () => deleteSelectedCircle());
+  }
+  const btnDesel = $('btn-desel');
+  if (btnDesel) {
+    btnDesel.addEventListener('click', () => selectStroke(-1));
   }
 
   // Preset buttons (Draw tab)
@@ -634,6 +1030,7 @@ function wireModeControls() {
       const fn = DRAW_PRESETS[btn.dataset.preset];
       if (!fn) return;
       p.strokes = fn();
+      p.selected = -1;
       buildModeControls();
       renderModeOnly();
     });
@@ -687,62 +1084,172 @@ function wireModeControls() {
   const btnUndo = $('btn-undo');
   if (btnUndo) {
     btnUndo.addEventListener('click', () => {
-      if (p.strokes.length) { p.strokes.pop(); buildModeControls(); renderModeOnly(); }
+      if (p.strokes.length) {
+        p.strokes.pop();
+        if (p.selected >= p.strokes.length) p.selected = -1;
+        buildModeControls();
+        renderModeOnly();
+      }
     });
   }
   const btnClear = $('btn-clear');
   if (btnClear) {
     btnClear.addEventListener('click', () => {
       p.strokes = [];
+      p.selected = -1;
       buildModeControls();
       renderModeOnly();
     });
   }
 }
 
-// ---- Interactive 3D Sphere Drawing & Circle Placement (Draw on sphere tab) ------------------------------------------
+function deleteSelectedCircle() {
+  const sel = getSelectedCircle();
+  if (!sel) return false;
+  const p = modeParams.draw;
+  p.strokes.splice(sel.index, 1);
+  p.selected = -1;
+  buildModeControls();
+  renderModeOnly();
+  return true;
+}
+
+// ---- Interactive 3D Sphere Drawing, Clicking to Select, & Rim-Drag Editing (Draw on sphere tab) ---------------------
 {
   const viewCanvas = $('view');
-  let activeDraw = null; // { id, tool, stroke, moved, startX, startY }
+  const surfWrap = $('surf-wrap');
+  let activeDraw = null; // { id, tool: 'new-circle' | 'move-circle' | 'draw', stroke, moved, startX, startY, startHit?, startCenter? }
+  let emptyTap = null;   // { id, x, y, moved } — clicking empty space in Edit mode deselects without blocking orbit
 
   viewCanvas.addEventListener('pointerdown', (e) => {
     if (ui.mode !== 'draw') return;
     const p = modeParams.draw;
     if (p.tool === 'orbit' || e.shiftKey || (e.pointerType === 'mouse' && e.button !== 0)) return;
-    const hit = surf.screenToSphere(e.clientX, e.clientY);
-    if (!hit) return; // missed the sphere: let user orbit from the background!
 
-    e.stopImmediatePropagation();
-    e.preventDefault();
-    try { viewCanvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    // 1. Edit tool: click any circle (rim or interior) to select & drag; drag empty space to orbit
+    if (p.tool === 'edit') {
+      const hitC = surf.hitTestCircles(e.clientX, e.clientY, p.strokes, { rimPx: 18, allowInterior: true });
+      if (!hitC) {
+        emptyTap = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+        return; // let camera turntable orbit smoothly!
+      }
+      const st = p.strokes[hitC.index];
+      const hitU = surf.screenToSphere(e.clientX, e.clientY);
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      try { viewCanvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      p.selected = hitC.index;
+      p.color = st.color;
+      buildModeControls();
+      syncShell();
+      renderModeOnly();
+      if (hitU) {
+        activeDraw = {
+          id: e.pointerId, tool: 'move-circle', stroke: st, moved: false,
+          startX: e.clientX, startY: e.clientY, startHit: hitU, startCenter: unit3(st.center),
+        };
+        surfWrap.dataset.draggingCircle = '1';
+      }
+      return;
+    }
 
+    // 2. Add circle tool: clicking an existing circle's rim makes it editable & draggable; empty sphere adds a new circle!
     if (p.tool === 'circle') {
+      const hitRim = surf.hitTestCircles(e.clientX, e.clientY, p.strokes, { rimPx: 14, allowInterior: false });
+      if (hitRim) {
+        const st = p.strokes[hitRim.index];
+        const hitU = surf.screenToSphere(e.clientX, e.clientY);
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        try { viewCanvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+        p.selected = hitRim.index;
+        p.color = st.color;
+        buildModeControls();
+        syncShell();
+        renderModeOnly();
+        if (hitU) {
+          activeDraw = {
+            id: e.pointerId, tool: 'move-circle', stroke: st, moved: false,
+            startX: e.clientX, startY: e.clientY, startHit: hitU, startCenter: unit3(st.center),
+          };
+          surfWrap.dataset.draggingCircle = '1';
+        }
+        return;
+      }
+
+      const hit = surf.screenToSphere(e.clientX, e.clientY);
+      if (!hit) return; // missed sphere: allow camera orbit from background
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      try { viewCanvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
       const stroke = { kind: 'circle', center: hit, radiusDeg: p.circleRadius, color: p.color };
       p.strokes.push(stroke);
-      activeDraw = { id: e.pointerId, tool: 'circle', stroke, moved: false, startX: e.clientX, startY: e.clientY };
-    } else {
+      p.selected = p.strokes.length - 1;
+      activeDraw = { id: e.pointerId, tool: 'new-circle', stroke, moved: false, startX: e.clientX, startY: e.clientY };
+      buildModeControls();
+      syncShell();
+      scheduleModeRender();
+      return;
+    }
+
+    // 3. Draw ribbon tool (freehand sketching)
+    if (p.tool === 'draw') {
+      const hit = surf.screenToSphere(e.clientX, e.clientY);
+      if (!hit) return;
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      try { viewCanvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      p.selected = -1;
       const stroke = { kind: 'free', pts: [hit], closed: false, color: p.color };
       p.strokes.push(stroke);
       activeDraw = { id: e.pointerId, tool: 'draw', stroke, moved: false, startX: e.clientX, startY: e.clientY };
+      const undo = $('btn-undo'), clr = $('btn-clear');
+      if (undo) undo.disabled = false;
+      if (clr) clr.disabled = false;
+      scheduleModeRender();
     }
-    const undo = $('btn-undo'), clr = $('btn-clear');
-    if (undo) undo.disabled = false;
-    if (clr) clr.disabled = false;
-    scheduleModeRender();
   }, { capture: true });
 
   viewCanvas.addEventListener('pointermove', (e) => {
-    if (!activeDraw || e.pointerId !== activeDraw.id) return;
+    if (emptyTap && e.pointerId === emptyTap.id) {
+      if (Math.hypot(e.clientX - emptyTap.x, e.clientY - emptyTap.y) > 5) emptyTap.moved = true;
+      return;
+    }
+    if (!activeDraw) {
+      // Hover affordance over clickable circles
+      if (ui.mode === 'draw' && e.pointerType === 'mouse' && !e.buttons) {
+        const t = modeParams.draw.tool;
+        if (t === 'edit' || t === 'circle') {
+          const hit = surf.hitTestCircles(e.clientX, e.clientY, modeParams.draw.strokes, {
+            rimPx: t === 'edit' ? 18 : 14,
+            allowInterior: t === 'edit',
+          });
+          surfWrap.dataset.hoverCircle = hit ? '1' : '0';
+        } else {
+          surfWrap.dataset.hoverCircle = '0';
+        }
+      }
+      return;
+    }
+    if (e.pointerId !== activeDraw.id) return;
     e.stopImmediatePropagation();
     const hit = surf.screenToSphere(e.clientX, e.clientY);
     if (!hit) return;
     const distPx = Math.hypot(e.clientX - activeDraw.startX, e.clientY - activeDraw.startY);
-    if (distPx > 6) activeDraw.moved = true;
+    if (distPx > 5) activeDraw.moved = true;
 
-    if (activeDraw.tool === 'circle' && activeDraw.moved) {
-      const rDeg = clamp(ang3(activeDraw.stroke.center, hit) * DEG, 5, 85);
-      activeDraw.stroke.radiusDeg = Math.round(rDeg * 2) / 2;
+    if (activeDraw.tool === 'move-circle' && activeDraw.moved) {
+      activeDraw.stroke.center = rotateUnit(activeDraw.startCenter, activeDraw.startHit, hit);
       scheduleModeRender();
+      syncSphereHandles();
+    } else if (activeDraw.tool === 'new-circle' && activeDraw.moved) {
+      const rDeg = clamp(Math.round(ang3(activeDraw.stroke.center, hit) * DEG * 2) / 2, 5, 85);
+      activeDraw.stroke.radiusDeg = rDeg;
+      const rIn = $('sel-radius'), rOut = $('sel-radius-val');
+      if (rIn) rIn.value = String(rDeg);
+      if (rOut) rOut.textContent = `${rDeg.toFixed(1)}°`;
+      scheduleModeRender();
+      syncSphereHandles();
     } else if (activeDraw.tool === 'draw') {
       const pts = activeDraw.stroke.pts;
       if (ang3(pts[pts.length - 1], hit) >= 0.04) {
@@ -753,18 +1260,26 @@ function wireModeControls() {
   }, { capture: true });
 
   const endDraw = (e) => {
+    if (emptyTap && e.pointerId === emptyTap.id) {
+      const wasTap = !emptyTap.moved;
+      emptyTap = null;
+      if (wasTap && modeParams.draw.selected >= 0) selectStroke(-1);
+      return;
+    }
     if (!activeDraw || e.pointerId !== activeDraw.id) return;
     e.stopImmediatePropagation();
     try { viewCanvas.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    delete surfWrap.dataset.draggingCircle;
     const p = modeParams.draw;
     if (activeDraw.tool === 'draw') {
       if (activeDraw.stroke.pts.length < 2) {
-        // Tiny click in draw mode: remove empty stroke
         p.strokes.pop();
         buildModeControls();
       } else {
         activeDraw.stroke.closed = !!p.closeLoop && activeDraw.stroke.pts.length >= 3;
       }
+    } else if (activeDraw.tool === 'new-circle' || activeDraw.tool === 'move-circle') {
+      refreshSelectedCirclePill();
     }
     activeDraw = null;
     renderModeOnly();
@@ -788,7 +1303,7 @@ optEq.addEventListener('change', () => {
   renderModeOnly();
 });
 
-// ---- Pattern full screen --------------------------------------------------------------------------------------------
+// ---- Pattern full screen & editor keyboard shortcuts ----------------------------------------------------------------
 const fsBtn = $('fs2'), fsPane = $('pane2');
 const nativeFsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
 let fallbackFs = false;
@@ -832,7 +1347,18 @@ async function togglePatternFs() {
 fsBtn.addEventListener('click', () => togglePatternFs());
 document.addEventListener('fullscreenchange', () => { if (nativeFsEl() !== fsPane) fallbackFs = false; syncFs(); });
 document.addEventListener('webkitfullscreenchange', () => { if (nativeFsEl() !== fsPane) fallbackFs = false; syncFs(); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && fallbackFs) { fallbackFs = false; syncFs(); } });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    if (fallbackFs) { fallbackFs = false; syncFs(); return; }
+    if (ui.mode === 'draw' && modeParams.draw.selected >= 0) { selectStroke(-1); return; }
+  }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && ui.mode === 'draw' && modeParams.draw.selected >= 0) {
+    const tag = document.activeElement && document.activeElement.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    e.preventDefault();
+    deleteSelectedCircle();
+  }
+});
 
 // ---- Hints, Reset 3D view, ResizeObserver ---------------------------------------------------------------------------
 for (const [wrapId, hintId] of [['pat-wrap', 'pat-hint'], ['surf-wrap', 'view-hint']]) {
@@ -845,6 +1371,7 @@ $('reset-view').addEventListener('click', () => {
   if (!surf.ok) return;
   surf.setView({ az: DEFAULT_UI.az, el: DEFAULT_UI.el, zoom: 1 });
   surf.render();
+  syncSphereHandles();
   ui.az = DEFAULT_UI.az;
   ui.el = DEFAULT_UI.el;
   ui.userView = false;
@@ -852,13 +1379,14 @@ $('reset-view').addEventListener('click', () => {
 });
 if (typeof ResizeObserver === 'function') {
   new ResizeObserver(() => {
-    if (surf.ok) { try { surf.resize(); surf.render(); } catch (err) { /* ignore */ } }
+    if (surf.ok) { try { surf.resize(); surf.render(); syncSphereHandles(); } catch (err) { /* ignore */ } }
   }).observe($('surf-wrap'));
 }
 if (mqDark && typeof mqDark.addEventListener === 'function') {
   mqDark.addEventListener('change', () => {
     buildModeControls();
     updateTopoKey();
+    syncSphereHandles();
   });
 }
 
@@ -957,6 +1485,7 @@ window.__playground = {
   state: () => ({ ...state, key: keyOf(state), kind: kindOf(state), mode: ui.mode, params: { ...modeParams[ui.mode] }, hash: buildHash() }),
   setMode: (m) => setMode(m),
   setParams: (patch) => { Object.assign(modeParams[ui.mode], patch); buildModeControls(); renderModeOnly(); },
+  selectStroke: (idx) => selectStroke(idx),
   open: (sig) => openSignature(sig),
   setNumbers: (nums) => { inputCard(keyOf(state), nums, { dragging: false }); flushState(); },
   playTwist: (key) => startPlay(key || keyOf(state)),

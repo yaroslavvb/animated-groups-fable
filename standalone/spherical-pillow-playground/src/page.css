@@ -110,6 +110,191 @@
 #surf-wrap[data-draw-mode="circle"] canvas {
   cursor: crosshair;
 }
+#surf-wrap[data-draw-mode="edit"] canvas {
+  cursor: grab;
+}
+#surf-wrap[data-draw-mode="edit"][data-hover-circle="1"] canvas,
+#surf-wrap[data-draw-mode="circle"][data-hover-circle="1"] canvas {
+  cursor: pointer;
+}
+#surf-wrap[data-dragging-circle="1"] canvas {
+  cursor: grabbing;
+}
+
+/* ---- 3D sphere circle-editor overlay handles (move center + rim resize knobs) ---- */
+.sp-handles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+  overflow: hidden;
+}
+.sp-handle-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.sp-guide-line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+  opacity: 0.55;
+}
+.sp-handle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  appearance: none;
+  pointer-events: auto;
+  touch-action: none;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: translate(-50%, -50%);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.sp-handle:focus-visible {
+  outline: none;
+}
+.sp-handle:focus-visible .sp-hdot {
+  box-shadow: 0 0 0 3px var(--accent), 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+.sp-handle-move {
+  cursor: move;
+}
+.sp-handle-size {
+  cursor: grab;
+}
+.sp-handle-size.is-active {
+  cursor: grabbing;
+}
+.sp-handle-move .sp-hdot {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--hcol, var(--sp-c0));
+  border: 2.5px solid #fff;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  transition: transform 90ms ease;
+}
+.sp-handle-move .sp-hdot svg {
+  width: 14px;
+  height: 14px;
+  stroke: currentColor;
+  stroke-width: 2;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sp-handle-size .sp-hdot {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  background: #fff;
+  border: 2.5px solid var(--hcol, var(--sp-c0));
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(0, 0, 0, 0.25);
+  transition: transform 90ms ease, background-color 90ms ease;
+}
+.sp-handle:hover .sp-hdot,
+.sp-handle.is-active .sp-hdot {
+  transform: scale(1.22);
+}
+.sp-handle-size.is-active .sp-hdot {
+  background: var(--hcol, var(--sp-c0));
+  border-color: #fff;
+}
+.sp-handle-badge {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform: translate(14px, -26px);
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--ground);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+
+/* ---- selected-circle editor bar inside Draw panel ---- */
+.sp-editor-bar {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sp-circle-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.sp-cpill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 10px 0 7px;
+  border: 1.5px solid var(--hairline);
+  border-radius: 999px;
+  background: var(--ground);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.sp-cpill:hover {
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--ink) 40%, var(--hairline));
+}
+.sp-cpill[aria-pressed="true"] {
+  border-color: var(--ink);
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 8%, var(--ground));
+}
+.sp-editor-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+.sp-editor-slider {
+  flex: 1 1 240px;
+}
+.sp-chip.sp-danger {
+  color: #b42318;
+  border-color: color-mix(in srgb, #b42318 35%, var(--hairline));
+}
+@media (prefers-color-scheme: dark) {
+  .sp-chip.sp-danger {
+    color: #f97066;
+    border-color: color-mix(in srgb, #f97066 40%, var(--hairline));
+  }
+}
 @media (prefers-color-scheme: dark) {
   #surf-wrap .labels .r3d-label {
     color: #ece8dc;
@@ -440,5 +625,12 @@
   .sp-swatch-btn {
     width: 36px;
     height: 36px;
+  }
+  .sp-handle {
+    width: 44px;
+    height: 44px;
+  }
+  .sp-cpill {
+    min-height: 38px;
   }
 }

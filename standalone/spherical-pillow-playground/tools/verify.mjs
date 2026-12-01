@@ -81,7 +81,7 @@ async function runDesktop() {
   await page.screenshot({ path: path.join(SHOTS, '07-waves-tennis.png') });
   ok(`waves (tennis) perf: ${JSON.stringify(await page.evaluate(() => window.__playground.perf()))}`);
 
-  // 6. Draw on sphere (interactive click-drag on the 3D sphere canvas!)
+  // 6. Draw on sphere + interactive 3D circle editor (click to select, move handle, resize handle, rim drag!)
   await page.click('[data-mode="draw"]');
   await page.waitForTimeout(200);
   const beforeCount = await page.evaluate(() => window.__playground.state().params.strokes.length);
@@ -92,11 +92,74 @@ async function runDesktop() {
   await page.mouse.move(box.x + box.width * 0.62, box.y + box.height * 0.46, { steps: 6 });
   await page.mouse.up();
   await page.waitForTimeout(200);
-  const afterCircle = await page.evaluate(() => window.__playground.state().params.strokes.length);
-  if (afterCircle === beforeCount + 1) ok(`draw tab place-circle added stroke (${beforeCount} -> ${afterCircle})`);
-  else fail(`draw tab place-circle failed (${beforeCount} -> ${afterCircle})`);
+  const stAfterNew = await page.evaluate(() => window.__playground.state().params);
+  if (stAfterNew.strokes.length === beforeCount + 1 && stAfterNew.selected === beforeCount) {
+    ok(`draw tab add-circle added & selected stroke (${beforeCount} -> ${stAfterNew.strokes.length}, selected=${stAfterNew.selected})`);
+  } else {
+    fail(`draw tab add-circle failed (${beforeCount} -> ${stAfterNew.strokes.length}, selected=${stAfterNew.selected})`);
+  }
+
+  // Verify Move handle and Resize handles are visible on the 3D sphere
+  const moveBox = await page.locator('.sp-handle-move').boundingBox();
+  const visibleSizeCount = await page.locator('.sp-handle-size:not([hidden])').count();
+  if (moveBox && visibleSizeCount >= 2) ok(`circle editor handles visible (move + ${visibleSizeCount} resize handles)`);
+  else fail(`circle editor handles missing (move=${!!moveBox}, size=${visibleSizeCount})`);
+
+  // Screenshot active circle editor with handles!
+  await page.screenshot({ path: path.join(SHOTS, '08-draw-editor.png') });
+
+  // Drag the Move handle to move the circle's center on S^2
+  const oldCenter = stAfterNew.strokes[stAfterNew.selected].center.slice();
+  await page.mouse.move(moveBox.x + moveBox.width / 2, moveBox.y + moveBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(moveBox.x + moveBox.width / 2 - 42, moveBox.y + moveBox.height / 2 + 28, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(180);
+  const newCenter = await page.evaluate(() => {
+    const p = window.__playground.state().params;
+    return p.strokes[p.selected].center;
+  });
+  const movedAng = Math.acos(Math.max(-1, Math.min(1, oldCenter[0] * newCenter[0] + oldCenter[1] * newCenter[1] + oldCenter[2] * newCenter[2])));
+  if (movedAng > 0.12) ok(`move handle moved circle center by ${(movedAng * 180 / Math.PI).toFixed(1)} deg`);
+  else fail(`move handle barely moved circle (${movedAng} rad)`);
+
+  // Drag a visible Resize handle outward to change radiusDeg
+  const oldRad = await page.evaluate(() => {
+    const p = window.__playground.state().params;
+    return p.strokes[p.selected].radiusDeg;
+  });
+  const sizeBox = await page.locator('.sp-handle-size:not([hidden])').first().boundingBox();
+  const moveBox2 = await page.locator('.sp-handle-move').boundingBox();
+  const dx = sizeBox.x - moveBox2.x, dy = sizeBox.y - moveBox2.y, dl = Math.hypot(dx, dy) || 1;
+  await page.mouse.move(sizeBox.x + sizeBox.width / 2, sizeBox.y + sizeBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(sizeBox.x + sizeBox.width / 2 + (dx / dl) * 32, sizeBox.y + sizeBox.height / 2 + (dy / dl) * 32, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(180);
+  const newRad = await page.evaluate(() => {
+    const p = window.__playground.state().params;
+    return p.strokes[p.selected].radiusDeg;
+  });
+  if (Math.abs(newRad - oldRad) > 3) ok(`resize handle changed radius (${oldRad.toFixed(1)}° -> ${newRad.toFixed(1)}°)`);
+  else fail(`resize handle did not change radius (${oldRad} -> ${newRad})`);
+
+  // Switch to Edit circle tool, deselect, then click directly ON the circle's rim to re-select!
+  await page.click('[data-set="tool"][data-v="edit"]');
+  await page.waitForTimeout(120);
+  const rimPtBeforeDesel = await page.locator('.sp-handle-size:not([hidden])').first().boundingBox();
+  await page.click('#btn-desel');
+  await page.waitForTimeout(120);
+  const selNone = await page.evaluate(() => window.__playground.state().params.selected);
+  if (selNone === -1) ok('deselect hides circle handles cleanly');
+  else fail(`expected selected=-1, got ${selNone}`);
+  await page.mouse.click(rimPtBeforeDesel.x + rimPtBeforeDesel.width / 2, rimPtBeforeDesel.y + rimPtBeforeDesel.height / 2);
+  await page.waitForTimeout(180);
+  const selAgain = await page.evaluate(() => window.__playground.state().params.selected);
+  if (selAgain >= 0) ok(`clicking circle rim on 3D sphere selected stroke #${selAgain}`);
+  else fail('clicking circle rim on 3D sphere did not select it');
 
   // Sketch a freehand ribbon across the sphere
+  const countBeforeFree = await page.evaluate(() => window.__playground.state().params.strokes.length);
   await page.click('[data-set="tool"][data-v="draw"]');
   await page.click('[data-color="1"]');
   await page.mouse.move(box.x + box.width * 0.38, box.y + box.height * 0.52);
@@ -106,8 +169,8 @@ async function runDesktop() {
   await page.mouse.up();
   await page.waitForTimeout(200);
   const afterFree = await page.evaluate(() => window.__playground.state().params.strokes.length);
-  if (afterFree === afterCircle + 1) ok(`draw tab freehand added stroke (${afterCircle} -> ${afterFree})`);
-  else fail(`draw tab freehand failed (${afterCircle} -> ${afterFree})`);
+  if (afterFree === countBeforeFree + 1) ok(`draw tab freehand added stroke (${countBeforeFree} -> ${afterFree})`);
+  else fail(`draw tab freehand failed (${countBeforeFree} -> ${afterFree})`);
   await page.screenshot({ path: path.join(SHOTS, '08-draw-interactive.png') });
 
   // 7. Flat 2222 and degenerate 2223 orbifolds
@@ -166,16 +229,29 @@ async function runMobileAndDark() {
   if (overflowMob) ok('mobile (390px) no horizontal overflow');
   else fail('mobile (390px) horizontal overflow');
   await mPage.screenshot({ path: path.join(SHOTS, '11-mobile.png'), fullPage: true });
+  await mPage.click('[data-mode="draw"]');
+  await mPage.waitForTimeout(200);
+  await mPage.evaluate(() => window.__playground.selectStroke(0));
+  await mPage.waitForTimeout(200);
+  const overflowMobDraw = await mPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+  if (overflowMobDraw) ok('mobile (390px) circle editor no horizontal overflow');
+  else fail('mobile (390px) circle editor horizontal overflow');
+  await mPage.screenshot({ path: path.join(SHOTS, '11b-mobile-editor.png'), fullPage: true });
   if (!mErrs.length) ok('mobile zero console/page errors');
   else fail(`mobile errors: ${mErrs.join(' | ')}`);
   await mCtx.close();
 
-  // Dark mode desktop
+  // Dark mode desktop (Fixed circles + Draw circle editor)
   const dCtx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2, colorScheme: 'dark' });
   const dPage = await dCtx.newPage();
   await dPage.goto(pathToFileURL(HTML).href + '#k=3333&m=1203&l=3.85&tw=0.25&tab=fixed', { waitUntil: 'load' });
   await dPage.waitForTimeout(300);
   await dPage.screenshot({ path: path.join(SHOTS, '12-dark.png') });
+  await dPage.click('[data-mode="draw"]');
+  await dPage.waitForTimeout(200);
+  await dPage.evaluate(() => window.__playground.selectStroke(0));
+  await dPage.waitForTimeout(200);
+  await dPage.screenshot({ path: path.join(SHOTS, '12b-draw-editor-dark.png') });
   ok('dark mode rendered');
   await dCtx.close();
 }

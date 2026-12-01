@@ -165,10 +165,10 @@ function sphericalVoronoiRing(centers, f, scale, smoothPasses = 2) {
 /** Preset starter strokes for the interactive Draw on sphere tab. */
 export const DRAW_PRESETS = {
   starter: () => [
-    { kind: 'circle', center: unit3([0.52, 0.45, 0.72]), radiusDeg: 38, color: 0 },
-    { kind: 'circle', center: unit3([-0.55, -0.40, 0.73]), radiusDeg: 36, color: 1 },
-    { kind: 'circle', center: unit3([0.48, -0.58, -0.65]), radiusDeg: 40, color: 2 },
-    { kind: 'circle', center: unit3([-0.52, 0.55, -0.65]), radiusDeg: 38, color: 3 },
+    { kind: 'circle', center: unit3([0.78, -0.18, 0.60]), radiusDeg: 38, color: 0 },
+    { kind: 'circle', center: unit3([0.14, -0.82, -0.55]), radiusDeg: 36, color: 1 },
+    { kind: 'circle', center: unit3([-0.14, 0.82, -0.55]), radiusDeg: 40, color: 2 },
+    { kind: 'circle', center: unit3([-0.78, 0.18, 0.60]), radiusDeg: 38, color: 3 },
   ],
   seam: () => {
     const pts = [];
@@ -231,7 +231,7 @@ export function defaultModeParams() {
     voronoi: { metric: 'disk', overlap: 1.08, own: 0.84, showCells: true },
     bands: { family: 'great', count: 3, tilt: 28, spin: 18, offset: 0 },
     waves: { style: 'tennis', lobes: 2, amp: 0.52, strands: 2, phase: 15, tilt: 18 },
-    draw: { tool: 'circle', color: 0, circleRadius: 36, closeLoop: true, strokes: DRAW_PRESETS.starter() },
+    draw: { tool: 'circle', color: 0, circleRadius: 36, closeLoop: true, selected: -1, strokes: DRAW_PRESETS.starter() },
   };
 }
 
@@ -506,6 +506,7 @@ function buildSphereSpec(mode, params, Sm) {
           color: (st.color | 0) & 3,
           label: `Circle ${i + 1}`,
           widthScale: 1,
+          strokeIndex: i,
         });
       } else if (st.kind === 'free' && Array.isArray(st.pts) && st.pts.length >= 2) {
         specs.push({
@@ -514,6 +515,7 @@ function buildSphereSpec(mode, params, Sm) {
           color: (st.color | 0) & 3,
           label: `Stroke ${i + 1}`,
           widthScale: 1,
+          strokeIndex: i,
         });
       }
     });
@@ -695,6 +697,7 @@ export function computePattern(state, Sm, mode, params) {
       points: f32,
       closed: sp.closed,
       widthScale: sp.widthScale ?? 1,
+      strokeIndex: sp.strokeIndex ?? -1,
     });
   }
 

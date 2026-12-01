@@ -4,11 +4,13 @@ import { createSurfacePane, LOOK } from '../../pqrs-pillows/src/surface-pane.js'
 import { CARD_KEYS, featureOrder } from '../../pqrs-pillows/src/state.js';
 import { studOf, symbolHtml } from '../../pqrs-pillows/src/symbols.js';
 import { COLOR_RGB, COLOR_RGB_DARK } from './ribbon-layer.js';
+import { sphereCircle } from './modes.js';
 
 const SPHERE_RADIUS = 1.0;
 const FRAME = { center: [0, 0, 0], radius: 1.15 };
 const DARK_SPHERE = [0.22, 0.25, 0.31];
 const DARK_EDGE = [0.04, 0.045, 0.06];
+const DEG_RAD = Math.PI / 180;
 
 const unit3 = (v) => {
   const l = Math.hypot(v[0], v[1], v[2]) || 1;
@@ -65,8 +67,9 @@ export function createSphereSurface(canvas, opts = {}) {
 
   /**
    * Render the smooth sphere `Sm` with `pattern.sphereCurves` and 3D embossed cone-point studs.
+   * `selectedIdx`: index into `pattern.sphereCurves` to highlight with a crisp selection halo (for Draw editor).
    */
-  function show(state, Sm, pattern, { cutKey = '01|23', widthMul = 1, showMarks = true, showEquator = true } = {}) {
+  function show(state, Sm, pattern, { cutKey = '01|23', widthMul = 1, showMarks = true, showEquator = true, selectedIdx = -1 } = {}) {
     if (!pane.ok || !Sm) return;
     const mesh = Sm.mesh();
     const topoKey = `${mesh.key}|${showMarks ? 1 : 0}`;
@@ -99,16 +102,29 @@ export function createSphereSurface(canvas, opts = {}) {
       const sc = list[i];
       if (!sc || !sc.points || sc.points.length < 6) continue;
       const ws = (sc.widthScale ?? 1) * widthMul;
-      const wEdge = Math.max(2.4, LOOK.ringEdge.width * ws);
-      const wFill = Math.max(1.5, LOOK.ring.width * ws);
+      const isSel = selectedIdx >= 0 && sc.strokeIndex === selectedIdx;
+      const wEdge = Math.max(2.4, LOOK.ringEdge.width * ws) + (isSel ? 2.4 : 0);
+      const wFill = Math.max(1.5, LOOK.ring.width * ws) + (isSel ? 0.6 : 0);
       const rgb = paletteRgb[sc.color % paletteRgb.length] || paletteRgb[0];
+      if (isSel) {
+        curves.push({
+          id: 'ring-edge',
+          feature: sc.color,
+          points: sc.points,
+          closed: !!sc.closed,
+          width: wEdge + 3.2,
+          color: dark ? [1, 1, 1] : [0.09, 0.09, 0.11],
+          alpha: dark ? 0.85 : 0.72,
+          xray: 0,
+        });
+      }
       curves.push({
         id: 'ring-edge',
         feature: sc.color,
         points: sc.points,
         closed: !!sc.closed,
         width: wEdge,
-        color: edgeCol,
+        color: isSel ? (dark ? [0.07, 0.08, 0.1] : [1, 1, 1]) : edgeCol,
         xray: 0,
       });
       curves.push({
@@ -202,24 +218,19 @@ export function createSphereSurface(canvas, opts = {}) {
   }
 
   /**
-   * Pixel-exact ray-sphere intersection from client coordinates `(clientX, clientY)` onto the unit sphere S^2.
-   * Uses the live camera quaternion `q` and 3-point projective calibration from `pane.R.project` (exact for any zoom/FOV).
-   * Returns `[ux, uy, uz]` on the front hemisphere of S^2, or `null` if the pointer misses the sphere.
+   * Calibrate live perspective camera geometry from `pane.R.getView()` + 3-point projective probes.
+   * Returns `{ rx, ry, rz, d, horizon, p0, fx, fy }` where `rz` points origin -> eye,
+   * `d` is camera distance from origin, and `horizon = SPHERE_RADIUS / d` is the exact front-silhouette cosine.
    */
-  function screenToSphere(clientX, clientY) {
+  function cameraMetrics() {
     if (!pane.ok) return null;
-    const rect = canvas.getBoundingClientRect();
-    const mx = clientX - rect.left;
-    const my = clientY - rect.top;
     const R = pane.R;
     const view = R.getView();
     if (!view || !view.q) return null;
-
-    // Camera basis in world space (rows of rot = qToMat3(q))
     const rot = qToMat3(view.q);
     const rx = [rot[0], rot[1], rot[2]];
     const ry = [rot[3], rot[4], rot[5]];
-    const rz = [rot[6], rot[7], rot[8]]; // points from origin toward eye
+    const rz = [rot[6], rot[7], rot[8]];
 
     const p0 = R.project([0, 0, 0]);
     const p1 = R.project([SPHERE_RADIUS * rx[0], SPHERE_RADIUS * rx[1], SPHERE_RADIUS * rx[2]]);
@@ -238,6 +249,22 @@ export function createSphereSurface(canvas, opts = {}) {
     const d = (0.5 * SPHERE_RADIUS * s2) / (s2 - s1);
     const fx = (s1 * d) / SPHERE_RADIUS;
     const fy = (sy1 * d) / SPHERE_RADIUS;
+    const horizon = d > SPHERE_RADIUS ? SPHERE_RADIUS / d : 0.25;
+    return { rx, ry, rz, d, horizon, p0, fx, fy };
+  }
+
+  /**
+   * Pixel-exact ray-sphere intersection from client coordinates `(clientX, clientY)` onto the unit sphere S^2.
+   * Uses the live camera quaternion `q` and 3-point projective calibration from `pane.R.project` (exact for any zoom/FOV).
+   * Returns `[ux, uy, uz]` on the front hemisphere of S^2, or `null` if the pointer misses the sphere.
+   */
+  function screenToSphere(clientX, clientY) {
+    const cam = cameraMetrics();
+    if (!cam) return null;
+    const rect = canvas.getBoundingClientRect();
+    const mx = clientX - rect.left;
+    const my = clientY - rect.top;
+    const { rx, ry, rz, d, p0, fx, fy } = cam;
 
     // Ray in camera space: O = (0, 0, d), dir = (dx, dy, -1)
     const dx = (mx - p0[0]) / fx;
@@ -260,16 +287,142 @@ export function createSphereSurface(canvas, opts = {}) {
     ]);
   }
 
+  /** Current camera world-space basis { rx, ry, rz } (rz points from origin toward eye). */
+  function cameraBasis() {
+    if (!pane.ok) return null;
+    const view = pane.R.getView();
+    if (!view || !view.q) return null;
+    const rot = qToMat3(view.q);
+    return {
+      rx: [rot[0], rot[1], rot[2]],
+      ry: [rot[3], rot[4], rot[5]],
+      rz: [rot[6], rot[7], rot[8]],
+    };
+  }
+
+  /** Project a unit vector u on S^2 into canvas CSS pixels + exact perspective front-cap visibility flag. */
+  function projectPoint(u) {
+    if (!pane.ok || !u) return null;
+    const cam = cameraMetrics();
+    if (!cam) return null;
+    const p = [SPHERE_RADIUS * u[0], SPHERE_RADIUS * u[1], SPHERE_RADIUS * u[2]];
+    const pr = pane.R.project(p);
+    const dotEye = u[0] * cam.rz[0] + u[1] * cam.rz[1] + u[2] * cam.rz[2];
+    return { x: pr[0], y: pr[1], visible: pr[2] && dotEye > cam.horizon + 0.025, dotEye, horizon: cam.horizon };
+  }
+
+  /**
+   * Smoothly rotate the turntable camera so unit vector `u` faces the viewer.
+   * Cancels automatically if the user starts dragging the canvas.
+   */
+  let focusRaf = 0;
+  const stopFocus = () => { if (focusRaf) { cancelAnimationFrame(focusRaf); focusRaf = 0; } };
+  canvas.addEventListener('pointerdown', stopFocus, { capture: true, passive: true });
+  function focusPoint(u, { animate = true } = {}) {
+    if (!pane.ok || !u) return;
+    stopFocus();
+    const n = unit3(u);
+    const targetAz = Math.atan2(n[0], -n[1]) / DEG_RAD;
+    const targetEl = Math.max(-72, Math.min(72, Math.asin(Math.max(-1, Math.min(1, n[2]))) / DEG_RAD));
+    const v0 = pane.getView();
+    if (!v0 || !animate || pane.R.reducedMotion) {
+      pane.setView({ az: targetAz, el: targetEl, zoom: v0 ? v0.zoom : 1 });
+      pane.render();
+      return;
+    }
+    let dAz = targetAz - v0.az;
+    dAz -= 360 * Math.round(dAz / 360);
+    const dEl = targetEl - v0.el;
+    if (Math.hypot(dAz, dEl) < 1) return;
+    const t0 = performance.now();
+    const dur = 260;
+    const step = (now) => {
+      const t = Math.min(1, Math.max(0, (now - t0) / dur));
+      const e = t * t * (3 - 2 * t);
+      pane.setView({ az: v0.az + dAz * e, el: v0.el + dEl * e, zoom: v0.zoom });
+      pane.render();
+      focusRaf = t < 1 ? requestAnimationFrame(step) : 0;
+    };
+    focusRaf = requestAnimationFrame(step);
+  }
+
+  /**
+   * Hit-test existing circle strokes in `strokes` at canvas client coordinates `(clientX, clientY)`.
+   * Checks screen-space distance to each visible front-hemisphere rim segment first (`rimPx` threshold),
+   * then optionally interior containment if `allowInterior` is true.
+   * Returns `{ index, part: 'rim' | 'interior', distPx }` or `null`.
+   */
+  function hitTestCircles(clientX, clientY, strokes, { rimPx = 16, allowInterior = false } = {}) {
+    if (!pane.ok || !Array.isArray(strokes) || !strokes.length) return null;
+    const rect = canvas.getBoundingClientRect();
+    const mx = clientX - rect.left;
+    const my = clientY - rect.top;
+    const cam = cameraMetrics();
+    if (!cam) return null;
+    const { rz, horizon } = cam;
+
+    let bestRim = null;
+    // Test in visual top-to-bottom order (index 0 is topmost!)
+    for (let i = 0; i < strokes.length; i++) {
+      const st = strokes[i];
+      if (!st || st.kind !== 'circle' || !st.center) continue;
+      const pts = sphereCircle(st.center, Math.max(2, Math.min(89, st.radiusDeg || 32)) * DEG_RAD, 64);
+      let minD = Infinity;
+      let prev = null, prevVis = false;
+      for (let k = 0; k <= pts.length; k++) {
+        const u = pts[k % pts.length];
+        const vis = (u[0] * rz[0] + u[1] * rz[1] + u[2] * rz[2]) > horizon - 0.01;
+        const pr = vis ? pane.R.project([SPHERE_RADIUS * u[0], SPHERE_RADIUS * u[1], SPHERE_RADIUS * u[2]]) : null;
+        if (vis && prevVis && pr && prev) {
+          const ex = pr[0] - prev[0], ey = pr[1] - prev[1], l2 = ex * ex + ey * ey;
+          const t = l2 > 1e-6 ? Math.max(0, Math.min(1, ((mx - prev[0]) * ex + (my - prev[1]) * ey) / l2)) : 0;
+          const d = Math.hypot(prev[0] + t * ex - mx, prev[1] + t * ey - my);
+          if (d < minD) minD = d;
+        }
+        prev = pr;
+        prevVis = vis;
+      }
+      if (minD <= rimPx && (!bestRim || minD < bestRim.distPx - 1.5)) {
+        bestRim = { index: i, part: 'rim', distPx: minD };
+      }
+    }
+    if (bestRim) return bestRim;
+
+    if (allowInterior) {
+      const hit = screenToSphere(clientX, clientY);
+      if (hit) {
+        let bestIn = null;
+        for (let i = 0; i < strokes.length; i++) {
+          const st = strokes[i];
+          if (!st || st.kind !== 'circle' || !st.center) continue;
+          const c = unit3(st.center);
+          const ang = Math.acos(Math.max(-1, Math.min(1, hit[0] * c[0] + hit[1] * c[1] + hit[2] * c[2])));
+          const rad = (st.radiusDeg || 32) * DEG_RAD;
+          if (ang <= rad) {
+            // Prefer the tightest enclosing circle (smallest radius) when nested
+            if (!bestIn || rad < bestIn.rad) bestIn = { index: i, part: 'interior', distPx: 0, rad };
+          }
+        }
+        if (bestIn) return { index: bestIn.index, part: 'interior', distPx: 0 };
+      }
+    }
+    return null;
+  }
+
   return {
     pane,
     ok: pane.ok,
     show,
     screenToSphere,
+    cameraBasis,
+    projectPoint,
+    focusPoint,
+    hitTestCircles,
     getView: () => pane.getView(),
     setView: (v) => pane.setView(v),
     onView: (cb) => pane.onView(cb),
     resize: () => pane.resize(),
     render: () => pane.render(),
-    destroy: () => pane.destroy(),
+    destroy: () => { stopFocus(); pane.destroy(); },
   };
 }
