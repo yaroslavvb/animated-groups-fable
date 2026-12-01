@@ -239,6 +239,73 @@ async function runDesktop() {
   else fail(`draw tab freehand failed (${countBeforeFree} -> ${afterFree})`);
   await page.screenshot({ path: path.join(SHOTS, '08-draw-interactive.png') });
 
+  // 6d. Ctrl+Z / Cmd+Z Undo & Ctrl+Shift+Z Redo across freehand, delete, resize, and move!
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(100);
+  const afterUndoFree = await page.evaluate(() => window.__playground.state().params.strokes.length);
+  if (afterUndoFree === countBeforeFree) ok(`Ctrl+Z undid freehand stroke (${afterFree} -> ${afterUndoFree})`);
+  else fail(`Ctrl+Z did not undo freehand stroke (${afterFree} -> ${afterUndoFree})`);
+
+  await page.keyboard.press('Control+Shift+z');
+  await page.waitForTimeout(100);
+  const afterRedoFree = await page.evaluate(() => window.__playground.state().params.strokes.length);
+  if (afterRedoFree === afterFree) ok(`Ctrl+Shift+Z redid freehand stroke (${afterUndoFree} -> ${afterRedoFree})`);
+  else fail(`Ctrl+Shift+Z did not redo freehand stroke (${afterUndoFree} -> ${afterRedoFree})`);
+
+  // Undo back through freehand, resize, and move to verify full snapshot history
+  await page.keyboard.press('Meta+z'); // undoes freehand via Cmd+Z
+  await page.waitForTimeout(80);
+  const radBeforeUndoResize = await page.evaluate(() => {
+    const p = window.__playground.state().params;
+    return p.strokes[p.strokes.length - 1].radiusDeg;
+  });
+  await page.keyboard.press('Control+z'); // undoes resize handle drag
+  await page.waitForTimeout(80);
+  const radAfterUndoResize = await page.evaluate(() => {
+    const p = window.__playground.state().params;
+    return p.strokes[p.strokes.length - 1].radiusDeg;
+  });
+  if (Math.abs(radAfterUndoResize - oldRad) < 0.6 && Math.abs(radBeforeUndoResize - radAfterUndoResize) > 3) {
+    ok(`Ctrl+Z restored pre-resize radius (${radBeforeUndoResize.toFixed(1)}° -> ${radAfterUndoResize.toFixed(1)}°)`);
+  } else {
+    fail(`Ctrl+Z did not restore pre-resize radius (was ${radBeforeUndoResize}, got ${radAfterUndoResize}, expected ~${oldRad})`);
+  }
+
+  // Delete selected circle, then Ctrl+Z restores it!
+  const cntBeforeDel = await page.evaluate(() => window.__playground.state().params.strokes.length);
+  await page.keyboard.press('Backspace');
+  await page.waitForTimeout(80);
+  const cntAfterDel = await page.evaluate(() => window.__playground.state().params.strokes.length);
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(80);
+  const cntAfterUndoDel = await page.evaluate(() => window.__playground.state().params.strokes.length);
+  if (cntAfterDel === cntBeforeDel - 1 && cntAfterUndoDel === cntBeforeDel) {
+    ok(`Ctrl+Z restored deleted circle (${cntBeforeDel} -> ${cntAfterDel} -> ${cntAfterUndoDel})`);
+  } else {
+    fail(`Ctrl+Z did not restore deleted circle (${cntBeforeDel} -> ${cntAfterDel} -> ${cntAfterUndoDel})`);
+  }
+
+  // Focus range slider (#sel-radius) and press Ctrl+Z -> still works; focus text input (#sig-in) -> left untouched
+  await page.focus('#sel-radius');
+  await page.keyboard.press('Control+z'); // undoes move handle drag
+  await page.waitForTimeout(80);
+  const centerRestored = await page.evaluate(() => {
+    const p = window.__playground.state().params;
+    return p.strokes[p.selected].center;
+  });
+  const restoreErr = Math.acos(Math.max(-1, Math.min(1, oldCenter[0] * centerRestored[0] + oldCenter[1] * centerRestored[1] + oldCenter[2] * centerRestored[2])));
+  if (restoreErr < 0.02) ok(`Ctrl+Z works with range slider focused and restored circle center (err=${(restoreErr * 180 / Math.PI).toFixed(2)}°)`);
+  else fail(`Ctrl+Z with range slider focused failed to restore center (err=${restoreErr})`);
+
+  const cntBeforeTextFocus = await page.evaluate(() => window.__playground.state().params.strokes.length);
+  await page.focus('#sig-in');
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(60);
+  const cntAfterTextFocus = await page.evaluate(() => window.__playground.state().params.strokes.length);
+  if (cntAfterTextFocus === cntBeforeTextFocus) ok('Ctrl+Z inside custom orbifold text box leaves Draw strokes untouched');
+  else fail(`Ctrl+Z hijacked text input (${cntBeforeTextFocus} -> ${cntAfterTextFocus})`);
+  await page.evaluate(() => document.activeElement?.blur());
+
   // 7. Flat 2222 and degenerate 2223 orbifolds
   await page.click('[data-mode="fixed"]');
   await page.click('[data-sig="2222"]');

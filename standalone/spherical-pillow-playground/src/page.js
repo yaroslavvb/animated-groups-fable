@@ -119,6 +119,80 @@ function selectedSphereIdx() {
   return tool === 'orbit' || tool === 'draw' ? -1 : sel.index;
 }
 
+// ---- Draw on sphere multi-step Undo / Redo stack (Ctrl+Z / Cmd+Z, Ctrl+Shift+Z / Cmd+Shift+Z / Ctrl+Y) --------------
+const MAX_DRAW_HISTORY = 80;
+const drawUndoStack = [];
+const drawRedoStack = [];
+
+function cloneStrokes(list) {
+  return list.map((st) => {
+    if (!st) return st;
+    if (st.kind === 'circle') {
+      return { kind: 'circle', center: st.center.slice(), radiusDeg: st.radiusDeg, color: st.color };
+    }
+    return {
+      kind: st.kind,
+      pts: (st.pts || []).map((pt) => pt.slice()),
+      closed: !!st.closed,
+      color: st.color,
+    };
+  });
+}
+
+function cloneDrawState() {
+  const p = modeParams.draw;
+  return { selected: p.selected, strokes: cloneStrokes(p.strokes) };
+}
+
+function pushDrawUndo(snap = null) {
+  drawUndoStack.push(snap || cloneDrawState());
+  if (drawUndoStack.length > MAX_DRAW_HISTORY) drawUndoStack.shift();
+  drawRedoStack.length = 0;
+}
+
+function canUndoDraw() {
+  return drawUndoStack.length > 0 || modeParams.draw.strokes.length > 0;
+}
+
+function restoreDrawState(snap) {
+  const p = modeParams.draw;
+  p.strokes = cloneStrokes(snap.strokes);
+  p.selected = snap.selected >= 0 && snap.selected < p.strokes.length ? snap.selected : -1;
+  if (p.selected >= 0 && p.strokes[p.selected]) p.color = p.strokes[p.selected].color;
+  buildModeControls();
+  syncShell();
+  renderModeOnly();
+}
+
+function undoDraw() {
+  const p = modeParams.draw;
+  if (drawUndoStack.length > 0) {
+    drawRedoStack.push(cloneDrawState());
+    if (drawRedoStack.length > MAX_DRAW_HISTORY) drawRedoStack.shift();
+    restoreDrawState(drawUndoStack.pop());
+    return true;
+  }
+  if (p.strokes.length > 0) {
+    drawRedoStack.push(cloneDrawState());
+    if (drawRedoStack.length > MAX_DRAW_HISTORY) drawRedoStack.shift();
+    p.strokes.pop();
+    if (p.selected >= p.strokes.length) p.selected = -1;
+    buildModeControls();
+    syncShell();
+    renderModeOnly();
+    return true;
+  }
+  return false;
+}
+
+function redoDraw() {
+  if (!drawRedoStack.length) return false;
+  drawUndoStack.push(cloneDrawState());
+  if (drawUndoStack.length > MAX_DRAW_HISTORY) drawUndoStack.shift();
+  restoreDrawState(drawRedoStack.pop());
+  return true;
+}
+
 // ---- Panes & cards --------------------------------------------------------------------------------------------------
 const patHost = createPatternHost($('pattern'), { tip: $('tip') });
 const surf = createSphereSurface($('view'), {
@@ -203,7 +277,7 @@ function initSphereHandles() {
     e.stopPropagation();
     e.preventDefault();
     try { btn.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-    handleDrag = { id: e.pointerId, kind, sizeIdx, el: btn, dir: null };
+    handleDrag = { id: e.pointerId, kind, sizeIdx, el: btn, dir: null, snap: cloneDrawState(), dirty: false };
     btn.classList.add('is-active');
     $('surf-wrap').dataset.draggingCircle = '1';
     syncSphereHandles();
@@ -217,6 +291,12 @@ function initSphereHandles() {
     const hit = surf.screenToSphere(e.clientX, e.clientY);
     if (!hit) return;
     const st = sel.stroke;
+    if (!handleDrag.dirty) {
+      handleDrag.dirty = true;
+      pushDrawUndo(handleDrag.snap);
+      const undo = $('btn-undo');
+      if (undo) undo.disabled = false;
+    }
     if (handleDrag.kind === 'move') {
       st.center = hit;
     } else {
@@ -984,7 +1064,7 @@ function buildModeControls() {
           ${p.tool === 'draw' ? `<label class="sp-inline-check" for="d-close"><input id="d-close" type="checkbox" ${p.closeLoop ? 'checked' : ''}><span>Close loop</span></label>` : ''}
         </div>
         <div class="sp-chip-row">
-          <button type="button" class="sp-chip sp-action" id="btn-undo" ${p.strokes.length ? '' : 'disabled'}>Undo</button>
+          <button type="button" class="sp-chip sp-action" id="btn-undo" title="Undo (Ctrl+Z)" ${canUndoDraw() ? '' : 'disabled'}>Undo</button>
           <button type="button" class="sp-chip sp-action" id="btn-clear" ${p.strokes.length ? '' : 'disabled'}>Clear</button>
           <button type="button" class="sp-chip sp-action" data-preset="starter">4 rings</button>
           <button type="button" class="sp-chip sp-action" data-preset="seam">Seam + poles</button>
@@ -1053,6 +1133,7 @@ function wireModeControls() {
       p.color = c;
       const sel = getSelectedCircle();
       if (sel) {
+        if (sel.stroke.color !== c) pushDrawUndo();
         sel.stroke.color = c;
         buildModeControls();
         renderModeOnly();
@@ -1077,22 +1158,34 @@ function wireModeControls() {
   const selRad = $('sel-radius');
   if (selRad) {
     const selOut = $('sel-radius-val');
+    let radPushed = false;
     selRad.addEventListener('input', () => {
       const sel = getSelectedCircle();
       if (!sel) return;
       const v = clamp(parseFloat(selRad.value), 4, 88);
+      if (!radPushed && Math.abs(v - sel.stroke.radiusDeg) > 1e-6) {
+        pushDrawUndo();
+        radPushed = true;
+        const undo = $('btn-undo');
+        if (undo) undo.disabled = false;
+      }
       sel.stroke.radiusDeg = v;
       if (selOut) selOut.textContent = `${v.toFixed(1)}°`;
       refreshSelectedCirclePill();
       scheduleModeRender();
       syncSphereHandles();
     });
+    const endRad = () => { radPushed = false; };
+    selRad.addEventListener('change', endRad);
+    selRad.addEventListener('pointerup', endRad);
+    selRad.addEventListener('blur', endRad);
   }
   const btnDup = $('btn-dup');
   if (btnDup) {
     btnDup.addEventListener('click', () => {
       const sel = getSelectedCircle();
       if (!sel) return;
+      pushDrawUndo();
       const c = unit3(sel.stroke.center);
       const basis = surf.cameraBasis();
       const shift = basis ? basis.rx : [0.3, 0.2, 0];
@@ -1120,6 +1213,7 @@ function wireModeControls() {
     btn.addEventListener('click', () => {
       const fn = DRAW_PRESETS[btn.dataset.preset];
       if (!fn) return;
+      pushDrawUndo();
       p.strokes = fn();
       p.selected = -1;
       buildModeControls();
@@ -1174,18 +1268,13 @@ function wireModeControls() {
   }
   const btnUndo = $('btn-undo');
   if (btnUndo) {
-    btnUndo.addEventListener('click', () => {
-      if (p.strokes.length) {
-        p.strokes.pop();
-        if (p.selected >= p.strokes.length) p.selected = -1;
-        buildModeControls();
-        renderModeOnly();
-      }
-    });
+    btnUndo.addEventListener('click', () => { undoDraw(); });
   }
   const btnClear = $('btn-clear');
   if (btnClear) {
     btnClear.addEventListener('click', () => {
+      if (!p.strokes.length) return;
+      pushDrawUndo();
       p.strokes = [];
       p.selected = -1;
       buildModeControls();
@@ -1197,6 +1286,7 @@ function wireModeControls() {
 function deleteSelectedCircle() {
   const sel = getSelectedCircle();
   if (!sel) return false;
+  pushDrawUndo();
   const p = modeParams.draw;
   p.strokes.splice(sel.index, 1);
   p.selected = -1;
@@ -1238,6 +1328,7 @@ function deleteSelectedCircle() {
         activeDraw = {
           id: e.pointerId, tool: 'move-circle', stroke: st, moved: false,
           startX: e.clientX, startY: e.clientY, startHit: hitU, startCenter: unit3(st.center),
+          snap: cloneDrawState(), dirty: false,
         };
         surfWrap.dataset.draggingCircle = '1';
       }
@@ -1262,6 +1353,7 @@ function deleteSelectedCircle() {
           activeDraw = {
             id: e.pointerId, tool: 'move-circle', stroke: st, moved: false,
             startX: e.clientX, startY: e.clientY, startHit: hitU, startCenter: unit3(st.center),
+            snap: cloneDrawState(), dirty: false,
           };
           surfWrap.dataset.draggingCircle = '1';
         }
@@ -1273,6 +1365,7 @@ function deleteSelectedCircle() {
       e.stopImmediatePropagation();
       e.preventDefault();
       try { viewCanvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      pushDrawUndo();
       const stroke = { kind: 'circle', center: hit, radiusDeg: p.circleRadius, color: p.color };
       p.strokes.push(stroke);
       p.selected = p.strokes.length - 1;
@@ -1290,10 +1383,11 @@ function deleteSelectedCircle() {
       e.stopImmediatePropagation();
       e.preventDefault();
       try { viewCanvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      const preSnap = cloneDrawState();
       p.selected = -1;
       const stroke = { kind: 'free', pts: [hit], closed: false, color: p.color };
       p.strokes.push(stroke);
-      activeDraw = { id: e.pointerId, tool: 'draw', stroke, moved: false, startX: e.clientX, startY: e.clientY };
+      activeDraw = { id: e.pointerId, tool: 'draw', stroke, moved: false, startX: e.clientX, startY: e.clientY, snap: preSnap };
       const undo = $('btn-undo'), clr = $('btn-clear');
       if (undo) undo.disabled = false;
       if (clr) clr.disabled = false;
@@ -1330,6 +1424,12 @@ function deleteSelectedCircle() {
     if (distPx > 5) activeDraw.moved = true;
 
     if (activeDraw.tool === 'move-circle' && activeDraw.moved) {
+      if (!activeDraw.dirty) {
+        activeDraw.dirty = true;
+        pushDrawUndo(activeDraw.snap);
+        const undo = $('btn-undo');
+        if (undo) undo.disabled = false;
+      }
       activeDraw.stroke.center = rotateUnit(activeDraw.startCenter, activeDraw.startHit, hit);
       scheduleModeRender();
       syncSphereHandles();
@@ -1368,6 +1468,7 @@ function deleteSelectedCircle() {
         buildModeControls();
       } else {
         activeDraw.stroke.closed = !!p.closeLoop && activeDraw.stroke.pts.length >= 3;
+        if (activeDraw.snap) pushDrawUndo(activeDraw.snap);
       }
     } else if (activeDraw.tool === 'new-circle' || activeDraw.tool === 'move-circle') {
       refreshSelectedCirclePill();
@@ -1439,13 +1540,29 @@ fsBtn.addEventListener('click', () => togglePatternFs());
 document.addEventListener('fullscreenchange', () => { if (nativeFsEl() !== fsPane) fallbackFs = false; syncFs(); });
 document.addEventListener('webkitfullscreenchange', () => { if (nativeFsEl() !== fsPane) fallbackFs = false; syncFs(); });
 document.addEventListener('keydown', (e) => {
+  const active = document.activeElement;
+  const tag = active && active.tagName;
+  const inTextInput = tag === 'TEXTAREA' || (tag === 'INPUT' && active.type !== 'range' && active.type !== 'checkbox');
+
   if (e.key === 'Escape') {
     if (fallbackFs) { fallbackFs = false; syncFs(); return; }
     if (ui.mode === 'draw' && modeParams.draw.selected >= 0) { selectStroke(-1); return; }
   }
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && ui.mode === 'draw' && !inTextInput) {
+    const k = e.key.toLowerCase();
+    if (k === 'z' && !e.shiftKey) {
+      e.preventDefault();
+      undoDraw();
+      return;
+    }
+    if ((k === 'z' && e.shiftKey) || (k === 'y' && !e.shiftKey)) {
+      e.preventDefault();
+      redoDraw();
+      return;
+    }
+  }
   if ((e.key === 'Delete' || e.key === 'Backspace') && ui.mode === 'draw' && modeParams.draw.selected >= 0) {
-    const tag = document.activeElement && document.activeElement.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (inTextInput) return;
     e.preventDefault();
     deleteSelectedCircle();
   }
