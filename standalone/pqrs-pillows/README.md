@@ -95,6 +95,14 @@ its being opaque and on how far the cone points stand apart):
 > spheres' centers on the sphere uses some kind of coordinate so that the distances between the centers on the sphere
 > are a better apprxoimation of true ditsances
 
+And on Monday 30 November, through the page's Session tab, with a picture of a Twist playing on 3333 after the pattern
+had been slid (see "What a slider leaves still in the Pattern pane"):
+
+> There is something weird in the current setting. The animation, as I'm twisting, sometimes becomes unreasonably fast
+> at the edges, but then I jiggle it around, and the position and speed become normal. Improve the consistency of the
+> animation. I think it has to do with how I'm doing the centering, so improve the centering so that maybe the thing
+> in the center moves the least.
+
 What started it is Chaim Goodman-Strauss's reply to Two features, two handles, public on the critique page linked
 above: *"So the PQRS orbifold is made of two of these pillows, each with two regular corners and with one joining
 loop."* The page is built from that reply as Yaroslav Bulatov understood it; Chaim Goodman-Strauss has not seen it.
@@ -522,6 +530,51 @@ round at the end of its range.
   of a flat Twist the pace is the square root's instead: the solid closes and opens at an even speed (no frame moves
   a cone point by more than 6 % of its size), and the Twist is slower for 0.15 s.
 
+## What a slider leaves still in the Pattern pane (`src/hold.js`, `pattern-glue.js` `show`)
+
+His ask of 30 November (above): the animation was "sometimes unreasonably fast", and "normal" again after the pattern
+was jiggled; "improve the centering so that maybe the thing in the center moves the least".
+
+- **What a Twist does to the pattern.** The lifts of the cut's loop part the plane. Each part is the pattern of one
+  pillow: a copy of its seal and every turn of it about the pillow's two cone points. A Twist changes nothing inside
+  a part: the parts slide along the loops between them, each as a whole. So one part can stay exactly where it is on
+  the screen; the part across one loop then goes by at the Twist's own pace, the part across two loops faster, and so
+  on outward.
+- **Which part stayed, till then.** The one the shared pane's outline was on (`pattern-ext.js` `set(model, { keepView
+  })` lays the new model where the OUTLINED tile was, `view . base`). The outline is the tile that was under the
+  middle of the view when the pattern was last slid a long way: it only follows the view once it is nearly out of
+  sight, 0.77 of the disc's radius from the middle. (This page draws no outline, so nothing showed where it was.)
+  Slide the pattern a little, and the part that stayed was out by the rim, the middle of the picture several loops
+  from it. Measured on 3333 (`node dev/centre/probe-speed.mjs 3333`, the pattern dragged 150 px down, a step of
+  0.004 turn, which is a frame of a playing Twist): the copies of P and Q nearest the middle went 5.1 and 4.5 px a
+  step, against 0.85 px for the pair that moves when the page has just opened. A longer drag moved the outline, and
+  it was "normal" again.
+- **Now** the part under THE MIDDLE OF THE VIEW stays, at every step of a slider (`holdFor`). It is found from the
+  tile under the middle: the engine's tile holds the loop once, as one chord, and the chord parts the tile into the
+  stretch of the cut's first pair's pillow and the stretch of the second pair's. It is held by its seal: the seal's
+  middle and direction stay where they are. For a Twist that is the whole part, exactly; for a Length it is the
+  natural thing to hold of a pillow that changes shape. On the loop itself the first pair's side stays (as on the
+  Surface pane, where the first pair's cap stays and the other turns). The same drag now: the pair under the middle
+  0 px a step, the other pair 1.0 to 1.2. Where the page opens (the middle of the first pair's seal) nothing has
+  changed: the view goes on by no motion at all (`test/hold.test.js`).
+- **How it reaches the pane.** On the hyperbolic plane by the pane's own word, `set(model, { keepView, carry })`:
+  the motion by which the new pattern's frame differs, with the outline's offset undone in it; a drag of the pattern
+  under way goes on. On the plane (2222) the pane has no such word: the model is set as ever and the view put right
+  after it, in the same task; while the pattern itself is being dragged there, the pane's own rule stands (its drag
+  knows nothing of a view put right behind its back). After a flip (another card pressed) the first move is laid as
+  before, with the same motion in it; the page hands over the state as the flip left it
+  (`glue.still(invQ, null, { now })`). It costs 0.1 ms a step.
+- **What the page says of it** (for the checks): `__pqrs.held()` is the pillow left still at the last step (which
+  pair, its two cone points, where they are in the pane), `__pqrs.coneAt(f, x, y)` where the chainmail has the copy
+  of a cone point nearest a place. `node dev/centre/probe-held.mjs 3333 0.04 0.3 "03|12"` prints both step by step;
+  `node dev/centre/probe-speed.mjs 3333 [--card 3] [--file <an older build>]` the speeds after eleven slides.
+- **One-sided on purpose.** A whole turn of the Twist brings the picture back: the part that stayed is the same
+  part, the others have gone on by whole turns of the loop. Sharing the slide between the two sides of a loop that
+  runs under the middle would halve the speed there, and after a whole turn the picture would be the same pattern
+  half a loop along. Not done.
+- **Over the end of the Twist's range** (a played Twist comes in again at the other end) nothing leaps: the seal
+  that is held is a seal of the picture, not the engine's number for it (`test/hold.test.js`).
+
 ## Files
 
 | File | What |
@@ -538,6 +591,7 @@ round at the end of its range.
 | `src/print3d.js`, `test/print3d.test.js` | comma outlines baked into a signed-distance texture; chart points |
 | `src/play.js`, `test/play.test.js` | the pace of a Twist that plays; the tests of its button, of the solid's pose meanwhile |
 | `src/smooth.js`, `test/smooth.test.js` | the orbifold on a round sphere: each pillow's disc, the two hemispheres, a point's place, a geodesic's chain, the mesh with the print's chart |
+| `src/hold.js`, `test/hold.test.js` | which pillow of the pattern a moving slider leaves where it is: the one under the middle of the view |
 | `src/fixed.js`, `src/spherelift.js`, `test/fixed.test.js` | the chain held still on the sphere (the box `fix`): its curves; a chain of the sphere followed back into the pattern by walking the sphere's mesh |
 | `src/symbols.js`, `test/symbols.test.js` | the four cone points' symbols: their outlines, the embossed picture the page draws in place of a name, the stud that lies on the sphere |
 | `src/cards.js`, `src/pattern-glue.js`, `test/cards.test.js`, `test/pattern-glue.test.js` | the three cards; the Pattern pane with all three partitions' lines, left alone on a flip |
@@ -560,7 +614,7 @@ the engine and the Pattern pane from `../two-features-two-handles/src/`, the 3D 
 
 ```sh
 cd standalone/pqrs-pillows
-node --test                              # every module's tests (no browser; 167 passed in 30 s on the Intel, 29 Nov)
+node --test                              # every module's tests (no browser; 175 passed in 30 s on the Intel, 30 Nov)
 node --test test/contract.test.js        # under a second: run it after every fast-forward of the branch
 ```
 
@@ -643,6 +697,10 @@ line a check, `ok …`, `FAIL …` or `skip …` (a part of the page that is not
   Pattern pane changes; a whole turn on, the first picture again, and 0.12 further the second; unticked there: the
   state's own chainmail (at the whole turn itself it IS the held one), and the two other boxes stay ticked; the
   address says `fix=` and opens with the chain held in a browser of its own;
+- **middle**: three times in a browser of its own: the pattern slid by the mouse (down; left and up; down, with
+  another loop's Twist), then the Twist turned by six steps of 0.004 turn: the two cone points of the pillow under
+  the middle of the Pattern pane (the page says which, and where; each is followed by the chainmail's own copy of
+  it) stay within 0.2 px a step, and the other two go by;
 - **symbols**: on 2345 the legend reads `P2, Q3, R4, S5` beside the four symbols; the cards' heads, the journey's
   chips and the table's six rows draw symbols and show no letters; on the solid the four labels are the four
   symbols; on the sphere four studs are drawn and no label is shown;
@@ -661,7 +719,7 @@ frame that holds the page, and on a phone-size screen the bar's shadow fell on a
 scroll (14 % of the pane "changed" on the live page, 29 Nov; nothing of the page's).
 
 On the build of 29 Nov (with the chainmail's, the play's, the links', the sphere's and the full screen's lines):
-107 ok, 0 FAIL, 0 skip in 390 s (with the symbols' line and the two of `fix`).
+109 ok, 0 FAIL, 0 skip in 408 s (with the symbols' line, the two of `fix` and, on 30 Nov, `middle`).
 
 `node dev/solid/perf.mjs`: script time of a slider frame in headless Chrome on the Intel, at device scale 2: 12 to
 16 ms, of which the solid 1.4 ms, the print's bake 3 to 9 ms, the Pattern pane 2 to 6 ms.

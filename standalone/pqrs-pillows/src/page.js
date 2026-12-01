@@ -328,7 +328,7 @@ function draw(next, { flip = null, cold = false, dragging = false, moved = null,
   state = next;
   // a flip moves nothing: the Pattern pane is left exactly as it is (the motion is remembered for the next slider
   // move); so is the Surface pane (showSurface). Only what a slider changes is redrawn.
-  if (flip && !cold) glue.still(flip.invQ);
+  if (flip && !cold) glue.still(flip.invQ, null, { now: state });
   else glue.show(state, { keepView: !cold });
   const t1 = now();
   cards.update(cardsOf(state), state);
@@ -878,6 +878,8 @@ window.__pqrs = {
   play: (key) => { if (key === null) stopPlay(); else if (key !== undefined) togglePlay(key); return play ? play.key : null; },
   turn: (step) => { apply(turnTwist(state, Number(step) || 0), { now: true, moved: keyOf(state) }); return window.__pqrs.state(); },
   chainInfo: () => glue.chainInfo,
+  held: () => glue.held,
+  coneAt: (f, x, y) => glue.coneAt(f, x, y),
   chainProbe: () => glue.chainProbe(),
   flush,
   perf: () => ({ last: perf.last && { ...perf.last }, drag: { ...perf.drag } }),

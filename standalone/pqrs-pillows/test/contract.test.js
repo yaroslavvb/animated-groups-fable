@@ -334,6 +334,22 @@ test('pattern-ext.js: the tile motions, and createPattern\'s methods by name', (
   for (const name of ['set', 'getView', 'setView', 'projectTile', 'resetView', 'draw', 'state', 'readPatch']) {
     assert.ok(new RegExp(`(^|[\\s{,])${name}\\s*[(:]`, 'm').test(text), `pattern-ext.js: the pattern's ${name} is gone`);
   }
+  // what hold.js and pattern-glue.js show() lean on: set(model, { keepView, carry }) lays the new model where the
+  // outlined tile was and then goes on by `carry` (a spinor), taking a drag under way with it; the view it hands
+  // out has the outline's own motion (`base`); the model says where the view opens (`center`), where the four cone
+  // points are (`home`) and where the cut's loop crosses the tile (`activeCut`)
+  for (const [what, re] of [['o.carry', /o\.carry/], ['step = carry ? psuMul(bPsu, carry) : bPsu', /step\s*=\s*carry\s*\?\s*psuMul\(bPsu,\s*carry\)\s*:\s*bPsu/], ['psuMul(vPsu, step)', /psuMul\(vPsu,\s*step\)/], ['drag.v0Psu = psuMul(drag.v0Psu, step)', /drag\.v0Psu\s*=\s*psuMul\(drag\.v0Psu,\s*step\)/], ['getView() { V, base, turned }', /getView\(\)\s*\{[^}]*V:\s*V\.slice\(\)[^}]*base:\s*base\.slice\(\)[^}]*turned/]]) {
+    assert.ok(re.test(text), `pattern-ext.js: ${what} is gone (the pillow under the middle of the view is held by it)`);
+  }
+  for (const sig of ['3333', '2223', '2222']) {
+    const m = H.buildPatternModel(stateFor(sig), {});
+    assert.ok(Array.isArray(m.home) && m.home.length === 4 && Array.isArray(m.activeCut) && m.activeCut.length === 2 && Array.isArray(m.center), `${sig}: the model has home, activeCut and center`);
+    const G = m.D.G;
+    for (const fn of ['frame', 'fit', 'mix', 'lineDist', 'rotate']) assert.equal(typeof G[fn], 'function', `${sig}: the plane's ${fn}`);
+    // the view opens on the middle of the first pair's seal, and the loop does not pass there
+    assert.ok(G.dist(m.center, G.mix(m.home[0], m.home[1], 0.5)) < 1e-9, `${sig}: the model's centre is the middle of the first seal`);
+    assert.ok(G.lineDist(m.center, m.activeCut[0], m.activeCut[1]) > 0.05, `${sig}: the loop keeps off the model's centre`);
+  }
 });
 
 test('the-folding: bakeSDF bakes a cell, createRenderer has the methods the Surface pane calls', () => {

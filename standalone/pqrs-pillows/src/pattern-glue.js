@@ -2,10 +2,17 @@
 // buildPatternModel(state)), with ALL THREE partitions drawn on it at all times, and the stillness of a flip.
 //
 //   const glue = createPatternGlue(canvas, { tip });
-//   glue.show(state, { keepView })     draw the state (keepView: a slider moved; without it the pattern's first view)
-//   glue.still(invQ)                   a flip happened: NOTHING is drawn (the pane keeps the model it shows), the motion
+//   glue.show(state, { keepView })     draw the state (keepView: a slider moved; without it the pattern's first view).
+//                                      With keepView the pillow UNDER THE MIDDLE OF THE VIEW stays where it is on the
+//                                      screen (hold.js; his ask of Mon 30 Nov 2026), whatever the pane's outline is on
+//   glue.still(invQ, null, { now })    a flip happened: NOTHING is drawn (the pane keeps the model it shows), the motion
 //                                      is remembered, and the next show() lays the new cut's model where the picture
-//                                      is (view <- view . invQ, as Two features, two handles' page.js pickPair does)
+//                                      is (view <- view . invQ, as Two features, two handles' page.js pickPair does).
+//                                      now: the state as the flip left it (the same picture, the new cut's frame)
+//   glue.held                          what the last show() left still: { part: 'first' | 'second', names, ends, tile,
+//                                      by } or null (names: the pillow's two cone points; ends: where they are in the
+//                                      pane, css px)
+//   glue.coneAt(f, x, y)               (the chainmail on) where the copy of cone point f nearest a place of the pane is
 //   glue.reset()                       the pattern's first view
 //   glue.redraw()                      after the pane was hidden (a tab), or resized
 //   glue.pattern                       the createPattern object (state(), getView(), readPatch(): for checks)
@@ -30,6 +37,7 @@ import { cardsOf, CARD_KEYS } from './state.js';
 import { PART_RGB } from './colors.js';
 import { chainmailOf } from './chainmail.js';
 import { createChainmailLayer, CHAIN_PALETTE } from './chainmail-layer.js';
+import { holdFor } from './hold.js';
 
 export const SEAL_WIDTH = 2, LOOP_WIDTH = 1, LOOP_ALPHA = 0.6;
 
@@ -89,13 +97,21 @@ export function createPatternGlue(canvas, opts = {}) {
   // showing the model it has, untouched, so no pixel can change when another card is touched. The motion is used
   // when a slider next moves: the new cut's model is then laid where the picture was (view <- view . pending), at
   // the reader's view as it is at that moment (they may have slid the pattern meanwhile).
-  let pending = null;
+  let pending = null, pendingState = null, held = null;
+  // Is the pattern under a finger or the mouse just now? (On the plane the view is put right behind the pane's back,
+  // and the pane's own drag knows nothing of it: while a drag is under way the plane keeps the pane's own rule.)
+  let pressed = false;
+  canvas.addEventListener('pointerdown', () => { pressed = true; });
+  if (typeof window !== 'undefined') for (const type of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(type, () => { pressed = false; });
 
-  /** A flip happened (invQ: the new state's frame carried back to the old one's). Nothing is drawn. */
+  /** A flip happened (invQ: the new state's frame carried back to the old one's). Nothing is drawn. o.now: the state as it is after the flip. */
   function still(invQ, nextState = null, o = {}) {
-    if (invQ && kind) pending = pending ? mul(pending, invQ) : invQ.slice();
+    if (invQ && kind) { pending = pending ? mul(pending, invQ) : invQ.slice(); pendingState = o.now || null; }
     if (nextState) show(nextState, o);
   }
+  /** Two states of one cut of one orbifold: a slider's numbers apart. */
+  const sameCut = (a, b) => !!a && !!b && a.k === b.k && String(a.perm) === String(b.perm) && String(a.orders) === String(b.orders);
+  const same3 = (M) => Math.abs(M[0] - 1) + Math.abs(M[1]) + Math.abs(M[2]) + Math.abs(M[3]) + Math.abs(M[4] - 1) + Math.abs(M[5]) + Math.abs(M[6]) + Math.abs(M[7]) + Math.abs(M[8] - 1) < 1e-12;
 
   // ---- the Voronoi chainmail (his ask, Sun 29 Nov 2026: a checkbox "Voronoi chainmail"; chainmail.js) ---------------
   // It is drawn over the pane on a canvas of its own (chainmail-layer.js), opaque where the pane draws; the pane goes
@@ -183,20 +199,68 @@ export function createPatternGlue(canvas, opts = {}) {
   }
 
   function show(state, { keepView = false } = {}) {
-    const next = pairModel(state, { dark: isDark() }), nextKind = next.D.G.kind;
-    const before = pending && keepView && nextKind === kind ? pattern.getView() : null;
+    const next = pairModel(state, { dark: isDark() }), nextKind = next.D.G.kind, keep = !!keepView && nextKind === kind;
+    const before = keep ? pattern.getView() : null;
+    let done = false;
+    held = null;
     if (before && before.V) {
-      let V = kind === 'H'
+      const isH = kind === 'H';
+      // the view of the frame the picture is in: after a flip the new cut's (the view times the flips' motion)
+      const Vf = !pending ? before.V : isH
         ? psuToSO21(psuMul(so21ToPSU(before.V, det(before.V) < 0), so21ToPSU(pending, false)))
         : GE.fix(mul(before.V, pending), 1);
-      // both draws happen in this task, so no frame shows the view the model starts with
-      pattern.set(next);
-      try { V = recentreStartView(V, next); } catch (err) { /* the bookkeeping is then done on the next set */ }
-      pattern.setView({ V, base: I3.slice(), turned: false }, { moving: false, sync: true });
-    } else {
-      pattern.set(next, { keepView: !!keepView && nextKind === kind });
+      // THE PILLOW UNDER THE MIDDLE OF THE VIEW STAYS (hold.js): the view goes on by K
+      const from = pending ? pendingState : shownState;
+      let hold = null;
+      if (sameCut(from, state)) {
+        try {
+          const t0 = performance.now(), fromModel = pending ? buildPatternModel(from, {}) : model;
+          hold = holdFor(fromModel, next, apply(isH ? invH(Vf) : inv(Vf), [0, 0, 1]));
+          if (hold && !hold.K.every(Number.isFinite)) hold = null;
+          if (hold) held = { part: hold.part, names: [state.perm[hold.slot], state.perm[hold.slot + 1]], tile: !same3(hold.tile), by: performance.now() - t0, ends: null };
+        } catch (err) { hold = null; }
+      }
+      // (for the checks: where the seal that stays is in the pane, once the model is set: the new state's own seal
+      // of that pair, seen by the view gone on by K)
+      const noteEnds = () => {
+        if (!held || !hold) return;
+        try {
+          const L = paneLayout(pattern.getView()), Vh = isH ? psuToSO21(psuMul(so21ToPSU(Vf, det(Vf) < 0), so21ToPSU(hold.K, false))) : mul(Vf, hold.K);
+          held.ends = [0, 1].map((n) => { const q = apply(Vh, next.home[hold.slot + n]), k = isH ? 1 / (1 + q[2]) : 1; return [L.cx + L.R * q[0] * k, L.cy - L.R * q[1] * k]; });
+        } catch (err) { held.ends = null; }
+      };
+      if (pending) {
+        let V = hold ? (isH ? psuToSO21(psuMul(so21ToPSU(Vf, det(Vf) < 0), so21ToPSU(hold.K, false))) : GE.fix(mul(Vf, hold.K), 1)) : Vf;
+        // both draws happen in this task, so no frame shows the view the model starts with
+        pattern.set(next);
+        try { V = recentreStartView(V, next); } catch (err) { /* the bookkeeping is then done on the next set */ }
+        pattern.setView({ V, base: I3.slice(), turned: false }, { moving: false, sync: true });
+        done = true; noteEnds();
+      } else if (hold && isH) {
+        // the pane's own word for it: the new pattern's frame differs from the last one's by `carry`, and the view
+        // (and a drag under way) goes with it. The pane lays the new model where its OUTLINED tile was (view . base):
+        // that is undone first.
+        const carry = psuMul(so21ToPSU(invH(before.base), !!before.turned), so21ToPSU(hold.K, false));
+        pattern.set(next, { keepView: true, carry });
+        done = true; noteEnds();
+      } else if (hold && pressed) {
+        // (the plane, the pattern being dragged: as the pane has it)
+        held = null;
+      } else if (hold && (!same3(hold.K) || !same3(before.base))) {
+        // the plane: the pane has no such word there. The model is set as ever, and the view put right after it
+        // (both draws in this task: no frame shows the first).
+        pattern.set(next, { keepView: true });
+        let V = GE.fix(mul(before.V, hold.K), 1);
+        try { V = recentreStartView(V, next); } catch (err) { /* as above */ }
+        pattern.setView({ V, base: I3.slice(), turned: false }, { moving: false, sync: true });
+        done = true; noteEnds();
+      } else if (hold) {
+        pattern.set(next, { keepView: true });
+        done = true; noteEnds();
+      }
     }
-    pending = null;
+    if (!done) pattern.set(next, { keepView: keep });
+    pending = null; pendingState = null;
     model = next; kind = nextKind;
     shownState = state;
     if (chainOn) drawChain(true);
@@ -205,7 +269,26 @@ export function createPatternGlue(canvas, opts = {}) {
   return {
     show,
     still,
-    reset() { pending = null; pattern.resetView(); },
+    reset() { pending = null; pendingState = null; held = null; pattern.resetView(); },
+    /** What the last show() left still: the pillow under the middle of the view ({ part, tile: was it another tile than the view's own, by: ms }), or null. */
+    get held() { return held ? { ...held } : null; },
+    /**
+     * For the checks (the chainmail on): where the copy of cone point f that is nearest a place of the pane (css px
+     * in the canvas) is, by the chainmail's own copies and the pane's own projection: [x, y], or null.
+     */
+    coneAt(f, x, y) {
+      if (!chainOn || !chain || !model) return null;
+      const view = pattern.getView();
+      if (!view) return null;
+      const isH = kind === 'H', Vi = isH ? invH(view.V) : inv(view.V), Bi = isH ? invH(view.base) : inv(view.base);
+      let best = null, near = Infinity;
+      for (const cp of chain.copies(apply(Vi, [0, 0, 1]), isH ? 4.2 : 6)) {
+        if (cp.f !== f) continue;
+        const xy = pattern.projectTile(apply(Bi, apply(cp.M, chain.cones[f].centre))), d = Math.hypot(xy[0] - x, xy[1] - y);
+        if (d < near) { near = d; best = xy; }
+      }
+      return best;
+    },
     redraw() { pattern.draw(); if (chainOn) drawChain(true); },
     setChain,
     setFixed,

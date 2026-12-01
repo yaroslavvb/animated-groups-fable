@@ -34,6 +34,9 @@
 //                Lengths never jump; one plays at a time; the same button, or a slider grabbed, stops it
 //   journey      ONE press of Part runs from the surface to the open crowns, one press of Join runs back; opened,
 //                another card's slider changes nothing and another "part along" chip does
+//   middle       the pattern slid by the mouse, then the cut's Twist turned by small steps (the cut the page opens
+//                with, and another loop's): the two cone points of the pillow under the MIDDLE of the Pattern pane
+//                (the page says which, and where) stay where they are on the screen, the other two go by
 //   address      opening the address again restores the orbifold, the cut, the numbers, the journey
 //   tutorial     the Tutorial tab opens: its sections, formulas typeset, no raw TeX left
 //   overflow     nothing is wider than the screen (Play and Tutorial)
@@ -954,6 +957,68 @@ async function runViewport(vp) {
       if (await F.locator(SEL.smoothBox).first().isChecked()) { await sm.scrollIntoViewIfNeeded(); await sm.click(); await settle(800); }
       if (await F.locator(SEL.chainBox).first().isChecked()) { await ch.scrollIntoViewIfNeeded(); await ch.click(); await settle(800); }
     }
+  }
+
+  // ---- the middle of the view: under a Twist the pillow under the middle of the Pattern pane stays where it is,
+  // wherever the pattern was slid (his ask of Mon 30 Nov 2026: "improve the centering so that maybe the thing in the
+  // center moves the least"; src/hold.js). The pattern is slid by the mouse, the Twist turned by small steps, and each
+  // cone point's copy nearest the middle followed on the screen (the page's own probe, which needs the chainmail).
+  if (!gotCards || !(await has(SEL.chainBox))) say('skip', where, 'middle', `no cards or no ${SEL.chainBox}`);
+  else {
+    const top = page.url().split('#')[0], lines = [], problems = [];
+    const ctx7 = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: SCALE, isMobile: vp.phone, hasTouch: vp.phone });
+    try {
+      // [what, the slide as shares of the pane's width and height, the card whose Twist is turned (null: the cut's)]
+      for (const [what, fx, fy, key] of [['slid down', 0.02, 0.3, null], ['slid left and up', -0.26, -0.2, null], ['slid down, another loop\'s Twist', 0.04, 0.3, '03|12']]) {
+        const again = await open(`${top}#k=3333&tw=0.03&print=chain`, ctx7), pg = again.pg, f = again.F;
+        await pg.waitForTimeout(600);
+        const can = f.locator(SEL.patternCanvas).first();
+        await can.scrollIntoViewIfNeeded();
+        const pb = await can.boundingBox(), cx = pb.x + pb.width / 2, cy = pb.y + pb.height / 2;
+        await pg.mouse.move(cx, cy); await pg.mouse.down();
+        for (let i = 1; i <= 10; i++) { await pg.mouse.move(cx + (fx * pb.width * i) / 10, cy + (fy * pb.height * i) / 10); await pg.waitForTimeout(20); }
+        await pg.waitForTimeout(300);                                          // (it rests before it lets go: no fling)
+        await pg.mouse.up(); await pg.mouse.move(2, 2);
+        await pg.waitForTimeout(900);
+        const r = await f.evaluate(async (key) => {
+          const P = window.__pqrs;
+          if (!P || typeof P.held !== 'function' || typeof P.coneAt !== 'function' || !P.chainProbe) return null;
+          const wait = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+          const far = (p, q) => (p && q ? Math.hypot(p[0] - q[0], p[1] - q[1]) : NaN);
+          // (another loop's Twist: its card is made the cut by a first small move of its own)
+          if (key) { P.set({ tw: P.cards().find((c) => c.key === key).tw + 0.004 }, { key }); await wait(); }
+          await wait();
+          P.turn(0.004); await wait();
+          const first = P.held();
+          if (!first || !first.ends || !first.names) return { none: true };
+          // the pillow that stays: its two cone points, each followed from step to step by the chainmail's own copy
+          // nearest where it last was; the other pair the same way, from its copies nearest the middle
+          const others = [0, 1, 2, 3].filter((n) => !first.names.includes(n)), probe = P.chainProbe();
+          let a = first.names.map((n, k) => P.coneAt(n, first.ends[k][0], first.ends[k][1])), o = others.map((n) => [probe[n].x, probe[n].y]);
+          let said = Math.max(far(a[0], first.ends[0]), far(a[1], first.ends[1])), stays = 0;
+          const goes = [0, 0], parts = new Set([first.part]);
+          for (let i = 0; i < 6; i++) {
+            P.turn(0.004); await wait();
+            const h = P.held(), b = first.names.map((n, k) => P.coneAt(n, a[k][0], a[k][1])), o2 = others.map((n, k) => P.coneAt(n, o[k][0], o[k][1]));
+            parts.add(h ? `${h.part}:${(h.names || []).join('')}` : 'none');
+            for (const k of [0, 1]) { stays = Math.max(stays, far(b[k], a[k])); goes[k] = Math.max(goes[k], far(o2[k], o[k])); if (h && h.ends) said = Math.max(said, far(h.ends[k], b[k])); }
+            a = b; o = o2;
+          }
+          parts.delete(`${first.part}:${first.names.join('')}`); parts.delete(first.part);
+          return { names: first.names, others, part: first.part, changed: [...parts], stays, said, goes, cut: P.state().key };
+        }, key);
+        await pg.close();
+        if (!r) { problems.push(`${what}: the page does not say what it left still (no held() or coneAt())`); continue; }
+        if (r.none) { problems.push(`${what}: after a step of the Twist the page left nothing still`); continue; }
+        const name = (list) => list.map((n) => 'PQRS'[n]).join(' and ');
+        if (r.changed.length) problems.push(`${what}: over six steps the pillow left still changed (${name(r.names)}, then ${JSON.stringify(r.changed)})`);
+        if (!(r.stays < 0.2)) problems.push(`${what}: the pillow under the middle (${name(r.names)}) moved ${Number(r.stays).toFixed(2)} px a step`);
+        if (!(r.said < 0.75)) problems.push(`${what}: the page says the seal that stays is ${Number(r.said).toFixed(2)} px from where the chainmail has its cone points`);
+        if (!(Math.min(...r.goes) > 0.05)) problems.push(`${what}: the other pair (${name(r.others)}) did not go by (${r.goes.map((x) => Number(x).toFixed(2))} px a step)`);
+        lines.push(`${what}: ${name(r.names)} stay (${r.stays.toFixed(2)} px a step at most), ${name(r.others)} go by (${r.goes.map((x) => x.toFixed(2)).join(', ')})`);
+      }
+    } finally { await ctx7.close(); }
+    say(problems.length ? 'FAIL' : 'ok', where, 'middle', problems.length ? problems.join('; ') : `under a Twist of 0.004 turn a step the pillow under the middle of the Pattern pane stays: ${lines.join(' | ')}`);
   }
 
   // ---- the symbols: a legend, and the cone points drawn as their symbols instead of "P3" (his ask of Sun 29 Nov 2026)
