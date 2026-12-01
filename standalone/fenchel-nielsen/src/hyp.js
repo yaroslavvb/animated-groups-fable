@@ -77,6 +77,33 @@ export function dist(p, q) { const a = p[0] - q[0], b = p[1] - q[1], c = p[2] - 
 export const side = (p, n) => Math.asinh(mdot(p, n));
 /** The foot of the perpendicular from p on the line n. */
 export function footOn(p, n) { const s = mdot(p, n); return unitPt([p[0] - s * n[0], p[1] - s * n[1], p[2] - s * n[2]]); }
+/**
+ * The area of the triangle a b c, with its sign: positive when a, b, c come counter-clockwise.
+ * tan(area / 2) = det[a b c] / (1 + cosh ab + cosh bc + cosh ca).
+ */
+export function triArea(a, b, c) {
+  const d = a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+  return 2 * Math.atan2(d, 1 - mdot(a, b) - mdot(b, c) - mdot(c, a));
+}
+/** The slide along the line from a to b that carries a to b (the identity if they are one point). */
+export function slide(a, b) {
+  const d = dist(a, b);
+  if (!(d > 1e-12)) return I3.slice();
+  const F = frameToward(a, b);
+  return mul(mul(F, tx(d)), inv(F));
+}
+/**
+ * One step of a drag that turns nothing. The finger went down at `anchor` and has come from a to b (points of the
+ * picture). A drag is to be, all the way, ONE slide: the one that carries what was under the finger at the anchor to
+ * where the finger is now. This step is the motion from the slide anchor -> a to the slide anchor -> b: the slide
+ * a -> b, after a turn about a by the area of the triangle anchor, a, b. Slides alone, step after step, add up to a
+ * turn by the area the finger goes round (a circle 100 px across near the middle of a disc 940 px wide: 34 degrees);
+ * with the turns, a finger that comes back to where it was leaves the picture as it was.
+ */
+export function dragStep(anchor, a, b) {
+  const T = slide(a, b), area = anchor ? triArea(anchor, a, b) : 0;
+  return Math.abs(area) > 1e-15 ? mul(T, turnAbout(a, area)) : T;
+}
 /** The line through two points, walked from a to b. */
 export const lineThrough = (a, b) => leftOf(frameToward(a, b));
 /** Where two crossing lines meet. */

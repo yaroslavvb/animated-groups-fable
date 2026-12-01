@@ -137,6 +137,14 @@ export function pan(m, from, to) {
   if (!m.st.view.every(Number.isFinite)) m.st.view = was;
   refresh(m);
 }
+/** Move the picture by a motion of the picture: what was at x comes to S x. (The hyperbolic plane; 2222 slides with pan.) */
+export function shift(m, S) {
+  if (m.kind !== 'H' || !S.every(Number.isFinite)) return;
+  const was = m.st.view;
+  moveView(m.st, S);
+  if (!m.st.view.every(Number.isFinite)) m.st.view = was;
+  refresh(m);
+}
 /** After a pan: stand the tree on the tile under the centre again (numbers stay small). */
 export function settle(m) { if (m.kind === 'H') { reroot(m.st, m.geo); refresh(m); } }
 /**

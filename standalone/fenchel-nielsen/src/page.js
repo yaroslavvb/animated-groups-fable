@@ -4,13 +4,13 @@
 // together and comes apart at a cut; the pattern (pattern.js, disc.js) is the surface's own chainmail, which no cut
 // and no slider breaks. A feature is chosen by a tap in either picture; the last two chosen are what Cut carves off.
 
-import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, settle, recentre, refresh, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, COLORS } from './model.js';
+import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, shift, settle, recentre, refresh, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, COLORS } from './model.js';
 import { collars, rims, scene, pick } from './pattern.js';
 import { sizesFor, polysFor, framesOf, retie, kaleidoPolys, CORNER_SIZE } from './commas.js';
 import { build, planCut, planJoin, retarget, mix, pose, capOf, layoutToken, layoutFrom } from './figure.js';
 import { createStage3, hex3 } from './gl3.js';
 import { createDisc } from './disc.js';
-import { apply, mul, inv, tx, frameToward, dist, fromDisc, toDisc, footOn, pointOn, tidy, I3, ORIGIN } from './hyp.js';
+import { apply, mul, inv, frameToward, dist, fromDisc, toDisc, footOn, pointOn, tidy, dragStep, I3, ORIGIN } from './hyp.js';
 import { keyOf, tileHere } from './tree.js';
 import { tileOf, spinorOf } from './pane.js';
 import { createPattern } from '../../two-features-two-handles/src/pattern-ext.js';
@@ -126,8 +126,8 @@ let eyeSeen = null;
 $('c3').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch') return; const r = ev.currentTarget.getBoundingClientRect(); ev.currentTarget.style.cursor = stage.pick(ev.clientX - r.left, ev.clientY - r.top) ? 'pointer' : ''; });
 const disc = createDisc($('c2'), {
   onTap: (p, unit) => { const hit = hitAt(p, unit); choose(hit ? promote(hit) : null); },
-  onPan: (from, to) => { glide = null; unslide(); movePattern(from, to); },
-  onPanEnd: () => { settleAll(); dirty2 = true; request(); address(); },
+  onPan: (from, to, anchor) => { glide = null; unslide(); movePattern(from, to, anchor); },
+  onPanEnd: () => { settleAll(); panePush(false); dirty2 = true; request(); address(); },
   onReset: () => centre(),
 });
 // ---------------------------------------------------------------------------------------------------------------
@@ -235,6 +235,11 @@ function watchPane() {
   else { settleAll(); refreshPreview(); dirty2 = true; request(); address(); }
 }
 for (const type of ['pointerdown', 'wheel', 'keydown']) $('p2').addEventListener(type, () => { paneStill = 0; if (!paneWatch) paneWatch = requestAnimationFrame(watchPane); }, { passive: true });
+// Two fingers on the trackpad over the pane: this page takes the swipe itself, before the pane does (the pane makes
+// of every wheel step a slide through the middle, and a swipe that goes round a circle leaves its picture turned by
+// the circle's area; a drag with the button down it does as one slide already). The pane is then shown where the
+// page has the pattern, as when the page slides to a cut.
+stage2.addEventListener('wheel', (ev) => { if (paneOn && disc.wheel(ev)) ev.stopPropagation(); }, { capture: true, passive: false });
 // a tap in the pane chooses the feature under it, as a tap in the page's own canvas does
 {
   let down = null;
@@ -274,23 +279,33 @@ function hush() { $('hint3').dataset.off = '1'; }
 const hitAt = (p, unit) => { const h = sc ? pick(m, $('belts').checked ? sc : { ...sc, lines: sc.lines.filter((l) => l.mirror) }, p, Math.min(1.3, Math.max(0.42, 15 * unit)), Math.max(0.1, 7 * unit)) : null; return h && h.f !== undefined ? (h.f < feats.length ? feats[h.f].end : (feats.find((x) => x.kind === 'crown' && x.corners.includes(h.f - feats.length)) || {}).end || null) : h; };
 $('c2').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch') return; const r = ev.currentTarget.getBoundingClientRect(), at = disc.toPoint(ev.clientX - r.left, ev.clientY - r.top); ev.currentTarget.style.cursor = at && hitAt(at.p, disc.unitAt(at.p)) ? 'pointer' : ''; });
 
-function movePattern(from, to) {
-  // the same motion for the preview, so that it rides along
-  if (pv && pv.a) {
-    if (m.kind === 'E') { const dx = to[0] - from[0], dy = to[1] - from[1]; for (const k of ['a', 'b', 'p']) if (pv[k]) pv[k] = [pv[k][0] + dx, pv[k][1] + dy, 1]; }
-    else {
-      const a = fromDisc(from[0], from[1]), b = fromDisc(to[0], to[1]), d = dist(a, b);
-      if (d > 1e-12) { const F = frameToward(a, b), V = mul(mul(F, tx(d)), inv(F)); pv.a = apply(V, pv.a); pv.b = apply(V, pv.b); if (pv.line) pv.line = apply(V, pv.line); }
-    }
+/**
+ * Move the pattern: what is at `from` comes to `to` (points of the disc, or of the plane). With an `anchor`, where
+ * the finger of this drag went down, the step also turns the picture so that the whole drag stays one slide from the
+ * anchor (hyp.js, dragStep): then nothing is turned when the finger has come back. Without one it is the plain slide
+ * along the line from the one to the other (the slide to a cut).
+ */
+function movePattern(from, to, anchor = null) {
+  if (m.kind === 'E') {
+    // the same motion for the preview, so that it rides along
+    if (pv && pv.a) { const dx = to[0] - from[0], dy = to[1] - from[1]; for (const k of ['a', 'b', 'p']) if (pv[k]) pv[k] = [pv[k][0] + dx, pv[k][1] + dy, 1]; }
+    pan(m, from, to);
+    dirty2 = true; request();
+    return;
   }
-  const was = m.kind === 'H' ? { view: m.st.view.slice(), root: m.st.root } : null;
-  pan(m, from, to);
+  const a = fromDisc(from[0], from[1]), b = fromDisc(to[0], to[1]);
+  if (!(a[2] >= 1) || !(b[2] >= 1) || !Number.isFinite(a[2] + b[2])) return;   // (a point at or beyond the rim: no move)
+  const S = dragStep(anchor ? fromDisc(anchor[0], anchor[1]) : null, a, b);
+  if (!S.every(Number.isFinite)) return;
+  if (pv && pv.a) { pv.a = apply(S, pv.a); pv.b = apply(S, pv.b); if (pv.line) pv.line = apply(S, pv.line); }
+  const was = { view: m.st.view.slice(), root: m.st.root };
+  shift(m, S);
   // The page must go on standing on a pair of pants near the middle. A long swipe is many small moves with no rest
   // between them: left to the end of the gesture, the pair of pants it stood on was soon 8 away, could not be found
   // again, the picture went blank and the view overflowed (his report, Mon 30 Nov 2026: "scrolled diagonally, a
   // couple of swipes, and everything disappeared", v=0_0_NaN_NaN in the address). So it re-stands as it goes, and
   // a move after which it cannot stand is not made.
-  if (was && !standing()) { m.st.view = was.view; m.st.root = was.root; refresh(m); refreshPreview(); }
+  if (!standing()) { m.st.view = was.view; m.st.root = was.root; refresh(m); refreshPreview(); }
   panePush(true);
   dirty2 = true; request();
 }

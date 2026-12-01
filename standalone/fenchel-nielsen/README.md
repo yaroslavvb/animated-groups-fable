@@ -99,6 +99,7 @@ tenth (about 21:25): *"for the twist controls, allow two fingered drag on trackp
 | moving the 2 controls doesn't seem to do anything (30 Nov, the same state: card 2 is a handle's waist that stood at the rim of the picture) | a slider that moves nothing in plain sight now brings its cut to the middle while it moves: the picture slides there, the shortest way and without turning, as the target on the card does (`hint` → `showCut(id, true)` in `page.js`), and the status line says that it slid. Until then the page only said where the change was and flashed the target; he read that as a fault twice. Pointing at a card or focusing a slider still moves nothing |
 | Maybe this requires restricting the range of twist or something | no range is restricted: with the collars measured as above nothing jumps anywhere in a Twist's half turn either way. One range was wrong the other way round: a cut is made as long as it comes out (up to 12), its Length slider reaches that far, and the engine held every length to 0.6 … 7, so a cut 7.38 long snapped to 7.00 at the first touch of its slider. The engine now takes every value the slider shows (`LEN_FLOOR`, `LEN_CEIL` in `tree.js`), and the number beside the slider is the length the surface has |
 | also make the chainmail setting the default visualizer (30 Nov) | a page opens in the chainmail (`print.chain = true`); the address names a print only when it is the other one (`&print=commas`), and still reads `print=chain`. An address written before this, with no print in it, was a page in the commas and opens in the chainmail now |
+| There is some rotation drift in the visualizer where, if I draw circles and drag it in circles, the image is rotated. Is it possible to change it so that it doesn't get rotated? (1 Dec) | yes. Every step of a drag was a slide along its own line, and slides round a loop add up to a turn by the area of the loop (a circle of 100 px in radius near the middle: 34 degrees). Now a drag is ONE slide all the way, from where the finger went down to where it is: each step is the slide a → b after a turn about a by the area of the triangle (anchor, a, b) (`dragStep` in `hyp.js`), which is exactly the change from the slide anchor → a to the slide anchor → b. A two-finger swipe is the same, of a finger that went down on the middle of the disc (`disc.js`: the swipe's whole way so far is kept, and swipes are told apart by the events' own times). In the commas print the other page's pane does a button-drag this way already, but makes of each wheel step a slide through the middle: this page takes the swipe over the pane itself (`page.js`, a wheel listener ahead of the pane's). A finger back where it was leaves the pattern where it was to 1e-7, in either print |
 | for the twist controls, allow two fingered drag on trackpad to adjust them | two fingers dragged sideways with the pointer anywhere on a Twist's row move that Twist: the knob goes with the fingers, the slider's width for its whole range. Up and down there still scrolls the page (which of the two a gesture is, is settled by its first three pixels). The address is written when the fingers rest. Length rows are not moved this way: he named the Twist |
 | creates extra controls | a card per cut: Length, Twist, Join |
 | support handles (o) | a handle is open from the start along its waist, the curve round its tube: the waist has its own card (Length, Twist, no Join) and its two sides, o⁻ and o⁺, are features with a chip, a colour and a comma in the pattern. On the surface the handle is a tube from port to port, open at its waist, whichever pieces its two ends come to stand on. `o33`, `oo`, `o2222` are chips; any signature of o's and digits with at most eight features can be typed (`o` alone is flat and refused) |
@@ -252,16 +253,23 @@ features (the polygon `*2345`, `3*33`), are refused with a reason.
     neck's flared foot stops short of the other ends' feet.
 - `gl3.js` WebGL2: balls with per-pixel holes, spikes and necks as surfaces of revolution, labels, picking, turning.
 - `disc.js` the pattern on a 2D canvas; `page.js`, `page.template.html`, `page.css`.
+- Sliding the pattern (`hyp.js`: `slide`, `triArea`, `dragStep`; `disc.js`; `movePattern` in `page.js`): a gesture
+  has an ANCHOR, the place of the picture where the finger went down, and `movePattern(from, to, anchor)` moves the
+  picture by `dragStep`: the slide from → to, after a turn about `from` by the signed area of the triangle (anchor,
+  from, to). The product of the steps is then always the single slide anchor → finger, whatever way the finger took.
+  A stroke 2.6 long re-anchors where it is, a swipe 1.2 long at the middle (far from its anchor a picture held to one
+  slide turns a good deal under a sideways move; the pane of Two features, two handles re-anchors at 2.6 too). The
+  slide to a cut (the target, a far slider) passes no anchor: its steps lie along one line and turn nothing.
 
 ## Build, test, check
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 71 tests, about 45 s (11 on the chainmail holding still: test/chain-steady.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 8 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 75 tests, about 45 s (11 on the chainmail holding still: test/chain-steady.test.js; 4 on a drag that turns nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 8 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>]   # 156 checks in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>]   # 160 checks in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -301,6 +309,14 @@ Deploy: commit and push `main` (Pages serves `docs/`); Spacesheep: copy `site/in
   (`collars`): the two differ by a few hundredths at a collar's corners.
 - A handle's Twist bends no collar (no ray of any feature crosses a waist): in the chainmail it shows only as the
   collars of the two ends sliding past each other along the waist.
+- No turning under a drag is per gesture. A loop made of several separate drags or swipes still turns the picture,
+  by the area of the polygon through the places where one gesture ended and the next began (three swipes round a
+  triangle 1 on a side: about 26 degrees). Making the picture's turn depend on where it is alone (one home for good)
+  would end that too, but then a plain straight drag far from the home turns the picture as it goes; I took the one
+  that leaves a straight drag straight.
+- In the commas print this page takes the two-finger swipe away from the other page's pane, so the pane's own
+  easing of a swipe is gone there (a button-drag, its coast, and the keys are still the pane's; a loop walked with
+  the arrow keys still turns the picture).
 - Cuts are not drawn in the pattern unless `cuts` is ticked; a chosen cut lights the commas (or collars) of what it
   carved off.
 - The hidden coordinates: when a cut crosses hidden cuts, the twists of neighbouring visible cuts are re-read and

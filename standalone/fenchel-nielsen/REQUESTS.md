@@ -269,3 +269,18 @@ otherwise. It goes 0.9 s after the slider is let go.
 **Built** (`recentre` in `src/model.js`): Centre shows the pattern as a page opened on the shape's bare address
 does, turned as it is there. It used to centre on the pair of pants the page happened to stand on, turned as that
 pair lay.
+
+## Tue 1 Dec 2026, in the session
+
+*"There is some rotation drift in the visualizer where, if I draw circles and drag it in circles, the image is rotated.
+Is it possible to change it so that it doesn't get rotated?"*
+
+Yes. The turn is the holonomy of the hyperbolic plane: every step of a drag was a slide along its own line, and slides
+round a loop add up to a turn by the area of the loop. Measured: a circle of 50 px in radius near the middle of a disc
+470 px in radius, 8.5 degrees; of 100 px, 34.
+
+**Built:** a drag is one slide from where the finger went down to where it is, however the finger got there (each step
+is the slide plus a turn about the finger by the area of the triangle anchor, last place, new place). A two-finger
+swipe is the same; over the commas' pane this page takes the swipe itself. A finger back where it set out leaves the
+pattern where it was (to 1e-7 in the checks, no pixel changed), in either print. Loops made of several separate
+gestures still turn it, by the area of the polygon of the gestures' ends: README, choices.

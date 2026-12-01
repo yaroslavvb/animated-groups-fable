@@ -243,9 +243,16 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   };
 
   // ---- taps and pans
+  // A drag is ONE slide from where the finger went down (the anchor) to where it is: onPan is told the anchor, and
+  // the page turns the picture at every step by what keeps it so (hyp.js, dragStep). Step by step as plain slides, a
+  // finger that went round a circle left the picture turned by the area of the circle (his note, Tue 1 Dec 2026:
+  // "if I draw circles and drag it in circles, the image is rotated. Is it possible to change it so that it doesn't
+  // get rotated?"). A very long stroke starts afresh where it is (2.6 from its anchor), as on the pane of Two
+  // features, two handles: far from the anchor the picture would have to turn a good deal to stay one slide.
   const pts = new Map();
-  let moved = 0, last = null;
-  canvas.addEventListener('pointerdown', (ev) => { canvas.setPointerCapture(ev.pointerId); pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY }); if (pts.size === 1) { moved = 0; const r = canvas.getBoundingClientRect(); last = D.toPoint(ev.clientX - r.left, ev.clientY - r.top); } });
+  let moved = 0, last = null, anchor = null;
+  const apart = (z, w) => { const nx = z[0] - w[0], ny = z[1] - w[1], dx = 1 - (z[0] * w[0] + z[1] * w[1]), dy = z[0] * w[1] - z[1] * w[0]; return 2 * Math.atanh(Math.min(1 - 1e-12, Math.hypot(nx, ny) / Math.hypot(dx, dy))); };
+  canvas.addEventListener('pointerdown', (ev) => { canvas.setPointerCapture(ev.pointerId); pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY }); if (pts.size === 1) { moved = 0; const r = canvas.getBoundingClientRect(); last = D.toPoint(ev.clientX - r.left, ev.clientY - r.top); anchor = last ? last.z : null; } });
   canvas.addEventListener('pointermove', (ev) => {
     const p = pts.get(ev.pointerId);
     if (!p) return;
@@ -253,7 +260,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     p.x = ev.clientX; p.y = ev.clientY;
     if (moved <= 5 || pts.size !== 1) return;
     const r = canvas.getBoundingClientRect(), now = D.toPoint(ev.clientX - r.left, ev.clientY - r.top);
-    if (last && now) onPan(last.z, now.z);
+    if (last && now) { onPan(last.z, now.z, D.kind === 'H' ? anchor : null); if (D.kind === 'H' && anchor && apart(anchor, now.z) > 2.6) anchor = now.z; }
+    else if (now) anchor = now.z;                                          // (back inside the disc: the drag starts again there)
     last = now;
   });
   const up = (ev) => {
@@ -264,17 +272,34 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     else onPanEnd();
   };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
-  let wheelEnd = 0;
-  canvas.addEventListener('wheel', (ev) => {
+  // Two fingers on a trackpad (a wheel): one swipe is one drag too, of a finger that went down on the middle of the
+  // disc. Where that finger is, is kept as the swipe's whole way so far (acc, a vector of lengths: the finger stands
+  // that far from the middle in that direction), so that fingers that come back to where they set out bring the
+  // picture back as it was, unturned. A swipe that has gone 1.2 from where it began starts afresh from the middle.
+  // Where one swipe ends and the next begins is told by the events' own times (a quarter of a second with none), not
+  // by a timer of the page: a frame that takes long must not cut a swipe in two.
+  let wheelEnd = 0, acc = [0, 0], lastWheel = -1e9;
+  const fingerAt = (v) => { const d = Math.hypot(v[0], v[1]); if (d < 1e-12) return [0, 0]; const r = Math.tanh(d / 2) / d; return [v[0] * r, v[1] * r]; };
+  /** A wheel event over the disc: true if it was taken (the page then scrolls nothing). */
+  D.wheel = (ev) => {
     const r = canvas.getBoundingClientRect(), at = D.toPoint(ev.clientX - r.left, ev.clientY - r.top);
-    if (!at || ev.ctrlKey) return;
+    if (!at || ev.ctrlKey) return false;
     ev.preventDefault();
     const k = (ev.deltaMode === 1 ? 16 : 1) / (D.kind === 'H' ? Rpx : D.scaleE), dx = -ev.deltaX * k, dy = ev.deltaY * k, len = Math.hypot(dx, dy);
-    if (len < 1e-6) return;
-    const cap = D.kind === 'H' ? Math.min(0.6, len) / len : 1;
-    onPan([0, 0], [dx * cap * (D.kind === 'H' ? 0.5 : 1), dy * cap * (D.kind === 'H' ? 0.5 : 1)]);
+    if (len < 1e-6) return true;
+    const when = Number.isFinite(ev.timeStamp) ? ev.timeStamp : performance.now();
+    if (when - lastWheel > 250) acc = [0, 0];
+    lastWheel = when;
+    if (D.kind !== 'H') onPan([0, 0], [dx, dy], null);
+    else {
+      const cap = Math.min(0.6, len) / len, next = [acc[0] + dx * cap, acc[1] + dy * cap];
+      onPan(fingerAt(acc), fingerAt(next), [0, 0]);
+      acc = Math.hypot(next[0], next[1]) > 1.2 ? [0, 0] : next;
+    }
     clearTimeout(wheelEnd); wheelEnd = setTimeout(onPanEnd, 140);
-  }, { passive: false });
+    return true;
+  };
+  canvas.addEventListener('wheel', D.wheel, { passive: false });
   canvas.addEventListener('dblclick', () => onReset());
   D.apply = apply;
   return D;

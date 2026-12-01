@@ -658,6 +658,51 @@ try {
     ok(full.out.length === 10 && Math.max(...full.out) < 1500 && full.finite && Math.max(...full.reach) < 3.4, 'every slider of that state dragged from one end of its run to the other and back: the page keeps up, and the collars are as they were', `(the slowest step, drawn and read back: ${Math.max(...full.out).toFixed(0)} ms)`);
     await F2.context().close();
   }
+  // ---- his note, Tue 1 Dec 2026: "There is some rotation drift in the visualizer where, if I draw circles and drag it
+  // in circles, the image is rotated. Is it possible to change it so that it doesn't get rotated?" Every step of a drag
+  // was a slide of its own, and slides round a circle add up to a turn by the circle's area: 34 degrees for a circle of
+  // 100 px in radius. In either print: two fingers on the trackpad round a circle, then a drag round one.
+  for (const mode of ['', '&print=commas']) {
+    const G = (await open({ viewport: { width: 1440, height: 900 } }, 'k=o33' + mode, true)).page, name = mode ? 'the commas' : 'the chainmail';
+    await G.waitForTimeout(600);
+    const gb = await G.locator('.stage-disc').boundingBox(), mx = gb.x + gb.width / 2, my = gb.y + gb.height / 2;
+    // how the pattern lies in the picture: where two of its points are (the page may stand on other pants afterwards)
+    const lie = () => G.evaluate(() => { const sc = window.fn.scene(), near = (f) => sc.cones.filter((c) => c.f === f).sort((a, b) => a.p[2] - b.p[2])[0].p; return [near(0), near(1)]; });
+    const moved = (A, B) => Math.max(...A.map((p, i) => Math.acosh(Math.max(1, p[2] * B[i][2] - p[0] * B[i][0] - p[1] * B[i][1]))));
+    const start = await lie();
+    await snap(G, 'loop0');
+    // A circle of 110 px of scroll in radius, as ONE swipe. The wheel events are made in the page, one after the other
+    // without a pause (a trackpad sends them every few milliseconds whatever the page is doing; sent from here one at
+    // a time, a slow frame of this headless browser can put a quarter of a second between two, which is two swipes).
+    const N = 60, rw = 110;
+    const swipe = await G.evaluate(([x, y, N, rw]) => {
+      const el = document.elementFromPoint(x, y), sc = () => { window.fn.shot(); const q = window.fn.scene(), near = (f) => q.cones.filter((c) => c.f === f).sort((a, b) => a.p[2] - b.p[2])[0].p; return [near(0), near(1)]; };
+      let half = null;
+      for (let i = 1; i <= N; i++) {
+        const a0 = (2 * Math.PI * (i - 1)) / N, a1 = (2 * Math.PI * i) / N;
+        el.dispatchEvent(new WheelEvent('wheel', { deltaX: rw * (Math.cos(a1) - Math.cos(a0)), deltaY: rw * (Math.sin(a1) - Math.sin(a0)), clientX: x, clientY: y, bubbles: true, cancelable: true }));
+        if (i === N / 2) half = sc();
+      }
+      return { half, on: el.id };
+    }, [mx + 30, my - 20, N, rw]);
+    let half = moved(start, swipe.half);
+    await rest(G); await G.waitForTimeout(400);
+    await snap(G, 'loop1');
+    const offW = moved(start, await lie()), dW = await diff(G, 'loop0', 'loop1');
+    ok(half > 0.3 && offW < 0.004 && dW < 0.01, `${name}: two fingers round a circle on the trackpad, and the pattern is back where it was, not turned`, `(half-way it was ${half.toFixed(2)} off; at the end ${offW.toExponential(1)}, ${(dW * 100).toFixed(2)} % of the pixels differ)`);
+    // a drag with the button down, round a circle of 90 px, resting before it lets go (no coast)
+    const begin = await lie();
+    await snap(G, 'loop1b');
+    const sx = mx + 60, sy = my + 10, rd = 90;
+    await G.mouse.move(sx, sy); await G.mouse.down();
+    for (let i = 1; i <= 48; i++) { const a1 = (2 * Math.PI * i) / 48; await G.mouse.move(sx + rd * (Math.cos(a1) - 1), sy + rd * Math.sin(a1)); await G.waitForTimeout(8); if (i === 24) half = moved(begin, await lie()); }
+    await G.waitForTimeout(160); await G.mouse.up();
+    await rest(G); await G.waitForTimeout(400);
+    await snap(G, 'loop2');
+    const offD = moved(begin, await lie()), dD = await diff(G, 'loop1b', 'loop2');
+    ok(half > 0.3 && offD < 0.004 && dD < 0.01 && (await state(G)).sel.length === 0, `${name}: a drag round a circle, and the pattern is back where it was, not turned`, `(half-way it was ${half.toFixed(2)} off; at the end ${offD.toExponential(1)}, ${(dD * 100).toFixed(2)} % of the pixels differ)`);
+    await G.context().close();
+  }
   // ---- a phone
   ({ ctx, page } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }));
   ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'a phone: nothing sticks out sideways');
