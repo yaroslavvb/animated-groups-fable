@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en" data-page="fenchel-nielsen" data-simple="1">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Pairs of pants</title>
+<meta name="description" content="Tap two features of a surface, press Cut, then slide the Length and the Twist of the cut: Fenchel–Nielsen coordinates, hands on.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Cut a surface into pairs of pants">
+<meta property="og:description" content="Tap two features, press Cut, slide Length and Twist: Fenchel–Nielsen coordinates, hands on.">
+<meta property="og:image" content="https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-simple.png">
+<meta name="twitter:card" content="summary_large_image">
+<style>/*__INLINE_CSS__*/</style>
+</head>
+<body>
+<!--__MATH_CACHE__-->
+<!-- The simplified page (his ask, Tue 1 Dec 2026: "create a simplified page and an animation video suitable for twitter
+     illustrating how to use this"): the page's own script, surface, pattern and cards, with three steps over them and
+     everything else left out. What the script looks for and this page does not show is here, hidden. -->
+<main class="app simple">
+  <header class="top">
+    <h1>Cut a surface into pairs of pants</h1>
+    <ol class="steps" id="steps" aria-label="How to use it">
+      <li data-step="1" data-on="true"><span class="n">1</span>Tap two features</li>
+      <li data-step="2" data-on="false"><span class="n">2</span>Cut</li>
+      <li data-step="3" data-on="false"><span class="n">3</span>Slide Length and Twist</li>
+    </ol>
+  </header>
+
+  <div class="ctrl-bar">
+    <div class="seg" role="group" aria-label="Surface">
+      <button class="chip" type="button" data-sig="3333" aria-pressed="true" title="A sphere with four cone points of order 3">3333</button>
+      <button class="chip" type="button" data-sig="33333" aria-pressed="false" title="A sphere with five cone points of order 3">33333</button>
+      <button class="chip" type="button" data-sig="o33" aria-pressed="false" title="A handle and two cone points">o33</button>
+      <button class="chip" type="button" data-sig="oo" aria-pressed="false" title="Two handles">oo</button>
+      <span class="head-gap"></span>
+      <button class="btn-quiet" type="button" id="startover">Start over</button>
+      <span class="custom-field" hidden><input class="custom-in" id="custom-in" type="text" tabindex="-1" aria-hidden="true"></span>
+    </div>
+    <p class="custom-pop" id="custom-pop" hidden></p>
+  </div>
+
+  <div class="panes">
+    <section class="pane pane-surface" id="pane3" aria-label="Surface">
+      <div class="pane-head">
+        <span class="pane-title">Surface</span>
+        <span class="pane-sub" id="sub3">Tap two features</span>
+        <span class="head-gap"></span>
+        <button class="btn-icon" type="button" id="reset3" aria-label="Reset the view of the surface" title="Reset view"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.3 10.4A5.2 5.2 0 1 0 4.6 4.5L2.3 6.6"/><path d="M2.3 2.9v3.7H6"/></svg></button>
+      </div>
+      <div class="feat-row" id="feats" role="group" aria-label="Features: tap two, then Cut"></div>
+      <div class="stage">
+        <button class="btn-primary" type="button" id="cut" disabled>Cut</button>
+        <canvas id="c3" tabindex="0" aria-label="The surface in space. Drag to turn, tap a feature to choose it." data-ss-comments="off"></canvas>
+        <div class="labels" id="labels3" aria-hidden="true"></div>
+        <p class="hint" id="hint3">Drag to turn · tap features</p>
+      </div>
+    </section>
+
+    <section class="pane pane-pattern" id="pane2" aria-label="Pattern">
+      <div class="pane-head">
+        <span class="pane-title">Pattern</span>
+        <span class="pane-sub" id="sub2">Poincaré disc</span>
+        <span class="head-gap"></span>
+        <label class="tick" hidden><input type="checkbox" id="chain" checked> chainmail</label>
+        <label class="tick" hidden><input type="checkbox" id="belts"> cuts</label>
+        <button class="btn-quiet" type="button" id="reset2" aria-label="Centre the pattern" title="Centre">Centre</button>
+      </div>
+      <div class="stage stage-disc">
+        <canvas id="p2" tabindex="-1" aria-hidden="true" data-ss-comments="off"></canvas>
+        <canvas id="c2" aria-label="The pattern. Drag to slide it, tap a collar to choose that feature." data-ss-comments="off"></canvas>
+      </div>
+    </section>
+  </div>
+
+  <section class="cards" id="cards" aria-label="Cuts"></section>
+
+  <p class="status" id="status" role="status" aria-live="polite"></p>
+
+  <p class="more">A <b>feature</b> is a cone point (a spike) or one end of a handle. The curve that parts two of them from the rest is a <b>cut</b>: it carves off a pair of pants. Every cut has a <b>Length</b>, and a <b>Twist</b>: how far its two sides are turned against each other before they are glued. Cut until every piece is a pair of pants, and those numbers are the shape of the surface: its Fenchel–Nielsen coordinates. Mirrors, crowns, any surface you type, and what exactly is drawn are on the <a id="full" href="https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html">full page</a>.</p>
+</main>
+<script>/*__INLINE_JS__*/</script>
+</body>
+</html>

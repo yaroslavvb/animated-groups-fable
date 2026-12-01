@@ -24,6 +24,10 @@ try {
   icon.href = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="27" r="24" fill="#80c9bf"/><circle cx="50" cy="75" r="22" fill="#80c9bf"/><rect x="34" y="47" width="32" height="7" rx="3" fill="#22222a"/></svg>');
   document.head.append(icon);
 } catch { /* a page without a head to add to still works */ }
+// The simplified page (simple.template.html) runs this same script: there are three steps over the pictures, the
+// cards have no target, and a link leads to the full page as it stands.
+const SIMPLE = document.documentElement.dataset.simple === '1';
+const FULL = 'https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html';
 const same = (a, b) => keyOf(a) === keyOf(b);
 /** An end as the engine names it, from anything that carries one (a tap's hit, a piece's end). */
 const endOf = (e) => (e.f !== undefined ? { f: e.f } : e.s !== undefined ? { c: e.c, s: e.s } : { c: e.c });
@@ -128,6 +132,7 @@ const disc = createDisc($('c2'), {
   onTap: (p, unit) => { const hit = hitAt(p, unit); choose(hit ? promote(hit) : null); },
   onPan: (from, to, anchor) => { glide = null; unslide(); movePattern(from, to, anchor); },
   onPanEnd: () => { settleAll(); panePush(false); dirty2 = true; request(); address(); },
+  onWheel: () => request(),                                               // (a swipe began: it is played out in tick)
   onReset: () => centre(),
 });
 // ---------------------------------------------------------------------------------------------------------------
@@ -205,7 +210,9 @@ function paneSync() { const v = paneOn ? pane.getView() : null; if (v) { paneB =
 function panePush(moving = false) {
   const v = paneOn ? pane.getView() : null;
   if (!v || !paneB) return;
-  pane.setView({ V: mul(m.st.view, inv(paneB)), base: v.base, turned: v.turned }, { moving });
+  // (while the page moves the picture the pane draws at once, in this very frame: a frame late, the names and marks
+  // this page draws over it would run ahead of it)
+  pane.setView({ V: mul(m.st.view, inv(paneB)), base: v.base, turned: v.turned }, { moving, sync: moving });
   paneV = pane.getView().V.join();
 }
 /** The pane moved the picture (a drag, its coast, the wheel, the arrow keys): the page's state follows. True if it had moved. */
@@ -473,10 +480,10 @@ function tick(t) {
     if (u >= 1) { phases.shift(); phaseAt = 0; if (!phases.length) { L = retarget(ph.to, viewOf()); now3 = L; touch(); } }
     dirty3 = true;
   }
-  const gliding = stepGlide(t);
+  const gliding = stepGlide(t), swiping = disc.stepWheel(t);
   if (dirty3) { dirty3 = false; draw3(); }
   if (dirty2) { dirty2 = false; draw2(); }
-  if (phases.length || gliding) request();
+  if (phases.length || gliding || swiping) request();
 }
 function request() { if (!raf) raf = requestAnimationFrame(tick); }
 /** Drop any move still playing: the figure stands as it will at rest. */
@@ -503,6 +510,9 @@ function say(text = null, tone = '') {
   // when a cut becomes possible the button flashes (and stays ringed while it is)
   if (ready && cutBtn.disabled) { cutBtn.classList.remove('flash'); void cutBtn.offsetWidth; cutBtn.classList.add('flash'); } else if (!ready) cutBtn.classList.remove('flash');
   cutBtn.disabled = !ready;
+  // (the simplified page: which of its three steps is next. Two chosen that can be cut: Cut. One chosen, or no cut
+  // yet: tap. Otherwise the sliders.)
+  if ($('steps')) { const next = ready ? 2 : sel.length || made === 0 ? 1 : 3; for (const li of $('steps').children) li.dataset.on = String(Number(li.dataset.step) === next); }
   if (sel.length === 0) sub.textContent = made >= total ? (total ? 'Every piece is a pair of pants' : 'One pair of pants: nothing to cut') : 'Tap two features';
   else if (sel.length === 1) sub.innerHTML = `<b>${label(sel[0])}</b> · ${made >= total ? 'nothing is left to cut' : 'tap another'}`;
   else if (pv && pv.ok) sub.innerHTML = `<b>${label(sel[0])}</b> + <b>${label(sel[1])}</b> · the cut round them is ${pv.len.toFixed(2)} long`;
@@ -574,7 +584,7 @@ function buildCards() {
     // (a handle's waist: its two ends are the features; it is there for good, so no Join)
     // (a mirror: a length and no twist; it too is there for good)
     const waist = c.o !== undefined, mirror = c.mir !== undefined, crown = c.crown !== undefined, fixed = waist || mirror || crown;
-    card.innerHTML = `<div class="card-head"><button class="card-pick" type="button" aria-pressed="false" title="${waist ? 'The handle\'s waist: choose its two ends' : mirror ? 'Choose this mirror as a feature' : crown ? 'The crown\'s neck: choose the crown as a feature' : 'Choose this cut as a feature'}"><span class="no">${i + 1}</span><span class="parts">${partsHtml(c)}</span>${fixed ? `<span class="kind">${waist ? 'handle' : mirror ? 'mirror' : 'crown'}</span>` : ''}</button>${m.kind === 'H' ? `<button class="btn-icon show" type="button" title="Bring this cut to the middle of the pattern" aria-label="Bring cut ${i + 1} to the middle of the pattern">${TARGET}</button>` : ''}${fixed ? '' : '<button class="btn-quiet join" type="button" title="Join the two pieces again">Join</button>'}</div>
+    card.innerHTML = `<div class="card-head"><button class="card-pick" type="button" aria-pressed="false" title="${waist ? 'The handle\'s waist: choose its two ends' : mirror ? 'Choose this mirror as a feature' : crown ? 'The crown\'s neck: choose the crown as a feature' : 'Choose this cut as a feature'}"><span class="no">${i + 1}</span><span class="parts">${partsHtml(c)}</span>${fixed ? `<span class="kind">${waist ? 'handle' : mirror ? 'mirror' : 'crown'}</span>` : ''}</button>${m.kind === 'H' && !SIMPLE ? `<button class="btn-icon show" type="button" title="Bring this cut to the middle of the pattern" aria-label="Bring cut ${i + 1} to the middle of the pattern">${TARGET}</button>` : ''}${fixed ? '' : '<button class="btn-quiet join" type="button" title="Join the two pieces again">Join</button>'}</div>
 <div class="row"><label for="len${c.id}">Length</label><input id="len${c.id}" type="range" min="${lo}" max="${hi}" step="0.01" value="${c.len}"><output>${c.len.toFixed(2)}</output></div>` + (mirror ? '' : `
 <div class="row"><label for="tw${c.id}">Twist</label><input id="tw${c.id}" type="range" min="-0.5" max="0.5" step="0.001" value="${c.tw}"><output>${fmtTw(c.tw)}</output></div>`);
     const [len, tw] = card.querySelectorAll('input'), [lenOut, twOut] = card.querySelectorAll('output');
@@ -730,6 +740,7 @@ function address() {
   if (a === addrLast) return;
   addrLast = a;
   try { history.replaceState(null, '', '#' + a); } catch { /* a sandboxed frame may refuse; the page works without */ }
+  if ($('full')) $('full').href = FULL + '#' + a;                          // (the simplified page: the full one opens on this very state)
   if (framed) { try { window.parent.postMessage({ type: 'ss-hash', hash: '#' + a.replace(/[^A-Za-z0-9_.=&/-]/g, (ch) => '%' + ch.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')) }, '*'); } catch { /* no page around this one that listens */ } }
 }
 /** ... or soon: while something is dragged, three times a second at most (browsers refuse more) */
@@ -810,4 +821,4 @@ if (mq) { if (mq.addEventListener) mq.addEventListener('change', theme); else if
 theme();
 if (!stage.ok) $('hint3').textContent = 'This browser has no WebGL2: the surface cannot be drawn here.';
 // for the checks (tools/check.mjs): the page's state in plain words
-window.fn = { state: () => ({ sig: sigText(m), kind: m.kind, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch, address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, print: print.chain ? 'chain' : 'commas', theta: print.theta.slice(), canCut: !$('cut').disabled }), choose: (k) => choose(k), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, times };
+window.fn = { state: () => ({ sig: sigText(m), kind: m.kind, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, print: print.chain ? 'chain' : 'commas', theta: print.theta.slice(), canCut: !$('cut').disabled }), choose: (k) => choose(k), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, times };

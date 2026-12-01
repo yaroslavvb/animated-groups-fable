@@ -1,0 +1,21 @@
+/* The simplified page (simple.template.html): the same surface, pattern and cards; three steps over them. */
+.simple .top h1 { margin: 0 0 9px; font-size: clamp(22px, 4.4vw, 28px); }
+.steps { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; padding: 0; }
+.steps li { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 15px 0 6px; border-radius: 999px; background: var(--card); color: var(--muted); font-size: 16.5px; font-weight: 600; transition: background 0.2s, color 0.2s; }
+.steps .n { flex: none; width: 28px; height: 28px; display: inline-grid; place-items: center; border-radius: 50%; background: var(--ground); color: var(--muted); font-size: 15px; font-weight: 700; box-shadow: inset 0 0 0 1px var(--hairline); transition: background 0.2s, color 0.2s; }
+/* the step that is next: the one thing on the page in the accent's full colour besides Cut */
+.steps li[data-on="true"] { background: var(--accent); color: #fff; }
+.steps li[data-on="true"] .n { background: #fff; color: var(--accent); box-shadow: none; }
+@media (prefers-color-scheme: dark) { .steps li[data-on="true"] { color: #06201d; } .steps li[data-on="true"] .n { background: #06201d; color: var(--accent); } }
+.simple .ctrl-bar { margin: 0 0 10px; }
+.simple .seg .head-gap { flex: 1 1 auto; }
+/* two panes side by side as soon as there is room for two (the full page waits for 900 px: it has more beside them) */
+@media (min-width: 600px) { .simple .panes { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.simple .stage, .simple .pane-surface .stage { height: clamp(260px, 42vh, 520px); }
+.simple .stage-disc { aspect-ratio: auto; max-height: none; height: auto; min-height: clamp(260px, 42vh, 520px); }
+@media (max-width: 599px) { .simple .stage-disc { aspect-ratio: 1 / 1; min-height: 0; } }
+/* (one card takes the whole width: long sliders) */
+.simple .cards { margin-top: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+.simple .status { margin: 10px 0 0; min-height: 1.45em; }
+.simple .more { margin: 14px 0 0; max-width: 62em; color: var(--muted); font-size: 14.5px; line-height: 1.5; }
+.simple .more b { color: var(--ink); font-weight: 650; }

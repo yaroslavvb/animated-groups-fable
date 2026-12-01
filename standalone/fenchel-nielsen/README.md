@@ -269,7 +269,7 @@ node --test          # 75 tests, about 45 s (11 on the chainmail holding still: 
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>]   # 160 checks in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>]   # 171 checks in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -279,6 +279,26 @@ node tools/steady.mjs '<address>'               # does a collar jump anywhere al
 
 Deploy: commit and push `main` (Pages serves `docs/`); Spacesheep: copy `site/index.html` to
 `~/spacesheep/yaroslavvb/fenchel-nielsen/index.html`, then `spacesheep deploy . --space <uuid> -m "…"` there.
+
+## The simplified page and the video (Tue 1 Dec 2026)
+
+His ask: *"create a simplified page and an animation video suitable for twitter illustrating how to use this"*.
+
+- **The page** (`src/simple.template.html`, `src/simple.css`; built to `site/simple.html` and
+  `docs/fenchel-nielsen-simple.html` by the same `npm run build`): the same script, surface, pattern and cards under
+  three steps (Tap two features, Cut, Slide Length and Twist), of which the next one is lit. Four chips (3333, 33333,
+  o33, oo), no typing, no notes, no print options; a link at the foot opens the full page in the same state. The script
+  knows it by `data-simple="1"` on `<html>`. Its poster for link cards is `docs/fenchel-nielsen-simple.png`
+  (`node tools/video/poster.mjs <site/simple.html> <out.png>`).
+- **The video** (`tools/video/`): `capture.mjs` opens `site/simple.html` on a clock of its own (`performance.now`,
+  animation frames, timers and CSS animations all go by it, 1/30 s a frame), drives it with real mouse events under a
+  drawn finger, changes the heading into a caption per step, and saves every frame; `encode.sh` makes them an MP4
+  (H.264 High, yuv420p bt709, silent AAC, 1080 px square, 30 a second) and sheets of stills. 893 frames, 30 s, 6 MB.
+  It is a long headless capture: run it on the mini (`run_remote --host mini -- bash encode.sh <tag>`), not on the Intel.
+  The MP4 is not in the repo.
+- **A swipe over the pattern** is eased as the shared pane eases it and goes at its speed (two-stage filter of 30 ms,
+  `2·δ/R`; the gesture's anchor is renewed at 2.6): the drift fix of that morning had taken the swipe over without
+  either (AGENTS.md, "120 Hz smoothness").
 
 ## Choices of mine he has not judged
 

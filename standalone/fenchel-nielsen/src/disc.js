@@ -1,6 +1,7 @@
 // disc.js — the pattern pane: the chainmail in the Poincare disc (or, for 2222, in the plane), on a 2D canvas.
 //
-//   const D = createDisc(canvas, { onTap(point), onPan(from, to), onPanEnd(), onReset() });
+//   const D = createDisc(canvas, { onTap(point), onPan(from, to, anchor), onPanEnd(), onReset(), onWheel() });
+//   D.wheel(ev)  D.stepWheel(now)   a swipe: taken in, then played out a frame at a time (onWheel says that one began)
 //   D.draw({ kind, scene, collar, colors, sel: { cones: Set(f), cuts: Set(c) }, preview, names, ink, dark, belts })
 //   D.radius()   the distance from the centre out to which a scene is wanted
 //   D.toPoint(x, y)  the picture's point under a css pixel (null outside the disc)
@@ -14,7 +15,7 @@ import { apply, mcross, unitPt, fromDisc } from './hyp.js';
 const TAU = 2 * Math.PI;
 const mixHex = (a, b, t) => { const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16), ch = (s) => Math.round(((pa >> s) & 255) * (1 - t) + ((pb >> s) & 255) * t); return `rgb(${ch(16)},${ch(8)},${ch(0)})`; };
 
-export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEnd = () => {}, onReset = () => {} } = {}) {
+export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEnd = () => {}, onReset = () => {}, onWheel = () => {} } = {}) {
   const ctx = canvas.getContext('2d');
   const D = { canvas, kind: 'H', scaleE: 1 };
   let W = 2, H = 2, dpr = 1, cx = 1, cy = 1, Rpx = 1;
@@ -275,29 +276,60 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   // Two fingers on a trackpad (a wheel): one swipe is one drag too, of a finger that went down on the middle of the
   // disc. Where that finger is, is kept as the swipe's whole way so far (acc, a vector of lengths: the finger stands
   // that far from the middle in that direction), so that fingers that come back to where they set out bring the
-  // picture back as it was, unturned. A swipe that has gone 1.2 from where it began starts afresh from the middle.
-  // Where one swipe ends and the next begins is told by the events' own times (a quarter of a second with none), not
-  // by a timer of the page: a frame that takes long must not cut a swipe in two.
-  let wheelEnd = 0, acc = [0, 0], lastWheel = -1e9;
+  // picture back as it was, unturned. A swipe that has gone 2.6 from where it began starts afresh from the middle,
+  // as a long stroke of a drag does (a round of the fingers on a trackpad takes the pattern 1 to 2.5 across: held to
+  // 1.2, such a round was cut in two on the way and left the picture turned after all).
+  // Where one swipe ends and the next begins is told by the events' own times (a quarter of a second with none, and
+  // nothing left to play out), not by a timer of the page: a frame that takes long must not cut a swipe in two.
+  //
+  // The swipe is played out frame by frame as on the pane of Two features, two handles (repo AGENTS.md, "120 Hz
+  // smoothness"): the pattern goes with the fingers, a length of 2 delta / R for a scroll of delta pixels; what the
+  // events bring is eased twice (30 ms each) before it moves anything, so that the motion is even whatever the rate
+  // the events come at; the first frame of a swipe counts as long as frames have lately been.
+  const WHEEL_TAU = 30, WHEEL_EPS = 4e-5;
+  let wheelEnd = 0, acc = [0, 0], lastWheel = -1e9, rem = [0, 0], lead = [0, 0], wPrev = 0, frameMs = 10, frameN = 0, wheeling = false;
   const fingerAt = (v) => { const d = Math.hypot(v[0], v[1]); if (d < 1e-12) return [0, 0]; const r = Math.tanh(d / 2) / d; return [v[0] * r, v[1] * r]; };
   /** A wheel event over the disc: true if it was taken (the page then scrolls nothing). */
   D.wheel = (ev) => {
     const r = canvas.getBoundingClientRect(), at = D.toPoint(ev.clientX - r.left, ev.clientY - r.top);
     if (!at || ev.ctrlKey) return false;
     ev.preventDefault();
-    const k = (ev.deltaMode === 1 ? 16 : 1) / (D.kind === 'H' ? Rpx : D.scaleE), dx = -ev.deltaX * k, dy = ev.deltaY * k, len = Math.hypot(dx, dy);
-    if (len < 1e-6) return true;
+    const unit = ev.deltaMode === 1 ? 30 : ev.deltaMode === 2 ? 300 : 1, dx = Math.max(-2000, Math.min(2000, ev.deltaX * unit)), dy = Math.max(-2000, Math.min(2000, ev.deltaY * unit));
+    if (!dx && !dy) return true;
+    if (D.kind !== 'H') { onPan([0, 0], [-dx / D.scaleE, dy / D.scaleE], null); clearTimeout(wheelEnd); wheelEnd = setTimeout(onPanEnd, 140); return true; }
     const when = Number.isFinite(ev.timeStamp) ? ev.timeStamp : performance.now();
-    if (when - lastWheel > 250) acc = [0, 0];
+    if (!wheeling && when - lastWheel > 250) acc = [0, 0];
     lastWheel = when;
-    if (D.kind !== 'H') onPan([0, 0], [dx, dy], null);
-    else {
-      const cap = Math.min(0.6, len) / len, next = [acc[0] + dx * cap, acc[1] + dy * cap];
-      onPan(fingerAt(acc), fingerAt(next), [0, 0]);
-      acc = Math.hypot(next[0], next[1]) > 1.2 ? [0, 0] : next;
-    }
-    clearTimeout(wheelEnd); wheelEnd = setTimeout(onPanEnd, 140);
+    let vx = (-2 * dx) / Rpx, vy = (2 * dy) / Rpx;
+    const vd = Math.hypot(vx, vy);
+    if (vd > 12) { vx *= 12 / vd; vy *= 12 / vd; }
+    rem[0] += vx; rem[1] += vy;
+    if (!wheeling) { wheeling = true; wPrev = 0; onWheel(); }
     return true;
+  };
+  /** Is a swipe still being played out? */
+  D.wheeling = () => wheeling;
+  /** One frame of the swipe being played out (now: the frame's time, ms); true while there is more to come. */
+  D.stepWheel = (now) => {
+    if (!wheeling) return false;
+    let dt = frameMs;
+    if (wPrev) { const raw = now - wPrev; if (raw >= 3 && raw <= 35) { const k = frameN < 6 ? 0.5 : 0.15; frameMs = frameN === 0 ? raw : frameMs * (1 - k) + raw * k; frameN++; } dt = Math.min(40, Math.max(2, raw)); }
+    wPrev = now;
+    const a = 1 - Math.exp(-dt / WHEEL_TAU), mx = rem[0] * a, my = rem[1] * a;
+    rem[0] -= mx; rem[1] -= my; lead[0] += mx; lead[1] += my;
+    let sx = lead[0] * a, sy = lead[1] * a;
+    lead[0] -= sx; lead[1] -= sy;
+    const more = Math.hypot(rem[0], rem[1]) >= WHEEL_EPS || Math.hypot(lead[0], lead[1]) >= WHEEL_EPS;
+    if (!more) { sx += rem[0] + lead[0]; sy += rem[1] + lead[1]; rem = [0, 0]; lead = [0, 0]; }
+    // (a frame's share, in steps of 1 at most: the finger stays inside the disc, 3.6 from the middle at the very most)
+    const parts = Math.max(1, Math.ceil(Math.hypot(sx, sy)));
+    if (sx || sy) for (let i = 0; i < parts; i++) {
+      const next = [acc[0] + sx / parts, acc[1] + sy / parts];
+      onPan(fingerAt(acc), fingerAt(next), [0, 0]);
+      acc = Math.hypot(next[0], next[1]) > 2.6 ? [0, 0] : next;
+    }
+    if (!more) { wheeling = false; wPrev = 0; onPanEnd(); }
+    return more;
   };
   canvas.addEventListener('wheel', D.wheel, { passive: false });
   canvas.addEventListener('dblclick', () => onReset());

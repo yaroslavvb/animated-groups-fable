@@ -284,3 +284,13 @@ is the slide plus a turn about the finger by the area of the triangle anchor, la
 swipe is the same; over the commas' pane this page takes the swipe itself. A finger back where it set out leaves the
 pattern where it was (to 1e-7 in the checks, no pixel changed), in either print. Loops made of several separate
 gestures still turn it, by the area of the polygon of the gestures' ends: README, choices.
+
+## Tue 1 Dec 2026, in the session
+
+*"create a simplified page and an animation video suitable for twitter illustrating how to use this"*
+
+**Built:** "Pairs of pants" (`docs/fenchel-nielsen-simple.html`): the surface, the pattern and the cards of this page
+under three steps, the next one lit; four shapes to choose from; a link to this page in the same state. And a video of
+it being used, 30 s, 1080 px square (README, "The simplified page and the video"): drawn frame by frame from the page
+itself, so it can be drawn again when the page changes. The video was given to him as a file; nothing was posted.
+Also corrected: a two-finger swipe over the pattern had lost the shared pane's easing and half its speed that morning.

@@ -16,7 +16,7 @@ const args = process.argv.slice(2), opt = {};
 for (let i = 0; i < args.length; i++) if (args[i].startsWith('--')) opt[args[i].slice(2)] = args[++i];
 let server = null, base = opt.url;
 if (!base) {
-  server = http.createServer((req, res) => { if (req.url.startsWith('/favicon')) { res.writeHead(204).end(); return; } fs.readFile(path.join(root, 'index.html'), (err, buf) => { if (err) { res.writeHead(404).end(); return; } res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(buf); }); });
+  server = http.createServer((req, res) => { if (req.url.startsWith('/favicon')) { res.writeHead(204).end(); return; } fs.readFile(path.join(root, /simple\.html/.test(req.url) ? 'simple.html' : 'index.html'), (err, buf) => { if (err) { res.writeHead(404).end(); return; } res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(buf); }); });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}/index.html`;
 }
@@ -667,21 +667,24 @@ try {
     await G.waitForTimeout(600);
     const gb = await G.locator('.stage-disc').boundingBox(), mx = gb.x + gb.width / 2, my = gb.y + gb.height / 2;
     // how the pattern lies in the picture: where two of its points are (the page may stand on other pants afterwards)
-    const lie = () => G.evaluate(() => { const sc = window.fn.scene(), near = (f) => sc.cones.filter((c) => c.f === f).sort((a, b) => a.p[2] - b.p[2])[0].p; return [near(0), near(1)]; });
-    const moved = (A, B) => Math.max(...A.map((p, i) => Math.acosh(Math.max(1, p[2] * B[i][2] - p[0] * B[i][0] - p[1] * B[i][1]))));
+    // (every copy of the first cone point within 2.6 of the middle; "moved": how far the farthest of them is from the nearest copy afterwards)
+    const lie = () => G.evaluate(() => { window.fn.shot(); return window.fn.scene().cones.filter((c) => c.f === 0 && c.p[2] < Math.cosh(2.6)).map((c) => c.p); });
+    const moved = (A, B) => Math.max(...A.map((p) => Math.min(...B.map((q) => Math.acosh(Math.max(1, p[2] * q[2] - p[0] * q[0] - p[1] * q[1]))))), ...B.filter((q) => q[2] < Math.cosh(2.2)).map((q) => Math.min(...A.map((p) => Math.acosh(Math.max(1, p[2] * q[2] - p[0] * q[0] - p[1] * q[1]))))));
     const start = await lie();
     await snap(G, 'loop0');
-    // A circle of 110 px of scroll in radius, as ONE swipe. The wheel events are made in the page, one after the other
-    // without a pause (a trackpad sends them every few milliseconds whatever the page is doing; sent from here one at
-    // a time, a slow frame of this headless browser can put a quarter of a second between two, which is two swipes).
+    // A circle of 110 px of scroll in radius, as ONE swipe. The wheel events are made in the page, a frame apart (a
+    // trackpad sends them every few milliseconds whatever the page is doing; sent from here one at a time, a slow
+    // frame of this headless browser can put a quarter of a second between two, which is two swipes).
     const N = 60, rw = 110;
-    const swipe = await G.evaluate(([x, y, N, rw]) => {
-      const el = document.elementFromPoint(x, y), sc = () => { window.fn.shot(); const q = window.fn.scene(), near = (f) => q.cones.filter((c) => c.f === f).sort((a, b) => a.p[2] - b.p[2])[0].p; return [near(0), near(1)]; };
+    const swipe = await G.evaluate(async ([x, y, N, rw]) => {
+      const el = document.elementFromPoint(x, y), sc = () => { window.fn.shot(); return window.fn.scene().cones.filter((c) => c.f === 0 && c.p[2] < Math.cosh(2.6)).map((c) => c.p); };
+      const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
       let half = null;
       for (let i = 1; i <= N; i++) {
         const a0 = (2 * Math.PI * (i - 1)) / N, a1 = (2 * Math.PI * i) / N;
         el.dispatchEvent(new WheelEvent('wheel', { deltaX: rw * (Math.cos(a1) - Math.cos(a0)), deltaY: rw * (Math.sin(a1) - Math.sin(a0)), clientX: x, clientY: y, bubbles: true, cancelable: true }));
-        if (i === N / 2) half = sc();
+        await frame();
+        if (i === N / 2) { await frame(); half = sc(); }
       }
       return { half, on: el.id };
     }, [mx + 30, my - 20, N, rw]);
@@ -702,6 +705,47 @@ try {
     const offD = moved(begin, await lie()), dD = await diff(G, 'loop1b', 'loop2');
     ok(half > 0.3 && offD < 0.004 && dD < 0.01 && (await state(G)).sel.length === 0, `${name}: a drag round a circle, and the pattern is back where it was, not turned`, `(half-way it was ${half.toFixed(2)} off; at the end ${offD.toExponential(1)}, ${(dD * 100).toFixed(2)} % of the pixels differ)`);
     await G.context().close();
+  }
+  // ---- the simplified page (his ask, Tue 1 Dec 2026: "create a simplified page and an animation video suitable for
+  // twitter illustrating how to use this"): the same script under another template, three steps over the pictures
+  const simpleUrl = opt.url ? (/fenchel-nielsen-cut\.html/.test(base) ? base.replace('fenchel-nielsen-cut.html', 'fenchel-nielsen-simple.html') : '') : base.replace(/index\.html$/, 'simple.html');
+  if (simpleUrl) {
+    const sctx = await browser.newContext({ viewport: { width: 720, height: 720 } }), S = await sctx.newPage();
+    S.on('console', (msg) => { if (msg.type() === 'error' && !/favicon/.test(msg.text())) errors.push('simple: ' + msg.text()); });
+    S.on('pageerror', (e) => errors.push('simple: ' + e.message));
+    await S.goto(simpleUrl, { waitUntil: 'load' });
+    await S.waitForFunction(() => window.fn && window.fn.state); await S.waitForTimeout(500);
+    const stepOn = () => S.evaluate(() => [...document.querySelectorAll('#steps li')].filter((li) => li.dataset.on === 'true').map((li) => li.dataset.step).join());
+    const seen = (sel) => S.evaluate((sel) => [...document.querySelectorAll(sel)].filter((el) => el.getClientRects().length > 0).length, sel);
+    let ss = await state(S);
+    ok(ss.sig === '3333' && ss.print === 'chain' && !ss.pane && (await S.locator('h1').textContent()) === 'Cut a surface into pairs of pants' && (await stepOn()) === '1' && (await seen('#steps li')) === 3, 'the simplified page opens on 3333 in the chainmail, with three steps over it, the first one lit');
+    ok((await seen('.chip')) === 4 && (await seen('#custom-in')) === 0 && (await seen('.tick')) === 0 && (await seen('.notes')) === 0 && (await seen('#cut')) === 1 && (await seen('#startover')) === 1 && (await S.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)), 'it shows four surfaces, Cut and Start over, and none of the rest: no field to type in, no ticks, no notes');
+    ok(await S.evaluate(() => { const a = document.getElementById('pane3').getBoundingClientRect(), b = document.getElementById('pane2').getBoundingClientRect(); return Math.abs(a.top - b.top) < 2 && a.right <= b.left + 1 && a.bottom <= window.innerHeight; }), 'at 720 px its two panes stand side by side, within the first screen');
+    // (S3 and R3: the two spikes that face the eye as the page opens)
+    const pa = await spikeAt(S, 3), pb = await spikeAt(S, 2);
+    await S.mouse.click(pa[0], pa[1]); await S.waitForTimeout(150);
+    ok((await stepOn()) === '1' && (await state(S)).sel.join() === 'f3', 'one feature tapped on the surface: still the first step');
+    await S.mouse.click(pb[0], pb[1]); await S.waitForTimeout(250);
+    ok((await stepOn()) === '2' && !(await S.isDisabled('#cut')), 'two tapped: the second step is lit, and Cut is ready');
+    await S.click('#cut'); await rest(S);
+    ss = await state(S);
+    ok(ss.cuts.length === 1 && (await stepOn()) === '3' && (await seen('.card')) === 1 && (await seen('.card .show')) === 0 && (await seen('.card input[type=range]')) === 2 && (await seen('.card .join')) === 1, 'Cut: one card with a Length and a Twist (and Join, no target), and the third step is lit');
+    ok(await S.evaluate(() => { const c = document.querySelector('.card').getBoundingClientRect(); return c.bottom <= window.innerHeight + 1 && c.width > 600; }), 'the card is on the first screen too, as wide as the page');
+    await snap(S, 'simple0');
+    await setRange(S, 1, 0.3); await S.waitForTimeout(300);
+    await snap(S, 'simple1');
+    ok((await diff(S, 'simple0', 'simple1')) > 0.02 && Math.abs((await state(S)).cuts[0].tw - 0.3) < 1e-9, 'its Twist moves the pattern');
+    await S.waitForTimeout(500);
+    const href = await S.getAttribute('#full', 'href');
+    ok(href.startsWith('https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=3333&') && href.endsWith((await state(S)).address), 'its link to the full page carries the state: the full page opens on this very cut');
+    await S.click('.chip[data-sig="o33"]'); await S.waitForTimeout(500);
+    ok((await state(S)).sig === 'o33' && (await stepOn()) === '1' && (await seen('.card')) === 1, 'o33: the handle\'s waist has its card from the start, and the first step is lit again');
+    await sctx.close();
+    const pctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }), Sp = await pctx.newPage();
+    await Sp.goto(simpleUrl, { waitUntil: 'load' });
+    await Sp.waitForFunction(() => window.fn && window.fn.state); await Sp.waitForTimeout(500);
+    ok(await Sp.evaluate(() => { const a = document.getElementById('pane3').getBoundingClientRect(), b = document.getElementById('pane2').getBoundingClientRect(); return document.documentElement.scrollWidth <= window.innerWidth && b.top >= a.bottom && document.getElementById('cut').getBoundingClientRect().height >= 36; }), 'the simplified page on a phone: the panes one under the other, nothing sticking out sideways');
+    await pctx.close();
   }
   // ---- a phone
   ({ ctx, page } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }));
