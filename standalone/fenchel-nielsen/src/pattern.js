@@ -14,9 +14,9 @@
 //
 // A model is { kind: 'H', st, geo } or { kind: 'E', st } (model.js builds them).
 
-import { I3, mul, apply, inv, det, mdot, dist, toOrigin, unitPt, frameToward, footOn, tx, ORIGIN } from './hyp.js';
-import { tilesWithin, tileHere, evenAt, TileSet } from './tree.js';
-import { Heap, gapTo } from './carve.js';
+import { I3, mul, apply, inv, det, mdot, dist, toOrigin, unitPt, frameToward, footOn, tx, rot, ORIGIN } from './hyp.js';
+import { tilesNear, tileHere, evenAt, TileSet } from './tree.js';
+import { Heap, gapTo, _segStart as segStart } from './carve.js';
 import { sceneFlat, neighboursFlat, modelOf } from './flat.js';
 
 export const OVERLAP = 1.08, OWN = 0.84, SAMPLES = 40;
@@ -116,16 +116,19 @@ function collarsH(model, overlap) {
   }
   return out;
 }
-function collarsE(model, overlap) {
+function collarsE(model, overlap, starts) {
   const { st } = model, m = modelOf(st), out = [];
   for (let f = 0; f < 4; f++) {
     const c = m.pts[f], nbrs = neighboursFlat(st, f, 3 * Math.max(m.L, m.h * 2)).map((q) => ({ f: q.f, u: [(q.p[0] - c[0]) / q.d, (q.p[1] - c[1]) / q.d], d: q.d })).sort((a, b) => a.d - b.d);
     const got = collarIn(f, nbrs, (x) => x, 50, overlap);
-    out.push(smooth(got.ring, 2, countFrom(nbrs)).map(([u, v]) => [c[0] + u, c[1] + v, 1]));
+    // (the ring's points are counted from the direction the cone point's comma is turned to, when the page gives it:
+    // counted from the nearest other cone point they were dealt out anew whenever another one became the nearest,
+    // and the ring's corners shifted at a stroke)
+    out.push(smooth(got.ring, 2, starts ? starts[f] || 0 : countFrom(nbrs)).map(([u, v]) => [c[0] + u, c[1] + v, 1]));
   }
   return out;
 }
-export const collars = (model, overlap = OVERLAP) => (model.kind === 'H' ? collarsH(model, overlap) : collarsE(model, overlap));
+export const collars = (model, overlap = OVERLAP, starts = null) => (model.kind === 'H' ? collarsH(model, overlap) : collarsE(model, overlap, starts));
 
 /**
  * What the pattern pane draws within the distance R of its centre.
@@ -141,8 +144,9 @@ export function scene(model, R) {
   if (model.kind === 'E') return { ...sceneFlat(model.st, R), rows: [], corners: [], segs: [] };
   const { st, geo } = model, zmax = Math.cosh(R);
   // (the walk sets out from the tile under the middle of the picture: the pair of pants the page stands on may be a
-  // long way off, beyond a mirror, and a walk from there finds nothing near the middle)
-  const tiles = tilesWithin(geo, Math.cosh(R + 0.6), { from: tileHere(geo) || undefined, max: 30000 });
+  // long way off, beyond a mirror, and a walk from there finds nothing near the middle; and it takes every tile that
+  // meets the disc of radius R, so that nothing within R is left out however long the tiles are)
+  const tiles = tilesNear(geo, R, { from: tileHere(geo) || undefined });
   const cones = [], rows = [], lines = [], corners = [], segs = [], edges = [], seenP = new TileSet(), seenR = new TileSet(), seenK = new TileSet(), seenE = new TileSet(), seenL = new Map();
   for (const t of tiles) {
     const H = geo.hex[t.y], pp = st.pants[t.y], top = !!pp[1].twin, collar = top || pp.some((e) => e.k !== undefined);
@@ -190,86 +194,259 @@ export function scene(model, R) {
   return { kind: 'H', cones, rows, lines, corners, segs, edges };
 }
 
+/** The cone point's own frame on its pair of pants: at the corner, heading along the hexagon's side that leaves it. */
+export function cornerFrame(geo, f) {
+  const h = geo.home[f], H = geo.hex[h.y], P = H.end[h.i].P;
+  let k = H.verts.indexOf(P), q = P;
+  for (let s = 1; s <= H.verts.length && dist(q, P) < 1e-9; s++) q = H.verts[(k + s) % H.verts.length];
+  return frameToward(P, q);
+}
+
+/** A rim stands this far from its feature at most: where nothing else comes as near for longer, it runs at this distance. */
+export const RMAX = 4;
+/** How many points a cone point's ring has (about: a multiple of its order), and how round its corners are (radians). */
+export const RING = 72, ROUND = 0.192;
 /**
- * The chainmail of a surface that has more than cone points: a rim for EVERY feature (his note from the page's board,
- * Mon 30 Nov 2026, on oo2: "I only have a single color of the chainmail, and I have the commas also. For the
- * chainmail, I don't need the commas"). A feature's cell is what lies nearer to it than to any other feature:
+ * How many points one turn of a band has, whatever its length, and how round its corners are (a distance). The
+ * number is fixed: while it followed the length (16 a unit), every sixteenth of a unit on a waist's own Length slider
+ * the points were dealt out anew, and the corners of its rim shifted by up to 0.04 at a stroke.
+ */
+export const BAND = 64, SOFT = 0.0765;
+
+/**
+ * The features round one of them, as that one sees them: in its own coordinates (it is the origin, or lies along the
+ * x axis with its own side above), found by walking the tiles outward from it, nearest first. So whatever lies
+ * within a given distance of the feature has been met, wherever the picture stands and however long the cuts are.
+ * (Until Mon 30 Nov 2026 the neighbours were taken from one list made round the middle of the picture. A feature
+ * whose nearest copy stood 3.6 from the middle then found none on its far side, and its rim ran 4.5 off it, across
+ * the whole disc, coming and going with every small move: his reports of that day, "the orange things just pop out
+ * of nowhere" and "golden ribbons in the center appear and disappear randomly".)
+ *   key: the feature's name; start: it as a point or a stretch of line; from: the tile it is an end of;
+ *   oneSide: the walk stays on the feature's own side of its line (nothing across it is nearer than the line);
+ *   ownCut: the cut a line feature is (its own line is met again along it, and is no neighbour).
+ * Returns { pts: [{ p, own }], lines: [{ n, own }], next(), upTo(rho, wanted) }: n points to the feature's side of
+ * the line; own: another copy of the feature itself. upTo walks on until every tile within rho of the start has been
+ * looked at; wanted(tile, corners) may say that a tile cannot matter (it is then dropped, with all that lies behind
+ * it). next(): how far off the nearest tile not yet looked at is.
+ */
+function around(model, key, start, from, oneSide, ownCut = null) {
+  // (how near to the feature's own line another copy of that line can pass at most: two copies of a closed geodesic of
+  // length L keep 2 asinh(1 / sinh(L / 2)) apart, the collar; a quarter of the sinh of half of that is the mark)
+  const ownTol = ownCut === null ? 0 : 0.25 * (1 / Math.sinh(Math.max(0.05, model.st.cuts[ownCut].len) / 2));
+  const { st, geo } = model, heap = new Heap(), seenT = new TileSet(), seenP = new TileSet(), seenL = new TileSet(), pts = [], lines = [];
+  // (the start lies within `ext` of the origin: so a tile is no nearer to it than its centre is to the origin, less its
+  // own radius and ext)
+  const ext = start.kind === 'pt' ? 0 : start.len;
+  // A tile is carried by the frame at its centre (geometry: Mc, hc), and told by where that centre lies; a place far
+  // out is matched as loosely as rounding has left it. Of a neighbour the centre is looked at first, and its motion
+  // worked out only if it is new.
+  const add = (y, par, Mc, c) => {
+    if ((oneSide && c[1] < -1e-9) || !seenT.add(y, par, c, TileSet.slack(c[2]))) return;
+    const t = { y, par, Mc: Mc() };
+    // The distance to a tile far off comes out of numbers that have lost their digits, and then it can come out as 0:
+    // such a tile was looked at next, its neighbours after it, and the walk ran off towards the rim without end (seen
+    // on his second state with a Length moved to 1). So no tile is taken for nearer than its centre allows; one
+    // whose distance is no number is left out.
+    t.lb = Math.max(gapTo(start, geo.hc[y], t.Mc), Math.acosh(Math.max(1, c[2])) - geo.hc[y].radius - ext);
+    if (t.lb >= 0) heap.push(t);
+  };
+  { const M0 = mul(from.M, geo.C[from.y]); add(from.y, from.par, () => M0, [M0[2], M0[5], M0[8]]); }
+  let looked = 0;
+  const upTo = (rho, wanted = null) => {
+    // (no cell of a surface this page takes needs anywhere near 40000 tiles: more would be a walk gone wrong, and is not made)
+    while (heap.size && heap.a[0].lb <= rho && looked++ < 40000) {
+      const t = heap.pop(), H = geo.hc[t.y], pp = st.pants[t.y], M = t.Mc;
+      if (wanted && !wanted(t, H.verts.map((v) => apply(M, v)))) continue;
+      for (let i = 0; i < 3; i++) {
+        const e = pp[i];
+        if (e.twin || e.k !== undefined) continue;
+        if (e.f !== undefined) {
+          const p = apply(M, H.end[i].P);
+          if (p[2] > 1 + 1e-9 && seenP.add(e.f, 0, p, TileSet.slack(p[2]))) pts.push({ p, own: 'f' + e.f === key });        // (not the feature itself)
+          continue;
+        }
+        const cut = st.cuts[e.c], waist = cut.o !== undefined;
+        if (!waist && cut.mir === undefined && cut.crown === undefined) continue;
+        const n = apply(M, H.end[i].n);
+        // The feature's own line, met again along it: it passes through the origin. Told by the cut it belongs to
+        // and by passing nearer to the origin than another copy of that line ever can (the collar: two copies of a
+        // closed curve 7 long keep 0.12 apart), not by passing through it to seven digits: a tile 10 away along the
+        // line has it right to five or six only. (Held to seven, the own line was taken for a neighbour there, and
+        // the rim fell onto its own line.)
+        if (ownCut !== null && String(e.c) === ownCut && Math.abs(n[2]) < ownTol) continue;
+        const foot = footOn(ORIGIN, n);
+        if (!seenL.add(Number(e.c) % 30, 0, foot, TileSet.slack(foot[2]))) continue;
+        // n points to this tile's side of the line. Which end of a handle the line is depends on the side it is seen from.
+        const here = n[2] < 0, face = waist ? 'c' + e.c + ((here ? e.s : 1 - e.s) ? '+' : '-') : 'c' + e.c;
+        lines.push({ n: here ? n : [-n[0], -n[1], -n[2]], own: face === key });
+      }
+      for (const r of geo.nb[t.y][t.par]) { const R = r.Mc; add(r.y, r.par, () => mul(M, R), [M[0] * R[2] + M[1] * R[5] + M[2] * R[8], M[3] * R[2] + M[4] * R[5] + M[5] * R[8], M[6] * R[2] + M[7] * R[5] + M[8] * R[8]]); }
+    }
+  };
+  return { pts, lines, upTo, next: () => (heap.size && looked < 40000 ? heap.a[0].lb : Infinity) };
+}
+
+/**
+ * The chainmail: a rim for EVERY feature (his note from the page's board, Mon 30 Nov 2026, on oo2: "I only have a
+ * single color of the chainmail, and I have the commas also. For the chainmail, I don't need the commas"). A
+ * feature's cell is what lies nearer to it than to any other feature:
  *   a cone point is a point; an end of a handle is its waist, on that end's side of it; a mirror is its line; a
  *   crown is its neck, seen from outside.
- * The rim of the cell is pushed out by `overlap` where the next feature is another one, and held back (OWN) where it
- * is another copy of the same. Between a point and a line the border of a cell is no straight line in any chart, so
- * the cells are not clipped (as collarsH does among cone points) but felt out: along rays from the feature, to
- * where something else becomes as near.
- *   starts: { key: u } where along its waist an end's rim is counted from (the page gives the place of that end's
- *           comma, which no Cut moves: so the same points are drawn however the surface is cut).
- * Returns { key: { pts, open } }: for a cone point a closed ring in the frame T of its scene entry; for the others
- * one turn of the rim in the frame F of a row (or an edge) of the scene, open: a row's turn ends where the next begins.
+ * Between a point and a line the border of a cell is no straight line in any chart, so the cells are not clipped (as
+ * collarsH does among cone points) but measured along rays from the feature. Along the ray that leaves the point a
+ * in the direction v, another point p becomes as near as the feature at the distance r with
+ *   tanh r = (cosh d(a, p) - 1) / <v, p>,     and a line n (n towards the feature) at    tanh r = <a, n> / (1 - <v, n>):
+ * no search along the ray, and each a smooth function of the shape. The rim is the nearest of these, pushed out by
+ * `overlap` where the neighbour is another feature (so that neighbouring rims link like mail) and held back (OWN)
+ * where it is another copy of the same. The two are taken apart, rim = min(OWN r_own, overlap r_other): a rim that
+ * took its factor from whichever was nearest would jump where the two change places.
+ * So every rim moves continuously with every Length and Twist (his words, the same day: "when moving handles, I need
+ * to make sure there are no abrupt changes").
+ *
+ * What is looked at: a neighbour can hold the ray's rim back to R only if it lies within R of the ray's point at R,
+ * that is in a disc that touches the feature at the ray's foot. Those discs, over all rays, make a region that is
+ * star-shaped from the feature, so a walk outward that drops every tile outside it loses nothing; and it is no
+ * larger than the cell itself asks for, where a walk to a fixed distance takes e^distance tiles.
+ *   starts: { key: where the rim's points are counted from } (the page gives where that feature's comma stands, which
+ *           no slider jerks and no Cut moves: so the same points are drawn however the surface is cut): for a cone
+ *           point an angle from its corner's frame, for a line a distance along it.
+ * Returns { key: { pts, open, reach } }: for a cone point a closed ring in the standard position of its pair of
+ * pants (the frame T of its scene entry); for the others the turn of the rim that belongs to one point of the line,
+ * half a turn to either side of it, in the frame F of a row (or an edge) of the scene, open: it ends where the next
+ * row's begins. reach: how far the rim stands off its feature at most.
  */
-export function rims(model, starts = {}, overlap = OVERLAP) {
+export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
   if (model.kind !== 'H') return {};
-  const { st } = model, sc = scene(model, 7.2), out = {}, RMAX = 4.5;
-  const kindOf = (c) => (st.cuts[c].o !== undefined ? 'o' : st.cuts[c].mir !== undefined || st.cuts[c].crown !== undefined ? 'm' : '');
-  // the features as sites: points, and lines (for a waist: which way its normal looks, towards the o+ side or away)
-  const P = sc.cones.map((c) => ({ key: 'f' + c.f, p: c.p }));
-  const Ls = [];
-  for (const l of sc.lines) {
-    const k = kindOf(l.c);
-    if (!k) continue;
-    let plus = 0;
-    if (k === 'o') for (const r of sc.rows) if (String(r.c) === String(l.c) && Math.abs(mdot(r.p, l.n)) < 1e-6 * r.p[2]) { const into = r.F[1] * l.n[0] + r.F[4] * l.n[1] - r.F[7] * l.n[2] > 0 ? 1 : -1; plus = r.s === 1 ? into : -into; break; }
-    Ls.push({ c: l.c, n: l.n, k, plus });
-  }
-  /** The feature nearest to x other than the one the ray set out from (skipP: a point site, skipL: a line site): { d, key }. */
-  const other = (x, skipP, skipL) => {
-    let d = Infinity, hit = null, line = false;
-    for (const q of P) { if (q === skipP) continue; const c = x[2] * q.p[2] - x[0] * q.p[0] - x[1] * q.p[1]; if (c < d) { d = c; hit = q; line = false; } }
-    d = Number.isFinite(d) ? Math.acosh(Math.max(1, d)) : Infinity;
-    for (const l of Ls) { if (l === skipL) continue; const sx = x[0] * l.n[0] + x[1] * l.n[1] - x[2] * l.n[2], dl = Math.asinh(Math.abs(sx)); if (dl < d) { d = dl; hit = l; line = sx; } }
-    if (!hit) return { d: Infinity, key: '' };
-    if (line === false) return { d, key: hit.key };
-    return { d, key: hit.k === 'o' ? 'c' + hit.c + ((line > 0 ? 1 : -1) === hit.plus ? '+' : '-') : 'c' + hit.c };
+  const { st, geo } = model, out = {}, hold = Math.min(OWN, overlap), TMAX = Math.tanh(RMAX), STEP = 0.4;
+  // (for the tests. raw: the rim as measured, its corners not rounded; everything: no tile is dropped from the walk)
+  const raw = !!opts.raw, everything = !!opts.everything;
+  /**
+   * How far the rim stands off along each of n rays. A, V: the rays' feet and directions; G: the feature's
+   * neighbours; bins(k) -> which stretch of the rays the ray k belongs to (of nb); wanted(T) -> the test a tile must
+   * pass, given T[b]: tanh of how far the rays of stretch b can still be held back from.
+   */
+  const feel = (G, n, A, V, nb, binOf, wantedFor) => {
+    const tOwn = new Float64Array(n).fill(TMAX), tOth = new Float64Array(n).fill(TMAX), rs = new Float64Array(n), T = new Float64Array(nb);
+    let nP = 0, nL = 0, top = RMAX;
+    const absorb = () => {
+      const P = G.pts, L = G.lines;
+      if (nP < P.length || nL < L.length) for (let k = 0; k < n; k++) {
+        const a = A[k], v = V[k];
+        let own = tOwn[k], oth = tOth[k];
+        for (let i = nP; i < P.length; i++) {
+          const p = P[i].p, B = v[0] * p[0] + v[1] * p[1] - v[2] * p[2];
+          if (!(B > 0)) continue;
+          const t = (a[2] * p[2] - a[0] * p[0] - a[1] * p[1] - 1) / B;
+          if (P[i].own) { if (t < own) own = t; } else if (t < oth) oth = t;
+        }
+        for (let i = nL; i < L.length; i++) {
+          const m = L[i].n, D = 1 - (v[0] * m[0] + v[1] * m[1] - v[2] * m[2]);
+          if (!(D > 0)) continue;
+          const t = Math.max(0, a[0] * m[0] + a[1] * m[1] - a[2] * m[2]) / D;
+          if (L[i].own) { if (t < own) own = t; } else if (t < oth) oth = t;
+        }
+        tOwn[k] = own; tOth[k] = oth;
+      }
+      nP = P.length; nL = L.length;
+      T.fill(0); top = 0;
+      for (let k = 0; k < n; k++) {
+        rs[k] = Math.min(hold * (tOwn[k] < TMAX ? Math.atanh(tOwn[k]) : RMAX), overlap * (tOth[k] < TMAX ? Math.atanh(tOth[k]) : RMAX));
+        // (nothing farther than this along the ray can hold its rim back any more, whichever kind it is)
+        const R = Math.min(RMAX, rs[k] / hold), b = binOf(k);
+        if (R > top) top = R;
+        const th = Math.tanh(R);
+        if (th > T[b]) T[b] = th;
+      }
+    };
+    absorb();
+    const wanted = everything ? null : wantedFor(T);
+    for (let guard = 0; guard < 400; guard++) {
+      const at = G.next();
+      if (!(at <= 2 * top)) break;                                         // (what is farther than twice the reach cannot hold anything back)
+      G.upTo(Math.min(2 * top, at + STEP), wanted);
+      absorb();
+    }
+    return Array.from(rs);
   };
-  /** How far along a ray (r -> x(r), at the distance r from the feature) the feature's cell goes, and what lies beyond. */
-  const reach = (at, skipP, skipL) => {
-    let lo = 0, hi = RMAX, got = null;
-    for (let r = 0.15; r <= RMAX + 1e-9; r += 0.15) { const o = other(at(r), skipP, skipL); if (o.d <= r) { hi = r; got = o; break; } lo = r; }
-    if (!got) return { r: RMAX, key: '' };
-    for (let k = 0; k < 22; k++) { const mid = (lo + hi) / 2, o = other(at(mid), skipP, skipL); if (o.d <= mid) { hi = mid; got = o; } else lo = mid; }
-    return { r: (lo + hi) / 2, key: got.key };
+  /**
+   * Round the corners of a closed run of numbers: a blur of the variance v (in steps squared), as passes of
+   * [w, 1 - 2 w, w]. v need be no whole number of passes, so the rounding changes smoothly with the spacing of the points.
+   */
+  const soften = (rs, v) => {
+    if (raw || !(v > 0)) return rs;
+    const P = 12 * Math.max(1, Math.min(40, Math.ceil(v / 6))), w = Math.min(0.25, v / (2 * P)), n = rs.length;
+    let a = rs;
+    for (let p = 0; p < P; p++) { const b = new Array(n); for (let i = 0; i < n; i++) b[i] = w * a[(i + n - 1) % n] + (1 - 2 * w) * a[i] + w * a[(i + 1) % n]; a = b; }
+    return a;
   };
-  const eased = (rs) => { let a = rs.slice(); const n = a.length; for (let p = 0; p < 3; p++) a = a.map((v, i) => 0.25 * a[(i + n - 1) % n] + 0.5 * v + 0.25 * a[(i + 1) % n]); return a; };
-  const pushed = (key, got) => got.r * (got.key === key ? Math.min(OWN, overlap) : overlap);
-  // ---- cone points: a ring round the copy nearest the middle, its rays counted from the direction of the nearest other feature
+  // ---- cone points: a ring, its rays counted from the direction the cone point's comma is turned to
   for (let f = 0; f < st.orders.length; f++) {
-    let base = null, site = null;
-    for (let i = 0; i < sc.cones.length; i++) { const c = sc.cones[i]; if (c.f === f && (!base || c.p[2] < base.p[2])) { base = c; site = P[i]; } }
-    if (!base) continue;
-    const C = toOrigin(base.p), Ci = inv(C), key = 'f' + f, ray = (phi) => (r) => apply(Ci, [Math.sinh(r) * Math.cos(phi), Math.sinh(r) * Math.sin(phi), Math.cosh(r)]);
-    // (the nearest other feature: a point, or the foot of the perpendicular on a line; of equally near ones the first by name)
-    let near = null;
-    for (const q of P) { if (q === site) continue; const d = dist(q.p, base.p); if (d < 1e-6) continue; if (!near || d < near.d - 1e-7 || (Math.abs(d - near.d) <= 1e-7 && q.key < near.key)) near = { d, at: q.p, key: q.key }; }
-    for (const l of Ls) { const d = Math.asinh(Math.abs(mdot(base.p, l.n))); if (d < 1e-6) continue; const k2 = 'c' + l.c; if (!near || d < near.d - 1e-7 || (Math.abs(d - near.d) <= 1e-7 && k2 < near.key)) near = { d, at: footOn(base.p, l.n), key: k2 }; }
-    const q0 = near ? apply(C, near.at) : [1, 0, 1], phi0 = Math.atan2(q0[1], q0[0]), n = st.orders[f] * Math.max(1, Math.round(SAMPLES / st.orders[f]));
-    const rs = eased(Array.from({ length: n }, (_, k) => pushed(key, reach(ray(phi0 + (2 * Math.PI * k) / n), site, null)))), Ti = inv(base.T);
-    out[key] = { open: false, pts: rs.map((r, k) => apply(Ti, ray(phi0 + (2 * Math.PI * k) / n)(r))) };
+    const h = geo.home[f], key = 'f' + f, Phi = mul(cornerFrame(geo, f), rot(starts[key] || 0));
+    const G = around(model, key, { kind: 'pt', p: ORIGIN }, { y: h.y, par: 0, M: inv(Phi) }, false);
+    const p = st.orders[f], n = p * Math.max(1, Math.round(RING / p)), dirs = [], feet = [], NB = 24, w = (2 * Math.PI) / NB;
+    for (let k = 0; k < n; k++) { const a = (2 * Math.PI * k) / n; dirs.push([Math.cos(a), Math.sin(a), 0]); feet.push(ORIGIN); }
+    // A tile seen from the cone point between two directions, the nearest of it lb away: a point of it at the
+    // distance D in the direction phi holds the ray phi_k back to r with tanh r = tanh(D / 2) / cos(phi - phi_k).
+    const wantedFor = (T) => (t, corners) => {
+      const th = Math.tanh(t.lb / 2);
+      let lo = Infinity, hi = -Infinity, base = null;
+      for (const v of corners) { const a = Math.atan2(v[1], v[0]); if (base === null) base = a; let d = a - base; d -= 2 * Math.PI * Math.round(d / (2 * Math.PI)); if (d < lo) lo = d; if (d > hi) hi = d; }
+      const mid = base + (lo + hi) / 2, half = (hi - lo) / 2;
+      for (let b = 0; b < NB; b++) {
+        if (T[b] < th) continue;
+        let d = mid - (b + 0.5) * w; d -= 2 * Math.PI * Math.round(d / (2 * Math.PI));
+        const gap = Math.max(0, Math.abs(d) - half - w / 2);
+        if (gap < Math.PI / 2 && T[b] * Math.cos(gap) >= th) return true;
+      }
+      return false;
+    };
+    const rs = soften(feel(G, n, feet, dirs, NB, (k) => Math.min(NB - 1, Math.floor((k * NB) / n)), wantedFor), ((ROUND * n) / (2 * Math.PI)) ** 2), reach = Math.max(...rs);
+    // (h: about how far apart its points stand, for whoever draws it small)
+    out[key] = { open: false, reach, h: ((2 * Math.PI) / n) * Math.sinh(0.7 * reach), pts: rs.map((r, k) => apply(Phi, [Math.sinh(r) * dirs[k][0], Math.sinh(r) * dirs[k][1], Math.cosh(r)])) };
   }
-  // ---- the ends of handles, mirrors and necks: one turn of a rim beside the line, on the feature's side of it
-  const along = (key, c, F, u0) => {
-    const len = st.cuts[c].len, N = Math.max(24, Math.min(72, Math.round(len * 16))), p0 = [F[2], F[5], F[8]];
-    let self = null;
-    for (const l of Ls) if (String(l.c) === String(c) && Math.abs(mdot(p0, l.n)) < 1e-6 * p0[2]) { self = l; break; }
-    // (at u along the line, r off it to the left: the pair of pants of that end lies there)
-    const at = (u) => { const G = mul(F, tx(u)); return (r) => apply(G, [0, Math.sinh(r), Math.cosh(r)]); };
-    const rs = eased(Array.from({ length: N }, (_, k) => pushed(key, reach(at(u0 + (len * k) / N), null, self))));
-    const pts = [];
-    for (let k = 0; k <= N; k++) { const u = u0 + (len * k) / N, r = rs[k % N]; pts.push([Math.sinh(u) * Math.cosh(r), Math.sinh(r), Math.cosh(u) * Math.cosh(r)]); }
-    out[key] = { open: true, pts };
+  // ---- the ends of handles, mirrors and necks: beside the line, on the feature's side of it
+  const UP = [0, 1, 0];
+  const along = (key, c, sd) => {
+    const K = geo.hex[sd.y].end[sd.i].K, len = st.cuts[c].len, N = BAND, h = len / N;
+    // (the points stand at u0 + k h along the line; a row draws those from half a turn before its own point to half a turn after)
+    const u0 = starts[key] || 0, first = u0 + h * Math.ceil((-len / 2 - u0) / h - 1e-9), feet = [], ups = [];
+    for (let k = 0; k < N; k++) { const u = first + h * k; feet.push([Math.sinh(u), 0, Math.cosh(u)]); ups.push(UP); }
+    const G = around(model, key, segStart(tx(-len / 2), len + h), { y: sd.y, par: 0, M: inv(K) }, true, String(c));
+    // A point u along the line and y = sinh(its height) off it holds the ray at u_k back to r with
+    // tanh r = (cosh(u - u_k) cosh h - 1) / sinh h: so only if cosh(u - u_k) <= (1 + T y) / sqrt(1 + y^2), T = tanh r.
+    const NB = Math.max(1, Math.ceil(len / 0.25)), wb = len / NB;
+    const wantedFor = (T) => (t, corners) => {
+      let u1 = Infinity, u2 = -Infinity, ymin = Infinity;
+      for (let j = 0; j < corners.length; j++) {
+        const p = corners[j], q = corners[(j + 1) % corners.length], u = Math.atanh(Math.max(-1 + 1e-15, Math.min(1 - 1e-15, p[0] / p[2])));
+        if (u < u1) u1 = u;
+        if (u > u2) u2 = u;
+        // (the lowest point of the side from p to q: an end of it, or where it turns)
+        const C = p[2] * q[2] - p[0] * q[0] - p[1] * q[1], S = Math.sqrt(Math.max(0, C * C - 1));
+        let low = Math.min(p[1], q[1]);
+        if (S > 1e-12) { const be = (q[1] - p[1] * C) / S; if (be < 0 && -be * C < p[1] * S) low = Math.sqrt(Math.max(0, p[1] * p[1] - be * be)); }
+        if (low < ymin) ymin = low;
+      }
+      ymin = Math.max(0, ymin);
+      for (let b = 0; b < NB; b++) {
+        const Tb = T[b];
+        if (!(Tb > 0)) continue;
+        const most = ymin <= Tb ? Math.sqrt(1 + Tb * Tb) : (1 + Tb * ymin) / Math.sqrt(1 + ymin * ymin);
+        if (most < 1) continue;
+        const gap = Math.max(0, u1 - (first + (b + 1) * wb), first + b * wb - u2);
+        if (Math.cosh(gap) <= most) return true;
+      }
+      return false;
+    };
+    const rs = soften(feel(G, N, feet, ups, NB, (k) => Math.min(NB - 1, Math.floor((k * NB) / N)), wantedFor), (SOFT / h) ** 2), pts = [];
+    for (let k = 0; k <= N; k++) { const u = first + h * k, r = rs[k % N]; pts.push([Math.sinh(u) * Math.cosh(r), Math.sinh(r), Math.cosh(u) * Math.cosh(r)]); }
+    out[key] = { open: true, reach: Math.max(...rs), h, pts };
   };
-  const nearestOf = (list, test) => { let b = null; for (const r of list) if (test(r) && (!b || r.p[2] < b.p[2])) b = r; return b; };
+  const collar = (y) => st.pants[y].some((e) => e.k !== undefined || e.twin);
   for (const id of Object.keys(st.cuts)) {
-    const k = kindOf(id);
-    if (k === 'o') for (const s2 of [0, 1]) { const key = 'c' + id + (s2 ? '+' : '-'), b = nearestOf(sc.rows, (r) => String(r.c) === String(id) && r.s === s2); if (b) along(key, id, b.F, starts[key] || 0); }
-    else if (k === 'm') { const key = 'c' + id, b = nearestOf(sc.edges, (r) => String(r.c) === String(id) && det(r.F) > 0) || nearestOf(sc.edges, (r) => String(r.c) === String(id)); if (b) along(key, id, b.F, starts[key] || 0); }
+    const cut = st.cuts[id], sides = geo.sides[id] || [];
+    if (cut.o !== undefined) { for (const s of [0, 1]) if (sides[s]) along('c' + id + (s ? '+' : '-'), id, sides[s]); }
+    else if (cut.mir !== undefined || cut.crown !== undefined) { const sd = sides.find((x) => x && !collar(x.y)); if (sd) along('c' + id, id, sd); }
   }
   return out;
 }

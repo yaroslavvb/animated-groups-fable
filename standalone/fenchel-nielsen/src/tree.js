@@ -47,6 +47,13 @@ import { hexagon, glue, exists } from './pants.js';
 export const TW_HALF = 0.5;
 const FLIP_X = [-1, 0, 0, 0, 1, 0, 0, 0, 1], FLIP_Y = [1, 0, 0, 0, -1, 0, 0, 0, 1];
 export const LEN_MIN = 0.6, LEN_MAX = 7;
+/**
+ * What a length may be at all. A cut is made as long as it comes out (up to 12, and as short as two near cone points
+ * give), so its slider reaches beyond 0.6 .. 7 to where it stands; and the engine must take every value of that
+ * slider. (It held every length to 0.6 .. 7 until Mon 30 Nov 2026: a cut made 7.38 long snapped to 7 at the first
+ * touch of its Length slider.)
+ */
+export const LEN_FLOOR = 0.05, LEN_CEIL = 13;
 export const wrapTw = (t) => { let r = t - Math.round(t); if (r <= -0.5 + 1e-12) r += 1; return Math.abs(r) < 1e-13 ? 0 : r; };
 
 /** The name of an end, the same wherever it is met: f3, c7, or c7- / c7+ for the two ends of a handle. */
@@ -218,14 +225,22 @@ export function geometry(st) {
   const hex = st.pants.map((p) => hexagon(p.map((e) => endSpec(st, e))));
   const nb = st.pants.map(() => [[], []]);
   const glueOf = {};
+  // Every neighbour is given twice: as M, between the two tiles' STANDARD frames, and as Mc, between frames at their
+  // CENTRES (Ci[y] carries pants y's standard position to one with its hexagon's centre at the origin; C[y] back).
+  // A hexagon's standard frame sits on one of its seams, and with cuts 7 long that is 6 away from its far end: a walk
+  // that carries tiles by their standard frames takes steps 7 long between frames 12 from the picture, and what
+  // rounding adds grows with every step (seen Mon 30 Nov 2026 on his second state with a Length moved to 1: after a
+  // dozen steps the tiles were nowhere, and the walk did not end). Centres are never farther apart than two tiles
+  // are across, and never farther out than the tile itself.
+  const Ci = hex.map((H) => toOrigin(H.centre)), C = Ci.map(inv);
   for (let y = 0; y < st.pants.length; y++) {
     const H = hex[y];
-    for (let k = 0; k < 3; k++) { nb[y][0].push({ M: H.refl[k], y, par: 1, via: { seam: k } }); nb[y][1].push({ M: H.refl[k], y, par: 0, via: { seam: k } }); }
+    for (let k = 0; k < 3; k++) { const Mc = reflect(apply(Ci[y], H.w[k])); nb[y][0].push({ M: H.refl[k], Mc, y, par: 1, via: { seam: k } }); nb[y][1].push({ M: H.refl[k], Mc, y, par: 0, via: { seam: k } }); }
     for (let i = 0; i < 3; i++) {
       const e = st.pants[y][i];
       if (e.c === undefined || e.twin) continue;
       // a mirror: across it lies this very hexagon, reflected in the cuff
-      if (st.cuts[e.c].mir !== undefined) { const Rf = reflect(H.end[i].n); nb[y][0].push({ M: Rf, y, par: 0, via: { mirror: e.c } }); nb[y][1].push({ M: Rf, y, par: 1, via: { mirror: e.c } }); continue; }
+      if (st.cuts[e.c].mir !== undefined) { const Rf = reflect(H.end[i].n), Rc = reflect(apply(Ci[y], H.end[i].n)); nb[y][0].push({ M: Rf, Mc: Rc, y, par: 0, via: { mirror: e.c } }); nb[y][1].push({ M: Rf, Mc: Rc, y, par: 1, via: { mirror: e.c } }); continue; }
       const cut = st.cuts[e.c], L = cut.len, o = sides[e.c][0].y === y && sides[e.c][0].i === i ? sides[e.c][1] : sides[e.c][0];
       // Everything is written in the cuff's own coordinate (K_i: 0 at this hexagon's in-foot, running along its side):
       // this hexagon's side is [0, L/2], its mirror image's [-L/2, 0]; the hexagons across the cuff have their in-feet at
@@ -233,12 +248,14 @@ export function geometry(st) {
       // motions that must cancel, so the tables stay exact to rounding however long the cut is.
       const HB = hex[o.y], s = L / 2 + cut.tw * L, Ki = H.end[i].K, Kji = inv(HB.end[o.i].K), eps = 1e-9 * L;
       glueOf[y + ':' + i] = mulAll(Ki, tx(s), ROT_PI, Kji);
+      // (between the centres: the cuff's own frame as each centre sees it, and the slide along the cuff between them)
+      const Ac = mul(Ci[y], Ki), Bc = mul(Kji, C[o.y]);
       for (let m = -2; m <= 2; m++) {
         const u = s + m * L;
         const cands = [{ D: ROT_PI, par: 0, lo: u - L / 2, hi: u }, { D: FLIP_Y, par: 1, lo: u, hi: u + L / 2 }];
         for (const cd of cands) {
-          if (Math.min(cd.hi, L / 2) - Math.max(cd.lo, 0) > eps) nb[y][0].push({ M: mulAll(Ki, tx(u), cd.D, Kji), y: o.y, par: cd.par, via: { cut: e.c } });
-          if (Math.min(cd.hi, 0) - Math.max(cd.lo, -L / 2) > eps) nb[y][1].push({ M: mulAll(Ki, tx(-u), FLIP_X, cd.D, Kji), y: o.y, par: cd.par, via: { cut: e.c } });
+          if (Math.min(cd.hi, L / 2) - Math.max(cd.lo, 0) > eps) nb[y][0].push({ M: mulAll(Ki, tx(u), cd.D, Kji), Mc: mul(mul(Ac, mul(tx(u), cd.D)), Bc), y: o.y, par: cd.par, via: { cut: e.c } });
+          if (Math.min(cd.hi, 0) - Math.max(cd.lo, -L / 2) > eps) nb[y][1].push({ M: mulAll(Ki, tx(-u), FLIP_X, cd.D, Kji), Mc: mul(mul(Ac, mulAll(tx(-u), FLIP_X, cd.D)), Bc), y: o.y, par: cd.par, via: { cut: e.c } });
         }
       }
     }
@@ -248,7 +265,8 @@ export function geometry(st) {
   for (let y = 0; y < st.pants.length; y++) {
     if (!st.pants[y][1].twin) continue;
     const c = st.pants[y][1].c;
-    for (const par of [0, 1]) for (const r of nb[y][par].slice()) if (r.via.cut !== undefined && String(r.via.cut) === String(c)) nb[y][par].push({ M: mul(FLIP_X, r.M), y: r.y, par: r.par, via: { mirror: c } });
+    const flipC = reflect(apply(Ci[y], [1, 0, 0]));                        // (the mirror in the line x = 0, as the centre sees it)
+    for (const par of [0, 1]) for (const r of nb[y][par].slice()) if (r.via.cut !== undefined && String(r.via.cut) === String(c)) nb[y][par].push({ M: mul(FLIP_X, r.M), Mc: mul(flipC, r.Mc), y: r.y, par: r.par, via: { mirror: c } });
   }
   // where each pair of pants stands
   const M = new Array(st.pants.length).fill(null);
@@ -265,7 +283,9 @@ export function geometry(st) {
       todo.push(o.y);
     }
   }
-  return { st, hex, nb, M, sides, home, corner, glueOf };
+  // (each hexagon as its centre sees it: what a walk by centres measures and reads; `end` keeps the hexagon's own ends, moved)
+  const hc = hex.map((H, y) => ({ verts: H.verts.map((v) => apply(Ci[y], v)), sides: H.sides.map((sd) => ({ n: apply(Ci[y], sd.n) })), flat: H.flat, radius: H.radius, end: H.end.map((e) => (e.kind === 'cone' ? { kind: 'cone', P: apply(Ci[y], e.P) } : { kind: 'cuff', n: apply(Ci[y], e.n) })) }));
+  return { st, hex, nb, M, sides, home, corner, glueOf, C, Ci, hc };
 }
 
 /** The cone point f where the standing pants put it (one of its copies). */
@@ -276,12 +296,20 @@ export const conePoint = (geo, f) => { const h = geo.home[f]; return apply(geo.M
 
 export class TileSet {
   constructor() { this.map = new Map(); this.n = 0; }
+  /** How loosely a place of height z (cosh of its distance from the origin) may be matched: what rounding leaves of it, with room. */
+  static slack(z) { return Math.max(1e-6, 4e-13 * z * z); }
   static key(ix, iy, tag) { return ((ix + 2097152) * 4194304 + (iy + 2097152)) * 64 + tag; }
-  /** true if the tile was new (and is now remembered). */
-  add(y, par, c) {
-    const k = 1 / (1 + c[2]), x = c[0] * k, w = c[1] * k, Q = 262144, ix = Math.floor(x * Q), iy = Math.floor(w * Q), tag = y * 2 + par;
-    const tol = 1e-10 + 1e-6 * (1 - x * x - w * w);
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+  /**
+   * true if the tile was new (and is now remembered). Two places are the same if they are within about `near` of each
+   * other (a distance; a millionth unless said). A walk that reaches far gives its far tiles more: a place 10 away is
+   * known to seven digits at best (TileSet.slack), and a tile not recognised is walked again, with all behind it.
+   */
+  add(y, par, c, near = 1e-6) {
+    const k = 1 / (1 + c[2]), x = c[0] * k, w = c[1] * k, Q = 262144, fx = x * Q, fy = w * Q, ix = Math.floor(fx), iy = Math.floor(fy), tag = y * 2 + par;
+    const tol = 1e-10 + Math.min(near, 0.02) * (1 - x * x - w * w), tq = tol * Q;
+    // (a match lies within tol, a quarter of a cell at most: so in this cell, or in the next one on a side the point is that near to)
+    const x0 = fx - ix < tq ? -1 : 0, x1 = fx - ix >= 1 - tq ? 1 : 0, y0 = fy - iy < tq ? -1 : 0, y1 = fy - iy >= 1 - tq ? 1 : 0;
+    for (let dx = x0; dx <= x1; dx++) for (let dy = y0; dy <= y1; dy++) {
       const cell = this.map.get(TileSet.key(ix + dx, iy + dy, tag));
       if (!cell) continue;
       for (let q = 0; q < cell.length; q += 2) if (Math.abs(cell[q] - x) < tol && Math.abs(cell[q + 1] - w) < tol) return false;
@@ -312,6 +340,50 @@ export function tilesWithin(geo, zmax, { from = null, cross = null, max = 60000 
       const c = [Mn[0] * c0[0] + Mn[1] * c0[1] + Mn[2] * c0[2], Mn[3] * c0[0] + Mn[4] * c0[1] + Mn[5] * c0[2], cz];
       if (!seen.add(r.y, r.par, c)) continue;
       out.push({ y: r.y, par: r.par, M: Mn });
+    }
+  }
+  return out;
+}
+
+/**
+ * cosh of how far the tile of hexagon H carried by M is from the picture's centre (1 if the centre lies in it).
+ * Exact, and cheap: a corner's distance is its height, and the foot of the perpendicular on a side lies on the side
+ * if neither end of the side is farther from it than the side is long.
+ */
+export function coshGap(H, M) {
+  const m = H.verts.length;
+  if (!H.sideCosh) { H.sideCosh = H.verts.map((v, k) => -mdot(v, H.verts[(k + 1) % m])); H.zs = new Float64Array(m); }
+  const zs = H.zs;
+  let inside = !H.flat, best = Infinity;
+  for (let k = 0; k < m; k++) { const v = H.verts[k], z = M[6] * v[0] + M[7] * v[1] + M[8] * v[2]; zs[k] = z; if (z < best) best = z; }
+  for (let k = 0; k < m; k++) {
+    // (s: sinh of how far the centre is beyond the side's line; then the foot of the perpendicular is sqrt(1 + s^2) high)
+    const n = H.sides[k].n, s = -(M[6] * n[0] + M[7] * n[1] + M[8] * n[2]);
+    if (s > 1e-12) inside = false;
+    const w = Math.sqrt(1 + s * s), lim = H.sideCosh[k] * w * (1 + 1e-12);
+    if (zs[k] <= lim && zs[(k + 1) % m] <= lim && w < best) best = w;
+  }
+  return inside ? 1 : best;
+}
+/**
+ * The tiles that MEET the disc of radius R round the picture's centre (walking from the tile `from`, default: the one
+ * under the centre). Unlike tilesWithin, which goes by where a tile's centre lies, this misses none however long the
+ * tiles are: on a surface with cuts 7 long a hexagon is 3.7 long, its centre can be 2 beyond the disc while its end
+ * is well inside, and a fifth of the tiles in sight were left out (seen Mon 30 Nov 2026: pieces of the chainmail
+ * came and went as a slider moved). Every feature within R of the centre is an end of one of these tiles.
+ */
+export function tilesNear(geo, R, { from = null, max = 60000 } = {}) {
+  const start = from || tileHere(geo) || { y: geo.st.root, par: 0, M: geo.M[geo.st.root] }, zmax = Math.cosh(R), seen = new TileSet();
+  // (the walk carries every tile by the frame at its centre, geo.nb's Mc: see geometry)
+  const first = { y: start.y, par: start.par, M: start.M, Mc: mul(start.M, geo.C[start.y]) }, out = [first];
+  seen.add(first.y, first.par, [first.Mc[2], first.Mc[5], first.Mc[8]]);
+  for (let q = 0; q < out.length && out.length < max; q++) {
+    const t = out[q], list = geo.nb[t.y][t.par];
+    for (let k = 0; k < list.length; k++) {
+      const r = list[k], Mc = mul(t.Mc, r.Mc);
+      if (!(coshGap(geo.hc[r.y], Mc) <= zmax)) continue;
+      if (!seen.add(r.y, r.par, [Mc[2], Mc[5], Mc[8]], TileSet.slack(Mc[8]))) continue;
+      out.push({ y: r.y, par: r.par, M: mul(Mc, geo.Ci[r.y]), Mc });
     }
   }
   return out;
@@ -374,7 +446,7 @@ export function setTwist(st, c, tw) { if (!isMirror(st, c)) st.cuts[c].tw = Math
 
 /** Set a cut's length. If the standing pair of pants has that cut, the cut's line stays where it is. */
 export function setLength(st, c, len) {
-  len = Math.max(LEN_MIN, Math.min(LEN_MAX, len));
+  len = Math.max(LEN_FLOOR, Math.min(LEN_CEIL, len));
   const i = st.pants[st.root].findIndex((e) => e.c === Number(c) || e.c === c);
   if (i < 0) { st.cuts[c].len = len; return st; }
   const before = hexagon(st.pants[st.root].map((e) => endSpec(st, e))).end[i].K;

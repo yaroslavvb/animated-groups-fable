@@ -108,7 +108,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         let kmax = 0;
         for (let j = 0; j < m; j++) { const q = poly[j], x = T[0] * q[0] + T[1] * q[1] + T[2] * q[2], y = T[3] * q[0] + T[4] * q[1] + T[5] * q[2], z = T[6] * q[0] + T[7] * q[1] + T[8] * q[2], k = Rpx / (1 + z); X2[j] = cx + k * x; Y2[j] = cy - k * y; K2[j] = k; if (k > kmax) kmax = k; }
         if (kmax * 0.9 < 1.1) continue;                                     // too small to see
-        const step = kmax < 7 ? 4 : kmax < 18 ? 2 : 1, last = open ? m - 1 : m;
+        // (drawn small, a rim is drawn with fewer of its points: stretches of two pixels or so)
+        const step = poly.h ? Math.max(1, Math.min(12, Math.floor(2.4 / (kmax * poly.h)))) : kmax < 7 ? 4 : kmax < 18 ? 2 : 1, last = open ? m - 1 : m;
         for (let j = 0; j < last;) {
           const j2 = Math.min(j + step, last), a = j, b2 = j2 % m, kk = (K2[a] + K2[b2]) / 2;
           if (kk * 0.9 >= 1.1) { const d = into(Math.max(0.5, Math.min(11, RIB * 2 * kk))); d.moveTo(X2[a], Y2[a]); d.lineTo(X2[b2], Y2[b2]); }

@@ -204,3 +204,39 @@ Reproduced on the live page with six long two-finger swipes. Two faults, both ol
 run beside a line (one turn of a rim is 3 or more long). Every stretch of a collar is now stroked at the width the
 disc's scale gives there.
 
+
+## Mon 30 Nov 2026, in the session, with four pictures of `oo33` in the chainmail and its address
+
+*"This decomposition: something seems broken. … moving the 2 controls doesn't seem to do anything. Meanwhile, small
+changes in handle 3: the orange things just pop out of nowhere. Improve the rendering so that we don't have this
+visual artifact. More generally, when moving handles, I need to make sure there are no abrupt changes. Maybe this
+requires restricting the range of twist or something."*
+
+And, while that was being worked on, a second state of `oo33` (three cuts 7.1 to 7.4 long): *"Here's another example
+which looks weird … the disk golden ribbons in the center appear and disappear randomly"*; and *"also make the
+chainmail setting the default visualizer"*.
+
+Measured first (the first state, Twist of cut 3 from 0.24 to 0.29): the collar of `o2-` stood 4.51 off its waist at
+every step, the others 1.7 to 2.5. Its nearest copy stood 3.6 from the middle of the picture; the neighbours of every
+collar were taken from one list made round the middle, and on that copy's far side there were none.
+
+**Built:**
+- A collar is measured from its own feature outward (`rims`, `around` in `src/pattern.js`): no collar on either state
+  stands more than 2.1 off its feature, and the picture changes by an even small amount at every slider step (checked
+  in the browser on both addresses, a thousandth of a turn at a time).
+- Three smaller jumps found on the way and removed: the factor a collar took from its nearest neighbour; the points
+  of a band dealt out anew every sixteenth of a unit of its waist's Length; and tiles left out of the list of what is
+  drawn because their centre lay outside it (a fifth of those in sight on the second state).
+- No Twist range is restricted: nothing jumps in it. A Length slider now takes every value it shows (a cut made 7.38
+  long snapped to 7.00 at the first touch).
+- "Moving the 2 controls": card 2 is the waist of a handle that stood at the rim of the picture. A slider that moves
+  nothing in sight now slides the picture to its cut while it moves.
+- The chainmail is the print a page opens with; the address says `print=commas` for the other.
+
+- Found by sweeping every slider of his second state from end to end: with the Length of its card 5 near 1 (three
+  cuts 7 long round a short one) the walk of a feature's neighbours did not end, which in the page would have been a
+  freeze. Tiles are now carried by a frame at their own centre (`geometry`: `Mc`, `hc`); README, How it works.
+
+`test/chain-steady.test.js` (11 tests), checks on both of his addresses in `tools/check.mjs` (among them every slider
+of the second dragged from end to end), and `node tools/steady.mjs '<address>'` for any state: no collar jumps
+anywhere along any slider of either state, nor on nine other surfaces tried.

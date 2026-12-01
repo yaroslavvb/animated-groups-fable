@@ -93,6 +93,10 @@ tenth (about 21:25): *"for the twist controls, allow two fingered drag on trackp
 | Chainmail widths are non-uniform. It switches between tube and thin line (30 Nov, on `23**`) | a collar was stroked with one width per copy, taken from the disc's scale at the copy's own point. For a ring round a cone point that is near enough; a rim beside a mirror or a waist runs a long way from its turn's starting point, so it changed from thick to thin where one turn met the next. Now every collar is a ribbon of one width on the surface: in the disc each stretch between two of its points is stroked at the width the scale there gives (`disc.js`), so it tapers smoothly towards the rim |
 | use different colors for the dashed line connecting the two points I selected and the cut that separates them … the same color for the dashed line of the cut and the button which says "Cut" | the arc between the two chosen stays dashed in ink; the cut round them is dashed in the Cut button's colour (`--accent`), on a light bed so that it reads on the print; on the figure the loop that Cut will pinch has that colour too |
 | make the twist of the handle more prominent in the three-dimensional visualization | each half of a handle's tube carries a band in the colour of its end (`stripe` in `gl3.js`): the two meet across the waist at Twist 0 and stand apart round the tube by the Twist; the beads on the rims are larger and in the same colours |
+| small changes in handle 3: the orange things just pop out of nowhere … when moving handles, I need to make sure there are no abrupt changes (30 Nov, `oo33`, chainmail) · the disk golden ribbons in the center appear and disappear randomly (the same day, a second state) | the collar of a handle's end stood 4.5 off its waist, across the whole disc, and changed with every small move. A collar's neighbours were taken from one list made round the middle of the picture; a feature whose nearest copy stood 3.6 from the middle found none on its far side. Now every collar is measured from its own feature outward (`rims` / `around` in `pattern.js`): the tiles are walked nearest first from the feature, so nothing near it is missed wherever the picture stands, and how far the collar stands off along each ray is a formula, not a search. On both of his states no collar stands more than 2.1 off. Three smaller sources of jumps went with it: a collar took its factor (pushed out, or held back from a copy of itself) from whichever neighbour was nearest and jumped where two changed places, now `min(0.84 r_own, 1.08 r_other)`; a band's points were dealt out anew at every sixteenth of a unit of its waist's Length (64 a turn now, whatever the length); and the list of what is drawn went by where a tile's centre lies, which on his second state left out a fifth of the tiles in sight (`tilesNear` in `tree.js` takes every tile that meets the disc). `test/chain-steady.test.js` tries every point of every rim against an independent search and looks for jumps along the sliders; `tools/steady.mjs '<address>'` does that for any state he sends |
+| moving the 2 controls doesn't seem to do anything (30 Nov, the same state: card 2 is a handle's waist that stood at the rim of the picture) | a slider that moves nothing in plain sight now brings its cut to the middle while it moves: the picture slides there, the shortest way and without turning, as the target on the card does (`hint` → `showCut(id, true)` in `page.js`), and the status line says that it slid. Until then the page only said where the change was and flashed the target; he read that as a fault twice. Pointing at a card or focusing a slider still moves nothing |
+| Maybe this requires restricting the range of twist or something | no range is restricted: with the collars measured as above nothing jumps anywhere in a Twist's half turn either way. One range was wrong the other way round: a cut is made as long as it comes out (up to 12), its Length slider reaches that far, and the engine held every length to 0.6 … 7, so a cut 7.38 long snapped to 7.00 at the first touch of its slider. The engine now takes every value the slider shows (`LEN_FLOOR`, `LEN_CEIL` in `tree.js`), and the number beside the slider is the length the surface has |
+| also make the chainmail setting the default visualizer (30 Nov) | a page opens in the chainmail (`print.chain = true`); the address names a print only when it is the other one (`&print=commas`), and still reads `print=chain`. An address written before this, with no print in it, was a page in the commas and opens in the chainmail now |
 | for the twist controls, allow two fingered drag on trackpad to adjust them | two fingers dragged sideways with the pointer anywhere on a Twist's row move that Twist: the knob goes with the fingers, the slider's width for its whole range. Up and down there still scrolls the page (which of the two a gesture is, is settled by its first three pixels). The address is written when the fingers rest. Length rows are not moved this way: he named the Twist |
 | creates extra controls | a card per cut: Length, Twist, Join |
 | support handles (o) | a handle is open from the start along its waist, the curve round its tube: the waist has its own card (Length, Twist, no Join) and its two sides, o⁻ and o⁺, are features with a chip, a colour and a comma in the pattern. On the surface the handle is a tube from port to port, open at its waist, whichever pieces its two ends come to stand on. `o33`, `oo`, `o2222` are chips; any signature of o's and digits with at most eight features can be typed (`o` alone is flat and refused) |
@@ -100,8 +104,8 @@ tenth (about 21:25): *"for the twist controls, allow two fingered drag on trackp
 | mirror with corner points is a crown | digits after a ∗ are that mirror's corners (`33*23`, `333*4`, `o*22`). A crown hangs on the surface by a neck, a cut that is there from the start with a card of its own (Length, Twist, no Join), and the crown is ONE feature with a chip: cuts go round its neck. Behind the neck the pattern is reflected in the crown's lines (drawn thin from corner to corner) and every corner of order n has a print of 2n commas, each the mirror image of its neighbours. On the surface the crown is a cup with a point for every corner, turned by the neck's Twist. Its corners are not cut apart here: the arcs between them are numbers held still |
 | modify controls without getting everything off | the cuts not made yet are hidden coordinates, held still; every slider moves one number |
 | rotate the corners less | a Cut pinches the ball where the ends stand. Two that stand side by side: no cone point turns (it was 77 to 223 degrees). Two opposite, or with another between them: they lean about 20 degrees, the rest lean away, and the piece comes off; nothing is spread out again, and no piece is turned to show the twist (it was 208 to 289 degrees for two opposite corners of 3333; now 22 for the lean, and up to 40 more if the piece has to swing aside to stay in sight) |
-| a much simpler rendering (ie, commas) that is fast | the print the page opens with: round every copy of a cone point of order p a pinwheel of p commas in its colour, rigid, tied to the cone point (no cells to work out: 2 to 3 ms a frame) |
-| voronoi chainmail … without obvious cuts | tick `chainmail`: collars round every copy of every cone point, one colour and one tier per cone point. In either print cuts are not drawn (tick `cuts` for thin lines); pointing at a card marks the cone points on its carved side large |
+| a much simpler rendering (ie, commas) that is fast | untick `chainmail`: round every copy of a cone point of order p a pinwheel of p commas in its colour, rigid, tied to the cone point (no cells to work out: 2 to 3 ms a frame). It was the print the page opened with until his ask of 30 Nov |
+| voronoi chainmail … without obvious cuts | the print the page opens with: a collar round every copy of every feature, one colour and one tier per feature. In either print cuts are not drawn (tick `cuts` for thin lines); pointing at a card marks the cone points on its carved side large |
 
 **Which surfaces.** Cone points of orders 2 to 9, handles, mirrors and crowns (a mirror with up to six corners),
 hyperbolic, with three to eight features (a cone point is one, a mirror or a crown one, a handle two), and 2222
@@ -174,16 +178,53 @@ features (the polygon `*2345`, `3*33`), are refused with a reason.
   `panePush` when the page moves the picture: the target, the page's own drag). A new shape is handed over in the
   pane's own frame (`moved(tile, V^-1)`) with `keepView`, so the pane's view stays as it is.
 - `flat.js` 2222: the pillowcase, area 2, one cut.
-- `pattern.js` the collars (Voronoi cell rims, pushed out by 1.08, held back to 0.84 from copies of the same cone
-  point; sampled in directions counted from the nearest other cone point, so that a re-cut leaves them pixel for
-  pixel) and the scene for the pane.
+- `pattern.js` the chainmail and the scene.
+  - `rims(model, starts)`: one collar per feature, each worked out in the feature's OWN coordinates (a cone point at
+    the origin; a waist, a mirror or a neck along the x axis, its own side above). `around` walks the tiles outward
+    from the feature, nearest first (`gapTo` of `carve.js`: the exact distance from a point or a stretch of line to a
+    hexagon), and lists the other features it meets: points, and lines with the name of the side that faces the
+    feature (a waist's line is one end of its handle from one side and the other end from the other).
+  - Along the ray from the point a in the direction v, a point p becomes as near as the feature at r with
+    `tanh r = (cosh d(a, p) - 1) / <v, p>`, a line n (towards the feature) at `tanh r = <a, n> / (1 - <v, n>)`. The
+    collar stands at `min(0.84 r_own, 1.08 r_other)`: pushed out where the neighbour is another feature, held back
+    where it is another copy of the same, the two kept apart so that nothing jumps where they change places. Reaches
+    are capped at `RMAX` = 4.
+  - What the walk may skip: a neighbour can hold a ray's collar back to R only from within the disc of radius R that
+    touches the feature at the ray's foot. Over all rays those discs make a region that is star-shaped from the
+    feature, so tiles outside it are dropped together with all that lies behind them. That is the difference between
+    17 ms and 94 ms on `oooo` (a walk to a fixed distance takes e^distance tiles). `test/chain-steady.test.js` holds
+    the result equal to the walk that drops nothing, and every point of every rim equal to a search by trial along
+    its ray against the features the scene lists.
+  - The points: a ring has 72 (a multiple of the cone point's order), counted from the direction the cone point's
+    comma is turned to; a band has 64 a turn whatever its length, counted from where its feature's comma stands
+    along the line, and each row of the scene draws the turn from half a turn before its own point to half a turn
+    after. Those starting places are `print.theta`, which `retie` reads again at a Cut (for mirrors and necks too,
+    which have no comma): so a Cut leaves every collar point for point where it was. Corners are rounded by a blur
+    of a fixed width (`ROUND`, `SOFT`), in as many passes as that takes at the spacing of the points.
+  - `collars` (the older, clipped collars) now serves 2222 only.
+  - `scene(model, R)`: what is drawn within R of the middle, from `tilesNear` (`tree.js`): every tile that MEETS the
+    disc of radius R (`coshGap`: the distance from the middle to a hexagon without a single transcendental). It used
+    to take the tiles whose CENTRE lay within R + 0.6: with cuts 7 long a hexagon is 3.7 long, and a fifth of the
+    tiles in sight were left out. With the chainmail the page asks for a radius larger by how far a collar stands
+    off, less one (`sceneRadius` in `page.js`): a collar whose feature is out of sight still reaches in.
+  - Both walks carry a tile by the frame at its CENTRE, not by its standard frame (`geometry` gives every neighbour
+    twice: `M` between standard frames, `Mc` between centres, and `hc`, each hexagon as its centre sees it). A
+    hexagon's standard frame sits on one of its seams; with cuts 7 long that is 6 away from the hexagon's far end, a
+    step between two such frames is 7 long, and what rounding adds to a 3 x 3 motion grows with every step. On his
+    second state with the Length of card 5 moved to 1 (three cuts 7 long round a short one) tiles a dozen steps on
+    were nowhere: not recognised when met again, walked again with all behind them, and the walk of a feature's
+    neighbours did not end. Three more guards in `around`: a tile is never taken for nearer than its centre allows
+    (a distance worked out from numbers that have lost their digits can come out as 0); a place far out is matched
+    as loosely as rounding has left it (`TileSet.slack`); and a feature's own line, met again far along it, is told
+    by the collar (no other copy of that line passes so near), not by seven digits. Putting each motion back onto
+    the group as the walk goes (`tidy`) made it worse, as the note on handles below says it would.
 - `commas.js` the plain print (an end of a handle: one comma a turn riding beside the waist, `scene().rows`; its place
   along the waist is re-read after a cut like a pinwheel's angle). A comma's place is one angle per cone point, counted from the cone point's own frame
   on its pair of pants (the hexagon's corner, heading along the side that leaves it): a Length or a Twist moves the
   frame, and the commas with it; a Cut that re-cuts the piece re-reads the angles off the picture (`retie`), so no
   comma moves. Sizes are fixed from the surface's default shape and never change.
-- `model.js` one set of verbs over both geometries; the address (`#k=…&p=…&c=…`, then `&print=chain` and the commas'
-  angles `&a=…`).
+- `model.js` one set of verbs over both geometries; the address (`#k=…&p=…&c=…`, then `&print=commas` when the print
+  is not the chainmail, and the commas' angles `&a=…`).
 - `figure.js` where the pieces stand: each a ball with a spike per cone point (tip angle of a paper cone of that order),
   a neck per cut, as wide as the cut is long, and a port per end of a handle (`pose().tubes`: the tube from port to
   port, a curve that leaves each rim squarely; `gl3.js` draws it in two halves that stop short of the waist). **The figure** opens flat, the ends of the one piece on a ring; after
@@ -214,15 +255,16 @@ features (the polygon `*2345`, `3*33`), are refused with a reason.
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 60 tests, about 15 s (4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 8 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 71 tests, about 45 s (11 on the chainmail holding still: test/chain-steady.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 8 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>]   # 140 checks in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>]   # 154 checks in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
 node tools/shots.mjs <dir> --steps steps.json   # pictures of any states
+node tools/steady.mjs '<address>'               # does a collar jump anywhere along any slider of that state? (half a minute)
 ```
 
 Deploy: commit and push `main` (Pages serves `docs/`); Spacesheep: copy `site/index.html` to
@@ -246,8 +288,17 @@ Deploy: commit and push `main` (Pages serves `docs/`); Spacesheep: copy `site/in
   rim that faces the eye.
 - A cone point that cannot be cut any more stands for the cut that carved it off (so a carved pair is chosen with one
   tap, in either pane).
-- The plain print is the default and the chainmail the option; the commas are pinwheels at the cone points (not one
-  large comma per tile as on the Classification page: a comma there would have to be re-laid at every cut).
+- The commas are pinwheels at the cone points (not one large comma per tile as on the Classification page: a comma
+  there would have to be re-laid at every cut). (The chainmail is the default since his ask of 30 Nov.)
+- A slider that moves nothing in sight slides the picture to its cut (30 Nov, after he twice read "nothing moves" as
+  a fault). It is the one case where a slider moves the view; the slide goes to the cut's nearest line, takes 0.42 s,
+  and happens again whenever that cut is out of sight when its slider moves. If he would rather keep the view, the
+  call is one line in `hint` (`page.js`); the target on the card does the same by hand.
+- An address from before 30 Nov with no `print` in it opens in the chainmail (it was a page in the commas).
+- A collar on a surface of cone points alone is now measured like every other (`rims`), no longer clipped
+  (`collars`): the two differ by a few hundredths at a collar's corners.
+- A handle's Twist bends no collar (no ray of any feature crosses a waist): in the chainmail it shows only as the
+  collars of the two ends sliding past each other along the waist.
 - Cuts are not drawn in the pattern unless `cuts` is ticked; a chosen cut lights the commas (or collars) of what it
   carved off.
 - The hidden coordinates: when a cut crosses hidden cuts, the twists of neighbouring visible cuts are re-read and

@@ -15,9 +15,9 @@
 //   framesOf(model, theta)          -> [C_f]: world = T * C_f * polygon, T from a scene's cone entry
 //   retie(before, after, theta)     -> the angles that leave every comma where it is
 
-import { mul, inv, apply, rot, tx, frameToward, dist } from './hyp.js';
+import { mul, inv, apply, rot, tx, dist } from './hyp.js';
 import { modelOf, move } from './flat.js';
-import { scene } from './pattern.js';
+import { scene, cornerFrame } from './pattern.js';
 import { featuresOf } from './model.js';
 
 /**
@@ -84,13 +84,6 @@ export function sizesFor(model) {
 /** The outlines of every feature's print: a pinwheel for a cone point, one comma for an end of a handle. */
 export const polysFor = (model, sizes) => featuresOf(model).map((x) => (x.kind === 'cone' ? commaPolys(x.order, sizes[x.i], model.kind) : x.kind === 'port' ? commaPolys(1, sizes[x.i], 'H') : null));   // (a mirror has no print of its own: the pattern is reflected in it)
 
-/** The cone point's own frame on its pair of pants: at the corner, heading along the hexagon's side that leaves it. */
-function cornerFrame(geo, f) {
-  const h = geo.home[f], H = geo.hex[h.y], P = H.end[h.i].P;
-  let k = H.verts.indexOf(P), q = P;
-  for (let s = 1; s <= H.verts.length && dist(q, P) < 1e-9; s++) q = H.verts[(k + s) % H.verts.length];
-  return frameToward(P, q);
-}
 /**
  * C for every feature: a scene's cone entry { f, T } has its commas at T * C_f * polygon; a row { c, s, F } of a
  * handle's end has its comma at F * C * polygon, theta along the waist from the row's point and PORT_OFF off it.
@@ -124,13 +117,18 @@ export function retie(before, after, theta) {
   }
   // an end of a handle: its comma rides on the waist; the new pair of pants there starts its side of the waist at
   // another point of it, so the comma's place along the waist is counted from that point instead
+  // (a mirror and a crown's neck have no comma, but the points of their rims in the chainmail are counted from such a
+  // place too: read again in the same way, a Cut leaves the chainmail as it is, point for point)
+  const collar = (y) => after.st.pants[y].some((e) => e.k !== undefined || e.twin);
   for (const x of featuresOf(after)) {
-    if (x.kind !== 'port') continue;
-    const { c, s } = x.end, L = after.st.cuts[c].len, at = after.geo.sides[c][s], Fn = mul(after.geo.M[at.y], after.geo.hex[at.y].end[at.i].K);
+    if (x.kind === 'cone') continue;
+    const port = x.kind === 'port', c = x.end.c, s = x.end.s, L = after.st.cuts[c].len, at = port ? after.geo.sides[c][s] : after.geo.sides[c].find((q) => q && !collar(q.y));
+    if (!at) continue;
+    const Fn = mul(after.geo.M[at.y], after.geo.hex[at.y].end[at.i].K);
     const sc = scene(before, Math.acosh(Math.max(1, Fn[8])) + 0.6);
     let best = null;
-    for (const r of sc.rows) {
-      if (String(r.c) !== String(c) || r.s !== s) continue;
+    for (const r of port ? sc.rows : sc.edges || []) {
+      if (String(r.c) !== String(c) || (port && r.s !== s)) continue;
       const rel = mul(inv(Fn), r.F);
       if (Math.abs(rel[5]) > 1e-5 * (1 + Math.abs(rel[8])) || rel[0] < 0 || rel[4] < 0) continue;       // not this copy of the waist, or not this side of it
       const d = Math.asinh(rel[2]);

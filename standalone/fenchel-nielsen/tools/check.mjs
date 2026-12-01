@@ -25,7 +25,12 @@ const browser = await chromium.launch({ executablePath: CHROME, headless: true, 
 let failed = 0, count = 0;
 const ok = (cond, what, more = '') => { count++; if (!cond) failed++; console.log(`${cond ? 'ok  ' : 'FAIL'} ${what}${more ? '  ' + more : ''}`); };
 const errors = [];
-async function open(ctxOpts, hash = '') {
+/**
+ * A page on an address. The chainmail is what a page opens with (his ask, Mon 30 Nov 2026); most of these checks were
+ * written for the other print, the commas, and go on in it: unless `asIs`, or the address names a print, the chainmail
+ * is unticked once the page is up.
+ */
+async function open(ctxOpts, hash = '', asIs = false) {
   const ctx = await browser.newContext(ctxOpts);
   const page = await ctx.newPage();
   page.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.text())) errors.push(m.text()); });
@@ -33,6 +38,7 @@ async function open(ctxOpts, hash = '') {
   await page.goto(base + (hash ? '#' + hash : ''), { waitUntil: 'load' });
   await page.waitForFunction(() => window.fn && window.fn.state);
   await page.waitForTimeout(400);
+  if (!asIs && !/print=/.test(hash)) { await page.uncheck('#chain'); await page.waitForTimeout(350); }
   return { ctx, page };
 }
 const state = (page) => page.evaluate(() => window.fn.state());
@@ -64,11 +70,16 @@ const setRange = (page, sel, v) => page.evaluate(([sel, v]) => { const el = docu
 
 try {
   // ---- a desktop
-  let { ctx, page } = await open({ viewport: { width: 1440, height: 900 } });
+  let { ctx, page } = await open({ viewport: { width: 1440, height: 900 } }, '', true);
   let st = await state(page);
   ok(st.sig === '3333' && st.kind === 'H' && st.cuts.length === 0 && st.pieces.length === 1, 'opens on 3333, one piece, no cut');
   ok(/^k=3333&p=[0-9a-z.]+&c=[0-9._]+$/.test(st.address), 'a fresh page has a short address: the surface and its cuts, nothing a fresh page shows anyway', `(${st.address})`);
-  ok(st.print === 'commas' && !(await page.isChecked('#chain')), 'the plain print (commas) is the one it opens with');
+  // his ask, Mon 30 Nov 2026: "also make the chainmail setting the default visualizer"
+  ok(st.print === 'chain' && (await page.isChecked('#chain')) && !st.pane && (await page.evaluate(() => (window.fn.collar() || []).filter((c) => c && c.length > 20).length)) === 4, 'the chainmail is the print it opens with: a collar round each of the four cone points');
+  ok((await inked(page, 'c2')) > 12, 'and it is painted');
+  await page.uncheck('#chain'); await page.waitForTimeout(350);
+  st = await state(page);
+  ok(st.print === 'commas' && /&print=commas$/.test(st.address) && st.pane, 'unticked, the print is the commas, and the address says so', `(${st.address})`);
   ok(await page.evaluate(() => window.fn.stage.ok), 'the surface has WebGL2');
   ok((await inked(page, 'c2')) > 12, 'the pattern is painted');
   ok(await page.evaluate(() => document.getElementById('cut').disabled), 'Cut waits for two features');
@@ -236,8 +247,9 @@ try {
     await snap(page, 'chain6cut');
     const movedC = await diff(page, 'chain6', 'chain6cut');
     ok((await state(page)).cuts.length === 2 && movedC < 0.004, 'two cuts (the first re-cuts everything) have not moved the chainmail', `(${(movedC * 100).toFixed(3)} % of its pixels differ)`);
-    ok(/print=chain/.test((await state(page)).address), 'the address says which print');
+    ok(!/print=/.test((await state(page)).address), 'the address of a page in the chainmail names no print: it is what a page opens with');
     await page.uncheck('#chain'); await page.waitForTimeout(200);
+    ok(/print=commas/.test((await state(page)).address), 'and names the commas when they are the print');
     ok((await state(page)).theta.some((t) => Math.abs(t) > 1e-3) && /&a=/.test((await state(page)).address), 'and how the commas were turned to stay put when the piece was re-cut');
     await page.click('#startover'); await page.waitForTimeout(300);
     for (const f of [0, 1]) await page.evaluate((f) => window.fn.choose({ f }), f);
@@ -404,20 +416,31 @@ try {
     };
     const inSight = () => A.evaluate(() => window.fn.scene().cones.filter((c) => c.p[2] < Math.cosh(2.4)).map((c) => [c.f, c.p]));
     const movedOf = async (before) => { const now = await A.evaluate(() => window.fn.scene().cones.map((c) => [c.f, c.p])); return before.filter(([f, p]) => !now.some(([g, q]) => g === f && p[2] * q[2] - p[0] * q[0] - p[1] * q[1] < 1 + 5e-9)).length; };
+    // From where the picture stands the Twist of cut 7 moves nothing in plain sight: what it moves is at the rim. At
+    // first the page only said so and flashed the target; he read that as a fault again the next day (Mon 30 Nov 2026,
+    // "moving the 2 controls doesn't seem to do anything"). Now the picture slides to the cut while its slider moves.
+    const gapOf = (id) => A.evaluate((id) => { let best = 9; for (const l of window.fn.scene().lines) if (String(l.c) === String(id)) best = Math.min(best, Math.asinh(Math.abs(l.n[2]))); return best; }, id);
     let seen = await inSight();
-    await drag(c7, 'tw', 0.15);
-    ok(seen.length >= 4 && (await movedOf(seen)) === 0, 'from where the picture stands, the Twist of cut 7 moves nothing in plain sight (what it moves is at the rim): this is what he saw', `(${seen.length} commas in sight)`);
-    ok((await state(A)).hinting === c7 && /cut 7/.test(await A.textContent('#status')) && /rim/.test(await A.textContent('#status')) && await A.evaluate((id) => document.querySelector(`.card[data-cut="${id}"] .show`).classList.contains('flash'), c7), 'the page now says so, and the target on the card of cut 7 flashes');
+    const farOff = await gapOf(c7), viewFar = await A.evaluate(() => window.fn.model().st.view.join());
+    await A.hover(`.card[data-cut="${c7}"]`); await A.focus(`#tw${c7}`); await A.waitForTimeout(150);
+    ok(farOff > 1.5 && (await A.evaluate(() => window.fn.model().st.view.join())) === viewFar, 'cut 7 is far from the middle of the pattern; pointing at its card, or putting the keys on its slider, moves nothing', `(its nearest line passes ${farOff.toFixed(2)} from the centre, ${seen.length} commas in sight)`);
+    await drag(c7, 'tw', 0.15, { release: false });
+    ok((await state(A)).gliding === c7 || (await gapOf(c7)) < 0.05, 'its Twist moved, nothing in sight moved with it: the picture sets out for cut 7');
+    await A.evaluate((q) => document.querySelector(q).dispatchEvent(new Event('change', { bubbles: true })), `#tw${c7}`); await rest(A);
+    ok((await gapOf(c7)) < 0.05 && /cut 7/i.test(await A.textContent('#status')) && /slid/.test(await A.textContent('#status')), 'and comes to rest with cut 7 through its middle; the page says that it slid there', `(the line passes ${(await gapOf(c7)).toFixed(4)} from the centre)`);
+    // (the pattern is swiped away again, for the target)
+    { const wb = await A.locator('.stage-disc').boundingBox(); await A.mouse.move(wb.x + wb.width / 2, wb.y + wb.height / 2); for (let i = 0; i < 16; i++) { await A.mouse.wheel(70, 45); await A.waitForTimeout(10); } await rest(A); await A.waitForTimeout(300); }
+    const swiped = await gapOf(c7);
     const viewBefore = await A.evaluate(() => window.fn.model().st.view.join());
     await A.hover(`.card[data-cut="${sA.cuts[4].id}"]`); await A.focus(`#tw${sA.cuts[5].id}`); await A.waitForTimeout(150);
     ok((await A.evaluate(() => window.fn.model().st.view.join())) === viewBefore, 'pointing at another card, or putting the keys on another slider, moves the pattern not at all');
     await A.click(`.card[data-cut="${c7}"] .show`); await rest(A);
     const gap = await A.evaluate((id) => { let best = 9; for (const l of window.fn.scene().lines) if (String(l.c) === String(id)) best = Math.min(best, Math.asinh(Math.abs(l.n[2]))); return best; }, c7);
-    ok(gap < 0.01 && (await state(A)).hinting === null && /middle/.test(await A.textContent('#status')), 'the target brings cut 7 to the middle of the pattern, and the page says so', `(its line passes ${gap.toFixed(4)} from the centre)`);
+    ok(swiped > 0.8 && gap < 0.01 && /middle/.test(await A.textContent('#status')), 'swiped away, the target on its card brings cut 7 to the middle of the pattern too, and the page says so', `(its line passed ${swiped.toFixed(2)} from the centre, and passes ${gap.toFixed(4)})`);
     seen = await inSight();
     await drag(c7, 'tw', -0.2);
     const n7 = await movedOf(seen);
-    ok(n7 >= 1 && n7 < seen.length && (await state(A)).hinting === null, 'and now its Twist moves what lies across it, in plain sight, while the side the picture stands on keeps still', `(${n7} of ${seen.length} commas in sight move)`);
+    ok(n7 >= 1 && n7 < seen.length && (await state(A)).gliding === null, 'and now its Twist moves what lies across it, in plain sight, while the side the picture stands on keeps still: the picture slides no more', `(${n7} of ${seen.length} commas in sight move)`);
     // ---- the address: everything on the screen
     const box3 = await A.locator('#c3').boundingBox(), box2 = await A.locator('#c2').boundingBox();
     await A.mouse.move(box3.x + box3.width / 2, box3.y + box3.height / 2); await A.mouse.down(); await A.mouse.move(box3.x + box3.width / 2 + 80, box3.y + box3.height / 2 + 26, { steps: 6 }); await A.mouse.up();
@@ -524,7 +547,7 @@ try {
     // his report, Mon 30 Nov 2026: "scrolled diagonally, a couple of swipes, and everything disappeared ... I just get a
     // blank Poincaré pattern" (v=0_0_NaN_NaN in the address): long two-finger swipes over the pattern, in the chainmail
     // (the page's own drawing) and in the pane, on the surface he had (oo* with a cut 8.7 long)
-    for (const mode of ['&print=chain', '']) {
+    for (const mode of ['&print=chain', '&print=commas']) {
       const W = (await open({ viewport: { width: 1440, height: 1000 } }, 'k=oo%2A&p=aBd.dce.eAb&c=2_0.387_1_o0/2_-0.314_2_o1/3.3_0_3_m0/8.67409_0.25_4/6.77904_0.25_0' + mode + '&a=0.6905_0_0_-0.6905_0')).page;
       await W.waitForTimeout(500);
       const wb = await W.locator('.stage-disc').boundingBox();
@@ -532,7 +555,7 @@ try {
       for (let swipe = 0; swipe < 6; swipe++) { for (let i = 0; i < 14; i++) { await W.mouse.wheel(40 + 25 * swipe, 30 + 22 * swipe); await W.waitForTimeout(8); } await W.waitForTimeout(60); }
       await rest(W); await W.waitForTimeout(400);
       const after = await W.evaluate(() => { const s = window.fn.state(), mm = window.fn.model(), sc = window.fn.scene(); const c = [mm.st.view[2], mm.st.view[5], mm.st.view[8]]; return { finite: mm.st.view.every(Number.isFinite), rows: sc ? sc.rows.length : 0, address: s.address, pane: s.pane, hash: decodeURIComponent(location.hash) }; });
-      ok(after.finite && after.rows > 20 && !/NaN|Infinity/.test(after.address + after.hash) && (await inked(W, 'c2')) > 6, `six long diagonal swipes over the pattern (${mode ? 'the chainmail' : 'the pane'}): it is still there, and the address has a place for it`, `(${after.rows} rows of commas' places in the scene)`);
+      ok(after.finite && after.rows > 20 && !/NaN|Infinity/.test(after.address + after.hash) && (await inked(W, 'c2')) > 6, `six long diagonal swipes over the pattern (${/chain/.test(mode) ? 'the chainmail' : 'the pane'}): it is still there, and the address has a place for it`, `(${after.rows} rows of commas' places in the scene)`);
       await W.context().close();
     }
     // his note from the board, Mon 30 Nov 2026, on oo2 with the chainmail: "I only have a single color of the chainmail, and
@@ -560,6 +583,74 @@ try {
     const pending = await accent();
     ok(pending - none > 300 && await Q.evaluate(() => { const b = getComputedStyle(document.getElementById('cut')).backgroundColor.match(/\d+/g).map(Number); return Math.abs(b[0] - 15) + Math.abs(b[1] - 118) + Math.abs(b[2] - 110) < 6 && !document.getElementById('cut').disabled; }), 'with two chosen, the cut round them is dashed in the colour of the Cut button (the arc between them stays in ink)', `(${pending - none} pixels of that colour appear in the pattern)`);
     await Q.context().close();
+  }
+  // ---- his two reports of Mon 30 Nov 2026, each with its address, on oo33 with the chainmail:
+  //   "small changes in handle 3: the orange things just pop out of nowhere ... More generally, when moving handles, I
+  //    need to make sure there are no abrupt changes"; "moving the 2 controls doesn't seem to do anything";
+  //   "the disk golden ribbons in the center appear and disappear randomly"
+  {
+    const FIRST = 'k=oo33&p=bBc.0ad.cde.e1A&c=2_0.264_1_o0/2_0_2_o1/3.6_0.13428_0/2.17_-0.218_3/7.10763_-0.22626_0&print=chain&a=1.703_-1.8401_-0.1832_0.5611_0_0&v=2_2.9458910147_1.0816600607_3.0690270852&eye=0.008_-0.115_1&g=A1bBd-x-nfs2xrrfe9at000r0011rinzr02ejmgpuqxfr7eo3prph.da0-0-zzzi00r0062y74gpzy9dqjn4xhw_a6swb000dv6m';
+    const SECOND = 'k=oo33&p=0ac.B1d.dce.beA&c=2_-0.09159_1_o0/2_0.307_2_o1/7.38466_0.5_3/7.38466_-0.054_4/7.1315_-0.402_5&print=chain&a=1.703_-2.4858_-0.1832_0_0_-0.1832&v=2_0_0_-0.3288656644&eye=0.105_0.245_1&g=cde-x-rnco4prjef6ee1nquffvp19jqv3.ca0-0-zzzi00r0062y74hpzy9dqjn4xhx.d1B-0-zzzi00r009ug2pryuy6a7qxaqx1.eAb-0-zzzi00r008k42borrt8k4kktrx0_awpbbwpbc3jvd3jvexq4';
+    /** Move one slider of a card step by step; for every step, what part of the Pattern pane's pixels changed. */
+    const steps = (pg, card, row, from, to, n) => pg.evaluate(([card, row, from, to, n]) => {
+      const el = document.querySelectorAll('.card')[card].querySelectorAll('input[type=range]')[row], out = [];
+      const put = (v) => { el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); return window.fn.shot().data; };
+      let prev = put(from).slice();
+      for (let i = 1; i <= n; i++) { const d = put(from + ((to - from) * i) / n); let c = 0; for (let j = 0; j < d.length; j += 4) if (Math.abs(prev[j] - d[j]) + Math.abs(prev[j + 1] - d[j + 1]) + Math.abs(prev[j + 2] - d[j + 2]) > 40) c++; out.push(c / (d.length / 4)); prev = d.slice(); }
+      // (and the same value once more: nothing may change)
+      const again = put(to); let c = 0; for (let j = 0; j < again.length; j += 4) if (Math.abs(prev[j] - again[j]) + Math.abs(prev[j + 1] - again[j + 1]) + Math.abs(prev[j + 2] - again[j + 2]) > 40) c++;
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      return { out, still: c };
+    }, [card, row, from, to, n]);
+    const even = (r) => { const s = r.out.slice().sort((a, b) => a - b), med = s[Math.floor(s.length / 2)], top = s[s.length - 1]; return { med, top, ok: r.still === 0 && med > 0 && top < 2.2 * med + 0.002 && top < 0.15, say: `(a step changes ${(100 * med).toFixed(2)} % of the pane, ${(100 * top).toFixed(2)} % at most)` }; };
+    const reach = (pg) => pg.evaluate(() => (window.fn.collar() || []).map((c) => (c ? c.reach : 9)));
+    const F1 = (await open({ viewport: { width: 1440, height: 1000 } }, FIRST)).page;
+    await F1.waitForTimeout(500);
+    const r1 = await reach(F1);
+    ok((await state(F1)).print === 'chain' && r1.length === 6 && Math.max(...r1) < 2.6, 'his first state: no collar stands farther than 2.6 off its feature (the collar of o2- stood 4.5 off, across the whole disc)', `(${r1.map((x) => x.toFixed(2)).join(' ')})`);
+    let ev = even(await steps(F1, 2, 1, 0.24, 0.29, 50));
+    ok(ev.ok, 'the Twist of its cut 3 from 0.24 to 0.29, a thousandth at a time: every step moves the picture a little, and none more than the others', ev.say);
+    ev = even(await steps(F1, 2, 0, 2.17, 2.6, 43));
+    ok(ev.ok, 'and so does every hundredth of its Length', ev.say);
+    // card 2 is the waist of the second handle, at the rim of the picture: its sliders showed nothing
+    const waist2 = (await state(F1)).cuts[1].id, offBefore = await F1.evaluate((id) => { let best = 9; for (const l of window.fn.scene().lines) if (String(l.c) === String(id)) best = Math.min(best, Math.asinh(Math.abs(l.n[2]))); return best; }, waist2);
+    await F1.evaluate((id) => { const el = document.getElementById('tw' + id); el.value = '0.01'; el.dispatchEvent(new Event('input', { bubbles: true })); }, waist2);
+    await F1.waitForTimeout(80);
+    const going = (await state(F1)).gliding;
+    await rest(F1);
+    const offAfter = await F1.evaluate((id) => { let best = 9; for (const l of window.fn.scene().lines) if (String(l.c) === String(id)) best = Math.min(best, Math.asinh(Math.abs(l.n[2]))); return best; }, waist2);
+    ok(offBefore > 1.5 && going === waist2 && offAfter < 0.05 && /slid/.test(await F1.textContent('#status')), 'the Twist of its card 2 (a handle\'s waist at the rim of the picture) is moved: the picture slides to that waist', `(its line passed ${offBefore.toFixed(2)} from the centre, and passes ${offAfter.toFixed(3)})`);
+    ev = even(await steps(F1, 1, 1, 0.01, 0.06, 25));
+    ok(ev.ok && ev.med > 0.002, 'and there its Twist shows: the collars of the handle\'s two ends slide past each other, evenly', ev.say);
+    await F1.context().close();
+    const F2 = (await open({ viewport: { width: 1440, height: 1000 } }, SECOND)).page;
+    await F2.waitForTimeout(500);
+    const r2 = await reach(F2);
+    ok(r2.length === 6 && Math.max(...r2) < 2.6, 'his second state: no collar stands farther than 2.6 off its feature either (golden ribbons ran straight through the middle)', `(${r2.map((x) => x.toFixed(2)).join(' ')})`);
+    ev = even(await steps(F2, 2, 1, 0.5, 0.45, 50));
+    ok(ev.ok, 'the Twist of its cut 3, a thousandth at a time: even steps', ev.say);
+    ev = even(await steps(F2, 3, 1, -0.054, 0, 27));
+    ok(ev.ok, 'the Twist of its cut 4: even steps', ev.say);
+    // a cut made 7.38 long: its Length slider reaches that far, and the engine snapped it to 7 at the first touch
+    ev = even(await steps(F2, 2, 0, 7.38, 7.2, 18));
+    const len3 = (await state(F2)).cuts[2].len;
+    ok(ev.ok && Math.abs(len3 - 7.2) < 0.006 && (await F2.locator('.card').nth(2).locator('output').first().textContent()) === '7.20', 'its cut 3 is 7.38 long: the Length slider takes it down a hundredth at a time (it snapped to 7.00 at the first touch)', ev.say);
+    // Every slider of that state from one end of its run to the other. (With the Length of its card 5 near 1, three
+    // cuts 7 long round a short one, the walk of a feature's neighbours did not end: the page would have stopped there.)
+    const full = await F2.evaluate(() => {
+      const out = [];
+      for (const card of document.querySelectorAll('.card')) for (const el of card.querySelectorAll('input[type=range]')) {
+        const lo = Number(el.min), hi = Number(el.max), v0 = Number(el.value);
+        let worst = 0;
+        for (let i = 0; i <= 24; i++) { el.value = String(hi + ((lo - hi) * i) / 24); const t = performance.now(); el.dispatchEvent(new Event('input', { bubbles: true })); window.fn.shot(); worst = Math.max(worst, performance.now() - t); }
+        el.value = String(v0); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
+        out.push(worst);
+      }
+      const c = window.fn.collar() || [];
+      return { out, reach: c.map((p) => (p ? p.reach : 9)), finite: window.fn.model().st.view.every(Number.isFinite) };
+    });
+    ok(full.out.length === 10 && Math.max(...full.out) < 1500 && full.finite && Math.max(...full.reach) < 3.4, 'every slider of that state dragged from one end of its run to the other and back: the page keeps up, and the collars are as they were', `(the slowest step, drawn and read back: ${Math.max(...full.out).toFixed(0)} ms)`);
+    await F2.context().close();
   }
   // ---- a phone
   ({ ctx, page } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }));

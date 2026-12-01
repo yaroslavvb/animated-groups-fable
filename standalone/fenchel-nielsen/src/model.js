@@ -8,7 +8,7 @@
 //   canCut / preview / doCut / doJoin, setLen / setTw / rangeOf, pan, encode / decode
 
 import { mul, inv, det, tx, rot, apply, frameToward, dist, fromDisc, posOf, toOrigin, tidy, ORIGIN } from './hyp.js';
-import { defaultState, geometry, pieces, partOf, partKeys, setLength, setTwist, moveView, reroot, isHyperbolic, checkState, centreView, conePoint, LEN_MIN, LEN_MAX } from './tree.js';
+import { defaultState, geometry, pieces, partOf, partKeys, setLength, setTwist, moveView, reroot, isHyperbolic, checkState, centreView, conePoint, LEN_MIN, LEN_MAX, LEN_FLOOR, LEN_CEIL } from './tree.js';
 import { canCut, findArc, cut, join, CUT_LEN_MAX } from './carve.js';
 import { isFlat, defaultFlat, piecesFlat, canCutFlat, findArcFlat, cutFlat, joinFlat, setLengthFlat, setTwistFlat, move, conePointFlat, FLAT_LEN_MIN, FLAT_LEN_MAX } from './flat.js';
 
@@ -240,7 +240,7 @@ export function decode(text) {
     const cs = c ? c.split(/[,/]/) : [];
     cs.forEach((t, i) => {
       const [len, tw, vis, o] = t.split('_');
-      st.cuts[i + 1] = { len: Math.max(LEN_MIN, Math.min(CUT_LEN_MAX + 1, Number(len))), tw: Math.max(-0.5, Math.min(0.5, Number(tw))), vis: Number(vis) | 0 };
+      st.cuts[i + 1] = { len: Math.max(LEN_FLOOR, Math.min(LEN_CEIL, Number(len))), tw: Math.max(-0.5, Math.min(0.5, Number(tw))), vis: Number(vis) | 0 };
       if (o && /^o\d$/.test(o)) { st.cuts[i + 1].o = Number(o.slice(1)); st.cuts[i + 1].vis = Math.max(1, st.cuts[i + 1].vis); }
       if (o && /^m\d$/.test(o)) { st.cuts[i + 1].mir = Number(o.slice(1)); st.cuts[i + 1].tw = 0; st.cuts[i + 1].vis = Math.max(1, st.cuts[i + 1].vis); }
       if (o && /^c\d$/.test(o) && st.crowns[Number(o.slice(1))]) { st.cuts[i + 1].crown = Number(o.slice(1)); st.crowns[Number(o.slice(1))].neck = i + 1; st.cuts[i + 1].vis = Math.max(1, st.cuts[i + 1].vis); }

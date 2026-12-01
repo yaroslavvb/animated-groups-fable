@@ -146,6 +146,7 @@ export function cutFlat(st0, x, y) {
 }
 export function joinFlat(st0) { const st = cloneFlat(st0); st.vis = 0; return st; }
 
-export function setLengthFlat(st, len) { st.len = Math.max(FLAT_LEN_MIN, Math.min(FLAT_LEN_MAX, len)); return st; }
+/** Set the cut's length: within the page's range, or as far beyond it as the cut already stands (a cut is made as long as it comes out, and its slider must not snap it back into the range at the first touch). */
+export function setLengthFlat(st, len) { st.len = Math.max(Math.min(FLAT_LEN_MIN, st.len), Math.min(Math.max(FLAT_LEN_MAX, st.len), len)); return st; }
 export function setTwistFlat(st, tw) { st.tw = Math.max(-0.5, Math.min(0.5, tw)); return st; }
 export { wrapTw as wrapTwFlat };
