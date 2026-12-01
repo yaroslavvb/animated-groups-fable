@@ -202,6 +202,87 @@ async function runDesktop() {
   if (avgMs < 25) ok(`twist playback script avg=${avgMs.toFixed(1)}ms max=${maxMs.toFixed(1)}ms`);
   else fail(`twist playback too slow: avg=${avgMs.toFixed(1)}ms max=${maxMs.toFixed(1)}ms`);
 
+  // 8b. Two-finger trackpad scroll on Twist controls
+  await page.click('[data-sig="3333"]');
+  await page.waitForTimeout(200);
+  const wheelCheck = async (selector, opts) => page.evaluate(({ selector, opts }) => {
+    const el = document.querySelector(selector);
+    const ev = new WheelEvent('wheel', {
+      deltaX: opts.deltaX || 0,
+      deltaY: opts.deltaY || 0,
+      ctrlKey: !!opts.ctrlKey,
+      bubbles: true,
+      cancelable: true,
+    });
+    if (opts.natural !== undefined) {
+      Object.defineProperty(ev, 'webkitDirectionInvertedFromDevice', { value: opts.natural });
+    }
+    el.dispatchEvent(ev);
+    return ev.defaultPrevented;
+  }, { selector, opts });
+
+  const activeTwSel = '#cards .pq-card[data-active="true"] div.pq-srow';
+  const tw0 = await page.evaluate(() => window.__playground.state().tw);
+  const prevFwd = await wheelCheck(activeTwSel, { deltaX: -35, deltaY: 0 });
+  await page.waitForTimeout(240);
+  const twFwd = await page.evaluate(() => window.__playground.state().tw);
+  if (prevFwd && twFwd > tw0 + 0.1 && twFwd < 0.5) ok(`trackpad sideways scroll moved Twist forward (${tw0.toFixed(3)} -> ${twFwd.toFixed(3)})`);
+  else fail(`trackpad forward scroll failed (prev=${prevFwd}, ${tw0.toFixed(3)} -> ${twFwd.toFixed(3)})`);
+
+  const prevBack = await wheelCheck(activeTwSel, { deltaX: 35, deltaY: 0 });
+  await page.waitForTimeout(240);
+  const twBack = await page.evaluate(() => window.__playground.state().tw);
+  if (prevBack && Math.abs(twBack - tw0) < 0.02) ok(`trackpad sideways scroll moved Twist backward (${twFwd.toFixed(3)} -> ${twBack.toFixed(3)})`);
+  else fail(`trackpad backward scroll failed (prev=${prevBack}, ${twFwd.toFixed(3)} -> ${twBack.toFixed(3)})`);
+
+  // Wrap-around past +0.5 -> negative turns, and backward past -0.5 -> positive turns
+  await wheelCheck(activeTwSel, { deltaX: -90, deltaY: 0 });
+  await page.waitForTimeout(240);
+  const twWrapPos = await page.evaluate(() => window.__playground.state().tw);
+  if (twWrapPos < 0 && twWrapPos > -0.5) ok(`trackpad forward scroll wrapped cleanly past +0.5 (to ${twWrapPos.toFixed(3)})`);
+  else fail(`trackpad forward wrap failed (tw=${twWrapPos.toFixed(3)})`);
+
+  await wheelCheck(activeTwSel, { deltaX: 90, deltaY: 0 });
+  await page.waitForTimeout(240);
+  const twWrapNeg = await page.evaluate(() => window.__playground.state().tw);
+  if (Math.abs(twWrapNeg - tw0) < 0.03) ok(`trackpad backward scroll wrapped cleanly past -0.5 (back to ${twWrapNeg.toFixed(3)})`);
+  else fail(`trackpad backward wrap failed (tw=${twWrapNeg.toFixed(3)}, expected ~${tw0.toFixed(3)})`);
+
+  // Respects natural=false (non-inverted Safari preference)
+  await wheelCheck(activeTwSel, { deltaX: 35, deltaY: 0, natural: false });
+  await page.waitForTimeout(240);
+  const twNonNat = await page.evaluate(() => window.__playground.state().tw);
+  if (twNonNat > twWrapNeg + 0.1 && twNonNat < 0.5) ok(`trackpad scroll respects natural=false (${twWrapNeg.toFixed(3)} -> ${twNonNat.toFixed(3)})`);
+  else fail(`trackpad natural=false failed (${twWrapNeg.toFixed(3)} -> ${twNonNat.toFixed(3)})`);
+
+  // Vertical scroll, pinch, and Length row are left alone
+  const prevVert = await wheelCheck(activeTwSel, { deltaX: 0, deltaY: 60 });
+  const prevPinch = await wheelCheck(activeTwSel, { deltaX: -60, deltaY: 0, ctrlKey: true });
+  const prevLen = await wheelCheck('#cards .pq-card[data-active="true"] label.pq-srow', { deltaX: -60, deltaY: 0 });
+  await page.waitForTimeout(220);
+  const twUnchanged = await page.evaluate(() => window.__playground.state().tw);
+  if (!prevVert && !prevPinch && !prevLen && Math.abs(twUnchanged - twNonNat) < 1e-6) {
+    ok('vertical scroll, pinch, and Length row left untouched by Twist wheel scrub');
+  } else {
+    fail(`unexpected wheel capture (vert=${prevVert}, pinch=${prevPinch}, len=${prevLen}, dTw=${(twUnchanged - twNonNat).toFixed(4)})`);
+  }
+
+  // Scrolling on an inactive card activates it and scrubs its Twist; stops Play too
+  const keyBefore = await page.evaluate(() => window.__playground.state().key);
+  await page.evaluate(() => window.__playground.playTwist());
+  await page.waitForTimeout(60);
+  const prevInactive = await wheelCheck('#cards .pq-card[data-active="false"] div.pq-srow', { deltaX: -70, deltaY: 0 });
+  await page.waitForTimeout(240);
+  const afterInactive = await page.evaluate(() => ({
+    key: window.__playground.state().key,
+    playing: !!document.querySelector('#cards .pq-play[aria-pressed="true"]'),
+  }));
+  if (prevInactive && afterInactive.key !== keyBefore && !afterInactive.playing) {
+    ok(`trackpad scroll on inactive card activated ${afterInactive.key} and halted Twist play`);
+  } else {
+    fail(`inactive card trackpad scroll failed (${keyBefore} -> ${afterInactive.key}, playing=${afterInactive.playing})`);
+  }
+
   // 9. Fullscreen toggle check
   await page.click('#fs2');
   await page.waitForTimeout(150);

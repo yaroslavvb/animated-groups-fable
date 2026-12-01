@@ -610,6 +610,96 @@ function inputCard(key, numbers, meta = {}) {
   applyState(next, { dragging: !!meta.dragging });
 }
 
+// ---- Two-finger trackpad scroll on Twist controls (sideways swipe scrubs Twist continuously around ±0.5) ------------
+{
+  const cardsHost = $('cards');
+  let way = null;        // 'along' (horizontal twist scrub) | 'across' (vertical page scroll) | null
+  let lastTs = -1e9;
+  let activeKey = null;
+  let trackW = 200;
+  let owed = 0;
+  let raf = 0;
+  let restTimer = 0;
+  let moved = false;
+
+  function flushOwed() {
+    const step = owed;
+    owed = 0;
+    if (!step || !state || !activeKey) return;
+    if (activeKey !== keyOf(state)) activateCard(activeKey);
+    let next;
+    try { next = turnTwist(state, step); } catch (err) { return; }
+    moved = true;
+    applyState(next, { now: true, dragging: true });
+  }
+
+  const commitRest = () => {
+    restTimer = 0;
+    if (raf) {
+      cancelAnimationFrame(raf);
+      raf = 0;
+    }
+    flushOwed();
+    const didMove = moved;
+    way = null;
+    activeKey = null;
+    owed = 0;
+    moved = false;
+    if (didMove && state) applyState(state, { dragging: false });
+  };
+
+  cardsHost.addEventListener('wheel', (e) => {
+    if (e.ctrlKey || !e.cancelable) return; // pinch-to-zoom or already-committed page scroll
+    const row = e.target && e.target.closest ? e.target.closest('.pq-srow') : null;
+    if (!row || !row.querySelector('.pq-play')) return; // Twist rows only
+    const cardEl = row.closest('.pq-card');
+    const key = cardEl && cardEl.dataset.key;
+    if (!key || !CARD_KEYS.includes(key)) return;
+
+    const t = now();
+    const switched = activeKey !== null && key !== activeKey;
+    const fresh = t - lastTs > 180 || switched;
+    lastTs = t;
+
+    const input = row.querySelector('input[type="range"]');
+    if (fresh) trackW = (input && input.clientWidth) || 200;
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? trackW : 1;
+    const dx = e.deltaX * unit;
+    const dy = e.deltaY * unit;
+    const ax = Math.abs(dx), ay = Math.abs(dy);
+
+    if (fresh || !way) {
+      if (!ax && !ay) return;
+      way = ax > ay ? 'along' : 'across';
+    } else if (way === 'across' && ax > 3 * ay && ax >= 3) {
+      way = 'along';
+      trackW = (input && input.clientWidth) || trackW;
+    } else if (way === 'along' && ay > 3 * ax && ay >= 3) {
+      way = 'across';
+    }
+    if (way !== 'along') return; // vertical swipe stays the page's own scroll
+
+    // Take every sideways event while scrubbing so Safari/Chrome never triggers browser swipe-back navigation
+    e.preventDefault();
+    clearTimeout(restTimer);
+    restTimer = setTimeout(commitRest, 180);
+
+    if (switched && owed) flushOwed();
+    // Follow the fingers: with macOS natural scrolling (default), moving fingers right sends negative deltaX
+    const withFingers = e.webkitDirectionInvertedFromDevice !== false ? -dx : dx;
+    owed += withFingers / Math.max(40, trackW - 16);
+    activeKey = key;
+    if (play) haltPlay();
+
+    if (owed && !raf) {
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        flushOwed();
+      });
+    }
+  }, { passive: false });
+}
+
 // ---- Orbifold presets & custom field --------------------------------------------------------------------------------
 const sigIn = $('sig-in'), sigPop = $('sig-pop');
 let popTimer = 0;

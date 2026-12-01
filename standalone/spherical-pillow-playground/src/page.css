@@ -570,6 +570,9 @@
 .sp-cards {
   margin-bottom: 14px;
 }
+.sp-cards .pq-srow {
+  overscroll-behavior-x: contain;
+}
 
 @media (max-width: 900px) {
   .sp-cone-grid {
