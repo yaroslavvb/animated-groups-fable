@@ -1,0 +1,95 @@
+{
+ "taken": "2026-12-01T21:56:17.692Z",
+ "ways": {
+  "A": {
+   "chosen": "P3 + Q3 · the cut round them is 3.60 long",
+   "cards": [
+    {
+     "who": "1 o⁻|o⁺ handle",
+     "len": 2,
+     "tw": 0
+    },
+    {
+     "who": "2 o⁻o⁺|P3Q3",
+     "len": 3.6,
+     "tw": 0
+    }
+   ],
+   "status": "Cut 2: o⁻ o⁺ | P3 Q3, length 3.60, twist 0.000.",
+   "address": "k=o33&p=aAb.b01&c=2_0_1_o0/3.6_0_2&g=aAb-x-qzzi00r00n4b000r001xui00r00.b01-0-zzzi00r00726000r00726i00r00_a000b000",
+   "patternChangedByCut": 0,
+   "twists": {
+    "tw1": {
+     "sameAfterFullTurn": true,
+     "differsPartWay": true
+    },
+    "tw2": {
+     "sameAfterFullTurn": true,
+     "differsPartWay": true
+    }
+   }
+  },
+  "B": {
+   "chosen": "o⁻ + P3 · the cut round them is 5.26 long",
+   "cards": [
+    {
+     "who": "1 o⁻|o⁺ handle",
+     "len": 2,
+     "tw": 0.026
+    },
+    {
+     "who": "2 P3o⁻|Q3o⁺",
+     "len": 5.26,
+     "tw": -0.228
+    }
+   ],
+   "status": "Cut 2: P3 o⁻ | Q3 o⁺, length 5.26, twist -0.228. The pattern has not moved; the coordinates were read off it afresh.",
+   "address": "k=o33&p=a0b.1bA&c=2_0.0256_1_o0/5.25995_-0.22843_2&a=0.6298_-0.4174_0.5256_-0.4744&v=0_-1.5945669712_0.6857890503_2.3356099798&g=A1b-x-mgd0s8r0q7m6csqqhvo4hn9loi3.ba0-0-zzzi00r009qocvutxtdmcwtbjmz_a0x7brry",
+   "patternChangedByCut": 0.008765506909727482,
+   "twists": {
+    "tw1": {
+     "sameAfterFullTurn": true,
+     "differsPartWay": true
+    },
+    "tw3": {
+     "sameAfterFullTurn": true,
+     "differsPartWay": true
+    }
+   }
+  },
+  "C": {
+   "chosen": "o⁻ + Q3 · the cut round them is 3.33 long",
+   "cards": [
+    {
+     "who": "1 o⁻|o⁺ handle",
+     "len": 2,
+     "tw": 0
+    },
+    {
+     "who": "2 Q3o⁻|P3o⁺",
+     "len": 3.33,
+     "tw": 0
+    }
+   ],
+   "status": "Cut 2: Q3 o⁻ | P3 o⁺, length 3.33, twist 0.000. The pattern has not moved; the coordinates were read off it afresh.",
+   "address": "k=o33&p=a1b.Ab0&c=2_0_1_o0/3.33236_0_2&a=-1.0472_1.0472_1_1&v=0_-2.3903961328_1.1636948603_-2.2302242203&g=A0b-x-n4b000r0054c000r00jxui00r00.ba1-0-zzzi00r00726i00r00axu000r00_a000b000",
+   "patternChangedByCut": 0.009964820145095862,
+   "twists": {
+    "tw1": {
+     "sameAfterFullTurn": true,
+     "differsPartWay": true
+    },
+    "tw3": {
+     "sameAfterFullTurn": true,
+     "differsPartWay": true
+    }
+   }
+  }
+ },
+ "countLine": "A handle, 2 cone points: 4 features, each handle open at its waist. It takes 1 cut.",
+ "shot": {
+  "w": 2224,
+  "h": 1726,
+  "bytes": 114462
+ }
+}

@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en" data-page="why-fenchel-nielsen">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="description" content="A mini tutorial: why a length and a twist for every cut is a coordinate chart on the shapes of a surface, worked on the twice-punched donut.">
+<title>Why Fenchel–Nielsen</title>
+<style>/*__INLINE_CSS__*/</style>
+</head>
+<body>
+<main class="doc">
+
+<header class="top">
+  <p class="eyebrow" data-ss-id="eyebrow">Mini tutorial · companion to the <a href="{{SPACE}}">Fenchel–Nielsen page</a></p>
+  <h1 data-ss-id="title">Why Fenchel–Nielsen</h1>
+  <p class="lede" data-ss-id="lede"><b>Yes: Fenchel–Nielsen coordinates are a coordinate chart for the twice-punched donut.</b> Cut the donut into two pairs of pants. Each of the two cuts has a length and a twist, and those four numbers name every shape of the donut exactly once.</p>
+</header>
+
+<section class="tiles" aria-label="The count for the twice-punched donut" data-ss-id="tiles">
+  <div class="tile"><span class="num">2</span><span class="what">pairs of pants</span><span class="how">\(2g-2+n\)</span></div>
+  <div class="tile"><span class="num">2</span><span class="what">cuts</span><span class="how">\(3g-3+n\)</span></div>
+  <div class="tile is-key"><span class="num">4</span><span class="what">numbers: 2 Lengths, 2 Twists</span><span class="how">\(6g-6+2n\)</span></div>
+</section>
+<p class="under-tiles" data-ss-id="tiles-note">A donut has \(g=1\) handle; twice punctured, it has \(n=2\) special points.</p>
+
+<figure class="shot" data-ss-id="fig-page" data-ss-thumb>
+  <a href="{{link.A}}" aria-label="Open this state on the Fenchel–Nielsen page">
+      <img src="img/page-o33.webp" width="{{shotW}}" height="{{shotH}}" alt="The Fenchel–Nielsen page showing the surface o33. On the left the surface in space has come apart into two pieces joined by a neck: one carries the cone points P3 and Q3, the other the handle. On the right the pattern in the Poincaré disc. Below, two cards, each with a Length and a Twist slider: card 1, the handle, Length 2.00, Twist 0.000; card 2, the cut between the handle and the cone points, Length 3.60, Twist 0.000.">
+  </a>
+  <figcaption>The page on <b>o33</b>, a donut with two cone points of order 3, after one press of <b>Cut</b>. Card 1 is the waist of the handle, card 2 the cut round P and Q. Four sliders: the four coordinates. <a href="{{link.A}}">Open this state</a>.</figcaption>
+</figure>
+
+<section data-ss-id="section-chart" data-ss-section>
+  <h2 data-ss-id="h-chart">A chart puts numbers on the space of shapes</h2>
+  <p data-ss-id="p-shape">Fix the surface: a donut with two special points. A <b>shape</b> of it is a hyperbolic metric: curvature \(-1\) everywhere, a cone of angle \(2\pi/p\) at a special point of order \(p\), a cusp at a puncture (the limit \(p\to\infty\)). Unrolled over the hyperbolic plane, a shape is a pattern: the right-hand pane of the page.</p>
+  <p data-ss-id="p-teich">Two metrics are the same shape when a map of the surface that can be deformed to the identity carries one to the other. The shapes form <b>Teichmüller space</b> \(\mathcal{T}\). A coordinate chart on it gives every shape a list of numbers, so that different shapes get different lists and nearby shapes get nearby lists.</p>
+</section>
+
+<section data-ss-id="section-facts" data-ss-section>
+  <h2 data-ss-id="h-facts">Three facts make the chart</h2>
+
+  <h3 data-ss-id="h-fact-1"><span class="n">1</span> A pair of pants has no shape of its own</h3>
+  <p data-ss-id="p-fact-1">A pair of pants is a sphere with three ends, each a <b>cuff</b> (a closed geodesic) or a cone point. Its three <b>seams</b>, the shortest arcs between the ends, cut it into two mirror-image polygons, with a right angle wherever a seam meets a cuff. Three cuffs give a right-angled hexagon, and hyperbolic trigonometry fixes such a hexagon by three alternate sides. With cuffs \(a\), \(b\), \(c\), the seam between the first two has length \(d\), where</p>
+  <div data-ss-id="eq-hexagon">\[ \cosh d=\frac{\cosh\frac a2\,\cosh\frac b2+\cosh\frac c2}{\sinh\frac a2\,\sinh\frac b2}. \]</div>
+  <p data-ss-id="p-fact-1b">A cone point of order \(p\) takes the place of a cuff as a corner of angle \(\pi/p\), by the same trigonometry. So the ends are all there is to know: three numbers for three cuffs, none for three cone points.</p>
+  <figure class="discs two" data-ss-id="fig-pieces">
+    <div class="disc"><!--FIG:piece-hexagon--><p class="cap"><b>Cuffs 2.00, 2.00, 3.60</b><span>a right-angled hexagon and its mirror image</span></p></div>
+    <div class="disc"><!--FIG:piece-quadrilateral--><p class="cap"><b>Cuff 3.60, cone points P and Q</b><span>angles \(\pi/3\) at P and Q, right angles on the cuff</span></p></div>
+    <figcaption>The two pairs of pants of the donut above, each unrolled into the Poincaré disc. With \(a=b=2.00\) and \(c=3.60\) the formula gives \(d={{seam}}\) for the side between o⁻ and o⁺ in the left picture.</figcaption>
+  </figure>
+
+  <h3 data-ss-id="h-fact-2"><span class="n">2</span> Every shape cuts into pairs of pants, always the same number</h3>
+  <p data-ss-id="p-fact-2">In a given shape, a closed curve that shrinks neither to a point nor to one special point pulls tight to exactly one closed geodesic, and curves that can be drawn apart pull tight apart. Cut along as many as fit. By Euler characteristic, \(g\) handles and \(n\) special points give \(2g-2+n\) pairs of pants along \(3g-3+n\) curves, whichever curves are used. For the donut: two and two.</p>
+
+  <h3 data-ss-id="h-fact-3"><span class="n">3</span> Gluing back leaves one freedom per cut</h3>
+  <p data-ss-id="p-fact-3">Two cuffs can be glued only if they are equally long: one number, the <b>Length</b> \(\ell\). They can then be glued turned against each other by any amount: a second number, the <b>Twist</b> \(\tau\), the distance one side is slid along the cut from the position where the seams of the two sides meet. Nothing else is free. The page shows the twist in turns, \(\tau/\ell\).</p>
+  <figure class="discs three" data-ss-id="fig-sliders">
+    <div class="disc"><!--FIG:twist-minus--><p class="cap"><b>Twist −0.25</b></p></div>
+    <div class="disc"><!--FIG:twist-zero--><p class="cap"><span>Twist 0, as it opens</span></p></div>
+    <div class="disc"><!--FIG:twist-plus--><p class="cap"><b>Twist +0.25</b></p></div>
+    <div class="disc"><!--FIG:length-short--><p class="cap"><b>Length 2.40</b></p></div>
+    <div class="disc"><!--FIG:twist-zero--><p class="cap"><span>Length 3.60, as it opens</span></p></div>
+    <div class="disc"><!--FIG:length-long--><p class="cap"><b>Length 5.00</b></p></div>
+    <figcaption>What the two sliders of card 2 do, drawn exactly. The cut runs level through the middle and the picture stands on the pair of pants above it. Top row: the Twist slides the other pair of pants, with P and Q, along the cut. Bottom row: the Length reshapes the polygons on both sides.
+      <span class="legend"><span><i class="dot" style="background:#0072B2"></i>P</span><span><i class="dot" style="background:#D55E00"></i>Q</span><span><i style="background:#0f766e"></i>the cut</span></span>
+    </figcaption>
+  </figure>
+
+  <aside class="theorem" data-ss-id="theorem">
+    <p class="label">Theorem (Fenchel–Nielsen)</p>
+    <p>Cut a surface with \(g\) handles and \(n\) special points into pairs of pants along \(N=3g-3+n\) curves. The map \(\mathcal{T}\to(\mathbb{R}_{&gt;0}\times\mathbb{R})^{N}\) that sends a shape to the lengths and twists of the cuts,</p>
+    <div>\[ X\ \longmapsto\ \bigl(\ell_1,\tau_1,\,\dots,\,\ell_N,\tau_N\bigr), \]</div>
+    <p>is a homeomorphism.</p>
+  </aside>
+  <p data-ss-id="p-theorem">In words: every position of the sliders is a shape, two positions are two shapes, and nearby positions are nearby shapes. For the twice-punched donut, \(\mathcal{T}\cong\mathbb{R}^4\). No equation ties the four numbers together, which is why they can be four independent sliders.</p>
+</section>
+
+<section data-ss-id="section-charts" data-ss-section>
+  <h2 data-ss-id="h-charts">A Cut changes the numbers, not the shape</h2>
+  <p data-ss-id="p-charts">On <b>o33</b> the handle is open at its waist from the start. What is left is a sphere with four ends, o⁻, o⁺, P and Q, and a second cut parts them two and two. There are three ways to do that, the page offers a cut for each, and each is a chart. Press <b>Cut</b> on the page and the pattern stays where it is: only the cards change.</p>
+  <figure class="discs three stack" data-ss-id="fig-charts">
+    <div class="disc"><!--FIG:chart-a--><p class="cap"><b>P Q | o⁻ o⁺</b><span>2 hexagons, 2 quadrilaterals</span></p></div>
+    <div class="disc"><!--FIG:chart-b--><p class="cap"><b>P o⁻ | Q o⁺</b><span>4 pentagons</span></p></div>
+    <div class="disc"><!--FIG:chart-c--><p class="cap"><b>Q o⁻ | P o⁺</b><span>4 pentagons</span></p></div>
+    <figcaption>One shape, cut three ways. P and Q stand in the same places in all three pictures; only the tiling by pairs of pants differs. Four polygons, drawn strong, make one copy of the donut.
+      <span class="legend"><span><i style="background:#0f766e"></i>second cut</span><span><i style="background:#009E73"></i><i style="background:#882E72"></i>the two sides of the waist</span><span><i class="ln"></i>seams</span><span><i class="dot" style="background:#0072B2"></i>P<i class="dot" style="background:#D55E00"></i>Q</span></span>
+    </figcaption>
+  </figure>
+  <div class="table-wrap" data-ss-id="table-charts">
+    <table class="grid nums">
+      <caption>The same shape in the three charts, read off the page's cards. Twists are in turns.</caption>
+      <thead>
+        <tr><th rowspan="2" scope="col">Second cut</th><th colspan="2" scope="colgroup">Card 1: the waist</th><th colspan="2" scope="colgroup">Card 2: the second cut</th></tr>
+        <tr><th scope="col">Length</th><th scope="col">Twist</th><th scope="col">Length</th><th scope="col">Twist</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row"><a href="{{link.A}}">P Q | o⁻ o⁺</a></th><td>{{A.len1}}</td><td>{{A.tw1}}</td><td>{{A.len2}}</td><td>{{A.tw2}}</td></tr>
+        <tr><th scope="row"><a href="{{link.B}}">P o⁻ | Q o⁺</a></th><td>{{B.len1}}</td><td>{{B.tw1}}</td><td>{{B.len2}}</td><td>{{B.tw2}}</td></tr>
+        <tr><th scope="row"><a href="{{link.C}}">Q o⁻ | P o⁺</a></th><td>{{C.len1}}</td><td>{{C.tw1}}</td><td>{{C.len2}}</td><td>{{C.tw2}}</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p data-ss-id="p-charts-note">The waist keeps its Length in every chart: a length belongs to its curve. Its Twist reads {{B.tw1}} in the second chart: a twist is counted from the seams of the pants on either side, and those change with the other cut.</p>
+</section>
+
+<section data-ss-id="section-page" data-ss-section>
+  <h2 data-ss-id="h-page">Every control on the page is a piece of the theorem</h2>
+  <div class="table-wrap" data-ss-id="table-page">
+    <table class="grid">
+      <thead><tr><th scope="col">On the page</th><th scope="col">In the theorem</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">A feature: a cone point, an end of a handle, a mirror, a crown, a cut already made</th><td>An end of a pair of pants</td></tr>
+        <tr><th scope="row">The waist of a handle, open from the start</th><td>The first curve: it leaves a sphere with holes, which every further cut parts in two</td></tr>
+        <tr><th scope="row">Tap two features, <b>Cut</b></th><td>Choose the next curve, the geodesic round the two and the shortest arc between them. It fixes the chart and leaves the shape alone</td></tr>
+        <tr><th scope="row">A card's Length and Twist</th><td>The coordinates of one cut: \(\ell_i\), and \(\tau_i/\ell_i\), the twist in turns</td></tr>
+        <tr><th scope="row">Moving a slider</th><td>A walk along one coordinate line: the shape changes, and the pattern across the cut moves</td></tr>
+        <tr><th scope="row"><b>Join</b>, then Cut elsewhere</th><td>A change of chart</td></tr>
+        <tr><th scope="row">The surface coming apart</th><td>Which ends lie on which pair of pants. It shows how the pieces hang together, not to scale</td></tr>
+        <tr><th scope="row">The pattern</th><td>The shape itself, exact</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section data-ss-id="section-limits" data-ss-section>
+  <h2 data-ss-id="h-limits">Where the chart ends</h2>
+  <dl class="notes">
+    <div data-ss-id="note-twist"><dt>A Twist is a real number, and the page shows one turn of it.</dt><dd>One full turn more gives the same surface, marked differently: a Dehn twist about the cut. On the page the two ends of a Twist slider, \(-\tfrac12\) and \(+\tfrac12\), show the same pattern. So the sliders chart the shapes up to Dehn twists about the cuts.</dd></div>
+    <div data-ss-id="note-punctures"><dt>A puncture is a cone point of infinite order.</dt><dd>The page takes orders 2 to 9. The count and the chart are the same for every order, and for a cusp. A hole whose rim is free adds its own length: on the page a mirror, written ∗, has a Length and no Twist, so <b>o∗∗</b> takes six numbers.</dd></div>
+    <div data-ss-id="note-recut"><dt>A chart depends on the cuts.</dt><dd>Any two ways of cutting are linked by re-cutting one curve at a time. On the page a handle's waist is the one curve that cannot be chosen anew.</dd></div>
+    <div data-ss-id="note-long"><dt>Far out in a chart the cuts grow long.</dt><dd>The arithmetic then gets hard, and the page refuses a cut longer than 12. Re-cut instead: every shape has a way of cutting in which all cuts are shorter than a constant that depends only on \(g\) and \(n\) (Bers).</dd></div>
+    <div data-ss-id="note-natural"><dt>Length and Twist belong together.</dt><dd>The natural symplectic form of \(\mathcal{T}\) is \(\sum_i d\ell_i\wedge d\tau_i\) in every one of these charts, with the twist as a distance (Wolpert). Twisting about a curve is the Hamiltonian flow of that curve's length.</dd></div>
+    <div data-ss-id="note-surface"><dt>The cuts chart the donut itself too.</dt><dd>The four polygons are four coordinate patches of the surface, glued along seams and cuffs by the rules above.</dd></div>
+  </dl>
+</section>
+
+<section data-ss-id="section-count" data-ss-section>
+  <h2 data-ss-id="h-count">The same count works for every signature</h2>
+  <p data-ss-id="p-count">The page counts features. Three features make one pair of pants, and every feature beyond three costs one cut. Some features bring numbers of their own.</p>
+  <div class="table-wrap" data-ss-id="table-count">
+    <table class="grid">
+      <thead><tr><th scope="col">Feature</th><th scope="col">Numbers of its own</th><th scope="col">On the page</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Cone point of any order, or puncture</th><td class="n">0</td><td>a chip</td></tr>
+        <tr><th scope="row">Handle <b>o</b>: two features, o⁻ and o⁺</th><td class="n">2</td><td>the waist's card: Length, Twist</td></tr>
+        <tr><th scope="row">Mirror <b>∗</b></th><td class="n">1</td><td>its card: Length</td></tr>
+        <tr><th scope="row">Crown: a mirror with \(m\) corners</th><td class="n">\(m+1\)</td><td>the neck's card: Length, Twist; \(m-1\) arcs, held still</td></tr>
+        <tr class="sum"><th scope="row">Every feature beyond three: one cut</th><td class="n">2</td><td>a card: Length, Twist, Join</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p data-ss-id="p-count-formula">Added up, a surface with \(g\) handles, \(n\) cone points, \(b\) mirrors and \(c\) corners has shapes of dimension</p>
+  <div data-ss-id="eq-count">\[ \dim\mathcal{T}=6g-6+2n+3b+c. \]</div>
+  <p data-ss-id="p-count-examples">So <b>3333</b> takes 2 numbers, <b>o33</b> 4, <b>oo</b> 6, <b>333∗</b> 3 and <b>33∗23</b> 3. This is Thurston's count for hyperbolic orbifolds, \(-3\chi+2k+l\) with \(\chi\) the Euler characteristic of the underlying surface, \(k\) cone points and \(l\) corners. A crosscap, which the page does not build, would add 3.</p>
+</section>
+
+<details class="sources" data-ss-id="sources">
+  <summary>Sources and how this page was made</summary>
+  <ul>
+    <li>W. Fenchel and J. Nielsen, <i>Discontinuous Groups of Isometries in the Hyperbolic Plane</i>, ed. A. L. Schmidt, de Gruyter, 2003. The manuscript in which the coordinates first appear.</li>
+    <li>W. P. Thurston, <i>The Geometry and Topology of Three-Manifolds</i>, lecture notes, section 13.3, Corollary 13.3.7: the Teichmüller space of an orbifold with cone points, mirrors and corners, cut into the same kinds of pieces as on the page. <a href="https://library.slmath.org/books/gt3m/">library.slmath.org/books/gt3m</a></li>
+    <li>B. Farb and D. Margalit, <i>A Primer on Mapping Class Groups</i>, Princeton, 2012, section 10.6: the theorem for surfaces, with proof.</li>
+    <li>P. Buser, <i>Geometry and Spectra of Compact Riemann Surfaces</i>, Birkhäuser, 1992, chapters 2, 3 and 6: the hexagon formula, pairs of pants and twists, the coordinates; chapter 5: Bers' constant.</li>
+    <li>S. Wolpert, On the Weil–Petersson geometry of the moduli space of curves, <i>Amer. J. Math.</i> 107 (1985), 969–997: the symplectic form in these coordinates.</li>
+    <li>A. Hatcher, Pants decompositions of surfaces, <a href="https://arxiv.org/abs/math/9906084">arXiv:math/9906084</a>: any two ways of cutting are linked by moves of one curve.</li>
+    <li>L. Bers, An inequality for Riemann surfaces, in <i>Differential Geometry and Complex Analysis</i>, Springer, 1985.</li>
+  </ul>
+  <p>The drawings are made by the Fenchel–Nielsen page's own engine from the page's addresses, and the numbers in the table are read off its cards. Checked there, on <b>o33</b>: under the three ways of cutting the cone points agree to {{check.cone}} and the four polygons have area \(8\pi/3\) each time; a full turn of every Twist slider returns the pattern pixel for pixel. Links to a state open the page's copy on GitHub Pages. Built {{built}}.</p>
+</details>
+
+<footer class="foot" data-ss-react="off">
+  <p><a href="{{SPACE}}">Fenchel–Nielsen</a> · <a href="{{SIMPLE}}">Pairs of pants: the page in three steps</a> · <a href="https://spacesheep.dev/@yaroslavvb/two-features-two-handles">Two features, two handles</a></p>
+</footer>
+
+</main>
+</body>
+</html>

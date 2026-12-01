@@ -1,0 +1,12 @@
+{
+  "name": "why-fenchel-nielsen",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "figures": "node tools/figures.mjs",
+    "facts": "node tools/shots.mjs",
+    "build": "node tools/figures.mjs && node build.mjs",
+    "test": "node tools/same-pattern.mjs",
+    "check": "node tools/check.mjs"
+  }
+}
