@@ -65,6 +65,10 @@ export const bodyR = (k) => 0.64 + 0.1 * k;
 export const rhoOf = (len) => clamp(0.19 + 0.042 * len, 0.2, 0.5);
 /** A cone point's spike on a ball of radius R: its foot's angular radius and its height (the tip is the cone of angle 2 pi / order). */
 export function spikeOf(order, R) {
+  // (a cusp, order infinity: the cone of angle 0 has no tip to draw. A thin horn stands for it, taller than any
+  // cone's spike, that narrows as a pseudosphere does and ends open: the end of a pseudosphere is what a cusp looks
+  // like, as Chaim Goodman-Strauss put it that day)
+  if (order === Infinity) return { th0: 0.17, h: 1.02 * R, cusp: true };
   const slope = Math.sqrt(order * order - 1), hmax = 0.62 * R, r0 = Math.min(0.26 * R, (1.5 * hmax) / slope);
   return { th0: r0 / R, h: (r0 * slope) / 1.5 };
 }
@@ -614,7 +618,7 @@ export function pose(L, view) {
       const dir = dirs[i];
       if (e.f !== undefined) {
         const sp = spikeOf(view.orders[e.f], R);
-        rec.ends.push({ key: e.key, f: e.f, dir, kind: 'spike', th0: sp.th0, h: sp.h, tip: V.add(c, V.scale(dir, R + sp.h)) });
+        rec.ends.push({ key: e.key, f: e.f, dir, kind: 'spike', th0: sp.th0, h: sp.h, cusp: !!sp.cusp, tip: V.add(c, V.scale(dir, R + sp.h)) });
         continue;
       }
       const cc = L.cuts[e.c];

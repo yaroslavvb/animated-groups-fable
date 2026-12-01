@@ -1,7 +1,7 @@
 // tree.js — a sphere with cone points as a tree of pairs of pants, and its pattern as a tiling by their hexagons.
 //
 // THE STATE (plain data, the whole shape):
-//   orders  [p0, p1, ...]            the cone points: feature f has order orders[f]
+//   orders  [p0, p1, ...]            the cone points: feature f has order orders[f] (Infinity: a cusp, pants.js)
 //   H                                the number of handles (0 on a sphere)
 //   pants   [[e, e, e], ...]         each end { f } (a cone point), { c } (a cut) or { c, s } (one END of a handle: side
 //                                    s = 0, "o-", or 1, "o+", of its waist), counter-clockwise round the hexagon
@@ -41,7 +41,7 @@
 // A TILE is { y, par, M }: the hexagon of pants y (par 0) or its mirror image (par 1), carried by the motion M
 // (orientation-reversing when par is 1) from the standard position of pants y.
 
-import { I3, mul, mulAll, apply, inv, tx, rot, ROT_PI, toDisc, mdot, unitPt, toOrigin, dist, ORIGIN, matDiff, tidy, reflect, det } from './hyp.js';
+import { I3, mul, mulAll, apply, inv, tx, rot, ROT_PI, toDisc, mdot, unitPt, toOrigin, dist, ORIGIN, matDiff, tidy, reflect, det, horo } from './hyp.js';
 import { hexagon, glue, exists } from './pants.js';
 
 export const TW_HALF = 0.5;
@@ -284,12 +284,15 @@ export function geometry(st) {
     }
   }
   // (each hexagon as its centre sees it: what a walk by centres measures and reads; `end` keeps the hexagon's own ends, moved)
-  const hc = hex.map((H, y) => ({ verts: H.verts.map((v) => apply(Ci[y], v)), sides: H.sides.map((sd) => ({ n: apply(Ci[y], sd.n) })), flat: H.flat, radius: H.radius, end: H.end.map((e) => (e.kind === 'cone' ? { kind: 'cone', P: apply(Ci[y], e.P) } : { kind: 'cuff', n: apply(Ci[y], e.n) })) }));
+  const hc = hex.map((H, y) => ({ verts: H.verts.map((v) => apply(Ci[y], v)), sides: H.sides.map((sd) => ({ n: apply(Ci[y], sd.n) })), flat: H.flat, radius: H.radius, end: H.end.map((e) => (e.kind === 'cone' ? { kind: 'cone', P: apply(Ci[y], e.P) } : e.kind === 'cusp' ? { kind: 'cusp', X: apply(Ci[y], e.X) } : { kind: 'cuff', n: apply(Ci[y], e.n) })) }));
   return { st, hex, nb, M, sides, home, corner, glueOf, C, Ci, hc };
 }
 
-/** The cone point f where the standing pants put it (one of its copies). */
-export const conePoint = (geo, f) => { const h = geo.home[f]; return apply(geo.M[h.y], geo.hex[h.y].end[h.i].P); };
+/**
+ * The cone point f where the standing pants put it (one of its copies). A cusp is no point of the plane: what stands
+ * for it here is the middle of the arc of its horocycle of length 1 that its hexagon holds.
+ */
+export const conePoint = (geo, f) => { const h = geo.home[f], e = geo.hex[h.y].end[h.i]; return apply(geo.M[h.y], e.kind === 'cusp' ? apply(mul(e.K, horo(0.25)), ORIGIN) : e.P); };
 
 // ---------------------------------------------------------------------------------------------------------------
 // a set of tiles, looked up by where their centre lies in the disc
@@ -406,7 +409,8 @@ export function locate(geo, x, from = null, max = 4000, accept = null, tol = 1e-
     if (flatOk || !H.flat) {
       const loc = apply(inv(t.M), x);
       let inside = true;
-      for (const s of H.sides) if (mdot(loc, s.n) > tol) { inside = false; break; }
+      // (all of the tile: where a hexagon with a cusp is cut off for measuring, its chord, is no side of it)
+      for (const s of H.sides) if (s.chord === undefined && mdot(loc, s.n) > tol) { inside = false; break; }
       if (inside && (!accept || accept(t))) return t;
     }
     for (const r of geo.nb[t.y][t.par]) {

@@ -8,7 +8,7 @@
 //   canCut / preview / doCut / doJoin, setLen / setTw / rangeOf, pan, encode / decode
 
 import { mul, inv, det, tx, rot, apply, frameToward, dist, fromDisc, posOf, toOrigin, tidy, ORIGIN } from './hyp.js';
-import { defaultState, geometry, pieces, partOf, partKeys, setLength, setTwist, moveView, reroot, isHyperbolic, checkState, centreView, conePoint, LEN_MIN, LEN_MAX, LEN_FLOOR, LEN_CEIL } from './tree.js';
+import { defaultState, geometry, pieces, partOf, partKeys, setLength, setTwist, moveView, reroot, isHyperbolic, checkState, centreView, conePoint, tileHere, LEN_MIN, LEN_MAX, LEN_FLOOR, LEN_CEIL } from './tree.js';
 import { canCut, findArc, cut, join, CUT_LEN_MAX } from './carve.js';
 import { isFlat, defaultFlat, piecesFlat, canCutFlat, findArcFlat, cutFlat, joinFlat, setLengthFlat, setTwistFlat, move, conePointFlat, modelOf, FLAT_LEN_MIN, FLAT_LEN_MAX } from './flat.js';
 
@@ -22,17 +22,20 @@ export const COLORS = ['#0072B2', '#D55E00', '#009E73', '#882E72', '#E69F00', '#
 export const CUT_INK = '#22222a';
 
 /**
- * Read a signature: handles (o), the orders of the cone points (digits 2..9), then a * for each mirror; spaces, commas
- * and dots are skipped. { orders, handles, mirrors: [[corner orders], ...] } or { error }.
+ * Read a signature: handles (o), the orders of the cone points (digits 2..9, or ∞ for a cusp), then a * for each
+ * mirror; spaces, commas and dots are skipped. { orders, handles, mirrors: [[corner orders], ...] } or { error }.
+ * An ∞ is an order like any other (Chaim Goodman-Strauss's suggestion, in a call of Tue 1 Dec 2026); it is also read as the letter i, or inf, which any keyboard has (his ask of
+ * that day: "maybe with an easier way to enter it"), and an address writes it so.
  */
 export function parseSignature(text) {
-  const t = String(text || '').replace(/[\s,.·]/g, '').replace(/∗/g, '*');
+  const t = String(text || '').replace(/[\s,.·]/g, '').replace(/∗/g, '*').replace(/infinity|inf/gi, '∞').replace(/i/gi, '∞');
   if (!t) return { error: '' };
   if (/[x×]/i.test(t)) return { error: 'crosscaps are not cut on this page: they are on the Orbifold editor' };
-  if (!/^[oO2-9*]+$/.test(t)) return { error: 'type handles (o), the orders of the cone points (2 to 9) and mirrors (*): 2345, o33, 33*' };
+  if (!/^[oO2-9∞*]+$/.test(t)) return { error: 'type handles (o), the orders of the cone points (2 to 9, or ∞: the letter i) and mirrors (*): 2345, o33, 33*, 23∞' };
   const [head, ...tails] = t.split('*');
   if (tails.some((x) => /o/i.test(x))) return { error: 'write the handles first: o33*, not 33*o' };
-  const handles = (head.match(/o/gi) || []).length, orders = [...head.replace(/o/gi, '')].map(Number), mirrors = tails.map((x) => [...x].map(Number));
+  if (tails.some((x) => /∞/.test(x))) return { error: 'an ∞ after a * (a corner of a mirror at infinity) is not built on this page yet: ∞ stands among the cone points, before any *' };
+  const handles = (head.match(/o/gi) || []).length, orders = [...head.replace(/o/gi, '')].map((ch) => (ch === '∞' ? Infinity : Number(ch))), mirrors = tails.map((x) => [...x].map(Number));
   const feats = orders.length + 2 * handles + mirrors.length;
   if (mirrors.some((c) => c.length > 6)) return { error: 'six corners at most on a mirror on this page' };
   if (mirrors.some((c) => c.length) && feats < 3) return { error: t + ' has a mirror with corners (a crown) and less than three features: such a crown has no neck to cut round (polygons like *2345 are on the Orbifold editor)' };
@@ -40,6 +43,7 @@ export function parseSignature(text) {
   if (feats < 3) return { error: 'three features at least (a cone point is one, a mirror one, a handle two)' };
   if (feats > MAX_FEATURES) return { error: 'eight features at most on this page (a cone point is one, a mirror one, a handle two)' };
   if (!handles && !mirrors.length && isFlat(orders)) return { orders, handles: 0, mirrors: [] };
+  if (!handles && !mirrors.length && orders.length === 3 && orders.filter((p) => p === 2).length === 2 && orders.includes(Infinity)) return { error: t + ' is flat: its pattern is a frieze, a strip, which this page does not draw. Raise a 2' };
   if (!isHyperbolic(orders, handles, mirrors)) return { error: t + ' is not hyperbolic (its features take up too little): add a feature or raise an order' };
   return { orders, handles, mirrors };
 }
@@ -57,8 +61,12 @@ export const ordersOf = (m) => m.st.orders;
 /** The corners of each mirror, in the order of the mirrors: [] for a mirror with none. */
 const mirrorsIn = (st) => Array.from({ length: st.B || 0 }, (_, k) => ((st.crowns || [])[k] ? st.crowns[k].corners.map((j) => st.corners[j]) : []));
 export const sigOf = (m) => ({ orders: m.st.orders.slice(), handles: m.st.H || 0, mirrors: m.kind === 'H' ? mirrorsIn(m.st) : [] });
-export const sigText = (m) => 'o'.repeat(m.st.H || 0) + m.st.orders.join('') + (m.kind === 'H' ? mirrorsIn(m.st).map((c) => '*' + c.join('')).join('') : '');
-export const nameOf = (m, f) => LETTERS[f] + m.st.orders[f];
+/** An order as it is written: a digit, or ∞ for a cusp. */
+export const orderText = (p) => (p === Infinity ? '∞' : String(p));
+export const sigText = (m) => 'o'.repeat(m.st.H || 0) + m.st.orders.map(orderText).join('') + (m.kind === 'H' ? mirrorsIn(m.st).map((c) => '*' + c.join('')).join('') : '');
+/** The signature as an address writes it: i for ∞ (Spacesheep's viewer takes letters and digits into its own bar, and no ∞). */
+export const sigToken = (m) => sigText(m).replace(/∞/g, 'i');
+export const nameOf = (m, f) => LETTERS[f] + orderText(m.st.orders[f]);
 const SUB = '₀₁₂₃₄₅₆₇₈₉';
 /**
  * The features, in the order of their colours: the cone points, the two ends of each handle (o- and o+), the mirrors.
@@ -66,7 +74,8 @@ const SUB = '₀₁₂₃₄₅₆₇₈₉';
  * Each { i, key, end, kind: 'cone' | 'port' | 'mirror' | 'crown', name, color } (end: what the engine calls it).
  */
 export function featuresOf(m) {
-  const out = m.st.orders.map((p, f) => ({ key: 'f' + f, end: { f }, kind: 'cone', order: p, name: LETTERS[f] + p }));
+  // (a cone point of order infinity is a cusp: kind 'cusp')
+  const out = m.st.orders.map((p, f) => ({ key: 'f' + f, end: { f }, kind: p === Infinity ? 'cusp' : 'cone', order: p, name: LETTERS[f] + orderText(p) }));
   if (m.kind === 'H') {
     const H = m.st.H || 0, waists = Object.entries(m.st.cuts).filter(([, c]) => c.o !== undefined).sort((a, b) => a[1].o - b[1].o);
     for (const [id, c] of waists) for (const s of [0, 1]) out.push({ key: 'c' + id + (s ? '+' : '-'), end: { c: Number(id), s }, kind: 'port', o: c.o, cut: Number(id), name: 'o' + (H > 1 ? SUB[c.o + 1] : '') + (s ? '⁺' : '⁻') });
@@ -108,7 +117,9 @@ export function preview(m, x, y) {
       return r;
     }
     const A = findArc(m.st, x, y, m.geo);
-    const r = { ok: !A.tooLong, a: A.a, b: A.b, len: A.len, line: A.line };
+    // (an end that is a cusp: the arc is drawn on from its horocycle towards the ideal point, far enough to reach the rim of any picture)
+    const on = (p, X) => { if (!X) return p; const k = Math.exp(-9), sh = Math.sinh(9); return [k * p[0] + sh * X[0], k * p[1] + sh * X[1], k * p[2] + sh * X[2]]; };
+    const r = { ok: !A.tooLong, a: on(A.a, A.ax), b: on(A.b, A.bx), len: A.len, line: A.line };
     if (A.tooLong) r.why = 'the cut round these two would be ' + A.len.toFixed(1) + ' long: more than this page goes to (' + CUT_LEN_MAX + ')';
     return r;
   } catch (e) { return { ok: false, why: e.message.replace(/^carve: /, '') }; }
@@ -144,6 +155,36 @@ export function shift(m, S) {
   moveView(m.st, S);
   if (!m.st.view.every(Number.isFinite)) m.st.view = was;
   refresh(m);
+}
+/**
+ * How deep into a cusp the middle of the picture may go: this far inside the cusp's horocycle of length 1. Deeper
+ * there is nothing to see (the pattern lies outside that horocycle, and is by then a sliver at the far edge of the
+ * disc), and no end to it: the cusp is infinitely far, and thirty units in the numbers no longer hold a picture.
+ */
+export const CUSP_DEPTH_MAX = 2;
+/**
+ * Hold the picture's middle out of the depths of a cusp: if it stands deeper than CUSP_DEPTH_MAX in a cusp's
+ * horoball, the picture is slid straight back out to that depth (along the line from the middle to the cusp), and the
+ * motion that did it is returned; null if nothing was moved. A slide into a cusp so ends as a slide along its
+ * horocycle: the part of the move towards the cusp is taken back, the part across it stays.
+ */
+export function fence(m) {
+  if (m.kind !== 'H' || !m.st.orders.includes(Infinity) || !m.st.view.every(Number.isFinite)) return null;
+  const t = tileHere(m.geo);
+  if (!t) return null;
+  const H = m.geo.hex[t.y];
+  for (let i = 0; i < 3; i++) {
+    if (H.end[i].kind !== 'cusp') continue;
+    const X = apply(t.M, H.end[i].X), depth = -Math.log(X[2]);
+    if (!(depth > CUSP_DEPTH_MAX)) continue;
+    const phi = Math.atan2(X[1], X[0]), C = mul(mul(rot(phi), tx(depth - CUSP_DEPTH_MAX)), rot(-phi));
+    const was = m.st.view;
+    moveView(m.st, C);
+    if (!m.st.view.every(Number.isFinite)) { m.st.view = was; return null; }
+    refresh(m);
+    return C;
+  }
+  return null;
 }
 /** After a pan: stand the tree on the tile under the centre again (numbers stay small). */
 export function settle(m) { if (m.kind === 'H') { reroot(m.st, m.geo); refresh(m); } }
@@ -184,7 +225,7 @@ export function endTokens(m) {
   };
 }
 export function encode(m) {
-  const k = sigText(m);
+  const k = sigToken(m);
   if (m.kind === 'E') return `k=${k}&e=${m.st.pair.join('')}.${m.st.other.join('')}_${num(m.st.len)}_${num(m.st.tw)}_${m.st.vis | 0}`;
   // a cut is a letter, in the order of the cuts' numbers; the o+ end of a handle's waist is that letter as a capital
   const ids = Object.keys(m.st.cuts).map(Number).sort((a, b) => a - b), letter = new Map(ids.map((id, i) => [id, String.fromCharCode(97 + i)]));
@@ -273,7 +314,7 @@ export function decode(text) {
     if (st.pants.some((pp) => pp.length !== 3) || Object.values(st.cuts).some((x) => !Number.isFinite(x.len + x.tw)) || checkState(st)) return m;
     centreView(st); reroot(st);
     const mm = { kind: 'H', st, geo: geometry(st) };
-    if (q.get('v')) applyView(mm, q.get('v'));
+    if (q.get('v')) { applyView(mm, q.get('v')); if (!mm.st.view.every(Number.isFinite) || !tileHere(mm.geo)) recentre(mm); else if (fence(mm)) reroot(mm.st, mm.geo), refresh(mm); }
     return mm;
   } catch { return null; }
 }

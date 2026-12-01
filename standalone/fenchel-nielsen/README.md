@@ -265,11 +265,11 @@ features (the polygon `*2345`, `3*33`), are refused with a reason.
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 75 tests, about 45 s (11 on the chainmail holding still: test/chain-steady.test.js; 4 on a drag that turns nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 8 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 89 tests, about 70 s (14 on cusps: test/cusps.test.js) (11 on the chainmail holding still: test/chain-steady.test.js; 4 on a drag that turns nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 8 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>]   # 171 checks in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>]   # 188 checks (17 on ∞) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -300,7 +300,71 @@ His ask: *"create a simplified page and an animation video suitable for twitter 
   `2·δ/R`; the gesture's anchor is renewed at 2.6): the drift fix of that morning had taken the swipe over without
   either (AGENTS.md, "120 Hz smoothness").
 
+## ∞: a cusp (Tue 1 Dec 2026)
+
+His ask, after a call that morning in which he showed this page to Chaim Goodman-Strauss and Vladimir: *"implement
+the "infinity" symbol (maybe with an easier way to enter it), with transcript of the discussion attached"*. In the
+call Chaim suggested allowing ∞ as a symbol, and said what it means: the larger the order, the steeper the cone; at ∞
+the cone angle is 0 and the tip infinitely far away; otherwise it is a feature like any other, and all that held
+before still holds. (The transcript is not in this repo, and nothing is quoted from it: it holds other people's words.)
+
+**What it is.** `23∞`, `∞∞∞∞`, `o∞`, `3∞*`: an order may be ∞, among the cone points (before any `*`). It is a true
+cusp, an ideal point, not a large order standing in for one. In the field the letter `i` turns into ∞ as it is typed
+(`inf` when pasted), and a small ∞ at the field's end types one at the caret (∞ is Option-5 on a Mac and on no key of
+a phone). An address writes `i` (`k=23i`: Spacesheep's bar takes letters and digits), and reads `i` or ∞.
+
+**The geometry** (`pants.js`, `hyp.js`). A pair of pants is still two copies of the triangle of three lines with
+`<w_j, w_k> = -c_i`; a cusp has `c = 1`, its two seams are asymptotic. A length to a cusp is taken to its **horocycle
+of length 1**: the null vector `X = 2 mcross(w_j, w_k)` has it as `{ x : -<x, X> = 1 }` (a null vector is an ideal
+point and one horocycle round it). The seam opposite the cusp touches the horocycle `2 (c_j + c_k)` times as long, and
+`c_j + c_k >= 1/2` (`23∞`), `>= 1` with a cuff: so that horoball lies inside its pair of pants whatever the shape, and
+on a surface that can be cut everything else keeps ln 2 away from it. One formula gives every seam, to a cone point, a
+cuff or that horocycle: `e^d = m / (s_0 s_1)`, `m + k / m = 2 (c_2 + c_0 c_1)`, `k = (1 - c_0^2)(1 - c_1^2)`, `s = 1`
+for a cusp. A cusp end has a frame `K` on its horocycle and `horo(u)`, the slide along a horocycle, is to it what
+`tx` is to a cuff. Checked: the pair of pants `(10^6, 3, 4)` comes to `(∞, 3, 4)`; `∞∞∞∞` opens as the double of
+the ideal square with its cut `2 acosh 3`, and the cut round the next two cusps, found by the search, is `2 acosh 3` too.
+
+**A hexagon with a cusp is measured by a finite polygon**: cut off by a chord at the horocycle of length 1/2
+(`CUSP_TRIM`). Nothing that is drawn or searched for lies beyond, and the plane less the horoballs is connected, so
+every walk and every distance routine works as it was (`gapTo`, `coshGap`, `tilesNear`, `around`). Only the question
+"which tile holds this point" takes the whole tile (`locate` skips chord sides).
+
+**Cut** (`carve.js`): the arc to a cusp is the line to its ideal point, ending where it crosses the horocycle of
+length 1; from a cusp the search sets out from one turn of that horocycle, as from one turn of a cuff. The landmarks
+that hold the pattern still across a cut include the points where the line between two cusps crosses their horocycles
+(a sphere of cusps alone has no cone point to go by).
+
+**The pattern.** A cusp's collar in the chainmail is a loop that touches the rim, one turn of it laid once a unit
+along the horocycle (a scene lists a cusp as it lists an end of a handle). It is measured from the horocycle of
+length 1/2 (`CUSP_DEEP`): measured from the one of length 1, the collars of `23∞` were pinched to nothing at the cone
+point of order 2, which lies on it. A cusp as a neighbour holds a ray back at
+`tanh r = (-<a, X> - 1) / (1 + <v, X>)`. The commas of a cusp are one a turn, sized by the room the cusp has
+(`cuspSize`), just inside the horocycle of length 1 on `23∞`. The cusp's name stands at the middle of that horocycle's
+circle, a dot marks it on the rim, and a tap anywhere in the horoball chooses it. The commas of a surface with a cusp
+are drawn by this page, not by the other page's disc (its tiles do not reach the rim).
+
+**The fence** (`model.js`, `fence`). The middle of the picture goes 2 into a cusp's horoball and no farther: what a
+slide goes deeper is taken back, so it ends as a slide along the horocycle. Without it a few swipes took the numbers
+past what holds a picture (15 in, the view overflowed and a scene of 120 000 cusps took 7 s).
+
+**The figure**: a cusp is a thin horn that narrows as a pseudosphere does and ends open (`hornRings`).
+
+**Found on the way** (`disc.js`): a rim that is laid a turn at a time (beside a waist, a mirror, a neck, round a cusp)
+was drawn small with every n-th of its points counted from each turn's own first point; a Cut moves where the turns
+begin, and on `∞∞∞∞` it changed 2.5 % of the pane's pixels, all in specks near the rim. Now the points kept are
+counted in the rim's own row of points (`i0`): 0.2 %, and none where the cut is one the surface opens with.
+
+Tests: `test/cusps.test.js` (14: the hexagons, the tiling far into a cusp, every point of every rim by trial, no jump
+along any slider, cuts down to pairs of pants, the prints across a Cut, the fence). `tools/check.mjs` has a block.
+
+Not built: ∞ after a `*` (a corner of a mirror at infinity).
+
 ## Choices of mine he has not judged
+
+- ∞: the horocycle of length 1 as what a cusp is measured to (lengths, Cut), and the one of length 1/2 for its
+  collar; the letter `i` for ∞ in the field and in addresses; two more chips (`23∞`, `∞∞∞∞`); the fence at depth 2;
+  a cusp's collar lies under the collars of features named before it, as every collar does (on `23∞` it shows as the
+  thin green bands inside the blue ones: `∞23` puts it on top).
 
 - The figure is schematic (how the pieces hang together), not metric; a neck's width follows the cut's length.
 - Since his 29 Nov ask the figure no longer shows the twist a cut is born with by how the far piece is turned (that
@@ -351,6 +415,7 @@ His ask: *"create a simplified page and an animation video suitable for twitter 
   number less than there are corners) open at 2.4 and are held still. On the Orbifold editor they have sliders.
 - A crown on a surface with fewer than three features: the polygon `*2345` (no neck: the whole surface is the
   collar) and `3*33` (a cone point's neck is the cone point). The Orbifold editor has them.
+- ∞ as a corner of a mirror (`*∞∞`): among the cone points only.
 - Crosscaps; more than eight features; fewer than three (a disc with one cone point and a mirror has no curve to cut).
 - A crown's print in the pattern is small and far out: the collar lies behind the neck, away from the centre the page
   opens on (drag the pattern to bring it in).

@@ -111,8 +111,17 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         if (kmax * 0.9 < 1.1) continue;                                     // too small to see
         // (drawn small, a rim is drawn with fewer of its points: stretches of two pixels or so)
         const step = poly.h ? Math.max(1, Math.min(12, Math.floor(2.4 / (kmax * poly.h)))) : kmax < 7 ? 4 : kmax < 18 ? 2 : 1, last = open ? m - 1 : m;
+        // (a rim that runs beside a line or round a cusp is laid a turn at a time, and where its turns begin changes
+        // with a Cut. Drawn small, such a rim skips points by the scale AT each point, in powers of two, and stops at
+        // the points whose number in the rim's own count is a multiple of the skip: the same points, and so the same
+        // pixels, wherever the turns begin. Until Tue 1 Dec 2026 a turn skipped evenly from its own first point, and a
+        // Cut on ∞∞∞∞ changed 2.5 % of the pane's pixels, all of them in small copies near the rim.)
+        const counted = open && poly.h && poly.i0 !== undefined;
         for (let j = 0; j < last;) {
-          const j2 = Math.min(j + step, last), a = j, b2 = j2 % m, kk = (K2[a] + K2[b2]) / 2;
+          let j2 = j + step;
+          if (counted) { const want = 2.4 / (K2[j] * poly.h), s = want >= 8 ? 8 : want >= 4 ? 4 : want >= 2 ? 2 : 1; j2 = j + s - ((((poly.i0 + j) % s) + s) % s); }
+          j2 = Math.min(j2, last);
+          const a = j, b2 = j2 % m, kk = (K2[a] + K2[b2]) / 2;
           if (kk * 0.9 >= 1.1) { const d = into(Math.max(0.5, Math.min(11, RIB * 2 * kk))); d.moveTo(X2[a], Y2[a]); d.lineTo(X2[b2], Y2[b2]); }
           j = j2;
         }
@@ -199,7 +208,9 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       if (o.kind === 'H') {
         // the geodesic from a to b
         const a = pv.a, b = pv.b, c = -(a[0] * b[0] + a[1] * b[1] - a[2] * b[2]), d = Math.acosh(Math.max(1, c)), sh = Math.sinh(d) || 1;
-        for (let i = 0; i <= 24; i++) { const t = (i / 24) * d, ka = Math.sinh(d - t) / sh, kb = Math.sinh(t) / sh, p = [a[0] * ka + b[0] * kb, a[1] * ka + b[1] * kb, a[2] * ka + b[2] * kb]; if (i) ctx.lineTo(X(p), Y(p)); else ctx.moveTo(X(p), Y(p)); }
+        // (an arc to a cusp runs on to the rim: a long way, with most of its bend near the middle of the picture)
+        const N = Math.max(24, Math.min(240, Math.ceil(d * 8)));
+        for (let i = 0; i <= N; i++) { const t = (i / N) * d, ka = d > 30 ? (t < d / 2 ? Math.exp(-t) : 0) : Math.sinh(d - t) / sh, kb = d > 30 ? (t > d / 2 ? Math.exp(t - d) : 0) : Math.sinh(t) / sh, p = [a[0] * ka + b[0] * kb, a[1] * ka + b[1] * kb, a[2] * ka + b[2] * kb]; if (i) ctx.lineTo(X(p), Y(p)); else ctx.moveTo(X(p), Y(p)); }
       } else { ctx.moveTo(X(pv.a), Y(pv.a)); ctx.lineTo(X(pv.b), Y(pv.b)); }
       ctx.stroke();
       const line = o.kind === 'H' ? (pv.line ? { n: pv.line } : null) : (pv.p ? { p: pv.p, t: pv.t } : null);
@@ -227,7 +238,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       // (two copies equally near, as on a symmetric shape: the upper one, then the one further left; else the name would
       // jump from one to the other whenever the list comes in another order, as it does after a Cut)
       const sooner = (a, b) => (Math.abs(a[1] - b[1]) > 1e-6 * (1 + a[2]) ? a[1] > b[1] : a[0] < b[0]);
-      for (const c of sc.cones) { const d = o.kind === 'H' ? c.p[2] : Math.hypot(c.p[0], c.p[1]), was = nearest[c.f]; if (!was || d < was.d - 1e-7 * (1 + d) || (Math.abs(d - was.d) <= 1e-7 * (1 + d) && sooner(c.p, was.c.p))) nearest[c.f] = { c, d }; }
+      for (const c of sc.cones) { if (c.cusp) continue; const d = o.kind === 'H' ? c.p[2] : Math.hypot(c.p[0], c.p[1]), was = nearest[c.f]; if (!was || d < was.d - 1e-7 * (1 + d) || (Math.abs(d - was.d) <= 1e-7 * (1 + d) && sooner(c.p, was.c.p))) nearest[c.f] = { c, d }; }
       for (const nc of nearest) {
         if (!nc) continue;
         const c = nc.c, k = scaleAt(c.p);
@@ -239,8 +250,33 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         ctx.fillStyle = selC.has(c.f) ? ink : o.colors[c.f]; ctx.fillText(t, x, y + 0.5);
       }
     }
+    // ---- cusps: each is a point of the rim. Its horocycle of length 1 is a circle that touches the rim there, from
+    // the point of it nearest the middle (at tanh(D / 2), D = ln X[2] its distance) out to the rim; the cusp's name
+    // stands at that circle's middle, on the copy whose circle is largest (if it has room for a name)
+    const ideal = o.kind === 'H' && sc.ideal ? sc.ideal : [];
+    if (o.names && ideal.length) {
+      const best = new Map();
+      for (const c of ideal) { const was = best.get(c.f), z = c.X[2]; if (!was || z < was.X[2] * (1 - 1e-7) || (z <= was.X[2] * (1 + 1e-7) && (Math.abs(c.X[1] / z - was.X[1] / was.X[2]) > 1e-6 ? c.X[1] / z > was.X[1] / was.X[2] : c.X[0] / z < was.X[0] / was.X[2]))) best.set(c.f, c); }
+      ctx.font = '600 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (const [f, c] of best) {
+        const t = o.names[f], z = c.X[2], r0 = (z - 1) / (z + 1), rad = (Rpx * (1 - r0)) / 2;
+        if (!t || rad < 15) continue;
+        const dl = Math.hypot(c.X[0], c.X[1]) || 1, rc = (1 + r0) / 2, x = cx + (Rpx * rc * c.X[0]) / dl, y = cy - (Rpx * rc * c.X[1]) / dl, w = ctx.measureText(t).width + 8;
+        ctx.fillStyle = dark ? 'rgba(23,34,32,0.86)' : 'rgba(255,255,255,0.88)';
+        ctx.beginPath(); ctx.roundRect(x - w / 2, y - 9, w, 18, 5); ctx.fill();
+        ctx.fillStyle = selC.has(f) ? ink : o.colors[f]; ctx.fillText(t, x, y + 0.5);
+      }
+    }
     ctx.restore();
     if (o.kind === 'H' && !over) { ctx.beginPath(); ctx.arc(cx, cy, Rpx, 0, TAU); ctx.lineWidth = 1.2; ctx.strokeStyle = dark ? '#5d6b68' : '#7d8a87'; ctx.stroke(); }
+    // (and the cusps themselves: a dot on the rim for each whose horocycle is a few pixels across, in its colour when chosen)
+    for (const c of ideal) {
+      const z = c.X[2], rad = Rpx / (z + 1);
+      if (rad < 2.5) continue;
+      const dl = Math.hypot(c.X[0], c.X[1]) || 1, x = cx + (Rpx * c.X[0]) / dl, y = cy - (Rpx * c.X[1]) / dl, r = Math.max(1.3, Math.min(3.6, 0.2 * rad)), on = selC.has(c.f);
+      if (on) { ctx.beginPath(); ctx.arc(x, y, r + 2.6, 0, TAU); ctx.fillStyle = dark ? 'rgba(255,214,64,0.95)' : 'rgba(255,196,0,0.98)'; ctx.fill(); }
+      ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fillStyle = ink; ctx.fill();
+    }
   };
 
   // ---- taps and pans

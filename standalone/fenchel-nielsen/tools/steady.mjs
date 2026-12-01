@@ -31,6 +31,8 @@ function profiles(m) {
   for (const x of F) {
     const rim = got[x.key];
     if (!rim.open) { const Fi = inv(mul(cornerFrame(m.geo, x.end.f), rot(starts[x.key]))); out[x.name] = rim.pts.map((q) => Math.acosh(Math.max(1, apply(Fi, q)[2]))); continue; }
+    // (a cusp: how far its rim stands off the horocycle it is measured from, at the same places along it every time)
+    if (rim.cusp) { out[x.name] = rim.off.slice(); continue; }
     const len = m.st.cuts[x.cut].len, n = rim.pts.length - 1, u0 = Math.atanh(rim.pts[0][0] / rim.pts[0][2]), rs = rim.pts.map((q) => Math.asinh(q[1])), row = [];
     for (let j = 0; j < 160; j++) { let t = (((j / 160) * len - u0) / len) % 1; if (t < 0) t += 1; const i = Math.min(n - 1, Math.floor(t * n)), f = t * n - i; row.push(rs[i] * (1 - f) + rs[i + 1] * f); }
     out[x.name] = row;

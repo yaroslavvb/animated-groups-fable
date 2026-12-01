@@ -173,7 +173,23 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     }
   }
   const OVER = 0.006;      // the ends' surfaces run this far (radians) onto the ball past the hole's rim, so that no crack shows
-  function spikeRings(R, th0, h) {
+  /**
+   * A cusp's horn: its foot leaves the ball as a spike's does, and from there its radius falls off as e^(-s) while
+   * its height rises as s^1.5 (s from 0 at the foot to 1 at the top), down to a twentieth of the foot's: a hair, left open.
+   */
+  function hornRings(R, th0, h) {
+    const rings = [], m = 30, T0 = 0.05, L = Math.log(1 / T0);
+    for (let i = 0; i <= m + 1; i++) {
+      const s = i <= m ? 1 - i / m : 0, t = i <= m ? Math.exp(-L * s) : 1 + OVER / th0, th = th0 * t, z = i <= m ? h * Math.pow(s, 1.5) : 0, rad = R + z;
+      // (d z / d t, t the angle from the axis in units of the foot's: s = ln(1 / t) / L)
+      const dz = i <= m ? (-1.5 * h * Math.sqrt(s)) / (t * L) : 0;
+      const dA = dz * Math.cos(th) - rad * Math.sin(th) * th0, dB = dz * Math.sin(th) + rad * Math.cos(th) * th0, l = Math.hypot(dA, dB) || 1;
+      rings.push({ A: rad * Math.cos(th), B: Math.max(1e-4, rad * Math.sin(th)), nA: dB / l, nB: -dA / l, t: Math.min(1, 1 - s) });
+    }
+    return rings;
+  }
+  function spikeRings(R, th0, h, cusp = false) {
+    if (cusp) return hornRings(R, th0, h);
     const rings = [], m = 16;
     for (let i = 0; i <= m + 1; i++) {
       const t = i <= m ? i / m : 1 + OVER / th0, tt = Math.min(1, t), th = th0 * t, z = h * Math.pow(1 - tt, 1.5), rad = R + z;
@@ -419,7 +435,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
           // the tip in the cone point's own colour; when chosen, a bright band round the foot
           const c = deco.color ? deco.color(e.f) : th.ink;
           rings.set([th.hi[0], th.hi[1], th.hi[2], 1], 4 * i); bands[i] = sel ? 0.1 : 0;
-          revolve(p.c, e.dir, spikeRings(p.R, e.th0, e.h), [c[0], c[1], c[2], 1], 0, 40);
+          revolve(p.c, e.dir, spikeRings(p.R, e.th0, e.h, e.cusp), [c[0], c[1], c[2], 1], 0, 40);
         } else {
           coss[i] = Math.cos(e.thB);
           const c = sel ? th.hi : th.ink;

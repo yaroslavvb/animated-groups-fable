@@ -15,7 +15,7 @@
 //   framesOf(model, theta)          -> [C_f]: world = T * C_f * polygon, T from a scene's cone entry
 //   retie(before, after, theta)     -> the angles that leave every comma where it is
 
-import { mul, inv, apply, rot, tx, dist } from './hyp.js';
+import { mul, inv, apply, rot, tx, ty, dist, mdot, horo, horoDist, matDiff } from './hyp.js';
 import { modelOf, move } from './flat.js';
 import { scene, cornerFrame } from './pattern.js';
 import { featuresOf } from './model.js';
@@ -26,6 +26,21 @@ import { featuresOf } from './model.js';
  * with (the nearest other comma's middle is then 1.35 away or more; a comma reaches 0.83 of its size from its middle).
  */
 export const PORT_SIZE = 0.7, PORT_OFF = 0.62;
+/**
+ * A cusp is printed as one comma a turn: a pinwheel of infinitely many about a point infinitely far. The commas
+ * stand a little INSIDE its horocycle of length 1 (CUSP_OFF is how far outside), where no other feature's print can
+ * come (on 23∞ the cone point of order 2 lies on that horocycle); the turns are 0.74 apart there, so the comma is small.
+ */
+export const CUSP_SIZE = 0.33, CUSP_OFF = -0.3;
+/**
+ * ... and where the cusp has room (`room`: how far its horocycle of length 1 is from the nearest other feature, at
+ * the shape the surface opens with), larger and farther out, up to the size of a handle's: the turns are e^off apart
+ * at the distance off outside the horocycle, and the comma keeps to the cusp's own half of the room.
+ */
+export const CUSP_SIZE_MAX = 0.7;
+export const cuspSize = (room) => Math.max(CUSP_SIZE, Math.min(CUSP_SIZE_MAX, CUSP_SIZE + 0.16 * room));
+/** How far outside the horocycle of length 1 a cusp's comma of that size stands (inside it, when negative). */
+export const cuspOff = (size) => CUSP_OFF + ((size - CUSP_SIZE) / (CUSP_SIZE_MAX - CUSP_SIZE)) * 0.8;
 const up = (h) => [1, 0, 0, 0, Math.cosh(h), Math.sinh(h), 0, Math.sinh(h), Math.cosh(h)];
 
 /** The commas of one cone point: p of them, a head and a tail that curls on round the point. */
@@ -75,22 +90,38 @@ export function sizesFor(model) {
     for (const c of sc.cones) if (c.f === f && (!base || (model.kind === 'H' ? c.p[2] < base.p[2] : Math.hypot(c.p[0], c.p[1]) < Math.hypot(base.p[0], base.p[1])))) base = c;
     if (!base) continue;
     for (const c of sc.cones) { const x = far(c.p, base.p); if (x > 1e-6 && x < d[f]) d[f] = x; }
+    // (a cusp near by: its commas keep to less than half of the way from its horocycle of length 1 to anything, so
+    // that horocycle counts as a neighbour's place)
+    for (const c of sc.ideal || []) { const x = horoDist(base.p, c.X) + 0.05; if (x < d[f]) d[f] = Math.max(0, x); }
   }
   const sizes = d.map((x) => Math.max(0.16, Math.min(0.9, 0.46 * (Number.isFinite(x) ? x : 1.2))));
   // (then one size for every end of a handle)
-  for (const x of featuresOf(model)) if (x.kind !== 'cone') sizes[x.i] = x.kind === 'port' ? PORT_SIZE : x.kind === 'crown' ? CORNER_SIZE : 0;
+  for (const x of featuresOf(model)) if (x.kind !== 'cone') sizes[x.i] = x.kind === 'port' ? PORT_SIZE : x.kind === 'cusp' ? CUSP_SIZE : x.kind === 'crown' ? CORNER_SIZE : 0;
+  // (a cusp: by its room. Its copy nearest the middle, and the nearest of everything else to that copy's horocycle)
+  for (const x of featuresOf(model)) {
+    if (x.kind !== 'cusp') continue;
+    let own = null, room = Infinity;
+    for (const c of sc.ideal || []) if (c.f === x.end.f && (!own || c.X[2] < own.X[2])) own = c;
+    if (!own) continue;
+    for (const c of sc.cones) room = Math.min(room, horoDist(c.p, own.X));
+    for (const c of sc.ideal) { if (c === own) continue; const g = -mdot(own.X, c.X) / 2; if (g > 1e-9) room = Math.min(room, Math.log(g)); }
+    for (const l of sc.lines) room = Math.min(room, Math.log(Math.max(1e-9, Math.abs(mdot(l.n, own.X)))));
+    sizes[x.i] = cuspSize(Math.max(0, Number.isFinite(room) ? room : 0));
+  }
   return sizes;
 }
 /** The outlines of every feature's print: a pinwheel for a cone point, one comma for an end of a handle. */
-export const polysFor = (model, sizes) => featuresOf(model).map((x) => (x.kind === 'cone' ? commaPolys(x.order, sizes[x.i], model.kind) : x.kind === 'port' ? commaPolys(1, sizes[x.i], 'H') : null));   // (a mirror has no print of its own: the pattern is reflected in it)
+export const polysFor = (model, sizes) => featuresOf(model).map((x) => (x.kind === 'cone' ? commaPolys(x.order, sizes[x.i], model.kind) : x.kind === 'port' ? commaPolys(1, sizes[x.i], 'H') : x.kind === 'cusp' ? commaPolys(1, sizes[x.i], 'H').map((poly) => poly.map((q) => apply(ty(cuspOff(sizes[x.i])), q))) : null));   // (a mirror has no print of its own: the pattern is reflected in it)
 
 /**
  * C for every feature: a scene's cone entry { f, T } has its commas at T * C_f * polygon; a row { c, s, F } of a
- * handle's end has its comma at F * C * polygon, theta along the waist from the row's point and PORT_OFF off it.
+ * handle's end has its comma at F * C * polygon, theta along the waist from the row's point and PORT_OFF off it;
+ * a cusp's entry { f, F } likewise, theta along its horocycle (how far off it the comma stands is in the comma's own
+ * outline: polysFor).
  */
 export function framesOf(model, theta) {
   if (model.kind === 'E') { const m = modelOf(model.st); return model.st.orders.map((_, f) => mul(move(m.pts[f][0], m.pts[f][1]), rot(theta[f] || 0))); }
-  return featuresOf(model).map((x) => (x.kind === 'cone' ? mul(cornerFrame(model.geo, x.end.f), rot(theta[x.i] || 0)) : x.kind === 'port' ? mul(tx(theta[x.i] || 0), up(PORT_OFF)) : [1, 0, 0, 0, 1, 0, 0, 0, 1]));
+  return featuresOf(model).map((x) => (x.kind === 'cone' ? mul(cornerFrame(model.geo, x.end.f), rot(theta[x.i] || 0)) : x.kind === 'port' ? mul(tx(theta[x.i] || 0), up(PORT_OFF)) : x.kind === 'cusp' ? horo(theta[x.i] || 0) : [1, 0, 0, 0, 1, 0, 0, 0, 1]));
 }
 
 /**
@@ -107,6 +138,7 @@ export function retie(before, after, theta) {
   }
   const oldC = framesOf(before, theta), newC = framesOf(after, new Array(theta.length).fill(0)), out = new Array(Math.max(n, theta.length)).fill(0);
   for (let f = 0; f < n; f++) {
+    if (after.st.orders[f] === Infinity) continue;                        // (a cusp: below, with the lines)
     const h = after.geo.home[f], Wnew = mul(after.geo.M[h.y], newC[f]), p = [Wnew[2], Wnew[5], Wnew[8]];
     const sc = scene(before, Math.acosh(Math.max(1, p[2])) + 0.6);
     let hit = null;
@@ -122,6 +154,22 @@ export function retie(before, after, theta) {
   const collar = (y) => after.st.pants[y].some((e) => e.k !== undefined || e.twin);
   for (const x of featuresOf(after)) {
     if (x.kind === 'cone') continue;
+    if (x.kind === 'cusp') {
+      // a cusp's comma rides on its horocycle: the new pair of pants' frame stands at another point of it, and the
+      // comma's place is counted from there (one turn is one unit)
+      const hm = after.geo.home[x.end.f], Fn = mul(after.geo.M[hm.y], after.geo.hex[hm.y].end[hm.i].K);
+      const sc = scene(before, Math.acosh(Math.max(1, Fn[8])) + 0.6);
+      let best = null;
+      for (const r of sc.cusps || []) {
+        if (r.f !== x.end.f) continue;
+        const rel = mul(inv(Fn), r.F), u = rel[2];
+        if (matDiff(rel, horo(u)) > 1e-5 * (1 + u * u)) continue;         // not this copy of the cusp
+        if (best === null || Math.abs(u) < Math.abs(best)) best = u;
+      }
+      const was = theta[x.i] || 0;
+      out[x.i] = best === null ? was : best + was - Math.round(best + was);
+      continue;
+    }
     const port = x.kind === 'port', c = x.end.c, s = x.end.s, L = after.st.cuts[c].len, at = port ? after.geo.sides[c][s] : after.geo.sides[c].find((q) => q && !collar(q.y));
     if (!at) continue;
     const Fn = mul(after.geo.M[at.y], after.geo.hex[at.y].end[at.i].K);

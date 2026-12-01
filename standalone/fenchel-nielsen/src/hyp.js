@@ -44,6 +44,15 @@ export const rot = (a) => { const c = Math.cos(a), s = Math.sin(a); return [c, -
 export const ROT_PI = [-1, 0, 0, 0, -1, 0, 0, 0, 1];
 /** The slide by d along the x axis. */
 export const tx = (d) => { const c = Math.cosh(d), s = Math.sinh(d); return [c, 0, s, 0, 1, 0, s, 0, c]; };
+/**
+ * The slide by the arc length u along the HOROCYCLE through the origin that is tangent to the x axis there and has
+ * its centre at the ideal point below, (0, -1, 1): the parabolic motion that keeps that ideal point. What tx is to a
+ * line, this is to a horocycle. In these coordinates a point p has the level p[1] + p[2] (1 on the horocycle, more
+ * outside it, e^h at the distance h outside) and stands at p[0] / (p[1] + p[2]) along it.
+ */
+export const horo = (u) => { const h = (u * u) / 2; return [1, u, u, -u, 1 - h, -h, u, h, 1 + h]; };
+/** The slide by h along the y axis (up, for h > 0). */
+export const ty = (h) => { const c = Math.cosh(h), s = Math.sinh(h); return [1, 0, 0, 0, c, s, 0, s, c]; };
 /** The mirror in the line with unit normal n. */
 export function reflect(n) {
   const a = n[0], b = n[1], c = n[2];
@@ -116,6 +125,24 @@ export const commonPerp = (n1, n2) => unitLn(mcross(n1, n2));
 export function coordOn(F, x) { const Fi = inv(F), y = apply(Fi, x); return Math.atanh(Math.max(-1 + 1e-16, Math.min(1 - 1e-16, y[0] / y[2]))); }
 /** The point at the coordinate s on a frame's own line. */
 export const pointOn = (F, s) => apply(F, [Math.sinh(s), 0, Math.cosh(s)]);
+
+// ---- horocycles: a null vector X (X[2] > 0) is an ideal point AND one horocycle round it, { x : -<x, X> = 1 }
+/** How far the point p is outside the horocycle of X (negative inside). */
+export const horoDist = (p, X) => Math.log(Math.max(1e-300, -mdot(p, X)));
+/** Where the line from the point q to the ideal point of X meets the horocycle of X. */
+export function horoFoot(q, X) { const Q = -mdot(q, X), k = 1 / Q, b = (1 - k * k) / 2; return [q[0] * k + b * X[0], q[1] * k + b * X[1], q[2] * k + b * X[2]]; }
+/** Where the line between the ideal points of X and Y meets the horocycle of X. */
+export function horoFootTo(X, Y) { const k = -1 / mdot(X, Y); return [X[0] / 2 + k * Y[0], X[1] / 2 + k * Y[1], X[2] / 2 + k * Y[2]]; }
+/** The point of the line n nearest to the horocycle of X (the foot on n of the perpendicular from X's ideal point). */
+export function horoNearOn(n, X) { const s = mdot(X, n), k = 1 / Math.abs(s); return [(X[0] - s * n[0]) * k, (X[1] - s * n[1]) * k, (X[2] - s * n[2]) * k]; }
+/**
+ * A point of the plane that tells the horocycle of X from every other (X -> that point is one to one, and near
+ * horocycles give near points): for lists that must hold each horocycle once. (Not the horocycle's point nearest
+ * the origin: two horocycles that touch at the origin share that one.)
+ */
+export const horoMark = (X) => unitPt([X[0], X[1], X[2] + 1]);
+/** The frame at the point a of X's horocycle that heads along the horocycle with the horoball on its right. */
+export function horoFrame(a, X) { return frameAt(a, mcross(a, X)); }
 
 // ---- the Poincare disc
 export const toDisc = (p) => { const k = 1 / (1 + p[2]); return [p[0] * k, p[1] * k]; };

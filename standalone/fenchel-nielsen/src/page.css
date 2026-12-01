@@ -53,9 +53,13 @@ a { color: var(--accent); text-underline-offset: 2px; }
 }
 .chip[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
 @media (hover: hover) { .chip:hover { box-shadow: inset 0 0 0 1.5px var(--faint); } .chip[aria-pressed="true"]:hover { box-shadow: inset 0 0 0 1.5px var(--accent); } }
-.custom-field { flex: 1 1 220px; max-width: 300px; }
+.custom-field { flex: 1 1 220px; max-width: 300px; position: relative; }
+/* the ∞ key: in the field, at its end, as quiet as the hint (his ask, Tue 1 Dec 2026: "maybe with an easier way to enter it") */
+.inf-key { position: absolute; right: 3px; top: 3px; height: 30px; min-width: 34px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; }
+@media (hover: hover) { .inf-key:hover { color: var(--ink); background: var(--card); box-shadow: inset 0 0 0 1px var(--hairline); } }
+.inf-key:active { color: var(--accent); }
 .custom-in {
-  width: 100%; height: 36px; padding: 0 11px; border: 0; border-radius: 8px; background: transparent; color: var(--ink);
+  width: 100%; height: 36px; padding: 0 42px 0 11px; border: 0; border-radius: 8px; background: transparent; color: var(--ink);
   box-shadow: inset 0 0 0 1px var(--hairline); font-size: 15px;
 }
 .custom-in::placeholder { color: var(--faint); }

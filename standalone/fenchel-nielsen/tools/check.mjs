@@ -774,6 +774,90 @@ try {
     ok(fit.n >= 3 && fit.out.length === 0 && fit.top && fit.top[0] > 12 && fit.top[0] < fit.top[2] - 12 && fit.top[1] > 12 && fit.top[1] < fit.top[3] - 12, 'a phone, 33*23: the whole figure is in view as the page opens, its crown and the crown\'s name too', `(${fit.n} names, ${fit.out.length} of them over the edge)`);
     await K.context().close();
   }
+  // ---- ∞ (his ask, Tue 1 Dec 2026: "implement the "infinity" symbol (maybe with an easier way to enter it)"): a cone
+  // point of order infinity is a cusp
+  {
+    const { page: C } = await open({ viewport: { width: 1280, height: 860 } }, 'k=23i', true);
+    let cs = await state(C);
+    ok(cs.sig === '23∞' && cs.print === 'chain' && !cs.pane && (await inked(C, 'c2')) > 12 && /a cusp/.test(await C.textContent('#status')) && (await C.getAttribute('.chip[data-sig="23∞"]', 'aria-pressed')) === 'true', 'the address k=23i opens 23∞: a cusp, drawn in the chainmail, its chip pressed');
+    ok((await named(C)) === 'P2 Q3 R∞' && (await C.evaluate(() => window.fn.stage.pose.pieces[0].ends.filter((e) => e.cusp).length)) === 1, 'on the surface the cusp is a horn, named R∞');
+    // typed: the letter i turns into ∞ in the field; the address writes it as i
+    await C.fill('#custom-in', ''); await C.type('#custom-in', '33ii'); await C.waitForTimeout(600);
+    cs = await state(C);
+    ok((await C.inputValue('#custom-in')) === '33∞∞' && cs.sig === '33∞∞' && /^k=33ii&/.test(cs.address) && !/∞/.test(cs.address), 'typing 33ii gives 33∞∞, and an address with no ∞ in it', cs.address.slice(0, 40));
+    // the ∞ key puts one in where the caret stands
+    await C.fill('#custom-in', '2'); await C.click('#inf-key'); await C.click('#inf-key'); await C.waitForTimeout(600);
+    cs = await state(C);
+    ok((await C.inputValue('#custom-in')) === '2∞∞' && cs.sig === '2∞∞' && (await C.evaluate(() => document.activeElement === document.getElementById('custom-in'))), 'the ∞ key types ∞ into the field, twice: 2∞∞');
+    await C.fill('#custom-in', '22i'); await C.waitForTimeout(300);
+    ok(/flat/.test(await C.textContent('#custom-pop')) && (await state(C)).sig === '2∞∞', '22∞ is refused: it is flat');
+    await C.fill('#custom-in', '3*i'); await C.waitForTimeout(300);
+    ok(/after a \*/.test(await C.textContent('#custom-pop')) && (await state(C)).sig === '2∞∞', 'an ∞ after a * is refused with a reason');
+    // four cusps: choose one in the pattern (a tap inside its horocycle), one on the surface (its horn), and cut
+    await C.click('.chip[data-sig="∞∞∞∞"]'); await C.waitForTimeout(700);
+    const inHoro = (f) => C.evaluate((f) => {
+      const c = document.getElementById('c2'), r = c.getBoundingClientRect(), R = Math.max(10, 0.94 * Math.min(r.width, r.height) / 2), sc = window.fn.scene();
+      const b = sc.ideal.filter((q) => q.f === f).sort((u, v) => u.X[2] - v.X[2])[0], z = b.X[2], r0 = (z - 1) / (z + 1), rc = (1 + r0) / 2, dl = Math.hypot(b.X[0], b.X[1]);
+      return [r.left + r.width / 2 + (R * rc * b.X[0]) / dl, r.top + r.height / 2 - (R * rc * b.X[1]) / dl];
+    }, f);
+    await snap(C, 'cusp0');
+    let at = await inHoro(0);
+    await C.mouse.click(at[0], at[1]); await C.waitForTimeout(300);
+    ok((await state(C)).sel.join() === 'f0', 'a tap inside a cusp\'s horocycle chooses the cusp');
+    // (a horn that faces the eye: S∞ or Q∞, either a neighbour of P∞ on the square; a tap that hits nothing un-chooses, so P∞ is tapped again)
+    for (const f of [3, 1]) {
+      if (!(await state(C)).sel.includes('f0')) { at = await inHoro(0); await C.mouse.click(at[0], at[1]); await C.waitForTimeout(300); }
+      const sp = await spikeAt(C, f);
+      if (!sp) continue;
+      await C.mouse.click(sp[0], sp[1]); await C.waitForTimeout(400);
+      if ((await state(C)).sel.length === 2) break;
+    }
+    cs = await state(C);
+    ok(cs.sel.length === 2 && cs.canCut && /the cut round them is \d/.test(await C.textContent('#sub3')), 'a tap on a horn chooses another: the cut round the two is offered', cs.sel.join('+'));
+    await C.click('#cut'); await rest(C);
+    cs = await state(C);
+    await C.evaluate(() => window.fn.choose(null)); await C.waitForTimeout(300);
+    await snap(C, 'cusp1');
+    const movedK = await diff(C, 'cusp0', 'cusp1');
+    ok(cs.cuts.length === 1 && Math.abs(cs.cuts[0].len - 2 * Math.acosh(3)) < 2e-3, 'Cut: the cut round two neighbouring cusps of ∞∞∞∞ is 2 acosh 3 = 3.525 long', cs.cuts.map((c) => c.len.toFixed(4)).join());
+    ok(movedK < 0.004, 'the cut leaves the chainmail where it was', '(' + (100 * movedK).toFixed(3) + ' % of its pixels differ)');
+    await setRange(C, 1, 0.21); await C.waitForTimeout(700);
+    await snap(C, 'cusp2');
+    ok((await diff(C, 'cusp1', 'cusp2')) > 0.02 && Math.abs((await state(C)).cuts[0].tw - 0.21) < 1e-9, 'its Twist moves the pattern');
+    // the commas of a cusp, drawn by the page itself
+    await C.uncheck('#chain'); await C.waitForTimeout(500);
+    cs = await state(C);
+    ok(cs.print === 'commas' && !cs.pane && (await inked(C, 'c2')) > 4, 'the commas of four cusps are drawn by the page itself');
+    await C.check('#chain'); await C.waitForTimeout(400);
+    // swiped into a cusp, again and again: the picture stops a little way in, and stays a picture
+    const deep = () => C.evaluate(() => { const sc = window.fn.scene(), m = window.fn.model(); let b = null; for (const q of sc.ideal) if (!b || q.X[2] < b.X[2]) b = q; return { depth: -Math.log(b.X[2]), dir: [b.X[0] / b.X[2], b.X[1] / b.X[2]], ok: m.st.view.every(Number.isFinite) }; });
+    for (let k = 0; k < 4; k++) {
+      const d = await deep();
+      await C.evaluate(async ([dx, dy]) => { const c = document.getElementById('c2'), r = c.getBoundingClientRect(), frame = () => new Promise((res) => requestAnimationFrame(() => res())); for (let i = 0; i < 10; i++) { c.dispatchEvent(new WheelEvent('wheel', { deltaX: dx, deltaY: dy, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true })); await frame(); } for (let i = 0; i < 30; i++) await frame(); }, [60 * d.dir[0], -60 * d.dir[1]]);
+    }
+    await rest(C);
+    const dd = await deep();
+    ok(dd.ok && dd.depth > 1.9 && dd.depth < 2.001 && (await inked(C, 'c2')) > 4, 'swiped into a cusp four times: the middle stands 2 inside its horocycle and no deeper, the picture whole', 'depth ' + dd.depth.toFixed(3));
+    await C.click('#reset2'); await C.waitForTimeout(500);
+    ok((await deep()).depth < 0, 'Centre brings the picture back out');
+    // the address brings it all back
+    const addr = (await state(C)).address;
+    const { page: C2 } = await open({ viewport: { width: 1280, height: 860 } }, addr, true);
+    const c2 = await state(C2);
+    ok(c2.sig === '∞∞∞∞' && c2.cuts.length === 1 && Math.abs(c2.cuts[0].tw - 0.21) < 1e-4 && Math.abs(c2.cuts[0].len - 2 * Math.acosh(3)) < 2e-3, 'the address brings the cut surface back');
+    await C2.context().close();
+    // a torus with one cusp: its waist is the one curve, with the one Length and Twist
+    await C.fill('#custom-in', ''); await C.type('#custom-in', 'oi'); await C.waitForTimeout(800);
+    cs = await state(C);
+    await snap(C, 'oi0');
+    await setRange(C, 1, 0.3); await C.waitForTimeout(700);
+    await snap(C, 'oi1');
+    ok(cs.sig === 'o∞' && cs.cuts.length === 1 && cs.cuts[0].o === 0 && (await diff(C, 'oi0', 'oi1')) > 0.02, 'o∞, a torus with one cusp: one card, the waist, whose Twist moves the pattern');
+    await C.context().close();
+    const { page: Cp } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=iiii', true);
+    ok(await Cp.evaluate(() => { const k = document.getElementById('inf-key').getBoundingClientRect(), f = document.getElementById('custom-in').getBoundingClientRect(); return document.documentElement.scrollWidth <= window.innerWidth && k.width >= 30 && k.height >= 28 && k.right <= f.right + 1 && k.left > f.left; }) && (await inked(Cp, 'c2')) > 4, 'a phone: ∞∞∞∞ is drawn, nothing sticks out sideways, and the ∞ key sits in the field');
+    await Cp.context().close();
+  }
   // ---- dark
   ({ ctx, page } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=2345'));
   ok((await state(page)).sig === '2345' && (await inked(page, 'c2')) > 12, 'dark: the page opens and paints');

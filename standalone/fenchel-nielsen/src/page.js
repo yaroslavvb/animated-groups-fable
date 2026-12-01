@@ -4,7 +4,7 @@
 // together and comes apart at a cut; the pattern (pattern.js, disc.js) is the surface's own chainmail, which no cut
 // and no slider breaks. A feature is chosen by a tap in either picture; the last two chosen are what Cut carves off.
 
-import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, shift, settle, recentre, refresh, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, COLORS } from './model.js';
+import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, shift, settle, recentre, refresh, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, fence, COLORS } from './model.js';
 import { collars, rims, scene, pick } from './pattern.js';
 import { sizesFor, polysFor, framesOf, retie, kaleidoPolys, CORNER_SIZE } from './commas.js';
 import { build, planCut, planJoin, retarget, mix, pose, capOf, layoutToken, layoutFrom } from './figure.js';
@@ -187,7 +187,7 @@ function markRefsOf(T, raw) {
  * itself as before.
  */
 function paneBuild(moving = false, fresh = false) {
-  if (!pane || !paneWant || !m || m.kind !== 'H' || print.chain) { paneOff(); return; }
+  if (!pane || !paneWant || !m || m.kind !== 'H' || print.chain || m.st.orders.includes(Infinity)) { paneOff(); return; }
   let T = null;
   try { T = tileOf(m, null, paneSig === sigText(m) ? paneReach : 0); } catch { T = null; }
   if (!T) { paneOff(); return; }
@@ -313,6 +313,9 @@ function movePattern(from, to, anchor = null) {
   // couple of swipes, and everything disappeared", v=0_0_NaN_NaN in the address). So it re-stands as it goes, and
   // a move after which it cannot stand is not made.
   if (!standing()) { m.st.view = was.view; m.st.root = was.root; refresh(m); refreshPreview(); }
+  // (a cusp is infinitely far: the middle of the picture goes a little way into its horoball and no farther. What
+  // the step went deeper is taken back, and the pattern slides along the cusp's horocycle instead)
+  else { const C = fence(m); if (C && pv && pv.a) { pv.a = apply(C, pv.a); pv.b = apply(C, pv.b); if (pv.line) pv.line = apply(C, pv.line); } }
   panePush(true);
   dirty2 = true; request();
 }
@@ -410,7 +413,7 @@ function chainOf() {
   const starts = {};
   for (const x of feats) starts[x.key] = print.theta[x.i] || 0;
   const got = rims(m, starts);
-  return feats.map((x) => { const r = got[x.key]; if (!r) return null; const pts = r.pts; pts.open = r.open; pts.reach = r.reach; pts.h = r.h; return pts; });
+  return feats.map((x) => { const r = got[x.key]; if (!r) return null; const pts = r.pts; pts.open = r.open; pts.reach = r.reach; pts.h = r.h; pts.i0 = r.i0; return pts; });
 }
 /**
  * How far out the list of what is printed goes. A rim stands off its feature, so a feature out of sight still
@@ -432,7 +435,8 @@ function draw2() {
   const raw = scene(m, sceneRadius()), frames = framesOf(m, print.theta);
   // (and the corners of the crowns: each printed in its crown's colour; in the pane's list they come after the features)
   const nF = feats.length, corners = m.kind === 'H' ? m.st.corners || [] : [], crownOf = (k) => feats.find((x) => x.kind === 'crown' && x.corners.includes(k));
-  sc = { ...raw, rims: (raw.edges || []).map((e) => { const x = featAt.get('c' + e.c); return x ? { f: x.i, T: e.F, p: e.p } : null; }).filter(Boolean), cones: raw.cones.concat((raw.rows || []).map((r) => { const x = featAt.get(keyOf(r)), T = r.F, C = frames[x.i], q = mul(T, C); return { f: x.i, T, p: [q[2], q[5], q[8]], port: true }; }), (raw.corners || []).map((c) => ({ f: nF + c.k, T: c.T, p: c.p, port: true }))) };
+  // (a cusp is listed as an end of a handle is: once a turn of its horocycle, at the place of its comma there)
+  sc = { ...raw, rims: (raw.edges || []).map((e) => { const x = featAt.get('c' + e.c); return x ? { f: x.i, T: e.F, p: e.p } : null; }).filter(Boolean), cones: raw.cones.concat((raw.rows || []).map((r) => { const x = featAt.get(keyOf(r)), T = r.F, C = frames[x.i], q = mul(T, C); return { f: x.i, T, p: [q[2], q[5], q[8]], port: true }; }), (raw.cusps || []).map((r) => { const T = r.F, C = frames[r.f], q = mul(T, C); return { f: r.f, T, p: [q[2], q[5], q[8]], port: true, cusp: true }; }), (raw.corners || []).map((c) => ({ f: nF + c.k, T: c.T, p: c.p, port: true }))) };
   if (print.corner.length !== corners.length) print.corner = corners.map((p) => kaleidoPolys(p, CORNER_SIZE));
   times.scene = performance.now() - t1; times.cones = sc.cones.length;
   if (probe) { const pr = probe; probe = null; hint(pr.id, movedInSight(pr.before, sc.cones)); }
@@ -521,11 +525,13 @@ function say(text = null, tone = '') {
   if (text !== null) { st.innerHTML = text; st.dataset.tone = tone; }
   else if (!st.innerHTML || st.dataset.auto === '1') {
     st.dataset.tone = '';
-    const n = m.st.orders.length, list = [H ? (H > 1 ? H + ' handles' : 'a handle') : '', n ? n + ' cone point' + (n > 1 ? 's' : '') : '', B ? (B > 1 ? B + ' mirrors' : 'a mirror') : ''].filter(Boolean).join(', ');
-    const what = H || B ? `${list[0].toUpperCase() + list.slice(1)}: ${feats.length} features${H ? ', each handle open at its waist' : ''}` : `A sphere with ${n} cone points`;
+    // (a cone point of order infinity is a cusp, and is called so)
+    const n = m.st.orders.length, nCusp = m.st.orders.filter((p) => p === Infinity).length, nCone = n - nCusp, count = (k, one) => (k > 1 ? k + ' ' + one + 's' : k === 1 ? 'a ' + one : ''), points = [nCone > 1 ? nCone + ' cone points' : nCone ? 'a cone point' : '', count(nCusp, 'cusp')].filter(Boolean).join(' and ');
+    const list = [H ? (H > 1 ? H + ' handles' : 'a handle') : '', points, B ? (B > 1 ? B + ' mirrors' : 'a mirror') : ''].filter(Boolean).join(', ');
+    const what = H || B ? `${list[0].toUpperCase() + list.slice(1)}: ${feats.length} features${H ? ', each handle open at its waist' : ''}` : `A sphere with ${points}`;
     const slidName = slid !== null ? cutName(slid) : '';
     st.innerHTML = slid !== null ? `<b>${slidName[0].toUpperCase() + slidName.slice(1)}</b> was at the rim of the pattern, where its sliders showed nothing: the picture has slid to it.`
-      : total === 0 ? (H || B ? 'Three features make a single pair of pants: there is nothing to cut. The numbers below belong to the features themselves.' : 'Three cone points make a single pair of pants: it is rigid, and there is nothing to cut.')
+      : total === 0 ? (H || B ? 'Three features make a single pair of pants: there is nothing to cut. The numbers below belong to the features themselves.' : nCusp ? `A sphere with ${points}: three features make a single pair of pants. It is rigid, and there is nothing to cut.` : 'Three cone points make a single pair of pants: it is rigid, and there is nothing to cut.')
       : made === 0 ? `${what}. It takes <b>${total}</b> cut${total > 1 ? 's' : ''}.`
         : made < total ? `<b>${made}</b> of ${total} cuts made.`
           : `Cut into pairs of pants: the ${cutsOf(m).length > 1 ? cutsOf(m).length + ' lengths and twists' : 'length and twist'} below are its Fenchel–Nielsen coordinates.`;
@@ -617,7 +623,7 @@ function buildFeats() {
     // aren't eligible for another cut"): its piece is a pair of pants already. While another piece can still be cut, a
     // tap on it chooses the cut that carved it off; when none can, every chip is gray and a tap only points it out
     if (!open.some((p) => p.ends.some((e) => keyOf(e) === x.key))) b.dataset.inside = '1';
-    b.title = b.dataset.inside ? (open.length ? 'Carved off already: a tap chooses its cut' : 'Nothing is left to cut round it: every piece is a pair of pants') : x.kind === 'cone' ? 'Cone point of order ' + x.order : x.kind === 'mirror' ? 'A mirror: the surface ends there, and the pattern is reflected in it' : x.kind === 'crown' ? 'A crown: a mirror with corners of order ' + x.orders.join(', ') + ', hanging by its neck' : 'One end of the handle' + ((m.st.H || 0) > 1 ? ' ' + (x.o + 1) : '');
+    b.title = b.dataset.inside ? (open.length ? 'Carved off already: a tap chooses its cut' : 'Nothing is left to cut round it: every piece is a pair of pants') : x.kind === 'cone' ? 'Cone point of order ' + x.order : x.kind === 'cusp' ? 'A cusp: a cone point of order ∞ (its angle is 0, its tip infinitely far)' : x.kind === 'mirror' ? 'A mirror: the surface ends there, and the pattern is reflected in it' : x.kind === 'crown' ? 'A crown: a mirror with corners of order ' + x.orders.join(', ') + ', hanging by its neck' : 'One end of the handle' + ((m.st.H || 0) > 1 ? ' ' + (x.o + 1) : '');
     b.addEventListener('click', () => choose(promote(x.end)));
     box.appendChild(b);
   }
@@ -788,7 +794,28 @@ function load(model, { keepField = false, look = null } = {}) {
   dirty2 = dirty3 = true; request();
 }
 for (const b of document.querySelectorAll('.chip')) b.addEventListener('click', () => load(makeModel(parseSignature(b.dataset.sig))));
+// ∞ in the field: the letter i turns into it as it is typed (and inf, pasted), and the small ∞ at the field's end
+// puts one in where the caret stands (his ask, Tue 1 Dec 2026: "implement the "infinity" symbol (maybe with an easier
+// way to enter it)": ∞ is Option-5 on a Mac, and on no key at all of a phone or a tablet).
+function typeInfinity(field) {
+  const v = field.value, w = v.replace(/infinity|inf/gi, '∞').replace(/i/gi, '∞');
+  if (w === v) return;
+  const at = field.selectionStart, cut = at === null ? null : at - (v.slice(0, at).length - v.slice(0, at).replace(/infinity|inf/gi, '∞').length);
+  field.value = w;
+  if (cut !== null) { try { field.setSelectionRange(cut, cut); } catch { /* a field that has no caret */ } }
+}
+if ($('inf-key')) $('inf-key').addEventListener('click', () => {
+  const field = $('custom-in'), a = field.selectionStart === null ? field.value.length : field.selectionStart, b = field.selectionEnd === null ? a : field.selectionEnd;
+  if (field.value.length - (b - a) >= Number(field.maxLength > 0 ? field.maxLength : 99)) { field.focus(); return; }
+  field.value = field.value.slice(0, a) + '∞' + field.value.slice(b);
+  field.focus();
+  try { field.setSelectionRange(a + 1, a + 1); } catch { /* as it is */ }
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+});
+// (the key must not take the caret out of the field before its click is read)
+if ($('inf-key')) $('inf-key').addEventListener('pointerdown', (ev) => ev.preventDefault());
 $('custom-in').addEventListener('input', (ev) => {
+  typeInfinity(ev.target);
   const r = parseSignature(ev.target.value), pop = $('custom-pop');
   if (r.orders) { load(makeModel(r), { keepField: true }); return; }
   pop.hidden = !r.error; pop.textContent = r.error || '';

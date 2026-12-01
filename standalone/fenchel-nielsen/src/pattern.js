@@ -14,7 +14,7 @@
 //
 // A model is { kind: 'H', st, geo } or { kind: 'E', st } (model.js builds them).
 
-import { I3, mul, apply, inv, det, mdot, dist, toOrigin, unitPt, frameToward, footOn, tx, rot, ORIGIN } from './hyp.js';
+import { I3, mul, apply, inv, det, mdot, dist, toOrigin, unitPt, frameToward, footOn, tx, rot, ty, horoMark, horoDist, ORIGIN } from './hyp.js';
 import { tilesNear, tileHere, evenAt, TileSet } from './tree.js';
 import { Heap, gapTo, _segStart as segStart } from './carve.js';
 import { sceneFlat, neighboursFlat, modelOf } from './flat.js';
@@ -139,15 +139,19 @@ export const collars = (model, overlap = OVERLAP, starts = null) => (model.kind 
  *   corners [{ k, T, p }]      a copy of the corner k of a crown; T: a frame there whose x axis runs along a mirror
  *   segs   [[a, b], ...]       the stretches of mirror inside the collars of crowns (a mirror with corners is no one
  *                              line: it is made of the seams of the collar's pants, and of its top pants' middle line)
+ *   cusps  [{ f, F, p }]       a cusp (a cone point of order infinity) is no point of the plane: once a turn of its
+ *                              horocycle of length 1, the frame F on that horocycle at p, heading along it with the
+ *                              cusp on its right (as a row is for a waist)
+ *   ideal  [{ f, X }]          each copy of a cusp once: its ideal point, and that horocycle, as the null vector X
  */
 export function scene(model, R) {
-  if (model.kind === 'E') return { ...sceneFlat(model.st, R), rows: [], corners: [], segs: [] };
+  if (model.kind === 'E') return { ...sceneFlat(model.st, R), rows: [], corners: [], segs: [], cusps: [], ideal: [] };
   const { st, geo } = model, zmax = Math.cosh(R);
   // (the walk sets out from the tile under the middle of the picture: the pair of pants the page stands on may be a
   // long way off, beyond a mirror, and a walk from there finds nothing near the middle; and it takes every tile that
   // meets the disc of radius R, so that nothing within R is left out however long the tiles are)
   const tiles = tilesNear(geo, R, { from: tileHere(geo) || undefined });
-  const cones = [], rows = [], lines = [], corners = [], segs = [], edges = [], seenP = new TileSet(), seenR = new TileSet(), seenK = new TileSet(), seenE = new TileSet(), seenL = new Map();
+  const cones = [], rows = [], lines = [], corners = [], segs = [], edges = [], cusps = [], ideal = [], seenP = new TileSet(), seenR = new TileSet(), seenK = new TileSet(), seenE = new TileSet(), seenC = new TileSet(), seenI = new TileSet(), seenL = new Map();
   for (const t of tiles) {
     const H = geo.hex[t.y], pp = st.pants[t.y], top = !!pp[1].twin, collar = top || pp.some((e) => e.k !== undefined);
     if (collar) {
@@ -173,7 +177,13 @@ export function scene(model, R) {
         const F = mul(evenAt(geo, t, i), H.end[i].K), p = [F[2], F[5], F[8]];
         if (p[2] <= Math.cosh(R + st.cuts[e.c].len / 2 + 0.6) && seenE.add(Number(e.c) % 30, det(F) < 0 ? 1 : 0, p)) edges.push({ c: e.c, F, p });
       }
-      if (e.f !== undefined) {
+      if (e.f !== undefined && H.end[i].kind === 'cusp') {
+        const T = evenAt(geo, t, i), F = mul(T, H.end[i].K), p = [F[2], F[5], F[8]];
+        if (p[2] <= Math.cosh(R + 1.1) && seenC.add(e.f, 0, p)) cusps.push({ f: e.f, F, p });
+        // (the copy itself, once)
+        const X = apply(T, H.end[i].X);
+        if (seenI.add(e.f, 0, horoMark(X))) ideal.push({ f: e.f, X });
+      } else if (e.f !== undefined) {
         const T = evenAt(geo, t, i), p = apply(T, H.end[i].P);
         if (p[2] > zmax || !seenP.add(e.f, 0, p)) continue;
         cones.push({ f: e.f, T, p });
@@ -191,12 +201,13 @@ export function scene(model, R) {
       }
     }
   }
-  return { kind: 'H', cones, rows, lines, corners, segs, edges };
+  return { kind: 'H', cones, rows, lines, corners, segs, edges, cusps, ideal };
 }
 
 /** The cone point's own frame on its pair of pants: at the corner, heading along the hexagon's side that leaves it. */
 export function cornerFrame(geo, f) {
   const h = geo.home[f], H = geo.hex[h.y], P = H.end[h.i].P;
+  if (H.end[h.i].kind === 'cusp') return H.end[h.i].K;                    // (a cusp: its frame on its horocycle)
   let k = H.verts.indexOf(P), q = P;
   for (let s = 1; s <= H.verts.length && dist(q, P) < 1e-9; s++) q = H.verts[(k + s) % H.verts.length];
   return frameToward(P, q);
@@ -212,6 +223,14 @@ export const RING = 72, ROUND = 0.192;
  * the points were dealt out anew, and the corners of its rim shifted by up to 0.04 at a stroke.
  */
 export const BAND = 64, SOFT = 0.0765;
+/**
+ * A cusp's rim is measured from its horocycle of length 1/2, this much deeper than the one of length 1 (to the cusp
+ * itself everything is infinitely far, so some horocycle must stand for it). The one of length 1 is the largest
+ * that lies inside every pair of pants, but on 23∞ the cone point of order 2 lies ON it, and a rim measured from
+ * there is pinched to nothing at that point; from the one half as long everything keeps ln 2 away or more, and 23∞
+ * is a mail of even links.
+ */
+export const CUSP_DEEP = Math.LN2;
 
 /**
  * The features round one of them, as that one sees them: in its own coordinates (it is the origin, or lies along the
@@ -224,19 +243,24 @@ export const BAND = 64, SOFT = 0.0765;
  *   key: the feature's name; start: it as a point or a stretch of line; from: the tile it is an end of;
  *   oneSide: the walk stays on the feature's own side of its line (nothing across it is nearer than the line);
  *   ownCut: the cut a line feature is (its own line is met again along it, and is no neighbour).
- * Returns { pts: [{ p, own }], lines: [{ n, own }], next(), upTo(rho, wanted) }: n points to the feature's side of
- * the line; own: another copy of the feature itself. upTo walks on until every tile within rho of the start has been
+ * A cusp sets out from one turn of the horocycle its rim is measured from (CUSP_DEEP), which lies within
+ * start.slack of the origin (the middle of that turn): start is then that point, with cusp: true, and every
+ * distance is taken that much shorter.
+ * Returns { pts: [{ p, own }], lines: [{ n, own }], horos: [{ X, own }], next(), upTo(rho, wanted) }: n points to the
+ * feature's side of the line; X: a cusp, as the horocycle its rim is measured from; own: another copy of the
+ * feature itself. upTo walks on until every tile within rho of the start has been
  * looked at; wanted(tile, corners) may say that a tile cannot matter (it is then dropped, with all that lies behind
  * it). next(): how far off the nearest tile not yet looked at is.
  */
+const DEEP = Math.exp(CUSP_DEEP);
 function around(model, key, start, from, oneSide, ownCut = null) {
   // (how near to the feature's own line another copy of that line can pass at most: two copies of a closed geodesic of
   // length L keep 2 asinh(1 / sinh(L / 2)) apart, the collar; a quarter of the sinh of half of that is the mark)
   const ownTol = ownCut === null ? 0 : 0.25 * (1 / Math.sinh(Math.max(0.05, model.st.cuts[ownCut].len) / 2));
-  const { st, geo } = model, heap = new Heap(), seenT = new TileSet(), seenP = new TileSet(), seenL = new TileSet(), pts = [], lines = [];
+  const { st, geo } = model, heap = new Heap(), seenT = new TileSet(), seenP = new TileSet(), seenL = new TileSet(), seenH = new TileSet(), pts = [], lines = [], horos = [];
   // (the start lies within `ext` of the origin: so a tile is no nearer to it than its centre is to the origin, less its
   // own radius and ext)
-  const ext = start.kind === 'pt' ? 0 : start.len;
+  const slack = start.slack || 0, ext = start.kind === 'pt' ? slack : start.len;
   // A tile is carried by the frame at its centre (geometry: Mc, hc), and told by where that centre lies; a place far
   // out is matched as loosely as rounding has left it. Of a neighbour the centre is looked at first, and its motion
   // worked out only if it is new.
@@ -247,8 +271,8 @@ function around(model, key, start, from, oneSide, ownCut = null) {
     // such a tile was looked at next, its neighbours after it, and the walk ran off towards the rim without end (seen
     // on his second state with a Length moved to 1). So no tile is taken for nearer than its centre allows; one
     // whose distance is no number is left out.
-    t.lb = Math.max(gapTo(start, geo.hc[y], t.Mc), Math.acosh(Math.max(1, c[2])) - geo.hc[y].radius - ext);
-    if (t.lb >= 0) heap.push(t);
+    t.lb = Math.max(gapTo(start, geo.hc[y], t.Mc) - slack, Math.acosh(Math.max(1, c[2])) - geo.hc[y].radius - ext);
+    if (t.lb > -1e9) { if (t.lb < 0) t.lb = 0; heap.push(t); }
   };
   { const M0 = mul(from.M, geo.C[from.y]); add(from.y, from.par, () => M0, [M0[2], M0[5], M0[8]]); }
   let looked = 0;
@@ -260,6 +284,15 @@ function around(model, key, start, from, oneSide, ownCut = null) {
       for (let i = 0; i < 3; i++) {
         const e = pp[i];
         if (e.twin || e.k !== undefined) continue;
+        if (e.f !== undefined && H.end[i].kind === 'cusp') {
+          // (a cusp: the horocycle its rim is measured from, e^CUSP_DEEP times the null vector of the one of length 1.
+          // Not the feature's own, which runs through the origin with its ideal point straight below)
+          const X1 = apply(M, H.end[i].X), X = [DEEP * X1[0], DEEP * X1[1], DEEP * X1[2]], mine = 'f' + e.f === key;
+          if (mine && start.cusp && Math.abs(X[0]) + Math.abs(X[1] + 1) + Math.abs(X[2] - 1) < 1e-6) continue;
+          const q = horoMark(X);
+          if (seenH.add(e.f, 0, q, TileSet.slack(q[2]))) horos.push({ X, own: mine });
+          continue;
+        }
         if (e.f !== undefined) {
           const p = apply(M, H.end[i].P);
           if (p[2] > 1 + 1e-9 && seenP.add(e.f, 0, p, TileSet.slack(p[2]))) pts.push({ p, own: 'f' + e.f === key });        // (not the feature itself)
@@ -283,7 +316,7 @@ function around(model, key, start, from, oneSide, ownCut = null) {
       for (const r of geo.nb[t.y][t.par]) { const R = r.Mc; add(r.y, r.par, () => mul(M, R), [M[0] * R[2] + M[1] * R[5] + M[2] * R[8], M[3] * R[2] + M[4] * R[5] + M[5] * R[8], M[6] * R[2] + M[7] * R[5] + M[8] * R[8]]); }
     }
   };
-  return { pts, lines, upTo, next: () => (heap.size && looked < 40000 ? heap.a[0].lb : Infinity) };
+  return { pts, lines, horos, upTo, next: () => (heap.size && looked < 40000 ? heap.a[0].lb : Infinity) };
 }
 
 /**
@@ -291,7 +324,8 @@ function around(model, key, start, from, oneSide, ownCut = null) {
  * single color of the chainmail, and I have the commas also. For the chainmail, I don't need the commas"). A
  * feature's cell is what lies nearer to it than to any other feature:
  *   a cone point is a point; an end of a handle is its waist, on that end's side of it; a mirror is its line; a
- *   crown is its neck, seen from outside.
+ *   crown is its neck, seen from outside; a cusp is its horocycle of length 1, seen from outside (to the cusp itself
+ *   everything is infinitely far: its horocycle of length 1 is the largest that lies inside every pair of pants).
  * Between a point and a line the border of a cell is no straight line in any chart, so the cells are not clipped (as
  * collarsH does among cone points) but measured along rays from the feature. Along the ray that leaves the point a
  * in the direction v, another point p becomes as near as the feature at the distance r with
@@ -327,10 +361,10 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
    */
   const feel = (G, n, A, V, nb, binOf, wantedFor) => {
     const tOwn = new Float64Array(n).fill(TMAX), tOth = new Float64Array(n).fill(TMAX), rs = new Float64Array(n), T = new Float64Array(nb);
-    let nP = 0, nL = 0, top = RMAX;
+    let nP = 0, nL = 0, nH = 0, top = RMAX;
     const absorb = () => {
-      const P = G.pts, L = G.lines;
-      if (nP < P.length || nL < L.length) for (let k = 0; k < n; k++) {
+      const P = G.pts, L = G.lines, Hc = G.horos;
+      if (nP < P.length || nL < L.length || nH < Hc.length) for (let k = 0; k < n; k++) {
         const a = A[k], v = V[k];
         let own = tOwn[k], oth = tOth[k];
         for (let i = nP; i < P.length; i++) {
@@ -345,9 +379,17 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
           const t = Math.max(0, a[0] * m[0] + a[1] * m[1] - a[2] * m[2]) / D;
           if (L[i].own) { if (t < own) own = t; } else if (t < oth) oth = t;
         }
+        // (a cusp, by its horocycle of length 1: the ray's point is as far from that as from its own feature at
+        // tanh r = (-<a, X> - 1) / (1 + <v, X>))
+        for (let i = nH; i < Hc.length; i++) {
+          const X = Hc[i].X, D = 1 + (v[0] * X[0] + v[1] * X[1] - v[2] * X[2]);
+          if (!(D > 0)) continue;
+          const t = Math.max(0, a[2] * X[2] - a[0] * X[0] - a[1] * X[1] - 1) / D;
+          if (Hc[i].own) { if (t < own) own = t; } else if (t < oth) oth = t;
+        }
         tOwn[k] = own; tOth[k] = oth;
       }
-      nP = P.length; nL = L.length;
+      nP = P.length; nL = L.length; nH = Hc.length;
       T.fill(0); top = 0;
       for (let k = 0; k < n; k++) {
         rs[k] = Math.min(hold * (tOwn[k] < TMAX ? Math.atanh(tOwn[k]) : RMAX), overlap * (tOth[k] < TMAX ? Math.atanh(tOth[k]) : RMAX));
@@ -381,6 +423,7 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
   };
   // ---- cone points: a ring, its rays counted from the direction the cone point's comma is turned to
   for (let f = 0; f < st.orders.length; f++) {
+    if (st.orders[f] === Infinity) continue;                              // (a cusp: below)
     const h = geo.home[f], key = 'f' + f, Phi = mul(cornerFrame(geo, f), rot(starts[key] || 0));
     const G = around(model, key, { kind: 'pt', p: ORIGIN }, { y: h.y, par: 0, M: inv(Phi) }, false);
     const p = st.orders[f], n = p * Math.max(1, Math.round(RING / p)), dirs = [], feet = [], NB = 24, w = (2 * Math.PI) / NB;
@@ -440,8 +483,55 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
     };
     const rs = soften(feel(G, N, feet, ups, NB, (k) => Math.min(NB - 1, Math.floor((k * NB) / N)), wantedFor), (SOFT / h) ** 2), pts = [];
     for (let k = 0; k <= N; k++) { const u = first + h * k, r = rs[k % N]; pts.push([Math.sinh(u) * Math.cosh(r), Math.sinh(r), Math.cosh(u) * Math.cosh(r)]); }
-    out[key] = { open: true, reach: Math.max(...rs), h, pts };
+    // (i0: which point of the rim's own row of points the first one is, counted from u0. A picture that draws a
+    // small copy with fewer points takes every second, fourth or eighth by THAT count, so that it draws the same
+    // points wherever a turn of the rim begins: a Cut moves where the turns begin, and must not move a pixel)
+    out[key] = { open: true, reach: Math.max(...rs), h, i0: Math.ceil((-len / 2 - u0) / h - 1e-9), pts };
   };
+  // ---- cusps: beside the horocycle the rim is measured from (CUSP_DEEP inside the one of length 1), outside it.
+  // In the frame Kr on that horocycle straight below the frame K of the cusp's end (the origin on the horocycle, the
+  // cusp straight below): the point s along it is horo(s) O, the ray there leaves it straight outward, and one turn
+  // about the cusp is half a unit (a whole one along the horocycle of length 1: the rim is counted in those, u = 2 s).
+  for (let f = 0; f < st.orders.length; f++) {
+    if (st.orders[f] !== Infinity) continue;
+    const hm = geo.home[f], key = 'f' + f, N = BAND, turn = Math.exp(-CUSP_DEEP), h = turn / N, Kr = mul(geo.hex[hm.y].end[hm.i].K, ty(-CUSP_DEEP)), down = ty(-CUSP_DEEP);
+    const s0 = (starts[key] || 0) * turn, first = s0 + h * Math.ceil((-turn / 2 - s0) / h - 1e-9), feet = [], outs = [];
+    for (let k = 0; k < N; k++) { const u = first + h * k, q = (u * u) / 2; feet.push([u, -q, 1 + q]); outs.push([u, 1 - q, q]); }
+    // (the turn it sets out from lies within 0.27 of the origin: 2 asinh of an eighth and a bit)
+    const G = around(model, key, { kind: 'pt', p: ORIGIN, slack: 0.27, cusp: true }, { y: hm.y, par: 0, M: inv(Kr) }, false);
+    // In the half plane where the cusp is at infinity and that horocycle is the line y = 1 (a point p of the walk
+    // stands at x = p0 / (p1 + p2), y = 1 / (p1 + p2)): the point (x, y) holds the ray at u back to r only if
+    // (x - u)^2 <= (y - E)(1 - y), E = e^(-2 r). A tile's x runs between its corners', its y from its lowest corner
+    // to the top of its highest side.
+    const NB = 4, wb = turn / NB;
+    const wantedFor = (T) => (t, corners) => {
+      let x1 = Infinity, x2 = -Infinity, y1 = Infinity, y2 = 0;
+      const m = corners.length, xs = new Array(m), ys = new Array(m);
+      for (let j = 0; j < m; j++) { const p = corners[j], lam = p[1] + p[2]; xs[j] = p[0] / lam; ys[j] = 1 / lam; if (xs[j] < x1) x1 = xs[j]; if (xs[j] > x2) x2 = xs[j]; if (ys[j] < y1) y1 = ys[j]; }
+      for (let j = 0; j < m; j++) {
+        const i2 = (j + 1) % m, dx = xs[j] - xs[i2];
+        let top = Math.max(ys[j], ys[i2]);
+        if (Math.abs(dx) > 1e-12) { const c = (xs[j] * xs[j] + ys[j] * ys[j] - xs[i2] * xs[i2] - ys[i2] * ys[i2]) / (2 * dx); if ((c - xs[j]) * (c - xs[i2]) < 0) top = Math.hypot(xs[j] - c, ys[j]); }
+        if (top > y2) y2 = top;
+      }
+      for (let b = 0; b < NB; b++) {
+        const Tb = T[b];
+        if (!(Tb > 0)) continue;
+        const E = (1 - Tb) / (1 + Tb), lo = Math.max(y1, E), hi = Math.min(y2, 1);
+        if (lo > hi) continue;
+        const ym = Math.max(lo, Math.min(hi, (1 + E) / 2)), most = (ym - E) * (1 - ym);
+        const gap = Math.max(0, x1 - (first + (b + 1) * wb), first + b * wb - x2);
+        if (gap * gap <= most) return true;
+      }
+      return false;
+    };
+    const rs = soften(feel(G, N, feet, outs, NB, (k) => Math.min(NB - 1, Math.floor((k * NB) / N)), wantedFor), (SOFT / (h / turn)) ** 2), pts = [];
+    // (the points, in the frame K: what a scene's entry for the cusp is laid by)
+    for (let k = 0; k <= N; k++) { const u = first + h * k, r = rs[k % N], e = Math.exp(r), q = (u * u * e) / 2; pts.push(apply(down, [u * e, Math.sinh(r) - q, Math.cosh(r) + q])); }
+    // (reach: how far the rim stands off the horocycle of length 1, which is what a scene lists a cusp by)
+    // (i0: which point of the rim's own row of points the first one is, counted from where the cusp's comma stands: see `along`)
+    out[key] = { open: true, cusp: true, reach: Math.max(0, Math.max(...rs) - CUSP_DEEP), off: rs, h: h / turn, i0: Math.ceil((-turn / 2 - s0) / h - 1e-9), pts };
+  }
   const collar = (y) => st.pants[y].some((e) => e.k !== undefined || e.twin);
   for (const id of Object.keys(st.cuts)) {
     const cut = st.cuts[id], sides = geo.sides[id] || [];
@@ -456,6 +546,8 @@ export function pick(model, sc, x, reachCone, reachLine) {
   let best = null;
   if (model.kind === 'H') {
     for (const c of sc.cones) { const d = dist(c.p, x); if (d < reachCone && (!best || d < best.d)) best = { d, hit: { f: c.f } }; }
+    // (a cusp: anywhere in its horoball of length 1, or that near to it)
+    for (const c of sc.ideal || []) { const d = Math.max(0, horoDist(x, c.X)); if (d < reachCone && (!best || d < best.d)) best = { d, hit: { f: c.f } }; }
     if (!best) for (const l of sc.lines) { const d = Math.abs(Math.asinh(mdot(x, l.n))); if (d < reachLine && (!best || d < best.d)) best = { d, hit: { c: l.c } }; }
   } else {
     for (const c of sc.cones) { const d = Math.hypot(c.p[0] - x[0], c.p[1] - x[1]); if (d < reachCone && (!best || d < best.d)) best = { d, hit: { f: c.f } }; }

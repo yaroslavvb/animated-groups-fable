@@ -294,3 +294,16 @@ under three steps, the next one lit; four shapes to choose from; a link to this 
 it being used, 30 s, 1080 px square (README, "The simplified page and the video"): drawn frame by frame from the page
 itself, so it can be drawn again when the page changes. The video was given to him as a file; nothing was posted.
 Also corrected: a two-finger swipe over the pattern had lost the shared pane's easing and half its speed that morning.
+
+## Tue 1 Dec 2026, in the session (after a call that morning with Chaim Goodman-Strauss and Vladimir)
+
+*"move this session to yv3 account, and ask it to implement the "infinity" symbol (maybe with an easier way to enter
+it), with transcript of the discussion attached"*, and then: *"make sure this is done using Fable Max thinking mode"*.
+
+In the call he showed this page, and Chaim suggested allowing ∞ as a symbol. They typed it (Option-5) and the page
+did not know it.
+
+**Built:** an order may be ∞: a cusp, a cone point whose angle is 0 and whose tip is infinitely far (README, "∞: a
+cusp"). `23∞`, `∞∞∞∞`, `o∞`, `3∞4∞2`, `∞3*` all open, are cut, and have their Lengths and Twists. To enter it: the
+letter `i` turns into ∞ in the field, and a small ∞ at the field's end types one. Two chips, `23∞` and `∞∞∞∞`.
+Not built: ∞ after a `*`.
