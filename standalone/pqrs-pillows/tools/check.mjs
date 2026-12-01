@@ -966,11 +966,20 @@ async function runViewport(vp) {
   if (!gotCards || !(await has(SEL.chainBox))) say('skip', where, 'middle', `no cards or no ${SEL.chainBox}`);
   else {
     const top = page.url().split('#')[0], lines = [], problems = [];
-    const ctx7 = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: SCALE, isMobile: vp.phone, hasTouch: vp.phone });
-    try {
-      // [what, the slide as shares of the pane's width and height, the card whose Twist is turned (null: the cut's)]
-      for (const [what, fx, fy, key] of [['slid down', 0.02, 0.3, null], ['slid left and up', -0.26, -0.2, null], ['slid down, another loop\'s Twist', 0.04, 0.3, '03|12']]) {
+    // [what, the slide as shares of the pane's width and height, the card whose Twist is turned (null: the cut's)]
+    for (const [what, fx, fy, key] of [['slid down', 0.02, 0.3, null], ['slid left and up', -0.26, -0.2, null], ['slid down, another loop\'s Twist', 0.04, 0.3, '03|12']]) {
+      // (each in a browser of its own: a viewer opens a space again where its reader left it)
+      const ctx7 = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: SCALE, isMobile: vp.phone, hasTouch: vp.phone });
+      try {
         const again = await open(`${top}#k=3333&tw=0.03&print=chain`, ctx7), pg = again.pg, f = again.F;
+        // (inside a viewer the address reaches the page a moment after it has loaded: the chainmail is on, at that
+        // Twist, before anything is slid)
+        let there = false;
+        for (let i = 0; i < 48 && !there; i++) {
+          there = await f.evaluate(() => { const P = window.__pqrs; try { return !!(P && P.chain() && P.chainProbe() && Math.abs(P.state().tw - 0.03) < 1e-9); } catch (err) { return false; } }).catch(() => false);
+          if (!there) await pg.waitForTimeout(250);
+        }
+        if (!there) { problems.push(`${what}: the page did not open with the chainmail on at Twist 0.03`); await pg.close(); continue; }
         await pg.waitForTimeout(600);
         const can = f.locator(SEL.patternCanvas).first();
         await can.scrollIntoViewIfNeeded();
@@ -994,12 +1003,15 @@ async function runViewport(vp) {
           // the pillow that stays: its two cone points, each followed from step to step by the chainmail's own copy
           // nearest where it last was; the other pair the same way, from its copies nearest the middle
           const others = [0, 1, 2, 3].filter((n) => !first.names.includes(n)), probe = P.chainProbe();
+          if (!probe || others.some((n) => !probe[n])) return { none: true };
           let a = first.names.map((n, k) => P.coneAt(n, first.ends[k][0], first.ends[k][1])), o = others.map((n) => [probe[n].x, probe[n].y]);
+          if (a.some((p) => !p)) return { none: true };
           let said = Math.max(far(a[0], first.ends[0]), far(a[1], first.ends[1])), stays = 0;
           const goes = [0, 0], parts = new Set([first.part]);
           for (let i = 0; i < 6; i++) {
             P.turn(0.004); await wait();
             const h = P.held(), b = first.names.map((n, k) => P.coneAt(n, a[k][0], a[k][1])), o2 = others.map((n, k) => P.coneAt(n, o[k][0], o[k][1]));
+            if (b.some((p) => !p) || o2.some((p) => !p)) return { none: true };
             parts.add(h ? `${h.part}:${(h.names || []).join('')}` : 'none');
             for (const k of [0, 1]) { stays = Math.max(stays, far(b[k], a[k])); goes[k] = Math.max(goes[k], far(o2[k], o[k])); if (h && h.ends) said = Math.max(said, far(h.ends[k], b[k])); }
             a = b; o = o2;
@@ -1009,15 +1021,15 @@ async function runViewport(vp) {
         }, key);
         await pg.close();
         if (!r) { problems.push(`${what}: the page does not say what it left still (no held() or coneAt())`); continue; }
-        if (r.none) { problems.push(`${what}: after a step of the Twist the page left nothing still`); continue; }
+        if (r.none) { problems.push(`${what}: after a step of the Twist the page left nothing still, or the chainmail lost a cone point`); continue; }
         const name = (list) => list.map((n) => 'PQRS'[n]).join(' and ');
         if (r.changed.length) problems.push(`${what}: over six steps the pillow left still changed (${name(r.names)}, then ${JSON.stringify(r.changed)})`);
         if (!(r.stays < 0.2)) problems.push(`${what}: the pillow under the middle (${name(r.names)}) moved ${Number(r.stays).toFixed(2)} px a step`);
         if (!(r.said < 0.75)) problems.push(`${what}: the page says the seal that stays is ${Number(r.said).toFixed(2)} px from where the chainmail has its cone points`);
         if (!(Math.min(...r.goes) > 0.05)) problems.push(`${what}: the other pair (${name(r.others)}) did not go by (${r.goes.map((x) => Number(x).toFixed(2))} px a step)`);
         lines.push(`${what}: ${name(r.names)} stay (${r.stays.toFixed(2)} px a step at most), ${name(r.others)} go by (${r.goes.map((x) => x.toFixed(2)).join(', ')})`);
-      }
-    } finally { await ctx7.close(); }
+      } finally { await ctx7.close(); }
+    }
     say(problems.length ? 'FAIL' : 'ok', where, 'middle', problems.length ? problems.join('; ') : `under a Twist of 0.004 turn a step the pillow under the middle of the Pattern pane stays: ${lines.join(' | ')}`);
   }
 

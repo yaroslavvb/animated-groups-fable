@@ -298,6 +298,14 @@ function fillNote() {
 
 // ---- the address ---------------------------------------------------------------------------------------------------
 let hashTimer = 0, lastHash = null;
+// IN A VIEWER'S FRAME THE PAGE DOES NOT SPEAK FIRST. The viewer hands its #fragment down a moment after the page has
+// loaded (1 to 2.5 s on spacesheep), and takes "#" from the page as "clear the fragment". A page that opens with no
+// fragment, draws the opening state and says "#" at once can be heard before the viewer has handed anything down:
+// the viewer's fragment is cleared, and a link to a state opens on 3333 (2 of 27 openings of the live page, and 2
+// of 14, on 1 Dec 2026: the viewer's address bar had lost its fragment each time). So "#" is not said until the
+// viewer has spoken (a hashchange) or the page has had something else to say (the reader changed something): there
+// is nothing to clear before that.
+let quietStart = typeof window !== 'undefined' && window.parent !== window && !window.location.hash;
 const hashNow = () => toHash(state, surface.userView ? ui : { j: ui.j, jp: ui.jp, chain: ui.chain, link: ui.link, smooth: ui.smooth, fix: ui.fix });
 function writeHash() {
   clearTimeout(hashTimer);
@@ -307,6 +315,8 @@ function writeHash() {
   if (h === lastHash) return;
   lastHash = h;
   try { if (window.location.hash !== h && !(h === '#' && window.location.hash === '')) window.history.replaceState(null, '', h); } catch (err) { /* a sandboxed frame may refuse */ }
+  if (quietStart && h === '#') return;
+  quietStart = false;
   shareHash(h);
 }
 function scheduleHash() {
@@ -817,6 +827,7 @@ function openAddress(raw, { initial = false } = {}) {
   if (tab !== 'play') showTab('play');
 }
 window.addEventListener('hashchange', () => {
+  quietStart = false;                                          // (the viewer has spoken)
   if (window.location.hash === lastHash || (lastHash === '#' && window.location.hash === '')) return;
   openAddress(window.location.hash);
 });

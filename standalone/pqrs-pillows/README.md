@@ -714,12 +714,32 @@ Inside a viewer's frame, and only there, up to 0.02 % of a "switch" picture may 
 of pixels on the slanted edge of a play button's triangle came out 2 to 4 lighter from one raster of the frame to the
 next (the live page on a phone-size screen, 29 Nov). On the built file not one pixel may.
 
+A check that opens an address in a browser of its own waits until the page says it is there (the box ticked, the
+Twist the address names): inside a viewer the address reaches the framed page a moment after it has loaded. And each
+address has a browser of its own: opened a second time in one browser, the live page did not come up at the
+address's numbers. The `middle` check did neither at first: it slid the pattern of a page that was still opening,
+which stopped the whole run on the live page (1 Dec), and then found its second and third case elsewhere than it had
+asked. On the built file it had passed both times.
+
+**A link to a state, inside a viewer** (`page.js` `quietStart`). The third live run of 1 Dec had the `middle`
+check pass and three address checks fail that had always passed: the page had opened on 3333. A viewer hands its
+#fragment down to the framed page a moment after the page has loaded (1 to 2.5 s on spacesheep) and takes `#` from
+the page as "clear the fragment"; the page, opened with no fragment, drew its opening state and said `#` at once.
+Heard before the fragment had come down, that cleared it: 2 of 27 openings of the live page, then 2 of 14 (the
+viewer's address bar had lost its fragment each time; on GitHub Pages, with no viewer, 12 of 12 arrived). Now a
+framed page that opened with no fragment does not say `#` until the viewer has spoken (a hashchange) or the page
+has had something else to say. `node dev/centre/viewer-race.mjs [built file ...]` opens a link in a stand-in viewer
+that hands the fragment down 0, 300 and 1200 ms after the frame has loaded: the build of 30 Nov loses the link all
+three times, this one keeps it. `node dev/centre/probe-address.mjs <url> [times]` times the real thing.
+
 Every picture is taken with its element in the middle of the window: a viewer lays its own bar over the top of the
 frame that holds the page, and on a phone-size screen the bar's shadow fell on a pane that stood under it after a
 scroll (14 % of the pane "changed" on the live page, 29 Nov; nothing of the page's).
 
 On the build of 29 Nov (with the chainmail's, the play's, the links', the sphere's and the full screen's lines):
-109 ok, 0 FAIL, 0 skip in 408 s (with the symbols' line, the two of `fix` and, on 30 Nov, `middle`).
+109 ok, 0 FAIL, 0 skip in 408 s (with the symbols' line, the two of `fix` and, on 30 Nov, `middle`). Once in
+some thirty runs `play` has said "only 0.02 % of the Surface pane changed" on the desktop: the picture taken was the
+frame from before the play; the same build passed when run again (1 Dec).
 
 `node dev/solid/perf.mjs`: script time of a slider frame in headless Chrome on the Intel, at device scale 2: 12 to
 16 ms, of which the solid 1.4 ms, the print's bake 3 to 9 ms, the Pattern pane 2 to 6 ms.
