@@ -758,12 +758,12 @@ function syncShell() {
           : `continuous sphere · cut ${eqName}`;
     if (viewHint) {
       viewHint.textContent = t === 'edit'
-        ? 'Click circle to edit · drag background to turn'
+        ? 'Click circle to edit · two-finger swipe to rotate'
         : t === 'circle'
-          ? 'Drag to add circle · click rim to edit'
+          ? 'Click/drag to add circle · two-finger swipe to rotate'
           : t === 'draw'
-            ? 'Drag on sphere to draw'
-            : 'Drag to turn';
+            ? 'Drag on sphere to draw · two-finger swipe to rotate'
+            : 'Drag or two-finger swipe to rotate';
     }
   } else {
     $('surf-sub').textContent = `continuous sphere · cut ${eqName}`;
@@ -1586,6 +1586,7 @@ window.__playground = {
   stopTwist: () => stopPlay(),
   held: () => patHost.held,
   coneAt: (f, x, y) => patHost.coneAt(f, x, y),
+  sphereView: () => (surf.ok ? surf.getView() : null),
   resetPattern: () => patHost.reset(),
   perf: () => ({ ...perf, ribbon: patHost.stats }),
   monodromies: () => (currentPattern ? currentPattern.curves.map((c) => ({ label: c.label, ...c.monodromy })) : []),

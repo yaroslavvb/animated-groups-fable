@@ -35,7 +35,111 @@ export function createSphereSurface(canvas, opts = {}) {
     ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   const isDark = () => !!(mq && mq.matches);
 
-  const pane = createSurfacePane(canvas, {
+  // Cache canvas dimensions so per-frame two-finger wheel rotation performs zero layout reads (120 Hz clean).
+  let surfW = canvas.clientWidth || 400;
+  let surfH = canvas.clientHeight || 400;
+  const measureCanvas = () => {
+    const r = canvas.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) { surfW = r.width; surfH = r.height; }
+  };
+  let sizeRo = null;
+  if (typeof ResizeObserver === 'function') {
+    sizeRo = new ResizeObserver(measureCanvas);
+    sizeRo.observe(canvas);
+  }
+  measureCanvas();
+
+  let focusRaf = 0;
+  const stopFocus = () => { if (focusRaf) { cancelAnimationFrame(focusRaf); focusRaf = 0; } };
+
+  // Container-aware two-finger trackpad rotation & page-scroll latch registered BEFORE createSurfacePane
+  // so wheel events over overlay circle handles (.sp-handle) inside #surf-wrap rotate the sphere instead of
+  // scrolling the page or poisoning surface-pane.js's canvas-only scroll latch, and clicking to place/edit
+  // a circle always unlatches cleanly even when page.js stops propagation on canvas pointerdown.
+  const host = canvas.parentElement;
+  const inPane = (target) => !!(target && (target === canvas || (host && host.contains(target))));
+  const HOLD = 450;
+  let pane = null;
+  let latched = false, until = 0, lastX = NaN, lastY = NaN, scrollX = NaN, scrollY = NaN, lastPaneDownAt = -1e9;
+  const markScroll = () => { latched = true; until = performance.now() + HOLD; scrollX = lastX; scrollY = lastY; };
+  const onPaneDown = () => { latched = false; until = 0; lastPaneDownAt = performance.now(); stopFocus(); };
+  const onWinScroll = () => {
+    // Ignore layout-shift scroll clamps triggered right after clicking inside the sphere pane (e.g. placing a circle)
+    if (performance.now() - lastPaneDownAt < 300) return;
+    markScroll();
+  };
+  const onDocMove = (e) => {
+    const moved = !Number.isFinite(scrollX) || Math.hypot(e.clientX - scrollX, e.clientY - scrollY) > 6;
+    lastX = e.clientX; lastY = e.clientY;
+    if (latched && moved && performance.now() > until && inPane(e.target)) latched = false;
+  };
+  const onDocWheel = (e) => {
+    if (!inPane(e.target)) {
+      if (!e.ctrlKey) markScroll();
+      return;
+    }
+    // Pinch-to-zoom (ctrl + wheel): let canvas handle natively; if over an overlay handle, zoom directly
+    if (e.ctrlKey) {
+      if (e.target === canvas) return;
+      if (e.cancelable) e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!pane || !pane.ok) return;
+      let dy = e.deltaY;
+      if (e.deltaMode === 1) dy *= 30; else if (e.deltaMode === 2) dy *= 300;
+      const v = pane.getView();
+      if (!v || !dy) return;
+      stopFocus();
+      pane.setView({ az: v.az, el: v.el, zoom: Math.max(0.45, Math.min(3.5, v.zoom * Math.exp(-dy * 0.004))) });
+      pane.render();
+      return;
+    }
+    // Uncancellable wheel means the browser already committed a page scroll before the sphere slid under the pointer
+    if (!e.cancelable) {
+      markScroll();
+      e.stopImmediatePropagation();
+      return;
+    }
+    const tNow = performance.now();
+    if (latched) {
+      if (tNow <= until) {
+        until = tNow + HOLD;
+        e.stopImmediatePropagation();
+        return;
+      }
+      // Prior page scroll stopped > HOLD ms ago: next two-finger gesture over the sphere is intentional rotation
+      latched = false;
+    }
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (!pane || !pane.ok || (e.buttons & 1)) return;
+    let dx = e.deltaX, dy = e.deltaY;
+    if (e.deltaMode === 1) { dx *= 30; dy *= 30; } else if (e.deltaMode === 2) { dx *= 300; dy *= 300; }
+    dx = Math.max(-240, Math.min(240, dx));
+    dy = Math.max(-240, Math.min(240, dy));
+    if (!dx && !dy) return;
+    stopFocus();
+    const v = pane.getView();
+    if (!v) return;
+    const minDim = Math.max(1, Math.min(surfW || canvas.clientWidth || 400, surfH || canvas.clientHeight || 400));
+    const k = (Math.min(0.011, Math.max(0.0045, Math.PI / (0.85 * minDim))) * 180) / Math.PI;
+    pane.setView({ az: v.az + dx * k, el: Math.max(-90, Math.min(90, v.el - dy * k)) });
+    pane.render();
+  };
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('wheel', onDocWheel, { capture: true, passive: false });
+    document.addEventListener('pointermove', onDocMove, { capture: true, passive: true });
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('scroll', onWinScroll, { passive: true });
+  }
+  if (host) {
+    host.addEventListener('pointerdown', onPaneDown, { capture: true, passive: true });
+  } else {
+    canvas.addEventListener('pointerdown', onPaneDown, { capture: true, passive: true });
+  }
+
+  pane = createSurfacePane(canvas, {
     labelLayer: opts.labelLayer || null,
     view: opts.view || { az: 55, el: 16, zoom: 1 },
     opacity: 1,
@@ -313,11 +417,8 @@ export function createSphereSurface(canvas, opts = {}) {
 
   /**
    * Smoothly rotate the turntable camera so unit vector `u` faces the viewer.
-   * Cancels automatically if the user starts dragging the canvas.
+   * Cancels automatically if the user starts dragging or scrolling the sphere pane.
    */
-  let focusRaf = 0;
-  const stopFocus = () => { if (focusRaf) { cancelAnimationFrame(focusRaf); focusRaf = 0; } };
-  canvas.addEventListener('pointerdown', stopFocus, { capture: true, passive: true });
   function focusPoint(u, { animate = true } = {}) {
     if (!pane.ok || !u) return;
     stopFocus();
@@ -423,6 +524,17 @@ export function createSphereSurface(canvas, opts = {}) {
     onView: (cb) => pane.onView(cb),
     resize: () => pane.resize(),
     render: () => pane.render(),
-    destroy: () => { stopFocus(); pane.destroy(); },
+    destroy: () => {
+      stopFocus();
+      if (sizeRo) sizeRo.disconnect();
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('wheel', onDocWheel, { capture: true });
+        document.removeEventListener('pointermove', onDocMove, { capture: true });
+      }
+      if (typeof window !== 'undefined') window.removeEventListener('scroll', onWinScroll);
+      if (host) host.removeEventListener('pointerdown', onPaneDown, { capture: true });
+      else canvas.removeEventListener('pointerdown', onPaneDown, { capture: true });
+      pane.destroy();
+    },
   };
 }

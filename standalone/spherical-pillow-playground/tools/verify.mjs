@@ -84,20 +84,86 @@ async function runDesktop() {
   // 6. Draw on sphere + interactive 3D circle editor (click to select, move handle, resize handle, rim drag!)
   await page.click('[data-mode="draw"]');
   await page.waitForTimeout(200);
+  // Switch to Add circle and verify two-finger trackpad rotation works BEFORE and IMMEDIATELY AFTER clicking to place a circle
+  // (even when the cursor stays directly on top of the newly spawned Move/Resize handles, on a scrollable viewport!)
+  await page.click('[data-set="tool"][data-v="circle"]');
+  await page.waitForTimeout(160);
   const beforeCount = await page.evaluate(() => window.__playground.state().params.strokes.length);
   const box = await page.locator('#view').boundingBox();
-  // Place a new circle near center of sphere by dragging outward 35px
-  await page.mouse.move(box.x + box.width * 0.52, box.y + box.height * 0.46);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width * 0.62, box.y + box.height * 0.46, { steps: 6 });
-  await page.mouse.up();
-  await page.waitForTimeout(200);
-  const stAfterNew = await page.evaluate(() => window.__playground.state().params);
-  if (stAfterNew.strokes.length === beforeCount + 1 && stAfterNew.selected === beforeCount) {
-    ok(`draw tab add-circle added & selected stroke (${beforeCount} -> ${stAfterNew.strokes.length}, selected=${stAfterNew.selected})`);
+  const clickX = box.x + box.width * 0.52, clickY = box.y + box.height * 0.46;
+
+  // 6a. Two-finger rotate BEFORE clicking
+  await page.mouse.move(clickX, clickY);
+  const vBefore = await page.evaluate(() => window.__playground.sphereView());
+  const yBefore = await page.evaluate(() => window.scrollY);
+  await page.mouse.wheel(48, -32);
+  await page.waitForTimeout(80);
+  const vRotPre = await page.evaluate(() => window.__playground.sphereView());
+  const yRotPre = await page.evaluate(() => window.scrollY);
+  if (Math.abs(vRotPre.az - vBefore.az) > 4 && Math.abs(yRotPre - yBefore) < 1) {
+    ok(`sphere two-finger wheel rotates before placing circle (Δaz=${(vRotPre.az - vBefore.az).toFixed(1)}°, ΔscrollY=${yRotPre - yBefore}px)`);
   } else {
-    fail(`draw tab add-circle failed (${beforeCount} -> ${stAfterNew.strokes.length}, selected=${stAfterNew.selected})`);
+    fail(`sphere two-finger wheel failed before click (Δaz=${(vRotPre.az - vBefore.az).toFixed(1)}°, ΔscrollY=${yRotPre - yBefore}px)`);
   }
+
+  // 6b. Click (without dragging) to place a circle right under the cursor -> spawns .sp-handle-move directly under cursor!
+  await page.mouse.click(clickX, clickY);
+  await page.waitForTimeout(150);
+  const stAfterClick = await page.evaluate(() => window.__playground.state().params);
+  const underCursor = await page.evaluate(({ x, y }) => {
+    const el = document.elementFromPoint(x, y);
+    return el ? (el.closest('.sp-handle')?.dataset.handle || el.id || el.tagName) : 'none';
+  }, { x: clickX, y: clickY });
+  // Immediately two-finger rotate WITHOUT moving the mouse off the Move handle!
+  const vAfterClick = await page.evaluate(() => window.__playground.sphereView());
+  const yAfterClick = await page.evaluate(() => window.scrollY);
+  await page.mouse.wheel(56, 44);
+  await page.waitForTimeout(100);
+  const vRotPost = await page.evaluate(() => window.__playground.sphereView());
+  const yRotPost = await page.evaluate(() => window.scrollY);
+  if (
+    stAfterClick.strokes.length === beforeCount + 1 &&
+    Math.abs(vRotPost.az - vAfterClick.az) > 4 &&
+    Math.abs(vRotPost.el - vAfterClick.el) > 3 &&
+    Math.abs(yRotPost - yAfterClick) < 1
+  ) {
+    ok(`sphere two-finger wheel still rotates right after clicking to place circle (target=${underCursor}, Δaz=${(vRotPost.az - vAfterClick.az).toFixed(1)}°, Δel=${(vRotPost.el - vAfterClick.el).toFixed(1)}°, ΔscrollY=${yRotPost - yAfterClick}px)`);
+  } else {
+    fail(`sphere two-finger wheel broke after click (target=${underCursor}, Δaz=${(vRotPost.az - vAfterClick.az).toFixed(1)}°, Δel=${(vRotPost.el - vAfterClick.el).toFixed(1)}°, ΔscrollY=${yRotPost - yAfterClick}px)`);
+  }
+
+  // 6c. Scroll page outside sphere (latching page scroll), then click to place another circle and immediately two-finger rotate!
+  await page.mouse.move(20, 20);
+  await page.mouse.wheel(0, 120);
+  await page.waitForTimeout(80);
+  const box2 = await page.locator('#view').boundingBox();
+  const c2x = box2.x + box2.width * 0.52, c2y = box2.y + box2.height * 0.46;
+  await page.mouse.move(c2x, c2y);
+  await page.mouse.down();
+  await page.mouse.move(c2x + box2.width * 0.10, c2y, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForTimeout(150);
+  const stAfterNew = await page.evaluate(() => window.__playground.state().params);
+  if (stAfterNew.strokes.length === beforeCount + 2 && stAfterNew.selected === beforeCount + 1) {
+    ok(`draw tab add-circle added & selected stroke (${beforeCount + 1} -> ${stAfterNew.strokes.length}, selected=${stAfterNew.selected})`);
+  } else {
+    fail(`draw tab add-circle failed (${beforeCount + 1} -> ${stAfterNew.strokes.length}, selected=${stAfterNew.selected})`);
+  }
+  // Immediately two-finger rotate over the newly created handle without waiting 450ms!
+  const vAfterLatchClick = await page.evaluate(() => window.__playground.sphereView());
+  const yAfterLatchClick = await page.evaluate(() => window.scrollY);
+  await page.mouse.wheel(-48, 36);
+  await page.waitForTimeout(100);
+  const vRotUnlatched = await page.evaluate(() => window.__playground.sphereView());
+  const yRotUnlatched = await page.evaluate(() => window.scrollY);
+  if (Math.abs(vRotUnlatched.az - vAfterLatchClick.az) > 4 && Math.abs(yRotUnlatched - yAfterLatchClick) < 1) {
+    ok(`placing circle immediately unlatches page scroll and rotates sphere (Δaz=${(vRotUnlatched.az - vAfterLatchClick.az).toFixed(1)}°, ΔscrollY=${yRotUnlatched - yAfterLatchClick}px)`);
+  } else {
+    fail(`post-scroll circle placement stayed latched (Δaz=${(vRotUnlatched.az - vAfterLatchClick.az).toFixed(1)}°, ΔscrollY=${yRotUnlatched - yAfterLatchClick}px)`);
+  }
+  // Scroll back to top so subsequent handle bounding boxes stay cleanly framed
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(100);
 
   // Verify Move handle and Resize handles are visible on the 3D sphere
   const moveBox = await page.locator('.sp-handle-move').boundingBox();

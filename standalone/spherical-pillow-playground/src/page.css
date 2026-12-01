@@ -102,6 +102,7 @@
 }
 .sp-panes .canvas-wrap.ratio-pq {
   max-height: clamp(230px, calc(100vh - 510px), 510px);
+  overscroll-behavior-x: contain;
 }
 .canvas-wrap canvas.sp-ribbon-canvas {
   display: block;
