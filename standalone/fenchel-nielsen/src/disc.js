@@ -12,6 +12,7 @@
 // large there; the belts of the cuts lie on top.
 
 import { apply, mcross, unitPt, fromDisc } from './hyp.js';
+import { createChainGL } from './chain-gl.js';
 
 const TAU = 2 * Math.PI;
 // The ink of the lines to a corner at infinity, by how far they are drawn from the corner's place on the rim: none
@@ -38,6 +39,8 @@ const mixHex = (a, b, t) => { const pa = parseInt(a.slice(1), 16), pb = parseInt
 
 export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEnd = () => {}, onReset = () => {}, onMotion = () => {}, coast = () => false } = {}) {
   const ctx = canvas.getContext('2d');
+  const chainGL = createChainGL(canvas);
+  const textWidths = new Map();
   const D = { canvas, kind: 'H', scaleE: 1 };
   let W = 2, H = 2, dpr = 1, cx = 1, cy = 1, Rpx = 1;
   let rectLeft = 0, rectTop = 0, sizeDirty = true, rectDirty = true;
@@ -96,15 +99,22 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     // o.over: the print is drawn by the pane under this canvas; here only what is said about it (what is chosen, the
     // names, the cuts as lines, what Cut would do)
     const over = !!o.over;
-    ctx.save();
-    ctx.beginPath();
-    if (o.kind === 'H') ctx.arc(cx, cy, Rpx, 0, TAU); else ctx.rect(0, 0, W, H);
-    if (!over) { ctx.fillStyle = ground; ctx.fill(); }
-    ctx.clip();
-    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     const sc = o.scene, n = o.colors.length && o.names ? o.names.length : o.collar.length, selC = (o.sel && o.sel.cones) || new Set(), selK = (o.sel && o.sel.cuts) || new Set();
     const byF = Array.from({ length: n }, () => []);
     for (const c of sc.cones) byF[c.f].push(c);
+    const RIB = o.ribbon || 0.075;
+    let usedGL = false;
+    if (chainGL && chainGL.isReady() && o.kind === 'H' && !over && o.collar && o.collar.length > 0) {
+      usedGL = chainGL.render({ W, H, dpr, cx, cy, Rpx, ground, edge, dark, ribbon: RIB, collar: o.collar, byF, rims: sc.rims, colors: o.colors, selC, n });
+    }
+    if (!usedGL && chainGL) chainGL.setVisible(false);
+
+    ctx.save();
+    ctx.beginPath();
+    if (o.kind === 'H') ctx.arc(cx, cy, Rpx, 0, TAU); else ctx.rect(0, 0, W, H);
+    if (!over && !usedGL) { ctx.fillStyle = ground; ctx.fill(); }
+    ctx.clip();
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     // ---- the plain print: a pinwheel of commas round every copy of every cone point (o.commas), one fill per cone point
     if (o.commas) {
       for (let f = n - 1; f >= 0; f--) {
@@ -129,9 +139,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       }
     }
     // ---- collars, tier by tier; within a tier by width (a few buckets), so that a tier is a handful of strokes
-    const RIB = o.ribbon || 0.075;
     const INV_LN2_6 = 6 / Math.LN2;
-    for (let f = n - 1; f >= 0; f--) {
+    if (!usedGL) for (let f = n - 1; f >= 0; f--) {
       const poly = o.collar ? o.collar[f] : null;
       if (!poly || poly.length < 3) continue;
       // (a mirror's or a neck's rim is laid along its line turn by turn: where, the scene says in `rims`)
@@ -210,27 +219,44 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     // ---- the cone points themselves
     // (a cut is shown by the cone points it parts, not by a line: those on its carved side are drawn large, in their colour)
     const big = o.mark || null;
+    const bigCones = [];
+    let hasPlainDots = false;
+    ctx.beginPath();
     for (const c of sc.cones) {
       if (c.port) continue;                                               // (an end of a handle is no point: its comma is all of it)
       if (over && !(big && big.has(c.f))) continue;                       // (the pane marks the cone points itself)
+      if (big && big.has(c.f)) { bigCones.push(c); continue; }
       const k = scaleAt(c.p), r = Math.max(0.7, Math.min(4.2, 0.045 * k));
-      if (big && big.has(c.f)) {
-        const R2 = Math.max(1.6, Math.min(8.5, 0.1 * k));
-        ctx.beginPath(); ctx.arc(X(c.p), Y(c.p), R2, 0, TAU); ctx.fillStyle = o.colors[c.f]; ctx.fill();
-        ctx.lineWidth = Math.max(0.6, R2 * 0.22); ctx.strokeStyle = ink; ctx.stroke();
-        continue;
-      }
       if (r < 0.9) continue;
-      ctx.beginPath(); ctx.arc(X(c.p), Y(c.p), big ? r * 0.8 : r, 0, TAU); ctx.fillStyle = ink; ctx.fill();
+      const x = X(c.p), y = Y(c.p), rr = big ? r * 0.8 : r;
+      ctx.moveTo(x + rr, y);
+      ctx.arc(x, y, rr, 0, TAU);
+      hasPlainDots = true;
+    }
+    if (hasPlainDots) { ctx.fillStyle = ink; ctx.fill(); }
+    for (const c of bigCones) {
+      const k = scaleAt(c.p), R2 = Math.max(1.6, Math.min(8.5, 0.1 * k));
+      ctx.beginPath(); ctx.arc(X(c.p), Y(c.p), R2, 0, TAU); ctx.fillStyle = o.colors[c.f]; ctx.fill();
+      ctx.lineWidth = Math.max(0.6, R2 * 0.22); ctx.strokeStyle = ink; ctx.stroke();
     }
     // ---- the mirrors: lines of the pattern itself (it is reflected in them), drawn thin whatever is ticked
-    if (o.kind === 'H' && !over) for (const l of sc.lines) {
-      if (!l.mirror) continue;
-      const n = l.n, p0 = unitPt([n[2] * n[0], n[2] * n[1], 1 + n[2] * n[2]]), v = mcross(n, p0), tmax = Math.acosh(Math.max(1.0001, (Rpx / 1.5) / p0[2]));
-      ctx.beginPath();
-      for (let i = 0; i <= 40; i++) { const t = (-1 + (2 * i) / 40) * tmax, p = [p0[0] * Math.cosh(t) + v[0] * Math.sinh(t), p0[1] * Math.cosh(t) + v[1] * Math.sinh(t), p0[2] * Math.cosh(t) + v[2] * Math.sinh(t)]; if (i) ctx.lineTo(X(p), Y(p)); else ctx.moveTo(X(p), Y(p)); }
-      if (selK.has(l.c)) { ctx.lineWidth = 6; ctx.strokeStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)'; ctx.stroke(); }
-      ctx.lineWidth = 1.3; ctx.strokeStyle = o.mirrorInk || (dark ? 'rgba(210,222,232,0.8)' : 'rgba(70,84,104,0.75)'); ctx.stroke();
+    if (o.kind === 'H' && !over) {
+      const mirrorPath = new Path2D();
+      const selMirrors = [];
+      let hasMirrors = false;
+      for (const l of sc.lines) {
+        if (!l.mirror) continue;
+        const n = l.n, p0 = unitPt([n[2] * n[0], n[2] * n[1], 1 + n[2] * n[2]]), v = mcross(n, p0), tmax = Math.acosh(Math.max(1.0001, (Rpx / 1.5) / p0[2]));
+        const target = selK.has(l.c) ? new Path2D() : mirrorPath;
+        for (let i = 0; i <= 40; i++) { const t = (-1 + (2 * i) / 40) * tmax, p = [p0[0] * Math.cosh(t) + v[0] * Math.sinh(t), p0[1] * Math.cosh(t) + v[1] * Math.sinh(t), p0[2] * Math.cosh(t) + v[2] * Math.sinh(t)]; if (i) target.lineTo(X(p), Y(p)); else target.moveTo(X(p), Y(p)); }
+        if (target === mirrorPath) hasMirrors = true; else selMirrors.push(target);
+      }
+      const mInk = o.mirrorInk || (dark ? 'rgba(210,222,232,0.8)' : 'rgba(70,84,104,0.75)');
+      if (hasMirrors) { ctx.lineWidth = 1.3; ctx.strokeStyle = mInk; ctx.stroke(mirrorPath); }
+      for (const p of selMirrors) {
+        ctx.lineWidth = 6; ctx.strokeStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)'; ctx.stroke(p);
+        ctx.lineWidth = 1.3; ctx.strokeStyle = mInk; ctx.stroke(p);
+      }
     }
     // (the mirror of a crown: stretches of line from corner to corner)
     if (o.kind === 'H' && !over && sc.segs && sc.segs.length) {
@@ -317,8 +343,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     // ---- belts: every cut that has been made, along its geodesic
     if (o.belts) {
       const BELT = 0.022;
-      const band = (l, half) => {
-        const path = new Path2D();
+      const band = (l, half, path = new Path2D()) => {
         if (o.kind === 'H') {
           // the two curves at the distance `half` from the line with normal n: p(t) cosh(half) +- n sinh(half)
           const n = l.n, p0 = unitPt([n[2] * n[0], n[2] * n[1], 1 + n[2] * n[2]]), v = mcross(n, p0), zmax = 2 / Math.max(1e-3, 3 / Rpx) , tmax = Math.acosh(Math.max(1.0001, zmax / p0[2]));
@@ -338,14 +363,14 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         path.closePath();
         return path;
       };
+      const beltPath = new Path2D();
+      let hasBelts = false;
       for (const l of sc.lines) {
         if (l.mirror) continue;
-        const on = selK.has(l.c);
-        if (on) { const h = band(l, BELT * 3.2); if (h) { ctx.fillStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)'; ctx.fill(h); } }
-        const b = band(l, BELT);
-        if (!b) continue;
-        ctx.fillStyle = dark ? 'rgba(236,236,240,0.78)' : 'rgba(34,34,42,0.72)'; ctx.fill(b);
+        if (selK.has(l.c)) { const h = band(l, BELT * 3.2); if (h) { ctx.fillStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)'; ctx.fill(h); } }
+        if (band(l, BELT, beltPath)) hasBelts = true;
       }
+      if (hasBelts) { ctx.fillStyle = dark ? 'rgba(236,236,240,0.78)' : 'rgba(34,34,42,0.72)'; ctx.fill(beltPath); }
     }
     // ---- what Cut would do: the arc between the two chosen, and the cut round them
     if (o.preview && o.preview.a) {
@@ -377,6 +402,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       }
       ctx.setLineDash([]);
     }
+    const textWidth = (t) => { let w = textWidths.get(t); if (w === undefined) { w = ctx.measureText(t).width; textWidths.set(t, w); } return w; };
     // ---- names, where there is room for them
     if (o.names) {
       ctx.font = '600 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -391,7 +417,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         const c = nc.c, k = scaleAt(c.p);
         if (k < (o.kind === 'H' ? 0.07 * Rpx : 1)) continue;
         if (!o.names[c.f]) continue;
-        const x = X(c.p), y = Y(c.p) - (over ? 19 : 13), t = o.names[c.f], w = ctx.measureText(t).width + 8;       // (over the pane: clear of its own mark at the point)
+        const x = X(c.p), y = Y(c.p) - (over ? 19 : 13), t = o.names[c.f], w = textWidth(t) + 8;       // (over the pane: clear of its own mark at the point)
         ctx.fillStyle = dark ? 'rgba(23,34,32,0.86)' : 'rgba(255,255,255,0.88)';
         ctx.beginPath(); ctx.roundRect(x - w / 2, y - 9, w, 18, 5); ctx.fill();
         ctx.fillStyle = selC.has(c.f) ? ink : o.colors[c.f]; ctx.fillText(t, x, y + 0.5);
@@ -408,7 +434,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       for (const [f, c] of best) {
         const t = o.names[f], z = c.X[2], r0 = (z - 1) / (z + 1), rad = (Rpx * (1 - r0)) / 2;
         if (!t || rad < 15) continue;
-        const dl = Math.hypot(c.X[0], c.X[1]) || 1, rc = (1 + r0) / 2, x = cx + (Rpx * rc * c.X[0]) / dl, y = cy - (Rpx * rc * c.X[1]) / dl, w = ctx.measureText(t).width + 8;
+        const dl = Math.hypot(c.X[0], c.X[1]) || 1, rc = (1 + r0) / 2, x = cx + (Rpx * rc * c.X[0]) / dl, y = cy - (Rpx * rc * c.X[1]) / dl, w = textWidth(t) + 8;
         ctx.fillStyle = dark ? 'rgba(23,34,32,0.86)' : 'rgba(255,255,255,0.88)';
         ctx.beginPath(); ctx.roundRect(x - w / 2, y - 9, w, 18, 5); ctx.fill();
         ctx.fillStyle = selC.has(f) ? ink : o.colors[f]; ctx.fillText(t, x, y + 0.5);
@@ -417,12 +443,18 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     ctx.restore();
     if (o.kind === 'H' && !over) { ctx.beginPath(); ctx.arc(cx, cy, Rpx, 0, TAU); ctx.lineWidth = 1.2; ctx.strokeStyle = dark ? '#5d6b68' : '#7d8a87'; ctx.stroke(); }
     // (and the cusps themselves: a dot on the rim for each whose horocycle is a few pixels across, in its colour when chosen)
-    for (const c of ideal) {
-      const z = c.X[2], rad = Rpx / (z + 1);
-      if (rad < 2.5) continue;
-      const dl = Math.hypot(c.X[0], c.X[1]) || 1, x = cx + (Rpx * c.X[0]) / dl, y = cy - (Rpx * c.X[1]) / dl, r = Math.max(1.3, Math.min(3.6, 0.2 * rad)), on = selC.has(c.f);
-      if (on) { ctx.beginPath(); ctx.arc(x, y, r + 2.6, 0, TAU); ctx.fillStyle = dark ? 'rgba(255,214,64,0.95)' : 'rgba(255,196,0,0.98)'; ctx.fill(); }
-      ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fillStyle = ink; ctx.fill();
+    if (ideal.length) {
+      let hasCuspHi = false, hasCuspInk = false;
+      const cuspHi = new Path2D(), cuspInk = new Path2D();
+      for (const c of ideal) {
+        const z = c.X[2], rad = Rpx / (z + 1);
+        if (rad < 2.5) continue;
+        const dl = Math.hypot(c.X[0], c.X[1]) || 1, x = cx + (Rpx * c.X[0]) / dl, y = cy - (Rpx * c.X[1]) / dl, r = Math.max(1.3, Math.min(3.6, 0.2 * rad)), on = selC.has(c.f);
+        if (on) { cuspHi.moveTo(x + r + 2.6, y); cuspHi.arc(x, y, r + 2.6, 0, TAU); hasCuspHi = true; }
+        cuspInk.moveTo(x + r, y); cuspInk.arc(x, y, r, 0, TAU); hasCuspInk = true;
+      }
+      if (hasCuspHi) { ctx.fillStyle = dark ? 'rgba(255,214,64,0.95)' : 'rgba(255,196,0,0.98)'; ctx.fill(cuspHi); }
+      if (hasCuspInk) { ctx.fillStyle = ink; ctx.fill(cuspInk); }
     }
   };
 
@@ -686,6 +718,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   D.stop = () => { pend = null; last = null; coasting = null; run = null; wheeling = false; rem = [0, 0]; lead = [0, 0]; acc = [0, 0]; wPrev = 0; };
   canvas.addEventListener('wheel', D.wheel, { passive: false });
   canvas.addEventListener('dblclick', () => onReset());
+  D.redrawGL = () => { if (chainGL) chainGL.redraw(); };
+  D.chainGL = () => !!(chainGL && chainGL.isActive());
   D.apply = apply;
   return D;
 }

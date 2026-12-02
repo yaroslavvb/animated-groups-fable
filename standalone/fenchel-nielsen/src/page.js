@@ -337,6 +337,7 @@ function shot() {
   g.fillStyle = '#ffffff'; g.fillRect(0, 0, o.width, o.height);
   if (paneOn) { try { pane.draw(); } catch { /* as it stands */ } }
   if (dirty2 || preScene) { dirty2 = false; draw2(preScene); }
+  else if (!paneOn) { disc.redrawGL(); }
   for (const c of stage2.querySelectorAll('canvas')) {
     if (getComputedStyle(c).visibility === 'hidden' || getComputedStyle(c).display === 'none' || !c.width || !c.height) continue;
     const r = c.getBoundingClientRect();
@@ -998,4 +999,4 @@ theme();
 coiCtrl.init();
 if (!stage.ok) $('hint3').textContent = 'This browser has no WebGL2: the surface cannot be drawn here.';
 // for the checks (tools/check.mjs): the page's state in plain words
-window.fn = { state: () => ({ sig: sigText(m), kind: m.kind, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, print: print.chain ? 'chain' : 'commas', theta: print.theta.slice(), canCut: !$('cut').disabled }), choose: (k) => choose(k), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), paneGap, times, coi: () => coiCtrl.getState() };
+window.fn = { state: () => ({ sig: sigText(m), kind: m.kind, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.chain ? 'chain' : 'commas', theta: print.theta.slice(), canCut: !$('cut').disabled }), choose: (k) => choose(k), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), paneGap, times, coi: () => coiCtrl.getState() };

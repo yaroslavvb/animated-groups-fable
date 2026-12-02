@@ -131,8 +131,10 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .stage > canvas:active { cursor: grabbing; }
 /* the pattern: the pane of Two features, two handles (#p2, with its own WebGL canvas put in before it) and, over it,
    this page's own canvas (#c2): what is chosen, the names, the cuts. While the pane draws, #c2 lets every touch through */
+.chain-gl { z-index: 1; pointer-events: none; }
 #c2 { z-index: 2; }
 .stage[data-pane="1"] > #c2 { pointer-events: none; }
+.stage[data-pane="1"] > .chain-gl { visibility: hidden; pointer-events: none; }
 .stage:not([data-pane="1"]) > #p2, .stage:not([data-pane="1"]) > .pat-gl { visibility: hidden; pointer-events: none; }
 .stage-disc { height: auto; aspect-ratio: 1 / 1; max-height: clamp(320px, 56vh, 560px); }
 @media (min-width: 900px) { .stage-disc { aspect-ratio: auto; height: clamp(320px, 56vh, 560px); } }
