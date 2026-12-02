@@ -7,7 +7,7 @@
 <style>
   :root {
     --ink: #1a1a1f; --muted: #52514a; --hairline: #e5e5ea; --ground: #ffffff;
-    --blue: #0072B2; --amber: #E69F00; --accent: #0f766e;
+    --blue: #0072B2; --amber: #E69F00; --purple: #7A5CC7; --accent: #0f766e;
     --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   }
   *, *::before, *::after { box-sizing: border-box; }
@@ -49,6 +49,31 @@
     .ctl { grid-template-columns: 44px 32px minmax(0, 1fr) auto; grid-template-areas: "play reset name value" "slider slider slider slider" "ticks ticks ticks ticks"; }
     .ctl output { text-align: right; }
   }
+  /* The film: the page playing itself on a square stage, for a video (#film=1 in the address, 2 for the film without
+     its captions; or the page saved with data-film on its html). Everything on the stage is measured in --u, a 720th
+     of the stage's side, so the film is the same picture at every size. Nothing on it answers a hand. */
+  html.film { --u: calc(min(100vw, 100vh) / 720); overflow: hidden; }
+  @supports (height: 100dvh) { html.film { --u: calc(min(100vw, 100dvh) / 720); } }
+  html.film body { display: grid; place-items: center; min-height: 100vh; min-height: 100dvh; font-size: calc(17 * var(--u)); }
+  html.film main { width: calc(720 * var(--u)); height: calc(720 * var(--u)); max-width: none; margin: 0; padding: calc(16 * var(--u)) calc(18 * var(--u)) 0; pointer-events: none; user-select: none; -webkit-user-select: none; }
+  html.film h1 { font-size: calc(30 * var(--u)); line-height: calc(36 * var(--u)); height: calc(36 * var(--u)); margin: 0 0 calc(12 * var(--u)); white-space: nowrap; }
+  html.film h1 .loop { border-bottom: calc(3.5 * var(--u)) solid var(--blue); }
+  html.film h1 .line { border-bottom: calc(3.5 * var(--u)) solid var(--amber); }
+  html.film h1 .twist { border-bottom: calc(3.5 * var(--u)) solid var(--purple); }
+  html.film .panes { grid-template-columns: 1fr 1fr; gap: calc(10 * var(--u)); }
+  html.film .pane { aspect-ratio: auto; height: calc(470 * var(--u)); border-radius: calc(8 * var(--u)); }
+  html.film .play, html.film .reset, html.film .ctl output, html.film .home, html.film .nofilm { display: none; }
+  html.film .ctl { grid-template-columns: calc(88 * var(--u)) minmax(0, 1fr); grid-template-areas: "name slider" ". ticks"; column-gap: calc(12 * var(--u)); margin: calc(10 * var(--u)) 0 0; }
+  html.film .ctl label { font-size: calc(25 * var(--u)); font-weight: 650; }
+  html.film .ctl input[type=range] { -webkit-appearance: none; appearance: none; height: calc(38 * var(--u)); background: none; --at: 0; }
+  html.film .ctl input[type=range]::-webkit-slider-runnable-track { height: calc(7 * var(--u)); border-radius: calc(3.5 * var(--u)); background: linear-gradient(to right, var(--accent) calc(var(--at) * 100%), #dedee4 0); }
+  html.film .ctl input[type=range]::-moz-range-track { height: calc(7 * var(--u)); border-radius: calc(3.5 * var(--u)); background: linear-gradient(to right, var(--accent) calc(var(--at) * 100%), #dedee4 0); }
+  html.film .ctl input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: border-box; width: calc(26 * var(--u)); height: calc(26 * var(--u)); margin-top: calc(-9.5 * var(--u)); border-radius: 50%; background: var(--accent); border: calc(3 * var(--u)) solid #fff; box-shadow: 0 0 0 calc(1 * var(--u)) rgba(15,118,110,0.4); }
+  html.film .ctl input[type=range]::-moz-range-thumb { box-sizing: border-box; width: calc(26 * var(--u)); height: calc(26 * var(--u)); border-radius: 50%; background: var(--accent); border: calc(3 * var(--u)) solid #fff; box-shadow: 0 0 0 calc(1 * var(--u)) rgba(15,118,110,0.4); }
+  /* a mark stands under the knob's middle when the slider is on it */
+  html.film .ticks { margin: calc(-3 * var(--u)) calc(-11 * var(--u)) 0; }
+  html.film .tick { padding: 0; margin: 0; }
+  html.film .tick svg { width: calc(48 * var(--u)); height: calc(36 * var(--u)); }
 </style>
 </head>
 <body>
@@ -73,7 +98,7 @@
     <output id="jv" for="j">torus</output>
     <div class="ticks"><button type="button" class="tick" data-for="j" data-at="0" aria-label="The torus" title="The torus"><svg viewBox="0 0 24 18" width="28" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="9" rx="9.6" ry="6.4"/><ellipse cx="12" cy="8.5" rx="3.7" ry="1.8"/></svg></button><button type="button" class="tick" data-for="j" data-at="0.5" aria-label="The tube: the torus cut along the loop" title="The tube: the torus cut along the loop"><svg viewBox="0 0 24 18" width="28" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="4.2" rx="5.6" ry="2.4"/><path d="M6.4 4.2v9.6a5.6 2.4 0 0 0 11.2 0V4.2"/></svg></button><button type="button" class="tick" data-for="j" data-at="1" aria-label="The tile: the tube cut along its other edge and unrolled" title="The tile: the tube cut along its other edge and unrolled"><svg viewBox="0 0 24 18" width="28" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4.5 15.5h11.5l3.5-13H8z"/></svg></button></div>
   </div>
-  <div class="ctl">
+  <div class="ctl nofilm">
     <button id="wplay" class="play" type="button" data-state="play" aria-label="Play the wiggle" title="Play the wiggle"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
     <button id="wreset" class="reset" type="button" aria-label="Reset the wiggle: back to the straight cut, playing forward" title="Reset the wiggle" aria-disabled="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>
     <label for="w">Wiggle</label>
@@ -84,6 +109,10 @@
 <script>
 (() => {
   'use strict';
+  // The film (at the end of the script): 0 the page itself; 1 the page playing itself, for a video; 2 that, without captions.
+  const filmAsked = () => +(document.documentElement.dataset.film || (/(?:^|[#&])film=(\d)/.exec(location.hash) || [])[1] || 0);
+  const FILM = filmAsked();
+  if (FILM) document.documentElement.classList.add('film');
   const N = 6;
   const LIGHT = [240, 249, 247], DARK = [98, 180, 168];            // the paper's teal, light to dark
   const tone = (j) => { const k = j / (N - 1); return 'rgb(' + LIGHT.map((c, i) => Math.round(c + k * (DARK[i] - c))).join(',') + ')'; };
@@ -122,7 +151,7 @@
   // hexagon print cannot be whole on the torus: across the blue loop it is half a hexagon out.
   const HT = Math.sqrt(3) / 2, T0 = 0.5, GLUE = 0;
   // One pen for every line, the print's and the cuts': its width, in the loop's length (see stroke and tileLines).
-  const DU = 0.014, HEXW = DU;   // DU: a cut's line; HEXW: a line of the print
+  const DU = FILM ? 0.02 : 0.014, HEXW = DU;   // DU: a cut's line; HEXW: a line of the print (the film's pen is bolder: it is watched on a phone)
   const HEX = T0 === 0.5 ? [[1, 1], [-1, 2], [-2, 1], [-1, -1], [1, -2], [2, -1]].map(([a, b]) => [a / 3, b / 3]) : [[0.5, 0.5], [-0.5, 0.5], [-0.5, -0.5], [0.5, -0.5]];
   function hexPath(ctx, to, cu, cv, f) {
     ctx.beginPath();
@@ -150,7 +179,7 @@
 
   // ---- left: the plane
   const plane = document.getElementById('plane'), pc = plane.getContext('2d');
-  const VIEW = { cx: 0.75, cy: HT / 2, half: 1.95 };
+  const VIEW = { cx: 0.75, cy: HT / 2, half: FILM ? 1.45 : 1.95 };   // the film looks closer
   function drawPlane() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2), w = plane.clientWidth, h = plane.clientHeight;
     if (plane.width !== Math.round(w * dpr) || plane.height !== Math.round(h * dpr)) { plane.width = Math.round(w * dpr); plane.height = Math.round(h * dpr); }
@@ -514,7 +543,7 @@
   // ---- the controls
   const slider = document.getElementById('t'), jslider = document.getElementById('j'), jout = document.getElementById('jv'), wslider = document.getElementById('w');
   let hashTimer = 0;
-  const say = () => { clearTimeout(hashTimer); hashTimer = setTimeout(() => { try { history.replaceState(null, '', '#t=' + (+t.toFixed(3)) + (jn ? '&j=' + (+jn.toFixed(3)) : '') + (wg ? '&w=' + (+wg.toFixed(3)) : '') + (rigid ? '' : '&r=0')); } catch (_) { /* a sandboxed frame */ } }, 300); };
+  const say = () => { if (FILM) return; clearTimeout(hashTimer); hashTimer = setTimeout(() => { try { history.replaceState(null, '', '#t=' + (+t.toFixed(3)) + (jn ? '&j=' + (+jn.toFixed(3)) : '') + (wg ? '&w=' + (+wg.toFixed(3)) : '') + (rigid ? '' : '&r=0')); } catch (_) { /* a sandboxed frame */ } }, 300); };
   function set(v, fromSlider) {
     t = Math.max(0, Math.min(1, v));
     if (!fromSlider) slider.value = String(t);
@@ -643,7 +672,7 @@
   // checkbox until his twenty-fifth) is still drawn for a link that asks for it, #r=0, and for the checks.
   function setRigid(on) { rigid = !!on; drawPlane(); drawTorus(); say(); }
   const fromHash = (k) => { const m = new RegExp('(?:^|[#&])' + k + '=(-?[\\d.]+)').exec(location.hash); return m && isFinite(+m[1]) ? +m[1] : null; };
-  window.addEventListener('hashchange', () => { const v = fromHash('t'), j = fromHash('j'), w = fromHash('w'), r = fromHash('r') !== 0; if (r !== rigid) setRigid(r); if (w != null && Math.abs(w - wg) > 1e-6) setWiggle(w); if (j != null && Math.abs(j - jn) > 1e-6) setJourney(j); if (v != null && Math.abs(v - t) > 1e-6) set(v); });
+  window.addEventListener('hashchange', () => { if (filmAsked() !== FILM) { location.reload(); return; } const v = fromHash('t'), j = fromHash('j'), w = fromHash('w'), r = fromHash('r') !== 0; if (r !== rigid) setRigid(r); if (w != null && Math.abs(w - wg) > 1e-6) setWiggle(w); if (j != null && Math.abs(j - jn) > 1e-6) setJourney(j); if (v != null && Math.abs(v - t) > 1e-6) set(v); });
   new ResizeObserver(() => { drawPlane(); drawTorus(); }).observe(plane);
   window.__twist = { pen: { lie, stroke, tileLines, S, HT, DU, HEXW }, set, setJourney, setRigid, setWiggle, wig, get t() { return t; }, get j() { return jn; }, get w() { return wg; }, get rigid() { return rigid; }, view, draw: drawTorus, play, stop, twistPlay, foldPlay, wigPlay };
   jn = Math.max(0, Math.min(JMAX, fromHash('j') ?? 0)); jslider.value = String(jn); setJourney(jn);
@@ -651,6 +680,65 @@
   wg = Math.max(0, Math.min(1, fromHash('w') ?? 0)); wslider.value = String(wg);
   set(fromHash('t') ?? 0);
   wigPlay.show();
+
+  // ---- the film
+  // The page playing itself, for a video and for a page that only shows it. The torus is cut and unrolled at twist 0;
+  // the twist goes to 1/2; it is cut and unrolled again; the twist goes on to 1, and back to 0 where the film began,
+  // so it loops. Each line of SCRIPT is an act: what moves ('t' the twist, 'j' the unfolding, '' nothing), where
+  // to, how many seconds it takes (whole frames of a video at 30 a second), and what the heading says from then on. filmAt(s) puts the page where it is s
+  // seconds in, whatever came before: a video is drawn frame by frame from it (tools/video/capture.mjs), and the
+  // page plays the same film on its own clock. The twist eases in and out of each move; the unfolding's two halves
+  // ease by themselves (drawTorus). While the tube is small in the pane the eye comes closer (CLOSER): the tube
+  // stays about as thick as it was on the torus, and the tile still ends at the plane pane's own scale.
+  if (FILM) {
+    const h1 = document.querySelector('h1'), TITLE = h1.innerHTML, loop = '<span class="loop">loop</span>', line = '<span class="line">line</span>';
+    // (each word is underlined in the colour of the thing it names: the loop blue, the line amber, the twist purple)
+    const twist = '<span class="twist">Twist</span>', TWIST = twist + ': where the ' + line + ' meets the ' + loop + ' again';
+    const SCRIPT = [
+      ['', 0, 1.0, TITLE],
+      ['j', 0.5, 2.0, 'Cut a torus along a ' + loop + ': a tube'],
+      ['', 0, 0.3],
+      ['j', 1, 1.9, 'Cut the tube along a ' + line + ': a tile'],
+      ['', 0, 1.0],
+      ['j', 0, 2.4],
+      ['', 0, 0.7, TWIST],
+      ['t', 0.5, 2.4],
+      ['', 0, 1.1, twist + ' ½: the hexagonal lattice'],
+      ['j', 1, 3.2],
+      ['', 0, 0.9],
+      ['j', 0, 2.2],
+      ['', 0, 0.3],
+      ['t', 1, 2.4, TWIST],
+      ['', 0, 1.0, twist + ' 1: the rectangular lattice again'],
+      ['t', 0, 2.0, TITLE],
+    ];
+    const CLOSER = 0.7;
+    const acts = []; let LENGTH = 0;
+    { let T = 0, J = 0, said = TITLE; for (const [what, to, seconds, words] of SCRIPT) { if (words) said = words; acts.push({ at: LENGTH, seconds, what, T, J, to, said }); LENGTH = Math.round((LENGTH + seconds) * 1e6) / 1e6; if (what === 't') T = to; if (what === 'j') J = to; } }
+    slider.step = jslider.step = 'any';
+    let shown = null, heading = TITLE;
+    function filmAt(s) {
+      s %= LENGTH; if (s < 0) s += LENGTH;   // (a remainder is exact: a second on an act's first frame stays there)
+      let a = acts[0]; for (const x of acts) if (s >= x.at) a = x;
+      const k = Math.min(1, (s - a.at) / a.seconds);
+      const T = a.what === 't' ? mix(a.T, a.to, ease(k)) : a.T, J = a.what === 'j' ? mix(a.J, a.to, k) : a.J;
+      if (FILM === 1 && a.said !== heading) { heading = a.said; h1.innerHTML = heading; }
+      if (shown && shown[0] === T && shown[1] === J) return;
+      shown = [T, J]; t = T; jn = J;
+      view.zoom = 1 + CLOSER * ease((J - 0.25) / 0.25) * (1 - ease((J - 0.5) / 0.5));
+      slider.value = String(T); jslider.value = String(J);
+      slider.style.setProperty('--at', String(T)); jslider.style.setProperty('--at', String(J));
+      drawPlane(); drawTorus(); lightTicks();
+    }
+    // on its own clock; a press anywhere holds the film, the next lets it go on
+    let began = null, frame = 0, heldAt = 0;
+    const tick = (now) => { if (began == null) began = now; filmAt((now - began) / 1000); frame = requestAnimationFrame(tick); };
+    const hold = () => { if (frame) { cancelAnimationFrame(frame); frame = 0; heldAt = performance.now(); } };
+    const go = () => { if (!frame) { if (began != null) began += performance.now() - heldAt; frame = requestAnimationFrame(tick); } };
+    window.addEventListener('pointerdown', () => (frame ? hold() : go()));
+    window.__twist.film = { length: LENGTH, acts: acts.map((a) => [a.at, a.what, a.to]), at: (s) => { hold(); filmAt(s); }, hold, go, get playing() { return !!frame; } };
+    filmAt(0); go();
+  }
 })();
 </script>
 </body>

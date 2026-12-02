@@ -298,7 +298,7 @@ ok('keyboard reset keeps the focus and resets', Math.abs(await J()) < 1e-9 && (a
     ticks: [...document.querySelectorAll('.tick')].map((e) => [e.dataset.for, e.dataset.at, !!e.querySelector('svg'), e.textContent.trim(), e.getAttribute('aria-label')]),
     fixed: window.__twist.rigid,
   }));
-  ok('no checkbox and no text under the sliders', bare.checkbox === 0 && bare.legend === 0 && bare.after === 'ctl', JSON.stringify([bare.checkbox, bare.legend, bare.after]));
+  ok('no checkbox and no text under the sliders', bare.checkbox === 0 && bare.legend === 0 && /^ctl( nofilm)?$/.test(bare.after), JSON.stringify([bare.checkbox, bare.legend, bare.after]));
   const outs = await p5.evaluate(() => [...document.querySelectorAll('.ctl')].map((c) => c.querySelectorAll('output').length));
   ok('no number beside the twist or the wiggle (the unfolding keeps its word)', outs.join() === '0,1,0', outs.join());
   ok('the pattern is fixed on the torus', bare.fixed === true);
@@ -447,6 +447,88 @@ ok('keyboard reset keeps the focus and resets', Math.abs(await J()) < 1e-9 && (a
   await p5.goto(url + '#r=0&t=0.3'); await p5.reload(); await p5.waitForTimeout(300);
   ok('a link with r=0 still gives the leaning print', (await p5.evaluate(() => window.__twist.rigid)) === false);
   await p5.close();
+}
+
+// --- the film (#film=1): the page playing itself on a square stage, for a video
+{
+  const f = await b.newPage({ viewport: { width: 720, height: 720 } });
+  f.on('pageerror', (e) => errs.push(String(e))); f.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+  await f.goto(url + '#film=1'); await f.waitForTimeout(1800);   // (its first second is still)
+  const info = await f.evaluate(() => ({ film: document.documentElement.classList.contains('film'), length: window.__twist.film.length, playing: window.__twist.film.playing, acts: window.__twist.film.acts, hash: location.hash, moved: window.__twist.t !== 0 || window.__twist.j !== 0 }));
+  ok('film: the page is in film mode and plays by itself', info.film && info.playing && info.moved, JSON.stringify([info.film, info.playing, info.moved]));
+  ok('film: the address still asks for the film', info.hash === '#film=1', info.hash);
+  // a press anywhere holds it, the next lets it go on
+  await f.mouse.click(300, 300);
+  const held = await f.evaluate(() => { const T = window.__twist; return [T.film.playing, T.t, T.j]; });
+  await f.waitForTimeout(250);
+  const still = await f.evaluate(() => { const T = window.__twist; return [T.film.playing, T.t, T.j]; });
+  ok('film: a press holds it where it is', held[0] === false && JSON.stringify(held) === JSON.stringify(still), JSON.stringify([held, still]));
+  await f.mouse.click(300, 300);
+  ok('film: the next press lets it go on', await f.evaluate(() => window.__twist.film.playing));
+  const F = (sec) => f.evaluate((sec) => {
+    const T = window.__twist; T.film.at(sec);
+    return { t: T.t, j: T.j, zoom: T.view.zoom, h1: document.querySelector('h1').textContent, on: [...document.querySelectorAll('.tick.on')].map((x) => x.dataset.for + x.dataset.at).join(' '), tv: +document.getElementById('t').value, jv: +document.getElementById('j').value };
+  }, sec);
+  ok('film: its length is a whole number of frames at 30 a second', Math.abs(info.length * 30 - Math.round(info.length * 30)) < 1e-6 && info.length > 12 && info.length < 40, String(info.length));
+  ok('film: every act begins on a whole frame', info.acts.every((a) => Math.abs(a[0] * 30 - Math.round(a[0] * 30)) < 1e-6));
+  const a0 = await F(0);
+  ok('film: it begins at twist 0 on the closed torus, under the title', a0.t === 0 && a0.j === 0 && a0.h1 === 'The twist of o' && a0.zoom === 1 && ['t0', 'j0'].every((x) => a0.on.split(' ').includes(x)), JSON.stringify(a0));
+  // the picture depends on the second alone
+  const toHalf = info.acts.find((a) => a[1] === 't' && a[2] === 0.5), s1 = toHalf[0] + 1.1;
+  const x1 = await F(s1); await F(3.7); await F(info.length - 0.4); const x2 = await F(s1);
+  ok('film: the same second gives the same picture, whatever came before', JSON.stringify(x1) === JSON.stringify(x2) && x1.t > 0 && x1.t < 0.5 && x1.j === 0, JSON.stringify(x1));
+  // what it shows: the tile at twist 0, the twist to 1/2, the tile again, the twist to 1, and home
+  const after = (i) => info.acts[i + 1] ? info.acts[i + 1][0] : info.length;   // when act i has ended
+  const tiles = []; let seenT = [];
+  for (let i = 0; i < info.acts.length; i++) {
+    const [, what, to] = info.acts[i];
+    if (what === 'j' && to === 1) { const x = await F(after(i)); tiles.push(x); }
+    if (what === 't') { const x = await F(after(i)); seenT.push([to, x]); }
+  }
+  ok('film: the torus is unrolled into the tile twice: at twist 0 and at twist 1/2', tiles.length === 2 && tiles[0].t === 0 && tiles[1].t === 0.5 && tiles.every((x) => x.j === 1 && x.zoom === 1 && /j1/.test(x.on)), JSON.stringify(tiles.map((x) => [x.t, x.j, x.zoom, x.on])));
+  ok('film: the twist goes to 1/2, to 1 and back to 0, exactly, and the marks light up', seenT.map((x) => x[0]).join() === '0.5,1,0' && seenT.every(([to, x]) => x.t === to && x.j === 0 && x.on.includes('t' + to) && x.tv === to), JSON.stringify(seenT.map(([to, x]) => [to, x.t, x.on])));
+  const tube = await F(info.acts.find((a) => a[1] === 'j' && a[2] === 0.5)[0] + 2.0);
+  ok('film: at the tube the eye has come closer', tube.j === 0.5 && tube.zoom > 1.4 && tube.zoom < 2 && /j0.5/.test(tube.on), JSON.stringify(tube));
+  ok('film: the captions name the loop, the line and the twist', /loop/.test((await F(info.acts[1][0] + 0.1)).h1) && /line/.test((await F(info.acts[3][0] + 0.1)).h1) && /^Twist: /.test(x1.h1) && /hexagonal/.test(tiles[1].h1), tiles[1].h1);
+  // frame by frame, all of it: nothing jumps, and the end runs into the beginning
+  const steps = await f.evaluate(() => {
+    const T = window.__twist, n = Math.round(T.film.length * 30); let dt = 0, dj = 0, dz = 0, p = null, first = null, last = null;
+    for (let i = 0; i <= n; i++) { T.film.at(i / 30); const c = [T.t, T.j, T.view.zoom]; if (i === 0) first = c; if (i === n - 1) last = c; if (p) { dt = Math.max(dt, Math.abs(c[0] - p[0])); dj = Math.max(dj, Math.abs(c[1] - p[1])); dz = Math.max(dz, Math.abs(c[2] - p[2])); } p = c; }
+    return { n, dt, dj, dz, first, last, wrap: p };
+  });
+  ok('film: from one frame to the next the twist, the unfolding and the eye move a little at most', steps.dt < 0.03 && steps.dj < 0.02 && steps.dz < 0.08, JSON.stringify([steps.dt, steps.dj, steps.dz]));
+  ok('film: its last frame is a step short of its first, so it loops', JSON.stringify(steps.wrap) === JSON.stringify(steps.first) && steps.last[0] < 0.01 && steps.last[1] === 0, JSON.stringify([steps.first, steps.last, steps.wrap]));
+  // the stage: a square that fits the window, with two equal panes and only the two sliders' rows
+  const stage = async (page) => page.evaluate(() => {
+    const r = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map((x) => Math.round(x * 10) / 10); };
+    const shown = (q) => [...document.querySelectorAll(q)].filter((e) => getComputedStyle(e).display !== 'none' && e.getClientRects().length).length;
+    const rows = [...document.querySelectorAll('.ctl')].filter((e) => getComputedStyle(e).display !== 'none');
+    return { main: r(document.querySelector('main')), plane: r(document.getElementById('plane')), torus: r(document.getElementById('torus')), rows: rows.length, lowest: Math.max(...rows.map((e) => e.getBoundingClientRect().bottom)), buttons: shown('.play, .reset, .home, .ctl output'), over: [document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight], w: innerWidth, h: innerHeight };
+  });
+  let st0 = await stage(f);
+  ok('film: the stage is the whole 720 px window, a square', st0.main.join() === '0,0,720,720' && st0.over[0] <= 0 && st0.over[1] <= 0, JSON.stringify(st0.main) + ' ' + st0.over);
+  ok('film: two panes of one size, the two sliders within the stage, no buttons', st0.plane[2] === st0.torus[2] && st0.plane[3] === st0.torus[3] && st0.plane[3] > st0.plane[2] && st0.rows === 2 && st0.lowest <= 720 && st0.buttons === 0, JSON.stringify(st0));
+  for (const [w, h] of [[390, 844], [1280, 720], [1080, 1080]]) {
+    await f.setViewportSize({ width: w, height: h }); await f.waitForTimeout(150);
+    const z = await stage(f), side = Math.min(w, h);
+    ok(`film: in a ${w} by ${h} window the stage is the largest square, in the middle`, Math.abs(z.main[2] - side) < 0.6 && Math.abs(z.main[3] - side) < 0.6 && Math.abs(z.main[0] - (w - side) / 2) < 1 && Math.abs(z.main[1] - (h - side) / 2) < 1 && z.over[0] <= 0 && z.over[1] <= 0 && z.lowest <= z.main[1] + side + 0.5, JSON.stringify(z.main) + ' ' + z.over);
+  }
+  // an address without the film gives the page back
+  await f.setViewportSize({ width: 1200, height: 960 });
+  await f.evaluate(() => { location.hash = '#t=0.3'; }); await f.waitForTimeout(700);
+  ok('film: an address without it gives the page back', await f.evaluate(() => !document.documentElement.classList.contains('film') && !window.__twist.film && window.__twist.t === 0.3 && window.__twist.pen.DU === 0.014));
+  // the film without its captions; and the page saved as the film (data-film on its html), no address needed
+  await f.goto('about:blank'); await f.goto(url + '#film=2'); await f.waitForTimeout(400);
+  const bare = [await F(0), await F(s1), await F(tiles.length ? after(info.acts.findIndex((a) => a[1] === 'j' && a[2] === 1)) : 5)];
+  ok('film 2: no captions, the title stays', bare.every((x) => x.h1 === 'The twist of o') && bare[1].t === x1.t, JSON.stringify(bare.map((x) => x.h1)));
+  await f.close();
+  const cx = await b.newContext({ viewport: { width: 720, height: 720 } });
+  await cx.addInitScript(() => { new MutationObserver((_, o) => { if (document.documentElement) { document.documentElement.dataset.film = '1'; o.disconnect(); } }).observe(document, { childList: true }); });
+  const g = await cx.newPage(); g.on('pageerror', (e) => errs.push(String(e)));
+  await g.goto(url); await g.waitForTimeout(500);
+  ok('film: the page saved with data-film plays the film at its plain address', await g.evaluate(() => document.documentElement.classList.contains('film') && window.__twist.film.playing && location.hash === ''));
+  await cx.close();
+  ok('the page itself has no film in it', await pg.evaluate(() => !document.documentElement.classList.contains('film') && !window.__twist.film && window.__twist.pen.DU === 0.014));
 }
 
 // --- nothing wider than the screen, at four widths

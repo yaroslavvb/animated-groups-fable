@@ -1,0 +1,745 @@
+<!doctype html>
+<html lang="en" data-film="1">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The twist of o, the film</title>
+<style>
+  :root {
+    --ink: #1a1a1f; --muted: #52514a; --hairline: #e5e5ea; --ground: #ffffff;
+    --blue: #0072B2; --amber: #E69F00; --purple: #7A5CC7; --accent: #0f766e;
+    --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { background: var(--ground); color-scheme: light; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; font: 17px/1.45 var(--font); color: var(--ink); background: var(--ground); }
+  main { max-width: 1100px; margin: 0 auto; padding: 18px 16px 28px; }
+  h1 { font-size: clamp(22px, 3.2vw, 30px); font-weight: 650; margin: 0 0 12px; letter-spacing: -0.01em; }
+  h1 .o { color: var(--blue); }
+  .panes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .pane { position: relative; aspect-ratio: 1; border: 1px solid var(--hairline); border-radius: 8px; overflow: hidden; background: #fff; }
+  .pane canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .home { position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--hairline); border-radius: 22px; background: rgba(255,255,255,0.92); color: var(--muted); cursor: pointer; padding: 0; }
+  .home[hidden] { display: none; }
+  .home:hover { color: var(--accent); }
+  #torus { touch-action: none; cursor: grab; }
+  #torus:active { cursor: grabbing; }
+  /* A control: play, reset, name, slider, value on one line, the slider's marks under it. On a narrow screen the
+     slider and its marks take lines of their own. */
+  .ctl { display: grid; grid-template-columns: 44px 32px 4em minmax(0, 1fr) 4.8em; grid-template-areas: "play reset name slider value" ". . . ticks ."; align-items: center; column-gap: 12px; margin: 12px 0 10px; }
+  .ctl label { grid-area: name; font-weight: 600; }
+  .ctl output { grid-area: value; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .ctl input[type=range] { grid-area: slider; width: 100%; min-width: 0; height: 44px; margin: 0; accent-color: var(--accent); }
+  .play { grid-area: play; width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--hairline); border-radius: 22px; background: #fff; color: var(--accent); cursor: pointer; padding: 0; }
+  .play:hover { background: #f4f8f7; }
+  .play svg, .reset svg { display: block; }
+  /* the reset: a small mark with a full-size place to press (it reaches 6px into the gaps on either side) */
+  .reset { grid-area: reset; width: 44px; height: 44px; margin: 0 -6px; display: grid; place-items: center; border: 0; border-radius: 22px; background: none; color: var(--muted); cursor: pointer; padding: 0; }
+  .reset:hover { color: var(--accent); background: #f4f8f7; }
+  .reset[aria-disabled=true] { opacity: 0.32; cursor: default; }
+  .reset[aria-disabled=true]:hover { color: var(--muted); background: none; }
+  /* a slider's marks: small pictures at the values they stand for (no words); pressed, they put the slider there */
+  .ticks { grid-area: ticks; align-self: start; display: flex; justify-content: space-between; margin-top: -8px; }
+  .tick { border: 0; background: none; padding: 5px 9px; margin: 0 -9px; border-radius: 8px; color: var(--muted); cursor: pointer; line-height: 0; }
+  .tick svg { display: block; }
+  .tick:hover { color: var(--accent); background: #f4f8f7; }
+  .tick.on { color: var(--accent); }
+  @media (max-width: 720px) {
+    .panes { grid-template-columns: 1fr; }
+    .ctl { grid-template-columns: 44px 32px minmax(0, 1fr) auto; grid-template-areas: "play reset name value" "slider slider slider slider" "ticks ticks ticks ticks"; }
+    .ctl output { text-align: right; }
+  }
+  /* The film: the page playing itself on a square stage, for a video (#film=1 in the address, 2 for the film without
+     its captions; or the page saved with data-film on its html). Everything on the stage is measured in --u, a 720th
+     of the stage's side, so the film is the same picture at every size. Nothing on it answers a hand. */
+  html.film { --u: calc(min(100vw, 100vh) / 720); overflow: hidden; }
+  @supports (height: 100dvh) { html.film { --u: calc(min(100vw, 100dvh) / 720); } }
+  html.film body { display: grid; place-items: center; min-height: 100vh; min-height: 100dvh; font-size: calc(17 * var(--u)); }
+  html.film main { width: calc(720 * var(--u)); height: calc(720 * var(--u)); max-width: none; margin: 0; padding: calc(16 * var(--u)) calc(18 * var(--u)) 0; pointer-events: none; user-select: none; -webkit-user-select: none; }
+  html.film h1 { font-size: calc(30 * var(--u)); line-height: calc(36 * var(--u)); height: calc(36 * var(--u)); margin: 0 0 calc(12 * var(--u)); white-space: nowrap; }
+  html.film h1 .loop { border-bottom: calc(3.5 * var(--u)) solid var(--blue); }
+  html.film h1 .line { border-bottom: calc(3.5 * var(--u)) solid var(--amber); }
+  html.film h1 .twist { border-bottom: calc(3.5 * var(--u)) solid var(--purple); }
+  html.film .panes { grid-template-columns: 1fr 1fr; gap: calc(10 * var(--u)); }
+  html.film .pane { aspect-ratio: auto; height: calc(470 * var(--u)); border-radius: calc(8 * var(--u)); }
+  html.film .play, html.film .reset, html.film .ctl output, html.film .home, html.film .nofilm { display: none; }
+  html.film .ctl { grid-template-columns: calc(88 * var(--u)) minmax(0, 1fr); grid-template-areas: "name slider" ". ticks"; column-gap: calc(12 * var(--u)); margin: calc(10 * var(--u)) 0 0; }
+  html.film .ctl label { font-size: calc(25 * var(--u)); font-weight: 650; }
+  html.film .ctl input[type=range] { -webkit-appearance: none; appearance: none; height: calc(38 * var(--u)); background: none; --at: 0; }
+  html.film .ctl input[type=range]::-webkit-slider-runnable-track { height: calc(7 * var(--u)); border-radius: calc(3.5 * var(--u)); background: linear-gradient(to right, var(--accent) calc(var(--at) * 100%), #dedee4 0); }
+  html.film .ctl input[type=range]::-moz-range-track { height: calc(7 * var(--u)); border-radius: calc(3.5 * var(--u)); background: linear-gradient(to right, var(--accent) calc(var(--at) * 100%), #dedee4 0); }
+  html.film .ctl input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: border-box; width: calc(26 * var(--u)); height: calc(26 * var(--u)); margin-top: calc(-9.5 * var(--u)); border-radius: 50%; background: var(--accent); border: calc(3 * var(--u)) solid #fff; box-shadow: 0 0 0 calc(1 * var(--u)) rgba(15,118,110,0.4); }
+  html.film .ctl input[type=range]::-moz-range-thumb { box-sizing: border-box; width: calc(26 * var(--u)); height: calc(26 * var(--u)); border-radius: 50%; background: var(--accent); border: calc(3 * var(--u)) solid #fff; box-shadow: 0 0 0 calc(1 * var(--u)) rgba(15,118,110,0.4); }
+  /* a mark stands under the knob's middle when the slider is on it */
+  html.film .ticks { margin: calc(-3 * var(--u)) calc(-11 * var(--u)) 0; }
+  html.film .tick { padding: 0; margin: 0; }
+  html.film .tick svg { width: calc(48 * var(--u)); height: calc(36 * var(--u)); }
+</style>
+</head>
+<body>
+<main>
+  <h1>The twist of <span class="o">o</span></h1>
+  <div class="panes">
+    <div class="pane"><canvas id="plane" role="img" aria-label="The pattern in the plane: one hexagon to a tile, the tiles stacked along the lattice"></canvas></div>
+    <div class="pane"><canvas id="torus" role="img" aria-label="The same pattern on a torus, which the Unfold slider cuts open and lays flat; drag, or slide two fingers on a trackpad, to turn it; pinch to zoom"></canvas><button id="home" class="home" type="button" aria-label="Reset the view" title="Reset the view" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button></div>
+  </div>
+  <div class="ctl">
+    <button id="play" class="play" type="button" data-state="play" aria-label="Play the twist" title="Play the twist"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
+    <button id="reset" class="reset" type="button" aria-label="Reset the twist: back to 0, playing forward" title="Reset the twist" aria-disabled="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>
+    <label for="t">Twist</label>
+    <input id="t" type="range" min="0" max="1" step="0.005" value="0">
+    <div class="ticks"><button type="button" class="tick" data-for="t" data-at="0" aria-label="Twist 0: the rectangular lattice" title="Twist 0: the rectangular lattice"><svg viewBox="0 0 24 18" width="28" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="4.5" y="2.5" width="15" height="13"/></svg></button><button type="button" class="tick" data-for="t" data-at="0.5" aria-label="Twist ½: the hexagonal lattice" title="Twist ½: the hexagonal lattice"><svg viewBox="0 0 24 18" width="28" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 1l6.93 4v8L12 17l-6.93-4V5z"/></svg></button><button type="button" class="tick" data-for="t" data-at="1" aria-label="Twist 1: the rectangular lattice again" title="Twist 1: the rectangular lattice again"><svg viewBox="0 0 24 18" width="28" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="4.5" y="2.5" width="15" height="13"/></svg></button></div>
+  </div>
+  <div class="ctl">
+    <button id="jplay" class="play" type="button" data-state="play" aria-label="Play the unfolding" title="Play the unfolding"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
+    <button id="jreset" class="reset" type="button" aria-label="Reset the unfolding: back to the torus, playing forward" title="Reset the unfolding" aria-disabled="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>
+    <label for="j">Unfold</label>
+    <input id="j" type="range" min="0" max="1" step="0.005" value="0">
+    <output id="jv" for="j">torus</output>
+    <div class="ticks"><button type="button" class="tick" data-for="j" data-at="0" aria-label="The torus" title="The torus"><svg viewBox="0 0 24 18" width="28" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="9" rx="9.6" ry="6.4"/><ellipse cx="12" cy="8.5" rx="3.7" ry="1.8"/></svg></button><button type="button" class="tick" data-for="j" data-at="0.5" aria-label="The tube: the torus cut along the loop" title="The tube: the torus cut along the loop"><svg viewBox="0 0 24 18" width="28" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="4.2" rx="5.6" ry="2.4"/><path d="M6.4 4.2v9.6a5.6 2.4 0 0 0 11.2 0V4.2"/></svg></button><button type="button" class="tick" data-for="j" data-at="1" aria-label="The tile: the tube cut along its other edge and unrolled" title="The tile: the tube cut along its other edge and unrolled"><svg viewBox="0 0 24 18" width="28" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4.5 15.5h11.5l3.5-13H8z"/></svg></button></div>
+  </div>
+  <div class="ctl nofilm">
+    <button id="wplay" class="play" type="button" data-state="play" aria-label="Play the wiggle" title="Play the wiggle"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
+    <button id="wreset" class="reset" type="button" aria-label="Reset the wiggle: back to the straight cut, playing forward" title="Reset the wiggle" aria-disabled="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>
+    <label for="w">Wiggle</label>
+    <input id="w" type="range" min="0" max="1" step="0.005" value="0">
+    <div class="ticks"><button type="button" class="tick" data-for="w" data-at="0" aria-label="No wiggle: the cut is a straight line" title="No wiggle: the cut is a straight line"><svg viewBox="0 0 24 18" width="28" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 9h18"/></svg></button><button type="button" class="tick" data-for="w" data-at="1" aria-label="Full wiggle: the cut strays from the straight line" title="Full wiggle: the cut strays from the straight line"><svg viewBox="0 0 24 18" width="28" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 9c1.5-5.4 3-5.4 4.5 0s3 5.4 4.5 0 3-5.4 4.5 0 3 5.4 4.5 0"/></svg></button></div>
+  </div>
+</main>
+<script>
+(() => {
+  'use strict';
+  // The film (at the end of the script): 0 the page itself; 1 the page playing itself, for a video; 2 that, without captions.
+  const filmAsked = () => +(document.documentElement.dataset.film || (/(?:^|[#&])film=(\d)/.exec(location.hash) || [])[1] || 0);
+  const FILM = filmAsked();
+  if (FILM) document.documentElement.classList.add('film');
+  const N = 6;
+  const LIGHT = [240, 249, 247], DARK = [98, 180, 168];            // the paper's teal, light to dark
+  const tone = (j) => { const k = j / (N - 1); return 'rgb(' + LIGHT.map((c, i) => Math.round(c + k * (DARK[i] - c))).join(',') + ')'; };
+  const EDGE = '#2f8377', PURPLE = '#7A5CC7', RULE = 'rgba(40,110,102,0.45)', BLUE = '#0072B2', AMBER = '#E69F00', INK = '#1a1a1f', COMMA = 'rgba(30,60,58,0.8)';
+  const COMMA_R = 0.2, COMMA_TURN = -0.6;
+  // the Classification page's big comma (sym/motifs.js strokeComma), fitted into the unit disc
+  const comma = (() => {
+    const turn = 3.25, fat = 0.6, taper = 0.9, n = 40;
+    const w = (s) => fat * Math.pow(1 - s, taper), out = [], inn = [];
+    for (let i = 0; i <= n; i++) { const s = i / n, a = turn * s; out.push([(1 + w(s)) * Math.cos(a), (1 + w(s)) * Math.sin(a)]); inn.push([(1 - w(s)) * Math.cos(a), (1 - w(s)) * Math.sin(a)]); }
+    const pts = out.concat(inn.reverse());
+    for (let i = 1; i < 14; i++) { const b = Math.PI + (Math.PI * i) / 14; pts.push([1 + fat * Math.cos(b), fat * Math.sin(b)]); }
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (const p of pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    let far = 0;
+    for (const p of pts) far = Math.max(far, Math.hypot(p[0] - cx, p[1] - cy));
+    const c = Math.cos(COMMA_TURN), s = Math.sin(COMMA_TURN);
+    return pts.map((p) => { const x = (p[0] - cx) / far, y = (p[1] - cy) / far; return [x * c - y * s, x * s + y * c]; });
+  })();
+  /** The comma about (cx, cy), sx wide and sy tall, through the map to(x, y) -> canvas. */
+  function fillComma(ctx, to, cx, cy, sx, sy) {
+    ctx.beginPath();
+    comma.forEach((p, i) => { const q = to(cx + sx * p[0], cy + sy * p[1]); if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); });
+    ctx.closePath(); ctx.fillStyle = COMMA; ctx.fill();
+  }
+
+  // The lattice is (1, 0), (t, HT): rectangular at twist 0, hexagonal at 1/2. A place in the tile is (u, v), the
+  // point u (1, 0) + v (t, HT).
+  // T0 is the twist the print is made for: one cell about the middle of each tile of the lattice of twist T0 (CELL,
+  // in that lattice's own coordinates), a regular hexagon for T0 = 1/2 (a rectangle, the tile itself, for T0 = 0).
+  // So in the plane the rows fit at twist T0.
+  // GLUE is the twist of the torus that is drawn (with the print fixed on it): a tube closed up with its ends GLUE
+  // of a turn apart. On it the amber cut of twist GLUE runs straight round and closes; the cut of twist t winds
+  // t - GLUE of a turn round the tube. With GLUE = 0 (his ask: the straight cut at twist 0, the plane unchanged) the
+  // hexagon print cannot be whole on the torus: across the blue loop it is half a hexagon out.
+  const HT = Math.sqrt(3) / 2, T0 = 0.5, GLUE = 0;
+  // One pen for every line, the print's and the cuts': its width, in the loop's length (see stroke and tileLines).
+  const DU = FILM ? 0.02 : 0.014, HEXW = DU;   // DU: a cut's line; HEXW: a line of the print (the film's pen is bolder: it is watched on a phone)
+  const HEX = T0 === 0.5 ? [[1, 1], [-1, 2], [-2, 1], [-1, -1], [1, -2], [2, -1]].map(([a, b]) => [a / 3, b / 3]) : [[0.5, 0.5], [-0.5, 0.5], [-0.5, -0.5], [0.5, -0.5]];
+  function hexPath(ctx, to, cu, cv, f) {
+    ctx.beginPath();
+    HEX.forEach(([a, b], i) => { const q = to(cu + f * a, cv + f * b); if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); });
+    ctx.closePath();
+  }
+  function honeycomb(ctx, to, m0, m1, k0, k1, wd) {
+    ctx.lineJoin = 'round';
+    for (let k = k0; k <= k1; k++) for (let m = m0; m <= m1; m++) {
+      hexPath(ctx, to, m + 0.5, k + 0.5, 0.7); ctx.fillStyle = tone(3); ctx.fill();
+      hexPath(ctx, to, m + 0.5, k + 0.5, 1); ctx.strokeStyle = EDGE; ctx.lineWidth = wd; ctx.stroke();
+    }
+  }
+  let rigid = true;                                                    // the print is the tube's own and the twist only moves the cut
+  const JMAX = 1;   // the journey ends at the flat tile (the stacking that followed, 1 to 2, is still drawn if this is 2)
+  let t = 0, jn = 0;                                                   // the twist; the journey: 0 torus, 1/2 tube, 1 tile, 2 lattice
+  // The wiggle: how far the amber cut strays from the straight line, the geodesic, between its two ends. In the tile's
+  // row v the cut is wig(v) off the straight line, measured along the loop, in the loop's length: WAVES whole waves
+  // on its way round and nothing at either end, so it still runs from the lattice point to the lattice point, and
+  // its copy one tile on never meets it. The print is not touched and neither is the surface: only where the cut runs
+  // on it, and so the outline of the tile, whose two amber edges are the same wavy line.
+  let wg = 0;
+  const WAVES = 3, WIG = 0.1;
+  const wig = (v) => wg * WIG * Math.sin(2 * Math.PI * WAVES * v);
+
+  // ---- left: the plane
+  const plane = document.getElementById('plane'), pc = plane.getContext('2d');
+  const VIEW = { cx: 0.75, cy: HT / 2, half: FILM ? 1.45 : 1.95 };   // the film looks closer
+  function drawPlane() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2), w = plane.clientWidth, h = plane.clientHeight;
+    if (plane.width !== Math.round(w * dpr) || plane.height !== Math.round(h * dpr)) { plane.width = Math.round(w * dpr); plane.height = Math.round(h * dpr); }
+    const W = plane.width, H = plane.height, sc = Math.min(W, H) / (2 * VIEW.half);
+    const to = (x, y) => [W / 2 + (x - VIEW.cx) * sc, H / 2 - (y - VIEW.cy) * sc];
+    const uv = (u, v) => to(u + t * v, HT * v);
+    pc.setTransform(1, 0, 0, 1, 0, 0); pc.fillStyle = tone(0); pc.fillRect(0, 0, W, H);
+    const M0 = -7, M1 = 7, K0 = -4, K1 = 4;
+    if (rigid) {
+      // every row carries the same strip of the print, and row k is slid by k t: at T0 the strips fit
+      for (let k = K0; k <= K1; k++) {
+        const sh = k * (t - T0), y1 = to(0, HT * (k + 1))[1], y0 = to(0, HT * k)[1];
+        pc.save(); pc.beginPath(); pc.rect(0, y1, W, y0 - y1); pc.clip();
+        honeycomb(pc, (u, v) => to(u + T0 * v + sh, HT * v), M0, M1, k - 1, k + 1, HEXW * sc);
+        for (let m = M0; m <= M1; m++) fillComma(pc, to, m + 0.5 + T0 * (k + 0.5) + sh, HT * (k + 0.5), COMMA_R, COMMA_R);
+        pc.restore();
+      }
+    } else {
+      honeycomb(pc, uv, M0, M1, K0, K1, HEXW * sc);
+      // one comma to a tile: never sheared, only carried
+      for (let k = K0; k <= K1; k++) for (let m = M0; m <= M1; m++) fillComma(pc, to, m + 0.5 + t * (k + 0.5), HT * (k + 0.5), COMMA_R, COMMA_R);
+    }
+    // One tile, marked exactly as the unrolled tile in the other pane is: the same lines (tileLines), drawn with the
+    // same pen (stroke) as that tile has them; no dots, no arrowheads.
+    const flatLie = lie(1);
+    // the tile: between the cut and its copy one tile on
+    const left = []; { const n = wg ? 96 : 1; for (let i = 0; i <= n; i++) left.push([wig(i / n), i / n]); }
+    const rim = left.concat(left.slice().reverse().map(([u, v]) => [u + 1, v]));
+    pc.save(); pc.beginPath(); rim.forEach(([u, v], i) => { const q = uv(u, v); if (i) pc.lineTo(q[0], q[1]); else pc.moveTo(q[0], q[1]); }); pc.closePath(); pc.clip();
+    for (const [pts, h, col] of tileLines(1 / sc, 1, 1)) strokeLine(pc, uv, flatLie, pts, h, col);
+    pc.restore();
+  }
+
+  // ---- right: the torus and its way to the plane. The texture is the tile in its own (u, v): u round the tube
+  // (along the loop), v the long way. Two of them: the tile with its marks, and the bare print for the stacked copies.
+  const RT = 1, rt = 0.46, S = 2 * Math.PI * rt;   // S: the loop's length in the 3D pane
+  // The texture: TS across u, TSV along v. Taller than wide: on the torus v is stretched over the long way round, more
+  // than three times u's length on the outside, and a line running round the tube is only a few of its rows wide.
+  const TS = 1024, TSV = 2048;
+  const mk = () => { const c = document.createElement('canvas'); c.width = TS; c.height = TSV; return c; };
+  const texA = mk(), texB = mk();
+  // Where the print sits round the tube. With the print fixed on the torus, the plane's line x = 1/2 + LOW lies
+  // along the tube's lowest line at every twist, so x = LOW, where the amber cut of twist 0 runs, lies along its
+  // top: LOW = 0 puts that cut on the very top of the torus. (It was 1/8, from the days the page opened at twist
+  // 1/2, and the cut of twist 0 ran an eighth of a turn down the outside.)
+  const LOW = 0;
+  /** The place round the ring v that is lowest, as u - 1/2 (see buildSurface). */
+  const lowest = (v, open) => (rigid ? LOW - t * v + GLUE * (1 - open) * (v - VA) : -open * t * (v - VA));
+  /**
+   * The lengths of the surface as it is drawn at a stage, for the tile's own (u, v): a step (du, dv) is S (du + tau dv)
+   * round the tube and Lv dv along it, the two at right angles. tau: how far each ring is turned against the next.
+   * Lv: how long the tube is at that place round it: on the torus longer outside the bend than inside, about two and
+   * a half times the tile's height on its top; the tube's own length once it is straight, and so on the flat tile
+   * (unrolling does not stretch). lie(1) is the plane's own measure.
+   */
+  function lie(open) {
+    const Ls = mix(2 * Math.PI * RT, HT * S, open), Th = 2 * Math.PI * (1 - open);
+    return { tau: rigid ? t - GLUE * (1 - open) : open * t, Lv: (u, v) => Ls + Th * rt * Math.sin(2 * Math.PI * (u - 0.5 - lowest(v, open))) };
+  }
+  /**
+   * The pen. Every line of the page is drawn with it: the print's, and the cuts'. It draws on the surface as it is
+   * seen: the stroke of the straight piece a -> b of the tile's (u, v), h wide to each side as measured on the
+   * surface (L, from lie), filled on a canvas through px. So a line is as wide on the stretched torus as it is on
+   * the flat tile, and as wide running round the tube as along it. (A line stroked in the texture itself came out up
+   * to two and a half times wider across the tube than along it.)
+   */
+  function stroke(ctx, px, L, a, b, h, colour) {
+    const du = b[0] - a[0], dv = b[1] - a[1], n = Math.max(1, Math.ceil(Math.max(Math.abs(du), Math.abs(dv)) / 0.03));
+    const left = [], right = [];
+    for (let i = 0; i <= n; i++) {
+      const u = a[0] + du * i / n, v = a[1] + dv * i / n, lv = L.Lv(u, v);
+      const wx = S * (du + L.tau * dv), wy = lv * dv, l = Math.hypot(wx, wy) || 1, nx = -wy / l, ny = wx / l;   // across the line, in the surface's lengths
+      const ou = h * (nx / S - ny * L.tau / lv), ov = h * ny / lv;                                                // and in (u, v)
+      left.push(px(u + ou, v + ov)); right.push(px(u - ou, v - ov));
+    }
+    ctx.beginPath(); left.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])));
+    for (let i = n; i >= 0; i--) ctx.lineTo(right[i][0], right[i][1]);
+    ctx.closePath(); ctx.fillStyle = colour; ctx.fill();
+  }
+  /** The pen set down at p: a dot, round on the surface, of radius h (the joint of two strokes). */
+  function dot(ctx, px, L, p, h, colour) {
+    const lv = L.Lv(p[0], p[1]);
+    ctx.beginPath();
+    for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, x = h * Math.cos(a), y = h * Math.sin(a), q = px(p[0] + x / S - y * L.tau / lv, p[1] + y / lv); if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); }
+    ctx.closePath(); ctx.fillStyle = colour; ctx.fill();
+  }
+  /**
+   * A line of the pen through several points. Two points: a stroke. More, close together along a smooth curve (the
+   * wavy cut): one ribbon, h to each side of every point, square to the curve there as the surface measures it.
+   * (A stroke for each piece and a dot for each joint drew the same, in some five hundred fills where this is one.)
+   */
+  function strokeLine(ctx, px, L, pts, h, colour) {
+    if (pts.length === 2) { stroke(ctx, px, L, pts[0], pts[1], h, colour); return; }
+    const left = [], right = [], last = pts.length - 1;
+    for (let i = 0; i <= last; i++) {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(last, i + 1)], u = pts[i][0], v = pts[i][1], lv = L.Lv(u, v);
+      const du = b[0] - a[0], dv = b[1] - a[1];
+      const wx = S * (du + L.tau * dv), wy = lv * dv, l = Math.hypot(wx, wy) || 1, nx = -wy / l, ny = wx / l;
+      const ou = h * (nx / S - ny * L.tau / lv), ov = h * ny / lv;
+      left.push(px(u + ou, v + ov)); right.push(px(u - ou, v - ov));
+    }
+    ctx.beginPath(); left.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])));
+    for (let i = last; i >= 0; i--) ctx.lineTo(right[i][0], right[i][1]);
+    ctx.closePath(); ctx.fillStyle = colour; ctx.fill();
+  }
+  function drawPrint(tc, L) {
+    tc.setTransform(1, 0, 0, 1, 0, 0);
+    const px = (u, v) => [u * TS, v * TSV];
+    tc.fillStyle = tone(0); tc.fillRect(0, 0, TS, TSV);
+    const fromPlane = (x, y) => [x - t * y / HT, y / HT];              // a point of row 0 of the plane, in the tile's (u, v)
+    // a cell's corners in the tile's (u, v): of the strip of the print, as it lies on the tube whatever the twist; or of the tile's own cell
+    const corner = rigid ? (a, b) => fromPlane(a + T0 * b, HT * b) : (a, b) => [a, b];
+    const m0 = rigid ? -4 : -1, m1 = rigid ? 4 : 1, hw = HEXW * S / 2;
+    for (let k = -1; k <= 1; k++) for (let m = m0; m <= m1; m++) {
+      const cell = (f) => HEX.map(([a, b]) => corner(m + 0.5 + f * a, k + 0.5 + f * b)), inner = cell(0.7), outer = cell(1);
+      tc.beginPath(); inner.forEach((p, i) => { const q = px(p[0], p[1]); if (i) tc.lineTo(q[0], q[1]); else tc.moveTo(q[0], q[1]); }); tc.closePath(); tc.fillStyle = tone(3); tc.fill();
+      outer.forEach((p, i) => { stroke(tc, px, L, p, outer[(i + 1) % outer.length], hw, EDGE); dot(tc, px, L, p, hw, EDGE); });
+    }
+    // the comma is rigid in the plane, so with the print leaning it leans the other way in the tile's own (u, v)
+    const commaPx = (x, y) => { const p = fromPlane(x, y); return px(p[0], p[1]); };
+    if (rigid) for (let m = -3; m <= 3; m++) fillComma(tc, commaPx, m + 0.5 + T0 / 2, HT / 2, COMMA_R, COMMA_R);
+    else fillComma(tc, commaPx, 0.5 + t / 2, HT / 2, COMMA_R, COMMA_R);
+  }
+  /**
+   * The lines marked on a tile, in the order they are painted: [points, half-width, colour], the points in the tile's
+   * own (u, v), the half-width as the pen takes it (strokeLine). Both panes draw exactly these, the plane pane as the flat
+   * tile has them (open 1, flat 1), so the two cannot differ. e: one pixel of the picture, in the loop's length.
+   *   amber   the tile's other edge, the cut: u = 0, or with a wiggle the wavy line u = wig(v)
+   *   blue    the loop, v = 0
+   *   purple  the twist. Not a line of its own: a stretch of the loop, t of it, is purple in place of blue; at twist
+   *           0 the loop is all blue, at 1 all purple. Which stretch it is depends on the torus that is drawn, since
+   *           the two sides of the loop must show the same one:
+   *           - the print fixed on the torus (glued straight: across the loop the same place is u + t further on):
+   *             from where the amber cut leaves the loop to where it comes back. On the tile, the first t of the
+   *             bottom edge and the last t of the top edge.
+   *           - the print leaning with the lattice (the torus of twist t: across the loop the same place has the same
+   *             u, and the amber cut closes up): the last t of the loop before the cut, which is how far the tile's
+   *             top edge is slid past its bottom edge. On the tile, the last t of both edges.
+   * Widths. A cut's line lies half on each side of the cut. While the cut is not made the two halves are one line,
+   * and that line is as wide as a line of the print (DU against HEXW). Once it is made each edge is outlined with a
+   * line of that full width, so the halves grow as the cut opens: the loop's with open, the amber edge's with flat.
+   * (Before, the halves were full width already on the torus: a loop twice the print's lines, and stretched on top.)
+   * Each line runs on past the tile's corners and is cut off by the tile; along the loop the colours repeat every
+   * whole turn, so that what the pen leaves beside a corner has the colour of the place it is beside.
+   * Where purple meets blue, the purple runs a pixel on under the blue, which is painted last: no ground shows
+   * between them, and the blue's own end, which is the join, is exactly where it should be on both sides of the loop.
+   */
+  function tileLines(e, open, flat) {
+    const out = [], M = 0.12, ha = DU * S / 2 * (1 + flat), hb = DU * S / 2 * (1 + open), over = t < 1 ? e : 0;
+    const cut = []; { const n = wg ? 124 : 1; for (let i = 0; i <= n; i++) { const v = -M + (1 + 2 * M) * i / n; cut.push([wig(v), v]); } }
+    for (const k of [0, 1]) out.push([cut.map(([u, v]) => [u + k, v]), ha, AMBER]);   // the cut, and its copy one tile on
+    const piece = (u0, u1, v, colour) => { if (u1 > u0) out.push([[[u0, v], [u1, v]], hb, colour]); };
+    const side = (v, p0, p1) => {   // one of the loop's two lines: purple from p0 to p1 and every whole turn from there, blue between
+      if (t > 0) for (let k = -1; k <= 1; k++) piece(Math.max(-M, p0 + k - over), Math.min(1 + M, p1 + k + over), v, PURPLE);
+      if (t < 1) for (let k = -1; k <= 1; k++) piece(Math.max(-M, p1 + k), Math.min(1 + M, p0 + k + 1), v, BLUE);
+    };
+    if (rigid) side(0, 0, t); else side(0, 1 - t, 1);
+    side(1, 1 - t, 1);
+    return out;
+  }
+  function drawMarks(tc, L, open, flat) {
+    const px = (u, v) => [u * TS, v * TSV];
+    for (const [pts, h, col] of tileLines(1 / TS, open, flat)) strokeLine(tc, px, L, pts, h, col);
+  }
+
+  // The surface at a stage of the journey. One point never moves: the lowest point of the ring a quarter of the way
+  // round from the first cut, and the tile ends up flat in the plane the torus rests on. Both cuts are made where
+  // the eye sees them: the loop on the near side, the amber edge along the top of the tube. So the tube opens upward
+  // and the tile shows the face that was inside; the print goes through the paper, and it is laid on the torus so
+  // that this face reads as the plane does (from outside, the torus shows it in a mirror).
+  // open: 0 the torus, 1 the tube: cut along the loop, it straightens along the line that touches it at that point,
+  // and the twist is let go (each ring turns about the tube's axis, the fixed ring not at all), so the plumb
+  // line comes to lie straight along the tube.
+  // flat: 0 the tube, 1 the tile: cut along the amber edge, every ring rolls out flat about its own lowest point.
+  // Flat, (u, v) lies at S (u + t v, HT v), about the tile's middle.
+  const VA = 0.25;   // the ring that never moves: a quarter of the way round from the cut, which so faces the eye
+  const NU = 72, NV = 96, sinc = (x) => (Math.abs(x) < 1e-6 ? 1 : Math.sin(x) / x), mix = (a, b, k) => a + (b - a) * k;
+  const pos = new Float32Array((NU + 1) * (NV + 1) * 3), nor = new Float32Array(pos.length);
+  // the three points, and their weights, of a derivative at place k of 0 .. K (twice the step is left in: only its direction is used)
+  const stencil = (k, K) => (k === 0 ? [0, 1, 2, -3, 4, -1] : k === K ? [K - 2, K - 1, K, 1, -4, 3] : [k - 1, k, k + 1, -1, 0, 1]);
+  const EDGE_U = Array.from({ length: NU + 1 }, (_, i) => stencil(i, NU)), EDGE_V = Array.from({ length: NV + 1 }, (_, j) => stencil(j, NV));
+  function buildSurface(open, flat) {
+    const Ls = mix(2 * Math.PI * RT, HT * S, open), Th = 2 * Math.PI * (1 - open), Psi = 2 * Math.PI * (1 - flat);
+    let o = 0;
+    for (let j = 0; j <= NV; j++) {
+      const v = j / NV, d = (v - VA) * Ls, ph = Th * (v - VA);
+      // the tube's middle line, bent to a circle or straight along y; E points away from the circle's middle
+      const px = RT - d * (ph / 2) * sinc(ph / 2) ** 2, py = d * sinc(ph), ex = Math.cos(ph), ey = Math.sin(ph);
+      // The place round this ring that is lowest.
+      // With the print fixed on the torus, the torus is the tube closed up with twist GLUE, the same at every t. The
+      // twist only says where the amber cut (u = 0) runs: t - GLUE of a turn round the tube on its way round the
+      // torus. Straightened, the tube lets go of GLUE (nothing for GLUE = 0), and the same line of the plane is its
+      // lowest line at every twist.
+      const a0 = lowest(v, open) - wig(v);   // the mesh's first point on the ring is where the cut crosses it
+      for (let i = 0; i <= NU; i++) {
+        const rel = i / NU - 0.5 - a0, al = Psi * rel, k = S * rel * sinc(al / 2);
+        const cx = k * Math.cos(al / 2), cz = -rt + k * Math.sin(al / 2);   // up from the lowest point, round the tube's middle
+        pos[o++] = px + cx * ex; pos[o++] = py + cx * ey; pos[o++] = cz;
+      }
+    }
+    // Normals: across u, then across v. At the mesh's four edges the difference is one-sided, and taken over three
+    // points so that it is as true as the two-sided one inside: the torus's two ends, and the tube's two edges,
+    // lie on one another, and a rougher normal there shades the two sides apart, a line down the loop.
+    const at = (i, j) => 3 * (j * (NU + 1) + i);
+    for (let j = 0; j <= NV; j++) {
+      const [j0, j1, j2, b0, b1, b2] = EDGE_V[j];
+      for (let i = 0; i <= NU; i++) {
+        const [i0, i1, i2, a0, a1, a2] = EDGE_U[i], n = at(i, j);
+        const p = at(i0, j), q = at(i1, j), r = at(i2, j), c = at(i, j0), d = at(i, j1), e = at(i, j2);
+        const ux = a0 * pos[p] + a1 * pos[q] + a2 * pos[r], uy = a0 * pos[p + 1] + a1 * pos[q + 1] + a2 * pos[r + 1], uz = a0 * pos[p + 2] + a1 * pos[q + 2] + a2 * pos[r + 2];
+        const vx = b0 * pos[c] + b1 * pos[d] + b2 * pos[e], vy = b0 * pos[c + 1] + b1 * pos[d + 1] + b2 * pos[e + 1], vz = b0 * pos[c + 2] + b1 * pos[d + 2] + b2 * pos[e + 2];
+        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz) || 1;
+        nor[n] = nx / l; nor[n + 1] = ny / l; nor[n + 2] = nz / l;
+      }
+    }
+  }
+
+  const torus = document.getElementById('torus');
+  const gl = torus.getContext('webgl', { antialias: true, alpha: false });
+  const HOME = { az: 0, el: 56, daz: 0, del: 0, zoom: 1 }, view = { ...HOME };
+  let prog = null, count = 0, bufP = null, bufN = null, bufUV = null, glTexA = null, glTexB = null, U = {};
+  if (gl) {
+    const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+    prog = gl.createProgram();
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, `
+      attribute vec3 p; attribute vec3 n; attribute vec2 uv;
+      uniform vec2 az; uniform vec2 el; uniform vec2 scale; uniform vec3 off; uniform vec2 shift;
+      varying vec2 vUv; varying vec3 vN;
+      vec3 cam(vec3 q) { vec3 r = vec3(az.x * q.x - az.y * q.y, az.y * q.x + az.x * q.y, q.z);
+        return vec3(r.x, r.z * el.x + r.y * el.y, r.z * el.y - r.y * el.x); }
+      void main() { vec3 c = cam(p + off - vec3(shift, 0.0)); vUv = uv; vN = cam(n); gl_Position = vec4(c.x * scale.x, c.y * scale.y, -c.z * 0.04, 1.0); }`));
+    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, `
+      precision mediump float;
+      uniform sampler2D tex; varying vec2 vUv; varying vec3 vN;
+      void main() { vec3 n = normalize(vN); float d = abs(dot(n, normalize(vec3(-0.2, 0.3, 0.933))));
+        vec3 c = texture2D(tex, vUv).rgb * (0.5 + 0.535 * d) + vec3(0.05) * pow(d, 30.0);
+        gl_FragColor = vec4(c, 1.0); }`));
+    gl.linkProgram(prog); gl.useProgram(prog);
+    for (const k of ['az', 'el', 'scale', 'off', 'shift']) U[k] = gl.getUniformLocation(prog, k);
+    const I = [];
+    for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { const a = j * (NU + 1) + i, b = a + 1, c = a + NU + 1, d = c + 1; I.push(a, b, c, b, d, c); }
+    count = I.length;
+    const attr = (name, size, data) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); if (data) gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW); const l = gl.getAttribLocation(prog, name); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, gl.FLOAT, false, 0, 0); return b; };
+    bufP = attr('p', 3); bufN = attr('n', 3); bufUV = attr('uv', 2);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(I), gl.STATIC_DRAW);
+    const an = gl.getExtension('EXT_texture_filter_anisotropic');
+    const mkTex = () => {
+      const x = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, x);
+      // Along v no wrapping: the mesh has both ends of v, and across the loop the texture's neighbour is not the
+      // torus's (that one is t further on), so a wrapped sample would bleed the wrong colour into the loop's line.
+      // Round u it wraps: the tile is a turn of the tube, the same at u and u + 1, and with a wiggle the mesh's rows
+      // start at the wavy cut and so run past the texture's edge.
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+      return x;
+    };
+    glTexA = mkTex(); glTexB = mkTex();
+    gl.enable(gl.DEPTH_TEST); gl.clearColor(1, 1, 1, 1);
+  }
+  // The textures are drawn afresh when what they show has changed: the print with the twist, the checkbox and the
+  // torus's opening (the pen follows the surface's stretch); the marks with those and with the unrolling (the edges'
+  // lines grow). The bare print goes to the card only if copies are stacked.
+  let printKey = '', marksKey = '', uvFor = NaN;
+  const uvs = new Float32Array((NU + 1) * (NV + 1) * 2);
+  const upload = (x, c) => { gl.bindTexture(gl.TEXTURE_2D, x); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D); };
+  function refreshTextures(open, flat) {
+    const pk = [t, rigid, open].join(' '), mk = pk + ' ' + flat + ' ' + wg;
+    if (mk === marksKey) return;
+    const L = lie(open);
+    if (pk !== printKey) { drawPrint(texB.getContext('2d'), L); printKey = pk; if (JMAX > 1) upload(glTexB, texB); }
+    const a = texA.getContext('2d'); a.setTransform(1, 0, 0, 1, 0, 0); a.drawImage(texB, 0, 0); drawMarks(a, L, open, flat);
+    upload(glTexA, texA); marksKey = mk;
+  }
+  const clamp01 = (x) => Math.max(0, Math.min(1, x)), ease = (x) => { x = clamp01(x); return x * x * (3 - 2 * x); };
+  // the reset button shows only while the view is not the one the page opens with
+  const homeBtn = document.getElementById('home');
+  const away = () => Object.keys(HOME).some((k) => Math.abs(view[k] - HOME[k]) > 1e-6);
+  homeBtn.addEventListener('click', () => { Object.assign(view, HOME); drawTorus(); });
+  function drawTorus() {
+    homeBtn.hidden = !away();
+    if (!gl) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2), w = Math.round(torus.clientWidth * dpr), h = Math.round(torus.clientHeight * dpr);
+    if (torus.width !== w || torus.height !== h) { torus.width = w; torus.height = h; }
+    gl.viewport(0, 0, w, h); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    const open = ease(jn / 0.5), flat = ease((jn - 0.5) / 0.5), stack = clamp01(jn - 1);
+    refreshTextures(open, flat);
+    // where each point of the mesh is in the tile: a row starts at the cut, wig(v) off the straight line
+    if (uvFor !== wg) {
+      let o = 0;
+      for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) { uvs[o++] = i / NU + wig(j / NV); uvs[o++] = j / NV; }
+      gl.bindBuffer(gl.ARRAY_BUFFER, bufUV); gl.bufferData(gl.ARRAY_BUFFER, uvs, gl.DYNAMIC_DRAW); uvFor = wg;
+    }
+    buildSurface(open, flat);
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufP); gl.bufferData(gl.ARRAY_BUFFER, pos, gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufN); gl.bufferData(gl.ARRAY_BUFFER, nor, gl.DYNAMIC_DRAW);
+    // the eye keeps the reader's own view while the torus is cut and unrolled, only gliding from the torus's middle
+    // to the tile's and drawing back a little; while the copies stack it rises to straight above and draws back
+    // until the tiles fill the pane as the plane does on the left
+    // The flat tile is seen as the plane pane shows its outlined tile: from straight above, at the same scale and
+    // in the same place, at every twist; so the comma on it is the size of the commas on the left.
+    const far = JMAX > 1 ? ease(stack) : flat, up = JMAX > 1 ? ease(stack / 0.5) : flat;
+    let az = ((view.az % 360) + 540) % 360 - 180;
+    az = mix(az, 0, up) + view.daz; const el = Math.max(-89.9, Math.min(90, mix(view.el, 90, up) + view.del));
+    const a = az * Math.PI / 180, e = el * Math.PI / 180;
+    const s = mix(mix(0.58, 0.36, ease(jn / 0.5)) - 0.05 * Math.sin(Math.PI * open), 1 / (VIEW.half * S), far), m = Math.min(w, h);
+    gl.uniform2f(U.az, Math.cos(a), Math.sin(a)); gl.uniform2f(U.el, Math.cos(e), Math.sin(e));
+    gl.uniform2f(U.scale, view.zoom * s * m / w, view.zoom * s * m / h);
+    // what the eye looks at: the torus's middle, then the tile's, then the place the plane pane is centred on
+    const mid = [RT + S * t * (0.5 - VA), (0.5 - VA) * HT * S], see = ease(jn / 0.5);
+    gl.uniform2f(U.shift, rigid ? mix(mix(mix(0, RT, see), RT + S * (t / 2 - LOW), flat), RT + S * (VIEW.cx - 0.5 - LOW), far) : mix(0, mid[0], see) + far * S * (VIEW.cx - 0.5 - t / 2), mix(-0.1 * RT, mid[1], see));
+    // the copies, sliding out from under the tile to their places: the eight round it, then the sixteen round those
+    if (stack > 0) {
+      gl.bindTexture(gl.TEXTURE_2D, glTexB);
+      let idx = 0;
+      for (let k = -3; k <= 3; k++) for (let mm = -4; mm <= 4; mm++) {
+        if (!k && !mm) continue;
+        const ring = Math.max(Math.abs(k), Math.abs(mm)), g = ease((stack - 0.22 * (ring - 1)) / 0.4);
+        idx++;
+        if (g <= 0) continue;
+        gl.uniform3f(U.off, g * S * (mm + t * k), g * S * HT * k, -(1 - g) * (0.02 + 0.002 * idx));
+        gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
+      }
+    }
+    gl.bindTexture(gl.TEXTURE_2D, glTexA); gl.uniform3f(U.off, 0, 0, 0);
+    gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
+  }
+  // a turntable: left-right turns about the vertical, up-down tilts. While the tiles stack the drag turns them from
+  // where the eye is, and that turn is forgotten when the journey moves again.
+  let drag = null;
+  function turn(dx, dy) {
+    if (jn >= JMAX) { view.daz += dx; view.del += dy; } else { view.az += dx; view.el = Math.max(-89, Math.min(89, view.el + dy)); }
+    drawTorus();
+  }
+  function zoomBy(f) { view.zoom = Math.max(0.5, Math.min(4, view.zoom * f)); drawTorus(); }
+  torus.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; torus.setPointerCapture(e.pointerId); });
+  torus.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = (e.clientX - drag.x) * 0.45, dy = (e.clientY - drag.y) * 0.45;
+    drag = { x: e.clientX, y: e.clientY }; turn(dx, dy);
+  });
+  // A trackpad: two fingers sliding turn the torus as a drag does (they reach the page as wheel events), and a pinch
+  // zooms (a wheel with ctrl in Chrome and Firefox, gesture events in Safari, where two fingers turning also turn it).
+  // A mouse's wheel turns it too.
+  torus.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+    if (e.ctrlKey) zoomBy(Math.exp(-e.deltaY * unit * 0.01)); else turn(-e.deltaX * unit * 0.3, -e.deltaY * unit * 0.3);
+  }, { passive: false });
+  let pinch = null;
+  torus.addEventListener('gesturestart', (e) => { e.preventDefault(); pinch = { scale: e.scale, rot: e.rotation }; });
+  torus.addEventListener('gesturechange', (e) => {
+    e.preventDefault(); if (!pinch) return;
+    const f = e.scale / pinch.scale, r = e.rotation - pinch.rot; pinch = { scale: e.scale, rot: e.rotation };
+    view.zoom = Math.max(0.5, Math.min(4, view.zoom * f)); turn(-r, 0);
+  });
+  torus.addEventListener('gestureend', (e) => { e.preventDefault(); pinch = null; });
+  const drop = () => { drag = null; };
+  torus.addEventListener('pointerup', drop); torus.addEventListener('pointercancel', drop);
+
+  // ---- the controls
+  const slider = document.getElementById('t'), jslider = document.getElementById('j'), jout = document.getElementById('jv'), wslider = document.getElementById('w');
+  let hashTimer = 0;
+  const say = () => { if (FILM) return; clearTimeout(hashTimer); hashTimer = setTimeout(() => { try { history.replaceState(null, '', '#t=' + (+t.toFixed(3)) + (jn ? '&j=' + (+jn.toFixed(3)) : '') + (wg ? '&w=' + (+wg.toFixed(3)) : '') + (rigid ? '' : '&r=0')); } catch (_) { /* a sandboxed frame */ } }, 300); };
+  function set(v, fromSlider) {
+    t = Math.max(0, Math.min(1, v));
+    if (!fromSlider) slider.value = String(t);
+    drawPlane(); drawTorus(); say(); twistPlay.show(); lightTicks();
+  }
+  function setJourney(v, fromSlider) {
+    jn = Math.max(0, Math.min(JMAX, v)); if (jn < JMAX) { view.daz = 0; view.del = 0; }
+    if (!fromSlider) jslider.value = String(jn);
+    jout.textContent = jn < 0.02 ? 'torus' : jn < 0.5 ? 'cutting' : jn < 0.52 ? 'tube' : jn < 1 ? 'unrolling' : jn < 1.02 ? 'tile' : jn < 2 ? 'stacking' : 'lattice';
+    drawTorus(); say(); foldPlay.show(); lightTicks();
+  }
+  function setWiggle(v, fromSlider) {
+    wg = Math.max(0, Math.min(1, v));
+    if (!fromSlider) wslider.value = String(wg);
+    drawPlane(); drawTorus(); say(); wigPlay.show(); lightTicks();
+  }
+  // Play runs a slider once to its end and stops there (the twist in 4.5 seconds, the unfolding and the wiggle in 3.5); the button then
+  // plays it back to the start, and stops again. A player has a direction, which its button shows while it rests: at
+  // an end only the way back is left, anywhere between it is the way it last went. Reset: back to the start, playing
+  // forward. Pressing the button while it runs, or touching the slider, stops it where it is.
+  const icon = (d) => '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="' + d + '"/></svg>';
+  const ICON = { play: icon('M8 5v14l11-7z'), back: icon('M16 5v14L5 12z'), pause: icon('M6.5 5h4v14h-4zM13.5 5h4v14h-4z') };
+  function player(btn, resetBtn, name, get, put, max, seconds) {
+    let run = null, dir = 1;
+    const atEnd = () => get() >= max - 1e-9, atStart = () => get() <= 1e-9;
+    const says = { play: 'Play ' + name, back: 'Play ' + name + ' backwards', pause: 'Pause ' + name };
+    /** The button and the reset as the player now is; called whenever the slider's value changes, by whatever hand. */
+    function show() {
+      if (!run) { if (atEnd()) dir = -1; else if (atStart()) dir = 1; }
+      const state = run ? 'pause' : dir > 0 ? 'play' : 'back';
+      if (btn.dataset.state !== state) { btn.dataset.state = state; btn.innerHTML = ICON[state]; btn.setAttribute('aria-label', says[state]); btn.title = says[state]; }
+      const rest = String(!run && dir > 0 && atStart());   // nothing to reset
+      if (resetBtn.getAttribute('aria-disabled') !== rest) resetBtn.setAttribute('aria-disabled', rest);
+    }
+    const stop = () => { if (run) cancelAnimationFrame(run.id); run = null; show(); };
+    const play = () => {
+      if (run) return;
+      if (atEnd()) dir = -1; else if (atStart()) dir = 1;
+      run = { id: 0, last: performance.now() };
+      show();
+      const tick = (now) => {
+        if (!run) return;
+        const v = get() + dir * Math.min(0.1, (now - run.last) / 1000) * max / seconds; run.last = now;
+        if (dir > 0 ? v >= max : v <= 0) { const end = dir > 0 ? max : 0; run = null; dir = -dir; put(end); show(); return; }
+        put(v); run.id = requestAnimationFrame(tick);
+      };
+      run.id = requestAnimationFrame(tick);
+    };
+    const reset = () => { if (run) cancelAnimationFrame(run.id); run = null; dir = 1; put(0); show(); };
+    btn.addEventListener('click', () => (run ? stop() : play()));
+    resetBtn.addEventListener('click', reset);
+    return { play, stop, reset, show, get dir() { return dir; }, get running() { return !!run; } };
+  }
+  const twistPlay = player(document.getElementById('play'), document.getElementById('reset'), 'the twist', () => t, (v) => set(v), 1, 4.5);
+  const foldPlay = player(document.getElementById('jplay'), document.getElementById('jreset'), 'the unfolding', () => jn, (v) => setJourney(v), JMAX, 3.5);
+  const wigPlay = player(document.getElementById('wplay'), document.getElementById('wreset'), 'the wiggle', () => wg, (v) => setWiggle(v), 1, 3.5);
+  const play = twistPlay.play, stop = twistPlay.stop;
+  // A slight catch at twist 1/2, the hexagonal lattice, for a hand on the slider and for two fingers on the trackpad:
+  // within CATCH of 1/2 the twist is 1/2 itself, and from there out to REACH it eases back to what the hand asks, so
+  // nothing jumps on the way in or out. Both are distances on the screen, the knob's travel in pixels, so the catch
+  // is as easy to feel on a short slider as on a long one. (At first they were shares of the twist, 0.008 and 0.024:
+  // 6 px on the widest slider and under 3 px on a phone's, where nobody could feel it.) Play, the arrow keys and a
+  // link pass 1/2 without it (the keys step onto 1/2 by themselves, and a catch would hold them there).
+  const CATCH = 10, REACH = 30;
+  const caught = (x) => {
+    const run = Math.max(40, slider.clientWidth - 16), c = CATCH / run, r = REACH / run, d = x - 0.5, a = Math.abs(d);
+    return a >= r ? x : a <= c ? 0.5 : 0.5 + Math.sign(d) * (a - c) * r / (r - c);
+  };
+  let held = false;   // a pointer is down on the twist's slider
+  const letGo = () => { held = false; };
+  slider.addEventListener('pointerdown', () => { held = true; twistPlay.stop(); });
+  for (const what of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(what, letGo);
+  slider.addEventListener('keydown', letGo);
+  slider.addEventListener('input', () => {
+    twistPlay.stop();
+    const asked = +slider.value, v = held ? caught(asked) : asked;
+    set(v, !(v === 0.5 && asked !== 0.5));   // caught: the knob goes onto the mark as well
+  });
+  jslider.addEventListener('pointerdown', foldPlay.stop);
+  jslider.addEventListener('input', () => { foldPlay.stop(); setJourney(+jslider.value, true); });
+  wslider.addEventListener('pointerdown', wigPlay.stop);
+  wslider.addEventListener('input', () => { wigPlay.stop(); setWiggle(+wslider.value, true); });
+  // Two fingers sliding sideways on a trackpad move a slider while the pointer is over its row: the knob goes the way
+  // the fingers go, and as far as the page would have scrolled, so a flick carries it on. A swipe up or down is left
+  // to the page, which has to scroll. Which of the two a swipe is, is settled as it starts and kept while it runs
+  // (its after-glide too), unless it plainly turns the other way. A sideways swipe is taken even with the knob at an
+  // end: left to the browser there, it would go back a page. A mouse's wheel with shift held does the same.
+  function scrub(row, input, max, get, put, halt, ease) {
+    let way = null, last = -1e9, owed = 0, frame = 0, asked = 0;
+    row.addEventListener('wheel', (e) => {
+      const now = performance.now(), fresh = now - last > 180;
+      last = now;
+      if (e.ctrlKey) return;                                         // a pinch: the browser's
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? input.clientWidth : 1, dx = e.deltaX * unit, dy = e.deltaY * unit;
+      const ax = Math.abs(dx), ay = Math.abs(dy);
+      if (fresh || !way) { if (!ax && !ay) return; way = ax > ay ? 'along' : 'across'; }
+      else if (way === 'across' && ax > 3 * ay && ax >= 3) way = 'along';
+      else if (way === 'along' && ay > 3 * ax && ay >= 3) way = 'across';
+      if (way !== 'along') return;
+      e.preventDefault();
+      // Safari says whether the fingers and the scroll run opposite ways ("natural", a trackpad's default); if not, turn it round
+      const withFingers = e.webkitDirectionInvertedFromDevice !== false ? -dx : dx;
+      owed += withFingers / Math.max(40, input.clientWidth - 16) * max;
+      halt();
+      // once a frame: a trackpad sends more events than there are frames, and each change redraws both panes
+      if (!frame) frame = requestAnimationFrame(() => {
+        frame = 0;
+        // What the fingers ask for is kept apart from what a catch (ease) makes of it: counted from the caught
+        // value, a slow swipe could never leave the catch. It starts from the slider as it stands.
+        if (Math.abs((ease ? ease(asked) : asked) - get()) > 1e-12) asked = get();
+        asked = Math.max(0, Math.min(max, asked + owed)); owed = 0;
+        put(ease ? ease(asked) : asked);
+      });
+    }, { passive: false });
+  }
+  scrub(slider.closest('.ctl'), slider, 1, () => t, (v) => set(v), twistPlay.stop, caught);
+  scrub(jslider.closest('.ctl'), jslider, JMAX, () => jn, (v) => setJourney(v), foldPlay.stop);
+  scrub(wslider.closest('.ctl'), wslider, 1, () => wg, (v) => setWiggle(v), wigPlay.stop);
+  // A slider's marks: pressed, they put it exactly there (the hexagonal lattice is twist 1/2 and nothing near it), and
+  // they light up while it is there.
+  const ticks = [...document.querySelectorAll('.tick')];
+  const marked = { t: [() => t, (v) => { twistPlay.stop(); set(v); }], j: [() => jn, (v) => { foldPlay.stop(); setJourney(v); }], w: [() => wg, (v) => { wigPlay.stop(); setWiggle(v); }] };
+  for (const b of ticks) b.addEventListener('click', () => marked[b.dataset.for][1](+b.dataset.at));
+  const lightTicks = () => { for (const b of ticks) b.classList.toggle('on', Math.abs(marked[b.dataset.for][0]() - +b.dataset.at) < 1e-9); };
+  // The print fixed on the torus is how the page is. The print leaning with the lattice (his second ask; it had a
+  // checkbox until his twenty-fifth) is still drawn for a link that asks for it, #r=0, and for the checks.
+  function setRigid(on) { rigid = !!on; drawPlane(); drawTorus(); say(); }
+  const fromHash = (k) => { const m = new RegExp('(?:^|[#&])' + k + '=(-?[\\d.]+)').exec(location.hash); return m && isFinite(+m[1]) ? +m[1] : null; };
+  window.addEventListener('hashchange', () => { if (filmAsked() !== FILM) { location.reload(); return; } const v = fromHash('t'), j = fromHash('j'), w = fromHash('w'), r = fromHash('r') !== 0; if (r !== rigid) setRigid(r); if (w != null && Math.abs(w - wg) > 1e-6) setWiggle(w); if (j != null && Math.abs(j - jn) > 1e-6) setJourney(j); if (v != null && Math.abs(v - t) > 1e-6) set(v); });
+  new ResizeObserver(() => { drawPlane(); drawTorus(); }).observe(plane);
+  window.__twist = { pen: { lie, stroke, tileLines, S, HT, DU, HEXW }, set, setJourney, setRigid, setWiggle, wig, get t() { return t; }, get j() { return jn; }, get w() { return wg; }, get rigid() { return rigid; }, view, draw: drawTorus, play, stop, twistPlay, foldPlay, wigPlay };
+  jn = Math.max(0, Math.min(JMAX, fromHash('j') ?? 0)); jslider.value = String(jn); setJourney(jn);
+  rigid = fromHash('r') !== 0;
+  wg = Math.max(0, Math.min(1, fromHash('w') ?? 0)); wslider.value = String(wg);
+  set(fromHash('t') ?? 0);
+  wigPlay.show();
+
+  // ---- the film
+  // The page playing itself, for a video and for a page that only shows it. The torus is cut and unrolled at twist 0;
+  // the twist goes to 1/2; it is cut and unrolled again; the twist goes on to 1, and back to 0 where the film began,
+  // so it loops. Each line of SCRIPT is an act: what moves ('t' the twist, 'j' the unfolding, '' nothing), where
+  // to, how many seconds it takes (whole frames of a video at 30 a second), and what the heading says from then on. filmAt(s) puts the page where it is s
+  // seconds in, whatever came before: a video is drawn frame by frame from it (tools/video/capture.mjs), and the
+  // page plays the same film on its own clock. The twist eases in and out of each move; the unfolding's two halves
+  // ease by themselves (drawTorus). While the tube is small in the pane the eye comes closer (CLOSER): the tube
+  // stays about as thick as it was on the torus, and the tile still ends at the plane pane's own scale.
+  if (FILM) {
+    const h1 = document.querySelector('h1'), TITLE = h1.innerHTML, loop = '<span class="loop">loop</span>', line = '<span class="line">line</span>';
+    // (each word is underlined in the colour of the thing it names: the loop blue, the line amber, the twist purple)
+    const twist = '<span class="twist">Twist</span>', TWIST = twist + ': where the ' + line + ' meets the ' + loop + ' again';
+    const SCRIPT = [
+      ['', 0, 1.0, TITLE],
+      ['j', 0.5, 2.0, 'Cut a torus along a ' + loop + ': a tube'],
+      ['', 0, 0.3],
+      ['j', 1, 1.9, 'Cut the tube along a ' + line + ': a tile'],
+      ['', 0, 1.0],
+      ['j', 0, 2.4],
+      ['', 0, 0.7, TWIST],
+      ['t', 0.5, 2.4],
+      ['', 0, 1.1, twist + ' ½: the hexagonal lattice'],
+      ['j', 1, 3.2],
+      ['', 0, 0.9],
+      ['j', 0, 2.2],
+      ['', 0, 0.3],
+      ['t', 1, 2.4, TWIST],
+      ['', 0, 1.0, twist + ' 1: the rectangular lattice again'],
+      ['t', 0, 2.0, TITLE],
+    ];
+    const CLOSER = 0.7;
+    const acts = []; let LENGTH = 0;
+    { let T = 0, J = 0, said = TITLE; for (const [what, to, seconds, words] of SCRIPT) { if (words) said = words; acts.push({ at: LENGTH, seconds, what, T, J, to, said }); LENGTH = Math.round((LENGTH + seconds) * 1e6) / 1e6; if (what === 't') T = to; if (what === 'j') J = to; } }
+    slider.step = jslider.step = 'any';
+    let shown = null, heading = TITLE;
+    function filmAt(s) {
+      s %= LENGTH; if (s < 0) s += LENGTH;   // (a remainder is exact: a second on an act's first frame stays there)
+      let a = acts[0]; for (const x of acts) if (s >= x.at) a = x;
+      const k = Math.min(1, (s - a.at) / a.seconds);
+      const T = a.what === 't' ? mix(a.T, a.to, ease(k)) : a.T, J = a.what === 'j' ? mix(a.J, a.to, k) : a.J;
+      if (FILM === 1 && a.said !== heading) { heading = a.said; h1.innerHTML = heading; }
+      if (shown && shown[0] === T && shown[1] === J) return;
+      shown = [T, J]; t = T; jn = J;
+      view.zoom = 1 + CLOSER * ease((J - 0.25) / 0.25) * (1 - ease((J - 0.5) / 0.5));
+      slider.value = String(T); jslider.value = String(J);
+      slider.style.setProperty('--at', String(T)); jslider.style.setProperty('--at', String(J));
+      drawPlane(); drawTorus(); lightTicks();
+    }
+    // on its own clock; a press anywhere holds the film, the next lets it go on
+    let began = null, frame = 0, heldAt = 0;
+    const tick = (now) => { if (began == null) began = now; filmAt((now - began) / 1000); frame = requestAnimationFrame(tick); };
+    const hold = () => { if (frame) { cancelAnimationFrame(frame); frame = 0; heldAt = performance.now(); } };
+    const go = () => { if (!frame) { if (began != null) began += performance.now() - heldAt; frame = requestAnimationFrame(tick); } };
+    window.addEventListener('pointerdown', () => (frame ? hold() : go()));
+    window.__twist.film = { length: LENGTH, acts: acts.map((a) => [a.at, a.what, a.to]), at: (s) => { hold(); filmAt(s); }, hold, go, get playing() { return !!frame; } };
+    filmAt(0); go();
+  }
+})();
+</script>
+</body>
+</html>

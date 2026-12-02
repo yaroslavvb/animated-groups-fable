@@ -9,8 +9,14 @@ right, I want to have this pattern on a torus, as a three-dimensional surface. R
   https://yaroslavvb.github.io/animated-groups-fable/the-twist-of-o.html
 - **Code:** `index.html`, one file, no build, no dependencies. Copy it to `docs/the-twist-of-o.html` and to
   `~/spacesheep/yaroslavvb/the-twist-of-o/index.html`, then `spacesheep deploy . -m "…"` there.
+- **The film** (the page playing itself, for a video; "The film, and the video for Twitter" below): add `#film=1` to
+  the page's address, or open the film's own page: https://spacesheep.dev/@yaroslavvb/the-twist-of-o-film (anyone
+  with the link; space `85484a11-928b-4f9a-a638-030aa453f283`, folder `~/spacesheep/yaroslavvb/the-twist-of-o-film/`) ·
+  https://yaroslavvb.github.io/animated-groups-fable/the-twist-of-o-film.html (`docs/the-twist-of-o-film.html`). Both
+  are made from `index.html` by `tools/film-page.sh <out.html>`: make them again whenever the page changes. The
+  video is drawn from the page by `tools/video/`.
 
-**The page now** (after 29 asks; the rest of this file is how it came to be, each ask in his words, in order).
+**The page now** (after 30 asks; the rest of this file is how it came to be, each ask in his words, in order).
 Two panes and three sliders, no other text. Left: the wallpaper, one hexagon and one comma to a tile of the lattice
 (1, 0), (t, √3/2), one tile outlined. Right: one torus, the same at every twist, carrying that print; on it the blue
 loop, and the amber cut, which the Twist slider winds round the tube (straight round, along the torus's very top, at twist 0). The stretch of the
@@ -20,7 +26,8 @@ as the outlined tile on the left. Each slider has Play (once to the end, then ba
 for marks (rectangle, hexagon, rectangle; torus, tube, tile) that can be pressed, and answers to two fingers sliding
 sideways on a trackpad. The twist shows no number and catches slightly at ½. The third slider, Wiggle, lets the amber cut stray from the
 straight line in three waves: the same print, the same torus, a tile with two wavy edges. Every line, of the print and of the cuts, is drawn with one pen. The rows of the wallpaper
-fit at twist ½ only.
+fit at twist ½ only. The page can also play itself, as a film of 25 seconds on a square stage (`#film=1`), and a video
+for Twitter is drawn from that.
 
 His second ask, the same day, on the first version (rigid striped rows that broke by t where rows met, and at the cut
 on the torus): *"Change the twist pattern so that there are no breaks, and add a play button so that I can just play
@@ -297,7 +304,71 @@ orientation of donut to the original"*).
 `window.__twist.set(t)`, `.setJourney(j)`, `.twistPlay` and `.foldPlay` (`.play()`, `.stop()`, `.reset()`, `.dir`,
 `.running`) drive it from a console or a check.
 
-**Checks.** `node check.mjs` (109 checks, about a minute and a half; Playwright from the Codex runtime, not a dependency of
+**The film, and the video for Twitter** (his thirtieth ask, typed on Tue 1 Dec 2026: *"create an animation suitable
+for twitter of Create an animation page for Create an animation page for https://spacesheep.dev/@yaroslavvb/the-twist-of-o
+suitable for twitter. Going to use this to motivate the Fenchel decomposition, ie, coordinate system on a torus has
+a twist parameter, and we can generalize this to coordinate systems more generally"*). I read it as both: a video
+file for the tweet, and a page that plays the same animation.
+
+*The film is in the page.* With `#film=1` in its address (or saved with `data-film="1"` on its `<html>`, which is
+what the film's own page is: `tools/film-page.sh <out.html>`) the page lays itself out on a square stage and plays
+itself, in a loop of 24.8 seconds:
+
+| seconds | what happens | the heading says |
+|---|---|---|
+| 0 – 1 | the torus at twist 0, at rest | The twist of o |
+| 1 – 3.3 | Unfold to the tube | Cut a torus along a loop: a tube |
+| 3.3 – 6.2 | Unfold to the tile, a rectangle, and a second's rest | Cut the tube along a line: a tile |
+| 6.2 – 8.6 | folded back to the torus | (the same) |
+| 8.6 – 11.7 | Twist 0 to ½: the cut winds half a turn, the rows slide until the hexagons fit | Twist: where the line meets the loop again |
+| 11.7 – 19.4 | at ½ it is unrolled again, into the leaning tile, and folded back | Twist ½: the hexagonal lattice |
+| 19.4 – 21.8 | Twist ½ to 1 | Twist: where the line meets the loop again |
+| 21.8 – 22.8 | at rest at 1 | Twist 1: the rectangular lattice again |
+| 22.8 – 24.8 | Twist back to 0, where it began | The twist of o |
+
+In a caption each word is underlined in the colour of the thing it names: the loop blue, the line amber, Twist
+purple (the stretch of the loop that is the twist). `#film=2` is the film without captions: the heading stays the
+title. A press anywhere holds the film; the next lets it go on.
+
+*How.* `SCRIPT` at the end of the page's script is the list of acts (what moves, where to, how many seconds, what
+the heading says from then on); `filmAt(s)` puts the page where the film is s seconds in, whatever came before, so
+the same function serves the page's own clock and a video drawn frame by frame. Every act begins on a whole frame
+of a video at 30 a second, and the last frame is a step short of the first: the video loops without a seam. The
+twist eases in and out of each move; the unfolding's two halves ease by themselves, as on the page. Everything on
+the stage is measured in `--u`, a 720th of the stage's side, so the film is the same picture at every size.
+
+*What the film changes, and only while it plays* (nothing of the page itself is touched; all of it hangs on `FILM`):
+- the stage: a square, the two panes side by side and taller than wide, the Twist and Unfold rows under them with
+  larger marks and a knob that can be seen on a phone; no Play, no reset, no Wiggle row, nothing answers a hand;
+- the pen is bolder (`DU` 0.02 for 0.014) and the plane is seen closer (`VIEW.half` 1.45 for 1.95: three hexagons
+  across), both for a phone's width; the flat tile still lands at the plane pane's own scale and place;
+- while the torus opens into the tube the eye comes closer (`CLOSER`: the zoom goes to 1.7 at the tube and back to
+  1 at the tile), so the tube stays about as thick as it was on the torus instead of shrinking to a fifth of the
+  pane's width;
+- the address is left alone (the page does not write its state over `#film=1`); an address without `film` gives
+  the page back.
+
+*The video* (`tools/video/`): `capture.mjs` opens `index.html#film=1` in headless Chrome at 720 px square, twice
+the pixels, calls `window.__twist.film.at(i / 30)` for every frame and saves it (744 frames of 1440 px, a minute on
+the mini); `encode.sh` runs it and makes the MP4 with ffmpeg: H.264 High, yuv420p, BT.709, 1080 px square, 30 a
+second, a silent AAC track, the index at the front, 3 MB. It also makes sheets of stills and lists the frames that
+differ most from the one before (a jump would stand out: none does). It is a long headless capture: run it on the
+mini (`run_remote --host mini --cd <folder with index.html, capture.mjs, encode.sh> -- bash encode.sh <tag> [--film 2]`),
+not on the Intel. The MP4s are not in the repo: `~/drive.unsynced/artifacts/the-twist-of-o/video/` on the Intel
+(`run.sh <tag>` there copies the three files to the mini, runs it and brings the video and the sheets back;
+`both.sh <tag>` makes both cuts).
+
+*Mine, not judged by him:* that there are captions at all (the page has no words, at his word; the film without
+them is `#film=2` and was rendered too), and their wording; the order (unfold first, at twist 0, then the twist)
+and the pace; the second unrolling at ½; the rewind from 1 to 0 to close the loop; a square of 1080 px; the bolder
+pen, the closer plane and the eye coming closer at the tube; that Wiggle is not in the film.
+*Not done:* no Length (the page has none); no sound; no version taller than wide; the film's page is not linked
+from the site's menu or from the page itself.
+Rendered on Tue 1 Dec 2026 from the page of that afternoon (`the-twist-of-o-captions.mp4`, `the-twist-of-o-bare.mp4`,
+3 MB each, given to him in the session, posted nowhere). When the page changes, the film changes with it (it is the
+page), but the videos are stills of that day: render them again.
+
+**Checks.** `node check.mjs` (132 checks, about two minutes; Playwright from the Codex runtime, not a dependency of
 the repo): the two players (once to the end in the time it should take, the reverse button, back, a pause, the reset, a
 slider moved by hand, a link that opens at an end, the keyboard); that the page has no checkbox and no text under
 the sliders, and that the marks are pictures which put a slider exactly where they stand; the catch at ½ (a slow swipe holds
@@ -309,7 +380,11 @@ left to the page, the ends, natural scrolling on and off); the colour of the loo
 tile at the same places, at four twists and both settings of the checkbox; the pen (a stroke is the width asked
 wherever on the torus and whichever way it runs) and the widths on the donut itself, measured in pixels from above
 (the loop's line the same by the hole as outside, and the same as the print's and the amber edge's), and that the
-cut of twist 0 runs along the torus's very top; the legend following the checkbox; nothing
+cut of twist 0 runs along the torus's very top; the legend following the checkbox; the film (it plays by itself,
+a press holds it, the same second gives the same picture whatever came before, every act starts on a whole frame,
+the tile twice and the twist to ½, 1 and 0 exactly with the marks lit, nothing jumps from one frame to the next,
+the last frame runs into the first, the stage is the largest square in four windows, no captions with `#film=2`,
+the page saved with `data-film`, and the page itself untouched); nothing
 wider than the screen at 320 to 1200 px; WebGL. On Sun 29 Nov 2026
 it passed in headless Chrome on the Intel and in Playwright's WebKit 26.5, Safari's engine, on the M5: the Intel has
 no WebKit, so copy `index.html` and `check.mjs` to the M5 and run `BROWSER=webkit node check.mjs` there with the
