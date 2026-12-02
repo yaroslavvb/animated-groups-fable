@@ -127,7 +127,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   const S = { ok: !!gl, canvas, view: { az: -0.32, el: 0.2, zoom: 1 }, pose: null, deco: null, theme: { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16], hi: [1.0, 0.80, 0.16] } };
   /** The direction from the figure to the eye. */
   S.eye = () => { const v = S.view, ce = Math.cos(v.el); return [-Math.sin(v.az) * ce, Math.cos(v.az) * ce, Math.sin(v.el)]; };
-  if (!gl) { S.setPose = S.frame = S.render = S.resetView = () => {}; S.pick = () => null; return S; }
+  if (!gl) { S.setPose = S.frame = S.render = S.resetView = () => {}; S.pick = () => null; S.rect = () => ({ left: 0, top: 0, width: 2, height: 2 }); S.wheeling = () => false; return S; }
   const compile = (vs, fs) => {
     const p = gl.createProgram();
     for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
@@ -320,9 +320,36 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     e.top = [p.c[0] + e.dir[0] * (h0 + body + amp + 0.22), p.c[1] + e.dir[1] * (h0 + body + amp + 0.22), p.c[2] + e.dir[2] * (h0 + body + amp + 0.22)];
   }
 
-  // ---- camera
+  // ---- camera, cached bounds, cached mesh, and 120 Hz wheel smoother
   let target = [0, 0, 0], radius = 2, goal = { c: [0, 0, 0], r: 2 }, dirty = true, raf = 0;
+  let rectLeft = 0, rectTop = 0, rectW = 2, rectH = 2, sizeDirty = true, rectDirty = true;
+  let meshDirty = true, cachedBallDraws = [], cachedBeads = [];
+  const IDENT3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
   const FOV = 0.5;
+  function syncRect() {
+    const rect = canvas.getBoundingClientRect();
+    rectLeft = rect.left; rectTop = rect.top;
+    rectDirty = false;
+    if (sizeDirty || Math.abs(rect.width - rectW) > 0.25 || Math.abs(rect.height - rectH) > 0.25) {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const w = Math.max(2, Math.round(rect.width * dpr)), h = Math.max(2, Math.round(rect.height * dpr));
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      rectW = rect.width; rectH = rect.height;
+      sizeDirty = false;
+    }
+  }
+  function ensureSize() {
+    if (sizeDirty || rectW <= 2 || rectH <= 2) syncRect();
+  }
+  function getRect() {
+    if (rectDirty || sizeDirty || rectW <= 2 || rectH <= 2) syncRect();
+    return { left: rectLeft, top: rectTop, width: rectW, height: rectH };
+  }
+  S.rect = getRect;
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', () => { sizeDirty = true; rectDirty = true; request(); }, { passive: true });
+    window.addEventListener('scroll', () => { rectDirty = true; }, { passive: true });
+  }
   function matrices() {
     const w = canvas.width, h = canvas.height, aspect = w / Math.max(1, h), v = S.view;
     const eyeDir = S.eye();
@@ -340,15 +367,10 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   function project(p) {
     const m = cam.VP, x = m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], y = m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13], w = m[3] * p[0] + m[7] * p[1] + m[11] * p[2] + m[15];
     if (w <= 1e-6) return null;
-    const rect = canvas.getBoundingClientRect();
-    return { x: (x / w * 0.5 + 0.5) * rect.width, y: (1 - (y / w * 0.5 + 0.5)) * rect.height, w };
+    return { x: (x / w * 0.5 + 0.5) * rectW, y: (1 - (y / w * 0.5 + 0.5)) * rectH, w };
   }
   S.project = project;
 
-  function resize() {
-    const rect = canvas.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.max(2, Math.round(rect.width * dpr)), h = Math.max(2, Math.round(rect.height * dpr));
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-  }
   const labels = new Map();
   function placeLabels() {
     if (!labelLayer || !S.pose) return;
@@ -358,12 +380,17 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       if (!q) return;
       want.add(key);
       let el = labels.get(key);
-      if (!el) { el = document.createElement('span'); el.className = 'fig-label'; labelLayer.appendChild(el); labels.set(key, el); }
-      if (el.textContent !== text) el.textContent = text;
-      el.className = 'fig-label ' + cls;
-      el.style.color = color || '';
-      el.style.transform = `translate(${q.x.toFixed(1)}px, ${q.y.toFixed(1)}px) translate(-50%, -50%)`;
-      el.style.opacity = away ? '0.28' : '1';
+      if (!el) { el = document.createElement('span'); el.className = 'fig-label'; el._c = {}; labelLayer.appendChild(el); labels.set(key, el); }
+      const c = el._c;
+      if (c.text !== text) { c.text = text; el.textContent = text; }
+      const fullCls = cls ? 'fig-label ' + cls : 'fig-label';
+      if (c.cls !== fullCls) { c.cls = fullCls; el.className = fullCls; }
+      const col = color || '';
+      if (c.color !== col) { c.color = col; el.style.color = col; }
+      const tf = `translate(${q.x.toFixed(1)}px, ${q.y.toFixed(1)}px) translate(-50%, -50%)`;
+      if (c.tf !== tf) { c.tf = tf; el.style.transform = tf; }
+      const op = away ? '0.28' : '1';
+      if (c.op !== op) { c.op = op; el.style.opacity = op; }
     };
     // (what stands behind another piece's ball has no label: it would sit on that ball)
     const covered = (pt, self) => {
@@ -405,34 +432,56 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     for (const [k, el] of labels) if (!want.has(k)) { el.remove(); labels.delete(k); }
   }
 
-  function draw() {
-    raf = 0; dirty = false;
-    resize();
-    // ease the frame
-    const k = 0.18;
-    let moving = false;
-    for (let i = 0; i < 3; i++) { const d = goal.c[i] - target[i]; if (Math.abs(d) > 1e-4) { target[i] += d * k; moving = true; } else target[i] = goal.c[i]; }
-    { const d = goal.r - radius; if (Math.abs(d) > 1e-4) { radius += d * k; moving = true; } else radius = goal.r; }
-    cam = matrices();
-    gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
-    if (!S.pose) return;
-    const deco = S.deco || {}, th = S.theme, light = norm(add(add(scale(cam.f, -1), scale(cam.u, 0.75)), scale(cam.r, -0.5)));
-    const common = (pr) => { gl.uniformMatrix4fv(pr.u.uVP, false, cam.VP); gl.uniform3fv(pr.u.uEye, cam.eye); gl.uniform3fv(pr.u.uFront, th.front); gl.uniform3fv(pr.u.uBack, th.back); gl.uniform3fv(pr.u.uLight, light); };
-    // the balls
-    gl.useProgram(ball.p); common(ball); gl.uniform3fv(ball.u.uInk, th.ink); gl.uniform3fv(ball.u.uCut, th.cut || th.ink);
-    gl.bindVertexArray(ballMesh.vao);
+  const WHEEL_TAU = 26, WHEEL_EPS = 1e-4;
+  let wRemAz = 0, wRemEl = 0, wRemZm = 0, wLeadAz = 0, wLeadEl = 0, wLeadZm = 0;
+  let wPrev = 0, wFrameMs = 8.3333, wFrameN = 0, wheeling = false;
+  function stepWheel(now) {
+    if (!wheeling) return false;
+    let dt = wFrameMs;
+    if (wPrev && Number.isFinite(now)) {
+      const raw = now - wPrev;
+      if (raw >= 3 && raw <= 35) {
+        const k = wFrameN < 6 ? 0.5 : 0.15;
+        wFrameMs = wFrameN === 0 ? raw : wFrameMs * (1 - k) + raw * k;
+        wFrameN++;
+      }
+      dt = raw > 0 ? Math.min(40, Math.max(2, raw)) : wFrameMs;
+    }
+    wPrev = Number.isFinite(now) ? now : performance.now();
+    const a = 1 - Math.exp(-dt / WHEEL_TAU);
+    const mAz = wRemAz * a, mEl = wRemEl * a, mZm = wRemZm * a;
+    wRemAz -= mAz; wRemEl -= mEl; wRemZm -= mZm;
+    wLeadAz += mAz; wLeadEl += mEl; wLeadZm += mZm;
+    let sAz = wLeadAz * a, sEl = wLeadEl * a, sZm = wLeadZm * a;
+    wLeadAz -= sAz; wLeadEl -= sEl; wLeadZm -= sZm;
+    const more = Math.abs(wRemAz) + Math.abs(wRemEl) + Math.abs(wRemZm) + Math.abs(wLeadAz) + Math.abs(wLeadEl) + Math.abs(wLeadZm) >= WHEEL_EPS;
+    if (!more) {
+      sAz += wRemAz + wLeadAz; sEl += wRemEl + wLeadEl; sZm += wRemZm + wLeadZm;
+      wRemAz = wRemEl = wRemZm = wLeadAz = wLeadEl = wLeadZm = 0;
+      wheeling = false; wPrev = 0;
+    }
+    if (sAz) S.view.az += sAz;
+    if (sEl) S.view.el = Math.max(-1.45, Math.min(1.45, S.view.el + sEl));
+    if (sZm) S.view.zoom = Math.max(0.45, Math.min(3.5, S.view.zoom * Math.exp(sZm)));
+    return more;
+  }
+
+  function rebuildMesh() {
+    meshDirty = false;
     pn = 0; pi = 0;
-    const beads = [];
+    cachedBallDraws = [];
+    cachedBeads = [];
+    S.tubeLines = [];
+    if (!S.pose) return;
+    const deco = S.deco || {}, th = S.theme;
     for (const p of S.pose.pieces) {
       const n = Math.min(MAXE, p.ends.length), dirs = new Float32Array(3 * MAXE), coss = new Float32Array(MAXE), rings = new Float32Array(4 * MAXE), bands = new Float32Array(MAXE);
-      p.ends.slice(0, n).forEach((e, i) => {
+      for (let i = 0; i < n; i++) {
+        const e = p.ends[i];
         dirs.set(e.dir, 3 * i);
         const sel = deco.selected && deco.selected.has(e.key);
         if (e.kind === 'spike') {
           coss[i] = Math.cos(e.th0);
-          // the tip in the cone point's own colour; when chosen, a bright band round the foot
           const c = deco.color ? deco.color(e.f) : th.ink;
           rings.set([th.hi[0], th.hi[1], th.hi[2], 1], 4 * i); bands[i] = sel ? 0.1 : 0;
           revolve(p.c, e.dir, spikeRings(p.R, e.th0, e.h, e.cusp), [c[0], c[1], c[2], 1], 0, 40);
@@ -440,55 +489,82 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
           coss[i] = Math.cos(e.thB);
           const c = sel ? th.hi : th.ink;
           rings.set([c[0], c[1], c[2], sel ? 1 : 0], 4 * i); bands[i] = sel ? 0.06 : 0;
-          // (one end of a handle: the same neck, with no rim of its own: its tube goes on from there)
           const port = e.kind === 'port', mirror = e.kind === 'mirror';
           revolve(p.c, e.dir, neckRings(p.R, e), [c[0], c[1], c[2], port ? 0 : Math.min(1, e.blend * 1.4)], 1, 48, true);
-          // (a mirror: the neck ends in a pane of glass, a little inside its rim)
           if (mirror) { const g = th.glass || [0.8, 0.86, 0.92]; revolve(p.c, e.dir, [{ A: e.rimH - 0.012, B: e.rimR, nA: 1, nB: 0, t: 0.5 }, { A: e.rimH - 0.012, B: 1e-4, nA: 1, nB: 0, t: 0.5 }], [g[0], g[1], g[2], 1], 3, 40); }
-          if (!port && !mirror && e.open > 0.05) beads.push({ c: e.mark, r: 0.036 * e.open, col: sel ? th.hi : th.ink });
-          if (e.kind === 'crown') crown(p, e, deco, th, beads, sel);
+          if (!port && !mirror && e.open > 0.05) cachedBeads.push({ c: e.mark, r: 0.036 * e.open, col: sel ? th.hi : th.ink });
+          if (e.kind === 'crown') crown(p, e, deco, th, cachedBeads, sel);
         }
-      });
-      gl.uniform3fv(ball.u.uC, p.c); gl.uniform1f(ball.u.uR, p.R);
-      gl.uniformMatrix3fv(ball.u.uF, false, [1, 0, 0, 0, 1, 0, 0, 0, 1]);
-      gl.uniform1i(ball.u.uN, n); gl.uniform3fv(ball.u.uDir, dirs); gl.uniform1fv(ball.u.uCos, coss); gl.uniform4fv(ball.u.uRing, rings); gl.uniform1fv(ball.u.uBand, bands);
+      }
       const lp = deco.loop && deco.loop.piece === p.id ? deco.loop : null;
+      cachedBallDraws.push({ c: p.c, R: p.R, n, dirs, coss, rings, bands, lp });
+    }
+    for (const t of S.pose.tubes || []) tube(t, deco, th, cachedBeads);
+    gl.bindVertexArray(pvao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, pvb); gl.bufferData(gl.ARRAY_BUFFER, pverts.subarray(0, pn * 12), gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, pidx.subarray(0, pi), gl.DYNAMIC_DRAW);
+    gl.bindVertexArray(null);
+  }
+
+  function draw(now) {
+    raf = 0; dirty = false;
+    ensureSize();
+    const stillWheeling = stepWheel(now);
+    // ease the frame
+    const k = 0.18;
+    let moving = stillWheeling;
+    for (let i = 0; i < 3; i++) { const d = goal.c[i] - target[i]; if (Math.abs(d) > 1e-4) { target[i] += d * k; moving = true; } else target[i] = goal.c[i]; }
+    { const d = goal.r - radius; if (Math.abs(d) > 1e-4) { radius += d * k; moving = true; } else radius = goal.r; }
+    cam = matrices();
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
+    if (!S.pose) return;
+    if (meshDirty) rebuildMesh();
+    const th = S.theme, light = norm(add(add(scale(cam.f, -1), scale(cam.u, 0.75)), scale(cam.r, -0.5)));
+    const common = (pr) => { gl.uniformMatrix4fv(pr.u.uVP, false, cam.VP); gl.uniform3fv(pr.u.uEye, cam.eye); gl.uniform3fv(pr.u.uFront, th.front); gl.uniform3fv(pr.u.uBack, th.back); gl.uniform3fv(pr.u.uLight, light); };
+    // the balls
+    gl.useProgram(ball.p); common(ball); gl.uniform3fv(ball.u.uInk, th.ink); gl.uniform3fv(ball.u.uCut, th.cut || th.ink);
+    gl.uniformMatrix3fv(ball.u.uF, false, IDENT3);
+    gl.bindVertexArray(ballMesh.vao);
+    for (const bd of cachedBallDraws) {
+      gl.uniform3fv(ball.u.uC, bd.c); gl.uniform1f(ball.u.uR, bd.R);
+      gl.uniform1i(ball.u.uN, bd.n); gl.uniform3fv(ball.u.uDir, bd.dirs); gl.uniform1fv(ball.u.uCos, bd.coss); gl.uniform4fv(ball.u.uRing, bd.rings); gl.uniform1fv(ball.u.uBand, bd.bands);
+      const lp = bd.lp;
       gl.uniform2f(ball.u.uLoop, lp ? 1 : 0, lp ? lp.total : 0);
       if (lp) { gl.uniform3fv(ball.u.uLoopA, lp.a); gl.uniform3fv(ball.u.uLoopN, lp.n); gl.uniform4fv(ball.u.uCap, lp.cap || [0, 0, 1, 0]); }
       gl.drawElements(gl.TRIANGLES, ballMesh.n, gl.UNSIGNED_INT, 0);
     }
-    // the handles' tubes, each in two halves that stop short of the waist
-    S.tubeLines = [];
-    for (const t of S.pose.tubes || []) tube(t, deco, th, beads);
-    // the ends
-    gl.useProgram(patch.p); common(patch);
-    gl.bindVertexArray(pvao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, pvb); gl.bufferData(gl.ARRAY_BUFFER, pverts.subarray(0, pn * 12), gl.DYNAMIC_DRAW);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, pidx.subarray(0, pi), gl.DYNAMIC_DRAW);
-    gl.drawElements(gl.TRIANGLES, pi, gl.UNSIGNED_INT, 0);
-    // a bead on each rim, on the piece's front: across a cut the two beads stand apart by the twist
+    // the ends (cached VBO)
+    if (pi > 0) {
+      gl.useProgram(patch.p); common(patch);
+      gl.bindVertexArray(pvao);
+      gl.drawElements(gl.TRIANGLES, pi, gl.UNSIGNED_INT, 0);
+    }
+    // a bead on each rim
     gl.useProgram(bead.p); common(bead); gl.bindVertexArray(beadMesh.vao);
-    for (const b of beads) { gl.uniform3fv(bead.u.uC, b.c); gl.uniform1f(bead.u.uR, b.r); gl.uniform3fv(bead.u.uCol, b.col); gl.drawElements(gl.TRIANGLES, beadMesh.n, gl.UNSIGNED_INT, 0); }
+    for (const b of cachedBeads) { gl.uniform3fv(bead.u.uC, b.c); gl.uniform1f(bead.u.uR, b.r); gl.uniform3fv(bead.u.uCol, b.col); gl.drawElements(gl.TRIANGLES, beadMesh.n, gl.UNSIGNED_INT, 0); }
     gl.bindVertexArray(null);
     placeLabels();
     onChange();
     if (moving) request();
   }
   function request() { dirty = true; if (!raf) raf = requestAnimationFrame(draw); }
-  S.render = () => { if (raf) { cancelAnimationFrame(raf); raf = 0; } draw(); };
+  S.render = (now) => { if (raf) { cancelAnimationFrame(raf); raf = 0; } draw(now); };
   S.request = request;
-  S.setPose = (pose, deco) => { S.pose = pose; if (deco) S.deco = deco; request(); };
-  S.setTheme = (t) => { Object.assign(S.theme, t); request(); };
-  S.frame = (c, r, immediate = false) => { goal = { c: c.slice(), r }; if (immediate) { target = c.slice(); radius = r; } request(); };
-  S.resetView = () => { S.view = { az: -0.32, el: 0.2, zoom: 1 }; request(); };
+  S.wheeling = () => wheeling;
+  S.setPose = (pose, deco, opts = null) => { S.pose = pose; if (deco) S.deco = deco; meshDirty = true; if (!opts || !opts.defer) request(); };
+  S.setTheme = (t) => { Object.assign(S.theme, t); meshDirty = true; request(); };
+  S.frame = (c, r, immediate = false, opts = null) => { goal = { c: c.slice(), r }; if (immediate) { target = c.slice(); radius = r; } if (!opts || !opts.defer) request(); };
+  S.resetView = () => { wRemAz = wRemEl = wRemZm = wLeadAz = wLeadEl = wLeadZm = 0; wheeling = false; wPrev = 0; S.view = { az: -0.32, el: 0.2, zoom: 1 }; request(); };
 
   // ---- picking: the end under a tap
   S.pick = (x, y) => {
     if (!S.pose || !cam) return null;
+    ensureSize();
     let best = null;
-    const rect = canvas.getBoundingClientRect();
     // the ray through the pixel, to test what a ball hides
-    const nx = (x / rect.width) * 2 - 1, ny = 1 - (y / rect.height) * 2, tanH = Math.tan(FOV / 2), aspect = rect.width / Math.max(1, rect.height);
+    const nx = (x / rectW) * 2 - 1, ny = 1 - (y / rectH) * 2, tanH = Math.tan(FOV / 2), aspect = rectW / Math.max(1, rectH);
     const dir = norm(add(add(cam.f, scale(cam.r, nx * tanH * aspect)), scale(cam.u, ny * tanH)));
     const hidden = (p, self) => {
       const tp = dot([p[0] - cam.eye[0], p[1] - cam.eye[1], p[2] - cam.eye[2]], dir);
@@ -548,13 +624,20 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   const up = (ev) => {
     const had = pts.has(ev.pointerId);
     pts.delete(ev.pointerId);
-    if (had && pts.size === 0 && moved <= 5 && downAt && ev.type === 'pointerup') { const rect = canvas.getBoundingClientRect(); onTap(S.pick(ev.clientX - rect.left, ev.clientY - rect.top)); }
+    if (had && pts.size === 0 && moved <= 5 && downAt && ev.type === 'pointerup') { const rect = getRect(); onTap(S.pick(ev.clientX - rect.left, ev.clientY - rect.top)); }
   };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('wheel', (ev) => {
     ev.preventDefault();
-    if (ev.ctrlKey) S.view.zoom = Math.max(0.45, Math.min(3.5, S.view.zoom * Math.exp(-ev.deltaY * 0.012)));
-    else { const k = ev.deltaMode === 1 ? 0.06 : 0.0045; S.view.az += ev.deltaX * k; S.view.el = Math.max(-1.45, Math.min(1.45, S.view.el - ev.deltaY * k)); }
+    const unit = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 120 : 1;
+    const dx = Math.max(-1600, Math.min(1600, ev.deltaX * unit)), dy = Math.max(-1600, Math.min(1600, ev.deltaY * unit));
+    if (ev.ctrlKey) {
+      wRemZm += -dy * 0.012;
+    } else {
+      wRemAz += dx * 0.0045;
+      wRemEl += -dy * 0.0045;
+    }
+    if (!wheeling) { wheeling = true; wPrev = 0; }
     request();
   }, { passive: false });
   canvas.addEventListener('keydown', (ev) => {
@@ -563,7 +646,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     else if (ev.key === '+' || ev.key === '=') S.view.zoom = Math.min(3.5, S.view.zoom * 1.12); else if (ev.key === '-') S.view.zoom = Math.max(0.45, S.view.zoom / 1.12); else if (ev.key === '0' || ev.key === 'Home') S.view = { az: -0.32, el: 0.2, zoom: 1 }; else return;
     ev.preventDefault(); request();
   });
-  if (typeof ResizeObserver === 'function') new ResizeObserver(() => request()).observe(canvas);
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => { sizeDirty = true; rectDirty = true; request(); }).observe(canvas);
   S.hex3 = hex3;
   return S;
 }

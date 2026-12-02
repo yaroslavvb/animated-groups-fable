@@ -1,0 +1,271 @@
+// jitter-120hz-check.mjs — headless 120 Hz smoothness, layout-thrash, and CriOS COOP audit for Fenchel–Nielsen.
+//
+// Usage:
+//   node tools/jitter-120hz-check.mjs                    # headless 120 Hz suite against built site/
+//   node tools/jitter-120hz-check.mjs --url <http-url>   # test a live/Tailscale URL
+
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const args = process.argv.slice(2);
+const opt = {};
+for (let i = 0; i < args.length; i++) {
+  if (!args[i].startsWith('--')) continue;
+  const k = args[i].slice(2);
+  opt[k] = args[i + 1] && !args[i + 1].startsWith('--') ? args[++i] : true;
+}
+
+const here = path.dirname(new URL(import.meta.url).pathname);
+const siteDir = path.resolve(here, '..', 'site');
+
+function resolvePlaywrightPath() {
+  const candidates = [
+    process.env.PLAYWRIGHT_MJS,
+    path.join(os.homedir(), '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs'),
+    '/Users/solid/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs',
+    '/Users/yaroslavvb/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs',
+  ].filter(Boolean);
+  for (const c of candidates) if (fs.existsSync(c)) return pathToFileURL(c).href;
+  return 'playwright';
+}
+
+const { chromium } = await import(resolvePlaywrightPath());
+const chromeBin = process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+
+function startStaticServer(dir) {
+  const server = http.createServer((req, res) => {
+    const pathname = new URL(req.url, 'http://localhost').pathname;
+    if (pathname === '/favicon.ico') { res.writeHead(204).end(); return; }
+    let file = path.join(dir, 'index.html');
+    let type = 'text/html; charset=utf-8';
+    if (pathname.endsWith('fenchel-nielsen-coi-sw.js')) {
+      file = path.join(dir, 'fenchel-nielsen-coi-sw.js');
+      type = 'text/javascript; charset=utf-8';
+    } else if (pathname.endsWith('simple.html') || pathname.endsWith('fenchel-nielsen-simple.html')) {
+      file = path.join(dir, 'simple.html');
+    }
+    fs.readFile(file, (err, buf) => {
+      if (err) { res.writeHead(404).end(); return; }
+      res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' });
+      res.end(buf);
+    });
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port })));
+}
+
+const pct = (arr, p) => (arr.length ? arr[Math.min(arr.length - 1, Math.floor(arr.length * p))] : 0);
+
+const srv = opt.url ? null : await startStaticServer(siteDir);
+const baseUrl = opt.url || `http://localhost:${srv.port}/fenchel-nielsen-cut.html`;
+const simpleUrl = opt.url ? null : `http://localhost:${srv.port}/fenchel-nielsen-simple.html`;
+
+const browser = await chromium.launch({
+  headless: true,
+  executablePath: fs.existsSync(chromeBin) ? chromeBin : undefined,
+  args: [
+    '--use-gl=angle',
+    '--use-angle=metal',
+    '--enable-webgl',
+    '--ignore-gpu-blocklist',
+    '--disable-frame-rate-limit',
+    '--disable-gpu-vsync',
+  ],
+});
+
+let passed = 0, failed = 0;
+function record(label, ok, detail) {
+  if (ok) passed++; else failed++;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${label} | ${detail}`);
+}
+
+try {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 960 }, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  const pageErrors = [];
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+
+  await page.addInitScript(() => {
+    const PERIOD = 1000 / 120;
+    let nextId = 1, queue = new Map(), timer = 0, vNow = performance.now();
+    window.__perfProbe = {
+      active: false, frames: [], layoutReads: 0, styleReads: 0,
+      reset() { this.frames = []; this.layoutReads = 0; this.styleReads = 0; this.active = true; },
+      stop() { this.active = false; return { frames: this.frames, layoutReads: this.layoutReads, styleReads: this.styleReads }; },
+    };
+    const origGbr = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function () { if (window.__perfProbe.active) window.__perfProbe.layoutReads++; return origGbr.call(this); };
+    const origGcs = window.getComputedStyle;
+    window.getComputedStyle = function (...a) { if (window.__perfProbe.active) window.__perfProbe.styleReads++; return origGcs.apply(this, a); };
+    function pump() {
+      timer = 0;
+      const wall = performance.now();
+      while (vNow + PERIOD <= wall + 0.25) vNow += PERIOD;
+      const ts = vNow;
+      const batch = [...queue.entries()];
+      queue.clear();
+      const t0 = performance.now();
+      for (const [, cb] of batch) { try { cb(ts); } catch (e) { console.error(e); } }
+      const jsMs = performance.now() - t0;
+      if (window.__perfProbe.active) window.__perfProbe.frames.push({ ts, wall: t0, jsMs });
+      if (queue.size) schedule();
+    }
+    function schedule() { if (!timer) timer = setTimeout(pump, Math.max(0, (vNow + PERIOD) - performance.now())); }
+    window.requestAnimationFrame = (cb) => { const id = nextId++; queue.set(id, cb); schedule(); return id; };
+    window.cancelAnimationFrame = (id) => { queue.delete(id); };
+  });
+
+  const cdp = await ctx.newCDPSession(page);
+  await cdp.send('Performance.enable');
+  const getLayoutCount = async () => {
+    const { metrics } = await cdp.send('Performance.getMetrics');
+    return (metrics.find((m) => m.name === 'LayoutCount') || { value: 0 }).value;
+  };
+
+  await page.goto(baseUrl, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(250);
+
+  async function wheelStream(cx, cy, n, gapMs, dxFn, dyFn) {
+    const t0 = performance.now();
+    for (let i = 0; i < n; i++) {
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: cx, y: cy, deltaX: dxFn(i), deltaY: dyFn(i) });
+      const wait = (t0 + (i + 1) * gapMs) - performance.now();
+      if (wait > 1) await page.waitForTimeout(wait);
+    }
+    await page.waitForTimeout(240);
+  }
+
+  async function runCheck(label, fn, { maxDrops = 1, maxGbr = 1, maxGcs = 0, maxDlay = 0, minFrames = 30 } = {}) {
+    const box = await page.locator('#c2').boundingBox();
+    const cx = Math.round(box.x + box.width / 2), cy = Math.round(box.y + box.height / 2);
+    const lay0 = await getLayoutCount();
+    await page.evaluate(() => window.__perfProbe.reset());
+    await fn(cx, cy);
+    const lay1 = await getLayoutCount();
+    const res = await page.evaluate(() => ({ probe: window.__perfProbe.stop(), times: { ...window.fn.times }, state: window.fn.state() }));
+    const fs = res.probe.frames;
+    const dts = [];
+    for (let i = 1; i < fs.length; i++) dts.push(fs[i].wall - fs[i - 1].wall);
+    const js = fs.map((f) => f.jsMs).sort((a, b) => a - b);
+    const dtsS = [...dts].sort((a, b) => a - b);
+    const drops = dts.filter((d) => d > 12.5).length;
+    const dLay = lay1 - lay0;
+    const ok = fs.length >= minFrames
+      && drops <= maxDrops
+      && pct(dtsS, 0.5) < 9.5
+      && res.probe.layoutReads <= maxGbr
+      && res.probe.styleReads <= maxGcs
+      && dLay <= maxDlay;
+    record(
+      label,
+      ok,
+      `fr=${fs.length} drops=${drops} dt50/95/max=${pct(dtsS, 0.5).toFixed(1)}/${pct(dtsS, 0.95).toFixed(1)}/${pct(dtsS, 1).toFixed(1)}ms js50/95=${pct(js, 0.5).toFixed(1)}/${pct(js, 0.95).toFixed(1)}ms gbr=${res.probe.layoutReads} gcs=${res.probe.styleReads} dLay=${dLay}`,
+    );
+  }
+
+  async function dragCircle(cx, cy, steps = 42, gapMs = 8.333) {
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: cx, y: cy });
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: cx, y: cy, button: 'left', clickCount: 1 });
+    const t0 = performance.now();
+    for (let i = 1; i <= steps; i++) {
+      const x = cx + Math.round(110 * Math.sin(i * 0.16));
+      const y = cy + Math.round(110 * Math.cos(i * 0.16)) - 110;
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, buttons: 1 });
+      const wait = (t0 + i * gapMs) - performance.now();
+      if (wait > 1) await page.waitForTimeout(wait);
+    }
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: cx, y: cy, button: 'left', clickCount: 1 });
+    await page.waitForTimeout(180);
+  }
+
+  await runCheck('1. 3333 Chainmail wheel (60Hz-on-120Hz)', (cx, cy) => wheelStream(cx, cy, 40, 16.667, (i) => Math.round(60 * Math.sin(i * 0.2)), () => 140));
+
+  await page.click('#chain');
+  await page.waitForTimeout(200);
+  await runCheck('2. 3333 Commas(WebGL2) wheel', (cx, cy) => wheelStream(cx, cy, 40, 16.667, (i) => Math.round(60 * Math.sin(i * 0.2)), () => 140));
+  await runCheck('3. 3333 Commas(WebGL2) pointer drag', (cx, cy) => dragCircle(cx, cy, 42, 8.333), { maxGbr: 2 });
+
+  await page.click('#chain');
+  for (const [idx, sig] of [['4', 'o33'], ['5', 'oo'], ['6', '23∞'], ['7', '2222']]) {
+    await page.fill('#custom-in', sig);
+    await page.waitForTimeout(250);
+    await runCheck(`${idx}. ${sig} Chainmail wheel`, (cx, cy) => wheelStream(cx, cy, 35, 16.667, (i) => Math.round(70 * Math.sin(i * 0.25)), () => 190));
+  }
+
+  await page.fill('#custom-in', 'oo');
+  await page.waitForTimeout(250);
+  await runCheck('8. oo Chainmail pointer drag', (cx, cy) => dragCircle(cx, cy, 42, 8.333), { maxDrops: 1 });
+
+  await runCheck('9. 3D Surface (#c3) wheel orbit', async () => {
+    const b3 = await page.locator('#c3').boundingBox();
+    await wheelStream(Math.round(b3.x + b3.width / 2), Math.round(b3.y + b3.height / 2), 35, 16.667, () => 40, () => 20);
+  });
+
+  async function scrubActive(label, selector) {
+    const sl = page.locator(selector).first();
+    await sl.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(100);
+    const b = await sl.boundingBox();
+    await page.mouse.move(b.x + b.width * 0.25, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(30);
+    await runCheck(label, async () => {
+      const t0 = performance.now();
+      for (let i = 0; i < 36; i++) {
+        await page.mouse.move(b.x + b.width * (0.25 + 0.5 * i / 35), b.y + b.height / 2);
+        const wait = (t0 + (i + 1) * 8.333) - performance.now();
+        if (wait > 1) await page.waitForTimeout(wait);
+      }
+    }, { maxDrops: 2, maxGbr: 0, maxDlay: 45, minFrames: 25 });
+    await page.mouse.up();
+    await page.waitForTimeout(150);
+  }
+
+  await scrubActive('10. oo Chainmail Twist slider', 'input[id^="tw"]');
+  await page.click('#chain');
+  await page.waitForTimeout(300);
+  await scrubActive('11. oo Commas(WebGL2) Length slider', 'input[id^="len"]');
+  await ctx.close();
+
+  // 12. CriOS iPadOS Chrome COOP auto-unlock + zero CSS transitions + mobile 390x844 overflow check
+  if (!opt.url) {
+    const IPAD_CRIOS_UA = 'Mozilla/5.0 (iPad; CPU OS 26_6_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/158.0.8127.35 Mobile/15E148 Safari/604.1';
+    const ctxIpad = await browser.newContext({ userAgent: IPAD_CRIOS_UA, viewport: { width: 390, height: 844 } });
+    const pIpad = await ctxIpad.newPage();
+    const ipadErrs = [];
+    pIpad.on('pageerror', (e) => ipadErrs.push(e.message));
+    await pIpad.goto(`${baseUrl}#k=o33&p=aAb.01b&c=2_0.25_1_o0/3.6_0_0`, { waitUntil: 'load' });
+    await pIpad.waitForFunction(() => window.crossOriginIsolated === true, { timeout: 10000 });
+    await pIpad.waitForTimeout(200);
+    const ci = await pIpad.evaluate(() => ({
+      coi: window.crossOriginIsolated,
+      hasClass: document.documentElement.classList.contains('ios-wk-120'),
+      cutTr: getComputedStyle(document.getElementById('cut')).transitionDuration,
+      vw: window.innerWidth,
+      sw: document.documentElement.scrollWidth,
+      sig: window.fn.state().sig,
+      tw: window.fn.state().cuts[0].tw,
+      flipCount: window.fn.coi().flipCount,
+    }));
+    const okCrios = ci.coi && ci.hasClass && ci.cutTr === '0s' && ci.sw <= ci.vw && ci.sig === 'o33' && Math.abs(ci.tw - 0.25) < 1e-3 && ipadErrs.length === 0;
+    record('12. CriOS COOP auto-unlock & 390x844 layout', okCrios, `coi=${ci.coi} cls=${ci.hasClass} cutTr=${ci.cutTr} vw=${ci.vw} sw=${ci.sw} sig=${ci.sig} tw=${ci.tw} flips=${ci.flipCount} errs=${ipadErrs.length}`);
+
+    // Also verify simple.html on 390x844
+    await pIpad.goto(simpleUrl, { waitUntil: 'load' });
+    await pIpad.waitForFunction(() => window.crossOriginIsolated === true, { timeout: 10000 });
+    await pIpad.waitForTimeout(200);
+    const si = await pIpad.evaluate(() => ({ coi: window.crossOriginIsolated, vw: window.innerWidth, sw: document.documentElement.scrollWidth }));
+    record('13. Simple page CriOS COOP & 390x844 layout', si.coi && si.sw <= si.vw && ipadErrs.length === 0, `coi=${si.coi} vw=${si.vw} sw=${si.sw} errs=${ipadErrs.length}`);
+    await ctxIpad.close();
+  }
+
+  record('Errors check', pageErrors.length === 0, `pageErrors=${pageErrors.length}`);
+} finally {
+  await browser.close();
+  if (srv) srv.server.close();
+}
+
+console.log(`\n${passed} ok, ${failed} FAIL (headless 120Hz pacer)`);
+process.exit(failed ? 1 : 0);

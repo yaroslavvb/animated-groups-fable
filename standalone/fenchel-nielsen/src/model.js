@@ -8,7 +8,7 @@
 //   canCut / preview / doCut / doJoin, setLen / setTw / rangeOf, pan, encode / decode
 
 import { mul, inv, det, tx, rot, apply, frameToward, dist, fromDisc, posOf, toOrigin, tidy, ORIGIN } from './hyp.js';
-import { defaultState, geometry, pieces, partOf, partKeys, setLength, setTwist, moveView, reroot, isHyperbolic, checkState, centreView, conePoint, tileHere, LEN_MIN, LEN_MAX, LEN_FLOOR, LEN_CEIL } from './tree.js';
+import { defaultState, geometry, reposition, pieces, partOf, partKeys, setLength, setTwist, moveView, reroot, isHyperbolic, checkState, centreView, conePoint, tileHere, LEN_MIN, LEN_MAX, LEN_FLOOR, LEN_CEIL } from './tree.js';
 import { canCut, findArc, cut, join, CUT_LEN_MAX } from './carve.js';
 import { isFlat, defaultFlat, piecesFlat, canCutFlat, findArcFlat, cutFlat, joinFlat, setLengthFlat, setTwistFlat, move, conePointFlat, modelOf, FLAT_LEN_MIN, FLAT_LEN_MAX } from './flat.js';
 
@@ -57,6 +57,7 @@ export function makeModel(sig) {
   return { kind: 'H', st, geo: geometry(st) };
 }
 export const refresh = (m) => { if (m.kind === 'H') m.geo = geometry(m.st); return m; };
+export const refreshView = (m) => { if (m.kind === 'H') m.geo = m.geo ? reposition(m.geo, m.st) : geometry(m.st); return m; };
 export const ordersOf = (m) => m.st.orders;
 /** The corners of each mirror, in the order of the mirrors: [] for a mirror with none. */
 const mirrorsIn = (st) => Array.from({ length: st.B || 0 }, (_, k) => ((st.crowns || [])[k] ? st.crowns[k].corners.map((j) => st.corners[j]) : []));
@@ -134,8 +135,8 @@ export function doCut(m, x, y) {
 export function doJoin(m, id) { m.st = m.kind === 'E' ? joinFlat(m.st) : join(m.st, id); refresh(m); }
 
 export const rangeOf = (m) => (m.kind === 'E' ? { lo: FLAT_LEN_MIN, hi: FLAT_LEN_MAX } : { lo: LEN_MIN, hi: LEN_MAX });
-export function setLen(m, id, v) { if (m.kind === 'E') setLengthFlat(m.st, v); else setLength(m.st, id, v); refresh(m); }
-export function setTw(m, id, v) { if (m.kind === 'E') setTwistFlat(m.st, v); else setTwist(m.st, id, v); refresh(m); }
+export function setLen(m, id, v, defer = false) { if (m.kind === 'E') setLengthFlat(m.st, v); else setLength(m.st, id, v); if (!defer) refresh(m); }
+export function setTw(m, id, v, defer = false) { if (m.kind === 'E') setTwistFlat(m.st, v); else setTwist(m.st, id, v); if (!defer) refresh(m); }
 
 /** Slide the picture so that the point at `from` comes to `to` (both points of the picture: disc or plane coordinates). */
 export function pan(m, from, to) {
@@ -146,7 +147,7 @@ export function pan(m, from, to) {
   const F = frameToward(a, b), was = m.st.view;
   moveView(m.st, mul(mul(F, tx(d)), inv(F)));
   if (!m.st.view.every(Number.isFinite)) m.st.view = was;
-  refresh(m);
+  refreshView(m);
 }
 /** Move the picture by a motion of the picture: what was at x comes to S x. (The hyperbolic plane; 2222 slides with pan.) */
 export function shift(m, S) {
@@ -154,7 +155,7 @@ export function shift(m, S) {
   const was = m.st.view;
   moveView(m.st, S);
   if (!m.st.view.every(Number.isFinite)) m.st.view = was;
-  refresh(m);
+  refreshView(m);
 }
 /**
  * How deep into a cusp the middle of the picture may go: this far inside the cusp's horocycle of length 1. Deeper
@@ -181,13 +182,13 @@ export function fence(m) {
     const was = m.st.view;
     moveView(m.st, C);
     if (!m.st.view.every(Number.isFinite)) { m.st.view = was; return null; }
-    refresh(m);
+    refreshView(m);
     return C;
   }
   return null;
 }
 /** After a pan: stand the tree on the tile under the centre again (numbers stay small). */
-export function settle(m) { if (m.kind === 'H') { reroot(m.st, m.geo); refresh(m); } }
+export function settle(m) { if (m.kind === 'H') { reroot(m.st, m.geo); refreshView(m); } }
 /**
  * Centre: the pattern as a page opened on this shape's bare address shows it, its middle in the middle AND turned as
  * it is there (his note from the page's board, Tue 1 Dec 2026: "the centre button should also centre the
@@ -197,7 +198,7 @@ export function settle(m) { if (m.kind === 'H') { reroot(m.st, m.geo); refresh(m
 export function recentre(m) {
   if (m.kind === 'E') { const p = modelOf(m.st).pts; m.st.view = move(-(p[0][0] + p[1][0] + p[2][0] + p[3][0]) / 4, -(p[0][1] + p[1][1] + p[2][1] + p[3][1]) / 4); return; }
   m.st.root = 0;
-  centreView(m.st); reroot(m.st); refresh(m);
+  centreView(m.st); reroot(m.st); refreshView(m);
 }
 export const coneAt = (m, f) => (m.kind === 'E' ? conePointFlat(m.st, f) : conePoint(m.geo, f));
 

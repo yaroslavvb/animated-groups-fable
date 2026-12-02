@@ -32,6 +32,15 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+/* On iOS/iPadOS third-party WKWebView (CriOS/FxiOS/EdgiOS), any CSS transition or
+   @keyframes calls WKDisplayLinkHandler::setWantsHighFrameRate -> updateFrameRate(),
+   permanently clamping CADisplayLink from 120 Hz down to 60 Hz. */
+html.ios-wk-120 *,
+html.ios-wk-120 *::before,
+html.ios-wk-120 *::after {
+  transition: none !important;
+  animation: none !important;
+}
 /* the page grows when the first cut's card appears: the scrollbar's room is kept from the start, so that the panes (and the pattern in them) do not shift by its width */
 html { background: var(--ground); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; overflow-y: scroll; scrollbar-gutter: stable; }
 body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.45 var(--font); }
@@ -157,7 +166,7 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .parts span[data-f] { margin-right: 4px; }
 .row { display: grid; grid-template-columns: 54px minmax(0, 1fr) 58px; align-items: center; gap: 8px; min-height: 38px; }
 .row label { color: var(--muted); font-size: 14px; }
-.row output { text-align: right; font-variant-numeric: tabular-nums; font-size: 14.5px; font-weight: 600; }
+.row output { text-align: right; font-variant-numeric: tabular-nums; font-size: 14.5px; font-weight: 600; contain: layout style; }
 .row input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--accent); touch-action: pan-y; }
 .empty { grid-column: 1 / -1; margin: 0; padding: 12px 14px; border: 1px dashed var(--hairline); border-radius: 8px; color: var(--muted); font-size: 14.5px; }
 

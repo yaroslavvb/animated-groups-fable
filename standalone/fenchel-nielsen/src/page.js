@@ -4,7 +4,7 @@
 // together and comes apart at a cut; the pattern (pattern.js, disc.js) is the surface's own chainmail, which no cut
 // and no slider breaks. A feature is chosen by a tap in either picture; the last two chosen are what Cut carves off.
 
-import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, shift, settle, recentre, refresh, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, fence, COLORS } from './model.js';
+import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, shift, settle, recentre, refresh, refreshView, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, fence, COLORS } from './model.js';
 import { collars, rims, scene, pick } from './pattern.js';
 import { sizesFor, polysFor, framesOf, retie, kaleidoPolys, CORNER_SIZE } from './commas.js';
 import { build, planCut, planJoin, retarget, mix, pose, capOf, layoutToken, layoutFrom } from './figure.js';
@@ -14,8 +14,13 @@ import { apply, mul, inv, frameToward, dist, fromDisc, toDisc, footOn, pointOn, 
 import { keyOf, tileHere } from './tree.js';
 import { tileOf, spinorOf } from './pane.js';
 import { createPattern } from '../../two-features-two-handles/src/pattern-ext.js';
+import { isIosThirdPartyWebKit, createIos120HzController } from '../../two-features-two-handles/src/ios-120hz.js';
 
 const $ = (id) => document.getElementById(id);
+const IS_IOS_WK_THIRD_PARTY = isIosThirdPartyWebKit();
+if (IS_IOS_WK_THIRD_PARTY && typeof document !== 'undefined' && document.documentElement) {
+  document.documentElement.classList.add('ios-wk-120');
+}
 // the page's own icon, set from here because the one-file build keeps the page free of <link>s; without one a
 // browser asks the site for favicon.ico, which it does not have
 try {
@@ -44,6 +49,10 @@ let sel = [];                 // the features chosen: the last two count
 let pv = null;                // what Cut would do with them
 let collar = null, collarFor = '';
 let dirty2 = true, dirty3 = true, raf = 0, sc = null;
+let pendingSlide = null;
+let cutInkCached = '#0f766e';
+let sub2Text = '', sub3Html = '', statusHtml = '';
+const sub2El = $('sub2'), sub3El = $('sub3'), statusEl = $('status'), cutBtnEl = $('cut'), beltsEl = $('belts');
 let twisting = null, twistOff = 0;   // the cut whose Twist is being moved just now (a handle's tube then shows its line)
 let active = null;             // the cut whose card is pointed at or being moved
 let glide = null;              // the pattern on its way to a cut (the target on a card): { F, d, at, t0 }
@@ -127,12 +136,12 @@ const stage = createStage3($('c3'), $('labels3'), {
   },
 });
 let eyeSeen = null;
-$('c3').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch') return; const r = ev.currentTarget.getBoundingClientRect(); ev.currentTarget.style.cursor = stage.pick(ev.clientX - r.left, ev.clientY - r.top) ? 'pointer' : ''; });
+$('c3').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch') return; const r = stage.rect(); ev.currentTarget.style.cursor = stage.pick(ev.clientX - r.left, ev.clientY - r.top) ? 'pointer' : ''; });
 const disc = createDisc($('c2'), {
   onTap: (p, unit) => { const hit = hitAt(p, unit); choose(hit ? promote(hit) : null); },
-  onPan: (from, to, anchor) => { glide = null; unslide(); movePattern(from, to, anchor); },
+  onPan: (from, to, anchor, batch = false) => { glide = null; unslide(); movePattern(from, to, anchor, batch); },
   onPanEnd: () => { settleAll(); panePush(false); dirty2 = true; request(); address(); },
-  onWheel: () => request(),                                               // (a swipe began: it is played out in tick)
+  onWheel: () => request(),                                               // (a swipe or drag began: played out in tick)
   onReset: () => centre(),
 });
 // ---------------------------------------------------------------------------------------------------------------
@@ -145,7 +154,8 @@ const disc = createDisc($('c2'), {
 // The pane has its own view V (it slides under the finger, with a coast). This page's state has one too (st.view:
 // how the standing pair of pants lies in the picture), which the address, the taps and the target go by. They are
 // kept as one: st.view = V B, with B how the standing pair of pants lies in the pane's own frame.
-let pane = null, paneOn = false, paneB = null, paneV = '', paneReach = 0, paneSig = '', paneWant = true;
+let pane = null, paneOn = false, paneB = null, paneV = null, paneReach = 0, paneSig = '', paneWant = true;
+const sameMat9 = (a, b) => !!(a && b && a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3] && a[4] === b[4] && a[5] === b[5] && a[6] === b[6] && a[7] === b[7] && a[8] === b[8]);
 try { pane = createPattern($('p2'), { canWheel: () => true }); } catch { pane = null; }
 const stage2 = $('p2').parentElement;
 function paneOff() { if (paneOn) { paneOn = false; try { pane.set(null); } catch { /* it draws nothing either way */ } } stage2.dataset.pane = '0'; }
@@ -187,10 +197,10 @@ function markRefsOf(T, raw) {
  * itself as before.
  */
 function paneBuild(moving = false, fresh = false) {
-  if (!pane || !paneWant || !m || m.kind !== 'H' || print.chain || m.st.orders.includes(Infinity)) { paneOff(); return; }
+  if (!pane || !paneWant || !m || m.kind !== 'H' || print.chain || m.st.orders.includes(Infinity)) { paneOff(); return null; }
   let T = null;
   try { T = tileOf(m, null, paneSig === sigText(m) ? paneReach : 0); } catch { T = null; }
-  if (!T) { paneOff(); return; }
+  if (!T) { paneOff(); return null; }
   paneSig = sigText(m); paneReach = T.reach;
   // (everything is handed over in the tile's own frame: picture = Ci frame)
   const raw = scene(m, disc.radius()), shapes = designOf(raw).map((sh) => ({ pts: sh.pts.map((q) => apply(T.C, q)) })), refs = markRefsOf(T, raw);
@@ -200,12 +210,13 @@ function paneBuild(moving = false, fresh = false) {
     if (!v) pane.set({ ...model, firstV: T.Ci.slice() }, {});
     // (the pane keeps its view, and is told by what motion this frame differs from the last one's: then nothing moves on the screen)
     else pane.set(model, { keepView: true, moving, carry: spinorOf(mul(inv(mul(v.V, v.base)), T.Ci)) });
-  } catch { paneOff(); return; }
+  } catch { paneOff(); return null; }
   paneOn = true; stage2.dataset.pane = '1';
   paneSync();
+  return raw;
 }
 /** After the pane was handed a pattern, or the page stood itself on another pair of pants: B anew (st.view = V B). */
-function paneSync() { const v = paneOn ? pane.getView() : null; if (v) { paneB = mul(inv(v.V), m.st.view); paneV = v.V.join(); } }
+function paneSync() { const v = paneOn ? pane.getView() : null; if (v) { paneB = mul(inv(v.V), m.st.view); paneV = v.V.slice(); } }
 /** The page moved the picture (the target's slide, a drag in its own canvas): the pane follows. */
 function panePush(moving = false) {
   const v = paneOn ? pane.getView() : null;
@@ -213,33 +224,33 @@ function panePush(moving = false) {
   // (while the page moves the picture the pane draws at once, in this very frame: a frame late, the names and marks
   // this page draws over it would run ahead of it)
   pane.setView({ V: mul(m.st.view, inv(paneB)), base: v.base, turned: v.turned }, { moving, sync: moving });
-  paneV = pane.getView().V.join();
+  paneV = pane.getView().V.slice();
 }
 /** The pane moved the picture (a drag, its coast, the wheel, the arrow keys): the page's state follows. True if it had moved. */
 function panePull() {
   const v = paneOn ? pane.getView() : null;
-  if (!v || !paneB || v.V.join() === paneV) return false;
-  paneV = v.V.join();
+  if (!v || !paneB || sameMat9(v.V, paneV)) return false;
+  paneV = v.V.slice();
   if (!v.V.every(Number.isFinite)) { panePush(false); return false; }
   // (beyond a mirror the pane's view turns the plane over, and so does this page's then: it stands on a mirror image)
   const was = m.st.view, wasRoot = m.st.root;
-  m.st.view = tidy(mul(v.V, paneB)); refresh(m);
+  m.st.view = tidy(mul(v.V, paneB)); refreshView(m);
   // (what Cut would do rides along)
   if (pv && pv.a) { const X = mul(m.st.view, inv(was)); pv.a = apply(X, pv.a); pv.b = apply(X, pv.b); if (pv.line) pv.line = apply(X, pv.line); }
   // (the pane keeps its own view small by stepping from copy to copy; then this page stands on the pair of pants
   // under the middle again. If it cannot, the pane is put back where the page last stood)
-  if (!standing()) { m.st.view = was; m.st.root = wasRoot; refresh(m); paneSync(); panePush(false); refreshPreview(); }
+  if (!standing()) { m.st.view = was; m.st.root = wasRoot; refreshView(m); paneSync(); panePush(false); refreshPreview(); }
   return true;
 }
 function settleAll() { settle(m); paneSync(); }
-// while the pane is being moved (and for a moment after: it coasts), the page follows it frame by frame
+// while the pane is being moved (and for a moment after: it coasts), the page follows it in the SAME rAF
 let paneWatch = 0, paneStill = 0;
 function watchPane() {
   paneWatch = 0;
   if (!paneOn) return;
-  if (panePull()) { paneStill = 0; glide = null; unslide(); dirty2 = true; request(); } else paneStill++;
+  if (panePull()) { paneStill = 0; glide = null; unslide(); dirty2 = false; draw2(); } else paneStill++;
   if (pane.isUserInteracting() || paneStill < 14) paneWatch = requestAnimationFrame(watchPane);
-  else { settleAll(); refreshPreview(); dirty2 = true; request(); address(); }
+  else { settleAll(); refreshPreview(); dirty2 = false; draw2(); address(); }
 }
 for (const type of ['pointerdown', 'wheel', 'keydown']) $('p2').addEventListener(type, () => { paneStill = 0; if (!paneWatch) paneWatch = requestAnimationFrame(watchPane); }, { passive: true });
 // Two fingers on the trackpad over the pane: this page takes the swipe itself, before the pane does (the pane makes
@@ -250,7 +261,7 @@ stage2.addEventListener('wheel', (ev) => { if (paneOn && disc.wheel(ev)) ev.stop
 // a tap in the pane chooses the feature under it, as a tap in the page's own canvas does
 {
   let down = null;
-  const at = (ev) => { const r = $('c2').getBoundingClientRect(); return disc.toPoint(ev.clientX - r.left, ev.clientY - r.top); };
+  const at = (ev) => { const r = disc.rect(); return disc.toPoint(ev.clientX - r.left, ev.clientY - r.top); };
   $('p2').addEventListener('pointerdown', (ev) => { down = { x: ev.clientX, y: ev.clientY, t: performance.now() }; });
   $('p2').addEventListener('pointerup', (ev) => {
     const d = down; down = null;
@@ -268,12 +279,13 @@ stage2.addEventListener('wheel', (ev) => { if (paneOn && disc.wheel(ev)) ev.stop
  * 2D canvas, this page's own), as pixels: { w, data }. The pane is drawn at once, so that its WebGL canvas can be read.
  */
 function shot() {
+  const preScene = flushSlide(false);
   const box = stage2.getBoundingClientRect(), k = Math.min(2, window.devicePixelRatio || 1), o = document.createElement('canvas');
   o.width = Math.max(2, Math.round(box.width * k)); o.height = Math.max(2, Math.round(box.height * k));
   const g = o.getContext('2d', { willReadFrequently: true });
   g.fillStyle = '#ffffff'; g.fillRect(0, 0, o.width, o.height);
   if (paneOn) { try { pane.draw(); } catch { /* as it stands */ } }
-  if (dirty2) { dirty2 = false; draw2(); }
+  if (dirty2 || preScene) { dirty2 = false; draw2(preScene); }
   for (const c of stage2.querySelectorAll('canvas')) {
     if (getComputedStyle(c).visibility === 'hidden' || getComputedStyle(c).display === 'none' || !c.width || !c.height) continue;
     const r = c.getBoundingClientRect();
@@ -283,8 +295,8 @@ function shot() {
 }
 function hush() { $('hint3').dataset.off = '1'; }
 /** The feature under a point of the pattern, as the engine names it (the pattern's own list numbers every feature: cone points, then the ends of handles). */
-const hitAt = (p, unit) => { const h = sc ? pick(m, $('belts').checked ? sc : { ...sc, lines: sc.lines.filter((l) => l.mirror) }, p, Math.min(1.3, Math.max(0.42, 15 * unit)), Math.max(0.1, 7 * unit)) : null; return h && h.f !== undefined ? (h.f < feats.length ? feats[h.f].end : (feats.find((x) => x.kind === 'crown' && x.corners.includes(h.f - feats.length)) || {}).end || null) : h; };
-$('c2').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch') return; const r = ev.currentTarget.getBoundingClientRect(), at = disc.toPoint(ev.clientX - r.left, ev.clientY - r.top); ev.currentTarget.style.cursor = at && hitAt(at.p, disc.unitAt(at.p)) ? 'pointer' : ''; });
+const hitAt = (p, unit) => { const h = sc ? pick(m, beltsEl.checked ? sc : { ...sc, lines: sc.lines.filter((l) => l.mirror) }, p, Math.min(1.3, Math.max(0.42, 15 * unit)), Math.max(0.1, 7 * unit)) : null; return h && h.f !== undefined ? (h.f < feats.length ? feats[h.f].end : (feats.find((x) => x.kind === 'crown' && x.corners.includes(h.f - feats.length)) || {}).end || null) : h; };
+$('c2').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch') return; const r = disc.rect(), at = disc.toPoint(ev.clientX - r.left, ev.clientY - r.top); ev.currentTarget.style.cursor = at && hitAt(at.p, disc.unitAt(at.p)) ? 'pointer' : ''; });
 
 /**
  * Move the pattern: what is at `from` comes to `to` (points of the disc, or of the plane). With an `anchor`, where
@@ -292,7 +304,7 @@ $('c2').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerTy
  * anchor (hyp.js, dragStep): then nothing is turned when the finger has come back. Without one it is the plain slide
  * along the line from the one to the other (the slide to a cut).
  */
-function movePattern(from, to, anchor = null) {
+function movePattern(from, to, anchor = null, batch = false) {
   if (m.kind === 'E') {
     // the same motion for the preview, so that it rides along
     if (pv && pv.a) { const dx = to[0] - from[0], dy = to[1] - from[1]; for (const k of ['a', 'b', 'p']) if (pv[k]) pv[k] = [pv[k][0] + dx, pv[k][1] + dy, 1]; }
@@ -307,16 +319,9 @@ function movePattern(from, to, anchor = null) {
   if (pv && pv.a) { pv.a = apply(S, pv.a); pv.b = apply(S, pv.b); if (pv.line) pv.line = apply(S, pv.line); }
   const was = { view: m.st.view.slice(), root: m.st.root };
   shift(m, S);
-  // The page must go on standing on a pair of pants near the middle. A long swipe is many small moves with no rest
-  // between them: left to the end of the gesture, the pair of pants it stood on was soon 8 away, could not be found
-  // again, the picture went blank and the view overflowed (his report, Mon 30 Nov 2026: "scrolled diagonally, a
-  // couple of swipes, and everything disappeared", v=0_0_NaN_NaN in the address). So it re-stands as it goes, and
-  // a move after which it cannot stand is not made.
-  if (!standing()) { m.st.view = was.view; m.st.root = was.root; refresh(m); refreshPreview(); }
-  // (a cusp is infinitely far: the middle of the picture goes a little way into its horoball and no farther. What
-  // the step went deeper is taken back, and the pattern slides along the cusp's horocycle instead)
+  if (!standing()) { m.st.view = was.view; m.st.root = was.root; refreshView(m); refreshPreview(); }
   else { const C = fence(m); if (C && pv && pv.a) { pv.a = apply(C, pv.a); pv.b = apply(C, pv.b); if (pv.line) pv.line = apply(C, pv.line); } }
-  panePush(true);
+  if (!batch) panePush(true);
   dirty2 = true; request();
 }
 /**
@@ -380,7 +385,7 @@ function stepGlide(t) {
   return true;
 }
 
-function draw3() {
+function draw3(now) {
   const view = viewOf(), P = pose(now3, view), selected = new Set(sel.map(keyOf));
   if (active !== null) selected.add('c' + active);
   let loop = null;
@@ -398,9 +403,10 @@ function draw3() {
       loop = { piece: p.id, a, b, n: [n[0] / nl, n[1] / nl, n[2] / nl], total: Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))), cap: cap.still ? [cap.u[0], cap.u[1], cap.u[2], cap.alpha] : null };
     }
   }
-  stage.setPose(P, { color: (f) => RGB[f], name: (f) => feats[f].name, port: (key) => { const x = featAt.get(key); return x ? { name: x.name, color: RGB[x.i % RGB.length] } : null; }, twisting, selected, loop, cutNo, cutSide: (c) => (now3.cuts[c] ? now3.cuts[c].a : -1) });
-  stage.frame(P.centre, P.radius, draw3.first);
+  stage.setPose(P, { color: (f) => RGB[f], name: (f) => feats[f].name, port: (key) => { const x = featAt.get(key); return x ? { name: x.name, color: RGB[x.i % RGB.length] } : null; }, twisting, selected, loop, cutNo, cutSide: (c) => (now3.cuts[c] ? now3.cuts[c].a : -1) }, { defer: true });
+  stage.frame(P.centre, P.radius, draw3.first, { defer: true });
   draw3.first = false;
+  stage.render(now);
 }
 const times = { collars: 0, scene: 0, paint: 0, cones: 0 };
 /**
@@ -425,14 +431,14 @@ function sceneRadius() {
   if (print.chain && collar && m.kind === 'H') for (const p of collar) if (p && p.reach > reach) reach = p.reach;
   return Math.min(7.4, disc.radius() + Math.max(0, reach - 1));
 }
-function draw2() {
+function draw2(preRaw = null) {
   const key = encode(m), t0 = performance.now();
   if (print.chain && key !== collarFor) { collar = chainOf(); collarFor = key; times.collars = performance.now() - t0; }
   if (!print.chain) times.collars = 0;
   disc.kind = m.kind;
   const t1 = performance.now();
   // (the pane's list of what to print: the copies of the cone points, and one comma a turn for every end of a handle)
-  const raw = scene(m, sceneRadius()), frames = framesOf(m, print.theta);
+  const raw = preRaw || scene(m, sceneRadius()), frames = framesOf(m, print.theta);
   // (and the corners of the crowns: each printed in its crown's colour; in the pane's list they come after the features)
   const nF = feats.length, corners = m.kind === 'H' ? m.st.corners || [] : [], crownOf = (k) => feats.find((x) => x.kind === 'crown' && x.corners.includes(k));
   // (a cusp is listed as an end of a handle is: once a turn of its horocycle, at the place of its comma there)
@@ -441,7 +447,8 @@ function draw2() {
   times.scene = performance.now() - t1; times.cones = sc.cones.length;
   if (probe) { const pr = probe; probe = null; hint(pr.id, movedInSight(pr.before, sc.cones)); }
   const t2 = performance.now();
-  $('sub2').textContent = m.kind === 'H' ? 'Poincaré disc' : 'the plane';
+  const nextSub2 = m.kind === 'H' ? 'Poincaré disc' : 'the plane';
+  if (sub2Text !== nextSub2) { sub2Text = nextSub2; sub2El.textContent = nextSub2; }
   // a chosen cut shows as the collars of the cone points it carved off
   const cones = new Set(sel.filter(isFeat).map((e) => featAt.get(keyOf(e)).i)), cuts = new Set(sel.filter((e) => !isFeat(e)).map((e) => e.c));
   for (const c of cuts) for (const f of carvedSide(c)) cones.add(f);
@@ -450,7 +457,7 @@ function draw2() {
   // (the chainmail has no commas at all: his note of Mon 30 Nov 2026, "For the chainmail, I don't need the commas")
   const polys = (print.chain ? print.polys.map(() => null) : print.polys).map((pp, i) => (feats[i].kind === 'crown' ? null : pp)).concat(print.chain ? print.corner.map(() => null) : print.corner);
   const ID = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-  disc.draw({ kind: m.kind, scene: sc, collar: print.chain ? collar : [], commas: { polys, frames: frames.concat(corners.map(() => ID)), size: print.size.concat(corners.map(() => CORNER_SIZE)) }, colors: feats.map((x) => x.color).concat(corners.map((_, k) => (crownOf(k) || { color: '#555' }).color)), sel: { cones, cuts }, mark: active !== null ? new Set(carvedSide(active)) : null, preview: sel.length === 2 ? pv : null, names: feats.map((x) => (x.kind === 'crown' ? null : x.name)).concat(corners.map(() => null)), dark: !!(mq && mq.matches), belts: $('belts').checked, over: paneOn, cutInk: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#0f766e' });
+  disc.draw({ kind: m.kind, scene: sc, collar: print.chain ? collar : [], commas: { polys, frames: frames.concat(corners.map(() => ID)), size: print.size.concat(corners.map(() => CORNER_SIZE)) }, colors: feats.map((x) => x.color).concat(corners.map((_, k) => (crownOf(k) || { color: '#555' }).color)), sel: { cones, cuts }, mark: active !== null ? new Set(carvedSide(active)) : null, preview: sel.length === 2 ? pv : null, names: feats.map((x) => (x.kind === 'crown' ? null : x.name)).concat(corners.map(() => null)), dark: !!(mq && mq.matches), belts: beltsEl.checked, over: paneOn, cutInk: cutInkCached });
   times.paint = performance.now() - t2;
 }
 /** What is printed in plain sight: the copies of the features within SIGHT of the picture's centre (a comma there is a fifth of its full size). */
@@ -476,6 +483,7 @@ function hint(id, moved) {
 }
 function tick(t) {
   raf = 0;
+  const preScene = flushSlide(true);
   if (phases.length) {
     const ph = phases[0];
     if (!phaseAt) phaseAt = t;
@@ -484,9 +492,10 @@ function tick(t) {
     if (u >= 1) { phases.shift(); phaseAt = 0; if (!phases.length) { L = retarget(ph.to, viewOf()); now3 = L; touch(); } }
     dirty3 = true;
   }
+  disc.stepDrag();
   const gliding = stepGlide(t), swiping = disc.stepWheel(t);
-  if (dirty3) { dirty3 = false; draw3(); }
-  if (dirty2) { dirty2 = false; draw2(); }
+  if (dirty3) { dirty3 = false; draw3(t); }
+  if (dirty2) { dirty2 = false; draw2(preScene); }
   if (phases.length || gliding || swiping) request();
 }
 function request() { if (!raf) raf = requestAnimationFrame(tick); }
@@ -497,6 +506,7 @@ function finishMoves() { if (phases.length) { L = retarget(phases[phases.length 
 // choosing, cutting, joining
 function refreshPreview() { pv = sel.length === 2 ? preview(m, sel[0], sel[1]) : null; }
 function choose(item) {
+  flushSlide(false);
   slid = null;
   if (!item) sel = [];
   else if (sel.some((e) => same(e, item))) sel = sel.filter((e) => !same(e, item));
@@ -507,36 +517,44 @@ function choose(item) {
   dirty2 = dirty3 = true; request();
 }
 function say(text = null, tone = '') {
-  const sub = $('sub3'), cutBtn = $('cut');
+  const sub = sub3El, cutBtn = cutBtnEl;
   // (a handle's waist is there from the start and is not counted: the cuts to make are those between the features)
   const total = Math.max(0, feats.length - 3), made = cutsOf(m).filter((c) => c.o === undefined && c.mir === undefined && c.crown === undefined).length, H = m.st.H || 0, B = m.st.B || 0;
   const ready = !!(sel.length === 2 && pv && pv.ok);
   // when a cut becomes possible the button flashes (and stays ringed while it is)
-  if (ready && cutBtn.disabled) { cutBtn.classList.remove('flash'); void cutBtn.offsetWidth; cutBtn.classList.add('flash'); } else if (!ready) cutBtn.classList.remove('flash');
-  cutBtn.disabled = !ready;
+  if (ready && cutBtn.disabled) {
+    if (!IS_IOS_WK_THIRD_PARTY) { cutBtn.classList.remove('flash'); void cutBtn.offsetWidth; cutBtn.classList.add('flash'); }
+  } else if (!ready) cutBtn.classList.remove('flash');
+  if (cutBtn.disabled !== !ready) cutBtn.disabled = !ready;
   // (the simplified page: which of its three steps is next. Two chosen that can be cut: Cut. One chosen, or no cut
   // yet: tap. Otherwise the sliders.)
-  if ($('steps')) { const next = ready ? 2 : sel.length || made === 0 ? 1 : 3; for (const li of $('steps').children) li.dataset.on = String(Number(li.dataset.step) === next); }
-  if (sel.length === 0) sub.textContent = made >= total ? (total ? 'Every piece is a pair of pants' : 'One pair of pants: nothing to cut') : 'Tap two features';
-  else if (sel.length === 1) sub.innerHTML = `<b>${label(sel[0])}</b> · ${made >= total ? 'nothing is left to cut' : 'tap another'}`;
-  else if (pv && pv.ok) sub.innerHTML = `<b>${label(sel[0])}</b> + <b>${label(sel[1])}</b> · the cut round them is ${pv.len.toFixed(2)} long`;
-  else sub.innerHTML = `<b>${label(sel[0])}</b> + <b>${label(sel[1])}</b> · ${pv ? pv.why : ''}`;
-  const st = $('status');
-  if (text !== null) { st.innerHTML = text; st.dataset.tone = tone; }
-  else if (!st.innerHTML || st.dataset.auto === '1') {
-    st.dataset.tone = '';
+  if ($('steps')) { const next = ready ? 2 : sel.length || made === 0 ? 1 : 3; for (const li of $('steps').children) { const v = String(Number(li.dataset.step) === next); if (li.dataset.on !== v) li.dataset.on = v; } }
+  let nextSub;
+  if (sel.length === 0) nextSub = made >= total ? (total ? 'Every piece is a pair of pants' : 'One pair of pants: nothing to cut') : 'Tap two features';
+  else if (sel.length === 1) nextSub = `<b>${label(sel[0])}</b> · ${made >= total ? 'nothing is left to cut' : 'tap another'}`;
+  else if (pv && pv.ok) nextSub = `<b>${label(sel[0])}</b> + <b>${label(sel[1])}</b> · the cut round them is ${pv.len.toFixed(2)} long`;
+  else nextSub = `<b>${label(sel[0])}</b> + <b>${label(sel[1])}</b> · ${pv ? pv.why : ''}`;
+  if (sub3Html !== nextSub) { sub3Html = nextSub; sub.innerHTML = nextSub; }
+  const st = statusEl;
+  if (text !== null) {
+    if (statusHtml !== text) { statusHtml = text; st.innerHTML = text; }
+    if (st.dataset.tone !== tone) st.dataset.tone = tone;
+  } else if (!statusHtml || st.dataset.auto === '1') {
+    if (st.dataset.tone !== '') st.dataset.tone = '';
     // (a cone point of order infinity is a cusp, and is called so)
     const n = m.st.orders.length, nCusp = m.st.orders.filter((p) => p === Infinity).length, nCone = n - nCusp, count = (k, one) => (k > 1 ? k + ' ' + one + 's' : k === 1 ? 'a ' + one : ''), points = [nCone > 1 ? nCone + ' cone points' : nCone ? 'a cone point' : '', count(nCusp, 'cusp')].filter(Boolean).join(' and ');
     const list = [H ? (H > 1 ? H + ' handles' : 'a handle') : '', points, B ? (B > 1 ? B + ' mirrors' : 'a mirror') : ''].filter(Boolean).join(', ');
     const what = H || B ? `${list[0].toUpperCase() + list.slice(1)}: ${feats.length} features${H ? ', each handle open at its waist' : ''}` : `A sphere with ${points}`;
     const slidName = slid !== null ? cutName(slid) : '';
-    st.innerHTML = slid !== null ? `<b>${slidName[0].toUpperCase() + slidName.slice(1)}</b> was at the rim of the pattern, where its sliders showed nothing: the picture has slid to it.`
+    const nextStatus = slid !== null ? `<b>${slidName[0].toUpperCase() + slidName.slice(1)}</b> was at the rim of the pattern, where its sliders showed nothing: the picture has slid to it.`
       : total === 0 ? (H || B ? 'Three features make a single pair of pants: there is nothing to cut. The numbers below belong to the features themselves.' : nCusp ? `A sphere with ${points}: three features make a single pair of pants. It is rigid, and there is nothing to cut.` : 'Three cone points make a single pair of pants: it is rigid, and there is nothing to cut.')
       : made === 0 ? `${what}. It takes <b>${total}</b> cut${total > 1 ? 's' : ''}.`
         : made < total ? `<b>${made}</b> of ${total} cuts made.`
           : `Cut into pairs of pants: the ${cutsOf(m).length > 1 ? cutsOf(m).length + ' lengths and twists' : 'length and twist'} below are its Fenchel–Nielsen coordinates.`;
+    if (statusHtml !== nextStatus) { statusHtml = nextStatus; st.innerHTML = nextStatus; }
   }
-  st.dataset.auto = text === null ? '1' : '0';
+  const nextAuto = text === null ? '1' : '0';
+  if (st.dataset.auto !== nextAuto) st.dataset.auto = nextAuto;
 }
 function partsHtml(c) {
   const side = (ks) => ks.map((k) => { const x = featAt.get(k); return `<span data-f="${x.i}" style="color:${x.color}">${x.name}</span>`; }).join('');
@@ -553,19 +571,20 @@ const fmtTw = (v) => { const s = (Math.abs(v) < 5e-4 ? 0 : v).toFixed(3); return
  */
 function wheelTwist(tw) {
   const row = tw.closest('.row') || tw;
-  let lock = '', sx = 0, sy = 0, value = null, rest = 0;
+  let lock = '', sx = 0, sy = 0, value = null, rest = 0, cachedW = 0;
   row.addEventListener('wheel', (ev) => {
     if (ev.ctrlKey || tw.disabled) return;                                  // (a pinch is no drag)
     const unit = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 120 : 1, dx = ev.deltaX * unit, dy = ev.deltaY * unit;
     clearTimeout(rest);
-    rest = setTimeout(() => { const moved = value !== null; lock = ''; sx = sy = 0; value = null; if (moved) tw.dispatchEvent(new Event('change', { bubbles: true })); }, 180);
+    rest = setTimeout(() => { const moved = value !== null; lock = ''; sx = sy = 0; value = null; cachedW = 0; if (moved) tw.dispatchEvent(new Event('change', { bubbles: true })); }, 180);
     if (!lock) { sx += dx; sy += dy; if (Math.abs(sx) + Math.abs(sy) >= 3) lock = Math.abs(sx) > Math.abs(sy) ? 'x' : 'y'; }
     if (lock === 'y' || (!lock && Math.abs(dx) <= Math.abs(dy))) return;     // (the page scrolls)
     ev.preventDefault();
     if (!dx) return;
     // (the knob follows the fingers: with macOS's natural scrolling they give a negative deltaX going right; WebKit says when it is the other way)
-    const dir = ev.webkitDirectionInvertedFromDevice === false ? 1 : -1, w = tw.getBoundingClientRect().width || 200, lo = Number(tw.min), hi = Number(tw.max);
-    if (value === null) value = Number(tw.value);
+    const dir = ev.webkitDirectionInvertedFromDevice === false ? 1 : -1, lo = Number(tw.min), hi = Number(tw.max);
+    if (value === null) { value = Number(tw.value); cachedW = tw.getBoundingClientRect().width || 200; }
+    const w = cachedW || 200;
     value = Math.max(lo, Math.min(hi, value + (dir * dx * (hi - lo)) / w));
     const before = tw.value;
     tw.value = String(value);
@@ -595,11 +614,11 @@ function buildCards() {
 <div class="row"><label for="tw${c.id}">Twist</label><input id="tw${c.id}" type="range" min="-0.5" max="0.5" step="0.001" value="${c.tw}"><output>${fmtTw(c.tw)}</output></div>`);
     const [len, tw] = card.querySelectorAll('input'), [lenOut, twOut] = card.querySelectorAll('output');
     // (the number shown is the length the surface has: where the engine holds a length back, the knob stops with it)
-    len.addEventListener('input', () => { slide(() => setLen(m, c.id, Number(len.value)), c.id); const now = (cutsOf(m).find((q) => q.id === c.id) || c).len; if (Math.abs(now - Number(len.value)) > 0.006) len.value = String(now); lenOut.textContent = now.toFixed(2); });
-    if (tw) tw.addEventListener('input', () => { clearTimeout(twistOff); twisting = c.id; slide(() => setTw(m, c.id, Number(tw.value)), c.id); twOut.textContent = fmtTw(Number(tw.value)); });
+    len.addEventListener('input', () => { slide(() => setLen(m, c.id, Number(len.value), true), c.id); const now = (cutsOf(m).find((q) => q.id === c.id) || c).len; if (Math.abs(now - Number(len.value)) > 0.006) len.value = String(now); lenOut.textContent = now.toFixed(2); });
+    if (tw) tw.addEventListener('input', () => { clearTimeout(twistOff); twisting = c.id; slide(() => setTw(m, c.id, Number(tw.value), true), c.id); twOut.textContent = fmtTw(Number(tw.value)); });
     // (let go: the line stays a moment, then goes)
     if (tw) tw.addEventListener('change', () => { clearTimeout(twistOff); twistOff = setTimeout(() => { twisting = null; dirty3 = true; request(); }, 900); });
-    for (const el of [len, tw]) if (el) el.addEventListener('change', () => { settleAll(); paneBuild(false); address(); });
+    for (const el of [len, tw]) if (el) el.addEventListener('change', () => { flushSlide(false); settleAll(); const preScene = paneBuild(false); if (preScene) { dirty2 = false; draw2(preScene); } address(); });
     if (tw) wheelTwist(tw);
     card.querySelector('.card-pick').addEventListener('click', () => { if (waist) { choose(null); choose(promote({ c: c.id, s: 0 })); choose(promote({ c: c.id, s: 1 })); } else choose(promote({ c: c.id })); });
     const point = (on) => { const next = on ? c.id : (active === c.id ? null : active); if (next !== active) { active = next; dirty2 = dirty3 = true; request(); } };
@@ -647,18 +666,28 @@ function slide(change, id = null) {
   finishMoves();
   if (glide && !(glide.auto && glide.id === id)) glide = null;              // (the slide to this very cut goes on while its slider moves)
   if (slid !== null && slid !== id) slid = null;
-  const was = id !== null && m.kind === 'H' ? encode(m) : '';
+  const had = pendingSlide;
+  const was = had ? had.was : (id !== null && m.kind === 'H' ? encode(m) : '');
+  const before = had ? had.before : (was && sc ? inSight(sc.cones) : null);
   change();
-  // (does anything in plain sight move with it? looked at when the pattern is next drawn)
-  if (was && sc && encode(m) !== was) probe = { id, before: inSight(sc.cones) };
-  L = retarget(L, viewOf()); now3 = L;
-  if (sel.length === 2) refreshPreview();
-  say();
-  paneBuild(true);
+  pendingSlide = { id, was, before };
   touch();
   dirty2 = dirty3 = true; request();
 }
+function flushSlide(moving = true) {
+  if (!pendingSlide) return null;
+  const ps = pendingSlide;
+  pendingSlide = null;
+  refresh(m);
+  if (ps.was && ps.before && encode(m) !== ps.was) probe = { id: ps.id, before: ps.before };
+  L = retarget(L, viewOf()); now3 = L;
+  if (sel.length === 2) refreshPreview();
+  say();
+  dirty2 = dirty3 = true;
+  return moving ? paneBuild(true) : null;
+}
 function cutNow() {
+  flushSlide(false);
   if (sel.length !== 2) return;
   finishMoves(); slid = null;
   const [x, y] = sel, before = { kind: m.kind, st: m.st, geo: m.geo };
@@ -677,6 +706,7 @@ function cutNow() {
   dirty2 = dirty3 = true; request();
 }
 function joinNow(id) {
+  flushSlide(false);
   finishMoves(); slid = null;
   doJoin(m, id);
   const view = viewOf();
@@ -763,8 +793,10 @@ function lookOf(hash, model) {
   };
 }
 function load(model, { keepField = false, look = null } = {}) {
+  pendingSlide = null;
   m = model;
   sel = []; pv = null; phases = []; phaseAt = 0; collarFor = ''; collar = null; active = null; glide = null; probe = null; slid = null;
+  sub3Html = ''; statusHtml = '';
   feats = featuresOf(m); featAt = new Map(feats.map((x) => [x.key, x])); print.corner = [];
   // the commas: as large as the cone points of the surface's default shape leave room for, and then never resized
   const n = feats.length;
@@ -835,17 +867,32 @@ window.addEventListener('hashchange', () => {
   if (d) load(d, { look: lookOf(location.hash, d) });
 });
 window.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') choose(null); else if ((ev.key === 'c' || ev.key === 'C') && !ev.metaKey && !ev.ctrlKey && document.activeElement !== $('custom-in')) { if (!$('cut').disabled) cutNow(); } });
-if (typeof ResizeObserver === 'function') new ResizeObserver(() => { dirty2 = true; request(); }).observe($('c2'));
+if (typeof ResizeObserver === 'function') new ResizeObserver(() => { disc.invalidateSize(); dirty2 = true; request(); }).observe($('c2'));
 function theme() {
   const dark = !!(mq && mq.matches);
+  try { cutInkCached = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || (dark ? '#3cb8ab' : '#0f766e'); } catch { cutInkCached = dark ? '#3cb8ab' : '#0f766e'; }
   // (cut: the colour of the Cut button, for the loop it will pinch)
   stage.setTheme(dark ? { front: [0.42, 0.74, 0.7], back: [0.88, 0.78, 0.52], ink: [0.93, 0.93, 0.95], hi: [1.0, 0.84, 0.25], cut: [0.235, 0.722, 0.671] } : { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16], hi: [1.0, 0.77, 0.0], cut: [0.03, 0.36, 0.33] });
   dirty2 = dirty3 = true; request();
 }
 if (mq) { if (mq.addEventListener) mq.addEventListener('change', theme); else if (mq.addListener) mq.addListener(theme); }
 
+const coiTag = SIMPLE ? 'fn_simple' : 'fn_cut';
+const coiCtrl = createIos120HzController({
+  inCrossOriginFrame: framed,
+  swUrl: './fenchel-nielsen-coi-sw.js',
+  restoreKey: `${coiTag}_coi_restore_v1`,
+  metaKey: `${coiTag}_coi_meta_v1`,
+  autoRelockKey: 'fn_ios_auto_relock_v1',
+  scopeHint: SIMPLE ? 'fenchel-nielsen-simple' : 'fenchel-nielsen-cut',
+  beforeNavigate: () => { flushSlide(false); address(); },
+  canAutoRelockNow: () => ({ tab: 'play', editingCustomInput: document.activeElement === $('custom-in') }),
+});
+document.addEventListener('visibilitychange', () => { coiCtrl.onVisibilityChange(document.hidden); });
+
 { const d = decode(location.hash); if (d) load(d, { look: lookOf(location.hash, d) }); else load(makeModel([3, 3, 3, 3])); }
 theme();
+coiCtrl.init();
 if (!stage.ok) $('hint3').textContent = 'This browser has no WebGL2: the surface cannot be drawn here.';
 // for the checks (tools/check.mjs): the page's state in plain words
-window.fn = { state: () => ({ sig: sigText(m), kind: m.kind, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, print: print.chain ? 'chain' : 'commas', theta: print.theta.slice(), canCut: !$('cut').disabled }), choose: (k) => choose(k), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, times };
+window.fn = { state: () => ({ sig: sigText(m), kind: m.kind, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.wheeling() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, print: print.chain ? 'chain' : 'commas', theta: print.theta.slice(), canCut: !$('cut').disabled }), choose: (k) => choose(k), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, times, coi: () => coiCtrl.getState() };

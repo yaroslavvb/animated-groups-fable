@@ -168,24 +168,24 @@ function makeNonce(now = Date.now()) {
   return `${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
-export function saveFlipState(storage, payload, now = Date.now()) {
-  return safeWriteJson(storage, RESTORE_KEY, { ts: now, ...payload });
+export function saveFlipState(storage, payload, now = Date.now(), restoreKey = RESTORE_KEY) {
+  return safeWriteJson(storage, restoreKey, { ts: now, ...payload });
 }
 
-export function consumeFlipState(storage, now = Date.now(), urlNonce = null) {
+export function consumeFlipState(storage, now = Date.now(), urlNonce = null, restoreKey = RESTORE_KEY) {
   if (!storage) return null;
-  const data = safeReadJson(storage, RESTORE_KEY);
+  const data = safeReadJson(storage, restoreKey);
   if (!data || typeof data !== 'object') {
-    try { storage.removeItem(RESTORE_KEY); } catch {}
+    try { storage.removeItem(restoreKey); } catch {}
     return null;
   }
   if (!Number.isFinite(data.ts) || now - data.ts > RESTORE_TTL_MS || now < data.ts - 5000) {
-    try { storage.removeItem(RESTORE_KEY); } catch {}
+    try { storage.removeItem(restoreKey); } catch {}
     return null;
   }
   // If another tab saved a flip snapshot with a different nonce, leave it untouched.
   if (data.nonce && urlNonce !== data.nonce) return null;
-  try { storage.removeItem(RESTORE_KEY); } catch {}
+  try { storage.removeItem(restoreKey); } catch {}
   return data;
 }
 
@@ -214,6 +214,11 @@ async function waitForActiveWorker(reg, timeoutMs = 3000) {
 
 export function createIos120HzController({
   inCrossOriginFrame = false,
+  swUrl = COI_SW_URL,
+  restoreKey = RESTORE_KEY,
+  metaKey = META_KEY,
+  autoRelockKey = AUTO_RELOCK_KEY,
+  scopeHint = 'two-features-two-handles',
   getSnapshot = () => null,
   beforeNavigate = () => {},
   canAutoRelockNow = () => true,
@@ -229,11 +234,11 @@ export function createIos120HzController({
   const store = local || sess;
 
   const urlNonce = typeof window !== 'undefined' ? readTransientNonce(window.location.href) : null;
-  const rawMeta = safeReadJson(store, META_KEY);
+  const rawMeta = safeReadJson(store, metaKey);
   const { meta } = verifyLandingMeta(rawMeta, actualCoi, Date.now(), urlNonce);
-  if (urlNonce || rawMeta) safeWriteJson(store, META_KEY, meta);
+  if (urlNonce || rawMeta) safeWriteJson(store, metaKey, meta);
 
-  const pendingRestore = consumeFlipState(store, Date.now(), urlNonce);
+  const pendingRestore = consumeFlipState(store, Date.now(), urlNonce, restoreKey);
 
   let swSupported = false;
   let tabPoisoned = false;
@@ -246,7 +251,7 @@ export function createIos120HzController({
   let autoRelock = true;
   if (local) {
     try {
-      const saved = local.getItem(AUTO_RELOCK_KEY);
+      const saved = local.getItem(autoRelockKey);
       if (saved === '0') autoRelock = false;
       else if (saved === '1') autoRelock = true;
     } catch {}
@@ -283,10 +288,10 @@ export function createIos120HzController({
     autoRelock = !!on;
     if (autoRelock && meta.autoDisabled) {
       meta.autoDisabled = false;
-      safeWriteJson(store, META_KEY, meta);
+      safeWriteJson(store, metaKey, meta);
     }
     if (local) {
-      try { local.setItem(AUTO_RELOCK_KEY, autoRelock ? '1' : '0'); } catch {}
+      try { local.setItem(autoRelockKey, autoRelock ? '1' : '0'); } catch {}
     }
     notify();
   }
@@ -315,12 +320,12 @@ export function createIos120HzController({
         nonce,
         autoDisabled: reason === 'manual' ? false : meta.autoDisabled,
       };
-      safeWriteJson(store, META_KEY, nextMeta);
-      saveFlipState(store, { nonce, fromCoi: actualCoi, targetCoi, reason, state: getSnapshot() }, now);
+      safeWriteJson(store, metaKey, nextMeta);
+      saveFlipState(store, { nonce, fromCoi: actualCoi, targetCoi, reason, state: getSnapshot() }, now, restoreKey);
 
       const scopePath = window.location.pathname;
       if (targetCoi) {
-        const reg = await navigator.serviceWorker.register(COI_SW_URL, { scope: scopePath });
+        const reg = await navigator.serviceWorker.register(swUrl, { scope: scopePath });
         await waitForActiveWorker(reg, 3000);
         await navigator.serviceWorker.ready;
       } else {
@@ -329,7 +334,7 @@ export function createIos120HzController({
           for (const r of regs) {
             let p = '';
             try { p = new URL(r.scope).pathname; } catch {}
-            if (p === scopePath || p.includes('two-features-two-handles')) {
+            if (p === scopePath || (scopeHint && p.includes(scopeHint))) {
               await r.unregister();
             }
           }
@@ -342,7 +347,7 @@ export function createIos120HzController({
     } catch {
       flipping = false;
       meta.autoDisabled = true;
-      safeWriteJson(store, META_KEY, meta);
+      safeWriteJson(store, metaKey, meta);
       notify();
       return false;
     }
@@ -396,7 +401,7 @@ export function createIos120HzController({
       return getState();
     }
     try {
-      const res = await fetch(COI_SW_URL, { method: 'HEAD', cache: 'no-cache' });
+      const res = await fetch(swUrl, { method: 'HEAD', cache: 'no-cache' });
       swSupported = !!res.ok;
     } catch {
       swSupported = false;

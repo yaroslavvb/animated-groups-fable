@@ -289,6 +289,31 @@ export function geometry(st) {
 }
 
 /**
+ * Recompute only geo.M after st.view or st.root changed without changing any cut length, twist, or topology.
+ * Bit-for-bit identical to geometry(st) while reusing hex, nb, glueOf, C, Ci, and hc.
+ */
+export function reposition(geo, st) {
+  if (!geo || geo.st !== st || !geo.M || geo.M.length !== st.pants.length) return geometry(st);
+  const { sides, glueOf } = geo;
+  const M = new Array(st.pants.length).fill(null);
+  M[st.root] = st.view.slice();
+  const todo = [st.root];
+  while (todo.length) {
+    const y = todo.shift();
+    for (let i = 0; i < 3; i++) {
+      const e = st.pants[y][i];
+      if (e.c === undefined || e.twin || st.cuts[e.c].mir !== undefined) continue;
+      const o = sides[e.c][0].y === y && sides[e.c][0].i === i ? sides[e.c][1] : sides[e.c][0];
+      if (M[o.y]) continue;
+      M[o.y] = mul(M[y], glueOf[y + ':' + i]);
+      todo.push(o.y);
+    }
+  }
+  geo.M = M;
+  return geo;
+}
+
+/**
  * The cone point f where the standing pants put it (one of its copies). A cusp is no point of the plane: what stands
  * for it here is the middle of the arc of its horocycle of length 1 that its hexagon holds.
  */

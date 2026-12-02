@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "build": "cd ../classification-of-surfaces && node build.mjs --template ../fenchel-nielsen/src/page.template.html --entry ../fenchel-nielsen/src/page.js --css ../fenchel-nielsen/src/page.css --out ../fenchel-nielsen/site/index.html && cp ../fenchel-nielsen/site/index.html ../../docs/fenchel-nielsen-cut.html && node build.mjs --template ../fenchel-nielsen/src/simple.template.html --entry ../fenchel-nielsen/src/page.js --css ../fenchel-nielsen/src/page.css,../fenchel-nielsen/src/simple.css --out ../fenchel-nielsen/site/simple.html && cp ../fenchel-nielsen/site/simple.html ../../docs/fenchel-nielsen-simple.html"
+    "test:120hz": "node tools/jitter-120hz-check.mjs",
+    "build": "cd ../classification-of-surfaces && node build.mjs --template ../fenchel-nielsen/src/page.template.html --entry ../fenchel-nielsen/src/page.js --css ../fenchel-nielsen/src/page.css --out ../fenchel-nielsen/site/index.html && cp ../fenchel-nielsen/site/index.html ../../docs/fenchel-nielsen-cut.html && node build.mjs --template ../fenchel-nielsen/src/simple.template.html --entry ../fenchel-nielsen/src/page.js --css ../fenchel-nielsen/src/page.css,../fenchel-nielsen/src/simple.css --out ../fenchel-nielsen/site/simple.html && cp ../fenchel-nielsen/site/simple.html ../../docs/fenchel-nielsen-simple.html && cp ../fenchel-nielsen/src/fenchel-nielsen-coi-sw.js ../fenchel-nielsen/site/fenchel-nielsen-coi-sw.js && cp ../fenchel-nielsen/src/fenchel-nielsen-coi-sw.js ../../docs/fenchel-nielsen-coi-sw.js"
   }
 }

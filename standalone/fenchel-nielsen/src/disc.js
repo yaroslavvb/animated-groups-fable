@@ -19,19 +19,40 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   const ctx = canvas.getContext('2d');
   const D = { canvas, kind: 'H', scaleE: 1 };
   let W = 2, H = 2, dpr = 1, cx = 1, cy = 1, Rpx = 1;
-  function resize() {
+  let rectLeft = 0, rectTop = 0, sizeDirty = true, rectDirty = true;
+  function syncRect() {
     const r = canvas.getBoundingClientRect();
-    dpr = Math.min(2, window.devicePixelRatio || 1);
-    const w = Math.max(2, Math.round(r.width * dpr)), h = Math.max(2, Math.round(r.height * dpr));
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-    // (the disc is as large as on the pane of Two features, two handles, which lies under this canvas: 0.94 of the half)
-    W = r.width; H = r.height; cx = W / 2; cy = H / 2; Rpx = Math.max(10, 0.94 * Math.min(W, H) / 2);
-    D.scaleE = Rpx / 2.35;
+    rectLeft = r.left; rectTop = r.top;
+    rectDirty = false;
+    if (sizeDirty || Math.abs(r.width - W) > 0.25 || Math.abs(r.height - H) > 0.25) {
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      const w = Math.max(2, Math.round(r.width * dpr)), h = Math.max(2, Math.round(r.height * dpr));
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      // (the disc is as large as on the pane of Two features, two handles, which lies under this canvas: 0.94 of the half)
+      W = r.width; H = r.height; cx = W / 2; cy = H / 2; Rpx = Math.max(10, 0.94 * Math.min(W, H) / 2);
+      D.scaleE = Rpx / 2.35;
+      sizeDirty = false;
+    }
   }
-  D.resize = resize;
+  function ensureSize() {
+    if (sizeDirty || W <= 2 || H <= 2) syncRect();
+  }
+  function getRect() {
+    if (rectDirty || sizeDirty || W <= 2 || H <= 2) syncRect();
+    return { left: rectLeft, top: rectTop, width: W, height: H };
+  }
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => { sizeDirty = true; rectDirty = true; }).observe(canvas);
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', () => { sizeDirty = true; rectDirty = true; }, { passive: true });
+    window.addEventListener('scroll', () => { rectDirty = true; }, { passive: true });
+  }
+  D.resize = () => { sizeDirty = true; rectDirty = true; syncRect(); };
+  D.invalidateSize = () => { sizeDirty = true; rectDirty = true; };
+  D.rect = getRect;
   /** How far out a scene is needed: to where a collar is about a pixel and a half across (the disc), or to the canvas's corners (the plane). */
-  D.radius = () => { resize(); return D.kind === 'H' ? Math.min(6.6, 2 * Math.atanh(Math.max(0.5, 1 - 3.2 / Rpx))) : Math.hypot(W, H) / (2 * D.scaleE) + 0.5; };
+  D.radius = () => { ensureSize(); return D.kind === 'H' ? Math.min(6.6, 2 * Math.atanh(Math.max(0.5, 1 - 3.2 / Rpx))) : Math.hypot(W, H) / (2 * D.scaleE) + 0.5; };
   D.toPoint = (x, y) => {
+    ensureSize();
     const u = (x - cx) / (D.kind === 'H' ? Rpx : D.scaleE), v = -(y - cy) / (D.kind === 'H' ? Rpx : D.scaleE);
     if (D.kind === 'H') { if (u * u + v * v >= 0.9985) return null; return { z: [u, v], p: fromDisc(u, v) }; }
     return { z: [u, v], p: [u, v, 1] };
@@ -41,10 +62,11 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   D.unitAt = (p) => 1 / scaleAt(p);
   const X = (p) => (D.kind === 'H' ? cx + (Rpx * p[0]) / (1 + p[2]) : cx + D.scaleE * p[0]);
   const Y = (p) => (D.kind === 'H' ? cy - (Rpx * p[1]) / (1 + p[2]) : cy - D.scaleE * p[1]);
+  let X2Buf = new Float64Array(128), Y2Buf = new Float64Array(128), K2Buf = new Float64Array(128);
 
   D.draw = (o) => {
     D.kind = o.kind;
-    resize();
+    ensureSize();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     const dark = !!o.dark, ground = dark ? '#172220' : '#f3faf8', ink = o.ink || (dark ? '#e8e8ee' : '#22222a'), edge = dark ? '#0c1211' : '#1d1d24';
@@ -85,44 +107,68 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     }
     // ---- collars, tier by tier; within a tier by width (a few buckets), so that a tier is a handful of strokes
     const RIB = o.ribbon || 0.075;
+    const INV_LN2_6 = 6 / Math.LN2;
     for (let f = n - 1; f >= 0; f--) {
       const poly = o.collar ? o.collar[f] : null;
       if (!poly || poly.length < 3) continue;
       // (a mirror's or a neck's rim is laid along its line turn by turn: where, the scene says in `rims`)
       const buckets = new Map(), m = poly.length, open = !!poly.open, at = sc.rims && sc.rims.length ? byF[f].concat(sc.rims.filter((c) => c.f === f)) : byF[f];
-      const into = (w) => { const b = Math.round(Math.log2(w) * 10); let path = buckets.get(b); if (!path) { path = { w: Math.pow(2, b / 10), d: new Path2D() }; buckets.set(b, path); } return path.d; };
-      const X2 = new Float64Array(m), Y2 = new Float64Array(m), K2 = new Float64Array(m);
+      if (!at.length) continue;
+      if (m > X2Buf.length) { X2Buf = new Float64Array(m); Y2Buf = new Float64Array(m); K2Buf = new Float64Array(m); }
+      const X2 = X2Buf, Y2 = Y2Buf, K2 = K2Buf;
+      const bucketOf = (w) => {
+        const b = Math.round(Math.log(w) * INV_LN2_6);
+        let entry = buckets.get(b);
+        if (!entry) { entry = { b, w: Math.pow(2, b / 6), d: new Path2D() }; buckets.set(b, entry); }
+        return entry;
+      };
       for (const c of at) {
         const T = c.T;
         if (o.kind !== 'H') {
           // the plane: one scale everywhere, one width
-          const d = into(Math.max(0.5, Math.min(11, RIB * 2 * D.scaleE)));
+          const d = bucketOf(Math.max(0.5, Math.min(11, RIB * 2 * D.scaleE))).d;
           for (let j = 0; j < m; j++) { const q = poly[j], px = cx + D.scaleE * (T[0] * q[0] + T[1] * q[1] + T[2] * q[2]), py = cy - D.scaleE * (T[3] * q[0] + T[4] * q[1] + T[5] * q[2]); if (j === 0) d.moveTo(px, py); else d.lineTo(px, py); }
           if (!open) d.closePath();
           continue;
         }
         // The disc: a ribbon as wide everywhere on the surface is not as wide everywhere in the picture. Its width
         // follows the disc's scale from point to point: every stretch between two of its points is stroked at the
-        // width the scale there gives. (One width for a whole copy, taken at the copy's own point, made a rim that
-        // runs a long way beside a line switch from thick to thin where one turn of it meets the next: his note of
-        // Mon 30 Nov 2026, "Chainmail widths are non-uniform. It switches between tube and thin line".)
+        // width the scale there gives. Contiguous stretches in the same width bucket share one polyline subpath so
+        // Skia/CoreGraphics strokes connected ribbons instead of disconnected round-capped segments.
         let kmax = 0;
-        for (let j = 0; j < m; j++) { const q = poly[j], x = T[0] * q[0] + T[1] * q[1] + T[2] * q[2], y = T[3] * q[0] + T[4] * q[1] + T[5] * q[2], z = T[6] * q[0] + T[7] * q[1] + T[8] * q[2], k = Rpx / (1 + z); X2[j] = cx + k * x; Y2[j] = cy - k * y; K2[j] = k; if (k > kmax) kmax = k; }
+        const T0 = T[0], T1 = T[1], T2 = T[2], T3 = T[3], T4 = T[4], T5 = T[5], T6 = T[6], T7 = T[7], T8 = T[8];
+        for (let j = 0; j < m; j++) {
+          const q = poly[j], q0 = q[0], q1 = q[1], q2 = q[2];
+          const x = T0 * q0 + T1 * q1 + T2 * q2, y = T3 * q0 + T4 * q1 + T5 * q2, z = T6 * q0 + T7 * q1 + T8 * q2;
+          const k = Rpx / (1 + z);
+          X2[j] = cx + k * x; Y2[j] = cy - k * y; K2[j] = k;
+          if (k > kmax) kmax = k;
+        }
         if (kmax * 0.9 < 1.1) continue;                                     // too small to see
         // (drawn small, a rim is drawn with fewer of its points: stretches of two pixels or so)
         const step = poly.h ? Math.max(1, Math.min(12, Math.floor(2.4 / (kmax * poly.h)))) : kmax < 7 ? 4 : kmax < 18 ? 2 : 1, last = open ? m - 1 : m;
-        // (a rim that runs beside a line or round a cusp is laid a turn at a time, and where its turns begin changes
-        // with a Cut. Drawn small, such a rim skips points by the scale AT each point, in powers of two, and stops at
-        // the points whose number in the rim's own count is a multiple of the skip: the same points, and so the same
-        // pixels, wherever the turns begin. Until Tue 1 Dec 2026 a turn skipped evenly from its own first point, and a
-        // Cut on ∞∞∞∞ changed 2.5 % of the pane's pixels, all of them in small copies near the rim.)
         const counted = open && poly.h && poly.i0 !== undefined;
+        let prevEntry = null, prevEnd = -1;
         for (let j = 0; j < last;) {
           let j2 = j + step;
           if (counted) { const want = 2.4 / (K2[j] * poly.h), s = want >= 8 ? 8 : want >= 4 ? 4 : want >= 2 ? 2 : 1; j2 = j + s - ((((poly.i0 + j) % s) + s) % s); }
           j2 = Math.min(j2, last);
-          const a = j, b2 = j2 % m, kk = (K2[a] + K2[b2]) / 2;
-          if (kk * 0.9 >= 1.1) { const d = into(Math.max(0.5, Math.min(11, RIB * 2 * kk))); d.moveTo(X2[a], Y2[a]); d.lineTo(X2[b2], Y2[b2]); }
+          const a = j, b2 = j2 % m, kk = (K2[a] + K2[b2]) * 0.5;
+          if (kk * 0.9 >= 1.1) {
+            const w = Math.max(0.5, Math.min(11, RIB * 2 * kk));
+            const entry = bucketOf(w);
+            if (entry === prevEntry && prevEnd === a) {
+              entry.d.lineTo(X2[b2], Y2[b2]);
+            } else {
+              entry.d.moveTo(X2[a], Y2[a]);
+              entry.d.lineTo(X2[b2], Y2[b2]);
+            }
+            prevEntry = entry;
+            prevEnd = b2;
+          } else {
+            prevEntry = null;
+            prevEnd = -1;
+          }
           j = j2;
         }
       }
@@ -287,58 +333,85 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   // get rotated?"). A very long stroke starts afresh where it is (2.6 from its anchor), as on the pane of Two
   // features, two handles: far from the anchor the picture would have to turn a good deal to stay one slide.
   const pts = new Map();
-  let moved = 0, last = null, anchor = null;
+  let moved = 0, last = null, anchor = null, pendingDrag = null;
   const apart = (z, w) => { const nx = z[0] - w[0], ny = z[1] - w[1], dx = 1 - (z[0] * w[0] + z[1] * w[1]), dy = z[0] * w[1] - z[1] * w[0]; return 2 * Math.atanh(Math.min(1 - 1e-12, Math.hypot(nx, ny) / Math.hypot(dx, dy))); };
-  canvas.addEventListener('pointerdown', (ev) => { canvas.setPointerCapture(ev.pointerId); pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY }); if (pts.size === 1) { moved = 0; const r = canvas.getBoundingClientRect(); last = D.toPoint(ev.clientX - r.left, ev.clientY - r.top); anchor = last ? last.z : null; } });
+  function flushDrag() {
+    if (!pendingDrag) return false;
+    const { x, y } = pendingDrag;
+    pendingDrag = null;
+    const now = D.toPoint(x - rectLeft, y - rectTop);
+    if (last && now) {
+      onPan(last.z, now.z, D.kind === 'H' ? anchor : null);
+      if (D.kind === 'H' && anchor && apart(anchor, now.z) > 2.6) anchor = now.z;
+    } else if (now) anchor = now.z;                                        // (back inside the disc: the drag starts again there)
+    last = now;
+    return true;
+  }
+  D.stepDrag = flushDrag;
+  canvas.addEventListener('pointerdown', (ev) => {
+    canvas.setPointerCapture(ev.pointerId);
+    pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (pts.size === 1) {
+      moved = 0; pendingDrag = null;
+      const r = getRect();
+      last = D.toPoint(ev.clientX - r.left, ev.clientY - r.top);
+      anchor = last ? last.z : null;
+    }
+  });
   canvas.addEventListener('pointermove', (ev) => {
     const p = pts.get(ev.pointerId);
     if (!p) return;
     moved += Math.abs(ev.clientX - p.x) + Math.abs(ev.clientY - p.y);
     p.x = ev.clientX; p.y = ev.clientY;
     if (moved <= 5 || pts.size !== 1) return;
-    const r = canvas.getBoundingClientRect(), now = D.toPoint(ev.clientX - r.left, ev.clientY - r.top);
-    if (last && now) { onPan(last.z, now.z, D.kind === 'H' ? anchor : null); if (D.kind === 'H' && anchor && apart(anchor, now.z) > 2.6) anchor = now.z; }
-    else if (now) anchor = now.z;                                          // (back inside the disc: the drag starts again there)
-    last = now;
+    pendingDrag = { x: ev.clientX, y: ev.clientY };
+    onWheel();
   });
   const up = (ev) => {
     const had = pts.has(ev.pointerId);
     pts.delete(ev.pointerId);
     if (!had || pts.size) return;
-    if (moved <= 5 && ev.type === 'pointerup') { const r = canvas.getBoundingClientRect(), at = D.toPoint(ev.clientX - r.left, ev.clientY - r.top); if (at) onTap(at.p, 1 / scaleAt(at.p)); }
-    else onPanEnd();
+    if (moved <= 5 && ev.type === 'pointerup') {
+      pendingDrag = null;
+      const r = getRect(), at = D.toPoint(ev.clientX - r.left, ev.clientY - r.top);
+      if (at) onTap(at.p, 1 / scaleAt(at.p));
+    } else {
+      flushDrag();
+      onPanEnd();
+    }
   };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
   // Two fingers on a trackpad (a wheel): one swipe is one drag too, of a finger that went down on the middle of the
   // disc. Where that finger is, is kept as the swipe's whole way so far (acc, a vector of lengths: the finger stands
   // that far from the middle in that direction), so that fingers that come back to where they set out bring the
   // picture back as it was, unturned. A swipe that has gone 2.6 from where it began starts afresh from the middle,
-  // as a long stroke of a drag does (a round of the fingers on a trackpad takes the pattern 1 to 2.5 across: held to
-  // 1.2, such a round was cut in two on the way and left the picture turned after all).
-  // Where one swipe ends and the next begins is told by the events' own times (a quarter of a second with none, and
-  // nothing left to play out), not by a timer of the page: a frame that takes long must not cut a swipe in two.
+  // as a long stroke of a drag does.
   //
-  // The swipe is played out frame by frame as on the pane of Two features, two handles (repo AGENTS.md, "120 Hz
-  // smoothness"): the pattern goes with the fingers, a length of 2 delta / R for a scroll of delta pixels; what the
-  // events bring is eased twice (30 ms each) before it moves anything, so that the motion is even whatever the rate
-  // the events come at; the first frame of a swipe counts as long as frames have lately been.
+  // Played out frame by frame at full 120 Hz across BOTH hyperbolic (H) and Euclidean (E, 2222) geometries via the
+  // 2-stage exponential tangent-space filter (30 ms per stage), seeding frame-1 dt from prior rAF intervals.
   const WHEEL_TAU = 30, WHEEL_EPS = 4e-5;
-  let wheelEnd = 0, acc = [0, 0], lastWheel = -1e9, rem = [0, 0], lead = [0, 0], wPrev = 0, frameMs = 10, frameN = 0, wheeling = false;
+  let acc = [0, 0], lastWheel = -1e9, rem = [0, 0], lead = [0, 0], wPrev = 0, frameMs = 8.3333, frameN = 0, wheeling = false, wheelKind = 'H';
   const fingerAt = (v) => { const d = Math.hypot(v[0], v[1]); if (d < 1e-12) return [0, 0]; const r = Math.tanh(d / 2) / d; return [v[0] * r, v[1] * r]; };
   /** A wheel event over the disc: true if it was taken (the page then scrolls nothing). */
   D.wheel = (ev) => {
-    const r = canvas.getBoundingClientRect(), at = D.toPoint(ev.clientX - r.left, ev.clientY - r.top);
+    const r = wheeling && !rectDirty ? { left: rectLeft, top: rectTop } : getRect();
+    const at = D.toPoint(ev.clientX - r.left, ev.clientY - r.top);
     if (!at || ev.ctrlKey) return false;
     ev.preventDefault();
     const unit = ev.deltaMode === 1 ? 30 : ev.deltaMode === 2 ? 300 : 1, dx = Math.max(-2000, Math.min(2000, ev.deltaX * unit)), dy = Math.max(-2000, Math.min(2000, ev.deltaY * unit));
     if (!dx && !dy) return true;
-    if (D.kind !== 'H') { onPan([0, 0], [-dx / D.scaleE, dy / D.scaleE], null); clearTimeout(wheelEnd); wheelEnd = setTimeout(onPanEnd, 140); return true; }
     const when = Number.isFinite(ev.timeStamp) ? ev.timeStamp : performance.now();
+    if (wheelKind !== D.kind) { rem = [0, 0]; lead = [0, 0]; acc = [0, 0]; wheelKind = D.kind; }
     if (!wheeling && when - lastWheel > 250) acc = [0, 0];
     lastWheel = when;
-    let vx = (-2 * dx) / Rpx, vy = (2 * dy) / Rpx;
-    const vd = Math.hypot(vx, vy);
-    if (vd > 12) { vx *= 12 / vd; vy *= 12 / vd; }
+    let vx, vy;
+    if (D.kind === 'H') {
+      vx = (-2 * dx) / Rpx; vy = (2 * dy) / Rpx;
+      const vd = Math.hypot(vx, vy);
+      if (vd > 12) { vx *= 12 / vd; vy *= 12 / vd; }
+    } else {
+      vx = -dx / D.scaleE; vy = dy / D.scaleE;
+    }
     rem[0] += vx; rem[1] += vy;
     if (!wheeling) { wheeling = true; wPrev = 0; onWheel(); }
     return true;
@@ -349,20 +422,33 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   D.stepWheel = (now) => {
     if (!wheeling) return false;
     let dt = frameMs;
-    if (wPrev) { const raw = now - wPrev; if (raw >= 3 && raw <= 35) { const k = frameN < 6 ? 0.5 : 0.15; frameMs = frameN === 0 ? raw : frameMs * (1 - k) + raw * k; frameN++; } dt = Math.min(40, Math.max(2, raw)); }
+    if (wPrev) {
+      const raw = now - wPrev;
+      if (raw >= 3 && raw <= 35) {
+        const k = frameN < 6 ? 0.5 : 0.15;
+        frameMs = frameN === 0 ? raw : frameMs * (1 - k) + raw * k;
+        frameN++;
+      }
+      dt = raw > 0 ? Math.min(40, Math.max(2, raw)) : frameMs;
+    }
     wPrev = now;
     const a = 1 - Math.exp(-dt / WHEEL_TAU), mx = rem[0] * a, my = rem[1] * a;
     rem[0] -= mx; rem[1] -= my; lead[0] += mx; lead[1] += my;
     let sx = lead[0] * a, sy = lead[1] * a;
     lead[0] -= sx; lead[1] -= sy;
-    const more = Math.hypot(rem[0], rem[1]) >= WHEEL_EPS || Math.hypot(lead[0], lead[1]) >= WHEEL_EPS;
+    const eps = wheelKind === 'H' ? WHEEL_EPS : 1e-4;
+    const more = Math.hypot(rem[0], rem[1]) >= eps || Math.hypot(lead[0], lead[1]) >= eps;
     if (!more) { sx += rem[0] + lead[0]; sy += rem[1] + lead[1]; rem = [0, 0]; lead = [0, 0]; }
-    // (a frame's share, in steps of 1 at most: the finger stays inside the disc, 3.6 from the middle at the very most)
-    const parts = Math.max(1, Math.ceil(Math.hypot(sx, sy)));
-    if (sx || sy) for (let i = 0; i < parts; i++) {
-      const next = [acc[0] + sx / parts, acc[1] + sy / parts];
-      onPan(fingerAt(acc), fingerAt(next), [0, 0]);
-      acc = Math.hypot(next[0], next[1]) > 2.6 ? [0, 0] : next;
+    if (wheelKind === 'H') {
+      // (a frame's share, in steps of 1 at most: the finger stays inside the disc, 3.6 from the middle at the very most)
+      const parts = Math.max(1, Math.ceil(Math.hypot(sx, sy)));
+      if (sx || sy) for (let i = 0; i < parts; i++) {
+        const next = [acc[0] + sx / parts, acc[1] + sy / parts];
+        onPan(fingerAt(acc), fingerAt(next), [0, 0], i + 1 < parts);
+        acc = Math.hypot(next[0], next[1]) > 2.6 ? [0, 0] : next;
+      }
+    } else if (sx || sy) {
+      onPan([0, 0], [sx, sy], null, false);
     }
     if (!more) { wheeling = false; wPrev = 0; onPanEnd(); }
     return more;
