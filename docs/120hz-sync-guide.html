@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='18' fill='%230c0f14'/><rect x='14' y='22' width='34' height='56' rx='6' fill='%2300ffff'/><rect x='52' y='22' width='34' height='56' rx='6' fill='%23ff0000'/></svg>">
+<title>How to Interpret — 120 Hz Sync Test</title>
+<style>
+  /* Zero CSS transition, zero @keyframes, zero backdrop-filter to preserve 120 Hz WKDisplayLinkHandler. */
+  :root {
+    --bg: #0c0f14;
+    --panel: #121721;
+    --card: #18202e;
+    --line: #263145;
+    --ink: #ecf1fa;
+    --muted: #93a3bd;
+    --accent: #38bdf8;
+    --good: #22c55e;
+    --warn: #f59e0b;
+    --bad: #ef4444;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    font-size: 14.5px;
+    line-height: 1.5;
+    -webkit-text-size-adjust: 100%;
+    overflow-x: hidden;
+  }
+  .shell {
+    max-width: 820px;
+    margin: 0 auto;
+    padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    padding: 12px 14px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+  h1 {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 800;
+    letter-spacing: -0.015em;
+  }
+  .back-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 5px 11px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--accent);
+    font-size: 0.82rem;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .back-link:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  section.card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 13px 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  h2 {
+    margin: 0;
+    font-size: 0.96rem;
+    font-weight: 750;
+    color: var(--ink);
+  }
+  p, ul {
+    margin: 0;
+    color: var(--muted);
+  }
+  ul {
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  li strong, p strong { color: var(--ink); }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.84em;
+    color: #cfe0ff;
+    background: #080b10;
+    padding: 1px 5px;
+    border-radius: 4px;
+    border: 1px solid var(--line);
+  }
+  .table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.84rem;
+    min-width: 480px;
+  }
+  th, td {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    background: var(--card);
+    color: var(--ink);
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  td { color: var(--muted); }
+  td strong { color: var(--ink); }
+  tr:last-child td { border-bottom: 0; }
+  .pill {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.76rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .p-good { background: rgba(34, 197, 94, 0.16); color: var(--good); }
+  .p-warn { background: rgba(245, 158, 11, 0.16); color: var(--warn); }
+  .p-bad { background: rgba(239, 68, 68, 0.16); color: var(--bad); }
+  .p-info { background: rgba(56, 189, 248, 0.16); color: var(--accent); }
+  @media (max-width: 700px) {
+    .back-link { min-height: 42px; }
+    table { min-width: 0; font-size: 0.76rem; }
+    th, td { padding: 6px 7px; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header>
+    <div>
+      <h1>How to interpret the 120 Hz Sync Test</h1>
+    </div>
+    <a class="back-link" href="./120hz-sync-test.html">← Back to 120 Hz Sync Test</a>
+  </header>
+
+  <section class="card">
+    <h2>1. What a clean 120 Hz lock looks like</h2>
+    <ul>
+      <li><strong>120 Scrolling Items (<code>000</code>–<code>119</code>):</strong> All four rows glide smoothly to the right with razor-sharp white vertical leading edges and zero shimmer or hiccups. Compared directly against the orange-edged <code>60Hz REF</code> lane underneath, the 120 items appear roughly twice as fluid and crisp when tracked with your eyes.</li>
+      <li><strong><code>VSYNC</code> Cyan/Red Color Flip:</strong> Pure Cyan (<code>#00ffff</code>) and pure Red (<code>#ff0000</code>) alternate every single frame over a static <code>#bababa</code> neutral gray field. At a locked 120 Hz, your eye blends them into calm, uniform neutral gray—the <code>VSYNC</code> letters should nearly disappear into the background with zero colored flashes.</li>
+      <li><strong>HUD &amp; Oscilloscope:</strong> Status reads <span class="pill p-good">120 HZ SYNC</span>, <code>DROP 0</code>, <code>MICRO 0</code>, <code>LATE 0</code>, <code>eo 0.00ms</code>, the cyan <code>ph</code> dots sit flat on the <code>0 ph</code> line, and the <code>LAG+JS</code> stacked bars stay well below the <code>5.5ms</code> amber margin and <code>8.33ms</code> red deadline.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>2. Diagnostic matrix: Visual Flip vs. JS Sync Lamp</h2>
+    <p>Compare what your eyes see on the <strong>Cyan/Red flip pad</strong> with the <strong><code>JS LAMP</code></strong> strip directly underneath it:</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Visual Flip Pad</th>
+            <th>JS Sync Lamp</th>
+            <th>What it means</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Steady neutral gray</strong> (no flashes)</td>
+            <td><span class="pill p-info">JS LAMP: CLEAN</span></td>
+            <td><strong>True end-to-end 120 Hz sync.</strong> JavaScript, GPU, compositor, and display scanout are all locked 1:1.</td>
+          </tr>
+          <tr>
+            <td><strong>Cyan or Red flash</strong></td>
+            <td><span class="pill p-bad">JS DROP</span> or <span class="pill p-warn">JS MICRO-JERK</span></td>
+            <td><strong>JS / rAF scheduling or frame-budget stall.</strong> The page's own callback arrived late, jittered <code>&gt; 1 ms</code>, or ran over budget.</td>
+          </tr>
+          <tr>
+            <td><strong>Cyan or Red flash</strong></td>
+            <td><span class="pill p-info">JS LAMP: CLEAN</span></td>
+            <td><strong>Downstream compositor, GPU, or WindowServer drop.</strong> JavaScript hit every 8.33 ms deadline, but macOS/iPadOS/Chrome dropped or duplicated a frame after JS finished.</td>
+          </tr>
+          <tr>
+            <td><strong>Steady 30 Hz Cyan/Red strobing</strong></td>
+            <td><span class="pill p-bad">60 HZ CAP</span></td>
+            <td><strong>Display or browser locked to 60 Hz.</strong> On iPadOS Chrome (<code>CriOS</code>), try <code>COOP Flip</code>; on macOS, check ProMotion / external display / Low Power mode.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>3. Reading every metric &amp; oscilloscope trace</h2>
+    <ul>
+      <li><strong><code>rDt med/p95</code>:</strong> Median and 95th-percentile <code>requestAnimationFrame</code> timestamp spacing (target <code>8.33 ms</code>). Deviations <code>&le; &plusmn;1.0 ms</code> draw green; <code>&gt; &plusmn;1.0 ms</code> trigger <span class="pill p-warn">MICRO-JERK</span> (amber); <code>&gt; 11.5 ms</code> (<code>1.38&times;</code>) trigger <span class="pill p-bad">OUT OF SYNC</span> / <code>DROP</code> (red).</li>
+      <li><strong><code>ph</code> (cyan dots):</strong> Signed VSYNC phase residual against an ordinary least-squares fit of frame timestamps. Catches phase drift and 1–3 ms micro-jumps that never cross the 11.5 ms hard-drop threshold.</li>
+      <li><strong><code>eo</code> (even/odd beat):</strong> Difference between median even-frame and odd-frame intervals. Values <code>&gt; 0.80 ms</code> catch alternating 60 Hz cadence beats (such as <code>7.3 ms / 9.3 ms</code>) whose average still reads <code>120.00 Hz</code> with zero hard drops.</li>
+      <li><strong>Magenta ticks (bottom of upper trace):</strong> Flag frames where <code>|pDt - rDt| &gt; 1.2 ms</code>, exposing <code>performance.now()</code> callback-dispatch jitter even when VSYNC timestamps look regular.</li>
+      <li><strong><code>LAG+JS</code> (lower trace):</strong> Amber bar = dispatch lag (<code>perfNow - rafTs</code>), sky-blue bar = JS render duration, plotted against the <code>5.5 ms</code> safe margin (amber rail) and <code>8.33 ms</code> VSYNC deadline (red rail).</li>
+      <li><strong>Flip modes:</strong> Cycle between <code>VSYNC C/R</code> (classic Cyan/Red letters + antiphase pair), <code>Full Pad C/R</code>, <code>B/W 60Hz</code> (pure luminance), and <code>8-Cell 0-7</code> (spots periodic every-Nth-frame drops in a lit cell sequence).</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>4. A/B isolation recipes for subtle jerks</h2>
+    <ul>
+      <li><strong><code>Fixed px</code> vs. <code>perf.now dt</code>:</strong> If <code>Fixed px</code> glides cleanly while <code>perf.now dt</code> shimmers, your display is locked at 120 Hz and the jerk comes from multiplying velocity by jittery <code>performance.now()</code> deltas (the pattern seen in <code>two-features-two-handles#debug</code>).</li>
+      <li><strong><code>GPU Query: OFF</code> vs. <code>ON</code>:</strong> Leave <code>GPU Query: OFF</code> for baseline testing. Toggling it <code>ON</code> enables <code>EXT_disjoint_timer_query_webgl2</code>; if flashes or amber spikes appear only when <code>ON</code>, Metal/ANGLE disjoint queries are stalling your GPU pipeline.</li>
+      <li><strong><code>WebGL2</code> vs. <code>Canvas 2D</code> vs. <code>Worker GL</code>:</strong> If main-thread <code>WebGL2</code> jerks while <code>Worker GL</code> stays gray, main-thread browser work or GC is interfering. Try <code>Scope: OFF</code> or <code>Fullscreen</code> to test bare compositor overhead.</li>
+      <li><strong><code>COOP Flip</code> (iPadOS Chrome):</strong> Third-party WKWebView browsers can lock to 60 Hz after tab switches; <code>COOP Flip</code> crosses the COOP/COEP boundary to allocate a fresh 120 Hz <code>WKDisplayLinkHandler</code>.</li>
+    </ul>
+  </section>
+</div>
+</body>
+</html>

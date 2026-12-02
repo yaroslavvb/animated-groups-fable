@@ -68,6 +68,137 @@
     color: var(--muted);
     font-variant-numeric: tabular-nums;
   }
+  .guide-link {
+    color: var(--accent);
+    font-size: 0.78rem;
+    font-weight: 650;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    padding: 4px 2px;
+    white-space: nowrap;
+  }
+  .guide-link:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  dialog#guide-modal {
+    margin: auto;
+    padding: 0;
+    width: min(720px, calc(100vw - 24px));
+    max-width: 720px;
+    max-height: calc(100dvh - 32px);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--panel);
+    color: var(--ink);
+    overflow: hidden;
+  }
+  dialog#guide-modal::backdrop {
+    background: rgba(6, 8, 13, 0.78);
+  }
+  .modal-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--line);
+    background: var(--card);
+  }
+  .modal-head h2 {
+    margin: 0;
+    font-size: 0.98rem;
+    font-weight: 800;
+  }
+  .modal-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .modal-actions a {
+    color: var(--accent);
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    white-space: nowrap;
+  }
+  .modal-body {
+    padding: 12px 14px 16px;
+    overflow-y: auto;
+    max-height: calc(100dvh - 100px);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    font-size: 0.84rem;
+    line-height: 1.48;
+    color: var(--muted);
+  }
+  .modal-body h3 {
+    margin: 0 0 4px;
+    font-size: 0.88rem;
+    font-weight: 750;
+    color: var(--ink);
+  }
+  .modal-body p, .modal-body ul { margin: 0; }
+  .modal-body ul {
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .modal-body strong { color: var(--ink); }
+  .modal-body code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.86em;
+    color: #cfe0ff;
+    background: #080b10;
+    padding: 1px 4px;
+    border-radius: 4px;
+    border: 1px solid var(--line);
+  }
+  .modal-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+  }
+  .modal-table-wrap table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8rem;
+    min-width: 440px;
+  }
+  .modal-table-wrap th, .modal-table-wrap td {
+    padding: 7px 9px;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+  }
+  .modal-table-wrap th {
+    background: var(--card);
+    color: var(--ink);
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .modal-table-wrap tr:last-child td { border-bottom: 0; }
+  .m-pill {
+    display: inline-block;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.74rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .m-good { background: rgba(34, 197, 94, 0.16); color: #22c55e; }
+  .m-warn { background: rgba(245, 158, 11, 0.16); color: #f59e0b; }
+  .m-bad { background: rgba(239, 68, 68, 0.16); color: #ef4444; }
+  .m-info { background: rgba(56, 189, 248, 0.16); color: #38bdf8; }
   .controls {
     display: flex;
     flex-wrap: wrap;
@@ -215,6 +346,8 @@
     button { min-height: 42px; padding: 4px 9px; font-size: 0.76rem; }
     .seg button { min-height: 36px; padding: 3px 7px; }
     #stage { height: 520px; }
+    .modal-table-wrap table { min-width: 0; font-size: 0.75rem; }
+    .modal-table-wrap th, .modal-table-wrap td { padding: 6px 7px; }
   }
 </style>
 </head>
@@ -224,6 +357,7 @@
     <div class="title-row">
       <h1>120 Hz Sync Test</h1>
       <span class="env-badge" id="env-badge">Checking environment…</span>
+      <a class="guide-link" id="link-guide" href="./120hz-sync-guide.html">How to interpret</a>
     </div>
     <div class="controls">
       <div class="seg" role="group" aria-label="Renderer">
@@ -272,6 +406,83 @@
     <pre id="diag-pre">Open drawer or click Refresh Snapshot to inspect metrics without adding frame work.</pre>
   </details>
 </div>
+
+<dialog id="guide-modal" aria-labelledby="guide-modal-title">
+  <div class="modal-head">
+    <h2 id="guide-modal-title">How to interpret this page</h2>
+    <div class="modal-actions">
+      <a href="./120hz-sync-guide.html" target="_blank" rel="noopener">Open full page ↗</a>
+      <button type="button" id="btn-close-guide" aria-label="Close guide">Close</button>
+    </div>
+  </div>
+  <div class="modal-body">
+    <section>
+      <h3>1. What a clean 120 Hz lock looks like</h3>
+      <ul>
+        <li><strong>120 Scrolling Items (<code>000</code>–<code>119</code>):</strong> All four rows glide smoothly with crisp white leading edges, visibly twice as fluid as the orange-edged <code>60Hz REF</code> lane underneath.</li>
+        <li><strong><code>VSYNC</code> Cyan/Red Color Flip:</strong> Alternating <code>#00ffff</code> and <code>#ff0000</code> blends into calm <code>#bababa</code> neutral gray at locked 120 Hz; any dropped or repeated frame flashes vivid Cyan or Red.</li>
+        <li><strong>HUD &amp; Scope:</strong> Status reads <span class="m-pill m-good">120 HZ SYNC</span>, <code>DROP 0</code>, <code>MICRO 0</code>, <code>LATE 0</code>, <code>eo 0.00ms</code>, cyan <code>ph</code> dots sit flat on <code>0 ph</code>, and <code>LAG+JS</code> bars stay under the <code>5.5ms</code> amber margin and <code>8.33ms</code> red deadline.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h3>2. Visual Flip vs. JS Sync Lamp</h3>
+      <div class="modal-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Visual Flip Pad</th>
+              <th>JS Sync Lamp</th>
+              <th>Meaning</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Flat neutral gray</strong></td>
+              <td><span class="m-pill m-info">JS LAMP: CLEAN</span></td>
+              <td><strong>End-to-end 120 Hz sync.</strong> JS, GPU, compositor, and display scanout are locked 1:1.</td>
+            </tr>
+            <tr>
+              <td><strong>Cyan or Red flash</strong></td>
+              <td><span class="m-pill m-bad">JS DROP</span> / <span class="m-pill m-warn">JS MICRO-JERK</span></td>
+              <td><strong>JS / rAF scheduling jitter or overrun.</strong> Callback arrived late, jittered <code>&gt; 1 ms</code>, or exceeded budget.</td>
+            </tr>
+            <tr>
+              <td><strong>Cyan or Red flash</strong></td>
+              <td><span class="m-pill m-info">JS LAMP: CLEAN</span></td>
+              <td><strong>Downstream compositor / GPU / WindowServer drop.</strong> JS hit every 8.33 ms tick, but a frame was dropped below JS.</td>
+            </tr>
+            <tr>
+              <td><strong>30 Hz Cyan/Red strobe</strong></td>
+              <td><span class="m-pill m-bad">60 HZ CAP</span></td>
+              <td><strong>Locked to 60 Hz.</strong> On iPadOS Chrome (<code>CriOS</code>), try <code>COOP Flip</code>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h3>3. Reading every metric &amp; trace</h3>
+      <ul>
+        <li><strong><code>rDt med/p95</code>:</strong> Target <code>8.33 ms</code>; <code>&le; &plusmn;1.0 ms</code> is green, <code>&gt; &plusmn;1.0 ms</code> flags <span class="m-pill m-warn">MICRO-JERK</span>, <code>&gt; 11.5 ms</code> flags <span class="m-pill m-bad">DROP</span>.</li>
+        <li><strong><code>ph</code> (cyan dots):</strong> OLS VSYNC phase residual—catches 1–3 ms drift or slips below the 11.5 ms hard-drop cutoff.</li>
+        <li><strong><code>eo</code> (even/odd beat):</strong> Even-vs-odd interval skew; <code>&gt; 0.80 ms</code> catches alternating 60 Hz cadence beats (e.g. <code>7.3 / 9.3 ms</code>) that still average <code>120.00 Hz</code>.</li>
+        <li><strong>Magenta ticks:</strong> Fire when <code>|pDt - rDt| &gt; 1.2 ms</code> (<code>perf.now()</code> vs <code>rafTs</code> dispatch jitter).</li>
+        <li><strong><code>LAG+JS</code> bars:</strong> Dispatch lag (amber) + JS execution (sky blue) vs <code>5.5 ms</code> / <code>8.33 ms</code> rails.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h3>4. A/B isolation recipes for subtle jerks</h3>
+      <ul>
+        <li><strong><code>Fixed px</code> vs. <code>perf.now dt</code>:</strong> If <code>Fixed px</code> is glassy while <code>perf.now dt</code> shimmers, the jerk is caused by multiplying speed by jittery <code>performance.now()</code> deltas (as in <code>two-features-two-handles#debug</code>).</li>
+        <li><strong><code>GPU Query: OFF</code> vs. <code>ON</code>:</strong> Keep <code>OFF</code> by default; toggling <code>ON</code> tests whether Metal/ANGLE <code>EXT_disjoint_timer_query_webgl2</code> introduces pipeline stalls.</li>
+        <li><strong><code>WebGL2</code> / <code>Canvas 2D</code> / <code>Worker GL</code>:</strong> Compare main thread vs <code>Worker GL</code>, or toggle <code>Scope: OFF</code> and <code>Fullscreen</code> to isolate compositor overhead.</li>
+      </ul>
+    </section>
+  </div>
+</dialog>
 
 <script>
 (() => {
@@ -2351,6 +2562,21 @@
   }
 
   // Bind controls
+  const linkGuide = document.getElementById('link-guide');
+  const guideModal = document.getElementById('guide-modal');
+  const btnCloseGuide = document.getElementById('btn-close-guide');
+  if (linkGuide && guideModal && typeof guideModal.showModal === 'function') {
+    linkGuide.addEventListener('click', (ev) => {
+      if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
+      ev.preventDefault();
+      if (!guideModal.open) guideModal.showModal();
+    });
+    if (btnCloseGuide) btnCloseGuide.addEventListener('click', () => guideModal.close());
+    guideModal.addEventListener('click', (ev) => {
+      if (ev.target === guideModal) guideModal.close();
+    });
+  }
+
   for (const b of renBtns) b.addEventListener('click', () => setRenderer(b.dataset.ren));
   for (const b of stepBtns) b.addEventListener('click', () => setStepMode(b.dataset.step));
   for (const b of spdBtns) b.addEventListener('click', () => setSpeed(Number(b.dataset.spd)));
