@@ -1,0 +1,2272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>List of supported surfaces in Fenchel-Nielsen — Spacetime Groups</title>
+<meta name="description" content="Complete classification of 2D orbifold and symmetry surfaces — hyperbolic, Euclidean wallpaper, Euclidean frieze (including 22∞), spherical, infinite-area funnels, and bad orbifolds — comparing support in Fenchel–Nielsen and Two features, two handles, with implementation difficulty.">
+<link rel="stylesheet" href="css/style.css?v=collapsible-header-v1">
+<script defer src="js/site-header.js?v=collapsible-header-v1"></script>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎞️</text></svg>">
+<style>
+  main.wide { max-width: 1180px; }
+
+  .hero-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem 0.9rem;
+    margin: 0.85rem 0 1.4rem;
+    font-size: 0.92rem;
+  }
+  .hero-links a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    border: 1px solid var(--rule);
+    background: var(--panel);
+    text-decoration: none;
+    color: var(--ink);
+    font-weight: 500;
+  }
+  .hero-links a:hover { border-color: var(--accent); color: var(--accent); }
+
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.85rem;
+    margin: 1.2rem 0 1.6rem;
+  }
+  .kpi {
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    padding: 0.9rem 1rem;
+    box-shadow: var(--shadow);
+  }
+  .kpi-label {
+    font-size: 0.76rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    font-weight: 650;
+  }
+  .kpi-val {
+    font-size: 1.3rem;
+    font-weight: 700;
+    color: var(--ink);
+    margin: 0.15rem 0 0.25rem;
+    line-height: 1.25;
+  }
+  .kpi p {
+    margin: 0;
+    font-size: 0.86rem;
+    line-height: 1.45;
+    color: var(--muted);
+  }
+
+  .formula-strip {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem;
+    margin: 1rem 0 1.5rem;
+  }
+  .formula-card {
+    background: var(--panel);
+    border-left: 3px solid var(--accent);
+    border-top: 1px solid var(--rule);
+    border-right: 1px solid var(--rule);
+    border-bottom: 1px solid var(--rule);
+    border-radius: 0 7px 7px 0;
+    padding: 0.75rem 1rem;
+    font-size: 0.9rem;
+  }
+  .formula-card.gold { border-left-color: var(--gold); }
+  .formula-card .label {
+    font-size: 0.76rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    font-weight: 650;
+    display: block;
+    margin-bottom: 0.25rem;
+  }
+  .formula-math {
+    font-family: ui-serif, Georgia, "Times New Roman", serif;
+    font-size: 1rem;
+    color: var(--ink);
+    margin: 0.2rem 0 0.35rem;
+  }
+
+  /* Filter toolbar — sticky only inside .catalog-region */
+  .catalog-region { position: relative; }
+  .filter-bar {
+    position: sticky;
+    top: 3.85rem;
+    z-index: 25;
+    background: rgba(250, 249, 246, 0.97);
+    backdrop-filter: blur(6px);
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    padding: 0.55rem 0.85rem;
+    margin: 1.2rem 0 1.2rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem 0.85rem;
+    align-items: center;
+    box-shadow: var(--shadow);
+  }
+  .filter-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    align-items: center;
+  }
+  .filter-group-label {
+    font-size: 0.76rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    font-weight: 650;
+    margin-right: 0.2rem;
+  }
+  .fbtn {
+    appearance: none;
+    border: 1px solid var(--rule);
+    background: var(--panel);
+    color: var(--ink);
+    border-radius: 999px;
+    padding: 0.22rem 0.65rem;
+    font: inherit;
+    font-size: 0.83rem;
+    cursor: pointer;
+    transition: border-color 0.12s, background 0.12s, color 0.12s;
+  }
+  .fbtn:hover { border-color: var(--accent); color: var(--accent); }
+  .fbtn[aria-pressed="true"] {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+    font-weight: 600;
+  }
+  .fsearch {
+    margin-left: auto;
+    min-width: 190px;
+    flex: 1 1 200px;
+    max-width: 280px;
+    padding: 0.3rem 0.65rem;
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    background: var(--panel);
+    color: var(--ink);
+    font: inherit;
+    font-size: 0.86rem;
+  }
+  .fsearch:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .filter-count {
+    font-size: 0.82rem;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  /* Quick TOC */
+  .toc-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.38rem;
+    margin: 0.5rem 0 1.4rem;
+  }
+  .toc-pills a {
+    font-size: 0.83rem;
+    padding: 0.2rem 0.55rem;
+    border-radius: 6px;
+    background: var(--code-bg);
+    color: var(--ink);
+    text-decoration: none;
+    border: 1px solid transparent;
+  }
+  .toc-pills a:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* Class sections */
+  .class-block {
+    margin: 1.8rem 0 2.2rem;
+    scroll-margin-top: 8.2rem;
+  }
+  .class-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.45rem 0.75rem;
+    border-bottom: 2px solid var(--rule);
+    padding-bottom: 0.35rem;
+    margin-bottom: 0.65rem;
+  }
+  .class-head h2 {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    font-size: 1.28rem;
+  }
+  .class-lead {
+    margin: 0.35rem 0 0.85rem;
+    font-size: 0.94rem;
+    color: var(--ink);
+  }
+
+  /* Geometry & Status & Difficulty pills */
+  .gbadge {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 0.12rem 0.5rem;
+    border-radius: 999px;
+    vertical-align: middle;
+  }
+  .g-hyp { background: #e3eef9; color: #1c4e80; border: 1px solid #bfd7ef; }
+  .g-euc { background: #fbf1df; color: #8c5308; border: 1px solid #edd2a2; }
+  .g-sph { background: #efe7fa; color: #5b2c91; border: 1px solid #d5c1f0; }
+  .g-ext { background: #f2ece9; color: #63483b; border: 1px solid #dccdc5; }
+
+  .pill {
+    display: inline-block;
+    font-size: 0.74rem;
+    font-weight: 650;
+    padding: 0.1rem 0.48rem;
+    border-radius: 999px;
+    line-height: 1.45;
+    white-space: nowrap;
+    margin-bottom: 0.25rem;
+  }
+  .st-full    { background: #e1f3e6; color: #1d6033; border: 1px solid #b5dfbf; }
+  .st-partial { background: #fef3d6; color: #8a5600; border: 1px solid #ebd089; }
+  .st-still   { background: #e4effa; color: #1d5185; border: 1px solid #bad3ee; }
+  .st-bug     { background: #fde6e4; color: #9c2318; border: 1px solid #f2b7b1; }
+  .st-no      { background: #f1f0ec; color: #5d626d; border: 1px solid #d9d6ce; }
+  .st-imp     { background: #ebe6ee; color: #5b3b6e; border: 1px solid #d3c4dc; }
+
+  .diff {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.08rem 0.46rem;
+    border-radius: 4px;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    margin-bottom: 0.25rem;
+  }
+  .d-done    { background: #edf7f0; color: #24663a; }
+  .d-triv    { background: #dff4ec; color: #0f5f46; }
+  .d-easy    { background: #e3f0fb; color: #1d568c; }
+  .d-med     { background: #fef1d3; color: #8c5200; }
+  .d-hard    { background: #fde4dc; color: #9c2d14; }
+  .d-arch    { background: #f9d8e2; color: #8a173d; }
+  .d-imp     { background: #ece8f0; color: #564266; }
+
+  /* Tables */
+  .tbl-wrap {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    box-shadow: var(--shadow);
+  }
+  table.surf-tbl {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.87rem;
+    line-height: 1.48;
+  }
+  table.surf-tbl th {
+    text-align: left;
+    font-size: 0.76rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    background: #f5f3ee;
+    border-bottom: 1px solid var(--rule);
+    padding: 0.58rem 0.7rem;
+  }
+  table.surf-tbl td {
+    vertical-align: top;
+    padding: 0.65rem 0.7rem;
+    border-bottom: 1px solid var(--rule);
+  }
+  table.surf-tbl tbody tr:last-child td { border-bottom: 0; }
+  table.surf-tbl tbody tr:hover { background: #fcfbf8; }
+  table.surf-tbl td.col-sub { width: 20%; min-width: 175px; }
+  table.surf-tbl td.col-dim { white-space: nowrap; width: 78px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  table.surf-tbl td.col-fn  { width: 24%; min-width: 185px; }
+  table.surf-tbl td.col-tf  { width: 24%; min-width: 185px; }
+  table.surf-tbl td.col-dif { width: 25%; min-width: 195px; }
+
+  .sub-name { font-weight: 650; color: var(--ink); display: block; margin-bottom: 0.25rem; }
+  .cell-note { font-size: 0.83rem; color: #39404f; margin: 0.15rem 0 0; }
+  .cell-note code { font-size: 0.8em; background: var(--code-bg); padding: 0.04rem 0.28rem; border-radius: 3px; }
+
+  /* Signature chips + live links */
+  .sig-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.28rem;
+    margin-top: 0.25rem;
+  }
+  .sig-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.18rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.79rem;
+    background: var(--code-bg);
+    border: 1px solid var(--rule);
+    border-radius: 5px;
+    padding: 0.06rem 0.34rem;
+    color: var(--ink);
+  }
+  .sig-chip a {
+    text-decoration: none;
+    font-family: ui-sans-serif, -apple-system, sans-serif;
+    font-size: 0.67rem;
+    font-weight: 700;
+    padding: 0.02rem 0.24rem;
+    border-radius: 3px;
+    line-height: 1.3;
+  }
+  .sig-chip a.lnk-fn { background: #ddebf8; color: #1b4f82; }
+  .sig-chip a.lnk-fn:hover { background: #1b4f82; color: #fff; }
+  .sig-chip a.lnk-tf { background: #dfefe5; color: #1d5d35; }
+  .sig-chip a.lnk-tf:hover { background: #1d5d35; color: #fff; }
+
+  /* Reference mini-grids for Wallpapers & Spherical */
+  .mini-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin: 0.9rem 0 1.4rem;
+  }
+  .mini-grid.two-col {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mini-card {
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    padding: 0.8rem 0.95rem;
+    box-shadow: var(--shadow);
+  }
+  .mini-card h3 {
+    margin: 0 0 0.35rem;
+    font-size: 0.98rem;
+  }
+  .mini-card p {
+    margin: 0.25rem 0 0.5rem;
+    font-size: 0.84rem;
+    color: var(--muted);
+  }
+
+  .legend-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem 0.9rem;
+    align-items: center;
+    font-size: 0.82rem;
+    color: var(--muted);
+    margin: 0.4rem 0 1rem;
+  }
+  .legend-item { display: inline-flex; align-items: center; gap: 0.3rem; }
+
+  .callout {
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    border-left: 4px solid var(--gold);
+    border-radius: 0 8px 8px 0;
+    padding: 0.9rem 1.15rem;
+    margin: 1.1rem 0 1.5rem;
+    box-shadow: var(--shadow);
+  }
+  .callout.blue { border-left-color: var(--accent); }
+  .callout h3 { margin: 0 0 0.35rem; font-size: 1.04rem; }
+  .callout p { margin: 0.35rem 0; font-size: 0.92rem; }
+
+  .caps-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.9rem;
+    margin: 1rem 0 1.8rem;
+  }
+  .cap-box {
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    padding: 0.9rem 1.05rem;
+    box-shadow: var(--shadow);
+  }
+  .cap-box h3 { margin: 0 0 0.5rem; font-size: 1.02rem; }
+  .cap-box ul { margin: 0; padding-left: 1.15rem; font-size: 0.87rem; line-height: 1.55; }
+  .cap-box li { margin: 0.25rem 0; }
+  .cap-box code { font-size: 0.82em; background: var(--code-bg); padding: 0.05rem 0.28rem; border-radius: 3px; }
+
+  .empty-state {
+    display: none;
+    text-align: center;
+    padding: 2rem 1rem;
+    color: var(--muted);
+    background: var(--panel);
+    border: 1px dashed var(--rule);
+    border-radius: 8px;
+    margin: 1.2rem 0;
+  }
+
+  tr.hidden-row { display: none; }
+  section.hidden-section { display: none; }
+
+  @media (max-width: 960px) {
+    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .formula-strip, .caps-grid, .mini-grid, .mini-grid.two-col { grid-template-columns: 1fr; }
+    .filter-bar { position: static; }
+  }
+  @media (max-width: 680px) {
+    main.wide { padding: 1.1rem 0.85rem 3rem; }
+    .kpi-grid { grid-template-columns: 1fr; }
+    table.surf-tbl, table.surf-tbl thead, table.surf-tbl tbody, table.surf-tbl tr, table.surf-tbl td {
+      display: block;
+      width: 100%;
+    }
+    table.surf-tbl thead { display: none; }
+    table.surf-tbl tr {
+      border-bottom: 2px solid var(--rule);
+      padding: 0.65rem 0.75rem;
+    }
+    table.surf-tbl tbody tr:last-child { border-bottom: 0; }
+    table.surf-tbl td {
+      border: 0;
+      padding: 0.28rem 0;
+      min-width: 0 !important;
+      max-width: none !important;
+      width: auto !important;
+    }
+    table.surf-tbl td::before {
+      content: attr(data-label);
+      display: block;
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-bottom: 0.12rem;
+    }
+    table.surf-tbl td.col-sub::before { display: none; }
+    .fsearch { max-width: none; }
+  }
+</style>
+</head>
+<body>
+<header class="site">
+  <div class="inner">
+    <a class="title" href="index.html">Spacetime Groups</a>
+    <nav>
+      <span class="navgroup">
+        <span class="navgroup-label">Background</span>
+        <a href="index.html">Tutorial</a>
+        <a href="notation.html">Notation</a>
+        <a href="colourings-tutorial.html">Colourings</a>
+        <a href="subgroups-vs-colourings.html">Subgroups</a>
+        <a href="torus-cayley.html">Torus Cayley graphs</a>
+        <a href="hierarchy.html">Hierarchy</a>
+        <a href="history.html">History</a>
+      </span>
+      <span class="navgroup">
+        <span class="navgroup-label">Catalogues</span>
+        <a href="showcase/">Showcase</a>
+        <a href="catalog.html">275 spacetime</a>
+        <a href="wallpaper.html">275 spacetime (grouped)</a>
+        <a href="correspondence.html">68 colored&lt;&gt;polar crystals</a>
+        <a href="patterns.html">609 patterns</a>
+        <a href="escher.html">107 Escher</a>
+        <a href="gallery.html">Gallery</a>
+        <a href="scott-gray-groups.html">Reaction–diffusion</a>
+      </span>
+      <span class="navgroup">
+        <span class="navgroup-label">Colourings</span>
+        <a href="colour/">Entangled colourings</a>
+        <a href="colour/gyre/">Gyre</a>
+        <a href="colour/trefoil/">Trefoil</a>
+        <a href="monochrome/">Monochrome</a>
+        <a href="shubnikov/">Shubnikov</a>
+      </span>
+      <span class="navgroup">
+        <span class="navgroup-label">Developer</span>
+        <a href="reports/">Reports</a>
+        <a href="two-features-two-handles.html">Two features, two handles</a>
+        <a href="fenchel-nielsen-cut.html">Fenchel–Nielsen</a>
+        <a href="fenchel-nielsen-supported-surfaces.html" class="here" aria-current="page">Supported surfaces</a>
+        <a href="fenchel-nielsen-simple.html">Pairs of pants</a>
+        <a href="why-fenchel-nielsen/">Why Fenchel–Nielsen</a>
+        <a href="the-twist-of-o.html">The twist of o</a>
+      </span>
+    </nav>
+  </div>
+</header>
+
+<main class="wide">
+  <h1>List of supported surfaces in Fenchel-Nielsen</h1>
+  <p class="subtitle">A complete audit of all 2D orbifold and symmetry surface classes across <strong>Fenchel–Nielsen</strong> and <strong>Two features, two handles</strong> — what each visualizer supports interactively, what opens as a still preview, what is unsupported (including frieze groups such as <code>22∞</code>, crosscaps, reflective polygons, and open funnels), and how hard each gap would be to implement.</p>
+
+  <div class="hero-links">
+    <a href="fenchel-nielsen-cut.html">Open Fenchel–Nielsen →</a>
+    <a href="two-features-two-handles.html">Open Two features, two handles →</a>
+    <a href="the-twist-of-o.html">The twist of o →</a>
+    <a href="fenchel-nielsen.html">Older Fenchel–Nielsen Explorer →</a>
+    <a href="why-fenchel-nielsen/">Why Fenchel–Nielsen →</a>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi">
+      <div class="kpi-label">Coverage Audited</div>
+      <div class="kpi-val">12 classes · 222 signatures</div>
+      <p>Programmatically verified against <code>standalone/fenchel-nielsen</code> and <code>standalone/two-features-two-handles</code>.</p>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Fenchel–Nielsen</div>
+      <div class="kpi-val">General pants cuts</div>
+      <p>Interactive cutting &amp; sliders on orientable hyperbolic orbifolds (3–8 features, handles, cusps <code>∞</code>, mirrors <code>∗</code>, crowns ≤6 corners) + flat <code>2222</code>.</p>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Two features, two handles</div>
+      <div class="kpi-val">9 live modes + wide still</div>
+      <p>Interactive sliders on 9 topologies (incl. <code>333×</code>, <code>22∗∞</code>, <code>o∗∞</code>, <code>333∗∞</code>, 5–6 cones, flat <code>2222</code>) plus still previews of almost all hyperbolic, wallpaper, and spherical orbifolds.</p>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Shared Gaps</div>
+      <div class="kpi-val">Friezes · Funnels · Caps</div>
+      <p>Neither app supports the 7 flat friezes (e.g. <code>22∞</code>), infinite-area funnels, cone orders ≥10, or &gt;6 corners on a mirror. FN also omits crosscaps <code>×</code>, 1–2 feature crowns, 16 wallpapers, and spherical groups.</p>
+    </div>
+  </div>
+
+  <div class="formula-strip">
+    <div class="formula-card">
+      <span class="label">Conway cost &amp; constant-curvature geometry</span>
+      <div class="formula-math">cost = 2g + k + b + &Sigma; (1 &minus; 1/p<sub>i</sub>) + &frac12; &Sigma; (1 &minus; 1/q<sub>j</sub>) &nbsp;&nbsp;(with 1/&infin; = 0)</div>
+      <div><strong>cost &lt; 2</strong>: Spherical (S<sup>2</sup>) or bad &nbsp;·&nbsp; <strong>cost = 2</strong>: Euclidean (E<sup>2</sup>: 17 wallpapers &amp; 7 friezes) &nbsp;·&nbsp; <strong>cost &gt; 2</strong>: Hyperbolic (H<sup>2</sup>).</div>
+    </div>
+    <div class="formula-card gold">
+      <span class="label">Teichmüller / Fenchel–Nielsen moduli dimension (hyperbolic)</span>
+      <div class="formula-math">dim &#x1D4AF; = &minus;3(2 &minus; 2g &minus; k &minus; b) + 2 n<sub>cones/cusps</sub> + n<sub>corners</sub></div>
+      <div>Here <code>g</code> = handles (<code>o</code>), <code>k</code> = crosscaps (<code>×</code>), <code>b</code> = mirror loops (<code>∗</code>). Each internal cut adds 2 parameters (Length, Twist); a smooth mirror or crosscap adds 1 (Length); each mirror corner adds 1.</div>
+    </div>
+  </div>
+
+  <div class="legend-row" aria-label="Status and link legend">
+    <span class="legend-item"><span class="pill st-full">Full</span> full moduli interactive</span>
+    <span class="legend-item"><span class="pill st-partial">Partial</span> interactive, some moduli held fixed or capped</span>
+    <span class="legend-item"><span class="pill st-still">Still</span> exact pattern &amp; 3D view, 0 sliders</span>
+    <span class="legend-item"><span class="pill st-bug">Bug</span> parser accepts, engine throws</span>
+    <span class="legend-item"><span class="pill st-no">Not supported</span> rejected by parser</span>
+    <span class="legend-item"><span class="sig-chip">ex <a class="lnk-fn" href="fenchel-nielsen-cut.html">FN</a> <a class="lnk-tf" href="two-features-two-handles.html">2F</a></span> live test links</span>
+  </div>
+
+  <nav class="toc-pills" aria-label="Jump to class">
+    <a href="#cls-1">1. Cone spheres</a>
+    <a href="#cls-2">2. Handles</a>
+    <a href="#cls-3">3. Cusps (∞)</a>
+    <a href="#cls-4">4. Smooth mirrors (∗)</a>
+    <a href="#cls-5">5. Finite crowns</a>
+    <a href="#cls-6">6. Infinity crowns (∗∞)</a>
+    <a href="#cls-7">7. Crosscaps (×)</a>
+    <a href="#cls-8">8. Wallpapers (17)</a>
+    <a href="#cls-9">9. Friezes (7 · 22∞)</a>
+    <a href="#cls-10">10. Spherical (14)</a>
+    <a href="#cls-11">11. Open funnels</a>
+    <a href="#cls-12">12. Bad orbifolds</a>
+    <a href="#deep-frieze">Deep dive: 22∞ &amp; friezes</a>
+    <a href="#roadmap">Effort roadmap</a>
+    <a href="#caps">Engine caps &amp; bugs</a>
+  </nav>
+
+  <div class="catalog-region">
+  <div class="filter-bar" role="region" aria-label="Filter surface table">
+    <div class="filter-group" role="group" aria-label="Filter by geometry">
+      <span class="filter-group-label">Geometry</span>
+      <button class="fbtn" type="button" data-fgeom="all" aria-pressed="true">All</button>
+      <button class="fbtn" type="button" data-fgeom="H" aria-pressed="false">Hyperbolic</button>
+      <button class="fbtn" type="button" data-fgeom="E" aria-pressed="false">Euclidean</button>
+      <button class="fbtn" type="button" data-fgeom="S" aria-pressed="false">Spherical</button>
+      <button class="fbtn" type="button" data-fgeom="X" aria-pressed="false">Beyond</button>
+    </div>
+    <div class="filter-group" role="group" aria-label="Filter by support">
+      <span class="filter-group-label">Support</span>
+      <button class="fbtn" type="button" data-fsup="all" aria-pressed="true">All</button>
+      <button class="fbtn" type="button" data-fsup="fn-yes" aria-pressed="false">In FN</button>
+      <button class="fbtn" type="button" data-fsup="both-yes" aria-pressed="false">Interactive in both</button>
+      <button class="fbtn" type="button" data-fsup="fn-no" aria-pressed="false">Missing in FN</button>
+      <button class="fbtn" type="button" data-fsup="both-no" aria-pressed="false">Missing in both</button>
+    </div>
+    <input class="fsearch" id="fsearch" type="search" placeholder="Search: 22∞, 333×, crown, frieze…" aria-label="Filter surface classes by keyword or signature">
+    <span class="filter-count" id="fcount"></span>
+  </div>
+
+  <div class="empty-state" id="empty-state">No surface rows match the current filter. Clear the search box or switch filters above.</div>
+
+  <!-- ====================================================================== -->
+  <!-- CLASS 1: COMPACT ORIENTABLE CONE SPHERES                               -->
+  <!-- ====================================================================== -->
+  <section class="class-block" id="cls-1" data-geom="H">
+    <div class="class-head">
+      <h2>1. Compact orientable cone spheres</h2>
+      <span class="gbadge g-hyp">Hyperbolic · cost &gt; 2</span>
+    </div>
+    <p class="class-lead">Topological spheres with <em>n</em> ≥ 3 finite-order cone points (<code>p<sub>1</sub>…p<sub>n</sub></code>, <code>2 ≤ p<sub>i</sub> ≤ 9</code>) and sum of reciprocals <code>&Sigma; 1/p<sub>i</sub> &lt; n &minus; 2</code>. Cuts into <code>n &minus; 2</code> pairs of pants along <code>n &minus; 3</code> closed geodesics (<code>2(n &minus; 3)</code> Fenchel–Nielsen coordinates).</p>
+    <div class="tbl-wrap">
+      <table class="surf-tbl">
+        <thead>
+          <tr>
+            <th>Subclass &amp; examples</th>
+            <th>Moduli</th>
+            <th>Fenchel–Nielsen</th>
+            <th>Two features, two handles</th>
+            <th>How hard to add / complete</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-fn="full" data-tf="still" data-geom="H">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">Rigid hyperbolic triangles (3 cones)</span>
+              <div class="sig-list">
+                <span class="sig-chip">237 <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=237">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=237">2F</a></span>
+                <span class="sig-chip">238 <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=238">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=238">2F</a></span>
+                <span class="sig-chip">334 <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=334">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=334">2F</a></span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">0D (rigid)</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-full">Full</span>
+              <p class="cell-note">Single rigid pair of pants (0 cuts needed). Chainmail, WebGL2 commas, and 3D surface all work.</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-still">Still</span>
+              <p class="cell-note">Full WebGL2 tiling and 3D surface in <code>still</code> mode. Since dim = 0, no sliders exist mathematically.</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-done">Complete</span>
+              <p class="cell-note">Fully supported in both apps (except orders ≥ 10; see below).</p>
+            </td>
+          </tr>
+
+          <tr data-fn="full" data-tf="full" data-geom="H">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">4-cone hyperbolic spheres (pillows)</span>
+              <div class="sig-list">
+                <span class="sig-chip">3333 <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=3333">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=3333">2F</a></span>
+                <span class="sig-chip">2223 <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=2223">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=2223">2F</a></span>
+                <span class="sig-chip">2345 <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=2345">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=2345">2F</a></span>
+                <span class="sig-chip">3322 <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=3322">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=3322">2F</a></span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">2D (1 cut)</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-full">Full</span>
+              <p class="cell-note">Arbitrary pair cut, Length &amp; Twist sliders, Join/re-cut, chainmail + WebGL2 commas, dynamic 3D splitting figure.</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-full">Full</span>
+              <p class="cell-note"><code>cones</code> mode: Length &amp; Twist sliders, all 6 stationary pair re-cuts, canonical print match, 120 Hz WebGL2.</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-done">Complete</span>
+              <p class="cell-note">Flagship family in both visualizers.</p>
+            </td>
+          </tr>
+
+          <tr data-fn="full" data-tf="full" data-geom="H">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">5- &amp; 6-cone spheres</span>
+              <div class="sig-list">
+                <span class="sig-chip">22222 <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=22222">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=22222">2F</a></span>
+                <span class="sig-chip">33333 <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=33333">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=33333">2F</a></span>
+                <span class="sig-chip">222222 <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=222222">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=222222">2F</a></span>
+                <span class="sig-chip">234567 <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=234567">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=234567">2F</a></span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">4D / 6D</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-full">Full</span>
+              <p class="cell-note">Full interactive recursive pants decomposition (2 or 3 arbitrary cuts, any tree topology: caterpillar or snowflake).</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-partial">Partial</span>
+              <p class="cell-note"><code>multi</code> mode exposes all 4 or 6 coordinates via <code>+</code> pair switcher, but uses a fixed pairing (<code>(0,1),(2,3)[,(4,5)]</code>) with no arbitrary re-cutting.</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-hard">Hard (2F recuts)</span>
+              <p class="cell-note">FN is complete. Adding arbitrary re-cuts to 2F would require replacing <code>multi.js</code> with FN's general pants-tree engine (<code>tree.js</code> + <code>carve.js</code>).</p>
+            </td>
+          </tr>
+
+          <tr data-fn="full" data-tf="still" data-geom="H">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">7- &amp; 8-cone spheres</span>
+              <div class="sig-list">
+                <span class="sig-chip">2222222 <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=2222222">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=2222222">2F</a></span>
+                <span class="sig-chip">22222222 <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=22222222">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=22222222">2F</a></span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">8D / 10D</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-full">Full</span>
+              <p class="cell-note">Full interactive pants decomposition (4 or 5 cuts), hitting the <code>MAX_FEATURES = 8</code> cap.</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-still">Still</span>
+              <p class="cell-note">Canonical polygon tiling + 3D surface; sliders disabled (<code>multi.js</code> only handles 5–6 cones).</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-hard">Hard (2F)</span>
+              <p class="cell-note">FN is complete. Adding sliders in 2F needs a recursive multi-pants builder beyond <code>multi.js</code>'s single central hexagon.</p>
+            </td>
+          </tr>
+
+          <tr data-fn="no" data-tf="still" data-geom="H">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">9–12 cone spheres &amp; orders ≥ 10</span>
+              <div class="sig-list">
+                <span class="sig-chip">222222222 <a class="lnk-tf" href="two-features-two-handles.html#k=222222222">2F</a></span>
+                <span class="sig-chip">222222222222 <a class="lnk-tf" href="two-features-two-handles.html#k=222222222222">2F</a></span>
+                <span class="sig-chip">(2,3,10)</span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">0D / 12–18D</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-no">Not supported</span>
+              <p class="cell-note">Rejected: <code>MAX_FEATURES = 8</code> (8 colours &amp; <code>P..W</code> labels). Orders ≥ 10 rejected because parser reads single digits <code>2–9</code>.</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-still">Still (≤12 cones)</span>
+              <p class="cell-note">Still preview works up to 12 cones (<code>room ≤ 12</code>). Orders ≥ 10 and ≥ 13 cones fail to parse.</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-easy">Easy (orders ≥10)</span>
+              <span class="diff d-med">Medium (&gt;8 feats)</span>
+              <p class="cell-note"><strong>Orders ≥ 10:</strong> Trivial–Easy syntax change (e.g. spaces/parentheses <code>2 3 12</code>); math already works for any <code>p ≥ 2</code>. <strong>9–12 cones in FN:</strong> Easy to raise cap &amp; add colours, Medium to guard floating-point drift on long chains &amp; &gt;32-edge Dirichlet tiles.</p>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ====================================================================== -->
+  <!-- CLASS 2: HANDLES (COMPACT ORIENTABLE GENUS >= 1)                       -->
+  <!-- ====================================================================== -->
+  <section class="class-block" id="cls-2" data-geom="H">
+    <div class="class-head">
+      <h2>2. Handles — compact orientable surfaces of genus g ≥ 1</h2>
+      <span class="gbadge g-hyp">Hyperbolic · cost &gt; 2</span>
+    </div>
+    <p class="class-lead">Surfaces with <em>g</em> ≥ 1 handles (<code>o</code>) and <em>n</em> ≥ 0 finite cone points where <code>2g + n &gt; 2</code> (excluding the flat torus <code>o</code>). Each handle counts as 2 features (<code>o<sup>+</sup>, o<sup>&minus;</sup></code>) once cut open along its waist.</p>
+    <div class="tbl-wrap">
+      <table class="surf-tbl">
+        <thead>
+          <tr>
+            <th>Subclass &amp; examples</th>
+            <th>Moduli</th>
+            <th>Fenchel–Nielsen</th>
+            <th>Two features, two handles</th>
+            <th>How hard to add / complete</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-fn="full" data-tf="still" data-geom="H">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">Once-coned torus (1 handle + 1 cone)</span>
+              <div class="sig-list">
+                <span class="sig-chip">o2 <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=o2">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=o2">2F</a></span>
+                <span class="sig-chip">o3 <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=o3">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=o3">2F</a></span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">2D (1 waist)</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-full">Full</span>
+              <p class="cell-note">3 features (<code>o<sup>&minus;</sup>, o<sup>+</sup>, P2</code>): opens with the handle waist Length &amp; Twist card. Single pair of pants (waist cannot be re-chosen onto another homology loop).</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-still">Still</span>
+              <p class="cell-note">Renders canonical tiled torus with cone point in <code>still</code> mode; no sliders.</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-easy">Easy (2F)</span>
+              <p class="cell-note">FN works (replacing the fixed waist with arbitrary simple closed curves on a torus would be Medium). In 2F, a 1-pants <code>o p</code> builder (Length, Twist) is Easy using existing <code>pantsConeCuff</code>.</p>
+            </td>
+          </tr>
+
+          <tr data-fn="full" data-tf="full" data-geom="H">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">1 handle + 2 finite cones (4 features)</span>
+              <div class="sig-list">
+                <span class="sig-chip">o33 <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=o33">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=o33">2F</a></span>
+                <span class="sig-chip">o23 <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=o23">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=o23">2F</a></span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">4D (2 cuts)</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-full">Full</span>
+              <p class="cell-note">Handle waist card + interactive Cut choosing any 2 of the 4 features (<code>o<sup>&minus;</sup>, o<sup>+</sup>, P, Q</code>).</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-full">Full</span>
+              <p class="cell-note"><code>handle</code> mode: all 4 sliders (Length, Twist, Handle len, Handle shift) + all 6 exact stationary pair re-cuts.</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-done">Complete</span>
+              <p class="cell-note">Full 4D moduli supported in both apps.</p>
+            </td>
+          </tr>
+
+          <tr data-fn="full" data-tf="still" data-geom="H">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">Higher genus &amp; multi-cone handles (5–8 features)</span>
+              <div class="sig-list">
+                <span class="sig-chip">oo <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=oo">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=oo">2F</a></span>
+                <span class="sig-chip">o2222 <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=o2222">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=o2222">2F</a></span>
+                <span class="sig-chip">oo33 <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=oo33">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=oo33">2F</a></span>
+                <span class="sig-chip">ooo <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=ooo">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=ooo">2F</a></span>
+                <span class="sig-chip">oooo <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=oooo">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=oooo">2F</a></span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">6D – 18D</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-partial">Full (caps)</span>
+              <p class="cell-note">Full interactive cutting up to genus 4 (<code>oooo</code>, 8 features, 9 cuts). Caveats: cuts &gt; 12 refused ("make a shorter cut first"); handle waists cannot be joined; <code>oooo</code> has a 42-edge Dirichlet tile (&gt; 32 WebGL2 limit → 2D fallback in commas).</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-still">Still</span>
+              <p class="cell-note">Canonical polygon tiling + 3D genus-<em>g</em> surface; 0 sliders.</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-med">Medium (FN long cuts)</span>
+              <span class="diff d-arch">Architectural (2F)</span>
+              <p class="cell-note"><strong>FN:</strong> Easy to lift the 32-edge WebGL2 cap (UBO/texture in <code>pattern-gl.js</code>); Medium to optimize chain re-cuts &amp; allow re-choosing handle waists (non-separating curve surgery). <strong>2F:</strong> Requires embedding FN's pants-tree engine.</p>
+            </td>
+          </tr>
+
+          <tr data-fn="no" data-tf="still" data-geom="H">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">Genus g ≥ 5 or &gt; 8 features</span>
+              <div class="sig-list">
+                <span class="sig-chip">ooooo <a class="lnk-tf" href="two-features-two-handles.html#k=ooooo">2F</a></span>
+                <span class="sig-chip">oooooo <a class="lnk-tf" href="two-features-two-handles.html#k=oooooo">2F</a></span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">24D – 30D+</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-no">Not supported</span>
+              <p class="cell-note">Blocked by <code>MAX_FEATURES = 8</code> (each <code>o</code> takes 2 feature slots).</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-still">Still (g ≤ 6)</span>
+              <p class="cell-note">Still preview works up to <code>oooooo</code> (<code>room = 12</code>); <code>ooooooo</code> fails parse.</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-hard">Hard (FN)</span>
+              <p class="cell-note">Beyond raising <code>MAX_FEATURES</code>, genus ≥ 5 produces very long cuts (<code>cosh(L)</code> overflow in float64) and Dirichlet tiles with 50+ sides; requires shorter-tree heuristics and UBO/texture shaders.</p>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ====================================================================== -->
+  <!-- CLASS 3: CUSPED ORIENTABLE SURFACES                                    -->
+  <!-- ====================================================================== -->
+  <section class="class-block" id="cls-3" data-geom="H">
+    <div class="class-head">
+      <h2>3. Cusped orientable surfaces (order-∞ punctures, no mirrors)</h2>
+      <span class="gbadge g-hyp">Hyperbolic · cost &gt; 2</span>
+    </div>
+    <p class="class-lead">Finite-area punctured hyperbolic surfaces where one or more cone points have order <code>∞</code> (ideal vertices on <code>&part;H<sup>2</sup></code>, angle 0, Conway cost 1 each). Lengths to cusps are measured to their canonical horocycles of length 1.</p>
+    <div class="tbl-wrap">
+      <table class="surf-tbl">
+        <thead>
+          <tr>
+            <th>Subclass &amp; examples</th>
+            <th>Moduli</th>
+            <th>Fenchel–Nielsen</th>
+            <th>Two features, two handles</th>
+            <th>How hard to add / complete</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-fn="full" data-tf="still" data-geom="H">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">Rigid cusped triangles (3 features)</span>
+              <div class="sig-list">
+                <span class="sig-chip">23∞ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=23i">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=23i">2F</a></span>
+                <span class="sig-chip">2∞∞ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=2ii">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=2ii">2F</a></span>
+                <span class="sig-chip">∞∞∞ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=iii">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=iii">2F</a></span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">0D (rigid)</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-full">Full</span>
+              <p class="cell-note">Includes the modular surface <code>23∞</code> and thrice-punctured sphere <code>∞∞∞</code>. Open 3D cusp horns, chainmail collars, horocycle fence. Commas use 2D fallback (not WebGL2).</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-still">Still</span>
+              <p class="cell-note">Full WebGL2 tiling with O(1) parabolic horocycle jumps + open blue-rimmed 3D cusp horns via <code>ideal.js</code> &amp; <code>surface-ext.js</code>. Mathematically rigid (0D).</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-done">Complete</span>
+              <span class="diff d-easy">Easy (FN WebGL2)</span>
+              <p class="cell-note">Both apps render all rigid cusped triangles. Wiring FN's commas view to reuse 2F's WebGL2 ideal-polygon shader (<code>pattern-gl.js</code>) is Easy.</p>
+            </td>
+          </tr>
+
+          <tr data-fn="full" data-tf="still" data-geom="H">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">4-feature cusped spheres</span>
+              <div class="sig-list">
+                <span class="sig-chip">222∞ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=222i">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=222i">2F</a></span>
+                <span class="sig-chip">333∞ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=333i">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=333i">2F</a></span>
+                <span class="sig-chip">∞∞∞∞ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=iiii">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=iiii">2F</a></span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">2D (1 cut)</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-full">Full</span>
+              <p class="cell-note">Full interactive cutting around any pair (including cusp–cone and cusp–cusp pairs), Length &amp; Twist sliders, exact horocycle geodesics.</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-still">Still</span>
+              <p class="cell-note">Opens cleanly in WebGL2 <code>still</code> mode, but <code>specOf</code> rejects infinite cone orders so no Length/Twist sliders or recuts.</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-med">Medium (2F)</span>
+              <p class="cell-note">FN is complete. In 2F, extend <code>fourConeCentered</code> &amp; <code>recutH</code> to accept <code>p = ∞</code> (horocycle height <code>h</code> and ideal vertex placement from <code>pants.js</code>; WebGL2 ideal shader is already built!).</p>
+            </td>
+          </tr>
+
+          <tr data-fn="full" data-tf="bug" data-geom="H">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">5- &amp; 6-feature cusped spheres</span>
+              <div class="sig-list">
+                <span class="sig-chip">2222∞ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=2222i">FN</a></span>
+                <span class="sig-chip">22222∞ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=22222i">FN</a></span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">4D / 6D</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-full">Full</span>
+              <p class="cell-note">Full interactive multi-cut decomposition (2 or 3 cuts).</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-bug">Bug (throws)</span>
+              <p class="cell-note"><strong>Audit finding:</strong> <code>multiSpec(sig)</code> claims 5–6 cone signatures without checking <code>Number.isFinite</code>, so <code>multi.js</code> throws <code>the tile did not close</code> instead of falling back to <code>still</code>.</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-triv">Trivial (2F still fix)</span>
+              <span class="diff d-med">Medium (2F sliders)</span>
+              <p class="cell-note"><strong>Still fix:</strong> 1-line check in <code>multi.js</code> (<code>sig.cones.every(Number.isFinite)</code>). <strong>Interactive in 2F:</strong> Medium (add cusp formulas to <code>multi.js</code>).</p>
+            </td>
+          </tr>
+
+          <tr data-fn="full" data-tf="still" data-geom="H">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">Handles + cusps (3–8 features) &amp; 7–8 cusped cones</span>
+              <div class="sig-list">
+                <span class="sig-chip">o∞ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=oi">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=oi">2F</a></span>
+                <span class="sig-chip">o2∞ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=o2i">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=o2i">2F</a></span>
+                <span class="sig-chip">o∞∞ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=oii">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=oii">2F</a></span>
+                <span class="sig-chip">oo∞ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=ooi">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=ooi">2F</a></span>
+                <span class="sig-chip">2222222∞ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=2222222i">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=2222222i">2F</a></span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">2D – 10D</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-full">Full</span>
+              <p class="cell-note">Includes the once-punctured torus <code>o∞</code> (2D) through <code>oo∞</code> (8D) and 8-feature cusped spheres. 9+ features blocked by <code>MAX_FEATURES = 8</code>.</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-still">Still</span>
+              <p class="cell-note">WebGL2 ideal tiling + 3D surface up to <code>room ≤ 12</code> (even <code>22222222∞</code>); no sliders.</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-med">Medium (2F o∞/o2∞)</span>
+              <p class="cell-note">FN is complete up to 8 features. Making <code>o∞</code> / <code>o2∞</code> interactive in 2F is Medium (extend <code>o33Centered</code> for ideal cones); arbitrary genus needs FN's tree engine.</p>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ====================================================================== -->
+  <!-- CLASS 4: SMOOTH MIRRORS (*)                                            -->
+  <!-- ====================================================================== -->
+  <section class="class-block" id="cls-4" data-geom="H">
+    <div class="class-head">
+      <h2>4. Smooth mirrors (cornerless geodesic reflectors ∗)</h2>
+      <span class="gbadge g-hyp">Hyperbolic · cost &gt; 2</span>
+    </div>
+    <p class="class-lead">Hyperbolic orbifolds with one or more closed-geodesic mirror loops (<code>∗</code> with no digits after it). Each smooth mirror contributes <code>1</code> feature and <code>1</code> length coordinate (no twist along a pure reflector).</p>
+    <div class="tbl-wrap">
+      <table class="surf-tbl">
+        <thead>
+          <tr>
+            <th>Subclass &amp; examples</th>
+            <th>Moduli</th>
+            <th>Fenchel–Nielsen</th>
+            <th>Two features, two handles</th>
+            <th>How hard to add / complete</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-fn="full" data-tf="full" data-geom="H">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">3 finite cones + 1 smooth mirror (4 features)</span>
+              <div class="sig-list">
+                <span class="sig-chip">333∗ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=333*">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=333*">2F</a></span>
+                <span class="sig-chip">222∗ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=222*">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=222*">2F</a></span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">3D</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-full">Full</span>
+              <p class="cell-note">Mirror Length card + interactive isolating cut (Length, Twist) for any pair of the 4 features.</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-full">Full</span>
+              <p class="cell-note"><code>cone-star</code> mode: 3 sliders (Length, Twist, Mirror len) + all 6 stationary pair re-cuts.</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-done">Complete</span>
+              <p class="cell-note">Full 3D moduli supported in both apps.</p>
+            </td>
+          </tr>
+
+          <tr data-fn="full" data-tf="still" data-geom="H">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">All other 3–8 feature smooth-mirror surfaces</span>
+              <div class="sig-list">
+                <span class="sig-chip">23∗ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=23*">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=23*">2F</a></span>
+                <span class="sig-chip">o∗ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=o*">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=o*">2F</a></span>
+                <span class="sig-chip">∗∗∗ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=***">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=***">2F</a></span>
+                <span class="sig-chip">23∗∗ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=23**">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=23**">2F</a></span>
+                <span class="sig-chip">oo∗ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=oo*">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=oo*">2F</a></span>
+                <span class="sig-chip">2∞∗ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=2i*">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=2i*">2F</a></span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">1D – 11D</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-full">Full</span>
+              <p class="cell-note">Full moduli for every 3–8 feature combination of cones, cusps, handles, and multiple smooth mirrors (including <code>∗∗∗</code>, <code>∗∗∗∗</code>, <code>o∗</code>, <code>2∞∗</code>). 9+ features blocked by cap.</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-still">Still</span>
+              <p class="cell-note">Canonical tiling + 3D surface with red mirror rims up to <code>room ≤ 12</code>; 0 sliders.</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-easy">Easy (2F 3-feat)</span>
+              <span class="diff d-arch">Arch. (2F arbitrary)</span>
+              <p class="cell-note">FN is complete up to 8 features. Adding 3-feature interactive modes (<code>23∗</code>, <code>o∗</code>, <code>∗∗∗</code>) in 2F is Easy; arbitrary multi-mirror cutting needs FN's pants tree.</p>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ====================================================================== -->
+  <!-- CLASS 5: FINITE-CORNER MIRROR CROWNS & REFLECTIVE POLYGONS             -->
+  <!-- ====================================================================== -->
+  <section class="class-block" id="cls-5" data-geom="H">
+    <div class="class-head">
+      <h2>5. Finite-corner mirror crowns &amp; reflective polygons (∗p, ∗pq…)</h2>
+      <span class="gbadge g-hyp">Hyperbolic · cost &gt; 2</span>
+    </div>
+    <p class="class-lead">Mirrors broken by <em>k</em> ≥ 1 kaleidoscope corners of finite order <code>q<sub>j</sub></code> (angle <code>&pi;/q<sub>j</sub></code>). A crown on a surface with ≥ 3 features hangs off a closed-geodesic <em>neck</em> (Length &amp; Twist) plus <code>k &minus; 1</code> internal orthogeodesic arcs parting its corners. With ≤ 2 features (e.g. a reflective polygon <code>∗2345</code>), there is no neck — only orthogeodesic arcs.</p>
+    <div class="tbl-wrap">
+      <table class="surf-tbl">
+        <thead>
+          <tr>
+            <th>Subclass &amp; examples</th>
+            <th>Moduli</th>
+            <th>Fenchel–Nielsen</th>
+            <th>Two features, two handles</th>
+            <th>How hard to add / complete</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-fn="no" data-tf="still" data-geom="H">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">Reflective polygons (1 feature: single crown)</span>
+              <div class="sig-list">
+                <span class="sig-chip">∗237 <a class="lnk-tf" href="two-features-two-handles.html#k=*237">2F</a></span>
+                <span class="sig-chip">∗2223 <a class="lnk-tf" href="two-features-two-handles.html#k=*2223">2F</a></span>
+                <span class="sig-chip">∗2345 <a class="lnk-tf" href="two-features-two-handles.html#k=*2345">2F</a></span>
+                <span class="sig-chip">∗22222 <a class="lnk-tf" href="two-features-two-handles.html#k=*22222">2F</a></span>
+                <span class="sig-chip">∗222222 <a class="lnk-tf" href="two-features-two-handles.html#k=*222222">2F</a></span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">0D – 3D<br><small>(k &minus; 3)</small></td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-no">Not supported</span>
+              <p class="cell-note">Refused: requires ≥ 3 features so a crown has a neck. (Supported in the sibling <em>Orbifold editor</em> and older <code>fenchel-nielsen.html</code>.)</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-still">Still (≤ 6 corners)</span>
+              <p class="cell-note">Full WebGL2 kaleidoscope tiling + 3D plate surface up to 6 corners; no orthogeodesic sliders.</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-med">Medium (FN &amp; 2F)</span>
+              <p class="cell-note"><strong>FN:</strong> <code>pants.js</code> ALREADY builds right-angled hexagons for corner chains! Need neck-less collar root in <code>tree.js</code>, length-only orthogeodesic arc cuts in <code>carve.js</code>, and a 3D plate mesh in <code>gl3.js</code>. <strong>2F:</strong> Add orthogeodesic-arc slider mode.</p>
+            </td>
+          </tr>
+
+          <tr data-fn="no" data-tf="still" data-geom="H">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">2-feature crown surfaces (no neck)</span>
+              <div class="sig-list">
+                <span class="sig-chip">4∗3 <a class="lnk-tf" href="two-features-two-handles.html#k=4*3">2F</a></span>
+                <span class="sig-chip">3∗33 <a class="lnk-tf" href="two-features-two-handles.html#k=3*33">2F</a></span>
+                <span class="sig-chip">2∗222 <a class="lnk-tf" href="two-features-two-handles.html#k=2*222">2F</a></span>
+                <span class="sig-chip">∗2∗2 <a class="lnk-tf" href="two-features-two-handles.html#k=*2*2">2F</a></span>
+                <span class="sig-chip">∗22∗22 <a class="lnk-tf" href="two-features-two-handles.html#k=*22*22">2F</a></span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">0D – 4D</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-no">Not supported</span>
+              <p class="cell-note">Refused: only 2 features (<code>1 cone + 1 crown</code> or <code>2 crowns</code>), so no separating neck exists in <code>tree.js</code>.</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-still">Still</span>
+              <p class="cell-note">WebGL2 tiling + 3D surface rendered accurately; 0 sliders.</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-med">Medium (FN &amp; 2F)</span>
+              <p class="cell-note">Same orthogeodesic-collar machinery as polygons: <code>p∗q<sub>1</sub>…q<sub>k</sub></code> is doubled directly from the cone point without a neck; <code>∗p…∗q…</code> has one neck joining two collars (glued directly).</p>
+            </td>
+          </tr>
+
+          <tr data-fn="full" data-tf="still" data-geom="H">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">3-feature 1-corner crowns</span>
+              <div class="sig-list">
+                <span class="sig-chip">22∗3 <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=22*3">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=22*3">2F</a></span>
+                <span class="sig-chip">33∗2 <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=33*2">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=33*2">2F</a></span>
+                <span class="sig-chip">o∗2 <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=o*2">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=o*2">2F</a></span>
+                <span class="sig-chip">2∗2∗2 <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=2*2*2">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=2*2*2">2F</a></span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">2D / 4D</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-full">Full</span>
+              <p class="cell-note">Full moduli! With 1 corner there are 0 hidden internal crown arcs: neck Length &amp; Twist (+ handle waist on <code>o∗2</code>) parametrize the entire space.</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-still">Still</span>
+              <p class="cell-note">Opens in <code>still</code> mode only — note the asymmetry: <code>22∗∞</code> and <code>o∗∞</code> are interactive in 2F, while finite <code>22∗3</code> and <code>o∗2</code> are still!</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-easy">Easy (2F)</span>
+              <p class="cell-note">FN is complete. In 2F, generalize <code>crownSpec</code> / <code>crownCentered</code> / <code>handleCrownCentered</code> from <code>corner === ∞</code> to any finite <code>m ≥ 2</code> (replace <code>1</code> with <code>cos(&pi;/m)</code> in the mirror-distance relation).</p>
+            </td>
+          </tr>
+
+          <tr data-fn="full" data-tf="full" data-geom="H">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">4-feature: 3 finite cones + 1-corner crown</span>
+              <div class="sig-list">
+                <span class="sig-chip">333∗3 <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=333*3">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=333*3">2F</a></span>
+                <span class="sig-chip">234∗5 <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=234*5">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=234*5">2F</a></span>
+                <span class="sig-chip">222∗2 <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=222*2">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=222*2">2F</a></span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">4D</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-full">Full</span>
+              <p class="cell-note">Crown neck card (Length, Twist) + interactive isolating cut (Length, Twist) on any pair.</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-full">Full</span>
+              <p class="cell-note"><code>cone-star3</code> mode: all 4 sliders (Length, Twist, Corner shift, Mirror len) + all 6 stationary pair re-cuts.</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-done">Complete</span>
+              <p class="cell-note">Full 4D moduli supported in both apps.</p>
+            </td>
+          </tr>
+
+          <tr data-fn="partial" data-tf="still" data-geom="H">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">Multi-corner crowns (≥ 3 features, 2–6 corners)</span>
+              <div class="sig-list">
+                <span class="sig-chip">33∗23 <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=33*23">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=33*23">2F</a></span>
+                <span class="sig-chip">o∗23 <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=o*23">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=o*23">2F</a></span>
+                <span class="sig-chip">33∗234567 <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=33*234567">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=33*234567">2F</a></span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">3D – 15D</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-partial">Partial</span>
+              <p class="cell-note">Opens, cuts, and moves crown neck (Length, Twist) + outer cuts, <strong>but holds the <code>k &minus; 1</code> internal arcs between crown corners fixed at 2.4</strong> (corners cannot be selected/cut apart).</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-still">Still</span>
+              <p class="cell-note">Canonical tiling + 3D surface; 0 sliders.</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-easy">Easy–Med (FN)</span>
+              <span class="diff d-med">Medium (2F)</span>
+              <p class="cell-note"><strong>FN:</strong> The internal collar pants &amp; hidden arc cuts ALREADY exist in <code>tree.js</code>! Exposing length-only slider cards for them is Easy; letting users pick &amp; re-cut crown corners interactively is Medium.</p>
+            </td>
+          </tr>
+
+          <tr data-fn="full" data-tf="still" data-geom="H">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">5–8 feature 1-corner crowns</span>
+              <div class="sig-list">
+                <span class="sig-chip">2222∗3 <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=2222*3">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=2222*3">2F</a></span>
+                <span class="sig-chip">o2∗3 <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=o2*3">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=o2*3">2F</a></span>
+                <span class="sig-chip">oo∗2 <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=oo*2">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=oo*2">2F</a></span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">6D – 12D</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-full">Full</span>
+              <p class="cell-note">Full interactive pants cuts + crown neck card up to 8 features.</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-still">Still</span>
+              <p class="cell-note">Canonical tiling + 3D surface; 0 sliders.</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-arch">Arch. (2F)</span>
+              <p class="cell-note">FN is complete up to 8 features; general multi-cut support in 2F requires FN's tree engine.</p>
+            </td>
+          </tr>
+
+          <tr data-fn="no" data-tf="no" data-geom="H">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">Mirrors with ≥ 7 corners</span>
+              <div class="sig-list">
+                <span class="sig-chip">∗2222222</span>
+                <span class="sig-chip">33∗2222222</span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">4D+</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-no">Not supported</span>
+              <p class="cell-note">Parser enforces <code>corners.length ≤ 6</code> per mirror.</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-no">Not supported</span>
+              <p class="cell-note"><code>catalog.js</code> / <code>ideal.js</code> also enforces ≤ 6 corners per mirror.</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-easy">Easy (both)</span>
+              <p class="cell-note">Both geometry engines support arbitrary corner counts mathematically; raising the cap is mostly parser validation + 3D cup/plate label spacing.</p>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ====================================================================== -->
+  <!-- CLASS 6: INFINITY-MIRROR CROWNS (*∞)                                   -->
+  <!-- ====================================================================== -->
+  <section class="class-block" id="cls-6" data-geom="H">
+    <div class="class-head">
+      <h2>6. Infinity-mirror crowns (∗∞, ∗p∞, ∗∞∞…)</h2>
+      <span class="gbadge g-hyp">Hyperbolic · cost &gt; 2</span>
+    </div>
+    <p class="class-lead">Mirrors with one or more <strong>corners at infinity</strong> (order <code>∞</code> after <code>∗</code>): two mirror lines meet asymptotically at angle 0 on <code>&part;H<sup>2</sup></code> (half of a cusp, Conway cost <code>&frac12;</code> each). For a single-corner infinity mirror <code>∗∞</code>, its neck length <code>L</code> uniquely fixes mirror distance <code>d</code> via <code>sinh(L/2) sinh d = 1</code>.</p>
+    <div class="tbl-wrap">
+      <table class="surf-tbl">
+        <thead>
+          <tr>
+            <th>Subclass &amp; examples</th>
+            <th>Moduli</th>
+            <th>Fenchel–Nielsen</th>
+            <th>Two features, two handles</th>
+            <th>How hard to add / complete</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-fn="no" data-tf="still" data-geom="H">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">1- &amp; 2-feature ideal polygons / crowns (no neck)</span>
+              <div class="sig-list">
+                <span class="sig-chip">∗23∞ <a class="lnk-tf" href="two-features-two-handles.html#k=*23i">2F</a></span>
+                <span class="sig-chip">∗∞∞∞ <a class="lnk-tf" href="two-features-two-handles.html#k=*iii">2F</a></span>
+                <span class="sig-chip">∗234∞ <a class="lnk-tf" href="two-features-two-handles.html#k=*234i">2F</a></span>
+                <span class="sig-chip">3∗∞ <a class="lnk-tf" href="two-features-two-handles.html#k=3*i">2F</a></span>
+                <span class="sig-chip">2∗∞∞ <a class="lnk-tf" href="two-features-two-handles.html#k=2*ii">2F</a></span>
+                <span class="sig-chip">∗∞∗∞ <a class="lnk-tf" href="two-features-two-handles.html#k=*i*i">2F</a></span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">0D – 2D</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-no">Not supported</span>
+              <p class="cell-note">Refused: fewer than 3 features (no neck for the crown). Includes rigid <code>∗23∞</code>, <code>∗∞∞∞</code>, <code>3∗∞</code> and 1D <code>∗234∞</code>, <code>2∗∞∞</code>.</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-still">Still</span>
+              <p class="cell-note">WebGL2 tiling with smooth mirror-crowding fade + sharp-tipped 3D kaleidoscope plates via <code>ideal.js</code> &amp; <code>surface-ext.js</code>. (0 sliders on 1–2D deformable ones.)</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-med">Medium (FN &amp; 2F)</span>
+              <p class="cell-note">Exact same work as finite 1–2 feature crowns (Class 5): <code>pants.js</code> already handles ideal vertices in doubles; add neck-less collar root + orthogeodesic arc sliders.</p>
+            </td>
+          </tr>
+
+          <tr data-fn="full" data-tf="full" data-geom="H">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">3-feature single ∗∞ crowns (p q ∗ ∞ &amp; o ∗ ∞)</span>
+              <div class="sig-list">
+                <span class="sig-chip">22∗∞ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=22*i">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=22*i">2F</a></span>
+                <span class="sig-chip">23∗∞ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=23*i">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=23*i">2F</a></span>
+                <span class="sig-chip">33∗∞ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=33*i">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=33*i">2F</a></span>
+                <span class="sig-chip">o∗∞ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=o*i">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=o*i">2F</a></span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">2D / 4D</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-full">Full</span>
+              <p class="cell-note">Full moduli (0 hidden arcs): neck Length &amp; Twist (+ handle waist on <code>o∗∞</code>), open tongue 3D cup, chainmail + 2D commas with crowding fade.</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-full">Full</span>
+              <p class="cell-note"><code>crown</code> (2 sliders, exact canonical print match) and <code>handle-crown</code> (4 sliders), 120 Hz WebGL2 with O(1) parabolic horocycle jumps.</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-done">Complete</span>
+              <p class="cell-note">Fully interactive in both apps. (Note: cusped/multi-crown variants like <code>2∞∗∞</code>, <code>2∗∞∗∞</code> are Full in FN and Still in 2F.)</p>
+            </td>
+          </tr>
+
+          <tr data-fn="full" data-tf="full" data-geom="H">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">4-feature: 3 finite cones + ∗∞</span>
+              <div class="sig-list">
+                <span class="sig-chip">333∗∞ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=333*i">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=333*i">2F</a></span>
+                <span class="sig-chip">222∗∞ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=222*i">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=222*i">2F</a></span>
+                <span class="sig-chip">234∗∞ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=234*i">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=234*i">2F</a></span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">4D</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-full">Full</span>
+              <p class="cell-note">Neck card + arbitrary pair Cut (4 total parameters).</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-full">Full</span>
+              <p class="cell-note"><code>cone-star3</code> with <code>corner = ∞</code>: all 4 sliders, smooth <code>cornerFade</code> across <code>tc = 0</code>, all 6 stationary pair re-cuts, 120 Hz WebGL2.</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-done">Complete</span>
+              <p class="cell-note">Full 4D moduli supported in both apps.</p>
+            </td>
+          </tr>
+
+          <tr data-fn="partial" data-tf="still" data-geom="H">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">Multi-corner crowns with ∞ &amp; 5–8 feature ∗∞</span>
+              <div class="sig-list">
+                <span class="sig-chip">33∗2∞ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=33*2i">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=33*2i">2F</a></span>
+                <span class="sig-chip">33∗∞∞ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=33*ii">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=33*ii">2F</a></span>
+                <span class="sig-chip">o∗2∞ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=o*2i">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=o*2i">2F</a></span>
+                <span class="sig-chip">2222∗∞ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=2222*i">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=2222*i">2F</a></span>
+                <span class="sig-chip">oo∗∞ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=oo*i">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=oo*i">2F</a></span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">3D – 10D</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-partial">Full (1-corner) / Partial (2+)</span>
+              <p class="cell-note">Single-corner 5–8 feature surfaces (<code>2222∗∞</code>, <code>oo∗∞</code>) are Full. Multi-corner crowns (<code>33∗2∞</code>, <code>o∗∞∞</code>) move the neck &amp; outer cuts, but hold internal corner arcs at 2.4.</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-still">Still</span>
+              <p class="cell-note">WebGL2 ideal tiling + 3D surface; 0 sliders.</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-easy">Easy–Med (FN arcs)</span>
+              <span class="diff d-arch">Arch. (2F multi-cut)</span>
+              <p class="cell-note">Exposing FN's existing hidden collar-arc cuts (horocycle-measured when corners are <code>∞</code>) gives full moduli for <code>33∗2∞</code> &amp; <code>o∗∞∞</code>.</p>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ====================================================================== -->
+  <!-- CLASS 7: NON-ORIENTABLE HYPERBOLIC (CROSSCAPS ×)                       -->
+  <!-- ====================================================================== -->
+  <section class="class-block" id="cls-7" data-geom="H">
+    <div class="class-head">
+      <h2>7. Non-orientable hyperbolic orbifolds (crosscaps ×)</h2>
+      <span class="gbadge g-hyp">Hyperbolic · cost &gt; 2</span>
+    </div>
+    <p class="class-lead">Orbifolds containing one or more crosscaps / miracles (<code>×</code>, Conway cost 1 each; note Dyck's identity <code>o× = ×××</code>). Cutting a crosscap open along its one-sided core geodesic yields a Möbius cuff of length <code>2ℓ</code> glued to itself by a half-period glide reflection (contributing 1 length coordinate, no twist).</p>
+    <div class="tbl-wrap">
+      <table class="surf-tbl">
+        <thead>
+          <tr>
+            <th>Subclass &amp; examples</th>
+            <th>Moduli</th>
+            <th>Fenchel–Nielsen</th>
+            <th>Two features, two handles</th>
+            <th>How hard to add / complete</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-fn="no" data-tf="full" data-geom="H">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">3 finite cones + 1 crosscap (4 features)</span>
+              <div class="sig-list">
+                <span class="sig-chip">333× <a class="lnk-tf" href="two-features-two-handles.html#k=333x">2F</a></span>
+                <span class="sig-chip">222× <a class="lnk-tf" href="two-features-two-handles.html#k=222x">2F</a></span>
+                <span class="sig-chip">234× <a class="lnk-tf" href="two-features-two-handles.html#k=234x">2F</a></span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">3D</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-no">Not supported</span>
+              <p class="cell-note">Parser rejects <code>×</code> outright ("crosscaps are not cut on this page: they are on the Orbifold editor").</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-full">Full</span>
+              <p class="cell-note"><code>cone-x</code> mode: all 3 sliders (Length, Twist, Glide len) + all 6 exact stationary pair re-cuts + dashed glide axes.</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-hard">Med–Hard (FN)</span>
+              <p class="cell-note"><strong>2F is complete!</strong> In <strong>FN</strong>, a crosscap cuff is structurally like a smooth mirror <code>∗</code> (1-sided end, length-only, no twist) except crossing applies a glide <code>tx(L/2)&middot;reflect</code>. Complexity lives in <code>carve.js</code> (arcs crossing <code>×</code> can reverse orientation / produce one-sided curves), chainmail traversal across glides, and 3D crosscap mesh in <code>gl3.js</code>.</p>
+            </td>
+          </tr>
+
+          <tr data-fn="no" data-tf="still" data-geom="H">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">All other hyperbolic crosscap surfaces</span>
+              <div class="sig-list">
+                <span class="sig-chip">23× <a class="lnk-tf" href="two-features-two-handles.html#k=23x">2F</a></span>
+                <span class="sig-chip">2222× <a class="lnk-tf" href="two-features-two-handles.html#k=2222x">2F</a></span>
+                <span class="sig-chip">××× <a class="lnk-tf" href="two-features-two-handles.html#k=xxx">2F</a></span>
+                <span class="sig-chip">2∗× <a class="lnk-tf" href="two-features-two-handles.html#k=2*x">2F</a></span>
+                <span class="sig-chip">∗23× <a class="lnk-tf" href="two-features-two-handles.html#k=*23x">2F</a></span>
+                <span class="sig-chip">2∞× <a class="lnk-tf" href="two-features-two-handles.html#k=2ix">2F</a></span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">1D – 6D+</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-no">Not supported</span>
+              <p class="cell-note">All <code>×</code> signatures rejected (includes <code>o× = ×××</code>, mixed <code>∗×</code>, and cusped <code>2∞×</code>).</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-still">Still</span>
+              <p class="cell-note">Full WebGL2 tiling (with dashed glide axes) + 3D surface up to <code>room ≤ 12</code>, including cusped <code>2∞×</code>, <code>∞××</code>, <code>∞∗×</code>; 0 sliders.</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-hard">Med–Hard (FN)</span>
+              <span class="diff d-med">Easy–Med (2F 3-feat)</span>
+              <p class="cell-note"><strong>FN:</strong> Same Möbius-cuff extension as <code>333×</code> handles all 3–8 feature combinations (<code>23×</code>, <code>×××</code>, <code>2∗×</code>, <code>2∞×</code>) at once; 2-feature <code>∗23×</code> also needs collar support. (Also already exists in older <code>docs/js/fenchel-nielsen/hyperbolic.js</code>.)</p>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ====================================================================== -->
+  <!-- CLASS 8: EUCLIDEAN WALLPAPER GROUPS (17)                               -->
+  <!-- ====================================================================== -->
+  <section class="class-block" id="cls-8" data-geom="E">
+    <div class="class-head">
+      <h2>8. Euclidean wallpaper groups (all 17 · rank-2 lattice Z<sup>2</sup>)</h2>
+      <span class="gbadge g-euc">Euclidean · cost = 2</span>
+    </div>
+    <p class="class-lead">Compact flat orbifolds tiling <strong>E<sup>2</sup></strong> with a 2D translation lattice (no <code>∞</code>). Modulo overall scale (fixed tile area) and rotation, 2 have a 2D shape space (length + twist), 7 have a 1D aspect ratio, and 8 are rigid (0D).</p>
+    <div class="tbl-wrap">
+      <table class="surf-tbl">
+        <thead>
+          <tr>
+            <th>Subclass &amp; examples</th>
+            <th>Moduli</th>
+            <th>Fenchel–Nielsen</th>
+            <th>Two features, two handles</th>
+            <th>How hard to add / complete</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-fn="full" data-tf="full" data-geom="E">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">Flat pillowcase <code>2222</code> (p2)</span>
+              <div class="sig-list">
+                <span class="sig-chip">2222 <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=2222">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=2222">2F</a></span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">2D (area 2)</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-full">Full</span>
+              <p class="cell-note">Dedicated Euclidean module <code>flat.js</code>: arbitrary pair cut, Length &amp; Twist sliders, Join/re-cut, chainmail + commas.</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-full">Full</span>
+              <p class="cell-note"><code>pillow</code> mode: Length &amp; Twist sliders + all 6 exact stationary pair re-cuts (lattice superbase reduction).</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-done">Complete</span>
+              <p class="cell-note">The sole Euclidean group supported interactively in both apps.</p>
+            </td>
+          </tr>
+
+          <tr data-fn="no" data-tf="still" data-geom="E">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">Flat torus <code>o</code> (p1)</span>
+              <div class="sig-list">
+                <span class="sig-chip">o <a class="lnk-tf" href="two-features-two-handles.html#k=o">2F</a></span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">2D (area 1)</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-no">Not supported</span>
+              <p class="cell-note">Refused as flat with 2 features ("it is on <a href="the-twist-of-o.html">The twist of o</a>").</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-still">Still</span>
+              <p class="cell-note">Square lattice preview + 3D torus; 0 sliders.</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-easy">Easy (both)</span>
+              <p class="cell-note">Just a 2D oblique lattice <code>(L, tw)</code> (1 cut along the handle waist, identical math to <code>flat.js</code> / <code>pillowCentered</code> — and already built in <code>the-twist-of-o.html</code> &amp; <code>docs/js/fenchel-nielsen/euclidean.js</code>).</p>
+            </td>
+          </tr>
+
+          <tr data-fn="no" data-tf="still" data-geom="E">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">7 one-parameter deformable wallpapers</span>
+              <div class="sig-list">
+                <span class="sig-chip">∗2222 <a class="lnk-tf" href="two-features-two-handles.html#k=*2222">2F</a></span>
+                <span class="sig-chip">22∗ <a class="lnk-tf" href="two-features-two-handles.html#k=22*">2F</a></span>
+                <span class="sig-chip">22× <a class="lnk-tf" href="two-features-two-handles.html#k=22x">2F</a></span>
+                <span class="sig-chip">2∗22 <a class="lnk-tf" href="two-features-two-handles.html#k=2*22">2F</a></span>
+                <span class="sig-chip">∗∗ <a class="lnk-tf" href="two-features-two-handles.html#k=**">2F</a></span>
+                <span class="sig-chip">∗× <a class="lnk-tf" href="two-features-two-handles.html#k=*x">2F</a></span>
+                <span class="sig-chip">×× <a class="lnk-tf" href="two-features-two-handles.html#k=xx">2F</a></span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">1D (aspect)</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-no">Not supported</span>
+              <p class="cell-note">All 7 rejected (not hyperbolic; <code>flat.js</code> handles only <code>2222</code>).</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-still">Still</span>
+              <p class="cell-note">All 7 open cleanly in <code>still</code> mode with exact Euclidean tiling + 3D surface; 0 sliders.</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-easy">Easy (2F)</span>
+              <span class="diff d-med">Easy–Med (FN)</span>
+              <p class="cell-note"><strong>Reusable code already in repo!</strong> <code>docs/js/fenchel-nielsen/euclidean.js</code> already parametrizes all 17 wallpaper groups with exact Dirichlet domains. Needs a single Length/aspect slider (no twist) + 3D flat shapes (annulus, Klein bottle, rectangle, Möbius band).</p>
+            </td>
+          </tr>
+
+          <tr data-fn="no" data-tf="still" data-geom="E">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">8 rigid wallpapers (square &amp; hex lattices)</span>
+              <div class="sig-list">
+                <span class="sig-chip">333 <a class="lnk-tf" href="two-features-two-handles.html#k=333">2F</a></span>
+                <span class="sig-chip">442 <a class="lnk-tf" href="two-features-two-handles.html#k=442">2F</a></span>
+                <span class="sig-chip">632 <a class="lnk-tf" href="two-features-two-handles.html#k=632">2F</a></span>
+                <span class="sig-chip">∗333 <a class="lnk-tf" href="two-features-two-handles.html#k=*333">2F</a></span>
+                <span class="sig-chip">∗442 <a class="lnk-tf" href="two-features-two-handles.html#k=*442">2F</a></span>
+                <span class="sig-chip">∗632 <a class="lnk-tf" href="two-features-two-handles.html#k=*632">2F</a></span>
+                <span class="sig-chip">3∗3 <a class="lnk-tf" href="two-features-two-handles.html#k=3*3">2F</a></span>
+                <span class="sig-chip">4∗2 <a class="lnk-tf" href="two-features-two-handles.html#k=4*2">2F</a></span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">0D (rigid)</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-no">Not supported</span>
+              <p class="cell-note">Rejected (flat, 0D rigid — nothing to cut or deform).</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-still">Still</span>
+              <p class="cell-note">All 8 open cleanly in <code>still</code> mode. Mathematically rigid (no sliders exist).</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-done">Complete (2F)</span>
+              <span class="diff d-easy">Easy (FN display)</span>
+              <p class="cell-note">Display-only in FN: trivial to route via <code>euclidean.js</code> or <code>classification-of-surfaces</code> domains (0 sliders).</p>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ====================================================================== -->
+  <!-- CLASS 9: EUCLIDEAN FRIEZE GROUPS (7) — INCLUDING 22∞                   -->
+  <!-- ====================================================================== -->
+  <section class="class-block" id="cls-9" data-geom="E">
+    <div class="class-head">
+      <h2>9. Euclidean frieze groups (all 7 · rank-1 strip lattice Z, incl. 22∞)</h2>
+      <span class="gbadge g-euc">Euclidean · cost = 2</span>
+    </div>
+    <p class="class-lead">Symmetry groups of an infinite flat strip in <strong>E<sup>2</sup></strong>: exactly 7 Conway signatures with <strong>cost = 2</strong> (<code>&chi; = 0</code>) containing at least one <code>∞</code>. Unlike wallpapers (rank-2 lattice <code>Z<sup>2</sup></code>), friezes have only a single translation period <code>L</code> along the strip — so <strong>all 7 are 0D rigid up to Euclidean similarity</strong> (1D pure scale <code>L</code> up to isometry). See the <a href="#deep-frieze">deep dive on <code>22∞</code> below</a>.</p>
+    <div class="tbl-wrap">
+      <table class="surf-tbl">
+        <thead>
+          <tr>
+            <th>Subclass &amp; examples</th>
+            <th>Moduli</th>
+            <th>Fenchel–Nielsen</th>
+            <th>Two features, two handles</th>
+            <th>How hard to add / complete</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-fn="no" data-tf="no" data-geom="E">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">Half-turn friezes: <code>22∞</code> &amp; <code>2∗∞</code></span>
+              <div class="sig-list">
+                <span class="sig-chip">22∞ (p112)</span>
+                <span class="sig-chip">2∗∞ (p2mg)</span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">0D sim.<br><small>(1D scale L)</small></td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-no">Not supported</span>
+              <p class="cell-note">Explicitly refused as flat friezes ("its pattern is a frieze, a strip, which this page does not draw"). Suggests raising an order or adding a cone point (e.g. <code>22∗∞</code>).</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-no">Not supported</span>
+              <p class="cell-note">Explicitly refused by <code>isFrieze(sig)</code>; popup offers hyperbolic neighbors (<code>22∞ → 23∞, 22∗∞</code>; <code>2∗∞ → 22∗∞, 3∗∞</code>).</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-easy">Easy (flat strip)</span>
+              <span class="diff d-med">Medium (H<sup>2</sup> funnel)</span>
+              <p class="cell-note"><strong>As flat frieze:</strong> Easy (~200 LOC <code>frieze.js</code> tiling a 1D strip in E<sup>2</sup> + open-ended 3D half-pillow/strip; optional scale slider <code>L</code>, no twist possible). <strong>As hyperbolic funnel:</strong> see Class 11 (two 2-cones in H<sup>2</sup> at distance <code>L/2</code> form a 1D flaring funnel, not a cusp!).</p>
+            </td>
+          </tr>
+
+          <tr data-fn="no" data-tf="no" data-geom="E">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">Mirror, cylinder &amp; glide friezes (5 remaining)</span>
+              <div class="sig-list">
+                <span class="sig-chip">∗∞∞ (pm11)</span>
+                <span class="sig-chip">∗22∞ (p2mm)</span>
+                <span class="sig-chip">∞∞ (p1)</span>
+                <span class="sig-chip">∞∗ (p1m1)</span>
+                <span class="sig-chip">∞× (p11g)</span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">0D sim.<br><small>(1D scale L)</small></td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-no">Not supported</span>
+              <p class="cell-note">All 5 rejected (<code>∗∞∞, ∗22∞</code> as flat friezes; <code>∞∞, ∞∗</code> as &lt; 3 features; <code>∞×</code> for crosscap).</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-no">Not supported</span>
+              <p class="cell-note">All 5 detected by <code>isFrieze(sig)</code> and refused with hyperbolic suggestions.</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-easy">Easy (both)</span>
+              <p class="cell-note">The same <code>frieze.js</code> 2D strip renderer handles all 7 frieze groups simultaneously (each is generated by 1–2 elementary E<sup>2</sup> motions: translation, glide, half-turn, or horizontal/vertical mirror).</p>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ====================================================================== -->
+  <!-- CLASS 10: SPHERICAL / ELLIPTIC ORBIFOLDS (14 FAMILIES)                 -->
+  <!-- ====================================================================== -->
+  <section class="class-block" id="cls-10" data-geom="S">
+    <div class="class-head">
+      <h2>10. Spherical / elliptic orbifolds (all 14 families + trivial)</h2>
+      <span class="gbadge g-sph">Spherical · cost &lt; 2</span>
+    </div>
+    <p class="class-lead">Finite point groups acting on the round 2-sphere <strong>S<sup>2</sup></strong> (discrete subgroups of O(3), <code>&chi; &gt; 0</code>): 7 infinite axial families plus 7 polyhedral groups. Every constant-curvature spherical orbifold is <strong>0D rigid</strong> — there are no continuous Fenchel–Nielsen deformations.</p>
+    <div class="tbl-wrap">
+      <table class="surf-tbl">
+        <thead>
+          <tr>
+            <th>Subclass &amp; examples</th>
+            <th>Moduli</th>
+            <th>Fenchel–Nielsen</th>
+            <th>Two features, two handles</th>
+            <th>How hard to add / complete</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-fn="no" data-tf="still" data-geom="S">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">7 axial families (plus ∗ and ×)</span>
+              <div class="sig-list">
+                <span class="sig-chip">33 <a class="lnk-tf" href="two-features-two-handles.html#k=33">2F</a></span>
+                <span class="sig-chip">∗33 <a class="lnk-tf" href="two-features-two-handles.html#k=*33">2F</a></span>
+                <span class="sig-chip">3∗ <a class="lnk-tf" href="two-features-two-handles.html#k=3*">2F</a></span>
+                <span class="sig-chip">3× <a class="lnk-tf" href="two-features-two-handles.html#k=3x">2F</a></span>
+                <span class="sig-chip">225 <a class="lnk-tf" href="two-features-two-handles.html#k=225">2F</a></span>
+                <span class="sig-chip">∗225 <a class="lnk-tf" href="two-features-two-handles.html#k=*225">2F</a></span>
+                <span class="sig-chip">2∗5 <a class="lnk-tf" href="two-features-two-handles.html#k=2*5">2F</a></span>
+                <span class="sig-chip">∗ <a class="lnk-tf" href="two-features-two-handles.html#k=*">2F</a></span>
+                <span class="sig-chip">× <a class="lnk-tf" href="two-features-two-handles.html#k=x">2F</a></span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">0D (rigid)</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-no">Not supported</span>
+              <p class="cell-note">Rejected (not hyperbolic; no Fenchel–Nielsen cuts exist on S<sup>2</sup>).</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-still">Still</span>
+              <p class="cell-note">All 7 families (for <code>n = 2..9</code>) plus <code>∗</code> and <code>×</code> render live via stereographic projection + 3D surface.</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-done">Complete (2F)</span>
+              <span class="diff d-med">Medium (FN display)</span>
+              <p class="cell-note">Display-only in FN: requires routing spherical domains through the shared <code>pattern-ext.js</code> S<sup>2</sup> renderer (already imported by FN!) + spherical 3D meshes.</p>
+            </td>
+          </tr>
+
+          <tr data-fn="no" data-tf="still" data-geom="S">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">7 polyhedral groups (T, T<sub>d</sub>, T<sub>h</sub>, O, O<sub>h</sub>, I, I<sub>h</sub>)</span>
+              <div class="sig-list">
+                <span class="sig-chip">332 <a class="lnk-tf" href="two-features-two-handles.html#k=332">2F</a></span>
+                <span class="sig-chip">∗332 <a class="lnk-tf" href="two-features-two-handles.html#k=*332">2F</a></span>
+                <span class="sig-chip">3∗2 <a class="lnk-tf" href="two-features-two-handles.html#k=3*2">2F</a></span>
+                <span class="sig-chip">432 <a class="lnk-tf" href="two-features-two-handles.html#k=432">2F</a></span>
+                <span class="sig-chip">∗432 <a class="lnk-tf" href="two-features-two-handles.html#k=*432">2F</a></span>
+                <span class="sig-chip">532 <a class="lnk-tf" href="two-features-two-handles.html#k=532">2F</a></span>
+                <span class="sig-chip">∗532 <a class="lnk-tf" href="two-features-two-handles.html#k=*532">2F</a></span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">0D (rigid)</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-no">Not supported</span>
+              <p class="cell-note">Rejected (not hyperbolic; rigid).</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-still">Still</span>
+              <p class="cell-note">All 7 render cleanly on stereographic plane + 3D sphere.</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-done">Complete (2F)</span>
+              <span class="diff d-med">Medium (FN display)</span>
+              <p class="cell-note">Same S<sup>2</sup> still-display route in FN as the axial families.</p>
+            </td>
+          </tr>
+
+          <tr data-fn="no" data-tf="no" data-geom="S">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">Trivial sphere <code>1</code> (identity group)</span>
+              <div class="sig-list">
+                <span class="sig-chip">1</span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">0D (rigid)</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-no">Not supported</span>
+              <p class="cell-note">Digit <code>1</code> rejected by parser.</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-no">Not supported</span>
+              <p class="cell-note"><code>parseIdeal('1')</code> returns <code>null</code> (even though <code>classification-of-surfaces</code> has <code>trivial()</code>).</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-triv">Trivial (2F)</span>
+              <p class="cell-note">Allow <code>'1'</code> in <code>parseIdeal</code> and drop the empty-feature guard in <code>stillSpec</code> (2 lines).</p>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ====================================================================== -->
+  <!-- CLASS 11: INFINITE-AREA HYPERBOLIC ORBIFOLDS (OPEN FUNNELS)            -->
+  <!-- ====================================================================== -->
+  <section class="class-block" id="cls-11" data-geom="X">
+    <div class="class-head">
+      <h2>11. Infinite-area hyperbolic orbifolds (open funnels / Schottky groups)</h2>
+      <span class="gbadge g-ext">Fuchsian 2nd kind · ∞ area</span>
+    </div>
+    <p class="class-lead">Discrete groups of <strong>H<sup>2</sup></strong> with infinite covolume: surfaces with open <em>flaring funnels</em> bounded by closed geodesics of length <code>L<sub>i</sub> &gt; 0</code> instead of reflecting mirrors <code>∗</code> (e.g. a flaring pair of pants, a one-holed torus with an open funnel, or the <em>hyperbolic</em> <code>22</code> + funnel cousin of frieze <code>22∞</code>). Their limit set on <code>&part;H<sup>2</sup></code> is a Cantor set rather than the full circle.</p>
+    <div class="tbl-wrap">
+      <table class="surf-tbl">
+        <thead>
+          <tr>
+            <th>Subclass &amp; examples</th>
+            <th>Moduli</th>
+            <th>Fenchel–Nielsen</th>
+            <th>Two features, two handles</th>
+            <th>How hard to add / complete</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-fn="no" data-tf="no" data-geom="X">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">Geodesic-boundary / funnel surfaces &amp; Schottky groups</span>
+              <div class="sig-list">
+                <span class="sig-chip">22 + funnel</span>
+                <span class="sig-chip">23 + funnel</span>
+                <span class="sig-chip">3-funnel pants</span>
+                <span class="sig-chip">o + funnel</span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">1D – 3D+</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-no">Not supported</span>
+              <p class="cell-note">No notation or rendering for unreflected open funnels; smooth mirrors <code>∗</code> always reflect tiles across their boundary geodesic.</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-no">Not supported</span>
+              <p class="cell-note">Both CPU and WebGL2 fold loops assume every tile edge is glued and maps back into the fundamental domain.</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-med">Medium (FN)</span>
+              <span class="diff d-hard">Hard (2F)</span>
+              <p class="cell-note"><strong>Surprisingly feasible in FN!</strong> A smooth mirror <code>∗</code> in <code>pants.js</code>/<code>tree.js</code> ALREADY builds the exact geodesic boundary cuff of length <code>L</code>. Adding an "open funnel" symbol (say <code>F</code> or <code>b</code>) means not reflecting tiles across that cuff, shading the exterior funnel region cleanly, and drawing an open flared horn in <code>gl3.js</code>. <strong>In 2F:</strong> Hard — requires "escape/exterior" unglued edges in <code>pattern-gl.js</code> &amp; <code>pattern-ext.js</code>.</p>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ====================================================================== -->
+  <!-- CLASS 12: BAD (NON-GEOMETRIC) ORBIFOLDS                                -->
+  <!-- ====================================================================== -->
+  <section class="class-block" id="cls-12" data-geom="X">
+    <div class="class-head">
+      <h2>12. Bad (non-geometric) 2-orbifolds &amp; sub-$2 ideal signatures</h2>
+      <span class="gbadge g-ext">Non-geometric · impossible</span>
+    </div>
+    <p class="class-lead">By Thurston's Orbifold Geometrization Theorem, exactly four compact families of 2-orbifolds (and their sub-$2 ideal counterparts) have <strong>no</strong> constant-curvature universal cover by S<sup>2</sup>, E<sup>2</sup>, or H<sup>2</sup>. No regular pattern in any of the three planes can realize their signature.</p>
+    <div class="tbl-wrap">
+      <table class="surf-tbl">
+        <thead>
+          <tr>
+            <th>Subclass &amp; examples</th>
+            <th>Moduli</th>
+            <th>Fenchel–Nielsen</th>
+            <th>Two features, two handles</th>
+            <th>How hard to add / complete</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-fn="no" data-tf="no" data-geom="X">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">Thurston's 4 bad compact orbifolds</span>
+              <div class="sig-list">
+                <span class="sig-chip">p (teardrop: 2, 3)</span>
+                <span class="sig-chip">p q (spindle: 23, 25)</span>
+                <span class="sig-chip">∗p (∗2, ∗3)</span>
+                <span class="sig-chip">∗p q (∗23, ∗25)</span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">N/A</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-imp">Impossible</span>
+              <p class="cell-note">Properly rejected.</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-imp">Impossible</span>
+              <p class="cell-note">Properly rejected with Conway's proviso explanation &amp; nearest valid suggestions (<code>whyNot</code>).</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-imp">Mathematically impossible</span>
+              <p class="cell-note">No metric tiling exists on S<sup>2</sup>, E<sup>2</sup>, or H<sup>2</sup>. (At most one could show an abstract 3D topological teardrop/spindle with an empty pattern pane.)</p>
+            </td>
+          </tr>
+
+          <tr data-fn="no" data-tf="no" data-geom="X">
+            <td class="col-sub" data-label="Subclass">
+              <span class="sub-name">Sub-$2 ideal signatures</span>
+              <div class="sig-list">
+                <span class="sig-chip">∞</span>
+                <span class="sig-chip">2∞, 3∞</span>
+                <span class="sig-chip">∗∞</span>
+                <span class="sig-chip">∗2∞, ∗3∞</span>
+              </div>
+            </td>
+            <td class="col-dim" data-label="Moduli">N/A</td>
+            <td class="col-fn" data-label="Fenchel–Nielsen">
+              <span class="pill st-imp">Impossible</span>
+              <p class="cell-note">Properly rejected (cost &lt; 2 with an ideal point).</p>
+            </td>
+            <td class="col-tf" data-label="Two features, two handles">
+              <span class="pill st-imp">Impossible</span>
+              <p class="cell-note">Properly rejected with hyperbolic offers (<code>23∞, 22∗∞</code>).</p>
+            </td>
+            <td class="col-dif" data-label="Difficulty">
+              <span class="diff d-imp">Mathematically impossible</span>
+              <p class="cell-note">No finite-area hyperbolic or flat orbifold structure exists (a single cusp on S<sup>2</sup> cannot close a fundamental polygon).</p>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  </div>
+
+  <!-- ====================================================================== -->
+  <!-- DEEP DIVE: FRIEZE GROUPS (ESPECIALLY 22∞) & OTHER SYMMETRIES           -->
+  <!-- ====================================================================== -->
+  <h2 id="deep-frieze">Deep dive: Frieze symmetries (<code>22∞</code> and all 7 strip groups)</h2>
+  <p>Why does typing <code>22∞</code> (or <code>2∗∞</code>, <code>∗∞∞</code>, <code>∗22∞</code>) get rejected right now, and how does <code>22∞</code> relate to <code>2222</code> and <code>22∗∞</code>?</p>
+
+  <div class="callout">
+    <h3>Why <code>22∞</code> has no twist (and no aspect ratio) in Euclidean geometry</h3>
+    <p>Compare the flat pillow <code>2222</code> with the frieze <code>22∞</code>:</p>
+    <p><strong>1. In <code>2222</code></strong> (cost <code>&frac12;+&frac12;+&frac12;+&frac12; = 2</code>), a flat cylinder of girth <code>L</code> is pinched shut at <em>both</em> ends onto 2–2 segments separated by height <code>h</code> and relative shear <code>tw</code>. Fixing area leaves <strong>2 dimensionless moduli</strong>: aspect ratio <code>L/h</code> and twist <code>tw</code>.</p>
+    <p><strong>2. In <code>22∞</code></strong> (cost <code>&frac12;+&frac12;+1 = 2</code>), the top pair of order-2 cone points escapes to infinity (<code>h → ∞</code>). What remains is an <strong>infinite flat half-pillow</strong>: a single folded 2–2 segment of length <code>L/2</code> at the bottom, opening into an unbounded flat cylinder toward <code>+∞</code>. Any rotation of the open infinite end is absorbed by a global isometry (no second end to twist against!), and there is no finite height <code>h</code> to compare with <code>L</code>. The sole remaining number <code>L</code> is pure overall scale — so <code>22∞</code> is <strong>0D rigid up to Euclidean similarity</strong>.</p>
+    <p><strong>3. What if you put <code>22∞</code> in the hyperbolic plane H<sup>2</sup>?</strong> Two half-turns <code>R<sub>A</sub>, R<sub>B</sub></code> at hyperbolic distance <code>L/2 &gt; 0</code> generate a <em>hyperbolic translation</em> (not a parabolic!), so <code>H<sup>2</sup>/&langle;R<sub>A</sub>, R<sub>B</sub>&rangle;</code> is a 1-parameter <strong>infinite-area hyperbolic funnel</strong> (Class 11) rather than a cusp. Placing a mirror across that funnel and pinching it to an ideal corner adds cost <code>+3/2</code> (cost = <code>5/2 &gt; 2</code>) and turns it into <strong><code>22∗∞</code></strong> — which <em>is</em> hyperbolic, 2-dimensional (<code>L, tw</code>), and already supported interactively in both apps!</p>
+  </div>
+
+  <div class="tbl-wrap">
+    <table class="surf-tbl">
+      <thead>
+        <tr>
+          <th>Conway</th>
+          <th>IUC</th>
+          <th>Conway name</th>
+          <th>Cost check</th>
+          <th>Quotient orbifold &amp; Euclidean generators</th>
+          <th>Moduli (E<sup>2</sup>)</th>
+          <th>Nearest hyperbolic neighbor</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td data-label="Conway"><strong><code>22∞</code></strong></td>
+          <td data-label="IUC"><code>p112</code></td>
+          <td data-label="Name">Spinning Hop</td>
+          <td data-label="Cost"><code>&frac12; + &frac12; + 1 = 2</code></td>
+          <td data-label="Quotient">Open flat half-pillow: two half-turns spaced <code>L/2</code> apart along the midline (product = translation by <code>L</code>).</td>
+          <td data-label="Moduli">0D sim. (1D scale <code>L</code>)</td>
+          <td data-label="Neighbor"><a href="fenchel-nielsen-cut.html#k=23i"><code>23∞</code></a>, <a href="fenchel-nielsen-cut.html#k=22*i"><code>22∗∞</code></a>, <a href="fenchel-nielsen-cut.html#k=222i"><code>222∞</code></a></td>
+        </tr>
+        <tr>
+          <td data-label="Conway"><strong><code>2∗∞</code></strong></td>
+          <td data-label="IUC"><code>p2mg</code></td>
+          <td data-label="Name">Spinning Sidle</td>
+          <td data-label="Cost"><code>&frac12; + 1 + &frac12; = 2</code></td>
+          <td data-label="Quotient">Half-strip bounded by a vertical mirror and folded by a 180° rotation at distance <code>L/4</code> (implies horizontal glide).</td>
+          <td data-label="Moduli">0D sim. (1D scale <code>L</code>)</td>
+          <td data-label="Neighbor"><a href="fenchel-nielsen-cut.html#k=22*i"><code>22∗∞</code></a>, <a href="two-features-two-handles.html#k=3*i"><code>3∗∞</code></a></td>
+        </tr>
+        <tr>
+          <td data-label="Conway"><strong><code>∗∞∞</code></strong></td>
+          <td data-label="IUC"><code>pm11</code></td>
+          <td data-label="Name">Sidle</td>
+          <td data-label="Cost"><code>1 + &frac12; + &frac12; = 2</code></td>
+          <td data-label="Quotient">Infinite strip between two parallel vertical mirrors spaced <code>L/2</code> apart, meeting at ideal corners at <code>&plusmn;∞</code>.</td>
+          <td data-label="Moduli">0D sim. (1D scale <code>L</code>)</td>
+          <td data-label="Neighbor"><a href="two-features-two-handles.html#k=*iii"><code>∗∞∞∞</code></a>, <a href="two-features-two-handles.html#k=2*ii"><code>2∗∞∞</code></a></td>
+        </tr>
+        <tr>
+          <td data-label="Conway"><strong><code>∗22∞</code></strong></td>
+          <td data-label="IUC"><code>p2mm</code></td>
+          <td data-label="Name">Spinning Jump</td>
+          <td data-label="Cost"><code>1 + &frac14; + &frac14; + &frac12; = 2</code></td>
+          <td data-label="Quotient">Half-infinite rectangular strip: one finite bottom mirror (length <code>L/2</code>) with two right-angle corners to parallel vertical mirrors.</td>
+          <td data-label="Moduli">0D sim. (1D scale <code>L</code>)</td>
+          <td data-label="Neighbor"><a href="two-features-two-handles.html#k=*23i"><code>∗23∞</code></a>, <a href="two-features-two-handles.html#k=*222i"><code>∗222∞</code></a></td>
+        </tr>
+        <tr>
+          <td data-label="Conway"><strong><code>∞∞</code></strong></td>
+          <td data-label="IUC"><code>p1</code></td>
+          <td data-label="Name">Hop</td>
+          <td data-label="Cost"><code>1 + 1 = 2</code></td>
+          <td data-label="Quotient">Infinite open cylinder <code>S<sup>1</sup><sub>L</sub> &times; R</code>: pure translation by <code>L</code> along the strip.</td>
+          <td data-label="Moduli">0D sim. (1D scale <code>L</code>)</td>
+          <td data-label="Neighbor"><a href="fenchel-nielsen-cut.html#k=2ii"><code>2∞∞</code></a>, <a href="fenchel-nielsen-cut.html#k=iii"><code>∞∞∞</code></a></td>
+        </tr>
+        <tr>
+          <td data-label="Conway"><strong><code>∞∗</code></strong></td>
+          <td data-label="IUC"><code>p1m1</code></td>
+          <td data-label="Name">Jump</td>
+          <td data-label="Cost"><code>1 + 1 = 2</code></td>
+          <td data-label="Quotient">Half-infinite cylinder bounded by one smooth mirror circle of girth <code>L</code> (translation + horizontal mirror along strip).</td>
+          <td data-label="Moduli">0D sim. (1D scale <code>L</code>)</td>
+          <td data-label="Neighbor"><a href="fenchel-nielsen-cut.html#k=2i*"><code>2∞∗</code></a>, <a href="fenchel-nielsen-cut.html#k=ii*"><code>∞∞∗</code></a></td>
+        </tr>
+        <tr>
+          <td data-label="Conway"><strong><code>∞×</code></strong></td>
+          <td data-label="IUC"><code>p11g</code></td>
+          <td data-label="Name">Step</td>
+          <td data-label="Cost"><code>1 + 1 = 2</code></td>
+          <td data-label="Quotient">Infinite open Möbius band: generated by a single glide reflection of step <code>L/2</code> along the strip axis.</td>
+          <td data-label="Moduli">0D sim. (1D scale <code>L</code>)</td>
+          <td data-label="Neighbor"><a href="two-features-two-handles.html#k=2ix"><code>2∞×</code></a>, <a href="two-features-two-handles.html#k=iix"><code>∞∞×</code></a></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Complete reference: all 17 Euclidean wallpapers &amp; all 14 spherical orbifolds</h3>
+  <div class="mini-grid">
+    <div class="mini-card">
+      <h3>Wallpapers: 2D moduli (2)</h3>
+      <p>Full oblique lattice <code>(L, tw)</code> at fixed area.</p>
+      <div class="sig-list">
+        <span class="sig-chip">2222 (p2) <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=2222">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=2222">2F</a></span>
+        <span class="sig-chip">o (p1) <a class="lnk-tf" href="two-features-two-handles.html#k=o">2F</a></span>
+      </div>
+    </div>
+    <div class="mini-card">
+      <h3>Wallpapers: 1D moduli (7)</h3>
+      <p>Rectangular or rhombic aspect ratio; no twist. Still in 2F, none in FN.</p>
+      <div class="sig-list">
+        <span class="sig-chip">∗2222 (pmm)</span>
+        <span class="sig-chip">22∗ (pmg)</span>
+        <span class="sig-chip">22× (pgg)</span>
+        <span class="sig-chip">2∗22 (cmm)</span>
+        <span class="sig-chip">∗∗ (pm)</span>
+        <span class="sig-chip">∗× (cm)</span>
+        <span class="sig-chip">×× (pg)</span>
+      </div>
+    </div>
+    <div class="mini-card">
+      <h3>Wallpapers: 0D rigid (8)</h3>
+      <p>Fixed square or hexagonal lattice. Still in 2F, none in FN.</p>
+      <div class="sig-list">
+        <span class="sig-chip">333 (p3)</span>
+        <span class="sig-chip">442 (p4)</span>
+        <span class="sig-chip">632 (p6)</span>
+        <span class="sig-chip">∗333 (p3m1)</span>
+        <span class="sig-chip">∗442 (p4m)</span>
+        <span class="sig-chip">∗632 (p6m)</span>
+        <span class="sig-chip">3∗3 (p31m)</span>
+        <span class="sig-chip">4∗2 (p4g)</span>
+      </div>
+    </div>
+  </div>
+  <div class="mini-grid two-col">
+    <div class="mini-card">
+      <h3>Spherical: 7 axial families (0D rigid)</h3>
+      <p>All render as Still in 2F (for <code>n = 2..9</code>; plus <code>∗</code>, <code>×</code>). None in FN.</p>
+      <div class="sig-list">
+        <span class="sig-chip">nn (C<sub>n</sub>)</span>
+        <span class="sig-chip">∗nn (C<sub>nv</sub>)</span>
+        <span class="sig-chip">n∗ (C<sub>nh</sub>)</span>
+        <span class="sig-chip">n× (S<sub>2n</sub>)</span>
+        <span class="sig-chip">22n (D<sub>n</sub>)</span>
+        <span class="sig-chip">∗22n (D<sub>nh</sub>)</span>
+        <span class="sig-chip">2∗n (D<sub>nd</sub>)</span>
+      </div>
+    </div>
+    <div class="mini-card">
+      <h3>Spherical: 7 polyhedral groups (0D rigid)</h3>
+      <p>All render as Still in 2F (stereographic + 3D sphere). None in FN.</p>
+      <div class="sig-list">
+        <span class="sig-chip">332 (T)</span>
+        <span class="sig-chip">∗332 (T<sub>d</sub>)</span>
+        <span class="sig-chip">3∗2 (T<sub>h</sub>)</span>
+        <span class="sig-chip">432 (O)</span>
+        <span class="sig-chip">∗432 (O<sub>h</sub>)</span>
+        <span class="sig-chip">532 (I)</span>
+        <span class="sig-chip">∗532 (I<sub>h</sub>)</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====================================================================== -->
+  <!-- IMPLEMENTATION ROADMAP BY DIFFICULTY                                   -->
+  <!-- ====================================================================== -->
+  <h2 id="roadmap">Implementation roadmap — ranked by effort vs payoff</h2>
+  <p>Concrete engineering breakdown of every unsupported or partially supported feature, noting reusable code that already lives inside this repository.</p>
+
+  <div class="tbl-wrap">
+    <table class="surf-tbl">
+      <thead>
+        <tr>
+          <th>Effort</th>
+          <th>Feature / Surface class</th>
+          <th>Target app</th>
+          <th>Files &amp; technical plan</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td data-label="Effort"><span class="diff d-triv">Trivial</span></td>
+          <td data-label="Feature">Fix <code>2222∞</code> &amp; <code>22222∞</code> crash (fall back to <code>still</code>) + parse bare <code>1</code></td>
+          <td data-label="Target">Two features, two handles</td>
+          <td data-label="Plan">Add <code>if (!sig.cones.every(Number.isFinite)) return null;</code> in <code>multi.js</code> (1 line) so 5–6 cone cusped signatures open cleanly in <code>still</code> instead of throwing. Optionally accept <code>'1'</code> in <code>ideal.js</code>.</td>
+        </tr>
+        <tr>
+          <td data-label="Effort"><span class="diff d-easy">Easy</span></td>
+          <td data-label="Feature">Finite 3-feature crowns (<code>22∗3</code>, <code>33∗2</code>, <code>o∗2</code>) interactive sliders</td>
+          <td data-label="Target">Two features, two handles</td>
+          <td data-label="Plan">Generalize <code>crownSpec</code> / <code>crownCentered</code> / <code>handleCrownCentered</code> in <code>custom.js</code> &amp; <code>handles.js</code> from <code>corner === ∞</code> to any finite <code>m ≥ 2</code> (replace <code>1</code> by <code>cos(&pi;/m)</code>).</td>
+        </tr>
+        <tr>
+          <td data-label="Effort"><span class="diff d-easy">Easy</span></td>
+          <td data-label="Feature">Multi-digit cone/corner orders (<code>p ≥ 10</code>) &amp; &gt; 6 corners per mirror</td>
+          <td data-label="Target">Both</td>
+          <td data-label="Plan">Allow space/comma-separated or parenthesized numbers in <code>model.js</code> &amp; <code>ideal.js</code>; lift the 6-corner check and space 3D corner labels cleanly. Math engines already accept arbitrary <code>p ≥ 2</code>.</td>
+        </tr>
+        <tr>
+          <td data-label="Effort"><span class="diff d-easy">Easy</span></td>
+          <td data-label="Feature">All 7 Euclidean frieze groups (<code>22∞</code>, <code>2∗∞</code>, <code>∗∞∞</code>, <code>∗22∞</code>, <code>∞∞</code>, <code>∞∗</code>, <code>∞×</code>) as flat strip views</td>
+          <td data-label="Target">Both</td>
+          <td data-label="Plan">Add a ~200-line <code>frieze.js</code> 1D-periodic E<sup>2</sup> strip renderer (optional scale slider <code>L</code>; open-ended 3D cylinder / half-pillow / strip mesh). No cutting or twisting needed since dim = 0 up to similarity.</td>
+        </tr>
+        <tr>
+          <td data-label="Effort"><span class="diff d-easy">Easy</span></td>
+          <td data-label="Feature">Flat torus <code>o</code> &amp; 7 one-parameter wallpapers (<code>∗2222, 22∗, 22×, 2∗22, ∗∗, ∗×, ××</code>)</td>
+          <td data-label="Target">Both</td>
+          <td data-label="Plan">Reuse the existing zero-DOM 17-group engine in <code>docs/js/fenchel-nielsen/euclidean.js</code> (and <code>the-twist-of-o.html</code> for <code>o</code>). Wire 1 aspect-ratio slider (2 sliders for <code>o</code>) into <code>flat.js</code> / <code>handles.js</code>.</td>
+        </tr>
+        <tr>
+          <td data-label="Effort"><span class="diff d-easy">Easy</span></td>
+          <td data-label="Feature">WebGL2 fast commas on cusped/<code>∗∞</code> surfaces &amp; &gt;32-edge tiles (<code>oooo</code>)</td>
+          <td data-label="Target">Fenchel–Nielsen (+ <code>pattern-gl.js</code>)</td>
+          <td data-label="Plan"><code>two-features-two-handles/src/pattern-gl.js</code> already has WebGL2 ideal polygons + O(1) parabolic horocycle jumps; feed ideal Dirichlet tiles from <code>pane.js</code> instead of falling back to 2D <code>disc.js</code>, and switch 32-edge uniform arrays to UBO/data texture.</td>
+        </tr>
+        <tr>
+          <td data-label="Effort"><span class="diff d-med">Easy–Med</span></td>
+          <td data-label="Feature">Expose internal orthogeodesic arcs of multi-corner crowns (<code>33∗23</code>, <code>33∗2∞</code>, <code>o∗∞∞</code>)</td>
+          <td data-label="Target">Fenchel–Nielsen</td>
+          <td data-label="Plan">The collar pants and hidden arc cuts (<code>ARC0 = 2.4</code>) ALREADY exist in <code>tree.js</code> &amp; <code>pants.js</code>! Adding length-only slider cards for them is Easy; enabling interactive corner selection &amp; arc re-cutting in <code>carve.js</code> is Medium.</td>
+        </tr>
+        <tr>
+          <td data-label="Effort"><span class="diff d-med">Medium</span></td>
+          <td data-label="Feature">1- &amp; 2-feature crowns / reflective polygons (<code>∗2345</code>, <code>∗23∞</code>, <code>3∗33</code>, <code>2∗∞∞</code>, <code>∗22∗22</code>)</td>
+          <td data-label="Target">Fenchel–Nielsen (and 2F sliders)</td>
+          <td data-label="Plan">Relax <code>feats ≥ 3</code> in <code>model.js</code>/<code>tree.js</code>; build neck-less collar chains directly from <code>pants.js</code> hexagons (as in the sibling <em>Orbifold editor</em>), add length-only orthogeodesic cuts in <code>carve.js</code>, and add 3D plate/cup meshes in <code>gl3.js</code>.</td>
+        </tr>
+        <tr>
+          <td data-label="Effort"><span class="diff d-med">Medium</span></td>
+          <td data-label="Feature">Interactive cusped spheres &amp; handles (<code>222∞</code>, <code>∞∞∞∞</code>, <code>o∞</code>, <code>o2∞</code>, <code>2222∞</code>)</td>
+          <td data-label="Target">Two features, two handles</td>
+          <td data-label="Plan">Port <code>pants.js</code> horocycle-length-1 seam formulas into <code>fourConeCentered</code>, <code>o33Centered</code>, <code>multi.js</code>, and <code>recutH</code>. WebGL2 ideal rendering &amp; 3D cusp horns are already in place!</td>
+        </tr>
+        <tr>
+          <td data-label="Effort"><span class="diff d-med">Medium</span></td>
+          <td data-label="Feature">Open hyperbolic funnels / geodesic boundaries (Fuchsian groups of the 2nd kind, incl. hyperbolic <code>22</code>+funnel)</td>
+          <td data-label="Target">Fenchel–Nielsen (Hard in 2F)</td>
+          <td data-label="Plan">In FN, reuse smooth mirror cuffs in <code>pants.js</code>/<code>tree.js</code> without reflecting tiles across them; stop tile walks at funnel edges, draw blank exterior + flared 3D tube. In 2F, requires unglued "escape" edges in <code>pattern-gl.js</code>.</td>
+        </tr>
+        <tr>
+          <td data-label="Effort"><span class="diff d-hard">Med–Hard</span></td>
+          <td data-label="Feature">Non-orientable hyperbolic surfaces with crosscaps <code>×</code> (<code>333×</code>, <code>23×</code>, <code>×××</code>, <code>2∗×</code>, <code>2∞×</code>)</td>
+          <td data-label="Target">Fenchel–Nielsen</td>
+          <td data-label="Plan">Add 1-sided Möbius cuffs (glued by half-shift glide <code>tx(L/2)&middot;reflect</code>, length-only) in <code>tree.js</code>, handle orientation-reversing curves &amp; <code>o× = ×××</code> topology in <code>carve.js</code>, update chainmail traversal, and add 3D crosscap geometry in <code>gl3.js</code>.</td>
+        </tr>
+        <tr>
+          <td data-label="Effort"><span class="diff d-arch">Hard / Arch.</span></td>
+          <td data-label="Feature">Genus ≥ 5 (&gt; 8 features) in FN, or arbitrary multi-cut decomposition in 2F</td>
+          <td data-label="Target">Both</td>
+          <td data-label="Plan">In FN, genus ≥ 5 triggers very long cuts where <code>cosh(L)</code> loses float64 precision (needs shorter-basis re-cutting + local coordinate chains). In 2F, arbitrary multi-cut support means embedding FN's entire <code>pants.js</code> + <code>tree.js</code> + <code>carve.js</code> engine.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ====================================================================== -->
+  <!-- HARD CAPS & ENGINE DETAILS                                             -->
+  <!-- ====================================================================== -->
+  <h2 id="caps">Exact engine limits, fallbacks &amp; audit notes</h2>
+  <div class="caps-grid">
+    <div class="cap-box">
+      <h3>Fenchel–Nielsen (<code>standalone/fenchel-nielsen</code>)</h3>
+      <ul>
+        <li><strong>Feature count:</strong> <code>3 ≤ features ≤ 8</code> (cone/cusp = 1, mirror/crown = 1, handle <code>o</code> = 2 → up to 8 cones or genus 4 <code>oooo</code>).</li>
+        <li><strong>Mirror corners:</strong> <code>≤ 6</code> corners per mirror; multi-corner internal arcs held fixed at <code>ARC0 = 2.4</code>.</li>
+        <li><strong>Cut lengths:</strong> slider range <code>0.6–7</code> (extends up to <code>13</code>); new cuts longer than <code>CUT_LEN_MAX = 12</code> are refused.</li>
+        <li><strong>Handle waists:</strong> pre-cut and permanently visible (cannot be joined or replaced by a different curve on the handle).</li>
+        <li><strong>Orders:</strong> single digits <code>2–9</code> and <code>∞</code> (typed <code>i</code>, <code>inf</code>, or <code>∞</code>).</li>
+        <li><strong>Rendering:</strong> chainmail &amp; <code>2222</code> use 2D canvas; commas use WebGL2 (via sibling <code>pattern-gl.js</code>) for non-cusped hyperbolic surfaces with ≤ 32 tile edges, falling back to 2D canvas for cusps/<code>∗∞</code> and <code>oooo</code> (42 edges).</li>
+      </ul>
+    </div>
+    <div class="cap-box">
+      <h3>Two features, two handles (<code>standalone/two-features-two-handles</code>)</h3>
+      <ul>
+        <li><strong>Interactive modes (9):</strong> <code>cones</code> (4 finite cones), <code>pillow</code> (flat <code>2222</code>), <code>multi</code> (5–6 finite cones), <code>cone-star</code> (<code>pqr∗</code>), <code>cone-star3</code> (<code>pqr∗m</code> &amp; <code>pqr∗∞</code>), <code>cone-x</code> (<code>pqr×</code>), <code>handle</code> (<code>opq</code>), <code>crown</code> (<code>pq∗∞</code>), and <code>handle-crown</code> (<code>o∗∞</code>).</li>
+        <li><strong>Still preview scope:</strong> almost all other finite-area hyperbolic orbifolds, all 16 other wallpapers, and all 14 spherical families (<code>∗</code>, <code>×</code> included; bare <code>1</code> fails parse).</li>
+        <li><strong>Capacity limits:</strong> <code>room ≤ 12</code> (up to 12 cones or 6 handles <code>oooooo</code>), token length <code>≤ 14</code>, <code>≤ 6</code> corners per mirror, orders <code>2–9</code> and <code>∞</code>.</li>
+        <li><strong>Audit bug found:</strong> <code>2222∞</code> and <code>22222∞</code> route to <code>multi</code> instead of <code>still</code> and throw <code>multi: the tile did not close</code> (1-line fix).</li>
+        <li><strong>Rendering:</strong> 120 Hz WebGL2 for hyperbolic tiles up to 32 edges <em>including</em> cusped and <code>∗∞</code> ideal tiles (O(1) parabolic horocycle jump + smooth mirror-crowding fade); 2D canvas fallback for &gt; 32 edges, Euclidean, and spherical.</li>
+      </ul>
+    </div>
+  </div>
+
+  <p class="hint">Audit verified programmatically on 2 December 2026 against <code>standalone/fenchel-nielsen/src/model.js</code> and <code>standalone/two-features-two-handles/src/{custom,handles,ideal,multi}.js</code> across 222 representative orbifold signatures.</p>
+</main>
+
+<script>
+(() => {
+  let geom = 'all', sup = 'all', query = '';
+  const rows = [...document.querySelectorAll('section.class-block tbody tr')];
+  const sections = [...document.querySelectorAll('section.class-block')];
+  const countEl = document.getElementById('fcount');
+  const emptyEl = document.getElementById('empty-state');
+  const searchEl = document.getElementById('fsearch');
+
+  const norm = (s) => String(s || '').toLowerCase()
+    .replace(/∗/g, '*').replace(/×/g, 'x').replace(/∞/g, 'i').replace(/\s+/g, ' ').trim();
+
+  rows.forEach((tr) => {
+    tr._hay = norm(tr.textContent + ' ' + (tr.closest('section')?.querySelector('h2')?.textContent || ''));
+  });
+
+  function matchSup(tr) {
+    const fn = tr.dataset.fn, tf = tr.dataset.tf;
+    if (sup === 'all') return true;
+    if (sup === 'fn-yes') return fn === 'full' || fn === 'partial';
+    if (sup === 'both-yes') return (fn === 'full' || fn === 'partial') && (tf === 'full' || tf === 'partial');
+    if (sup === 'fn-no') return fn === 'no';
+    if (sup === 'both-no') return (fn === 'no' || fn === 'imp') && (tf === 'no' || tf === 'imp' || tf === 'bug');
+    return true;
+  }
+
+  function apply() {
+    const q = norm(query);
+    let shown = 0;
+    for (const tr of rows) {
+      const okG = geom === 'all' || tr.dataset.geom === geom;
+      const okS = matchSup(tr);
+      const okQ = !q || tr._hay.includes(q);
+      const vis = okG && okS && okQ;
+      tr.classList.toggle('hidden-row', !vis);
+      if (vis) shown++;
+    }
+    for (const sec of sections) {
+      const any = sec.querySelector('tbody tr:not(.hidden-row)');
+      sec.classList.toggle('hidden-section', !any);
+    }
+    countEl.textContent = `Showing ${shown} of ${rows.length} subclasses`;
+    emptyEl.style.display = shown === 0 ? 'block' : 'none';
+  }
+
+  document.querySelectorAll('[data-fgeom]').forEach((b) => {
+    b.addEventListener('click', () => {
+      geom = b.dataset.fgeom;
+      document.querySelectorAll('[data-fgeom]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      apply();
+    });
+  });
+  document.querySelectorAll('[data-fsup]').forEach((b) => {
+    b.addEventListener('click', () => {
+      sup = b.dataset.fsup;
+      document.querySelectorAll('[data-fsup]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      apply();
+    });
+  });
+  searchEl.addEventListener('input', () => { query = searchEl.value; apply(); });
+  apply();
+})();
+</script>
+</body>
+</html>
