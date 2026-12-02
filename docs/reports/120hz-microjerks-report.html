@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>What Was Done to Get Rid of Micro-Jerks (120 Hz Report)</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #080b12;
+      --card: #0f1522;
+      --card-2: #131b2b;
+      --border: #233047;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #34d399;
+      --amber: #f59e0b;
+      --red: #f87171;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.55;
+    }
+    .wrap {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 20px 16px 56px;
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 14px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 18px;
+    }
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    a.btn {
+      display: inline-block;
+      padding: 6px 11px;
+      border-radius: 6px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 500;
+    }
+    a.btn.primary {
+      border-color: #0284c7;
+      background: #0c2438;
+      color: #7dd3fc;
+    }
+    a.btn:hover { border-color: var(--accent); }
+    h1 {
+      font-size: clamp(22px, 3.6vw, 30px);
+      line-height: 1.2;
+      margin: 6px 0 8px;
+      letter-spacing: -0.02em;
+    }
+    h2 {
+      font-size: 18px;
+      margin: 0 0 10px;
+      color: #f8fafc;
+    }
+    h3 {
+      font-size: 15px;
+      margin: 14px 0 6px;
+      color: #cbd5e1;
+    }
+    p { margin: 8px 0 12px; color: #cbd5e1; font-size: 14.5px; }
+    ul { margin: 6px 0 12px; padding-left: 20px; color: #cbd5e1; font-size: 14.5px; }
+    li { margin: 5px 0; }
+    code {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      background: #0b101b;
+      border: 1px solid #1e293b;
+      padding: 1px 5px;
+      border-radius: 4px;
+      color: #93c5fd;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+      margin-bottom: 16px;
+    }
+    .callout {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      background: #0b101b;
+      border: 1px solid #334155;
+      border-left: 3px solid var(--amber);
+      border-radius: 6px;
+      padding: 10px 12px;
+      color: #fde68a;
+      overflow-x: auto;
+      margin: 10px 0 12px;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 10px;
+      margin: 12px 0;
+    }
+    .kpi {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .kpi .label {
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+    .kpi .val {
+      font-family: var(--mono);
+      font-size: 18px;
+      font-weight: 700;
+      margin-top: 2px;
+      color: var(--green);
+    }
+    .kpi .sub {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .table-wrap {
+      overflow-x: auto;
+      margin: 10px 0 4px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      min-width: 520px;
+    }
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid #1e293b;
+      vertical-align: top;
+    }
+    th {
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      background: #0b101b;
+    }
+    td.num { font-family: var(--mono); white-space: nowrap; }
+    .good { color: var(--green); font-weight: 600; }
+    .warn { color: var(--amber); font-weight: 600; }
+    .muted { color: var(--muted); }
+    .tag {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: #0b101b;
+      color: #cbd5e1;
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="topbar">
+      <div>
+        <span class="tag">120 Hz Engineering Report · 2026-12-02</span>
+      </div>
+      <nav class="nav-links" aria-label="Related 120 Hz pages">
+        <a class="btn primary" href="../120hz-sync-test.html">120 Hz Sync Test</a>
+        <a class="btn" href="../120hz-sync-guide.html">How to interpret</a>
+        <a class="btn" href="../two-features-two-handles.html#debug">Two-Features #debug (Pages)</a>
+        <a class="btn" href="https://spacesheep.dev/@yaroslavvb/two-features-two-handles#debug">Spacesheep #debug</a>
+      </nav>
+    </div>
+
+    <h1>What Was Done to Get Rid of Micro-Jerks</h1>
+    <p>
+      Investigation, telemetry instrumentation, and frame-pacing optimizations applied across the
+      <a href="../120hz-sync-test.html">120 Hz Sync Test</a> harness and
+      <a href="../two-features-two-handles.html#debug">Two-Features, Two-Handles (<code>#debug</code>)</a>
+      on Spacesheep and GitHub Pages.
+    </p>
+
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="label">Sync Test Micro-Jerks</div>
+        <div class="val">4 &rarr; 0</div>
+        <div class="sub">Under &plusmn;0.55 ms Chrome IPC noise (<code>MICRO-JERK</code> &rarr; <code>120 HZ SYNC</code>)</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Sync Test JS p95</div>
+        <div class="val">1.4 ms &rarr; 0.2 ms</div>
+        <div class="sub">7&times; faster JS frame time (0.0 ms median)</div>
+      </div>
+      <div class="kpi">
+        <div class="label">#debug Velocity CV (Pan)</div>
+        <div class="val">0.0628 &rarr; 0.0001</div>
+        <div class="sub">628&times; lower step variance under &plusmn;0.55 ms IPC noise</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Euclidean 2222 (Canvas 2D)</div>
+        <div class="val">4 drops &rarr; 0 drops</div>
+        <div class="sub">jsP95 4.9 ms &rarr; 1.6 ms; 14/14 checks pass in <code>test:120hz</code></div>
+      </div>
+    </div>
+
+    <section class="card">
+      <h2>1. Reading the Captured Failure Signature</h2>
+      <p>Your macOS desktop Chrome capture on <code>120hz-sync-test.html</code> reported:</p>
+      <div class="callout">
+        120.0101 Hz [GL|FIX] rDt 8.30/9.30 ph +/-0.60ms eo 0.00ms lag 0.1 js 0.20ms gpu 0.15ms &middot; MICRO-JERK &middot; DROP 0 &middot; MICRO 16 &middot; LATE 0 &middot; GPU Query: ON<br>
+        DPR 2 &middot; q=0.1ms &middot; COI=false
+      </div>
+      <ul>
+        <li>
+          <strong>Zero real drops occurred:</strong> <code>DROP 0</code>, OLS lock held at <code>120.0101 Hz</code>,
+          even/odd cadence asymmetry was <code>eo 0.00ms</code>, and CPU/GPU costs were tiny (<code>js 0.20ms</code>, <code>gpu 0.15ms</code>).
+        </li>
+        <li>
+          <strong>Differencing noise doubled IPC jitter:</strong> On macOS Chrome without Cross-Origin Isolation
+          (<code>COI=false</code>, timer quantum <code>q=0.1ms</code>), normal <code>CVDisplayLink &rarr; BeginMainFrame</code> IPC delivery
+          has bounded per-frame arrival jitter <code>|e<sub>k</sub>| &le; 0.60 ms</code> (<code>ph +/-0.60ms</code> relative to the linear OLS VSYNC line).
+          When adjacent noisy timestamps are differenced (<code>rDt<sub>k</sub> = T + e<sub>k</sub> - e<sub>k-1</sub></code>), errors add up to <code>&plusmn;1.20 ms</code>
+          (plus <code>0.1 ms</code> timer quantization), causing clean frames to read <code>rDt = 9.30 ms</code> and trip the original <code>&plusmn;1.0 ms</code> detector.
+        </li>
+        <li>
+          <strong>Driver query overhead when enabled:</strong> In the capture, <code>GPU Query: ON</code> was polling
+          <code>EXT_disjoint_timer_query_webgl2</code> (<code>GPU_DISJOINT_EXT</code> + query availability) every frame.
+        </li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>2. What Was Fixed on <code>120hz-sync-test.html</code></h2>
+      <ul>
+        <li>
+          <strong>Noise-floor calibration &amp; OLS phase gating:</strong> Replaced the <code>&plusmn;1.0 ms</code> single-interval
+          threshold with calibrated thresholds above Chrome's doubled IPC noise floor:
+          <code>|rDt - T| &gt; max(1.65, 0.20&middot;T)</code>, <code>|pDt - T| &gt; max(2.0, 0.24&middot;T)</code>,
+          <code>|phaseErr| &gt; max(1.35, 0.16&middot;T)</code>, <code>lagDev &gt; max(1.8, 0.22&middot;T)</code>, and even/odd cadence asymmetry
+          <code>eoRafMs &gt; 0.85 ms</code>. Real 60 Hz beat (<code>7.33/9.33 ms</code>), phase slips (<code>+2.4 ms</code>),
+          and dispatch lag spikes (<code>+3.5 ms</code>) are still caught immediately while normal <code>&plusmn;0.60 ms</code> IPC jitter
+          reports zero false positives.
+        </li>
+        <li>
+          <strong>Zero per-frame heap allocations in <code>tick()</code>:</strong> Pre-allocated reusable <code>layout</code>,
+          <code>olsOut</code>, <code>statusOut</code>, and <code>flipPatchRectCss</code> structs instead of allocating temporary objects every frame.
+        </li>
+        <li>
+          <strong>Eliminated 5 per-frame insertion sorts:</strong> Cached <code>lagMed</code> and parity medians (<code>eoRafMs</code>,
+          <code>eoPerfMs</code>) once every 16 frames instead of sorting 5 ring slices every single 8.33 ms frame.
+        </li>
+        <li>
+          <strong>Startup JIT/shader warmup:</strong> Extended post-init / post-reset warmup from 30 to 60 frames (0.5 s at 120 Hz) so initial ANGLE/Metal shader compilation does not trip a false <code>lateCommit</code> / <code>microJerk</code>.
+        </li>
+        <li>
+          <strong>Opaque WebGL2 pass without alpha blending:</strong> Disabled <code>gl.BLEND</code> during the opaque pre-blended
+          <code>rectProg</code> batch (enabling blend only for textured HUD glyphs), reducing fragment bandwidth.
+        </li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>3. Micro-Jerk Telemetry &amp; Optimizations Applied to <code>two-features-two-handles#debug</code></h2>
+      <ul>
+        <li>
+          <strong>OLS-locked integer-VSYNC step timing (<code>src/page.js</code>):</strong> Previously <code>debugTick(rafTs)</code> stepped both <code>pan</code> and <code>twist</code> using jittery <code>performance.now() - debugPrevTs</code> intervals, turning IPC wakeup noise directly into velocity jitter. It now derives <code>nTicks = Math.round((rafTs - debugPrevRafTs) / T)</code> using the OLS-locked period <code>T = debugMonitor.lockedPeriodMs()</code> and advances by exact <code>nTicks * T</code>.
+        </li>
+        <li>
+          <strong>Live micro-jerk &amp; phase instrumentation (<code>src/perf-monitor.js</code>, <code>src/page.js</code>):</strong>
+          Added a zero-allocation 120-frame sliding OLS VSYNC regressor, even/odd parity interval tracking (<code>eoRafMs</code>, <code>eoPerfMs</code>), and calibrated <code>microJerks</code> + <code>phaseSlips</code> counters surfaced in <code>#dbg-stutters</code> (<code>0 stut &middot; 0 micro &middot; 0R/0L/0G</code>), <code>#dbg-jitter</code> (<code>ph</code> / <code>eo</code>), fullscreen HUD, <code>#dbg-graph</code> HUD/amber bars, and <code>window.__handles.debugSnapshot()</code>.
+        </li>
+        <li>
+          <strong><code>GPU: OFF</code> by default (<code>src/page.js</code>, <code>src/page.template.html</code>):</strong>
+          Removed unconditional <code>pattern.setGpuTiming(true, { sampleStride: 8 })</code> on tab entry so Chromium is not forced to poll <code>GPU_DISJOINT_EXT</code> 15 times per second unless the user explicitly toggles <code>GPU: ON</code> (<code>sampleStride: 24</code>).
+        </li>
+        <li>
+          <strong>Zero-allocation O(1) history ring &amp; throttled secondary canvas (<code>src/perf-monitor.js</code>, <code>src/page.css</code>):</strong>
+          Replaced per-frame <code>this.history.shift()</code> + object allocation with a pre-allocated circular <code>_histRing</code>, throttled median updates (<code>medLagMs</code>, <code>medRenderMs</code>), added <code>contain: strict</code> on <code>#dbg-graph</code>, added a <code>Graph: ON/OFF</code> toggle, and reduced graph redraw cadence to 4 Hz (Zero-DOM) / 8 Hz.
+        </li>
+        <li>
+          <strong>WebGL2 hot path before Canvas-2D closures + cached <code>marks</code> Set (<code>src/pattern-ext.js</code>):</strong>
+          Moved <code>gl.render(...)</code> + early return ahead of all 12 Canvas-2D path/projection closures on standard WebGL2 frames, and cached <code>model.marks</code> <code>Set</code> and <code>hasOnce</code>/<code>hasDots</code> flags inside <code>api.set()</code> instead of rebuilding them on every frame.
+        </li>
+        <li>
+          <strong>Euclidean 2D scroll path speedup (<code>src/pattern-ext.js</code>):</strong>
+          Inlined the 2D affine matrix transform inside <code>print()</code> for <code>kind === 'E'</code> and deferred Catmull-Rom spline smoothing while <code>quick === true</code> during active wheel motion (restoring splines once settled), eliminating all frame drops on the <code>2222</code> wheel check.
+        </li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>4. Verified Before &amp; After Measurements</h2>
+
+      <h3>A. Simulated macOS Chrome &plusmn;0.55 ms IPC Jitter Harness (<code>q=0.1 ms</code>, <code>bench-microjerks.mjs</code>)</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Target &amp; Metric</th>
+              <th>Before</th>
+              <th>After</th>
+              <th>Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>120hz-sync-test.html</code> &mdash; Micro-jerks</td>
+              <td class="num warn">4</td>
+              <td class="num good">0</td>
+              <td>False positives over ~312 frames</td>
+            </tr>
+            <tr>
+              <td><code>120hz-sync-test.html</code> &mdash; Late commits</td>
+              <td class="num warn">1</td>
+              <td class="num good">0</td>
+              <td>Initial startup + threshold calibration</td>
+            </tr>
+            <tr>
+              <td><code>120hz-sync-test.html</code> &mdash; Status badge</td>
+              <td class="num warn">MICRO-JERK</td>
+              <td class="num good">120 HZ SYNC</td>
+              <td><code>hardDrops=0</code>, <code>olsHz=119.9958 Hz</code></td>
+            </tr>
+            <tr>
+              <td><code>120hz-sync-test.html</code> &mdash; JS P50 / P95</td>
+              <td class="num">0.1 ms / 1.4 ms</td>
+              <td class="num good">0.0 ms / 0.2 ms</td>
+              <td>Zero per-frame allocs &amp; 16-frame sort cache</td>
+            </tr>
+            <tr>
+              <td><code>#debug</code> (<code>3333</code> Fast Pan) &mdash; Velocity CV</td>
+              <td class="num warn">0.0628</td>
+              <td class="num good">0.0001</td>
+              <td>OLS-locked <code>nTicks * T</code> stepping</td>
+            </tr>
+            <tr>
+              <td><code>#debug</code> &mdash; Micro-jerk UI counter</td>
+              <td class="num muted">none (null)</td>
+              <td class="num good">0 micro (<code>GPU: OFF</code>)</td>
+              <td>Live in <code>#dbg-stutters</code>, graph HUD, &amp; API</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>B. Headless Chrome Virtual 120 Hz Metal Pacer Suite (<code>npm run test:120hz</code>)</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Scenario</th>
+              <th>Before</th>
+              <th>After</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>1. Debug Pan Fast (3333)</code></td>
+              <td class="num">cv=0.1014, drops=0, lr=0</td>
+              <td class="num good">cv=0.005, micro=0, drops=0, jsP95=0.2ms, lr=0</td>
+              <td class="good">PASS</td>
+            </tr>
+            <tr>
+              <td><code>5. Play 2222 Euclidean wheel (Canvas 2D)</code></td>
+              <td class="num warn">drops=4, dt=8.33/25.43ms, jsP95=4.9ms, cv=0.2558</td>
+              <td class="num good">drops=0, dt=8.33/8.33ms, jsP95=1.6ms, cv=0.0601</td>
+              <td class="good">PASS</td>
+            </tr>
+            <tr>
+              <td><code>120hz-sync-test.html</code> fault &amp; layout suite</td>
+              <td class="num">20 checks (baseline)</td>
+              <td class="num good">21/21 passed (incl. Test 2b IPC noise = 0 micro-jerks)</td>
+              <td class="good">PASS</td>
+            </tr>
+            <tr>
+              <td><code>two-features-two-handles</code> unit tests</td>
+              <td class="num">87/87 passed</td>
+              <td class="num good">88/88 passed (incl. &plusmn;0.55 ms / beat / slip test)</td>
+              <td class="good">PASS</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

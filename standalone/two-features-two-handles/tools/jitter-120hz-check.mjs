@@ -251,10 +251,15 @@ try {
   await fr.click('[data-dbg-speed="fast"]');
   await sleep(400);
   {
+    const beforeSnap = await fr.evaluate(() => window.__handles.debugSnapshot());
     const r = await measureAction(() => sleep(950));
+    const afterSnap = await fr.evaluate(() => window.__handles.debugSnapshot());
     const s = r.summary;
-    const pass = s.count >= 80 && s.hz >= 115 && dropsOk(r) && s.jsP95 < 4 && s.totalLayoutReads === 0 && r.dLayout <= 10;
-    recordResult('1. Debug Pan Fast (3333)', pass, r);
+    const deltaMicro = afterSnap.microJerks - beforeSnap.microJerks;
+    const mjOk = typeof afterSnap.microJerks === 'number' && (s.drops120 > 0 || (s.panCV < 0.01 && deltaMicro === 0));
+    const pass = s.count >= 80 && s.hz >= 115 && dropsOk(r) && s.jsP95 < 4 && s.totalLayoutReads === 0 && r.dLayout <= 10 && mjOk;
+    r.summary.microJerks = deltaMicro;
+    recordResult('1. Debug Pan Fast (3333)', pass, { ...r, note: `micro=${deltaMicro}` });
   }
 
   // Switch back to Play tab

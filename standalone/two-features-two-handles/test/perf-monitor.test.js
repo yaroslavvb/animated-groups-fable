@@ -221,3 +221,57 @@ test('SyncJitterMonitor tracks R/L/G skips and RefreshRateCalculator bounds samp
   assert.equal(snap.rafSkips, 1);
   assert.equal(snap.gpuSkips, 1);
 });
+
+test('SyncJitterMonitor ignores ±0.55 ms IPC noise and detects 7.33/9.33 ms beat and +2.2 ms phase slip', () => {
+  const period = 1000 / 120;
+  // 1. Deterministic i.i.d. ±0.55 ms IPC noise around 120 Hz -> zero micro-jerks & READY
+  const cleanMon = new SyncJitterMonitor({ warmupCycles: 6, validateMs: 30, timerQuantum: 0.005 });
+  let seed = 1337;
+  let t = 100;
+  for (let i = 0; i < 300; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const e = ((seed / 4294967296) - 0.5) * 1.1;
+    const rafTs = t + e;
+    const now = rafTs + 0.25;
+    cleanMon.beginFrame(now, rafTs);
+    cleanMon.endFrame(now + 0.25, { glScale: 0.68 });
+    t += period;
+  }
+  const cleanSnap = cleanMon.snapshot();
+  assert.equal(cleanSnap.status.code, STATUS.GOOD.code);
+  assert.equal(cleanSnap.microJerks, 0);
+  assert.equal(cleanSnap.phaseSlips, 0);
+  assert.equal(cleanSnap.beatActive, false);
+
+  // 2. Alternating 7.33 / 9.33 ms beat at 120 Hz -> beatActive & microJerks > 0
+  const beatMon = new SyncJitterMonitor({ warmupCycles: 6, validateMs: 30, timerQuantum: 0.005 });
+  let tb = 100;
+  for (let i = 0; i < 60; i++) {
+    beatMon.beginFrame(tb + 0.2, tb);
+    beatMon.endFrame(tb + 0.4, { glScale: 0.68 });
+    tb += period;
+  }
+  for (let i = 0; i < 200; i++) {
+    tb += i % 2 === 0 ? (period - 1.0) : (period + 1.0);
+    beatMon.beginFrame(tb + 0.2, tb);
+    beatMon.endFrame(tb + 0.4, { glScale: 0.68 });
+  }
+  const beatSnap = beatMon.snapshot();
+  assert.equal(beatSnap.beatActive, true);
+  assert.ok(beatSnap.microJerks > 0, `expected microJerks > 0 on beat, got ${beatSnap.microJerks}`);
+
+  // 3. Single +2.2 ms phase slip -> phaseSlips >= 1 & microJerks >= 1
+  const slipMon = new SyncJitterMonitor({ warmupCycles: 6, validateMs: 30, timerQuantum: 0.005 });
+  let ts = 100;
+  for (let i = 0; i < 180; i++) {
+    slipMon.beginFrame(ts + 0.2, ts);
+    slipMon.endFrame(ts + 0.4, { glScale: 0.68 });
+    ts += period;
+  }
+  const slippedTs = ts + 2.2;
+  slipMon.beginFrame(slippedTs + 0.2, slippedTs);
+  slipMon.endFrame(slippedTs + 0.4, { glScale: 0.68 });
+  const slipSnap = slipMon.snapshot();
+  assert.ok(slipSnap.phaseSlips >= 1, `expected phaseSlips >= 1, got ${slipSnap.phaseSlips}`);
+  assert.ok(slipSnap.microJerks >= 1, `expected microJerks >= 1, got ${slipSnap.microJerks}`);
+});

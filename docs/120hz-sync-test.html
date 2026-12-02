@@ -358,6 +358,7 @@
       <h1>120 Hz Sync Test</h1>
       <span class="env-badge" id="env-badge">Checking environment…</span>
       <a class="guide-link" id="link-guide" href="./120hz-sync-guide.html">How to interpret</a>
+      <a class="guide-link" href="./reports/120hz-microjerks-report.html">Micro-jerks report</a>
     </div>
     <div class="controls">
       <div class="seg" role="group" aria-label="Renderer">
@@ -445,7 +446,7 @@
             <tr>
               <td><strong>Cyan or Red flash</strong></td>
               <td><span class="m-pill m-bad">JS DROP</span> / <span class="m-pill m-warn">JS MICRO-JERK</span></td>
-              <td><strong>JS / rAF scheduling jitter or overrun.</strong> Callback arrived late, jittered <code>&gt; 1 ms</code>, or exceeded budget.</td>
+              <td><strong>JS / rAF scheduling jitter or overrun.</strong> Callback arrived late, slipped <code>&gt; 1.35 ms</code> from VSYNC, jittered <code>&gt; 1.65 ms</code>, or exceeded budget.</td>
             </tr>
             <tr>
               <td><strong>Cyan or Red flash</strong></td>
@@ -465,12 +466,13 @@
     <section>
       <h3>3. Reading every metric &amp; trace</h3>
       <ul>
-        <li><strong><code>rDt med/p95</code>:</strong> Target <code>8.33 ms</code>; <code>&le; &plusmn;1.0 ms</code> is green, <code>&gt; &plusmn;1.0 ms</code> flags <span class="m-pill m-warn">MICRO-JERK</span>, <code>&gt; 11.5 ms</code> flags <span class="m-pill m-bad">DROP</span>.</li>
-        <li><strong><code>ph</code> (cyan dots):</strong> OLS VSYNC phase residual—catches 1–3 ms drift or slips below the 11.5 ms hard-drop cutoff.</li>
-        <li><strong><code>eo</code> (even/odd beat):</strong> Even-vs-odd interval skew; <code>&gt; 0.80 ms</code> catches alternating 60 Hz cadence beats (e.g. <code>7.3 / 9.3 ms</code>) that still average <code>120.00 Hz</code>.</li>
+        <li><strong><code>rDt med/p95</code>:</strong> Target <code>8.33 ms</code>; <code>&le; &plusmn;1.65 ms</code> is green (absorbs normal <code>&plusmn;0.6 ms</code> macOS Chrome IPC noise), <code>&gt; &plusmn;1.65 ms</code> flags <span class="m-pill m-warn">MICRO-JERK</span>, <code>&gt; 11.5 ms</code> flags <span class="m-pill m-bad">DROP</span>.</li>
+        <li><strong><code>ph</code> (cyan dots):</strong> Undifferenced OLS VSYNC phase residual—catches <code>&gt; &plusmn;1.35 ms</code> phase drift or slips below the 11.5 ms hard-drop cutoff.</li>
+        <li><strong><code>eo</code> (even/odd beat):</strong> Even-vs-odd interval skew; <code>&gt; 0.85 ms</code> catches alternating 60 Hz cadence beats (e.g. <code>7.3 / 9.3 ms</code>) that still average <code>120.00 Hz</code>.</li>
         <li><strong>Magenta ticks:</strong> Fire when <code>|pDt - rDt| &gt; 1.2 ms</code> (<code>perf.now()</code> vs <code>rafTs</code> dispatch jitter).</li>
         <li><strong><code>LAG+JS</code> bars:</strong> Dispatch lag (amber) + JS execution (sky blue) vs <code>5.5 ms</code> / <code>8.33 ms</code> rails.</li>
       </ul>
+      <p><a class="guide-link" href="./reports/120hz-microjerks-report.html">Read the Micro-Jerks Report &rarr;</a></p>
     </section>
 
     <section>
@@ -541,11 +543,19 @@
     let paused = false;
     let rafId = 0;
 
-    // Motion state
+    // Motion state & pre-allocated reusable structs (zero per-frame allocations)
     let beltOffsetPx = 0;
     let refOffsetPx = 0;
     let lastFlipColorHex = '#00ffff';
-    let flipPatchRectCss = { x: 0, y: 0, w: 0, h: 0 };
+    const flipPatchRectCss = { x: 0, y: 0, w: 0, h: 0, borderX: 0, borderY: 0 };
+    const olsOut = { step: 0, phaseErr: 0 };
+    const statusOut = { dispHz: 0, medRDt: 0, rollHz: 0 };
+    const layout = {
+      hudH: 0, scopeH: 0, scopeY: 0, bodyY: 0, bodyH: 0, stacked: false,
+      laneX0: 0, laneY0: 0, laneW: 0, laneH: 0,
+      flipX0: 0, flipY0: 0, flipW: 0, flipH: 0,
+    };
+    let cachedLagMed = 0;
 
     // Pre-allocated telemetry rings
     const rDtRing = new Float64Array(RING_CAP);
@@ -597,7 +607,7 @@
     let lfHead = 0, lfCount = 0;
 
     let totalFrames = 0;
-    let warmupLeft = 30;
+    let warmupLeft = 60;
     let startPerfMs = performance.now();
     let lastRafTs = 0, lastPerfTs = 0, prevJsMs = 0;
     let lastRDt = 0, lastPDt = 0, lastPhaseErr = 0, lastLag = 0, lastLagDev = 0, lastIdealPeriod = 8.333333;
@@ -930,7 +940,9 @@
     }
 
     function updateOls(ts, dt) {
-      if (!(dt > 2 && dt < 50)) return { step: 0, phaseErr: 0 };
+      olsOut.step = 0;
+      olsOut.phaseErr = 0;
+      if (!(dt > 2 && dt < 50)) return olsOut;
       if (!olsPeriod) {
         if (ringCount >= 16) {
           const med = ringTailPct(rDtRing, ringCount, ringHead, RING_CAP, 16, 0.5);
@@ -954,20 +966,22 @@
             }
           }
         }
-        return { step: 0, phaseErr: 0 };
+        return olsOut;
       }
 
       const step = Math.round((ts - olsAnchor) / olsPeriod) - olsCycle;
       if (step <= 0 || step > 6) {
         resetOls();
-        return { step: 0, phaseErr: 0 };
+        return olsOut;
       }
       const nextCycle = olsCycle + step;
       const predY = olsIntercept + nextCycle * olsPeriod;
       const phaseErr = ts - (olsAnchor + predY);
       if (Math.abs(phaseErr) > Math.max(4.0, olsPeriod * 0.45)) {
         resetOls();
-        return { step, phaseErr };
+        olsOut.step = step;
+        olsOut.phaseErr = phaseErr;
+        return olsOut;
       }
 
       olsCycle = nextCycle;
@@ -1006,7 +1020,9 @@
           }
         }
       }
-      return { step, phaseErr };
+      olsOut.step = step;
+      olsOut.phaseErr = phaseErr;
+      return olsOut;
     }
 
     function recordAnomaly(perfNow, kind, rDt, pDt, phaseErr, lag, lagDev, jsMs, finishMs, ideal) {
@@ -1056,7 +1072,10 @@
         hudCat = 2;
         statusText = 'UNSTABLE';
       }
-      return { dispHz, medRDt, rollHz };
+      statusOut.dispHz = dispHz;
+      statusOut.medRDt = medRDt;
+      statusOut.rollHz = rollHz;
+      return statusOut;
     }
 
     function refreshHud(perfNow) {
@@ -1143,28 +1162,30 @@
       hudLen2 = p2;
     }
 
-    function computeLayout() {
+    function updateLayout() {
       const hudH = Math.round((cssW < 700 ? 52 : 38) * dpr);
       const scopeH = scopeOn ? Math.round((cssW < 700 ? 142 : 184) * dpr) : 0;
       const bodyY = hudH;
       const bodyH = Math.max(Math.round(220 * dpr), H - hudH - scopeH);
       const stacked = cssW < 700;
+      layout.hudH = hudH;
+      layout.scopeH = scopeH;
+      layout.scopeY = hudH + bodyH;
+      layout.bodyY = bodyY;
+      layout.bodyH = bodyH;
+      layout.stacked = stacked;
       if (stacked) {
         const flipH = Math.round(Math.max(108 * dpr, bodyH * 0.34));
         const laneH = bodyH - flipH;
-        return {
-          hudH, scopeH, scopeY: hudH + bodyH, bodyY, bodyH, stacked,
-          laneX0: 0, laneY0: bodyY, laneW: W, laneH,
-          flipX0: 0, flipY0: bodyY + laneH, flipW: W, flipH,
-        };
+        layout.laneX0 = 0; layout.laneY0 = bodyY; layout.laneW = W; layout.laneH = laneH;
+        layout.flipX0 = 0; layout.flipY0 = bodyY + laneH; layout.flipW = W; layout.flipH = flipH;
+      } else {
+        const flipW = Math.round(Math.max(220, Math.min(280, cssW * 0.28)) * dpr);
+        const laneW = W - flipW;
+        layout.laneX0 = 0; layout.laneY0 = bodyY; layout.laneW = laneW; layout.laneH = bodyH;
+        layout.flipX0 = laneW; layout.flipY0 = bodyY; layout.flipW = flipW; layout.flipH = bodyH;
       }
-      const flipW = Math.round(Math.max(220, Math.min(280, cssW * 0.28)) * dpr);
-      const laneW = W - flipW;
-      return {
-        hudH, scopeH, scopeY: hudH + bodyH, bodyY, bodyH, stacked,
-        laneX0: 0, laneY0: bodyY, laneW, laneH: bodyH,
-        flipX0: laneW, flipY0: bodyY, flipW, flipH: bodyH,
-      };
+      return layout;
     }
 
     function drawVsyncLettersGL(cx0, cy0, cw, ch, r, g, b) {
@@ -1219,10 +1240,19 @@
       }
     }
 
+    function setFlipPatch(x, y, w, h, bx, by) {
+      flipPatchRectCss.x = x;
+      flipPatchRectCss.y = y;
+      flipPatchRectCss.w = w;
+      flipPatchRectCss.h = h;
+      flipPatchRectCss.borderX = bx;
+      flipPatchRectCss.borderY = by;
+    }
+
     function drawFrameGL(perfNow) {
       rectCount = 0;
       charCount = 0;
-      const L = computeLayout();
+      const L = layout;
       const padX = Math.round(10 * dpr);
 
       // ---- Band 1: In-Canvas HUD
@@ -1253,12 +1283,12 @@
       const tileH = Math.max(10, rowH - tilePadY * 2);
       const edgeW = Math.max(2, Math.round(2 * dpr));
 
-      // Background grid ticks & lane dividers
+      // Background grid ticks & lane dividers (opaque pre-blended over #0a0d13)
       const tickStep = pitchPx * 2;
       for (let tx = L.laneX0 + pitchPx; tx < L.laneX0 + L.laneW; tx += tickStep) {
-        pushRect(tx, L.laneY0, 1, mainH, 0.10, 0.135, 0.20, 0.6);
+        pushRect(tx, L.laneY0, 1, mainH, 0.072, 0.098, 0.145, 1);
       }
-      pushRect(L.laneX0 + Math.floor(L.laneW * 0.5), L.laneY0, 1, L.laneH, 0.20, 0.27, 0.39, 0.55);
+      pushRect(L.laneX0 + Math.floor(L.laneW * 0.5), L.laneY0, 1, L.laneH, 0.125, 0.172, 0.248, 1);
       for (let r = 1; r < ROWS; r++) {
         pushRect(L.laneX0, L.laneY0 + r * rowH, L.laneW, 1, 0.11, 0.15, 0.22, 1);
       }
@@ -1315,7 +1345,7 @@
           pushRectClipped(x + tileW - edgeW, refBoxY, edgeW, refBoxH, L.laneX0, L.laneX0 + L.laneW, 0.961, 0.620, 0.043, 1);
         }
       }
-      pushRect(L.laneX0 + Math.round(4 * dpr), refBoxY, Math.round(68 * dpr), refBoxH, 0.04, 0.05, 0.08, 0.90);
+      pushRect(L.laneX0 + Math.round(4 * dpr), refBoxY, Math.round(68 * dpr), refBoxH, 0.04, 0.05, 0.08, 1);
       pushStr('60Hz REF', L.laneX0 + Math.round(8 * dpr), refY0 + Math.round((refH - atlasCellH) * 0.5), 0.961, 0.620, 0.043, 1);
 
       // ---- Band 2B: VSyncTester Cyan/Red Color Flip Panel
@@ -1350,28 +1380,14 @@
         const w2 = Math.floor((fw - gap) * 0.5);
         pushRect(fx, botY, w2, botH, crR, crG, crB, 1);
         pushRect(fx + w2 + gap, botY, fw - w2 - gap, botH, 1.0 - crR, 1.0 - crG, 1.0 - crB, 1);
-        flipPatchRectCss = {
-          x: (fx + w2 * 0.5) / dpr,
-          y: (botY + botH * 0.5) / dpr,
-          w: w2 / dpr,
-          h: botH / dpr,
-          borderX: (fx + 4) / dpr,
-          borderY: (fy + 4) / dpr,
-        };
+        setFlipPatch((fx + w2 * 0.5) / dpr, (botY + botH * 0.5) / dpr, w2 / dpr, botH / dpr, (fx + 4) / dpr, (fy + 4) / dpr);
       } else if (flipMode === 1) {
         // Full Pad C/R framed by #bababa gray with static #bababa VSYNC letters
         const bw = Math.round(8 * dpr);
         pushRect(fx, fy, fw, fh, GRAY_R, GRAY_G, GRAY_B, 1);
         pushRect(fx + bw, fy + bw, fw - bw * 2, fh - bw * 2, crR, crG, crB, 1);
         drawVsyncLettersGL(fx + bw, fy + bw, fw - bw * 2, fh - bw * 2, GRAY_R, GRAY_G, GRAY_B);
-        flipPatchRectCss = {
-          x: (fx + bw + 6) / dpr,
-          y: (fy + bw + 6) / dpr,
-          w: (fw - bw * 2) / dpr,
-          h: (fh - bw * 2) / dpr,
-          borderX: (fx + 3) / dpr,
-          borderY: (fy + 3) / dpr,
-        };
+        setFlipPatch((fx + bw + 6) / dpr, (fy + bw + 6) / dpr, (fw - bw * 2) / dpr, (fh - bw * 2) / dpr, (fx + 3) / dpr, (fy + 3) / dpr);
       } else if (flipMode === 2) {
         // Pure luminance B/W 60Hz antiphase fusion
         pushRect(fx, fy, fw, fh, GRAY_R, GRAY_G, GRAY_B, 1);
@@ -1382,7 +1398,7 @@
         lastFlipColorHex = isCyan ? '#ffffff' : '#000000';
         pushRect(fx + bw, fy + bw, w2, fh - bw * 2, l0, l0, l0, 1);
         pushRect(fx + bw + w2 + gap, fy + bw, fw - bw * 2 - w2 - gap, fh - bw * 2, l1, l1, l1, 1);
-        flipPatchRectCss = { x: (fx + bw + w2 * 0.5) / dpr, y: (fy + fh * 0.5) / dpr, w: w2 / dpr, h: fh / dpr, borderX: (fx + 3) / dpr, borderY: (fy + 3) / dpr };
+        setFlipPatch((fx + bw + w2 * 0.5) / dpr, (fy + fh * 0.5) / dpr, w2 / dpr, fh / dpr, (fx + 3) / dpr, (fy + 3) / dpr);
       } else {
         // 8-Cell 0-7 sequential cadence checker
         const gGap = Math.max(2, Math.round(4 * dpr));
@@ -1401,7 +1417,7 @@
             pushGlyph(DIGIT_ZERO + i, cx + Math.floor((cw - atlasCellW) * 0.5), cy + Math.floor((ch - atlasCellH) * 0.5), 0.40, 0.50, 0.62, 1);
           }
         }
-        flipPatchRectCss = { x: (fx + cw * 0.5) / dpr, y: (fy + ch * 0.5) / dpr, w: cw / dpr, h: ch / dpr, borderX: (fx + 2) / dpr, borderY: (fy + 2) / dpr };
+        setFlipPatch((fx + cw * 0.5) / dpr, (fy + ch * 0.5) / dpr, cw / dpr, ch / dpr, (fx + 2) / dpr, (fy + 2) / dpr);
       }
 
       // Bottom JS Sync Lamp inside Color Flip Panel
@@ -1431,23 +1447,19 @@
         const midY = sy + topH * 0.5;
         const scaleMs = (topH * 0.44) / 4.0; // +/- 4.0 ms
 
-        // Grid rails: +/- 3ms, +/- 1ms micro-jerk threshold, 0
-        for (let m = -3; m <= 3; m += 2) {
-          const gy = Math.round(midY - m * scaleMs);
-          if (Math.abs(m) === 1) {
-            pushRect(0, gy, W, 1, 0.961, 0.620, 0.043, 0.22);
-          } else {
-            pushRect(0, gy, W, 1, 0.22, 0.30, 0.44, 0.28);
-          }
-        }
-        pushRect(0, Math.round(midY), W, 1, 0.45, 0.55, 0.68, 0.45);
+        // Grid rails (opaque pre-blended): +/- 3ms, +/- 1.65ms micro-jerk threshold, 0
+        pushRect(0, Math.round(midY - 3 * scaleMs), W, 1, 0.080, 0.110, 0.165, 1);
+        pushRect(0, Math.round(midY + 3 * scaleMs), W, 1, 0.080, 0.110, 0.165, 1);
+        pushRect(0, Math.round(midY - 1.65 * scaleMs), W, 1, 0.240, 0.165, 0.045, 1);
+        pushRect(0, Math.round(midY + 1.65 * scaleMs), W, 1, 0.240, 0.165, 0.045, 1);
+        pushRect(0, Math.round(midY), W, 1, 0.215, 0.265, 0.335, 1);
         pushRect(0, botY, W, 1, 0.149, 0.192, 0.271, 1);
 
         // Lower budget rails: 5.5ms safe margin & 8.33ms 120Hz budget (0..10ms scale)
         const budBaseY = sy + sh - Math.round(2 * dpr);
         const budScale = Math.max(1, botH - Math.round(6 * dpr)) / 10.0;
-        pushRect(0, Math.round(budBaseY - 5.5 * budScale), W, 1, 0.961, 0.620, 0.043, 0.25);
-        pushRect(0, Math.round(budBaseY - 8.333 * budScale), W, 1, 0.937, 0.267, 0.267, 0.35);
+        pushRect(0, Math.round(budBaseY - 5.5 * budScale), W, 1, 0.260, 0.175, 0.045, 1);
+        pushRect(0, Math.round(budBaseY - 8.333 * budScale), W, 1, 0.345, 0.115, 0.125, 1);
 
         const plotX0 = Math.round(64 * dpr);
         const plotW = Math.max(40, W - plotX0 - Math.round(6 * dpr));
@@ -1472,18 +1484,18 @@
           } else if (fl & 2) {
             pushRect(x, top, bw, bh, 0.961, 0.620, 0.043, 1);
           } else {
-            pushRect(x, top, bw, bh, 0.133, 0.773, 0.369, 0.88);
+            pushRect(x, top, bw, bh, 0.120, 0.685, 0.330, 1);
           }
 
           // Cyan OLS VSYNC phase residual dot
           const ph = sPhase[idx];
           const phCl = ph < -4 ? -4 : ph > 4 ? 4 : ph;
           const phSz = Math.max(2, Math.round(2 * dpr));
-          pushRect(x, Math.round(midY - phCl * scaleMs - phSz * 0.5), Math.max(phSz, bw), phSz, 0.0, 0.92, 1.0, 0.95);
+          pushRect(x, Math.round(midY - phCl * scaleMs - phSz * 0.5), Math.max(phSz, bw), phSz, 0.0, 0.89, 0.96, 1);
 
           // Magenta tick when |pDt - rDt| > 1.2ms
           if (fl & 8) {
-            pushRect(x, botY - Math.round(4 * dpr), Math.max(2, bw), Math.round(3 * dpr), 0.94, 0.28, 0.94, 0.95);
+            pushRect(x, botY - Math.round(4 * dpr), Math.max(2, bw), Math.round(3 * dpr), 0.91, 0.27, 0.91, 1);
           }
 
           // Lower stacked budget: lag (amber) + js (sky blue)
@@ -1491,8 +1503,8 @@
           const jsMsV = Math.min(10 - lgMs, Math.max(0, sJs[idx]));
           const lh = lgMs * budScale;
           const jh = jsMsV * budScale;
-          if (lh > 0.3) pushRect(x, budBaseY - lh, bw, lh, 0.961, 0.620, 0.043, 0.85);
-          if (jh > 0.3) pushRect(x, budBaseY - lh - jh, bw, jh, 0.220, 0.741, 0.973, 0.95);
+          if (lh > 0.3) pushRect(x, budBaseY - lh, bw, lh, 0.82, 0.53, 0.045, 1);
+          if (jh > 0.3) pushRect(x, budBaseY - lh - jh, bw, jh, 0.21, 0.71, 0.93, 1);
         }
 
         pushStr('+3ms', Math.round(6 * dpr), Math.round(midY - 3 * scaleMs - atlasCellH * 0.5), 0.55, 0.64, 0.76, 1);
@@ -1547,10 +1559,9 @@
       gl.viewport(0, 0, W, H);
       gl.clearColor(0.031, 0.043, 0.063, 1.0);
       gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
       if (rectCount > 0) {
+        gl.disable(gl.BLEND);
         gl.useProgram(rectProg);
         gl.uniform2f(uRectRes, W, H);
         gl.bindVertexArray(rectVao);
@@ -1559,6 +1570,8 @@
         gl.drawArrays(gl.TRIANGLES, 0, rectCount * 6);
       }
       if (charCount > 0) {
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         gl.useProgram(textProg);
         gl.uniform2f(uTextRes, W, H);
         gl.activeTexture(gl.TEXTURE0);
@@ -1651,9 +1664,12 @@
         b.fillRect(0, botY, W, 1);
         for (let m = -3; m <= 3; m += 2) {
           const gy = Math.round(midY - m * scaleMs);
-          b.fillStyle = Math.abs(m) === 1 ? 'rgba(245,158,11,0.22)' : 'rgba(56,77,112,0.28)';
+          b.fillStyle = 'rgba(56,77,112,0.28)';
           b.fillRect(0, gy, W, 1);
         }
+        b.fillStyle = 'rgba(245,158,11,0.25)';
+        b.fillRect(0, Math.round(midY - 1.65 * scaleMs), W, 1);
+        b.fillRect(0, Math.round(midY + 1.65 * scaleMs), W, 1);
         b.fillStyle = 'rgba(115,140,173,0.45)';
         b.fillRect(0, Math.round(midY), W, 1);
         const budBaseY = sy + sh - Math.round(2 * dpr);
@@ -1671,7 +1687,7 @@
     }
 
     function drawFrame2D() {
-      const L = computeLayout();
+      const L = layout;
       ensureBg2D(L);
       ctx2d.drawImage(bg2d, 0, 0);
 
@@ -1793,7 +1809,7 @@
         ctx2d.fillRect(fx, botY, w2, botH);
         ctx2d.fillStyle = hexB;
         ctx2d.fillRect(fx + w2 + gap, botY, fw - w2 - gap, botH);
-        flipPatchRectCss = { x: (fx + w2 * 0.5) / dpr, y: (botY + botH * 0.5) / dpr, w: w2 / dpr, h: botH / dpr, borderX: (fx + 4) / dpr, borderY: (fy + 4) / dpr };
+        setFlipPatch((fx + w2 * 0.5) / dpr, (botY + botH * 0.5) / dpr, w2 / dpr, botH / dpr, (fx + 4) / dpr, (fy + 4) / dpr);
       } else if (flipMode === 1) {
         const bw = Math.round(8 * dpr);
         ctx2d.fillStyle = GRAY_HEX;
@@ -1801,7 +1817,7 @@
         ctx2d.fillStyle = hexA;
         ctx2d.fillRect(fx + bw, fy + bw, fw - bw * 2, fh - bw * 2);
         drawVsyncLetters2D(ctx2d, fx + bw, fy + bw, fw - bw * 2, fh - bw * 2, GRAY_HEX);
-        flipPatchRectCss = { x: (fx + bw + 6) / dpr, y: (fy + bw + 6) / dpr, w: (fw - bw * 2) / dpr, h: (fh - bw * 2) / dpr, borderX: (fx + 3) / dpr, borderY: (fy + 3) / dpr };
+        setFlipPatch((fx + bw + 6) / dpr, (fy + bw + 6) / dpr, (fw - bw * 2) / dpr, (fh - bw * 2) / dpr, (fx + 3) / dpr, (fy + 3) / dpr);
       } else if (flipMode === 2) {
         ctx2d.fillStyle = GRAY_HEX;
         ctx2d.fillRect(fx, fy, fw, fh);
@@ -1812,7 +1828,7 @@
         ctx2d.fillRect(fx + bw, fy + bw, w2, fh - bw * 2);
         ctx2d.fillStyle = isCyan ? '#000000' : '#ffffff';
         ctx2d.fillRect(fx + bw + w2 + gap, fy + bw, fw - bw * 2 - w2 - gap, fh - bw * 2);
-        flipPatchRectCss = { x: (fx + bw + w2 * 0.5) / dpr, y: (fy + fh * 0.5) / dpr, w: w2 / dpr, h: fh / dpr, borderX: (fx + 3) / dpr, borderY: (fy + 3) / dpr };
+        setFlipPatch((fx + bw + w2 * 0.5) / dpr, (fy + fh * 0.5) / dpr, w2 / dpr, fh / dpr, (fx + 3) / dpr, (fy + 3) / dpr);
       } else {
         const gGap = Math.max(2, Math.round(4 * dpr));
         const cw = Math.floor((fw - gGap * 3) / 4);
@@ -1833,7 +1849,7 @@
             drawAtlasStr2D(ctx2d, String(i), cx + Math.floor((cw - atlasCellW) * 0.5), cy + Math.floor((ch - atlasCellH) * 0.5), 1);
           }
         }
-        flipPatchRectCss = { x: (fx + cw * 0.5) / dpr, y: (fy + ch * 0.5) / dpr, w: cw / dpr, h: ch / dpr, borderX: (fx + 2) / dpr, borderY: (fy + 2) / dpr };
+        setFlipPatch((fx + cw * 0.5) / dpr, (fy + ch * 0.5) / dpr, cw / dpr, ch / dpr, (fx + 2) / dpr, (fy + 2) / dpr);
       }
 
       const lampY = fy + fh + gap;
@@ -1984,7 +2000,7 @@
         bestStreakSec: +(dispHz > 0 ? bestCleanStreakFrames / dispHz : 0).toFixed(2),
         beltOffsetPx: +beltOffsetPx.toFixed(3),
         lastFlipColor: lastFlipColorHex,
-        flipPatchRectCss,
+        flipPatchRectCss: { ...flipPatchRectCss },
         recentAnomalies,
         last60Frames: frames60,
       };
@@ -2004,7 +2020,10 @@
         pDt = perfNow - lastPerfTs;
         lag = perfNow - rafTs;
         if (rDt > 0 && rDt < 500) {
-          const lagMed = ringCount >= 12 ? ringTailPct(lagRing, ringCount, ringHead, RING_CAP, 60, 0.5) : lag;
+          if (ringCount < 20 || (totalFrames & 15) === 0) {
+            cachedLagMed = ringCount >= 12 ? ringTailPct(lagRing, ringCount, ringHead, RING_CAP, 60, 0.5) : lag;
+          }
+          const lagMed = ringCount >= 12 ? cachedLagMed : lag;
           lagDev = lag - lagMed;
           if (warmupLeft === 0 && ringCount >= 16 && lagDev > maxLagDevMs) maxLagDevMs = lagDev;
 
@@ -2057,14 +2076,14 @@
             evenHead = (evenHead + 1) % PARITY_CAP;
             if (evenCount < PARITY_CAP) evenCount++;
           }
-          if (evenCount >= 12 && oddCount >= 12) {
+          if (evenCount >= 12 && oddCount >= 12 && (evenCount < 16 || (totalFrames & 15) === 0)) {
             const eR = ringTailPct(evenRDtRing, evenCount, evenHead, PARITY_CAP, 32, 0.5);
             const oR = ringTailPct(oddRDtRing, oddCount, oddHead, PARITY_CAP, 32, 0.5);
             const eP = ringTailPct(evenPDtRing, evenCount, evenHead, PARITY_CAP, 32, 0.5);
             const oP = ringTailPct(oddPDtRing, oddCount, oddHead, PARITY_CAP, 32, 0.5);
             eoRafMs = Math.abs(eR - oR);
             eoPerfMs = Math.abs(eP - oP);
-            beatActive = (eoRafMs > 0.8 || eoPerfMs > 1.2);
+            beatActive = (eoRafMs > 0.85 || eoPerfMs > 1.2);
           }
 
           const T = olsPeriod > 0 ? olsPeriod : (rDt < 11 ? 8.333333 : 16.666667);
@@ -2088,15 +2107,15 @@
             (ringCount >= 16 && lagDev > Math.max(3.0, T * 0.36))
           );
           const isLateCommit = !isWarmup && (
-            (ringCount >= 16 && lagDev > Math.max(1.5, T * 0.18)) ||
+            (ringCount >= 16 && lagDev > Math.max(1.8, T * 0.22)) ||
             prevJsMs > T * 0.65 ||
             finishMs > T * 0.78
           );
-          const isPhaseSlip = !isWarmup && !suppressFastShift && olsCount >= 16 && Math.abs(phaseErr) > Math.max(1.0, T * 0.12);
+          const isPhaseSlip = !isWarmup && !suppressFastShift && olsCount >= 16 && Math.abs(phaseErr) > Math.max(1.35, T * 0.16);
           const isDiffClock = !isWarmup && Math.abs(pDt - rDt) > 1.2;
           const isMicroJerk = !isWarmup && !isHardDrop && !suppressFastShift && (
-            Math.abs(rDt - T) > Math.max(1.0, T * 0.12) ||
-            Math.abs(pDt - T) > Math.max(1.5, T * 0.18) ||
+            Math.abs(rDt - T) > Math.max(1.65, T * 0.20) ||
+            Math.abs(pDt - T) > Math.max(2.0, T * 0.24) ||
             (beatActive && Math.abs(rDt - T) > 0.85) ||
             isPhaseSlip ||
             isLateCommit
@@ -2195,12 +2214,12 @@
       lfHead = 0; lfCount = 0;
       hardDrops = 0; microJerks = 0; phaseSlips = 0; lateCommits = 0; gpuOverruns = 0;
       maxLagDevMs = 0; maxAbsPhaseMs = 0;
-      eoRafMs = 0; eoPerfMs = 0; beatActive = false;
+      eoRafMs = 0; eoPerfMs = 0; beatActive = false; cachedLagMed = 0;
       cleanStreakFrames = 0; bestCleanStreakFrames = 0;
       lampFrames = 0; lampKind = 0;
       shiftCount = 0; shiftSum = 0;
       lastRafTs = 0; lastPerfTs = 0; prevJsMs = 0;
-      warmupLeft = 30;
+      warmupLeft = 60;
       lastHudTs = -9999;
       resetOls();
     }
@@ -2233,6 +2252,7 @@
         glRendererStr = 'canvas-2d';
       }
       resetTelemetry();
+      updateLayout();
       if (!paused && !rafId) rafId = globalThis.requestAnimationFrame(tick);
       if (env.isWorker && env.postSnapshot) env.postSnapshot(buildSnapshot());
     }
@@ -2258,6 +2278,7 @@
       }
       bg2d = null;
       lastHudTs = -9999;
+      updateLayout();
     }
 
     return {
@@ -2268,7 +2289,7 @@
       setStepMode: (m) => { stepMode = m; lastHudTs = -9999; },
       setSpeed: (s) => { speedCss = s; lastHudTs = -9999; },
       setFlipMode: (f) => { flipMode = f; bg2d = null; },
-      setScope: (on) => { scopeOn = !!on; bg2d = null; },
+      setScope: (on) => { scopeOn = !!on; bg2d = null; updateLayout(); },
       setGpuQuery: (on) => { gpuQueryOn = !!on; syncGpuQueryExt(); lastHudTs = -9999; },
       setPaused: (p) => {
         paused = !!p;

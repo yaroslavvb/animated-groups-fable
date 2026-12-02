@@ -197,7 +197,7 @@
           <tr>
             <td><strong>Cyan or Red flash</strong></td>
             <td><span class="pill p-bad">JS DROP</span> or <span class="pill p-warn">JS MICRO-JERK</span></td>
-            <td><strong>JS / rAF scheduling or frame-budget stall.</strong> The page's own callback arrived late, jittered <code>&gt; 1 ms</code>, or ran over budget.</td>
+            <td><strong>JS / rAF scheduling or frame-budget stall.</strong> The page's own callback arrived late, slipped <code>&gt; 1.35 ms</code> from VSYNC, jittered <code>&gt; 1.65 ms</code>, or ran over budget.</td>
           </tr>
           <tr>
             <td><strong>Cyan or Red flash</strong></td>
@@ -217,9 +217,9 @@
   <section class="card">
     <h2>3. Reading every metric &amp; oscilloscope trace</h2>
     <ul>
-      <li><strong><code>rDt med/p95</code>:</strong> Median and 95th-percentile <code>requestAnimationFrame</code> timestamp spacing (target <code>8.33 ms</code>). Deviations <code>&le; &plusmn;1.0 ms</code> draw green; <code>&gt; &plusmn;1.0 ms</code> trigger <span class="pill p-warn">MICRO-JERK</span> (amber); <code>&gt; 11.5 ms</code> (<code>1.38&times;</code>) trigger <span class="pill p-bad">OUT OF SYNC</span> / <code>DROP</code> (red).</li>
-      <li><strong><code>ph</code> (cyan dots):</strong> Signed VSYNC phase residual against an ordinary least-squares fit of frame timestamps. Catches phase drift and 1–3 ms micro-jumps that never cross the 11.5 ms hard-drop threshold.</li>
-      <li><strong><code>eo</code> (even/odd beat):</strong> Difference between median even-frame and odd-frame intervals. Values <code>&gt; 0.80 ms</code> catch alternating 60 Hz cadence beats (such as <code>7.3 ms / 9.3 ms</code>) whose average still reads <code>120.00 Hz</code> with zero hard drops.</li>
+      <li><strong><code>rDt med/p95</code>:</strong> Median and 95th-percentile <code>requestAnimationFrame</code> timestamp spacing (target <code>8.33 ms</code>). Deviations <code>&le; &plusmn;1.65 ms</code> draw green (absorbing normal <code>&plusmn;0.6 ms</code> macOS Chrome IPC jitter); <code>&gt; &plusmn;1.65 ms</code> trigger <span class="pill p-warn">MICRO-JERK</span> (amber); <code>&gt; 11.5 ms</code> (<code>1.38&times;</code>) trigger <span class="pill p-bad">OUT OF SYNC</span> / <code>DROP</code> (red).</li>
+      <li><strong><code>ph</code> (cyan dots):</strong> Signed undifferenced VSYNC phase residual against an ordinary least-squares fit of frame timestamps. Catches <code>&gt; &plusmn;1.35 ms</code> phase drift and micro-jumps that never cross the 11.5 ms hard-drop threshold.</li>
+      <li><strong><code>eo</code> (even/odd beat):</strong> Difference between median even-frame and odd-frame intervals. Values <code>&gt; 0.85 ms</code> catch alternating 60 Hz cadence beats (such as <code>7.3 ms / 9.3 ms</code>) whose average still reads <code>120.00 Hz</code> with zero hard drops.</li>
       <li><strong>Magenta ticks (bottom of upper trace):</strong> Flag frames where <code>|pDt - rDt| &gt; 1.2 ms</code>, exposing <code>performance.now()</code> callback-dispatch jitter even when VSYNC timestamps look regular.</li>
       <li><strong><code>LAG+JS</code> (lower trace):</strong> Amber bar = dispatch lag (<code>perfNow - rafTs</code>), sky-blue bar = JS render duration, plotted against the <code>5.5 ms</code> safe margin (amber rail) and <code>8.33 ms</code> VSYNC deadline (red rail).</li>
       <li><strong>Flip modes:</strong> Cycle between <code>VSYNC C/R</code> (classic Cyan/Red letters + antiphase pair), <code>Full Pad C/R</code>, <code>B/W 60Hz</code> (pure luminance), and <code>8-Cell 0-7</code> (spots periodic every-Nth-frame drops in a lit cell sequence).</li>

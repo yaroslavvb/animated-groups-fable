@@ -408,6 +408,8 @@ export function createPattern(canvas, opts = {}) {
   let usingGL = false, overlayDirty = true, overlayHidden = false;
   let glScaleOverride = 0;
   let model = null, G = null, V = I3.slice(), base = I3.slice(), sel = null, quick = false;
+  let cachedMarks = null, cachedMarksSet = null;
+  let cachedHasHandleLines = false, cachedHasOnce = false, cachedHasDots = false;
   // Does V turn the plane over? Does base? Kept as facts (each flips when the middle of the view crosses onto a
   // mirror-image neighbour; base's is set when the outline moves), never read back off a determinant: a long way
   // out on the hyperbolic plane a determinant is rounding. fix() is told them.
@@ -617,8 +619,32 @@ export function createPattern(canvas, opts = {}) {
     const { D, A, binding } = model, kind = G.kind, L = lay(), { cx, cy, R } = L;
     const n = D.n;
     const pick = sel !== null && binding && binding[sel] ? binding[sel] : null;
-    const also = !pick && model.marks ? new Set(model.marks) : null;          // corner classes brought out together (a pair of features)
-    const hasHandleLines = (model.lines || []).some((ln) => ln.role === 'o');
+    const also = !pick && model.marks ? (model.marks === cachedMarks ? cachedMarksSet : new Set(model.marks)) : null;
+    const hasHandleLines = cachedHasHandleLines;
+
+    let glOverlay = null;
+    if (usingGL && gl && gl.isReady()) {
+      gl.render({ W, H, dpr, cx, cy, R, vPsu, pick, also, interactive: glInteractive, scaleOverride: glInteractive ? glScaleOverride : 0 });
+      const M = psuToSO21(psuMul(vPsu, bPsu)), c = apply(M, D.at), ppu = R / (1 + c[2]), px = D.clear * ppu;
+      if (n && px > 3) {
+        const hx = kind === 'H' ? cx + R * (isIdealPt(c) ? c[0] / c[2] : c[0] / (1 + c[2])) : cx + R * c[0];
+        const hy = kind === 'H' ? cy - R * (isIdealPt(c) ? c[1] / c[2] : c[1] / (1 + c[2])) : cy - R * c[1];
+        home = [hx, hy, px];
+      } else {
+        home = null;
+      }
+      hots = [];
+      placeTip();
+      const est = Math.min(2900, Math.max(16, Math.round((2 * Math.PI * (Math.cosh(7.9) - 1)) / Math.max(0.05, area))));
+      stats = { tiles: est, drawn: est };
+      const hasStillO = !!(pick && pick.t === 'o' && !hasHandleLines && n);
+      if (!cachedHasOnce && !cachedHasDots && !hasStillO) {
+        hideEmptyOverlay();
+        recordTrace(t0, frameTs);
+        return;
+      }
+      glOverlay = { M, c, px };
+    }
 
     const X = (p) => (kind === 'H' ? cx + R * (isIdealPt(p) ? p[0] / p[2] : p[0] / (1 + p[2])) : cx + R * p[0]);
     const Y = (p) => (kind === 'H' ? cy - R * (isIdealPt(p) ? p[1] / p[2] : p[1] / (1 + p[2])) : cy - R * p[1]);
@@ -756,22 +782,8 @@ export function createPattern(canvas, opts = {}) {
       }
     };
 
-    if (usingGL && gl && gl.isReady()) {
-      gl.render({ W, H, dpr, cx, cy, R, vPsu, pick, also, interactive: glInteractive, scaleOverride: glInteractive ? glScaleOverride : 0 });
-      const M = psuToSO21(psuMul(vPsu, bPsu)), c = apply(M, D.at), ppu = R / (1 + c[2]), px = D.clear * ppu;
-      home = (n && px > 3) ? [X(c), Y(c), px] : null;
-      hots = [];
-      placeTip();
-      const est = Math.min(2900, Math.max(16, Math.round((2 * Math.PI * (Math.cosh(7.9) - 1)) / Math.max(0.05, area))));
-      stats = { tiles: est, drawn: est };
-      const hasOnce = (model.lines || []).some((ln) => ln.once);
-      const hasDots = !!(model.dots && model.dots.length);
-      const hasStillO = !!(pick && pick.t === 'o' && !hasHandleLines && n);
-      if (!hasOnce && !hasDots && !hasStillO) {
-        hideEmptyOverlay();
-        recordTrace(t0, frameTs);
-        return;
-      }
+    if (glOverlay) {
+      const { M, c, px } = glOverlay;
       ensureOverlayCanvasSize();
       overlayDirty = true;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -779,6 +791,7 @@ export function createPattern(canvas, opts = {}) {
       ctx.save();
       ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.clip();
       ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      const hasStillO = !!(pick && pick.t === 'o' && !hasHandleLines && n);
       const Q = n && px > 3 && hasStillO ? D.verts.map((v) => apply(M, v)) : null;
       const glAfterDots = (px > 3 || model.outline === false) && n ? drawTileAnnotations(M, Q, c) : [];
       ctx.restore();
@@ -858,19 +871,23 @@ export function createPattern(canvas, opts = {}) {
         return;
       }
       if (kind === 'E') {
-        if (smooth) {
+        const m0 = M[0], m1 = M[1], m2 = M[2], m3 = M[3], m4 = M[4], m5 = M[5];
+        if (smooth && !quick) {
           ensureSm();
           for (let i = 0; i < nPts; i++) {
-            const q = apply(M, pts0[i]);
-            pushPt(cx + R * q[0], cy - R * q[1]);
+            const p = pts0[i];
+            pushPt(cx + R * (m0 * p[0] + m1 * p[1] + m2), cy - R * (m3 * p[0] + m4 * p[1] + m5));
           }
           trimClose();
           smoothClosedPath(path, sx, sy, sc, smBuf);
           return;
         }
-        const p0 = apply(M, pts0[0]);
-        path.moveTo(cx + R * p0[0], cy - R * p0[1]);
-        for (let i = skip; i < nPts; i += skip) { const q = apply(M, pts0[i]); path.lineTo(cx + R * q[0], cy - R * q[1]); }
+        const p0 = pts0[0];
+        path.moveTo(cx + R * (m0 * p0[0] + m1 * p0[1] + m2), cy - R * (m3 * p0[0] + m4 * p0[1] + m5));
+        for (let i = skip; i < nPts; i += skip) {
+          const p = pts0[i];
+          path.lineTo(cx + R * (m0 * p[0] + m1 * p[1] + m2), cy - R * (m3 * p[0] + m4 * p[1] + m5));
+        }
         return;
       }
       const pts = [];
@@ -1672,9 +1689,15 @@ export function createPattern(canvas, opts = {}) {
     set(m, o = {}) {
       stopMotion(!!o.keepView);
       hot = null; hots = []; home = null; if (tipEl) tipEl.hidden = true;
-      if (!m) { usingGL = false; if (gl) gl.setVisible(false); ensureOverlayCanvasSize(); overlayDirty = false; glScaleOverride = 0; model = null; G = null; sel = null; hCache = null; hMidSamples = []; des = []; desAt = []; desRad = []; desExpNeg = []; desSamples = []; stats = { tiles: 0, drawn: 0 }; size(true); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H); return; }      // a signature no pattern has
+      if (!m) { usingGL = false; if (gl) gl.setVisible(false); ensureOverlayCanvasSize(); overlayDirty = false; glScaleOverride = 0; model = null; G = null; sel = null; cachedMarks = null; cachedMarksSet = null; cachedHasHandleLines = false; cachedHasOnce = false; cachedHasDots = false; hCache = null; hMidSamples = []; des = []; desAt = []; desRad = []; desExpNeg = []; desSamples = []; stats = { tiles: 0, drawn: 0 }; size(true); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H); return; }      // a signature no pattern has
       const keep = !!(o.keepView && model && G && G.kind === m.D.G.kind);
-      model = m; G = m.D.G; if (o.sel !== undefined) sel = o.sel; else if (!keep) sel = null; quick = false;
+      model = m; G = m.D.G;
+      cachedMarks = m.marks || null;
+      cachedMarksSet = m.marks ? new Set(m.marks) : null;
+      const mLines = m.lines || [];
+      cachedHasHandleLines = mLines.some((ln) => ln.role === 'o');
+      cachedHasOnce = mLines.some((ln) => ln.once);
+      cachedHasDots = !!(m.dots && m.dots.length); if (o.sel !== undefined) sel = o.sel; else if (!keep) sel = null; quick = false;
       cache = new Map();
       hCache = null;
       hMidSamples = [];

@@ -82,6 +82,9 @@ const dbgMsgEl = $('#dbg-msg');
 const dbgToggleBtn = $('#dbg-toggle');
 const dbgResyncBtn = $('#dbg-resync');
 const dbgZeroDomBtn = $('#dbg-zerodom');
+const dbgGpuBtn = $('#dbg-gpu-btn');
+const dbgGraphBtn = $('#dbg-graph-btn');
+const dbgGraphWrap = $('#dbg-graph-wrap');
 const dbgMotionBtns = [...document.querySelectorAll('[data-dbg-motion]')];
 const dbgSpeedBtns = [...document.querySelectorAll('[data-dbg-speed]')];
 const dbgScaleBtns = [...document.querySelectorAll('[data-dbg-scale]')];
@@ -934,12 +937,15 @@ let iframeInteracted = !inCrossOriginFrame;
 let debugRaf = 0;
 let debugRunning = true;
 let debugZeroDom = true;
+let debugGpuTiming = false;
+let debugShowGraph = true;
 let debugMode = 'pan';
 let debugSpeed = 'med';
 let debugScaleMode = 'auto';
 const dbgUseScale = () => debugScaleMode !== 'native';
 const dbgScaleOverride = () => (debugScaleMode === 'half' ? 0.5 : 0);
 let debugPrevTs = 0;
+let debugPrevRafTs = 0;
 let lastDbgUiTs = 0;
 let lastDbgGraphTs = 0;
 let lastDbgStatusCode = '';
@@ -1016,6 +1022,15 @@ function syncDebugControls() {
     dbgZeroDomBtn.setAttribute('aria-pressed', String(debugZeroDom));
     dbgZeroDomBtn.textContent = debugZeroDom ? 'Zero-DOM: ON' : 'Zero-DOM: OFF';
   }
+  if (dbgGpuBtn) {
+    dbgGpuBtn.setAttribute('aria-pressed', String(debugGpuTiming));
+    dbgGpuBtn.textContent = debugGpuTiming ? 'GPU: ON' : 'GPU: OFF';
+  }
+  if (dbgGraphBtn) {
+    dbgGraphBtn.setAttribute('aria-pressed', String(debugShowGraph));
+    dbgGraphBtn.textContent = debugShowGraph ? 'Graph: ON' : 'Graph: OFF';
+  }
+  if (dbgGraphWrap) dbgGraphWrap.hidden = !debugShowGraph;
   if (dbgHudToggle) {
     dbgHudToggle.setAttribute('aria-pressed', String(debugRunning));
     dbgHudToggle.textContent = debugRunning ? 'Pause' : 'Resume';
@@ -1050,8 +1065,12 @@ function renderDebugDOM(snap) {
   }
   if (dbgFpsEl) dbgFpsEl.textContent = `${snap.fps > 0 ? snap.fps : '—'} FPS · ${snap.dtMs > 0 ? snap.dtMs.toFixed(2) : '—'} ms`;
   if (dbgIdealEl) dbgIdealEl.textContent = `target ${snap.idealMs.toFixed(2)} ms · lock ${snap.goodSeconds}s`;
-  if (dbgJitterEl) dbgJitterEl.textContent = `±${Math.abs(snap.jitterMs).toFixed(2)} ms · p95 ${snap.jitterP95Ms.toFixed(1)}`;
-  if (dbgStuttersEl) dbgStuttersEl.textContent = `${snap.stutters} stut · ${snap.rafSkips}R/${snap.lateSkips}L/${snap.gpuSkips}G`;
+  if (dbgJitterEl) {
+    dbgJitterEl.textContent = `±${Math.abs(snap.jitterMs).toFixed(1)}ms · ph ${(snap.phaseP95Ms || 0).toFixed(2)} · eo ${(snap.eoRafMs || 0).toFixed(1)}`;
+  }
+  if (dbgStuttersEl) {
+    dbgStuttersEl.textContent = `${snap.stutters} stut · ${snap.microJerks || 0} micro · ${snap.rafSkips}R/${snap.lateSkips}L/${snap.gpuSkips}G`;
+  }
   if (dbgLatEl) {
     dbgLatEl.textContent = snap.inputLatencyP95Ms !== null
       ? `in ${snap.inputLatencyMs.toFixed(1)} · JS ${snap.renderP50Ms.toFixed(2)} ms`
@@ -1080,7 +1099,7 @@ function renderDebugDOM(snap) {
       const gpuTxt = ps.gl
         ? (snap.gpuP50Ms !== null ? ` · GL2 ${snap.gpuP50Ms.toFixed(1)}ms` : ` · GL2 ${dim}`)
         : ' · 2D';
-      dbgHudText.textContent = `${hzTxt} · ${snap.fps || '—'} FPS · ±${Math.abs(snap.jitterMs).toFixed(1)}ms · ${snap.stutters} stut${gpuTxt} · ${scPct}`;
+      dbgHudText.textContent = `${hzTxt} · ${snap.fps || '—'} FPS · ±${Math.abs(snap.jitterMs).toFixed(1)}ms · ${snap.stutters} stut · ${snap.microJerks || 0} micro${gpuTxt} · ${scPct}`;
     }
   }
 }
@@ -1091,7 +1110,22 @@ function debugTick(rafTs) {
   const nowStart = performance.now();
   debugMonitor.beginFrame(nowStart, rafTs);
   if (debugRunning && !pattern.isUserInteracting() && !glideState && !(followState && followState.active)) {
-    const dt = debugPrevTs > 0 ? clamp(nowStart - debugPrevTs, 1, 50) : 16.6667;
+    const T = debugMonitor.lockedPeriodMs();
+    const rTs = Number.isFinite(rafTs) && rafTs > 0 ? rafTs : nowStart;
+    let dt;
+    if (debugPrevRafTs > 0) {
+      const rawDt = rTs - debugPrevRafTs;
+      const baseT = T > 0 ? T : (debugMonitor.fpsDecimal > 1 ? 1000 / debugMonitor.fpsDecimal : 8.3333);
+      if (rawDt > 0 && rawDt < 250 && baseT > 0) {
+        const nTicks = Math.max(1, Math.min(8, Math.round(rawDt / baseT)));
+        dt = T > 0 ? nTicks * T : clamp(rawDt, 1, 50);
+      } else {
+        dt = clamp(rawDt > 0 ? rawDt : (T > 0 ? T : 8.3333), 1, 50);
+      }
+    } else {
+      dt = T > 0 ? T : 8.3333;
+    }
+    debugPrevRafTs = rTs;
     debugPrevTs = nowStart;
     if (debugMode === 'twist' && !isStill()) {
       const twRate = 0.16 * (DEBUG_SPEEDS[debugSpeed] / DEBUG_SPEEDS.med);
@@ -1118,11 +1152,12 @@ function debugTick(rafTs) {
     }
   } else {
     debugPrevTs = 0;
+    debugPrevRafTs = 0;
   }
   const gpuSamples = pattern.consumeGpuSamples();
   debugMonitor.endFrame(performance.now(), { gpuSamples, glScale: pattern.state().glScale });
-  const graphInterval = debugZeroDom ? 100 : 66;
-  if (nowStart - lastDbgGraphTs >= graphInterval) {
+  const graphInterval = debugZeroDom ? 250 : 125;
+  if (debugShowGraph && nowStart - lastDbgGraphTs >= graphInterval) {
     lastDbgGraphTs = nowStart;
     drawJitterGraph(dbgGraph, debugMonitor, isDark(), getDbgGraphSize());
   }
@@ -1138,6 +1173,7 @@ function debugTick(rafTs) {
 function startDebugLoop() {
   if (debugRaf) return;
   debugPrevTs = 0;
+  debugPrevRafTs = 0;
   lastDbgUiTs = 0;
   lastDbgGraphTs = 0;
   lastDbgStatusCode = '';
@@ -1150,6 +1186,7 @@ function stopDebugLoop() {
     debugRaf = 0;
   }
   debugPrevTs = 0;
+  debugPrevRafTs = 0;
 }
 
 function showTab(nextTab, { writeHash = true } = {}) {
@@ -1169,11 +1206,11 @@ function showTab(nextTab, { writeHash = true } = {}) {
       patWheelArmed = false;
       debugMonitor.reset('Measuring refresh rate...', true);
     }
-    pattern.setGpuTiming(true, { sampleStride: 8 });
+    pattern.setGpuTiming(debugGpuTiming, { sampleStride: 24 });
     dbgGraphSize = null;
     syncDebugControls();
     renderDebugDOM(debugMonitor.snapshot());
-    drawJitterGraph(dbgGraph, debugMonitor, isDark(), getDbgGraphSize());
+    if (debugShowGraph) drawJitterGraph(dbgGraph, debugMonitor, isDark(), getDbgGraphSize());
     stage.R.resize();
     stage.R.render();
     pattern.draw();
@@ -1307,6 +1344,7 @@ const isPatternFs = () => nativeFsEl() === pane2El || fallbackFs;
 function toggleDebugRunning() {
   debugRunning = !debugRunning;
   debugPrevTs = 0;
+  debugPrevRafTs = 0;
   if (!debugRunning) {
     pattern.setInteractiveScale(false);
     if (debugMode === 'twist') syncUI();
@@ -1335,11 +1373,13 @@ if (dbgHudScale) {
 }
 if (dbgResyncBtn) {
   dbgResyncBtn.addEventListener('click', () => {
+    debugPrevTs = 0;
+    debugPrevRafTs = 0;
     debugMonitor.resync('Manual resync...', true);
     lastDbgStatusCode = '';
     lastDbgGraphTs = 0;
     renderDebugDOM(debugMonitor.snapshot());
-    drawJitterGraph(dbgGraph, debugMonitor, isDark(), getDbgGraphSize());
+    if (debugShowGraph) drawJitterGraph(dbgGraph, debugMonitor, isDark(), getDbgGraphSize());
   });
 }
 if (dbgZeroDomBtn) {
@@ -1348,6 +1388,24 @@ if (dbgZeroDomBtn) {
     lastDbgUiTs = 0;
     syncDebugControls();
     renderDebugDOM(debugMonitor.snapshot());
+  });
+}
+if (dbgGpuBtn) {
+  dbgGpuBtn.addEventListener('click', () => {
+    debugGpuTiming = !debugGpuTiming;
+    if (tab === 'debug') pattern.setGpuTiming(debugGpuTiming, { sampleStride: 24 });
+    syncDebugControls();
+    renderDebugDOM(debugMonitor.snapshot());
+  });
+}
+if (dbgGraphBtn) {
+  dbgGraphBtn.addEventListener('click', () => {
+    debugShowGraph = !debugShowGraph;
+    dbgGraphSize = null;
+    syncDebugControls();
+    if (debugShowGraph && tab === 'debug') {
+      drawJitterGraph(dbgGraph, debugMonitor, isDark(), getDbgGraphSize());
+    }
   });
 }
 const onFirstFrameGesture = () => {
@@ -1403,7 +1461,11 @@ document.addEventListener('pointerdown', (e) => {
 window.addEventListener('scroll', () => { patWheelArmed = false; }, { passive: true });
 
 document.addEventListener('visibilitychange', () => {
-  if (tab === 'debug') debugMonitor.onVisibilityChange(document.hidden);
+  if (tab === 'debug') {
+    debugPrevTs = 0;
+    debugPrevRafTs = 0;
+    debugMonitor.onVisibilityChange(document.hidden);
+  }
   if (coiCtrl) coiCtrl.onVisibilityChange(document.hidden);
 });
 window.addEventListener('resize', () => {
@@ -1557,6 +1619,8 @@ function debugSummary() {
   return {
     running: debugRunning,
     zeroDom: debugZeroDom,
+    gpuTiming: debugGpuTiming,
+    showGraph: debugShowGraph,
     mode: debugMode,
     speed: debugSpeed,
     useScale: dbgUseScale(),
@@ -1679,6 +1743,7 @@ window.__handles = {
     return stateSummary();
   },
   debug() { return debugSummary(); },
+  debugSnapshot() { return debugMonitor.snapshot(); },
   coi() { return coiCtrl ? coiCtrl.getState() : null; },
   trace: {
     start(opts) {

@@ -78,6 +78,8 @@
           </span>
           <button class="dbg-btn" type="button" id="dbg-resync">Resync</button>
           <button class="dbg-btn" type="button" id="dbg-zerodom" aria-pressed="true">Zero-DOM: ON</button>
+          <button class="dbg-btn" type="button" id="dbg-gpu-btn" aria-pressed="false" title="Measure WebGL2 GPU frame time via EXT_disjoint_timer_query (off by default to avoid driver sync jitter)">GPU: OFF</button>
+          <button class="dbg-btn" type="button" id="dbg-graph-btn" aria-pressed="true" title="Toggle live telemetry sparkline graph">Graph: ON</button>
           <button class="dbg-btn" type="button" id="dbg-relock-btn" hidden>Re-lock 120 Hz</button>
           <button class="dbg-btn" type="button" id="dbg-auto-relock" aria-pressed="true" hidden>Auto 120: ON</button>
           <a class="dbg-btn dbg-link" id="dbg-direct-btn" target="_blank" rel="noopener" hidden>Direct ↗</a>
@@ -119,11 +121,11 @@
           <span class="dbg-s" id="dbg-gpu">GPU — · scale 1×</span>
         </div>
       </div>
-      <div class="dbg-graph-wrap">
+      <div class="dbg-graph-wrap" id="dbg-graph-wrap">
         <canvas id="dbg-graph" height="86" aria-label="Frame time and jitter graph"></canvas>
         <div class="dbg-legend">
           <span><i class="dbg-sw dbg-sw-ok"></i>Frame dt</span>
-          <span><i class="dbg-sw dbg-sw-warn"></i>±½T stutter</span>
+          <span><i class="dbg-sw dbg-sw-warn"></i>±½T stutter / micro-jerk</span>
           <span><i class="dbg-sw dbg-sw-gpu"></i>GPU ms</span>
           <span><i class="dbg-sw dbg-sw-js"></i>JS ms</span>
         </div>

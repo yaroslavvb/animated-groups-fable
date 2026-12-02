@@ -103,9 +103,10 @@ export class RefreshRateCalculator {
       const steps = [];
       const t0 = this.nowFn();
       let prev = t0;
-      while (steps.length < 100 && prev - t0 < 2.5) {
+      let guard = 0;
+      while (steps.length < 100 && prev - t0 < 2.5 && guard++ < 100000) {
         let cur = this.nowFn();
-        while (cur === prev && cur - t0 < 2.5) cur = this.nowFn();
+        while (cur === prev && cur - t0 < 2.5 && guard++ < 100000) cur = this.nowFn();
         const dt = cur - prev;
         prev = cur;
         if (dt > 0) steps.push(dt);
@@ -327,7 +328,21 @@ export class SyncJitterMonitor {
     this._gpuRing = new Float64Array(RING_CAP);
     this._renderRing = new Float64Array(RING_CAP);
     this._inputRing = new Float64Array(RING_CAP);
+    this._rDtRing = new Float64Array(RING_CAP);
+    this._absPhaseRing = new Float64Array(RING_CAP);
+    this._evenRDtRing = new Float64Array(64);
+    this._oddRDtRing = new Float64Array(64);
+    this._evenPDtRing = new Float64Array(64);
+    this._oddPDtRing = new Float64Array(64);
+    this._olsX = new Float64Array(120);
+    this._olsY = new Float64Array(120);
     this._sortScratch = new Float64Array(256);
+    this._histRing = Array.from({ length: this.maxHistory }, () => ({
+      t: 0, dt: 0, idealMs: 0, jitterMs: 0, renderMs: 0, gpuMs: null,
+      rafLatencyMs: 0, stutter: false, microJerk: false, phaseErrMs: 0, glScale: 1,
+    }));
+    this._histHead = 0;
+    this._histCount = 0;
     this.reset();
   }
 
@@ -370,6 +385,14 @@ export class SyncJitterMonitor {
     this.rafSkips = 0;
     this.lateSkips = 0;
     this.gpuSkips = 0;
+    this.microJerks = 0;
+    this.phaseSlips = 0;
+    this.beatActive = false;
+    this.eoRafMs = 0;
+    this.eoPerfMs = 0;
+    this.lastPhaseErrMs = 0;
+    this.maxAbsPhaseMs = 0;
+    this.medPhaseP95Ms = 0;
     this.maxLagDevMs = 0;
     this.medLagMs = 0;
     this.medGpuMs = null;
@@ -379,10 +402,20 @@ export class SyncJitterMonitor {
     this._prevRafTs = 0;
     this._lastRafDt = 0;
     this._lastLagDev = 0;
+    this._lastPhaseErr = 0;
     this._lagHead = 0; this._lagCount = 0;
     this._gpuHead = 0; this._gpuCount = 0;
     this._renderHead = 0; this._renderCount = 0;
     this._inputHead = 0; this._inputCount = 0;
+    this._rDtHead = 0; this._rDtCount = 0;
+    this._absPhaseHead = 0; this._absPhaseCount = 0;
+    this._evenRHead = 0; this._evenRCount = 0;
+    this._oddRHead = 0; this._oddRCount = 0;
+    this._evenPHead = 0; this._evenPCount = 0;
+    this._oddPHead = 0; this._oddPCount = 0;
+    this._olsHead = 0; this._olsCount = 0; this._olsIdx = 0;
+    this._olsLastTs = 0; this._olsPeriod = 0; this._olsIntercept = 0;
+    this._histHead = 0; this._histCount = 0;
     this.fpsHistory = [];
     this.cpuHistory = [];
     this.history = [];
@@ -395,6 +428,26 @@ export class SyncJitterMonitor {
     this._fastShiftSum = 0;
   }
 
+  _clearOlsPhase() {
+    this._olsHead = 0; this._olsCount = 0; this._olsIdx = 0;
+    this._olsLastTs = 0; this._olsPeriod = 0; this._olsIntercept = 0;
+    this._rDtHead = 0; this._rDtCount = 0;
+    this._absPhaseHead = 0; this._absPhaseCount = 0;
+    this._evenRHead = 0; this._evenRCount = 0;
+    this._oddRHead = 0; this._oddRCount = 0;
+    this._evenPHead = 0; this._evenPCount = 0;
+    this._oddPHead = 0; this._oddPCount = 0;
+    this.beatActive = false;
+    this.eoRafMs = 0;
+    this.eoPerfMs = 0;
+    this.lastPhaseErrMs = 0;
+  }
+
+  /** Return OLS-locked display refresh period in ms (or idealMs fallback). */
+  lockedPeriodMs() {
+    return this._olsPeriod > 0 ? this._olsPeriod : (this.idealMs > 0 ? this.idealMs : 0);
+  }
+
   resync(reason = 'Resynchronizing...', hard = true) {
     this._resyncMode = hard ? 'hard' : 'soft';
     this._resyncMsg = reason;
@@ -403,6 +456,7 @@ export class SyncJitterMonitor {
     this._prevRafTs = 0;
     this._lastRafDt = 0;
     this._lastLagDev = 0;
+    this._clearOlsPhase();
     this._fastShiftCount = 0;
     this._fastShiftSum = 0;
     this.status = STATUS.SYNCING;
@@ -434,7 +488,7 @@ export class SyncJitterMonitor {
     }
   }
 
-  /** Mark start of animation callback; captures frame delta and rAF/input queue latency. */
+  /** Mark start of animation callback; captures frame delta, OLS VSYNC phase, and rAF/input queue latency. */
   beginFrame(now, rafTs = now) {
     this.prevFrameStart = this.frameStart;
     this.frameStart = now;
@@ -442,9 +496,81 @@ export class SyncJitterMonitor {
     const validRaf = Number.isFinite(rafTs) && rafTs > 0;
     this._lastRafDt = validRaf && this._prevRafTs > 0 ? Math.max(0, rafTs - this._prevRafTs) : this.lastDt;
     if (validRaf) this._prevRafTs = rafTs;
+    const ts = validRaf ? rafTs : now;
+
+    // Sliding OLS VSYNC regression + phase residual
+    const rDt = this._lastRafDt;
+    if (rDt > 0 && rDt < 200) {
+      [this._rDtHead, this._rDtCount] = ringPush(this._rDtRing, this._rDtHead, this._rDtCount, rDt);
+    }
+    let phaseErr = 0;
+    if (this._olsCount === 0) {
+      this._olsIdx = 0;
+      this._olsLastTs = ts;
+      this._olsX[0] = 0;
+      this._olsY[0] = ts;
+      this._olsHead = 1 % 120;
+      this._olsCount = 1;
+    } else {
+      const gap = ts - this._olsLastTs;
+      const seedT = this._olsPeriod > 0 ? this._olsPeriod : (this.idealMs > 0 ? this.idealMs : (rDt > 2 && rDt < 100 ? rDt : 0));
+      if (gap > 250 || gap <= 0) {
+        this._clearOlsPhase();
+        this._olsIdx = 0;
+        this._olsLastTs = ts;
+        this._olsX[0] = 0;
+        this._olsY[0] = ts;
+        this._olsHead = 1 % 120;
+        this._olsCount = 1;
+      } else if (seedT > 0) {
+        const step = Math.max(1, Math.round(gap / seedT));
+        this._olsIdx += step;
+        this._olsLastTs = ts;
+        if (this._olsPeriod > 0 && this._olsCount >= 24) {
+          phaseErr = ts - (this._olsIntercept + this._olsIdx * this._olsPeriod);
+          [this._absPhaseHead, this._absPhaseCount] = ringPush(
+            this._absPhaseRing, this._absPhaseHead, this._absPhaseCount, Math.abs(phaseErr),
+          );
+        }
+        this._olsX[this._olsHead] = this._olsIdx;
+        this._olsY[this._olsHead] = ts;
+        this._olsHead = (this._olsHead + 1) % 120;
+        if (this._olsCount < 120) this._olsCount++;
+        if (this._olsCount >= 16) {
+          let sx = 0, sy = 0;
+          const n = this._olsCount;
+          const ox = this._olsX;
+          const oy = this._olsY;
+          const base = ox[0], baseY = oy[0];
+          for (let i = 0; i < n; i++) { sx += ox[i] - base; sy += oy[i] - baseY; }
+          const mx = sx / n, my = sy / n;
+          let sxx = 0, sxy = 0;
+          for (let i = 0; i < n; i++) {
+            const dx = (ox[i] - base) - mx;
+            const dy = (oy[i] - baseY) - my;
+            sxx += dx * dx;
+            sxy += dx * dy;
+          }
+          if (sxx > 0) {
+            const slope = sxy / sxx;
+            if (slope >= 2 && slope <= 100) {
+              this._olsPeriod = slope;
+              this._olsIntercept = (baseY + my) - slope * (base + mx);
+            }
+          }
+        }
+      }
+    }
+    this._lastPhaseErr = phaseErr;
+    this.lastPhaseErrMs = phaseErr;
+
     const rafLat = validRaf && now >= rafTs && now - rafTs < 250 ? now - rafTs : 0;
     this.lastRafLatencyMs = rafLat;
-    const medLag = this._lagCount >= 12 ? ringPct(this._lagRing, this._lagHead, this._lagCount, 0.5, this._sortScratch) : rafLat;
+    const medLag = this._lagCount >= 12
+      ? ((this.frameCount & 7) === 0 || this._lagCount <= 16
+        ? ringPct(this._lagRing, this._lagHead, this._lagCount, 0.5, this._sortScratch)
+        : this.medLagMs)
+      : rafLat;
     this.medLagMs = medLag;
     const lagDev = this._lagCount >= 16 ? rafLat - medLag : 0;
     this._lastLagDev = lagDev;
@@ -513,7 +639,9 @@ export class SyncJitterMonitor {
     const renderMs = Math.max(0, nowEnd - this.frameStart);
     this.lastRenderMs = renderMs;
     [this._renderHead, this._renderCount] = ringPush(this._renderRing, this._renderHead, this._renderCount, renderMs);
-    this.medRenderMs = ringPct(this._renderRing, this._renderHead, this._renderCount, 0.5, this._sortScratch) ?? renderMs;
+    if ((this.frameCount & 7) === 0 || this._renderCount <= 16) {
+      this.medRenderMs = ringPct(this._renderRing, this._renderHead, this._renderCount, 0.5, this._sortScratch) ?? renderMs;
+    }
     this.frameTimeTotal += renderMs;
 
     const dt = this.lastDt;
@@ -522,6 +650,38 @@ export class SyncJitterMonitor {
     const estHz = olsHz > 0 ? olsHz : (this.fpsDecimal > 1 ? this.fpsDecimal : unverifiedHz);
     const idealMs = estHz > 0 ? 1000 / estHz : 16.6667;
     this.idealMs = idealMs;
+
+    // Even/odd parity separation (beat detection) and micro-jerk evaluation
+    const rDt = this._lastRafDt;
+    if (rDt > 0 && idealMs > 0 && rDt < idealMs * 1.45) {
+      if ((this.frameCount & 1) === 0) {
+        [this._evenRHead, this._evenRCount] = ringPush(this._evenRDtRing, this._evenRHead, this._evenRCount, rDt);
+        if (dt > 0 && dt < idealMs * 1.45) {
+          [this._evenPHead, this._evenPCount] = ringPush(this._evenPDtRing, this._evenPHead, this._evenPCount, dt);
+        }
+      } else {
+        [this._oddRHead, this._oddRCount] = ringPush(this._oddRDtRing, this._oddRHead, this._oddRCount, rDt);
+        if (dt > 0 && dt < idealMs * 1.45) {
+          [this._oddPHead, this._oddPCount] = ringPush(this._oddPDtRing, this._oddPHead, this._oddPCount, dt);
+        }
+      }
+    }
+    if ((this.frameCount & 15) === 0) {
+      if (this._evenRCount >= 4 && this._oddRCount >= 4) {
+        const er = ringPct(this._evenRDtRing, this._evenRHead, this._evenRCount, 0.5, this._sortScratch) ?? 0;
+        const or = ringPct(this._oddRDtRing, this._oddRHead, this._oddRCount, 0.5, this._sortScratch) ?? 0;
+        this.eoRafMs = Math.abs(er - or);
+      }
+      if (this._evenPCount >= 4 && this._oddPCount >= 4) {
+        const ep = ringPct(this._evenPDtRing, this._evenPHead, this._evenPCount, 0.5, this._sortScratch) ?? 0;
+        const op = ringPct(this._oddPDtRing, this._oddPHead, this._oddPCount, 0.5, this._sortScratch) ?? 0;
+        this.eoPerfMs = Math.abs(ep - op);
+      }
+      this.beatActive = this.eoRafMs > 0.85 || this.eoPerfMs > 0.85;
+      if (this._absPhaseCount > 0) {
+        this.medPhaseP95Ms = ringPct(this._absPhaseRing, this._absPhaseHead, this._absPhaseCount, 0.95, this._sortScratch) ?? 0;
+      }
+    }
 
     const jitterMs = dt > 0 && estHz > 0 ? dt - idealMs : 0;
     this.jitterMs = jitterMs;
@@ -554,7 +714,6 @@ export class SyncJitterMonitor {
     }
 
     // 3-signal R/L/G skip detector (rAF gap, late commit/lag spike, Metal GPU overrun)
-    const rDt = this._lastRafDt;
     const detectActive = this.frameCount > 30 && this.fps > 0 && estHz > 0 && !paused && !(this._fastShiftCount > 0);
     const isRafSkip = detectActive && rDt > idealMs * 1.38;
     const isLateSkip = detectActive && !isRafSkip && (
@@ -614,9 +773,32 @@ export class SyncJitterMonitor {
       this.jitterProblem--;
     }
 
+    const olsT = this._olsPeriod > 0 ? this._olsPeriod : idealMs;
+    const hasOls = this._olsPeriod > 0 && this._olsCount >= 24;
+    if (detectActive && hasOls) {
+      const absPh = Math.abs(this._lastPhaseErr);
+      if (absPh > this.maxAbsPhaseMs) this.maxAbsPhaseMs = absPh;
+    }
+    const rDtThresh = Math.max(1.65, olsT * 0.20);
+    const pDtThresh = Math.max(2.5, olsT * 0.30);
+    const phaseThresh = Math.max(1.35, olsT * 0.16);
+    const isPhaseSlip = detectActive && hasOls && Math.abs(this._lastPhaseErr) > phaseThresh;
+    const isIntervalJerk = detectActive && !isStutter && (
+      (rDt > 0 && Math.abs(rDt - olsT) > rDtThresh)
+      || (dt > 0 && Math.abs(dt - olsT) > pDtThresh)
+      || (this._lastLagDev > Math.max(2.6, olsT * 0.31))
+    );
+    const isBeatJerk = detectActive && !isStutter && this.beatActive && (
+      (rDt > 0 && Math.abs(rDt - olsT) > 0.65)
+      || (dt > 0 && Math.abs(dt - olsT) > 0.75)
+    );
+    const isMicroJerk = isPhaseSlip || isIntervalJerk || isBeatJerk;
+    if (isPhaseSlip) this.phaseSlips++;
+    if (isMicroJerk) this.microJerks++;
+
     if (!paused) this.hertz.countCycle(this.frameStart);
 
-    const entry = this.history.length >= this.maxHistory ? this.history.shift() : {};
+    const entry = this._histRing[this._histHead];
     entry.t = this.frameStart;
     entry.dt = dt;
     entry.idealMs = idealMs;
@@ -625,8 +807,11 @@ export class SyncJitterMonitor {
     entry.gpuMs = this.lastGpuMs;
     entry.rafLatencyMs = this.lastRafLatencyMs;
     entry.stutter = isStutter;
+    entry.microJerk = isMicroJerk;
+    entry.phaseErrMs = this._lastPhaseErr;
     entry.glScale = glScale;
-    this.history.push(entry);
+    this._histHead = (this._histHead + 1) % this.maxHistory;
+    if (this._histCount < this.maxHistory) this._histCount++;
 
     if (this._resyncMode) {
       const hard = this._resyncMode === 'hard';
@@ -723,18 +908,22 @@ export class SyncJitterMonitor {
     }
   }
 
-  /** Return immutable snapshot of current refresh-rate, stutter, latency, and GPU metrics. */
+  /** Return immutable snapshot of current refresh-rate, stutter, micro-jerk, latency, and GPU metrics. */
   snapshot() {
     const now = this.frameStart || this.hertz.nowFn();
     const filteredHz = this.hertz.getFilteredHz(now, this.hertz.minAgeMs);
     const hz = filteredHz > 0 ? filteredHz : this.hertz.getCurrentFrequency();
+    const hLen = this._histCount;
+    const cap = this.maxHistory;
+    const base = this._histCount < cap ? 0 : this._histHead;
+    if (this.history.length !== hLen) this.history.length = hLen;
     let jCount = 0;
     let jMax = 0;
-    const hLen = this.history.length;
-    const start = Math.max(0, hLen - 120);
-    for (let i = start; i < hLen; i++) {
-      const f = this.history[i];
-      if (f.dt > 0) {
+    const jStart = Math.max(0, hLen - 120);
+    for (let i = 0; i < hLen; i++) {
+      const f = this._histRing[(base + i) % cap];
+      this.history[i] = f;
+      if (i >= jStart && f.dt > 0) {
         const aj = Math.abs(f.jitterMs);
         if (aj > jMax) jMax = aj;
         if (jCount < this._sortScratch.length) {
@@ -750,6 +939,11 @@ export class SyncJitterMonitor {
     }
     const jP95 = jCount > 0 ? this._sortScratch[Math.min(jCount - 1, Math.floor((jCount - 1) * 0.95))] : 0;
     const estHz = hz > 0 ? hz : (this.fpsDecimal > 1 ? this.fpsDecimal : 0);
+    const phaseP95Ms = ringPct(this._absPhaseRing, this._absPhaseHead, this._absPhaseCount, 0.95, this._sortScratch) ?? this.medPhaseP95Ms;
+    const renderP50Ms = ringPct(this._renderRing, this._renderHead, this._renderCount, 0.5, this._sortScratch) ?? 0;
+    const rafLatencyP50Ms = ringPct(this._lagRing, this._lagHead, this._lagCount, 0.5, this._sortScratch) ?? 0;
+    this.medRenderMs = renderP50Ms;
+    this.medLagMs = rafLatencyP50Ms;
     return {
       status: this.status,
       message: this.message,
@@ -760,12 +954,21 @@ export class SyncJitterMonitor {
       fps: this.fps,
       fpsDecimal: this.fpsDecimal,
       idealMs: this.idealMs,
+      olsPeriodMs: this._olsPeriod,
       dtMs: this.lastDt,
       jitterMs: this.jitterMs,
       jitterP95Ms: jP95,
       jitterMaxMs: jMax,
       stutters: this.totalStutters,
       droppedFrames: this.totalDroppedFrames,
+      microJerks: this.microJerks,
+      phaseSlips: this.phaseSlips,
+      beatActive: this.beatActive,
+      eoRafMs: this.eoRafMs,
+      eoPerfMs: this.eoPerfMs,
+      phaseErrMs: this.lastPhaseErrMs,
+      phaseP95Ms,
+      maxAbsPhaseMs: this.maxAbsPhaseMs,
       rafSkips: this.rafSkips,
       lateSkips: this.lateSkips,
       gpuSkips: this.gpuSkips,
@@ -775,10 +978,10 @@ export class SyncJitterMonitor {
       bestCleanStreakSec: estHz > 0 ? this.bestCleanStreakFrames / estHz : 0,
       goodSeconds: this.goodSeconds,
       renderMs: this.lastRenderMs,
-      renderP50Ms: ringPct(this._renderRing, this._renderHead, this._renderCount, 0.5, this._sortScratch) ?? 0,
+      renderP50Ms,
       renderP95Ms: ringPct(this._renderRing, this._renderHead, this._renderCount, 0.95, this._sortScratch) ?? 0,
       rafLatencyMs: this.lastRafLatencyMs,
-      rafLatencyP50Ms: ringPct(this._lagRing, this._lagHead, this._lagCount, 0.5, this._sortScratch) ?? 0,
+      rafLatencyP50Ms,
       inputLatencyMs: this.lastInputLatencyMs,
       inputLatencyP95Ms: ringPct(this._inputRing, this._inputHead, this._inputCount, 0.95, this._sortScratch),
       gpuMs: this.lastGpuMs,
@@ -959,7 +1162,10 @@ export function drawJitterGraph(canvas, monitor, dark, cachedSize = null) {
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  const hist = monitor.history;
+  const hist = monitor._histRing;
+  const n = monitor._histCount;
+  const cap = monitor.maxHistory;
+  const hBase = n < cap ? 0 : monitor._histHead;
   const ideal = monitor.idealMs > 0 ? monitor.idealMs : 16.6667;
   const yMax = Math.max(ideal * 2.4, 36);
   const yOf = (ms) => gBot - (Math.min(ms, yMax) / yMax) * Math.max(8, gBot - gTop);
@@ -1017,35 +1223,36 @@ export function drawJitterGraph(canvas, monitor, dark, cachedSize = null) {
       pos = writeAscii(hudBuf, pos, 'SYNC');
     }
     const narrow = W < 540;
-    pos = writeAscii(hudBuf, pos, narrow ? ' DT ' : '  DT ');
-    pos = writeFixed(hudBuf, pos, monitor.lastDt, 2);
-    pos = writeAscii(hudBuf, pos, narrow ? ' L ' : 'ms  LAG ');
+    pos = writeAscii(hudBuf, pos, narrow ? ' D' : '  DT ');
+    pos = writeFixed(hudBuf, pos, monitor.lastDt, narrow ? 1 : 2);
+    pos = writeAscii(hudBuf, pos, narrow ? ' L' : 'ms  LAG ');
     pos = writeFixed(hudBuf, pos, monitor.medLagMs, 1);
     if (monitor.medGpuMs !== null) {
-      pos = writeAscii(hudBuf, pos, narrow ? ' G ' : 'ms  GPU ');
+      pos = writeAscii(hudBuf, pos, narrow ? ' G' : 'ms  GPU ');
       pos = writeFixed(hudBuf, pos, monitor.medGpuMs, 1);
     } else {
-      pos = writeAscii(hudBuf, pos, narrow ? ' J ' : 'ms  JS ');
+      pos = writeAscii(hudBuf, pos, narrow ? ' J' : 'ms  JS ');
       pos = writeFixed(hudBuf, pos, monitor.medRenderMs, 1);
     }
-    pos = writeAscii(hudBuf, pos, narrow ? ' SK ' : 'ms  SKIPS ');
+    pos = writeAscii(hudBuf, pos, narrow ? ' S' : 'ms  SK ');
     pos = writeFixed(hudBuf, pos, monitor.totalStutters, 0);
-    pos = writeAscii(hudBuf, pos, '(');
+    pos = writeAscii(hudBuf, pos, ' M');
+    pos = writeFixed(hudBuf, pos, monitor.microJerks, 0);
+    pos = writeAscii(hudBuf, pos, narrow ? ' ' : ' ');
     pos = writeFixed(hudBuf, pos, monitor.rafSkips, 0);
     pos = writeAscii(hudBuf, pos, 'R/');
     pos = writeFixed(hudBuf, pos, monitor.lateSkips, 0);
     pos = writeAscii(hudBuf, pos, 'L/');
     pos = writeFixed(hudBuf, pos, monitor.gpuSkips, 0);
-    pos = writeAscii(hudBuf, pos, 'G)');
+    pos = writeAscii(hudBuf, pos, 'G');
 
     const textY = Math.max(1, Math.round((hudH - st.cellH / dpr) * 0.5));
     drawAtlasBuf(ctx, st, hudBuf, pos, 16, textY, 0, dpr);
   }
 
-  if (hist.length) {
-    const n = hist.length;
-    const step = W / monitor.maxHistory;
-    const xOff = (monitor.maxHistory - n) * step;
+  if (n > 0) {
+    const step = W / cap;
+    const xOff = (cap - n) * step;
     const bw = Math.max(1.2, step - 0.5);
 
     // Batch frame-dt bars in 3 color passes instead of per-bar fillStyle churn
@@ -1056,9 +1263,9 @@ export function drawJitterGraph(canvas, monitor, dark, cachedSize = null) {
           ? (dark ? '#f0a830' : '#d97706')
           : (dark ? 'rgba(82, 210, 135, 0.72)' : 'rgba(22, 138, 76, 0.65)');
       for (let i = 0; i < n; i++) {
-        const f = hist[i];
+        const f = hist[(hBase + i) % cap];
         if (!(f.dt > 0)) continue;
-        const cls = f.dt >= 2 * ideal ? 2 : f.stutter ? 1 : 0;
+        const cls = f.dt >= 2 * ideal ? 2 : (f.stutter || f.microJerk) ? 1 : 0;
         if (cls !== pass) continue;
         const y = yOf(f.dt);
         ctx.fillRect(xOff + i * step, y, bw, gBot - y);
@@ -1071,7 +1278,7 @@ export function drawJitterGraph(canvas, monitor, dark, cachedSize = null) {
     ctx.lineWidth = 1.4;
     ctx.beginPath();
     for (let i = 0; i < n; i++) {
-      const g = hist[i].gpuMs;
+      const g = hist[(hBase + i) % cap].gpuMs;
       if (g === null || !Number.isFinite(g)) continue;
       const x = xOff + (i + 0.5) * step;
       const y = yOf(g);
@@ -1086,7 +1293,7 @@ export function drawJitterGraph(canvas, monitor, dark, cachedSize = null) {
     ctx.beginPath();
     for (let i = 0; i < n; i++) {
       const x = xOff + (i + 0.5) * step;
-      const y = yOf(hist[i].renderMs);
+      const y = yOf(hist[(hBase + i) % cap].renderMs);
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
