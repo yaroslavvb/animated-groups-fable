@@ -183,6 +183,8 @@ export function spreadOf(p, X) {
   const w = Math.sqrt(1 + (n2 * n2) / nn);
   return X[2] / (2 * w * (1 + w));
 }
+/** The point half a unit to the left of a frame, where its band lies (in the frame's own coordinates). */
+const BESIDE = [0, Math.sinh(0.5), Math.cosh(0.5)];
 export function scene(model, R) {
   if (model.kind === 'E') return { ...sceneFlat(model.st, R), rows: [], corners: [], segs: [], cusps: [], ideal: [], tips: [] };
   const { st, geo } = model, zmax = Math.cosh(R);
@@ -238,8 +240,15 @@ export function scene(model, R) {
         if (p[2] <= Math.cosh(R + st.cuts[e.c].len / 2 + 0.6) && seenR.add(Number(e.c) % 30, e.s, p)) rows.push({ c: e.c, s: e.s, F, p });
       } else if (e.c !== undefined && !collar && (st.cuts[e.c].mir !== undefined || st.cuts[e.c].crown !== undefined)) {
         // (a mirror, or a crown's neck from outside: a frame on it once a turn, as for a waist; a mirror image of the tile gives the frame on the line's other side)
+        // A frame is told by where its band lies (BESIDE), not by the point it stands at. Two frames can stand at one
+        // point: with two cone points of order 2 and a crown (22*3, 22*∞) the neck is the segment between the two,
+        // there and back, each end of it a half turn about a cone point, and the frame stands AT one of them: its
+        // half turn stands there too, heading the other way, with its band on the line's other side. Told by the
+        // point, only the one the walk met first was listed: the crown's band lay on one side of its neck, stretch by
+        // stretch, and changed sides as the picture moved (his note, Wed 2 Dec 2026: "I have the chainmail jump
+        // unexpectedly. If I scroll up and down, the thing jumps").
         const F = mul(evenAt(geo, t, i), H.end[i].K), p = [F[2], F[5], F[8]];
-        if (p[2] <= Math.cosh(R + st.cuts[e.c].len / 2 + 0.6) && seenE.add(Number(e.c) % 30, det(F) < 0 ? 1 : 0, p)) edges.push({ c: e.c, F, p });
+        if (p[2] <= Math.cosh(R + st.cuts[e.c].len / 2 + 0.6) && seenE.add(Number(e.c) % 30, det(F) < 0 ? 1 : 0, apply(F, BESIDE))) edges.push({ c: e.c, F, p });
       }
       if (e.f !== undefined && H.end[i].kind === 'cusp') {
         const T = evenAt(geo, t, i), F = mul(T, H.end[i].K), p = [F[2], F[5], F[8]];

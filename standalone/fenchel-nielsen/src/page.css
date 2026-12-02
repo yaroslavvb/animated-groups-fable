@@ -146,6 +146,9 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .fig-label.is-cut.is-on { background: var(--hi); color: #1a1a1f !important; margin: 0; }
 .hint { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 16px); margin: 0; padding: 3px 10px 4px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--ground); color: var(--muted); font-size: 13px; line-height: 16px; pointer-events: none; transition: opacity 0.4s; }
 .hint[data-off="1"] { opacity: 0; }
+/* (what a trackpad can do is said only where there may be one: a mouse or a trackpad, not a finger on glass) */
+.pad-only { display: none; }
+@media (hover: hover) and (pointer: fine) { .pad-only { display: inline; } }
 
 /* what was said last, and starting over */
 .status-row { display: flex; align-items: center; gap: 10px; margin: 10px 0 8px; min-height: 38px; }

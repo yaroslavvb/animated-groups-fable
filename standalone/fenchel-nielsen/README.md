@@ -330,11 +330,11 @@ other typed in the gray field. Crosscaps, a crown on a surface with fewer than t
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 113 tests, about 30 s with two workers (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (11 on the chainmail holding still: test/chain-steady.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 115 tests, about 30 s with two workers (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (13 on the chainmail holding still: test/chain-steady.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>]   # 235 checks (20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>]   # 245 checks (2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -508,7 +508,63 @@ sliders, cuts down to pants and the address, the wall and the taps, the figure).
 `222*∞` too. `test/mirrors.test.js` has one more: standing anew under a mirror image looks at fewer than 400 tiles
 and stands where the rule has it (on the code as it was it fails with 18,051).
 
+## The chainmail that jumped; two fingers on the figure (Wed 2 Dec 2026)
+
+Two asks in [the session](https://spacesheep.dev/sessions/claude-code/b28002b1-724b-561c-88f5-e85518377d71), the
+first with a picture of `22*∞` in the chainmail:
+
+> I have the chainmail jump unexpectedly. If I scroll up and down, the thing jumps. If it's possible to fix, fix it,
+> but if not, don't fix it.
+
+> Also, add a two-finger rotation. I should be able to use two fingers on my trackpad to rotate the 3D diagram.
+
+**The jump.** On `22*∞` (and `22*3`, `22*33`, `22*2∞`: two cone points of order 2 and a crown) the pair of pants
+[P, Q, neck] is squeezed onto the segment from P to Q: the crown's neck is that segment there and back, and the
+frame its collar is laid by stands AT a cone point. The half turn about that cone point is a motion of the pattern,
+and it carries the frame to another one at the same point, heading the other way, with its collar on the line's other
+side. `scene` told two frames apart by the point they stand at, so of the two it listed whichever its walk met first,
+and the walk sets out from the tile under the middle of the picture: the crown's collar lay on ONE side of its neck,
+stretch by stretch, and changed sides as the picture moved. (In 600 small steps of a slide a stretch near the middle
+changed sides 10 times on `22*∞`, 9 on `22*3`, 7 on `22*33`; nothing came or went on fifteen other surfaces.) The
+pattern the group asks for has the collar on BOTH sides. Now a frame is told by where its collar lies (the point
+half a unit to its left: `BESIDE` in `src/pattern.js`), both are listed, and the list is the same wherever the
+picture stands. Those four surfaces have twice the green there that they had.
+
+Tests: `test/chain-steady.test.js` has two more (13). One slides sixteen surfaces 240 small steps each and asks
+that nothing the scene lists in plain sight comes or goes (points as points, a line by its normal, a corner at
+infinity by its horocycle: each carried by the step's own motion); it fails on the code as it was at `22*∞`, step
+134. The other asks for two collars at every place on such a neck, each the other turned half round about a cone
+point, and for one elsewhere (`33*2`, `222*∞`, `o*∞`). `tools/check.mjs` scrolls `22*∞` down and back up in the
+browser: the same picture to the pixel, and two collars at every place at each of 12 stops.
+
+**Two fingers.** Two fingers SLIDING on the trackpad turned the figure already, as a drag does (sideways about its
+upright axis, up and down to tilt it): a wheel event, in Chrome and in Safari alike. The hint under the figure did
+not say so ("Drag to turn"); it does now, where there may be a trackpad (`.pad-only`, by `(hover: hover) and
+(pointer: fine)`). What was missing is two fingers TURNING on the trackpad, and a pinch in Safari:
+
+- Safari tells a page of both in gesture events of its own (`gesturestart`, `gesturechange`, `gestureend`, with
+  `scale` and `rotation` in degrees since the gesture began). `src/gl3.js` now takes them: a twist turns the figure
+  about its upright axis by the angle the fingers turn, the way they turn as the eye sees it (from above, clockwise
+  is clockwise; seen from below, the other way round), so up stays up, as under a drag and on Classification of
+  Surfaces; a pinch zooms the figure, where in Safari it used to zoom the whole page. Both go through the wheel's
+  smoother. Each has its own count, a number at rest (1, or 0) is not read, and a run whose start or end was not
+  seen is taken up from where it is: so a pinch and a twist made together follow both, in one run of events or two,
+  and nothing leaps.
+- Chrome and Firefox send a pinch as a wheel with ctrl (which zoomed the figure already) and tell a page nothing of
+  a trackpad's twist: there the same turn is made by sliding two fingers sideways.
+- **Not tried on a real trackpad.** The events were made by hand in WebKit (on the M5) and in Chrome; which way
+  Safari counts `rotation` is taken from its documentation (clockwise positive). If the figure turns against the
+  fingers, the sign is `twistSense` in `src/gl3.js`.
+
+`tools/check.mjs`: 7 checks (two fingers sliding; a twist seen from above and from below; a pinch; both together in
+two runs that overlap; a run whose start was not seen; the hint), and one more on a phone (the hint says nothing of
+a trackpad there).
+
 ## Choices of mine he has not judged
+
+- The crown's collar on both sides of its neck on `22*…` (the group asks for it; it is twice the green he had seen).
+- A twist of two fingers turns the figure about its upright axis only (no roll: up stays up), by the fingers' own
+  angle; its sense seen from below; the hint's words "Drag or slide two fingers to turn".
 
 - ∞ after a ∗: the lines to a corner fading out towards it (from 3.2 pixels of room down to 1), so that the corner
   is a clear half disc with a dot and not a dark point; one comma a strip along the horocycle; the tongue's shape;

@@ -660,7 +660,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     return best ? best.end : null;
   };
 
-  // ---- turning: drag, two fingers on a trackpad, pinch
+  // ---- turning: drag, two fingers on a trackpad (sliding, and in Safari turning), pinch
   const pts = new Map();
   let moved = 0, pinch0 = 0, downAt = null;
   canvas.addEventListener('pointerdown', (ev) => { canvas.setPointerCapture(ev.pointerId); pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY }); if (pts.size === 1) { moved = 0; rectDirty = true; downAt = { x: ev.clientX, y: ev.clientY, t: performance.now() }; } if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y) / S.view.zoom; } });
@@ -691,6 +691,41 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     if (!wheeling) { wheeling = true; wPrev = 0; }
     request();
   }, { passive: false });
+  // Safari tells of a trackpad's pinch, and of two fingers turning on it (a twist), in gesture events of its own;
+  // Chrome and Firefox send a pinch as a wheel with ctrl (above) and are told nothing of a twist. His note, Wed 2 Dec
+  // 2026: "add a two-finger rotation. I should be able to use two fingers on my trackpad to rotate the 3D diagram".
+  // Two fingers sliding turned it already (the wheel, above). Here a twist turns it too: about its upright axis, by
+  // the angle the fingers turn and the way they turn as the eye sees it (from above, clockwise is clockwise; from
+  // below it is the other way round), so that up stays up as under a drag. And a pinch zooms the figure, where in
+  // Safari it used to zoom the whole page.
+  // ev.scale and ev.rotation (degrees, clockwise positive) are counted from the start of the gesture; what moves the
+  // figure is what they changed by since they were last seen. A pinch and a twist made together may come as one run
+  // of events or as two that overlap, each with the other's number at rest (1, or 0): so each has its own count, a
+  // number at rest is not read, and the counts begin anew only when no run is under way. A number that leaps (a run
+  // whose start or end was not seen here) is taken up from where it is, and moves nothing. Both go through the
+  // wheel's smoother, a frame at a time. Two fingers on a touch screen are pointers (above); their gesture events
+  // are let go.
+  const DEG = Math.PI / 180, PINCH_LEAP = 0.35, TWIST_LEAP = 40;
+  let gRuns = 0, gScale = 1, gRot = 0;
+  const gForget = () => { gRuns = 0; gScale = 1; gRot = 0; };
+  const twistSense = () => (S.view.el < 0 ? -1 : 1);
+  canvas.addEventListener('gesturestart', (ev) => { ev.preventDefault(); if (gRuns <= 0) gForget(); gRuns++; }, { passive: false });
+  canvas.addEventListener('gesturechange', (ev) => {
+    ev.preventDefault();
+    if (pts.size >= 2) return;
+    const sc = Number.isFinite(ev.scale) && ev.scale > 0 && ev.scale !== 1 ? ev.scale : null, ro = Number.isFinite(ev.rotation) && ev.rotation !== 0 ? ev.rotation : null;
+    if (gRuns <= 0) { gRuns = 1; gScale = sc || 1; gRot = ro || 0; return; }
+    let any = false;
+    if (sc !== null) { const d = Math.log(sc / gScale); gScale = sc; if (Math.abs(d) < PINCH_LEAP) { wRemZm += d; any = true; } }
+    if (ro !== null) { const d = ro - gRot; gRot = ro; if (Math.abs(d) < TWIST_LEAP) { wRemAz += twistSense() * d * DEG; any = true; } }
+    if (!any) return;
+    if (!wheeling) { wheeling = true; wPrev = 0; }
+    request();
+  }, { passive: false });
+  canvas.addEventListener('gestureend', (ev) => { ev.preventDefault(); gRuns = Math.max(0, gRuns - 1); }, { passive: false });
+  // (a run whose end never came here is not waited for: the pointer gone from the figure, or the window from the front, ends it)
+  canvas.addEventListener('pointerleave', gForget);
+  if (typeof window !== 'undefined') window.addEventListener('blur', gForget);
   canvas.addEventListener('keydown', (ev) => {
     const step = 0.09;
     if (ev.key === 'ArrowLeft') S.view.az += step; else if (ev.key === 'ArrowRight') S.view.az -= step; else if (ev.key === 'ArrowUp') S.view.el = Math.min(1.45, S.view.el + step); else if (ev.key === 'ArrowDown') S.view.el = Math.max(-1.45, S.view.el - step);

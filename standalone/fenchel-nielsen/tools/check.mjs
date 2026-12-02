@@ -466,7 +466,12 @@ try {
     const off = Math.max(...a1.pts.map((u) => Math.min(...b1.pts.map((v) => far3(u, v)))));
     let dpx = 0; for (let i = 0; i < a1.px.length; i++) if (Math.abs(a1.px[i] - b1.px[i]) > 40) dpx++;
     ok(sB.address === addr && sB.sel.length === 2 && a1.chips === b1.chips && a1.cards === b1.cards && b1.belts && a1.sub === b1.sub, 'a page opened on that address shows the same cards, the same chips and the same two chosen', sB.address === addr ? '' : `(${sB.address})`);
-    ok(a1.px.length === b1.px.length && dpx / a1.px.length < 0.004, 'the same pattern, where it stood', `(${((100 * dpx) / a1.px.length).toFixed(3)} % of its pixels differ)`);
+    // (Two things are chosen, so each page draws the cut round them, dashed: at whichever of that cut's copies it
+    // worked out when they were chosen. A page opened on the address may draw another copy of it than the page that
+    // was led there by hand: two thin arcs, 0.3 to 0.5 % of the pixels, or none (seen as 0, 0.341, 0.363, 0.372, 0.391
+    // and 0.470 in seven runs; the print itself came out the same to the pixel every time). A print that stood
+    // anywhere else differs along every outline it has: several per cent.)
+    ok(a1.px.length === b1.px.length && dpx / a1.px.length < 0.008, 'the same pattern, where it stood', `(${((100 * dpx) / a1.px.length).toFixed(3)} % of its pixels differ)`);
     ok(a1.pts.length === b1.pts.length && off < 4e-3 && a1.eye.every((x, i) => Math.abs(x - b1.eye[i]) < 2e-3), 'and the same figure, standing as it stood and seen from where he looked', `(the tip or rim farthest from its place: ${off.toFixed(5)})`);
     // his ask, Sun 29 Nov 2026: "for the twist controls, allow two fingered drag on trackpad to adjust them"
     {
@@ -1187,6 +1192,7 @@ try {
     await K.context().close();
     const { page: Kp } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=22*i', true);
     ok(await Kp.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth) && (await inked(Kp, 'c2')) > 12 && (await state(Kp)).sig === '22*∞', 'a phone: 22∗∞ is drawn and nothing sticks out sideways');
+    ok((await Kp.evaluate(() => { const el = document.querySelector('#hint3 .pad-only'); return el ? getComputedStyle(el).display : null; })) === 'none', 'a phone: the hint does not speak of a trackpad');
     await Kp.context().close();
     const { page: Kd } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=22*i', true);
     ok((await state(Kd)).sig === '22*∞' && (await inked(Kd, 'c2')) > 12, 'dark: 22∗∞ opens and paints');
@@ -1208,6 +1214,79 @@ try {
     });
     ok(dots.all === 8 && dots.coloured === 8, '22∗3 in the chainmail: every copy of its two cone points is a dot in its colour', `(${dots.coloured} of ${dots.all})`);
     await Kc.context().close();
+  }
+  // ---- his notes of Wed 2 Dec 2026
+  {
+    // "I have the chainmail jump unexpectedly. If I scroll up and down, the thing jumps" (with a picture of 22∗∞).
+    // The crown's neck runs through both cone points, and its band belongs on both sides of it; the picture kept
+    // one of the two at each cone point, whichever its walk met first, and that changed as the picture moved.
+    const { page: J } = await open({ viewport: { width: 1280, height: 860 } }, 'k=22*i', true);
+    await rest(J);
+    const jb = await J.locator('#c2').boundingBox();
+    await J.mouse.move(jb.x + jb.width / 2, jb.y + jb.height / 2);
+    await snap(J, 'j0');
+    const bands = () => J.evaluate(() => { window.fn.shot(); const rims = (window.fn.scene().rims || []).filter((r) => r.p[2] < Math.cosh(2)), places = []; for (const r of rims) { let g = places.find((q) => Math.abs(q.p[0] - r.p[0]) + Math.abs(q.p[1] - r.p[1]) + Math.abs(q.p[2] - r.p[2]) < 1e-6); if (!g) places.push(g = { p: r.p, n: 0 }); g.n++; } return { places: places.length, two: places.filter((g) => g.n === 2).length }; });
+    const b0 = await bands();
+    ok(b0.places >= 3 && b0.two === b0.places, '22∗∞ in the chainmail: the crown\'s band lies on both sides of its neck, at every cone point on it', `(${b0.two} of ${b0.places} places near the middle have two)`);
+    let lost = 0;
+    for (const dy of [60, 60, 60, 60, 60, 60, -60, -60, -60, -60, -60, -60]) { await J.mouse.wheel(0, dy); await rest(J); const b = await bands(); if (b.two !== b.places) lost++; }
+    await J.waitForTimeout(300);
+    await snap(J, 'j1');
+    const dj = await diff(J, 'j0', 'j1');
+    ok(lost === 0 && dj < 0.002, 'scrolled down and back up, it is the picture it was: no band has changed sides', `(${(100 * dj).toFixed(3)} % of the pixels differ${lost ? ', a band missing at ' + lost + ' of 12 stops' : ''})`);
+    // "add a two-finger rotation. I should be able to use two fingers on my trackpad to rotate the 3D diagram".
+    // Two fingers sliding are wheel events; a pinch and a twist are Safari's gesture events (made by hand here: this
+    // says what the page does with them, not what a trackpad sends).
+    const fb = await J.locator('#c3').boundingBox();
+    await J.mouse.move(fb.x + fb.width / 2, fb.y + fb.height / 2);
+    const eye = () => J.evaluate(() => { const v = window.fn.stage.view; return [v.az, v.el, v.zoom]; });
+    const y0 = await J.evaluate(() => window.scrollY), e0 = await eye();
+    for (let i = 0; i < 6; i++) { await J.mouse.wheel(-20, 0); await J.waitForTimeout(16); }
+    await rest(J);
+    const e1 = await eye();
+    for (let i = 0; i < 6; i++) { await J.mouse.wheel(0, -20); await J.waitForTimeout(16); }
+    await rest(J);
+    const e2 = await eye();
+    ok(Math.abs(e1[0] - (e0[0] - 0.54)) < 2e-3 && Math.abs(e1[1] - e0[1]) < 1e-6 && Math.abs(e2[1] - (e1[1] + 0.54)) < 2e-3 && Math.abs(e2[0] - e1[0]) < 1e-6 && (await J.evaluate(() => window.scrollY)) === y0, 'two fingers sliding over the figure turn it as a drag does (sideways: about its upright axis; up and down: it tilts), and the page stays', `(az ${e0[0].toFixed(3)} to ${e1[0].toFixed(3)}, el ${e1[1].toFixed(3)} to ${e2[1].toFixed(3)})`);
+    const gesture = (events) => J.evaluate(async (events) => {
+      const c = document.getElementById('c3');
+      let stopped = true;
+      for (const [type, scale, rotation] of events) { const e = new Event(type, { bubbles: true, cancelable: true }); e.scale = scale; e.rotation = rotation; c.dispatchEvent(e); if (!e.defaultPrevented) stopped = false; if (type === 'gesturechange') await new Promise((f) => requestAnimationFrame(f)); }
+      return stopped;
+    }, events);
+    const DEG = Math.PI / 180;
+    let g0 = await eye();
+    const s1 = await gesture([['gesturestart', 1, 0], ['gesturechange', 1, 6], ['gesturechange', 1, 14], ['gesturechange', 1, 22], ['gesturechange', 1, 30], ['gesturechange', 1, 30], ['gesturechange', 1, 30], ['gestureend', 1, 30]]);
+    await rest(J);
+    let g1 = await eye();
+    ok(s1 && g0[1] > 0 && Math.abs(g1[0] - (g0[0] + 30 * DEG)) < 2e-3 && Math.abs(g1[1] - g0[1]) < 1e-6 && g1[2] === g0[2], 'two fingers turning 30° clockwise turn the figure 30° about its upright axis: clockwise, seen from above as it is', `(az ${g0[0].toFixed(4)} to ${g1[0].toFixed(4)})`);
+    for (let i = 0; i < 6; i++) { await J.mouse.wheel(0, 45); await J.waitForTimeout(16); }
+    await rest(J);
+    g0 = await eye();
+    await gesture([['gesturestart', 1, 0], ['gesturechange', 1, 10], ['gesturechange', 1, 20], ['gesturechange', 1, 30], ['gestureend', 1, 30]]);
+    await rest(J);
+    g1 = await eye();
+    ok(g0[1] < 0 && Math.abs(g1[0] - (g0[0] - 30 * DEG)) < 2e-3, 'seen from below, the same turn of the fingers still turns it the way they go', `(el ${g0[1].toFixed(3)}: az ${g0[0].toFixed(4)} to ${g1[0].toFixed(4)})`);
+    g0 = g1;
+    const s2 = await gesture([['gesturestart', 1, 0], ['gesturechange', 1.1, 0], ['gesturechange', 1.25, 0], ['gesturechange', 1.5, 0], ['gestureend', 1.5, 0]]);
+    await rest(J);
+    g1 = await eye();
+    ok(s2 && Math.abs(g1[2] - 1.5 * g0[2]) < 2e-3 && Math.abs(g1[0] - g0[0]) < 1e-6, 'a pinch (Safari\'s) zooms the figure and is kept from the page', `(zoom ${g0[2].toFixed(3)} to ${g1[2].toFixed(3)})`);
+    // (a pinch and a twist at once, as two runs that overlap, each with the other's number at rest; then one ends and the other goes on)
+    g0 = g1;
+    await gesture([['gesturestart', 1, 0], ['gesturechange', 0.95, 0], ['gesturestart', 1, 0], ['gesturechange', 1, -5], ['gesturechange', 0.9, 0], ['gesturechange', 1, -12], ['gesturechange', 0.8, 0], ['gestureend', 0.8, 0], ['gesturechange', 1, -20], ['gestureend', 1, -20]]);
+    await rest(J);
+    g1 = await eye();
+    ok(Math.abs(g1[2] - 0.8 * g0[2]) < 2e-3 && Math.abs(g1[0] - (g0[0] + 20 * DEG)) < 2e-3, 'a pinch and a twist made together, in two runs that overlap: each is followed, and nothing leaps', `(zoom ${g0[2].toFixed(3)} to ${g1[2].toFixed(3)}, az by ${((g1[0] - g0[0]) / DEG).toFixed(2)}°)`);
+    // (a run whose start was not seen is taken up from where it is)
+    g0 = g1;
+    await J.mouse.move(fb.x + fb.width / 2, fb.y - 60); await J.mouse.move(fb.x + fb.width / 2, fb.y + fb.height / 2);
+    await gesture([['gesturechange', 1.6, 50], ['gesturechange', 1.6, 52], ['gestureend', 1.6, 52]]);
+    await rest(J);
+    g1 = await eye();
+    ok(Math.abs(g1[2] - g0[2]) < 2e-3 && Math.abs(g1[0] - (g0[0] - 2 * DEG)) < 2e-3, 'a gesture whose start was not seen is taken up from where it is, with no leap', `(zoom ${g0[2].toFixed(3)} to ${g1[2].toFixed(3)}, az by ${((g1[0] - g0[0]) / DEG).toFixed(2)}°)`);
+    ok((await J.evaluate(() => { const el = document.querySelector('#hint3 .pad-only'); return el ? getComputedStyle(el).display : null; })) === 'inline' && /two fingers/.test(await J.getAttribute('#c3', 'aria-label')), 'the figure\'s hint says that two fingers turn it, where there may be a trackpad');
+    await J.context().close();
   }
   // ---- dark
   ({ ctx, page } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=2345'));

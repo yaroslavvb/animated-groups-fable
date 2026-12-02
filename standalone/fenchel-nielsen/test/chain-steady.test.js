@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rims, collars, scene, cornerFrame, RMAX, OWN } from '../src/pattern.js';
 import { modelOf } from '../src/flat.js';
-import { makeModel, parseSignature, decode, encode, featuresOf, cutsOf, setTw, setLen, piecesOf, doCut } from '../src/model.js';
+import { makeModel, parseSignature, decode, encode, featuresOf, cutsOf, setTw, setLen, piecesOf, doCut, shift, settle } from '../src/model.js';
 import { geometry, tilesNear, coshGap, TileSet } from '../src/tree.js';
 import { gapTo } from '../src/carve.js';
-import { apply, mul, inv, rot, dist, mdot, ORIGIN } from '../src/hyp.js';
+import { apply, mul, inv, rot, tx, dist, mdot, ORIGIN } from '../src/hyp.js';
 import { rng } from './support.js';
 
 // His two reports of Mon 30 Nov 2026, each with the address of the state, both on oo33 with the chainmail:
@@ -326,3 +326,63 @@ test('a short cut between long ones: the walks end, the rims are sound, and the 
     assert.ok(twice === 0 && tiles.length < 9000, `length ${len}: ${tiles.length} tiles meet the disc, ${twice} of them listed twice`);
   }
 });
+
+// His note of Wed 2 Dec 2026, with a picture of 22*∞ in the chainmail: "I have the chainmail jump unexpectedly. If I
+// scroll up and down, the thing jumps." With two cone points of order 2 and a crown, the crown's neck is the segment
+// between the two, there and back, and the band beside it belongs on BOTH sides of that line: each is the other turned
+// half round about a cone point. The picture listed the two under the one point both stand at and kept whichever
+// its walk met first: the band lay on one side, stretch by stretch, and changed sides as the picture moved.
+const BESIDE = [0, Math.sinh(0.5), Math.cosh(0.5)];
+/** Everything the picture lists, each as a vector that moves with the picture (a point, a horocycle, a line's normal) and how far off it is. */
+function listed(m, R) {
+  const sc = scene(m, R), out = [], pt = (kind, p) => out.push({ kind, v: p, far: Math.acosh(Math.max(1, p[2])) });
+  for (const c of sc.cones) pt('the cone point ' + c.f, c.p);
+  for (const r of sc.rows) pt('the band of the end ' + r.c + (r.s ? '+' : '-'), apply(r.F, BESIDE));
+  for (const e of sc.edges) pt('the band of ' + e.c, apply(e.F, BESIDE));
+  for (const c of sc.cusps) pt('the cusp ' + c.f, c.p);
+  for (const c of sc.corners) pt('the corner ' + c.k, c.p);
+  for (const c of sc.tips) out.push({ kind: 'the corner at infinity ' + c.k, v: c.X, far: Math.log(Math.max(1, c.X[2])) });
+  for (const c of sc.ideal) out.push({ kind: 'the cusp at the rim ' + c.f, v: c.X, far: Math.log(Math.max(1, c.X[2])) });
+  for (const l of sc.lines) out.push({ kind: 'the line ' + l.c, v: l.n, line: true, far: Math.asinh(Math.abs(l.n[2])) });
+  return out;
+}
+const sameVec = (a, b, line) => { const t = 1e-5 * (1 + Math.abs(a[2])), d = (s) => Math.max(Math.abs(a[0] - s * b[0]), Math.abs(a[1] - s * b[1]), Math.abs(a[2] - s * b[2])); return d(1) < t || (!!line && d(-1) < t); };
+
+test('what the picture lists moves with the picture and with nothing else: slid in small steps, nothing in plain sight comes or goes', () => {
+  const R = 3.4, SIGHT = R - 1.4, rnd = rng(20261202);
+  let looked = 0;
+  for (const sig of ['22*∞', '22*3', '22*33', '22*2∞', '33*2', '33*2∞', 'o*∞', '333*', '3333', 'o33', '23∞', 'oo2', '222*∞', '33*23', 'o*2', '∞3*∞*']) {
+    const m = makeModel(parseSignature(sig));
+    let prev = listed(m, R), dir = 0;
+    for (let k = 0; k < 240; k++) {
+      if (k % 30 === 0) dir = rnd() * 2 * Math.PI;
+      // (a wheel's step: straight on, 0.045 at a time, turning now and then; the page stands anew as it goes)
+      const S = mul(mul(rot(dir), tx(0.045)), rot(-dir)), Si = inv(S);
+      shift(m, S); settle(m);
+      const now = listed(m, R);
+      for (const x of prev) { if (x.far >= SIGHT) continue; looked++; const q = apply(S, x.v); assert.ok(now.some((y) => y.kind === x.kind && sameVec(y.v, q, x.line)), `${sig}, step ${k}: ${x.kind}, ${x.far.toFixed(2)} from the middle, is gone`); }
+      for (const y of now) { if (y.far >= SIGHT) continue; const q = apply(Si, y.v); assert.ok(prev.some((x) => x.kind === y.kind && sameVec(x.v, q, y.line)), `${sig}, step ${k}: ${y.kind}, ${y.far.toFixed(2)} from the middle, has come from nowhere`); }
+      prev = now;
+    }
+  }
+  assert.ok(looked > 20000, looked + ' things looked for');
+});
+
+test('22*3, 22*∞: the crown\'s band lies on both sides of its neck, each the other turned half round about a cone point', () => {
+  for (const [sig, both] of [['22*∞', true], ['22*3', true], ['22*33', true], ['22*2∞', true], ['33*2', false], ['222*∞', false], ['o*∞', false]]) {
+    const m = makeModel(parseSignature(sig)), near = scene(m, 3.2).edges.filter((e) => e.p[2] < Math.cosh(2.2)), places = [];
+    for (const e of near) { let g = places.find((x) => dist(x.p, e.p) < 1e-6); if (!g) places.push(g = { p: e.p, list: [] }); g.list.push(e); }
+    assert.ok(places.length >= 2, `${sig}: ${places.length} places of the band near the middle`);
+    for (const g of places) {
+      assert.equal(g.list.length, both ? 2 : 1, `${sig}: ${g.list.length} bands stand at one point of the neck`);
+      if (!both) continue;
+      // the two: heading opposite ways along one line, their bands on its two sides
+      const [a, b] = g.list, ha = apply(a.F, [1, 0, 0]), hb = apply(b.F, [1, 0, 0]), n = apply(a.F, [0, 1, 0]);
+      assert.ok(Math.max(Math.abs(ha[0] + hb[0]), Math.abs(ha[1] + hb[1]), Math.abs(ha[2] + hb[2])) < 1e-6 * (1 + Math.abs(ha[2])), `${sig}: the two bands at one point do not head opposite ways`);
+      assert.ok(mdot(apply(a.F, BESIDE), n) * mdot(apply(b.F, BESIDE), n) < 0, `${sig}: the two bands at one point lie on one side of the neck`);
+      // and a cone point of order 2 stands there: what the half turn is about
+      assert.ok(scene(m, 3.2).cones.some((c) => dist(c.p, g.p) < 1e-6), `${sig}: no cone point where two bands stand`);
+    }
+  }
+});
+
