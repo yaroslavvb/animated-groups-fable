@@ -579,10 +579,10 @@ export function landmarks(state, g, R, pairMax = 4) {
   const pts = [], lines = [], cusps = [];
   for (const t of tilesTouching(g, R)) for (let i = 0; i < 3; i++) {
     const e = state.pants[t.y][i];
-    if (e.f !== undefined && g.hex[t.y].end[i].kind === 'cusp') {
-      // (a cusp is no point; but two copies of cusps give one: below)
-      const X = apply(t.M, g.hex[t.y].end[i].X);
-      if (X[2] < Math.exp(R) && !cusps.some((q) => q.f === e.f && Math.abs(q.X[0] - X[0]) + Math.abs(q.X[1] - X[1]) + Math.abs(q.X[2] - X[2]) < 1e-5 * (1 + X[2]))) cusps.push({ f: e.f, X });
+    if ((e.f !== undefined || e.k !== undefined) && g.hex[t.y].end[i].kind === 'cusp') {
+      // (a cusp is no point; but two copies of cusps give one: below. A corner at infinity is one too: named k and its number)
+      const X = apply(t.M, g.hex[t.y].end[i].X), f = e.f !== undefined ? e.f : 'k' + e.k;
+      if (X[2] < Math.exp(R) && !cusps.some((q) => q.f === f && Math.abs(q.X[0] - X[0]) + Math.abs(q.X[1] - X[1]) + Math.abs(q.X[2] - X[2]) < 1e-5 * (1 + X[2]))) cusps.push({ f, X });
     } else if (e.f !== undefined) {
       const p = apply(t.M, g.hex[t.y].end[i].P);
       if (p[2] < Math.cosh(R) && !pts.some((q) => q.tag === 'f' + e.f && dist(q.p, p) < 1e-5)) pts.push({ tag: 'f' + e.f, p });

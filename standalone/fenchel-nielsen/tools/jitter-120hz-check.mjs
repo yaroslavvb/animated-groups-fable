@@ -227,6 +227,17 @@ try {
   await page.click('#chain');
   await page.waitForTimeout(300);
   await scrubActive('11. oo Commas(WebGL2) Length slider', 'input[id^="len"]');
+
+  // 14, 15. A corner at infinity (22*∞, since Wed 2 Dec 2026). The page draws both of its prints itself, and the
+  // mirror's lines to a corner are one stroke a corner, in an ink that fades towards it (a radial gradient). The
+  // wheel goes into a corner as far as the picture goes: where most of that fading is on the screen.
+  // (A build from before that day does not take 22*∞ and stays on oo: its two rows say nothing.)
+  await page.fill('#custom-in', '22*∞');
+  await page.waitForTimeout(300);
+  await runCheck('14. 22*∞ Commas wheel', (cx, cy) => wheelStream(cx, cy, 35, 16.667, (i) => Math.round(70 * Math.sin(i * 0.25)), () => 190));
+  await page.click('#chain');
+  await page.waitForTimeout(300);
+  await runCheck('15. 22*∞ Chainmail pointer drag', (cx, cy) => dragCircle(cx, cy, 42, 8.333), { maxDrops: 1 });
   await ctx.close();
 
   // 12. CriOS iPadOS Chrome COOP auto-unlock + zero CSS transitions + mobile 390x844 overflow check

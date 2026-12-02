@@ -18,7 +18,8 @@
 //                                    a feature like a cone point.
 //   corners [m0, m1, ...]            the corner points of the crowns. A CROWN is a mirror with corners (his words,
 //                                    29 Nov 2026: "mirror with corner points is a crown"): where two mirror lines meet
-//                                    at the angle pi / m. It hangs on the surface by a NECK, a cut with crown = its
+//                                    at the angle pi / m (m = Infinity: at no angle, at a point of the rim; in the
+//                                    double that is a cusp, and pants.js builds it as one). It hangs on the surface by a NECK, a cut with crown = its
 //                                    number (two sides, a length and a twist, there from the start; from the surface's
 //                                    side it is a feature), and behind the neck lies its COLLAR, built here as the
 //                                    double of what it is: pairs of pants whose own mirror images make up the rest.
@@ -176,6 +177,11 @@ export const isWaist = (st, c) => !!st.cuts[c] && st.cuts[c].o !== undefined;
 export const isMirror = (st, c) => !!st.cuts[c] && st.cuts[c].mir !== undefined;
 /** Is the cut c a crown's neck? */
 export const isCrown = (st, c) => !!st.cuts[c] && st.cuts[c].crown !== undefined;
+/**
+ * Has the surface a cusp: a cone point of order infinity, or a CORNER of order infinity (two lines of a mirror that
+ * run to one point of the rim and never meet: half of a cusp)? Either way some of its tiles reach the rim.
+ */
+export const cusped = (st) => st.orders.includes(Infinity) || (st.corners || []).includes(Infinity);
 /** Is this a pair of pants of a crown's collar (it has a corner, or the neck's twin, for an end)? */
 export const inCollar = (pp) => pp.some((e) => e.k !== undefined || e.twin);
 
@@ -450,6 +456,8 @@ export function locate(geo, x, from = null, max = 4000, accept = null, tol = 1e-
 /** Stand the tree on the tile that holds the picture's centre, so that numbers stay small. The pattern does not change. */
 /** Is the tile q no mirror image? (Its motion keeps the plane's hand exactly when it is a front hexagon.) */
 const plain = (q) => (det(q.M) > 0) === (q.par === 0);
+/** Is the point x on the border of the tile t that holds it: within `near` of one of its sides? (Then another tile holds it too.) */
+const atBorder = (geo, t, x, near = 1e-7) => { const loc = apply(inv(t.M), x); return geo.hex[t.y].sides.some((s) => s.chord === undefined && mdot(loc, s.n) > -near); };
 /** The tile under the middle of the picture, mirror image or not (the walks that list what is drawn set out from it); null if none is found. */
 export const tileHere = (geo) => locate(geo, ORIGIN);
 export function reroot(st, geo = null) {
@@ -459,8 +467,14 @@ export function reroot(st, geo = null) {
   // then turns the plane over (st.view with a negative determinant: everything drawn from it comes out mirrored, as
   // it is there). Until Mon 30 Nov 2026 it stood on plain tiles only, was left behind beyond a mirror, and the
   // picture was lost after a few swipes (his report: "everything disappeared", v=0_0_NaN_NaN).
-  const t = locate(geo, ORIGIN, null, 4000, plain) || locate(geo, ORIGIN);
+  // Of the tiles that hold the middle, one that is no mirror image is taken: on a border there are several. Inside a
+  // tile there is no other to look for. Until Wed 2 Dec 2026 it was looked for all the same, and under a mirror image
+  // that walk went through its 4000 tiles and found none: 5 to 8 ms each time, on half of the plane of every surface
+  // with a mirror, and at every step of a drag where the tiles are long (22*3, 22*∞: the page stands anew at each
+  // step there). A drag there lost frames (script 12 to 19 ms a frame where 3333 has 5).
+  let t = locate(geo, ORIGIN);
   if (!t) return st;
+  if (!plain(t) && atBorder(geo, t, ORIGIN)) t = locate(geo, ORIGIN, null, 4000, plain) || t;
   // (tidy: a motion reached by a long walk back from far away is no longer exactly a motion; make it one again)
   if (t.par === 0) { st.root = t.y; st.view = tidy(t.M); }
   else { st.root = t.y; st.view = tidy(mul(t.M, geo.hex[t.y].refl[2])); }

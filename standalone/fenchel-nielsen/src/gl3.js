@@ -300,25 +300,72 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   /**
    * A crown: beyond the gap of its neck, a cup that widens to a rim with a point for every corner. The rim is the
    * mirror (drawn like glass); the cup turns about the neck with the twist.
+   *
+   * A corner AT INFINITY has no point: there the two edges of the mirror run on side by side for ever, ever nearer.
+   * The cup has a TONGUE in its place, standing on the rim: a strip of the cup's own sheet that narrows as a cusp's
+   * horn does (its half width falls as e^(-s) while its height rises as s^1.5, down to a twentieth of its foot's)
+   * and ends open, a hair. As it rises it curls from the cup's own round into half a pipe: half of that horn, cut
+   * along its length, as a corner at infinity is half of a cusp. (Left flat it was a line when seen on edge.)
    */
   function crown(p, e, deco, th, beads, sel) {
-    const k = e.corners.length, SECT = 2 * k * Math.max(2, Math.ceil(20 / k)), K = 7, rho = e.rimR, h0 = e.rimH + 0.17, body = 0.3, amp = 0.3;
+    const k = e.corners.length, K = 7, rho = e.rimR, h0 = e.rimH + 0.17, body = 0.3, amp = 0.3;
     const f0 = e.front, b0 = cross(e.dir, f0), ca = Math.cos(e.roll || 0), sa = Math.sin(e.roll || 0);
     const e1 = [f0[0] * ca + b0[0] * sa, f0[1] * ca + b0[1] * sa, f0[2] * ca + b0[2] * sa], e2 = cross(e.dir, e1);
-    const tri = (phi) => { const x = ((phi * k) / (2 * Math.PI)) % 1; return 1 - 2 * Math.abs(x - 0.5); };
-    const pt = (u, phi) => { const top = body + amp * tri(phi), h = h0 + top * u, r = rho * (1 + 0.42 * Math.pow(u, 1.5)), cs = Math.cos(phi), sn = Math.sin(phi), rad = [e1[0] * cs + e2[0] * sn, e1[1] * cs + e2[1] * sn, e1[2] * cs + e2[2] * sn]; return { p: [p.c[0] + e.dir[0] * h + rad[0] * r, p.c[1] + e.dir[1] * h + rad[1] * r, p.c[2] + e.dir[2] * h + rad[2] * r], n: rad }; };
+    const TAU2 = 2 * Math.PI, far = e.corners.map((o) => o === Infinity), mid = (i) => ((i + 0.5) * TAU2) / k, rimR = 1.42 * rho;
+    // (the tongue: `half` is half of its foot along the rim, as an angle: 0.16 at the rim, less where the corners stand close)
+    const TG = { half: Math.min(0.16 / rimR, (0.8 * Math.PI) / k), H: 0.75, L: Math.log(20), m: 10, rows: 12 };
+    const sOf = (d) => (Math.abs(d) >= TG.half ? 0 : Math.min(1, Math.log(TG.half / Math.max(1e-9, Math.abs(d))) / TG.L)), zTop = (d) => TG.H * Math.pow(sOf(d), 1.5);
+    const sectorOf = (phi) => Math.min(k - 1, Math.max(0, Math.floor((phi * k) / TAU2)));
+    // the rim's height over the body: a point for a corner; where a tongue stands the rim itself is level
+    const tooth = (phi) => { if (far[sectorOf(phi)]) return 0; const x = ((phi * k) / TAU2) % 1; return 1 - 2 * Math.abs(x - 0.5); };
+    // (how far above a point of the rim the sheet's edge is, where a tongue stands on it: the glass follows the edge up the tongue)
+    const over = (phi) => { const i = sectorOf(phi); return far[i] ? zTop(phi - mid(i)) : 0; };
+    const radAt = (phi) => { const cs = Math.cos(phi), sn = Math.sin(phi); return [e1[0] * cs + e2[0] * sn, e1[1] * cs + e2[1] * sn, e1[2] * cs + e2[2] * sn]; };
+    const pt = (u, phi) => { const top = body + amp * tooth(phi), h = h0 + top * u, r = rho * (1 + 0.42 * Math.pow(u, 1.5)), rad = radAt(phi); return { p: [p.c[0] + e.dir[0] * h + rad[0] * r, p.c[1] + e.dir[1] * h + rad[1] * r, p.c[2] + e.dir[2] * h + rad[2] * r], n: rad, top }; };
+    // the angles the cup is made at: evenly round, and finer where a tongue stands (its own columns stand on these)
+    let phis = [];
+    for (let j = 0, n = 2 * k * Math.max(2, Math.ceil(20 / k)); j < n; j++) phis.push((TAU2 * j) / n);
+    for (let i = 0; i < k; i++) if (far[i]) { phis.push(mid(i)); for (let j = 0; j <= TG.m; j++) { const d = TG.half * Math.exp((-TG.L * j) / TG.m); phis.push(mid(i) - d, mid(i) + d); } }
+    phis.sort((a, b) => a - b);
+    phis = phis.filter((a, j) => j === 0 || a - phis[j - 1] > 1e-9);
+    const SECT = phis.length;
     const g = th.glass || [0.8, 0.86, 0.92], ink = sel ? th.hi : th.ink;
     // two bands: the lower inked at the gap (like the far rim of any cut), the upper edged in glass
     for (const [u0, u1, col, rimAt] of [[0, 0.5, ink, 0], [0.5, 1, g, 1]]) {
       room((K + 1) * SECT, K * SECT * 6);
       const base = pn;
-      for (let r = 0; r <= K; r++) for (let j = 0; j < SECT; j++) { const u = u0 + ((u1 - u0) * r) / K, q = pt(u, (2 * Math.PI * j) / SECT); put(q.p, q.n, [col[0], col[1], col[2], 1], Math.min(1, Math.abs(u - rimAt) * 2.4), 1); }
+      for (let r = 0; r <= K; r++) for (let j = 0; j < SECT; j++) { const u = u0 + ((u1 - u0) * r) / K, q = pt(u, phis[j]); put(q.p, q.n, [col[0], col[1], col[2], 1], Math.min(1, rimAt ? ((1 - u) + over(phis[j]) / q.top) * 2.4 : u * 2.4), 1); }
       for (let r = 0; r < K; r++) for (let j = 0; j < SECT; j++) { const p0 = base + r * SECT + j, p1 = base + r * SECT + ((j + 1) % SECT), q0 = p0 + SECT, q1 = p1 + SECT; pidx[pi++] = p0; pidx[pi++] = p1; pidx[pi++] = q0; pidx[pi++] = p1; pidx[pi++] = q1; pidx[pi++] = q0; }
     }
+    // the tongues: each on the cup's own points of the rim under it, column by column up to its edge
+    for (let i = 0; i < k; i++) {
+      if (!far[i]) continue;
+      const cols = phis.filter((a) => Math.abs(a - mid(i)) <= TG.half + 1e-9), nc = cols.length, R = TG.rows;
+      room(nc * (R + 1), (nc - 1) * R * 6);
+      const base = pn;
+      const rm = radAt(mid(i)), tm = cross(e.dir, rm), bend0 = 2 * TG.half;
+      for (const a of cols) {
+        const d = a - mid(i), zt = zTop(d);
+        for (let r = 0; r <= R; r++) {
+          // (the sheet goes on as the cup ends: outward at the cup's own slope at first, then straight up)
+          const z = (zt * r) / R, h = h0 + body + z, rr = rimR + 2.1 * rho * 0.12 * (1 - Math.exp(-z / 0.12));
+          // Across, at this height: an arc of a circle as long as the tongue is wide there. On the rim it is the
+          // cup's own (it turns by 2 half); a third of the way up the horn's own measure it turns by pi, half a pipe.
+          const sz = Math.pow(Math.min(1, z / TG.H), 2 / 3), w = TG.half * Math.exp(-TG.L * sz), q = Math.min(1, sz / 0.35), bend = bend0 + (Math.PI - bend0) * q * q * (3 - 2 * q);
+          const rc = (2 * w * rr) / bend, al = (d * rr) / rc, sn = Math.sin(al), cs = Math.cos(al);
+          // how far the edge is: above, or to the side
+          const edge = Math.max(0, Math.min(zt - z, (w - Math.abs(d)) * rr));
+          put([p.c[0] + e.dir[0] * h + rm[0] * (rr - rc * (1 - cs)) + tm[0] * rc * sn, p.c[1] + e.dir[1] * h + rm[1] * (rr - rc * (1 - cs)) + tm[1] * rc * sn, p.c[2] + e.dir[2] * h + rm[2] * (rr - rc * (1 - cs)) + tm[2] * rc * sn],
+            [rm[0] * cs + tm[0] * sn, rm[1] * cs + tm[1] * sn, rm[2] * cs + tm[2] * sn], [g[0], g[1], g[2], 1], Math.min(1, (edge / body) * 2.4), 1);
+        }
+      }
+      for (let c = 0; c + 1 < nc; c++) for (let r = 0; r < R; r++) { const p0 = base + c * (R + 1) + r, p1 = p0 + (R + 1), q0 = p0 + 1, q1 = p1 + 1; pidx[pi++] = p0; pidx[pi++] = p1; pidx[pi++] = q0; pidx[pi++] = p1; pidx[pi++] = q1; pidx[pi++] = q0; }
+    }
     // the bead on the cup's side of the gap (it faces the neck's own bead when the twist is 0), and one at every point
+    // (a corner at infinity has no point to put one at)
     beads.push({ c: [p.c[0] + e.dir[0] * h0 + e1[0] * rho, p.c[1] + e.dir[1] * h0 + e1[1] * rho, p.c[2] + e.dir[2] * h0 + e1[2] * rho], r: 0.036, col: ink });
     const who = deco.port ? deco.port(e.key) : null, cc = who && who.color ? who.color : th.ink;
-    for (let i = 0; i < k; i++) beads.push({ c: pt(1, ((i + 0.5) * 2 * Math.PI) / k).p, r: 0.05, col: cc });
+    for (let i = 0; i < k; i++) if (!far[i]) beads.push({ c: pt(1, mid(i)).p, r: 0.05, col: cc });
     e.top = [p.c[0] + e.dir[0] * (h0 + body + amp + 0.22), p.c[1] + e.dir[1] * (h0 + body + amp + 0.22), p.c[2] + e.dir[2] * (h0 + body + amp + 0.22)];
   }
 

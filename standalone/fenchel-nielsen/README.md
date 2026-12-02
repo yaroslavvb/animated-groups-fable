@@ -105,6 +105,7 @@ tenth (about 21:25): *"for the twist controls, allow two fingered drag on trackp
 | creates extra controls | a card per cut: Length, Twist, Join |
 | support handles (o) | a handle is open from the start along its waist, the curve round its tube: the waist has its own card (Length, Twist, no Join) and its two sides, o⁻ and o⁺, are features with a chip, a colour and a comma in the pattern. On the surface the handle is a tube from port to port, open at its waist, whichever pieces its two ends come to stand on. `o33`, `oo`, `o2222` are chips; any signature of o's and digits with at most eight features can be typed (`o` alone is flat and refused) |
 | also support … mirrors | a mirror (∗, after the cone points: `333*`, `o*`, `23**`) is a closed curve the surface ends at: a cut with one side, there from the start, with a card that has a Length and nothing else, and a feature with a chip. The pattern is reflected in it (its lines are drawn thin; the copies beyond them are mirror images, of the other hand). On the surface it is a neck that ends in a pane of glass |
+| follow this advice of Neon to implement * infintiy combinations … in the visualizer (1 Dec, with the advice pasted) | an ∞ after a ∗ is a corner at infinity, half of a cusp: `22*∞`, `o*∞`, `33*2∞`, `33*∞∞`, typed with `i` too, and a chip for `22∗∞`. `2*∞` itself is flat (a frieze, with no numbers) and is refused with `22*∞` named in its place, as the advice has it. The section "∞ after a ∗" below has what was built and what was found on the way |
 | mirror with corner points is a crown | digits after a ∗ are that mirror's corners (`33*23`, `333*4`, `o*22`). A crown hangs on the surface by a neck, a cut that is there from the start with a card of its own (Length, Twist, no Join), and the crown is ONE feature with a chip: cuts go round its neck. Behind the neck the pattern is reflected in the crown's lines (drawn thin from corner to corner) and every corner of order n has a print of 2n commas, each the mirror image of its neighbours. On the surface the crown is a cup with a point for every corner, turned by the neck's Twist. Its corners are not cut apart here: the arcs between them are numbers held still |
 | modify controls without getting everything off | the cuts not made yet are hidden coordinates, held still; every slider moves one number |
 | rotate the corners less | a Cut pinches the ball where the ends stand. Two that stand side by side: no cone point turns (it was 77 to 223 degrees). Two opposite, or with another between them: they lean about 20 degrees, the rest lean away, and the piece comes off; nothing is spread out again, and no piece is turned to show the twist (it was 208 to 289 degrees for two opposite corners of 3333; now 22 for the lean, and up to 40 more if the piece has to swing aside to stay in sight) |
@@ -113,8 +114,9 @@ tenth (about 21:25): *"for the twist controls, allow two fingered drag on trackp
 
 **Which surfaces.** Cone points of orders 2 to 9, handles, mirrors and crowns (a mirror with up to six corners),
 hyperbolic, with three to eight features (a cone point is one, a mirror or a crown one, a handle two), and 2222
-(flat). Chips for a few; any other typed in the gray field. Crosscaps, and a crown on a surface with fewer than three
-features (the polygon `*2345`, `3*33`), are refused with a reason.
+(flat). An order may be ∞, among the cone points (a cusp) or after a ∗ (a corner at infinity). Chips for a few; any
+other typed in the gray field. Crosscaps, a crown on a surface with fewer than three features (the polygon `*2345`,
+`3*33`, `3*∞`), and the flat surfaces with an ∞ (`22∞`, `2*∞`, `*∞∞`: friezes) are refused with a reason.
 
 ## How it works
 
@@ -328,11 +330,11 @@ features (the polygon `*2345`, `3*33`), are refused with a reason.
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 100 tests, about 70 s (15 on cusps: test/cusps.test.js) (11 on the chainmail holding still: test/chain-steady.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 8 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 113 tests, about 30 s with two workers (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (11 on the chainmail holding still: test/chain-steady.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>]   # 215 checks (18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>]   # 235 checks (20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -421,9 +423,97 @@ counted in the rim's own row of points (`i0`): 0.2 %, and none where the cut is 
 Tests: `test/cusps.test.js` (14: the hexagons, the tiling far into a cusp, every point of every rim by trial, no jump
 along any slider, cuts down to pairs of pants, the prints across a Cut, the fence). `tools/check.mjs` has a block.
 
-Not built: ∞ after a `*` (a corner of a mirror at infinity).
+∞ after a `*` (a corner of a mirror at infinity) came the next day: the next section.
+
+## ∞ after a ∗: a corner at infinity (Wed 2 Dec 2026)
+
+His ask (Tue 1 Dec 2026, about 22:10): *"follow this advice of Neon to implement * infintiy combinations … in the
+visualizer"*, with the advice pasted in. (The session that holds the ask, the advice and this work:
+https://spacesheep.dev/sessions/claude-code/b28002b1-724b-561c-88f5-e85518377d71.) The advice, in short: `2*∞`
+itself has no place here, it is flat (a frieze, rigid, two features); an ∞ after a ∗ in general does (`22*∞`,
+`33*∞`, `o*∞`, `33*2∞`); the crown with ONE corner, at infinity, is the plainest crown there is, with no hidden
+number, and its mirror stands at the distance `d` from its neck with `sinh(ℓ/2) sinh d = 1`; the reader should ask
+only what the mathematics asks, a hyperbolic surface with three features.
+
+**What it is.** A corner of order ∞ is half of a cusp, as a corner is half of a cone point: the mirror's two lines
+there never meet, they run to one point of the rim. Read as ∞ or `i`, written `i` in an address (`k=22*i`).
+
+**What was there already.** A crown is built as the DOUBLE of what it is, and a corner of order ∞ is a cusp of that
+double: `pants.js` built every such surface from the day cusps came, and only the reader kept them out. So a crown
+with several corners, some at infinity, needed no new numbers either: an arc between two corners at infinity is
+measured to their horocycles of length 1, as every length to a cusp is. The formula was read off the picture (the
+distance between a stretch of the mirror and the nearest line of the neck) to 1e-14, and the neck stands
+`ln(4 coth(ℓ/2))` off the corner's horocycle of length 1.
+
+**What was built.**
+
+- **The reader** (`model.js`): an ∞ after a ∗ is let in. `2*∞` and `*∞∞` are refused as flat, `2*∞` with what is
+  next to it (`22*∞`); `3*∞`, `*23∞`, `∞*∞` for having no neck (less than three features), as `3*33` is.
+- **The mirror's lines** (`pattern.js`, `disc.js`). A stretch of a mirror that runs to a corner at infinity ends
+  beyond the rim of any picture (`FAR` from the picture's middle) and names its corner, or its two. Infinitely many
+  lines run to such a corner. Next to one another they stand half a unit apart on its horocycle of length 1, and
+  in the disc `X[2] r² / (4 R)` pixels apart, where r is the distance on the screen from the corner's place on the
+  rim and R the disc's radius: the same on every side of the corner (a test holds the identity). So their ink goes
+  by r alone: none where they have a pixel or less to themselves, all of it from 3.2 pixels on, and the corner's dot
+  stands clear. The lines to one corner are one path, stroked with a radial gradient round the corner's place; a
+  corner whose fading would take less than 4 pixels has none, and the fading comes in by eighths up to 8 pixels.
+  Tried first, and dropped: whole lines culled by how crowded they are where they pass nearest the picture's middle
+  (the central lines, never culled, ran together into a solid wedge at the corner); then inks in steps along each
+  line, a path a step (every line changed ink at the same r, and the seams between the steps showed as rings).
+  Where a line passes from one path to the next the two strokes meet end to end, with butt ends: round ends laid the
+  ink twice there, a dot on the line.
+- **The print** (`commas.js`, `kaleidoPolys(Infinity)`): one comma between each two of the lines, along the
+  horocycle, each the mirror image of its neighbours: the pinwheel of a corner of order n with its circles opened
+  into horocycles. Drawn by this page (`cusped`), as every surface with a cusp is.
+- **The chainmail**: a corner at infinity holds a rim back as a cusp does, by its horocycle of length 1/2. Without
+  that the crown's own rim on `22*∞` ran towards the corner without end, cut off by its 64 samples, and its tip came
+  and went as the Twist moved.
+- **The figure** (`gl3.js`): where the corner is at infinity the cup has no point and no bead but a tongue, which
+  narrows as a cusp's horn does and curls from the cup's round into half a pipe (left flat it was a line when seen on
+  edge). `figure.js` leaves room for it.
+- **Taps, names, the wall**: the corner is listed with the cusps (`sc.ideal`, `tip: true`): a dot on the rim, lit
+  with its crown, and a tap inside its horocycle chooses the crown. The middle of the picture goes 2 inside that
+  horocycle and stops (`cuspDepth` and `fence` count a tile's cusp ends, a corner's among them).
+- A chip, `22∗∞`, and a paragraph on the page.
+
+**Found on the way.**
+
+- The print of a crown's SINGLE corner changed hands as the picture was dragged (`33*2`, `o*2`: 21 times in 56
+  looks at one copy). The seams of the top pants are no mirrors, and the corner was printed from whichever of a tile
+  and its mirror image the walk met first. Now from the tile of even parity (`evenAt`).
+- `22*3`, live since 29 Nov, flickered in the chainmail. With exactly two cone points of order 2 the pair of pants is
+  squeezed onto the segment between them: the crown's neck IS that segment, there and back, and both cone points lie
+  on its line. A ray across that line, and the foot under such a point, were 0/0: a blob at P2 and Q2 came and went
+  (0.02 ↔ 0.2) and a notch in the crown's rim toggled as Length moved by hundredths. Now a feature on another's line
+  has no room at all there (`feel.absorb`), its rim is a point, and a rim that is a point is drawn as what a ring
+  comes to when it closes, a dot as wide as the ribbon (`disc.js`; left to the strokes of a ring of no length, some
+  copies were drawn and some were not).
+- `beyond` measured its distance from the stretch's start: a line that set out 5 away and passed the middle on its
+  way ended 4 beyond it, short of the rim.
+- **A drag of any surface with a mirror lost frames**, live since 30 Nov (`333*`, `o*`, `33*23`, `22*3`), and it
+  showed here because the new 120 Hz case for `22*∞` failed one round in seven on the mini (7 frames dropped, script
+  11.6 ms). When the page stands anew (`tree.js`, `reroot`) it takes, of the tiles that hold the middle of the
+  picture, one that is no mirror image: on a border there are several. Inside a tile there is no other, and it was
+  looked for all the same: under a mirror image, half of such a plane, the walk went through its 4000 tiles
+  (18,000 looked at) and found none, 5 to 8 ms each time. Where the tiles are long (`22*3`, `22*∞`) the page stands
+  anew at every step of a drag. Now the search is made only when the middle is within 1e-7 of a side of the tile
+  found (`atBorder`): at most 49 tiles looked at, 0.02 ms, and the same tile and view in 4000 trials on ten
+  surfaces. A frame's script in a drag of the chainmail on this Mac, 95th percentile, before and after: `22*∞` 12.6
+  and 6.7 ms, `22*3` 13.9 and 6.2, `33*2∞` 14.3 and 4.9, `333*` 16.0 and 6.7 (`3333`, with no mirror, 4.6 and 4.4).
+
+Tests: `test/ideal-corners.test.js` (12: what is read and refused, the tiling, the formula, the lines and their
+room, the reflection, the print and that it is the same wherever the picture stands, the chainmail under both
+sliders, cuts down to pants and the address, the wall and the taps, the figure). `tools/check.mjs` has a block (20),
+`tools/jitter-120hz-check.mjs` two cases (14, 15). `test/chain-steady.test.js` sweeps `22*3`, `22*∞`, `33*2∞`,
+`222*∞` too. `test/mirrors.test.js` has one more: standing anew under a mirror image looks at fewer than 400 tiles
+and stands where the rule has it (on the code as it was it fails with 18,051).
 
 ## Choices of mine he has not judged
+
+- ∞ after a ∗: the lines to a corner fading out towards it (from 3.2 pixels of room down to 1), so that the corner
+  is a clear half disc with a dot and not a dark point; one comma a strip along the horocycle; the tongue's shape;
+  collars that stop before the corner; on `22*…` the two cone points with no collar, a dot each (they lie on the
+  neck); the chip `22∗∞`; `2*∞` refused, not drawn as a frieze.
 
 - ∞: the horocycle of length 1 as what a cusp is measured to (lengths, Cut), and the one of length 1/2 for its
   collar; the letter `i` for ∞ in the field and in addresses; two more chips (`23∞`, `∞∞∞∞`); the fence at depth 2;
@@ -490,7 +580,8 @@ Not built: ∞ after a `*` (a corner of a mirror at infinity).
   number less than there are corners) open at 2.4 and are held still. On the Orbifold editor they have sliders.
 - A crown on a surface with fewer than three features: the polygon `*2345` (no neck: the whole surface is the
   collar) and `3*33` (a cone point's neck is the cone point). The Orbifold editor has them.
-- ∞ as a corner of a mirror (`*∞∞`): among the cone points only.
+- The flat surfaces with an ∞, whose patterns are friezes (`22∞`, `2*∞`, `*∞∞`), and a crown with an ∞ on fewer
+  than three features (`3*∞`, `*23∞`).
 - Crosscaps; more than eight features; fewer than three (a disc with one cone point and a mirror has no curve to cut).
 - A crown's print in the pattern is small and far out: the collar lies behind the neck, away from the centre the page
   opens on (drag the pattern to bring it in).

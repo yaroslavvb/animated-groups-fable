@@ -8,7 +8,7 @@
 //   canCut / preview / doCut / doJoin, setLen / setTw / rangeOf, pan, encode / decode
 
 import { mul, inv, det, tx, rot, apply, frameToward, dist, fromDisc, posOf, toOrigin, tidy, ORIGIN } from './hyp.js';
-import { defaultState, geometry, reposition, pieces, partOf, partKeys, setLength, setTwist, moveView, reroot, isHyperbolic, checkState, centreView, conePoint, tileHere, LEN_MIN, LEN_MAX, LEN_FLOOR, LEN_CEIL } from './tree.js';
+import { defaultState, geometry, reposition, pieces, partOf, partKeys, setLength, setTwist, moveView, reroot, isHyperbolic, areaOf, cusped, checkState, centreView, conePoint, tileHere, LEN_MIN, LEN_MAX, LEN_FLOOR, LEN_CEIL } from './tree.js';
 import { canCut, findArc, cut, join, CUT_LEN_MAX } from './carve.js';
 import { isFlat, defaultFlat, piecesFlat, canCutFlat, findArcFlat, cutFlat, joinFlat, setLengthFlat, setTwistFlat, move, conePointFlat, modelOf, FLAT_LEN_MIN, FLAT_LEN_MAX } from './flat.js';
 
@@ -26,6 +26,9 @@ export const CUT_INK = '#22222a';
  * mirror; spaces, commas and dots are skipped. { orders, handles, mirrors: [[corner orders], ...] } or { error }.
  * An ∞ is an order like any other (Chaim Goodman-Strauss's suggestion, in a call of Tue 1 Dec 2026); it is also read as the letter i, or inf, which any keyboard has (his ask of
  * that day: "maybe with an easier way to enter it"), and an address writes it so.
+ * An ∞ may also stand after a *, among the corners of a mirror (his ask of Tue 1 Dec 2026, by an advice he passed
+ * on: 22*∞, o*∞, 33*2∞): a corner at infinity, where two lines of the mirror run to one point of the rim. What is
+ * asked of a signature is only what the mathematics asks: a hyperbolic surface, with three features at least.
  */
 export function parseSignature(text) {
   const t = String(text || '').replace(/[\s,.·]/g, '').replace(/∗/g, '*').replace(/infinity|inf/gi, '∞').replace(/i/gi, '∞');
@@ -34,10 +37,13 @@ export function parseSignature(text) {
   if (!/^[oO2-9∞*]+$/.test(t)) return { error: 'type handles (o), the orders of the cone points (2 to 9, or ∞: the letter i) and mirrors (*): 2345, o33, 33*, 23∞' };
   const [head, ...tails] = t.split('*');
   if (tails.some((x) => /o/i.test(x))) return { error: 'write the handles first: o33*, not 33*o' };
-  if (tails.some((x) => /∞/.test(x))) return { error: 'an ∞ after a * (a corner of a mirror at infinity) is not built on this page yet: ∞ stands among the cone points, before any *' };
-  const handles = (head.match(/o/gi) || []).length, orders = [...head.replace(/o/gi, '')].map((ch) => (ch === '∞' ? Infinity : Number(ch))), mirrors = tails.map((x) => [...x].map(Number));
+  // (an ∞ after a *: a corner of a mirror at infinity, where two of its lines run to one point of the rim and never meet)
+  const ord = (ch) => (ch === '∞' ? Infinity : Number(ch));
+  const handles = (head.match(/o/gi) || []).length, orders = [...head.replace(/o/gi, '')].map(ord), mirrors = tails.map((x) => [...x].map(ord));
   const feats = orders.length + 2 * handles + mirrors.length;
   if (mirrors.some((c) => c.length > 6)) return { error: 'six corners at most on a mirror on this page' };
+  // (2*∞, *∞∞: flat, the frieze groups; with two features at most there is no neck, and nothing to cut)
+  if (mirrors.some((c) => c.includes(Infinity)) && feats < 3 && !handles && Math.abs(areaOf(orders, 0, mirrors)) < 1e-9) return { error: t + ' is flat: its pattern is a frieze, a strip, which this page does not draw' + (orders.length === 1 && mirrors.length === 1 ? '. With one more cone point it is hyperbolic: ' + orderText(orders[0]) + '2*' + mirrors[0].map(orderText).join('') : '') };
   if (mirrors.some((c) => c.length) && feats < 3) return { error: t + ' has a mirror with corners (a crown) and less than three features: such a crown has no neck to cut round (polygons like *2345 are on the Orbifold editor)' };
   if (handles === 1 && feats === 2) return { error: 'o alone is flat: a torus, with nothing to cut it into (it is on The twist of o)' };
   if (feats < 3) return { error: 'three features at least (a cone point is one, a mirror one, a handle two)' };
@@ -64,7 +70,7 @@ const mirrorsIn = (st) => Array.from({ length: st.B || 0 }, (_, k) => ((st.crown
 export const sigOf = (m) => ({ orders: m.st.orders.slice(), handles: m.st.H || 0, mirrors: m.kind === 'H' ? mirrorsIn(m.st) : [] });
 /** An order as it is written: a digit, or ∞ for a cusp. */
 export const orderText = (p) => (p === Infinity ? '∞' : String(p));
-export const sigText = (m) => 'o'.repeat(m.st.H || 0) + m.st.orders.map(orderText).join('') + (m.kind === 'H' ? mirrorsIn(m.st).map((c) => '*' + c.join('')).join('') : '');
+export const sigText = (m) => 'o'.repeat(m.st.H || 0) + m.st.orders.map(orderText).join('') + (m.kind === 'H' ? mirrorsIn(m.st).map((c) => '*' + c.map(orderText).join('')).join('') : '');
 /** The signature as an address writes it: i for ∞ (Spacesheep's viewer takes letters and digits into its own bar, and no ∞). */
 export const sigToken = (m) => sigText(m).replace(/∞/g, 'i');
 export const nameOf = (m, f) => LETTERS[f] + orderText(m.st.orders[f]);
@@ -84,7 +90,7 @@ export function featuresOf(m) {
     const mirrors = Object.entries(m.st.cuts).filter(([, c]) => c.mir !== undefined || c.crown !== undefined).sort((a, b) => (a[1].mir ?? a[1].crown) - (b[1].mir ?? b[1].crown)), plain = mirrors.filter(([, c]) => c.mir !== undefined).length;
     for (const [id, c] of mirrors) {
       if (c.mir !== undefined) out.push({ key: 'c' + id, end: { c: Number(id) }, kind: 'mirror', mir: c.mir, cut: Number(id), name: '∗' + (plain > 1 ? SUB[mirrors.filter(([, q]) => q.mir !== undefined && q.mir <= c.mir).length] : '') });
-      else out.push({ key: 'c' + id, end: { c: Number(id) }, kind: 'crown', crown: c.crown, cut: Number(id), corners: m.st.crowns[c.crown].corners.slice(), orders: m.st.crowns[c.crown].corners.map((j) => m.st.corners[j]), name: '∗' + m.st.crowns[c.crown].corners.map((j) => m.st.corners[j]).join('') });
+      else out.push({ key: 'c' + id, end: { c: Number(id) }, kind: 'crown', crown: c.crown, cut: Number(id), corners: m.st.crowns[c.crown].corners.slice(), orders: m.st.crowns[c.crown].corners.map((j) => m.st.corners[j]), name: '∗' + m.st.crowns[c.crown].corners.map((j) => orderText(m.st.corners[j])).join('') });
     }
     // two crowns with the same corners are told apart by a number on the star, as two mirrors are (2*2*2: ∗₁2 and ∗₂2)
     const crowns = out.filter((x) => x.kind === 'crown'), base = crowns.map((x) => x.name);
@@ -170,7 +176,7 @@ export const CUSP_DEPTH_MAX = 2;
  * horocycle: the part of the move towards the cusp is taken back, the part across it stays.
  */
 export function fence(m) {
-  if (m.kind !== 'H' || !m.st.orders.includes(Infinity) || !m.st.view.every(Number.isFinite)) return null;
+  if (m.kind !== 'H' || !cusped(m.st) || !m.st.view.every(Number.isFinite)) return null;
   const t = tileHere(m.geo);
   if (!t) return null;
   const H = m.geo.hex[t.y];
@@ -190,9 +196,10 @@ export function fence(m) {
 /**
  * How deep the middle of the picture stands inside a cusp's horocycle of length 1: the deepest, of the cusps of the
  * tile it stands on (negative outside them all); -Infinity on a surface with no cusp. Nothing is moved.
+ * (A corner at infinity of a crown counts: it is a cusp of its tile, with the same horocycle of length 1.)
  */
 export function cuspDepth(m) {
-  if (m.kind !== 'H' || !m.st.orders.includes(Infinity) || !m.st.view.every(Number.isFinite)) return -Infinity;
+  if (m.kind !== 'H' || !cusped(m.st) || !m.st.view.every(Number.isFinite)) return -Infinity;
   const t = tileHere(m.geo);
   if (!t) return -Infinity;
   const H = m.geo.hex[t.y];

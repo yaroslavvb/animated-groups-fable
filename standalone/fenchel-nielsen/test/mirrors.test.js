@@ -3,8 +3,8 @@
 // and a feature like a cone point. The pattern is reflected in it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { apply, inv, mdot, fromDisc, dist, det, reflect, TAU } from '../src/hyp.js';
-import { defaultState, geometry, tilesWithin, checkState, pieces, reroot, keyOf, partKeys, isMirror, MIRROR0 } from '../src/tree.js';
+import { apply, inv, mdot, mul, rot, tx, fromDisc, dist, det, reflect, ORIGIN, TAU } from '../src/hyp.js';
+import { defaultState, geometry, tilesWithin, checkState, pieces, reroot, keyOf, partKeys, isMirror, MIRROR0, locate, TileSet, cloneState } from '../src/tree.js';
 import { cut, join } from '../src/carve.js';
 import { makeModel, parseSignature, featuresOf, cutsOf, piecesOf, doCut, setLen, setTw, encode, decode, sigText } from '../src/model.js';
 import { scene } from '../src/pattern.js';
@@ -195,4 +195,34 @@ test('a crown is a feature: it is cut round with anything else, its neck has a L
   // two crowns with the same corners are told apart by a number on the star, as two mirrors are
   assert.deepEqual(featuresOf(makeModel(parseSignature('22*2*2'))).map((x) => x.name), ['P2', 'Q2', '∗₁2', '∗₂2']);
   assert.deepEqual(featuresOf(makeModel(parseSignature('23*2*3'))).map((x) => x.name), ['P2', 'Q3', '∗2', '∗3']);
+});
+
+test('standing anew under a mirror image looks at a few tiles, not at thousands, and stands where the rule has it', () => {
+  // The rule: of the tiles that hold the middle of the picture, the first that is no mirror image; or else the first.
+  // Half of the plane of a surface with a mirror is mirror images, and inside one of them no other tile holds the
+  // middle. Until Wed 2 Dec 2026 one was looked for all the same, through 4000 tiles (5 to 8 ms), each time the page
+  // stood anew there: at every step of a drag where the tiles are long (22*3, 22*∞), and the drag lost frames.
+  const R = rng(31), plain = (q) => (det(q.M) > 0) === (q.par === 0);
+  for (const k of ['333*', 'o*', '33*23', '22*3', '22*∞', '33*2∞', '3333']) {
+    const m = makeModel(parseSignature(k));
+    let images = 0, most = 0;
+    for (let trial = 0; trial < 120; trial++) {
+      const st = cloneState(m.st), phi = TAU * R(), d = trial ? 4 * Math.sqrt(R()) : 0;
+      st.view = mul(mul(mul(rot(phi), tx(d)), rot(-phi)), st.view);
+      const geo = geometry(st), want = locate(geo, ORIGIN, null, 4000, plain) || locate(geo, ORIGIN);
+      const add = TileSet.prototype.add;
+      let looked = 0;
+      TileSet.prototype.add = function (...a) { looked++; return add.apply(this, a); };
+      try { reroot(st, geo); } finally { TileSet.prototype.add = add; }
+      most = Math.max(most, looked);
+      assert.equal(st.root, want.y, `${k} trial ${trial}: stands on another pair of pants`);
+      const V = want.par === 0 ? want.M : mul(want.M, geo.hex[want.y].refl[2]);
+      for (let i = 0; i < 9; i++) assert.ok(Math.abs(st.view[i] - V[i]) < 1e-9 * (1 + Math.abs(V[i])), `${k} trial ${trial}: another view`);
+      if (det(st.view) < 0) images++;
+    }
+    if (process.env.SHOW) console.log(k, 'most tiles looked at', most, 'images', images);
+    assert.ok(most < 400, `${k}: looked at ${most} tiles to stand anew`);
+    if (k !== '3333') assert.ok(images >= 4, `${k}: ${images} of 120 trials stood under a mirror image`);
+    else assert.equal(images, 0);
+  }
 });

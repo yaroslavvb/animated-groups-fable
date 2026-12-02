@@ -64,8 +64,31 @@ export const CORNER_SIZE = 0.62;
  * The print of a corner of order p, where 2 p mirror lines' rays meet: one small comma in every wedge between two
  * of them, each the mirror image of its neighbours, so that the print has the corner's own symmetry and no more.
  * In a frame whose x axis runs along one of the mirrors.
+ *
+ * A corner AT INFINITY (order Infinity): the mirror's lines through it never meet; they cross every horocycle round
+ * it, half a unit apart on the one of length 1, and between each two lies a strip that narrows towards the corner
+ * for ever. What a circle round a corner is, a horocycle is here: one comma lies ALONG the horocycle in every strip,
+ * each the mirror image of its neighbours. Two commas are given, in the frame of a scene's entry for such a corner
+ * (on the horocycle of length 1 at the foot of one of the lines, heading along it, the corner on the right): the
+ * one in the strip ahead and its mirror image in the strip behind. They stand IDEAL_OFF outside that horocycle,
+ * where a strip is as wide as a wedge of a corner of order 2 is at its commas, and are as large as those.
  */
+export const IDEAL_OFF = 0.25;
 export function kaleidoPolys(order, size) {
+  if (order === Infinity) {
+    // (s along the horocycle of length 1, h outside it: the point horo(s) ty(h) O. At the height h a strip is e^h / 2 wide.)
+    const W = Math.exp(IDEAL_OFF) / 2, rh = 0.6 * size, a = Math.min(0.34 * rh, 0.22 * W), s0 = (1.25 * a) / Math.exp(IDEAL_OFF), sweep = Math.max(0.02, 0.5 - 2 * s0), N = 10;
+    const at = (s, h) => apply(horo(s), [0, Math.sinh(h), Math.cosh(h)]);
+    const one = (hand) => {
+      const poly = [];
+      // the side away from the corner, from the head to the tip; the side towards it, back; then the round of the head
+      for (let i = 0; i <= N; i++) { const u = i / N, v = a * Math.pow(1 - u, 1.25); poly.push(at(hand * (s0 + sweep * u), IDEAL_OFF - 0.08 * rh * u + v)); }
+      for (let i = N; i >= 0; i--) { const u = i / N, v = a * Math.pow(1 - u, 1.25); poly.push(at(hand * (s0 + sweep * u), IDEAL_OFF - 0.08 * rh * u - v)); }
+      for (let i = 1; i < 6; i++) { const t = Math.PI + (Math.PI * i) / 6; poly.push(at(hand * (s0 + (0.9 * a * Math.sin(t)) / Math.exp(IDEAL_OFF)), IDEAL_OFF + a * Math.cos(t))); }
+      return poly;
+    };
+    return [one(1), one(-1)];
+  }
   const p = order, w = Math.PI / p, rh = 0.6 * size, a = Math.min(0.34 * rh, 0.22 * rh * w), phi0 = 1.25 * (a / rh), sweep = Math.max(0.05, w - 2 * phi0), N = 10;
   const at = (r, phi) => [Math.sinh(r) * Math.cos(phi), Math.sinh(r) * Math.sin(phi), Math.cosh(r)];
   const one = (base, hand) => {

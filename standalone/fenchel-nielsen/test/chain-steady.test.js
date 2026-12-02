@@ -175,8 +175,10 @@ test('no rim jumps on the two states he reported: over the whole run of every Tw
   }
 });
 
-test('no rim jumps on the page\'s own surfaces either: cone points, handles, mirrors, a crown', () => {
-  for (const text of ['3333', '23456', 'o33', 'oo', '333*', '33*23']) {
+test('no rim jumps on the page\'s own surfaces either: cone points, handles, mirrors, a crown, a corner at infinity', () => {
+  // (22*3 and 22*∞: the neck runs through both cone points of order 2. Until Wed 2 Dec 2026 a blob at each of them
+  // and a notch in the crown's rim came and went as the neck's Length moved, and this sweep did not end on them)
+  for (const text of ['3333', '23456', 'o33', 'oo', '333*', '33*23', '22*3', '22*∞', '33*2∞', '222*∞']) {
     const m = makeModel(parseSignature(text)), open = piecesOf(m).find((p) => p.ends.length >= 4);
     if (open) doCut(m, open.ends[0], open.ends[1]);
     const addr = encode(m);

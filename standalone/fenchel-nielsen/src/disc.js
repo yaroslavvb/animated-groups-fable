@@ -14,6 +14,26 @@
 import { apply, mcross, unitPt, fromDisc } from './hyp.js';
 
 const TAU = 2 * Math.PI;
+// The ink of the lines to a corner at infinity, by how far they are drawn from the corner's place on the rim: none
+// within some r0, all of `ink` from r1 = r0 sqrt(ratio) on, and between the two as the room a line has there, which
+// goes as the square of that distance (see where the mirror of a crown is drawn). As the colour stops of a radial
+// gradient from r0 to r1; null for an ink that is not written rgb(...) or rgba(...): its lines are drawn in full.
+// `least` (0 to FADE_LEVELS): the lines keep that many parts in FADE_LEVELS of their ink wherever they are.
+const FADES = new Map(), FADE_LEVELS = 8;
+function fadeStops(ink, ratio, least = 0) {
+  const key = ink + '|' + ratio + '|' + least;
+  let stops = FADES.get(key);
+  if (stops !== undefined) return stops;
+  const m = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)$/.exec(ink);
+  stops = null;
+  if (m) {
+    const q = Math.sqrt(ratio), full = m[4] === undefined ? 1 : +m[4], N = 8;
+    stops = [];
+    for (let i = 0; i <= N; i++) { const t = i / N, u = 1 + t * (q - 1); stops.push([t, `rgba(${m[1]},${m[2]},${m[3]},${(full * Math.max(least / FADE_LEVELS, (u * u - 1) / (ratio - 1))).toFixed(4)})`]); }
+  }
+  FADES.set(key, stops);
+  return stops;
+}
 const mixHex = (a, b, t) => { const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16), ch = (s) => Math.round(((pa >> s) & 255) * (1 - t) + ((pb >> s) & 255) * t); return `rgb(${ch(16)},${ch(8)},${ch(0)})`; };
 
 export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEnd = () => {}, onReset = () => {}, onMotion = () => {}, coast = () => false } = {}) {
@@ -138,16 +158,21 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         // follows the disc's scale from point to point: every stretch between two of its points is stroked at the
         // width the scale there gives. Contiguous stretches in the same width bucket share one polyline subpath so
         // Skia/CoreGraphics strokes connected ribbons instead of disconnected round-capped segments.
-        let kmax = 0;
+        let kmax = 0, xlo = Infinity, xhi = -Infinity, ylo = Infinity, yhi = -Infinity;
         const T0 = T[0], T1 = T[1], T2 = T[2], T3 = T[3], T4 = T[4], T5 = T[5], T6 = T[6], T7 = T[7], T8 = T[8];
         for (let j = 0; j < m; j++) {
           const q = poly[j], q0 = q[0], q1 = q[1], q2 = q[2];
           const x = T0 * q0 + T1 * q1 + T2 * q2, y = T3 * q0 + T4 * q1 + T5 * q2, z = T6 * q0 + T7 * q1 + T8 * q2;
-          const k = Rpx / (1 + z);
-          X2[j] = cx + k * x; Y2[j] = cy - k * y; K2[j] = k;
+          const k = Rpx / (1 + z), sx = cx + k * x, sy = cy - k * y;
+          X2[j] = sx; Y2[j] = sy; K2[j] = k;
           if (k > kmax) kmax = k;
+          if (sx < xlo) xlo = sx; if (sx > xhi) xhi = sx; if (sy < ylo) ylo = sy; if (sy > yhi) yhi = sy;
         }
         if (kmax * 0.9 < 1.1) continue;                                     // too small to see
+        // A rim with no room at all is a point: a cone point that lies on another feature's line (on 22*3 both cone
+        // points lie on the neck of the crown). It is drawn as what a ring comes to as it closes: a dot as wide as
+        // the ribbon. (Left to the strokes of a ring of no length, some copies of it were drawn and some were not.)
+        if (!open && xhi - xlo < 0.2 && yhi - ylo < 0.2) { const d = bucketOf(Math.max(0.5, Math.min(11, RIB * 2 * kmax))).d; d.moveTo(X2[0], Y2[0]); d.lineTo(X2[0] + 0.02, Y2[0]); continue; }
         // (drawn small, a rim is drawn with fewer of its points: stretches of two pixels or so)
         const step = poly.h ? Math.max(1, Math.min(12, Math.floor(2.4 / (kmax * poly.h)))) : kmax < 7 ? 4 : kmax < 18 ? 2 : 1, last = open ? m - 1 : m;
         const counted = open && poly.h && poly.i0 !== undefined;
@@ -209,12 +234,85 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     }
     // (the mirror of a crown: stretches of line from corner to corner)
     if (o.kind === 'H' && !over && sc.segs && sc.segs.length) {
-      ctx.beginPath();
-      for (const [a, b] of sc.segs) {
-        const c = -(a[0] * b[0] + a[1] * b[1] - a[2] * b[2]), d = Math.acosh(Math.max(1, c)), sh = Math.sinh(d) || 1, n = Math.max(2, Math.min(14, Math.round(d * 5)));
-        for (let i = 0; i <= n; i++) { const t = (i / n) * d, ka = Math.sinh(d - t) / sh, kb = Math.sinh(t) / sh, p = [a[0] * ka + b[0] * kb, a[1] * ka + b[1] * kb, a[2] * ka + b[2] * kb]; if (i) ctx.lineTo(X(p), Y(p)); else ctx.moveTo(X(p), Y(p)); }
+      // Lines to a corner at infinity crowd without end towards it. Next to one another they stand half a unit apart
+      // on the corner's horocycle of length 1, so -<p, X> / 2 apart at a point p, which the disc shows 1 / (1 + z) as
+      // large: X[2] r r / (4 Rpx) pixels, where r is how far p is drawn from the corner's own place on the rim, and
+      // nothing else comes into it. So the crowd looks the same on every side of the corner, and its ink goes by r
+      // alone: where a line has FADE_HI pixels to itself it is drawn in full, where it has FADE_LO or less it is not
+      // drawn, and between the two its ink thins. The lines fade out towards the corner, with no last line, and its
+      // dot stands clear. (Drawn in full they ran together into a solid wedge, the heaviest thing in the picture.)
+      // The lines to one corner are one path, in an ink that changes with r: a radial gradient round the corner's
+      // place. (Tried first: inks in steps, a path each. Every line changed ink at the same r, and the seams between
+      // the steps showed as rings round the corner.)
+      const FADE_LO = 1, FADE_HI = 3.2, SMALL = 4, ink = o.mirrorInk || (dark ? 'rgba(210,222,232,0.8)' : 'rgba(70,84,104,0.75)'), stops = fadeStops(ink, FADE_HI / FADE_LO);
+      const plain = new Path2D(), fans = new Map();
+      // (the path of the lines to the corner T. A corner is known by where it is on the rim. One whose lines would
+      // fade over less than SMALL pixels has no path of its own: its lines are drawn in full. And the fading comes
+      // in by parts as that grows from SMALL pixels to twice as many, so that nothing shows of a sudden at a
+      // corner as the picture is moved.)
+      const fanOf = (T) => {
+        const r1 = Math.sqrt((4 * Rpx * FADE_HI) / T[2]);
+        if (!stops || !(r1 > SMALL)) return plain;
+        const key = Math.round(Math.atan2(T[1], T[0]) * 1e6);
+        let f = fans.get(key);
+        if (!f) fans.set(key, (f = { path: new Path2D(), x: cx + (Rpx * T[0]) / T[2], y: cy - (Rpx * T[1]) / T[2], r1, least: r1 >= 2 * SMALL ? 0 : Math.round(FADE_LEVELS * (2 - r1 / SMALL)) }));
+        return f.path;
+      };
+      for (const [a, b, spread, tips] of sc.segs) {
+        // (a line has nowhere more than four times its spread to itself: one with too little is not drawn at all)
+        if (spread !== undefined && 4 * Rpx * spread <= FADE_LO) continue;
+        // A stretch is an arc of a circle in the disc. Its points are laid evenly as the disc shows them (evenly in
+        // tanh of half the distance along the line from its point nearest the middle), and as many as it is long on
+        // the screen: a stretch that runs to a corner at infinity is very long, and all of its bend is near the
+        // middle of the picture; laid evenly by length it had a point or two there, and showed as a broken line.
+        const ax = X(a), ay = Y(a), bx = X(b), by = Y(b), px = Math.hypot(bx - ax, by - ay);
+        // (a stretch between two corners at infinity goes with the lines of the one at its first end, then with the
+        // other's: it is parted where it has as much room among the one's as among the other's)
+        let path = tips ? fanOf(tips[0]) : plain, next = tips && tips.length > 1 ? fanOf(tips[1]) : null;
+        if (next === path) next = null;
+        path.moveTo(ax, ay);
+        if (px > 9) {
+          let n0 = a[1] * b[2] - a[2] * b[1], n1 = a[2] * b[0] - a[0] * b[2], n2 = -(a[0] * b[1] - a[1] * b[0]);
+          const nn = Math.sqrt(n0 * n0 + n1 * n1 - n2 * n2);
+          if (nn > 0) {
+            n0 /= nn; n1 /= nn; n2 /= nn;
+            // (p0: the line's point nearest the middle; v: its direction there; a and b stand at sa and sb along it)
+            const w = Math.sqrt(1 + n2 * n2), p0 = [(n2 * n0) / w, (n2 * n1) / w, w], v = [n1 * p0[2] - n2 * p0[1], n2 * p0[0] - n0 * p0[2], -(n0 * p0[1] - n1 * p0[0])];
+            const sa = Math.tanh(Math.asinh(a[0] * v[0] + a[1] * v[1] - a[2] * v[2]) / 2), sb = Math.tanh(Math.asinh(b[0] * v[0] + b[1] * v[1] - b[2] * v[2]) / 2), N = Math.max(2, Math.min(48, Math.ceil(px / 8)));
+            // (where the stretch is parted: -<p, X> falls off as e to the distance towards the corner X, so the two
+            // are equal half the logarithm of their ratio at p0 from p0)
+            let part = 2;
+            if (next) {
+              const A = tips[0], B = tips[1], cA = p0[2] * A[2] - p0[0] * A[0] - p0[1] * A[1], cB = p0[2] * B[2] - p0[0] * B[0] - p0[1] * B[1];
+              part = Math.tanh(0.25 * Math.log(sb > sa ? cB / cA : cA / cB));
+              if (!((part - sa) * (sb - sa) > 0 && (sb - part) * (sb - sa) > 0)) part = (sa + sb) / 2;
+            }
+            for (let i = 1; i <= N; i++) {
+              const at = i < N ? sa + ((sb - sa) * i) / N : sb;
+              if (next && (at - part) * (sb - sa) >= 0) {
+                const q = 1 - part * part, ch = (1 + part * part) / q, sh = (2 * part) / q, k = Rpx / (1 + p0[2] * ch + v[2] * sh), x = cx + k * (p0[0] * ch + v[0] * sh), y = cy - k * (p0[1] * ch + v[1] * sh);
+                path.lineTo(x, y);
+                path = next; next = null; path.moveTo(x, y);
+              }
+              if (i === N) break;
+              const q = 1 - at * at, ch = (1 + at * at) / q, sh = (2 * at) / q, k = Rpx / (1 + p0[2] * ch + v[2] * sh);
+              path.lineTo(cx + k * (p0[0] * ch + v[0] * sh), cy - k * (p0[1] * ch + v[1] * sh));
+            }
+          }
+        }
+        if (next) { const x = (ax + bx) / 2, y = (ay + by) / 2; path.lineTo(x, y); path = next; path.moveTo(x, y); }
+        path.lineTo(bx, by);
       }
-      ctx.lineWidth = 1.3; ctx.strokeStyle = o.mirrorInk || (dark ? 'rgba(210,222,232,0.8)' : 'rgba(70,84,104,0.75)'); ctx.stroke();
+      // (Where a line passes from one path to the next the two strokes meet end to end. With round ends each ran
+      // half its width into the other, and the ink, laid twice there, showed as a dot on the line.)
+      if (fans.size) ctx.lineCap = 'butt';
+      ctx.lineWidth = 1.3; ctx.strokeStyle = ink; ctx.stroke(plain);
+      for (const f of fans.values()) {
+        const g = ctx.createRadialGradient(f.x, f.y, f.r1 * Math.sqrt(FADE_LO / FADE_HI), f.x, f.y, f.r1);
+        for (const st of f.least ? fadeStops(ink, FADE_HI / FADE_LO, f.least) : stops) g.addColorStop(st[0], st[1]);
+        ctx.strokeStyle = g; ctx.stroke(f.path);
+      }
+      ctx.lineCap = 'round';
     }
     // ---- belts: every cut that has been made, along its geodesic
     if (o.belts) {

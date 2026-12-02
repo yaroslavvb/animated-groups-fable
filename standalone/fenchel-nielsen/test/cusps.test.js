@@ -344,7 +344,8 @@ test('signatures with ∞: read as ∞, i or inf; written with ∞, and with i i
   }
   assert.match(parseSignature('22∞').error, /flat/);
   assert.match(parseSignature('∞∞').error, /three features/);
-  assert.match(parseSignature('3*∞').error, /after a \*/);
+  // (an ∞ after a ∗, a corner at infinity, is read since Wed 2 Dec 2026: test/ideal-corners.test.js. This one has two features)
+  assert.match(parseSignature('3*∞').error, /less than three features/);
   assert.match(parseSignature('2∞').error, /three features/);
   const m = makeModel(parseSignature('3∞4∞2'));
   assert.equal(sigToken(m), '3i4i2');

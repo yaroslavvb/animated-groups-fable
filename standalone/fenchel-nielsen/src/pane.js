@@ -23,7 +23,7 @@
 //   spinorOf(M)     -> [ar, ai, br, bi, flip]                           the motion M as the pane's spinor
 
 import { mul, inv, apply, det, dist, toOrigin } from './hyp.js';
-import { tilesWithin, areaOf, geometry } from './tree.js';
+import { tilesWithin, areaOf, geometry, cusped } from './tree.js';
 import { GH } from '../../two-features-two-handles/src/handles.js';
 import { makeDomain } from '../../classification-of-surfaces/src/sym/domains.js';
 import { analyse } from '../../classification-of-surfaces/src/sym/orbifold.js';
@@ -166,8 +166,8 @@ function tileFrom(poly, els, Ci, C, p0) {
 export function tileOf(m, log = null, from = 0) {
   lastFail = '';
   if (m.kind !== 'H') return null;
-  // (a surface with a cusp: its tile reaches the rim of the disc, which the pane's tiles do not; the page draws it itself)
-  if (m.st.orders.some((p) => p === Infinity)) { lastFail = 'a surface with a cusp is drawn by the page itself'; return null; }
+  // (a surface with a cusp, or with a corner at infinity: its tile reaches the rim of the disc, which the pane's tiles do not; the page draws it itself)
+  if (cusped(m.st)) { lastFail = 'a surface with a cusp is drawn by the page itself'; return null; }
   const geo = m.geo, st = geo.st, H = geo.hex[st.root], M0 = geo.M[st.root], target = surfaceArea(m);
   // p0: in the standing hexagon, off its middle
   const c = H.centre, v0 = H.verts[0], v1 = H.verts[Math.floor(H.verts.length / 2)];

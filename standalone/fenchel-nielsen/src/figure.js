@@ -27,7 +27,8 @@
 // is a sphere with holes, and every other cut parts it.
 //
 // A MIRROR is an end where the surface stops: a neck that leads nowhere, its rim the mirror itself. A CROWN (a
-// mirror with corners) is a neck with a gap, a cut like any other, and beyond it a cup with a point for every corner.
+// mirror with corners) is a neck with a gap, a cut like any other, and beyond it a cup with a point for every corner
+// (for a corner at infinity a tongue that narrows as a cusp's horn does and ends open: gl3.js).
 //
 // Everything here is plain numbers; no drawing. A LAYOUT is the tree of pieces with what places it:
 //   { root, next, pieces: { id: { id, parent: cutId | null, R, ends: [end] } },
@@ -677,7 +678,11 @@ export function pose(L, view) {
     blobs.push([p.c, p.R + 0.1]);
     for (const e of p.ends) {
       if (e.kind === 'spike') blobs.push([e.tip, 0.34]);
-      else if (e.kind === 'crown') blobs.push([V.add(p.c, V.scale(e.dir, e.rimH + 0.77)), 1.42 * e.rimR + 0.3]);
+      else if (e.kind === 'crown') {
+        blobs.push([V.add(p.c, V.scale(e.dir, e.rimH + 0.77)), 1.42 * e.rimR + 0.3]);
+        // (a corner at infinity: its tongue stands 0.75 above the cup's rim, a little outside it: gl3.js, crown)
+        if (e.corners.includes(Infinity)) blobs.push([V.add(p.c, V.scale(e.dir, e.rimH + 0.85)), 1.67 * e.rimR + 0.5]);
+      }
       else if (e.rimC && Number.isFinite(e.rimR)) blobs.push([e.rimC, e.rimR + 0.12]);
     }
   }

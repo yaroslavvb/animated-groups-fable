@@ -4,14 +4,14 @@
 // together and comes apart at a cut; the pattern (pattern.js, disc.js) is the surface's own chainmail, which no cut
 // and no slider breaks. A feature is chosen by a tap in either picture; the last two chosen are what Cut carves off.
 
-import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, shift, settle, recentre, refresh, refreshView, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, cuspDepth, CUSP_DEPTH_MAX, COLORS } from './model.js';
+import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, shift, settle, recentre, refresh, refreshView, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, orderText, cuspDepth, CUSP_DEPTH_MAX, COLORS } from './model.js';
 import { collars, rims, scene, pick } from './pattern.js';
 import { sizesFor, polysFor, framesOf, retie, kaleidoPolys, CORNER_SIZE } from './commas.js';
 import { build, planCut, planJoin, retarget, mix, pose, capOf, layoutToken, layoutFrom } from './figure.js';
 import { createStage3, hex3 } from './gl3.js';
 import { createDisc } from './disc.js';
 import { apply, mul, inv, frameToward, dist, fromDisc, footOn, pointOn, tidy, straightStep, partStep, ORIGIN } from './hyp.js';
-import { keyOf, tileHere } from './tree.js';
+import { keyOf, tileHere, cusped } from './tree.js';
 import { tileOf, spinorOf } from './pane.js';
 import { createPattern } from '../../two-features-two-handles/src/pattern-ext.js';
 import { isIosThirdPartyWebKit, createIos120HzController } from '../../two-features-two-handles/src/ios-120hz.js';
@@ -203,7 +203,7 @@ function markRefsOf(T, raw) {
  * itself as before.
  */
 function paneBuild(moving = false, fresh = false) {
-  if (!pane || !paneWant || !m || m.kind !== 'H' || print.chain || m.st.orders.includes(Infinity)) { paneOff(); return null; }
+  if (!pane || !paneWant || !m || m.kind !== 'H' || print.chain || cusped(m.st)) { paneOff(); return null; }
   const t0 = performance.now();
   let T = null;
   try { T = tileOf(m, null, paneSig === sigText(m) ? paneReach : 0); } catch { T = null; }
@@ -533,7 +533,9 @@ function draw2(preRaw = null) {
   // (and the corners of the crowns: each printed in its crown's colour; in the pane's list they come after the features)
   const nF = feats.length, corners = m.kind === 'H' ? m.st.corners || [] : [], crownOf = (k) => feats.find((x) => x.kind === 'crown' && x.corners.includes(k));
   // (a cusp is listed as an end of a handle is: once a turn of its horocycle, at the place of its comma there)
-  sc = { ...raw, rims: (raw.edges || []).map((e) => { const x = featAt.get('c' + e.c); return x ? { f: x.i, T: e.F, p: e.p } : null; }).filter(Boolean), cones: raw.cones.concat((raw.rows || []).map((r) => { const x = featAt.get(keyOf(r)), T = r.F, C = frames[x.i], q = mul(T, C); return { f: x.i, T, p: [q[2], q[5], q[8]], port: true }; }), (raw.cusps || []).map((r) => { const T = r.F, C = frames[r.f], q = mul(T, C); return { f: r.f, T, p: [q[2], q[5], q[8]], port: true, cusp: true }; }), (raw.corners || []).map((c) => ({ f: nF + c.k, T: c.T, p: c.p, port: true }))) };
+  sc = { ...raw, rims: (raw.edges || []).map((e) => { const x = featAt.get('c' + e.c); return x ? { f: x.i, T: e.F, p: e.p } : null; }).filter(Boolean), cones: raw.cones.concat((raw.rows || []).map((r) => { const x = featAt.get(keyOf(r)), T = r.F, C = frames[x.i], q = mul(T, C); return { f: x.i, T, p: [q[2], q[5], q[8]], port: true }; }), (raw.cusps || []).map((r) => { const T = r.F, C = frames[r.f], q = mul(T, C); return { f: r.f, T, p: [q[2], q[5], q[8]], port: true, cusp: true }; }), (raw.corners || []).map((c) => ({ f: nF + c.k, T: c.T, p: c.p, port: true }))),
+    // (a corner at infinity is a point of the rim, as a cusp is: listed with them under its corner's number, so that it is dotted there, lit with its crown, and a tap in its horocycle chooses the crown)
+    ideal: (raw.ideal || []).concat((raw.tips || []).map((c) => ({ f: nF + c.k, X: c.X, tip: true }))) };
   if (print.corner.length !== corners.length) print.corner = corners.map((p) => kaleidoPolys(p, CORNER_SIZE));
   times.scene = performance.now() - t1; times.cones = sc.cones.length;
   if (probe) { const pr = probe; probe = null; hint(pr.id, movedInSight(pr.before, sc.cones)); }
@@ -734,7 +736,7 @@ function buildFeats() {
     // aren't eligible for another cut"): its piece is a pair of pants already. While another piece can still be cut, a
     // tap on it chooses the cut that carved it off; when none can, every chip is gray and a tap only points it out
     if (!open.some((p) => p.ends.some((e) => keyOf(e) === x.key))) b.dataset.inside = '1';
-    b.title = b.dataset.inside ? (open.length ? 'Carved off already: a tap chooses its cut' : 'Nothing is left to cut round it: every piece is a pair of pants') : x.kind === 'cone' ? 'Cone point of order ' + x.order : x.kind === 'cusp' ? 'A cusp: a cone point of order ∞ (its angle is 0, its tip infinitely far)' : x.kind === 'mirror' ? 'A mirror: the surface ends there, and the pattern is reflected in it' : x.kind === 'crown' ? 'A crown: a mirror with corners of order ' + x.orders.join(', ') + ', hanging by its neck' : 'One end of the handle' + ((m.st.H || 0) > 1 ? ' ' + (x.o + 1) : '');
+    b.title = b.dataset.inside ? (open.length ? 'Carved off already: a tap chooses its cut' : 'Nothing is left to cut round it: every piece is a pair of pants') : x.kind === 'cone' ? 'Cone point of order ' + x.order : x.kind === 'cusp' ? 'A cusp: a cone point of order ∞ (its angle is 0, its tip infinitely far)' : x.kind === 'mirror' ? 'A mirror: the surface ends there, and the pattern is reflected in it' : x.kind === 'crown' ? 'A crown: a mirror with corners of order ' + x.orders.map(orderText).join(', ') + ', hanging by its neck' + (x.orders.includes(Infinity) ? ' (a corner of order ∞ lies at infinity: two lines of the mirror that run to one point of the rim)' : '') : 'One end of the handle' + ((m.st.H || 0) > 1 ? ' ' + (x.o + 1) : '');
     b.addEventListener('click', () => choose(promote(x.end)));
     box.appendChild(b);
   }

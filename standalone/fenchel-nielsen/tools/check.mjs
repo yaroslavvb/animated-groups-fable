@@ -1007,7 +1007,7 @@ try {
     await C.fill('#custom-in', '22i'); await C.waitForTimeout(300);
     ok(/flat/.test(await C.textContent('#custom-pop')) && (await state(C)).sig === '2∞∞', '22∞ is refused: it is flat');
     await C.fill('#custom-in', '3*i'); await C.waitForTimeout(300);
-    ok(/after a \*/.test(await C.textContent('#custom-pop')) && (await state(C)).sig === '2∞∞', 'an ∞ after a * is refused with a reason');
+    ok(/less than three features/.test(await C.textContent('#custom-pop')) && (await state(C)).sig === '2∞∞', '3∗∞ is refused for what it lacks, a neck: a crown and less than three features');
     // four cusps: choose one in the pattern (a tap inside its horocycle), one on the surface (its horn), and cut
     await C.click('.chip[data-sig="∞∞∞∞"]'); await C.waitForTimeout(700);
     const inHoro = (f) => C.evaluate((f) => {
@@ -1079,6 +1079,135 @@ try {
     const { page: Cp } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=iiii', true);
     ok(await Cp.evaluate(() => { const k = document.getElementById('inf-key').getBoundingClientRect(), f = document.getElementById('custom-in').getBoundingClientRect(); return document.documentElement.scrollWidth <= window.innerWidth && k.width >= 30 && k.height >= 28 && k.right <= f.right + 1 && k.left > f.left; }) && (await inked(Cp, 'c2')) > 4, 'a phone: ∞∞∞∞ is drawn, nothing sticks out sideways, and the ∞ key sits in the field');
     await Cp.context().close();
+  }
+  // ---- ∞ after a ∗ (his ask, Tue 1 Dec 2026: "follow this advice of Neon to implement * infintiy combinations … in
+  // the visualizer"): a corner of order infinity is a corner at infinity, half of a cusp
+  {
+    const { page: K } = await open({ viewport: { width: 1280, height: 860 } }, 'k=22*i', true);
+    let ks = await state(K);
+    ok(ks.sig === '22*∞' && ks.print === 'chain' && !ks.pane && (await inked(K, 'c2')) > 12 && (await K.getAttribute('.chip[data-sig="22*∞"]', 'aria-pressed')) === 'true', 'the address k=22*i opens 22∗∞, drawn in the chainmail, its chip pressed');
+    ok(ks.feats.join() === 'f0,f1,c1' && ks.cuts.length === 1 && ks.cuts[0].crown === 0 && ks.cuts[0].corners.join() === 'Infinity' && (await K.locator('.feat').allTextContents()).join(' ') === 'P2 Q2 ∗∞' && (await K.locator('.card input[type=range]').count()) === 2, 'two cone points and a crown ∗∞, whose neck has the one Length and Twist there is');
+    ok(await K.evaluate(() => { const sc = window.fn.scene(), e = window.fn.stage.pose.pieces[0].ends.find((q) => q.kind === 'crown'); return sc.segs.length >= 20 && sc.segs.every((g) => g.length === 4 && g[3].length >= 1 && g[2] > 0) && sc.ideal.some((q) => q.tip) && !!e && e.corners.join() === 'Infinity'; }), 'every stretch of its mirror runs to a corner at infinity, which is a dot on the rim; on the surface the cup has a tongue');
+    // (Neon's formula, read off the picture: the mirror stands at d from the neck, sinh(l/2) sinh d = 1)
+    ok(await K.evaluate(() => {
+      const sc = window.fn.scene(), cut = window.fn.state().cuts[0], want = Math.asinh(1 / Math.sinh(cut.len / 2)), necks = sc.lines.filter((l) => !l.mirror && String(l.c) === String(cut.id));
+      // (the unit normal of the line of a stretch; two lines that do not meet are acosh |<m, n>| apart)
+      const nOf = ([a, b]) => { const n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], -(a[0] * b[1] - a[1] * b[0])], k = 1 / Math.sqrt(n[0] * n[0] + n[1] * n[1] - n[2] * n[2]); return n.map((x) => x * k); };
+      let seen = 0, worst = 0;
+      for (const g of sc.segs) {
+        if (Math.min(g[0][2], g[1][2]) > Math.cosh(2.6)) continue;
+        const n = nOf(g);
+        let best = Infinity;
+        for (const l of necks) { const c = Math.abs(n[0] * l.n[0] + n[1] * l.n[1] - n[2] * l.n[2]); if (c > 1) best = Math.min(best, Math.acosh(c)); }
+        seen++; worst = Math.max(worst, Math.abs(best - want));
+      }
+      return necks.length > 0 && seen >= 4 && worst < 1e-6;
+    }), 'its mirror stands off the neck by the d of sinh(l/2) sinh d = 1');
+    // its two sliders move the pattern
+    await snap(K, 'ki0');
+    await setRange(K, 1, 0.2); await K.waitForTimeout(600);
+    await snap(K, 'ki1');
+    await setRange(K, 0, 3.1); await K.waitForTimeout(600);
+    await snap(K, 'ki2');
+    ks = await state(K);
+    ok((await diff(K, 'ki0', 'ki1')) > 0.02 && (await diff(K, 'ki1', 'ki2')) > 0.02 && Math.abs(ks.cuts[0].tw - 0.2) < 1e-9 && Math.abs(ks.cuts[0].len - 3.1) < 1e-9, 'the neck\'s Twist moves the pattern, and its Length');
+    await setRange(K, 1, 0); await setRange(K, 0, 2.4); await K.waitForTimeout(500);
+    // a tap inside the corner's horocycle chooses the crown
+    const atTip = () => K.evaluate(() => {
+      const c = document.getElementById('c2'), r = c.getBoundingClientRect(), R = Math.max(10, 0.94 * Math.min(r.width, r.height) / 2), sc = window.fn.scene();
+      const b = sc.ideal.filter((q) => q.tip).sort((u, v) => u.X[2] - v.X[2])[0], z = b.X[2], r0 = (z - 1) / (z + 1), rc = (1 + r0) / 2, dl = Math.hypot(b.X[0], b.X[1]);
+      return [r.left + r.width / 2 + (R * rc * b.X[0]) / dl, r.top + r.height / 2 - (R * rc * b.X[1]) / dl];
+    });
+    let kt = await atTip();
+    await K.mouse.click(kt[0], kt[1]); await K.waitForTimeout(300);
+    ok((await state(K)).sel.join() === 'c1', 'a tap at the corner, inside its horocycle, chooses the crown');
+    await K.evaluate(() => window.fn.choose(null)); await K.waitForTimeout(200);
+    // the commas at the corner are drawn by the page itself, two hands by turns
+    await K.uncheck('#chain'); await K.waitForTimeout(500);
+    ks = await state(K);
+    ok(ks.print === 'commas' && !ks.pane && (await inked(K, 'c2')) > 4 && await K.evaluate(() => { const sc = window.fn.scene(); return sc.corners.filter((q) => q.ideal).length >= 4; }), 'the commas of a corner at infinity are drawn by the page itself');
+    // swiped into the corner: the middle stops 2 inside its horocycle of length 1, as in a cusp
+    const deepK = () => K.evaluate(() => { const sc = window.fn.scene(), m = window.fn.model(); let b = null; for (const q of sc.ideal) if (q.tip && (!b || q.X[2] < b.X[2])) b = q; return { depth: -Math.log(b.X[2]), z: b.X[2], dir: [b.X[0] / b.X[2], b.X[1] / b.X[2]], ok: m.st.view.every(Number.isFinite) }; });
+    for (let k = 0; k < 4; k++) {
+      const d = await deepK();
+      await K.evaluate(async ([dx, dy]) => { const c = document.getElementById('c2'), r = c.getBoundingClientRect(), frame = () => new Promise((res) => requestAnimationFrame(() => res())); for (let i = 0; i < 10; i++) { c.dispatchEvent(new WheelEvent('wheel', { deltaX: dx, deltaY: dy, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true })); await frame(); } for (let i = 0; i < 30; i++) await frame(); }, [60 * d.dir[0], -60 * d.dir[1]]);
+    }
+    await rest(K);
+    const dk = await deepK();
+    ok(dk.ok && dk.depth > 1.9 && dk.depth < 2.001 && (await inked(K, 'c2')) > 4, 'swiped into the corner four times: the middle stands 2 inside its horocycle and no deeper, the picture whole', 'depth ' + dk.depth.toFixed(3));
+    // Infinitely many lines run to the corner. Their ink goes by the distance from it: none where they would be a
+    // pixel apart or less, all of it where they have 3.2 pixels to themselves. (They were a solid wedge at first.)
+    const fan = await K.evaluate(({ z, dir }) => {
+      const c = document.getElementById('c2'), r = c.getBoundingClientRect(), sh = window.fn.shot(), k = sh.w / r.width, R = Math.max(10, 0.94 * Math.min(r.width, r.height) / 2);
+      const ex = r.width / 2 + R * dir[0], ey = r.height / 2 - R * dir[1], r0 = Math.sqrt((4 * R) / z), r1 = Math.sqrt((4 * R * 3.2) / z), h = sh.data.length / 4 / sh.w;
+      // (the ink of a mirror's line on the ground: gray with more blue than green; not a comma, a dot or the rim)
+      const line = (x, y) => { const X = Math.round(x * k), Y = Math.round(y * k); if (X < 0 || Y < 0 || X >= sh.w || Y >= h) return false; const i = 4 * (Y * sh.w + X), d = sh.data; return d[i] >= 60 && d[i] <= 215 && d[i + 2] - d[i + 1] >= 6; };
+      const o = { near: 0, nearAll: 0, far: 0, farAll: 0, r0, r1 };
+      for (let y = Math.floor(ey - 1.6 * r1); y <= ey + 1.6 * r1; y++) for (let x = Math.floor(ex - 1.6 * r1); x <= ex + 1.6 * r1; x++) {
+        const rr = Math.hypot(x - ex, y - ey), q = Math.hypot(x - r.width / 2, y - r.height / 2);
+        if (q > R - 3) continue;
+        if (rr > 9 && rr < 0.85 * r0) { o.nearAll++; if (line(x, y)) o.near++; }
+        else if (rr > 1.15 * r1 && rr < 1.6 * r1) { o.farAll++; if (line(x, y)) o.far++; }
+      }
+      return o;
+    }, dk);
+    ok(fan.nearAll > 2000 && fan.near === 0 && fan.far > 0.05 * fan.farAll, 'close to the corner no line is drawn, and farther off all of them are: no solid wedge', `(within ${(0.85 * fan.r0).toFixed(0)} px of it ${fan.near} of ${fan.nearAll} pixels hold a line's ink; from ${(1.15 * fan.r1).toFixed(0)} px on ${((100 * fan.far) / fan.farAll).toFixed(0)} %)`);
+    await K.click('#reset2'); await K.waitForTimeout(500);
+    ok((await deepK()).depth < 0, 'Centre brings the picture back out');
+    // typed: 2∗∞ is flat, and the page says what is next to it; 33∗2∞ and o∗∞ open
+    await K.fill('#custom-in', ''); await K.type('#custom-in', '2*i'); await K.waitForTimeout(400);
+    ok(/flat/.test(await K.textContent('#custom-pop')) && /22\*∞/.test(await K.textContent('#custom-pop')) && (await state(K)).sig === '22*∞', '2∗∞ is refused as flat, with 22∗∞ named in its place');
+    await K.fill('#custom-in', ''); await K.type('#custom-in', '33*2i'); await K.waitForTimeout(800);
+    ks = await state(K);
+    ok(ks.sig === '33*2∞' && /^k=33\*2i&/.test(ks.address) && !/∞/.test(ks.address) && ks.cuts[0].corners.join() === '2,Infinity' && (await inked(K, 'c2')) > 4, 'typing 33*2i gives 33∗2∞, a crown with a corner of each kind, and an address with no ∞ in it', ks.address.slice(0, 40));
+    // with a third cone point there is a cut to make: the crown and a cone point, off the other two
+    await K.fill('#custom-in', ''); await K.type('#custom-in', '222*i'); await K.waitForTimeout(800);
+    await K.check('#chain'); await K.waitForTimeout(400);
+    for (let i = 0; i < 3; i++) { await snap(K, 'warm'); await K.waitForTimeout(60); }
+    await snap(K, 'kc0');
+    await K.click('.feat[data-key="c1"]'); await K.click('.feat[data-key="f2"]');
+    ks = await state(K);
+    ok(ks.sig === '222*∞' && ks.sel.join() === 'c1,f2' && ks.canCut, '222∗∞: its crown and a cone point can be cut off together');
+    await K.click('#cut'); await rest(K);
+    await K.evaluate(() => window.fn.choose(null)); await K.waitForTimeout(200);
+    await snap(K, 'kc1');
+    ks = await state(K);
+    ok(ks.cuts.length === 2 && ks.pieces.length === 2 && (await diff(K, 'kc0', 'kc1')) < 0.004, 'Cut: two cards, the neck and the cut, and the chainmail stays where it was', `(${((await diff(K, 'kc0', 'kc1')) * 100).toFixed(3)} % of its pixels differ)`);
+    await setRange(K, 3, 0.2); await K.waitForTimeout(600);
+    await snap(K, 'kc2');
+    ok((await diff(K, 'kc1', 'kc2')) > 0.02, 'the cut\'s Twist moves the pattern');
+    const kAddr = (await state(K)).address;
+    const { page: K2 } = await open({ viewport: { width: 1280, height: 860 } }, kAddr, true);
+    const k2 = await state(K2);
+    ok(k2.sig === '222*∞' && k2.cuts.length === 2 && Math.abs(k2.cuts[1].tw - 0.2) < 1e-4, 'the address brings the cut surface back');
+    await K2.context().close();
+    await K.fill('#custom-in', ''); await K.type('#custom-in', 'o*i'); await K.waitForTimeout(900);
+    ks = await state(K);
+    ok(ks.sig === 'o*∞' && ks.cuts.length === 2 && (await inked(K, 'c2')) > 4 && (await K.locator('.card input[type=range]').count()) === 4, 'o∗∞: a handle and a crown, four numbers');
+    await K.context().close();
+    const { page: Kp } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=22*i', true);
+    ok(await Kp.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth) && (await inked(Kp, 'c2')) > 12 && (await state(Kp)).sig === '22*∞', 'a phone: 22∗∞ is drawn and nothing sticks out sideways');
+    await Kp.context().close();
+    const { page: Kd } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=22*i', true);
+    ok((await state(Kd)).sig === '22*∞' && (await inked(Kd, 'c2')) > 12, 'dark: 22∗∞ opens and paints');
+    await Kd.context().close();
+    // 22∗3, as 22∗∞: both cone points lie on the neck of the crown and have no room for a collar. Each copy is drawn
+    // as what a ring comes to when it closes, a dot in its colour. (Some copies were drawn and some were not.)
+    const { page: Kc } = await open({ viewport: { width: 1280, height: 860 } }, 'k=22*3', true);
+    const dots = await Kc.evaluate(() => {
+      const c = document.getElementById('c2'), r = c.getBoundingClientRect(), sh = window.fn.shot(), k = sh.w / r.width, R = Math.max(10, 0.94 * Math.min(r.width, r.height) / 2), sc = window.fn.scene(), d = sh.data;
+      let all = 0, coloured = 0;
+      for (const f of [0, 1]) for (const q of sc.cones.filter((x) => x.f === f && !x.port).sort((u, v) => u.p[2] - v.p[2]).slice(0, 4)) {
+        const x = r.width / 2 + (R * q.p[0]) / (1 + q.p[2]), y = r.height / 2 - (R * q.p[1]) / (1 + q.p[2]);
+        // (round the cone point's own dot of ink, inside the ribbon's width: the feature's colour, not ink or ground)
+        let sat = 0;
+        for (let j = 0; j < 12; j++) { const X = Math.round((x + 4.9 * Math.cos((j * Math.PI) / 6)) * k), Y = Math.round((y + 4.9 * Math.sin((j * Math.PI) / 6)) * k), i = 4 * (Y * sh.w + X); sat = Math.max(sat, Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2])); }
+        all++; if (sat > 60) coloured++;
+      }
+      return { all, coloured };
+    });
+    ok(dots.all === 8 && dots.coloured === 8, '22∗3 in the chainmail: every copy of its two cone points is a dot in its colour', `(${dots.coloured} of ${dots.all})`);
+    await Kc.context().close();
   }
   // ---- dark
   ({ ctx, page } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=2345'));

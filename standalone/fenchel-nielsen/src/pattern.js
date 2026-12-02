@@ -14,7 +14,7 @@
 //
 // A model is { kind: 'H', st, geo } or { kind: 'E', st } (model.js builds them).
 
-import { I3, mul, apply, inv, det, mdot, dist, toOrigin, unitPt, frameToward, footOn, tx, rot, ty, horoMark, horoDist, ORIGIN } from './hyp.js';
+import { I3, mul, apply, inv, det, mdot, dist, toOrigin, unitPt, frameToward, footOn, tx, rot, ty, horo, horoMark, horoDist, ORIGIN } from './hyp.js';
 import { tilesNear, tileHere, evenAt, TileSet } from './tree.js';
 import { Heap, gapTo, _segStart as segStart } from './carve.js';
 import { sceneFlat, neighboursFlat, modelOf } from './flat.js';
@@ -137,35 +137,99 @@ export const collars = (model, overlap = OVERLAP, starts = null) => (model.kind 
  *                              waist at p, heading along it with that end's pair of pants on its left
  *   lines  [{ c, n }] (H: a geodesic by its normal)  or  [{ c, p, t }] (E: a point and a direction)
  *   corners [{ k, T, p }]      a copy of the corner k of a crown; T: a frame there whose x axis runs along a mirror
+ *                              A CORNER AT INFINITY is no point of the plane: the lines of the mirror that meet
+ *                              there cross every horocycle round it, half a unit apart on the one of length 1 (the
+ *                              double's, as for a cusp). It is listed once for every second of those lines: T is the
+ *                              frame on that horocycle at the line's foot, heading along it with the corner on its
+ *                              right; the print in that frame (commas.js, kaleidoPolys) fills the two strips beside
+ *                              the line, and so every strip is printed once.
+ *   tips   [{ k, X }]          each copy of a corner at infinity once: its ideal point and that horocycle (as `ideal`)
  *   segs   [[a, b], ...]       the stretches of mirror inside the collars of crowns (a mirror with corners is no one
- *                              line: it is made of the seams of the collar's pants, and of its top pants' middle line)
+ *                              line: it is made of the seams of the collar's pants, and of its top pants' middle line).
+ *                              A stretch that runs to a corner at infinity ends at a point FAR along it, at the rim
+ *                              of any picture, and has two more entries. Its SPREAD: how far apart it and the next
+ *                              line through that corner are in the picture where they come nearest its middle, in
+ *                              radii of the disc (`spreadOf`). And the corners it runs to (one; or two, in the order of its ends), each as its
+ *                              horocycle of length 1: at a point p the next line to the corner X is -<p, X> / 2 off.
+ *                              Infinitely many lines run to such a corner; whoever draws them lets the crowded ones go.
  *   cusps  [{ f, F, p }]       a cusp (a cone point of order infinity) is no point of the plane: once a turn of its
  *                              horocycle of length 1, the frame F on that horocycle at p, heading along it with the
  *                              cusp on its right (as a row is for a waist)
  *   ideal  [{ f, X }]          each copy of a cusp once: its ideal point, and that horocycle, as the null vector X
  */
+/**
+ * A point far on along the line from the point p to the ideal point of X (a null vector), beyond the rim of any
+ * picture: FAR from the picture's middle or farther. It lies FAR along the line from p, and as much farther as p is
+ * farther from the corner than the middle is (-<p, X> and X[2] are e to those two distances from X's horocycle).
+ * Counted from p alone, a line that set out 5 away and passed the middle on its way ended 4 beyond it, short of
+ * the rim.
+ */
+export const FAR = 9;
+const beyond = (p, X) => { const c = -mdot(p, X), t = FAR + Math.max(0, Math.log(c / X[2])), k = Math.exp(-t), s = Math.sinh(t) / c; return [k * p[0] + s * X[0], k * p[1] + s * X[1], k * p[2] + s * X[2]]; };
+/**
+ * How far apart the line through the point p towards the corner at infinity X (its horocycle of length 1, as a null
+ * vector) and the next of the mirror's lines to that corner are in the picture where they come nearest its middle,
+ * in radii of the disc. In the half plane with the corner at infinity and the picture's middle at height 1, those
+ * lines stand upright, X[2] / 2 apart; the one at s comes nearest the middle at asinh |s|, which the disc shows at
+ * tanh of half of that, s / (1 + w) with w = sqrt(1 + s^2): two neighbours are (X[2] / 2) / (w (1 + w)) apart
+ * there. From there on to the corner they close in; the other way they open, to four times that at most at the rim.
+ * (The measure goes with how near the line comes to the middle, as the walk that lists the stretches does: the lines
+ * have faded out before the walk stops listing them.)
+ */
+export function spreadOf(p, X) {
+  let n0 = p[1] * X[2] - p[2] * X[1], n1 = p[2] * X[0] - p[0] * X[2], n2 = -(p[0] * X[1] - p[1] * X[0]);
+  const nn = n0 * n0 + n1 * n1 - n2 * n2;
+  if (!(nn > 0)) return 0;
+  const w = Math.sqrt(1 + (n2 * n2) / nn);
+  return X[2] / (2 * w * (1 + w));
+}
 export function scene(model, R) {
-  if (model.kind === 'E') return { ...sceneFlat(model.st, R), rows: [], corners: [], segs: [], cusps: [], ideal: [] };
+  if (model.kind === 'E') return { ...sceneFlat(model.st, R), rows: [], corners: [], segs: [], cusps: [], ideal: [], tips: [] };
   const { st, geo } = model, zmax = Math.cosh(R);
   // (the walk sets out from the tile under the middle of the picture: the pair of pants the page stands on may be a
   // long way off, beyond a mirror, and a walk from there finds nothing near the middle; and it takes every tile that
   // meets the disc of radius R, so that nothing within R is left out however long the tiles are)
   const tiles = tilesNear(geo, R, { from: tileHere(geo) || undefined });
-  const cones = [], rows = [], lines = [], corners = [], segs = [], edges = [], cusps = [], ideal = [], seenP = new TileSet(), seenR = new TileSet(), seenK = new TileSet(), seenE = new TileSet(), seenC = new TileSet(), seenI = new TileSet(), seenL = new Map();
+  const cones = [], rows = [], lines = [], corners = [], segs = [], edges = [], cusps = [], ideal = [], tips = [], seenP = new TileSet(), seenR = new TileSet(), seenK = new TileSet(), seenE = new TileSet(), seenC = new TileSet(), seenI = new TileSet(), seenJ = new TileSet(), seenL = new Map();
   for (const t of tiles) {
     const H = geo.hex[t.y], pp = st.pants[t.y], top = !!pp[1].twin, collar = top || pp.some((e) => e.k !== undefined);
     if (collar) {
       // the mirror in this tile: its three seams, or (the top pants) the line from the middle of seam 2 to the far end
-      const far = top ? (H.end[2].kind === 'cone' ? H.end[2].P : apply(H.end[2].K, [Math.sinh(H.end[2].len / 4), 0, Math.cosh(H.end[2].len / 4)])) : null;
-      const list = top ? [[ORIGIN, far]] : H.sides.filter((sd) => sd.seam !== undefined).map((sd) => [H.verts[sd.from], H.verts[(sd.from + 1) % H.verts.length]]);
-      for (const [a, b] of list) { const A = apply(t.M, a), Bp = apply(t.M, b); if (Math.min(A[2], Bp[2]) <= zmax && dist(A, Bp) > 1e-9) segs.push([A, Bp]); }
+      // Each stretch [a, b, Ea, Eb]: its two ends in the tile (at a corner at infinity: where the tile is cut off, or
+      // the line's foot on the horocycle), and the tile's end each lies at (a cusp there: the stretch runs on, `beyond`)
+      const E2 = H.end[2], nv = H.verts.length;
+      const far = top ? (E2.kind === 'cone' ? E2.P : E2.kind === 'cusp' ? apply(mul(E2.K, horo(0.25)), ORIGIN) : apply(E2.K, [Math.sinh(E2.len / 4), 0, Math.cosh(E2.len / 4)])) : null;
+      const list = top ? [[ORIGIN, far, null, E2]] : H.sides.filter((sd) => sd.seam !== undefined).map((sd) => [H.verts[sd.from], H.verts[(sd.from + 1) % nv], H.end[(sd.seam + 1) % 3], H.end[(sd.seam + 2) % 3]]);
+      for (const [a, b, Ea, Eb] of list) {
+        const A = apply(t.M, a), Bp = apply(t.M, b);
+        if (!(Math.min(A[2], Bp[2]) <= zmax && dist(A, Bp) > 1e-9)) continue;
+        const ia = !!Ea && Ea.kind === 'cusp', ib = !!Eb && Eb.kind === 'cusp';
+        if (!ia && !ib) { segs.push([A, Bp]); continue; }
+        // (a line between two corners at infinity is one of the crowd at either: the narrower spread counts)
+        const Xa = ia ? apply(t.M, Ea.X) : null, Xb = ib ? apply(t.M, Eb.X) : null;
+        segs.push([ia ? beyond(A, Xa) : A, ib ? beyond(Bp, Xb) : Bp, Math.min(ia ? spreadOf(A, Xa) : Infinity, ib ? spreadOf(Bp, Xb) : Infinity), ia && ib ? [Xa, Xb] : [Xa || Xb]]);
+      }
     }
     for (let i = 0; i < 3; i++) {
       const e = pp[i];
       if (e.twin) continue;
+      if (e.k !== undefined && H.end[i].kind === 'cusp') {
+        // A corner at infinity. The lines of the mirror through it: in the top pants the middle lines of its tiles,
+        // elsewhere the seams. The frame stands at the foot of every second one: in the top pants on the tile of
+        // even parity (its mirror image's middle line is the line between), elsewhere on the seam that arrives.
+        const F = top ? mul(mul(evenAt(geo, t, i), H.end[i].K), horo(0.25)) : mul(t.M, H.end[i].K), p = [F[2], F[5], F[8]];
+        if (p[2] <= Math.cosh(R + 1.1) && seenK.add(e.k % 30, 0, p)) corners.push({ k: e.k, T: F, p, ideal: true });
+        const X = apply(t.M, H.end[i].X);
+        if (seenJ.add(e.k % 30, 0, horoMark(X))) tips.push({ k: e.k, X });
+        continue;
+      }
       if (e.k !== undefined) {
         // a corner: a frame along a mirror through it (a seam; in the top pants, the middle line)
-        const P = H.end[i].P, to = top ? ORIGIN : H.verts[(H.verts.indexOf(P) + 1) % H.verts.length], T = mul(t.M, frameToward(P, to)), p = [T[2], T[5], T[8]];
+        // In the top pants the frame is taken from the tile of even parity there. The seams of the top pants are no
+        // mirrors: its mirror image in one has the print of the other hand, and until Wed 2 Dec 2026 the corner was
+        // printed from whichever of the two the walk met first: on 33*2 or o*2 the commas at the corner changed
+        // hands as the picture was dragged (21 times in 56 looks at one copy of the corner).
+        const P = H.end[i].P, T = top ? mul(evenAt(geo, t, i), frameToward(P, ORIGIN)) : mul(t.M, frameToward(P, H.verts[(H.verts.indexOf(P) + 1) % H.verts.length])), p = [T[2], T[5], T[8]];
         if (p[2] <= zmax && seenK.add(e.k % 30, 0, p)) corners.push({ k: e.k, T, p });
         continue;
       }
@@ -201,7 +265,7 @@ export function scene(model, R) {
       }
     }
   }
-  return { kind: 'H', cones, rows, lines, corners, segs, edges, cusps, ideal };
+  return { kind: 'H', cones, rows, lines, corners, segs, edges, cusps, ideal, tips };
 }
 
 /** The cone point's own frame on its pair of pants: at the corner, heading along the hexagon's side that leaves it. */
@@ -247,8 +311,8 @@ export const CUSP_DEEP = Math.LN2;
  * start.slack of the origin (the middle of that turn): start is then that point, with cusp: true, and every
  * distance is taken that much shorter.
  * Returns { pts: [{ p, own }], lines: [{ n, own }], horos: [{ X, own }], next(), upTo(rho, wanted) }: n points to the
- * feature's side of the line; X: a cusp, as the horocycle its rim is measured from; own: another copy of the
- * feature itself. upTo walks on until every tile within rho of the start has been
+ * feature's side of the line; X: a cusp, or a crown's corner at infinity, as the horocycle a cusp's rim is measured
+ * from; own: another copy of the feature itself. upTo walks on until every tile within rho of the start has been
  * looked at; wanted(tile, corners) may say that a tile cannot matter (it is then dropped, with all that lies behind
  * it). next(): how far off the nearest tile not yet looked at is.
  */
@@ -283,7 +347,19 @@ function around(model, key, start, from, oneSide, ownCut = null) {
       if (wanted && !wanted(t, H.verts.map((v) => apply(M, v)))) continue;
       for (let i = 0; i < 3; i++) {
         const e = pp[i];
-        if (e.twin || e.k !== undefined) continue;
+        if (e.twin) continue;
+        if (e.k !== undefined) {
+          // A corner at infinity holds a rim back as a cusp does, by the same horocycle. The rim of a crown's own
+          // neck keeps to 0.84 of the way to the mirror, and towards such a corner the mirror is infinitely far: the
+          // rim ran on as a spike without end, cut off wherever its 64 points fell, and its tip came and went by a
+          // fifth of a unit, 64 times a turn, as the neck's Twist moved. (A corner one can reach holds nothing back:
+          // the mirror's two lines there do.)
+          if (H.end[i].kind === 'cusp') {
+            const X1 = apply(M, H.end[i].X), X = [DEEP * X1[0], DEEP * X1[1], DEEP * X1[2]], q = horoMark(X);
+            if (seenH.add(8 + (e.k % 22), 0, q, TileSet.slack(q[2]))) horos.push({ X, own: false });
+          }
+          continue;
+        }
         if (e.f !== undefined && H.end[i].kind === 'cusp') {
           // (a cusp: the horocycle its rim is measured from, e^CUSP_DEEP times the null vector of the one of length 1.
           // Not the feature's own, which runs through the origin with its ideal point straight below)
@@ -367,16 +443,22 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
       if (nP < P.length || nL < L.length || nH < Hc.length) for (let k = 0; k < n; k++) {
         const a = A[k], v = V[k];
         let own = tOwn[k], oth = tOth[k];
+        // A feature may lie ON another's line: with two cone points of order 2 and a crown (22*3, 22*∞) the crown's
+        // neck is the segment between the two, there and back, and runs through both. Then nothing is nearer to the
+        // cone point than to that line: its rim is the point itself, on every ray. And the point holds the line's
+        // rim back nowhere but straight above itself, which is no stretch of it: it is left out. (Both came out as
+        // 0 / 0 before: the ray across the line, and the one foot under the point, were whatever rounding made of
+        // them, and a blob at the cone point and a notch in the crown's rim came and went as the Length moved.)
         for (let i = nP; i < P.length; i++) {
           const p = P[i].p, B = v[0] * p[0] + v[1] * p[1] - v[2] * p[2];
-          if (!(B > 0)) continue;
+          if (!(B > 1e-9)) continue;
           const t = (a[2] * p[2] - a[0] * p[0] - a[1] * p[1] - 1) / B;
           if (P[i].own) { if (t < own) own = t; } else if (t < oth) oth = t;
         }
         for (let i = nL; i < L.length; i++) {
-          const m = L[i].n, D = 1 - (v[0] * m[0] + v[1] * m[1] - v[2] * m[2]);
-          if (!(D > 0)) continue;
-          const t = Math.max(0, a[0] * m[0] + a[1] * m[1] - a[2] * m[2]) / D;
+          const m = L[i].n, D = 1 - (v[0] * m[0] + v[1] * m[1] - v[2] * m[2]), A = Math.max(0, a[0] * m[0] + a[1] * m[1] - a[2] * m[2]);
+          if (!(A < 1e-9) && !(D > 0)) continue;
+          const t = A < 1e-9 ? 0 : A / D;
           if (L[i].own) { if (t < own) own = t; } else if (t < oth) oth = t;
         }
         // (a cusp, by its horocycle of length 1: the ray's point is as far from that as from its own feature at
