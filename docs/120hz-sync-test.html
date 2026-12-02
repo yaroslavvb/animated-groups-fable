@@ -380,6 +380,13 @@
         <button type="button" data-spd="12" aria-pressed="false">12</button>
         <button type="button" data-spd="16" aria-pressed="false">16</button>
       </div>
+      <div class="seg" role="group" aria-label="Micro-jerk sensitivity">
+        <span class="seg-label">Sens</span>
+        <button type="button" data-sens="0.5" aria-pressed="false">0.5ms</button>
+        <button type="button" data-sens="1.0" aria-pressed="false">1.0ms</button>
+        <button type="button" data-sens="1.65" aria-pressed="true">1.65ms</button>
+      </div>
+      <button type="button" id="btn-seen" title="Press Space or click whenever you visually see a missing car / micro-jerk">Saw Jerk (Space)</button>
       <button type="button" id="btn-flip">Flip: VSYNC C/R</button>
       <button type="button" id="btn-scope" aria-pressed="true">Scope: ON</button>
       <button type="button" id="btn-gpu" class="warn-active" aria-pressed="false">GPU Query: OFF</button>
@@ -422,7 +429,7 @@
       <ul>
         <li><strong>120 Scrolling Items (<code>000</code>–<code>119</code>):</strong> All four rows glide smoothly with crisp white leading edges, visibly twice as fluid as the orange-edged <code>60Hz REF</code> lane underneath.</li>
         <li><strong><code>VSYNC</code> Cyan/Red Color Flip:</strong> Alternating <code>#00ffff</code> and <code>#ff0000</code> blends into calm <code>#bababa</code> neutral gray at locked 120 Hz; any dropped or repeated frame flashes vivid Cyan or Red.</li>
-        <li><strong>HUD &amp; Scope:</strong> Status reads <span class="m-pill m-good">120 HZ SYNC</span>, <code>DROP 0</code>, <code>MICRO 0</code>, <code>LATE 0</code>, <code>eo 0.00ms</code>, cyan <code>ph</code> dots sit flat on <code>0 ph</code>, and <code>LAG+JS</code> bars stay under the <code>5.5ms</code> amber margin and <code>8.33ms</code> red deadline.</li>
+        <li><strong>HUD &amp; Scope:</strong> Status reads <span class="m-pill m-good">120 HZ SYNC</span>, <code>DROP 0</code>, <code>MICRO 0</code>, <code>JIT 0</code>, <code>SEEN 0</code>, <code>eo 0.00ms</code>, cyan <code>ph</code> dots sit flat on <code>0 ph</code>, and <code>LAG+JS</code> bars stay under the <code>5.5ms</code> amber margin and <code>8.33ms</code> red deadline.</li>
       </ul>
     </section>
 
@@ -466,8 +473,9 @@
     <section>
       <h3>3. Reading every metric &amp; trace</h3>
       <ul>
-        <li><strong><code>rDt med/p95</code>:</strong> Target <code>8.33 ms</code>; <code>&le; &plusmn;1.65 ms</code> is green (absorbs normal <code>&plusmn;0.6 ms</code> macOS Chrome IPC noise), <code>&gt; &plusmn;1.65 ms</code> flags <span class="m-pill m-warn">MICRO-JERK</span>, <code>&gt; 11.5 ms</code> flags <span class="m-pill m-bad">DROP</span>.</li>
-        <li><strong><code>ph</code> (cyan dots):</strong> Undifferenced OLS VSYNC phase residual—catches <code>&gt; &plusmn;1.35 ms</code> phase drift or slips below the 11.5 ms hard-drop cutoff.</li>
+        <li><strong><code>rDt med/p95</code> &amp; <code>Sens</code>:</strong> Target <code>8.33 ms</code>. Default <code>Sens 1.65ms</code> absorbs normal <code>&plusmn;0.6 ms</code> Chrome IPC jitter; lower to <code>1.0ms</code> or <code>0.5ms</code> to count finer timing jitter in <code>MICRO</code>. <code>JIT</code> always counts any <code>&gt; 0.5 ms</code> rAF/phase or <code>&gt; 0.75 ms</code> <code>perfNow</code> jitter regardless of <code>Sens</code>.</li>
+        <li><strong><code>Saw Jerk (Space)</code> (<code>SEEN m/u</code>):</strong> Tap whenever you visually spot a missing car or flash; <code>matched (M)</code> means JS/rAF saw a spike within 750 ms, while <code>uncounted (U)</code> proves a downstream GPU/compositor drop occurred below JavaScript.</li>
+        <li><strong><code>ph</code> (cyan dots):</strong> Undifferenced OLS VSYNC phase residual—catches phase drift or slips below the 11.5 ms hard-drop cutoff.</li>
         <li><strong><code>eo</code> (even/odd beat):</strong> Even-vs-odd interval skew; <code>&gt; 0.85 ms</code> catches alternating 60 Hz cadence beats (e.g. <code>7.3 / 9.3 ms</code>) that still average <code>120.00 Hz</code>.</li>
         <li><strong>Magenta ticks:</strong> Fire when <code>|pDt - rDt| &gt; 1.2 ms</code> (<code>perf.now()</code> vs <code>rafTs</code> dispatch jitter).</li>
         <li><strong><code>LAG+JS</code> bars:</strong> Dispatch lag (amber) + JS execution (sky blue) vs <code>5.5 ms</code> / <code>8.33 ms</code> rails.</li>
@@ -613,11 +621,15 @@
     let lastRDt = 0, lastPDt = 0, lastPhaseErr = 0, lastLag = 0, lastLagDev = 0, lastIdealPeriod = 8.333333;
     let lastGpuMs = 0;
 
-    let hardDrops = 0, microJerks = 0, phaseSlips = 0, lateCommits = 0, gpuOverruns = 0;
+    let hardDrops = 0, microJerks = 0, jitCount = 0, phaseSlips = 0, lateCommits = 0, gpuOverruns = 0;
+    let sensMs = 1.65;
+    let seenJerks = 0, seenMatched = 0, seenUncounted = 0;
+    let lastDetectPerfMs = -99999, seenPendingTs = -1;
+    let seenLampFrames = 0, seenLampMatched = false;
     let maxLagDevMs = 0, maxAbsPhaseMs = 0;
     let eoRafMs = 0, eoPerfMs = 0, beatActive = false;
     let cleanStreakFrames = 0, bestCleanStreakFrames = 0;
-    let lampFrames = 0, lampKind = 0; // 1=red(hard), 2=amber(micro), 3=purple(gpu)
+    let lampFrames = 0, lampKind = 0; // 1=red(drop), 2=amber(micro), 3=purple(gpu), 4=sky(jit)
     let shiftCount = 0, shiftSum = 0;
     let lastPostTs = -9999;
     let lastHudTs = -9999;
@@ -1078,8 +1090,8 @@
       return statusOut;
     }
 
-    function refreshHud(perfNow) {
-      if (perfNow - lastHudTs < 240) return;
+    function refreshHud(perfNow, forceHud = false) {
+      if (!forceHud && perfNow - lastHudTs < 240) return;
       lastHudTs = perfNow;
 
       const { dispHz, medRDt } = computeStatus();
@@ -1132,7 +1144,6 @@
       }
       hudLen1 = p1;
 
-      const pxPerSec = Math.round(speedCss * (dispHz > 20 ? dispHz : 120));
       const streakSec = dispHz > 0 ? (cleanStreakFrames / dispHz) : 0;
       let p2 = 0;
       p2 = writeAscii(hudLine2, p2, statusText);
@@ -1141,23 +1152,26 @@
         p2 = writeInt(hudLine2, p2, hardDrops);
         p2 = writeAscii(hudLine2, p2, ' M');
         p2 = writeInt(hudLine2, p2, microJerks);
-        p2 = writeAscii(hudLine2, p2, ' L');
-        p2 = writeInt(hudLine2, p2, lateCommits);
-        p2 = writeAscii(hudLine2, p2, '  ');
-        p2 = writeFixed(hudLine2, p2, streakSec, 1);
-        p2 = writeAscii(hudLine2, p2, 's');
+        p2 = writeAscii(hudLine2, p2, ' J');
+        p2 = writeInt(hudLine2, p2, jitCount);
+        p2 = writeAscii(hudLine2, p2, ' S');
+        p2 = writeInt(hudLine2, p2, seenJerks);
       } else {
         p2 = writeAscii(hudLine2, p2, '  DROP ');
         p2 = writeInt(hudLine2, p2, hardDrops);
         p2 = writeAscii(hudLine2, p2, '  MICRO ');
         p2 = writeInt(hudLine2, p2, microJerks);
-        p2 = writeAscii(hudLine2, p2, '  LATE ');
-        p2 = writeInt(hudLine2, p2, lateCommits);
-        p2 = writeAscii(hudLine2, p2, '  STREAK ');
+        p2 = writeAscii(hudLine2, p2, '  JIT ');
+        p2 = writeInt(hudLine2, p2, jitCount);
+        p2 = writeAscii(hudLine2, p2, '  SEEN ');
+        p2 = writeInt(hudLine2, p2, seenJerks);
+        p2 = writeAscii(hudLine2, p2, ' (');
+        p2 = writeInt(hudLine2, p2, seenMatched);
+        p2 = writeAscii(hudLine2, p2, 'M/');
+        p2 = writeInt(hudLine2, p2, seenUncounted);
+        p2 = writeAscii(hudLine2, p2, 'U)  STREAK ');
         p2 = writeFixed(hudLine2, p2, streakSec, 1);
-        p2 = writeAscii(hudLine2, p2, 's  120 ITEMS @ ');
-        p2 = writeInt(hudLine2, p2, pxPerSec);
-        p2 = writeAscii(hudLine2, p2, 'px/s');
+        p2 = writeAscii(hudLine2, p2, 's');
       }
       hudLen2 = p2;
     }
@@ -1425,11 +1439,23 @@
       let lr = 0.086, lg = 0.125, lb = 0.200;
       let lampStr = 'JS LAMP: CLEAN';
       let tr = 0.55, tg = 0.65, tb = 0.78;
-      if (lampFrames > 0) {
+      if (seenLampFrames > 0) {
+        seenLampFrames--;
+        if (seenLampMatched) {
+          lr = 0.133; lg = 0.773; lb = 0.369;
+          lampStr = `SEEN #${seenJerks} MATCHED`;
+          tr = 0.04; tg = 0.06; tb = 0.08;
+        } else {
+          lr = 0.851; lg = 0.275; lb = 0.937;
+          lampStr = `SEEN #${seenJerks} UNCOUNTED (GPU/COMP)`;
+          tr = 1; tg = 1; tb = 1;
+        }
+      } else if (lampFrames > 0) {
         lampFrames--;
-        if (lampKind === 1) { lr = 0.937; lg = 0.267; lb = 0.267; lampStr = 'JS DROP'; tr = 1; tg = 1; tb = 1; }
-        else if (lampKind === 2) { lr = 0.961; lg = 0.620; lb = 0.043; lampStr = 'JS MICRO-JERK'; tr = 0.05; tg = 0.05; tb = 0.05; }
-        else { lr = 0.753; lg = 0.518; lb = 0.988; lampStr = 'GPU OVERRUN'; tr = 0.05; tg = 0.05; tb = 0.05; }
+        if (lampKind === 1) { lr = 0.937; lg = 0.267; lb = 0.267; lampStr = `JS DROP #${hardDrops}`; tr = 1; tg = 1; tb = 1; }
+        else if (lampKind === 2) { lr = 0.961; lg = 0.620; lb = 0.043; lampStr = `JS MICRO #${microJerks}`; tr = 0.05; tg = 0.05; tb = 0.05; }
+        else if (lampKind === 3) { lr = 0.753; lg = 0.518; lb = 0.988; lampStr = 'GPU OVERRUN'; tr = 0.05; tg = 0.05; tb = 0.05; }
+        else { lr = 0.220; lg = 0.741; lb = 0.973; lampStr = `JS JIT #${jitCount}`; tr = 0.04; tg = 0.06; tb = 0.08; }
       }
       pushRect(fx, lampY, fw, lampH, lr, lg, lb, 1);
       pushStr(lampStr, fx + Math.round(6 * dpr), lampY + Math.round((lampH - atlasCellH) * 0.5), tr, tg, tb, 1);
@@ -1447,11 +1473,12 @@
         const midY = sy + topH * 0.5;
         const scaleMs = (topH * 0.44) / 4.0; // +/- 4.0 ms
 
-        // Grid rails (opaque pre-blended): +/- 3ms, +/- 1.65ms micro-jerk threshold, 0
+        // Grid rails (opaque pre-blended): +/- 3ms, +/- sensMs micro-jerk threshold, 0
+        const railMs = Math.min(3.5, sensMs);
         pushRect(0, Math.round(midY - 3 * scaleMs), W, 1, 0.080, 0.110, 0.165, 1);
         pushRect(0, Math.round(midY + 3 * scaleMs), W, 1, 0.080, 0.110, 0.165, 1);
-        pushRect(0, Math.round(midY - 1.65 * scaleMs), W, 1, 0.240, 0.165, 0.045, 1);
-        pushRect(0, Math.round(midY + 1.65 * scaleMs), W, 1, 0.240, 0.165, 0.045, 1);
+        pushRect(0, Math.round(midY - railMs * scaleMs), W, 1, 0.240, 0.165, 0.045, 1);
+        pushRect(0, Math.round(midY + railMs * scaleMs), W, 1, 0.240, 0.165, 0.045, 1);
         pushRect(0, Math.round(midY), W, 1, 0.215, 0.265, 0.335, 1);
         pushRect(0, botY, W, 1, 0.149, 0.192, 0.271, 1);
 
@@ -1667,9 +1694,10 @@
           b.fillStyle = 'rgba(56,77,112,0.28)';
           b.fillRect(0, gy, W, 1);
         }
+        const railMs = Math.min(3.5, sensMs);
         b.fillStyle = 'rgba(245,158,11,0.25)';
-        b.fillRect(0, Math.round(midY - 1.65 * scaleMs), W, 1);
-        b.fillRect(0, Math.round(midY + 1.65 * scaleMs), W, 1);
+        b.fillRect(0, Math.round(midY - railMs * scaleMs), W, 1);
+        b.fillRect(0, Math.round(midY + railMs * scaleMs), W, 1);
         b.fillStyle = 'rgba(115,140,173,0.45)';
         b.fillRect(0, Math.round(midY), W, 1);
         const budBaseY = sy + sh - Math.round(2 * dpr);
@@ -1854,11 +1882,16 @@
 
       const lampY = fy + fh + gap;
       let lampBg = '#162033', lampStr = 'JS LAMP: CLEAN', lampPal = 1;
-      if (lampFrames > 0) {
+      if (seenLampFrames > 0) {
+        seenLampFrames--;
+        if (seenLampMatched) { lampBg = '#22c55e'; lampStr = `SEEN #${seenJerks} MATCHED`; lampPal = 6; }
+        else { lampBg = '#d946ef'; lampStr = `SEEN #${seenJerks} UNCOUNTED (GPU/COMP)`; lampPal = 0; }
+      } else if (lampFrames > 0) {
         lampFrames--;
-        if (lampKind === 1) { lampBg = '#ef4444'; lampStr = 'JS DROP'; lampPal = 0; }
-        else if (lampKind === 2) { lampBg = '#f59e0b'; lampStr = 'JS MICRO-JERK'; lampPal = 6; }
-        else { lampBg = '#c084fc'; lampStr = 'GPU OVERRUN'; lampPal = 6; }
+        if (lampKind === 1) { lampBg = '#ef4444'; lampStr = `JS DROP #${hardDrops}`; lampPal = 0; }
+        else if (lampKind === 2) { lampBg = '#f59e0b'; lampStr = `JS MICRO #${microJerks}`; lampPal = 6; }
+        else if (lampKind === 3) { lampBg = '#c084fc'; lampStr = 'GPU OVERRUN'; lampPal = 6; }
+        else { lampBg = '#38bdf8'; lampStr = `JS JIT #${jitCount}`; lampPal = 6; }
       }
       ctx2d.fillStyle = lampBg;
       ctx2d.fillRect(fx, lampY, fw, lampH);
@@ -1990,8 +2023,13 @@
         finishP95: +finishP95.toFixed(3),
         medGpu: medGpu !== null ? +medGpu.toFixed(3) : null,
         p95Gpu: p95Gpu !== null ? +p95Gpu.toFixed(3) : null,
+        sensMs,
         hardDrops,
         microJerks,
+        jitCount,
+        seenJerks,
+        seenMatched,
+        seenUncounted,
         phaseSlips,
         lateCommits,
         gpuOverruns,
@@ -2111,14 +2149,20 @@
             prevJsMs > T * 0.65 ||
             finishMs > T * 0.78
           );
-          const isPhaseSlip = !isWarmup && !suppressFastShift && olsCount >= 16 && Math.abs(phaseErr) > Math.max(1.35, T * 0.16);
+          const sensPhaseMs = Math.max(0.45, sensMs * 0.82);
+          const isPhaseSlip = !isWarmup && !suppressFastShift && olsCount >= 16 && Math.abs(phaseErr) > Math.max(sensPhaseMs, T * (sensPhaseMs / 8.333333));
           const isDiffClock = !isWarmup && Math.abs(pDt - rDt) > 1.2;
           const isMicroJerk = !isWarmup && !isHardDrop && !suppressFastShift && (
-            Math.abs(rDt - T) > Math.max(1.65, T * 0.20) ||
+            Math.abs(rDt - T) > Math.max(sensMs, T * (sensMs / 8.333333)) ||
             Math.abs(pDt - T) > Math.max(2.0, T * 0.24) ||
             (beatActive && Math.abs(rDt - T) > 0.85) ||
             isPhaseSlip ||
             isLateCommit
+          );
+          const isJit = !isWarmup && !isHardDrop && !suppressFastShift && (
+            Math.abs(rDt - T) > 0.50 ||
+            (olsCount >= 16 && Math.abs(phaseErr) > 0.50) ||
+            Math.abs(pDt - T) > 0.75
           );
 
           if (!isWarmup && olsCount >= 16 && Math.abs(phaseErr) > maxAbsPhaseMs) {
@@ -2126,6 +2170,26 @@
           }
           if (isLateCommit) lateCommits++;
           if (isPhaseSlip) phaseSlips++;
+          if (isJit) jitCount++;
+
+          let seenResolved = false;
+          if (isHardDrop || isMicroJerk || isJit) {
+            lastDetectPerfMs = perfNow;
+            if (seenPendingTs > 0 && perfNow - seenPendingTs <= 150) {
+              seenMatched++;
+              seenPendingTs = -1;
+              seenLampMatched = true;
+              seenLampFrames = 24;
+              seenResolved = true;
+            }
+          }
+          if (seenPendingTs > 0 && perfNow - seenPendingTs > 150) {
+            seenUncounted++;
+            seenPendingTs = -1;
+            seenLampMatched = false;
+            seenLampFrames = 30;
+            seenResolved = true;
+          }
 
           if (isHardDrop) {
             hardDrops++;
@@ -2140,9 +2204,15 @@
             lampKind = 2;
             const kind = isPhaseSlip ? 'phase-slip' : isLateCommit ? 'late-commit' : 'micro-jerk';
             recordAnomaly(perfNow, kind, rDt, pDt, phaseErr, lag, lagDev, prevJsMs, finishMs, T);
-          } else if (!isWarmup) {
-            cleanStreakFrames++;
-            if (cleanStreakFrames > bestCleanStreakFrames) bestCleanStreakFrames = cleanStreakFrames;
+          } else {
+            if (isJit && lampFrames === 0) {
+              lampFrames = 8;
+              lampKind = 4;
+            }
+            if (!isWarmup) {
+              cleanStreakFrames++;
+              if (cleanStreakFrames > bestCleanStreakFrames) bestCleanStreakFrames = cleanStreakFrames;
+            }
           }
 
           flags = (isHardDrop ? 1 : 0) | (isMicroJerk ? 2 : 0) | (isLateCommit ? 4 : 0) | (isDiffClock ? 8 : 0) | (isPhaseSlip ? 16 : 0);
@@ -2153,6 +2223,7 @@
           sFlags[sHead] = flags;
           sHead = (sHead + 1) % SCOPE_LEN;
           if (sCount < SCOPE_LEN) sCount++;
+          var forceHudTick = isHardDrop || isMicroJerk || isJit || seenResolved || seenLampFrames > 0;
         }
       }
       lastRafTs = rafTs;
@@ -2177,7 +2248,7 @@
       beltOffsetPx = (beltOffsetPx + deltaPx) % beltPx;
       if ((totalFrames & 1) === 0) refOffsetPx = beltOffsetPx;
 
-      refreshHud(perfNow);
+      refreshHud(perfNow, !!forceHudTick);
       if (rendererMode === 'webgl2' && gl) drawFrameGL(perfNow);
       else if (ctx2d) drawFrame2D();
 
@@ -2212,7 +2283,10 @@
       sHead = 0; sCount = 0;
       anomHead = 0; anomCount = 0;
       lfHead = 0; lfCount = 0;
-      hardDrops = 0; microJerks = 0; phaseSlips = 0; lateCommits = 0; gpuOverruns = 0;
+      hardDrops = 0; microJerks = 0; jitCount = 0; phaseSlips = 0; lateCommits = 0; gpuOverruns = 0;
+      seenJerks = 0; seenMatched = 0; seenUncounted = 0;
+      lastDetectPerfMs = -99999; seenPendingTs = -1;
+      seenLampFrames = 0; seenLampMatched = false;
       maxLagDevMs = 0; maxAbsPhaseMs = 0;
       eoRafMs = 0; eoPerfMs = 0; beatActive = false; cachedLagMed = 0;
       cleanStreakFrames = 0; bestCleanStreakFrames = 0;
@@ -2224,12 +2298,29 @@
       resetOls();
     }
 
+    function markSeen(nowMs = performance.now()) {
+      seenJerks++;
+      if (nowMs - lastDetectPerfMs <= 750) {
+        seenMatched++;
+        seenPendingTs = -1;
+        seenLampMatched = true;
+        seenLampFrames = 24;
+      } else {
+        seenPendingTs = nowMs;
+        seenLampMatched = false;
+        seenLampFrames = 24;
+      }
+      refreshHud(nowMs, true);
+      if (env.isWorker && env.postSnapshot) env.postSnapshot(buildSnapshot());
+    }
+
     function start(opts) {
       canvas = opts.canvas;
       W = opts.width; H = opts.height; cssW = opts.cssW; cssH = opts.cssH; dpr = opts.dpr;
       rendererMode = opts.rendererMode === 'canvas2d' ? 'canvas2d' : 'webgl2';
       stepMode = opts.stepMode || 'fixed';
       speedCss = opts.speedCss || 8;
+      sensMs = Number(opts.sensMs) > 0 ? Number(opts.sensMs) : 1.65;
       flipMode = opts.flipMode || 0;
       scopeOn = opts.scopeOn !== undefined ? !!opts.scopeOn : true;
       gpuQueryOn = !!opts.gpuQueryOn;
@@ -2288,6 +2379,8 @@
       reset: () => { resetTelemetry(); if (env.isWorker && env.postSnapshot) env.postSnapshot(buildSnapshot()); },
       setStepMode: (m) => { stepMode = m; lastHudTs = -9999; },
       setSpeed: (s) => { speedCss = s; lastHudTs = -9999; },
+      setSens: (ms) => { sensMs = Math.max(0.25, Math.min(4.0, Number(ms) || 1.65)); bg2d = null; lastHudTs = -9999; },
+      markSeen,
       setFlipMode: (f) => { flipMode = f; bg2d = null; },
       setScope: (on) => { scopeOn = !!on; bg2d = null; updateLayout(); },
       setGpuQuery: (on) => { gpuQueryOn = !!on; syncGpuQueryExt(); lastHudTs = -9999; },
@@ -2322,6 +2415,8 @@
       else if (m.type === 'resize') engine.resize(m.width, m.height, m.cssW, m.cssH, m.dpr);
       else if (m.type === 'step') engine.setStepMode(m.stepMode);
       else if (m.type === 'speed') engine.setSpeed(m.speedCss);
+      else if (m.type === 'sens') engine.setSens(m.sensMs);
+      else if (m.type === 'seen') engine.markSeen(m.nowMs);
       else if (m.type === 'flip') engine.setFlipMode(m.flipMode);
       else if (m.type === 'scope') engine.setScope(m.scopeOn);
       else if (m.type === 'gpu') engine.setGpuQuery(m.gpuQueryOn);
@@ -2385,6 +2480,8 @@
   const renBtns = [...document.querySelectorAll('[data-ren]')];
   const stepBtns = [...document.querySelectorAll('[data-step]')];
   const spdBtns = [...document.querySelectorAll('[data-spd]')];
+  const sensBtns = [...document.querySelectorAll('[data-sens]')];
+  const btnSeen = document.getElementById('btn-seen');
   const FLIP_NAMES = ['VSYNC C/R', 'Full Pad C/R', 'B/W 60Hz', '8-Cell 0-7'];
 
   const workerSupported = typeof Worker === 'function' && typeof OffscreenCanvas === 'function' && typeof HTMLCanvasElement.prototype.transferControlToOffscreen === 'function';
@@ -2396,6 +2493,7 @@
   let curRenderer = 'webgl2';
   let curStepMode = 'fixed';
   let curSpeedCss = 8;
+  let curSensMs = 1.65;
   let curFlipMode = 0;
   let curScopeOn = true;
   let curGpuQueryOn = false;
@@ -2478,6 +2576,7 @@
           rendererMode: 'webgl2',
           stepMode: curStepMode,
           speedCss: curSpeedCss,
+          sensMs: curSensMs,
           flipMode: curFlipMode,
           scopeOn: curScopeOn,
           gpuQueryOn: curGpuQueryOn,
@@ -2501,6 +2600,7 @@
         rendererMode: mode,
         stepMode: curStepMode,
         speedCss: curSpeedCss,
+        sensMs: curSensMs,
         flipMode: curFlipMode,
         scopeOn: curScopeOn,
         gpuQueryOn: curGpuQueryOn,
@@ -2524,6 +2624,20 @@
     for (const b of spdBtns) b.setAttribute('aria-pressed', String(Number(b.dataset.spd) === curSpeedCss));
     if (curRenderer === 'worker' && activeWorker) activeWorker.postMessage({ type: 'speed', speedCss: curSpeedCss });
     else mainEngine.setSpeed(curSpeedCss);
+  }
+
+  function setSens(ms) {
+    curSensMs = Math.max(0.25, Math.min(4.0, Number(ms) || 1.65));
+    for (const b of sensBtns) b.setAttribute('aria-pressed', String(Math.abs(Number(b.dataset.sens) - curSensMs) < 0.01));
+    if (curRenderer === 'worker' && activeWorker) activeWorker.postMessage({ type: 'sens', sensMs: curSensMs });
+    else mainEngine.setSens(curSensMs);
+  }
+
+  function markSeen() {
+    const nowMs = performance.now();
+    if (curRenderer === 'worker' && activeWorker) activeWorker.postMessage({ type: 'seen', nowMs });
+    else mainEngine.markSeen(nowMs);
+    if (diagDrawer.open) refreshDiagnostics();
   }
 
   function setFlipMode(idx) {
@@ -2601,6 +2715,16 @@
   for (const b of renBtns) b.addEventListener('click', () => setRenderer(b.dataset.ren));
   for (const b of stepBtns) b.addEventListener('click', () => setStepMode(b.dataset.step));
   for (const b of spdBtns) b.addEventListener('click', () => setSpeed(Number(b.dataset.spd)));
+  for (const b of sensBtns) b.addEventListener('click', () => setSens(Number(b.dataset.sens)));
+  if (btnSeen) btnSeen.addEventListener('click', markSeen);
+  document.addEventListener('keydown', (ev) => {
+    if (ev.code !== 'Space' || ev.repeat) return;
+    if (guideModal && guideModal.open) return;
+    const tag = ev.target && ev.target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON' || tag === 'A') return;
+    ev.preventDefault();
+    markSeen();
+  });
   btnFlip.addEventListener('click', () => setFlipMode(curFlipMode + 1));
   btnScope.addEventListener('click', () => setScope(!curScopeOn));
   btnGpu.addEventListener('click', () => setGpuQuery(!curGpuQueryOn));
@@ -2751,6 +2875,8 @@
     setRenderer,
     setStepMode,
     setSpeed,
+    setSens,
+    markSeen,
     setFlipMode,
     setScope,
     setGpuQuery,
