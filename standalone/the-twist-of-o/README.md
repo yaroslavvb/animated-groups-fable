@@ -5,10 +5,12 @@ o orbifold. On the left I want to see a pattern which changes from square lattic
 right, I want to have this pattern on a torus, as a three-dimensional surface. Reuse color palette or visualizer of
 …classification-of-surfaces#sym&k=o, but make a better pattern to visualize twisting, make it a minimal page"*.
 
-- **Live:** https://spacesheep.dev/@yaroslavvb/the-twist-of-o (private) ·
-  https://yaroslavvb.github.io/animated-groups-fable/the-twist-of-o.html
-- **Code:** `index.html`, one file, no build, no dependencies. Copy it to `docs/the-twist-of-o.html` and to
-  `~/spacesheep/yaroslavvb/the-twist-of-o/index.html`, then `spacesheep deploy . -m "…"` there.
+- **Live:** https://spacesheep.dev/@yaroslavvb/the-twist-of-o (made private on 28 Nov; on Tue 1 Dec 2026 it read
+  anyone with the link, unlisted, and I do not know what changed it: `tools/ship.sh` prints what it is after every
+  deploy) · https://yaroslavvb.github.io/animated-groups-fable/the-twist-of-o.html
+- **Code:** `index.html`, one file, no build, no dependencies. `tools/ship.sh "<what changed>"` copies it to
+  `docs/the-twist-of-o.html` and to `~/spacesheep/yaroslavvb/the-twist-of-o/index.html`, writes the film's page
+  beside each, and deploys both spaces (`spacesheep deploy . -m "…"` in each folder); then commit and push.
 - **The film** (the page playing itself, for a video; "The film, and the video for Twitter" below): add `#film=1` to
   the page's address, or open the film's own page: https://spacesheep.dev/@yaroslavvb/the-twist-of-o-film (anyone
   with the link; space `85484a11-928b-4f9a-a638-030aa453f283`, folder `~/spacesheep/yaroslavvb/the-twist-of-o-film/`) ·
