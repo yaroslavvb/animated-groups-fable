@@ -360,6 +360,12 @@ not on the Intel. The MP4s are not in the repo: `~/drive.unsynced/artifacts/the-
 (`run.sh <tag>` there copies the three files to the mini, runs it and brings the video and the sheets back;
 `both.sh <tag>` makes both cuts).
 
+*A link's card.* The page says what it is to a site that unfolds a link (a description, `og:title`,
+`og:description`, `og:image`, `twitter:card` large image), as the Fenchel–Nielsen "Pairs of pants" page does. The
+picture is `docs/the-twist-of-o.png`, 1200 × 630: the two panes alone, in the film's look, at twist ½
+(`node tools/video/poster.mjs index.html ../../docs/the-twist-of-o.png [twist]`; make it again if the look changes).
+It serves the GitHub Pages address; a Spacesheep link's card is Spacesheep's own.
+
 *Mine, not judged by him:* that there are captions at all (the page has no words, at his word; the film without
 them is `#film=2` and was rendered too), and their wording; the order (unfold first, at twist 0, then the twist)
 and the pace; the second unrolling at ½; the rewind from 1 to 0 to close the loop; a square of 1080 px; the bolder
@@ -370,7 +376,7 @@ Rendered on Tue 1 Dec 2026 from the page of that afternoon (`the-twist-of-o-capt
 3 MB each, given to him in the session, posted nowhere). When the page changes, the film changes with it (it is the
 page), but the videos are stills of that day: render them again.
 
-**Checks.** `node check.mjs` (132 checks, about two minutes; Playwright from the Codex runtime, not a dependency of
+**Checks.** `node check.mjs` (133 checks, about two minutes; Playwright from the Codex runtime, not a dependency of
 the repo): the two players (once to the end in the time it should take, the reverse button, back, a pause, the reset, a
 slider moved by hand, a link that opens at an end, the keyboard); that the page has no checkbox and no text under
 the sliders, and that the marks are pictures which put a slider exactly where they stand; the catch at ½ (a slow swipe holds
@@ -387,7 +393,7 @@ a press holds it, the same second gives the same picture whatever came before, e
 the tile twice and the twist to ½, 1 and 0 exactly with the marks lit, nothing jumps from one frame to the next,
 the last frame runs into the first, the stage is the largest square in four windows, no captions with `#film=2`,
 the page saved with `data-film`, and the page itself untouched); nothing
-wider than the screen at 320 to 1200 px; WebGL. On Sun 29 Nov 2026
+wider than the screen at 320 to 1200 px; WebGL; the link card's tags. On Sun 29 Nov 2026
 it passed in headless Chrome on the Intel and in Playwright's WebKit 26.5, Safari's engine, on the M5: the Intel has
 no WebKit, so copy `index.html` and `check.mjs` to the M5 and run `BROWSER=webkit node check.mjs` there with the
 Codex runtime's node. Until then the page had only been looked at in Chrome. Not checked: a real trackpad (every swipe above is a made-up

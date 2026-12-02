@@ -540,6 +540,11 @@ for (const w of [320, 390, 768, 1200]) {
   await p2.close();
 }
 ok('WebGL is there', await pg.evaluate(() => !!document.getElementById('torus').getContext('webgl')));
+// a link to the page unfolds into a card with a picture (the poster is docs/the-twist-of-o.png, from tools/video/poster.mjs)
+{
+  const card = await pg.evaluate(() => { const m = (q) => (document.querySelector(q) || {}).content || ''; return { d: m('meta[name="description"]'), t: m('meta[property="og:title"]'), i: m('meta[property="og:image"]'), c: m('meta[name="twitter:card"]') }; });
+  ok('link card: a description, a title, a picture and its kind are declared', card.d.length > 60 && card.t === 'The twist of o' && /^https:\/\/.+\/the-twist-of-o\.png$/.test(card.i) && card.c === 'summary_large_image', JSON.stringify(card));
+}
 
 console.log(fails ? `${fails} FAILED` : 'all passed', errs);
 await b.close();
