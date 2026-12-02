@@ -63,6 +63,10 @@ let slid = null;               // the cut the picture slid to because its slider
 // home slid through the middle of the disc, and this is the point half-way to where home's middle now is (hyp.js,
 // straightStep: the rule that leaves the picture turned by nothing, however it was dragged, swiped, or slid to a cut).
 let home = ORIGIN.slice();
+// How the pattern has moved in all since it was put up or centred (a motion of the disc, hyperbolic plane), for the
+// checks: where the picture stands and how it is turned. (`home` told them that until Wed 2 Dec 2026; a swipe that
+// goes straight now takes home along.)
+let gone = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 let moves = 0;                 // how many times the picture has been moved (a scene made before a move is not the picture after it)
 /** The picture is where he put it again (a drag, Centre, a Cut, another slider): the line about the slide goes. */
 const unslide = () => { if (slid !== null) { slid = null; say(''); say(); } };
@@ -153,7 +157,7 @@ let eyeSeen = null;
 $('c3').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch') return; const r = stage.rect(); ev.currentTarget.style.cursor = stage.pick(ev.clientX - r.left, ev.clientY - r.top) ? 'pointer' : ''; });
 const disc = createDisc($('c2'), {
   onTap: (p, unit) => { const hit = hitAt(p, unit); choose(hit ? promote(hit) : null); },
-  onPan: (from, to, batch = false) => { glide = null; unslide(); movePattern(from, to, batch); },
+  onPan: (from, to, batch = false, anew = false) => { glide = null; unslide(); movePattern(from, to, batch, anew); },
   onPanEnd: () => { settleAll(); panePush(false); dirty2 = true; request(); address(); },
   onMotion: () => request(),                                              // (a drag, a swipe, a coast: made in tick, a frame at a time)
   coast: () => paneOn,                                                    // (the pane's own drag coasted on; a drag over it still does)
@@ -364,8 +368,12 @@ $('c2').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerTy
  * a swipe, a coast, an arrow key). On the hyperbolic plane the picture moves by the rule that can leave it turned by
  * nothing (hyp.js, straightStep): it stays the home picture slid through the middle of the disc, so that how it is
  * turned depends on where it stands and not on the way it was brought there.
+ * anew: a swipe is going straight, or sets out after a rest or after a drag (disc.js, wayGoes): the picture takes
+ * its bearings afresh. This move is a plain slide along the line from `from` to `to` and turns nothing, and the
+ * picture as it then stands is home: the rule goes on from there (home is where the move ends, not where it began:
+ * what follows a straight stretch sets out from the very place the stretch came to).
  */
-function movePattern(from, to, batch = false) {
+function movePattern(from, to, batch = false, anew = false) {
   if (m.kind === 'E') {
     // the same motion for the preview, so that it rides along
     if (pv && pv.a) { const dx = to[0] - from[0], dy = to[1] - from[1]; for (const k of ['a', 'b', 'p']) if (pv[k]) pv[k] = [pv[k][0] + dx, pv[k][1] + dy, 1]; }
@@ -375,7 +383,9 @@ function movePattern(from, to, batch = false) {
   }
   const a = fromDisc(from[0], from[1]), b = fromDisc(to[0], to[1]);
   if (!(a[2] >= 1) || !(b[2] >= 1) || !Number.isFinite(a[2] + b[2])) return;   // (a point at or beyond the rim: no move)
+  if (anew) home = a.slice();
   moveStep(straightStep(home, a, b), 0, batch);
+  if (anew) home = ORIGIN.slice();
 }
 /**
  * A step of that rule is made (hyperbolic plane): the picture moves by step.S, and home is then at step.mid.
@@ -392,10 +402,10 @@ function moveStep(step, halved = 0, batch = false) {
   if (!step.mid || !S.every(Number.isFinite) || !step.mid.every(Number.isFinite)) return;
   // (what Cut would do rides along, and so does the point a slide to a cut is bringing to the middle)
   const ride = (X) => { if (pv && pv.a) { pv.a = apply(X, pv.a); pv.b = apply(X, pv.b); if (pv.line) pv.line = apply(X, pv.line); } if (glide) glide.p = apply(X, glide.p); };
-  const was = { view: m.st.view.slice(), root: m.st.root, home, p: glide ? glide.p : null, depth: cuspDepth(m), B: paneB };
-  const back = () => { m.st.view = was.view; m.st.root = was.root; home = was.home; paneB = was.B; if (glide) glide.p = was.p; refreshView(m); refreshPreview(); };
+  const was = { view: m.st.view.slice(), root: m.st.root, home, gone, p: glide ? glide.p : null, depth: cuspDepth(m), B: paneB };
+  const back = () => { m.st.view = was.view; m.st.root = was.root; home = was.home; gone = was.gone; paneB = was.B; if (glide) glide.p = was.p; refreshView(m); refreshPreview(); };
   ride(S);
-  shift(m, S); home = step.mid; moves++;
+  shift(m, S); home = step.mid; gone = tidy(mul(S, gone)); moves++;
   // The page must go on standing on a pair of pants near the middle. A long swipe is many small moves with no rest
   // between them: left to the end of the gesture, the pair of pants it stood on was soon 8 away, could not be found
   // again, the picture went blank and the view overflowed (his report, Mon 30 Nov 2026: "scrolled diagonally, a
@@ -422,7 +432,7 @@ function standing() {
   settleAll();
   return m.st.view.every(Number.isFinite) && !!tileHere(m.geo);
 }
-function centre() { glide = null; unslide(); disc.stop(); home = ORIGIN.slice(); recentre(m); paneBuild(false, true); refreshPreview(); dirty2 = true; request(); address(); }
+function centre() { glide = null; unslide(); disc.stop(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; recentre(m); paneBuild(false, true); refreshPreview(); dirty2 = true; request(); address(); }
 
 /** How a card's cut is called in a sentence. */
 function cutName(id) {
@@ -901,7 +911,7 @@ function lookOf(hash, model) {
 function load(model, { keepField = false, look = null } = {}) {
   pendingSlide = null;
   m = model;
-  disc.stop(); home = ORIGIN.slice();
+  disc.stop(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1];
   sel = []; pv = null; phases = []; phaseAt = 0; collarFor = ''; collar = null; active = null; glide = null; probe = null; slid = null;
   sub3Html = ''; statusHtml = '';
   feats = featuresOf(m); featAt = new Map(feats.map((x) => [x.key, x])); print.corner = [];
@@ -1016,4 +1026,4 @@ theme();
 coiCtrl.init();
 if (!stage.ok) $('hint3').textContent = 'This browser has no WebGL2: the surface cannot be drawn here.';
 // for the checks (tools/check.mjs): the page's state in plain words
-window.fn = { state: () => ({ sig: sigText(m), kind: m.kind, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), theta: print.theta.slice(), canCut: !$('cut').disabled }), choose: (k) => choose(k), setPrint, cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), paneGap, times, coi: () => coiCtrl.getState() };
+window.fn = { state: () => ({ sig: sigText(m), kind: m.kind, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), theta: print.theta.slice(), canCut: !$('cut').disabled }), choose: (k) => choose(k), setPrint, cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };

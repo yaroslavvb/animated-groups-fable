@@ -112,6 +112,7 @@ tenth (about 21:25): *"for the twist controls, allow two fingered drag on trackp
 | a much simpler rendering (ie, commas) that is fast | choose `Commas` from the list of prints (until 2 Dec a tick box, `chainmail`): round every copy of a cone point of order p a pinwheel of p commas in its colour, rigid, tied to the cone point (no cells to work out: 2 to 3 ms a frame). It was the print the page opened with until his ask of 30 Nov |
 | voronoi chainmail … without obvious cuts | the print the page opens with: a collar round every copy of every feature, one colour and one tier per feature. In no print are cuts drawn (until 2 Dec a tick box, `cuts`, drew them as thin lines: he asked for it to go); pointing at a card marks the cone points on its carved side large |
 | remove the "cuts" checkbox, and instead of Voronoi, have a clickable thing … select other patterns. Figure out maybe five other compelling patterns … I want the weave and also maybe other patterns. Just give me some options (2 Dec) | the Pattern pane's head names the print, `Voronoi chainmail`, and the name opens a list: `Commas`, `Pebbles`, `Rings`, `Ripples`. The section "The print is chosen from a list" below has what each is and how it is made. The weave is not in the list yet |
+| intertial scrolling is weird in Fenchel nielsen, if I swipe strongly and let it continue, it wiggles left and right (2 Dec, with the state it happened on) | a swipe whose fingers go straight now takes its bearings along: every step of it is a plain slide of the middle along the swipe's own line, so it runs on straight and turns nothing (it was turned 100° on the way on the page as it opens, and spun by 840° to 950° once the picture had been moved about; a finger's flick on the glass by 620°). While the way curves the bearings are kept, so a round still comes back unturned. The price: a round made of long straight strokes is turned by the area it goes round. See "A strong swipe that wiggled" |
 
 **Which surfaces.** Cone points of orders 2 to 9, handles, mirrors and crowns (a mirror with up to six corners),
 hyperbolic, with three to eight features (a cone point is one, a mirror or a crown one, a handle two), and 2222
@@ -270,6 +271,11 @@ other typed in the gray field. Crosscaps, a crown on a surface with fewer than t
   - A swipe is a drag by a finger that went down on the middle (`acc`, begun afresh at the middle when 2.6 out: that
     turns nothing now, and costs only that a round wider than that does not come back to the very place). A coast
     (commas print) and an arrow key are steps of the same kind.
+  - While a swipe's fingers go straight (`wayGoes` in `disc.js`), and at the first step of a swipe that sets out
+    after a rest or after a mouse's drag, the step is made `anew` (`movePattern`): `home` is put at the held point,
+    which is the middle, so the step is a plain slide along its own line; after it `home` is the middle again (the
+    picture as it stands is the home picture), and the finger is back at the middle. See "A strong swipe that
+    wiggled".
   - The slide to a cut (the target, a far slider) has no finger: it is ONE slide along one line, the line `home` takes
     from where it is to where the rule puts it when the cut's foot is in the middle (`partStep`: a part each frame;
     every picture on the way is a picture of the rule). At home that is the old line through the middle.
@@ -335,10 +341,11 @@ node --test          # 124 tests, about 30 s with two workers (9 on the prints o
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>]   # 268 checks (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>]   # 276 checks, a quarter of an hour (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
+node tools/check-part.mjs "inertial scrolling" "a phone"   # the sections of check.mjs whose first line holds one of these words, alone (no words: the list of sections)
 node tools/shots.mjs <dir> --steps steps.json   # pictures of any states
 node tools/steady.mjs '<address>' [--print pebbles|rings|ripples]   # does a collar (or that print's cells) jump anywhere along any slider of that state? (half a minute)
 npm run test:120hz   # the other session's check of frame gaps and layout reads (tools/jitter-120hz-check.mjs): on the mini, see "Merged with the 120 Hz change"
@@ -721,7 +728,85 @@ now measures from the difference of the two points (`dh` in `tools/check.mjs`), 
 row of the screen's pixels, pale where it fell between two. A pebble's line is now never thinner than 0.8 px on the
 screen, and one that would be is drawn fainter by as much (`EDGE_MIN` in `disc.js`).
 
+## A strong swipe that wiggled (Wed 2 Dec 2026)
+
+His note in [the session](https://spacesheep.dev/sessions/claude-code/b28002b1-724b-561c-88f5-e85518377d71):
+
+> intertial scrolling is weird in Fenchel nielsen, if I swipe strongly and let it continue, it wiggles left and
+> right , ie on this one
+> https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=3333&p=01a.a23&c=2.63392_0_0&v=1_-1.5590779669_1.0163410078_1.0628051956
+
+**The cause** is the rule of the day before, met with the way a swipe is played. Under that rule the picture is the
+home picture slid through the middle, so its turn is a function of its place and a round leaves it unturned; the
+price was that with home D away a step ACROSS the way to home turns the picture by tanh(D/2) radians a unit. A swipe
+is played as the drag of a finger that goes down on the middle, travels out with the swipe, and takes hold afresh at
+the middle when it is 2.6 out: a sawtooth. With that finger d out and home's point m away, a step across turns the
+picture, and moves its middle sideways, sinh(m)/cosh(m − d) times as much as with the finger at the middle: 12.7
+times at m = 4, d = 2.6. A trackpad's numbers are whole px, so every step of its momentum is a little across the
+swipe's line; that was multiplied in the beat of the finger, the more the farther from home, and the leash that
+drags home along (4) held it at its worst for as long as the swipe ran.
+
+**The rule now.** A picture that goes straight has no round to close, and needs no bearings from far away.
+
+- While a swipe's fingers go STRAIGHT, every step of it is made `anew`: the page takes its bearings at the held
+  point, which is the middle of the disc, so the step is a plain slide of the middle along the swipe's own line;
+  after it the picture as it stands is the home picture, and the finger is back at the middle (`wayGoes` and
+  `stepWheel` in `disc.js`, `movePattern` in `page.js`).
+- Straight: the last 160 px of the fingers' way (0.4 of the disc's radius where that is less, 60 px at least) lie
+  within 1.5 px of one line (`WAY_PX`, `WAY_HAIR`). A circle of the fingers is that straight only if it is about a
+  thousand px in radius; the rounds he draws are 50 to 250.
+- It is the fingers' own way that is judged, as the events tell it, and not the picture's. The picture is played
+  out a twentieth of a second behind, through a filter, so a swipe that turns a corner at speed is a wide curve in
+  the picture, and a curve keeps its bearings.
+- A swipe takes its bearings where it sets out if the picture has rested 1.2 s (`WAY_REST`), or if a mouse has
+  dragged it since the last swipe.
+- While the way curves nothing has changed: the bearings are kept, and a round comes back unturned.
+- A mouse drags by the old rule throughout. It holds the picture by a point, with no finger that travels out, and
+  the drift he asked to be rid of on 1 Dec was a drag's.
+- A finger on the glass is a swipe, and so is the run after it lets go (`run`): both go by the rule above.
+
+**Measured** on the state he sent, replayed in headless Chrome at a trackpad's rate, the picture followed from frame
+to frame by the copies of the cone points near its middle (degrees turned on the way, summed over the frames):
+
+| | the build then live | now |
+|---|---|---|
+| the first swipe on the page as it opens, aslant, let go | 100.6 | 0.6 |
+| a strong swipe after two others had moved the picture | 380 (17.6 in a frame) | 0.0 |
+| a strong swipe after a mouse had dragged the picture 600 px aside | 955 (29 in a frame) | 0.0 |
+| a finger's flick on the glass, let go to run | 624 (26 in a frame) | 0.0 |
+| a swipe up, and half a second on a swipe to the side | 1410 (29 in a frame) | 0.4 |
+| one stroke 320 px right and then 320 px up | 206 | 1.3 |
+| three rounds of the fingers, 60 or 120 px in radius; a slow round; a mouse's round; a finger's round | back in place, 0.00 | back in place, 0.00 |
+| a stroke out and the same back | back in place | back in place |
+| a square of four straight strokes of 240 px, rests of 0.35 s | −7 at the end | 137 at the end |
+
+**What it costs** is the last row. A round made of straight strokes, each longer than the 160 px, leaves the picture
+turned by the area it goes round, as any picture of the hyperbolic plane is that is dragged about. A swipe that sets
+out at once after a round, from a place the round left a little away from its bearings, is turned over its first
+160 px by what the old rule turns it there, and keeps that (in one replay a stroke out and back, made at once after
+a round in strokes, brought the picture back some 4° turned).
+
+**Tried and dropped.** (1) The finger always at the middle, the bearings kept: no beat, but a round of the fingers
+then ended up to 210 px from where it began. (2) Every hand taking its bearings along when it goes straight, the
+mouse too: it changes what a mouse's rounds do, and a mouse has no finger that travels out. (3) Straightness judged
+on the picture's own way, as the share its chord is of its length: the slow end of a swipe is never straight by
+that, and a corner at speed swung the picture 25° to 32° in four frames. (4) Home put where a straight step began
+and not where it ended: at that corner 32° against 25°.
+
+**Checks** (`tools/check.mjs`, "inertial scrolling"): seven. The first four fail on the build that was live, in the
+check's own replay (events a frame apart): 68°, 1500°, 1230° and 220° on the way. The other three passed before as
+well and hold what the rule was made for: rounds far from where the page opened, a round in eight strokes, a stroke
+out and back. The check on a round too wide for one swipe now reads the home picture three frames into the round,
+since a swipe that follows a drag takes its bearings where it sets out. The checks on a finger on the glass read
+where the picture stands from `window.fn.place()` (the page now keeps the pattern's whole motion since it was
+centred, `gone`, for them): they read the home point, which a straight swipe now takes along.
+
 ## Choices of mine he has not judged
+
+- A swipe that goes straight takes its bearings along; a mouse's drag does not. The numbers: 160 px of the
+  fingers' way within 1.5 px of a line; 1.2 s of rest for a swipe to set out afresh. And the price: a round made of
+  long straight strokes is turned by its area (137° for a square 240 px a side), where the rule of 1 Dec alone gave
+  −7°.
 
 - The list of prints: a plain select in the pane's head, a word and an arrow (not chips, not a menu of pictures);
   the names Pebbles, Rings and Ripples and their order; pebbles at 0.9 of their cells, and the two ends of a handle
@@ -778,8 +863,8 @@ screen, and one that would be is drawn fainter by as much (`EDGE_MIN` in `disc.j
 - No drift is bought with a turn under the finger far from home. With home D away, a drag across the way to home
   turns what the finger holds by tanh(D/2) radians for each unit it goes, and gives it back on the way back (100 px on
   a disc 470 px in radius: 6° with home 0.5 away, 11° at 1, 18° at 2, 24° at most); a drag toward home or away from it
-  turns nothing. Home is the picture the page opened with, or the one Centre gave: there is no other way to say
-  "here is home now".
+  turns nothing. Home is the picture the page opened with, or the one Centre gave, or (since 2 Dec) the one a
+  swipe that went straight left behind; a mouse has no way to say "here is home now".
 - The slide to a cut goes by the rule too, so that targets and drags taken in turn leave nothing turned. Made far
   from home it swings the picture as it goes (measured on 234567 with three cuts: 0° at home, 6° to 14° for the
   short slides, 39° for a slide of 2.4 with home 3.5 away). The plain slide it was swung nothing, and left the

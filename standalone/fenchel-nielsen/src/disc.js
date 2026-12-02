@@ -1,6 +1,6 @@
 // disc.js — the pattern pane: the chainmail in the Poincare disc (or, for 2222, in the plane), on a 2D canvas.
 //
-//   const D = createDisc(canvas, { onTap(point), onPan(from, to, batch), onPanEnd(), onReset(), onMotion(), coast() });
+//   const D = createDisc(canvas, { onTap(point), onPan(from, to, batch, anew), onPanEnd(), onReset(), onMotion(), coast() });
 //   D.wheel(ev)  D.pointer(ev)  D.step(now)   a drag, a swipe, a coast: taken in, then made a frame at a time
 //                                             (onMotion says that there is something to make: ask for a frame)
 //   D.draw({ kind, scene, collar, weave, levelGap, colors, sel: { cones: Set(f), cuts: Set(c) }, preview, names, ink, dark })
@@ -606,7 +606,62 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   // no layout is read while the hand moves. When a hand comes down it is read once: the canvas may have moved on the
   // page with no scroll and no resize, as when a Cut adds a chip and the row of chips takes another line)
   const local = (ev) => { const r = getRect(); return [ev.clientX - r.left, ev.clientY - r.top]; };
-  const flush = () => { if (!pend) return false; const p = pend; pend = null; onPan(p.from, p.to); return true; };
+  // The way the fingers of a SWIPE have lately gone, as it lies on the screen (px): are they going STRAIGHT? While
+  // they are, the page is told with every step of the swipe (onPan's `anew`), and takes its bearings afresh where
+  // the picture stands: such a step is a plain slide of the middle along the swipe's own line, and turns nothing.
+  // His note, Wed 2 Dec 2026: "inertial scrolling is weird ..., if I swipe strongly and let it continue, it wiggles
+  // left and right". Under the page's rule (hyp.js, straightStep: how the picture is turned depends on where it
+  // stands and on nothing else, so that a round of the fingers leaves it unturned) a move ACROSS the way to the place
+  // the bearings were taken at turns the picture as it goes, by up to a radian for every unit of length, and a swipe
+  // is a drag of a finger that goes out from the middle and takes hold afresh there, time after time: with that
+  // finger far out a step across turns the picture up to thirteen times as much again. So the first swipe on a page
+  // just opened, which runs straight away from that place, was turned by the rounding of the trackpad's own numbers
+  // (100 degrees on the way, on the state he sent), and a swipe made after the picture had been moved about spun it
+  // (840 degrees, 20 in one frame; 950 after a mouse had dragged it aside; 620 for a finger's flick on the glass), in
+  // the beat of that finger. A picture that goes straight has no round to close, and needs no such bearings: it
+  // takes them along, and the finger stays at the middle. One that goes round keeps them, and comes back unturned.
+  // Straight: the last WAY_PX of the fingers' way (less in a small picture) lie within WAY_HAIR px of one line. That
+  // is the fingers' own way, as the events tell it, and not the picture's: the picture is played out a twentieth of
+  // a second behind and smoothed, so a swipe that turns a corner at speed is a wide curve in it (taken for a curve,
+  // that corner swung the picture 25 degrees in four frames). A circle of the fingers is that straight if it is some
+  // thousand px in radius or wider: the rounds he draws are 50 to 250, and a round too wide for one swipe, 500, keeps
+  // the picture unturned too. The numbers a trackpad sends are whole; the hair is wide enough for their rounding
+  // while a swipe is fast, and where it is not, at the slow end of a swipe, the bearings were taken a moment before
+  // and a hand's breadth back: that near them nothing turns.
+  // And a swipe takes its bearings where it begins if the picture has rested WAY_REST ms, or if a mouse has dragged
+  // it since the last swipe (a mouse holds the picture by a point, and for it the rule is as it was: it can leave
+  // the picture far from the place the bearings were taken at, where a swipe would swerve as it set out).
+  // What this costs: a round made of straight strokes, each longer than WAY_PX, leaves the picture turned by the
+  // area it goes round, as any picture of the hyperbolic plane is that is dragged about. A round that curves, in
+  // one go or in strokes, does not.
+  const WAY_PX = 160, WAY_HAIR = 1.5, WAY_REST = 1200, WAY_MOST = 400;
+  const way = { steps: [], at: -1e9, straight: false, fresh: false };
+  /** The fingers of a swipe go on by (dx, dy) px of the screen at the time t (ms). */
+  const wayGoes = (dx, dy, t) => {
+    const L = Math.hypot(dx, dy);
+    if (!(L > 0)) return;
+    if (t - way.at > WAY_REST) { way.steps.length = 0; way.fresh = true; }
+    way.at = t;
+    way.steps.push([dx, dy, L]);
+    const need = Math.min(WAY_PX, Math.max(60, 0.4 * Rpx));
+    let len = 0, i = way.steps.length;
+    while (i > 0 && len < need && way.steps.length - i < WAY_MOST) { i--; len += way.steps[i][2]; }
+    if (i > 0) way.steps.splice(0, i);
+    way.straight = false;
+    if (len < need) return;
+    // (the line from where that stretch begins to where it ends, and how far from it the stretch goes; a stretch
+    // that turns back on itself has no such line)
+    let X = 0, Y = 0;
+    for (const q of way.steps) { X += q[0]; Y += q[1]; }
+    const C = Math.hypot(X, Y);
+    if (!(C > 0.5 * len)) return;
+    let x = 0, y = 0, off = 0;
+    for (const q of way.steps) { x += q[0]; y += q[1]; off = Math.max(off, Math.abs(x * Y - y * X) / C); }
+    way.straight = off <= WAY_HAIR;
+  };
+  /** A hand that is no swipe moves the picture: the swipe that follows sets out afresh. */
+  const wayEnds = () => { way.steps.length = 0; way.at = -1e9; way.straight = false; way.fresh = false; };
+  const flush = () => { if (!pend) return false; const p = pend; pend = null; wayEnds(); onPan(p.from, p.to); return true; };
   const down = (ev) => {
     const soft = ev.pointerType === 'touch', busy = !!run || (soft && wheeling);
     const fast = (run ? Math.hypot(run.vx, run.vy) : 0) > CATCH_SPEED || (Math.hypot(rem[0], rem[1]) + Math.hypot(lead[0], lead[1])) * (wheelKind === 'H' ? Rpx / 2 : D.scaleE) > CATCH_LEFT;
@@ -714,7 +769,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     c.vx *= k; c.vy *= k;
     // (each frame moves on what is under the place where the hand let go, as one more step of the drag would)
     const a = D.toPoint(c.x, c.y), b = D.toPoint(c.x + dx, c.y + dy);
-    if (a && b && (dx || dy)) onPan(a.z, b.z);
+    if (a && b && (dx || dy)) { wayEnds(); onPan(a.z, b.z); }
     if (a && b && Math.hypot(c.vx, c.vy) > 0.02) return true;
     coasting = null; onPanEnd();
     return false;
@@ -741,6 +796,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     lastWheel = when;
     let vx, vy;
     if (D.kind === 'H') {
+      wayGoes(dx, dy, when);
       vx = (-2 * dx) / Rpx; vy = (2 * dy) / Rpx;
       const vd = Math.hypot(vx, vy);
       if (vd > 12) { vx *= 12 / vd; vy *= 12 / vd; }
@@ -799,11 +855,20 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     if (wheelKind === 'H') {
       // (a frame's share, in steps of 1 at most: the finger stays inside the disc, 3.6 from the middle at the very
       // most. The page is told which steps are followed by another in this same frame: batch)
+      // A swipe whose fingers go straight is no drag of a finger that travels out from the middle: every step of
+      // it is a step of the middle itself (the finger takes hold afresh at the middle before the step and after
+      // it), so the picture goes at one speed and by one line, and the page takes its bearings along (wayGoes
+      // above). So does the first step of a swipe that sets out after a rest, or after a drag.
       const parts = Math.max(1, Math.ceil(Math.hypot(sx, sy)));
-      if (sx || sy) for (let i = 0; i < parts; i++) {
-        const next = [acc[0] + sx / parts, acc[1] + sy / parts];
-        onPan(fingerAt(acc), fingerAt(next), i + 1 < parts);
-        acc = Math.hypot(next[0], next[1]) > 2.6 ? [0, 0] : next;
+      if (sx || sy) {
+        const anew = way.fresh || way.straight;
+        way.fresh = false;
+        for (let i = 0; i < parts; i++) {
+          if (anew) acc = [0, 0];
+          const next = [acc[0] + sx / parts, acc[1] + sy / parts];
+          onPan(fingerAt(acc), fingerAt(next), i + 1 < parts, anew);
+          acc = anew || Math.hypot(next[0], next[1]) > 2.6 ? [0, 0] : next;
+        }
       }
     } else if (sx || sy) {
       onPan([0, 0], [sx, sy], false);
@@ -818,7 +883,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
    */
   D.step = (now) => { flush(); const g = stepRun(now), w = stepWheel(now), c = stepCoast(now); return g || w || c || (pts.size === 1 && performance.now() - heldAt < HOLD_MS); };
   /** Drop every move still on its way (the page shows another pattern, or the same one from its opening place). */
-  D.stop = () => { pend = null; last = null; coasting = null; run = null; wheeling = false; rem = [0, 0]; lead = [0, 0]; acc = [0, 0]; wPrev = 0; };
+  D.stop = () => { pend = null; last = null; coasting = null; run = null; wheeling = false; rem = [0, 0]; lead = [0, 0]; acc = [0, 0]; wPrev = 0; wayEnds(); };
   canvas.addEventListener('wheel', D.wheel, { passive: false });
   canvas.addEventListener('dblclick', () => onReset());
   D.redrawGL = () => { if (chainGL) chainGL.redraw(); };
