@@ -928,7 +928,21 @@ try {
   ({ ctx, page } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }));
   ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'a phone: nothing sticks out sideways');
   ok(await page.evaluate(() => { const r = document.getElementById('cut').getBoundingClientRect(); return r.height >= 36 && r.width >= 60; }), 'a phone: Cut is large enough to tap');
+  await page.locator('#c3').scrollIntoViewIfNeeded(); await page.waitForTimeout(100);
+  const c3Gutter = await page.evaluate(() => {
+    const r = document.getElementById('c3').getBoundingClientRect();
+    const midY = Math.max(20, Math.min(window.innerHeight - 20, r.top + r.height * 0.5));
+    const el = document.elementFromPoint(window.innerWidth - 20, midY);
+    return { gap: Math.round(window.innerWidth - r.right), hitsCanvas: !!(el && (el.tagName === 'CANVAS' || el.closest('.stage'))) };
+  });
   await page.locator('#c2').scrollIntoViewIfNeeded(); await page.waitForTimeout(200);
+  const c2Gutter = await page.evaluate(() => {
+    const r = document.getElementById('c2').getBoundingClientRect();
+    const midY = Math.max(20, Math.min(window.innerHeight - 20, r.top + r.height * 0.5));
+    const el = document.elementFromPoint(window.innerWidth - 20, midY);
+    return { gap: Math.round(window.innerWidth - r.right), hitsCanvas: !!(el && (el.tagName === 'CANVAS' || el.closest('.stage'))) };
+  });
+  ok(c3Gutter.gap >= 36 && !c3Gutter.hitsCanvas && c2Gutter.gap >= 36 && !c2Gutter.hitsCanvas, 'a phone: right scroll strip beside both canvases is >= 36 px and not intercepted by a canvas', `(#c3=${c3Gutter.gap}px, #c2=${c2Gutter.gap}px)`);
   a = await discAt(page, 0); b = await discAt(page, 1);
   await page.touchscreen.tap(a[0], a[1]); await page.touchscreen.tap(b[0], b[1]);
   ok((await state(page)).sel.join() === 'f0,f1', 'a phone: two taps choose two features');

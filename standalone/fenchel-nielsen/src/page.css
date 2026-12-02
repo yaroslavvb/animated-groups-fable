@@ -181,6 +181,15 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .notes-body p { margin: 8px 0; }
 .notes-body .fine { color: var(--muted); font-size: 14.5px; }
 
+/* on phones and narrow touch screens, keep a wider right scroll gutter beside the canvases (>= 2x the desktop 14 px)
+   so thumbs can scroll past the visualizers without them intercepting vertical swipes (and clearing Android's back-gesture edge) */
+@media (max-width: 600px), (max-width: 899px) and (pointer: coarse) {
+  .app {
+    padding-right: max(40px, calc(26px + env(safe-area-inset-right, 0px)));
+    padding-left: max(10px, env(safe-area-inset-left, 0px));
+  }
+}
+
 @media (max-width: 520px) {
   .pane-head { flex-wrap: wrap; row-gap: 4px; }
   .pane-sub { flex: 1 1 100%; order: 5; white-space: normal; }
