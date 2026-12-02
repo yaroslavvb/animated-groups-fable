@@ -109,8 +109,9 @@ tenth (about 21:25): *"for the twist controls, allow two fingered drag on trackp
 | mirror with corner points is a crown | digits after a ∗ are that mirror's corners (`33*23`, `333*4`, `o*22`). A crown hangs on the surface by a neck, a cut that is there from the start with a card of its own (Length, Twist, no Join), and the crown is ONE feature with a chip: cuts go round its neck. Behind the neck the pattern is reflected in the crown's lines (drawn thin from corner to corner) and every corner of order n has a print of 2n commas, each the mirror image of its neighbours. On the surface the crown is a cup with a point for every corner, turned by the neck's Twist. Its corners are not cut apart here: the arcs between them are numbers held still |
 | modify controls without getting everything off | the cuts not made yet are hidden coordinates, held still; every slider moves one number |
 | rotate the corners less | a Cut pinches the ball where the ends stand. Two that stand side by side: no cone point turns (it was 77 to 223 degrees). Two opposite, or with another between them: they lean about 20 degrees, the rest lean away, and the piece comes off; nothing is spread out again, and no piece is turned to show the twist (it was 208 to 289 degrees for two opposite corners of 3333; now 22 for the lean, and up to 40 more if the piece has to swing aside to stay in sight) |
-| a much simpler rendering (ie, commas) that is fast | untick `chainmail`: round every copy of a cone point of order p a pinwheel of p commas in its colour, rigid, tied to the cone point (no cells to work out: 2 to 3 ms a frame). It was the print the page opened with until his ask of 30 Nov |
-| voronoi chainmail … without obvious cuts | the print the page opens with: a collar round every copy of every feature, one colour and one tier per feature. In either print cuts are not drawn (tick `cuts` for thin lines); pointing at a card marks the cone points on its carved side large |
+| a much simpler rendering (ie, commas) that is fast | choose `Commas` from the list of prints (until 2 Dec a tick box, `chainmail`): round every copy of a cone point of order p a pinwheel of p commas in its colour, rigid, tied to the cone point (no cells to work out: 2 to 3 ms a frame). It was the print the page opened with until his ask of 30 Nov |
+| voronoi chainmail … without obvious cuts | the print the page opens with: a collar round every copy of every feature, one colour and one tier per feature. In no print are cuts drawn (until 2 Dec a tick box, `cuts`, drew them as thin lines: he asked for it to go); pointing at a card marks the cone points on its carved side large |
+| remove the "cuts" checkbox, and instead of Voronoi, have a clickable thing … select other patterns. Figure out maybe five other compelling patterns … I want the weave and also maybe other patterns. Just give me some options (2 Dec) | the Pattern pane's head names the print, `Voronoi chainmail`, and the name opens a list: `Commas`, `Pebbles`, `Rings`, `Ripples`. The section "The print is chosen from a list" below has what each is and how it is made. The weave is not in the list yet |
 
 **Which surfaces.** Cone points of orders 2 to 9, handles, mirrors and crowns (a mirror with up to six corners),
 hyperbolic, with three to eight features (a cone point is one, a mirror or a crown one, a handle two), and 2222
@@ -330,16 +331,16 @@ other typed in the gray field. Crosscaps, a crown on a surface with fewer than t
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 115 tests, about 30 s with two workers (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (13 on the chainmail holding still: test/chain-steady.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 124 tests, about 30 s with two workers (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (13 on the chainmail holding still: test/chain-steady.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>]   # 256 checks (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>]   # 268 checks (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
 node tools/shots.mjs <dir> --steps steps.json   # pictures of any states
-node tools/steady.mjs '<address>'               # does a collar jump anywhere along any slider of that state? (half a minute)
+node tools/steady.mjs '<address>' [--print pebbles|rings|ripples]   # does a collar (or that print's cells) jump anywhere along any slider of that state? (half a minute)
 npm run test:120hz   # the other session's check of frame gaps and layout reads (tools/jitter-120hz-check.mjs): on the mini, see "Merged with the 120 Hz change"
 ```
 
@@ -630,7 +631,103 @@ of that, both in the checks and neither in the page:
   the pane is never made has the same gaps: the tail of the test's own timers, as far as I can tell, not a slower
   page. No other case differs.
 
+## The print is chosen from a list (Wed 2 Dec 2026)
+
+His ask in [the session](https://spacesheep.dev/sessions/claude-code/b28002b1-724b-561c-88f5-e85518377d71):
+
+> remove the "cuts" checkbox, and instead of Voronoi, have a clickable thing. Right now, it says Voronoi. I should be
+> able to click it and select other patterns. Figure out maybe five other compelling patterns. For ideas, maybe look
+> at bangs and rings here (https://spacesheep.dev/@yaroslavvb/spherical-pillow-playground#k=2222&m=0123&l=1&tw=-0.5&v=149.6%2C-11.7&tab=bands) .
+> Okay, in addition to existing things, I want the weave and also maybe other patterns. Just give me some options.
+
+How I read it. "Voronoi" is the chainmail (the playground's tab for collars is called Voronoi, PQRS Weaves calls it
+Voronoi Chainmail; this page's tick box said `chainmail`). "bangs and rings" is the playground's tab Bands & rings.
+"Just give me some options": build them, so that he can choose among them on the page.
+
+**What is on the page.** The two tick boxes are gone. In the head of the Pattern pane stands the name of the print,
+a quiet `<select id="print">` (a word and a small arrow), which opens the list. The simplified page keeps to the
+chainmail and shows no list.
+
+| in the list | `print=` | what it is |
+| --- | --- | --- |
+| Voronoi chainmail | (none) | as before: every feature's collar, the rim of its cell pushed out so that neighbours link. What a bare address shows |
+| Commas | `commas` | as before: the plain print, by the pane of Two features, two handles |
+| Pebbles | `pebbles` | every cell itself, drawn in to 0.9 of the way to its walls, corners rounded, filled in the feature's colour with a thin dark rim |
+| Rings | `rings` | one round ring a feature, the largest that fits inside its link of mail: a circle about a cone point, a curve at one distance beside a waist or a mirror, a horocycle about a cusp. A mail ribbon |
+| Ripples | `ripples` | the level curves of the distance to the nearest feature, a fixed step apart: rings of one radius after another round each feature, each as far round as the cell goes. Plain lines in the feature's colour |
+
+The cuts are no longer drawn as lines anywhere (`#belts` and its drawing are gone from `disc.js`; the helper that
+lays a band along a line stays for the weave). An older address opens as it did, less those lines: `print=commas`
+and `print=chain` are still read, `cuts=1` is ignored and is no longer written, a print the page does not know is
+the chainmail. `window.fn.state().print` is the print's name (`chain`, `commas`, `pebbles`, `rings`, `ripples`),
+`state().prints` the list, and `window.fn.setPrint(name)` chooses one.
+
+**One measurement, several prints** (`src/prints.js`). The chainmail is made by `rims` (`pattern.js`): along every
+ray from a feature, how far its cell reaches. The same measurement makes the three new prints, so each has what the
+chainmail has: it is the same however the surface is cut and wherever the picture stands, and it follows every
+Length and Twist without a jump. `rims` and `collars` (the flat 2222) take two new options: `own`, what a rim is held
+back by before another copy of its own feature (the mail: 0.84), and `make(info)`, which is handed the cell as
+measured (`info.rs`, ray by ray, with `info.pt(k, r)`, the point at the distance r along the ray k) and returns the
+feature's entry in place of the mail's rim.
+
+- Rings: the mail's own measurement, corners not rounded; the radius is the least of it.
+- Pebbles: both factors 0.9, corners rounded as the mail's. A band's or a cusp's cell is closed back along the
+  feature itself (a band's a hair beyond its line, so that the two ends of a handle meet with no line of the
+  ground between them).
+- Ripples: both factors 1 (the cell itself). The step between two rings is the surface's own: a third of the radius
+  of the disc that has one feature's share of the surface's area, which no slider changes (`rippleStep`), so under a
+  slider the rings keep their radii and only how far each goes round changes. An arc ends between two rays, where
+  the reach, taken straight between them, is the ring's radius: it grows from nothing as a ray comes up through it.
+  14 rings a feature at most; a cusp has four more below the horocycle it is measured from. A picture drawn small
+  leaves out every second ring, or more, where two would stand less than 7 px apart.
+
+An entry of `o.collar` for `disc.draw` is now a rim (the chainmail, as before) or a list of strands, each with a
+look: a ribbon with a dark edge (the default), a plain line, a filled shape, or the thin dark line round one. Filled
+shapes and their lines are looked at by every eighth point first, which says how large a copy is drawn; most are
+small and need no more.
+
+**Found on the way.** `Path2D.closePath()` takes as long as the path has points, in Chrome: with the thousand filled
+shapes of 23∞ in one path it took a third of the time of a drag (a frame's paint 11.8 ms; 2.3 ms without it, against
+3.5 ms for the chainmail there). A filled shape is now left open (a fill closes it), and a closed line ends with a
+line back to its first point.
+
+**Checked.** `node --test`: 124 of 124 (9 new, `test/prints.test.js`: arcs of ripples, every print on every kind of
+surface, rings and ripples where they should be, the step under sliders and a Cut, and sweeps of every Length and
+Twist for jumps in the cells the prints are drawn from, 2222 too). `tools/check.mjs`: 268 of 268 (13 new: the
+list, every print drawn and named in the address, no two alike, a Cut moves none, a Twist moves each, a chosen
+feature is marked, the other kinds of surface, old addresses, a phone's width, the simplified page).
+`tools/steady.mjs` takes `--print pebbles|rings|ripples` and sweeps the cells of that print: clean on his five-cut
+state of 30 Nov in all three. The 120 Hz check on the mini (`tools/jitter-compare.sh`), with six new cases, 18 to 23
+(a drag of each new print on 3333, o33 and 23∞): level with the build before it over eight interleaved rounds each.
+The six new cases passed in every round (no frame lost in most, one at most; the page's work in a frame 3 to 6.5 ms
+at the 95th centile); case 15 fails on both builds in every round and case 7 on both in most, as before. The tool
+now says who read the canvas's place when a case reads it more often than it may (`measured by: …`): case 18 reads
+it twice before its first frame, as case 3 does (the pointer that comes over the pattern, then the press), and is
+allowed that.
+
+**Beside the WebGL chainmail.** While this was being checked another session gave the chainmail a renderer of its
+own (`src/chain-gl.js`, commit `d43a23f0`: a WebGL canvas under this page's canvas, which then draws the names and
+the dots alone). The two were put together so: that renderer draws the chainmail and nothing else; every other
+print of the cells is a list of strands, is drawn by `disc.js` as before, and the WebGL canvas is hidden for it
+(`disc.js`: the renderer is asked only when no feature's entry has `strands`). Checked again on the two together:
+`node --test` 123 of 123 test by test, `tools/check.mjs` 268 of 268, and the 120 Hz check level with that
+session's build over two interleaved rounds each (the six cases of the new prints passed in both).
+One of this page's own checks failed on that session's build and on the two together, and was wrong: it measured
+how far the picture stood from where a mouse had left it as the acosh of a product, which makes 2.1e-8 of one
+unit in the last place of a product that should be 1 (a point against itself), and asked for less than 1e-9. It
+now measures from the difference of the two points (`dh` in `tools/check.mjs`), which gives 0 for the same point.
+
+**A line round a small shape.** A dark line half a pixel wide round a pebble was beaded: dark where it fell on one
+row of the screen's pixels, pale where it fell between two. A pebble's line is now never thinner than 0.8 px on the
+screen, and one that would be is drawn fainter by as much (`EDGE_MIN` in `disc.js`).
+
 ## Choices of mine he has not judged
+
+- The list of prints: a plain select in the pane's head, a word and an arrow (not chips, not a menu of pictures);
+  the names Pebbles, Rings and Ripples and their order; pebbles at 0.9 of their cells, and the two ends of a handle
+  touching along the waist; one ring a feature; ripples as plain lines with no dark edge, three to a feature's fair
+  share of the surface, thinned where they are drawn small; no list on the simplified page; which three prints
+  these are at all ("Figure out maybe five": with the weave they are four).
 
 - A finger on the glass: the trackpad's own filter, so the picture trails the finger by a twentieth of a second;
   on the pattern a swipe of the middle of the disc, not a drag of what the finger holds; a run at the rate of a
@@ -697,8 +794,8 @@ of that, both in the checks and neither in the page:
 - At a cusp the picture stops (it slid on along the horocycle before): pushed aslant against the cusp it creeps.
 - In the commas print a drag still coasts on when let go while it moves (the pane's numbers); in the chainmail it
   stops where the hand lets go, as it always did.
-- Cuts are not drawn in the pattern unless `cuts` is ticked; a chosen cut lights the commas (or collars) of what it
-  carved off.
+- Cuts are not drawn in the pattern (the tick box that drew them went on 2 Dec, at his word); a chosen cut lights
+  the commas (or collars) of what it carved off.
 - The hidden coordinates: when a cut crosses hidden cuts, the twists of neighbouring visible cuts are re-read and
   their sliders may show new numbers (the pattern does not move).
 - Lengths 0.6 to 7 on the sliders (a cut made longer keeps its own range), twists within half a turn; a cut longer
@@ -707,6 +804,13 @@ of that, both in the checks and neither in the page:
 
 ## Not built
 
+- The weave, which he asked for by name on 2 Dec ("I want the weave"): a band along every short simple closed
+  geodesic. Its engine is being written and is not on the page yet (`tree.js` already carries what its walk needs:
+  the neighbour records' `i`, `m`, `d`, and `stepOf`; nothing on the page reads them). A weave whose bands pass over
+  and under one another by turns is ruled out: where three bands cross at one point the order of three crossings
+  changes at once, a jump under a slider.
+- A fifth print of the cells (petals with as many lobes as the cone point's order, rays to the cell's walls, or the
+  net that joins neighbouring features).
 - The arcs inside a crown: its corners cannot be chosen or cut apart, and the lengths of the arcs between them (one
   number less than there are corners) open at 2.4 and are held still. On the Orbifold editor they have sliders.
 - A crown on a surface with fewer than three features: the polygon `*2345` (no neck: the whole surface is the

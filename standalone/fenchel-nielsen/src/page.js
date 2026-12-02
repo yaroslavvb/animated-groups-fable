@@ -6,6 +6,7 @@
 
 import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, shift, settle, recentre, refresh, refreshView, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, orderText, cuspDepth, CUSP_DEPTH_MAX, COLORS } from './model.js';
 import { collars, rims, scene, pick } from './pattern.js';
+import { printOf, rippleStep, CELL_PRINTS } from './prints.js';
 import { sizesFor, polysFor, framesOf, retie, kaleidoPolys, CORNER_SIZE } from './commas.js';
 import { build, planCut, planJoin, retarget, mix, pose, capOf, layoutToken, layoutFrom } from './figure.js';
 import { createStage3, hex3 } from './gl3.js';
@@ -52,7 +53,7 @@ let dirty2 = true, dirty3 = true, raf = 0, sc = null;
 let pendingSlide = null;
 let cutInkCached = '#0f766e';
 let sub2Text = '', sub3Html = '', statusHtml = '';
-const sub2El = $('sub2'), sub3El = $('sub3'), statusEl = $('status'), cutBtnEl = $('cut'), beltsEl = $('belts');
+const sub2El = $('sub2'), sub3El = $('sub3'), statusEl = $('status'), cutBtnEl = $('cut'), printEl = $('print');
 let twisting = null, twistOff = 0;   // the cut whose Twist is being moved just now (a handle's tube then shows its line)
 let active = null;             // the cut whose card is pointed at or being moved
 let glide = null;              // the pattern on its way to a cut (the target on a card): { id, auto, p, b, e, t0 }
@@ -67,7 +68,15 @@ let moves = 0;                 // how many times the picture has been moved (a s
 const unslide = () => { if (slid !== null) { slid = null; say(''); say(); } };
 // the print: the chainmail (what a page opens with: his ask of Mon 30 Nov 2026, "make the chainmail setting the
 // default visualizer") or commas (plain: his ask of 29 Nov); the commas' angles, sizes and outlines
-const print = { chain: true, theta: [], size: [], polys: [], corner: [] };
+const print = { kind: 'chain', theta: [], size: [], polys: [], corner: [] };
+/**
+ * The prints the pattern can be drawn in (his ask of Wed 2 Dec 2026: "instead of Voronoi, have a clickable thing ...
+ * I should be able to click it and select other patterns"). 'chain' is the Voronoi chainmail, what a bare address
+ * shows; 'commas' the plain print; the others are made of the same cells as the chainmail (prints.js).
+ */
+const PRINTS = ['chain', 'commas', ...CELL_PRINTS];
+/** Is the print made of strands laid at every copy of every feature (the chainmail and its kin)? */
+const strandy = () => print.kind !== 'commas';
 
 const viewOf = () => ({ orders: m.st.orders, pieces: piecesOf(m), cuts: cutsOf(m) });
 const cutNo = (id) => { const i = cutsOf(m).findIndex((c) => c.id === id); return i < 0 ? '' : String(i + 1); };
@@ -199,11 +208,11 @@ function markRefsOf(T, raw) {
 /**
  * Hand the pane the pattern as it is now. moving: a slider is still held (the pane then draws coarser and fills in
  * when it rests). fresh: a new surface or a jump of the picture: the pane starts from this page's view. If no tile
- * can be had (pane.js says why), or the chainmail is ticked, or the surface is flat, the page draws the pattern
+ * can be had (pane.js says why), or the print is not the commas, or the surface is flat, the page draws the pattern
  * itself as before.
  */
 function paneBuild(moving = false, fresh = false) {
-  if (!pane || !paneWant || !m || m.kind !== 'H' || print.chain || cusped(m.st)) { paneOff(); return null; }
+  if (!pane || !paneWant || !m || m.kind !== 'H' || print.kind !== 'commas' || cusped(m.st)) { paneOff(); return null; }
   const t0 = performance.now();
   let T = null;
   try { T = tileOf(m, null, paneSig === sigText(m) ? paneReach : 0); } catch { T = null; }
@@ -347,7 +356,7 @@ function shot() {
 }
 function hush() { $('hint3').dataset.off = '1'; }
 /** The feature under a point of the pattern, as the engine names it (the pattern's own list numbers every feature: cone points, then the ends of handles). */
-const hitAt = (p, unit) => { const h = sc ? pick(m, beltsEl.checked ? sc : { ...sc, lines: sc.lines.filter((l) => l.mirror) }, p, Math.min(1.3, Math.max(0.42, 15 * unit)), Math.max(0.1, 7 * unit)) : null; return h && h.f !== undefined ? (h.f < feats.length ? feats[h.f].end : (feats.find((x) => x.kind === 'crown' && x.corners.includes(h.f - feats.length)) || {}).end || null) : h; };
+const hitAt = (p, unit) => { const h = sc ? pick(m, { ...sc, lines: sc.lines.filter((l) => l.mirror) }, p, Math.min(1.3, Math.max(0.42, 15 * unit)), Math.max(0.1, 7 * unit)) : null; return h && h.f !== undefined ? (h.f < feats.length ? feats[h.f].end : (feats.find((x) => x.kind === 'crown' && x.corners.includes(h.f - feats.length)) || {}).end || null) : h; };
 $('c2').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch') return; const r = disc.rect(), at = disc.toPoint(ev.clientX - r.left, ev.clientY - r.top); ev.currentTarget.style.cursor = at && hitAt(at.p, disc.unitAt(at.p)) ? 'pointer' : ''; });
 
 /**
@@ -507,9 +516,12 @@ const times = { collars: 0, scene: 0, paint: 0, cones: 0, build: 0, builds: 0 };
  * feature's comma stands (which no slider jerks and no Cut moves), so that a Cut leaves it as it is.
  */
 function chainOf() {
-  if (m.kind === 'E') return collars(m, undefined, print.theta);
+  const kind = print.kind;
+  if (m.kind === 'E') return kind === 'chain' ? collars(m, undefined, print.theta) : printOf(m, print.theta, kind);
   const starts = {};
   for (const x of feats) starts[x.key] = print.theta[x.i] || 0;
+  // (another print of the same cells: a list of strands for every feature)
+  if (kind !== 'chain') { const made = printOf(m, starts, kind); return feats.map((x) => made[x.key] || null); }
   const got = rims(m, starts);
   return feats.map((x) => { const r = got[x.key]; if (!r) return null; const pts = r.pts; pts.open = r.open; pts.reach = r.reach; pts.h = r.h; pts.i0 = r.i0; return pts; });
 }
@@ -520,13 +532,13 @@ function chainOf() {
  */
 function sceneRadius() {
   let reach = 0;
-  if (print.chain && collar && m.kind === 'H') for (const p of collar) if (p && p.reach > reach) reach = p.reach;
+  if (strandy() && collar && m.kind === 'H') for (const p of collar) if (p && p.reach > reach) reach = p.reach;
   return Math.min(7.4, disc.radius() + Math.max(0, reach - 1));
 }
 function draw2(preRaw = null) {
-  const key = encode(m), t0 = performance.now();
-  if (print.chain && key !== collarFor) { collar = chainOf(); collarFor = key; times.collars = performance.now() - t0; }
-  if (!print.chain) times.collars = 0;
+  const strands = strandy(), key = print.kind + '|' + encode(m), t0 = performance.now();
+  if (strands && key !== collarFor) { collar = chainOf(); collarFor = key; times.collars = performance.now() - t0; }
+  if (!strands) times.collars = 0;
   disc.kind = m.kind;
   const t1 = performance.now();
   // (the pane's list of what to print: the copies of the cone points, and one comma a turn for every end of a handle)
@@ -549,9 +561,9 @@ function draw2(preRaw = null) {
   for (const x of feats) if (x.kind === 'crown' && cones.has(x.i)) for (const k of x.corners) cones.add(nF + k);      // (a chosen crown lights its corners)
   // (with the chainmail the cone points have collars; an end of a handle keeps its comma in either print)
   // (the chainmail has no commas at all: his note of Mon 30 Nov 2026, "For the chainmail, I don't need the commas")
-  const polys = (print.chain ? print.polys.map(() => null) : print.polys).map((pp, i) => (feats[i].kind === 'crown' ? null : pp)).concat(print.chain ? print.corner.map(() => null) : print.corner);
+  const polys = (strands ? print.polys.map(() => null) : print.polys).map((pp, i) => (feats[i].kind === 'crown' ? null : pp)).concat(strands ? print.corner.map(() => null) : print.corner);
   const ID = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-  disc.draw({ kind: m.kind, scene: sc, collar: print.chain ? collar : [], commas: { polys, frames: frames.concat(corners.map(() => ID)), size: print.size.concat(corners.map(() => CORNER_SIZE)) }, colors: feats.map((x) => x.color).concat(corners.map((_, k) => (crownOf(k) || { color: '#555' }).color)), sel: { cones, cuts }, mark: active !== null ? new Set(carvedSide(active)) : null, preview: sel.length === 2 ? pv : null, names: feats.map((x) => (x.kind === 'crown' ? null : x.name)).concat(corners.map(() => null)), dark: !!(mq && mq.matches), belts: beltsEl.checked, over: paneOn, cutInk: cutInkCached });
+  disc.draw({ kind: m.kind, scene: sc, collar: strands ? collar : [], levelGap: print.kind === 'ripples' ? rippleStep(m) : 0, commas: { polys, frames: frames.concat(corners.map(() => ID)), size: print.size.concat(corners.map(() => CORNER_SIZE)) }, colors: feats.map((x) => x.color).concat(corners.map((_, k) => (crownOf(k) || { color: '#555' }).color)), sel: { cones, cuts }, mark: active !== null ? new Set(carvedSide(active)) : null, preview: sel.length === 2 ? pv : null, names: feats.map((x) => (x.kind === 'crown' ? null : x.name)).concat(corners.map(() => null)), dark: !!(mq && mq.matches), over: paneOn, cutInk: cutInkCached });
   times.paint = performance.now() - t2;
 }
 /** What is printed in plain sight: the copies of the features within SIGHT of the picture's centre (a comma there is a fifth of its full size). */
@@ -842,7 +854,7 @@ function sameView(a, b) {
 }
 function fullAddress() {
   const base = encode(m), tok = endTokens(m), f = freshOf(base, tok), parts = [base];
-  if (!print.chain) parts.push('print=commas');                           // (the chainmail is what a bare address shows)
+  if (print.kind !== 'chain') parts.push('print=' + print.kind);          // (the chainmail is what a bare address shows)
   if (print.theta.some((t) => Math.abs(t) > 5e-4)) parts.push('a=' + print.theta.map((t) => String(Math.round(t * 1e4) / 1e4)).join('_'));
   const v = viewToken(m);
   if (v && !sameView(v, f.v)) parts.push('v=' + v);
@@ -851,7 +863,6 @@ function fullAddress() {
   const g = layoutToken(L, tok.of);
   if (g && g !== f.g) parts.push('g=' + g);
   if (sel.length) parts.push('s=' + sel.map(tok.of).join(''));
-  if ($('belts').checked) parts.push('cuts=1');
   return parts.join('&');
 }
 /** Is the page shown inside another (Spacesheep's viewer)? Then its own address is out of sight. */
@@ -882,9 +893,9 @@ function lookOf(hash, model) {
   const a = (q.get('a') || '').split(/[,_]/).map(Number), eye = (q.get('eye') || '').split('_').map(Number);
   const lim = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
   return {
-    chain: q.get('print') !== 'commas', theta: Array.from({ length: n }, (_, f) => (Number.isFinite(a[f]) ? a[f] : 0)),
+    print: PRINTS.includes(q.get('print')) ? q.get('print') : 'chain', theta: Array.from({ length: n }, (_, f) => (Number.isFinite(a[f]) ? a[f] : 0)),
     eye: eye.length === 3 && eye.every(Number.isFinite) ? { az: eye[0], el: lim(eye[1], -1.45, 1.45), zoom: lim(eye[2], 0.45, 3.5) } : { ...EYE0 },
-    g: q.get('g') || '', s: q.get('s') || '', cuts: q.get('cuts') === '1',
+    g: q.get('g') || '', s: q.get('s') || '',
   };
 }
 function load(model, { keepField = false, look = null } = {}) {
@@ -899,12 +910,12 @@ function load(model, { keepField = false, look = null } = {}) {
   print.size = sizesFor(makeModel(sigOf(m)));
   print.polys = polysFor(m, print.size);
   print.theta = look ? look.theta : new Array(n).fill(0);
-  if (look) print.chain = look.chain;
-  // (every feature has its collar in the chainmail, the ends of handles too: any surface can be shown that way)
-  $('chain').checked = print.chain; $('chain').disabled = false;
-  // (from an address: the figure as it stood, where he looked at it from, and the cuts drawn or not)
+  if (look) print.kind = look.print;
+  // (every feature has its cell, the ends of handles too: any surface can be shown in any of the prints)
+  if (printEl) printEl.value = print.kind;
+  // (from an address: the figure as it stood, and where he looked at it from)
   L = (look && look.g && layoutFrom(viewOf(), look.g, endTokens(m).end)) || build(viewOf()); now3 = L;
-  if (look) { stage.view = { ...look.eye }; $('belts').checked = look.cuts; }
+  if (look) stage.view = { ...look.eye };
   draw3.first = true;
   const sig = sigText(m);
   let chip = false;
@@ -952,8 +963,14 @@ $('cut').addEventListener('click', cutNow);
 $('startover').addEventListener('click', () => load(makeModel(sigOf(m))));
 $('reset3').addEventListener('click', () => { stage.resetView(); });
 $('reset2').addEventListener('click', centre);
-$('belts').addEventListener('change', () => { address(); dirty2 = true; request(); });
-$('chain').addEventListener('change', (ev) => { print.chain = ev.target.checked; paneBuild(false, true); address(); dirty2 = true; request(); });
+/** Another print: the pattern is drawn anew, where it stands. */
+function setPrint(kind) {
+  if (!PRINTS.includes(kind)) return;
+  print.kind = kind;
+  if (printEl && printEl.value !== kind) printEl.value = kind;
+  collarFor = ''; paneBuild(false, true); address(); dirty2 = true; request();
+}
+if (printEl) printEl.addEventListener('change', (ev) => setPrint(ev.target.value));
 // (an address typed or pasted into the bar, or handed down by the page around this one)
 window.addEventListener('hashchange', () => {
   let h = location.hash.slice(1);
@@ -999,4 +1016,4 @@ theme();
 coiCtrl.init();
 if (!stage.ok) $('hint3').textContent = 'This browser has no WebGL2: the surface cannot be drawn here.';
 // for the checks (tools/check.mjs): the page's state in plain words
-window.fn = { state: () => ({ sig: sigText(m), kind: m.kind, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.chain ? 'chain' : 'commas', theta: print.theta.slice(), canCut: !$('cut').disabled }), choose: (k) => choose(k), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), paneGap, times, coi: () => coiCtrl.getState() };
+window.fn = { state: () => ({ sig: sigText(m), kind: m.kind, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), theta: print.theta.slice(), canCut: !$('cut').disabled }), choose: (k) => choose(k), setPrint, cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), paneGap, times, coi: () => coiCtrl.getState() };

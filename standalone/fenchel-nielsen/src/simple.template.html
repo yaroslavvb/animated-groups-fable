@@ -63,8 +63,13 @@
         <span class="pane-title">Pattern</span>
         <span class="pane-sub" id="sub2">Poincaré disc</span>
         <span class="head-gap"></span>
-        <label class="tick" hidden><input type="checkbox" id="chain" checked> chainmail</label>
-        <label class="tick" hidden><input type="checkbox" id="belts"> cuts</label>
+        <select id="print" hidden aria-hidden="true">
+          <option value="chain">Voronoi chainmail</option>
+          <option value="commas">Commas</option>
+          <option value="pebbles">Pebbles</option>
+          <option value="rings">Rings</option>
+          <option value="ripples">Ripples</option>
+        </select>
         <button class="btn-quiet" type="button" id="reset2" aria-label="Centre the pattern" title="Centre">Centre</button>
       </div>
       <div class="stage stage-disc">

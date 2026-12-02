@@ -1,0 +1,146 @@
+// prints.js — the other prints made of the features' cells (his ask of Wed 2 Dec 2026: "instead of Voronoi, have a
+// clickable thing ... I should be able to click it and select other patterns. Figure out maybe five other compelling
+// patterns. For ideas, maybe look at bands and rings").
+//
+// The chainmail is one way of drawing a feature's cell, the part of the surface that lies nearer to it than to any
+// other feature (pattern.js, rims): its rim, pushed out so that neighbours link. These are others. Each is made of
+// the same measurement, how far the cell reaches along every ray from its feature, so each has what the chainmail
+// has: it is the same however the surface is cut and wherever the picture stands, and it moves continuously with
+// every Length and Twist.
+//
+//   rings    the largest round ring that fits inside a feature's link of mail: a circle about a cone point, a curve
+//            at one distance beside a line, a horocycle about a cusp ("Cone circles" of the Spherical pillow playground)
+//   pebbles  the cell itself, drawn in a little from its walls, its corners rounded, filled in the feature's colour
+//   ripples  the level curves of the distance to the nearest feature, a fixed step apart: round every feature the
+//            rings of one radius after another, each as far as the cell goes, where the next feature's take over
+//
+// An entry is a list of strands with { strands: true, reach }; a strand is a list of points with
+//   open     an open run (else closed)
+//   h, i0    how far apart its points stand, and how its points are counted (as a rim's: pattern.js, rims)
+//   look     'mail' (a ribbon with a dark edge, the default), 'plain' (a line in the feature's colour), 'fill' (its
+//            inside, in the feature's colour), 'edge' (a thin line in the dark of the feature's colour)
+//   rib, wmax   half its width on the surface, and its width on the screen at most (px)
+//   half     for a 'fill' made of a rim and its way back along the feature's line: how many points the rim has
+//   level    for a ripple: which ring it is (a picture drawn small leaves out every second, or more)
+
+import { rims, collars, OVERLAP } from './pattern.js';
+import { areaOf } from './tree.js';
+import { AREA } from './flat.js';
+
+/** How far a pebble comes towards its cell's walls (1: all the way; the mail goes 1.08 of it). */
+export const PEBBLE = 0.9;
+/** How many rings a feature has if its cell is a disc of its share of the surface; and how many any feature has at most. */
+export const RIPPLES = 3, RIPPLES_MAX = 14;
+/** A cusp's rings go on down the cusp, each shorter than the last: this many are drawn below the horocycle it is measured from. */
+export const RIPPLES_DOWN = 4;
+/** Two neighbouring bands' fills overlap by this much across their line (no hairline of the ground between them). */
+const SEAM = 0.004;
+
+/**
+ * The step between two ripples: a third of the radius of the disc that has a feature's share of the surface's area.
+ * The area is the same for every shape of a surface, so no slider changes the step: under a slider the rings keep
+ * their radii, and only how far each goes round its feature changes.
+ */
+export function rippleStep(model) {
+  if (model.kind !== 'H') return Math.sqrt(AREA / 4 / Math.PI) / RIPPLES;
+  const st = model.st, mirrors = Array.from({ length: st.B || 0 }, (_, k) => ((st.crowns || [])[k] ? st.crowns[k].corners.map((j) => st.corners[j]) : []));
+  const feats = st.orders.length + 2 * (st.H || 0) + mirrors.length;
+  return Math.acosh(1 + areaOf(st.orders, st.H || 0, mirrors) / Math.max(1, feats) / (2 * Math.PI)) / RIPPLES;
+}
+
+const entry = (strands, reach) => Object.assign(strands, { strands: true, reach });
+const most = (rs) => { let t = 0; for (const x of rs) if (x > t) t = x; return t; };
+const least = (rs) => { let t = Infinity; for (const x of rs) if (x < t) t = x; return Number.isFinite(t) ? t : 0; };
+
+/** rings: one ring, as far off as the feature's link of mail comes nearest to it. */
+function ringOf(info) {
+  const r = least(info.rs), m = info.open ? info.n + 1 : info.n, pts = new Array(m);
+  for (let k = 0; k < m; k++) pts[k] = info.pt(k, r);
+  return entry([Object.assign(pts, { open: info.open, h: info.gap(r), i0: info.i0 })], info.reach(r));
+}
+
+/** pebbles: the rounded cell, filled; and its rim as a thin line. */
+function pebbleOf(info) {
+  const rs = info.round(info.rs), top = most(rs), m = info.open ? info.n + 1 : info.n, rim = new Array(m);
+  for (let k = 0; k < m; k++) rim[k] = info.pt(k, rs[k % info.n]);
+  const body = rim.slice(), h = info.gap(0.7 * top);
+  // (a band's or a cusp's cell: from its rim back along the feature itself. A band's goes a hair beyond its line.)
+  if (info.open) for (let k = info.n; k >= 0; k--) body.push(info.pt(k, info.kind === 'band' ? info.floor - SEAM : info.floor));
+  return entry([
+    Object.assign(body, { open: false, look: 'fill', h, half: info.open ? m : 0 }),
+    Object.assign(rim, { open: info.open, look: 'edge', h, i0: info.i0, rib: 0.014, wmax: 1.5 }),
+  ], info.reach(top));
+}
+
+/**
+ * Where a closed or open run of n rays reaches beyond rho: [[a, b], ...] in rays (no whole numbers at the ends: a
+ * run ends between two rays, where the reach, taken straight between them, is rho), or [[0, n, true]] for all of a
+ * closed run. For an open run the ray n is the first ray again (the next turn's), and runs end there.
+ */
+export function runsBeyond(rs, n, rho, closed) {
+  const v = (k) => rs[((k % n) + n) % n] - rho, out = [];
+  if (closed) {
+    let k0 = -1;
+    for (let k = 0; k < n; k++) if (!(v(k) > 0)) { k0 = k; break; }
+    if (k0 < 0) return [[0, n, true]];
+    let start = null;
+    for (let i = 1; i <= n; i++) {
+      const k = k0 + i, a = v(k - 1), b = v(k);
+      if (!(a > 0) && b > 0) start = k - 1 + a / (a - b);
+      else if (a > 0 && !(b > 0)) { if (start !== null) out.push([start, k - 1 + a / (a - b)]); start = null; }
+    }
+    return out;
+  }
+  let start = v(0) > 0 ? 0 : null;
+  for (let k = 1; k <= n; k++) {
+    const a = v(k - 1), b = v(k);
+    if (!(a > 0) && b > 0) start = k - 1 + a / (a - b);
+    else if (a > 0 && !(b > 0)) { if (start !== null) out.push([start, k - 1 + a / (a - b)]); start = null; }
+  }
+  if (start !== null) out.push([start, n]);
+  return out;
+}
+
+/** ripples: the rings of radius delta, 2 delta, ... about the feature, each as far round as the cell reaches. */
+const rippleOf = (delta) => (info) => {
+  const { n, rs, open } = info, top = most(rs), strands = [];
+  const J = Math.min(RIPPLES_MAX, Math.ceil(top / delta - 1e-9) - 1);
+  for (let j = info.kind === 'cusp' ? -RIPPLES_DOWN : 1; j <= J; j++) {
+    const rho = j * delta, h = info.gap(rho);
+    for (const [a, b, whole] of runsBeyond(rs, n, rho, !open)) {
+      if (whole) {
+        const pts = new Array(n);
+        for (let k = 0; k < n; k++) pts[k] = info.pt(k, rho);
+        strands.push(Object.assign(pts, { open: false, h, level: j, look: 'plain', rib: RIPPLE_RIB, wmax: RIPPLE_W }));
+        continue;
+      }
+      const k1 = Math.ceil(a - 1e-9), k2 = Math.floor(b + 1e-9), pts = [], lead = k1 - a > 1e-6;
+      if (lead) pts.push(info.pt(a, rho));
+      for (let k = k1; k <= k2; k++) pts.push(info.pt(k, rho));
+      if (b - k2 > 1e-6) pts.push(info.pt(b, rho));
+      if (pts.length < 2) continue;
+      // (counted as the feature's rim is, so that a picture that draws it with fewer points takes the same ones
+      // wherever a turn begins; the point before the first whole ray is one more)
+      strands.push(Object.assign(pts, { open: true, h, level: j, look: 'plain', rib: RIPPLE_RIB, wmax: RIPPLE_W, i0: info.i0 === undefined ? undefined : info.i0 + k1 - (lead ? 1 : 0) }));
+    }
+  }
+  return entry(strands, info.reach(Math.max(0, Math.min(top, J * delta))));
+};
+/** A ripple's line: half its width on the surface, and its width on the screen at most (px). */
+export const RIPPLE_RIB = 0.016, RIPPLE_W = 3.2;
+
+/** The prints made here, in the order the page lists them. */
+export const CELL_PRINTS = ['pebbles', 'rings', 'ripples'];
+
+/**
+ * A print made of the cells: kind is 'rings', 'pebbles' or 'ripples'. starts: as rims (hyperbolic: by the feature's
+ * key) or collars (flat: by the cone point's number) take it. Returns what they return, with the print's entries:
+ * { key: entry } (hyperbolic) or [entry, ...] (flat).
+ */
+export function printOf(model, starts, kind) {
+  const run = (overlap, opts) => (model.kind === 'H' ? rims(model, starts, overlap, opts) : collars(model, overlap, starts, opts));
+  if (kind === 'rings') return run(OVERLAP, { raw: true, make: ringOf });
+  if (kind === 'pebbles') return run(PEBBLE, { own: PEBBLE, make: pebbleOf });
+  if (kind === 'ripples') return run(1, { own: 1, raw: true, make: rippleOf(rippleStep(model)) });
+  throw new Error('printOf: no print called ' + kind);
+}

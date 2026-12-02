@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // steady.mjs — does the chainmail jump anywhere along a slider?
 //
-//   node tools/steady.mjs '<address>' [--steps 24] [--tol 0.02] [--only Twist|Length]
+//   node tools/steady.mjs '<address>' [--steps 24] [--tol 0.02] [--only Twist|Length] [--print pebbles|rings|ripples]
 //
 // The address is what the page shows (with or without the leading #). Every Length and every Twist of every cut that
 // has a card is moved over its whole run; the rim of every feature is worked out at each step (src/pattern.js, rims),
@@ -10,8 +10,12 @@
 // and the jump is printed. Made for his reports of Mon 30 Nov 2026 ("the orange things just pop out of nowhere ...
 // when moving handles, I need to make sure there are no abrupt changes"), which he sends as addresses.
 // Half a minute for a surface with five cuts. Exits 1 if a jump was found.
+// --print (or print=... in the address): the cells another print is drawn from (src/prints.js). Pebbles, rings and
+// ripples are drawn from the same measurement as the chainmail, with other factors, and follow it continuously; so
+// it is that measurement which is swept.
 import { decode, featuresOf, cutsOf, setTw, setLen } from '../src/model.js';
-import { rims, cornerFrame } from '../src/pattern.js';
+import { rims, cornerFrame, OVERLAP } from '../src/pattern.js';
+import { PEBBLE } from '../src/prints.js';
 import { apply, mul, inv, rot } from '../src/hyp.js';
 
 if (process.env.NODE_TEST_CONTEXT) process.exit(0);
@@ -24,10 +28,13 @@ const base = decode(addr);
 if (!base || base.kind !== 'H' || !addr) { console.log('usage: node tools/steady.mjs \'<address of a hyperbolic surface>\' [--steps 24] [--tol 0.02] [--only Twist|Length]'); process.exit(2); }
 const steps = Number(opt.steps || 24), tol = Number(opt.tol || 0.02);
 const theta = (new URLSearchParams(addr).get('a') || '').split(/[,_]/).map(Number);
+const printKind = opt.print || new URLSearchParams(addr).get('print') || 'chain';
+const FACTORS = { chain: [undefined, {}], commas: [undefined, {}], rings: [OVERLAP, { raw: true }], pebbles: [PEBBLE, { own: PEBBLE }], ripples: [1, { own: 1, raw: true }] };
+if (!FACTORS[printKind]) { console.log('no print called ' + printKind + ' (pebbles, rings, ripples)'); process.exit(2); }
 
 /** Every rim as numbers that do not depend on how it is laid: how far it stands off, ray by ray, or at 160 places along one turn. */
 function profiles(m) {
-  const F = featuresOf(m), starts = Object.fromEntries(F.map((x, i) => [x.key, theta[i] || 0])), got = rims(m, starts), out = {};
+  const F = featuresOf(m), starts = Object.fromEntries(F.map((x, i) => [x.key, theta[i] || 0])), got = rims(m, starts, FACTORS[printKind][0], FACTORS[printKind][1]), out = {};
   for (const x of F) {
     const rim = got[x.key];
     if (!rim.open) { const Fi = inv(mul(cornerFrame(m.geo, x.end.f), rot(starts[x.key]))); out[x.name] = rim.pts.map((q) => Math.acosh(Math.max(1, apply(Fi, q)[2]))); continue; }

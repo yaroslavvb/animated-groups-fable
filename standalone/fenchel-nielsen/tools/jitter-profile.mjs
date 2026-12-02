@@ -57,7 +57,8 @@ await page.addInitScript(() => {
 const cdp = await ctx.newCDPSession(page);
 await page.goto(url, { waitUntil: 'networkidle' });
 await page.waitForTimeout(300);
-if (which === 'commas') { await page.click('#chain'); await page.waitForTimeout(300); }
+if (which === 'commas') { await page.evaluate(() => { const box = document.getElementById('chain'); if (box) box.click(); else window.fn.setPrint('commas'); }); await page.waitForTimeout(300); }
+else if (which !== 'chain' && which) { await page.evaluate((k) => window.fn.setPrint && window.fn.setPrint(k), which); await page.waitForTimeout(300); }
 const box = await page.locator('#c2').boundingBox(), cx = Math.round(box.x + box.width / 2), cy = Math.round(box.y + box.height / 2);
 for (let r = 0; r < rounds; r++) {
   await page.evaluate(() => { const P = window.__prof; P.frames = []; P.ev = []; P.pings = []; P.asks = []; P.on = true; });

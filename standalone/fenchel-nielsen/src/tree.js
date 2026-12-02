@@ -246,7 +246,9 @@ export function geometry(st) {
       const e = st.pants[y][i];
       if (e.c === undefined || e.twin) continue;
       // a mirror: across it lies this very hexagon, reflected in the cuff
-      if (st.cuts[e.c].mir !== undefined) { const Rf = reflect(H.end[i].n), Rc = reflect(apply(Ci[y], H.end[i].n)); nb[y][0].push({ M: Rf, Mc: Rc, y, par: 0, via: { mirror: e.c } }); nb[y][1].push({ M: Rf, Mc: Rc, y, par: 1, via: { mirror: e.c } }); continue; }
+      // (via also names the step for good, whatever the numbers: the end i it leaves by; across a cut, which of the
+      // tiles along it, m and d; stepOf makes the same step again from that name)
+      if (st.cuts[e.c].mir !== undefined) { const Rf = reflect(H.end[i].n), Rc = reflect(apply(Ci[y], H.end[i].n)); nb[y][0].push({ M: Rf, Mc: Rc, y, par: 0, via: { mirror: e.c, i } }); nb[y][1].push({ M: Rf, Mc: Rc, y, par: 1, via: { mirror: e.c, i } }); continue; }
       const cut = st.cuts[e.c], L = cut.len, o = sides[e.c][0].y === y && sides[e.c][0].i === i ? sides[e.c][1] : sides[e.c][0];
       // Everything is written in the cuff's own coordinate (K_i: 0 at this hexagon's in-foot, running along its side):
       // this hexagon's side is [0, L/2], its mirror image's [-L/2, 0]; the hexagons across the cuff have their in-feet at
@@ -260,8 +262,8 @@ export function geometry(st) {
         const u = s + m * L;
         const cands = [{ D: ROT_PI, par: 0, lo: u - L / 2, hi: u }, { D: FLIP_Y, par: 1, lo: u, hi: u + L / 2 }];
         for (const cd of cands) {
-          if (Math.min(cd.hi, L / 2) - Math.max(cd.lo, 0) > eps) nb[y][0].push({ M: mulAll(Ki, tx(u), cd.D, Kji), Mc: mul(mul(Ac, mul(tx(u), cd.D)), Bc), y: o.y, par: cd.par, via: { cut: e.c } });
-          if (Math.min(cd.hi, 0) - Math.max(cd.lo, -L / 2) > eps) nb[y][1].push({ M: mulAll(Ki, tx(-u), FLIP_X, cd.D, Kji), Mc: mul(mul(Ac, mulAll(tx(-u), FLIP_X, cd.D)), Bc), y: o.y, par: cd.par, via: { cut: e.c } });
+          if (Math.min(cd.hi, L / 2) - Math.max(cd.lo, 0) > eps) nb[y][0].push({ M: mulAll(Ki, tx(u), cd.D, Kji), Mc: mul(mul(Ac, mul(tx(u), cd.D)), Bc), y: o.y, par: cd.par, via: { cut: e.c, i, m, d: cd.par } });
+          if (Math.min(cd.hi, 0) - Math.max(cd.lo, -L / 2) > eps) nb[y][1].push({ M: mulAll(Ki, tx(-u), FLIP_X, cd.D, Kji), Mc: mul(mul(Ac, mulAll(tx(-u), FLIP_X, cd.D)), Bc), y: o.y, par: cd.par, via: { cut: e.c, i, m, d: cd.par } });
         }
       }
     }
@@ -272,7 +274,7 @@ export function geometry(st) {
     if (!st.pants[y][1].twin) continue;
     const c = st.pants[y][1].c;
     const flipC = reflect(apply(Ci[y], [1, 0, 0]));                        // (the mirror in the line x = 0, as the centre sees it)
-    for (const par of [0, 1]) for (const r of nb[y][par].slice()) if (r.via.cut !== undefined && String(r.via.cut) === String(c)) nb[y][par].push({ M: mul(FLIP_X, r.M), Mc: mul(flipC, r.Mc), y: r.y, par: r.par, via: { mirror: c } });
+    for (const par of [0, 1]) for (const r of nb[y][par].slice()) if (r.via.cut !== undefined && String(r.via.cut) === String(c)) nb[y][par].push({ M: mul(FLIP_X, r.M), Mc: mul(flipC, r.Mc), y: r.y, par: r.par, via: { mirror: c, twin: 1, m: r.via.m, d: r.via.d } });
   }
   // where each pair of pants stands
   const M = new Array(st.pants.length).fill(null);
@@ -317,6 +319,30 @@ export function reposition(geo, st) {
   }
   geo.M = M;
   return geo;
+}
+
+/**
+ * One step of a walk over tiles, made from its name: the `via` of an entry of geo.nb[y][par], as geometry() writes it
+ * ({ seam } | { mirror, i } | { cut, i, m, d } | { mirror, twin: 1, m, d }). It is the motion geometry() lists under
+ * that name for the numbers geo was made of, and it is given also when the tile across no longer touches this one:
+ * along a cut the tiles across stand at L / 2 + tw L + m L for every m, and geo.nb lists those that share a piece of
+ * the side just now. So a word of such names stands for one motion of the pattern whatever the lengths and twists are
+ * (weave.js keeps a closed curve by the word of the steps round it while a slider moves). One more name, { flip: 1 }:
+ * a collar's top pair of pants turned over in its own mirror, which is no neighbour but the tile itself.
+ * -> { M, Mc, y, par }, as in geo.nb.
+ */
+export function stepOf(geo, y, par, via) {
+  const { st, hex, sides, C, Ci } = geo, H = hex[y];
+  if (via.seam !== undefined) return { M: H.refl[via.seam], Mc: reflect(apply(Ci[y], H.w[via.seam])), y, par: 1 - par };
+  if (via.flip) return { M: FLIP_X, Mc: reflect(apply(Ci[y], [1, 0, 0])), y, par };
+  if (via.twin) { const r = stepOf(geo, y, par, { cut: st.pants[y][0].c, i: 0, m: via.m, d: via.d }); return { M: mul(FLIP_X, r.M), Mc: mul(reflect(apply(Ci[y], [1, 0, 0])), r.Mc), y: r.y, par: r.par }; }
+  const i = via.i;
+  if (via.mirror !== undefined) return { M: reflect(H.end[i].n), Mc: reflect(apply(Ci[y], H.end[i].n)), y, par };
+  const e = st.pants[y][i], cut = st.cuts[e.c], L = cut.len, o = sides[e.c][0].y === y && sides[e.c][0].i === i ? sides[e.c][1] : sides[e.c][0];
+  const Ki = H.end[i].K, Kji = inv(hex[o.y].end[o.i].K), u = L / 2 + cut.tw * L + via.m * L, D = via.d ? FLIP_Y : ROT_PI;
+  const Ac = mul(Ci[y], Ki), Bc = mul(Kji, C[o.y]);
+  if (par === 0) return { M: mulAll(Ki, tx(u), D, Kji), Mc: mul(mul(Ac, mul(tx(u), D)), Bc), y: o.y, par: via.d };
+  return { M: mulAll(Ki, tx(-u), FLIP_X, D, Kji), Mc: mul(mul(Ac, mulAll(tx(-u), FLIP_X, D)), Bc), y: o.y, par: via.d };
 }
 
 /**

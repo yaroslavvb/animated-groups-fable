@@ -38,7 +38,7 @@ async function open(ctxOpts, hash = '', asIs = false) {
   await page.goto(base + (hash ? '#' + hash : ''), { waitUntil: 'load' });
   await page.waitForFunction(() => window.fn && window.fn.state);
   await page.waitForTimeout(400);
-  if (!asIs && !/print=/.test(hash)) { await page.uncheck('#chain'); await page.waitForTimeout(350); }
+  if (!asIs && !/print=/.test(hash)) { await page.selectOption('#print', 'commas'); await page.waitForTimeout(350); }
   return { ctx, page };
 }
 const state = (page) => page.evaluate(() => window.fn.state());
@@ -75,11 +75,11 @@ try {
   ok(st.sig === '3333' && st.kind === 'H' && st.cuts.length === 0 && st.pieces.length === 1, 'opens on 3333, one piece, no cut');
   ok(/^k=3333&p=[0-9a-z.]+&c=[0-9._]+$/.test(st.address), 'a fresh page has a short address: the surface and its cuts, nothing a fresh page shows anyway', `(${st.address})`);
   // his ask, Mon 30 Nov 2026: "also make the chainmail setting the default visualizer"
-  ok(st.print === 'chain' && (await page.isChecked('#chain')) && !st.pane && (await page.evaluate(() => (window.fn.collar() || []).filter((c) => c && c.length > 20).length)) === 4, 'the chainmail is the print it opens with: a collar round each of the four cone points');
+  ok(st.print === 'chain' && (await page.inputValue('#print')) === 'chain' && !st.pane && (await page.evaluate(() => (window.fn.collar() || []).filter((c) => c && c.length > 20).length)) === 4, 'the chainmail is the print it opens with: a collar round each of the four cone points');
   ok((await inked(page, 'c2')) > 12, 'and it is painted');
-  await page.uncheck('#chain'); await page.waitForTimeout(350);
+  await page.selectOption('#print', 'commas'); await page.waitForTimeout(350);
   st = await state(page);
-  ok(st.print === 'commas' && /&print=commas$/.test(st.address) && st.pane, 'unticked, the print is the commas, and the address says so', `(${st.address})`);
+  ok(st.print === 'commas' && /&print=commas$/.test(st.address) && st.pane, 'chosen from the list, the print is the commas, and the address says so', `(${st.address})`);
   ok(await page.evaluate(() => window.fn.stage.ok), 'the surface has WebGL2');
   ok((await inked(page, 'c2')) > 12, 'the pattern is painted');
   ok(await page.evaluate(() => document.getElementById('cut').disabled), 'Cut waits for two features');
@@ -244,9 +244,9 @@ try {
   {
     await page.click('#startover'); await page.waitForTimeout(300);
     await snap(page, 'commas6');
-    await page.check('#chain'); await page.waitForTimeout(250);
+    await page.selectOption('#print', 'chain'); await page.waitForTimeout(250);
     await snap(page, 'chain6');
-    ok((await state(page)).print === 'chain' && (await diff(page, 'commas6', 'chain6')) > 0.08, 'ticking "chainmail" draws the collars instead of the commas');
+    ok((await state(page)).print === 'chain' && (await diff(page, 'commas6', 'chain6')) > 0.08, 'choosing the chainmail draws the collars instead of the commas');
     await page.evaluate(() => { window.fn.choose({ f: 0 }); window.fn.choose({ f: 3 }); window.fn.cut(); }); await rest(page);
     await page.evaluate(() => { window.fn.choose({ f: 1 }); window.fn.choose({ f: 2 }); window.fn.cut(); }); await rest(page);
     await page.evaluate(() => window.fn.choose(null)); await page.waitForTimeout(150);
@@ -254,7 +254,7 @@ try {
     const movedC = await diff(page, 'chain6', 'chain6cut');
     ok((await state(page)).cuts.length === 2 && movedC < 0.004, 'two cuts (the first re-cuts everything) have not moved the chainmail', `(${(movedC * 100).toFixed(3)} % of its pixels differ)`);
     ok(!/print=/.test((await state(page)).address), 'the address of a page in the chainmail names no print: it is what a page opens with');
-    await page.uncheck('#chain'); await page.waitForTimeout(200);
+    await page.selectOption('#print', 'commas'); await page.waitForTimeout(200);
     ok(/print=commas/.test((await state(page)).address), 'and names the commas when they are the print');
     ok((await state(page)).theta.some((t) => Math.abs(t) > 1e-3) && /&a=/.test((await state(page)).address), 'and how the commas were turned to stay put when the piece was re-cut');
     await page.click('#startover'); await page.waitForTimeout(300);
@@ -264,11 +264,8 @@ try {
     await page.evaluate(() => { window.fn.choose({ f: 3 }); window.fn.choose({ f: 4 }); window.fn.cut(); }); await rest(page);
     await page.evaluate(() => window.fn.choose(null)); await page.waitForTimeout(150);
   }
-  // the cuts as lines, on request
-  await page.check('#belts'); await page.waitForTimeout(150);
-  await snap(page, 'belts6');
-  ok((await diff(page, 'cut6', 'belts6')) > 0.003, 'ticking "cuts" draws them');
-  await page.uncheck('#belts');
+  // (the cuts are no longer drawn as lines: his ask of Wed 2 Dec 2026, "remove the cuts checkbox")
+  ok(!(await page.$('#belts')) && !(await page.$('#chain')) && (await page.locator('#print option').count()) >= 5, 'there is no "cuts" box and no "chainmail" box: the print is chosen from a list');
   // ---- 2222, the flat one
   await page.click('.chip[data-sig="2222"]'); await page.waitForTimeout(500);
   st = await state(page);
@@ -395,7 +392,7 @@ try {
   }
   await page.click('.chip[data-sig="oo"]'); await page.waitForTimeout(500);
   st = await state(page);
-  ok(st.sig === 'oo' && st.feats.length === 4 && (await page.locator('.feat').allTextContents()).join(' ') === 'o₁⁻ o₁⁺ o₂⁻ o₂⁺' && !(await page.isDisabled('#chain')), 'oo: two handles, four ends named o₁⁻ o₁⁺ o₂⁻ o₂⁺ (no cone points; the chainmail can be ticked all the same: every end has its rim)');
+  ok(st.sig === 'oo' && st.feats.length === 4 && (await page.locator('.feat').allTextContents()).join(' ') === 'o₁⁻ o₁⁺ o₂⁻ o₂⁺' && !(await page.isDisabled('#print')), 'oo: two handles, four ends named o₁⁻ o₁⁺ o₂⁻ o₂⁺ (no cone points; the chainmail can be chosen all the same: every end has its rim)');
   ok((await inked(page, 'c2')) > 8, 'its pattern is painted: a comma for every end of a handle, riding on the waist');
   await page.evaluate(() => { window.fn.choose({ c: 1, s: 1 }); window.fn.choose({ c: 2, s: 0 }); window.fn.cut(); }); await rest(page);
   st = await state(page);
@@ -451,21 +448,20 @@ try {
     const box3 = await A.locator('#c3').boundingBox(), box2 = await A.locator('#c2').boundingBox();
     await A.mouse.move(box3.x + box3.width / 2, box3.y + box3.height / 2); await A.mouse.down(); await A.mouse.move(box3.x + box3.width / 2 + 80, box3.y + box3.height / 2 + 26, { steps: 6 }); await A.mouse.up();
     await A.mouse.move(box2.x + box2.width / 2, box2.y + box2.height / 2); await A.mouse.down(); await A.mouse.move(box2.x + box2.width / 2 - 60, box2.y + box2.height / 2 + 45, { steps: 6 }); await A.mouse.up();
-    await A.check('#belts');
     await A.evaluate((id) => { window.fn.choose(null); window.fn.choose({ c: id }); window.fn.choose({ c: 3, s: 1 }); }, c7);
     await rest(A); await A.waitForTimeout(500);
     sA = await state(A);
     const addr = sA.address;
-    ok(/&v=/.test(addr) && /&eye=/.test(addr) && /&g=/.test(addr) && /&s=/.test(addr) && /&cuts=1/.test(addr) && /^[A-Za-z0-9_.=&\/*-]+$/.test(addr), 'the address holds where the pattern stands, where the figure is looked at from, how it stands, what is chosen and that the cuts are drawn', `(${addr.length} characters)`);
+    ok(/&v=/.test(addr) && /&eye=/.test(addr) && /&g=/.test(addr) && /&s=/.test(addr) && !/cuts=/.test(addr) && /^[A-Za-z0-9_.=&\/*-]+$/.test(addr), 'the address holds where the pattern stands, where the figure is looked at from, how it stands and what is chosen', `(${addr.length} characters)`);
     ok((await A.evaluate(() => decodeURIComponent(location.hash.slice(1)))) === addr, 'and it is what the address bar shows');
-    const shot = (pg) => pg.evaluate(() => { const S = window.fn.stage, pts = []; for (const p of S.pose.pieces) { pts.push(p.c); for (const e of p.ends) pts.push(e.tip || e.rimC); } const d = window.fn.shot().data; return { pts, eye: [S.view.az, S.view.el, S.view.zoom], px: Array.from(d.filter((_, i) => i % 4 === 0 && (i / 4) % 7 === 0)), chips: [...document.querySelectorAll('.feat')].map((b) => b.textContent.trim() + (b.dataset.inside ? '.' : '') + b.getAttribute('aria-pressed')).join(' '), cards: [...document.querySelectorAll('.card')].map((el) => el.querySelector('.parts').textContent + [...el.querySelectorAll('output')].map((o) => o.textContent).join('/')).join(' '), belts: document.getElementById('belts').checked, sub: document.getElementById('sub3').textContent }; });
+    const shot = (pg) => pg.evaluate(() => { const S = window.fn.stage, pts = []; for (const p of S.pose.pieces) { pts.push(p.c); for (const e of p.ends) pts.push(e.tip || e.rimC); } const d = window.fn.shot().data; return { pts, eye: [S.view.az, S.view.el, S.view.zoom], px: Array.from(d.filter((_, i) => i % 4 === 0 && (i / 4) % 7 === 0)), chips: [...document.querySelectorAll('.feat')].map((b) => b.textContent.trim() + (b.dataset.inside ? '.' : '') + b.getAttribute('aria-pressed')).join(' '), cards: [...document.querySelectorAll('.card')].map((el) => el.querySelector('.parts').textContent + [...el.querySelectorAll('output')].map((o) => o.textContent).join('/')).join(' '), sub: document.getElementById('sub3').textContent }; });
     const B = (await open({ viewport: { width: 1440, height: 1500 } }, addr)).page;
     await rest(B); await B.waitForTimeout(300); await A.waitForTimeout(300);
     const a1 = await shot(A), b1 = await shot(B), sB = await state(B);
     const far3 = (u, v) => Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]);
     const off = Math.max(...a1.pts.map((u) => Math.min(...b1.pts.map((v) => far3(u, v)))));
     let dpx = 0; for (let i = 0; i < a1.px.length; i++) if (Math.abs(a1.px[i] - b1.px[i]) > 40) dpx++;
-    ok(sB.address === addr && sB.sel.length === 2 && a1.chips === b1.chips && a1.cards === b1.cards && b1.belts && a1.sub === b1.sub, 'a page opened on that address shows the same cards, the same chips and the same two chosen', sB.address === addr ? '' : `(${sB.address})`);
+    ok(sB.address === addr && sB.sel.length === 2 && a1.chips === b1.chips && a1.cards === b1.cards && a1.sub === b1.sub, 'a page opened on that address shows the same cards, the same chips and the same two chosen', sB.address === addr ? '' : `(${sB.address})`);
     // (Two things are chosen, so each page draws the cut round them, dashed: at whichever of that cut's copies it
     // worked out when they were chosen. A page opened on the address may draw another copy of it than the page that
     // was led there by hand: two thin arcs, 0.3 to 0.5 % of the pixels, or none (seen as 0, 0.341, 0.363, 0.372, 0.391
@@ -541,9 +537,9 @@ try {
     ok(pn && !pn.gl && pn.shapes === 8 && tn.ground > 0.35 && tn.ink > 0.01, 'oooo (a tile of 42 edges, over the 32 that path takes): the pane draws it the other way, the same two tones', `(${(tn.ink * 100).toFixed(1)} % ink)`);
     // what the pane does not draw: the chainmail and 2222 are this page's own drawing
     await P.click('.chip[data-sig="3333"]'); await P.waitForTimeout(600);
-    await P.check('#chain'); await P.waitForTimeout(500);
+    await P.selectOption('#print', 'chain'); await P.waitForTimeout(500);
     ok(!(await state(P)).pane && await P.evaluate(() => document.getElementById('p2').parentElement.dataset.pane === '0' && getComputedStyle(document.getElementById('c2')).pointerEvents !== 'none') && (await inked(P, 'c2')) > 12, 'ticking chainmail: the page draws the pattern itself, as before');
-    await P.uncheck('#chain'); await P.waitForTimeout(500);
+    await P.selectOption('#print', 'commas'); await P.waitForTimeout(500);
     ok((await state(P)).pane, 'and unticked, the pane again');
     await P.click('.chip[data-sig="2222"]'); await P.waitForTimeout(600);
     ok(!(await state(P)).pane && (await inked(P, 'c2')) > 6, '2222 (flat) is drawn by the page itself');
@@ -578,12 +574,12 @@ try {
     const chained = await inks(), rimsOf = await C.evaluate(() => (window.fn.collar() || []).map((c) => (c ? (c.open ? 'open' : 'ring') : 'none')).join());
     ok((await state(C)).print === 'chain' && !(await state(C)).pane && rimsOf === 'ring,open,open,open,open', 'oo2 with the chainmail: a collar round the cone point and a rim beside its waist for each of the four ends of handles', `(${rimsOf})`);
     ok(chained.every((x) => x > 0.004), 'each of the five in its own colour', `(${chained.map((x) => (x * 100).toFixed(1)).join(' ')} % of the pane)`);
-    await C.uncheck('#chain'); await C.waitForTimeout(500);
+    await C.selectOption('#print', 'commas'); await C.waitForTimeout(500);
     await C.evaluate(() => window.fn.usePane(false)); await C.waitForTimeout(400);
     const commas = await inks();
-    await C.evaluate(() => window.fn.usePane(true)); await C.check('#chain'); await C.waitForTimeout(500);
+    await C.evaluate(() => window.fn.usePane(true)); await C.selectOption('#print', 'chain'); await C.waitForTimeout(500);
     ok(commas[1] > 1.5 * chained[1] || commas[2] > 1.5 * chained[2] || commas[1] + commas[2] + commas[3] + commas[4] > 0.01, 'the commas of the ends are a filled print of their own (the page\'s own drawing, chainmail unticked)', `(${commas.map((x) => (x * 100).toFixed(1)).join(' ')} %)`);
-    ok(await C.evaluate(() => { const c = window.fn.model(); return window.fn.state().print === 'chain' && !document.getElementById('chain').disabled; }) && await C.evaluate(() => { document.querySelector('.chip[data-sig="oo"]').click(); return true; }) && (await C.waitForTimeout(600), true) && await C.evaluate(() => (window.fn.collar() || []).filter(Boolean).length === 4 && !document.getElementById('chain').disabled), 'a surface with no cone point (oo) has its chainmail too: four rims');
+    ok(await C.evaluate(() => { const c = window.fn.model(); return window.fn.state().print === 'chain' && !document.getElementById('print').disabled; }) && await C.evaluate(() => { document.querySelector('.chip[data-sig="oo"]').click(); return true; }) && (await C.waitForTimeout(600), true) && await C.evaluate(() => (window.fn.collar() || []).filter(Boolean).length === 4 && !document.getElementById('print').disabled), 'a surface with no cone point (oo) has its chainmail too: four rims');
     await C.context().close();
     // his ask, Mon 30 Nov 2026: "use different colors for the dashed line connecting the two points I selected and the cut
     // that separates them. Use the same color for the dashed line of the cut and the button which says Cut"
@@ -1061,10 +1057,10 @@ try {
     await snap(C, 'cusp2');
     ok((await diff(C, 'cusp1', 'cusp2')) > 0.02 && Math.abs((await state(C)).cuts[0].tw - 0.21) < 1e-9, 'its Twist moves the pattern');
     // the commas of a cusp, drawn by the page itself
-    await C.uncheck('#chain'); await C.waitForTimeout(500);
+    await C.selectOption('#print', 'commas'); await C.waitForTimeout(500);
     cs = await state(C);
     ok(cs.print === 'commas' && !cs.pane && (await inked(C, 'c2')) > 4, 'the commas of four cusps are drawn by the page itself');
-    await C.check('#chain'); await C.waitForTimeout(400);
+    await C.selectOption('#print', 'chain'); await C.waitForTimeout(400);
     // swiped into a cusp, again and again: the picture stops a little way in, and stays a picture. (From the centred
     // picture: far from its home a swipe that keeps one way does not go straight, by the rule that leaves the picture
     // turned by nothing, and each of these four is aimed once.) Held against the cusp the picture stands still: it
@@ -1144,7 +1140,7 @@ try {
     ok((await state(K)).sel.join() === 'c1', 'a tap at the corner, inside its horocycle, chooses the crown');
     await K.evaluate(() => window.fn.choose(null)); await K.waitForTimeout(200);
     // the commas at the corner are drawn by the page itself, two hands by turns
-    await K.uncheck('#chain'); await K.waitForTimeout(500);
+    await K.selectOption('#print', 'commas'); await K.waitForTimeout(500);
     ks = await state(K);
     ok(ks.print === 'commas' && !ks.pane && (await inked(K, 'c2')) > 4 && await K.evaluate(() => { const sc = window.fn.scene(); return sc.corners.filter((q) => q.ideal).length >= 4; }), 'the commas of a corner at infinity are drawn by the page itself');
     // swiped into the corner: the middle stops 2 inside its horocycle of length 1, as in a cusp
@@ -1183,7 +1179,7 @@ try {
     ok(ks.sig === '33*2∞' && /^k=33\*2i&/.test(ks.address) && !/∞/.test(ks.address) && ks.cuts[0].corners.join() === '2,Infinity' && (await inked(K, 'c2')) > 4, 'typing 33*2i gives 33∗2∞, a crown with a corner of each kind, and an address with no ∞ in it', ks.address.slice(0, 40));
     // with a third cone point there is a cut to make: the crown and a cone point, off the other two
     await K.fill('#custom-in', ''); await K.type('#custom-in', '222*i'); await K.waitForTimeout(800);
-    await K.check('#chain'); await K.waitForTimeout(400);
+    await K.selectOption('#print', 'chain'); await K.waitForTimeout(400);
     for (let i = 0; i < 3; i++) { await snap(K, 'warm'); await K.waitForTimeout(60); }
     await snap(K, 'kc0');
     await K.click('.feat[data-key="c1"]'); await K.click('.feat[data-key="f2"]');
@@ -1312,7 +1308,10 @@ try {
     // attached keyboard could mirror the clicking and dragging on my mac". The hands are made up in the page (pointer
     // events of a touch or of a mouse, 6 px every 10 ms), so that their speed does not hang on how fast this script
     // is served. A stroke is given from the middle of the picture, in css pixels.
-    const dh = (a, b) => Math.acosh(Math.max(1, a[2] * b[2] - a[0] * b[0] - a[1] * b[1]));
+    // (how far two points of the plane lie apart, from their difference: 0 for the same point. The usual formula,
+    // acosh of their product, cannot tell: a point's product with itself is 1 give or take one in the last place,
+    // and acosh makes 2.1e-8 of that)
+    const dh = (a, b) => { const x = a[0] - b[0], y = a[1] - b[1], w = a[2] - b[2]; return 2 * Math.asinh(Math.sqrt(Math.max(0, x * x + y * y - w * w)) / 2); };
     const line = (n, sx, sy, x0 = 0, y0 = 0) => Array.from({ length: n + 1 }, (_, i) => [x0 + sx * i, y0 + sy * i]);
     const handOn = (page) => (sel, path, o = {}) => page.evaluate(async ([sel, path, o]) => {
       const box = document.querySelector(sel).getBoundingClientRect(), cx = box.left + box.width / 2, cy = box.top + box.height / 2;
@@ -1453,6 +1452,82 @@ try {
     const q1 = await eyeOf(Q);
     ok(dh(hq, h1) < 1e-6 && Math.abs(q1[0] - (q0[0] - 0.48)) < 1e-6, 'where motion is to be reduced nothing runs on: a finger let go while it moves leaves the pattern and the figure where its own stroke brings them', `(the pattern ${dh(hq, h1).toExponential(1)} from there; the figure turned ${(q0[0] - q1[0]).toFixed(3)})`);
     await Q.context().close();
+  }
+  // ---- the print is chosen from a list (his ask, Wed 2 Dec 2026: "remove the "cuts" checkbox, and instead of Voronoi,
+  // have a clickable thing. Right now, it says Voronoi. I should be able to click it and select other patterns. Figure
+  // out maybe five other compelling patterns ... I want the weave and also maybe other patterns")
+  {
+    const { ctx: lc, page: L } = await open({ viewport: { width: 1280, height: 900 } }, 'k=2345', true);
+    let ls = await state(L);
+    const kinds = ls.prints || [];
+    const names = await L.locator('#print option').allTextContents(), values = await L.evaluate(() => [...document.querySelectorAll('#print option')].map((x) => x.value));
+    ok(ls.print === 'chain' && (await L.inputValue('#print')) === 'chain' && names[0] === 'Voronoi chainmail' && kinds[0] === 'chain' && kinds.includes('commas') && ['pebbles', 'rings', 'ripples'].every((k) => kinds.includes(k)), 'the Pattern pane names its print, "Voronoi chainmail", and the name opens a list: the commas, and pebbles, rings and ripples among the others', `(${names.join(', ')})`);
+    ok(values.length === kinds.length && values.every((v, i) => v === kinds[i]) && (await L.getAttribute('#print', 'aria-label')), 'the list holds every print the page can draw, and says what it is to a screen reader');
+    // every print: chosen from the list it is drawn, the address names it, and it is no other print's picture
+    let allDrawn = true, why = '';
+    for (const k of kinds) {
+      await L.selectOption('#print', k); await rest(L); await L.waitForTimeout(400);
+      await snap(L, 'pr_' + k);
+      const s = await state(L), good = s.print === k && (k === 'chain' ? !/print=/.test(s.address) : new RegExp('&print=' + k + '(&|$)').test(s.address)) && (k === 'commas' || !s.pane) && (await inked(L, 'c2')) > 6 && (await L.inputValue('#print')) === k;
+      if (!good) { allDrawn = false; why += ` ${k}: ${s.print}, ${s.address}`; }
+    }
+    ok(allDrawn, 'every print, chosen from the list, is drawn, and the address names it (the chainmail is what a bare address shows)', why);
+    let least = 1, which = '';
+    for (let i = 0; i < kinds.length; i++) for (let j = i + 1; j < kinds.length; j++) { const d = await diff(L, 'pr_' + kinds[i], 'pr_' + kinds[j]); if (d < least) { least = d; which = kinds[i] + ' and ' + kinds[j]; } }
+    ok(least > 0.03, 'no two prints draw the same picture', `(the two most alike, ${which}: ${(least * 100).toFixed(1)} % of the pixels differ)`);
+    // a print is of the surface, not of its cuts: a Cut does not move a pixel of it; a Twist does; a feature chosen is marked in it
+    for (const k of kinds.filter((x) => x !== 'commas')) {
+      await L.click('#startover'); await L.waitForTimeout(300);
+      await L.selectOption('#print', k); await rest(L); await L.waitForTimeout(300);
+      await snap(L, 'k0');
+      await L.evaluate(() => window.fn.choose({ f: 0 })); await L.waitForTimeout(200);
+      await snap(L, 'k0s');
+      const marked = await diff(L, 'k0', 'k0s');
+      await L.evaluate(() => { window.fn.choose({ f: 3 }); window.fn.cut(); }); await rest(L);
+      await L.evaluate(() => window.fn.choose(null)); await L.waitForTimeout(250);
+      await snap(L, 'k1');
+      const moved = await diff(L, 'k0', 'k1');
+      await setRange(L, 1, 0.22); await rest(L); await L.waitForTimeout(250);
+      await snap(L, 'k2');
+      const twisted = await diff(L, 'k1', 'k2');
+      ok((await state(L)).cuts.length === 1 && moved < 0.003 && marked > 0.001 && twisted > 0.004, `${k}: a Cut does not move it, a Twist does, and a feature that is chosen is marked in it`, `(after the Cut ${(moved * 100).toFixed(3)} % of the pixels differ; with P chosen ${(marked * 100).toFixed(2)} %; after the Twist ${(twisted * 100).toFixed(1)} %)`);
+    }
+    // every kind of surface in every print: handles, cusps, a mirror, a corner at infinity, and the flat 2222
+    {
+      let bad = '';
+      for (const sig of ['2222', 'o33', '23i', '333*', '22*i']) for (const k of kinds.filter((x) => x !== 'commas' && x !== 'chain')) {
+        await L.evaluate((h) => { location.hash = h; }, `k=${sig}&print=${k}`); await L.waitForTimeout(450); await rest(L);
+        const s = await state(L), ink = await inked(L, 'c2');
+        if (!(s.print === k && ink > 6 && !s.pane)) bad += ` ${sig} in ${k}: ${s.print}, ${ink} inks`;
+      }
+      ok(!bad, 'every print draws the other kinds of surface too: 2222, a handle, a cusp, a mirror, a corner at infinity', bad);
+    }
+    await lc.close();
+    // addresses: one that names a print opens in it; an older one opens as it did, less the cuts' lines
+    {
+      let bad = '';
+      for (const [hash, want] of [['k=2345&print=ripples', 'ripples'], ['k=2345&print=pebbles', 'pebbles'], ['k=2345&print=rings', 'rings'], ['k=3333&print=commas&cuts=1', 'commas'], ['k=3333&print=chain', 'chain'], ['k=3333&cuts=1', 'chain'], ['k=3333&print=zebra', 'chain']]) {
+        const { ctx: ac, page: A } = await open({ viewport: { width: 1000, height: 800 } }, hash, true);
+        const s = await state(A);
+        if (!(s.print === want && (await A.inputValue('#print')) === want && !/cuts=/.test(s.address) && (want === 'chain') === !/print=/.test(s.address))) bad += ` ${hash}: ${s.print}, ${s.address}`;
+        await ac.close();
+      }
+      ok(!bad, 'a page opened on an address that names a print is in that print; older addresses (print=commas, cuts=1) open as they did, with no lines for the cuts; a print the page does not know is the chainmail', bad);
+    }
+    // a phone: the list fits in the pane's head and is large enough to tap
+    {
+      const { ctx: pc, page: Ph } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=2345&print=ripples', true);
+      const b = await Ph.locator('#print').boundingBox(), wide = await Ph.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+      ok(b && b.height >= 38 && b.x >= 0 && b.x + b.width <= 390 && wide && (await state(Ph)).print === 'ripples', 'at a phone\'s width the list fits in the pane\'s head, 38 px high or more, and the page does not scroll sideways', b ? `(${Math.round(b.width)} by ${Math.round(b.height)} px)` : '');
+      await pc.close();
+    }
+    // the simplified page keeps to the chainmail: no list is shown there
+    if (simpleUrl) {
+      const sc2 = await browser.newContext({ viewport: { width: 1100, height: 900 } }), Sm = await sc2.newPage();
+      await Sm.goto(simpleUrl, { waitUntil: 'load' }); await Sm.waitForFunction(() => window.fn && window.fn.state); await Sm.waitForTimeout(400);
+      ok((await Sm.isHidden('#print')) && (await state(Sm)).print === 'chain' && !(await Sm.$('#belts')) && !(await Sm.$('#chain')), 'the simplified page shows no list: it stays in the chainmail');
+      await sc2.close();
+    }
   }
   // ---- dark
   ({ ctx, page } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=2345'));

@@ -65,12 +65,12 @@ function countFrom(nbrs) {
  * plane, or the plane itself), given the other cone points there as { f, u: unit direction, d: distance }.
  * tanhOf maps a distance to the chart's radius (tanh, or the identity). Returns { ring, reach }.
  */
-function collarIn(f, nbrs, tanhOf, big, overlap) {
+function collarIn(f, nbrs, tanhOf, big, overlap, own = OWN) {
   let ring = [], cell = [];
   for (let a = 0; a < 16; a++) { const t = (2 * Math.PI * a) / 16; ring.push([big * Math.cos(t), big * Math.sin(t)]); cell.push([big * Math.cos(t), big * Math.sin(t)]); }
   for (const q of nbrs) {
     cell = clip(cell, q.u[0], q.u[1], tanhOf(q.d / 2));
-    ring = clip(ring, q.u[0], q.u[1], tanhOf(((q.f === f ? Math.min(OWN, overlap) : overlap) * q.d) / 2));
+    ring = clip(ring, q.u[0], q.u[1], tanhOf(((q.f === f ? Math.min(own, overlap) : overlap) * q.d) / 2));
     if (ring.length < 3 || cell.length < 3) break;
   }
   let reach = 0;
@@ -116,11 +116,45 @@ function collarsH(model, overlap) {
   }
   return out;
 }
-function collarsE(model, overlap, starts) {
+/** How far a convex polygon round the origin lies in each of n evenly spaced directions, counted from phi0. */
+function raysTo(poly, n, phi0) {
+  const m = poly.length, rs = new Array(n).fill(0);
+  if (m < 3) return rs;
+  for (let k = 0; k < n; k++) {
+    const phi = phi0 + (2 * Math.PI * k) / n, dx = Math.cos(phi), dy = Math.sin(phi);
+    let best = Infinity;
+    for (let i = 0; i < m; i++) {
+      const a = poly[i], b = poly[(i + 1) % m], ex = b[0] - a[0], ey = b[1] - a[1], den = dx * ey - dy * ex;
+      if (Math.abs(den) < 1e-14) continue;
+      const t = (a[0] * ey - a[1] * ex) / den, u = (a[0] * dy - a[1] * dx) / den;
+      if (t > 0 && u >= -1e-9 && u <= 1 + 1e-9 && t < best) best = t;
+    }
+    rs[k] = Number.isFinite(best) ? best : 0;
+  }
+  return rs;
+}
+/** A closed run of numbers, blurred by the variance v (in steps squared), as `soften` in rims does. */
+function softenRing(rs, v) {
+  if (!(v > 0)) return rs;
+  const P = 12 * Math.max(1, Math.min(40, Math.ceil(v / 6))), w = Math.min(0.25, v / (2 * P)), n = rs.length;
+  let a = rs;
+  for (let p = 0; p < P; p++) { const b = new Array(n); for (let i = 0; i < n; i++) b[i] = w * a[(i + n - 1) % n] + (1 - 2 * w) * a[i] + w * a[(i + 1) % n]; a = b; }
+  return a;
+}
+/** The rays a cone point of the flat model has, for the other prints (the mail keeps its 40 points). */
+const RING_FLAT = 72;
+function collarsE(model, overlap, starts, opts = {}) {
   const { st } = model, m = modelOf(st), out = [];
   for (let f = 0; f < 4; f++) {
     const c = m.pts[f], nbrs = neighboursFlat(st, f, 3 * Math.max(m.L, m.h * 2)).map((q) => ({ f: q.f, u: [(q.p[0] - c[0]) / q.d, (q.p[1] - c[1]) / q.d], d: q.d })).sort((a, b) => a.d - b.d);
-    const got = collarIn(f, nbrs, (x) => x, 50, overlap);
+    const got = collarIn(f, nbrs, (x) => x, 50, overlap, opts.own);
+    if (opts.make) {
+      // (the cell as measured, for the other prints: see `rims`)
+      const n = RING_FLAT, w = (2 * Math.PI) / n, phi0 = starts ? starts[f] || 0 : countFrom(nbrs);
+      out.push(opts.make({ kind: 'cone', key: 'f' + f, order: 2, n, open: false, rs: raysTo(got.ring, n, phi0), round: (a) => (opts.raw ? a : softenRing(a, ((ROUND * n) / (2 * Math.PI)) ** 2)), gap: (r) => w * r, reach: (r) => r,
+        pt: (k, r) => { const phi = phi0 + w * k; return [c[0] + r * Math.cos(phi), c[1] + r * Math.sin(phi), 1]; } }));
+      continue;
+    }
     // (the ring's points are counted from the direction the cone point's comma is turned to, when the page gives it:
     // counted from the nearest other cone point they were dealt out anew whenever another one became the nearest,
     // and the ring's corners shifted at a stroke)
@@ -128,7 +162,7 @@ function collarsE(model, overlap, starts) {
   }
   return out;
 }
-export const collars = (model, overlap = OVERLAP, starts = null) => (model.kind === 'H' ? collarsH(model, overlap) : collarsE(model, overlap, starts));
+export const collars = (model, overlap = OVERLAP, starts = null, opts = {}) => (model.kind === 'H' ? collarsH(model, overlap) : collarsE(model, overlap, starts, opts));
 
 /**
  * What the pattern pane draws within the distance R of its centre.
@@ -436,9 +470,18 @@ function around(model, key, start, from, oneSide, ownCut = null) {
  */
 export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
   if (model.kind !== 'H') return {};
-  const { st, geo } = model, out = {}, hold = Math.min(OWN, overlap), TMAX = Math.tanh(RMAX), STEP = 0.4;
+  const { st, geo } = model, out = {}, hold = Math.min(opts.own === undefined ? OWN : opts.own, overlap), TMAX = Math.tanh(RMAX), STEP = 0.4;
   // (for the tests. raw: the rim as measured, its corners not rounded; everything: no tile is dropped from the walk)
   const raw = !!opts.raw, everything = !!opts.everything;
+  // (for the other prints, prints.js. own: what a rim is held back by before another copy of its own feature, in
+  // place of OWN. make(info) -> the entry of a feature, made of its cell as measured, in place of the mail's rim:
+  //   info = { kind: 'cone' | 'band' | 'cusp', key, n, open, rs, round(rs), pt(k, r), gap(r), reach(r), order | i0, floor }
+  //   rs[k]: how far the rim stands off along the ray k of n (for a band or a cusp the rays of one turn; the ray n is
+  //   the first of the next turn); pt(k, r): the point at the distance r along the ray k (k need be no whole
+  //   number), in the frame the mail's rim is given in; round(rs): its corners rounded as the mail's are; gap(r): how
+  //   far apart two rays' points stand at the distance r; reach(r): r as a scene counts a reach; floor: where the
+  //   feature itself lies along a ray (a band's line: 0), or far beyond it (a cusp))
+  const make = opts.make || null;
   /**
    * How far the rim stands off along each of n rays. A, V: the rays' feet and directions; G: the feature's
    * neighbours; bins(k) -> which stretch of the rays the ray k belongs to (of nb); wanted(T) -> the test a tile must
@@ -534,7 +577,13 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
       }
       return false;
     };
-    const rs = soften(feel(G, n, feet, dirs, NB, (k) => Math.min(NB - 1, Math.floor((k * NB) / n)), wantedFor), ((ROUND * n) / (2 * Math.PI)) ** 2), reach = Math.max(...rs);
+    const felt = feel(G, n, feet, dirs, NB, (k) => Math.min(NB - 1, Math.floor((k * NB) / n)), wantedFor), blur = ((ROUND * n) / (2 * Math.PI)) ** 2;
+    if (make) {
+      out[key] = make({ kind: 'cone', key, order: p, n, open: false, rs: felt, round: (a) => soften(a, blur), gap: (r) => ((2 * Math.PI) / n) * Math.sinh(r), reach: (r) => r,
+        pt: (k, r) => { const a = (2 * Math.PI * k) / n; return apply(Phi, [Math.sinh(r) * Math.cos(a), Math.sinh(r) * Math.sin(a), Math.cosh(r)]); } });
+      continue;
+    }
+    const rs = soften(felt, blur), reach = Math.max(...rs);
     // (h: about how far apart its points stand, for whoever draws it small)
     out[key] = { open: false, reach, h: ((2 * Math.PI) / n) * Math.sinh(0.7 * reach), pts: rs.map((r, k) => apply(Phi, [Math.sinh(r) * dirs[k][0], Math.sinh(r) * dirs[k][1], Math.cosh(r)])) };
   }
@@ -572,7 +621,13 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
       }
       return false;
     };
-    const rs = soften(feel(G, N, feet, ups, NB, (k) => Math.min(NB - 1, Math.floor((k * NB) / N)), wantedFor), (SOFT / h) ** 2), pts = [];
+    const felt = feel(G, N, feet, ups, NB, (k) => Math.min(NB - 1, Math.floor((k * NB) / N)), wantedFor);
+    if (make) {
+      out[key] = make({ kind: 'band', key, n: N, open: true, rs: felt, round: (a) => soften(a, (SOFT / h) ** 2), gap: (r) => h * Math.cosh(r), reach: (r) => r, i0: Math.ceil((-len / 2 - u0) / h - 1e-9), floor: 0,
+        pt: (k, r) => { const u = first + h * k; return [Math.sinh(u) * Math.cosh(r), Math.sinh(r), Math.cosh(u) * Math.cosh(r)]; } });
+      return;
+    }
+    const rs = soften(felt, (SOFT / h) ** 2), pts = [];
     for (let k = 0; k <= N; k++) { const u = first + h * k, r = rs[k % N]; pts.push([Math.sinh(u) * Math.cosh(r), Math.sinh(r), Math.cosh(u) * Math.cosh(r)]); }
     // (i0: which point of the rim's own row of points the first one is, counted from u0. A picture that draws a
     // small copy with fewer points takes every second, fourth or eighth by THAT count, so that it draws the same
@@ -616,7 +671,14 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
       }
       return false;
     };
-    const rs = soften(feel(G, N, feet, outs, NB, (k) => Math.min(NB - 1, Math.floor((k * NB) / N)), wantedFor), (SOFT / (h / turn)) ** 2), pts = [];
+    const felt = feel(G, N, feet, outs, NB, (k) => Math.min(NB - 1, Math.floor((k * NB) / N)), wantedFor);
+    if (make) {
+      // (a cusp's distances are counted from the horocycle its rim is measured from: far below that is the cusp itself)
+      out[key] = make({ kind: 'cusp', key, n: N, open: true, rs: felt, round: (a) => soften(a, (SOFT / (h / turn)) ** 2), gap: (r) => h * Math.exp(r), reach: (r) => Math.max(0, r - CUSP_DEEP), i0: Math.ceil((-turn / 2 - s0) / h - 1e-9), floor: -9,
+        pt: (k, r) => { const u = first + h * k, e = Math.exp(r), q = (u * u * e) / 2; return apply(down, [u * e, Math.sinh(r) - q, Math.cosh(r) + q]); } });
+      continue;
+    }
+    const rs = soften(felt, (SOFT / (h / turn)) ** 2), pts = [];
     // (the points, in the frame K: what a scene's entry for the cusp is laid by)
     for (let k = 0; k <= N; k++) { const u = first + h * k, r = rs[k % N], e = Math.exp(r), q = (u * u * e) / 2; pts.push(apply(down, [u * e, Math.sinh(r) - q, Math.cosh(r) + q])); }
     // (reach: how far the rim stands off the horocycle of length 1, which is what a scene lists a cusp by)

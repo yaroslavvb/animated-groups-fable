@@ -91,12 +91,17 @@ try {
     const PERIOD = 1000 / 120;
     let nextId = 1, queue = new Map(), timer = 0, vNow = performance.now();
     window.__perfProbe = {
-      active: false, frames: [], layoutReads: 0, styleReads: 0,
-      reset() { this.frames = []; this.layoutReads = 0; this.styleReads = 0; this.active = true; },
-      stop() { this.active = false; return { frames: this.frames, layoutReads: this.layoutReads, styleReads: this.styleReads }; },
+      active: false, frames: [], layoutReads: 0, styleReads: 0, who: [],
+      reset() { this.frames = []; this.layoutReads = 0; this.styleReads = 0; this.who = []; this.t0 = performance.now(); this.active = true; },
+      stop() { this.active = false; return { frames: this.frames, layoutReads: this.layoutReads, styleReads: this.styleReads, who: this.who }; },
     };
     const origGbr = Element.prototype.getBoundingClientRect;
-    Element.prototype.getBoundingClientRect = function () { if (window.__perfProbe.active) window.__perfProbe.layoutReads++; return origGbr.call(this); };
+    // (who measured, and when: printed with a case that measured more than it may)
+    Element.prototype.getBoundingClientRect = function () {
+      const pr = window.__perfProbe;
+      if (pr.active) { pr.layoutReads++; if (pr.who.length < 6) pr.who.push(`${this.id || this.className || this.tagName}@${Math.round(performance.now() - pr.t0)}ms ` + String(new Error().stack).split('\n').slice(2, 6).map((l) => l.trim().replace(/^at /, '').replace(/\(?https?:[^)\s]*?:(\d+:\d+)\)?/, '$1')).join('<')); }
+      return origGbr.call(this);
+    };
     const origGcs = window.getComputedStyle;
     window.getComputedStyle = function (...a) { if (window.__perfProbe.active) window.__perfProbe.styleReads++; return origGcs.apply(this, a); };
     function pump() {
@@ -164,7 +169,7 @@ try {
     record(
       label,
       ok,
-      `fr=${fs.length} drops=${drops} dt50/95/max=${pct(dtsS, 0.5).toFixed(1)}/${pct(dtsS, 0.95).toFixed(1)}/${pct(dtsS, 1).toFixed(1)}ms js50/95=${pct(js, 0.5).toFixed(1)}/${pct(js, 0.95).toFixed(1)}ms gbr=${res.probe.layoutReads} gcs=${res.probe.styleReads} dLay=${dLay}${long.length ? ' long@' + long.slice(0, 6).join(',') : ''}`,
+      `fr=${fs.length} drops=${drops} dt50/95/max=${pct(dtsS, 0.5).toFixed(1)}/${pct(dtsS, 0.95).toFixed(1)}/${pct(dtsS, 1).toFixed(1)}ms js50/95=${pct(js, 0.5).toFixed(1)}/${pct(js, 0.95).toFixed(1)}ms gbr=${res.probe.layoutReads} gcs=${res.probe.styleReads} dLay=${dLay}${long.length ? ' long@' + long.slice(0, 6).join(',') : ''}${res.probe.layoutReads > maxGbr ? ' measured by: ' + res.probe.who.join(' ; ') : ''}`,
     );
   }
 
@@ -183,14 +188,17 @@ try {
     await page.waitForTimeout(180);
   }
 
+  // From the chainmail to the commas, or back. (Since Wed 2 Dec 2026 the print is chosen from a list; a build from
+  // before that has a tick box, and this tool is run on such builds too, to compare.)
+  const flipPrint = () => page.evaluate(() => { const box = document.getElementById('chain'); if (box) box.click(); else window.fn.setPrint(window.fn.state().print === 'chain' ? 'commas' : 'chain'); });
   await runCheck('1. 3333 Chainmail wheel (60Hz-on-120Hz)', (cx, cy) => wheelStream(cx, cy, 40, 16.667, (i) => Math.round(60 * Math.sin(i * 0.2)), () => 140));
 
-  await page.click('#chain');
+  await flipPrint();
   await page.waitForTimeout(200);
   await runCheck('2. 3333 Commas(WebGL2) wheel', (cx, cy) => wheelStream(cx, cy, 40, 16.667, (i) => Math.round(60 * Math.sin(i * 0.2)), () => 140));
   await runCheck('3. 3333 Commas(WebGL2) pointer drag', (cx, cy) => dragCircle(cx, cy, 42, 8.333), { maxGbr: 2 });
 
-  await page.click('#chain');
+  await flipPrint();
   for (const [idx, sig] of [['4', 'o33'], ['5', 'oo'], ['6', '23∞'], ['7', '2222']]) {
     await page.fill('#custom-in', sig);
     await page.waitForTimeout(250);
@@ -227,7 +235,7 @@ try {
   }
 
   await scrubActive('10. oo Chainmail Twist slider', 'input[id^="tw"]');
-  await page.click('#chain');
+  await flipPrint();
   await page.waitForTimeout(300);
   await scrubActive('11. oo Commas(WebGL2) Length slider', 'input[id^="len"]');
 
@@ -238,9 +246,28 @@ try {
   await page.fill('#custom-in', '22*∞');
   await page.waitForTimeout(300);
   await runCheck('14. 22*∞ Commas wheel', (cx, cy) => wheelStream(cx, cy, 35, 16.667, (i) => Math.round(70 * Math.sin(i * 0.25)), () => 190));
-  await page.click('#chain');
+  await flipPrint();
   await page.waitForTimeout(300);
   await runCheck('15. 22*∞ Chainmail pointer drag', (cx, cy) => dragCircle(cx, cy, 42, 8.333), { maxDrops: 1 });
+
+  // 18 to 23. The other prints (his ask of Wed 2 Dec 2026: "instead of Voronoi, have a clickable thing ... select
+  // other patterns"): pebbles, rings and ripples, dragged at 120 Hz, on cone points alone, with a handle (its ends'
+  // cells are bands of many turns) and with a cusp (a thousand copies in the picture). A build from before that day
+  // has no such prints: its rows are not printed.
+  // (The first of them may read the canvas's place twice, as case 3 may: the surface before it stood otherwise on
+  // the page, so the pointer that comes over the pattern reads where it is now, and the press reads it again, as
+  // every press does. Both before the drag's first frame: the tool names who read, when a case reads more than it may.)
+  for (const [n, sig, kind] of [['18', '3333', 'pebbles'], ['19', 'o33', 'pebbles'], ['20', '23∞', 'pebbles'], ['21', '3333', 'rings'], ['22', 'o33', 'ripples'], ['23', '23∞', 'ripples']]) {
+    await page.fill('#custom-in', sig);
+    await page.waitForTimeout(300);
+    const has = await page.evaluate((k) => { if (!window.fn.setPrint) return false; window.fn.setPrint(k); return window.fn.state().print === k; }, kind);
+    await page.waitForTimeout(300);
+    if (!has) continue;
+    await runCheck(`${n}. ${sig} ${kind[0].toUpperCase()}${kind.slice(1)} pointer drag`, (cx, cy) => dragCircle(cx, cy, 42, 8.333), { maxDrops: 1, maxGbr: n === '18' ? 2 : 1 });
+  }
+  await page.evaluate(() => { if (window.fn.setPrint) window.fn.setPrint('chain'); });
+  await page.fill('#custom-in', '22*∞');
+  await page.waitForTimeout(400);
 
   // 16, 17. A finger on the glass (his note of Wed 2 Dec 2026, on the iPad): its moves are taken in as a swipe's are
   // and played out by the same filter, and the picture runs on when the finger lets go while it moves. The stroke of

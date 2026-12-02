@@ -3,13 +3,15 @@
 //   const D = createDisc(canvas, { onTap(point), onPan(from, to, batch), onPanEnd(), onReset(), onMotion(), coast() });
 //   D.wheel(ev)  D.pointer(ev)  D.step(now)   a drag, a swipe, a coast: taken in, then made a frame at a time
 //                                             (onMotion says that there is something to make: ask for a frame)
-//   D.draw({ kind, scene, collar, colors, sel: { cones: Set(f), cuts: Set(c) }, preview, names, ink, dark, belts })
+//   D.draw({ kind, scene, collar, weave, levelGap, colors, sel: { cones: Set(f), cuts: Set(c) }, preview, names, ink, dark })
 //   D.radius()   the distance from the centre out to which a scene is wanted
 //   D.toPoint(x, y)  the picture's point under a css pixel (null outside the disc)
 //
 // The disc: a point p of the hyperboloid is drawn at its Poincare point; the plane (2222): model units scaled.
 // Collars are drawn tier by tier (the last cone point lowest), each a dark-edged ribbon as wide as the pattern is
-// large there; the belts of the cuts lie on top.
+// large there. `collar` holds, for every feature, its rim (the chainmail) or the strands of another print (prints.js:
+// ribbons, lines, filled shapes); `weave`, bands along lines, lies under them. (Until Wed 2 Dec 2026 the cuts could
+// be drawn as dark belts on top, a tick box: he asked for it to go.)
 
 import { apply, mcross, unitPt, fromDisc } from './hyp.js';
 import { createChainGL } from './chain-gl.js';
@@ -35,6 +37,8 @@ function fadeStops(ink, ratio, least = 0) {
   FADES.set(key, stops);
   return stops;
 }
+/** The line round a filled shape: its least width on the screen (px), and the least it is taken for (it is that much fainter). */
+const EDGE_MIN = 0.8, EDGE_FLOOR = 0.2;
 const mixHex = (a, b, t) => { const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16), ch = (s) => Math.round(((pa >> s) & 255) * (1 - t) + ((pb >> s) & 255) * t); return `rgb(${ch(16)},${ch(8)},${ch(0)})`; };
 
 export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEnd = () => {}, onReset = () => {}, onMotion = () => {}, coast = () => false } = {}) {
@@ -104,7 +108,9 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     for (const c of sc.cones) byF[c.f].push(c);
     const RIB = o.ribbon || 0.075;
     let usedGL = false;
-    if (chainGL && chainGL.isReady() && o.kind === 'H' && !over && o.collar && o.collar.length > 0) {
+    // (chain-gl.js draws the chainmail's rims and nothing else: another print of the cells is a list of strands for
+    // every feature, and is drawn here)
+    if (chainGL && chainGL.isReady() && o.kind === 'H' && !over && o.collar && o.collar.length > 0 && !o.collar.some((p) => p && p.strands)) {
       usedGL = chainGL.render({ W, H, dpr, cx, cy, Rpx, ground, edge, dark, ribbon: RIB, collar: o.collar, byF, rims: sc.rims, colors: o.colors, selC, n });
     }
     if (!usedGL && chainGL) chainGL.setVisible(false);
@@ -138,83 +144,212 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         if (!over) { ctx.fillStyle = o.colors[f]; ctx.fill(path); }
       }
     }
-    // ---- collars, tier by tier; within a tier by width (a few buckets), so that a tier is a handful of strokes
+    // ---- the weave: bands along lines (o.weave: groups, the lowest first, each { color, lines: [{ n | p, t, half }] }).
+    // A group's bands are one fill, with the dark of their edges under all of them: where two of a group cross
+    // nothing says which is above. A later group lies over the earlier ones, edges and all.
+    const band = (l, half) => {
+      const path = new Path2D();
+      if (o.kind === 'H') {
+        // the two curves at the distance `half` from the line with normal n: p(t) cosh(half) +- n sinh(half)
+        const n = l.n, p0 = unitPt([n[2] * n[0], n[2] * n[1], 1 + n[2] * n[2]]), v = mcross(n, p0), zmax = 2 / Math.max(1e-3, 3 / Rpx) , tmax = Math.acosh(Math.max(1.0001, zmax / p0[2]));
+        if (!(tmax > 0)) return null;
+        const N = Math.max(8, Math.min(60, Math.round(tmax * 14))), ch = Math.cosh(half), sh = Math.sinh(half), pts = [];
+        for (let s = -1; s <= 1; s += 2) for (let i = 0; i <= N; i++) {
+          const t = (s < 0 ? -1 + (2 * i) / N : 1 - (2 * i) / N) * tmax, a = Math.cosh(t), b = Math.sinh(t);
+          const p = [(p0[0] * a + v[0] * b) * ch - s * n[0] * sh, (p0[1] * a + v[1] * b) * ch - s * n[1] * sh, (p0[2] * a + v[2] * b) * ch - s * n[2] * sh];
+          pts.push([X(p), Y(p)]);
+        }
+        pts.forEach((q, i) => (i ? path.lineTo(q[0], q[1]) : path.moveTo(q[0], q[1])));
+      } else {
+        const big = Math.hypot(W, H) / D.scaleE, nx = -l.t[1], ny = l.t[0];
+        const P = (a, b) => [cx + D.scaleE * (l.p[0] + l.t[0] * a + nx * b), cy - D.scaleE * (l.p[1] + l.t[1] * a + ny * b)];
+        [P(-big, half), P(big, half), P(big, -half), P(-big, -half)].forEach((q, i) => (i ? path.lineTo(q[0], q[1]) : path.moveTo(q[0], q[1])));
+      }
+      path.closePath();
+      return path;
+    };
+    if (o.weave && o.weave.length && !over) {
+      // In the disc the two curves at one distance from a line are circles through the line's two ends on the rim:
+      // centre (n0, n1) / (n2 -+ s), radius cosh(half) / (n2 -+ s), with s = sinh(half) and n turned so that the
+      // middle of the picture lies on its negative side. The nearer is run one way round and the farther the other:
+      // inside the disc the band then counts once and all else not at all, so the bands of a group are one path of
+      // circles, two to a line, and one fill. (A line through the middle, or nearly: its circles are too large for
+      // that, and its band is laid point by point.)
+      const lay = (path, slow, l, half) => {
+        if (o.kind !== 'H') { const q = band(l, half); if (q) slow.push(q); return; }
+        let n = l.n;
+        if (n[2] < 0) n = [-n[0], -n[1], -n[2]];
+        const s = Math.sinh(half), ch = Math.cosh(half);
+        if (n[2] - s < 0.03) { const q = band(l, half); if (q) slow.push(q); return; }
+        const u = 1 / (n[2] + s), w = 1 / (n[2] - s);
+        const x1 = cx + Rpx * n[0] * u, y1 = cy - Rpx * n[1] * u, r1 = Rpx * ch * u, x2 = cx + Rpx * n[0] * w, y2 = cy - Rpx * n[1] * w, r2 = Rpx * ch * w;
+        path.moveTo(x1 + r1, y1); path.arc(x1, y1, r1, 0, TAU, false);
+        path.moveTo(x2 + r2, y2); path.arc(x2, y2, r2, 0, TAU, true);
+      };
+      for (const g of o.weave) {
+        const rim = new Path2D(), body = new Path2D(), rimSlow = [], bodySlow = [];
+        for (const l of g.lines) {
+          if (!(l.half > 0)) continue;
+          // (a band less than a third of a pixel wide where it is widest is left out)
+          if (o.kind === 'H' && 2 * l.half * Rpx < 0.33 * (1 + Math.sqrt(1 + l.n[2] * l.n[2]))) continue;
+          lay(rim, rimSlow, l, l.half * 1.34 + (o.kind === 'H' ? 0 : 0.55 / D.scaleE)); lay(body, bodySlow, l, l.half);
+        }
+        ctx.fillStyle = mixHex(g.color, edge, 0.62); ctx.fill(rim); for (const q of rimSlow) ctx.fill(q);
+        ctx.fillStyle = g.color; ctx.fill(body); for (const q of bodySlow) ctx.fill(q);
+      }
+    }
+    // ---- collars, tier by tier; within a tier by width (a few buckets), so that a tier is a handful of strokes.
+    // A feature's entry is its rim (the chainmail), or a list of strands (prints.js): each a ribbon with a dark
+    // edge (the default), a line in the feature's colour ('plain'), a thin dark line ('edge') or a filled shape ('fill').
     const INV_LN2_6 = 6 / Math.LN2;
+    const levelGap = o.levelGap || 0;
+    // (the points a, a + s, ... below b of a strand, as the picture shows them at the copy with the frame TT: where
+    // they fall goes to X2Buf and Y2Buf, the picture's scale there to K2Buf, and what they come to into `seen`)
+    const seen = { k: 0, xlo: 0, xhi: 0, ylo: 0, yhi: 0 };
+    const unseen = () => { seen.k = 0; seen.xlo = Infinity; seen.xhi = -Infinity; seen.ylo = Infinity; seen.yhi = -Infinity; };
+    const span = (poly, TT, a, b, st) => {
+      const T0 = TT[0], T1 = TT[1], T2 = TT[2], T3 = TT[3], T4 = TT[4], T5 = TT[5], T6 = TT[6], T7 = TT[7], T8 = TT[8], X2 = X2Buf, Y2 = Y2Buf, K2 = K2Buf;
+      let kmax = seen.k, xlo = seen.xlo, xhi = seen.xhi, ylo = seen.ylo, yhi = seen.yhi;
+      for (let j = a; j < b; j += st) {
+        const q = poly[j], q0 = q[0], q1 = q[1], q2 = q[2];
+        const x = T0 * q0 + T1 * q1 + T2 * q2, y = T3 * q0 + T4 * q1 + T5 * q2, z = T6 * q0 + T7 * q1 + T8 * q2;
+        const k = Rpx / (1 + z), sx = cx + k * x, sy = cy - k * y;
+        X2[j] = sx; Y2[j] = sy; K2[j] = k;
+        if (k > kmax) kmax = k;
+        if (sx < xlo) xlo = sx; if (sx > xhi) xhi = sx; if (sy < ylo) ylo = sy; if (sy > yhi) yhi = sy;
+      }
+      seen.k = kmax; seen.xlo = xlo; seen.xhi = xhi; seen.ylo = ylo; seen.yhi = yhi;
+    };
+    // (every st-th point of a strand, and its last; of a rim and its way back along the feature's line, hN points
+    // and the rest, the same ones of both and the corners where the two meet)
+    const spanAll = (poly, TT, m, hN, st) => {
+      if (hN) { span(poly, TT, 0, hN, st); if ((hN - 1) % st) span(poly, TT, hN - 1, hN, 1); span(poly, TT, hN, m, st); if ((m - hN - 1) % st) span(poly, TT, m - 1, m, 1); } else { span(poly, TT, 0, m, st); if ((m - 1) % st) span(poly, TT, m - 1, m, 1); }
+    };
+    // (the chainmail itself may have been drawn by chain-gl.js, on its own canvas under this one: then not here)
     if (!usedGL) for (let f = n - 1; f >= 0; f--) {
-      const poly = o.collar ? o.collar[f] : null;
-      if (!poly || poly.length < 3) continue;
+      const got = o.collar ? o.collar[f] : null;
+      if (!got) continue;
+      const strands = got.strands ? got : [got];
       // (a mirror's or a neck's rim is laid along its line turn by turn: where, the scene says in `rims`)
-      const buckets = new Map(), m = poly.length, open = !!poly.open, at = sc.rims && sc.rims.length ? byF[f].concat(sc.rims.filter((c) => c.f === f)) : byF[f];
+      const at = sc.rims && sc.rims.length ? byF[f].concat(sc.rims.filter((c) => c.f === f)) : byF[f];
       if (!at.length) continue;
-      if (m > X2Buf.length) { X2Buf = new Float64Array(m); Y2Buf = new Float64Array(m); K2Buf = new Float64Array(m); }
-      const X2 = X2Buf, Y2 = Y2Buf, K2 = K2Buf;
-      const bucketOf = (w) => {
+      const buckets = new Map(), lines = new Map(), plains = new Map();
+      let body = null;
+      const bucketIn = (map, w) => {
         const b = Math.round(Math.log(w) * INV_LN2_6);
-        let entry = buckets.get(b);
-        if (!entry) { entry = { b, w: Math.pow(2, b / 6), d: new Path2D() }; buckets.set(b, entry); }
+        let entry = map.get(b);
+        if (!entry) { entry = { b, w: Math.pow(2, b / 6), d: new Path2D() }; map.set(b, entry); }
         return entry;
       };
-      for (const c of at) {
-        const T = c.T;
-        if (o.kind !== 'H') {
-          // the plane: one scale everywhere, one width
-          const d = bucketOf(Math.max(0.5, Math.min(11, RIB * 2 * D.scaleE))).d;
-          for (let j = 0; j < m; j++) { const q = poly[j], px = cx + D.scaleE * (T[0] * q[0] + T[1] * q[1] + T[2] * q[2]), py = cy - D.scaleE * (T[3] * q[0] + T[4] * q[1] + T[5] * q[2]); if (j === 0) d.moveTo(px, py); else d.lineTo(px, py); }
-          if (!open) d.closePath();
-          continue;
-        }
-        // The disc: a ribbon as wide everywhere on the surface is not as wide everywhere in the picture. Its width
-        // follows the disc's scale from point to point: every stretch between two of its points is stroked at the
-        // width the scale there gives. Contiguous stretches in the same width bucket share one polyline subpath so
-        // Skia/CoreGraphics strokes connected ribbons instead of disconnected round-capped segments.
-        let kmax = 0, xlo = Infinity, xhi = -Infinity, ylo = Infinity, yhi = -Infinity;
-        const T0 = T[0], T1 = T[1], T2 = T[2], T3 = T[3], T4 = T[4], T5 = T[5], T6 = T[6], T7 = T[7], T8 = T[8];
-        for (let j = 0; j < m; j++) {
-          const q = poly[j], q0 = q[0], q1 = q[1], q2 = q[2];
-          const x = T0 * q0 + T1 * q1 + T2 * q2, y = T3 * q0 + T4 * q1 + T5 * q2, z = T6 * q0 + T7 * q1 + T8 * q2;
-          const k = Rpx / (1 + z), sx = cx + k * x, sy = cy - k * y;
-          X2[j] = sx; Y2[j] = sy; K2[j] = k;
-          if (k > kmax) kmax = k;
-          if (sx < xlo) xlo = sx; if (sx > xhi) xhi = sx; if (sy < ylo) ylo = sy; if (sy > yhi) yhi = sy;
-        }
-        if (kmax * 0.9 < 1.1) continue;                                     // too small to see
-        // A rim with no room at all is a point: a cone point that lies on another feature's line (on 22*3 both cone
-        // points lie on the neck of the crown). It is drawn as what a ring comes to as it closes: a dot as wide as
-        // the ribbon. (Left to the strokes of a ring of no length, some copies of it were drawn and some were not.)
-        if (!open && xhi - xlo < 0.2 && yhi - ylo < 0.2) { const d = bucketOf(Math.max(0.5, Math.min(11, RIB * 2 * kmax))).d; d.moveTo(X2[0], Y2[0]); d.lineTo(X2[0] + 0.02, Y2[0]); continue; }
-        // (drawn small, a rim is drawn with fewer of its points: stretches of two pixels or so)
-        const step = poly.h ? Math.max(1, Math.min(12, Math.floor(2.4 / (kmax * poly.h)))) : kmax < 7 ? 4 : kmax < 18 ? 2 : 1, last = open ? m - 1 : m;
-        const counted = open && poly.h && poly.i0 !== undefined;
-        let prevEntry = null, prevEnd = -1;
-        for (let j = 0; j < last;) {
-          let j2 = j + step;
-          if (counted) { const want = 2.4 / (K2[j] * poly.h), s = want >= 8 ? 8 : want >= 4 ? 4 : want >= 2 ? 2 : 1; j2 = j + s - ((((poly.i0 + j) % s) + s) % s); }
-          j2 = Math.min(j2, last);
-          const a = j, b2 = j2 % m, kk = (K2[a] + K2[b2]) * 0.5;
-          if (kk * 0.9 >= 1.1) {
-            const w = Math.max(0.5, Math.min(11, RIB * 2 * kk));
-            const entry = bucketOf(w);
-            if (entry === prevEntry && prevEnd === a) {
-              entry.d.lineTo(X2[b2], Y2[b2]);
-            } else {
-              entry.d.moveTo(X2[a], Y2[a]);
-              entry.d.lineTo(X2[b2], Y2[b2]);
-            }
-            prevEntry = entry;
-            prevEnd = b2;
-          } else {
-            prevEntry = null;
-            prevEnd = -1;
+      for (const poly of strands) {
+        const m = poly ? poly.length : 0, open = !!(poly && poly.open);
+        if (m < (got.strands && open ? 2 : 3)) continue;
+        const rib = poly.rib || RIB, wmax = poly.wmax || 11, look = poly.look || 'mail', map = look === 'edge' ? lines : look === 'plain' ? plains : buckets;
+        if (m > X2Buf.length) { X2Buf = new Float64Array(m); Y2Buf = new Float64Array(m); K2Buf = new Float64Array(m); }
+        const X2 = X2Buf, Y2 = Y2Buf, K2 = K2Buf;
+        for (const c of at) {
+          const T = c.T;
+          // (a ring of ripples drawn small: where two rings would stand less than seven pixels apart every second
+          // one is left out, and so on)
+          if (poly.level !== undefined && levelGap > 0) {
+            const gap = levelGap * (o.kind === 'H' ? Rpx / (1 + c.p[2]) : D.scaleE), every = gap >= 7 ? 1 : gap >= 3.5 ? 2 : gap >= 1.75 ? 4 : 8;
+            if (poly.level % every) continue;
           }
-          j = j2;
+          if (o.kind !== 'H') {
+            // the plane: one scale everywhere, one width
+            const d = look === 'fill' ? (body || (body = new Path2D())) : bucketIn(map, Math.max(0.5, Math.min(wmax, rib * 2 * D.scaleE))).d;
+            // (A closed strand ends with a line back to its first point, and a filled one is left as it is: a fill
+            // closes every shape itself. Path2D's closePath takes as long as the path has points, in Chrome: with a
+            // thousand shapes in one path it took a third of a frame.)
+            let fx = 0, fy = 0;
+            for (let j = 0; j < m; j++) { const q = poly[j], px = cx + D.scaleE * (T[0] * q[0] + T[1] * q[1] + T[2] * q[2]), py = cy - D.scaleE * (T[3] * q[0] + T[4] * q[1] + T[5] * q[2]); if (j === 0) { d.moveTo(px, py); fx = px; fy = py; } else d.lineTo(px, py); }
+            if (!open && look !== 'fill') d.lineTo(fx, fy);
+            continue;
+          }
+          // The disc: a ribbon as wide everywhere on the surface is not as wide everywhere in the picture. Its width
+          // follows the disc's scale from point to point: every stretch between two of its points is stroked at the
+          // width the scale there gives. Contiguous stretches in the same width bucket share one polyline subpath so
+          // Skia/CoreGraphics strokes connected ribbons instead of disconnected round-capped segments.
+          if (look === 'fill' || look === 'edge') {
+            // A filled shape, or the thin line round one. Most copies are drawn small, and of a small one few points
+            // are used: every second, fourth or eighth, so that a stretch between two is two pixels or so. Every
+            // eighth is looked at first, which says how large this copy is drawn; the rest are worked out only if
+            // they are used. (Of a rim and its way back along the feature's line the same ones of both are used,
+            // and the corners where a turn ends always: two turns' fills meet edge to edge. The line round a shape
+            // takes the points the shape takes.)
+            const hN = look === 'fill' ? (poly.half || 0) : 0;
+            unseen(); spanAll(poly, T, m, hN, 8);
+            if (seen.k * 1.2 < 1.1) continue;                                   // too small to see
+            const want = poly.h ? 2.4 / (seen.k * poly.h) : 1, st = want >= 8 ? 8 : want >= 4 ? 4 : want >= 2 ? 2 : 1;
+            if (st < 8) { unseen(); spanAll(poly, T, m, hN, st); }
+            if (seen.xhi - seen.xlo < 0.6 && seen.yhi - seen.ylo < 0.6) continue;
+            // (the line round a small shape: no thinner than EDGE_MIN on the screen, and fainter instead. See where it is stroked.)
+            const d = look === 'fill' ? (body || (body = new Path2D())) : bucketIn(map, Math.max(EDGE_FLOOR, Math.min(wmax, rib * 2 * seen.k))).d;
+            if (hN) {
+              for (let j = 0; j < hN; j += st) { if (j === 0) d.moveTo(X2[0], Y2[0]); else d.lineTo(X2[j], Y2[j]); }
+              if ((hN - 1) % st) d.lineTo(X2[hN - 1], Y2[hN - 1]);
+              for (let j = hN; j < m; j += st) d.lineTo(X2[j], Y2[j]);
+              if ((m - hN - 1) % st) d.lineTo(X2[m - 1], Y2[m - 1]);
+            } else {
+              for (let j = 0; j < m; j += st) { if (j === 0) d.moveTo(X2[0], Y2[0]); else d.lineTo(X2[j], Y2[j]); }
+              if ((m - 1) % st) d.lineTo(X2[m - 1], Y2[m - 1]);
+            }
+            if (!open && look !== 'fill') d.lineTo(X2[0], Y2[0]);                // (not closePath: see the plane's, above)
+            continue;
+          }
+          unseen(); span(poly, T, 0, m, 1);
+          const kmax = seen.k, xlo = seen.xlo, xhi = seen.xhi, ylo = seen.ylo, yhi = seen.yhi;
+          if (kmax * 0.9 < 1.1) continue;                                     // too small to see
+          // A rim with no room at all is a point: a cone point that lies on another feature's line (on 22*3 both cone
+          // points lie on the neck of the crown). It is drawn as what a ring comes to as it closes: a dot as wide as
+          // the ribbon. (Left to the strokes of a ring of no length, some copies of it were drawn and some were not.)
+          if (!open && xhi - xlo < 0.2 && yhi - ylo < 0.2) { if (poly.level === undefined) { const d = bucketIn(map, Math.max(0.5, Math.min(wmax, rib * 2 * kmax))).d; d.moveTo(X2[0], Y2[0]); d.lineTo(X2[0] + 0.02, Y2[0]); } continue; }
+          // (drawn small, a rim is drawn with fewer of its points: stretches of two pixels or so)
+          const step = poly.h ? Math.max(1, Math.min(12, Math.floor(2.4 / (kmax * poly.h)))) : kmax < 7 ? 4 : kmax < 18 ? 2 : 1, last = open ? m - 1 : m;
+          const counted = open && poly.h && poly.i0 !== undefined;
+          let prevEntry = null, prevEnd = -1;
+          for (let j = 0; j < last;) {
+            let j2 = j + step;
+            if (counted) { const want = 2.4 / (K2[j] * poly.h), s = want >= 8 ? 8 : want >= 4 ? 4 : want >= 2 ? 2 : 1; j2 = j + s - ((((poly.i0 + j) % s) + s) % s); }
+            j2 = Math.min(j2, last);
+            const a = j, b2 = j2 % m, kk = (K2[a] + K2[b2]) * 0.5;
+            if (kk * 0.9 >= 1.1) {
+              const w = Math.max(0.5, Math.min(wmax, rib * 2 * kk));
+              const entry = bucketIn(map, w);
+              if (entry === prevEntry && prevEnd === a) {
+                entry.d.lineTo(X2[b2], Y2[b2]);
+              } else {
+                entry.d.moveTo(X2[a], Y2[a]);
+                entry.d.lineTo(X2[b2], Y2[b2]);
+              }
+              prevEntry = entry;
+              prevEnd = b2;
+            } else {
+              prevEntry = null;
+              prevEnd = -1;
+            }
+            j = j2;
+          }
         }
       }
       const on = selC.has(f), col = o.colors[f];
-      if (on) { ctx.strokeStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)'; for (const p of buckets.values()) { ctx.lineWidth = p.w + Math.max(4, p.w * 0.9); ctx.stroke(p.d); } }
+      if (on) {
+        ctx.strokeStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)';
+        for (const p of buckets.values()) { ctx.lineWidth = p.w + Math.max(4, p.w * 0.9); ctx.stroke(p.d); }
+        for (const p of lines.values()) { ctx.lineWidth = p.w + 5; ctx.stroke(p.d); }
+        for (const p of plains.values()) { ctx.lineWidth = p.w + 4; ctx.stroke(p.d); }
+      }
+      if (body) { ctx.fillStyle = col; ctx.fill(body); }
       ctx.strokeStyle = mixHex(col, edge, 0.62);
       for (const p of buckets.values()) { ctx.lineWidth = p.w + Math.max(1.1, p.w * 0.34); ctx.stroke(p.d); }
+      // (A line of half a pixel round a shape in a strong colour is beaded: dark where it falls on one row of the
+      // screen's pixels, pale where it falls between two. So no such line is thinner than EDGE_MIN, and one that
+      // would be is drawn fainter by as much: round the smallest shapes it is a shade, not a line.)
+      for (const p of lines.values()) { ctx.lineWidth = Math.max(EDGE_MIN, p.w); ctx.globalAlpha = Math.min(1, p.w / EDGE_MIN); ctx.stroke(p.d); }
+      ctx.globalAlpha = 1;
       ctx.strokeStyle = col;
       for (const p of buckets.values()) { ctx.lineWidth = p.w; ctx.stroke(p.d); }
+      for (const p of plains.values()) { ctx.lineWidth = p.w; ctx.stroke(p.d); }
     }
     // ---- the cone points themselves
     // (a cut is shown by the cone points it parts, not by a line: those on its carved side are drawn large, in their colour)
@@ -239,7 +374,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       ctx.beginPath(); ctx.arc(X(c.p), Y(c.p), R2, 0, TAU); ctx.fillStyle = o.colors[c.f]; ctx.fill();
       ctx.lineWidth = Math.max(0.6, R2 * 0.22); ctx.strokeStyle = ink; ctx.stroke();
     }
-    // ---- the mirrors: lines of the pattern itself (it is reflected in them), drawn thin whatever is ticked
+    // ---- the mirrors: lines of the pattern itself (it is reflected in them), drawn thin in every print
     if (o.kind === 'H' && !over) {
       const mirrorPath = new Path2D();
       const selMirrors = [];
@@ -339,38 +474,6 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         ctx.strokeStyle = g; ctx.stroke(f.path);
       }
       ctx.lineCap = 'round';
-    }
-    // ---- belts: every cut that has been made, along its geodesic
-    if (o.belts) {
-      const BELT = 0.022;
-      const band = (l, half, path = new Path2D()) => {
-        if (o.kind === 'H') {
-          // the two curves at the distance `half` from the line with normal n: p(t) cosh(half) +- n sinh(half)
-          const n = l.n, p0 = unitPt([n[2] * n[0], n[2] * n[1], 1 + n[2] * n[2]]), v = mcross(n, p0), zmax = 2 / Math.max(1e-3, 3 / Rpx) , tmax = Math.acosh(Math.max(1.0001, zmax / p0[2]));
-          if (!(tmax > 0)) return null;
-          const N = Math.max(8, Math.min(60, Math.round(tmax * 14))), ch = Math.cosh(half), sh = Math.sinh(half), pts = [];
-          for (let s = -1; s <= 1; s += 2) for (let i = 0; i <= N; i++) {
-            const t = (s < 0 ? -1 + (2 * i) / N : 1 - (2 * i) / N) * tmax, a = Math.cosh(t), b = Math.sinh(t);
-            const p = [(p0[0] * a + v[0] * b) * ch - s * n[0] * sh, (p0[1] * a + v[1] * b) * ch - s * n[1] * sh, (p0[2] * a + v[2] * b) * ch - s * n[2] * sh];
-            pts.push([X(p), Y(p)]);
-          }
-          pts.forEach((q, i) => (i ? path.lineTo(q[0], q[1]) : path.moveTo(q[0], q[1])));
-        } else {
-          const big = Math.hypot(W, H) / D.scaleE, nx = -l.t[1], ny = l.t[0];
-          const P = (a, b) => [cx + D.scaleE * (l.p[0] + l.t[0] * a + nx * b), cy - D.scaleE * (l.p[1] + l.t[1] * a + ny * b)];
-          [P(-big, half), P(big, half), P(big, -half), P(-big, -half)].forEach((q, i) => (i ? path.lineTo(q[0], q[1]) : path.moveTo(q[0], q[1])));
-        }
-        path.closePath();
-        return path;
-      };
-      const beltPath = new Path2D();
-      let hasBelts = false;
-      for (const l of sc.lines) {
-        if (l.mirror) continue;
-        if (selK.has(l.c)) { const h = band(l, BELT * 3.2); if (h) { ctx.fillStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)'; ctx.fill(h); } }
-        if (band(l, BELT, beltPath)) hasBelts = true;
-      }
-      if (hasBelts) { ctx.fillStyle = dark ? 'rgba(236,236,240,0.78)' : 'rgba(34,34,42,0.72)'; ctx.fill(beltPath); }
     }
     // ---- what Cut would do: the arc between the two chosen, and the cut round them
     if (o.preview && o.preview.a) {

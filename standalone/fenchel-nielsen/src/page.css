@@ -119,6 +119,14 @@ a { color: var(--accent); text-underline-offset: 2px; }
 @media (hover: hover) { .btn-quiet:hover { color: var(--ink); } }
 .tick { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 13.5px; cursor: pointer; -webkit-user-select: none; user-select: none; }
 .tick input { width: 16px; height: 16px; accent-color: var(--accent); margin: 0; }
+/* the name of the pattern drawn: a quiet word with a small arrow, which opens the list of the others */
+.pick { -webkit-appearance: none; appearance: none; height: 38px; max-width: 100%; padding: 0 24px 0 10px; border: 0; border-radius: 9px; color: var(--muted); font: inherit; font-size: 13.5px; cursor: pointer; text-overflow: ellipsis;
+  background: transparent url(data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%2710%27%20height=%276%27%20viewBox=%270%200%2010%206%27%3E%3Cpath%20d=%27M1%201l4%204%204-4%27%20fill=%27none%27%20stroke=%27%238a8a93%27%20stroke-width=%271.6%27%20stroke-linecap=%27round%27%20stroke-linejoin=%27round%27/%3E%3C/svg%3E) no-repeat right 9px center;
+  box-shadow: inset 0 0 0 1px var(--hairline); }
+.pick option { color: #1a1a1f; background: #ffffff; }
+@media (hover: hover) { .pick:hover { color: var(--ink); } }
+/* (under a finger: 16 px, or Safari on a phone zooms the page in when the list opens) */
+@media (pointer: coarse) { .pick { font-size: 16px; } }
 
 .feat-row { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 10px 5px 12px; min-height: 38px; align-items: center; }
 .feat { height: 32px; min-width: 42px; padding: 0 9px; border: 0; border-radius: 8px; background: var(--ground); box-shadow: inset 0 0 0 1px var(--hairline); font-size: 14.5px; font-weight: 700; letter-spacing: 0.01em; cursor: pointer; }
