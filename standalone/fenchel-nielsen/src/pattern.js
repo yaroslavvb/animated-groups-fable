@@ -308,7 +308,8 @@ export function scene(model, R) {
       }
     }
   }
-  return { kind: 'H', cones, rows, lines, corners, segs, edges, cusps, ideal, tips };
+  // (tiles: the walk itself, for what else is laid tile by tile: the weave's lines)
+  return { kind: 'H', cones, rows, lines, corners, segs, edges, cusps, ideal, tips, tiles };
 }
 
 /** The cone point's own frame on its pair of pants: at the corner, heading along the hexagon's side that leaves it. */

@@ -111,7 +111,7 @@ tenth (about 21:25): *"for the twist controls, allow two fingered drag on trackp
 | rotate the corners less | a Cut pinches the ball where the ends stand. Two that stand side by side: no cone point turns (it was 77 to 223 degrees). Two opposite, or with another between them: they lean about 20 degrees, the rest lean away, and the piece comes off; nothing is spread out again, and no piece is turned to show the twist (it was 208 to 289 degrees for two opposite corners of 3333; now 22 for the lean, and up to 40 more if the piece has to swing aside to stay in sight) |
 | a much simpler rendering (ie, commas) that is fast | choose `Commas` from the list of prints (until 2 Dec a tick box, `chainmail`): round every copy of a cone point of order p a pinwheel of p commas in its colour, rigid, tied to the cone point (no cells to work out: 2 to 3 ms a frame). It was the print the page opened with until his ask of 30 Nov |
 | voronoi chainmail … without obvious cuts | the print the page opens with: a collar round every copy of every feature, one colour and one tier per feature. In no print are cuts drawn (until 2 Dec a tick box, `cuts`, drew them as thin lines: he asked for it to go); pointing at a card marks the cone points on its carved side large |
-| remove the "cuts" checkbox, and instead of Voronoi, have a clickable thing … select other patterns. Figure out maybe five other compelling patterns … I want the weave and also maybe other patterns. Just give me some options (2 Dec) | the Pattern pane's head names the print, `Voronoi chainmail`, and the name opens a list: `Commas`, `Pebbles`, `Rings`, `Ripples`. The section "The print is chosen from a list" below has what each is and how it is made. The weave is not in the list yet |
+| remove the "cuts" checkbox, and instead of Voronoi, have a clickable thing … select other patterns. Figure out maybe five other compelling patterns … I want the weave and also maybe other patterns. Just give me some options (2 Dec) | the Pattern pane's head names the print, `Voronoi chainmail`, and the name opens a list: `Commas`, `Weave`, `Pebbles`, `Rings`, `Ripples`. The section "The print is chosen from a list" below has what each is and how it is made; the weave came later that day, with a section of its own, "The Weave": a band along every short simple closed geodesic, in the colour of what it parts |
 | intertial scrolling is weird in Fenchel nielsen, if I swipe strongly and let it continue, it wiggles left and right (2 Dec, with the state it happened on) | a swipe whose fingers go straight now takes its bearings along: every step of it is a plain slide of the middle along the swipe's own line, so it runs on straight and turns nothing (it was turned 100° on the way on the page as it opens, and spun by 840° to 950° once the picture had been moved about; a finger's flick on the glass by 620°). While the way curves the bearings are kept, so a round still comes back unturned. The price: a round made of long straight strokes is turned by the area it goes round. See "A strong swipe that wiggled" |
 
 **Which surfaces.** Cone points of orders 2 to 9, handles, mirrors and crowns (a mirror with up to six corners),
@@ -337,11 +337,11 @@ other typed in the gray field. Crosscaps, a crown on a surface with fewer than t
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 124 tests, about 30 s with two workers (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (13 on the chainmail holding still: test/chain-steady.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 160 tests, about 50 s with two workers (28 on the weave's engine: test/weave.test.js, 9 on its colours: test/weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (13 on the chainmail holding still: test/chain-steady.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>]   # 276 checks, a quarter of an hour (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>]   # 285 checks, a quarter of an hour (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -659,6 +659,7 @@ chainmail and shows no list.
 | --- | --- | --- |
 | Voronoi chainmail | (none) | as before: every feature's collar, the rim of its cell pushed out so that neighbours link. What a bare address shows |
 | Commas | `commas` | as before: the plain print, by the pane of Two features, two handles |
+| Weave | `weave` | a band along every short simple closed geodesic, in the colour of what it parts: "The Weave", below (it came later that day) |
 | Pebbles | `pebbles` | every cell itself, drawn in to 0.9 of the way to its walls, corners rounded, filled in the feature's colour with a thin dark rim |
 | Rings | `rings` | one round ring a feature, the largest that fits inside its link of mail: a circle about a cone point, a curve at one distance beside a waist or a mirror, a horocycle about a cusp. A mail ribbon |
 | Ripples | `ripples` | the level curves of the distance to the nearest feature, a fixed step apart: rings of one radius after another round each feature, each as far round as the cell goes. Plain lines in the feature's colour |
@@ -801,6 +802,108 @@ since a swipe that follows a drag takes its bearings where it sets out. The chec
 where the picture stands from `window.fn.place()` (the page now keeps the pattern's whole motion since it was
 centred, `gone`, for them): they read the home point, which a straight swipe now takes along.
 
+## The Weave (Wed 2 Dec 2026)
+
+The second half of [the same ask](https://spacesheep.dev/sessions/claude-code/b28002b1-724b-561c-88f5-e85518377d71):
+*"Okay, in addition to existing things, I want the weave and also maybe other patterns. Just give me some options."*
+The list of prints came first (above); this is the weave, `print=weave`, after Commas in the list.
+
+**What is drawn.** A band along every short simple closed geodesic of the surface: the curves a Cut can be made
+along. `src/weave.js` finds them and says nothing of how they look; `src/weaving.js` gives each its colour and its
+place in the pile; `disc.js` lays the bands.
+
+- **Which.** Every simple class no longer than `CUT` = 1.9 times the shortest one (`lmin`), so the measure is the
+  surface's own. A band is at full width up to `FADE0` = 1.35 `lmin` and narrows smoothly to nothing at 1.9 `lmin`:
+  a class comes into sight and leaves it with no width.
+- **How wide.** Half a band's width is 0.055 on the surface (`WEAVE.W0` in `page.js`), and no more than 0.032 of
+  `lmin` (`WEAVE_NARROW`): on a small surface (237: `lmin` 0.98) bands as wide as on a large one would leave little
+  else to see. A band less than 0.6 px wide where it is widest is left out (`BAND_MIN` in `disc.js`), and the list
+  of lines goes only as far from the middle as such a band can still be seen (`disc.sightOf`), which is what keeps
+  a frame cheap: 260 to 800 bands in a picture, 0.2 to 0.6 ms to list them and 1 to 2 ms to paint.
+- **The band of a cut that is chosen** (or whose card is pointed at) is drawn once more on top with the glow of a
+  chosen collar; a chosen feature, which has neither collar nor comma here, is dotted large.
+
+**The colours** (`weaving.js`). A band's colour says what its geodesic parts.
+
+| what the band does | colour |
+| --- | --- |
+| parts the point features (cone points and cusps) with two or more on each side | the colour of that way of dividing them: on four features `PQ\|RS` blue, `PR\|QS` orange, `PS\|QR` purple, as on his PQRS pages; with more features the ways in a fixed order through eight colours |
+| leaves one feature alone on a side (the rest of that side is handles or mirrors) | that feature's own colour |
+| divides the surface with no point feature on one side (it carves handles off) | green |
+| divides nothing and runs through a handle (crosses its waist an odd number of times) | amber through the first handle, sky through the second, pink through both, and on through `THROUGH` |
+| divides nothing and runs through no handle (a handle's waist, and what runs beside it) | gray |
+| is a mirror | gray |
+
+What a band parts is read off the picture: the lines of its class divide the plane into pieces of two kinds by
+turns, and a feature's copies all lie in pieces of one kind exactly when the class divides the surface (`partOf`).
+"Does not divide" is certain there (two copies of one point on different sides); "divides" only says that no such
+pair was in sight, and near a handle the pair that tells is often out of sight: the motion through the handle
+carries the cone points, which lie off it, far away. It called the bands through the handle of `o2222` and both
+waists of `oo33` dividers. So what can be known without looking is asked first:
+
+- **Through a handle** is read from the class's word (`weave.js` `crossingsOf`): how many of its steps go across
+  each cut. Across a closed curve with two sides every loop of one class goes an even number of times or every one
+  an odd number, so the count's parity is the class's own. Odd across a waist: the band runs through that handle,
+  and divides nothing.
+- **A waist itself** is known by its cut.
+- For the rest the places on the waists (the scene's rows, once a turn) are given to `partOf` as more points to
+  tell by (`wit`): the motion through a handle carries one to the next, a short way. On `o33`, `oo`, `o2222`,
+  `oo33`, `o234` and his state of 30 Nov, as they are and shaken, every band with a width is then told at the
+  picture's radius as it is from 6.2 away (`test/weaving.test.js`).
+
+*Why only the waists, and nothing finer for the bands through a handle.* A band's colour must stay with it while a
+slider moves, and be the same for one surface however it was reached. A full Twist of a cut brings the surface
+back with its closed geodesics carried round that cut (a Dehn twist), so a colour may only say what no such twist
+changes. The cuts this page can make all lie off the waists, so the parity of a band's crossings of each waist is
+such a thing; which of the curves through a handle a band is, is not (a full Twist of the waist carries one to
+the next). For the point features the same holds for the pairing, because the features carry their names along.
+
+**A pile, not a weave by turns.** Bands of one colour run into one another where they cross (two that part the
+features the same way are of one kind), and the colours lie in a pile whose order never changes (`TIER`). While a
+slider moves, three bands pass through one point now and then; where each of three is over one of the others and
+under the other that cannot happen without three crossings changing at once, a jump. In a pile it happens with no
+change at all.
+
+**Three features.** A sphere with three cone points or cusps is rigid and has no simple closed geodesic: nothing
+to cut along. There its shortest closed geodesics are drawn, which cross themselves (`simple: false`), only those
+up to 1.4 times the shortest, full to 1.15 (`WEAVE_LOOSE`; under the rule for simple ones three cusps would show 52
+classes), each in a colour by its place in the list: 1 class with a width on 237 and 23∞, 6 on 555, 9 on ∞∞∞.
+
+**Under a slider** (`weaveOf` in `page.js`). A class is kept by a word, the names of the steps from tile to tile of
+a walk along it, which stay good whatever the numbers are: every frame the words are read again for the present
+Length and Twist, a tenth of a millisecond, no search. The engine says when a class it did not keep may have come
+in sight (`W.stale` reaches 1), and the page then searches at once, so that a class always comes in with no width
+and the picture is a matter of the numbers alone: nothing depends on when the hand rested. A search costs 0.4 to
+4 ms warm on surfaces of up to five features. Where it is dear (six cone points: 19 ms; `SEARCH_CHEAP` = 8 ms) it
+waits until the hand has rested 140 ms, or until a band could be a tenth of its width (stale 3), and a class found
+already in sight grows to its width over 0.3 s.
+
+**Beside the WebGL chainmail.** The weave is drawn by `disc.js` on the page's own canvas, as the prints of the
+cells are; the WebGL canvas is hidden for it.
+
+**For the checks.** `window.fn.weave()` gives what is woven: `lmin`, `stale`, `loose` (the three-feature case),
+and for every class its length, its cut if it is one, half its width and its colour.
+
+**Checked.** `node --test`: 160 of 160 (28 on the engine, `test/weave.test.js`: lengths known otherwise, a Cut
+changes no class and no line, nothing jumps under any Twist or Length on cone points, handles, cusps, mirrors and
+crowns, a late search says what it found late, the corners of the sliders, caps; 9 on the colours,
+`test/weaving.test.js`: the pairings and their order, a band keeps its colour across a Cut and while the numbers
+move, through a handle against a wide look, the pile). `tools/check.mjs`: 285 of 285 (7 on the weave, in the section on the list of prints: the three colours of 3333
+and the blue of its cut's band; a chosen cut's band lit, and unchosen the picture as it was; a Twist and a Length
+swept from end to end with no step far above its neighbours and no band searched for late; the colours of a
+handle; the three-feature case; the flat 2222). The first full run failed one check: on the flat 2222 the page
+asked for a table of cuts that a flat surface has not got, and the weave raised an error at every frame. Fixed;
+and `tools/check-part.mjs` now judges what a page logged in every partial run, which it had left out. The 120 Hz check on the
+mini, with four new cases (24 to 26: a drag of the weave on 3333, o33 and 234567; 27: a Twist under the hand on
+oo): level with main's build over two rounds each. The four new cases pass both rounds (0 or 1 frames dropped, the
+script 2.6 to 3.7 ms at the 95th percentile). Of the old ones, main's build failed a round of cases 1 and 5 and
+both of 7 and 15; this build a round of 1, 3, 7 and 9 and both of 15: the suite is all green for neither.
+Frames while the weave is swiped, in headless Chrome here: 16 to 17 ms on every surface tried, the flat 2222 too.
+
+**Not judged by him:** every number above (1.9, 1.35, 0.055, 0.032, 0.6 px, 1.4 and 1.15 for three features, 8 ms,
+140 ms, 0.3 s); the colours of the bands on handles and the rule behind them; the order of the pile; that a
+three-feature surface shows self-crossing geodesics instead of nothing.
+
 ## Choices of mine he has not judged
 
 - A swipe that goes straight takes its bearings along; a mouse's drag does not. The numbers: 160 px of the
@@ -808,6 +911,8 @@ centred, `gone`, for them): they read the home point, which a straight swipe now
   long straight strokes is turned by its area (137° for a square 240 px a side), where the rule of 1 Dec alone gave
   −7°.
 
+- The weave: which bands (1.9 times the shortest, full to 1.35), how wide, the colours on handles, the pile's order,
+  self-crossing geodesics on a three-feature surface. "The Weave" has the list.
 - The list of prints: a plain select in the pane's head, a word and an arrow (not chips, not a menu of pictures);
   the names Pebbles, Rings and Ripples and their order; pebbles at 0.9 of their cells, and the two ends of a handle
   touching along the waist; one ring a feature; ripples as plain lines with no dark edge, three to a feature's fair
@@ -889,11 +994,10 @@ centred, `gone`, for them): they read the home point, which a straight swipe now
 
 ## Not built
 
-- The weave, which he asked for by name on 2 Dec ("I want the weave"): a band along every short simple closed
-  geodesic. Its engine is being written and is not on the page yet (`tree.js` already carries what its walk needs:
-  the neighbour records' `i`, `m`, `d`, and `stepOf`; nothing on the page reads them). A weave whose bands pass over
-  and under one another by turns is ruled out: where three bands cross at one point the order of three crossings
-  changes at once, a jump under a slider.
+- A weave whose bands pass over and under one another by turns ("The Weave": the colours lie in a pile). The
+  weave in WebGL (it is drawn on the page's own canvas). Colours that tell the bands through one handle apart, or
+  the bands on a surface with mirrors by what they part on the mirror's far side. Searching for bands off the main
+  thread (on six cone points a search takes 19 ms and waits for the hand to rest).
 - A fifth print of the cells (petals with as many lobes as the cone point's order, rays to the cell's walls, or the
   net that joins neighbouring features).
 - The arcs inside a crown: its corners cannot be chosen or cut apart, and the lengths of the arcs between them (one

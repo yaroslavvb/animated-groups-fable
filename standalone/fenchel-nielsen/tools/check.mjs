@@ -892,7 +892,7 @@ try {
   }
   // ---- the simplified page (his ask, Tue 1 Dec 2026: "create a simplified page and an animation video suitable for
   // twitter illustrating how to use this"): the same script under another template, three steps over the pictures
-  const simpleUrl = opt.url ? (/fenchel-nielsen-cut\.html/.test(base) ? base.replace('fenchel-nielsen-cut.html', 'fenchel-nielsen-simple.html') : '') : base.replace(/index\.html$/, 'simple.html');
+  const simpleUrl = opt.url ? (/fenchel-nielsen-cut\.html/.test(base) ? base.replace('fenchel-nielsen-cut.html', 'fenchel-nielsen-simple.html') : '') : base.replace(/index\.html$/, 'simple.html'); // (kept by check-part)
   if (simpleUrl) {
     const sctx = await browser.newContext({ viewport: { width: 720, height: 720 } }), S = await sctx.newPage();
     S.on('console', (msg) => { if (msg.type() === 'error' && !/favicon/.test(msg.text())) errors.push('simple: ' + msg.text()); });
@@ -1602,7 +1602,7 @@ try {
     let ls = await state(L);
     const kinds = ls.prints || [];
     const names = await L.locator('#print option').allTextContents(), values = await L.evaluate(() => [...document.querySelectorAll('#print option')].map((x) => x.value));
-    ok(ls.print === 'chain' && (await L.inputValue('#print')) === 'chain' && names[0] === 'Voronoi chainmail' && kinds[0] === 'chain' && kinds.includes('commas') && ['pebbles', 'rings', 'ripples'].every((k) => kinds.includes(k)), 'the Pattern pane names its print, "Voronoi chainmail", and the name opens a list: the commas, and pebbles, rings and ripples among the others', `(${names.join(', ')})`);
+    ok(ls.print === 'chain' && (await L.inputValue('#print')) === 'chain' && names[0] === 'Voronoi chainmail' && kinds[0] === 'chain' && kinds.includes('commas') && names.includes('Weave') && ['weave', 'pebbles', 'rings', 'ripples'].every((k) => kinds.includes(k)), 'the Pattern pane names its print, "Voronoi chainmail", and the name opens a list: the commas, the weave, and pebbles, rings and ripples', `(${names.join(', ')})`);
     ok(values.length === kinds.length && values.every((v, i) => v === kinds[i]) && (await L.getAttribute('#print', 'aria-label')), 'the list holds every print the page can draw, and says what it is to a screen reader');
     // every print: chosen from the list it is drawn, the address names it, and it is no other print's picture
     let allDrawn = true, why = '';
@@ -1615,7 +1615,7 @@ try {
       if (!good) { allDrawn = false; why += ` ${k}: ${s.print}, ${s.address}`; }
     }
     ok(allDrawn, 'every print, chosen from the list, is drawn, and the address names it (the chainmail is what a bare address shows)', why);
-    ok(!glUsed.chain || (glUsed.rings && !glUsed.pebbles && !glUsed.ripples && !glUsed.commas), 'rings shares WebGL2 ribbon rendering with chainmail while pebbles, ripples and commas stay on 2D canvas', `(chain=${glUsed.chain}, rings=${glUsed.rings}, pebbles=${glUsed.pebbles}, ripples=${glUsed.ripples})`);
+    ok(!glUsed.chain || (glUsed.rings && !glUsed.pebbles && !glUsed.ripples && !glUsed.commas && !glUsed.weave), 'rings shares WebGL2 ribbon rendering with chainmail while pebbles, ripples, commas and the weave stay on 2D canvas', `(chain=${glUsed.chain}, rings=${glUsed.rings}, pebbles=${glUsed.pebbles}, ripples=${glUsed.ripples}, weave=${glUsed.weave})`);
     let least = 1, which = '';
     for (let i = 0; i < kinds.length; i++) for (let j = i + 1; j < kinds.length; j++) { const d = await diff(L, 'pr_' + kinds[i], 'pr_' + kinds[j]); if (d < least) { least = d; which = kinds[i] + ' and ' + kinds[j]; } }
     ok(least > 0.03, 'no two prints draw the same picture', `(the two most alike, ${which}: ${(least * 100).toFixed(1)} % of the pixels differ)`);
@@ -1646,11 +1646,55 @@ try {
       }
       ok(!bad, 'every print draws the other kinds of surface too: 2222, a handle, a cusp, a mirror, a corner at infinity', bad);
     }
+    // the weave ("I want the weave"): a band along every short simple closed geodesic, in the colour of what it parts
+    {
+      const BLUE = '#0072B2', ORANGE = '#D55E00', PURPLE = '#882E72', GRAY = '#56646f', AMBER = '#E69F00';
+      const go = async (h) => { await L.evaluate((h) => { location.hash = h; }, h); await L.waitForTimeout(500); await rest(L); return L.evaluate(() => window.fn.weave()); };
+      let w = await go('k=3333&p=01a.a23&c=2.63392_0_1&print=weave');
+      const shown = w ? w.classes.filter((c) => c.half > 0) : [], cols = new Set(shown.map((c) => c.color)), cutBand = shown.find((c) => c.cut !== undefined);
+      ok(w && !w.loose && shown.length >= 3 && [BLUE, ORANGE, PURPLE].every((c) => cols.has(c)) && cols.size === 3 && cutBand && cutBand.color === BLUE, 'the weave of 3333: bands in three colours, one for each way of parting the four cone points two and two, and the band of the cut that parts P, Q from R, S is blue', `(${shown.length} classes: ${[...cols].join(' ')})`);
+      // the band of a chosen cut is lit, and no other
+      await snap(L, 'w0');
+      await L.evaluate(() => window.fn.choose({ c: window.fn.state().cuts[0].id })); await L.waitForTimeout(300);
+      await snap(L, 'w1');
+      const litDiff = await diff(L, 'w0', 'w1');
+      await L.evaluate(() => window.fn.choose(null)); await L.waitForTimeout(300);
+      await snap(L, 'w2');
+      ok(litDiff > 0.004 && (await diff(L, 'w0', 'w2')) === 0, 'a cut that is chosen has its band lit, and unchosen the picture is as it was', `(${(litDiff * 100).toFixed(2)} % of the pane differs while it is chosen)`);
+      // under a slider: every step moves the picture a little, none far more than its neighbours (no band jumps or pops in), and the same value once more changes nothing
+      const sweep = (row, from, to, n) => L.evaluate(([row, from, to, n]) => {
+        const el = document.querySelectorAll('.card')[0].querySelectorAll('input[type=range]')[row], out = [];
+        const put = (v) => { el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); return window.fn.shot().data; };
+        const far = (a, b) => { let c = 0; for (let j = 0; j < a.length; j += 4) if (Math.abs(a[j] - b[j]) + Math.abs(a[j + 1] - b[j + 1]) + Math.abs(a[j + 2] - b[j + 2]) > 40) c++; return c / (a.length / 4); };
+        let prev = put(from).slice(), stale = 0;
+        for (let i = 1; i <= n; i++) { const d = put(from + ((to - from) * i) / n); out.push(far(prev, d)); prev = d.slice(); stale = Math.max(stale, window.fn.weave().stale); }
+        const still = far(prev, put(to));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+        return { out, still, stale };
+      }, [row, from, to, n]);
+      const spikeOf = (r) => { let s = 0; for (let i = 1; i + 1 < r.out.length; i++) s = Math.max(s, r.out[i] / (Math.max(r.out[i - 1], r.out[i + 1]) + 0.002)); return s; };
+      const medOf = (r) => r.out.slice().sort((a, b) => a - b)[r.out.length >> 1];
+      await go('k=2345&p=01a.a23&c=2.4_0_1&print=weave');
+      const tw = await sweep(1, -0.5, 0.5, 125), ln = await sweep(0, 0.8, 6, 130);
+      ok(tw.still === 0 && medOf(tw) > 0.002 && spikeOf(tw) < 1.8 && tw.stale < 1, 'the weave under a Twist, from one end of the slider to the other in 125 steps: every step moves it a little and none far more than the steps beside it; no band is searched for late', `(a step changes ${(100 * medOf(tw)).toFixed(2)} % of the pane; the sharpest step is ${spikeOf(tw).toFixed(2)} times its neighbours)`);
+      ok(ln.still === 0 && medOf(ln) > 0.002 && spikeOf(ln) < 1.8 && ln.stale < 1, 'and under a Length, from 0.8 to 6 in 130 steps', `(a step changes ${(100 * medOf(ln)).toFixed(2)} % of the pane; the sharpest step is ${spikeOf(ln).toFixed(2)} times its neighbours)`);
+      // a handle: the bands that run through it have a colour of their own, and its waist is gray
+      w = await go('k=o33&print=weave');
+      const hs = w ? w.classes.filter((c) => c.half > 0) : [], waist = hs.find((c) => c.cut !== undefined && c.color === GRAY);
+      ok(w && hs.some((c) => c.color === AMBER) && waist, 'the weave of o33: the bands that run through the handle are amber, and the handle\'s waist is gray', `(${hs.map((c) => c.color).join(' ')})`);
+      // three features: no simple closed geodesic; the shortest closed geodesics are shown instead
+      w = await go('k=237&print=weave');
+      ok(w && w.loose && w.classes.some((c) => c.half > 0) && (await inked(L, 'c2')) > 6, 'the weave of 237, which has no simple closed geodesic: its shortest closed geodesics are drawn instead', w ? `(${w.classes.filter((c) => c.half > 0).length} with a width)` : '');
+      // the flat 2222: its bands part the four cone points two and two as well (and nothing is asked of a table of cuts it has not got)
+      w = await go('k=2222&print=weave');
+      const fl = w ? w.classes.filter((c) => c.half > 0) : [], fcols = new Set(fl.map((c) => c.color));
+      ok(w && w.kind === 'E' && [BLUE, ORANGE, PURPLE].every((c) => fcols.has(c)) && fcols.size === 3 && (await inked(L, 'c2')) > 6 && !errors.length, 'the weave of the flat 2222: bands in the same three colours, and no error', `(${fl.length} classes: ${[...fcols].join(' ')}${errors.length ? '; ' + errors[0] : ''})`);
+    }
     await lc.close();
     // addresses: one that names a print opens in it; an older one opens as it did, less the cuts' lines
     {
       let bad = '';
-      for (const [hash, want] of [['k=2345&print=ripples', 'ripples'], ['k=2345&print=pebbles', 'pebbles'], ['k=2345&print=rings', 'rings'], ['k=3333&print=commas&cuts=1', 'commas'], ['k=3333&print=chain', 'chain'], ['k=3333&cuts=1', 'chain'], ['k=3333&print=zebra', 'chain']]) {
+      for (const [hash, want] of [['k=2345&print=weave', 'weave'], ['k=2345&print=ripples', 'ripples'], ['k=2345&print=pebbles', 'pebbles'], ['k=2345&print=rings', 'rings'], ['k=3333&print=commas&cuts=1', 'commas'], ['k=3333&print=chain', 'chain'], ['k=3333&cuts=1', 'chain'], ['k=3333&print=zebra', 'chain']]) {
         const { ctx: ac, page: A } = await open({ viewport: { width: 1000, height: 800 } }, hash, true);
         const s = await state(A);
         if (!(s.print === want && (await A.inputValue('#print')) === want && !/cuts=/.test(s.address) && (want === 'chain') === !/print=/.test(s.address))) bad += ` ${hash}: ${s.print}, ${s.address}`;
@@ -1677,7 +1721,7 @@ try {
   ({ ctx, page } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=2345'));
   ok((await state(page)).sig === '2345' && (await inked(page, 'c2')) > 12, 'dark: the page opens and paints');
   await ctx.close();
-  ok(errors.length === 0, 'no error was logged', errors.slice(0, 3).join(' | '));
+  ok(errors.length === 0, 'no error was logged', errors.slice(0, 3).join(' | ')); // (kept by check-part)
 } finally { await browser.close(); if (server) server.close(); }
 console.log(`${count - failed} of ${count} checks passed`);
 process.exit(failed ? 1 : 0);

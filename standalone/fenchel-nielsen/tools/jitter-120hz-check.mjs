@@ -257,13 +257,23 @@ try {
   // (The first of them may read the canvas's place twice, as case 3 may: the surface before it stood otherwise on
   // the page, so the pointer that comes over the pattern reads where it is now, and the press reads it again, as
   // every press does. Both before the drag's first frame: the tool names who read, when a case reads more than it may.)
-  for (const [n, sig, kind] of [['18', '3333', 'pebbles'], ['19', 'o33', 'pebbles'], ['20', '23∞', 'pebbles'], ['21', '3333', 'rings'], ['22', 'o33', 'ripples'], ['23', '23∞', 'ripples']]) {
+  // 24 to 27: the weave (since Wed 2 Dec 2026): a drag on four cone points, on a handle, on six cone points (the
+  // most bands: 800 in the picture), and a Twist under the hand (the classes are read anew every frame, and searched
+  // for again whenever one may have come in sight).
+  for (const [n, sig, kind] of [['18', '3333', 'pebbles'], ['19', 'o33', 'pebbles'], ['20', '23∞', 'pebbles'], ['21', '3333', 'rings'], ['22', 'o33', 'ripples'], ['23', '23∞', 'ripples'], ['24', '3333', 'weave'], ['25', 'o33', 'weave'], ['26', '234567', 'weave']]) {
     await page.fill('#custom-in', sig);
     await page.waitForTimeout(300);
     const has = await page.evaluate((k) => { if (!window.fn.setPrint) return false; window.fn.setPrint(k); return window.fn.state().print === k; }, kind);
     await page.waitForTimeout(300);
     if (!has) continue;
     await runCheck(`${n}. ${sig} ${kind[0].toUpperCase()}${kind.slice(1)} pointer drag`, (cx, cy) => dragCircle(cx, cy, 42, 8.333), { maxDrops: 1, maxGbr: n === '18' ? 2 : 1 });
+  }
+  {
+    await page.fill('#custom-in', 'oo');
+    await page.waitForTimeout(300);
+    const has = await page.evaluate(() => { if (!window.fn.setPrint) return false; window.fn.setPrint('weave'); return window.fn.state().print === 'weave'; });
+    await page.waitForTimeout(300);
+    if (has) await scrubActive('27. oo Weave Twist slider', 'input[id^="tw"]');
   }
   await page.evaluate(() => { if (window.fn.setPrint) window.fn.setPrint('chain'); });
   await page.fill('#custom-in', '22*∞');

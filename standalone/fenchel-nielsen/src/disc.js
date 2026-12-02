@@ -90,6 +90,10 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   /** css pixels per unit of length at a point (the disc shrinks towards its rim). */
   const scaleAt = (p) => (D.kind === 'H' ? Rpx / (1 + p[2]) : D.scaleE);
   D.unitAt = (p) => 1 / scaleAt(p);
+  /** A band of the weave narrower than this where it is widest (px) is left out. */
+  const BAND_MIN = 0.6;
+  /** How far from the middle a line may pass for a band of that half-width along it still to be that wide somewhere. */
+  D.sightOf = (half) => { ensureSize(); return Math.acosh(Math.max(1.01, (2 * half * Rpx) / BAND_MIN - 1)); };
   const X = (p) => (D.kind === 'H' ? cx + (Rpx * p[0]) / (1 + p[2]) : cx + D.scaleE * p[0]);
   const Y = (p) => (D.kind === 'H' ? cy - (Rpx * p[1]) / (1 + p[2]) : cy - D.scaleE * p[1]);
   let X2Buf = new Float64Array(128), Y2Buf = new Float64Array(128), K2Buf = new Float64Array(128);
@@ -199,13 +203,16 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         path.moveTo(x2 + r2, y2); path.arc(x2, y2, r2, 0, TAU, true);
       };
       for (const g of o.weave) {
-        const rim = new Path2D(), body = new Path2D(), rimSlow = [], bodySlow = [];
+        const rim = new Path2D(), body = new Path2D(), rimSlow = [], bodySlow = [], glow = g.on ? new Path2D() : null, glowSlow = [];
         for (const l of g.lines) {
           if (!(l.half > 0)) continue;
-          // (a band less than a third of a pixel wide where it is widest is left out)
-          if (o.kind === 'H' && 2 * l.half * Rpx < 0.33 * (1 + Math.sqrt(1 + l.n[2] * l.n[2]))) continue;
+          // (a band less than BAND_MIN wide where it is widest is left out)
+          if (o.kind === 'H' && 2 * l.half * Rpx < BAND_MIN * (1 + Math.sqrt(1 + l.n[2] * l.n[2]))) continue;
+          if (glow) lay(glow, glowSlow, l, l.half * 2.3 + (o.kind === 'H' ? 0 : 2 / D.scaleE));
           lay(rim, rimSlow, l, l.half * 1.34 + (o.kind === 'H' ? 0 : 0.55 / D.scaleE)); lay(body, bodySlow, l, l.half);
         }
+        // (a band that is chosen: the glow of a chosen collar, under it)
+        if (glow) { ctx.fillStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)'; ctx.fill(glow); for (const q of glowSlow) ctx.fill(q); }
         ctx.fillStyle = mixHex(g.color, edge, 0.62); ctx.fill(rim); for (const q of rimSlow) ctx.fill(q);
         ctx.fillStyle = g.color; ctx.fill(body); for (const q of bodySlow) ctx.fill(q);
       }

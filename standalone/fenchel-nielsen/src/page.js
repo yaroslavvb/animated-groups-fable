@@ -7,6 +7,8 @@
 import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, shift, settle, recentre, refresh, refreshView, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, orderText, cuspDepth, CUSP_DEPTH_MAX, COLORS } from './model.js';
 import { collars, rims, scene, pick } from './pattern.js';
 import { printOf, rippleStep, CELL_PRINTS } from './prints.js';
+import { weave, linesOf, bandOf, crossingsOf } from './weave.js';
+import { groupsOf } from './weaving.js';
 import { sizesFor, polysFor, framesOf, retie, kaleidoPolys, CORNER_SIZE } from './commas.js';
 import { build, planCut, planJoin, retarget, mix, pose, capOf, layoutToken, layoutFrom } from './figure.js';
 import { createStage3, hex3 } from './gl3.js';
@@ -78,9 +80,9 @@ const print = { kind: 'chain', theta: [], size: [], polys: [], corner: [] };
  * I should be able to click it and select other patterns"). 'chain' is the Voronoi chainmail, what a bare address
  * shows; 'commas' the plain print; the others are made of the same cells as the chainmail (prints.js).
  */
-const PRINTS = ['chain', 'commas', ...CELL_PRINTS];
+const PRINTS = ['chain', 'commas', 'weave', ...CELL_PRINTS];
 /** Is the print made of strands laid at every copy of every feature (the chainmail and its kin)? */
-const strandy = () => print.kind !== 'commas';
+const strandy = () => print.kind !== 'commas' && print.kind !== 'weave';
 
 const viewOf = () => ({ orders: m.st.orders, pieces: piecesOf(m), cuts: cutsOf(m) });
 const cutNo = (id) => { const i = cutsOf(m).findIndex((c) => c.id === id); return i < 0 ? '' : String(i + 1); };
@@ -519,7 +521,69 @@ function draw3(now) {
   draw3.first = false;
   stage.render(now);
 }
-const times = { collars: 0, scene: 0, paint: 0, cones: 0, build: 0, builds: 0 };
+const times = { collars: 0, scene: 0, paint: 0, cones: 0, build: 0, builds: 0, weave: 0, bands: 0 };
+/**
+ * The weave (his ask of Wed 2 Dec 2026: "I want the weave"): a band along every short simple closed geodesic of the
+ * surface (weave.js), each in the colour of what it parts (weaving.js). While a slider moves, the classes at hand
+ * are read anew for the new numbers (a tenth of a millisecond), and a search for classes that have come near is made
+ * as soon as one may be in sight (W.stale reaches 1): a class then comes in with no width, and the picture is a
+ * matter of the numbers alone. A search takes 1 to 4 ms on a surface of up to five features. Where it is dear (six
+ * cone points: 20 ms) it waits until the hand rests, or until a band could be a tenth of its width (stale 3); a
+ * class found already in sight grows to its width.
+ */
+const WEAVE = { W0: 0.055 }, GROW_MS = 320, SEARCH_CHEAP = 8;
+// A surface of three features (a sphere with three cone points or cusps) is rigid and has no simple closed geodesic:
+// there is no cut to make. Its shortest closed geodesics are shown instead, which cross themselves; they are many
+// (109 on three cusps under the rule for simple ones), so only those up to 1.4 times the shortest, full to 1.15.
+const WEAVE_LOOSE = { simple: false, CUT: 1.4, FADE0: 1.15 };
+// A band is no wider than this share of the shortest class's length (half its width): on a small surface (237: 0.98)
+// bands as wide as on a large one would leave little else to see.
+const WEAVE_NARROW = 0.032;
+const wv = { W: null, at: null, memo: new Map(), born: new Map(), loose: false, timer: 0, moved: 0, pointAt: new Map(), colors: [] };
+const hyp0 = (W) => W.kind === 'H' && W.lmin > 0;
+/** Which handles a class of the weave runs through, as bits: it crosses that handle's waist an odd number of times. */
+function throughOf(c) {
+  if (m.kind !== 'H' || !c.word) return 0;
+  let bits = 0, n = null;
+  for (const [id, q] of Object.entries(m.st.cuts)) if (q.o !== undefined) { n = n || crossingsOf(m, c); if ((n[id] || 0) & 1) bits |= 1 << q.o; }
+  return bits;
+}
+function weaveOf(raw, lit) {
+  const now = performance.now(), key = encode(m);
+  let W = wv.W;
+  if (!W || wv.at !== key) {
+    W = weave(m, W, WEAVE);
+    if (W.fresh) {
+      wv.memo = new Map(); wv.born = new Map(); wv.loose = false;
+      // (a surface of three features has no simple closed geodesic: its shortest closed geodesics are shown instead)
+      if (!(W.lmin > 0)) { const all = weave(m, null, { ...WEAVE, ...WEAVE_LOOSE }); if (all.lmin > 0) { W = all; wv.loose = true; } }
+    }
+    wv.W = W; wv.at = key;
+  }
+  if (W.stale >= 1) {
+    if ((W.walk && W.walk.ms <= SEARCH_CHEAP) || now - wv.moved > 140 || W.stale >= 3) {
+      const next = weave(m, null, { was: W });
+      for (const c of next.classes) if (c.born) wv.born.set(c.key, now);
+      wv.W = W = next;
+    } else if (!wv.timer) wv.timer = setTimeout(() => { wv.timer = 0; if (print.kind === 'weave') { dirty2 = true; request(); } }, 170);
+  }
+  const wide = hyp0(W) ? Math.min(1, (WEAVE_NARROW * W.lmin) / (W.W0 || WEAVE.W0)) : 1;
+  const hyp = m.kind === 'H', R = hyp ? Math.min(sceneRadius(), disc.sightOf((W.W0 || WEAVE.W0) * wide)) : disc.radius();
+  const lines = hyp ? linesOf(m, W, raw.tiles || [], R) : linesOf(m, W, null, R);
+  // (the copies of the point features that every line between them and the middle is listed for)
+  const lim = Math.cosh(R - 0.05), pts = [];
+  for (const c of raw.cones) { const j = wv.pointAt.get(c.f); if (j !== undefined && (!hyp || c.p[2] < lim)) pts.push({ f: j, p: c.p }); }
+  for (const c of raw.cusps || []) { const j = wv.pointAt.get(c.f); if (j !== undefined && c.p[2] < lim) pts.push({ f: j, p: c.p }); }
+  // (and the places on the handles' waists, once a turn: what tells that a band runs round a handle)
+  const wit = [];
+  if (hyp) for (const r of raw.rows || []) if (r.p[2] < lim) wit.push({ g: r.c + ':' + r.s, p: r.p });
+  let growing = false;
+  const grow = (k) => { const t0 = wv.born.get(k); if (t0 === undefined) return wide; const u = (now - t0) / GROW_MS; if (u >= 1) { wv.born.delete(k); return wide; } growing = true; return wide * u * u * (3 - 2 * u); };
+  const groups = groupsOf(W, lines, bandOf, pts, wv.pointAt.size, wv.memo, { colors: wv.colors, loose: wv.loose, through: throughOf, plain: (c) => m.kind === 'H' && c.cut !== undefined && !!m.st.cuts[c.cut] && m.st.cuts[c.cut].o !== undefined, wit, grow: wv.born.size || wide < 1 ? grow : null, lit: lit.size ? (c) => c.cut !== undefined && lit.has(String(c.cut)) : null });
+  if (growing) { dirty2 = true; request(); }
+  times.bands = lines.length;
+  return groups;
+}
 /**
  * The chainmail: a rim for every feature, by its place in the list of features (pattern.js, rims): round a cone
  * point a ring, beside a handle's waist, a mirror or a crown's neck a band. Its points are counted from where the
@@ -571,9 +635,15 @@ function draw2(preRaw = null) {
   for (const x of feats) if (x.kind === 'crown' && cones.has(x.i)) for (const k of x.corners) cones.add(nF + k);      // (a chosen crown lights its corners)
   // (with the chainmail the cone points have collars; an end of a handle keeps its comma in either print)
   // (the chainmail has no commas at all: his note of Mon 30 Nov 2026, "For the chainmail, I don't need the commas")
-  const polys = (strands ? print.polys.map(() => null) : print.polys).map((pp, i) => (feats[i].kind === 'crown' ? null : pp)).concat(strands ? print.corner.map(() => null) : print.corner);
+  const weaving = print.kind === 'weave', bare = strands || weaving;
+  const polys = (bare ? print.polys.map(() => null) : print.polys).map((pp, i) => (feats[i].kind === 'crown' ? null : pp)).concat(bare ? print.corner.map(() => null) : print.corner);
+  // (the weave: the band of a cut that is chosen, or whose card is pointed at, is lit; and a chosen feature, which
+  // has neither a collar nor a comma there, is drawn large as the cone points on a cut's carved side are)
+  let woven = null;
+  if (weaving) { const t3 = performance.now(), lit = new Set([...cuts].map(String)); if (active !== null) lit.add(String(active)); woven = weaveOf(raw, lit); times.weave = performance.now() - t3; } else times.weave = 0;
+  const marked = active !== null ? new Set(carvedSide(active)) : null, mark = weaving && cones.size ? new Set([...cones, ...(marked || [])]) : marked;
   const ID = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-  disc.draw({ kind: m.kind, scene: sc, collar: strands ? collar : [], levelGap: print.kind === 'ripples' ? rippleStep(m) : 0, commas: { polys, frames: frames.concat(corners.map(() => ID)), size: print.size.concat(corners.map(() => CORNER_SIZE)) }, colors: feats.map((x) => x.color).concat(corners.map((_, k) => (crownOf(k) || { color: '#555' }).color)), sel: { cones, cuts }, mark: active !== null ? new Set(carvedSide(active)) : null, preview: sel.length === 2 ? pv : null, names: feats.map((x) => (x.kind === 'crown' ? null : x.name)).concat(corners.map(() => null)), dark: !!(mq && mq.matches), over: paneOn, cutInk: cutInkCached });
+  disc.draw({ kind: m.kind, scene: sc, weave: woven, collar: strands ? collar : [], levelGap: print.kind === 'ripples' ? rippleStep(m) : 0, commas: { polys, frames: frames.concat(corners.map(() => ID)), size: print.size.concat(corners.map(() => CORNER_SIZE)) }, colors: feats.map((x) => x.color).concat(corners.map((_, k) => (crownOf(k) || { color: '#555' }).color)), sel: { cones, cuts }, mark, preview: sel.length === 2 ? pv : null, names: feats.map((x) => (x.kind === 'crown' ? null : x.name)).concat(corners.map(() => null)), dark: !!(mq && mq.matches), over: paneOn, cutInk: cutInkCached });
   times.paint = performance.now() - t2;
 }
 /** What is printed in plain sight: the copies of the features within SIGHT of the picture's centre (a comma there is a fifth of its full size). */
@@ -787,6 +857,7 @@ function slide(change, id = null) {
   const was = had ? had.was : (id !== null && m.kind === 'H' ? encode(m) : '');
   const before = had ? had.before : (was && sc ? inSight(sc.cones) : null);
   change();
+  wv.moved = performance.now();
   pendingSlide = { id, was, before };
   touch();
   dirty2 = dirty3 = true; request();
@@ -915,6 +986,8 @@ function load(model, { keepField = false, look = null } = {}) {
   sel = []; pv = null; phases = []; phaseAt = 0; collarFor = ''; collar = null; active = null; glide = null; probe = null; slid = null;
   sub3Html = ''; statusHtml = '';
   feats = featuresOf(m); featAt = new Map(feats.map((x) => [x.key, x])); print.corner = [];
+  // (the weave is told apart by the point features it parts: the cone points and the cusps, by number)
+  { const pointy = feats.filter((x) => x.kind === 'cone' || x.kind === 'cusp'); wv.pointAt = new Map(pointy.map((x, j) => [x.i, j])); wv.colors = pointy.map((x) => x.color); wv.W = null; wv.at = null; wv.memo = new Map(); wv.born = new Map(); }
   // the commas: as large as the cone points of the surface's default shape leave room for, and then never resized
   const n = feats.length;
   print.size = sizesFor(makeModel(sigOf(m)));
@@ -1026,4 +1099,4 @@ theme();
 coiCtrl.init();
 if (!stage.ok) $('hint3').textContent = 'This browser has no WebGL2: the surface cannot be drawn here.';
 // for the checks (tools/check.mjs): the page's state in plain words
-window.fn = { state: () => ({ sig: sigText(m), kind: m.kind, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), theta: print.theta.slice(), canCut: !$('cut').disabled }), choose: (k) => choose(k), setPrint, cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };
+window.fn = { weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: wv.W.classes.map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: wv.memo.get(c.key) || null })) } : null), state: () => ({ sig: sigText(m), kind: m.kind, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), theta: print.theta.slice(), canCut: !$('cut').disabled }), choose: (k) => choose(k), setPrint, cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };

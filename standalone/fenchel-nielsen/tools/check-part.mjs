@@ -4,7 +4,8 @@
 // Every section of check.mjs begins with a line "  // ---- ...". The sections whose first line holds one of the
 // words given are run, in the file's order, with the file's own scaffolding around them: the text is cut out into
 // tools/.check-part.mjs (not kept in git) and run from there, so that it finds site/ and src/ where check.mjs does.
-// With no words: the first lines of the sections, to choose from.
+// With no words: the first lines of the sections, to choose from. A line of a section left out that ends with
+// "// (kept by check-part)" is kept: a name that later sections use too.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -23,7 +24,10 @@ if (!words.length) { for (const h of heads) console.log(L[h].slice(10, 130)); pr
 heads.push(end);
 const out = L.slice(0, start + 1);
 let n = 0;
-for (let k = 0; k + 1 < heads.length; k++) if (words.some((w) => L[heads[k]].includes(w))) { out.push(...L.slice(heads[k], heads[k + 1])); n++; }
+for (let k = 0; k + 1 < heads.length; k++) {
+  if (words.some((w) => L[heads[k]].includes(w))) { out.push(...L.slice(heads[k], heads[k + 1])); n++; }
+  else for (let i = heads[k]; i < heads[k + 1]; i++) if (L[i].endsWith('// (kept by check-part)')) out.push(L[i]);
+}
 if (!n) { console.error('check-part: no section begins with a line that holds any of: ' + words.join(' | ')); process.exit(2); }
 out.push(...L.slice(end));
 const file = path.join(here, '.check-part.mjs');
