@@ -172,7 +172,7 @@
     <ul>
       <li><strong>120 Scrolling Items (<code>000</code>–<code>119</code>):</strong> All four rows glide smoothly to the right with razor-sharp white vertical leading edges and zero shimmer or hiccups. Compared directly against the orange-edged <code>60Hz REF</code> lane underneath, the 120 items appear roughly twice as fluid and crisp when tracked with your eyes.</li>
       <li><strong><code>VSYNC</code> Cyan/Red Color Flip:</strong> Pure Cyan (<code>#00ffff</code>) and pure Red (<code>#ff0000</code>) alternate every single frame over a static <code>#bababa</code> neutral gray field. At a locked 120 Hz, your eye blends them into calm, uniform neutral gray—the <code>VSYNC</code> letters should nearly disappear into the background with zero colored flashes.</li>
-      <li><strong>HUD &amp; Oscilloscope:</strong> Status reads <span class="pill p-good">120 HZ SYNC</span>, <code>DROP 0</code>, <code>MICRO 0</code>, <code>JIT 0</code>, <code>SEEN 0</code>, <code>eo 0.00ms</code>, the cyan <code>ph</code> dots sit flat on the <code>0 ph</code> line, and the <code>LAG+JS</code> stacked bars stay well below the <code>5.5ms</code> amber margin and <code>8.33ms</code> red deadline.</li>
+      <li><strong>HUD &amp; Oscilloscope:</strong> Status reads <span class="pill p-good">JS 120 HZ</span>, <code>DROP 0</code>, <code>MICRO 0</code>, <code>JIT 0</code>, <code>SEEN 0</code>, <code>JS STREAK</code> climbs smoothly, <code>eo 0.00ms</code>, the cyan <code>ph</code> dots sit flat on the <code>0 ph</code> line, and the <code>LAG+JS</code> stacked bars stay well below the <code>5.5ms</code> amber margin and <code>8.33ms</code> red deadline.</li>
     </ul>
   </section>
 
@@ -196,13 +196,13 @@
           </tr>
           <tr>
             <td><strong>Cyan or Red flash</strong></td>
-            <td><span class="pill p-bad">JS DROP</span> or <span class="pill p-warn">JS MICRO-JERK</span></td>
-            <td><strong>JS / rAF scheduling or frame-budget stall.</strong> The page's own callback arrived late, slipped <code>&gt; 1.35 ms</code> from VSYNC, jittered <code>&gt; 1.65 ms</code>, or ran over budget.</td>
+            <td><span class="pill p-bad">JS DROP</span> or <span class="pill p-warn">JS MICRO</span></td>
+            <td><strong>JS / rAF scheduling or frame-budget stall.</strong> The page's own callback arrived late, slipped <code>&gt; 1.05 ms</code> from VSYNC, drifted across 2 frames (<code>&gt; 1.55 ms</code>), or stalled in post-rAF commit.</td>
           </tr>
           <tr>
             <td><strong>Cyan or Red flash</strong></td>
             <td><span class="pill p-info">JS LAMP: CLEAN</span></td>
-            <td><strong>Downstream compositor, GPU, or WindowServer drop.</strong> JavaScript hit every 8.33 ms deadline, but macOS/iPadOS/Chrome dropped or duplicated a frame after JS finished.</td>
+            <td><strong>Downstream compositor, GPU, or WindowServer drop.</strong> JavaScript hit every 8.33 ms tick and post-rAF commit cleanly, but macOS/iPadOS/Chrome dropped or duplicated a frame below JS.</td>
           </tr>
           <tr>
             <td><strong>Steady 30 Hz Cyan/Red strobing</strong></td>
@@ -217,9 +217,9 @@
   <section class="card">
     <h2>3. Reading every metric &amp; oscilloscope trace</h2>
     <ul>
-      <li><strong><code>rDt med/p95</code> &amp; <code>Sens</code>:</strong> Median and 95th-percentile <code>requestAnimationFrame</code> timestamp spacing (target <code>8.33 ms</code>). Default <code>Sens 1.65ms</code> absorbs normal <code>&plusmn;0.6 ms</code> macOS Chrome IPC jitter while still triggering <span class="pill p-warn">MICRO-JERK</span> above <code>&plusmn;1.65 ms</code> and <span class="pill p-bad">DROP</span> above <code>11.5 ms</code>. Lower <code>Sens</code> to <code>1.0ms</code> or <code>0.5ms</code> to count finer jitter in <code>MICRO</code>; meanwhile, <code>JIT</code> always counts any <code>&gt; 0.5 ms</code> rAF/phase jitter or <code>&gt; 0.75 ms</code> <code>perfNow</code> jitter regardless of <code>Sens</code>.</li>
-      <li><strong><code>Saw Jerk (Space)</code> (<code>SEEN s (matchedM/uncountedU)</code>):</strong> Press Space or click whenever you visually see a missing car or flash. If JS/rAF recorded a spike within 750 ms, it logs green <code>MATCHED</code>; otherwise after 150 ms it logs magenta <code>UNCOUNTED (GPU/COMP)</code>, proving a downstream compositor/GPU frame drop below JavaScript.</li>
-      <li><strong><code>ph</code> (cyan dots):</strong> Signed undifferenced VSYNC phase residual against an ordinary least-squares fit of frame timestamps. Catches <code>&gt; &plusmn;1.35 ms</code> phase drift and micro-jumps that never cross the 11.5 ms hard-drop threshold.</li>
+      <li><strong><code>rDt med/p95</code> &amp; <code>Sens</code>:</strong> Median and 95th-percentile <code>requestAnimationFrame</code> timestamp spacing (target <code>8.33 ms</code>). Default <code>Sens 1.65ms</code> absorbs normal <code>&plusmn;0.6 ms</code> macOS Chrome IPC jitter while still triggering <span class="pill p-warn">MICRO-JERK</span> on <code>&gt; &plusmn;1.65 ms</code> single-frame swings, <code>&gt; &plusmn;1.55 ms</code> 2-frame cumulative drift, <code>&gt; &plusmn;1.05 ms</code> OLS phase slips, or post-rAF commit stalls, and <span class="pill p-bad">DROP</span> above <code>11.5 ms</code> (or below <code>5.17 ms</code>). Lower <code>Sens</code> to <code>1.0ms</code> or <code>0.5ms</code> to tighten all micro-jerk thresholds; meanwhile, <code>JIT</code> always counts any <code>&gt; 0.5 ms</code> rAF/phase jitter or <code>&gt; 0.75 ms</code> <code>perfNow</code> jitter regardless of <code>Sens</code>.</li>
+      <li><strong><code>Saw Jerk (Space)</code> (<code>SEEN s (matchedM/uncountedU)</code>):</strong> Press Space or click whenever you visually see a missing car or flash; it captures the surrounding 12 frames into <code>seenEvents</code> (visible in <code>Copy JSON</code>). If JS registered a real drop, micro-jerk, or commit stall within 750 ms (or 150 ms after), it logs green <code>MATCHED</code>; otherwise it logs magenta <code>UNCOUNTED (GPU/COMP)</code>, proving a downstream compositor/GPU frame drop below JavaScript.</li>
+      <li><strong><code>ph</code> (cyan dots) &amp; <code>cmt</code>:</strong> Signed undifferenced VSYNC phase residual against an outlier-filtered ordinary least-squares fit of frame timestamps (<code>&gt; &plusmn;1.05 ms</code> catches phase drift below the 11.5 ms hard-drop threshold), plus <code>cmt</code> post-rAF <code>MessageChannel</code> commit duration measured after Chrome runs style, layout, paint, and commit.</li>
       <li><strong><code>eo</code> (even/odd beat):</strong> Difference between median even-frame and odd-frame intervals. Values <code>&gt; 0.85 ms</code> catch alternating 60 Hz cadence beats (such as <code>7.3 ms / 9.3 ms</code>) whose average still reads <code>120.00 Hz</code> with zero hard drops.</li>
       <li><strong>Magenta ticks (bottom of upper trace):</strong> Flag frames where <code>|pDt - rDt| &gt; 1.2 ms</code>, exposing <code>performance.now()</code> callback-dispatch jitter even when VSYNC timestamps look regular.</li>
       <li><strong><code>LAG+JS</code> (lower trace):</strong> Amber bar = dispatch lag (<code>perfNow - rafTs</code>), sky-blue bar = JS render duration, plotted against the <code>5.5 ms</code> safe margin (amber rail) and <code>8.33 ms</code> VSYNC deadline (red rail).</li>

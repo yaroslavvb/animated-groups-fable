@@ -403,7 +403,7 @@
   </div>
 
   <div class="hint-row">
-    <span><strong>120 Items (000–119)</strong> scroll at exact integer px/frame in Fixed mode · <strong>VSYNC</strong> Cyan/Red blends into flat gray at clean 120 Hz and flashes cyan/red on any dropped/repeated VSYNC · <strong>JS Sync Lamp</strong> separates JS-visible drops from downstream compositor/GPU stalls.</span>
+    <span><strong>120 Items (000–119)</strong> scroll at exact integer px/frame in Fixed mode · <strong>VSYNC</strong> Cyan/Red blends into flat gray at clean 120 Hz and flashes cyan/red on any dropped/repeated VSYNC · <strong>JS STREAK</strong> tracks JS rAF + commit sync; a flash while <strong>JS LAMP: CLEAN</strong> proves a downstream compositor/GPU/display drop.</span>
   </div>
 
   <details id="diag-drawer">
@@ -429,7 +429,7 @@
       <ul>
         <li><strong>120 Scrolling Items (<code>000</code>–<code>119</code>):</strong> All four rows glide smoothly with crisp white leading edges, visibly twice as fluid as the orange-edged <code>60Hz REF</code> lane underneath.</li>
         <li><strong><code>VSYNC</code> Cyan/Red Color Flip:</strong> Alternating <code>#00ffff</code> and <code>#ff0000</code> blends into calm <code>#bababa</code> neutral gray at locked 120 Hz; any dropped or repeated frame flashes vivid Cyan or Red.</li>
-        <li><strong>HUD &amp; Scope:</strong> Status reads <span class="m-pill m-good">120 HZ SYNC</span>, <code>DROP 0</code>, <code>MICRO 0</code>, <code>JIT 0</code>, <code>SEEN 0</code>, <code>eo 0.00ms</code>, cyan <code>ph</code> dots sit flat on <code>0 ph</code>, and <code>LAG+JS</code> bars stay under the <code>5.5ms</code> amber margin and <code>8.33ms</code> red deadline.</li>
+        <li><strong>HUD &amp; Scope:</strong> Status reads <span class="m-pill m-good">JS 120 HZ</span>, <code>DROP 0</code>, <code>MICRO 0</code>, <code>JIT 0</code>, <code>SEEN 0</code>, <code>eo 0.00ms</code>, cyan <code>ph</code> dots sit flat on <code>0 ph</code>, and <code>LAG+JS</code> bars stay under the <code>5.5ms</code> amber margin and <code>8.33ms</code> red deadline.</li>
       </ul>
     </section>
 
@@ -452,13 +452,13 @@
             </tr>
             <tr>
               <td><strong>Cyan or Red flash</strong></td>
-              <td><span class="m-pill m-bad">JS DROP</span> / <span class="m-pill m-warn">JS MICRO-JERK</span></td>
-              <td><strong>JS / rAF scheduling jitter or overrun.</strong> Callback arrived late, slipped <code>&gt; 1.35 ms</code> from VSYNC, jittered <code>&gt; 1.65 ms</code>, or exceeded budget.</td>
+              <td><span class="m-pill m-bad">JS DROP</span> / <span class="m-pill m-warn">JS MICRO</span></td>
+              <td><strong>JS / rAF scheduling jitter or overrun.</strong> Callback arrived late, slipped <code>&gt; 1.05 ms</code> from VSYNC, drifted over 2 frames, or stalled in commit.</td>
             </tr>
             <tr>
               <td><strong>Cyan or Red flash</strong></td>
               <td><span class="m-pill m-info">JS LAMP: CLEAN</span></td>
-              <td><strong>Downstream compositor / GPU / WindowServer drop.</strong> JS hit every 8.33 ms tick, but a frame was dropped below JS.</td>
+              <td><strong>Downstream compositor / GPU / WindowServer drop.</strong> JS hit every 8.33 ms tick &amp; commit, but a frame was dropped below JS.</td>
             </tr>
             <tr>
               <td><strong>30 Hz Cyan/Red strobe</strong></td>
@@ -473,9 +473,9 @@
     <section>
       <h3>3. Reading every metric &amp; trace</h3>
       <ul>
-        <li><strong><code>rDt med/p95</code> &amp; <code>Sens</code>:</strong> Target <code>8.33 ms</code>. Default <code>Sens 1.65ms</code> absorbs normal <code>&plusmn;0.6 ms</code> Chrome IPC jitter; lower to <code>1.0ms</code> or <code>0.5ms</code> to count finer timing jitter in <code>MICRO</code>. <code>JIT</code> always counts any <code>&gt; 0.5 ms</code> rAF/phase or <code>&gt; 0.75 ms</code> <code>perfNow</code> jitter regardless of <code>Sens</code>.</li>
-        <li><strong><code>Saw Jerk (Space)</code> (<code>SEEN m/u</code>):</strong> Tap whenever you visually spot a missing car or flash; <code>matched (M)</code> means JS/rAF saw a spike within 750 ms, while <code>uncounted (U)</code> proves a downstream GPU/compositor drop occurred below JavaScript.</li>
-        <li><strong><code>ph</code> (cyan dots):</strong> Undifferenced OLS VSYNC phase residual—catches phase drift or slips below the 11.5 ms hard-drop cutoff.</li>
+        <li><strong><code>rDt med/p95</code> &amp; <code>Sens</code>:</strong> Target <code>8.33 ms</code>. Default <code>Sens 1.65ms</code> absorbs normal <code>&plusmn;0.6 ms</code> Chrome IPC jitter while catching 2-frame drift (<code>&gt; 1.55 ms</code>), phase slips (<code>&gt; 1.05 ms</code>), and commit stalls; lower to <code>1.0ms</code> or <code>0.5ms</code> to tighten all micro-jerk thresholds. <code>JIT</code> always counts any <code>&gt; 0.5 ms</code> rAF/phase or <code>&gt; 0.75 ms</code> <code>perfNow</code> jitter regardless of <code>Sens</code>.</li>
+        <li><strong><code>Saw Jerk (Space)</code> (<code>SEEN s (mM/uU)</code>):</strong> Tap whenever you visually spot a missing car or flash; captures the surrounding 12 frames in <code>seenEvents</code> (<code>Copy JSON</code>). <code>MATCHED</code> means JS registered a drop/micro-jerk/commit-stall within 750 ms; <code>UNCOUNTED (GPU/COMP)</code> proves a downstream compositor/GPU drop occurred below JavaScript.</li>
+        <li><strong><code>ph</code> (cyan dots) &amp; <code>cmt</code>:</strong> Undifferenced OLS VSYNC phase residual (<code>&gt; &plusmn;1.05 ms</code> flags slip) plus post-rAF <code>MessageChannel</code> commit duration (<code>cmt</code>) after style/layout/paint/commit.</li>
         <li><strong><code>eo</code> (even/odd beat):</strong> Even-vs-odd interval skew; <code>&gt; 0.85 ms</code> catches alternating 60 Hz cadence beats (e.g. <code>7.3 / 9.3 ms</code>) that still average <code>120.00 Hz</code>.</li>
         <li><strong>Magenta ticks:</strong> Fire when <code>|pDt - rDt| &gt; 1.2 ms</code> (<code>perf.now()</code> vs <code>rafTs</code> dispatch jitter).</li>
         <li><strong><code>LAG+JS</code> bars:</strong> Dispatch lag (amber) + JS execution (sky blue) vs <code>5.5 ms</code> / <code>8.33 ms</code> rails.</li>
@@ -510,6 +510,7 @@
     const SCOPE_LEN = 240;
     const ANOMALY_CAP = 40;
     const LAST_FRAMES_CAP = 60;
+    const SEEN_CAP = 20;
     const COLS = 30;
     const ROWS = 4;
     const GPU_SAMPLE_STRIDE = 24;
@@ -556,7 +557,7 @@
     let refOffsetPx = 0;
     let lastFlipColorHex = '#00ffff';
     const flipPatchRectCss = { x: 0, y: 0, w: 0, h: 0, borderX: 0, borderY: 0 };
-    const olsOut = { step: 0, phaseErr: 0 };
+    const olsOut = { step: 0, phaseErr: 0, phaseReset: false, wasLocked: false };
     const statusOut = { dispHz: 0, medRDt: 0, rollHz: 0 };
     const layout = {
       hudH: 0, scopeH: 0, scopeY: 0, bodyY: 0, bodyH: 0, stacked: false,
@@ -574,6 +575,7 @@
     const lagRing = new Float64Array(RING_CAP);
     const jsRing = new Float64Array(RING_CAP);
     const finishRing = new Float64Array(RING_CAP);
+    const commitRing = new Float64Array(RING_CAP);
     const gpuRing = new Float64Array(RING_CAP);
     const evenRDtRing = new Float64Array(PARITY_CAP);
     const oddRDtRing = new Float64Array(PARITY_CAP);
@@ -582,6 +584,7 @@
     const sortScratch = new Float64Array(256);
 
     let ringHead = 0, ringCount = 0;
+    let commitHead = 0, commitCount = 0;
     let gpuHead = 0, gpuCount = 0;
     let evenHead = 0, evenCount = 0;
     let oddHead = 0, oddCount = 0;
@@ -591,6 +594,7 @@
     const olsY = new Float64Array(OLS_CAP);
     let olsHead = 0, olsCount = 0;
     let olsAnchor = 0, olsCycle = 0, olsPeriod = 0, olsHz = 0, olsIntercept = 0;
+    let lastLockedPeriod = 0, consecOlsOutliers = 0;
     let sumX = 0, sumY = 0, sumXX = 0, sumXY = 0;
 
     // Oscilloscope ring (240 frames = 2s @ 120Hz)
@@ -610,21 +614,23 @@
 
     const lastFrames = new Array(LAST_FRAMES_CAP);
     for (let i = 0; i < LAST_FRAMES_CAP; i++) {
-      lastFrames[i] = { frame: 0, rDt: 0, pDt: 0, phaseErr: 0, lag: 0, jsMs: 0, finishMs: 0, beltOffsetPx: 0, flipColor: '', flags: 0 };
+      lastFrames[i] = { frame: 0, rDt: 0, pDt: 0, phaseErr: 0, lag: 0, jsMs: 0, finishMs: 0, commitMs: 0, commitEndMs: 0, beltOffsetPx: 0, flipColor: '', flags: 0 };
     }
     let lfHead = 0, lfCount = 0;
+    const seenEvents = [];
 
     let totalFrames = 0;
     let warmupLeft = 60;
     let startPerfMs = performance.now();
-    let lastRafTs = 0, lastPerfTs = 0, prevJsMs = 0;
+    let lastRafTs = 0, lastPerfTs = 0, prevJsMs = 0, prevRDt = 0;
     let lastRDt = 0, lastPDt = 0, lastPhaseErr = 0, lastLag = 0, lastLagDev = 0, lastIdealPeriod = 8.333333;
+    let lastCommitMs = 0, lastCommitFromRafMs = 0, maxCommitMs = 0;
     let lastGpuMs = 0;
 
-    let hardDrops = 0, microJerks = 0, jitCount = 0, phaseSlips = 0, lateCommits = 0, gpuOverruns = 0;
+    let hardDrops = 0, microJerks = 0, jitCount = 0, phaseSlips = 0, lateCommits = 0, commitStalls = 0, loafCount = 0, gpuOverruns = 0;
     let sensMs = 1.65;
     let seenJerks = 0, seenMatched = 0, seenUncounted = 0;
-    let lastDetectPerfMs = -99999, seenPendingTs = -1;
+    let lastRealDetectPerfMs = -99999, lastJitPerfMs = -99999, seenPendingTs = -1, pendingSeenEventIdx = -1;
     let seenLampFrames = 0, seenLampMatched = false;
     let maxLagDevMs = 0, maxAbsPhaseMs = 0;
     let eoRafMs = 0, eoPerfMs = 0, beatActive = false;
@@ -633,6 +639,12 @@
     let shiftCount = 0, shiftSum = 0;
     let lastPostTs = -9999;
     let lastHudTs = -9999;
+
+    // Post-rAF commit probe (MessageChannel fires right after style/layout/paint/commit) & LoAF observer
+    let pendingCommit = false, pendingCommitFrame = 0, pendingCommitRafTs = 0, pendingCommitJsEnd = 0;
+    let pendingCommitT = 8.333333, pendingCommitWarmup = false, pendingCommitScopeIdx = -1, pendingCommitLfIdx = -1;
+    const postCh = typeof MessageChannel === 'function' ? new MessageChannel() : null;
+    let loafObserver = null;
 
     // HUD cached ASCII buffers
     const hudLine1 = new Uint8Array(160);
@@ -945,20 +957,46 @@
       return sortScratch[Math.min(n - 1, Math.floor((n - 1) * p))];
     }
 
-    function resetOls() {
+    function resetOls(clearLockedPeriod = false) {
       olsHead = 0; olsCount = 0;
       olsAnchor = 0; olsCycle = 0; olsPeriod = 0; olsHz = 0; olsIntercept = 0;
+      consecOlsOutliers = 0;
+      if (clearLockedPeriod) lastLockedPeriod = 0;
+      sumX = 0; sumY = 0; sumXX = 0; sumXY = 0;
+    }
+
+    function reanchorOls(ts, period) {
+      olsHead = 1; olsCount = 1;
+      olsAnchor = ts; olsCycle = 0;
+      olsPeriod = period;
+      olsHz = lastLockedPeriod > 0 ? 1000 / lastLockedPeriod : 0;
+      olsIntercept = 0;
+      consecOlsOutliers = 0;
+      olsX[0] = 0; olsY[0] = 0;
       sumX = 0; sumY = 0; sumXX = 0; sumXY = 0;
     }
 
     function updateOls(ts, dt) {
       olsOut.step = 0;
       olsOut.phaseErr = 0;
-      if (!(dt > 2 && dt < 50)) return olsOut;
+      olsOut.phaseReset = false;
+      const wasLocked = olsPeriod > 0 && (olsCount >= 12 || lastLockedPeriod > 0);
+      olsOut.wasLocked = wasLocked;
+      if (!(dt > 2 && dt < 50)) {
+        if (wasLocked && dt >= 50) {
+          olsOut.phaseReset = true;
+          reanchorOls(ts, lastLockedPeriod || olsPeriod);
+        }
+        return olsOut;
+      }
       if (!olsPeriod) {
+        if (lastLockedPeriod > 0) {
+          reanchorOls(ts, lastLockedPeriod);
+          return olsOut;
+        }
         if (ringCount >= 16) {
           const med = ringTailPct(rDtRing, ringCount, ringHead, RING_CAP, 16, 0.5);
-          const tol = Math.max(2.5, med * 0.25);
+          const tol = Math.max(1.2, med * 0.14);
           let inSum = 0, inCnt = 0;
           const start = (ringHead - 16 + RING_CAP) % RING_CAP;
           for (let i = 0; i < 16; i++) {
@@ -967,36 +1005,48 @@
           }
           if (inCnt >= 12) {
             const mean = inSum / inCnt;
-            if (mean > 3 && mean < 45) {
-              olsPeriod = mean;
-              olsAnchor = ts;
-              olsCycle = 0;
-              olsIntercept = 0;
-              olsX[0] = 0; olsY[0] = 0;
-              olsHead = 1; olsCount = 1;
-              sumX = 0; sumY = 0; sumXX = 0; sumXY = 0;
-            }
+            if (mean > 3 && mean < 45) reanchorOls(ts, mean);
           }
         }
         return olsOut;
       }
 
-      const step = Math.round((ts - olsAnchor) / olsPeriod) - olsCycle;
+      const step = Math.round((ts - olsAnchor - olsIntercept) / olsPeriod) - olsCycle;
       if (step <= 0 || step > 6) {
-        resetOls();
+        const predCycle = olsCycle + (step > 0 ? step : 1);
+        olsOut.step = step;
+        olsOut.phaseErr = ts - (olsAnchor + olsIntercept + predCycle * olsPeriod);
+        olsOut.phaseReset = true;
+        reanchorOls(ts, lastLockedPeriod || olsPeriod);
         return olsOut;
       }
       const nextCycle = olsCycle + step;
       const predY = olsIntercept + nextCycle * olsPeriod;
       const phaseErr = ts - (olsAnchor + predY);
-      if (Math.abs(phaseErr) > Math.max(4.0, olsPeriod * 0.45)) {
-        resetOls();
+      if (Math.abs(phaseErr) > Math.max(3.8, olsPeriod * 0.45)) {
         olsOut.step = step;
         olsOut.phaseErr = phaseErr;
+        olsOut.phaseReset = true;
+        reanchorOls(ts, lastLockedPeriod || olsPeriod);
         return olsOut;
       }
 
       olsCycle = nextCycle;
+      olsOut.step = step;
+      olsOut.phaseErr = phaseErr;
+
+      const isOlsInlier = step === 1
+        && Math.abs(phaseErr) <= Math.max(1.15, olsPeriod * 0.14)
+        && Math.abs(dt - olsPeriod) <= Math.max(1.65, olsPeriod * 0.20);
+      if (!isOlsInlier) {
+        consecOlsOutliers++;
+        if (consecOlsOutliers >= 6) {
+          reanchorOls(ts, lastLockedPeriod || olsPeriod);
+        }
+        return olsOut;
+      }
+      consecOlsOutliers = 0;
+
       const y = ts - olsAnchor;
       if (olsCount === OLS_CAP) {
         const oldX = olsX[olsHead];
@@ -1026,14 +1076,15 @@
         if (den > 0) {
           const slope = (olsCount * sumXY - sumX * sumY) / den;
           if (slope > 2 && slope < 50) {
-            olsPeriod = slope;
-            olsHz = 1000 / slope;
-            olsIntercept = (sumY - slope * sumX) / olsCount;
+            if (lastLockedPeriod === 0 || Math.abs(slope - lastLockedPeriod) <= lastLockedPeriod * 0.03) {
+              olsPeriod = slope;
+              olsHz = 1000 / slope;
+              olsIntercept = (sumY - slope * sumX) / olsCount;
+              lastLockedPeriod = slope;
+            }
           }
         }
       }
-      olsOut.step = step;
-      olsOut.phaseErr = phaseErr;
       return olsOut;
     }
 
@@ -1079,7 +1130,7 @@
         statusText = 'MICRO-JERK';
       } else if (dispHz >= 100) {
         hudCat = 1;
-        statusText = '120 HZ SYNC';
+        statusText = 'JS 120 HZ';
       } else {
         hudCat = 2;
         statusText = 'UNSTABLE';
@@ -1099,6 +1150,7 @@
       const phaseP95 = ringTailPct(absPhaseRing, ringCount, ringHead, RING_CAP, 120, 0.95);
       const medLag = ringTailPct(lagRing, ringCount, ringHead, RING_CAP, 60, 0.5);
       const medJs = ringTailPct(jsRing, ringCount, ringHead, RING_CAP, 60, 0.5);
+      const medCommit = commitCount > 0 ? ringTailPct(commitRing, commitCount, commitHead, RING_CAP, 60, 0.5) : 0;
       const medGpu = gpuCount > 0 ? ringTailPct(gpuRing, gpuCount, gpuHead, RING_CAP, 60, 0.5) : 0;
 
       const renTag = env.isWorker ? 'WGL' : (rendererMode === 'webgl2' ? 'GL' : '2D');
@@ -1135,6 +1187,8 @@
         p1 = writeFixed(hudLine1, p1, medLag, 1);
         p1 = writeAscii(hudLine1, p1, '  js ');
         p1 = writeFixed(hudLine1, p1, medJs, 2);
+        p1 = writeAscii(hudLine1, p1, ' cmt ');
+        p1 = writeFixed(hudLine1, p1, medCommit, 2);
         p1 = writeAscii(hudLine1, p1, 'ms');
         if (gpuQueryOn && hasGpuTimer) {
           p1 = writeAscii(hudLine1, p1, '  gpu ');
@@ -1169,7 +1223,7 @@
         p2 = writeInt(hudLine2, p2, seenMatched);
         p2 = writeAscii(hudLine2, p2, 'M/');
         p2 = writeInt(hudLine2, p2, seenUncounted);
-        p2 = writeAscii(hudLine2, p2, 'U)  STREAK ');
+        p2 = writeAscii(hudLine2, p2, 'U)  JS STREAK ');
         p2 = writeFixed(hudLine2, p2, streakSec, 1);
         p2 = writeAscii(hudLine2, p2, 's');
       }
@@ -1557,6 +1611,8 @@
                   if (gpuCount < RING_CAP) gpuCount++;
                   if (warmupLeft === 0 && gMs > lastIdealPeriod * 0.75) {
                     gpuOverruns++;
+                    cleanStreakFrames = 0;
+                    lastRealDetectPerfMs = perfNow;
                     lampFrames = 20;
                     lampKind = 3;
                     recordAnomaly(perfNow, 'gpu', lastRDt, lastPDt, lastPhaseErr, lastLag, lastLagDev, prevJsMs, gMs, lastIdealPeriod);
@@ -1970,6 +2026,8 @@
       const medJs = ringTailPct(jsRing, ringCount, ringHead, RING_CAP, 60, 0.5);
       const jsP95 = ringTailPct(jsRing, ringCount, ringHead, RING_CAP, 120, 0.95);
       const finishP95 = ringTailPct(finishRing, ringCount, ringHead, RING_CAP, 120, 0.95);
+      const medCommit = commitCount > 0 ? ringTailPct(commitRing, commitCount, commitHead, RING_CAP, 60, 0.5) : 0;
+      const commitP95 = commitCount > 0 ? ringTailPct(commitRing, commitCount, commitHead, RING_CAP, 120, 0.95) : 0;
       const medGpu = gpuCount > 0 ? ringTailPct(gpuRing, gpuCount, gpuHead, RING_CAP, 60, 0.5) : null;
       const p95Gpu = gpuCount > 0 ? ringTailPct(gpuRing, gpuCount, gpuHead, RING_CAP, 120, 0.95) : null;
 
@@ -2021,6 +2079,9 @@
         medJs: +medJs.toFixed(3),
         jsP95: +jsP95.toFixed(3),
         finishP95: +finishP95.toFixed(3),
+        medCommit: +medCommit.toFixed(3),
+        commitP95: +commitP95.toFixed(3),
+        maxCommitMs: +maxCommitMs.toFixed(3),
         medGpu: medGpu !== null ? +medGpu.toFixed(3) : null,
         p95Gpu: p95Gpu !== null ? +p95Gpu.toFixed(3) : null,
         sensMs,
@@ -2032,6 +2093,8 @@
         seenUncounted,
         phaseSlips,
         lateCommits,
+        commitStalls,
+        loafCount,
         gpuOverruns,
         cleanStreakFrames,
         cleanStreakSec: +(dispHz > 0 ? cleanStreakFrames / dispHz : 0).toFixed(2),
@@ -2039,19 +2102,85 @@
         beltOffsetPx: +beltOffsetPx.toFixed(3),
         lastFlipColor: lastFlipColorHex,
         flipPatchRectCss: { ...flipPatchRectCss },
+        seenEvents: seenEvents.map((s) => ({ ...s, recentFrames: s.recentFrames.slice() })),
         recentAnomalies,
         last60Frames: frames60,
       };
     }
 
+    if (postCh) {
+      postCh.port1.onmessage = () => {
+        if (!pendingCommit || paused || !rafId) {
+          pendingCommit = false;
+          return;
+        }
+        pendingCommit = false;
+        const now = performance.now();
+        const cMs = Math.max(0, now - pendingCommitJsEnd);
+        const fromRaf = Math.max(0, now - pendingCommitRafTs);
+        lastCommitMs = cMs;
+        lastCommitFromRafMs = fromRaf;
+        commitRing[commitHead] = cMs;
+        commitHead = (commitHead + 1) % RING_CAP;
+        if (commitCount < RING_CAP) commitCount++;
+        if (!pendingCommitWarmup && cMs > maxCommitMs) maxCommitMs = cMs;
+
+        if (pendingCommitLfIdx >= 0) {
+          const lf = lastFrames[pendingCommitLfIdx];
+          if (lf && lf.frame === pendingCommitFrame) {
+            lf.commitMs = +cMs.toFixed(3);
+            lf.commitEndMs = +fromRaf.toFixed(3);
+          }
+        }
+
+        const cDurThresh = Math.max(sensMs <= 1.0 ? 1.8 : 2.8, pendingCommitT * (sensMs <= 1.0 ? 0.25 : 0.35));
+        const cEndThresh = pendingCommitT * (sensMs <= 1.0 ? 0.75 : 0.85);
+        if (!pendingCommitWarmup && (cMs > cDurThresh || fromRaf > cEndThresh)) {
+          commitStalls++;
+          lateCommits++;
+          microJerks++;
+          cleanStreakFrames = 0;
+          lastRealDetectPerfMs = now;
+          if (lampKind !== 1 || lampFrames <= 0) {
+            lampFrames = 16;
+            lampKind = 2;
+          }
+          if (pendingCommitScopeIdx >= 0) {
+            sFlags[pendingCommitScopeIdx] |= 6;
+          }
+          if (pendingCommitLfIdx >= 0) {
+            const lf = lastFrames[pendingCommitLfIdx];
+            if (lf && lf.frame === pendingCommitFrame) lf.flags |= 6;
+          }
+          if (seenPendingTs > 0 && now - seenPendingTs <= 150) {
+            seenMatched++;
+            seenPendingTs = -1;
+            seenLampMatched = true;
+            seenLampFrames = 24;
+            if (pendingSeenEventIdx >= 0 && seenEvents[pendingSeenEventIdx]) {
+              seenEvents[pendingSeenEventIdx].matched = true;
+            }
+            pendingSeenEventIdx = -1;
+          }
+          recordAnomaly(now, 'commit-stall', lastRDt, lastPDt, lastPhaseErr, lastLag, lastLagDev, prevJsMs, fromRaf, pendingCommitT);
+          refreshHud(now, true);
+        }
+      };
+    }
+
     function tick(rafTs) {
       rafId = 0;
+      pendingCommit = false;
       if (paused) return;
       rafId = globalThis.requestAnimationFrame(tick);
       const perfNow = performance.now();
       totalFrames++;
 
       let rDt = 0, pDt = 0, step = 0, phaseErr = 0, lag = 0, lagDev = 0, flags = 0;
+      let isWarmupTick = warmupLeft > 0;
+      let tickT = lastIdealPeriod;
+      let tickHardDrop = false, tickMicroJerk = false, tickLagLate = false, forceHudTick = false;
+      let pushedRingIdx = -1, pushedScopeIdx = -1;
 
       if (lastRafTs > 0) {
         rDt = rafTs - lastRafTs;
@@ -2065,8 +2194,8 @@
           lagDev = lag - lagMed;
           if (warmupLeft === 0 && ringCount >= 16 && lagDev > maxLagDevMs) maxLagDevMs = lagDev;
 
-          // Detect sustained refresh regime switches (60 <-> 120 Hz) without suppressing single hard drops
-          const isFastRegime = olsPeriod > 0 && rDt < olsPeriod * 0.65 && rDt > 2;
+          // Detect sustained refresh regime switches (60 <-> 120 Hz) without suppressing single hard drops at 120 Hz
+          const isFastRegime = olsPeriod > 11.5 && rDt < olsPeriod * 0.65 && rDt > 3.5;
           const isSlowRegime = olsPeriod > 0 && rDt > olsPeriod * 1.45 && rDt < 50;
           if (isFastRegime || isSlowRegime) {
             const avgS = shiftCount > 0 ? shiftSum / shiftCount : rDt;
@@ -2078,8 +2207,13 @@
               shiftSum = rDt;
             }
             if (shiftCount >= 12) {
-              resetOls();
+              resetOls(true);
+              evenHead = 0; evenCount = 0;
+              oddHead = 0; oddCount = 0;
+              eoRafMs = 0; eoPerfMs = 0; beatActive = false;
               warmupLeft = 10;
+              cleanStreakFrames = 0;
+              prevRDt = 0;
               shiftCount = 0;
               shiftSum = 0;
             }
@@ -2088,10 +2222,12 @@
             shiftSum = 0;
           }
 
+          const prevOlsPeriod = olsPeriod || lastLockedPeriod;
           const olsRes = updateOls(rafTs, rDt);
           step = olsRes.step;
           phaseErr = olsRes.phaseErr;
 
+          pushedRingIdx = ringHead;
           rDtRing[ringHead] = rDt;
           pDtRing[ringHead] = pDt;
           phaseRing[ringHead] = phaseErr;
@@ -2124,7 +2260,8 @@
             beatActive = (eoRafMs > 0.85 || eoPerfMs > 1.2);
           }
 
-          const T = olsPeriod > 0 ? olsPeriod : (rDt < 11 ? 8.333333 : 16.666667);
+          const T = prevOlsPeriod > 0 ? prevOlsPeriod : (olsPeriod > 0 ? olsPeriod : (rDt < 11 ? 8.333333 : 16.666667));
+          tickT = T;
           lastIdealPeriod = T;
           lastRDt = rDt;
           lastPDt = pDt;
@@ -2133,54 +2270,77 @@
           lastLagDev = lagDev;
 
           const isWarmup = warmupLeft > 0;
+          isWarmupTick = isWarmup;
           if (warmupLeft > 0) warmupLeft--;
 
-          const finishMs = Math.max(0, lag) + prevJsMs;
           const suppressFastShift = isFastRegime && shiftCount > 0;
+          const rDtThresh = Math.max(sensMs, T * (sensMs / 8.333333));
+          const pDtBase = Math.max(0.75, sensMs * 1.21);
+          const pDtThresh = Math.max(pDtBase, T * (pDtBase / 8.333333));
+          const pairBase = Math.max(0.70, sensMs * 0.94);
+          const pairThresh = Math.max(pairBase, T * (pairBase / 8.333333));
+          const phaseBase = Math.max(0.45, Math.min(1.05, sensMs * 0.64));
+          const phaseEff = olsCount >= 12 ? phaseBase : phaseBase + 0.30;
+          const phaseThresh = Math.max(phaseEff, T * (phaseEff / 8.333333));
+          const lagBase = Math.max(0.75, sensMs * 1.09);
+          const lagThresh = Math.max(lagBase, T * (lagBase / 8.333333));
+          const hardLagThresh = Math.max(sensMs <= 1.0 ? 2.2 : 3.0, T * (sensMs <= 1.0 ? 0.26 : 0.36));
+
           const isHardDrop = !isWarmup && !suppressFastShift && (
             rDt > T * 1.38 ||
+            rDt < T * 0.62 ||
             step >= 2 ||
+            (olsRes.phaseReset && olsRes.wasLocked) ||
             pDt > T * 1.45 ||
             pDt < T * 0.50 ||
-            (ringCount >= 16 && lagDev > Math.max(3.0, T * 0.36))
+            (ringCount >= 16 && lagDev > hardLagThresh)
           );
-          const isLateCommit = !isWarmup && (
-            (ringCount >= 16 && lagDev > Math.max(1.8, T * 0.22)) ||
-            prevJsMs > T * 0.65 ||
-            finishMs > T * 0.78
-          );
-          const sensPhaseMs = Math.max(0.45, sensMs * 0.82);
-          const isPhaseSlip = !isWarmup && !suppressFastShift && olsCount >= 16 && Math.abs(phaseErr) > Math.max(sensPhaseMs, T * (sensPhaseMs / 8.333333));
+          const isLagLate = !isWarmup && ringCount >= 16 && lagDev > lagThresh;
+          const isPhaseSlip = !isWarmup && !suppressFastShift && olsRes.wasLocked && Math.abs(phaseErr) > phaseThresh;
+          const isPairDrift = !isWarmup && !suppressFastShift && prevRDt > 0 && Math.abs((rDt + prevRDt) - 2 * T) > pairThresh;
+          const isBeatFrame = beatActive && (Math.abs(rDt - T) > 0.85 || Math.abs(pDt - T) > 1.0);
           const isDiffClock = !isWarmup && Math.abs(pDt - rDt) > 1.2;
           const isMicroJerk = !isWarmup && !isHardDrop && !suppressFastShift && (
-            Math.abs(rDt - T) > Math.max(sensMs, T * (sensMs / 8.333333)) ||
-            Math.abs(pDt - T) > Math.max(2.0, T * 0.24) ||
-            (beatActive && Math.abs(rDt - T) > 0.85) ||
+            Math.abs(rDt - T) > rDtThresh ||
+            Math.abs(pDt - T) > pDtThresh ||
+            isPairDrift ||
+            isBeatFrame ||
             isPhaseSlip ||
-            isLateCommit
+            isLagLate
           );
           const isJit = !isWarmup && !isHardDrop && !suppressFastShift && (
             Math.abs(rDt - T) > 0.50 ||
-            (olsCount >= 16 && Math.abs(phaseErr) > 0.50) ||
+            (olsRes.wasLocked && Math.abs(phaseErr) > 0.50) ||
             Math.abs(pDt - T) > 0.75
           );
 
-          if (!isWarmup && olsCount >= 16 && Math.abs(phaseErr) > maxAbsPhaseMs) {
+          tickHardDrop = isHardDrop;
+          tickMicroJerk = isMicroJerk;
+          tickLagLate = isLagLate;
+
+          if (!isWarmup && olsRes.wasLocked && Math.abs(phaseErr) > maxAbsPhaseMs) {
             maxAbsPhaseMs = Math.abs(phaseErr);
           }
-          if (isLateCommit) lateCommits++;
+          if (isLagLate) lateCommits++;
           if (isPhaseSlip) phaseSlips++;
-          if (isJit) jitCount++;
+          if (isJit) {
+            jitCount++;
+            lastJitPerfMs = perfNow;
+          }
 
           let seenResolved = false;
-          if (isHardDrop || isMicroJerk || isJit) {
-            lastDetectPerfMs = perfNow;
+          if (isHardDrop || isMicroJerk) {
+            lastRealDetectPerfMs = perfNow;
             if (seenPendingTs > 0 && perfNow - seenPendingTs <= 150) {
               seenMatched++;
               seenPendingTs = -1;
               seenLampMatched = true;
               seenLampFrames = 24;
               seenResolved = true;
+              if (pendingSeenEventIdx >= 0 && seenEvents[pendingSeenEventIdx]) {
+                seenEvents[pendingSeenEventIdx].matched = true;
+              }
+              pendingSeenEventIdx = -1;
             }
           }
           if (seenPendingTs > 0 && perfNow - seenPendingTs > 150) {
@@ -2189,6 +2349,10 @@
             seenLampMatched = false;
             seenLampFrames = 30;
             seenResolved = true;
+            if (pendingSeenEventIdx >= 0 && seenEvents[pendingSeenEventIdx]) {
+              seenEvents[pendingSeenEventIdx].matched = false;
+            }
+            pendingSeenEventIdx = -1;
           }
 
           if (isHardDrop) {
@@ -2196,26 +2360,31 @@
             cleanStreakFrames = 0;
             lampFrames = 20;
             lampKind = 1;
-            recordAnomaly(perfNow, 'hard-drop', rDt, pDt, phaseErr, lag, lagDev, prevJsMs, finishMs, T);
+            recordAnomaly(perfNow, 'hard-drop', rDt, pDt, phaseErr, lag, lagDev, prevJsMs, Math.max(0, lag) + prevJsMs, T);
           } else if (isMicroJerk) {
             microJerks++;
             cleanStreakFrames = 0;
             lampFrames = 16;
             lampKind = 2;
-            const kind = isPhaseSlip ? 'phase-slip' : isLateCommit ? 'late-commit' : 'micro-jerk';
-            recordAnomaly(perfNow, kind, rDt, pDt, phaseErr, lag, lagDev, prevJsMs, finishMs, T);
+            const kind = isPhaseSlip ? 'phase-slip' : isLagLate ? 'late-commit' : isPairDrift ? 'pair-drift' : isBeatFrame ? 'beat-jerk' : 'micro-jerk';
+            recordAnomaly(perfNow, kind, rDt, pDt, phaseErr, lag, lagDev, prevJsMs, Math.max(0, lag) + prevJsMs, T);
           } else {
             if (isJit && lampFrames === 0) {
               lampFrames = 8;
               lampKind = 4;
             }
             if (!isWarmup) {
-              cleanStreakFrames++;
-              if (cleanStreakFrames > bestCleanStreakFrames) bestCleanStreakFrames = cleanStreakFrames;
+              if (!suppressFastShift && !beatActive) {
+                cleanStreakFrames++;
+                if (cleanStreakFrames > bestCleanStreakFrames) bestCleanStreakFrames = cleanStreakFrames;
+              } else {
+                cleanStreakFrames = 0;
+              }
             }
           }
 
-          flags = (isHardDrop ? 1 : 0) | (isMicroJerk ? 2 : 0) | (isLateCommit ? 4 : 0) | (isDiffClock ? 8 : 0) | (isPhaseSlip ? 16 : 0);
+          flags = (isHardDrop ? 1 : 0) | (isMicroJerk ? 2 : 0) | (isLagLate ? 4 : 0) | (isDiffClock ? 8 : 0) | (isPhaseSlip ? 16 : 0);
+          pushedScopeIdx = sHead;
           sDev[sHead] = rDt - T;
           sPhase[sHead] = phaseErr;
           sLag[sHead] = lag;
@@ -2223,7 +2392,38 @@
           sFlags[sHead] = flags;
           sHead = (sHead + 1) % SCOPE_LEN;
           if (sCount < SCOPE_LEN) sCount++;
-          var forceHudTick = isHardDrop || isMicroJerk || isJit || seenResolved || seenLampFrames > 0;
+          forceHudTick = isHardDrop || isMicroJerk || seenResolved;
+          prevRDt = rDt;
+        } else {
+          // Visible stall (>= 500ms) or invalid/non-monotonic timestamp (<= 0ms)
+          const isWarmup = warmupLeft > 0;
+          if (warmupLeft > 0) warmupLeft--;
+          if (!isWarmup) {
+            hardDrops++;
+            cleanStreakFrames = 0;
+            lampFrames = 20;
+            lampKind = 1;
+            lastRealDetectPerfMs = perfNow;
+            tickHardDrop = true;
+            flags = 1;
+            recordAnomaly(perfNow, rDt >= 500 ? 'stall' : 'bad-ts', rDt, pDt, 0, lag, 0, prevJsMs, 0, lastIdealPeriod);
+            forceHudTick = true;
+          }
+          if (rDt >= 500) {
+            if (lastLockedPeriod > 0) reanchorOls(rafTs, lastLockedPeriod);
+            else resetOls(false);
+          }
+          if (seenPendingTs > 0 && perfNow - seenPendingTs > 150) {
+            seenUncounted++;
+            seenPendingTs = -1;
+            seenLampMatched = false;
+            seenLampFrames = 30;
+            if (pendingSeenEventIdx >= 0 && seenEvents[pendingSeenEventIdx]) {
+              seenEvents[pendingSeenEventIdx].matched = false;
+            }
+            pendingSeenEventIdx = -1;
+          }
+          prevRDt = 0;
         }
       }
       lastRafTs = rafTs;
@@ -2248,26 +2448,64 @@
       beltOffsetPx = (beltOffsetPx + deltaPx) % beltPx;
       if ((totalFrames & 1) === 0) refOffsetPx = beltOffsetPx;
 
-      refreshHud(perfNow, !!forceHudTick);
+      refreshHud(perfNow, forceHudTick);
       if (rendererMode === 'webgl2' && gl) drawFrameGL(perfNow);
       else if (ctx2d) drawFrame2D();
 
-      const jsNow = Math.max(0, performance.now() - perfNow);
+      const perfEnd = performance.now();
+      const jsNow = Math.max(0, perfEnd - perfNow);
       prevJsMs = jsNow;
+      const finishNow = Math.max(0, lag) + jsNow;
+      if (pushedRingIdx >= 0) {
+        jsRing[pushedRingIdx] = jsNow;
+        finishRing[pushedRingIdx] = finishNow;
+      }
+      if (pushedScopeIdx >= 0) {
+        sJs[pushedScopeIdx] = jsNow;
+        if (!isWarmupTick && (jsNow > tickT * 0.65 || finishNow > tickT * 0.78)) {
+          if (!tickLagLate) lateCommits++;
+          if (!tickHardDrop && !tickMicroJerk) {
+            microJerks++;
+            cleanStreakFrames = 0;
+            lampFrames = 16;
+            lampKind = 2;
+            lastRealDetectPerfMs = perfEnd;
+            recordAnomaly(perfEnd, 'late-commit', rDt, pDt, phaseErr, lag, lagDev, jsNow, finishNow, tickT);
+            refreshHud(perfEnd, true);
+          }
+          flags |= 4 | (tickHardDrop ? 0 : 2);
+          sFlags[pushedScopeIdx] = flags;
+        }
+      }
 
-      const lf = lastFrames[lfHead];
+      const curLfIdx = lfHead;
+      const lf = lastFrames[curLfIdx];
       lf.frame = totalFrames;
       lf.rDt = +rDt.toFixed(3);
       lf.pDt = +pDt.toFixed(3);
       lf.phaseErr = +phaseErr.toFixed(3);
       lf.lag = +lag.toFixed(3);
       lf.jsMs = +jsNow.toFixed(3);
-      lf.finishMs = +(Math.max(0, lag) + jsNow).toFixed(3);
+      lf.finishMs = +finishNow.toFixed(3);
+      lf.commitMs = 0;
+      lf.commitEndMs = 0;
       lf.beltOffsetPx = +beltOffsetPx.toFixed(3);
       lf.flipColor = lastFlipColorHex;
       lf.flags = flags;
       lfHead = (lfHead + 1) % LAST_FRAMES_CAP;
       if (lfCount < LAST_FRAMES_CAP) lfCount++;
+
+      if (postCh) {
+        pendingCommit = true;
+        pendingCommitFrame = totalFrames;
+        pendingCommitRafTs = rafTs;
+        pendingCommitJsEnd = perfEnd;
+        pendingCommitT = tickT;
+        pendingCommitWarmup = isWarmupTick || lastRafTs === 0 || totalFrames < 3;
+        pendingCommitScopeIdx = pushedScopeIdx;
+        pendingCommitLfIdx = curLfIdx;
+        postCh.port2.postMessage(0);
+      }
 
       if (env.isWorker && env.postSnapshot && (totalFrames === 20 || (totalFrames % 60 === 0) || (flags & 1) || ((flags & 2) && perfNow - lastPostTs > 250))) {
         lastPostTs = perfNow;
@@ -2276,37 +2514,73 @@
     }
 
     function resetTelemetry() {
+      pendingCommit = false;
       ringHead = 0; ringCount = 0;
+      commitHead = 0; commitCount = 0;
       gpuHead = 0; gpuCount = 0;
       evenHead = 0; evenCount = 0;
       oddHead = 0; oddCount = 0;
       sHead = 0; sCount = 0;
       anomHead = 0; anomCount = 0;
       lfHead = 0; lfCount = 0;
-      hardDrops = 0; microJerks = 0; jitCount = 0; phaseSlips = 0; lateCommits = 0; gpuOverruns = 0;
+      seenEvents.length = 0;
+      hardDrops = 0; microJerks = 0; jitCount = 0; phaseSlips = 0; lateCommits = 0; commitStalls = 0; loafCount = 0; gpuOverruns = 0;
       seenJerks = 0; seenMatched = 0; seenUncounted = 0;
-      lastDetectPerfMs = -99999; seenPendingTs = -1;
+      lastRealDetectPerfMs = -99999; lastJitPerfMs = -99999; seenPendingTs = -1; pendingSeenEventIdx = -1;
       seenLampFrames = 0; seenLampMatched = false;
-      maxLagDevMs = 0; maxAbsPhaseMs = 0;
+      maxLagDevMs = 0; maxAbsPhaseMs = 0; maxCommitMs = 0;
+      lastCommitMs = 0; lastCommitFromRafMs = 0;
       eoRafMs = 0; eoPerfMs = 0; beatActive = false; cachedLagMed = 0;
       cleanStreakFrames = 0; bestCleanStreakFrames = 0;
       lampFrames = 0; lampKind = 0;
       shiftCount = 0; shiftSum = 0;
-      lastRafTs = 0; lastPerfTs = 0; prevJsMs = 0;
+      lastRafTs = 0; lastPerfTs = 0; prevJsMs = 0; prevRDt = 0;
       warmupLeft = 60;
       lastHudTs = -9999;
-      resetOls();
+      resetOls(true);
     }
 
-    function markSeen(nowMs = performance.now()) {
+    function markSeen() {
+      const nowMs = performance.now();
       seenJerks++;
-      if (nowMs - lastDetectPerfMs <= 750) {
+      const matched = nowMs - lastRealDetectPerfMs <= 750;
+      const matchedViaJitOnly = !matched && (nowMs - lastJitPerfMs <= 750);
+      const { dispHz } = computeStatus();
+      const recentFrames = [];
+      const take = Math.min(lfCount, 12);
+      const fStart = (lfHead - take + LAST_FRAMES_CAP) % LAST_FRAMES_CAP;
+      for (let i = 0; i < take; i++) {
+        recentFrames.push({ ...lastFrames[(fStart + i) % LAST_FRAMES_CAP] });
+      }
+      if (seenEvents.length >= SEEN_CAP) {
+        seenEvents.shift();
+        if (pendingSeenEventIdx >= 0) pendingSeenEventIdx--;
+      }
+      seenEvents.push({
+        seq: seenJerks,
+        frame: totalFrames,
+        tSec: +((nowMs - startPerfMs) / 1000).toFixed(2),
+        matched: matched ? true : null,
+        matchedViaJitOnly,
+        status: statusText,
+        sensMs,
+        olsHz: +olsHz.toFixed(4),
+        streakSecBefore: +(dispHz > 0 ? cleanStreakFrames / dispHz : 0).toFixed(2),
+        hardDrops,
+        microJerks,
+        commitStalls,
+        recentFrames,
+      });
+
+      if (matched) {
         seenMatched++;
         seenPendingTs = -1;
+        pendingSeenEventIdx = -1;
         seenLampMatched = true;
         seenLampFrames = 24;
       } else {
         seenPendingTs = nowMs;
+        pendingSeenEventIdx = seenEvents.length - 1;
         seenLampMatched = false;
         seenLampFrames = 24;
       }
@@ -2342,6 +2616,34 @@
         buildAtlas(dpr, true);
         glRendererStr = 'canvas-2d';
       }
+      if (!env.isWorker && !loafObserver && typeof PerformanceObserver === 'function') {
+        try {
+          const supported = PerformanceObserver.supportedEntryTypes;
+          if (!supported || supported.indexOf('long-animation-frame') >= 0) {
+            loafObserver = new PerformanceObserver((list) => {
+              if (paused || warmupLeft > 0) return;
+              const entries = list.getEntries();
+              for (let i = 0; i < entries.length; i++) {
+                const e = entries[i];
+                if (e && e.duration >= 50) {
+                  const now = performance.now();
+                  loafCount++;
+                  hardDrops++;
+                  cleanStreakFrames = 0;
+                  lastRealDetectPerfMs = now;
+                  lampFrames = 20;
+                  lampKind = 1;
+                  recordAnomaly(now, 'loaf', lastRDt, lastPDt, lastPhaseErr, lastLag, lastLagDev, prevJsMs, e.duration, lastIdealPeriod);
+                  refreshHud(now, true);
+                }
+              }
+            });
+            loafObserver.observe({ type: 'long-animation-frame', buffered: false });
+          }
+        } catch {
+          loafObserver = null;
+        }
+      }
       resetTelemetry();
       updateLayout();
       if (!paused && !rafId) rafId = globalThis.requestAnimationFrame(tick);
@@ -2349,9 +2651,14 @@
     }
 
     function stop() {
+      pendingCommit = false;
       if (rafId) {
         globalThis.cancelAnimationFrame(rafId);
         rafId = 0;
+      }
+      if (loafObserver) {
+        try { loafObserver.disconnect(); } catch {}
+        loafObserver = null;
       }
       gl = null;
       ctx2d = null;
@@ -2386,8 +2693,9 @@
       setGpuQuery: (on) => { gpuQueryOn = !!on; syncGpuQueryExt(); lastHudTs = -9999; },
       setPaused: (p) => {
         paused = !!p;
+        pendingCommit = false;
         if (!paused) {
-          lastRafTs = 0; lastPerfTs = 0; warmupLeft = 15; resetOls();
+          lastRafTs = 0; lastPerfTs = 0; prevRDt = 0; warmupLeft = 15; resetOls(false);
           if (!rafId) rafId = globalThis.requestAnimationFrame(tick);
         } else if (rafId) {
           globalThis.cancelAnimationFrame(rafId);
@@ -2396,7 +2704,8 @@
         if (env.isWorker && env.postSnapshot) env.postSnapshot(buildSnapshot());
       },
       onVisibilityResume: () => {
-        lastRafTs = 0; lastPerfTs = 0; warmupLeft = 20; resetOls();
+        pendingCommit = false;
+        lastRafTs = 0; lastPerfTs = 0; prevRDt = 0; warmupLeft = 20; resetOls(false);
       },
       snapshot: buildSnapshot,
     };
@@ -2416,7 +2725,7 @@
       else if (m.type === 'step') engine.setStepMode(m.stepMode);
       else if (m.type === 'speed') engine.setSpeed(m.speedCss);
       else if (m.type === 'sens') engine.setSens(m.sensMs);
-      else if (m.type === 'seen') engine.markSeen(m.nowMs);
+      else if (m.type === 'seen') engine.markSeen();
       else if (m.type === 'flip') engine.setFlipMode(m.flipMode);
       else if (m.type === 'scope') engine.setScope(m.scopeOn);
       else if (m.type === 'gpu') engine.setGpuQuery(m.gpuQueryOn);
@@ -2634,9 +2943,8 @@
   }
 
   function markSeen() {
-    const nowMs = performance.now();
-    if (curRenderer === 'worker' && activeWorker) activeWorker.postMessage({ type: 'seen', nowMs });
-    else mainEngine.markSeen(nowMs);
+    if (curRenderer === 'worker' && activeWorker) activeWorker.postMessage({ type: 'seen' });
+    else mainEngine.markSeen();
     if (diagDrawer.open) refreshDiagnostics();
   }
 
