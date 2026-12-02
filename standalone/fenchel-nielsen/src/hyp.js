@@ -113,6 +113,87 @@ export function dragStep(anchor, a, b) {
   const T = slide(a, b), area = anchor ? triArea(anchor, a, b) : 0;
   return Math.abs(area) > 1e-15 ? mul(T, turnAbout(a, area)) : T;
 }
+/** The half turn about the point m: what is at x goes as far beyond m. */
+export function halfTurn(m) {
+  const a = m[0], b = m[1], c = m[2];
+  return [-1 - 2 * a * a, -2 * a * b, 2 * a * c, -2 * a * b, -1 - 2 * b * b, 2 * b * c, -2 * a * c, -2 * b * c, -1 + 2 * c * c];
+}
+/**
+ * How far home may be for the rule below: its middle stays within twice this of the middle of the disc (so mid
+ * within this). Beyond, home is drawn along (its line to the middle is kept, its distance cut back). That far off
+ * the rule is, to one part in a thousand, "slide along the horocycles about the point of the rim where home lies",
+ * which a home a little nearer or farther gives just as well: rounds drawn out there leave under a degree, once
+ * (the first of them), and nothing after. And the numbers stay exact: a slide through the middle that reaches 2 D
+ * holds e^(2 D) in its matrix.
+ */
+export const HOME_LEASH = 4;
+/**
+ * A drag that CANNOT leave the picture turned, whatever the finger does and in however many strokes (his note, Tue
+ * 1 Dec 2026, the second on it: "there's drift when I do drag in circles on poincare plane, make sure there's no
+ * drift ... meaning the angle gets rotated over time"; dragStep above kept one stroke one slide, and still left the
+ * picture turned after a stroke long enough to start afresh, after a round made of several strokes, and after a
+ * round of the fingers too large for one swipe: 26 to 177 degrees a round on the state he sent).
+ *
+ * The rule: the picture is at every moment the HOME picture (the one the page opened on, or Centre gave) moved by a
+ * slide THROUGH THE MIDDLE of the disc: z -> (z + g) / (1 + g* z) in the disc's own coordinate, with no turn in it.
+ * There is one such slide for every place the picture can stand at (for every point of home that can be in the
+ * middle), so how the picture is turned depends on where it is and on nothing else: not on the way it came there.
+ *
+ * What is kept of the slide is `mid`, the point half-way from the middle of the disc to where home's middle now is
+ * (the origin: the picture is home). The slide is then (half turn about mid)(half turn about the origin), and for
+ * the finger to carry what it holds from a to b, the new mid is the point half-way between b and a's image in the old
+ * mid: the picture moves by (half turn about the new mid)(half turn about the old), a slide along the line through
+ * the two by twice their distance.
+ *
+ * The price, which no rule without drift can avoid (a round of slides turns the picture by the area it encloses, so a
+ * rule that turns nothing round every loop has to turn the picture somewhere on the way): far from home a drag ACROSS
+ * the way to home turns what is under the finger as it goes, by tanh(D / 2) radians for each unit, D the distance to
+ * home (at home nothing; 1 away, 11 degrees for 100 px of a disc 470 px in radius; far off, 24), and turns it back on
+ * the way back. A drag toward home or away from it turns nothing.
+ *
+ * Returns { S: the motion of the picture, mid: the new mid; F, d: the line of that slide, as the frame at the old
+ * mid that heads for the new one, and how far the new one is (F is null and d is 0 when nothing moves) }.
+ */
+export function straightStep(mid, a, b) {
+  const q = apply(halfTurn(mid), a);
+  const next = unitPt([q[0] + b[0], q[1] + b[1], q[2] + b[2]]);
+  const d = dist(mid, next);
+  if (!(d > 1e-13) || !next.every(Number.isFinite)) return { S: I3.slice(), mid: mid.slice(), F: null, d: 0 };
+  const F = frameToward(mid, next), S = mul(mul(F, tx(2 * d)), inv(F));
+  return { S, mid: leashed(next), F, d };
+}
+/** Home on its leash: the point itself, or the one HOME_LEASH from the middle on its line to the middle. */
+const leashed = (p) => (p[2] > Math.cosh(HOME_LEASH) ? pointOn(frameToward(ORIGIN, p), HOME_LEASH) : p);
+/**
+ * A part of a step of the rule (what straightStep returned, with a line): mid goes `go` of the way d along that line,
+ * and the picture slides along it by twice as far. The pictures on the way are pictures of the rule too (each is home
+ * slid through the middle), so a move that needs no finger (the slide to a cut) is made as ONE slide along one line,
+ * a part each frame, and still ends on the picture the rule has for that place.
+ */
+export function partStep(step, go) {
+  if (!step.F || !(go > 0)) return { S: I3.slice(), mid: null, F: null, d: 0 };
+  return { S: mul(mul(step.F, tx(2 * go)), inv(step.F)), mid: leashed(pointOn(step.F, go)), F: step.F, d: go };
+}
+/** The slide through the middle that `mid` stands for: home's own picture to the picture now. */
+export const homeSlide = (mid) => fromOrigin(apply(halfTurn(mid), ORIGIN));
+/**
+ * The turn in a motion M: M is a slide through the middle, after a turn by this angle about the middle (and the
+ * same turn after another such slide). Zero for the picture of the rule above.
+ */
+export function turnOf(M) {
+  const R = mul(toOrigin(unitPt([M[2], M[5], M[8]])), M);
+  return Math.atan2(R[3], R[0]);
+}
+/**
+ * The picture was moved by X, which was no step of the rule above (it was held back at a cusp). The turn about the
+ * middle of the disc that makes it a slide of home through the middle again, and the mid it then has: { R, mid }.
+ * (A turn about the middle keeps what is in the middle there.)
+ */
+export function straighten(mid, X) {
+  const h = apply(halfTurn(mid), ORIGIN), R = rot(-turnOf(mul(X, fromOrigin(h)))), h2 = apply(R, apply(X, h));
+  const next = unitPt([h2[0], h2[1], h2[2] + 1]);
+  return { R, mid: leashed(next) };
+}
 /** The line through two points, walked from a to b. */
 export const lineThrough = (a, b) => leftOf(frameToward(a, b));
 /** Where two crossing lines meet. */

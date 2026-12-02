@@ -706,6 +706,176 @@ try {
     ok(half > 0.3 && offD < 0.004 && dD < 0.01 && (await state(G)).sel.length === 0, `${name}: a drag round a circle, and the pattern is back where it was, not turned`, `(half-way it was ${half.toFixed(2)} off; at the end ${offD.toExponential(1)}, ${(dD * 100).toFixed(2)} % of the pixels differ)`);
     await G.context().close();
   }
+  // ---- his second note on it, Tue 1 Dec 2026, with the state it happened on: "there's drift when I do drag in circles
+  // on poincare plane, make sure there's no drift ... meaning the angle gets rotated over time". The first cure held
+  // one stroke to one slide: a stroke across most of the disc began afresh on the way (87 to 177 degrees a round on
+  // that state), every new stroke began afresh (26 degrees for a round of four), and so did a round of the fingers too
+  // wide for one swipe. Now the picture is, always, the one it was put up with slid through the middle of the disc.
+  {
+    const HY = await import(path.join(here, '..', 'src', 'hyp.js'));
+    const HIS = 'k=3333&p=01a.a23&c=2.63392_0_0&v=1_2.6628104208_0.8801066194_-1.2177852969&eye=-0.077_-0.025_1';
+    const frame2 = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(0)))));
+    const conesOf = (page, reach) => page.evaluate((reach) => { window.fn.shot(); return window.fn.scene().cones.filter((c) => !c.port && c.p[2] < Math.cosh(reach)).map((c) => [c.f, c.p[0], c.p[1], c.p[2]]); }, reach);
+    const dH = (p, q) => Math.acosh(Math.max(1, p[2] * q[2] - p[0] * q[0] - p[1] * q[1]));
+    /** Is the pattern the one the page was put up with (start: its cone points then), slid through the middle of the disc with no turn in it? */
+    const slidOnly = async (page, start) => {
+      const mid = await page.evaluate(() => window.fn.home()), B = HY.homeSlide(mid), now = await conesOf(page, 9);
+      let worst = 0, seen = 0;
+      for (const c of start) { const q = HY.apply(B, c.slice(1)); if (!(q[2] < Math.cosh(3))) continue; seen++; let bd = 9; for (const d of now) if (d[0] === c[0]) bd = Math.min(bd, dH(d.slice(1), q)); worst = Math.max(worst, bd); }
+      return { worst, seen, far: 2 * Math.acosh(Math.max(1, mid[2])) };
+    };
+    /** how far the pattern is from where it was: every cone point that was near the middle against the nearest copy now */
+    const offFrom = async (page, start) => { const now = await conesOf(page, 9); return Math.max(...start.map((c) => Math.min(...now.filter((d) => d[0] === c[0]).map((d) => dH(d.slice(1), c.slice(1)))))); };
+    for (const mode of ['', '&print=commas']) {
+      const D = (await open({ viewport: { width: 1440, height: 900 } }, HIS + mode, true)).page, name = mode ? 'the commas' : 'the chainmail';
+      await D.waitForTimeout(600);
+      const g = await D.evaluate(() => { const r = document.querySelector('.stage-disc').getBoundingClientRect(); return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, R: Math.max(10, (0.94 * Math.min(r.width, r.height)) / 2) }; });
+      const px = (z) => [g.cx + g.R * z[0], g.cy - g.R * z[1]];
+      const start = await conesOf(D, 2.4);
+      await snap(D, 'drift0');
+      // a stroke round a circle of 0.75 of the disc's radius about its middle, twice, never let go: 4 across, and
+      // the first cure began afresh at 2.6
+      { const N = 60, at = (i) => [0.75 * Math.cos((2 * Math.PI * i) / N), 0.75 * Math.sin((2 * Math.PI * i) / N)];
+        await D.mouse.move(...px(at(0))); await D.mouse.down();
+        let half = 0;
+        for (let i = 1; i <= 2 * N; i++) { await D.mouse.move(...px(at(i))); await frame2(D); if (i === N / 2) half = await offFrom(D, start); }
+        await D.waitForTimeout(200); await D.mouse.up(); await rest(D); await D.waitForTimeout(300);
+        await snap(D, 'drift1');
+        const off = await offFrom(D, start), dp = await diff(D, 'drift0', 'drift1');
+        ok(start.length >= 6 && half > 1 && off < 1e-4 && dp < 0.01 && (await state(D)).sel.length === 0, `${name}, on the state he sent: a stroke twice round a circle across the disc (0.75 of its radius), and the pattern is back where it was, not turned`, `(half-way it was ${half.toFixed(2)} off; at the end ${off.toExponential(1)}, ${(dp * 100).toFixed(2)} % of the pixels differ)`);
+      }
+      // three rounds of four strokes round a square, each let go at rest and picked up at the same place of the screen
+      { const from = [0.1, 0.1];
+        for (let round = 0; round < 3; round++) for (const mv of [[0.3, 0], [0, 0.3], [-0.3, 0], [0, -0.3]]) {
+          await D.mouse.move(...px(from)); await D.mouse.down();
+          for (let i = 1; i <= 10; i++) { await D.mouse.move(...px([from[0] + (mv[0] * i) / 10, from[1] + (mv[1] * i) / 10])); await frame2(D); }
+          await D.waitForTimeout(110); await D.mouse.up(); await frame2(D);
+        }
+        await rest(D); await D.waitForTimeout(300);
+        const h = await slidOnly(D, start);
+        ok(h.seen >= 4 && h.worst < 1e-4, `${name}: three rounds of four strokes round a square, each let go: the pattern is the one he opened slid through the middle, with no turn in it`, `(${h.seen} cone points within ${h.worst.toExponential(1)} of where that puts them; its middle ${h.far.toFixed(2)} from where it was)`);
+      }
+      // a round of the fingers too wide for one swipe (500 px of scroll in radius): not turned either
+      { const N = 60, rw = 500;
+        await D.evaluate(async ([x, y, N, rw]) => {
+          const el = document.elementFromPoint(x, y), fr = () => new Promise((r) => requestAnimationFrame(() => r()));
+          for (let i = 1; i <= N; i++) { const a0 = (2 * Math.PI * (i - 1)) / N, a1 = (2 * Math.PI * i) / N; el.dispatchEvent(new WheelEvent('wheel', { deltaX: rw * (Math.cos(a1) - Math.cos(a0)), deltaY: rw * (Math.sin(a1) - Math.sin(a0)), clientX: x, clientY: y, bubbles: true, cancelable: true })); await fr(); }
+        }, [g.cx + 30, g.cy - 20, N, rw]);
+        await rest(D); await D.waitForTimeout(300);
+        const h = await slidOnly(D, start);
+        ok(h.seen >= 2 && h.worst < 1e-4, `${name}: two fingers round a circle too wide for one swipe: not turned either`, `(${h.seen} cone points within ${h.worst.toExponential(1)}; the middle ${h.far.toFixed(2)} from where it was)`);
+      }
+      // Centre, and the picture of the bare address is there; a drag from it is a slide through the middle again
+      await D.click('#reset2'); await rest(D); await D.waitForTimeout(250);
+      ok((await D.evaluate(() => { const h = window.fn.home(); return Math.hypot(h[0], h[1]) < 1e-12 && Math.abs(h[2] - 1) < 1e-12; })), `${name}: Centre makes the picture it gives the home of the next drags`);
+      if (mode) {
+        // the commas are drawn by the pane of Two features, two handles: its hands are this page's now
+        const home0 = await conesOf(D, 2.4);
+        await D.focus('#p2');
+        for (let round = 0; round < 3; round++) for (const key of ['ArrowRight', 'ArrowUp', 'ArrowLeft', 'ArrowDown']) { await D.keyboard.press(key); await frame2(D); }
+        await rest(D); await D.waitForTimeout(250);
+        const hk = await slidOnly(D, home0), movedK = await offFrom(D, home0);
+        ok(hk.seen >= 4 && hk.worst < 1e-4 && hk.far > 0.02 && movedK > 0.02, `${name}: the arrow keys round a square, three times: the pattern has moved and is not turned`, `(${hk.seen} cone points within ${hk.worst.toExponential(1)}; the middle ${hk.far.toFixed(2)} from where it was)`);
+        await D.keyboard.press('Home'); await rest(D); await D.waitForTimeout(250);
+        ok((await offFrom(D, home0)) < 1e-6, `${name}: Home centres it`);
+        // a drag let go while it moves coasts on a little, as the pane's own drag did (the hand's moves are made up in
+        // the page, 6 px every 10 ms, so that its speed does not hang on how fast this script is served)
+        const co = await D.evaluate(async ([x, y]) => {
+          const el = document.elementFromPoint(x, y), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+          const ev = (type, dx, dy) => el.dispatchEvent(new PointerEvent(type, { pointerId: 31, pointerType: 'mouse', isPrimary: true, clientX: x + dx, clientY: y + dy, bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
+          ev('pointerdown', 0, 0);
+          for (let i = 1; i <= 10; i++) { ev('pointermove', 6 * i, -i); await wait(10); }
+          ev('pointerup', 60, -10);
+          return { at: window.fn.home(), going: window.fn.state().moving };
+        }, [g.cx - 60, g.cy + 10]);
+        await rest(D); await D.waitForTimeout(300);
+        const coasted = 2 * dH(co.at, await D.evaluate(() => window.fn.home()));
+        ok(coasted > 0.01 && coasted < 3 && co.going, `${name}: a drag let go while it moves coasts on a little`, `(${coasted.toFixed(3)} after the hand let go)`);
+        // and a coast is a move of the same rule: the pattern is still the centred one slid through the middle
+        { const hc = await slidOnly(D, home0); ok(hc.seen >= 3 && hc.worst < 1e-4, `${name}: and the coast turns nothing`, `(${hc.seen} cone points within ${hc.worst.toExponential(1)})`); }
+        // the pane lays the print and this page draws the names over it: after all that they are still one picture
+        { const gp = await D.evaluate(() => window.fn.paneGap()); ok(gp && gp.gap < 1e-6, `${name}: after the drags, the keys and the coast the pane's print lies under this page's names`, gp ? `(${gp.gap.toExponential(1)} apart)` : ''); }
+        // slid far by the page, the pane is handed its tile where the page now stands: its own view stays small
+        await D.mouse.move(g.cx, g.cy);
+        let gapMax = 0, gapFar = 0, builds0 = (await D.evaluate(() => window.fn.paneGap())).builds, builds1 = builds0;
+        for (let sw = 0; sw < 8; sw++) {
+          for (let i = 0; i < 10; i++) { await D.mouse.wheel(70, -18); await D.waitForTimeout(10); }
+          await rest(D);
+          const gp = await D.evaluate(() => window.fn.paneGap());
+          gapMax = Math.max(gapMax, gp ? gp.gap : 1); gapFar = Math.max(gapFar, gp ? gp.far : 0); builds1 = gp ? gp.builds : builds1;
+        }
+        await D.waitForTimeout(400);
+        // (the page stands on another pair of pants every two units or so; the pane is handed its tile anew far less often)
+        ok(gapMax < 1e-6 && gapFar > 2 && builds1 - builds0 < 14, `${name}: swipe after swipe, the pane's print stays under this page's names`, `(${gapMax.toExponential(1)} apart at most; its tile handed anew ${builds1 - builds0} times in some 40 of the way, its mark up to ${gapFar.toFixed(1)} off)`);
+        const far = await D.evaluate(() => { const v = window.fn.paneApi().getView(); return { V: Math.max(...v.V.map(Math.abs)), on: window.fn.state().pane }; });
+        const hf = await D.evaluate(() => { window.fn.shot(); const sc = window.fn.scene(); return sc.cones.length; });
+        ok(far.on && far.V < 80 && hf > 20 && (await inked(D, 'c2')) > 6, `${name}: slid some 40 away by swipes, the pane's own view stays small (left to grow it drew noise from 15 away)`, `(its largest entry ${far.V.toFixed(1)})`);
+        // and its picture there is the pattern: it is the one Centre gives, once centred
+        await D.click('#reset2'); await rest(D); await D.waitForTimeout(400);
+        ok((await offFrom(D, home0)) < 1e-6, `${name}: and Centre brings the opening picture back from there`);
+      } else {
+        // in the chainmail a drag stops where the hand lets go
+        await D.mouse.move(g.cx - 60, g.cy + 10); await D.mouse.down();
+        for (let i = 1; i <= 8; i++) { await D.mouse.move(g.cx - 60 + 14 * i, g.cy + 10 - 3 * i); await D.waitForTimeout(12); }
+        await D.mouse.up(); await frame2(D);
+        const atUp = await conesOf(D, 2); await D.waitForTimeout(300);
+        const after = await offFrom(D, atUp);
+        ok(after < 1e-6, `${name}: a drag stops where the hand lets go`, `(${after.toExponential(1)})`);
+      }
+      // a second finger lands while the first drags, and the first lifts: nothing moves until one alone is left, and
+      // then from where that one is (the picture used to jump there, from where the finger that lifted had been)
+      await D.click('#reset2'); await rest(D); await D.waitForTimeout(250);
+      { const r = await D.evaluate(async ([cx, cy, R]) => {
+          const el = document.elementFromPoint(cx, cy), fr = () => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => res())));
+          const ev = (type, id, z) => el.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === 41, clientX: cx + R * z[0], clientY: cy - R * z[1], bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
+          const view = () => window.fn.model().st.root + '|' + window.fn.model().st.view.join();
+          const v = [view()];
+          ev('pointerdown', 41, [0, 0]);
+          for (let i = 1; i <= 6; i++) { ev('pointermove', 41, [0.05 * i, 0]); await fr(); }
+          v.push(view());
+          ev('pointerdown', 42, [-0.5, 0.4]); await fr();
+          v.push(view());
+          for (let i = 1; i <= 4; i++) { ev('pointermove', 41, [0.3 + 0.03 * i, 0.02 * i]); ev('pointermove', 42, [-0.5 - 0.03 * i, 0.4]); await fr(); }
+          v.push(view());
+          ev('pointerup', 41, [0.42, 0.08]); await fr();
+          v.push(view());
+          for (let i = 1; i <= 6; i++) { ev('pointermove', 42, [-0.62 + 0.04 * i, 0.4]); await fr(); }
+          v.push(view());
+          await new Promise((res) => setTimeout(res, 120));
+          ev('pointerup', 42, [-0.38, 0.4]); await fr();
+          return { v, sel: window.fn.state().sel.length };
+        }, [g.cx, g.cy, g.R]);
+        ok(r.v[0] !== r.v[1] && r.v[1] === r.v[2] && r.v[2] === r.v[3] && r.v[3] === r.v[4] && r.v[4] !== r.v[5] && r.sel === 0, `${name}: a second finger lands while the first drags, and the first lifts: nothing moves and nothing jumps; the finger left then drags on from where it is`);
+      }
+      await rest(D);
+      await D.context().close();
+      // The slide to a cut (the target on a card) goes by the same rule. It was a plain slide that made where it
+      // ended the picture's new home: slides and drags taken in turn then left the picture turned a little more
+      // each time. On a surface with three cuts: to each cut in turn with drags between, three times round.
+      { const G = (await open({ viewport: { width: 1440, height: 900 } }, 'k=234567' + mode, true)).page;
+        await G.waitForTimeout(500);
+        await G.evaluate(() => { window.fn.choose({ f: 0 }); window.fn.choose({ f: 1 }); window.fn.cut(); }); await rest(G);
+        await G.evaluate(() => { const st = window.fn.state(); window.fn.choose({ c: st.cuts[0].id }); window.fn.choose({ f: 2 }); window.fn.cut(); }); await rest(G);
+        await G.evaluate(() => { window.fn.choose({ f: 3 }); window.fn.choose({ f: 4 }); window.fn.cut(); }); await rest(G);
+        await G.click('#reset2'); await rest(G); await G.waitForTimeout(250);
+        const ids = (await state(G)).cuts.map((c) => c.id), start = await conesOf(G, 3.2);
+        const gg = await G.evaluate(() => { const r = document.querySelector('.stage-disc').getBoundingClientRect(); return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, R: Math.max(10, (0.94 * Math.min(r.width, r.height)) / 2) }; });
+        const stroke = async (z0, z1) => { const at = (z) => [gg.cx + gg.R * z[0], gg.cy - gg.R * z[1]]; await G.mouse.move(...at(z0)); await G.mouse.down(); for (let i = 1; i <= 8; i++) { await G.mouse.move(...at([z0[0] + ((z1[0] - z0[0]) * i) / 8, z0[1] + ((z1[1] - z0[1]) * i) / 8])); await frame2(G); } await G.waitForTimeout(110); await G.mouse.up(); await rest(G); };
+        let worst = 0, gap = 0, seen = 9, far = 0, slides = 0;
+        for (let round = 0; round < 3; round++) for (const id of ids) {
+          await G.evaluate((id) => window.fn.show(id), id); await rest(G); await G.waitForTimeout(200);
+          slides++;
+          gap = Math.max(gap, await G.evaluate((id) => { window.fn.shot(); const ls = window.fn.scene().lines.filter((l) => String(l.c) === String(id)); return ls.length ? Math.min(...ls.map((l) => Math.asinh(Math.abs(l.n[2])))) : 9; }, id));
+          let h = await slidOnly(G, start); worst = Math.max(worst, h.worst); seen = Math.min(seen, h.seen); far = Math.max(far, h.far);
+          await stroke([0.1, 0.05], [0.45, -0.2]); await stroke([0.2, -0.3], [-0.25, 0.3]);
+          h = await slidOnly(G, start); worst = Math.max(worst, h.worst); seen = Math.min(seen, h.seen);
+        }
+        ok(ids.length === 3 && seen >= 1 && worst < 1e-4, `${name}: slides to three cuts and drags, taken in turn (${slides} slides, ${2 * slides} drags): the pattern is still the centred one slid through the middle, turned by nothing`, `(within ${worst.toExponential(1)}; its middle up to ${far.toFixed(2)} from where it was)`);
+        ok(gap < 0.01, `${name}: and every slide ends with its cut through the middle`, `(${gap.toFixed(4)} off at most)`);
+        await G.context().close();
+      }
+    }
+  }
   // ---- the simplified page (his ask, Tue 1 Dec 2026: "create a simplified page and an animation video suitable for
   // twitter illustrating how to use this"): the same script under another template, three steps over the pictures
   const simpleUrl = opt.url ? (/fenchel-nielsen-cut\.html/.test(base) ? base.replace('fenchel-nielsen-cut.html', 'fenchel-nielsen-simple.html') : '') : base.replace(/index\.html$/, 'simple.html');
@@ -758,6 +928,51 @@ try {
   await page.locator('#cut').scrollIntoViewIfNeeded(); await page.tap('#cut'); await rest(page);
   ok((await state(page)).cuts.length === 1, 'a phone: Cut cuts');
   await ctx.close();
+  // Each picture keeps where it lies on the page, so that no layout is read while a hand moves (the 120 Hz change of
+  // Tue 1 Dec 2026), and read it anew only after a scroll or a resize. A Cut adds a chip to the row over the figure;
+  // on a phone the row then takes another line and both pictures lie 37 px lower, with no scroll and no resize: a tap
+  // on the figure chose the feature that far above the finger, a tap on the pattern nothing. (A screen this tall
+  // shows the whole page: nothing scrolls on the way.)
+  {
+    const { ctx: tc, page: T } = await open({ viewport: { width: 390, height: 2200 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=234567', true);
+    const tops = () => T.evaluate(() => ({ c3: document.getElementById('c3').getBoundingClientRect().top, c2: document.getElementById('c2').getBoundingClientRect().top, kept3: window.fn.stage.rect().top, kept2: window.fn.disc.rect().top, y: window.scrollY }));
+    const t0 = await tops();
+    for (let i = 0; i < 3; i++) {
+      await T.evaluate(() => { const st = window.fn.state(), open = st.pieces.find((p) => p.ends.length >= 4), item = (e) => (e.f !== undefined ? { f: e.f } : { c: e.c }); window.fn.choose(null); window.fn.choose(item(open.ends[0])); window.fn.choose(item(open.ends[1])); });
+      await T.waitForTimeout(80);
+      await T.evaluate(() => window.fn.cut());
+      await rest(T);
+    }
+    await T.evaluate(() => window.fn.choose(null));
+    await T.waitForTimeout(150);
+    const t1 = await tops(), shift = Math.round(t1.c3 - t0.c3);
+    ok(shift > 20 && t1.y === 0 && Math.abs(t1.kept3 - t1.c3) < 0.6 && Math.abs(t1.kept2 - t1.c2) < 0.6, 'a phone: three cuts and the row of chips takes another line; both pictures know they now lie lower', `(${shift} px lower, nothing scrolled)`);
+    // the figure: a place where a reading that far off would choose another feature, or none
+    const spot = await T.evaluate((dy) => {
+      const S = window.fn.stage, b = S.canvas.getBoundingClientRect(), key = (e) => (e ? e.key : null);
+      for (let y = 30; y < b.height - 30; y += 6) for (let x = 30; x < b.width - 30; x += 6) {
+        const k = key(S.pick(x, y));
+        if (!k || [[-5, 0], [5, 0], [0, -5], [0, 5]].some(([u, v]) => key(S.pick(x + u, y + v)) !== k)) continue;
+        if (key(S.pick(x, y - dy)) === k || key(S.pick(x, y + dy)) === k) continue;
+        return { x: b.left + x, y: b.top + y, k };
+      }
+      return null;
+    }, shift);
+    if (spot) {
+      await T.touchscreen.tap(spot.x, spot.y); await T.waitForTimeout(250);
+      const got = (await state(T)).sel.join();
+      // (what is under the finger: the same tap once the figure has read its place anew for certain)
+      await T.evaluate(() => { window.fn.choose(null); window.dispatchEvent(new Event('scroll')); });
+      await T.touchscreen.tap(spot.x, spot.y); await T.waitForTimeout(250);
+      const want = (await state(T)).sel.join();
+      ok(want !== '' && got === want, 'a phone: a tap on the figure then chooses what is under the finger', `(${got || 'nothing'}; under the finger ${want || 'nothing'})`);
+    } else ok(false, 'a phone: a place on the figure to tap after the row of chips grew');
+    await T.evaluate(() => window.fn.choose(null));
+    const at = await discAt(T, 0);
+    await T.touchscreen.tap(at[0], at[1]); await T.waitForTimeout(250);
+    ok((await state(T)).sel.join() === 'f0', 'a phone: and a tap on a cone point of the pattern chooses it', `(${(await state(T)).sel.join() || 'nothing'})`);
+    await tc.close();
+  }
   // his note from the board, Tue 1 Dec 2026, with a picture of 33*23: "currently it cuts off the top bit". What keeps
   // the figure in view counted balls and spikes, not a crown's cup: on a canvas this narrow the crown was cut off at
   // the edge as the page opened.
@@ -829,15 +1044,22 @@ try {
     cs = await state(C);
     ok(cs.print === 'commas' && !cs.pane && (await inked(C, 'c2')) > 4, 'the commas of four cusps are drawn by the page itself');
     await C.check('#chain'); await C.waitForTimeout(400);
-    // swiped into a cusp, again and again: the picture stops a little way in, and stays a picture
-    const deep = () => C.evaluate(() => { const sc = window.fn.scene(), m = window.fn.model(); let b = null; for (const q of sc.ideal) if (!b || q.X[2] < b.X[2]) b = q; return { depth: -Math.log(b.X[2]), dir: [b.X[0] / b.X[2], b.X[1] / b.X[2]], ok: m.st.view.every(Number.isFinite) }; });
+    // swiped into a cusp, again and again: the picture stops a little way in, and stays a picture. (From the centred
+    // picture: far from its home a swipe that keeps one way does not go straight, by the rule that leaves the picture
+    // turned by nothing, and each of these four is aimed once.) Held against the cusp the picture stands still: it
+    // used to slide on along the cusp's horocycle, which under that rule sent it whirling.
+    await C.click('#reset2'); await rest(C); await C.waitForTimeout(300);
+    const deep = () => C.evaluate(() => { const sc = window.fn.scene(), m = window.fn.model(); let b = null; for (const q of sc.ideal) if (!b || q.X[2] < b.X[2]) b = q; return { depth: -Math.log(b.X[2]), dir: [b.X[0] / b.X[2], b.X[1] / b.X[2]], ang: (Math.atan2(b.X[1], b.X[0]) * 180) / Math.PI, ok: m.st.view.every(Number.isFinite) }; });
+    let angMid = 0;
     for (let k = 0; k < 4; k++) {
       const d = await deep();
+      if (k === 2) angMid = d.ang;
       await C.evaluate(async ([dx, dy]) => { const c = document.getElementById('c2'), r = c.getBoundingClientRect(), frame = () => new Promise((res) => requestAnimationFrame(() => res())); for (let i = 0; i < 10; i++) { c.dispatchEvent(new WheelEvent('wheel', { deltaX: dx, deltaY: dy, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true })); await frame(); } for (let i = 0; i < 30; i++) await frame(); }, [60 * d.dir[0], -60 * d.dir[1]]);
     }
     await rest(C);
     const dd = await deep();
     ok(dd.ok && dd.depth > 1.9 && dd.depth < 2.001 && (await inked(C, 'c2')) > 4, 'swiped into a cusp four times: the middle stands 2 inside its horocycle and no deeper, the picture whole', 'depth ' + dd.depth.toFixed(3));
+    { const turn = Math.abs(((dd.ang - angMid + 540) % 360) - 180); ok(turn < 2, 'held against the cusp for two swipes more, the picture stands still', `(the cusp is seen ${turn.toFixed(2)} degrees from where it was)`); }
     await C.click('#reset2'); await C.waitForTimeout(500);
     ok((await deep()).depth < 0, 'Centre brings the picture back out');
     // the address brings it all back

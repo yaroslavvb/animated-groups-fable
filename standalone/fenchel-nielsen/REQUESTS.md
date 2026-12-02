@@ -307,3 +307,21 @@ did not know it.
 cusp"). `23∞`, `∞∞∞∞`, `o∞`, `3∞4∞2`, `∞3*` all open, are cut, and have their Lengths and Twists. To enter it: the
 letter `i` turns into ∞ in the field, and a small ∞ at the field's end types one. Two chips, `23∞` and `∞∞∞∞`.
 Not built: ∞ after a `*`.
+
+## Tue 1 Dec 2026, in the session (his second note on the drift)
+
+*"there's drift when I do drag in circles on poincare plane, make sure there's no drift"*, with the address of the
+state it happened on (`k=3333&p=01a.a23&c=2.63392_0_0`, slid and turned), and then: *"meaning the angle gets rotated
+over time"*.
+
+The first cure (above) held one stroke to one slide. On his state that still left the picture turned: after a stroke
+across most of the disc (a circle of 0.65 of its radius: −177°, 36°, −112° after each round), after a round made of
+several strokes (26° a round), and after a round of two fingers too wide for one swipe (171°).
+
+**Built:** the picture is always the home picture (the one the page opened with, or Centre gave) slid through the
+middle of the disc, with no turn in it, so how it is turned depends on where it stands and on nothing else. Every
+drag, swipe, coast, arrow key and slide to a cut goes by that rule, in either print. Measured on his state: 0.00°
+after every one of those rounds. The price (README, Choices): far from home a drag across the way to home turns what
+is under the finger and turns it back on the way back; a slide to a cut made far from home swings the picture a
+little. Also mended on the way: in the commas the pane drew noise once the page had slid the pattern 15 or more away;
+a second finger landing and the first lifting made the picture jump.

@@ -4,13 +4,13 @@
 // together and comes apart at a cut; the pattern (pattern.js, disc.js) is the surface's own chainmail, which no cut
 // and no slider breaks. A feature is chosen by a tap in either picture; the last two chosen are what Cut carves off.
 
-import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, shift, settle, recentre, refresh, refreshView, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, fence, COLORS } from './model.js';
+import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, shift, settle, recentre, refresh, refreshView, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, cuspDepth, CUSP_DEPTH_MAX, COLORS } from './model.js';
 import { collars, rims, scene, pick } from './pattern.js';
 import { sizesFor, polysFor, framesOf, retie, kaleidoPolys, CORNER_SIZE } from './commas.js';
 import { build, planCut, planJoin, retarget, mix, pose, capOf, layoutToken, layoutFrom } from './figure.js';
 import { createStage3, hex3 } from './gl3.js';
 import { createDisc } from './disc.js';
-import { apply, mul, inv, frameToward, dist, fromDisc, toDisc, footOn, pointOn, tidy, dragStep, I3, ORIGIN } from './hyp.js';
+import { apply, mul, inv, frameToward, dist, fromDisc, footOn, pointOn, tidy, straightStep, partStep, ORIGIN } from './hyp.js';
 import { keyOf, tileHere } from './tree.js';
 import { tileOf, spinorOf } from './pane.js';
 import { createPattern } from '../../two-features-two-handles/src/pattern-ext.js';
@@ -55,9 +55,14 @@ let sub2Text = '', sub3Html = '', statusHtml = '';
 const sub2El = $('sub2'), sub3El = $('sub3'), statusEl = $('status'), cutBtnEl = $('cut'), beltsEl = $('belts');
 let twisting = null, twistOff = 0;   // the cut whose Twist is being moved just now (a handle's tube then shows its line)
 let active = null;             // the cut whose card is pointed at or being moved
-let glide = null;              // the pattern on its way to a cut (the target on a card): { F, d, at, t0 }
+let glide = null;              // the pattern on its way to a cut (the target on a card): { id, auto, p, b, e, t0 }
 let probe = null;              // a slider has just moved: does anything in plain sight move with it? { id, before }
 let slid = null;               // the cut the picture slid to because its slider showed nothing (the page's own line says so while that holds)
+// How the picture stands to its HOME, the picture this pattern was last put up in (the page opened, or Centre): it is
+// home slid through the middle of the disc, and this is the point half-way to where home's middle now is (hyp.js,
+// straightStep: the rule that leaves the picture turned by nothing, however it was dragged, swiped, or slid to a cut).
+let home = ORIGIN.slice();
+let moves = 0;                 // how many times the picture has been moved (a scene made before a move is not the picture after it)
 /** The picture is where he put it again (a drag, Centre, a Cut, another slider): the line about the slide goes. */
 const unslide = () => { if (slid !== null) { slid = null; say(''); say(); } };
 // the print: the chainmail (what a page opens with: his ask of Mon 30 Nov 2026, "make the chainmail setting the
@@ -139,9 +144,10 @@ let eyeSeen = null;
 $('c3').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch') return; const r = stage.rect(); ev.currentTarget.style.cursor = stage.pick(ev.clientX - r.left, ev.clientY - r.top) ? 'pointer' : ''; });
 const disc = createDisc($('c2'), {
   onTap: (p, unit) => { const hit = hitAt(p, unit); choose(hit ? promote(hit) : null); },
-  onPan: (from, to, anchor, batch = false) => { glide = null; unslide(); movePattern(from, to, anchor, batch); },
+  onPan: (from, to, batch = false) => { glide = null; unslide(); movePattern(from, to, batch); },
   onPanEnd: () => { settleAll(); panePush(false); dirty2 = true; request(); address(); },
-  onWheel: () => request(),                                               // (a swipe or drag began: played out in tick)
+  onMotion: () => request(),                                              // (a drag, a swipe, a coast: made in tick, a frame at a time)
+  coast: () => paneOn,                                                    // (the pane's own drag coasted on; a drag over it still does)
   onReset: () => centre(),
 });
 // ---------------------------------------------------------------------------------------------------------------
@@ -154,7 +160,7 @@ const disc = createDisc($('c2'), {
 // The pane has its own view V (it slides under the finger, with a coast). This page's state has one too (st.view:
 // how the standing pair of pants lies in the picture), which the address, the taps and the target go by. They are
 // kept as one: st.view = V B, with B how the standing pair of pants lies in the pane's own frame.
-let pane = null, paneOn = false, paneB = null, paneV = null, paneReach = 0, paneSig = '', paneWant = true;
+let pane = null, paneOn = false, paneB = null, paneV = null, paneReach = 0, paneSig = '', paneWant = true, paneBuilds = 0, paneMark = null;
 const sameMat9 = (a, b) => !!(a && b && a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3] && a[4] === b[4] && a[5] === b[5] && a[6] === b[6] && a[7] === b[7] && a[8] === b[8]);
 try { pane = createPattern($('p2'), { canWheel: () => true }); } catch { pane = null; }
 const stage2 = $('p2').parentElement;
@@ -198,6 +204,7 @@ function markRefsOf(T, raw) {
  */
 function paneBuild(moving = false, fresh = false) {
   if (!pane || !paneWant || !m || m.kind !== 'H' || print.chain || m.st.orders.includes(Infinity)) { paneOff(); return null; }
+  const t0 = performance.now();
   let T = null;
   try { T = tileOf(m, null, paneSig === sigText(m) ? paneReach : 0); } catch { T = null; }
   if (!T) { paneOff(); return null; }
@@ -211,19 +218,46 @@ function paneBuild(moving = false, fresh = false) {
     // (the pane keeps its view, and is told by what motion this frame differs from the last one's: then nothing moves on the screen)
     else pane.set(model, { keepView: true, moving, carry: spinorOf(mul(inv(mul(v.V, v.base)), T.Ci)) });
   } catch { paneOff(); return null; }
-  paneOn = true; stage2.dataset.pane = '1';
+  paneOn = true; stage2.dataset.pane = '1'; paneBuilds++;
   paneSync();
+  // (for the checks: one cone point of the pattern, in the frame of the tile the pane now has)
+  paneMark = null;
+  for (const c of raw.cones) if (!paneMark || c.p[2] < paneMark.z) paneMark = { f: c.f, p: apply(T.C, c.p), z: c.p[2] };
+  times.build = performance.now() - t0; times.builds = paneBuilds;
   return raw;
 }
-/** After the pane was handed a pattern, or the page stood itself on another pair of pants: B anew (st.view = V B). */
+/**
+ * For the checks: how far apart (a length of the pattern) the pane and this page have the pattern. The pane lays the
+ * print, this page draws the names and lines over it: the two must be one picture. One cone point of the tile the
+ * pane was handed, where the pane now has it, against this page's copies of that cone point. null with no pane.
+ */
+function paneGap() {
+  const v = paneOn && paneMark ? pane.getView() : null;
+  if (!v) return null;
+  const q = apply(mul(v.V, v.base), paneMark.p), far = Math.acosh(Math.max(1, q[2]));
+  let gap = Infinity;
+  for (const c of scene(m, Math.min(7.4, far + 1)).cones) if (c.f === paneMark.f) gap = Math.min(gap, dist(c.p, q));
+  return { gap, far, builds: paneBuilds };
+}
+/** After the pane was handed a pattern: B anew (st.view = V B). */
 function paneSync() { const v = paneOn ? pane.getView() : null; if (v) { paneB = mul(inv(v.V), m.st.view); paneV = v.V.slice(); } }
-/** The page moved the picture (the target's slide, a drag in its own canvas): the pane follows. */
+/**
+ * How far the pane's own view may be from the middle. The pane's view is this page's in the frame of the tile the
+ * pane was last handed, and the pane takes it to be near the middle: left to grow while this page slid the pattern on
+ * and on, it drew noise from 15 or so away (found Tue 1 Dec 2026, in the commas after long swipes: the pane keeps its
+ * view small itself only when the hand moves the pattern in the pane's own way). Beyond this the pane is handed its
+ * tile anew, where the page now stands, which brings its view back.
+ */
+const PANE_FAR = Math.cosh(5);
+/** The page moved the picture (a drag, a swipe, the target's slide): the pane follows. */
 function panePush(moving = false) {
   const v = paneOn ? pane.getView() : null;
   if (!v || !paneB) return;
+  const V = mul(m.st.view, inv(paneB));
+  if (!(V[8] < PANE_FAR)) { paneBuild(moving); return; }
   // (while the page moves the picture the pane draws at once, in this very frame: a frame late, the names and marks
   // this page draws over it would run ahead of it)
-  pane.setView({ V: mul(m.st.view, inv(paneB)), base: v.base, turned: v.turned }, { moving, sync: moving });
+  pane.setView({ V, base: v.base, turned: v.turned }, { moving, sync: moving });
   paneV = pane.getView().V.slice();
 }
 /** The pane moved the picture (a drag, its coast, the wheel, the arrow keys): the page's state follows. True if it had moved. */
@@ -233,16 +267,27 @@ function panePull() {
   paneV = v.V.slice();
   if (!v.V.every(Number.isFinite)) { panePush(false); return false; }
   // (beyond a mirror the pane's view turns the plane over, and so does this page's then: it stands on a mirror image)
-  const was = m.st.view, wasRoot = m.st.root;
-  m.st.view = tidy(mul(v.V, paneB)); refreshView(m);
+  const was = m.st.view, wasRoot = m.st.root, wasB = paneB;
+  m.st.view = tidy(mul(v.V, paneB)); refreshView(m); moves++;
   // (what Cut would do rides along)
   if (pv && pv.a) { const X = mul(m.st.view, inv(was)); pv.a = apply(X, pv.a); pv.b = apply(X, pv.b); if (pv.line) pv.line = apply(X, pv.line); }
   // (the pane keeps its own view small by stepping from copy to copy; then this page stands on the pair of pants
   // under the middle again. If it cannot, the pane is put back where the page last stood)
-  if (!standing()) { m.st.view = was; m.st.root = wasRoot; refreshView(m); paneSync(); panePush(false); refreshPreview(); }
+  if (!standing()) { m.st.view = was; m.st.root = wasRoot; paneB = wasB; refreshView(m); panePush(false); refreshPreview(); }
   return true;
 }
-function settleAll() { settle(m); paneSync(); }
+/**
+ * Stand the page on the pair of pants under the middle again (the numbers stay small). The picture is the same, told
+ * from another pair of pants: st.view is other numbers, and B (st.view = V B) changes with it, by what st.view itself
+ * changed by. (B used to be read off the pane's view here. In the middle of a move the pane has not been shown that
+ * move yet, and B then took the move into itself: the pane stood still for a frame, and its print stayed behind the
+ * names and lines this page draws over it by that much, for good.)
+ */
+function settleAll() {
+  const before = m.st.view.slice();
+  settle(m);
+  if (paneOn && paneB && !sameMat9(m.st.view, before)) paneB = mul(paneB, mul(inv(before), m.st.view));
+}
 // while the pane is being moved (and for a moment after: it coasts), the page follows it in the SAME rAF
 let paneWatch = 0, paneStill = 0;
 function watchPane() {
@@ -253,27 +298,33 @@ function watchPane() {
   else { settleAll(); refreshPreview(); dirty2 = false; draw2(); address(); }
 }
 for (const type of ['pointerdown', 'wheel', 'keydown']) $('p2').addEventListener(type, () => { paneStill = 0; if (!paneWatch) paneWatch = requestAnimationFrame(watchPane); }, { passive: true });
-// Two fingers on the trackpad over the pane: this page takes the swipe itself, before the pane does (the pane makes
-// of every wheel step a slide through the middle, and a swipe that goes round a circle leaves its picture turned by
-// the circle's area; a drag with the button down it does as one slide already). The pane is then shown where the
-// page has the pattern, as when the page slides to a cut.
+// A hand on the pane: this page takes every move of the pattern itself, before the pane does, and shows the pane
+// where it has the pattern (as when the page slides to a cut). Left to itself the pane makes of a stroke one slide
+// from where it began (a long stroke begins afresh on the way, and so does every new stroke), and of a wheel step or
+// an arrow key a slide through the middle: round a loop each of those leaves the picture turned by what the loop
+// encloses (his notes, Tue 1 Dec 2026: "if I draw circles and drag it in circles, the image is rotated", and then
+// "there's drift when I do drag in circles on poincare plane, make sure there's no drift"). Here every move goes by
+// the one rule that leaves nothing turned (movePattern). A tap chooses the feature under it, two taps centre, as on
+// the page's own canvas; a drag let go while it moves coasts on, as the pane's did.
 stage2.addEventListener('wheel', (ev) => { if (paneOn && disc.wheel(ev)) ev.stopPropagation(); }, { capture: true, passive: false });
-// a tap in the pane chooses the feature under it, as a tap in the page's own canvas does
-{
-  let down = null;
-  const at = (ev) => { const r = disc.rect(); return disc.toPoint(ev.clientX - r.left, ev.clientY - r.top); };
-  $('p2').addEventListener('pointerdown', (ev) => { down = { x: ev.clientX, y: ev.clientY, t: performance.now() }; });
-  $('p2').addEventListener('pointerup', (ev) => {
-    const d = down; down = null;
-    if (!d || !paneOn || Math.hypot(ev.clientX - d.x, ev.clientY - d.y) > 5 || performance.now() - d.t > 700) return;
-    panePull();
-    const q = at(ev);
-    if (!q) return;
-    const hit = hitAt(q.p, disc.unitAt(q.p));
-    choose(hit ? promote(hit) : null);
-  });
-  $('p2').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch' || !paneOn) return; const q = at(ev); ev.currentTarget.style.cursor = q && hitAt(q.p, disc.unitAt(q.p)) ? 'pointer' : ''; });
-}
+// (a move or a letting go of a finger the disc already holds is its own whatever has become of the pane meanwhile)
+const p2El = $('p2');
+for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) stage2.addEventListener(type, (ev) => { if ((paneOn || type !== 'pointerdown') && ev.target === p2El && disc.pointer(ev)) ev.stopPropagation(); }, { capture: true });
+p2El.addEventListener('dblclick', () => { if (paneOn) centre(); });
+// (the arrow keys: what is in the middle goes 0.35 that way, the pane's own step; 0 or Home centres)
+stage2.addEventListener('keydown', (ev) => {
+  if (!paneOn || ev.target !== p2El || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[ev.key];
+  if (!d && ev.key !== '0' && ev.key !== 'Home') return;
+  ev.preventDefault(); ev.stopPropagation();
+  if (!d) { centre(); return; }
+  const r = Math.tanh(0.35 / 2);
+  glide = null; unslide(); disc.stop();
+  movePattern([0, 0], [d[0] * r, d[1] * r]);
+  settleAll(); panePush(false);
+  refreshPreview(); address();
+}, { capture: true });
+p2El.addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch' || !paneOn) return; const r = disc.rect(), q = disc.toPoint(ev.clientX - r.left, ev.clientY - r.top); ev.currentTarget.style.cursor = q && hitAt(q.p, disc.unitAt(q.p)) ? 'pointer' : ''; });
 /**
  * For the checks: the Pattern pane as it is seen, all its canvases one over the other (the pane's WebGL canvas, its
  * 2D canvas, this page's own), as pixels: { w, data }. The pane is drawn at once, so that its WebGL canvas can be read.
@@ -299,12 +350,12 @@ const hitAt = (p, unit) => { const h = sc ? pick(m, beltsEl.checked ? sc : { ...
 $('c2').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch') return; const r = disc.rect(), at = disc.toPoint(ev.clientX - r.left, ev.clientY - r.top); ev.currentTarget.style.cursor = at && hitAt(at.p, disc.unitAt(at.p)) ? 'pointer' : ''; });
 
 /**
- * Move the pattern: what is at `from` comes to `to` (points of the disc, or of the plane). With an `anchor`, where
- * the finger of this drag went down, the step also turns the picture so that the whole drag stays one slide from the
- * anchor (hyp.js, dragStep): then nothing is turned when the finger has come back. Without one it is the plain slide
- * along the line from the one to the other (the slide to a cut).
+ * Move the pattern: what is at `from` comes to `to` (points of the disc, or of the plane), as under a finger (a drag,
+ * a swipe, a coast, an arrow key). On the hyperbolic plane the picture moves by the rule that can leave it turned by
+ * nothing (hyp.js, straightStep): it stays the home picture slid through the middle of the disc, so that how it is
+ * turned depends on where it stands and not on the way it was brought there.
  */
-function movePattern(from, to, anchor = null, batch = false) {
+function movePattern(from, to, batch = false) {
   if (m.kind === 'E') {
     // the same motion for the preview, so that it rides along
     if (pv && pv.a) { const dx = to[0] - from[0], dy = to[1] - from[1]; for (const k of ['a', 'b', 'p']) if (pv[k]) pv[k] = [pv[k][0] + dx, pv[k][1] + dy, 1]; }
@@ -314,13 +365,38 @@ function movePattern(from, to, anchor = null, batch = false) {
   }
   const a = fromDisc(from[0], from[1]), b = fromDisc(to[0], to[1]);
   if (!(a[2] >= 1) || !(b[2] >= 1) || !Number.isFinite(a[2] + b[2])) return;   // (a point at or beyond the rim: no move)
-  const S = dragStep(anchor ? fromDisc(anchor[0], anchor[1]) : null, a, b);
-  if (!S.every(Number.isFinite)) return;
-  if (pv && pv.a) { pv.a = apply(S, pv.a); pv.b = apply(S, pv.b); if (pv.line) pv.line = apply(S, pv.line); }
-  const was = { view: m.st.view.slice(), root: m.st.root };
-  shift(m, S);
-  if (!standing()) { m.st.view = was.view; m.st.root = was.root; refreshView(m); refreshPreview(); }
-  else { const C = fence(m); if (C && pv && pv.a) { pv.a = apply(C, pv.a); pv.b = apply(C, pv.b); if (pv.line) pv.line = apply(C, pv.line); } }
+  moveStep(straightStep(home, a, b), 0, batch);
+}
+/**
+ * A step of that rule is made (hyperbolic plane): the picture moves by step.S, and home is then at step.mid.
+ * Two kinds of step are not made: one after which the page could not stand on a pair of pants, and one that takes the
+ * middle of the picture deeper into a cusp than it may go (model.js, CUSP_DEPTH_MAX: a cusp is infinitely far, and
+ * there is nothing to see in its depths). Of the second kind the half is tried, and its half, and its half: the
+ * picture comes up to that depth and stops. It used to be slid on along the cusp's horocycle instead; under the rule
+ * of straightStep that turned the picture as it slid (far from home, as fast as the hand moved), and a swipe held
+ * against the cusp sent the picture whirling.
+ * batch: another step follows in this same frame (a fast swipe is made in several): the pane is shown the last only.
+ */
+function moveStep(step, halved = 0, batch = false) {
+  const S = step.S;
+  if (!step.mid || !S.every(Number.isFinite) || !step.mid.every(Number.isFinite)) return;
+  // (what Cut would do rides along, and so does the point a slide to a cut is bringing to the middle)
+  const ride = (X) => { if (pv && pv.a) { pv.a = apply(X, pv.a); pv.b = apply(X, pv.b); if (pv.line) pv.line = apply(X, pv.line); } if (glide) glide.p = apply(X, glide.p); };
+  const was = { view: m.st.view.slice(), root: m.st.root, home, p: glide ? glide.p : null, depth: cuspDepth(m), B: paneB };
+  const back = () => { m.st.view = was.view; m.st.root = was.root; home = was.home; paneB = was.B; if (glide) glide.p = was.p; refreshView(m); refreshPreview(); };
+  ride(S);
+  shift(m, S); home = step.mid; moves++;
+  // The page must go on standing on a pair of pants near the middle. A long swipe is many small moves with no rest
+  // between them: left to the end of the gesture, the pair of pants it stood on was soon 8 away, could not be found
+  // again, the picture went blank and the view overflowed (his report, Mon 30 Nov 2026: "scrolled diagonally, a
+  // couple of swipes, and everything disappeared", v=0_0_NaN_NaN in the address). So it re-stands as it goes, and
+  // a move after which it cannot stand is not made.
+  if (!standing()) back();
+  else if (cuspDepth(m) > Math.max(CUSP_DEPTH_MAX, was.depth) + 1e-9) {
+    back();
+    if (step.F && halved < 3) { moveStep(partStep(step, step.d / 2), halved + 1, batch); return; }
+  }
+  // (the pane follows)
   if (!batch) panePush(true);
   dirty2 = true; request();
 }
@@ -336,7 +412,7 @@ function standing() {
   settleAll();
   return m.st.view.every(Number.isFinite) && !!tileHere(m.geo);
 }
-function centre() { glide = null; unslide(); recentre(m); paneBuild(false, true); refreshPreview(); dirty2 = true; request(); address(); }
+function centre() { glide = null; unslide(); disc.stop(); home = ORIGIN.slice(); recentre(m); paneBuild(false, true); refreshPreview(); dirty2 = true; request(); address(); }
 
 /** How a card's cut is called in a sentence. */
 function cutName(id) {
@@ -367,21 +443,36 @@ function showCut(id, auto = false) {
   const foot = footOn(ORIGIN, best.n), d = dist(ORIGIN, foot) - 0.002;
   const name = cutName(id), Name = name[0].toUpperCase() + name.slice(1);
   if (!(d > 1e-3)) { if (!auto) say(`<b>${Name}</b> runs through the middle of the pattern already.`); return; }
-  // (from the foot of the perpendicular towards the centre: every step of the slide is a shift along that one line)
-  glide = { id, auto, F: frameToward(foot, ORIGIN), d, at: 0, t0: 0 };
+  // (what is at the foot of the perpendicular is to come to the middle, all but: p is where it is, b where it is to be)
+  glide = { id, auto, p: foot, b: pointOn(frameToward(foot, ORIGIN), d), e: 0, t0: 0 };
   // (the slide a slider set off is said by the page's own line, for as long as that slider goes on: see say)
   if (auto) { slid = id; say(''); say(); } else { slid = null; say(`<b>${Name}</b> runs through the middle of the pattern now: its sliders move the side across it.`); }
   if (still) stepGlide(Infinity);
   request();
 }
-/** One step of the slide towards a cut; true while it goes on. */
+/**
+ * One step of the slide towards a cut; true while it goes on.
+ * The slide is ONE slide along one line, a part of it each frame. It used to be the slide along the line from the
+ * foot to the middle, and where it ended was the picture's new home: then drags and slides to cuts, taken in turn,
+ * left the picture turned a little more each time, by the area of the triangle home, where the drag ended, where the
+ * slide ended (his note, Tue 1 Dec 2026: "make sure there's no drift ... the angle gets rotated over time"). Now it
+ * ends on the picture the rule has for that place (hyp.js, straightStep: home slid through the middle), and goes
+ * there by the one slide that does: along the line home's point takes from where it is to where it will be. With the
+ * picture at home that is the old line through the middle; far from home the picture swings a little as it goes.
+ * Each frame asks the rule anew for the whole of what is left (it is the same line, unless a cusp held the picture
+ * back on the way) and makes its share of it.
+ */
 function stepGlide(t) {
   const g = glide;
   if (!g) return false;
   if (!g.t0) g.t0 = t;
-  const u = Number.isFinite(t) ? Math.min(1, (t - g.t0) / 420) : 1, e = u * u * (3 - 2 * u), to = e * g.d;
-  if (to > g.at) { movePattern(toDisc(pointOn(g.F, g.at)), toDisc(pointOn(g.F, to))); g.at = to; }
-  if (u >= 1) { glide = null; settleAll(); refreshPreview(); dirty2 = true; address(); return false; }
+  const u = Number.isFinite(t) ? Math.min(1, (t - g.t0) / 420) : 1, e = u * u * (3 - 2 * u);
+  if (e > g.e) {
+    const left = straightStep(home, g.p, g.b), share = u >= 1 ? 1 : (e - g.e) / (1 - g.e);
+    g.e = e;
+    if (left.d > 0) moveStep(u >= 1 ? left : partStep(left, left.d * share));
+  }
+  if (u >= 1) { glide = null; settleAll(); panePush(false); refreshPreview(); dirty2 = true; address(); return false; }
   return true;
 }
 
@@ -408,7 +499,7 @@ function draw3(now) {
   draw3.first = false;
   stage.render(now);
 }
-const times = { collars: 0, scene: 0, paint: 0, cones: 0 };
+const times = { collars: 0, scene: 0, paint: 0, cones: 0, build: 0, builds: 0 };
 /**
  * The chainmail: a rim for every feature, by its place in the list of features (pattern.js, rims): round a cone
  * point a ring, beside a handle's waist, a mirror or a crown's neck a band. Its points are counted from where the
@@ -492,10 +583,11 @@ function tick(t) {
     if (u >= 1) { phases.shift(); phaseAt = 0; if (!phases.length) { L = retarget(ph.to, viewOf()); now3 = L; touch(); } }
     dirty3 = true;
   }
-  disc.stepDrag();
-  const gliding = stepGlide(t), swiping = disc.stepWheel(t);
+  // (the scene made for the pane at the top of this frame serves the page's own drawing too, unless the picture has
+  // moved since: a slider and a slide to its cut go on in the same frames)
+  const moved0 = moves, swiping = disc.step(t), gliding = stepGlide(t);
   if (dirty3) { dirty3 = false; draw3(t); }
-  if (dirty2) { dirty2 = false; draw2(preScene); }
+  if (dirty2) { dirty2 = false; draw2(moves === moved0 ? preScene : null); }
   if (phases.length || gliding || swiping) request();
 }
 function request() { if (!raf) raf = requestAnimationFrame(tick); }
@@ -795,6 +887,7 @@ function lookOf(hash, model) {
 function load(model, { keepField = false, look = null } = {}) {
   pendingSlide = null;
   m = model;
+  disc.stop(); home = ORIGIN.slice();
   sel = []; pv = null; phases = []; phaseAt = 0; collarFor = ''; collar = null; active = null; glide = null; probe = null; slid = null;
   sub3Html = ''; statusHtml = '';
   feats = featuresOf(m); featAt = new Map(feats.map((x) => [x.key, x])); print.corner = [];
@@ -868,6 +961,14 @@ window.addEventListener('hashchange', () => {
 });
 window.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') choose(null); else if ((ev.key === 'c' || ev.key === 'C') && !ev.metaKey && !ev.ctrlKey && document.activeElement !== $('custom-in')) { if (!$('cut').disabled) cutNow(); } });
 if (typeof ResizeObserver === 'function') new ResizeObserver(() => { disc.invalidateSize(); dirty2 = true; request(); }).observe($('c2'));
+// Where the two canvases lie on the page is kept from one use to the next (no layout is read while a hand moves), and
+// read anew after a scroll, a resize, and when a hand comes down. What stands above them can grow with none of these:
+// the row of chips takes another line after a Cut (on a phone the figure then lies 37 px lower, and the pointer over
+// it was read that far off), a hint comes up under the box. Then too their places are read anew at their next use.
+if (typeof ResizeObserver === 'function') {
+  const shifted = new ResizeObserver(() => { disc.invalidateRect(); stage.invalidateRect(); });
+  for (const el of [document.querySelector('header.top'), $('pane3'), $('pane2'), $('feats')]) if (el) shifted.observe(el);
+}
 function theme() {
   const dark = !!(mq && mq.matches);
   try { cutInkCached = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || (dark ? '#3cb8ab' : '#0f766e'); } catch { cutInkCached = dark ? '#3cb8ab' : '#0f766e'; }
@@ -895,4 +996,4 @@ theme();
 coiCtrl.init();
 if (!stage.ok) $('hint3').textContent = 'This browser has no WebGL2: the surface cannot be drawn here.';
 // for the checks (tools/check.mjs): the page's state in plain words
-window.fn = { state: () => ({ sig: sigText(m), kind: m.kind, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.wheeling() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, print: print.chain ? 'chain' : 'commas', theta: print.theta.slice(), canCut: !$('cut').disabled }), choose: (k) => choose(k), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, times, coi: () => coiCtrl.getState() };
+window.fn = { state: () => ({ sig: sigText(m), kind: m.kind, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, print: print.chain ? 'chain' : 'commas', theta: print.theta.slice(), canCut: !$('cut').disabled }), choose: (k) => choose(k), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), paneGap, times, coi: () => coiCtrl.getState() };

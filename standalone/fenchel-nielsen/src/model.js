@@ -187,6 +187,19 @@ export function fence(m) {
   }
   return null;
 }
+/**
+ * How deep the middle of the picture stands inside a cusp's horocycle of length 1: the deepest, of the cusps of the
+ * tile it stands on (negative outside them all); -Infinity on a surface with no cusp. Nothing is moved.
+ */
+export function cuspDepth(m) {
+  if (m.kind !== 'H' || !m.st.orders.includes(Infinity) || !m.st.view.every(Number.isFinite)) return -Infinity;
+  const t = tileHere(m.geo);
+  if (!t) return -Infinity;
+  const H = m.geo.hex[t.y];
+  let deep = -Infinity;
+  for (let i = 0; i < 3; i++) if (H.end[i].kind === 'cusp') deep = Math.max(deep, -Math.log(apply(t.M, H.end[i].X)[2]));
+  return deep;
+}
 /** After a pan: stand the tree on the tile under the centre again (numbers stay small). */
 export function settle(m) { if (m.kind === 'H') { reroot(m.st, m.geo); refreshView(m); } }
 /**

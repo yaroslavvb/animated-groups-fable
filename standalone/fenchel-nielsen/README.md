@@ -100,6 +100,7 @@ tenth (about 21:25): *"for the twist controls, allow two fingered drag on trackp
 | Maybe this requires restricting the range of twist or something | no range is restricted: with the collars measured as above nothing jumps anywhere in a Twist's half turn either way. One range was wrong the other way round: a cut is made as long as it comes out (up to 12), its Length slider reaches that far, and the engine held every length to 0.6 … 7, so a cut 7.38 long snapped to 7.00 at the first touch of its slider. The engine now takes every value the slider shows (`LEN_FLOOR`, `LEN_CEIL` in `tree.js`), and the number beside the slider is the length the surface has |
 | also make the chainmail setting the default visualizer (30 Nov) | a page opens in the chainmail (`print.chain = true`); the address names a print only when it is the other one (`&print=commas`), and still reads `print=chain`. An address written before this, with no print in it, was a page in the commas and opens in the chainmail now |
 | There is some rotation drift in the visualizer where, if I draw circles and drag it in circles, the image is rotated. Is it possible to change it so that it doesn't get rotated? (1 Dec) | yes. Every step of a drag was a slide along its own line, and slides round a loop add up to a turn by the area of the loop (a circle of 100 px in radius near the middle: 34 degrees). Now a drag is ONE slide all the way, from where the finger went down to where it is: each step is the slide a → b after a turn about a by the area of the triangle (anchor, a, b) (`dragStep` in `hyp.js`), which is exactly the change from the slide anchor → a to the slide anchor → b. A two-finger swipe is the same, of a finger that went down on the middle of the disc (`disc.js`: the swipe's whole way so far is kept, and swipes are told apart by the events' own times). In the commas print the other page's pane does a button-drag this way already, but makes of each wheel step a slide through the middle: this page takes the swipe over the pane itself (`page.js`, a wheel listener ahead of the pane's). A finger back where it was leaves the pattern where it was to 1e-7, in either print |
+| there's drift when I do drag in circles on poincare plane, make sure there's no drift … meaning the angle gets rotated over time (1 Dec, with the state it happened on) | the first cure held one stroke to one slide, and that left three ways to turn the picture, all measured on his state: a stroke across most of the disc began afresh on the way (a circle of 0.65 of the disc's radius: −177°, 36°, −112° after each round; of 0.8: 87°, 173°, −100°); every new stroke began afresh (four strokes round a square: 26°, 52°, 77°); and so did a round of two fingers too wide for one swipe (171°). Now nothing is held to a gesture. The picture is, at every moment, the HOME picture (the one the page opened with, or Centre gave) slid through the middle of the disc, $z \mapsto (z+g)/(1+\bar g z)$, with no turn in it: how it is turned depends on where it stands and on nothing else (`straightStep` in `hyp.js`). Every drag, swipe, coast, arrow key and slide to a cut moves it by that rule, in either print (over the commas' pane this page's hands take every gesture now). Measured after: every one of those rounds 0.00°. The price, which no rule can avoid: far from home, a drag across the way to home turns what is under the finger as it goes (tanh(D/2) radians a unit, D the distance to home: 11° for 100 px one unit away, 24° at most) and turns it back on the way back; a slide to a cut made far from home swings the picture a little as it goes. Shipped merged with the 120 Hz change that reached main meanwhile (see "Merged with the 120 Hz change"), and with a cure for a fault of that change: after a Cut on a phone a tap on the figure chose the feature 37 px above the finger |
 | for the twist controls, allow two fingered drag on trackpad to adjust them | two fingers dragged sideways with the pointer anywhere on a Twist's row move that Twist: the knob goes with the fingers, the slider's width for its whole range. Up and down there still scrolls the page (which of the two a gesture is, is settled by its first three pixels). The address is written when the fingers rest. Length rows are not moved this way: he named the Twist |
 | creates extra controls | a card per cut: Length, Twist, Join |
 | support handles (o) | a handle is open from the start along its waist, the curve round its tube: the waist has its own card (Length, Twist, no Join) and its two sides, o⁻ and o⁺, are features with a chip, a colour and a comma in the pattern. On the surface the handle is a tube from port to port, open at its waist, whichever pieces its two ends come to stand on. `o33`, `oo`, `o2222` are chips; any signature of o's and digits with at most eight features can be typed (`o` alone is flat and refused) |
@@ -253,28 +254,91 @@ features (the polygon `*2345`, `3*33`), are refused with a reason.
     neck's flared foot stops short of the other ends' feet.
 - `gl3.js` WebGL2: balls with per-pixel holes, spikes and necks as surfaces of revolution, labels, picking, turning.
 - `disc.js` the pattern on a 2D canvas; `page.js`, `page.template.html`, `page.css`.
-- Sliding the pattern (`hyp.js`: `slide`, `triArea`, `dragStep`; `disc.js`; `movePattern` in `page.js`): a gesture
-  has an ANCHOR, the place of the picture where the finger went down, and `movePattern(from, to, anchor)` moves the
-  picture by `dragStep`: the slide from → to, after a turn about `from` by the signed area of the triangle (anchor,
-  from, to). The product of the steps is then always the single slide anchor → finger, whatever way the finger took.
-  A stroke 2.6 long re-anchors where it is, a swipe 1.2 long at the middle (far from its anchor a picture held to one
-  slide turns a good deal under a sideways move; the pane of Two features, two handles re-anchors at 2.6 too). The
-  slide to a cut (the target, a far slider) passes no anchor: its steps lie along one line and turn nothing.
+- Sliding the pattern (`hyp.js`: `halfTurn`, `straightStep`, `partStep`, `homeSlide`, `turnOf`, `straighten`;
+  `disc.js`; `movePattern`, `moveStep`, `stepGlide` in `page.js`). The page keeps one point, `home`. The picture on
+  the screen is the home picture (the one the page opened with, or Centre gave) moved by the half turn about the
+  middle of the disc and then the half turn about `home`: the slide through the middle that takes the middle twice as
+  far as `home` is. Such a slide has no turn in it (its matrix is symmetric), and there is exactly one for each place
+  the picture can stand at, so the picture's turn is a function of its place.
+  - A step, for a finger that holds the point a and goes to b: the new `home` is the point half-way between b and a's
+    image in the old `home`, and the picture moves by the two half turns, a slide along the line through the two
+    homes by twice their distance. Steps compose whatever the way (a → b → c is a → c), so the finger's moves of one
+    frame are made as one (`D.step` in `disc.js`).
+  - A swipe is a drag by a finger that went down on the middle (`acc`, begun afresh at the middle when 2.6 out: that
+    turns nothing now, and costs only that a round wider than that does not come back to the very place). A coast
+    (commas print) and an arrow key are steps of the same kind.
+  - The slide to a cut (the target, a far slider) has no finger: it is ONE slide along one line, the line `home` takes
+    from where it is to where the rule puts it when the cut's foot is in the middle (`partStep`: a part each frame;
+    every picture on the way is a picture of the rule). At home that is the old line through the middle.
+  - `home` never goes farther than 4 from the middle (`HOME_LEASH`: the picture's middle 8 away); beyond, home is
+    drawn along, which costs under a degree once. Sliders, Cut and Join leave `home` alone.
+  - A cusp is a wall now (`moveStep`, `cuspDepth` in `model.js`): a step that would take the middle deeper than 2
+    into a cusp's horocycle is halved, three times at most, or not made. The picture used to be slid on along the
+    horocycle instead (`fence`, still what an address goes through); under the rule that turned it as it slid, and a
+    swipe held against a cusp sent the picture whirling (found by the checks on the way).
+  - The price (for any rule, the turns round a loop add up to its area; this one turns nothing along the way to home
+    and tanh(D/2) a unit across it, which is the least the worst rate can be at each distance D): see Choices.
+  - `dragStep`, `slide`, `triArea` are the first cure (one slide per stroke); the tests measure what it left.
+- In the commas print the picture is drawn by the pane of Two features, two handles, which has hands of its own (a
+  drag held to one slide per stroke, a coast, arrow keys). This page takes every pointer, wheel and key event over the
+  pane before the pane does (`page.js`: listeners on the stage in the capture phase; `D.pointer` in `disc.js`), moves
+  the picture by its rule and shows the pane the result (`panePush`).
+  - The pane's own view is the page's in the frame of the tile the pane was last handed (`st.view = V·paneB`), and the
+    pane takes it to be near the middle: left with one tile while the page slid the pattern on, that view grew
+    without end and the pane drew noise from 15 away (found on the way, 1 Dec). So `panePush` hands the pane its tile
+    anew, where the page now stands, once the view is more than 5 off (`PANE_FAR`). Not oftener: a hand-over costs
+    the pane a full set-up, and at every change of the page's standing (as it first was) the commas dropped three to
+    five frames in a drag of a third of a second.
+  - When the page stands on another pair of pants (`settleAll`) the picture is the same and `st.view` is other
+    numbers: `paneB` changes by what `st.view` changed by. It used to be read off the pane's view instead, which in
+    the middle of a move has not been shown that move yet: `paneB` then took the move into itself and the print lay
+    behind the names by that much, for good.
+  - `fn.paneGap()` (for the checks) says how far apart the pane and the page have one cone point of the pattern: the
+    print is the pane's, the names and lines over it are the page's, and they must be one picture. It is under 1e-7
+    through drags, swipes, coasts, keys and slides to cuts (two checks hold it there).
+- **Merged with the 120 Hz change** (`c09bf046`, another session's, pushed to main the same evening while this was
+  being checked: both rewrote the drag and swipe code of `disc.js` and `page.js`). Kept from it: the canvases' places
+  on the page are kept and not read while a hand moves, the finger's moves of one frame are made as one, sliders are
+  put off to the frame, the scene made for the pane is the page's own too, `refreshView`, the DOM is written only
+  when it changes, the service worker for Chrome on iOS. Kept from this: the rule moves the picture, whoever asks
+  (`onPan(from, to, batch)`), the coast, the hand-over of the pane's events, the cusp wall. One name each where the
+  two had two: `D.step` (not `stepDrag` and `stepWheel`), `D.moving`, `D.stop`, `onMotion`. Three things had to be
+  added for the two to work together:
+  - `moves`, a count of the picture's moves: the scene made for the pane at the top of a frame is the page's own
+    drawing only if nothing has moved since (a slider and the slide to its cut go on in the same frames).
+  - While one hand is down and at work the page asks for every frame (`HOLD_MS` in `disc.js`, a fifth of a second
+    past the hand's last move), not only for the frames a move came in: a move that comes late made a late frame.
+    The chainmail drag had this on main too (the 120 Hz check failed it three rounds in four on the mini).
+  - A canvas's kept place is read anew when a hand comes down, and when what stands above it changes size
+    (`invalidateRect`, a ResizeObserver in `page.js`). On main a Cut on a phone made the row of chips take another
+    line, both pictures then lay 37 px lower with no scroll and no resize, and a tap on the figure chose the feature
+    that far above the finger, a tap on the pattern nothing (three checks on a phone hold it).
+  - What the 120 Hz check says (`npm run test:120hz`, on the mini as AGENTS.md asks; from another Mac
+    `tools/jitter-on-mini.sh <label> [site-dir]` sends a build there and runs it, and
+    `tools/jitter-compare.sh <rounds> <label>=<dir> …` does that for several builds in turn and puts every case side
+    by side). Eleven rounds of this build and seven of main's: the same as main's build or better in every case. No
+    round is sure to be all green on either build, for the mini's timers make a gap of 12.6 to 13.4 ms now and then
+    and the limit is 12.5 with one allowed: the 2222 wheel (case 7) fails most rounds on both; the wheel on the
+    figure (case 9, main's own code) and the commas wheel (case 2) one round in four or so. The commas drag (case 3)
+    has a gap of 20 to 29 ms now and then on both, when the pointer comes down late and when the print is drawn again
+    at full quality as the hand lets go (`tools/jitter-profile.mjs` says what ran in each long gap: the listeners,
+    whether a frame had been asked for, how long the main thread was silent).
 
 ## Build, test, check
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 89 tests, about 70 s (14 on cusps: test/cusps.test.js) (11 on the chainmail holding still: test/chain-steady.test.js; 4 on a drag that turns nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 8 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 100 tests, about 70 s (15 on cusps: test/cusps.test.js) (11 on the chainmail holding still: test/chain-steady.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 8 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>]   # 188 checks (17 on ∞) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>]   # 215 checks (18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
 node tools/shots.mjs <dir> --steps steps.json   # pictures of any states
 node tools/steady.mjs '<address>'               # does a collar jump anywhere along any slider of that state? (half a minute)
+npm run test:120hz   # the other session's check of frame gaps and layout reads (tools/jitter-120hz-check.mjs): on the mini, see "Merged with the 120 Hz change"
 ```
 
 Deploy: commit and push `main` (Pages serves `docs/`); Spacesheep: copy `site/index.html` to
@@ -393,14 +457,25 @@ Not built: ∞ after a `*` (a corner of a mirror at infinity).
   (`collars`): the two differ by a few hundredths at a collar's corners.
 - A handle's Twist bends no collar (no ray of any feature crosses a waist): in the chainmail it shows only as the
   collars of the two ends sliding past each other along the waist.
-- No turning under a drag is per gesture. A loop made of several separate drags or swipes still turns the picture,
-  by the area of the polygon through the places where one gesture ended and the next began (three swipes round a
-  triangle 1 on a side: about 26 degrees). Making the picture's turn depend on where it is alone (one home for good)
-  would end that too, but then a plain straight drag far from the home turns the picture as it goes; I took the one
-  that leaves a straight drag straight.
-- In the commas print this page takes the two-finger swipe away from the other page's pane, so the pane's own
-  easing of a swipe is gone there (a button-drag, its coast, and the keys are still the pane's; a loop walked with
-  the arrow keys still turns the picture).
+- No drift is bought with a turn under the finger far from home. With home D away, a drag across the way to home
+  turns what the finger holds by tanh(D/2) radians for each unit it goes, and gives it back on the way back (100 px on
+  a disc 470 px in radius: 6° with home 0.5 away, 11° at 1, 18° at 2, 24° at most); a drag toward home or away from it
+  turns nothing. Home is the picture the page opened with, or the one Centre gave: there is no other way to say
+  "here is home now".
+- The slide to a cut goes by the rule too, so that targets and drags taken in turn leave nothing turned. Made far
+  from home it swings the picture as it goes (measured on 234567 with three cuts: 0° at home, 6° to 14° for the
+  short slides, 39° for a slide of 2.4 with home 3.5 away). The plain slide it was swung nothing, and left the
+  picture turned by the area of a triangle each time.
+- Far from home the pattern does not go straight under a hand that does: what the finger holds goes with the
+  finger, and the rest swings round it. A swipe that keeps one way on the screen then bends in the pattern (with home
+  6 away, four swipes aimed at a cusp never reached it; aimed anew as they went, they did). Centre puts the picture
+  at home again. If this bothers him more than a little drift would: a slide to a cut could make its end the new
+  home again (then targets and drags taken in turn turn the picture a little), or a control could say "home is here".
+- A round of two fingers wider than one swipe reaches (2.6 from where the swipe began) does not bring the pattern
+  back to the very place it left; it is not turned.
+- At a cusp the picture stops (it slid on along the horocycle before): pushed aslant against the cusp it creeps.
+- In the commas print a drag still coasts on when let go while it moves (the pane's numbers); in the chainmail it
+  stops where the hand lets go, as it always did.
 - Cuts are not drawn in the pattern unless `cuts` is ticked; a chosen cut lights the commas (or collars) of what it
   carved off.
 - The hidden coordinates: when a cut crosses hidden cuts, the twists of neighbouring visible cuts are re-read and

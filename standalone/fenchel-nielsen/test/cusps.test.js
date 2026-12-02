@@ -364,7 +364,7 @@ test('signatures with ∞: read as ∞, i or inf; written with ∞, and with i i
 // ---------------------------------------------------------------------------------------------------------------
 // the prints across a Cut, and the picture's own guard
 import { retie, framesOf, sizesFor, polysFor, cuspOff } from '../src/commas.js';
-import { fence, CUSP_DEPTH_MAX, shift, preview } from '../src/model.js';
+import { fence, cuspDepth, CUSP_DEPTH_MAX, shift, settle, preview } from '../src/model.js';
 import { tileHere } from '../src/tree.js';
 import { pick } from '../src/pattern.js';
 
@@ -467,4 +467,55 @@ test('a tap inside a cusp\'s horoball chooses the cusp; what Cut would do is dra
   assert.ok(pv.ok && pv.a[2] > 1000 && pv.b[2] > 1000 && pv.len > 1, 'the arc between two cusps runs from rim to rim');
   const pv2 = preview(m, { f: 0 }, { f: 1 });
   assert.ok(pv2.ok && pv2.a[2] < 20 && pv2.b[2] > 1000, 'from a cone point to a cusp: on to the rim at the cusp\'s end only');
+});
+
+// The page (since the rule that leaves the picture turned by nothing, Tue 1 Dec 2026) does not slide a picture on
+// along the horocycle: it reads how deep the middle stands and does not make a step that would take it deeper.
+test('how deep the middle of the picture stands in a cusp is read without moving anything', async () => {
+  const { straightStep, partStep, homeSlide, ORIGIN, fromDisc, mul } = await import('../src/hyp.js');
+  assert.equal(cuspDepth(makeModel(parseSignature('3333'))), -Infinity, 'no cusp: no depth');
+  const m = makeModel(parseSignature('∞∞∞∞'));
+  const depthOf = () => { const t = tileHere(m.geo); let d = -Infinity; for (const e of m.geo.hex[t.y].end) if (e.kind === 'cusp') d = Math.max(d, -Math.log(apply(t.M, e.X)[2])); return d; };
+  const view0 = m.st.view.join();
+  assert.ok(near(cuspDepth(m), depthOf(), 1e-12) && cuspDepth(m) < 0 && m.st.view.join() === view0, 'as it opens: outside every cusp, and nothing moved');
+  // the page's way with a step: made by the rule; one that ends too deep is halved, three times at most, or not made
+  const c = scene(m, 3).ideal.find((q) => q.f === 0), phi = Math.atan2(c.X[1], c.X[0]);
+  let home = ORIGIN.slice();
+  const before = scene(m, 2.5).cones.concat(scene(m, 2.5).ideal.map((q) => ({ f: q.f, X: q.X })));
+  const step = (to) => {
+    let st = straightStep(home, ORIGIN, to);
+    for (let h = 0; h <= 3; h++) {
+      const was = { view: m.st.view.slice(), root: m.st.root, home, depth: cuspDepth(m) };
+      shift(m, st.S); home = st.mid; settle(m);                            // (the page stands anew after every step)
+      if (cuspDepth(m) <= Math.max(CUSP_DEPTH_MAX, was.depth) + 1e-9) return true;
+      m.st.view = was.view; m.st.root = was.root; home = was.home; shift(m, [1, 0, 0, 0, 1, 0, 0, 0, 1]);
+      st = partStep(st, st.d / 2);
+    }
+    return false;
+  };
+  // towards the cusp, a little aslant, in steps of 0.6: the depth comes up to what it may be and stays there
+  const r = Math.tanh(0.3);
+  let deepest = -Infinity, stopped = 0;
+  const aslant = (n) => { for (let k = 0; k < n; k++) { if (!step(fromDisc(-r * Math.cos(phi + 0.1), -r * Math.sin(phi + 0.1)))) stopped++; deepest = Math.max(deepest, cuspDepth(m)); assert.ok(cuspDepth(m) <= CUSP_DEPTH_MAX + 1e-9 && m.st.view.every(Number.isFinite)); } };
+  aslant(8);
+  assert.ok(Math.acosh(home[2]) < 3.5, 'home is still within its leash');
+  // so far the picture is a picture of the rule: every cusp is where the slide through the
+  // middle that `home` stands for puts it (a cusp, as its horocycle's null vector)
+  const B = homeSlide(home), now = scene(m, 4).ideal;
+  let seen = 0;
+  for (const q of before) { if (!q.X) continue; const X = apply(B, q.X); if (!(X[2] < 40)) continue; seen++; assert.ok(now.some((u) => u.f === q.f && Math.hypot(u.X[0] - X[0], u.X[1] - X[1], u.X[2] - X[2]) < 1e-6 * (1 + X[2])), 'a cusp is where the rule puts it'); }
+  assert.ok(seen >= 1);
+  aslant(22);
+  assert.ok(deepest > CUSP_DEPTH_MAX - 0.08, `it comes up to the wall (deepest ${deepest.toFixed(3)})`);
+  void stopped;
+  // straight at the cusp, aimed anew each time (far from home a step that keeps one way on the screen does not keep
+  // it in the pattern): at the wall the picture stands still
+  const aim = () => { const t = tileHere(m.geo); let best = null; for (const e of m.geo.hex[t.y].end) if (e.kind === 'cusp') { const X = apply(t.M, e.X); if (!best || X[2] < best[2]) best = X; } return Math.atan2(best[1], best[0]); };
+  for (let k = 0; k < 12; k++) { const a = aim(); step(fromDisc(-r * Math.cos(a), -r * Math.sin(a))); }
+  assert.ok(cuspDepth(m) > CUSP_DEPTH_MAX - 0.05 && cuspDepth(m) <= CUSP_DEPTH_MAX + 1e-9, `straight in: at the wall (${cuspDepth(m).toFixed(4)})`);
+  const at = m.st.root + '|' + m.st.view.map((x) => x.toFixed(9)).join(), a2 = aim();
+  let refused = 0;
+  for (let k = 0; k < 6; k++) if (!step(fromDisc(-r * Math.cos(a2), -r * Math.sin(a2)))) refused++;
+  assert.ok(refused === 6 && m.st.root + '|' + m.st.view.map((x) => x.toFixed(9)).join() === at, `held against the cusp, no step is made and nothing moves (${refused} of 6 refused)`);
+  void mul;
 });

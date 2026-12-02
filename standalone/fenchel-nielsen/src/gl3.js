@@ -127,7 +127,9 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   const S = { ok: !!gl, canvas, view: { az: -0.32, el: 0.2, zoom: 1 }, pose: null, deco: null, theme: { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16], hi: [1.0, 0.80, 0.16] } };
   /** The direction from the figure to the eye. */
   S.eye = () => { const v = S.view, ce = Math.cos(v.el); return [-Math.sin(v.az) * ce, Math.cos(v.az) * ce, Math.sin(v.el)]; };
-  if (!gl) { S.setPose = S.frame = S.render = S.resetView = () => {}; S.pick = () => null; S.rect = () => ({ left: 0, top: 0, width: 2, height: 2 }); S.wheeling = () => false; return S; }
+  // (with no WebGL, or shaders that will not compile, the page still asks these of the stage)
+  S.rect = () => ({ left: 0, top: 0, width: 2, height: 2 }); S.wheeling = () => false; S.invalidateRect = () => {};
+  if (!gl) { S.setPose = S.frame = S.render = S.resetView = () => {}; S.pick = () => null; return S; }
   const compile = (vs, fs) => {
     const p = gl.createProgram();
     for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
@@ -346,6 +348,8 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     return { left: rectLeft, top: rectTop, width: rectW, height: rectH };
   }
   S.rect = getRect;
+  /** The canvas may have moved on the page (the page says so when what stands above it changed its size): its place is read anew at its next use. */
+  S.invalidateRect = () => { rectDirty = true; };
   if (typeof window !== 'undefined') {
     window.addEventListener('resize', () => { sizeDirty = true; rectDirty = true; request(); }, { passive: true });
     window.addEventListener('scroll', () => { rectDirty = true; }, { passive: true });
@@ -612,7 +616,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   // ---- turning: drag, two fingers on a trackpad, pinch
   const pts = new Map();
   let moved = 0, pinch0 = 0, downAt = null;
-  canvas.addEventListener('pointerdown', (ev) => { canvas.setPointerCapture(ev.pointerId); pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY }); if (pts.size === 1) { moved = 0; downAt = { x: ev.clientX, y: ev.clientY, t: performance.now() }; } if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y) / S.view.zoom; } });
+  canvas.addEventListener('pointerdown', (ev) => { canvas.setPointerCapture(ev.pointerId); pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY }); if (pts.size === 1) { moved = 0; rectDirty = true; downAt = { x: ev.clientX, y: ev.clientY, t: performance.now() }; } if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y) / S.view.zoom; } });
   canvas.addEventListener('pointermove', (ev) => {
     const p = pts.get(ev.pointerId);
     if (!p) return;
