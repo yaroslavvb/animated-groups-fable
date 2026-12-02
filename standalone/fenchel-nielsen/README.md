@@ -334,7 +334,7 @@ node --test          # 115 tests, about 30 s with two workers (12 on corners at 
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>]   # 245 checks (2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>]   # 256 checks (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -560,7 +560,82 @@ not say so ("Drag to turn"); it does now, where there may be a trackpad (`.pad-o
 two runs that overlap; a run whose start was not seen; the hint), and one more on a phone (the hint says nothing of
 a trackpad there).
 
+## A finger on the glass (Wed 2 Dec 2026)
+
+His note in [the session](https://spacesheep.dev/sessions/claude-code/b28002b1-724b-561c-88f5-e85518377d71):
+
+> also on my ipad, the finger touch functionality should match the trackpad scrolling. Currently, when I scroll on
+> the trackpad, there's some smoothness and inertia, while if I use the mouse, it's strict. On an iPad, the fingers
+> on the screen are more like the trackpad, so reuse that functionality. While clicking anddragging on trackpad on
+> attached keyboard could mirror the clicking and dragging on my mac
+
+What the trackpad had and a finger had not, on both pictures: its moves go into a store and are played out by a
+filter (two stages of 26 ms on the figure, 30 ms on the pattern), so the picture moves in every frame of a 120 Hz
+screen though the moves come 60 times a second; and the system goes on sending moves when the fingers lift (its
+momentum). A finger dragged strictly, as a mouse does: the picture moved when a move came, and stopped dead.
+
+- **A touch is now a swipe** (`pointerType === 'touch'`; `src/gl3.js`, `src/disc.js`). On the figure its moves go
+  into the wheel's store at the drag's own rate (0.008 of a radian a pixel). On the pattern they are a swipe as a
+  wheel makes it (`swipe()`, which `D.wheel` now calls too): a drag of the MIDDLE of the disc, so the middle of
+  the picture goes as far as the finger goes, wherever the finger is. A finger and two fingers sliding as far on a
+  trackpad end in the same picture (checked to 1e-6).
+- **The run** (`run`, `stepRun`, `fling`): a touch screen sends no momentum, so the page makes it. The finger's
+  speed over its last 90 ms (the move before the last, if moves came farther apart than that), none if it had
+  rested 70 ms or was slower than 0.08 px a ms, 3 px a ms at most; it falls to 1/e in 500 ms, which is 0.998 a
+  millisecond, the rate of a scroll on the iPad. Each frame's share goes into the same store as a finger's move.
+  None where motion is to be reduced.
+- **A finger that comes down stops the picture where it is**, and that touch chooses nothing, as on the iPad
+  elsewhere; unless the picture was all but at rest (slower than 0.15 px a ms with less than 12 px still to be
+  played out), where a touch is a tap.
+- **Two fingers on the glass, on the figure**: they pinch to zoom, smoothly, and turn to turn the figure about its
+  upright axis, as two fingers on Safari's trackpad do. The turn takes hold after 0.12 of a radian: two fingers
+  that pinch turn a little without meaning to. On the pattern a second finger still moves nothing.
+- **A mouse is as it was**, and so is the pointer of a trackpad, which is a mouse to the page, on the iPad too:
+  a strict drag. Two fingers sliding on the iPad's trackpad are a wheel, as on the Mac.
+
+What it costs. The picture trails a moving finger by about a twentieth of a second, as it trails the fingers on a
+trackpad (there no one sees it; on the glass the finger is on the picture). And on the pattern, away from the
+middle of the disc, the picture does not keep up with the finger: under a strict drag what the finger holds stays
+under it, under a swipe the middle goes as far as the finger. Both are what "reuse that functionality" asks for,
+and both are his to judge on the iPad: this was checked with touches made up in the page, in Chrome and in WebKit,
+not on a tablet.
+
+Measured on the mini (`tools/jitter-120hz-check.mjs`, cases 16 and 17: the stroke of case 15 made by a touch at
+120 Hz and let go at speed, with 0.6 s of its run). On main's build a finger on the figure lost 26 frames in each
+of three rounds (a frame every 18 ms: the figure was drawn when a move came); with this build 1, 2 and 0, the
+longest gap 12.9 ms. On the pattern: 0 frames lost in three rounds, a frame's script 3 ms at the 95th percentile.
+No other case is worse than on main's build (case 3, a mouse's drag over the pane, fails a round or two in three
+on both: a gap of 20 to 29 ms where the mouse lets go). The tool now says where a long gap lies (`long@ms:ms`).
+
+`tools/check.mjs`: 11 checks (a finger and a trackpad end in the same picture; the picture is still on its way at
+the finger's last move; it runs on when let go while it moves; a touch stops it and chooses nothing, where the
+same touch at rest chooses what is under it; a mouse is strict; all of that on the figure too; two fingers pinch
+and turn; nothing runs on where motion is to be reduced). The check of a second finger on the pattern now waits
+until what the first finger asked for has been played out. In WebKit (the M5, where Playwright has it):
+`node tools/wk-touch.mjs <site dir> [webkit|chrome]`, 8 lines, all as they should be; a frame takes 90 ms in that
+engine without a screen, so its finger goes by the clock.
+
+The build that shipped was made after `a251045e` (another session's ∞ after ∗ in `two-features-two-handles`, whose
+`handles.js` and `pattern-ext.js` this page bundles: 25 kB more script), and checked again as such. Two things came
+of that, both in the checks and neither in the page:
+
+- Two full runs of `tools/check.mjs` each failed one of the eleven new checks, a different one each time, and
+  neither failed when the block ran alone (nine runs, three of them with six cores kept busy). One looked for a
+  cone point within 1.2 of wherever the run had brought the picture, and how far a run goes in a quarter of a
+  second hangs on how the script's timers are served: it now takes the nearest cone point. The other, the mouse's,
+  did not say which of its three terms failed and was not seen to fail again; it now says. The third run: 256 of 256.
+- The 120 Hz check, nine rounds each of the build before `a251045e` came in and after: the figure's wheel (case 9)
+  had two or three gaps of 13 ms in four rounds of the build after, and at most one in any round before (the line
+  is 12.5 ms). The gaps' 95th percentile is 11 ms in both, the frame's script 0.4 ms in both, and a build in which
+  the pane is never made has the same gaps: the tail of the test's own timers, as far as I can tell, not a slower
+  page. No other case differs.
+
 ## Choices of mine he has not judged
+
+- A finger on the glass: the trackpad's own filter, so the picture trails the finger by a twentieth of a second;
+  on the pattern a swipe of the middle of the disc, not a drag of what the finger holds; a run at the rate of a
+  scroll on the iPad (to 1/e in half a second); a touch that stops a run chooses nothing; two fingers on the
+  figure also turn it (after 0.12 of a radian); a pen drags strictly, as a mouse does.
 
 - The crown's collar on both sides of its neck on `22*…` (the group asks for it; it is twice the green he had seen).
 - A twist of two fingers turns the figure about its upright axis only (no roll: up stays up), by the fingers' own

@@ -828,7 +828,9 @@ try {
         ok(after < 1e-6, `${name}: a drag stops where the hand lets go`, `(${after.toExponential(1)})`);
       }
       // a second finger lands while the first drags, and the first lifts: nothing moves until one alone is left, and
-      // then from where that one is (the picture used to jump there, from where the finger that lifted had been)
+      // then from where that one is (the picture used to jump there, from where the finger that lifted had been).
+      // (A finger's moves are played out over the frames that follow, as a swipe's are: the picture is looked at
+      // once what the first finger asked for before the second landed has been made.)
       await D.click('#reset2'); await rest(D); await D.waitForTimeout(250);
       { const r = await D.evaluate(async ([cx, cy, R]) => {
           const el = document.elementFromPoint(cx, cy), fr = () => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => res())));
@@ -837,8 +839,8 @@ try {
           const v = [view()];
           ev('pointerdown', 41, [0, 0]);
           for (let i = 1; i <= 6; i++) { ev('pointermove', 41, [0.05 * i, 0]); await fr(); }
-          v.push(view());
           ev('pointerdown', 42, [-0.5, 0.4]); await fr();
+          for (let i = 0; i < 120 && window.fn.state().moving; i++) await fr();
           v.push(view());
           for (let i = 1; i <= 4; i++) { ev('pointermove', 41, [0.3 + 0.03 * i, 0.02 * i]); ev('pointermove', 42, [-0.5 - 0.03 * i, 0.4]); await fr(); }
           v.push(view());
@@ -850,7 +852,7 @@ try {
           ev('pointerup', 42, [-0.38, 0.4]); await fr();
           return { v, sel: window.fn.state().sel.length };
         }, [g.cx, g.cy, g.R]);
-        ok(r.v[0] !== r.v[1] && r.v[1] === r.v[2] && r.v[2] === r.v[3] && r.v[3] === r.v[4] && r.v[4] !== r.v[5] && r.sel === 0, `${name}: a second finger lands while the first drags, and the first lifts: nothing moves and nothing jumps; the finger left then drags on from where it is`);
+        ok(r.v[0] !== r.v[1] && r.v[1] === r.v[2] && r.v[2] === r.v[3] && r.v[3] !== r.v[4] && r.sel === 0, `${name}: a second finger lands while the first drags, and the first lifts: nothing moves and nothing jumps; the finger left then drags on from where it is`);
       }
       await rest(D);
       await D.context().close();
@@ -1287,6 +1289,156 @@ try {
     ok(Math.abs(g1[2] - g0[2]) < 2e-3 && Math.abs(g1[0] - (g0[0] - 2 * DEG)) < 2e-3, 'a gesture whose start was not seen is taken up from where it is, with no leap', `(zoom ${g0[2].toFixed(3)} to ${g1[2].toFixed(3)}, az by ${((g1[0] - g0[0]) / DEG).toFixed(2)}°)`);
     ok((await J.evaluate(() => { const el = document.querySelector('#hint3 .pad-only'); return el ? getComputedStyle(el).display : null; })) === 'inline' && /two fingers/.test(await J.getAttribute('#c3', 'aria-label')), 'the figure\'s hint says that two fingers turn it, where there may be a trackpad');
     await J.context().close();
+  }
+  // ---- his note on the iPad, Wed 2 Dec 2026
+  {
+    // "on my ipad, the finger touch functionality should match the trackpad scrolling. Currently, when I scroll on the
+    // trackpad, there's some smoothness and inertia, while if I use the mouse, it's strict. On an iPad, the fingers on
+    // the screen are more like the trackpad, so reuse that functionality. While clicking and dragging on trackpad on
+    // attached keyboard could mirror the clicking and dragging on my mac". The hands are made up in the page (pointer
+    // events of a touch or of a mouse, 6 px every 10 ms), so that their speed does not hang on how fast this script
+    // is served. A stroke is given from the middle of the picture, in css pixels.
+    const dh = (a, b) => Math.acosh(Math.max(1, a[2] * b[2] - a[0] * b[0] - a[1] * b[1]));
+    const line = (n, sx, sy, x0 = 0, y0 = 0) => Array.from({ length: n + 1 }, (_, i) => [x0 + sx * i, y0 + sy * i]);
+    const handOn = (page) => (sel, path, o = {}) => page.evaluate(async ([sel, path, o]) => {
+      const box = document.querySelector(sel).getBoundingClientRect(), cx = box.left + box.width / 2, cy = box.top + box.height / 2;
+      const el = document.elementFromPoint(cx, cy), wait = (ms) => new Promise((f) => setTimeout(f, ms)), fr = () => new Promise((f) => requestAnimationFrame(f));
+      const ev = (type, q) => el.dispatchEvent(new PointerEvent(type, { pointerId: o.id || 61, pointerType: o.type || 'touch', isPrimary: true, clientX: cx + q[0], clientY: cy + q[1], bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
+      const mark = () => (sel === '#c3' ? [window.fn.stage.view.az, window.fn.stage.view.el, window.fn.stage.view.zoom] : window.fn.home());
+      ev('pointerdown', path[0]);
+      for (let i = 1; i < path.length; i++) { ev('pointermove', path[i]); await wait(o.every || 10); }
+      const atLast = mark();
+      if (o.hold) await wait(o.hold);
+      ev('pointerup', path[path.length - 1]);
+      await fr();
+      return { atLast, atUp: mark(), going: window.fn.state().moving, sel: window.fn.state().sel.length };
+    }, [sel, path, o]);
+    // (one device pixel to a css pixel: in a context of two, the wheel this script makes arrives at half its size)
+    const { page: T } = await open({ viewport: { width: 1180, height: 820 }, hasTouch: true }, 'k=2345', true);
+    await rest(T);
+    const hand = handOn(T), homeOf = (page = T) => page.evaluate(() => window.fn.home()), eyeOf = (page = T) => page.evaluate(() => { const v = window.fn.stage.view; return [v.az, v.el, v.zoom]; });
+    // -- the pattern. A finger that comes to rest before it lets go: where the picture ends is where two fingers
+    // sliding as far on a trackpad leave it, and it gets there over the frames that follow the finger's last move
+    const h0 = await homeOf();
+    const t1 = await hand('#c2', line(10, 6, -1, -60, 10), { hold: 450 });
+    await rest(T);
+    const h1 = await homeOf();
+    await T.click('#reset2'); await rest(T);
+    const db = await T.locator('#c2').boundingBox();
+    await T.mouse.move(db.x + db.width / 2, db.y + db.height / 2);
+    for (let i = 0; i < 10; i++) { await T.mouse.wheel(-6, 1); await T.waitForTimeout(10); }
+    await rest(T);
+    const h2 = await homeOf();
+    ok(2 * dh(h0, h1) > 0.2 && dh(h1, h2) < 1e-6, 'a finger on the pattern moves it as two fingers sliding as far on a trackpad do', `(${(2 * dh(h0, h1)).toFixed(3)} from where it was; the two end ${dh(h1, h2).toExponential(1)} apart)`);
+    ok(dh(t1.atLast, h1) > 2e-3 && dh(t1.atUp, h1) < 1e-9 && !t1.going, 'and smoothly: the picture is still on its way when the finger has made its last move, and it has arrived, and stays, when a finger at rest lets go', `(${(2 * dh(t1.atLast, h1)).toFixed(3)} still to go at the last move; ${dh(t1.atUp, h1).toExponential(1)} from its end when it let go${t1.going ? ', still moving' : ''})`);
+    // let go while it moves: the picture runs on
+    await T.click('#reset2'); await rest(T);
+    const t2 = await hand('#c2', line(10, 6, -1, -60, 10));
+    await T.waitForTimeout(250);
+    const mid = await T.evaluate(() => ({ at: window.fn.home(), going: window.fn.state().moving }));
+    ok(t2.going && mid.going && 2 * dh(h0, mid.at) > 2 * dh(h0, h1) + 0.3, 'a finger that lets go while it moves: the pattern runs on', `(a quarter of a second later it is ${(2 * dh(h0, mid.at)).toFixed(2)} from where it began; the stroke alone goes ${(2 * dh(h0, h1)).toFixed(2)})`);
+    // a finger comes down on a cone point as it passes: the picture stops there, and that touch chooses nothing
+    // (the same touch on the picture at rest then chooses the cone point)
+    const got = await T.evaluate(async () => {
+      const box = document.querySelector('.stage-disc').getBoundingClientRect(), cx = box.left + box.width / 2, cy = box.top + box.height / 2, R = Math.max(10, (0.94 * Math.min(box.width, box.height)) / 2);
+      const fr = () => new Promise((f) => requestAnimationFrame(f));
+      // (the cone point nearest the middle, wherever the run has brought the picture by now: how far it runs in a
+      // quarter of a second hangs on how this script's timers were served, and within 1.2 of the middle there was
+      // once none)
+      let c = null;
+      for (const q of window.fn.scene().cones) if (!q.port && (!c || q.p[2] < c.p[2])) c = q;
+      if (!c || !(c.p[2] < Math.cosh(2))) return null;
+      const x = cx + (R * c.p[0]) / (1 + c.p[2]), y = cy - (R * c.p[1]) / (1 + c.p[2]), el = document.elementFromPoint(x, y);
+      const ev = (type) => el.dispatchEvent(new PointerEvent(type, { pointerId: 64, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
+      const going = window.fn.state().moving;
+      ev('pointerdown'); await fr(); await fr();
+      const at1 = window.fn.home(), still = !window.fn.state().moving;
+      ev('pointerup'); await fr();
+      const chose = window.fn.state().sel.length;
+      await new Promise((f) => setTimeout(f, 300));
+      const at2 = window.fn.home();
+      ev('pointerdown'); ev('pointerup'); await fr();
+      return { going, at1, at2, still, chose, control: window.fn.state().sel.length };
+    });
+    ok(got && got.going && got.still && dh(got.at1, got.at2) < 1e-6 && got.chose === 0 && got.control === 1, 'a finger that comes down stops it where it is, and that touch chooses nothing (the same touch on the pattern at rest chooses the cone point under it)', got ? `(chosen after the stop: ${got.chose}; after the touch at rest: ${got.control}${got.going ? '' : '; it was not moving'}${got.still ? '' : '; still moving two frames on'}${dh(got.at1, got.at2) < 1e-6 ? '' : '; it went on ' + (2 * dh(got.at1, got.at2)).toExponential(1)})` : '(no cone point near the middle)');
+    await T.evaluate(() => window.fn.choose(null));
+    // a mouse drags as it did, strictly: the picture is where the mouse has put it at once, and stays when it lets go
+    await T.click('#reset2'); await rest(T);
+    const t3 = await hand('#c2', line(10, 6, -1, -60, 10), { type: 'mouse', id: 62 });
+    await T.waitForTimeout(300);
+    const h3 = await homeOf();
+    ok(2 * dh(h0, h3) > 0.2 && dh(t3.atUp, h3) < 1e-9 && !t3.going && dh(h3, h1) > 1e-4, 'a mouse on the pattern drags it as before: what it holds stays under it, and the picture stops where it lets go while it moves', `(${(2 * dh(h0, h3)).toFixed(3)} from where it was; ${dh(t3.atUp, h3).toExponential(1)} from its end a frame after it let go${t3.going ? ', still moving then' : ''}; ${dh(h3, h1).toExponential(1)} from where a finger leaves it)`);
+    // -- the figure. A finger turns it as a drag does, 0.008 of a radian a pixel, played out as a swipe is
+    await T.click('#reset3'); await rest(T);
+    const e0 = await eyeOf();
+    const f1 = await hand('#c3', line(10, 6, 2, -30, -10), { hold: 450 });
+    await rest(T);
+    const e1 = await eyeOf();
+    ok(Math.abs(e1[0] - (e0[0] - 0.48)) < 1e-6 && Math.abs(e1[1] - (e0[1] + 0.16)) < 1e-6 && Math.abs(f1.atLast[0] - e1[0]) > 0.01 && Math.abs(f1.atUp[0] - e1[0]) < 1e-9 && !f1.going, 'a finger on the figure turns it as far as a drag does, smoothly: still on its way at the finger\'s last move, arrived and at rest when a finger at rest lets go', `(az ${e0[0].toFixed(3)} to ${e1[0].toFixed(3)}, el ${e0[1].toFixed(3)} to ${e1[1].toFixed(3)}; ${Math.abs(f1.atLast[0] - e1[0]).toFixed(3)} still to turn at the last move)`);
+    await T.click('#reset3'); await rest(T);
+    const f2 = await hand('#c3', line(10, 6, 0, -30, 0));
+    await T.waitForTimeout(250);
+    const emid = await T.evaluate(() => ({ az: window.fn.stage.view.az, going: window.fn.state().moving }));
+    ok(f2.going && emid.going && emid.az < e0[0] - 0.48 - 0.3, 'let go while it moves, the figure runs on', `(a quarter of a second later it has turned ${(e0[0] - emid.az).toFixed(2)}; the stroke alone turns 0.48)`);
+    // a finger comes down on one of its ends: it stops, and that touch chooses nothing (at rest the same touch chooses the end)
+    const gotF = await T.evaluate(async () => {
+      const c3 = document.getElementById('c3'), box = c3.getBoundingClientRect(), fr = () => new Promise((f) => requestAnimationFrame(f));
+      let at = null;
+      for (let j = 2; j < 18 && !at; j++) for (let i = 2; i < 18 && !at; i++) { const x = (box.width * i) / 20, y = (box.height * j) / 20; if (window.fn.stage.pick(x, y)) at = [x, y]; }
+      if (!at) return null;
+      const ev = (type) => c3.dispatchEvent(new PointerEvent(type, { pointerId: 65, pointerType: 'touch', isPrimary: true, clientX: box.left + at[0], clientY: box.top + at[1], bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
+      const going = window.fn.state().moving;
+      ev('pointerdown'); await fr(); await fr();
+      const az1 = window.fn.stage.view.az, still = !window.fn.state().moving, under = !!window.fn.stage.pick(at[0], at[1]);
+      ev('pointerup'); await fr();
+      const chose = window.fn.state().sel.length;
+      await new Promise((f) => setTimeout(f, 300));
+      const az2 = window.fn.stage.view.az;
+      ev('pointerdown'); ev('pointerup'); await fr();
+      return { going, az1, az2, still, under, chose, control: window.fn.state().sel.length };
+    });
+    ok(gotF && gotF.going && gotF.still && gotF.az1 === gotF.az2 && gotF.chose === 0 && (!gotF.under || gotF.control === 1), 'a finger that comes down stops the figure where it is, and that touch chooses nothing (the same touch on the figure at rest chooses the end under it)', gotF ? `(chosen after the stop: ${gotF.chose}; after the touch at rest: ${gotF.control}${gotF.under ? '' : ', no end was under it by then'})` : '(no end to touch)');
+    await T.evaluate(() => window.fn.choose(null));
+    // a mouse on the figure, as before: it has turned by the time the mouse has moved, and stops when it lets go
+    await T.click('#reset3'); await rest(T);
+    const f3 = await hand('#c3', line(10, 6, 0, -30, 0), { type: 'mouse', id: 63 });
+    await T.waitForTimeout(300);
+    const e3 = await eyeOf();
+    ok(Math.abs(f3.atLast[0] - (e0[0] - 0.48)) < 1e-9 && Math.abs(e3[0] - (e0[0] - 0.48)) < 1e-9 && !f3.going, 'a mouse on the figure drags it as before: turned at once, and it stops where the mouse lets go while it moves', `(az ${e0[0].toFixed(3)} to ${e3[0].toFixed(3)})`);
+    // two fingers on the glass: apart, the figure grows as they part; turned 30° clockwise, it turns with them once
+    // they have turned more than a pinch does by chance (0.12 of a radian: 7° at these steps of 1°, 23° turned)
+    await T.click('#reset3'); await rest(T);
+    const two = await T.evaluate(async () => {
+      const c3 = document.getElementById('c3'), box = c3.getBoundingClientRect(), cx = box.left + box.width / 2, cy = box.top + box.height / 2, fr = () => new Promise((f) => requestAnimationFrame(f));
+      const ev = (type, id, q) => c3.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === 66, clientX: cx + q[0], clientY: cy + q[1], bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
+      const eye = () => [window.fn.stage.view.az, window.fn.stage.view.el, window.fn.stage.view.zoom], rest = async () => { for (let i = 0; i < 240 && window.fn.state().moving; i++) await fr(); };
+      const e0 = eye();
+      ev('pointerdown', 66, [-60, 0]); ev('pointerdown', 67, [60, 0]);
+      for (let i = 1; i <= 6; i++) { ev('pointermove', 66, [-60 - 5 * i, 0]); ev('pointermove', 67, [60 + 5 * i, 0]); await fr(); }
+      await rest();
+      const e1 = eye();
+      for (let i = 1; i <= 15; i++) { const t = (2 * i * Math.PI) / 180, q = [90 * Math.cos(t), 90 * Math.sin(t)]; ev('pointermove', 66, [-q[0], -q[1]]); ev('pointermove', 67, q); await fr(); }
+      await rest();
+      const e2 = eye(), t = Math.PI / 6;
+      ev('pointerup', 66, [-90 * Math.cos(t), -90 * Math.sin(t)]); ev('pointerup', 67, [90 * Math.cos(t), 90 * Math.sin(t)]);
+      await fr(); await fr();
+      return { e0, e1, e2, going: window.fn.state().moving, sel: window.fn.state().sel.length };
+    });
+    const DEG2 = Math.PI / 180;
+    ok(Math.abs(two.e1[2] / two.e0[2] - 1.5) < 1e-3 && Math.abs(two.e1[0] - two.e0[0]) < 1e-9 && two.e0[1] > 0 && Math.abs(two.e2[0] - (two.e1[0] + 23 * DEG2)) < 1e-3 && Math.abs(two.e2[2] - two.e1[2]) < 1e-3 && !two.going && two.sel === 0, 'two fingers on the glass: parted to half as far again the figure is half as large again, and turned 30° clockwise it turns with them (seen from above: clockwise), after the first 7°', `(zoom ${two.e0[2].toFixed(3)} to ${two.e1[2].toFixed(3)}; az ${two.e1[0].toFixed(4)} to ${two.e2[0].toFixed(4)})`);
+    await T.context().close();
+    // where motion is to be reduced nothing runs on: the finger's own stroke, and no more
+    const { page: Q } = await open({ viewport: { width: 1180, height: 820 }, hasTouch: true, reducedMotion: 'reduce' }, 'k=2345', true);
+    await rest(Q);
+    const handQ = handOn(Q), q0 = await eyeOf(Q);
+    await handQ('#c2', line(10, 6, -1, -60, 10));
+    await rest(Q);
+    const hq = await homeOf(Q);
+    await handQ('#c3', line(10, 6, 0, -30, 0));
+    await rest(Q);
+    const q1 = await eyeOf(Q);
+    ok(dh(hq, h1) < 1e-6 && Math.abs(q1[0] - (q0[0] - 0.48)) < 1e-6, 'where motion is to be reduced nothing runs on: a finger let go while it moves leaves the pattern and the figure where its own stroke brings them', `(the pattern ${dh(hq, h1).toExponential(1)} from there; the figure turned ${(q0[0] - q1[0]).toFixed(3)})`);
+    await Q.context().close();
   }
   // ---- dark
   ({ ctx, page } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=2345'));

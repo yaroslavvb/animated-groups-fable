@@ -560,6 +560,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   function draw(now) {
     raf = 0; dirty = false;
     ensureSize();
+    stepRun(now);
     const stillWheeling = stepWheel(now);
     // ease the frame
     const k = 0.18;
@@ -603,11 +604,11 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   function request() { dirty = true; if (!raf) raf = requestAnimationFrame(draw); }
   S.render = (now) => { if (raf) { cancelAnimationFrame(raf); raf = 0; } draw(now); };
   S.request = request;
-  S.wheeling = () => wheeling;
+  S.wheeling = () => wheeling || !!run;
   S.setPose = (pose, deco, opts = null) => { S.pose = pose; if (deco) S.deco = deco; meshDirty = true; if (!opts || !opts.defer) request(); };
   S.setTheme = (t) => { Object.assign(S.theme, t); meshDirty = true; request(); };
   S.frame = (c, r, immediate = false, opts = null) => { goal = { c: c.slice(), r }; if (immediate) { target = c.slice(); radius = r; } if (!opts || !opts.defer) request(); };
-  S.resetView = () => { wRemAz = wRemEl = wRemZm = wLeadAz = wLeadEl = wLeadZm = 0; wheeling = false; wPrev = 0; S.view = { az: -0.32, el: 0.2, zoom: 1 }; request(); };
+  S.resetView = () => { run = null; wRemAz = wRemEl = wRemZm = wLeadAz = wLeadEl = wLeadZm = 0; wheeling = false; wPrev = 0; S.view = { az: -0.32, el: 0.2, zoom: 1 }; request(); };
 
   // ---- picking: the end under a tap
   S.pick = (x, y) => {
@@ -660,22 +661,110 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     return best ? best.end : null;
   };
 
-  // ---- turning: drag, two fingers on a trackpad (sliding, and in Safari turning), pinch
+  // ---- turning: drag, two fingers on a trackpad (sliding, and in Safari turning), pinch, a finger on the glass
+  // A finger on a touch screen turns the figure as two fingers sliding on a trackpad do. What it asks for goes into
+  // the same store (wRem...) and is played out by the same filter (stepWheel), and when it lets go while it moves
+  // the figure runs on and slows down, as a swipe on a trackpad does with the system's momentum. A touch screen
+  // sends no momentum, so the page makes it (run). His note, Wed 2 Dec 2026: "on my ipad, the finger touch
+  // functionality should match the trackpad scrolling. Currently, when I scroll on the trackpad, there's some
+  // smoothness and inertia, while if I use the mouse, it's strict. On an iPad, the fingers on the screen are more
+  // like the trackpad, so reuse that functionality. While clicking and dragging on trackpad on attached keyboard
+  // could mirror the clicking and dragging on my mac". So a mouse drags as before, strictly, and so does the
+  // pointer of a trackpad, which is a mouse to the page (on the iPad too); two fingers sliding on that trackpad
+  // are a wheel, as on the Mac. Two fingers on the glass pinch to zoom and turn to turn, as on Safari's trackpad
+  // (the turn after TWIST_SLACK: two fingers that pinch turn a little without meaning to).
+  // The run: the finger's speed over its last 90 ms (none if it had rested 70 ms, or was slower than RUN_MIN px a
+  // ms; RUN_MAX at most), falling to 1/e in RUN_TAU ms: 0.998 a millisecond, the rate of a scroll on the iPad. A
+  // finger that comes down stops the figure where it is, and that touch chooses nothing, unless the figure was all
+  // but at rest (slower than CATCH_SPEED px a ms, with less than CATCH_LEFT px of its way still to be played out):
+  // a touch on a figure that looks still is a tap. None where motion is to be reduced.
   const pts = new Map();
-  let moved = 0, pinch0 = 0, downAt = null;
-  canvas.addEventListener('pointerdown', (ev) => { canvas.setPointerCapture(ev.pointerId); pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY }); if (pts.size === 1) { moved = 0; rectDirty = true; downAt = { x: ev.clientX, y: ev.clientY, t: performance.now() }; } if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y) / S.view.zoom; } });
+  const TURN = 0.008, RUN_TAU = 500, RUN_MIN = 0.08, RUN_MAX = 3, RUN_END = 0.02, CATCH_SPEED = 0.15, CATCH_LEFT = 12, TWIST_SLACK = 0.12, TWIST_APART = 48;
+  const calm = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let moved = 0, pinch0 = 0, downAt = null, run = null, trail = [], caught = false, pinchD = 0, pinchA = null, twistGone = 0, twistOn = false;
+  const kick = () => { if (!wheeling) { wheeling = true; wPrev = 0; } request(); };
+  const clampEl = (x) => Math.max(-1.45, Math.min(1.45, x)), clampZoom = (x) => Math.max(0.45, Math.min(3.5, x));
+  canvas.addEventListener('pointerdown', (ev) => {
+    try { canvas.setPointerCapture(ev.pointerId); } catch { /* a pointer a test made up: the drag works without */ }
+    const soft = ev.pointerType === 'touch', busy = !!run || (soft && wheeling);
+    const fast = (run ? Math.hypot(run.vx, run.vy) : 0) > CATCH_SPEED || (Math.abs(wRemAz) + Math.abs(wRemEl) + Math.abs(wLeadAz) + Math.abs(wLeadEl)) / TURN > CATCH_LEFT || Math.abs(wRemZm) + Math.abs(wLeadZm) > 0.05;
+    if (busy) { run = null; wRemAz = wRemEl = wRemZm = wLeadAz = wLeadEl = wLeadZm = 0; request(); }   // (it stops where it is)
+    pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, soft });
+    if (pts.size === 1) { moved = 0; caught = soft && busy && fast; rectDirty = true; const t = performance.now(); downAt = { x: ev.clientX, y: ev.clientY, t }; trail = [{ x: ev.clientX, y: ev.clientY, t }]; }
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; pinchD = Math.hypot(a.x - b.x, a.y - b.y); pinch0 = pinchD / S.view.zoom; pinchA = null; twistGone = 0; twistOn = false; trail = []; }
+  });
   canvas.addEventListener('pointermove', (ev) => {
     const p = pts.get(ev.pointerId);
     if (!p) return;
     const dx = ev.clientX - p.x, dy = ev.clientY - p.y;
     p.x = ev.clientX; p.y = ev.clientY;
-    if (pts.size === 1) { moved += Math.abs(dx) + Math.abs(dy); if (moved > 5) { S.view.az -= dx * 0.008; S.view.el = Math.max(-1.45, Math.min(1.45, S.view.el + dy * 0.008)); request(); } }
-    else if (pts.size === 2) { const [a, b] = [...pts.values()]; S.view.zoom = Math.max(0.45, Math.min(3.5, Math.hypot(a.x - b.x, a.y - b.y) / pinch0)); moved = 99; request(); }
+    if (pts.size === 1) {
+      moved += Math.abs(dx) + Math.abs(dy);
+      if (moved <= 5) return;
+      if (p.soft) {
+        const t = performance.now();
+        trail.push({ x: p.x, y: p.y, t });
+        while (trail.length > 2 && t - trail[0].t > 120) trail.shift();
+        wRemAz -= dx * TURN; wRemEl += dy * TURN; kick();
+      } else { S.view.az -= dx * TURN; S.view.el = clampEl(S.view.el + dy * TURN); request(); }
+    } else if (pts.size === 2) {
+      const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
+      moved = 99;
+      if (a.soft && b.soft) {
+        if (d > 1 && pinchD > 1) wRemZm += Math.log(d / pinchD);
+        pinchD = d;
+        // (how the two fingers stand to one another, clockwise on the screen; not read while they are close together)
+        const ang = d > TWIST_APART ? Math.atan2(b.y - a.y, b.x - a.x) : null;
+        if (ang !== null && pinchA !== null) {
+          let da = ang - pinchA;
+          da -= 2 * Math.PI * Math.round(da / (2 * Math.PI));
+          if (twistOn) wRemAz += twistSense() * da;
+          else { twistGone += da; if (Math.abs(twistGone) > TWIST_SLACK) twistOn = true; }
+        }
+        pinchA = ang;
+        kick();
+      } else { S.view.zoom = clampZoom(d / pinch0); request(); }
+    }
   });
+  /** The finger lets go while it moves: the figure runs on. True if it does. */
+  const fling = () => {
+    if (calm || trail.length < 2) return false;
+    const end = trail[trail.length - 1];
+    if (performance.now() - end.t > 70) return false;                      // (the finger had come to rest before it let go)
+    let first = end;
+    for (let i = trail.length - 2; i >= 0 && end.t - trail[i].t <= 90; i--) first = trail[i];
+    if (first === end) first = trail[trail.length - 2];                   // (moves that come far apart, as where a frame takes long: the one before the last)
+    const dt = end.t - first.t;
+    if (dt < 8) return false;
+    let vx = (end.x - first.x) / dt, vy = (end.y - first.y) / dt;
+    const s = Math.hypot(vx, vy);
+    if (s < RUN_MIN) return false;
+    if (s > RUN_MAX) { vx *= RUN_MAX / s; vy *= RUN_MAX / s; }
+    run = { vx, vy, prev: 0 };
+    kick();
+    return true;
+  };
+  /** One frame of a run (now: the frame's time, ms): what it goes in that time is put where a finger's move is put. */
+  function stepRun(now) {
+    if (!run) return;
+    const t = Number.isFinite(now) ? now : performance.now(), dt = run.prev ? Math.min(50, Math.max(2, t - run.prev)) : wFrameMs;
+    run.prev = t;
+    const k = Math.exp(-dt / RUN_TAU), far = RUN_TAU * (1 - k);
+    wRemAz -= run.vx * far * TURN; wRemEl += run.vy * far * TURN;
+    run.vx *= k; run.vy *= k;
+    // (against the pole there is no further to tilt: that part of the run is over)
+    if ((S.view.el >= 1.45 && run.vy > 0) || (S.view.el <= -1.45 && run.vy < 0)) run.vy = 0;
+    if (Math.hypot(run.vx, run.vy) < RUN_END) run = null;
+    if (!wheeling) { wheeling = true; wPrev = 0; }
+  }
   const up = (ev) => {
-    const had = pts.has(ev.pointerId);
+    const p = pts.get(ev.pointerId);
     pts.delete(ev.pointerId);
-    if (had && pts.size === 0 && moved <= 5 && downAt && ev.type === 'pointerup') { const rect = getRect(); onTap(S.pick(ev.clientX - rect.left, ev.clientY - rect.top)); }
+    if (!p) return;
+    if (pts.size === 1) { trail = []; return; }     // (of two fingers one is left: it turns on from where it is, and its speed is measured from here)
+    if (pts.size !== 0) return;
+    if (moved <= 5) { if (downAt && ev.type === 'pointerup' && !caught) { const rect = getRect(); onTap(S.pick(ev.clientX - rect.left, ev.clientY - rect.top)); } }
+    else if (p.soft && ev.type === 'pointerup') fling();
   };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('wheel', (ev) => {

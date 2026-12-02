@@ -151,6 +151,9 @@ try {
     const js = fs.map((f) => f.jsMs).sort((a, b) => a - b);
     const dtsS = [...dts].sort((a, b) => a - b);
     const drops = dts.filter((d) => d > 12.5).length;
+    // (where the long gaps lie: ms after the case's first frame, and how long each was)
+    const long = [];
+    for (let i = 1; i < fs.length; i++) if (fs[i].wall - fs[i - 1].wall > 12.5) long.push(`${(fs[i - 1].wall - fs[0].wall).toFixed(0)}:${(fs[i].wall - fs[i - 1].wall).toFixed(0)}`);
     const dLay = lay1 - lay0;
     const ok = fs.length >= minFrames
       && drops <= maxDrops
@@ -161,7 +164,7 @@ try {
     record(
       label,
       ok,
-      `fr=${fs.length} drops=${drops} dt50/95/max=${pct(dtsS, 0.5).toFixed(1)}/${pct(dtsS, 0.95).toFixed(1)}/${pct(dtsS, 1).toFixed(1)}ms js50/95=${pct(js, 0.5).toFixed(1)}/${pct(js, 0.95).toFixed(1)}ms gbr=${res.probe.layoutReads} gcs=${res.probe.styleReads} dLay=${dLay}`,
+      `fr=${fs.length} drops=${drops} dt50/95/max=${pct(dtsS, 0.5).toFixed(1)}/${pct(dtsS, 0.95).toFixed(1)}/${pct(dtsS, 1).toFixed(1)}ms js50/95=${pct(js, 0.5).toFixed(1)}/${pct(js, 0.95).toFixed(1)}ms gbr=${res.probe.layoutReads} gcs=${res.probe.styleReads} dLay=${dLay}${long.length ? ' long@' + long.slice(0, 6).join(',') : ''}`,
     );
   }
 
@@ -238,6 +241,39 @@ try {
   await page.click('#chain');
   await page.waitForTimeout(300);
   await runCheck('15. 22*∞ Chainmail pointer drag', (cx, cy) => dragCircle(cx, cy, 42, 8.333), { maxDrops: 1 });
+
+  // 16, 17. A finger on the glass (his note of Wed 2 Dec 2026, on the iPad): its moves are taken in as a swipe's are
+  // and played out by the same filter, and the picture runs on when the finger lets go while it moves. The stroke of
+  // case 15 at 120 Hz, made by a touch and let go at speed; 0.6 s of the run is watched with it. Then a touch stops
+  // the picture (at that speed the touch chooses nothing), so that the next case begins at rest: that touch is not
+  // part of what is measured (the frames in which the picture is stopped came 21 ms apart, and show nothing).
+  async function fingerStroke(cx, cy, steps = 42, gapMs = 8.333) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: cx, y: cy }] });
+    const t0 = performance.now();
+    for (let i = 1; i <= steps; i++) {
+      const x = cx + Math.round(110 * Math.sin(i * 0.16));
+      const y = cy + Math.round(110 * Math.cos(i * 0.16)) - 110;
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] });
+      const wait = (t0 + i * gapMs) - performance.now();
+      if (wait > 1) await page.waitForTimeout(wait);
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.waitForTimeout(600);
+  }
+  async function fingerStop(cx, cy) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: cx, y: cy }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.waitForTimeout(250);
+  }
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  await page.waitForTimeout(200);
+  await runCheck('16. 22*∞ Chainmail finger and its run', (cx, cy) => fingerStroke(cx, cy, 42, 8.333), { maxDrops: 1 });
+  { const b2 = await page.locator('#c2').boundingBox(); await fingerStop(Math.round(b2.x + b2.width / 2), Math.round(b2.y + b2.height / 2)); }
+  const b3f = await page.locator('#c3').boundingBox(), fx = Math.round(b3f.x + b3f.width / 2), fy = Math.round(b3f.y + b3f.height / 2);
+  // (as long again as case 9 by a quarter, and of the same kind: a frame of 12.6 to 12.9 ms now and then, one in two
+  // rounds of three and two in the third; main's build, where a finger dragged strictly, lost 26 frames in each)
+  await runCheck('17. 3D Surface (#c3) finger and its run', () => fingerStroke(fx, fy, 42, 8.333), { maxDrops: 2 });
+  await fingerStop(fx, fy);
   await ctx.close();
 
   // 12. CriOS iPadOS Chrome COOP auto-unlock + zero CSS transitions + mobile 390x844 overflow check
