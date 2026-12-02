@@ -1315,9 +1315,10 @@ test('Rigid cone markRefs prevent orientation jumps across tw=0, match at tw=+-0
     }
   }
 
-  // 3. All 6 recut pair picks on all 7 families preserve markRefs cone orientation (< 1e-6 deg)
+  // 3. All 6 recut pair picks on all 4-feature built-in families preserve markRefs cone orientation (< 1e-6 deg)
   for (const k of Object.keys(FAMILIES)) {
     const f = FAMILIES[k];
+    if (f.mode === 'crown' || f.mode === 'handle-crown' || f.mode === 'still' || f.mode === 'multi') continue;
     const G = f.kind === 'E' ? GE : GH;
     const perm0 = f.defaultM.split('').map(Number);
     const st0 = {

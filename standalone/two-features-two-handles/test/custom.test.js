@@ -96,7 +96,10 @@ test('a signature is read as people type it', () => {
   // a ring beside a cross is two crosses more, as catalog.js reads it
   assert.equal(r('o2x'), '2xxx');
   // what is no signature
-  for (const t of ['1', '10', 'abc', '2y45', '23-45', '2345!', '(2345)', '2345/', '∞']) assert.equal(readSignature(t), null, `"${t}"`);
+  for (const t of ['1', '10', 'abc', '2y45', '23-45', '2345!', '(2345)', '2345/']) assert.equal(readSignature(t), null, `"${t}"`);
+  // ∞ is a valid cusp/infinity-corner symbol, though ∞ alone has no pattern
+  assert.deepEqual(readSignature('∞'), { o: 0, cones: [Infinity], stars: [], x: 0 });
+  assert.equal(normalizeFamilyKey('∞'), null);
   // and the families take the same spellings
   assert.equal(normalizeFamilyKey('2 3 4 5'), '2345');
   assert.equal(normalizeFamilyKey('x 2 3 4'), '234x');

@@ -7,6 +7,7 @@
 import { apply } from '../../classification-of-surfaces/src/sym/geom.js';
 import { PRINT_FRONT, hexToRgb } from '../../classification-of-surfaces/src/vendor/the-folding/palette.js';
 import { psuI, psuInv, psuMul, psuApplyDisc, psuToSO21, so21ToPSU, discDist } from './handles.js';
+import { isIdealPt, toDiscAny, pointTowardIdeal, psuFrameAny } from './ideal.js';
 
 const FRONT = hexToRgb(PRINT_FRONT[0]);
 const FRONT_INK = hexToRgb(PRINT_FRONT[1]);
@@ -17,6 +18,7 @@ const BLUE = [0, 0.447, 0.698];
 const COMMA_TEX_SIZE = 256;
 const MAX_ITEMS = 128;
 const MAX_EDGES = 32;
+const MAX_IDEALS = 16;
 const MAX_POLY_VERTS = 256;
 
 const IS_WEBKIT = typeof navigator !== 'undefined'
@@ -110,6 +112,9 @@ uniform vec4 uPick;       // (pickType, pickId, pickExtra, dimAlpha)
 uniform vec3 uRimColor;   // fallback rim color when folding reaches max steps
 uniform vec3 uFoldCtrl;   // (maxSteps, rimStop, rimFadeStart)
 uniform float uHasMirrors; // 1.0 if orbifold has mirrors else 0.0
+uniform int uIdealCount;  // number of ideal vertices (0 on compact orbifolds -> zero overhead)
+uniform vec4 uIdeal0[16]; // (cos, sin, s, refX)
+uniform vec4 uIdeal1[16]; // (isCorner, absS, 0, 0)
 
 layout(std140) uniform FoldBlock {
   vec4 eNorm[32];  // Euclidean-unit (Nx, Ny, Pz) + starPlus1
@@ -179,16 +184,21 @@ float segDistHyp(vec2 q, vec4 S, float lenH) {
   vec2 u = psuApply(S, 0.0, q);
   float r2 = dot(u, u);
   float oneMinusR2 = max(1e-6, 1.0 - r2);
+  if (lenH < 0.0) {
+    return asinh(2.0 * abs(u.y) / oneMinusR2);
+  }
   float uxK = 2.0 * u.x / (1.0 + r2);
   if (uxK <= 0.0) {
     return 2.0 * atanh(min(0.99999, length(u)));
   }
-  float tb = tanh(0.5 * lenH);
-  if ((1.0 + tb * tb) * u.x >= tb * (1.0 + r2)) {
-    vec2 db = u - vec2(tb, 0.0);
-    vec2 den = vec2(1.0 - tb * u.x, -tb * u.y);
-    float arg = min(0.99999, sqrt(dot(db, db) / max(1e-12, dot(den, den))));
-    return 2.0 * atanh(arg);
+  if (lenH < 1e5) {
+    float tb = tanh(0.5 * lenH);
+    if ((1.0 + tb * tb) * u.x >= tb * (1.0 + r2)) {
+      vec2 db = u - vec2(tb, 0.0);
+      vec2 den = vec2(1.0 - tb * u.x, -tb * u.y);
+      float arg = min(0.99999, sqrt(dot(db, db) / max(1e-12, dot(den, den))));
+      return 2.0 * atanh(arg);
+    }
   }
   return asinh(2.0 * abs(u.y) / oneMinusR2);
 }
@@ -304,6 +314,41 @@ void main() {
         converged = true;
         break;
       }
+      if (uIdealCount > 0) {
+        bool jumped = false;
+        for (int ii = 0; ii < 16; ii++) {
+          if (ii >= uIdealCount) break;
+          vec4 id0 = uIdeal0[ii];
+          vec4 id1 = uIdeal1[ii];
+          float ax = id0.x * qD.x + id0.y * qD.y;
+          float ay = -id0.y * qD.x + id0.x * qD.y;
+          float dx = 1.0 - ax;
+          float den = dx * dx + ay * ay;
+          if (den > 1e-12) {
+            float y = (1.0 - dot(qD, qD)) / den;
+            if (y > 0.02 * id1.y) {
+              float x = (-2.0 * ay) / den;
+              float u = (x - id0.w) / id0.z;
+              if (abs(u) >= 0.85) {
+                float k = floor(u + 0.5);
+                if (abs(k) >= 1.0) {
+                  float xn = x - k * id0.z;
+                  float d2 = xn * xn + (y + 1.0) * (y + 1.0);
+                  vec2 w = vec2((xn * xn + y * y - 1.0) / d2, (-2.0 * xn) / d2);
+                  qD = clampDisc(vec2(id0.x * w.x - id0.y * w.y, id0.y * w.x + id0.x * w.y));
+                  pD = uAtD;
+                  pK = discToKlein(pD);
+                  lastEdge = -1;
+                  zeroRun = 0;
+                  jumped = true;
+                  break;
+                }
+              }
+            }
+          }
+        }
+        if (jumped) continue;
+      }
       if (bestEdge < 0) {
         if (fbEdge < 0) break;
         bestEdge = fbEdge;
@@ -417,17 +462,31 @@ void main() {
       if (edgeFade > 0.0 && minEdgeD < 0.5 * edgeW + 1.0) {
         col = mix(col, C_DARK, lineCov(minEdgeD, 0.5 * edgeW, dpr) * edgeA);
       }
+      float mirCornerFade = 1.0;
+      if (uIdealCount > 0 && hasMirrors) {
+        float minMirGapPx = 1e9;
+        for (int ii = 0; ii < 16; ii++) {
+          if (ii >= uIdealCount) break;
+          vec4 id1 = uIdeal1[ii];
+          if (id1.x < 0.5) continue;
+          vec4 id0 = uIdeal0[ii];
+          float negDot = max(0.0, Q.z - Q.x * id0.x - Q.y * id0.y);
+          float gapPx = 0.5 * id1.y * negDot * pxPerHyp;
+          minMirGapPx = min(minMirGapPx, gapPx);
+        }
+        if (minMirGapPx < 4.5) mirCornerFade = smoothstep(1.2, 4.2, minMirGapPx);
+      }
       if (pickType > 0.5 && pickType < 1.5 && minMirPickD < 1.8 * mirWBase + 1.5) {
-        col = mix(col, C_RED, lineCov(minMirPickD, 1.8 * mirWBase, dpr) * 0.25);
+        col = mix(col, C_RED, lineCov(minMirPickD, 1.8 * mirWBase, dpr) * 0.25 * mirCornerFade);
       }
       if (minMirDimD < 0.5 * mirWBase + 1.0) {
-        col = mix(col, C_RED, lineCov(minMirDimD, 0.5 * mirWBase, dpr) * dimA);
+        col = mix(col, C_RED, lineCov(minMirDimD, 0.5 * mirWBase, dpr) * dimA * mirCornerFade);
       }
       if (minMirNormD < 0.5 * mirWBase + 1.0) {
-        col = mix(col, C_RED, lineCov(minMirNormD, 0.5 * mirWBase, dpr));
+        col = mix(col, C_RED, lineCov(minMirNormD, 0.5 * mirWBase, dpr) * mirCornerFade);
       }
       if (pickType > 0.5 && pickType < 1.5 && minMirPickD < 0.925 * mirWBase + 1.0) {
-        col = mix(col, C_RED, lineCov(minMirPickD, 0.925 * mirWBase, dpr));
+        col = mix(col, C_RED, lineCov(minMirPickD, 0.925 * mirWBase, dpr) * mirCornerFade);
       }
     }
 
@@ -684,13 +743,25 @@ function segMinkNorm(aH, bH) {
   return [N[0] / ml, N[1] / ml, N[2] / ml];
 }
 
+function edgeFrameAndLen(G, a, b) {
+  const aInf = G.kind === 'H' && isIdealPt(a);
+  const bInf = G.kind === 'H' && isIdealPt(b);
+  if (!aInf && !bInf) return { S: psuInv(so21ToPSU(G.frame(a, b), false)), lenH: G.dist(a, b) };
+  if (!aInf && bInf) return { S: psuInv(psuFrameAny(a, b)), lenH: 1e6 };
+  if (aInf && !bInf) return { S: psuInv(psuFrameAny(b, a)), lenH: 1e6 };
+  return { S: psuInv(psuFrameAny(a, b)), lenH: -1.0 };
+}
+
 function segDistHypCPU(wD, S, lenH) {
   const u = psuApplyDisc(S, wD);
   const r2 = u[0] * u[0] + u[1] * u[1];
+  if (lenH < 0) return Math.asinh((2 * Math.abs(u[1])) / Math.max(1e-12, 1 - r2));
   const uxK = (2 * u[0]) / (1 + r2);
   if (uxK <= 0) return 2 * Math.atanh(Math.min(1 - 1e-12, Math.hypot(u[0], u[1])));
-  const tb = Math.tanh(0.5 * lenH);
-  if ((1 + tb * tb) * u[0] >= tb * (1 + r2)) return discDist(u, [tb, 0]);
+  if (lenH < 1e5) {
+    const tb = Math.tanh(0.5 * lenH);
+    if ((1 + tb * tb) * u[0] >= tb * (1 + r2)) return discDist(u, [tb, 0]);
+  }
   return Math.asinh((2 * Math.abs(u[1])) / Math.max(1e-12, 1 - r2));
 }
 
@@ -727,7 +798,8 @@ function segDistToD(aD, bD, S_ab, len_ab, D, norms, S_edges, edgeLens, vDiscs, v
   }
   let best = Infinity;
   for (let i = 0; i < D.n; i++) {
-    best = Math.min(best, segDistHypCPU(aD, S_edges[i], edgeLens[i]), segDistHypCPU(bD, S_edges[i], edgeLens[i]), segDistHypCPU(vDiscs[i], S_ab, len_ab));
+    best = Math.min(best, segDistHypCPU(aD, S_edges[i], edgeLens[i]), segDistHypCPU(bD, S_edges[i], edgeLens[i]));
+    if (!(D.ideal && D.ideal[i])) best = Math.min(best, segDistHypCPU(vDiscs[i], S_ab, len_ab));
   }
   return best;
 }
@@ -769,7 +841,7 @@ export function collectFeatureTiles(D, A, {
   const maps2 = A.maps2 || A.maps.map((M, i) => so21ToPSU(M, !!(D.edges[i].mirror || D.edges[i].rev)));
   const atD = toDisc(D.at);
   const norms = normsIn || buildKleinNorms(D);
-  const vDiscs = vDiscsIn || D.verts.map(toDisc);
+  const vDiscs = vDiscsIn || D.verts.map(toDiscAny);
   const vKleins = vKleinsIn || vDiscs.map(discToKlein);
   let S_edges = sEdgesIn;
   let edgeLens = edgeLensIn;
@@ -777,9 +849,9 @@ export function collectFeatureTiles(D, A, {
     S_edges = [];
     edgeLens = [];
     for (let i = 0; i < n; i++) {
-      const a = D.verts[i], b = D.verts[(i + 1) % n];
-      S_edges.push(psuInv(so21ToPSU(G.frame(a, b), false)));
-      edgeLens.push(G.dist(a, b));
+      const { S, lenH } = edgeFrameAndLen(G, D.verts[i], D.verts[(i + 1) % n]);
+      S_edges.push(S);
+      edgeLens.push(lenH);
     }
   }
 
@@ -1037,6 +1109,8 @@ export function createHyperbolicGL(canvas2d) {
   const segData = new Float32Array(SEG_UBO_FLOATS);
   const markData = new Float32Array(MARK_UBO_FLOATS);
   const polyData = new Float32Array(MAX_POLY_VERTS * 2);
+  const ideal0Data = new Float32Array(MAX_IDEALS * 4);
+  const ideal1Data = new Float32Array(MAX_IDEALS * 4);
 
   let modelInfo = null;
   let lastBox = { left: 0, top: 0, w: 0, h: 0 };
@@ -1076,6 +1150,9 @@ export function createHyperbolicGL(canvas2d) {
       uRimColor: gl.getUniformLocation(mainProg, 'uRimColor'),
       uFoldCtrl: gl.getUniformLocation(mainProg, 'uFoldCtrl'),
       uHasMirrors: gl.getUniformLocation(mainProg, 'uHasMirrors'),
+      uIdealCount: gl.getUniformLocation(mainProg, 'uIdealCount'),
+      uIdeal0: gl.getUniformLocation(mainProg, 'uIdeal0[0]'),
+      uIdeal1: gl.getUniformLocation(mainProg, 'uIdeal1[0]'),
       uCommaTex: gl.getUniformLocation(mainProg, 'uCommaTex'),
     };
 
@@ -1248,16 +1325,16 @@ export function createHyperbolicGL(canvas2d) {
       const norms = buildKleinNorms(D);
       const maps2 = A.maps2 || A.maps.map((M, i) => so21ToPSU(M, !!(D.edges[i].mirror || D.edges[i].rev)));
       const invMaps2 = maps2.map((m) => psuInv(m));
-      const vDiscs = D.verts.map(toDisc);
+      const vDiscs = D.verts.map(toDiscAny);
       const vKleins = vDiscs.map(discToKlein);
 
       const starOf = new Array(n).fill(-1);
       A.stars.forEach((s, k) => s.edges.forEach((e) => { starOf[e] = k; }));
       const S_edges = [], edgeLens = [];
       for (let i = 0; i < n; i++) {
-        const a = D.verts[i], b = D.verts[(i + 1) % n];
-        S_edges.push(psuInv(so21ToPSU(G.frame(a, b), false)));
-        edgeLens.push(G.dist(a, b));
+        const { S, lenH } = edgeFrameAndLen(G, D.verts[i], D.verts[(i + 1) % n]);
+        S_edges.push(S);
+        edgeLens.push(lenH);
       }
 
       const localFrames = [];
@@ -1311,7 +1388,7 @@ export function createHyperbolicGL(canvas2d) {
       });
 
       const alsoSet = model.marks ? new Set(model.marks) : null;
-      const marked = A.classes.filter((c) => c.n > 1).map((c) => {
+      const marked = A.classes.filter((c) => c.n > 1 && Number.isFinite(c.n)).map((c) => {
         const ref = model.markRefs && model.markRefs[c.id];
         const v = ref ? ref.v : c.verts[0];
         let toward = null;
@@ -1376,9 +1453,14 @@ export function createHyperbolicGL(canvas2d) {
           dir0 = [dx / l, dy / l];
         } else {
           const tgt = mk.toward === null ? D.at : D.verts[mk.toward];
-          const d = G.dist(pH, tgt);
-          const u = d > 1e-6 ? 0.06 : 0;
-          const q = G.norm([pH[0] + (tgt[0] - pH[0]) * u, pH[1] + (tgt[1] - pH[1]) * u, pH[2] + (tgt[2] - pH[2]) * u]);
+          let q;
+          if (isIdealPt(tgt)) {
+            q = pointTowardIdeal(pH, tgt, 0.06);
+          } else {
+            const d = G.dist(pH, tgt);
+            const u = d > 1e-6 ? 0.06 : 0;
+            q = G.norm([pH[0] + (tgt[0] - pH[0]) * u, pH[1] + (tgt[1] - pH[1]) * u, pH[2] + (tgt[2] - pH[2]) * u]);
+          }
           const qD = toDisc(q);
           const dx = qD[0] - p0[0], dy = qD[1] - p0[1], l = Math.hypot(dx, dy) || 1;
           dir0 = [dx / l, dy / l];
@@ -1445,8 +1527,24 @@ export function createHyperbolicGL(canvas2d) {
 
       bakeCommas(bakedInfos);
 
+      const ideals = (A.ideals && A.ideals.length) ? A.ideals : [];
+      const nIdeals = Math.min(MAX_IDEALS, ideals.length);
+      let hasIdealCorners = false;
+      ideal0Data.fill(0);
+      ideal1Data.fill(0);
+      for (let i = 0; i < nIdeals; i++) {
+        const id = ideals[i];
+        ideal0Data[4 * i] = id.cos;
+        ideal0Data[4 * i + 1] = id.sin;
+        ideal0Data[4 * i + 2] = id.s;
+        ideal0Data[4 * i + 3] = id.refX;
+        ideal1Data[4 * i] = id.isCorner ? 1 : 0;
+        ideal1Data[4 * i + 1] = id.absS;
+        if (id.isCorner) hasIdealCorners = true;
+      }
+
       const inkFrac = Math.min(0.42, Math.max(0.10, totalCommaArea / Math.max(0.05, area)));
-      const baseMix = A.stars.length ? 0.35 : 0;
+      const baseMix = (A.stars.length && !hasIdealCorners) ? 0.35 : 0;
       const baseC = [
         FRONT[0] + (RED[0] - FRONT[0]) * baseMix,
         FRONT[1] + (RED[1] - FRONT[1]) * baseMix,
@@ -1470,6 +1568,7 @@ export function createHyperbolicGL(canvas2d) {
         nSegs: segInst.length,
         nMarks: markInst.length,
         nGlides: A.glides.length,
+        nIdeals,
         rimColor,
       };
       return true;
@@ -1574,6 +1673,11 @@ export function createHyperbolicGL(canvas2d) {
       gl.uniform3f(mainLocs.uRimColor, modelInfo.rimColor[0], modelInfo.rimColor[1], modelInfo.rimColor[2]);
       gl.uniform3f(mainLocs.uFoldCtrl, isMotion ? 36 : 56, isMotion ? 0.992 : 0.996, isMotion ? 0.986 : 0.992);
       gl.uniform1f(mainLocs.uHasMirrors, modelInfo.hasMirrors);
+      gl.uniform1i(mainLocs.uIdealCount, modelInfo.nIdeals);
+      if (modelInfo.nIdeals > 0) {
+        gl.uniform4fv(mainLocs.uIdeal0, ideal0Data);
+        gl.uniform4fv(mainLocs.uIdeal1, ideal1Data);
+      }
 
       let activeSlot = -1;
       let activeQ = null;

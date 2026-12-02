@@ -6,10 +6,15 @@ import { geometry, mul, apply, inv, det, I3 } from '../../classification-of-surf
 import { makeDomain } from '../../classification-of-surfaces/src/sym/domains.js';
 import { analyse } from '../../classification-of-surfaces/src/sym/orbifold.js';
 import { commaAt, moved } from './rigid-print.js';
-import { customSpec, canonText, readSignature, stillSpec } from './custom.js';
+import { customSpec, crownSpec, canonText, readSignature, stillSpec } from './custom.js';
 import { createPaisley } from './paisley.js';
 import { createMulti, multiSpec } from './multi.js';
 import { parse as parseSignature, tokensOf, bind, domainOf } from '../../classification-of-surfaces/src/sym/catalog.js';
+import {
+  isIdealPt, normIdeal, transformAny, footOnAny, pointTowardIdeal,
+  psuReflectAny, psuFitEdge, makeDomainIdeal, analyseIdeal, domainOfIdeal, designIdeal, bindIdeal,
+  hasInfinity, parseIdeal,
+} from './ideal.js';
 
 const TAU = 2 * Math.PI;
 const PI = Math.PI;
@@ -214,6 +219,41 @@ export const FAMILIES = {
     baseRange: [0.5, 5.5],
     maxRange: [0.35, 9.0],
   },
+  '333*i': {
+    k: '333*i',
+    label: '333∗∞',
+    kind: 'H',
+    mode: 'cone-star3',
+    corner: Infinity,
+    baseOrders: [3, 0, 3, 3],
+    featLabels: ['3', '∗∞', '3', '3'],
+    featIdx: 1,
+    defaultM: '0123',
+    defaultL: 3.247371,
+    defaultTw: 0.063598,
+    defaultB: 2.612166,
+    bRange: [0.4, 3.2],
+    bLabel: 'Mirror len',
+    defaultTau: 0.269836,
+    tauLabel: 'Corner shift',
+    baseRange: [0.5, 5.5],
+    maxRange: [0.35, 9.0],
+  },
+  '22*i': {
+    k: '22*i',
+    label: '22∗∞',
+    kind: 'H',
+    mode: 'crown',
+    corner: Infinity,
+    baseOrders: [2, 2, 0],
+    featLabels: ['2', '2', '∗∞'],
+    featIdx: 2,
+    defaultM: '012',
+    defaultL: 1.289785,
+    defaultTw: 0,
+    baseRange: [0.5, 5.5],
+    maxRange: [0.35, 9.0],
+  },
   '333x': {
     k: '333x',
     label: '333×',
@@ -268,25 +308,55 @@ export const FAMILIES = {
 
 export function normalizeFamilyKey(raw) {
   if (!raw) return null;
-  const s = String(raw).replace(/∗/g, '*').replace(/×/g, 'x');
+  const s = String(raw).replace(/∗/g, '*').replace(/×/g, 'x').replace(/∞/g, 'i');
   if (FAMILIES[s]) return s;
-  const t = canonText(s);          // the same signature however it was typed: "2 2 2 2", "3 3 3 ∗ 3", "x234"
+  const t = canonText(s);          // the same signature however it was typed: "2 2 2 2", "3 3 3 ∗ ∞", "x234"
   if (t && FAMILIES[t]) return t;
-  // any other signature of one of the engine's shapes (custom.js) becomes a family the first time it is asked for,
-  // on the numbers of the built-in family of its shape, with its own orders
+  // any other signature of one of the engine's 4-feature shapes (custom.js) becomes a family the first time it is asked for
   const spec = customSpec(s);
   if (spec) {
-    if (!FAMILIES[spec.k]) FAMILIES[spec.k] = { ...FAMILIES[CUSTOM_BASE[spec.mode]], ...spec, ...canonicalDefaults(spec), custom: true };
+    if (!FAMILIES[spec.k]) {
+      const baseKey = spec.mode === 'cone-star3' && spec.corner === Infinity ? '333*i' : CUSTOM_BASE[spec.mode];
+      FAMILIES[spec.k] = { ...FAMILIES[baseKey], ...spec, ...canonicalDefaults(spec), custom: true };
+    }
     return spec.k;
   }
+  const sig = readSignature(s);
+  // three-feature infinity-mirror crowns: p q ∗ ∞ (Length, Twist) and o ∗ ∞ (Length, Twist, Handle len, Handle shift)
+  const crown = sig && crownSpec(sig);
+  if (crown) {
+    if (!FAMILIES[crown.k]) {
+      if (crown.mode === 'handle-crown') {
+        FAMILIES[crown.k] = {
+          ...crown,
+          defaultM: '012',
+          defaultL: 2.574662,
+          defaultTw: 0,
+          defaultB: 1.915183,
+          bRange: [0.4, 3.0],
+          bLabel: 'Handle len',
+          defaultTau: 0,
+          tauLabel: 'Handle shift',
+          baseRange: [0.5, 6.0],
+          maxRange: [0.35, 9.5],
+          custom: true,
+        };
+      } else {
+        FAMILIES[crown.k] = {
+          ...FAMILIES['22*i'],
+          ...crown,
+          ...canonicalCrownDefaults(crown),
+          custom: true,
+        };
+      }
+    }
+    return crown.k;
+  }
   // five or six cone points (multi.js): a pair, a cut, a Length and a Twist for every two of them, in the order named
-  const sig = readSignature(s), more = sig && multiSpec(sig);
+  const more = sig && multiSpec(sig);
   if (more) {
     if (!FAMILIES[more.k]) {
       const d = multi.defaults(more.orders);
-      // (a Length from 1 to 5: a shorter cut has a collar so wide, and a longer one runs so far, that the tile
-      // round one point reaches further than the numbers carry. Measured over 3,000 random shapes: none without a
-      // tile from 1.2 to 4.5, one from 1 to 5, one in a hundred from 0.6 to 6: multi.js dirichlet)
       FAMILIES[more.k] = { ...more, baseOrders: more.orders.slice(), defaultM: '', defaultL: d.L[0], defaultTw: 0, defaults: { L: d.L.slice(), tw: d.tw.slice() }, baseRange: [0.8, 5.5], maxRange: [0.7, 6.0], custom: true };
     }
     return more.k;
@@ -298,6 +368,40 @@ export function normalizeFamilyKey(raw) {
     return still.k;
   }
   return null;
+}
+
+/** Exact neck length and twist for p q ∗ ∞ matching canonicalIdeal(p q ∗ ∞) when both cones have finite order. */
+function canonicalCrownDefaults(spec) {
+  try {
+    const sig = parseIdeal(spec.k), D0 = sig ? domainOfIdeal(sig) : null;
+    if (!D0) return { defaultL: 2.0, defaultTw: 0 };
+    const A0 = analyseIdeal(D0, D0.maps2);
+    const cones = A0.classes.filter((c) => c.kind === 'cone' && c.n > 1 && Number.isFinite(c.n));
+    const me = D0.edges.findIndex((e) => e.mirror);
+    if (cones.length >= 2 && me >= 0) {
+      const [p, q] = spec.baseOrders;
+      const [cp, cq] = cones[0].n === p ? [cones[0], cones[1]] : [cones[1], cones[0]];
+      const Rp = GH.rotate(D0.verts[cp.verts[0]], TAU / cp.n);
+      const Rq = GH.rotate(D0.verts[cq.verts[0]], TAU / cq.n);
+      const ax = psuAxisOfTrans(so21ToPSU(mul(Rp, Rq), false));
+      const L = ax.len;
+      let invF = ax.invF;
+      const X0 = D0.verts[me], X1 = D0.verts[(me + 1) % D0.n];
+      const Q0 = psuToSO21(invF);
+      const a0 = apply(Q0, X0), b0 = apply(Q0, X1);
+      if (a0[1] / a0[2] + b0[1] / b0[2] > 0) invF = psuMul([0, 1, 0, 0, 0], invF);
+      const Q1 = psuToSO21(invF);
+      const a1 = apply(Q1, X0), b1 = apply(Q1, X1);
+      const m1Raw = lcross(a1, b1);
+      const mn1 = Math.sqrt(Math.max(1e-30, ldot(m1Raw, m1Raw)));
+      const uMir = Math.atanh(Math.max(-1 + 1e-15, Math.min(1 - 1e-15, (m1Raw[0] / mn1) / (m1Raw[2] / mn1))));
+      const Qcut = psuToSO21(psuMul(psuBoostX(-uMir), invF));
+      const uP = axisCoords(Qcut, D0.verts[cp.verts[0]]).u;
+      const tw = Math.abs(wrapHalf(uP / L + 0.25)) < 1e-12 ? 0 : wrapHalf(uP / L + 0.25);
+      if (Number.isFinite(L) && L > 0.35 && L < 9.0 && Number.isFinite(tw)) return { defaultL: L, defaultTw: tw };
+    }
+  } catch {}
+  return { defaultL: 2.0, defaultTw: 0 };
 }
 /**
  * The numbers at which a typed family is the orbifold the Classification of Surfaces page draws for its signature.
@@ -328,10 +432,11 @@ const roleOrders = (fam, mp) => ({ low: fam.baseOrders[mp.lowerCone], um: fam.ba
 function customCommas(fam) {
   const THREE = [{ which: 'big', rho: 0.38, size: 0.175, theta: 1.9 }, { which: 'big', rho: 0.33, size: 0.13, theta: 2.6 }, { which: 'small', rho: 0.29, size: 0.095, theta: 2.2 }];
   const TWO = [{ which: 'big', rho: 0.18, size: 0.09, theta: -PI / 2 }, { which: 'small', rho: 0.15, size: 0.068, theta: -PI / 2 }, { which: 'big', rho: 0.16, size: 0.075, theta: -PI / 2 }];
-  const cones = [0, 1, 2, 3].filter((f) => fam.baseOrders[f] > 1);
+  const nFeat = fam.baseOrders.length;
+  const cones = fam.baseOrders.map((_, f) => f).filter((f) => fam.baseOrders[f] > 1 && Number.isFinite(fam.baseOrders[f]));
   let bare = -1;
   if (cones.length === 4) { const low = Math.min(...fam.baseOrders); bare = fam.baseOrders.lastIndexOf(low); }
-  const out = [null, null, null, null];
+  const out = new Array(nFeat).fill(null);
   let j = 0;
   for (const f of cones) {
     if (f === bare) continue;
@@ -364,12 +469,19 @@ export function smallCommas(k) {
       { which: 'big', rho: 0.34, size: 0.155, theta: 1.9 },
     ];
   }
-  if (k === '333*' || k === '333*3' || k === '333x') {
+  if (k === '333*' || k === '333*3' || k === '333*i' || k === '333x') {
     return [
       { which: 'big', rho: 0.36, size: 0.165, theta: 1.9 },
       null,
       { which: 'big', rho: 0.31, size: 0.125, theta: 2.6 },
       { which: 'small', rho: 0.27, size: 0.095, theta: 2.2 },
+    ];
+  }
+  if (k === '22*i') {
+    return [
+      { which: 'big', rho: 0.18, size: 0.09, theta: -PI / 2 },
+      { which: 'small', rho: 0.15, size: 0.068, theta: -PI / 2 },
+      null,
     ];
   }
   if (k === 'o33') {
@@ -446,24 +558,63 @@ function edgesFromPairs(n, pairs) {
 }
 
 function buildCenteredDomain(symVerts, edges, P_symToPair, symAt = null) {
-  const D_sym = makeDomain(GH, symVerts, edges, symAt ? { at: symAt } : {});
-  const A_sym = analyse(D_sym);
-
+  const hasIdeal = symVerts.some(isIdealPt);
   const n = symVerts.length;
+  if (!hasIdeal) {
+    const D_sym = makeDomain(GH, symVerts, edges, symAt ? { at: symAt } : {});
+    const A_sym = analyse(D_sym);
+
+    const maps2_sym = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const e = edges[i];
+      const a = symVerts[i], b = symVerts[(i + 1) % n];
+      if (e.mirror) {
+        maps2_sym[i] = psuReflect(a, b);
+      } else if (e.to > i) {
+        const c = symVerts[e.to], d = symVerts[(e.to + 1) % n];
+        const g = e.rev ? psuFit(c, d, a, b, true) : psuFit(c, d, b, a, false);
+        maps2_sym[i] = g;
+        maps2_sym[e.to] = psuInv(g);
+      }
+    }
+
+    const invP = psuInv(P_symToPair);
+    const maps2 = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const e = edges[i];
+      if (e.mirror) maps2[i] = psuMul(P_symToPair, psuMul(maps2_sym[i], invP));
+      else if (e.to > i) {
+        const g = psuMul(P_symToPair, psuMul(maps2_sym[i], invP));
+        maps2[i] = g;
+        maps2[e.to] = psuInv(g);
+      }
+    }
+    const maps = maps2.map(psuToSO21);
+    const M_s2p = psuToSO21(P_symToPair);
+    const toPairFromSym = (v) => GH.norm(apply(M_s2p, v));
+    const verts = symVerts.map(toPairFromSym);
+    const at = toPairFromSym(D_sym.at);
+    const glides = A_sym.glides.map((g) => ({ ...g, seg: g.seg && [toPairFromSym(g.seg[0]), toPairFromSym(g.seg[1])] }));
+    const D = makeDomain(GH, verts, edges, { at });
+    const A = { ...A_sym, maps, maps2, glides };
+    return { D, A };
+  }
+
+  // Ideal-vertex path (e.g. infinity-mirror corners on 333*∞, 22*∞, o*∞):
+  const D_sym = makeDomainIdeal(GH, symVerts, edges, symAt ? { at: symAt } : {});
   const maps2_sym = new Array(n);
   for (let i = 0; i < n; i++) {
     const e = edges[i];
     const a = symVerts[i], b = symVerts[(i + 1) % n];
     if (e.mirror) {
-      maps2_sym[i] = psuReflect(a, b);
+      maps2_sym[i] = psuReflectAny(a, b);
     } else if (e.to > i) {
       const c = symVerts[e.to], d = symVerts[(e.to + 1) % n];
-      const g = e.rev ? psuFit(c, d, a, b, true) : psuFit(c, d, b, a, false);
+      const g = psuFitEdge(c, d, a, b, !!e.rev);
       maps2_sym[i] = g;
       maps2_sym[e.to] = psuInv(g);
     }
   }
-
   const invP = psuInv(P_symToPair);
   const maps2 = new Array(n);
   for (let i = 0; i < n; i++) {
@@ -475,14 +626,11 @@ function buildCenteredDomain(symVerts, edges, P_symToPair, symAt = null) {
       maps2[e.to] = psuInv(g);
     }
   }
-  const maps = maps2.map(psuToSO21);
   const M_s2p = psuToSO21(P_symToPair);
-  const toPairFromSym = (v) => GH.norm(apply(M_s2p, v));
-  const verts = symVerts.map(toPairFromSym);
-  const at = toPairFromSym(D_sym.at);
-  const glides = A_sym.glides.map((g) => ({ ...g, seg: g.seg && [toPairFromSym(g.seg[0]), toPairFromSym(g.seg[1])] }));
-  const D = makeDomain(GH, verts, edges, { at });
-  const A = { ...A_sym, maps, maps2, glides };
+  const verts = symVerts.map((v) => transformAny(GH, M_s2p, v));
+  const at = GH.norm(apply(M_s2p, D_sym.at));
+  const D = makeDomainIdeal(GH, verts, edges, { at });
+  const A = analyseIdeal(D, maps2);
   return { D, A };
 }
 
@@ -569,6 +717,18 @@ export function pairMetricsFor(state) {
   if (fam.mode === 'cones') {
     const p = state.orders[0], q = state.orders[1];
     return { d: pairDistance(p, q, state.L), mDist: treeToCut(p, q, state.L).m };
+  }
+  if (fam.mode === 'crown') {
+    const p = fam.baseOrders[0], q = fam.baseOrders[1];
+    return { d: pairDistance(p, q, state.L), mDist: treeToCut(p, q, state.L).m, wMir: Math.asinh(1 / Math.sinh(state.L / 2)) };
+  }
+  if (fam.mode === 'handle-crown') {
+    const bo = state.b ?? fam.defaultB;
+    const { Doo, ho } = handleSplitGeom(bo, state.L);
+    const cP = [Math.sinh(bo / 2), Math.cosh(bo / 2) * Math.sinh(ho), Math.cosh(bo / 2) * Math.cosh(ho)];
+    const cM = [Math.sinh(-bo / 2), Math.cosh(bo / 2) * Math.sinh(ho), Math.cosh(bo / 2) * Math.cosh(ho)];
+    const p1 = apply(boostX(-state.L / 4), cP), p2 = apply(boostX(state.L / 4), cM);
+    return { d: Doo, mDist: segDistToXAxis(p1, p2), wMir: Math.asinh(1 / Math.sinh(state.L / 2)) };
   }
   if (fam.mode === 'handle') {
     const b = buildO33CutFromState(state);
@@ -838,10 +998,10 @@ function placeCommas(G, k, perm, home, partners, commas, thetas) {
   const specs = commas || defaultCommas(k);
   const angles = thetas || specs.map((sp) => (sp ? sp.theta : 0));
   const shapes = [];
-  for (let feat = 0; feat < 4; feat++) {
+  for (let feat = 0; feat < perm.length; feat++) {
     const slot = perm.indexOf(feat), sp = specs[feat];
     if (!sp || slot < 0) continue;
-    const th = angles[feat];
+    const th = angles[feat] || 0;
     const F = G.frame(home[slot], partners[slot]);
     if (sp.shapes) {
       // outlines given in the feature's own frame (paisley.js): turned with the frame's angle, carried by the frame
@@ -857,12 +1017,13 @@ function buildMarkRefs(G, k, perm, D, A, home, partners, thetas) {
   const specs = defaultCommas(k);
   const angles = thetas || specs.map((sp) => (sp ? sp.theta : 0));
   const refs = {};
-  for (let slot = 0; slot < 4; slot++) {
+  for (let slot = 0; slot < perm.length; slot++) {
     const feat = perm[slot];
-    if (fam.baseOrders[feat] <= 1) continue;
+    if (!(fam.baseOrders[feat] > 1) || !Number.isFinite(fam.baseOrders[feat])) continue;
     const p = home[slot], partner = partners[slot];
     let bestV = -1, bestD = Infinity;
     for (let vi = 0; vi < D.n; vi++) {
+      if (D.ideal && D.ideal[vi]) continue;
       const d = G.dist(p, D.verts[vi]);
       if (d < bestD) { bestD = d; bestV = vi; }
     }
@@ -870,7 +1031,7 @@ function buildMarkRefs(G, k, perm, D, A, home, partners, thetas) {
     const cid = A.cls[bestV];
     const th0 = specs[feat] ? specs[feat].theta : 0;
     const F = G.frame(p, partner);
-    const a = angles[feat] - th0;
+    const a = (angles[feat] || 0) - th0;
     refs[cid] = { v: bestV, dir: apply(F, [Math.cos(a), Math.sin(a), 0]) };
   }
   return refs;
@@ -905,7 +1066,7 @@ function buildConeFeatCut(k, L, tw, bParam, tauC = 0, ord = { low: 3, um: 3, ur:
   const UL_s = offH(symShift - L / 2, hV, 1), UM_s = offH(symShift, hU, 1), UR_s = offH(symShift + L / 2, hV, 1);
   const F_Ls = gamS(-b / 2), F_Rs = gamS(b / 2);
 
-  let symVerts, pairs, crL = null, crR = null, crL_s = null, crR_s = null, footFeat = F_R, footFeat_s = F_Rs, footCorner = null, footCorner_s = null, featDist = Ddist, wMir = 0;
+  let symVerts, pairs, crL = null, crR = null, crL_s = null, crR_s = null, mirMid = null, footFeat = F_R, footFeat_s = F_Rs, footCorner = null, footCorner_s = null, featDist = Ddist, wMir = 0;
   let footAlt = null, footAlt_s = null, footCornerAlt = null, footCornerAlt_s = null, featDistAlt = Infinity;          // a mirror with a corner: the next shortest arc (below)
   if (fam.mode === 'cone-star') {
     symVerts = [F_Ls, F_Rs, A_Rs, UR_s, UM_s, UL_s, A_Ls];
@@ -915,15 +1076,24 @@ function buildConeFeatCut(k, L, tw, bParam, tauC = 0, ord = { low: 3, um: 3, ur:
     symVerts = [F_Ls, F_Ms, F_Rs, A_Rs, UR_s, UM_s, UL_s, A_Ls];
     pairs = [{ a: 0, b: 1, rev: true }, { a: 2, b: 7 }, { a: 3, b: 6 }, { a: 4, b: 5 }];
   } else {
-    const phi = PI / (2 * (fam.corner || 3));          // half the corner's angle: the mirrors cross at pi / n
+    const isInf = fam.corner === Infinity;
+    const phi = isInf ? 0 : PI / (2 * (fam.corner || 3));          // half the corner's angle: the mirrors cross at pi / n (0 for ∞)
     wMir = Math.asinh(Math.cos(phi) / Math.sinh(b / 2));
-    const s = Math.atanh(Math.tanh(b / 2) * Math.cosh(wMir));
     const mir = (u) => [Math.sinh(u), -Math.cosh(u) * Math.sinh(wMir), Math.cosh(u) * Math.cosh(wMir)];
     const M = GH.fit(offH(-b / 2, 0, -1), offH(b / 2, 0, -1), gam(tauC * b - b / 2), gam(tauC * b + b / 2), false);
-    crL = apply(M, mir(-s));
-    crR = apply(M, mir(s));
-    crL_s = GH.norm(apply(boostX(-symShift), crL));
-    crR_s = GH.norm(apply(boostX(-symShift), crR));
+    mirMid = GH.norm(apply(M, mir(0)));
+    if (isInf) {
+      crL = normIdeal(apply(M, [-1, -Math.sinh(wMir), Math.cosh(wMir)]));
+      crR = normIdeal(apply(M, [1, -Math.sinh(wMir), Math.cosh(wMir)]));
+      crL_s = normIdeal(apply(boostX(-symShift), crL));
+      crR_s = normIdeal(apply(boostX(-symShift), crR));
+    } else {
+      const s = Math.atanh(Math.tanh(b / 2) * Math.cosh(wMir));
+      crL = apply(M, mir(-s));
+      crR = apply(M, mir(s));
+      crL_s = GH.norm(apply(boostX(-symShift), crL));
+      crR_s = GH.norm(apply(boostX(-symShift), crR));
+    }
     symVerts = [crL_s, crR_s, A_Rs, UR_s, UM_s, UL_s, A_Ls];
     pairs = [{ a: 0, mirror: true }, { a: 1, b: 6 }, { a: 2, b: 5 }, { a: 3, b: 4 }];
 
@@ -936,19 +1106,26 @@ function buildConeFeatCut(k, L, tw, bParam, tauC = 0, ord = { low: 3, um: 3, ur:
       const step = m >= 0 ? TF_s : invTF_s;
       for (let q = 0; q < Math.abs(m); q++) Tm = psuMul(step, Tm);
       const TmMat = psuToSO21(Tm);
-      const cL = apply(TmMat, crL_s), cR = apply(TmMat, crR_s);
-      const Fm = GH.frame(cL, cR);
-      const qa = apply(invH(Fm), A_Rs);
-      const segLen = GH.dist(cL, cR);
-      const uRaw = Math.atanh(Math.max(-1 + 1e-15, Math.min(1 - 1e-15, qa[0] / qa[2])));
-      const u = Math.max(0, Math.min(segLen, uRaw));
-      const cand = apply(Fm, [Math.sinh(u), 0, Math.cosh(u)]);
+      const cL = transformAny(GH, TmMat, crL_s), cR = transformAny(GH, TmMat, crR_s);
+      let cand, square;
+      if (isInf) {
+        cand = footOnAny(A_Rs, cL, cR);
+        square = true;
+      } else {
+        const Fm = GH.frame(cL, cR);
+        const qa = apply(invH(Fm), A_Rs);
+        const segLen = GH.dist(cL, cR);
+        const uRaw = Math.atanh(Math.max(-1 + 1e-15, Math.min(1 - 1e-15, qa[0] / qa[2])));
+        const u = Math.max(0, Math.min(segLen, uRaw));
+        cand = apply(Fm, [Math.sinh(u), 0, Math.cosh(u)]);
+        square = uRaw > 1e-9 && uRaw < segLen - 1e-9;
+      }
       const dc = GH.dist(A_Rs, cand);
-      feet.push({ m, dc, cand, cL, square: uRaw > 1e-9 && uRaw < segLen - 1e-9 });
+      feet.push({ m, dc, cand, cL, square });
       if (dc < bestD - 1e-12) { bestD = dc; footFeat_s = cand; footCorner_s = cL; bestM = m; }
     }
     footFeat = GH.norm(apply(boostX(symShift), footFeat_s));
-    footCorner = GH.norm(apply(boostX(symShift), footCorner_s));
+    footCorner = transformAny(GH, boostX(symShift), footCorner_s);
     featDist = bestD;
     // The next shortest arc: square on another wall of the mirror. The tree is the SHORTEST arc from the cone point
     // to the mirror, and at Corner shift 0 the cone point stands on the bisector of the mirror's corner: its two
@@ -960,19 +1137,20 @@ function buildConeFeatCut(k, L, tw, bParam, tauC = 0, ord = { low: 3, um: 3, ur:
     if (alt) {
       footAlt_s = alt.cand; footCornerAlt_s = alt.cL; featDistAlt = alt.dc;
       footAlt = GH.norm(apply(boostX(symShift), footAlt_s));
-      footCornerAlt = GH.norm(apply(boostX(symShift), footCornerAlt_s));
+      footCornerAlt = transformAny(GH, boostX(symShift), footCornerAlt_s);
     }
   }
 
   const edges = edgesFromPairs(symVerts.length, pairs);
-  const { D, A } = buildCenteredDomain(symVerts, edges, psuBoostX(symShift));
+  const symAt = fam.corner === Infinity ? GH.mix(GH.mix(A_Ls, A_Rs, 0.5), UM_s, 0.35) : null;
+  const { D, A } = buildCenteredDomain(symVerts, edges, psuBoostX(symShift), symAt);
   const TF = GH.fit(F_L, F_R, F_R, gam(1.5 * b), false);
   const R_AR_psu = psuRotAtX(L / 2, hA, -1, TAU / ord.low);
   const R_UM_psu = psuRotAtX(t, hU, 1, TAU / ord.um);
   const R_UR_psu = psuRotAtX(t + L / 2, hV, 1, TAU / ord.ur);
   return {
-    D, A, symVerts, edges, symShift, ord,
-    A_L, A_R, UL, UM, UR, F_L, F_R, crL, crR, footFeat, footCorner, featDist,
+    D, A, symVerts, edges, symAt, symShift, ord,
+    A_L, A_R, UL, UM, UR, F_L, F_R, crL, crR, mirMid, footFeat, footCorner, featDist,
     A_Ls, A_Rs, UL_s, UM_s, UR_s, F_Ls, F_Rs, crL_s, crR_s, footFeat_s, footCorner_s,
     footAlt, footCornerAlt, featDistAlt, footAlt_s, footCornerAlt_s,
     hA, hG, hU, b, wMir,
@@ -1055,7 +1233,7 @@ export function coneFeatCentered(k, L, tw, bParam, tauC = 0, { commas = null, th
   rawPos[mp.upperMin] = cut.UM; rawPartner[mp.upperMin] = cut.UR; clsOfFeat[mp.upperMin] = cut.A.cls[isX ? 5 : 4];
   rawPos[mp.upperMax] = cut.UR; rawPartner[mp.upperMax] = cut.UM; clsOfFeat[mp.upperMax] = cut.A.cls[isX ? 4 : 3];
   rawPos[fi] = cut.footFeat; rawPartner[fi] = cut.A_R;
-  clsOfFeat[fi] = fam.mode === 'cone-star3' ? cut.A.cls[0] : -1;
+  clsOfFeat[fi] = fam.mode === 'cone-star3' && Number.isFinite(fam.corner ?? 3) ? cut.A.cls[0] : -1;
 
   const symPos = new Array(4), symPartner = new Array(4);
   symPos[mp.lowerCone] = cut.A_Rs; symPartner[mp.lowerCone] = cut.F_Rs;
@@ -1077,7 +1255,7 @@ export function coneFeatCentered(k, L, tw, bParam, tauC = 0, { commas = null, th
   const Pmat = psuToSO21(P_psu);
   const M_s2p = psuToSO21(P_symToPair);
   const toPairFromSym = (v) => GH.norm(apply(M_s2p, v));
-  const { D, A } = buildCenteredDomain(cut.symVerts, cut.edges, P_symToPair);
+  const { D, A } = buildCenteredDomain(cut.symVerts, cut.edges, P_symToPair, cut.symAt);
 
   const home = perm.map((f) => toPairFromSym(symPos[f]));
   const canonPartners = perm.map((f) => toPairFromSym(symPartner[f]));
@@ -1110,6 +1288,150 @@ export function coneFeatCentered(k, L, tw, bParam, tauC = 0, { commas = null, th
     // a mirror with a corner: the next shortest arc from the cone point to the mirror (seg: cone point, foot), how
     // strongly each of the two is drawn (cornerFade), and whether they are the far pair's tree (the mirror not picked)
     treeFade: cut.footAlt_s ? { ...cornerFade(tauC), far: !mp.featPicked, seg: [toPairFromSym(cut.A_Rs), toPairFromSym(cut.footAlt_s)], length: cut.featDistAlt } : null,
+  };
+}
+
+// ---- Infinity-mirror crowns: p q *∞ (mode 'crown') and o *∞ (mode 'handle-crown')
+export function crownCentered(k, L, tw, { commas = null, thetas = null, perm = [0, 1, 2] } = {}) {
+  const fam = FAMILIES[k];
+  const [p, q] = fam.baseOrders;
+  const hU = hgt(p, q, L), hV = hgt(q, p, L);
+  const wMir = Math.asinh(1 / Math.sinh(L / 2));
+  const t = (tw - 0.25) * L, symShift = (tw * L) / 2;
+
+  const XL = normIdeal([-1, -Math.sinh(wMir), Math.cosh(wMir)]);
+  const XR = normIdeal([1, -Math.sinh(wMir), Math.cosh(wMir)]);
+  const XL_s = normIdeal(apply(boostX(-symShift), XL));
+  const XR_s = normIdeal(apply(boostX(-symShift), XR));
+  const UL = offH(t - L / 2, hV, 1), UM = offH(t, hU, 1), UR = offH(t + L / 2, hV, 1);
+  const UL_s = offH(t - L / 2 - symShift, hV, 1), UM_s = offH(t - symShift, hU, 1), UR_s = offH(t + L / 2 - symShift, hV, 1);
+  const mirMid_s = GH.norm(apply(boostX(-symShift), [0, -Math.sinh(wMir), Math.cosh(wMir)]));
+  const mirRight_s = GH.norm(apply(boostX(-symShift), [Math.sinh(0.5), -Math.cosh(0.5) * Math.sinh(wMir), Math.cosh(0.5) * Math.cosh(wMir)]));
+
+  const symVerts = [XL_s, XR_s, UR_s, UM_s, UL_s];
+  const pairs = [{ a: 0, mirror: true }, { a: 1, b: 4 }, { a: 2, b: 3 }];
+  const edges = edgesFromPairs(5, pairs);
+  const symAt = GH.mix(UM_s, mirMid_s, 0.5);
+
+  const P_symToPair = psuInv(psuFrame(midH(UM_s, UR_s), UR_s));
+  const P_psu = psuMul(P_symToPair, psuBoostX(-symShift));
+  const Pmat = psuToSO21(P_psu);
+  const M_s2p = psuToSO21(P_symToPair);
+  const toPairFromSym = (v) => GH.norm(apply(M_s2p, v));
+  const { D, A } = buildCenteredDomain(symVerts, edges, P_symToPair, symAt);
+
+  const symPos = [UM_s, UR_s, mirMid_s];
+  const symPartner = [UR_s, UM_s, mirRight_s];
+  const home = perm.map((f) => toPairFromSym(symPos[f]));
+  const partners = perm.map((f) => toPairFromSym(symPartner[f]));
+  const shapes = placeCommas(GH, k, perm, home, partners, commas, thetas);
+
+  const cutOnPicked = p === 2 && q === 2;
+  const x0_sym = axisCoords(I3, midH(UM_s, UR_s)).u;
+  const cutSeg = cutOnPicked
+    ? [home[0], home[1]]
+    : [toPairFromSym(offH(x0_sym - L / 2, 0, 1)), toPairFromSym(offH(x0_sym + L / 2, 0, 1))];
+
+  return {
+    D,
+    A,
+    cut: { UL, UM, UR, XL, XR, wMir, hU, hV, symShift },
+    home,
+    cutSeg,
+    cutOnTree: cutOnPicked,
+    cutOnPicked,
+    cutOnFar: false,
+    treeSeg: [home[0], home[1]],
+    farTreeSeg: null,
+    Pmat,
+    P_psu,
+    featDots: [],
+    marks: [A.cls[3], A.cls[2]],
+    extraLines: [],
+    d: pairDistance(p, q, L),
+    mDist: treeToCut(p, q, L).m,
+    wMir,
+    shapes,
+    markRefs: buildMarkRefs(GH, k, perm, D, A, home, partners, thetas),
+  };
+}
+
+export function handleCrownCentered(L, tw, bo, tauO = 0, { commas = null, thetas = null, dark = false, k = 'o*i', perm = [0, 1, 2] } = {}) {
+  const BLUE = dark ? [0.337, 0.706, 0.914] : [0, 0.447, 0.698];
+  const { Doo, ho } = handleSplitGeom(bo, L);
+  const wMir = Math.asinh(1 / Math.sinh(L / 2));
+  const t = tw * L, hb = bo / 2;
+  const baseC = (u) => [Math.sinh(u), Math.cosh(u) * Math.sinh(ho), Math.cosh(u) * Math.cosh(ho)];
+  const cP = (u) => apply(boostX(t - L / 4), baseC(u));
+  const cM = (u) => apply(boostX(t + L / 4), baseC(u));
+  const cP2 = (u) => apply(boostX(L), cP(u));
+  const symShift = t <= 0 ? (t + L / 4) / 2 : (t - L / 4) / 2;
+  const cS = (xOff, u) => GH.norm(apply(boostX(xOff - symShift), baseC(u)));
+  const cP_s = (u) => cS(t - L / 4, u), cM_s = (u) => cS(t + L / 4, u);
+  const cP2_s = (u) => cS(t + 3 * L / 4, u), cM0_s = (u) => cS(t - 3 * L / 4, u);
+
+  const XL = normIdeal([-1, -Math.sinh(wMir), Math.cosh(wMir)]);
+  const XR = normIdeal([1, -Math.sinh(wMir), Math.cosh(wMir)]);
+  const XL_s = normIdeal(apply(boostX(-symShift), XL));
+  const XR_s = normIdeal(apply(boostX(-symShift), XR));
+  const mirMid_s = GH.norm(apply(boostX(-symShift), [0, -Math.sinh(wMir), Math.cosh(wMir)]));
+  const mirRight_s = GH.norm(apply(boostX(-symShift), [Math.sinh(0.5), -Math.cosh(0.5) * Math.sinh(wMir), Math.cosh(0.5) * Math.cosh(wMir)]));
+
+  const f = mod1(tauO);
+  let symVerts, pairs;
+  if (f < 1e-10 || f > 1 - 1e-10) {
+    symVerts = t <= 0
+      ? [XL_s, XR_s, cP2_s(-hb), cM_s(hb), cM_s(-hb), cP_s(hb), cP_s(-hb)]
+      : [XL_s, XR_s, cM_s(hb), cM_s(-hb), cP_s(hb), cP_s(-hb), cM0_s(hb)];
+    pairs = [{ a: 0, mirror: true }, { a: 1, b: 6 }, { a: 2, b: 4 }, { a: 3, b: 5 }];
+  } else {
+    symVerts = t <= 0
+      ? [XL_s, XR_s, cP2_s(-hb), cM_s(hb), cM_s(-hb + f * bo), cM_s(-hb), cP_s(hb), cP_s(-hb + f * bo), cP_s(-hb)]
+      : [XL_s, XR_s, cM_s(hb), cM_s(-hb + f * bo), cM_s(-hb), cP_s(hb), cP_s(-hb + f * bo), cP_s(-hb), cM0_s(hb)];
+    pairs = [{ a: 0, mirror: true }, { a: 1, b: 8 }, { a: 2, b: 5 }, { a: 3, b: 6 }, { a: 4, b: 7 }];
+  }
+  const edges = edgesFromPairs(symVerts.length, pairs);
+  const symAt = GH.mix(cP_s(hb), mirMid_s, 0.5);
+
+  const symPos = [cP_s(hb), cM_s(-hb), mirMid_s];
+  const symPartner = [cM_s(-hb), cP_s(hb), mirRight_s];
+  const pL_sym = symPos[perm[0]], pR_sym = symPos[perm[1]];
+  const P_symToPair = psuInv(psuFrame(midH(pL_sym, pR_sym), pR_sym));
+  const P_psu = psuMul(P_symToPair, psuBoostX(-symShift));
+  const Pmat = psuToSO21(P_psu);
+  const M_s2p = psuToSO21(P_symToPair);
+  const toPairFromSym = (v) => GH.norm(apply(M_s2p, v));
+  const { D, A } = buildCenteredDomain(symVerts, edges, P_symToPair, symAt);
+
+  const home = perm.map((fIdx) => toPairFromSym(symPos[fIdx]));
+  const partners = perm.map((fIdx) => toPairFromSym(symPartner[fIdx]));
+  const shapes = placeCommas(GH, k, perm, home, partners, commas, thetas);
+
+  const x0_sym = axisCoords(I3, midH(pL_sym, pR_sym)).u;
+  const extraLines = [
+    { a: toPairFromSym(cP_s(-hb)), b: toPairFromSym(cP_s(hb)), color: BLUE, width: 2.3, alpha: 0.9, steps: 6, role: 'o' },
+    { a: toPairFromSym(cP_s(0)), b: toPairFromSym(offH(t - L / 4 - symShift, Math.max(0.05, ho - 0.14), 1)), color: BLUE, width: 2.2, alpha: 0.9, steps: 3, role: 'o' },
+    { a: toPairFromSym(cM_s(0)), b: toPairFromSym(offH(t + L / 4 - symShift, Math.max(0.05, ho - 0.14), 1)), color: BLUE, width: 2.2, alpha: 0.9, steps: 3, role: 'o' },
+  ];
+
+  return {
+    D,
+    A,
+    cut: { cP, cM, cP2, XL, XR, Doo, ho, wMir, symShift },
+    home,
+    cutSeg: [toPairFromSym(offH(x0_sym - L / 2, 0, 1)), toPairFromSym(offH(x0_sym + L / 2, 0, 1))],
+    treeSeg: [home[0], home[1]],
+    farTreeSeg: null,
+    Pmat,
+    P_psu,
+    featDots: [home[0], home[1]],
+    marks: [],
+    extraLines,
+    d: Doo,
+    mDist: segDistToXAxis(cP_s(hb), cM_s(-hb)),
+    wMir,
+    shapes,
+    markRefs: buildMarkRefs(GH, k, perm, D, A, home, partners, thetas),
   };
 }
 
@@ -1375,24 +1697,24 @@ export function recutConeFeat(state, i, j) {
     const Ak = offH(km * L + L / 2, g0.hA, -1);
     const RAk_psu = psuRotAtX(km * L + L / 2, g0.hA, -1, TAU / g0.ord.low);
     const FLk = apply(Tk, g0.F_L), FRk = apply(Tk, g0.F_R);
-    let Tnew_psu, Anew, U1, U2, gL, gR, cL = null, cR = null, mapOldLower_psu, mapOldUM_psu, mapOldUR_psu;
+    let Tnew_psu, Anew, U1, U2, gL, gR, cMid = null, mapOldLower_psu, mapOldUM_psu, mapOldUR_psu;
     if (fromUM) {
       Tnew_psu = psuMul(RAk_psu, g0.R_UR_psu);
       Anew = g0.UM; U1 = Ak; U2 = g0.UR;
       gL = apply(g0.R_UM, FLk); gR = apply(g0.R_UM, FRk);
-      if (fam.mode === 'cone-star3') { cL = apply(g0.R_UM, apply(Tk, g0.crL)); cR = apply(g0.R_UM, apply(Tk, g0.crR)); }
+      if (fam.mode === 'cone-star3') { cMid = apply(g0.R_UM, apply(Tk, g0.mirMid)); }
       mapOldUM_psu = psuI(); mapOldLower_psu = Tk_psu; mapOldUR_psu = psuI();
     } else {
       Tnew_psu = psuMul(g0.R_UM_psu, RAk_psu);
       Anew = g0.UR; U1 = g0.UM; U2 = Ak;
       const invRAk = psuToSO21(psuInv(RAk_psu));
       gL = apply(invRAk, FLk); gR = apply(invRAk, FRk);
-      if (fam.mode === 'cone-star3') { cL = apply(invRAk, apply(Tk, g0.crL)); cR = apply(invRAk, apply(Tk, g0.crR)); }
+      if (fam.mode === 'cone-star3') { cMid = apply(invRAk, apply(Tk, g0.mirMid)); }
       mapOldUR_psu = psuI(); mapOldUM_psu = psuI(); mapOldLower_psu = Tk_psu;
     }
     if (Math.abs(Tnew_psu[0]) <= 1 + 1e-7) continue;
     const len = 2 * Math.acosh(Math.max(1, Math.abs(Tnew_psu[0])));
-    if (!best || len < best.len) best = { km, Tnew_psu, Anew, U1, U2, gL, gR, cL, cR, mapOldLower_psu, mapOldUM_psu, mapOldUR_psu, len };
+    if (!best || len < best.len) best = { km, Tnew_psu, Anew, U1, U2, gL, gR, cMid, mapOldLower_psu, mapOldUM_psu, mapOldUR_psu, len };
   }
 
   const ax = psuAxisOfTrans(best.Tnew_psu);
@@ -1410,7 +1732,7 @@ export function recutConeFeat(state, i, j) {
 
   let tauCp = tauC;
   if (fam.mode === 'cone-star3') {
-    const qMid = midH(apply(Qcut, best.cL), apply(Qcut, best.cR));
+    const qMid = GH.norm(apply(Qcut, best.cMid));
     const { hG: hGp } = pantsConeCuff(fam.baseOrders[mp1.lowerCone], b, Lp);
     const Fgam = GH.frame([0, -Math.sinh(hGp), Math.cosh(hGp)], [Math.sinh(1), -Math.cosh(1) * Math.sinh(hGp), Math.cosh(1) * Math.cosh(hGp)]);
     const qm = apply(invH(Fgam), qMid);
@@ -1571,9 +1893,10 @@ export function recutO33(state, i, j) {
   return { k, perm: newPerm, orders: newPerm.map((c) => fam.baseOrders[c]), L: Lp, tw: twP, b: bo, tau: tauOp, thetas: newThetas, Q: psuToSO21(Q_psu), invQ: psuToSO21(psuInv(Q_psu)) };
 }
 
-/** Unified stationary re-cut across all 7 orbifold families. */
+/** Unified stationary re-cut across all 4-feature orbifold families. */
 export function recut(state, i, j) {
   const mode = FAMILIES[state.k]?.mode;
+  if (mode === 'crown' || mode === 'handle-crown') throw new Error(`recut: ${mode} has a single fixed pair`);
   let res;
   if (mode === 'pillow') res = recut2222(state, i, j);
   else if (mode === 'cones') res = recutH(state, i, j);
@@ -1653,15 +1976,26 @@ export function followTreeData(state, { alt = false } = {}) {
     };
   }
 
-  // Generalized walk for 333*, 333*3, 333x, o33
+  // Generalized walk for 333*, 333*3, 333*∞, 333x, o33, 22*∞ (crown), o*∞ (handle-crown)
   const c = fam.mode === 'handle'
     ? o33Centered(L, tw, state.b ?? fam.defaultB, state.tau ?? fam.defaultTau, { perm: state.perm, thetas: state.thetas, k })
-    : coneFeatCentered(k, L, tw, state.b ?? fam.defaultB, state.tau ?? fam.defaultTau ?? 0, { perm: state.perm, thetas: state.thetas });
+    : fam.mode === 'crown'
+      ? crownCentered(k, L, tw, { perm: state.perm, thetas: state.thetas })
+      : fam.mode === 'handle-crown'
+        ? handleCrownCentered(L, tw, state.b ?? fam.defaultB, state.tau ?? fam.defaultTau, { perm: state.perm, thetas: state.thetas, k })
+        : coneFeatCentered(k, L, tw, state.b ?? fam.defaultB, state.tau ?? fam.defaultTau ?? 0, { perm: state.perm, thetas: state.thetas });
   const toPair = (v) => GH.norm(apply(c.Pmat, v));
   const cut = alt && c.cut.footAlt ? { ...c.cut, footFeat: c.cut.footAlt, footCorner: c.cut.footCornerAlt } : c.cut;
 
-  let periodFwd, legPts;
-  if (fam.mode === 'handle') {
+  let periodFwd = null, periodSegs = null, legPts;
+  if (fam.mode === 'crown') {
+    periodFwd = [cut.UL, cut.UM, cut.UR];
+    legPts = [cut.UR, cut.UM];
+  } else if (fam.mode === 'handle-crown') {
+    const hb = (state.b ?? fam.defaultB) / 2;
+    periodFwd = [cut.cP(-hb), cut.cP(hb), cut.cM(-hb), cut.cM(hb), cut.cP2(-hb)];
+    legPts = [cut.cP(hb), cut.cM(-hb)];
+  } else if (fam.mode === 'handle') {
     const hb = (state.b ?? fam.defaultB) / 2;
     if (cut.mode === 'mixed') {
       if (c.mp.lowerCone === state.perm[0] || c.mp.lowerCone === state.perm[1]) {
@@ -1680,11 +2014,17 @@ export function followTreeData(state, { alt = false } = {}) {
   } else if (c.mp.featPicked) {
     if (fam.mode === 'cone-star3') {
       const footL = GH.norm(apply(invH(cut.TF), cut.footFeat));
-      periodFwd = [cut.A_L, footL];
-      if (cut.footCorner && GH.dist(footL, cut.footCorner) > 1e-7 && GH.dist(cut.footCorner, cut.footFeat) > 1e-7) {
-        periodFwd.push(cut.footCorner);
+      if (fam.corner === Infinity && cut.footCorner && isIdealPt(cut.footCorner)) {
+        const tipL = pointTowardIdeal(footL, cut.footCorner, 6.0);
+        const tipR = pointTowardIdeal(cut.footFeat, cut.footCorner, 6.0);
+        periodSegs = [[cut.A_L, footL], [footL, tipL], [tipR, cut.footFeat], [cut.footFeat, cut.A_R]];
+      } else {
+        periodFwd = [cut.A_L, footL];
+        if (cut.footCorner && GH.dist(footL, cut.footCorner) > 1e-7 && GH.dist(cut.footCorner, cut.footFeat) > 1e-7) {
+          periodFwd.push(cut.footCorner);
+        }
+        periodFwd.push(cut.footFeat, cut.A_R);
       }
-      periodFwd.push(cut.footFeat, cut.A_R);
     } else {
       periodFwd = [cut.A_L, cut.F_L, cut.F_R, cut.A_R];
     }
@@ -1694,20 +2034,39 @@ export function followTreeData(state, { alt = false } = {}) {
     legPts = [cut.UR, cut.UM, cut.A_R, cut.footFeat];
   }
 
-  const fwdVerts = [];
-  for (let m = 0; m <= K; m++) {
-    const Tm = boostX(m * L);
-    for (let idx = m === 0 ? 0 : 1; idx < periodFwd.length; idx++) {
-      fwdVerts.push(toPair(apply(Tm, periodFwd[idx])));
+  let fwdSegs, backSegs;
+  if (periodSegs) {
+    fwdSegs = [];
+    for (let m = 0; m <= K; m++) {
+      const Tm = boostX(m * L);
+      for (const [a, b] of periodSegs) fwdSegs.push([toPair(apply(Tm, a)), toPair(apply(Tm, b))]);
     }
-  }
-  const periodBack = periodFwd.slice().reverse();
-  const backVerts = [];
-  for (let m = 0; m <= K; m++) {
-    const Tm = boostX(-m * L);
-    for (let idx = m === 0 ? 0 : 1; idx < periodBack.length; idx++) {
-      backVerts.push(toPair(apply(Tm, periodBack[idx])));
+    backSegs = [];
+    for (let m = 0; m <= K; m++) {
+      const Tm = boostX(-m * L);
+      for (let idx = periodSegs.length - 1; idx >= 0; idx--) {
+        const [a, b] = periodSegs[idx];
+        backSegs.push([toPair(apply(Tm, b)), toPair(apply(Tm, a))]);
+      }
     }
+  } else {
+    const fwdVerts = [];
+    for (let m = 0; m <= K; m++) {
+      const Tm = boostX(m * L);
+      for (let idx = m === 0 ? 0 : 1; idx < periodFwd.length; idx++) {
+        fwdVerts.push(toPair(apply(Tm, periodFwd[idx])));
+      }
+    }
+    const periodBack = periodFwd.slice().reverse();
+    const backVerts = [];
+    for (let m = 0; m <= K; m++) {
+      const Tm = boostX(-m * L);
+      for (let idx = m === 0 ? 0 : 1; idx < periodBack.length; idx++) {
+        backVerts.push(toPair(apply(Tm, periodBack[idx])));
+      }
+    }
+    fwdSegs = toSegs(fwdVerts);
+    backSegs = toSegs(backVerts);
   }
 
   const cutPts = [];
@@ -1722,13 +2081,13 @@ export function followTreeData(state, { alt = false } = {}) {
   }
   return {
     kind: 'H',
-    fwdSegs: toSegs(fwdVerts),
-    backSegs: toSegs(backVerts),
+    fwdSegs,
+    backSegs,
     cutPts,
     ends: [toPair(offH(-9, 0, 1)), toPair(offH(9, 0, 1))],
     legs,
     extraLegs,
-    feet: [toPair(footOf(legPts[0])), toPair(footOf(legPts[2]))],
+    feet: [toPair(footOf(legPts[0])), toPair(footOf(legPts[2] || legPts[1]))],
   };
 }
 
@@ -1945,13 +2304,15 @@ export function beadOnLoop(loop, u) {
   return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), a[2] + t * (b[2] - a[2])];
 }
 
-/** Parts list passed to buildSurface(parts) for each of the 7 families. */
+/** Parts list passed to buildSurface(parts) for each family. */
 export function surfacePartsFor(k) {
   const fam = FAMILIES[k] || FAMILIES['3333'], cone = (f) => ({ t: 'cone', n: fam.baseOrders[f] });
   if (fam.mode === 'still') return fam.parts.map((p) => ({ ...p }));
   if (fam.mode === 'handle') return [{ t: 'o' }, cone(2), cone(3)];
+  if (fam.mode === 'crown') return [cone(0), cone(1), { t: 'star', corners: [Infinity] }];
+  if (fam.mode === 'handle-crown') return [{ t: 'o' }, { t: 'star', corners: [Infinity] }];
   if (fam.mode === 'cones' || fam.mode === 'pillow' || fam.mode === 'multi') return fam.baseOrders.map((n) => ({ t: 'cone', n }));
-  const cuff = fam.mode === 'cone-x' ? { t: 'x' } : { t: 'star', corners: fam.mode === 'cone-star3' ? [fam.corner || 3] : [] };
+  const cuff = fam.mode === 'cone-x' ? { t: 'x' } : { t: 'star', corners: fam.mode === 'cone-star3' ? [fam.corner ?? 3] : [] };
   return [0, 1, 2, 3].map((f) => (f === fam.featIdx ? cuff : cone(f)));
 }
 
@@ -1964,17 +2325,26 @@ function nearestSite(L, p) {
   return best;
 }
 
-/** Four tappable 3D feature anchors (splits o33 handle into o+ at site 0 and o- at site 1). */
+/** Tappable 3D feature anchors (splits handle into o+ at site 0 and o- at site 1). */
 export function featureAnchorsForBall(built, k = '3333') {
   const L = built.layout;
-  const labels = (FAMILIES[k] || FAMILIES['3333']).featLabels;
-  if ((FAMILIES[k] || FAMILIES['3333']).mode === 'handle') {
+  const fam = FAMILIES[k] || FAMILIES['3333'];
+  const labels = fam.featLabels;
+  if (fam.mode === 'handle') {
     const p2 = built.anchors[1].at(), p3 = built.anchors[2].at();
     return [
       { p: L.sites[0].site.n.map((x) => 1.15 * x), site: 0, label: labels[0] },
       { p: L.sites[1].site.n.map((x) => 1.15 * x), site: 1, label: labels[1] },
       { p: p2, site: nearestSite(L, p2), label: labels[2] },
       { p: p3, site: nearestSite(L, p3), label: labels[3] },
+    ];
+  }
+  if (fam.mode === 'handle-crown') {
+    const p2 = built.anchors[1].at();
+    return [
+      { p: L.sites[0].site.n.map((x) => 1.15 * x), site: 0, label: labels[0] },
+      { p: L.sites[1].site.n.map((x) => 1.15 * x), site: 1, label: labels[1] },
+      { p: p2, site: nearestSite(L, p2), label: labels[2] },
     ];
   }
   return built.anchors.map((a, idx) => {
@@ -1999,6 +2369,8 @@ export function centredFor(state, { dark = false, commas = null } = {}) {
   if (fam.mode === 'pillow') return pillowCentered(state.L, state.tw, { thetas: state.thetas, perm: state.perm, commas });
   if (fam.mode === 'cones') return fourConeCentered(state.orders, state.L, state.tw, { thetas: state.thetas, perm: state.perm, k: state.k, commas });
   if (fam.mode === 'handle') return o33Centered(state.L, state.tw, state.b ?? fam.defaultB, state.tau ?? fam.defaultTau, { thetas: state.thetas, perm: state.perm, dark, k: state.k, commas });
+  if (fam.mode === 'crown') return crownCentered(state.k, state.L, state.tw, { thetas: state.thetas, perm: state.perm, commas });
+  if (fam.mode === 'handle-crown') return handleCrownCentered(state.L, state.tw, state.b ?? fam.defaultB, state.tau ?? fam.defaultTau, { thetas: state.thetas, perm: state.perm, dark, k: state.k, commas });
   return coneFeatCentered(state.k, state.L, state.tw, state.b ?? fam.defaultB, state.tau ?? fam.defaultTau ?? 0, { thetas: state.thetas, perm: state.perm, commas });
 }
 const paisley = createPaisley({ families: FAMILIES, centred: (st, commas) => centredFor(st, { commas }), GH, GE });
@@ -2089,14 +2461,20 @@ export const multiBuild = (state) => multi.build(state.orders, state.Ls, state.t
 
 /** The pattern of an orbifold shown still: the Classification of Surfaces page's own tile and print, its tile lines and all. */
 function stillModel(fam) {
-  const sig = parseSignature(fam.k);
-  const D = domainOf(sig), A = analyse(D), tokens = tokensOf(sig);
+  const sig = parseIdeal(fam.k);
+  const ideal = hasInfinity(sig);
+  const D = ideal ? domainOfIdeal(sig) : domainOf(sig);
+  const A = ideal ? analyseIdeal(D) : analyse(D);
+  const tokens = tokensOf(sig);
   let binding = [];
-  try { binding = bind(tokens, A); } catch {}
-  return { D, A, tokens, binding, home: [], outline: false, lines: [], dots: [], marks: null };
+  try { binding = ideal ? bindIdeal(tokens, A) : bind(tokens, A); } catch {}
+  return {
+    D, A, tokens, binding, home: [], outline: false, lines: [], dots: [], marks: null,
+    ...(ideal ? { design: (d, a, seed) => designIdeal(d, a, seed) } : {}),
+  };
 }
 
-/** Map each signature token of a 4-feature `pairs` orbifold (in `tokensOf` order) to its pattern feature descriptor. */
+/** Map each signature token of an interactive orbifold (in `tokensOf` order) to its pattern feature descriptor. */
 function pairsBinding(fam, state, D, A, home) {
   const G = fam.kind === 'E' ? GE : GH;
   const clsForFeat = (feat) => {
@@ -2105,6 +2483,7 @@ function pairsBinding(fam, state, D, A, home) {
     if (!p) return -1;
     let bestV = -1, bestD = Infinity;
     for (let vi = 0; vi < D.verts.length; vi++) {
+      if (D.ideal && D.ideal[vi]) continue;
       const dd = G.dist(D.verts[vi], p);
       if (dd < bestD) { bestD = dd; bestV = vi; }
     }
@@ -2115,6 +2494,19 @@ function pairsBinding(fam, state, D, A, home) {
   }
   if (fam.mode === 'handle') {
     return [{ t: 'o', k: 0 }, { t: 'd', role: 'cone', cls: clsForFeat(2) }, { t: 'd', role: 'cone', cls: clsForFeat(3) }];
+  }
+  if (fam.mode === 'crown') {
+    const cornerCls = A.stars[0] && A.stars[0].corners.length ? A.stars[0].corners[0] : A.cls[0];
+    return [
+      { t: 'd', role: 'cone', cls: clsForFeat(0) },
+      { t: 'd', role: 'cone', cls: clsForFeat(1) },
+      { t: '*', star: 0 },
+      { t: 'd', role: 'corner', cls: cornerCls, star: 0 },
+    ];
+  }
+  if (fam.mode === 'handle-crown') {
+    const cornerCls = A.stars[0] && A.stars[0].corners.length ? A.stars[0].corners[0] : A.cls[0];
+    return [{ t: 'o', k: 0 }, { t: '*', star: 0 }, { t: 'd', role: 'corner', cls: cornerCls, star: 0 }];
   }
   const cones = [0, 2, 3].map((f) => ({ t: 'd', role: 'cone', cls: clsForFeat(f) }));
   if (fam.mode === 'cone-x') return cones.concat([{ t: 'x', k: 0 }]);

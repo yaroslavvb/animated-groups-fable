@@ -47,6 +47,10 @@ import { PRINT_FRONT, hexToRgb } from '../../classification-of-surfaces/src/vend
 import { pairStyle } from '../../classification-of-surfaces/src/sym/pairs.js';
 import { invH, psuI, psuNorm, psuInv, psuMul, psuBoostX, psuApplyDisc, psuToSO21, so21ToPSU, discDist } from './handles.js';
 import { createHyperbolicGL, getLastGlInitError } from './pattern-gl.js';
+import {
+  isIdealPt, toDiscAny, pointTowardIdeal, footOnAny, domainAreaH, designIdeal,
+  parabolicJumpDisc, maxCuspDepthDisc,
+} from './ideal.js';
 
 const TAU = 2 * Math.PI;
 export const BLUE = [0, 0.447, 0.698], RED = [0.835, 0.369, 0];
@@ -238,6 +242,16 @@ export function locateTilePSU(D, A, targetDisc, maxSteps = 400) {
       if (s < minSq) minSq = s;
     }
     if (minSq >= -1e-11) return { g: gAcc, inside: true, steps: step };
+    if (A.ideals && A.ideals.length) {
+      const jmp = parabolicJumpDisc(A.ideals, qD);
+      if (jmp) {
+        gAcc = psuMul(gAcc, jmp.gJump);
+        pD = atD;
+        lastEdge = -1;
+        zeroRun = 0;
+        continue;
+      }
+    }
 
     const pK = discToKlein(pD);
     let bestEdge = -1, bestT = Infinity;
@@ -287,12 +301,31 @@ export function tilesPSU(D, A, { focus = [0, 0], radius = 5.6, max = 4200, ms = 
   const maps2 = A.maps2 || A.maps.map((M, i) => so21ToPSU(M, !!(D.edges[i].mirror || D.edges[i].rev)));
   const toDisc = (p) => [p[0] / (1 + p[2]), p[1] / (1 + p[2])];
   const atD = toDisc(D.at);
-  const samplesD = [atD, ...D.verts.map(toDisc)];
+  const samplesD = [atD];
   for (let i = 0; i < n; i++) {
-    const a = D.verts[i], b = D.verts[(i + 1) % n], len = G.dist(a, b);
-    if (len > 2.0) {
-      const k = Math.ceil(len / 2.0);
-      for (let s = 1; s < k; s++) samplesD.push(toDisc(hypLerp(G, a, b, s / k)));
+    if (!(D.ideal && D.ideal[i]) && !isIdealPt(D.verts[i])) samplesD.push(toDisc(D.verts[i]));
+  }
+  for (let i = 0; i < n; i++) {
+    const a = D.verts[i], b = D.verts[(i + 1) % n];
+    const aInf = (D.ideal && D.ideal[i]) || isIdealPt(a);
+    const bInf = (D.ideal && D.ideal[(i + 1) % n]) || isIdealPt(b);
+    if (!aInf && !bInf) {
+      const len = G.dist(a, b);
+      if (len > 2.0) {
+        const k = Math.ceil(len / 2.0);
+        for (let s = 1; s < k; s++) samplesD.push(toDisc(hypLerp(G, a, b, s / k)));
+      }
+    } else if (!aInf && bInf) {
+      for (const d of [1.5, 3.0, 4.5]) samplesD.push(toDisc(pointTowardIdeal(a, b, d)));
+    } else if (aInf && !bInf) {
+      for (const d of [1.5, 3.0, 4.5]) samplesD.push(toDisc(pointTowardIdeal(b, a, d)));
+    } else {
+      const f = footOnAny(D.at, a, b);
+      samplesD.push(toDisc(f));
+      for (const d of [1.5, 3.0, 4.5]) {
+        samplesD.push(toDisc(pointTowardIdeal(f, a, d)));
+        samplesD.push(toDisc(pointTowardIdeal(f, b, d)));
+      }
     }
   }
   if (extraSamples && extraSamples.length) {
@@ -587,8 +620,8 @@ export function createPattern(canvas, opts = {}) {
     const also = !pick && model.marks ? new Set(model.marks) : null;          // corner classes brought out together (a pair of features)
     const hasHandleLines = (model.lines || []).some((ln) => ln.role === 'o');
 
-    const X = (p) => (kind === 'H' ? cx + (R * p[0]) / (1 + p[2]) : cx + R * p[0]);
-    const Y = (p) => (kind === 'H' ? cy - (R * p[1]) / (1 + p[2]) : cy - R * p[1]);
+    const X = (p) => (kind === 'H' ? cx + R * (isIdealPt(p) ? p[0] / p[2] : p[0] / (1 + p[2])) : cx + R * p[0]);
+    const Y = (p) => (kind === 'H' ? cy - R * (isIdealPt(p) ? p[1] / p[2] : p[1] / (1 + p[2])) : cy - R * p[1]);
     const lerp = (a, b, t) => G.norm([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]);
     const lerpEdge = (a, b, u) => (kind === 'H' ? hypLerp(G, a, b, u) : lerp(a, b, u));
     const hypArcD = (path, ax, ay, sx1, sy1, bx, by, sx2, sy2, move) => {
@@ -610,8 +643,7 @@ export function createPattern(canvas, opts = {}) {
       path.arc(scx, scy, sr, a1, a2, da < 0);
     };
     const hypArc = (path, a, b, move) => {
-      const za = 1 + a[2], zb = 1 + b[2];
-      const ax = a[0] / za, ay = a[1] / za, bx = b[0] / zb, by = b[1] / zb;
+      const [ax, ay] = toDiscAny(a), [bx, by] = toDiscAny(b);
       hypArcD(path, ax, ay, cx + R * ax, cy - R * ay, bx, by, cx + R * bx, cy - R * by, move);
     };
     // a small shape that need not be convex (the comma): on the sphere, whatever of it is behind the ball is pressed
@@ -880,12 +912,22 @@ export function createPattern(canvas, opts = {}) {
     const hScale = kind === 'H' ? Math.min(0.75, Math.max(0.45, 0.30 * Math.sqrt(area))) : 0.45;
     const markScale = kind === 'H' ? Math.min(0.75, Math.max(0.20, 0.30 * Math.sqrt(area))) : 0.45;
     const segBucket = (a, q) => {
-      const midZ = (a[2] + q[2]) / Math.sqrt(Math.max(1e-12, 2 * (1 + a[2] * q[2] - a[0] * q[0] - a[1] * q[1])));
-      const sPx = (hScale * R) / (1 + Math.min(a[2], q[2], midZ));
+      const aInf = isIdealPt(a), qInf = isIdealPt(q);
+      let minZSeg;
+      if (aInf || qInf) {
+        const ft = footOnAny(G.origin, a, q);
+        minZSeg = ft[2];
+        if (!aInf && a[2] < minZSeg) minZSeg = a[2];
+        if (!qInf && q[2] < minZSeg) minZSeg = q[2];
+      } else {
+        const midZ = (a[2] + q[2]) / Math.sqrt(Math.max(1e-12, 2 * (1 + a[2] * q[2] - a[0] * q[0] - a[1] * q[1])));
+        minZSeg = Math.min(a[2], q[2], midZ);
+      }
+      const sPx = (hScale * R) / (1 + minZSeg);
       return sPx >= 20 ? 0 : sPx >= 7 ? 1 : 2;
     };
     // the corner classes that get a mark, and from which corner each is drawn
-    const marked = A.classes.filter((c) => c.n > 1).map((c) => {
+    const marked = A.classes.filter((c) => c.n > 1 && Number.isFinite(c.n)).map((c) => {
       const ref = model.markRefs && model.markRefs[c.id];
       const v = ref ? ref.v : c.verts[0];
       let toward = null;
@@ -910,7 +952,7 @@ export function createPattern(canvas, opts = {}) {
       if (kind === 'H') {
         const m6 = M[6], m7 = M[7], m8 = M[8];
         let minZ = c[2];
-        for (let i = 0; i < n; i++) if (P[i][2] < minZ) minZ = P[i][2];
+        for (let i = 0; i < n; i++) if (!(D.ideal && D.ideal[i]) && P[i][2] < minZ) minZ = P[i][2];
         for (let i = 0; i < hMidSamples.length; i++) {
           const s = hMidSamples[i], sz = m6 * s[0] + m7 * s[1] + m8 * s[2];
           if (sz < minZ) minZ = sz;
@@ -925,7 +967,9 @@ export function createPattern(canvas, opts = {}) {
         effPx = (hScale * R) / (1 + minZ);
         b = effPx >= 20 ? 0 : effPx >= 7 ? 1 : 2;
         for (let i = 0; i < n; i++) {
-          const pi = P[i], invZ = 1 / (1 + pi[2]);
+          const pi = P[i];
+          const isInf = (D.ideal && D.ideal[i]) || isIdealPt(pi);
+          const invZ = isInf ? 1 / pi[2] : 1 / (1 + pi[2]);
           const dx = pi[0] * invZ, dy = pi[1] * invZ;
           DX[i] = dx; DY[i] = dy;
           SX[i] = cx + R * dx; SY[i] = cy - R * dy;
@@ -1010,7 +1054,8 @@ export function createPattern(canvas, opts = {}) {
             ? Math.atan2(-(u[1] * (1 + p[2]) - p[1] * u[2]), u[0] * (1 + p[2]) - p[0] * u[2])
             : Math.atan2(-u[1], u[0]);
         } else {
-          const q = lerpEdge(p, mk.toward === null ? c : P[mk.toward], 0.06);
+          const tgt = mk.toward === null ? c : P[mk.toward];
+          const q = (kind === 'H' && isIdealPt(tgt)) ? pointTowardIdeal(p, tgt, 0.06) : lerpEdge(p, tgt, 0.06);
           ang = Math.atan2(Y(q) - Y(p), X(q) - X(p));
         }
         const x = X(p), y = Y(p);
@@ -1293,19 +1338,36 @@ export function createPattern(canvas, opts = {}) {
       }
     }, ms);
   };
+  const CUSP_DEPTH_MAX = 2.6;
+  const hypCuspDepth = (vTest) => {
+    const focus = psuApplyDisc(psuInv(vTest), [0, 0]);
+    const { g } = locateTilePSU(model.D, model.A, focus);
+    const qD = clampDisc(psuApplyDisc(psuInv(g), focus));
+    return maxCuspDepthDisc(model.A.ideals, qD);
+  };
+  const allowHypView = (vNext, vCur = vPsu) => {
+    if (!model || !model.A || !model.A.ideals || !model.A.ideals.length) return true;
+    const dNext = hypCuspDepth(vNext);
+    if (dNext <= CUSP_DEPTH_MAX) return true;
+    return dNext < hypCuspDepth(vCur) - 1e-6;
+  };
   const applyWheelStep = (vx, vy) => {
     const d = Math.hypot(vx, vy);
     if (!(d > 1e-12)) return;
-    panDist += d;
     if (G.kind === 'H') {
       const stepPsu = psuBoostVec(vx, vy);
+      const nextPsu = psuMul(stepPsu, vPsu);
+      if (!allowHypView(nextPsu, vPsu)) { wRemX *= 0.2; wRemY *= 0.2; wLeadX *= 0.2; wLeadY *= 0.2; return; }
+      panDist += d;
       lastStepRotDeg = 2 * Math.atan2(Math.abs(stepPsu[1]), Math.abs(stepPsu[0])) * (180 / Math.PI);
-      vPsu = psuMul(stepPsu, vPsu);
+      vPsu = nextPsu;
       V = psuToSO21(vPsu); vRev = !!vPsu[4];
     } else if (G.kind === 'E') {
+      panDist += d;
       lastStepRotDeg = 0;
       V = G.fix(mul(G.translate(G.origin, [vx, vy, 1]), V), vHand());
     } else {
+      panDist += d;
       lastStepRotDeg = 0;
       V = G.fix(mul(G.translate(G.origin, G.polar(d, Math.atan2(vy, vx))), V), vHand());
     }
@@ -1399,9 +1461,13 @@ export function createPattern(canvas, opts = {}) {
         const T = G.translate(unproject(x, y), unproject(x + dx, y + dy));
         if (G.kind === 'H') {
           const stepPsu = so21ToPSU(T, false);
-          lastStepRotDeg = 2 * Math.atan2(Math.abs(stepPsu[1]), Math.abs(stepPsu[0])) * (180 / Math.PI);
-          vPsu = psuMul(stepPsu, vPsu);
-          V = psuToSO21(vPsu); vRev = !!vPsu[4];
+          const nextPsu = psuMul(stepPsu, vPsu);
+          if (!allowHypView(nextPsu, vPsu)) { vx = 0; vy = 0; }
+          else {
+            lastStepRotDeg = 2 * Math.atan2(Math.abs(stepPsu[1]), Math.abs(stepPsu[0])) * (180 / Math.PI);
+            vPsu = nextPsu;
+            V = psuToSO21(vPsu); vRev = !!vPsu[4];
+          }
         } else {
           lastStepRotDeg = 0;
           V = G.fix(mul(T, V), vHand());
@@ -1463,11 +1529,16 @@ export function createPattern(canvas, opts = {}) {
     const p = unproject(x, y);
     const T = G.translate(drag.p0, p);
     if (G.kind === 'H') {
-      vPsu = psuMul(so21ToPSU(T, false), drag.v0Psu);
-      V = psuToSO21(vPsu); vRev = !!vPsu[4];
-      drag.v0Psu = recentre(drag.v0Psu);
-      // a very long stroke: start afresh from here, so that no huge slide has to be undone by a huge view
-      if (G.dist(drag.p0, p) > 2.6) { drag.p0 = p; drag.v0Psu = vPsu.slice(); drag.V0 = V.slice(); }
+      const nextPsu = psuMul(so21ToPSU(T, false), drag.v0Psu);
+      if (allowHypView(nextPsu, vPsu)) {
+        vPsu = nextPsu;
+        V = psuToSO21(vPsu); vRev = !!vPsu[4];
+        drag.v0Psu = recentre(drag.v0Psu);
+        // a very long stroke: start afresh from here, so that no huge slide has to be undone by a huge view
+        if (G.dist(drag.p0, p) > 2.6) { drag.p0 = p; drag.v0Psu = vPsu.slice(); drag.V0 = V.slice(); }
+      } else {
+        drag.p0 = p; drag.v0Psu = vPsu.slice(); drag.V0 = V.slice();
+      }
     } else {
       V = G.fix(mul(T, drag.V0), vHand());
       drag.V0 = recentre(drag.V0);
@@ -1545,7 +1616,9 @@ export function createPattern(canvas, opts = {}) {
     }
     const T = wheelPanTransform(G, lay().R, dx, dy);
     if (G.kind === 'H') {
-      vPsu = psuMul(so21ToPSU(T, false), vPsu);
+      const nextPsu = psuMul(so21ToPSU(T, false), vPsu);
+      if (!allowHypView(nextPsu, vPsu)) return;
+      vPsu = nextPsu;
       V = psuToSO21(vPsu); vRev = !!vPsu[4];
     } else {
       V = G.fix(mul(T, V), vHand());
@@ -1575,7 +1648,9 @@ export function createPattern(canvas, opts = {}) {
     const step = G.kind === 'E' ? 0.5 * Math.sqrt(area) : G.kind === 'S' ? 0.2 : 0.35;
     const T = G.translate(G.origin, G.polar(step, Math.atan2(d[1], d[0])));
     if (G.kind === 'H') {
-      vPsu = psuMul(so21ToPSU(T, false), vPsu);
+      const nextPsu = psuMul(so21ToPSU(T, false), vPsu);
+      if (!allowHypView(nextPsu, vPsu)) return;
+      vPsu = nextPsu;
       V = psuToSO21(vPsu); vRev = !!vPsu[4];
     } else {
       V = G.fix(mul(T, V), vHand());
@@ -1606,16 +1681,33 @@ export function createPattern(canvas, opts = {}) {
       if (G.kind === 'H' && m.D.n) {
         const Dn = m.D.n, Dv = m.D.verts;
         for (let i = 0; i < Dn; i++) {
-          const a = Dv[i], b = Dv[(i + 1) % Dn], len = G.dist(a, b);
-          if (len > 2.0) {
-            const k = Math.ceil(len / 2.0);
-            for (let s = 1; s < k; s++) hMidSamples.push(hypLerp(G, a, b, s / k));
+          const a = Dv[i], b = Dv[(i + 1) % Dn];
+          const aInf = (m.D.ideal && m.D.ideal[i]) || isIdealPt(a);
+          const bInf = (m.D.ideal && m.D.ideal[(i + 1) % Dn]) || isIdealPt(b);
+          if (!aInf && !bInf) {
+            const len = G.dist(a, b);
+            if (len > 2.0) {
+              const k = Math.ceil(len / 2.0);
+              for (let s = 1; s < k; s++) hMidSamples.push(hypLerp(G, a, b, s / k));
+            }
+          } else if (!aInf && bInf) {
+            for (const d of [1.5, 3.0, 4.5]) hMidSamples.push(pointTowardIdeal(a, b, d));
+          } else if (aInf && !bInf) {
+            for (const d of [1.5, 3.0, 4.5]) hMidSamples.push(pointTowardIdeal(b, a, d));
+          } else {
+            const f = footOnAny(m.D.at, a, b);
+            hMidSamples.push(f);
+            for (const d of [1.5, 3.0, 4.5]) {
+              hMidSamples.push(pointTowardIdeal(f, a, d));
+              hMidSamples.push(pointTowardIdeal(f, b, d));
+            }
           }
         }
       }
-      reach = m.D.n ? Math.max(...m.D.verts.map((v) => G.dist(v, m.D.at))) : 0;
-      area = m.D.n ? Math.abs(G.area(m.D.verts)) || 1 : 1;
-      des = (m.design || design)(m.D);
+      const finVerts = m.D.n ? m.D.verts.filter((v, i) => G.kind !== 'H' || (!(m.D.ideal && m.D.ideal[i]) && !isIdealPt(v))) : [];
+      reach = finVerts.length ? Math.max(...finVerts.map((v) => G.dist(v, m.D.at))) : (m.D.n ? 3.5 : 0);
+      area = m.D.hasIdeal ? domainAreaH(m.D, m.A) : (m.D.n ? Math.abs(G.area(m.D.verts)) || 1 : 1);
+      des = (m.design || (m.D.hasIdeal ? designIdeal : design))(m.D);
       desAt = des.map((sh) => {
         if (!sh.pts || !sh.pts.length) return m.D.at;
         const s = [0, 0, 0];

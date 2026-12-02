@@ -1,47 +1,45 @@
 // custom.js — a typed signature as one of this page's families (the text field after the chips). Pure: no DOM, no engine.
 //
-// The page cuts an orbifold between two pairs of FEATURES, so it takes exactly four of them. A feature is
-//   a cone point          a digit before any star
-//   a mirror              a star, with the digits after it as its corners
+// The page cuts an orbifold between two pairs of FEATURES, so it takes four of them (or three for a crown with one
+// corner at infinity: 22∗∞, 33∗∞, o∗∞). A feature is
+//   a cone point          a digit 2..9 (or ∞, typed i) before any star
+//   a mirror              a star, with the orders after it as its corners (2..9 or ∞)
 //   a crosscap            a cross
 //   one side of a handle  a ring is two features, o+ and o-
-// The engine (handles.js) builds four shapes of orbifold, with any orders 2 .. 9 in them:
+// The engine (handles.js) builds interactive families with full Fenchel–Nielsen sliders:
 //   four cone points                          2345     mode 'cones'
 //   three cone points and a mirror            234*     mode 'cone-star'
-//   three cone points, a mirror, one corner   234*5    mode 'cone-star3'
+//   three cone points, a mirror, one corner   234*5, 333*∞  mode 'cone-star3' (finite corner or corner at infinity)
 //   three cone points and a crosscap          234x     mode 'cone-x'
 //   a handle and two cone points              o23      mode 'handle'
+//   two cone points and an infinity crown     22*∞     mode 'crown' (Length, Twist)
+//   a handle and an infinity crown            o*∞      mode 'handle-crown' (Length, Twist, Handle len, Handle shift)
 // (2222 alone is flat: the page's own Euclidean family, which handles.js knows by name.)
 //
-// Since Thu 26 Nov 2026 the page shows every other signature too (his ask: "allow modifying more orbifolds, more
-// than just 2 pairs ones like 2222 … Also support other orbifolds which don't have these parameters. In that case,
-// the pair controls are just disabled"):
+// Beyond those:
 //   five or six cone points                   22233    mode 'multi' (multi.js): a cut, a Length and a Twist a pair
-//   any other signature that has a pattern    237, ∗2222, 3∗3, oo    mode 'still': the Classification of Surfaces
-//                                             page's pattern and surface, with the pair controls switched off
-// What is left has no pattern at all (one cone point alone, two of different orders): whyNot() says so.
-//
-// The signature's grammar is the Classification of Surfaces page's (catalog.js parse); readSignature() takes it as
-// people type it.
+//   any other signature that has a pattern    237, ∗2222, 33∗2∞, ∗23∞, 23∞, oo   mode 'still': pair controls off
+// What is left has no pattern (one cone point alone, two of different orders, or flat friezes like 2∗∞, ∗∞∞): whyNot() says so.
 
-import { parse, textOf, tokensOf, tokenAt, domainOf, whyNot as noPattern } from '../../classification-of-surfaces/src/sym/catalog.js';
+import { textOf, tokensOf, tokenAt, domainOf, whyNot as noPattern } from '../../classification-of-surfaces/src/sym/catalog.js';
 import { multiSpec } from './multi.js';
+import {
+  parseIdeal, hasInfinity, orderText, sigTextAscii, sigTextPretty,
+  costOfAny, isFrieze, domainOfIdeal,
+} from './ideal.js';
+import { fval } from '../../classification-of-surfaces/src/sym/orbifold.js';
 
 /**
  * A signature as people type it, or null for what is none: spaces and commas anywhere; ∗ or *; × or x or X; ○ or o
- * or O or 0; and the rings and crosses wherever they were put (their place says nothing: catalog.js writes rings
- * first and crosses last). What is left must read as digits 2 .. 9, then stars, each with its digits. Nothing typed
- * is the empty signature.
+ * or O or 0; ∞ or i or I or inf or infinity; and rings and crosses wherever they were put. What is left must read as
+ * orders (2..9 or ∞), then stars, each with its corner orders. Nothing typed is the empty signature.
  */
 export function readSignature(text) {
-  const s = String(text == null ? '' : text).replace(/[\s,;·]+/g, '').replace(/[∗＊⋆✱]/g, '*').replace(/[×✕✖X]/g, 'x').replace(/[○◦∘◯oO0]/g, 'o');
-  if (!/^[2-9*xo]*$/.test(s)) return null;
-  const count = (ch) => s.split(ch).length - 1;
-  return parse('o'.repeat(count('o')) + s.replace(/[ox]/g, '') + 'x'.repeat(count('x')));
+  return parseIdeal(text);
 }
 
-/** What was typed as catalog.js writes it ("3 3 3 ∗ 3" is "333*3"), or null for what is no signature. */
-export const canonText = (text) => { const sig = readSignature(text); return sig ? textOf(sig) : null; };
+/** What was typed in canonical ASCII form ("3 3 3 ∗ ∞" is "333*i", "3 3 3 ∗ 3" is "333*3"), or null. */
+export const canonText = (text) => { const sig = readSignature(text); return sig ? sigTextAscii(sig) : null; };
 
 /** The features of a signature, in reading order: rings (two each), cone points, mirrors, crosses. */
 export function featuresOf(sig) {
@@ -53,24 +51,29 @@ export function featuresOf(sig) {
   return out;
 }
 
-/** A feature as the page writes it on a button: 3, ∗, ∗5, ×, o⁺, o⁻. */
-export const featureLabel = (f) => (f.t === 'cone' ? String(f.n) : f.t === 'star' ? '∗' + f.corners.join('') : f.t === 'x' ? '×' : f.side === '+' ? 'o⁺' : 'o⁻');
+/** A feature as the page writes it on a button: 3, ∞, ∗, ∗5, ∗∞, ×, o⁺, o⁻. */
+export const featureLabel = (f) => (
+  f.t === 'cone' ? orderText(f.n)
+    : f.t === 'star' ? '∗' + f.corners.map(orderText).join('')
+      : f.t === 'x' ? '×'
+        : f.side === '+' ? 'o⁺' : 'o⁻'
+);
 
-/** A signature as the page's chips write it: 234∗5, 234×, o23. */
-export const prettyOf = (sig) => 'o'.repeat(sig.o) + sig.cones.join('') + sig.stars.map((c) => '∗' + c.join('')).join('') + '×'.repeat(sig.x);
+/** A signature as the page's chips write it: 234∗5, 333∗∞, 22∗∞, 234×, o23, o∗∞. */
+export const prettyOf = (sig) => sigTextPretty(sig);
 
 /**
- * What handles.js needs to build a signature, or null where it cannot:
+ * What handles.js needs to build a 4-feature pair signature, or null where it cannot:
  *   { k, label, mode, baseOrders, featLabels, featIdx?, corner? }
- * The features are numbered as the engine's own families number them: the cuff second among three cone points
- * (333∗ is 3, ∗, 3, 3), the two sides of the handle first (o33 is o⁺, o⁻, 3, 3).
+ * Supports finite orders 2..9 on all four-feature shapes, plus corner = Infinity on `cone-star3` (e.g. 333∗∞, 222∗∞, 234∗∞).
  */
 export function specOf(sig) {
   if (!sig) return null;
-  const c = sig.cones, k = textOf(sig), label = prettyOf(sig);
+  const c = sig.cones, k = sigTextAscii(sig), label = prettyOf(sig);
+  if (c.some((n) => !Number.isFinite(n))) return null;
   const cuffs = sig.o + sig.stars.length + sig.x;
   if (cuffs === 0 && c.length === 4) {
-    if (c.every((n) => n === 2)) return null;          // flat: the Euclidean 2222
+    if (c.every((n) => n === 2)) return null; // flat: the Euclidean 2222
     return { k, label, mode: 'cones', baseOrders: c.slice(), featLabels: c.map(String) };
   }
   if (cuffs !== 1) return null;
@@ -81,68 +84,141 @@ export function specOf(sig) {
   if (sig.stars.length === 1) {
     const corners = sig.stars[0];
     if (corners.length === 0) return { ...base, mode: 'cone-star', featLabels: [String(c[0]), '∗', String(c[1]), String(c[2])] };
-    if (corners.length === 1) return { ...base, mode: 'cone-star3', corner: corners[0], featLabels: [String(c[0]), '∗' + corners[0], String(c[1]), String(c[2])] };
+    if (corners.length === 1) {
+      return { ...base, mode: 'cone-star3', corner: corners[0], featLabels: [String(c[0]), '∗' + orderText(corners[0]), String(c[1]), String(c[2])] };
+    }
   }
   return null;
 }
 
-/** The same from text as typed ("234*5", "234∗5", "2 3 4 x"); null for what is no signature or what the engine cannot build. */
+/**
+ * Three-feature infinity-mirror crowns with exact full-dimensional Fenchel–Nielsen coordinates:
+ *   p q ∗ ∞  (22∗∞, 23∗∞, 33∗∞, ...): mode 'crown' (2 params: Length L, Twist tw; sinh(L/2) sinh(wMir) = 1)
+ *   o ∗ ∞    (handle + ∗∞):            mode 'handle-crown' (4 params: Length L, Twist tw, Handle len b, Handle shift tau)
+ */
+export function crownSpec(sig) {
+  if (!sig || sig.x !== 0 || sig.stars.length !== 1) return null;
+  const corners = sig.stars[0];
+  if (corners.length !== 1 || corners[0] !== Infinity) return null;
+  const k = sigTextAscii(sig), label = prettyOf(sig);
+  if (sig.o === 0 && sig.cones.length === 2 && sig.cones.every(Number.isFinite)) {
+    const [p, q] = sig.cones;
+    return {
+      k, label, mode: 'crown', kind: 'H', corner: Infinity, featIdx: 2,
+      baseOrders: [p, q, 0], featLabels: [String(p), String(q), '∗∞'],
+    };
+  }
+  if (sig.o === 1 && sig.cones.length === 0) {
+    return {
+      k, label, mode: 'handle-crown', kind: 'H', corner: Infinity, featIdx: 2,
+      baseOrders: [0, 0, 0], featLabels: ['o⁺', 'o⁻', '∗∞'],
+    };
+  }
+  return null;
+}
+
+/** The same from text as typed ("234*5", "333*∞", "2 3 4 x"); null for what is not a 4-feature pair shape. */
 export const customSpec = (text) => specOf(readSignature(text));
 
 /**
  * How many numbers an orbifold's shape has (the dimension of its space of shapes): 3 for each handle and crosscap
- * beyond a sphere, 2 for each cone point, 1 for each corner, counted as -3 chi + 2 cones + corners with chi the
- * Euler characteristic of the surface under it (a mirror is a hole). 0 or less: rigid.
+ * beyond a sphere, 2 for each cone point (or cusp), 1 for each corner (finite or at infinity). 0 or less: rigid.
  */
 export function movesOf(sig) {
-  // on the plane a pattern's size is no shape, and a torus, a Klein bottle, a band keep numbers the count below misses
-  const flat = { o: 2, xx: 1, '**': 1, '*x': 1, 2222: 2, '*2222': 1, '22*': 1, '22x': 1, '2*22': 1 }[textOf(sig)];
+  const flat = { o: 2, xx: 1, '**': 1, '*x': 1, 2222: 2, '*2222': 1, '22*': 1, '22x': 1, '2*22': 1 }[sigTextAscii(sig)];
   if (flat !== undefined) return flat;
   const corners = sig.stars.reduce((s, c) => s + c.length, 0);
   return Math.max(0, -3 * (2 - 2 * sig.o - sig.x - sig.stars.length) + 2 * sig.cones.length + corners);
 }
 
 /**
- * A signature the page shows without pair controls: any that has a pattern (catalog.js domainOf) and is neither
- * four features of the engine's shapes nor five or six cone points.
- *   { k, label, mode: 'still', kind: 'S' | 'E' | 'H', featLabels, parts (for surface.js buildSurface), moves, rigid }
+ * A signature the page shows without pair controls: any that has a pattern (catalog.js domainOf for finite orders,
+ * ideal.js domainOfIdeal for hyperbolic orbifolds with ∞) and is not handled by an interactive mode.
  */
 export function stillSpec(sig) {
-  if (!sig || featuresOf(sig).length === 0 || textOf(sig) === '2222' || specOf(sig) || multiSpec(sig)) return null;          // (nothing typed is no orbifold to show)
+  if (!sig || featuresOf(sig).length === 0 || sigTextAscii(sig) === '2222' || specOf(sig) || crownSpec(sig) || multiSpec(sig)) return null;
   let D = null;
-  try { D = domainOf(sig); } catch (err) { D = null; }
+  try {
+    D = hasInfinity(sig) ? domainOfIdeal(sig) : domainOf(sig);
+  } catch {
+    D = null;
+  }
   if (!D) return null;
   const parts = [];
   for (let i = 0; i < sig.o; i++) parts.push({ t: 'o' });
   for (const n of sig.cones) parts.push({ t: 'cone', n });
   for (const corners of sig.stars) parts.push({ t: 'star', corners: corners.slice() });
   for (let i = 0; i < sig.x; i++) parts.push({ t: 'x' });
-  const featLabels = parts.map((p) => (p.t === 'cone' ? String(p.n) : p.t === 'star' ? '∗' + p.corners.join('') : p.t === 'x' ? '×' : 'o'));
+  const featLabels = parts.map((p) => (
+    p.t === 'cone' ? orderText(p.n)
+      : p.t === 'star' ? '∗' + p.corners.map(orderText).join('')
+        : p.t === 'x' ? '×' : 'o'
+  ));
   const moves = movesOf(sig);
-  return { k: textOf(sig), label: prettyOf(sig), mode: 'still', kind: D.G.kind, featLabels, parts, moves, rigid: moves === 0 || D.G.kind === 'S' };
+  return { k: sigTextAscii(sig), label: prettyOf(sig), mode: 'still', kind: D.G.kind, featLabels, parts, moves, rigid: moves === 0 || D.G.kind === 'S' };
 }
 
-/** How the page shows a signature: 'pairs' (four features), 'multi' (five or six cone points), 'still', or null. */
-export const kindOf = (sig) => (!sig ? null : textOf(sig) === '2222' || specOf(sig) ? 'pairs' : multiSpec(sig) ? 'multi' : stillSpec(sig) ? 'still' : null);
+/** How the page shows a signature: 'pairs', 'crown', 'multi', 'still', or null. */
+export const kindOf = (sig) => (
+  !sig ? null
+    : sigTextAscii(sig) === '2222' || specOf(sig) ? 'pairs'
+      : crownSpec(sig) ? 'crown'
+        : multiSpec(sig) ? 'multi'
+          : stillSpec(sig) ? 'still'
+            : null
+);
 /** Does the page show this signature at all? */
 export const shows = (sig) => !!kindOf(sig);
+
+/** Hyperbolic suggestions for a flat frieze or sub-$2 signature containing Infinity. */
+function idealSuggestions(sig) {
+  const k = sigTextAscii(sig);
+  const preset = {
+    '2*i': ['22*i', '3*i', '23*i', '333*i'],
+    '*ii': ['*2ii', '2*ii', '*iii', '22*i'],
+    '22i': ['23i', '22*i', '222i', 'iiii'],
+    'ii': ['2ii', 'iii', 'i*i', '22*i'],
+    '*22i': ['*23i', '2*2i', '*222i', '22*i'],
+    'i*': ['2i*', 'i*i', '22*i', '333*i'],
+    'ix': ['2ix', 'iix', 'ixx'],
+    'i': ['23i', 'i*i', '22*i'],
+    '2i': ['23i', '22*i', '222i'],
+    '*i': ['22*i', '3*i', '*23i', '333*i'],
+    '*2i': ['*23i', '22*i', '3*2i'],
+  }[k];
+  if (preset) return preset.filter((t) => shows(parseIdeal(t))).slice(0, 4);
+  const cands = [];
+  if (sig.stars.length) {
+    const s = sig.stars[0].map(orderText).join('').replace(/∞/g, 'i');
+    cands.push('22*' + s, '3*' + s, '23*' + s, '22*i');
+  } else {
+    cands.push('23i', '22*i', 'iiii', '333*i');
+  }
+  return [...new Set(cands)].filter((t) => shows(parseIdeal(t))).slice(0, 4);
+}
 
 /**
  * Why the page cannot show a signature, and the nearest ones it can:
  *   { kind, m, n, tries: [text, ...] }
- * kind: 'empty'    nothing typed
- *       'cone'     one cone point alone (order m)          'cones'    two cone points of different orders (m, n)
- *       'corner'   a mirror with one corner alone          'corners'  a mirror with two corners of different orders
- *       'none'     no pattern, for another reason
- * (the four shapes the book's proviso leaves out: no pattern folds up to them). null where it can be shown.
+ * kind: 'empty' | 'cone' | 'cones' | 'corner' | 'corners' | 'frieze' | 'none'
  */
 export function whyNot(sig) {
   if (!sig || shows(sig)) return null;
   if (featuresOf(sig).length === 0) return { kind: 'empty', tries: ['2345', '22233', '237', '*2222'] };
+  if (hasInfinity(sig)) {
+    if (isFrieze(sig)) return { kind: 'frieze', tries: idealSuggestions(sig) };
+    if (fval(costOfAny(sig)) < 2) {
+      const star = sig.stars.length === 1 && sig.cones.length === 0 && sig.o === 0 && sig.x === 0;
+      const list = star ? sig.stars[0] : sig.cones;
+      const kind = star ? (list.length === 1 ? 'corner' : 'corners') : list.length === 1 ? 'cone' : list.length === 2 ? 'cones' : 'none';
+      return { kind, m: list[0], n: list[1], tries: idealSuggestions(sig) };
+    }
+    return { kind: 'none', tries: idealSuggestions(sig) };
+  }
   let w = null;
-  try { w = noPattern(sig); } catch (err) { w = null; }
+  try { w = noPattern(sig); } catch { w = null; }
   if (!w) return { kind: 'none', tries: [] };
-  return { kind: w.kind, m: w.m, n: w.n, tries: w.tries.map((t) => t.text).filter((t) => shows(parse(t))).slice(0, 4) };
+  return { kind: w.kind, m: w.m, n: w.n, tries: w.tries.map((t) => t.text).filter((t) => shows(parseIdeal(t))).slice(0, 4) };
 }
 
 /**
@@ -162,12 +238,23 @@ export function cursorTokenIndex(text, selStart = null, selEnd = null) {
   for (let i = 0; i < raw.length; i++) {
     const ch = raw[i];
     if (/[\s,;·]/.test(ch)) continue;
+    // Match multi-character 'infinity' or 'inf' as a single order token
+    const rest = raw.slice(i);
+    const infM = /^(?:infinity|inf)/i.exec(rest);
+    if (infM) {
+      const ref = curStar < 0
+        ? { kind: 'cone', i: coneIdx++ }
+        : { kind: 'corner', s: curStar, i: cornerIdx++ };
+      for (let j = 0; j < infM[0].length; j++) rawRefs[i + j] = ref;
+      i += infM[0].length - 1;
+      continue;
+    }
     if (/[○◦∘◯oO0]/.test(ch)) rawRefs[i] = { kind: 'o', i: oCount++ };
     else if (/[×✕✖xX]/.test(ch)) rawRefs[i] = { kind: 'x', i: xCount++ };
     else if (/[∗＊⋆✱*]/.test(ch)) {
       rawRefs[i] = { kind: 'star', s: ++curStar };
       cornerIdx = 0;
-    } else if (/[2-9]/.test(ch)) {
+    } else if (/[2-9∞iI]/.test(ch)) {
       rawRefs[i] = curStar < 0
         ? { kind: 'cone', i: coneIdx++ }
         : { kind: 'corner', s: curStar, i: cornerIdx++ };
@@ -183,7 +270,7 @@ export function cursorTokenIndex(text, selStart = null, selEnd = null) {
   let rawIdx = -1;
   if (s1 > s0) {
     const inside = [];
-    for (let i = s0; i < s1; i++) if (rawRefs[i]) inside.push(i);
+    for (let i = s0; i < s1; i++) if (rawRefs[i] && (i === s0 || rawRefs[i] !== rawRefs[i - 1])) inside.push(i);
     if (inside.length > 1) return null;
     if (inside.length === 1) rawIdx = inside[0];
   }
@@ -211,3 +298,5 @@ export function cursorTokenIndex(text, selStart = null, selEnd = null) {
   const idx = tokenAt(tokens, ref);
   return idx >= 0 ? idx : null;
 }
+
+export { textOf };

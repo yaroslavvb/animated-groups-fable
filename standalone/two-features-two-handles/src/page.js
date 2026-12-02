@@ -15,7 +15,7 @@ import { createCustomField } from './custom-ui.js';
 import { SyncJitterMonitor, drawJitterGraph } from './perf-monitor.js';
 import { isIosThirdPartyWebKit, createIos120HzController } from './ios-120hz.js';
 import { mul, apply, det, I3 } from '../../classification-of-surfaces/src/sym/geom.js';
-import { buildSurface } from '../../classification-of-surfaces/src/sym/surface.js';
+import { buildSurfaceExt as buildSurface } from './surface-ext.js';
 import { createStage } from '../../classification-of-surfaces/src/stage.js';
 import { eyeOf } from '../../classification-of-surfaces/src/turning.js';
 import { createTimeline } from '../../classification-of-surfaces/src/vendor/the-folding/timeline.js';
@@ -123,8 +123,11 @@ const MOMENT_COPY = {
 
 function followNoteFor(st) {
   const fam = FAMILIES[st.k];
-  if (fam.mode === 'handle') {
-    return 'Repeating the shortest arc and cuff tree of the picked o33 pair runs straight to both rim ends of the isolating cut, while perpendicular legs drop onto it.';
+  if (fam.mode === 'handle' || fam.mode === 'handle-crown') {
+    return `Repeating the shortest arc and cuff tree of the picked ${fam.label} pair runs straight to both rim ends of the isolating cut, while perpendicular legs drop onto it.`;
+  }
+  if (fam.mode === 'crown') {
+    return `Walking sharpest-left along the ${fam.featLabels[0]}–${fam.featLabels[1]} pair tree converges to both rim ends of the geodesic separating them from the infinity mirror ∗∞.`;
   }
   if (fam.mode !== 'cones' && fam.mode !== 'pillow') {
     return `Repeating copies of the shortest tree connecting ${fam.featLabels[st.perm[0]]} and ${fam.featLabels[st.perm[1]]} converges to both rim ends of the separating geodesic.`;
@@ -152,12 +155,17 @@ function makeDefaultState(k = '3333') {
   };
 }
 
-// Three kinds of orbifold are shown (custom.js): four features with one isolating cut (the page's own: `pairs`),
+// Kinds of orbifold shown (custom.js): four features with one isolating cut (the page's own: `pairs`),
+// infinity-mirror crowns p q ∗∞ and o∗∞ (single fixed pair separated from ∗∞),
 // five or six cone points with a cut a pair (multi.js: state.mode 'multi'), and every other signature, shown as
 // the Classification of Surfaces page shows it with the pair controls off (state.mode 'still').
 const isMulti = () => state.mode === 'multi';
 const isStill = () => state.mode === 'still';
 const isPairs = () => !state.mode;
+const isCrown = () => {
+  const m = FAMILIES[state.k]?.mode;
+  return m === 'crown' || m === 'handle-crown';
+};
 
 let tab = 'play';
 let state = makeDefaultState('3333');
@@ -376,7 +384,8 @@ function getBallLoop() {
 }
 
 function getHandleBelt() {
-  if (FAMILIES[state.k].mode !== 'handle' || !built) return null;
+  const m = FAMILIES[state.k]?.mode;
+  if ((m !== 'handle' && m !== 'handle-crown') || !built) return null;
   if (beltCache.k === state.k && beltCache.loop) return beltCache.loop;
   const loop = handleBeltLoop(built);
   beltCache = { k: state.k, loop };
@@ -554,12 +563,16 @@ function syncReadoutOnly() {
 
   outLen.textContent = state.L.toFixed(2);
   outTw.textContent = fmtSigned(state.tw, 3);
-  const { d, mDist } = pairMetrics();
+  const { d, mDist, wMir } = pairMetrics();
   const cutDistText = mDist < 1e-4 ? 'tree on cut' : `tree to cut ${mDist.toFixed(2)}`;
   if (many) {
     outGeo.textContent = `pair ${state.active + 1} (${fam.featLabels[state.perm[0]]}·${fam.featLabels[state.perm[1]]}) ${d.toFixed(2)} apart · ${cutDistText}`;
   } else if (still) {
     outGeo.textContent = '';
+  } else if (fam.mode === 'crown') {
+    outGeo.textContent = `pair ${d.toFixed(2)} apart · ${cutDistText} · mirror ${wMir.toFixed(2)}`;
+  } else if (fam.mode === 'handle-crown') {
+    outGeo.textContent = `arc ${d.toFixed(2)} · cut ${mDist.toFixed(2)} · mirror ${wMir.toFixed(2)} · shift ${fmtSigned(state.tau, 3)}`;
   } else if (fam.mode === 'cones' || fam.mode === 'pillow') {
     outGeo.textContent = `pair ${d.toFixed(2)} apart · ${cutDistText}`;
   } else if (fam.mode === 'handle') {
@@ -571,7 +584,7 @@ function syncReadoutOnly() {
 
 function syncUI() {
   uiSyncCount++;
-  const fam = FAMILIES[state.k], still = isStill(), many = isMulti();
+  const fam = FAMILIES[state.k], still = isStill(), many = isMulti(), crown = isCrown();
   for (const b of famBtns) b.setAttribute('aria-pressed', String((b.dataset.k || b.dataset.fam) === state.k));
   custom.sync();          // the text field after the chips: lit while the orbifold shown is the one typed there
   const picked = still ? new Set() : new Set([state.perm[0], state.perm[1]]);
@@ -584,6 +597,7 @@ function syncUI() {
     b.setAttribute('aria-pressed', String(picked.has(idx)));
     b.toggleAttribute('data-pending', promoted === idx);
     b.disabled = still;
+    b.dataset.fixed = crown ? '1' : '0';
     // five or six cone points: taken two by two as named, a gap after each pair; a pair not yet picked is pale
     b.dataset.gap = many && idx % 2 === 1 && idx < fam.featLabels.length - 1 ? '1' : '0';
     b.dataset.off = many && (idx >> 1) >= state.shown ? '1' : '0';
@@ -594,7 +608,8 @@ function syncUI() {
   patSub.textContent = fam.kind === 'E' ? 'Euclidean plane' : fam.kind === 'S' ? 'Sphere' : 'Poincaré disc';
   surfSub.textContent = still ? (fam.rigid ? 'Rigid: nothing to move' : 'Shown as classified')
     : many ? `Pair ${state.active + 1} of ${fam.pairs.length}: tap a feature for its pair`
-      : promoted !== null ? `${fam.featLabels[promoted]} ready — tap its partner` : 'Tap two features';
+      : crown ? 'Fixed pair · move sliders'
+        : promoted !== null ? `${fam.featLabels[promoted]} ready — tap its partner` : 'Tap two features';
   // the pair controls: off for an orbifold shown still
   sliderBox.toggleAttribute('inert', still);
   readoutEl.hidden = still;
@@ -605,7 +620,7 @@ function syncUI() {
   if (still) {
     stillNote.textContent = fam.rigid
       ? `${fam.label} is rigid: its shape has no Length or Twist to move, so the pair controls are off.`
-      : `${fam.label} has ${fam.moves} number${fam.moves === 1 ? '' : 's'} of shape, none of them built here yet (this page moves pairs of features: four features, or five or six cone points), so the pair controls are off.`;
+      : `${fam.label} has ${fam.moves} number${fam.moves === 1 ? '' : 's'} of shape, none of them built here yet (this page moves pairs of features: four features, infinity-mirror crowns p q ∗∞ and o∗∞, or five or six cone points), so the pair controls are off.`;
   }
 
   const hasB = !!fam.bRange;
@@ -622,8 +637,8 @@ function syncUI() {
     tauRange.setAttribute('aria-label', fam.tauLabel);
   }
   keyTree.hidden = many && fam.pairs.every(([a, b], i) => (i !== state.active && i >= state.shown) || (state.orders[a] === 2 && state.orders[b] === 2));
-  keyFault.hidden = fam.mode !== 'handle';
-  keyMirror.hidden = fam.mode !== 'cone-star' && fam.mode !== 'cone-star3';
+  keyFault.hidden = fam.mode !== 'handle' && fam.mode !== 'handle-crown';
+  keyMirror.hidden = fam.mode !== 'cone-star' && fam.mode !== 'cone-star3' && fam.mode !== 'crown' && fam.mode !== 'handle-crown';
   keyGlide.hidden = fam.mode !== 'cone-x';
 
   suppressSlider = true;
@@ -665,9 +680,11 @@ function computeHash() {
   const suffix = tab === 'debug' ? '&debug=1' : '';
   if (isStill()) return `#k=${state.k}${suffix}`;
   if (isMulti()) return `#k=${state.k}&p=${state.active + 1}&n=${state.shown}&l=${state.Ls.map((x) => fmtHashNum(x, 3)).join(',')}&tw=${state.tws.map((x) => fmtHashNum(x, 4)).join(',')}${suffix}`;
-  let h = `#k=${state.k}&m=${state.perm.join('')}&l=${fmtHashNum(state.L, 3)}&tw=${fmtHashNum(state.tw, 4)}`;
+  let h = isCrown()
+    ? `#k=${state.k}&l=${fmtHashNum(state.L, 3)}&tw=${fmtHashNum(state.tw, 4)}`
+    : `#k=${state.k}&m=${state.perm.join('')}&l=${fmtHashNum(state.L, 3)}&tw=${fmtHashNum(state.tw, 4)}`;
   if (fam.bRange) h += `&b=${fmtHashNum(state.b, 3)}`;
-  if (fam.mode === 'handle') h += `&to=${fmtHashNum(state.tau, 4)}`;
+  if (fam.mode === 'handle' || fam.mode === 'handle-crown') h += `&to=${fmtHashNum(state.tau, 4)}`;
   else if (fam.mode === 'cone-star3') h += `&tc=${fmtHashNum(state.tau, 4)}`;
   return h + suffix;
 }
@@ -754,7 +771,7 @@ function addPair() {
 }
 
 function pickPair(i, j, { glide = true } = {}) {
-  if (!isPairs()) return stateSummary();
+  if (!isPairs() || isCrown()) return stateSummary();
   if (i === j || i < 0 || i > 3 || j < 0 || j > 3) return stateSummary();
   cancelGlide();
   cancelFollow();
@@ -834,7 +851,7 @@ function pickPair(i, j, { glide = true } = {}) {
 }
 
 function handleConeSelect(coneIdx) {
-  if (isStill()) return stateSummary();
+  if (isStill() || isCrown()) return stateSummary();
   if (isMulti()) return coneIdx >= 0 && (coneIdx >> 1) < FAMILIES[state.k].pairs.length ? activatePair(coneIdx >> 1) : stateSummary();          // a tap on a feature picks its pair (the cone point left over has none)
   if (coneIdx < 0 || coneIdx > 3) return stateSummary();
   const a = state.perm[0], b = state.perm[1];
@@ -1231,7 +1248,8 @@ function applyHash(raw, { initial = false } = {}) {
     return;
   }
   const mRaw = params.get('m') || fam.defaultM;
-  const validM = /^[0-3]{4}$/.test(mRaw) && new Set(mRaw.split('')).size === 4;
+  const isCrownFam = fam.mode === 'crown' || fam.mode === 'handle-crown';
+  const validM = !isCrownFam && /^[0-3]{4}$/.test(mRaw) && new Set(mRaw.split('')).size === 4;
   const perm = (validM ? mRaw : fam.defaultM).split('').map(Number);
   const lRaw = parseFloat(params.get('l'));
   const twRaw = parseFloat(params.get('tw'));
@@ -1470,6 +1488,7 @@ function coneScreenInfo() {
 }
 
 function findConeHit(clientX, clientY) {
+  if (isCrown()) return -1;
   const rect = viewCanvas.getBoundingClientRect();
   const lx = clientX - rect.left, ly = clientY - rect.top;
   let best = -1, bd = 34;
@@ -1552,7 +1571,7 @@ function debugSummary() {
 // ---- Verification / inspection API
 function stateSummary() {
   if (!isPairs()) return otherSummary();
-  const { d, mDist } = pairMetrics();
+  const { d, mDist, wMir } = pairMetrics();
   const patRect = patCanvas.getBoundingClientRect();
   const tileScreens = currentModel && currentModel.home
     ? currentModel.home.map((p, slot) => {
@@ -1574,6 +1593,7 @@ function stateSummary() {
     tau: state.tau,
     d,
     mDist,
+    ...(Number.isFinite(wMir) ? { wMir } : {}),
     promoted,
     custom: { text: custom.text(), on: custom.on(), cursor: custom.cursor(), why: custom.why(), said: custom.said() },
     classified: { at: atDefaults(state), view: paisleyView(state.k), ...paisleyInfo(state.k) },
@@ -1631,10 +1651,13 @@ window.__handles = {
     if (opts.tab) showTab(opts.tab, { writeHash: false });
     const nextK = (opts.k && normalizeFamilyKey(opts.k)) || state.k;
     const fam = FAMILIES[nextK];
-    let perm = state.perm.slice();
-    if (Array.isArray(opts.perm)) perm = opts.perm.slice();
-    else if (typeof opts.m === 'string' && /^[0-3]{4}$/.test(opts.m)) perm = opts.m.split('').map(Number);
-    else if (nextK !== state.k) perm = fam.defaultM.split('').map(Number);
+    const isCrownFam = fam.mode === 'crown' || fam.mode === 'handle-crown';
+    let perm = isCrownFam ? fam.defaultM.split('').map(Number) : state.perm.slice();
+    if (!isCrownFam) {
+      if (Array.isArray(opts.perm)) perm = opts.perm.slice();
+      else if (typeof opts.m === 'string' && /^[0-3]{4}$/.test(opts.m)) perm = opts.m.split('').map(Number);
+      else if (nextK !== state.k) perm = fam.defaultM.split('').map(Number);
+    }
 
     const rawL = opts.L ?? opts.l;
     const L = Number.isFinite(rawL) ? clamp(rawL, 0.15, 9.5) : (nextK !== state.k ? fam.defaultL : state.L);

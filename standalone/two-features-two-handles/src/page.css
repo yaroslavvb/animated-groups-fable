@@ -137,6 +137,7 @@ html.ios-wk-120 *::after {
 }
 .sig-btn[data-gap="1"] { margin-right: 10px; }
 .sig-btn[data-off="1"] { opacity: 0.5; }
+.sig-btn[data-fixed="1"] { cursor: default; }
 .sig-btn:disabled { opacity: 0.55; cursor: default; }
 .pair-add {
   min-width: 44px;
@@ -169,12 +170,15 @@ html.ios-wk-120 *::after {
 }
 .custom-field {
   display: inline-flex;
-  flex: 1 1 210px;
-  min-width: 150px;
-  max-width: 290px;
+  align-items: stretch;
+  gap: 2px;
+  flex: 1 1 250px;
+  min-width: 175px;
+  max-width: 340px;
 }
 .custom-in {
   appearance: none;
+  flex: 1 1 auto;
   width: 100%;
   min-width: 0;
   min-height: 44px;
@@ -189,6 +193,32 @@ html.ios-wk-120 *::after {
   font-size: 16px;
   line-height: 1.2;
   letter-spacing: 0.02em;
+}
+.custom-inf {
+  appearance: none;
+  flex: 0 0 auto;
+  min-width: 40px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 9px;
+  border: 4px solid transparent;
+  border-radius: 12px;
+  background: var(--ground) padding-box;
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  color: var(--muted);
+  font: inherit;
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+.custom-inf:hover {
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--muted);
+}
+.custom-inf:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 .custom-in::placeholder {
   color: var(--faint);

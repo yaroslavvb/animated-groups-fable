@@ -383,8 +383,8 @@ try {
     recordResult('6. Play 332 Spherical wheel (Canvas 2D)', pass, r);
   }
 
-  // 7. Play o33 & 333333 fast curved wheel
-  for (const k of ['o33', '333333']) {
+  // 7. Play o33, 333333, 333*i & 22*i fast curved wheel
+  for (const k of ['o33', '333333', '333*i', '22*i']) {
     await fr.evaluate((kk) => window.__handles.set({ k: kk }), k);
     await sleep(150);
     const r = await measureAction(async () => {
