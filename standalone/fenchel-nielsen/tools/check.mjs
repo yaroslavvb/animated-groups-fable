@@ -1606,13 +1606,16 @@ try {
     ok(values.length === kinds.length && values.every((v, i) => v === kinds[i]) && (await L.getAttribute('#print', 'aria-label')), 'the list holds every print the page can draw, and says what it is to a screen reader');
     // every print: chosen from the list it is drawn, the address names it, and it is no other print's picture
     let allDrawn = true, why = '';
+    const glUsed = {};
     for (const k of kinds) {
       await L.selectOption('#print', k); await rest(L); await L.waitForTimeout(400);
       await snap(L, 'pr_' + k);
       const s = await state(L), good = s.print === k && (k === 'chain' ? !/print=/.test(s.address) : new RegExp('&print=' + k + '(&|$)').test(s.address)) && (k === 'commas' || !s.pane) && (await inked(L, 'c2')) > 6 && (await L.inputValue('#print')) === k;
+      glUsed[k] = !!s.chainGL;
       if (!good) { allDrawn = false; why += ` ${k}: ${s.print}, ${s.address}`; }
     }
     ok(allDrawn, 'every print, chosen from the list, is drawn, and the address names it (the chainmail is what a bare address shows)', why);
+    ok(!glUsed.chain || (glUsed.rings && !glUsed.pebbles && !glUsed.ripples && !glUsed.commas), 'rings shares WebGL2 ribbon rendering with chainmail while pebbles, ripples and commas stay on 2D canvas', `(chain=${glUsed.chain}, rings=${glUsed.rings}, pebbles=${glUsed.pebbles}, ripples=${glUsed.ripples})`);
     let least = 1, which = '';
     for (let i = 0; i < kinds.length; i++) for (let j = i + 1; j < kinds.length; j++) { const d = await diff(L, 'pr_' + kinds[i], 'pr_' + kinds[j]); if (d < least) { least = d; which = kinds[i] + ' and ' + kinds[j]; } }
     ok(least > 0.03, 'no two prints draw the same picture', `(the two most alike, ${which}: ${(least * 100).toFixed(1)} % of the pixels differ)`);

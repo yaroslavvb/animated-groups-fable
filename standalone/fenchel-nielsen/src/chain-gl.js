@@ -44,6 +44,7 @@ uniform vec2 uCenter;
 uniform float uRpx;
 uniform float uDpr;
 uniform float uRib2;
+uniform float uWmax;
 uniform vec2 uPass; // (minAdd, mulAdd)
 
 out float vAcrossPx;
@@ -64,7 +65,7 @@ void main() {
   vec2 PCurr = proj(T * aCurr, kCurr);
   vec2 PNext = proj(T * aNext, kNext);
 
-  float w = clamp(uRib2 * kCurr, 0.5, 11.0);
+  float w = clamp(uRib2 * kCurr, 0.5, uWmax);
   float passW = w + max(uPass.x, w * uPass.y);
   float halfW = 0.5 * passW;
   float aaPad = halfW + 1.0 / uDpr;
@@ -134,6 +135,7 @@ uniform vec2 uCenter;
 uniform float uRpx;
 uniform float uDpr;
 uniform float uRib2;
+uniform float uWmax;
 uniform vec2 uPass;
 uniform vec3 uPt;
 
@@ -147,7 +149,7 @@ void main() {
   vec3 p = T * uPt;
   float k = uRpx / max(1e-4, 1.0 + p.z);
   vec2 P = vec2(uCenter.x + k * p.x, uCenter.y - k * p.y);
-  float w = clamp(uRib2 * k, 0.5, 11.0);
+  float w = clamp(uRib2 * k, 0.5, uWmax);
   float passW = w + max(uPass.x, w * uPass.y);
   float halfW = 0.5 * passW;
   float aaPad = halfW + 1.0 / uDpr;
@@ -440,61 +442,95 @@ export function createChainGL(overlayCanvas) {
     }
 
     for (let f = n - 1; f >= 0; f--) {
-      const poly = collar[f];
-      if (!poly || poly.length < 3) continue;
+      const got = collar[f];
+      if (!got) continue;
+      const strands = got.strands ? got : [got];
       const baseList = byF[f] || [];
       const extraList = rimByF ? rimByF[f] : null;
       const totalAt = baseList.length + (extraList ? extraList.length : 0);
       if (!totalAt) continue;
 
-      const entry = getPolyEntry(poly);
-      const cullFactor = !poly.open && Number.isFinite(poly.reach) ? 2.0 * Rpx * Math.exp(poly.reach) : 0;
-
-      ensureInstCap(totalAt);
-      let instCount = 0;
-      const packList = (list) => {
-        for (let i = 0; i < list.length; i++) {
-          const c = list[i];
-          if (cullFactor > 0 && c.p && cullFactor / (1 + c.p[2]) < 0.9) continue;
-          const T = c.T;
-          const o = instCount * 9;
-          instBuf[o] = T[0]; instBuf[o + 1] = T[3]; instBuf[o + 2] = T[6];
-          instBuf[o + 3] = T[1]; instBuf[o + 4] = T[4]; instBuf[o + 5] = T[7];
-          instBuf[o + 6] = T[2]; instBuf[o + 7] = T[5]; instBuf[o + 8] = T[8];
-          instCount++;
-        }
-      };
-      packList(baseList);
-      if (extraList && extraList.length) packList(extraList);
-      if (!instCount) continue;
-
-      gl.bindBuffer(gl.ARRAY_BUFFER, instVbo);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, instBuf.subarray(0, instCount * 9));
-
-      const progObj = entry.collapsed ? dotP : ribbonP;
-      gl.useProgram(progObj.prog);
-      gl.bindVertexArray(entry.collapsed ? dotVao : entry.vao);
-      gl.uniform2f(progObj.u.uSize, W, H);
-      gl.uniform2f(progObj.u.uCenter, cx, cy);
-      gl.uniform1f(progObj.u.uRpx, Rpx);
-      gl.uniform1f(progObj.u.uDpr, dpr);
-      gl.uniform1f(progObj.u.uRib2, rib2);
-      if (entry.collapsed) {
-        gl.uniform3f(progObj.u.uPt, entry.pt[0], entry.pt[1], entry.pt[2]);
+      const activeStrands = [];
+      for (let si = 0; si < strands.length; si++) {
+        const poly = strands[si];
+        const minLen = got.strands && poly && poly.open ? 2 : 3;
+        if (!poly || poly.length < minLen) continue;
+        const entry = getPolyEntry(poly);
+        const reach = Number.isFinite(poly.reach) ? poly.reach : got.reach;
+        const cullFactor = !poly.open && Number.isFinite(reach) ? 2.0 * Rpx * Math.exp(reach) : 0;
+        activeStrands.push({ poly, entry, cullFactor });
       }
+      if (!activeStrands.length) continue;
 
       const colRgb = parseHexRgb(colors[f]);
       const borderRgb = mixRgb(colRgb, edgeRgb, 0.62);
-      const drawPass = (minAdd, mulAdd, r, g, b, a) => {
+      const drawStrandPass = (sInfo, minAdd, mulAdd, r, g, b, a, uploadBuf) => {
+        const { poly, entry, instCount } = sInfo;
+        if (uploadBuf) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, instVbo);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, uploadBuf);
+        }
+        const progObj = entry.collapsed ? dotP : ribbonP;
+        gl.useProgram(progObj.prog);
+        gl.bindVertexArray(entry.collapsed ? dotVao : entry.vao);
+        gl.uniform2f(progObj.u.uSize, W, H);
+        gl.uniform2f(progObj.u.uCenter, cx, cy);
+        gl.uniform1f(progObj.u.uRpx, Rpx);
+        gl.uniform1f(progObj.u.uDpr, dpr);
+        gl.uniform1f(progObj.u.uRib2, (poly.rib || ribbon) * 2);
+        gl.uniform1f(progObj.u.uWmax, poly.wmax || 11.0);
+        if (entry.collapsed) {
+          gl.uniform3f(progObj.u.uPt, entry.pt[0], entry.pt[1], entry.pt[2]);
+        }
         gl.uniform2f(progObj.u.uPass, minAdd, mulAdd);
         gl.uniform4f(progObj.u.uColor, r, g, b, a);
         if (entry.collapsed) gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, instCount);
         else gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, entry.vertCount, instCount);
       };
 
-      if (selC.has(f)) drawPass(4.0, 0.9, hiCol[0], hiCol[1], hiCol[2], hiCol[3]);
-      drawPass(1.1, 0.34, borderRgb[0], borderRgb[1], borderRgb[2], 1.0);
-      drawPass(0.0, 0.0, colRgb[0], colRgb[1], colRgb[2], 1.0);
+      const packForStrand = (cullFactor) => {
+        ensureInstCap(totalAt);
+        let instCount = 0;
+        const packList = (list) => {
+          for (let i = 0; i < list.length; i++) {
+            const c = list[i];
+            if (cullFactor > 0 && c.p && cullFactor / (1 + c.p[2]) < 0.9) continue;
+            const T = c.T;
+            const o = instCount * 9;
+            instBuf[o] = T[0]; instBuf[o + 1] = T[3]; instBuf[o + 2] = T[6];
+            instBuf[o + 3] = T[1]; instBuf[o + 4] = T[4]; instBuf[o + 5] = T[7];
+            instBuf[o + 6] = T[2]; instBuf[o + 7] = T[5]; instBuf[o + 8] = T[8];
+            instCount++;
+          }
+        };
+        packList(baseList);
+        if (extraList && extraList.length) packList(extraList);
+        return instCount;
+      };
+
+      if (activeStrands.length === 1) {
+        const s0 = activeStrands[0];
+        const instCount = packForStrand(s0.cullFactor);
+        if (!instCount) continue;
+        s0.instCount = instCount;
+        gl.bindBuffer(gl.ARRAY_BUFFER, instVbo);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, instBuf.subarray(0, instCount * 9));
+        if (selC.has(f)) drawStrandPass(s0, 4.0, 0.9, hiCol[0], hiCol[1], hiCol[2], hiCol[3], null);
+        drawStrandPass(s0, 1.1, 0.34, borderRgb[0], borderRgb[1], borderRgb[2], 1.0, null);
+        drawStrandPass(s0, 0.0, 0.0, colRgb[0], colRgb[1], colRgb[2], 1.0, null);
+      } else {
+        const prepared = [];
+        for (let si = 0; si < activeStrands.length; si++) {
+          const sInfo = activeStrands[si];
+          const instCount = packForStrand(sInfo.cullFactor);
+          if (!instCount) continue;
+          prepared.push({ ...sInfo, instCount, uploadBuf: instBuf.slice(0, instCount * 9) });
+        }
+        if (!prepared.length) continue;
+        if (selC.has(f)) for (const p of prepared) drawStrandPass(p, 4.0, 0.9, hiCol[0], hiCol[1], hiCol[2], hiCol[3], p.uploadBuf);
+        for (const p of prepared) drawStrandPass(p, 1.1, 0.34, borderRgb[0], borderRgb[1], borderRgb[2], 1.0, p.uploadBuf);
+        for (const p of prepared) drawStrandPass(p, 0.0, 0.0, colRgb[0], colRgb[1], colRgb[2], 1.0, p.uploadBuf);
+      }
     }
 
     gl.bindVertexArray(null);

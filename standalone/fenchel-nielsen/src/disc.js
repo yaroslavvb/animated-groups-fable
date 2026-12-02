@@ -107,10 +107,22 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const byF = Array.from({ length: n }, () => []);
     for (const c of sc.cones) byF[c.f].push(c);
     const RIB = o.ribbon || 0.075;
+    const canUseChainGL = (collar) => {
+      if (!collar || !collar.length) return false;
+      for (let i = 0; i < collar.length; i++) {
+        const got = collar[i];
+        if (!got || !got.strands) continue;
+        for (let j = 0; j < got.length; j++) {
+          const s = got[j];
+          if (s && ((s.look || 'mail') !== 'mail' || s.level !== undefined)) return false;
+        }
+      }
+      return true;
+    };
     let usedGL = false;
-    // (chain-gl.js draws the chainmail's rims and nothing else: another print of the cells is a list of strands for
-    // every feature, and is drawn here)
-    if (chainGL && chainGL.isReady() && o.kind === 'H' && !over && o.collar && o.collar.length > 0 && !o.collar.some((p) => p && p.strands)) {
+    // (chain-gl.js draws hyperbolic ribbon-only prints: chainmail rims and any print whose strands are all 'mail'
+    // ribbons, such as Rings; filled/plain/edge prints and weave overlays are drawn on the 2D canvas below)
+    if (chainGL && chainGL.isReady() && o.kind === 'H' && !over && !(o.weave && o.weave.length) && canUseChainGL(o.collar)) {
       usedGL = chainGL.render({ W, H, dpr, cx, cy, Rpx, ground, edge, dark, ribbon: RIB, collar: o.collar, byF, rims: sc.rims, colors: o.colors, selC, n });
     }
     if (!usedGL && chainGL) chainGL.setVisible(false);
