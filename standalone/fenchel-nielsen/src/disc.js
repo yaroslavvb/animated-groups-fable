@@ -49,7 +49,8 @@ const mixHex = (a, b, t) => { const pa = parseInt(a.slice(1), 16), pb = parseInt
 export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEnd = () => {}, onReset = () => {}, onMotion = () => {}, coast = () => false } = {}) {
   const baseCtx = canvas.getContext('2d');
   let ctx = baseCtx;
-  let pat2d = null, pat2dCtx = null;
+  let pat2d = document.createElement('canvas');
+  let pat2dCtx = pat2d.getContext('2d');
   const chainGL = createChainGL(canvas);
   const subH2Cache = new WeakMap();
   const subE2Cache = new WeakMap();
@@ -85,6 +86,9 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       dpr = Math.min(2, window.devicePixelRatio || 1);
       const w = Math.max(2, Math.round(r.width * dpr)), h = Math.max(2, Math.round(r.height * dpr));
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      const blurScale = Math.max(w, h) > 600 ? 0.68 : 1;
+      const bw = Math.max(2, Math.round(w * blurScale)), bh = Math.max(2, Math.round(h * blurScale));
+      if (pat2d.width !== bw || pat2d.height !== bh) { pat2d.width = bw; pat2d.height = bh; }
       // (the disc is as large as on the pane of Two features, two handles, which lies under this canvas: 0.94 of the half)
       W = r.width; H = r.height; cx = W / 2; cy = H / 2; Rpx = Math.max(10, 0.94 * Math.min(W, H) / 2);
       D.scaleE = Rpx / 2.35;
@@ -196,15 +200,14 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     );
     if (!usedGL && !wants2DBlur && chainGL) chainGL.setVisible(false);
     if (wants2DBlur) {
-      if (!pat2d) {
-        pat2d = document.createElement('canvas');
-        pat2dCtx = pat2d.getContext('2d');
+      const blurScale = Math.max(canvas.width, canvas.height) > 600 ? 0.68 : 1;
+      const bw = Math.max(2, Math.round(canvas.width * blurScale));
+      const bh = Math.max(2, Math.round(canvas.height * blurScale));
+      if (pat2d.width !== bw || pat2d.height !== bh) {
+        pat2d.width = bw;
+        pat2d.height = bh;
       }
-      if (pat2d.width !== canvas.width || pat2d.height !== canvas.height) {
-        pat2d.width = canvas.width;
-        pat2d.height = canvas.height;
-      }
-      pat2dCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      pat2dCtx.setTransform(bw / W, 0, 0, bh / H, 0, 0);
       pat2dCtx.clearRect(0, 0, W, H);
       ctx = pat2dCtx;
     }

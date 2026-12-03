@@ -239,6 +239,7 @@ export function createMotionPacer(initialCfg = {}) {
   const ring = [];
   let tick = 0;
   let lastDrawTick = -1e9;
+  let lastDrawTs = 0;
   let started = false;
   let lateRefreshes = 0;
   let probeRaf = 0;
@@ -266,17 +267,25 @@ export function createMotionPacer(initialCfg = {}) {
     if (sinceEst >= need && ring.length >= 4) {
       sinceEst = 0;
       const s = ring.slice().sort((a, b) => a - b);
-      const med = s[s.length >> 1];
+      const n = s.length;
+      const lo = Math.floor(n * 0.25);
+      const hi = Math.max(lo + 1, Math.ceil(n * 0.75));
+      let sum = 0;
+      for (let i = lo; i < hi; i++) sum += s[i];
+      const med = sum / (hi - lo);
+      const iqr = s[hi - 1] - s[lo];
       if (med > 1 && med < 100) {
         let est = 1000 / med;
         const near = STANDARD_HZ.reduce((best, v) => (Math.abs(v - est) < Math.abs(best - est) ? v : best), 60);
-        if (Math.abs(near - est) / near < 0.035) est = near;
-        if (!known || Math.abs(est - hz) / hz > 0.08) {
+        const snapped = Math.abs(near - est) / near < 0.045;
+        if (snapped) est = near;
+        if (!known) {
           hz = est;
           nominalMs = 1000 / hz;
           known = ring.length >= 16;
-        } else if (ring.length >= 16) {
-          known = true;
+        } else if (snapped && iqr <= 2.2 && ring.length >= 24 && Math.abs(est - hz) / hz > 0.08) {
+          hz = est;
+          nominalMs = 1000 / hz;
         }
       }
     }
@@ -291,7 +300,13 @@ export function createMotionPacer(initialCfg = {}) {
     tick += ticks;
     const div = baseDiv();
     const frameT = (div * nominalMs) / 1000;
-    const due = !started || gridIdx(tick, div) > gridIdx(lastDrawTick, div);
+    let due = !started || gridIdx(tick, div) > gridIdx(lastDrawTick, div);
+    if (rate === '60hz' && div >= 2 && started && !force && lastDrawTs > 0 && Number.isFinite(ts) && ts > 0) {
+      const elapsed = ts - lastDrawTs;
+      const targetMs = div * nominalMs;
+      if (elapsed >= targetMs * 0.85) due = true;
+      else if (elapsed > 0 && elapsed < targetMs * 0.65) due = false;
+    }
     if (!due && !force) {
       return {
         draw: false,
@@ -326,6 +341,7 @@ export function createMotionPacer(initialCfg = {}) {
       else openSec = Math.max(shutterFrames * frameT, stepSec);
     }
     lastDrawTick = tick;
+    if (Number.isFinite(ts) && ts > 0) lastDrawTs = ts;
     started = true;
     const taps = openSec > 1.5 * frameT ? 12 : 8;
     return {
@@ -349,6 +365,7 @@ export function createMotionPacer(initialCfg = {}) {
   function resetCadence() {
     started = false;
     lastDrawTick = -1e9;
+    lastDrawTs = 0;
     lastTs = 0;
   }
 
@@ -434,6 +451,7 @@ void main() {
 const FLOW_HYP_FS = `#version 300 es
 precision highp float;
 uniform sampler2D uSrc;
+uniform float uSrcFlipY;
 uniform vec4 uRect;      // (cxL, gH - cyL, R, 0) in Y-up CSS px
 uniform vec2 uCssSize;   // (gW, gH) in CSS px
 uniform vec2 uDstInv;    // (1/dstW, 1/dstH)
@@ -442,6 +460,10 @@ uniform vec2 uLabSpan;   // (tau0, tau1) in seconds
 uniform vec4 uLabGate;   // (d0, d1, frameT, R)
 uniform int uTaps;
 out vec4 o;
+
+vec4 sampleSrc(vec2 uv) {
+  return texture(uSrc, uSrcFlipY > 0.5 ? vec2(uv.x, 1.0 - uv.y) : uv);
+}
 
 vec4 labExp(float tau) {
   float d = uLabGen.w * tau * tau;
@@ -472,7 +494,7 @@ void main() {
   vec2 cssPos = uv0 * uCssSize;
   vec2 w = (cssPos - uRect.xy) / uRect.z;
   if (dot(w, w) >= 0.9999) {
-    o = texture(uSrc, uv0);
+    o = sampleSrc(uv0);
     return;
   }
   float g = labGate(w);
@@ -483,7 +505,7 @@ void main() {
     float tau = mix(uLabSpan.x, uLabSpan.y, (float(j) + 0.5) * invN) * g;
     vec2 wj = labApply(labExp(tau), w);
     vec2 uvj = (uRect.xy + wj * uRect.z) / uCssSize;
-    acc += texture(uSrc, uvj);
+    acc += sampleSrc(uvj);
   }
   o = acc * invN;
 }`;
@@ -492,6 +514,7 @@ void main() {
 const FLOW_PLANE_FS = `#version 300 es
 precision highp float;
 uniform sampler2D uSrc;
+uniform float uSrcFlipY;
 uniform vec4 uRect;      // (cxL, gH - cyL, scalePx, latMode: 0/1/2)
 uniform vec2 uCssSize;   // (gW, gH) in CSS px
 uniform vec2 uDstInv;    // (1/dstW, 1/dstH)
@@ -502,6 +525,10 @@ uniform vec4 uLatE;      // (e1x, e1y, e2x, e2y) in Y-up CSS px
 uniform vec4 uLatInv;    // 2x2 inverse of [e1 e2]
 uniform int uTaps;
 out vec4 o;
+
+vec4 sampleSrc(vec2 uv) {
+  return texture(uSrc, uSrcFlipY > 0.5 ? vec2(uv.x, 1.0 - uv.y) : uv);
+}
 
 vec2 moveP(float tau, vec2 w) {
   float th = 2.0 * uLabGen.x * tau;
@@ -549,17 +576,18 @@ void main() {
     vec2 pos = wrapPos(uRect.xy + wj * uRect.z, mode);
     if (mode > 0.5 || (pos.x >= 0.0 && pos.x <= uCssSize.x && pos.y >= 0.0 && pos.y <= uCssSize.y)) {
       vec2 uvj = clamp(pos / uCssSize, vec2(0.0), vec2(1.0));
-      acc += texture(uSrc, uvj);
+      acc += sampleSrc(uvj);
       wSum += 1.0;
     }
   }
-  o = wSum > 0.0 ? acc / wSum : texture(uSrc, uv0);
+  o = wSum > 0.0 ? acc / wSum : sampleSrc(uv0);
 }`;
 
 // Spherical SO(3) orthographic hemisphere flow blur via Rodrigues rotation.
 const FLOW_SPHERE_FS = `#version 300 es
 precision highp float;
 uniform sampler2D uSrc;
+uniform float uSrcFlipY;
 uniform vec4 uRect;      // (cxL, gH - cyL, R, 0) in Y-up CSS px
 uniform vec2 uCssSize;   // (gW, gH) in CSS px
 uniform vec2 uDstInv;    // (1/dstW, 1/dstH)
@@ -568,6 +596,10 @@ uniform vec2 uLabSpan;   // (tau0, tau1) in seconds
 uniform vec4 uLabGate;   // (d0, d1, frameT, R)
 uniform int uTaps;
 out vec4 o;
+
+vec4 sampleSrc(vec2 uv) {
+  return texture(uSrc, uSrcFlipY > 0.5 ? vec2(uv.x, 1.0 - uv.y) : uv);
+}
 
 vec3 rotVec(vec3 p, float tau) {
   float speed = uLabGen.w;
@@ -584,7 +616,7 @@ void main() {
   vec2 w = (cssPos - uRect.xy) / uRect.z;
   float r2 = dot(w, w);
   if (r2 >= 0.9999) {
-    o = texture(uSrc, uv0);
+    o = sampleSrc(uv0);
     return;
   }
   vec3 p0 = vec3(w.x, w.y, sqrt(max(0.0, 1.0 - r2)));
@@ -602,11 +634,11 @@ void main() {
     vec3 pj = rotVec(p0, tau);
     if (pj.z > 0.01) {
       vec2 uvj = clamp((uRect.xy + pj.xy * uRect.z) / uCssSize, vec2(0.0), vec2(1.0));
-      acc += texture(uSrc, uvj);
+      acc += sampleSrc(uvj);
       wSum += 1.0;
     }
   }
-  o = wSum > 0.0 ? acc / wSum : texture(uSrc, uv0);
+  o = wSum > 0.0 ? acc / wSum : sampleSrc(uv0);
 }`;
 
 function compileFlowProgram(gl, fsSrc) {
@@ -659,6 +691,7 @@ export function createFlowBlurPass(gl) {
   let sharpFbo = null, sharpTex = null;
   let tmpFbo = null, tmpTex = null;
   let texW = 0, texH = 0;
+  let srcFlipped = false;
   let ok = false;
 
   function init() {
@@ -672,6 +705,17 @@ export function createFlowBlurPass(gl) {
     tmpTex = null;
     texW = 0;
     texH = 0;
+    srcFlipped = false;
+    // Warm up Metal/ANGLE PSOs at init so first 2222/332 drag never stalls compiling shaders
+    ensureTargets(2, 2);
+    const warmMotion = { X: { k: 0, br: 0, bi: 0, wx: 0, wy: 0, wz: 0 }, gate: 0, frameT: 1 / 60, lattice: null };
+    for (const [knd, progObj] of [['H', hypP], ['E', planeP], ['S', sphereP]]) {
+      runSinglePass(progObj, sharpTex, tmpFbo, 2, 2, {
+        kind: knd, gW: 2, gH: 2, cxL: 1, cyL: 1, scalePx: 1, motion: warmMotion, tau0: 0, tau1: 0, taps: 4, srcFlipY: 0,
+      });
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindVertexArray(null);
     ok = true;
   }
 
@@ -710,7 +754,7 @@ export function createFlowBlurPass(gl) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
-  function runSinglePass(progObj, srcTex, dstFbo, dstW, dstH, { kind, gW, gH, cxL, cyL, scalePx, motion, tau0, tau1, taps }) {
+  function runSinglePass(progObj, srcTex, dstFbo, dstW, dstH, { kind, gW, gH, cxL, cyL, scalePx, motion, tau0, tau1, taps, srcFlipY = 0 }) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, dstFbo);
     gl.viewport(0, 0, dstW, dstH);
     gl.disable(gl.SCISSOR_TEST);
@@ -723,6 +767,7 @@ export function createFlowBlurPass(gl) {
     gl.bindTexture(gl.TEXTURE_2D, srcTex);
     const u = progObj.u;
     gl.uniform1i(u.uSrc, 0);
+    if (u.uSrcFlipY) gl.uniform1f(u.uSrcFlipY, srcFlipY ? 1.0 : 0.0);
     const lat = motion.lattice;
     const latMode = kind === 'E' && lat ? (lat.mode || 0) : 0;
     gl.uniform4f(u.uRect, cxL, gH - cyL, scalePx, latMode);
@@ -761,6 +806,7 @@ export function createFlowBlurPass(gl) {
     beginSharp(w, h) {
       if (!ok) return false;
       ensureTargets(w, h);
+      srcFlipped = false;
       gl.bindFramebuffer(gl.FRAMEBUFFER, sharpFbo);
       gl.viewport(0, 0, texW, texH);
       gl.disable(gl.SCISSOR_TEST);
@@ -772,12 +818,12 @@ export function createFlowBlurPass(gl) {
     uploadCanvas(sourceCanvas) {
       if (!ok || !sourceCanvas || !sourceCanvas.width || !sourceCanvas.height) return false;
       ensureTargets(sourceCanvas.width, sourceCanvas.height);
+      srcFlipped = true;
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, sharpTex);
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, sourceCanvas);
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       return true;
     },
@@ -794,11 +840,11 @@ export function createFlowBlurPass(gl) {
       const half = open / (2 * taps);
       // Pass 1: coarse comb over [0, open] at sharpTex resolution (texW x texH)
       runSinglePass(progObj, sharpTex, tmpFbo, texW, texH, {
-        kind, gW, gH, cxL, cyL, scalePx, motion, tau0: 0, tau1: open, taps,
+        kind, gW, gH, cxL, cyL, scalePx, motion, tau0: 0, tau1: open, taps, srcFlipY: srcFlipped ? 1 : 0,
       });
       // Pass 2: fill each comb interval [-half, +half] directly into the screen framebuffer (dstW x dstH)
       runSinglePass(progObj, tmpTex, null, dstW, dstH, {
-        kind, gW, gH, cxL, cyL, scalePx, motion, tau0: -half, tau1: half, taps,
+        kind, gW, gH, cxL, cyL, scalePx, motion, tau0: -half, tau1: half, taps, srcFlipY: 0,
       });
       gl.bindVertexArray(null);
       return true;

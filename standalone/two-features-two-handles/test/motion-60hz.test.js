@@ -197,4 +197,42 @@ describe('motion-60hz: URL config parsing and 60 Hz refresh-counted pacer', () =
     assert.ok(rCatch.stepSec > 2.5 / 60, `catch stepSec should advance across gap, got ${rCatch.stepSec}`);
     assert.ok(rCatch.openSec >= rCatch.stepSec - 1e-6, 'shutter stretches to cover gap');
   });
+
+  it('locks Safari 1ms-quantized [8, 8, 9] intervals to 120 Hz and resists 13-15ms heavy-frame drop', () => {
+    const pacer = createMotionPacer({ rate: '60hz', shutter: 2, gate: 0 });
+    let t = 1000;
+    const quantizedDts = [8, 8, 9];
+    for (let i = 0; i < 30; i++) {
+      pacer.step(t, { policy: 'step' });
+      t += quantizedDts[i % 3];
+    }
+    assert.equal(pacer.snapshot().hz, 120);
+    assert.equal(pacer.snapshot().div, 2);
+    assert.equal(pacer.snapshot().known, true);
+
+    // Feed 50 heavy/jittery 13-15 ms intervals: hz must stay locked at 120, div=2
+    for (let i = 0; i < 50; i++) {
+      pacer.step(t, { policy: 'catch' });
+      t += 13 + (i % 3);
+    }
+    assert.equal(pacer.snapshot().hz, 120);
+    assert.equal(pacer.snapshot().div, 2);
+  });
+
+  it('elapsed-time guard prevents 8.3ms double-draws and false 25ms phase-drift skips', () => {
+    const pacer = createMotionPacer({ rate: '60hz', shutter: 2, gate: 0 });
+    let t = 1000;
+    for (let i = 0; i < 24; i++) {
+      pacer.step(t, { policy: 'step' });
+      t += 1000 / 120;
+    }
+    pacer.resetCadence();
+    // Draw at t, then arrive 8.33 ms later -> must NOT double-draw (< 0.65 * 16.67)
+    assert.equal(pacer.step(t, { policy: 'catch' }).draw, true);
+    t += 8.33;
+    assert.equal(pacer.step(t, { policy: 'catch' }).draw, false);
+    // Arrive 16.66 ms after first draw (even if tick rounding stalled) -> MUST draw (>= 0.85 * 16.67)
+    t += 8.33;
+    assert.equal(pacer.step(t, { policy: 'catch' }).draw, true);
+  });
 });

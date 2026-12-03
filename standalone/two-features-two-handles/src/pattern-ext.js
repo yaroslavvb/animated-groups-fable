@@ -483,6 +483,26 @@ export function createPattern(canvas, opts = {}) {
     lastStepRotDeg = 0;
   };
 
+  const ensureBlur2DSource = () => {
+    if (!blurSrcCanvas) {
+      blurSrcCanvas = document.createElement('canvas');
+      blurSrcCtx = blurSrcCanvas.getContext('2d');
+    }
+    if (W > 0 && H > 0) {
+      const fullW = Math.max(2, Math.round(W * dpr));
+      const fullH = Math.max(2, Math.round(H * dpr));
+      const blurScale = Math.max(fullW, fullH) > 600 ? 0.68 : 1;
+      const bw = Math.max(2, Math.round(fullW * blurScale));
+      const bh = Math.max(2, Math.round(fullH * blurScale));
+      if (blurSrcCanvas.width !== bw || blurSrcCanvas.height !== bh) {
+        blurSrcCanvas.width = bw;
+        blurSrcCanvas.height = bh;
+      }
+      return { bw, bh };
+    }
+    return { bw: blurSrcCanvas.width || 2, bh: blurSrcCanvas.height || 2 };
+  };
+
   function ensureOverlayCanvasSize() {
     const wPx = Math.max(1, Math.round(W * dpr));
     const hPx = Math.max(1, Math.round(H * dpr));
@@ -589,7 +609,10 @@ export function createPattern(canvas, opts = {}) {
     }
     if (gl) {
       gl.resize(Math.round(W * dpr), Math.round(H * dpr));
-      if (!usingGL && gl.prepare2DBox) gl.prepare2DBox(W, H, dpr);
+      if (!usingGL) {
+        if (gl.prepare2DBox) gl.prepare2DBox(W, H, dpr);
+        ensureBlur2DSource();
+      }
     }
     overlayDirty = true;
   }
@@ -902,25 +925,18 @@ export function createPattern(canvas, opts = {}) {
 
     const blur2d = wants2DBlur(kind, L, activeMotion);
     if (blur2d) {
-      const bw = Math.max(1, Math.round(W * dpr)), bh = Math.max(1, Math.round(H * dpr));
-      if (!blurSrcCanvas) {
-        blurSrcCanvas = document.createElement('canvas');
-        blurSrcCtx = blurSrcCanvas.getContext('2d');
-      }
-      if (blurSrcCanvas.width !== bw || blurSrcCanvas.height !== bh) {
-        blurSrcCanvas.width = bw;
-        blurSrcCanvas.height = bh;
-      }
+      const { bw, bh } = ensureBlur2DSource();
       ctx = blurSrcCtx;
+      ctx.setTransform(bw / W, 0, 0, bh / H, 0, 0);
     } else {
       if (gl && !usingGL) gl.setVisible(false);
       ctx = baseCtx;
       ensureOverlayCanvasSize();
       if (canvas.style && canvas.style.opacity !== '') canvas.style.opacity = '';
       overlayDirty = true;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
     const list = tileList();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     ctx.save();
     if (kind !== 'E') { ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.clip(); }
@@ -1384,7 +1400,7 @@ export function createPattern(canvas, opts = {}) {
         if (canvas.style && canvas.style.opacity !== '') canvas.style.opacity = '';
         baseCtx.setTransform(1, 0, 0, 1, 0, 0);
         baseCtx.clearRect(0, 0, canvas.width, canvas.height);
-        baseCtx.drawImage(blurSrcCanvas, 0, 0);
+        baseCtx.drawImage(blurSrcCanvas, 0, 0, canvas.width, canvas.height);
         if (gl && !usingGL) gl.setVisible(false);
         overlayDirty = true;
         lastFrameBlurred = false;
@@ -1971,7 +1987,10 @@ export function createPattern(canvas, opts = {}) {
       usingGL = wantGL ? gl.setModel(m, { des, desAt, desRad, area, smoothClosedPath, locateTile: locateTilePSU }) : false;
       if (gl) {
         gl.setVisible(usingGL);
-        if (!usingGL && gl.prepare2DBox && W > 0 && H > 0) gl.prepare2DBox(W, H, dpr);
+        if (!usingGL && W > 0 && H > 0) {
+          if (gl.prepare2DBox) gl.prepare2DBox(W, H, dpr);
+          ensureBlur2DSource();
+        }
       }
       if (!keep) { emaMs = 8; budget = H_FULL_MAX; firstView(); }
       else {
