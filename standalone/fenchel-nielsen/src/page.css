@@ -263,9 +263,29 @@ a { color: var(--accent); text-underline-offset: 2px; }
    the right, the strip for scrolling, should be wider, maybe another 50% wider") */
 @media (max-width: 600px), (max-width: 899px) and (pointer: coarse) {
   .app {
-    padding-right: max(60px, calc(46px + env(safe-area-inset-right, 0px)));
+    --lane: max(60px, calc(46px + env(safe-area-inset-right, 0px)));
+    padding-right: var(--lane);
     padding-left: max(10px, env(safe-area-inset-left, 0px));
   }
+}
+/* The strip says what it is for: a faint word set sideways, an arrowhead over it and one under it, in the strip
+   beside each picture (his ask, Thu 3 Dec 2026: "maybe there should be a faint, some kind of thing hinting to people
+   that they can scroll. maybe slight vertical "scroll" text or something"). Only where the strip is and a finger is
+   the pointer: a mouse has its wheel, and a drag in the strip does nothing for it. It takes no touch: the finger
+   that lands on it scrolls the page, as anywhere in the strip. Two features, two handles has the same (its page.css). */
+.lane-hint { display: none; }
+@media (max-width: 899px) and (pointer: coarse) {
+  .lane-hint {
+    position: absolute; left: calc(100% + 1px); top: 0; bottom: 0; width: calc(var(--lane, 60px) - 2px);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+    color: var(--faint); font-size: 12px; font-weight: 600; line-height: 1; letter-spacing: 0.22em;
+    pointer-events: none; -webkit-user-select: none; user-select: none;
+  }
+  /* (the space after the last letter is taken back, so that the word stands midway between the arrowheads) */
+  .lane-hint > span { writing-mode: vertical-rl; margin-bottom: -0.22em; }
+  .lane-hint::before, .lane-hint::after { content: ""; flex: none; width: 7px; height: 7px; border: solid currentColor; border-width: 1.5px 0 0 1.5px; }
+  .lane-hint::before { transform: translateY(2px) rotate(45deg); }
+  .lane-hint::after { transform: translateY(-2px) rotate(225deg); }
 }
 
 @media (max-width: 520px) {

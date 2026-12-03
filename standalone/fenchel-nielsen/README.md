@@ -122,6 +122,7 @@ tenth (about 21:25): *"for the twist controls, allow two fingered drag on trackp
 | the weave pattern … using single color. It should use multiple colors | bands through one handle are told apart by their lengths, along a ramp of colours; a mirror's band has the mirror's colour; `237` and `23∞` show two lengths. `o∗` has four colours where it had amber and gray. Still one colour on `22∗∞`, `33∗23`, `23f`, `222f` |
 | rejecting my [frieze] groups, and it should probably add them | not drawn here. Each of the seven is called a frieze, and a link opens it in Two features, two handles, which draws it |
 | the [333∗] group. Scrolling is a little jerky on my iPad | looked for in headless Chrome and not found in the chainmail; the jumping names are cured; the Weave and Pebbles are slower to show since another session's flow blur, on this machine at least |
+| maybe there should be a faint, some kind of thing hinting to people that they can scroll. maybe slight vertical "scroll" text or something (3 Dec) | in the strip, beside the picture, a faint word set sideways, `scroll`, an arrowhead over it and one under it; only where a finger is the pointer; it takes no touch |
 
 **Which surfaces.** Cone points of orders 2 to 9, handles, mirrors and crowns (a mirror with up to six corners),
 hyperbolic, with three to eight features (a cone point is one, a mirror or a crown one, a handle two), and 2222
@@ -351,7 +352,7 @@ node --test          # 185 tests, about 50 s with two workers (7 on a crown thro
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>]   # 340 checks, twenty-five minutes (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>]   # 348 checks, twenty-five minutes (8 on the word in the strip) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -1346,6 +1347,51 @@ wider", exactly); a pencil that drags strictly and then runs on by the other pag
 strict; the names' 180, 200 and 140 ms, and that a name whose copy is still the nearest stays without fading; the
 ramps' colours and their span of 0.6; the mirror's band in the mirror's colour; two colours on a rigid surface by
 taking in the next length; a note and a link for a frieze in place of a picture.
+
+## The strip says what it is for (Thu 3 Dec 2026)
+
+His note that morning, the day after he asked for the strip to be made wider: *"For scrolling on android, maybe there
+should be a faint, some kind of thing hinting to people that they can scroll. maybe slight vertical "scroll" text or
+something"*. And while it was being built: *"this should also be in "two features two handles" as well"* (that page
+had no strip at all; its README has its half).
+
+**What it is.** On a phone and on a narrow touch screen this page keeps 60 px at its right that no picture reaches
+into: a finger on a picture moves the picture, so the page is scrolled beside it. Nothing said so. Now a word stands
+in the strip beside the picture: `scroll`, set sideways (it reads from the top down), an arrowhead over it and one
+under it, in the page's faintest ink.
+
+- **Where.** Level with the picture's middle and midway across the strip. It belongs to the main picture's place
+  (`#slot-main`), not to either picture, so it stands beside the pattern, and beside the surface under its tab. On
+  the simplified page, where the two pictures lie one under the other, each has the word beside it.
+- **When.** Where the strip is and a finger is the pointer: `(max-width: 899px) and (pointer: coarse)`. A narrow
+  window under a mouse has the strip, as it always had, and no word: a mouse has its wheel, and a drag in the strip
+  does nothing for it. A wide screen has neither.
+- **It takes no touch** (`pointer-events: none`): a finger that lands on the word scrolls the page, as anywhere in
+  the strip. It is hidden from a screen reader (`aria-hidden`): it describes a gesture of the hand.
+- **How faint.** `--faint`, the ink of the field's placeholder: 3.4 to 1 against the white ground and 4.5 to 1
+  against the dark one, where the line under the picture has 8 and 9 to 1. 12 px, its letters 0.22 em apart.
+- **How.** Styles, and one element in each template (`.lane-hint` in `src/page.css`): the script measures nothing
+  and draws nothing for it, so no frame costs more. The strip's width is a custom property now (`--lane`), read by
+  the page's padding and by the word.
+
+**Checked.** `tools/check.mjs` has a new section, "the strip says what it is for", 8 checks: on a phone the word
+stands sideways in the strip beside the pattern, midway across it and level with the picture's middle, takes no
+touch, and nothing sticks out sideways; it is faint and can be read (3.42 to 1); a finger drawn along the strip, on
+the word itself, scrolls the page (151 px of 150) and drawn along the picture does not (0 px); the same beside the
+surface under its tab; in the dark (4.49 to 1); on a tablet held upright (834 px); no word on a wide screen, nor in a
+narrow window under a mouse; and beside both pictures of the simplified page. The whole check on the mini:
+348 of 348. `node --test`: 185 of 185. In Safari's engine (Playwright's WebKit, on the M5, as a phone)
+the word is laid out as in Chrome: sideways, midway across the strip, its two arrowheads turned.
+
+The 120 Hz check on the mini (`npm run test:120hz`), twice, each time beside the build before: 29 of 29 both
+times, where the build before missed two cases each time by two or three late frames (that check's own noise:
+under a mouse the two builds lay out alike).
+
+**Not tried:** a real phone. The finger in the check is Chrome's own made-up touch scroll, on this Mac and the mini.
+
+**Not judged by him:** the word itself, and that it is lower case; that it reads from the top down, not letter under
+letter; the arrowheads; how faint; that it stays, and does not go once the strip has been used; no word under a
+mouse; a word beside each of the two pictures on the simplified page.
 
 ## Choices of mine he has not judged
 

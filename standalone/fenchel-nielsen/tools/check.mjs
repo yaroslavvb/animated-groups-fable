@@ -2135,6 +2135,96 @@ try {
     ok(q0.c2 && !q0.c3 && q0.main === 'pattern' && q1.c3 && !q1.c2 && q1.main === 'surface' && q2.c2 && !q2.c3 && q0.fits && q1.fits && q0.tabs.every((h) => h >= 36) && !!pk && tapped === pk, 'a phone shows the main picture only: the pattern, and after a tap on Surface the surface, drawn and taking taps; a tap on Pattern puts the pattern back', `(the tabs ${q0.tabs.join(' and ')} px high; a tap on ${pk || 'no cone point'} chose ${tapped || 'nothing'})`);
     await pc.close();
   }
+  // ---- the strip says what it is for (his ask, Thu 3 Dec 2026: "maybe there should be a faint, some kind of thing hinting
+  // to people that they can scroll. maybe slight vertical "scroll" text or something")
+  {
+    const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+    /** Every word of the strip on the page, and the one that stands beside the picture `picId`. */
+    const lane = (P, picId) => P.evaluate((picId) => {
+      const lum = (s) => { const v = s.match(/[\d.]+/g).slice(0, 3).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+      const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+      const ground = getComputedStyle(document.body).backgroundColor;
+      const pic = document.getElementById(picId).getBoundingClientRect();
+      const all = [...document.querySelectorAll('.lane-hint')].map((h) => {
+        const cs = getComputedStyle(h), w = h.firstElementChild.getBoundingClientRect(), b = h.getBoundingClientRect();
+        const shown = cs.display !== 'none' && cs.visibility !== 'hidden' && w.width > 0;
+        const el = shown ? document.elementFromPoint(Math.min(window.innerWidth - 1, w.left + w.width / 2), Math.max(1, Math.min(window.innerHeight - 1, w.top + w.height / 2))) : null;
+        return { shown, text: h.textContent.trim(), hidden: h.getAttribute('aria-hidden'), w: [w.left, w.right, w.top, w.bottom], mid: (b.top + b.bottom) / 2, takes: !!(el && (h.contains(el) || el.tagName === 'CANVAS' || el.closest('.stage'))), faint: contrast(cs.color, ground) };
+      });
+      const st = document.getElementById('status');
+      return { n: all.length, shown: all.filter((h) => h.shown).length, mine: all.filter((h) => h.shown && h.mid > pic.top && h.mid < pic.bottom), pic: [pic.left, pic.right, pic.top, pic.bottom], vw: window.innerWidth, wide: document.documentElement.scrollWidth - window.innerWidth, muted: st ? contrast(getComputedStyle(st).color, ground) : 0 };
+    }, picId);
+    /** The word stands in the strip, midway across it and beside the picture's middle, set sideways, and takes no touch. */
+    const stands = (q) => {
+      if (q.mine.length !== 1) return false;
+      const h = q.mine[0], cx = (h.w[0] + h.w[1]) / 2, cy = (h.w[2] + h.w[3]) / 2;
+      return h.text === 'scroll' && h.hidden === 'true' && h.w[0] >= q.pic[1] + 8 && h.w[1] <= q.vw - 8 && Math.abs(cx - (q.pic[1] + q.vw) / 2) <= 3 && Math.abs(cy - (q.pic[2] + q.pic[3]) / 2) <= 6
+        && h.w[3] - h.w[2] > 2.5 * (h.w[1] - h.w[0]) && !h.takes && q.wide <= 0;
+    };
+    const where = (q) => (q.mine[0] ? `(the word x ${q.mine[0].w[0].toFixed(0)} to ${q.mine[0].w[1].toFixed(0)}, y ${q.mine[0].w[2].toFixed(0)} to ${q.mine[0].w[3].toFixed(0)}; the picture ends at x ${q.pic[1].toFixed(0)} of ${q.vw}, y ${q.pic[2].toFixed(0)} to ${q.pic[3].toFixed(0)})` : `(${q.shown} of ${q.n} words shown, none beside the picture)`);
+    const { ctx: lc, page: L } = await open(phone, '', true);
+    await L.locator('#c2').scrollIntoViewIfNeeded(); await L.waitForTimeout(200);
+    const qp = await lane(L, 'c2');
+    ok(stands(qp), 'a phone: a word, "scroll", stands sideways in the strip beside the pattern, midway across the strip and level with the picture\'s middle; it takes no touch and nothing sticks out sideways', where(qp));
+    ok(qp.mine.length === 1 && qp.mine[0].faint >= 3 && qp.mine[0].faint <= 0.75 * qp.muted, 'a phone: the word is faint, and can be read: fainter than the line under the picture, and 3 to 1 against the ground or better', qp.mine[0] ? `(${qp.mine[0].faint.toFixed(2)} to 1; the line under the picture ${qp.muted.toFixed(2)} to 1)` : '');
+    // a finger in the strip, on the word itself, scrolls the page; a finger on the picture does not (it moves the pattern)
+    {
+      const cdp = await lc.newCDPSession(L);
+      /** A finger drawn 150 px along the screen from (x, y), towards where the page has room to go: how far the page went. */
+      const swipe = async (x, y) => {
+        const [s0, max] = await L.evaluate(() => [window.scrollY, document.documentElement.scrollHeight - window.innerHeight]);
+        await cdp.send('Input.synthesizeScrollGesture', { x, y, yDistance: max - s0 >= 160 ? -150 : 150, gestureSourceType: 'touch', speed: 700 });
+        await L.waitForTimeout(350);
+        const s1 = await L.evaluate(() => window.scrollY);
+        await L.evaluate((y) => window.scrollTo(0, y), s0); await L.waitForTimeout(200);
+        return Math.abs(s1 - s0);
+      };
+      // (the picture's middle at the screen's middle, or as near as the page lets it come: room for the finger both ways)
+      await L.evaluate(() => { const r = document.getElementById('c2').getBoundingClientRect(); window.scrollBy(0, (r.top + r.bottom) / 2 - window.innerHeight / 2); }); await L.waitForTimeout(250);
+      const q = await lane(L, 'c2'), h = q.mine[0];
+      const room = await L.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+      if (h && room >= 160) {
+        const onWord = await swipe((h.w[0] + h.w[1]) / 2, (h.w[2] + h.w[3]) / 2);
+        const onPicture = await swipe((q.pic[0] + q.pic[1]) / 2, (q.pic[2] + q.pic[3]) / 2);
+        ok(onWord >= 90 && onPicture <= 2, 'a phone: a finger drawn along the strip, on the word itself, scrolls the page; drawn along the picture it does not', `(${onWord.toFixed(0)} px and ${onPicture.toFixed(0)} px, of 150)`);
+      } else ok(false, 'a phone: a word in the strip, and a page long enough to scroll, to try a finger on', `(room ${room} px)`);
+      await cdp.detach();
+    }
+    await mainTab(L, 'surface');
+    await L.locator('#c3').scrollIntoViewIfNeeded(); await L.waitForTimeout(250);
+    const qs = await lane(L, 'c3');
+    ok(stands(qs), 'a phone: under the tab Surface the word stands beside the surface as it does beside the pattern', where(qs));
+    await lc.close();
+    // dark
+    const { ctx: dc, page: D } = await open({ ...phone, colorScheme: 'dark' }, '', true);
+    await D.locator('#c2').scrollIntoViewIfNeeded(); await D.waitForTimeout(200);
+    const qd = await lane(D, 'c2');
+    ok(stands(qd) && qd.mine[0].faint >= 3 && qd.mine[0].faint <= 0.75 * qd.muted, 'a phone in the dark: the word stands there, as faint against the dark ground', qd.mine[0] ? `(${qd.mine[0].faint.toFixed(2)} to 1; the line under the picture ${qd.muted.toFixed(2)} to 1)` : '');
+    await dc.close();
+    // a small tablet held upright has the strip, and the word in it
+    const { ctx: tc, page: T } = await open({ viewport: { width: 834, height: 1194 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true }, '', true);
+    const qt = await lane(T, 'c2');
+    ok(stands(qt), 'a tablet held upright (834 px, a finger): the strip is there, and the word in it', where(qt));
+    await tc.close();
+    // where there is no strip there is no word; nor where a mouse is the pointer, which has its wheel
+    const { ctx: wc2, page: W } = await open({ viewport: { width: 1280, height: 800 } }, '', true);
+    const qw = await lane(W, 'c2');
+    await wc2.close();
+    const { ctx: nc, page: N } = await open({ viewport: { width: 500, height: 800 } }, '', true);
+    const qn = await lane(N, 'c2');
+    await nc.close();
+    ok(qw.n === 1 && qw.shown === 0 && qn.shown === 0 && qn.vw - qn.pic[1] >= 58, 'a wide screen has no word, and a narrow window under a mouse has the strip and no word (a mouse has its wheel)', `(${qw.shown} and ${qn.shown} shown; the narrow window\'s strip ${Math.round(qn.vw - qn.pic[1])} px)`);
+    // the simplified page: its two pictures lie one under the other, each with the word beside it
+    if (simpleUrl) {
+      const sc = await browser.newContext(phone), S2 = await sc.newPage();
+      S2.on('pageerror', (e) => errors.push(e.message));
+      await S2.goto(simpleUrl, { waitUntil: 'load' });
+      await S2.waitForFunction(() => window.fn && window.fn.state); await S2.waitForTimeout(500);
+      const a3 = await lane(S2, 'c3'), a2 = await lane(S2, 'c2');
+      ok(a3.n === 2 && a3.shown === 2 && stands(a3) && stands(a2), 'the simplified page on a phone: the word beside the surface and beside the pattern', `${where(a3)} ${where(a2)}`);
+      await sc.close();
+    }
+  }
   // ---- dark
   ({ ctx, page } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=2345'));
   ok((await state(page)).sig === '2345' && (await inked(page, 'c2')) > 12, 'dark: the page opens and paints');

@@ -28,7 +28,9 @@ html.ios-wk-120 *::after {
 .handles-app {
   max-width: 1220px;
   margin: 0 auto;
-  padding: 16px 18px 28px;
+  /* (--edge: the page's margin at its sides, which the strip to scroll by is measured from: see .lane-hint) */
+  --edge: 18px;
+  padding: 16px var(--edge) 28px;
 }
 
 .handles-app .top {
@@ -650,7 +652,8 @@ html.ios-wk-120 *::after {
 
 @media (max-width: 480px) {
   .handles-app {
-    padding: 12px 12px 24px;
+    --edge: 12px;
+    padding: 12px var(--edge) 24px;
   }
   .ctrl-bar {
     gap: 8px 10px;
@@ -664,6 +667,41 @@ html.ios-wk-120 *::after {
   .sig-digits[data-many="1"] { gap: 6px 4px; }
   .sig-digits[data-many="1"] .sig-btn { min-width: 38px; padding: 0 6px; }
   .sig-digits[data-many="1"] .sig-btn[data-gap="1"] { margin-right: 6px; }
+}
+
+/* A strip to scroll by, right of the two pictures, on a phone and a narrow touch screen (his ask, Thu 3 Dec 2026, of
+   the faint word in Fenchel–Nielsen's strip: "this should also be in "two features two handles" as well"). A finger
+   on a picture moves the picture, so the page is scrolled beside it, and this page left 25 px there on a phone.
+   Now each picture ends 60 px from the screen's edge, which is Fenchel–Nielsen's width (40 px there was "too hard to
+   scroll" on his Pixel 10, Wed 2 Dec 2026). The strip is the card's own right side, made wider: the cards, the
+   controls and the text keep their width and their common edge, and the picture loses 35 px, not the 48 a strip
+   outside the card would take. The full-screen pattern has no strip: it has nothing to scroll.
+   In the strip, beside each picture, a faint word set sideways, with an arrowhead over it and one under it, says what
+   the strip is for (his words that day: "maybe there should be a faint, some kind of thing hinting to people that
+   they can scroll. maybe slight vertical "scroll" text or something"). Only where a finger is the pointer: a mouse
+   has its wheel. It takes no touch: the finger that lands on it scrolls the page. */
+.lane-hint { display: none; }
+@media (max-width: 899px) and (pointer: coarse) {
+  .handles-app { --lane: max(60px, calc(46px + env(safe-area-inset-right, 0px))); }
+  /* (the strip, less the page's margin and the card's 1 px border, which are part of it) */
+  .play-panes .pane { padding-right: calc(var(--lane) - var(--edge) - 1px); }
+  .lane-hint {
+    /* (from the picture's right edge to 2 px short of the screen's; beside the picture, under the card's head: the
+       card's 10 px, the head's 44 px, the 8 px under the head) */
+    position: absolute; right: calc(1px - var(--edge)); top: 62px; bottom: 12px; width: calc(var(--lane) - 2px);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+    color: var(--faint); font-size: 12px; font-weight: 600; line-height: 1; letter-spacing: 0.22em;
+    pointer-events: none; -webkit-user-select: none; user-select: none;
+  }
+  /* (the space after the last letter is taken back, so that the word stands midway between the arrowheads) */
+  .lane-hint > span { writing-mode: vertical-rl; margin-bottom: -0.22em; }
+  .lane-hint::before, .lane-hint::after { content: ""; flex: none; width: 7px; height: 7px; border: solid currentColor; border-width: 1.5px 0 0 1.5px; }
+  .lane-hint::before { transform: translateY(2px) rotate(45deg); }
+  .lane-hint::after { transform: translateY(-2px) rotate(225deg); }
+  /* (each in a rule of its own: a browser that does not know one of the three would drop them all) */
+  #pane2.pane-fs .lane-hint { display: none; }
+  #pane2:fullscreen .lane-hint { display: none; }
+  #pane2:-webkit-full-screen .lane-hint { display: none; }
 }
 
 /* ---- Debug telemetry & VSYNC/jitter monitor ---- */

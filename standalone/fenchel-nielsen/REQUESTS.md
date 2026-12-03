@@ -386,3 +386,22 @@ in Two features, two handles it does. "Corner point indicators" in 6 are the nam
   said on the build before it) the Weave and Pebbles show a new frame only every 33 to 50 ms under the same strokes
   in that browser, where they showed one every 16.7 ms before, and do again with that change's blur switched off
   (`?blur=0` in the address). The README has the numbers; that change was left as it is.
+
+## Thu 3 Dec 2026, in the session, of the strip to scroll by
+
+*"For scrolling on android, maybe there should be a faint, some kind of thing hinting to people that they can scroll.
+maybe slight vertical "scroll" text or something"*
+
+And while it was being built: *"this should also be in "two features two handles" as well"*.
+
+Read as: the strip at the right of the picture, made wider at his word the evening before (note 2 above), gives no
+sign of what it is for, and a reader who does not know it drags the picture when they mean to scroll. "On android"
+is where he met it, on his phone; the strip is on every phone and narrow touch screen, so the sign is too.
+
+**Built** the same day (README, "The strip says what it is for"): a faint word, `scroll`, set sideways in the strip
+beside the picture, an arrowhead over it and one under it. It is there where the strip is and a finger is the
+pointer, beside the pattern and beside the surface under its tab; it takes no touch, so a finger on it scrolls the
+page. On the simplified page each of the two pictures has it. Two features, two handles had no strip: it has one
+now, 60 px, and the same word (that page's README).
+
+**Not tried:** a real phone.
