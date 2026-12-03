@@ -1731,6 +1731,12 @@ maybe also file a feature for Spaceship and fix it on Spaceship."* The report be
   (`<meta name="ss-frame-clock" content="off">`), 15, 33 ms apart. Chrome: 16.7 ms either way. `node --test`: 195 of
   195. The script's own checks (a loop, cancelling, a callback that throws, stopping when idle, a page that kills
   every CSS animation, a `document.open` swap, the hand-back after a click): 17 ms throughout, no update run twice.
+- **Filed and fixed on spacesheep:** issue [#2271](https://github.com/spacesheep-dev/spacesheep/issues/2271). PR
+  [#2272](https://github.com/spacesheep-dev/spacesheep/pull/2272) puts the same script first in every framed space; it
+  is open, not merged. The evidence has a meter that reads the frame rate on the device it is opened on:
+  [Spaces animate at half speed on the iPad until tapped](https://spacesheep.dev/@yaroslavvb/spaces-animate-at-half-speed-until-tapped)
+  (anyone signed in to spacesheep can open it). It was measured in the real viewer in WebKit, before a tap: a frame
+  nobody has tapped got 30 frames a second, and the space on the clock got 60.
 - **Not tried:** a real iPad, where the page's rate is 120 Hz, or 60 in Chrome after a tab switch.
 
 ## The figure turns freely; its shutter (Thu 3 Dec 2026)
