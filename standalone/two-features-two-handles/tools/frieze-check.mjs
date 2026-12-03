@@ -37,7 +37,8 @@ try {
     const ctx = await B.browser.newContext(ctxOpts);
     const page = await ctx.newPage();
     const mine = (url) => !opt.live || /spacesheep\.app/.test(url || '');
-    page.on('console', (msg) => { if (msg.type() === 'error' && mine(msg.location().url) && !/favicon/.test(msg.text())) { errors++; console.log('CONSOLE ERROR', msg.text().slice(0, 200)); } });
+    // (a site that has no favicon answers 404 for it, and the message does not name the file: its address does)
+    page.on('console', (msg) => { if (msg.type() === 'error' && mine(msg.location().url) && !/favicon/.test(msg.text() + ' ' + (msg.location().url || ''))) { errors++; console.log('CONSOLE ERROR', msg.text().slice(0, 200), msg.location().url || ''); } });
     page.on('pageerror', (e) => { errors++; console.log('PAGE ERROR', e.message.slice(0, 200)); });
     await page.goto(base + (hash ? '#' + hash : ''), { waitUntil: 'load' });
     let T = page;
