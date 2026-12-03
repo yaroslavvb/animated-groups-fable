@@ -387,6 +387,7 @@
         <button type="button" data-sens="1.65" aria-pressed="true">1.65ms</button>
       </div>
       <button type="button" id="btn-seen" title="Press Space or click whenever you visually see a missing car / micro-jerk">Saw Jerk (Space)</button>
+      <button type="button" id="btn-60hz" aria-pressed="false" title="Lock animation refresh to fixed 60 Hz (skips alternate 120 Hz VSYNCs)">60 Hz: OFF</button>
       <button type="button" id="btn-flip">Flip: VSYNC C/R</button>
       <button type="button" id="btn-scope" aria-pressed="true">Scope: ON</button>
       <button type="button" id="btn-gpu" class="warn-active" aria-pressed="false">GPU Query: OFF</button>
@@ -403,7 +404,7 @@
   </div>
 
   <div class="hint-row">
-    <span><strong>120 Items (000–119)</strong> scroll at exact integer px/frame in Fixed mode · <strong>VSYNC</strong> Cyan/Red blends into flat gray at clean 120 Hz and flashes cyan/red on any dropped/repeated VSYNC · <strong>JS STREAK</strong> tracks JS rAF + commit sync; a flash while <strong>JS LAMP: CLEAN</strong> proves a downstream compositor/GPU/display drop.</span>
+    <span><strong>120 Items (000–119)</strong> scroll at exact integer px/frame in Fixed mode · <strong>VSYNC</strong> Cyan/Red blends into flat gray at clean 120 Hz and flashes cyan/red on any dropped/repeated VSYNC · <strong>JS STREAK</strong> counts time since the last micro-jitter (<code>JIT</code>), micro-jerk, commit stall, or drop; a flash while <strong>JS LAMP: CLEAN</strong> proves a downstream compositor/GPU/display drop.</span>
   </div>
 
   <details id="diag-drawer">
@@ -429,7 +430,7 @@
       <ul>
         <li><strong>120 Scrolling Items (<code>000</code>–<code>119</code>):</strong> All four rows glide smoothly with crisp white leading edges, visibly twice as fluid as the orange-edged <code>60Hz REF</code> lane underneath.</li>
         <li><strong><code>VSYNC</code> Cyan/Red Color Flip:</strong> Alternating <code>#00ffff</code> and <code>#ff0000</code> blends into calm <code>#bababa</code> neutral gray at locked 120 Hz; any dropped or repeated frame flashes vivid Cyan or Red.</li>
-        <li><strong>HUD &amp; Scope:</strong> Status reads <span class="m-pill m-good">JS 120 HZ</span>, <code>DROP 0</code>, <code>MICRO 0</code>, <code>JIT 0</code>, <code>SEEN 0</code>, <code>eo 0.00ms</code>, cyan <code>ph</code> dots sit flat on <code>0 ph</code>, and <code>LAG+JS</code> bars stay under the <code>5.5ms</code> amber margin and <code>8.33ms</code> red deadline.</li>
+        <li><strong>HUD &amp; Scope:</strong> Status reads <span class="m-pill m-good">JS 120 HZ</span> (or <span class="m-pill m-good">JS 60 HZ</span> when <code>60 Hz: ON</code>), <code>DROP 0</code>, <code>MICRO 0</code>, <code>JIT 0</code>, <code>SEEN 0</code>, <code>JS STREAK</code> climbs without resetting, <code>eo 0.00ms</code>, cyan <code>ph</code> dots sit flat on <code>0 ph</code>, and <code>LAG+JS</code> bars stay under the <code>5.5ms</code> amber margin and <code>8.33ms</code> red deadline.</li>
       </ul>
     </section>
 
@@ -473,7 +474,8 @@
     <section>
       <h3>3. Reading every metric &amp; trace</h3>
       <ul>
-        <li><strong><code>rDt med/p95</code> &amp; <code>Sens</code>:</strong> Target <code>8.33 ms</code>. Default <code>Sens 1.65ms</code> absorbs normal <code>&plusmn;0.6 ms</code> Chrome IPC jitter while catching 2-frame drift (<code>&gt; 1.55 ms</code>), phase slips (<code>&gt; 1.05 ms</code>), and commit stalls; lower to <code>1.0ms</code> or <code>0.5ms</code> to tighten all micro-jerk thresholds. <code>JIT</code> always counts any <code>&gt; 0.5 ms</code> rAF/phase or <code>&gt; 0.75 ms</code> <code>perfNow</code> jitter regardless of <code>Sens</code>.</li>
+        <li><strong><code>rDt med/p95</code> &amp; <code>Sens</code>:</strong> Target <code>8.33 ms</code>. Default <code>Sens 1.65ms</code> absorbs normal <code>&plusmn;0.6 ms</code> Chrome IPC jitter while catching 2-frame drift (<code>&gt; 1.55 ms</code>), phase slips (<code>&gt; 1.05 ms</code>), and commit stalls; lower to <code>1.0ms</code> or <code>0.5ms</code> to tighten all micro-jerk thresholds. <code>JIT</code> always counts any <code>&gt; 0.5 ms</code> rAF/phase or <code>&gt; 0.75 ms</code> <code>perfNow</code> micro-jitter regardless of <code>Sens</code>, and any micro-jitter, micro-jerk, commit stall, or drop resets <code>JS STREAK</code> to <code>0.0s</code>.</li>
+        <li><strong><code>60 Hz</code> button:</strong> Skips alternate 120 Hz VSYNC callbacks to lock rendering cleanly to fixed 60 Hz (<code>JS 60 HZ</code>) for A/B comparison.</li>
         <li><strong><code>Saw Jerk (Space)</code> (<code>SEEN s (mM/uU)</code>):</strong> Tap whenever you visually spot a missing car or flash; captures the surrounding 12 frames in <code>seenEvents</code> (<code>Copy JSON</code>). <code>MATCHED</code> means JS registered a drop/micro-jerk/commit-stall within 750 ms; <code>UNCOUNTED (GPU/COMP)</code> proves a downstream compositor/GPU drop occurred below JavaScript.</li>
         <li><strong><code>ph</code> (cyan dots) &amp; <code>cmt</code>:</strong> Undifferenced OLS VSYNC phase residual (<code>&gt; &plusmn;1.05 ms</code> flags slip) plus post-rAF <code>MessageChannel</code> commit duration (<code>cmt</code>) after style/layout/paint/commit.</li>
         <li><strong><code>eo</code> (even/odd beat):</strong> Even-vs-odd interval skew; <code>&gt; 0.85 ms</code> catches alternating 60 Hz cadence beats (e.g. <code>7.3 / 9.3 ms</code>) that still average <code>120.00 Hz</code>.</li>
@@ -546,6 +548,7 @@
 
     let stepMode = 'fixed'; // 'fixed' | 'vsync' | 'raf' | 'perf'
     let speedCss = 8;       // CSS px/frame @ 120Hz (4, 8, 12, 16)
+    let fix60Hz = false;
     let flipMode = 0;       // 0: VSYNC C/R, 1: Full Pad C/R, 2: B/W 60Hz, 3: 8-Cell 0-7
     let scopeOn = true;
     let gpuQueryOn = false;
@@ -1119,6 +1122,20 @@
       if (!dispHz || dispHz < 5 || warmupLeft > 0 || ringCount < 16) {
         hudCat = 0;
         statusText = 'SYNCING';
+      } else if (fix60Hz) {
+        if (recentDrops > 0) {
+          hudCat = 3;
+          statusText = 'OUT OF SYNC';
+        } else if (recentMicros > 0 || beatActive) {
+          hudCat = 2;
+          statusText = 'MICRO-JERK';
+        } else if (dispHz >= 55 && dispHz <= 65) {
+          hudCat = 1;
+          statusText = 'JS 60 HZ';
+        } else {
+          hudCat = 2;
+          statusText = 'UNSTABLE';
+        }
       } else if (dispHz <= 70) {
         hudCat = 3;
         statusText = '60 HZ CAP';
@@ -1166,6 +1183,7 @@
       p1 = writeAscii(hudLine1, p1, renTag);
       p1 = writeAscii(hudLine1, p1, '|');
       p1 = writeAscii(hudLine1, p1, stpTag);
+      if (fix60Hz) p1 = writeAscii(hudLine1, p1, '|60');
       p1 = writeAscii(hudLine1, p1, '] ');
       if (cssW < 640) {
         p1 = writeAscii(hudLine1, p1, 'dt ');
@@ -1210,6 +1228,9 @@
         p2 = writeInt(hudLine2, p2, jitCount);
         p2 = writeAscii(hudLine2, p2, ' S');
         p2 = writeInt(hudLine2, p2, seenJerks);
+        p2 = writeAscii(hudLine2, p2, ' ');
+        p2 = writeFixed(hudLine2, p2, streakSec, 1);
+        p2 = writeAscii(hudLine2, p2, 's');
       } else {
         p2 = writeAscii(hudLine2, p2, '  DROP ');
         p2 = writeInt(hudLine2, p2, hardDrops);
@@ -1414,7 +1435,7 @@
         }
       }
       pushRect(L.laneX0 + Math.round(4 * dpr), refBoxY, Math.round(68 * dpr), refBoxH, 0.04, 0.05, 0.08, 1);
-      pushStr('60Hz REF', L.laneX0 + Math.round(8 * dpr), refY0 + Math.round((refH - atlasCellH) * 0.5), 0.961, 0.620, 0.043, 1);
+      pushStr(fix60Hz ? '30Hz REF' : '60Hz REF', L.laneX0 + Math.round(8 * dpr), refY0 + Math.round((refH - atlasCellH) * 0.5), 0.961, 0.620, 0.043, 1);
 
       // ---- Band 2B: VSyncTester Cyan/Red Color Flip Panel
       if (L.stacked) {
@@ -1865,7 +1886,7 @@
       }
       ctx2d.fillStyle = 'rgba(10,13,20,0.90)';
       ctx2d.fillRect(L.laneX0 + Math.round(4 * dpr), refBoxY, Math.round(68 * dpr), refBoxH);
-      drawAtlasStr2D(ctx2d, '60Hz REF', L.laneX0 + Math.round(8 * dpr), refY0 + Math.round((refH - atlasCellH) * 0.5), 3);
+      drawAtlasStr2D(ctx2d, fix60Hz ? '30Hz REF' : '60Hz REF', L.laneX0 + Math.round(8 * dpr), refY0 + Math.round((refH - atlasCellH) * 0.5), 3);
       ctx2d.restore();
 
       // Color Flip Panel
@@ -2051,6 +2072,7 @@
         glRendererStr,
         stepMode,
         speedCss,
+        fix60Hz,
         stepPhysPx: Math.max(1, Math.round(speedCss * dpr)),
         flipMode,
         scopeOn,
@@ -2170,9 +2192,13 @@
 
     function tick(rafTs) {
       rafId = 0;
-      pendingCommit = false;
       if (paused) return;
       rafId = globalThis.requestAnimationFrame(tick);
+      if (fix60Hz && lastRafTs > 0) {
+        const sinceLast = rafTs - lastRafTs;
+        if (sinceLast > 0 && sinceLast < 13.0) return;
+      }
+      pendingCommit = false;
       const perfNow = performance.now();
       totalFrames++;
 
@@ -2355,6 +2381,7 @@
             pendingSeenEventIdx = -1;
           }
 
+          const prevStreak = cleanStreakFrames;
           if (isHardDrop) {
             hardDrops++;
             cleanStreakFrames = 0;
@@ -2368,18 +2395,18 @@
             lampKind = 2;
             const kind = isPhaseSlip ? 'phase-slip' : isLagLate ? 'late-commit' : isPairDrift ? 'pair-drift' : isBeatFrame ? 'beat-jerk' : 'micro-jerk';
             recordAnomaly(perfNow, kind, rDt, pDt, phaseErr, lag, lagDev, prevJsMs, Math.max(0, lag) + prevJsMs, T);
-          } else {
-            if (isJit && lampFrames === 0) {
+          } else if (isJit) {
+            cleanStreakFrames = 0;
+            if (lampFrames === 0) {
               lampFrames = 8;
               lampKind = 4;
             }
-            if (!isWarmup) {
-              if (!suppressFastShift && !beatActive) {
-                cleanStreakFrames++;
-                if (cleanStreakFrames > bestCleanStreakFrames) bestCleanStreakFrames = cleanStreakFrames;
-              } else {
-                cleanStreakFrames = 0;
-              }
+          } else if (!isWarmup) {
+            if (!suppressFastShift && !beatActive) {
+              cleanStreakFrames++;
+              if (cleanStreakFrames > bestCleanStreakFrames) bestCleanStreakFrames = cleanStreakFrames;
+            } else {
+              cleanStreakFrames = 0;
             }
           }
 
@@ -2392,7 +2419,7 @@
           sFlags[sHead] = flags;
           sHead = (sHead + 1) % SCOPE_LEN;
           if (sCount < SCOPE_LEN) sCount++;
-          forceHudTick = isHardDrop || isMicroJerk || seenResolved;
+          forceHudTick = isHardDrop || isMicroJerk || seenResolved || (isJit && prevStreak > 0);
           prevRDt = rDt;
         } else {
           // Visible stall (>= 500ms) or invalid/non-monotonic timestamp (<= 0ms)
@@ -2535,7 +2562,7 @@
       lampFrames = 0; lampKind = 0;
       shiftCount = 0; shiftSum = 0;
       lastRafTs = 0; lastPerfTs = 0; prevJsMs = 0; prevRDt = 0;
-      warmupLeft = 60;
+      warmupLeft = fix60Hz ? 30 : 60;
       lastHudTs = -9999;
       resetOls(true);
     }
@@ -2595,6 +2622,7 @@
       stepMode = opts.stepMode || 'fixed';
       speedCss = opts.speedCss || 8;
       sensMs = Number(opts.sensMs) > 0 ? Number(opts.sensMs) : 1.65;
+      fix60Hz = !!opts.fix60Hz;
       flipMode = opts.flipMode || 0;
       scopeOn = opts.scopeOn !== undefined ? !!opts.scopeOn : true;
       gpuQueryOn = !!opts.gpuQueryOn;
@@ -2687,6 +2715,14 @@
       setStepMode: (m) => { stepMode = m; lastHudTs = -9999; },
       setSpeed: (s) => { speedCss = s; lastHudTs = -9999; },
       setSens: (ms) => { sensMs = Math.max(0.25, Math.min(4.0, Number(ms) || 1.65)); bg2d = null; lastHudTs = -9999; },
+      setFix60Hz: (on) => {
+        const next = !!on;
+        if (next === fix60Hz) return;
+        fix60Hz = next;
+        resetTelemetry();
+        bg2d = null;
+        if (env.isWorker && env.postSnapshot) env.postSnapshot(buildSnapshot());
+      },
       markSeen,
       setFlipMode: (f) => { flipMode = f; bg2d = null; },
       setScope: (on) => { scopeOn = !!on; bg2d = null; updateLayout(); },
@@ -2725,6 +2761,7 @@
       else if (m.type === 'step') engine.setStepMode(m.stepMode);
       else if (m.type === 'speed') engine.setSpeed(m.speedCss);
       else if (m.type === 'sens') engine.setSens(m.sensMs);
+      else if (m.type === 'fix60') engine.setFix60Hz(m.fix60Hz);
       else if (m.type === 'seen') engine.markSeen();
       else if (m.type === 'flip') engine.setFlipMode(m.flipMode);
       else if (m.type === 'scope') engine.setScope(m.scopeOn);
@@ -2791,6 +2828,7 @@
   const spdBtns = [...document.querySelectorAll('[data-spd]')];
   const sensBtns = [...document.querySelectorAll('[data-sens]')];
   const btnSeen = document.getElementById('btn-seen');
+  const btn60hz = document.getElementById('btn-60hz');
   const FLIP_NAMES = ['VSYNC C/R', 'Full Pad C/R', 'B/W 60Hz', '8-Cell 0-7'];
 
   const workerSupported = typeof Worker === 'function' && typeof OffscreenCanvas === 'function' && typeof HTMLCanvasElement.prototype.transferControlToOffscreen === 'function';
@@ -2803,6 +2841,7 @@
   let curStepMode = 'fixed';
   let curSpeedCss = 8;
   let curSensMs = 1.65;
+  let curFix60Hz = false;
   let curFlipMode = 0;
   let curScopeOn = true;
   let curGpuQueryOn = false;
@@ -2886,6 +2925,7 @@
           stepMode: curStepMode,
           speedCss: curSpeedCss,
           sensMs: curSensMs,
+          fix60Hz: curFix60Hz,
           flipMode: curFlipMode,
           scopeOn: curScopeOn,
           gpuQueryOn: curGpuQueryOn,
@@ -2910,6 +2950,7 @@
         stepMode: curStepMode,
         speedCss: curSpeedCss,
         sensMs: curSensMs,
+        fix60Hz: curFix60Hz,
         flipMode: curFlipMode,
         scopeOn: curScopeOn,
         gpuQueryOn: curGpuQueryOn,
@@ -2940,6 +2981,17 @@
     for (const b of sensBtns) b.setAttribute('aria-pressed', String(Math.abs(Number(b.dataset.sens) - curSensMs) < 0.01));
     if (curRenderer === 'worker' && activeWorker) activeWorker.postMessage({ type: 'sens', sensMs: curSensMs });
     else mainEngine.setSens(curSensMs);
+  }
+
+  function setFix60Hz(on) {
+    curFix60Hz = !!on;
+    if (btn60hz) {
+      btn60hz.setAttribute('aria-pressed', String(curFix60Hz));
+      btn60hz.textContent = `60 Hz: ${curFix60Hz ? 'ON' : 'OFF'}`;
+    }
+    if (curRenderer === 'worker' && activeWorker) activeWorker.postMessage({ type: 'fix60', fix60Hz: curFix60Hz });
+    else mainEngine.setFix60Hz(curFix60Hz);
+    if (diagDrawer.open) refreshDiagnostics();
   }
 
   function markSeen() {
@@ -3025,6 +3077,7 @@
   for (const b of spdBtns) b.addEventListener('click', () => setSpeed(Number(b.dataset.spd)));
   for (const b of sensBtns) b.addEventListener('click', () => setSens(Number(b.dataset.sens)));
   if (btnSeen) btnSeen.addEventListener('click', markSeen);
+  if (btn60hz) btn60hz.addEventListener('click', () => setFix60Hz(!curFix60Hz));
   document.addEventListener('keydown', (ev) => {
     if (ev.code !== 'Space' || ev.repeat) return;
     if (guideModal && guideModal.open) return;
@@ -3184,6 +3237,7 @@
     setStepMode,
     setSpeed,
     setSens,
+    setFix60Hz,
     markSeen,
     setFlipMode,
     setScope,
