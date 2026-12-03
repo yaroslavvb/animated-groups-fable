@@ -489,11 +489,9 @@ export function createPattern(canvas, opts = {}) {
       blurSrcCtx = blurSrcCanvas.getContext('2d');
     }
     if (W > 0 && H > 0) {
-      const fullW = Math.max(2, Math.round(W * dpr));
-      const fullH = Math.max(2, Math.round(H * dpr));
-      const blurScale = Math.max(fullW, fullH) > 600 ? 0.68 : 1;
-      const bw = Math.max(2, Math.round(fullW * blurScale));
-      const bh = Math.max(2, Math.round(fullH * blurScale));
+      const blurDpr = Math.min(dpr, 1, 800 / Math.max(1, W, H));
+      const bw = Math.max(2, Math.round(W * blurDpr));
+      const bh = Math.max(2, Math.round(H * blurDpr));
       if (blurSrcCanvas.width !== bw || blurSrcCanvas.height !== bh) {
         blurSrcCanvas.width = bw;
         blurSrcCanvas.height = bh;
@@ -611,7 +609,8 @@ export function createPattern(canvas, opts = {}) {
       gl.resize(Math.round(W * dpr), Math.round(H * dpr));
       if (!usingGL) {
         if (gl.prepare2DBox) gl.prepare2DBox(W, H, dpr);
-        ensureBlur2DSource();
+        const { bw, bh } = ensureBlur2DSource();
+        if (gl.prepare2DTargets) gl.prepare2DTargets(bw, bh);
       }
     }
     overlayDirty = true;
@@ -1989,7 +1988,8 @@ export function createPattern(canvas, opts = {}) {
         gl.setVisible(usingGL);
         if (!usingGL && W > 0 && H > 0) {
           if (gl.prepare2DBox) gl.prepare2DBox(W, H, dpr);
-          ensureBlur2DSource();
+          const { bw, bh } = ensureBlur2DSource();
+          if (gl.prepare2DTargets) gl.prepare2DTargets(bw, bh);
         }
       }
       if (!keep) { emaMs = 8; budget = H_FULL_MAX; firstView(); }

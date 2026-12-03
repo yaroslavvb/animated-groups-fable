@@ -283,8 +283,11 @@ export function createMotionPacer(initialCfg = {}) {
           hz = est;
           nominalMs = 1000 / hz;
           known = ring.length >= 16;
-        } else if (snapped && iqr <= 2.2 && ring.length >= 24 && Math.abs(est - hz) / hz > 0.08) {
+        } else if (est > hz * 1.08 && snapped && iqr <= 2.2 && ring.length >= 24) {
           hz = est;
+          nominalMs = 1000 / hz;
+        } else if (est < hz * 0.92 && near <= 60 && Math.abs(near - est) / near < 0.025 && iqr <= 1.0 && ring.length >= 48) {
+          hz = near;
           nominalMs = 1000 / hz;
         }
       }
@@ -802,6 +805,9 @@ export function createFlowBlurPass(gl) {
     isReady: () => ok,
     restore() {
       try { init(); } catch { ok = false; }
+    },
+    prepareTargets(w, h) {
+      if (ok && w >= 2 && h >= 2) ensureTargets(w, h);
     },
     beginSharp(w, h) {
       if (!ok) return false;

@@ -1051,6 +1051,9 @@ export function createChainGL(overlayCanvas) {
       lastArgs = args;
       return drawFrame(args);
     },
+    prepare2DTargets(w, h) {
+      if (ready && !lost && flowBlur && flowBlur.prepareTargets) flowBlur.prepareTargets(w, h);
+    },
     blurCanvas2D,
     redraw() {
       if (active && lastArgs) drawFrame({ ...lastArgs, motion: null });

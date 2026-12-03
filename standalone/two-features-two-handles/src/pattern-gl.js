@@ -1337,6 +1337,10 @@ export function createHyperbolicGL(canvas2d) {
       }
     },
 
+    prepare2DTargets(w, h) {
+      if (gl && !lost && flowBlur && flowBlur.prepareTargets) flowBlur.prepareTargets(w, h);
+    },
+
     resize() {
       // Sizing is driven directly from disc layout inside render() to avoid blank/oversized allocations.
     },

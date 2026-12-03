@@ -217,6 +217,22 @@ describe('motion-60hz: URL config parsing and 60 Hz refresh-counted pacer', () =
     }
     assert.equal(pacer.snapshot().hz, 120);
     assert.equal(pacer.snapshot().div, 2);
+
+    // Feed 50 steady 14.5 ms (69 Hz) intervals: must NOT snap down to 72 Hz or flip div=1
+    for (let i = 0; i < 50; i++) {
+      pacer.step(t, { policy: 'catch' });
+      t += 14.5;
+    }
+    assert.equal(pacer.snapshot().hz, 120);
+    assert.equal(pacer.snapshot().div, 2);
+
+    // Feed 125 steady 16.667 ms (60 Hz) intervals (~2.1s, > full 120-sample ring): genuine 60 Hz mode change DOES update hz=60, div=1
+    for (let i = 0; i < 125; i++) {
+      pacer.step(t, { policy: 'step' });
+      t += 1000 / 60;
+    }
+    assert.equal(pacer.snapshot().hz, 60);
+    assert.equal(pacer.snapshot().div, 1);
   });
 
   it('elapsed-time guard prevents 8.3ms double-draws and false 25ms phase-drift skips', () => {

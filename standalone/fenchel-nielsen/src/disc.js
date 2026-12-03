@@ -86,11 +86,12 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       dpr = Math.min(2, window.devicePixelRatio || 1);
       const w = Math.max(2, Math.round(r.width * dpr)), h = Math.max(2, Math.round(r.height * dpr));
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-      const blurScale = Math.max(w, h) > 600 ? 0.68 : 1;
-      const bw = Math.max(2, Math.round(w * blurScale)), bh = Math.max(2, Math.round(h * blurScale));
-      if (pat2d.width !== bw || pat2d.height !== bh) { pat2d.width = bw; pat2d.height = bh; }
-      // (the disc is as large as on the pane of Two features, two handles, which lies under this canvas: 0.94 of the half)
       W = r.width; H = r.height; cx = W / 2; cy = H / 2; Rpx = Math.max(10, 0.94 * Math.min(W, H) / 2);
+      const blurDpr = Math.min(dpr, 1, 800 / Math.max(1, W, H));
+      const bw = Math.max(2, Math.round(W * blurDpr)), bh = Math.max(2, Math.round(H * blurDpr));
+      if (pat2d.width !== bw || pat2d.height !== bh) { pat2d.width = bw; pat2d.height = bh; }
+      if (chainGL && chainGL.prepare2DTargets) chainGL.prepare2DTargets(bw, bh);
+      // (the disc is as large as on the pane of Two features, two handles, which lies under this canvas: 0.94 of the half)
       D.scaleE = Rpx / 2.35;
       sizeDirty = false;
     }
@@ -198,11 +199,14 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         ? eMaxTravelPx(o.motion.X, o.motion.open, W, H, cx, cy, D.scaleE) >= 0.35
         : psuMaxTravel(o.motion.X, o.motion.open) * Rpx >= 0.35
     );
-    if (!usedGL && !wants2DBlur && chainGL) chainGL.setVisible(false);
+    if (!usedGL && !wants2DBlur && chainGL) {
+      chainGL.setVisible(false);
+      if (!over && chainGL.prepare2DTargets) chainGL.prepare2DTargets(pat2d.width, pat2d.height);
+    }
     if (wants2DBlur) {
-      const blurScale = Math.max(canvas.width, canvas.height) > 600 ? 0.68 : 1;
-      const bw = Math.max(2, Math.round(canvas.width * blurScale));
-      const bh = Math.max(2, Math.round(canvas.height * blurScale));
+      const blurDpr = Math.min(dpr, 1, 800 / Math.max(1, W, H));
+      const bw = Math.max(2, Math.round(W * blurDpr));
+      const bh = Math.max(2, Math.round(H * blurDpr));
       if (pat2d.width !== bw || pat2d.height !== bh) {
         pat2d.width = bw;
         pat2d.height = bh;
