@@ -112,6 +112,18 @@ const plain = (n, first = 100) => Array.from({ length: n }, (_, i) => first + i)
   check('counter wrap: no hitch, no break', s.shown.hitches === 0 && s.shown.neverShown === 0 && !s.disturbed && !s.leftOut, JSON.stringify(s.shown.hitchKinds));
 }
 
+// 7. the screen falls two refreshes behind the page, then catches up at once: two frames lost, nothing cut out
+{
+  const o = plain(900);
+  const scr = o.slice();
+  for (let i = 400; i < 420; i++) scr[i] = o[i - 1];      // o[399] stays a second refresh; one frame behind from here
+  for (let i = 420; i < 450; i++) scr[i] = o[i - 2];      // o[418] stays a second refresh; two behind
+  // at refresh 450 the screen shows o[450] straight after o[447]: o[448] and o[449] never appear
+  const s = writeRun('catch-up', { Tns: T60, screen: scr });
+  const k = s.shown.hitchKinds;
+  check('catch-up of two frames in one refresh: counted, not cut out', s.shown.neverShown === 2 && !s.leftOut && !s.disturbed && k.late === 2 && k.jump === 1, 'never ' + s.shown.neverShown + ' ' + JSON.stringify(k) + ' ' + JSON.stringify(s.leftOut || null));
+}
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(failures ? failures + ' FAILED' : 'ALL OK');
 process.exit(failures ? 1 : 0);

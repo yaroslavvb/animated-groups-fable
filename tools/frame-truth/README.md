@@ -187,6 +187,8 @@ python3 tools/frame-truth/report/build_report.py tools/frame-truth/report/data t
 fork page and the native control) and the `h60-*` runs of the third (3 Dec, the panel at 60 Hz);
 `session2.json` and `session3.json` hold what was measured by hand. `report/data/extract.json` holds
 the figure excerpts, made from the raw recordings by `report/extract.py`. The hand-over timings come from
-`trace-align.mjs`, which matches a Chrome trace to the recording frame by frame. The raw recordings
+`trace-align.mjs`, which matches a Chrome trace to the recording frame by frame. After a change to
+`analyze.mjs`, `node tools/frame-truth/recheck.mjs` re-analyses every raw recording and compares the
+counts with these summaries (all 29 agree). The raw recordings
 (about 90 MB with the trace) are on the M5 under `~/drive.unsynced/artifacts/120hz-fable/runs`, those
 of the third session under `tools/frame-truth/runs`.

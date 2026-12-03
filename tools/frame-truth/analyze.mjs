@@ -61,8 +61,11 @@ export function analyze(dir, opts = {}) {
   // ---- stretches where the strip could not be followed
   // A window that is moved, covered or hidden makes the strip unreadable or stops the page drawing.
   // Such a stretch says nothing about the display, so it is cut out and listed, not counted as skips.
-  // A decoded row is trusted when it continues its neighbour's count (at most one step per refresh,
-  // plus one) within a quarter second, and belongs to a run of at least eight such rows.
+  // A decoded row is trusted when it continues its neighbour's count within a quarter second and
+  // belongs to a run of at least eight such rows. "Continues" allows one step per refresh plus the
+  // few frames a screen that fell behind can catch up at once (it is never more than a handful of
+  // refreshes behind the page); a misread strip gives a value from anywhere in 0..65535.
+  const CATCH_UP = 8;
   const GAP = Math.max(15, Math.round(250 / T));
   const good = [];
   {
@@ -73,7 +76,7 @@ export function analyze(dir, opts = {}) {
       if (p) {
         const k = Math.max(1, Math.round((r.dNs - p.dNs) / 1e6 / T));
         const dv = (r.v - p.v + 65536) % 65536;
-        if (!(k <= GAP && dv <= k + 1)) flush();
+        if (!(k <= GAP && dv <= k + CATCH_UP)) flush();
       }
       chain.push(r);
     }
