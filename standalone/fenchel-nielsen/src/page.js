@@ -700,7 +700,7 @@ function chainOf() {
   // (another print of the same cells: a list of strands for every feature)
   if (kind !== 'chain') { const made = printOf(m, starts, kind); return feats.map((x) => made[x.key] || null); }
   const got = rims(m, starts);
-  return feats.map((x) => { const r = got[x.key]; if (!r) return null; const pts = r.pts; pts.open = r.open; pts.reach = r.reach; pts.h = r.h; pts.i0 = r.i0; return pts; });
+  return feats.map((x) => { const r = got[x.key]; if (!r) return null; const pts = r.pts; pts.open = r.open; pts.reach = r.reach; pts.h = r.h; pts.i0 = r.i0; pts.prev = r.prev; pts.next = r.next; return pts; });
 }
 /**
  * How far out the list of what is printed goes. A rim stands off its feature, so a feature out of sight still

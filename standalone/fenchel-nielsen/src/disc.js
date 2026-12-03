@@ -15,6 +15,7 @@
 
 import { apply, mcross, unitPt, fromDisc } from './hyp.js';
 import { createChainGL } from './chain-gl.js';
+import { subdivideH2, subdivideE2 } from './smooth.js';
 import { psuMaxTravel, eMaxTravelPx } from '../../two-features-two-handles/src/motion-60hz.js';
 
 /** The curves drawn in an open funnel: how far beyond its cuff each runs. And how far beyond the cuff its name stands. */
@@ -50,6 +51,28 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   let ctx = baseCtx;
   let pat2d = null, pat2dCtx = null;
   const chainGL = createChainGL(canvas);
+  const subH2Cache = new WeakMap();
+  const subE2Cache = new WeakMap();
+  const getSubE2 = (poly) => {
+    let pts = subE2Cache.get(poly);
+    if (!pts) { pts = subdivideE2(poly).pts; subE2Cache.set(poly, pts); }
+    return pts;
+  };
+  const getSubH2 = (poly, half = 0) => {
+    let entry = subH2Cache.get(poly);
+    if (!entry) {
+      if (half > 0) {
+        const rim = poly.slice(0, half);
+        rim.open = true; rim.prev = poly.prev; rim.next = poly.next;
+        const sub = subdivideH2(rim);
+        entry = sub.sub ? { pts: sub.pts.concat(poly.slice(half)), half: sub.pts.length } : { pts: poly, half };
+      } else {
+        entry = { pts: subdivideH2(poly).pts, half: 0 };
+      }
+      subH2Cache.set(poly, entry);
+    }
+    return entry;
+  };
   const textWidths = new Map();
   const D = { canvas, kind: 'H', scaleE: 1 };
   let W = 2, H = 2, dpr = 1, cx = 1, cy = 1, Rpx = 1;
@@ -371,8 +394,12 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         const m = poly ? poly.length : 0, open = !!(poly && poly.open);
         if (m < (got.strands && open ? 2 : 3)) continue;
         const rib = poly.rib || RIB, wmax = poly.wmax || 11, look = poly.look || 'mail', map = look === 'edge' ? lines : look === 'plain' ? plains : buckets;
-        if (m > X2Buf.length) { X2Buf = new Float64Array(m); Y2Buf = new Float64Array(m); K2Buf = new Float64Array(m); }
-        const X2 = X2Buf, Y2 = Y2Buf, K2 = K2Buf;
+        let X2 = X2Buf, Y2 = Y2Buf, K2 = K2Buf;
+        const ensureBuf = (len) => {
+          if (len > X2Buf.length) { X2Buf = new Float64Array(len); Y2Buf = new Float64Array(len); K2Buf = new Float64Array(len); }
+          X2 = X2Buf; Y2 = Y2Buf; K2 = K2Buf;
+        };
+        ensureBuf(m);
         for (const c of at) {
           const T = c.T;
           // (a ring of ripples drawn small: where two rings would stand less than seven pixels apart every second
@@ -383,12 +410,13 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           }
           if (o.kind !== 'H') {
             // the plane: one scale everywhere, one width
+            const sp = getSubE2(poly), sm = sp.length;
             const d = look === 'fill' ? (body || (body = new Path2D())) : bucketIn(map, Math.max(0.5, Math.min(wmax, rib * 2 * D.scaleE))).d;
             // (A closed strand ends with a line back to its first point, and a filled one is left as it is: a fill
             // closes every shape itself. Path2D's closePath takes as long as the path has points, in Chrome: with a
             // thousand shapes in one path it took a third of a frame.)
             let fx = 0, fy = 0;
-            for (let j = 0; j < m; j++) { const q = poly[j], px = cx + D.scaleE * (T[0] * q[0] + T[1] * q[1] + T[2] * q[2]), py = cy - D.scaleE * (T[3] * q[0] + T[4] * q[1] + T[5] * q[2]); if (j === 0) { d.moveTo(px, py); fx = px; fy = py; } else d.lineTo(px, py); }
+            for (let j = 0; j < sm; j++) { const q = sp[j], px = cx + D.scaleE * (T[0] * q[0] + T[1] * q[1] + T[2] * q[2]), py = cy - D.scaleE * (T[3] * q[0] + T[4] * q[1] + T[5] * q[2]); if (j === 0) { d.moveTo(px, py); fx = px; fy = py; } else d.lineTo(px, py); }
             if (!open && look !== 'fill') d.lineTo(fx, fy);
             continue;
           }
@@ -404,25 +432,32 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
             // and the corners where a turn ends always: two turns' fills meet edge to edge. The line round a shape
             // takes the points the shape takes.)
             const hN = look === 'fill' ? (poly.half || 0) : 0;
+            ensureBuf(m);
             unseen(); spanAll(poly, T, m, hN, 8);
             if (seen.k * 1.2 < 1.1) continue;                                   // too small to see
             const want = poly.h ? 2.4 / (seen.k * poly.h) : 1, st = want >= 8 ? 8 : want >= 4 ? 4 : want >= 2 ? 2 : 1;
-            if (st < 8) { unseen(); spanAll(poly, T, m, hN, st); }
+            let drawPoly = poly, dm = m, dhN = hN;
+            if (st === 1 && seen.k * (poly.h || 0.15) > 2.0) {
+              const sub = getSubH2(poly, hN);
+              if (sub.pts !== poly) { drawPoly = sub.pts; dm = drawPoly.length; dhN = sub.half; ensureBuf(dm); }
+            }
+            if (st < 8) { unseen(); spanAll(drawPoly, T, dm, dhN, st); }
             if (seen.xhi - seen.xlo < 0.6 && seen.yhi - seen.ylo < 0.6) continue;
             // (the line round a small shape: no thinner than EDGE_MIN on the screen, and fainter instead. See where it is stroked.)
             const d = look === 'fill' ? (body || (body = new Path2D())) : bucketIn(map, Math.max(EDGE_FLOOR, Math.min(wmax, rib * 2 * seen.k))).d;
-            if (hN) {
-              for (let j = 0; j < hN; j += st) { if (j === 0) d.moveTo(X2[0], Y2[0]); else d.lineTo(X2[j], Y2[j]); }
-              if ((hN - 1) % st) d.lineTo(X2[hN - 1], Y2[hN - 1]);
-              for (let j = hN; j < m; j += st) d.lineTo(X2[j], Y2[j]);
-              if ((m - hN - 1) % st) d.lineTo(X2[m - 1], Y2[m - 1]);
+            if (dhN) {
+              for (let j = 0; j < dhN; j += st) { if (j === 0) d.moveTo(X2[0], Y2[0]); else d.lineTo(X2[j], Y2[j]); }
+              if ((dhN - 1) % st) d.lineTo(X2[dhN - 1], Y2[dhN - 1]);
+              for (let j = dhN; j < dm; j += st) d.lineTo(X2[j], Y2[j]);
+              if ((dm - dhN - 1) % st) d.lineTo(X2[dm - 1], Y2[dm - 1]);
             } else {
-              for (let j = 0; j < m; j += st) { if (j === 0) d.moveTo(X2[0], Y2[0]); else d.lineTo(X2[j], Y2[j]); }
-              if ((m - 1) % st) d.lineTo(X2[m - 1], Y2[m - 1]);
+              for (let j = 0; j < dm; j += st) { if (j === 0) d.moveTo(X2[0], Y2[0]); else d.lineTo(X2[j], Y2[j]); }
+              if ((dm - 1) % st) d.lineTo(X2[dm - 1], Y2[dm - 1]);
             }
             if (!open && look !== 'fill') d.lineTo(X2[0], Y2[0]);                // (not closePath: see the plane's, above)
             continue;
           }
+          ensureBuf(m);
           unseen(); span(poly, T, 0, m, 1);
           const kmax = seen.k, xlo = seen.xlo, xhi = seen.xhi, ylo = seen.ylo, yhi = seen.yhi;
           if (kmax * 0.9 < 1.1) continue;                                     // too small to see
@@ -431,14 +466,24 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           // the ribbon. (Left to the strokes of a ring of no length, some copies of it were drawn and some were not.)
           if (!open && xhi - xlo < 0.2 && yhi - ylo < 0.2) { if (poly.level === undefined) { const d = bucketIn(map, Math.max(0.5, Math.min(wmax, rib * 2 * kmax))).d; d.moveTo(X2[0], Y2[0]); d.lineTo(X2[0] + 0.02, Y2[0]); } continue; }
           // (drawn small, a rim is drawn with fewer of its points: stretches of two pixels or so)
-          const step = poly.h ? Math.max(1, Math.min(12, Math.floor(2.4 / (kmax * poly.h)))) : kmax < 7 ? 4 : kmax < 18 ? 2 : 1, last = open ? m - 1 : m;
-          const counted = open && poly.h && poly.i0 !== undefined;
+          const step = poly.h ? Math.max(1, Math.min(12, Math.floor(2.4 / (kmax * poly.h)))) : kmax < 7 ? 4 : kmax < 18 ? 2 : 1;
+          let dm = m, counted = open && poly.h && poly.i0 !== undefined;
+          if (step === 1 && kmax * (poly.h || 0.15) > 2.0) {
+            const sub = getSubH2(poly, 0);
+            if (sub.pts !== poly) {
+              dm = sub.pts.length;
+              ensureBuf(dm);
+              unseen(); span(sub.pts, T, 0, dm, 1);
+              counted = false;
+            }
+          }
+          const last = open ? dm - 1 : dm;
           let prevEntry = null, prevEnd = -1;
           for (let j = 0; j < last;) {
             let j2 = j + step;
             if (counted) { const want = 2.4 / (K2[j] * poly.h), s = want >= 8 ? 8 : want >= 4 ? 4 : want >= 2 ? 2 : 1; j2 = j + s - ((((poly.i0 + j) % s) + s) % s); }
             j2 = Math.min(j2, last);
-            const a = j, b2 = j2 % m, kk = (K2[a] + K2[b2]) * 0.5;
+            const a = j, b2 = j2 % dm, kk = (K2[a] + K2[b2]) * 0.5;
             if (kk * 0.9 >= 1.1) {
               const w = Math.max(0.5, Math.min(wmax, rib * 2 * kk));
               const entry = bucketIn(map, w);

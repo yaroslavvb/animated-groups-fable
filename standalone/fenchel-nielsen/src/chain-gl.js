@@ -8,6 +8,7 @@
 // applies the 2-pass exact Lie-group flow blur (`FLOW_HYP_FS` or periodic `FLOW_PLANE_FS`) straight to screen.
 
 import { createFlowBlurPass, psuMaxTravel, eMaxTravelPx } from '../../two-features-two-handles/src/motion-60hz.js';
+import { subdivideH2 } from './smooth.js';
 
 const GROUND_VS = `#version 300 es
 precision highp float;
@@ -285,9 +286,11 @@ function buildStripData(poly) {
     }
   };
   if (open) {
-    pushPair(poly[0], poly[0], poly[1], -1, 0);
+    if (poly.prev) pushPair(poly.prev, poly[0], poly[1], 0, 0);
+    else pushPair(poly[0], poly[0], poly[1], -1, 0);
     for (let j = 1; j < m - 1; j++) pushPair(poly[j - 1], poly[j], poly[j + 1], 0, 0);
-    pushPair(poly[m - 2], poly[m - 1], poly[m - 1], 1, 0);
+    if (poly.next) pushPair(poly[m - 2], poly[m - 1], poly.next, 0, 0);
+    else pushPair(poly[m - 2], poly[m - 1], poly[m - 1], 1, 0);
   } else {
     for (let i = 0; i <= m; i++) {
       const idx = i === m ? 0 : i;
@@ -352,6 +355,7 @@ export function createChainGL(overlayCanvas) {
   let flowBlur = null;
   let lastBlurActive = false, lastBlurTaps = 0, lastDrewCones = false;
   let instBuf = new Float32Array(256 * 9);
+  let loInstBuf = new Float32Array(256 * 9);
   let coneBuf = new Float32Array(256 * 12);
   const polyCache = new Map();
   let lastCollarRef = null;
@@ -425,20 +429,19 @@ export function createChainGL(overlayCanvas) {
 
   function clearPolyCache() {
     for (const entry of polyCache.values()) {
-      if (entry.vao) gl.deleteVertexArray(entry.vao);
-      if (entry.vbo) gl.deleteBuffer(entry.vbo);
+      if (entry.lo) {
+        if (entry.lo.vao) gl.deleteVertexArray(entry.lo.vao);
+        if (entry.lo.vbo) gl.deleteBuffer(entry.lo.vbo);
+      }
+      if (entry.hi) {
+        if (entry.hi.vao) gl.deleteVertexArray(entry.hi.vao);
+        if (entry.hi.vbo) gl.deleteBuffer(entry.hi.vbo);
+      }
     }
     polyCache.clear();
   }
 
-  function getPolyEntry(poly) {
-    let entry = polyCache.get(poly);
-    if (entry) return entry;
-    if (isCollapsedPoly(poly)) {
-      entry = { collapsed: true, pt: poly[0] };
-      polyCache.set(poly, entry);
-      return entry;
-    }
+  function createStripVao(poly) {
     const { data, vertCount } = buildStripData(poly);
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
@@ -457,7 +460,26 @@ export function createChainGL(overlayCanvas) {
       gl.vertexAttribDivisor(4 + k, 1);
     }
     gl.bindVertexArray(null);
-    entry = { collapsed: false, vao, vbo, vertCount };
+    return { vao, vbo, vertCount };
+  }
+
+  function getPolyEntry(poly) {
+    let entry = polyCache.get(poly);
+    if (entry) return entry;
+    if (isCollapsedPoly(poly)) {
+      entry = { collapsed: true, pt: poly[0] };
+      polyCache.set(poly, entry);
+      return entry;
+    }
+    const lo = createStripVao(poly);
+    const sub = subdivideH2(poly);
+    let hi = null;
+    let hiFactor = 0;
+    if (sub.sub) {
+      hi = createStripVao(sub.pts);
+      hiFactor = 2.0 * Math.exp(Math.acosh(Math.max(1, sub.maxZ))) * sub.maxDs;
+    }
+    entry = { collapsed: false, lo, hi, hiFactor };
     polyCache.set(poly, entry);
     return entry;
   }
@@ -468,6 +490,7 @@ export function createChainGL(overlayCanvas) {
     let next = instBuf.length;
     while (next < need) next *= 2;
     instBuf = new Float32Array(next);
+    loInstBuf = new Float32Array(next);
     gl.bindBuffer(gl.ARRAY_BUFFER, instVbo);
     gl.bufferData(gl.ARRAY_BUFFER, instBuf.byteLength, gl.DYNAMIC_DRAW);
   }
@@ -572,15 +595,14 @@ export function createChainGL(overlayCanvas) {
 
       const colRgb = parseHexRgb(colors[f]);
       const borderRgb = mixRgb(colRgb, edgeRgb, 0.62);
-      const drawStrandPass = (sInfo, minAdd, mulAdd, r, g, b, a, uploadBuf) => {
-        const { poly, entry, instCount } = sInfo;
+      const drawBatchPass = (poly, entry, geom, instCount, minAdd, mulAdd, r, g, b, a, uploadBuf) => {
         if (uploadBuf) {
           gl.bindBuffer(gl.ARRAY_BUFFER, instVbo);
           gl.bufferSubData(gl.ARRAY_BUFFER, 0, uploadBuf);
         }
         const progObj = entry.collapsed ? dotP : ribbonP;
         gl.useProgram(progObj.prog);
-        gl.bindVertexArray(entry.collapsed ? dotVao : entry.vao);
+        gl.bindVertexArray(entry.collapsed ? dotVao : geom.vao);
         gl.uniform2f(progObj.u.uSize, W, H);
         gl.uniform2f(progObj.u.uCenter, cx, cy);
         gl.uniform1f(progObj.u.uRpx, Rpx);
@@ -593,51 +615,75 @@ export function createChainGL(overlayCanvas) {
         gl.uniform2f(progObj.u.uPass, minAdd, mulAdd);
         gl.uniform4f(progObj.u.uColor, r, g, b, a);
         if (entry.collapsed) gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, instCount);
-        else gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, entry.vertCount, instCount);
+        else gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, geom.vertCount, instCount);
       };
 
-      const packForStrand = (cullFactor) => {
+      const packForStrand = (sInfo) => {
         ensureInstCap(totalAt);
-        let instCount = 0;
+        const { cullFactor, entry } = sInfo;
+        const hiThresh = entry.hi ? entry.hiFactor * Rpx : 0;
+        let hiCount = 0;
+        let loCount = 0;
         const packList = (list) => {
           for (let i = 0; i < list.length; i++) {
             const c = list[i];
             if (cullFactor > 0 && c.p && cullFactor / (1 + c.p[2]) < 0.9) continue;
+            const useHi = !!(entry.hi && (!c.p || hiThresh / (1 + c.p[2]) >= 1.8));
             const T = c.T;
-            const o = instCount * 9;
-            instBuf[o] = T[0]; instBuf[o + 1] = T[3]; instBuf[o + 2] = T[6];
-            instBuf[o + 3] = T[1]; instBuf[o + 4] = T[4]; instBuf[o + 5] = T[7];
-            instBuf[o + 6] = T[2]; instBuf[o + 7] = T[5]; instBuf[o + 8] = T[8];
-            instCount++;
+            const buf = useHi ? instBuf : loInstBuf;
+            const o = (useHi ? hiCount++ : loCount++) * 9;
+            buf[o] = T[0]; buf[o + 1] = T[3]; buf[o + 2] = T[6];
+            buf[o + 3] = T[1]; buf[o + 4] = T[4]; buf[o + 5] = T[7];
+            buf[o + 6] = T[2]; buf[o + 7] = T[5]; buf[o + 8] = T[8];
           }
         };
         packList(baseList);
         if (extraList && extraList.length) packList(extraList);
-        return instCount;
+        return { hiCount, loCount };
+      };
+
+      const drawColorPasses = (batches) => {
+        const runPass = (minAdd, mulAdd, r, g, b, a) => {
+          for (let bi = 0; bi < batches.length; bi++) {
+            const bInfo = batches[bi];
+            drawBatchPass(bInfo.poly, bInfo.entry, bInfo.geom, bInfo.instCount, minAdd, mulAdd, r, g, b, a, bInfo.uploadBuf);
+          }
+        };
+        if (selC.has(f)) runPass(4.0, 0.9, hiCol[0], hiCol[1], hiCol[2], hiCol[3]);
+        runPass(1.1, 0.34, borderRgb[0], borderRgb[1], borderRgb[2], 1.0);
+        runPass(0.0, 0.0, colRgb[0], colRgb[1], colRgb[2], 1.0);
       };
 
       if (activeStrands.length === 1) {
         const s0 = activeStrands[0];
-        const instCount = packForStrand(s0.cullFactor);
-        if (!instCount) continue;
-        s0.instCount = instCount;
-        gl.bindBuffer(gl.ARRAY_BUFFER, instVbo);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, instBuf.subarray(0, instCount * 9));
-        if (selC.has(f)) drawStrandPass(s0, 4.0, 0.9, hiCol[0], hiCol[1], hiCol[2], hiCol[3], null);
-        drawStrandPass(s0, 1.1, 0.34, borderRgb[0], borderRgb[1], borderRgb[2], 1.0, null);
-        drawStrandPass(s0, 0.0, 0.0, colRgb[0], colRgb[1], colRgb[2], 1.0, null);
+        const { hiCount, loCount } = packForStrand(s0);
+        if (!hiCount && !loCount) continue;
+        if (hiCount && !loCount) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, instVbo);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, instBuf.subarray(0, hiCount * 9));
+          drawColorPasses([{ poly: s0.poly, entry: s0.entry, geom: s0.entry.hi, instCount: hiCount, uploadBuf: null }]);
+        } else if (loCount && !hiCount) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, instVbo);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, loInstBuf.subarray(0, loCount * 9));
+          drawColorPasses([{ poly: s0.poly, entry: s0.entry, geom: s0.entry.lo, instCount: loCount, uploadBuf: null }]);
+        } else {
+          drawColorPasses([
+            { poly: s0.poly, entry: s0.entry, geom: s0.entry.lo, instCount: loCount, uploadBuf: loInstBuf.subarray(0, loCount * 9) },
+            { poly: s0.poly, entry: s0.entry, geom: s0.entry.hi, instCount: hiCount, uploadBuf: instBuf.subarray(0, hiCount * 9) },
+          ]);
+        }
       } else {
-        const prepared = [];
+        const loBatches = [];
+        const hiBatches = [];
         for (let si = 0; si < activeStrands.length; si++) {
           const sInfo = activeStrands[si];
-          const instCount = packForStrand(sInfo.cullFactor);
-          if (!instCount) continue;
-          prepared.push({ ...sInfo, instCount, uploadBuf: instBuf.slice(0, instCount * 9) });
+          const { hiCount, loCount } = packForStrand(sInfo);
+          if (loCount) loBatches.push({ poly: sInfo.poly, entry: sInfo.entry, geom: sInfo.entry.lo, instCount: loCount, uploadBuf: loInstBuf.slice(0, loCount * 9) });
+          if (hiCount) hiBatches.push({ poly: sInfo.poly, entry: sInfo.entry, geom: sInfo.entry.hi, instCount: hiCount, uploadBuf: instBuf.slice(0, hiCount * 9) });
         }
-        if (!prepared.length) continue;
-        if (selC.has(f)) for (const p of prepared) drawStrandPass(p, 4.0, 0.9, hiCol[0], hiCol[1], hiCol[2], hiCol[3], p.uploadBuf);
-        for (const p of prepared) drawStrandPass(p, 1.1, 0.34, borderRgb[0], borderRgb[1], borderRgb[2], 1.0, p.uploadBuf);
-        for (const p of prepared) drawStrandPass(p, 0.0, 0.0, colRgb[0], colRgb[1], colRgb[2], 1.0, p.uploadBuf);
+        const batches = loBatches.concat(hiBatches);
+        if (!batches.length) continue;
+        drawColorPasses(batches);
       }
     }
 

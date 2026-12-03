@@ -748,7 +748,7 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
     // (i0: which point of the rim's own row of points the first one is, counted from u0. A picture that draws a
     // small copy with fewer points takes every second, fourth or eighth by THAT count, so that it draws the same
     // points wherever a turn of the rim begins: a Cut moves where the turns begin, and must not move a pixel)
-    out[key] = { open: true, reach: Math.max(...rs.map((r) => Math.abs(r - deep))), h, i0: Math.ceil((-len / 2 - u0) / h - 1e-9), pts, ...(deep ? { off: rs, deep } : {}) };
+    out[key] = { open: true, reach: Math.max(...rs.map((r) => Math.abs(r - deep))), h, i0: Math.ceil((-len / 2 - u0) / h - 1e-9), pts, prev: at(first - h, rs[N - 1]), next: at(first + h * (N + 1), rs[1 % N]), ...(deep ? { off: rs, deep } : {}) };
   };
   // ---- cusps: beside the horocycle the rim is measured from (CUSP_DEEP inside the one of length 1), outside it.
   // In the frame Kr on that horocycle straight below the frame K of the cusp's end (the origin on the horocycle, the
@@ -795,11 +795,12 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
       continue;
     }
     const rs = soften(felt, (SOFT / (h / turn)) ** 2), pts = [];
+    const atCusp = (k) => { const u = first + h * k, r = rs[((k % N) + N) % N], e = Math.exp(r), q = (u * u * e) / 2; return apply(down, [u * e, Math.sinh(r) - q, Math.cosh(r) + q]); };
     // (the points, in the frame K: what a scene's entry for the cusp is laid by)
-    for (let k = 0; k <= N; k++) { const u = first + h * k, r = rs[k % N], e = Math.exp(r), q = (u * u * e) / 2; pts.push(apply(down, [u * e, Math.sinh(r) - q, Math.cosh(r) + q])); }
+    for (let k = 0; k <= N; k++) pts.push(atCusp(k));
     // (reach: how far the rim stands off the horocycle of length 1, which is what a scene lists a cusp by)
     // (i0: which point of the rim's own row of points the first one is, counted from where the cusp's comma stands: see `along`)
-    out[key] = { open: true, cusp: true, reach: Math.max(0, Math.max(...rs) - CUSP_DEEP), off: rs, h: h / turn, i0: Math.ceil((-turn / 2 - s0) / h - 1e-9), pts };
+    out[key] = { open: true, cusp: true, reach: Math.max(0, Math.max(...rs) - CUSP_DEEP), off: rs, h: h / turn, i0: Math.ceil((-turn / 2 - s0) / h - 1e-9), pts, prev: atCusp(-1), next: atCusp(N + 1) };
   }
   const collar = (y) => st.pants[y].some((e) => e.k !== undefined || e.twin);
   for (const id of Object.keys(st.cuts)) {

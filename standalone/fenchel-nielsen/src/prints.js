@@ -60,7 +60,8 @@ const least = (rs) => { let t = Infinity; for (const x of rs) if (x < t) t = x; 
 function ringOf(info) {
   const r = least(info.rs), m = info.open ? info.n + 1 : info.n, pts = new Array(m);
   for (let k = 0; k < m; k++) pts[k] = info.pt(k, r);
-  return entry([Object.assign(pts, { open: info.open, h: info.gap(r), i0: info.i0 })], info.reach(r));
+  const seam = info.open ? { prev: info.pt(-1, r), next: info.pt(info.n + 1, r) } : {};
+  return entry([Object.assign(pts, { open: info.open, h: info.gap(r), i0: info.i0, ...seam })], info.reach(r));
 }
 
 /** pebbles: the rounded cell, filled; and its rim as a thin line. */
@@ -68,11 +69,12 @@ function pebbleOf(info) {
   const rs = info.round(info.rs), top = most(rs), m = info.open ? info.n + 1 : info.n, rim = new Array(m);
   for (let k = 0; k < m; k++) rim[k] = info.pt(k, rs[k % info.n]);
   const body = rim.slice(), h = info.gap(0.7 * top);
+  const seam = info.open ? { prev: info.pt(-1, rs[info.n - 1]), next: info.pt(info.n + 1, rs[1 % info.n]) } : {};
   // (a band's or a cusp's cell: from its rim back along the feature itself. A band's goes a hair beyond its line.)
   if (info.open) for (let k = info.n; k >= 0; k--) body.push(info.pt(k, info.kind === 'band' ? info.floor - SEAM : info.floor));
   return entry([
-    Object.assign(body, { open: false, look: 'fill', h, half: info.open ? m : 0 }),
-    Object.assign(rim, { open: info.open, look: 'edge', h, i0: info.i0, rib: 0.014, wmax: 1.5 }),
+    Object.assign(body, { open: false, look: 'fill', h, half: info.open ? m : 0, ...seam }),
+    Object.assign(rim, { open: info.open, look: 'edge', h, i0: info.i0, rib: 0.014, wmax: 1.5, ...seam }),
   ], info.reach(top));
 }
 
