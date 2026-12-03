@@ -1,7 +1,7 @@
 // disc.js — the pattern pane: the chainmail in the Poincare disc (or, for 2222, in the plane), on a 2D canvas.
 //
-//   const D = createDisc(canvas, { onTap(point), onPan(from, to, batch, anew), onPanEnd(), onReset(), onMotion(), coast(kind) });
-//   D.wheel(ev)  D.pointer(ev)  D.step(now)   a drag, a swipe, a coast: taken in, then made a frame at a time
+//   const D = createDisc(canvas, { onTap(point), onPan(from, to, batch, anew), onPanEnd(), onReset(), onMotion() });
+//   D.wheel(ev)  D.pointer(ev)  D.step(now)   a drag, a swipe, a fling: taken in, then made a frame at a time
 //                                             (onMotion says that there is something to make: ask for a frame)
 //   D.draw({ kind, scene, collar, weave, levelGap, colors, sel: { cones: Set(f), cuts: Set(c) }, preview, names, ink, dark })
 //   D.radius()   the distance from the centre out to which a scene is wanted
@@ -46,7 +46,7 @@ function fadeStops(ink, ratio, least = 0) {
 const EDGE_MIN = 0.8, EDGE_FLOOR = 0.2;
 const mixHex = (a, b, t) => { const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16), ch = (s) => Math.round(((pa >> s) & 255) * (1 - t) + ((pb >> s) & 255) * t); return `rgb(${ch(16)},${ch(8)},${ch(0)})`; };
 
-export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEnd = () => {}, onReset = () => {}, onMotion = () => {}, coast = () => false } = {}) {
+export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEnd = () => {}, onReset = () => {}, onMotion = () => {} } = {}) {
   const baseCtx = canvas.getContext('2d');
   let ctx = baseCtx;
   let pat2d = document.createElement('canvas');
@@ -815,39 +815,30 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   };
 
   // ---- taps and pans
-  // A drag: what the finger holds goes where the finger goes. onPan is told from where to where (points of the
-  // disc), once a frame (D.step: the moves of one frame are one move, from where the first set out to where the last
-  // ended), and the page moves the picture by its rule (hyp.js, straightStep), which can never leave it turned: how
-  // the picture is turned depends on where it stands, not on how the finger went. His notes, Tue 1 Dec 2026: "if I
-  // draw circles and drag it in circles, the image is rotated. Is it possible to change it so that it doesn't get
-  // rotated?"; and of the first cure (every stroke held to one slide from where it began: a long stroke began afresh
-  // on the way, and so did every new stroke): "there's drift when I do drag in circles on poincare plane, make sure
-  // there's no drift ... meaning the angle gets rotated over time".
-  // The same hands serve a canvas that lies under this one (D.pointer): the page's pane, when it draws the print.
-  // There a drag coasts on a little when the hand lets go while it moves, as the pane's own drag did (opts.coast
-  // says when; the pane's numbers: the hand's speed over its last 90 ms, none below 0.12 px a ms or after a rest of
-  // 70 ms, 2.5 px a ms at most, down to a third in a fifth of a second; none where motion is to be reduced).
+  // A mouse or pencil drag: what the pointer holds goes where the pointer goes. onPan is told from where to where
+  // (points of the disc), once a frame (D.step: the moves of one frame are one move, from where the first set out to
+  // where the last ended), and the page moves the picture by its rule (hyp.js, straightStep), which can never leave
+  // it turned: how the picture is turned depends on where it stands, not on how the pointer went. His notes, Tue 1
+  // Dec 2026: "if I draw circles and drag it in circles, the image is rotated. Is it possible to change it so that it
+  // doesn't get rotated?"; and of the first cure (every stroke held to one slide from where it began: a long stroke
+  // began afresh on the way, and so did every new stroke): "there's drift when I do drag in circles on poincare plane,
+  // make sure there's no drift ... meaning the angle gets rotated over time".
+  // When a mouse or pencil lets go while it moves, the picture continues with the same inertia as a two-finger
+  // trackpad drag (RUN_TAU = 500 ms exponential decay along a straight geodesic through the middle, no rotation wiggle;
+  // resting before letting go leaves it strictly where placed).
   //
-  // A finger on a touch screen is no such drag: it moves the picture as two fingers on a trackpad do (a swipe,
-  // below: taken in as a wheel is, played out by the same filter), and when it lets go while it moves the picture
-  // runs on and slows down, as a swipe on a trackpad does with the system's momentum. A touch screen sends no
-  // momentum, so this makes it (run). His note, Wed 2 Dec 2026: "on my ipad, the finger touch functionality should
-  // match the trackpad scrolling. Currently, when I scroll on the trackpad, there's some smoothness and inertia,
-  // while if I use the mouse, it's strict. On an iPad, the fingers on the screen are more like the trackpad, so
-  // reuse that functionality. While clicking and dragging on trackpad on attached keyboard could mirror the
-  // clicking and dragging on my mac". So a mouse drags as before, and so does the pointer of a trackpad, a mouse to
-  // the page (on the iPad too). What it costs: away from the middle of the disc the picture does not keep up with
-  // the finger, as under a swipe it never did (a swipe is a drag of the MIDDLE of the disc).
-  // The run: the finger's speed over its last 90 ms (none if it had rested 70 ms, or was slower than RUN_MIN px a
+  // A finger on a touch screen moves the picture as two fingers on a trackpad do (a swipe, below: taken in as a
+  // wheel is, played out by the same filter), and when it lets go while it moves the picture runs on and slows down,
+  // as a swipe on a trackpad does with the system's momentum.
+  // The run: the pointer's speed over its last 90 ms (none if it had rested 70 ms, or was slower than RUN_MIN px a
   // ms; RUN_MAX at most), falling to 1/e in RUN_TAU ms: 0.998 a millisecond, the rate of a scroll on the iPad. A
-  // finger that comes down stops the picture where it is, and that touch chooses nothing, unless the picture was
-  // all but at rest (slower than CATCH_SPEED px a ms, with less than CATCH_LEFT px of its way still to be played
-  // out): a touch on a picture that looks still is a tap. None where motion is to be reduced.
-  const FADE = 200, MIN_SPEED = 0.12, MAX_SPEED = 2.5;
+  // pointer that comes down stops the picture where it is, and that touch/click chooses nothing, unless the picture
+  // was all but at rest (slower than CATCH_SPEED px a ms, with less than CATCH_LEFT px of its way still to be played
+  // out): a tap/click on a picture that looks still chooses normally. None where motion is to be reduced.
   const RUN_TAU = 500, RUN_MIN = 0.08, RUN_MAX = 3, RUN_END = 0.02, CATCH_SPEED = 0.15, CATCH_LEFT = 12;
   const calm = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const pts = new Map();
-  let moved = 0, last = null, pend = null, trail = [], coasting = null, run = null, caught = false;
+  let moved = 0, last = null, pend = null, trail = [], run = null, caught = false;
   // While one hand is down and at work the page is asked for every frame (D.step says so), not only for the frames
   // in which a move came. A move comes late now and then; a frame asked for only when it comes is late with it, and
   // the picture then goes on in a beat of its own (the 120 Hz check counts each as a dropped frame). The asking
@@ -916,18 +907,18 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   const wayEnds = () => { way.steps.length = 0; way.at = -1e9; way.straight = false; way.fresh = false; };
   const flush = () => { if (!pend) return false; const p = pend; pend = null; wayEnds(); onPan(p.from, p.to); return true; };
   const down = (ev) => {
-    const soft = ev.pointerType === 'touch', busy = !!run || (soft && wheeling);
+    const soft = ev.pointerType === 'touch', busy = !!run || wheeling;
     const fast = (run ? Math.hypot(run.vx, run.vy) : 0) > CATCH_SPEED || (Math.hypot(rem[0], rem[1]) + Math.hypot(lead[0], lead[1])) * (wheelKind === 'H' ? Rpx / 2 : D.scaleE) > CATCH_LEFT;
-    if (coasting) { coasting = null; onPanEnd(); }
-    if (busy) { run = null; rem = [0, 0]; lead = [0, 0]; }                  // (it stops where it is; the swipe is over at the next frame)
+    const endDirect = !!(run && run.direct) && !wheeling;
+    if (busy) { run = null; rem = [0, 0]; lead = [0, 0]; if (endDirect) onPanEnd(); } // (it stops where it is; a wheel swipe ends at the next frame)
     try { (ev.target && ev.target.setPointerCapture ? ev.target : canvas).setPointerCapture(ev.pointerId); } catch { /* a pointer a test made up: the drag works without */ }
     pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, soft });
     if (pts.size === 1) {
-      moved = 0; pend = null; rectDirty = true; caught = soft && busy && fast;
+      moved = 0; pend = null; rectDirty = true; caught = busy && fast;
       const [x, y] = local(ev), t = performance.now();
       // (a finger on the glass: a swipe of its own, from the middle; its way is kept as it lies on the screen)
       if (soft) { last = null; acc = [0, 0]; trail = [{ x: ev.clientX, y: ev.clientY, t }]; }
-      else { last = D.toPoint(x, y); trail = [{ x, y, t }]; }
+      else { last = D.toPoint(x, y); trail = last ? [{ x, y, t }] : []; }
       heldAt = t; onMotion();
     } else { flush(); last = null; trail = []; }      // (a second finger: nothing moves until one alone is left, and then from where that one is)
   };
@@ -949,35 +940,23 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     }
     const [x, y] = local(ev), now = D.toPoint(x, y), t = performance.now();
     heldAt = t;
-    trail.push({ x, y, t });
-    while (trail.length > 2 && t - trail[0].t > 120) trail.shift();
     // (the moves of one frame are made as one, in D.step: a finger that comes back into the disc from outside it
-    // takes hold again where it now is)
-    if (last && now) { pend = { from: pend ? pend.from : last.z, to: now.z }; onMotion(); }
+    // takes hold again where it now is; trail is only kept while inside the disc)
+    if (last && now) {
+      trail.push({ x, y, t });
+      while (trail.length > 2 && t - trail[0].t > 120) trail.shift();
+      pend = { from: pend ? pend.from : last.z, to: now.z };
+      onMotion();
+    } else if (now) {
+      trail = [{ x, y, t }];
+    }
     last = now;
   };
-  /** The hand lets go while it moves: the picture coasts on, where the page wants that. True if it does. */
-  const release = (kind) => {
-    if (!coast(kind) || calm || trail.length < 2) return false;
-    const end = trail[trail.length - 1];
-    if (performance.now() - end.t > 70) return false;                      // (the hand had come to rest before it let go)
-    let first = end;
-    for (let i = trail.length - 2; i >= 0 && end.t - trail[i].t <= 90; i--) first = trail[i];
-    const dt = end.t - first.t;
-    if (dt < 8) return false;
-    let vx = (end.x - first.x) / dt, vy = (end.y - first.y) / dt;
-    const s = Math.hypot(vx, vy);
-    if (s < MIN_SPEED) return false;
-    if (s > MAX_SPEED) { vx *= MAX_SPEED / s; vy *= MAX_SPEED / s; }
-    coasting = { x: end.x, y: end.y, vx, vy, prev: 0 };
-    onMotion();
-    return true;
-  };
-  /** A finger on the glass lets go while it moves: the picture runs on. True if it does. */
-  const fling = () => {
+  /** A pointer lets go while it moves: the picture runs on. True if it does. */
+  const fling = (direct = false) => {
     if (calm || trail.length < 2) return false;
     const end = trail[trail.length - 1];
-    if (performance.now() - end.t > 70) return false;                      // (the finger had come to rest before it let go)
+    if (performance.now() - end.t > 70) return false;                      // (the hand had come to rest before it let go)
     let first = end;
     for (let i = trail.length - 2; i >= 0 && end.t - trail[i].t <= 90; i--) first = trail[i];
     if (first === end) first = trail[trail.length - 2];                   // (moves that come far apart, as where a frame takes long: the one before the last)
@@ -987,7 +966,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const s = Math.hypot(vx, vy);
     if (s < RUN_MIN) return false;
     if (s > RUN_MAX) { vx *= RUN_MAX / s; vy *= RUN_MAX / s; }
-    run = { vx, vy, prev: 0 };
+    run = { vx, vy, prev: 0, direct };
     onMotion();
     return true;
   };
@@ -998,8 +977,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     flush();
     if (pts.size) { last = null; trail = []; return; }
     if (moved <= 5 && ev.type === 'pointerup') { if (!caught) { const [x, y] = local(ev), at = D.toPoint(x, y); if (at) onTap(at.p, 1 / scaleAt(at.p)); } }
-    else if (p.soft) { if (ev.type === 'pointerup') fling(); }             // (a swipe: the frame that plays out the last of it tells the page that it is over)
-    else if (!(ev.type === 'pointerup' && release(ev.pointerType))) onPanEnd();   // (kind: 'mouse' or 'pen')
+    else if (p.soft) { if (ev.type === 'pointerup') fling(false); }        // (a swipe: the frame that plays out the last of it tells the page that it is over)
+    else if (!(ev.type === 'pointerup' && fling(true))) onPanEnd();        // (kind: 'mouse' or 'pen')
   };
   canvas.addEventListener('pointerdown', down); canvas.addEventListener('pointermove', move);
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
@@ -1012,23 +991,6 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     if (!pts.has(ev.pointerId)) return false;
     if (ev.type === 'pointermove') move(ev); else up(ev);
     return true;
-  };
-  /** One frame of a coast (now: the frame's time, ms; dtOverrideMs: paced nominal step); true while it goes on. */
-  const stepCoast = (now, dtOverrideMs = NaN) => {
-    if (!coasting) return false;
-    const c = coasting;
-    const dt = Number.isFinite(dtOverrideMs) && dtOverrideMs > 0
-      ? Math.min(50, Math.max(2, dtOverrideMs))
-      : (c.prev ? Math.min(50, Math.max(2, now - c.prev)) : frameMs);
-    c.prev = now;
-    const k = Math.exp(-dt / FADE), dx = c.vx * FADE * (1 - k), dy = c.vy * FADE * (1 - k);
-    c.vx *= k; c.vy *= k;
-    // (each frame moves on what is under the place where the hand let go, as one more step of the drag would)
-    const a = D.toPoint(c.x, c.y), b = D.toPoint(c.x + dx, c.y + dy);
-    if (a && b && (dx || dy)) { wayEnds(); onPan(a.z, b.z); }
-    if (a && b && Math.hypot(c.vx, c.vy) > 0.02) return true;
-    coasting = null; onPanEnd();
-    return false;
   };
   // Two fingers on a trackpad (a wheel): one swipe is one drag too, of a finger that went down on the middle of the
   // disc. Where that finger is, is kept as the swipe's whole way so far (acc, a vector of lengths: the finger stands
@@ -1070,11 +1032,11 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     ev.preventDefault();
     const unit = ev.deltaMode === 1 ? 30 : ev.deltaMode === 2 ? 300 : 1, dx = Math.max(-2000, Math.min(2000, ev.deltaX * unit)), dy = Math.max(-2000, Math.min(2000, ev.deltaY * unit));
     if (!dx && !dy) return true;
-    coasting = null; run = null;                                           // (a swipe takes over from a coast, and from a run)
+    run = null;                                                            // (a swipe takes over from a run)
     swipe(dx, dy, Number.isFinite(ev.timeStamp) ? ev.timeStamp : performance.now());
     return true;
   };
-  /** One frame of a run (now: the frame's time, ms; dtOverrideMs: paced nominal step): what it goes in that time is one more piece of the swipe. */
+  /** One frame of a run (now: the frame's time, ms; dtOverrideMs: paced nominal step): direct inertia glides along a geodesic without filter startup lag. */
   const stepRun = (now, dtOverrideMs = NaN) => {
     if (!run) return false;
     const dt = Number.isFinite(dtOverrideMs) && dtOverrideMs > 0
@@ -1082,16 +1044,39 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       : (run.prev ? Math.min(50, Math.max(2, now - run.prev)) : frameMs);
     run.prev = now;
     const k = Math.exp(-dt / RUN_TAU), far = RUN_TAU * (1 - k);
+    if (run.direct) {
+      if (D.kind === 'H') {
+        let sx = (2 * run.vx * far) / Rpx, sy = (-2 * run.vy * far) / Rpx;
+        const sd = Math.hypot(sx, sy);
+        if (sd > 12) { sx *= 12 / sd; sy *= 12 / sd; }
+        if (sx || sy) {
+          const parts = Math.max(1, Math.ceil(Math.hypot(sx, sy)));
+          for (let i = 0; i < parts; i++) {
+            onPan([0, 0], fingerAt([sx / parts, sy / parts]), i + 1 < parts, true);
+          }
+        }
+      } else {
+        const sx = (run.vx * far) / D.scaleE, sy = (-run.vy * far) / D.scaleE;
+        if (sx || sy) onPan([0, 0], [sx, sy], false);
+      }
+      run.vx *= k; run.vy *= k;
+      if (Math.hypot(run.vx, run.vy) < RUN_END) {
+        run = null;
+        onPanEnd();
+        return false;
+      }
+      return true;
+    }
     swipe(-run.vx * far, -run.vy * far, now);
     run.vx *= k; run.vy *= k;
     if (Math.hypot(run.vx, run.vy) < RUN_END) run = null;
     return true;
   };
-  /** Is the picture still on its way (a swipe being played out, a run, a coast, a move of the finger not yet made)? */
-  D.moving = () => wheeling || !!coasting || !!pend || !!run;
+  /** Is the picture still on its way (a swipe being played out, a run, a move of the finger not yet made)? */
+  D.moving = () => wheeling || !!pend || !!run;
   D.holding = () => pts.size === 1 && performance.now() - heldAt < HOLD_MS;
   D.hasHand = () => pts.size > 0;
-  D.isAutonomous = () => !!(coasting || run) && pts.size === 0 && !pend;
+  D.isAutonomous = () => !!run && pts.size === 0 && !pend;
   /** One frame of the swipe being played out (now: the frame's time, ms; dtOverrideMs: paced step); true while there is more to come. */
   const stepWheel = (now, dtOverrideMs = NaN) => {
     if (!wheeling) return false;
@@ -1141,16 +1126,16 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   };
   /**
    * One frame (now: its time, ms; dtOverrideMs: paced nominal step): the finger's moves since the last one are made,
-   * and a swipe or a coast goes one step on. True while the page should ask for another frame: there is more to come
+   * and a swipe or a fling goes one step on. True while the page should ask for another frame: there is more to come
    * without the finger, or a hand is down and at work (HOLD_MS).
    */
   D.step = (now, dtOverrideMs = NaN) => {
     flush();
-    const g = stepRun(now, dtOverrideMs), w = stepWheel(now, dtOverrideMs), c = stepCoast(now, dtOverrideMs);
-    return g || w || c || (pts.size === 1 && performance.now() - heldAt < HOLD_MS);
+    const g = stepRun(now, dtOverrideMs), w = stepWheel(now, dtOverrideMs);
+    return g || w || (pts.size === 1 && performance.now() - heldAt < HOLD_MS);
   };
   /** Drop every move still on its way (the page shows another pattern, or the same one from its opening place). */
-  D.stop = () => { pend = null; last = null; coasting = null; run = null; wheeling = false; rem = [0, 0]; lead = [0, 0]; acc = [0, 0]; wPrev = 0; wayEnds(); };
+  D.stop = () => { pend = null; last = null; run = null; wheeling = false; rem = [0, 0]; lead = [0, 0]; acc = [0, 0]; wPrev = 0; wayEnds(); };
   canvas.addEventListener('wheel', D.wheel, { passive: false });
   canvas.addEventListener('dblclick', () => onReset());
   D.redrawGL = () => { if (chainGL) chainGL.redraw(); };

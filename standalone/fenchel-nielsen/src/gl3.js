@@ -696,20 +696,15 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   // ---- turning: drag, two fingers on a trackpad (sliding, and in Safari turning), pinch, a finger on the glass
   // A finger on a touch screen turns the figure as two fingers sliding on a trackpad do. What it asks for goes into
   // the same store (wRem...) and is played out by the same filter (stepWheel), and when it lets go while it moves
-  // the figure runs on and slows down, as a swipe on a trackpad does with the system's momentum. A touch screen
-  // sends no momentum, so the page makes it (run). His note, Wed 2 Dec 2026: "on my ipad, the finger touch
-  // functionality should match the trackpad scrolling. Currently, when I scroll on the trackpad, there's some
-  // smoothness and inertia, while if I use the mouse, it's strict. On an iPad, the fingers on the screen are more
-  // like the trackpad, so reuse that functionality. While clicking and dragging on trackpad on attached keyboard
-  // could mirror the clicking and dragging on my mac". So a mouse drags as before, strictly, and so does the
-  // pointer of a trackpad, which is a mouse to the page (on the iPad too); two fingers sliding on that trackpad
-  // are a wheel, as on the Mac. Two fingers on the glass pinch to zoom and turn to turn, as on Safari's trackpad
+  // the figure runs on and slows down, as a swipe on a trackpad does with the system's momentum. A mouse and a pencil
+  // drag strictly 1:1 while held down, and when let go while moving continue with the same inertia (RUN_TAU = 500 ms).
+  // Two fingers on the glass pinch to zoom and turn to turn, as on Safari's trackpad
   // (the turn after TWIST_SLACK: two fingers that pinch turn a little without meaning to).
-  // The run: the finger's speed over its last 90 ms (none if it had rested 70 ms, or was slower than RUN_MIN px a
+  // The run: the pointer's speed over its last 90 ms (none if it had rested 70 ms, or was slower than RUN_MIN px a
   // ms; RUN_MAX at most), falling to 1/e in RUN_TAU ms: 0.998 a millisecond, the rate of a scroll on the iPad. A
-  // finger that comes down stops the figure where it is, and that touch chooses nothing, unless the figure was all
-  // but at rest (slower than CATCH_SPEED px a ms, with less than CATCH_LEFT px of its way still to be played out):
-  // a touch on a figure that looks still is a tap. None where motion is to be reduced.
+  // pointer that comes down stops the figure where it is, and that touch/click chooses nothing, unless the figure was
+  // all but at rest (slower than CATCH_SPEED px a ms, with less than CATCH_LEFT px of its way still to be played out):
+  // a tap/click on a figure that looks still chooses normally. None where motion is to be reduced.
   const pts = new Map();
   const TURN = 0.008, RUN_TAU = 500, RUN_MIN = 0.08, RUN_MAX = 3, RUN_END = 0.02, CATCH_SPEED = 0.15, CATCH_LEFT = 12, TWIST_SLACK = 0.12, TWIST_APART = 48;
   const calm = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -718,15 +713,11 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   const clampEl = (x) => Math.max(-1.45, Math.min(1.45, x)), clampZoom = (x) => Math.max(0.45, Math.min(3.5, x));
   canvas.addEventListener('pointerdown', (ev) => {
     try { canvas.setPointerCapture(ev.pointerId); } catch { /* a pointer a test made up: the drag works without */ }
-    const soft = ev.pointerType === 'touch', busy = !!run || (soft && wheeling);
+    const soft = ev.pointerType === 'touch', busy = !!run || wheeling;
     const fast = (run ? Math.hypot(run.vx, run.vy) : 0) > CATCH_SPEED || (Math.abs(wRemAz) + Math.abs(wRemEl) + Math.abs(wLeadAz) + Math.abs(wLeadEl)) / TURN > CATCH_LEFT || Math.abs(wRemZm) + Math.abs(wLeadZm) > 0.05;
     if (busy) { run = null; wRemAz = wRemEl = wRemZm = wLeadAz = wLeadEl = wLeadZm = 0; wheeling = false; wPrev = 0; request(); }   // (it stops where it is)
-    // (a pencil: it drags strictly, as a mouse does, and when it lets go while it moves the figure runs on as under
-    // a finger. His note from the iPad, Wed 2 Dec 2026: "when I use the pencil, there is no inertia ... the pencil
-    // should also give some inertia")
-    const pen = ev.pointerType === 'pen';
-    pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, soft, pen });
-    if (pts.size === 1) { moved = 0; caught = (soft || pen) && busy && fast; rectDirty = true; const t = performance.now(); downAt = { x: ev.clientX, y: ev.clientY, t }; trail = [{ x: ev.clientX, y: ev.clientY, t }]; }
+    pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, soft });
+    if (pts.size === 1) { moved = 0; caught = busy && fast; rectDirty = true; const t = performance.now(); downAt = { x: ev.clientX, y: ev.clientY, t }; trail = [{ x: ev.clientX, y: ev.clientY, t }]; }
     if (pts.size === 2) { const [a, b] = [...pts.values()]; pinchD = Math.hypot(a.x - b.x, a.y - b.y); pinch0 = pinchD / S.view.zoom; pinchA = null; twistGone = 0; twistOn = false; trail = []; }
   });
   canvas.addEventListener('pointermove', (ev) => {
@@ -743,7 +734,9 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
         while (trail.length > 2 && t - trail[0].t > 120) trail.shift();
         wRemAz -= dx * TURN; wRemEl += dy * TURN; kick();
       } else {
-        if (p.pen) { const t = performance.now(); trail.push({ x: p.x, y: p.y, t }); while (trail.length > 2 && t - trail[0].t > 120) trail.shift(); }
+        const t = performance.now();
+        trail.push({ x: p.x, y: p.y, t });
+        while (trail.length > 2 && t - trail[0].t > 120) trail.shift();
         S.view.az -= dx * TURN; S.view.el = clampEl(S.view.el + dy * TURN); request();
       }
     } else if (pts.size === 2) {
@@ -765,11 +758,11 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       } else { S.view.zoom = clampZoom(d / pinch0); request(); }
     }
   });
-  /** The finger lets go while it moves: the figure runs on. True if it does. */
-  const fling = () => {
+  /** A pointer lets go while it moves: the figure runs on. True if it does. */
+  const fling = (direct = false) => {
     if (calm || trail.length < 2) return false;
     const end = trail[trail.length - 1];
-    if (performance.now() - end.t > 70) return false;                      // (the finger had come to rest before it let go)
+    if (performance.now() - end.t > 70) return false;                      // (the pointer had come to rest before it let go)
     let first = end;
     for (let i = trail.length - 2; i >= 0 && end.t - trail[i].t <= 90; i--) first = trail[i];
     if (first === end) first = trail[trail.length - 2];                   // (moves that come far apart, as where a frame takes long: the one before the last)
@@ -779,11 +772,12 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     const s = Math.hypot(vx, vy);
     if (s < RUN_MIN) return false;
     if (s > RUN_MAX) { vx *= RUN_MAX / s; vy *= RUN_MAX / s; }
-    run = { vx, vy, prev: 0 };
-    kick();
+    run = { vx, vy, prev: 0, direct };
+    if (direct) request();
+    else kick();
     return true;
   };
-  /** One frame of a run (now: the frame's time, ms; dtOverrideMs: paced nominal step): what it goes in that time is put where a finger's move is put. */
+  /** One frame of a run (now: the frame's time, ms; dtOverrideMs: paced nominal step): direct inertia updates S.view without filter startup lag. */
   function stepRun(now, dtOverrideMs = NaN) {
     if (!run) return;
     const t = Number.isFinite(now) ? now : performance.now();
@@ -792,6 +786,14 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       : (run.prev ? Math.min(50, Math.max(2, t - run.prev)) : wFrameMs);
     run.prev = t;
     const k = Math.exp(-dt / RUN_TAU), far = RUN_TAU * (1 - k);
+    if (run.direct) {
+      S.view.az -= run.vx * far * TURN;
+      S.view.el = clampEl(S.view.el + run.vy * far * TURN);
+      run.vx *= k; run.vy *= k;
+      if ((S.view.el >= 1.45 && run.vy > 0) || (S.view.el <= -1.45 && run.vy < 0)) run.vy = 0;
+      if (Math.hypot(run.vx, run.vy) < RUN_END) run = null;
+      return;
+    }
     wRemAz -= run.vx * far * TURN; wRemEl += run.vy * far * TURN;
     run.vx *= k; run.vy *= k;
     // (against the pole there is no further to tilt: that part of the run is over)
@@ -806,11 +808,12 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     if (pts.size === 1) { trail = []; return; }     // (of two fingers one is left: it turns on from where it is, and its speed is measured from here)
     if (pts.size !== 0) return;
     if (moved <= 5) { if (downAt && ev.type === 'pointerup' && !caught) { const rect = getRect(); onTap(S.pick(ev.clientX - rect.left, ev.clientY - rect.top)); } }
-    else if ((p.soft || p.pen) && ev.type === 'pointerup') fling();
+    else if (ev.type === 'pointerup') fling(!p.soft);
   };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('wheel', (ev) => {
     ev.preventDefault();
+    run = null;
     const unit = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 120 : 1;
     const dx = Math.max(-1600, Math.min(1600, ev.deltaX * unit)), dy = Math.max(-1600, Math.min(1600, ev.deltaY * unit));
     if (ev.ctrlKey) {
@@ -850,6 +853,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     if (sc !== null) { const d = Math.log(sc / gScale); gScale = sc; if (Math.abs(d) < PINCH_LEAP) { wRemZm += d; any = true; } }
     if (ro !== null) { const d = ro - gRot; gRot = ro; if (Math.abs(d) < TWIST_LEAP) { wRemAz += twistSense() * d * DEG; any = true; } }
     if (!any) return;
+    run = null;
     if (!wheeling) { wheeling = true; wPrev = 0; }
     request();
   }, { passive: false });

@@ -812,7 +812,7 @@ try {
         ok(hk.seen >= 4 && hk.worst < 1e-4 && hk.far > 0.02 && movedK > 0.02, `${name}: the arrow keys round a square, three times: the pattern has moved and is not turned`, `(${hk.seen} cone points within ${hk.worst.toExponential(1)}; the middle ${hk.far.toFixed(2)} from where it was)`);
         await D.keyboard.press('Home'); await rest(D); await D.waitForTimeout(250);
         ok((await offFrom(D, home0)) < 1e-6, `${name}: Home centres it`);
-        // a drag let go while it moves coasts on a little, as the pane's own drag did (the hand's moves are made up in
+        // a drag let go while it moves continues with two-finger-drag inertia (the hand's moves are made up in
         // the page, 6 px every 10 ms, so that its speed does not hang on how fast this script is served)
         const co = await D.evaluate(async ([x, y]) => {
           const el = document.elementFromPoint(x, y), wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -820,15 +820,13 @@ try {
           ev('pointerdown', 0, 0);
           for (let i = 1; i <= 10; i++) { ev('pointermove', 6 * i, -i); await wait(10); }
           ev('pointerup', 60, -10);
-          return { at: window.fn.home(), going: window.fn.state().moving };
+          return { at: window.fn.place(), going: window.fn.state().moving };
         }, [g.cx - 60, g.cy + 10]);
         await rest(D); await D.waitForTimeout(300);
-        const coasted = 2 * dH(co.at, await D.evaluate(() => window.fn.home()));
-        ok(coasted > 0.01 && coasted < 3 && co.going, `${name}: a drag let go while it moves coasts on a little`, `(${coasted.toFixed(3)} after the hand let go)`);
-        // and a coast is a move of the same rule: the pattern is still the centred one slid through the middle
-        { const hc = await slidOnly(D, home0); ok(hc.seen >= 3 && hc.worst < 1e-4, `${name}: and the coast turns nothing`, `(${hc.seen} cone points within ${hc.worst.toExponential(1)})`); }
+        const coasted = dH(co.at, await D.evaluate(() => window.fn.place()));
+        ok(coasted > 0.3 && coasted < 5 && co.going, `${name}: a drag let go while it moves continues with inertia`, `(${coasted.toFixed(3)} after the hand let go)`);
         // the pane lays the print and this page draws the names over it: after all that they are still one picture
-        { const gp = await D.evaluate(() => window.fn.paneGap()); ok(gp && gp.gap < 1e-6, `${name}: after the drags, the keys and the coast the pane's print lies under this page's names`, gp ? `(${gp.gap.toExponential(1)} apart)` : ''); }
+        { const gp = await D.evaluate(() => window.fn.paneGap()); ok(gp && gp.gap < 1e-6, `${name}: after the drags, the keys and the fling the pane's print lies under this page's names`, gp ? `(${gp.gap.toExponential(1)} apart)` : ''); }
         // slid far by the page, the pane is handed its tile where the page now stands: its own view stays small
         await D.mouse.move(g.cx, g.cy);
         let gapMax = 0, gapFar = 0, builds0 = (await D.evaluate(() => window.fn.paneGap())).builds, builds1 = builds0;
@@ -848,13 +846,24 @@ try {
         await D.click('#reset2'); await rest(D); await D.waitForTimeout(400);
         ok((await offFrom(D, home0)) < 1e-6, `${name}: and Centre brings the opening picture back from there`);
       } else {
-        // in the chainmail a drag stops where the hand lets go
+        // in the chainmail a mouse drag let go while moving runs on with inertia; rested before release, it stops strictly
         await D.mouse.move(g.cx - 60, g.cy + 10); await D.mouse.down();
         for (let i = 1; i <= 8; i++) { await D.mouse.move(g.cx - 60 + 14 * i, g.cy + 10 - 3 * i); await D.waitForTimeout(12); }
         await D.mouse.up(); await frame2(D);
-        const atUp = await conesOf(D, 2); await D.waitForTimeout(300);
-        const after = await offFrom(D, atUp);
-        ok(after < 1e-6, `${name}: a drag stops where the hand lets go`, `(${after.toExponential(1)})`);
+        const going = (await state(D)).moving;
+        const atUp = await D.evaluate(() => window.fn.place());
+        await rest(D);
+        const movedAfter = dH(atUp, await D.evaluate(() => window.fn.place()));
+        ok(going && movedAfter > 0.3, `${name}: a mouse drag let go while moving runs on with inertia`, `(${movedAfter.toFixed(3)} after release)`);
+        await D.click('#reset2'); await rest(D);
+        await D.mouse.move(g.cx - 60, g.cy + 10); await D.mouse.down();
+        for (let i = 1; i <= 8; i++) { await D.mouse.move(g.cx - 60 + 14 * i, g.cy + 10 - 3 * i); await D.waitForTimeout(12); }
+        await D.waitForTimeout(200);
+        await D.mouse.up(); await frame2(D);
+        const goingRest = (await state(D)).moving;
+        const atRestUp = await conesOf(D, 2); await D.waitForTimeout(200);
+        const after = await offFrom(D, atRestUp);
+        ok(!goingRest && after < 1e-6, `${name}: a mouse drag rested before release stops where placed`, `(${after.toExponential(1)})`);
       }
       // a second finger lands while the first drags, and the first lifts: nothing moves until one alone is left, and
       // then from where that one is (the picture used to jump there, from where the finger that lifted had been).
@@ -1543,12 +1552,38 @@ try {
     });
     ok(got && got.going && got.still && dh(got.at1, got.at2) < 1e-6 && got.chose === 0 && got.control === 1, 'a finger that comes down stops it where it is, and that touch chooses nothing (the same touch on the pattern at rest chooses the cone point under it)', got ? `(chosen after the stop: ${got.chose}; after the touch at rest: ${got.control}${got.going ? '' : '; it was not moving'}${got.still ? '' : '; still moving two frames on'}${dh(got.at1, got.at2) < 1e-6 ? '' : '; it went on ' + dh(got.at1, got.at2).toExponential(1)})` : '(no cone point near the middle)');
     await T.evaluate(() => window.fn.choose(null));
-    // a mouse drags as it did, strictly: the picture is where the mouse has put it at once, and stays when it lets go
+    // a mouse holds what it touches while held down, stops strictly if rested before release, and runs on with
+    // two-finger-drag inertia if released while moving (clicking while gliding stops it without selecting)
     await T.click('#reset2'); await rest(T);
-    const t3 = await hand('#c2', line(10, 6, -1, -60, 10), { type: 'mouse', id: 62 });
+    const t3r = await hand('#c2', line(10, 6, -1, -60, 10), { type: 'mouse', id: 62, hold: 450 });
     await T.waitForTimeout(300);
     const h3 = await homeOf();
-    ok(dh(h0, h3) > 0.2 && dh(t3.atUp, h3) < 1e-9 && !t3.going && dh(h3, h1) > 2e-4, 'a mouse on the pattern drags it as before: what it holds stays under it, and the picture stops where it lets go while it moves', `(${dh(h0, h3).toFixed(3)} from where it was; ${dh(t3.atUp, h3).toExponential(1)} from its end a frame after it let go${t3.going ? ', still moving then' : ''}; ${dh(h3, h1).toExponential(1)} from where a finger leaves it)`);
+    ok(dh(h0, h3) > 0.2 && dh(t3r.atUp, h3) < 1e-9 && !t3r.going && dh(h3, h1) > 2e-4, 'a mouse on the pattern holds what it touches, and stops strictly when rested before release', `(${dh(h0, h3).toFixed(3)} from where it was; ${dh(t3r.atUp, h3).toExponential(1)} from its end a frame after it let go${t3r.going ? ', still moving then' : ''}; ${dh(h3, h1).toExponential(1)} from where a finger leaves it)`);
+    await T.click('#reset2'); await rest(T);
+    const t3 = await hand('#c2', line(10, 6, -1, -60, 10), { type: 'mouse', id: 62 });
+    await T.waitForTimeout(250);
+    const mMid = await T.evaluate(() => ({ at: window.fn.place(), going: window.fn.state().moving }));
+    ok(t3.going && mMid.going && dh(h0, mMid.at) > dh(h0, h3) + 0.3, 'a mouse that lets go while it moves: the pattern runs on with inertia', `(a quarter of a second later it is ${dh(h0, mMid.at).toFixed(2)} from where it began; the stroke alone goes ${dh(h0, h3).toFixed(2)})`);
+    const gotM = await T.evaluate(async () => {
+      const box = document.querySelector('.stage-disc').getBoundingClientRect(), cx = box.left + box.width / 2, cy = box.top + box.height / 2, R = Math.max(10, (0.94 * Math.min(box.width, box.height)) / 2);
+      const fr = () => new Promise((f) => requestAnimationFrame(f));
+      let c = null;
+      for (const q of window.fn.scene().cones) if (!q.port && (!c || q.p[2] < c.p[2])) c = q;
+      if (!c || !(c.p[2] < Math.cosh(2))) return null;
+      const x = cx + (R * c.p[0]) / (1 + c.p[2]), y = cy - (R * c.p[1]) / (1 + c.p[2]), el = document.elementFromPoint(x, y);
+      const ev = (type) => el.dispatchEvent(new PointerEvent(type, { pointerId: 64, pointerType: 'mouse', isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
+      const going = window.fn.state().moving;
+      ev('pointerdown'); await fr(); await fr();
+      const at1 = window.fn.place(), still = !window.fn.state().moving;
+      ev('pointerup'); await fr();
+      const chose = window.fn.state().sel.length;
+      await new Promise((f) => setTimeout(f, 300));
+      const at2 = window.fn.place();
+      ev('pointerdown'); ev('pointerup'); await fr();
+      return { going, at1, at2, still, chose, control: window.fn.state().sel.length };
+    });
+    ok(gotM && gotM.going && gotM.still && dh(gotM.at1, gotM.at2) < 1e-6 && gotM.chose === 0 && gotM.control === 1, 'a mouse click on a gliding pattern stops it where it is without choosing (clicking at rest chooses)', gotM ? `(chosen after stop: ${gotM.chose}; at rest: ${gotM.control})` : '(no cone point near the middle)');
+    await T.evaluate(() => window.fn.choose(null));
     // -- the figure. A finger turns it as a drag does, 0.008 of a radian a pixel, played out as a swipe is
     await T.click('#reset3'); await rest(T);
     const e0 = await eyeOf();
@@ -1580,21 +1615,45 @@ try {
     });
     ok(gotF && gotF.going && gotF.still && gotF.az1 === gotF.az2 && gotF.chose === 0 && (!gotF.under || gotF.control === 1), 'a finger that comes down stops the figure where it is, and that touch chooses nothing (the same touch on the figure at rest chooses the end under it)', gotF ? `(chosen after the stop: ${gotF.chose}; after the touch at rest: ${gotF.control}${gotF.under ? '' : ', no end was under it by then'})` : '(no end to touch)');
     await T.evaluate(() => window.fn.choose(null));
-    // a mouse on the figure, as before: it has turned by the time the mouse has moved, and stops when it lets go
+    // a mouse on the figure turns it at once while held, stops strictly when rested before release, and runs on
+    // with inertia when let go while moving
+    await T.click('#reset3'); await rest(T);
+    const f3r = await hand('#c3', line(10, 6, 0, -30, 0), { type: 'mouse', id: 63, hold: 450 });
+    await T.waitForTimeout(300);
+    const e3r = await eyeOf();
+    ok(Math.abs(f3r.atLast[0] - (e0[0] - 0.48)) < 1e-9 && Math.abs(e3r[0] - (e0[0] - 0.48)) < 1e-9 && !f3r.going, 'a mouse on the figure turns it at once and stops when rested before release', `(az ${e0[0].toFixed(3)} to ${e3r[0].toFixed(3)})`);
     await T.click('#reset3'); await rest(T);
     const f3 = await hand('#c3', line(10, 6, 0, -30, 0), { type: 'mouse', id: 63 });
-    await T.waitForTimeout(300);
-    const e3 = await eyeOf();
-    ok(Math.abs(f3.atLast[0] - (e0[0] - 0.48)) < 1e-9 && Math.abs(e3[0] - (e0[0] - 0.48)) < 1e-9 && !f3.going, 'a mouse on the figure drags it as before: turned at once, and it stops where the mouse lets go while it moves', `(az ${e0[0].toFixed(3)} to ${e3[0].toFixed(3)})`);
+    await T.waitForTimeout(250);
+    const f3mid = await T.evaluate(() => ({ az: window.fn.stage.view.az, going: window.fn.state().moving }));
+    ok(Math.abs(f3.atLast[0] - (e0[0] - 0.48)) < 1e-9 && f3.going && f3mid.going && f3mid.az < e0[0] - 0.48 - 0.1, 'a mouse on the figure let go while moving runs on with inertia', `(turned ${(e0[0] - f3.atLast[0]).toFixed(3)} under the mouse; a quarter of a second later ${(e0[0] - f3mid.az).toFixed(2)})`);
+    const gotFM = await T.evaluate(async () => {
+      const c3 = document.getElementById('c3'), box = c3.getBoundingClientRect(), fr = () => new Promise((f) => requestAnimationFrame(f));
+      let at = null;
+      for (let j = 2; j < 18 && !at; j++) for (let i = 2; i < 18 && !at; i++) { const x = (box.width * i) / 20, y = (box.height * j) / 20; if (window.fn.stage.pick(x, y)) at = [x, y]; }
+      if (!at) return null;
+      const ev = (type) => c3.dispatchEvent(new PointerEvent(type, { pointerId: 65, pointerType: 'mouse', isPrimary: true, clientX: box.left + at[0], clientY: box.top + at[1], bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
+      const going = window.fn.state().moving;
+      ev('pointerdown'); await fr(); await fr();
+      const az1 = window.fn.stage.view.az, still = !window.fn.state().moving, under = !!window.fn.stage.pick(at[0], at[1]);
+      ev('pointerup'); await fr();
+      const chose = window.fn.state().sel.length;
+      await new Promise((f) => setTimeout(f, 300));
+      const az2 = window.fn.stage.view.az;
+      ev('pointerdown'); ev('pointerup'); await fr();
+      return { going, az1, az2, still, under, chose, control: window.fn.state().sel.length };
+    });
+    ok(gotFM && gotFM.going && gotFM.still && gotFM.az1 === gotFM.az2 && gotFM.chose === 0 && (!gotFM.under || gotFM.control === 1), 'a mouse click on a spinning figure stops it without choosing (clicking at rest chooses)', gotFM ? `(chosen after stop: ${gotFM.chose}; at rest: ${gotFM.control})` : '(no end to click)');
+    await T.evaluate(() => window.fn.choose(null));
     // his notes of Wed 2 Dec 2026, from the iPad: "right now there is inertia when I use my finger on the iPad, but when I
     // use the pencil, there is no inertia. That should be fixed … the pencil should also give some inertia", and "two
     // features, two handles have nice inertia, but that's not there for the other one". A pencil holds what it touches,
-    // as a mouse does; let go while it moves, the picture runs on (a mouse, as he described it that day, stays strict).
+    // as a mouse does; let go while it moves, the picture runs on (matching mouse and finger inertia).
     await T.click('#reset2'); await rest(T);
     const p1 = await hand('#c2', line(10, 6, -1, -60, 10), { type: 'pen', id: 68 });
     await T.waitForTimeout(250);
     const pmid = await T.evaluate(() => ({ at: window.fn.place(), going: window.fn.state().moving }));
-    ok(p1.going && pmid.going && dh(h0, pmid.at) > dh(h0, h3) + 0.3, 'a pencil that lets go while it moves: the pattern runs on, in the chainmail too (a mouse leaves it where it lets go)', `(a quarter of a second later it is ${dh(h0, pmid.at).toFixed(2)} from where it began; the stroke alone goes ${dh(h0, h3).toFixed(2)})`);
+    ok(p1.going && pmid.going && dh(h0, pmid.at) > dh(h0, h3) + 0.3, 'a pencil that lets go while it moves: the pattern runs on, in the chainmail too', `(a quarter of a second later it is ${dh(h0, pmid.at).toFixed(2)} from where it began; the stroke alone goes ${dh(h0, h3).toFixed(2)})`);
     await rest(T); await T.click('#reset2'); await rest(T);
     const p2 = await hand('#c2', line(10, 6, -1, -60, 10), { type: 'pen', id: 68, hold: 450 });
     await T.waitForTimeout(300);

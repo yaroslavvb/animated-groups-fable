@@ -75,9 +75,15 @@ try {
   const hs = await homeOf(), far = dh(h0, hs);
   say(far > dh(h0, h1) + 1, 'the pattern: left alone, it runs on well beyond the stroke', `(${far.toFixed(2)} in all; the stroke alone ${dh(h0, h1).toFixed(2)})`);
   await page.click('#reset2'); await rest();
-  const t3 = await hand('#c2', line(40, 6, -1, -120, 20), { type: 'mouse', id: 62 });
+  const t3 = await hand('#c2', line(40, 6, -1, -120, 20), { type: 'mouse', id: 62, hold: 450 });
   await page.waitForTimeout(300);
   const h3 = await homeOf();
+  say(dh(t3.atUp, h3) < 1e-6 && !t3.going, 'the pattern: a mouse that rests before it lets go stays where placed', `(${dh(t3.atUp, h3).toExponential(1)} on after it let go${t3.going ? ', moving' : ''}; moved ${dh(h0, h3).toFixed(3)})`);
+  await page.click('#reset2'); await rest();
+  const t3m = await hand('#c2', line(40, 6, -1, -120, 20), { type: 'mouse', id: 63 });
+  await rest();
+  const h3m = await homeOf();
+  say(dh(t3m.atLast, h3m) > 0.2, 'the pattern: a mouse let go while it moves runs on with inertia', `(${dh(t3m.atLast, h3m).toFixed(2)} on from where its last move had it; ${dh(h0, h3m).toFixed(2)} in all)`);
   // a pencil (his notes of Wed 2 Dec 2026: "when I use the pencil, there is no inertia ... the pencil should also give
   // some inertia"): it holds what it touched, as a mouse does, and let go while it moves the pattern runs on
   {
@@ -92,7 +98,6 @@ try {
     const h5 = await homeOf();
     say(dh(t5.atUp, h5) < 1e-6 && !t5.going && dh(h5, h3) < 1e-6, 'the pattern: a pencil that rests before it lets go leaves it there, where a mouse dragged as far leaves it: it holds what it touched', `(${dh(t5.atUp, h5).toExponential(1)} on after it let go; ${dh(h5, h3).toExponential(1)} from the mouse's)`);
   }
-  say(dh(t3.atUp, h3) < 1e-6 && !t3.going, 'the pattern: a mouse is strict', `(${dh(t3.atUp, h3).toExponential(1)} on after it let go${t3.going ? ', moving' : ''}; moved ${dh(h0, h3).toFixed(3)}; the run above went ${far.toFixed(2)})`);
   await page.click('#reset3'); await rest();
   const e0 = await eyeOf();
   const f1 = await hand('#c3', line(40, 3, 1, -60, -20), { hold: 1500 });
@@ -130,6 +135,16 @@ try {
     await page.waitForTimeout(300);
     const e6 = await eyeOf();
     say(Math.abs(e6[0] - (e0[0] - 0.96)) < 0.05 && Math.abs(e6[0] - f6.atLast[0]) < 1e-9 && !f6.going, 'the figure: a pencil that rests before it lets go leaves it there', `(az ${e0[0].toFixed(3)} to ${e6[0].toFixed(3)})`);
+    await page.click('#reset3'); await rest();
+    const f7 = await hand('#c3', line(40, 3, 0, -60, 0), { type: 'mouse', id: 71 });
+    await rest();
+    const e7 = await eyeOf();
+    say(Math.abs(f7.atLast[0] - (e0[0] - 0.96)) < 0.05 && e0[0] - e7[0] > 0.96 + 0.2, 'the figure: a mouse turns it at once, and let go while it moves runs on', `(turned ${(e0[0] - f7.atLast[0]).toFixed(2)} under the mouse, ${(e0[0] - e7[0]).toFixed(2)} in all)`);
+    await page.click('#reset3'); await rest();
+    const f8 = await hand('#c3', line(40, 3, 0, -60, 0), { type: 'mouse', id: 72, hold: 450 });
+    await page.waitForTimeout(300);
+    const e8 = await eyeOf();
+    say(Math.abs(e8[0] - (e0[0] - 0.96)) < 0.05 && Math.abs(e8[0] - f8.atLast[0]) < 1e-9 && !f8.going, 'the figure: a mouse that rests before it lets go leaves it there', `(az ${e0[0].toFixed(3)} to ${e8[0].toFixed(3)})`);
   }
   await page.click('#reset3'); await rest();
   const two = await page.evaluate(async () => {

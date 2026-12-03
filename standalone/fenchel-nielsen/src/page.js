@@ -187,14 +187,9 @@ const disc = createDisc($('c2'), {
   onTap: (p, unit) => { if (!decomposing) return; const hit = hitAt(p, unit); choose(hit ? promote(hit) : null); },
   onPan: (from, to, batch = false, anew = false) => { glide = null; unslide(); movePattern(from, to, batch, anew); },
   onPanEnd: () => { settleAll(); if (!inTick) panePush(false); dirty2 = true; request(); address(); },
-  onMotion: () => request(),                                              // (a drag, a swipe, a coast: made in tick, a frame at a time)
-  // A pencil let go while it moves leaves the pattern running on, in every print (his notes from the iPad, Wed 2 Dec
-  // 2026: "there is inertia when I use my finger on the iPad, but when I use the pencil, there is no inertia ... the
-  // pencil should also give some inertia", and "two features, two handles have nice inertia, but that's not there
-  // for the other one"). A pencil is a pointer that drags strictly, as a mouse is: it holds what it touched, and at
-  // its letting go the pattern coasts as it does in Two features, two handles. A mouse is left as he described it
-  // that day ("if I use the mouse, it's strict"): it coasts only in the commas, as the pane that draws them does.
-  coast: (kind) => paneOn || kind === 'pen',
+  onMotion: () => request(),                                              // (a drag, a swipe, a fling: made in tick, a frame at a time)
+  // Mouse, pencil, and finger all continue with two-finger-drag inertia when let go while moving (RUN_TAU = 500 ms),
+  // while dragging strictly 1:1 under the pointer while held down and stopping strictly if rested before release.
   onReset: () => centre(),
 });
 const motionPacer = createMotionPacer(parseMotionConfig(
