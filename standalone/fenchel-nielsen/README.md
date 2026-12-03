@@ -1644,6 +1644,30 @@ shape for a cusp; the marks at the figure's tips, and the name beside each with 
 **Not built:** a mark for a cusp or for an end of a handle (crystallography has none); the white rim the other
 page's marks have (here they stand on open ground); the marks in the Zip view.
 
+## Full speed inside spacesheep's frame on the iPad (Thu 3 Dec 2026)
+
+His ask: *"Currently, when I open https://spacesheep.dev/@yaroslavvb/fenchel-nielsen#k=3333&p=01a.a23&c=2.63392_0_0 on
+my ipad, the scrolling is sluggish until I click inside. I think I reported this issue before, something to do with
+iframe not having a high enough frame rate. Try to maybe find a way to fix it, find a workaround for my deployment, and
+maybe also file a feature for Spaceship and fix it on Spaceship."* The report before was his of Sun 29 Nov (AGENTS.md,
+"120 Hz smoothness": WebKit's `NonInteractedCrossOriginFrame`).
+
+- **Why it is slow:** WebKit runs `requestAnimationFrame` at half the page's rate in a cross-origin frame until a tap,
+  a click or a key inside it. Scrolling and pinching don't count. Every browser on an iPad is WebKit, and on spacesheep
+  the page is a `*.spacesheep.app` frame inside `spacesheep.dev`: 60 frames a second at 120 Hz, or 30 at 60 Hz.
+- **The workaround:** `src/frame-clock.js`, the first import of `page.js`. Until the frame has had a gesture, the
+  page's callbacks run from whichever comes first in a rendering update: the events of an empty 1 ms CSS animation in
+  a closed shadow root (WebKit doesn't throttle those), or `requestAnimationFrame` itself. After the first gesture
+  `requestAnimationFrame` is the browser's own again. Anywhere else (Chrome, a top-level page, GitHub Pages, the
+  checks) it does nothing. The same script is the fix proposed to spacesheep for every space; one copy runs per
+  window, whichever loads first.
+- **Measured** in Playwright's WebKit on the Intel (60 Hz), the page in a cross-origin frame, never tapped: while a
+  wheel scroll coasts, 30 frames drawn in half a second, 16 ms apart; with the clock kept off
+  (`<meta name="ss-frame-clock" content="off">`), 15, 33 ms apart. Chrome: 16.7 ms either way. `node --test`: 195 of
+  195. The script's own checks (a loop, cancelling, a callback that throws, stopping when idle, a page that kills
+  every CSS animation, a `document.open` swap, the hand-back after a click): 17 ms throughout, no update run twice.
+- **Not tried:** a real iPad, where the page's rate is 120 Hz, or 60 in Chrome after a tab switch.
+
 ## Choices of mine he has not judged
 
 - The marks (Thu 3 Dec 2026): that a mark is turned with its point's comma frame, its size (a tenth of a unit, at
