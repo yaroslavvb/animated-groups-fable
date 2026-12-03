@@ -28,9 +28,12 @@ const GREY = '#6b6b75';
  *              order         a cone point's order;   index, of   a point's number among the points, and how many there are
  *   order    the ids in the order they are zipped: the points, then the seams, then each handle's a and b
  *   edges    how many edges the polygon has; free: how many of them are zipped to nothing
+ *   parts    the stretch of the polygon each feature has, in order round it (zippieces.js cuts the patch there):
+ *              { type: 'point' | 'handle' | 'rim', kind, t0, e, sym, color }: its e edges begin at token t0; sym is
+ *              how the signature writes it (3, ∞, o, ∗, f, ∗23)
  */
 export function patchOf(feats) {
-  const tokens = [], zips = new Map(), points = [], seams = [], handles = [];
+  const tokens = [], zips = new Map(), points = [], seams = [], handles = [], parts = [];
   let free = 0;
   const cones = feats.filter((x) => x.kind === 'cone' || x.kind === 'cusp');
   const ports = feats.filter((x) => x.kind === 'port');
@@ -38,6 +41,7 @@ export function patchOf(feats) {
   // (ids are plain letters and digits, so that the same word opens in Classification of Surfaces from an address)
   cones.forEach((x, i) => {
     const id = i < 26 ? 'PQRSTUVWXYZABCDEFGHIJKLMNO'[i] : 'p' + i;
+    parts.push({ type: 'point', kind: x.kind, t0: tokens.length, e: 2, sym: x.kind === 'cusp' ? '∞' : String(x.order), color: x.color });
     tokens.push(id, id + '-');
     zips.set(id, { id, kind: x.kind, label: x.name, color: x.color, feat: x.name, order: x.order, index: i, of: cones.length });
     points.push(id);
@@ -45,6 +49,7 @@ export function patchOf(feats) {
   const H = new Set(ports.map((x) => x.o)).size;
   [...new Set(ports.map((x) => x.o))].sort((a, b) => a - b).forEach((o, j) => {
     const two = ports.filter((x) => x.o === o), n = H > 1 ? String(j + 1) : '', a = 'a' + n, b = 'b' + n;
+    parts.push({ type: 'handle', kind: 'handle', t0: tokens.length, e: 4, sym: two[0] && two[0].name ? String(two[0].name).replace(/[⁺⁻]$/, '') : 'o', color: two[0] ? two[0].color : GREY });
     tokens.push(a, b, a + '-', b + '-');
     zips.set(a, { id: a, kind: 'tube', label: a, color: two[0] ? two[0].color : GREY, feat: 'o', mate: b, ends: two.map((x) => x.name) });
     zips.set(b, { id: b, kind: 'waist', label: b, color: two[1] ? two[1].color : GREY, feat: 'o', mate: a, ends: two.map((x) => x.name) });
@@ -52,13 +57,14 @@ export function patchOf(feats) {
   });
   rims.forEach((x, k) => {
     const n = rims.length > 1 ? String(k + 1) : '', h = 'h' + n, stretches = x.kind === 'crown' ? Math.max(1, (x.orders || []).length) : 1;
+    parts.push({ type: 'rim', kind: x.kind, t0: tokens.length, e: 2 + stretches, sym: x.name || (x.kind === 'funnel' ? 'f' : '∗'), color: x.color });
     tokens.push(h);
     for (let s = 0; s < stretches; s++) { tokens.push('m' + n + (stretches > 1 ? 'x' + (s + 1) : '') + '!'); free++; }
     tokens.push(h + '-');
     zips.set(h, { id: h, kind: 'seam', label: h, color: x.color, feat: x.name, rim: x.kind, stretches });
     seams.push(h);
   });
-  return { words: [tokens.join(' ')], tokens, zips, order: [...points, ...seams, ...handles], edges: tokens.length, free };
+  return { words: [tokens.join(' ')], tokens, zips, order: [...points, ...seams, ...handles], edges: tokens.length, free, parts };
 }
 
 /** The address of the same patch in Classification of Surfaces, Zip it up (its viewer takes letters, digits and _ . = % & / - only). */
@@ -66,10 +72,14 @@ export function linkOf(patch, base = 'https://spacesheep.dev/@yaroslavvb/classif
   return base + '#prove&k=tile&w=' + patch.words.map((w) => encodeURIComponent(w).replace(/!/g, '%21')).join('%7C');
 }
 
-/** What the patch is, before anything is zipped. */
-export function sayStart(patch) {
+/**
+ * What the patch is, before any of its own pairs is zipped. joined: it has just been put together from its pieces
+ * (zippieces.js), and what was said of them stands before this: then it is short.
+ */
+export function sayStart(patch, joined = false) {
   const n = patch.edges, pairs = patch.order.length;
   if (!pairs) return 'Nothing to zip here.';
+  if (joined) return `Now it is one patch, a polygon with ${word(n)} edges, to zip pair by pair. The bold pair is next.`;
   const rest = patch.free ? (patch.free === 1 ? 'The edge without an arrow stays open. The others' : `The ${word(patch.free)} edges without an arrow stay open. The others`) : 'They';
   return `One patch: a polygon with ${word(n)} edges. ${rest} go in ${pairs === 1 ? 'one pair' : word(pairs) + ' pairs'}, two of a colour, and each pair is zipped together, tail to tail and head to head. The bold pair is next.`;
 }

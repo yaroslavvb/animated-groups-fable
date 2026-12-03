@@ -489,10 +489,14 @@ Read as:
 - names in the pictures only while the scissors are on;
 - the crystallographers' marks, at every cone point and mirror's corner of the pattern and at the figure's tips,
   then smaller and at half strength (6);
-- the ribbons' widths: no wider than the gap a rim has to its neighbours' (4).
+- the ribbons' widths: no wider than the gap a rim has to its neighbours' (4);
+- the zip view opening on the pieces (7): the middle, and round it a wedge for each cone point, a five-sided piece
+  for each handle and a band for each mirror, like pieces side by side; Zip brings a kind at a time to the middle,
+  and then the whole is the one patch (README, "Zip it up opens on the pieces"). My reading of "laid out like"
+  that page: its pieces apart and named before the first zip, not its row; he may want the row.
 
-**Still to build** when this was written: the zip view opening on the pieces (7), the phone's page without scrolling
-and the simpler version.
+**Still to build** when this was written: the phone's page without scrolling and the simpler version (the second
+half of note 1).
 
 **Not tried:** a real phone; Safari's engine.
 

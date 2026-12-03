@@ -10,6 +10,12 @@
 // What is here: the patch of THIS surface (zipword.js), a fixed order of zips, and a player that runs a zip's
 // motion forward or backward.
 //
+// It opens on the patch in pieces (zippieces.js; his note the same day: "should start with pieces laid out like in
+// [that page's strange surface] (maybe grouped by types, bands together, rings together, the middle separate)"):
+// the middle, and round it a piece for each feature, like pieces together. The first presses of Zip bring them to
+// the middle a kind at a time, and the whole settles into the one patch. That part is drawn here, with that page's
+// own flat polygons and edge lines; from the one patch on, everything is as it was.
+//
 // A zip's motion is a list of phases inside moves.js (playZip plays them and does not hand them out). They are
 // taken from it by playing the zip once on a stage that draws nothing: it notes each phase's scene and its step
 // function and goes straight on to the next. The phases are then played on the real stage, in order with u from 0
@@ -20,7 +26,13 @@ import { buildScene, nextLooks, polyLook, rimKeys, makeNeighbours, fits, ballOf,
 import { playZip } from '../../classification-of-surfaces/src/zipper/moves.js';
 import { createStage } from '../../classification-of-surfaces/src/stage.js';
 import { THEME, setDark } from '../../classification-of-surfaces/src/theme.js';
+import { Scene } from '../../classification-of-surfaces/src/geo/scene.js';
+import { flatSite } from '../../classification-of-surfaces/src/geo/sites.js';
+import { smooth } from '../../classification-of-surfaces/src/geo/vec.js';
+import { addCornerPoly } from '../../classification-of-surfaces/src/zipper/parts.js';
+import { wordLines } from '../../classification-of-surfaces/src/zipper/draw.js';
 import { sayStart, sayZip, sayDone, whatOf } from './zipword.js';
+import { piecesOf, layoutOf, centreOf, sayPieces, sayJoin, whatJoin } from './zippieces.js';
 
 const rgbOf = (hex) => { const h = String(hex || '').replace('#', ''), v = h.length === 3 ? h.split('').map((c) => c + c).join('') : h; const n = parseInt(v, 16); return Number.isFinite(n) && v.length === 6 ? [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255] : [0.4, 0.4, 0.45]; };
 
@@ -62,9 +74,14 @@ export function stepsOf(patch) {
  */
 export function createZipView(els, { isDark = () => false, onChange = () => {} } = {}) {
   let stage = null, patch = null, all = null, pos = 0, busy = null, open = false, picks = [], name = '', sig = '', back = null, plays = 0;
-  const N = () => (all ? all.steps.length : 0);
+  // The pieces the patch opens in (null: a patch with one feature), where they lie, and how many presses bring them
+  // together. pos counts those presses first and then the patch's own zips: pos - T of them are done.
+  let pcs = null, lay = null, T = 0;
+  const N = () => (all ? T + all.steps.length : 0);
   const colorOf = (id) => { const z = patch && patch.zips.get(id); return z ? z.rgb : [0.4, 0.4, 0.45]; };
-  const nextId = () => (pos < N() ? all.steps[pos].id : null);
+  const nextId = () => (all && pos >= T && pos - T < all.steps.length ? all.steps[pos - T].id : null);
+  // (the frame of one flat patch of radius 1: view.js's slot for one piece, and the 0.8 it has for flat pictures)
+  const FLAT = slots(1).frame.radius * 0.8;
 
   function syncTheme() {
     if (!stage) return;
@@ -96,13 +113,54 @@ export function createZipView(els, { isDark = () => false, onChange = () => {} }
     return pts.map((z) => { const phi = Math.PI / 2 + (2 * Math.PI * z.index) / Math.max(1, z.of); return { p: site.point(rho * Math.cos(phi), rho * Math.sin(phi), 0.012 * slot.R), color: z.rgb, size: 9, alpha: 1, xray: 0.3, shape: 'dot' }; });
   }
 
+  /**
+   * The pieces as they lie. live.j[s]: how far step s has brought its pieces in (0 apart, 1 in place); live.v: how
+   * far the whole has settled into the regular patch. Both are read at every frame, so a motion only changes them.
+   * A piece is that page's flat polygon (addCornerPoly) with its word round it (wordLines): its own sides in their
+   * colours, and the edge it is zipped by in gray, as the side of the middle that faces it is. No edge is drawn
+   * bolder here: which goes to which is plain from where they lie.
+   */
+  function piecesScene(live) {
+    const scene = new Scene(), site = flatSite([0, 0, 0]), size = 0.11, K = 8;
+    for (const part of pcs.parts) {
+      const corners = () => lay.placed(part.i, live.v, live.j[part.step]), m = part.e + 1;
+      const poly = addCornerPoly(scene, { site, corners, K, hub: () => centreOf(corners()) });
+      scene.addLines((sc) => {
+        const edges = part.edges.map((e, k) => ({ id: e.id, s: e.s, f0: k / m, f1: (k + 1) / m, color: e.s ? colorOf(e.id) : THEME.ink }));
+        if (live.j[part.step] < 1) edges.push({ id: 'join' + part.step, s: part.attachS, f0: part.e / m, f1: 1, color: THEME.soft });
+        return wordLines(sc, poly.ring, poly.n, edges, { size });
+      });
+    }
+    if (pcs.middle) {
+      const n = pcs.parts.length, corners = () => lay.middle(live.v);
+      const poly = addCornerPoly(scene, { site, corners, K, hub: () => centreOf(corners()) });
+      scene.addLines((sc) => wordLines(sc, poly.ring, poly.n, pcs.parts.filter((p) => live.j[p.step] < 1).map((p) => ({ id: 'join' + p.step, s: -1, f0: p.i / n, f1: (p.i + 1) / n, color: THEME.soft })), { size }));
+    }
+    return scene;
+  }
+  /** What stands on the pieces: on each, how the signature writes its feature. Gone once the whole begins to settle. */
+  const pieceLabels = (live) => () => {
+    if (live.v > 0) return [];
+    // (the middle has no name on it: it is the one in the middle, and a triangle of it has no room for the words)
+    return pcs.parts.map((part) => { const c = centreOf(lay.placed(part.i, 0, live.j[part.step])); return { p: [c[0], c[1], 0.02], color: [0.5, 0.5, 0.55], size: 1, alpha: 0, shape: 'dot', label: part.sym }; });
+  };
+  /** The picture while the patch is still in pieces: the first `pos` steps have brought theirs in. */
+  function showPieces(reframe) {
+    const live = { j: pcs.steps.map((_, s) => (s < pos ? 1 : 0)), v: 0 };
+    picks = [];
+    stage.extraMarkers = pieceLabels(live);
+    stage.setScene(piecesScene(live), { center: [0, 0, 0], radius: FLAT * lay.extent }, reframe);
+    panel();
+  }
+
   /** The tidy picture of what is zipped so far: the next pair is drawn bolder. Nothing is named: a pair is two edges of one colour. */
   function show(reframe) {
     if (!stage || !all) return;
-    const { state, looks } = all.hist[pos];
+    if (pos < T) { showPieces(reframe); return; }
+    const { state, looks } = all.hist[pos - T];
     const built = buildScene(state, looks, { colorOf, hot: nextId, n: state.comps.length > 2 ? 30 : 40 });
     picks = built.picks;
-    const dots = dotsFor(pos, looks);
+    const dots = dotsFor(pos - T, looks);
     stage.extraMarkers = dots.length ? () => dots : null;
     const flat = looks.every((l) => l.kind === 'poly');
     stage.setScene(built.scene, flat ? { center: built.frame.center, radius: built.frame.radius * 0.8 } : built.frame, reframe);
@@ -110,18 +168,26 @@ export function createZipView(els, { isDark = () => false, onChange = () => {} }
   }
 
   const dot = (id) => `<i class="zip-dot" style="background:${patch.zips.get(id).color}"></i>`;
+  const GRAY_DOT = '<i class="zip-dot zip-dot-join"></i>';
   function panel() {
-    const n = N(), z = pos < n ? patch.zips.get(all.steps[pos].id) : null, zb = pos > 0 ? patch.zips.get(all.steps[pos - 1].id) : null;
+    // e: how many of the patch's own pairs are zipped (below 0 while it is still in pieces)
+    const n = N(), e = pos - T, own = all.steps.length;
+    const z = e >= 0 && e < own ? patch.zips.get(all.steps[e].id) : null, zb = e > 0 ? patch.zips.get(all.steps[e - 1].id) : null;
+    const joinNext = pos < T, joinBack = pos > 0 && pos <= T;
     els.count.textContent = n ? `${pos} of ${n}` : '';
     els.back.disabled = pos <= 0; els.first.disabled = pos <= 0; els.next.disabled = pos >= n;
-    els.back.innerHTML = `<span class="zip-arrow" aria-hidden="true">◀</span><span class="zip-what">${zb ? dot(zb.id) : ''}Unzip</span>`;
-    els.next.innerHTML = `<span class="zip-what">${z ? dot(z.id) + 'Zip' : 'All zipped'}</span><span class="zip-arrow" aria-hidden="true">▶</span>`;
-    els.back.setAttribute('aria-label', zb ? 'Back: unzip ' + whatOf(zb) : 'Back'); els.next.setAttribute('aria-label', z ? 'Forward: zip ' + whatOf(z) : 'All zipped');
-    let say = pos === 0 ? sayStart(patch) : sayZip(zb, pos === 1);
+    els.back.innerHTML = `<span class="zip-arrow" aria-hidden="true">◀</span><span class="zip-what">${zb ? dot(zb.id) : joinBack ? GRAY_DOT : ''}Unzip</span>`;
+    els.next.innerHTML = `<span class="zip-what">${z ? dot(z.id) + 'Zip' : joinNext ? GRAY_DOT + 'Zip' : 'All zipped'}</span><span class="zip-arrow" aria-hidden="true">▶</span>`;
+    els.back.setAttribute('aria-label', zb ? 'Back: unzip ' + whatOf(zb) : joinBack ? 'Back: unzip ' + whatJoin(pcs, pos - 1) : 'Back');
+    els.next.setAttribute('aria-label', z ? 'Forward: zip ' + whatOf(z) : joinNext ? 'Forward: zip ' + whatJoin(pcs, pos) : 'All zipped');
+    let say;
+    if (pos < T) say = pos === 0 ? sayPieces(pcs) : sayJoin(pcs, pos - 1);
+    else if (e === 0) say = T ? sayJoin(pcs, T - 1) + ' ' + sayStart(patch, true) : sayStart(patch);
+    else say = sayZip(zb, e === 1);
     if (pos >= n && n) say += ' ' + (all.done ? sayDone(patch, name) : all.tooBig ? 'What is left makes more holes and handles than this ball has room for.' : '');
     if (stage && !stage.R.ok) say = 'This device does not draw it. ' + say;
     els.cap.textContent = say;
-    els.root.dataset.pos = String(pos); els.root.dataset.busy = busy ? '1' : '0';
+    els.root.dataset.pos = String(pos); els.root.dataset.busy = busy ? '1' : '0'; els.root.dataset.phase = pos < T ? 'pieces' : 'patch';
     onChange();
   }
 
@@ -160,6 +226,34 @@ export function createZipView(els, { isDark = () => false, onChange = () => {} }
     els.root.dataset.busy = '1';
     run();
   }
+  /**
+   * Step k of the putting together: its pieces slide straight in to the middle (or, two pieces alone, to each
+   * other), and after the last the corners where they met move out, and the whole is the regular patch. dir -1: the
+   * same run backwards. Nothing turns, and nothing moves that is not coming in.
+   */
+  function playPre(k, dir, land) {
+    if (!stage.R.ok || stage.R.reducedMotion) { land(); return; }
+    plays++;
+    const last = k === T - 1, apart = FLAT * lay.extent;
+    const live = { j: pcs.steps.map((_, s) => (s < k ? 1 : 0)), v: 0 };
+    const phases = [{ seconds: 0.9, set: (u) => { live.j[k] = smooth(u); } }];
+    if (last) phases.push({ seconds: 0.8, set: (u) => { live.v = smooth(u); }, radius: [apart, FLAT] });
+    if (dir < 0) { live.j[k] = 1; if (last) live.v = 1; }
+    stage.extraMarkers = pieceLabels(live);
+    stage.setScene(piecesScene(live), { center: [0, 0, 0], radius: dir < 0 && last ? FLAT : apart }, false);
+    let i = dir > 0 ? 0 : phases.length - 1, stop = null, over = false;
+    const run = () => {
+      if (over) return;
+      if (i < 0 || i >= phases.length) { over = true; busy = null; land(); return; }
+      const ph = phases[i]; i += dir;
+      // (the view closes in on the patch as it settles, and draws back as it comes apart again)
+      if (ph.radius) stage.R.setFrame({ center: [0, 0, 0], radius: ph.radius[dir > 0 ? 1 : 0] }, false);
+      stop = stage.animate(ph.seconds * (dir > 0 ? 1 : 0.85), (u) => ph.set(dir > 0 ? u : 1 - u), run);
+    };
+    busy = { finish() { if (over) return; over = true; if (stop) stop(); busy = null; land(); } };
+    els.root.dataset.busy = '1';
+    run();
+  }
   /** Whatever is in motion lands at once. */
   const settle = () => { if (busy) busy.finish(); };
 
@@ -168,10 +262,15 @@ export function createZipView(els, { isDark = () => false, onChange = () => {} }
     if (!open || !all) return;
     settle();
     if (dir > 0 && pos < N()) {
-      // (what this zip does is said as it begins, to be read while it runs)
-      els.cap.textContent = sayZip(patch.zips.get(all.steps[pos].id), pos === 0);
-      play(all.steps[pos], 1, () => { pos++; show(false); });
-    } else if (dir < 0 && pos > 0) play(all.steps[pos - 1], -1, () => { pos--; show(false); });
+      // (what this step does is said as it begins, to be read while it runs)
+      if (pos < T) { els.cap.textContent = sayJoin(pcs, pos); playPre(pos, 1, () => { pos++; show(false); }); return; }
+      const e = pos - T;
+      els.cap.textContent = sayZip(patch.zips.get(all.steps[e].id), e === 0);
+      play(all.steps[e], 1, () => { pos++; show(false); });
+    } else if (dir < 0 && pos > 0) {
+      if (pos <= T) playPre(pos - 1, -1, () => { pos--; show(false); });
+      else play(all.steps[pos - T - 1], -1, () => { pos--; show(false); });
+    }
   }
   /** Straight to k zips done, with no motion. */
   function to(k) {
@@ -202,6 +301,7 @@ export function createZipView(els, { isDark = () => false, onChange = () => {} }
       patch = p; name = nm; sig = sg; back = from;
       for (const z of patch.zips.values()) z.rgb = rgbOf(z.color);
       all = stepsOf(patch);
+      pcs = piecesOf(patch); lay = pcs ? layoutOf(pcs, 1) : null; T = pcs ? pcs.steps.length : 0;
       pos = Math.max(0, Math.min(N(), Math.round(Number(at)) || 0));
       els.title.textContent = sig;
       if (els.more) { els.more.hidden = !link; if (link) els.more.href = link; }
@@ -228,8 +328,14 @@ export function createZipView(els, { isDark = () => false, onChange = () => {} }
     go, to, settle,
     /** The page turned to night or to day. */
     theme() { syncTheme(); if (open && !busy) show(false); },
-    /** For the checks: where it stands and what it shows. */
-    state: () => ({ open, pos, steps: N(), busy: !!busy, plays, done: !!(all && all.done && pos >= N()), tooBig: !!(all && all.tooBig), word: patch ? patch.words[0] : '', order: patch ? patch.order.slice() : [], kinds: all ? all.steps.map((s) => s.info.kind) : [], counts: all ? all.counts : [], looks: all ? all.hist[pos].looks.map((l) => l.kind) : [], picks: picks.length, drawn: !!(stage && stage.R.ok), cap: els.cap.textContent }),
+    /**
+     * For the checks: where it stands and what it shows. pre: how many of the steps put the pieces together;
+     * pieces: how many pieces the patch opens in; apart: how many of them are not yet in place; names: what
+     * stands on them now (the renderer keeps a label it no longer shows, hidden); shapes: each piece's corners on the screen, as they lie now (css px in the canvas).
+     */
+    state: () => ({ open, pos, steps: N(), pre: T, phase: !all ? '' : pos < T ? 'pieces' : 'patch', pieces: pcs ? pcs.N + (pcs.middle ? 1 : 0) : 0, apart: pcs && pos < T ? pcs.parts.filter((p) => p.step >= pos).length : 0, pieceWords: pcs ? pcs.words.slice() : [], names: els.labels ? [...els.labels.children].filter((x) => x.style.display !== 'none').map((x) => x.textContent).filter(Boolean) : [],
+      shapes: pcs && stage && pos < T && !busy ? [...pcs.parts.map((p) => lay.placed(p.i, 0, p.step < pos ? 1 : 0)), ...(pcs.middle ? [lay.middle(0)] : [])].map((pts) => pts.map((q) => { const s = stage.R.project([q[0], q[1], 0]); return [Math.round(s[0]), Math.round(s[1])]; })) : [],
+      busy: !!busy, plays, done: !!(all && all.done && pos >= N()), tooBig: !!(all && all.tooBig), word: patch ? patch.words[0] : '', order: patch ? patch.order.slice() : [], kinds: all ? all.steps.map((s) => s.info.kind) : [], counts: all ? all.counts : [], looks: all && pos >= T ? all.hist[pos - T].looks.map((l) => l.kind) : [], picks: picks.length, drawn: !!(stage && stage.R.ok), cap: els.cap.textContent }),
   };
   return api;
 }

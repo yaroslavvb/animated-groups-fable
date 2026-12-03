@@ -1527,7 +1527,7 @@ rule of the address; what the ⓘ says and how (Euler characteristic and area; t
 
 ## The later notes of Thu 3 Dec 2026
 
-Five notes that day, after "The picture first" went out, each sent while the one before was being built
+Seven notes that day, after "The picture first" went out, each sent while the one before was being built
 (`REQUESTS.md` has them whole). This section grows as they are built.
 
 ### Zip it up
@@ -1541,8 +1541,10 @@ over the whole screen: the surface's **patch**, a polygon whose edges go in pair
 by. **Zip ▶** plays the next zip and **◀ Unzip** plays the last one backwards; the round arrow starts over; a count
 says where it stands (`2 of 4`). Under the picture a sentence or two say what the step did. Nothing in the view
 scrolls, on a phone or a wide screen. Escape or the ✕ closes it and gives the keyboard back to the button. The arrow
-keys step too. The address holds it (`zip=2`: the view is open, two zips on), so a copy of the address opens there.
+keys step too. The address holds it (`zip=2`: the view is open, two steps on), so a copy of the address opens there.
 A link under the row opens the same patch in Classification of Surfaces, where it can be zipped in any order.
+(Since his seventh note the view opens on the patch in pieces, and the count and the address count the presses that
+put them together too: "Zip it up opens on the pieces", below.)
 
 **The patch** (`src/zipword.js`, pure) is read off the surface's features, in their order. Round the polygon:
 
@@ -1574,13 +1576,13 @@ pair's colour as a dot, and the words name the kind of thing a zip makes ("a con
 would leave no trace. A dot in the pair's colour marks each one, on the ball beside the hole. Where exactly is my
 choice: the dots stand in a ring round the place the patch's rim had, in the patch's order.
 
-**Checks** (`tools/check.mjs`, "Zip it up", 22): the button under Surface and not under Pattern; the view covers the
-screen and nothing scrolls; the patch's word, its count and its first words; no name anywhere; the link's address;
-forward plays and lands; a press during a motion lands it and starts the next; the last zip and what is said;
-backward plays in reverse and lands; the arrow keys; start over; Escape; an address with `zip=2`; a mirror; night
-mode; all twenty surfaces of the row zip up to themselves; a wide screen. `test/zipword.test.js` (7): the words of
-eight surfaces, the order, the colours, that the engine's census of the patch is the surface for 30 signatures,
-that every step has room on the ball, the link, and what is said.
+**Checks** (`tools/check.mjs`, "Zip it up", 22 then; 35 with the pieces, below): the button under Surface and not
+under Pattern; the view covers the screen and nothing scrolls; the patch's word, its count and its first words; no
+name on the patch; the link's address; forward plays and lands; a press during a motion lands it and starts the
+next; the last zip and what is said; backward plays in reverse and lands; the arrow keys; start over; Escape; an
+address that names a step; a mirror; night mode; all twenty surfaces of the row zip up to themselves; a wide
+screen. `test/zipword.test.js` (7): the words of eight surfaces, the order, the colours, that the engine's census
+of the patch is the surface for 30 signatures, that every step has room on the ball, the link, and what is said.
 
 **Not judged by him:** one fixed patch and order (Classification of Surfaces lets any pair be zipped); the view as
 a cover over the page, not a third picture; the dots and where they stand; that the edges of a mirror's rim are
@@ -1589,6 +1591,81 @@ drawn round, corners and all; the words.
 **Not built:** the crystallographers' marks at the zipped points (the renderer of that view draws dots, rings and
 squares only); a surface whose zips need more than the ball's twelve sites stops where it no longer fits and says
 so (seven handles; nothing in the row).
+
+### Zip it up opens on the pieces
+
+*"the "Zip it up" functionality shoudl start with pieces laid out like in
+https://spacesheep.dev/@yaroslavvb/classification-of-surfaces#prove&k=strange (maybe grouped by types, bands
+together, rings together, the middle separate)"*
+
+**What is built.** The view no longer opens on the one patch. It opens on the patch **in pieces**: the middle, and
+round it one piece for each feature, drawn apart.
+
+| Feature | Its piece | Its edges |
+| --- | --- | --- |
+| a cone point or a cusp | a wedge: a triangle | its two coloured sides, a pair still to zip; and a gray edge |
+| a handle | a five-sided piece | its two pairs; and a gray edge |
+| a mirror, an open funnel, a crown | a band | its two ends, a pair; the open edge or edges between them; and a gray edge |
+| | the middle | a gray side for every piece |
+
+A gray edge is where a piece is zipped to the middle. Each piece carries how the signature writes its feature (`3`,
+`∞`, `o`, `∗`, `∗23`); the middle carries nothing. Like pieces lie side by side round the middle, in the patch's
+order: the wedges, then the handles' pieces, then the bands. A kind that lies on one side of the middle is drawn
+away together, as a group (the two wedges of `o33`); a kind that goes all the way round (the three wedges of `237`)
+is drawn straight out, each piece from its own side.
+
+**Zip ▶** first puts the pieces together, a kind at a time: one press brings every wedge to the middle, the next
+the handles' pieces, the next the bands. After the last the whole settles into the one patch, and from there
+everything is as it was. `o33`: two presses and then its four zips, six steps in all (the count opens on `0 of 6`);
+`237`: one press and three zips. Two pieces alone (`oo`) have no middle: one press zips them to each other. A
+surface with one feature opens on its patch, as before. **◀ Unzip** runs every one of these backwards, and the round
+arrow goes back to the pieces. While the next step is a putting together, the dot on the button is gray. The
+address counts these presses too (`zip=2` on `o33`: the one patch, nothing of its own zipped yet).
+
+**How** (`src/zippieces.js`, pure; drawn by `src/zipview.js`). The patch's polygon is cut by one chord for each
+feature, from the corner where the feature's edges begin to the corner where they end. What a chord cuts off is
+that feature's piece; what is left is the middle, with a side for every piece. Two features: one chord, two pieces,
+no middle. So these are pieces *of the patch*: `o33` is `P P- c1`, `Q Q- c2`, `a b a- b- c3` and the middle
+`c1- c2- c3-`, and zipped along the `c` edges by the other page's engine, in either order, they are the patch's
+own word again (`test/zippieces.test.js`, for 36 signatures).
+
+In the regular polygon a wedge would be a sliver (two sides of twelve). So while the patch is in pieces, the
+corners where two pieces meet are drawn in towards the centre, to between 0.5 and 0.72 of the patch's radius by the
+number of its edges: every piece has room, and every corner keeps its direction from the centre. Putting together
+is therefore two plain motions. A piece slides straight in along the line it was drawn out by (0.9 s); after the
+last, the drawn-in corners move straight out to the circle while the view closes in on the patch (0.8 s). Nothing
+turns, and nothing moves that is not coming in.
+
+The pieces are drawn with Classification of Surfaces' own flat polygons and edge lines (`parts.js`
+`addCornerPoly`, `draw.js` `wordLines`) on its stage, unchanged. Its own motion for a join (`moves.js`) joins two
+flat polygons at a time and is not used here. The page is 697 kB (260 kB gzipped).
+
+**Checks.** `tools/check.mjs`, "Zip it up", now 35: what it opens on (the four pieces of `o33`, their words, what
+is said, `0 of 6`, the gray dot); no two pieces overlap and all are in the picture; the wedges lie together and
+the handle's piece across the middle from them; a symbol on each piece, inside it, and none on the middle; the
+first press, and where the wedges land (their gray edges on the middle's sides, to the pixel); the second press and
+the one patch, with no name on it; the zips as before, two steps later; Unzip back through the putting together to
+the pieces; the round arrow; an address that names a step of the putting together (`333∗`, `zip=1`), in night
+mode; two pieces with no middle (`oo`); and for every surface of the row with two features or more, pieces that do
+not overlap, 1280 px wide. `test/zippieces.test.js` (7): the pieces and their words for seven surfaces; zipped
+along their gray edges, in either order, they are the patch; one feature, no pieces; in place and settled the
+corners are the regular polygon's; apart nothing overlaps, and every piece is clear of its place; which kinds are
+drawn away together; what is said, and that it fits its four lines. By eye, 448 px wide: `237`, `234567`, `333∗`,
+`oo`, `33∗23`, `o2222`, `o33`; `oo2∗` and `23∞` in night mode; `o33` and `222222` at 1280 px.
+
+**Not judged by him:**
+
+- the pieces round the middle, and not in a row as Classification of Surfaces lays them: seven pieces in a row are
+  small on a phone, and round the middle every piece already faces the side it is zipped to;
+- one piece for a feature, cut off by one chord (a handle is one five-sided piece);
+- a kind at a time for a press (one press for all of them, or one for each piece, are the other ways);
+- the corners drawn in so that a wedge has room: the patch is regular only once it is whole;
+- gray for the edges the pieces are zipped by, and that none of them is bold;
+- the signature's symbols on the pieces, and no name on the middle;
+- the words.
+
+**Not built:** a choice of which kind comes first; the pieces behind the link to Classification of Surfaces (it
+opens the one patch there, as before).
 
 ### Scissors in place of Decompose
 
@@ -1707,6 +1784,26 @@ but; 2222.
 **Not judged by him:** that a ribbon fills its gap exactly (`RIB_FILL = 1`; a little more would overlap, a little
 less would show ground between two rims); one width for a whole rim, where it could taper towards its tight side;
 the hairline floor; the thin outline.
+
+### What went out, and when
+
+| What | Commit | Spacesheep version |
+| --- | --- | --- |
+| Zip it up, the scissors, names only while cutting, the marks | `ee031dc6` | `bdc62918a053` |
+| the ribbons' widths, the marks made quieter | `7b962433` | `1a605baa58ec` |
+| an error seen on the live page (below) | `a1fef248` | `f0a8e68ef435` |
+| Zip it up opens on the pieces | the commit after `a1fef248` that holds this line | the version after it |
+
+Each time: GitHub Pages serves the committed file byte for byte, and a probe inside spacesheep's frame, 448 px
+wide, found the build at work with no error (the page sits in a frame of the viewer there, so `check.mjs --url`
+cannot drive that copy).
+
+**An error the live probe found.** After `7b962433` went out the probe logged *"Cannot read properties of
+undefined (reading 'order')"*. With the figure as the main picture, an address that goes on to a surface with
+fewer features (`3333` to `23∞`, back to the pattern as main) drew one more frame of the figure from the old pose,
+and the mark at its fourth tip asked the new, shorter list for an order. It came in with the marks (`ee031dc6`);
+the page went on working, with the error in the console. The pose now keeps the list it was made with
+(`src/page.js`, `draw3`), and "the marks" has a check for it.
 
 
 ## Full speed inside spacesheep's frame on the iPad (Thu 3 Dec 2026)
@@ -1966,6 +2063,9 @@ should be. Which way Safari counts a twist is still taken from its documentation
   rim, the hairline floor, thin outlines round thin ribbons.
 - Zip it up (Thu 3 Dec 2026): one fixed patch and order, the view as a cover over the page, the dots for the zipped
   points, the words. The list is in "The later notes of Thu 3 Dec 2026".
+- Zip it up's pieces (Thu 3 Dec 2026): round the middle and not in a row, one piece for a feature, a kind at a time
+  for a press, the corners drawn in while it is in pieces, gray for the edges they are zipped by. The list is in
+  "Zip it up opens on the pieces".
 - The picture first (Thu 3 Dec 2026): Decompose as a switch beside the tabs, where Cut and the features stand, the
   one picture in the middle on a wide screen, the ⓘ and what it says, the two icons, the rule of the address. The
   list is at the end of that section.

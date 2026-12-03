@@ -2646,6 +2646,23 @@ try {
     await xc.close();
   }
 
+  // ---- polygons on the screen, for the pieces Zip it up opens on: is a point inside one; how a set of them lies
+  // (how many pairs overlap, are all inside a picture w by h, the least gap between two, and d(a, b): the gap between
+  // two of them, corner to edge)
+  const inPoly = (q, poly) => { let inside = false; for (let a = 0, b = poly.length - 1; a < poly.length; b = a++) { const [xa, ya] = poly[a], [xb, yb] = poly[b]; if ((ya > q[1]) !== (yb > q[1]) && q[0] < ((xb - xa) * (q[1] - ya)) / (yb - ya) + xa) inside = !inside; } return inside; };
+  const layOf = (shapes, wh) => {
+    const segD = (q, a, b) => { const vx = b[0] - a[0], vy = b[1] - a[1], L = vx * vx + vy * vy, t = L ? Math.max(0, Math.min(1, ((q[0] - a[0]) * vx + (q[1] - a[1]) * vy) / L)) : 0; return Math.hypot(q[0] - a[0] - t * vx, q[1] - a[1] - t * vy); };
+    const cross = (a, b, c, d) => { const o = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])); return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0; };
+    const d = (i, j) => { const A = shapes[i], B = shapes[j]; let best = Infinity; for (const [P1, P2] of [[A, B], [B, A]]) for (const q of P1) for (let k = 0; k < P2.length; k++) best = Math.min(best, segD(q, P2[k], P2[(k + 1) % P2.length])); return best; };
+    // (two pieces that share an edge, one zipped to the other, do not overlap: their insides are apart. A corner of
+    // one strictly inside the other, or two edges that cross, is an overlap.)
+    const over = (i, j) => { const A = shapes[i], B = shapes[j]; for (let a = 0; a < A.length; a++) for (let b = 0; b < B.length; b++) if (cross(A[a], A[(a + 1) % A.length], B[b], B[(b + 1) % B.length])) return true; const deep = (P1, P2) => P1.some((q) => inPoly(q, P2) && Math.min(...P2.map((c, k) => segD(q, c, P2[(k + 1) % P2.length]))) > 2); return deep(A, B) || deep(B, A); };
+    let overlaps = 0, gap = Infinity;
+    for (let i = 0; i < shapes.length; i++) for (let j = i + 1; j < shapes.length; j++) { if (over(i, j)) overlaps++; gap = Math.min(gap, d(i, j)); }
+    const inside = shapes.length > 0 && shapes.every((sh) => sh.every((q) => q[0] >= 4 && q[1] >= 4 && q[0] <= wh[0] - 4 && q[1] <= wh[1] - 4));
+    return { overlaps, gap, inside, d };
+  };
+
   // ---- Zip it up (his ask, Thu 3 Dec 2026: "under "Surface", add an option launch interactive visualization to see how
   // this surface is constructed using patches ... have a simple forward/backward navigation that lets me go forward or
   // backward in the zipping/unzipping process")
@@ -2663,41 +2680,81 @@ try {
     await mainTab(P, 'surface'); await rest(P);
     await P.tap('#zip-open'); await P.waitForTimeout(600);
     let z = await zs();
-    g = await P.evaluate(() => { const r = (id) => document.getElementById(id).getBoundingClientRect(), root = r('zipview'), stg = r('zip-stage'), cap = r('zip-cap'), nav = r('zip-next'), c = document.getElementById('zip-cap'), de = document.documentElement; return { covers: root.left <= 0 && root.top <= 0 && root.right >= innerWidth && root.bottom >= innerHeight, held: getComputedStyle(de).overflowY === 'hidden', stage: stg.height, order: stg.bottom <= cap.top + 1 && cap.bottom <= nav.top + 1 && nav.bottom <= innerHeight, capFits: c.scrollHeight <= c.clientHeight + 1, title: document.getElementById('zip-h').textContent.replace(/\s+/g, ' ').trim(), focus: document.activeElement && document.activeElement.id, labels: document.getElementById('zip-labels').textContent.trim(), back: document.getElementById('zip-back').disabled, next: document.getElementById('zip-next').textContent.trim(), count: document.getElementById('zip-count').textContent, more: document.getElementById('zip-more').href }; });
+    // (what stands on the pieces, where: a label's middle in css px from the canvas's top left, as the shapes are)
+    const labs = () => P.evaluate(() => { const c = document.getElementById('zipc').getBoundingClientRect(); return [...document.getElementById('zip-labels').children].filter((x) => x.textContent && getComputedStyle(x).display !== 'none').map((x) => { const r = x.getBoundingClientRect(); return { t: x.textContent, x: r.left + r.width / 2 - c.left, y: r.top + r.height / 2 - c.top }; }); });
+    const box = () => P.evaluate(() => { const r = document.getElementById('zipc').getBoundingClientRect(); return [r.width, r.height]; });
+    g = await P.evaluate(() => { const r = (id) => document.getElementById(id).getBoundingClientRect(), root = r('zipview'), stg = r('zip-stage'), cap = r('zip-cap'), nav = r('zip-next'), c = document.getElementById('zip-cap'), de = document.documentElement; return { covers: root.left <= 0 && root.top <= 0 && root.right >= innerWidth && root.bottom >= innerHeight, held: getComputedStyle(de).overflowY === 'hidden', stage: stg.height, order: stg.bottom <= cap.top + 1 && cap.bottom <= nav.top + 1 && nav.bottom <= innerHeight, capFits: c.scrollHeight <= c.clientHeight + 1, title: document.getElementById('zip-h').textContent.replace(/\s+/g, ' ').trim(), focus: document.activeElement && document.activeElement.id, back: document.getElementById('zip-back').disabled, next: document.getElementById('zip-next').textContent.trim(), gray: !!document.querySelector('#zip-next .zip-dot-join'), count: document.getElementById('zip-count').textContent, more: document.getElementById('zip-more').href }; });
     ok(z.open && z.pos === 0 && z.drawn && g.covers && g.held && g.order && g.stage > 300 && g.capFits && g.title === 'Zip it up o33', 'it opens over the whole screen: the picture, what it shows in words, and one row to step by; nothing scrolls', `(the picture is ${Math.round(g.stage)} px tall)`);
-    ok(z.word === 'P P- Q Q- a b a- b-' && z.steps === 4 && z.looks.join() === 'poly' && z.picks === 8 && /^One patch: a polygon with eight edges\./.test(z.cap) && g.count === '0 of 4' && g.back && /^Zip/.test(g.next) && g.focus === 'zip-next', 'the patch of o33: an octagon, its edges in four pairs, nothing zipped yet', `(${z.word})`);
-    ok(g.labels === '' && !/[PQ]3/.test(z.cap), 'no edge is named: a pair is two edges of one colour');
+    // -- it opens on the pieces (his note the same day: "the "Zip it up" functionality shoudl start with pieces laid
+    // out like in [Classification of Surfaces' strange surface] (maybe grouped by types, bands together, rings
+    // together, the middle separate)")
+    ok(z.phase === 'pieces' && z.pieces === 4 && z.apart === 3 && z.pre === 2 && z.steps === 6 && z.looks.length === 0 && z.pieceWords.join(' | ') === 'P P- c1 | Q Q- c2 | a b a- b- c3 | c1- c2- c3-' && /^Four pieces: the middle, and round it two wedges for the cone points and a five-sided piece for the handle\. First each is zipped to the middle, gray edge to gray edge\.$/.test(z.cap) && g.count === '0 of 6' && g.back && /^Zip/.test(g.next) && g.gray && g.focus === 'zip-next', 'it opens on the pieces of o33: the middle, and round it two wedges and the handle\'s five-sided piece, nothing zipped yet', `(${z.pieceWords.join(' | ')})`);
+    let wh = await box(), lb = await labs();
+    let lay = layOf(z.shapes, wh);
+    ok(z.shapes.length === 4 && z.shapes.map((q) => q.length).join() === '3,3,5,3' && lay.overlaps === 0 && lay.inside && lay.gap >= 12, 'the pieces lie apart, all of them in the picture: two triangles and a five-sided piece round a triangle', `(the nearest two are ${lay.gap.toFixed(0)} px apart; the picture is ${wh.map(Math.round).join(' by ')})`);
+    // (like pieces together: the two wedges are drawn away to one side as a pair, nearer each other than either is to the handle's piece)
+    ok(lay.d(0, 1) < lay.d(0, 2) && lay.d(0, 1) < lay.d(1, 2) && lay.d(0, 3) < lay.d(0, 2) && lay.d(1, 3) < lay.d(1, 2) && lay.d(2, 3) < lay.d(0, 2), 'like pieces lie together and the middle between the kinds: the two wedges side by side, the handle\'s piece across the middle from them', `(wedge to wedge ${lay.d(0, 1).toFixed(0)} px, wedge to the handle's piece ${lay.d(0, 2).toFixed(0)} and ${lay.d(1, 2).toFixed(0)})`);
+    ok(z.names.join(' ') === '3 3 o' && lb.length === 3 && lb.every((l, k) => inPoly([l.x, l.y], z.shapes[k]) && l.t === ['3', '3', 'o'][k]), 'each piece carries how the signature writes its feature (3, 3, o), and the middle no name', `(${lb.map((l) => l.t + ' at ' + Math.round(l.x) + ',' + Math.round(l.y)).join('; ')})`);
     ok(/^https:\/\/spacesheep\.dev\/@yaroslavvb\/classification-of-surfaces#prove&k=tile&w=[A-Za-z0-9_.=%&/-]+$/.test(g.more), 'and a link opens the same patch in Classification of Surfaces', `(${g.more.replace(/^.*#/, '#')})`);
     let st = await state(P);
     ok(/[&]zip=0/.test(st.address), 'the address says the view is open', `(${st.address})`);
+    // forward: the wedges come to the middle
+    await P.tap('#zip-next'); await P.waitForTimeout(300);
+    z = await zs();
+    ok(z.busy && z.plays === 1 && /^The wedges are zipped to the middle\./.test(z.cap), 'Zip brings the first kind to the middle, and says what it does as it begins', `(${z.cap.slice(0, 70)}…)`);
+    await landed(); z = await zs(); st = await state(P);
+    lay = layOf(z.shapes, wh);
+    // (in place a wedge's gray edge lies on the middle's side: its two ends are two of the middle's corners)
+    const onMiddle = (k) => { const a = z.shapes[k], mid = z.shapes[z.shapes.length - 1], near = (u, v) => Math.hypot(u[0] - v[0], u[1] - v[1]) <= 1.5; return near(a[0], mid[k]) && near(a[a.length - 1], mid[(k + 1) % mid.length]); };
+    ok(z.pos === 1 && !z.busy && z.phase === 'pieces' && z.apart === 1 && onMiddle(0) && onMiddle(1) && !onMiddle(2) && lay.inside && /[&]zip=1/.test(st.address) && (await P.evaluate(() => document.getElementById('zip-count').textContent)) === '1 of 6', 'it lands with the two wedges on the middle, gray edge on gray edge, and the handle\'s piece still apart', `(${z.cap.slice(0, 60)}…)`);
+    await P.tap('#zip-next'); await P.waitForTimeout(300);
+    z = await zs();
+    ok(z.busy && z.plays === 2 && /^The five-sided piece is zipped to the middle\./.test(z.cap), 'the next press brings the handle\'s piece');
+    await landed(); z = await zs(); st = await state(P); lb = await labs();
+    g = await P.evaluate(() => ({ capFits: document.getElementById('zip-cap').scrollHeight <= document.getElementById('zip-cap').clientHeight + 1, gray: !!document.querySelector('#zip-next .zip-dot-join'), grayBack: !!document.querySelector('#zip-back .zip-dot-join'), dot: !!document.querySelector('#zip-next .zip-dot') }));
+    ok(z.pos === 2 && z.phase === 'patch' && z.word === 'P P- Q Q- a b a- b-' && z.looks.join() === 'poly' && z.picks === 8 && /^The five-sided piece is zipped to the middle\. .* Now it is one patch, a polygon with eight edges, to zip pair by pair\. The bold pair is next\.$/.test(z.cap) && g.capFits && !g.gray && g.grayBack && g.dot && /[&]zip=2/.test(st.address), 'and the whole settles into the one patch of o33: an octagon, its edges in four pairs, the first pair next', `(${z.word})`);
+    ok(lb.length === 0 && z.names.length === 0 && !/[PQ]3/.test(z.cap), 'on the patch no edge is named: a pair is two edges of one colour');
     // forward: the zip plays, and lands
     await P.tap('#zip-next'); await P.waitForTimeout(300);
     z = await zs();
-    ok(z.busy && z.plays === 1 && /^First the patch is blown up into a ball/.test(z.cap), 'Zip plays the first zip, and says what it does as it begins');
+    ok(z.busy && z.plays === 3 && /^First the patch is blown up into a ball/.test(z.cap), 'Zip plays the first zip, and says what it does as it begins');
     await landed(); z = await zs(); st = await state(P);
-    ok(z.pos === 1 && !z.busy && z.looks.join() === 'ball' && z.picks === 6 && /[&]zip=1/.test(st.address), 'it lands one zip on: a ball with a hole, six edges left round its rim');
+    ok(z.pos === 3 && !z.busy && z.looks.join() === 'ball' && z.picks === 6 && /[&]zip=3/.test(st.address), 'it lands one zip on: a ball with a hole, six edges left round its rim');
     // a press during a motion lands it and goes on
     await P.tap('#zip-next'); await P.waitForTimeout(200); await P.tap('#zip-next'); await P.waitForTimeout(200);
     z = await zs();
-    ok(z.busy && z.plays === 3, 'a press while a zip is still in motion lands it and starts the next');
+    ok(z.busy && z.plays === 5, 'a press while a zip is still in motion lands it and starts the next');
     await landed(); z = await zs();
-    ok(z.pos === 3 && z.looks.join() === 'ball' && z.picks === 2, 'three zips on: two holes, an edge on the rim of each (the two ends of the handle)', `(${z.cap.slice(0, 60)}…)`);
+    ok(z.pos === 5 && z.looks.join() === 'ball' && z.picks === 2, 'three zips on: two holes, an edge on the rim of each (the two ends of the handle)', `(${z.cap.slice(0, 60)}…)`);
     await P.tap('#zip-next'); await landed(); z = await zs();
     g = await P.evaluate(() => ({ next: document.getElementById('zip-next').disabled, text: document.getElementById('zip-next').textContent.trim(), count: document.getElementById('zip-count').textContent, capFits: document.getElementById('zip-cap').scrollHeight <= document.getElementById('zip-cap').clientHeight + 1 }));
-    ok(z.pos === 4 && z.done && z.picks === 0 && z.kinds.join() === 'cap,cap,cap,handle' && z.counts.length === 1 && z.counts[0].o === 1 && z.counts[0].star === 0 && g.next && /^All zipped/.test(g.text) && g.count === '4 of 4' && /Nothing is left to zip\. A torus with two cone points of order 3\.$/.test(z.cap) && g.capFits, 'the last zip joins the two holes by the handle: a torus, nothing left to zip, and the page says so', `(${z.cap.slice(-70)})`);
+    ok(z.pos === 6 && z.done && z.picks === 0 && z.kinds.join() === 'cap,cap,cap,handle' && z.counts.length === 1 && z.counts[0].o === 1 && z.counts[0].star === 0 && g.next && /^All zipped/.test(g.text) && g.count === '6 of 6' && /Nothing is left to zip\. A torus with two cone points of order 3\.$/.test(z.cap) && g.capFits, 'the last zip joins the two holes by the handle: a torus, nothing left to zip, and the page says so', `(${z.cap.slice(-70)})`);
     // back: the zip runs backwards
     const plays0 = z.plays;
     await P.tap('#zip-back'); await P.waitForTimeout(250);
     z = await zs();
     ok(z.busy && z.plays === plays0 + 1, 'Unzip plays the last zip backwards');
     await landed(); z = await zs();
-    ok(z.pos === 3 && z.picks === 2 && !z.done, 'and lands one zip back');
+    ok(z.pos === 5 && z.picks === 2 && !z.done, 'and lands one zip back');
     await P.keyboard.press('ArrowLeft'); await landed(); z = await zs();
     const afterLeft = z.pos;
     await P.keyboard.press('ArrowRight'); await landed(); z = await zs();
-    ok(afterLeft === 2 && z.pos === 3, 'the arrow keys step back and forward');
+    ok(afterLeft === 4 && z.pos === 5, 'the arrow keys step back and forward');
+    // back through the putting together: the patch comes apart into its pieces again, the last kind first
+    await P.evaluate(() => window.fn.zip.to(2)); await P.waitForTimeout(250);
+    const plays1 = (await zs()).plays;
+    await P.tap('#zip-back'); await P.waitForTimeout(300);
+    z = await zs();
+    const backBusy = z.busy && z.plays === plays1 + 1;
+    await landed(); z = await zs(); lb = await labs();
+    const back1 = z.pos === 1 && z.phase === 'pieces' && z.apart === 1 && lb.map((l) => l.t).join(' ') === '3 3 o' && /^The wedges are zipped to the middle\./.test(z.cap);
+    await P.tap('#zip-back'); await landed(); z = await zs(); st = await state(P);
+    lay = layOf(z.shapes, wh);
+    g = await P.evaluate(() => ({ back: document.getElementById('zip-back').disabled, count: document.getElementById('zip-count').textContent }));
+    ok(backBusy && back1 && z.pos === 0 && z.apart === 3 && lay.overlaps === 0 && lay.inside && g.back && g.count === '0 of 6' && /^Four pieces:/.test(z.cap) && /[&]zip=0/.test(st.address), 'Unzip takes the patch apart again: first the handle\'s piece leaves the middle, then the wedges, and it is the pieces it opened on');
+    await P.evaluate(() => window.fn.zip.to(6)); await P.waitForTimeout(250);
     await P.tap('#zip-first'); await P.waitForTimeout(250); z = await zs();
-    ok(z.pos === 0 && z.looks.join() === 'poly' && !z.busy, 'the round arrow starts over: the flat patch');
+    ok(z.pos === 0 && z.phase === 'pieces' && z.apart === 3 && z.looks.length === 0 && !z.busy, 'the round arrow starts over: the pieces');
     // Escape closes and gives the keyboard back
     await P.keyboard.press('Escape'); await P.waitForTimeout(250);
     g = await P.evaluate(() => ({ hidden: document.getElementById('zipview').hidden, focus: document.activeElement && document.activeElement.id, cls: document.documentElement.classList.contains('zip-open') }));
@@ -2705,26 +2762,43 @@ try {
     ok(g.hidden && !g.cls && g.focus === 'zip-open' && !/zip=/.test(st.address) && st.main === 'surface', 'Escape closes it: the page is as it was, with the keyboard on the button it came from', `(${st.address})`);
     await xc.close();
     // an address that names a step opens there; night mode; a mirror
-    ({ ctx: xc, page: P } = await open({ ...phone, colorScheme: 'dark' }, 'k=333*&tab=surface&zip=2', true, true));
+    ({ ctx: xc, page: P } = await open({ ...phone, colorScheme: 'dark' }, 'k=333*&tab=surface&zip=4', true, true));
     await P.waitForTimeout(700);
     z = await zs();
-    ok(z.open && z.pos === 2 && z.steps === 4 && z.word === 'P P- Q Q- R R- h m! h-' && z.looks.join() === 'ball', 'a page opened on an address that names a step opens the view there (333∗, two zips on)', `(${z.word})`);
+    ok(z.open && z.pos === 4 && z.steps === 6 && z.pre === 2 && z.word === 'P P- Q Q- R R- h m! h-' && z.looks.join() === 'ball', 'a page opened on an address that names a step opens the view there (333∗: its pieces together, and two zips on)', `(${z.word})`);
     await P.tap('#zip-next'); await landed(); await P.tap('#zip-next'); await landed();
     z = await zs();
     ok(z.done && z.counts[0].o === 0 && z.counts[0].star === 1 && /its rim is the mirror\./.test(z.cap), 'zipped up it is a disc: the seam leaves a hole whose rim is the mirror', `(${z.cap.slice(0, 80)}…)`);
     g = await P.evaluate(() => { const c = document.getElementById('zipc'), root = document.getElementById('zipview'); return { bg: getComputedStyle(root).backgroundColor, w: c.width }; });
     ok(/\d+/.test(g.bg) && g.bg.match(/\d+/g).slice(0, 3).every((v) => Number(v) < 80) && g.w > 100, 'in night mode the view is dark too', `(${g.bg})`);
+    // (an address that names a step of the putting together: the wedges in, the mirror's band still apart)
+    await P.evaluate(() => { location.hash = 'k=333*&tab=surface&zip=1'; }); await P.waitForTimeout(700);
+    z = await zs(); lb = await labs(); wh = await box(); lay = layOf(z.shapes, wh);
+    ok(z.open && z.pos === 1 && z.phase === 'pieces' && z.pieces === 5 && z.apart === 1 && z.pieceWords.join(' | ') === 'P P- c1 | Q Q- c2 | R R- c3 | h m! h- c4 | c1- c2- c3- c4-' && lb.map((l) => l.t).join(' ') === '3 3 3 ∗' && lay.inside && /^The wedges are zipped to the middle\./.test(z.cap), 'and an address may name a step of the putting together: 333∗ with its three wedges on the middle and the mirror\'s band still apart', `(${z.pieceWords.join(' | ')})`);
+    await xc.close();
+    // two pieces alone have no middle: they are zipped to each other
+    ({ ctx: xc, page: P } = await open(phone, 'k=oo&tab=surface&zip=0', true, true));
+    await P.waitForTimeout(700);
+    z = await zs(); lb = await labs(); wh = await box(); lay = layOf(z.shapes, wh);
+    ok(z.open && z.phase === 'pieces' && z.pieces === 2 && z.pre === 1 && z.steps === 5 && z.shapes.map((q) => q.length).join() === '5,5' && lay.overlaps === 0 && lay.inside && lb.map((l) => l.t).join(' ') === 'o₁ o₂' && /^Two pieces: two five-sided pieces for the handles\. First the two are zipped together, gray edge to gray edge\.$/.test(z.cap), 'two pieces alone have no middle (oo): two five-sided pieces, side by side', `(${z.pieceWords.join(' | ')})`);
+    await P.tap('#zip-next'); await landed(); z = await zs();
+    ok(z.pos === 1 && z.phase === 'patch' && z.looks.join() === 'poly' && z.picks === 8 && /^The two pieces are zipped together: one seam, and it is gone\. Now it is one patch, a polygon with eight edges/.test(z.cap), 'one press zips the two together, and it is the one patch of oo', `(${z.word})`);
     await xc.close();
     // every surface of the row has a patch that zips up to it; a wide screen
     ({ ctx: xc, page: P } = await open({ viewport: { width: 1280, height: 800 } }, 'k=3333', true, true));
     const row = await P.evaluate(() => [...document.querySelectorAll('.chip')].map((b) => b.dataset.sig));
-    const bad = [];
+    const bad = [], badLay = [], kinds = new Set();
+    let many = 0;
     for (const sig of row) {
       await P.click(`.chip[data-sig="${sig}"]`); await P.waitForTimeout(300);
-      const r = await P.evaluate(() => { window.fn.zip.open(0); const a = window.fn.zip.state(); window.fn.zip.to(a.steps); const b = window.fn.zip.state(); window.fn.zip.close(); return { steps: a.steps, done: b.done, tooBig: b.tooBig, pos: b.pos }; });
-      if (!r.done || r.tooBig || r.pos !== r.steps || !r.steps) bad.push(sig + ' ' + JSON.stringify(r));
+      const r = await P.evaluate(() => { window.fn.zip.open(0); const a = window.fn.zip.state(); const c = document.getElementById('zipc').getBoundingClientRect(); window.fn.zip.to(a.steps); const b = window.fn.zip.state(); window.fn.zip.close(); return { steps: a.steps, done: b.done, tooBig: b.tooBig, pos: b.pos, pre: a.pre, pieces: a.pieces, shapes: a.shapes, names: a.names, cap: a.cap, wh: [c.width, c.height] }; });
+      if (!r.done || r.tooBig || r.pos !== r.steps || !r.steps) bad.push(sig + ' ' + JSON.stringify({ steps: r.steps, done: r.done, tooBig: r.tooBig, pos: r.pos }));
+      // (a surface with one feature has nothing to put together: it opens on its one patch, as before)
+      if (r.pieces) { const l = layOf(r.shapes, r.wh); many++; if (r.shapes.length !== r.pieces || l.overlaps || !l.inside || l.gap < 8 || r.pre < 1 || !/^\w+ pieces: /.test(r.cap)) badLay.push(`${sig}: ${r.pieces} pieces, ${l.overlaps} overlap, ${l.inside ? 'in' : 'out of'} the picture, the nearest two ${l.gap.toFixed(0)} px apart`); kinds.add(r.pre); }
+      else if (r.pre !== 0 || !/^One patch: /.test(r.cap)) badLay.push(`${sig}: no pieces, but ${r.pre} steps before the patch`);
     }
     ok(row.length === 20 && bad.length === 0, 'every surface of the row has its patch, and zipped up pair by pair it is that surface', bad.join('; '));
+    ok(many >= 15 && badLay.length === 0, 'and every one of them with two features or more opens on its pieces: none overlaps another, all are in the picture', `(${many} of the ${row.length} open on pieces, put together in ${[...kinds].sort().join(' or ')} presses${badLay.length ? '; ' + badLay.join('; ') : ''})`);
     await mainTab(P, 'surface'); await rest(P);
     await P.click('#zip-open'); await P.waitForTimeout(500);
     g = await P.evaluate(() => { const r = (id) => document.getElementById(id).getBoundingClientRect(), root = r('zipview'), stg = r('zip-stage'), nav = r('zip-next'); const de = document.documentElement; return { covers: root.left <= 0 && root.top <= 0 && root.right >= innerWidth - 20 && root.bottom >= innerHeight, stage: stg.height, navIn: nav.bottom <= innerHeight, wide: stg.width, box: [root.left, root.top, root.right, root.bottom, de.clientWidth, de.clientHeight, innerWidth, innerHeight].map(Math.round).join(' ') }; });
