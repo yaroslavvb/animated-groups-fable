@@ -1,0 +1,64 @@
+{
+ "dir": "v2-still-2",
+ "url": "http://127.0.0.1:8942/120hz-sync-test-fable.html",
+ "display": 1,
+ "capture": {
+  "rows": 2426,
+  "newFrames": 2411,
+  "idle": 15,
+  "undecoded": 0,
+  "refreshMs": 8.3332,
+  "refreshHz": 120,
+  "seconds": 20.3
+ },
+ "shown": {
+  "framesShown": 2410,
+  "shownPerSec": 118.72,
+  "usualRefreshesPerFrame": 1,
+  "durationHistogram": {
+   "1": 2386,
+   "2": 22,
+   "3": 2
+  },
+  "offCadenceFrames": 24,
+  "offCadencePerSec": 1.18,
+  "heldRefreshes": 26,
+  "heldPerSec": 1.28,
+  "neverShown": 26,
+  "neverShownPerSec": 1.28,
+  "neverShownProven": 12,
+  "neverShownProvenPerSec": 0.59,
+  "neverShownUnproven": 14,
+  "skipEvents": 22,
+  "sameFrameRecordedTwice": 0,
+  "longestHoldRefreshes": 3,
+  "skipsOnOneParity": 1
+ },
+ "page": {
+  "frames": 2437,
+  "rafHz": 120.48,
+  "rafDtMin": 7.3,
+  "rafDtP01": 7.3,
+  "rafDtP99": 9.4,
+  "rafDtMax": 9.5,
+  "rafIntervalsOver1p5": 0,
+  "rafIntervalsChecked": 2436,
+  "dispatchLagMedMs": 0.3,
+  "jsMedMs": 0.2,
+  "jsP99Ms": 0.4
+ },
+ "attribution": {
+  "neverShownWithLateRaf": 0,
+  "neverShownWithCleanRaf": 26
+ },
+ "latency": {
+  "rafToScreenMedMs": 36.99,
+  "inRefreshes": 4.44,
+  "histogramMs": {
+   "29": 6,
+   "30": 1,
+   "37": 2011,
+   "38": 393
+  }
+ }
+}

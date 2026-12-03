@@ -7,7 +7,7 @@
   "newFrames": 2081,
   "idle": 297,
   "undecoded": 0,
-  "refreshMs": 8.3333,
+  "refreshMs": 8.3332,
   "refreshHz": 120,
   "seconds": 20.15
  },
@@ -31,6 +31,7 @@
   "neverShownUnproven": 46,
   "skipEvents": 338,
   "sameFrameRecordedTwice": 2,
+  "longestHoldRefreshes": 3,
   "skipsOnOneParity": 0.944
  },
  "page": {
@@ -41,6 +42,7 @@
   "rafDtP99": 10.315,
   "rafDtMax": 10.335,
   "rafIntervalsOver1p5": 0,
+  "rafIntervalsChecked": 2418,
   "dispatchLagMedMs": 0.265,
   "jsMedMs": 0.055,
   "jsP99Ms": 0.115
@@ -81,8 +83,8 @@
   "heldSlotsWithinOneRefreshOfAnUpdate": 330,
   "heldSlots": 330,
   "updateMinusHeldSlotHistogramMs": {
-   "5": 127,
-   "6": 184,
+   "5": 125,
+   "6": 186,
    "-3": 16,
    "-2": 3
   }

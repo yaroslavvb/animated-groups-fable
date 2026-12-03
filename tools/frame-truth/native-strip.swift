@@ -4,7 +4,10 @@
 // Chrome's, the loss is not Chrome's doing.
 //
 //   swiftc -O -o native-strip native-strip.swift
-//   ./native-strip [--display ID] [--seconds 30] [--fps 120]
+//   ./native-strip [--display ID] [--seconds 30] [--link cv|ca]
+//
+//   --link cv   (default) step on CVDisplayLink callbacks, the clock Chrome uses by default
+//   --link ca   step on the view's CADisplayLink (macOS throttled this to 60 a second in a test on the M5)
 //
 // Record it with:  ./gtcap record --display ID --seconds 20 --out native.csv
 // and count with:  node analyze.mjs <folder holding gt.csv>
@@ -19,6 +22,10 @@ func argValue(_ name: String) -> String? {
   if let i = a.firstIndex(of: name), i + 1 < a.count { return a[i + 1] }
   return nil
 }
+
+var machInfo = mach_timebase_info_data_t()
+mach_timebase_info(&machInfo)
+let machSeconds = Double(machInfo.numer) / Double(machInfo.denom) / 1e9
 
 func srgb(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> CGColor {
   return CGColor(srgbRed: r, green: g, blue: b, alpha: 1)
@@ -62,16 +69,33 @@ final class StripView: NSView {
 
   required init?(coder: NSCoder) { fatalError("not used") }
 
-  func start() {
-    let l = self.displayLink(target: self, selector: #selector(step(_:)))
-    l.preferredFrameRateRange = CAFrameRateRange(minimum: fps, maximum: fps, preferred: fps)
-    l.add(to: .main, forMode: .common)
-    link = l
+  var cvLink: CVDisplayLink?
+
+  func start(useCV: Bool, displayID: CGDirectDisplayID) {
+    if useCV {
+      var l: CVDisplayLink?
+      CVDisplayLinkCreateWithCGDisplay(displayID, &l)
+      guard let cv = l else { print("native-strip: no CVDisplayLink"); return }
+      CVDisplayLinkSetOutputHandler(cv) { [weak self] _, inNow, _, _, _ in
+        let t = Double(inNow.pointee.hostTime) * machSeconds
+        DispatchQueue.main.async { self?.advance(t) }
+        return kCVReturnSuccess
+      }
+      CVDisplayLinkStart(cv)
+      cvLink = cv
+    } else {
+      let l = self.displayLink(target: self, selector: #selector(step(_:)))
+      l.preferredFrameRateRange = CAFrameRateRange(minimum: fps, maximum: fps, preferred: fps)
+      l.add(to: .main, forMode: .common)
+      link = l
+    }
   }
 
-  @objc func step(_ l: CADisplayLink) {
+  @objc func step(_ l: CADisplayLink) { advance(l.timestamp) }
+
+  func advance(_ timestamp: CFTimeInterval) {
     counter &+= 1
-    stamps.append(l.timestamp)
+    stamps.append(timestamp)
     let v = counter & 0xffff
     let x = (v & 15) ^ ((v >> 4) & 15) ^ ((v >> 8) & 15) ^ ((v >> 12) & 15)
     let bits = (v << 4) | ((~x) & 15)
@@ -121,9 +145,16 @@ win.level = .floating
 let view = StripView(frame: NSRect(origin: .zero, size: size))
 if let f = argValue("--fps"), let v = Float(f) { view.fps = v }
 win.contentView = view
+win.setFrameOrigin(origin)
 win.makeKeyAndOrderFront(nil)
 app.activate(ignoringOtherApps: true)
-view.start()
+let screenID = (scr.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? CGMainDisplayID()
+view.start(useCV: (argValue("--link") ?? "cv") != "ca", displayID: screenID)
+DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+  // The window server may have moved the window: say where it ended up.
+  if win.screen !== scr { win.setFrameOrigin(origin) }
+  print("native-strip: window on '\(win.screen?.localizedName ?? "?")' at \(win.frame), wanted '\(scr.localizedName)'")
+}
 let seconds = Double(argValue("--seconds") ?? "30") ?? 30
 DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
   view.report()

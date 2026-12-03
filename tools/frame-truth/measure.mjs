@@ -72,6 +72,14 @@ if (otherMode && !otherDisp) die('--other needs a second display');
 fs.mkdirSync(outDir, { recursive: true });
 fs.mkdirSync(cacheDir, { recursive: true });
 
+// Whatever happens, close every window and helper this run opened.
+const opened = [];
+process.on('exit', () => { for (const p of opened) { try { p.kill(); } catch { /* gone */ } } });
+process.on('uncaughtException', (e) => { console.error('measure.mjs failed: ' + (e && e.message)); process.exit(1); });
+process.on('unhandledRejection', (e) => { console.error('measure.mjs failed: ' + (e && e.message)); process.exit(1); });
+process.on('SIGINT', () => process.exit(130));
+process.on('SIGTERM', () => process.exit(143));
+
 function launchChrome(profileName, bounds, extra, pageUrl) {
   const port = 9300 + Math.floor(Math.random() * 600);
   const proc = spawn(chromeBin, [
@@ -83,6 +91,7 @@ function launchChrome(profileName, bounds, extra, pageUrl) {
     ...extra,
     pageUrl,
   ], { stdio: 'ignore' });
+  opened.push(proc);
   return { proc, port };
 }
 
@@ -97,6 +106,7 @@ const animPage = 'data:text/html,' + encodeURIComponent('<!doctype html><title>f
 
 // Keep the displays awake for the length of the run.
 const awake = spawn('caffeinate', ['-d', '-u', '-t', String(Math.ceil(seconds + warmup + 30))], { stdio: 'ignore' });
+opened.push(awake);
 
 let cover = null;
 if (otherMode === 'still' || otherMode === 'anim') {
@@ -117,6 +127,7 @@ if (native) {
     execFileSync('swiftc', ['-O', '-o', bin, bin + '.swift'], { stdio: 'inherit' });
   }
   nativeProc = spawn(bin, ['--display', String(disp.id), '--seconds', String(Math.ceil(seconds + warmup + 6))], { stdio: ['ignore', 'pipe', 'pipe'] });
+  opened.push(nativeProc);
   nativeProc.stdout.on('data', (d) => { nativeOut += d; });
   await sleep(warmup * 1000);
 } else {
@@ -127,7 +138,7 @@ if (native) {
   await cdp.send('Page.enable', {}, S);
   bounds = await placeWindow(cdp, target, win);
   await cdp.send('Page.bringToFront', {}, S);
-  for (let i = 0; i < 50; i++) { if (await cdp.evaluate(S, 'document.readyState === "complete"')) break; await sleep(200); }
+  for (let i = 0; i < 75; i++) { if (await cdp.evaluate(S, 'document.readyState === "complete" && location.href !== "about:blank" && performance.getEntriesByType("navigation").some((n) => n.loadEventEnd > 0)')) break; await sleep(200); }
   if (has('--inject')) await cdp.evaluate(S, fs.readFileSync(path.join(here, 'code-strip.js'), 'utf8') + '\n;true');
   if (has('--pres')) await cdp.evaluate(S, 'window.__sync120 && window.__sync120.setPresProbe ? (window.__sync120.setPresProbe(true), true) : false');
   const setup = arg('--setup', '');

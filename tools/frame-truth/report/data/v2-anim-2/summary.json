@@ -1,0 +1,65 @@
+{
+ "dir": "v2-anim-2",
+ "url": "http://127.0.0.1:8942/120hz-sync-test-fable.html",
+ "display": 1,
+ "capture": {
+  "rows": 2227,
+  "newFrames": 1910,
+  "idle": 317,
+  "undecoded": 0,
+  "refreshMs": 8.3332,
+  "refreshHz": 120,
+  "seconds": 20.16
+ },
+ "shown": {
+  "framesShown": 1909,
+  "shownPerSec": 94.7,
+  "usualRefreshesPerFrame": 1,
+  "durationHistogram": {
+   "1": 1422,
+   "2": 466,
+   "3": 20,
+   "5": 1
+  },
+  "offCadenceFrames": 487,
+  "offCadencePerSec": 24.16,
+  "heldRefreshes": 510,
+  "heldPerSec": 25.3,
+  "neverShown": 509,
+  "neverShownPerSec": 25.25,
+  "neverShownProven": 270,
+  "neverShownProvenPerSec": 13.39,
+  "neverShownUnproven": 239,
+  "skipEvents": 489,
+  "sameFrameRecordedTwice": 0,
+  "longestHoldRefreshes": 5,
+  "skipsOnOneParity": 0.793
+ },
+ "page": {
+  "frames": 2419,
+  "rafHz": 120.48,
+  "rafDtMin": 7.3,
+  "rafDtP01": 7.3,
+  "rafDtP99": 9.4,
+  "rafDtMax": 9.4,
+  "rafIntervalsOver1p5": 0,
+  "rafIntervalsChecked": 2418,
+  "dispatchLagMedMs": 0.2,
+  "jsMedMs": 0.2,
+  "jsP99Ms": 0.4
+ },
+ "attribution": {
+  "neverShownWithLateRaf": 0,
+  "neverShownWithCleanRaf": 509
+ },
+ "latency": {
+  "rafToScreenMedMs": 28.72,
+  "inRefreshes": 3.45,
+  "histogramMs": {
+   "20": 115,
+   "21": 34,
+   "29": 1508,
+   "30": 253
+  }
+ }
+}

@@ -1,0 +1,36 @@
+{
+ "dir": "v4-native-still",
+ "url": "native-strip",
+ "display": 1,
+ "capture": {
+  "rows": 2474,
+  "newFrames": 2453,
+  "idle": 21,
+  "undecoded": 0,
+  "refreshMs": 8.3332,
+  "refreshHz": 120,
+  "seconds": 20.62
+ },
+ "shown": {
+  "framesShown": 2452,
+  "shownPerSec": 118.93,
+  "usualRefreshesPerFrame": 1,
+  "durationHistogram": {
+   "1": 2430,
+   "2": 22
+  },
+  "offCadenceFrames": 22,
+  "offCadencePerSec": 1.07,
+  "heldRefreshes": 22,
+  "heldPerSec": 1.07,
+  "neverShown": 22,
+  "neverShownPerSec": 1.07,
+  "neverShownProven": 21,
+  "neverShownProvenPerSec": 1.02,
+  "neverShownUnproven": 1,
+  "skipEvents": 22,
+  "sameFrameRecordedTwice": 0,
+  "longestHoldRefreshes": 2,
+  "skipsOnOneParity": 1
+ }
+}

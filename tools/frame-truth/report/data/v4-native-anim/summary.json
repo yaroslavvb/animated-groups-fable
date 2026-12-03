@@ -1,0 +1,37 @@
+{
+ "dir": "v4-native-anim",
+ "url": "native-strip",
+ "display": 1,
+ "capture": {
+  "rows": 2369,
+  "newFrames": 2112,
+  "idle": 257,
+  "undecoded": 0,
+  "refreshMs": 8.3332,
+  "refreshHz": 120,
+  "seconds": 20.47
+ },
+ "shown": {
+  "framesShown": 2111,
+  "shownPerSec": 103.1,
+  "usualRefreshesPerFrame": 1,
+  "durationHistogram": {
+   "1": 1768,
+   "2": 340,
+   "3": 3
+  },
+  "offCadenceFrames": 343,
+  "offCadencePerSec": 16.75,
+  "heldRefreshes": 346,
+  "heldPerSec": 16.9,
+  "neverShown": 346,
+  "neverShownPerSec": 16.9,
+  "neverShownProven": 253,
+  "neverShownProvenPerSec": 12.36,
+  "neverShownUnproven": 93,
+  "skipEvents": 346,
+  "sameFrameRecordedTwice": 0,
+  "longestHoldRefreshes": 3,
+  "skipsOnOneParity": 0.991
+ }
+}

@@ -1,8 +1,10 @@
 # frame-truth: which frames reached the screen
 
 A page can produce a frame on time and hand it to the browser, and the frame can still never appear.
-Nothing inside the page sees that: `requestAnimationFrame` timestamps stay regular, and Chrome's own
-"frame presented" time on macOS is an estimate. This tool reads the answer off the composited screen.
+Nothing inside the page sees that: `requestAnimationFrame` timestamps stay regular, Chrome's own
+"frame presented" time on macOS is an estimate, and a page that records its own screen loses about one
+frame in eight in the recording itself. This tool reads the answer off the composited screen, from
+outside the browser.
 
 Why it exists and what it found on the M5 with the Dell attached:
 [docs/reports/120hz-shown-frames-report.html](../../docs/reports/120hz-shown-frames-report.html).
@@ -17,7 +19,20 @@ Why it exists and what it found on the M5 with the Dell attached:
    new content comes back as an explicit *idle* row, so a held frame is proven, not inferred.
 3. `analyze.mjs` walks the rows: frames shown, refreshes held, counter values that never appeared.
 
-## Use
+## Live, beside the page
+
+```bash
+node tools/frame-truth/live.mjs
+```
+
+Start that in a terminal on the Mac, open `docs/120hz-sync-test-fable.html` (the Pages copy works) and
+press **Screen check**. The recorder follows the strip and tells the page each time the cadence breaks;
+the page shows `SCREEN … SKIP n … lost m … SHOWN STREAK` as its third HUD line. The terminal prints a
+line every 5 s. It listens on `127.0.0.1:8947` only and answers pages from `yaroslavvb.github.io`,
+localhost and the tailnet (`--allow-origin` adds one). The browser may ask once whether the page may
+reach apps on this device.
+
+## Measure a page
 
 ```bash
 node tools/frame-truth/measure.mjs --url https://yaroslavvb.github.io/animated-groups-fable/120hz-sync-test-fable.html
@@ -68,11 +83,21 @@ node tools/frame-truth/analyze.mjs tools/frame-truth/runs/<tag>
 node tools/frame-truth/selftest.mjs
 ```
 
+```bash
+node tools/frame-truth/test-fork-page.mjs http://127.0.0.1:8936/120hz-sync-test-fable.html
+```
+
+`selftest.mjs` needs no screen (CDP client, the injected strip). `test-fork-page.mjs` checks the fork
+page headlessly against a stand-in recorder. `native-strip.swift` is the control for the browser: the
+same strip drawn by a plain Core Animation app (`measure.mjs --native`).
+
 ## Reading the numbers
 
-- **never shown**: counter values that never appeared between two that did. *Proven* means the window
-  server also reported the matching idle refresh in between. *Unproven* gaps may be the recorder's own
-  loss; they cluster in the first half second of a stream.
+- **never shown**: counter values that never appeared between two that did. *With idle notice* means
+  the window server also reported the refresh in between as idle. For the others it reported nothing at
+  all for that refresh. Both kinds fall on the same refreshes relative to the second display, so the
+  total is the figure to use; the split is printed because only the first kind is the window server's
+  own statement.
 - **held refreshes**: refreshes where nothing new appeared although the page kept drawing.
 - **frames off cadence**: frames that stayed up longer or shorter than the usual number of refreshes.
   For a page drawing 60 frames a second on a 120 Hz display the usual number is 2, and only the
@@ -84,14 +109,19 @@ node tools/frame-truth/selftest.mjs
 
 To compare two versions of a page, measure both under the same conditions and compare *never shown*
 and *off cadence* per second. `--other still` gives the quietest second display a script can arrange.
+With a second display attached the loss swings by the minute (4 to 29 frames a second inside one
+three-minute run), so take runs close together, repeat them, and prefer `--seconds 180` to 20; a long
+run also prints the count for each 10 s.
 
 ## Limits
 
 - macOS 14 or later, Node 22 or later, Google Chrome, Xcode command line tools (`swiftc`). The screen
   must be unlocked and awake; the app that starts the tool needs Screen Recording permission.
 - The strip must stay visible and uncovered for the whole recording.
-- Recording is not free for the window server. A tight rectangle is light; recording a whole second
-  display (`--other watch`) tripled the skip count on the display under test.
+- Recording is not free for the window server. A tight rectangle is light; logging a whole second
+  display as well (`--other watch`) adds work to each of its updates.
+- A run is marked `DISTURBED` when the counter jumps or the page stops drawing for a quarter second:
+  its window was covered or hidden. Repeat it.
 - The strip is drawn in the main thread's rAF cycle. A canvas driven from a worker has its own cadence;
   the fork page draws its strip inside the canvas for that reason.
 - The 16-bit counter wraps every 9 minutes at 120 Hz. The analysis unwraps it; a recording longer than

@@ -7,8 +7,10 @@
 //   shown        a page frame appeared for the first time
 //   held         nothing new appeared although the page kept drawing ("idle" row from the window server)
 //   never shown  a counter value that never appeared between two that did
-// A gap in the counter with the matching idle rows in between is "proven"; a gap where the rows
-// themselves are missing may be the recorder's loss and is reported apart as "unproven".
+// A gap in the counter whose refreshes in between all came back as idle rows is counted "with idle
+// notice". For the rest the window server reported nothing at all for the refresh in between. Both
+// kinds fall on the same refreshes relative to the second display (see the report), so the total is
+// the figure to use; the split is kept because only the first kind is stated by the window server.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -45,9 +47,11 @@ export function analyze(dir, opts = {}) {
     out.error = 'too few decoded frames (' + decoded.length + '): was the code strip visible for the whole recording?';
     return out;
   }
-  const dts = [];
-  for (let i = 1; i < decoded.length; i++) dts.push((decoded[i].dNs - decoded[i - 1].dNs) / 1e6);
-  const T = med(dts.filter((d) => d > 2 && d < 60));
+  // The display's refresh interval: from the recorder's header, else the spacing of consecutive rows
+  // (the median spacing of *new frames* would be wrong for a page that draws every second refresh).
+  const rowDts = [];
+  for (let i = 1; i < rows.length; i++) { const d = (rows[i].dNs - rows[i - 1].dNs) / 1e6; if (d > 2 && d < 60) rowDts.push(d); }
+  const T = head.refreshMs ? Number(head.refreshMs) : pct(rowDts, 0.02);
   const span = (decoded[decoded.length - 1].dNs - decoded[0].dNs) / 1e9;
   out.capture = {
     rows: rows.length,
@@ -76,7 +80,7 @@ export function analyze(dir, opts = {}) {
   const durations = new Map();        // on-screen duration in refreshes -> frames
   const skipped = [];                 // { n, proven }
   const offCadence = [];              // frames held longer than the usual duration
-  let sameFrame = 0, idleBetween = 0, prev = null, provenEvents = 0, unprovenEvents = 0;
+  let sameFrame = 0, idleBetween = 0, prev = null, provenEvents = 0, unprovenEvents = 0, breaks = 0, longestHold = 0;
   const events = [];
   for (const r of rows) {
     if (r.status === 1) { idleBetween++; continue; }
@@ -84,7 +88,10 @@ export function analyze(dir, opts = {}) {
     if (prev) {
       const dv = r.n - prev.n;
       const k = Math.max(1, Math.round((r.dNs - prev.dNs) / 1e6 / T));
-      if (dv === 0) {
+      if (k > longestHold) longestHold = k;
+      if (dv < 0 || dv > 600) {
+        breaks++;            // the counter restarted or jumped: a reload, another page, or a different strip
+      } else if (dv === 0) {
         sameFrame++;
       } else if (dv > 0) {
         durations.set(k, (durations.get(k) || 0) + 1);
@@ -121,7 +128,12 @@ export function analyze(dir, opts = {}) {
     neverShownUnproven: skipped.length - provenSkipped,
     skipEvents: provenEvents + unprovenEvents,
     sameFrameRecordedTwice: sameFrame,
+    longestHoldRefreshes: longestHold,
   };
+  // A page whose window was covered or hidden stops drawing: that is a disturbed run, not a display that skipped.
+  if (breaks > 0 || longestHold > 30) {
+    out.disturbed = (breaks > 0 ? 'the frame counter jumped ' + breaks + ' time(s); ' : '') + (longestHold > 30 ? 'the page stopped drawing for ' + Math.round(longestHold * T) + ' ms (window covered or hidden?)' : '');
+  }
 
   // The rate wanders (two displays, two clocks): frames never shown in each 10 s of the recording.
   if (span >= 25) {
@@ -158,6 +170,7 @@ export function analyze(dir, opts = {}) {
       rafHz: round(1000 / med(rd), 2),
       rafDtMin: round(Math.min(...rd), 3), rafDtP01: round(pct(rd, 0.01), 3), rafDtP99: round(pct(rd, 0.99), 3), rafDtMax: round(Math.max(...rd), 3),
       rafIntervalsOver1p5: longRaf,
+      rafIntervalsChecked: rd.length,
       dispatchLagMedMs: lag.length ? round(med(lag), 3) : null,
       jsMedMs: js.length ? round(med(js), 3) : null,
       jsP99Ms: js.length ? round(pct(js, 0.99), 3) : null,
@@ -240,8 +253,9 @@ export function summaryLines(s) {
   if (s.error) return ['error: ' + s.error];
   const L = [];
   const sh = s.shown, c = s.capture;
+  if (s.disturbed) L.push('DISTURBED RUN: ' + s.disturbed);
   L.push(`display ${s.display}: ${c.refreshHz} Hz, ${c.seconds} s recorded, ${sh.framesShown} frames shown (${sh.shownPerSec}/s), usual ${sh.usualRefreshesPerFrame} refresh(es) per frame`);
-  L.push(`never shown: ${sh.neverShown} frames (${sh.neverShownPerSec}/s), proven by idle rows: ${sh.neverShownProven} (${sh.neverShownProvenPerSec}/s), unproven: ${sh.neverShownUnproven}`);
+  L.push(`never shown: ${sh.neverShown} frames (${sh.neverShownPerSec}/s), of which with the window server's idle notice: ${sh.neverShownProven} (${sh.neverShownProvenPerSec}/s)`);
   L.push(`held refreshes: ${sh.heldRefreshes} (${sh.heldPerSec}/s); frames off cadence: ${sh.offCadenceFrames} (${sh.offCadencePerSec}/s); durations ${JSON.stringify(sh.durationHistogram)}`);
   if (sh.neverShownPer10s) L.push(`never shown in each 10 s: ${sh.neverShownPer10s.join(' ')}`);
   if (s.page) L.push(`page: rAF ${s.page.rafHz} Hz, intervals ${s.page.rafDtMin}..${s.page.rafDtMax} ms, ${s.page.rafIntervalsOver1p5} over 1.5 refreshes, lag ${s.page.dispatchLagMedMs} ms, js ${s.page.jsMedMs} ms`);

@@ -11,6 +11,7 @@
 //   gtcap displays                                     list displays as JSON
 //   gtcap locate  [--display ID]                       find the code strip, print its place
 //   gtcap record  [--display ID] --seconds N --out FILE.csv [--watch ID] [--png DIR] [--full]
+//   gtcap stream  [--display ID] [--seconds N]         live: one JSON line per event on stdout
 //
 //   --watch ID   also log every update of another display (no pixels read) to FILE.csv.watch.csv
 //   --full       record the whole display instead of a tight rectangle (much heavier)
@@ -283,7 +284,7 @@ func fail(_ msg: String) -> Never {
 
 let mode = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "help"
 if mode == "help" || mode == "--help" {
-  print("usage: gtcap displays | gtcap locate [--display ID] | gtcap record [--display ID] --seconds N --out FILE.csv [--watch ID] [--png DIR] [--full]")
+  print("usage: gtcap displays | gtcap locate [--display ID] | gtcap record [--display ID] --seconds N --out FILE.csv [--watch ID] [--png DIR] [--full] | gtcap stream [--display ID] [--seconds N]")
   exit(0)
 }
 
@@ -305,6 +306,243 @@ if mode == "displays" {
 }
 
 if !CGPreflightScreenCaptureAccess() { fail("no screen recording permission for this process") }
+
+
+/// The refresh interval of a display in ms (its fastest rate on a variable-refresh panel).
+func refreshIntervalMs(_ id: CGDirectDisplayID) -> Double {
+  for s in NSScreen.screens {
+    if (s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == id, s.minimumRefreshInterval > 0 {
+      return s.minimumRefreshInterval * 1000.0
+    }
+  }
+  if let hz = CGDisplayCopyDisplayMode(id)?.refreshRate, hz > 0 { return 1000.0 / hz }
+  return 1000.0 / 60.0
+}
+
+/// One full-resolution still per display; the first display that shows the code strip wins.
+func locateStrip(_ displays: [SCDisplay], verbose: Bool) async -> (SCDisplay, Barcode, Double)? {
+  for d in displays {
+    guard let dm = CGDisplayCopyDisplayMode(d.displayID) else { continue }
+    let scale = Double(dm.pixelWidth) / Double(d.width)
+    let filter = SCContentFilter(display: d, excludingWindows: [])
+    let cfg = SCStreamConfiguration()
+    cfg.width = Int(Double(d.width) * scale)
+    cfg.height = Int(Double(d.height) * scale)
+    cfg.showsCursor = false
+    cfg.colorSpaceName = CGColorSpace.sRGB
+    cfg.pixelFormat = kCVPixelFormatType_32BGRA
+    guard let img = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: cfg) else { continue }
+    guard let (data, w, h, rb) = cgImageBGRA(img) else { continue }
+    let bc: Barcode? = data.withUnsafeBytes { raw in
+      findBarcode(base: raw.bindMemory(to: UInt8.self).baseAddress!, width: w, height: h, rowBytes: rb)
+    }
+    if verbose { print("display \(d.displayID): \(d.width)x\(d.height) pt, scale \(scale), still \(w)x\(h), code strip \(bc == nil ? "not found" : "found")") }
+    if let dir = argValue("--png"), hasFlag("--stills") { writePNG(img, "\(dir)/still-\(d.displayID).png") }
+    if let bc = bc { return (d, bc, scale) }
+  }
+  return nil
+}
+
+/// The tight rectangle around a strip, on whole points, and the strip's place inside it.
+func tightRect(_ bcFull: Barcode, scale: Double) -> (CGRect, Barcode) {
+  let padPx = 8.0
+  let x = max(0, (bcFull.x0 - padPx).rounded(.down))
+  let y = max(0, (bcFull.yMid - bcFull.height / 2 - padPx).rounded(.down))
+  let w = (bcFull.cell * Double(TOTAL_CELLS) + 2 * padPx).rounded(.up)
+  let h = (bcFull.height + 2 * padPx).rounded(.up)
+  let xe = (x / scale).rounded(.down) * scale, ye = (y / scale).rounded(.down) * scale
+  let rectPx = CGRect(x: xe, y: ye, width: ((w + (x - xe)) / scale).rounded(.up) * scale, height: ((h + (y - ye)) / scale).rounded(.up) * scale)
+  var bc = bcFull
+  bc.x0 -= Double(rectPx.minX)
+  bc.yMid -= Double(rectPx.minY)
+  return (rectPx, bc)
+}
+
+/// Live mode: follows the strip and prints one JSON line per event.
+///   {"t":"start",...}  the strip was found and the stream runs
+///   {"t":"ev","dv":2,"k":2,"idle":1,"lost":1,"conf":true,"v":1234}
+///        between two frames it read, the counter advanced by dv over k refreshes with `idle` idle
+///        notices in between: `lost` frames never appeared; conf says every refresh in between was
+///        reported idle (or there was none)
+///   {"t":"stats",...}  four times a second
+///   {"t":"lost"} / {"t":"notfound"} / {"t":"nodisplay"}  the strip went away / is not on screen / screen locked
+final class LiveReader: NSObject, SCStreamOutput, SCStreamDelegate {
+  let bc: Barcode
+  let refreshMs: Double
+  let lock = NSLock()
+  var prevV = -1
+  var prevDisplayNs: UInt64 = 0
+  var idleBetween = 0
+  var shown = 0, lostFrames = 0, events = 0, confirmed = 0, bad = 0, badRun = 0, sameTwice = 0
+  var lastGoodNs: UInt64 = 0, lastBadNs: UInt64 = 0
+  var usualK = 1, stepsSinceMode = 0
+  var kCounts: [Int: Int] = [:]
+  var winShown = 0
+  var lastV = -1
+  var gone = false
+  var pending: [String] = []
+
+  init(bc: Barcode, refreshMs: Double) {
+    self.bc = bc
+    self.refreshMs = refreshMs
+  }
+
+  func stream(_ stream: SCStream, didStopWithError error: Error) {
+    lock.withLock { gone = true }
+  }
+
+  func stream(_ stream: SCStream, didOutputSampleBuffer sb: CMSampleBuffer, of type: SCStreamOutputType) {
+    guard type == .screen else { return }
+    let nowNs = machToNs(mach_absolute_time())
+    var status = -1
+    var displayNs: UInt64 = 0
+    if let arr = CMSampleBufferGetSampleAttachmentsArray(sb, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]], let att = arr.first {
+      if let st = att[.status] as? Int { status = st }
+      if let d = att[.displayTime] as? UInt64 { displayNs = machToNs(d) }
+    }
+    if status == SCFrameStatus.idle.rawValue {
+      lock.withLock { idleBetween += 1 }
+      return
+    }
+    guard status == SCFrameStatus.complete.rawValue, let pb = CMSampleBufferGetImageBuffer(sb) else { return }
+    var value = -1
+    var ok = false
+    CVPixelBufferLockBaseAddress(pb, .readOnly)
+    if let basePtr = CVPixelBufferGetBaseAddress(pb) {
+      let w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb), rb = CVPixelBufferGetBytesPerRow(pb)
+      let base = UnsafePointer<UInt8>(basePtr.assumingMemoryBound(to: UInt8.self))
+      // the finder cells must still be where the strip was found
+      let yy = min(h - 1, max(0, Int(bc.yMid.rounded())))
+      var finder = true
+      for k in 0..<FINDER {
+        let cx = min(w - 1, max(0, Int((bc.x0 + bc.cell * (Double(k) + 0.5)).rounded())))
+        let q = base + yy * rb + cx * 4
+        let r = Int(q[2]), g = Int(q[1]), b = Int(q[0])
+        if k % 2 == 0 ? !isMagenta(r, g, b) : !isGreen(r, g, b) { finder = false }
+      }
+      if finder {
+        let (v, chk, _) = readBarcode(base: base, width: w, height: h, rowBytes: rb, bc: bc)
+        value = v
+        ok = chk
+      }
+    }
+    CVPixelBufferUnlockBaseAddress(pb, .readOnly)
+    lock.withLock {
+      if !ok {
+        bad += 1; badRun += 1; lastBadNs = nowNs
+        if badRun >= 60 { gone = true }
+        return
+      }
+      badRun = 0; lastGoodNs = nowNs
+      shown += 1; winShown += 1; lastV = value
+      if prevV >= 0 {
+        let dv = (value - prevV) & 0xffff
+        let k = max(1, Int((Double(displayNs &- prevDisplayNs) / 1e6 / refreshMs).rounded()))
+        if dv == 0 {
+          sameTwice += 1
+        } else if dv <= 600 {
+          if dv == 1 {
+            kCounts[k, default: 0] += 1
+            stepsSinceMode += 1
+            if stepsSinceMode >= 120 {
+              usualK = kCounts.max(by: { $0.value < $1.value })?.key ?? 1
+              kCounts.removeAll()
+              stepsSinceMode = 0
+            }
+          }
+          if dv >= 2 || k != usualK {
+            let conf = k == 1 || idleBetween >= k - 1
+            events += 1
+            lostFrames += dv - 1
+            if conf { confirmed += 1 }
+            pending.append("{\"t\":\"ev\",\"dv\":\(dv),\"k\":\(k),\"idle\":\(idleBetween),\"lost\":\(dv - 1),\"conf\":\(conf),\"usual\":\(usualK),\"v\":\(value)}")
+          }
+        }
+      }
+      prevV = value
+      prevDisplayNs = displayNs
+      idleBetween = 0
+    }
+  }
+}
+
+if mode == "stream" {
+  if !CGPreflightScreenCaptureAccess() { fail("no screen recording permission for this process") }
+  let endNs: UInt64? = (argValue("--seconds").flatMap { Double($0) }).map { machToNs(mach_absolute_time()) + UInt64($0 * 1e9) }
+  Task {
+    var lastNote = ""
+    func note(_ line: String) { if line != lastNote { print(line); lastNote = line } }
+    while true {
+      if let e = endNs, machToNs(mach_absolute_time()) >= e { exit(0) }
+      var displays: [SCDisplay] = []
+      if let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true) { displays = content.displays }
+      if let idStr = argValue("--display"), let id = UInt32(idStr) { displays = displays.filter { $0.displayID == id } }
+      if displays.isEmpty {
+        note("{\"t\":\"nodisplay\"}")
+        try? await Task.sleep(nanoseconds: 2_000_000_000)
+        continue
+      }
+      guard let (disp, bcFull, scale) = await locateStrip(displays, verbose: false) else {
+        note("{\"t\":\"notfound\"}")
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
+        continue
+      }
+      let (rectPx, bc) = tightRect(bcFull, scale: scale)
+      let cfg = SCStreamConfiguration()
+      cfg.sourceRect = CGRect(x: Double(rectPx.minX) / scale, y: Double(rectPx.minY) / scale, width: Double(rectPx.width) / scale, height: Double(rectPx.height) / scale)
+      cfg.width = Int(rectPx.width)
+      cfg.height = Int(rectPx.height)
+      cfg.minimumFrameInterval = CMTime(value: 1, timescale: 240)
+      cfg.queueDepth = 8
+      cfg.showsCursor = false
+      cfg.scalesToFit = false
+      cfg.colorSpaceName = CGColorSpace.sRGB
+      cfg.pixelFormat = kCVPixelFormatType_32BGRA
+      let refreshMs = refreshIntervalMs(disp.displayID)
+      let reader = LiveReader(bc: bc, refreshMs: refreshMs)
+      let stream = SCStream(filter: SCContentFilter(display: disp, excludingWindows: []), configuration: cfg, delegate: reader)
+      do {
+        try stream.addStreamOutput(reader, type: .screen, sampleHandlerQueue: DispatchQueue(label: "gtcap.live", qos: .userInteractive))
+        try await stream.startCapture()
+      } catch {
+        note("{\"t\":\"error\",\"message\":\"could not start the stream\"}")
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
+        continue
+      }
+      lastNote = ""
+      print("{\"t\":\"start\",\"display\":\(disp.displayID),\"refreshMs\":\(String(format: "%.4f", refreshMs)),\"rect\":[\(Int(rectPx.minX)),\(Int(rectPx.minY)),\(Int(rectPx.width)),\(Int(rectPx.height))],\"cell\":\(String(format: "%.2f", bc.cell))}")
+      var windowStartNs = machToNs(mach_absolute_time())
+      var running = true
+      while running {
+        try? await Task.sleep(nanoseconds: 250_000_000)
+        let nowNs = machToNs(mach_absolute_time())
+        var lines: [String] = []
+        var stats = ""
+        var gone = false
+        reader.lock.withLock {
+          lines = reader.pending
+          reader.pending.removeAll()
+          let span = Double(nowNs - windowStartNs) / 1e9
+          let fps = span > 0 ? Double(reader.winShown) / span : 0
+          reader.winShown = 0
+          // covered or moved: frames arrive but none decodes; or nothing decodable for a while after a bad one
+          if reader.lastBadNs > reader.lastGoodNs && nowNs - max(reader.lastGoodNs, 1) > 1_500_000_000 && reader.bad > 0 { reader.gone = true }
+          gone = reader.gone
+          stats = "{\"t\":\"stats\",\"shown\":\(reader.shown),\"fps\":\(String(format: "%.1f", fps)),\"events\":\(reader.events),\"lost\":\(reader.lostFrames),\"conf\":\(reader.confirmed),\"same\":\(reader.sameTwice),\"bad\":\(reader.bad),\"usual\":\(reader.usualK),\"v\":\(reader.lastV)}"
+        }
+        windowStartNs = nowNs
+        for l in lines { print(l) }
+        print(stats)
+        if gone { running = false }
+        if let e = endNs, nowNs >= e { try? await stream.stopCapture(); exit(0) }
+      }
+      try? await stream.stopCapture()
+      print("{\"t\":\"lost\"}")
+      try? await Task.sleep(nanoseconds: 500_000_000)
+    }
+  }
+  dispatchMain()
+}
 
 let sem = DispatchSemaphore(value: 0)
 Task {
@@ -410,7 +648,7 @@ Task {
     }
 
     let rows = rec.snapshotRows()
-    var out = "# gtcap display=\(disp.displayID) scale=\(scale) rectPx=\(Int(rectPx.minX)),\(Int(rectPx.minY)),\(Int(rectPx.width)),\(Int(rectPx.height)) startNs=\(startNs) startWallMs=\(String(format: "%.3f", startWallMs)) endNs=\(endNs) cell=\(bc.cell)\n"
+    var out = "# gtcap display=\(disp.displayID) scale=\(scale) rectPx=\(Int(rectPx.minX)),\(Int(rectPx.minY)),\(Int(rectPx.width)),\(Int(rectPx.height)) refreshMs=\(String(format: "%.4f", refreshIntervalMs(disp.displayID))) startNs=\(startNs) startWallMs=\(String(format: "%.3f", startWallMs)) endNs=\(endNs) cell=\(bc.cell)\n"
     out += "idx,status,displayNs,ptsNs,recvNs,value,checkOk,margin,dirtyRects\n"
     out += rows.joined(separator: "\n") + "\n"
     try out.write(toFile: outPath, atomically: true, encoding: .utf8)

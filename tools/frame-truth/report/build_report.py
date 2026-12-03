@@ -40,8 +40,12 @@ anim, still, asis = S('b-anim-1'), S('a-static-1'), S('c-none-1')
 tr1, tr2 = S('mini-trace'), S('mini-a')
 watch1, watch2 = S('mini-watch'), S('mini-dellstatic')
 HO = X['handover']   # [p05, median, p95] of the hand-over time, frames shown and frames never shown
-total_frames = sum(s['page']['frames'] for s in (anim, still, asis, tr1, tr2, watch1, watch2))
-long_raf = sum(s['page']['rafIntervalsOver1p5'] for s in (anim, still, asis, tr1, tr2, watch1, watch2))
+S2 = json.load(open(os.path.join(runs_dir, 'session2.json')))
+V = {k: S(k) for k in ['v1-fork-asis', 'v2-still-1', 'v2-anim-1', 'v2-still-2', 'v2-anim-2', 'v2-anim-3', 'v4-native-anim', 'v4-native-still',
+                       'v3-vsyncaligned-anim', 'v3-cadisplaylink-anim', 'v6-sweep-anim', 'v5-screencheck', 'v7-60hz-anim']}
+page_runs = [anim, still, asis, tr1, tr2, watch1, watch2] + [x for x in V.values() if x.get('page')]
+total_frames = sum(s['page'].get('rafIntervalsChecked', s['page']['frames']) for s in page_runs)
+long_raf = sum(s['page']['rafIntervalsOver1p5'] for s in page_runs)
 
 
 # --------------------------------------------------------------------------- figures
@@ -180,13 +184,79 @@ def fig_handover():
     return '\n'.join(o)
 
 
+def fig_native():
+    """Second session: Chrome with and without two presentation flags, and a native app, under the same Dell."""
+    groups = [
+        ('Dell showing a 60 fps animation', [
+            ('Chrome, default', V['v2-anim-1'], False), ('Chrome, default (150 s later)', V['v2-anim-2'], False),
+            ('Chrome, VSyncAlignedPresentation', V['v3-vsyncaligned-anim'], False), ('Chrome, CADisplayLinkInGpu', V['v3-cadisplaylink-anim'], False),
+            ('Native Core Animation app', V['v4-native-anim'], True)]),
+        ('Dell covered by a still window', [
+            ('Chrome, default', V['v2-still-1'], False), ('Chrome, default (150 s later)', V['v2-still-2'], False),
+            ('Native Core Animation app', V['v4-native-still'], True)]),
+    ]
+    W = 760
+    rh = 32
+    n_rows = sum(len(g[1]) + 1 for g in groups)
+    H = rh * n_rows + 30
+    x0, x1 = 300, W - 90
+    mx = 40.0
+    o = ['<svg viewBox="0 0 %d %d" role="img" aria-label="Frames never shown per second on the built-in display. With a 60 fps animation on the Dell: Chrome %s and %s, Chrome with VSyncAlignedPresentation %s, Chrome with CADisplayLinkInGpu %s, a native Core Animation app %s. With the Dell covered by a still window: Chrome %s and %s, the native app %s.">' % (
+        W, H, f(V['v2-anim-1']['shown']['neverShownPerSec']), f(V['v2-anim-2']['shown']['neverShownPerSec']), f(V['v3-vsyncaligned-anim']['shown']['neverShownPerSec']),
+        f(V['v3-cadisplaylink-anim']['shown']['neverShownPerSec']), f(V['v4-native-anim']['shown']['neverShownPerSec']),
+        f(V['v2-still-1']['shown']['neverShownPerSec']), f(V['v2-still-2']['shown']['neverShownPerSec']), f(V['v4-native-still']['shown']['neverShownPerSec']))]
+    o.append('<style>.t{font:12.5px -apple-system,Segoe UI,sans-serif;fill:%s}.h{font:600 12.5px -apple-system,Segoe UI,sans-serif;fill:%s}.v{font:600 13px -apple-system,Segoe UI,sans-serif;fill:%s}.s{font:11px -apple-system,Segoe UI,sans-serif;fill:%s}</style>' % (INK, INK, INK, MUTED))
+    y = 6
+    for title, rows_ in groups:
+        o.append('<text class="h" x="0" y="%d">%s</text>' % (y + 20, esc(title)))
+        y += rh
+        for label, summ, hot in rows_:
+            v = summ['shown']['neverShownPerSec']
+            w = (x1 - x0) * v / mx
+            o.append('<text class="t" x="%d" y="%d" text-anchor="end">%s</text>' % (x0 - 10, y + 16, esc(label)))
+            o.append('<rect x="%d" y="%d" width="%.1f" height="21" fill="%s"/>' % (x0, y, max(2, w), ACCENT if hot else GREY))
+            o.append('<text class="v" x="%.1f" y="%d">%s</text>' % (x0 + max(2, w) + 8, y + 16, f(v)))
+            y += rh
+    o.append('<line x1="%d" y1="4" x2="%d" y2="%d" stroke="%s"/>' % (x0, x0, y, GRID))
+    o.append('<text class="s" x="%d" y="%d">frames per second that never reached the built-in display</text>' % (x0, H - 6))
+    o.append('</svg>')
+    return '\n'.join(o)
+
+
+def fig_sweep():
+    """Three minutes under a constant 60 fps animation on the Dell: frames never shown in each 10 s."""
+    bins = V['v6-sweep-anim']['shown']['neverShownPer10s']
+    W, H = 760, 230
+    x0, x1, y0, y1 = 54, W - 12, 176, 22
+    bw = (x1 - x0) / len(bins)
+    mx = 30.0
+    o = ['<svg viewBox="0 0 %d %d" role="img" aria-label="Frames never shown per second in each ten seconds of a three-minute run with a constant 60 fps animation on the Dell: %s. The rate swings between %s and %s per second, peaking about every 75 seconds.">' % (
+        W, H, ', '.join(f(b / 10.0, 0) for b in bins), f(min(bins) / 10.0, 0), f(max(bins) / 10.0, 0))]
+    o.append('<style>.t{font:11px -apple-system,Segoe UI,sans-serif;fill:%s}.v{font:600 11px -apple-system,Segoe UI,sans-serif;fill:%s}</style>' % (MUTED, INK))
+    for g in (0, 10, 20, 30):
+        yy = y0 - (y0 - y1) * g / mx
+        o.append('<line x1="%d" y1="%.1f" x2="%d" y2="%.1f" stroke="%s"/><text class="t" x="%d" y="%.1f" text-anchor="end">%d</text>' % (x0, yy, x1, yy, GRID, x0 - 6, yy + 4, g))
+    hi = max(bins)
+    for i, b in enumerate(bins):
+        v = b / 10.0
+        h = (y0 - y1) * v / mx
+        x = x0 + i * bw
+        o.append('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="%s"/>' % (x + bw * 0.12, y0 - h, bw * 0.76, h, ACCENT if b == hi else GREY))
+        o.append('<text class="v" x="%.1f" y="%.1f" text-anchor="middle">%s</text>' % (x + bw / 2, y0 - h - 5, f(v, 0)))
+        if i % 3 == 0:
+            o.append('<text class="t" x="%.1f" y="%d" text-anchor="middle">%d s</text>' % (x + bw / 2, y0 + 15, i * 10))
+    o.append('<text class="t" x="%d" y="%d">seconds into the run; bars: frames never shown per second in that ten seconds</text>' % (x0, y0 + 36))
+    o.append('</svg>')
+    return '\n'.join(o)
+
+
 # --------------------------------------------------------------------------- tables
 def run_row(label, s, dell, note=''):
-    sh, pg = s['shown'], s['page']
+    sh, pg = s['shown'], s.get('page')
     ce = s.get('chromeEstimate') or {}
-    return '<tr><td>%s</td><td>%s</td><td class="num">%s</td><td class="num">%d</td><td class="num"><strong>%s</strong></td><td class="num">%d</td><td class="num">%s to %s</td><td class="num">%d</td><td class="num">%s</td><td>%s</td></tr>' % (
+    return '<tr><td>%s</td><td>%s</td><td class="num">%s</td><td class="num">%d</td><td class="num"><strong>%s</strong></td><td class="num">%d</td><td class="num">%s</td><td class="num">%s</td><td class="num">%s</td><td>%s</td></tr>' % (
         esc(label), esc(dell), f(s['capture']['seconds']), sh['neverShown'], f(sh['neverShownPerSec'], 2), sh['neverShownProven'],
-        f(pg['rafDtMin'], 2), f(pg['rafDtMax'], 2), pg['rafIntervalsOver1p5'],
+        ('%s to %s' % (f(pg['rafDtMin'], 2), f(pg['rafDtMax'], 2))) if pg else 'n/a', str(pg['rafIntervalsOver1p5']) if pg else 'n/a',
         ('%d of %d' % (ce.get('realSkipsItCaught', 0), ce.get('realSkipsItCaught', 0) + ce.get('realSkipsItMissed', 0))) if ce else 'n/a', esc(note))
 
 
@@ -198,6 +268,21 @@ runs_table = '\n'.join([
     run_row('5', asis, 'as found'),
     run_row('6', still, 'still window'),
     run_row('7', anim, '60 fps animation'),
+])
+
+runs_table2 = '\n'.join([
+    run_row('8', V['v1-fork-asis'], 'as found', '22:44'),
+    run_row('9', V['v2-still-1'], 'still window', '22:44'),
+    run_row('10', V['v2-anim-1'], '60 fps animation', '22:44'),
+    run_row('11', V['v2-still-2'], 'still window', '22:47'),
+    run_row('12', V['v2-anim-2'], '60 fps animation', '22:47'),
+    run_row('13', V['v4-native-anim'], '60 fps animation', '22:50, native app, no browser'),
+    run_row('14', V['v4-native-still'], 'still window', '22:50, native app, no browser'),
+    run_row('15', V['v3-vsyncaligned-anim'], '60 fps animation', '22:51, Chrome with VSyncAlignedPresentation'),
+    run_row('16', V['v3-cadisplaylink-anim'], '60 fps animation', '22:51, Chrome with CADisplayLinkInGpu'),
+    run_row('17', V['v2-anim-3'], '60 fps animation', '22:54'),
+    run_row('18', V['v5-screencheck'], 'as found', '22:55, the page also capturing its own screen'),
+    run_row('19', V['v6-sweep-anim'], '60 fps animation', '22:57, three minutes'),
 ])
 
 grid_rows = '\n'.join('<tr><td>%s</td><td class="num">%d</td><td class="num">%d of %d</td></tr>' % (label, X[k]['skips'], X[k]['evenGaps'], X[k]['gaps']) for label, k in [
@@ -283,9 +368,9 @@ page = '''<!DOCTYPE html>
 </head>
 <body>
 <main class="wrap">
-  <p class="meta">120 Hz report · <time datetime="2026-12-02T17:40:00-08:00">2 Dec 2026</time> · MacBook Pro M5 Max, macOS 26.6.2, Chrome 158.0.8127.91, built-in 120 Hz panel plus a Dell U3219Q at 60 Hz</p>
+  <p class="meta">120 Hz report · <time datetime="2026-12-02T23:10:00-08:00">2 Dec 2026</time> · MacBook Pro M5 Max, macOS 26.6.2, Chrome 158.0.8127.91, built-in 120 Hz panel plus a Dell U3219Q at 60 Hz · two sessions of recordings, 17:25 and 22:44</p>
   <h1>On the M5, the 120 Hz panel skips frames when the other screen redraws</h1>
-  <p class="lede">The sync test showed a climbing <code>JS STREAK</code> while the VSYNC pad visibly flashed. Both were right. The page drew every frame on time, Chrome handed every frame to macOS on time, and the window server still left some of them off the screen: the ones due just before the Dell's refresh, whenever the Dell had something to redraw. Nothing a page can read reports that, so the fix is a measurement that reads the screen.</p>
+  <p class="lede">The sync test showed a climbing <code>JS STREAK</code> while the VSYNC pad visibly flashed. Both were right. The page drew every frame on time, Chrome handed every frame to macOS on time, and the window server still left some of them off the screen: the ones due just before the Dell's refresh, whenever the Dell had something to redraw. A plain native app loses frames the same way, so this is macOS and not Chrome. Nothing a page can read reports it, and a page cannot record its own screen well enough to find out, so the fix is a recorder outside the browser that reads the screen and tells the page.</p>
   <nav class="nav" aria-label="Related pages">
     <a class="primary" href="../120hz-sync-test-fable.html">Sync test, Fable fork</a>
     <a href="../120hz-sync-test.html">Original sync test</a>
@@ -295,8 +380,8 @@ page = '''<!DOCTYPE html>
   <div class="kpis">
     <div class="kpi hot"><div class="val">%(anim_rate)s<small> /s</small></div><div class="lab">frames never shown on the built-in panel while the Dell ran a 60 fps animation</div><div class="delta">%(still_rate)s /s with the Dell still</div></div>
     <div class="kpi hot"><div class="val">%(g4_share)s<small> %%</small></div><div class="lab">of built-in refreshes passed over when a new Dell frame followed 5 to 6 ms later</div><div class="delta">%(g4_none_held)d in %(g4_none_all)s when none did</div></div>
-    <div class="kpi"><div class="val">%(long_raf)d</div><div class="lab">rAF intervals longer than 1.5 refreshes, in %(total_frames)s frames over seven runs</div></div>
-    <div class="kpi"><div class="val">%(ce_caught)d<small> of %(ce_total)d</small></div><div class="lab">of those skips reported by Chrome's own presentation time</div></div>
+    <div class="kpi"><div class="val">%(native_rate)s<small> /s</small></div><div class="lab">lost by a native Core Animation app under the same 60 fps Dell: not Chrome's doing</div><div class="delta">%(native_still)s /s with the Dell still</div></div>
+    <div class="kpi"><div class="val">%(long_raf)d</div><div class="lab">rAF intervals longer than 1.5 refreshes, in %(total_frames)s frames over %(n_page_runs)d runs</div></div>
   </div>
 
   <h2>Every frame was drawn on time; one in five never appeared</h2>
@@ -318,13 +403,18 @@ page = '''<!DOCTYPE html>
     <figcaption>Run 2, with a Chrome trace: %(n_detail)d frames matched one to one between the page, the trace and the recording. Chrome handed over the %(n_never)d frames that never appeared exactly as early as the others, about %(n2d)s ms before the refresh it was aiming for.</figcaption>
   </figure>
   <p>So the page is not late and Chrome is not late. The window server had the frame and did not use it.</p>
+  <h3>A native app loses them too, and no Chrome flag avoids it</h3>
+  <figure class="scroll">
+    %(fig_native)s
+    <figcaption>Second session, six minutes of runs. The native control is a plain Core Animation app that draws the same strip once per display-link callback (its callbacks: 7.3 to 9.3 ms apart, none late). The two flags change how Chrome times its hand-over; neither helped, and the first raised latency from 3.5 to 6.5 refreshes.</figcaption>
+  </figure>
 
   <h2>The skips follow the second screen</h2>
   <figure class="scroll">
     %(fig_bars)s
     <figcaption>Same page, same Chrome, 12 to 20 seconds each. Only the Dell changed: covered by a still window, left as it was, or covered by a window with a small 60 fps animation. The three "as found" runs were taken at different minutes.</figcaption>
   </figure>
-  <p>Three more observations tie the skips to the Dell's refresh, not to load in general.</p>
+  <p>Repeated five hours later on the fork page itself, interleaved: Dell still %(v_still1)s and %(v_still2)s a second, Dell at 60 fps %(v_anim1)s and %(v_anim2)s. Three more observations tie the skips to the Dell's refresh, not to load in general.</p>
   <h3>They fall on the Dell's 60 Hz grid</h3>
   <div class="table-wrap"><table>
     <thead><tr><th>Run</th><th class="num">Skips</th><th class="num">Gaps between skips that are a whole number of Dell refreshes</th></tr></thead>
@@ -339,7 +429,12 @@ page = '''<!DOCTYPE html>
     <figcaption>The two runs where every update of the Dell was logged as well. The built-in panel's refreshes alternate between two positions relative to the Dell's: 5 to 6 ms before one, or 2 to 4 ms after one. In run 4 the Dell got a new frame on only half of its refreshes, which gives a control inside the same 20 seconds: with no new Dell frame nearby, %(g4_none_held)d built-in refresh in %(g4_none_all)s was passed over.</figcaption>
   </figure>
   <h3>The Dell is almost never still</h3>
-  <p>Even behind a full-screen still window the Dell was updated about 30 times a second; the changing region was the power and network readouts in its menu bar. With its windows as found, the Dell was updated on every one of its refreshes, over most of its area. The two displays also run on separate clocks: the Dell's period measured %(dell_period)s ms against 2 × 8.3333 ms, a drift of %(drift)s µs per second, so the position of the Dell's refresh between the built-in panel's refreshes slides through a full cycle every %(cycle)s seconds. How much the skip rate changes over that cycle was not measured.</p>
+  <p>Even behind a full-screen still window the Dell was updated about 30 times a second; the changing region was the power and network readouts in its menu bar. With its windows as found, the Dell was updated on every one of its refreshes, over most of its area. The two displays also run on separate clocks: the Dell's period measured %(dell_period)s ms against 2 × 8.3333 ms, a drift of %(drift)s µs per second, so the position of the Dell's refresh between the built-in panel's refreshes slides through a full cycle every %(cycle)s seconds.</p>
+  <h3>The rate swings by the minute</h3>
+  <figure class="scroll">
+    %(fig_sweep)s
+    <figcaption>One three-minute run with a constant 60 fps animation on the Dell. Nothing changed but the slow slide of one display's clock against the other's: the loss went from %(sweep_max)s frames a second to %(sweep_min)s and back, peaking about every 75 seconds. Three minutes earlier, under the same animation, a 20-second run lost 1.5 a second (run 17).</figcaption>
+  </figure>
 
   <h2>Why nothing in the page saw it</h2>
   <div class="table-wrap"><table>
@@ -348,7 +443,8 @@ page = '''<!DOCTYPE html>
       <tr><td>rAF timestamps, <code>performance.now()</code>, dispatch lag</td><td>When the page was asked to draw</td><td class="no">No. Intervals stayed within %(raf_lo)s to %(raf_hi)s ms in every run.</td></tr>
       <tr><td>Post-rAF commit probe, long animation frames</td><td>How long the main thread took</td><td class="no">No. The page's work took about 0.1 ms a frame.</td></tr>
       <tr><td><code>presentationTime</code> (Element Timing, paint timing)</td><td>Chrome's estimate of the refresh a frame will land on</td><td class="no">No. See below.</td></tr>
-      <tr><td>A recording of the composited screen</td><td>What the window server showed, refresh by refresh</td><td class="yes">Yes.</td></tr>
+      <tr><td>The page capturing its own screen (<code>getDisplayMedia</code>)</td><td>The composited screen, through Chrome's capture</td><td class="no">No. The capture itself loses about one frame in eight. See below.</td></tr>
+      <tr><td>A recorder outside the browser</td><td>What the window server showed, refresh by refresh</td><td class="yes">Yes.</td></tr>
     </tbody>
   </table></div>
   <p>Chrome 158 exposes a per-frame presentation time to pages, and it is tempting to trust it. On macOS it is not a measurement. Chrome gets no report from the window server; it computes the time from its own commit time and a fixed assumption about how late a commit can be (1.5 ms before a display time) and still make the following refresh (<a href="https://github.com/chromium/chromium/blob/158.0.8127.91/gpu/ipc/service/image_transport_surface_overlay_mac.mm"><code>GetDisplaytime</code></a>, whose comment notes the outcome is inconsistent near that margin). Checked frame by frame against the recording:</p>
@@ -361,42 +457,54 @@ page = '''<!DOCTYPE html>
     </tbody>
   </table></div>
   <p>It misses real skips and, when Chrome's commit time wanders around its assumed margin, reports ones that did not happen. The fork page offers it as an optional readout (<code>Pres probe</code>), labelled as an estimate.</p>
+  <h3>A page cannot record itself either</h3>
+  <p>The first version of the fork shared its own screen and read the strip from the captured frames. Run side by side with the recorder for 20 seconds, the recorder saw %(sc_rec)d frames never shown and the page reported %(sc_page)d. Chrome's screen capture is the reason: asked for 120 frames a second from a display showing 120, it delivered %(cap_lo)s to %(cap_hi)s even when the page only counted the frames and discarded them, and a frame the capture missed looks exactly like a frame the display skipped. That version was withdrawn.</p>
 
-  <h2>The metric: read the screen</h2>
-  <p>Two ways to do it, both reading the same code strip.</p>
-  <h3>In the page</h3>
-  <p><a href="../120hz-sync-test-fable.html">120hz-sync-test-fable.html</a> draws the strip above the VSYNC pad. Press <strong>Screen check</strong> and share the entire screen the page is on: the page reads its own counter out of each captured frame and adds a third HUD line, <code>SCREEN … SKIP n (x/s) … SHOWN STREAK</code>. The lamp flashes <code>SCREEN SKIP</code>, the scope gets a pink mark, and <code>Saw Jerk</code> matches against it. Without the check the third line says <code>SCREEN UNCHECKED</code>, so a long <code>JS STREAK</code> can no longer be read as a clean screen.</p>
+  <h2>The metric: a recorder outside the browser</h2>
+  <p>One instrument, used two ways. Both read the same code strip with ScreenCaptureKit, at twice the display's rate, from a rectangle just large enough to hold it.</p>
+  <h3>Live, in the page</h3>
+<pre>node tools/frame-truth/live.mjs</pre>
+  <p>Start that in a terminal on the Mac, open <a href="../120hz-sync-test-fable.html">120hz-sync-test-fable.html</a> and press <strong>Screen check</strong>. The recorder follows the strip above the VSYNC pad and tells the page each time the cadence breaks; the page adds a third HUD line, <code>SCREEN … SKIP n (x/s) … lost m … SHOWN STREAK</code>, flashes the lamp <code>SCREEN SKIP</code>, marks the scope in pink, and matches <code>Saw Jerk</code> against it. Without the recorder the line says <code>SCREEN UNCHECKED</code>, so a long <code>JS STREAK</code> can no longer be read as a clean screen. Checked on the real screen with a 60 fps window on the Dell: in 20 seconds the recorder counted %(lv_ev)d refreshes off cadence and %(lv_lost)d frames never shown, the page showed %(lv_pev)d and %(lv_plost)d, and the page's own JavaScript lines showed %(lv_js)d hard drops.</p>
   <h3>From the command line, for any page</h3>
 <pre>node tools/frame-truth/measure.mjs --url http://localhost:8936/your-page.html --inject --seconds 20</pre>
-  <p>It opens the page in a plain Chrome window on the built-in display, adds the strip if the page has none, records, and prints frames shown, refreshes held, frames never shown (with how many are proven by idle notices), frames off cadence, the page's own rAF statistics, and for each missing frame whether the page's rAF was late. <code>--other still</code> covers the other display with a still window for the duration; <code>--other anim</code> does the opposite. For the shape pages, compare <em>never shown</em> and <em>off cadence</em> per second between two versions under <code>--other still</code>: what remains above the still-Dell floor (about one a second in the one run taken) is the page's and Chrome's own doing.</p>
-  %(val_html)s
+  <p>It opens the page in a plain Chrome window on the built-in display, adds the strip if the page has none, records, and prints frames shown, refreshes held, frames never shown (and how many of them the window server also announced with an idle notice), frames off cadence, the page's own rAF statistics, and for each missing frame whether the page's rAF was late. <code>--other still</code> covers the other display with a still window for the duration; <code>--other anim</code> does the opposite. For the shape pages, compare <em>never shown</em> and <em>off cadence</em> per second between two versions under <code>--other still</code>: what remains above the still-Dell floor (one to three a second in the four runs taken) is the page's and Chrome's own doing.</p>
 
   <h2>What this means for 120 Hz work on this Mac</h2>
   <ul>
     <li><strong>A page cannot fix these skips.</strong> They happen after its frame has been accepted. A page can only avoid adding its own: late rAF callbacks and long frames are still what the first two HUD lines measure, and they still matter.</li>
-    <li><strong>Judge smoothness with the Dell quiet.</strong> A window repainting at 60 fps on the Dell cost the built-in panel about one frame in five. Anything that repaints continuously there (a streaming agent session, a spinner, a video) is a candidate.</li>
-    <li><strong>The rate will wander.</strong> The two displays' clocks drift, so the same Dell activity can cost many frames one minute and few the next. Compare runs taken close together, and repeat.</li>
+    <li><strong>Judge smoothness with the Dell quiet.</strong> A window repainting at 60 fps on the Dell cost the built-in panel between one frame in thirty and one in three, depending on the minute. Anything that repaints continuously there (a streaming agent session, a spinner, a video) is a candidate.</li>
+    <li><strong>The rate swings.</strong> The two displays' clocks drift, and the same Dell activity cost 29 frames a second at one moment and 4 half a minute later. Compare runs taken close together, repeat them, and prefer a run of a few minutes to one of 20 seconds.</li>
+    <li><strong>No Chrome setting avoids it.</strong> A native app is hit as well. What helps is on the system side: less redrawing on the Dell, or the Dell detached.</li>
     <li><strong>A streak needs a named layer.</strong> <code>JS STREAK</code> is a statement about the page's scheduling. Only <code>SHOWN STREAK</code>, with the screen check on, is a statement about the screen.</li>
   </ul>
 
   <h2>Not established</h2>
   <ul>
-    %(pending_html)s
-    <li><strong>The recorder's own cost.</strong> Recording a tight rectangle is cheap but not free for the window server. In runs 3 and 4 the whole Dell was logged as well, which adds work to each of its updates, and the counts were higher (%(w1)s and %(w2)s per second); those runs were also taken at other minutes, so the recorder's share is not separated from the drift of the two clocks. The percentages above are therefore upper figures; without the Dell being logged, run 7 lost about one built-in frame per three Dell frames and run 6 about one per thirty.</li>
-    <li><strong>The mechanism inside the window server.</strong> The timing says the built-in panel's refresh is passed over when the Dell's refresh is being prepared. Why is not visible from outside.</li>
-    <li><strong>Other browsers, a native app, a single-display control.</strong> Not run. The Dell could not be detached from here.</li>
-    <li><strong>Your own Chrome profile.</strong> The runs used a fresh profile with default flags. Your profile may sit in different field-trial groups for Chrome's Mac presentation path.</li>
-    <li><strong>60 fps content on the 120 Hz panel.</strong> When each frame is submitted for two refreshes, a passed-over refresh should cost a late frame or nothing instead of a lost one. Not measured.</li>
+    <li><strong>Gaps without the idle notice.</strong> For a refresh with nothing new the window server usually sends an idle notice; for some it sends nothing at all. In the first session nearly every gap carried the notice (417 of 450 in run 7); in the second, with other windows active on the built-in display, only about half did. The gaps without it fall on the same refreshes relative to the Dell as the others (%(par_without_same)d of %(par_without_all)d in run 10, against %(par_with_same)d of %(par_with_all)d with the notice), so they are counted; the runs table gives both figures.</li>
+    <li><strong>The recorder's own cost.</strong> Recording a tight rectangle is cheap but not free for the window server. In runs 3 and 4 the whole Dell was logged as well, which adds work to each of its updates, and the counts were higher (%(w1)s and %(w2)s per second); given how far the rate swings by itself, the recorder's share cannot be read off those two runs. The percentages in that figure are upper figures.</li>
+    <li><strong>The mechanism inside the window server.</strong> The timing says the built-in panel's refresh is passed over when the Dell's refresh is being prepared, at about two positions of the Dell's clock per cycle. Why is not visible from outside.</li>
+    <li><strong>A single-display control and other browsers.</strong> Not run. The Dell could not be detached from here.</li>
+    <li><strong>Your own Chrome profile.</strong> The runs used a fresh profile. The two presentation flags that field trials may switch on were tried and change nothing, so this is unlikely to matter.</li>
+    <li><strong>60 fps content on the 120 Hz panel.</strong> One run of the fork's 60 Hz mode lost %(sixty_lost)s strip frames a second, but in that mode every picture is submitted twice and the strip counts both, so the figure does not say what the eye sees. A count of pictures, not submissions, is still to be made.</li>
   </ul>
 
   <h2>The runs</h2>
+  <h3>First session, 17:25 to 17:35, nobody at the machine</h3>
   <div class="table-wrap"><table>
-    <thead><tr><th>Run</th><th>Dell</th><th class="num">Seconds</th><th class="num">Never shown</th><th class="num">Per second</th><th class="num">Proven by idle notice</th><th class="num">rAF interval, ms</th><th class="num">rAF over 1.5 refreshes</th><th class="num">Caught by Chrome's estimate</th><th>Note</th></tr></thead>
+    <thead><tr><th>Run</th><th>Dell</th><th class="num">Seconds</th><th class="num">Never shown</th><th class="num">Per second</th><th class="num">With idle notice</th><th class="num">rAF interval, ms</th><th class="num">rAF over 1.5 refreshes</th><th class="num">Caught by Chrome's estimate</th><th>Note</th></tr></thead>
     <tbody>
     %(runs_table)s
     </tbody>
   </table></div>
-  <p class="meta">All runs: a 1100 × 520 px WebGL canvas drawing the strip, a colour flip and 30 moving bars, in a Chrome window on the built-in display, 120 frames a second, JavaScript about 0.1 ms a frame. Recordings, traces and the analysis scripts are in <code>tools/frame-truth</code>; the raw files of these runs are on the M5 under <code>~/drive.unsynced/artifacts/120hz-fable/runs</code>.</p>
+  <p class="meta">A 1100 × 520 px WebGL canvas drawing the strip, a colour flip and 30 moving bars (<code>tools/frame-truth/pages/mini.html</code>), in a Chrome window on the built-in display, 120 frames a second, JavaScript about 0.1 ms a frame.</p>
+  <h3>Second session, 22:44 to 23:00, the owner at the machine with his own windows on both displays</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Run</th><th>Dell</th><th class="num">Seconds</th><th class="num">Never shown</th><th class="num">Per second</th><th class="num">With idle notice</th><th class="num">rAF interval, ms</th><th class="num">rAF over 1.5 refreshes</th><th class="num">Caught by Chrome's estimate</th><th>Note</th></tr></thead>
+    <tbody>
+    %(runs_table2)s
+    </tbody>
+  </table></div>
+  <p class="meta">The fork page itself (<code>120hz-sync-test-fable.html</code>, WebGL2, JavaScript about 0.2 ms a frame), opened and recorded by <code>tools/frame-truth/measure.mjs</code>; runs 13 and 14 are <code>native-strip</code>. Recordings, traces and the analysis scripts are in <code>tools/frame-truth</code>; the raw files are on the M5 under <code>~/drive.unsynced/artifacts/120hz-fable/runs</code> and <code>tools/frame-truth/runs</code>.</p>
 </main>
 <script>
   for (const t of document.querySelectorAll('time[datetime]')) {
@@ -418,12 +526,23 @@ page = '''<!DOCTYPE html>
     grid_rows=grid_rows,
     g4_none_held=X['offset_mini-dellstatic']['groups']['none'][1], g4_none_all='{:,}'.format(X['offset_mini-dellstatic']['groups']['none'][0]),
     dell_period=f(dell_period, 4), drift=f(drift_us_per_s, 0), cycle=f(cycle_s, 0),
-    raf_lo=f(min(s['page']['rafDtMin'] for s in (anim, still, asis, tr1, tr2, watch1, watch2)), 1),
-    raf_hi=f(max(s['page']['rafDtMax'] for s in (anim, still, asis, tr1, tr2, watch1, watch2)), 1),
+    raf_lo=f(min(s['page']['rafDtMin'] for s in page_runs), 1),
+    raf_hi=f(max(s['page']['rafDtMax'] for s in page_runs), 1),
     ce_anim_rep=ce_anim['skipsItReported'], ce_anim_ph=ce_anim['phantomSkips'],
     ce_tr_total=ce_tr['realSkipsItCaught'] + ce_tr['realSkipsItMissed'], ce_tr_rep=ce_tr['skipsItReported'], ce_tr_hit=ce_tr['realSkipsItCaught'], ce_tr_ph=ce_tr['phantomSkips'],
     ce_asis_total=ce_asis['realSkipsItCaught'] + ce_asis['realSkipsItMissed'], ce_asis_rep=ce_asis['skipsItReported'], ce_asis_hit=ce_asis['realSkipsItCaught'], ce_asis_ph=ce_asis['phantomSkips'],
-    val_html=val_html, pending_html=pending_html,
+    native_rate=f(V['v4-native-anim']['shown']['neverShownPerSec']), native_still=f(V['v4-native-still']['shown']['neverShownPerSec']),
+    n_page_runs=len(page_runs), fig_native=fig_native(), fig_sweep=fig_sweep(),
+    v_still1=f(V['v2-still-1']['shown']['neverShownPerSec']), v_still2=f(V['v2-still-2']['shown']['neverShownPerSec']),
+    v_anim1=f(V['v2-anim-1']['shown']['neverShownPerSec']), v_anim2=f(V['v2-anim-2']['shown']['neverShownPerSec']),
+    sweep_max=f(max(V['v6-sweep-anim']['shown']['neverShownPer10s']) / 10.0, 0), sweep_min=f(min(V['v6-sweep-anim']['shown']['neverShownPer10s']) / 10.0, 0),
+    sc_rec=S2['inPageScreenCheckV1']['recorderNeverShown'], sc_page=S2['inPageScreenCheckV1']['pageSkipsSure'],
+    cap_lo=f(min(S2['selfCapture']['framesPerSecCountOnly']), 0), cap_hi=f(max(S2['selfCapture']['framesPerSecCountOnly']), 0),
+    lv_ev=S2['liveScreenCheck']['recorder']['events'], lv_lost=S2['liveScreenCheck']['recorder']['neverShown'],
+    lv_pev=S2['liveScreenCheck']['page']['events'], lv_plost=S2['liveScreenCheck']['page']['neverShown'], lv_js=S2['liveScreenCheck']['pageJsLayer']['hardDrops'],
+    par_without_same=S2['gapParity']['withoutNotice'][1], par_without_all=sum(S2['gapParity']['withoutNotice']),
+    par_with_same=S2['gapParity']['withNotice'][1], par_with_all=sum(S2['gapParity']['withNotice']),
+    sixty_lost=f(V['v7-60hz-anim']['shown']['neverShownPerSec'], 0), runs_table2=runs_table2,
     w1=f(watch1['shown']['neverShownPerSec']), w2=f(watch2['shown']['neverShownPerSec']),
     runs_table=runs_table,
 )

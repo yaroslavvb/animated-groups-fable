@@ -432,7 +432,7 @@
         <button type="button" data-sens="1.2" aria-pressed="true">1.2ms</button>
         <button type="button" data-sens="1.65" aria-pressed="false">1.65ms</button>
       </div>
-      <button type="button" id="btn-screen" class="screen-active" aria-pressed="false" title="Share the whole screen this page is on. The page then reads its own frame counter (the small code strip above the VSYNC pad) back off the composited screen and counts every frame that never appeared">Screen check: OFF</button>
+      <button type="button" id="btn-screen" class="screen-active" aria-pressed="false" title="Listen to the screen recorder running on this Mac (node tools/frame-truth/live.mjs). It reads the small code strip above the VSYNC pad off the composited screen and reports every refresh where a frame was held or never appeared">Screen check: OFF</button>
       <button type="button" id="btn-pres" aria-pressed="false" title="Chrome's own estimate of the display slot of every frame (Element Timing presentationTime). One tiny DOM write per frame. An estimate, not what the screen showed">Pres probe: OFF</button>
       <button type="button" id="btn-seen" title="Press Space or click whenever you visually see a missing car / micro-jerk">Saw Jerk (Space)</button>
       <button type="button" id="btn-60hz" aria-pressed="false" title="Lock animation refresh to fixed 60 Hz (holds each frame for 2x 120 Hz VSYNC scans to avoid compositor judder)">60 Hz: OFF</button>
@@ -451,7 +451,7 @@
     <canvas id="stage" role="img" aria-label="120 Hz synchronization canvas: 120 scrolling items, VSYNC Cyan/Red flip test, and sub-millisecond cadence oscilloscope"></canvas>
   </div>
 
-  <div class="screen-note" id="screen-note"><strong>Screen check is off.</strong> Everything in the first two HUD lines is measured inside JavaScript and stops at <code>requestAnimationFrame</code>. A frame can be handed over on time and still never reach the screen: on a Mac with two screens the window server drops frames on one when the other redraws. Press <strong>Screen check</strong>, share the entire screen this page is on, and the third HUD line counts the frames that were really shown.</div>
+  <div class="screen-note" id="screen-note"><strong>Screen check is off.</strong> Everything in the first two HUD lines is measured inside JavaScript and stops at <code>requestAnimationFrame</code>. A frame can be handed over on time and still never reach the screen: on a Mac with two screens the window server passes over frames on one when the other redraws. A page cannot see that, and cannot record itself well enough to find out. Start the recorder on this Mac (<code>node tools/frame-truth/live.mjs</code>) and press <strong>Screen check</strong>: the third HUD line then shows what the screen really did.</div>
 
   <div class="hint-row">
     <span><strong>120 Items (000–119)</strong> scroll at exact integer px/frame in Fixed mode · <strong>VSYNC</strong> Cyan/Red blends into flat gray at clean 120 Hz and flashes cyan/red on any dropped/repeated VSYNC · <strong>JS STREAK</strong> counts time since the last <code>MICRO</code> (at active <code>Sens</code>, default <code>1.2ms</code>), commit stall, or <code>DROP</code>, while <code>JIT</code> tracks raw <code>&gt; 0.5 ms</code> rAF/phase wiggles separately; a flash while the lamp reads <strong>JS CLEAN</strong> is a frame dropped after JavaScript; with <strong>Screen check</strong> on, the lamp flashes <code>SCREEN SKIP</code> for it and <strong>SHOWN STREAK</strong> restarts.</span>
@@ -478,10 +478,11 @@
     <section>
       <h3>0. Fable fork: three layers, and which one to trust</h3>
       <ul>
-        <li><strong>JS (HUD lines 1 and 2):</strong> rAF cadence, dispatch lag, commit time. It cannot see anything that happens after the frame is handed over. On the M5 with the Dell attached, 22 frames a second were dropped with rAF intervals never leaving 6.7 to 10.3 ms.</li>
-        <li><strong>Screen check (HUD line 3, <code>SCREEN</code>):</strong> the page shares the screen, reads its own 16-bit frame counter (the code strip above the VSYNC pad) from every captured frame, and counts counter values that never appeared. This is the only layer that sees what the window server showed. <code>SKIP</code> = page frames never shown, <code>UNSURE</code> = gaps where the capture itself lost frames, <code>SHOWN STREAK</code> = time since the last skip.</li>
-        <li><strong>Pres probe (optional, <code>PRES</code>):</strong> Chrome's own per-frame estimate of the display slot (<code>presentationTime</code> of a 6 px element repainted each frame). On macOS it is computed from a fixed 1.5 ms latch margin, not from the display: in the recorded runs it missed 452 of 452 real skips in one and reported 104 phantom ones in another. Use it for the latency slot (<code>lat</code>), not as proof.</li>
-        <li><strong>From the command line:</strong> <code>tools/frame-truth</code> records the same code strip with ScreenCaptureKit at the refresh rate of the display and writes one row per composited frame. Details and numbers in the <a class="guide-link" href="./reports/120hz-shown-frames-report.html">shown-frames report</a>.</li>
+        <li><strong>JS (HUD lines 1 and 2):</strong> rAF cadence, dispatch lag, commit time. It cannot see anything that happens after the frame is handed over. On the M5 with the Dell attached, 22 frames a second never reached the screen while rAF intervals stayed between 6.4 and 10.3 ms.</li>
+        <li><strong>Screen check (HUD line 3, <code>SCREEN</code>):</strong> a recorder outside the browser (<code>node tools/frame-truth/live.mjs</code>, ScreenCaptureKit) reads the code strip above the VSYNC pad from every refresh of the display and tells this page, live, each time the cadence broke. <code>SKIP</code> = refreshes where a frame was held or jumped over, <code>lost</code> = page frames that never appeared, <code>SHOWN STREAK</code> = time since the last one. This is the only layer that sees what the window server showed.</li>
+        <li><strong>Why not from inside the page:</strong> the first version shared the screen with <code>getDisplayMedia</code> and read the strip itself. Checked against the recorder it reported 137 skips where 5 happened: Chrome's screen capture delivers only about 95 to 107 of the 120 frames a second, and a frame the capture missed looks exactly like a frame the display skipped.</li>
+        <li><strong>Pres probe (optional, <code>PRES</code>):</strong> Chrome's own per-frame estimate of the display slot (<code>presentationTime</code> of a 6 px element repainted each frame). On macOS it is computed from a fixed 1.5 ms latch margin, not from the display: in the recorded runs it missed 450 of 450 real skips in one and reported 104 phantom ones in another. Use it for the latency slot (<code>lat</code>), not as proof.</li>
+        <li><strong>For any other page:</strong> <code>node tools/frame-truth/measure.mjs --url … --inject</code> adds the strip, records and prints the counts. Details and numbers in the <a class="guide-link" href="./reports/120hz-shown-frames-report.html">shown-frames report</a>.</li>
       </ul>
     </section>
 
@@ -750,11 +751,12 @@
     // (3) Optional presentation probe: Chrome's estimate of each frame's display slot.
     const CODE_CELLS = 26;
     const codeRectCss = { x: 0, y: 0, w: 0, h: 0, cell: 0 };
-    const SCR_STATE_NAMES = ['off', 'starting', 'locating', 'running', 'code-not-found', 'capture-too-slow', 'unavailable', 'not-a-screen'];
+    const SCR_STATE_NAMES = ['off', 'connecting', 'locating', 'running', 'code-not-found', 'unused', 'recorder-not-running', 'unused'];
     let scrState = 0;
-    let scrFrames = 0, scrSkipEvents = 0, scrSkippedFrames = 0, scrUncertain = 0, scrRepeats = 0;
-    let scrFps = 0, scrLastSkipPerfMs = -1, scrStartPerfMs = 0, scrCapW = 0, scrCapH = 0, scrBestStreakMs = 0;
-    let scrProcMs = 0, scrLastDv = 0;
+    // scrSkipEvents: refreshes where the cadence broke (a frame held or jumped over); scrSkippedFrames: page
+    // frames that never appeared; scrConfirmed: events where the window server also sent its idle notice.
+    let scrFrames = 0, scrSkipEvents = 0, scrSkippedFrames = 0, scrConfirmed = 0, scrRepeats = 0;
+    let scrFps = 0, scrLastSkipPerfMs = -1, scrStartPerfMs = 0, scrBestStreakMs = 0;
     let presOn = false, presCount = 0, presSlips = 0, presDups = 0, presGaps = 0;
     let presNext = 0, presPrevFrame = -1, presPrevP = 0, presLatMs = 0;
     const presLatRing = new Float64Array(64);
@@ -1389,34 +1391,31 @@
         p = writeAscii(hudLine3, p, narrow ? 'SCR ' : 'SCREEN ');
         p = writeFixed(hudLine3, p, scrFps, narrow ? 0 : 1);
         p = writeAscii(hudLine3, p, narrow ? '/s SK ' : '/s shown  SKIP ');
-        p = writeInt(hudLine3, p, scrSkippedFrames);
+        p = writeInt(hudLine3, p, scrSkipEvents);
         if (!narrow) {
           p = writeAscii(hudLine3, p, ' (');
-          p = writeFixed(hudLine3, p, scrSkippedFrames / elapsed, 2);
+          p = writeFixed(hudLine3, p, scrSkipEvents / elapsed, 2);
           p = writeAscii(hudLine3, p, '/s)');
-          if (scrUncertain > 0) {
-            p = writeAscii(hudLine3, p, '  UNSURE ');
-            p = writeInt(hudLine3, p, scrUncertain);
+          if (!mid) {
+            p = writeAscii(hudLine3, p, '  lost ');
+            p = writeInt(hudLine3, p, scrSkippedFrames);
           }
         }
         p = writeAscii(hudLine3, p, narrow ? ' ' : '  SHOWN STREAK ');
         p = writeFixed(hudLine3, p, sinceMs / 1000, 1);
         p = writeAscii(hudLine3, p, 's');
         hudCat3 = (scrLastSkipPerfMs > 0 && perfNow - scrLastSkipPerfMs < 1500) ? 4 : 1;
-      } else if (scrState === 1 || scrState === 2) {
-        p = writeAscii(hudLine3, p, narrow ? 'SCR finding code...' : 'SCREEN CHECK  looking for the code strip on the shared screen...');
+      } else if (scrState === 1) {
+        p = writeAscii(hudLine3, p, narrow ? 'SCR connecting...' : 'SCREEN CHECK  connecting to the recorder on this Mac...');
+        hudCat3 = 2;
+      } else if (scrState === 2) {
+        p = writeAscii(hudLine3, p, narrow ? 'SCR finding code...' : 'SCREEN CHECK  the recorder is looking for the code strip...');
         hudCat3 = 2;
       } else if (scrState === 4) {
-        p = writeAscii(hudLine3, p, narrow ? 'SCR code not found' : (mid ? 'SCREEN CHECK  code strip not found on that screen' : 'SCREEN CHECK  code strip not found: share the screen this page is on and keep it uncovered'));
-        hudCat3 = 3;
-      } else if (scrState === 5) {
-        p = writeAscii(hudLine3, p, narrow ? 'SCR capture too slow' : 'SCREEN CHECK  capture runs slower than the page: single frames cannot be judged');
+        p = writeAscii(hudLine3, p, narrow ? 'SCR code not seen' : (mid ? 'SCREEN CHECK  recorder cannot see the code strip' : 'SCREEN CHECK  the recorder cannot see the code strip: keep this page in view, the strip uncovered'));
         hudCat3 = 3;
       } else if (scrState === 6) {
-        p = writeAscii(hudLine3, p, narrow ? 'SCR unavailable' : 'SCREEN CHECK  not available in this browser (needs getDisplayMedia and WebCodecs)');
-        hudCat3 = 0;
-      } else if (scrState === 7) {
-        p = writeAscii(hudLine3, p, narrow ? 'SCR share a screen' : (mid ? 'SCREEN CHECK  share an entire screen' : 'SCREEN CHECK  share an entire screen: a window or a tab is captured before the window server'));
+        p = writeAscii(hudLine3, p, narrow ? 'SCR no recorder' : (mid ? 'SCREEN CHECK  no recorder: tools/frame-truth/live.mjs' : 'SCREEN CHECK  no recorder answering: run  node tools/frame-truth/live.mjs  on this Mac'));
         hudCat3 = 3;
       } else {
         p = writeAscii(hudLine3, p, narrow ? 'SCREEN UNCHECKED' : (mid ? 'SCREEN UNCHECKED  JS stops at rAF (Screen check)' : 'SCREEN UNCHECKED  the lines above stop at rAF: frames dropped after it are invisible to JS'));
@@ -2411,31 +2410,32 @@
       const since = running ? Math.max(0, now - Math.max(scrLastSkipPerfMs, scrStartPerfMs)) : 0;
       return {
         state: SCR_STATE_NAMES[scrState] || 'off',
-        captureWidth: scrCapW,
-        captureHeight: scrCapH,
-        captureFps: +scrFps.toFixed(2),
-        framesRead: scrFrames,
+        source: 'tools/frame-truth/live.mjs (ScreenCaptureKit recorder outside the browser)',
+        shownPerSec: +scrFps.toFixed(2),
+        framesShown: scrFrames,
         elapsedSec: +elapsed.toFixed(2),
-        skipEvents: scrSkipEvents,
-        skippedFrames: scrSkippedFrames,
-        skippedPerSec: +(elapsed > 0 ? scrSkippedFrames / elapsed : 0).toFixed(3),
-        unsure: scrUncertain,
+        offCadenceRefreshes: scrSkipEvents,
+        offCadencePerSec: +(elapsed > 0 ? scrSkipEvents / elapsed : 0).toFixed(3),
+        withIdleNotice: scrConfirmed,
+        framesNeverShown: scrSkippedFrames,
         sameFrameTwice: scrRepeats,
         shownStreakSec: +(since / 1000).toFixed(2),
         bestShownStreakSec: +(Math.max(scrBestStreakMs, since) / 1000).toFixed(2),
-        decodeMs: +scrProcMs.toFixed(3),
       };
     }
 
-    function screenState(st, capW, capH) {
+    function screenReset() {
+      scrSkipEvents = 0; scrSkippedFrames = 0; scrConfirmed = 0; scrRepeats = 0; scrBestStreakMs = 0;
+      scrLastSkipPerfMs = -1;
+      scrStartPerfMs = performance.now();
+    }
+
+    function screenState(st) {
       const next = st | 0;
-      if (next === 3 && scrState !== 3) {
-        scrStartPerfMs = performance.now();
-        scrLastSkipPerfMs = -1;
-        scrSkipEvents = 0; scrSkippedFrames = 0; scrUncertain = 0; scrRepeats = 0; scrBestStreakMs = 0;
-      }
+      // Counts start when the recorder first follows the strip, and survive it losing and finding the strip again.
+      if (next === 3 && (scrState === 0 || scrState === 1 || scrState === 6 || scrStartPerfMs === 0)) screenReset();
+      if (next === 0 || next === 6) scrStartPerfMs = 0;
       scrState = next;
-      if (capW > 0) { scrCapW = capW; scrCapH = capH; }
       lastHudTs = -9999;
     }
 
@@ -2443,24 +2443,18 @@
       scrFrames = m.frames | 0;
       scrFps = +m.fps || 0;
       scrRepeats = m.repeats | 0;
-      scrProcMs = +m.procMs || 0;
     }
 
-    // A counter value went missing between two frames the capture did read: dv - 1 page frames never shown.
+    // The recorder saw the cadence break: between two frames it read, the counter advanced by dv over k
+    // refreshes. dv - 1 page frames never appeared; k above the usual means a frame was held.
     function screenSkip(m) {
       if (scrState !== 3) return;
       const now = performance.now();
-      const dv = m.dv | 0;
-      if (m.uncertain) {
-        scrUncertain++;
-        lastHudTs = -9999;
-        return;
-      }
       const since = now - Math.max(scrLastSkipPerfMs, scrStartPerfMs);
       if (since > scrBestStreakMs) scrBestStreakMs = since;
       scrSkipEvents++;
-      scrSkippedFrames += Math.max(1, dv - 1);
-      scrLastDv = dv;
+      scrSkippedFrames += Math.max(0, m.lost | 0);
+      if (m.conf) scrConfirmed++;
       scrLastSkipPerfMs = now;
       lastRealDetectPerfMs = now;
       lampFrames = 24;
@@ -2477,7 +2471,7 @@
         }
         pendingSeenEventIdx = -1;
       }
-      recordAnomaly(now, 'screen-skip', lastRDt, lastPDt, lastPhaseErr, lastLag, lastLagDev, prevJsMs, dv - 1, lastIdealPeriod);
+      recordAnomaly(now, 'screen-skip', lastRDt, lastPDt, lastPhaseErr, lastLag, lastLagDev, prevJsMs, m.lost | 0, lastIdealPeriod);
       refreshHud(now, true);
     }
 
@@ -2981,8 +2975,7 @@
       shiftCount = 0; shiftSum = 0;
       lastRafTs = 0; lastPerfTs = 0; prevJsMs = 0; prevRDt = 0;
       lastStepRafTs = 0; lastStepPerfTs = 0; flipStepCount = 0;
-      scrSkipEvents = 0; scrSkippedFrames = 0; scrUncertain = 0; scrRepeats = 0; scrBestStreakMs = 0;
-      scrLastSkipPerfMs = -1; scrStartPerfMs = performance.now();
+      if (scrState === 3) screenReset();
       presCount = 0; presSlips = 0; presDups = 0; presGaps = 0;
       presNext = 0; presPrevFrame = -1; presPrevP = 0; presLatHead = 0; presLatCount = 0; presLatMs = 0;
       warmupLeft = 60;
@@ -3208,249 +3201,9 @@
       else if (m.type === 'reset') engine.reset();
       else if (m.type === 'snap') self.postMessage({ type: 'snap', snap: engine.snapshot() });
       else if (m.type === 'visResume') engine.onVisibilityResume();
-      else if (m.type === 'scrState') engine.screenState(m.state, m.capW, m.capH);
+      else if (m.type === 'scrState') engine.screenState(m.state);
       else if (m.type === 'scrStats') engine.screenStats(m);
       else if (m.type === 'scrSkip') engine.screenSkip(m);
-    };
-  }
-
-  // =========================================================================
-  // 1b. Screen check worker: reads the code strip out of captured screen frames
-  // =========================================================================
-  function screenCheckWorkerMain() {
-    const CELLS = 26;
-    let bc = null;                 // {x0, yMid, cell, hgt} in capture pixels
-    let locating = false, lastLocateMs = -1e9, badRun = 0;
-    let prevV = -1, lossSince = 0;
-    let frames = 0, decoded = 0, bad = 0, skipEvents = 0, skippedFrames = 0, repeats = 0, uncertain = 0;
-    let winStartMs = 0, winFrames = 0, winDecoded = 0, winGaps = 0, fps = 0, capW = 0, capH = 0;
-    let procSum = 0, procN = 0, procMs = 0, procMax = 0;
-    let state = 'starting', slow = false, anySurface = false;
-    let small = null, useCanvas = false, cvs = null, c2d = null;
-
-    const isM = (r, g, b) => r > 95 && b > 95 && g < 70;
-    const isG = (r, g, b) => g > 95 && r < 70 && b < 70;
-    const chk = (v) => (~((v & 15) ^ ((v >> 4) & 15) ^ ((v >> 8) & 15) ^ ((v >> 12) & 15))) & 15;
-
-    function setState(next) {
-      if (next === state) return;
-      state = next;
-      self.postMessage({ type: 'state', state, capW, capH });
-    }
-
-    // Finder: four equal runs magenta, green, magenta, green; then 20 cells; then green, magenta.
-    function findCode(d, w, h) {
-      let best = null;
-      for (let y = 1; y < h; y += 2) {
-        const row = y * w * 4;
-        for (let x = 0; x < w - 40; x += 2) {
-          let o = row + x * 4;
-          if (!isM(d[o], d[o + 1], d[o + 2])) continue;
-          let xs = x;
-          while (xs > 0) {
-            const q = row + (xs - 1) * 4;
-            if (isM(d[q], d[q + 1], d[q + 2])) xs--; else break;
-          }
-          let cx = xs, ok = true, mn = 1e9, mx = 0, runsEnd = xs;
-          for (let k = 0; k < 4; k++) {
-            let len = 0;
-            while (cx < w) {
-              o = row + cx * 4;
-              const r = d[o], g = d[o + 1], b = d[o + 2];
-              if ((k & 1) === 0 ? isM(r, g, b) : isG(r, g, b)) { len++; cx++; } else break;
-            }
-            if (len < 3 || len > 160) { ok = false; break; }
-            if (len < mn) mn = len;
-            if (len > mx) mx = len;
-            runsEnd = cx;
-            if (k === 3) break;
-            let skip = 0;
-            while (cx < w && skip < 4) {
-              o = row + cx * 4;
-              const r = d[o], g = d[o + 1], b = d[o + 2];
-              if (isM(r, g, b) || isG(r, g, b)) break;
-              cx++; skip++;
-            }
-          }
-          if (!ok || mx - mn > Math.max(3, mn >> 1)) { x = cx; continue; }
-          const cell = (runsEnd - xs) / 4;
-          const gx = Math.round(xs + cell * 24.5), mx2 = Math.round(xs + cell * 25.5);
-          if (mx2 >= w) { x = cx; continue; }
-          const og = row + gx * 4, om = row + mx2 * 4;
-          if (!isG(d[og], d[og + 1], d[og + 2]) || !isM(d[om], d[om + 1], d[om + 2])) { x = cx; continue; }
-          const sx = Math.round(xs + cell * 0.5);
-          let top = y, bot = y;
-          while (top > 0) {
-            const q = ((top - 1) * w + sx) * 4;
-            if (isM(d[q], d[q + 1], d[q + 2])) top--; else break;
-          }
-          while (bot < h - 1) {
-            const q = ((bot + 1) * w + sx) * 4;
-            if (isM(d[q], d[q + 1], d[q + 2])) bot++; else break;
-          }
-          const cand = { x0: xs, yMid: (top + bot) / 2, cell, hgt: bot - top + 1 };
-          if (decode(d, w, h, cand) >= 0 && (!best || cand.cell > best.cell)) best = cand;
-          x = cx;
-        }
-      }
-      return best;
-    }
-
-    // Returns the 16-bit counter, -1 when the finder cells are not where expected, -2 on a bad check.
-    function decode(d, w, h, geo) {
-      const yy = Math.max(1, Math.min(h - 2, Math.round(geo.yMid)));
-      for (let k = 0; k < 4; k++) {
-        const cx = Math.max(1, Math.min(w - 2, Math.round(geo.x0 + geo.cell * (k + 0.5))));
-        const o = (yy * w + cx) * 4;
-        const r = d[o], g = d[o + 1], b = d[o + 2];
-        if ((k & 1) === 0 ? !isM(r, g, b) : !isG(r, g, b)) return -1;
-      }
-      let bits = 0;
-      for (let i = 0; i < 20; i++) {
-        const cx = Math.max(1, Math.min(w - 2, Math.round(geo.x0 + geo.cell * (4 + i + 0.5))));
-        let sum = 0;
-        for (let dy = -1; dy <= 1; dy++) {
-          const o = ((yy + dy) * w + cx - 1) * 4;
-          sum += d[o] + d[o + 1] + d[o + 2] + d[o + 4] + d[o + 5] + d[o + 6] + d[o + 8] + d[o + 9] + d[o + 10];
-        }
-        bits = (bits << 1) | (sum > 85 * 27 ? 1 : 0);
-      }
-      const v = bits >> 4;
-      return (bits & 15) === chk(v) ? v : -2;
-    }
-
-    async function grab(frame, rect) {
-      const w = rect ? rect.width : frame.codedWidth;
-      const h = rect ? rect.height : frame.codedHeight;
-      if (!useCanvas) {
-        try {
-          const need = w * h * 4;
-          let buf;
-          if (rect) {
-            if (!small || small.length < need) small = new Uint8Array(need);
-            buf = small;
-          } else {
-            buf = new Uint8Array(need);
-          }
-          await frame.copyTo(buf, rect ? { rect, format: 'RGBA' } : { format: 'RGBA' });
-          return { data: buf, w, h };
-        } catch (e) {
-          useCanvas = true;
-        }
-      }
-      if (!cvs || cvs.width !== w || cvs.height !== h) {
-        cvs = new OffscreenCanvas(w, h);
-        c2d = cvs.getContext('2d', { willReadFrequently: true });
-      }
-      if (rect) c2d.drawImage(frame, rect.x, rect.y, w, h, 0, 0, w, h);
-      else c2d.drawImage(frame, 0, 0);
-      return { data: c2d.getImageData(0, 0, w, h).data, w, h };
-    }
-
-    function tickStats(nowMs) {
-      if (winStartMs === 0) { winStartMs = nowMs; return; }
-      const span = nowMs - winStartMs;
-      if (span < 500) return;
-      fps = (winFrames * 1000) / span;
-      procMs = procN > 0 ? procSum / procN : 0;
-      // A capture that delivers every other frame shows a gap at nearly every read: do not call those skips.
-      if (winDecoded >= 20) {
-        const ratio = winGaps / winDecoded;
-        if (!slow && ratio > 0.6) { slow = true; setState('slow'); }
-        else if (slow && ratio < 0.3) { slow = false; setState(bc ? 'running' : 'locating'); }
-      }
-      self.postMessage({ type: 'stats', frames, decoded, bad, skipEvents, skippedFrames, uncertain, repeats, fps, procMs, procMax, capW, capH, cell: bc ? bc.cell : 0, viaCanvas: useCanvas });
-      winStartMs = nowMs; winFrames = 0; winDecoded = 0; winGaps = 0; procSum = 0; procN = 0; procMax = 0;
-    }
-
-    async function process(frame) {
-      const t0 = performance.now();
-      try {
-        frames++; winFrames++;
-        capW = frame.codedWidth; capH = frame.codedHeight;
-        if (!bc) {
-          lossSince++;
-          if (locating || t0 - lastLocateMs < 600) return;
-          locating = true;
-          lastLocateMs = t0;
-          const full = await grab(frame, null);
-          const found = findCode(full.data, full.w, full.h);
-          locating = false;
-          if (found) { bc = found; badRun = 0; prevV = -1; slow = false; setState('running'); }
-          else setState('notfound');
-          return;
-        }
-        const pad = 4;
-        const rx = Math.max(0, Math.floor(bc.x0 - pad)) & ~1;
-        const ry = Math.max(0, Math.floor(bc.yMid - bc.hgt / 2 - pad)) & ~1;
-        let rw = (Math.ceil(bc.cell * CELLS + 2 * pad) + 3) & ~1;
-        let rh = (Math.ceil(bc.hgt + 2 * pad) + 3) & ~1;
-        if (rx + rw > capW) rw = (capW - rx) & ~1;
-        if (ry + rh > capH) rh = (capH - ry) & ~1;
-        const g = await grab(frame, { x: rx, y: ry, width: rw, height: rh });
-        const v = decode(g.data, g.w, g.h, { x0: bc.x0 - rx, yMid: bc.yMid - ry, cell: bc.cell });
-        if (v < 0) {
-          bad++; badRun++; lossSince++;
-          if (badRun >= 24) { bc = null; prevV = -1; setState('locating'); }
-          return;
-        }
-        badRun = 0; decoded++; winDecoded++;
-        if (prevV >= 0) {
-          const dv = (v - prevV) & 0xffff;
-          if (dv === 0) {
-            repeats++;
-          } else if (dv >= 2 && dv <= 600) {
-            winGaps++;
-            const unsure = lossSince > 0;
-            if (!slow) {
-              skipEvents++;
-              if (unsure) uncertain++; else skippedFrames += dv - 1;
-              self.postMessage({ type: 'skip', dv, v, uncertain: unsure });
-            }
-          }
-        }
-        prevV = v;
-        lossSince = 0;
-      } catch (e) {
-        bad++; lossSince++;
-      } finally {
-        try { frame.close(); } catch (e2) { /* already closed */ }
-        const dt = performance.now() - t0;
-        procSum += dt; procN++;
-        if (dt > procMax) procMax = dt;
-        // A read that took most of a frame interval may have let the queue in front of us overflow.
-        if (dt > 7) lossSince++;
-        tickStats(t0);
-      }
-    }
-
-    async function readLoop(readable) {
-      const reader = readable.getReader();
-      for (;;) {
-        const r = await reader.read();
-        if (r.done) break;
-        await process(r.value);
-      }
-      self.postMessage({ type: 'ended' });
-    }
-
-    let chain = Promise.resolve(), queued = 0;
-    self.onmessage = (ev) => {
-      const m = ev.data;
-      if (!m) return;
-      if (m.type === 'readable') {
-        readLoop(m.readable).catch((e) => self.postMessage({ type: 'error', message: String(e) }));
-      } else if (m.type === 'frame') {
-        if (queued >= 3) { try { m.frame.close(); } catch (e) { /* ignore */ } lossSince++; return; }
-        queued++;
-        chain = chain.then(() => process(m.frame)).then(() => { queued--; }, () => { queued--; });
-      } else if (m.type === 'loss') {
-        lossSince += m.n | 0;
-      } else if (m.type === 'resync') {
-        prevV = -1; lossSince = 0;
-      } else if (m.type === 'relocate') {
-        bc = null; prevV = -1;
-      }
     };
   }
 
@@ -3643,8 +3396,7 @@
 
     for (const b of renBtns) b.setAttribute('aria-pressed', String(b.dataset.ren === curRenderer));
     // A fresh engine (or a fresh worker) knows nothing about a running screen check, and its frame counter restarts.
-    engineScreen({ type: 'scrState', state: curScrState, capW: 0, capH: 0 });
-    if (scr && scr.worker) scr.worker.postMessage({ type: 'resync' });
+    engineScreen({ type: 'scrState', state: curScrState });
     syncPresProbe();
   }
 
@@ -3724,148 +3476,100 @@
     if (diagDrawer.open) refreshDiagnostics();
   }
 
-  // ---- Screen check: read the canvas's own frame counter back off the composited screen ----
+  // ---- Screen check: the recorder outside the browser, listened to live ----
+  // tools/frame-truth/live.mjs follows the code strip on the composited screen (ScreenCaptureKit) and
+  // serves its events on this Mac's loopback. A page cannot do this itself: Chrome's own screen capture
+  // delivers about 95 to 107 of 120 frames a second, and a missed capture frame looks like a skipped one.
   const btnScreen = document.getElementById('btn-screen');
   const btnPres = document.getElementById('btn-pres');
   const screenNote = document.getElementById('screen-note');
-  const SCR_CODE = { starting: 1, locating: 2, running: 3, notfound: 4, slow: 5 };
-  const anySurfaceParam = urlObj.searchParams.get('scrany') === '1';
-  let scr = null;
+  const recorderBase = (urlObj.searchParams.get('recorder') || 'http://127.0.0.1:8947').replace(/\/+$/, '');
+  let scr = null;            // { es, opened, started }
   let curScrState = 0;
   let lastScrStats = null;
-  const scrSkipLog = [];   // the last 4000 gaps the screen check saw: [counter value after the gap, gap size, 1 if unsure]
+  const scrSkipLog = [];     // the last 4000 events: [counter value after it, counter step, refreshes, 1 if the idle notice came]
 
   function engineScreen(msg) {
     if (curRenderer === 'worker' && activeWorker) { activeWorker.postMessage(msg); return; }
-    if (msg.type === 'scrState') mainEngine.screenState(msg.state, msg.capW, msg.capH);
+    if (msg.type === 'scrState') mainEngine.screenState(msg.state);
     else if (msg.type === 'scrStats') mainEngine.screenStats(msg);
     else if (msg.type === 'scrSkip') mainEngine.screenSkip(msg);
   }
 
-  function setScrState(st, capW, capH) {
+  function setScrState(st) {
     curScrState = st;
-    engineScreen({ type: 'scrState', state: st, capW: capW || 0, capH: capH || 0 });
-    const on = st !== 0 && st !== 6 && st !== 7;
+    engineScreen({ type: 'scrState', state: st });
+    const on = st >= 1 && st <= 4;
     btnScreen.setAttribute('aria-pressed', String(on));
     btnScreen.textContent = `Screen check: ${on ? 'ON' : 'OFF'}`;
     if (!screenNote) return;
-    if (st === 3) screenNote.innerHTML = '<strong>Screen check is on.</strong> The third HUD line counts page frames that never appeared on the shared screen. Capturing costs the window server a little work of its own; the command-line recorder in <code>tools/frame-truth</code> reads only the code strip and is lighter.';
-    else if (st === 1 || st === 2) screenNote.innerHTML = '<strong>Screen check:</strong> looking for the code strip on the shared screen…';
-    else if (st === 4) screenNote.innerHTML = '<strong>Screen check:</strong> the code strip is not on the shared screen. Share the entire screen this page is on, and keep the strip above the VSYNC pad uncovered. If the shared picture is black, the browser lacks the system permission to record the screen (macOS: System Settings, Privacy &amp; Security, Screen &amp; System Audio Recording).';
-    else if (st === 5) screenNote.innerHTML = '<strong>Screen check:</strong> the capture delivers fewer frames than the page draws, so single frames cannot be judged. Use <code>tools/frame-truth</code> instead.';
-    else if (st === 6) screenNote.innerHTML = '<strong>Screen check is not available in this browser</strong> (it needs <code>getDisplayMedia</code>, <code>MediaStreamTrackProcessor</code> and WebCodecs: Chrome or Edge on a desktop). Use <code>tools/frame-truth</code> for a recording from outside the browser.';
-    else if (st === 7) screenNote.innerHTML = '<strong>Screen check needs an entire screen.</strong> A shared window or tab is captured before the window server composites it, so it cannot show what the window server drops.';
-    else screenNote.innerHTML = '<strong>Screen check is off.</strong> Everything in the first two HUD lines is measured inside JavaScript and stops at <code>requestAnimationFrame</code>. Press <strong>Screen check</strong>, share the entire screen this page is on, and the third HUD line counts the frames that were really shown.';
+    if (st === 3) screenNote.innerHTML = '<strong>Screen check is on.</strong> The recorder on this Mac reads the code strip off the composited screen at every refresh. The third HUD line counts the refreshes where a frame was held or jumped over (<code>SKIP</code>) and the page frames that never appeared (<code>lost</code>).';
+    else if (st === 1) screenNote.innerHTML = '<strong>Screen check:</strong> connecting to the recorder on this Mac… If the browser asks whether this page may reach apps on this device, allow it.';
+    else if (st === 2) screenNote.innerHTML = '<strong>Screen check:</strong> the recorder is looking for the code strip on screen…';
+    else if (st === 4) screenNote.innerHTML = '<strong>Screen check:</strong> the recorder cannot see the code strip. Keep this page in view with the strip above the VSYNC pad uncovered, on a screen that is unlocked and awake.';
+    else if (st === 6) screenNote.innerHTML = '<strong>No recorder is answering on this Mac.</strong> Start it in a terminal, in the repository: <code>node tools/frame-truth/live.mjs</code> (macOS 14 or later; the terminal needs Screen Recording permission), then press <strong>Screen check</strong> again. If the browser asked whether this page may reach apps on this device and was refused, allow it in the site settings.';
+    else screenNote.innerHTML = '<strong>Screen check is off.</strong> Everything in the first two HUD lines is measured inside JavaScript and stops at <code>requestAnimationFrame</code>. Start the recorder on this Mac (<code>node tools/frame-truth/live.mjs</code>) and press <strong>Screen check</strong>: the third HUD line then shows what the screen really did.';
   }
 
   function stopScreenCheck(finalState) {
     if (scr) {
-      try { if (scr.timer) clearInterval(scr.timer); } catch {}
-      try { if (scr.reader) scr.reader.cancel(); } catch {}
-      try { if (scr.track) scr.track.stop(); } catch {}
-      try { if (scr.worker) scr.worker.terminate(); } catch {}
-      try { if (scr.url) URL.revokeObjectURL(scr.url); } catch {}
+      try { scr.es.close(); } catch {}
       scr = null;
     }
     setScrState(finalState || 0);
   }
 
-  async function startScreenCheck() {
+  function startScreenCheck() {
     if (scr) return;
-    const md = navigator.mediaDevices;
-    if (!md || typeof md.getDisplayMedia !== 'function' || typeof MediaStreamTrackProcessor !== 'function' || typeof VideoFrame !== 'function') {
-      setScrState(6);
-      return;
-    }
+    if (typeof EventSource !== 'function') { setScrState(6); return; }
     setScrState(1);
-    let stream = null;
-    try {
-      const scale = window.devicePixelRatio || 1;
-      stream = await md.getDisplayMedia({
-        video: {
-          displaySurface: 'monitor',
-          frameRate: { ideal: 120, max: 120 },
-          width: { ideal: Math.round(window.screen.width * scale) },
-          height: { ideal: Math.round(window.screen.height * scale) },
-        },
-        audio: false,
-        monitorTypeSurfaces: 'include',
-        selfBrowserSurface: anySurfaceParam ? 'include' : 'exclude',
-        surfaceSwitching: 'exclude',
-        systemAudio: 'exclude',
-      });
-    } catch {
-      setScrState(0);
-      return;
-    }
-    const track = stream.getVideoTracks()[0];
-    const settings = track.getSettings ? track.getSettings() : {};
-    if (!anySurfaceParam && settings.displaySurface && settings.displaySurface !== 'monitor') {
-      try { track.stop(); } catch {}
-      setScrState(7);
-      return;
-    }
-    const url = URL.createObjectURL(new Blob([`(${screenCheckWorkerMain.toString()})();`], { type: 'application/javascript' }));
-    const worker = new Worker(url);
-    scr = { stream, track, worker, url, timer: 0, reader: null, lastDropped: 0, settings };
-    worker.onmessage = (ev) => {
-      const m = ev.data;
-      if (!m || !scr || scr.worker !== worker) return;
-      if (m.type === 'state') {
-        setScrState(SCR_CODE[m.state] || 2, m.capW, m.capH);
-      } else if (m.type === 'skip') {
-        if (scrSkipLog.length >= 4000) scrSkipLog.shift();
-        scrSkipLog.push([m.v, m.dv, m.uncertain ? 1 : 0]);
-        engineScreen({ type: 'scrSkip', dv: m.dv, uncertain: m.uncertain });
-      } else if (m.type === 'stats') {
+    let es = null;
+    try { es = new EventSource(recorderBase + '/events'); } catch { setScrState(6); return; }
+    const me = { es, opened: false, started: false };
+    scr = me;
+    es.onopen = () => { me.opened = true; };
+    es.onmessage = (ev) => {
+      if (scr !== me) return;
+      let m = null;
+      try { m = JSON.parse(ev.data); } catch { return; }
+      if (m.t === 'hello') {
+        setScrState(m.state === 'notfound' || m.state === 'nodisplay' ? 4 : 2);
+      } else if (m.t === 'start') {
+        me.started = true;
+        setScrState(3);
+      } else if (m.t === 'stats') {
         lastScrStats = m;
-        engineScreen({ type: 'scrStats', frames: m.frames, fps: m.fps, repeats: m.repeats, procMs: m.procMs });
-      } else if (m.type === 'ended' || m.type === 'error') {
-        stopScreenCheck(0);
+        if (me.started && curScrState !== 3 && m.fps > 0) setScrState(3);
+        engineScreen({ type: 'scrStats', frames: m.shown, fps: m.fps, repeats: m.same });
+      } else if (m.t === 'ev') {
+        if (scrSkipLog.length >= 4000) scrSkipLog.shift();
+        scrSkipLog.push([m.v, m.dv, m.k, m.conf ? 1 : 0]);
+        engineScreen({ type: 'scrSkip', dv: m.dv, k: m.k, lost: m.lost, conf: !!m.conf });
+      } else if (m.t === 'lost') {
+        me.started = false;
+        setScrState(2);
+      } else if (m.t === 'notfound' || m.t === 'nodisplay') {
+        me.started = false;
+        setScrState(4);
       }
     };
-    track.addEventListener('ended', () => stopScreenCheck(0));
-    setScrState(2);
-    const processor = new MediaStreamTrackProcessor({ track, maxBufferSize: 3 });
-    let handedOver = false;
-    try {
-      worker.postMessage({ type: 'readable', readable: processor.readable }, [processor.readable]);
-      handedOver = true;
-    } catch {
-      handedOver = false;
-    }
-    if (!handedOver) {
-      const reader = processor.readable.getReader();
-      scr.reader = reader;
-      (async () => {
-        try {
-          for (;;) {
-            const r = await reader.read();
-            if (r.done) break;
-            worker.postMessage({ type: 'frame', frame: r.value }, [r.value]);
-          }
-        } catch {}
-        if (scr && scr.worker === worker) stopScreenCheck(0);
-      })();
-    }
-    // Frames the browser's own capture path dropped make the next gap in the counter unprovable.
-    scr.timer = setInterval(() => {
-      if (!scr || scr.worker !== worker) return;
-      try {
-        const st = track.stats;
-        if (st && typeof st.totalFrames === 'number') {
-          const dropped = Math.max(0, st.totalFrames - st.deliveredFrames - st.discardedFrames) + (st.discardedFrames || 0);
-          if (dropped > scr.lastDropped) worker.postMessage({ type: 'loss', n: dropped - scr.lastDropped });
-          scr.lastDropped = dropped;
-        }
-      } catch {}
-    }, 500);
+    es.onerror = () => {
+      if (scr !== me) return;
+      if (!me.opened) {
+        // Never connected: no recorder is running, or the browser refused the connection to this Mac.
+        try { es.close(); } catch {}
+        scr = null;
+        setScrState(6);
+      } else {
+        me.started = false;
+        setScrState(1);       // EventSource reconnects by itself
+      }
+    };
   }
 
   function setScreenCheck(on) {
-    if (on) return startScreenCheck();
-    stopScreenCheck(0);
-    return Promise.resolve();
+    if (on) startScreenCheck();
+    else stopScreenCheck(0);
   }
 
   // ---- Presentation probe: Chrome's own per-frame display-slot estimate, via Element Timing ----
@@ -3930,7 +3634,7 @@
       dpr,
       viewport: `${window.innerWidth}x${window.innerHeight}`,
       screens: { extended: !!(window.screen && window.screen.isExtended), width: window.screen.width, height: window.screen.height },
-      screenCheckCapture: lastScrStats ? { ...lastScrStats, settings: scr ? scr.settings : null } : null,
+      recorder: lastScrStats ? { url: recorderBase, ...lastScrStats } : null,
       ...snap,
     };
   }
@@ -4140,7 +3844,7 @@
     setPresProbe,
     screenState: () => curScrState,
     screenSkips: () => scrSkipLog.slice(),
-    screenCapture: () => (lastScrStats ? { ...lastScrStats, settings: scr ? scr.settings : null } : null),
+    recorderStats: () => (lastScrStats ? { ...lastScrStats } : null),
     trace: () => (curRenderer === 'worker' ? null : mainEngine.trace()),
   };
 })();

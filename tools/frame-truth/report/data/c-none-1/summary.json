@@ -7,7 +7,7 @@
   "newFrames": 2426,
   "idle": 23,
   "undecoded": 0,
-  "refreshMs": 8.3333,
+  "refreshMs": 8.3332,
   "refreshHz": 120,
   "seconds": 20.41
  },
@@ -31,6 +31,7 @@
   "neverShownUnproven": 3,
   "skipEvents": 24,
   "sameFrameRecordedTwice": 1,
+  "longestHoldRefreshes": 3,
   "skipsOnOneParity": 0.917
  },
  "page": {
@@ -41,6 +42,7 @@
   "rafDtP99": 10.315,
   "rafDtMax": 10.34,
   "rafIntervalsOver1p5": 0,
+  "rafIntervalsChecked": 2449,
   "dispatchLagMedMs": 0.21,
   "jsMedMs": 0.05,
   "jsP99Ms": 0.12
