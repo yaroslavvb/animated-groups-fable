@@ -70,7 +70,11 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .app { max-width: 1240px; margin: 0 auto; padding: 14px max(var(--pad), env(safe-area-inset-right, 0px)) 32px max(var(--pad), env(safe-area-inset-left, 0px)); }
 .title-row { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; }
 .title-row h1 { flex: 0 1 auto; min-width: 0; margin: 0; }
-@media (min-width: 600px) { .title-row .head-gap { display: none; } }
+/* The scissors stand alone at the title's end; what is not about cutting (the toy, the "?", night or day) keeps to
+   the row's far end, on a phone and on a desk alike. His note, Thu 3 Dec 2026: "the two icons, the question mark
+   and the changing of night mode versus dark mode, I think it should be on the right. Where is the cut icon? Uh,
+   stay on the left. So I want to make sure the cut is especially kind of like separate, not mixed in with the
+   other icons." (Before it the three stood side by side on a desk, and 65 px apart on his phone.) */
 /* night or day: the moon while the page is light, the sun while it is dark */
 .title-row .btn-icon { width: 36px; height: 36px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); }
 @media (hover: hover) { .title-row .btn-icon:hover { box-shadow: inset 0 0 0 1.5px var(--faint); } }
@@ -397,3 +401,113 @@ html.zip-open { overflow: hidden; }
 .zip-foot { flex: none; box-sizing: border-box; margin: 0; padding: 0 14px 8px; text-align: center; font-size: 13px; line-height: 1.3; color: var(--muted); }
 /* (a short screen, a phone held sideways: the words get two lines and the stage what is left) */
 @media (max-height: 520px) { .zip-cap { height: calc(2 * 1.4em + 8px); font-size: 14px; } .zip-foot { display: none; } .zip-head { padding-top: 4px; } .zip-step, .zip-nav .btn-icon { height: 40px; } }
+
+/* ---- The toy (his note, Thu 3 Dec 2026: "As a high level comment, I should avoid needing to scroll on phone, the
+   layout should be compact. Maybe add version "?toy" or something that simplifies the interface for no-scroll
+   operation and a way to get to it from the main screen"). The word after the title switches it (page.js, setToy:
+   <html class="toy">). The page is then as tall as the screen and nothing of it scrolls:
+   - the surfaces are one row that slides sideways (on a wide screen they wrap, as there is room);
+   - the picture is square if there is room and is the one thing that gives way when there is not;
+   - what the scissors bring keeps its height whatever it says, so nothing under a hand moves when the words change;
+   - the cuts stand side by side by their numbers, one of them open with its Length and its Twist;
+   - what the "?" and the ⓘ say lies over the picture, and the notes over the page, instead of in it.
+   The band Spacesheep's viewer adds at the foot of a framed page is the body's last child and sticks to the foot of
+   the screen: with the body a column as tall as the screen it has its own room there, and nothing lies under it.
+   Everything below the word's own look is under html.toy: without it the page is as it was. */
+.btn-word { flex: none; height: 36px; min-width: 44px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); font-size: 14px; font-weight: 600; letter-spacing: 0.02em; cursor: pointer; }
+.btn-word[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+@media (hover: hover) { .btn-word:hover { box-shadow: inset 0 0 0 1.5px var(--faint); } .btn-word[aria-pressed="true"]:hover { box-shadow: inset 0 0 0 1.5px var(--accent); } }
+.notes-close { display: none; }
+/* (the word needs room in the title's row. On a phone the row may stand in the strip to scroll by: no picture is
+   beside it, and a finger that lands on a button there scrolls the page all the same. So the title keeps to one
+   line down to 360 px, where it took two before.) */
+@media (max-width: 600px), (max-width: 899px) and (pointer: coarse) { .title-row { margin-right: calc(10px - var(--lane, 10px)); } }
+/* (on a narrow phone the row's gaps are 6 px, so that what is left of the row's width lies between the scissors and
+   the three at the far end: 57 px of it at 412 px, 35 at 390, 19 at 360) */
+@media (max-width: 420px) { .title-row { gap: 6px; } }
+@media (max-width: 380px) { .top h1 { font-size: 20px; } }
+
+html.toy { overflow: hidden; scrollbar-gutter: auto; }
+html.toy body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
+/* (the page begins at no height and takes what the screen has left: the viewer's band, the column's other member, is
+   never pressed. Should a screen be too small for the least of everything, the page scrolls in itself, so that nothing
+   is ever out of reach.) */
+html.toy .app { flex: 1 1 0; min-height: 0; width: 100%; display: flex; flex-direction: column; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: max(8px, env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right, 0px)) max(6px, env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px)); }
+html.toy .lane-hint { display: none; }
+html.toy .top { flex: none; position: relative; z-index: 30; }
+html.toy .title-row { margin: 0 0 6px; }
+html.toy .lede { position: absolute; left: 0; right: 0; top: 100%; margin: 0; max-width: none; max-height: min(70vh, 480px); overflow-y: auto; overscroll-behavior: contain; padding: 11px 14px 12px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--ground); box-shadow: 0 8px 28px rgba(0,0,0,0.16); font-size: 15px; }
+/* the surfaces: one row, which slides; its end fades, to say that there is more */
+html.toy .ctrl-bar { flex: none; position: relative; z-index: 20; margin: 0 0 8px; }
+html.toy .seg { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; margin: -3px; padding: 3px 34px 3px 3px; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 34px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 34px), transparent); }
+html.toy .seg::-webkit-scrollbar { display: none; }
+html.toy .seg > .chip { flex: none; }
+html.toy .custom-field { flex: none; width: 250px; max-width: none; }
+html.toy .custom-pop { position: absolute; left: 0; top: calc(100% + 3px); max-width: 100%; margin: 0; padding: 6px 10px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--ground); box-shadow: 0 6px 20px rgba(0,0,0,0.14); }
+/* The picture, and what stands under it. The column is a grid, and the picture is its first row: 140 px at least,
+   its own square at most, and between the two whatever the rows under it leave (the bar, what the scissors bring,
+   the cuts: each as tall as it is). The window that holds the picture, the bar and the features lends its three
+   rows to that grid (subgrid), so the picture's row is weighed against all that stands under it, not only against
+   what is in the window. When even the least does not fit, the grid is taller than the screen, and the page
+   scrolls in itself. (As a column of boxes that give way, which a browser without subgrid still gets, a window
+   pressed below its least let the features lie over the cuts.) */
+html.toy .work { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+html.toy .win { flex: 0 1 auto; min-height: 0; }
+html.toy .slot-main { flex: 0 1 auto; min-height: 140px; max-height: none; }
+html.toy .win-foot, html.toy .bench, html.toy .side { flex: none; }
+@supports (grid-template-rows: subgrid) {
+  /* (141 px: the window's own hairline is counted in its first row, and the picture keeps 140) */
+  html.toy .work { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(141px, auto) auto auto auto; align-content: start; gap: 0; }
+  html.toy .win { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; grid-row: 1 / span 3; }
+  html.toy .slot-main { align-self: stretch; min-height: 0; }
+  html.toy .side { grid-row: 4; margin-top: 6px; }
+}
+html.toy .info { position: absolute; right: 8px; bottom: calc(100% + 8px); z-index: 4; width: min(430px, calc(100% - 16px)); max-height: min(60vh, 420px); overflow-y: auto; overscroll-behavior: contain; padding: 11px 14px 12px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--ground); box-shadow: 0 8px 28px rgba(0,0,0,0.16); }
+html.toy .bench { padding-top: 4px; }
+html.toy .feat-bar { display: block; min-height: 0; padding: 0; }
+html.toy .feat-bar .feat-row { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; min-height: 38px; padding: 3px 26px 3px 8px; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 26px), transparent); }
+html.toy .feat-row::-webkit-scrollbar { display: none; }
+html.toy .feat-row > .feat { flex: none; }
+html.toy .feat-bar .pane-sub { display: block; height: 20px; padding: 0 10px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.toy .win .status-row { align-items: flex-start; min-height: 0; padding: 2px 8px 5px 10px; }
+html.toy .status { height: calc(3 * 1.3em); overflow-y: auto; font-size: 13.5px; line-height: 1.3; touch-action: pan-y; }
+html.toy #startover { height: 34px; margin-top: 2px; }
+/* the cuts: every card is its head, side by side, and the open one has its two rows under them all. The box keeps
+   room for a head and two rows whatever is in it (a mirror has no Twist, a surface no cut yet); with more heads than
+   one line holds it grows by a line, and beyond two fifths of the screen it scrolls in itself. */
+html.toy .cards { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 4px 6px; min-height: 130px; max-height: 42vh; padding: 6px 8px; border: 1px solid var(--hairline); border-radius: 8px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+html.toy .card { display: contents; }
+html.toy .card-head { order: 1; flex: none; height: 38px; margin: 0; padding: 0 2px; gap: 4px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--hairline); }
+html.toy .card[data-open="1"] .card-head { flex: 1 1 0; min-width: min(100%, 190px); padding: 0 4px 0 7px; background: var(--card); }
+html.toy .card[data-on="1"] .card-head { box-shadow: 0 0 0 2px var(--hi); }
+html.toy .card:not([data-open="1"]) .card-head > :not(.card-pick), html.toy .card:not([data-open="1"]) .card-pick > :not(.no), html.toy .card:not([data-open="1"]) .row { display: none; }
+html.toy .card:not([data-open="1"]) .card-pick { justify-content: center; height: 100%; min-width: 40px; padding: 0 9px; }
+html.toy .card .row { order: 2; flex: 1 1 100%; min-height: 34px; }
+html.toy .card .btn-quiet { height: 32px; }
+html.toy .empty { flex: 1 1 100%; padding: 4px 6px; border: 0; font-size: 14px; }
+/* the notes: not in the page, but over it when asked for */
+html.toy .notes { display: none; }
+/* (the sheet ends above the viewer's band, --host-foot, so that no line of it is read through the band's own) */
+html.toy .notes[data-sheet="1"] { display: block; position: fixed; inset: 0 0 var(--host-foot, 0px) 0; z-index: 70; margin: 0; border: 0; overflow-y: auto; overscroll-behavior: contain; background: var(--ground); padding: max(10px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) calc(24px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+html.toy .notes[data-sheet="1"] summary { position: sticky; top: 0; z-index: 1; padding: 6px 52px 8px 0; background: var(--ground); font-size: 18px; list-style: none; cursor: default; pointer-events: none; }
+html.toy .notes[data-sheet="1"] summary::-webkit-details-marker { display: none; }
+html.toy .notes[data-sheet="1"] .notes-close { display: inline-grid; position: fixed; right: max(10px, env(safe-area-inset-right, 0px)); top: max(8px, env(safe-area-inset-top, 0px)); z-index: 2; width: 38px; height: 38px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); }
+html.toy .notes[data-sheet="1"] .notes-body { margin: 0 auto; }
+/* (a phone held sideways: the cuts stand beside the picture, not under it) */
+@media (max-height: 520px) and (min-width: 600px) and (max-width: 899px) {
+  html.toy .work { display: flex; flex-direction: row; align-items: flex-start; gap: 6px; }
+  html.toy .win { display: flex; flex: 1 1 0; min-width: 0; max-height: 100%; }
+  html.toy .side { flex: 0 0 min(300px, 40%); align-self: stretch; min-height: 0; margin-top: 0; }
+  html.toy .cards { max-height: 100%; }
+  html.toy .slot-main { align-self: auto; min-height: 110px; }
+}
+@media (min-width: 900px) {
+  html.toy .seg { flex-wrap: wrap; overflow: visible; margin: 0; padding: 0; -webkit-mask-image: none; mask-image: none; }
+  html.toy .custom-field { flex: 1 1 220px; width: auto; max-width: 300px; }
+  /* (two columns, as on the full page: the window in the first, as tall as the screen leaves, and in it the picture gives way) */
+  html.toy .work { display: grid; grid-template-rows: minmax(0, 1fr); align-content: normal; align-items: start; gap: 12px; }
+  html.toy .work[data-dec="1"] { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+  html.toy .win { display: flex; grid-row: auto; position: static; max-height: 100%; }
+  html.toy .slot-main { align-self: auto; min-height: 140px; }
+  html.toy .side { grid-row: auto; margin-top: 0; min-height: 0; max-height: 100%; overflow-y: auto; }
+}

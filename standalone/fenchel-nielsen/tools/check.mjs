@@ -2993,6 +2993,351 @@ try {
     ok(near3(turnBy(n0, n1), [-2.4, 0, 0], 1e-6) && stroke.sw <= stroke.vw && nb.ok && !nb.blurActive, 'a phone: a finger that slides 300 px up the figure and rests turns it 2.4 radians, under the pole and on, and the picture it stops on is sharp', `(turned ${(-turnBy(n0, n1)[0]).toFixed(3)}; the figure ${Math.round(stroke.w)} px wide in a page of ${stroke.vw})`);
     await N.context().close();
   }
+  // ---- the toy (his note, Thu 3 Dec 2026: "As a high level comment, I should avoid needing to scroll on phone, the layout
+  // should be compact. Maybe add version "?toy" or something that simplifies the interface for no-scroll operation and
+  // a way to get to it from the main screen"): the word after the title lays the page out on one screen
+  {
+    const phone = { viewport: { width: 448, height: 880 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+    /**
+     * How the page lies on the screen: does anything scroll (the document, or the page in itself); the picture, the
+     * window, the features' box and the cuts' box; every control that is shown, and those of them that end outside the
+     * screen or under the viewer's band (`foot`: the band's head, or the foot of the screen where there is no band).
+     */
+    const lie = (pg) => pg.evaluate(() => {
+      const st = window.fn.state(), H = window.innerHeight, W = window.innerWidth, de = document.documentElement;
+      const bandEl = document.querySelector('body > [data-ss-colophon]'), band = bandEl ? bandEl.getBoundingClientRect() : null, foot = band ? band.top : H;
+      const shown = (el) => { if (!el) return false; const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden') return false; const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; };
+      const r = (el) => { const b = el.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height, r: b.right, b: b.bottom }; };
+      const seen = [], out = [];
+      for (const id of ['toy', 'about-btn', 'theme', 'dec-top', 'dec', 'tab-pattern', 'tab-surface', 'info-btn', 'print-pick', 'slot-main', 'feats', 'sub3', 'status', 'startover', 'cards', 'cut', 'reset2', 'reset3', 'zip-open']) {
+        const el = document.getElementById(id);
+        if (!shown(el)) continue;
+        seen.push(id);
+        const b = el.getBoundingClientRect();
+        if (b.top < -0.5 || b.left < -0.5 || b.right > W + 0.5 || b.bottom > foot + 0.5) out.push(id);
+      }
+      for (const el of document.querySelectorAll('#cards .card[data-open="1"] input, #cards .card-head')) { if (!shown(el)) continue; const b = el.getBoundingClientRect(); if (b.left < -0.5 || b.right > W + 0.5 || b.bottom > foot + 0.5) out.push(el.id || 'a card\'s head'); }
+      const app = document.querySelector('.app'), box = (id) => (shown(document.getElementById(id)) ? r(document.getElementById(id)) : null);
+      return { toy: st.toy, cls: de.classList.contains('toy'), docScrolls: de.scrollHeight > H + 0.5 || de.scrollWidth > W + 0.5, appScrolls: app.scrollHeight > app.clientHeight + 0.5, slot: box('slot-main'), win: box('win'), bench: box('bench'), cards: box('cards'), status: box('status'), seen, out, foot, band: band ? { y: band.top, h: band.height, b: band.bottom } : null, H, W };
+    });
+    const still = (g) => !g.docScrolls && !g.appScrolls;
+    const sameBox = (a, b) => !!a && !!b && Math.abs(a.x - b.x) < 0.6 && Math.abs(a.y - b.y) < 0.6 && Math.abs(a.w - b.w) < 0.6 && Math.abs(a.h - b.h) < 0.6;
+    const px = (b) => (b ? `${Math.round(b.w)} by ${Math.round(b.h)} px at ${Math.round(b.x)}, ${Math.round(b.y)}` : 'not shown');
+    /** The row of surfaces: how many lines its chips stand on, whether it slides, and whether the surface that is up is in sight in it. */
+    const rowOf = (pg) => pg.evaluate(() => {
+      const seg = document.querySelector('.ctrl-bar .seg'), a = seg.getBoundingClientRect(), chips = [...seg.querySelectorAll('.chip')];
+      const on = seg.querySelector('.chip[aria-pressed="true"]') || seg.querySelector('.custom-field'), b = on.getBoundingClientRect();
+      return { lines: new Set(chips.map((c) => Math.round(c.getBoundingClientRect().top))).size, slides: seg.scrollWidth > seg.clientWidth + 1, at: seg.scrollLeft, inSight: b.left >= a.left - 0.5 && b.right <= a.right + 0.5, pressed: on.dataset ? on.dataset.sig || 'field' : 'field', h: a.height };
+    });
+    /** The cuts' cards as they are shown: which is open, and what each shows. */
+    const cardsOf = (pg) => pg.evaluate(() => [...document.querySelectorAll('#cards .card')].map((c) => {
+      const vis = (el) => !!el && el.getClientRects().length > 0, head = c.querySelector('.card-head').getBoundingClientRect();
+      return { id: Number(c.dataset.cut), open: c.dataset.open === '1', parts: vis(c.querySelector('.parts')), rows: [...c.querySelectorAll('.row')].filter(vis).length, join: vis(c.querySelector('.join')), no: c.querySelector('.no').textContent, headW: head.width, top: head.top, expanded: c.querySelector('.card-pick').getAttribute('aria-expanded') };
+    }));
+    const addBand = (pg) => pg.evaluate(() => { const d = document.createElement('div'); d.setAttribute('data-ss-chrome', '1'); d.setAttribute('data-ss-colophon', ''); d.style.cssText = 'position:sticky;bottom:0;z-index:2147483000;pointer-events:none;height:50px;line-height:50px;text-align:center;font-size:13px'; d.textContent = 'Made by asking an agent'; document.body.appendChild(d); });
+    const kept = (pg) => pg.evaluate(() => { try { return localStorage.getItem('fn_toy_v1'); } catch { return 'no storage'; } });
+    const cutPair = async (pg, a, b) => { await pg.tap(`.feat[data-key="${a}"]`); await pg.tap(`.feat[data-key="${b}"]`); await pg.waitForTimeout(150); await pg.tap('#cut'); await rest(pg); };
+
+    // (the page as a visitor first sees it, on his phone)
+    let { ctx: xc, page: P } = await open(phone, 'k=234567', true, true);
+    await rest(P);
+    let g = await P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), b = document.getElementById('toy'), t = r('#toy'), h = r('.title-row h1'), row = r('.title-row'); return { text: b.textContent.trim(), pressed: b.getAttribute('aria-pressed'), title: b.title, mid: Math.abs((t.top + t.bottom) / 2 - (h.top + h.bottom) / 2), inScreen: t.left >= 0 && t.right <= window.innerWidth && t.top >= 0, size: [t.width, t.height], oneLine: h.height < 34, rowH: row.height, afterTitle: t.left > h.right }; });
+    let full = await lie(P), st = await state(P);
+    ok(g.text === 'toy' && g.pressed === 'false' && g.mid < 6 && g.inScreen && g.afterTitle && g.size[0] >= 40 && g.size[1] >= 36 && g.oneLine && /one screen/.test(g.title), 'the main screen has the word "toy" in the title\'s row, large enough for a finger, and the title keeps to one line', `(${Math.round(g.size[0])} by ${Math.round(g.size[1])} px; the row ${Math.round(g.rowH)} px tall)`);
+    ok(!st.toy && !full.cls && !/toy/.test(st.address) && (await kept(P)) === null && (await rowOf(P)).lines > 1, 'until it is pressed the page is the full one: its surfaces on several lines, no word of the toy in the address, nothing kept on the device');
+    {
+      const { ctx: nc, page: N } = await open({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, '', true, true);
+      const n = await N.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), h = r('.title-row h1'), t = r('#toy'), last = r('#theme'); return { oneLine: h.height < 34, rowH: r('.title-row').height, inScreen: t.right <= window.innerWidth && last.right <= window.innerWidth, sw: document.documentElement.scrollWidth, vw: window.innerWidth }; });
+      ok(n.oneLine && n.rowH <= 37 && n.inScreen && n.sw <= n.vw, 'a phone 360 px wide: the title, the scissors, the word and the two icons stand on one line (the title took two there before)', `(the row ${Math.round(n.rowH)} px tall)`);
+      await nc.close();
+    }
+    // pressed
+    await P.tap('#toy'); await rest(P);
+    st = await state(P);
+    let t0 = await lie(P);
+    ok(st.toy && t0.cls && /[&]toy=1$/.test(st.address) && (await kept(P)) === '1' && (await P.getAttribute('#toy', 'aria-pressed')) === 'true', 'pressed, the page is a toy: the word is lit, the address ends in toy=1, and the device keeps the choice', `(${st.address})`);
+    ok(still(t0) && t0.out.length === 0, 'nothing of it scrolls, and everything shown is inside the screen', `(${t0.seen.length} controls${t0.out.length ? '; outside: ' + t0.out.join(' ') : ''})`);
+    ok(Math.abs(t0.slot.w - t0.slot.h) < 1 && t0.slot.w >= 448 - 20 && t0.slot.w > full.slot.w + 40, 'the picture is square and as wide as the screen: there is no strip to scroll by beside it any more', `(${px(t0.slot)}; on the full page ${px(full.slot)})`);
+    g = await P.evaluate(() => { const h = document.querySelector('.lane-hint'), n = document.getElementById('notes'); return { hint: !!h && getComputedStyle(h).display !== 'none', notes: getComputedStyle(n).display, html: getComputedStyle(document.documentElement).overflowY }; });
+    ok(!g.hint && g.notes === 'none' && g.html === 'hidden', 'the word "scroll" beside the picture is gone, and the notes are not in the page');
+    let row = await rowOf(P);
+    ok(row.lines === 1 && row.slides && row.inSight && row.pressed === '234567' && row.h < 50, 'the surfaces stand in one row that slides, and the surface that is up is in sight in it', `(the row ${Math.round(row.h)} px tall, slid ${Math.round(row.at)} px)`);
+    await P.evaluate(() => document.querySelector('.chip[data-sig="222f"]').click()); await rest(P);
+    row = await rowOf(P);
+    ok((await state(P)).sig === '222f' && row.inSight && row.at > 200, 'a surface from the far end of the row, when it comes up, is brought into sight', `(slid ${Math.round(row.at)} px)`);
+    await P.tap('.chip[data-sig="234567"]'); await rest(P);
+    row = await rowOf(P);
+    ok((await state(P)).sig === '234567' && row.inSight, 'a tap on a chip of the row brings that surface up, as on the full page');
+    // the scissors
+    const plain = await lie(P);
+    await P.tap('#dec'); await rest(P);
+    let d0 = await lie(P);
+    ok(still(d0) && d0.out.length === 0 && !!d0.bench && !!d0.cards, 'the scissors bring the features, what the page says and the cuts, all on the screen: nothing scrolls', `(${d0.seen.length} controls; the cuts' box ends ${Math.round(d0.H - d0.cards.b)} px above the foot of the screen)`);
+    ok(sameBox(plain.slot, d0.slot), 'and on a screen this tall the picture is not moved or resized by them', `(${px(d0.slot)})`);
+    g = await P.evaluate(() => { const fs = [...document.querySelectorAll('#feats .feat')], sub = document.getElementById('sub3').getBoundingClientRect(), e = document.querySelector('#cards .empty'); return { lines: new Set(fs.map((f) => Math.round(f.getBoundingClientRect().top))).size, n: fs.length, subH: sub.height, empty: e ? e.textContent : '' }; });
+    ok(g.lines === 1 && g.n === 6 && g.subH <= 22 && /No cuts yet/.test(g.empty), 'the features stand in one row, what to tap is one line, and the cuts\' box says that there is no cut yet');
+    // a tap lands where the finger is
+    {
+      const a = await discAt(P, 2);
+      await P.touchscreen.tap(a[0], a[1]); await P.waitForTimeout(250);
+      ok((await state(P)).sel.join() === 'f2', 'a tap on a cone point in the picture, which is larger and stands higher than on the full page, lands on it');
+      await P.evaluate(() => window.fn.choose(null)); await P.waitForTimeout(100);
+    }
+    // cuts
+    await cutPair(P, 'f0', 'f1');
+    st = await state(P);
+    let d1 = await lie(P), cs = await cardsOf(P);
+    ok(st.cuts.length === 1 && cs.length === 1 && cs[0].open && cs[0].rows === 2 && cs[0].join && cs[0].parts && st.open === cs[0].id, 'a cut: its card is open, with its Length, its Twist and Join', `(cut ${cs[0].no})`);
+    ok(sameBox(d0.slot, d1.slot) && sameBox(d0.cards, d1.cards) && sameBox(d0.bench, d1.bench) && still(d1) && d1.out.length === 0, 'and nothing on the screen has moved for it: the picture, the features\' box and the cuts\' box are where they were', `(the cuts' box ${px(d1.cards)})`);
+    await cutPair(P, 'f2', 'f3'); await cutPair(P, 'f4', 'f5');
+    st = await state(P);
+    let d3 = await lie(P);
+    cs = await cardsOf(P);
+    ok(st.cuts.length === 3 && cs.filter((c) => c.open).length === 1 && cs.filter((c) => !c.open).every((c) => !c.parts && c.rows === 0 && !c.join && c.headW < 60 && c.expanded === 'false') && new Set(cs.map((c) => Math.round(c.top))).size === 1, 'three cuts: the cards stand side by side on one line, the last made open and the other two as their numbers only', `(${cs.map((c) => c.no + (c.open ? ' open' : '')).join(', ')})`);
+    ok(sameBox(d0.slot, d3.slot) && sameBox(d0.cards, d3.cards) && sameBox(d0.status, d3.status) && still(d3) && d3.out.length === 0, 'the whole page, cut into pairs of pants, is on one screen, and three cuts moved nothing', `(the picture ${px(d3.slot)}; what the page says ${Math.round(d3.status.h)} px tall throughout)`);
+    {
+      const was = cs.find((c) => c.open).id, other = cs.find((c) => !c.open).id;
+      await P.tap(`.card[data-cut="${other}"] .card-pick`); await P.waitForTimeout(200);
+      st = await state(P); cs = await cardsOf(P);
+      const d = await lie(P);
+      ok(st.open === other && cs.find((c) => c.id === other).rows === 2 && cs.find((c) => c.id === was).rows === 0 && st.sel.length === 0 && sameBox(d3.cards, d.cards) && sameBox(d3.slot, d.slot), 'a tap on a number opens that cut\'s card and shuts the other, chooses nothing, and moves nothing', `(cut ${cs.find((c) => c.open).no} open)`);
+      await P.tap(`.card[data-cut="${other}"] .card-pick`); await P.waitForTimeout(200);
+      st = await state(P);
+      ok(st.sel.length === 1 && st.open === other, 'a tap on the open card\'s head chooses, as it does on the full page (a cut that is used up: the cut round it)', `(${st.sel.join()})`);
+      await P.evaluate(() => window.fn.choose(null)); await P.waitForTimeout(100);
+      // (its Length under the hand: the words change, and nothing moves)
+      const before = await lie(P), len0 = (await state(P)).cuts.find((c) => c.id === other).len;
+      const len1 = await P.evaluate((v) => { const el = document.querySelector('#cards .card[data-open="1"] input[type=range]'); el.value = String(Number(el.value) + v); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return Number(el.value); }, -0.4);
+      await rest(P);
+      const after = await lie(P);
+      ok(Math.abs((await state(P)).cuts.find((c) => c.id === other).len - len0) > 0.05 && sameBox(before.slot, after.slot) && sameBox(before.bench, after.bench) && sameBox(before.cards, after.cards) && sameBox(before.status, after.status) && still(after), 'its Length moved: the surface changes, and no box on the screen moves or changes its size', `(length ${len0.toFixed(2)} to ${len1.toFixed(2)})`);
+      await P.tap('#cards .card[data-open="1"] .join'); await rest(P);
+      st = await state(P); cs = await cardsOf(P);
+      const dj = await lie(P);
+      ok(st.cuts.length === 2 && cs.filter((c) => c.open).length === 1 && sameBox(d3.cards, dj.cards) && sameBox(d3.slot, dj.slot) && still(dj), 'Join on the open card: two cuts are left, one of them open, and again nothing moved');
+    }
+    // what the ⓘ and the "?" say lies over the picture
+    {
+      const before = await lie(P);
+      await P.tap('#info-btn'); await P.waitForTimeout(250);
+      let o = await P.evaluate(() => { const el = document.getElementById('info'), r = el.getBoundingClientRect(), s = document.getElementById('slot-main').getBoundingClientRect(); return { pos: getComputedStyle(el).position, over: r.top < s.bottom - 20 && r.bottom <= s.bottom + 12 && r.top >= s.top, inScreen: r.left >= 0 && r.right <= window.innerWidth, text: el.innerText.length }; });
+      let now = await lie(P);
+      ok((await state(P)).info && o.pos === 'absolute' && o.over && o.inScreen && o.text > 80 && sameBox(before.slot, now.slot) && sameBox(before.cards, now.cards) && still(now), 'the ⓘ: what this surface is comes up over the foot of the picture, and pushes nothing');
+      await P.touchscreen.tap(now.slot.x + 14, now.slot.y + 14); await P.waitForTimeout(250);
+      st = await state(P);
+      ok(!st.info && st.sel.length === 0, 'a touch on the picture puts it away');
+      await P.tap('#about-btn'); await P.waitForTimeout(250);
+      o = await P.evaluate(() => { const el = document.getElementById('about'), r = el.getBoundingClientRect(), s = document.getElementById('slot-main').getBoundingClientRect(); return { shown: !el.hidden && r.height > 0, pos: getComputedStyle(el).position, over: r.bottom > s.top + 20, inScreen: r.left >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight, text: el.innerText }; });
+      now = await lie(P);
+      ok(o.shown && o.pos === 'absolute' && o.over && o.inScreen && /toy/.test(o.text) && sameBox(before.slot, now.slot) && still(now), 'the "?": the paragraph comes down over the surfaces and the picture, pushes nothing, and says what the word "toy" does');
+      await P.touchscreen.tap(now.slot.r - 14, now.slot.b - 14); await P.waitForTimeout(250);
+      ok((await state(P)).about === false, 'a touch beside it puts it away');
+      await P.tap('#about-btn'); await P.waitForTimeout(200);
+      await P.tap('#about-more'); await P.waitForTimeout(300);
+      st = await state(P);
+      o = await P.evaluate(() => { const n = document.getElementById('notes'), r = n.getBoundingClientRect(), c = document.getElementById('notes-close').getBoundingClientRect(); n.scrollTop = 300; return { open: n.open, pos: getComputedStyle(n).position, covers: r.left <= 0.5 && r.top <= 0.5 && r.right >= window.innerWidth - 0.5 && r.bottom >= window.innerHeight - 0.5, scrolls: n.scrollHeight > n.clientHeight + 200, at: n.scrollTop, close: c.width >= 36 && c.top >= 0 && c.right <= window.innerWidth, toyText: /Toy/.test(n.innerText), page: window.scrollY }; });
+      ok(st.notes && !st.about && o.open && o.pos === 'fixed' && o.covers && o.scrolls && o.at === 300 && o.close && o.toyText && o.page === 0, 'its last words, "What is drawn": the notes come up over the whole page and scroll in themselves, with a button to close them; the page under them does not move');
+      await P.tap('#notes-close'); await P.waitForTimeout(250);
+      now = await lie(P);
+      ok(!(await state(P)).notes && (await P.evaluate(() => getComputedStyle(document.getElementById('notes')).display)) === 'none' && sameBox(before.slot, now.slot) && still(now), 'the button puts them away, and the page is as it was');
+      await P.evaluate(() => { document.getElementById('about-btn').click(); document.getElementById('about-more').click(); }); await P.waitForTimeout(250);
+      const up = (await state(P)).notes;
+      await P.keyboard.press('Escape'); await P.waitForTimeout(250);
+      ok(up && !(await state(P)).notes && (await state(P)).cuts.length === 2, 'and so does Escape');
+    }
+    // the surface, and Zip it up
+    await P.tap('#tab-surface'); await rest(P);
+    st = await state(P);
+    let s1 = await lie(P);
+    ok(st.main === 'surface' && /tab=surface/.test(st.address) && /[&]toy=1$/.test(st.address) && still(s1) && s1.out.length === 0 && s1.seen.includes('zip-open') && sameBox(d3.slot, s1.slot), 'Surface: the figure stands where the pattern stood, with Zip it up on it; still one screen', `(${st.address.replace(/^.*[&]c=[^&]*/, '…')})`);
+    {
+      const a = await spikeAt(P, 3) || await spikeAt(P, 2) || await spikeAt(P, 5);
+      if (a) { await P.touchscreen.tap(a[0], a[1]); await P.waitForTimeout(300); }
+      ok(!!a && (await state(P)).sel.length === 1, 'a tap on a cone point of the figure lands on it', `(${(await state(P)).sel.join()})`);
+      await P.evaluate(() => window.fn.choose(null)); await P.waitForTimeout(100);
+    }
+    await P.tap('#zip-open'); await P.waitForTimeout(700);
+    g = await P.evaluate(() => { const z = window.fn.zip.state(), r = document.getElementById('zipview').getBoundingClientRect(); return { open: z.open, covers: r.top <= 0.5 && r.bottom >= window.innerHeight - 0.5, address: window.fn.state().address }; });
+    ok(g.open && g.covers && /toy=1[&]zip=0$/.test(g.address), 'Zip it up opens over the toy as over the full page', `(${g.address.replace(/^.*[&]c=[^&]*/, '…')})`);
+    await P.tap('#zip-close'); await P.waitForTimeout(400);
+    s1 = await lie(P);
+    ok(!(await P.evaluate(() => window.fn.zip.state().open)) && (await state(P)).toy && still(s1) && s1.out.length === 0, 'and closed, the toy is as it was');
+    await P.tap('#tab-pattern'); await rest(P);
+    // night
+    await P.tap('#theme'); await P.waitForTimeout(400);
+    ok((await state(P)).dark && (await inked(P, 'c2')) > 12 && still(await lie(P)), 'night mode: the toy paints, and is still one screen');
+    await P.tap('#theme'); await P.waitForTimeout(300);
+
+    // the address and the device
+    {
+      const P2 = await xc.newPage();
+      P2.on('pageerror', (e) => errors.push('toy: ' + e.message));
+      const go = async (tail) => { await P2.goto('about:blank'); await P2.goto(base + tail, { waitUntil: 'load' }); await P2.waitForFunction(() => window.fn && window.fn.state); await P2.waitForTimeout(500); };
+      await go('');
+      let s2 = await state(P2), l2 = await lie(P2);
+      ok(s2.toy && s2.sig === '3333' && /[&]toy=1$/.test(s2.address) && still(l2) && l2.out.length === 0, 'the page opened afresh on this device, at its bare address, is a toy: the device remembers', `(${s2.address})`);
+      await go('#k=o33&toy=0');
+      s2 = await state(P2);
+      ok(!s2.toy && s2.sig === 'o33' && !/toy/.test(s2.address) && (await kept(P2)) === '1', 'an address that says toy=0 opens the full page all the same, and leaves what the device keeps alone');
+      await P2.evaluate(() => { location.hash = 'k=2345&toy=1'; }); await P2.waitForTimeout(600);
+      s2 = await state(P2);
+      ok(s2.toy && s2.sig === '2345', 'an address handed to the open page (as the viewer round a framed page does) is read for the toy too: toy=1 makes it one');
+      await P2.evaluate(() => { location.hash = 'k=2345&toy=0'; }); await P2.waitForTimeout(600);
+      ok(!(await state(P2)).toy, 'and toy=0 the full page again');
+      await P2.close();
+    }
+    await P.tap('#toy'); await rest(P);
+    st = await state(P);
+    const back = await lie(P);
+    ok(!st.toy && !back.cls && !/toy/.test(st.address) && (await kept(P)) === null && (await rowOf(P)).lines > 1 && Math.abs(back.slot.w - full.slot.w) < 1 && st.cuts.length === 2, 'pressed again, the word gives the full page back, with what was cut: the surfaces on their lines, the strip beside the picture, and nothing kept on the device', `(the picture ${px(back.slot)})`);
+    g = await P.evaluate(() => { const picks = [...document.querySelectorAll('#cards .card-pick')], cards = [...document.querySelectorAll('#cards .card')]; return { rows: cards.every((c) => [...c.querySelectorAll('.row')].every((r) => r.getClientRects().length > 0)), noExpanded: picks.every((p) => !p.hasAttribute('aria-expanded')), n: cards.length }; });
+    ok(g.n === 2 && g.rows && g.noExpanded, 'and there every card shows its sliders again');
+    await xc.close();
+
+    // a link, on a device that never pressed the word
+    {
+      const { ctx: lc, page: L } = await open(phone, 'k=o33&toy=1', true, true);
+      await rest(L);
+      const s = await state(L), l = await lie(L);
+      ok(s.toy && s.sig === 'o33' && still(l) && l.out.length === 0 && (await kept(L)) === null, 'a link that ends in toy=1 opens the page as a toy on any device, and the device keeps nothing for it', `(${s.address})`);
+      await lc.close();
+      const { ctx: bc, page: B } = await open(phone, 'toy', true, true);
+      const b = await state(B);
+      ok(b.toy && b.sig === '3333' && /^k=3333.*[&]toy=1$/.test(b.address), '#toy alone asks for it too, on the surface the page opens with', `(${b.address})`);
+      await bc.close();
+      const qc = await browser.newContext(phone), Q = await qc.newPage();
+      Q.on('pageerror', (e) => errors.push('toy: ' + e.message));
+      await Q.goto(base + (base.includes('?') ? '&' : '?') + 'toy', { waitUntil: 'load' });
+      await Q.waitForFunction(() => window.fn && window.fn.state); await Q.waitForTimeout(500);
+      const q0 = await state(Q), had = await Q.evaluate(() => /(^|[?&])toy($|[&=])/.test(location.search));
+      await Q.tap('#toy'); await rest(Q);
+      const q1 = await state(Q), has = await Q.evaluate(() => /(^|[?&])toy($|[&=])/.test(location.search));
+      ok(q0.toy && had && !q1.toy && !has, '?toy asks for it as well; and when the word is then pressed, the ?toy leaves the address, so that the page does not open as a toy again');
+      await qc.close();
+    }
+
+    // the viewer's band: a framed page has it at the foot of the screen
+    {
+      const cut3 = 'k=234567&p=01a.b45.23c.cba&c=3.53323_0_1/4.29601_0_3/4.18903_0_2&toy=1';
+      const { ctx: vc, page: V } = await open({ viewport: { width: 448, height: 800 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, cut3, true, true);
+      await addBand(V); await rest(V);
+      let v = await lie(V);
+      ok(v.toy && (await state(V)).cuts.length === 3 && still(v) && v.out.length === 0 && v.band.h >= 49.5 && Math.abs(v.band.b - v.H) < 1 && v.cards.b <= v.band.y + 0.5, 'with the band Spacesheep\'s viewer adds at the foot of a framed page: the band keeps its room, and the whole toy, with three cuts, ends above it', `(the band from ${Math.round(v.band.y)} px of ${v.H}; the cuts' box ends at ${Math.round(v.cards.b)})`);
+      ok(v.slot.h < v.slot.w - 20 && v.slot.h >= 140 && v.slot.w >= 448 - 20, 'on a screen this short the picture gives way, and nothing else does', `(${px(v.slot)})`);
+      await V.evaluate(() => { document.getElementById('about-btn').click(); document.getElementById('about-more').click(); }); await V.waitForTimeout(300);
+      g = await V.evaluate(() => { const n = document.getElementById('notes').getBoundingClientRect(), b = document.querySelector('[data-ss-colophon]').getBoundingClientRect(); return { sheet: n.bottom, band: b.top }; });
+      ok((await state(V)).notes && g.sheet <= g.band + 0.5 && g.sheet > g.band - 2, 'and the notes\' sheet ends at the band\'s head: no line of it is read through the band', `(the sheet ends at ${Math.round(g.sheet)}, the band begins at ${Math.round(g.band)})`);
+      await vc.close();
+      const { ctx: mc, page: M } = await open({ viewport: { width: 360, height: 640 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, cut3, true, true);
+      await addBand(M); await rest(M);
+      v = await lie(M);
+      ok(still(v) && v.out.length === 0 && v.slot.h >= 140, 'a small phone, 360 by 640 px, with the band: still one screen, the picture smaller', `(${px(v.slot)})`);
+      await mc.close();
+      const { ctx: tc, page: T } = await open({ viewport: { width: 360, height: 470 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, cut3, true, true);
+      await rest(T);
+      v = await lie(T);
+      g = await T.evaluate(() => { const app = document.querySelector('.app'); app.scrollTop = 1e5; const c = document.getElementById('cards').getBoundingClientRect(); return { at: app.scrollTop, cards: c.bottom, H: window.innerHeight }; });
+      ok(!v.docScrolls && v.appScrolls && g.at > 0 && g.cards <= g.H + 0.5 && Math.abs(v.slot.h - 140) < 1, 'a screen too small for the least of everything (360 by 470 px): the picture keeps its least height and the page scrolls in itself, so the cuts can still be reached', `(scrolled ${Math.round(g.at)} px; the picture ${px(v.slot)})`);
+      await tc.close();
+    }
+
+    // a wide screen, and a phone held sideways
+    {
+      const cut3 = 'k=234567&p=01a.b45.23c.cba&c=3.53323_0_1/4.29601_0_3/4.18903_0_2&toy=1';
+      const { ctx: wc, page: W } = await open({ viewport: { width: 1280, height: 800 } }, cut3, true, true);
+      await rest(W);
+      let w = await lie(W);
+      const wr = await rowOf(W);
+      g = await W.evaluate(() => { const s = document.getElementById('slot-small').getBoundingClientRect(), c = document.getElementById('cards').getBoundingClientRect(), win = document.getElementById('win').getBoundingClientRect(); return { small: s.width > 200 && s.height > 150 && s.left >= win.right, under: c.top >= s.bottom - 1, beside: c.left >= win.right }; });
+      ok(w.toy && still(w) && w.out.length === 0 && wr.lines > 1 && !wr.slides && g.small && g.under && g.beside, 'a wide screen: the toy is one screen there too; the surfaces wrap (there is room), the other picture stands beside the main one and the cuts under it', `(the picture ${px(w.slot)})`);
+      await W.setViewportSize({ width: 800, height: 700 }); await W.waitForTimeout(400);
+      const r0 = await rowOf(W);
+      await W.mouse.move(400, 70); await W.mouse.wheel(0, 240); await W.waitForTimeout(250);
+      const r1 = await rowOf(W);
+      w = await lie(W);
+      ok(r0.lines === 1 && r0.slides && r1.at > r0.at + 100 && still(w) && (await W.evaluate(() => window.scrollY)) === 0, 'a narrower window with a mouse: the surfaces are one row again, and the wheel, which only goes up and down, slides it', `(from ${Math.round(r0.at)} to ${Math.round(r1.at)} px)`);
+      await wc.close();
+      const { ctx: sc2, page: S2 } = await open({ viewport: { width: 880, height: 448 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, cut3, true, true);
+      await rest(S2);
+      const s = await lie(S2);
+      ok(still(s) && s.out.length === 0 && s.cards.x >= s.win.r - 1 && s.slot.h >= 110, 'a phone held sideways: the cuts stand beside the picture, and it is still one screen', `(the picture ${px(s.slot)}; the cuts' box ${px(s.cards)})`);
+      await sc2.close();
+    }
+
+    // the simplified page is never a toy
+    if (simpleUrl) {
+      const sx = await browser.newContext({ viewport: { width: 448, height: 880 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }), SP = await sx.newPage();
+      SP.on('pageerror', (e) => errors.push('toy, simple: ' + e.message));
+      await SP.goto(simpleUrl + '#toy=1', { waitUntil: 'load' });
+      await SP.waitForFunction(() => window.fn && window.fn.state); await SP.waitForTimeout(400);
+      const r = await SP.evaluate(() => { window.fn.setToy(true, true); return { toy: window.fn.state().toy, cls: document.documentElement.classList.contains('toy'), word: !!document.getElementById('toy'), address: window.fn.state().address }; });
+      ok(!r.toy && !r.cls && !r.word && !/toy/.test(r.address), 'the simplified page, "Pairs of pants", has no such word and is never a toy, whatever its address says');
+      await sx.close();
+    }
+  }
+  // ---- the title's row (his note, Thu 3 Dec 2026: "the two icons, the question mark and the changing of night mode
+  // versus dark mode, I think it should be on the right. Where is the cut icon? Uh, stay on the left. So I want to make
+  // sure the cut is especially kind of like separate, not mixed in with the other icons.")
+  {
+    /** How the title's row lies: what stands in it, how far the scissors are from the title and from the next control, and where the row and its last control end. */
+    const titleRow = (pg) => pg.evaluate(() => {
+      const r = (q) => document.querySelector(q).getBoundingClientRect(), mid = (b) => (b.top + b.bottom) / 2;
+      const row = r('.title-row'), h = r('.title-row h1'), cut = r('#dec-top'), toy = r('#toy'), q = r('#about-btn'), th = r('#theme');
+      const app = document.querySelector('.app'), ab = app.getBoundingClientRect(), cs = getComputedStyle(app);
+      return {
+        order: [...document.querySelector('.title-row').children].filter((c) => /^(H1|BUTTON)$/.test(c.tagName) && c.getClientRects().length).map((c) => c.id || 'h1').join(' '),
+        afterTitle: cut.left - h.right, alone: Math.min(toy.left, q.left, th.left) - cut.right, between: [q.left - toy.right, th.left - q.right],
+        end: row.right - th.right, toScreen: window.innerWidth - th.right, toPage: (ab.right - parseFloat(cs.paddingRight)) - th.right,
+        level: Math.max(...[cut, toy, q, th].map((b) => Math.abs(mid(b) - mid(h)))), rowH: row.height, wide: document.documentElement.scrollWidth - window.innerWidth,
+      };
+    });
+    const says = (t) => `(the scissors ${Math.round(t.afterTitle)} px after the title and ${Math.round(t.alone)} px before the next control; the others ${t.between.map((d) => Math.round(d)).join(' and ')} px apart; the last ${Math.round(t.toScreen)} px from the screen's edge)`;
+    const phone = { viewport: { width: 448, height: 880 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+
+    // (his phone)
+    const { ctx: xc, page: P } = await open(phone, 'k=234567', true, true);
+    await rest(P);
+    const t = await titleRow(P);
+    ok(t.order === 'h1 dec-top toy about-btn theme' && t.afterTitle >= 0 && t.afterTitle <= 12 && t.level < 6 && t.rowH <= 37, 'the title\'s row on his phone: the scissors right after the title, then the word, the "?" and night mode, all on the title\'s one line', `(${t.order})`);
+    ok(Math.abs(t.end) <= 0.5 && t.toScreen <= 12 && t.wide <= 0 && t.between.every((d) => d >= 4 && d <= 12), 'the "?" and night mode stand at the right end of the row, and the row ends at the screen\'s edge', says(t));
+    ok(t.alone >= 60 && t.alone >= 5 * Math.max(...t.between), 'the scissors stand apart from them: the gap after the scissors is several times the gaps among the others (65 px lay between the scissors and the "?" before, and the row ended 60 px short of the screen\'s edge)', says(t));
+    await P.tap('#about-btn'); await P.waitForTimeout(250);
+    const a = await P.evaluate(() => { const p = document.getElementById('about'), b = p.getBoundingClientRect(), row = document.querySelector('.title-row').getBoundingClientRect(); return { up: !p.hidden && b.height > 20, under: b.top >= row.bottom - 0.5, left: b.left - row.left, lit: document.getElementById('about-btn').getAttribute('aria-expanded') }; });
+    let t2 = await titleRow(P);
+    ok(a.up && a.lit === 'true' && a.under && Math.abs(a.left) < 1.5 && Math.abs(t2.alone - t.alone) < 0.5 && Math.abs(t2.end - t.end) < 0.5, 'the "?" at the right end still opens its paragraph under the row, from the row\'s left, and nothing in the row moves for it');
+    await P.tap('#about-btn'); await P.waitForTimeout(150);
+    await P.tap('#dec-top'); await rest(P);
+    t2 = await titleRow(P);
+    ok((await state(P)).dec && (await P.getAttribute('#dec-top', 'aria-pressed')) === 'true' && Math.abs(t2.alone - t.alone) < 0.5 && Math.abs(t2.afterTitle - t.afterTitle) < 0.5 && Math.abs(t2.end - t.end) < 0.5, 'the scissors by the title still turn the cutting on, and nothing in the row moves for it');
+    await P.tap('#theme'); await P.waitForTimeout(250);
+    ok((await P.evaluate(() => document.documentElement.dataset.theme)) === 'dark' && (await P.getAttribute('#theme', 'aria-pressed')) === 'true', 'and night mode, at the very end of the row, still turns the page dark');
+    await xc.close();
+
+    // (narrower phones: the row has less to give, and what it has lies after the scissors)
+    for (const [w, least] of [[412, 40], [390, 28], [360, 16]]) {
+      const { ctx: nc, page: N } = await open({ viewport: { width: w, height: 800 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=234567', true, true);
+      const n = await titleRow(N);
+      ok(n.rowH <= 37 && Math.abs(n.end) <= 0.5 && n.toScreen <= 12 && n.wide <= 0 && n.afterTitle <= 12 && n.alone >= least && n.alone >= 2.5 * Math.max(...n.between), `a phone ${w} px wide: one line still, night mode at the screen's edge, and the scissors apart from the three at the far end`, says(n));
+      await nc.close();
+    }
+
+    // (a desk: the three stood right after the scissors there, four in a row)
+    for (const [w, least] of [[700, 250], [1280, 600], [1600, 600]]) {
+      const { ctx: dc, page: D } = await open({ viewport: { width: w, height: 800 } }, 'k=234567', true, true);
+      const d = await titleRow(D);
+      ok(d.order === t.order && d.afterTitle >= 0 && d.afterTitle <= 12 && d.level < 6 && Math.abs(d.end) <= 0.5 && Math.abs(d.toPage) <= 1 && d.wide <= 0 && d.alone >= least, `a window ${w} px wide: the scissors right after the title, and the word, the "?" and night mode at the far end of the page's width`, says(d));
+      await dc.close();
+    }
+
+    // (the toy has the same row)
+    {
+      const { ctx: tc, page: T } = await open(phone, 'k=234567&toy=1', true, true);
+      await rest(T);
+      const y = await titleRow(T);
+      ok((await state(T)).toy && y.order === t.order && Math.abs(y.end) <= 0.5 && y.toScreen <= 12 && y.afterTitle <= 12 && y.alone >= 60, 'the toy has the same row: the scissors by the title, the rest at the screen\'s edge', says(y));
+      await tc.close();
+    }
+  }
   // ---- dark
   ({ ctx, page } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=2345'));
   ok((await state(page)).sig === '2345' && (await inked(page, 'c2')) > 12, 'dark: the page opens and paints');

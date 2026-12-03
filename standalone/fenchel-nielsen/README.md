@@ -350,11 +350,11 @@ not drawn here either: each is called a frieze, with a link that opens it in Two
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 237 tests, about a minute with two workers (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (6 on what the ⓘ says: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (28 on the weave's engine: test/weave.test.js, 11 on its colours: test/weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (13 on the chainmail holding still: test/chain-steady.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 249 tests, about a minute with two workers (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (6 on what the ⓘ says: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (28 on the weave's engine: test/weave.test.js, 11 on its colours: test/weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (13 on the chainmail holding still: test/chain-steady.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>]   # 454 checks, ten minutes on the mini (14 on the figure turning freely and its shutter) (41 on the picture first) (8 on the word in the strip) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>]   # 533 checks, about seventeen minutes on the mini (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (41 on the picture first) (8 on the word in the strip) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -1527,7 +1527,7 @@ rule of the address; what the ⓘ says and how (Euler characteristic and area; t
 
 ## The later notes of Thu 3 Dec 2026
 
-Seven notes that day, after "The picture first" went out, each sent while the one before was being built
+Eight notes that day, after "The picture first" went out, each sent while the one before was being built
 (`REQUESTS.md` has them whole). This section grows as they are built.
 
 ### Zip it up
@@ -1795,6 +1795,140 @@ but; 2222.
 less would show ground between two rims); one width for a whole rim, where it could taper towards its tight side;
 the hairline floor; the thin outline.
 
+### The toy: the page on one screen
+
+*"As a high level comment, I should avoid needing to scroll on phone, the layout should be compact. Maybe add
+version "?toy" or something that simplifies the interface for no-scroll operation and a way to get to it from the
+main screen"* (the second half of his first note that day).
+
+**What is built.** A word stands in the title's row: **toy**. Pressed, the page is laid out on one screen, and
+neither the page nor anything in it has to be scrolled; pressed again, the full page is back. Nothing is taken
+away: the surfaces, both pictures, the scissors, the cuts, Zip it up and the notes are all there, each in a place
+of its own.
+
+| Part | On the full page, on his phone | In the toy |
+| --- | --- | --- |
+| the surfaces | four lines of them, and the field | one row that slides sideways: its end fades, and the pressed surface is brought into sight |
+| the picture | 376 px wide, beside the strip to scroll by | 430 px wide, the screen's width, and square unless the screen is short |
+| the features, the hint, the page's line | as tall as they come | one sliding row, one line, three lines (a longer line slides inside its three) |
+| the cuts | a card each, one under another | one box: the cuts' numbers side by side and one card open, with its Length and Twist |
+| the **?** paragraph, the ⓘ | push the page down | open over the picture; a touch outside closes them |
+| "What is drawn" | at the page's foot | a sheet over the page, with a ✕ (Escape closes it too) |
+
+In the box of cuts a tap on a number opens that cut's card, and a cut just made opens its own. The open card's head
+is the one that chooses the cut, as every head does on the full page.
+
+**Nothing moves at a press.** Every part under the picture has a height of its own, so the first cut, the third, a
+Join, a Length and the choice of a card move no other part (checked box by box). The picture is the one thing that
+gives way, and only to the screen:
+
+| Screen | The picture |
+| --- | --- |
+| 448 by 880 px, his phone | 430 by 430, with the scissors on too |
+| the same inside Spacesheep's viewer, whose band takes 50 px | 430 by 430; 430 by 412 with the scissors on |
+| 448 by 800, with the band | 430 by 332 |
+| 360 by 640, with the band | 342 by 172 |
+| 360 by 470 | 342 by 140, its least; the page then scrolls in itself, so that the cuts can still be reached |
+| a phone held sideways, 880 by 448 | 556 by 172, and the cuts beside it, not under it |
+| a desk, 1280 by 800 | 806 by 482 with the scissors on; the other picture and the cuts beside it, as on the full page |
+
+With the scissors off the picture and its bar stand at the top, and the rest of the screen is blank: the picture
+does not move when the scissors come on.
+
+**How to get to it.**
+
+- The word **toy** in the title's row, on the main screen. It is lit while the toy is on.
+- The address says `toy=1` while it is on, so a copy of the address opens the page so. `#toy`, `#toy=1` and `?toy`
+  ask for it; `toy=0` refuses it. Inside Spacesheep's viewer only what follows the `#` reaches the page:
+  `https://spacesheep.dev/@yaroslavvb/fenchel-nielsen#toy=1`.
+- The device remembers what the word was last pressed to (`localStorage`, `fn_toy_v1`), and the next visit opens
+  the same way. A link does not change what is remembered: someone sent a toy's address is not left in the toy.
+- The simplified page, "Pairs of pants", has no such word and is never a toy.
+
+**Why a switch, and not the phone's page itself.** His words are of a version beside the main one, with "a way to
+get to it from the main screen". The same day he asked for the word *scroll* in the strip beside the picture, so
+the main page is one that scrolls. To have a phone open on the toy would be one line (at the start, where neither
+the address nor the device says anything); he has not asked for it.
+
+**How** (`src/toy.js`, pure: what an address says; `src/page.js`: `setToy`, `syncOpen`, `showChip`, `openNotes`;
+`src/page.css`, everything under `html.toy`). The toy is the class `toy` on the page's root and a block of rules:
+the same elements, nothing built twice, and no script lays anything out. The body is a column as tall as the
+screen (`100dvh`); the page takes what is left of it, and the viewer's band, the column's other member, keeps its
+50 px, so nothing of the toy lies under the band. Inside the page the column is a grid whose first row is the
+picture's: 140 px at the least, its own square at the most, and between the two whatever the rows under it leave.
+The window that holds the picture, the bar and the features lends its three rows to that grid (`subgrid`), so the
+picture is weighed against all that stands under it. A browser without `subgrid` gets a plain column of boxes that
+give way, in which, on a screen too small for the least of everything, the features lie over the cuts.
+
+**Checks.** `tools/check.mjs`, "the toy" (52): the word on the main screen, 448 and 360 px wide; pressed (the
+address, what the device keeps, nothing scrolls, the picture square and wider than on the full page, the one
+sliding row, a far surface brought into sight); the scissors (all on one screen, the picture not moved); a tap on
+a cone point; one cut and three move nothing; a tap on a number opens that card; a Length moves no box; a Join;
+the ⓘ and the **?** over the picture and a touch outside; the notes' sheet; Surface, a tap on the figure and Zip it
+up over the toy; night mode; the device's memory on a new page; `toy=0`; an address that changes under the page;
+the word pressed again; a link on a fresh device keeps nothing; `#toy` alone; `?toy` leaving the address at a
+press; the viewer's band at 448 by 800 (the band keeps its 50 px, the toy ends above it, the sheet ends at its
+head); 360 by 640 with the band; 360 by 470; 1280 by 800; a mouse's wheel on the row of surfaces; sideways; the
+simplified page. `test/toy.test.js` (5): what an address says. By eye, 448 px wide with the band: the plain page,
+the scissors, one cut, three cuts on `234567`, Surface, night mode; and 1280 px.
+
+**Not judged by him:**
+
+- the word "toy" as the way in, and where it stands (with the **?** and night mode, at the row's far end);
+- a switch he presses, and not what a phone opens on (above);
+- the picture at the top and blank screen under its bar while the scissors are off (the bar at the screen's foot
+  is the other way; then the picture, or the bar, moves when the scissors come on);
+- the surfaces as one sliding row, with the field to type one in at its far end (twenty surfaces away; a typed
+  surface brings the field into sight);
+- the cuts as numbers side by side with one card open;
+- three lines for the page's line, and that a longer one slides inside them;
+- that a touch outside closes the **?** paragraph and the ⓘ;
+- that a link does not change what the device remembers;
+- a phone held sideways puts the cuts beside the picture.
+
+**Not built, not tried:** a screen under 558 px tall with the scissors on (608 inside the viewer) scrolls in
+itself, the picture keeping 140 px; the simplified page has no toy; no real phone and no Safari engine has been
+tried, only Chrome at a phone's sizes, with a band made as the viewer makes its own.
+
+### The title's row
+
+*"By the way, maybe the two icons, the question mark and the changing of— changing of night mode versus dark mode,
+I think it should be on the right. Where is the cut icon? Uh, stay on the left. So I want to make sure the cut is—
+is especially kind of like separate, not mixed in with the other icons."* (his eighth note, while the toy was
+being finished)
+
+**What was.** On a desk the scissors, the **?** and night mode stood side by side right after the title, three
+buttons in a row (the gap between them was taken out from 600 px up). On his phone the row stopped at the strip to
+scroll by, 60 px short of the screen's edge, and 65 px lay between the scissors and the **?**.
+
+**Now.** The scissors stand alone, right after the title. What is not about cutting keeps to the row's far end, at
+every width: the word toy, the **?**, night mode. On a phone the row runs to the screen's edge (it may stand in
+the strip to scroll by: no picture is beside it, and a finger that lands on a button there scrolls the page all the
+same).
+
+| Screen | From the scissors to the next control | Before |
+| --- | --- | --- |
+| 448 px, his phone | 81 px | 65 px to the **?** |
+| 412 px | 57 px | |
+| 390 px | 35 px | |
+| 360 px | 19 px (the others are 6 px apart) | |
+| 700 px | 322 px | 10 px |
+| 1280 px | 820 px | 10 px |
+
+The bar under the picture is as it was: the scissors at its left end, the two tabs beside them, the ⓘ and the list
+of prints at its right end.
+
+**Read as** a note on the title's row, the one that has a **?** and night mode. The simplified page's row (its
+title and night mode) is not changed.
+
+**Checks.** `tools/check.mjs`, "the title's row" (13): on his phone the order, the scissors right after the title,
+the last control at the screen's edge, and the gap after the scissors several times the gaps among the others; the
+**?** still opens its paragraph under the row, the scissors still turn the cutting on, night mode still turns the
+page dark, and nothing in the row moves for any of them; 412, 390 and 360 px; 700, 1280 and 1600 px; the toy.
+
+**Not judged by him:** that the word toy stands with the two at the far end; on a phone 390 px wide or less the
+gap after the scissors is 35 px or less, because the word takes 50 px of the row.
+
 ### What went out, and when
 
 | What | Commit | Spacesheep version |
@@ -1803,7 +1937,8 @@ the hairline floor; the thin outline.
 | the ribbons' widths, the marks made quieter | `7b962433` | `1a605baa58ec` |
 | an error seen on the live page (below) | `a1fef248` | `f0a8e68ef435` |
 | Zip it up opens on the pieces | `84c8cd4f` | `16eab61fc315` |
-| the zip view ends above the viewer's band | the commit after it | the version after it |
+| the zip view ends above the viewer's band | `988584c0` | `863e5ea181aa` |
+| the toy; the scissors alone in the title's row | the commit after it | the version after it |
 
 Each time: GitHub Pages serves the committed file byte for byte, and a probe inside spacesheep's frame, 448 px
 wide, found the build at work with no error (the page sits in a frame of the viewer there, so `check.mjs --url`
@@ -2068,6 +2203,10 @@ should be. Which way Safari counts a twist is still taken from its documentation
 
 ## Choices of mine he has not judged
 
+- The toy (Thu 3 Dec 2026): the word and where it stands, a switch and not what a phone opens on, the picture at
+  the top with blank screen under its bar, the cuts as numbers with one card open, what the device remembers. The
+  list is in "The toy: the page on one screen".
+- The title's row (Thu 3 Dec 2026): the word toy with the **?** and night mode at the far end.
 - The marks (Thu 3 Dec 2026): that a mark is turned with its point's comma frame; how much smaller and fainter
   they became at his word (5 px at most, half strength); gray for every order, and no rim.
 - The ribbons' widths (Thu 3 Dec 2026): a ribbon fills the gap to its neighbour exactly, one width for a whole

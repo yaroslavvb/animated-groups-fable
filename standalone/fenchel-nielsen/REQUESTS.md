@@ -444,7 +444,7 @@ row of tabs, not as a third picture: the cutting needs a picture to tap on.
 
 ## Thu 3 Dec 2026, in the session, later that day
 
-Seven notes, each sent while the one before was being built. In the order they came:
+Eight notes, each sent while the one before was being built. In the order they came:
 
 1. *"under "Surface", add an option launch interactive visualization to see how this surface is constructed using
    patches. IE, this visualization -- https://spacesheep.dev/@yaroslavvb/classification-of-surfaces#prove&k=strange,
@@ -466,6 +466,10 @@ Seven notes, each sent while the one before was being built. In the order they c
 7. *"the "Zip it up" functionality shoudl start with pieces laid out like in
    https://spacesheep.dev/@yaroslavvb/classification-of-surfaces#prove&k=strange (maybe grouped by types, bands
    together, rings together, the middle separate)"*
+8. (while the toy was being finished) *"By the way, maybe the two icons, the question mark and the changing of—
+   changing of night mode versus dark mode, I think it should be on the right. Where is the cut icon? Uh, stay on
+   the left. So I want to make sure the cut is— is especially kind of like separate, not mixed in with the other
+   icons."*
 
 Read as:
 
@@ -481,6 +485,9 @@ Read as:
 - (6) the marks are to step back: smaller, fainter, or both.
 - (7) the zip view is to open on the surface's pieces laid apart, as the proof on Classification of Surfaces lays
   them: the bands in one group, the rings in another, the middle by itself; and zip from there.
+- (8) the title's row: the **?** and night mode go to its right end, the scissors stay right after the title,
+  and they are not to stand among the other buttons. (On a desk the three stood side by side; on his phone 65 px
+  apart, the row ending 60 px short of the screen's edge.)
 
 **Built** (README, "The later notes of Thu 3 Dec 2026"):
 
@@ -495,8 +502,12 @@ Read as:
   and then the whole is the one patch (README, "Zip it up opens on the pieces"). My reading of "laid out like"
   that page: its pieces apart and named before the first zip, not its row; he may want the row.
 
-**Still to build** when this was written: the phone's page without scrolling and the simpler version (the second
-half of note 1).
+- the toy (the second half of note 1): the word **toy** in the title's row lays the page out on one screen with
+  nothing to scroll, the address says `toy=1`, and the device remembers the choice (README, "The toy: the page
+  on one screen"). My reading of "Maybe add version "?toy" … and a way to get to it from the main screen": a
+  version beside the main page, which he switches to; he may want a phone to open on it.
+- the title's row (8): the scissors alone after the title, the word, the **?** and night mode at the row's far
+  end, which on a phone is the screen's edge (README, "The title's row").
 
 **Not tried:** a real phone; Safari's engine.
 

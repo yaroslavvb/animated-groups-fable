@@ -26,6 +26,7 @@ import { describe, legendOf } from './describe.js';
 import { patchOf, linkOf } from './zipword.js';
 import { createZipView } from './zipview.js';
 import { markUnits } from './marks.js';
+import { toyOf, withoutToy } from './toy.js';
 
 const $ = (id) => document.getElementById(id);
 const IS_IOS_WK_THIRD_PARTY = isIosThirdPartyWebKit();
@@ -272,6 +273,70 @@ function setDecompose(on, quiet = false) {
   dirty2 = dirty3 = true; request();
   if (!quiet) { address(); if (on) reveal($('bench')); }
 }
+// The toy (his note, Thu 3 Dec 2026: "As a high level comment, I should avoid needing to scroll on phone, the layout
+// should be compact. Maybe add version "?toy" or something that simplifies the interface for no-scroll operation and
+// a way to get to it from the main screen"). The word after the title switches it: <html class="toy"> lays the page
+// out on one screen (page.css), nothing of it scrolls, and the picture is what gives way. The address says toy=1
+// while it is on (and ?toy, or #toy alone, asks for it); the device keeps what the word was last pressed to. The
+// simplified page has no such word, and is never a toy.
+const TOY_KEY = 'fn_toy_v1', toyBtn = $('toy');
+let toy = false;
+let openCut = null;            // (the toy: the cut whose card is open; the last of them unless another was tapped)
+/** The toy: the surfaces are one row that slides sideways; the one that is up is brought into sight in it. */
+function showChip() {
+  const seg = toy ? document.querySelector('.ctrl-bar .seg') : null;
+  const el = seg ? seg.querySelector('.chip[aria-pressed="true"]') || seg.querySelector('.custom-field') : null;
+  if (!el) return;
+  const a = seg.getBoundingClientRect(), b = el.getBoundingClientRect();
+  if (b.left >= a.left + 2 && b.right <= a.right - 32) return;              // (in sight, and clear of the row's faded end)
+  seg.scrollLeft += (b.left + b.right) / 2 - (a.left + a.right) / 2;
+}
+/** The toy: which card is open. The others show their number only, and a tap on a number opens that card. */
+function syncOpen() {
+  const cards = [...$('cards').querySelectorAll('.card')];
+  let at = cards.findIndex((c) => c.dataset.cut === String(openCut));
+  if (at < 0) at = cards.length - 1;
+  cards.forEach((c, i) => {
+    const on = i === at, pick = c.querySelector('.card-pick');
+    c.dataset.open = on ? '1' : '0';
+    if (!pick.dataset.title) pick.dataset.title = pick.title;
+    if (toy) { pick.setAttribute('aria-expanded', String(on)); pick.title = on ? pick.dataset.title : `Open cut ${i + 1}: its Length${c.querySelectorAll('.row').length > 1 ? ' and its Twist' : ''}`; }
+    else { pick.removeAttribute('aria-expanded'); pick.title = pick.dataset.title; }
+  });
+}
+/** Make the page a toy, or the full page again. quiet: the address is being read, not written. keep: the device remembers. */
+function setToy(on, { quiet = false, keep = false } = {}) {
+  on = !!workEl && !!toyBtn && !!on;
+  if (keep) { try { if (on) localStorage.setItem(TOY_KEY, '1'); else localStorage.removeItem(TOY_KEY); } catch { /* a page that may keep nothing still switches */ } }
+  if (toyBtn) { toyBtn.setAttribute('aria-pressed', String(on)); toyBtn.title = on ? 'The full page again' : 'Toy: the whole page on one screen, with nothing to scroll'; }
+  if (on === toy) return;
+  toy = on;
+  rootEl.classList.toggle('toy', on);
+  if (!on) closeNotes();
+  syncOpen();
+  try { window.scrollTo(0, 0); } catch { /* nothing to scroll */ }
+  // (every picture changes its size and its place)
+  disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect();
+  dirty2 = dirty3 = true; request();
+  fitMain(); showChip();
+  if (!quiet && m) address();
+}
+/** The notes ("What is drawn"): on the full page they are at its foot; in the toy they come up over the page, and scroll in themselves. */
+function openNotes() {
+  const n = $('notes');
+  if (!n) return;
+  n.open = true;
+  if (!toy) { n.scrollIntoView({ block: 'start' }); return; }
+  hostFoot();
+  n.dataset.sheet = '1'; n.scrollTop = 0;
+  const c = $('notes-close'); if (c) c.focus({ preventScroll: true });
+}
+function closeNotes() {
+  const n = $('notes');
+  if (!n || n.dataset.sheet !== '1') return;
+  delete n.dataset.sheet; n.open = false;
+}
+const notesUp = () => !!($('notes') && $('notes').dataset.sheet === '1');
 const escHtml = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 // Zip it up (his ask, Thu 3 Dec 2026: "under "Surface", add an option launch interactive visualization to see how
 // this surface is constructed using patches ... have a simple forward/backward navigation that lets me go forward or
@@ -298,7 +363,7 @@ function hostFoot() {
   rootEl.style.setProperty('--host-foot', Math.round(h) + 'px');
   return h;
 }
-window.addEventListener('resize', () => { if (zipView && zipView.isOpen()) hostFoot(); }, { passive: true });
+window.addEventListener('resize', () => { if ((zipView && zipView.isOpen()) || notesUp()) hostFoot(); }, { passive: true });
 function zipUp(at = 0) {
   const root = $('zipview');
   if (!root || !m) return;
@@ -1087,6 +1152,7 @@ function buildCards() {
     if (show) show.addEventListener('click', () => showCut(c.id));
     box.appendChild(card);
   });
+  syncOpen();
   buildFeats();
 }
 /** The row of chips over the surface: every feature in its colour (the cone points, the two ends of each handle), every cut made by its number. A tap chooses, as a tap in a picture does. */
@@ -1158,6 +1224,7 @@ function cutNow() {
   const view = viewOf(), c = cutsOf(m).find((q) => q.id === r.id);
   phases = planCut(L, view, { x: keyOf(x), y: keyOf(y), id: r.id, toward: stage.eye ? stage.eye() : null }); phaseAt = 0;
   sel = []; pv = null;
+  openCut = r.id;                                                         // (the toy: the new cut's card is the open one)
   buildCards();
   const names = (ks) => ks.map((k) => featAt.get(k).name).join(' ');
   say(`Cut <b>${cutNo(r.id)}</b>: ${names(c.sides[0])} | ${names(c.sides[1])}, length ${c.len.toFixed(2)}, twist ${fmtTw(c.tw)}.` + (r.fresh ? ' The pattern has not moved; the coordinates were read off it afresh.' : ''));
@@ -1173,6 +1240,7 @@ function joinNow(id) {
   phases = planJoin(L, view, id); phaseAt = 0;
   sel = sel.filter((e) => !(e.c !== undefined && e.c === id));
   if (active === id) active = null;
+  if (openCut === id) openCut = null;
   refreshPreview();
   buildCards(); say(''); say();
   paneBuild(false);
@@ -1231,6 +1299,7 @@ function fullAddress() {
   if (mainTab === 'surface') parts.push('tab=surface');                    // (the pattern is the main picture unless this says otherwise)
   // (the simplified page has neither: Decompose always holds there, and it has no ⓘ)
   if (workEl) { const d = decFlag(); if (d) parts.push(d); if (infoOpen) parts.push('info=1'); }
+  if (toy) parts.push('toy=1');                                            // (the page on one screen)
   if (zipView && zipView.isOpen()) parts.push('zip=' + zipView.pos());    // (Zip it up is open, with so many pairs zipped)
   return parts.join('&');
 }
@@ -1275,7 +1344,7 @@ function load(model, { keepField = false, look = null } = {}) {
   m = model;
   disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1];
   sel = []; pv = null; phases = []; phaseAt = 0; collarFor = ''; collar = null; active = null; glide = null; probe = null; slid = null;
-  sub3Html = ''; statusHtml = '';
+  sub3Html = ''; statusHtml = ''; openCut = null;
   feats = featuresOf(m); featAt = new Map(feats.map((x) => [x.key, x])); print.corner = [];
   // (the weave is told apart by the point features it parts: the cone points and the cusps, by number)
   { const pointy = feats.filter((x) => x.kind === 'cone' || x.kind === 'cusp'); wv.pointAt = new Map(pointy.map((x, j) => [x.i, j])); wv.colors = pointy.map((x) => x.color); wv.W = null; wv.at = null; wv.memo = new Map(); wv.born = new Map(); }
@@ -1299,6 +1368,7 @@ function load(model, { keepField = false, look = null } = {}) {
   const field = $('custom-in');
   if (!keepField) field.value = chip ? '' : sig;
   field.dataset.on = chip ? '0' : '1';
+  showChip();
   { const pop = $('custom-pop'); pop.hidden = true; pop.textContent = ''; }   // (and its link, if it named a frieze, goes with it)
   buildCards(); $('status').innerHTML = '';
   if (infoOpen) buildInfo();
@@ -1312,6 +1382,15 @@ function load(model, { keepField = false, look = null } = {}) {
   dirty2 = dirty3 = true; request();
 }
 for (const b of document.querySelectorAll('.chip')) b.addEventListener('click', () => load(makeModel(parseSignature(b.dataset.sig))));
+// (the toy: the row of surfaces slides sideways, and a mouse's wheel, which goes up and down only, slides it too)
+{ const seg = document.querySelector('.ctrl-bar .seg'); if (seg) seg.addEventListener('wheel', (ev) => { if (!toy || ev.ctrlKey || seg.scrollWidth <= seg.clientWidth + 1 || Math.abs(ev.deltaX) >= Math.abs(ev.deltaY)) return; seg.scrollLeft += ev.deltaY * (ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 120 : 1); ev.preventDefault(); }, { passive: false }); }
+// (the toy: a tap on a card that shows only its number opens that card, and chooses nothing)
+$('cards').addEventListener('click', (ev) => {
+  const card = toy && ev.target instanceof Element ? ev.target.closest('.card') : null;
+  if (!card || card.dataset.open === '1') return;
+  ev.preventDefault(); ev.stopPropagation();
+  openCut = Number(card.dataset.cut); syncOpen();
+}, true);
 // ∞ in the field: the letter i turns into it as it is typed (and inf, pasted), and the small ∞ at the field's end
 // puts one in where the caret stands (his ask, Tue 1 Dec 2026: "implement the "infinity" symbol (maybe with an easier
 // way to enter it)": ∞ is Option-5 on a Mac, and on no key at all of a phone or a tablet).
@@ -1376,10 +1455,12 @@ window.addEventListener('hashchange', () => {
   let h = location.hash.slice(1);
   try { h = decodeURIComponent(h); } catch { /* as it is */ }
   if (h === fullAddress()) return;
+  const t = toyOf(location.hash);
+  if (t !== null) setToy(t, { quiet: true });
   const d = decode(location.hash);
-  if (d) load(d, { look: lookOf(location.hash, d) });
+  if (d) load(d, { look: lookOf(location.hash, d) }); else if (t !== null) address();
 });
-window.addEventListener('keydown', (ev) => { if (zipView && zipView.isOpen()) { if (ev.key === 'Escape') zipView.close(); else if (ev.key === 'ArrowRight') zipView.go(1); else if (ev.key === 'ArrowLeft') zipView.go(-1); return; } if (ev.key === 'Escape') { if (!sel.length && infoOpen) setInfo(false); else choose(null); } else if ((ev.key === 'c' || ev.key === 'C') && !ev.metaKey && !ev.ctrlKey && document.activeElement !== $('custom-in')) { if (!$('cut').disabled) cutNow(); } });
+window.addEventListener('keydown', (ev) => { if (notesUp()) { if (ev.key === 'Escape') closeNotes(); return; } if (zipView && zipView.isOpen()) { if (ev.key === 'Escape') zipView.close(); else if (ev.key === 'ArrowRight') zipView.go(1); else if (ev.key === 'ArrowLeft') zipView.go(-1); return; } if (ev.key === 'Escape') { if (!sel.length && infoOpen) setInfo(false); else choose(null); } else if ((ev.key === 'c' || ev.key === 'C') && !ev.metaKey && !ev.ctrlKey && document.activeElement !== $('custom-in')) { if (!$('cut').disabled) cutNow(); } });
 if (typeof ResizeObserver === 'function') new ResizeObserver(() => { disc.invalidateSize(); dirty2 = true; request(); }).observe($('c2'));
 // Where the two canvases lie on the page is kept from one use to the next (no layout is read while a hand moves), and
 // read anew after a scroll, a resize, and when a hand comes down. What stands above them can grow with none of these:
@@ -1420,9 +1501,24 @@ if ($('theme')) $('theme').addEventListener('click', () => setTheme(isDark() ? '
 // the phone: "hide the top paragraph (maybe link or expandible explanation)"); its last words open the notes.
 {
   const btn = $('about-btn'), box = $('about');
+  const shut = () => { if (box && !box.hidden) { box.hidden = true; if (btn) btn.setAttribute('aria-expanded', 'false'); } };
   if (btn && box) btn.addEventListener('click', () => { box.hidden = !box.hidden; btn.setAttribute('aria-expanded', String(!box.hidden)); });
-  if ($('about-more')) $('about-more').addEventListener('click', () => { const n = $('notes'); if (!n) return; n.open = true; n.scrollIntoView({ block: 'start' }); });
+  if ($('about-more')) $('about-more').addEventListener('click', () => { if (toy) shut(); openNotes(); });
+  if ($('notes-close')) $('notes-close').addEventListener('click', () => { closeNotes(); if (btn) btn.focus({ preventScroll: true }); });
+  if ($('notes')) $('notes').addEventListener('toggle', () => { if (!$('notes').open) closeNotes(); });
+  // (the toy: what the "?" and the ⓘ say lies over the page, and a touch beside it puts it away)
+  document.addEventListener('pointerdown', (ev) => {
+    if (!toy || !(ev.target instanceof Element)) return;
+    if (!ev.target.closest('.top')) shut();
+    if (infoOpen && ev.target.closest('#slot-main')) setInfo(false);
+  }, true);
 }
+// (pressed, the word has the say from then on: a ?toy that the address came with is taken out of it, or the page
+// would open as a toy again whatever was pressed)
+if (toyBtn) toyBtn.addEventListener('click', () => {
+  try { if (toyOf(location.search) !== null) history.replaceState(null, '', location.pathname + withoutToy(location.search) + location.hash); } catch { /* a sandboxed frame may refuse */ }
+  setToy(!toy, { keep: true });
+});
 for (const b of [decBtn, decTop]) if (b) b.addEventListener('click', () => setDecompose(!decomposing));
 if (infoBtn) infoBtn.addEventListener('click', () => setInfo(!infoOpen));
 
@@ -1472,10 +1568,12 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+// (the toy: where the address asks for it, or does not want it; otherwise as this device last had it)
+{ const asked = [toyOf(location.hash), toyOf(location.search)].find((t) => t !== null); let kept = false; try { kept = localStorage.getItem(TOY_KEY) === '1'; } catch { /* nothing kept */ } setToy(asked !== undefined ? asked : kept, { quiet: true }); }
 { const d = decode(location.hash); if (d) load(d, { look: lookOf(location.hash, d) }); else load(makeModel([3, 3, 3, 3])); }
 fitMain();
 theme();
 coiCtrl.init();
 if (!stage.ok) $('hint3').textContent = 'This browser has no WebGL2: the surface cannot be drawn here.';
 // for the checks (tools/check.mjs): the page's state in plain words
-window.fn = { zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: wv.W.classes.map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })) } : null), state: () => ({ sig: sigText(m), kind: m.kind, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), listed: printEl ? [...printEl.options].map((o) => o.value) : [], main: mainTab, dec: decomposing, info: infoOpen, about: !!($('about') && !$('about').hidden), dark: isDark(), settling: disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }), motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()) }, choose: (k) => choose(k), setPrint, setMain, setDecompose, setInfo, describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), marks: () => disc.marks(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };
+window.fn = { zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: wv.W.classes.map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })) } : null), state: () => ({ sig: sigText(m), kind: m.kind, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), listed: printEl ? [...printEl.options].map((o) => o.value) : [], main: mainTab, dec: decomposing, info: infoOpen, toy, notes: notesUp(), open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(), about: !!($('about') && !$('about').hidden), dark: isDark(), settling: disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }), motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()) }, choose: (k) => choose(k), setPrint, setMain, setDecompose, setInfo, setToy: (on, keep = false) => setToy(on, { keep }), describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), marks: () => disc.marks(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };
