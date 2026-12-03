@@ -1486,6 +1486,20 @@ picture, which then knows it. They go on with Decompose pressed, as they were wr
 
 The whole check on the mini: 391 of 391. `node --test`: 195 of 195.
 
+**The 120 Hz check** (`tools/jitter-compare.sh`, on the mini: ten rounds of this build and ten of `main`'s as it
+stood, in turn). Of 260 measured lines each, 12 failed here and 11 on `main`; frames lost in all, 81 here and 88 on
+`main`. A line fails when two frames are lost, and that day the mini lost two in about one line of twenty-three on
+either build, so a round had a failing line 5 times in 10 here and 8 in 10 on `main`. The lines that fail are not the
+same from round to round. Nothing here changes how a frame is drawn, and the numbers say the same.
+
+**Live** as `47863a33` (Thu 3 Dec 2026): GitHub Pages serves both committed files byte for byte, and there the
+section "the picture first" passes 42 of 42 (its 41 checks and "no error was logged"). Spacesheep version
+`db9b48e5e697` serves the committed build, every byte in order, with the host's own marks added (26 `data-ss-id`
+attributes and its style and scripts before `</body>`). The content origin's address now sends a visitor back to the
+viewer, where the page sits in a frame, so `check.mjs --url` cannot drive that copy: a probe inside the frame, 448 px
+wide, found the bar, the plain page with the picture and the bar in sight, Decompose bringing four features and Cut,
+and the ⓘ's words, with no error.
+
 Two checks of the open funnels failed on `main` as it stood this morning, before anything here: since commit
 `34eabfe7` (another session, "render open funnels on WebGL2 chain-gl") the chainmail of a surface with a funnel is
 drawn by the page's WebGL2 layer, and the two checks still said it was drawn on the 2D canvas. They say now what
