@@ -1640,7 +1640,7 @@ The pieces are drawn with Classification of Surfaces' own flat polygons and edge
 `addCornerPoly`, `draw.js` `wordLines`) on its stage, unchanged. Its own motion for a join (`moves.js`) joins two
 flat polygons at a time and is not used here. The page is 697 kB (260 kB gzipped).
 
-**Checks.** `tools/check.mjs`, "Zip it up", now 35: what it opens on (the four pieces of `o33`, their words, what
+**Checks.** `tools/check.mjs`, "Zip it up", now 35 (37 with the two for the viewer's band, below): what it opens on (the four pieces of `o33`, their words, what
 is said, `0 of 6`, the gray dot); no two pieces overlap and all are in the picture; the wedges lie together and
 the handle's piece across the middle from them; a symbol on each piece, inside it, and none on the middle; the
 first press, and where the wedges land (their gray edges on the middle's sides, to the pixel); the second press and
@@ -1666,6 +1666,16 @@ drawn away together; what is said, and that it fits its four lines. By eye, 448 
 
 **Not built:** a choice of which kind comes first; the pieces behind the link to Classification of Surfaces (it
 opens the one patch there, as before).
+
+**The viewer's band.** When the pieces went out, the picture taken of the live page showed Spacesheep's own line,
+*Made by asking an agent to "deploy with spacesheep.dev"*, lying over Zip and Unzip. The viewer adds it to a framed
+page as the last child of the body (`data-ss-colophon`): it sticks to the foot of the screen, lies over whatever
+is there, and takes no touch, so the buttons under it still worked, unseen. It had been so since Zip it up went
+out that morning, for anyone who is shown that line; the probes pressed the buttons by script and did not look.
+The view now ends above the band (`page.js`, `hostFoot`: `--host-foot` is how much of the screen's foot the band
+takes, read when the view opens and when the window is resized; 0 anywhere else). Two checks, on screens 900 and
+700 px tall, with a band made as the viewer makes its own. The page under the view is not changed: there the band
+lies over the foot of the screen as the viewer means it to, and the page scrolls out from under it.
 
 ### Scissors in place of Decompose
 
@@ -1792,7 +1802,8 @@ the hairline floor; the thin outline.
 | Zip it up, the scissors, names only while cutting, the marks | `ee031dc6` | `bdc62918a053` |
 | the ribbons' widths, the marks made quieter | `7b962433` | `1a605baa58ec` |
 | an error seen on the live page (below) | `a1fef248` | `f0a8e68ef435` |
-| Zip it up opens on the pieces | the commit after `a1fef248` that holds this line | the version after it |
+| Zip it up opens on the pieces | `84c8cd4f` | `16eab61fc315` |
+| the zip view ends above the viewer's band | the commit after it | the version after it |
 
 Each time: GitHub Pages serves the committed file byte for byte, and a probe inside spacesheep's frame, 448 px
 wide, found the build at work with no error (the page sits in a frame of the viewer there, so `check.mjs --url`

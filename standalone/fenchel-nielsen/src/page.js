@@ -279,9 +279,30 @@ const escHtml = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 // made when it is first opened (zipview.js: the patch of this surface, zipped a pair at a time, forward and back).
 let zipView = null;
 const zipOpenBtn = $('zip-open');
+/**
+ * Spacesheep's viewer adds a band at the foot of a framed page ("Made by asking an agent to ..."): a child of the
+ * body that sticks to the foot of the screen, lies over whatever is there, and takes no touch. A view that covers
+ * the screen keeps clear of it (seen on the live page, Thu 3 Dec 2026: the band lay over Zip and Unzip). --host-foot
+ * is how much of the screen's foot it takes: from its head down, 0 where there is no band.
+ */
+function hostFoot() {
+  let h = 0;
+  try {
+    for (const el of document.querySelectorAll('body > [data-ss-colophon], body > [data-ss-chrome]')) {
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || (cs.position !== 'sticky' && cs.position !== 'fixed')) continue;
+      const r = el.getBoundingClientRect(), H = window.innerHeight;
+      if (r.height > 0 && r.height <= 140 && r.top > H * 0.6 && r.top < H) h = Math.max(h, H - r.top);
+    }
+  } catch { /* no band, or a browser that cannot say: the view takes the whole screen */ }
+  rootEl.style.setProperty('--host-foot', Math.round(h) + 'px');
+  return h;
+}
+window.addEventListener('resize', () => { if (zipView && zipView.isOpen()) hostFoot(); }, { passive: true });
 function zipUp(at = 0) {
   const root = $('zipview');
   if (!root || !m) return;
+  hostFoot();
   if (!zipView) zipView = createZipView({ root, canvas: $('zipc'), labels: $('zip-labels'), cap: $('zip-cap'), back: $('zip-back'), next: $('zip-next'), first: $('zip-first'), count: $('zip-count'), close: $('zip-close'), more: $('zip-more'), title: $('zip-title') }, { isDark, onChange: () => { if (m) address(); } });
   const patch = patchOf(feats);
   zipView.open(patch, { name: describe(sigOf(m)).name, sig: sigText(m).replace(/\*/g, '∗'), at, link: linkOf(patch), from: zipOpenBtn });

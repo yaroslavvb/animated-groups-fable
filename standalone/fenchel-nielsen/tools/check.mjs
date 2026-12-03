@@ -2784,6 +2784,19 @@ try {
     await P.tap('#zip-next'); await landed(); z = await zs();
     ok(z.pos === 1 && z.phase === 'patch' && z.looks.join() === 'poly' && z.picks === 8 && /^The two pieces are zipped together: one seam, and it is gone\. Now it is one patch, a polygon with eight edges/.test(z.cap), 'one press zips the two together, and it is the one patch of oo', `(${z.word})`);
     await xc.close();
+    // inside Spacesheep's viewer a band lies over the foot of the framed page ("Made by asking an agent to ..."): a
+    // child of the body that sticks to the screen's foot and takes no touch. Seen on the live page, Thu 3 Dec 2026:
+    // it lay over Zip and Unzip. The view ends above it. (The band here is made as the viewer makes its own.)
+    for (const tall of [900, 700]) {
+      ({ ctx: xc, page: P } = await open({ ...phone, viewport: { width: 448, height: tall } }, 'k=o33&tab=surface', true, true));
+      await rest(P);
+      await P.evaluate(() => { const d = document.createElement('div'); d.setAttribute('data-ss-chrome', '1'); d.setAttribute('data-ss-colophon', ''); d.style.cssText = 'position:sticky;bottom:0;z-index:2147483000;pointer-events:none;height:50px;line-height:50px;text-align:center;font-size:13px'; d.textContent = 'Made by asking an agent'; document.body.appendChild(d); });
+      await P.tap('#zip-open'); await P.waitForTimeout(600);
+      z = await zs();
+      g = await P.evaluate(() => { const r = (el) => el.getBoundingClientRect(), band = r(document.querySelector('[data-ss-colophon]')), ids = ['zip-first', 'zip-back', 'zip-next', 'zip-more', 'zip-cap']; return { band: [band.top, band.bottom].map(Math.round), low: Math.round(Math.max(...ids.map((id) => r(document.getElementById(id)).bottom))), stage: Math.round(r(document.getElementById('zip-stage')).height), ih: innerHeight, foot: getComputedStyle(document.documentElement).getPropertyValue('--host-foot').trim() }; });
+      ok(z.open && z.drawn && g.band[0] < g.ih && g.low <= g.band[0] + 1 && g.stage > 200, `the view ends above the band Spacesheep's viewer lays over the foot of a framed page: Zip and Unzip are clear of it (a screen ${tall} px tall)`, `(the row ends at ${g.low}, the band begins at ${g.band[0]}; the picture is ${g.stage} px tall; --host-foot ${g.foot})`);
+      await xc.close();
+    }
     // every surface of the row has a patch that zips up to it; a wide screen
     ({ ctx: xc, page: P } = await open({ viewport: { width: 1280, height: 800 } }, 'k=3333', true, true));
     const row = await P.evaluate(() => [...document.querySelectorAll('.chip')].map((b) => b.dataset.sig));
