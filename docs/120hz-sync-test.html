@@ -558,6 +558,9 @@
     const BAR_HEX = ['#0e5a8a', '#9b1c31', '#0f6b47', '#8c5408', '#5b2c98', '#0d6673', '#9a3b12', '#1e40af', '#8e1d68', '#486b11'];
     const BAR_ACCENT_HEX = ['#38bdf8', '#fb7185', '#34d399', '#fbbf24', '#c084fc', '#2dd4bf', '#fb923c', '#60a5fa', '#f472b6', '#a3e635'];
     const BAR_REF_HEX = ['#093a5a', '#651220', '#0a462e', '#5b3705', '#3b1d63', '#08424b', '#64260c', '#132a72', '#5c1344', '#2f460b'];
+    // Vertical digit wave fraction [0=top, 1=bottom] aligned with the 10-column palette:
+    // crest at x10 landmark bars (000, 010, ...), trough at x5 bars (005, 015, ...).
+    const BAR_WAVE = [0.000, 0.095, 0.345, 0.655, 0.905, 1.000, 0.905, 0.655, 0.345, 0.095];
 
     let canvas = null;
     let gl = null;
@@ -1406,6 +1409,10 @@
       const tilePadY = Math.max(3, Math.round(rowH * 0.11));
       const tileH = Math.max(10, rowH - tilePadY * 2);
       const edgeW = Math.max(2, Math.round(2 * dpr));
+      const maxAccentH = Math.max(2, Math.round(3.5 * dpr));
+      const textPad = Math.max(1, Math.round(1.5 * dpr));
+      const tySpan = tileH - maxAccentH - atlasCellH - textPad * 2;
+      const tyCenter = Math.round((tileH - atlasCellH) * 0.5);
 
       // Background grid ticks & lane dividers (opaque pre-blended over #0a0d13)
       const tickStep = pitchPx * 2;
@@ -1431,6 +1438,9 @@
         const ac = BAR_ACCENT_RGB[ci];
         const isTen = ci === 0;
         const accentH = Math.max(2, Math.round((isTen ? 3.5 : 2.5) * dpr));
+        const tyOff = tySpan > 0
+          ? maxAccentH + textPad + Math.round(tySpan * BAR_WAVE[ci])
+          : tyCenter;
         for (let pass = 0; pass < 2; pass++) {
           const x = baseX + pass * beltPx;
           if (x > maxX || x + tileW < minX) continue;
@@ -1445,7 +1455,7 @@
             const d1 = DIGIT_ZERO + (((itemNum / 10) | 0) % 10);
             const d2 = DIGIT_ZERO + (itemNum % 10);
             const tx = x + Math.round((tileW - edgeW - 3 * atlasCellW) * 0.5);
-            const ty = y + Math.round((tileH - atlasCellH) * 0.5);
+            const ty = y + tyOff;
             if (tx >= L.laneX0 && tx + 3 * atlasCellW <= L.laneX0 + L.laneW - 1) {
               const tr = isTen ? 1.0 : 0.94, tg = isTen ? 1.0 : 0.96, tb = 1.0;
               pushGlyph(d0, tx, ty, tr, tg, tb, 1);
@@ -1854,6 +1864,10 @@
       const tilePadY = Math.max(3, Math.round(rowH * 0.11));
       const tileH = Math.max(10, rowH - tilePadY * 2);
       const edgeW = Math.max(2, Math.round(2 * dpr));
+      const maxAccentH = Math.max(2, Math.round(3.5 * dpr));
+      const textPad = Math.max(1, Math.round(1.5 * dpr));
+      const tySpan = tileH - maxAccentH - atlasCellH - textPad * 2;
+      const tyCenter = Math.round((tileH - atlasCellH) * 0.5);
       const minX = L.laneX0 - tileW;
       const maxX = L.laneX0 + L.laneW;
 
@@ -1870,6 +1884,9 @@
         const bodyHex = BAR_HEX[ci];
         const accentHex = BAR_ACCENT_HEX[ci];
         const accentH = Math.max(2, Math.round((isTen ? 3.5 : 2.5) * dpr));
+        const tyOff = tySpan > 0
+          ? maxAccentH + textPad + Math.round(tySpan * BAR_WAVE[ci])
+          : tyCenter;
         for (let pass = 0; pass < 2; pass++) {
           const x = baseX + pass * beltPx;
           if (x > maxX || x + tileW < minX) continue;
@@ -1886,7 +1903,7 @@
             const d1 = DIGIT_ZERO + (((itemNum / 10) | 0) % 10);
             const d2 = DIGIT_ZERO + (itemNum % 10);
             const tx = x + Math.round((tileW - edgeW - 3 * atlasCellW) * 0.5);
-            const ty = y + Math.round((tileH - atlasCellH) * 0.5);
+            const ty = y + tyOff;
             const yOff = 0;
             const c0 = d0 - 32, c1 = d1 - 32, c2 = d2 - 32;
             ctx2d.drawImage(atlasCanvas, (c0 & 15) * atlasCellW, yOff + (c0 >> 4) * atlasCellH, atlasCellW, atlasCellH, tx, ty, atlasCellW, atlasCellH);
