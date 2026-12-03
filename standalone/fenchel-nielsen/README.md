@@ -354,7 +354,7 @@ node --test          # 237 tests, about a minute with two workers (9 on the figu
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>]   # 446 checks, forty minutes (14 on the figure turning freely and its shutter) (41 on the picture first) (8 on the word in the strip) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>]   # 454 checks, ten minutes on the mini (14 on the figure turning freely and its shutter) (41 on the picture first) (8 on the word in the strip) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -1741,7 +1741,8 @@ maybe also file a feature for Spaceship and fix it on Spaceship."* The report be
 
 ## The figure turns freely; its shutter (Thu 3 Dec 2026)
 
-Two notes in the session (`fb431f16`), the second while the first was being built:
+Two notes in [the session](https://spacesheep.dev/sessions/claude-code/fb431f16-128b-5066-8f52-87a061ba8453)
+(`fb431f16`), the second while the first was being built:
 
 > fix the surface visualizer in fenchel-nielsen page. RIght now I can't rotate the shape freely, when I scroll
 > vertically it rotates until hitting some kind of wall at which point rotation stops
@@ -1892,10 +1893,14 @@ moment is too much shows the other thing, frames closer together with less drawn
 tells the guard how many frames of the grid apart each frame came (`pacer.step`'s `gap / div`).
 
 This rule went out an hour after the rest. As first shipped (`627f54ae`) the guard doubled its wait every time it
-took something away, and knew one cause only. Playwright's WebKit on the M5, the live space in Spacesheep's frame,
-never tapped (a probe that only listens: a call into the frame counts as a tap): the frames came 108 ms apart
-whatever was drawn, the guard was down to one moment within the first half second, and its next try stood 5 min 20 s
-of fast turning away. The turn itself was right there: all 13.5 radians of a scroll, over the top, sharp at rest.
+took something away, and knew one cause only. It showed in Playwright's WebKit on the M5, on the live space in
+Spacesheep's frame, never tapped (a probe that only listens: a call into the frame counts as a tap). With no screen
+awake that engine draws a frame every 108 ms, at top level too, whatever is drawn. The guard was down to one moment
+after thirty frames, and its next try stood 5 min 20 s of fast turning away. The turn itself was right there: all
+13.5 radians of a scroll, over the top, sharp at rest. With the rule (`7ed3f83d`) three such runs ended at six,
+five and three moments, none at one: how many of those frames count as late hangs on what the page's pacer takes
+the screen's rate to be, and a scroll of 6 s did not reach the bottom. So the giving back itself is shown by the
+unit tests only.
 
 **Checked.** `node --test`: 237 of 237 (9 on the turning, `test/turn.test.js`: a straight stroke is a plain turn, a
 circle comes home and the table above, the leash, a rest, a twist, the address's numbers there and back; 9 on the
@@ -1917,6 +1922,14 @@ were measured there on `0f81ab98`. A phone's width (390 px, light, dark, and the
 smeared frame in the middle of a finger's run, a sharp one after it, nothing wider than the screen. The guard's
 second rule, on `d42f4be9` (the ribbons' widths had come in meanwhile): `node --test` 237 of 237, and on the mini
 the two sections on the figure turning freely and on a finger on the glass, 33 of 33.
+
+**Live** (`7ed3f83d`). GitHub Pages serves both pages as `main` holds them, byte for byte. Against its address: the
+whole check on the mini, 454 of 454; in Playwright's WebKit on the M5 the figure turned by all of a 13.5 radian
+scroll, smeared on the way and sharp at rest. Spacesheep (version `437fc8ec1f55`) serves the same build with its own
+marks added. In its frame, in Chrome on the mini: the same, 125 frames 16.7 ms apart, 113 of them in six small
+moments. In its frame in WebKit on the M5, never tapped: the same, at that engine's 108 ms a frame. The same build
+at a phone's width (390 px: light, dark, and the simple page): smeared in mid-turn, sharp after, nothing wider than
+the screen.
 
 **The 120 Hz check** (`tools/jitter-compare.sh` on the mini, six rounds of this build and six of `main`'s in turn;
 26 cases a round; this work on `92e464fc` and `0f81ab98`). Lines that failed: 5 of 156 here, 6 of 156 on `main`;

@@ -498,7 +498,7 @@ and the simpler version.
 
 ## Thu 3 Dec 2026, in the session, of the surface that would not turn freely
 
-(Session `fb431f16`, on the Intel.)
+(Session `fb431f16`, on the Intel: https://spacesheep.dev/sessions/claude-code/fb431f16-128b-5066-8f52-87a061ba8453 .)
 
 *"fix the surface visualizer in fenchel-nielsen page. RIght now I can't rotate the shape freely, when I scroll
 vertically it rotates until hitting some kind of wall at which point rotation stops"*
