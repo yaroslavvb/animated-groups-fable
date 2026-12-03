@@ -65,9 +65,14 @@
           <tr><td>Trail</td><td>Half of the last shown frame left under the new one.</td><td>1 picture + 1 pass</td><td>More copies, fainter. The gaps stay.</td></tr>
           <tr><td>Re-posed</td><td>Shaded on every other frame; in between, the last picture carried along by the motion.</td><td>half a picture a frame</td><td>The same as sharp. A fallback for when shading is slow, not a cure.</td></tr>
           <tr><td>Soft edges by rule (the Weave)</td><td>No moments at all: each band is spread over the stretch it travels across a pixel.</td><td>1 picture</td><td>What a 2D canvas can draw. Differs from the true blur only where two bands cross.</td></tr>
+          <tr><td>Blur, blind to skips</td><td>The smear one frame long whatever was skipped. (Blur along the motion reaches back to the last frame instead.)</td><td>as the blur</td><td>After a skip, a stretch nobody drew.</td></tr>
+          <tr><td>Sharp, or blur, never jumps</td><td>Each frame one step on from the last, however late it comes.</td><td>as sharp, as the blur</td><td>A skip is a pause and no more. The pane falls behind the others.</td></tr>
+          <tr><td>Blur, catches up gently</td><td>As never jumps, and a quarter of what it is behind is made up at each frame.</td><td>as the blur</td><td>For motion that must keep time.</td></tr>
+          <tr><td>Nothing skipped</td><td>The blur, spared the skips the lab makes.</td><td>as the blur</td><td>What the others should look like.</td></tr>
         </tbody>
       </table>
     </div>
+    <p class="caption">A pane is drawn on every refresh, on every second one (the even ones, or "the other refreshes"), or on every fourth.</p>
 
     <h2>Should the pages lock to 60 Hz?</h2>
     <div class="callout"><strong>In short.</strong> A fixed 60 Hz steadies the pacing and cures neither artifact: the copies end up twice as far apart as at 120 Hz, and the Weave starts to flicker at half the speed. What cures them is one frame of blur along the motion, wherever a frame moves the picture more than a few pixels. With it, 60 Hz is clean for a still eye; 120 Hz with the same shutter is the same picture with half the smear.</div>
@@ -82,6 +87,46 @@
         <li><strong>A trail is not a blur.</strong> It lays fainter copies at the same spacing and fills no gap. Re-posing gains nothing while the page draws every refresh.</li>
         <li><strong>The Weave's flicker is not slowness.</strong> The page paints it in 0.3 ms. Its bands repeat every 80 to 100 px, and a flick moves it half of that in a frame. One frame of shutter still leaves 64 % there; two frames leave none. Or keep the speed down: a cap, or zooming out as it rises <a href="#s17">[17]</a>.</li>
       </ul>
+    </div>
+
+    <h2>When a refresh is skipped</h2>
+    <div class="prose">
+      <p>Two different things go by that name, and they differ in what the page knows. <strong>The page can miss its turn:</strong> its callback comes late, nothing new is handed over, and at its next turn it sees that more than one refresh has gone by. <strong>Or the screen can pass a refresh over</strong> after the page has handed its frame in on time. On the M5 with a second screen redrawing, the window server did that to about one refresh in five, all of one parity, and nothing a page can read reported it <a href="#s30">[30]</a>.</p>
+    </div>
+    <figure class="figure narrow">
+      <!--__FIG_SKIPS__-->
+      <figcaption>One skipped refresh (the red mark), met eight ways. Upper band: each picture while it stood on the screen; a red outline is a frame that never appeared. Lower band: how much of each stretch of the path a still eye was shown. Level is an even smear; a spike is a sharp frame.</figcaption>
+    </figure>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Who skips</th><th>What the pane does</th><th>Widest gap left for a still eye</th><th>Largest jump</th><th>Price</th></tr></thead>
+        <tbody>
+          <tr><td rowspan="5">The page misses a turn</td><td>Sharp frames, catching up</td><td class="no">copies 2 frames apart</td><td>2</td><td>none</td></tr>
+          <tr><td>Sharp frames, never jumping</td><td>copies 1 frame apart</td><td>1</td><td>1 frame behind</td></tr>
+          <tr><td>Blur one frame long, blind to the skip</td><td class="no">a hole of 1 frame</td><td>2</td><td>none</td></tr>
+          <tr><td>Blur stretched over the skip</td><td class="yes">none</td><td>2</td><td>one frame with a smear twice as long</td></tr>
+          <tr><td>Blur, never jumping</td><td class="yes">none</td><td>1</td><td>1 frame behind</td></tr>
+          <tr><td rowspan="4">The screen passes a refresh over</td><td>A frame every refresh, blur one frame long</td><td class="no">a hole of 1 frame: the frame is lost</td><td>2</td><td>none</td></tr>
+          <tr><td>A frame every refresh, blur two frames long</td><td class="yes">none; the smear thins to half there</td><td>2</td><td>twice the smear, always</td></tr>
+          <tr><td>A frame every second refresh, blur one frame long</td><td class="yes">none; the frame comes a refresh late</td><td>1</td><td>half the rate</td></tr>
+          <tr><td>The same, on the refreshes the screen keeps</td><td class="yes">untouched</td><td>1</td><td>half the rate, and knowing which</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="caption">In frames of the pane, for one skip, from the model the lab runs on; its unit tests hold these numbers. A pane drawn on every second refresh that misses a turn of its own draws a refresh late and keeps its grid: sharp copies are then 1.5 frames apart, and a blind blur leaves half a frame undrawn.</p>
+
+    <div class="callout"><strong>In short.</strong> Skips are the case for 60 Hz. On a 120 Hz screen that passes refreshes over, a frame meant for one refresh is lost, and a frame meant for two is only late. Blurred from the last frame shown to this one, the frames then cover the path whatever the screen did with single refreshes.</div>
+
+    <div class="prose">
+      <ol class="findings">
+        <li><strong>Count refreshes and keep to a grid.</strong> Draw on the refreshes of one phase, and move the picture by refreshes counted, not by milliseconds measured<!--__SRC_GRID__-->. A late turn is drawn at once and does not move the grid.</li>
+        <li><strong>On a 120 Hz screen, give each frame two refreshes.</strong> A refresh passed over then costs a frame that comes 8 ms late. At 120 frames a second it costs the frame.</li>
+        <li><strong>Blur from the last frame to this one,</strong> not for a fixed time. After a skip the smear is as long as the skip, and no stretch of the path goes undrawn.</li>
+        <li><strong>Motion that runs by itself never jumps.</strong> A spin after a flick, a Play button: each frame is one step on from the last, however late. The skip is then a pause, and nobody can tell where the picture should have been. <strong>Motion under a finger catches up,</strong> and the stretched blur covers the gap.</li>
+        <li><strong>Where frames can be lost unseen, overlap.</strong> At a frame every refresh, a shutter two frames long makes neighbours share every stretch, so a lost frame thins the smear to half where it would have left a hole. A tent over two frames does not do this: it thins to nothing at one point.</li>
+        <li><strong>If skips keep coming, halve the rate</strong> and lengthen the shutter to match: an even cadence at half the rate, not an uneven one at the full rate<!--__SRC_STEADY__-->.</li>
+      </ol>
+      <p><strong>To see it.</strong> "A page that stalls" and "A screen that skips" make the skips. "What a still eye adds up" shows the last frames summed into one picture, each fading with its age over about 60 ms (a picture of the sum, not a model of the eye); pause to look at it. The timeline under each pane draws the two bands of the figure, live, with three numbers for the last second. For a screen that skips by itself, "Either phase, on this screen" skips nothing: two 60 Hz panes take alternate refreshes, and if the screen passes over refreshes of one parity, one of the two judders and the other does not.</p>
     </div>
 
     <h2>What browsers already do on a 120 Hz screen</h2>
@@ -108,6 +153,8 @@
         <li><strong>Not built:</strong> a speed cap or zoom-out with speed <a href="#s17">[17]</a>; less contrast or detail as speed rises <a href="#s1">[1]</a>; stretching the picture along its motion <a href="#s18">[18]</a>; black frames, which make things worse for a still eye <a href="#s8">[8]</a>; the Weave on a hyperbolic pattern (the lab's is the plane only); the pages' 3D figures.</li>
         <li><strong>Neither page is changed.</strong> The lab reads their code and draws with it.</li>
         <li><strong>Not checked by eye.</strong> The lab was run in a headless Chrome with the clock held by hand, which settles that the pictures are right, not how they look. A real 120 Hz screen, Safari, a phone and an iPad are still to be seen.</li>
+        <li><strong>The skips here are the lab's own.</strong> It decides which refreshes are skipped and draws what would follow. Whether a frame given two refreshes really comes through the M5's window server late and not lost has not been measured <a href="#s30">[30]</a>; "Either phase, on this screen" is the way to look.</li>
+        <li><strong>Not built for skips:</strong> drawing in a worker, or handing a spin to the browser's compositor, so that a busy main thread cannot stall the motion; a pane that halves its own rate when skips keep coming.</li>
       </ul>
     </div>
 
@@ -142,5 +189,6 @@
       <li id="s27">Apple Support, <a data-source href="https://support.apple.com/en-us/102297">Change the refresh rate on your MacBook Pro or Apple display</a>.</li>
       <li id="s28">Notebookcheck, <a data-source href="https://www.notebookcheck.net/Apple-MacBook-Pro-14-2024-review-The-M4-Pro-and-matte-display-are-massive-upgrades.914597.0.html">Apple MacBook Pro 14 2024 review</a>, and its <a data-source href="https://www.notebookcheck.net/Apple-MacBook-Pro-16-2024-review.917793.0.html">MacBook Pro 16 2024 review</a>.</li>
       <li id="s29">Notebookcheck, <a data-source href="https://www.notebookcheck.net/Apple-iPhone-17-Pro-review-Faster-longer-further-Is-that-enough.1140998.0.html">Apple iPhone 17 Pro review</a>; DxOMark, <a data-source href="https://www.dxomark.com/apple-iphone-17-display-test/">Apple iPhone 17 Display test</a>.</li>
+      <li id="s30"><a data-source href="https://yaroslavvb.github.io/animated-groups-fable/reports/120hz-shown-frames-report.html">On the M5, the 120 Hz panel skips frames when the other screen redraws</a>, this site's report of 2 Dec 2026: frames read back from the composited screen.</li>
     </ol>
   </section>

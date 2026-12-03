@@ -400,18 +400,20 @@ export function createLabGL(host) {
 
   /** One pane's textures. S: the pane's side in CSS px; the disc sits in its middle. */
   function createPane() {
-    const pane = { S: 0, dpr: 1, scale: 1, w: 0, h: 0, sharp: null, out: null, tmp: null, prev: null, accF: null, result: null, shadeAge: 0, since: null };
+    // result: the frame the page last handed over. screen: the frame that stands on the screen, where the lab lets
+    // the screen pass refreshes over. eye: what a still eye adds up of the screen's last refreshes.
+    const pane = { S: 0, dpr: 1, scale: 1, w: 0, h: 0, sharp: null, out: null, tmp: null, prev: null, accF: null, screen: null, eye: null, eyeFresh: true, result: null, shadeAge: 0, since: null };
     pane.resize = (S, dpr, scale) => {
       const w = Math.max(16, Math.round(S * dpr * scale));
       if (pane.w === w && pane.S === S && pane.dpr === dpr) return false;
-      for (const k of ['sharp', 'out', 'tmp', 'prev', 'accF']) { freeTarget(pane[k]); pane[k] = null; }
-      Object.assign(pane, { S, dpr, scale, w, h: w, result: null, shadeAge: 0, since: null });
+      for (const k of ['sharp', 'out', 'tmp', 'prev', 'accF', 'screen', 'eye']) { freeTarget(pane[k]); pane[k] = null; }
+      Object.assign(pane, { S, dpr, scale, w, h: w, result: null, shadeAge: 0, since: null, eyeFresh: true });
       pane.sharp = makeTarget(w, w); pane.out = makeTarget(w, w); pane.tmp = makeTarget(w, w); pane.prev = makeTarget(w, w);
       if (floatWorks) { pane.accF = makeTarget(w, w, true); if (!pane.accF) floatWorks = false; }
       for (const k of ['sharp', 'out', 'tmp', 'prev']) clearTarget(pane[k]);
       return true;
     };
-    pane.dispose = () => { for (const k of ['sharp', 'out', 'tmp', 'prev', 'accF']) { freeTarget(pane[k]); pane[k] = null; } };
+    pane.dispose = () => { for (const k of ['sharp', 'out', 'tmp', 'prev', 'accF', 'screen', 'eye']) { freeTarget(pane[k]); pane[k] = null; } };
     return pane;
   }
   function clearTarget(t) {
@@ -672,14 +674,50 @@ export function createLabGL(host) {
     return { k: sign * g[1] * f, br: sign * g[2] * f, bi: sign * g[3] * f };
   }
 
-  // ---- 5. the canvas: every pane's last picture, each in its place
+  // ---- 5. the screen and the eye
+  /** One picture into a target; with alpha under 1 it is mixed into what the target holds. */
+  function copyInto(target, src, alpha = 1) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
+    gl.viewport(0, 0, target.w, target.h);
+    gl.disable(gl.SCISSOR_TEST);
+    if (alpha < 1) { gl.enable(gl.BLEND); gl.blendColor(0, 0, 0, alpha); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA); }
+    else gl.disable(gl.BLEND);
+    gl.useProgram(copyProg);
+    gl.bindVertexArray(fullVao);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, src.tex);
+    gl.uniform1i(copyLocs.uSrc, 0);
+    gl.uniform4f(copyLocs.uRect, 0, 0, 1 / target.w, 1 / target.h);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disable(gl.BLEND);
+  }
+  /** The screen takes the pane's newest frame (lab.js calls this at the refreshes the screen does not pass over). */
+  function latch(pane) {
+    if (!pane.result) return;
+    if (!pane.screen) pane.screen = makeTarget(pane.w, pane.h);
+    if (pane.screen) copyInto(pane.screen, pane.result);
+  }
+  /**
+   * One more refresh for the eye: what stands on the screen is mixed into the sum by `alpha`, so that a refresh's
+   * share fades evenly with its age. A picture that stands for two refreshes is mixed in twice.
+   */
+  function eyeStep(pane, alpha, fromScreen) {
+    const src = fromScreen && pane.screen ? pane.screen : pane.result;
+    if (!src) return;
+    if (!pane.eye) { pane.eye = (floatWorks && makeTarget(pane.w, pane.h, true)) || makeTarget(pane.w, pane.h); pane.eyeFresh = true; }
+    if (!pane.eye) return;
+    copyInto(pane.eye, src, pane.eyeFresh ? 1 : alpha);
+    pane.eyeFresh = false;
+  }
+
+  // ---- 6. the canvas: every pane's picture, each in its place
   function resizeCanvas(wCss, hCss, dpr) {
     const w = Math.max(1, Math.round(wCss * dpr)), h = Math.max(1, Math.round(hCss * dpr));
     if (w !== cw || h !== ch) { canvas.width = cw = w; canvas.height = ch = h; return true; }
     return false;
   }
-  /** rects: [{ pane, x, y, side }] in canvas pixels from the canvas's top left. */
-  function composite(rects) {
+  /** rects: [{ pane, x, y, side }] in canvas pixels from the canvas's top left. what: 'result' | 'screen' | 'eye'. */
+  function composite(rects, what = 'result') {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.disable(gl.SCISSOR_TEST);
     gl.disable(gl.BLEND);
@@ -691,10 +729,11 @@ export function createLabGL(host) {
     gl.activeTexture(gl.TEXTURE0);
     gl.uniform1i(copyLocs.uSrc, 0);
     for (const r of rects) {
-      if (!r.pane.result) continue;
+      const pane = r.pane, src = what === 'eye' && pane.eye ? pane.eye : what !== 'result' && pane.screen ? pane.screen : pane.result;
+      if (!src) continue;
       const y = ch - r.y - r.side;
       gl.viewport(r.x, y, r.side, r.side);
-      gl.bindTexture(gl.TEXTURE_2D, r.pane.result.tex);
+      gl.bindTexture(gl.TEXTURE_2D, src.tex);
       gl.uniform4f(copyLocs.uRect, r.x, y, 1 / r.side, 1 / r.side);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
@@ -714,7 +753,7 @@ export function createLabGL(host) {
 
   return {
     canvas, gl,
-    setModel, setPlane, createPane, renderPane, resizeCanvas, composite, readRect, radiusOf: R_OF,
+    setModel, setPlane, createPane, renderPane, latch, eyeStep, resizeCanvas, composite, readRect, radiusOf: R_OF,
     isPlane: () => !!plane,
     planeWhy: () => planeWhy,
     isReady: () => ready && !lost,

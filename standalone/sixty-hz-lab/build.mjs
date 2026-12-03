@@ -10,7 +10,7 @@
 // 3. Checks: one <script>, one <style>, nothing loaded from anywhere; every link is on the list below or in
 //    the page's Sources section (data-source).
 // The words under the lab are src/reading.html, set into the template where it says so; the chart in them is
-// drawn here (shutterChart).
+// drawn here (shutterChart), and so is the figure of one skipped refresh (skipFigure, from src/skips.js).
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -20,6 +20,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+import { simulate, exposure } from './src/skips.js';
 
 const run = promisify(execFile);
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -80,11 +81,67 @@ function shutterChart() {
   return out.join('');
 }
 
+// One skipped refresh, each way of meeting it. For each: above, the pictures that stood on the screen (a red mark:
+// the skipped refresh; a red outline: a frame that never appeared); below, how much of each stretch of the path a
+// still eye was shown (level: an even smear; a spike: a sharp frame). The same model the lab runs on.
+function skipFigure() {
+  const BASE = { div: 1, phase: 0, policy: 'catch', span: 'gap', open: 1, shape: 'box', sharp: false, immune: false };
+  const SKIP = 10, at = (t) => t === SKIP;
+  const ROWS = [
+    { head: 'The page misses a turn, and notices' },
+    { title: 'Sharp frames, catching up', spec: { sharp: true }, page: at },
+    { title: 'Blur one frame long, blind to the skip', spec: { span: 'fix' }, page: at },
+    { title: 'Blur stretched over the skip', spec: {}, page: at },
+    { title: 'Never jumping: each frame one step on from the last', spec: { policy: 'step' }, page: at },
+    { head: 'The screen passes a refresh over, and the page is not told' },
+    { title: 'A frame every refresh, blur one frame long', spec: {}, screen: at },
+    { title: 'A frame every refresh, blur two frames long', spec: { span: 'fix', open: 2 }, screen: at },
+    { title: 'A frame every second refresh, blur one frame long', spec: { div: 2 }, screen: at },
+    { title: 'The same, drawn on the other refreshes', spec: { div: 2, phase: 1 }, screen: at },
+  ];
+  const W = 480, x0 = 12, x1 = 468, T0 = 2, T1 = 19, col = (x1 - x0) / (T1 - T0), X = (t) => x0 + (t - T0) * col;
+  const INK = '#16181d', SOFT = '#5b616e', LINE = '#d9dce3', ACCENT = '#0b62c4', RED = '#d81b1b';
+  const out = [];
+  let y = 0;
+  for (const row of ROWS) {
+    if (row.head) { y += 8; out.push(`<text x="${x0}" y="${y + 13}" font-weight="600" fill="${INK}">${row.head}</text>`); y += 24; continue; }
+    const spec = { ...BASE, ...row.spec };
+    const r = simulate(spec, { ticks: T1 + 4, page: row.page || (() => false), screen: row.screen || (() => false) });
+    out.push(`<text x="${x0}" y="${y + 12}" fill="${SOFT}">${row.title}</text>`);
+    const ty = y + 23, th = 9;
+    for (const f of r.shown) {
+      const a = Math.max(T0, f.from), b = Math.min(T1, f.to);
+      if (b > a) out.push(`<rect x="${X(a).toFixed(1)}" y="${ty}" width="${(X(b) - X(a) - 1).toFixed(1)}" height="${th}" fill="${f.n & 1 ? '#aebdd6' : '#7f98c0'}"/>`);
+    }
+    out.push(`<rect x="${(X(SKIP) + col * 0.15).toFixed(1)}" y="${ty - 5}" width="${(col * 0.7).toFixed(1)}" height="3.5" fill="${RED}"/>`);
+    for (const e of r.log) if (e.lost && e.tick >= T0 && e.tick < T1) out.push(`<rect x="${(X(e.tick) + 2.5).toFixed(1)}" y="${ty + 1.5}" width="${(col - 6).toFixed(1)}" height="${th - 3}" fill="none" stroke="${RED}" stroke-width="1.3"/>`);
+    const unit = 9, base = ty + th + 4 + 2.2 * unit, per = 8;
+    out.push(`<path d="M${x0} ${(base - unit).toFixed(1)}H${x1}" stroke="${LINE}" stroke-width="1" fill="none"/>`);
+    const { E, spikes } = exposure(r.shown, T0, T1, per, spec.div);
+    let d = '';
+    for (let i = 0; i < E.length;) {
+      // one box for each run of samples of one height
+      let j = i + 1;
+      while (j < E.length && Math.abs(E[j] - E[i]) < 0.004) j++;
+      if (E[i] > 0.004) {
+        const h = unit * Math.min(2.2, E[i]);
+        d += `M${(x0 + (i / per) * col).toFixed(1)} ${base.toFixed(1)}v${(-h).toFixed(1)}h${(((j - i) / per) * col + 0.05).toFixed(1)}v${h.toFixed(1)}z`;
+      }
+      i = j;
+    }
+    if (d) out.push(`<path d="${d}" fill="${ACCENT}"/>`);
+    for (const sp of spikes) { const h = unit * Math.min(2.2, sp.w); out.push(`<rect x="${(X(sp.q) - 1.1).toFixed(1)}" y="${(base - h).toFixed(1)}" width="2.2" height="${h.toFixed(1)}" fill="${INK}"/>`); }
+    y = base + 13;
+  }
+  const label = 'One skipped refresh met eight ways; for each, the pictures that stood on the screen and how evenly a still eye was shown the path. Sharp frames that catch up leave two copies twice as far apart, and a one-frame blur blind to the skip leaves a hole. A blur stretched over the skip, a pane that never jumps, a two-frame blur and a pane drawn on every second refresh leave no hole, and a pane drawn on the refreshes the screen keeps is untouched.';
+  return `<svg viewBox="0 0 ${W} ${Math.ceil(y)}" role="img" aria-label="${label}"><g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13">${out.join('')}</g></svg>`;
+}
+
 let shell = fs.readFileSync(abs('src/page.template.html'), 'utf8');
-const READING_SLOT = '<!--__READING__-->', FIG_SLOT = '<!--__FIG_SHUTTERS__-->';
+const READING_SLOT = '<!--__READING__-->', FIG_SLOT = '<!--__FIG_SHUTTERS__-->', SKIP_SLOT = '<!--__FIG_SKIPS__-->';
 const reading = fs.readFileSync(abs('src/reading.html'), 'utf8');
-if (count(shell, READING_SLOT) !== 1 || count(reading, FIG_SLOT) !== 1) fail(`the template must hold ${READING_SLOT} once and src/reading.html ${FIG_SLOT} once`);
-shell = shell.replace(READING_SLOT, () => reading.replace(FIG_SLOT, () => shutterChart()));
+if (count(shell, READING_SLOT) !== 1 || count(reading, FIG_SLOT) !== 1 || count(reading, SKIP_SLOT) !== 1) fail(`the template must hold ${READING_SLOT} once, and src/reading.html ${FIG_SLOT} and ${SKIP_SLOT} once each`);
+shell = shell.replace(READING_SLOT, () => reading.replace(FIG_SLOT, () => shutterChart()).replace(SKIP_SLOT, () => skipFigure()));
 shell = shell.replace(/<!--(?!__MATH_CACHE__)[\s\S]*?-->\n?/g, '').replace(/\n{3,}/g, '\n\n');
 for (const slot of [CSS_SLOT, JS_SLOT, CACHE_SLOT]) if (count(shell, slot) !== 1) fail(`the template must hold ${slot} exactly once (found ${count(shell, slot)})`);
 shell = renderHtml(shell);

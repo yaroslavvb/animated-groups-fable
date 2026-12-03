@@ -11,7 +11,7 @@
 <!--__MATH_CACHE__-->
 <main>
   <h1>60 Hz motion lab</h1>
-  <p class="lede">One pattern and one motion, drawn several ways at the same moments. Rest your eyes on one spot of a pane and let the pattern spin past: where an edge breaks into several copies, the frames are too sharp for the rate they are shown at. For the flicker of a print that repeats, press "The Weave, scrolled fast".</p>
+  <p class="lede">One pattern and one motion, drawn several ways at the same moments. Rest your eyes on one spot of a pane and let the pattern spin past: where an edge breaks into several copies, the frames are too sharp for the rate they are shown at. For the flicker of a print that repeats, press "The Weave, scrolled fast"; for skipped frames, the two settings after it.</p>
 
   <div id="fail" hidden></div>
 
@@ -23,6 +23,9 @@
         <button type="button" data-preset="lines">Thin lines, spinning</button>
         <button type="button" data-preset="weave">The Weave, scrolled fast</button>
         <button type="button" data-preset="slow">A slow drag</button>
+        <button type="button" data-preset="stall">A page that stalls</button>
+        <button type="button" data-preset="screen">A screen that skips</button>
+        <button type="button" data-preset="phases">Either phase, on this screen</button>
       </span>
     </div>
     <div class="row">
@@ -85,10 +88,35 @@
       </span>
       <label class="check"><input type="checkbox" id="dot"> a dot to rest the eye on</label>
     </div>
+    <div class="row">
+      <span class="name">Skips</span>
+      <span class="seg" role="group" aria-label="Which refreshes are skipped">
+        <button type="button" data-skips="none" aria-pressed="true">none</button>
+        <button type="button" data-skips="sec" aria-pressed="false">one a second</button>
+        <button type="button" data-skips="few" aria-pressed="false">a few</button>
+        <button type="button" data-skips="many" aria-pressed="false">many</button>
+        <button type="button" data-skips="burst" aria-pressed="false">three in a row</button>
+        <button type="button" data-skips="grid" aria-pressed="false">every other, often</button>
+      </span>
+      <span class="name">Skipped by</span>
+      <span class="seg" role="group" aria-label="Who skips them">
+        <button type="button" data-who="page" aria-pressed="true">the page (it notices)</button>
+        <button type="button" data-who="screen" aria-pressed="false">the screen (the page is not told)</button>
+      </span>
+    </div>
+    <div class="row">
+      <span class="name">Show</span>
+      <span class="seg" role="group" aria-label="What the panes show">
+        <button type="button" data-view="frames" aria-pressed="true">the frames</button>
+        <button type="button" data-view="eye" aria-pressed="false">what a still eye adds up</button>
+      </span>
+      <label class="check"><input type="checkbox" id="strips"> a timeline under each pane</label>
+    </div>
   </div>
 
   <p class="status" id="hud" aria-live="polite"></p>
   <p id="jump-out"></p>
+  <p id="strip-key" hidden>Under each pane, time above and the path below. Above: one block for each picture while it stood on the screen; a red mark is a skipped refresh, a red outline a frame that never appeared. Below: how much of each stretch of the path a still eye was shown. Level is an even smear, a gap is a stretch no frame covered, a spike is a sharp frame.</p>
 
   <div id="stage">
     <div id="canvas-host"></div>

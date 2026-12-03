@@ -10,12 +10,20 @@
 // Every pane shows the SAME motion at the SAME moments: there is one requestAnimationFrame loop and one count of
 // display refreshes (ticks). A pane at "60 Hz" on a 120 Hz display is drawn on every second tick, and so on. What
 // differs between panes is only how a frame is made (lab-gl.js renderPane).
+//
+// His next ask, the same day: "Extend this analysis to come up with a good way of dealing with frame skips … develop
+// a strategy and give me a way to visualize it." Refreshes can be skipped here on purpose, by the page (it gets no
+// turn, and notices) or by the screen (it passes a refresh over, and the page is not told); panes differ in what
+// they do about it (skips.js: catch up, never jump, stretch the shutter over the gap, a longer shutter as insurance,
+// half the screen's rate in either phase). Two ways to see what came of it: what a still eye adds up of the last
+// frames, and under each pane a timeline of what stood on the screen and what of the path was covered.
 
 import { createLabGL } from './lab-gl.js';
 import { gen, genExp, genLog, genZero, genIsZero, travel } from './lie.js';
 import { SCENES, sceneLabel, buildScene, glOptions, firstView, recentre, GH, psuI, psuMul } from './model.js';
 import { eI, eMul, eExp, eLog, eIsId, eTravel } from './plane.js';
 import { buildWeave } from './weave-scene.js';
+import { SCHEDULES, missedAt, newClock, paneTurn, screenTurn, shownOf, exposure, measures } from './skips.js';
 import { so21ToPSU } from '../../two-features-two-handles/src/handles.js';
 import { wheelPanTransform } from '../../two-features-two-handles/src/pattern-ext.js';
 
@@ -25,9 +33,9 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 // ---- what a pane can be
 export const TECHS = {
   sharp: { kind: 'sharp', label: 'Sharp frames (as the page draws now)', short: 'Sharp frames', cost: '1 picture a frame' },
-  flow: { kind: 'flow', passes: 2, taps: 8, label: 'Shutter blur: one picture, smeared along the motion', short: 'Blur along the motion', cost: '1 picture + 2 light passes' },
-  flow2: { kind: 'flow', passes: 2, taps: 8, sh: '2', label: 'The same smear, two frames long', short: 'Blur, 2 frames', cost: '1 picture + 2 light passes' },
-  flowT: { kind: 'flow', passes: 2, taps: 8, sh: 'tent', label: 'The same smear, a tent over two frames', short: 'Blur, tent', cost: '1 picture + 3 light passes' },
+  flow: { kind: 'flow', passes: 2, taps: 8, label: 'Shutter blur: one picture, smeared along the motion from the last frame to this one', short: 'Blur along the motion', cost: '1 picture + 2 light passes' },
+  flow2: { kind: 'flow', passes: 2, taps: 8, sh: '2', span: 'fix', label: 'The same smear, two frames long', short: 'Blur, 2 frames', cost: '1 picture + 2 light passes' },
+  flowT: { kind: 'flow', passes: 2, taps: 8, sh: 'tent', span: 'fix', label: 'The same smear, a tent over two frames', short: 'Blur, tent', cost: '1 picture + 3 light passes' },
   edge: { kind: 'edge', label: 'Shutter blur by rule: each band\'s edge as soft as its move (the Weave only)', short: 'Soft edges by rule', cost: '1 picture a frame' },
   acc8: { kind: 'acc', n: 8, label: 'Shutter blur: 8 pictures averaged', short: '8 pictures averaged', cost: '8 pictures a frame' },
   acc32: { kind: 'acc', n: 32, label: 'Shutter blur: 32 pictures averaged (the reference)', short: '32 pictures averaged', cost: '32 pictures a frame' },
@@ -35,8 +43,15 @@ export const TECHS = {
   dither4: { kind: 'dither', n: 4, label: 'Shutter blur as grain: 4 pictures', short: 'Grain, 4 pictures', cost: '4 pictures a frame' },
   trail: { kind: 'trail', alpha: 0.5, label: 'Trail: half of the last frame left under the new one', short: 'Trail', cost: '1 picture + 1 light pass' },
   warp: { kind: 'warp', label: 'Re-posed: shaded every other frame, carried along in between', short: 'Re-posed', cost: '1 picture every 2 frames' },
+  // ---- for skipped refreshes (skips.js). policy: what a late frame shows; span: how long its shutter is
+  flowFix: { kind: 'flow', passes: 2, taps: 8, span: 'fix', label: 'The smear, one frame long whatever was skipped', short: 'Blur, blind to skips', cost: '1 picture + 2 light passes' },
+  sharpStep: { kind: 'sharp', policy: 'step', label: 'Sharp frames that never jump: each one step on from the last, however late', short: 'Sharp, never jumps', cost: '1 picture a frame' },
+  flowStep: { kind: 'flow', passes: 2, taps: 8, policy: 'step', label: 'The smear, never jumping: each frame one step on from the last, however late', short: 'Blur, never jumps', cost: '1 picture + 2 light passes' },
+  flowEase: { kind: 'flow', passes: 2, taps: 8, policy: 'ease', label: 'The smear, making up a skip a quarter at a time', short: 'Blur, catches up gently', cost: '1 picture + 2 light passes' },
+  noskip: { kind: 'flow', passes: 2, taps: 8, immune: true, label: 'The smear with nothing skipped (to compare with)', short: 'Nothing skipped (to compare)', cost: '1 picture + 2 light passes' },
 };
-const RATES = ['full', 'base', 'half'];
+// how often: every refresh; as near 60 Hz as the display divides, on its even refreshes or on the others; half of that
+const RATES = ['full', 'base', 'baseB', 'half', 'halfB'];
 const DEFAULT_PANES = [['base', 'sharp'], ['base', 'flow'], ['full', 'sharp'], ['base', 'acc32'], ['base', 'dither1'], ['base', 'trail']];
 // the shutter: how long it is open, in frames, and whether it opens and shuts at once (box) or evenly (tent)
 const SHUTTERS = { 0.3: { open: 0.3, shape: 'box' }, 0.5: { open: 0.5, shape: 'box' }, 1: { open: 1, shape: 'box' }, 2: { open: 2, shape: 'box' }, tent: { open: 2, shape: 'tent' } };
@@ -48,7 +63,24 @@ const PRESETS = {
   lines: { scene: '3333', look: 'lines', width: 1.6, motion: 'spin', turns: 1.2, sh: '1', gate: 0, res: 'auto', count: 3, panes: [['base', 'sharp'], ['base', 'flow'], ['full', 'sharp']] },
   weave: { scene: WEAVE, motion: 'slide', slide: 24.5, sh: '1', gate: 0, res: 'auto', count: 6, panes: [['base', 'sharp'], ['base', 'flow'], ['base', 'flow2'], ['full', 'sharp'], ['full', 'flow'], ['base', 'flowT']] },
   slow: { scene: '3333', look: 'page', motion: 'slide', slide: 1.2, sh: '1', gate: 0, res: 'auto', count: 3, panes: [['base', 'sharp'], ['base', 'flow'], ['full', 'sharp']] },
+  // skipped refreshes. 'slow': half the screen's rate where it has 120 Hz to halve, else a quarter ('slowB': on the other refreshes)
+  stall: {
+    scene: '3333', look: 'page', motion: 'spin', turns: 1.2, sh: '1', gate: 0, res: 'auto', count: 6, skips: 'few', who: 'page', strips: true,
+    panes: [['base', 'sharp'], ['base', 'flowFix'], ['base', 'flow'], ['base', 'sharpStep'], ['base', 'flowStep'], ['base', 'noskip']],
+  },
+  screen: {
+    scene: '3333', look: 'page', motion: 'spin', turns: 1.2, sh: '1', gate: 0, res: 'auto', count: 6, skips: 'grid', who: 'screen', strips: true,
+    panes: [['full', 'sharp'], ['full', 'flow'], ['full', 'flow2'], ['slow', 'sharp'], ['slow', 'flow'], ['slowB', 'flow']],
+  },
 };
+// nothing skipped by the lab: for a screen that skips by itself. One of two panes in opposite phase takes the skips
+PRESETS.phases = {
+  scene: '3333', look: 'page', motion: 'spin', turns: 1.2, sh: '1', gate: 0, res: 'auto', count: 6,
+  panes: [['slow', 'sharp'], ['slowB', 'sharp'], ['full', 'sharp'], ['slow', 'flow'], ['slowB', 'flow'], ['full', 'flow2']],
+};
+// what every setting above leaves off unless it says otherwise
+const CLEAN = { skips: 'none', who: 'page', view: 'frames', strips: false };
+const EYE_MS = 60;                       // "what a still eye adds up": each refresh fades with this time constant
 
 const state = {
   pieces: 1,           // "soft edges by rule" on the Weave: pieces of the shutter (the checks ask for 16)
@@ -64,6 +96,10 @@ const state = {
   count: 3,
   panes: DEFAULT_PANES.map((p) => p.slice()),
   dot: false,              // a dot to rest the eye on
+  skips: 'none',           // which refreshes are skipped (skips.js missedAt): none | sec | few | many | burst | grid
+  who: 'page',             // who skips them: the page (it gets no turn, and notices) | the screen (the page is not told)
+  view: 'frames',          // what is shown: the frames | 'eye', what a still eye adds up of the last of them
+  strips: false,           // a timeline under each pane
   running: true,
 };
 
@@ -99,7 +135,8 @@ function pace(ts) {
 }
 /** How many display refreshes one frame of a pane lasts. base: as near 60 Hz as the display divides. */
 const baseDiv = () => Math.max(1, Math.round(pacer.hz / 60));
-const divOf = (rate) => (rate === 'full' ? 1 : rate === 'half' ? 2 * baseDiv() : baseDiv());
+const divOf = (rate) => (rate === 'full' ? 1 : rate.startsWith('half') ? 2 * baseDiv() : baseDiv());
+const phaseOf = (rate) => (rate.endsWith('B') ? 1 : 0);          // 'B': the refreshes the plain rate leaves out
 const hzOf = (rate) => pacer.hz / divOf(rate);
 const fmtHz = (hz) => (Math.abs(hz - Math.round(hz)) < 0.05 ? String(Math.round(hz)) : hz.toFixed(1));
 
@@ -125,7 +162,7 @@ function recentreView(g) {
 }
 let tick = 0, frameNo = 0;
 let frozenGen = genZero();           // the motion of the last step, kept so that a paused frame can be redrawn another way
-const panes = [];                    // { el, disc, rateSel, techSel, note, gl, rate, tech, div, lastTick, acc, force, visible, rect }
+const panes = [];                    // { el, disc, rateSel, techSel, note, strip, meter, gl, rate, tech, div, clock, log, view, acc, force, visible, rect }
 
 const autoGen = () => {
   const turn = state.motion === 'spin' || state.motion === 'both' ? state.turns * 2 * Math.PI : 0;
@@ -180,7 +217,23 @@ function handStep(dtSec) {
 }
 const isId = (g) => G.isId(g);
 
-// ---- one step of the clock
+// ---- skipped refreshes (skips.js): which, who skips them, what each pane does about it
+const missLog = [];                  // { tick, who }: the last skipped refreshes ('real': the page's own turn came late)
+const noteMiss = (t, who) => { missLog.push({ tick: t, who }); if (missLog.length > 200) missLog.splice(0, missLog.length - 200); };
+const skipsOn = () => state.skips !== 'none';
+const screenSkips = () => skipsOn() && state.who === 'screen';
+const showWhat = () => (state.view === 'eye' ? 'eye' : screenSkips() ? 'screen' : 'result');
+const specOf = (p) => {
+  const t = TECHS[p.tech], sh = SHUTTERS[t.sh || state.sh] || SHUTTERS[1];
+  return {
+    div: p.div, phase: phaseOf(p.rate), span: t.span || 'gap', open: sh.open, shape: sh.shape, immune: !!t.immune,
+    // by hand the picture is where the finger put it: no pane can hold back
+    policy: state.motion === 'hand' ? 'catch' : t.policy || 'catch',
+    sharp: t.kind === 'sharp' || t.kind === 'warp' || t.kind === 'trail',
+  };
+};
+
+// ---- one step of the clock: n display refreshes have gone by (more than one: the page's own turn came late)
 function advance(n) {
   const dt = (n * pacer.nominal) / 1000;
   const step = state.motion === 'hand' ? handStep(dt) : G.exp(autoGen(), dt);
@@ -191,38 +244,126 @@ function advance(n) {
     if (moved) { p.acc = G.mul(step, p.acc); if (p.gl.since) p.gl.since = G.mul(step, p.gl.since); }
     p.accTicks += n;
   }
+  for (let i = 1; i < n; i++) noteMiss(tick + i, 'real');
   tick += n;
-  let any = false;
+  const miss = skipsOn() && missedAt(state.skips, tick, pacer.hz), pageMiss = miss && state.who === 'page', screenMiss = miss && state.who === 'screen';
+  if (miss) noteMiss(tick, state.who);
+  // the page: each pane whose turn it is hands a frame over (unless the page got no turn)
   for (const p of panes) {
     if (!p.visible) continue;
-    if (tick - p.lastTick >= p.div || p.force) { drawPane(p, false); any = true; }
+    if (p.force || !p.spec) p.spec = specOf(p);                  // (every change of a setting forces its panes)
+    const e = paneTurn(p.clock, tick, p.spec, pageMiss, p.force);
+    if (e) drawPane(p, e);
   }
-  return any;
+  // the screen: unless it passes this refresh over, it takes each pane's newest frame
+  const latch = screenSkips();
+  for (const p of panes) {
+    if (!p.visible) continue;
+    const e = screenTurn(p.log, tick, screenMiss && !TECHS[p.tech].immune);
+    if (e && latch) lab.latch(p.gl);
+  }
+  if (state.view === 'eye') {
+    const a = 1 - Math.exp((-n * pacer.nominal) / EYE_MS);
+    for (const p of panes) if (p.visible) lab.eyeStep(p.gl, a, latch);
+  }
 }
-function drawPane(p, frozen) {
-  const tech = TECHS[p.tech];
-  const nominal = (p.div * pacer.nominal) / 1000;
-  let X, frameT;
-  if (frozen) { X = frozenGen; frameT = nominal; }
-  else {
-    const ticks = Math.max(1, p.accTicks);
-    frameT = (ticks * pacer.nominal) / 1000;
-    // a pane that was out of sight for a while starts afresh; else the blur is as long as the frame really was
-    X = ticks > 4 * p.div || isId(p.acc) ? genZero() : G.log(p.acc, frameT);
+/** One frame of a pane: `e` is what skips.js says it is to show (null: the frame that stands, drawn again while paused). */
+function drawPane(p, e) {
+  const tech = TECHS[p.tech], T = pacer.nominal / 1000, spec = e && p.spec ? p.spec : specOf(p);
+  let X, view = vPsu, shutter;
+  if (!e) {
+    X = frozenGen; view = p.view || vPsu;
+    shutter = spec.sharp ? 0 : spec.open * (spec.span === 'gap' ? p.lastMoved || 1 : 1);
+  } else {
+    if (state.motion === 'hand') {
+      // the motion since this pane's last frame, pose to pose
+      X = e.fresh || isId(p.acc) ? genZero() : G.log(p.acc, Math.max(1, p.accTicks) * T);
+      p.view = null;
+    } else {
+      X = autoGen();
+      if (e.policy !== 'catch') {
+        // a pane that never jumps keeps a view of its own: one step on from its last frame, however late this one is
+        p.view = !p.view || e.fresh ? vPsu.slice() : recentreView(G.mul(G.exp(X, e.moved * T), p.view));
+        view = p.view;
+      } else p.view = null;
+    }
+    shutter = e.span / p.div;
+    p.lastMoved = e.moved / p.div;
+    e.n = p.frames++;
+    p.log.push(e);
+    if (p.log.length > 120) p.log.splice(0, p.log.length - 120);
   }
   frameNo++;
-  const sh = SHUTTERS[tech.sh || state.sh] || SHUTTERS[1];
   lab.renderPane(p.gl, {
-    vPsu, X, frameT, tech, shutter: sh.open, shape: sh.shape, moving: !genIsZero(X),
+    vPsu: view, X, frameT: p.div * T, tech, shutter, shape: spec.shape, moving: !genIsZero(X),
     seed: (frameNo * 5.588238) % 64, gate: state.gate, pieces: state.pieces,
   });
-  p.acc = G.I(); p.accTicks = 0; p.lastTick = tick; p.force = false;
+  p.acc = G.I(); p.accTicks = 0; p.force = false;
   p.drawn++;
+}
+const resetClocks = () => { for (const p of panes) { p.clock = newClock(); p.log.length = 0; p.view = null; p.lastMoved = 1; p.force = true; } };
+
+// ---- the timelines: under each pane, what stood on the screen and what of the path a still eye was shown
+function drawStrip(p) {
+  const c = p.strip, w = c.clientWidth | 0, H = 46;
+  if (!w) return;
+  const k = Math.min(2, window.devicePixelRatio || 1);
+  if (c.width !== Math.round(w * k) || c.height !== H * k) { c.width = Math.round(w * k); c.height = H * k; }
+  const g = c.getContext('2d');
+  g.setTransform(k, 0, 0, k, 0, 0);
+  g.clearRect(0, 0, w, H);
+  const win = Math.max(24, Math.round(0.6 * pacer.hz)), lo = tick + 1 - win, col = w / win, x = (t) => (t - lo) * col;
+  const shown = shownOf(p.log, tick).filter((f) => f.to > lo);
+  // above: time. One block for each picture while it stood on the screen; red: a skipped refresh; hollow: never shown
+  for (const f of shown) {
+    const a = Math.max(0, x(f.from)), b = x(f.to);
+    g.fillStyle = f.n & 1 ? '#aebdd6' : '#7f98c0';
+    g.fillRect(a, 6, Math.max(1, b - a - (col > 3 ? 1 : 0)), 11);
+  }
+  if (!TECHS[p.tech].immune) {
+    for (const m of missLog) {
+      if (m.tick < lo || m.tick > tick) continue;
+      g.fillStyle = m.who === 'real' ? '#a14a00' : '#d81b1b';
+      g.fillRect(x(m.tick) + col * 0.15, 0, Math.max(1.5, col * 0.7), 4);
+    }
+  }
+  g.strokeStyle = '#d81b1b'; g.lineWidth = 1.2;
+  for (const e of p.log) if (e.lost && e.tick >= lo) g.strokeRect(x(e.tick) + 1, 8.5, Math.max(3, col - 2), 6);
+  // below: the path. How much of each stretch a still eye was shown: level is an even smear, a spike a sharp frame
+  const per = 4, base = H - 1, unit = 11, { E, spikes } = exposure(shown, lo, tick + 1, per, p.div);
+  g.fillStyle = '#d9dce3'; g.fillRect(0, base - unit, w, 1);
+  g.fillStyle = '#0b62c4';
+  for (let i = 0; i < E.length; i++) if (E[i] > 0.004) { const h = unit * Math.min(2.2, E[i]); g.fillRect((i / per) * col, base - h, col / per + 0.5, h); }
+  g.fillStyle = '#16181d';
+  for (const sp of spikes) { const h = unit * Math.min(2.2, sp.w); g.fillRect(x(sp.q) - 1, base - h, 2, h); }
+}
+const drawStrips = () => { if (state.strips) for (const p of panes) if (p.visible) drawStrip(p); };
+const f1 = (v) => (Math.abs(v - Math.round(v)) < 0.05 ? String(Math.round(v)) : v.toFixed(1));
+/** A pane's last second in three numbers (skips.js measures), in frames of that pane. */
+function paneMeasures(p) {
+  const shown = shownOf(p.log, tick).filter((f) => f.from > tick - Math.round(pacer.hz));
+  const lost = p.log.filter((e) => e.lost && e.tick > tick - Math.round(pacer.hz)).length;
+  return { ...measures(shown, p.div), behind: p.clock.lag / p.div, lost, frames: shown.length, sharp: specOf(p).sharp };
+}
+function showMeters() {
+  if (!state.strips) return;
+  for (const p of panes) {
+    const m = paneMeasures(p);
+    if (m.frames < 3) { p.meter.textContent = ''; continue; }
+    const span = (v) => (Math.abs(v - 1) < 0.05 ? 'one frame\'s travel' : v < 1 ? `${f1(v)} of a frame's travel` : `${f1(v)} frames' travel`);
+    const gap = m.sharp ? `copies up to ${f1(m.gap)} ${m.gap > 1.05 ? 'frames' : 'frame'} apart` : m.gap > 0.02 ? `a gap of ${span(m.gap)}` : 'no gap in the path';
+    p.meter.textContent = `${gap} · a picture stood ${f1(m.hold)} ${m.hold > 1.05 ? 'frames' : 'frame'} at most${m.behind > 0.04 ? ` · ${f1(m.behind)} behind` : ''}${m.lost ? ` · ${m.lost} never shown` : ''}`;
+  }
+}
+function showStrips() {
+  for (const p of panes) { p.strip.hidden = !state.strips; p.meter.hidden = !state.strips; }
+  $('#strip-key').hidden = !state.strips;
+  layoutDirty = true;
 }
 
 // ---- layout: the cards are laid out by CSS; the one canvas lies under them and each disc's place is read off
 const stage = $('#stage'), grid = $('#grid');
-let dpr = 1, layoutDirty = true, compositeDirty = true;
+let dpr = 1, layoutDirty = true, compositeDirty = true, visRects = [];
 const scaleFor = (S) => {
   if (state.res === 'full') return 1;
   if (state.res === 'half') return 0.5;
@@ -247,6 +388,7 @@ function layout() {
     p.visible = vis;
   }
   compositeDirty = true;
+  visRects = panes.filter((p) => p.visible).map((p) => p.rect);
   readout();           // how far a frame moves the picture depends on the panes' size
 }
 function columns() {
@@ -271,23 +413,28 @@ function buildPanes() {
         <select class="tech" aria-label="How pane ${i + 1} makes a frame"></select>
       </header>
       <div class="disc" tabindex="0" role="img" aria-label="The pattern in motion"><span class="dot" hidden></span></div>
-      <p class="note"></p>`;
+      <p class="note"></p>
+      <canvas class="strip" aria-hidden="true" hidden></canvas>
+      <p class="meter" hidden></p>`;
     grid.appendChild(el);
     const p = {
       el, disc: $('.disc', el), rateSel: $('.rate', el), techSel: $('.tech', el), note: $('.note', el), dotEl: $('.dot', el),
-      gl: lab.createPane(), rate, tech: TECHS[tech] ? tech : 'sharp', div: 1, lastTick: -1e9, acc: G.I(), accTicks: 0,
+      strip: $('.strip', el), meter: $('.meter', el),
+      gl: lab.createPane(), rate, tech: TECHS[tech] ? tech : 'sharp', div: 1, acc: G.I(), accTicks: 0,
+      clock: newClock(), log: [], view: null, lastMoved: 1, frames: 0,
       force: true, visible: true, rect: null, scale: 1, drawn: 0, index: i,
     };
     // the short names (the table under the lab says what each is); the long one on hover
     for (const [k, t] of Object.entries(TECHS)) { const o = new Option(t.short, k, false, k === p.tech); o.title = t.label; p.techSel.add(o); }
-    p.techSel.addEventListener('change', () => { p.tech = p.techSel.value; state.panes[i] = [p.rate, p.tech]; p.force = true; p.gl.shadeAge = 0; paneNote(p); saveHash(); });
-    p.rateSel.addEventListener('change', () => { p.rate = p.rateSel.value; state.panes[i] = [p.rate, p.tech]; p.div = divOf(p.rate); p.force = true; paneNote(p); saveHash(); });
+    p.techSel.addEventListener('change', () => { p.tech = p.techSel.value; state.panes[i] = [p.rate, p.tech]; p.force = true; p.gl.shadeAge = 0; p.clock.lag = 0; p.view = null; paneNote(p); saveHash(); });
+    p.rateSel.addEventListener('change', () => { p.rate = p.rateSel.value; state.panes[i] = [p.rate, p.tech]; p.div = divOf(p.rate); p.clock = newClock(); p.log.length = 0; p.view = null; p.force = true; paneNote(p); saveHash(); });
     bindPointer(p);
     p.disc.classList.toggle('plane', !!plane);
     panes.push(p);
     state.panes[i] = [p.rate, p.tech];
   }
   fillRates();
+  showStrips();
   grid.style.setProperty('--cols', columns());
   layoutDirty = true;
 }
@@ -296,16 +443,19 @@ function fillRates() {
     const seen = new Set();
     p.rateSel.length = 0;
     for (const r of RATES) {
-      const hz = hzOf(r), key = fmtHz(hz);
+      const other = phaseOf(r) === 1;
+      if (other && divOf(r) < 2) continue;                      // a pane drawn on every refresh leaves no others to take
+      const hz = hzOf(r), key = fmtHz(hz) + (other ? ' B' : '');
       if (seen.has(key)) continue;                             // on a 60 Hz display "the display's rate" and "60 Hz" are one
       seen.add(key);
-      const label = r === 'full' && divOf('full') !== divOf('base') ? `${key} Hz (every refresh)` : `${key} Hz`;
+      const label = other ? `${fmtHz(hz)} Hz, the other refreshes` : r === 'full' && divOf('full') !== divOf('base') ? `${fmtHz(hz)} Hz (every refresh)` : `${fmtHz(hz)} Hz`;
       p.rateSel.add(new Option(label, r));
     }
-    if (![...p.rateSel.options].some((o) => o.value === p.rate)) p.rate = p.rate === 'full' ? 'base' : p.rate;
+    if (![...p.rateSel.options].some((o) => o.value === p.rate)) p.rate = p.rate === 'full' ? 'base' : p.rate === 'baseB' ? 'halfB' : p.rate.replace('B', '');
     p.rateSel.value = p.rate;
     if (p.rateSel.value !== p.rate) { p.rate = p.rateSel.options[0].value; p.rateSel.value = p.rate; }
-    p.div = divOf(p.rate);
+    if (p.div !== divOf(p.rate)) { p.clock = newClock(); p.log.length = 0; p.view = null; }
+    p.div = divOf(p.rate); p.spec = null;
     paneNote(p);
   }
 }
@@ -389,6 +539,7 @@ function bindPointer(p) {
 function setMotion(m) {
   state.motion = m;
   hand.steps.length = 0; hand.coast = null;
+  for (const p of panes) { p.clock.lag = 0; p.view = null; p.spec = null; }      // (a pane that had fallen behind starts level again)
   for (const b of $$('[data-motion]')) b.setAttribute('aria-pressed', String(b.dataset.motion === m));
   $('#turns').disabled = !(m === 'spin' || m === 'both');
   $('#slide').disabled = !(m === 'slide' || m === 'both');
@@ -450,7 +601,8 @@ function setScene() {
   if (!ok) { $('#fail').hidden = false; $('#fail').textContent = 'This picture could not be drawn by WebGL here.'; return; }
   $('#fail').hidden = true;
   hand.steps.length = 0; hand.coast = null; frozenGen = genZero();
-  for (const p of panes) { p.force = true; p.acc = G.I(); p.accTicks = 0; p.gl.shadeAge = 0; p.gl.since = null; p.disc.classList.toggle('plane', !!plane); paneNote(p); }
+  for (const p of panes) { p.force = true; p.acc = G.I(); p.accTicks = 0; p.gl.shadeAge = 0; p.gl.since = null; p.gl.eyeFresh = true; p.disc.classList.toggle('plane', !!plane); paneNote(p); }
+  resetClocks();
   $('#width-wrap').hidden = !!plane || state.look !== 'lines';
   for (const b of $$('[data-look]')) b.disabled = !!plane;
   readout();
@@ -467,13 +619,17 @@ function syncControls() {
   $('#scene').value = state.scene;
   $('#width').value = state.width; $('#width-out').textContent = `${state.width.toFixed(1)} px`;
   $('#dot').checked = state.dot;
+  $('#strips').checked = state.strips;
   showDots();
+  showStrips();
   readout();
 }
 function applyPreset(name) {
   const p = PRESETS[name];
   if (!p) return;
-  Object.assign(state, { ...p, panes: p.panes.map((x) => x.slice()) });
+  const slow = baseDiv() >= 2 ? 'base' : 'half', rateOf = (r) => (r === 'slow' ? slow : r === 'slowB' ? slow + 'B' : r);
+  Object.assign(state, CLEAN, { ...p, panes: p.panes.map(([r, t]) => [rateOf(r), t]) });
+  missLog.length = 0;
   if (!state.running) setRunning(true);
   setScene();
   buildPanes();
@@ -499,6 +655,14 @@ function bindControls() {
   seg('res', 'res', String, () => { layoutDirty = true; });
   seg('look', 'look', String, setScene);
   seg('count', 'count', Number, () => { buildPanes(); });
+  // skips: turning them on shows the timelines; turning them off (or handing them to the other party) sets every pane level again
+  const onSkips = () => { missLog.length = 0; resetClocks(); if (skipsOn() && !state.strips) { state.strips = true; $('#strips').checked = true; showStrips(); } };
+  seg('skips', 'skips', String, onSkips);
+  seg('who', 'who', String, onSkips);
+  seg('view', 'view', String, () => { for (const p of panes) p.gl.eyeFresh = true; compositeDirty = true; });
+  const strips = $('#strips');
+  strips.checked = state.strips;
+  strips.addEventListener('change', () => { state.strips = strips.checked; showStrips(); saveHash(); });
   const scene = $('#scene');
   for (const k of ALL_SCENES) scene.add(new Option(labelOf(k), k, false, k === state.scene));
   scene.addEventListener('change', () => { state.scene = scene.value; setScene(); saveHash(); });
@@ -523,10 +687,11 @@ function stepOnce() {
   const n = Math.max(...panes.map((p) => p.div));
   if (state.motion === 'hand') { advance(n); } else for (let i = 0; i < n; i++) advance(1);
   compositeDirty = true;
+  drawStrips(); showMeters();
 }
 
 // ---- the address: every setting, so that a comparison can be linked
-const RATE_CODE = { full: 'f', base: 'b', half: 'h' }, CODE_RATE = { f: 'full', b: 'base', h: 'half' };
+const RATE_CODE = { full: 'f', base: 'b', baseB: 'B', half: 'h', halfB: 'H' }, CODE_RATE = { f: 'full', b: 'base', B: 'baseB', h: 'half', H: 'halfB' };
 let hashQuiet = true;
 function hashOf() {
   const q = new URLSearchParams();
@@ -536,6 +701,9 @@ function hashOf() {
   q.set('res', state.res); q.set('n', String(state.count));
   q.set('p', state.panes.slice(0, state.count).map(([r, t]) => `${RATE_CODE[r]}.${t}`).join('_'));
   if (state.dot) q.set('dot', '1');
+  if (skipsOn()) { q.set('sk', state.skips); q.set('wh', state.who === 'screen' ? 's' : 'p'); }
+  if (state.view === 'eye') q.set('vw', 'e');
+  if (state.strips) q.set('tl', '1');
   return '#' + q.toString();
 }
 function saveHash() {
@@ -560,6 +728,10 @@ function readHash() {
   const ps = (q.get('p') || '').split('_').filter(Boolean).map((s) => s.split('.'));
   ps.forEach(([r, t], i) => { if (CODE_RATE[r] && TECHS[t] && i < 6) state.panes[i] = [CODE_RATE[r], t]; });
   state.dot = q.get('dot') === '1';
+  if (SCHEDULES.includes(q.get('sk')) || /^e\d+$/.test(q.get('sk') || '')) state.skips = q.get('sk');
+  state.who = q.get('wh') === 's' ? 'screen' : 'page';
+  state.view = q.get('vw') === 'e' ? 'eye' : 'frames';
+  state.strips = q.get('tl') === '1';
 }
 
 // ---- the loop
@@ -569,10 +741,12 @@ function frame(ts) {
   const ticks = pace(ts);
   if (!lab.isReady()) return;
   if (layoutDirty) layout();
-  let any = false;
-  if (state.running) any = advance(ticks);
-  else for (const p of panes) if (p.force && p.visible) { drawPane(p, true); any = true; }
-  if (any || compositeDirty) { lab.composite(panes.filter((p) => p.visible).map((p) => p.rect)); compositeDirty = false; }
+  if (state.running) advance(ticks);
+  else for (const p of panes) if (p.force && p.visible) { drawPane(p, null); compositeDirty = true; }
+  // While it runs, every refresh is handed a picture, changed or not: a frame that stands for two refreshes is given
+  // twice. (The 120 Hz sync test found a 120 Hz screen paces that better than a slot left empty.)
+  if (state.running || compositeDirty) { lab.composite(visRects, showWhat()); compositeDirty = false; }
+  if (state.strips && state.running && tick % Math.max(1, Math.round(pacer.hz / 30)) === 0) drawStrips();
 }
 
 function start() {
@@ -592,6 +766,7 @@ function start() {
   window.addEventListener('scroll', () => { layoutDirty = true; }, { passive: true });
   document.addEventListener('visibilitychange', () => { pacer.last = 0; });
   setInterval(hud, 1000);
+  setInterval(showMeters, 250);
   raf = requestAnimationFrame(frame);
 }
 
@@ -603,15 +778,27 @@ window.__lab = {
     hz: pacer.hz, known: pacer.known, late: pacer.late, dither: lab.hasDither(), ditherWhy: lab.ditherWhy(), floatMean: lab.floatMean(),
     plane: lab.isPlane(), planeWhy: lab.planeWhy(), canvas: [lab.canvas.width, lab.canvas.height],
     R: panes[0] ? lab.radiusOf(panes[0].gl.S) : 0, unit: plane && panes[0] ? plane.unit(panes[0].gl.S) : 0,
-    panes: panes.map((p) => ({ rate: p.rate, tech: p.tech, div: p.div, S: p.gl.S, w: p.gl.w, scale: p.scale, drawn: p.drawn, visible: p.visible })),
-    tick, vPsu: vPsu.slice(),
+    panes: panes.map((p) => ({ rate: p.rate, tech: p.tech, div: p.div, S: p.gl.S, w: p.gl.w, scale: p.scale, drawn: p.drawn, visible: p.visible, lag: p.clock.lag, lost: p.log.filter((e) => e.lost).length })),
+    tick, vPsu: vPsu.slice(), rates: panes[0] ? [...panes[0].rateSel.options].map((o) => o.value) : [],
   }),
+  /** A pane's last second in numbers (gap, hold, jump, behind, lost: skips.js), and how much of its timeline is inked. */
+  measures: (i) => paneMeasures(panes[i]),
+  strip(i) {
+    drawStrip(panes[i]);
+    const c = panes[i].strip;
+    if (!c.width) return { inked: 0 };
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    let inked = 0, red = 0;
+    for (let k = 0; k < d.length; k += 4) if (d[k + 3] > 40) { inked++; if (d[k] > 180 && d[k + 1] < 80) red++; }
+    return { inked: inked / (d.length / 4), red };
+  },
   /** Stop the display's clock and take the lab's by hand: `hz` is the display the lab is to believe in. */
   manual(hz = 120) {
     cancelAnimationFrame(raf); raf = 0;
     pacer.fixed = true; pacer.known = true; pacer.hz = hz; pacer.nominal = 1000 / hz; pacer.T = 1000 / hz;
     fillRates();
-    for (const p of panes) { p.force = true; p.acc = G.I(); p.accTicks = 0; p.lastTick = -1e9; p.gl.shadeAge = 0; p.gl.since = null; }
+    for (const p of panes) { p.force = true; p.acc = G.I(); p.accTicks = 0; p.gl.shadeAge = 0; p.gl.since = null; p.gl.eyeFresh = true; }
+    resetClocks(); missLog.length = 0;
     state.running = true;
     if (layoutDirty) layout();
   },
@@ -620,6 +807,10 @@ window.__lab = {
     if (patch.scene || patch.look || patch.width) setScene();
     if (patch.panes || patch.count || patch.scene) buildPanes();
     if (patch.res) layoutDirty = true;
+    if ('strips' in patch) { $('#strips').checked = state.strips; showStrips(); }
+    if ('skips' in patch || 'who' in patch) { missLog.length = 0; resetClocks(); }
+    if ('view' in patch) for (const p of panes) p.gl.eyeFresh = true;
+    for (const f of syncers) f();
     for (const p of panes) p.force = true;
     if (layoutDirty) layout();
   },
@@ -627,11 +818,11 @@ window.__lab = {
   ticks(n = 1) {
     if (layoutDirty) layout();
     for (let i = 0; i < n; i++) advance(1);
-    lab.composite(panes.map((p) => p.rect));
+    lab.composite(panes.map((p) => p.rect), showWhat());
     lab.finish();
   },
   pixels(i) {
-    lab.composite(panes.map((p) => p.rect));
+    lab.composite(panes.map((p) => p.rect), showWhat());
     return { side: panes[i].rect.side, data: lab.readRect(panes[i].rect) };
   },
   /** Mean and largest difference of two panes' pictures (0..255 per channel), over the disc. */

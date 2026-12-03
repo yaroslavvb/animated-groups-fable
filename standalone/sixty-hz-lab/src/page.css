@@ -79,13 +79,16 @@ label.check input { width: 20px; height: 20px; accent-color: var(--ink); }
   background: #d81b1b; box-shadow: 0 0 0 2px #fff; pointer-events: none;
 }
 .pane .note { width: 100%; max-width: 470px; margin: 4px 0 0; font-size: 14px; color: var(--soft); text-align: center; }
+.pane .strip { display: block; width: 100%; max-width: 470px; height: 46px; margin-top: 6px; }
+.pane .meter { width: 100%; max-width: 470px; margin: 2px 0 0; font-size: 13px; line-height: 1.35; color: var(--ink); text-align: center; font-variant-numeric: tabular-nums; min-height: 2.7em; }
+#strip-key { font-size: 14px; color: var(--soft); max-width: 96ch; margin: 2px 0 10px; }
 
 /* ---- reading */
 .figure { margin: 14px 0 6px; }
 .figure svg { display: block; width: 100%; height: auto; max-width: 980px; }
 .figure.narrow svg { max-width: 600px; }
-ul.findings { padding-left: 1.2em; margin: 10px 0; }
-ul.findings li { margin: 9px 0; }
+ul.findings, ol.findings { padding-left: 1.3em; margin: 10px 0; }
+ul.findings li, ol.findings li { margin: 9px 0; }
 .reading a[href^="#s"] { text-decoration: none; font-size: 0.86em; }
 .tile .big mjx-container, .tile .big svg { vertical-align: middle; }
 :target { background: #fff6d6; }
@@ -109,7 +112,7 @@ ol.sources li { margin: 6px 0; }
   .controls { display: contents; }
   .controls > .row { margin: 5px 0; order: 4; }
   .controls > .row:first-child { order: 1; margin-top: 12px; }
-  #hud, #jump-out { order: 2; }
+  #hud, #jump-out, #strip-key { order: 2; }
   #stage { order: 3; margin-bottom: 16px; }
   .reading { order: 5; }
 }
