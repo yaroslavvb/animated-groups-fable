@@ -1,0 +1,257 @@
+// blur3.js — the shutter of the 3D figure: what the eye's own turning smears.
+//
+// His note, Thu 3 Dec 2026: "the blurring lessons from the poincare disk animations should be applied to surface
+// visualizer as well". The lessons (motion-60hz.js, and the 60 Hz motion lab they came from): frames on a 60 Hz
+// grid whatever the display's rate; each frame the picture of a shutter held open for two of them, so that a fast
+// turn is a smear and not a row of sharp copies; that smear made along the motion as it is known, not as it is
+// guessed from pictures, and in so many moments that no copies show; nothing smeared that goes less than a third
+// of a pixel, and a sharp frame as soon as the motion stops; the picture that is smeared drawn no finer than a CSS
+// pixel and no larger than 800 of them, so that a smeared frame costs no more than a sharp one; and everything the
+// smear needs made ready before the first swipe.
+//
+// In the disc the motion is one motion of the plane, the same law at every pixel, and one sharp picture smeared
+// along it is the whole truth. Here the eye turns about a figure with depth. A ball that spins where it stands
+// keeps its outline, its highlight and the shade at its rim exactly where they are while its spikes sweep round;
+// what is in front goes one way and what is behind the other; things come out from behind one another. One sharp
+// picture smeared along its points' ways gets all of that wrong (it was tried first: the spinning ball's outline
+// went soft by as much as its surface moved). So the exposure is made of TIMES first and of a smear second:
+//
+//   1. the figure is drawn as the eye saw it at K moments spread evenly through the exposure, and those K pictures
+//      are added up (K from 1 for a slow turn to MOST for a fast one: one for every STEP px that anything on the
+//      figure goes). Outlines, highlights, what hides what: all as they were at each of those moments.
+//   2. the K copies are joined into a smear: every pixel is the mean of the sum along its own way, over the gap
+//      between one copy and the next and no further. How far each point went on the screen is not worked out but
+//      drawn: the figure once more, small (half the size each way), in place of its colour the way it has gone since
+//      the shutter opened (HULL). The vertices on the side the figure is leaving are drawn where they WERE, so that
+//      this drawing covers the ground the figure has swept as well as the ground it stands on.
+//
+// A smear along a point's own way is wrong where the way of what is seen changes from pixel to pixel (an outline, a
+// highlight), by as much as the smear is long; here that is the K-th part of what the figure goes, a pixel or two.
+//
+// How fine the moments are drawn. A slow turn is one moment (the figure goes less than STEP px), and the eye follows
+// it: that moment is the frame as the page draws it to the canvas, copied from there, as fine as a still frame, and
+// if the smear cannot be made the canvas holds a sharp frame already. A fast turn is several moments, and each of
+// them a whole drawing of the figure: those are drawn small (a CSS pixel to a pixel, 800 at the most: the disc's
+// rule), with four samples to a pixel as the canvas has, and it is the smear that brings them up to the canvas's
+// size. On a card that draws slowly (measured, the Intel's built-in one, a canvas of 1596 x 1202: a sharp frame
+// 7.8 ms; six moments drawn as fine as the canvas 42 ms, where a frame has 16.7) that is the difference between a
+// turn that keeps its frames and one that does not. Adding up K pictures needs a target finer than 8 bits (half
+// floats); where there is none, K stays 1.
+
+const DMAX = 1024;      // the longest way told, px (a way is written in 16 bits to a side: 1/32 px)
+export const MOST = 6;  // the most moments drawn for one exposure
+const SMALL = 800;      // the longest side of a moment drawn small, px
+
+// one program for every surface of the figure: a ball (uBall: its centre and radius, on the unit sphere mesh) or a
+// surface given where it lies (uBall.w = 0: aPos, aNrm)
+const HULL_VS = `#version 300 es
+precision highp float;
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm;
+uniform mat4 uVP; uniform mat4 uVPs; uniform vec4 uBall; uniform vec3 uRight; uniform vec3 uUp; uniform vec2 uHalf;
+out vec2 vD;
+void main() {
+  vec3 n = uBall.w > 0.0 ? aPos : aNrm, world = uBall.w > 0.0 ? uBall.xyz + uBall.w * aPos : aPos;
+  vec4 a = uVP * vec4(world, 1.0), b = uVPs * vec4(world, 1.0);
+  vD = (a.xy / a.w - b.xy / b.w) * uHalf;
+  // (which way the surface faces on the screen: against its motion, it is on the side being left)
+  gl_Position = dot(vec2(dot(n, uRight), dot(n, uUp)), vD) < 0.0 ? b : a;
+}`;
+const HULL_FS = `#version 300 es
+precision highp float;
+in vec2 vD; out vec4 o;
+void main() {
+  vec2 u = floor(clamp(vD / ${DMAX}.0, -1.0, 1.0) * 32767.0 + 32768.5), hi = floor(u / 256.0), lo = u - hi * 256.0;
+  o = vec4(hi.x, lo.x, hi.y, lo.y) / 255.0;
+}`;
+const FULL_VS = `#version 300 es
+void main() { gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0.0, 1.0); }`;
+const ADD_FS = `#version 300 es
+precision highp float;
+uniform highp sampler2D uSrc; out vec4 o;
+void main() { o = texelFetch(uSrc, ivec2(gl_FragCoord.xy), 0); }`;
+const GATHER_FS = `#version 300 es
+precision highp float;
+uniform highp sampler2D uSrc; uniform highp sampler2D uWay;
+uniform vec2 uInv; uniform vec2 uSmall; uniform vec2 uSpan; uniform int uTaps; uniform float uScale;
+out vec4 o;
+vec2 wayAt(ivec2 p) {
+  vec4 t = texelFetch(uWay, p, 0);
+  vec2 u = floor(t.xz * 255.0 + 0.5) * 256.0 + floor(t.yw * 255.0 + 0.5);
+  return (u - 32768.0) * (${DMAX}.0 / 32767.0);
+}
+void main() {
+  vec2 px = gl_FragCoord.xy;
+  // the longest way among the four points of the small drawing round this pixel: so the figure's own soft edge, a
+  // pixel beyond where its small drawing ends, is smeared with it
+  ivec2 top = textureSize(uWay, 0) - 1, p0 = ivec2(floor(px * uSmall - 0.5));
+  vec2 d = vec2(0.0); float best = 0.0;
+  for (int k = 0; k < 4; k++) {
+    vec2 di = wayAt(clamp(p0 + ivec2(k & 1, k >> 1), ivec2(0), top));
+    float l = dot(di, di);
+    if (l > best) { best = l; d = di; }
+  }
+  if (best < 0.0025) { o = texture(uSrc, px * uInv) * uScale; return; }
+  vec4 acc = vec4(0.0);
+  float n = float(uTaps);
+  for (int i = 0; i < 16; i++) {
+    if (i >= uTaps) break;
+    acc += texture(uSrc, (px + mix(uSpan.x, uSpan.y, (float(i) + 0.5) / n) * d) * uInv);
+  }
+  o = acc * (uScale / n);
+}`;
+
+/**
+ * Frames first. const G = createGuard(); after every frame that follows a smeared one, by the clock:
+ *   G.heed({ K, small }, late)   that smeared frame had K moments (small: drawn small), and the frame after it came
+ *                                late (a refresh or more was passed over) or on time
+ * When `late` of the last `watch` such frames came late (five of sixty: more than one in twelve), less is drawn from
+ * then on:
+ *   G.most    the most moments for one exposure: one fewer than the late frames had, down to 1
+ *   G.fine    is a slow turn's one moment drawn as fine as the canvas? (no, once those frames have come late)
+ * A frame late now and then (the machine was busy) changes nothing. What was taken away is tried again, a step at
+ * a time: a moment more when `calm` frames with as many moments as are allowed now have come on time, the fine
+ * drawing when `calm` slow turns drawn small have. Every time less had to be drawn the next try is twice as far off
+ * (64 times `calm` at the most), so a card that cannot keep up is asked ever more rarely, and one that was only
+ * busy for a while gets all of it back. G.reset() gives all back at once (the canvas has another size, or the page
+ * sets the shutter anew), and G.reset(n) sets the most moments to n (1 to MOST) as well.
+ */
+export function createGuard(watch = 60, late = 5, calm = 300) {
+  const G = { cap: MOST, most: MOST, fine: true };
+  const ring = { fine: [], small: [] }, good = { fine: 0, small: 0 }, wait = { fine: calm / 2, small: calm / 2 };
+  G.heed = (was, isLate) => {
+    const kind = was.small ? 'small' : 'fine', r = ring[kind];
+    r.push(isLate ? Math.max(1, was.K) : 0); if (r.length > watch) r.shift();
+    if (r.filter((k) => k > 0).length >= late) {
+      if (was.small) G.most = Math.max(1, Math.min(G.most, Math.max(...r)) - 1); else G.fine = false;
+      r.length = 0; good[kind] = 0; wait[kind] = Math.min(2 * wait[kind], 64 * calm);
+      return;
+    }
+    if (isLate || !was.small) return;
+    // (on time, and drawn small: with all the moments allowed now, it counts towards one more; a slow turn drawn
+    // small because the fine drawing came late counts towards the fine drawing)
+    if (G.most < G.cap && was.K >= G.most && ++good.small >= wait.small) { G.most++; good.small = 0; r.length = 0; }
+    if (!G.fine && was.K === 1 && ++good.fine >= wait.fine) { G.fine = true; good.fine = 0; ring.fine.length = 0; }
+  };
+  G.reset = (n = G.cap) => {
+    G.cap = G.most = Math.max(1, Math.min(MOST, Math.round(n))); G.fine = true;
+    ring.fine.length = ring.small.length = 0; good.fine = good.small = 0; wait.fine = wait.small = calm / 2;
+  };
+  return G;
+}
+
+/**
+ * const B = createBlur3(gl, compile);      compile(vs, fs) -> { p, u } (gl3.js)
+ *   B.ok                    false where it cannot be made (the figure is then drawn sharp, as before)
+ *   B.small                 can a moment be drawn small? B.many: and several of them added up?
+ *   B.size(w, h, cw, ch)    the canvas is w by h px (cw by ch CSS px): what is needed for that is made now, not at
+ *                           the first swipe
+ *   one moment, as fine as the canvas:   the caller draws the frame to the canvas, then B.take()
+ *   moments drawn small:                 for each of the K: B.begin(), the caller draws the frame, B.end(k, K)
+ *   B.hull(cam, VPs)        the small drawing of the ways is begun (cam: the eye now, VPs: the eye when the shutter
+ *                           opened); after it the caller draws every surface with B.prog (uBall, then its mesh)
+ *   B.gather(taps, K, small)  the smear is made, onto the canvas, of the K moments (small: were they drawn small?)
+ */
+export function createBlur3(gl, compile) {
+  const B = { ok: false, small: false, many: false, prog: null, w: 0, h: 0, mw: 0, mh: 0 };
+  let gather = null, adder = null;
+  try { B.prog = compile(HULL_VS, HULL_FS); gather = compile(FULL_VS, GATHER_FS); adder = compile(FULL_VS, ADD_FS); } catch (e) { B.error = String(e.message || e); B.size = B.take = B.begin = B.end = B.hull = B.gather = () => {}; return B; }
+  const fine = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
+  const samples = Math.max(0, Math.min(4, gl.getParameter(gl.MAX_SAMPLES) | 0));
+  const tri = gl.createVertexArray();
+  let textures = [], buffers = [], frames = [], cw0 = 0, ch0 = 0, sw = 0, sh = 0;
+  let shot = null, way = null, wayFbo = null, msFbo = null, little = null, littleFbo = null, sum = null, sumFbo = null;
+  const tex = (w, h, filter, format = gl.RGBA8) => {
+    const t = gl.createTexture(); textures.push(t);
+    gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, format, w, h);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  };
+  /** A framebuffer of a texture (colour), or of renderbuffers with `ms` samples to a pixel (colour, if no texture is given; depth, if asked for). */
+  const frame = (w, h, texture, depth, ms = 0) => {
+    const f = gl.createFramebuffer(); frames.push(f);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+    const store = (format) => { const r = gl.createRenderbuffer(); buffers.push(r); gl.bindRenderbuffer(gl.RENDERBUFFER, r); if (ms > 0) gl.renderbufferStorageMultisample(gl.RENDERBUFFER, ms, format, w, h); else gl.renderbufferStorage(gl.RENDERBUFFER, format, w, h); return r; };
+    if (texture) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+    else gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, store(gl.RGBA8));
+    if (depth) gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, store(gl.DEPTH_COMPONENT24));
+    return gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE ? f : null;
+  };
+  B.size = (w, h, cw = w, ch = h) => {
+    cw = Math.round(cw); ch = Math.round(ch);
+    if (w === B.w && h === B.h && cw === cw0 && ch === ch0) return;
+    for (const t of textures) gl.deleteTexture(t);
+    for (const f of frames) gl.deleteFramebuffer(f);
+    for (const r of buffers) gl.deleteRenderbuffer(r);
+    textures = []; frames = []; buffers = [];
+    B.w = w; B.h = h; cw0 = cw; ch0 = ch;
+    sw = Math.max(1, Math.ceil(w / 2)); sh = Math.max(1, Math.ceil(h / 2));
+    // (a moment drawn small: a CSS pixel to a pixel, SMALL px at the most, and never finer than the canvas)
+    const s = Math.min(1, SMALL / Math.max(1, cw, ch));
+    B.mw = Math.max(2, Math.min(w, Math.round(cw * s))); B.mh = Math.max(2, Math.min(h, Math.round(ch * s)));
+    shot = tex(w, h, gl.LINEAR); way = tex(sw, sh, gl.NEAREST);
+    wayFbo = frame(sw, sh, way, true);
+    B.ok = !!wayFbo;
+    little = tex(B.mw, B.mh, gl.LINEAR);
+    msFbo = B.ok ? frame(B.mw, B.mh, null, true, samples) : null;
+    littleFbo = msFbo ? frame(B.mw, B.mh, little, false) : null;
+    B.small = !!littleFbo;
+    sum = sumFbo = null;
+    if (fine && B.small) { sum = tex(B.mw, B.mh, gl.LINEAR, gl.RGBA16F); sumFbo = frame(B.mw, B.mh, sum, false); }
+    B.many = !!sumFbo;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindRenderbuffer(gl.RENDERBUFFER, null); gl.bindTexture(gl.TEXTURE_2D, null);
+  };
+  B.take = () => {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, shot);
+    gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, B.w, B.h);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+  };
+  B.begin = () => { gl.bindFramebuffer(gl.FRAMEBUFFER, msFbo); gl.viewport(0, 0, B.mw, B.mh); };
+  B.end = (k, K) => {
+    // (the samples of each pixel made one)
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, msFbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, littleFbo);
+    gl.blitFramebuffer(0, 0, B.mw, B.mh, 0, 0, B.mw, B.mh, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    if (K >= 2) {
+      // (added to the sum: the first laid down as it is, the rest on top)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, sumFbo); gl.viewport(0, 0, B.mw, B.mh);
+      gl.disable(gl.DEPTH_TEST);
+      if (k > 0) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); } else gl.disable(gl.BLEND);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, little);
+      gl.useProgram(adder.p); gl.uniform1i(adder.u.uSrc, 0); gl.bindVertexArray(tri);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindVertexArray(null); gl.bindTexture(gl.TEXTURE_2D, null); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  };
+  B.hull = (cam, VPs) => {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, wayFbo);
+    gl.viewport(0, 0, sw, sh);
+    // (nothing drawn: no way gone. 32768 in each pair of bytes)
+    gl.clearColor(128 / 255, 0, 128 / 255, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
+    const u = B.prog.u;
+    gl.useProgram(B.prog.p);
+    gl.uniformMatrix4fv(u.uVP, false, cam.VP); gl.uniformMatrix4fv(u.uVPs, false, VPs);
+    gl.uniform3fv(u.uRight, cam.r); gl.uniform3fv(u.uUp, cam.u); gl.uniform2f(u.uHalf, B.w / 2, B.h / 2);
+  };
+  B.gather = (taps, K, small) => {
+    const n = Math.max(4, Math.min(16, taps | 0)), u = gather.u;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, B.w, B.h);
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+    gl.useProgram(gather.p); gl.bindVertexArray(tri);
+    gl.uniform1i(u.uSrc, 0); gl.uniform1i(u.uWay, 1); gl.uniform1i(u.uTaps, n);
+    gl.uniform2f(u.uInv, 1 / B.w, 1 / B.h); gl.uniform2f(u.uSmall, sw / B.w, sh / B.h);
+    // (each of the K moments stands in the middle of its own K-th of the exposure: half a gap to either side)
+    gl.uniform2f(u.uSpan, -0.5 / K, 0.5 / K); gl.uniform1f(u.uScale, 1 / K);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, way);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, !small ? shot : K < 2 ? little : sum);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindVertexArray(null); gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);
+    gl.enable(gl.DEPTH_TEST);
+  };
+  return B;
+}

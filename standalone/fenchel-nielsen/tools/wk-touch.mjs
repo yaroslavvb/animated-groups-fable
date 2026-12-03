@@ -32,7 +32,7 @@ try {
     const box = document.querySelector(sel).getBoundingClientRect(), cx = box.left + box.width / 2, cy = box.top + box.height / 2;
     const el = document.elementFromPoint(cx, cy), wait = (ms) => new Promise((f) => setTimeout(f, ms)), fr = () => new Promise((f) => requestAnimationFrame(f));
     const ev = (type, q) => el.dispatchEvent(new PointerEvent(type, { pointerId: o.id || 61, pointerType: o.type || 'touch', isPrimary: true, clientX: cx + q[0], clientY: cy + q[1], bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
-    const mark = () => (sel === '#c3' ? [window.fn.stage.view.az, window.fn.stage.view.el, window.fn.stage.view.zoom] : window.fn.place());
+    const mark = () => (sel === '#c3' ? [...window.fn.stage.q, window.fn.stage.view.zoom] : window.fn.place());
     const a = path[0], b = path[path.length - 1], T = (path.length - 1) * (o.every || 10), t0 = performance.now();
     ev('pointerdown', a);
     for (;;) {
@@ -47,7 +47,20 @@ try {
     await fr();
     return { atLast, atUp: mark(), going: window.fn.state().moving, sel: window.fn.state().sel.length };
   }, [sel, pathPts, o]);
-  const homeOf = () => page.evaluate(() => window.fn.place()), eyeOf = () => page.evaluate(() => { const v = window.fn.stage.view; return [v.az, v.el, v.zoom]; });
+  const homeOf = () => page.evaluate(() => window.fn.place()), eyeOf = () => page.evaluate(() => [...window.fn.stage.q, window.fn.stage.view.zoom]);
+  // (The figure's view is free since Thu 3 Dec 2026: the stage holds it as a unit quaternion [x, y, z, w] that takes the
+  // world to the eye, read here with the zoom after it. How the figure has turned ON THE SCREEN from one view to
+  // another: [about the screen's horizontal (the front goes down), about its upright (the front goes right), about the
+  // line of sight (counter-clockwise)], radians.)
+  const turnBy = (a, b) => {
+    const c = [-a[0], -a[1], -a[2], a[3]];
+    const d = [b[3] * c[0] + b[0] * c[3] + b[1] * c[2] - b[2] * c[1], b[3] * c[1] - b[0] * c[2] + b[1] * c[3] + b[2] * c[0], b[3] * c[2] + b[0] * c[1] - b[1] * c[0] + b[2] * c[3], b[3] * c[3] - b[0] * c[0] - b[1] * c[1] - b[2] * c[2]];
+    const s = Math.hypot(d[0], d[1], d[2]);
+    if (s < 1e-15) return [0, 0, 0];
+    const g = (2 * Math.atan2(s, Math.abs(d[3])) * (d[3] < 0 ? -1 : 1)) / s;
+    return [d[0] * g, d[1] * g, d[2] * g];
+  };
+  const size = (v) => Math.hypot(v[0], v[1], v[2]);
   console.log(which, '| the figure draws:', await page.evaluate(() => !!window.fn.stage.ok), '| PointerEvent:', await page.evaluate(() => typeof window.PointerEvent));
   const h0 = await homeOf();
   const t1 = await hand('#c2', line(40, 6, -1, -120, 20), { hold: 1500 });
@@ -102,54 +115,54 @@ try {
   const f1 = await hand('#c3', line(40, 3, 1, -60, -20), { hold: 1500 });
   await rest();
   const e1 = await eyeOf();
-  say(Math.abs(e1[0] - (e0[0] - 0.96)) < 0.05 && Math.abs(e1[1] - (e0[1] + 0.32)) < 0.02, 'the figure: a finger at rest when it lets go', `(az ${e0[0].toFixed(3)} to ${e1[0].toFixed(3)}; ${Math.abs(f1.atLast[0] - e1[0]).toFixed(3)} still to turn at its last move)`);
+  say(Math.abs(turnBy(e0, e1)[1] - 0.96) < 0.05 && Math.abs(turnBy(e0, e1)[0] - 0.32) < 0.02 && Math.abs(turnBy(e0, e1)[2]) < 1e-6, 'the figure: a finger at rest when it lets go', `(turned ${turnBy(e0, e1)[1].toFixed(3)} sideways and ${turnBy(e0, e1)[0].toFixed(3)} down; ${size(turnBy(f1.atLast, e1)).toFixed(3)} still to turn at its last move)`);
   await page.click('#reset3'); await rest();
   const f2 = await hand('#c3', line(40, 3, 0, -60, 0));
   await page.waitForTimeout(250);
-  const emid = await page.evaluate(() => ({ az: window.fn.stage.view.az, going: window.fn.state().moving }));
+  const emid = await page.evaluate(() => ({ going: window.fn.state().moving }));
   const c2 = await page.evaluate(async () => {
     const el = document.getElementById('c3'), box = el.getBoundingClientRect(), cx = box.left + 30, cy = box.top + 30, fr = () => new Promise((f) => requestAnimationFrame(f));
     const ev = (type) => el.dispatchEvent(new PointerEvent(type, { pointerId: 65, pointerType: 'touch', isPrimary: true, clientX: cx, clientY: cy, bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
     const going = window.fn.state().moving;
     ev('pointerdown'); await fr(); await fr();
-    const az1 = window.fn.stage.view.az, still = !window.fn.state().moving;
+    const az1 = [...window.fn.stage.q, 1], still = !window.fn.state().moving;
     ev('pointerup'); await fr();
     await new Promise((f) => setTimeout(f, 400));
-    return { going, still, az1, az2: window.fn.stage.view.az, sel: window.fn.state().sel.length };
+    return { going, still, az1, az2: [...window.fn.stage.q, 1], sel: window.fn.state().sel.length };
   });
-  say(f2.going && emid.going && c2.going && c2.still && c2.az1 === c2.az2 && c2.sel === 0, 'the figure: let go while it moves it is still turning a quarter of a second on, and a touch stops it where it is and chooses nothing', `(turned ${(e0[0] - c2.az1).toFixed(2)} when it was stopped)`);
+  say(f2.going && emid.going && c2.going && c2.still && size(turnBy(c2.az1, c2.az2)) === 0 && c2.sel === 0, 'the figure: let go while it moves it is still turning a quarter of a second on, and a touch stops it where it is and chooses nothing', `(turned ${turnBy(e0, c2.az1)[1].toFixed(2)} when it was stopped)`);
   await page.click('#reset3'); await rest();
   await hand('#c3', line(40, 3, 0, -60, 0));
   await rest();
   const es = await eyeOf();
-  say(e0[0] - es[0] > 0.96 + 0.5, 'the figure: left alone, it runs on well beyond the stroke', `(turned ${(e0[0] - es[0]).toFixed(2)} in all; the stroke alone 0.96)`);
+  say(turnBy(e0, es)[1] > 0.96 + 0.5, 'the figure: left alone, it runs on well beyond the stroke', `(turned ${turnBy(e0, es)[1].toFixed(2)} in all; the stroke alone 0.96)`);
   {
     await page.click('#reset3'); await rest();
     const f5 = await hand('#c3', line(40, 3, 0, -60, 0), { type: 'pen', id: 69 });
     await rest();
     const e5 = await eyeOf();
-    say(e0[0] - e5[0] > 0.96 + 0.5, 'the figure: a pencil let go while it moves runs on like a finger', `(turned ${(e0[0] - e5[0]).toFixed(2)} in all; the stroke alone 0.96)`);
+    say(turnBy(e0, e5)[1] > 0.96 + 0.5, 'the figure: a pencil let go while it moves runs on like a finger', `(turned ${turnBy(e0, e5)[1].toFixed(2)} in all; the stroke alone 0.96)`);
     await page.click('#reset3'); await rest();
     const f6 = await hand('#c3', line(40, 3, 0, -60, 0), { type: 'pen', id: 70, hold: 1500 });
     await rest();
     const e6 = await eyeOf();
-    say(Math.abs(e6[0] - (e0[0] - 0.96)) < 0.05 && Math.abs(e6[0] - f6.atUp[0]) < 1e-6 && !f6.going, 'the figure: a pencil that rests before it lets go matches a finger', `(az ${e0[0].toFixed(3)} to ${e6[0].toFixed(3)})`);
+    say(Math.abs(turnBy(e0, e6)[1] - 0.96) < 0.05 && size(turnBy(e6, f6.atUp)) < 1e-6 && !f6.going, 'the figure: a pencil that rests before it lets go matches a finger', `(turned ${turnBy(e0, e6)[1].toFixed(3)})`);
     await page.click('#reset3'); await rest();
     const f7 = await hand('#c3', line(40, 3, 0, -60, 0), { type: 'mouse', id: 71 });
     await rest();
     const e7 = await eyeOf();
-    say(Math.abs(f7.atLast[0] - (e0[0] - 0.96)) < 0.05 && e0[0] - e7[0] > 0.96 + 0.2, 'the figure: a mouse turns it at once, and let go while it moves runs on', `(turned ${(e0[0] - f7.atLast[0]).toFixed(2)} under the mouse, ${(e0[0] - e7[0]).toFixed(2)} in all)`);
+    say(Math.abs(turnBy(e0, f7.atLast)[1] - 0.96) < 0.05 && turnBy(e0, e7)[1] > 0.96 + 0.2, 'the figure: a mouse turns it at once, and let go while it moves runs on', `(turned ${turnBy(e0, f7.atLast)[1].toFixed(2)} under the mouse, ${turnBy(e0, e7)[1].toFixed(2)} in all)`);
     await page.click('#reset3'); await rest();
     const f8 = await hand('#c3', line(40, 3, 0, -60, 0), { type: 'mouse', id: 72, hold: 450 });
     await page.waitForTimeout(300);
     const e8 = await eyeOf();
-    say(Math.abs(e8[0] - (e0[0] - 0.96)) < 0.05 && Math.abs(e8[0] - f8.atLast[0]) < 1e-9 && !f8.going, 'the figure: a mouse that rests before it lets go leaves it there', `(az ${e0[0].toFixed(3)} to ${e8[0].toFixed(3)})`);
+    say(Math.abs(turnBy(e0, e8)[1] - 0.96) < 0.05 && size(turnBy(e8, f8.atLast)) < 1e-9 && !f8.going, 'the figure: a mouse that rests before it lets go leaves it there', `(turned ${turnBy(e0, e8)[1].toFixed(3)})`);
   }
   await page.click('#reset3'); await rest();
   const two = await page.evaluate(async () => {
     const c3 = document.getElementById('c3'), box = c3.getBoundingClientRect(), cx = box.left + box.width / 2, cy = box.top + box.height / 2, fr = () => new Promise((f) => requestAnimationFrame(f));
     const ev = (type, id, q) => c3.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === 66, clientX: cx + q[0], clientY: cy + q[1], bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
-    const eye = () => [window.fn.stage.view.az, window.fn.stage.view.el, window.fn.stage.view.zoom], rest = async () => { for (let i = 0; i < 240 && window.fn.state().moving; i++) await fr(); };
+    const eye = () => [...window.fn.stage.q, window.fn.stage.view.zoom], rest = async () => { for (let i = 0; i < 240 && window.fn.state().moving; i++) await fr(); };
     const e0 = eye();
     ev('pointerdown', 66, [-60, 0]); ev('pointerdown', 67, [60, 0]);
     for (let i = 1; i <= 6; i++) { ev('pointermove', 66, [-60 - 5 * i, 0]); ev('pointermove', 67, [60 + 5 * i, 0]); await fr(); }
@@ -162,7 +175,7 @@ try {
     await fr(); await fr();
     return { e0, e1, e2, going: window.fn.state().moving, sel: window.fn.state().sel.length };
   });
-  say(Math.abs(two.e1[2] / two.e0[2] - 1.5) < 1e-3 && Math.abs(two.e2[0] - (two.e1[0] + (23 * Math.PI) / 180)) < 1e-3 && !two.going && two.sel === 0, 'the figure: two fingers pinch and turn', `(zoom ${two.e0[2].toFixed(3)} to ${two.e1[2].toFixed(3)}; az ${two.e1[0].toFixed(4)} to ${two.e2[0].toFixed(4)})`);
+  say(Math.abs(two.e1[4] / two.e0[4] - 1.5) < 1e-3 && Math.abs(turnBy(two.e1, two.e2)[2] + (23 * Math.PI) / 180) < 1e-3 && size(turnBy(two.e1, two.e2).slice(0, 2).concat(0)) < 1e-6 && !two.going && two.sel === 0, 'the figure: two fingers pinch, and turned 30° clockwise the picture turns with them (after the first 7°)', `(zoom ${two.e0[4].toFixed(3)} to ${two.e1[4].toFixed(3)}; turned ${((-turnBy(two.e1, two.e2)[2] * 180) / Math.PI).toFixed(2)}° clockwise)`);
 } finally { await browser.close(); server.close(); }
 console.log(bad ? `${bad} wrong` : 'all as it should be');
 process.exit(bad ? 1 : 0);

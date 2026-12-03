@@ -485,3 +485,41 @@ Read as:
 version.
 
 **Not tried:** a real phone; Safari's engine.
+
+## Thu 3 Dec 2026, in the session, of the surface that would not turn freely
+
+(Session `fb431f16`, on the Intel.)
+
+*"fix the surface visualizer in fenchel-nielsen page. RIght now I can't rotate the shape freely, when I scroll
+vertically it rotates until hitting some kind of wall at which point rotation stops"*
+
+And while it was being built: *"also the blurring lessons from the poincare disk animations should be applied to
+surface visualizer as well"*.
+
+Read as: the figure on the Surface tab was on a turntable, whose elevation stopped at 1.45 radians either way, and
+two fingers sliding up or down ("scroll vertically") ran into that stop. "Freely" I read as: any view can be reached
+and no stroke ends at a wall. That gives up the one thing a turntable keeps, that up stays up; and it must not bring
+back what he reported on this figure on 15 Nov 2026 (*"If I do it in a circle, there is a drift"*), which is what the
+usual free turning does. The second note I read as: the figure should move as the pattern does since the 60 Hz work
+on the disc, each frame the picture of a shutter held open, on the 60 Hz grid, sharp at rest, and at no cost in
+frames; not as: blur the figure the same way the disc is blurred, which is wrong for a thing with depth.
+
+**Built** the same day (README, "The figure turns freely; its shutter"):
+
+- the view is a turn of the whole figure with no wall: a drag, two fingers sliding, a finger on the glass, a run
+  after any of them and the arrow keys turn it about the line across the stroke for as far as the hand goes, over
+  the top and round;
+- a stroke that comes back to where it began brings the figure back: a circle of up to 100 px under a mouse leaves
+  it as it stood (a rolled ball comes back turned by 7° to 101°), and a straight stroke is a plain turn;
+- a twist of two fingers turns the picture about the line of sight;
+- the address: `eye` as before for a level view, and a fourth number when the picture is not level; every older
+  address opens as it did;
+- the shutter: a frame in which only the eye has moved is drawn as a shutter open for two frames saw it, the figure
+  at up to six moments added up and joined along each point's own way; a slow turn as fine as the canvas, a fast
+  one drawn small; sharp at rest and whenever the figure itself changes; the names never smeared;
+- frames before moments: where frames come late the page draws fewer moments, and tries more again later.
+
+The price, and what he has not judged, are in that section: up is not kept; a loop wider than 125 px under a mouse
+drifts; a mouse's drag is on the 60 Hz grid now.
+
+**Not tried:** a real trackpad, a real iPad or phone, his own eyes on a 120 Hz screen.

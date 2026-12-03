@@ -123,6 +123,8 @@ tenth (about 21:25): *"for the twist controls, allow two fingered drag on trackp
 | rejecting my [frieze] groups, and it should probably add them | not drawn here. Each of the seven is called a frieze, and a link opens it in Two features, two handles, which draws it |
 | the [333∗] group. Scrolling is a little jerky on my iPad | looked for in headless Chrome and not found in the chainmail; the jumping names are cured; the Weave and Pebbles are slower to show since another session's flow blur, on this machine at least |
 | maybe there should be a faint, some kind of thing hinting to people that they can scroll. maybe slight vertical "scroll" text or something (3 Dec) | in the strip, beside the picture, a faint word set sideways, `scroll`, an arrowhead over it and one under it; only where a finger is the pointer; it takes no touch |
+| fix the surface visualizer … I can't rotate the shape freely, when I scroll vertically it rotates until hitting some kind of wall at which point rotation stops (3 Dec) | the view is a free turn of the whole figure, with no wall: a stroke turns it about the line across the stroke for as far as the hand goes, over the top and round, and a run after it does too; a stroke that comes back to where it began brings the figure back (no drift round a circle); a twist of two fingers turns the picture; `eye` has a fourth number when the picture is not level |
+| the blurring lessons from the poincare disk animations should be applied to surface visualizer as well (3 Dec) | a frame in which only the eye moves is the picture of a shutter held open for two frames, on the 60 Hz grid: the figure at up to six moments, added up and joined along each point's own way; sharp at rest, and sharp whenever the figure itself changes |
 
 **Which surfaces.** Cone points of orders 2 to 9, handles, mirrors and crowns (a mirror with up to six corners),
 hyperbolic, with three to eight features (a cone point is one, a mirror or a crown one, a handle two), and 2222
@@ -348,18 +350,19 @@ not drawn here either: each is called a frieze, with a link that opens it in Two
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 195 tests, about 50 s with two workers (6 on what the ⓘ says: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (28 on the weave's engine: test/weave.test.js, 11 on its colours: test/weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (13 on the chainmail holding still: test/chain-steady.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 226 tests, about a minute with two workers (9 on the figure's free turning: test/turn.test.js; 7 on the guard of its shutter: test/shutter.test.js) (6 on what the ⓘ says: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (28 on the weave's engine: test/weave.test.js, 11 on its colours: test/weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (13 on the chainmail holding still: test/chain-steady.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>]   # 391 checks, twenty-five minutes (41 on the picture first) (8 on the word in the strip) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>]   # 446 checks, forty minutes (14 on the figure turning freely and its shutter) (41 on the picture first) (8 on the word in the strip) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
 node tools/check-part.mjs "inertial scrolling" "a phone"   # the sections of check.mjs whose first line holds one of these words, alone (no words: the list of sections)
 node tools/shots.mjs <dir> --steps steps.json   # pictures of any states
 node tools/steady.mjs '<address>' [--print pebbles|rings|ripples]   # does a collar (or that print's cells) jump anywhere along any slider of that state? (half a minute)
-node tools/wk-touch.mjs <site dir> [webkit|chrome]   # a finger and a pencil on the glass, 12 lines; in Safari's engine on the M5, where Playwright has WebKit
+node tools/wk-touch.mjs <site dir> [webkit|chrome]   # a finger, a pencil and a mouse on the glass, 15 lines; in Safari's engine on the M5, where Playwright has WebKit
+node tools/shutter-cost.mjs [--n 60] [--gl swiftshader]   # what a frame of the figure costs this machine's card, sharp and as the shutter shows it in 1 to 6 moments (on the mini: tools/jitter-on-mini.sh cost site shutter-cost.mjs)
 npm run test:120hz   # the other session's check of frame gaps and layout reads (tools/jitter-120hz-check.mjs): on the mini, see "Merged with the 120 Hz change"
 node tools/build-designs.mjs   # docs/fenchel-nielsen-missing-designs.html from designs/missing-designs.src.html (the designs for what the audit lists as missing; formulas typeset here)
 ```
@@ -571,12 +574,13 @@ not say so ("Drag to turn"); it does now, where there may be a trackpad (`.pad-o
   Surfaces; a pinch zooms the figure, where in Safari it used to zoom the whole page. Both go through the wheel's
   smoother. Each has its own count, a number at rest (1, or 0) is not read, and a run whose start or end was not
   seen is taken up from where it is: so a pinch and a twist made together follow both, in one run of events or two,
-  and nothing leaps.
+  and nothing leaps. **Since Thu 3 Dec 2026** the view is free, and a twist turns the picture about the line of
+  sight, the way the fingers go, from wherever the figure is seen ("The figure turns freely; its shutter").
 - Chrome and Firefox send a pinch as a wheel with ctrl (which zoomed the figure already) and tell a page nothing of
   a trackpad's twist: there the same turn is made by sliding two fingers sideways.
 - **Not tried on a real trackpad.** The events were made by hand in WebKit (on the M5) and in Chrome; which way
-  Safari counts `rotation` is taken from its documentation (clockwise positive). If the figure turns against the
-  fingers, the sign is `twistSense` in `src/gl3.js`.
+  Safari counts `rotation` is taken from its documentation (clockwise positive). If the picture turns against the
+  fingers, the sign is where `gesturechange` adds to `wRemRo` in `src/gl3.js` (until 3 Dec: `twistSense`).
 
 `tools/check.mjs`: 7 checks (two fingers sliding; a twist seen from above and from below; a pinch; both together in
 two runs that overlap; a run whose start was not seen; the hint), and one more on a phone (the hint says nothing of
@@ -610,10 +614,13 @@ momentum). A finger dragged strictly, as a mouse does: the picture moved when a 
   elsewhere; unless the picture was all but at rest (slower than 0.15 px a ms with less than 12 px still to be
   played out), where a touch is a tap.
 - **Two fingers on the glass, on the figure**: they pinch to zoom, smoothly, and turn to turn the figure about its
-  upright axis, as two fingers on Safari's trackpad do. The turn takes hold after 0.12 of a radian: two fingers
-  that pinch turn a little without meaning to. On the pattern a second finger still moves nothing.
+  upright axis, as two fingers on Safari's trackpad do (since 3 Dec: the picture, about the line of sight). The turn
+  takes hold after 0.12 of a radian: two fingers that pinch turn a little without meaning to. On the pattern a
+  second finger still moves nothing.
 - **A mouse is as it was**, and so is the pointer of a trackpad, which is a mouse to the page, on the iPad too:
-  a strict drag. Two fingers sliding on the iPad's trackpad are a wheel, as on the Mac.
+  a strict drag. Two fingers sliding on the iPad's trackpad are a wheel, as on the Mac. (Since Thu 3 Dec, another
+  session's commit `92e464fc`: a mouse let go while it moves leaves the pattern and the figure running on, as a
+  pencil does; at rest when it lets go, they stay.)
 
 What it costs. The picture trails a moving finger by about a twentieth of a second, as it trails the fingers on a
 trackpad (there no one sees it; on the glass the finger is on the picture). And on the pattern, away from the
@@ -1668,6 +1675,191 @@ maybe also file a feature for Spaceship and fix it on Spaceship."* The report be
   every CSS animation, a `document.open` swap, the hand-back after a click): 17 ms throughout, no update run twice.
 - **Not tried:** a real iPad, where the page's rate is 120 Hz, or 60 in Chrome after a tab switch.
 
+## The figure turns freely; its shutter (Thu 3 Dec 2026)
+
+Two notes in the session (`fb431f16`), the second while the first was being built:
+
+> fix the surface visualizer in fenchel-nielsen page. RIght now I can't rotate the shape freely, when I scroll
+> vertically it rotates until hitting some kind of wall at which point rotation stops
+
+> also the blurring lessons from the poincare disk animations should be applied to surface visualizer as well
+
+**The wall.** The view was two numbers, an azimuth and an elevation, and the elevation stopped at 1.45 radians
+either way (`src/gl3.js`, and again where the page read an address): from where a page opens, 1.25 up or 1.65 down
+and no further. That is a turntable. Up stays up on it, and it pays for that with two poles it cannot pass.
+
+**What it is now.** The view is a turn of the whole figure (`src/turn.js`: a unit quaternion that takes the world to
+the eye). A stroke turns the figure about the line that lies across the stroke on the screen, by the stroke's own
+length: a drag, two fingers sliding, a finger on the glass, a run after any of them, an arrow key. Whichever way the
+figure stands, and for as far as the hand goes: 1400 px of two fingers sliding up are a whole turn, over the top,
+upside down, under the bottom and back.
+
+- **A circle comes home.** A ball rolled under the hand, the usual way to turn a thing freely, comes back from a
+  loop turned by about the loop's area. That is his note on this very figure of 15 Nov 2026, *"Rotation is a little
+  weird. If I do it in a circle, there is a drift"*, and the turntable was chosen that day to be rid of it. Here the
+  view within a stroke is a function of where the hand IS, not of the way it came: the figure is swung from an
+  anchor by the hand's offset from it (`swing` in `turn.js`), so a stroke that returns to where it began returns the
+  figure. A mouse round a circle (`test/turn.test.js`):
+
+  | radius of the circle | this page, after a lap | a rolled ball, after a lap |
+  |---|---|---|
+  | 25 px (0.2 of a radian) | 0.0° | 7.1° |
+  | 50 px | 0.0° | 27.7° |
+  | 75 px | 0.0° | 59.8° |
+  | 100 px | 0.0° | 101.0° |
+  | 125 px | 0.7° | |
+  | 150 px | 7.0° after the first lap, none after the laps that follow | |
+  | 175 px | 37.2° after the first lap, none after the laps that follow | |
+  | 200 px and wider | as a rolled ball | |
+
+  Two fingers on a trackpad turn 0.0045 of a radian for a px they slide, a mouse 0.008: the same circles are 1.8
+  times as wide there.
+- **A straight stroke is a plain turn.** A swing far from its anchor would turn the figure by less than the hand
+  moves, and twist it instead. So the anchor follows the hand whenever the last 0.6 of a radian of its way is
+  straight (within 0.03 of its chord); it is never left more than 1.6 behind; and it is taken anew when the hand has
+  rested 220 ms, at a press, at a twist, and when a view is set. The figure never turns by more than the hand moves,
+  nor by less than 0.90 of it.
+- **A twist of two fingers** (Safari's on a trackpad; two fingers on the glass) turns the picture about the line of
+  sight, the way the fingers go, from wherever the figure is seen. Until now it turned the figure about its own
+  upright axis: the same thing seen from above, and the nearest to it a turntable has.
+- **A run has no wall to end against.** Let go while it moves, the figure runs on the way it was going, over the top
+  and round, until it has slowed down. (A mouse's run is another session's of the same day, commit `92e464fc`, and
+  is merged in here: on `main` it ended at the pole, as a finger's did.)
+- **The address.** `eye=az_el_zoom` as before for a level view, so every address from before opens as it did;
+  `eye=az_el_zoom_roll` when the picture is turned about the line of sight (by more than 0.0005). An elevation up to
+  a quarter turn either way is taken as it is written.
+- **Reset view**, `0` and Home stand it up again; a key's step and a view that is set are drawn as jumps. A view
+  that is set stands still: a run or a swipe still being played out ends there (it used to go on from the new view).
+
+**The price.**
+
+- **Up is not kept.** A sideways stroke turns the figure about the screen's upright, not about its own, so after a
+  few strokes the figure may stand at any angle; Reset view stands it up. A turntable without a wall would keep up
+  and cannot be had whole: past the pole, a stroke to the right turns the picture to the left.
+- **A wide loop drifts.** Beyond 125 px of radius under a mouse the anchor is dragged along, and a loop of 200 px
+  and wider is a rolled ball's: the table above.
+- **At the end of the leash a sideways move twists.** 1.6 from the anchor, a move across the offset turns the figure
+  by 62% of the move and twists it by 64%. It is met only on a way that bends for more than 200 px with no 75 px of
+  straight in it.
+
+**The shutter** (`src/blur3.js`). The lessons of the pattern's blur (`motion-60hz.js` of Two features, two handles,
+and the 60 Hz motion lab they came from), and how each is taken here:
+
+| the lesson, in the disc | on the figure |
+|---|---|
+| frames on a 60 Hz grid, whatever the display's rate | the figure's frames were on it for two fingers and for a run; a drag with a mouse is kept on it too now, for as long as the button is down (it used to draw at whatever refresh a move came on) |
+| each frame the picture of a shutter held open for two frames | the same shutter: `?blur=` and the page's motion settings set both |
+| the smear made along the motion as it is known, not as it is guessed from pictures | the eye's two places are known, when the shutter opened and now |
+| in so many moments that no copies show | one moment for every 4 CSS px that anything on the figure goes, six at the most, joined by a smear along each point's own way |
+| nothing smeared that goes less than 0.35 px, and a sharp frame as soon as the motion stops | the same; the sharp frame comes at the grid's next turn |
+| the picture that is smeared no finer than a CSS pixel and no larger than 800 of them | the moments of a fast turn are drawn so, four samples to a pixel as the canvas has; a slow turn's one moment is the frame itself, as fine as the canvas |
+| everything the smear needs made ready before the first swipe | the first frame a page draws goes through every pass |
+
+**Why moments.** In the disc the motion is one motion of the plane, the same law at every pixel, and one sharp
+picture smeared along it is the whole truth. Here the eye turns about a figure with depth: a ball that spins where
+it stands keeps its outline, its highlight and the shade at its rim while its spikes sweep round; what is in front
+goes one way and what is behind the other; things come out from behind one another. One picture smeared along its
+points' ways was built first and was wrong by 7 to 11 of 255 on plain turns: the ball's outline went soft by as much
+as its surface moved. So the exposure is made of times first and of a smear second. The figure is drawn as the eye
+saw it at K moments of the exposure and those are added up; then every pixel is the mean of that sum along its own
+way, over the gap from one moment to the next and no further. How far each point went is not worked out but drawn:
+the figure once more at half size, in place of its colour the way it has gone on the screen since the shutter
+opened, the vertices on the side it is leaving drawn where they were, so that this drawing covers the ground the
+figure has swept as well as the ground it stands on.
+
+**How right it is.** One exposure held against 64 sharp frames from within it, added up (mean error over the pixels
+that differ, of 255). On a screen of one device pixel to a CSS pixel (a canvas of 798 × 557), where Chrome and
+Safari's engine agree to 0.01:
+
+| the turn | anything goes | a sharp frame is off by | the smeared frame by |
+|---|---|---|---|
+| sideways and up a little | 46 px | 22.6 | 1.3 |
+| about the line of sight, with a zoom | 48 px | 26.3 | 0.6 |
+| fast, seen askew | 95 px | 27.9 | 0.9 |
+
+The same three on a screen of two device pixels to a CSS pixel (a canvas of 1596 × 1114; the moments are drawn at
+half its fineness): 3.2, 0.8 and 1.1, where a sharp frame is off by 22.5, 26.4 and 28.0. The first is the worst
+because most of that picture hardly moves, and what hardly moves is drawn soft for as long as the turn is fast.
+
+What else is left shows where a ball swings round the middle of the picture on a wide arc: the drawing of the ways
+goes straight from where a point was to where it is, so the outer edge of the arc, a few pixels of it, is six faint
+copies and not one smear (seen at 86 px in one exposure, enlarged; not seen at the sizes above in the whole
+picture). A slow turn's one fine moment softens a spinning ball's outline by its own smear: 3.1 of 255 at 5.7 device
+px of travel, where a sharp frame is off by 15.2.
+
+**What is smeared, and what is not.** Frames in which nothing but the eye has moved since the frame before: a turn,
+a zoom, the picture settling into its frame after a Cut. Not smeared: a frame in which the figure itself changes (a
+slider, Cut, Join: sharp, as before); a view that is set and not turned (an address, Reset view, a key); the names,
+which are not part of the drawing and stay sharp, as in the pattern.
+
+**What it costs** (`tools/shutter-cost.mjs`: every frame waited for until the card has finished it; a window of
+1280 × 960 CSS px at two device px each, where the figure's canvas is 1596 px wide and 1314 to 1486 tall since "The
+picture first"; a frame has 16.7 ms):
+
+| a frame | the Intel's built-in card (UHD 630) | the mini (M4) |
+|---|---|---|
+| sharp | 8.3 to 9.2 ms | 2.2 ms |
+| a slow turn: one moment, fine | 12.4 to 15.3 | 3.4 to 3.7 |
+| a fast turn in two moments, small | 9.8 to 11.6 | 2.1 to 2.3 |
+| in six moments, small | 17.2 to 18.7 | 3.6 to 3.9 |
+| in six moments as fine as the canvas (as first built; the canvas 1596 × 1202 then) | 42 to 48 | |
+
+**Frames first.** When the frames that follow smeared ones come late too often (5 of the last 60: more than one in
+twelve), less is drawn from then on: a moment fewer for a fast turn, down to one; for a slow turn the small drawing
+in place of the fine one (`createGuard` in `blur3.js`, `test/shutter.test.js`). A frame late now and then changes
+nothing. What was taken away is tried again a step at a time, after 300 frames on time with all that is allowed
+now; and every time less had to be drawn the next try is twice as far off (5 s of fast turning, then 10, 20, and so
+on to 5 min 20 s). So a card that cannot keep up pays five late frames ever more rarely (one frame in two thousand
+over half an hour of fast turning), and a machine that was only busy for a while gets everything back. All of it
+comes back at once when the canvas changes its size or the page sets the shutter anew. The Intel's built-in card is
+where it is needed, since six moments take longer there than a frame has. A fast turn held for 8 s in headless
+Chrome on that card: five moments after a quarter of a second, four after 0.6 s (three after 1.4 s on the taller
+canvas), 12 to 18 late frames on the way, and none in its last second.
+
+**Checked.** `node --test`: 226 of 226 (9 on the turning, `test/turn.test.js`: a straight stroke is a plain turn, a
+circle comes home and the table above, the leash, a rest, a twist, the address's numbers there and back; 7 on the
+guard, `test/shutter.test.js`). `tools/check.mjs` has a new section of 14 checks: no wall under two fingers, a mouse
+and the keys; a run that goes over the top; a circle that comes home; the address with its fourth number, and the
+older ones as they were; a fast turn in six small moments, a slow one in one fine moment, none below a third of a
+pixel; a smeared frame held against 32 sharp ones (off by 1.4 of 255 where a sharp frame is off by 22.3); a live turn
+smeared, and the frame it stops on the same to the pixel as a sharp one; the shutter shut; Reset view; a phone. The
+older checks that read the figure's azimuth and elevation say the same things as turns on the screen.
+
+While this was built `main` moved under it five times, four of them in the same code: "The picture first"; a
+mouse's run (`92e464fc`); a release that snaps crisp and a pencil that goes the finger's way (`1cb68210`,
+`0f81ab98`); Zip it up, the scissors and the marks (`ee031dc6`); the frame clock (`f4eb7337`). Each time this work
+was put on top and built again. The whole check on the mini, with this work on `92e464fc`: 408 of 408; on
+`ee031dc6`: 446 of 446. On `f4eb7337`, which is what went out: four sections (the figure turning freely, a finger on the glass, a desktop, Zip it up), 92 of 92. In Safari's engine
+(Playwright's WebKit on the M5), on that last build: `tools/wk-touch.mjs` 15 of 15; the errors of the table above
+were measured there on `0f81ab98`. A phone's width (390 px, light, dark, and the simplified page), on `ee031dc6`: a
+smeared frame in the middle of a finger's run, a sharp one after it, nothing wider than the screen.
+
+**The 120 Hz check** (`tools/jitter-compare.sh` on the mini, six rounds of this build and six of `main`'s in turn;
+26 cases a round; this work on `92e464fc` and `0f81ab98`). Lines that failed: 5 of 156 here, 6 of 156 on `main`;
+frames lost in all: 37 here, 54 on `main`. The figure's own two cases, frames lost in six rounds: two fingers
+sliding, none here and 2 on `main`; a finger and its run, 1 here and 2 on `main`. As before, the lines that fail are
+not the same from round to round. It was not run again on the two later merges: his note of the same day, in the
+other session, was "don't worry about 120 hz, I will test everything for 60 Hz now" (`REQUESTS.md`).
+
+**Not tried:** a real trackpad, a real iPad or phone, and his own eyes on a 120 Hz screen: every stroke here is made
+by a script, and whether the smear looks right in motion is judged from still frames held against the sum they
+should be. Which way Safari counts a twist is still taken from its documentation.
+
+**Not judged by him:**
+
+- a free view at all, in place of the upright one with its wall taken away as far as it can be (up is lost);
+- that a circle comes home, at the price of a twist far from the anchor; the numbers of it (0.6 of straight within
+  0.03, a leash of 1.6, a rest of 220 ms);
+- a twist of two fingers turning the picture, where it turned the figure about its own axis;
+- a fourth number in `eye`;
+- the shutter's reach: the eye's motion only, the figure's own motion sharp (a slider that changes its shape, a Cut),
+  a key's step sharp;
+- six moments at the most, one for every 4 CSS px; small moments for a fast turn, so that a fast turn on a screen of
+  two device pixels to a CSS pixel is drawn at half the canvas's fineness while it lasts;
+- a mouse's drag on the 60 Hz grid (a 120 Hz screen showed it at 120 before);
+- the guard: five late frames of sixty take a moment away, 300 frames on time try it again, each try twice as far
+  off as the one before.
+
 ## Choices of mine he has not judged
 
 - The marks (Thu 3 Dec 2026): that a mark is turned with its point's comma frame, its size (a tenth of a unit, at
@@ -1700,8 +1892,10 @@ maybe also file a feature for Spaceship and fix it on Spaceship."* The report be
   word, runs on when it is let go while it moves).
 
 - The crown's collar on both sides of its neck on `22*…` (the group asks for it; it is twice the green he had seen).
-- A twist of two fingers turns the figure about its upright axis only (no roll: up stays up), by the fingers' own
-  angle; its sense seen from below; the hint's words "Drag or slide two fingers to turn".
+- A twist of two fingers turns the picture about the line of sight, by the fingers' own angle (until 3 Dec it
+  turned the figure about its upright axis only: no roll, up stayed up); the hint's words "Drag or slide two fingers
+  to turn".
+- The figure's free view and its shutter (3 Dec): the list at the end of "The figure turns freely; its shutter".
 
 - ∞ after a ∗: the lines to a corner fading out towards it (from 3.2 pixels of room down to 1), so that the corner
   is a clear half disc with a dot and not a dark point; one comma a strip along the horocycle; the tongue's shape;
@@ -1806,6 +2000,11 @@ maybe also file a feature for Spaceship and fix it on Spaceship."* The report be
 - The jerk he saw on `333∗` on the iPad (2 Dec, 23:36): not found ("The evening notes of Wed 2 Dec 2026"). The
   flow blur's cost on the Weave and Pebbles, measured in headless Chrome on the Intel, is not cured: the blur is
   another session's.
-- A mouse that runs on when it lets go in the chainmail (a finger and a pencil do).
-- `tools/check.mjs` is Chrome only. `tools/wk-touch.mjs` makes twelve checks of a finger and a pencil in
+- A mouse that runs on when it lets go in the chainmail (a finger and a pencil do). (Built on 3 Dec by another
+  session, commit `92e464fc`.)
+- A view of the figure that keeps up and has no wall: past the pole a stroke to the right would turn the picture
+  to the left. The view is free instead, and Reset view stands the figure up.
+- The figure's own motion in its shutter: a frame in which a slider, a Cut or a Join changes the figure is drawn
+  sharp, as before; only the eye's motion is smeared. The names on the figure are never smeared.
+- `tools/check.mjs` is Chrome only. `tools/wk-touch.mjs` makes fifteen checks of a finger, a pencil and a mouse in
   Playwright's WebKit, Safari's engine, on the M5. Nothing was tried on a real phone, a tablet or with a pencil.

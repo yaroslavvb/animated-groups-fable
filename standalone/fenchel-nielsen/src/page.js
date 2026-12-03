@@ -180,7 +180,7 @@ const stage = createStage3($('c3'), $('labels3'), {
   onChange: () => {
     if (sel.length === 2 && eyeAt) { const e = stage.eye(); if (e[0] * eyeAt[0] + e[1] * eyeAt[1] + e[2] * eyeAt[2] < 0.9945) { dirty3 = true; request(); } }
     // (the address holds where he looks from: written a little after he stops turning)
-    const v = stage.view, k = v ? v.az + '|' + v.el + '|' + v.zoom : '';
+    const v = stage.view, k = v ? v.az + '|' + v.el + '|' + v.zoom + '|' + v.roll : '';
     if (k !== eyeSeen) { const first = eyeSeen === null; eyeSeen = k; if (!first) touch(); }
   },
 });
@@ -1159,7 +1159,7 @@ function joinNow(id) {
 // commas are turned, where the pattern stands in its pane (v), where he looks at the figure from (eye), how the
 // figure stands (g), what is chosen (s), and whether the cuts are drawn. What a fresh page would show anyway is left
 // out, so that a fresh page's address stays short.
-const EYE0 = { az: -0.32, el: 0.2, zoom: 1 };
+const EYE0 = { az: -0.32, el: 0.2, zoom: 1, roll: 0 };
 /**
  * Is Decompose pressed on a page opened at an address that does not say? Where there is something of it to show: a
  * cut that was made (not a handle's waist, a mirror or a crown's neck, which are there from the start), or a feature
@@ -1193,7 +1193,10 @@ function fullAddress() {
   const v = viewToken(m);
   if (v && !sameView(v, f.v)) parts.push('v=' + v);
   const e = stage.view;
-  if (e && (Math.abs(e.az - EYE0.az) > 5e-4 || Math.abs(e.el - EYE0.el) > 5e-4 || Math.abs(e.zoom - EYE0.zoom) > 5e-4)) parts.push('eye=' + [e.az, e.el, e.zoom].map(r3).join('_'));
+  // (where the eye is: its azimuth, its elevation, the zoom; and a fourth number when the picture is turned about the
+  // line of sight, which it could not be before 3 Dec 2026: gl3.js, S.view)
+  const rolled = e && Math.abs(e.roll || 0) > 5e-4;
+  if (e && (rolled || Math.abs(e.az - EYE0.az) > 5e-4 || Math.abs(e.el - EYE0.el) > 5e-4 || Math.abs(e.zoom - EYE0.zoom) > 5e-4)) parts.push('eye=' + (rolled ? [e.az, e.el, e.zoom, e.roll] : [e.az, e.el, e.zoom]).map(r3).join('_'));
   const g = layoutToken(L, tok.of);
   if (g && g !== f.g) parts.push('g=' + g);
   if (sel.length) parts.push('s=' + sel.map(tok.of).join(''));
@@ -1233,7 +1236,7 @@ function lookOf(hash, model) {
   const lim = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
   return {
     print: PRINTS.includes(q.get('print')) ? q.get('print') : 'chain', theta: Array.from({ length: n }, (_, f) => (Number.isFinite(a[f]) ? a[f] : 0)),
-    eye: eye.length === 3 && eye.every(Number.isFinite) ? { az: eye[0], el: lim(eye[1], -1.45, 1.45), zoom: lim(eye[2], 0.45, 3.5) } : { ...EYE0 },
+    eye: (eye.length === 3 || eye.length === 4) && eye.every(Number.isFinite) ? { az: eye[0], el: lim(eye[1], -Math.PI / 2, Math.PI / 2), zoom: lim(eye[2], 0.45, 3.5), roll: eye.length === 4 ? eye[3] : 0 } : { ...EYE0 },
     g: q.get('g') || '', s: q.get('s') || '', tab: q.get('tab') === 'surface' ? 'surface' : 'pattern',
     dec: q.has('dec') ? q.get('dec') !== '0' : decByDefault(model, !!q.get('s')), info: q.get('info') === '1',
     zip: q.has('zip') && /^\d+$/.test(q.get('zip')) ? Number(q.get('zip')) : null,
@@ -1447,4 +1450,4 @@ theme();
 coiCtrl.init();
 if (!stage.ok) $('hint3').textContent = 'This browser has no WebGL2: the surface cannot be drawn here.';
 // for the checks (tools/check.mjs): the page's state in plain words
-window.fn = { zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: wv.W.classes.map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })) } : null), state: () => ({ sig: sigText(m), kind: m.kind, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), listed: printEl ? [...printEl.options].map((o) => o.value) : [], main: mainTab, dec: decomposing, info: infoOpen, about: !!($('about') && !$('about').hidden), dark: isDark(), settling: disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }), motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()) }, choose: (k) => choose(k), setPrint, setMain, setDecompose, setInfo, describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), marks: () => disc.marks(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };
+window.fn = { zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: wv.W.classes.map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })) } : null), state: () => ({ sig: sigText(m), kind: m.kind, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), listed: printEl ? [...printEl.options].map((o) => o.value) : [], main: mainTab, dec: decomposing, info: infoOpen, about: !!($('about') && !$('about').hidden), dark: isDark(), settling: disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }), motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()) }, choose: (k) => choose(k), setPrint, setMain, setDecompose, setInfo, describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), marks: () => disc.marks(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };

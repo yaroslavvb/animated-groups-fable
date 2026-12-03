@@ -4,8 +4,10 @@
 //   S.setPose(pose, deco)     deco: { color(f) -> [r,g,b], name(f), order(f) (a cone point's, for its mark), port(key) -> { name, color } (an end of a handle), selected: Set(keys), cutNo(c) -> text, cutSide(c) -> piece id,
 //                                     loop: { piece, a, b, n, total, cap: [x, y, z, angle] | null } | null }   (the arc from a to b in the plane across n; the loop Cut will pinch)
 //   S.eye()                   the direction from the figure to the eye
+//   S.view                    where the eye is, in the numbers the page's address holds: { az, el, zoom, roll } (read whole, or set whole)
 //   S.frame(centre, radius, immediate)   what must stay in view (eased)
 //   S.render()                draw now;  S.resetView();  S.ok (false without WebGL2)
+//   S.blurInfo()              what the shutter did at the last frame (blur3.js);  S.setMotion({ rate, shutter })
 //
 // A ball is one unit sphere mesh, moved and scaled; where an end stands on it the fragments are dropped (a clean
 // round hole at every size), and the end's own surface (a spike, a neck: surfaces of revolution about the end's axis)
@@ -14,6 +16,8 @@
 
 import { createMotionPacer, parseMotionConfig } from '../../two-features-two-handles/src/motion-60hz.js';
 import { marked, markPath } from './marks.js';
+import { createTurner, viewOf, azElRollOf, axesOf, qmul, qconj, qpow, qunit, qangle } from './turn.js';
+import { createBlur3, createGuard } from './blur3.js';
 
 const MAXE = 12;
 const VS_BALL = `#version 300 es
@@ -127,11 +131,41 @@ const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] 
 
 export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = () => {} } = {}) {
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
-  const S = { ok: !!gl, canvas, view: { az: -0.32, el: 0.2, zoom: 1 }, pose: null, deco: null, theme: { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16], hi: [1.0, 0.80, 0.16] } };
+  const S = { ok: !!gl, canvas, pose: null, deco: null, theme: { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16], hi: [1.0, 0.80, 0.16] } };
+  // Where the eye is: any view at all (turn.js), and how near. Until Thu 3 Dec 2026 it was an azimuth and an
+  // elevation, the elevation stopped short of each pole (his note that day: "I can't rotate the shape freely, when I
+  // scroll vertically it rotates until hitting some kind of wall at which point rotation stops").
+  // S.view tells it in the numbers the page's address holds: the eye's azimuth and elevation, the zoom, and how far
+  // the picture is turned about the line of sight (`roll`, counter-clockwise; 0 for every view the page could show
+  // before). It is read whole and set whole: S.view = { az, el, zoom, roll }.
+  const EYE0 = { az: -0.32, el: 0.2, zoom: 1 }, clampZoom = (x) => Math.max(0.45, Math.min(3.5, x));
+  const turner = createTurner(viewOf(EYE0.az, EYE0.el));
+  // (viewSet: the view was set from outside, not turned by a hand: the next frame is drawn sharp, with no smear from where the eye was)
+  // (setting it draws nothing, as before: the page asks for the frame when the rest of what it shows is ready)
+  // (a view that is set stands still: a run or a swipe still being played out ends there. stopMotion is given its
+  // work where the run and the smoother are, further down; a stage that cannot draw never has any)
+  let zoom = EYE0.zoom, told = null, toldQ = null, toldZoom = 0, viewSet = true, stopMotion = () => {};
+  Object.defineProperty(S, 'view', {
+    enumerable: true,
+    get() {
+      if (!told || toldQ !== turner.q || toldZoom !== zoom) { toldQ = turner.q; toldZoom = zoom; told = { ...azElRollOf(toldQ), zoom }; }
+      return told;
+    },
+    set(v) {
+      if (!v) return;
+      const num = (x, d) => (Number.isFinite(x) ? x : d);
+      stopMotion();
+      turner.set(viewOf(num(v.az, EYE0.az), Math.max(-Math.PI / 2, Math.min(Math.PI / 2, num(v.el, EYE0.el))), num(v.roll, 0)));
+      zoom = clampZoom(num(v.zoom, EYE0.zoom)); viewSet = true;
+    },
+  });
   /** The direction from the figure to the eye. */
-  S.eye = () => { const v = S.view, ce = Math.cos(v.el); return [-Math.sin(v.az) * ce, Math.cos(v.az) * ce, Math.sin(v.el)]; };
+  S.eye = () => axesOf(turner.q).e;
+  /** The view as it is held: the unit quaternion [x, y, z, w] that takes the world to the eye (turn.js). A copy, for the checks. */
+  Object.defineProperty(S, 'q', { enumerable: false, get: () => turner.q.slice() });
   // (with no WebGL, or shaders that will not compile, the page still asks these of the stage)
   S.rect = () => ({ left: 0, top: 0, width: 2, height: 2 }); S.wheeling = () => false; S.invalidateRect = () => {};
+  S.blurInfo = () => ({ ok: false, blurActive: false, travel: 0, taps: 0, shutter: 0, draws: 0, smears: 0 }); S.setMotion = () => null;
   if (!gl) { S.setPose = S.frame = S.render = S.resetView = () => {}; S.pick = () => null; return S; }
   const compile = (vs, fs) => {
     const p = gl.createProgram();
@@ -404,17 +438,24 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     window.addEventListener('resize', () => { sizeDirty = true; rectDirty = true; request(); }, { passive: true });
     window.addEventListener('scroll', () => { rectDirty = true; }, { passive: true });
   }
-  function matrices() {
-    const w = canvas.width, h = canvas.height, aspect = w / Math.max(1, h), v = S.view;
-    const eyeDir = S.eye();
-    const fit = Math.max(1, 1 / Math.min(1, aspect)), dist = ((radius * fit) / Math.sin(FOV / 2)) * 1.02 / v.zoom;
-    const eye = add(target, scale(eyeDir, dist)), f = scale(eyeDir, -1), r = norm(cross(f, [0, 0, 1])), u = cross(r, f);
-    const near = Math.max(0.05, dist - radius * 3), farP = dist + radius * 3, ft = 1 / Math.tan(FOV / 2);
-    const V = [r[0], u[0], -f[0], 0, r[1], u[1], -f[1], 0, r[2], u[2], -f[2], 0, -dot(r, eye), -dot(u, eye), dot(f, eye), 1];
-    const P = [ft / aspect, 0, 0, 0, 0, ft, 0, 0, 0, 0, (farP + near) / (near - farP), -1, 0, 0, (2 * farP * near) / (near - farP), 0];
+  /**
+   * The eye's matrices. As the figure stands now: matrices(). Or for another view q from `dist` away that looks at
+   * tg, through a projection P already made (the eye as it was when the shutter opened is drawn through the frame's own).
+   */
+  function matrices(q = turner.q, dist = 0, tg = target, P = null) {
+    const { r, u, e } = axesOf(q);
+    if (!P) {
+      const w = canvas.width, h = canvas.height, aspect = w / Math.max(1, h);
+      const fit = Math.max(1, 1 / Math.min(1, aspect));
+      dist = ((radius * fit) / Math.sin(FOV / 2)) * 1.02 / zoom;
+      const near = Math.max(0.05, dist - radius * 3), farP = dist + radius * 3, ft = 1 / Math.tan(FOV / 2);
+      P = [ft / aspect, 0, 0, 0, 0, ft, 0, 0, 0, 0, (farP + near) / (near - farP), -1, 0, 0, (2 * farP * near) / (near - farP), 0];
+    }
+    const eye = add(tg, scale(e, dist)), f = scale(e, -1);
+    const V = [r[0], u[0], e[0], 0, r[1], u[1], e[1], 0, r[2], u[2], e[2], 0, -dot(r, eye), -dot(u, eye), -dot(e, eye), 1];
     const VP = new Float32Array(16);
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { let s = 0; for (let k = 0; k < 4; k++) s += P[k * 4 + j] * V[i * 4 + k]; VP[i * 4 + j] = s; }
-    return { VP, eye, r, u, f, dist };
+    return { VP, P, eye, r, u, f, dist, q, tg: [tg[0], tg[1], tg[2]] };
   }
   let cam = null;
   /** css px of a world point, and its depth along the view; null behind the eye */
@@ -497,7 +538,10 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   }
 
   const WHEEL_TAU = 26, WHEEL_EPS = 1e-4;
-  let wRemAz = 0, wRemEl = 0, wRemZm = 0, wLeadAz = 0, wLeadEl = 0, wLeadZm = 0;
+  // (what is still to be played out: H, the front of the figure to the right; V, down; Ro, the picture turned
+  // counter-clockwise; Zm, nearer. All in radians but Zm, which is a logarithm.)
+  let wRemH = 0, wRemV = 0, wRemRo = 0, wRemZm = 0, wLeadH = 0, wLeadV = 0, wLeadRo = 0, wLeadZm = 0;
+  const wStop = () => { wRemH = wRemV = wRemRo = wRemZm = wLeadH = wLeadV = wLeadRo = wLeadZm = 0; wheeling = false; wPrev = 0; };
   let wPrev = 0, wFrameMs = 16.6667, wFrameN = 0, wheeling = false;
   const pacer = createMotionPacer(parseMotionConfig(
     typeof location !== 'undefined' ? location.search : '',
@@ -518,22 +562,22 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       }
       dt = raw > 0 ? Math.min(40, Math.max(2, raw)) : wFrameMs;
     }
-    wPrev = Number.isFinite(now) ? now : performance.now();
+    const at = Number.isFinite(now) ? now : performance.now();
+    wPrev = at;
     const a = 1 - Math.exp(-dt / WHEEL_TAU);
-    const mAz = wRemAz * a, mEl = wRemEl * a, mZm = wRemZm * a;
-    wRemAz -= mAz; wRemEl -= mEl; wRemZm -= mZm;
-    wLeadAz += mAz; wLeadEl += mEl; wLeadZm += mZm;
-    let sAz = wLeadAz * a, sEl = wLeadEl * a, sZm = wLeadZm * a;
-    wLeadAz -= sAz; wLeadEl -= sEl; wLeadZm -= sZm;
-    const more = Math.abs(wRemAz) + Math.abs(wRemEl) + Math.abs(wRemZm) + Math.abs(wLeadAz) + Math.abs(wLeadEl) + Math.abs(wLeadZm) >= WHEEL_EPS;
+    const mH = wRemH * a, mV = wRemV * a, mRo = wRemRo * a, mZm = wRemZm * a;
+    wRemH -= mH; wRemV -= mV; wRemRo -= mRo; wRemZm -= mZm;
+    wLeadH += mH; wLeadV += mV; wLeadRo += mRo; wLeadZm += mZm;
+    let sH = wLeadH * a, sV = wLeadV * a, sRo = wLeadRo * a, sZm = wLeadZm * a;
+    wLeadH -= sH; wLeadV -= sV; wLeadRo -= sRo; wLeadZm -= sZm;
+    const more = Math.abs(wRemH) + Math.abs(wRemV) + Math.abs(wRemRo) + Math.abs(wRemZm) + Math.abs(wLeadH) + Math.abs(wLeadV) + Math.abs(wLeadRo) + Math.abs(wLeadZm) >= WHEEL_EPS;
     if (!more) {
-      sAz += wRemAz + wLeadAz; sEl += wRemEl + wLeadEl; sZm += wRemZm + wLeadZm;
-      wRemAz = wRemEl = wRemZm = wLeadAz = wLeadEl = wLeadZm = 0;
-      wheeling = false; wPrev = 0;
+      sH += wRemH + wLeadH; sV += wRemV + wLeadV; sRo += wRemRo + wLeadRo; sZm += wRemZm + wLeadZm;
+      wStop();
     }
-    if (sAz) S.view.az += sAz;
-    if (sEl) S.view.el = Math.max(-1.45, Math.min(1.45, S.view.el + sEl));
-    if (sZm) S.view.zoom = Math.max(0.45, Math.min(3.5, S.view.zoom * Math.exp(sZm)));
+    if (sH || sV) turner.turn(sH, sV, at);
+    if (sRo) turner.roll(sRo);
+    if (sZm) zoom = clampZoom(zoom * Math.exp(sZm));
     return more;
   }
 
@@ -543,6 +587,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     cachedBallDraws = [];
     cachedBeads = [];
     S.tubeLines = [];
+    shape = 0;
     if (!S.pose) return;
     const deco = S.deco || {}, th = S.theme;
     for (const p of S.pose.pieces) {
@@ -576,43 +621,67 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       cachedBallDraws.push({ c: p.c, R: p.R, n, dirs, coss, rings, bands, lp });
     }
     for (const t of S.pose.tubes || []) tube(t, deco, th, cachedBeads);
+    // (a number for the figure's own shape, whatever its colours: for as long as it stays, only the eye has moved)
+    let sig = pn * 31 + pi + 7 * cachedBeads.length;
+    for (const bd of cachedBallDraws) sig = sig * 1.37 + bd.c[0] + 2 * bd.c[1] + 3 * bd.c[2] + 5 * bd.R;
+    for (let o = 0, m = pn * 12; o < m; o += 12) sig += pverts[o] * 1.1 + pverts[o + 1] * 1.3 + pverts[o + 2] * 1.7;
+    shape = sig;
     gl.bindVertexArray(pvao);
     gl.bindBuffer(gl.ARRAY_BUFFER, pvb); gl.bufferData(gl.ARRAY_BUFFER, pverts.subarray(0, pn * 12), gl.DYNAMIC_DRAW);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, pidx.subarray(0, pi), gl.DYNAMIC_DRAW);
     gl.bindVertexArray(null);
   }
 
-  function draw(now, fromRaf = false) {
-    raf = 0;
-    let dtOverrideMs = NaN;
-    if (fromRaf) {
-      const easing = Math.abs(goal.r - radius) > 1e-4 || Math.abs(goal.c[0] - target[0]) > 1e-4 || Math.abs(goal.c[1] - target[1]) > 1e-4 || Math.abs(goal.c[2] - target[2]) > 1e-4;
-      const anim = wheeling || !!run || easing;
-      const isAutonomous = !!run && pts.size === 0;
-      const p = pacer.step(now, { force: !anim && dirty, policy: isAutonomous ? 'step' : 'catch' });
-      if (!p.draw) {
-        if (anim || dirty) request();
-        return;
-      }
-      dtOverrideMs = p.stepSec * 1000;
+  // ---- the shutter (blur3.js)
+  // A frame in which only the eye has moved is the picture of a shutter held open for two frames: the figure as it
+  // was at several moments of that time, added up, and those copies joined into a smear along the way each point
+  // went. His note, Thu 3 Dec 2026: "the blurring lessons from the poincare disk animations should be applied to
+  // surface visualizer as well". The frames were on the 60 Hz grid already (the pacer, below); a drag with a mouse
+  // is kept on it too now, for as long as the hand is down (it used to draw at whatever refresh a move came on).
+  // What is not smeared: a frame in which the figure's own shape changes (a slider, Cut, Join: drawn sharp, as
+  // before), a view that is set and not turned (an address, Reset view, a key), and anything that goes less than
+  // SMEAR_MIN px. The names are not drawn here and stay sharp, as in the pattern.
+  // A slow turn (less than STEP css px in one exposure) is one moment, as fine as the canvas; a faster one is several,
+  // drawn small (blur3.js says why), and stays small until it has slowed to 0.6 of that, so that a turn at about
+  // that speed does not go from the one to the other and back.
+  // Frames first: when the frames that follow smeared ones come late too often (five of sixty), less is drawn from
+  // then on, and more is tried again a step at a time after a calm while (the guard, blur3.js). All of it comes back
+  // at once when the canvas changes its size or the page sets the shutter anew.
+  const blur = createBlur3(gl, compile), guard = createGuard();
+  const SMEAR_MIN = 0.35, STEP = 4;   // px: the least way that is smeared; and (css px) the way to each further moment drawn
+  let shape = 0;                // a number that changes when the figure's own shape does (rebuildMesh)
+  let last = null, ref = null;  // the eye at the latest frame drawn, and at the latest frame drawn before this one's time
+  let smeared = false, warm = true, probe = null, draws = 0, smears = 0, lastFar = 0, lastTaps = 0, lastK = 0, lastSmall = false;
+  let coarse = false, before = null;   // (coarse: is the turn drawn small now; before: how the frame before this one was smeared, if it was, and came by the clock)
+  const clipXY = (m, p) => { const w = m[3] * p[0] + m[7] * p[1] + m[11] * p[2] + m[15]; return [(m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12]) / w, (m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13]) / w]; };
+  /** The furthest that anything on the sphere the figure is framed by goes on the screen between two eyes (canvas px). */
+  function travel(a, b) {
+    const hw = canvas.width / 2, hh = canvas.height / 2;
+    let far = 0;
+    for (const ax of [a.r, a.u, a.f]) for (const sg of [-1, 1]) {
+      const pt = add(a.tg, scale(ax, sg * radius)), x = clipXY(a.VP, pt), y = clipXY(b.VP, pt);
+      far = Math.max(far, Math.hypot((x[0] - y[0]) * hw, (x[1] - y[1]) * hh));
     }
-    dirty = false;
-    ensureSize();
-    stepRun(now, dtOverrideMs);
-    const stillWheeling = stepWheel(now, dtOverrideMs);
-    // ease the frame
-    const k = 0.18;
-    let moving = stillWheeling || !!run;
-    for (let i = 0; i < 3; i++) { const d = goal.c[i] - target[i]; if (Math.abs(d) > 1e-4) { target[i] += d * k; moving = true; } else target[i] = goal.c[i]; }
-    { const d = goal.r - radius; if (Math.abs(d) > 1e-4) { radius += d * k; moving = true; } else radius = goal.r; }
-    cam = matrices();
-    gl.viewport(0, 0, canvas.width, canvas.height);
+    return far;
+  }
+  /** The eye a part t of the way from the eye a to the eye b (t beyond 1: further on, the same way), seen through the projection P. */
+  function eyeBetween(a, b, t, P) {
+    const near = Math.max(0.5, Math.min(2, Math.pow(b.dist / a.dist, t)));
+    return matrices(qunit(qmul(qpow(qmul(b.q, qconj(a.q)), t), a.q)), a.dist * near, [0, 1, 2].map((i) => a.tg[i] + t * (b.tg[i] - a.tg[i])), P);
+  }
+  /** The eye when the shutter opened: as far before `now` as `was` is, `rho` times over (a radian at the most in one exposure). */
+  function eyeBefore(now, was, rho) {
+    const ang = qangle(now.q, was.q) * rho;
+    return eyeBetween(now, was, ang > 1 ? rho / ang : rho, now.P);
+  }
+  /** The figure as the eye c sees it, sharp: onto the canvas, or (small) into the shutter's small drawing. */
+  function paint(c, small = false) {
+    if (small) blur.begin(); else { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height); }
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
     if (!S.pose) return;
-    if (meshDirty) rebuildMesh();
-    const th = S.theme, light = norm(add(add(scale(cam.f, -1), scale(cam.u, 0.75)), scale(cam.r, -0.5)));
-    const common = (pr) => { gl.uniformMatrix4fv(pr.u.uVP, false, cam.VP); gl.uniform3fv(pr.u.uEye, cam.eye); gl.uniform3fv(pr.u.uFront, th.front); gl.uniform3fv(pr.u.uBack, th.back); gl.uniform3fv(pr.u.uLight, light); };
+    const th = S.theme, light = norm(add(add(scale(c.f, -1), scale(c.u, 0.75)), scale(c.r, -0.5)));
+    const common = (pr) => { gl.uniformMatrix4fv(pr.u.uVP, false, c.VP); gl.uniform3fv(pr.u.uEye, c.eye); gl.uniform3fv(pr.u.uFront, th.front); gl.uniform3fv(pr.u.uBack, th.back); gl.uniform3fv(pr.u.uLight, light); };
     // the balls
     gl.useProgram(ball.p); common(ball); gl.uniform3fv(ball.u.uInk, th.ink); gl.uniform3fv(ball.u.uCut, th.cut || th.ink);
     gl.uniformMatrix3fv(ball.u.uF, false, IDENT3);
@@ -635,20 +704,126 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     gl.useProgram(bead.p); common(bead); gl.bindVertexArray(beadMesh.vao);
     for (const b of cachedBeads) { gl.uniform3fv(bead.u.uC, b.c); gl.uniform1f(bead.u.uR, b.r); gl.uniform3fv(bead.u.uCol, b.col); gl.drawElements(gl.TRIANGLES, beadMesh.n, gl.UNSIGNED_INT, 0); }
     gl.bindVertexArray(null);
+  }
+  /** One exposure, from the eye `start` to the eye `cam`: K moments of it drawn (small, or the one as fine as the canvas) and added up, and joined along each point's way. */
+  function expose(start, K, taps, small) {
+    for (let k = 0; k < K; k++) { paint(eyeBetween(start, cam, (k + 0.5) / K, cam.P), small); if (small) blur.end(k, K); else blur.take(); }
+    blur.hull(cam, start.VP);
+    const u = blur.prog.u;
+    gl.bindVertexArray(ballMesh.vao);
+    for (const bd of cachedBallDraws) { gl.uniform4f(u.uBall, bd.c[0], bd.c[1], bd.c[2], bd.R); gl.drawElements(gl.TRIANGLES, ballMesh.n, gl.UNSIGNED_INT, 0); }
+    if (pi > 0) { gl.uniform4f(u.uBall, 0, 0, 0, 0); gl.bindVertexArray(pvao); gl.drawElements(gl.TRIANGLES, pi, gl.UNSIGNED_INT, 0); }
+    gl.bindVertexArray(beadMesh.vao);
+    for (const b of cachedBeads) { gl.uniform4f(u.uBall, b.c[0], b.c[1], b.c[2], b.r); gl.drawElements(gl.TRIANGLES, beadMesh.n, gl.UNSIGNED_INT, 0); }
+    gl.bindVertexArray(null);
+    blur.gather(taps, K, small);
+  }
+  /**
+   * What the shutter did at the latest frame: was it smeared (blurActive), how far anything went (travel, canvas px),
+   * in how many moments and taps, and were the moments drawn small (small; size: how small). most, fine: what the
+   * guard on late frames allows now (the most moments; is a slow turn drawn as fine as the canvas).
+   */
+  S.blurInfo = () => ({ ok: blur.ok, many: blur.many, blurActive: smeared, travel: lastFar, moments: lastK, taps: lastTaps, small: lastSmall, size: [blur.mw, blur.mh], most: guard.most, fine: guard.fine, shutter: pacer.getConfig().shutter, draws, smears });
+  /** The pace and the shutter, as the page sets them for the pattern: { rate: '60hz' | 'native', shutter: 0 to 2 (frames) }; and `moments`, the most drawn for one exposure (1 to MOST). Whatever the guard on late frames had taken away is given back. */
+  S.setMotion = (cfg) => { pacer.setConfig(cfg); guard.reset(cfg && Number.isFinite(cfg.moments) ? cfg.moments : undefined); request(); return pacer.snapshot(); };
+  // For the checks. S.expose(to) draws the view `to` sharp, now; S.expose(to, from) draws it as the shutter shows
+  // it when the eye was at `from` as it opened. S.viewBetween(a, b, s): the view a part s of the way from a to b.
+  S.expose = (to, from = null) => { S.view = to; probe = from; S.render(performance.now()); };
+  S.viewBetween = (a, b, s) => {
+    const qa = viewOf(a.az, a.el, a.roll || 0), qb = viewOf(b.az, b.el, b.roll || 0);
+    return { ...azElRollOf(qunit(qmul(qpow(qmul(qb, qconj(qa)), s), qa))), zoom: a.zoom * Math.pow(b.zoom / a.zoom, s) };
+  };
+
+  function draw(now, fromRaf = false) {
+    raf = 0;
+    const at = Number.isFinite(now) ? now : performance.now();
+    let dtOverrideMs = NaN, pace = null;
+    if (fromRaf) {
+      const easing = Math.abs(goal.r - radius) > 1e-4 || Math.abs(goal.c[0] - target[0]) > 1e-4 || Math.abs(goal.c[1] - target[1]) > 1e-4 || Math.abs(goal.c[2] - target[2]) > 1e-4;
+      // (a hand that is down and has begun to drag: the frames keep to their grid for as long as it is down)
+      const held = pts.size > 0 && moved > 5;
+      const anim = wheeling || !!run || easing || held;
+      const isAutonomous = !!run && pts.size === 0;
+      // (the sharp frame that follows a smeared one waits for its turn on the grid, as the frames before it did)
+      const p = pacer.step(now, { force: !anim && dirty && !smeared, policy: isAutonomous ? 'step' : 'catch' });
+      if (!p.draw) {
+        if (anim || dirty || smeared) alive(); else pacer.resetCadence();
+        return;
+      }
+      if (!dirty && !wheeling && !run && !easing && !smeared) {              // (a hand that holds still: its turn passes, and nothing is drawn)
+        if (held) alive(); else pacer.resetCadence();
+        return;
+      }
+      dtOverrideMs = p.stepSec * 1000; pace = p;
+      // (did this frame come on time after a smeared one?)
+      if (before && !p.fresh) guard.heed(before, p.gap > p.div);
+    }
+    before = null;
+    dirty = false;
+    ensureSize();
+    stepRun(now, dtOverrideMs);
+    const stillWheeling = stepWheel(now, dtOverrideMs);
+    // ease the frame
+    const k = 0.18;
+    let moving = stillWheeling || !!run;
+    for (let i = 0; i < 3; i++) { const d = goal.c[i] - target[i]; if (Math.abs(d) > 1e-4) { target[i] += d * k; moving = true; } else target[i] = goal.c[i]; }
+    { const d = goal.r - radius; if (Math.abs(d) > 1e-4) { radius += d * k; moving = true; } else radius = goal.r; }
+    cam = matrices();
+    if (!S.pose) { paint(cam); last = ref = null; smeared = coarse = false; probe = null; return; }
+    if (meshDirty) rebuildMesh();
+    // the shutter: from where the eye was at the frame before, if nothing but the eye has moved since
+    const w = canvas.width, h = canvas.height, cfg = pacer.getConfig();
+    if (blur.w !== w || blur.h !== h) guard.reset();
+    blur.size(w, h, rectW, rectH);
+    if (last && at - last.t > 2) ref = last;                                // (a frame drawn twice over is measured from the frame before it both times)
+    if (viewSet) ref = null;
+    let start = null, taps = 12, far = 0, K = 1, small = false;
+    const warming = warm && blur.ok && !probe;
+    if (!blur.ok || warming) start = null;
+    else if (probe) { coarse = false; start = matrices(viewOf(probe.az, probe.el, probe.roll || 0), (cam.dist * zoom) / clampZoom(probe.zoom), cam.tg, cam.P); far = travel(cam, start); if (far < SMEAR_MIN) start = null; }
+    else if (cfg.shutter > 0 && ref && ref.shape === shape && ref.w === w && ref.h === h && (ref.q !== cam.q || ref.dist !== cam.dist || ref.tg[0] !== cam.tg[0] || ref.tg[1] !== cam.tg[1] || ref.tg[2] !== cam.tg[2])) {
+      const fT = pacer.frameMs() / 1000;
+      let stepSec, openSec;
+      if (pace) { stepSec = pace.stepSec; openSec = pace.openSec; taps = pace.taps; }
+      else { const n = Math.round((at - ref.t) / 1000 / fT); stepSec = (n >= 1 && n <= 6 ? n : 1) * fT; openSec = Math.max(cfg.shutter * fT, stepSec); taps = openSec > 1.5 * fT ? 12 : 8; }
+      if (stepSec > 1e-6 && openSec > 0) { const s0 = eyeBefore(cam, ref, openSec / stepSec); far = travel(cam, s0); if (far >= SMEAR_MIN) start = s0; }
+    }
+    if (start) {
+      // (one moment for every STEP css px that anything goes, where moments can be added up at all; and small ones)
+      const step = STEP * Math.max(1, w / Math.max(1, rectW));
+      K = blur.many ? Math.max(1, Math.min(guard.most, Math.ceil(far / step))) : 1;
+      small = coarse = blur.small && (K >= 2 || !guard.fine || (coarse && far >= 0.6 * step));
+    } else coarse = false;
+    if (warming) {
+      // (the first frame goes through every pass, with no way to go, and ends as the sharp frame it is: all is made ready before the first swipe)
+      if (blur.small) expose(cam, blur.many ? 2 : 1, 12, true);
+      expose(cam, 1, 12, false);
+      warm = false;
+    } else if (start) expose(start, K, taps, small);
+    else paint(cam);
+    smeared = !!start;
+    if (smeared && pace) before = { K, small };
+    probe = null; viewSet = false;
+    last = { q: cam.q, dist: cam.dist, tg: cam.tg, t: at, shape, w, h };
+    draws++; if (smeared) smears++;
+    lastFar = far; lastTaps = start ? taps : 0; lastK = start ? K : 0; lastSmall = !!start && small;
     placeLabels();
     onChange();
-    if (moving) request();
+    if (moving || smeared) request();
+    else if (pts.size > 0 && moved > 5) alive();
     else pacer.resetCadence();
   }
   const drawRaf = (now) => draw(now, true);
-  function request() { dirty = true; if (!raf) raf = requestAnimationFrame(drawRaf); }
+  /** A frame is asked for: alive() one more turn of the loop (a hand is down, and the grid is kept); request() one in which there is something to draw. */
+  function alive() { if (!raf) raf = requestAnimationFrame(drawRaf); }
+  function request() { dirty = true; alive(); }
   S.render = (now) => { if (raf) { cancelAnimationFrame(raf); raf = 0; } draw(now, false); };
   S.request = request;
-  S.wheeling = () => wheeling || !!run;
+  S.wheeling = () => wheeling || !!run || smeared;
   S.setPose = (pose, deco, opts = null) => { S.pose = pose; if (deco) S.deco = deco; meshDirty = true; if (!opts || !opts.defer) request(); };
   S.setTheme = (t) => { Object.assign(S.theme, t); meshDirty = true; request(); };
   S.frame = (c, r, immediate = false, opts = null) => { goal = { c: c.slice(), r }; if (immediate) { target = c.slice(); radius = r; } if (!opts || !opts.defer) request(); };
-  S.resetView = () => { run = null; wRemAz = wRemEl = wRemZm = wLeadAz = wLeadEl = wLeadZm = 0; wheeling = false; wPrev = 0; S.view = { az: -0.32, el: 0.2, zoom: 1 }; request(); };
+  S.resetView = () => { run = null; wStop(); S.view = EYE0; request(); };
 
   // ---- picking: the end under a tap
   S.pick = (x, y) => {
@@ -710,6 +885,9 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   // strictly 1:1 while held down, and when let go while moving continues with the same inertia (RUN_TAU = 500 ms).
   // Two fingers on the glass pinch to zoom and turn to turn, as on Safari's trackpad
   // (the turn after TWIST_SLACK: two fingers that pinch turn a little without meaning to).
+  // Every one of them turns the figure through the turner (turn.js): a move of the hand to the right or down takes
+  // the front of the figure that way, about the axis of the screen across the move, with no wall anywhere; a twist
+  // of two fingers turns the picture as the fingers turn.
   // The run: the pointer's speed over its last 90 ms (none if it had rested 70 ms, or was slower than RUN_MIN px a
   // ms; RUN_MAX at most), falling to 1/e in RUN_TAU ms: 0.998 a millisecond, the rate of a scroll on the iPad. A
   // pointer that comes down stops the figure where it is, and that touch/click chooses nothing, unless the figure was
@@ -720,15 +898,16 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   const calm = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let moved = 0, pinch0 = 0, downAt = null, run = null, trail = [], caught = false, pinchD = 0, pinchA = null, twistGone = 0, twistOn = false;
   const kick = () => { if (!wheeling) { wheeling = true; wPrev = 0; } request(); };
-  const clampEl = (x) => Math.max(-1.45, Math.min(1.45, x)), clampZoom = (x) => Math.max(0.45, Math.min(3.5, x));
+  stopMotion = () => { run = null; wStop(); };
   canvas.addEventListener('pointerdown', (ev) => {
     try { canvas.setPointerCapture(ev.pointerId); } catch { /* a pointer a test made up: the drag works without */ }
     const soft = ev.pointerType === 'touch' || ev.pointerType === 'pen', busy = !!run || wheeling;
-    const fast = (run ? Math.hypot(run.vx, run.vy) : 0) > CATCH_SPEED || (Math.abs(wRemAz) + Math.abs(wRemEl) + Math.abs(wLeadAz) + Math.abs(wLeadEl)) / TURN > CATCH_LEFT || Math.abs(wRemZm) + Math.abs(wLeadZm) > 0.05;
-    if (busy) { run = null; wRemAz = wRemEl = wRemZm = wLeadAz = wLeadEl = wLeadZm = 0; wheeling = false; wPrev = 0; request(); }   // (it stops where it is)
+    const fast = (run ? Math.hypot(run.vx, run.vy) : 0) > CATCH_SPEED || (Math.abs(wRemH) + Math.abs(wRemV) + Math.abs(wLeadH) + Math.abs(wLeadV)) / TURN > CATCH_LEFT || Math.abs(wRemRo) + Math.abs(wLeadRo) > 0.05 || Math.abs(wRemZm) + Math.abs(wLeadZm) > 0.05;
+    if (busy) { run = null; wStop(); request(); }   // (it stops where it is)
     pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, soft });
-    if (pts.size === 1) { moved = 0; caught = busy && fast; rectDirty = true; const t = performance.now(); downAt = { x: ev.clientX, y: ev.clientY, t }; trail = [{ x: ev.clientX, y: ev.clientY, t }]; }
-    if (pts.size === 2) { const [a, b] = [...pts.values()]; pinchD = Math.hypot(a.x - b.x, a.y - b.y); pinch0 = pinchD / S.view.zoom; pinchA = null; twistGone = 0; twistOn = false; trail = []; }
+    // (a hand that comes down begins its stroke anew: turn.js)
+    if (pts.size === 1) { moved = 0; caught = busy && fast; rectDirty = true; turner.rest(); const t = performance.now(); downAt = { x: ev.clientX, y: ev.clientY, t }; trail = [{ x: ev.clientX, y: ev.clientY, t }]; }
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; pinchD = Math.hypot(a.x - b.x, a.y - b.y); pinch0 = pinchD / zoom; pinchA = null; twistGone = 0; twistOn = false; trail = []; }
   });
   canvas.addEventListener('pointermove', (ev) => {
     const p = pts.get(ev.pointerId);
@@ -742,12 +921,12 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
         const t = performance.now();
         trail.push({ x: p.x, y: p.y, t });
         while (trail.length > 2 && t - trail[0].t > 120) trail.shift();
-        wRemAz -= dx * TURN; wRemEl += dy * TURN; kick();
+        wRemH += dx * TURN; wRemV += dy * TURN; kick();
       } else {
         const t = performance.now();
         trail.push({ x: p.x, y: p.y, t });
         while (trail.length > 2 && t - trail[0].t > 120) trail.shift();
-        S.view.az -= dx * TURN; S.view.el = clampEl(S.view.el + dy * TURN); request();
+        turner.turn(dx * TURN, dy * TURN, t); request();
       }
     } else if (pts.size === 2) {
       const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
@@ -760,12 +939,12 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
         if (ang !== null && pinchA !== null) {
           let da = ang - pinchA;
           da -= 2 * Math.PI * Math.round(da / (2 * Math.PI));
-          if (twistOn) wRemAz += twistSense() * da;
+          if (twistOn) wRemRo -= da;                                       // (clockwise on the screen: the picture turns clockwise)
           else { twistGone += da; if (Math.abs(twistGone) > TWIST_SLACK) twistOn = true; }
         }
         pinchA = ang;
         kick();
-      } else { S.view.zoom = clampZoom(d / pinch0); request(); }
+      } else { zoom = clampZoom(d / pinch0); request(); }
     }
   });
   /** A pointer lets go while it moves: the figure runs on. True if it does. */
@@ -797,17 +976,15 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     run.prev = t;
     const k = Math.exp(-dt / RUN_TAU), far = RUN_TAU * (1 - k);
     if (run.direct) {
-      S.view.az -= run.vx * far * TURN;
-      S.view.el = clampEl(S.view.el + run.vy * far * TURN);
+      // (a mouse's or a pencil's run turns the figure at once, as its drag did: there is no smoother to start up.
+      // There is no pole to run against any more: it runs on round the figure until it has slowed down.)
+      turner.turn(run.vx * far * TURN, run.vy * far * TURN, t);
       run.vx *= k; run.vy *= k;
-      if ((S.view.el >= 1.45 && run.vy > 0) || (S.view.el <= -1.45 && run.vy < 0)) run.vy = 0;
       if (Math.hypot(run.vx, run.vy) < RUN_END) run = null;
       return;
     }
-    wRemAz -= run.vx * far * TURN; wRemEl += run.vy * far * TURN;
+    wRemH += run.vx * far * TURN; wRemV += run.vy * far * TURN;
     run.vx *= k; run.vy *= k;
-    // (against the pole there is no further to tilt: that part of the run is over)
-    if ((S.view.el >= 1.45 && run.vy > 0) || (S.view.el <= -1.45 && run.vy < 0)) run.vy = 0;
     if (Math.hypot(run.vx, run.vy) < RUN_END) run = null;
     if (!wheeling) { wheeling = true; wPrev = 0; }
   }
@@ -829,8 +1006,8 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     if (ev.ctrlKey) {
       wRemZm += -dy * 0.012;
     } else {
-      wRemAz += dx * 0.0045;
-      wRemEl += -dy * 0.0045;
+      wRemH -= dx * 0.0045;
+      wRemV -= dy * 0.0045;
     }
     if (!wheeling) { wheeling = true; wPrev = 0; }
     request();
@@ -838,10 +1015,10 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   // Safari tells of a trackpad's pinch, and of two fingers turning on it (a twist), in gesture events of its own;
   // Chrome and Firefox send a pinch as a wheel with ctrl (above) and are told nothing of a twist. His note, Wed 2 Dec
   // 2026: "add a two-finger rotation. I should be able to use two fingers on my trackpad to rotate the 3D diagram".
-  // Two fingers sliding turned it already (the wheel, above). Here a twist turns it too: about its upright axis, by
-  // the angle the fingers turn and the way they turn as the eye sees it (from above, clockwise is clockwise; from
-  // below it is the other way round), so that up stays up as under a drag. And a pinch zooms the figure, where in
-  // Safari it used to zoom the whole page.
+  // Two fingers sliding turned it already (the wheel, above). Here a twist turns it too: the picture turns as the
+  // fingers turn, about the line of sight, by the angle they turn. (Until 3 Dec 2026 a twist turned the figure about
+  // its upright axis, the only turn of that kind a view with a fixed up could make; a slide cannot make this one, so
+  // with it the hand can reach every view.) And a pinch zooms the figure, where in Safari it used to zoom the whole page.
   // ev.scale and ev.rotation (degrees, clockwise positive) are counted from the start of the gesture; what moves the
   // figure is what they changed by since they were last seen. A pinch and a twist made together may come as one run
   // of events or as two that overlap, each with the other's number at rest (1, or 0): so each has its own count, a
@@ -852,7 +1029,6 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   const DEG = Math.PI / 180, PINCH_LEAP = 0.35, TWIST_LEAP = 40;
   let gRuns = 0, gScale = 1, gRot = 0;
   const gForget = () => { gRuns = 0; gScale = 1; gRot = 0; };
-  const twistSense = () => (S.view.el < 0 ? -1 : 1);
   canvas.addEventListener('gesturestart', (ev) => { ev.preventDefault(); if (gRuns <= 0) gForget(); gRuns++; }, { passive: false });
   canvas.addEventListener('gesturechange', (ev) => {
     ev.preventDefault();
@@ -861,7 +1037,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     if (gRuns <= 0) { gRuns = 1; gScale = sc || 1; gRot = ro || 0; return; }
     let any = false;
     if (sc !== null) { const d = Math.log(sc / gScale); gScale = sc; if (Math.abs(d) < PINCH_LEAP) { wRemZm += d; any = true; } }
-    if (ro !== null) { const d = ro - gRot; gRot = ro; if (Math.abs(d) < TWIST_LEAP) { wRemAz += twistSense() * d * DEG; any = true; } }
+    if (ro !== null) { const d = ro - gRot; gRot = ro; if (Math.abs(d) < TWIST_LEAP) { wRemRo -= d * DEG; any = true; } }
     if (!any) return;
     run = null;
     if (!wheeling) { wheeling = true; wPrev = 0; }
@@ -872,9 +1048,12 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   canvas.addEventListener('pointerleave', gForget);
   if (typeof window !== 'undefined') window.addEventListener('blur', gForget);
   canvas.addEventListener('keydown', (ev) => {
-    const step = 0.09;
-    if (ev.key === 'ArrowLeft') S.view.az += step; else if (ev.key === 'ArrowRight') S.view.az -= step; else if (ev.key === 'ArrowUp') S.view.el = Math.min(1.45, S.view.el + step); else if (ev.key === 'ArrowDown') S.view.el = Math.max(-1.45, S.view.el - step);
-    else if (ev.key === '+' || ev.key === '=') S.view.zoom = Math.min(3.5, S.view.zoom * 1.12); else if (ev.key === '-') S.view.zoom = Math.max(0.45, S.view.zoom / 1.12); else if (ev.key === '0' || ev.key === 'Home') S.view = { az: -0.32, el: 0.2, zoom: 1 }; else return;
+    // (as before: Left and Right turn the figure as a hand moving that way does; Up and Down move the eye up and
+    // down, so the figure's front goes the other way. A key's step is a jump, and is drawn sharp.)
+    const step = 0.09, t = performance.now();
+    if (ev.key === 'ArrowLeft') turner.turn(-step, 0, t); else if (ev.key === 'ArrowRight') turner.turn(step, 0, t); else if (ev.key === 'ArrowUp') turner.turn(0, step, t); else if (ev.key === 'ArrowDown') turner.turn(0, -step, t);
+    else if (ev.key === '+' || ev.key === '=') zoom = clampZoom(zoom * 1.12); else if (ev.key === '-') zoom = clampZoom(zoom / 1.12); else if (ev.key === '0' || ev.key === 'Home') S.view = EYE0; else return;
+    viewSet = true;
     ev.preventDefault(); request();
   });
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => { sizeDirty = true; rectDirty = true; request(); }).observe(canvas);

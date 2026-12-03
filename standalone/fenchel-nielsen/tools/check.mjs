@@ -73,6 +73,17 @@ const inked = (page, id) => page.evaluate((id) => { const c = document.getElemen
 /** where every cone point of the figure points, by key; and the most any of them has turned between two such readings (degrees) */
 const spikeDirs = (page) => page.evaluate(() => { const o = {}; for (const p of window.fn.stage.pose.pieces) for (const e of p.ends) if (e.kind === 'spike') o[e.key] = e.dir; return o; });
 const turned = (a, b) => Math.max(...Object.keys(a).map((k) => { const u = a[k], v = b[k], c = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; return (Math.atan2(Math.hypot(...c), u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) * 180) / Math.PI; }));
+/**
+ * The figure's view as its stage holds it: [x, y, z, w, zoom], the unit quaternion that takes the world to the eye and
+ * the zoom. And how the figure has turned ON THE SCREEN from one such view to another, as a turn about one line:
+ * [about the screen's horizontal (the front goes down), about its upright (the front goes right), about the line
+ * of sight (counter-clockwise)], radians. (Since Thu 3 Dec 2026 the view turns freely: a stroke turns the figure
+ * about the line across the stroke on the screen, whichever way the figure stands.)
+ */
+const TURNS = await import(path.join(here, '..', 'src', 'turn.js'));
+const viewQ = (page) => page.evaluate(() => [...window.fn.stage.q, window.fn.stage.view.zoom]);
+const turnBy = (a, b) => { const d = TURNS.qmul(b.slice(0, 4), TURNS.qconj(a.slice(0, 4))), s = Math.hypot(d[0], d[1], d[2]); if (s < 1e-15) return [0, 0, 0]; const g = (2 * Math.atan2(s, Math.abs(d[3])) * (d[3] < 0 ? -1 : 1)) / s; return [d[0] * g, d[1] * g, d[2] * g]; };
+const near3 = (u, v, eps) => Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]) < eps;
 /** the names of the cone points that have a label on the figure (one hidden behind a ball has none) */
 // (the names at the figure's tips. Since Thu 3 Dec 2026 a tip has its mark whether it is named or not: a label without a name is no name)
 const named = (page) => page.evaluate(() => [...document.querySelectorAll('.fig-label:not(.is-cut)')].map((el) => el.textContent).filter(Boolean).sort().join(' '));
@@ -192,13 +203,13 @@ try {
     await page.mouse.move(r2[0], r2[1]); await page.mouse.wheel(40, -30); await page.waitForTimeout(350); await snap(page, 'p2');
     ok((await diff(page, 'p1', 'p2')) > 0.02, 'two fingers on a trackpad slide it too');
     await page.click('#reset2'); await page.waitForTimeout(200);
-    const v0 = await page.evaluate(() => ({ ...window.fn.stage.view }));
+    const v0 = await viewQ(page);
     const r3 = await page.evaluate(() => { const r = document.getElementById('c3').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height * 0.3]; });
     await page.mouse.move(r3[0], r3[1]); await page.mouse.down(); await page.mouse.move(r3[0] + 80, r3[1] + 30, { steps: 6 }); await page.mouse.up();
-    const v1 = await page.evaluate(() => ({ ...window.fn.stage.view }));
-    ok(Math.abs(v1.az - v0.az) > 0.3 && Math.abs(v1.el - v0.el) > 0.1 && (await state(page)).sel.length === 0, 'a drag turns the surface (and chooses nothing)');
+    const v1 = await viewQ(page), tv = turnBy(v0, v1);
+    ok(tv[1] > 0.5 && Math.abs(tv[0] / tv[1] - 30 / 80) < 0.02 && Math.abs(tv[2]) < 1e-9 && (await state(page)).sel.length === 0, 'a drag turns the surface the way it goes, about the line across it on the screen (and chooses nothing)', `(by ${Math.hypot(...tv).toFixed(3)}; the stroke is 0.684 long)`);
     await page.click('#reset3');
-    ok(Math.abs((await page.evaluate(() => window.fn.stage.view.az)) - v0.az) < 1e-9, 'Reset view turns it back');
+    ok(Math.hypot(...turnBy(v0, await viewQ(page))) < 1e-9, 'Reset view turns it back');
   }
   // ---- six cone points: taps on the surface, a cut of a cut
   await page.click('.chip[data-sig="222222"]'); await page.waitForTimeout(500);
@@ -474,7 +485,7 @@ try {
     const addr = sA.address;
     ok(/&v=/.test(addr) && /&eye=/.test(addr) && /&g=/.test(addr) && /&s=/.test(addr) && !/cuts=/.test(addr) && /^[A-Za-z0-9_.=&\/*-]+$/.test(addr), 'the address holds where the pattern stands, where the figure is looked at from, how it stands and what is chosen', `(${addr.length} characters)`);
     ok((await A.evaluate(() => decodeURIComponent(location.hash.slice(1)))) === addr, 'and it is what the address bar shows');
-    const shot = (pg) => pg.evaluate(() => { const S = window.fn.stage, pts = []; for (const p of S.pose.pieces) { pts.push(p.c); for (const e of p.ends) pts.push(e.tip || e.rimC); } const d = window.fn.shot().data; return { pts, eye: [S.view.az, S.view.el, S.view.zoom], px: Array.from(d.filter((_, i) => i % 4 === 0 && (i / 4) % 7 === 0)), chips: [...document.querySelectorAll('.feat')].map((b) => b.textContent.trim() + (b.dataset.inside ? '.' : '') + b.getAttribute('aria-pressed')).join(' '), cards: [...document.querySelectorAll('.card')].map((el) => el.querySelector('.parts').textContent + [...el.querySelectorAll('output')].map((o) => o.textContent).join('/')).join(' '), sub: document.getElementById('sub3').textContent }; });
+    const shot = (pg) => pg.evaluate(() => { const S = window.fn.stage, pts = []; for (const p of S.pose.pieces) { pts.push(p.c); for (const e of p.ends) pts.push(e.tip || e.rimC); } const d = window.fn.shot().data; return { pts, eye: [...S.q, S.view.zoom], px: Array.from(d.filter((_, i) => i % 4 === 0 && (i / 4) % 7 === 0)), chips: [...document.querySelectorAll('.feat')].map((b) => b.textContent.trim() + (b.dataset.inside ? '.' : '') + b.getAttribute('aria-pressed')).join(' '), cards: [...document.querySelectorAll('.card')].map((el) => el.querySelector('.parts').textContent + [...el.querySelectorAll('output')].map((o) => o.textContent).join('/')).join(' '), sub: document.getElementById('sub3').textContent }; });
     const B = (await open({ viewport: { width: 1440, height: 1500 } }, addr)).page;
     await rest(B); await B.waitForTimeout(300); await A.waitForTimeout(300);
     const a1 = await shot(A), b1 = await shot(B), sB = await state(B);
@@ -488,7 +499,7 @@ try {
     // and 0.470 in seven runs; the print itself came out the same to the pixel every time). A print that stood
     // anywhere else differs along every outline it has: several per cent.)
     ok(a1.px.length === b1.px.length && dpx / a1.px.length < 0.008, 'the same pattern, where it stood', `(${((100 * dpx) / a1.px.length).toFixed(3)} % of its pixels differ)`);
-    ok(a1.pts.length === b1.pts.length && off < 4e-3 && a1.eye.every((x, i) => Math.abs(x - b1.eye[i]) < 2e-3), 'and the same figure, standing as it stood and seen from where he looked', `(the tip or rim farthest from its place: ${off.toFixed(5)})`);
+    ok(a1.pts.length === b1.pts.length && off < 4e-3 && Math.hypot(...turnBy(a1.eye, b1.eye)) < 3e-3 && Math.abs(a1.eye[4] - b1.eye[4]) < 2e-3, 'and the same figure, standing as it stood and seen from where he looked', `(the tip or rim farthest from its place: ${off.toFixed(5)})`);
     // his ask, Sun 29 Nov 2026: "for the twist controls, allow two fingered drag on trackpad to adjust them"
     {
       // (seven cards in one column beside the picture: the last lies below the fold, and is scrolled to as a hand would)
@@ -1299,7 +1310,7 @@ try {
     // says what the page does with them, not what a trackpad sends).
     const fb = await J.locator('#c3').boundingBox();
     await J.mouse.move(fb.x + fb.width / 2, fb.y + fb.height / 2);
-    const eye = () => J.evaluate(() => { const v = window.fn.stage.view; return [v.az, v.el, v.zoom]; });
+    const eye = () => viewQ(J);
     const y0 = await J.evaluate(() => window.scrollY), e0 = await eye();
     for (let i = 0; i < 6; i++) { await J.mouse.wheel(-20, 0); await J.waitForTimeout(16); }
     await rest(J);
@@ -1307,7 +1318,8 @@ try {
     for (let i = 0; i < 6; i++) { await J.mouse.wheel(0, -20); await J.waitForTimeout(16); }
     await rest(J);
     const e2 = await eye();
-    ok(Math.abs(e1[0] - (e0[0] - 0.54)) < 2e-3 && Math.abs(e1[1] - e0[1]) < 1e-6 && Math.abs(e2[1] - (e1[1] + 0.54)) < 2e-3 && Math.abs(e2[0] - e1[0]) < 1e-6 && (await J.evaluate(() => window.scrollY)) === y0, 'two fingers sliding over the figure turn it as a drag does (sideways: about its upright axis; up and down: it tilts), and the page stays', `(az ${e0[0].toFixed(3)} to ${e1[0].toFixed(3)}, el ${e1[1].toFixed(3)} to ${e2[1].toFixed(3)})`);
+    const w1 = turnBy(e0, e1), w2 = turnBy(e1, e2);
+    ok(near3(w1, [0, 0.54, 0], 2e-3) && near3(w2, [0.54, 0, 0], 2e-3) && (await J.evaluate(() => window.scrollY)) === y0, 'two fingers sliding over the figure turn it as a drag does (sideways: about the screen\'s upright; up and down: about the line across it), and the page stays', `(turned ${w1[1].toFixed(3)} sideways, then ${w2[0].toFixed(3)} up)`);
     const gesture = (events) => J.evaluate(async (events) => {
       const c = document.getElementById('c3');
       let stopped = true;
@@ -1319,32 +1331,34 @@ try {
     const s1 = await gesture([['gesturestart', 1, 0], ['gesturechange', 1, 6], ['gesturechange', 1, 14], ['gesturechange', 1, 22], ['gesturechange', 1, 30], ['gesturechange', 1, 30], ['gesturechange', 1, 30], ['gestureend', 1, 30]]);
     await rest(J);
     let g1 = await eye();
-    ok(s1 && g0[1] > 0 && Math.abs(g1[0] - (g0[0] + 30 * DEG)) < 2e-3 && Math.abs(g1[1] - g0[1]) < 1e-6 && g1[2] === g0[2], 'two fingers turning 30° clockwise turn the figure 30° about its upright axis: clockwise, seen from above as it is', `(az ${g0[0].toFixed(4)} to ${g1[0].toFixed(4)})`);
+    // (until Thu 3 Dec 2026 the view had no turn about the line of sight, and a twist turned the figure about its own
+    // upright axis, which looks the same from above; now the picture itself turns with the fingers, from wherever it is seen)
+    ok(s1 && near3(turnBy(g0, g1), [0, 0, -30 * DEG], 2e-3) && g1[4] === g0[4], 'two fingers turning 30° clockwise turn the picture of the figure 30° clockwise, about the line of sight', `(turned ${(-turnBy(g0, g1)[2] / DEG).toFixed(2)}° clockwise)`);
     for (let i = 0; i < 6; i++) { await J.mouse.wheel(0, 45); await J.waitForTimeout(16); }
     await rest(J);
     g0 = await eye();
     await gesture([['gesturestart', 1, 0], ['gesturechange', 1, 10], ['gesturechange', 1, 20], ['gesturechange', 1, 30], ['gestureend', 1, 30]]);
     await rest(J);
     g1 = await eye();
-    ok(g0[1] < 0 && Math.abs(g1[0] - (g0[0] - 30 * DEG)) < 2e-3, 'seen from below, the same turn of the fingers still turns it the way they go', `(el ${g0[1].toFixed(3)}: az ${g0[0].toFixed(4)} to ${g1[0].toFixed(4)})`);
+    ok((await J.evaluate(() => window.fn.stage.view.el)) < 0 && near3(turnBy(g0, g1), [0, 0, -30 * DEG], 2e-3), 'seen from below, the same turn of the fingers turns the picture the same way: the way they go', `(turned ${(-turnBy(g0, g1)[2] / DEG).toFixed(2)}° clockwise)`);
     g0 = g1;
     const s2 = await gesture([['gesturestart', 1, 0], ['gesturechange', 1.1, 0], ['gesturechange', 1.25, 0], ['gesturechange', 1.5, 0], ['gestureend', 1.5, 0]]);
     await rest(J);
     g1 = await eye();
-    ok(s2 && Math.abs(g1[2] - 1.5 * g0[2]) < 2e-3 && Math.abs(g1[0] - g0[0]) < 1e-6, 'a pinch (Safari\'s) zooms the figure and is kept from the page', `(zoom ${g0[2].toFixed(3)} to ${g1[2].toFixed(3)})`);
+    ok(s2 && Math.abs(g1[4] - 1.5 * g0[4]) < 2e-3 && Math.hypot(...turnBy(g0, g1)) < 1e-6, 'a pinch (Safari\'s) zooms the figure and is kept from the page', `(zoom ${g0[4].toFixed(3)} to ${g1[4].toFixed(3)})`);
     // (a pinch and a twist at once, as two runs that overlap, each with the other's number at rest; then one ends and the other goes on)
     g0 = g1;
     await gesture([['gesturestart', 1, 0], ['gesturechange', 0.95, 0], ['gesturestart', 1, 0], ['gesturechange', 1, -5], ['gesturechange', 0.9, 0], ['gesturechange', 1, -12], ['gesturechange', 0.8, 0], ['gestureend', 0.8, 0], ['gesturechange', 1, -20], ['gestureend', 1, -20]]);
     await rest(J);
     g1 = await eye();
-    ok(Math.abs(g1[2] - 0.8 * g0[2]) < 2e-3 && Math.abs(g1[0] - (g0[0] + 20 * DEG)) < 2e-3, 'a pinch and a twist made together, in two runs that overlap: each is followed, and nothing leaps', `(zoom ${g0[2].toFixed(3)} to ${g1[2].toFixed(3)}, az by ${((g1[0] - g0[0]) / DEG).toFixed(2)}°)`);
+    ok(Math.abs(g1[4] - 0.8 * g0[4]) < 2e-3 && near3(turnBy(g0, g1), [0, 0, 20 * DEG], 2e-3), 'a pinch and a twist made together, in two runs that overlap: each is followed, and nothing leaps', `(zoom ${g0[4].toFixed(3)} to ${g1[4].toFixed(3)}, turned ${(turnBy(g0, g1)[2] / DEG).toFixed(2)}° counter-clockwise)`);
     // (a run whose start was not seen is taken up from where it is)
     g0 = g1;
     await J.mouse.move(fb.x + fb.width / 2, fb.y - 60); await J.mouse.move(fb.x + fb.width / 2, fb.y + fb.height / 2);
     await gesture([['gesturechange', 1.6, 50], ['gesturechange', 1.6, 52], ['gestureend', 1.6, 52]]);
     await rest(J);
     g1 = await eye();
-    ok(Math.abs(g1[2] - g0[2]) < 2e-3 && Math.abs(g1[0] - (g0[0] - 2 * DEG)) < 2e-3, 'a gesture whose start was not seen is taken up from where it is, with no leap', `(zoom ${g0[2].toFixed(3)} to ${g1[2].toFixed(3)}, az by ${((g1[0] - g0[0]) / DEG).toFixed(2)}°)`);
+    ok(Math.abs(g1[4] - g0[4]) < 2e-3 && near3(turnBy(g0, g1), [0, 0, -2 * DEG], 2e-3), 'a gesture whose start was not seen is taken up from where it is, with no leap', `(zoom ${g0[4].toFixed(3)} to ${g1[4].toFixed(3)}, turned ${(-turnBy(g0, g1)[2] / DEG).toFixed(2)}° clockwise)`);
     ok((await J.evaluate(() => { const el = document.querySelector('#hint3 .pad-only'); return el ? getComputedStyle(el).display : null; })) === 'inline' && /two fingers/.test(await J.getAttribute('#c3', 'aria-label')), 'the figure\'s hint says that two fingers turn it, where there may be a trackpad');
     await J.context().close();
   }
@@ -1493,7 +1507,7 @@ try {
       const box = document.querySelector(sel).getBoundingClientRect(), cx = box.left + box.width / 2, cy = box.top + box.height / 2;
       const el = document.elementFromPoint(cx, cy), wait = (ms) => new Promise((f) => setTimeout(f, ms)), fr = () => new Promise((f) => requestAnimationFrame(f));
       const ev = (type, q) => el.dispatchEvent(new PointerEvent(type, { pointerId: o.id || 61, pointerType: o.type || 'touch', isPrimary: true, clientX: cx + q[0], clientY: cy + q[1], bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
-      const mark = () => (sel === '#c3' ? [window.fn.stage.view.az, window.fn.stage.view.el, window.fn.stage.view.zoom] : window.fn.place());
+      const mark = () => (sel === '#c3' ? [...window.fn.stage.q, window.fn.stage.view.zoom] : window.fn.place());
       ev('pointerdown', path[0]);
       for (let i = 1; i < path.length; i++) { ev('pointermove', path[i]); await wait(o.every || 10); }
       const atLast = mark();
@@ -1505,7 +1519,7 @@ try {
     // (one device pixel to a css pixel: in a context of two, the wheel this script makes arrives at half its size)
     const { page: T } = await open({ viewport: { width: 1180, height: 820 }, hasTouch: true }, 'k=2345', true);
     await rest(T);
-    const hand = handOn(T), homeOf = (page = T) => page.evaluate(() => window.fn.place()), eyeOf = (page = T) => page.evaluate(() => { const v = window.fn.stage.view; return [v.az, v.el, v.zoom]; });
+    const hand = handOn(T), homeOf = (page = T) => page.evaluate(() => window.fn.place()), eyeOf = (page = T) => viewQ(page);
     // -- the pattern. A finger that comes to rest before it lets go: where the picture ends is where two fingers
     // sliding as far on a trackpad leave it, and it gets there over the frames that follow the finger's last move
     // (where the picture stands: where the point that was at the middle when it was centred has come to, fn.place.
@@ -1591,12 +1605,12 @@ try {
     const f1 = await hand('#c3', line(10, 6, 2, -30, -10), { hold: 450 });
     await rest(T);
     const e1 = await eyeOf();
-    ok(Math.abs(e1[0] - (e0[0] - 0.48)) < 1e-6 && Math.abs(e1[1] - (e0[1] + 0.16)) < 1e-6 && Math.abs(f1.atLast[0] - e1[0]) > 0.01 && Math.abs(f1.atUp[0] - e1[0]) < 1e-9 && !f1.going, 'a finger on the figure turns it as far as a drag does, smoothly: still on its way at the finger\'s last move, arrived and at rest when a finger at rest lets go', `(az ${e0[0].toFixed(3)} to ${e1[0].toFixed(3)}, el ${e0[1].toFixed(3)} to ${e1[1].toFixed(3)}; ${Math.abs(f1.atLast[0] - e1[0]).toFixed(3)} still to turn at the last move)`);
+    ok(near3(turnBy(e0, e1), [0.16, 0.48, 0], 1e-6) && Math.hypot(...turnBy(f1.atLast, e1)) > 0.01 && Math.hypot(...turnBy(f1.atUp, e1)) < 1e-9 && !f1.going, 'a finger on the figure turns it as far as a drag does, smoothly: still on its way at the finger\'s last move, arrived and at rest when a finger at rest lets go', `(turned ${turnBy(e0, e1)[1].toFixed(3)} sideways and ${turnBy(e0, e1)[0].toFixed(3)} down; ${Math.hypot(...turnBy(f1.atLast, e1)).toFixed(3)} still to turn at the last move)`);
     await T.click('#reset3'); await rest(T);
     const f2 = await hand('#c3', line(10, 6, 0, -30, 0));
     await T.waitForTimeout(250);
-    const emid = await T.evaluate(() => ({ az: window.fn.stage.view.az, going: window.fn.state().moving }));
-    ok(f2.going && emid.going && emid.az < e0[0] - 0.48 - 0.3, 'let go while it moves, the figure runs on', `(a quarter of a second later it has turned ${(e0[0] - emid.az).toFixed(2)}; the stroke alone turns 0.48)`);
+    const emid = await T.evaluate(() => ({ q: [...window.fn.stage.q, 1], going: window.fn.state().moving }));
+    ok(f2.going && emid.going && turnBy(e0, emid.q)[1] > 0.48 + 0.3, 'let go while it moves, the figure runs on', `(a quarter of a second later it has turned ${turnBy(e0, emid.q)[1].toFixed(2)}; the stroke alone turns 0.48)`);
     // a finger comes down on one of its ends: it stops, and that touch chooses nothing (at rest the same touch chooses the end)
     const gotF = await T.evaluate(async () => {
       const c3 = document.getElementById('c3'), box = c3.getBoundingClientRect(), fr = () => new Promise((f) => requestAnimationFrame(f));
@@ -1606,11 +1620,11 @@ try {
       const ev = (type) => c3.dispatchEvent(new PointerEvent(type, { pointerId: 65, pointerType: 'touch', isPrimary: true, clientX: box.left + at[0], clientY: box.top + at[1], bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
       const going = window.fn.state().moving;
       ev('pointerdown'); await fr(); await fr();
-      const az1 = window.fn.stage.view.az, still = !window.fn.state().moving, under = !!window.fn.stage.pick(at[0], at[1]);
+      const az1 = window.fn.stage.q.join(), still = !window.fn.state().moving, under = !!window.fn.stage.pick(at[0], at[1]);
       ev('pointerup'); await fr();
       const chose = window.fn.state().sel.length;
       await new Promise((f) => setTimeout(f, 300));
-      const az2 = window.fn.stage.view.az;
+      const az2 = window.fn.stage.q.join();
       ev('pointerdown'); ev('pointerup'); await fr();
       return { going, az1, az2, still, under, chose, control: window.fn.state().sel.length };
     });
@@ -1622,12 +1636,12 @@ try {
     const f3r = await hand('#c3', line(10, 6, 0, -30, 0), { type: 'mouse', id: 63, hold: 450 });
     await T.waitForTimeout(300);
     const e3r = await eyeOf();
-    ok(Math.abs(f3r.atLast[0] - (e0[0] - 0.48)) < 1e-9 && Math.abs(e3r[0] - (e0[0] - 0.48)) < 1e-9 && !f3r.going, 'a mouse on the figure turns it at once and stops when rested before release', `(az ${e0[0].toFixed(3)} to ${e3r[0].toFixed(3)})`);
+    ok(near3(turnBy(e0, f3r.atLast), [0, 0.48, 0], 1e-9) && near3(turnBy(e0, e3r), [0, 0.48, 0], 1e-9) && !f3r.going, 'a mouse on the figure turns it at once and stops when rested before release', `(turned ${turnBy(e0, e3r)[1].toFixed(3)})`);
     await T.click('#reset3'); await rest(T);
     const f3 = await hand('#c3', line(10, 6, 0, -30, 0), { type: 'mouse', id: 63 });
     await T.waitForTimeout(250);
-    const f3mid = await T.evaluate(() => ({ az: window.fn.stage.view.az, going: window.fn.state().moving }));
-    ok(Math.abs(f3.atLast[0] - (e0[0] - 0.48)) < 1e-9 && f3.going && f3mid.going && f3mid.az < e0[0] - 0.48 - 0.1, 'a mouse on the figure let go while moving runs on with inertia', `(turned ${(e0[0] - f3.atLast[0]).toFixed(3)} under the mouse; a quarter of a second later ${(e0[0] - f3mid.az).toFixed(2)})`);
+    const f3mid = await T.evaluate(() => ({ q: [...window.fn.stage.q, 1], going: window.fn.state().moving }));
+    ok(near3(turnBy(e0, f3.atLast), [0, 0.48, 0], 1e-9) && f3.going && f3mid.going && turnBy(e0, f3mid.q)[1] > 0.48 + 0.1, 'a mouse on the figure let go while moving runs on with inertia', `(turned ${turnBy(e0, f3.atLast)[1].toFixed(3)} under the mouse; a quarter of a second later ${turnBy(e0, f3mid.q)[1].toFixed(2)})`);
     const gotFM = await T.evaluate(async () => {
       const c3 = document.getElementById('c3'), box = c3.getBoundingClientRect(), fr = () => new Promise((f) => requestAnimationFrame(f));
       let at = null;
@@ -1636,11 +1650,11 @@ try {
       const ev = (type) => c3.dispatchEvent(new PointerEvent(type, { pointerId: 65, pointerType: 'mouse', isPrimary: true, clientX: box.left + at[0], clientY: box.top + at[1], bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
       const going = window.fn.state().moving;
       ev('pointerdown'); await fr(); await fr();
-      const az1 = window.fn.stage.view.az, still = !window.fn.state().moving, under = !!window.fn.stage.pick(at[0], at[1]);
+      const az1 = window.fn.stage.q.join(), still = !window.fn.state().moving, under = !!window.fn.stage.pick(at[0], at[1]);
       ev('pointerup'); await fr();
       const chose = window.fn.state().sel.length;
       await new Promise((f) => setTimeout(f, 300));
-      const az2 = window.fn.stage.view.az;
+      const az2 = window.fn.stage.q.join();
       ev('pointerdown'); ev('pointerup'); await fr();
       return { going, az1, az2, still, under, chose, control: window.fn.state().sel.length };
     });
@@ -1661,20 +1675,20 @@ try {
     await T.click('#reset3'); await rest(T);
     const g1 = await hand('#c3', line(10, 6, 0, -30, 0), { type: 'pen', id: 69 });
     await T.waitForTimeout(250);
-    const gmid = await T.evaluate(() => ({ az: window.fn.stage.view.az, going: window.fn.state().moving }));
-    ok(g1.going && gmid.going && gmid.az < e0[0] - 0.48 - 0.3, 'a pencil on the figure let go while it moves runs on like a finger', `(a quarter of a second later ${(e0[0] - gmid.az).toFixed(2)})`);
+    const gmid = await T.evaluate(() => ({ q: [...window.fn.stage.q, 1], going: window.fn.state().moving }));
+    ok(g1.going && gmid.going && turnBy(e0, gmid.q)[1] > 0.48 + 0.3, 'a pencil on the figure let go while it moves runs on like a finger', `(a quarter of a second later it has turned ${turnBy(e0, gmid.q)[1].toFixed(2)}; the stroke alone turns 0.48)`);
     await rest(T); await T.click('#reset3'); await rest(T);
     const g2 = await hand('#c3', line(10, 6, 0, -30, 0), { type: 'pen', id: 69, hold: 450 });
     await rest(T);
     const eg = await eyeOf();
-    ok(!g2.going && Math.abs(eg[0] - (e0[0] - 0.48)) < 1e-6 && Math.abs(g2.atLast[0] - eg[0]) > 0.01 && Math.abs(g2.atUp[0] - eg[0]) < 1e-9, 'and a pencil that rests before it lets go turns smoothly like a finger', `(az ${e0[0].toFixed(3)} to ${eg[0].toFixed(3)}; ${Math.abs(g2.atLast[0] - eg[0]).toFixed(3)} still to turn at last move)`);
+    ok(!g2.going && near3(turnBy(e0, eg), [0, 0.48, 0], 1e-6) && Math.hypot(...turnBy(g2.atLast, eg)) > 0.01 && Math.hypot(...turnBy(g2.atUp, eg)) < 1e-9, 'and a pencil that rests before it lets go turns smoothly like a finger', `(turned ${turnBy(e0, eg)[1].toFixed(3)}; ${Math.hypot(...turnBy(g2.atLast, eg)).toFixed(3)} still to turn at the last move)`);
     // two fingers on the glass: apart, the figure grows as they part; turned 30° clockwise, it turns with them once
     // they have turned more than a pinch does by chance (0.12 of a radian: 7° at these steps of 1°, 23° turned)
     await T.click('#reset3'); await rest(T);
     const two = await T.evaluate(async () => {
       const c3 = document.getElementById('c3'), box = c3.getBoundingClientRect(), cx = box.left + box.width / 2, cy = box.top + box.height / 2, fr = () => new Promise((f) => requestAnimationFrame(f));
       const ev = (type, id, q) => c3.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === 66, clientX: cx + q[0], clientY: cy + q[1], bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
-      const eye = () => [window.fn.stage.view.az, window.fn.stage.view.el, window.fn.stage.view.zoom], rest = async () => { for (let i = 0; i < 240 && window.fn.state().moving; i++) await fr(); };
+      const eye = () => [...window.fn.stage.q, window.fn.stage.view.zoom], rest = async () => { for (let i = 0; i < 240 && window.fn.state().moving; i++) await fr(); };
       const e0 = eye();
       ev('pointerdown', 66, [-60, 0]); ev('pointerdown', 67, [60, 0]);
       for (let i = 1; i <= 6; i++) { ev('pointermove', 66, [-60 - 5 * i, 0]); ev('pointermove', 67, [60 + 5 * i, 0]); await fr(); }
@@ -1688,7 +1702,7 @@ try {
       return { e0, e1, e2, going: window.fn.state().moving, sel: window.fn.state().sel.length };
     });
     const DEG2 = Math.PI / 180;
-    ok(Math.abs(two.e1[2] / two.e0[2] - 1.5) < 1e-3 && Math.abs(two.e1[0] - two.e0[0]) < 1e-9 && two.e0[1] > 0 && Math.abs(two.e2[0] - (two.e1[0] + 23 * DEG2)) < 1e-3 && Math.abs(two.e2[2] - two.e1[2]) < 1e-3 && !two.going && two.sel === 0, 'two fingers on the glass: parted to half as far again the figure is half as large again, and turned 30° clockwise it turns with them (seen from above: clockwise), after the first 7°', `(zoom ${two.e0[2].toFixed(3)} to ${two.e1[2].toFixed(3)}; az ${two.e1[0].toFixed(4)} to ${two.e2[0].toFixed(4)})`);
+    ok(Math.abs(two.e1[4] / two.e0[4] - 1.5) < 1e-3 && Math.hypot(...turnBy(two.e0, two.e1)) < 1e-9 && near3(turnBy(two.e1, two.e2), [0, 0, -23 * DEG2], 1e-3) && Math.abs(two.e2[4] - two.e1[4]) < 1e-3 && !two.going && two.sel === 0, 'two fingers on the glass: parted to half as far again the figure is half as large again, and turned 30° clockwise the picture turns with them, clockwise, after the first 7°', `(zoom ${two.e0[4].toFixed(3)} to ${two.e1[4].toFixed(3)}; turned ${(-turnBy(two.e1, two.e2)[2] / DEG2).toFixed(2)}° clockwise)`);
     await T.context().close();
     // where motion is to be reduced nothing runs on: the finger's own stroke, and no more
     const { page: Q } = await open({ viewport: { width: 1180, height: 820 }, hasTouch: true, reducedMotion: 'reduce' }, 'k=2345', true);
@@ -1700,7 +1714,7 @@ try {
     await handQ('#c3', line(10, 6, 0, -30, 0));
     await rest(Q);
     const q1 = await eyeOf(Q);
-    ok(dh(hq, h1) < 1e-6 && Math.abs(q1[0] - (q0[0] - 0.48)) < 1e-6, 'where motion is to be reduced nothing runs on: a finger let go while it moves leaves the pattern and the figure where its own stroke brings them', `(the pattern ${dh(hq, h1).toExponential(1)} from there; the figure turned ${(q0[0] - q1[0]).toFixed(3)})`);
+    ok(dh(hq, h1) < 1e-6 && near3(turnBy(q0, q1), [0, 0.48, 0], 1e-6), 'where motion is to be reduced nothing runs on: a finger let go while it moves leaves the pattern and the figure where its own stroke brings them', `(the pattern ${dh(hq, h1).toExponential(1)} from there; the figure turned ${turnBy(q0, q1)[1].toFixed(3)})`);
     await Q.context().close();
   }
   // ---- the print is chosen from a list (his ask, Wed 2 Dec 2026: "remove the "cuts" checkbox, and instead of Voronoi,
@@ -2080,7 +2094,7 @@ try {
     await rest(W);
     const lay = () => W.evaluate(() => {
       const box = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; }, host = (id) => document.getElementById(id).closest('.slot').id, s = window.fn.state(), v = window.fn.stage.view;
-      return { c2: box('c2'), c3: box('c3'), host2: host('c2'), host3: host('c3'), cut: document.getElementById('cut').closest('.stage').id, main: s.main, address: s.address, bar: decodeURIComponent(location.hash.slice(1)), place: window.fn.place(), eye: [v.az, v.el, v.zoom], tabs: [...document.querySelectorAll('.tab')].map((b) => b.textContent.trim() + ':' + b.getAttribute('aria-selected')).join(' '), head: document.getElementById('win').innerText, status: box('status'), inWin: !!document.getElementById('status').closest('#win'), cards: box('cards') };
+      return { c2: box('c2'), c3: box('c3'), host2: host('c2'), host3: host('c3'), cut: document.getElementById('cut').closest('.stage').id, main: s.main, address: s.address, bar: decodeURIComponent(location.hash.slice(1)), place: window.fn.place(), eye: [v.az, v.el, v.zoom, v.roll], tabs: [...document.querySelectorAll('.tab')].map((b) => b.textContent.trim() + ':' + b.getAttribute('aria-selected')).join(' '), head: document.getElementById('win').innerText, status: box('status'), inWin: !!document.getElementById('status').closest('#win'), cards: box('cards') };
     });
     const same = (a, b) => a.place.every((x, i) => Math.abs(x - b.place[i]) < 1e-9) && a.eye.every((x, i) => Math.abs(x - b.eye[i]) < 1e-9);
     const l0 = await lay();
@@ -2680,6 +2694,178 @@ try {
     await xc.close();
   }
 
+  // ---- his notes of Thu 3 Dec 2026: "fix the surface visualizer in fenchel-nielsen page. RIght now I can't rotate the
+  // shape freely, when I scroll vertically it rotates until hitting some kind of wall at which point rotation stops",
+  // and "also the blurring lessons from the poincare disk animations should be applied to surface visualizer as well"
+  {
+    const FIG = 'k=234567&p=01a.a2b.b3c.c45&c=3.53323_-0.258_1/4.73155_0_0/4.29601_0_0&tab=surface';
+    const { page: R } = await open({ viewport: { width: 1280, height: 860 } }, FIG, true);
+    await rest(R);
+    const rb = await R.locator('#c3').boundingBox(), rx = Math.round(rb.x + rb.width / 2), ry = Math.round(rb.y + rb.height / 2);
+    const info = () => R.evaluate(() => window.fn.stage.blurInfo());
+    // -- no wall. Two fingers slide up for a whole turn and a little more: 1400 px of wheel, 6.3 radians. (The view
+    // was an azimuth and an elevation, and the elevation stopped at 1.45 either way: 1.25 above where a page opens.)
+    await R.mouse.move(rx, ry);
+    const q0 = await viewQ(R);
+    let prev = q0, gone = 0, elLo = 9, elHi = -9, flipped = false;
+    for (let i = 0; i < 35; i++) {
+      await R.mouse.wheel(0, -40); await R.waitForTimeout(30);
+      const got = await R.evaluate(() => ({ q: [...window.fn.stage.q, 1], el: window.fn.stage.view.el, roll: window.fn.stage.view.roll }));
+      gone += Math.hypot(...turnBy(prev, got.q)); prev = got.q; elLo = Math.min(elLo, got.el); elHi = Math.max(elHi, got.el); if (Math.abs(got.roll) > 3) flipped = true;
+    }
+    await rest(R);
+    const q1 = await viewQ(R);
+    gone += Math.hypot(...turnBy(prev, q1));
+    ok(Math.abs(gone - 6.3) < 5e-3 && near3(turnBy(q0, q1), [6.3 - 2 * Math.PI, 0, 0], 2e-3) && elHi > 1.4 && elLo < -1.4 && flipped, 'two fingers sliding up turn the figure over the top and on for as far as they slide, with no wall: a whole turn brings it back (on the way it is seen from above, upside down, and from below)', `(turned ${gone.toFixed(3)} in all, and stands ${Math.hypot(...turnBy(q0, q1)).toFixed(3)} from where it began; the elevation went from ${elLo.toFixed(2)} to ${elHi.toFixed(2)})`);
+    // -- and with a mouse: 300 px up is 2.4 radians, over the pole (it used to stop after 1.65)
+    await R.click('#reset3'); await rest(R);
+    const m0 = await viewQ(R);
+    await R.mouse.move(rx, ry + 150); await R.mouse.down(); await R.mouse.move(rx, ry - 150, { steps: 30 });
+    const m1 = await viewQ(R);
+    await R.waitForTimeout(150); await R.mouse.up(); await rest(R);   // (at rest when it lets go: let go while it moves, the figure runs on, below)
+    const m2 = await viewQ(R);
+    ok(near3(turnBy(m0, m1), [-2.4, 0, 0], 1e-6) && Math.hypot(...turnBy(m1, m2)) < 1e-9 && (await state(R)).sel.length === 0, 'a mouse dragged 300 px up turns it 2.4 radians, under the pole and on, and it stays where a mouse at rest lets go', `(turned ${(-turnBy(m0, m1)[0]).toFixed(3)})`);
+    // -- let go while it moves, the figure runs on, the way it was going: there is no pole for a run to end against.
+    // (A mouse's run is main's 92e464fc of the same day; until this work it ended at the wall, 1.65 from where a page
+    // opens.) A stroke of 60 px up at 0.6 px a ms: the stroke is 0.48 of a radian, and the run takes it over the top.
+    await R.click('#reset3'); await rest(R);
+    const w0 = await viewQ(R);
+    const fl = await R.evaluate(async () => {
+      const c3 = document.getElementById('c3'), box = c3.getBoundingClientRect(), cx = box.left + box.width / 2, cy = box.top + box.height / 2;
+      const wait = (ms) => new Promise((f) => setTimeout(f, ms)), fr = () => new Promise((f) => requestAnimationFrame(f)), q = () => [...window.fn.stage.q, 1];
+      const ev = (type, y) => c3.dispatchEvent(new PointerEvent(type, { pointerId: 73, pointerType: 'mouse', isPrimary: true, clientX: cx, clientY: cy + y, bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
+      const t0 = performance.now();
+      ev('pointerdown', 30);
+      // (the hand goes by the clock; a move of 5 px or less from where it came down is a tap still, and turns nothing)
+      for (;;) { await wait(4); const u = Math.min(1, (performance.now() - t0) / 100); if (u < 0.11) continue; ev('pointermove', 30 - 60 * u); if (u >= 1) break; }
+      const atLast = q();
+      ev('pointerup', -30);
+      const seen = [q()];
+      for (let i = 0; i < 900; i++) { await fr(); seen.push(q()); if (!window.fn.state().moving) break; }
+      return { atLast, seen, going: seen.length > 3 };
+    });
+    let ranOn = 0, sameWay = true;
+    for (let i = 1; i < fl.seen.length; i++) { const d = turnBy(fl.seen[i - 1], fl.seen[i]); ranOn += Math.hypot(...d); if (d[0] > 1e-9 || Math.abs(d[1]) > 1e-6 || Math.abs(d[2]) > 1e-6) sameWay = false; }
+    ok(near3(turnBy(w0, fl.atLast), [-0.48, 0, 0], 1e-9) && fl.going && sameWay && 0.48 + ranOn > 1.65 + 0.3 && (await state(R)).sel.length === 0, 'a mouse that lets go while it moves: the figure runs on the way it was going, over the top (a run used to end at the wall)', `(${(-turnBy(w0, fl.atLast)[0]).toFixed(3)} under the mouse and ${ranOn.toFixed(2)} more in ${fl.seen.length - 1} frames${sameWay ? '' : ', not all of it the same way'}; the wall stood 1.65 from where a page opens)`);
+    // -- the arrow keys: forty steps up are 3.6 radians
+    await R.click('#reset3'); await rest(R);
+    const k0 = await viewQ(R);
+    await R.focus('#c3');
+    for (let i = 0; i < 40; i++) await R.keyboard.press('ArrowUp');
+    await rest(R);
+    const k1 = await viewQ(R);
+    ok(near3(turnBy(k0, k1), [3.6 - 2 * Math.PI, 0, 0], 1e-6), 'the arrow keys turn it over the top too (forty steps up: 3.6 radians)', `(it stands ${Math.hypot(...turnBy(k0, k1)).toFixed(3)} from where it began: 2π less 3.6)`);
+    // -- round a circle and back, the figure stands as it stood (his note on this figure, 15 Nov 2026: "Rotation is
+    // a little weird. If I do it in a circle, there is a drift"; a ball rolled under the hand round this circle, 50 px
+    // in radius, comes back turned by 28 degrees). Half way round it is turned by as much as the hand has gone.
+    await R.click('#reset3'); await rest(R);
+    const c0 = await viewQ(R);
+    await R.mouse.move(rx + 50, ry); await R.mouse.down();
+    let half = null, lap1 = null;
+    for (let lap = 0; lap < 2; lap++) for (let i = 1; i <= 48; i++) {
+      const a = (2 * Math.PI * i) / 48;
+      await R.mouse.move(rx + Math.round(50 * Math.cos(a)), ry + Math.round(50 * Math.sin(a)));
+      if (lap === 0 && i === 24) half = await viewQ(R);
+      if (lap === 0 && i === 48) lap1 = await viewQ(R);
+    }
+    const lap2 = await viewQ(R);
+    await R.waitForTimeout(150); await R.mouse.up(); await rest(R);
+    const c1 = await viewQ(R);
+    ok(near3(turnBy(c0, half), [0, -0.8, 0], 1e-6) && Math.hypot(...turnBy(c0, lap1)) < 1e-9 && Math.hypot(...turnBy(c0, lap2)) < 1e-9 && Math.hypot(...turnBy(c0, c1)) < 1e-9, 'a mouse led round a circle brings the figure back as it stood: after one lap, after two, and when the hand, at rest, lets go (half way round the figure is turned by as far as the hand is from where it began)', `(half way: ${Math.hypot(...turnBy(c0, half)).toFixed(3)}; after one lap ${Math.hypot(...turnBy(c0, lap1)).toExponential(1)}, after two ${Math.hypot(...turnBy(c0, lap2)).toExponential(1)})`);
+    // -- the address holds such a view: a fourth number, the turn about the line of sight, when there is one
+    await R.mouse.move(rx - 60, ry + 40); await R.mouse.down(); await R.mouse.move(rx + 40, ry + 40, { steps: 10 }); await R.waitForTimeout(150); await R.mouse.up();
+    await R.mouse.move(rx, ry + 100); await R.mouse.down(); await R.mouse.move(rx, ry - 80, { steps: 12 }); await R.waitForTimeout(150); await R.mouse.up();
+    await rest(R); await R.waitForTimeout(400);
+    const adr = (await state(R)).address, eyeIn = /&eye=([-\d.]+)_([-\d.]+)_([-\d.]+)_([-\d.]+)(?:&|$)/.exec(adr), qa = await viewQ(R);
+    const R2 = (await open({ viewport: { width: 1280, height: 860 } }, adr, true)).page;
+    await rest(R2);
+    const qb = await viewQ(R2);
+    ok(!!eyeIn && Math.abs(Number(eyeIn[4])) > 0.05 && Math.hypot(...turnBy(qa, qb)) < 3e-3 && Math.abs(qa[4] - qb[4]) < 2e-3 && (await state(R2)).address === adr, 'a view that is not level has a fourth number in the address (how far the picture is turned about the line of sight), and a page opened on that address looks from there', `(${eyeIn ? 'eye=' + eyeIn.slice(1, 5).join('_') : adr}; the two views ${Math.hypot(...turnBy(qa, qb)).toExponential(1)} apart)`);
+    await R2.context().close();
+    const R3 = (await open({ viewport: { width: 1280, height: 860 } }, 'k=3333&p=01a.a23&c=2.63392_0_0&eye=1.494_-0.083_1.2&tab=surface', true)).page;
+    await rest(R3);
+    const v3 = await R3.evaluate(() => ({ ...window.fn.stage.view })), a3 = (await state(R3)).address;
+    await R3.evaluate(() => { location.hash = 'k=3333&p=01a.a23&c=2.63392_0_0&eye=0.5_1.55_1&tab=surface'; });
+    await R3.waitForTimeout(500); await rest(R3);
+    const v4 = await R3.evaluate(() => ({ ...window.fn.stage.view }));
+    ok(Math.abs(v3.az - 1.494) < 1e-9 && Math.abs(v3.el + 0.083) < 1e-9 && Math.abs(v3.roll) < 1e-9 && Math.abs(v3.zoom - 1.2) < 1e-9 && /&eye=1\.494_-0\.083_1\.2(&|$)/.test(a3) && Math.abs(v4.el - 1.55) < 1e-9 && Math.abs(v4.az - 0.5) < 1e-9, 'an address from before (three numbers) opens on the view it named, level, and is written as it was; and an elevation beyond the old wall is taken as it is', `(${a3.replace(/^.*&eye=/, 'eye=').replace(/&.*$/, '')}; then el ${v4.el.toFixed(3)})`);
+    await R3.context().close();
+    // -- the shutter. A frame in which only the eye has moved is the picture of a shutter open for two frames: here
+    // one such frame is asked for (the eye at A as the shutter opened, at B now) and held against 32 sharp frames from
+    // within that time, added up. Six moments are the most (the guard on late frames may have taken some away while
+    // this page turned above, in a browser that draws without a card: it is set back first).
+    await R.click('#reset3'); await rest(R);
+    const i0 = await info();
+    const sh = await R.evaluate(async ([A, B, N]) => {
+      const S = window.fn.stage, c = S.canvas, o = document.createElement('canvas');
+      o.width = c.width; o.height = c.height;
+      const g = o.getContext('2d', { willReadFrequently: true });
+      const grab = () => { g.fillStyle = '#fff'; g.fillRect(0, 0, o.width, o.height); g.drawImage(c, 0, 0); return g.getImageData(0, 0, o.width, o.height).data; };
+      S.setMotion({ moments: 6 });
+      S.expose(B); const sharp = grab().slice();
+      S.expose(B, A); const smear = grab().slice(), fast = S.blurInfo();
+      const acc = new Float32Array(sharp.length);
+      for (let k = 0; k < N; k++) { S.expose(S.viewBetween(A, B, (k + 0.5) / N)); const d = grab(); for (let i = 0; i < d.length; i++) acc[i] += d[i]; }
+      let eS = 0, eB = 0, n = 0;
+      for (let i = 0; i < acc.length; i += 4) {
+        let dS = 0, dB = 0;
+        for (let j = 0; j < 3; j++) { const t = acc[i + j] / N; dS += Math.abs(sharp[i + j] - t); dB += Math.abs(smear[i + j] - t); }
+        if (dS > 6 || dB > 6) { n++; eS += dS / 3; eB += dB / 3; }
+      }
+      S.expose(S.viewBetween(A, B, 0.05), A); const slow = S.blurInfo();
+      S.expose(S.viewBetween(A, B, 0.004), A); const none = S.blurInfo();
+      S.expose(A);
+      return { fast, slow, none, n, sharpErr: eS / Math.max(1, n), smearErr: eB / Math.max(1, n) };
+    }, [{ az: -0.32, el: 0.2, zoom: 1, roll: 0 }, { az: -0.44, el: 0.26, zoom: 1, roll: 0 }, 32]);
+    ok(i0.ok && i0.many && !i0.blurActive && sh.fast.blurActive && sh.fast.moments === 6 && sh.fast.small && sh.slow.blurActive && sh.slow.moments === 1 && !sh.slow.small && !sh.none.blurActive, 'a turn is drawn as a shutter open for two frames saw it: a fast one in six moments, drawn small; a slow one in one moment, as fine as the canvas; one that goes less than a third of a pixel, not smeared at all', `(fast: ${sh.fast.travel.toFixed(1)} px in ${sh.fast.moments} moments of ${sh.fast.size.join(' x ')}; slow: ${sh.slow.travel.toFixed(1)} px in ${sh.slow.moments}; ${sh.none.travel.toFixed(2)} px: ${sh.none.blurActive ? 'smeared' : 'sharp'})`);
+    ok(sh.n > 2000 && sh.smearErr < 3 && sh.smearErr < sh.sharpErr / 5, 'and that picture is what the eye saw in that time: held against 32 sharp frames from within the exposure, added up, it is off by less than a fifth of what a sharp frame is off by', `(mean error ${sh.smearErr.toFixed(2)} of 255, where the sharp frame is off by ${sh.sharpErr.toFixed(2)}; ${sh.n} pixels compared)`);
+    // -- as the page runs: smeared while it turns, and the frame it stops on is the sharp one
+    await R.mouse.move(rx, ry);
+    const j0 = await info();
+    let seen = 0;
+    for (let i = 0; i < 24; i++) { await R.mouse.wheel(30, 20); await R.waitForTimeout(16); if ((await info()).blurActive) seen++; }
+    await rest(R); await R.waitForTimeout(250);
+    const j1 = await info(), still1 = await R.locator('#c3').screenshot();
+    await R.evaluate(() => window.fn.stage.render(performance.now()));
+    await R.waitForTimeout(150);
+    const still2 = await R.locator('#c3').screenshot();
+    ok(j1.smears - j0.smears >= 8 && seen >= 6 && !j1.blurActive && still1.equals(still2), 'as the page runs, the frames of a turn are smeared, and the frame it stops on is the sharp one, to the pixel', `(${j1.smears - j0.smears} of ${j1.draws - j0.draws} frames smeared; ${seen} of 24 looks found one on the canvas)`);
+    // -- shut (blur=0 in the address, or the page's motion settings): the figure turns in sharp frames, as it did
+    await R.evaluate(() => window.fn.motion.set({ shutter: 0 }));
+    await rest(R);
+    const z0 = await info();
+    for (let i = 0; i < 12; i++) { await R.mouse.wheel(30, 20); await R.waitForTimeout(16); }
+    await rest(R);
+    const z1 = await info();
+    await R.evaluate(() => window.fn.motion.set({ shutter: 2 }));
+    await rest(R);
+    ok(z1.draws - z0.draws >= 6 && z1.smears === z0.smears && z1.shutter === 0, 'with the shutter shut, the figure turns in sharp frames, as it did before', `(${z1.draws - z0.draws} frames, ${z1.smears - z0.smears} of them smeared)`);
+    // -- a view that is set, not turned, is drawn sharp: Reset view, from far away
+    const y0 = await info();
+    await R.click('#reset3'); await rest(R);
+    const y1 = await info();
+    ok(Math.hypot(...turnBy(c0, await viewQ(R))) < 1e-9 && y1.smears === y0.smears && y1.draws > y0.draws && !y1.blurActive, 'Reset view is a jump, and is drawn sharp: nothing is smeared from where the eye was', `(${y1.draws - y0.draws} frames, ${y1.smears - y0.smears} smeared)`);
+    await R.context().close();
+    // -- a phone: a finger that slides up 300 px and rests turns the figure 2.4 radians, as a mouse does, under the pole
+    const { page: N } = await open({ viewport: { width: 390, height: 844 }, hasTouch: true }, FIG, true);
+    await rest(N);
+    await N.locator('#c3').scrollIntoViewIfNeeded(); await N.waitForTimeout(200);
+    const n0 = await viewQ(N);
+    const stroke = await N.evaluate(async () => {
+      const c3 = document.getElementById('c3'), box = c3.getBoundingClientRect(), cx = box.left + box.width / 2, cy = box.top + box.height / 2;
+      const wait = (ms) => new Promise((f) => setTimeout(f, ms));
+      const ev = (type, y) => c3.dispatchEvent(new PointerEvent(type, { pointerId: 71, pointerType: 'touch', isPrimary: true, clientX: cx, clientY: cy + y, bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
+      ev('pointerdown', 150);
+      for (let i = 1; i <= 30; i++) { ev('pointermove', 150 - 10 * i); await wait(10); }
+      await wait(450);
+      ev('pointerup', -150);
+      return { w: box.width, vw: window.innerWidth, sw: document.documentElement.scrollWidth };
+    });
+    await rest(N);
+    const n1 = await viewQ(N), nb = await N.evaluate(() => window.fn.stage.blurInfo());
+    ok(near3(turnBy(n0, n1), [-2.4, 0, 0], 1e-6) && stroke.sw <= stroke.vw && nb.ok && !nb.blurActive, 'a phone: a finger that slides 300 px up the figure and rests turns it 2.4 radians, under the pole and on, and the picture it stops on is sharp', `(turned ${(-turnBy(n0, n1)[0]).toFixed(3)}; the figure ${Math.round(stroke.w)} px wide in a page of ${stroke.vw})`);
+    await N.context().close();
+  }
   // ---- dark
   ({ ctx, page } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=2345'));
   ok((await state(page)).sig === '2345' && (await inked(page, 'c2')) > 12, 'dark: the page opens and paints');
