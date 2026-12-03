@@ -20,6 +20,8 @@ try {
   page.on('pageerror', (e) => { bad++; console.log('PAGE ERROR', e.message); });
   await page.goto(url, { waitUntil: 'load' });
   await page.waitForFunction(() => window.fn && window.fn.stage && window.fn.state);
+  // (the surface stands beside the pattern only while Decompose is pressed, since Thu 3 Dec 2026)
+  await page.evaluate(() => { if (window.fn && window.fn.setDecompose) window.fn.setDecompose(true); });
   await page.waitForTimeout(1500);
   const rest = async () => { await page.waitForFunction(() => !window.fn.state().moving, null, { timeout: 15000 }); await page.waitForTimeout(250); };
   const dh = (a, b) => Math.acosh(Math.max(1, a[2] * b[2] - a[0] * b[0] - a[1] * b[1]));

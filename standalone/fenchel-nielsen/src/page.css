@@ -72,12 +72,16 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .title-row h1 { flex: 1 1 auto; min-width: 0; margin: 0; }
 @media (min-width: 600px) { .title-row h1 { flex: 0 1 auto; } }
 /* night or day: the moon while the page is light, the sun while it is dark */
-#theme { width: 36px; height: 36px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); }
-@media (hover: hover) { #theme:hover { box-shadow: inset 0 0 0 1.5px var(--faint); } }
+.title-row .btn-icon { width: 36px; height: 36px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); }
+@media (hover: hover) { .title-row .btn-icon:hover { box-shadow: inset 0 0 0 1.5px var(--faint); } }
+/* the "?" opens what the page does (his ask, Thu 3 Dec 2026: "hide the top paragraph (maybe link or expandible
+   explanation)"); it is lit while that is open */
+.title-row .btn-icon[aria-expanded="true"], .title-row .btn-icon[aria-expanded="true"]:hover { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
 #theme .ic-sun, #theme[aria-pressed="true"] .ic-moon { display: none; }
 #theme[aria-pressed="true"] .ic-sun { display: block; }
 .top h1 { margin: 0; font-size: clamp(22px, 3.2vw, 28px); line-height: 1.15; font-weight: 680; letter-spacing: -0.015em; }
-.lede { margin: 0 0 12px; max-width: 54em; font-size: clamp(15px, 1.9vw, 17px); line-height: 1.42; color: var(--ink); }
+.lede { margin: 2px 0 12px; max-width: 54em; font-size: clamp(15px, 1.9vw, 17px); line-height: 1.42; color: var(--ink); }
+.link { display: inline; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 
 /* which surface */
 .ctrl-bar { margin: 0 0 12px; }
@@ -101,49 +105,98 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .custom-in[data-on="1"] { box-shadow: inset 0 0 0 1.5px var(--accent); background: var(--accent-soft); }
 .custom-pop { margin: 6px 0 0; font-size: 13.5px; color: var(--warn); }
 
-/* The pattern is the main window, and a tab puts the surface there instead (his ask, Wed 2 Dec 2026: "right now
-   there's two separate windows. I think maybe the Poincaré disk should be the main window, and I should have a tab to
-   see the surface, maybe on the right somewhere"). On a wide screen the other picture stands small beside it, over the
-   cuts' cards (pattern big, surface small: his rule of 28 Nov 2026); on a narrow one only the main picture is seen.
-   The picture that is not seen there keeps a size of its own, off the page, so that nothing that draws it is handed
-   a canvas of no size. */
+/* The picture comes first, and what works on it stands under it (his ask, Thu 3 Dec 2026, from a Pixel 10: "Focus
+   should be on the orbifold visualization first, Voronoi chainmail, explanations, surface visualization, fenchel
+   nielsen cuts should be hidden away a bit ... The "Pattern", and "Surface" selectors should be at the bottom ...
+   we could have pattern, surface, and decompose tabs (selection below orbifold), and clicking "Decompose" allows me
+   to select the features and then activates the extra controls"). Under the picture is one bar: the two tabs,
+   Decompose beside them, and at the right the ⓘ (what surface this is) and the print, behind an icon. What cuts the
+   surface is on the page only while Decompose is pressed (#work[data-dec="1"]): the features to tap, Cut, what the
+   page says, the cards, and on a wide screen the other picture, small, beside the main one. Nothing of it stands
+   above the picture, so the picture keeps its place when it comes and goes.
+   The pattern is the main picture and a tab puts the surface there instead (his ask, Wed 2 Dec 2026: "the Poincaré
+   disk should be the main window, and I should have a tab to see the surface"). The picture that is not seen keeps a
+   size of its own, off the page, so that nothing that draws it is handed a canvas of no size. */
 .work { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
 .win { border: 1px solid var(--hairline); border-radius: 8px; background: var(--ground); display: flex; flex-direction: column; min-width: 0; }
-.win-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; padding: 8px 8px 6px 10px; min-height: 52px; }
-.win-head .pick { flex: 0 1 auto; min-width: 0; }
+.win-bar { display: flex; align-items: center; gap: 6px; padding: 6px; border-top: 1px solid var(--hairline); }
 .tabs { display: inline-flex; flex: none; padding: 3px; border-radius: 10px; background: var(--card); box-shadow: inset 0 0 0 1px var(--hairline); }
 .tab { height: 32px; min-width: 44px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 14px; font-weight: 600; cursor: pointer; }
 .tab[aria-selected="true"] { background: var(--ground); color: var(--ink); box-shadow: 0 0 0 1px var(--hairline), 0 1px 2px rgba(0,0,0,0.08); }
-@media (hover: hover) { .tab:hover { color: var(--ink); } }
-@media (pointer: coarse) { .tab { height: 38px; padding: 0 14px; } }
+/* Decompose is a switch beside the tabs, not a third picture: it works over whichever picture is up. Pressed, it
+   looks as a chosen surface does in the row above. */
+.mode { flex: none; height: 38px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--card); color: var(--muted); box-shadow: inset 0 0 0 1px var(--hairline); font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.mode[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--accent); }
+@media (hover: hover) { .tab:hover, .mode:hover { color: var(--ink); } }
+@media (pointer: coarse) { .tab { height: 38px; padding: 0 14px; } .mode { height: 44px; padding: 0 13px; } }
+.win-bar .btn-icon { width: 38px; height: 38px; }
+.win-bar .btn-icon::after { inset: -3px 0; }
+.win-bar .btn-icon[aria-expanded="true"], .win-bar .btn-icon[aria-expanded="true"]:hover { color: var(--ink); background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+/* The print is chosen from the device's own list, behind an icon (his ask, Thu 3 Dec 2026: ""Voronoi chainmail",
+   hide that selector behind some appropirate icon, also at the bottom"): the list itself lies over the icon, unseen,
+   so a tap on the icon is a tap on the list. */
+.win-bar .pick-icon::after { content: none; }
+.pick-icon .pick { position: absolute; left: 0; top: -3px; z-index: 1; width: 100%; height: calc(100% + 6px); max-width: none; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.pick-icon:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* A phone: the bar shares out the room it has, which is the screen less the strip to scroll by. Each word begins
+   as narrow as it can be read and each icon as narrow as it can be tapped, and what room is left goes to them all,
+   up to the size they have on a wide screen. So the bar is one line down to 360 px, whatever the device's letters;
+   narrower than that, the two icons go to a line of their own. */
+@media (max-width: 480px) {
+  .win-bar { flex-wrap: wrap; gap: 6px 5px; padding: 6px 5px; }
+  .win-bar .head-gap { display: none; }
+  .win-bar .tabs { display: flex; flex: 2 1 auto; max-width: 186px; }
+  .win-bar .tab { flex: 1 1 auto; min-width: 0; padding: 0 4px; }
+  .win-bar .mode { flex: 1 1 auto; max-width: 116px; padding: 0 5px; }
+  .win-bar .btn-icon { flex: 1 0 30px; width: auto; max-width: 38px; }
+  .win-bar #info-btn { margin-left: auto; }
+}
+@media (max-width: 380px) { .win-bar .tab, .win-bar .mode { font-size: 13px; } .win-bar .tab { padding: 0 3px; } .win-bar .mode { padding: 0 4px; } .win-bar { gap: 6px 4px; padding: 6px 4px; } }
+/* (narrower than any phone made these ten years: the words on one line, the two icons on the next, at the right) */
+@media (max-width: 345px) { .win-bar { row-gap: 3px; } .win-bar .head-gap { display: block; flex: 0 0 100%; height: 0; } }
+/* what surface this is, in a few words: under the bar, when the ⓘ is pressed (his ask, Thu 3 Dec 2026: "Add an extra
+   way for user to be able to get extra information about that orbifold, some short human readable description") */
+.win-foot { position: relative; }
+.info { padding: 9px 12px 10px; border-top: 1px solid var(--hairline); font-size: 14.5px; line-height: 1.45; color: var(--ink); }
+.info p { margin: 0 0 5px; max-width: 58em; }
+.info p:last-child { margin-bottom: 0; }
+.info .sig { margin-right: 4px; font-weight: 700; letter-spacing: 0.02em; }
+.info .quiet { color: var(--muted); }
+.info .names b { font-weight: 700; letter-spacing: 0.01em; }
+/* what Decompose brings: the features and what the page says, under the bar; the cards, after the window */
+.bench { border-top: 1px solid var(--hairline); padding-top: 6px; }
+.work[data-dec="0"] .bench, .work[data-dec="0"] .cards, .work[data-dec="0"] #cut, .work[data-dec="0"] .dec-only { display: none; }
 .feat-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 10px; padding: 0 10px 5px 0; min-height: 38px; }
 .feat-bar .feat-row { padding: 0 0 0 10px; min-height: 0; }
 .feat-bar .pane-sub { flex: 1 1 12em; padding-left: 10px; white-space: normal; }
 .slot { position: relative; min-width: 0; }
 .slot > .stage { position: absolute; left: 0; top: 0; width: 100%; height: 100%; aspect-ratio: auto; max-height: none; }
 .slot-main { width: 100%; aspect-ratio: 1 / 1; max-height: clamp(320px, 64vh, 640px); }
+.slot-main > .stage > canvas { border-radius: 7px 7px 0 0; }
 .side { min-width: 0; display: flex; flex-direction: column; }
 .slot-small { position: absolute; left: -200vw; top: 0; width: 340px; height: 320px; visibility: hidden; pointer-events: none; }
 /* What the page says stands under the main picture, as wide as it is: over the cards, in the column beside the
    picture, its text took a line more or less as a Twist moved, and the cards moved under the hand. */
 .win .status-row { margin: 0; padding: 4px 8px 6px 10px; }
-/* Reset view stands on the surface's own picture, wherever that is */
+/* The round arrow stands on each picture, at its top right: Reset view on the surface, Centre on the pattern (his
+   ask, Thu 3 Dec 2026: "The "center" button should maybe just be a reload icon") */
 .btn-icon.on-stage { position: absolute; right: 6px; top: 6px; z-index: 3; background: color-mix(in srgb, var(--ground) 78%, transparent); }
-/* (a narrow screen: the two tabs first, across the window; under them the print and Centre) */
-@media (max-width: 899.98px) {
-  .win-head .tabs { order: -1; flex: 1 1 100%; display: flex; }
-  .win-head .tab { flex: 1 1 0; }
-  .win-head .head-gap { display: none; }
-  .win-head .pick { flex: 1 1 auto; }
-}
 @media (min-width: 900px) {
-  .work { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+  /* One picture, in the middle, as wide as it is with the cards beside it: Decompose moves it aside and sizes
+     nothing across. (--under: what stands under the picture and is to be in sight when the page opens: the bar, and
+     with Decompose the features and the line the page says.) */
+  .work { --under: 70px; }
+  .work[data-dec="0"] .win { width: calc((100% - 12px) * 2 / 3); justify-self: center; }
+  .work[data-dec="1"] { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); --under: 156px; }
   /* (the main window keeps its place while the cards beside it are scrolled) */
   .win { position: sticky; top: 8px; }
-  /* (the main picture is as tall as leaves all of it, and the line under it, in sight when the page opens:
+  /* (the main picture is as tall as leaves all of it, and what stands under it, in sight when the page opens:
      --main-top is where it begins on the page, read by the script when the page opens and when the window is resized) */
-  .slot-main { max-height: max(320px, calc(100vh - var(--main-top, 300px) - 62px)); }
-  .slot-small { position: relative; left: auto; top: auto; width: 100%; height: clamp(230px, 34vh, 330px); visibility: visible; pointer-events: auto; border: 1px solid var(--hairline); border-radius: 8px; margin: 0 0 10px; overflow: hidden; }
+  .slot-main { max-height: max(320px, calc(100vh - var(--main-top, 160px) - var(--under))); }
+  /* (on a wide screen the bar is at the foot of the window when the page opens, so what the ⓘ says comes up over
+     the corner of the picture, right above its button: under the bar it would be out of sight) */
+  .info { position: absolute; right: 8px; bottom: calc(100% + 8px); z-index: 4; width: min(430px, calc(100% - 16px)); padding: 11px 14px 12px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--ground); box-shadow: 0 8px 28px rgba(0,0,0,0.16); }
+  .work[data-dec="1"] .slot-small { position: relative; left: auto; top: auto; width: 100%; height: clamp(230px, 34vh, 330px); visibility: visible; pointer-events: auto; border: 1px solid var(--hairline); border-radius: 8px; margin: 0 0 10px; overflow: hidden; }
 }
 
 /* the two panes (the simplified page still has them side by side) */
@@ -168,6 +221,9 @@ a { color: var(--accent); text-underline-offset: 2px; }
    2026: "when the cut becomes available maybe flash or highlight it") */
 .pane-surface .stage { height: calc(clamp(320px, 56vh, 560px) + 51px); }
 .stage > #cut { position: absolute; left: 12px; top: 8px; z-index: 3; }
+/* (on the full page the features stand under the picture since Thu 3 Dec 2026, and Cut with them: at the picture's
+   foot, on the left, right over the bar and the row of features) */
+.slot > .stage > #cut { left: 10px; top: auto; bottom: 10px; }
 /* (while it waits it is pale but solid: the figure behind it does not show through) */
 @supports (background: color-mix(in srgb, red 50%, blue)) { .stage > #cut:disabled { opacity: 1; background: color-mix(in srgb, var(--accent) 36%, var(--ground)); } }
 #cut { transition: box-shadow 0.18s, opacity 0.18s; }
@@ -189,12 +245,9 @@ a { color: var(--accent); text-underline-offset: 2px; }
 @media (hover: hover) { .btn-quiet:hover { color: var(--ink); } }
 .tick { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 13.5px; cursor: pointer; -webkit-user-select: none; user-select: none; }
 .tick input { width: 16px; height: 16px; accent-color: var(--accent); margin: 0; }
-/* the name of the pattern drawn: a quiet word with a small arrow, which opens the list of the others */
-.pick { -webkit-appearance: none; appearance: none; height: 38px; max-width: 100%; padding: 0 24px 0 10px; border: 0; border-radius: 8px; color: var(--muted); font: inherit; font-size: 13.5px; cursor: pointer; text-overflow: ellipsis;
-  background: transparent url(data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%2710%27%20height=%276%27%20viewBox=%270%200%2010%206%27%3E%3Cpath%20d=%27M1%201l4%204%204-4%27%20fill=%27none%27%20stroke=%27%238a8a93%27%20stroke-width=%271.6%27%20stroke-linecap=%27round%27%20stroke-linejoin=%27round%27/%3E%3C/svg%3E) no-repeat right 9px center;
-  box-shadow: inset 0 0 0 1px var(--hairline); }
+/* the list of prints (its options, as the device shows them: dark ink on white whatever the page's theme) */
+.pick { font: inherit; font-size: 14px; }
 .pick option { color: #1a1a1f; background: #ffffff; }
-@media (hover: hover) { .pick:hover { color: var(--ink); } }
 /* (under a finger: 16 px, or Safari on a phone zooms the page in when the list opens) */
 @media (pointer: coarse) { .pick { font-size: 16px; } }
 
@@ -226,6 +279,8 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .fig-label.is-cut.is-on { background: var(--hi); color: #1a1a1f !important; margin: 0; }
 .hint { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 16px); margin: 0; padding: 3px 10px 4px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--ground); color: var(--muted); font-size: 13px; line-height: 16px; pointer-events: none; transition: opacity 0.4s; }
 .hint[data-off="1"] { opacity: 0; }
+/* (on a phone, with Decompose pressed, Cut stands at the foot of the picture on the left: the line stands beside it) */
+@media (max-width: 480px) { .work[data-dec="1"] .slot-main .hint { left: auto; right: 8px; transform: none; max-width: calc(100% - 94px); } }
 /* (what a trackpad can do is said only where there may be one: a mouse or a trackpad, not a finger on glass) */
 .pad-only { display: none; }
 @media (hover: hover) and (pointer: fine) { .pad-only { display: inline; } }

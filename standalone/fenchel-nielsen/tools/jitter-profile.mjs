@@ -57,6 +57,9 @@ await page.addInitScript(() => {
 const cdp = await ctx.newCDPSession(page);
 await page.goto(url, { waitUntil: 'networkidle' });
 await page.waitForTimeout(300);
+// (with Decompose pressed, as the 120 Hz check measures: both pictures and the cards on the page)
+await page.evaluate(() => { if (window.fn && window.fn.setDecompose) window.fn.setDecompose(true); });
+await page.waitForTimeout(250);
 if (which === 'commas') { await page.evaluate(() => { const box = document.getElementById('chain'); if (box) box.click(); else window.fn.setPrint('commas'); }); await page.waitForTimeout(300); }
 else if (which !== 'chain' && which) { await page.evaluate((k) => window.fn.setPrint && window.fn.setPrint(k), which); await page.waitForTimeout(300); }
 const box = await page.locator('#c2').boundingBox(), cx = Math.round(box.x + box.width / 2), cy = Math.round(box.y + box.height / 2);

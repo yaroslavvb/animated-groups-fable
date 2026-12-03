@@ -405,3 +405,39 @@ page. On the simplified page each of the two pictures has it. Two features, two 
 now, 60 px, and the same word (that page's README).
 
 **Not tried:** a real phone.
+
+## Thu 3 Dec 2026, in the session, from the Pixel 10 XL
+
+*"I want you to do a major simplification of the user interface in https://spacesheep.dev/@yaroslavvb/fenchel-nielsen .
+Looking on my mobile (pixel 10 xl), I'm observing the following: Focus should be on the orbifold visualization first,
+Voronoi chainmail, explanations, surface visualization, fencehl nielsen cuts should be hidden away a bit. So 1) hide
+the top paragraph (maybe link or expandible explanation). Keep orbifold selectors. The "Pattern", and "Surface"
+selectors should be at the bottom. "Voronoi chainmail", hide that selector behind some appropirate icon, also at the
+bottom. The "center" button should maybe just be a reload icon. The selection of features can be activated under
+third tab. So we could have so we could have pattern, surface, and decompose tabs (selection below orbifold), and
+clicking "Decompose" allows me to select the features and then activates the extra controls. Add an extra way for
+user to be able to get extra information about that orbifold, some short human readable description. After this is
+done, apply these suggestions to the desktop version."*
+
+Read as: on his phone the picture came after a paragraph, a row of features, a line of words and a list, and the
+page was about cutting before it had shown anything. He wants the picture first, with the surfaces to choose from
+over it; everything else behind something small under the picture; the cutting behind one switch, Decompose, that
+brings the features to tap (under the picture, "selection below orbifold") and the rest of what cuts; a few plain
+words about the surface on demand; and then the same on a wide screen. "Third tab" I read as a third thing in the
+row of tabs, not as a third picture: the cutting needs a picture to tap on.
+
+**Built** the same day (README, "The picture first"):
+
+- the paragraph behind a **?** beside the title;
+- the surfaces to choose from where they were;
+- one bar under the picture: the tabs Pattern and Surface, **Decompose**, the **ⓘ**, and the list of prints behind
+  an icon;
+- Centre as the round arrow, on the picture;
+- Decompose: until it is pressed nothing of the cutting is on the page and a tap chooses nothing; pressed, the
+  features and the page's line come up under the bar, Cut on the picture, the cards after the window. The picture
+  does not move for it. An address with a cut made opens with it pressed, as before;
+- the ⓘ: what the surface is, how large, how it comes apart, a note for some, and whose names are in the pictures;
+- on a wide screen: the same bar; one picture in the middle until Decompose is pressed, then the other picture and
+  the cards beside it.
+
+**Not tried:** a real phone; Safari's engine.

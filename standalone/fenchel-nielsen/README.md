@@ -348,11 +348,11 @@ not drawn here either: each is called a frieze, with a link that opens it in Two
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 185 tests, about 50 s with two workers (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (28 on the weave's engine: test/weave.test.js, 11 on its colours: test/weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (13 on the chainmail holding still: test/chain-steady.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 195 tests, about 50 s with two workers (6 on what the ⓘ says: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (28 on the weave's engine: test/weave.test.js, 11 on its colours: test/weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (13 on the chainmail holding still: test/chain-steady.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>]   # 348 checks, twenty-five minutes (8 on the word in the strip) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>]   # 391 checks, twenty-five minutes (41 on the picture first) (8 on the word in the strip) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -1397,8 +1397,118 @@ on the Pages address (`tools/check-part.mjs "the strip says what it is for" --ur
 letter; the arrowheads; how faint; that it stays, and does not go once the strip has been used; no word under a
 mouse; a word beside each of the two pictures on the simplified page.
 
+## The picture first (Thu 3 Dec 2026)
+
+His ask that morning, with the page open on his phone, a Pixel 10 XL (448 px wide): *"I want you to do a major
+simplification of the user interface … Focus should be on the orbifold visualization first, Voronoi chainmail,
+explanations, surface visualization, fencehl nielsen cuts should be hidden away a bit. So 1) hide the top paragraph
+(maybe link or expandible explanation). Keep orbifold selectors. The "Pattern", and "Surface" selectors should be at
+the bottom. "Voronoi chainmail", hide that selector behind some appropirate icon, also at the bottom. The "center"
+button should maybe just be a reload icon. The selection of features can be activated under third tab. So we could
+have so we could have pattern, surface, and decompose tabs (selection below orbifold), and clicking "Decompose"
+allows me to select the features and then activates the extra controls. Add an extra way for user to be able to get
+extra information about that orbifold, some short human readable description. After this is done, apply these
+suggestions to the desktop version."* (`REQUESTS.md` has it whole.)
+
+**What the page is now.** Under the title: the surfaces to choose from, then the picture, then one bar. Nothing else
+until it is asked for.
+
+| His words | What is built |
+| --- | --- |
+| "hide the top paragraph (maybe link or expandible explanation)" | The paragraph is put away. A **?** beside the title opens it and puts it away again. It is rewritten to say where things are now (Surface, Decompose, Cut, the cards); its last words, "What is drawn", open the notes at the foot of the page and bring them up. |
+| "Keep orbifold selectors" | The twenty chips and the field stand where they stood, right under the title. |
+| "The "Pattern", and "Surface" selectors should be at the bottom" | The two tabs are in a bar under the picture (`.win-bar`). |
+| ""Voronoi chainmail", hide that selector behind some appropirate icon, also at the bottom" | An icon at the right end of that bar, a stack of sheets. The device's own list lies over the icon, unseen (`opacity: 0`), so a tap on the icon is a tap on the list: nothing of the page's own stands in for it. |
+| "The "center" button should maybe just be a reload icon" | The round arrow that Reset view has, on the pattern at its top right; "Centre the pattern" to a screen reader and on hover. Reset view stands at the same place on the surface. |
+| "pattern, surface, and decompose tabs (selection below orbifold), and clicking "Decompose" allows me to select the features and then activates the extra controls" | **Decompose**, beside the two tabs. Until it is pressed nothing of the cutting is on the page: no row of features, no Cut, no line of the page's, no cards, and a tap on a feature chooses nothing. Pressed, it brings the features and "Tap two features" right under the bar, the line the page says with Start over, Cut on the picture, and the cards after the window. |
+| "Add an extra way for user to be able to get extra information about that orbifold, some short human readable description" | The **ⓘ** in the bar: what the surface is, in a few sentences made from its signature (below). |
+| "After this is done, apply these suggestions to the desktop version" | The same bar and the same switch on a wide screen. As the page opens there is one picture, in the middle; Decompose moves it aside and puts the other picture, small, and the cards beside it. |
+
+**Decompose is a switch, not a third picture.** He called it a third tab. A tab would take the picture's place, and
+the cutting needs a picture to tap on: so Decompose stands in the bar with the two tabs and works over whichever of
+them is up (`#work[data-dec]`, `setDecompose` in `src/page.js`). Pressed, it looks as a chosen surface does in the
+row above.
+
+- **Nothing it brings stands above the picture.** The features and the line stand under the bar and Cut stands on
+  the picture, at its foot on the left, right over them. So on a phone the picture is where it was and as large as it
+  was when Decompose is pressed and when it is let go. Cut was at the picture's top left, under the row of features,
+  while that row stood over the picture.
+- **On a short screen the page moves up** just far enough to show what Decompose brought, and never so far that the
+  picture's head leaves the screen (`reveal`). The ⓘ does the same on a phone.
+- **Let go**, it puts all of that away and lets go of what was chosen. The cuts that were made stay, and so does the
+  shape: the pattern and the figure are the same pictures.
+- **The address.** `dec=1` or `dec=0` is written only where the page is not as an address of that kind opens:
+  an address with a cut that was made, or with something chosen, opens with Decompose pressed, and any other opens
+  plain. So every address written before this day opens as it did, cards and all, and a fresh page's address is as
+  short as it was. `info=1` is written while the ⓘ is open.
+- **On a wide screen** (900 px and more) the plain page is one picture in the middle of the page, as wide as it is
+  with the cards beside it, so Decompose moves it aside and changes its width by nothing. With Decompose it is 86 px
+  less tall where the screen's height is what bounds it (1440 by 900: 683 px, then 597), so that the features and the
+  line under the bar are in sight too.
+- **The ⓘ on a wide screen** opens over the corner of the picture, right above its button: under the bar it would
+  be below the screen's foot. On a phone it opens under the bar, in the page. Escape puts it away.
+- **The bar on a phone** shares out the room it has, which is the screen less the 60 px strip to scroll by: each word
+  begins as narrow as it can be read and each icon as narrow as it can be tapped (30 px), and what room is left goes to
+  them all, up to their size on a wide screen. It is one line down to 350 px; narrower than that, the two icons take a
+  line of their own.
+- **The simplified page** has no such switch: there a tap always chooses. Its link to this page opens it with
+  Decompose pressed.
+
+**What the ⓘ says** (`src/describe.js`, pure, read off the signature alone; `test/describe.test.js`, 6 tests):
+
+- what it is: "A sphere with four cone points of order 3.", "A torus with two cone points of order 3.", "A disc with
+  two cone points of order 3. Its edge is a mirror with corners of orders 2 and 3. A mirror with corners is a
+  crown.", "A disc with two cone points of order 2. Its edge is an open funnel. The funnel is an end that flares out
+  to infinity.";
+- how large: "Hyperbolic: Euler characteristic −2/3, area 4π/3." (exact fractions, the same count `tree.js` makes for
+  the area), "Flat: Euler characteristic 0." for `2222`, "Hyperbolic, of infinite area" with a funnel;
+- how it comes apart: "One cut parts it into two pairs of pants. Its shape is two numbers: a Length and a Twist for
+  the cut." The count of numbers is the count of sliders the page has once every cut is made (the test holds it to
+  that on eighteen surfaces); for a crown it adds what the page holds still;
+- a note for some: `237` (two copies of the triangle with angles π/2, π/3, π/7; no hyperbolic surface without
+  mirrors is smaller), `23∞` (the modular surface), `2222` (the pillowcase), `oo` and `222222` (the half-turn that
+  folds one onto the other), and for any three cone points the triangle they are two copies of;
+- whose names are in the pictures, each in its feature's colour: "P3 Q3 the cone points; o⁻ o⁺ the two ends of the
+  handle, which is open at its waist".
+
+**Checked.** `tools/check.mjs` has a new section, "the picture first", 41 checks, on a phone 448 px wide as his is
+and on a wide screen: the page as it opens (title, surfaces, picture, bar, all in sight; no paragraph; nothing of
+the cutting; the short address); the bar (tabs, Decompose, ⓘ, the print's icon, each 36 px tall or more; the list
+lies over its icon and is what a tap there lands on; what is chosen there is drawn); the round arrow centres the
+pattern; a tap on a feature chooses nothing; the "?" and "What is drawn"; Decompose pressed (four features under
+the bar, Cut at the picture's foot, the picture not moved, the address); two taps and Cut make a cut with its card;
+let go, all of it is away and the cut is kept; the ⓘ on `3333`, on `o33` and on `23f` typed; the Surface tab; three
+addresses opened anew; a short screen; every width from 448 down to 320; and on a wide screen one picture in the
+middle, then two columns, the ⓘ over the picture's corner, Escape, and no pointer over a feature until Decompose is
+pressed. The older sections were brought in line with what the page does now: where Cut stands; the address with
+`dec=1`; a row of features that takes another line moves nothing, and the paragraph that opens does move the
+picture, which then knows it. They go on with Decompose pressed, as they were written.
+
+The whole check on the mini: 391 of 391. `node --test`: 195 of 195.
+
+Two checks of the open funnels failed on `main` as it stood this morning, before anything here: since commit
+`34eabfe7` (another session, "render open funnels on WebGL2 chain-gl") the chainmail of a surface with a funnel is
+drawn by the page's WebGL2 layer, and the two checks still said it was drawn on the 2D canvas. They say now what
+that commit made true.
+
+Two faults the new checks found before the page went out: below 430 px the bar was wider than its window (it was
+sized against the screen, not against the screen less the strip) and ran out into the strip; and a tap on the
+print's icon landed on the button's own pad for the finger, not on the list under it.
+
+**Not tried:** a real phone; Safari's engine.
+
+**Not judged by him:** Decompose as a switch beside the tabs, not a third tab; where Cut stands (the picture's foot,
+on the left); the features under the bar, with the line; one picture in the middle on a wide screen until Decompose
+is pressed, and the picture 86 px less tall then; the ⓘ as a panel under the bar on a phone and over the picture's
+corner on a wide screen; the two icons (a stack of sheets for the print, a question mark for the paragraph); that
+the page moves itself up on a short screen; that the names stay in the pictures while nothing can be chosen; the
+rule of the address; what the ⓘ says and how (Euler characteristic and area; the notes).
+
 ## Choices of mine he has not judged
 
+- The picture first (Thu 3 Dec 2026): Decompose as a switch beside the tabs, where Cut and the features stand, the
+  one picture in the middle on a wide screen, the ⓘ and what it says, the two icons, the rule of the address. The
+  list is at the end of that section.
 - A swipe that goes straight takes its bearings along; a mouse's drag does not. The numbers: 160 px of the
   fingers' way within 1.5 px of a line; 1.2 s of rest for a swipe to set out afresh. And the price: a round made of
   long straight strokes is turned by its area (137° for a square 240 px a side), where the rule of 1 Dec alone gave

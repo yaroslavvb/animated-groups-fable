@@ -29,8 +29,11 @@ const errors = [];
  * A page on an address. The chainmail is what a page opens with (his ask, Mon 30 Nov 2026); most of these checks were
  * written for the other print, the commas, and go on in it: unless `asIs`, or the address names a print, the chainmail
  * is unticked once the page is up.
+ * What cuts the surface is behind Decompose since Thu 3 Dec 2026 (his ask: "clicking "Decompose" allows me to select
+ * the features and then activates the extra controls"). These checks were written with all of it on the page, and
+ * go on so: Decompose is pressed once the page is up, unless `plain` (the page as a visitor first sees it).
  */
-async function open(ctxOpts, hash = '', asIs = false) {
+async function open(ctxOpts, hash = '', asIs = false, plain = false) {
   const ctx = await browser.newContext(ctxOpts);
   const page = await ctx.newPage();
   page.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.text())) errors.push(m.text()); });
@@ -38,6 +41,7 @@ async function open(ctxOpts, hash = '', asIs = false) {
   await page.goto(base + (hash ? '#' + hash : ''), { waitUntil: 'load' });
   await page.waitForFunction(() => window.fn && window.fn.state);
   await page.waitForTimeout(400);
+  if (!plain) { await page.evaluate(() => window.fn.setDecompose(true)); await page.waitForTimeout(200); }
   if (!asIs && !/print=/.test(hash)) { await page.selectOption('#print', 'commas'); await page.waitForTimeout(350); }
   return { ctx, page };
 }
@@ -75,7 +79,7 @@ const setRange = (page, sel, v) => page.evaluate(([sel, v]) => { const el = docu
 
 try {
   // ---- a desktop
-  let { ctx, page } = await open({ viewport: { width: 1440, height: 900 } }, '', true);
+  let { ctx, page } = await open({ viewport: { width: 1440, height: 900 } }, '', true, true);
   let st = await state(page);
   ok(st.sig === '3333' && st.kind === 'H' && st.cuts.length === 0 && st.pieces.length === 1, 'opens on 3333, one piece, no cut');
   ok(/^k=3333&p=[0-9a-z.]+&c=[0-9._]+$/.test(st.address), 'a fresh page has a short address: the surface and its cuts, nothing a fresh page shows anyway', `(${st.address})`);
@@ -85,6 +89,10 @@ try {
   await page.selectOption('#print', 'commas'); await page.waitForTimeout(350);
   st = await state(page);
   ok(st.print === 'commas' && /&print=commas$/.test(st.address) && st.pane, 'chosen from the list, the print is the commas, and the address says so', `(${st.address})`);
+  // (what cuts the surface is behind Decompose since Thu 3 Dec 2026: pressed here, for all that follows)
+  await page.click('#dec'); await page.waitForTimeout(350);
+  st = await state(page);
+  ok(st.dec && /&print=commas&dec=1$/.test(st.address), 'Decompose pressed: the address says so, for as long as nothing is chosen and no cut is made', `(${st.address})`);
   ok(await page.evaluate(() => window.fn.stage.ok), 'the surface has WebGL2');
   ok((await inked(page, 'c2')) > 12, 'the pattern is painted');
   ok(await page.evaluate(() => document.getElementById('cut').disabled), 'Cut waits for two features');
@@ -95,10 +103,13 @@ try {
   // Since Thu 3 Dec 2026 the pattern is the main picture, with the surface on a tab and, on a wide screen, small beside
   // it (his note of Wed 2 Dec: "the Poincaré disk should be the main window, and I should have a tab to see the
   // surface, maybe on the right somewhere"): Cut stands on the main picture, whichever of the two that is.
+  // Later that day the tabs and the row of features went under the picture (his ask from the Pixel 10 XL: "The
+  // "Pattern", and "Surface" selectors should be at the bottom ... selection below orbifold"), and Cut with them: it
+  // stands at the picture's foot, right over them.
   {
-    const g = await page.evaluate(() => { const r = (id) => document.getElementById(id).getBoundingClientRect(), c = r('cut'), f = r('feats'), p = document.querySelector('.feat').getBoundingClientRect(), m = r('slot-main'), c2 = r('c2'), c3 = r('c3'), at = document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2); return { on: c.top >= m.top - 1 && c.bottom <= m.bottom && c.left >= m.left && c.right <= m.right, below: c.top - f.bottom, left: c.left - p.left, top: at && at.id, host: document.getElementById('cut').parentElement.id, main: window.fn.state().main, big: c2.width, small: c3.width, inSight: m.bottom <= window.innerHeight + 1, beside: c3.left >= c2.right }; });
-    ok(g.on && g.top === 'cut' && g.host === 'stage2' && g.below >= -1 && g.below < 40 && Math.abs(g.left) < 16, 'Cut stands on the main picture, at its top left, right below the row of features', `(${Math.round(g.below)} px below the row, ${Math.round(g.left)} px from its first chip; on ${g.host})`);
-    ok(g.main === 'pattern' && g.big > 1.5 * g.small && g.beside && g.inSight, 'the pattern is the main picture, all of it in sight as the page opens, and the surface stands small beside it', `(the pattern ${Math.round(g.big)} px wide, the surface ${Math.round(g.small)})`);
+    const g = await page.evaluate(() => { const r = (id) => document.getElementById(id).getBoundingClientRect(), c = r('cut'), f = r('feats'), p = document.querySelector('.feat').getBoundingClientRect(), m = r('slot-main'), c2 = r('c2'), c3 = r('c3'), at = document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2); return { on: c.top >= m.top - 1 && c.bottom <= m.bottom && c.left >= m.left && c.right <= m.right, over: f.top - c.bottom, foot: m.bottom - c.bottom, left: c.left - p.left, top: at && at.id, host: document.getElementById('cut').parentElement.id, main: window.fn.state().main, big: c2.width, small: c3.width, inSight: document.getElementById('win').getBoundingClientRect().bottom <= window.innerHeight + 1, beside: c3.left >= c2.right }; });
+    ok(g.on && g.top === 'cut' && g.host === 'stage2' && g.foot >= 0 && g.foot < 20 && g.over > 40 && g.over < 90 && Math.abs(g.left) < 16, 'Cut stands on the main picture, at its foot on the left, right over the bar and the row of features', `(${Math.round(g.foot)} px from the picture's foot, ${Math.round(g.over)} px over the row, ${Math.round(g.left)} px from its first chip; on ${g.host})`);
+    ok(g.main === 'pattern' && g.big > 1.5 * g.small && g.beside && g.inSight, 'the pattern is the main picture; all of its window is in sight, the features and the line under it too; and the surface stands small beside it', `(the pattern ${Math.round(g.big)} px wide, the surface ${Math.round(g.small)})`);
   }
   ok(await page.evaluate(() => { const b = document.getElementById('reset3'), r = b.getBoundingClientRect(); return r.width <= 34 && r.height <= 34 && !!b.querySelector('svg') && b.textContent.trim() === '' && !!b.getAttribute('aria-label') && b.title === 'Reset view'; }), 'Reset view is a little icon (named for a reader, and on hover)');
   await page.click('.feat[data-key="f2"]');
@@ -977,8 +988,10 @@ try {
   // on a phone the row then takes another line and both pictures lie 37 px lower, with no scroll and no resize: a tap
   // on the figure chose the feature that far above the finger, a tap on the pattern nothing. (A screen this tall
   // shows the whole page: nothing scrolls on the way.)
-  // (Since Thu 3 Dec 2026 a phone shows one picture, the main one, with the row of chips over it: the surface is
-  // tried on a page that opens with it there, the pattern on one that opens as usual.)
+  // (Since Thu 3 Dec 2026 a phone shows one picture, the main one: the surface is tried on a page that opens with
+  // it there, the pattern on one that opens as usual. Later that day the row of chips went under the picture, where
+  // another line of it moves nothing: what still moves the picture with no scroll and no resize is the paragraph
+  // under the title, which the "?" opens. The same reading is tried on that.)
   {
     const tall = { viewport: { width: 390, height: 2200 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
     const { ctx: tc, page: T } = await open(tall, 'k=234567&tab=surface', true);
@@ -995,9 +1008,14 @@ try {
       await pg.evaluate(() => window.fn.choose(null));
       await pg.waitForTimeout(150);
     };
-    const a0 = await top3(); await threeCuts(T); const a1 = await top3(), shift = Math.round(a1.c - a0.c);
-    const b0 = await top2(); await threeCuts(P); const b1 = await top2(), shift2 = Math.round(b1.c - b0.c);
-    ok(shift > 20 && shift2 > 20 && a1.y === 0 && b1.y === 0 && Math.abs(a1.kept - a1.c) < 0.6 && Math.abs(b1.kept - b1.c) < 0.6, 'a phone: three cuts and the row of chips takes another line; the main picture, the surface or the pattern, knows it now lies lower', `(the surface ${shift} px lower, the pattern ${shift2}; nothing scrolled)`);
+    const rowH = (pg) => pg.evaluate(() => document.getElementById('feats').getBoundingClientRect().height);
+    const h0 = await rowH(P);
+    const a0 = await top3(); await threeCuts(T); const a1 = await top3();
+    const b0 = await top2(); await threeCuts(P); const b1 = await top2(), h1 = await rowH(P);
+    ok(h1 > h0 + 20 && Math.abs(a1.c - a0.c) < 0.6 && Math.abs(b1.c - b0.c) < 0.6 && a1.y === 0 && b1.y === 0, 'a phone: three cuts and the row of chips takes another line, under the picture; the main picture, the surface or the pattern, stays where it is', `(the row ${Math.round(h0)} px tall, then ${Math.round(h1)}; the surface ${Math.round(a1.c - a0.c)} px lower, the pattern ${Math.round(b1.c - b0.c)})`);
+    await T.tap('#about-btn'); await P.tap('#about-btn'); await T.waitForTimeout(250); await P.waitForTimeout(250);
+    const a2 = await top3(), shift = Math.round(a2.c - a1.c), b2 = await top2(), shift2 = Math.round(b2.c - b1.c);
+    ok(shift > 20 && shift2 > 20 && a2.y === 0 && b2.y === 0 && Math.abs(a2.kept - a2.c) < 0.6 && Math.abs(b2.kept - b2.c) < 0.6, 'a phone: the paragraph under the title opens; the main picture, the surface or the pattern, knows it now lies lower', `(the surface ${shift} px lower, the pattern ${shift2}; nothing scrolled)`);
     // the figure: a place where a reading that far off would choose another feature, or none
     const spot = await T.evaluate((dy) => {
       const S = window.fn.stage, b = S.canvas.getBoundingClientRect(), key = (e) => (e ? e.key : null);
@@ -1018,7 +1036,7 @@ try {
       await T.touchscreen.tap(spot.x, spot.y); await T.waitForTimeout(250);
       const want = (await state(T)).sel.join();
       ok(want !== '' && got === want, 'a phone: a tap on the figure then chooses what is under the finger', `(${got || 'nothing'}; under the finger ${want || 'nothing'})`);
-    } else ok(false, 'a phone: a place on the figure to tap after the row of chips grew');
+    } else ok(false, 'a phone: a place on the figure to tap after the paragraph opened');
     const at = await discAt(P, 0);
     await P.touchscreen.tap(at[0], at[1]); await P.waitForTimeout(250);
     ok((await state(P)).sel.join() === 'f0', 'a phone: and a tap on a cone point of the pattern chooses it', `(${(await state(P)).sel.join() || 'nothing'})`);
@@ -1776,7 +1794,10 @@ try {
     ok((await F.locator('.feat').allTextContents()).join(' ') === 'P2 Q3 f' && (await F.locator('.card input[type=range]').count()) === 1 && (await F.locator('.card .join').count()) === 0 && /funnel/.test(await F.textContent('.card')), 'the funnel has a chip, f, and a card with a Length and nothing else');
     ok(/nothing to cut/.test(await F.textContent('#sub3')) && (await F.locator('.feat[data-inside="1"]').count()) === 3, 'three features are one pair of pants, with nothing to cut: every chip is gray');
     ok(await F.evaluate(() => { const sc = window.fn.scene(), e = window.fn.stage.pose.pieces[0].ends.find((q) => q.kind === 'mirror'); return sc.funnels.length >= 2 && sc.funnels.every((l) => l.f === 2) && !sc.lines.some((l) => l.mirror) && e && e.flare && e.bell && e.bell.wide > 1.5; }), 'its cuffs are in the pattern, each with the funnel beyond it, and nothing is reflected in them; on the surface it is a neck that flares into a bell');
-    ok(!fs1.chainGL && !fs1.pane && fs1.print === 'chain' && (await inked(F, 'c2')) > 12, 'the chainmail of a surface with a funnel is drawn by the page itself, over the tint of the funnel');
+    // (by the page itself: not by the pane of Two features, two handles. Since Thu 3 Dec 2026 the page's WebGL2 layer
+    // draws funnels too, "for 222f smoothness": until then a surface with a funnel went to the 2D canvas, and this
+    // check and the one of the chips below said so.)
+    ok(!fs1.pane && fs1.print === 'chain' && (await inked(F, 'c2')) > 12, 'the chainmail of a surface with a funnel is drawn by the page itself, over the tint of the funnel', `(by its WebGL2 layer: ${!!fs1.chainGL})`);
     {
       // the funnel is tinted in its own colour (the third feature: green), and no ribbon runs out into it
       const at = await funnelAt(1.3), px = await pixel([at.x, at.y]);
@@ -1844,10 +1865,10 @@ try {
         for (const k of ['commas', 'weave', 'pebbles', 'rings', 'ripples', 'chain']) {
           await pickPrint(F, k); await F.waitForTimeout(sig === 'of' && k === 'weave' ? 900 : 350);
           const t = await state(F);
-          if (t.print !== k || t.chainGL || t.pane || (await inked(F, 'c2')) < 4 || errors.length) bad += ` ${sig} in ${k}${errors.length ? ': ' + errors[0] : ''}`;
+          if (t.print !== k || (t.chainGL && k !== 'chain' && k !== 'rings') || t.pane || (await inked(F, 'c2')) < 4 || errors.length) bad += ` ${sig} in ${k}${errors.length ? ': ' + errors[0] : ''}`;
         }
       }
-      ok(!bad, 'the funnel surfaces among the chips (22f, of, 222f) open, and each is drawn in every print, by the page itself', bad);
+      ok(!bad, 'the funnel surfaces among the chips (22f, of, 222f) open, and each is drawn in every print, by the page itself (the chainmail and the rings by its WebGL2 layer where there is one, the others on its canvas)', bad);
     }
     {
       // 22f: the cuff is the segment between the two cone points, there and back, and the funnel lies on both sides
@@ -2039,8 +2060,11 @@ try {
     await W.keyboard.press('ArrowRight'); await W.waitForTimeout(300);
     const l3 = await lay();
     await W.click('#tab-pattern'); await W.waitForTimeout(300);
+    // (the click on Cut came while Cut flashed: the driver, waiting for it to hold still, may have scrolled the page
+    // to bring it to the middle of the screen. How the page is laid out is read with the page where it opened.)
+    await W.evaluate(() => window.scrollTo(0, 0)); await W.waitForTimeout(150);
     const l4 = await lay();
-    ok(l2.main === 'pattern' && l3.main === 'surface' && l4.main === 'pattern' && l4.host2 === 'slot-main' && l4.cut === 'stage2' && !/tab=/.test(l4.address) && l4.c2.join() === l0.c2.join() && l4.c3.join() === l0.c3.join(), 'the arrow keys on a tab go to the other one, and the Pattern tab brings the page back as it opened, with no tab in its address');
+    ok(l2.main === 'pattern' && l3.main === 'surface' && l4.main === 'pattern' && l4.host2 === 'slot-main' && l4.cut === 'stage2' && !/tab=/.test(l4.address) && l4.c2.join() === l0.c2.join() && l4.c3.join() === l0.c3.join(), 'the arrow keys on a tab go to the other one, and the Pattern tab brings the page back as it opened, with no tab in its address', `(${l2.main}, ${l3.main}, ${l4.main}; the pattern at ${l0.c2.join(' ')}, then ${l4.c2.join(' ')}; the surface at ${l0.c3.join(' ')}, then ${l4.c3.join(' ')})`);
     // what the page says stands under the main picture (over the cards, in the narrow column, its text took a line
     // more or less while a Twist moved, and the cards moved under the hand: see the two fingers on a Twist above)
     { const before = await lay();
@@ -2181,6 +2205,9 @@ try {
       };
       // (the picture's middle at the screen's middle, or as near as the page lets it come: room for the finger both ways)
       await L.evaluate(() => { const r = document.getElementById('c2').getBoundingClientRect(); window.scrollBy(0, (r.top + r.bottom) / 2 - window.innerHeight / 2); }); await L.waitForTimeout(250);
+      // (since the paragraph over the page was put away, Thu 3 Dec 2026, a phone shows nearly all of the page at once:
+      // the notes are opened, for a page long enough to scroll)
+      await L.evaluate(() => { document.getElementById('notes').open = true; }); await L.waitForTimeout(150);
       const q = await lane(L, 'c2'), h = q.mine[0];
       const room = await L.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
       if (h && room >= 160) {
@@ -2189,6 +2216,7 @@ try {
         ok(onWord >= 90 && onPicture <= 2, 'a phone: a finger drawn along the strip, on the word itself, scrolls the page; drawn along the picture it does not', `(${onWord.toFixed(0)} px and ${onPicture.toFixed(0)} px, of 150)`);
       } else ok(false, 'a phone: a word in the strip, and a page long enough to scroll, to try a finger on', `(room ${room} px)`);
       await cdp.detach();
+      await L.evaluate(() => { document.getElementById('notes').open = false; window.scrollTo(0, 0); }); await L.waitForTimeout(150);
     }
     await mainTab(L, 'surface');
     await L.locator('#c3').scrollIntoViewIfNeeded(); await L.waitForTimeout(250);
@@ -2225,6 +2253,212 @@ try {
       await sc.close();
     }
   }
+  // ---- the picture first (his ask, Thu 3 Dec 2026, from the Pixel 10 XL: "I want you to do a major simplification of the
+  // user interface ... Focus should be on the orbifold visualization first, Voronoi chainmail, explanations, surface
+  // visualization, fencehl nielsen cuts should be hidden away a bit. So 1) hide the top paragraph (maybe link or
+  // expandible explanation). Keep orbifold selectors. The "Pattern", and "Surface" selectors should be at the bottom.
+  // "Voronoi chainmail", hide that selector behind some appropirate icon, also at the bottom. The "center" button
+  // should maybe just be a reload icon. ... we could have pattern, surface, and decompose tabs (selection below
+  // orbifold), and clicking "Decompose" allows me to select the features and then activates the extra controls. Add
+  // an extra way for user to be able to get extra information about that orbifold, some short human readable
+  // description. After this is done, apply these suggestions to the desktop version.")
+  {
+    const phone = { viewport: { width: 448, height: 900 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+    const seenOn = (pg, sel) => pg.evaluate((sel) => { const el = document.querySelector(sel); if (!el) return false; const r = el.getBoundingClientRect(), cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; }, sel);
+    const placeOf = (pg) => pg.evaluate(() => { const r = document.getElementById('slot-main').getBoundingClientRect(); return { top: Math.round((r.top + window.scrollY) * 10) / 10, left: Math.round(r.left * 10) / 10, w: Math.round(r.width * 10) / 10, h: Math.round(r.height * 10) / 10 }; });
+    const samePlace = (a, b) => Math.abs(a.top - b.top) < 0.6 && Math.abs(a.left - b.left) < 0.6 && Math.abs(a.w - b.w) < 0.6 && Math.abs(a.h - b.h) < 0.6;
+    let st;
+    // (a phone, the page as a visitor first sees it)
+    let { ctx: xc, page: P } = await open(phone, '', true, true);
+    const seen = (sel) => seenOn(P, sel);
+    let g = await P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); const m = r('#slot-main'), ctrl = r('.ctrl-bar'), bar = r('.win-bar'), s = window.fn.state(); return { gap: m.top - ctrl.bottom, top: m.top, barUnder: bar.top - m.bottom, barBottom: bar.bottom, vh: window.innerHeight, sw: document.documentElement.scrollWidth, vw: window.innerWidth, dec: s.dec, info: s.info, about: s.about, address: s.address, chips: document.querySelectorAll('.chip').length, field: !!document.getElementById('custom-in') }; });
+    ok(g.gap >= 0 && g.gap < 20 && g.barUnder >= 0 && g.barUnder < 4 && g.barBottom <= g.vh && g.sw <= g.vw && g.chips === 20 && g.field, 'a phone, as the page opens: under the title only the surfaces to choose from (all twenty, and the field), then the picture, and the bar right under it; all of it in sight, nothing sticks out sideways', `(the picture begins ${Math.round(g.top)} px down; the bar ends at ${Math.round(g.barBottom)} of ${g.vh})`);
+    ok(!g.about && !(await seen('#about')), 'the paragraph that stood over the page is put away');
+    ok(!g.dec && !(await seen('#feats')) && !(await seen('#cut')) && !(await seen('#cards')) && !(await seen('#status')) && !(await seen('#startover')), 'and so is what cuts the surface: no row of features, no Cut, no line of the page\'s, no cards');
+    ok(/^k=3333&p=[0-9a-z.]+&c=[0-9._]+$/.test(g.address), 'its address is as short as it was', `(${g.address})`);
+    g = await P.evaluate(() => {
+      const r = (q) => document.querySelector(q).getBoundingClientRect(), m = r('#slot-main'), bar = r('.win-bar');
+      const tabs = [...document.querySelectorAll('.tab')].map((b) => ({ t: b.textContent, r: b.getBoundingClientRect(), on: b.getAttribute('aria-selected') })), dec = r('#dec'), info = r('#info-btn'), icon = r('#print-pick');
+      const pick = document.getElementById('print'), pr = pick.getBoundingClientRect(), b2 = document.getElementById('reset2'), r2 = b2.getBoundingClientRect(), all = [...tabs.map((x) => x.r), dec, info, icon];
+      const hit = document.elementFromPoint(icon.left + icon.width / 2, icon.top + icon.height / 2);
+      return { tabs: tabs.map((x) => x.t + ':' + x.on).join(' '), dec: document.getElementById('dec').textContent + ':' + document.getElementById('dec').getAttribute('aria-pressed'),
+        under: all.every((q) => q.top >= m.bottom && q.bottom <= bar.bottom + 0.5 && q.left >= bar.left && q.right <= bar.right + 0.5),
+        order: tabs[0].r.right <= tabs[1].r.left + 1 && tabs[1].r.right <= dec.left && dec.right <= info.left && info.right <= icon.left + 1,
+        tall: all.map((q) => Math.round(q.height)), pickTag: pick.tagName, pickOpacity: getComputedStyle(pick).opacity, pickOver: pr.left <= icon.left + 1 && pr.right >= icon.right - 1 && pr.top <= icon.top + 1 && pr.bottom >= icon.bottom - 1,
+        iconW: icon.width, iconSvg: !!document.querySelector('#print-pick svg'), iconText: document.getElementById('print-pick').textContent.replace(/\s+/g, ' ').trim().length > 0 && getComputedStyle(pick).opacity !== '0', hit: hit && hit.id, opts: [...pick.options].map((o) => o.textContent).join('|'),
+        r2: { w: r2.width, h: r2.height, svg: !!b2.querySelector('svg'), text: b2.textContent.trim(), label: b2.getAttribute('aria-label'), onPic: r2.top >= m.top && r2.bottom <= m.bottom && r2.right <= m.right && r2.left > m.left + m.width / 2 && r2.top < m.top + 60 } };
+    });
+    ok(g.tabs === 'Pattern:true Surface:false' && g.dec === 'Decompose:false' && g.under && g.order && Math.min(...g.tall) >= 36, 'Pattern and Surface are under the picture, in one bar with Decompose, the ⓘ and the print, each large enough to tap', `(${g.tabs} ${g.dec}; ${g.tall.join(', ')} px tall)`);
+    ok(g.pickTag === 'SELECT' && g.pickOpacity === '0' && g.pickOver && g.iconSvg && !g.iconText && g.iconW <= 44 && g.hit === 'print' && g.opts === 'Voronoi chainmail|Commas|Weave|Pebbles', 'the print is behind an icon at the end of the bar: the device\'s own list lies over the icon, unseen, so a tap on the icon opens that list', `(the icon is ${Math.round(g.iconW)} px wide; the list: ${g.opts})`);
+    await P.selectOption('#print', 'weave'); await P.waitForTimeout(400);
+    st = await state(P);
+    ok(st.print === 'weave' && /&print=weave$/.test(st.address), 'and what is chosen there is drawn, and written in the address', `(${st.address})`);
+    await P.selectOption('#print', 'chain'); await P.waitForTimeout(300);
+    ok(g.r2.svg && g.r2.text === '' && g.r2.w <= 40 && g.r2.h <= 40 && g.r2.label === 'Centre the pattern' && g.r2.onPic, 'Centre is a round arrow on the picture, at its top right, with its name for a reader');
+    {
+      const c = await P.evaluate(() => { const r = document.getElementById('c2').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+      await P.mouse.move(c[0], c[1]); await P.mouse.down(); await P.mouse.move(c[0] + 60, c[1] + 25, { steps: 6 }); await P.mouse.up(); await rest(P);
+      const far = await P.evaluate(() => { const p = window.fn.place(); return Math.acosh(Math.max(1, p[2])); });
+      await P.tap('#reset2'); await rest(P);
+      const back = await P.evaluate(() => { const p = window.fn.place(); return Math.acosh(Math.max(1, p[2])); });
+      ok(far > 0.2 && back < 1e-9, 'and a tap on it centres the pattern', `(the pattern was ${far.toFixed(2)} from where it opened, then ${back.toExponential(1)})`);
+    }
+    // (until Decompose is pressed the picture is only looked at)
+    let a2 = await discAt(P, 0);
+    await P.touchscreen.tap(a2[0], a2[1]); await P.waitForTimeout(200);
+    st = await state(P);
+    ok(st.sel.length === 0 && !st.dec && !/[&]s=/.test(st.address), 'a tap on a feature chooses nothing while Decompose is not pressed');
+    // the "?" beside the title
+    const before = await placeOf(P);
+    await P.tap('#about-btn'); await P.waitForTimeout(200);
+    g = await P.evaluate(() => { const el = document.getElementById('about'), r = el.getBoundingClientRect(), t = r.bottom <= document.querySelector('.ctrl-bar').getBoundingClientRect().top + 1; return { text: el.innerText, over: t, btn: document.getElementById('about-btn').getAttribute('aria-expanded'), h: r.height }; });
+    ok((await seen('#about')) && g.btn === 'true' && g.over && /Decompose/.test(g.text) && /Cut/.test(g.text) && /Surface/.test(g.text) && /Length and a Twist/.test(g.text), 'the "?" beside the title opens the paragraph, which now says where Surface and Decompose are', `(${g.text.length} letters, ${Math.round(g.h)} px)`);
+    {
+      // (the picture now lies lower, with no scroll and no resize: a tap must still land where the finger is)
+      const lower = await placeOf(P);
+      await P.tap('#dec'); await P.waitForTimeout(250);
+      a2 = await discAt(P, 2);
+      await P.evaluate(([x, y]) => { const over = y + 60 - window.innerHeight; if (over > 0) window.scrollBy(0, over); }, a2); await P.waitForTimeout(150);
+      a2 = await discAt(P, 2);
+      await P.touchscreen.tap(a2[0], a2[1]); await P.waitForTimeout(200);
+      ok(lower.top - before.top > 60 && (await state(P)).sel.join() === 'f2', 'with the paragraph open the picture lies lower, and a tap on it still lands on the feature under the finger', `(${Math.round(lower.top - before.top)} px lower)`);
+      await P.evaluate(() => { window.fn.choose(null); window.fn.setDecompose(false); window.scrollTo(0, 0); }); await P.waitForTimeout(150);
+    }
+    await P.tap('#about-more'); await P.waitForTimeout(250);
+    g = await P.evaluate(() => { const n = document.getElementById('notes'), r = n.getBoundingClientRect(); return { open: n.open, top: r.top, vh: window.innerHeight }; });
+    ok(g.open && g.top >= -1 && g.top < g.vh - 40, 'its last words, "What is drawn", open the notes and bring them up', `(the notes begin ${Math.round(g.top)} px down the screen)`);
+    await P.evaluate(() => { document.getElementById('notes').open = false; window.scrollTo(0, 0); }); await P.waitForTimeout(100);
+    await P.tap('#about-btn'); await P.waitForTimeout(200);
+    ok(!(await seen('#about')) && samePlace(before, await placeOf(P)), 'and the "?" puts the paragraph away again');
+    // Decompose
+    await P.tap('#dec'); await P.waitForTimeout(300);
+    g = await P.evaluate(() => {
+      const r = (q) => document.querySelector(q).getBoundingClientRect(), m = r('#slot-main'), bar = r('.win-bar'), c = r('#cut'), f = r('#feats'), s = window.fn.state();
+      return { dec: s.dec, pressed: document.getElementById('dec').getAttribute('aria-pressed'), address: s.address, chips: document.querySelectorAll('.feat').length, featsUnder: f.top - bar.bottom, sub: document.getElementById('sub3').innerText, status: document.getElementById('status').innerText,
+        cutOn: c.top >= m.top && c.bottom <= m.bottom && c.left >= m.left, cutFoot: m.bottom - c.bottom, cutLeft: c.left - m.left, cutSize: [c.width, c.height], cutHost: document.getElementById('cut').parentElement.id, empty: (document.querySelector('.cards .empty') || {}).innerText || '',
+        inSight: r('#bench').bottom <= window.innerHeight, y: window.scrollY, sw: document.documentElement.scrollWidth, vw: window.innerWidth };
+    });
+    ok(g.dec && g.pressed === 'true' && /&dec=1$/.test(g.address) && g.chips === 4 && g.featsUnder >= 0 && g.featsUnder < 16 && /Tap two features/.test(g.sub) && /It takes 1 cut/.test(g.status) && /No cuts yet/.test(g.empty) && (await seen('#startover')), 'a tap on Decompose brings what cuts the surface: the four features right under the bar, what to do, what the page says, Start over, and the place of the cards', `(the features ${Math.round(g.featsUnder)} px under the bar; ${g.address})`);
+    ok(g.cutOn && g.cutHost === 'stage2' && g.cutFoot >= 0 && g.cutFoot < 20 && g.cutLeft >= 0 && g.cutLeft < 20 && g.cutSize[0] >= 60 && g.cutSize[1] >= 36, 'and Cut, on the picture: at its foot on the left, right over the bar and the features', `(${Math.round(g.cutFoot)} px from the foot, ${Math.round(g.cutLeft)} px from the left)`);
+    ok(samePlace(before, await placeOf(P)) && g.inSight && g.y === 0 && g.sw <= g.vw, 'the picture has not moved and is as large as it was: nothing of all that stands over it; and it is all in sight');
+    a2 = await discAt(P, 0); let b2 = await discAt(P, 1);
+    await P.touchscreen.tap(a2[0], a2[1]); await P.touchscreen.tap(b2[0], b2[1]); await P.waitForTimeout(200);
+    st = await state(P);
+    ok(st.sel.join() === 'f0,f1' && st.canCut && /[&]s=/.test(st.address) && !/dec=/.test(st.address), 'now two taps in the picture choose two features, and Cut is ready (the address says what is chosen, which says Decompose too)', `(${st.address})`);
+    await P.tap('#cut'); await rest(P);
+    st = await state(P);
+    g = await P.evaluate(() => ({ cards: document.querySelectorAll('.card').length, sliders: document.querySelectorAll('.card input[type=range]').length, chips: document.querySelectorAll('.feat').length, cardsUnder: document.getElementById('cards').getBoundingClientRect().top >= document.getElementById('win').getBoundingClientRect().bottom }));
+    ok(st.cuts.length === 1 && g.cards === 1 && g.sliders === 2 && g.chips === 5 && g.cardsUnder && samePlace(before, await placeOf(P)), 'Cut cuts: a card with a Length and a Twist under the window, a chip for the cut in the row, and the picture where it was');
+    ok(!/dec=/.test(st.address), 'an address with a cut that was made says nothing of Decompose: it is pressed wherever there is such a cut', `(${st.address})`);
+    const cutAddr = st.address;
+    // let go again
+    await P.tap('#dec'); await P.waitForTimeout(300);
+    st = await state(P);
+    ok(!st.dec && st.cuts.length === 1 && st.sel.length === 0 && /&dec=0$/.test(st.address) && !(await seen('#feats')) && !(await seen('#cut')) && !(await seen('.card')) && !(await seen('#status')) && samePlace(before, await placeOf(P)), 'pressed again, Decompose puts all of it away; the cut that was made stays, and the address says the page is plain', `(${st.address})`);
+    const plainAddr = st.address;
+    // the ⓘ
+    await P.tap('#info-btn'); await P.waitForTimeout(250);
+    g = await P.evaluate(() => { const el = document.getElementById('info'), r = el.getBoundingClientRect(), bar = document.querySelector('.win-bar').getBoundingClientRect(); return { text: el.innerText.replace(/\s+/g, ' ').trim(), under: r.top - bar.bottom, inSight: r.bottom <= window.innerHeight, names: [...el.querySelectorAll('.names b')].map((b) => b.textContent + ':' + b.style.color).join(' '), btn: document.getElementById('info-btn').getAttribute('aria-expanded'), address: window.fn.state().address }; });
+    ok((await seen('#info')) && g.btn === 'true' && g.under >= -1 && g.under < 4 && g.inSight && /^3333 A sphere with four cone points of order 3\. Hyperbolic: Euler characteristic −2\/3, area 4π\/3\. One cut parts it into two pairs of pants\. Its shape is two numbers: a Length and a Twist for the cut\. In the pictures: P3 Q3 R3 S3 the cone points\.$/.test(g.text), 'the ⓘ says what surface this is, in a few words, right under the bar: what it is, how large, how it comes apart, whose names are in the pictures', `(${g.text})`);
+    ok(/^P3:rgb\(0, 114, 178\) Q3:rgb\(213, 94, 0\) R3:rgb\(0, 158, 115\) S3:rgb\(136, 46, 114\)$/.test(g.names) && /&info=1$/.test(g.address) && samePlace(before, await placeOf(P)), 'the names there are in their features\' colours; the address says it is open; the picture has not moved', `(${g.address})`);
+    await P.tap('.chip[data-sig="o33"]'); await P.waitForTimeout(500);
+    g = await P.evaluate(() => ({ text: document.getElementById('info').innerText.replace(/\s+/g, ' ').trim(), dec: window.fn.state().dec, info: window.fn.state().info }));
+    ok(/^o33 A torus with two cone points of order 3\. Hyperbolic: Euler characteristic −4\/3, area 8π\/3\. One cut parts it into two pairs of pants\. Its shape is four numbers: a Length and a Twist for the cut and the waist of the handle\. In the pictures: P3 Q3 the cone points; o⁻ o⁺ the two ends of the handle, which is open at its waist\.$/.test(g.text) && g.info && !g.dec, 'another surface chosen, it says what that one is (o33: a torus with two cone points)', `(${g.text})`);
+    await P.fill('#custom-in', '23f'); await P.waitForTimeout(500);
+    g = await P.evaluate(() => document.getElementById('info').innerText.replace(/\s+/g, ' ').trim());
+    ok(/^23f A disc with cone points of orders 2 and 3\. Its edge is an open funnel\. The funnel is an end that flares out to infinity\. Hyperbolic, of infinite area/.test(g) && /Its shape is one number: a Length for the cuff of the funnel\./.test(g), 'and of one typed into the field (23f: a disc whose edge is an open funnel, three features, one number)', `(${g})`);
+    await P.tap('#info-btn'); await P.waitForTimeout(200);
+    ok(!(await seen('#info')) && !(await state(P)).info && !/info=/.test((await state(P)).address), 'the ⓘ again puts it away');
+    // the surface under its tab, plain
+    await P.tap('#tab-surface'); await P.waitForTimeout(500);
+    g = await P.evaluate(() => ({ hint: document.getElementById('hint3').innerText.trim(), main: window.fn.state().main, r3: (() => { const b = document.getElementById('reset3').getBoundingClientRect(), m = document.getElementById('slot-main').getBoundingClientRect(); return b.width > 0 && b.top >= m.top && b.right <= m.right && b.top < m.top + 60; })() }));
+    ok(g.main === 'surface' && g.hint === 'Drag to turn' && g.r3, 'the tab Surface puts the figure there, with the same round arrow at its top right; its line says how to turn it and nothing of tapping', `("${g.hint}")`);
+    {
+      const sp = await spikeAt(P, 0);
+      if (sp) { await P.touchscreen.tap(sp[0], sp[1]); await P.waitForTimeout(200); }
+      ok(sp && (await state(P)).sel.length === 0 && !(await state(P)).dec, 'and a tap on a feature of the figure chooses nothing either');
+      await P.tap('#dec'); await P.waitForTimeout(350);
+      const hint = await P.evaluate(() => document.getElementById('hint3').innerText.trim());
+      const sp2 = await spikeAt(P, 0);
+      if (sp2) { await P.touchscreen.tap(sp2[0], sp2[1]); await P.waitForTimeout(200); }
+      ok(sp2 && (await state(P)).sel.join() === 'f0' && (/tap features/.test(hint)) && (await P.evaluate(() => document.getElementById('cut').parentElement.id === 'stage3')), 'with Decompose pressed it does, Cut stands on the figure, and the line says so', `("${hint}")`);
+    }
+    await xc.close();
+    // an address brings Decompose back as it was
+    ({ ctx: xc, page: P } = await open(phone, cutAddr, true, true));
+    st = await state(P);
+    ok(st.dec && st.cuts.length === 1 && (await seenOn(P, '.card')) && (await seenOn(P, '#feats')), 'a page opened on an address with a cut that was made has Decompose pressed, and the cut\'s card: an address written before this day opens as it did');
+    await xc.close();
+    ({ ctx: xc, page: P } = await open(phone, plainAddr + '&info=1', true, true));
+    st = await state(P);
+    ok(!st.dec && st.cuts.length === 1 && st.info && !(await seenOn(P, '.card')) && (await seenOn(P, '#info')), 'one opened on the address of the plain page with that cut is plain, with the cut kept; and info=1 opens the ⓘ');
+    await xc.close();
+    ({ ctx: xc, page: P } = await open(phone, 'k=3333&s=01', true, true));
+    st = await state(P);
+    ok(st.dec && st.sel.length === 2 && (await seenOn(P, '#cut')), 'and one whose address has two features chosen has Decompose pressed, with the two chosen', `(${st.address})`);
+    await xc.close();
+    // a short screen: what Decompose brings is brought into sight
+    ({ ctx: xc, page: P } = await open({ viewport: { width: 390, height: 700 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, '', true, true));
+    await P.tap('#dec'); await P.waitForTimeout(350);
+    g = await P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); return { y: window.scrollY, bench: r('#bench').bottom, top: r('#slot-main').top, vh: window.innerHeight }; });
+    ok(g.y > 0 && g.bench <= g.vh && g.top >= 0, 'on a short screen (390 by 700) the page moves up just far enough to show what Decompose brought, and the whole picture stays in sight', `(the page moved ${Math.round(g.y)} px; the features and the line end at ${Math.round(g.bench)} of ${g.vh}; the picture begins at ${Math.round(g.top)})`);
+    await xc.close();
+    // every width of a phone: the bar is one line, nothing sticks out
+    {
+      const got = [];
+      for (const w of [448, 430, 412, 393, 390, 375, 360, 320]) {
+        ({ ctx: xc, page: P } = await open({ viewport: { width: w, height: 800 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, '', true, true));
+        await P.tap('#dec'); await P.waitForTimeout(250);
+        got.push(await P.evaluate((w) => { const bar = document.querySelector('.win-bar').getBoundingClientRect(), kids = [...document.querySelectorAll('.win-bar .tabs, .win-bar .mode, .win-bar .btn-icon')].map((el) => el.getBoundingClientRect()); const tops = kids.map((k) => k.top + k.height / 2); const word = (b) => { const r = document.createRange(); r.selectNodeContents(b); const t = r.getBoundingClientRect(), o = b.getBoundingClientRect(); return t.left >= o.left + 2 && t.right <= o.right - 2; }; return { w, line: Math.max(...tops) - Math.min(...tops) < 3, inside: kids.every((k) => k.left >= bar.left - 0.5 && k.right <= bar.right + 0.5 && k.top >= bar.top && k.bottom <= bar.bottom), flow: document.documentElement.scrollWidth <= window.innerWidth, least: Math.round(Math.min(...kids.map((k) => k.width))), words: [...document.querySelectorAll('.win-bar .tab, .win-bar .mode')].every(word), end: Math.round(bar.right - kids[kids.length - 1].right) }; }, w));
+        await xc.close();
+      }
+      ok(got.every((x) => (x.line || x.w < 360) && x.inside && x.flow && x.words && x.least >= 30 && x.end >= 0 && x.end <= 8), 'from 448 px down to 360 the bar is one line that ends with the print\'s icon at the window\'s edge; its words are whole, with room round them, and everything in it is inside the window, which is the screen less the strip to scroll by (at 320 px the two icons take a line of their own)', `(${got.map((x) => x.w + (x.inside && x.flow && x.words ? '' : '!') + (x.line ? '' : ' in two lines') + ':' + x.least).join(' ')}: the narrowest thing to tap, px)`);
+    }
+    // ---- (the same on a wide screen: "After this is done, apply these suggestions to the desktop version")
+    const desk = { viewport: { width: 1440, height: 900 } };
+    ({ ctx: xc, page: P } = await open(desk, '', true, true));
+    const lay = () => P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), vis = (q) => { const el = document.querySelector(q), b = el.getBoundingClientRect(), cs = getComputedStyle(el); return b.width > 0 && b.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && b.right > 0; }; const m = r('#slot-main'), w = r('#win'), app = r('.app'); return { cx: m.left + m.width / 2, mid: app.left + app.width / 2, mw: m.width, mh: m.height, left: m.left, winBottom: w.bottom, vh: window.innerHeight, c3: vis('#c3'), c2: vis('#c2'), small: r('#slot-small'), cards: vis('#cards'), feats: vis('#feats'), cut: vis('#cut'), lede: vis('#about'), bar: r('.win-bar').top - m.bottom }; });
+    let d0 = await lay();
+    ok(Math.abs(d0.cx - d0.mid) < 2 && d0.c2 && !d0.c3 && !d0.cards && !d0.feats && !d0.cut && !d0.lede && d0.bar >= 0 && d0.bar < 4 && d0.winBottom <= d0.vh, 'a wide screen, as the page opens: one picture, in the middle of the page, with the bar under it, all in sight; no paragraph, no second picture, nothing of the cutting', `(the picture ${Math.round(d0.mw)} by ${Math.round(d0.mh)} px; the window ends at ${Math.round(d0.winBottom)} of ${d0.vh})`);
+    {
+      const pt = await discAt(P, 0);
+      await P.mouse.move(pt[0], pt[1]); await P.waitForTimeout(120);
+      const cur0 = await P.evaluate(() => document.getElementById('c2').style.cursor);
+      await P.mouse.click(pt[0], pt[1]); await P.waitForTimeout(150);
+      const none = (await state(P)).sel.length === 0;
+      await P.click('#dec'); await P.waitForTimeout(350);
+      const pt2 = await discAt(P, 0);
+      await P.mouse.move(pt2[0] + 1, pt2[1] + 1); await P.mouse.move(pt2[0], pt2[1]); await P.waitForTimeout(120);
+      const cur1 = await P.evaluate(() => document.getElementById('c2').style.cursor);
+      ok(cur0 === '' && none && cur1 === 'pointer', 'there too a feature is not to be chosen until Decompose is pressed: the pointer over it stays as it is, and a click chooses nothing', `(the pointer over P: "${cur0}", then "${cur1}")`);
+    }
+    let d1 = await lay();
+    g = await P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), c = r('#cut'), m = r('#slot-main'), c2 = r('#c2'), c3 = r('#c3'); return { beside: c3.left >= c2.right, ratio: c2.width / c3.width, foot: m.bottom - c.bottom, left: c.left - m.left, under: r('#feats').top - r('.win-bar').bottom, cardsBeside: r('#cards').left >= m.right, status: r('#status').bottom }; });
+    ok(d1.c3 && d1.c2 && d1.cards && d1.feats && d1.cut && g.beside && g.ratio > 1.5 && g.cardsBeside && Math.abs(d1.mw - d0.mw) < 1.5 && d1.left < d0.left - 100 && d1.winBottom <= d1.vh && g.foot >= 0 && g.foot < 20 && g.left >= 0 && g.left < 20 && g.under >= 0 && g.under < 16, 'Decompose pressed: the picture moves aside, as wide as it was; the other picture stands small beside it, over the cards; the features and the line stand under the bar, Cut at the picture\'s foot; and the whole window is still in sight', `(the picture ${Math.round(d1.mw)} by ${Math.round(d1.mh)} px, ${Math.round(d0.left - d1.left)} px to the left; the window ends at ${Math.round(d1.winBottom)} of ${d1.vh})`);
+    {
+      const m0 = await placeOf(P);
+      await P.click('#info-btn'); await P.waitForTimeout(250);
+      g = await P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), i = r('#info'), bar = r('.win-bar'), m = r('#slot-main'), b = r('#info-btn'); return { over: i.bottom <= bar.top && i.top >= m.top && i.left >= m.left && i.right <= m.right + 1, by: Math.abs(i.right - b.right) < 60, inSight: i.top >= 0 && i.bottom <= window.innerHeight, w: i.width, text: document.getElementById('info').innerText.replace(/\s+/g, ' ').trim(), pos: getComputedStyle(document.getElementById('info')).position }; });
+      ok(g.over && g.by && g.inSight && g.pos === 'absolute' && g.w <= 440 && /^3333 A sphere with four cone points of order 3\./.test(g.text) && samePlace(m0, await placeOf(P)), 'the ⓘ on a wide screen opens over the corner of the picture, right above its button, in sight, and moves nothing', `(${Math.round(g.w)} px wide)`);
+      await P.keyboard.press('Escape'); await P.waitForTimeout(150);
+      ok(!(await seenOn(P, '#info')) && !(await state(P)).info, 'Escape puts it away');
+    }
+    await P.click('#dec'); await P.waitForTimeout(350);
+    const d2 = await lay();
+    ok(Math.abs(d2.cx - d2.mid) < 2 && Math.abs(d2.mw - d0.mw) < 1.5 && Math.abs(d2.mh - d0.mh) < 1.5 && !d2.c3 && !d2.cards, 'Decompose let go: the one picture, back in the middle, as large as it opened');
+    await xc.close();
+    // (the simplified page is nothing but Decompose: it has no such switch, and its link to this page says so)
+    if (simpleUrl) {
+      const sc = await browser.newContext({ viewport: { width: 900, height: 800 } }), S2 = await sc.newPage();
+      await S2.goto(simpleUrl, { waitUntil: 'load' }); await S2.waitForFunction(() => window.fn && window.fn.state); await S2.waitForTimeout(500);
+      g = await S2.evaluate(() => ({ dec: window.fn.state().dec, address: window.fn.state().address, full: document.getElementById('full').href, chips: document.querySelectorAll('.feat').length, noSwitch: !document.getElementById('dec') && !document.getElementById('info-btn') && !document.getElementById('about-btn') }));
+      await S2.evaluate(() => { window.fn.choose({ f: 0 }); window.fn.choose({ f: 1 }); window.fn.cut(); }); await S2.waitForFunction(() => !window.fn.state().moving, null, { timeout: 15000 }); await S2.waitForTimeout(500);
+      const full2 = await S2.evaluate(() => document.getElementById('full').href);
+      ok(g.dec && g.noSwitch && g.chips === 4 && !/dec=/.test(g.address) && /#k=3333[^#]*&dec=1$/.test(g.full) && /#k=3333/.test(full2) && !/dec=/.test(full2), 'the simplified page has no such switch: there a tap always chooses; its link to this page opens it with Decompose pressed', `(${g.full.replace(/^.*#/, '#')}; after a cut ${full2.replace(/^.*#/, '#')})`);
+      await sc.close();
+    }
+  }
+
   // ---- dark
   ({ ctx, page } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=2345'));
   ok((await state(page)).sig === '2345' && (await inked(page, 'c2')) > 12, 'dark: the page opens and paints');

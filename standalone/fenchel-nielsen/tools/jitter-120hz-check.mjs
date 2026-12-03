@@ -131,6 +131,11 @@ try {
 
   await page.goto(baseUrl, { waitUntil: 'networkidle' });
   await page.waitForTimeout(250);
+  // (since Thu 3 Dec 2026 the surface beside the pattern and the cards with their sliders are on the page only while
+  // Decompose is pressed: these cases are measured with all of it there, as they were. A build from before has no
+  // such switch, and all of it on the page from the start.)
+  await page.evaluate(() => { if (window.fn && window.fn.setDecompose) window.fn.setDecompose(true); });
+  await page.waitForTimeout(250);
 
   async function wheelStream(cx, cy, n, gapMs, dxFn, dyFn) {
     const t0 = performance.now();

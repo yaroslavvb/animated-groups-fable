@@ -21,6 +21,7 @@ import { isIosThirdPartyWebKit, createIos120HzController } from '../../two-featu
 import { createMotionPacer, parseMotionConfig, genLog, genIsZero, so21StepToPSU, buildPlaneLattice } from '../../two-features-two-handles/src/motion-60hz.js';
 import { psuI, psuMul } from '../../two-features-two-handles/src/handles.js';
 import { modelOf } from './flat.js';
+import { describe, legendOf } from './describe.js';
 
 const $ = (id) => document.getElementById(id);
 const IS_IOS_WK_THIRD_PARTY = isIosThirdPartyWebKit();
@@ -170,7 +171,8 @@ function promote(item) {
 // the two pictures
 let eyeAt = null;             // where the eye was when the loop round the two chosen was last worked out
 const stage = createStage3($('c3'), $('labels3'), {
-  onTap: (end) => { hush(); choose(end ? promote(endOf(end)) : null); },
+  // (a tap chooses only while Decompose is pressed: until then the picture is only looked at)
+  onTap: (end) => { hush(); if (!decomposing) return; choose(end ? promote(endOf(end)) : null); },
   // (which way two opposite ends will part depends on where he looks from: turned far enough, the arc is drawn again)
   onChange: () => {
     if (sel.length === 2 && eyeAt) { const e = stage.eye(); if (e[0] * eyeAt[0] + e[1] * eyeAt[1] + e[2] * eyeAt[2] < 0.9945) { dirty3 = true; request(); } }
@@ -180,9 +182,9 @@ const stage = createStage3($('c3'), $('labels3'), {
   },
 });
 let eyeSeen = null;
-$('c3').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch') return; const r = stage.rect(); ev.currentTarget.style.cursor = stage.pick(ev.clientX - r.left, ev.clientY - r.top) ? 'pointer' : ''; });
+$('c3').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch') return; if (!decomposing) { ev.currentTarget.style.cursor = ''; return; } const r = stage.rect(); ev.currentTarget.style.cursor = stage.pick(ev.clientX - r.left, ev.clientY - r.top) ? 'pointer' : ''; });
 const disc = createDisc($('c2'), {
-  onTap: (p, unit) => { const hit = hitAt(p, unit); choose(hit ? promote(hit) : null); },
+  onTap: (p, unit) => { if (!decomposing) return; const hit = hitAt(p, unit); choose(hit ? promote(hit) : null); },
   onPan: (from, to, batch = false, anew = false) => { glide = null; unslide(); movePattern(from, to, batch, anew); },
   onPanEnd: () => { settleAll(); if (!inTick) panePush(false); dirty2 = true; request(); address(); },
   onMotion: () => request(),                                              // (a drag, a swipe, a coast: made in tick, a frame at a time)
@@ -219,13 +221,21 @@ let pane = null, paneOn = false, paneB = null, paneV = null, paneReach = 0, pane
 const sameMat9 = (a, b) => !!(a && b && a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3] && a[4] === b[4] && a[5] === b[5] && a[6] === b[6] && a[7] === b[7] && a[8] === b[8]);
 try { pane = createPattern($('p2'), { canWheel: () => true, externalPacer: true }); } catch { pane = null; }
 const stage2 = $('p2').parentElement;
-// which picture is the main one (the tabs at the head of the window; the listeners are with theme(), below)
+// which picture is the main one (the tabs under the picture; the listeners are with theme(), below)
 const workEl = $('work'), slotMain = $('slot-main'), slotSmall = $('slot-small'), stage3El = $('c3').parentElement;
 const wideMq = workEl && typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 900px)') : null;
 let mainTab = 'pattern';
-/** Is the pattern on the screen? Is the figure? (On a wide screen both are, and on the simplified page.) */
-const shown2 = () => !workEl || !wideMq || wideMq.matches || mainTab === 'pattern';
-const shown3 = () => !workEl || !wideMq || wideMq.matches || mainTab === 'surface';
+// Decompose (his ask, Thu 3 Dec 2026: "clicking "Decompose" allows me to select the features and then activates the
+// extra controls"). Until it is pressed the page is the picture: a tap chooses nothing, and the features, Cut, what
+// the page says and the cards are put away. The simplified page is nothing but this, so there it always holds.
+let decomposing = !workEl;
+const decBtn = $('dec'), infoEl = $('info'), infoBtn = $('info-btn');
+let infoOpen = false;                                                      // (the ⓘ: what surface this is, in a few words)
+/** Are both pictures on the screen? (On a wide screen while Decompose is pressed, and on the simplified page.) */
+const both = () => !workEl || !wideMq || (wideMq.matches && decomposing);
+/** Is the pattern on the screen? Is the figure? */
+const shown2 = () => both() || mainTab === 'pattern';
+const shown3 = () => both() || mainTab === 'surface';
 /** Make the pattern or the surface the main picture. quiet: the address is being read, not written. */
 function setMain(tab, quiet = false) {
   if (!workEl || (tab !== 'pattern' && tab !== 'surface')) return;
@@ -241,6 +251,50 @@ function setMain(tab, quiet = false) {
   disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect();
   dirty2 = dirty3 = true; request();
   if (!quiet) address();
+}
+/**
+ * Press Decompose, or let it go. quiet: the address is being read, not written (and load sets up the rest).
+ * Let go, nothing stays chosen or pointed at; the cuts made stay as they are, with their numbers.
+ */
+function setDecompose(on, quiet = false) {
+  on = !workEl || !!on;
+  const changed = on !== decomposing;
+  decomposing = on;
+  if (workEl) workEl.dataset.dec = on ? '1' : '0';
+  if (decBtn) decBtn.setAttribute('aria-pressed', String(on));
+  if (!changed) return;
+  if (!on && !quiet && m) { flushSlide(false); sel = []; pv = null; active = null; say(); syncCards(); }
+  // (on a wide screen the other picture comes or goes, and the main one moves aside)
+  disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect();
+  dirty2 = dirty3 = true; request();
+  if (!quiet) { address(); if (on) reveal($('bench')); }
+}
+const escHtml = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+/** What the ⓘ shows: the surface in plain words (describe.js), and whose names stand in the pictures. */
+function buildInfo() {
+  if (!infoEl || !m) return;
+  const d = describe(sigOf(m)), legend = legendOf(feats);
+  infoEl.innerHTML = `<p><b class="sig">${escHtml(sigText(m).replace(/\*/g, '∗'))}</b> ${escHtml(d.name)}</p><p>${escHtml(d.geometry)}${d.note ? ' ' + escHtml(d.note) : ''}</p><p>${escHtml(d.parting)}</p>`
+    + (legend.length ? `<p class="names quiet">In the pictures: ${legend.map((g) => g.names.map((x) => `<b style="color:${x.color}">${escHtml(x.name)}</b>`).join(' ') + ' ' + escHtml(g.what)).join('; ')}.</p>` : '');
+}
+function setInfo(on, quiet = false) {
+  if (!infoEl) return;
+  on = !!on;
+  if (on === infoOpen) return;
+  infoOpen = on; infoEl.hidden = !on;
+  if (infoBtn) infoBtn.setAttribute('aria-expanded', String(on));
+  if (on) buildInfo();
+  if (!quiet) { address(); if (on) reveal(infoEl); }
+}
+/**
+ * What a press has just put up under the picture is brought into sight, if it lies below the foot of the screen: the
+ * page moves up by what is missing, and never by more than leaves the head of the picture in sight. (On a wide screen
+ * there is nothing to do: the picture is sized so that what stands under it is in sight, and the ⓘ opens over it.)
+ */
+function reveal(el) {
+  if (!el || !slotMain || typeof window.scrollBy !== 'function') return;
+  const over = el.getBoundingClientRect().bottom + 8 - window.innerHeight, room = slotMain.getBoundingClientRect().top - 8;
+  if (over > 0 && room > 0) window.scrollBy(0, Math.min(over, room));
 }
 function paneOff() { if (paneOn) { paneOn = false; try { pane.set(null); } catch { /* it draws nothing either way */ } } stage2.dataset.pane = '0'; }
 /** The print as the pane takes it: ONE outline for every kind of comma (it lays the copies), in the picture's coordinates. */
@@ -405,7 +459,7 @@ stage2.addEventListener('keydown', (ev) => {
   settleAll(); panePush(false);
   refreshPreview(); address();
 }, { capture: true });
-p2El.addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch' || !paneOn) return; const r = disc.rect(), q = disc.toPoint(ev.clientX - r.left, ev.clientY - r.top); ev.currentTarget.style.cursor = q && hitAt(q.p, disc.unitAt(q.p)) ? 'pointer' : ''; });
+p2El.addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch' || !paneOn) return; if (!decomposing) { ev.currentTarget.style.cursor = ''; return; } const r = disc.rect(), q = disc.toPoint(ev.clientX - r.left, ev.clientY - r.top); ev.currentTarget.style.cursor = q && hitAt(q.p, disc.unitAt(q.p)) ? 'pointer' : ''; });
 /**
  * For the checks: the Pattern pane as it is seen, all its canvases one over the other (the pane's WebGL canvas, its
  * 2D canvas, this page's own), as pixels: { w, data }. The pane is drawn at once, so that its WebGL canvas can be read.
@@ -431,7 +485,7 @@ function shot() {
 function hush() { $('hint3').dataset.off = '1'; }
 /** The feature under a point of the pattern, as the engine names it (the pattern's own list numbers every feature: cone points, then the ends of handles). */
 const hitAt = (p, unit) => { const h = sc ? pick(m, { ...sc, lines: sc.lines.filter((l) => l.mirror) }, p, Math.min(1.3, Math.max(0.42, 15 * unit)), Math.max(0.1, 7 * unit)) : null; return h && h.f !== undefined ? (h.f < feats.length ? feats[h.f].end : (feats.find((x) => x.kind === 'crown' && x.corners.includes(h.f - feats.length)) || {}).end || null) : h; };
-$('c2').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch') return; const r = disc.rect(), at = disc.toPoint(ev.clientX - r.left, ev.clientY - r.top); ev.currentTarget.style.cursor = at && hitAt(at.p, disc.unitAt(at.p)) ? 'pointer' : ''; });
+$('c2').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch') return; if (!decomposing) { ev.currentTarget.style.cursor = ''; return; } const r = disc.rect(), at = disc.toPoint(ev.clientX - r.left, ev.clientY - r.top); ev.currentTarget.style.cursor = at && hitAt(at.p, disc.unitAt(at.p)) ? 'pointer' : ''; });
 
 /**
  * Move the pattern: what is at `from` comes to `to` (points of the disc, or of the plane), as under a finger (a drag,
@@ -864,6 +918,7 @@ function refreshPreview() { pv = sel.length === 2 ? preview(m, sel[0], sel[1]) :
 function choose(item) {
   flushSlide(false);
   slid = null;
+  if (item && !decomposing) setDecompose(true, true);                       // (what is chosen is shown with all that goes with it)
   if (!item) sel = [];
   else if (sel.some((e) => same(e, item))) sel = sel.filter((e) => !same(e, item));
   else { sel.push(item); if (sel.length > 2) sel.shift(); }
@@ -1088,6 +1143,15 @@ function joinNow(id) {
 // figure stands (g), what is chosen (s), and whether the cuts are drawn. What a fresh page would show anyway is left
 // out, so that a fresh page's address stays short.
 const EYE0 = { az: -0.32, el: 0.2, zoom: 1 };
+/**
+ * Is Decompose pressed on a page opened at an address that does not say? Where there is something of it to show: a
+ * cut that was made (not a handle's waist, a mirror or a crown's neck, which are there from the start), or a feature
+ * chosen. So an address written before Thu 3 Dec 2026 opens with its cuts' cards as it did, and a bare one stays bare.
+ */
+const madeCut = (c) => c.o === undefined && c.mir === undefined && c.crown === undefined;
+const decByDefault = (model, chosen) => chosen || cutsOf(model).some(madeCut);
+/** What the address says of Decompose: nothing where it is as a page opened there would have it. */
+const decFlag = () => (decomposing === decByDefault(m, sel.length > 0) ? '' : 'dec=' + (decomposing ? 1 : 0));
 const r3 = (x) => String(Math.round(x * 1e3) / 1e3);
 let fresh = { key: '', v: '', g: '' };
 /** What a page opened on the bare address of this shape would show: where its pattern stands, how its figure stands. */
@@ -1117,6 +1181,8 @@ function fullAddress() {
   if (g && g !== f.g) parts.push('g=' + g);
   if (sel.length) parts.push('s=' + sel.map(tok.of).join(''));
   if (mainTab === 'surface') parts.push('tab=surface');                    // (the pattern is the main picture unless this says otherwise)
+  // (the simplified page has neither: Decompose always holds there, and it has no ⓘ)
+  if (workEl) { const d = decFlag(); if (d) parts.push(d); if (infoOpen) parts.push('info=1'); }
   return parts.join('&');
 }
 /** Is the page shown inside another (Spacesheep's viewer)? Then its own address is out of sight. */
@@ -1136,7 +1202,8 @@ function address() {
   if (a === addrLast) return;
   addrLast = a;
   try { history.replaceState(null, '', '#' + a); } catch { /* a sandboxed frame may refuse; the page works without */ }
-  if ($('full')) $('full').href = FULL + '#' + a;                          // (the simplified page: the full one opens on this very state)
+  // (the simplified page: the full one opens on this very state, with Decompose pressed as it is here)
+  if ($('full')) { const d = decFlag(); $('full').href = FULL + '#' + a + (d ? '&' + d : ''); }
   if (framed) { try { window.parent.postMessage({ type: 'ss-hash', hash: '#' + a.replace(/[^A-Za-z0-9_.=&/-]/g, (ch) => '%' + ch.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')) }, '*'); } catch { /* no page around this one that listens */ } }
 }
 /** ... or soon: while something is dragged, three times a second at most (browsers refuse more) */
@@ -1150,6 +1217,7 @@ function lookOf(hash, model) {
     print: PRINTS.includes(q.get('print')) ? q.get('print') : 'chain', theta: Array.from({ length: n }, (_, f) => (Number.isFinite(a[f]) ? a[f] : 0)),
     eye: eye.length === 3 && eye.every(Number.isFinite) ? { az: eye[0], el: lim(eye[1], -1.45, 1.45), zoom: lim(eye[2], 0.45, 3.5) } : { ...EYE0 },
     g: q.get('g') || '', s: q.get('s') || '', tab: q.get('tab') === 'surface' ? 'surface' : 'pattern',
+    dec: q.has('dec') ? q.get('dec') !== '0' : decByDefault(model, !!q.get('s')), info: q.get('info') === '1',
   };
 }
 function load(model, { keepField = false, look = null } = {}) {
@@ -1167,7 +1235,7 @@ function load(model, { keepField = false, look = null } = {}) {
   print.polys = polysFor(m, print.size);
   print.theta = look ? look.theta : new Array(n).fill(0);
   if (look) print.kind = look.print;
-  if (look) setMain(look.tab, true);
+  if (look) { setMain(look.tab, true); setDecompose(look.dec, true); setInfo(look.info, true); }
   // (every feature has its cell, the ends of handles too: any surface can be shown in any of the prints)
   listed(print.kind);
   if (printEl) printEl.value = print.kind;
@@ -1183,6 +1251,7 @@ function load(model, { keepField = false, look = null } = {}) {
   field.dataset.on = chip ? '0' : '1';
   { const pop = $('custom-pop'); pop.hidden = true; pop.textContent = ''; }   // (and its link, if it named a frieze, goes with it)
   buildCards(); $('status').innerHTML = '';
+  if (infoOpen) buildInfo();
   // (and what was chosen)
   if (look && look.s) { const tok = endTokens(m); sel = [...look.s].map((ch) => tok.end(ch)).filter(Boolean).slice(-2); refreshPreview(); }
   say(); syncCards();
@@ -1258,7 +1327,7 @@ window.addEventListener('hashchange', () => {
   const d = decode(location.hash);
   if (d) load(d, { look: lookOf(location.hash, d) });
 });
-window.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') choose(null); else if ((ev.key === 'c' || ev.key === 'C') && !ev.metaKey && !ev.ctrlKey && document.activeElement !== $('custom-in')) { if (!$('cut').disabled) cutNow(); } });
+window.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { if (!sel.length && infoOpen) setInfo(false); else choose(null); } else if ((ev.key === 'c' || ev.key === 'C') && !ev.metaKey && !ev.ctrlKey && document.activeElement !== $('custom-in')) { if (!$('cut').disabled) cutNow(); } });
 if (typeof ResizeObserver === 'function') new ResizeObserver(() => { disc.invalidateSize(); dirty2 = true; request(); }).observe($('c2'));
 // Where the two canvases lie on the page is kept from one use to the next (no layout is read while a hand moves), and
 // read anew after a scroll, a resize, and when a hand comes down. What stands above them can grow with none of these:
@@ -1280,8 +1349,9 @@ if (typeof ResizeObserver === 'function') {
     }
     if (moved) { disc.invalidateRect(); stage.invalidateRect(); }
   });
-  const bar = document.querySelector('.feat-bar');
-  for (const el of [document.querySelector('header.top'), document.querySelector('.ctrl-bar'), document.querySelector('.win-head'), bar, $('pane3'), $('pane2'), bar ? null : $('feats')]) if (el) shifted.observe(el);
+  // (on the full page that is the title, with the paragraph the "?" opens, and the row of surfaces: the features
+  // stand under the picture there since Thu 3 Dec 2026. On the simplified page they are still over the surface.)
+  for (const el of [document.querySelector('header.top'), document.querySelector('.ctrl-bar'), $('pane3'), $('pane2'), workEl ? null : $('feats')]) if (el) shifted.observe(el);
 }
 function theme() {
   const dark = isDark();
@@ -1293,11 +1363,21 @@ function theme() {
 }
 if (mq) { if (mq.addEventListener) mq.addEventListener('change', theme); else if (mq.addListener) mq.addListener(theme); }
 if ($('theme')) $('theme').addEventListener('click', () => setTheme(isDark() ? 'light' : 'dark'));
+// The "?" beside the title opens what the page does, which stood over everything until Thu 3 Dec 2026 (his ask from
+// the phone: "hide the top paragraph (maybe link or expandible explanation)"); its last words open the notes.
+{
+  const btn = $('about-btn'), box = $('about');
+  if (btn && box) btn.addEventListener('click', () => { box.hidden = !box.hidden; btn.setAttribute('aria-expanded', String(!box.hidden)); });
+  if ($('about-more')) $('about-more').addEventListener('click', () => { const n = $('notes'); if (!n) return; n.open = true; n.scrollIntoView({ block: 'start' }); });
+}
+if (decBtn) decBtn.addEventListener('click', () => setDecompose(!decomposing));
+if (infoBtn) infoBtn.addEventListener('click', () => setInfo(!infoOpen));
 
 // ---------------------------------------------------------------------------------------------------------------
 // Which picture is the main one (his ask, Wed 2 Dec 2026: "the Poincaré disk should be the main window, and I should
-// have a tab to see the surface, maybe on the right somewhere"). The two tabs at the head of the window say; the
-// other picture stands small beside it on a wide screen and is not seen on a narrow one. The pictures themselves
+// have a tab to see the surface, maybe on the right somewhere"). The two tabs under the picture say (at its head
+// until Thu 3 Dec 2026: "The "Pattern", and "Surface" selectors should be at the bottom"); the other picture stands
+// small beside it on a wide screen while Decompose is pressed, and is not seen otherwise. The pictures themselves
 // change places (each keeps its canvases, and what is drawn on them); Cut stands on the main one.
 for (const b of document.querySelectorAll('.tab')) {
   b.addEventListener('click', () => setMain(b.dataset.tab));
@@ -1345,4 +1425,4 @@ theme();
 coiCtrl.init();
 if (!stage.ok) $('hint3').textContent = 'This browser has no WebGL2: the surface cannot be drawn here.';
 // for the checks (tools/check.mjs): the page's state in plain words
-window.fn = { weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: wv.W.classes.map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })) } : null), state: () => ({ sig: sigText(m), kind: m.kind, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), listed: printEl ? [...printEl.options].map((o) => o.value) : [], main: mainTab, dark: isDark(), settling: disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }), motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()) }, choose: (k) => choose(k), setPrint, setMain, setTheme, names: () => disc.names(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };
+window.fn = { weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: wv.W.classes.map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })) } : null), state: () => ({ sig: sigText(m), kind: m.kind, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), listed: printEl ? [...printEl.options].map((o) => o.value) : [], main: mainTab, dec: decomposing, info: infoOpen, about: !!($('about') && !$('about').hidden), dark: isDark(), settling: disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }), motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()) }, choose: (k) => choose(k), setPrint, setMain, setDecompose, setInfo, describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };
