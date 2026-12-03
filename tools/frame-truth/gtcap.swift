@@ -9,6 +9,7 @@
 //
 // Usage:
 //   gtcap displays                                     list displays as JSON
+//   gtcap clocks  [--seconds N]                        each display's refresh clock: period, tick time
 //   gtcap locate  [--display ID]                       find the code strip, print its place
 //   gtcap record  [--display ID] --seconds N --out FILE.csv [--watch ID] [--png DIR] [--full]
 //   gtcap stream  [--display ID] [--seconds N]         live: one JSON line per event on stdout
@@ -284,7 +285,7 @@ func fail(_ msg: String) -> Never {
 
 let mode = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "help"
 if mode == "help" || mode == "--help" {
-  print("usage: gtcap displays | gtcap locate [--display ID] | gtcap record [--display ID] --seconds N --out FILE.csv [--watch ID] [--png DIR] [--full] | gtcap stream [--display ID] [--seconds N]")
+  print("usage: gtcap displays | gtcap clocks [--seconds N] | gtcap locate [--display ID] | gtcap record [--display ID] --seconds N --out FILE.csv [--watch ID] [--png DIR] [--full] | gtcap stream [--display ID] [--seconds N]")
   exit(0)
 }
 
@@ -302,6 +303,53 @@ if mode == "displays" {
   var locked = false
   if let d = CGSessionCopyCurrentDictionary() as? [String: Any], let l = d["CGSSessionScreenIsLocked"] as? Bool { locked = l }
   print("{\"screenLocked\":\(locked),\"canRecord\":\(CGPreflightScreenCaptureAccess()),\"displays\":[" + items.joined(separator: ",") + "]}")
+  exit(0)
+}
+
+if mode == "clocks" {
+  // The refresh clock of every display, from CVDisplayLink: its period and where its ticks fall
+  // (mach time, ns). Two displays never share a clock; how fast one slides past the other says how
+  // long a recording must be to have seen every alignment of the two. Records nothing and needs no
+  // permission.
+  final class Ticks { var t: [UInt64] = []; let lock = NSLock() }
+  let seconds = Double(argValue("--seconds") ?? "2") ?? 2
+  var links: [(CGDirectDisplayID, CVDisplayLink, Ticks)] = []
+  for s in NSScreen.screens {
+    let id = (s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
+    var link: CVDisplayLink?
+    guard CVDisplayLinkCreateWithCGDisplay(id, &link) == kCVReturnSuccess, let l = link else { continue }
+    let ticks = Ticks()
+    CVDisplayLinkSetOutputHandler(l) { _, _, out, _, _ in
+      let h = out.pointee.hostTime
+      ticks.lock.withLock { ticks.t.append(h) }
+      return kCVReturnSuccess
+    }
+    CVDisplayLinkStart(l)
+    links.append((id, l, ticks))
+  }
+  Thread.sleep(forTimeInterval: seconds)
+  for (_, l, _) in links { CVDisplayLinkStop(l) }
+  var items: [String] = []
+  for (id, _, ticks) in links {
+    let all = ticks.lock.withLock { ticks.t }.map { Double(machToNs($0)) }
+    let t = Array(all.dropFirst(min(12, all.count / 4)))     // the first ticks of a link are still settling
+    guard t.count >= 8 else { continue }
+    var d: [Double] = []
+    for i in 1..<t.count { d.append(t[i] - t[i - 1]) }
+    let guess = d.sorted()[d.count / 2]
+    let xs = t.map { (($0 - t[0]) / guess).rounded() }
+    let n = Double(t.count)
+    let mx = xs.reduce(0, +) / n, my = t.reduce(0, +) / n
+    var sxx = 0.0, sxy = 0.0
+    for i in 0..<t.count { sxx += (xs[i] - mx) * (xs[i] - mx); sxy += (xs[i] - mx) * (t[i] - my) }
+    let period = sxy / sxx
+    var ss = 0.0
+    for i in 0..<t.count { let r = t[i] - (my + period * (xs[i] - mx)); ss += r * r }
+    let last = my + period * (xs[xs.count - 1] - mx)     // the fitted time of the last tick
+    items.append(String(format: "{\"id\":%u,\"builtin\":%@,\"periodNs\":%.2f,\"hz\":%.5f,\"tickNs\":%.0f,\"ticks\":%d,\"residNs\":%.0f}",
+                        id, CGDisplayIsBuiltin(id) != 0 ? "true" : "false", period, 1e9 / period, last, t.count, (ss / n).squareRoot()))
+  }
+  print("{\"atNs\":\(machToNs(mach_absolute_time())),\"atWallMs\":\(String(format: "%.3f", Date().timeIntervalSince1970 * 1000.0)),\"clocks\":[" + items.joined(separator: ",") + "]}")
   exit(0)
 }
 
@@ -636,7 +684,8 @@ Task {
     let startWallMs = Date().timeIntervalSince1970 * 1000.0
     try await stream.startCapture()
     print("recording \(seconds)s, rect px \(rectPx), capture \(cfg.width)x\(cfg.height)")
-    try await Task.sleep(nanoseconds: UInt64(seconds * 1e9))
+    // (a plain Task.sleep may oversleep by several percent on a long wait: 19 s on 310)
+    try await Task.sleep(for: .seconds(seconds), tolerance: .milliseconds(20))
     try await stream.stopCapture()
     let endNs = machToNs(mach_absolute_time())
     if let ws = watchStream {

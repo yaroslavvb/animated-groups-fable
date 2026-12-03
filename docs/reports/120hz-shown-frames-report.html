@@ -42,6 +42,8 @@
   tr:last-child td { border-bottom: 0; }
   th { font-size: 0.78rem; font-weight: 700; color: var(--muted); background: #fafbfc; }
   td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  table.runs th:last-child, table.runs td:last-child { min-width: 15em; }
+  table.runs td:nth-child(2) { white-space: nowrap; }
   .yes { font-weight: 700; }
   .no { color: var(--muted); }
   ul { padding-left: 20px; margin: 8px 0; }
@@ -60,9 +62,9 @@
 </head>
 <body>
 <main class="wrap">
-  <p class="meta" data-ss-id="top-p-1">120 Hz report · <time datetime="2026-12-02T23:10:00-08:00">2 Dec 2026</time> · MacBook Pro M5 Max, macOS 26.6.2, Chrome 158.0.8127.91, built-in 120 Hz panel plus a Dell U3219Q at 60 Hz · two sessions of recordings, 17:25 and 22:44</p>
+  <p class="meta" data-ss-id="top-p-1">120 Hz report · <time datetime="2026-12-03T10:40:00-08:00">3 Dec 2026</time> · MacBook Pro M5 Max, macOS 26.6.2, Chrome 158.0.8127.91, built-in 120 Hz panel plus a Dell U3219Q at 60 Hz · three sessions of recordings: 2 Dec at 17:25 and 22:44, 3 Dec at 09:47 with the panel set to 60 Hz</p>
   <h1 data-ss-id="top-h1-1">On the M5, the 120 Hz panel skips frames when the other screen redraws</h1>
-  <p class="lede" data-ss-id="top-p-2">The sync test showed a climbing <code>JS STREAK</code> while the VSYNC pad visibly flashed. Both were right. The page drew every frame on time, Chrome handed every frame to macOS on time, and the window server still left some of them off the screen: the ones due just before the Dell's refresh, whenever the Dell had something to redraw. A plain native app loses frames the same way, so this is macOS and not Chrome. Nothing a page can read reports it, and a page cannot record its own screen well enough to find out, so the fix is a recorder outside the browser that reads the screen and tells the page.</p>
+  <p class="lede" data-ss-id="top-p-2">The sync test showed a climbing <code>JS STREAK</code> while the VSYNC pad visibly flashed. Both were right. The page drew every frame on time, Chrome handed every frame to macOS on time, and the window server still left some of them off the screen: the ones due just before the Dell's refresh, whenever the Dell had something to redraw. A plain native app loses frames the same way, so this is macOS and not Chrome. Nothing a page can read reports it, and a page cannot record its own screen well enough to find out, so the fix is a recorder outside the browser that reads the screen and tells the page. With the panel set to a fixed 60 Hz, the same Dell animation costs about one frame every 7 seconds instead of about 13 a second.</p>
   <nav class="nav" aria-label="Related pages" data-ss-id="top-nav-1">
     <a class="primary" href="../120hz-sync-test-fable.html">Sync test, Fable fork</a>
     <a href="../120hz-sync-test.html">Original sync test</a>
@@ -73,7 +75,7 @@
     <div class="kpi hot" data-ss-id="top-kpi-1"><div class="val">22.5<small> /s</small></div><div class="lab">frames never shown on the built-in panel while the Dell ran a 60 fps animation</div><div class="delta">1.1 /s with the Dell still</div></div>
     <div class="kpi hot" data-ss-id="top-kpi-2"><div class="val">48<small> %</small></div><div class="lab">of built-in refreshes passed over when a new Dell frame followed 5 to 6 ms later</div><div class="delta">1 in 1,216 when none did</div></div>
     <div class="kpi" data-ss-id="top-kpi-3"><div class="val">16.9<small> /s</small></div><div class="lab">lost by a native Core Animation app under the same 60 fps Dell: not Chrome's doing</div><div class="delta">1.1 /s with the Dell still</div></div>
-    <div class="kpi" data-ss-id="top-kpi-4"><div class="val">0</div><div class="lab">rAF intervals longer than 1.5 refreshes, in 56,673 frames over 18 runs</div></div>
+    <div class="kpi" data-ss-id="top-kpi-4"><div class="val">0</div><div class="lab">rAF intervals longer than 1.5 refreshes, in 100,294 frames over 27 runs</div></div>
   </div>
 
   <section data-ss-section="every-frame-was-drawn-on-time">
@@ -415,18 +417,178 @@
 <pre data-ss-id="the-metric-a-recorder-outside-the-pre-1">node tools/frame-truth/live.mjs</pre>
   <p data-ss-id="the-metric-a-recorder-outside-the-p-2">Start that in a terminal on the Mac, open <code>http://127.0.0.1:8947/</code> (the recorder serves the fork page itself) and press <strong>Screen check</strong>. The <a href="../120hz-sync-test-fable.html">Pages copy</a> works too; Chrome then asks once whether the page may access other apps and services on this device, because a web page is reaching a program on the same Mac. The recorder follows the strip above the VSYNC pad and tells the page each time the cadence breaks; the page adds a third HUD line, <code>SCREEN … SKIP n (x/s) … lost m … SHOWN STREAK</code>, flashes the lamp <code>SCREEN SKIP</code>, marks the scope in pink, and matches <code>Saw Jerk</code> against it. Without the recorder the line says <code>SCREEN UNCHECKED</code>, so a long <code>JS STREAK</code> can no longer be read as a clean screen. Checked on the real screen with a 60 fps window on the Dell: in 20 seconds the recorder counted 156 refreshes off cadence and 139 frames never shown, the page showed 156 and 139, and the page's own JavaScript lines showed 0 hard drops.</p>
   <h3 data-ss-id="the-metric-a-recorder-outside-the-h3-2">From the command line, for any page</h3>
-<pre data-ss-id="the-metric-a-recorder-outside-the-pre-2">node tools/frame-truth/measure.mjs --url http://localhost:8936/your-page.html --inject --seconds 20</pre>
-  <p data-ss-id="the-metric-a-recorder-outside-the-p-3">It opens the page in a plain Chrome window on the built-in display, adds the strip if the page has none, records, and prints frames shown, refreshes held, frames never shown (and how many of them the window server also announced with an idle notice), frames off cadence, the page's own rAF statistics, and for each missing frame whether the page's rAF was late. <code>--other still</code> covers the other display with a still window for the duration; <code>--other anim</code> does the opposite. For the shape pages, compare <em>never shown</em> and <em>off cadence</em> per second between two versions under <code>--other still</code>: what remains above the still-Dell floor (one to three a second in the four runs taken) is the page's and Chrome's own doing.</p>
+<pre data-ss-id="the-metric-a-recorder-outside-the-pre-2">node tools/frame-truth/measure.mjs --url http://localhost:8936/your-page.html --inject --seconds 300</pre>
+  <p data-ss-id="the-metric-a-recorder-outside-the-p-3">It opens the page in a plain Chrome window on the built-in display, adds the strip if the page has none, records, and prints frames shown, refreshes held, frames never shown (and how many of them the window server also announced with an idle notice), frames off cadence, the page's own rAF statistics, and for each missing frame whether the page's rAF was late. <code>--other still</code> covers the other display with a still window for the duration; <code>--other anim</code> does the opposite. For the shape pages, compare <em>never shown</em> and <em>off cadence</em> per second between two versions under <code>--other still</code>: what remains above the still-Dell floor (one to three a second in the four runs taken at 120 Hz) is the page's and Chrome's own doing. With two displays the tool also reads both clocks and prints how long they take to realign (about 150 seconds with the panel at 120 Hz, 296 at 60 Hz), what share of that the recording saw, and each kind of break by alignment. A figure for comparison should come from a recording that saw a whole cycle. A stretch where the strip cannot be read, because a window was moved or covered, is cut out and listed.</p>
+
+  </section>
+<section data-ss-section="set-to-60-hz-the-panel">
+<h2 data-ss-id="set-to-60-hz-the-panel-h2-1">Set to 60 Hz, the panel shows nearly every frame</h2>
+  <p data-ss-id="set-to-60-hz-the-panel-p-1">On 3 Dec the built-in panel was switched from ProMotion to a fixed 60 Hz (System Settings, Displays, Refresh rate) and the fork page measured again, five minutes per condition. Under the 60 fps animation on the Dell that had cost 4 to 29 frames a second at 120 Hz, the panel lost 44 frames in 328 seconds: 0.13 a second, one frame in 448, against one in 9 at 120 Hz. With the Dell left as found it lost 0.42 a second, and behind a still window 0.49.</p>
+  <figure class="scroll" data-ss-id="set-to-60-hz-the-panel-figure-1">
+    <svg viewBox="0 0 760 318" role="img" aria-label="Frames never shown per second on the built-in display. Panel at 120 Hz: 12.7 with a 60 fps animation on the Dell, 15.3 with the Dell as found, 2.6 and 1.3 with the Dell behind a still window. Panel at 60 Hz, five minutes each: 0.13 with the animation, 0.42 as found, 0.49 behind a still window.">
+<style>.t{font:12.5px -apple-system,Segoe UI,sans-serif;fill:#16181d}.h{font:600 12.5px -apple-system,Segoe UI,sans-serif;fill:#16181d}.v{font:600 13px -apple-system,Segoe UI,sans-serif;fill:#16181d}.s{font:11px -apple-system,Segoe UI,sans-serif;fill:#5f6672}</style>
+<text class="h" x="0" y="26">Panel at 120 Hz (2 Dec)</text>
+<text class="t" x="290" y="54" text-anchor="end">Dell showing a 60 fps animation, 3 min</text>
+<rect x="300" y="38" width="294.4" height="21" fill="#b5179e"/>
+<text class="v" x="602.4" y="54">12.7</text>
+<text class="t" x="290" y="86" text-anchor="end">Dell as found, 20 s</text>
+<rect x="300" y="70" width="352.9" height="21" fill="#9aa1ad"/>
+<text class="v" x="660.9" y="86">15.3</text>
+<text class="t" x="290" y="118" text-anchor="end">Dell behind a still window, 20 s</text>
+<rect x="300" y="102" width="60.4" height="21" fill="#9aa1ad"/>
+<text class="v" x="368.4" y="118">2.6</text>
+<text class="t" x="290" y="150" text-anchor="end">the same, three minutes later</text>
+<rect x="300" y="134" width="29.6" height="21" fill="#9aa1ad"/>
+<text class="v" x="337.6" y="150">1.3</text>
+<text class="h" x="0" y="186">Panel at 60 Hz (3 Dec), five minutes each</text>
+<text class="t" x="290" y="214" text-anchor="end">Dell showing a 60 fps animation</text>
+<rect x="300" y="198" width="3.0" height="21" fill="#b5179e"/>
+<text class="v" x="311.0" y="214">0.13</text>
+<text class="t" x="290" y="246" text-anchor="end">Dell as found</text>
+<rect x="300" y="230" width="9.7" height="21" fill="#9aa1ad"/>
+<text class="v" x="317.7" y="246">0.42</text>
+<text class="t" x="290" y="278" text-anchor="end">Dell behind a still window</text>
+<rect x="300" y="262" width="11.3" height="21" fill="#9aa1ad"/>
+<text class="v" x="319.3" y="278">0.49</text>
+<line x1="300" y1="4" x2="300" y2="294" stroke="#d9dce2"/>
+<text class="s" x="300" y="312">frames per second that never reached the built-in display</text>
+</svg>
+    <figcaption>Frames never shown per second on the built-in panel, all on the fork page. The 60 Hz rows are five-minute recordings, long enough for the two displays' clocks to pass through every alignment once (below). The still-window run at 60 Hz was taken on a busier machine than the other two: the page's JavaScript lines counted 16 hard drops over it (a callback that ran late, or a long frame), against 2 and 1, and for 8 seconds the strip could not be read (a window was moved or laid over it); those seconds are left out.</figcaption>
+  </figure>
+  <p data-ss-id="set-to-60-hz-the-panel-p-2">The page's part did not change. In the 9 runs at 60 Hz its rAF intervals stayed within 15.5 to 17.8 ms. Of the frames that never appeared, 190 have the page's timing on record and every one of them was drawn on time; the other 182 were older than the page's trace. The live Screen check holds at this rate too: over 30 seconds with the Dell as found the recorder counted 27 refreshes off cadence and 27 frames never shown, the page showed 27 and 27, and its JavaScript lines showed 0 hard drops.</p>
+  <h3 data-ss-id="set-to-60-hz-the-panel-h3-1">What is left comes one refresh at a time, in two forms</h3>
+  <p data-ss-id="set-to-60-hz-the-panel-p-3">A break at 60 Hz lasts one refresh and costs one frame. In the first form the screen keeps the old frame for a refresh and the frame due then never appears, as at 120 Hz. In the second the next frame appears a refresh early, in place of the one due, and then stays for two. The three five-minute runs had 196 of the first form, 67 of the second, and 23 that combined the two or lasted a refresh longer.</p>
+  <figure class="scroll" data-ss-id="set-to-60-hz-the-panel-figure-2">
+    <svg viewBox="0 0 760 460" role="img" aria-label="Breaks per minute at each alignment of the two displays' clocks, for the three five-minute runs at 60 Hz. 138 of the 196 kept frames fell where the panel's refresh comes 4 to 10 ms before the Dell's next one; 46 of the 67 early frames where it comes 12 ms or more before. The highest bar is 85 breaks per minute.">
+<style>.t{font:11px -apple-system,Segoe UI,sans-serif;fill:#5f6672}.h{font:600 12.5px -apple-system,Segoe UI,sans-serif;fill:#16181d}</style>
+<rect x="54" y="6" width="12" height="12" fill="#b5179e"/><text class="t" x="71" y="16">kept the old frame</text>
+<rect x="203" y="6" width="12" height="12" fill="#9aa1ad"/><text class="t" x="220" y="16">next frame a refresh early</text>
+<rect x="392" y="6" width="12" height="12" fill="#c9ced6"/><text class="t" x="409" y="16">mixture</text>
+<text class="h" x="54" y="37">Dell showing a 60 fps animation</text>
+<line x1="54" y1="136.0" x2="748" y2="136.0" stroke="#d9dce2"/><text class="t" x="48" y="140.0" text-anchor="end">0</text>
+<line x1="54" y1="90.0" x2="748" y2="90.0" stroke="#d9dce2"/><text class="t" x="48" y="94.0" text-anchor="end">50</text>
+<line x1="54" y1="44.0" x2="748" y2="44.0" stroke="#d9dce2"/><text class="t" x="48" y="48.0" text-anchor="end">100</text>
+<rect x="55.5" y="132.9" width="38.6" height="3.1" fill="#b5179e"/>
+<rect x="222.1" y="120.5" width="38.6" height="15.5" fill="#b5179e"/>
+<rect x="263.7" y="117.3" width="38.6" height="18.7" fill="#b5179e"/>
+<rect x="305.3" y="125.8" width="38.6" height="10.2" fill="#b5179e"/>
+<rect x="305.3" y="123.2" width="38.6" height="2.6" fill="#9aa1ad"/>
+<rect x="347.0" y="134.4" width="38.6" height="1.6" fill="#b5179e"/>
+<rect x="347.0" y="129.8" width="38.6" height="4.7" fill="#9aa1ad"/>
+<rect x="388.6" y="132.2" width="38.6" height="3.8" fill="#9aa1ad"/>
+<rect x="430.2" y="126.7" width="38.6" height="9.3" fill="#9aa1ad"/>
+<rect x="471.9" y="129.8" width="38.6" height="6.2" fill="#9aa1ad"/>
+<rect x="513.5" y="132.9" width="38.6" height="3.1" fill="#b5179e"/>
+<rect x="596.8" y="120.5" width="38.6" height="15.5" fill="#9aa1ad"/>
+<rect x="638.4" y="129.8" width="38.6" height="6.2" fill="#9aa1ad"/>
+<rect x="680.1" y="132.9" width="38.6" height="3.1" fill="#b5179e"/>
+<rect x="680.1" y="123.6" width="38.6" height="9.3" fill="#9aa1ad"/>
+<rect x="721.7" y="117.4" width="24.8" height="18.6" fill="#9aa1ad"/>
+<text class="t" x="54.0" y="150" text-anchor="middle">0</text>
+<text class="t" x="137.3" y="150" text-anchor="middle">2</text>
+<text class="t" x="220.6" y="150" text-anchor="middle">4</text>
+<text class="t" x="303.8" y="150" text-anchor="middle">6</text>
+<text class="t" x="387.1" y="150" text-anchor="middle">8</text>
+<text class="t" x="470.4" y="150" text-anchor="middle">10</text>
+<text class="t" x="553.7" y="150" text-anchor="middle">12</text>
+<text class="t" x="636.9" y="150" text-anchor="middle">14</text>
+<text class="t" x="720.2" y="150" text-anchor="middle">16</text>
+<text class="h" x="54" y="173">Dell as found</text>
+<line x1="54" y1="272.0" x2="748" y2="272.0" stroke="#d9dce2"/><text class="t" x="48" y="276.0" text-anchor="end">0</text>
+<line x1="54" y1="226.0" x2="748" y2="226.0" stroke="#d9dce2"/><text class="t" x="48" y="230.0" text-anchor="end">50</text>
+<line x1="54" y1="180.0" x2="748" y2="180.0" stroke="#d9dce2"/><text class="t" x="48" y="184.0" text-anchor="end">100</text>
+<rect x="97.1" y="268.9" width="38.6" height="3.1" fill="#b5179e"/>
+<rect x="138.8" y="268.9" width="38.6" height="3.1" fill="#b5179e"/>
+<rect x="180.4" y="268.9" width="38.6" height="3.1" fill="#b5179e"/>
+<rect x="222.1" y="250.2" width="38.6" height="21.8" fill="#b5179e"/>
+<rect x="263.7" y="265.8" width="38.6" height="6.2" fill="#b5179e"/>
+<rect x="305.3" y="253.3" width="38.6" height="18.7" fill="#b5179e"/>
+<rect x="305.3" y="250.2" width="38.6" height="3.1" fill="#c9ced6"/>
+<rect x="347.0" y="231.6" width="38.6" height="40.4" fill="#b5179e"/>
+<rect x="347.0" y="228.5" width="38.6" height="3.1" fill="#c9ced6"/>
+<rect x="388.6" y="219.2" width="38.6" height="52.8" fill="#b5179e"/>
+<rect x="388.6" y="213.9" width="38.6" height="5.3" fill="#9aa1ad"/>
+<rect x="430.2" y="219.1" width="38.6" height="52.9" fill="#b5179e"/>
+<rect x="430.2" y="216.0" width="38.6" height="3.1" fill="#9aa1ad"/>
+<rect x="430.2" y="194.3" width="38.6" height="21.8" fill="#c9ced6"/>
+<rect x="471.9" y="268.9" width="38.6" height="3.1" fill="#b5179e"/>
+<rect x="471.9" y="262.7" width="38.6" height="6.2" fill="#9aa1ad"/>
+<rect x="513.5" y="265.8" width="38.6" height="6.2" fill="#b5179e"/>
+<rect x="513.5" y="259.6" width="38.6" height="6.2" fill="#9aa1ad"/>
+<rect x="555.2" y="250.2" width="38.6" height="21.8" fill="#9aa1ad"/>
+<rect x="596.8" y="256.5" width="38.6" height="15.5" fill="#9aa1ad"/>
+<rect x="638.4" y="259.6" width="38.6" height="12.4" fill="#b5179e"/>
+<rect x="638.4" y="250.2" width="38.6" height="9.3" fill="#9aa1ad"/>
+<rect x="680.1" y="262.7" width="38.6" height="9.3" fill="#b5179e"/>
+<rect x="680.1" y="256.5" width="38.6" height="6.2" fill="#9aa1ad"/>
+<rect x="721.7" y="267.3" width="24.8" height="4.7" fill="#9aa1ad"/>
+<text class="t" x="54.0" y="286" text-anchor="middle">0</text>
+<text class="t" x="137.3" y="286" text-anchor="middle">2</text>
+<text class="t" x="220.6" y="286" text-anchor="middle">4</text>
+<text class="t" x="303.8" y="286" text-anchor="middle">6</text>
+<text class="t" x="387.1" y="286" text-anchor="middle">8</text>
+<text class="t" x="470.4" y="286" text-anchor="middle">10</text>
+<text class="t" x="553.7" y="286" text-anchor="middle">12</text>
+<text class="t" x="636.9" y="286" text-anchor="middle">14</text>
+<text class="t" x="720.2" y="286" text-anchor="middle">16</text>
+<text class="h" x="54" y="309">Dell behind a still window</text>
+<line x1="54" y1="408.0" x2="748" y2="408.0" stroke="#d9dce2"/><text class="t" x="48" y="412.0" text-anchor="end">0</text>
+<line x1="54" y1="362.0" x2="748" y2="362.0" stroke="#d9dce2"/><text class="t" x="48" y="366.0" text-anchor="end">50</text>
+<line x1="54" y1="316.0" x2="748" y2="316.0" stroke="#d9dce2"/><text class="t" x="48" y="320.0" text-anchor="end">100</text>
+<rect x="55.5" y="386.2" width="38.6" height="21.8" fill="#b5179e"/>
+<rect x="97.1" y="392.5" width="38.6" height="15.5" fill="#b5179e"/>
+<rect x="138.8" y="386.3" width="38.6" height="21.7" fill="#b5179e"/>
+<rect x="180.4" y="376.9" width="38.6" height="31.1" fill="#b5179e"/>
+<rect x="222.1" y="386.2" width="38.6" height="21.8" fill="#b5179e"/>
+<rect x="263.7" y="376.9" width="38.6" height="31.1" fill="#b5179e"/>
+<rect x="305.3" y="376.9" width="38.6" height="31.1" fill="#b5179e"/>
+<rect x="305.3" y="370.7" width="38.6" height="6.2" fill="#c9ced6"/>
+<rect x="347.0" y="395.6" width="38.6" height="12.4" fill="#b5179e"/>
+<rect x="347.0" y="392.5" width="38.6" height="3.1" fill="#9aa1ad"/>
+<rect x="388.6" y="373.8" width="38.6" height="34.2" fill="#b5179e"/>
+<rect x="388.6" y="370.7" width="38.6" height="3.1" fill="#9aa1ad"/>
+<rect x="388.6" y="352.0" width="38.6" height="18.7" fill="#c9ced6"/>
+<rect x="430.2" y="361.4" width="38.6" height="46.6" fill="#b5179e"/>
+<rect x="430.2" y="345.8" width="38.6" height="15.5" fill="#c9ced6"/>
+<rect x="471.9" y="404.9" width="38.6" height="3.1" fill="#b5179e"/>
+<rect x="513.5" y="403.9" width="38.6" height="4.1" fill="#9aa1ad"/>
+<rect x="555.2" y="404.1" width="38.6" height="3.9" fill="#b5179e"/>
+<rect x="555.2" y="400.3" width="38.6" height="3.9" fill="#c9ced6"/>
+<rect x="596.8" y="404.9" width="38.6" height="3.1" fill="#9aa1ad"/>
+<rect x="680.1" y="394.8" width="38.6" height="13.2" fill="#b5179e"/>
+<rect x="680.1" y="376.2" width="38.6" height="18.5" fill="#9aa1ad"/>
+<rect x="721.7" y="380.1" width="24.8" height="27.9" fill="#b5179e"/>
+<rect x="721.7" y="352.1" width="24.8" height="27.9" fill="#9aa1ad"/>
+<text class="t" x="54.0" y="422" text-anchor="middle">0</text>
+<text class="t" x="137.3" y="422" text-anchor="middle">2</text>
+<text class="t" x="220.6" y="422" text-anchor="middle">4</text>
+<text class="t" x="303.8" y="422" text-anchor="middle">6</text>
+<text class="t" x="387.1" y="422" text-anchor="middle">8</text>
+<text class="t" x="470.4" y="422" text-anchor="middle">10</text>
+<text class="t" x="553.7" y="422" text-anchor="middle">12</text>
+<text class="t" x="636.9" y="422" text-anchor="middle">14</text>
+<text class="t" x="720.2" y="422" text-anchor="middle">16</text>
+<text class="t" x="54" y="438">ms from a refresh of the panel to the Dell's next refresh; bars: breaks per minute spent at that alignment</text>
+</svg>
+    <figcaption>Breaks per minute against the alignment of the two displays' clocks: how long before the Dell's next refresh a refresh of the panel falls. The alignment slides through its whole range once in 296 seconds, so each bar is about 18 seconds of recording. 138 of the 196 kept frames fell 4 to 10 ms before the Dell's refresh, and 46 of the 67 early frames 12 ms or more before it, which is just after the Dell's previous one.</figcaption>
+  </figure>
+  <p data-ss-id="set-to-60-hz-the-panel-p-4">So the cause has not gone; it has become rare. At 120 Hz a refresh that fell 5 to 6 ms before a new Dell frame was passed over about half the time. At 60 Hz, in the worst millisecond of the worst run, 17 refreshes in 1,065 were. The loss still comes in spells, while the clocks pass through that alignment: the run with the Dell as found lost 2.0 frames a second in its worst ten seconds and 0.3 in its median ten.</p>
+  <h3 data-ss-id="set-to-60-hz-the-panel-h3-2">Why 60 Hz and not 59.94</h3>
+  <p data-ss-id="set-to-60-hz-the-panel-p-5">The two displays do not run at the same rate, and no setting makes them. The system's timing tables (<code>display-timings.py</code>) give the Dell one 60 Hz timing at 3840 × 2160: a pixel clock of 533.25 MHz over a raster of 4000 × 2222, which is 59.9966 Hz. The panel's settings are 60, 59.9401, 50, 48 and 47.952 Hz. Read on the running displays with a display link on each (<code>gtcap clocks</code>; it agrees with the recorder's timestamps to a microsecond), the Dell refreshes at 59.9967 Hz and the panel, set to 60 Hertz, at 60.0001 Hz. Over the half hour of runs both rates wandered against the Mac's clock by 0.5 parts in a million, and together: the panel's gain on the Dell was 56.3 µs a second in each of the 6 runs that read the clocks. That is what two rates taken from one oscillator do, so the difference between them is set by the tables and does not drift.</p>
+  <p data-ss-id="set-to-60-hz-the-panel-p-6">At that rate each alignment of the two returns after 296 seconds. Set to 59.94 Hertz, the panel would run 0.057 Hz below the Dell instead of 0.0034 Hz above it, and each alignment would return after about 18 seconds: the same spells, about 17 times as often and as much shorter. 60 Hertz is the setting nearest the Dell's rate. The 59.94 setting was not measured.</p>
+  <h3 data-ss-id="set-to-60-hz-the-panel-h3-3">The price is latency, and a break twice as long</h3>
+  <p data-ss-id="set-to-60-hz-the-panel-p-7">A break at 60 Hz lasts 16.7 ms instead of 8.3. Frames also take longer to arrive. From the rAF timestamp to the refresh that first showed the frame took 1.5 to 4.5 refreshes at 60 Hz, which is 24 to 75 ms, against 20 to 37 ms at 120 Hz (2.4 to 4.4 refreshes). The depth is steady within a run and differs from run to run; why a run settles where it does was not found. Reading the clocks is not the cause: read in the middle of a run, they changed nothing.</p>
 
   </section>
 <section data-ss-section="what-this-means-for-120-hz">
 <h2 data-ss-id="what-this-means-for-120-hz-h2-1">What this means for 120 Hz work on this Mac</h2>
   <ul>
-    <li data-ss-id="what-this-means-for-120-hz-li-1"><strong>A page cannot fix these skips.</strong> They happen after its frame has been accepted. A page can only avoid adding its own: late rAF callbacks and long frames are still what the first two HUD lines measure, and they still matter.</li>
-    <li data-ss-id="what-this-means-for-120-hz-li-2"><strong>Judge smoothness with the Dell quiet.</strong> A window repainting at 60 fps on the Dell cost the built-in panel between one frame in thirty and one in three, depending on the minute. Anything that repaints continuously there (a streaming agent session, a spinner, a video) is a candidate.</li>
-    <li data-ss-id="what-this-means-for-120-hz-li-3"><strong>The rate swings.</strong> The two displays' clocks drift, and the same Dell activity cost 29 frames a second at one moment and 4 half a minute later. Compare runs taken close together, repeat them, and prefer a run of a few minutes to one of 20 seconds.</li>
-    <li data-ss-id="what-this-means-for-120-hz-li-4"><strong>No Chrome setting avoids it.</strong> A native app is hit as well. What helps is on the system side: less redrawing on the Dell, or the Dell detached.</li>
-    <li data-ss-id="what-this-means-for-120-hz-li-5"><strong>A streak needs a named layer.</strong> <code>JS STREAK</code> is a statement about the page's scheduling. Only <code>SHOWN STREAK</code>, with the screen check on, is a statement about the screen.</li>
+    <li data-ss-id="what-this-means-for-120-hz-li-1"><strong>At 60 Hz the panel is nearly exempt.</strong> With the refresh rate set to 60 Hertz the same Dell activity cost 0.1 to 0.5 frames a second over five minutes, where 120 Hz lost 4 to 29. The price is a break of 16.7 ms instead of 8.3 and up to twice the latency. 59.94 Hertz would not be better than 60.</li>
+    <li data-ss-id="what-this-means-for-120-hz-li-2"><strong>A page cannot fix these skips.</strong> They happen after its frame has been accepted. A page can only avoid adding its own: late rAF callbacks and long frames are still what the first two HUD lines measure, and they still matter.</li>
+    <li data-ss-id="what-this-means-for-120-hz-li-3"><strong>Judge smoothness with the Dell quiet.</strong> A window repainting at 60 fps on the Dell cost the built-in panel between one frame in thirty and one in three, depending on the minute. Anything that repaints continuously there (a streaming agent session, a spinner, a video) is a candidate.</li>
+    <li data-ss-id="what-this-means-for-120-hz-li-4"><strong>The rate swings.</strong> The two displays' clocks drift, and the same Dell activity cost 29 frames a second at one moment and 4 half a minute later. Compare runs taken close together, repeat them, and prefer a run of a few minutes to one of 20 seconds.</li>
+    <li data-ss-id="what-this-means-for-120-hz-li-5"><strong>No Chrome setting avoids it.</strong> A native app is hit as well. What helps is on the system side: the panel set to 60 Hz, less redrawing on the Dell, or the Dell detached (not tried).</li>
+    <li data-ss-id="what-this-means-for-120-hz-li-6"><strong>A streak needs a named layer.</strong> <code>JS STREAK</code> is a statement about the page's scheduling. Only <code>SHOWN STREAK</code>, with the screen check on, is a statement about the screen.</li>
   </ul>
 
   </section>
@@ -438,14 +600,16 @@
     <li data-ss-id="not-established-li-3"><strong>The mechanism inside the window server.</strong> The timing says the built-in panel's refresh is passed over when the Dell's refresh is being prepared, at about two positions of the Dell's clock per cycle. Why is not visible from outside.</li>
     <li data-ss-id="not-established-li-4"><strong>A single-display control and other browsers.</strong> Not run. The Dell could not be detached from here.</li>
     <li data-ss-id="not-established-li-5"><strong>Your own Chrome profile.</strong> The runs used a fresh profile. The two presentation flags that field trials may switch on were tried and change nothing, so this is unlikely to matter.</li>
-    <li data-ss-id="not-established-li-6"><strong>60 fps content on the 120 Hz panel.</strong> One run of the fork's 60 Hz mode lost 50 strip frames a second, but in that mode every picture is submitted twice and the strip counts both, so the figure does not say what the eye sees. A count of pictures, not submissions, is still to be made.</li>
+    <li data-ss-id="not-established-li-6"><strong>A Dell timing of exactly 60 Hz.</strong> With one, the two displays would hold one alignment for hours instead of sliding through all of them every five minutes. Over DisplayPort the Dell's table has such a timing only up to 1920 × 1080 (at 60 and 59.94 Hz); another connection may offer one at full resolution. Whether the alignment the displays would then hold is a good one was not tried.</li>
+    <li data-ss-id="not-established-li-7"><strong>At 60 Hz: whose the remaining breaks are, and the 59.94 setting.</strong> No native control was run at 60 Hz, so the early-frame form may be Chrome's own doing. One cycle of the clocks was recorded per condition, on a machine that other agent sessions were drawing on, so the three rates differ by more than the Dell's state. The 59.94 Hertz setting was reasoned about, not measured.</li>
+    <li data-ss-id="not-established-li-8"><strong>60 fps content on the 120 Hz panel.</strong> One run of the fork's 60 Hz mode lost 50 strip frames a second, but in that mode every picture is submitted twice and the strip counts both, so the figure does not say what the eye sees. A count of pictures, not submissions, is still to be made.</li>
   </ul>
 
   </section>
 <section data-ss-section="the-runs">
 <h2 data-ss-id="the-runs-h2-1">The runs</h2>
   <h3 data-ss-id="the-runs-h3-1">First session, 17:25 to 17:35, nobody at the machine</h3>
-  <div class="table-wrap" data-ss-id="the-runs-table-wrap-1"><table>
+  <div class="table-wrap" data-ss-id="the-runs-table-wrap-1"><table class="runs">
     <thead><tr><th>Run</th><th>Dell</th><th class="num">Seconds</th><th class="num">Never shown</th><th class="num">Per second</th><th class="num">With idle notice</th><th class="num">rAF interval, ms</th><th class="num">rAF over 1.5 refreshes</th><th class="num">Caught by Chrome's estimate</th><th>Note</th></tr></thead>
     <tbody>
     <tr><td>1</td><td>as found</td><td class="num">20.2</td><td class="num">80</td><td class="num"><strong>3.96</strong></td><td class="num">30</td><td class="num">7.30 to 9.40</td><td class="num">0</td><td class="num">13 of 80</td><td></td></tr>
@@ -459,7 +623,7 @@
   </table></div>
   <p class="meta" data-ss-id="the-runs-p-1">A 1100 × 520 px WebGL canvas drawing the strip, a colour flip and 30 moving bars (<code>tools/frame-truth/pages/mini.html</code>), in a Chrome window on the built-in display, 120 frames a second, JavaScript about 0.1 ms a frame.</p>
   <h3 data-ss-id="the-runs-h3-2">Second session, 22:44 to 23:00, the owner at the machine with his own windows on both displays</h3>
-  <div class="table-wrap" data-ss-id="the-runs-table-wrap-2"><table>
+  <div class="table-wrap" data-ss-id="the-runs-table-wrap-2"><table class="runs">
     <thead><tr><th>Run</th><th>Dell</th><th class="num">Seconds</th><th class="num">Never shown</th><th class="num">Per second</th><th class="num">With idle notice</th><th class="num">rAF interval, ms</th><th class="num">rAF over 1.5 refreshes</th><th class="num">Caught by Chrome's estimate</th><th>Note</th></tr></thead>
     <tbody>
     <tr><td>8</td><td>as found</td><td class="num">20.6</td><td class="num">314</td><td class="num"><strong>15.26</strong></td><td class="num">234</td><td class="num">7.30 to 9.40</td><td class="num">0</td><td class="num">n/a</td><td>22:44</td></tr>
@@ -476,7 +640,23 @@
 <tr><td>19</td><td>60 fps animation</td><td class="num">179.3</td><td class="num">2282</td><td class="num"><strong>12.73</strong></td><td class="num">871</td><td class="num">7.20 to 9.50</td><td class="num">0</td><td class="num">n/a</td><td>22:57, three minutes</td></tr>
     </tbody>
   </table></div>
-  <p class="meta" data-ss-id="the-runs-p-2">The fork page itself (<code>120hz-sync-test-fable.html</code>, WebGL2, JavaScript about 0.2 ms a frame), opened and recorded by <code>tools/frame-truth/measure.mjs</code>; runs 13 and 14 are <code>native-strip</code>. Recordings, traces and the analysis scripts are in <code>tools/frame-truth</code>; the raw files are on the M5 under <code>~/drive.unsynced/artifacts/120hz-fable/runs</code> and <code>tools/frame-truth/runs</code>.</p>
+  <p class="meta" data-ss-id="the-runs-p-2">The fork page itself (<code>120hz-sync-test-fable.html</code>, WebGL2, JavaScript about 0.2 ms a frame), opened and recorded by <code>tools/frame-truth/measure.mjs</code>; runs 13 and 14 are <code>native-strip</code>.</p>
+  <h3 data-ss-id="the-runs-h3-3">Third session, 3 Dec, 09:47 to 10:18, the panel at 60 Hz, the owner at the machine and other agent sessions drawing on both displays</h3>
+  <div class="table-wrap" data-ss-id="the-runs-table-wrap-3"><table class="runs">
+    <thead><tr><th>Run</th><th>Dell</th><th class="num">Seconds</th><th class="num">Never shown</th><th class="num">Per second</th><th class="num">Kept old frame</th><th class="num">Next frame early</th><th class="num">Other breaks</th><th class="num">rAF interval, ms</th><th class="num">JS hard drops</th><th class="num">rAF to screen, ms</th><th>Started, note</th></tr></thead>
+    <tbody>
+    <tr><td>20</td><td>60 fps animation</td><td class="num">19.7</td><td class="num">3</td><td class="num"><strong>0.15</strong></td><td class="num">1</td><td class="num">2</td><td class="num">0</td><td class="num">15.6 to 17.7</td><td class="num">0</td><td class="num">41</td><td>09:47</td></tr>
+<tr><td>21</td><td>as found</td><td class="num">7.3</td><td class="num">1</td><td class="num"><strong>0.14</strong></td><td class="num">0</td><td class="num">0</td><td class="num">1</td><td class="num">15.6 to 17.7</td><td class="num">1</td><td class="num">75</td><td>09:50, Dell recorded too</td></tr>
+<tr><td>22</td><td>60 fps animation</td><td class="num">328.4</td><td class="num">44</td><td class="num"><strong>0.13</strong></td><td class="num">19</td><td class="num">25</td><td class="num">0</td><td class="num">15.5 to 17.8</td><td class="num">2</td><td class="num">74</td><td>09:52, one cycle of the clocks</td></tr>
+<tr><td>23</td><td>still window</td><td class="num">291.1</td><td class="num">142</td><td class="num"><strong>0.49</strong></td><td class="num">99</td><td class="num">17</td><td class="num">14</td><td class="num">15.6 to 17.8</td><td class="num">16</td><td class="num">24</td><td>10:00, one cycle; 7.9 s left out; page timing for the last minute only</td></tr>
+<tr><td>24</td><td>as found</td><td class="num">39.0</td><td class="num">17</td><td class="num"><strong>0.44</strong></td><td class="num">13</td><td class="num">4</td><td class="num">0</td><td class="num">15.6 to 17.8</td><td class="num">1</td><td class="num">41</td><td>10:08, clocks read in mid-run</td></tr>
+<tr><td>25</td><td>as found</td><td class="num">19.0</td><td class="num">23</td><td class="num"><strong>1.21</strong></td><td class="num">7</td><td class="num">15</td><td class="num">1</td><td class="num">15.6 to 17.7</td><td class="num">1</td><td class="num">58</td><td>10:10</td></tr>
+<tr><td>26</td><td>as found</td><td class="num">19.0</td><td class="num">10</td><td class="num"><strong>0.53</strong></td><td class="num">10</td><td class="num">0</td><td class="num">0</td><td class="num">15.6 to 17.7</td><td class="num">1</td><td class="num">58</td><td>10:10</td></tr>
+<tr><td>27</td><td>as found</td><td class="num">19.0</td><td class="num">7</td><td class="num"><strong>0.37</strong></td><td class="num">7</td><td class="num">0</td><td class="num">0</td><td class="num">15.6 to 17.7</td><td class="num">2</td><td class="num">74</td><td>10:11</td></tr>
+<tr><td>28</td><td>as found</td><td class="num">299.0</td><td class="num">125</td><td class="num"><strong>0.42</strong></td><td class="num">78</td><td class="num">25</td><td class="num">9</td><td class="num">15.6 to 17.8</td><td class="num">1</td><td class="num">41</td><td>10:12, one cycle of the clocks</td></tr>
+    </tbody>
+  </table></div>
+  <p class="meta" data-ss-id="the-runs-p-3">The fork page again. <em>Kept old frame</em> and <em>Next frame early</em> are the two forms of break described above; <em>Other breaks</em> combine them or last a refresh longer. <em>JS hard drops</em> is the page's own count since it loaded: a callback that ran about 2 ms later than usual, or a long frame. <em>rAF to screen</em> is the median time from a frame's rAF timestamp to the refresh that first showed it. Recordings, traces and the analysis scripts are in <code>tools/frame-truth</code>; the raw files are on the M5 under <code>~/drive.unsynced/artifacts/120hz-fable/runs</code> and <code>tools/frame-truth/runs</code>.</p>
 </section>
 </main>
 <script>

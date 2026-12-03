@@ -762,8 +762,9 @@
     const presLatRing = new Float64Array(64);
     let presLatHead = 0, presLatCount = 0;
 
-    // Per-frame trace for the measuring harness (main thread only): the last 16384 frames.
-    const TRACE_CAP = env.isWorker ? 0 : 16384;
+    // Per-frame trace for the measuring harness (main thread only): the last 32768 frames
+    // (nine minutes at 60 Hz, four and a half at 120 Hz: longer than one cycle of two displays' clocks).
+    const TRACE_CAP = env.isWorker ? 0 : 32768;
     const TRACE_MASK = TRACE_CAP - 1;
     const trFrame = TRACE_CAP ? new Uint32Array(TRACE_CAP) : null;
     const trRaf = TRACE_CAP ? new Float64Array(TRACE_CAP) : null;

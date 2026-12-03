@@ -41,6 +41,11 @@ export function analyze(dir, opts = {}) {
   // The first rows of a stream arrive in a burst while the recorder catches up: leave them out.
   const rows = allRows.slice(Math.min(60, Math.floor(allRows.length / 4)));
   const out = { dir: path.basename(dir), url: page ? page.url : null, display: head.display ? +head.display : null };
+  if (page) {
+    out.run = { url: page.url, seconds: page.seconds, display: page.display ? page.display.name : null, other: page.other || 'as is', flags: page.flags || '', chrome: page.chrome ? page.chrome.Browser : null };
+    // The fork page's own counters: late rAF callbacks here mean the machine was busy during the run.
+    if (page.report) out.pageCounters = { status: page.report.status, hardDrops: page.report.hardDrops, microJerks: page.report.microJerks, lateCommits: page.report.lateCommits, maxLagDevMs: page.report.maxLagDevMs };
+  }
 
   const decoded = rows.filter((r) => r.status === 0 && r.ok);
   if (decoded.length < 20) {
@@ -52,7 +57,42 @@ export function analyze(dir, opts = {}) {
   const rowDts = [];
   for (let i = 1; i < rows.length; i++) { const d = (rows[i].dNs - rows[i - 1].dNs) / 1e6; if (d > 2 && d < 60) rowDts.push(d); }
   const T = head.refreshMs ? Number(head.refreshMs) : pct(rowDts, 0.02);
-  const span = (decoded[decoded.length - 1].dNs - decoded[0].dNs) / 1e9;
+
+  // ---- stretches where the strip could not be followed
+  // A window that is moved, covered or hidden makes the strip unreadable or stops the page drawing.
+  // Such a stretch says nothing about the display, so it is cut out and listed, not counted as skips.
+  // A decoded row is trusted when it continues its neighbour's count (at most one step per refresh,
+  // plus one) within a quarter second, and belongs to a run of at least eight such rows.
+  const GAP = Math.max(15, Math.round(250 / T));
+  const good = [];
+  {
+    let chain = [], id = 0;
+    const flush = () => { if (chain.length >= 8) { id++; for (const r of chain) { r.chain = id; good.push(r); } } chain = []; };
+    for (const r of decoded) {
+      const p = chain[chain.length - 1];
+      if (p) {
+        const k = Math.max(1, Math.round((r.dNs - p.dNs) / 1e6 / T));
+        const dv = (r.v - p.v + 65536) % 65536;
+        if (!(k <= GAP && dv <= k + 1)) flush();
+      }
+      chain.push(r);
+    }
+    flush();
+  }
+  if (good.length < 20) {
+    out.error = 'too few frames that follow each other (' + good.length + ' of ' + decoded.length + ' decoded): was the code strip visible and still for the whole recording?';
+    return out;
+  }
+  const blind = [];                   // { fromNs, toNs, why }
+  for (let i = 1; i < good.length; i++) {
+    if (good[i].chain === good[i - 1].chain) continue;
+    const a = good[i - 1].dNs, b = good[i].dNs;
+    const unreadable = rows.some((r) => r.dNs > a && r.dNs < b && r.status === 0 && r.chain === undefined);
+    blind.push({ fromNs: a, toNs: b, why: unreadable ? 'strip unreadable' : 'nothing new on screen' });
+  }
+  const blindS = blind.reduce((x, b) => x + (b.toNs - b.fromNs) / 1e9, 0);
+  const inBlind = (t) => blind.some((b) => t > b.fromNs && t < b.toNs);
+  const span = (good[good.length - 1].dNs - good[0].dNs) / 1e9 - blindS;
   out.capture = {
     rows: rows.length,
     newFrames: rows.filter((r) => r.status === 0).length,
@@ -61,19 +101,16 @@ export function analyze(dir, opts = {}) {
     refreshMs: round(T, 4),
     refreshHz: round(1000 / T, 2),
     seconds: round(span, 2),
+    startedAtMs: head.startWallMs ? Math.round(Number(head.startWallMs)) : null,
   };
 
-  // Unwrap the 16-bit counter against the page trace when there is one, else by continuity.
-  let wraps = 0, prevV = decoded[0].v;
+  // Unwrap the 16-bit counter by continuity (it never runs backwards), then against the page trace when there is one.
   const nLast = tr ? tr.n : null;
-  for (const r of decoded) {
-    if (r.v < prevV - 32768) wraps++;
-    prevV = r.v;
-    r.n = r.v + wraps * 65536;
-  }
+  good[0].n = good[0].v;
+  for (let i = 1; i < good.length; i++) good[i].n = good[i - 1].n + ((good[i].v - good[i - 1].n) % 65536 + 65536) % 65536;
   if (nLast !== null) {
-    const shift = Math.round((nLast - decoded[decoded.length - 1].n) / 65536) * 65536;
-    for (const r of decoded) r.n += shift;
+    const shift = Math.round((nLast - good[good.length - 1].n) / 65536) * 65536;
+    for (const r of good) r.n += shift;
   }
 
   // Walk the rows in order; between two decoded frames count idle rows and missing counter values.
@@ -82,9 +119,11 @@ export function analyze(dir, opts = {}) {
   const offCadence = [];              // frames held longer than the usual duration
   let sameFrame = 0, idleBetween = 0, prev = null, provenEvents = 0, unprovenEvents = 0, breaks = 0, longestHold = 0;
   const events = [];
+  const trans = [];                   // every step from one shown frame to the next: { atNs, n, dv, k }
   for (const r of rows) {
     if (r.status === 1) { idleBetween++; continue; }
-    if (r.status !== 0 || !r.ok) continue;
+    if (r.status !== 0 || r.chain === undefined) continue;
+    if (prev && prev.chain !== r.chain) { prev = r; idleBetween = 0; continue; }     // across a cut-out stretch: no step to judge
     if (prev) {
       const dv = r.n - prev.n;
       const k = Math.max(1, Math.round((r.dNs - prev.dNs) / 1e6 / T));
@@ -99,9 +138,10 @@ export function analyze(dir, opts = {}) {
           const proven = k >= 2 && idleBetween >= k - 1;
           if (proven) provenEvents++; else unprovenEvents++;
           for (let m = prev.n + 1; m < r.n; m++) skipped.push({ n: m, proven });
-          events.push({ after: prev.n, next: r.n, heldRefreshes: k - 1, proven, tMs: round((prev.dNs - decoded[0].dNs) / 1e6, 1) });
+          events.push({ after: prev.n, next: r.n, heldRefreshes: k - 1, proven, tMs: round((prev.dNs - good[0].dNs) / 1e6, 1), atNs: prev.dNs });
         }
         prev.k = k;
+        trans.push({ atNs: prev.dNs, n: prev.n, dv, k });
       }
     }
     prev = r;
@@ -110,8 +150,34 @@ export function analyze(dir, opts = {}) {
   let modeK = 1, modeCount = 0, totalShown = 0, heldRefreshes = 0;
   for (const [k, c] of durations) { totalShown += c; if (c > modeCount) { modeCount = c; modeK = k; } }
   for (const [k, c] of durations) if (k > modeK) heldRefreshes += (k - modeK) * c;
-  for (const r of decoded) if (r.k !== undefined && r.k !== modeK) offCadence.push(r.n);
+  for (const r of good) if (r.k !== undefined && r.k !== modeK) offCadence.push(r.n);
   const provenSkipped = skipped.filter((s) => s.proven).length;
+
+  // A hitch is one visible break of the cadence: one or two neighbouring steps that are not
+  // "the next frame, after the usual number of refreshes". Four kinds:
+  //   keptOld  the screen kept the old frame for a refresh, and the frame due then never appeared
+  //   early    the next frame appeared a refresh early in place of its predecessor, then stayed for two
+  //   late     a frame arrived a refresh late; nothing was lost, everything after it is a refresh later
+  //   jump     a frame was left out and nothing was held; everything after it is a refresh sooner
+  const hitches = [];
+  for (const a of trans) {
+    if (a.dv === 1 && a.k === modeK) continue;
+    const last = hitches[hitches.length - 1];
+    if (last && a.atNs - last.endNs <= 1.5 * modeK * T * 1e6) { last.parts.push(a); last.endNs = a.atNs + a.k * T * 1e6; }
+    else hitches.push({ atNs: a.atNs, endNs: a.atNs + a.k * T * 1e6, parts: [a] });
+  }
+  const kinds = { keptOld: 0, early: 0, late: 0, jump: 0, mixed: 0 };
+  for (const h of hitches) {
+    const lost = h.parts.reduce((x, a) => x + a.dv - 1, 0), extra = h.parts.reduce((x, a) => x + a.k - modeK, 0);
+    const [a, b] = h.parts;
+    h.kind = h.parts.length === 1 && a.dv >= 2 && a.k > modeK ? 'keptOld'
+      : h.parts.length === 2 && a.dv >= 2 && a.k === modeK && b.dv === 1 && b.k > modeK ? 'early'
+        : lost === 0 && extra > 0 ? 'late'
+          : lost > 0 && extra === 0 ? 'jump' : 'mixed';
+    h.lost = lost;
+    h.wrongAtNs = a.atNs + modeK * T * 1e6;      // the first refresh that did not show what the cadence called for
+    kinds[h.kind]++;
+  }
   out.shown = {
     framesShown: totalShown,
     shownPerSec: round(totalShown / span, 2),
@@ -127,12 +193,20 @@ export function analyze(dir, opts = {}) {
     neverShownProvenPerSec: round(provenSkipped / span, 2),
     neverShownUnproven: skipped.length - provenSkipped,
     skipEvents: provenEvents + unprovenEvents,
+    hitches: hitches.length,
+    hitchesPerSec: round(hitches.length / span, 3),
+    hitchKinds: kinds,
     sameFrameRecordedTwice: sameFrame,
     longestHoldRefreshes: longestHold,
   };
-  // A page whose window was covered or hidden stops drawing: that is a disturbed run, not a display that skipped.
-  if (breaks > 0 || longestHold > 30) {
-    out.disturbed = (breaks > 0 ? 'the frame counter jumped ' + breaks + ' time(s); ' : '') + (longestHold > 30 ? 'the page stopped drawing for ' + Math.round(longestHold * T) + ' ms (window covered or hidden?)' : '');
+  // What was cut out. A little is normal with a person at the machine; a lot means the run should be repeated.
+  if (blind.length) {
+    const t0 = good[0].dNs;
+    out.leftOut = { seconds: round(blindS, 2), stretches: blind.map((b) => ({ fromS: round((b.fromNs - t0) / 1e9, 1), toS: round((b.toNs - t0) / 1e9, 1), why: b.why })) };
+  }
+  const totalS = (good[good.length - 1].dNs - good[0].dNs) / 1e9;
+  if (breaks > 0 || blindS > 0.1 * totalS || blind.length > 8) {
+    out.disturbed = (breaks > 0 ? 'the frame counter jumped ' + breaks + ' time(s); ' : '') + (blind.length ? 'the strip could not be followed for ' + round(blindS, 1) + ' s in ' + blind.length + ' stretch(es) (window moved, covered or hidden?)' : '');
   }
 
   // The rate wanders (two displays, two clocks): frames never shown in each 10 s of the recording.
@@ -154,12 +228,15 @@ export function analyze(dir, opts = {}) {
   if (tr && tr.raf) {
     const base = tr.base || 0;
     const at = (arr, n) => (arr && n - base >= 0 && n - base < arr.length ? arr[n - base] : 0);
-    const first = decoded[0].n, last = decoded[decoded.length - 1].n;
+    const first = good[0].n, last = good[good.length - 1].n;
+    // frames drawn while the strip could not be followed are left out here too
+    const cut = blind.map((b) => [good.find((r) => r.dNs === b.fromNs).n - 1, good.find((r) => r.dNs === b.toNs).n + 1]);
+    const inCut = (n) => cut.some(([a, b]) => n >= a && n <= b);
     const rd = [], lag = [], js = [];
     let longRaf = 0;
     for (let n = first + 1; n <= last; n++) {
       const a = at(tr.raf, n - 1), b = at(tr.raf, n);
-      if (!(a > 0 && b > 0)) continue;
+      if (!(a > 0 && b > 0) || inCut(n)) continue;
       rd.push(b - a);
       if (b - a > 1.5 * T) longRaf++;
       if (tr.now) lag.push(at(tr.now, n) - b);
@@ -175,20 +252,22 @@ export function analyze(dir, opts = {}) {
       jsMedMs: js.length ? round(med(js), 3) : null,
       jsP99Ms: js.length ? round(pct(js, 0.99), 3) : null,
     };
-    // A frame never shown although its rAF ran on time was lost after JavaScript.
-    let pageLate = 0;
+    // A frame never shown although its rAF ran on time was lost after JavaScript. A recording longer
+    // than the page's trace has frames the page no longer remembers: those are counted apart.
+    let pageLate = 0, noData = 0;
     for (const s of skipped) {
+      if (!(at(tr.raf, s.n - 1) > 0 && at(tr.raf, s.n) > 0 && at(tr.raf, s.n + 1) > 0)) { noData++; continue; }
       const d0 = at(tr.raf, s.n) - at(tr.raf, s.n - 1), d1 = at(tr.raf, s.n + 1) - at(tr.raf, s.n);
       const jsMs = tr.end ? at(tr.end, s.n) - at(tr.raf, s.n) : 0;
       if (d0 > 1.5 * T || d1 > 1.5 * T || jsMs > 0.75 * T) pageLate++;
     }
-    out.attribution = { neverShownWithLateRaf: pageLate, neverShownWithCleanRaf: skipped.length - pageLate };
+    out.attribution = { neverShownWithLateRaf: pageLate, neverShownWithCleanRaf: skipped.length - pageLate - noData, neverShownWithoutPageData: noData };
 
     // Latency: display time of the first appearance minus the frame's rAF timestamp.
     if (head.startWallMs && tr.timeOrigin) {
       const wallOffsetMs = Number(head.startWallMs) - Number(head.startNs) / 1e6;
       const shownAt = new Map();
-      for (const r of decoded) if (!shownAt.has(r.n)) shownAt.set(r.n, r.dNs / 1e6 + wallOffsetMs - tr.timeOrigin);
+      for (const r of good) if (!shownAt.has(r.n)) shownAt.set(r.n, r.dNs / 1e6 + wallOffsetMs - tr.timeOrigin);
       const lat = [], est = [], resid = [];
       for (const [n, t] of shownAt) {
         const raf = at(tr.raf, n);
@@ -226,8 +305,8 @@ export function analyze(dir, opts = {}) {
   const watchFile = path.join(dir, 'gt.csv.watch.csv');
   if (fs.existsSync(watchFile)) {
     const w = fs.readFileSync(watchFile, 'utf8').trim().split('\n').slice(1).map((l) => { const c = l.split(','); return { status: +c[1], dNs: Number(c[2]) }; });
-    const upd = w.filter((x) => x.status === 0).map((x) => x.dNs / 1e6).filter((t) => t >= decoded[0].dNs / 1e6 && t <= decoded[decoded.length - 1].dNs / 1e6);
-    const t0 = decoded[0].dNs / 1e6;
+    const upd = w.filter((x) => x.status === 0).map((x) => x.dNs / 1e6).filter((t) => t >= good[0].dNs / 1e6 && t <= good[good.length - 1].dNs / 1e6);
+    const t0 = good[0].dNs / 1e6;
     const held = events.filter((e) => e.heldRefreshes >= 1).map((e) => t0 + e.tMs + T);
     let nearUpdate = 0;
     const diffs = [];
@@ -245,6 +324,60 @@ export function analyze(dir, opts = {}) {
     };
   }
 
+  // ---- the two displays' clocks (gtcap clocks, read before and after the recording)
+  // With a second display attached, whether a refresh is passed over depends on where it falls
+  // against the other display's refreshes, and that alignment slides all the time because the two
+  // clocks differ slightly. So each refresh gets its alignment: how long before the other display's
+  // next refresh it fell.
+  if (page && page.clocks && page.clocks.before && page.clocks.after) {
+    const b = page.clocks.before.clocks, a = page.clocks.after.clocks;
+    const ownB = b.find((c) => c.id === out.display), othB = b.find((c) => c.id !== out.display);
+    const ownA = a.find((c) => c.id === out.display), othA = othB && a.find((c) => c.id === othB.id);
+    if (ownB && ownA && othB && othA) {
+      // Periods over the whole run: a whole number of ticks lies between the two readings.
+      const refine = (cb, ca) => {
+        const guess = cb.residNs <= ca.residNs ? cb.periodNs : ca.periodNs;
+        const n = Math.round((ca.tickNs - cb.tickNs) / guess);
+        const whole = n > 0 ? (ca.tickNs - cb.tickNs) / n : guess;
+        return Math.abs(whole - guess) < 300 ? whole : guess;
+      };
+      const Ta = refine(ownB, ownA), Tb = refine(othB, othA);
+      // ScreenCaptureKit's display times sit 0.5 ms after CVDisplayLink's ticks, on both displays
+      // (measured); the offset is checked for this display below.
+      const LINK_TO_SCREEN_NS = 500000;
+      const mod = (x, m) => ((x % m) + m) % m;
+      const phaseNs = (t) => mod(othB.tickNs + LINK_TO_SCREEN_NS - t, Tb);     // t: a display time of this display
+      const p = Tb >= Ta ? Math.max(1, Math.round(Tb / Ta)) : 1, q = Tb >= Ta ? 1 : Math.max(1, Math.round(Ta / Tb));
+      const slipNs = Math.abs(q * Tb - p * Ta);       // how far the two grids slide against each other per q refreshes of the other display
+      const cycleS = slipNs > 0 ? (Ta * Tb / slipNs) / 1e9 : Infinity;
+      const binMs = 1, nb = Math.ceil(Tb / 1e6 / binMs);
+      const refreshes = new Array(nb).fill(0), lost = new Array(nb).fill(0);
+      const byKind = { keptOld: new Array(nb).fill(0), early: new Array(nb).fill(0), other: new Array(nb).fill(0) };
+      const t0 = good[0].dNs, t1 = good[good.length - 1].dNs;
+      for (let t = t0; t <= t1; t += Ta) if (!inBlind(t)) refreshes[Math.min(nb - 1, Math.floor(phaseNs(t) / 1e6 / binMs))]++;
+      for (const e of events) {
+        // the refresh that was passed over (the one after the frame that stayed), or, when nothing was held, the refresh that showed a later frame
+        const t = e.atNs + Ta;
+        const bin = Math.min(nb - 1, Math.floor(phaseNs(t) / 1e6 / binMs));
+        lost[bin] += e.next - e.after - 1;
+      }
+      for (const h of hitches) byKind[h.kind === 'keptOld' || h.kind === 'early' ? h.kind : 'other'][Math.min(nb - 1, Math.floor(phaseNs(h.wrongAtNs) / 1e6 / binMs))]++;
+      const check = [];
+      for (const r of good.slice(-240)) check.push(mod(r.dNs - ownA.tickNs - LINK_TO_SCREEN_NS + Ta / 2, Ta) - Ta / 2);
+      out.clocks = {
+        thisDisplayHz: round(1e9 / Ta, 5), otherDisplayHz: round(1e9 / Tb, 5),
+        slideUsPerSec: round(slipNs / (q * Tb) * 1e6, 2),
+        realignEverySec: round(cycleS, 1),
+        shareOfCycleRecorded: round((t1 - t0) / 1e9 / cycleS, 3),
+        alignmentAtStartMs: round(phaseNs(t0) / 1e6, 2), alignmentAtEndMs: round(phaseNs(t1) / 1e6, 2),
+        gridCheckUs: round(med(check) / 1e3, 1),
+        binMs,
+        refreshesByAlignment: refreshes, neverShownByAlignment: lost,
+        keptOldByAlignment: byKind.keptOld, earlyByAlignment: byKind.early, otherHitchesByAlignment: byKind.other,
+      };
+    }
+  }
+
   if (opts.events) out.firstEvents = events.slice(0, opts.events);
   return out;
 }
@@ -254,15 +387,29 @@ export function summaryLines(s) {
   const L = [];
   const sh = s.shown, c = s.capture;
   if (s.disturbed) L.push('DISTURBED RUN: ' + s.disturbed);
+  else if (s.leftOut) L.push('left out: ' + s.leftOut.seconds + ' s where the strip could not be followed (' + s.leftOut.stretches.map((x) => x.fromS + ' to ' + x.toS + ' s, ' + x.why).join('; ') + ')');
   L.push(`display ${s.display}: ${c.refreshHz} Hz, ${c.seconds} s recorded, ${sh.framesShown} frames shown (${sh.shownPerSec}/s), usual ${sh.usualRefreshesPerFrame} refresh(es) per frame`);
   L.push(`never shown: ${sh.neverShown} frames (${sh.neverShownPerSec}/s), of which with the window server's idle notice: ${sh.neverShownProven} (${sh.neverShownProvenPerSec}/s)`);
   L.push(`held refreshes: ${sh.heldRefreshes} (${sh.heldPerSec}/s); frames off cadence: ${sh.offCadenceFrames} (${sh.offCadencePerSec}/s); durations ${JSON.stringify(sh.durationHistogram)}`);
   if (sh.neverShownPer10s) L.push(`never shown in each 10 s: ${sh.neverShownPer10s.join(' ')}`);
+  if (sh.hitchKinds) {
+    const h = sh.hitchKinds;
+    L.push(`hitches: ${sh.hitches} (${sh.hitchesPerSec}/s): ${h.keptOld} kept the old frame for a refresh, ${h.early} showed the next frame a refresh early, ${h.late} arrived a refresh late, ${h.jump} jumped a frame, ${h.mixed} other`);
+  }
   if (s.page) L.push(`page: rAF ${s.page.rafHz} Hz, intervals ${s.page.rafDtMin}..${s.page.rafDtMax} ms, ${s.page.rafIntervalsOver1p5} over 1.5 refreshes, lag ${s.page.dispatchLagMedMs} ms, js ${s.page.jsMedMs} ms`);
-  if (s.attribution) L.push(`of the frames never shown: ${s.attribution.neverShownWithCleanRaf} had clean rAF timing (lost after JavaScript), ${s.attribution.neverShownWithLateRaf} had a late rAF`);
+  if (s.attribution) L.push(`of the frames never shown: ${s.attribution.neverShownWithCleanRaf} had clean rAF timing (lost after JavaScript), ${s.attribution.neverShownWithLateRaf} had a late rAF` + (s.attribution.neverShownWithoutPageData ? `, ${s.attribution.neverShownWithoutPageData} are older than the page's trace` : ''));
   if (s.latency) L.push(`rAF timestamp to screen: ${s.latency.rafToScreenMedMs} ms (${s.latency.inRefreshes} refreshes)`);
   if (s.chromeEstimate) L.push(`Chrome's presentationTime: reported ${s.chromeEstimate.skipsItReported} skips, caught ${s.chromeEstimate.realSkipsItCaught} of ${s.chromeEstimate.realSkipsItCaught + s.chromeEstimate.realSkipsItMissed} real ones, ${s.chromeEstimate.phantomSkips} phantom`);
   if (s.otherDisplay) L.push(`other display: ${s.otherDisplay.updatesPerSec} updates/s; ${s.otherDisplay.heldSlotsWithinOneRefreshOfAnUpdate} of ${s.otherDisplay.heldSlots} held slots within one refresh of one`);
+  if (s.clocks) {
+    const k = s.clocks;
+    L.push(`clocks: this display ${k.thisDisplayHz} Hz, the other ${k.otherDisplayHz} Hz; the two realign every ${k.realignEverySec} s, and this recording saw ${Math.round(k.shareOfCycleRecorded * 100)}% of that (a refresh fell ${k.alignmentAtStartMs} ms before the other display's next one at the start, ${k.alignmentAtEndMs} ms at the end)`);
+    const byAlignment = (arr) => { const parts = []; for (let i = 0; i < arr.length; i++) if (arr[i] > 0) parts.push(`${i * k.binMs}-${(i + 1) * k.binMs} ms: ${arr[i]} of ${k.refreshesByAlignment[i]}`); return parts.join('; '); };
+    if (k.keptOldByAlignment && k.keptOldByAlignment.some((v) => v > 0)) L.push(`kept the old frame, by how long before the other display's next refresh: ${byAlignment(k.keptOldByAlignment)}`);
+    if (k.earlyByAlignment && k.earlyByAlignment.some((v) => v > 0)) L.push(`next frame early, by the same: ${byAlignment(k.earlyByAlignment)}`);
+    if (k.otherHitchesByAlignment && k.otherHitchesByAlignment.some((v) => v > 0)) L.push(`other hitches, by the same: ${byAlignment(k.otherHitchesByAlignment)}`);
+    if (Math.abs(k.gridCheckUs) > 100) L.push(`clocks: the recorder's display times are ${k.gridCheckUs} µs off the clock reading; the alignment figures are that uncertain`);
+  }
   return L;
 }
 

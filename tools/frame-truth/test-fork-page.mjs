@@ -157,10 +157,13 @@ async function open(viewport, query, deviceScaleFactor = 2) {
     check('strip lost: page says locating', s2b.screen.state === 'locating', s2b.screen.state);
     fake.event({ t: 'start', display: 1, refreshMs: 8.3333, rect: [0, 0, 10, 10], cell: 14 });
     await page.evaluate(() => window.__sync120.setRenderer('worker'));
-    await sleep(2000);
+    // The worker takes a moment to start (seconds on a busy machine) and the counts restart with it:
+    // wait for its frames before sending the event, then for the count, instead of sleeping.
+    let s3 = null;
+    for (let i = 0; i < 60; i++) { await sleep(250); s3 = await page.evaluate(() => window.__sync120.report()); if (s3.renderer === 'worker' && s3.totalFrames > 30 && s3.screen && s3.screen.state === 'running') break; }
+    await sleep(500);
     fake.event({ t: 'ev', dv: 3, k: 3, idle: 2, lost: 2, conf: true, usual: 1, v: 400 });
-    await sleep(800);
-    const s3 = await page.evaluate(() => window.__sync120.report());
+    for (let i = 0; i < 20; i++) { await sleep(200); s3 = await page.evaluate(() => window.__sync120.report()); if (s3.screen && s3.screen.framesNeverShown >= 2) break; }
     check('worker renderer runs and keeps the screen check', s3.renderer === 'worker' && s3.totalFrames > 30 && s3.screen && s3.screen.state === 'running' && s3.screen.framesNeverShown >= 2, 'renderer ' + s3.renderer + ' frames ' + s3.totalFrames + ' screen ' + JSON.stringify(s3.screen && { st: s3.screen.state, lost: s3.screen.framesNeverShown, ev: s3.screen.offCadenceRefreshes }));
     await page.locator('#stage').screenshot({ path: path.join(outDir, 'desktop-worker.png') });
     await page.click('#btn-screen');

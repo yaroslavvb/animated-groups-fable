@@ -8,8 +8,10 @@ or from extract.json (figure excerpts), so the text cannot drift from the data.
 """
 import html
 import json
+import math
 import os
 import sys
+from datetime import datetime, timedelta
 
 runs_dir, extract_path, out_path = sys.argv[1], sys.argv[2], sys.argv[3]
 validation = json.load(open(sys.argv[4])) if len(sys.argv) > 4 and os.path.exists(sys.argv[4]) else None
@@ -44,8 +46,14 @@ S2 = json.load(open(os.path.join(runs_dir, 'session2.json')))
 V = {k: S(k) for k in ['v1-fork-asis', 'v2-still-1', 'v2-anim-1', 'v2-still-2', 'v2-anim-2', 'v2-anim-3', 'v4-native-anim', 'v4-native-still',
                        'v3-vsyncaligned-anim', 'v3-cadisplaylink-anim', 'v6-sweep-anim', 'v5-screencheck', 'v7-60hz-anim']}
 page_runs = [anim, still, asis, tr1, tr2, watch1, watch2] + [x for x in V.values() if x.get('page')]
-total_frames = sum(s['page'].get('rafIntervalsChecked', s['page']['frames']) for s in page_runs)
-long_raf = sum(s['page']['rafIntervalsOver1p5'] for s in page_runs)
+# third session: the built-in panel set to a fixed 60 Hz
+H = {k: S(k) for k in ['h60-cal-anim', 'h60-cal-watch', 'h60-anim-cycle', 'h60-still-cycle', 'h60-probe-effect', 'h60-asis-probe-1', 'h60-asis-noprobe-1', 'h60-asis-probe-2', 'h60-asis-cycle']}
+S3 = json.load(open(os.path.join(runs_dir, 'session3.json')))
+h_anim, h_still, h_asis = H['h60-anim-cycle'], H['h60-still-cycle'], H['h60-asis-cycle']
+h_cycles = [h_anim, h_asis, h_still]
+all_page_runs = page_runs + list(H.values())
+total_frames = sum(s['page'].get('rafIntervalsChecked', s['page']['frames']) for s in all_page_runs)
+long_raf = sum(s['page']['rafIntervalsOver1p5'] for s in all_page_runs)
 
 
 # --------------------------------------------------------------------------- figures
@@ -250,6 +258,113 @@ def fig_sweep():
     return '\n'.join(o)
 
 
+def rate_label(v):
+    return f(v, 2) if v < 1 else f(v, 1)
+
+
+def fig_sixty():
+    """Frames never shown per second: the panel at 120 Hz against the panel at 60 Hz."""
+    groups = [
+        ('Panel at 120 Hz (2 Dec)', [
+            ('Dell showing a 60 fps animation, 3 min', V['v6-sweep-anim'], True),
+            ('Dell as found, 20 s', V['v1-fork-asis'], False),
+            ('Dell behind a still window, 20 s', V['v2-still-1'], False),
+            ('the same, three minutes later', V['v2-still-2'], False)]),
+        ('Panel at 60 Hz (3 Dec), five minutes each', [
+            ('Dell showing a 60 fps animation', h_anim, True),
+            ('Dell as found', h_asis, False),
+            ('Dell behind a still window', h_still, False)]),
+    ]
+    W = 760
+    rh = 32
+    n_rows = sum(len(g[1]) + 1 for g in groups)
+    Hh = rh * n_rows + 30
+    x0, x1 = 300, W - 90
+    mx = 16.0
+    val = lambda q: q['shown']['neverShownPerSec']
+    o = ['<svg viewBox="0 0 %d %d" role="img" aria-label="Frames never shown per second on the built-in display. Panel at 120 Hz: %s with a 60 fps animation on the Dell, %s with the Dell as found, %s and %s with the Dell behind a still window. Panel at 60 Hz, five minutes each: %s with the animation, %s as found, %s behind a still window.">' % (
+        W, Hh, rate_label(val(V['v6-sweep-anim'])), rate_label(val(V['v1-fork-asis'])), rate_label(val(V['v2-still-1'])), rate_label(val(V['v2-still-2'])),
+        rate_label(val(h_anim)), rate_label(val(h_asis)), rate_label(val(h_still)))]
+    o.append('<style>.t{font:12.5px -apple-system,Segoe UI,sans-serif;fill:%s}.h{font:600 12.5px -apple-system,Segoe UI,sans-serif;fill:%s}.v{font:600 13px -apple-system,Segoe UI,sans-serif;fill:%s}.s{font:11px -apple-system,Segoe UI,sans-serif;fill:%s}</style>' % (INK, INK, INK, MUTED))
+    y = 6
+    for title, rows_ in groups:
+        o.append('<text class="h" x="0" y="%d">%s</text>' % (y + 20, esc(title)))
+        y += rh
+        for label, summ, hot in rows_:
+            v = val(summ)
+            w = (x1 - x0) * v / mx
+            o.append('<text class="t" x="%d" y="%d" text-anchor="end">%s</text>' % (x0 - 10, y + 16, esc(label)))
+            o.append('<rect x="%d" y="%d" width="%.1f" height="21" fill="%s"/>' % (x0, y, max(2, w), ACCENT if hot else GREY))
+            o.append('<text class="v" x="%.1f" y="%d">%s</text>' % (x0 + max(2, w) + 8, y + 16, rate_label(v)))
+            y += rh
+    o.append('<line x1="%d" y1="4" x2="%d" y2="%d" stroke="%s"/>' % (x0, x0, y, GRID))
+    o.append('<text class="s" x="%d" y="%d">frames per second that never reached the built-in display</text>' % (x0, Hh - 6))
+    o.append('</svg>')
+    return '\n'.join(o)
+
+
+ALIGN_ROWS = [('Dell showing a 60 fps animation', 'h60-anim-cycle'), ('Dell as found', 'h60-asis-cycle'), ('Dell behind a still window', 'h60-still-cycle')]
+OTHER_FILL = '#c9ced6'
+
+
+def align_rates(q):
+    """Breaks per minute spent at each alignment: (kept the old frame, next frame early, mixtures)."""
+    c = q['clocks']
+    ta = 1.0 / c['thisDisplayHz']
+    out = []
+    for i, n in enumerate(c['refreshesByAlignment']):
+        sec = n * ta
+        out.append(tuple((60.0 * arr[i] / sec if sec > 0 else 0.0) for arr in (c['keptOldByAlignment'], c['earlyByAlignment'], c['otherHitchesByAlignment'])))
+    return out
+
+
+def zone_count(key, lo, hi):
+    """Breaks of one kind, over the three five-minute runs, whose alignment bin starts in [lo, hi) ms."""
+    return sum(sum(H[k]['clocks'][key][lo:hi]) for _, k in ALIGN_ROWS)
+
+
+def fig_alignment():
+    """The three five-minute runs at 60 Hz: breaks per minute, by the alignment of the two displays' clocks."""
+    W = 760
+    x0, x1 = 54, W - 12
+    rowh, gap, top = 92, 44, 44
+    tb_ms = 1000.0 / h_anim['clocks']['otherDisplayHz']
+    allr = [align_rates(H[k]) for _, k in ALIGN_ROWS]
+    mx = 20.0 * math.ceil(max(sum(t) for r in allr for t in r) / 20.0)
+    ppm = (x1 - x0) / tb_ms
+    Hh = top + len(ALIGN_ROWS) * (rowh + gap) + 8
+    kept_all, early_all = zone_count('keptOldByAlignment', 0, 99), zone_count('earlyByAlignment', 0, 99)
+    o = ['<svg viewBox="0 0 %d %d" role="img" aria-label="Breaks per minute at each alignment of the two displays\' clocks, for the three five-minute runs at 60 Hz. %d of the %d kept frames fell where the panel\'s refresh comes 4 to 10 ms before the Dell\'s next one; %d of the %d early frames where it comes 12 ms or more before. The highest bar is %s breaks per minute.">' % (
+        W, Hh, zone_count('keptOldByAlignment', 4, 10), kept_all, zone_count('earlyByAlignment', 12, 99), early_all, f(max(sum(t) for r in allr for t in r), 0))]
+    o.append('<style>.t{font:11px -apple-system,Segoe UI,sans-serif;fill:%s}.h{font:600 12.5px -apple-system,Segoe UI,sans-serif;fill:%s}</style>' % (MUTED, INK))
+    lx = x0
+    for fill, text, wd in ((ACCENT, 'kept the old frame', 132), (GREY, 'next frame a refresh early', 172), (OTHER_FILL, 'mixture', 70)):
+        o.append('<rect x="%d" y="6" width="12" height="12" fill="%s"/><text class="t" x="%d" y="16">%s</text>' % (lx, fill, lx + 17, text))
+        lx += wd + 17
+    for ri, ((label, _), r) in enumerate(zip(ALIGN_ROWS, allr)):
+        yb = top + ri * (rowh + gap) + rowh
+        o.append('<text class="h" x="%d" y="%d">%s</text>' % (x0, yb - rowh - 7, esc(label)))
+        for g in (0, mx / 2, mx):
+            yy = yb - rowh * g / mx
+            o.append('<line x1="%d" y1="%.1f" x2="%d" y2="%.1f" stroke="%s"/><text class="t" x="%d" y="%.1f" text-anchor="end">%d</text>' % (x0, yy, x1, yy, GRID, x0 - 6, yy + 4, g))
+        for i, parts in enumerate(r):
+            xa = x0 + i * ppm
+            w = min(1.0, tb_ms - i) * ppm
+            y = yb
+            for v, fill in zip(parts, (ACCENT, GREY, OTHER_FILL)):
+                if v <= 0:
+                    continue
+                hh = rowh * v / mx
+                o.append('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="%s"/>' % (xa + 1.5, y - hh, w - 3, hh, fill))
+                y -= hh
+        for m in range(0, int(tb_ms) + 1, 2):
+            o.append('<text class="t" x="%.1f" y="%d" text-anchor="middle">%d</text>' % (x0 + m * ppm, yb + 14, m))
+        if ri == len(ALIGN_ROWS) - 1:
+            o.append('<text class="t" x="%d" y="%d">ms from a refresh of the panel to the Dell\'s next refresh; bars: breaks per minute spent at that alignment</text>' % (x0, yb + 30))
+    o.append('</svg>')
+    return '\n'.join(o)
+
+
 # --------------------------------------------------------------------------- tables
 def run_row(label, s, dell, note=''):
     sh, pg = s['shown'], s.get('page')
@@ -284,6 +399,53 @@ runs_table2 = '\n'.join([
     run_row('18', V['v5-screencheck'], 'as found', '22:55, the page also capturing its own screen'),
     run_row('19', V['v6-sweep-anim'], '60 fps animation', '22:57, three minutes'),
 ])
+
+def run_row3(label, key, dell, note=''):
+    q = H[key]
+    sh, pg, k = q['shown'], q['page'], q['shown']['hitchKinds']
+    at = (datetime(1970, 1, 1) + timedelta(milliseconds=q['capture']['startedAtMs']) - timedelta(hours=8)).strftime('%H:%M')     # Pacific Standard Time
+    return '<tr><td>%s</td><td>%s</td><td class="num">%s</td><td class="num">%d</td><td class="num"><strong>%s</strong></td><td class="num">%d</td><td class="num">%d</td><td class="num">%d</td><td class="num">%s</td><td class="num">%d</td><td class="num">%s</td><td>%s</td></tr>' % (
+        esc(label), esc(dell), f(q['capture']['seconds']), sh['neverShown'], f(sh['neverShownPerSec'], 2), k['keptOld'], k['early'], k['late'] + k['jump'] + k['mixed'],
+        '%s to %s' % (f(pg['rafDtMin'], 1), f(pg['rafDtMax'], 1)), q['pageCounters']['hardDrops'], f(q['latency']['rafToScreenMedMs'], 0), esc(at + (', ' + note if note else '')))
+
+
+runs_table3 = '\n'.join([
+    run_row3('20', 'h60-cal-anim', '60 fps animation'),
+    run_row3('21', 'h60-cal-watch', 'as found', 'Dell recorded too'),
+    run_row3('22', 'h60-anim-cycle', '60 fps animation', 'one cycle of the clocks'),
+    run_row3('23', 'h60-still-cycle', 'still window', 'one cycle; %s s left out; page timing for the last minute only' % f(h_still['leftOut']['seconds'])),
+    run_row3('24', 'h60-probe-effect', 'as found', 'clocks read in mid-run'),
+    run_row3('25', 'h60-asis-probe-1', 'as found'),
+    run_row3('26', 'h60-asis-noprobe-1', 'as found'),
+    run_row3('27', 'h60-asis-probe-2', 'as found'),
+    run_row3('28', 'h60-asis-cycle', 'as found', 'one cycle of the clocks'),
+])
+
+# figures for the 60 Hz section's text
+kept_total, early_total = zone_count('keptOldByAlignment', 0, 99), zone_count('earlyByAlignment', 0, 99)
+other_total = zone_count('otherHitchesByAlignment', 0, 99)
+worst = max(((H[k]['clocks']['keptOldByAlignment'][i], n) for _, k in ALIGN_ROWS for i, n in enumerate(H[k]['clocks']['refreshesByAlignment']) if n > 0), key=lambda t: t[0] / t[1])
+asis_bins = sorted(h_asis['shown']['neverShownPer10s'])
+ck = h_anim['clocks']
+own_hz, dell_hz = ck['thisDisplayHz'], ck['otherDisplayHz']
+TT = S3['timingTables']
+dell_native = max(TT['dell']['atNative'], key=lambda m: m['hz'])
+assert len([m for m in TT['dell']['atNative'] if m['hz'] > 45]) == 1, 'the Dell has more than one timing near 60 Hz at its native size: reword the section'
+panel60 = min(TT['panelHz'], key=lambda h: abs(h - 60))
+panel5994 = min(TT['panelHz'], key=lambda h: abs(h - 59.94))
+ppm_own = (own_hz / panel60 - 1) * 1e6
+ppm_dell = (dell_hz / dell_native['hz'] - 1) * 1e6
+assert abs(ppm_own - ppm_dell) < 0.5 and 0 < ppm_dell < 5, 'the two displays no longer sit the same distance from their tables: reword the section'
+hz5994 = panel5994 * (1 + ppm_own / 1e6)
+panel_rate_words = [('%.4f' % h).rstrip('0').rstrip('.') if abs(h - round(h)) > 1e-4 else '%d' % round(h) for h in TT['panelHz'] if h < 100]
+clock_runs = [q['clocks'] for q in H.values() if q.get('clocks')]
+slides = [c['slideUsPerSec'] for c in clock_runs]
+assert f(min(slides), 1) == f(max(slides), 1), 'the slide between the two displays differs between runs: reword the section'
+wander = max((max(c[k] for c in clock_runs) - min(c[k] for c in clock_runs)) / 60.0 * 1e6 for k in ('thisDisplayHz', 'otherDisplayHz'))
+h_att = [q['attribution'] for q in H.values()]
+assert sum(a['neverShownWithLateRaf'] for a in h_att) == 0, 'a frame never shown at 60 Hz had a late rAF: reword the section'
+lat60 = [q['latency'] for q in H.values()]
+lat120 = [V[k]['latency'] for k in V if V[k].get('latency') and not k.startswith('v3-')] + [q['latency'] for q in (anim, still, asis, tr1, tr2, watch1, watch2)]
 
 grid_rows = '\n'.join('<tr><td>%s</td><td class="num">%d</td><td class="num">%d of %d</td></tr>' % (label, X[k]['skips'], X[k]['evenGaps'], X[k]['gaps']) for label, k in [
     ('2 (Dell as found)', 'grid_mini-trace'), ('5 (Dell as found)', 'grid_c-none-1'), ('6 (Dell still)', 'grid_a-static-1'), ('7 (Dell at 60 fps)', 'grid_b-anim-1')])
@@ -350,6 +512,8 @@ page = '''<!DOCTYPE html>
   tr:last-child td { border-bottom: 0; }
   th { font-size: 0.78rem; font-weight: 700; color: var(--muted); background: #fafbfc; }
   td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  table.runs th:last-child, table.runs td:last-child { min-width: 15em; }
+  table.runs td:nth-child(2) { white-space: nowrap; }
   .yes { font-weight: 700; }
   .no { color: var(--muted); }
   ul { padding-left: 20px; margin: 8px 0; }
@@ -368,9 +532,9 @@ page = '''<!DOCTYPE html>
 </head>
 <body>
 <main class="wrap">
-  <p class="meta">120 Hz report · <time datetime="2026-12-02T23:10:00-08:00">2 Dec 2026</time> · MacBook Pro M5 Max, macOS 26.6.2, Chrome 158.0.8127.91, built-in 120 Hz panel plus a Dell U3219Q at 60 Hz · two sessions of recordings, 17:25 and 22:44</p>
+  <p class="meta">120 Hz report · <time datetime="2026-12-03T10:40:00-08:00">3 Dec 2026</time> · MacBook Pro M5 Max, macOS 26.6.2, Chrome 158.0.8127.91, built-in 120 Hz panel plus a Dell U3219Q at 60 Hz · three sessions of recordings: 2 Dec at 17:25 and 22:44, 3 Dec at 09:47 with the panel set to 60 Hz</p>
   <h1>On the M5, the 120 Hz panel skips frames when the other screen redraws</h1>
-  <p class="lede">The sync test showed a climbing <code>JS STREAK</code> while the VSYNC pad visibly flashed. Both were right. The page drew every frame on time, Chrome handed every frame to macOS on time, and the window server still left some of them off the screen: the ones due just before the Dell's refresh, whenever the Dell had something to redraw. A plain native app loses frames the same way, so this is macOS and not Chrome. Nothing a page can read reports it, and a page cannot record its own screen well enough to find out, so the fix is a recorder outside the browser that reads the screen and tells the page.</p>
+  <p class="lede">The sync test showed a climbing <code>JS STREAK</code> while the VSYNC pad visibly flashed. Both were right. The page drew every frame on time, Chrome handed every frame to macOS on time, and the window server still left some of them off the screen: the ones due just before the Dell's refresh, whenever the Dell had something to redraw. A plain native app loses frames the same way, so this is macOS and not Chrome. Nothing a page can read reports it, and a page cannot record its own screen well enough to find out, so the fix is a recorder outside the browser that reads the screen and tells the page. With the panel set to a fixed 60 Hz, the same Dell animation costs about one frame every %(h_anim_every)s seconds instead of about %(v6_rate0)s a second.</p>
   <nav class="nav" aria-label="Related pages">
     <a class="primary" href="../120hz-sync-test-fable.html">Sync test, Fable fork</a>
     <a href="../120hz-sync-test.html">Original sync test</a>
@@ -466,15 +630,36 @@ page = '''<!DOCTYPE html>
 <pre>node tools/frame-truth/live.mjs</pre>
   <p>Start that in a terminal on the Mac, open <code>http://127.0.0.1:8947/</code> (the recorder serves the fork page itself) and press <strong>Screen check</strong>. The <a href="../120hz-sync-test-fable.html">Pages copy</a> works too; Chrome then asks once whether the page may access other apps and services on this device, because a web page is reaching a program on the same Mac. The recorder follows the strip above the VSYNC pad and tells the page each time the cadence breaks; the page adds a third HUD line, <code>SCREEN … SKIP n (x/s) … lost m … SHOWN STREAK</code>, flashes the lamp <code>SCREEN SKIP</code>, marks the scope in pink, and matches <code>Saw Jerk</code> against it. Without the recorder the line says <code>SCREEN UNCHECKED</code>, so a long <code>JS STREAK</code> can no longer be read as a clean screen. Checked on the real screen with a 60 fps window on the Dell: in 20 seconds the recorder counted %(lv_ev)d refreshes off cadence and %(lv_lost)d frames never shown, the page showed %(lv_pev)d and %(lv_plost)d, and the page's own JavaScript lines showed %(lv_js)d hard drops.</p>
   <h3>From the command line, for any page</h3>
-<pre>node tools/frame-truth/measure.mjs --url http://localhost:8936/your-page.html --inject --seconds 20</pre>
-  <p>It opens the page in a plain Chrome window on the built-in display, adds the strip if the page has none, records, and prints frames shown, refreshes held, frames never shown (and how many of them the window server also announced with an idle notice), frames off cadence, the page's own rAF statistics, and for each missing frame whether the page's rAF was late. <code>--other still</code> covers the other display with a still window for the duration; <code>--other anim</code> does the opposite. For the shape pages, compare <em>never shown</em> and <em>off cadence</em> per second between two versions under <code>--other still</code>: what remains above the still-Dell floor (one to three a second in the four runs taken) is the page's and Chrome's own doing.</p>
+<pre>node tools/frame-truth/measure.mjs --url http://localhost:8936/your-page.html --inject --seconds 300</pre>
+  <p>It opens the page in a plain Chrome window on the built-in display, adds the strip if the page has none, records, and prints frames shown, refreshes held, frames never shown (and how many of them the window server also announced with an idle notice), frames off cadence, the page's own rAF statistics, and for each missing frame whether the page's rAF was late. <code>--other still</code> covers the other display with a still window for the duration; <code>--other anim</code> does the opposite. For the shape pages, compare <em>never shown</em> and <em>off cadence</em> per second between two versions under <code>--other still</code>: what remains above the still-Dell floor (one to three a second in the four runs taken at 120 Hz) is the page's and Chrome's own doing. With two displays the tool also reads both clocks and prints how long they take to realign (about 150 seconds with the panel at 120 Hz, %(realign)s at 60 Hz), what share of that the recording saw, and each kind of break by alignment. A figure for comparison should come from a recording that saw a whole cycle. A stretch where the strip cannot be read, because a window was moved or covered, is cut out and listed.</p>
+
+  <h2>Set to 60 Hz, the panel shows nearly every frame</h2>
+  <p>On 3 Dec the built-in panel was switched from ProMotion to a fixed 60 Hz (System Settings, Displays, Refresh rate) and the fork page measured again, five minutes per condition. Under the 60 fps animation on the Dell that had cost 4 to 29 frames a second at 120 Hz, the panel lost %(h_anim_never)d frames in %(h_anim_s)s seconds: %(h_anim_rate)s a second, one frame in %(h_anim_one_in)s, against one in %(v6_one_in)s at 120 Hz. With the Dell left as found it lost %(h_asis_rate)s a second, and behind a still window %(h_still_rate)s.</p>
+  <figure class="scroll">
+    %(fig_sixty)s
+    <figcaption>Frames never shown per second on the built-in panel, all on the fork page. The 60 Hz rows are five-minute recordings, long enough for the two displays' clocks to pass through every alignment once (below). The still-window run at 60 Hz was taken on a busier machine than the other two: the page's JavaScript lines counted %(h_still_hard)d hard drops over it (a callback that ran late, or a long frame), against %(h_anim_hard)d and %(h_asis_hard)d, and for %(h_still_cut)s seconds the strip could not be read (a window was moved or laid over it); those seconds are left out.</figcaption>
+  </figure>
+  <p>The page's part did not change. In the %(h_n)d runs at 60 Hz its rAF intervals stayed within %(h_raf_lo)s to %(h_raf_hi)s ms. Of the frames that never appeared, %(h_clean)d have the page's timing on record and every one of them was drawn on time; the other %(h_nodata)d were older than the page's trace. The live Screen check holds at this rate too: over 30 seconds with the Dell as found the recorder counted %(l3_ev)d refreshes off cadence and %(l3_lost)d frames never shown, the page showed %(l3_pev)d and %(l3_plost)d, and its JavaScript lines showed %(l3_js)d hard drops.</p>
+  <h3>What is left comes one refresh at a time, in two forms</h3>
+  <p>A break at 60 Hz lasts one refresh and costs one frame. In the first form the screen keeps the old frame for a refresh and the frame due then never appears, as at 120 Hz. In the second the next frame appears a refresh early, in place of the one due, and then stays for two. The three five-minute runs had %(kept_total)d of the first form, %(early_total)d of the second, and %(other_total)d that combined the two or lasted a refresh longer.</p>
+  <figure class="scroll">
+    %(fig_alignment)s
+    <figcaption>Breaks per minute against the alignment of the two displays' clocks: how long before the Dell's next refresh a refresh of the panel falls. The alignment slides through its whole range once in %(realign)s seconds, so each bar is about %(bar_s)s seconds of recording. %(kept_zone)d of the %(kept_total)d kept frames fell 4 to 10 ms before the Dell's refresh, and %(early_zone)d of the %(early_total)d early frames 12 ms or more before it, which is just after the Dell's previous one.</figcaption>
+  </figure>
+  <p>So the cause has not gone; it has become rare. At 120 Hz a refresh that fell 5 to 6 ms before a new Dell frame was passed over about half the time. At 60 Hz, in the worst millisecond of the worst run, %(worst_k)d refreshes in %(worst_n)s were. The loss still comes in spells, while the clocks pass through that alignment: the run with the Dell as found lost %(asis_peak)s frames a second in its worst ten seconds and %(asis_med)s in its median ten.</p>
+  <h3>Why 60 Hz and not 59.94</h3>
+  <p>The two displays do not run at the same rate, and no setting makes them. The system's timing tables (<code>display-timings.py</code>) give the Dell one 60 Hz timing at 3840 × 2160: a pixel clock of %(dell_clock)s MHz over a raster of %(dell_tw)d × %(dell_th)d, which is %(dell_table_hz)s Hz. The panel's settings are %(panel_rates)s Hz. Read on the running displays with a display link on each (<code>gtcap clocks</code>; it agrees with the recorder's timestamps to a microsecond), the Dell refreshes at %(dell_hz)s Hz and the panel, set to 60 Hertz, at %(own_hz)s Hz. Over the half hour of runs both rates wandered against the Mac's clock by %(wander)s parts in a million, and together: the panel's gain on the Dell was %(slide1)s µs a second in each of the %(n_clock_runs)d runs that read the clocks. That is what two rates taken from one oscillator do, so the difference between them is set by the tables and does not drift.</p>
+  <p>At that rate each alignment of the two returns after %(realign)s seconds. Set to 59.94 Hertz, the panel would run %(d5994)s Hz below the Dell instead of %(d60)s Hz above it, and each alignment would return after about %(cycle5994)s seconds: the same spells, about %(times)s times as often and as much shorter. 60 Hertz is the setting nearest the Dell's rate. The 59.94 setting was not measured.</p>
+  <h3>The price is latency, and a break twice as long</h3>
+  <p>A break at 60 Hz lasts 16.7 ms instead of 8.3. Frames also take longer to arrive. From the rAF timestamp to the refresh that first showed the frame took %(lat60_rlo)s to %(lat60_rhi)s refreshes at 60 Hz, which is %(lat60_lo)s to %(lat60_hi)s ms, against %(lat120_lo)s to %(lat120_hi)s ms at 120 Hz (%(lat120_rlo)s to %(lat120_rhi)s refreshes). The depth is steady within a run and differs from run to run; why a run settles where it does was not found. Reading the clocks is not the cause: read in the middle of a run, they changed nothing.</p>
 
   <h2>What this means for 120 Hz work on this Mac</h2>
   <ul>
+    <li><strong>At 60 Hz the panel is nearly exempt.</strong> With the refresh rate set to 60 Hertz the same Dell activity cost %(h_lo)s to %(h_hi)s frames a second over five minutes, where 120 Hz lost 4 to 29. The price is a break of 16.7 ms instead of 8.3 and up to twice the latency. 59.94 Hertz would not be better than 60.</li>
     <li><strong>A page cannot fix these skips.</strong> They happen after its frame has been accepted. A page can only avoid adding its own: late rAF callbacks and long frames are still what the first two HUD lines measure, and they still matter.</li>
     <li><strong>Judge smoothness with the Dell quiet.</strong> A window repainting at 60 fps on the Dell cost the built-in panel between one frame in thirty and one in three, depending on the minute. Anything that repaints continuously there (a streaming agent session, a spinner, a video) is a candidate.</li>
     <li><strong>The rate swings.</strong> The two displays' clocks drift, and the same Dell activity cost 29 frames a second at one moment and 4 half a minute later. Compare runs taken close together, repeat them, and prefer a run of a few minutes to one of 20 seconds.</li>
-    <li><strong>No Chrome setting avoids it.</strong> A native app is hit as well. What helps is on the system side: less redrawing on the Dell, or the Dell detached.</li>
+    <li><strong>No Chrome setting avoids it.</strong> A native app is hit as well. What helps is on the system side: the panel set to 60 Hz, less redrawing on the Dell, or the Dell detached (not tried).</li>
     <li><strong>A streak needs a named layer.</strong> <code>JS STREAK</code> is a statement about the page's scheduling. Only <code>SHOWN STREAK</code>, with the screen check on, is a statement about the screen.</li>
   </ul>
 
@@ -485,12 +670,14 @@ page = '''<!DOCTYPE html>
     <li><strong>The mechanism inside the window server.</strong> The timing says the built-in panel's refresh is passed over when the Dell's refresh is being prepared, at about two positions of the Dell's clock per cycle. Why is not visible from outside.</li>
     <li><strong>A single-display control and other browsers.</strong> Not run. The Dell could not be detached from here.</li>
     <li><strong>Your own Chrome profile.</strong> The runs used a fresh profile. The two presentation flags that field trials may switch on were tried and change nothing, so this is unlikely to matter.</li>
+    <li><strong>A Dell timing of exactly 60 Hz.</strong> With one, the two displays would hold one alignment for hours instead of sliding through all of them every five minutes. Over DisplayPort the Dell's table has such a timing only up to %(dell_exact_w)d × %(dell_exact_h)d (at %(dell_exact_rates)s Hz); another connection may offer one at full resolution. Whether the alignment the displays would then hold is a good one was not tried.</li>
+    <li><strong>At 60 Hz: whose the remaining breaks are, and the 59.94 setting.</strong> No native control was run at 60 Hz, so the early-frame form may be Chrome's own doing. One cycle of the clocks was recorded per condition, on a machine that other agent sessions were drawing on, so the three rates differ by more than the Dell's state. The 59.94 Hertz setting was reasoned about, not measured.</li>
     <li><strong>60 fps content on the 120 Hz panel.</strong> One run of the fork's 60 Hz mode lost %(sixty_lost)s strip frames a second, but in that mode every picture is submitted twice and the strip counts both, so the figure does not say what the eye sees. A count of pictures, not submissions, is still to be made.</li>
   </ul>
 
   <h2>The runs</h2>
   <h3>First session, 17:25 to 17:35, nobody at the machine</h3>
-  <div class="table-wrap"><table>
+  <div class="table-wrap"><table class="runs">
     <thead><tr><th>Run</th><th>Dell</th><th class="num">Seconds</th><th class="num">Never shown</th><th class="num">Per second</th><th class="num">With idle notice</th><th class="num">rAF interval, ms</th><th class="num">rAF over 1.5 refreshes</th><th class="num">Caught by Chrome's estimate</th><th>Note</th></tr></thead>
     <tbody>
     %(runs_table)s
@@ -498,13 +685,21 @@ page = '''<!DOCTYPE html>
   </table></div>
   <p class="meta">A 1100 × 520 px WebGL canvas drawing the strip, a colour flip and 30 moving bars (<code>tools/frame-truth/pages/mini.html</code>), in a Chrome window on the built-in display, 120 frames a second, JavaScript about 0.1 ms a frame.</p>
   <h3>Second session, 22:44 to 23:00, the owner at the machine with his own windows on both displays</h3>
-  <div class="table-wrap"><table>
+  <div class="table-wrap"><table class="runs">
     <thead><tr><th>Run</th><th>Dell</th><th class="num">Seconds</th><th class="num">Never shown</th><th class="num">Per second</th><th class="num">With idle notice</th><th class="num">rAF interval, ms</th><th class="num">rAF over 1.5 refreshes</th><th class="num">Caught by Chrome's estimate</th><th>Note</th></tr></thead>
     <tbody>
     %(runs_table2)s
     </tbody>
   </table></div>
-  <p class="meta">The fork page itself (<code>120hz-sync-test-fable.html</code>, WebGL2, JavaScript about 0.2 ms a frame), opened and recorded by <code>tools/frame-truth/measure.mjs</code>; runs 13 and 14 are <code>native-strip</code>. Recordings, traces and the analysis scripts are in <code>tools/frame-truth</code>; the raw files are on the M5 under <code>~/drive.unsynced/artifacts/120hz-fable/runs</code> and <code>tools/frame-truth/runs</code>.</p>
+  <p class="meta">The fork page itself (<code>120hz-sync-test-fable.html</code>, WebGL2, JavaScript about 0.2 ms a frame), opened and recorded by <code>tools/frame-truth/measure.mjs</code>; runs 13 and 14 are <code>native-strip</code>.</p>
+  <h3>Third session, 3 Dec, 09:47 to 10:18, the panel at 60 Hz, the owner at the machine and other agent sessions drawing on both displays</h3>
+  <div class="table-wrap"><table class="runs">
+    <thead><tr><th>Run</th><th>Dell</th><th class="num">Seconds</th><th class="num">Never shown</th><th class="num">Per second</th><th class="num">Kept old frame</th><th class="num">Next frame early</th><th class="num">Other breaks</th><th class="num">rAF interval, ms</th><th class="num">JS hard drops</th><th class="num">rAF to screen, ms</th><th>Started, note</th></tr></thead>
+    <tbody>
+    %(runs_table3)s
+    </tbody>
+  </table></div>
+  <p class="meta">The fork page again. <em>Kept old frame</em> and <em>Next frame early</em> are the two forms of break described above; <em>Other breaks</em> combine them or last a refresh longer. <em>JS hard drops</em> is the page's own count since it loaded: a callback that ran about 2 ms later than usual, or a long frame. <em>rAF to screen</em> is the median time from a frame's rAF timestamp to the refresh that first showed it. Recordings, traces and the analysis scripts are in <code>tools/frame-truth</code>; the raw files are on the M5 under <code>~/drive.unsynced/artifacts/120hz-fable/runs</code> and <code>tools/frame-truth/runs</code>.</p>
 </main>
 <script>
   for (const t of document.querySelectorAll('time[datetime]')) {
@@ -532,7 +727,36 @@ page = '''<!DOCTYPE html>
     ce_tr_total=ce_tr['realSkipsItCaught'] + ce_tr['realSkipsItMissed'], ce_tr_rep=ce_tr['skipsItReported'], ce_tr_hit=ce_tr['realSkipsItCaught'], ce_tr_ph=ce_tr['phantomSkips'],
     ce_asis_total=ce_asis['realSkipsItCaught'] + ce_asis['realSkipsItMissed'], ce_asis_rep=ce_asis['skipsItReported'], ce_asis_hit=ce_asis['realSkipsItCaught'], ce_asis_ph=ce_asis['phantomSkips'],
     native_rate=f(V['v4-native-anim']['shown']['neverShownPerSec']), native_still=f(V['v4-native-still']['shown']['neverShownPerSec']),
-    n_page_runs=len(page_runs), fig_native=fig_native(), fig_sweep=fig_sweep(),
+    n_page_runs=len(all_page_runs), fig_native=fig_native(), fig_sweep=fig_sweep(),
+    fig_sixty=fig_sixty(), fig_alignment=fig_alignment(), runs_table3=runs_table3,
+    h_anim_never=h_anim['shown']['neverShown'], h_anim_s=f(h_anim['capture']['seconds'], 0), h_anim_rate=f(h_anim['shown']['neverShownPerSec'], 2),
+    h_anim_every=f(h_anim['capture']['seconds'] / h_anim['shown']['neverShown'], 0), v6_rate0=f(V['v6-sweep-anim']['shown']['neverShownPerSec'], 0),
+    h_anim_one_in='{:,}'.format(round((h_anim['shown']['framesShown'] + h_anim['shown']['neverShown']) / h_anim['shown']['neverShown'])),
+    v6_one_in=f((V['v6-sweep-anim']['shown']['framesShown'] + V['v6-sweep-anim']['shown']['neverShown']) / V['v6-sweep-anim']['shown']['neverShown'], 0),
+    h_asis_rate=f(h_asis['shown']['neverShownPerSec'], 2), h_still_rate=f(h_still['shown']['neverShownPerSec'], 2),
+    h_lo=f(min(q['shown']['neverShownPerSec'] for q in h_cycles), 1), h_hi=f(max(q['shown']['neverShownPerSec'] for q in h_cycles), 1),
+    h_still_hard=h_still['pageCounters']['hardDrops'], h_anim_hard=h_anim['pageCounters']['hardDrops'], h_asis_hard=h_asis['pageCounters']['hardDrops'],
+    h_still_cut=f(h_still['leftOut']['seconds'], 0),
+    h_n=len(H), h_raf_lo=f(min(q['page']['rafDtMin'] for q in H.values()), 1), h_raf_hi=f(max(q['page']['rafDtMax'] for q in H.values()), 1),
+    h_clean=sum(a['neverShownWithCleanRaf'] for a in h_att), h_nodata=sum(a.get('neverShownWithoutPageData', 0) for a in h_att),
+    l3_ev=S3['liveScreenCheck']['recorder']['events'], l3_lost=S3['liveScreenCheck']['recorder']['neverShown'],
+    l3_pev=S3['liveScreenCheck']['page']['events'], l3_plost=S3['liveScreenCheck']['page']['neverShown'], l3_js=S3['liveScreenCheck']['pageJsLayer']['hardDrops'],
+    kept_total=kept_total, early_total=early_total, other_total=other_total,
+    kept_zone=zone_count('keptOldByAlignment', 4, 10), early_zone=zone_count('earlyByAlignment', 12, 99),
+    realign=f(ck['realignEverySec'], 0), bar_s=f(ck['realignEverySec'] / (1000.0 / dell_hz), 0),
+    worst_k=worst[0], worst_n='{:,}'.format(worst[1]),
+    asis_peak=f(asis_bins[-1] / 10.0, 1), asis_med=f(asis_bins[len(asis_bins) // 2] / 10.0, 1),
+    dell_hz=f(dell_hz, 4), own_hz=f(own_hz, 4), slide=f(ck['slideUsPerSec'], 0),
+    dell_clock=f(dell_native['pixelClockMHz'], 2), dell_tw=dell_native['totalWidth'], dell_th=dell_native['totalHeight'], dell_table_hz=f(dell_native['hz'], 4),
+    panel_rates=' and '.join([', '.join(panel_rate_words[:-1]), panel_rate_words[-1]]),
+    wander=f(wander, 1), slide1=f(min(slides), 1), n_clock_runs=len(clock_runs),
+    dell_exact_w=TT['dell']['largestWithExactly60Hz'][0], dell_exact_h=TT['dell']['largestWithExactly60Hz'][1],
+    dell_exact_rates=' and '.join(('%.2f' % h).rstrip('0').rstrip('.') for h in TT['dell']['ratesAtThatSize'] if h > 55),
+    d5994=f(dell_hz - hz5994, 3), d60=f(own_hz - dell_hz, 4), cycle5994=f(1.0 / (dell_hz - hz5994), 0), times=f(ck['realignEverySec'] * (dell_hz - hz5994), 0),
+    lat60_rlo=f(min(q['inRefreshes'] for q in lat60), 1), lat60_rhi=f(max(q['inRefreshes'] for q in lat60), 1),
+    lat60_lo=f(min(q['rafToScreenMedMs'] for q in lat60), 0), lat60_hi=f(max(q['rafToScreenMedMs'] for q in lat60), 0),
+    lat120_rlo=f(min(q['inRefreshes'] for q in lat120), 1), lat120_rhi=f(max(q['inRefreshes'] for q in lat120), 1),
+    lat120_lo=f(min(q['rafToScreenMedMs'] for q in lat120), 0), lat120_hi=f(max(q['rafToScreenMedMs'] for q in lat120), 0),
     v_still1=f(V['v2-still-1']['shown']['neverShownPerSec']), v_still2=f(V['v2-still-2']['shown']['neverShownPerSec']),
     v_anim1=f(V['v2-anim-1']['shown']['neverShownPerSec']), v_anim2=f(V['v2-anim-2']['shown']['neverShownPerSec']),
     sweep_max=f(max(V['v6-sweep-anim']['shown']['neverShownPer10s']) / 10.0, 0), sweep_min=f(min(V['v6-sweep-anim']['shown']['neverShownPer10s']) / 10.0, 0),

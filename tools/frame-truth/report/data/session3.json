@@ -1,0 +1,63 @@
+{
+ "when": "2026-12-03 09:47 to 10:18 PST, the built-in panel set to a fixed 60 Hz, the owner at the machine, other agent sessions drawing on both displays",
+ "liveScreenCheck": {
+  "note": "the fork page's Screen check (listening to live.mjs, served from http://127.0.0.1:8947/) against the recorder's own count over 30 s, the Dell as found",
+  "seconds": 30,
+  "recorder": { "shown": 1769, "events": 27, "withIdleNotice": 26, "neverShown": 27 },
+  "page": { "events": 27, "withIdleNotice": 26, "neverShown": 27 },
+  "pageJsLayer": { "status": "60 HZ CAP", "hardDrops": 0, "microJerks": 0, "jsStreakSec": 28.98 }
+ },
+ "clockProbe": {
+  "note": "gtcap clocks (CVDisplayLink on each display) against ScreenCaptureKit's display times in run h60-cal-watch: the display times sit 500.0 to 500.1 us after the link's ticks on both displays, and the two periods agree to under 1 ns",
+  "screenMinusLinkUs": [500.0, 500.1],
+  "periodAgreementNs": 1
+ },
+ "probeMidRun": {
+  "note": "run h60-probe-effect: the clock probe fired 21 to 24 s into a 39 s recording; latency was 2.47 to 2.48 refreshes in every second before, during and after",
+  "latencyRefreshes": [2.47, 2.48]
+ },
+ "timingTables": {
+  "note": "python3 tools/frame-truth/display-timings.py, 3 Dec 2026: the refresh rate each mode is specified to run at, from the timing tables the system holds in the I/O registry",
+  "panelHz": [
+   120.00002,
+   60.0,
+   59.94006,
+   50.0,
+   48.0,
+   47.95204
+  ],
+  "dell": {
+   "name": "DELL U3219Q",
+   "transport": "DP",
+   "atNative": [
+    {
+     "width": 3840,
+     "height": 2160,
+     "hz": 59.99663,
+     "pixelClockMHz": 533.25,
+     "totalWidth": 4000,
+     "totalHeight": 2222
+    },
+    {
+     "width": 3840,
+     "height": 2160,
+     "hz": 29.98061,
+     "pixelClockMHz": 262.75,
+     "totalWidth": 4000,
+     "totalHeight": 2191
+    }
+   ],
+   "largestWithExactly60Hz": [
+    1920,
+    1080
+   ],
+   "ratesAtThatSize": [
+    60.0,
+    59.94006,
+    50.0,
+    24.0,
+    23.97603
+   ]
+  }
+ }
+}

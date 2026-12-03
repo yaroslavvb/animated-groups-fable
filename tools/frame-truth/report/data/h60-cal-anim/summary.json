@@ -1,0 +1,87 @@
+{
+ "dir": "h60-cal-anim",
+ "url": "https://yaroslavvb.github.io/animated-groups-fable/120hz-sync-test-fable.html",
+ "display": 1,
+ "run": {
+  "url": "https://yaroslavvb.github.io/animated-groups-fable/120hz-sync-test-fable.html",
+  "seconds": 20,
+  "display": "Built-in Retina Display",
+  "other": "anim",
+  "flags": "",
+  "chrome": "Chrome/158.0.8127.91"
+ },
+ "pageCounters": {
+  "status": "60 HZ CAP",
+  "hardDrops": 0,
+  "microJerks": 0,
+  "lateCommits": 0,
+  "maxLagDevMs": 0.3
+ },
+ "capture": {
+  "rows": 1185,
+  "newFrames": 1182,
+  "idle": 3,
+  "undecoded": 0,
+  "refreshMs": 16.6667,
+  "refreshHz": 60,
+  "seconds": 19.73,
+  "startedAtMs": 1796320063547
+ },
+ "shown": {
+  "framesShown": 1181,
+  "shownPerSec": 59.85,
+  "usualRefreshesPerFrame": 1,
+  "durationHistogram": {
+   "1": 1178,
+   "2": 3
+  },
+  "offCadenceFrames": 3,
+  "offCadencePerSec": 0.15,
+  "heldRefreshes": 3,
+  "heldPerSec": 0.15,
+  "neverShown": 3,
+  "neverShownPerSec": 0.15,
+  "neverShownProven": 1,
+  "neverShownProvenPerSec": 0.05,
+  "neverShownUnproven": 2,
+  "skipEvents": 3,
+  "hitches": 3,
+  "hitchesPerSec": 0.152,
+  "hitchKinds": {
+   "keptOld": 1,
+   "early": 2,
+   "late": 0,
+   "jump": 0,
+   "mixed": 0
+  },
+  "sameFrameRecordedTwice": 0,
+  "longestHoldRefreshes": 2
+ },
+ "page": {
+  "frames": 1185,
+  "rafHz": 59.88,
+  "rafDtMin": 15.6,
+  "rafDtP01": 15.7,
+  "rafDtP99": 17.6,
+  "rafDtMax": 17.7,
+  "rafIntervalsOver1p5": 0,
+  "rafIntervalsChecked": 1184,
+  "dispatchLagMedMs": 0.2,
+  "jsMedMs": 0.2,
+  "jsP99Ms": 0.4
+ },
+ "attribution": {
+  "neverShownWithLateRaf": 0,
+  "neverShownWithCleanRaf": 3,
+  "neverShownWithoutPageData": 0
+ },
+ "latency": {
+  "rafToScreenMedMs": 41.18,
+  "inRefreshes": 2.47,
+  "histogramMs": {
+   "24": 2,
+   "41": 1039,
+   "42": 141
+  }
+ }
+}

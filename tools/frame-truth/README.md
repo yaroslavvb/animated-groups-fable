@@ -17,7 +17,10 @@ Why it exists and what it found on the M5 with the Dell attached:
 2. `gtcap` records a tight rectangle around the strip with ScreenCaptureKit, at the refresh rate of the
    display, and decodes the counter from every frame the window server composited. A refresh with no
    new content comes back as an explicit *idle* row, so a held frame is proven, not inferred.
-3. `analyze.mjs` walks the rows: frames shown, refreshes held, counter values that never appeared.
+3. `analyze.mjs` walks the rows: frames shown, refreshes held, counter values that never appeared,
+   and each break in the cadence by its kind.
+4. With a second display attached, `gtcap clocks` reads each display's refresh clock before and after
+   the recording, and the analysis sorts the breaks by how the two clocks were aligned.
 
 ## Live, beside the page
 
@@ -44,15 +47,21 @@ node tools/frame-truth/measure.mjs --url http://localhost:8936/some-page.html --
 ```
 
 `measure.mjs` opens the page in a plain Chrome window (its own profile under `~/.cache/frame-truth`, no
-automation flags beyond the debugging port) on the built-in display, records for 20 s, and prints:
+automation flags beyond the debugging port) on the built-in display, records for 20 s, and prints
+(this one is a five-minute run with the panel at 60 Hz, the long lines cut short):
 
 ```
-display 1: 120 Hz, 19.97 s recorded, 1947 frames shown (97.47/s), usual 1 refresh(es) per frame
-never shown: 450 frames (22.53/s), proven by idle rows: 417 (20.88/s), unproven: 33
-held refreshes: 450 (22.53/s); frames off cadence: 438 (21.93/s); durations {"1":1509,"2":429,"3":6,"4":3}
-page: rAF 120.05 Hz, intervals 6.365..10.32 ms, 0 over 1.5 refreshes, lag 0.18 ms, js 0.055 ms
-of the frames never shown: 450 had clean rAF timing (lost after JavaScript), 0 had a late rAF
-rAF timestamp to screen: 19.69 ms (2.36 refreshes)
+display 1: 60 Hz, 299 s recorded, 17815 frames shown (59.58/s), usual 1 refresh(es) per frame
+never shown: 125 frames (0.42/s), of which with the window server's idle notice: 93 (0.31/s)
+held refreshes: 125 (0.42/s); frames off cadence: 125 (0.42/s); durations {"1":17690,"2":125}
+never shown in each 10 s: 5 17 20 2 1 3 3 3 4 3 3 3 2 4 0 0 0 1 0 1 0 2 6 0 2 0 8 6 11 15
+hitches: 112 (0.375/s): 78 kept the old frame for a refresh, 25 showed the next frame a refresh early, 0 arrived a refresh late, 0 jumped a frame, 9 other
+page: rAF 59.88 Hz, intervals 15.6..17.8 ms, 0 over 1.5 refreshes, lag 0.1 ms, js 0.2 ms
+of the frames never shown: 84 had clean rAF timing (lost after JavaScript), 0 had a late rAF, 41 are older than the page's trace
+rAF timestamp to screen: 41.15 ms (2.47 refreshes)
+clocks: this display 60.00012 Hz, the other 59.99674 Hz; the two realign every 295.9 s, and this recording saw 101% of that (…)
+kept the old frame, by how long before the other display's next refresh: … 7-8 ms: 13 of 1065; 8-9 ms: 20 of 1255; 9-10 ms: 17 of 1065; …
+next frame early, by the same: … 12-13 ms: 7 of 1065; 13-14 ms: 5 of 1065; …
 ```
 
 Options:
@@ -68,12 +77,21 @@ Options:
 | `--flags "..."` | extra Chrome flags, e.g. `--enable-features=VSyncAlignedPresentation` |
 | `--native` | record `native-strip` (a plain Core Animation app drawing the same strip) instead of a page: a control for the browser |
 | `--no-record` | open and set up the page and read its trace, but record nothing (works with the screen locked) |
+| `--no-clocks` | do not read the displays' clocks (3 s before and 3 s after the recording, only when a second display is attached) |
 | `--json` | print the whole summary as JSON; it is always saved as `runs/<tag>/summary.json` |
 
 The pieces also run alone:
 
 ```bash
 tools/frame-truth/gtcap record --seconds 20 --out /tmp/gt.csv
+```
+
+```bash
+tools/frame-truth/gtcap clocks --seconds 3
+```
+
+```bash
+python3 tools/frame-truth/display-timings.py
 ```
 
 ```bash
@@ -85,11 +103,20 @@ node tools/frame-truth/selftest.mjs
 ```
 
 ```bash
+node tools/frame-truth/test-analyze.mjs
+```
+
+```bash
 node tools/frame-truth/test-fork-page.mjs http://127.0.0.1:8936/120hz-sync-test-fable.html
 ```
 
-`selftest.mjs` needs no screen (CDP client, the injected strip). `test-fork-page.mjs` checks the fork
-page headlessly against a stand-in recorder. `native-strip.swift` is the control for the browser: the
+`gtcap clocks` prints each display's refresh rate and the time of its latest refresh, from a display
+link on each; ScreenCaptureKit's display times sit 0.5 ms after those ticks on both displays.
+`display-timings.py` prints the rate each display mode is specified to run at, from the system's
+timing tables (read-only): the Dell's 4K timing is 59.9966 Hz, the panel's settings 60 and 59.9401.
+`selftest.mjs` needs no screen (CDP client, the injected strip). `test-analyze.mjs` needs none either:
+it checks the analysis against made-up recordings with one break of each kind planted at a known
+refresh. `test-fork-page.mjs` checks the fork page headlessly against a stand-in recorder. `native-strip.swift` is the control for the browser: the
 same strip drawn by a plain Core Animation app (`measure.mjs --native`).
 
 ## Reading the numbers
@@ -103,16 +130,32 @@ same strip drawn by a plain Core Animation app (`measure.mjs --native`).
 - **frames off cadence**: frames that stayed up longer or shorter than the usual number of refreshes.
   For a page drawing 60 frames a second on a 120 Hz display the usual number is 2, and only the
   deviations count.
+- **hitches**: the breaks in the cadence, one per event, by kind. *Kept the old frame*: the screen
+  held a frame one refresh longer and the frame due then never appeared. *Next frame early*: the next
+  frame came up a refresh early, in place of the one due, and then stayed for two. *Late*: a frame
+  stayed longer and nothing was lost. *Jumped*: a frame was left out and nothing was held. *Other*:
+  mixtures and longer holds.
 - **clean rAF timing / late rAF**: for each frame never shown, whether the page's own rAF intervals
-  around it were regular. Clean means the page did its part and the frame was lost later.
+  around it were regular. Clean means the page did its part and the frame was lost later. Frames *older
+  than the page's trace* have no page data to judge by.
 - **rAF timestamp to screen**: latency from the frame's vsync timestamp to its first refresh on the
-  display. On the M5 it sits at about 2.4 or 3.4 refreshes, depending on the run.
+  display. On the M5 it settles at a whole number of refreshes plus about half, differently in each
+  run: 2.4 to 4.4 refreshes at 120 Hz, 1.5 to 4.5 at 60 Hz.
+- **clocks**: the two displays' rates, how long they take to come back to the same alignment, and how
+  much of that the recording saw. The lines after it count each kind of hitch by alignment: how long
+  before the other display's next refresh the refresh of this display fell, as *hitches of N refreshes
+  recorded there*.
+- **left out**: stretches where the strip could not be followed (a window moved or laid over it, the
+  page hidden) are cut out of the count and listed with their times.
 
 To compare two versions of a page, measure both under the same conditions and compare *never shown*
 and *off cadence* per second. `--other still` gives the quietest second display a script can arrange.
-With a second display attached the loss swings by the minute (4 to 29 frames a second inside one
-three-minute run), so take runs close together, repeat them, and prefer `--seconds 180` to 20; a long
-run also prints the count for each 10 s.
+With a second display attached the loss depends on how the two displays' clocks are aligned, and the
+alignment slides all the time: at 120 Hz the same activity on the Dell cost 4 to 29 frames a second
+inside one three-minute run. So a figure for comparison should come from a recording that saw a whole
+cycle of the clocks, which the `clocks:` line reports: about 150 s with the M5's panel at 120 Hz
+(`--seconds 180`), 296 s with it at 60 Hz (`--seconds 300`). A long run also prints the count for each
+10 s.
 
 ## Limits
 
@@ -121,13 +164,15 @@ run also prints the count for each 10 s.
 - The strip must stay visible and uncovered for the whole recording.
 - Recording is not free for the window server. A tight rectangle is light; logging a whole second
   display as well (`--other watch`) adds work to each of its updates.
-- A run is marked `DISTURBED` when the counter jumps or the page stops drawing for a quarter second:
-  its window was covered or hidden. Repeat it.
+- When the strip cannot be read for a while, or the page stops drawing for a quarter second, that
+  stretch is cut out and listed (`left out:`). A run is marked `DISTURBED` when more than a tenth of it
+  was cut, in more than eight stretches, or when the counter breaks inside a readable stretch. Repeat
+  such a run.
 - The strip is drawn in the main thread's rAF cycle. A canvas driven from a worker has its own cadence;
   the fork page draws its strip inside the canvas for that reason.
 - The 16-bit counter wraps every 9 minutes at 120 Hz. The analysis unwraps it; a recording longer than
-  the page trace (16384 frames on the fork page, 32768 with `--inject`) loses the per-frame page data
-  for its oldest frames, not the screen counts.
+  the page trace (32768 frames: four and a half minutes at 120 Hz, nine at 60 Hz) loses the per-frame
+  page data for its oldest frames, not the screen counts.
 
 ## The report's numbers
 
@@ -137,8 +182,11 @@ run also prints the count for each 10 s.
 python3 tools/frame-truth/report/build_report.py tools/frame-truth/report/data tools/frame-truth/report/data/extract.json docs/reports/120hz-shown-frames-report.html
 ```
 
-`report/data/<run>/summary.json` are the `analyze.mjs` summaries of the seven runs of 2 Dec 2026, all of
-`pages/mini.html` (a small WebGL page with the strip); `report/data/extract.json` holds the figure
-excerpts, made from the raw recordings by `report/extract.py`. The hand-over timings come from
+`report/data/<run>/summary.json` are the `analyze.mjs` summaries: the seven runs of the first session
+(2 Dec 2026, `pages/mini.html`, a small WebGL page with the strip), the `v*` runs of the second (the
+fork page and the native control) and the `h60-*` runs of the third (3 Dec, the panel at 60 Hz);
+`session2.json` and `session3.json` hold what was measured by hand. `report/data/extract.json` holds
+the figure excerpts, made from the raw recordings by `report/extract.py`. The hand-over timings come from
 `trace-align.mjs`, which matches a Chrome trace to the recording frame by frame. The raw recordings
-(about 90 MB with the trace) are on the M5 under `~/drive.unsynced/artifacts/120hz-fable/runs`.
+(about 90 MB with the trace) are on the M5 under `~/drive.unsynced/artifacts/120hz-fable/runs`, those
+of the third session under `tools/frame-truth/runs`.

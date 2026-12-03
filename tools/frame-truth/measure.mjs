@@ -7,7 +7,7 @@
 //
 //   node measure.mjs --url URL [--seconds 20] [--display builtin|main|other|ID] [--tag NAME]
 //                    [--inject] [--pres] [--setup "js"] [--other still|anim|watch]
-//                    [--flags "--enable-features=X"] [--trace] [--keep] [--json]
+//                    [--flags "--enable-features=X"] [--trace] [--keep] [--json] [--no-clocks]
 //
 //   --inject   add the code strip to a page that does not draw one (code-strip.js)
 //   --pres     on 120hz-sync-test-fable.html: also record Chrome's own presentationTime per frame
@@ -18,6 +18,9 @@
 //   --keep     leave the Chrome window open afterwards
 //   --native   record native-strip (a plain Core Animation app drawing the same strip) instead of a page: a control
 //   --no-record  open, set up and read the page's trace, but record nothing (works with the screen locked; for testing)
+//   --no-clocks  do not read the displays' refresh clocks. With a second display attached they are read for
+//              3 s before and 3 s after the recording (gtcap clocks), so the analysis can sort each break
+//              by how the two displays' clocks were aligned and say what share of their cycle it saw.
 //
 // Needs: macOS 14+, Node 22+, Google Chrome, an unlocked and awake screen, Screen Recording
 // permission for the app this runs from, and ./gtcap (built on first use with swiftc).
@@ -36,7 +39,7 @@ const die = (msg) => { console.error(msg); process.exit(2); };
 
 const native = has('--native');
 const url = arg('--url', native ? 'native-strip' : undefined);
-if (!url || has('--help')) die('usage: node measure.mjs --url URL [--seconds 20] [--display builtin|main|other|ID] [--tag NAME] [--inject] [--pres] [--setup "js"] [--other still|anim|watch] [--flags "..."] [--trace] [--keep] [--json]');
+if (!url || has('--help')) die('usage: node measure.mjs --url URL [--seconds 20] [--display builtin|main|other|ID] [--tag NAME] [--inject] [--pres] [--setup "js"] [--other still|anim|watch] [--flags "..."] [--trace] [--keep] [--json] [--no-clocks]');
 const seconds = Number(arg('--seconds', '20'));
 const warmup = Number(arg('--warmup', '4'));
 const tag = arg('--tag', new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19));
@@ -148,6 +151,11 @@ if (native) {
   stopTrace = has('--trace') ? await cdp.startTrace((arg('--categories', 'gpu,viz,benchmark,devtools.timeline')).split(',')) : null;
 }
 
+// Each display's refresh clock, read just before and just after the recording: with a second display
+// attached the loss depends on how the two clocks are aligned, and the alignment slides all the time.
+const readClocks = () => { try { return JSON.parse(execFileSync(gtcap, ['clocks', '--seconds', '3'], { encoding: 'utf8' })); } catch { return null; } };
+const clocksBefore = info.displays.length > 1 && !has('--no-clocks') ? readClocks() : null;
+
 const csv = path.join(outDir, 'gt.csv');
 const gtArgs = ['record', '--display', String(disp.id), '--seconds', String(seconds), '--out', csv];
 if (otherMode === 'watch' && otherDisp) gtArgs.push('--watch', String(otherDisp.id));
@@ -167,7 +175,8 @@ if (cdp) try {
 let report = null;
 if (cdp) try { report = await cdp.evaluate(S, 'window.__sync120 && window.__sync120.report ? JSON.parse(JSON.stringify(window.__sync120.report())) : null'); } catch { /* not the test page */ }
 if (stopTrace) fs.writeFileSync(path.join(outDir, 'trace.json'), await stopTrace());
-fs.writeFileSync(path.join(outDir, 'page.json'), JSON.stringify({ url, tag, seconds, display: disp, other: otherMode, bounds, pageInfo, chrome: cdp ? cdp.version : null, flags: arg('--flags', ''), trace, report }));
+const clocksAfter = clocksBefore ? readClocks() : null;
+fs.writeFileSync(path.join(outDir, 'page.json'), JSON.stringify({ url, tag, seconds, display: disp, other: otherMode, bounds, pageInfo, chrome: cdp ? cdp.version : null, flags: arg('--flags', ''), clocks: clocksBefore && clocksAfter ? { before: clocksBefore, after: clocksAfter } : null, trace, report }));
 
 if (nativeProc) {
   await new Promise((resolve) => { nativeProc.on('close', resolve); setTimeout(resolve, 12000); });
