@@ -274,8 +274,8 @@
   #stage-wrap {
     width: 100%;
     border: 1px solid var(--line);
-    border-radius: 8px;
-    overflow: hidden;
+    border-radius: 0;
+    overflow: visible;
     background: #080b10;
   }
   #stage-wrap:fullscreen {
@@ -388,7 +388,7 @@
         <button type="button" data-sens="1.65" aria-pressed="false">1.65ms</button>
       </div>
       <button type="button" id="btn-seen" title="Press Space or click whenever you visually see a missing car / micro-jerk">Saw Jerk (Space)</button>
-      <button type="button" id="btn-60hz" aria-pressed="false" title="Lock animation refresh to fixed 60 Hz (skips alternate 120 Hz VSYNCs)">60 Hz: OFF</button>
+      <button type="button" id="btn-60hz" aria-pressed="false" title="Lock animation refresh to fixed 60 Hz (holds each frame for 2x 120 Hz VSYNC scans to avoid compositor judder)">60 Hz: OFF</button>
       <button type="button" id="btn-flip">Flip: VSYNC C/R</button>
       <button type="button" id="btn-scope" aria-pressed="true">Scope: ON</button>
       <button type="button" id="btn-gpu" class="warn-active" aria-pressed="false">GPU Query: OFF</button>
@@ -455,7 +455,7 @@
             <tr>
               <td><strong>Cyan or Red flash</strong></td>
               <td><span class="m-pill m-bad">JS DROP</span> / <span class="m-pill m-warn">JS MICRO</span></td>
-              <td><strong>JS / rAF scheduling jitter or overrun.</strong> At default <code>Sens 1.2ms</code>, callback arrived late (<code>&gt; &plusmn;1.20 ms</code>), slipped <code>&gt; 0.98 ms</code> from VSYNC, drifted over 2 frames (<code>&gt; 1.32 ms</code>), or stalled in commit.</td>
+              <td><strong>JS / rAF scheduling jitter or overrun.</strong> At default <code>Sens 1.2ms</code>, callback arrived late (<code>&gt; &plusmn;1.20 ms</code>), spiked dispatch lag (<code>&gt; 0.60 ms</code> above floor), slipped <code>&gt; 0.98 ms</code> from VSYNC, drifted over 2 frames (<code>&gt; 1.32 ms</code>), or stalled in commit.</td>
             </tr>
             <tr>
               <td><strong>Cyan or Red flash</strong></td>
@@ -475,8 +475,8 @@
     <section>
       <h3>3. Reading every metric &amp; trace</h3>
       <ul>
-        <li><strong><code>rDt med/p95</code> &amp; <code>Sens</code>:</strong> Target <code>8.33 ms</code>. Default <code>Sens 1.2ms</code> sits just above normal macOS <code>CVDisplayLink</code> early/return wiggles (<code>0.5–1.0 ms</code>) while catching single-frame swings (<code>&gt; 1.20 ms</code>), 2-frame drift (<code>&gt; 1.32 ms</code>), OLS phase slips (<code>&gt; 0.98 ms</code>), <code>perfNow</code> jumps (<code>&gt; 1.50 ms</code>), and commit stalls. Switch <code>Sens</code> between <code>0.5ms</code> (strict sub-ms), <code>1.0ms</code> (tight), <code>1.2ms</code> (default), and <code>1.65ms</code> (lenient); <code>JS STREAK</code> resets to <code>0.0s</code> on every <code>MICRO</code> (at active <code>Sens</code>), commit stall, GPU overrun, beat, or <code>DROP</code>, while <code>JIT</code> counts raw <code>&gt; 0.5 ms</code> sub-ms rAF/phase (or <code>&gt; 0.75 ms</code> <code>perfNow</code>) wiggles separately without resetting <code>JS STREAK</code> or turning off <code>JS LAMP: CLEAN</code>.</li>
-        <li><strong><code>60 Hz</code> button:</strong> Skips alternate 120 Hz VSYNC callbacks to lock rendering cleanly to fixed 60 Hz (<code>JS 60 HZ</code>) for A/B comparison.</li>
+        <li><strong><code>rDt med/p95</code> &amp; <code>Sens</code>:</strong> Target <code>8.33 ms</code>. Default <code>Sens 1.2ms</code> sits just above normal macOS <code>CVDisplayLink</code> early/return wiggles (<code>0.5–1.0 ms</code>) while catching single-frame swings (<code>&gt; 1.20 ms</code>), 2-frame drift (<code>&gt; 1.32 ms</code>), OLS phase slips (<code>&gt; 0.98 ms</code>), dispatch-lag spikes (<code>lagDev &gt; 0.60 ms</code> above 30th-pct floor, calibrated to macOS WindowServer&rsquo;s scanout cutoff), <code>perfNow</code> jumps (<code>&gt; 1.50 ms</code>), and overrun/commit stalls. Switch <code>Sens</code> between <code>0.5ms</code> (strict sub-ms), <code>1.0ms</code> (tight), <code>1.2ms</code> (default), and <code>1.65ms</code> (lenient); <code>JS STREAK</code> resets to <code>0.0s</code> on every <code>MICRO</code> (at active <code>Sens</code>), commit stall, GPU overrun, beat, or <code>DROP</code>, while <code>JIT</code> counts raw <code>&gt; 0.5 ms</code> sub-ms rAF/phase (or <code>&gt; 0.75 ms</code> <code>perfNow</code>) wiggles separately without resetting <code>JS STREAK</code> or turning off <code>JS LAMP: CLEAN</code>.</li>
+        <li><strong><code>60 Hz</code> button:</strong> Holds each stepped frame across 2&times; 120 Hz VSYNC scans (<code>&ge; 13.0 ms</code>) instead of leaving alternate VSYNC slots unsubmitted (<code>JS 60 HZ</code>), avoiding compositor frame-pacing judder.</li>
         <li><strong><code>Saw Jerk (Space)</code> (<code>SEEN s (mM/uU)</code>):</strong> Tap whenever you visually spot a missing car or flash; captures the surrounding 12 frames in <code>seenEvents</code> (<code>Copy JSON</code>). <code>MATCHED</code> means JS registered a drop/micro-jerk/commit-stall within 750 ms; <code>UNCOUNTED (GPU/COMP)</code> proves a downstream compositor/GPU drop occurred below JavaScript.</li>
         <li><strong><code>ph</code> (cyan dots) &amp; <code>cmt</code>:</strong> Undifferenced OLS VSYNC phase residual (<code>&gt; &plusmn;0.98 ms</code> at <code>1.2ms</code> flags slip) plus post-rAF <code>MessageChannel</code> commit duration (<code>cmt</code>) after style/layout/paint/commit.</li>
         <li><strong><code>eo</code> (even/odd beat):</strong> Even-vs-odd interval skew; <code>&gt; 0.85 ms</code> catches alternating 60 Hz cadence beats (e.g. <code>7.3 / 9.3 ms</code>) that still average <code>120.00 Hz</code>.</li>
@@ -491,7 +491,7 @@
       <ul>
         <li><strong><code>Fixed px</code> vs. <code>perf.now dt</code>:</strong> If <code>Fixed px</code> is glassy while <code>perf.now dt</code> shimmers, the jerk is caused by multiplying speed by jittery <code>performance.now()</code> deltas (as in <code>two-features-two-handles#debug</code>).</li>
         <li><strong><code>GPU Query: OFF</code> vs. <code>ON</code>:</strong> Keep <code>OFF</code> by default; toggling <code>ON</code> tests whether Metal/ANGLE <code>EXT_disjoint_timer_query_webgl2</code> introduces pipeline stalls.</li>
-        <li><strong><code>WebGL2</code> / <code>Canvas 2D</code> / <code>Worker GL</code>:</strong> Compare main thread vs <code>Worker GL</code>, or toggle <code>Scope: OFF</code> and <code>Fullscreen</code> to isolate compositor overhead.</li>
+        <li><strong><code>WebGL2</code> / <code>Canvas 2D</code> / <code>Worker GL</code>:</strong> <code>WebGL2</code> (3-VBO ring) and <code>Canvas 2D</code> both request <code>desynchronized</code> low-latency presentation; compare main thread vs <code>Worker GL</code>, or toggle <code>Scope: OFF</code> and <code>Fullscreen</code> to isolate compositor overhead.</li>
       </ul>
     </section>
   </div>
@@ -644,6 +644,8 @@
     const seenEvents = [];
 
     let totalFrames = 0;
+    let flipStepCount = 0;
+    let lastStepRafTs = 0, lastStepPerfTs = 0;
     let warmupLeft = 60;
     let startPerfMs = performance.now();
     let lastRafTs = 0, lastPerfTs = 0, prevJsMs = 0, prevRDt = 0;
@@ -680,6 +682,9 @@
     // WebGL2 batch state
     let rectProg = null, textProg = null;
     let rectVao = null, rectBuf = null, textVao = null, textBuf = null, atlasTex = null;
+    const rectVaos = [null, null, null], rectBufs = [null, null, null];
+    const textVaos = [null, null, null], textBufs = [null, null, null];
+    let vboRingIdx = 0;
     let uRectRes = null, uTextRes = null, uTextSampler = null;
     let gpuTimerExt = null, hasGpuTimer = false;
     const gpuQueries = [null, null];
@@ -787,6 +792,7 @@
         antialias: false,
         depth: false,
         stencil: false,
+        desynchronized: !preserveDrawingBuffer,
         preserveDrawingBuffer,
         powerPreference: 'high-performance',
       });
@@ -844,32 +850,39 @@
       uTextRes = gl.getUniformLocation(textProg, 'u_res');
       uTextSampler = gl.getUniformLocation(textProg, 'u_tex');
 
-      rectVao = gl.createVertexArray();
-      gl.bindVertexArray(rectVao);
-      rectBuf = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, rectBuf);
-      gl.bufferData(gl.ARRAY_BUFFER, rectVerts.byteLength, gl.STREAM_DRAW);
       const rPos = gl.getAttribLocation(rectProg, 'a_pos');
       const rCol = gl.getAttribLocation(rectProg, 'a_col');
-      gl.enableVertexAttribArray(rPos);
-      gl.vertexAttribPointer(rPos, 2, gl.FLOAT, false, 24, 0);
-      gl.enableVertexAttribArray(rCol);
-      gl.vertexAttribPointer(rCol, 4, gl.FLOAT, false, 24, 8);
-
-      textVao = gl.createVertexArray();
-      gl.bindVertexArray(textVao);
-      textBuf = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, textBuf);
-      gl.bufferData(gl.ARRAY_BUFFER, textVerts.byteLength, gl.STREAM_DRAW);
       const tPos = gl.getAttribLocation(textProg, 'a_pos');
       const tUv = gl.getAttribLocation(textProg, 'a_uv');
       const tCol = gl.getAttribLocation(textProg, 'a_col');
-      gl.enableVertexAttribArray(tPos);
-      gl.vertexAttribPointer(tPos, 2, gl.FLOAT, false, 32, 0);
-      gl.enableVertexAttribArray(tUv);
-      gl.vertexAttribPointer(tUv, 2, gl.FLOAT, false, 32, 8);
-      gl.enableVertexAttribArray(tCol);
-      gl.vertexAttribPointer(tCol, 4, gl.FLOAT, false, 32, 16);
+      for (let i = 0; i < 3; i++) {
+        rectVaos[i] = gl.createVertexArray();
+        gl.bindVertexArray(rectVaos[i]);
+        rectBufs[i] = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, rectBufs[i]);
+        gl.bufferData(gl.ARRAY_BUFFER, rectVerts.byteLength, gl.STREAM_DRAW);
+        gl.enableVertexAttribArray(rPos);
+        gl.vertexAttribPointer(rPos, 2, gl.FLOAT, false, 24, 0);
+        gl.enableVertexAttribArray(rCol);
+        gl.vertexAttribPointer(rCol, 4, gl.FLOAT, false, 24, 8);
+
+        textVaos[i] = gl.createVertexArray();
+        gl.bindVertexArray(textVaos[i]);
+        textBufs[i] = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, textBufs[i]);
+        gl.bufferData(gl.ARRAY_BUFFER, textVerts.byteLength, gl.STREAM_DRAW);
+        gl.enableVertexAttribArray(tPos);
+        gl.vertexAttribPointer(tPos, 2, gl.FLOAT, false, 32, 0);
+        gl.enableVertexAttribArray(tUv);
+        gl.vertexAttribPointer(tUv, 2, gl.FLOAT, false, 32, 8);
+        gl.enableVertexAttribArray(tCol);
+        gl.vertexAttribPointer(tCol, 4, gl.FLOAT, false, 32, 16);
+      }
+      rectVao = rectVaos[0];
+      rectBuf = rectBufs[0];
+      textVao = textVaos[0];
+      textBuf = textBufs[0];
+      vboRingIdx = 0;
 
       atlasTex = gl.createTexture();
       uploadAtlasGL(dpr);
@@ -1150,7 +1163,7 @@
         } else if (recentMicros > 0 || beatActive) {
           hudCat = 2;
           statusText = 'MICRO-JERK';
-        } else if (dispHz >= 55 && dispHz <= 65) {
+        } else if ((dispHz >= 55 && dispHz <= 65) || dispHz >= 100) {
           hudCat = 1;
           statusText = 'JS 60 HZ';
         } else {
@@ -1193,10 +1206,11 @@
 
       const renTag = env.isWorker ? 'WGL' : (rendererMode === 'webgl2' ? 'GL' : '2D');
       const stpTag = stepMode === 'fixed' ? 'FIX' : stepMode === 'vsync' ? 'VSN' : stepMode === 'raf' ? 'RAF' : 'PRF';
+      const visualHz = (fix60Hz && dispHz >= 100) ? dispHz * 0.5 : dispHz;
 
       let p1 = 0;
-      if (dispHz > 0) {
-        p1 = writeFixed(hudLine1, p1, dispHz, cssW < 700 ? 2 : 4);
+      if (visualHz > 0) {
+        p1 = writeFixed(hudLine1, p1, visualHz, cssW < 700 ? 2 : 4);
         p1 = writeAscii(hudLine1, p1, ' Hz [');
       } else {
         p1 = writeAscii(hudLine1, p1, 'SYNCING [');
@@ -1204,7 +1218,7 @@
       p1 = writeAscii(hudLine1, p1, renTag);
       p1 = writeAscii(hudLine1, p1, '|');
       p1 = writeAscii(hudLine1, p1, stpTag);
-      if (fix60Hz) p1 = writeAscii(hudLine1, p1, '|60');
+      if (fix60Hz) p1 = writeAscii(hudLine1, p1, dispHz >= 100 ? '|60/120' : '|60');
       p1 = writeAscii(hudLine1, p1, '] ');
       if (cssW < 640) {
         p1 = writeAscii(hudLine1, p1, 'dt ');
@@ -1474,7 +1488,7 @@
       const fw = L.flipW - fPad * 2;
       const fh = Math.max(40, L.flipH - fPad * 2 - lampH - gap);
 
-      const phase2 = totalFrames & 1;
+      const phase2 = flipStepCount & 1;
       const isCyan = phase2 === 0;
       const crR = isCyan ? 0.0 : 1.0;
       const crG = isCyan ? 1.0 : 0.0;
@@ -1516,7 +1530,7 @@
         const gGap = Math.max(2, Math.round(4 * dpr));
         const cw = Math.floor((fw - gGap * 3) / 4);
         const ch = Math.floor((fh - gGap) / 2);
-        const phase8 = totalFrames & 7;
+        const phase8 = flipStepCount & 7;
         for (let i = 0; i < 8; i++) {
           const cx = fx + (i & 3) * (cw + gGap);
           const cy = fy + (i >> 2) * (ch + gGap);
@@ -1686,12 +1700,14 @@
       gl.clearColor(0.031, 0.043, 0.063, 1.0);
       gl.clear(gl.COLOR_BUFFER_BIT);
 
+      const vSlot = vboRingIdx;
+      vboRingIdx = (vboRingIdx + 1) % 3;
       if (rectCount > 0) {
         gl.disable(gl.BLEND);
         gl.useProgram(rectProg);
         gl.uniform2f(uRectRes, W, H);
-        gl.bindVertexArray(rectVao);
-        gl.bindBuffer(gl.ARRAY_BUFFER, rectBuf);
+        gl.bindVertexArray(rectVaos[vSlot]);
+        gl.bindBuffer(gl.ARRAY_BUFFER, rectBufs[vSlot]);
         gl.bufferSubData(gl.ARRAY_BUFFER, 0, rectVerts, 0, rectCount * 36);
         gl.drawArrays(gl.TRIANGLES, 0, rectCount * 6);
       }
@@ -1703,8 +1719,8 @@
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, atlasTex);
         gl.uniform1i(uTextSampler, 0);
-        gl.bindVertexArray(textVao);
-        gl.bindBuffer(gl.ARRAY_BUFFER, textBuf);
+        gl.bindVertexArray(textVaos[vSlot]);
+        gl.bindBuffer(gl.ARRAY_BUFFER, textBufs[vSlot]);
         gl.bufferSubData(gl.ARRAY_BUFFER, 0, textVerts, 0, charCount * 48);
         gl.drawArrays(gl.TRIANGLES, 0, charCount * 6);
       }
@@ -1910,7 +1926,7 @@
       const fy = L.flipY0 + fPad;
       const fw = L.flipW - fPad * 2;
       const fh = Math.max(40, L.flipH - fPad * 2 - lampH - gap);
-      const isCyan = (totalFrames & 1) === 0;
+      const isCyan = (flipStepCount & 1) === 0;
       const hexA = isCyan ? '#00ffff' : '#ff0000';
       const hexB = isCyan ? '#ff0000' : '#00ffff';
       lastFlipColorHex = hexA;
@@ -1951,7 +1967,7 @@
         const gGap = Math.max(2, Math.round(4 * dpr));
         const cw = Math.floor((fw - gGap * 3) / 4);
         const ch = Math.floor((fh - gGap) / 2);
-        const phase8 = totalFrames & 7;
+        const phase8 = flipStepCount & 7;
         for (let i = 0; i < 8; i++) {
           const cx = fx + (i & 3) * (cw + gGap);
           const cy = fy + (i >> 2) * (ch + gGap);
@@ -2093,9 +2109,11 @@
         paused,
         status: statusText,
         totalFrames,
+        visualSteps: flipStepCount,
         olsHz: +olsHz.toFixed(4),
         rollHz: +rollHz.toFixed(2),
         dispHz: +dispHz.toFixed(4),
+        visualHz: +((fix60Hz && dispHz >= 100) ? dispHz * 0.5 : dispHz).toFixed(4),
         idealMs: +lastIdealPeriod.toFixed(4),
         medRDt: +medRDt.toFixed(3),
         p95RDt: +p95RDt.toFixed(3),
@@ -2206,10 +2224,6 @@
       rafId = 0;
       if (paused) return;
       rafId = globalThis.requestAnimationFrame(tick);
-      if (fix60Hz && lastRafTs > 0) {
-        const sinceLast = rafTs - lastRafTs;
-        if (sinceLast > 0 && sinceLast < 13.0) return;
-      }
       pendingCommit = false;
       const perfNow = performance.now();
       totalFrames++;
@@ -2226,7 +2240,7 @@
         lag = perfNow - rafTs;
         if (rDt > 0 && rDt < 500) {
           if (ringCount < 20 || (totalFrames & 15) === 0) {
-            cachedLagMed = ringCount >= 12 ? ringTailPct(lagRing, ringCount, ringHead, RING_CAP, 60, 0.5) : lag;
+            cachedLagMed = ringCount >= 12 ? ringTailPct(lagRing, ringCount, ringHead, RING_CAP, 60, 0.30) : lag;
           }
           const lagMed = ringCount >= 12 ? cachedLagMed : lag;
           lagDev = lag - lagMed;
@@ -2320,9 +2334,8 @@
           const phaseBase = Math.max(0.45, Math.min(1.05, sensMs * 0.82));
           const phaseEff = olsCount >= 12 ? phaseBase : phaseBase + 0.30;
           const phaseThresh = Math.max(phaseEff, T * (phaseEff / 8.333333));
-          const lagBase = Math.max(0.75, sensMs * 1.10);
-          const lagThresh = Math.max(lagBase, T * (lagBase / 8.333333));
-          const hardLagThresh = Math.max(sensMs <= 1.0 ? 2.2 : 3.0, T * (sensMs <= 1.0 ? 0.26 : 0.36));
+          const lagThresh = Math.max(0.45, Math.min(1.0, sensMs * 0.50));
+          const hardLagThresh = sensMs <= 1.0 ? 1.8 : 2.2;
 
           const isHardDrop = !isWarmup && !suppressFastShift && (
             rDt > T * 1.38 ||
@@ -2461,24 +2474,38 @@
       lastRafTs = rafTs;
       lastPerfTs = perfNow;
 
-      // Advance belt offset using selected Step Clock
-      const pitchPx = Math.round(44 * dpr);
-      const beltPx = COLS * pitchPx;
-      const stepPhys = Math.max(1, Math.round(speedCss * dpr));
-      const Tref = olsPeriod > 0 ? olsPeriod : (1000 / 120);
-      let deltaPx = stepPhys;
-      if (stepMode === 'vsync') {
-        const steps = rDt > 0 ? Math.max(1, Math.min(6, Math.round(rDt / Tref))) : 1;
-        deltaPx = steps * stepPhys;
-      } else if (stepMode === 'raf') {
-        const dtC = rDt > 0 ? Math.max(1, Math.min(50, rDt)) : (1000 / 120);
-        deltaPx = stepPhys * (dtC / (1000 / 120));
-      } else if (stepMode === 'perf') {
-        const dtC = pDt > 0 ? Math.max(1, Math.min(50, pDt)) : (1000 / 120);
-        deltaPx = stepPhys * (dtC / (1000 / 120));
+      // Advance belt offset using selected Step Clock (in 60 Hz mode, step strictly every >= 13.0 ms while rendering every VSYNC)
+      const shouldStep = !fix60Hz || lastStepRafTs === 0 || (rafTs - lastStepRafTs) >= 13.0;
+      if (shouldStep) {
+        const stepDtRaf = (lastStepRafTs > 0 && rafTs > lastStepRafTs)
+          ? (rafTs - lastStepRafTs)
+          : (fix60Hz ? 16.666667 : (rDt > 0 ? rDt : 1000 / 120));
+        const stepDtPerf = (lastStepPerfTs > 0 && perfNow > lastStepPerfTs)
+          ? (perfNow - lastStepPerfTs)
+          : stepDtRaf;
+        lastStepRafTs = rafTs;
+        lastStepPerfTs = perfNow;
+        flipStepCount++;
+
+        const pitchPx = Math.round(44 * dpr);
+        const beltPx = COLS * pitchPx;
+        const stepPhys = Math.max(1, Math.round(speedCss * dpr));
+        const Tref = olsPeriod > 0 ? olsPeriod : (1000 / 120);
+        const stepTref = (fix60Hz && Tref < 11) ? Tref * 2 : Tref;
+        let deltaPx = stepPhys;
+        if (stepMode === 'vsync') {
+          const steps = stepDtRaf > 0 ? Math.max(1, Math.min(6, Math.round(stepDtRaf / stepTref))) : 1;
+          deltaPx = steps * stepPhys;
+        } else if (stepMode === 'raf') {
+          const dtC = Math.max(1, Math.min(50, stepDtRaf));
+          deltaPx = stepPhys * (dtC / (1000 / 120));
+        } else if (stepMode === 'perf') {
+          const dtC = Math.max(1, Math.min(50, stepDtPerf));
+          deltaPx = stepPhys * (dtC / (1000 / 120));
+        }
+        beltOffsetPx = (beltOffsetPx + deltaPx) % beltPx;
+        if ((flipStepCount & 1) === 0) refOffsetPx = beltOffsetPx;
       }
-      beltOffsetPx = (beltOffsetPx + deltaPx) % beltPx;
-      if ((totalFrames & 1) === 0) refOffsetPx = beltOffsetPx;
 
       refreshHud(perfNow, forceHudTick);
       if (rendererMode === 'webgl2' && gl) drawFrameGL(perfNow);
@@ -2494,7 +2521,8 @@
       }
       if (pushedScopeIdx >= 0) {
         sJs[pushedScopeIdx] = jsNow;
-        if (!isWarmupTick && (jsNow > tickT * 0.65 || finishNow > tickT * 0.78)) {
+        const finishDeadline = Math.min(tickT * 0.65, sensMs <= 1.2 ? 3.5 : 4.5);
+        if (!isWarmupTick && (jsNow > tickT * 0.65 || finishNow > finishDeadline)) {
           if (!tickLagLate) lateCommits++;
           if (!tickHardDrop && !tickMicroJerk) {
             microJerks++;
@@ -2527,7 +2555,8 @@
       lfHead = (lfHead + 1) % LAST_FRAMES_CAP;
       if (lfCount < LAST_FRAMES_CAP) lfCount++;
 
-      if (postCh) {
+      const probeCommit = postCh && (totalFrames <= 6 || (totalFrames & 15) === 0 || lagDev > 0.30 || jsNow > 1.5 || tickHardDrop || tickMicroJerk);
+      if (probeCommit) {
         pendingCommit = true;
         pendingCommitFrame = totalFrames;
         pendingCommitRafTs = rafTs;
@@ -2567,7 +2596,8 @@
       lampFrames = 0; lampKind = 0;
       shiftCount = 0; shiftSum = 0;
       lastRafTs = 0; lastPerfTs = 0; prevJsMs = 0; prevRDt = 0;
-      warmupLeft = fix60Hz ? 30 : 60;
+      lastStepRafTs = 0; lastStepPerfTs = 0; flipStepCount = 0;
+      warmupLeft = 60;
       lastHudTs = -9999;
       resetOls(true);
     }
@@ -2645,7 +2675,7 @@
         }
       }
       if (rendererMode === 'canvas2d') {
-        ctx2d = canvas.getContext('2d', { alpha: false });
+        ctx2d = canvas.getContext('2d', { alpha: false, desynchronized: !preserveDrawingBuffer });
         buildAtlas(dpr, true);
         glRendererStr = 'canvas-2d';
       }
@@ -2694,6 +2724,11 @@
         loafObserver = null;
       }
       gl = null;
+      rectVao = null; rectBuf = null; textVao = null; textBuf = null;
+      for (let i = 0; i < 3; i++) {
+        rectVaos[i] = null; rectBufs[i] = null;
+        textVaos[i] = null; textBufs[i] = null;
+      }
       ctx2d = null;
       bg2d = null;
     }
@@ -2736,7 +2771,7 @@
         paused = !!p;
         pendingCommit = false;
         if (!paused) {
-          lastRafTs = 0; lastPerfTs = 0; prevRDt = 0; warmupLeft = 15; resetOls(false);
+          lastRafTs = 0; lastPerfTs = 0; prevRDt = 0; lastStepRafTs = 0; lastStepPerfTs = 0; warmupLeft = 15; resetOls(false);
           if (!rafId) rafId = globalThis.requestAnimationFrame(tick);
         } else if (rafId) {
           globalThis.cancelAnimationFrame(rafId);
@@ -2746,7 +2781,7 @@
       },
       onVisibilityResume: () => {
         pendingCommit = false;
-        lastRafTs = 0; lastPerfTs = 0; prevRDt = 0; warmupLeft = 20; resetOls(false);
+        lastRafTs = 0; lastPerfTs = 0; prevRDt = 0; lastStepRafTs = 0; lastStepPerfTs = 0; warmupLeft = 20; resetOls(false);
       },
       snapshot: buildSnapshot,
     };
