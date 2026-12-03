@@ -531,13 +531,33 @@
       [0b10001, 0b11001, 0b10101, 0b10011, 0b10001, 0b10001, 0b10001], // N
       [0b01111, 0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b01111], // C
     ];
-    const LANE_RGB = [
-      [0.090, 0.145, 0.220],
-      [0.082, 0.155, 0.195],
-      [0.105, 0.140, 0.215],
-      [0.095, 0.150, 0.185],
+    const BAR_RGB = [
+      [0.055, 0.353, 0.541], // 0 SkyBlue  #0e5a8a
+      [0.608, 0.110, 0.192], // 1 Crimson  #9b1c31
+      [0.059, 0.420, 0.278], // 2 Emerald  #0f6b47
+      [0.549, 0.329, 0.031], // 3 Amber    #8c5408
+      [0.357, 0.173, 0.596], // 4 Violet   #5b2c98
+      [0.051, 0.400, 0.451], // 5 Teal     #0d6673
+      [0.604, 0.231, 0.071], // 6 Orange   #9a3b12
+      [0.118, 0.251, 0.686], // 7 Cobalt   #1e40af
+      [0.557, 0.114, 0.408], // 8 Magenta  #8e1d68
+      [0.282, 0.420, 0.067], // 9 LimeGrn  #486b11
     ];
-    const LANE_HEX = ['#172538', '#152732', '#1b2437', '#18262f'];
+    const BAR_ACCENT_RGB = [
+      [0.220, 0.741, 0.973], // #38bdf8
+      [0.984, 0.443, 0.522], // #fb7185
+      [0.204, 0.827, 0.600], // #34d399
+      [0.984, 0.749, 0.141], // #fbbf24
+      [0.753, 0.518, 0.988], // #c084fc
+      [0.176, 0.831, 0.749], // #2dd4bf
+      [0.984, 0.573, 0.235], // #fb923c
+      [0.376, 0.647, 0.980], // #60a5fa
+      [0.957, 0.447, 0.714], // #f472b6
+      [0.639, 0.902, 0.208], // #a3e635
+    ];
+    const BAR_HEX = ['#0e5a8a', '#9b1c31', '#0f6b47', '#8c5408', '#5b2c98', '#0d6673', '#9a3b12', '#1e40af', '#8e1d68', '#486b11'];
+    const BAR_ACCENT_HEX = ['#38bdf8', '#fb7185', '#34d399', '#fbbf24', '#c084fc', '#2dd4bf', '#fb923c', '#60a5fa', '#f472b6', '#a3e635'];
+    const BAR_REF_HEX = ['#093a5a', '#651220', '#0a462e', '#5b3705', '#3b1d63', '#08424b', '#64260c', '#132a72', '#5c1344', '#2f460b'];
 
     let canvas = null;
     let gl = null;
@@ -1392,17 +1412,18 @@
       for (let col = 0; col < COLS; col++) {
         let baseX = L.laneX0 + ((col * pitchPx + offMain) % beltPx);
         if (baseX > maxX) baseX -= beltPx;
+        const ci = col % 10;
+        const bc = BAR_RGB[ci];
+        const ac = BAR_ACCENT_RGB[ci];
+        const isTen = ci === 0;
+        const accentH = Math.max(2, Math.round((isTen ? 3.5 : 2.5) * dpr));
         for (let pass = 0; pass < 2; pass++) {
           const x = baseX + pass * beltPx;
           if (x > maxX || x + tileW < minX) continue;
-          const isTen = (col % 10) === 0;
           for (let row = 0; row < ROWS; row++) {
             const y = L.laneY0 + row * rowH + tilePadY;
-            const lc = LANE_RGB[row];
-            pushRectClipped(x, y, tileW, tileH, L.laneX0, L.laneX0 + L.laneW, lc[0], lc[1], lc[2], 1);
-            if (isTen) {
-              pushRectClipped(x, y, tileW, Math.max(2, Math.round(2.5 * dpr)), L.laneX0, L.laneX0 + L.laneW, 0.220, 0.741, 0.973, 1);
-            }
+            pushRectClipped(x, y, tileW, tileH, L.laneX0, L.laneX0 + L.laneW, bc[0], bc[1], bc[2], 1);
+            pushRectClipped(x, y, tileW, accentH, L.laneX0, L.laneX0 + L.laneW, ac[0], ac[1], ac[2], 1);
             pushRectClipped(x + tileW - edgeW, y, edgeW, tileH, L.laneX0, L.laneX0 + L.laneW, 0.97, 0.98, 1.0, 1);
 
             const itemNum = row * COLS + col;
@@ -1412,7 +1433,7 @@
             const tx = x + Math.round((tileW - edgeW - 3 * atlasCellW) * 0.5);
             const ty = y + Math.round((tileH - atlasCellH) * 0.5);
             if (tx >= L.laneX0 && tx + 3 * atlasCellW <= L.laneX0 + L.laneW - 1) {
-              const tr = isTen ? 0.96 : 0.85, tg = isTen ? 0.99 : 0.90, tb = isTen ? 1.0 : 0.96;
+              const tr = isTen ? 1.0 : 0.94, tg = isTen ? 1.0 : 0.96, tb = 1.0;
               pushGlyph(d0, tx, ty, tr, tg, tb, 1);
               pushGlyph(d1, tx + atlasCellW, ty, tr, tg, tb, 1);
               pushGlyph(d2, tx + 2 * atlasCellW, ty, tr, tg, tb, 1);
@@ -1428,10 +1449,11 @@
       for (let col = 0; col < COLS; col += 2) {
         let baseX = L.laneX0 + ((col * pitchPx + offRef) % beltPx);
         if (baseX > maxX) baseX -= beltPx;
+        const bc = BAR_RGB[col % 10];
         for (let pass = 0; pass < 2; pass++) {
           const x = baseX + pass * beltPx;
           if (x > maxX || x + tileW < minX) continue;
-          pushRectClipped(x, refBoxY, tileW, refBoxH, L.laneX0, L.laneX0 + L.laneW, 0.145, 0.184, 0.255, 1);
+          pushRectClipped(x, refBoxY, tileW, refBoxH, L.laneX0, L.laneX0 + L.laneW, bc[0] * 0.65, bc[1] * 0.65, bc[2] * 0.65, 1);
           pushRectClipped(x + tileW - edgeW, refBoxY, edgeW, refBoxH, L.laneX0, L.laneX0 + L.laneW, 0.961, 0.620, 0.043, 1);
         }
       }
@@ -1824,33 +1846,23 @@
       ctx2d.rect(L.laneX0, L.laneY0, L.laneW, L.laneH);
       ctx2d.clip();
 
-      for (let row = 0; row < ROWS; row++) {
-        const y = L.laneY0 + row * rowH + tilePadY;
-        ctx2d.fillStyle = LANE_HEX[row];
-        for (let col = 0; col < COLS; col++) {
-          let baseX = L.laneX0 + ((col * pitchPx + beltOffsetPx) % beltPx);
-          if (baseX > maxX) baseX -= beltPx;
-          for (let pass = 0; pass < 2; pass++) {
-            const x = baseX + pass * beltPx;
-            if (x > maxX || x + tileW < minX) continue;
-            ctx2d.fillRect(x, y, tileW, tileH);
-          }
-        }
-      }
-      // White leading edges & accent bars
       for (let col = 0; col < COLS; col++) {
         let baseX = L.laneX0 + ((col * pitchPx + beltOffsetPx) % beltPx);
         if (baseX > maxX) baseX -= beltPx;
-        const isTen = (col % 10) === 0;
+        const ci = col % 10;
+        const isTen = ci === 0;
+        const bodyHex = BAR_HEX[ci];
+        const accentHex = BAR_ACCENT_HEX[ci];
+        const accentH = Math.max(2, Math.round((isTen ? 3.5 : 2.5) * dpr));
         for (let pass = 0; pass < 2; pass++) {
           const x = baseX + pass * beltPx;
           if (x > maxX || x + tileW < minX) continue;
           for (let row = 0; row < ROWS; row++) {
             const y = L.laneY0 + row * rowH + tilePadY;
-            if (isTen) {
-              ctx2d.fillStyle = '#38bdf8';
-              ctx2d.fillRect(x, y, tileW, Math.max(2, Math.round(2.5 * dpr)));
-            }
+            ctx2d.fillStyle = bodyHex;
+            ctx2d.fillRect(x, y, tileW, tileH);
+            ctx2d.fillStyle = accentHex;
+            ctx2d.fillRect(x, y, tileW, accentH);
             ctx2d.fillStyle = '#f8fafc';
             ctx2d.fillRect(x + tileW - edgeW, y, edgeW, tileH);
             const itemNum = row * COLS + col;
@@ -1875,10 +1887,11 @@
       for (let col = 0; col < COLS; col += 2) {
         let baseX = L.laneX0 + ((col * pitchPx + refOffsetPx) % beltPx);
         if (baseX > maxX) baseX -= beltPx;
+        const refHex = BAR_REF_HEX[col % 10];
         for (let pass = 0; pass < 2; pass++) {
           const x = baseX + pass * beltPx;
           if (x > maxX || x + tileW < minX) continue;
-          ctx2d.fillStyle = '#252f41';
+          ctx2d.fillStyle = refHex;
           ctx2d.fillRect(x, refBoxY, tileW, refBoxH);
           ctx2d.fillStyle = '#f59e0b';
           ctx2d.fillRect(x + tileW - edgeW, refBoxY, edgeW, refBoxH);
