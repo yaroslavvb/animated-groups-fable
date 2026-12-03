@@ -511,6 +511,29 @@ Read as:
 
 **Not tried:** a real phone; Safari's engine.
 
+## Thu 3 Dec 2026, in the session, that evening (after the eight were live)
+
+9. *"You can get rid of the scroll thing on the right since everything fits on a single window. I don't need to
+   scroll in. No phone anymore."*
+
+Read as: the strip to scroll by at the page's right on a phone, with the sideways word `scroll` that he asked for
+that morning, is to go, because the page now fits his phone's window. The last two sentences read as one, "I don't
+need to scroll on the phone any more" (dictated).
+
+**Built** the same evening (README, "No strip to scroll by"): on a phone this page has no strip and no word, and
+the picture has the page's whole width (426 px on his phone, where it had 376). The page as it opens is 856 px
+with the viewer's band, where it was 864.
+
+My choices in it, which he may want otherwise:
+
+- the simplified page keeps its strip and its word (two pictures one under the other, which never fit a screen);
+- Two features, two handles keeps its strip and its word: his note names neither page, and that one has a picture
+  as tall as the screen;
+- a phone still opens on the full page, which is longer than the screen once the scissors are on (1017 px on his
+  phone) and is then scrolled from anywhere but the picture; the toy is the page that always fits.
+
+**Not tried:** a real phone; Safari's engine.
+
 ## Thu 3 Dec 2026, in the session, of the surface that would not turn freely
 
 (Session `fb431f16`, on the Intel: https://spacesheep.dev/sessions/claude-code/fb431f16-128b-5066-8f52-87a061ba8453 .)

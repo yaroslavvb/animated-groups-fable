@@ -322,22 +322,33 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .notes-body p { margin: 8px 0; }
 .notes-body .fine { color: var(--muted); font-size: 14.5px; }
 
-/* on phones and narrow touch screens, keep a wider right scroll gutter beside the canvases (>= 2x the desktop 14 px)
-   so thumbs can scroll past the visualizers without them intercepting vertical swipes (and clearing Android's back-gesture edge).
-   60 px since Wed 2 Dec 2026, from 40 (his note that night, from a Pixel 10: "it was too hard to scroll, so the area on
-   the right, the strip for scrolling, should be wider, maybe another 50% wider") */
+/* A strip to scroll by. On phones and narrow touch screens the page kept a strip at its right that no picture
+   reaches into, so that a thumb could scroll past the pictures, which take every swipe that lands on them (60 px
+   since Wed 2 Dec 2026, from 40: his note that night, from a Pixel 10, "it was too hard to scroll, so the area on the
+   right, the strip for scrolling, should be wider, maybe another 50% wider").
+   This page has none since the evening of Thu 3 Dec 2026. His note then: "You can get rid of the scroll thing on the
+   right since everything fits on a single window. I don't need to scroll in. No phone anymore." The picture has the
+   page's whole width there, 10 px from either edge. The simplified page, whose two pictures stand one under the other
+   and never fit a screen together, keeps its strip and the word in it. */
 @media (max-width: 600px), (max-width: 899px) and (pointer: coarse) {
   .app {
+    padding-right: max(10px, env(safe-area-inset-right, 0px));
+    padding-left: max(10px, env(safe-area-inset-left, 0px));
+  }
+  /* (16 px under this page there, where 32 were: the picture is 50 px taller for the strip's width, and the page as
+     it opens is to go on fitting his phone's window, the viewer's band and all) */
+  html:not([data-simple]) .app { padding-bottom: max(16px, env(safe-area-inset-bottom, 0px)); }
+  html[data-simple] .app {
     --lane: max(60px, calc(46px + env(safe-area-inset-right, 0px)));
     padding-right: var(--lane);
-    padding-left: max(10px, env(safe-area-inset-left, 0px));
   }
 }
 /* The strip says what it is for: a faint word set sideways, an arrowhead over it and one under it, in the strip
    beside each picture (his ask, Thu 3 Dec 2026: "maybe there should be a faint, some kind of thing hinting to people
    that they can scroll. maybe slight vertical "scroll" text or something"). Only where the strip is and a finger is
    the pointer: a mouse has its wheel, and a drag in the strip does nothing for it. It takes no touch: the finger
-   that lands on it scrolls the page, as anywhere in the strip. Two features, two handles has the same (its page.css). */
+   that lands on it scrolls the page, as anywhere in the strip. Two features, two handles has the same (its page.css).
+   (On the simplified page only, since that evening: this page has no strip, and no such element.) */
 .lane-hint { display: none; }
 @media (max-width: 899px) and (pointer: coarse) {
   .lane-hint {
@@ -418,10 +429,7 @@ html.zip-open { overflow: hidden; }
 .btn-word[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
 @media (hover: hover) { .btn-word:hover { box-shadow: inset 0 0 0 1.5px var(--faint); } .btn-word[aria-pressed="true"]:hover { box-shadow: inset 0 0 0 1.5px var(--accent); } }
 .notes-close { display: none; }
-/* (the word needs room in the title's row. On a phone the row may stand in the strip to scroll by: no picture is
-   beside it, and a finger that lands on a button there scrolls the page all the same. So the title keeps to one
-   line down to 360 px, where it took two before.) */
-@media (max-width: 600px), (max-width: 899px) and (pointer: coarse) { .title-row { margin-right: calc(10px - var(--lane, 10px)); } }
+/* (the word needs room in the title's row: with the title at 20 px the row keeps to one line down to 360 px) */
 /* (on a narrow phone the row's gaps are 6 px, so that what is left of the row's width lies between the scissors and
    the three at the far end: 57 px of it at 412 px, 35 at 390, 19 at 360) */
 @media (max-width: 420px) { .title-row { gap: 6px; } }
@@ -433,7 +441,6 @@ html.toy body { display: flex; flex-direction: column; height: 100vh; height: 10
    never pressed. Should a screen be too small for the least of everything, the page scrolls in itself, so that nothing
    is ever out of reach.) */
 html.toy .app { flex: 1 1 0; min-height: 0; width: 100%; display: flex; flex-direction: column; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: max(8px, env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right, 0px)) max(6px, env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px)); }
-html.toy .lane-hint { display: none; }
 html.toy .top { flex: none; position: relative; z-index: 30; }
 html.toy .title-row { margin: 0 0 6px; }
 html.toy .lede { position: absolute; left: 0; right: 0; top: 100%; margin: 0; max-width: none; max-height: min(70vh, 480px); overflow-y: auto; overscroll-behavior: contain; padding: 11px 14px 12px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--ground); box-shadow: 0 8px 28px rgba(0,0,0,0.16); font-size: 15px; }

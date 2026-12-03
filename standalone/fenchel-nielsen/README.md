@@ -116,13 +116,14 @@ tenth (about 21:25): *"for the twist controls, allow two fingered drag on trackp
 | the Poincaré disk should be the main window, and I should have a tab to see the surface … drop the text which says "Pattern Poincaré disk" (2 Dec, evening; this row and the eight below are in "The evening notes of Wed 2 Dec 2026") | one window. The pattern is the main picture; the tab `Surface` puts the figure there (`&tab=surface`); on a wide screen the other picture stands small on the right, over the cards; a narrow one shows the main picture alone. The panes' titles are gone |
 | I need the night mode | a moon beside the title turns the page dark whatever the device is set to (a sun turns it back), and the page keeps the choice |
 | maybe rings are redundant. yeah, maybe ripples also | the list holds four prints: Voronoi chainmail, Commas, Weave, Pebbles. Rings and Ripples are still drawn for an address that names them |
-| on my Pixel 10, it was too hard to scroll … the strip for scrolling, should be wider, maybe another 50% wider | the strip at the right that no picture reaches into is 60 px, from 40 |
+| on my Pixel 10, it was too hard to scroll … the strip for scrolling, should be wider, maybe another 50% wider | the strip at the right that no picture reaches into is 60 px, from 40 (this page has had no strip since the evening of 3 Dec: the row on "the scroll thing" below) |
 | when I use the pencil, there is no inertia … the pencil should also give some inertia | a pencil let go while it moves leaves the pattern running on, in every print, and the figure too; at rest when it is lifted it leaves them where they are. A mouse is as it was |
 | my corner point indicators are rapidly moving, which is distracting … the original ones should just scroll off, and the new ones fade in after the movement stops | a name stays on one copy of its feature, rides with it and leaves with it; when the pattern has rested 180 ms the names are chosen anew and the new ones fade in |
 | the weave pattern … using single color. It should use multiple colors | bands through one handle are told apart by their lengths, along a ramp of colours; a mirror's band has the mirror's colour; `237` and `23∞` show two lengths. `o∗` has four colours where it had amber and gray. Still one colour on `22∗∞`, `33∗23`, `23f`, `222f` |
 | rejecting my [frieze] groups, and it should probably add them | not drawn here. Each of the seven is called a frieze, and a link opens it in Two features, two handles, which draws it |
 | the [333∗] group. Scrolling is a little jerky on my iPad | looked for in headless Chrome and not found in the chainmail; the jumping names are cured; the Weave and Pebbles are slower to show since another session's flow blur, on this machine at least |
-| maybe there should be a faint, some kind of thing hinting to people that they can scroll. maybe slight vertical "scroll" text or something (3 Dec) | in the strip, beside the picture, a faint word set sideways, `scroll`, an arrowhead over it and one under it; only where a finger is the pointer; it takes no touch |
+| maybe there should be a faint, some kind of thing hinting to people that they can scroll. maybe slight vertical "scroll" text or something (3 Dec) | in the strip, beside the picture, a faint word set sideways, `scroll`, an arrowhead over it and one under it; only where a finger is the pointer; it takes no touch (on the simplified page only since that evening) |
+| You can get rid of the scroll thing on the right since everything fits on a single window. I don't need to scroll in. No phone anymore. (3 Dec, evening) | on a phone this page has no strip and no word: the picture has the page's whole width (426 px on his phone, where it had 376), and the page as it opens is 856 px with the viewer's band. The simplified page keeps its strip |
 | fix the surface visualizer … I can't rotate the shape freely, when I scroll vertically it rotates until hitting some kind of wall at which point rotation stops (3 Dec) | the view is a free turn of the whole figure, with no wall: a stroke turns it about the line across the stroke for as far as the hand goes, over the top and round, and a run after it does too; a stroke that comes back to where it began brings the figure back (no drift round a circle); a twist of two fingers turns the picture; `eye` has a fourth number when the picture is not level |
 | the blurring lessons from the poincare disk animations should be applied to surface visualizer as well (3 Dec) | a frame in which only the eye moves is the picture of a shutter held open for two frames, on the 60 Hz grid: the figure at up to six moments, added up and joined along each point's own way; sharp at rest, and sharp whenever the figure itself changes |
 
@@ -354,7 +355,7 @@ node --test          # 249 tests, about a minute with two workers (5 on what an 
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>]   # 533 checks, about seventeen minutes on the mini (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (41 on the picture first) (8 on the word in the strip) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>]   # 533 checks, about seventeen minutes on the mini (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (41 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -1194,6 +1195,8 @@ says what is drawn (`listed()` in `page.js`).
 scrolling, should be wider, maybe another 50% wider."* On a phone and on an upright tablet the page keeps a strip
 at its right edge that no picture reaches into, for the thumb. It is 60 px now, from 40 (`.app`'s `padding-right`
 in `page.css`). Measured: 61 px beside either main picture at 412 px wide, and a touch there lands on no canvas.
+(This page has had no strip since the evening of Thu 3 Dec 2026, at his word: "No strip to scroll by", under the
+later notes of that day. The simplified page keeps it.)
 
 **A pencil runs on.** *"right now there is inertia when I use my finger on the iPad, but when I use the pencil, there
 is no inertia. That should be fixed. … the pencil should also give some inertia"*, and a minute later *"two features,
@@ -1357,6 +1360,10 @@ taking in the next length; a note and a link for a frieze in place of a picture.
 
 ## The strip says what it is for (Thu 3 Dec 2026)
 
+**Since that evening this page has no strip and no word**, at his word (*"You can get rid of the scroll thing on
+the right since everything fits on a single window"*: "No strip to scroll by", under the later notes of that day).
+What follows is the record of the morning. It still describes the simplified page, and Two features, two handles.
+
 His note that morning, the day after he asked for the strip to be made wider: *"For scrolling on android, maybe there
 should be a faint, some kind of thing hinting to people that they can scroll. maybe slight vertical "scroll" text or
 something"*. And while it was being built: *"this should also be in "two features two handles" as well"* (that page
@@ -1454,7 +1461,8 @@ row above.
   line under the bar are in sight too.
 - **The ⓘ on a wide screen** opens over the corner of the picture, right above its button: under the bar it would
   be below the screen's foot. On a phone it opens under the bar, in the page. Escape puts it away.
-- **The bar on a phone** shares out the room it has, which is the screen less the 60 px strip to scroll by: each word
+- **The bar on a phone** shares out the room it has (the screen less the 60 px strip to scroll by, until the strip
+  went that evening; the page's width since): each word
   begins as narrow as it can be read and each icon as narrow as it can be tapped (30 px), and what room is left goes to
   them all, up to their size on a wide screen. It is one line down to 350 px; narrower than that, the two icons take a
   line of their own.
@@ -1527,8 +1535,8 @@ rule of the address; what the ⓘ says and how (Euler characteristic and area; t
 
 ## The later notes of Thu 3 Dec 2026
 
-Eight notes that day, after "The picture first" went out, each sent while the one before was being built
-(`REQUESTS.md` has them whole). This section grows as they are built.
+Nine notes that day, after "The picture first" went out, the first eight each sent while the one before was being
+built and the ninth after they were all live (`REQUESTS.md` has them whole). This section grows as they are built.
 
 ### Zip it up
 
@@ -1809,7 +1817,7 @@ of its own.
 | Part | On the full page, on his phone | In the toy |
 | --- | --- | --- |
 | the surfaces | four lines of them, and the field | one row that slides sideways: its end fades, and the pressed surface is brought into sight |
-| the picture | 376 px wide, beside the strip to scroll by | 430 px wide, the screen's width, and square unless the screen is short |
+| the picture | 376 px wide, beside the strip to scroll by (426 px since the strip went that evening) | 430 px wide, the screen's width, and square unless the screen is short |
 | the features, the hint, the page's line | as tall as they come | one sliding row, one line, three lines (a longer line slides inside its three) |
 | the cuts | a card each, one under another | one box: the cuts' numbers side by side and one card open, with its Length and Twist |
 | the **?** paragraph, the ⓘ | push the page down | open over the picture; a touch outside closes them |
@@ -1848,7 +1856,9 @@ does not move when the scissors come on.
 **Why a switch, and not the phone's page itself.** His words are of a version beside the main one, with "a way to
 get to it from the main screen". The same day he asked for the word *scroll* in the strip beside the picture, so
 the main page is one that scrolls. To have a phone open on the toy would be one line (at the start, where neither
-the address nor the device says anything); he has not asked for it.
+the address nor the device says anything); he has not asked for it. (That evening he had the strip taken away,
+"since everything fits on a single window": the page as it opens does fit his phone, and with the scissors on
+only the toy does. A phone still opens on the full page.)
 
 **How** (`src/toy.js`, pure: what an address says; `src/page.js`: `setToy`, `syncOpen`, `showChip`, `openNotes`;
 `src/page.css`, everything under `html.toy`). The toy is the class `toy` on the page's root and a block of rules:
@@ -1861,7 +1871,7 @@ picture is weighed against all that stands under it. A browser without `subgrid`
 give way, in which, on a screen too small for the least of everything, the features lie over the cuts.
 
 **Checks.** `tools/check.mjs`, "the toy" (52): the word on the main screen, 448 and 360 px wide; pressed (the
-address, what the device keeps, nothing scrolls, the picture square and wider than on the full page, the one
+address, what the device keeps, nothing scrolls, the picture square and no narrower than on the full page, the one
 sliding row, a far surface brought into sight); the scissors (all on one screen, the picture not moved); a tap on
 a cone point; one cut and three move nothing; a tap on a number opens that card; a Length moves no box; a Join;
 the ⓘ and the **?** over the picture and a touch outside; the notes' sheet; Surface, a tap on the figure and Zip it
@@ -1902,9 +1912,9 @@ buttons in a row (the gap between them was taken out from 600 px up). On his pho
 scroll by, 60 px short of the screen's edge, and 65 px lay between the scissors and the **?**.
 
 **Now.** The scissors stand alone, right after the title. What is not about cutting keeps to the row's far end, at
-every width: the word toy, the **?**, night mode. On a phone the row runs to the screen's edge (it may stand in
-the strip to scroll by: no picture is beside it, and a finger that lands on a button there scrolls the page all the
-same).
+every width: the word toy, the **?**, night mode. On a phone the row runs to the screen's edge (it stood in the
+strip to scroll by for the few hours the strip was still there: no picture is beside it, and a finger that lands on
+a button there scrolls the page all the same).
 
 | Screen | From the scissors to the next control | Before |
 | --- | --- | --- |
@@ -1929,6 +1939,62 @@ page dark, and nothing in the row moves for any of them; 412, 390 and 360 px; 70
 **Not judged by him:** that the word toy stands with the two at the far end; on a phone 390 px wide or less the
 gap after the scissors is 35 px or less, because the word takes 50 px of the row.
 
+### No strip to scroll by
+
+*"You can get rid of the scroll thing on the right since everything fits on a single window. I don't need to scroll
+in. No phone anymore."* (his ninth note, that evening, after the toy and the title's row went out)
+
+**Read as:** the strip at the page's right on a phone, the 60 px that no picture reaches into, with the sideways
+word `scroll` in it, is to go. The last two sentences read as one: "I don't need to scroll on the phone any more."
+
+**What is changed.** On a phone and on a narrow touch screen this page keeps no strip and shows no word. Its right
+margin there is its left one, 10 px, and the picture has the page's whole width.
+
+| On his phone, 448 px wide, inside Spacesheep's viewer | With the strip | Without |
+| --- | --- | --- |
+| the picture | 376 by 376 px | 426 by 426 px |
+| the surfaces and the field | five lines, the field alone in the fifth | four lines, the field in the fourth |
+| the page as it opens, the viewer's band counted | 864 px | 856 px |
+| the same with the scissors on | 1050 px | 1017 px |
+
+So the page as it opens fits a window 860 px tall or more, the band and all, with a picture 50 px wider. To keep
+it so, the page has 16 px under it on a phone where it had 32: without that the page would have been 872 px, 8 px
+longer than with the strip.
+
+**With the scissors on the full page is longer than the screen** (1017 px against about 880 on his phone): the
+box of cuts lies under the fold. It is scrolled from anywhere but the picture: the title, the surfaces, the bar,
+the features, the line under them, the cuts. A finger on the picture moves the picture, as before, right up to its
+edge. In the toy everything fits with the scissors on too.
+
+**What is not changed.**
+
+- The simplified page, "Pairs of pants", keeps its strip and the word in it: its two pictures lie one under the
+  other and never fit one screen, so a thumb needs a way past them.
+- Two features, two handles keeps its strip and its word (he asked for them there the same morning). It is another
+  page, with pictures as tall as the screen.
+- What a phone opens on: the full page, with the word toy to switch.
+
+**How.** `src/page.css`: on a phone `.app` has 10 px at either side; `--lane` and the padding it sets are under
+`html[data-simple]` only, and so is every use of `.lane-hint`. `src/page.template.html` no longer has the
+`.lane-hint` element (`src/simple.template.html` has its two). The rule that let the title's row run into the
+strip is gone with the strip. No script knew of the strip.
+
+**Checks.** `tools/check.mjs`, "no strip to scroll by on this page" (8, in place of the 8 on the word): on a phone
+no word and no strip, the pattern square at the page's width, as far from the right edge as from the left; with
+the scissors on, a finger drawn along the page under the picture scrolls it (116 px of 120) and drawn along the
+picture, at its middle or at its right edge where the strip was, does not (0 px); the same width under Surface;
+his phone inside the viewer: the page as it opens ends at 856 px of 880, the surfaces on four lines; a tablet held
+upright; a wide screen and a narrow window under a mouse; the simplified page keeps its strip, 60 px, and the
+word beside each picture, in the dark too. In "a phone" the measure of the strip is now a measure of its absence
+(11 px from either picture to the screen's edge, a canvas under a finger there).
+
+**Not judged by him:** that the simplified page and Two features, two handles keep their strips; the 16 px under
+the page on a phone; that a phone still opens on the full page.
+
+**Not tried:** a real phone; Safari's engine. One thing only a real phone can show: Android takes a sideways drag
+begun at the very edge of the screen for its own "back". The strip kept the picture 60 px clear of the right edge;
+now it reaches to 11 px from it, as it always did at the left.
+
 ### What went out, and when
 
 | What | Commit | Spacesheep version |
@@ -1938,7 +2004,8 @@ gap after the scissors is 35 px or less, because the word takes 50 px of the row
 | an error seen on the live page (below) | `a1fef248` | `f0a8e68ef435` |
 | Zip it up opens on the pieces | `84c8cd4f` | `16eab61fc315` |
 | the zip view ends above the viewer's band | `988584c0` | `863e5ea181aa` |
-| the toy; the scissors alone in the title's row | the commit after it | the version after it |
+| the toy; the scissors alone in the title's row | `6d0137c1` | `7e02b138f6f5` |
+| no strip to scroll by | the commit after it | the version after it |
 
 Each time: GitHub Pages serves the committed file byte for byte, and a probe inside spacesheep's frame, 448 px
 wide, found the build at work with no error (the page sits in a frame of the viewer there, so `check.mjs --url`
@@ -2207,6 +2274,9 @@ should be. Which way Safari counts a twist is still taken from its documentation
   the top with blank screen under its bar, the cuts as numbers with one card open, what the device remembers. The
   list is in "The toy: the page on one screen".
 - The title's row (Thu 3 Dec 2026): the word toy with the **?** and night mode at the far end.
+- No strip to scroll by (Thu 3 Dec 2026): it went from this page alone, and the simplified page and Two features,
+  two handles keep theirs; 16 px under the page on a phone, where 32 were; a phone still opens on the full page,
+  which is longer than the screen once the scissors are on.
 - The marks (Thu 3 Dec 2026): that a mark is turned with its point's comma frame; how much smaller and fainter
   they became at his word (5 px at most, half strength); gray for every order, and no rim.
 - The ribbons' widths (Thu 3 Dec 2026): a ribbon fills the gap to its neighbour exactly, one width for a whole
