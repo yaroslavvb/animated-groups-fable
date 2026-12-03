@@ -883,12 +883,13 @@ function tick(t) {
   const didMove = moves !== moved0 || Math.hypot(frameAccE[0], frameAccE[1]) > 1e-9;
   const motion = didMove ? buildFrameMotion(p) : null;
   const keepMoving = phases.length > 0 || gliding || swiping;
+  const restSnap = !didMove && lastFrameBlurred;
 
-  if (paneOn && (didMove || (!keepMoving && lastFrameBlurred))) {
-    panePush(keepMoving || !!motion, motion, t);
+  if (paneOn && (didMove || restSnap)) {
+    panePush(didMove || !!motion, motion, t);
   }
   if (dirty3 && shown3()) { dirty3 = false; draw3(t); }                    // (a figure out of sight is drawn when it comes back)
-  if (dirty2 || (!keepMoving && lastFrameBlurred)) {
+  if (dirty2 || restSnap) {
     dirty2 = false;
     draw2(moves === moved0 ? preScene : null, motion);
   }

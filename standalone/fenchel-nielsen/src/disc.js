@@ -13,7 +13,7 @@
 // ribbons, lines, filled shapes); `weave`, bands along lines, lies under them. (Until Wed 2 Dec 2026 the cuts could
 // be drawn as dark belts on top, a tick box: he asked for it to go.)
 
-import { apply, mcross, unitPt, fromDisc } from './hyp.js';
+import { apply, mcross, unitPt, fromDisc, dist } from './hyp.js';
 import { createChainGL } from './chain-gl.js';
 import { subdivideH2, subdivideE2 } from './smooth.js';
 import { psuMaxTravel, eMaxTravelPx } from '../../two-features-two-handles/src/motion-60hz.js';
@@ -842,9 +842,9 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   // While one hand is down and at work the page is asked for every frame (D.step says so), not only for the frames
   // in which a move came. A move comes late now and then; a frame asked for only when it comes is late with it, and
   // the picture then goes on in a beat of its own (the 120 Hz check counts each as a dropped frame). The asking
-  // stops a fifth of a second after the hand's last move: a hand at rest costs nothing, and neither does a hand
-  // whose lifting was never told.
-  const HOLD_MS = 200;
+  // stops shortly after the hand's last move: a hand at rest costs nothing, and neither does a hand whose lifting
+  // was never told.
+  const HOLD_MS = 80;
   let heldAt = -1e9;
   // (where the canvas lies on the page is kept, and read anew when a hand comes down and after a scroll or a resize:
   // no layout is read while the hand moves. When a hand comes down it is read once: the canvas may have moved on the
@@ -918,7 +918,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       const [x, y] = local(ev), t = performance.now();
       // (a finger on the glass: a swipe of its own, from the middle; its way is kept as it lies on the screen)
       if (soft) { last = null; acc = [0, 0]; trail = [{ x: ev.clientX, y: ev.clientY, t }]; }
-      else { last = D.toPoint(x, y); trail = last ? [{ x, y, t }] : []; }
+      else { last = D.toPoint(x, y); trail = last ? [{ x, y, t, z: last.z }] : []; }
       heldAt = t; onMotion();
     } else { flush(); last = null; trail = []; }      // (a second finger: nothing moves until one alone is left, and then from where that one is)
   };
@@ -939,16 +939,17 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       return;
     }
     const [x, y] = local(ev), now = D.toPoint(x, y), t = performance.now();
-    heldAt = t;
     // (the moves of one frame are made as one, in D.step: a finger that comes back into the disc from outside it
-    // takes hold again where it now is; trail is only kept while inside the disc)
+    // takes hold again where it now is; trail and heldAt are only updated while inside the disc)
     if (last && now) {
-      trail.push({ x, y, t });
+      heldAt = t;
+      trail.push({ x, y, t, z: now.z });
       while (trail.length > 2 && t - trail[0].t > 120) trail.shift();
       pend = { from: pend ? pend.from : last.z, to: now.z };
       onMotion();
     } else if (now) {
-      trail = [{ x, y, t }];
+      heldAt = t;
+      trail = [{ x, y, t, z: now.z }];
     }
     last = now;
   };
@@ -963,8 +964,17 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const dt = end.t - first.t;
     if (dt < 8) return false;
     let vx = (end.x - first.x) / dt, vy = (end.y - first.y) / dt;
-    const s = Math.hypot(vx, vy);
+    let s = Math.hypot(vx, vy);
     if (s < RUN_MIN) return false;
+    if (direct && D.kind === 'H' && first.z && end.z) {
+      const dDisc = 2 * Math.hypot(end.z[0] - first.z[0], end.z[1] - first.z[1]);
+      const dHyp = dist(fromDisc(first.z[0], first.z[1]), fromDisc(end.z[0], end.z[1]));
+      if (dDisc > 1e-6 && Number.isFinite(dHyp)) {
+        const gain = Math.max(1, Math.min(2.5, dHyp / dDisc));
+        vx *= gain; vy *= gain;
+        s = Math.hypot(vx, vy);
+      }
+    }
     if (s > RUN_MAX) { vx *= RUN_MAX / s; vy *= RUN_MAX / s; }
     run = { vx, vy, prev: 0, direct };
     onMotion();
