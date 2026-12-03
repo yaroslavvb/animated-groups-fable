@@ -441,3 +441,47 @@ row of tabs, not as a third picture: the cutting needs a picture to tap on.
   the cards beside it.
 
 **Not tried:** a real phone; Safari's engine.
+
+## Thu 3 Dec 2026, in the session, later that day
+
+Five notes, each sent while the one before was being built. In the order they came:
+
+1. *"under "Surface", add an option launch interactive visualization to see how this surface is constructed using
+   patches. IE, this visualization -- https://spacesheep.dev/@yaroslavvb/classification-of-surfaces#prove&k=strange,
+   have a simple forward/backward navigation that lets me go forward or backward in the zipping/unzipping process.
+   As a high level comment, I should avoid needing to scroll on phone, the layout should be compact. Maybe add
+   version "?toy" or something that simplifies the interface for no-scroll operation and a way to get to it from the
+   main screen"*
+2. *"The labels of features like T3, P3, they should appear only when I'm in the decompose tab. Also, use
+   crystallographic symbols like in https://spacesheep.dev/@yaroslavvb/classification-of-surfaces to mark the
+   location of those features"*
+3. *"also don't worry about 120 hz, I will test everything for 60 Hz now."*
+4. *"Also note that we're on a chain mail for 23 \infty, essentially, the blue one is very thick and overlaps
+   everything else. Everything else is essentially not visible, redo the logic for ribbon widths to make colors more
+   equally represented"*
+5. *"Actually, instead of decompose, add a little "cut" icon in bottom left corner which turns on the cutting
+   functionality. Also, add the little cut button to the end of Fenchel-Nielsen title"*
+
+Read as:
+
+- (1) three things. The surface's own patch zipped up a pair at a time, forward and back, opened from the Surface
+  tab; a phone's page that needs no scrolling; and a simpler version of the page, reached from the main one.
+- (2) names belong to the cutting; without it the pictures carry none. And the cone points are to be marked as the
+  pattern of Classification of Surfaces marks them: a lens for order 2, a triangle, a square, and so on.
+- (3) the 120 Hz comparison on the mini is no longer run before a change goes out.
+- (4) on a small surface the collars lie closer together than a ribbon is wide, so the one on top hides the rest;
+  a ribbon's width has to follow the room it has.
+- (5) the switch that turns the cutting on is a pair of scissors, at the bar's left end and after the title; the
+  word Decompose goes.
+
+**Built** (README, "The later notes of Thu 3 Dec 2026"):
+
+- Zip it up, under Surface: the patch, Zip and Unzip, the address, the link to Classification of Surfaces;
+- the scissors, in both places;
+- names in the pictures only while the scissors are on;
+- the crystallographers' marks, at every cone point and mirror's corner of the pattern and at the figure's tips.
+
+**Still to build** when this was written: the ribbons' widths, the phone's page without scrolling and the simpler
+version.
+
+**Not tried:** a real phone; Safari's engine.

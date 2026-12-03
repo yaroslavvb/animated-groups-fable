@@ -1518,8 +1518,138 @@ corner on a wide screen; the two icons (a stack of sheets for the print, a quest
 the page moves itself up on a short screen; that the names stay in the pictures while nothing can be chosen; the
 rule of the address; what the ⓘ says and how (Euler characteristic and area; the notes).
 
+## The later notes of Thu 3 Dec 2026
+
+Five notes that day, after "The picture first" went out, each sent while the one before was being built
+(`REQUESTS.md` has them whole). This section grows as they are built.
+
+### Zip it up
+
+*"under "Surface", add an option launch interactive visualization to see how this surface is constructed using
+patches. IE, this visualization -- https://spacesheep.dev/@yaroslavvb/classification-of-surfaces#prove&k=strange,
+have a simple forward/backward navigation that lets me go forward or backward in the zipping/unzipping process."*
+
+**What is built.** Under **Surface** a button stands on the figure, at its top left: **Zip it up**. It opens a view
+over the whole screen: the surface's **patch**, a polygon whose edges go in pairs of a colour, and one row to step
+by. **Zip ▶** plays the next zip and **◀ Unzip** plays the last one backwards; the round arrow starts over; a count
+says where it stands (`2 of 4`). Under the picture a sentence or two say what the step did. Nothing in the view
+scrolls, on a phone or a wide screen. Escape or the ✕ closes it and gives the keyboard back to the button. The arrow
+keys step too. The address holds it (`zip=2`: the view is open, two zips on), so a copy of the address opens there.
+A link under the row opens the same patch in Classification of Surfaces, where it can be zipped in any order.
+
+**The patch** (`src/zipword.js`, pure) is read off the surface's features, in their order. Round the polygon:
+
+| Feature | Edges | What its zip makes |
+| --- | --- | --- |
+| a cone point or a cusp | `P P-`: two edges that meet at a corner | the seam ends at that corner: the point itself |
+| a handle | `a b a- b-` | zip `a`: two holes are left, an edge `b` on the rim of each; zip `b`: the holes grow tubes that meet, the handle |
+| a mirror, an open funnel, a crown | `h m! h-` (a crown: one free edge for every stretch between two corners) | the seam `h` leaves a hole that stays open: its rim is the mirror |
+
+It is the tile Classification of Surfaces outlines for a signature, with one colour to a pair: the colours of this
+page's features (a handle's two pairs have the colours of its two ends). The zips go in one fixed order: the points,
+then the seams, then each handle's `a` and `b`. `o33` is `P P- Q Q- a b a- b-`, an octagon, four zips.
+
+**Whose machinery.** The bookkeeping of a zip, its picture and its motion are Classification of Surfaces' own
+(`zipper/engine.js`, `view.js`, `moves.js`, its stage and The Folding's renderer), bundled into this page
+unchanged: the page grew from 566 kB to 667 kB (247 kB gzipped). New here are the patch, the fixed order, and the
+player (`src/zipview.js`). A zip's motion is a list of phases inside `moves.js`, which plays them and does not hand
+them out. The player takes them by playing the zip once on a stage that draws nothing and noting each phase; it
+then plays the phases on the real stage, in order with the clock running 0 to 1, or in reverse order with it
+running 1 to 0. So **Unzip is the same motion backwards**, with nothing added to the other page's code.
+
+**No names.** The first draft put a name on every arrow (`P3`, `a`, …). His note the same hour, "The labels of
+features like T3, P3, they should appear only when I'm in the decompose tab", and his note of 16 Nov on
+Classification of Surfaces ("instead of using letters a,b, use colors or edge styling to indicate edges which are
+matched up") settle it: a pair is two edges of one colour, the next pair is drawn bold, the buttons carry that
+pair's colour as a dot, and the words name the kind of thing a zip makes ("a cone point of order 3").
+
+**The dots.** The engine's tidy ball shows the surface and nothing of a seam that is closed, so a zipped cone point
+would leave no trace. A dot in the pair's colour marks each one, on the ball beside the hole. Where exactly is my
+choice: the dots stand in a ring round the place the patch's rim had, in the patch's order.
+
+**Checks** (`tools/check.mjs`, "Zip it up", 22): the button under Surface and not under Pattern; the view covers the
+screen and nothing scrolls; the patch's word, its count and its first words; no name anywhere; the link's address;
+forward plays and lands; a press during a motion lands it and starts the next; the last zip and what is said;
+backward plays in reverse and lands; the arrow keys; start over; Escape; an address with `zip=2`; a mirror; night
+mode; all twenty surfaces of the row zip up to themselves; a wide screen. `test/zipword.test.js` (7): the words of
+eight surfaces, the order, the colours, that the engine's census of the patch is the surface for 30 signatures,
+that every step has room on the ball, the link, and what is said.
+
+**Not judged by him:** one fixed patch and order (Classification of Surfaces lets any pair be zipped); the view as
+a cover over the page, not a third picture; the dots and where they stand; that the edges of a mirror's rim are
+drawn round, corners and all; the words.
+
+**Not built:** the crystallographers' marks at the zipped points (the renderer of that view draws dots, rings and
+squares only); a surface whose zips need more than the ball's twelve sites stops where it no longer fits and says
+so (seven handles; nothing in the row).
+
+### Scissors in place of Decompose
+
+*"Actually, instead of decompose, add a little "cut" icon in bottom left corner which turns on the cutting
+functionality. Also, add the little cut button to the end of Fenchel-Nielsen title"*
+
+The word Decompose is gone. A pair of **scissors** stands at the left end of the bar under the picture, and another
+right after the title. Either turns the cutting on and off (the features to tap, Cut, the page's line, the cards),
+both show which it is, and what they do is unchanged: `setDecompose` in `src/page.js`, `dec=1` in the address. The
+paragraph behind the **?** and the notes say "the scissors" where they said Decompose.
+
+### Names only while cutting
+
+*"The labels of features like T3, P3, they should appear only when I'm in the decompose tab."*
+
+Until the scissors are pressed neither picture carries a name: not the pattern (its tags) nor the figure (the names
+at its tips, and the numbers of its cuts, which belong to the cards). Pressed, they come up at once; let go, they
+are gone at once. The ⓘ says so ("With the scissors on, the pictures name them: …").
+
+**Checks** ("the scissors and the names", 8): where the two pairs stand, that the word is gone, no name in either
+picture until one is pressed, both pressed together, the names in both pictures then, and gone again.
+
+### The crystallographers' marks
+
+*"Also, use crystallographic symbols like in https://spacesheep.dev/@yaroslavvb/classification-of-surfaces to mark
+the location of those features"*
+
+**What is built.** A cone point was an ink dot. It is now the mark crystallographers print for a point of its
+order: a **lens** for order 2, a **triangle** for 3, a **square** for 4, a pentagon, a hexagon, and so on
+(`src/marks.js`; the shapes are those of Classification of Surfaces' pattern, measure for measure, and 6.5 px in
+radius at most, as there). A **corner of a mirror** has the mark of its order too, where it had none. A cusp, an end
+of a handle and a corner at infinity have no order to mark and are drawn as before.
+
+- **In the pattern** every copy of a cone point carries the mark, a tenth of a unit of length in radius: the copies
+  about the middle are all 6.5 px, and they shrink towards the rim with everything else. A copy under 1.6 px is a
+  dot. The marks are ink, as the dots were. The larger marks of a pointed-at card's carved side keep their colour
+  and their size, in the shape.
+- **On the surface** a mark stands at the tip of every cone point, in ink, whether the page names it or not. With
+  the scissors on its name stands beside the mark.
+- The commas print is the other pane's and marks its points itself, as before.
+- While a fast drag blurs the chainmail along its flow the marks are drawn by the same pass, in the same shapes
+  (`src/chain-gl.js`: a signed distance for a polygon and for a lens).
+
+**Which way a mark is turned** (my choice, not judged). A triangle at a point of order 3 has that point's own
+symmetry, so any turn of it is as true as another; but every copy has to be turned as the pattern's motions turn
+it, and no slider may turn it at a stroke. The mark's first corner points along the point's own frame, the one its
+comma is printed in (`commas.js`, `framesOf`): that frame is carried by every Length and Twist without a jump, and
+a Cut leaves it where it is. Three other rules were set aside: the direction of the nearest neighbour flips where
+two are equally near (the opening shape of 3333 is such a place); the side of the pair of pants' hexagon turns at
+a re-cut; a moment of the neighbours' directions vanishes at a symmetric shape. A mirror's corner has its mark's
+corners on the mirror's lines. At a tip of the figure the mark is printed upright, as in a table of symbols.
+
+**Checks.** `test/marks.test.js` (8): which orders have a mark, the size, the polygons and the lens point by point,
+the angle in the plane and in the disc (against a small step along the heading, seen through the disc's map), and
+that a turn by 2π/n turns the mark onto itself. `tools/check.mjs`, "the marks" (8): 2345 has lenses, triangles,
+squares and pentagons, and the ink of the largest of each is that shape's area (a dot of the same radius would be
+a third more, the old dot a third less); 3333 has triangles only; 33∗23's corners are marked; 2222's lenses; no
+shape for a cusp; the marks at the figure's tips, and the name beside each with the scissors on.
+
+**Not built:** a mark for a cusp or for an end of a handle (crystallography has none); the white rim the other
+page's marks have (here they stand on open ground); the marks in the Zip view.
+
 ## Choices of mine he has not judged
 
+- The marks (Thu 3 Dec 2026): that a mark is turned with its point's comma frame, its size (a tenth of a unit, at
+  most 6.5 px), ink for every order, and no rim.
+- Zip it up (Thu 3 Dec 2026): one fixed patch and order, the view as a cover over the page, the dots for the zipped
+  points, the words. The list is in "The later notes of Thu 3 Dec 2026".
 - The picture first (Thu 3 Dec 2026): Decompose as a switch beside the tabs, where Cut and the features stand, the
   one picture in the middle on a wide screen, the ⓘ and what it says, the two icons, the rule of the address. The
   list is at the end of that section.

@@ -69,8 +69,8 @@ a { color: var(--accent); text-underline-offset: 2px; }
 
 .app { max-width: 1240px; margin: 0 auto; padding: 14px max(var(--pad), env(safe-area-inset-right, 0px)) 32px max(var(--pad), env(safe-area-inset-left, 0px)); }
 .title-row { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; }
-.title-row h1 { flex: 1 1 auto; min-width: 0; margin: 0; }
-@media (min-width: 600px) { .title-row h1 { flex: 0 1 auto; } }
+.title-row h1 { flex: 0 1 auto; min-width: 0; margin: 0; }
+@media (min-width: 600px) { .title-row .head-gap { display: none; } }
 /* night or day: the moon while the page is light, the sun while it is dark */
 .title-row .btn-icon { width: 36px; height: 36px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); }
 @media (hover: hover) { .title-row .btn-icon:hover { box-shadow: inset 0 0 0 1.5px var(--faint); } }
@@ -123,12 +123,14 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .tabs { display: inline-flex; flex: none; padding: 3px; border-radius: 10px; background: var(--card); box-shadow: inset 0 0 0 1px var(--hairline); }
 .tab { height: 32px; min-width: 44px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 14px; font-weight: 600; cursor: pointer; }
 .tab[aria-selected="true"] { background: var(--ground); color: var(--ink); box-shadow: 0 0 0 1px var(--hairline), 0 1px 2px rgba(0,0,0,0.08); }
-/* Decompose is a switch beside the tabs, not a third picture: it works over whichever picture is up. Pressed, it
-   looks as a chosen surface does in the row above. */
-.mode { flex: none; height: 38px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--card); color: var(--muted); box-shadow: inset 0 0 0 1px var(--hairline); font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; }
-.mode[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--accent); }
-@media (hover: hover) { .tab:hover, .mode:hover { color: var(--ink); } }
-@media (pointer: coarse) { .tab { height: 38px; padding: 0 14px; } .mode { height: 44px; padding: 0 13px; } }
+/* The scissors are a switch, not a third picture: they work over whichever picture is up (his note, Thu 3 Dec 2026:
+   "instead of decompose, add a little "cut" icon in bottom left corner which turns on the cutting functionality.
+   Also, add the little cut button to the end of Fenchel-Nielsen title"). Pressed, a pair looks as a chosen surface
+   does in the row above. */
+.btn-scissors[aria-pressed="true"], .btn-scissors[aria-pressed="true"]:hover { background: var(--accent-soft); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.win-bar .btn-scissors[aria-pressed="false"] { background: var(--card); box-shadow: inset 0 0 0 1px var(--hairline); }
+@media (hover: hover) { .tab:hover { color: var(--ink); } }
+@media (pointer: coarse) { .tab { height: 38px; padding: 0 14px; } }
 .win-bar .btn-icon { width: 38px; height: 38px; }
 .win-bar .btn-icon::after { inset: -3px 0; }
 .win-bar .btn-icon[aria-expanded="true"], .win-bar .btn-icon[aria-expanded="true"]:hover { color: var(--ink); background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
@@ -147,11 +149,10 @@ a { color: var(--accent); text-underline-offset: 2px; }
   .win-bar .head-gap { display: none; }
   .win-bar .tabs { display: flex; flex: 2 1 auto; max-width: 186px; }
   .win-bar .tab { flex: 1 1 auto; min-width: 0; padding: 0 4px; }
-  .win-bar .mode { flex: 1 1 auto; max-width: 116px; padding: 0 5px; }
   .win-bar .btn-icon { flex: 1 0 30px; width: auto; max-width: 38px; }
   .win-bar #info-btn { margin-left: auto; }
 }
-@media (max-width: 380px) { .win-bar .tab, .win-bar .mode { font-size: 13px; } .win-bar .tab { padding: 0 3px; } .win-bar .mode { padding: 0 4px; } .win-bar { gap: 6px 4px; padding: 6px 4px; } }
+@media (max-width: 380px) { .win-bar .tab { font-size: 13px; padding: 0 3px; } .win-bar { gap: 6px 4px; padding: 6px 4px; } }
 /* (narrower than any phone made these ten years: the words on one line, the two icons on the next, at the right) */
 @media (max-width: 345px) { .win-bar { row-gap: 3px; } .win-bar .head-gap { display: block; flex: 0 0 100%; height: 0; } }
 /* what surface this is, in a few words: under the bar, when the ⓘ is pressed (his ask, Thu 3 Dec 2026: "Add an extra
@@ -274,6 +275,9 @@ a { color: var(--accent); text-underline-offset: 2px; }
   position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 13.5px; line-height: 1; font-weight: 700; letter-spacing: 0.01em;
   text-shadow: 0 0 2px var(--ground), 0 0 2px var(--ground), 0 0 4px var(--ground), 0 0 6px var(--ground); transition: opacity 0.15s;
 }
+.fig-label { display: inline-flex; align-items: center; gap: 3px; }
+.fig-mark { flex: none; display: block; fill: var(--ink); stroke: var(--ground); stroke-width: 1.2; paint-order: stroke; stroke-linejoin: round; }
+.fig-label.is-on .fig-mark { fill: #1a1a1f; stroke: none; }
 .fig-label.is-on { padding: 3px 6px; margin: -3px -6px; border-radius: 6px; background: var(--hi); color: #1a1a1f !important; text-shadow: none; }
 .fig-label.is-cut { min-width: 19px; height: 19px; padding: 0 5px; display: inline-grid; place-items: center; border-radius: 999px; background: var(--ink); color: var(--ground); font-size: 12px; text-shadow: none; }
 .fig-label.is-cut.is-on { background: var(--hi); color: #1a1a1f !important; margin: 0; }
@@ -351,3 +355,43 @@ a { color: var(--accent); text-underline-offset: 2px; }
   .stage { height: clamp(300px, 52vh, 460px); }
   .pane-surface .stage { height: calc(clamp(300px, 52vh, 460px) + 51px); }
 }
+
+/* ---- Zip it up (his ask, Thu 3 Dec 2026: "under "Surface", add an option launch interactive visualization to see
+   how this surface is constructed using patches ... have a simple forward/backward navigation"). The button stands
+   on the surface, at its top left. The view covers the screen, whatever its size: a head, the stage, what the step
+   did, and one row to step by. Nothing of it scrolls. */
+.btn-zip { position: absolute; left: 8px; top: 8px; z-index: 3; height: 32px; padding: 0 11px 0 8px; display: inline-flex; align-items: center; gap: 5px; border: 0; border-radius: 8px; background: var(--ground); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); font: inherit; font-size: 13.5px; font-weight: 620; white-space: nowrap; cursor: pointer; }
+@supports (background: color-mix(in srgb, red 50%, blue)) { .btn-zip { background: color-mix(in srgb, var(--ground) 84%, transparent); } }
+.btn-zip svg { display: block; color: var(--accent); }
+.btn-zip::after { content: ""; position: absolute; inset: -6px; }
+@media (hover: hover) { .btn-zip:hover { box-shadow: inset 0 0 0 1.5px var(--faint); } }
+html.zip-open { overflow: hidden; }
+.zipview { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; background: var(--ground); color: var(--ink); padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); overscroll-behavior: contain; }
+.zipview > * { width: 100%; max-width: 980px; }
+.zipview :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.zip-head { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 10px 2px 14px; }
+.zip-head h2 { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 18px; line-height: 1.2; font-weight: 680; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.zip-head .sig { margin-left: 6px; font-weight: 600; color: var(--muted); letter-spacing: 0.02em; }
+.zip-head .btn-icon { width: 38px; height: 38px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); }
+.zip-stage { position: relative; flex: 1 1 auto; min-height: 120px; }
+.zip-stage > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; outline-offset: -3px; }
+.zip-stage > canvas:active { cursor: grabbing; }
+.zipview .labels { font-size: 13.5px; line-height: 1; font-weight: 680; color: var(--ink); text-shadow: 0 0 2px var(--ground), 0 0 2px var(--ground), 0 0 3px var(--ground); }
+.zipview .labels > * { position: absolute; left: 0; top: 0; white-space: nowrap; }
+/* (what the step did: room for four lines on a phone, so that the row under it keeps its place from step to step) */
+.zip-cap { flex: none; box-sizing: border-box; margin: 0; padding: 6px 14px 2px; height: calc(4 * 1.4em + 8px); overflow: auto; font-size: 15px; line-height: 1.4; touch-action: pan-y; }
+@media (min-width: 700px) { .zip-cap { height: calc(3 * 1.4em + 8px); font-size: 16px; text-align: center; } }
+.zip-nav { flex: none; box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px; }
+.zip-nav .btn-icon { width: 44px; height: 46px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); }
+.zip-nav .btn-icon:disabled { opacity: 0.4; cursor: default; }
+.zip-step { flex: 1 1 0; min-width: 0; height: 46px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 10px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); font: inherit; font-size: 15px; font-weight: 650; white-space: nowrap; cursor: pointer; }
+.zip-step.zip-fwd { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+.zip-step:disabled { opacity: 0.4; cursor: default; }
+.zip-step:not(:disabled):active { transform: translateY(1px); }
+.zip-what { display: inline-flex; align-items: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.zip-arrow { font-size: 12px; line-height: 1; }
+.zip-dot { flex: none; width: 11px; height: 11px; margin-right: 7px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--ground); }
+.zip-count { flex: none; min-width: 50px; text-align: center; color: var(--muted); font-size: 13.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.zip-foot { flex: none; box-sizing: border-box; margin: 0; padding: 0 14px 8px; text-align: center; font-size: 13px; line-height: 1.3; color: var(--muted); }
+/* (a short screen, a phone held sideways: the words get two lines and the stage what is left) */
+@media (max-height: 520px) { .zip-cap { height: calc(2 * 1.4em + 8px); font-size: 14px; } .zip-foot { display: none; } .zip-head { padding-top: 4px; } .zip-step, .zip-nav .btn-icon { height: 40px; } }

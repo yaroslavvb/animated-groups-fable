@@ -15,6 +15,7 @@
 
 import { apply, mcross, unitPt, fromDisc, dist } from './hyp.js';
 import { createChainGL } from './chain-gl.js';
+import { markShape, markRadius, markAngle, marked } from './marks.js';
 import { subdivideH2, subdivideE2 } from './smooth.js';
 import { psuMaxTravel, eMaxTravelPx } from '../../two-features-two-handles/src/motion-60hz.js';
 
@@ -157,6 +158,9 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   D.fading = () => tags.list.some((t) => t.a !== t.goal);
   D.namesPending = () => !tags.picked || tags.force || tags.list.some((t) => t.a !== t.goal);
   /** For the checks: the names as last drawn. */
+  /** What the last picture marked (for the checks): { n: { order: how many shapes }, big: { order: the largest, { x, y, r, ang } in CSS px }, dots }. */
+  let markStats = { n: {}, big: {}, dots: 0 };
+  D.marks = () => markStats;
   D.names = () => tags.list.map((t) => ({ kind: t.kind, f: t.f, x: t.x, y: t.y, a: t.a, goal: t.goal, seen: t.seen }));
 
   D.draw = (o) => {
@@ -173,6 +177,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const byF = Array.from({ length: n }, () => []);
     for (const c of sc.cones) byF[c.f].push(c);
     const RIB = o.ribbon || 0.075;
+    const MARK_SHAPE_MIN = 1.6;          // (px: a mark smaller than this is a dot)
     const canUseChainGL = (collar) => {
       if (!collar || !collar.length) return false;
       for (let i = 0; i < collar.length; i++) {
@@ -191,7 +196,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     // filled/plain/edge prints and weave overlays are drawn on the 2D canvas below)
     const funnels = o.kind === 'H' && !over && sc.funnels && sc.funnels.length ? sc.funnels : null;
     if (chainGL && chainGL.isReady() && o.kind === 'H' && !over && !(o.weave && o.weave.length) && canUseChainGL(o.collar)) {
-      usedGL = chainGL.render({ W, H, dpr, cx, cy, Rpx, ground, edge, dark, ribbon: RIB, collar: o.collar, byF, rims: sc.rims, colors: o.colors, selC, n, motion: o.motion || null, cones: sc.cones, mark: o.mark || null, ink, funnels });
+      usedGL = chainGL.render({ W, H, dpr, cx, cy, Rpx, ground, edge, dark, ribbon: RIB, collar: o.collar, byF, rims: sc.rims, colors: o.colors, selC, n, motion: o.motion || null, cones: sc.cones, mark: o.mark || null, ink, funnels, orders: o.orders || null, frames: (o.commas && o.commas.frames) || null });
     }
     const glDrewCones = usedGL && !!(chainGL && chainGL.blurInfo && chainGL.blurInfo().drewCones);
     const wants2DBlur = !usedGL && !over && !!(o.motion && o.motion.open > 0 && chainGL && chainGL.isReady()) && (
@@ -534,25 +539,39 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     // ---- the cone points themselves
     // (a cut is shown by the cone points it parts, not by a line: those on its carved side are drawn large, in their colour)
     const big = o.mark || null;
+    // Each is marked as crystallographers mark a point of its order: a lens for 2, a triangle for 3, a square ...
+    // (marks.js; his note of Thu 3 Dec 2026: "use crystallographic symbols like in [Classification of Surfaces] to
+    // mark the location of those features"). A corner of a crown has the mark of its order too, its corners on the
+    // mirror's lines. A copy drawn too small to show a shape is a dot, and so is a point of no finite order.
+    const ords = o.orders || null, markFrames = (o.commas && o.commas.frames) || null, hypK = o.kind === 'H';
+    const putMark = (c, r) => {
+      const n = ords ? ords[c.f] : 0, x = X(c.p), y = Y(c.p);
+      if (!marked(n) || r < MARK_SHAPE_MIN || !c.T) { markStats.dots++; ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, TAU); return; }
+      const ang = markAngle(hypK, c.T, c.corner ? null : markFrames && markFrames[c.f], c.p);
+      // (for the checks: how many of each order, and the largest of each)
+      markStats.n[n] = (markStats.n[n] || 0) + 1;
+      if (!markStats.big[n] || r > markStats.big[n].r + 1e-9) markStats.big[n] = { x, y, r, ang, corner: !!c.corner };
+      markShape(ctx, n, x, y, r, ang);
+    };
     if (!glDrewCones) {
+      markStats = { n: {}, big: {}, dots: 0 };
       const bigCones = [];
       let hasPlainDots = false;
       ctx.beginPath();
       for (const c of sc.cones) {
-        if (c.port) continue;                                               // (an end of a handle is no point: its comma is all of it)
+        if (c.port && !c.corner) continue;                                  // (an end of a handle is no point: its comma is all of it)
+        if (c.corner && !(ords && marked(ords[c.f]))) continue;             // (a corner at infinity has its dot on the rim)
         if (over && !(big && big.has(c.f))) continue;                       // (the pane marks the cone points itself)
         if (big && big.has(c.f)) { bigCones.push(c); continue; }
-        const k = scaleAt(c.p), r = Math.max(0.7, Math.min(4.2, 0.045 * k));
+        const r = markRadius(scaleAt(c.p));
         if (r < 0.9) continue;
-        const x = X(c.p), y = Y(c.p), rr = big ? r * 0.8 : r;
-        ctx.moveTo(x + rr, y);
-        ctx.arc(x, y, rr, 0, TAU);
+        putMark(c, big ? r * 0.8 : r);
         hasPlainDots = true;
       }
       if (hasPlainDots) { ctx.fillStyle = ink; ctx.fill(); }
       for (const c of bigCones) {
         const k = scaleAt(c.p), R2 = Math.max(1.6, Math.min(8.5, 0.1 * k));
-        ctx.beginPath(); ctx.arc(X(c.p), Y(c.p), R2, 0, TAU); ctx.fillStyle = o.colors[c.f]; ctx.fill();
+        ctx.beginPath(); putMark(c, R2); ctx.fillStyle = o.colors[c.f]; ctx.fill();
         ctx.lineWidth = Math.max(0.6, R2 * 0.22); ctx.strokeStyle = ink; ctx.stroke();
       }
     }

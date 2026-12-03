@@ -9,6 +9,7 @@
 
 import { createFlowBlurPass, psuMaxTravel, eMaxTravelPx } from '../../two-features-two-handles/src/motion-60hz.js';
 import { subdivideH2 } from './smooth.js';
+import { markRadius, markAngle, marked } from './marks.js';
 
 const GROUND_VS = `#version 300 es
 precision highp float;
@@ -197,6 +198,7 @@ layout(location=0) in vec2 aCorner; // (-1,-1), (1,-1), (-1,1), (1,1)
 layout(location=1) in vec4 aDot;    // (cxCss, cyCss, radiusPx, strokeW)
 layout(location=2) in vec4 aFill;   // (r, g, b, a)
 layout(location=3) in vec4 aStroke; // (r, g, b, a)
+layout(location=4) in vec2 aShape;  // (order: 0 a dot, 2 a lens, n an n-gon; the angle its first corner points along, y down)
 
 uniform vec2 uSize;
 uniform float uDpr;
@@ -207,9 +209,11 @@ out float vStrokeW;
 out vec2 vCssPos;
 out vec4 vFill;
 out vec4 vStroke;
+out vec2 vShape;
 
 void main() {
-  float pad = aDot.z + 0.5 * aDot.w + 1.0 / uDpr;
+  // (a lens and a triangle reach 1.25 radii from the middle: marks.js)
+  float pad = 1.3 * aDot.z + 0.5 * aDot.w + 1.0 / uDpr;
   vec2 off = aCorner * pad;
   vec2 pos = aDot.xy + off;
   vLocalPx = off;
@@ -218,6 +222,7 @@ void main() {
   vCssPos = pos;
   vFill = aFill;
   vStroke = aStroke;
+  vShape = aShape;
   gl_Position = vec4((2.0 * pos.x) / uSize.x - 1.0, 1.0 - (2.0 * pos.y) / uSize.y, 0.0, 1.0);
 }`;
 
@@ -229,14 +234,30 @@ in float vStrokeW;
 in vec2 vCssPos;
 in vec4 vFill;
 in vec4 vStroke;
+in vec2 vShape;
 
 uniform vec2 uCenter;
 uniform float uRpx;
 uniform float uDpr;
 
 out vec4 o;
+// How far a pixel is outside the mark's shape (px; less than 0 inside): the shapes of marks.js, markShape. A dot;
+// a lens between two parabolas (order 2); a regular polygon with a corner along the mark's angle.
+float outside(vec2 p) {
+  float n = vShape.x;
+  if (n < 1.5) return length(p) - vRad;
+  if (n < 2.5) {
+    vec2 u = vec2(cos(vShape.y), sin(vShape.y));
+    float s = dot(p, u), h = abs(dot(p, vec2(-u.y, u.x))), a1 = 1.25 * vRad, w = 0.95 * vRad;
+    float f = h - 0.5 * w * (1.0 - (s * s) / (a1 * a1)), g = w * s / (a1 * a1);
+    return f / sqrt(1.0 + g * g);
+  }
+  float rr = vRad * (n < 3.5 ? 1.25 : 1.08), seg = 6.28318530718 / n;
+  float b = mod(atan(p.y, p.x) - vShape.y, seg) - 0.5 * seg;
+  return length(p) * cos(b) - rr * cos(3.14159265359 / n);
+}
 void main() {
-  float dist = length(vLocalPx);
+  float dist = outside(vLocalPx) + vRad;
   float rimCov = clamp(0.5 - (length(vCssPos - uCenter) - uRpx) * uDpr, 0.0, 1.0);
   if (rimCov <= 0.002) discard;
   float fillCov = clamp(0.5 - (dist - vRad) * uDpr, 0.0, 1.0) * vFill.a;
@@ -469,7 +490,8 @@ export function createChainGL(overlayCanvas) {
   let lastBlurActive = false, lastBlurTaps = 0, lastDrewCones = false;
   let instBuf = new Float32Array(256 * 9);
   let loInstBuf = new Float32Array(256 * 9);
-  let coneBuf = new Float32Array(256 * 12);
+  const CONE_FLOATS = 14;               // (a mark: where, how large, its rim; its fill; its rim's colour; its order and angle)
+  let coneBuf = new Float32Array(256 * CONE_FLOATS);
   let funnelBuf = new Float32Array(64 * 12);
   const polyCache = new Map();
   let lastCollarRef = null;
@@ -511,9 +533,12 @@ export function createChainGL(overlayCanvas) {
     gl.bufferData(gl.ARRAY_BUFFER, coneBuf.byteLength, gl.DYNAMIC_DRAW);
     for (let k = 0; k < 3; k++) {
       gl.enableVertexAttribArray(1 + k);
-      gl.vertexAttribPointer(1 + k, 4, gl.FLOAT, false, 48, k * 16);
+      gl.vertexAttribPointer(1 + k, 4, gl.FLOAT, false, CONE_FLOATS * 4, k * 16);
       gl.vertexAttribDivisor(1 + k, 1);
     }
+    gl.enableVertexAttribArray(4);
+    gl.vertexAttribPointer(4, 2, gl.FLOAT, false, CONE_FLOATS * 4, 48);
+    gl.vertexAttribDivisor(4, 1);
 
     funnelVao = gl.createVertexArray();
     gl.bindVertexArray(funnelVao);
@@ -648,7 +673,7 @@ export function createChainGL(overlayCanvas) {
   }
 
   function ensureConeCap(count) {
-    const need = count * 12;
+    const need = count * CONE_FLOATS;
     if (need <= coneBuf.length) return;
     let next = coneBuf.length;
     while (next < need) next *= 2;
@@ -674,7 +699,7 @@ export function createChainGL(overlayCanvas) {
 
   function drawFrame(args) {
     if (!ready || lost) return false;
-    const { W, H, dpr, cx, cy, Rpx, ground, edge, dark, ribbon, collar, byF, rims, colors, selC, n, motion = null, cones = null, mark = null, ink = null, funnels = null } = args;
+    const { W, H, dpr, cx, cy, Rpx, ground, edge, dark, ribbon, collar, byF, rims, colors, selC, n, motion = null, cones = null, mark = null, ink = null, funnels = null, orders = null, frames = null } = args;
     const wPx = Math.max(2, Math.round(W * dpr));
     const hPx = Math.max(2, Math.round(H * dpr));
     if (glCanvas.width !== wPx || glCanvas.height !== hPx) {
@@ -899,20 +924,29 @@ export function createChainGL(overlayCanvas) {
       ensureConeCap(cones.length);
       let count = 0;
       const bigList = [];
+      // (the mark of a point of order n, as disc.js draws it at rest: its order, and which way it is turned; a copy
+      // too small to show a shape is a dot)
+      const shapeOf = (c, r, o) => {
+        const nn = orders ? orders[c.f] : 0;
+        if (!marked(nn) || r < 1.6 || !c.T) { coneBuf[o + 12] = 0; coneBuf[o + 13] = 0; return; }
+        coneBuf[o + 12] = nn; coneBuf[o + 13] = markAngle(true, c.T, c.corner ? null : frames && frames[c.f], c.p);
+      };
       for (let i = 0; i < cones.length; i++) {
         const c = cones[i];
-        if (c.port) continue;
+        if (c.port && !c.corner) continue;
+        if (c.corner && !(orders && marked(orders[c.f]))) continue;
         if (mark && mark.has(c.f)) { bigList.push(c); continue; }
         const k = Rpx / (1 + c.p[2]);
-        const r = Math.max(0.7, Math.min(4.2, 0.045 * k));
+        const r = markRadius(k);
         if (r < 0.9) continue;
-        const o = count * 12;
+        const o = count * CONE_FLOATS;
         coneBuf[o] = cx + k * c.p[0];
         coneBuf[o + 1] = cy - k * c.p[1];
         coneBuf[o + 2] = mark ? r * 0.8 : r;
         coneBuf[o + 3] = 0;
         coneBuf[o + 4] = inkRgb[0]; coneBuf[o + 5] = inkRgb[1]; coneBuf[o + 6] = inkRgb[2]; coneBuf[o + 7] = 1;
         coneBuf[o + 8] = 0; coneBuf[o + 9] = 0; coneBuf[o + 10] = 0; coneBuf[o + 11] = 0;
+        shapeOf(c, coneBuf[o + 2], o);
         count++;
       }
       for (let i = 0; i < bigList.length; i++) {
@@ -920,18 +954,19 @@ export function createChainGL(overlayCanvas) {
         const k = Rpx / (1 + c.p[2]);
         const r2 = Math.max(1.6, Math.min(8.5, 0.1 * k));
         const fc = safeHexRgb(colors[c.f], inkRgb);
-        const o = count * 12;
+        const o = count * CONE_FLOATS;
         coneBuf[o] = cx + k * c.p[0];
         coneBuf[o + 1] = cy - k * c.p[1];
         coneBuf[o + 2] = r2;
         coneBuf[o + 3] = Math.max(0.6, r2 * 0.22);
         coneBuf[o + 4] = fc[0]; coneBuf[o + 5] = fc[1]; coneBuf[o + 6] = fc[2]; coneBuf[o + 7] = 1;
         coneBuf[o + 8] = inkRgb[0]; coneBuf[o + 9] = inkRgb[1]; coneBuf[o + 10] = inkRgb[2]; coneBuf[o + 11] = 1;
+        shapeOf(c, r2, o);
         count++;
       }
       if (count > 0) {
         gl.bindBuffer(gl.ARRAY_BUFFER, coneVbo);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, coneBuf.subarray(0, count * 12));
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, coneBuf.subarray(0, count * CONE_FLOATS));
         gl.useProgram(coneP.prog);
         gl.bindVertexArray(coneVao);
         gl.uniform2f(coneP.u.uSize, W, H);

@@ -74,7 +74,8 @@ const inked = (page, id) => page.evaluate((id) => { const c = document.getElemen
 const spikeDirs = (page) => page.evaluate(() => { const o = {}; for (const p of window.fn.stage.pose.pieces) for (const e of p.ends) if (e.kind === 'spike') o[e.key] = e.dir; return o; });
 const turned = (a, b) => Math.max(...Object.keys(a).map((k) => { const u = a[k], v = b[k], c = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; return (Math.atan2(Math.hypot(...c), u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) * 180) / Math.PI; }));
 /** the names of the cone points that have a label on the figure (one hidden behind a ball has none) */
-const named = (page) => page.evaluate(() => [...document.querySelectorAll('.fig-label:not(.is-cut)')].map((el) => el.textContent).sort().join(' '));
+// (the names at the figure's tips. Since Thu 3 Dec 2026 a tip has its mark whether it is named or not: a label without a name is no name)
+const named = (page) => page.evaluate(() => [...document.querySelectorAll('.fig-label:not(.is-cut)')].map((el) => el.textContent).filter(Boolean).sort().join(' '));
 const setRange = (page, sel, v) => page.evaluate(([sel, v]) => { const el = document.querySelectorAll('.card input[type=range]')[sel]; el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return Number(el.value); }, [sel, v]);
 
 try {
@@ -2173,7 +2174,8 @@ try {
     }
     // "when I scroll, my corner point indicators are rapidly moving, which is distracting. Instead, they should fade in
     // when I stop moving. So the original ones should just scroll off, and the new ones fade in after the movement stops."
-    await to('k=3333&print=chain');
+    // (the names stand only while the scissors are on, since his note of Thu 3 Dec 2026)
+    await to('k=3333&print=chain&dec=1');
     { const names = () => W.evaluate(() => window.fn.names());
       const n0 = await names(), bx = await W.locator('#c2').boundingBox(), cx = bx.x + bx.width / 2, cy = bx.y + bx.height / 2;
       await W.mouse.move(cx, cy); await W.mouse.down();
@@ -2338,14 +2340,14 @@ try {
       const tabs = [...document.querySelectorAll('.tab')].map((b) => ({ t: b.textContent, r: b.getBoundingClientRect(), on: b.getAttribute('aria-selected') })), dec = r('#dec'), info = r('#info-btn'), icon = r('#print-pick');
       const pick = document.getElementById('print'), pr = pick.getBoundingClientRect(), b2 = document.getElementById('reset2'), r2 = b2.getBoundingClientRect(), all = [...tabs.map((x) => x.r), dec, info, icon];
       const hit = document.elementFromPoint(icon.left + icon.width / 2, icon.top + icon.height / 2);
-      return { tabs: tabs.map((x) => x.t + ':' + x.on).join(' '), dec: document.getElementById('dec').textContent + ':' + document.getElementById('dec').getAttribute('aria-pressed'),
+      return { tabs: tabs.map((x) => x.t + ':' + x.on).join(' '), dec: (document.getElementById('dec').querySelector('svg') && !document.getElementById('dec').textContent.trim() ? 'scissors' : document.getElementById('dec').textContent) + ':' + document.getElementById('dec').getAttribute('aria-pressed'),
         under: all.every((q) => q.top >= m.bottom && q.bottom <= bar.bottom + 0.5 && q.left >= bar.left && q.right <= bar.right + 0.5),
-        order: tabs[0].r.right <= tabs[1].r.left + 1 && tabs[1].r.right <= dec.left && dec.right <= info.left && info.right <= icon.left + 1,
+        order: dec.right <= tabs[0].r.left + 1 && tabs[0].r.right <= tabs[1].r.left + 1 && tabs[1].r.right <= info.left && info.right <= icon.left + 1,
         tall: all.map((q) => Math.round(q.height)), pickTag: pick.tagName, pickOpacity: getComputedStyle(pick).opacity, pickOver: pr.left <= icon.left + 1 && pr.right >= icon.right - 1 && pr.top <= icon.top + 1 && pr.bottom >= icon.bottom - 1,
         iconW: icon.width, iconSvg: !!document.querySelector('#print-pick svg'), iconText: document.getElementById('print-pick').textContent.replace(/\s+/g, ' ').trim().length > 0 && getComputedStyle(pick).opacity !== '0', hit: hit && hit.id, opts: [...pick.options].map((o) => o.textContent).join('|'),
         r2: { w: r2.width, h: r2.height, svg: !!b2.querySelector('svg'), text: b2.textContent.trim(), label: b2.getAttribute('aria-label'), onPic: r2.top >= m.top && r2.bottom <= m.bottom && r2.right <= m.right && r2.left > m.left + m.width / 2 && r2.top < m.top + 60 } };
     });
-    ok(g.tabs === 'Pattern:true Surface:false' && g.dec === 'Decompose:false' && g.under && g.order && Math.min(...g.tall) >= 36, 'Pattern and Surface are under the picture, in one bar with Decompose, the ⓘ and the print, each large enough to tap', `(${g.tabs} ${g.dec}; ${g.tall.join(', ')} px tall)`);
+    ok(g.tabs === 'Pattern:true Surface:false' && g.dec === 'scissors:false' && g.under && g.order && Math.min(...g.tall) >= 36, 'Pattern and Surface are under the picture, in one bar with the scissors (at its left end), the ⓘ and the print, each large enough to tap', `(${g.tabs} ${g.dec}; ${g.tall.join(', ')} px tall)`);
     ok(g.pickTag === 'SELECT' && g.pickOpacity === '0' && g.pickOver && g.iconSvg && !g.iconText && g.iconW <= 44 && g.hit === 'print' && g.opts === 'Voronoi chainmail|Commas|Weave|Pebbles', 'the print is behind an icon at the end of the bar: the device\'s own list lies over the icon, unseen, so a tap on the icon opens that list', `(the icon is ${Math.round(g.iconW)} px wide; the list: ${g.opts})`);
     await P.selectOption('#print', 'weave'); await P.waitForTimeout(400);
     st = await state(P);
@@ -2369,7 +2371,7 @@ try {
     const before = await placeOf(P);
     await P.tap('#about-btn'); await P.waitForTimeout(200);
     g = await P.evaluate(() => { const el = document.getElementById('about'), r = el.getBoundingClientRect(), t = r.bottom <= document.querySelector('.ctrl-bar').getBoundingClientRect().top + 1; return { text: el.innerText, over: t, btn: document.getElementById('about-btn').getAttribute('aria-expanded'), h: r.height }; });
-    ok((await seen('#about')) && g.btn === 'true' && g.over && /Decompose/.test(g.text) && /Cut/.test(g.text) && /Surface/.test(g.text) && /Length and a Twist/.test(g.text), 'the "?" beside the title opens the paragraph, which now says where Surface and Decompose are', `(${g.text.length} letters, ${Math.round(g.h)} px)`);
+    ok((await seen('#about')) && g.btn === 'true' && g.over && /scissors/.test(g.text) && /Cut/.test(g.text) && /Surface/.test(g.text) && /Length and a Twist/.test(g.text), 'the "?" beside the title opens the paragraph, which now says where Surface and the scissors are', `(${g.text.length} letters, ${Math.round(g.h)} px)`);
     {
       // (the picture now lies lower, with no scroll and no resize: a tap must still land where the finger is)
       const lower = await placeOf(P);
@@ -2416,11 +2418,11 @@ try {
     // the ⓘ
     await P.tap('#info-btn'); await P.waitForTimeout(250);
     g = await P.evaluate(() => { const el = document.getElementById('info'), r = el.getBoundingClientRect(), bar = document.querySelector('.win-bar').getBoundingClientRect(); return { text: el.innerText.replace(/\s+/g, ' ').trim(), under: r.top - bar.bottom, inSight: r.bottom <= window.innerHeight, names: [...el.querySelectorAll('.names b')].map((b) => b.textContent + ':' + b.style.color).join(' '), btn: document.getElementById('info-btn').getAttribute('aria-expanded'), address: window.fn.state().address }; });
-    ok((await seen('#info')) && g.btn === 'true' && g.under >= -1 && g.under < 4 && g.inSight && /^3333 A sphere with four cone points of order 3\. Hyperbolic: Euler characteristic −2\/3, area 4π\/3\. One cut parts it into two pairs of pants\. Its shape is two numbers: a Length and a Twist for the cut\. In the pictures: P3 Q3 R3 S3 the cone points\.$/.test(g.text), 'the ⓘ says what surface this is, in a few words, right under the bar: what it is, how large, how it comes apart, whose names are in the pictures', `(${g.text})`);
+    ok((await seen('#info')) && g.btn === 'true' && g.under >= -1 && g.under < 4 && g.inSight && /^3333 A sphere with four cone points of order 3\. Hyperbolic: Euler characteristic −2\/3, area 4π\/3\. One cut parts it into two pairs of pants\. Its shape is two numbers: a Length and a Twist for the cut\. With the scissors on, the pictures name them: P3 Q3 R3 S3 the cone points\.$/.test(g.text), 'the ⓘ says what surface this is, in a few words, right under the bar: what it is, how large, how it comes apart, which names the scissors bring into the pictures', `(${g.text})`);
     ok(/^P3:rgb\(0, 114, 178\) Q3:rgb\(213, 94, 0\) R3:rgb\(0, 158, 115\) S3:rgb\(136, 46, 114\)$/.test(g.names) && /&info=1$/.test(g.address) && samePlace(before, await placeOf(P)), 'the names there are in their features\' colours; the address says it is open; the picture has not moved', `(${g.address})`);
     await P.tap('.chip[data-sig="o33"]'); await P.waitForTimeout(500);
     g = await P.evaluate(() => ({ text: document.getElementById('info').innerText.replace(/\s+/g, ' ').trim(), dec: window.fn.state().dec, info: window.fn.state().info }));
-    ok(/^o33 A torus with two cone points of order 3\. Hyperbolic: Euler characteristic −4\/3, area 8π\/3\. One cut parts it into two pairs of pants\. Its shape is four numbers: a Length and a Twist for the cut and the waist of the handle\. In the pictures: P3 Q3 the cone points; o⁻ o⁺ the two ends of the handle, which is open at its waist\.$/.test(g.text) && g.info && !g.dec, 'another surface chosen, it says what that one is (o33: a torus with two cone points)', `(${g.text})`);
+    ok(/^o33 A torus with two cone points of order 3\. Hyperbolic: Euler characteristic −4\/3, area 8π\/3\. One cut parts it into two pairs of pants\. Its shape is four numbers: a Length and a Twist for the cut and the waist of the handle\. With the scissors on, the pictures name them: P3 Q3 the cone points; o⁻ o⁺ the two ends of the handle, which is open at its waist\.$/.test(g.text) && g.info && !g.dec, 'another surface chosen, it says what that one is (o33: a torus with two cone points)', `(${g.text})`);
     await P.fill('#custom-in', '23f'); await P.waitForTimeout(500);
     g = await P.evaluate(() => document.getElementById('info').innerText.replace(/\s+/g, ' ').trim());
     ok(/^23f A disc with cone points of orders 2 and 3\. Its edge is an open funnel\. The funnel is an end that flares out to infinity\. Hyperbolic, of infinite area/.test(g) && /Its shape is one number: a Length for the cuff of the funnel\./.test(g), 'and of one typed into the field (23f: a disc whose edge is an open funnel, three features, one number)', `(${g})`);
@@ -2466,7 +2468,7 @@ try {
       for (const w of [448, 430, 412, 393, 390, 375, 360, 320]) {
         ({ ctx: xc, page: P } = await open({ viewport: { width: w, height: 800 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, '', true, true));
         await P.tap('#dec'); await P.waitForTimeout(250);
-        got.push(await P.evaluate((w) => { const bar = document.querySelector('.win-bar').getBoundingClientRect(), kids = [...document.querySelectorAll('.win-bar .tabs, .win-bar .mode, .win-bar .btn-icon')].map((el) => el.getBoundingClientRect()); const tops = kids.map((k) => k.top + k.height / 2); const word = (b) => { const r = document.createRange(); r.selectNodeContents(b); const t = r.getBoundingClientRect(), o = b.getBoundingClientRect(); return t.left >= o.left + 2 && t.right <= o.right - 2; }; return { w, line: Math.max(...tops) - Math.min(...tops) < 3, inside: kids.every((k) => k.left >= bar.left - 0.5 && k.right <= bar.right + 0.5 && k.top >= bar.top && k.bottom <= bar.bottom), flow: document.documentElement.scrollWidth <= window.innerWidth, least: Math.round(Math.min(...kids.map((k) => k.width))), words: [...document.querySelectorAll('.win-bar .tab, .win-bar .mode')].every(word), end: Math.round(bar.right - kids[kids.length - 1].right) }; }, w));
+        got.push(await P.evaluate((w) => { const bar = document.querySelector('.win-bar').getBoundingClientRect(), kids = [...document.querySelectorAll('.win-bar .tabs, .win-bar .btn-icon')].map((el) => el.getBoundingClientRect()); const tops = kids.map((k) => k.top + k.height / 2); const word = (b) => { const r = document.createRange(); r.selectNodeContents(b); const t = r.getBoundingClientRect(), o = b.getBoundingClientRect(); return t.left >= o.left + 2 && t.right <= o.right - 2; }; return { w, line: Math.max(...tops) - Math.min(...tops) < 3, inside: kids.every((k) => k.left >= bar.left - 0.5 && k.right <= bar.right + 0.5 && k.top >= bar.top && k.bottom <= bar.bottom), flow: document.documentElement.scrollWidth <= window.innerWidth, least: Math.round(Math.min(...kids.map((k) => k.width))), words: [...document.querySelectorAll('.win-bar .tab')].every(word), end: Math.round(bar.right - kids[kids.length - 1].right) }; }, w));
         await xc.close();
       }
       ok(got.every((x) => (x.line || x.w < 360) && x.inside && x.flow && x.words && x.least >= 30 && x.end >= 0 && x.end <= 8), 'from 448 px down to 360 the bar is one line that ends with the print\'s icon at the window\'s edge; its words are whole, with room round them, and everything in it is inside the window, which is the screen less the strip to scroll by (at 320 px the two icons take a line of their own)', `(${got.map((x) => x.w + (x.inside && x.flow && x.words ? '' : '!') + (x.line ? '' : ' in two lines') + ':' + x.least).join(' ')}: the narrowest thing to tap, px)`);
@@ -2514,6 +2516,168 @@ try {
       ok(g.dec && g.noSwitch && g.chips === 4 && !/dec=/.test(g.address) && /#k=3333[^#]*&dec=1$/.test(g.full) && /#k=3333/.test(full2) && !/dec=/.test(full2), 'the simplified page has no such switch: there a tap always chooses; its link to this page opens it with Decompose pressed', `(${g.full.replace(/^.*#/, '#')}; after a cut ${full2.replace(/^.*#/, '#')})`);
       await sc.close();
     }
+  }
+
+  // ---- the scissors and the names (his notes, Thu 3 Dec 2026: "instead of decompose, add a little "cut" icon in bottom
+  // left corner which turns on the cutting functionality. Also, add the little cut button to the end of
+  // Fenchel-Nielsen title", and "The labels of features like T3, P3, they should appear only when I'm in the decompose tab")
+  {
+    const phone = { viewport: { width: 448, height: 900 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+    const { ctx: xc, page: P } = await open(phone, 'k=33333', true, true);
+    await rest(P);
+    const namesUp = () => P.evaluate(() => window.fn.names().filter((t) => t.goal > 0).length);
+    let g = await P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), d = r('#dec'), t = r('#dec-top'), h = r('.title-row h1'), bar = r('.win-bar'), tabs = r('.win-bar .tabs'), b = document.getElementById('dec'), bt = document.getElementById('dec-top');
+      return { left: d.left - bar.left, before: d.right <= tabs.left + 1, inBar: d.top >= bar.top && d.bottom <= bar.bottom + 0.5, size: [d.width, d.height], after: t.left - h.right, row: Math.abs((t.top + t.bottom) / 2 - (h.top + h.bottom) / 2), svg: !!b.querySelector('svg') && !!bt.querySelector('svg'), text: b.textContent.trim() + bt.textContent.trim(), label: b.getAttribute('aria-label') + '|' + bt.getAttribute('aria-label'), pressed: b.getAttribute('aria-pressed') + bt.getAttribute('aria-pressed'), word: /Decompose/.test(document.querySelector('.win-bar').textContent) }; });
+    ok(g.left >= 0 && g.left < 12 && g.before && g.inBar && g.size[0] >= 30 && g.size[1] >= 36 && g.svg && g.text === '' && !g.word && /Cut the surface.*Cut the surface/.test(g.label) && g.pressed === 'falsefalse', 'a pair of scissors stands at the left end of the bar under the picture, in place of the word Decompose, with its name for a reader', `(${Math.round(g.left)} px from the bar's left; ${Math.round(g.size[0])} by ${Math.round(g.size[1])} px)`);
+    ok(g.after >= 0 && g.after < 24 && g.row < 6, 'and another right after the title', `(${Math.round(g.after)} px after it)`);
+    ok((await namesUp()) === 0, 'until one is pressed the pattern carries no names');
+    await mainTab(P, 'surface'); await rest(P);
+    ok((await named(P)) === '' && (await P.locator('#labels3 .fig-label.is-cut').count()) === 0, 'nor does the figure');
+    await P.tap('#dec-top'); await rest(P);
+    let st = await state(P);
+    g = await P.evaluate(() => document.getElementById('dec').getAttribute('aria-pressed') + document.getElementById('dec-top').getAttribute('aria-pressed'));
+    ok(st.dec && g === 'truetrue' && /[&]dec=1/.test(st.address), 'the scissors after the title turn the cutting on: both pairs show it, and the address says so', `(${st.address})`);
+    ok((await named(P)) === 'P3 Q3 R3 S3 T3', 'now the figure names its cone points', `(${await named(P)})`);
+    await mainTab(P, 'pattern'); await rest(P);
+    ok((await namesUp()) === 5, 'and so does the pattern', `(${await namesUp()} names)`);
+    await P.tap('#dec'); await rest(P);
+    st = await state(P);
+    ok(!st.dec && (await namesUp()) === 0, 'the scissors under the picture turn it off again, and the names go');
+    await xc.close();
+  }
+
+  // ---- the marks (his note, Thu 3 Dec 2026: "use crystallographic symbols like in [Classification of Surfaces] to
+  // mark the location of those features")
+  {
+    const phone = { viewport: { width: 448, height: 900 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+    const { ctx: xc, page: P } = await open(phone, 'k=2345', true, true);
+    await rest(P);
+    const marks = () => P.evaluate(() => window.fn.marks());
+    // (how much ink a mark has: the dark pixels of the pattern's canvas in a box about it, in CSS px squared)
+    const inkAt = (b) => P.evaluate((b) => { const c = document.getElementById('c2'), k = c.width / c.clientWidth, h = Math.ceil(2.1 * b.r * k), x0 = Math.round(b.x * k) - h, y0 = Math.round(b.y * k) - h, d = c.getContext('2d').getImageData(x0, y0, 2 * h + 1, 2 * h + 1).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 128 && d[i] + d[i + 1] + d[i + 2] < 300) n++; return n / (k * k); }, b);
+    // (a shape's own area, marks.js: a lens between two parabolas, a regular polygon)
+    const areaOf = (n, r) => (n === 2 ? (4 / 3) * 1.25 * r * 0.95 * r * 0.5 * 2 : (n / 2) * (r * (n === 3 ? 1.25 : 1.08)) ** 2 * Math.sin((2 * Math.PI) / n));
+    let m = await marks();
+    ok([2, 3, 4, 5].every((n) => m.n[n] >= 1 && m.big[n]) && Object.keys(m.n).length === 4, 'the pattern of 2345 marks its four cone points as crystallographers do: lenses, triangles, squares and pentagons', `(${[2, 3, 4, 5].map((n) => (m.n[n] || 0) + ' of order ' + n).join(', ')}; ${m.dots} too small for a shape, as dots)`);
+    { const got = [];
+      for (const n of [2, 3, 4, 5]) { const b = m.big[n]; got.push(`${n}: ${(await inkAt(b)).toFixed(0)} of ${areaOf(n, b.r).toFixed(0)}`); }
+      const fine = got.every((t) => { const [a, b] = t.split(': ')[1].split(' of ').map(Number); return a > 0.8 * b && a < 1.25 * b; });
+      ok(fine && [2, 3, 4, 5].every((n) => m.big[n].r <= 6.51), 'each is drawn in its own shape: the ink of the largest of each is that shape\'s area, and none is more than 6.5 px in radius', `(${got.join('; ')} px²)`);
+    }
+    await P.evaluate(() => { location.hash = 'k=3333'; }); await P.waitForTimeout(500); await rest(P);
+    m = await marks();
+    ok(m.n[3] >= 8 && Object.keys(m.n).length === 1 && m.big[3].r > 5, 'on 3333 every mark is a triangle', `(${m.n[3]} triangles, the largest ${m.big[3].r.toFixed(1)} px)`);
+    // corners of a mirror: 33*23 has a corner of order 2 and one of order 3, marked on the mirror's lines
+    await P.evaluate(() => { location.hash = 'k=33*23'; }); await P.waitForTimeout(600); await rest(P);
+    m = await marks();
+    ok(m.n[3] >= 2 && m.n[2] >= 1, 'a mirror\'s corners have their marks too (33∗23: a lens at the corner of order 2, triangles at the cone points and the corner of order 3)', `(${m.n[2] || 0} lenses, ${m.n[3] || 0} triangles)`);
+    // the flat one
+    await P.evaluate(() => { location.hash = 'k=2222'; }); await P.waitForTimeout(600); await rest(P);
+    m = await marks();
+    ok(m.n[2] >= 4 && Object.keys(m.n).length === 1, 'the flat 2222 has a lens at every cone point', `(${m.n[2] || 0} lenses)`);
+    // a cusp has no order: no shape for it
+    await P.evaluate(() => { location.hash = 'k=23i'; }); await P.waitForTimeout(600); await rest(P);
+    m = await marks();
+    ok(m.n[2] >= 1 && m.n[3] >= 1 && Object.keys(m.n).length === 2, 'a cusp has no such mark: 23∞ has lenses and triangles only', `(${Object.keys(m.n).join(' ')})`);
+    // the figure: a mark at every cone point's tip, named or not
+    await P.evaluate(() => { location.hash = 'k=2345'; }); await P.waitForTimeout(500); await rest(P);
+    await mainTab(P, 'surface'); await rest(P);
+    let g = await P.evaluate(() => [...document.querySelectorAll('#labels3 .fig-label')].map((el) => { const p = el.querySelector('svg.fig-mark path'); return { text: el.textContent, d: p ? p.getAttribute('d') : '' }; }));
+    { const corners = g.map((x) => (/Q/.test(x.d) ? 2 : (x.d.match(/L/g) || []).length + 1)).sort().join('');
+      ok(g.length === 4 && corners === '2345' && g.every((x) => x.text === ''), 'on the surface a mark stands at every cone point\'s tip: a lens, a triangle, a square and a pentagon, and no name', `(${corners})`);
+    }
+    await P.tap('#dec'); await rest(P);
+    g = await P.evaluate(() => [...document.querySelectorAll('#labels3 .fig-label:not(.is-cut)')].map((el) => { const s = el.querySelector('svg.fig-mark'), r = s && s.getBoundingClientRect(), t = el.getBoundingClientRect(); return { text: el.textContent, mark: !!s, before: !!s && r.left <= t.left + 1 && r.width >= 12 }; }));
+    ok(g.length === 4 && g.every((x) => x.mark && x.before && /^[PQRS][2345]$/.test(x.text)), 'with the scissors on its name stands beside the mark', `(${g.map((x) => x.text).join(' ')})`);
+    await xc.close();
+  }
+
+  // ---- Zip it up (his ask, Thu 3 Dec 2026: "under "Surface", add an option launch interactive visualization to see how
+  // this surface is constructed using patches ... have a simple forward/backward navigation that lets me go forward or
+  // backward in the zipping/unzipping process")
+  {
+    const phone = { viewport: { width: 448, height: 900 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+    let { ctx: xc, page: P } = await open(phone, 'k=o33&tab=surface', true, true);
+    await rest(P);
+    const zs = () => P.evaluate(() => window.fn.zip.state());
+    const landed = async () => { await P.waitForFunction(() => !window.fn.zip.state().busy, null, { timeout: 30000 }); await P.waitForTimeout(150); };
+    const zipHit = () => P.evaluate(() => { const b = document.getElementById('zip-open'), r = b.getBoundingClientRect(); if (!(r.width > 0) || r.right <= 0 || r.left >= innerWidth || getComputedStyle(b).visibility === 'hidden') return false; const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!h && (h === b || b.contains(h)); });
+    let g = await P.evaluate(() => { const b = document.getElementById('zip-open'), r = b.getBoundingClientRect(), s = document.getElementById('stage3').getBoundingClientRect(); return { on: r.left >= s.left && r.right <= s.right && r.top >= s.top && r.bottom <= s.bottom, text: b.textContent.trim(), h: r.height, shut: document.getElementById('zipview').hidden }; });
+    ok(g.on && (await zipHit()) && g.text === 'Zip it up' && g.h >= 30 && g.shut, 'under Surface a button stands on the figure: Zip it up', `(${Math.round(g.h)} px tall)`);
+    await mainTab(P, 'pattern');
+    ok(!(await zipHit()), 'under Pattern it is not there');
+    await mainTab(P, 'surface'); await rest(P);
+    await P.tap('#zip-open'); await P.waitForTimeout(600);
+    let z = await zs();
+    g = await P.evaluate(() => { const r = (id) => document.getElementById(id).getBoundingClientRect(), root = r('zipview'), stg = r('zip-stage'), cap = r('zip-cap'), nav = r('zip-next'), c = document.getElementById('zip-cap'), de = document.documentElement; return { covers: root.left <= 0 && root.top <= 0 && root.right >= innerWidth && root.bottom >= innerHeight, held: getComputedStyle(de).overflowY === 'hidden', stage: stg.height, order: stg.bottom <= cap.top + 1 && cap.bottom <= nav.top + 1 && nav.bottom <= innerHeight, capFits: c.scrollHeight <= c.clientHeight + 1, title: document.getElementById('zip-h').textContent.replace(/\s+/g, ' ').trim(), focus: document.activeElement && document.activeElement.id, labels: document.getElementById('zip-labels').textContent.trim(), back: document.getElementById('zip-back').disabled, next: document.getElementById('zip-next').textContent.trim(), count: document.getElementById('zip-count').textContent, more: document.getElementById('zip-more').href }; });
+    ok(z.open && z.pos === 0 && z.drawn && g.covers && g.held && g.order && g.stage > 300 && g.capFits && g.title === 'Zip it up o33', 'it opens over the whole screen: the picture, what it shows in words, and one row to step by; nothing scrolls', `(the picture is ${Math.round(g.stage)} px tall)`);
+    ok(z.word === 'P P- Q Q- a b a- b-' && z.steps === 4 && z.looks.join() === 'poly' && z.picks === 8 && /^One patch: a polygon with eight edges\./.test(z.cap) && g.count === '0 of 4' && g.back && /^Zip/.test(g.next) && g.focus === 'zip-next', 'the patch of o33: an octagon, its edges in four pairs, nothing zipped yet', `(${z.word})`);
+    ok(g.labels === '' && !/[PQ]3/.test(z.cap), 'no edge is named: a pair is two edges of one colour');
+    ok(/^https:\/\/spacesheep\.dev\/@yaroslavvb\/classification-of-surfaces#prove&k=tile&w=[A-Za-z0-9_.=%&/-]+$/.test(g.more), 'and a link opens the same patch in Classification of Surfaces', `(${g.more.replace(/^.*#/, '#')})`);
+    let st = await state(P);
+    ok(/[&]zip=0/.test(st.address), 'the address says the view is open', `(${st.address})`);
+    // forward: the zip plays, and lands
+    await P.tap('#zip-next'); await P.waitForTimeout(300);
+    z = await zs();
+    ok(z.busy && z.plays === 1 && /^First the patch is blown up into a ball/.test(z.cap), 'Zip plays the first zip, and says what it does as it begins');
+    await landed(); z = await zs(); st = await state(P);
+    ok(z.pos === 1 && !z.busy && z.looks.join() === 'ball' && z.picks === 6 && /[&]zip=1/.test(st.address), 'it lands one zip on: a ball with a hole, six edges left round its rim');
+    // a press during a motion lands it and goes on
+    await P.tap('#zip-next'); await P.waitForTimeout(200); await P.tap('#zip-next'); await P.waitForTimeout(200);
+    z = await zs();
+    ok(z.busy && z.plays === 3, 'a press while a zip is still in motion lands it and starts the next');
+    await landed(); z = await zs();
+    ok(z.pos === 3 && z.looks.join() === 'ball' && z.picks === 2, 'three zips on: two holes, an edge on the rim of each (the two ends of the handle)', `(${z.cap.slice(0, 60)}…)`);
+    await P.tap('#zip-next'); await landed(); z = await zs();
+    g = await P.evaluate(() => ({ next: document.getElementById('zip-next').disabled, text: document.getElementById('zip-next').textContent.trim(), count: document.getElementById('zip-count').textContent, capFits: document.getElementById('zip-cap').scrollHeight <= document.getElementById('zip-cap').clientHeight + 1 }));
+    ok(z.pos === 4 && z.done && z.picks === 0 && z.kinds.join() === 'cap,cap,cap,handle' && z.counts.length === 1 && z.counts[0].o === 1 && z.counts[0].star === 0 && g.next && /^All zipped/.test(g.text) && g.count === '4 of 4' && /Nothing is left to zip\. A torus with two cone points of order 3\.$/.test(z.cap) && g.capFits, 'the last zip joins the two holes by the handle: a torus, nothing left to zip, and the page says so', `(${z.cap.slice(-70)})`);
+    // back: the zip runs backwards
+    const plays0 = z.plays;
+    await P.tap('#zip-back'); await P.waitForTimeout(250);
+    z = await zs();
+    ok(z.busy && z.plays === plays0 + 1, 'Unzip plays the last zip backwards');
+    await landed(); z = await zs();
+    ok(z.pos === 3 && z.picks === 2 && !z.done, 'and lands one zip back');
+    await P.keyboard.press('ArrowLeft'); await landed(); z = await zs();
+    const afterLeft = z.pos;
+    await P.keyboard.press('ArrowRight'); await landed(); z = await zs();
+    ok(afterLeft === 2 && z.pos === 3, 'the arrow keys step back and forward');
+    await P.tap('#zip-first'); await P.waitForTimeout(250); z = await zs();
+    ok(z.pos === 0 && z.looks.join() === 'poly' && !z.busy, 'the round arrow starts over: the flat patch');
+    // Escape closes and gives the keyboard back
+    await P.keyboard.press('Escape'); await P.waitForTimeout(250);
+    g = await P.evaluate(() => ({ hidden: document.getElementById('zipview').hidden, focus: document.activeElement && document.activeElement.id, cls: document.documentElement.classList.contains('zip-open') }));
+    st = await state(P);
+    ok(g.hidden && !g.cls && g.focus === 'zip-open' && !/zip=/.test(st.address) && st.main === 'surface', 'Escape closes it: the page is as it was, with the keyboard on the button it came from', `(${st.address})`);
+    await xc.close();
+    // an address that names a step opens there; night mode; a mirror
+    ({ ctx: xc, page: P } = await open({ ...phone, colorScheme: 'dark' }, 'k=333*&tab=surface&zip=2', true, true));
+    await P.waitForTimeout(700);
+    z = await zs();
+    ok(z.open && z.pos === 2 && z.steps === 4 && z.word === 'P P- Q Q- R R- h m! h-' && z.looks.join() === 'ball', 'a page opened on an address that names a step opens the view there (333∗, two zips on)', `(${z.word})`);
+    await P.tap('#zip-next'); await landed(); await P.tap('#zip-next'); await landed();
+    z = await zs();
+    ok(z.done && z.counts[0].o === 0 && z.counts[0].star === 1 && /its rim is the mirror\./.test(z.cap), 'zipped up it is a disc: the seam leaves a hole whose rim is the mirror', `(${z.cap.slice(0, 80)}…)`);
+    g = await P.evaluate(() => { const c = document.getElementById('zipc'), root = document.getElementById('zipview'); return { bg: getComputedStyle(root).backgroundColor, w: c.width }; });
+    ok(/\d+/.test(g.bg) && g.bg.match(/\d+/g).slice(0, 3).every((v) => Number(v) < 80) && g.w > 100, 'in night mode the view is dark too', `(${g.bg})`);
+    await xc.close();
+    // every surface of the row has a patch that zips up to it; a wide screen
+    ({ ctx: xc, page: P } = await open({ viewport: { width: 1280, height: 800 } }, 'k=3333', true, true));
+    const row = await P.evaluate(() => [...document.querySelectorAll('.chip')].map((b) => b.dataset.sig));
+    const bad = [];
+    for (const sig of row) {
+      await P.click(`.chip[data-sig="${sig}"]`); await P.waitForTimeout(300);
+      const r = await P.evaluate(() => { window.fn.zip.open(0); const a = window.fn.zip.state(); window.fn.zip.to(a.steps); const b = window.fn.zip.state(); window.fn.zip.close(); return { steps: a.steps, done: b.done, tooBig: b.tooBig, pos: b.pos }; });
+      if (!r.done || r.tooBig || r.pos !== r.steps || !r.steps) bad.push(sig + ' ' + JSON.stringify(r));
+    }
+    ok(row.length === 20 && bad.length === 0, 'every surface of the row has its patch, and zipped up pair by pair it is that surface', bad.join('; '));
+    await mainTab(P, 'surface'); await rest(P);
+    await P.click('#zip-open'); await P.waitForTimeout(500);
+    g = await P.evaluate(() => { const r = (id) => document.getElementById(id).getBoundingClientRect(), root = r('zipview'), stg = r('zip-stage'), nav = r('zip-next'); const de = document.documentElement; return { covers: root.left <= 0 && root.top <= 0 && root.right >= innerWidth - 20 && root.bottom >= innerHeight, stage: stg.height, navIn: nav.bottom <= innerHeight, wide: stg.width, box: [root.left, root.top, root.right, root.bottom, de.clientWidth, de.clientHeight, innerWidth, innerHeight].map(Math.round).join(' ') }; });
+    // (the page keeps a scroll bar's room at the right, scrollbar-gutter: stable; on a Mac with a mouse that is 15 px
+    // of bare ground beside the view, and nothing of the page is in it)
+    ok(g.covers && g.navIn && g.stage > 400 && g.wide <= 980.5, 'on a wide screen it covers the page too, the picture and the row in a column down its middle', `(the picture ${g.wide} by ${Math.round(g.stage)} px; covers ${g.covers}, the row in sight ${g.navIn}; ${g.box})`);
+    await xc.close();
   }
 
   // ---- dark

@@ -22,6 +22,8 @@ import { createMotionPacer, parseMotionConfig, genLog, genIsZero, so21StepToPSU,
 import { psuI, psuMul } from '../../two-features-two-handles/src/handles.js';
 import { modelOf } from './flat.js';
 import { describe, legendOf } from './describe.js';
+import { patchOf, linkOf } from './zipword.js';
+import { createZipView } from './zipview.js';
 
 const $ = (id) => document.getElementById(id);
 const IS_IOS_WK_THIRD_PARTY = isIosThirdPartyWebKit();
@@ -220,11 +222,14 @@ const stage2 = $('p2').parentElement;
 const workEl = $('work'), slotMain = $('slot-main'), slotSmall = $('slot-small'), stage3El = $('c3').parentElement;
 const wideMq = workEl && typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 900px)') : null;
 let mainTab = 'pattern';
-// Decompose (his ask, Thu 3 Dec 2026: "clicking "Decompose" allows me to select the features and then activates the
-// extra controls"). Until it is pressed the page is the picture: a tap chooses nothing, and the features, Cut, what
-// the page says and the cards are put away. The simplified page is nothing but this, so there it always holds.
+// Cutting (his ask, Thu 3 Dec 2026: "clicking "Decompose" allows me to select the features and then activates the
+// extra controls"; then, the same day: "instead of decompose, add a little "cut" icon in bottom left corner which
+// turns on the cutting functionality. Also, add the little cut button to the end of Fenchel-Nielsen title", and
+// "The labels of features like T3, P3, they should appear only when I'm in the decompose tab"). Until a pair of
+// scissors is pressed the page is the picture: a tap chooses nothing, no feature is named in it, and the features,
+// Cut, what the page says and the cards are put away. The simplified page is nothing but this, so there it always holds.
 let decomposing = !workEl;
-const decBtn = $('dec'), infoEl = $('info'), infoBtn = $('info-btn');
+const decBtn = $('dec'), decTop = $('dec-top'), infoEl = $('info'), infoBtn = $('info-btn');
 let infoOpen = false;                                                      // (the ⓘ: what surface this is, in a few words)
 /** Are both pictures on the screen? (On a wide screen while Decompose is pressed, and on the simplified page.) */
 const both = () => !workEl || !wideMq || (wideMq.matches && decomposing);
@@ -256,8 +261,9 @@ function setDecompose(on, quiet = false) {
   const changed = on !== decomposing;
   decomposing = on;
   if (workEl) workEl.dataset.dec = on ? '1' : '0';
-  if (decBtn) decBtn.setAttribute('aria-pressed', String(on));
+  for (const b of [decBtn, decTop]) if (b) b.setAttribute('aria-pressed', String(on));
   if (!changed) return;
+  disc.resetNames();                                                      // (the names stand in the pictures only while cutting: they come or go at once)
   if (!on && !quiet && m) { flushSlide(false); sel = []; pv = null; active = null; say(); syncCards(); }
   // (on a wide screen the other picture comes or goes, and the main one moves aside)
   disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect();
@@ -265,12 +271,26 @@ function setDecompose(on, quiet = false) {
   if (!quiet) { address(); if (on) reveal($('bench')); }
 }
 const escHtml = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+// Zip it up (his ask, Thu 3 Dec 2026: "under "Surface", add an option launch interactive visualization to see how
+// this surface is constructed using patches ... have a simple forward/backward navigation that lets me go forward or
+// backward in the zipping/unzipping process"). The button stands on the surface; the view covers the screen and is
+// made when it is first opened (zipview.js: the patch of this surface, zipped a pair at a time, forward and back).
+let zipView = null;
+const zipOpenBtn = $('zip-open');
+function zipUp(at = 0) {
+  const root = $('zipview');
+  if (!root || !m) return;
+  if (!zipView) zipView = createZipView({ root, canvas: $('zipc'), labels: $('zip-labels'), cap: $('zip-cap'), back: $('zip-back'), next: $('zip-next'), first: $('zip-first'), count: $('zip-count'), close: $('zip-close'), more: $('zip-more'), title: $('zip-title') }, { isDark, onChange: () => { if (m) address(); } });
+  const patch = patchOf(feats);
+  zipView.open(patch, { name: describe(sigOf(m)).name, sig: sigText(m).replace(/\*/g, '∗'), at, link: linkOf(patch), from: zipOpenBtn });
+}
+if (zipOpenBtn) zipOpenBtn.addEventListener('click', () => zipUp(0));
 /** What the ⓘ shows: the surface in plain words (describe.js), and whose names stand in the pictures. */
 function buildInfo() {
   if (!infoEl || !m) return;
   const d = describe(sigOf(m)), legend = legendOf(feats);
   infoEl.innerHTML = `<p><b class="sig">${escHtml(sigText(m).replace(/\*/g, '∗'))}</b> ${escHtml(d.name)}</p><p>${escHtml(d.geometry)}${d.note ? ' ' + escHtml(d.note) : ''}</p><p>${escHtml(d.parting)}</p>`
-    + (legend.length ? `<p class="names quiet">In the pictures: ${legend.map((g) => g.names.map((x) => `<b style="color:${x.color}">${escHtml(x.name)}</b>`).join(' ') + ' ' + escHtml(g.what)).join('; ')}.</p>` : '');
+    + (legend.length ? `<p class="names quiet">With the scissors on, the pictures name them: ${legend.map((g) => g.names.map((x) => `<b style="color:${x.color}">${escHtml(x.name)}</b>`).join(' ') + ' ' + escHtml(g.what)).join('; ')}.</p>` : '');
 }
 function setInfo(on, quiet = false) {
   if (!infoEl) return;
@@ -650,7 +670,7 @@ function draw3(now) {
       loop = { piece: p.id, a, b, n: [n[0] / nl, n[1] / nl, n[2] / nl], total: Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))), cap: cap.still ? [cap.u[0], cap.u[1], cap.u[2], cap.alpha] : null };
     }
   }
-  stage.setPose(P, { color: (f) => RGB[f], name: (f) => feats[f].name, port: (key) => { const x = featAt.get(key); return x ? { name: x.name, color: RGB[x.i % RGB.length] } : null; }, twisting, selected, loop, cutNo, cutSide: (c) => (now3.cuts[c] ? now3.cuts[c].a : -1) }, { defer: true });
+  stage.setPose(P, { color: (f) => RGB[f], name: (f) => (decomposing ? feats[f].name : ''), order: (f) => feats[f].order, port: (key) => { const x = featAt.get(key); return x ? { name: decomposing ? x.name : '', color: RGB[x.i % RGB.length] } : null; }, twisting, selected, loop, cutNo: (id) => (decomposing ? cutNo(id) : ''), cutSide: (c) => (now3.cuts[c] ? now3.cuts[c].a : -1) }, { defer: true });
   stage.frame(P.centre, P.radius, draw3.first, { defer: true });
   draw3.first = false;
   stage.render(now);
@@ -772,7 +792,7 @@ function draw2(preRaw = null, motion = null) {
   // (and the corners of the crowns: each printed in its crown's colour; in the pane's list they come after the features)
   const nF = feats.length, corners = m.kind === 'H' ? m.st.corners || [] : [], crownOf = (k) => feats.find((x) => x.kind === 'crown' && x.corners.includes(k));
   // (a cusp is listed as an end of a handle is: once a turn of its horocycle, at the place of its comma there)
-  sc = { ...raw, funnels: (raw.funnels || []).map((l) => { const x = featAt.get('c' + l.c); return x ? { c: l.c, n: l.n, f: x.i } : null; }).filter(Boolean), rims: (raw.edges || []).map((e) => { const x = featAt.get('c' + e.c); return x ? { f: x.i, T: e.F, p: e.p } : null; }).filter(Boolean), cones: raw.cones.concat((raw.rows || []).map((r) => { const x = featAt.get(keyOf(r)), T = r.F, C = frames[x.i], q = mul(T, C); return { f: x.i, T, p: [q[2], q[5], q[8]], port: true }; }), (raw.cusps || []).map((r) => { const T = r.F, C = frames[r.f], q = mul(T, C); return { f: r.f, T, p: [q[2], q[5], q[8]], port: true, cusp: true }; }), (raw.corners || []).map((c) => ({ f: nF + c.k, T: c.T, p: c.p, port: true }))),
+  sc = { ...raw, funnels: (raw.funnels || []).map((l) => { const x = featAt.get('c' + l.c); return x ? { c: l.c, n: l.n, f: x.i } : null; }).filter(Boolean), rims: (raw.edges || []).map((e) => { const x = featAt.get('c' + e.c); return x ? { f: x.i, T: e.F, p: e.p } : null; }).filter(Boolean), cones: raw.cones.concat((raw.rows || []).map((r) => { const x = featAt.get(keyOf(r)), T = r.F, C = frames[x.i], q = mul(T, C); return { f: x.i, T, p: [q[2], q[5], q[8]], port: true }; }), (raw.cusps || []).map((r) => { const T = r.F, C = frames[r.f], q = mul(T, C); return { f: r.f, T, p: [q[2], q[5], q[8]], port: true, cusp: true }; }), (raw.corners || []).map((c) => ({ f: nF + c.k, T: c.T, p: c.p, port: true, corner: !c.ideal }))),
     // (a corner at infinity is a point of the rim, as a cusp is: listed with them under its corner's number, so that it is dotted there, lit with its crown, and a tap in its horocycle chooses the crown)
     ideal: (raw.ideal || []).concat((raw.tips || []).map((c) => ({ f: nF + c.k, X: c.X, tip: true }))) };
   if (print.corner.length !== corners.length) print.corner = corners.map((p) => kaleidoPolys(p, CORNER_SIZE));
@@ -798,7 +818,7 @@ function draw2(preRaw = null, motion = null) {
   const ID = [1, 0, 0, 0, 1, 0, 0, 0, 1];
   // (has the pattern rested? then the names are picked anew: disc.js, tags)
   const rest = !disc.moving() && !glide && !pendingSlide && performance.now() - movedAt >= NAME_REST;
-  disc.draw({ kind: m.kind, scene: sc, weave: woven, collar: strands ? collar : [], levelGap: print.kind === 'ripples' ? rippleStep(m) : 0, commas: { polys, frames: frames.concat(corners.map(() => ID)), size: print.size.concat(corners.map(() => CORNER_SIZE)) }, colors: feats.map((x) => x.color).concat(corners.map((_, k) => (crownOf(k) || { color: '#555' }).color)), sel: { cones, cuts }, mark, preview: sel.length === 2 ? pv : null, names: feats.map((x) => (x.kind === 'crown' ? null : x.name)).concat(corners.map(() => null)), rest, dark: isDark(), over: paneOn, cutInk: cutInkCached, motion });
+  disc.draw({ kind: m.kind, scene: sc, weave: woven, collar: strands ? collar : [], levelGap: print.kind === 'ripples' ? rippleStep(m) : 0, commas: { polys, frames: frames.concat(corners.map(() => ID)), size: print.size.concat(corners.map(() => CORNER_SIZE)) }, colors: feats.map((x) => x.color).concat(corners.map((_, k) => (crownOf(k) || { color: '#555' }).color)), orders: feats.map((x) => (x.kind === 'cone' ? x.order : 0)).concat(corners.map((p) => (Number.isFinite(p) ? p : 0))), sel: { cones, cuts }, mark, preview: sel.length === 2 ? pv : null, names: feats.map((x) => (!decomposing || x.kind === 'crown' ? null : x.name)).concat(corners.map(() => null)), rest, dark: isDark(), over: paneOn, cutInk: cutInkCached, motion });
   times.paint = performance.now() - t2;
   // (a name still coming up or going: another frame. A pick still owed: a frame when the pattern has rested)
   clearTimeout(restTimer); restTimer = 0;
@@ -1179,6 +1199,7 @@ function fullAddress() {
   if (mainTab === 'surface') parts.push('tab=surface');                    // (the pattern is the main picture unless this says otherwise)
   // (the simplified page has neither: Decompose always holds there, and it has no ⓘ)
   if (workEl) { const d = decFlag(); if (d) parts.push(d); if (infoOpen) parts.push('info=1'); }
+  if (zipView && zipView.isOpen()) parts.push('zip=' + zipView.pos());    // (Zip it up is open, with so many pairs zipped)
   return parts.join('&');
 }
 /** Is the page shown inside another (Spacesheep's viewer)? Then its own address is out of sight. */
@@ -1214,6 +1235,7 @@ function lookOf(hash, model) {
     eye: eye.length === 3 && eye.every(Number.isFinite) ? { az: eye[0], el: lim(eye[1], -1.45, 1.45), zoom: lim(eye[2], 0.45, 3.5) } : { ...EYE0 },
     g: q.get('g') || '', s: q.get('s') || '', tab: q.get('tab') === 'surface' ? 'surface' : 'pattern',
     dec: q.has('dec') ? q.get('dec') !== '0' : decByDefault(model, !!q.get('s')), info: q.get('info') === '1',
+    zip: q.has('zip') && /^\d+$/.test(q.get('zip')) ? Number(q.get('zip')) : null,
   };
 }
 function load(model, { keepField = false, look = null } = {}) {
@@ -1252,6 +1274,8 @@ function load(model, { keepField = false, look = null } = {}) {
   if (look && look.s) { const tok = endTokens(m); sel = [...look.s].map((ch) => tok.end(ch)).filter(Boolean).slice(-2); refreshPreview(); }
   say(); syncCards();
   paneBuild(false, true);
+  // (Zip it up: open where the address says, and shut on a surface that an address brings without it)
+  if (look && look.zip !== null) zipUp(look.zip); else if (zipView && zipView.isOpen()) zipView.close();
   address();
   dirty2 = dirty3 = true; request();
 }
@@ -1323,7 +1347,7 @@ window.addEventListener('hashchange', () => {
   const d = decode(location.hash);
   if (d) load(d, { look: lookOf(location.hash, d) });
 });
-window.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { if (!sel.length && infoOpen) setInfo(false); else choose(null); } else if ((ev.key === 'c' || ev.key === 'C') && !ev.metaKey && !ev.ctrlKey && document.activeElement !== $('custom-in')) { if (!$('cut').disabled) cutNow(); } });
+window.addEventListener('keydown', (ev) => { if (zipView && zipView.isOpen()) { if (ev.key === 'Escape') zipView.close(); else if (ev.key === 'ArrowRight') zipView.go(1); else if (ev.key === 'ArrowLeft') zipView.go(-1); return; } if (ev.key === 'Escape') { if (!sel.length && infoOpen) setInfo(false); else choose(null); } else if ((ev.key === 'c' || ev.key === 'C') && !ev.metaKey && !ev.ctrlKey && document.activeElement !== $('custom-in')) { if (!$('cut').disabled) cutNow(); } });
 if (typeof ResizeObserver === 'function') new ResizeObserver(() => { disc.invalidateSize(); dirty2 = true; request(); }).observe($('c2'));
 // Where the two canvases lie on the page is kept from one use to the next (no layout is read while a hand moves), and
 // read anew after a scroll, a resize, and when a hand comes down. What stands above them can grow with none of these:
@@ -1351,6 +1375,7 @@ if (typeof ResizeObserver === 'function') {
 }
 function theme() {
   const dark = isDark();
+  if (zipView) zipView.theme();
   { const b = $('theme'); if (b) { b.setAttribute('aria-pressed', String(dark)); b.title = dark ? 'Day mode' : 'Night mode'; b.setAttribute('aria-label', b.title); } }
   try { cutInkCached = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || (dark ? '#3cb8ab' : '#0f766e'); } catch { cutInkCached = dark ? '#3cb8ab' : '#0f766e'; }
   // (cut: the colour of the Cut button, for the loop it will pinch)
@@ -1366,7 +1391,7 @@ if ($('theme')) $('theme').addEventListener('click', () => setTheme(isDark() ? '
   if (btn && box) btn.addEventListener('click', () => { box.hidden = !box.hidden; btn.setAttribute('aria-expanded', String(!box.hidden)); });
   if ($('about-more')) $('about-more').addEventListener('click', () => { const n = $('notes'); if (!n) return; n.open = true; n.scrollIntoView({ block: 'start' }); });
 }
-if (decBtn) decBtn.addEventListener('click', () => setDecompose(!decomposing));
+for (const b of [decBtn, decTop]) if (b) b.addEventListener('click', () => setDecompose(!decomposing));
 if (infoBtn) infoBtn.addEventListener('click', () => setInfo(!infoOpen));
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1421,4 +1446,4 @@ theme();
 coiCtrl.init();
 if (!stage.ok) $('hint3').textContent = 'This browser has no WebGL2: the surface cannot be drawn here.';
 // for the checks (tools/check.mjs): the page's state in plain words
-window.fn = { weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: wv.W.classes.map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })) } : null), state: () => ({ sig: sigText(m), kind: m.kind, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), listed: printEl ? [...printEl.options].map((o) => o.value) : [], main: mainTab, dec: decomposing, info: infoOpen, about: !!($('about') && !$('about').hidden), dark: isDark(), settling: disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }), motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()) }, choose: (k) => choose(k), setPrint, setMain, setDecompose, setInfo, describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };
+window.fn = { zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: wv.W.classes.map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })) } : null), state: () => ({ sig: sigText(m), kind: m.kind, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), listed: printEl ? [...printEl.options].map((o) => o.value) : [], main: mainTab, dec: decomposing, info: infoOpen, about: !!($('about') && !$('about').hidden), dark: isDark(), settling: disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }), motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()) }, choose: (k) => choose(k), setPrint, setMain, setDecompose, setInfo, describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), marks: () => disc.marks(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };

@@ -1,7 +1,7 @@
 // gl3.js — draws a pose of the figure (figure.js) with WebGL2: balls with holes, spikes, open necks; picks; labels.
 //
 //   const S = createStage3(canvas, labelLayer, { onTap(key | null), onChange() });
-//   S.setPose(pose, deco)     deco: { color(f) -> [r,g,b], name(f), port(key) -> { name, color } (an end of a handle), selected: Set(keys), cutNo(c) -> text, cutSide(c) -> piece id,
+//   S.setPose(pose, deco)     deco: { color(f) -> [r,g,b], name(f), order(f) (a cone point's, for its mark), port(key) -> { name, color } (an end of a handle), selected: Set(keys), cutNo(c) -> text, cutSide(c) -> piece id,
 //                                     loop: { piece, a, b, n, total, cap: [x, y, z, angle] | null } | null }   (the arc from a to b in the plane across n; the loop Cut will pinch)
 //   S.eye()                   the direction from the figure to the eye
 //   S.frame(centre, radius, immediate)   what must stay in view (eased)
@@ -13,6 +13,7 @@
 // the outside teal, the inside sand, as on the Classification page.
 
 import { createMotionPacer, parseMotionConfig } from '../../two-features-two-handles/src/motion-60hz.js';
+import { marked, markPath } from './marks.js';
 
 const MAXE = 12;
 const VS_BALL = `#version 300 es
@@ -428,14 +429,23 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   function placeLabels() {
     if (!labelLayer || !S.pose) return;
     const want = new Set(), deco = S.deco || {};
-    const show = (key, text, p, cls, color, away) => {
+    // sym: the order of a cone point, whose mark stands at its tip (marks.js: a lens, a triangle, a square ...),
+    // before its name when the page names it (his note, Thu 3 Dec 2026: names only while cutting, and "use
+    // crystallographic symbols ... to mark the location of those features")
+    const show = (key, text, p, cls, color, away, sym = 0) => {
+      const n = marked(sym) ? sym : 0;
+      if (!text && !n) return;                                             // (the page names nothing just now)
       const q = project(p);
       if (!q) return;
       want.add(key);
       let el = labels.get(key);
       if (!el) { el = document.createElement('span'); el.className = 'fig-label'; el._c = {}; labelLayer.appendChild(el); labels.set(key, el); }
       const c = el._c;
-      if (c.text !== text) { c.text = text; el.textContent = text; }
+      if (c.text !== text || c.sym !== n) {
+        c.text = text; c.sym = n;
+        el.textContent = text;
+        if (n) el.insertAdjacentHTML('afterbegin', `<svg class="fig-mark" viewBox="-9 -9 18 18" width="16" height="16" aria-hidden="true" focusable="false"><path d="${markPath(n, 6)}"/></svg>`);
+      }
       const fullCls = cls ? 'fig-label ' + cls : 'fig-label';
       if (c.cls !== fullCls) { c.cls = fullCls; el.className = fullCls; }
       const col = color || '';
@@ -460,7 +470,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       if (e.kind === 'spike') {
         if (covered(e.tip, p.id)) continue;
         const c = deco.color ? deco.color(e.f) : [0, 0, 0];
-        show(e.key, deco.name ? deco.name(e.f) : '', add(e.tip, scale(e.dir, 0.2 * radius * 0.16 + 0.13)), deco.selected && deco.selected.has(e.key) ? 'is-on' : '', `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`, facing < -0.25);
+        show(e.key, deco.name ? deco.name(e.f) : '', add(e.tip, scale(e.dir, 0.2 * radius * 0.16 + 0.13)), deco.selected && deco.selected.has(e.key) ? 'is-on' : '', `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`, facing < -0.25, deco.order ? deco.order(e.f) : 0);
       } else if (e.kind === 'mirror' || e.kind === 'crown') {
         // (an open funnel's name stands clear of its bell)
         const who = deco.port ? deco.port(e.key) : null, at = e.kind === 'crown' && e.top ? e.top : add(e.rimC, scale(e.dir, e.flare && e.bell ? e.bell.len * e.rimR + 0.2 : 0.2));
