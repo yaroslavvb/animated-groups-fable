@@ -3483,7 +3483,10 @@
   const btnScreen = document.getElementById('btn-screen');
   const btnPres = document.getElementById('btn-pres');
   const screenNote = document.getElementById('screen-note');
-  const recorderBase = (urlObj.searchParams.get('recorder') || 'http://127.0.0.1:8947').replace(/\/+$/, '');
+  // Served by the recorder itself (http://127.0.0.1:8947/), the page talks to it on its own origin and the
+  // browser has nothing to ask; from the Pages copy it reaches 127.0.0.1 and Chrome asks permission once.
+  const servedByRecorder = /^(127\.0\.0\.1|localhost)$/.test(window.location.hostname) && window.location.port === '8947';
+  const recorderBase = (urlObj.searchParams.get('recorder') || (servedByRecorder ? window.location.origin : 'http://127.0.0.1:8947')).replace(/\/+$/, '');
   let scr = null;            // { es, opened, started }
   let curScrState = 0;
   let lastScrStats = null;
@@ -3504,10 +3507,10 @@
     btnScreen.textContent = `Screen check: ${on ? 'ON' : 'OFF'}`;
     if (!screenNote) return;
     if (st === 3) screenNote.innerHTML = '<strong>Screen check is on.</strong> The recorder on this Mac reads the code strip off the composited screen at every refresh. The third HUD line counts the refreshes where a frame was held or jumped over (<code>SKIP</code>) and the page frames that never appeared (<code>lost</code>).';
-    else if (st === 1) screenNote.innerHTML = '<strong>Screen check:</strong> connecting to the recorder on this Mac… If the browser asks whether this page may reach apps on this device, allow it.';
+    else if (st === 1) screenNote.innerHTML = '<strong>Screen check:</strong> connecting to the recorder on this Mac… If the browser asks whether this page may access other apps and services on this device, allow it (or open the page from the recorder itself, <code>http://127.0.0.1:8947/</code>, where nothing is asked).';
     else if (st === 2) screenNote.innerHTML = '<strong>Screen check:</strong> the recorder is looking for the code strip on screen…';
     else if (st === 4) screenNote.innerHTML = '<strong>Screen check:</strong> the recorder cannot see the code strip. Keep this page in view with the strip above the VSYNC pad uncovered, on a screen that is unlocked and awake.';
-    else if (st === 6) screenNote.innerHTML = '<strong>No recorder is answering on this Mac.</strong> Start it in a terminal, in the repository: <code>node tools/frame-truth/live.mjs</code> (macOS 14 or later; the terminal needs Screen Recording permission), then press <strong>Screen check</strong> again. If the browser asked whether this page may reach apps on this device and was refused, allow it in the site settings.';
+    else if (st === 6) screenNote.innerHTML = '<strong>No recorder is answering on this Mac.</strong> Start it in a terminal, in the repository: <code>node tools/frame-truth/live.mjs</code> (macOS 14 or later; the terminal needs Screen Recording permission), then press <strong>Screen check</strong> again. If the browser asked whether this page may access other apps and services on this device and was refused, allow it in the site settings, or open the page from the recorder itself: <code>http://127.0.0.1:8947/</code>.';
     else screenNote.innerHTML = '<strong>Screen check is off.</strong> Everything in the first two HUD lines is measured inside JavaScript and stops at <code>requestAnimationFrame</code>. Start the recorder on this Mac (<code>node tools/frame-truth/live.mjs</code>) and press <strong>Screen check</strong>: the third HUD line then shows what the screen really did.';
   }
 

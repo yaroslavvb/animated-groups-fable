@@ -4,7 +4,9 @@
 // Runs `gtcap stream` (it follows the code strip on screen and reports every refresh where the
 // cadence broke) and serves its events as Server-Sent Events on 127.0.0.1, so
 // docs/120hz-sync-test-fable.html can show what the screen really did while you watch it:
-// press "Screen check" on the page once this is running.
+// press "Screen check" on the page once this is running. It also serves that page itself at
+// http://127.0.0.1:8947/ : opened from there, the browser has no permission to ask for (from the
+// Pages copy, Chrome asks once whether the page may access other apps and services on this device).
 //
 //   node tools/frame-truth/live.mjs [--display builtin|main|ID] [--port 8947] [--allow-origin ORIGIN]
 //
@@ -89,10 +91,29 @@ http.createServer((req, res) => {
     res.end(JSON.stringify({ state: last.state, start: last.start, stats: last.stats, clients: clients.size }));
     return;
   }
+  // The fork page and the pages it links to, straight from the repository's docs folder.
+  const served = {
+    '/': '120hz-sync-test-fable.html',
+    '/120hz-sync-test-fable.html': '120hz-sync-test-fable.html',
+    '/120hz-sync-fable-coi-sw.js': '120hz-sync-fable-coi-sw.js',
+    '/120hz-sync-test.html': '120hz-sync-test.html',
+    '/120hz-sync-guide.html': '120hz-sync-guide.html',
+    '/reports/120hz-shown-frames-report.html': 'reports/120hz-shown-frames-report.html',
+    '/reports/120hz-microjerks-report.html': 'reports/120hz-microjerks-report.html',
+  };
+  const file = served[u.pathname];
+  if (file && req.method === 'GET') {
+    const full = path.join(here, '..', '..', 'docs', file);
+    if (fs.existsSync(full)) {
+      res.writeHead(200, { 'Content-Type': file.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      fs.createReadStream(full).pipe(res);
+      return;
+    }
+  }
   res.writeHead(404, cors);
-  res.end('frame-truth live: /events (Server-Sent Events), /status');
+  res.end('frame-truth live: / (the sync test page), /events (Server-Sent Events), /status');
 }).listen(port, '127.0.0.1', () => {
-  console.log(`frame-truth live on http://127.0.0.1:${port}/events — open the fork page and press "Screen check"`);
+  console.log(`frame-truth live: open http://127.0.0.1:${port}/ and press "Screen check" (the Pages copy of the page works too; Chrome then asks once for permission)`);
 });
 
 let shownLast = 0;

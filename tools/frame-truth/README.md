@@ -25,12 +25,13 @@ Why it exists and what it found on the M5 with the Dell attached:
 node tools/frame-truth/live.mjs
 ```
 
-Start that in a terminal on the Mac, open `docs/120hz-sync-test-fable.html` (the Pages copy works) and
-press **Screen check**. The recorder follows the strip and tells the page each time the cadence breaks;
+Start that in a terminal on the Mac, open http://127.0.0.1:8947/ (the recorder serves the fork page
+itself) and press **Screen check**. The Pages copy of the page works too: Chrome then asks once whether
+the page may access other apps and services on this device, because a web page is reaching a program
+on the same Mac. The recorder follows the strip and tells the page each time the cadence breaks;
 the page shows `SCREEN … SKIP n … lost m … SHOWN STREAK` as its third HUD line. The terminal prints a
 line every 5 s. It listens on `127.0.0.1:8947` only and answers pages from `yaroslavvb.github.io`,
-localhost and the tailnet (`--allow-origin` adds one). The browser may ask once whether the page may
-reach apps on this device.
+localhost and the tailnet (`--allow-origin` adds one).
 
 ## Measure a page
 
