@@ -1387,6 +1387,10 @@ The 120 Hz check on the mini (`npm run test:120hz`), twice, each time beside the
 times, where the build before missed two cases each time by two or three late frames (that check's own noise:
 under a mouse the two builds lay out alike).
 
+**Live** as commit `b2b7e6a7`, spacesheep version `d4c180f39082` (Thu 3 Dec 2026, 10:23): the build read back from
+spacesheep is the committed one, and GitHub Pages serves the same bytes for both pages; this section of the check
+on the Pages address (`tools/check-part.mjs "the strip says what it is for" --url …`), 9 of 9.
+
 **Not tried:** a real phone. The finger in the check is Chrome's own made-up touch scroll, on this Mac and the mini.
 
 **Not judged by him:** the word itself, and that it is lower case; that it reads from the top down, not letter under
