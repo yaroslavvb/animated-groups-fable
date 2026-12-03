@@ -231,6 +231,7 @@ try {
       }
     }, { maxDrops: 2, maxGbr: 0, maxDlay: 45, minFrames: 25 });
     await page.mouse.up();
+    await page.mouse.move(10, 10);
     await page.waitForTimeout(150);
   }
 
@@ -311,6 +312,37 @@ try {
   // rounds of three and two in the third; main's build, where a finger dragged strictly, lost 26 frames in each)
   await runCheck('17. 3D Surface (#c3) finger and its run', () => fingerStroke(fx, fy, 42, 8.333), { maxDrops: 2 });
   await fingerStop(fx, fy);
+
+  // 28. Verify 60 Hz refresh-counted 2-frame flow blur activates during motion and snaps crisp at rest across
+  // Chainmail (H FBO), Commas (pane WebGL2 FBO), Weave 3333 (H 2D->GL), and Weave 2222 (E periodic lattice wrap).
+  {
+    const blurCases = [
+      { sig: '3333', print: 'chain', label: '3333 Chainmail' },
+      { sig: '3333', print: 'commas', label: '3333 Commas' },
+      { sig: '3333', print: 'weave', label: '3333 Weave' },
+      { sig: '2222', print: 'weave', label: '2222 Weave (periodic)' },
+    ];
+    const summaryParts = [];
+    let allBlurOk = true;
+    for (const bc of blurCases) {
+      await page.fill('#custom-in', bc.sig);
+      await page.waitForTimeout(250);
+      await page.evaluate((p) => window.fn.setPrint(p), bc.print);
+      await page.waitForTimeout(250);
+      const before = await page.evaluate(() => window.fn.motion.get());
+      const box = await page.locator('#c2').boundingBox();
+      const bx = Math.round(box.x + box.width / 2), by = Math.round(box.y + box.height / 2);
+      await wheelStream(bx, by, 18, 16.667, () => 40, () => 180);
+      await page.waitForTimeout(300);
+      const after = await page.evaluate(() => ({ m: window.fn.motion.get(), b: window.fn.motion.blurInfo() }));
+      const dBlur = after.m.blurredDraws - before.blurredDraws;
+      const dDraws = after.m.draws - before.draws;
+      const okCase = after.m.div === 2 && after.m.shutter === 2 && dBlur >= 8 && dDraws > 0 && !after.b.blurActive;
+      if (!okCase) allBlurOk = false;
+      summaryParts.push(`${bc.label}:blur=${dBlur}/${dDraws},rest=${after.b.blurActive ? 'BLUR' : 'sharp'}`);
+    }
+    record('28. 60Hz 2-frame flow blur & crisp rest (Chainmail/Commas/Weave/2222)', allBlurOk, summaryParts.join(' | '));
+  }
   await ctx.close();
 
   // 12. CriOS iPadOS Chrome COOP auto-unlock + zero CSS transitions + mobile 390x844 overflow check

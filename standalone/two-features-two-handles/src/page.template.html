@@ -76,6 +76,12 @@
             <button class="dbg-btn" type="button" data-dbg-scale="half" aria-pressed="false">½×</button>
             <button class="dbg-btn" type="button" data-dbg-scale="native" aria-pressed="false">1×</button>
           </span>
+          <span class="dbg-seg" role="group" aria-label="Frame pacing and shutter blur">
+            <button class="dbg-btn" type="button" data-dbg-shutter="60-2" aria-pressed="true" title="60 Hz refresh-counted grid with 2-frame flow blur">60Hz 2f</button>
+            <button class="dbg-btn" type="button" data-dbg-shutter="60-1" aria-pressed="false" title="60 Hz refresh-counted grid with 1-frame flow blur">60Hz 1f</button>
+            <button class="dbg-btn" type="button" data-dbg-shutter="60-0" aria-pressed="false" title="60 Hz refresh-counted grid, sharp frames">60Hz</button>
+            <button class="dbg-btn" type="button" data-dbg-shutter="native-0" aria-pressed="false" title="Native display refresh rate, sharp frames">Native</button>
+          </span>
           <button class="dbg-btn" type="button" id="dbg-resync">Resync</button>
           <button class="dbg-btn" type="button" id="dbg-zerodom" aria-pressed="true">Zero-DOM: ON</button>
           <button class="dbg-btn" type="button" id="dbg-gpu-btn" aria-pressed="false" title="Measure WebGL2 GPU frame time via EXT_disjoint_timer_query (off by default to avoid driver sync jitter)">GPU: OFF</button>

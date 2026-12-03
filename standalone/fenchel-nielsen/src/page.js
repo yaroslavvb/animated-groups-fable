@@ -18,6 +18,9 @@ import { keyOf, tileHere, cusped, funnelled } from './tree.js';
 import { tileOf, spinorOf } from './pane.js';
 import { createPattern } from '../../two-features-two-handles/src/pattern-ext.js';
 import { isIosThirdPartyWebKit, createIos120HzController } from '../../two-features-two-handles/src/ios-120hz.js';
+import { createMotionPacer, parseMotionConfig, genLog, genIsZero, so21StepToPSU, buildPlaneLattice } from '../../two-features-two-handles/src/motion-60hz.js';
+import { psuI, psuMul } from '../../two-features-two-handles/src/handles.js';
+import { modelOf } from './flat.js';
 
 const $ = (id) => document.getElementById(id);
 const IS_IOS_WK_THIRD_PARTY = isIosThirdPartyWebKit();
@@ -160,11 +163,21 @@ $('c3').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerTy
 const disc = createDisc($('c2'), {
   onTap: (p, unit) => { const hit = hitAt(p, unit); choose(hit ? promote(hit) : null); },
   onPan: (from, to, batch = false, anew = false) => { glide = null; unslide(); movePattern(from, to, batch, anew); },
-  onPanEnd: () => { settleAll(); panePush(false); dirty2 = true; request(); address(); },
+  onPanEnd: () => { settleAll(); if (!inTick) panePush(false); dirty2 = true; request(); address(); },
   onMotion: () => request(),                                              // (a drag, a swipe, a coast: made in tick, a frame at a time)
   coast: () => paneOn,                                                    // (the pane's own drag coasted on; a drag over it still does)
   onReset: () => centre(),
 });
+const motionPacer = createMotionPacer(parseMotionConfig(
+  typeof location !== 'undefined' ? location.search : '',
+  typeof location !== 'undefined' ? location.hash : '',
+));
+motionPacer.probeDisplayHz(14);
+let inTick = false;
+let frameAccH = psuI();
+const frameAccE = [0, 0];
+let lastFrameBlurred = false;
+let frameDrawCount = 0, blurredDrawCount = 0;
 // ---------------------------------------------------------------------------------------------------------------
 // The pattern is drawn by the Poincaré pane of "Two features, two handles" (his ask, Sun 29 Nov 2026: "For the
 // Poincaré disk, reuse the poincare visualizer developed in https://spacesheep.dev/@yaroslavvb/two-features-two-handles
@@ -177,7 +190,7 @@ const disc = createDisc($('c2'), {
 // kept as one: st.view = V B, with B how the standing pair of pants lies in the pane's own frame.
 let pane = null, paneOn = false, paneB = null, paneV = null, paneReach = 0, paneSig = '', paneWant = true, paneBuilds = 0, paneMark = null;
 const sameMat9 = (a, b) => !!(a && b && a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3] && a[4] === b[4] && a[5] === b[5] && a[6] === b[6] && a[7] === b[7] && a[8] === b[8]);
-try { pane = createPattern($('p2'), { canWheel: () => true }); } catch { pane = null; }
+try { pane = createPattern($('p2'), { canWheel: () => true, externalPacer: true }); } catch { pane = null; }
 const stage2 = $('p2').parentElement;
 function paneOff() { if (paneOn) { paneOn = false; try { pane.set(null); } catch { /* it draws nothing either way */ } } stage2.dataset.pane = '0'; }
 /** The print as the pane takes it: ONE outline for every kind of comma (it lays the copies), in the picture's coordinates. */
@@ -266,14 +279,14 @@ function paneSync() { const v = paneOn ? pane.getView() : null; if (v) { paneB =
  */
 const PANE_FAR = Math.cosh(5);
 /** The page moved the picture (a drag, a swipe, the target's slide): the pane follows. */
-function panePush(moving = false) {
+function panePush(moving = false, motion = null, frameTs = NaN) {
   const v = paneOn ? pane.getView() : null;
   if (!v || !paneB) return;
   const V = mul(m.st.view, inv(paneB));
   if (!(V[8] < PANE_FAR)) { paneBuild(moving); return; }
   // (while the page moves the picture the pane draws at once, in this very frame: a frame late, the names and marks
   // this page draws over it would run ahead of it)
-  pane.setView({ V, base: v.base, turned: v.turned }, { moving, sync: moving });
+  pane.setView({ V, base: v.base, turned: v.turned }, { moving, sync: moving || !!motion || lastFrameBlurred, motion, frameTs });
   paneV = pane.getView().V.slice();
 }
 /** The pane moved the picture (a drag, its coast, the wheel, the arrow keys): the page's state follows. True if it had moved. */
@@ -352,7 +365,7 @@ function shot() {
   const g = o.getContext('2d', { willReadFrequently: true });
   g.fillStyle = '#ffffff'; g.fillRect(0, 0, o.width, o.height);
   if (paneOn) { try { pane.draw(); } catch { /* as it stands */ } }
-  if (dirty2 || preScene) { dirty2 = false; draw2(preScene); }
+  if (dirty2 || preScene || lastFrameBlurred) { dirty2 = false; draw2(preScene, null); lastFrameBlurred = false; }
   else if (!paneOn) { disc.redrawGL(); }
   for (const c of stage2.querySelectorAll('canvas')) {
     if (getComputedStyle(c).visibility === 'hidden' || getComputedStyle(c).display === 'none' || !c.width || !c.height) continue;
@@ -378,9 +391,11 @@ $('c2').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerTy
  */
 function movePattern(from, to, batch = false, anew = false) {
   if (m.kind === 'E') {
+    const dx = to[0] - from[0], dy = to[1] - from[1];
     // the same motion for the preview, so that it rides along
-    if (pv && pv.a) { const dx = to[0] - from[0], dy = to[1] - from[1]; for (const k of ['a', 'b', 'p']) if (pv[k]) pv[k] = [pv[k][0] + dx, pv[k][1] + dy, 1]; }
+    if (pv && pv.a) { for (const k of ['a', 'b', 'p']) if (pv[k]) pv[k] = [pv[k][0] + dx, pv[k][1] + dy, 1]; }
     pan(m, from, to);
+    if (inTick) { frameAccE[0] += dx; frameAccE[1] += dy; }
     dirty2 = true; request();
     return;
   }
@@ -419,9 +434,11 @@ function moveStep(step, halved = 0, batch = false) {
   else if (cuspDepth(m) > Math.max(CUSP_DEPTH_MAX, was.depth) + 1e-9 || funnelDepth(m) > Math.max(FUNNEL_DEPTH_MAX, was.fdepth) + 1e-9) {
     back();
     if (step.F && halved < 3) { moveStep(partStep(step, step.d / 2), halved + 1, batch); return; }
+  } else if (inTick) {
+    frameAccH = psuMul(so21StepToPSU(S), frameAccH);
   }
-  // (the pane follows)
-  if (!batch) panePush(true);
+  // (the pane follows; when called inside tick(), tick pushes once with the full frame's motion payload)
+  if (!batch && !inTick) panePush(true);
   dirty2 = true; request();
 }
 /**
@@ -487,17 +504,26 @@ function showCut(id, auto = false) {
  * Each frame asks the rule anew for the whole of what is left (it is the same line, unless a cusp held the picture
  * back on the way) and makes its share of it.
  */
-function stepGlide(t) {
+function stepGlide(t, dtMs = NaN) {
   const g = glide;
   if (!g) return false;
-  if (!g.t0) g.t0 = t;
-  const u = Number.isFinite(t) ? Math.min(1, (t - g.t0) / 420) : 1, e = u * u * (3 - 2 * u);
+  let u;
+  if (!Number.isFinite(t)) {
+    u = 1;
+  } else if (Number.isFinite(dtMs) && dtMs > 0) {
+    g.elapsed = (g.elapsed || 0) + dtMs;
+    u = Math.min(1, g.elapsed / 420);
+  } else {
+    if (!g.t0) g.t0 = t;
+    u = Math.min(1, (t - g.t0) / 420);
+  }
+  const e = u * u * (3 - 2 * u);
   if (e > g.e) {
     const left = straightStep(home, g.p, g.b), share = u >= 1 ? 1 : (e - g.e) / (1 - g.e);
     g.e = e;
     if (left.d > 0) moveStep(u >= 1 ? left : partStep(left, left.d * share));
   }
-  if (u >= 1) { glide = null; settleAll(); panePush(false); refreshPreview(); dirty2 = true; address(); return false; }
+  if (u >= 1) { glide = null; settleAll(); if (!inTick) panePush(false); refreshPreview(); dirty2 = true; address(); return false; }
   return true;
 }
 
@@ -612,7 +638,7 @@ function sceneRadius() {
   if (strandy() && collar && m.kind === 'H') for (const p of collar) if (p && p.reach > reach) reach = p.reach;
   return Math.min(7.4, disc.radius() + Math.max(0, reach - 1));
 }
-function draw2(preRaw = null) {
+function draw2(preRaw = null, motion = null) {
   const strands = strandy(), key = print.kind + '|' + encode(m), t0 = performance.now();
   if (strands && key !== collarFor) { collar = chainOf(); collarFor = key; times.collars = performance.now() - t0; }
   if (!strands) times.collars = 0;
@@ -646,7 +672,7 @@ function draw2(preRaw = null) {
   if (weaving) { const t3 = performance.now(), lit = new Set([...cuts].map(String)); if (active !== null) lit.add(String(active)); woven = weaveOf(raw, lit); times.weave = performance.now() - t3; } else times.weave = 0;
   const marked = active !== null ? new Set(carvedSide(active)) : null, mark = weaving && cones.size ? new Set([...cones, ...(marked || [])]) : marked;
   const ID = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-  disc.draw({ kind: m.kind, scene: sc, weave: woven, collar: strands ? collar : [], levelGap: print.kind === 'ripples' ? rippleStep(m) : 0, commas: { polys, frames: frames.concat(corners.map(() => ID)), size: print.size.concat(corners.map(() => CORNER_SIZE)) }, colors: feats.map((x) => x.color).concat(corners.map((_, k) => (crownOf(k) || { color: '#555' }).color)), sel: { cones, cuts }, mark, preview: sel.length === 2 ? pv : null, names: feats.map((x) => (x.kind === 'crown' ? null : x.name)).concat(corners.map(() => null)), dark: !!(mq && mq.matches), over: paneOn, cutInk: cutInkCached });
+  disc.draw({ kind: m.kind, scene: sc, weave: woven, collar: strands ? collar : [], levelGap: print.kind === 'ripples' ? rippleStep(m) : 0, commas: { polys, frames: frames.concat(corners.map(() => ID)), size: print.size.concat(corners.map(() => CORNER_SIZE)) }, colors: feats.map((x) => x.color).concat(corners.map((_, k) => (crownOf(k) || { color: '#555' }).color)), sel: { cones, cuts }, mark, preview: sel.length === 2 ? pv : null, names: feats.map((x) => (x.kind === 'crown' ? null : x.name)).concat(corners.map(() => null)), dark: !!(mq && mq.matches), over: paneOn, cutInk: cutInkCached, motion });
   times.paint = performance.now() - t2;
 }
 /** What is printed in plain sight: the copies of the features within SIGHT of the picture's centre (a comma there is a fifth of its full size). */
@@ -670,8 +696,42 @@ function hint(id, moved) {
   if (moved || glide || (sc && sc.lines.some((l) => String(l.c) === String(id) && Math.abs(l.n[2]) < 0.3))) return;
   showCut(id, true);
 }
+function buildFrameMotion(p) {
+  if (!p || !(p.openSec > 0) || !(p.stepSec > 1e-6)) return null;
+  const cfg = motionPacer.getConfig();
+  if (cfg.shutter <= 0) return null;
+  if (m.kind === 'H') {
+    if (Math.abs(frameAccH[1]) + Math.abs(frameAccH[2]) + Math.abs(frameAccH[3]) < 1e-12) return null;
+    const X = genLog(frameAccH, p.stepSec);
+    if (genIsZero(X)) return null;
+    return { kind: 'H', X, open: p.openSec, frameT: p.frameT, gate: cfg.gate, taps: p.taps };
+  }
+  if (m.kind === 'E') {
+    if (Math.hypot(frameAccE[0], frameAccE[1]) < 1e-9) return null;
+    const X = { k: 0, br: frameAccE[0] / p.stepSec, bi: frameAccE[1] / p.stepSec };
+    const fm = modelOf(m.st), V = m.st.view, scE = disc.scaleE;
+    const v1 = [scE * (V[0] * fm.v1[0] + V[1] * fm.v1[1]), scE * (V[3] * fm.v1[0] + V[4] * fm.v1[1])];
+    const v2 = [scE * (V[0] * fm.v2[0] + V[1] * fm.v2[1]), scE * (V[3] * fm.v2[0] + V[4] * fm.v2[1])];
+    const lattice = buildPlaneLattice(v1, v2);
+    return { kind: 'E', X, open: p.openSec, frameT: p.frameT, gate: cfg.gate, taps: p.taps, lattice };
+  }
+  return null;
+}
 function tick(t) {
   raf = 0;
+  const animating = phases.length > 0 || !!glide || disc.moving() || disc.holding() || !!pendingSlide;
+  const isAutonomous = !pendingSlide && (!!glide || disc.isAutonomous()) && !disc.hasHand();
+  const needRestSnap = !animating && lastFrameBlurred;
+  const p = motionPacer.step(t, {
+    force: !animating && (dirty2 || dirty3) && !needRestSnap,
+    policy: isAutonomous ? 'step' : 'catch',
+  });
+  if (!p.draw) {
+    if (animating || dirty2 || dirty3 || needRestSnap) request();
+    return;
+  }
+
+  const dtMs = p.stepSec * 1000;
   const preScene = flushSlide(true);
   if (phases.length) {
     const ph = phases[0];
@@ -683,10 +743,35 @@ function tick(t) {
   }
   // (the scene made for the pane at the top of this frame serves the page's own drawing too, unless the picture has
   // moved since: a slider and a slide to its cut go on in the same frames)
-  const moved0 = moves, swiping = disc.step(t), gliding = stepGlide(t);
+  frameAccH = psuI();
+  frameAccE[0] = 0; frameAccE[1] = 0;
+  const moved0 = moves;
+  inTick = true;
+  const swiping = disc.step(t, dtMs), gliding = stepGlide(t, dtMs);
+  inTick = false;
+
+  const didMove = moves !== moved0 || Math.hypot(frameAccE[0], frameAccE[1]) > 1e-9;
+  const motion = didMove ? buildFrameMotion(p) : null;
+  const keepMoving = phases.length > 0 || gliding || swiping;
+
+  if (paneOn && (didMove || (!keepMoving && lastFrameBlurred))) {
+    panePush(keepMoving || !!motion, motion, t);
+  }
   if (dirty3) { dirty3 = false; draw3(t); }
-  if (dirty2) { dirty2 = false; draw2(moves === moved0 ? preScene : null); }
-  if (phases.length || gliding || swiping) request();
+  if (dirty2 || (!keepMoving && lastFrameBlurred)) {
+    dirty2 = false;
+    draw2(moves === moved0 ? preScene : null, motion);
+  }
+
+  const blurNow = paneOn && pane && pane.state().glInfo
+    ? !!pane.state().glInfo.blurActive
+    : !!(disc.blurInfo && disc.blurInfo().blurActive);
+  frameDrawCount++;
+  if (blurNow) blurredDrawCount++;
+  lastFrameBlurred = blurNow;
+
+  if (keepMoving || blurNow) request();
+  else motionPacer.resetCadence();
 }
 function request() { if (!raf) raf = requestAnimationFrame(tick); }
 /** Drop any move still playing: the figure stands as it will at rest. */
@@ -1097,11 +1182,17 @@ const coiCtrl = createIos120HzController({
   beforeNavigate: () => { flushSlide(false); address(); },
   canAutoRelockNow: () => ({ tab: 'play', editingCustomInput: document.activeElement === $('custom-in') }),
 });
-document.addEventListener('visibilitychange', () => { coiCtrl.onVisibilityChange(document.hidden); });
+document.addEventListener('visibilitychange', () => {
+  coiCtrl.onVisibilityChange(document.hidden);
+  if (!document.hidden) {
+    motionPacer.resetDisplayRate();
+    motionPacer.probeDisplayHz(14);
+  }
+});
 
 { const d = decode(location.hash); if (d) load(d, { look: lookOf(location.hash, d) }); else load(makeModel([3, 3, 3, 3])); }
 theme();
 coiCtrl.init();
 if (!stage.ok) $('hint3').textContent = 'This browser has no WebGL2: the surface cannot be drawn here.';
 // for the checks (tools/check.mjs): the page's state in plain words
-window.fn = { weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: wv.W.classes.map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: wv.memo.get(c.key) || null })) } : null), state: () => ({ sig: sigText(m), kind: m.kind, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), theta: print.theta.slice(), canCut: !$('cut').disabled }), choose: (k) => choose(k), setPrint, cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };
+window.fn = { weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: wv.W.classes.map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: wv.memo.get(c.key) || null })) } : null), state: () => ({ sig: sigText(m), kind: m.kind, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), theta: print.theta.slice(), canCut: !$('cut').disabled }), motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()) }, choose: (k) => choose(k), setPrint, cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };

@@ -56,6 +56,10 @@ import {
   isIdealPt, toDiscAny, pointTowardIdeal, footOnAny, domainAreaH, designIdeal,
   parabolicJumpDisc, maxCuspDepthDisc,
 } from './ideal.js';
+import {
+  createMotionPacer, parseMotionConfig, gen, genLog, genIsZero, psuMaxTravel,
+  eI, eMul, eLog, eIsId, eMaxTravelPx, buildPlaneLattice, rot3Log, rot3IsZero,
+} from './motion-60hz.js';
 
 const TAU = 2 * Math.PI;
 export const BLUE = [0, 0.447, 0.698], RED = [0.835, 0.369, 0];
@@ -406,12 +410,27 @@ export function tilesPSU(D, A, { focus = [0, 0], radius = 5.6, max = 4200, ms = 
 }
 
 export function createPattern(canvas, opts = {}) {
-  const ctx = canvas.getContext('2d'), tipEl = opts.tip || null;
+  const baseCtx = canvas.getContext('2d'), tipEl = opts.tip || null;
+  let ctx = baseCtx;
   const gl = createHyperbolicGL(canvas);
+  let blurSrcCanvas = null, blurSrcCtx = null;
+  const initMotionCfg = (typeof location !== 'undefined' && !opts.externalPacer)
+    ? parseMotionConfig(location.search, location.hash)
+    : {};
+  const pacer = opts.pacer || createMotionPacer({ ...initMotionCfg, ...(opts.motion || {}) });
+  if (!opts.externalPacer && !opts.pacer) {
+    pacer.probeDisplayHz(14);
+    if (typeof document !== 'undefined' && document.addEventListener) {
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) { pacer.resetDisplayRate(); pacer.probeDisplayHz(12); }
+      });
+    }
+  }
   let W = 0, H = 0, dpr = 1, sizeDirty = true;
   const hasResizeObserver = typeof ResizeObserver === 'function';
   let usingGL = false, overlayDirty = true, overlayHidden = false;
   let glScaleOverride = 0;
+  let activeMotion = null, lastFrameBlurred = false, cachedLatticeBase = null;
   let model = null, G = null, V = I3.slice(), base = I3.slice(), sel = null, quick = false;
   let cachedMarks = null, cachedMarksSet = null;
   let cachedHasHandleLines = false, cachedHasOnce = false, cachedHasDots = false;
@@ -450,6 +469,8 @@ export function createPattern(canvas, opts = {}) {
         rotDeg: +lastStepRotDeg.toFixed(6),
         glScale: usingGL && gl ? gl.lastScale() : 1,
         gl: usingGL,
+        blur: lastFrameBlurred,
+        blurTaps: gl && gl.renderInfo ? gl.renderInfo().blurTaps : 0,
         interactive: glInteractive,
         source: drawSource,
         layoutReads: layoutReadCount - trace.prevLayoutReads,
@@ -477,8 +498,8 @@ export function createPattern(canvas, opts = {}) {
 
   function hideEmptyOverlay() {
     if (overlayDirty) {
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, W, H);
+      baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      baseCtx.clearRect(0, 0, W, H);
       overlayDirty = false;
     }
     if (!overlayHidden) {
@@ -489,6 +510,69 @@ export function createPattern(canvas, opts = {}) {
       }
       overlayHidden = true;
     }
+  }
+
+  function computeEuclideanLatticeBase(m) {
+    if (!m || !m.D || !m.A || !m.D.G || m.D.G.kind !== 'E') return null;
+    try {
+      const r = Math.max(4, 3.2 * Math.sqrt(area || 1) + 1.5);
+      const ts = makeTiles(m.D, m.A, { radius: r, max: 180 });
+      const vecs = [];
+      for (const t of ts) {
+        if (t.flip) continue;
+        const M = t.M;
+        if (Math.abs(M[0] - 1) < 1e-4 && Math.abs(M[3]) < 1e-4) {
+          const l = Math.hypot(M[2], M[5]);
+          if (l > 1e-4) vecs.push([M[2], M[5], l]);
+        }
+      }
+      if (!vecs.length) return null;
+      vecs.sort((a, b) => a[2] - b[2]);
+      const e1 = [vecs[0][0], vecs[0][1]];
+      let e2 = null;
+      for (let i = 1; i < vecs.length; i++) {
+        const vx = vecs[i][0], vy = vecs[i][1];
+        if (Math.abs(e1[0] * vy - e1[1] * vx) > 1e-3 * vecs[0][2] * vecs[i][2]) {
+          e2 = [vx, vy];
+          break;
+        }
+      }
+      return { e1, e2 };
+    } catch {
+      return null;
+    }
+  }
+
+  function makeMotionPayload(kind, stepObj, p) {
+    if (!p || !(p.openSec > 0) || !stepObj || !(p.stepSec > 1e-6)) return null;
+    const cfg = pacer.getConfig();
+    if (cfg.shutter <= 0) return null;
+    if (kind === 'H') {
+      if (isIdentityPsu(stepObj)) return null;
+      const X = genLog(stepObj, p.stepSec);
+      if (genIsZero(X)) return null;
+      return { kind: 'H', X, open: p.openSec, frameT: p.frameT, gate: cfg.gate, taps: p.taps };
+    }
+    if (kind === 'E') {
+      if (eIsId(stepObj)) return null;
+      const X = eLog(stepObj, p.stepSec);
+      if (genIsZero(X)) return null;
+      return { kind: 'E', X, open: p.openSec, frameT: p.frameT, gate: cfg.gate, taps: p.taps };
+    }
+    if (kind === 'S') {
+      const w = rot3Log(stepObj, p.stepSec);
+      if (rot3IsZero(w)) return null;
+      return { kind: 'S', X: w, open: p.openSec, frameT: p.frameT, gate: cfg.gate, taps: p.taps };
+    }
+    return null;
+  }
+
+  function wants2DBlur(kind, L, motion) {
+    if (usingGL || !gl || !gl.isReady() || !motion || !(motion.open > 0) || typeof document === 'undefined') return false;
+    if (kind === 'H') return psuMaxTravel(motion.X, motion.open) * L.R >= 0.35;
+    if (kind === 'E') return eMaxTravelPx(motion.X, motion.open, W, H, L.cx, L.cy, L.R) >= 0.35;
+    if (kind === 'S') return !rot3IsZero(motion.X) && Math.hypot(motion.X.wx, motion.X.wy, motion.X.wz) * motion.open * L.R >= 0.35;
+    return false;
   }
 
   function size(force = false) {
@@ -503,7 +587,10 @@ export function createPattern(canvas, opts = {}) {
     if (!overlayHidden) {
       canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
     }
-    if (gl) gl.resize(Math.round(W * dpr), Math.round(H * dpr));
+    if (gl) {
+      gl.resize(Math.round(W * dpr), Math.round(H * dpr));
+      if (!usingGL && gl.prepare2DBox) gl.prepare2DBox(W, H, dpr);
+    }
     overlayDirty = true;
   }
   // what a unit of the geometry is on the screen, and where its origin goes
@@ -629,8 +716,15 @@ export function createPattern(canvas, opts = {}) {
     const hasHandleLines = cachedHasHandleLines;
 
     let glOverlay = null;
+    ctx = baseCtx;
     if (usingGL && gl && gl.isReady()) {
-      gl.render({ W, H, dpr, cx, cy, R, vPsu, pick, also, interactive: glInteractive, scaleOverride: glInteractive ? glScaleOverride : 0 });
+      gl.render({
+        W, H, dpr, cx, cy, R, vPsu, pick, also,
+        interactive: glInteractive,
+        scaleOverride: glInteractive ? glScaleOverride : 0,
+        motion: activeMotion,
+      });
+      lastFrameBlurred = !!(gl.renderInfo && gl.renderInfo().blurActive);
       const M = psuToSO21(psuMul(vPsu, bPsu)), c = apply(M, D.at), ppu = R / (1 + c[2]), px = D.clear * ppu;
       if (n && px > 3) {
         const hx = kind === 'H' ? cx + R * (isIdealPt(c) ? c[0] / c[2] : c[0] / (1 + c[2])) : cx + R * c[0];
@@ -806,9 +900,26 @@ export function createPattern(canvas, opts = {}) {
       return;
     }
 
-    ensureOverlayCanvasSize();
+    const blur2d = wants2DBlur(kind, L, activeMotion);
+    if (blur2d) {
+      const bw = Math.max(1, Math.round(W * dpr)), bh = Math.max(1, Math.round(H * dpr));
+      if (!blurSrcCanvas) {
+        blurSrcCanvas = document.createElement('canvas');
+        blurSrcCtx = blurSrcCanvas.getContext('2d');
+      }
+      if (blurSrcCanvas.width !== bw || blurSrcCanvas.height !== bh) {
+        blurSrcCanvas.width = bw;
+        blurSrcCanvas.height = bh;
+      }
+      ctx = blurSrcCtx;
+    } else {
+      if (gl && !usingGL) gl.setVisible(false);
+      ctx = baseCtx;
+      ensureOverlayCanvasSize();
+      if (canvas.style && canvas.style.opacity !== '') canvas.style.opacity = '';
+      overlayDirty = true;
+    }
     const list = tileList();
-    overlayDirty = true;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     ctx.save();
@@ -1253,6 +1364,34 @@ export function createPattern(canvas, opts = {}) {
       ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.lineWidth = 1.2; ctx.strokeStyle = css(DARK, 0.55); ctx.stroke();
     }
     drawAfterDots(afterDots);
+    if (blur2d) {
+      ctx = baseCtx;
+      let lattice = null;
+      if (kind === 'E' && cachedLatticeBase) {
+        const rot = (e) => (e ? [R * (V[0] * e[0] + V[1] * e[1]), R * (V[3] * e[0] + V[4] * e[1])] : null);
+        lattice = buildPlaneLattice(rot(cachedLatticeBase.e1), rot(cachedLatticeBase.e2));
+      }
+      const ok = gl.blurCanvas2D({
+        sourceCanvas: blurSrcCanvas,
+        W, H, dpr, cx, cy, R, kind,
+        motion: lattice ? { ...activeMotion, lattice } : activeMotion,
+      });
+      if (ok) {
+        if (canvas.style && canvas.style.opacity !== '0') canvas.style.opacity = '0';
+        lastFrameBlurred = true;
+      } else {
+        ensureOverlayCanvasSize();
+        if (canvas.style && canvas.style.opacity !== '') canvas.style.opacity = '';
+        baseCtx.setTransform(1, 0, 0, 1, 0, 0);
+        baseCtx.clearRect(0, 0, canvas.width, canvas.height);
+        baseCtx.drawImage(blurSrcCanvas, 0, 0);
+        if (gl && !usingGL) gl.setVisible(false);
+        overlayDirty = true;
+        lastFrameBlurred = false;
+      }
+    } else {
+      lastFrameBlurred = false;
+    }
     // Keep 60+ fps smooth with EMA hysteresis and zero frame-to-frame budget oscillation
     if (quick && kind === 'H') {
       const ms = performance.now() - t0;
@@ -1308,8 +1447,10 @@ export function createPattern(canvas, opts = {}) {
   const WHEEL_TAU = 30;
   const WHEEL_STOP_EPS = 4e-5;
   const PAGE_SCROLL_HOLD_MS = 450;
-  let coast = 0, wheelRaf = 0, wPrev = 0, estFrameMs = 10, estFrameN = 0;
+  let coast = 0, wheelRaf = 0, dragRaf = 0, wPrev = 0, estFrameMs = 10, estFrameN = 0;
   let wRemX = 0, wRemY = 0, wLeadX = 0, wLeadY = 0, panDist = 0;
+  let dragAccH = psuI(), dragAccE = eI(), dragAccS = I3.slice(), dragDirty = false;
+  const resetDragAcc = () => { dragAccH = psuI(); dragAccE = eI(); dragAccS = I3.slice(); dragDirty = false; };
   const recordFrameDt = (rawDt) => {
     if (rawDt >= 3 && rawDt <= 35) {
       const k = estFrameN < 6 ? 0.5 : 0.15;
@@ -1357,6 +1498,7 @@ export function createPattern(canvas, opts = {}) {
       if (!drag && !coast && !wheelRaf && glInteractive) {
         glInteractive = false;
         glScaleOverride = 0;
+        activeMotion = null;
         if (model) schedule();
       }
     }, ms);
@@ -1376,35 +1518,45 @@ export function createPattern(canvas, opts = {}) {
   };
   const applyWheelStep = (vx, vy) => {
     const d = Math.hypot(vx, vy);
-    if (!(d > 1e-12)) return;
+    if (!(d > 1e-12)) return null;
+    let stepObj = null;
     if (G.kind === 'H') {
       const stepPsu = psuBoostVec(vx, vy);
       const nextPsu = psuMul(stepPsu, vPsu);
-      if (!allowHypView(nextPsu, vPsu)) { wRemX *= 0.2; wRemY *= 0.2; wLeadX *= 0.2; wLeadY *= 0.2; return; }
+      if (!allowHypView(nextPsu, vPsu)) { wRemX *= 0.2; wRemY *= 0.2; wLeadX *= 0.2; wLeadY *= 0.2; return null; }
       panDist += d;
       lastStepRotDeg = 2 * Math.atan2(Math.abs(stepPsu[1]), Math.abs(stepPsu[0])) * (180 / Math.PI);
       vPsu = nextPsu;
       V = psuToSO21(vPsu); vRev = !!vPsu[4];
+      stepObj = stepPsu;
     } else if (G.kind === 'E') {
       panDist += d;
       lastStepRotDeg = 0;
       V = G.fix(mul(G.translate(G.origin, [vx, vy, 1]), V), vHand());
+      stepObj = [1, 0, vx, vy];
     } else {
       panDist += d;
       lastStepRotDeg = 0;
-      V = G.fix(mul(G.translate(G.origin, G.polar(d, Math.atan2(vy, vx))), V), vHand());
+      const T = G.translate(G.origin, G.polar(d, Math.atan2(vy, vx)));
+      V = G.fix(mul(T, V), vHand());
+      stepObj = T;
     }
     recentre(null);
     if (usingGL) settle();
+    return stepObj;
   };
   const stopMotion = (commit = false) => {
     autoTrack = null;
     if (coast) { cancelAnimationFrame(coast); coast = 0; }
     if (wheelRaf) { cancelAnimationFrame(wheelRaf); wheelRaf = 0; }
+    if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = 0; }
     if (commit && model && G) {
       applyWheelStep(wRemX + wLeadX, wRemY + wLeadY);
     }
     wRemX = 0; wRemY = 0; wLeadX = 0; wLeadY = 0; wPrev = 0;
+    resetDragAcc();
+    activeMotion = null;
+    pacer.resetCadence();
     clearTimeout(glRefine); glRefine = 0;
     glInteractive = false;
     glScaleOverride = 0;
@@ -1412,25 +1564,25 @@ export function createPattern(canvas, opts = {}) {
   function stepWheel(now) {
     wheelRaf = 0;
     if (!model || !G) return;
-    let dt;
-    if (!wPrev) {
-      dt = estFrameMs;
-    } else {
-      const rawDt = now - wPrev;
-      recordFrameDt(rawDt);
-      dt = Math.min(40, Math.max(2, rawDt));
+    const p = pacer.step(now, { policy: 'catch' });
+    if (!p.draw) {
+      wheelRaf = requestAnimationFrame(stepWheel);
+      return;
     }
+    if (wPrev) recordFrameDt(now - wPrev);
     wPrev = now;
+    const dt = Math.min(40, Math.max(2, p.stepSec * 1000));
     const a = 1 - Math.exp(-dt / WHEEL_TAU);
     const midX = wRemX * a, midY = wRemY * a;
     wRemX -= midX; wRemY -= midY;
     wLeadX += midX; wLeadY += midY;
     const stepX = wLeadX * a, stepY = wLeadY * a;
     wLeadX -= stepX; wLeadY -= stepY;
-    applyWheelStep(stepX, stepY);
+    const stepObj = applyWheelStep(stepX, stepY);
     if (Math.hypot(wRemX, wRemY) >= WHEEL_STOP_EPS || Math.hypot(wLeadX, wLeadY) >= WHEEL_STOP_EPS) {
       glInteractive = usingGL;
       quick = !usingGL;
+      activeMotion = makeMotionPayload(G.kind, stepObj, p);
       clearTimeout(glRefine); glRefine = 0;
       clearTimeout(still); still = 0;
       if (raf) { cancelAnimationFrame(raf); raf = 0; }
@@ -1441,6 +1593,8 @@ export function createPattern(canvas, opts = {}) {
       applyWheelStep(wRemX + wLeadX, wRemY + wLeadY);
       wRemX = 0; wRemY = 0; wLeadX = 0; wLeadY = 0; wPrev = 0;
       quick = false;
+      activeMotion = null;
+      pacer.resetCadence();
       if (raf) { cancelAnimationFrame(raf); raf = 0; }
       drawSource = 'wheel';
       if (usingGL) {
@@ -1473,13 +1627,19 @@ export function createPattern(canvas, opts = {}) {
       coast = 0;
       if (!model) return;
       autoTrack = null;
-      let dt2;
-      if (!prev) dt2 = estFrameMs;
-      else { const rawDt = now - prev; recordFrameDt(rawDt); dt2 = Math.min(50, Math.max(2, rawDt)); }
-      const k = Math.exp(-dt2 / FADE);
+      // Autonomous coast (Rule 4): never jumps after a late turn; step 1 nominal 60 Hz frame.
+      const p = pacer.step(now, { policy: 'step' });
+      if (!p.draw) {
+        coast = requestAnimationFrame(step);
+        return;
+      }
+      if (prev) recordFrameDt(now - prev);
       prev = now;
+      const dt2 = p.stepSec * 1000;
+      const k = Math.exp(-dt2 / FADE);
       const dx = vx * FADE * (1 - k), dy = vy * FADE * (1 - k);
       vx *= k; vy *= k;
+      let stepObj = null;
       if (dx || dy) {
         const T = G.translate(unproject(x, y), unproject(x + dx, y + dy));
         if (G.kind === 'H') {
@@ -1490,16 +1650,23 @@ export function createPattern(canvas, opts = {}) {
             lastStepRotDeg = 2 * Math.atan2(Math.abs(stepPsu[1]), Math.abs(stepPsu[0])) * (180 / Math.PI);
             vPsu = nextPsu;
             V = psuToSO21(vPsu); vRev = !!vPsu[4];
+            stepObj = stepPsu;
           }
+        } else if (G.kind === 'E') {
+          lastStepRotDeg = 0;
+          V = G.fix(mul(T, V), vHand());
+          stepObj = [1, 0, T[2], T[5]];
         } else {
           lastStepRotDeg = 0;
           V = G.fix(mul(T, V), vHand());
+          stepObj = T;
         }
         recentre(null);
       }
       if (Math.hypot(vx, vy) > 0.02) {
         quick = !usingGL;
         glInteractive = usingGL;
+        activeMotion = makeMotionPayload(G.kind, stepObj, p);
         clearTimeout(glRefine); glRefine = 0;
         if (raf) { cancelAnimationFrame(raf); raf = 0; }
         drawSource = 'coast';
@@ -1510,6 +1677,8 @@ export function createPattern(canvas, opts = {}) {
       const moved = settle();                                                 // the outlined tile went out of sight: it comes back
       clearTimeout(still); clearTimeout(glRefine); glRefine = 0;
       quick = false;
+      activeMotion = null;
+      pacer.resetCadence();
       if (raf) { cancelAnimationFrame(raf); raf = 0; }
       drawSource = 'coast';
       if (usingGL) {
@@ -1519,11 +1688,35 @@ export function createPattern(canvas, opts = {}) {
         return;
       }
       glInteractive = false;
-      if (moved || model.outline !== false || (!usingGL && G.kind === 'H' && (!hCache || (hCache.max < H_FULL_MAX && hCache.list.length >= hCache.max)))) draw(now);
+      if (moved || lastFrameBlurred || model.outline !== false || (!usingGL && G.kind === 'H' && (!hCache || (hCache.max < H_FULL_MAX && hCache.list.length >= hCache.max)))) draw(now);
     };
     coast = requestAnimationFrame(step);
     return true;
   }
+  function stepDrag(ts) {
+    dragRaf = 0;
+    if (!drag || !model || !G) return;
+    const p = pacer.step(ts, { policy: 'catch' });
+    if (!p.draw) {
+      dragRaf = requestAnimationFrame(stepDrag);
+      return;
+    }
+    if (dragDirty) {
+      const acc = G.kind === 'H' ? dragAccH : G.kind === 'E' ? dragAccE : dragAccS;
+      resetDragAcc();
+      activeMotion = makeMotionPayload(G.kind, acc, p);
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      drawSource = 'drag';
+      draw(ts);
+      if (lastFrameBlurred) dragRaf = requestAnimationFrame(stepDrag);
+    } else if (lastFrameBlurred) {
+      activeMotion = null;
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      drawSource = 'drag';
+      draw(ts);
+    }
+  }
+  const scheduleDrag = () => { if (!dragRaf) dragRaf = requestAnimationFrame(stepDrag); };
   canvas.addEventListener('pointerdown', (e) => {
     pageScrollLatched = false; pageScrollUntil = 0;
     stopMotion(true);
@@ -1531,7 +1724,9 @@ export function createPattern(canvas, opts = {}) {
     layoutReadCount++;
     const rect = canvas.getBoundingClientRect();
     const [x, y] = local(e, rect);
-    drag = { id: e.pointerId, rect, p0: unproject(x, y), V0: V.slice(), v0Psu: G.kind === 'H' ? vPsu.slice() : null, x, y, moved: false, trail: [{ x, y, t: performance.now() }] };
+    const p0 = unproject(x, y);
+    resetDragAcc();
+    drag = { id: e.pointerId, rect, p0, prevP: p0, V0: V.slice(), v0Psu: G.kind === 'H' ? vPsu.slice() : null, x, y, moved: false, trail: [{ x, y, t: performance.now() }] };
     try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* a synthetic pointer: no capture, the drag still works */ }
   });
   canvas.addEventListener('pointermove', (e) => {
@@ -1554,6 +1749,9 @@ export function createPattern(canvas, opts = {}) {
     if (G.kind === 'H') {
       const nextPsu = psuMul(so21ToPSU(T, false), drag.v0Psu);
       if (allowHypView(nextPsu, vPsu)) {
+        const deltaPsu = psuMul(nextPsu, psuInv(vPsu));
+        dragAccH = psuMul(deltaPsu, dragAccH);
+        dragDirty = true;
         vPsu = nextPsu;
         V = psuToSO21(vPsu); vRev = !!vPsu[4];
         drag.v0Psu = recentre(drag.v0Psu);
@@ -1562,18 +1760,28 @@ export function createPattern(canvas, opts = {}) {
       } else {
         drag.p0 = p; drag.v0Psu = vPsu.slice(); drag.V0 = V.slice();
       }
+    } else if (G.kind === 'E') {
+      dragAccE = eMul([1, 0, p[0] - drag.prevP[0], p[1] - drag.prevP[1]], dragAccE);
+      dragDirty = true;
+      V = G.fix(mul(T, drag.V0), vHand());
+      drag.V0 = recentre(drag.V0);
     } else {
+      dragAccS = mul(G.translate(drag.prevP, p), dragAccS);
+      dragDirty = true;
       V = G.fix(mul(T, drag.V0), vHand());
       drag.V0 = recentre(drag.V0);
     }
+    drag.prevP = p;
     quick = !usingGL; clearTimeout(still);
     if (usingGL) markGlInteractive(140);
-    schedule();
+    scheduleDrag();
   });
   const up = (e) => {
     if (!drag || drag.id !== e.pointerId) return;
     const was = drag;
     drag = null;
+    if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = 0; }
+    resetDragAcc();
     if (!was.moved) {
       // a tap on a glued edge: its note, and off again on the next tap
       const h = spotAt(was.x, was.y, 20);
@@ -1583,15 +1791,17 @@ export function createPattern(canvas, opts = {}) {
       return;
     }
     if (e.type === 'pointerup' && release(was, performance.now())) return;     // it coasts, and settles when it stops
+    activeMotion = null;
+    pacer.resetCadence();
     const moved = settle();
     if (usingGL) {
       clearTimeout(glRefine); glRefine = 0;
       const wasScaled = glInteractive;
       glInteractive = false; quick = false;
-      if (moved || wasScaled) schedule();
+      if (moved || wasScaled || lastFrameBlurred) schedule();
       return;
     }
-    if (moved) schedule();                                           // the outlined tile was dragged out of sight: it comes back
+    if (moved || lastFrameBlurred) schedule();                                 // the outlined tile was dragged out of sight or needs sharp rest frame
     still = setTimeout(() => {
       const wasTruncated = G.kind === 'H' && (!hCache || (hCache.max < H_FULL_MAX && hCache.list.length >= hCache.max));
       quick = false;
@@ -1756,9 +1966,13 @@ export function createPattern(canvas, opts = {}) {
         }
       }
       size(!keep || W === 0);
+      cachedLatticeBase = G.kind === 'E' ? computeEuclideanLatticeBase(m) : null;
       const wantGL = !!(gl && gl.isReady() && G.kind === 'H' && m.D.n > 0 && m.D.n <= 32 && m.outline === false);
       usingGL = wantGL ? gl.setModel(m, { des, desAt, desRad, area, smoothClosedPath, locateTile: locateTilePSU }) : false;
-      if (gl) gl.setVisible(usingGL);
+      if (gl) {
+        gl.setVisible(usingGL);
+        if (!usingGL && gl.prepare2DBox && W > 0 && H > 0) gl.prepare2DBox(W, H, dpr);
+      }
       if (!keep) { emaMs = 8; budget = H_FULL_MAX; firstView(); }
       else {
         if (G.kind === 'H') {
@@ -1812,8 +2026,10 @@ export function createPattern(canvas, opts = {}) {
       bPsu = G.kind === 'H' ? so21ToPSU(base, bRev) : psuI();
       if (hCache && !isIdentityPsu(hCache.shift)) hCache = null;
       quick = !usingGL && !!o.moving;
+      activeMotion = o.motion || null;
       if (usingGL && o.moving) markGlInteractive(140);
-      if (o.sync) draw(); else schedule();
+      else if (usingGL && !o.moving) { clearTimeout(glRefine); glRefine = 0; glInteractive = false; glScaleOverride = 0; }
+      if (o.sync) draw(o.frameTs); else schedule();
       return true;
     },
     /** Where a point of the outlined tile (in the tile's own coordinates) is on the canvas, in css px: [x, y]; null with no pattern. */
@@ -1828,16 +2044,18 @@ export function createPattern(canvas, opts = {}) {
         const also = !pick && model.marks ? model.marks : null;
         return gl.readPatch(xCss, yCss, rPx, overlayHidden ? null : canvas, { W, H, dpr, cx: L.cx, cy: L.cy, R: L.R, vPsu, pick, also });
       }
+      if (lastFrameBlurred) { activeMotion = null; draw(); }
       const cxPx = Math.round(xCss * dpr), cyPx = Math.round(yCss * dpr);
       return ctx.getImageData(cxPx - rPx, cyPx - rPx, 2 * rPx + 1, 2 * rPx + 1).data;
     },
-    draw: () => { sizeDirty = true; drawSource = 'external'; draw(); },
+    draw: () => { sizeDirty = true; activeMotion = null; drawSource = 'external'; draw(); },
     redraw: schedule,
     /** Advance continuous Debug-mode pan by `dtMs` inside the master rAF loop (zero secondary rAF scheduling). */
-    stepAuto(dtMs, { speed = 0.75, angle = 0, useScale = true, scaleOverride = 0, frameTs = NaN } = {}) {
+    stepAuto(dtMs, { speed = 0.75, angle = 0, useScale = true, scaleOverride = 0, frameTs = NaN, motion = undefined } = {}) {
       if (!model || !G || drag || coast || wheelRaf) return false;
       const dtSec = Math.min(0.05, Math.max(0.001, dtMs / 1000));
       const stepDist = speed * dtSec;
+      let autoX = null;
       if (G.kind === 'H') {
         const { D, A } = model;
         if (autoTrack === null && Math.abs(angle) < 1e-9 && model.activeCut && model.cutPeriod > 0) {
@@ -1878,6 +2096,7 @@ export function createPattern(canvas, opts = {}) {
           else { base = psuToSO21(bPsu); bRev = !!bPsu[4]; }
           if (hCache && !isIdentityPsu(invDelta)) hCache.shift = psuMul(invDelta, hCache.shift);
           if (usingGL) settle();
+          autoX = gen(0, speed, 0);
         } else {
           const T = G.translate(G.origin, G.polar(stepDist, angle));
           const tPsu = so21ToPSU(T, false);
@@ -1886,6 +2105,7 @@ export function createPattern(canvas, opts = {}) {
           V = psuToSO21(vPsu); vRev = !!vPsu[4];
           recentre(null);
           if (usingGL) settle();
+          autoX = gen(0, speed * Math.cos(angle), speed * Math.sin(angle));
         }
       } else if (G.kind === 'E') {
         const dE = stepDist * Math.sqrt(area || 1);
@@ -1894,11 +2114,23 @@ export function createPattern(canvas, opts = {}) {
         V = G.fix(mul(T, V), vHand());
         recentre(null);
         settle();
+        autoX = gen(0, (dE / dtSec) * Math.cos(angle), (dE / dtSec) * Math.sin(angle));
       } else {
         const dS = stepDist * 0.6;
         const T = G.translate(G.origin, G.polar(dS, angle));
         panDist += dS;
         V = G.fix(mul(T, V), vHand());
+        autoX = rot3Log(T, dtSec);
+      }
+      const cfg = pacer.getConfig();
+      if (motion === null || cfg.shutter <= 0) {
+        activeMotion = null;
+      } else if (motion && motion.open > 0) {
+        activeMotion = { kind: G.kind, X: autoX, open: motion.open, frameT: motion.frameT || dtSec, gate: motion.gate ?? cfg.gate, taps: motion.taps };
+      } else if (cfg.shutter > 0) {
+        activeMotion = { kind: G.kind, X: autoX, open: cfg.shutter * dtSec, frameT: dtSec, gate: cfg.gate, taps: cfg.shutter > 1.5 ? 12 : 8 };
+      } else {
+        activeMotion = null;
       }
       glInteractive = usingGL && !!useScale;
       glScaleOverride = glInteractive ? (scaleOverride || 0) : 0;
@@ -1910,10 +2142,32 @@ export function createPattern(canvas, opts = {}) {
       draw(frameTs);
       return true;
     },
+    /** Refresh-counted 60 Hz grid version of stepAuto (Rule 4: autonomous never jumps). */
+    stepAutoPaced(rafTs, optsAuto = {}) {
+      if (!model || !G || drag || coast || wheelRaf) return false;
+      const p = pacer.step(rafTs, { policy: 'step' });
+      if (!p.draw) return false;
+      return api.stepAuto(p.stepSec * 1000, {
+        ...optsAuto,
+        frameTs: rafTs,
+        motion: p.openSec > 0 ? { open: p.openSec, frameT: p.frameT, gate: pacer.getConfig().gate, taps: p.taps } : null,
+      });
+    },
+    clearMotionBlur() {
+      if (activeMotion || lastFrameBlurred) {
+        activeMotion = null;
+        pacer.resetCadence();
+        if (model) schedule();
+      }
+    },
+    pacer,
+    getMotionConfig: () => pacer.snapshot(),
+    setMotionConfig: (cfg) => { pacer.setConfig(cfg); return pacer.snapshot(); },
     setInteractiveScale(on, scaleOverride = 0) {
       glInteractive = usingGL && !!on;
       glScaleOverride = glInteractive ? (scaleOverride || 0) : 0;
       quick = !usingGL && !!on;
+      if (!on) activeMotion = null;
       clearTimeout(glRefine); glRefine = 0;
       if (model) draw();
     },
@@ -1959,6 +2213,8 @@ export function createPattern(canvas, opts = {}) {
       const maxDt = dts.length ? dts[dts.length - 1] : 0;
       const hz = medDt > 0 ? +(1000 / medDt).toFixed(1) : 0;
       const drops120 = dts.filter((d) => d > 12.5).length;
+      const drops60 = dts.filter((d) => d > 20.8).length;
+      const blurredFrames = frames.filter((f) => f.blur).length;
       const jsArr = frames.map((f) => f.jsMs).sort((a, b) => a - b);
       const gpuArr = frames.map((f) => f.gpuMs).filter((x) => x !== null).sort((a, b) => a - b);
       const active = frames.filter((f) => f.dPan > 1e-4);
@@ -1983,6 +2239,8 @@ export function createPattern(canvas, opts = {}) {
           p95Dt: +p95Dt.toFixed(2),
           maxDt: +maxDt.toFixed(2),
           drops120,
+          drops60,
+          blurredFrames,
           jsP50: pct(jsArr, 0.5) ?? 0,
           jsP95: pct(jsArr, 0.95) ?? 0,
           jsMax: jsArr.length ? jsArr[jsArr.length - 1] : 0,
@@ -2006,6 +2264,8 @@ export function createPattern(canvas, opts = {}) {
       kind: G && G.kind,
       gl: usingGL,
       glScale: usingGL && gl ? gl.lastScale() : 1,
+      blurActive: lastFrameBlurred,
+      motion: pacer.snapshot(),
       glInfo: usingGL && gl && gl.renderInfo
         ? gl.renderInfo()
         : { scale: 1, targetW: canvas.width, targetH: canvas.height, canvasW: canvas.width, canvasH: canvas.height, mode: '2d', initError: getLastGlInitError() },

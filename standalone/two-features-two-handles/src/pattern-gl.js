@@ -8,6 +8,7 @@ import { apply } from '../../classification-of-surfaces/src/sym/geom.js';
 import { PRINT_FRONT, hexToRgb } from '../../classification-of-surfaces/src/vendor/the-folding/palette.js';
 import { psuI, psuInv, psuMul, psuApplyDisc, psuToSO21, so21ToPSU, discDist } from './handles.js';
 import { isIdealPt, toDiscAny, pointTowardIdeal, psuFrameAny } from './ideal.js';
+import { createFlowBlurPass, psuMaxTravel, eMaxTravelPx, rot3IsZero } from './motion-60hz.js';
 
 const FRONT = hexToRgb(PRINT_FRONT[0]);
 const FRONT_INK = hexToRgb(PRINT_FRONT[1]);
@@ -1035,7 +1036,7 @@ export function createHyperbolicGL(canvas2d) {
   const wrap = canvas2d.parentElement;
   const glCanvas = document.createElement('canvas');
   glCanvas.className = 'pat-gl';
-  glCanvas.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:0;display:none;';
+  glCanvas.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:0;visibility:hidden;';
   wrap.insertBefore(glCanvas, canvas2d);
   canvas2d.style.position = 'relative';
   canvas2d.style.zIndex = '1';
@@ -1101,6 +1102,7 @@ export function createHyperbolicGL(canvas2d) {
   let polyTex = null, commaTex = null, bakeFbo = null;
   let foldUbo = null, commaUbo = null, segUbo = null, markUbo = null;
   let interactFbo = null, interactTex = null, interactW = 0, interactH = 0;
+  let flowBlur = null;
   let commaLayers = 0, cachedSigs = [];
   let bakeLocs = null, mainLocs = null;
 
@@ -1118,6 +1120,8 @@ export function createHyperbolicGL(canvas2d) {
   let lastTargetW = 0;
   let lastTargetH = 0;
   let lastScaleMode = 'native';
+  let lastBlurActive = false;
+  let lastBlurTaps = 0;
 
   function makeUbo(floatLen) {
     const buf = gl.createBuffer();
@@ -1189,6 +1193,7 @@ export function createHyperbolicGL(canvas2d) {
     commaLayers = 0;
     commaTex = null;
     cachedSigs = [];
+    flowBlur = createFlowBlurPass(gl);
   }
 
   try {
@@ -1282,6 +1287,8 @@ export function createHyperbolicGL(canvas2d) {
       canvasW: glCanvas.width,
       canvasH: glCanvas.height,
       mode: lastScaleMode,
+      blurActive: lastBlurActive,
+      blurTaps: lastBlurTaps,
     }),
 
     setGpuTiming(on, opts = {}) {
@@ -1309,7 +1316,25 @@ export function createHyperbolicGL(canvas2d) {
     consumeGpuSamples: () => gpuSamples.splice(0),
 
     setVisible(vis) {
-      glCanvas.style.display = vis ? 'block' : 'none';
+      const want = vis ? '' : 'hidden';
+      if (glCanvas.style.visibility !== want) glCanvas.style.visibility = want;
+    },
+
+    prepare2DBox(W, H, dpr = 1) {
+      if (!W || !H) return;
+      if (lastBox.left !== 0 || lastBox.top !== 0 || lastBox.w !== W || lastBox.h !== H) {
+        glCanvas.style.left = '0px';
+        glCanvas.style.top = '0px';
+        glCanvas.style.width = `${W}px`;
+        glCanvas.style.height = `${H}px`;
+        lastBox = { left: 0, top: 0, w: W, h: H };
+      }
+      const wPx = Math.max(1, Math.round(W * dpr));
+      const hPx = Math.max(1, Math.round(H * dpr));
+      if (glCanvas.width !== wPx || glCanvas.height !== hPx) {
+        glCanvas.width = wPx;
+        glCanvas.height = hPx;
+      }
     },
 
     resize() {
@@ -1574,7 +1599,7 @@ export function createHyperbolicGL(canvas2d) {
       return true;
     },
 
-    render({ W, H, dpr, cx, cy, R, vPsu, pick, also, interactive = false, scaleOverride = 0 }) {
+    render({ W, H, dpr, cx, cy, R, vPsu, pick, also, interactive = false, scaleOverride = 0, motion = null }) {
       if (!gl || lost || !modelInfo || !W || !H) return;
       const pad = 4;
       const gLeft = Math.max(0, Math.floor(cx - R - pad));
@@ -1601,12 +1626,19 @@ export function createHyperbolicGL(canvas2d) {
       }
       lastRenderScale = scale;
 
+      const useBlur = !!(
+        motion
+        && motion.open > 0
+        && flowBlur
+        && flowBlur.isReady()
+        && psuMaxTravel(motion.X, motion.open) * R >= 0.35
+      );
       const scaled = scale < 0.95;
       const targetW = scaled ? Math.max(64, Math.round(wPx * scale)) : wPx;
       const targetH = scaled ? Math.max(64, Math.round(hPx * scale)) : hPx;
       const effDpr = dpr * scale;
       const useDirectScale = IS_WEBKIT && scaled;
-      const useFboBlit = !IS_WEBKIT && scaled;
+      const useFboBlit = !useBlur && !IS_WEBKIT && scaled;
 
       const wantCanvasW = useDirectScale ? targetW : wPx;
       const wantCanvasH = useDirectScale ? targetH : hPx;
@@ -1616,22 +1648,30 @@ export function createHyperbolicGL(canvas2d) {
       }
       lastTargetW = targetW;
       lastTargetH = targetH;
-      lastScaleMode = useDirectScale ? 'direct' : useFboBlit ? 'blit' : 'native';
+      lastScaleMode = useBlur ? (scaled ? 'blur-scaled' : 'blur-native') : (useDirectScale ? 'direct' : useFboBlit ? 'blit' : 'native');
+      lastBlurActive = useBlur;
+      lastBlurTaps = useBlur ? (motion.taps || (motion.open > 1.5 * (motion.frameT || (1 / 60)) ? 12 : 8)) : 0;
 
-      if (useFboBlit) {
+      if (useBlur) {
+        flowBlur.beginSharp(targetW, targetH);
+      } else if (useFboBlit) {
         ensureInteractTarget(targetW, targetH);
         gl.bindFramebuffer(gl.FRAMEBUFFER, interactFbo);
         gl.enable(gl.SCISSOR_TEST);
         gl.scissor(0, 0, targetW, targetH);
+        gl.viewport(0, 0, targetW, targetH);
+        gl.disable(gl.BLEND);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.disable(gl.SCISSOR_TEST);
       } else {
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.disable(gl.SCISSOR_TEST);
+        gl.viewport(0, 0, targetW, targetH);
+        gl.disable(gl.BLEND);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
       }
-      gl.viewport(0, 0, targetW, targetH);
-      gl.disable(gl.BLEND);
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      if (useFboBlit) gl.disable(gl.SCISSOR_TEST);
 
       const cxL = cx - gLeft, cyL = cy - gTop;
       const cxNdc = (2 * cxL) / gW - 1;
@@ -1731,7 +1771,19 @@ export function createHyperbolicGL(canvas2d) {
 
       gl.drawArrays(gl.TRIANGLES, 0, 96);
 
-      if (useFboBlit) {
+      if (useBlur) {
+        flowBlur.applyBlur({
+          kind: 'H',
+          gW,
+          gH,
+          cxL,
+          cyL,
+          scalePx: R,
+          dstW: wantCanvasW,
+          dstH: wantCanvasH,
+          motion,
+        });
+      } else if (useFboBlit) {
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, interactFbo);
         gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
         gl.blitFramebuffer(0, 0, targetW, targetH, 0, 0, wPx, hPx, gl.COLOR_BUFFER_BIT, gl.LINEAR);
@@ -1749,9 +1801,64 @@ export function createHyperbolicGL(canvas2d) {
       }
     },
 
+    /** Blur a sharp 2D canvas frame (Euclidean 2222/wallpapers/friezes, Spherical, or 2D Hyperbolic) in 2 light WebGL2 passes. */
+    blurCanvas2D({ sourceCanvas, W, H, dpr, cx, cy, R, kind = 'E', motion = null }) {
+      if (!gl || lost || !flowBlur || !flowBlur.isReady() || !sourceCanvas || !motion || !(motion.open > 0) || !W || !H) {
+        lastBlurActive = false;
+        lastBlurTaps = 0;
+        return false;
+      }
+      let travelPx = 0;
+      if (kind === 'H') travelPx = psuMaxTravel(motion.X, motion.open) * R;
+      else if (kind === 'E') travelPx = eMaxTravelPx(motion.X, motion.open, W, H, cx, cy, R);
+      else if (kind === 'S' && !rot3IsZero(motion.X)) travelPx = Math.hypot(motion.X.wx, motion.X.wy, motion.X.wz) * motion.open * R;
+      if (!(travelPx >= 0.35)) {
+        lastBlurActive = false;
+        lastBlurTaps = 0;
+        return false;
+      }
+      if (lastBox.left !== 0 || lastBox.top !== 0 || lastBox.w !== W || lastBox.h !== H) {
+        glCanvas.style.left = '0px';
+        glCanvas.style.top = '0px';
+        glCanvas.style.width = `${W}px`;
+        glCanvas.style.height = `${H}px`;
+        lastBox = { left: 0, top: 0, w: W, h: H };
+      }
+      const wPx = Math.max(1, Math.round(W * dpr));
+      const hPx = Math.max(1, Math.round(H * dpr));
+      if (glCanvas.width !== wPx || glCanvas.height !== hPx) {
+        glCanvas.width = wPx;
+        glCanvas.height = hPx;
+      }
+      if (glCanvas.style.visibility !== '') glCanvas.style.visibility = '';
+      if (!flowBlur.uploadCanvas(sourceCanvas)) {
+        lastBlurActive = false;
+        lastBlurTaps = 0;
+        return false;
+      }
+      const ok = flowBlur.applyBlur({
+        kind,
+        gW: W,
+        gH: H,
+        cxL: cx,
+        cyL: cy,
+        scalePx: R,
+        dstW: wPx,
+        dstH: hPx,
+        motion,
+      });
+      lastRenderScale = 1;
+      lastTargetW = sourceCanvas.width;
+      lastTargetH = sourceCanvas.height;
+      lastScaleMode = ok ? 'blur-2d' : 'native';
+      lastBlurActive = ok;
+      lastBlurTaps = ok ? (motion.taps || (motion.open > 1.5 * (motion.frameT || (1 / 60)) ? 12 : 8)) : 0;
+      return ok;
+    },
+
     /** Render current native-resolution frame and return top-down RGBA Uint8ClampedArray patch (composited over white + 2D overlay). */
     readPatch(xCss, yCss, rPx, overlayCanvas, frame) {
-      this.render({ ...frame, interactive: false, scaleOverride: 0 });
+      this.render({ ...frame, interactive: false, scaleOverride: 0, motion: null });
       const dpr = frame.dpr;
       const wPx = glCanvas.width, hPx = glCanvas.height;
       const glCxPx = Math.round((xCss - lastBox.left) * dpr);

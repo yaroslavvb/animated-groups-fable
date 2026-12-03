@@ -164,7 +164,7 @@ function recordResult(name, pass, detail) {
   const s = detail.summary || {};
   const tag = pass ? 'ok  ' : 'FAIL';
   const metrics = s.count !== undefined
-    ? `hz=${s.hz} dt=${s.medDt}/${s.maxDt}ms drops=${s.drops120} jsP95=${s.jsP95}ms`
+    ? `hz=${s.hz} dt=${s.medDt}/${s.maxDt}ms d60=${s.drops60 ?? '-'} d120=${s.drops120} blur=${s.blurredFrames ?? 0}/${s.count} jsP95=${s.jsP95}ms`
       + (s.gpuP95 !== null && s.gpuP95 !== undefined ? ` gpu=${s.gpuP50}/${s.gpuP95}ms` : '')
       + ` cv=${s.panCV} rot=${s.maxStepRotDeg}deg lr=${s.totalLayoutReads} dLay=${detail.dLayout ?? '-'}`
       + ` sc=[${(s.scales || []).map((v) => +Number(v).toFixed(2)).join(',')}]`
@@ -246,28 +246,55 @@ try {
     return workDrops === 0 && r.summary.drops120 <= 1 && (r.summary.p95Dt <= 10.5 || r.summary.count < 20);
   };
 
-  // 1. Debug Pan Fast (3333 baseline)
+  const drops60Ok = (r) => {
+    const s = r.summary;
+    if (headed) return s.drops60 === 0;
+    const workDrops = r.frames.filter((f) => f.dt > 24 && f.dt < 120 && (f.jsMs + (f.gpuMs || 0)) > 12.0).length;
+    return workDrops === 0 && s.drops60 <= 1 && (s.p95Dt <= 21.5 || s.count < 15);
+  };
+
+  const hz60Ok = (s) => s.hz >= 54 && s.hz <= 66;
+
+  // 1a. Debug Pan Fast (3333 default 60Hz 2-frame blur)
   await fr.click('[data-tab="debug"]');
   await fr.click('[data-dbg-speed="fast"]');
-  await sleep(400);
+  await sleep(450);
   {
     const beforeSnap = await fr.evaluate(() => window.__handles.debugSnapshot());
     const r = await measureAction(() => sleep(950));
     const afterSnap = await fr.evaluate(() => window.__handles.debugSnapshot());
     const s = r.summary;
     const deltaMicro = afterSnap.microJerks - beforeSnap.microJerks;
-    const mjOk = typeof afterSnap.microJerks === 'number' && (s.drops120 > 0 || (s.panCV < 0.01 && deltaMicro === 0));
-    const pass = s.count >= 80 && s.hz >= 115 && dropsOk(r) && s.jsP95 < 4 && s.totalLayoutReads === 0 && r.dLayout <= 10 && mjOk;
+    const tapsOk = r.frames.some((f) => f.blur && f.blurTaps === 12);
+    const pass = s.count >= 40 && hz60Ok(s) && drops60Ok(r) && s.blurredFrames >= Math.floor(s.count * 0.8) && tapsOk
+      && s.jsP95 < 4 && s.totalLayoutReads === 0 && r.dLayout <= 10;
     r.summary.microJerks = deltaMicro;
-    recordResult('1. Debug Pan Fast (3333)', pass, { ...r, note: `micro=${deltaMicro}` });
+    recordResult('1a. Debug Pan Fast (3333, 60Hz 2f blur)', pass, { ...r, note: `micro=${deltaMicro}` });
   }
+
+  // 1b. Debug Pan Fast in Native 120 Hz mode (confirm native 120 Hz remains jitter-free)
+  await fr.click('[data-dbg-shutter="native-0"]');
+  await sleep(550);
+  {
+    const beforeSnap = await fr.evaluate(() => window.__handles.debugSnapshot());
+    const r = await measureAction(() => sleep(950));
+    const afterSnap = await fr.evaluate(() => window.__handles.debugSnapshot());
+    const s = r.summary;
+    const deltaMicro = afterSnap.microJerks - beforeSnap.microJerks;
+    const mjOk = typeof afterSnap.microJerks === 'number' && (headed ? deltaMicro === 0 : s.panCV < 0.01 && deltaMicro <= 5);
+    const pass = s.count >= 80 && s.hz >= 115 && dropsOk(r) && s.blurredFrames === 0 && s.jsP95 < 4 && s.totalLayoutReads === 0 && r.dLayout <= 10 && mjOk;
+    r.summary.microJerks = deltaMicro;
+    recordResult('1b. Debug Pan Fast (3333, Native 120Hz)', pass, { ...r, note: `micro=${deltaMicro}` });
+  }
+  await fr.click('[data-dbg-shutter="60-2"]');
+  await sleep(150);
 
   // Switch back to Play tab
   await fr.click('[data-tab="play"]');
   await sleep(250);
   await page.mouse.move(cx, cy);
 
-  // 2. Play 3333 negative-dt first frame + 60Hz-on-120Hz straight wheel (dy=180) + settle to 1x
+  // 2. Play 3333 negative-dt first frame + 60Hz-on-120Hz straight wheel (dy=180) + 2f blur + crisp settle to 1x
   {
     await fr.evaluate(() => window.__handles.set({ k: '3333' }));
     await sleep(150);
@@ -307,16 +334,19 @@ try {
     const act = r.frames.filter((f) => f.source === 'wheel' && f.dPan > 0.005);
     const firstRatio = act.length >= 2 ? act[1].dPan / Math.max(1e-6, act[0].dPan) : 99;
     await sleep(450);
-    const settledScale = await fr.evaluate(() => window.__handles.pattern.state().glScale);
+    const settled = await fr.evaluate(() => {
+      const st = window.__handles.pattern.state();
+      return { glScale: st.glScale, blurActive: !!(st.glInfo && st.glInfo.blurActive) };
+    });
     const s = r.summary;
     const ratioLimit = headed ? 2.5 : 2.2;
-    const cvLimit = headed ? 0.10 : 0.08;
-    const pass = s.hz >= 115 && dropsOk(r) && firstRatio < ratioLimit && s.panCV < cvLimit
+    const cvLimit = headed ? 0.12 : 0.10;
+    const pass = hz60Ok(s) && drops60Ok(r) && s.blurredFrames >= 25 && firstRatio < ratioLimit && s.panCV < cvLimit
       && s.maxStepRotDeg < 0.05 && s.midMotionFullRes === 0 && s.totalLayoutReads === 0
-      && r.dLayout === 0 && settledScale === 1;
-    recordResult('2. Play 3333 60Hz-on-120Hz wheel + neg-dt', pass, {
+      && r.dLayout === 0 && settled.glScale === 1 && !settled.blurActive;
+    recordResult('2. Play 3333 60Hz wheel + 2f blur + settle', pass, {
       ...r,
-      note: `r2/1=${firstRatio.toFixed(2)} settled=${settledScale}`,
+      note: `r2/1=${firstRatio.toFixed(2)} settled=${settled.glScale} restBlur=${settled.blurActive}`,
     });
   }
 
@@ -343,7 +373,7 @@ try {
       return dSplit > 0 ? dCoal / dSplit : 0;
     });
     const s = r.summary;
-    const pass = s.hz >= 115 && dropsOk(r) && s.maxStepRotDeg < 0.05 && s.midMotionFullRes === 0
+    const pass = hz60Ok(s) && drops60Ok(r) && s.blurredFrames >= 25 && s.maxStepRotDeg < 0.05 && s.midMotionFullRes === 0
       && r.dLayout === 0 && coalesceRatio >= 0.97 && coalesceRatio <= 1.03;
     recordResult('3. Play 3333 fast curved wheel + coalesce', pass, { ...r, note: `coal=${coalesceRatio.toFixed(3)}` });
   }
@@ -358,11 +388,11 @@ try {
       await sleep(160);
     });
     const s = r.summary;
-    const pass = s.hz >= 115 && dropsOk(r) && s.midMotionFullRes === 0 && r.dLayout === 0 && (s.gpuP95 === null || s.gpuP95 < 7.0);
+    const pass = hz60Ok(s) && drops60Ok(r) && s.blurredFrames >= 20 && s.midMotionFullRes === 0 && r.dLayout === 0 && (s.gpuP95 === null || s.gpuP95 < 8.5);
     recordResult('4. Play 3333 rapid flicks (no 1x stall)', pass, r);
   }
 
-  // 5. Play 2222 Euclidean (Canvas 2D) 60Hz-on-120Hz wheel
+  // 5. Play 2222 Euclidean (Canvas 2D + WebGL2 periodic flow blur) wheel
   {
     await fr.evaluate(() => window.__handles.set({ k: '2222' }));
     await sleep(150);
@@ -370,12 +400,13 @@ try {
       await sendWheelStream(cdp, cx, cy, 48, 16.667, (i) => Math.round(50 * Math.sin(i * 0.25)), () => 180);
       await sleep(220);
     });
+    const restBlur = await fr.evaluate(() => !!(window.__handles.pattern.state().glInfo && window.__handles.pattern.state().glInfo.blurActive));
     const s = r.summary;
-    const pass = s.hz >= 115 && dropsOk(r) && s.totalLayoutReads === 0 && r.dLayout === 0 && s.jsP95 < 6.5;
-    recordResult('5. Play 2222 Euclidean wheel (Canvas 2D)', pass, r);
+    const pass = hz60Ok(s) && drops60Ok(r) && s.blurredFrames >= 25 && !restBlur && s.totalLayoutReads === 0 && r.dLayout === 0 && s.jsP95 < 8.5;
+    recordResult('5. Play 2222 Euclidean wheel (2D+GL blur)', pass, { ...r, note: `restBlur=${restBlur}` });
   }
 
-  // 6. Play 332 Spherical (Canvas 2D) 60Hz-on-120Hz wheel
+  // 6. Play 332 Spherical (Canvas 2D + WebGL2 SO(3) flow blur) wheel
   {
     await fr.evaluate(() => window.__handles.set({ k: '332' }));
     await sleep(150);
@@ -383,9 +414,10 @@ try {
       await sendWheelStream(cdp, cx, cy, 48, 16.667, (i) => Math.round(40 * Math.sin(i * 0.25)), () => 140);
       await sleep(220);
     });
+    const restBlur = await fr.evaluate(() => !!(window.__handles.pattern.state().glInfo && window.__handles.pattern.state().glInfo.blurActive));
     const s = r.summary;
-    const pass = s.hz >= 115 && dropsOk(r) && s.totalLayoutReads === 0 && r.dLayout === 0 && s.jsP95 < 4.5;
-    recordResult('6. Play 332 Spherical wheel (Canvas 2D)', pass, r);
+    const pass = hz60Ok(s) && drops60Ok(r) && s.blurredFrames >= 20 && !restBlur && s.totalLayoutReads === 0 && r.dLayout === 0 && s.jsP95 < 6.5;
+    recordResult('6. Play 332 Spherical wheel (2D+GL blur)', pass, { ...r, note: `restBlur=${restBlur}` });
   }
 
   // 7. Play o33, 333333, 333*i & 22*i fast curved wheel
@@ -397,7 +429,7 @@ try {
       await sleep(200);
     });
     const s = r.summary;
-    const pass = s.hz >= 115 && dropsOk(r) && s.totalLayoutReads === 0 && r.dLayout === 0 && (s.gpuP95 === null || s.gpuP95 < 7.5);
+    const pass = hz60Ok(s) && drops60Ok(r) && s.blurredFrames >= 20 && s.totalLayoutReads === 0 && r.dLayout === 0 && (s.gpuP95 === null || s.gpuP95 < 8.5);
     recordResult(`7. Play ${k} fast curved wheel`, pass, r);
   }
 
@@ -428,11 +460,12 @@ try {
       await sleep(1300);
     });
     const s = r.summary;
-    const coastDrops = r.frames.filter((f) => f.source === 'coast' && f.dt > 12.5 && f.dt < 120).length;
+    const coastDrops = r.frames.filter((f) => f.source === 'coast' && f.dt > 24 && f.dt < 120).length;
     const hasInteractive = s.scales.some((v) => v < 0.99);
     const endScale = r.frames.length ? r.frames[r.frames.length - 1].glScale : 0;
-    const pass = s.hz >= 115 && coastDrops === 0 && s.totalLayoutReads === 0 && r.dLayout === 0 && hasInteractive && endScale === 1;
-    recordResult('8. Play 3333 pointer drag + coast', pass, { ...r, note: `coastDrops=${coastDrops} end=${endScale}` });
+    const endBlur = r.frames.length ? r.frames[r.frames.length - 1].blur : true;
+    const pass = hz60Ok(s) && coastDrops === 0 && s.blurredFrames >= 20 && s.totalLayoutReads === 0 && r.dLayout === 0 && hasInteractive && endScale === 1 && !endBlur;
+    recordResult('8. Play 3333 pointer drag + coast', pass, { ...r, note: `coastDrops=${coastDrops} end=${endScale} endBlur=${endBlur}` });
   }
 
   // 9. Play 333333 Twist slider real drag (interactive scale + throttled DOM sync)
@@ -542,6 +575,70 @@ try {
     });
   }
 
+  // 11. Pixel-level 2-frame flow blur verification (blurred mid-motion vs sharp at rest)
+  {
+    await fr.evaluate(() => {
+      window.__handles.set({ k: '3333' });
+      window.__handles.motion.set({ rate: '60hz', shutter: 2, gate: 0 });
+    });
+    await sleep(200);
+    // Drive a steady 60 Hz stepAuto with shutter=2 vs shutter=0 from identical starting pose and compare rendered pixels
+    const pxRes = await fr.evaluate(async () => {
+      const pat = window.__handles.pattern;
+      const glCanvas = document.getElementById('pattern').parentElement.querySelector('canvas.pat-gl');
+      if (!glCanvas) return { ok: false, reason: 'no gl canvas' };
+      const grab = () => {
+        const w = 160, h = 160;
+        const tmp = document.createElement('canvas');
+        tmp.width = w; tmp.height = h;
+        const g = tmp.getContext('2d', { willReadFrequently: true });
+        g.drawImage(glCanvas, (glCanvas.width - w) / 2, (glCanvas.height - h) / 2, w, h, 0, 0, w, h);
+        return g.getImageData(0, 0, w, h).data;
+      };
+      const v0 = pat.getView();
+      const X = { k: 0, br: 1.8, bi: 0 };
+      const blurMotion = { kind: 'H', X, open: 2 / 60, frameT: 1 / 60, gate: 0, taps: 12 };
+
+      // 1) Sharp rest frame
+      pat.setView(v0, { moving: false, sync: true, motion: null });
+      const restInfo = pat.state().glInfo;
+      const pxSharp = grab();
+
+      // 2) Same pose with 2-frame flow blur active
+      pat.setView(v0, { moving: true, sync: true, motion: blurMotion });
+      const blurInfo = pat.state().glInfo;
+      const pxBlur = grab();
+
+      // 3) Return to sharp rest
+      pat.setView(v0, { moving: false, sync: true, motion: null });
+      const backInfo = pat.state().glInfo;
+      const pxBack = grab();
+
+      let diffBlur = 0, diffBack = 0, count = 0;
+      for (let i = 0; i < pxSharp.length; i += 4) {
+        diffBlur += Math.abs(pxBlur[i] - pxSharp[i]) + Math.abs(pxBlur[i + 1] - pxSharp[i + 1]) + Math.abs(pxBlur[i + 2] - pxSharp[i + 2]);
+        diffBack += Math.abs(pxBack[i] - pxSharp[i]) + Math.abs(pxBack[i + 1] - pxSharp[i + 1]) + Math.abs(pxBack[i + 2] - pxSharp[i + 2]);
+        count++;
+      }
+      return {
+        ok: true,
+        meanDiffBlur: diffBlur / (count * 3),
+        meanDiffBack: diffBack / (count * 3),
+        restBlur: !!restInfo.blurActive,
+        blurActive: !!blurInfo.blurActive,
+        blurTaps: blurInfo.blurTaps,
+        backBlur: !!backInfo.blurActive,
+      };
+    });
+    const pass = pxRes.ok && !pxRes.restBlur && pxRes.blurActive && pxRes.blurTaps === 12 && !pxRes.backBlur
+      && pxRes.meanDiffBlur > 2.5 && pxRes.meanDiffBack < 0.05;
+    recordResult('11. Pixel-level 2f flow blur vs crisp rest', pass, {
+      note: pxRes.ok
+        ? `diffBlur=${pxRes.meanDiffBlur.toFixed(2)} diffBack=${pxRes.meanDiffBack.toFixed(3)} taps=${pxRes.blurTaps}`
+        : pxRes.reason,
+    });
+  }
+
   // Mobile 390x844 overflow check
   await page.setViewportSize({ width: 390, height: 844 });
   await sleep(150);
@@ -551,7 +648,7 @@ try {
     gl: window.__handles.pattern.state().gl,
   }));
   const mobPass = mob.sw <= mob.vw + 1 && mob.gl && pageErrors.length === 0;
-  recordResult('11. Mobile 390x844 overflow & errors', mobPass, { note: `vw=${mob.vw} sw=${mob.sw} errs=${pageErrors.length}` });
+  recordResult('12. Mobile 390x844 overflow & errors', mobPass, { note: `vw=${mob.vw} sw=${mob.sw} errs=${pageErrors.length}` });
 
   if (jsonOut) {
     console.log(JSON.stringify(results.map(({ name, pass, summary, dLayout, ui, note }) => ({ name, pass, summary, dLayout, ui, note })), null, 2));

@@ -12,6 +12,8 @@
 // is built on the CPU each frame and meets the ball along that hole's rim. Both sides of every surface are shaded:
 // the outside teal, the inside sand, as on the Classification page.
 
+import { createMotionPacer, parseMotionConfig } from '../../two-features-two-handles/src/motion-60hz.js';
+
 const MAXE = 12;
 const VS_BALL = `#version 300 es
 precision highp float;
@@ -486,11 +488,18 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
 
   const WHEEL_TAU = 26, WHEEL_EPS = 1e-4;
   let wRemAz = 0, wRemEl = 0, wRemZm = 0, wLeadAz = 0, wLeadEl = 0, wLeadZm = 0;
-  let wPrev = 0, wFrameMs = 8.3333, wFrameN = 0, wheeling = false;
-  function stepWheel(now) {
+  let wPrev = 0, wFrameMs = 16.6667, wFrameN = 0, wheeling = false;
+  const pacer = createMotionPacer(parseMotionConfig(
+    typeof location !== 'undefined' ? location.search : '',
+    typeof location !== 'undefined' ? location.hash : '',
+  ));
+  pacer.probeDisplayHz(14);
+  function stepWheel(now, dtOverrideMs = NaN) {
     if (!wheeling) return false;
     let dt = wFrameMs;
-    if (wPrev && Number.isFinite(now)) {
+    if (Number.isFinite(dtOverrideMs) && dtOverrideMs > 0) {
+      dt = Math.min(50, Math.max(2, dtOverrideMs));
+    } else if (wPrev && Number.isFinite(now)) {
       const raw = now - wPrev;
       if (raw >= 3 && raw <= 35) {
         const k = wFrameN < 6 ? 0.5 : 0.15;
@@ -563,14 +572,27 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     gl.bindVertexArray(null);
   }
 
-  function draw(now) {
-    raf = 0; dirty = false;
+  function draw(now, fromRaf = false) {
+    raf = 0;
+    let dtOverrideMs = NaN;
+    if (fromRaf) {
+      const easing = Math.abs(goal.r - radius) > 1e-4 || Math.abs(goal.c[0] - target[0]) > 1e-4 || Math.abs(goal.c[1] - target[1]) > 1e-4 || Math.abs(goal.c[2] - target[2]) > 1e-4;
+      const anim = wheeling || !!run || easing;
+      const isAutonomous = !!run && pts.size === 0;
+      const p = pacer.step(now, { force: !anim && dirty, policy: isAutonomous ? 'step' : 'catch' });
+      if (!p.draw) {
+        if (anim || dirty) request();
+        return;
+      }
+      dtOverrideMs = p.stepSec * 1000;
+    }
+    dirty = false;
     ensureSize();
-    stepRun(now);
-    const stillWheeling = stepWheel(now);
+    stepRun(now, dtOverrideMs);
+    const stillWheeling = stepWheel(now, dtOverrideMs);
     // ease the frame
     const k = 0.18;
-    let moving = stillWheeling;
+    let moving = stillWheeling || !!run;
     for (let i = 0; i < 3; i++) { const d = goal.c[i] - target[i]; if (Math.abs(d) > 1e-4) { target[i] += d * k; moving = true; } else target[i] = goal.c[i]; }
     { const d = goal.r - radius; if (Math.abs(d) > 1e-4) { radius += d * k; moving = true; } else radius = goal.r; }
     cam = matrices();
@@ -606,9 +628,11 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     placeLabels();
     onChange();
     if (moving) request();
+    else pacer.resetCadence();
   }
-  function request() { dirty = true; if (!raf) raf = requestAnimationFrame(draw); }
-  S.render = (now) => { if (raf) { cancelAnimationFrame(raf); raf = 0; } draw(now); };
+  const drawRaf = (now) => draw(now, true);
+  function request() { dirty = true; if (!raf) raf = requestAnimationFrame(drawRaf); }
+  S.render = (now) => { if (raf) { cancelAnimationFrame(raf); raf = 0; } draw(now, false); };
   S.request = request;
   S.wheeling = () => wheeling || !!run;
   S.setPose = (pose, deco, opts = null) => { S.pose = pose; if (deco) S.deco = deco; meshDirty = true; if (!opts || !opts.defer) request(); };
@@ -696,7 +720,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     try { canvas.setPointerCapture(ev.pointerId); } catch { /* a pointer a test made up: the drag works without */ }
     const soft = ev.pointerType === 'touch', busy = !!run || (soft && wheeling);
     const fast = (run ? Math.hypot(run.vx, run.vy) : 0) > CATCH_SPEED || (Math.abs(wRemAz) + Math.abs(wRemEl) + Math.abs(wLeadAz) + Math.abs(wLeadEl)) / TURN > CATCH_LEFT || Math.abs(wRemZm) + Math.abs(wLeadZm) > 0.05;
-    if (busy) { run = null; wRemAz = wRemEl = wRemZm = wLeadAz = wLeadEl = wLeadZm = 0; request(); }   // (it stops where it is)
+    if (busy) { run = null; wRemAz = wRemEl = wRemZm = wLeadAz = wLeadEl = wLeadZm = 0; wheeling = false; wPrev = 0; request(); }   // (it stops where it is)
     pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, soft });
     if (pts.size === 1) { moved = 0; caught = soft && busy && fast; rectDirty = true; const t = performance.now(); downAt = { x: ev.clientX, y: ev.clientY, t }; trail = [{ x: ev.clientX, y: ev.clientY, t }]; }
     if (pts.size === 2) { const [a, b] = [...pts.values()]; pinchD = Math.hypot(a.x - b.x, a.y - b.y); pinch0 = pinchD / S.view.zoom; pinchA = null; twistGone = 0; twistOn = false; trail = []; }
@@ -752,10 +776,13 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     kick();
     return true;
   };
-  /** One frame of a run (now: the frame's time, ms): what it goes in that time is put where a finger's move is put. */
-  function stepRun(now) {
+  /** One frame of a run (now: the frame's time, ms; dtOverrideMs: paced nominal step): what it goes in that time is put where a finger's move is put. */
+  function stepRun(now, dtOverrideMs = NaN) {
     if (!run) return;
-    const t = Number.isFinite(now) ? now : performance.now(), dt = run.prev ? Math.min(50, Math.max(2, t - run.prev)) : wFrameMs;
+    const t = Number.isFinite(now) ? now : performance.now();
+    const dt = Number.isFinite(dtOverrideMs) && dtOverrideMs > 0
+      ? Math.min(50, Math.max(2, dtOverrideMs))
+      : (run.prev ? Math.min(50, Math.max(2, t - run.prev)) : wFrameMs);
     run.prev = t;
     const k = Math.exp(-dt / RUN_TAU), far = RUN_TAU * (1 - k);
     wRemAz -= run.vx * far * TURN; wRemEl += run.vy * far * TURN;

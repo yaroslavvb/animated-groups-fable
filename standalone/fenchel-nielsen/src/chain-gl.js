@@ -1,8 +1,13 @@
-// chain-gl.js — WebGL2 instanced ribbon renderer for hyperbolic Voronoi chainmail on <canvas class="chain-gl">.
+// chain-gl.js — WebGL2 instanced ribbon renderer + 2-pass flow blur for hyperbolic Voronoi chainmail
+// and 2D-uploaded prints on <canvas class="chain-gl">.
 //
 // Inserts a WebGL2 canvas immediately before the 2D overlay canvas (#c2) inside .stage-disc and draws the circular
 // ground disc plus every chainmail collar/rim tier in a handful of instanced triangle-strip draw calls, matching
 // disc.js tier order, width scaling, dark borders, selection halos, and disc clipping with analytic SDF antialiasing.
+// When `motion` is provided (2-frame 60 Hz shutter), renders sharp into an FBO (or uploads a 2D print canvas) and
+// applies the 2-pass exact Lie-group flow blur (`FLOW_HYP_FS` or periodic `FLOW_PLANE_FS`) straight to screen.
+
+import { createFlowBlurPass, psuMaxTravel, eMaxTravelPx } from '../../two-features-two-handles/src/motion-60hz.js';
 
 const GROUND_VS = `#version 300 es
 precision highp float;
@@ -185,6 +190,65 @@ void main() {
   o = vec4(uColor.rgb * a, a);
 }`;
 
+const CONE_VS = `#version 300 es
+precision highp float;
+layout(location=0) in vec2 aCorner; // (-1,-1), (1,-1), (-1,1), (1,1)
+layout(location=1) in vec4 aDot;    // (cxCss, cyCss, radiusPx, strokeW)
+layout(location=2) in vec4 aFill;   // (r, g, b, a)
+layout(location=3) in vec4 aStroke; // (r, g, b, a)
+
+uniform vec2 uSize;
+uniform float uDpr;
+
+out vec2 vLocalPx;
+out float vRad;
+out float vStrokeW;
+out vec2 vCssPos;
+out vec4 vFill;
+out vec4 vStroke;
+
+void main() {
+  float pad = aDot.z + 0.5 * aDot.w + 1.0 / uDpr;
+  vec2 off = aCorner * pad;
+  vec2 pos = aDot.xy + off;
+  vLocalPx = off;
+  vRad = aDot.z;
+  vStrokeW = aDot.w;
+  vCssPos = pos;
+  vFill = aFill;
+  vStroke = aStroke;
+  gl_Position = vec4((2.0 * pos.x) / uSize.x - 1.0, 1.0 - (2.0 * pos.y) / uSize.y, 0.0, 1.0);
+}`;
+
+const CONE_FS = `#version 300 es
+precision highp float;
+in vec2 vLocalPx;
+in float vRad;
+in float vStrokeW;
+in vec2 vCssPos;
+in vec4 vFill;
+in vec4 vStroke;
+
+uniform vec2 uCenter;
+uniform float uRpx;
+uniform float uDpr;
+
+out vec4 o;
+void main() {
+  float dist = length(vLocalPx);
+  float rimCov = clamp(0.5 - (length(vCssPos - uCenter) - uRpx) * uDpr, 0.0, 1.0);
+  if (rimCov <= 0.002) discard;
+  float fillCov = clamp(0.5 - (dist - vRad) * uDpr, 0.0, 1.0) * vFill.a;
+  vec4 outC = vec4(vFill.rgb * fillCov, fillCov);
+  if (vStrokeW > 0.01 && vStroke.a > 0.01) {
+    float sCov = clamp(0.5 - (abs(dist - vRad) - 0.5 * vStrokeW) * uDpr, 0.0, 1.0) * vStroke.a;
+    outC = vec4(vStroke.rgb * sCov, sCov) + outC * (1.0 - sCov);
+  }
+  outC *= rimCov;
+  if (outC.a <= 0.002) discard;
+  o = outC;
+}`;
+
 function parseHexRgb(hex) {
   const n = parseInt(hex.slice(1), 16);
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
@@ -283,9 +347,12 @@ export function createChainGL(overlayCanvas) {
     return { prog, u };
   };
 
-  let groundP, ribbonP, dotP;
-  let emptyVao, instVbo, dotVbo, dotVao;
+  let groundP, ribbonP, dotP, coneP;
+  let emptyVao, instVbo, dotVbo, dotVao, coneVbo, coneVao;
+  let flowBlur = null;
+  let lastBlurActive = false, lastBlurTaps = 0, lastDrewCones = false;
   let instBuf = new Float32Array(256 * 9);
+  let coneBuf = new Float32Array(256 * 12);
   const polyCache = new Map();
   let lastCollarRef = null;
 
@@ -293,6 +360,7 @@ export function createChainGL(overlayCanvas) {
     groundP = compile(GROUND_VS, GROUND_FS);
     ribbonP = compile(RIBBON_VS, RIBBON_FS);
     dotP = compile(DOT_VS, DOT_FS);
+    coneP = compile(CONE_VS, CONE_FS);
 
     emptyVao = gl.createVertexArray();
     instVbo = gl.createBuffer();
@@ -312,9 +380,27 @@ export function createChainGL(overlayCanvas) {
       gl.vertexAttribPointer(1 + k, 3, gl.FLOAT, false, 36, k * 12);
       gl.vertexAttribDivisor(1 + k, 1);
     }
+
+    coneVao = gl.createVertexArray();
+    gl.bindVertexArray(coneVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, dotVbo);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
+    coneVbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, coneVbo);
+    gl.bufferData(gl.ARRAY_BUFFER, coneBuf.byteLength, gl.DYNAMIC_DRAW);
+    for (let k = 0; k < 3; k++) {
+      gl.enableVertexAttribArray(1 + k);
+      gl.vertexAttribPointer(1 + k, 4, gl.FLOAT, false, 48, k * 16);
+      gl.vertexAttribDivisor(1 + k, 1);
+    }
     gl.bindVertexArray(null);
+    flowBlur = createFlowBlurPass(gl);
     polyCache.clear();
     lastCollarRef = null;
+    lastBlurActive = false;
+    lastBlurTaps = 0;
+    lastDrewCones = false;
     ready = true;
   }
 
@@ -386,9 +472,24 @@ export function createChainGL(overlayCanvas) {
     gl.bufferData(gl.ARRAY_BUFFER, instBuf.byteLength, gl.DYNAMIC_DRAW);
   }
 
+  function ensureConeCap(count) {
+    const need = count * 12;
+    if (need <= coneBuf.length) return;
+    let next = coneBuf.length;
+    while (next < need) next *= 2;
+    coneBuf = new Float32Array(next);
+    gl.bindBuffer(gl.ARRAY_BUFFER, coneVbo);
+    gl.bufferData(gl.ARRAY_BUFFER, coneBuf.byteLength, gl.DYNAMIC_DRAW);
+  }
+
+  function safeHexRgb(hex, fallback) {
+    if (typeof hex === 'string' && hex.length >= 7 && hex[0] === '#') return parseHexRgb(hex);
+    return fallback;
+  }
+
   function drawFrame(args) {
     if (!ready || lost) return false;
-    const { W, H, dpr, cx, cy, Rpx, ground, edge, dark, ribbon, collar, byF, rims, colors, selC, n } = args;
+    const { W, H, dpr, cx, cy, Rpx, ground, edge, dark, ribbon, collar, byF, rims, colors, selC, n, motion = null, cones = null, mark = null, ink = null } = args;
     const wPx = Math.max(2, Math.round(W * dpr));
     const hPx = Math.max(2, Math.round(H * dpr));
     if (glCanvas.width !== wPx || glCanvas.height !== hPx) {
@@ -404,11 +505,19 @@ export function createChainGL(overlayCanvas) {
       lastCollarRef = collar;
     }
 
-    gl.viewport(0, 0, wPx, hPx);
+    const useBlur = !!(motion && motion.open > 0 && flowBlur && flowBlur.isReady() && psuMaxTravel(motion.X, motion.open) * Rpx >= 0.35);
+    if (useBlur) {
+      flowBlur.beginSharp(wPx, hPx);
+    } else {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, wPx, hPx);
+      gl.disable(gl.DEPTH_TEST);
+      gl.disable(gl.CULL_FACE);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
 
     // 1. Ground disc
     const gRgb = parseHexRgb(ground);
@@ -429,7 +538,6 @@ export function createChainGL(overlayCanvas) {
 
     const edgeRgb = parseHexRgb(edge);
     const hiCol = dark ? [1, 214 / 255, 64 / 255, 0.9] : [1, 196 / 255, 0, 0.95];
-    const rib2 = ribbon * 2;
     const hasRims = !!(rims && rims.length);
 
     let rimByF = null;
@@ -533,7 +641,130 @@ export function createChainGL(overlayCanvas) {
       }
     }
 
+    // 3. During flow blur, render cone-point dots into sharpFbo so they blur along the exact same hyperbolic flow
+    // (at rest, disc.js draws them on the 2D overlay identically as before).
+    lastDrewCones = false;
+    if (useBlur && cones && cones.length) {
+      const inkRgb = safeHexRgb(ink, dark ? [0.91, 0.91, 0.93] : [0.133, 0.133, 0.165]);
+      ensureConeCap(cones.length);
+      let count = 0;
+      const bigList = [];
+      for (let i = 0; i < cones.length; i++) {
+        const c = cones[i];
+        if (c.port) continue;
+        if (mark && mark.has(c.f)) { bigList.push(c); continue; }
+        const k = Rpx / (1 + c.p[2]);
+        const r = Math.max(0.7, Math.min(4.2, 0.045 * k));
+        if (r < 0.9) continue;
+        const o = count * 12;
+        coneBuf[o] = cx + k * c.p[0];
+        coneBuf[o + 1] = cy - k * c.p[1];
+        coneBuf[o + 2] = mark ? r * 0.8 : r;
+        coneBuf[o + 3] = 0;
+        coneBuf[o + 4] = inkRgb[0]; coneBuf[o + 5] = inkRgb[1]; coneBuf[o + 6] = inkRgb[2]; coneBuf[o + 7] = 1;
+        coneBuf[o + 8] = 0; coneBuf[o + 9] = 0; coneBuf[o + 10] = 0; coneBuf[o + 11] = 0;
+        count++;
+      }
+      for (let i = 0; i < bigList.length; i++) {
+        const c = bigList[i];
+        const k = Rpx / (1 + c.p[2]);
+        const r2 = Math.max(1.6, Math.min(8.5, 0.1 * k));
+        const fc = safeHexRgb(colors[c.f], inkRgb);
+        const o = count * 12;
+        coneBuf[o] = cx + k * c.p[0];
+        coneBuf[o + 1] = cy - k * c.p[1];
+        coneBuf[o + 2] = r2;
+        coneBuf[o + 3] = Math.max(0.6, r2 * 0.22);
+        coneBuf[o + 4] = fc[0]; coneBuf[o + 5] = fc[1]; coneBuf[o + 6] = fc[2]; coneBuf[o + 7] = 1;
+        coneBuf[o + 8] = inkRgb[0]; coneBuf[o + 9] = inkRgb[1]; coneBuf[o + 10] = inkRgb[2]; coneBuf[o + 11] = 1;
+        count++;
+      }
+      if (count > 0) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, coneVbo);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, coneBuf.subarray(0, count * 12));
+        gl.useProgram(coneP.prog);
+        gl.bindVertexArray(coneVao);
+        gl.uniform2f(coneP.u.uSize, W, H);
+        gl.uniform2f(coneP.u.uCenter, cx, cy);
+        gl.uniform1f(coneP.u.uRpx, Rpx);
+        gl.uniform1f(coneP.u.uDpr, dpr);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+      }
+      lastDrewCones = true;
+    }
+
+    if (useBlur) {
+      flowBlur.applyBlur({
+        kind: 'H',
+        gW: W,
+        gH: H,
+        cxL: cx,
+        cyL: cy,
+        scalePx: Rpx,
+        dstW: wPx,
+        dstH: hPx,
+        motion,
+      });
+      lastBlurActive = true;
+      lastBlurTaps = motion.taps || 12;
+    } else {
+      lastBlurActive = false;
+      lastBlurTaps = 0;
+    }
+
     gl.bindVertexArray(null);
+    return true;
+  }
+
+  /** Upload a sharp 2D pattern canvas (Weave, 2222, Prints, Funnels) and run the 2-pass WebGL2 flow blur. */
+  function blurCanvas2D({ sourceCanvas, W, H, dpr, cx, cy, Rpx, scaleE, kind = 'H', motion = null }) {
+    if (!ready || lost || !flowBlur || !flowBlur.isReady() || !sourceCanvas || !motion || !(motion.open > 0) || !W || !H) {
+      lastBlurActive = false;
+      lastBlurTaps = 0;
+      lastDrewCones = false;
+      return false;
+    }
+    const scalePx = kind === 'E' ? scaleE : Rpx;
+    const travel = kind === 'E'
+      ? eMaxTravelPx(motion.X, motion.open, W, H, cx, cy, scalePx)
+      : psuMaxTravel(motion.X, motion.open) * scalePx;
+    if (travel < 0.35) {
+      lastBlurActive = false;
+      lastBlurTaps = 0;
+      lastDrewCones = false;
+      return false;
+    }
+    const wPx = Math.max(2, Math.round(W * dpr));
+    const hPx = Math.max(2, Math.round(H * dpr));
+    if (glCanvas.width !== wPx || glCanvas.height !== hPx) {
+      glCanvas.width = wPx;
+      glCanvas.height = hPx;
+    }
+    if (!active) {
+      glCanvas.style.visibility = '';
+      active = true;
+    }
+    if (!flowBlur.uploadCanvas(sourceCanvas)) {
+      lastBlurActive = false;
+      lastBlurTaps = 0;
+      lastDrewCones = false;
+      return false;
+    }
+    flowBlur.applyBlur({
+      kind,
+      gW: W,
+      gH: H,
+      cxL: cx,
+      cyL: cy,
+      scalePx,
+      dstW: wPx,
+      dstH: hPx,
+      motion,
+    });
+    lastArgs = null;
+    lastBlurActive = true;
+    lastBlurTaps = motion.taps || 12;
+    lastDrewCones = true;
     return true;
   }
 
@@ -541,9 +772,15 @@ export function createChainGL(overlayCanvas) {
     canvas: glCanvas,
     isReady: () => ready && !lost,
     isActive: () => active,
+    blurInfo: () => ({ blurActive: lastBlurActive, blurTaps: lastBlurTaps, drewCones: lastDrewCones }),
     setVisible(on) {
       const want = !!on;
-      if (!want) lastArgs = null;
+      if (!want) {
+        lastArgs = null;
+        lastBlurActive = false;
+        lastBlurTaps = 0;
+        lastDrewCones = false;
+      }
       if (active === want) return;
       active = want;
       glCanvas.style.visibility = want ? '' : 'hidden';
@@ -552,8 +789,9 @@ export function createChainGL(overlayCanvas) {
       lastArgs = args;
       return drawFrame(args);
     },
+    blurCanvas2D,
     redraw() {
-      if (active && lastArgs) drawFrame(lastArgs);
+      if (active && lastArgs) drawFrame({ ...lastArgs, motion: null });
     },
   };
 }

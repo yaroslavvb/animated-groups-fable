@@ -88,6 +88,7 @@ const dbgGraphWrap = $('#dbg-graph-wrap');
 const dbgMotionBtns = [...document.querySelectorAll('[data-dbg-motion]')];
 const dbgSpeedBtns = [...document.querySelectorAll('[data-dbg-speed]')];
 const dbgScaleBtns = [...document.querySelectorAll('[data-dbg-scale]')];
+const dbgShutterBtns = [...document.querySelectorAll('[data-dbg-shutter]')];
 const dbgHzEl = $('#dbg-hz');
 const dbgDriftEl = $('#dbg-drift');
 const dbgFpsEl = $('#dbg-fps');
@@ -1038,6 +1039,9 @@ function syncDebugControls() {
   for (const b of dbgMotionBtns) b.setAttribute('aria-pressed', String(b.dataset.dbgMotion === debugMode));
   for (const b of dbgSpeedBtns) b.setAttribute('aria-pressed', String(b.dataset.dbgSpeed === debugSpeed));
   for (const b of dbgScaleBtns) b.setAttribute('aria-pressed', String(b.dataset.dbgScale === debugScaleMode));
+  const mc = pattern.getMotionConfig();
+  const shutterKey = mc.rate === 'native' ? 'native-0' : `60-${Math.round(mc.shutter)}`;
+  for (const b of dbgShutterBtns) b.setAttribute('aria-pressed', String(b.dataset.dbgShutter === shutterKey));
   if (dbgHudScale) {
     dbgHudScale.setAttribute('aria-pressed', String(dbgUseScale()));
     dbgHudScale.textContent = debugScaleMode === 'auto' ? 'Auto' : debugScaleMode === 'half' ? '½×' : '1×';
@@ -1063,7 +1067,12 @@ function renderDebugDOM(snap) {
       ? `drift ${snap.drift.min.toFixed(1)}..+${snap.drift.max.toFixed(1)} ms · ${snap.samples}s${coiTag}`
       : `est ~${snap.unverifiedHz ? snap.unverifiedHz.toFixed(1) : '—'} Hz · ${snap.samples}s${coiTag}`;
   }
-  if (dbgFpsEl) dbgFpsEl.textContent = `${snap.fps > 0 ? snap.fps : '—'} FPS · ${snap.dtMs > 0 ? snap.dtMs.toFixed(2) : '—'} ms`;
+  const ps = pattern.state();
+  const gi = ps.glInfo || {};
+  const mc = ps.motion || pattern.getMotionConfig();
+  const blurTag = mc.shutter > 0 ? ` · ${mc.shutter}f blur` : ' · sharp';
+  const drawHzTxt = `${Math.round(mc.drawHz || 60)} Hz draw${blurTag}`;
+  if (dbgFpsEl) dbgFpsEl.textContent = `${snap.fps > 0 ? snap.fps : '—'} rAF · ${drawHzTxt}`;
   if (dbgIdealEl) dbgIdealEl.textContent = `target ${snap.idealMs.toFixed(2)} ms · lock ${snap.goodSeconds}s`;
   if (dbgJitterEl) {
     dbgJitterEl.textContent = `±${Math.abs(snap.jitterMs).toFixed(1)}ms · ph ${(snap.phaseP95Ms || 0).toFixed(2)} · eo ${(snap.eoRafMs || 0).toFixed(1)}`;
@@ -1076,15 +1085,14 @@ function renderDebugDOM(snap) {
       ? `in ${snap.inputLatencyMs.toFixed(1)} · JS ${snap.renderP50Ms.toFixed(2)} ms`
       : `rAF ${snap.rafLatencyP50Ms.toFixed(1)} · JS ${snap.renderP50Ms.toFixed(2)} ms`;
   }
-  const ps = pattern.state();
-  const gi = ps.glInfo || {};
   const dim = gi.targetW && gi.targetH ? (gi.targetW === gi.targetH ? `${gi.targetW}²` : `${gi.targetW}×${gi.targetH}`) : '';
   const scPct = `${Math.round(snap.glScale * 100)}%`;
   if (dbgGpuEl) {
     if (ps.gl) {
+      const bTxt = gi.blurActive ? ` · ${gi.blurTaps}×${gi.blurTaps} blur` : '';
       dbgGpuEl.textContent = snap.gpuP50Ms !== null
-        ? `GL2 ${snap.gpuP50Ms.toFixed(1)}/${snap.gpuP95Ms.toFixed(1)}ms · ${dim} (${scPct})`
-        : `GL2 · ${dim} (${scPct})${gi.mode === 'direct' ? ' · direct' : ''}`;
+        ? `GL2 ${snap.gpuP50Ms.toFixed(1)}/${snap.gpuP95Ms.toFixed(1)}ms · ${dim} (${scPct})${bTxt}`
+        : `GL2 · ${dim} (${scPct})${bTxt}${gi.mode === 'direct' ? ' · direct' : ''}`;
     } else {
       dbgGpuEl.textContent = `2D fallback${gi.initError ? ` (${gi.initError})` : ''} · ${gi.canvasW || 0}×${gi.canvasH || 0}`;
     }
@@ -1099,7 +1107,7 @@ function renderDebugDOM(snap) {
       const gpuTxt = ps.gl
         ? (snap.gpuP50Ms !== null ? ` · GL2 ${snap.gpuP50Ms.toFixed(1)}ms` : ` · GL2 ${dim}`)
         : ' · 2D';
-      dbgHudText.textContent = `${hzTxt} · ${snap.fps || '—'} FPS · ±${Math.abs(snap.jitterMs).toFixed(1)}ms · ${snap.stutters} stut · ${snap.microJerks || 0} micro${gpuTxt} · ${scPct}`;
+      dbgHudText.textContent = `${hzTxt} · ${drawHzTxt} · ±${Math.abs(snap.jitterMs).toFixed(1)}ms · ${snap.stutters} stut${gpuTxt} · ${scPct}`;
     }
   }
 }
@@ -1110,45 +1118,34 @@ function debugTick(rafTs) {
   const nowStart = performance.now();
   debugMonitor.beginFrame(nowStart, rafTs);
   if (debugRunning && !pattern.isUserInteracting() && !glideState && !(followState && followState.active)) {
-    const T = debugMonitor.lockedPeriodMs();
     const rTs = Number.isFinite(rafTs) && rafTs > 0 ? rafTs : nowStart;
-    let dt;
-    if (debugPrevRafTs > 0) {
-      const rawDt = rTs - debugPrevRafTs;
-      const baseT = T > 0 ? T : (debugMonitor.fpsDecimal > 1 ? 1000 / debugMonitor.fpsDecimal : 8.3333);
-      if (rawDt > 0 && rawDt < 250 && baseT > 0) {
-        const nTicks = Math.max(1, Math.min(8, Math.round(rawDt / baseT)));
-        dt = T > 0 ? nTicks * T : clamp(rawDt, 1, 50);
-      } else {
-        dt = clamp(rawDt > 0 ? rawDt : (T > 0 ? T : 8.3333), 1, 50);
-      }
-    } else {
-      dt = T > 0 ? T : 8.3333;
-    }
     debugPrevRafTs = rTs;
     debugPrevTs = nowStart;
     if (debugMode === 'twist' && !isStill()) {
-      const twRate = 0.16 * (DEBUG_SPEEDS[debugSpeed] / DEBUG_SPEEDS.med);
-      let nextTw = state.tw + twRate * (dt / 1000);
-      if (nextTw >= 0.5) nextTw -= 1.0;
-      state.tw = nextTw;
-      if (isMulti()) state.tws[state.active] = state.tw;
-      drawPattern({ keepView: true, moving: dbgUseScale(), scaleOverride: dbgScaleOverride(), frameTs: rafTs });
-      if (!isPatternFs() && nowStart - lastTwistViewTs >= 33) {
-        lastTwistViewTs = nowStart;
-        stage.decorate();
-        stage.R.render();
-      }
-      if (!debugZeroDom && nowStart - lastTwistSyncTs >= 120) {
-        lastTwistSyncTs = nowStart;
-        suppressSlider = true;
-        twScrub.set(twToU(state.tw));
-        suppressSlider = false;
-        valTw.textContent = fmtSigned(state.tw, 3);
-        outTw.textContent = fmtSigned(state.tw, 3);
+      const p = pattern.pacer.step(rTs, { policy: 'step' });
+      if (p.draw) {
+        const twRate = 0.16 * (DEBUG_SPEEDS[debugSpeed] / DEBUG_SPEEDS.med);
+        let nextTw = state.tw + twRate * p.stepSec;
+        if (nextTw >= 0.5) nextTw -= 1.0;
+        state.tw = nextTw;
+        if (isMulti()) state.tws[state.active] = state.tw;
+        drawPattern({ keepView: true, moving: dbgUseScale(), scaleOverride: dbgScaleOverride(), frameTs: rafTs });
+        if (!isPatternFs() && nowStart - lastTwistViewTs >= 33) {
+          lastTwistViewTs = nowStart;
+          stage.decorate();
+          stage.R.render();
+        }
+        if (!debugZeroDom && nowStart - lastTwistSyncTs >= 120) {
+          lastTwistSyncTs = nowStart;
+          suppressSlider = true;
+          twScrub.set(twToU(state.tw));
+          suppressSlider = false;
+          valTw.textContent = fmtSigned(state.tw, 3);
+          outTw.textContent = fmtSigned(state.tw, 3);
+        }
       }
     } else {
-      pattern.stepAuto(dt, { speed: DEBUG_SPEEDS[debugSpeed], angle: 0, useScale: dbgUseScale(), scaleOverride: dbgScaleOverride(), frameTs: rafTs });
+      pattern.stepAutoPaced(rTs, { speed: DEBUG_SPEEDS[debugSpeed], angle: 0, useScale: dbgUseScale(), scaleOverride: dbgScaleOverride() });
     }
   } else {
     debugPrevTs = 0;
@@ -1442,6 +1439,17 @@ for (const b of dbgSpeedBtns) {
 }
 for (const b of dbgScaleBtns) {
   b.addEventListener('click', () => setDebugScale(b.dataset.dbgScale));
+}
+for (const b of dbgShutterBtns) {
+  b.addEventListener('click', () => {
+    const [r, s] = String(b.dataset.dbgShutter || '60-2').split('-');
+    pattern.setMotionConfig({ rate: r === 'native' ? 'native' : '60hz', shutter: Number(s) || 0 });
+    debugPrevTs = 0;
+    debugPrevRafTs = 0;
+    if (tab === 'debug') debugMonitor.resync('Motion mode updated...', true);
+    syncDebugControls();
+    if (!debugRunning) pattern.clearMotionBlur();
+  });
 }
 
 const recordDbgInput = (e) => {
@@ -1744,6 +1752,14 @@ window.__handles = {
   },
   debug() { return debugSummary(); },
   debugSnapshot() { return debugMonitor.snapshot(); },
+  motion: {
+    get: () => pattern.getMotionConfig(),
+    set: (cfg) => {
+      const s = pattern.setMotionConfig(cfg);
+      syncDebugControls();
+      return s;
+    },
+  },
   coi() { return coiCtrl ? coiCtrl.getState() : null; },
   trace: {
     start(opts) {

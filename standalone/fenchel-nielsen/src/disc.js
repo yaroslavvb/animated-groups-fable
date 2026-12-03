@@ -15,6 +15,7 @@
 
 import { apply, mcross, unitPt, fromDisc } from './hyp.js';
 import { createChainGL } from './chain-gl.js';
+import { psuMaxTravel, eMaxTravelPx } from '../../two-features-two-handles/src/motion-60hz.js';
 
 /** The curves drawn in an open funnel: how far beyond its cuff each runs. And how far beyond the cuff its name stands. */
 const FUNNEL_LEVELS = [0.5, 1, 1.5, 2, 2.5, 3], FUNNEL_NAME_AT = 0.45;
@@ -45,7 +46,9 @@ const EDGE_MIN = 0.8, EDGE_FLOOR = 0.2;
 const mixHex = (a, b, t) => { const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16), ch = (s) => Math.round(((pa >> s) & 255) * (1 - t) + ((pb >> s) & 255) * t); return `rgb(${ch(16)},${ch(8)},${ch(0)})`; };
 
 export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEnd = () => {}, onReset = () => {}, onMotion = () => {}, coast = () => false } = {}) {
-  const ctx = canvas.getContext('2d');
+  const baseCtx = canvas.getContext('2d');
+  let ctx = baseCtx;
+  let pat2d = null, pat2dCtx = null;
   const chainGL = createChainGL(canvas);
   const textWidths = new Map();
   const D = { canvas, kind: 'H', scaleE: 1 };
@@ -104,8 +107,9 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   D.draw = (o) => {
     D.kind = o.kind;
     ensureSize();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, W, H);
+    baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    baseCtx.clearRect(0, 0, W, H);
+    ctx = baseCtx;
     const dark = !!o.dark, ground = dark ? '#172220' : '#f3faf8', ink = o.ink || (dark ? '#e8e8ee' : '#22222a'), edge = dark ? '#0c1211' : '#1d1d24';
     // o.over: the print is drawn by the pane under this canvas; here only what is said about it (what is chosen, the
     // names, the cuts as lines, what Cut would do)
@@ -132,9 +136,28 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     // (a surface with open funnels is drawn here in 2D: the funnels' tint lies under the ribbons)
     const funnels = o.kind === 'H' && !over && sc.funnels && sc.funnels.length ? sc.funnels : null;
     if (chainGL && chainGL.isReady() && o.kind === 'H' && !over && !funnels && !(o.weave && o.weave.length) && canUseChainGL(o.collar)) {
-      usedGL = chainGL.render({ W, H, dpr, cx, cy, Rpx, ground, edge, dark, ribbon: RIB, collar: o.collar, byF, rims: sc.rims, colors: o.colors, selC, n });
+      usedGL = chainGL.render({ W, H, dpr, cx, cy, Rpx, ground, edge, dark, ribbon: RIB, collar: o.collar, byF, rims: sc.rims, colors: o.colors, selC, n, motion: o.motion || null, cones: sc.cones, mark: o.mark || null, ink });
     }
-    if (!usedGL && chainGL) chainGL.setVisible(false);
+    const glDrewCones = usedGL && !!(chainGL && chainGL.blurInfo && chainGL.blurInfo().drewCones);
+    const wants2DBlur = !usedGL && !over && !!(o.motion && o.motion.open > 0 && chainGL && chainGL.isReady()) && (
+      o.kind === 'E'
+        ? eMaxTravelPx(o.motion.X, o.motion.open, W, H, cx, cy, D.scaleE) >= 0.35
+        : psuMaxTravel(o.motion.X, o.motion.open) * Rpx >= 0.35
+    );
+    if (!usedGL && !wants2DBlur && chainGL) chainGL.setVisible(false);
+    if (wants2DBlur) {
+      if (!pat2d) {
+        pat2d = document.createElement('canvas');
+        pat2dCtx = pat2d.getContext('2d');
+      }
+      if (pat2d.width !== canvas.width || pat2d.height !== canvas.height) {
+        pat2d.width = canvas.width;
+        pat2d.height = canvas.height;
+      }
+      pat2dCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      pat2dCtx.clearRect(0, 0, W, H);
+      ctx = pat2dCtx;
+    }
 
     ctx.save();
     ctx.beginPath();
@@ -430,25 +453,27 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     // ---- the cone points themselves
     // (a cut is shown by the cone points it parts, not by a line: those on its carved side are drawn large, in their colour)
     const big = o.mark || null;
-    const bigCones = [];
-    let hasPlainDots = false;
-    ctx.beginPath();
-    for (const c of sc.cones) {
-      if (c.port) continue;                                               // (an end of a handle is no point: its comma is all of it)
-      if (over && !(big && big.has(c.f))) continue;                       // (the pane marks the cone points itself)
-      if (big && big.has(c.f)) { bigCones.push(c); continue; }
-      const k = scaleAt(c.p), r = Math.max(0.7, Math.min(4.2, 0.045 * k));
-      if (r < 0.9) continue;
-      const x = X(c.p), y = Y(c.p), rr = big ? r * 0.8 : r;
-      ctx.moveTo(x + rr, y);
-      ctx.arc(x, y, rr, 0, TAU);
-      hasPlainDots = true;
-    }
-    if (hasPlainDots) { ctx.fillStyle = ink; ctx.fill(); }
-    for (const c of bigCones) {
-      const k = scaleAt(c.p), R2 = Math.max(1.6, Math.min(8.5, 0.1 * k));
-      ctx.beginPath(); ctx.arc(X(c.p), Y(c.p), R2, 0, TAU); ctx.fillStyle = o.colors[c.f]; ctx.fill();
-      ctx.lineWidth = Math.max(0.6, R2 * 0.22); ctx.strokeStyle = ink; ctx.stroke();
+    if (!glDrewCones) {
+      const bigCones = [];
+      let hasPlainDots = false;
+      ctx.beginPath();
+      for (const c of sc.cones) {
+        if (c.port) continue;                                               // (an end of a handle is no point: its comma is all of it)
+        if (over && !(big && big.has(c.f))) continue;                       // (the pane marks the cone points itself)
+        if (big && big.has(c.f)) { bigCones.push(c); continue; }
+        const k = scaleAt(c.p), r = Math.max(0.7, Math.min(4.2, 0.045 * k));
+        if (r < 0.9) continue;
+        const x = X(c.p), y = Y(c.p), rr = big ? r * 0.8 : r;
+        ctx.moveTo(x + rr, y);
+        ctx.arc(x, y, rr, 0, TAU);
+        hasPlainDots = true;
+      }
+      if (hasPlainDots) { ctx.fillStyle = ink; ctx.fill(); }
+      for (const c of bigCones) {
+        const k = scaleAt(c.p), R2 = Math.max(1.6, Math.min(8.5, 0.1 * k));
+        ctx.beginPath(); ctx.arc(X(c.p), Y(c.p), R2, 0, TAU); ctx.fillStyle = o.colors[c.f]; ctx.fill();
+        ctx.lineWidth = Math.max(0.6, R2 * 0.22); ctx.strokeStyle = ink; ctx.stroke();
+      }
     }
     // ---- the cuffs of the open funnels: where the pattern ends, a line in the funnel's colour (lit when it is chosen)
     for (const [f, g] of funnelArt) {
@@ -555,6 +580,20 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         ctx.strokeStyle = g; ctx.stroke(f.path);
       }
       ctx.lineCap = 'round';
+    }
+    if (wants2DBlur) {
+      ctx.restore();
+      const blurred2D = chainGL.blurCanvas2D({ sourceCanvas: pat2d, W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, kind: o.kind, motion: o.motion });
+      ctx = baseCtx;
+      if (!blurred2D) {
+        chainGL.setVisible(false);
+        ctx.drawImage(pat2d, 0, 0, W, H);
+      }
+      ctx.save();
+      ctx.beginPath();
+      if (o.kind === 'H') ctx.arc(cx, cy, Rpx, 0, TAU); else ctx.rect(0, 0, W, H);
+      ctx.clip();
+      ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     }
     // ---- what Cut would do: the arc between the two chosen, and the cut round them
     if (o.preview && o.preview.a) {
@@ -854,10 +893,13 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     if (ev.type === 'pointermove') move(ev); else up(ev);
     return true;
   };
-  /** One frame of a coast (now: the frame's time, ms); true while it goes on. */
-  const stepCoast = (now) => {
+  /** One frame of a coast (now: the frame's time, ms; dtOverrideMs: paced nominal step); true while it goes on. */
+  const stepCoast = (now, dtOverrideMs = NaN) => {
     if (!coasting) return false;
-    const c = coasting, dt = c.prev ? Math.min(50, Math.max(2, now - c.prev)) : frameMs;
+    const c = coasting;
+    const dt = Number.isFinite(dtOverrideMs) && dtOverrideMs > 0
+      ? Math.min(50, Math.max(2, dtOverrideMs))
+      : (c.prev ? Math.min(50, Math.max(2, now - c.prev)) : frameMs);
     c.prev = now;
     const k = Math.exp(-dt / FADE), dx = c.vx * FADE * (1 - k), dy = c.vy * FADE * (1 - k);
     c.vx *= k; c.vy *= k;
@@ -912,10 +954,12 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     swipe(dx, dy, Number.isFinite(ev.timeStamp) ? ev.timeStamp : performance.now());
     return true;
   };
-  /** One frame of a run (now: the frame's time, ms): what it goes in that time is one more piece of the swipe. */
-  const stepRun = (now) => {
+  /** One frame of a run (now: the frame's time, ms; dtOverrideMs: paced nominal step): what it goes in that time is one more piece of the swipe. */
+  const stepRun = (now, dtOverrideMs = NaN) => {
     if (!run) return false;
-    const dt = run.prev ? Math.min(50, Math.max(2, now - run.prev)) : frameMs;
+    const dt = Number.isFinite(dtOverrideMs) && dtOverrideMs > 0
+      ? Math.min(50, Math.max(2, dtOverrideMs))
+      : (run.prev ? Math.min(50, Math.max(2, now - run.prev)) : frameMs);
     run.prev = now;
     const k = Math.exp(-dt / RUN_TAU), far = RUN_TAU * (1 - k);
     swipe(-run.vx * far, -run.vy * far, now);
@@ -925,11 +969,16 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   };
   /** Is the picture still on its way (a swipe being played out, a run, a coast, a move of the finger not yet made)? */
   D.moving = () => wheeling || !!coasting || !!pend || !!run;
-  /** One frame of the swipe being played out (now: the frame's time, ms); true while there is more to come. */
-  const stepWheel = (now) => {
+  D.holding = () => pts.size === 1 && performance.now() - heldAt < HOLD_MS;
+  D.hasHand = () => pts.size > 0;
+  D.isAutonomous = () => !!(coasting || run) && pts.size === 0 && !pend;
+  /** One frame of the swipe being played out (now: the frame's time, ms; dtOverrideMs: paced step); true while there is more to come. */
+  const stepWheel = (now, dtOverrideMs = NaN) => {
     if (!wheeling) return false;
     let dt = frameMs;
-    if (wPrev) {
+    if (Number.isFinite(dtOverrideMs) && dtOverrideMs > 0) {
+      dt = Math.min(50, Math.max(2, dtOverrideMs));
+    } else if (wPrev) {
       const raw = now - wPrev;
       if (raw >= 3 && raw <= 35) {
         const k = frameN < 6 ? 0.5 : 0.15;
@@ -971,17 +1020,23 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     return more;
   };
   /**
-   * One frame (now: its time, ms): the finger's moves since the last one are made, and a swipe or a coast goes one
-   * step on. True while the page should ask for another frame: there is more to come without the finger, or a hand
-   * is down and at work (HOLD_MS).
+   * One frame (now: its time, ms; dtOverrideMs: paced nominal step): the finger's moves since the last one are made,
+   * and a swipe or a coast goes one step on. True while the page should ask for another frame: there is more to come
+   * without the finger, or a hand is down and at work (HOLD_MS).
    */
-  D.step = (now) => { flush(); const g = stepRun(now), w = stepWheel(now), c = stepCoast(now); return g || w || c || (pts.size === 1 && performance.now() - heldAt < HOLD_MS); };
+  D.step = (now, dtOverrideMs = NaN) => {
+    flush();
+    const g = stepRun(now, dtOverrideMs), w = stepWheel(now, dtOverrideMs), c = stepCoast(now, dtOverrideMs);
+    return g || w || c || (pts.size === 1 && performance.now() - heldAt < HOLD_MS);
+  };
   /** Drop every move still on its way (the page shows another pattern, or the same one from its opening place). */
   D.stop = () => { pend = null; last = null; coasting = null; run = null; wheeling = false; rem = [0, 0]; lead = [0, 0]; acc = [0, 0]; wPrev = 0; wayEnds(); };
   canvas.addEventListener('wheel', D.wheel, { passive: false });
   canvas.addEventListener('dblclick', () => onReset());
   D.redrawGL = () => { if (chainGL) chainGL.redraw(); };
   D.chainGL = () => !!(chainGL && chainGL.isActive());
+  D.blurInfo = () => (chainGL && chainGL.blurInfo ? chainGL.blurInfo() : { blurActive: false, blurTaps: 0, drewCones: false });
+  D.Rpx = () => { ensureSize(); return Rpx; };
   D.apply = apply;
   return D;
 }

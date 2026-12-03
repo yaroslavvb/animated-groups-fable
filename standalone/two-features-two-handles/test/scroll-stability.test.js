@@ -199,7 +199,31 @@ describe('Debug scroll stability & center-anchored wheel pan', () => {
         flushRaf(nowPerf);
       }
 
-      // 2. Steady 60 Hz wheel events on 120 Hz display: low CV and low adjacent frame ratio
+      // 2a. Default 60 Hz refresh-counted grid on 120 Hz display: draws strictly every 2nd refresh with low CV
+      const stepsDefault60 = [];
+      for (let f = 0; f < 96; f++) {
+        nowPerf += 1000 / 120;
+        if (f % 2 === 0) emitWheel(0, 150);
+        const beforePan = P.state().panDist;
+        flushRaf(nowPerf);
+        stepsDefault60.push(P.state().panDist - beforePan);
+      }
+      const steady60Window = stepsDefault60.slice(32, 92);
+      const drawn60 = steady60Window.filter((v) => v > 1e-4);
+      const skipped60 = steady60Window.filter((v) => v <= 1e-4);
+      assert.equal(drawn60.length, 30, `expected 30 drawn 60Hz frames in 60 120Hz ticks, got ${drawn60.length}`);
+      assert.equal(skipped60.length, 30, `expected 30 skipped odd ticks in 60 120Hz ticks, got ${skipped60.length}`);
+      const mean60 = drawn60.reduce((a, b) => a + b, 0) / drawn60.length;
+      const sd60 = Math.sqrt(drawn60.reduce((a, b) => a + (b - mean60) ** 2, 0) / drawn60.length);
+      assert.ok(sd60 / mean60 < 0.04, `expected default 60Hz grid steady CV < 0.04, got ${(sd60 / mean60).toFixed(4)}`);
+
+      for (let i = 0; i < 60; i++) {
+        nowPerf += 1000 / 120;
+        flushRaf(nowPerf);
+      }
+
+      // 2b. Native 120 Hz mode: steady 60 Hz wheel events smoothed across every 120 Hz frame with low CV
+      P.setMotionConfig({ rate: 'native', shutter: 0 });
       const steps60on120 = [];
       for (let f = 0; f < 96; f++) {
         nowPerf += 1000 / 120;
@@ -215,6 +239,7 @@ describe('Debug scroll stability & center-anchored wheel pan', () => {
       const maxAdjRatio = Math.max(...steady.slice(1).map((v, i) => Math.max(v / steady[i], steady[i] / v)));
       assert.ok(cv < 0.04, `expected 60-on-120 steady CV < 0.04, got ${cv.toFixed(4)}`);
       assert.ok(maxAdjRatio < 1.08, `expected max adjacent step ratio < 1.08, got ${maxAdjRatio.toFixed(4)}`);
+      P.setMotionConfig({ rate: '60hz', shutter: 2 });
 
       for (let i = 0; i < 60; i++) {
         nowPerf += 1000 / 120;
@@ -316,6 +341,24 @@ describe('Debug scroll stability & center-anchored wheel pan', () => {
         }
       };
 
+      // Default 60 Hz grid on 120 Hz display for Euclidean 2222
+      const stepsE60 = [];
+      for (let f = 0; f < 96; f++) {
+        nowPerf += 1000 / 120;
+        if (f % 2 === 0) emitWheel(0, 150);
+        const before = P.state().panDist;
+        flushRaf(nowPerf);
+        stepsE60.push(P.state().panDist - before);
+      }
+      const steadyE60 = stepsE60.slice(32, 92).filter((v) => v > 1e-4);
+      assert.equal(steadyE60.length, 30, '2222 default 60 Hz grid should draw 30 frames in 60 120 Hz ticks');
+      for (let i = 0; i < 60; i++) {
+        nowPerf += 1000 / 120;
+        flushRaf(nowPerf);
+      }
+
+      // Native 120 Hz mode for Euclidean 2222 and Spherical 332
+      P.setMotionConfig({ rate: 'native', shutter: 0 });
       const stepsE = [];
       for (let f = 0; f < 96; f++) {
         nowPerf += 1000 / 120;

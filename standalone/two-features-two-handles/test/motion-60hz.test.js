@@ -1,0 +1,200 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  gen,
+  genExp,
+  genLog,
+  genIsZero,
+  so21StepToPSU,
+  psuTravel,
+  psuMaxTravel,
+  eI,
+  eMul,
+  eApply,
+  eExp,
+  eLog,
+  eMaxTravelPx,
+  buildPlaneLattice,
+  rot3Log,
+  rot3IsZero,
+  parseMotionConfig,
+  createMotionPacer,
+} from '../src/motion-60hz.js';
+import { psuMul, psuToSO21 } from '../src/handles.js';
+
+const near = (a, b, tol = 1e-9, msg = '') => assert.ok(Math.abs(a - b) <= tol, `${msg}: got ${a}, expected ${b} (diff ${Math.abs(a - b)})`);
+
+describe('motion-60hz: PSU(1,1) Lie algebra', () => {
+  it('genExp / genLog roundtrips pure boost, pure rotation, and combined elliptic/hyperbolic/parabolic elements', () => {
+    const cases = [
+      { label: 'boost', X: gen(0, 1.4, -0.8), T: 1 / 60 },
+      { label: 'rotation', X: gen(2.1, 0, 0), T: 1 / 60 },
+      { label: 'combined hyperbolic', X: gen(0.6, 1.8, -0.5), T: 0.03 },
+      { label: 'combined elliptic', X: gen(2.4, 0.4, 0.3), T: 0.02 },
+      { label: 'parabolic (|b| = |k|)', X: gen(1.0, 0.6, 0.8), T: 0.025 },
+    ];
+    for (const { label, X, T } of cases) {
+      const g = genExp(X, T);
+      const X2 = genLog(g, T);
+      near(X2.k, X.k, 1e-8, `${label} k`);
+      near(X2.br, X.br, 1e-8, `${label} br`);
+      near(X2.bi, X.bi, 1e-8, `${label} bi`);
+      // exp(T X) = exp(T/2 X)^2
+      const half = genExp(X, T / 2);
+      const sq = psuMul(half, half);
+      const sgn = sq[0] * g[0] < 0 ? -1 : 1;
+      for (let i = 0; i < 4; i++) near(sgn * sq[i], g[i], 1e-10, `${label} half^2[${i}]`);
+    }
+  });
+
+  it('so21StepToPSU matches genExp -> psuToSO21 roundtrip', () => {
+    const X = gen(0.45, 1.2, -0.7);
+    const g = genExp(X, 1 / 60);
+    const S = psuToSO21(g);
+    const g2 = so21StepToPSU(S);
+    const X2 = genLog(g2, 1 / 60);
+    near(X2.k, X.k, 1e-7, 'so21 k');
+    near(X2.br, X.br, 1e-7, 'so21 br');
+    near(X2.bi, X.bi, 1e-7, 'so21 bi');
+  });
+
+  it('psuMaxTravel increases monotonically with speed and shutter duration', () => {
+    const X = gen(0, 1.5, 0);
+    const d1 = psuMaxTravel(X, 1 / 60);
+    const d2 = psuMaxTravel(X, 2 / 60);
+    assert.ok(d1 > 0.005);
+    assert.ok(d2 > d1 * 1.8 && d2 < d1 * 2.2);
+    near(psuTravel(gen(0, 0, 0), 1 / 30, [0, 0]), 0, 1e-12);
+    assert.equal(genIsZero(genLog([1, 0, 0, 0, 0], 1 / 60)), true);
+  });
+});
+
+describe('motion-60hz: SE(2) Lie algebra and periodic lattice reduction', () => {
+  it('eExp / eLog roundtrips translations, rotations, and screw motions', () => {
+    const cases = [
+      { label: 'translation', X: { k: 0, br: 1.5, bi: -0.9 }, T: 1 / 60 },
+      { label: 'rotation', X: { k: 1.1, br: 0, bi: 0 }, T: 1 / 60 },
+      { label: 'screw', X: { k: 0.7, br: 1.3, bi: -0.6 }, T: 1 / 30 },
+    ];
+    for (const { label, X, T } of cases) {
+      const g = eExp(X, T);
+      const X2 = eLog(g, T);
+      near(X2.k, X.k, 1e-9, `${label} k`);
+      near(X2.br, X.br, 1e-9, `${label} br`);
+      near(X2.bi, X.bi, 1e-9, `${label} bi`);
+      const half = eExp(X, T / 2);
+      const sq = eMul(half, half);
+      for (let i = 0; i < 4; i++) near(sq[i], g[i], 1e-10, `${label} half^2[${i}]`);
+    }
+    assert.deepEqual(eApply(eI(), [3, -2]), [3, -2]);
+    assert.ok(eMaxTravelPx({ k: 0, br: 1, bi: 0 }, 1 / 30, 800, 600, 400, 300, 100) > 3.2);
+  });
+
+  it('buildPlaneLattice Lagrange-reduces sheared 2222 bases and handles 1D friezes', () => {
+    // Heavily sheared 2222 basis (e.g. twist = 3.5 turns)
+    const v1 = [100, 0];
+    const v2 = [350, 100];
+    const lat = buildPlaneLattice(v1, v2);
+    assert.equal(lat.mode, 2);
+    // Determinant preserved (100 * 100 = 10000)
+    const det = Math.abs(lat.e1[0] * lat.e2[1] - lat.e1[1] * lat.e2[0]);
+    near(det, 10000, 1e-6, 'area preserved');
+    // Shortest reduced vectors: |e1| = 100, |e2| = hypot(50, 100) ~ 111.8
+    near(Math.hypot(lat.e1[0], lat.e1[1]), 100, 1e-6, '|e1|');
+    assert.ok(Math.hypot(lat.e2[0], lat.e2[1]) < 120, 'e2 reduced');
+    // Inverse check: inv * [e1 e2] = I
+    near(lat.inv[0] * lat.e1[0] + lat.inv[1] * lat.e1[1], 1, 1e-10);
+    near(lat.inv[0] * lat.e2[0] + lat.inv[1] * lat.e2[1], 0, 1e-10);
+    near(lat.inv[2] * lat.e1[0] + lat.inv[3] * lat.e1[1], 0, 1e-10);
+    near(lat.inv[2] * lat.e2[0] + lat.inv[3] * lat.e2[1], 1, 1e-10);
+
+    // 1D frieze
+    const fr = buildPlaneLattice([120, 0], null);
+    assert.equal(fr.mode, 1);
+    near(fr.e1[0], 120, 1e-9);
+  });
+
+  it('rot3Log extracts axis-angle velocity from SO(3) rotation matrices', () => {
+    const ang = 0.08;
+    const c = Math.cos(ang), s = Math.sin(ang);
+    const Rz = [c, -s, 0, s, c, 0, 0, 0, 1];
+    const w = rot3Log(Rz, 1 / 60);
+    near(w.wx, 0, 1e-9);
+    near(w.wy, 0, 1e-9);
+    near(w.wz, ang * 60, 1e-7);
+    assert.equal(rot3IsZero(w), false);
+    assert.equal(rot3IsZero(rot3Log([1, 0, 0, 0, 1, 0, 0, 0, 1], 1 / 60)), true);
+  });
+});
+
+describe('motion-60hz: URL config parsing and 60 Hz refresh-counted pacer', () => {
+  it('parseMotionConfig defaults to 60Hz 2-frame blur everywhere and never consumes Fenchel-Nielsen #g=', () => {
+    const def = parseMotionConfig('', '#3333&g=0_1_2');
+    assert.equal(def.rate, '60hz');
+    assert.equal(def.shutter, 2);
+    assert.equal(def.gate, 0);
+
+    const q = parseMotionConfig('?rate=native&blur=1&gate=2.5', '');
+    assert.equal(q.rate, 'native');
+    assert.equal(q.shutter, 1);
+    assert.equal(q.gate, 2.5);
+
+    const h = parseMotionConfig('', '#k=3333&mrate=60hz&mblur=0&mgate=3');
+    assert.equal(h.rate, '60hz');
+    assert.equal(h.shutter, 0);
+    assert.equal(h.gate, 3);
+  });
+
+  it('createMotionPacer draws every 2nd refresh on a 120 Hz screen and every refresh on 60 Hz', () => {
+    const pacer = createMotionPacer({ rate: '60hz', shutter: 2, gate: 0 });
+    // Feed 120 Hz rAF intervals (8.3333 ms)
+    let draws = 0;
+    let t = 1000;
+    for (let i = 0; i < 40; i++) {
+      const r = pacer.step(t, { policy: 'step' });
+      if (r.draw) draws++;
+      t += 1000 / 120;
+    }
+    const snap = pacer.snapshot();
+    assert.equal(snap.hz, 120);
+    assert.equal(snap.div, 2);
+    assert.equal(snap.drawHz, 60);
+    // Draws should be close to half of total ticks (after initial lock within first ~6 ticks)
+    assert.ok(draws >= 18 && draws <= 24, `expected ~20 draws in 40 120Hz ticks, got ${draws}`);
+
+    // Now test 60 Hz screen
+    const p60 = createMotionPacer({ rate: '60hz', shutter: 2, gate: 0 });
+    let d60 = 0;
+    t = 1000;
+    for (let i = 0; i < 30; i++) {
+      if (p60.step(t, { policy: 'step' }).draw) d60++;
+      t += 1000 / 60;
+    }
+    assert.equal(p60.snapshot().hz, 60);
+    assert.equal(p60.snapshot().div, 1);
+    assert.equal(d60, 30);
+  });
+
+  it('policy=step never jumps on a late turn; policy=catch stretches shutter over > 2-frame gaps', () => {
+    const pacer = createMotionPacer({ rate: '60hz', shutter: 2, gate: 0 });
+    let t = 1000;
+    // Lock at 120 Hz
+    for (let i = 0; i < 20; i++) {
+      pacer.step(t, { policy: 'step' });
+      t += 1000 / 120;
+    }
+    // Simulate a 4-refresh (33.33 ms = 2 frame) stall under autonomous policy='step'
+    t += 4 * (1000 / 120);
+    const rStep = pacer.step(t, { policy: 'step' });
+    assert.equal(rStep.draw, true);
+    near(rStep.stepSec, 1 / 60, 1e-4, 'autonomous step never jumps beyond 1 nominal frame');
+    near(rStep.openSec, 2 / 60, 1e-4, '2-frame shutter');
+
+    // Simulate a 6-refresh (50 ms = 3 60Hz frames) stall under hand-driven policy='catch'
+    t += 6 * (1000 / 120);
+    const rCatch = pacer.step(t, { policy: 'catch' });
+    assert.equal(rCatch.draw, true);
+    assert.ok(rCatch.stepSec > 2.5 / 60, `catch stepSec should advance across gap, got ${rCatch.stepSec}`);
+    assert.ok(rCatch.openSec >= rCatch.stepSec - 1e-6, 'shutter stretches to cover gap');
+  });
+});
