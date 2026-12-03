@@ -723,7 +723,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
    * in how many moments and taps, and were the moments drawn small (small; size: how small). most, fine: what the
    * guard on late frames allows now (the most moments; is a slow turn drawn as fine as the canvas).
    */
-  S.blurInfo = () => ({ ok: blur.ok, many: blur.many, blurActive: smeared, travel: lastFar, moments: lastK, taps: lastTaps, small: lastSmall, size: [blur.mw, blur.mh], most: guard.most, fine: guard.fine, shutter: pacer.getConfig().shutter, draws, smears });
+  S.blurInfo = () => ({ ok: blur.ok, many: blur.many, blurActive: smeared, travel: lastFar, moments: lastK, taps: lastTaps, small: lastSmall, size: [blur.mw, blur.mh], most: guard.most, fine: guard.fine, away: guard.away, shutter: pacer.getConfig().shutter, draws, smears });
   /** The pace and the shutter, as the page sets them for the pattern: { rate: '60hz' | 'native', shutter: 0 to 2 (frames) }; and `moments`, the most drawn for one exposure (1 to MOST). Whatever the guard on late frames had taken away is given back. */
   S.setMotion = (cfg) => { pacer.setConfig(cfg); guard.reset(cfg && Number.isFinite(cfg.moments) ? cfg.moments : undefined); request(); return pacer.snapshot(); };
   // For the checks. S.expose(to) draws the view `to` sharp, now; S.expose(to, from) draws it as the shutter shows
@@ -756,7 +756,8 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       }
       dtOverrideMs = p.stepSec * 1000; pace = p;
       // (did this frame come on time after a smeared one?)
-      if (before && !p.fresh) guard.heed(before, p.gap > p.div);
+      // (and how many frames of the grid after it: the guard tells a slow card from frames late whatever is drawn)
+      if (before && !p.fresh) guard.heed(before, p.gap > p.div, p.gap / p.div);
     }
     before = null;
     dirty = false;

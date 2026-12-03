@@ -102,39 +102,95 @@ void main() {
 
 /**
  * Frames first. const G = createGuard(); after every frame that follows a smeared one, by the clock:
- *   G.heed({ K, small }, late)   that smeared frame had K moments (small: drawn small), and the frame after it came
- *                                late (a refresh or more was passed over) or on time
+ *   G.heed({ K, small }, late, apart)   that smeared frame had K moments (small: drawn small); the frame after it
+ *                                       came late (a refresh or more was passed over) or on time, `apart` frames of
+ *                                       the grid after it (1 on time; 2 where none is given for a late one)
  * When `late` of the last `watch` such frames came late (five of sixty: more than one in twelve), less is drawn from
  * then on:
  *   G.most    the most moments for one exposure: one fewer than the late frames had, down to 1
  *   G.fine    is a slow turn's one moment drawn as fine as the canvas? (no, once those frames have come late)
  * A frame late now and then (the machine was busy) changes nothing. What was taken away is tried again, a step at
  * a time: a moment more when `calm` frames with as many moments as are allowed now have come on time, the fine
- * drawing when `calm` slow turns drawn small have. Every time less had to be drawn the next try is twice as far off
- * (64 times `calm` at the most), so a card that cannot keep up is asked ever more rarely, and one that was only
- * busy for a while gets all of it back. G.reset() gives all back at once (the canvas has another size, or the page
- * sets the shutter anew), and G.reset(n) sets the most moments to n (1 to MOST) as well.
+ * drawing when `calm` slow turns drawn small have. A try that fails (the frames at the level it went up to come late)
+ * puts the next one twice as far off, 64 times `calm` at the most: a card that cannot keep up is asked ever more
+ * rarely, and one that was only busy for a while gets all of it back, a step every `calm` frames.
+ *
+ * Frames can be late for reasons that are none of the shutter's: a browser that holds a page to half its rate (WebKit,
+ * a frame of another origin that has not been tapped), a machine busy with something else. Then taking moments away
+ * brings no frame nearer to its time. So when the cheapest frame there is (one moment, drawn small) comes late too,
+ * and the frames are no closer together than they were when the first moment was taken away (`SAME` of that or
+ * more), all that was taken since is given back, and the guard looks away (`G.away` frames, `calm` at first, twice
+ * as long each time it happens again) or until `watch` frames in a row have come on time. A card for which even one
+ * moment is too much shows the other thing, frames closer together with less drawn, and stays at one moment.
+ *
+ * G.reset() gives all back at once (the canvas has another size, or the page sets the shutter anew), and G.reset(n)
+ * sets the most moments to n (1 to MOST) as well.
  */
+const SAME = 0.8;
 export function createGuard(watch = 60, late = 5, calm = 300) {
-  const G = { cap: MOST, most: MOST, fine: true };
-  const ring = { fine: [], small: [] }, good = { fine: 0, small: 0 }, wait = { fine: calm / 2, small: calm / 2 };
-  G.heed = (was, isLate) => {
-    const kind = was.small ? 'small' : 'fine', r = ring[kind];
-    r.push(isLate ? Math.max(1, was.K) : 0); if (r.length > watch) r.shift();
-    if (r.filter((k) => k > 0).length >= late) {
-      if (was.small) G.most = Math.max(1, Math.min(G.most, Math.max(...r)) - 1); else G.fine = false;
-      r.length = 0; good[kind] = 0; wait[kind] = Math.min(2 * wait[kind], 64 * calm);
+  const G = { cap: MOST, most: MOST, fine: true, away: 0 };
+  const ring = { fine: [], small: [] }, good = { fine: 0, small: 0 }, wait = { fine: calm, small: calm };
+  // tried: the level the last try went up to (so many moments; the fine drawing), until it has held or failed
+  const tried = { fine: false, small: 0 };
+  // fall: what was allowed when less was first drawn, and how far apart the frames came then; over when the frames
+  // are on time again. onTime: frames on time in a row. lookAgain: for how long the guard looks away the next time.
+  let fall = null, onTime = 0, lookAgain = calm;
+  G.heed = (was, isLate, apart = isLate ? 2 : 1) => {
+    onTime = isLate ? 0 : onTime + 1;
+    if (G.away > 0) {
+      if (onTime >= watch) { G.away = 0; lookAgain = calm; } else G.away--;
       return;
     }
-    if (isLate || !was.small) return;
+    if (onTime >= watch) fall = null;
+    const kind = was.small ? 'small' : 'fine', r = ring[kind];
+    r.push({ k: isLate ? Math.max(1, was.K) : 0, apart }); if (r.length > watch) r.shift();
+    const lateOnes = r.filter((e) => e.k > 0);
+    if (lateOnes.length >= late) {
+      const mean = r.reduce((s, e) => s + e.apart, 0) / r.length;
+      if (was.small && G.most <= 1) {
+        // (the cheapest frame there is comes late too. No nearer to its time than the frames were with everything
+        // drawn? Then the moments are not what makes them late: all of it back, and look away for a while)
+        if (fall && mean >= SAME * fall.mean) {
+          G.most = fall.most; G.fine = fall.fine; fall = null;
+          ring.fine.length = ring.small.length = 0; good.fine = good.small = 0;
+          wait.fine = wait.small = calm; tried.fine = false; tried.small = 0;
+          G.away = lookAgain; lookAgain = Math.min(2 * lookAgain, 64 * calm); onTime = 0;
+        } else r.length = 0;
+        return;
+      }
+      if (!fall) fall = { most: G.most, fine: G.fine, mean };
+      if (was.small) {
+        const at = Math.min(G.most, Math.max(...lateOnes.map((e) => e.k)));
+        if (tried.small && at >= tried.small) wait.small = Math.min(2 * wait.small, 64 * calm);
+        tried.small = 0;
+        G.most = Math.max(1, at - 1);
+      } else {
+        if (tried.fine) wait.fine = Math.min(2 * wait.fine, 64 * calm);
+        tried.fine = false;
+        G.fine = false;
+      }
+      r.length = 0; good[kind] = 0;
+      return;
+    }
+    if (isLate) return;
+    if (!was.small) {
+      // (the fine drawing, given back, has held for `wait` frames: its count begins anew)
+      if (tried.fine && ++good.fine >= wait.fine) { tried.fine = false; wait.fine = calm; good.fine = 0; }
+      return;
+    }
     // (on time, and drawn small: with all the moments allowed now, it counts towards one more; a slow turn drawn
     // small because the fine drawing came late counts towards the fine drawing)
-    if (G.most < G.cap && was.K >= G.most && ++good.small >= wait.small) { G.most++; good.small = 0; r.length = 0; }
-    if (!G.fine && was.K === 1 && ++good.fine >= wait.fine) { G.fine = true; good.fine = 0; ring.fine.length = 0; }
+    if (was.K >= G.most && ++good.small >= wait.small) {
+      good.small = 0;
+      if (G.most < G.cap) { G.most++; tried.small = G.most; r.length = 0; }
+      else { tried.small = 0; wait.small = calm; }                         // (all of it is back and has held)
+    }
+    if (!G.fine && was.K === 1 && ++good.fine >= wait.fine) { G.fine = true; tried.fine = true; good.fine = 0; ring.fine.length = 0; }
   };
   G.reset = (n = G.cap) => {
-    G.cap = G.most = Math.max(1, Math.min(MOST, Math.round(n))); G.fine = true;
-    ring.fine.length = ring.small.length = 0; good.fine = good.small = 0; wait.fine = wait.small = calm / 2;
+    G.cap = G.most = Math.max(1, Math.min(MOST, Math.round(n))); G.fine = true; G.away = 0;
+    ring.fine.length = ring.small.length = 0; good.fine = good.small = 0; wait.fine = wait.small = calm;
+    tried.fine = false; tried.small = 0; fall = null; onTime = 0; lookAgain = calm;
   };
   return G;
 }

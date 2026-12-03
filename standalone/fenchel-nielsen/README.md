@@ -350,7 +350,7 @@ not drawn here either: each is called a frieze, with a link that opens it in Two
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 226 tests, about a minute with two workers (9 on the figure's free turning: test/turn.test.js; 7 on the guard of its shutter: test/shutter.test.js) (6 on what the ⓘ says: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (28 on the weave's engine: test/weave.test.js, 11 on its colours: test/weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (13 on the chainmail holding still: test/chain-steady.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 237 tests, about a minute with two workers (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (6 on what the ⓘ says: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (28 on the weave's engine: test/weave.test.js, 11 on its colours: test/weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (13 on the chainmail holding still: test/chain-steady.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
@@ -1872,17 +1872,35 @@ picture first"; a frame has 16.7 ms):
 twelve), less is drawn from then on: a moment fewer for a fast turn, down to one; for a slow turn the small drawing
 in place of the fine one (`createGuard` in `blur3.js`, `test/shutter.test.js`). A frame late now and then changes
 nothing. What was taken away is tried again a step at a time, after 300 frames on time with all that is allowed
-now; and every time less had to be drawn the next try is twice as far off (5 s of fast turning, then 10, 20, and so
-on to 5 min 20 s). So a card that cannot keep up pays five late frames ever more rarely (one frame in two thousand
-over half an hour of fast turning), and a machine that was only busy for a while gets everything back. All of it
-comes back at once when the canvas changes its size or the page sets the shutter anew. The Intel's built-in card is
-where it is needed, since six moments take longer there than a frame has. A fast turn held for 8 s in headless
-Chrome on that card: five moments after a quarter of a second, four after 0.6 s (three after 1.4 s on the taller
-canvas), 12 to 18 late frames on the way, and none in its last second.
+now (5 s of fast turning); and a try that fails puts the next one twice as far off (10 s, 20, and so on to
+5 min 20 s). So a card that cannot keep up pays five late frames ever more rarely (one frame in two thousand over
+half an hour of fast turning), and a machine that was only busy for a while gets everything back, a step every 5 s.
+All of it comes back at once when the canvas changes its size or the page sets the shutter anew. The Intel's
+built-in card is where it is needed, since six moments take longer there than a frame has, and five take about as
+long. A fast turn held for 12 s in headless Chrome on that card (two surfaces, twice each): five moments within a
+third of a second, four or three within the first seconds on most runs; a moment more tried after 5 s on time, and
+taken back within a second or two where it does not hold; 23 to 26 of 695 frames late.
 
-**Checked.** `node --test`: 226 of 226 (9 on the turning, `test/turn.test.js`: a straight stroke is a plain turn, a
-circle comes home and the table above, the leash, a rest, a twist, the address's numbers there and back; 7 on the
-guard, `test/shutter.test.js`). `tools/check.mjs` has a new section of 14 checks: no wall under two fingers, a mouse
+**Late for other reasons.** Frames also come late for reasons that are none of the shutter's. WebKit holds a frame
+of another origin to half its rate until it is tapped: his space on the iPad, before the first tap (the page's
+frame clock, `src/frame-clock.js`, is the other session's cure for that). And a machine can be busy. Taking moments
+away brings no such frame nearer to its time. So when the cheapest frame there is (one moment, drawn small) comes
+late too, and the frames are no closer together than they were when the first moment was taken away (0.8 of that
+or more), everything taken since is given back and the guard looks away: for 300 frames at first, twice as long
+each time it happens again, and in any case until 60 frames in a row have come on time. A card for which one
+moment is too much shows the other thing, frames closer together with less drawn, and stays at one moment. `gl3.js`
+tells the guard how many frames of the grid apart each frame came (`pacer.step`'s `gap / div`).
+
+This rule went out an hour after the rest. As first shipped (`627f54ae`) the guard doubled its wait every time it
+took something away, and knew one cause only. Playwright's WebKit on the M5, the live space in Spacesheep's frame,
+never tapped (a probe that only listens: a call into the frame counts as a tap): the frames came 108 ms apart
+whatever was drawn, the guard was down to one moment within the first half second, and its next try stood 5 min 20 s
+of fast turning away. The turn itself was right there: all 13.5 radians of a scroll, over the top, sharp at rest.
+
+**Checked.** `node --test`: 237 of 237 (9 on the turning, `test/turn.test.js`: a straight stroke is a plain turn, a
+circle comes home and the table above, the leash, a rest, a twist, the address's numbers there and back; 9 on the
+guard, `test/shutter.test.js`: a card that cannot keep up, one that was only busy, frames late whatever is drawn,
+for a fast turn and for a slow one). `tools/check.mjs` has a new section of 14 checks: no wall under two fingers, a mouse
 and the keys; a run that goes over the top; a circle that comes home; the address with its fourth number, and the
 older ones as they were; a fast turn in six small moments, a slow one in one fine moment, none below a third of a
 pixel; a smeared frame held against 32 sharp ones (off by 1.4 of 255 where a sharp frame is off by 22.3); a live turn
@@ -1896,7 +1914,9 @@ was put on top and built again. The whole check on the mini, with this work on `
 `ee031dc6`: 446 of 446. On `f4eb7337`, which is what went out: four sections (the figure turning freely, a finger on the glass, a desktop, Zip it up), 92 of 92. In Safari's engine
 (Playwright's WebKit on the M5), on that last build: `tools/wk-touch.mjs` 15 of 15; the errors of the table above
 were measured there on `0f81ab98`. A phone's width (390 px, light, dark, and the simplified page), on `ee031dc6`: a
-smeared frame in the middle of a finger's run, a sharp one after it, nothing wider than the screen.
+smeared frame in the middle of a finger's run, a sharp one after it, nothing wider than the screen. The guard's
+second rule, on `d42f4be9` (the ribbons' widths had come in meanwhile): `node --test` 237 of 237, and on the mini
+the two sections on the figure turning freely and on a finger on the glass, 33 of 33.
 
 **The 120 Hz check** (`tools/jitter-compare.sh` on the mini, six rounds of this build and six of `main`'s in turn;
 26 cases a round; this work on `92e464fc` and `0f81ab98`). Lines that failed: 5 of 156 here, 6 of 156 on `main`;
@@ -1921,8 +1941,9 @@ should be. Which way Safari counts a twist is still taken from its documentation
 - six moments at the most, one for every 4 CSS px; small moments for a fast turn, so that a fast turn on a screen of
   two device pixels to a CSS pixel is drawn at half the canvas's fineness while it lasts;
 - a mouse's drag on the 60 Hz grid (a 120 Hz screen showed it at 120 before);
-- the guard: five late frames of sixty take a moment away, 300 frames on time try it again, each try twice as far
-  off as the one before.
+- the guard: five late frames of sixty take a moment away, 300 frames on time try it again, a try that fails puts
+  the next twice as far off; and all is given back when one small moment comes late too, the frames no closer
+  together than they were (0.8), with the guard looking away for 300 frames, then 600, and so on.
 
 ## Choices of mine he has not judged
 
