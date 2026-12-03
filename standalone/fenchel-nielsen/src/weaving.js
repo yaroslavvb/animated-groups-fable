@@ -6,7 +6,8 @@
 // them, as on his PQRS pages (PQ|RS blue, PR|QS orange, PS|QR purple); bands of one colour run into one another
 // where they cross; and the colours lie in a pile whose order never changes. A band that divides nothing runs round
 // a handle: it is coloured by which handles it runs through (it crosses such a handle's waist an odd number of
-// times), and is gray if it runs through none.
+// times), and is gray if it runs through none. The bands through one handle are told apart by their lengths: the
+// shortest has the handle's colour, and a longer one a colour farther along the handle's ramp (RAMPS, shadeOf).
 //
 // Why a pile and not a weave that goes over and under by turns: while a slider moves, three bands pass through one
 // point now and then. Where each of three bands is over one of the others and under the other, that cannot happen
@@ -26,6 +27,38 @@ export const PLAIN = '#56646f';
  * the cuts that can be made all lie off the waists, so how often a band crosses a waist, odd or even, is that.
  */
 export const THROUGH = ['#E69F00', '#56B4E9', '#CC79A7', '#8C6D1F', '#009E73', '#D55E00', '#0072B2'];
+/**
+ * The bands through one set of handles, told apart (his note of Wed 2 Dec 2026, on o* with the weave: "Right now
+ * it's using single color. It should use multiple colors just like the other choices, like rings and chain mail":
+ * every band there but the waist and the mirror was amber). The shortest band through a set of handles has the
+ * set's colour (THROUGH); one that is longer has a colour farther along the set's ramp: `u`, its length over the
+ * shortest's, less 1, is the measure, and from RAMP_SPAN on the colour is the ramp's last.
+ *
+ * Why lengths. A band's colour must be a matter of the surface alone, and move with no jump while a slider moves
+ * (see THROUGH). No name for "which of the curves through the handle this is" can do that: a full Twist of the
+ * waist carries each to the next. But a length is the surface's own number and moves smoothly, so the colour does;
+ * after a full Twist the bands have changed places and the picture is the one it was. Two bands of one length
+ * (mirror images of one another, as a surface starts) are of one colour.
+ *
+ * A ramp runs through RAMP_STEPS steps: bands within a step of one another are one colour, and one fill.
+ */
+export const RAMPS = [['#E69F00', '#D55E00', '#882E72'], ['#56B4E9', '#0072B2', '#332288'], ['#CC79A7', '#AA4499', '#5E1A4B']];
+export const RAMP_SPAN = 0.6, RAMP_STEPS = 24;
+const rgbOf = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const hexOf = (c) => '#' + c.map((x) => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, '0')).join('').toUpperCase();
+const blend = (a, b, t) => { const A = rgbOf(a), B = rgbOf(b); return hexOf(A.map((x, i) => x + (B[i] - x) * t)); };
+/** The ramp of a set of handles (bits): its colour of THROUGH first; the sets beyond RAMPS grow darker. */
+export function rampOf(bits) {
+  const i = (bits - 1) % THROUGH.length;
+  return RAMPS[i] || [THROUGH[i], blend(THROUGH[i], '#20242A', 0.35), blend(THROUGH[i], '#20242A', 0.65)];
+}
+/** How far along its ramp a band stands that is longer than the shortest of its set by u (its length over that one's, less 1): 0 to 1, in steps. */
+export const rampStep = (u) => Math.round(Math.max(0, Math.min(1, u / RAMP_SPAN)) * RAMP_STEPS) / RAMP_STEPS;
+/** The colour of a band through the handles `bits` that is longer than the shortest such band by u. */
+export function shadeOf(bits, u) {
+  const r = rampOf(bits), t = rampStep(u) * (r.length - 1), i = Math.min(r.length - 2, Math.floor(t));
+  return t - i < 1e-9 ? r[i] : t - i > 1 - 1e-9 ? r[i + 1] : blend(r[i], r[i + 1], t - i);
+}
 
 const bits = (x) => { let n = 0; for (; x; x &= x - 1) n++; return n; };
 
@@ -156,7 +189,7 @@ export function colorOf(part, nF, colors = PARTS) {
 const TIER = new Map([PLAIN, ...PARTS.slice().reverse()].map((c, i) => [c, i]));
 
 /**
- * The groups disc.js draws, bottom first: one a colour, each with the lines of every class of that colour in sight
+ * The groups disc.js draws, bottom first: one a colour (and place in the pile), each with the lines of every class of that colour in sight
  * and how wide each is. Bands of one colour run into one another where they cross (two bands that part the features
  * the same way are of one kind), and the colours lie in a pile whose order is fixed. So the picture is the same
  * however the surface is cut and whatever the classes are called, and nothing in it changes place while a slider
@@ -169,17 +202,31 @@ const TIER = new Map([PLAIN, ...PARTS.slice().reverse()].map((c, i) => [c, i]));
  *   opts.loose   the classes are not simple ones (a surface of three features has none): each has a colour by its
  *                place in the list, and they are not told apart by what they part
  *   opts.through  (class) -> which handles it runs through, as bits (0: none); a class that runs through one
- *                divides nothing, and has the colour of that set of handles
+ *                divides nothing, and has a colour of that set of handles' ramp: the set's own if it is the
+ *                shortest such class of the weave (in sight or not), farther along the longer it is (shadeOf)
  *   opts.plain   (class) -> true if it is known to divide nothing (a handle's own waist)
  *   opts.own     (class) -> the colour of a class that is a feature's own curve (an open funnel's cuff: the funnel's), else null
  *   opts.wit     partOf's other points to tell by
  *   opts.grow  (key) -> 0..1: how far a class that has just been found has grown (1: all the way)
  *   opts.lit   (class) -> whether it is shown as chosen
+ * memo keeps what a class is (its colour by kind, which no slider changes); memo.fam, which handles it runs through;
+ * memo.shown, the colour it was last drawn in (the same, but for the bands through handles, whose colour says how
+ * long they are). A group has z, its place in the pile.
  */
 export function groupsOf(W, lines, bandOf, pts, nF, memo, opts = {}) {
   const by = new Map();
   for (const l of lines) { let g = by.get(l.k); if (!g) by.set(l.k, g = []); g.push(l); }
   const groups = new Map(), lit = [];
+  const tier = (c) => (TIER.has(c) ? TIER.get(c) : 0.5);
+  // Which handles every class of the weave runs through, and the shortest class through each set of handles: of
+  // all the weave's classes, in sight or not, so that a band's colour does not change as the picture is moved about.
+  const fam = memo.fam || (memo.fam = new Map()), shown = memo.shown || (memo.shown = new Map()), least = new Map();
+  const famOf = (c) => {
+    let b = fam.get(c.key);
+    if (b === undefined) { b = opts.loose || c.mirror || !opts.through || (opts.own && opts.own(c)) ? 0 : opts.through(c) || 0; fam.set(c.key, b); }
+    return b;
+  };
+  for (const c of W.classes) { if (!c || c.lost) continue; const b = famOf(c); if (b > 0 && !(c.len >= least.get(b))) least.set(b, c.len); }
   for (const [k, ls] of by) {
     const c = W.classes[k];
     if (!c) continue;
@@ -189,10 +236,10 @@ export function groupsOf(W, lines, bandOf, pts, nF, memo, opts = {}) {
     let color = memo.get(c.key);
     if (color === undefined) {
       const own = opts.own ? opts.own(c) : null;
-      if (own) { color = own; memo.set(c.key, color); }                     // (a funnel's cuff: the funnel's colour)
+      if (own) { color = own; memo.set(c.key, color); }                     // (a funnel's cuff, a mirror: the feature's own colour)
       else if (opts.loose) { color = PARTS[k % PARTS.length]; memo.set(c.key, color); }
-      else if (c.mirror) { color = PLAIN; memo.set(c.key, color); }         // (the mirror itself: its two sides are one)
-      else if (opts.through && opts.through(c) > 0) { color = THROUGH[(opts.through(c) - 1) % THROUGH.length]; memo.set(c.key, color); }
+      else if (c.mirror) { color = PLAIN; memo.set(c.key, color); }         // (a mirror with no colour of its own: its two sides are one)
+      else if (famOf(c) > 0) { color = THROUGH[(famOf(c) - 1) % THROUGH.length]; memo.set(c.key, color); }
       else if (opts.plain && opts.plain(c)) { color = PLAIN; memo.set(c.key, color); }
       else {
         const part = partOf(lines, k, pts, nF, opts.wit || []);
@@ -200,12 +247,19 @@ export function groupsOf(W, lines, bandOf, pts, nF, memo, opts = {}) {
         if (part || (nF < 1 && !opts.wit)) memo.set(c.key, color);          // (nothing to tell by yet: asked again at the next picture)
       }
     }
+    // (a band through handles: the colour of its set's ramp that its length stands for; it lies in the pile where
+    // its set's colour does, the longer, and so the narrower, the higher)
+    const b = famOf(c), l0 = b > 0 ? least.get(b) : 0, u = l0 > 0 ? c.len / l0 - 1 : 0;
+    const paint = l0 > 0 ? shadeOf(b, u) : color, z = tier(color) + (l0 > 0 ? 0.9 * rampStep(u) : 0);
+    shown.set(c.key, paint);
     const mine = ls.map((l) => (l.n ? { n: l.n, half } : { p: l.p, t: l.t, half }));
-    let g = groups.get(color);
-    if (!g) groups.set(color, g = { color, lines: [] });
+    // (a group is a colour at one place in the pile: a ramp's colour can be the colour of a way of parting as well,
+    // and the two are then two groups, each where it belongs)
+    const gk = paint + '@' + z;
+    let g = groups.get(gk);
+    if (!g) groups.set(gk, g = { color: paint, z, lines: [] });
     for (const l of mine) g.lines.push(l);
-    if (opts.lit && opts.lit(c)) lit.push({ color, on: true, lines: mine });
+    if (opts.lit && opts.lit(c)) lit.push({ color: paint, z, on: true, lines: mine });
   }
-  const tier = (c) => (TIER.has(c) ? TIER.get(c) : 0.5);
-  return [...groups.values()].sort((a, b) => tier(a.color) - tier(b.color) || (a.color < b.color ? -1 : 1)).concat(lit);
+  return [...groups.values()].sort((a, b) => a.z - b.z || (a.color < b.color ? -1 : 1)).concat(lit);
 }

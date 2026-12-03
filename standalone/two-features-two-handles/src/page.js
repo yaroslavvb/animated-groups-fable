@@ -1078,7 +1078,10 @@ function renderDebugDOM(snap) {
     dbgJitterEl.textContent = `±${Math.abs(snap.jitterMs).toFixed(1)}ms · ph ${(snap.phaseP95Ms || 0).toFixed(2)} · eo ${(snap.eoRafMs || 0).toFixed(1)}`;
   }
   if (dbgStuttersEl) {
-    dbgStuttersEl.textContent = `${snap.stutters} stut · ${snap.microJerks || 0} micro · ${snap.rafSkips}R/${snap.lateSkips}L/${snap.gpuSkips}G`;
+    // (the count he asked for, Wed 2 Dec 2026: "a count of dropped frames", to read in Safari. It is the monitor's
+    // own: the refreshes the page got no frame on, summed over the stutters. It stands first, where a narrow card
+    // cuts its line last.)
+    dbgStuttersEl.textContent = `${snap.droppedFrames} dropped · ${snap.stutters} stut · ${snap.microJerks || 0} micro · ${snap.rafSkips}R/${snap.lateSkips}L/${snap.gpuSkips}G`;
   }
   if (dbgLatEl) {
     dbgLatEl.textContent = snap.inputLatencyP95Ms !== null
@@ -1107,7 +1110,7 @@ function renderDebugDOM(snap) {
       const gpuTxt = ps.gl
         ? (snap.gpuP50Ms !== null ? ` · GL2 ${snap.gpuP50Ms.toFixed(1)}ms` : ` · GL2 ${dim}`)
         : ' · 2D';
-      dbgHudText.textContent = `${hzTxt} · ${drawHzTxt} · ±${Math.abs(snap.jitterMs).toFixed(1)}ms · ${snap.stutters} stut${gpuTxt} · ${scPct}`;
+      dbgHudText.textContent = `${hzTxt} · ${drawHzTxt} · ±${Math.abs(snap.jitterMs).toFixed(1)}ms · ${snap.droppedFrames} dropped · ${snap.stutters} stut${gpuTxt} · ${scPct}`;
     }
   }
 }

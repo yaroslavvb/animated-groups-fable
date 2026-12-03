@@ -721,8 +721,12 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     const soft = ev.pointerType === 'touch', busy = !!run || (soft && wheeling);
     const fast = (run ? Math.hypot(run.vx, run.vy) : 0) > CATCH_SPEED || (Math.abs(wRemAz) + Math.abs(wRemEl) + Math.abs(wLeadAz) + Math.abs(wLeadEl)) / TURN > CATCH_LEFT || Math.abs(wRemZm) + Math.abs(wLeadZm) > 0.05;
     if (busy) { run = null; wRemAz = wRemEl = wRemZm = wLeadAz = wLeadEl = wLeadZm = 0; wheeling = false; wPrev = 0; request(); }   // (it stops where it is)
-    pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, soft });
-    if (pts.size === 1) { moved = 0; caught = soft && busy && fast; rectDirty = true; const t = performance.now(); downAt = { x: ev.clientX, y: ev.clientY, t }; trail = [{ x: ev.clientX, y: ev.clientY, t }]; }
+    // (a pencil: it drags strictly, as a mouse does, and when it lets go while it moves the figure runs on as under
+    // a finger. His note from the iPad, Wed 2 Dec 2026: "when I use the pencil, there is no inertia ... the pencil
+    // should also give some inertia")
+    const pen = ev.pointerType === 'pen';
+    pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, soft, pen });
+    if (pts.size === 1) { moved = 0; caught = (soft || pen) && busy && fast; rectDirty = true; const t = performance.now(); downAt = { x: ev.clientX, y: ev.clientY, t }; trail = [{ x: ev.clientX, y: ev.clientY, t }]; }
     if (pts.size === 2) { const [a, b] = [...pts.values()]; pinchD = Math.hypot(a.x - b.x, a.y - b.y); pinch0 = pinchD / S.view.zoom; pinchA = null; twistGone = 0; twistOn = false; trail = []; }
   });
   canvas.addEventListener('pointermove', (ev) => {
@@ -738,7 +742,10 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
         trail.push({ x: p.x, y: p.y, t });
         while (trail.length > 2 && t - trail[0].t > 120) trail.shift();
         wRemAz -= dx * TURN; wRemEl += dy * TURN; kick();
-      } else { S.view.az -= dx * TURN; S.view.el = clampEl(S.view.el + dy * TURN); request(); }
+      } else {
+        if (p.pen) { const t = performance.now(); trail.push({ x: p.x, y: p.y, t }); while (trail.length > 2 && t - trail[0].t > 120) trail.shift(); }
+        S.view.az -= dx * TURN; S.view.el = clampEl(S.view.el + dy * TURN); request();
+      }
     } else if (pts.size === 2) {
       const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
       moved = 99;
@@ -799,7 +806,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     if (pts.size === 1) { trail = []; return; }     // (of two fingers one is left: it turns on from where it is, and its speed is measured from here)
     if (pts.size !== 0) return;
     if (moved <= 5) { if (downAt && ev.type === 'pointerup' && !caught) { const rect = getRect(); onTap(S.pick(ev.clientX - rect.left, ev.clientY - rect.top)); } }
-    else if (p.soft && ev.type === 'pointerup') fling();
+    else if ((p.soft || p.pen) && ev.type === 'pointerup') fling();
   };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('wheel', (ev) => {

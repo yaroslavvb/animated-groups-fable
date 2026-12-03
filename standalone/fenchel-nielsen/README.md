@@ -77,10 +77,10 @@ tenth (about 21:25): *"for the twist controls, allow two fingered drag on trackp
 | his words | here |
 |---|---|
 | click a couple of points … on the Poincaré disk and on the orbifold | a tap on a spike of the surface, on a collar of the pattern, or on a chip over the surface chooses that cone point; the last two chosen count; Esc lets go |
-| a button called "Cut" | on the surface's canvas, at its top left, right below the row of feature chips and under the first of them (key `C`); it is on only when the two can be cut, and the pane's head says how long the cut would be, or why not |
+| a button called "Cut" | on the main picture, at its top left, right below the row of feature chips and under the first of them (key `C`): on the pattern as the page opens, on the surface under its tab (until 3 Dec always on the surface's canvas). It is on only when the two can be cut, and the line beside the chips says how long the cut would be, or why not |
 | currently it cuts off the top bit because of "Cut" button, the Cut button should be on canvas, so there's extra vertical space for the diagram (1 Dec, with a picture of `33*23`, the crown turned up and cut off at the canvas's edge) | since 29 Nov Cut had a row of its own between the chips and the canvas, 51 px high. It now stands on the canvas (`.stage > #cut`), the canvas begins right under the chips and has those 51 px, and the figure passes behind the button. While it waits the button is pale but solid, so the figure does not show through it. With it a fault of the framing went: what keeps the figure in view counted balls, spikes and tubes, not a crown's cup or a mirror's rim, so a crown stuck out of the frame (on a phone it was cut off at the canvas's edge as the page opened). `pose()` in `figure.js` now frames all the figure is made of, about the middle of all of it |
 | when the cut becomes available maybe flash or highlight it | the moment two features that can be cut are chosen, Cut pulses twice (a ring that runs outward) and stays ringed in the yellow of the two chosen until it is used or they are let go; with reduced motion only the ring |
-| the reset view button should just be a little icon | a counter-clockwise arrow at the right of the pane's head, 32 px with a 44 px touch area, named "Reset view" on hover and for a screen reader |
+| the reset view button should just be a little icon | a counter-clockwise arrow on the surface's own picture, at its top right (until 3 Dec at the right of the pane's head), 32 px with a 44 px touch area, named "Reset view" on hover and for a screen reader |
 | my surface to split at that point | the ball pinches along the loop round the two and comes apart into two pieces with open necks facing each other over a gap |
 | the existing thing forms a feature, so I can select it too | a cut is chosen by its rim on the surface, by its card, or by a tap on any cone point it carved off (a cone point that cannot be cut any more stands for its piece) |
 | if the cut point has been used up … grayed out like the other used features | a cut with a pair of pants on either side can be cut off with nothing any more: its chip is grayed exactly like the chips of carved cone points, and a tap on it chooses the cut round it, as a tap on those does |
@@ -111,14 +111,24 @@ tenth (about 21:25): *"for the twist controls, allow two fingered drag on trackp
 | rotate the corners less | a Cut pinches the ball where the ends stand. Two that stand side by side: no cone point turns (it was 77 to 223 degrees). Two opposite, or with another between them: they lean about 20 degrees, the rest lean away, and the piece comes off; nothing is spread out again, and no piece is turned to show the twist (it was 208 to 289 degrees for two opposite corners of 3333; now 22 for the lean, and up to 40 more if the piece has to swing aside to stay in sight) |
 | a much simpler rendering (ie, commas) that is fast | choose `Commas` from the list of prints (until 2 Dec a tick box, `chainmail`): round every copy of a cone point of order p a pinwheel of p commas in its colour, rigid, tied to the cone point (no cells to work out: 2 to 3 ms a frame). It was the print the page opened with until his ask of 30 Nov |
 | voronoi chainmail … without obvious cuts | the print the page opens with: a collar round every copy of every feature, one colour and one tier per feature. In no print are cuts drawn (until 2 Dec a tick box, `cuts`, drew them as thin lines: he asked for it to go); pointing at a card marks the cone points on its carved side large |
-| remove the "cuts" checkbox, and instead of Voronoi, have a clickable thing … select other patterns. Figure out maybe five other compelling patterns … I want the weave and also maybe other patterns. Just give me some options (2 Dec) | the Pattern pane's head names the print, `Voronoi chainmail`, and the name opens a list: `Commas`, `Weave`, `Pebbles`, `Rings`, `Ripples`. The section "The print is chosen from a list" below has what each is and how it is made; the weave came later that day, with a section of its own, "The Weave": a band along every short simple closed geodesic, in the colour of what it parts |
+| remove the "cuts" checkbox, and instead of Voronoi, have a clickable thing … select other patterns. Figure out maybe five other compelling patterns … I want the weave and also maybe other patterns. Just give me some options (2 Dec) | the window's head names the print, `Voronoi chainmail`, and the name opens a list: `Commas`, `Weave`, `Pebbles` (until 3 Dec `Rings` and `Ripples` too, which an address can still name). The section "The print is chosen from a list" below has what each is and how it is made; the weave came later that day, with a section of its own, "The Weave": a band along every short simple closed geodesic, in the colour of what it parts |
 | intertial scrolling is weird in Fenchel nielsen, if I swipe strongly and let it continue, it wiggles left and right (2 Dec, with the state it happened on) | a swipe whose fingers go straight now takes its bearings along: every step of it is a plain slide of the middle along the swipe's own line, so it runs on straight and turns nothing (it was turned 100° on the way on the page as it opens, and spun by 840° to 950° once the picture had been moved about; a finger's flick on the glass by 620°). While the way curves the bearings are kept, so a round still comes back unturned. The price: a round made of long straight strokes is turned by the area it goes round. See "A strong swipe that wiggled" |
+| the Poincaré disk should be the main window, and I should have a tab to see the surface … drop the text which says "Pattern Poincaré disk" (2 Dec, evening; this row and the eight below are in "The evening notes of Wed 2 Dec 2026") | one window. The pattern is the main picture; the tab `Surface` puts the figure there (`&tab=surface`); on a wide screen the other picture stands small on the right, over the cards; a narrow one shows the main picture alone. The panes' titles are gone |
+| I need the night mode | a moon beside the title turns the page dark whatever the device is set to (a sun turns it back), and the page keeps the choice |
+| maybe rings are redundant. yeah, maybe ripples also | the list holds four prints: Voronoi chainmail, Commas, Weave, Pebbles. Rings and Ripples are still drawn for an address that names them |
+| on my Pixel 10, it was too hard to scroll … the strip for scrolling, should be wider, maybe another 50% wider | the strip at the right that no picture reaches into is 60 px, from 40 |
+| when I use the pencil, there is no inertia … the pencil should also give some inertia | a pencil let go while it moves leaves the pattern running on, in every print, and the figure too; at rest when it is lifted it leaves them where they are. A mouse is as it was |
+| my corner point indicators are rapidly moving, which is distracting … the original ones should just scroll off, and the new ones fade in after the movement stops | a name stays on one copy of its feature, rides with it and leaves with it; when the pattern has rested 180 ms the names are chosen anew and the new ones fade in |
+| the weave pattern … using single color. It should use multiple colors | bands through one handle are told apart by their lengths, along a ramp of colours; a mirror's band has the mirror's colour; `237` and `23∞` show two lengths. `o∗` has four colours where it had amber and gray. Still one colour on `22∗∞`, `33∗23`, `23f`, `222f` |
+| rejecting my [frieze] groups, and it should probably add them | not drawn here. Each of the seven is called a frieze, and a link opens it in Two features, two handles, which draws it |
+| the [333∗] group. Scrolling is a little jerky on my iPad | looked for in headless Chrome and not found in the chainmail; the jumping names are cured; the Weave and Pebbles are slower to show since another session's flow blur, on this machine at least |
 
 **Which surfaces.** Cone points of orders 2 to 9, handles, mirrors and crowns (a mirror with up to six corners),
 hyperbolic, with three to eight features (a cone point is one, a mirror or a crown one, a handle two), and 2222
 (flat). An order may be ∞, among the cone points (a cusp) or after a ∗ (a corner at infinity). Chips for a few; any
-other typed in the gray field. Crosscaps, a crown on a surface with fewer than three features (the polygon `*2345`,
-`3*33`, `3*∞`), and the flat surfaces with an ∞ (`22∞`, `2*∞`, `*∞∞`: friezes) are refused with a reason.
+other typed in the gray field. Crosscaps and a crown on a surface with fewer than three features (the polygon `*2345`,
+`3*33`, `3*∞`) are refused with a reason. The seven friezes (`∞∞`, `∞×`, `∞∗`, `∗∞∞`, `22∞`, `2∗∞`, `∗22∞`) are
+not drawn here either: each is called a frieze, with a link that opens it in Two features, two handles (3 Dec).
 
 ## How it works
 
@@ -337,17 +347,18 @@ other typed in the gray field. Crosscaps, a crown on a surface with fewer than t
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 183 tests, about 50 s with two workers (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (28 on the weave's engine: test/weave.test.js, 9 on its colours: test/weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (13 on the chainmail holding still: test/chain-steady.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 185 tests, about 50 s with two workers (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (28 on the weave's engine: test/weave.test.js, 11 on its colours: test/weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (13 on the chainmail holding still: test/chain-steady.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>]   # 319 checks, twenty minutes (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>]   # 340 checks, twenty-five minutes (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
 node tools/check-part.mjs "inertial scrolling" "a phone"   # the sections of check.mjs whose first line holds one of these words, alone (no words: the list of sections)
 node tools/shots.mjs <dir> --steps steps.json   # pictures of any states
 node tools/steady.mjs '<address>' [--print pebbles|rings|ripples]   # does a collar (or that print's cells) jump anywhere along any slider of that state? (half a minute)
+node tools/wk-touch.mjs <site dir> [webkit|chrome]   # a finger and a pencil on the glass, 12 lines; in Safari's engine on the M5, where Playwright has WebKit
 npm run test:120hz   # the other session's check of frame gaps and layout reads (tools/jitter-120hz-check.mjs): on the mini, see "Merged with the 120 Hz change"
 node tools/build-designs.mjs   # docs/fenchel-nielsen-missing-designs.html from designs/missing-designs.src.html (the designs for what the audit lists as missing; formulas typeset here)
 ```
@@ -653,9 +664,10 @@ How I read it. "Voronoi" is the chainmail (the playground's tab for collars is c
 Voronoi Chainmail; this page's tick box said `chainmail`). "bangs and rings" is the playground's tab Bands & rings.
 "Just give me some options": build them, so that he can choose among them on the page.
 
-**What is on the page.** The two tick boxes are gone. In the head of the Pattern pane stands the name of the print,
-a quiet `<select id="print">` (a word and a small arrow), which opens the list. The simplified page keeps to the
-chainmail and shows no list.
+**What is on the page.** The two tick boxes are gone. In the head of the Pattern pane (since 3 Dec: of the page's
+one window) stands the name of the print, a quiet `<select id="print">` (a word and a small arrow), which opens the
+list. The simplified page keeps to the chainmail and shows no list. Since 3 Dec the list holds the first four of the
+table; Rings and Ripples are drawn only for an address that names them ("The evening notes of Wed 2 Dec 2026").
 
 | in the list | `print=` | what it is |
 | --- | --- | --- |
@@ -832,9 +844,9 @@ place in the pile; `disc.js` lays the bands.
 | parts the point features (cone points and cusps) with two or more on each side | the colour of that way of dividing them: on four features `PQ\|RS` blue, `PR\|QS` orange, `PS\|QR` purple, as on his PQRS pages; with more features the ways in a fixed order through eight colours |
 | leaves one feature alone on a side (the rest of that side is handles or mirrors) | that feature's own colour |
 | divides the surface with no point feature on one side (it carves handles off) | green |
-| divides nothing and runs through a handle (crosses its waist an odd number of times) | amber through the first handle, sky through the second, pink through both, and on through `THROUGH` |
+| divides nothing and runs through a handle (crosses its waist an odd number of times) | amber through the first handle, sky through the second, pink through both, and on through `THROUGH`. Since 3 Dec that is the colour of the shortest such band, and a longer one has a colour farther along the handle's ramp ("The evening notes of Wed 2 Dec 2026") |
 | divides nothing and runs through no handle (a handle's waist, and what runs beside it) | gray |
-| is a mirror | gray |
+| is a mirror | the mirror's own colour, that of its chip (gray until 3 Dec) |
 
 What a band parts is read off the picture: the lines of its class divide the plane into pieces of two kinds by
 turns, and a feature's copies all lie in pieces of one kind exactly when the class divides the surface (`partOf`).
@@ -859,6 +871,8 @@ back with its closed geodesics carried round that cut (a Dehn twist), so a colou
 changes. The cuts this page can make all lie off the waists, so the parity of a band's crossings of each waist is
 such a thing; which of the curves through a handle a band is, is not (a full Twist of the waist carries one to
 the next). For the point features the same holds for the pairing, because the features carry their names along.
+(Since 3 Dec the bands through one handle are told apart all the same, by a thing no twist changes either: their
+lengths. "The evening notes of Wed 2 Dec 2026" has the rule.)
 
 **A pile, not a weave by turns.** Bands of one colour run into one another where they cross (two that part the
 features the same way are of one kind), and the colours lie in a pile whose order never changes (`TIER`). While a
@@ -870,6 +884,7 @@ change at all.
 to cut along. There its shortest closed geodesics are drawn, which cross themselves (`simple: false`), only those
 up to 1.4 times the shortest, full to 1.15 (`WEAVE_LOOSE`; under the rule for simple ones three cusps would show 52
 classes), each in a colour by its place in the list: 1 class with a width on 237 and 23∞, 6 on 555, 9 on ∞∞∞.
+(Since 3 Dec `237` and `23∞` take in the next length too and show two colours: `looseWeave` in `page.js`.)
 
 **Under a slider** (`weaveOf` in `page.js`). A class is kept by a word, the names of the steps from tile to tile of
 a walk along it, which stay good whatever the numbers are: every frame the words are read again for the present
@@ -1113,6 +1128,225 @@ Ripples at his address. Not run: WebKit, a tablet.
 the curve, so that the crown's pebble is a lens along the neck where it filled the collar before; that with a long
 neck the links are small.
 
+## The evening notes of Wed 2 Dec 2026
+
+Seven notes of his on this page, said between 22:25 and 23:36 with the page open on the iPad and the Pixel 10.
+[`REQUESTS.md`](REQUESTS.md) has each as he said it (its last section). Built Thu 3 Dec 2026 (week 49). Five are
+built. The friezes are named and linked, not drawn. The jerk on `333∗` was looked for and not found.
+
+**The pattern is the main window.** *"right now there's two separate windows. I think maybe the Poincaré disk should
+be the main window, and I should have a tab to see the surface, maybe on the right somewhere. Also, drop the text
+which says "Pattern Poincaré disk." That's already known."*
+
+- **One window** (`section.win` in `page.template.html`). At its head stand the print's list, Centre and two tabs,
+  `Pattern` and `Surface`. Under them is the row of feature chips, with the line that says what Cut would do. Then
+  comes the main picture (`#slot-main`), and under it the page's status line and Start over. The two panes' heads
+  are gone, and with them the words "Pattern" and "Poincaré disc". The simplified page keeps its two panes and
+  that line.
+- **The pattern is the main picture as the page opens.** The tab `Surface` puts the figure there instead. The
+  address then ends `&tab=surface`, and a page opened on it comes up so. The tabs are a tab list: the arrow keys
+  go from one to the other.
+- **A wide screen** (900 px and up: a desktop, an iPad on its side) has two columns, 2 to 1. The other picture
+  stands small at the head of the right one, over the cuts' cards (`#slot-small`, 230 to 330 px high), and is
+  worked in as before. The window stays in place while the cards beside it are scrolled (`position: sticky`). The
+  main picture is as tall as leaves all of it, and the line under it, in sight when the page opens. `fitMain()`
+  reads where the picture begins on the page (`--main-top`) when the page opens and when the window is resized,
+  never while a hand moves anything.
+- **A narrow screen** (a phone, an iPad upright) shows the main picture alone, with the tabs first, across the
+  window, 38 px high. The picture that is not seen keeps a size of its own off the page, so that nothing that draws
+  it is handed a canvas of no size. It is not drawn while out of sight (`shown2`, `shown3` in `page.js`): it is
+  drawn when its tab is pressed. A slider that moves nothing in sight does not slide a pattern that is not seen.
+- **How.** The two pictures change places. `setMain(tab)` in `page.js` moves the two stages, each with its canvases
+  and what is drawn on them, between the two slots, and puts Cut on the main one, top left as before. No picture is
+  made anew, and neither's view changes. `window.fn.state().main` says which is the main one, and
+  `window.fn.setMain(tab)` chooses.
+- **Where the smaller things went.** Reset view, the little arrow, stands on the surface's own picture, top right.
+  The line that said how long a cut would be, or why Cut is off, is beside the chips.
+- **The status line stands under the main picture**, not over the cards. I had it over the cards first, in the
+  narrow column. There its text took a line more or less as a Twist moved, the cards moved under the hand, and two
+  fingers dragged along a Twist's row lost the row after one step: the Twist went 0.024 where 0.195 was asked. The
+  check of that drag caught it.
+
+**Night mode.** *"I need the night mode."* The page followed the device's theme already; it had no switch. A moon
+stands beside the title, and a sun while the page is dark. Pressed, it turns the page whatever the device is set to
+(`<html data-theme="dark|light">`, which the stylesheet puts before the device's own), and the page keeps the choice
+from one visit to the next (`localStorage`, `fn_theme_v1`). A choice that is the device's own is no choice: it is
+dropped, and the page follows the device again. Both pictures take their colours anew (`theme()`).
+`window.fn.state().dark` says which, `window.fn.setTheme('dark' | 'light')` chooses. The simplified page has no
+button: it keeps to a choice made on this page, and otherwise follows the device.
+
+**Four prints in the list.** *"for the patterns, I like the Voronoi, chain, I like the weave, and I like the rings.
+Actually, maybe rings are redundant. yeah, maybe ripples also."* Read as: Rings and Ripples may go. The list now
+holds `Voronoi chainmail`, `Commas`, `Weave`, `Pebbles`. He named neither Commas nor Pebbles, and both stay (Commas
+is the fast plain print he asked for on 29 Nov). Nothing of Rings or Ripples was taken out of the code. An address
+with `print=rings` or `print=ripples` still shows that print, and the list then has its name as well, so that it
+says what is drawn (`listed()` in `page.js`).
+
+**The strip to scroll by.** *"On my Pixel 10, it was too hard to scroll, so the area on the right, the strip for
+scrolling, should be wider, maybe another 50% wider."* On a phone and on an upright tablet the page keeps a strip
+at its right edge that no picture reaches into, for the thumb. It is 60 px now, from 40 (`.app`'s `padding-right`
+in `page.css`). Measured: 61 px beside either main picture at 412 px wide, and a touch there lands on no canvas.
+
+**A pencil runs on.** *"right now there is inertia when I use my finger on the iPad, but when I use the pencil, there
+is no inertia. That should be fixed. … the pencil should also give some inertia"*, and a minute later *"two features,
+two handles have nice inertia, but that's not there for the other one"*. Read as one ask. A finger ran on already
+("A finger on the glass"). To the page a pencil is not a finger: it is a pointer that drags strictly, as a mouse
+does, holding what it touched, and it stopped dead when it was lifted. Now, let go while it moves:
+
+- the pattern runs on, in every print (`coast: (kind) => paneOn || kind === 'pen'` in `page.js`, `release(kind)` in
+  `disc.js`), by the numbers of the other page's pane: the pencil's speed over its last 90 ms, none below 0.12 px
+  a ms or after a rest of 70 ms, 2.5 px a ms at most, down to a third in a fifth of a second;
+- the figure runs on as it does under a finger (`gl3.js` keeps the pencil's last 120 ms and calls `fling()`).
+
+A pencil that rests before it is lifted leaves both where it put them. A mouse is left as he described it that
+morning ("if I use the mouse, it's strict"): it runs on only in the commas, as the pane that draws them always did.
+Nothing runs on where motion is to be reduced.
+
+**The names ride, and fade in at rest.** *"Right now, when I scroll, my corner point indicators are rapidly moving,
+which is distracting. Instead, they should … fade in … when I stop moving. So the original ones should just scroll
+off, and the new ones fade in after the movement stops."* I read his "corner point indicators" as the names in the
+pattern (`P3`, `Q3`, `o⁺`). Until now a name was drawn, every frame, on whichever copy of its feature was then
+nearest the middle, so it jumped from copy to copy as they went by. Now a name is a tag on ONE copy (`tags` in
+`disc.js`).
+
+- **While the pattern moves** the tag rides with its copy and leaves with it. The page hands every move it makes
+  to the disc (`D.carry(S)` for a motion of the hyperbolic plane, `D.carryFlat` on 2222), and the tag finds its
+  copy again each frame. Towards the rim a name thins out and is gone, as it always was on a copy too small to
+  carry one.
+- **When the pattern has rested** 180 ms (`NAME_REST` in `page.js`: no drag, no run, no slide to a cut), the names
+  are chosen anew, as a fresh page shows them. A name whose copy is still the one stays as it is. Another comes
+  up where it belongs over 200 ms, and the old one goes over 140 (`TAG_IN`, `TAG_OUT`).
+- **A slider** moves the copies under their names (`D.namesMoved`), and they are chosen anew at rest by the same
+  rule. Centre, another surface and a page opened on an address put the names up at once (`D.resetNames`).
+- A picture that is read (`window.fn.shot()`, which the checks compare pixel by pixel) shows the names as they
+  stand at rest, at once. So does a page where motion is to be reduced. `window.fn.names()` lists them for the
+  checks.
+
+**The Weave in more than one colour.** *"the weave pattern … Right now it's using single color. It should use
+multiple colors just like the other choices, like rings and … chain mail."* The page stood on `o∗`. Every band
+there but the waist's and the mirror's, which were gray, runs through the one handle, and was amber. Three rules
+changed; "The Weave" above has the rest.
+
+- **Bands through one handle are told apart by their lengths** (`weaving.js`). The shortest band through a set of
+  handles keeps the set's colour. A longer one has a colour farther along the set's ramp (`RAMPS`: amber,
+  vermilion, purple through the first handle; sky, blue, navy through the second; pink, magenta, plum through
+  both). How far along goes by its length over the shortest's, less 1, and the ramp ends at 0.6 (`RAMP_SPAN`), in
+  24 steps (`shadeOf`). *Why lengths:* a band's colour must be the surface's own and move with no jump under a
+  slider. No name for "which curve through the handle this is" can do that, because a full Twist of the waist
+  carries each curve to the next. A length is the surface's own number and moves smoothly. After a full Twist the
+  bands have changed places and the picture is the one it was. The shortest is taken over all of the weave's
+  classes, in sight or not, so no colour changes as the picture is moved about. Two bands of one length (mirror
+  images of one another) are of one colour.
+- **A mirror's band has the mirror's colour**, that of its chip, as a funnel's cuff has the funnel's. It was gray.
+- **Three features.** The rule for a rigid surface showed the classes of one length only on `237` and `23∞`, where
+  the next are 1.76 and 1.37 times as long (on `23∞` the second was there at a sliver of its width). There the
+  next length is now taken in too, at its full width (`looseWeave` in `page.js`), so there are two colours. Only a
+  surface with no cut is treated so: it has no slider, and nothing can jump.
+
+| surface | colours before | now |
+|---|---|---|
+| `o∗` | amber, gray | amber, purple, the mirror's green, gray (the waist) |
+| `of` | amber, gray, the funnel's green | amber, purple, the funnel's green, gray |
+| `o33` | amber, gray, green | amber, a dark red half-way along the ramp (`#A23E4C`), gray, green |
+| `oo` | amber, sky, gray, green | amber, the dark red, sky, a dark blue (`#223D96`), gray, green |
+| `333∗` | blue, green, gray (the mirror) | blue, green, the mirror's purple |
+| `237`, `23∞` | blue | blue, vermilion |
+
+Still of one colour: `22∗∞` (three bands, all vermilion), `33∗23` (two, both the crown's green), `23f` and `222f`
+(one band each). `22f` has no band at all, as before: its one closed geodesic is the cuff, the segment between its
+two cone points.
+
+**The friezes are named and linked, not drawn.** *"the [Fenchel–Nielsen] is rejecting my [frieze] groups, and it
+should probably add them"*. Until now only three of the seven were called friezes (`22∞`, `2∗∞`, `∗∞∞`); `∞∞`,
+`∞×`, `∞∗` and `∗22∞` were turned away for other reasons ("three features at least", "no crosscaps"). Now each of
+the seven, typed in any order, is called what it is, and the note under the field ends in a link, "Open 22∞ in Two
+features, two handles", which opens that page on that very frieze (`friezeOf`, `FRIEZES` in `model.js`; the link
+goes to the GitHub Pages address, which keeps its `#k=`). The surface on the page stays as it was. They are not
+drawn here, and "Not built" says what that would take.
+
+**The ∞ key on an iPad.** Found while the other page's "Try" links were being cured of the same fault: the key
+beside the field cancelled its `pointerdown`, to keep the caret in the field, and Safari's engine sends no click
+after a touch whose `pointerdown` was cancelled. So on an iPad or an iPhone the key typed nothing. It cancels its
+`mousedown` now, which keeps the caret and costs no click.
+
+**The jerk on `333∗`: not found.** *"the [333∗] group. Scrolling is a little jerky on … my iPad"*. No iPad was at
+hand, so it was looked for in headless Chrome on the Intel, at an iPad's size and pixel density: a finger made five
+strokes with a run after each.
+
+- **In the chainmail**, the print the page opens in, the page's own work in a frame took 1.9 to 2.7 ms at the
+  median and 5.4 ms at most on `333∗`, as on `3333`, and every frame came 16.7 ms after the one before. That is so
+  on the build he had open when he said it (the one before `19c6a428`), on main's and on this one. Nothing there
+  tells `333∗` from `3333`.
+- **The names** did jump from copy to copy on every surface while the pattern was scrolled (his note of 23:12,
+  cured above). That may be what read as a jerk; it cannot be told from here.
+- **Found on the way, and not this change's doing:** since the 60 Hz flow blur (another session's `19c6a428`,
+  committed 14 minutes after his note) the prints that are drawn on a 2D canvas are slower to show while they move,
+  in this browser on this machine. Under the same strokes the Weave on `333∗` showed a new frame every 16.7 ms
+  before that commit (0 of 375 frames late) and every 33 to 50 ms after it (299 late on main's build, 223 on this
+  one). Pebbles went from 30 late to 285, the Weave on `3333` from 50 to 292. The page's own work stayed at 2 to
+  3 ms: while such a print moves it is drawn off-screen, handed to WebGL as a texture and blurred there, every frame
+  (`blurCanvas2D` in `chain-gl.js`), and that hand-over is what takes the time here. The chainmail and the commas,
+  which are WebGL's own, kept their 16.7 ms. With the blur switched off by the address (`?blur=0`, that session's
+  own switch; `&mblur=0` after the `#`) the Weave on `333∗` is back at a frame every 16.7 ms on this build, none
+  late. On the mini the 120 Hz check's cases on the weave lose no frame, so it goes by the machine; what an iPad
+  does is not measured. **To tell on the iPad:** open the page with `?blur=0` at the end of its address, before
+  the `#`, and scroll the Weave both ways. The blur is that session's, and it is left as it is.
+
+**A note on the page that was out of date.** Under `22∗∞` the page still said that each of the two cone points on
+the crown's neck "is a dot in its colour". Since the change of the same day ("A crown through two cone points")
+each has a ring. The sentence says so now.
+
+**A layout read the 120 Hz check caught.** The page keeps where its canvases lie and reads it anew only when
+something may have moved them. I had it watch the whole window for a change of size. The row of chips is as wide as
+its chips now, so every new surface changed it, and the pattern's place was read once more at the pointer's next
+move: one layout read more at the start of a drag (the check counted 2 where main's build has 1, in nine cases, in
+every round). Now only what stands above a picture is watched, and only its height (`shifted` in `page.js`). The
+counts are level with main's, and one lower in two cases.
+
+**Checked.** `node --test`: 185 of 185 (two new in `test/weaving.test.js`, on the ramps: the shortest band through a
+handle has the handle's colour and a longer one a colour farther along, and a band's colour moves by small steps
+with the numbers and does not depend on what is in sight; `test/ideal-corners.test.js` asks for the seven friezes
+by name). `tools/check.mjs` on the mini, the whole of it on the build that went out: 340 of 340. It has a new
+section, "the pattern as the main window", with 17 checks: the window, the tabs and no "Poincaré" over the pattern;
+the Surface tab, its address, Cut on the main picture; neither picture moved by the change; taps and a Cut on the
+surface as the main picture; a page opened on that address; the arrow keys; the status line under the picture, and
+a longer line there moving no card; night mode on (the page's ground from 255 to 19), kept when the page is opened
+again, and off; an address that names Rings; the four colours of `o∗`'s weave; the mirror's band in its chip's
+colour; two colours on `237` and `23∞`; names that ride while the pattern is dragged (4 names, 2 rode along, none
+came in) and fade in after the stop (the first on its way 163 ms after it, seen part-way at 9 frames); the seven
+friezes and `2∞2`, each named and linked, and the note gone when a surface is typed; a phone showing the main
+picture only. Four more are in the iPad's section, on a pencil: let go while it moves, the pattern runs on in the
+chainmail (1.22 from where it began a quarter of a second later, where the stroke alone goes 0.58); at rest before
+it lets go, the pattern stays where a mouse dragged as far leaves it (to 3e-14); and the same two on the figure.
+The older checks were moved to the new layout where they needed it (a phone's checks of the figure open on its
+tab; a tap looks for a place no button covers).
+
+`tools/wk-touch.mjs`, in Playwright's WebKit on the M5: 12 of 12, four of them new, on a pencil (the pattern ran on
+1.57 after the pencil's last move; the figure turned 0.92 under the pencil and 2.02 in all). There too, in three
+set-ups (a mouse on a wide screen, touches on an iPad's and on a phone's): this page's ∞ key types, and a frieze
+typed is named and linked.
+
+The 120 Hz check on the mini, three rounds each of main's build and this one, in turn: level. Of its 25 timed
+cases main's build failed 7 case-rounds in the three rounds and this one 1, each on two or three frames lost where
+one is allowed; the layout reads are equal, and one fewer in two cases. One case is steadily a little worse: a drag
+of Ripples on `23∞` lost a frame (a gap of 13 to 14 ms) in five rounds of six over two runs, where main's build
+lost none. The check allows one. The pattern's canvas has 1.8 times the pixels it had at that window's size, and
+Ripples left the list.
+
+Looked at: a desktop by day and by night, on `o∗` in the weave, with either picture as the main one; `234567`
+with two cuts; `22∗∞`; an iPad on its side and upright on `333∗`; a phone on `2345` with either picture, and by
+night.
+
+**Not judged by him:** where the tabs stand and that the columns are 2 to 1; how small the other picture is; that a
+narrow screen shows one picture and not two; that the print's list and Centre stay in the head while a phone shows
+the surface; the window staying in place while the cards scroll; the status line under the picture; Cut on the main
+picture and Reset view on the surface's; the moon and the sun, and that the choice is kept; Commas and Pebbles kept
+in the list, and Rings and Ripples still shown to an address that names them; 60 px (his "maybe another 50%
+wider", exactly); a pencil that drags strictly and then runs on by the other page's numbers, with the mouse left
+strict; the names' 180, 200 and 140 ms, and that a name whose copy is still the nearest stays without fading; the
+ramps' colours and their span of 0.6; the mirror's band in the mirror's colour; two colours on a rigid surface by
+taking in the next length; a note and a link for a frieze in place of a picture.
+
 ## Choices of mine he has not judged
 
 - A swipe that goes straight takes its bearings along; a mouse's drag does not. The numbers: 160 px of the
@@ -1122,7 +1356,10 @@ neck the links are small.
 
 - The weave: which bands (1.9 times the shortest, full to 1.35), how wide, the colours on handles, the pile's order,
   self-crossing geodesics on a three-feature surface. "The Weave" has the list.
-- The list of prints: a plain select in the pane's head, a word and an arrow (not chips, not a menu of pictures);
+- The evening notes of 2 Dec (the one window and its tabs, night mode, the four prints, a pencil's run, the names,
+  the weave's ramps, the friezes' note): the list is at the end of that section.
+
+- The list of prints: a plain select in the window's head, a word and an arrow (not chips, not a menu of pictures);
   the names Pebbles, Rings and Ripples and their order; pebbles at 0.9 of their cells, and the two ends of a handle
   touching along the waist; one ring a feature; ripples as plain lines with no dark edge, three to a feature's fair
   share of the surface, thinned where they are drawn small; no list on the simplified page; which three prints
@@ -1131,7 +1368,8 @@ neck the links are small.
 - A finger on the glass: the trackpad's own filter, so the picture trails the finger by a twentieth of a second;
   on the pattern a swipe of the middle of the disc, not a drag of what the finger holds; a run at the rate of a
   scroll on the iPad (to 1/e in half a second); a touch that stops a run chooses nothing; two fingers on the
-  figure also turn it (after 0.12 of a radian); a pen drags strictly, as a mouse does.
+  figure also turn it (after 0.12 of a radian); a pen drags strictly, as a mouse does (and since 3 Dec, at his
+  word, runs on when it is let go while it moves).
 
 - The crown's collar on both sides of its neck on `22*…` (the group asks for it; it is twice the green he had seen).
 - A twist of two fingers turns the figure about its upright axis only (no roll: up stays up), by the fingers' own
@@ -1212,17 +1450,21 @@ neck the links are small.
   less smooth there than on the other surfaces); funnels in Two features, two handles (the audit calls that one
   hard: its tile loops take every edge to be glued); any print inside a funnel (it is left blank on purpose).
 - A weave whose bands pass over and under one another by turns ("The Weave": the colours lie in a pile). The
-  weave in WebGL (it is drawn on the page's own canvas). Colours that tell the bands through one handle apart, or
-  the bands on a surface with mirrors by what they part on the mirror's far side. Searching for bands off the main
-  thread (on six cone points a search takes 19 ms and waits for the hand to rest).
+  weave in WebGL (it is drawn on the page's own canvas). Colours that tell the bands on a surface with mirrors
+  apart by what they part on the mirror's far side (the bands through one handle are told apart by their lengths
+  since 3 Dec). More than one colour in the weave of `22∗∞`, `33∗23`, `23f` and `222f`, and any band on `22f`.
+  Searching for bands off the main thread (on six cone points a search takes 19 ms and waits for the hand to rest).
 - A fifth print of the cells (petals with as many lobes as the cone point's order, rays to the cell's walls, or the
   net that joins neighbouring features).
 - The arcs inside a crown: its corners cannot be chosen or cut apart, and the lengths of the arcs between them (one
   number less than there are corners) open at 2.4 and are held still. On the Orbifold editor they have sliders.
 - A crown on a surface with fewer than three features: the polygon `*2345` (no neck: the whole surface is the
   collar) and `3*33` (a cone point's neck is the cone point). The Orbifold editor has them.
-- The flat surfaces with an ∞, whose patterns are friezes (`22∞`, `2*∞`, `*∞∞`), and a crown with an ∞ on fewer
-  than three features (`3*∞`, `*23∞`).
+- The seven friezes, drawn here (his note of 2 Dec, 23:09; since 3 Dec each is named and linked to Two features,
+  two handles, which draws it). A frieze is flat and has no numbers: there is no pair of pants to cut it into, so
+  this page would show a pattern with nothing to cut. To draw one it needs a second flat model beside `2222` (a
+  strip that runs off to infinity), a figure for a surface that runs off for ever, and words for a page with no
+  cut to make. And a crown with an ∞ on fewer than three features (`3*∞`, `*23∞`).
 - Crosscaps; more than eight features; fewer than three (a disc with one cone point and a mirror has no curve to cut).
 - A crown's print in the pattern is small and far out: the collar lies behind the neck, away from the centre the page
   opens on (drag the pattern to bring it in).
@@ -1233,4 +1475,9 @@ neck the links are small.
 - The pattern of a surface with no cone points (`oo`) is thin: one comma a turn for each end of a handle.
 - The pattern on the surface itself (the figure carries only the cone points' colours).
 - A twist beyond half a turn; a flip that re-cuts without joining first (Join, then Cut).
-- Safari / WebKit and a real phone were not run; the check is Chrome only.
+- The jerk he saw on `333∗` on the iPad (2 Dec, 23:36): not found ("The evening notes of Wed 2 Dec 2026"). The
+  flow blur's cost on the Weave and Pebbles, measured in headless Chrome on the Intel, is not cured: the blur is
+  another session's.
+- A mouse that runs on when it lets go in the chainmail (a finger and a pencil do).
+- `tools/check.mjs` is Chrome only. `tools/wk-touch.mjs` makes twelve checks of a finger and a pencil in
+  Playwright's WebKit, Safari's engine, on the M5. Nothing was tried on a real phone, a tablet or with a pencil.

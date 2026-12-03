@@ -42,7 +42,12 @@ async function open(ctxOpts, hash = '', asIs = false) {
   return { ctx, page };
 }
 const state = (page) => page.evaluate(() => window.fn.state());
-const rest = async (page) => { await page.waitForFunction(() => !window.fn.state().moving, null, { timeout: 15000 }); await page.waitForTimeout(250); };
+/** Choose a print: from the list where it stands there, else as an address that names it does (Rings and Ripples left the list on Thu 3 Dec 2026). */
+const pickPrint = async (page, k) => { if (await page.locator(`#print option[value="${k}"]`).count()) await page.selectOption('#print', k); else await page.evaluate((k) => window.fn.setPrint(k), k); };
+/** The main picture: 'pattern' or 'surface' (the tabs at its head; on a narrow screen only the main one is shown). */
+const mainTab = async (page, tab) => { await page.evaluate((tab) => window.fn.setMain(tab), tab); await page.waitForTimeout(250); };
+// (at rest: nothing moves, and the names, which come up a little after the pattern stops, stand)
+const rest = async (page) => { await page.waitForFunction(() => { const s = window.fn.state(); return !s.moving && !s.settling; }, null, { timeout: 15000 }); await page.waitForTimeout(250); };
 /** css position of the copy of cone point f nearest the pattern's centre */
 const discAt = (page, f) => page.evaluate((f) => {
   const c = document.getElementById('c2'), r = c.getBoundingClientRect(), sc = window.fn.scene(), kind = window.fn.state().kind;
@@ -87,10 +92,13 @@ try {
   // his asks from the page's board. Sun 29 Nov 2026: Cut right below the row of features, flashing when it can be used;
   // Reset view a little icon. Tue 1 Dec 2026: "currently it cuts off the top bit because of "Cut" button, the Cut button
   // should be on canvas, so there's extra vertical space for the diagram"
-  ok(await page.evaluate(() => { const c = document.getElementById('cut').getBoundingClientRect(), f = document.getElementById('feats').getBoundingClientRect(), p = document.querySelector('.feat').getBoundingClientRect(); return c.top >= f.bottom - 1 && c.top - f.bottom < 12 && Math.abs(c.left - p.left) < 2; }), 'Cut stands right below the row of features, under the first of them');
+  // Since Thu 3 Dec 2026 the pattern is the main picture, with the surface on a tab and, on a wide screen, small beside
+  // it (his note of Wed 2 Dec: "the Poincaré disk should be the main window, and I should have a tab to see the
+  // surface, maybe on the right somewhere"): Cut stands on the main picture, whichever of the two that is.
   {
-    const g = await page.evaluate(() => { const c = document.getElementById('cut').getBoundingClientRect(), f = document.getElementById('feats').getBoundingClientRect(), s = document.getElementById('c3').getBoundingClientRect(), at = document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2), want = Math.max(320, Math.min(560, 0.56 * window.innerHeight)) + 51; return { on: c.top >= s.top && c.bottom <= s.bottom && c.left >= s.left && c.right <= s.right, under: s.top - f.bottom, tall: s.height, want, top: at && at.id }; });
-    ok(g.on && g.top === 'cut' && Math.abs(g.under) < 2 && Math.abs(g.tall - g.want) < 2, 'and it stands ON the surface\'s canvas: the canvas begins right under the features and is taller by the row Cut had to itself', `(the canvas is ${Math.round(g.tall)} px high; it was ${Math.round(g.want - 51)})`);
+    const g = await page.evaluate(() => { const r = (id) => document.getElementById(id).getBoundingClientRect(), c = r('cut'), f = r('feats'), p = document.querySelector('.feat').getBoundingClientRect(), m = r('slot-main'), c2 = r('c2'), c3 = r('c3'), at = document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2); return { on: c.top >= m.top - 1 && c.bottom <= m.bottom && c.left >= m.left && c.right <= m.right, below: c.top - f.bottom, left: c.left - p.left, top: at && at.id, host: document.getElementById('cut').parentElement.id, main: window.fn.state().main, big: c2.width, small: c3.width, inSight: m.bottom <= window.innerHeight + 1, beside: c3.left >= c2.right }; });
+    ok(g.on && g.top === 'cut' && g.host === 'stage2' && g.below >= -1 && g.below < 40 && Math.abs(g.left) < 16, 'Cut stands on the main picture, at its top left, right below the row of features', `(${Math.round(g.below)} px below the row, ${Math.round(g.left)} px from its first chip; on ${g.host})`);
+    ok(g.main === 'pattern' && g.big > 1.5 * g.small && g.beside && g.inSight, 'the pattern is the main picture, all of it in sight as the page opens, and the surface stands small beside it', `(the pattern ${Math.round(g.big)} px wide, the surface ${Math.round(g.small)})`);
   }
   ok(await page.evaluate(() => { const b = document.getElementById('reset3'), r = b.getBoundingClientRect(); return r.width <= 34 && r.height <= 34 && !!b.querySelector('svg') && b.textContent.trim() === '' && !!b.getAttribute('aria-label') && b.title === 'Reset view'; }), 'Reset view is a little icon (named for a reader, and on hover)');
   await page.click('.feat[data-key="f2"]');
@@ -265,11 +273,11 @@ try {
     await page.evaluate(() => window.fn.choose(null)); await page.waitForTimeout(150);
   }
   // (the cuts are no longer drawn as lines: his ask of Wed 2 Dec 2026, "remove the cuts checkbox")
-  ok(!(await page.$('#belts')) && !(await page.$('#chain')) && (await page.locator('#print option').count()) >= 5, 'there is no "cuts" box and no "chainmail" box: the print is chosen from a list');
+  ok(!(await page.$('#belts')) && !(await page.$('#chain')) && (await page.locator('#print option').count()) === 4, 'there is no "cuts" box and no "chainmail" box: the print is chosen from a list (of four, since Thu 3 Dec 2026)');
   // ---- 2222, the flat one
   await page.click('.chip[data-sig="2222"]'); await page.waitForTimeout(500);
   st = await state(page);
-  ok(st.kind === 'E' && /plane/.test(await page.textContent('#sub2')), '2222 is flat: its pattern lies in the plane');
+  ok(st.kind === 'E' && !(await page.$('#sub2')) && !(await page.$('.pane-title')), '2222 is flat: its pattern lies in the plane (no line over the picture says "Pattern", "Poincaré disc" or "plane" any more: his note of Wed 2 Dec 2026)');
   await snap(page, 'e0');
   await page.evaluate(() => { window.fn.choose({ f: 0 }); window.fn.choose({ f: 2 }); }); await page.waitForTimeout(150);
   ok(await page.evaluate(() => { const l = window.fn.stage.deco.loop; return !!(l && !l.cap && l.total > 3); }), 'two opposite corners: the arc between them is drawn over the front, and no loop yet (they have to lean first)');
@@ -471,7 +479,10 @@ try {
     ok(a1.pts.length === b1.pts.length && off < 4e-3 && a1.eye.every((x, i) => Math.abs(x - b1.eye[i]) < 2e-3), 'and the same figure, standing as it stood and seen from where he looked', `(the tip or rim farthest from its place: ${off.toFixed(5)})`);
     // his ask, Sun 29 Nov 2026: "for the twist controls, allow two fingered drag on trackpad to adjust them"
     {
-      const sel = `#tw${c7}`, bx = await A.locator(sel).boundingBox(), v0 = Number(await A.inputValue(sel));
+      // (seven cards in one column beside the picture: the last lies below the fold, and is scrolled to as a hand would)
+      const sel = `#tw${c7}`;
+      await A.locator(sel).scrollIntoViewIfNeeded(); await A.waitForTimeout(200);
+      const bx = await A.locator(sel).boundingBox(), v0 = Number(await A.inputValue(sel));
       await A.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2);
       for (let i = 0; i < 8; i++) { await A.mouse.wheel(-6, 0); await A.waitForTimeout(16); }
       const v1 = Number(await A.inputValue(sel)), want = v0 + 48 / bx.width;
@@ -935,6 +946,8 @@ try {
   ({ ctx, page } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }));
   ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'a phone: nothing sticks out sideways');
   ok(await page.evaluate(() => { const r = document.getElementById('cut').getBoundingClientRect(); return r.height >= 36 && r.width >= 60; }), 'a phone: Cut is large enough to tap');
+  // (a phone shows the main picture only: the surface is looked at under its tab)
+  await mainTab(page, 'surface');
   await page.locator('#c3').scrollIntoViewIfNeeded(); await page.waitForTimeout(100);
   const c3Gutter = await page.evaluate(() => {
     const r = document.getElementById('c3').getBoundingClientRect();
@@ -942,6 +955,7 @@ try {
     const el = document.elementFromPoint(window.innerWidth - 20, midY);
     return { gap: Math.round(window.innerWidth - r.right), hitsCanvas: !!(el && (el.tagName === 'CANVAS' || el.closest('.stage'))) };
   });
+  await mainTab(page, 'pattern');
   await page.locator('#c2').scrollIntoViewIfNeeded(); await page.waitForTimeout(200);
   const c2Gutter = await page.evaluate(() => {
     const r = document.getElementById('c2').getBoundingClientRect();
@@ -949,7 +963,9 @@ try {
     const el = document.elementFromPoint(window.innerWidth - 20, midY);
     return { gap: Math.round(window.innerWidth - r.right), hitsCanvas: !!(el && (el.tagName === 'CANVAS' || el.closest('.stage'))) };
   });
-  ok(c3Gutter.gap >= 36 && !c3Gutter.hitsCanvas && c2Gutter.gap >= 36 && !c2Gutter.hitsCanvas, 'a phone: right scroll strip beside both canvases is >= 36 px and not intercepted by a canvas', `(#c3=${c3Gutter.gap}px, #c2=${c2Gutter.gap}px)`);
+  // (his note of Wed 2 Dec 2026, from the Pixel 10: "it was too hard to scroll, so the area on the right, the strip for
+  // scrolling, should be wider, maybe another 50% wider". It was 40 px.)
+  ok(c3Gutter.gap >= 58 && c3Gutter.gap <= 70 && !c3Gutter.hitsCanvas && c2Gutter.gap >= 58 && c2Gutter.gap <= 70 && !c2Gutter.hitsCanvas, 'a phone: the strip to scroll by, right of the main picture (the pattern, and the surface under its tab), is 60 px wide, half as wide again as it was, and no canvas takes a touch there', `(#c3=${c3Gutter.gap}px, #c2=${c2Gutter.gap}px)`);
   a = await discAt(page, 0); b = await discAt(page, 1);
   await page.touchscreen.tap(a[0], a[1]); await page.touchscreen.tap(b[0], b[1]);
   ok((await state(page)).sel.join() === 'f0,f1', 'a phone: two taps choose two features');
@@ -961,20 +977,27 @@ try {
   // on a phone the row then takes another line and both pictures lie 37 px lower, with no scroll and no resize: a tap
   // on the figure chose the feature that far above the finger, a tap on the pattern nothing. (A screen this tall
   // shows the whole page: nothing scrolls on the way.)
+  // (Since Thu 3 Dec 2026 a phone shows one picture, the main one, with the row of chips over it: the surface is
+  // tried on a page that opens with it there, the pattern on one that opens as usual.)
   {
-    const { ctx: tc, page: T } = await open({ viewport: { width: 390, height: 2200 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=234567', true);
-    const tops = () => T.evaluate(() => ({ c3: document.getElementById('c3').getBoundingClientRect().top, c2: document.getElementById('c2').getBoundingClientRect().top, kept3: window.fn.stage.rect().top, kept2: window.fn.disc.rect().top, y: window.scrollY }));
-    const t0 = await tops();
-    for (let i = 0; i < 3; i++) {
-      await T.evaluate(() => { const st = window.fn.state(), open = st.pieces.find((p) => p.ends.length >= 4), item = (e) => (e.f !== undefined ? { f: e.f } : { c: e.c }); window.fn.choose(null); window.fn.choose(item(open.ends[0])); window.fn.choose(item(open.ends[1])); });
-      await T.waitForTimeout(80);
-      await T.evaluate(() => window.fn.cut());
-      await rest(T);
-    }
-    await T.evaluate(() => window.fn.choose(null));
-    await T.waitForTimeout(150);
-    const t1 = await tops(), shift = Math.round(t1.c3 - t0.c3);
-    ok(shift > 20 && t1.y === 0 && Math.abs(t1.kept3 - t1.c3) < 0.6 && Math.abs(t1.kept2 - t1.c2) < 0.6, 'a phone: three cuts and the row of chips takes another line; both pictures know they now lie lower', `(${shift} px lower, nothing scrolled)`);
+    const tall = { viewport: { width: 390, height: 2200 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+    const { ctx: tc, page: T } = await open(tall, 'k=234567&tab=surface', true);
+    const { ctx: pc, page: P } = await open(tall, 'k=234567', true);
+    const top3 = () => T.evaluate(() => ({ c: document.getElementById('c3').getBoundingClientRect().top, kept: window.fn.stage.rect().top, y: window.scrollY }));
+    const top2 = () => P.evaluate(() => ({ c: document.getElementById('c2').getBoundingClientRect().top, kept: window.fn.disc.rect().top, y: window.scrollY }));
+    const threeCuts = async (pg) => {
+      for (let i = 0; i < 3; i++) {
+        await pg.evaluate(() => { const st = window.fn.state(), open = st.pieces.find((p) => p.ends.length >= 4), item = (e) => (e.f !== undefined ? { f: e.f } : { c: e.c }); window.fn.choose(null); window.fn.choose(item(open.ends[0])); window.fn.choose(item(open.ends[1])); });
+        await pg.waitForTimeout(80);
+        await pg.evaluate(() => window.fn.cut());
+        await rest(pg);
+      }
+      await pg.evaluate(() => window.fn.choose(null));
+      await pg.waitForTimeout(150);
+    };
+    const a0 = await top3(); await threeCuts(T); const a1 = await top3(), shift = Math.round(a1.c - a0.c);
+    const b0 = await top2(); await threeCuts(P); const b1 = await top2(), shift2 = Math.round(b1.c - b0.c);
+    ok(shift > 20 && shift2 > 20 && a1.y === 0 && b1.y === 0 && Math.abs(a1.kept - a1.c) < 0.6 && Math.abs(b1.kept - b1.c) < 0.6, 'a phone: three cuts and the row of chips takes another line; the main picture, the surface or the pattern, knows it now lies lower', `(the surface ${shift} px lower, the pattern ${shift2}; nothing scrolled)`);
     // the figure: a place where a reading that far off would choose another feature, or none
     const spot = await T.evaluate((dy) => {
       const S = window.fn.stage, b = S.canvas.getBoundingClientRect(), key = (e) => (e ? e.key : null);
@@ -982,6 +1005,7 @@ try {
         const k = key(S.pick(x, y));
         if (!k || [[-5, 0], [5, 0], [0, -5], [0, 5]].some(([u, v]) => key(S.pick(x + u, y + v)) !== k)) continue;
         if (key(S.pick(x, y - dy)) === k || key(S.pick(x, y + dy)) === k) continue;
+        if (document.elementFromPoint(b.left + x, b.top + y) !== S.canvas) continue;   // (Cut stands on the main picture, over its corner)
         return { x: b.left + x, y: b.top + y, k };
       }
       return null;
@@ -995,17 +1019,16 @@ try {
       const want = (await state(T)).sel.join();
       ok(want !== '' && got === want, 'a phone: a tap on the figure then chooses what is under the finger', `(${got || 'nothing'}; under the finger ${want || 'nothing'})`);
     } else ok(false, 'a phone: a place on the figure to tap after the row of chips grew');
-    await T.evaluate(() => window.fn.choose(null));
-    const at = await discAt(T, 0);
-    await T.touchscreen.tap(at[0], at[1]); await T.waitForTimeout(250);
-    ok((await state(T)).sel.join() === 'f0', 'a phone: and a tap on a cone point of the pattern chooses it', `(${(await state(T)).sel.join() || 'nothing'})`);
-    await tc.close();
+    const at = await discAt(P, 0);
+    await P.touchscreen.tap(at[0], at[1]); await P.waitForTimeout(250);
+    ok((await state(P)).sel.join() === 'f0', 'a phone: and a tap on a cone point of the pattern chooses it', `(${(await state(P)).sel.join() || 'nothing'})`);
+    await tc.close(); await pc.close();
   }
   // his note from the board, Tue 1 Dec 2026, with a picture of 33*23: "currently it cuts off the top bit". What keeps
   // the figure in view counted balls and spikes, not a crown's cup: on a canvas this narrow the crown was cut off at
   // the edge as the page opened.
   {
-    const K = (await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=33*23')).page;
+    const K = (await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=33*23&tab=surface')).page;
     await K.waitForTimeout(700);
     const fit = await K.evaluate(() => {
       const S = window.fn.stage, s = S.canvas.getBoundingClientRect(), labels = [...document.querySelectorAll('#labels3 .fig-label')].filter((el) => el.textContent.trim());
@@ -1014,7 +1037,7 @@ try {
       const crown = S.pose.pieces.flatMap((p) => p.ends).find((e) => e.kind === 'crown'), top = crown && crown.top ? S.project(crown.top) : null;
       return { n: labels.length, out, top: top ? [top.x, top.y, s.width, s.height] : null };
     });
-    ok(fit.n >= 3 && fit.out.length === 0 && fit.top && fit.top[0] > 12 && fit.top[0] < fit.top[2] - 12 && fit.top[1] > 12 && fit.top[1] < fit.top[3] - 12, 'a phone, 33*23: the whole figure is in view as the page opens, its crown and the crown\'s name too', `(${fit.n} names, ${fit.out.length} of them over the edge)`);
+    ok(fit.n >= 3 && fit.out.length === 0 && fit.top && fit.top[0] > 12 && fit.top[0] < fit.top[2] - 12 && fit.top[1] > 12 && fit.top[1] < fit.top[3] - 12, 'a phone, 33*23: the whole figure is in view as the page opens on its tab, its crown and the crown\'s name too', `(${fit.n} names, ${fit.out.length} of them over the edge)`);
     await K.context().close();
   }
   // ---- ∞ (his ask, Tue 1 Dec 2026: "implement the "infinity" symbol (maybe with an easier way to enter it)"): a cone
@@ -1545,6 +1568,30 @@ try {
     await T.waitForTimeout(300);
     const e3 = await eyeOf();
     ok(Math.abs(f3.atLast[0] - (e0[0] - 0.48)) < 1e-9 && Math.abs(e3[0] - (e0[0] - 0.48)) < 1e-9 && !f3.going, 'a mouse on the figure drags it as before: turned at once, and it stops where the mouse lets go while it moves', `(az ${e0[0].toFixed(3)} to ${e3[0].toFixed(3)})`);
+    // his notes of Wed 2 Dec 2026, from the iPad: "right now there is inertia when I use my finger on the iPad, but when I
+    // use the pencil, there is no inertia. That should be fixed … the pencil should also give some inertia", and "two
+    // features, two handles have nice inertia, but that's not there for the other one". A pencil holds what it touches,
+    // as a mouse does; let go while it moves, the picture runs on (a mouse, as he described it that day, stays strict).
+    await T.click('#reset2'); await rest(T);
+    const p1 = await hand('#c2', line(10, 6, -1, -60, 10), { type: 'pen', id: 68 });
+    await T.waitForTimeout(250);
+    const pmid = await T.evaluate(() => ({ at: window.fn.place(), going: window.fn.state().moving }));
+    ok(p1.going && pmid.going && dh(h0, pmid.at) > dh(h0, h3) + 0.3, 'a pencil that lets go while it moves: the pattern runs on, in the chainmail too (a mouse leaves it where it lets go)', `(a quarter of a second later it is ${dh(h0, pmid.at).toFixed(2)} from where it began; the stroke alone goes ${dh(h0, h3).toFixed(2)})`);
+    await rest(T); await T.click('#reset2'); await rest(T);
+    const p2 = await hand('#c2', line(10, 6, -1, -60, 10), { type: 'pen', id: 68, hold: 450 });
+    await T.waitForTimeout(300);
+    const hp = await homeOf();
+    ok(!p2.going && dh(p2.atUp, hp) < 1e-9 && dh(hp, h3) < 1e-6, 'a pencil that rests before it lets go leaves the pattern where it put it: what it held is still under it, as under a mouse', `(${dh(hp, h3).toExponential(1)} from where a mouse dragged as far leaves it${p2.going ? '; still moving a frame after it let go' : ''})`);
+    await T.click('#reset3'); await rest(T);
+    const g1 = await hand('#c3', line(10, 6, 0, -30, 0), { type: 'pen', id: 69 });
+    await T.waitForTimeout(250);
+    const gmid = await T.evaluate(() => ({ az: window.fn.stage.view.az, going: window.fn.state().moving }));
+    ok(Math.abs(g1.atLast[0] - (e0[0] - 0.48)) < 1e-9 && g1.going && gmid.going && gmid.az < e0[0] - 0.48 - 0.1, 'a pencil on the figure turns it at once, as a mouse does, and let go while it moves the figure runs on', `(turned ${(e0[0] - g1.atLast[0]).toFixed(3)} under the pencil; a quarter of a second later ${(e0[0] - gmid.az).toFixed(2)})`);
+    await rest(T); await T.click('#reset3'); await rest(T);
+    const g2 = await hand('#c3', line(10, 6, 0, -30, 0), { type: 'pen', id: 69, hold: 450 });
+    await T.waitForTimeout(300);
+    const eg = await eyeOf();
+    ok(!g2.going && Math.abs(eg[0] - (e0[0] - 0.48)) < 1e-9, 'and a pencil that rests before it lets go leaves the figure where it turned it', `(az ${e0[0].toFixed(3)} to ${eg[0].toFixed(3)})`);
     // two fingers on the glass: apart, the figure grows as they part; turned 30° clockwise, it turns with them once
     // they have turned more than a pinch does by chance (0.12 of a radian: 7° at these steps of 1°, 23° turned)
     await T.click('#reset3'); await rest(T);
@@ -1588,13 +1635,15 @@ try {
     let ls = await state(L);
     const kinds = ls.prints || [];
     const names = await L.locator('#print option').allTextContents(), values = await L.evaluate(() => [...document.querySelectorAll('#print option')].map((x) => x.value));
-    ok(ls.print === 'chain' && (await L.inputValue('#print')) === 'chain' && names[0] === 'Voronoi chainmail' && kinds[0] === 'chain' && kinds.includes('commas') && names.includes('Weave') && ['weave', 'pebbles', 'rings', 'ripples'].every((k) => kinds.includes(k)), 'the Pattern pane names its print, "Voronoi chainmail", and the name opens a list: the commas, the weave, and pebbles, rings and ripples', `(${names.join(', ')})`);
-    ok(values.length === kinds.length && values.every((v, i) => v === kinds[i]) && (await L.getAttribute('#print', 'aria-label')), 'the list holds every print the page can draw, and says what it is to a screen reader');
+    ok(ls.print === 'chain' && (await L.inputValue('#print')) === 'chain' && names[0] === 'Voronoi chainmail' && kinds[0] === 'chain' && kinds.includes('commas') && names.includes('Weave') && ['weave', 'pebbles', 'rings', 'ripples'].every((k) => kinds.includes(k)), 'the head of the picture names its print, "Voronoi chainmail", and the name opens a list; the page can still draw rings and ripples', `(${names.join(', ')})`);
+    // his note, Wed 2 Dec 2026: "for the patterns, I like the Voronoi, chain, I like the weave, and I like the rings.
+    // Actually, maybe rings are redundant. yeah, maybe ripples also": the two left the list; an address that names one still shows it
+    ok(values.join() === 'chain,commas,weave,pebbles' && ls.listed.join() === values.join() && (await L.getAttribute('#print', 'aria-label')), 'the list holds four prints (Rings and Ripples have left it), and says what it is to a screen reader', `(${values.join(', ')})`);
     // every print: chosen from the list it is drawn, the address names it, and it is no other print's picture
     let allDrawn = true, why = '';
     const glUsed = {};
     for (const k of kinds) {
-      await L.selectOption('#print', k); await rest(L); await L.waitForTimeout(400);
+      await pickPrint(L, k); await rest(L); await L.waitForTimeout(400);
       await snap(L, 'pr_' + k);
       const s = await state(L), good = s.print === k && (k === 'chain' ? !/print=/.test(s.address) : new RegExp('&print=' + k + '(&|$)').test(s.address)) && (k === 'commas' || !s.pane) && (await inked(L, 'c2')) > 6 && (await L.inputValue('#print')) === k;
       glUsed[k] = !!s.chainGL;
@@ -1608,7 +1657,7 @@ try {
     // a print is of the surface, not of its cuts: a Cut does not move a pixel of it; a Twist does; a feature chosen is marked in it
     for (const k of kinds.filter((x) => x !== 'commas')) {
       await L.click('#startover'); await L.waitForTimeout(300);
-      await L.selectOption('#print', k); await rest(L); await L.waitForTimeout(300);
+      await pickPrint(L, k); await rest(L); await L.waitForTimeout(300);
       await snap(L, 'k0');
       await L.evaluate(() => window.fn.choose({ f: 0 })); await L.waitForTimeout(200);
       await snap(L, 'k0s');
@@ -1793,7 +1842,7 @@ try {
         const s = await state(F);
         if (s.sig !== sig || !s.feats.some((k) => k[0] === 'c') || errors.length) bad += ` ${sig}: ${s.sig} ${errors[0] || ''}`;
         for (const k of ['commas', 'weave', 'pebbles', 'rings', 'ripples', 'chain']) {
-          await F.selectOption('#print', k); await F.waitForTimeout(sig === 'of' && k === 'weave' ? 900 : 350);
+          await pickPrint(F, k); await F.waitForTimeout(sig === 'of' && k === 'weave' ? 900 : 350);
           const t = await state(F);
           if (t.print !== k || t.chainGL || t.pane || (await inked(F, 'c2')) < 4 || errors.length) bad += ` ${sig} in ${k}${errors.length ? ': ' + errors[0] : ''}`;
         }
@@ -1899,7 +1948,7 @@ try {
     ok(rg.all === 8 && rg.good === 8, 'every copy of the two cone points near the middle has a ring in its colour round it', `(${rg.good} of ${rg.all}; the least has its colour in ${rg.least} of 24 directions)`);
     // the other prints of the cells
     const shares = {};
-    for (const k of ['pebbles', 'rings', 'ripples']) { await Q.selectOption('#print', k); await Q.waitForTimeout(500); shares[k] = await inks(Q); }
+    for (const k of ['pebbles', 'rings', 'ripples']) { await pickPrint(Q, k); await Q.waitForTimeout(500); shares[k] = await inks(Q); }
     ok(shares.pebbles.every((x) => x > 0.02) && shares.rings.every((x) => x > 0.01) && shares.ripples.every((x) => x > 0.001), 'Pebbles, Rings and Ripples: three colours too', `(pebbles ${shares.pebbles.map((x) => (100 * x).toFixed(1)).join(' ')}, rings ${shares.rings.map((x) => (100 * x).toFixed(1)).join(' ')}, ripples ${shares.ripples.map((x) => (100 * x).toFixed(2)).join(' ')} %)`);
     await Q.selectOption('#print', 'chain'); await Q.waitForTimeout(500);
     // The neck's Length over its whole run, then its Twist: both rings stay, alike, the picture changes at every
@@ -1942,6 +1991,149 @@ try {
     const ip = await inks(Qp);
     ok(await Qp.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth) && ip.every((x) => x > 0.006), 'a phone: his address in three colours, and nothing sticks out sideways', pct(ip));
     await Qp.context().close();
+  }
+  // ---- the pattern as the main window (his notes of the evening of Wed 2 Dec 2026, from the iPad and the Pixel 10)
+  {
+    // "right now there's two separate windows. I think maybe the Poincaré disk should be the main window, and I should
+    // have a tab to see the surface, maybe on the right somewhere. Also, drop the text which says "Pattern Poincaré
+    // disk." That's already known."
+    const { ctx: wc, page: W } = await open({ viewport: { width: 1280, height: 900 } }, 'k=2345', true);
+    await rest(W);
+    const lay = () => W.evaluate(() => {
+      const box = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; }, host = (id) => document.getElementById(id).closest('.slot').id, s = window.fn.state(), v = window.fn.stage.view;
+      return { c2: box('c2'), c3: box('c3'), host2: host('c2'), host3: host('c3'), cut: document.getElementById('cut').closest('.stage').id, main: s.main, address: s.address, bar: decodeURIComponent(location.hash.slice(1)), place: window.fn.place(), eye: [v.az, v.el, v.zoom], tabs: [...document.querySelectorAll('.tab')].map((b) => b.textContent.trim() + ':' + b.getAttribute('aria-selected')).join(' '), head: document.getElementById('win').innerText, status: box('status'), inWin: !!document.getElementById('status').closest('#win'), cards: box('cards') };
+    });
+    const same = (a, b) => a.place.every((x, i) => Math.abs(x - b.place[i]) < 1e-9) && a.eye.every((x, i) => Math.abs(x - b.eye[i]) < 1e-9);
+    const l0 = await lay();
+    ok(l0.tabs === 'Pattern:true Surface:false' && l0.main === 'pattern' && l0.host2 === 'slot-main' && l0.host3 === 'slot-small' && l0.c2[2] > 1.7 * l0.c3[2] && l0.c3[0] >= l0.c2[0] + l0.c2[2] && !/Poincar/i.test(l0.head) && !/tab=/.test(l0.address), 'the pattern is the main window, with two tabs at its head, Pattern and Surface; the surface stands small to its right; nothing there says "Pattern · Poincaré disc"', `(the pattern ${l0.c2[2]} px wide, the surface ${l0.c3[2]})`);
+    await W.click('#tab-surface'); await W.waitForTimeout(350);
+    const l1 = await lay();
+    ok(l1.tabs === 'Pattern:false Surface:true' && l1.main === 'surface' && l1.host3 === 'slot-main' && l1.host2 === 'slot-small' && l1.c3[2] > 1.7 * l1.c2[2] && l1.cut === 'stage3' && l0.cut === 'stage2' && /(^|&)tab=surface(&|$)/.test(l1.address) && l1.bar === l1.address && (await inked(W, 'c2')) > 12, 'the Surface tab puts the surface in the main window and the pattern small beside it; Cut goes with the main picture, and the address says which it is', `(the surface ${l1.c3[2]} px wide, the pattern ${l1.c2[2]})`);
+    ok(same(l0, l1), 'changing the main picture moves neither: the pattern stands where it stood, and the surface is seen from where it was');
+    // the surface in the main window is the same figure: a tap chooses, and Cut, which stands on it now, cuts
+    // (where to tap: a place of the figure with one cone point under it and round it, and nothing of the page over it)
+    const figSpots = (pg) => pg.evaluate(() => {
+      const S = window.fn.stage, b = S.canvas.getBoundingClientRect(), key = (e) => (e ? e.key : null), out = {};
+      for (let y = 20; y < b.height - 20; y += 5) for (let x = 20; x < b.width - 20; x += 5) {
+        const k = key(S.pick(x, y));
+        if (!k || !/^f\d+$/.test(k) || out[k] || [[-4, 0], [4, 0], [0, -4], [0, 4]].some(([u, v]) => key(S.pick(x + u, y + v)) !== k)) continue;
+        if (document.elementFromPoint(b.left + x, b.top + y) === S.canvas) out[k] = [b.left + x, b.top + y];
+      }
+      return out;
+    });
+    { const spots = await figSpots(W), keys = Object.keys(spots).sort().slice(0, 2);
+      if (keys.length === 2) {
+        await W.mouse.click(spots[keys[0]][0], spots[keys[0]][1]); await W.waitForTimeout(150); await W.mouse.click(spots[keys[1]][0], spots[keys[1]][1]); await W.waitForTimeout(250);
+        const chosen = (await state(W)).sel.join(), can = !(await W.isDisabled('#cut'));
+        if (can) { await W.click('#cut'); await rest(W); }
+        ok(chosen === keys.join() && can && (await state(W)).cuts.length === 1, 'in the main window the surface takes taps as before: two of its cone points tapped are chosen, and Cut, on that picture now, cuts', `(tapped ${keys.join(' and ')}; chosen: ${chosen || 'nothing'})`);
+      } else ok(false, 'two cone points of the surface face this way, to tap', `(${Object.keys(spots).join(' ') || 'none'})`);
+    }
+    const W2 = (await open({ viewport: { width: 1280, height: 900 } }, (await state(W)).address, true)).page;
+    await rest(W2);
+    ok((await state(W2)).main === 'surface' && (await W2.evaluate(() => document.getElementById('c3').closest('.slot').id)) === 'slot-main' && (await state(W2)).cuts.length === 1, 'a page opened on that address opens with the surface as its main picture, and with the cut');
+    await W2.context().close();
+    // the keys: on a tab, the arrows go to the other one
+    await W.focus('#tab-surface'); await W.keyboard.press('ArrowLeft'); await W.waitForTimeout(300);
+    const l2 = await lay();
+    await W.keyboard.press('ArrowRight'); await W.waitForTimeout(300);
+    const l3 = await lay();
+    await W.click('#tab-pattern'); await W.waitForTimeout(300);
+    const l4 = await lay();
+    ok(l2.main === 'pattern' && l3.main === 'surface' && l4.main === 'pattern' && l4.host2 === 'slot-main' && l4.cut === 'stage2' && !/tab=/.test(l4.address) && l4.c2.join() === l0.c2.join() && l4.c3.join() === l0.c3.join(), 'the arrow keys on a tab go to the other one, and the Pattern tab brings the page back as it opened, with no tab in its address');
+    // what the page says stands under the main picture (over the cards, in the narrow column, its text took a line
+    // more or less while a Twist moved, and the cards moved under the hand: see the two fingers on a Twist above)
+    { const before = await lay();
+      const after = await W.evaluate(() => { const st = document.getElementById('status'), was = st.innerHTML; st.textContent = 'A line as long as the page ever says, and then some more of it. '.repeat(6); const r = (id) => document.getElementById(id).getBoundingClientRect(); const out = { cards: Math.round(r('cards').top), c2: Math.round(r('c2').top), lines: Math.round(r('status').height) }; st.innerHTML = was; return out; });
+      ok(before.inWin && before.status[1] > before.c2[1] + before.c2[3] - 2 && before.status[1] + before.status[3] <= 900 && after.cards === before.cards[1] && after.c2 === before.c2[1] && after.lines > before.status[3], 'what the page says stands under the main picture, in sight as the page opens; a longer line there moves neither the picture nor a card', `(the line ${before.status[3]} px high, ${after.lines} when it is long)`);
+    }
+    // "But yeah, I need the night mode."
+    const tone = (pg) => pg.evaluate(() => {
+      const rgb = (t) => (t.match(/[\d.]+/g) || []).slice(0, 3).map(Number), lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], d = window.fn.shot().data, b = document.getElementById('theme');
+      let sum = 0, n = 0; for (let i = 0; i < d.length; i += 4 * 53) { sum += lum([d[i], d[i + 1], d[i + 2]]); n++; }
+      return { ground: lum(rgb(getComputedStyle(document.body).backgroundColor)), ink: lum(rgb(getComputedStyle(document.body).color)), pattern: sum / n, dark: window.fn.state().dark, attr: document.documentElement.dataset.theme || '', pressed: b.getAttribute('aria-pressed'), label: b.getAttribute('aria-label'), size: Math.round(Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height)) };
+    });
+    const d0 = await tone(W);
+    await W.click('#theme'); await W.waitForTimeout(350);
+    const d1 = await tone(W);
+    ok(!d0.dark && d0.pressed === 'false' && d0.label === 'Night mode' && d0.ground > 200 && d0.ink < 80 && d1.dark && d1.attr === 'dark' && d1.pressed === 'true' && d1.label === 'Day mode' && d1.ground < 60 && d1.ink > 180 && d1.pattern < d0.pattern - 40 && d0.size >= 30, 'a button at the head turns night mode on: the page dark with light ink, and the pattern painted on a dark ground', `(the page's ground ${Math.round(d0.ground)} to ${Math.round(d1.ground)}, the pattern's mean ${Math.round(d0.pattern)} to ${Math.round(d1.pattern)})`);
+    await W.reload({ waitUntil: 'load' }); await W.waitForFunction(() => window.fn && window.fn.state); await W.waitForTimeout(500);
+    const d2 = await tone(W);
+    await W.click('#theme'); await W.waitForTimeout(350);
+    const d3 = await tone(W);
+    await W.reload({ waitUntil: 'load' }); await W.waitForFunction(() => window.fn && window.fn.state); await W.waitForTimeout(500);
+    const d4 = await tone(W);
+    ok(d2.dark && d2.ground < 60 && d2.pattern < d0.pattern - 40 && !d3.dark && d3.attr === '' && d3.ground > 200 && !d4.dark && d4.ground > 200 && Math.abs(d4.pattern - d0.pattern) < 6, 'night mode is kept when the page is opened again; the button turns it off, and then the page follows the device as before', `(opened again: ground ${Math.round(d2.ground)}; turned off and opened again: ${Math.round(d4.ground)})`);
+    // "for the patterns, I like the Voronoi, chain, I like the weave, and I like the rings. Actually, maybe rings are
+    // redundant. yeah, maybe ripples also": the list is checked with the list; here, that an address kept from before
+    // still shows its print
+    const to = async (h) => { await W.evaluate((h) => { location.hash = h; }, h); await W.waitForTimeout(500); await rest(W); };
+    await to('k=2345&print=rings');
+    const pr = await W.evaluate(() => ({ print: window.fn.state().print, value: document.getElementById('print').value, listed: [...document.querySelectorAll('#print option')].map((o) => o.value).join() }));
+    ok(pr.print === 'rings' && pr.value === 'rings' && pr.listed === 'chain,commas,weave,pebbles,rings' && (await inked(W, 'c2')) > 12, 'an address that names Rings, which has left the list, still shows the rings, and the list then names them', `(${pr.listed})`);
+    // "the weave pattern … Right now it's using single color. It should use multiple colors just like the other
+    // choices, like rings and … chain mail" (said on o∗, where every band but the waist and the mirror was amber)
+    const woven = async (h) => { await to(h); return W.evaluate(() => {
+      const w = window.fn.weave(), hex = (t) => { const m = String(t).match(/\d+/g); return /^#/.test(t) ? t.toUpperCase() : m ? '#' + m.slice(0, 3).map((x) => Number(x).toString(16).padStart(2, '0')).join('').toUpperCase() : ''; };
+      const mir = window.fn.state().cuts.find((c) => c.mir !== undefined);
+      return { loose: w.loose, shown: w.classes.filter((c) => c.half > 0).map((c) => ({ color: String(c.color).toUpperCase(), through: c.through, cut: c.cut, len: c.len })), mir: mir ? mir.id : null, chips: [...document.querySelectorAll('.feat')].map((b) => [b.textContent.trim(), hex(b.style.color)]) };
+    }); };
+    const GRAY = '#56646F', AMBER = '#E69F00';
+    let w = await woven('k=o*&print=weave');
+    { const thru = w.shown.filter((c) => c.through), tcols = [...new Set(thru.map((c) => c.color))], all = [...new Set(w.shown.map((c) => c.color))];
+      const shortest = thru.slice().sort((a, b) => a.len - b.len)[0], mirBand = w.shown.find((c) => c.cut === w.mir), mirChip = (w.chips.find((c) => /[∗*]/.test(c[0])) || [])[1];
+      ok(thru.length >= 3 && tcols.length >= 2 && shortest && shortest.color === AMBER && all.length >= 4 && (await inked(W, 'c2')) > 12, 'the weave of o∗ is in several colours: the bands through the handle run from amber, the shortest, along a ramp as they grow longer', `(${all.length} colours: ${all.join(' ')})`);
+      ok(mirBand && mirChip && mirBand.color === mirChip && mirBand.color !== GRAY, 'and the mirror\'s band has the mirror\'s own colour, that of its chip, not gray', mirBand ? `(${mirBand.color}; the chip ${mirChip})` : '(no band along the mirror)');
+    }
+    w = await woven('k=237&print=weave');
+    const w2 = await woven('k=23i&print=weave');
+    { const c1 = [...new Set(w.shown.map((c) => c.color))], c2 = [...new Set(w2.shown.map((c) => c.color))];
+      ok(w.loose && w2.loose && c1.length === 2 && c2.length === 2 && c1.join() === c2.join(), 'three features (237, 23∞), where one colour was all there was: the two shortest closed geodesics are drawn, each in its own colour', `(${c1.join(' ')})`);
+    }
+    // "when I scroll, my corner point indicators are rapidly moving, which is distracting. Instead, they should fade in
+    // when I stop moving. So the original ones should just scroll off, and the new ones fade in after the movement stops."
+    await to('k=3333&print=chain');
+    { const names = () => W.evaluate(() => window.fn.names());
+      const n0 = await names(), bx = await W.locator('#c2').boundingBox(), cx = bx.x + bx.width / 2, cy = bx.y + bx.height / 2;
+      await W.mouse.move(cx, cy); await W.mouse.down();
+      let rising = 0;
+      for (let i = 1; i <= 16; i++) { await W.mouse.move(cx + i * 13, cy + i * 4, { steps: 2 }); await W.waitForTimeout(30); if ((await names()).some((t) => t.a < t.goal)) rising++; }
+      const mid = await names(), st1 = await state(W);
+      // (every name that stood and still stands has gone the way the hand went, with its copy: to the right and down)
+      let rode = 0, wrong = 0;
+      for (const t of mid) { const u = n0.find((x) => x.kind === t.kind && x.f === t.f && x.goal === 1); if (!u || !t.seen || t.goal !== 1) continue; const dx = t.x - u.x, dy = t.y - u.y; if (Math.hypot(dx, dy) > 15 && dx * 13 + dy * 4 > 0) rode++; else wrong++; }
+      ok(n0.length >= 2 && n0.every((t) => t.a === t.goal) && rode >= 1 && wrong === 0 && rising === 0 && st1.settling, 'while the pattern is dragged the names ride with the points they name and no name comes in: the page knows they are yet to settle', `(${n0.length} names at rest; ${rode} rode along, ${wrong} did not; a name on its way in at ${rising} of 16 looks)`);
+      // the hand holds still: after a moment the names are chosen anew, and the new ones come up over a fifth of a second
+      const seen = await W.evaluate(async () => { const fr = () => new Promise((f) => requestAnimationFrame(f)); let part = 0, first = -1; const t0 = performance.now(); for (let i = 0; i < 90; i++) { await fr(); const n = window.fn.names(); if (n.some((t) => t.a > 0 && t.a < 1 && t.a < t.goal)) { part++; if (first < 0) first = performance.now() - t0; } if (i > 20 && !window.fn.state().settling) break; } return { part, first: Math.round(first), settled: !window.fn.state().settling, names: window.fn.names() }; });
+      await W.mouse.up(); await rest(W);
+      ok(seen.part >= 3 && seen.first >= 60 && seen.settled && seen.names.every((t) => t.a === t.goal) && seen.names.filter((t) => t.goal === 1).length >= 2, 'when the hand stops the new names fade in, a moment later and over several frames, and then all of them stand', `(the first on its way in ${seen.first} ms after the stop, seen part-way at ${seen.part} frames; ${seen.names.filter((t) => t.goal === 1).length} stand)`);
+    }
+    // "the Fenchel-Nielsen is rejecting my freeze groups, and it should probably add them" (the friezes). This page
+    // does not draw them yet: each of the seven is named as what it is, and linked to the page that draws it.
+    { const before = (await state(W)).sig, got = [];
+      for (const [typed, key] of [['ii', 'ii'], ['ix', 'ix'], ['i*', 'i*'], ['*ii', '*ii'], ['22i', '22i'], ['2*i', '2*i'], ['*22i', '*22i'], ['2i2', '22i']]) {
+        await W.fill('#custom-in', typed); await W.waitForTimeout(200);
+        got.push(await W.evaluate(([key, before]) => { const pop = document.getElementById('custom-pop'), a = document.getElementById('frieze-link'); return !pop.hidden && /frieze/.test(pop.textContent) && !!a && a.href.endsWith('two-features-two-handles.html#k=' + key) && a.target === '_blank' && /Two features, two handles/.test(a.textContent) && window.fn.state().sig === before; }, [key, before]));
+      }
+      await W.fill('#custom-in', '2345'); await W.waitForTimeout(300);
+      const gone = await W.evaluate(() => document.getElementById('custom-pop').hidden && !document.getElementById('frieze-link'));
+      ok(got.every(Boolean) && gone, 'a frieze typed (∞∞, ∞×, ∞∗, ∗∞∞, 22∞, 2∗∞, ∗22∞; 2∞2 too) is called a frieze and linked to Two features, two handles, opened on that very frieze; the surface on the page stays, and the note goes when a surface is typed', `(${got.map((x) => (x ? 'y' : 'n')).join('')})`);
+    }
+    await wc.close();
+    // a phone shows the main picture only, the pattern, and the surface under its tab
+    const { ctx: pc, page: P } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=2345', true);
+    await rest(P);
+    const seenOn = () => P.evaluate(() => { const vis = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return r.width > 50 && r.right > 0 && r.left < window.innerWidth && getComputedStyle(document.getElementById(id).closest('.slot')).visibility !== 'hidden'; }; return { c2: vis('c2'), c3: vis('c3'), fits: document.documentElement.scrollWidth <= window.innerWidth, main: window.fn.state().main, tabs: [...document.querySelectorAll('.tab')].map((b) => Math.round(b.getBoundingClientRect().height)) }; });
+    const q0 = await seenOn();
+    await P.tap('#tab-surface'); await P.waitForTimeout(450);
+    const q1 = await seenOn(), psp = await figSpots(P), pk = Object.keys(psp).sort()[0];
+    if (pk) { await P.touchscreen.tap(psp[pk][0], psp[pk][1]); await P.waitForTimeout(250); }
+    const tapped = (await state(P)).sel.join();
+    await P.evaluate(() => window.fn.choose(null));
+    await P.tap('#tab-pattern'); await P.waitForTimeout(450);
+    const q2 = await seenOn();
+    ok(q0.c2 && !q0.c3 && q0.main === 'pattern' && q1.c3 && !q1.c2 && q1.main === 'surface' && q2.c2 && !q2.c3 && q0.fits && q1.fits && q0.tabs.every((h) => h >= 36) && !!pk && tapped === pk, 'a phone shows the main picture only: the pattern, and after a tap on Surface the surface, drawn and taking taps; a tap on Pattern puts the pattern back', `(the tabs ${q0.tabs.join(' and ')} px high; a tap on ${pk || 'no cone point'} chose ${tapped || 'nothing'})`);
+    await pc.close();
   }
   // ---- dark
   ({ ctx, page } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=2345'));

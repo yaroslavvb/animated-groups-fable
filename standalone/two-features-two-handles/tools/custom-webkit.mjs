@@ -4,8 +4,10 @@
 // with the M5's own runtime Node, from the mini or the Intel:
 //   ssh m5 'mkdir -p /tmp/tfth-webkit && cat > /tmp/tfth-webkit/custom-webkit.mjs' < tools/custom-webkit.mjs
 //   ssh m5 '~/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node /tmp/tfth-webkit/custom-webkit.mjs https://spacesheep.dev/@yaroslavvb/two-features-two-handles [/tmp/tfth-webkit/shot]'
-// 22 checks at 1280 x 900 and on a phone in the dark (390 x 844, touch): the field, what it turns away, four
-// features, five or six cone points with the plus, an orbifold shown still. The two "PAGE ERROR ... from accessing a
+// 26 checks at 1280 x 900 and on a phone in the dark (390 x 844, touch): the field, what it turns away, a tap on a
+// suggestion in its note and on the ∞ key (added Thu 3 Dec 2026: on an iPad and an iPhone both did nothing, and no
+// check tapped them), four features, five or six cone points with the plus, an orbifold shown still. The address may
+// be the space's, GitHub Pages' or a file's (file:///tmp/tfth-webkit/index.html). The two "PAGE ERROR ... from accessing a
 // frame with origin ...spacesheep.app" lines are the viewer's own (spacesheep.dev reaching into the page's frame, which
 // WebKit refuses); they are counted apart and do not fail the run.
 const { webkit } = await import(`${process.env.HOME}/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs`);
@@ -20,14 +22,15 @@ try {
     page.on('console', (m) => { if (m.type() === 'error' && /spacesheep\.app/.test(m.location().url || '')) { errors++; console.log('CONSOLE ERROR', m.text().slice(0, 200)); } });
     page.on('pageerror', (e) => { if (/from accessing a frame with origin/.test(e.message)) { viewer++; return; } errors++; console.log('PAGE ERROR', e.message.slice(0, 200)); });
     await page.goto(url, { waitUntil: 'load' });
-    let T = null;
+    // (on spacesheep the page stands in the viewer's frame; anywhere else it is the page itself)
+    let T = /spacesheep\.dev/.test(url) ? null : page.mainFrame();
     for (let i = 0; i < 150 && !T; i++) { T = page.frames().find((fr) => /spacesheep\.app/.test(fr.url())) || null; if (!T) await page.waitForTimeout(200); }
     await T.waitForFunction(() => window.__handles && window.__handles.state().pattern, null, { timeout: 45000 });
     await page.waitForTimeout(600);
     const ui = () => T.evaluate(() => {
       const f = document.getElementById('custom-in'), pop = document.getElementById('custom-pop'), fr = f.getBoundingClientRect(), pr = pop.hidden ? null : pop.getBoundingClientRect();
       const cs = getComputedStyle(f);
-      return { value: f.value, on: f.dataset.on === '1', w: Math.round(fr.width), h: Math.round(fr.height), font: parseFloat(cs.fontSize), note: pop.hidden ? '' : pop.textContent, box: pr && [Math.round(pr.left), Math.round(pr.right), Math.round(pr.top - fr.bottom)],
+      return { tries: [...pop.querySelectorAll('.trylink')].map((b) => b.dataset.k), caret: document.activeElement === f, value: f.value, on: f.dataset.on === '1', w: Math.round(fr.width), h: Math.round(fr.height), font: parseFloat(cs.fontSize), note: pop.hidden ? '' : pop.textContent, box: pr && [Math.round(pr.left), Math.round(pr.right), Math.round(pr.top - fr.bottom)],
         vw: document.documentElement.clientWidth, overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1, k: window.__handles.state().k, tiles: window.__handles.state().pattern.tiles,
         chipH: Math.round(document.querySelector('[data-fam="2222"]').getBoundingClientRect().height), pressed: [...document.querySelectorAll('[data-fam][aria-pressed="true"]')].map((b) => b.dataset.fam).join(),
         mode: window.__handles.state().mode || 'pairs', slidersOff: document.querySelector('.controls .sliders').hasAttribute('inert'), stillNote: document.getElementById('still-note').hidden ? '' : document.getElementById('still-note').textContent,
@@ -43,6 +46,28 @@ try {
     await page.waitForTimeout(300);
     u = await ui();
     ok(/two cone points alone must be of one order/.test(u.note) && u.box && u.box[0] >= 0 && u.box[1] <= u.vw && u.box[2] >= 0 && u.box[2] < 12 && !u.overflowX && u.k === '3333', `${name}: 23 typed: no pattern has it; the note is under the field, inside the window`, JSON.stringify(u));
+    // A suggestion in the note: a tap on it shows that surface. His note of Wed 2 Dec 2026: "When I give an orbifold
+    // which is not correct, it offers me to try some others, but when I click it, nothing happens". Safari's engine
+    // sends no click after a touch whose pointerdown the page cancelled, which the note did to keep the caret.
+    const press = (sel) => (name === 'phone' ? T.tap(sel, { timeout: 4000 }) : T.click(sel, { timeout: 4000 }));
+    const want = u.tries[u.tries.length - 1];
+    let slip = '';
+    try { await press(`#custom-pop .trylink[data-k="${want}"]`); } catch (e) { slip = e.message.split('\n')[0]; }
+    await page.waitForTimeout(700);
+    u = await ui();
+    ok(!slip && u.tries.length === 0 && u.k === want && u.note === '' && u.caret, `${name}: a tap on "Try ${want}" in the note shows it, the caret in the field still`, slip + JSON.stringify(u));
+    // and the ∞ key types an ∞ where the caret is
+    await T.fill('#custom-in', '');
+    await press('#custom-in');
+    await page.keyboard.type('23', { delay: 30 });
+    try { await press('#custom-inf'); slip = ''; } catch (e) { slip = e.message.split('\n')[0]; }
+    await page.waitForTimeout(500);
+    u = await ui();
+    ok(!slip && u.value === '23∞' && u.caret, `${name}: the ∞ key types ∞ after 23, the caret in the field still`, slip + JSON.stringify(u));
+    await T.fill('#custom-in', '');
+    await press('#custom-in');
+    await page.keyboard.type('23', { delay: 30 });
+    await page.waitForTimeout(300);
     await page.keyboard.type('7', { delay: 30 });
     await page.waitForTimeout(700);
     u = await ui();

@@ -1,5 +1,6 @@
 /* Fenchel–Nielsen. The look follows Two features, two handles and the Classification page (palette, 44 px controls);
-   the page follows the device's theme. */
+   the page follows the device's theme, unless the sun or the moon beside the title has been pressed (his ask, Wed
+   2 Dec 2026: "I need the night mode"): then <html data-theme="dark|light"> says which, and wins. */
 
 :root {
   --ink: #1a1a1f;
@@ -12,12 +13,13 @@
   --accent-soft: rgba(15,118,110,0.14);
   --warn: #c2500a;
   --hi: #ffc400;
+  --on-accent: #ffffff;
   --pad: 14px;
   --tap: 44px;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --ink: #ececf0;
     --muted: #b4b4bd;
     --faint: #7c7c87;
@@ -28,8 +30,24 @@
     --accent-soft: rgba(60,184,171,0.18);
     --warn: #f08a4b;
     --hi: #ffd640;
+    --on-accent: #06201d;
   }
 }
+:root[data-theme="dark"] {
+  --ink: #ececf0;
+  --muted: #b4b4bd;
+  --faint: #7c7c87;
+  --hairline: #2f2f37;
+  --card: #1e1e24;
+  --ground: #131317;
+  --accent: #3cb8ab;
+  --accent-soft: rgba(60,184,171,0.18);
+  --warn: #f08a4b;
+  --hi: #ffd640;
+  --on-accent: #06201d;
+  color-scheme: dark;
+}
+:root[data-theme="light"] { color-scheme: light; }
 
 *, *::before, *::after { box-sizing: border-box; }
 /* On iOS/iPadOS third-party WKWebView (CriOS/FxiOS/EdgiOS), any CSS transition or
@@ -50,6 +68,12 @@ a { color: var(--accent); text-underline-offset: 2px; }
 [hidden] { display: none !important; }
 
 .app { max-width: 1240px; margin: 0 auto; padding: 14px max(var(--pad), env(safe-area-inset-right, 0px)) 32px max(var(--pad), env(safe-area-inset-left, 0px)); }
+.title-row { display: flex; align-items: flex-start; gap: 10px; }
+.title-row h1 { flex: 1 1 auto; min-width: 0; }
+/* night or day: the moon while the page is light, the sun while it is dark */
+#theme { margin-top: -2px; width: 36px; height: 36px; }
+#theme .ic-sun, #theme[aria-pressed="true"] .ic-moon { display: none; }
+#theme[aria-pressed="true"] .ic-sun { display: block; }
 .top h1 { margin: 0 0 6px; font-size: clamp(22px, 3.2vw, 28px); line-height: 1.15; font-weight: 680; letter-spacing: -0.015em; }
 .lede { margin: 0 0 12px; max-width: 54em; font-size: clamp(15px, 1.9vw, 17px); line-height: 1.42; color: var(--ink); }
 
@@ -75,7 +99,52 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .custom-in[data-on="1"] { box-shadow: inset 0 0 0 1.5px var(--accent); background: var(--accent-soft); }
 .custom-pop { margin: 6px 0 0; font-size: 13.5px; color: var(--warn); }
 
-/* the two panes */
+/* The pattern is the main window, and a tab puts the surface there instead (his ask, Wed 2 Dec 2026: "right now
+   there's two separate windows. I think maybe the Poincaré disk should be the main window, and I should have a tab to
+   see the surface, maybe on the right somewhere"). On a wide screen the other picture stands small beside it, over the
+   cuts' cards (pattern big, surface small: his rule of 28 Nov 2026); on a narrow one only the main picture is seen.
+   The picture that is not seen there keeps a size of its own, off the page, so that nothing that draws it is handed
+   a canvas of no size. */
+.work { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
+.win { border: 1px solid var(--hairline); border-radius: 8px; background: var(--ground); display: flex; flex-direction: column; min-width: 0; }
+.win-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; padding: 8px 8px 6px 10px; min-height: 52px; }
+.win-head .pick { flex: 0 1 auto; min-width: 0; }
+.tabs { display: inline-flex; flex: none; padding: 3px; border-radius: 10px; background: var(--card); box-shadow: inset 0 0 0 1px var(--hairline); }
+.tab { height: 32px; min-width: 44px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 14px; font-weight: 600; cursor: pointer; }
+.tab[aria-selected="true"] { background: var(--ground); color: var(--ink); box-shadow: 0 0 0 1px var(--hairline), 0 1px 2px rgba(0,0,0,0.08); }
+@media (hover: hover) { .tab:hover { color: var(--ink); } }
+@media (pointer: coarse) { .tab { height: 38px; padding: 0 14px; } }
+.feat-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 10px; padding: 0 10px 5px 0; min-height: 38px; }
+.feat-bar .feat-row { padding: 0 0 0 10px; min-height: 0; }
+.feat-bar .pane-sub { flex: 1 1 12em; padding-left: 10px; white-space: normal; }
+.slot { position: relative; min-width: 0; }
+.slot > .stage { position: absolute; left: 0; top: 0; width: 100%; height: 100%; aspect-ratio: auto; max-height: none; }
+.slot-main { width: 100%; aspect-ratio: 1 / 1; max-height: clamp(320px, 64vh, 640px); }
+.side { min-width: 0; display: flex; flex-direction: column; }
+.slot-small { position: absolute; left: -200vw; top: 0; width: 340px; height: 320px; visibility: hidden; pointer-events: none; }
+/* What the page says stands under the main picture, as wide as it is: over the cards, in the column beside the
+   picture, its text took a line more or less as a Twist moved, and the cards moved under the hand. */
+.win .status-row { margin: 0; padding: 4px 8px 6px 10px; }
+/* Reset view stands on the surface's own picture, wherever that is */
+.btn-icon.on-stage { position: absolute; right: 6px; top: 6px; z-index: 3; background: color-mix(in srgb, var(--ground) 78%, transparent); }
+/* (a narrow screen: the two tabs first, across the window; under them the print and Centre) */
+@media (max-width: 899.98px) {
+  .win-head .tabs { order: -1; flex: 1 1 100%; display: flex; }
+  .win-head .tab { flex: 1 1 0; }
+  .win-head .head-gap { display: none; }
+  .win-head .pick { flex: 1 1 auto; }
+}
+@media (min-width: 900px) {
+  .work { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+  /* (the main window keeps its place while the cards beside it are scrolled) */
+  .win { position: sticky; top: 8px; }
+  /* (the main picture is as tall as leaves all of it, and the line under it, in sight when the page opens:
+     --main-top is where it begins on the page, read by the script when the page opens and when the window is resized) */
+  .slot-main { max-height: max(320px, calc(100vh - var(--main-top, 300px) - 62px)); }
+  .slot-small { position: relative; left: auto; top: auto; width: 100%; height: clamp(230px, 34vh, 330px); visibility: visible; pointer-events: auto; border: 1px solid var(--hairline); border-radius: 8px; margin: 0 0 10px; overflow: hidden; }
+}
+
+/* the two panes (the simplified page still has them side by side) */
 .panes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 @media (min-width: 900px) { .panes { grid-template-columns: minmax(0, 1.28fr) minmax(0, 1fr); } }
 .pane { border: 1px solid var(--hairline); border-radius: 8px; background: var(--ground); display: flex; flex-direction: column; min-width: 0; }
@@ -85,9 +154,8 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .pane-sub b { font-weight: 650; }
 .head-gap { flex: 1 1 auto; }
 .btn-primary {
-  height: 38px; min-width: 68px; padding: 0 18px; border: 0; border-radius: 9px; background: var(--accent); color: #fff; font-weight: 680; font-size: 15px; cursor: pointer;
+  height: 38px; min-width: 68px; padding: 0 18px; border: 0; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-weight: 680; font-size: 15px; cursor: pointer;
 }
-@media (prefers-color-scheme: dark) { .btn-primary { color: #06201d; } }
 .btn-primary:disabled { opacity: 0.38; cursor: default; }
 .btn-primary:not(:disabled):active { transform: translateY(1px); }
 /* Cut stands ON the surface's canvas, at its top left, right under the row of features (his ask from the page's
@@ -190,10 +258,12 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .notes-body .fine { color: var(--muted); font-size: 14.5px; }
 
 /* on phones and narrow touch screens, keep a wider right scroll gutter beside the canvases (>= 2x the desktop 14 px)
-   so thumbs can scroll past the visualizers without them intercepting vertical swipes (and clearing Android's back-gesture edge) */
+   so thumbs can scroll past the visualizers without them intercepting vertical swipes (and clearing Android's back-gesture edge).
+   60 px since Wed 2 Dec 2026, from 40 (his note that night, from a Pixel 10: "it was too hard to scroll, so the area on
+   the right, the strip for scrolling, should be wider, maybe another 50% wider") */
 @media (max-width: 600px), (max-width: 899px) and (pointer: coarse) {
   .app {
-    padding-right: max(40px, calc(26px + env(safe-area-inset-right, 0px)));
+    padding-right: max(60px, calc(46px + env(safe-area-inset-right, 0px)));
     padding-left: max(10px, env(safe-area-inset-left, 0px));
   }
 }

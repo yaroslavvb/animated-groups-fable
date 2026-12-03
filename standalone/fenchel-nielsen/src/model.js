@@ -35,9 +35,36 @@ export const CUT_INK = '#22222a';
  * boundary that nothing is reflected in, where a * is one that everything is. The page that listed what was missing
  * proposed F or b.) With a funnel the surface has no area to count: 22f is hyperbolic, where 22* is flat.
  */
+/**
+ * The seven friezes: ∞∞, ∞×, ∞∗, ∗∞∞, 22∞, 2∗∞, ∗22∞, the flat signatures with an ∞ in them. Which one a typed text
+ * is, by the key Two features, two handles opens it with (its frieze.js: ii, ix, i*, *ii, 22i, 2*i, *22i), or null.
+ * The order typed does not matter (2∞2 is 22∞; a mirror's corners 2∞2 are 22∞ turned round).
+ */
+export const FRIEZES = { ii: '∞∞', ix: '∞×', 'i*': '∞∗', '*ii': '∗∞∞', '22i': '22∞', '2*i': '2∗∞', '*22i': '∗22∞' };
+export function friezeOf(text) {
+  const t = String(text || '').replace(/[\s,.·]/g, '').replace(/∗/g, '*').replace(/infinity|inf/gi, '∞').replace(/i/gi, '∞');
+  if (/^(∞[x×]|[x×]∞)$/i.test(t)) return 'ix';
+  if (!/^[2∞*]+$/.test(t)) return null;
+  const [head, ...tails] = t.split('*'), sorted = (x) => [...x].sort().join('');
+  if (tails.length > 1) return null;
+  const h = sorted(head), c = tails.length ? sorted(tails[0]) : null;
+  if (c === null) return h === '∞∞' ? 'ii' : h === '22∞' ? '22i' : null;
+  if (h === '∞' && c === '') return 'i*';
+  if (h === '' && c === '∞∞') return '*ii';
+  if (h === '2' && c === '∞') return '2*i';
+  if (h === '' && c === '22∞') return '*22i';
+  return null;
+}
+
 export function parseSignature(text) {
   const t = String(text || '').replace(/[\s,.·]/g, '').replace(/∗/g, '*').replace(/infinity|inf/gi, '∞').replace(/i/gi, '∞');
   if (!t) return { error: '' };
+  // A frieze (his note of Wed 2 Dec 2026: "the Fenchel-Nielsen is rejecting my frieze groups, and it should probably
+  // add them"). It is flat, with an end at infinity, and has three features at most: there is nothing to cut, and
+  // this page has no picture for it yet. All seven are named as what they are, and the page links each to Two
+  // features, two handles, which draws it (`frieze`: the key that page opens it with).
+  const fz = friezeOf(t);
+  if (fz) return { frieze: fz, error: t + ' is flat: its pattern is a frieze, a strip, which this page does not draw' + (fz === '2*i' ? '. With one more cone point it is hyperbolic: 22*∞' : fz === '22i' ? '. Raise a 2' : '') };
   if (/[x×]/i.test(t)) return { error: 'crosscaps are not cut on this page: they are on the Orbifold editor' };
   if (!/^[oO2-9∞*fF]+$/.test(t)) return { error: 'type handles (o), the orders of the cone points (2 to 9, or ∞: the letter i), funnels (f) and mirrors (*): 2345, o33, 33*, 23∞, 22f' };
   const [head0, ...tails] = t.split('*');

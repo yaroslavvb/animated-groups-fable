@@ -1023,6 +1023,51 @@ function writeFixed(dst, pos, val, decimals) {
   return pos;
 }
 
+/**
+ * The graph's one line of numbers, written into `dst` as ASCII (no string is made: it is drawn every quarter second
+ * while the page runs); the count of bytes written. It is the live readout while Zero-DOM is on, when the cards
+ * above it stand still.
+ *   wide:   120.00Hz  DT 8.33ms  LAG 0.4ms  JS 0.3ms  DROP 0  SK 0 M0 0R/0L/0G
+ *   narrow: 120.00Hz D8.3 L0.4 J0.3 DR0 S0 M0 0R/0L/0G
+ * DROP (DR): the frames dropped, monitor.totalDroppedFrames: the refreshes the page got no frame on, summed over the
+ * stutters SK (S) counts (his note of Wed 2 Dec 2026: "instrument the two features, two handles to have a count of
+ * dropped frames", to read in Safari). M: the small jerks. R/L/G: frames late by the frame clock, by the page, by the GPU.
+ */
+export function writeHudLine(dst, monitor, hzNow, narrow) {
+  let pos = 0;
+  if (hzNow > 0) {
+    pos = writeFixed(dst, pos, hzNow, 2);
+    pos = writeAscii(dst, pos, 'Hz');
+  } else {
+    pos = writeAscii(dst, pos, 'SYNC');
+  }
+  pos = writeAscii(dst, pos, narrow ? ' D' : '  DT ');
+  pos = writeFixed(dst, pos, monitor.lastDt, narrow ? 1 : 2);
+  pos = writeAscii(dst, pos, narrow ? ' L' : 'ms  LAG ');
+  pos = writeFixed(dst, pos, monitor.medLagMs, 1);
+  if (monitor.medGpuMs !== null) {
+    pos = writeAscii(dst, pos, narrow ? ' G' : 'ms  GPU ');
+    pos = writeFixed(dst, pos, monitor.medGpuMs, 1);
+  } else {
+    pos = writeAscii(dst, pos, narrow ? ' J' : 'ms  JS ');
+    pos = writeFixed(dst, pos, monitor.medRenderMs, 1);
+  }
+  pos = writeAscii(dst, pos, narrow ? ' DR' : 'ms  DROP ');
+  pos = writeFixed(dst, pos, monitor.totalDroppedFrames, 0);
+  pos = writeAscii(dst, pos, narrow ? ' S' : '  SK ');
+  pos = writeFixed(dst, pos, monitor.totalStutters, 0);
+  pos = writeAscii(dst, pos, ' M');
+  pos = writeFixed(dst, pos, monitor.microJerks, 0);
+  pos = writeAscii(dst, pos, ' ');
+  pos = writeFixed(dst, pos, monitor.rafSkips, 0);
+  pos = writeAscii(dst, pos, 'R/');
+  pos = writeFixed(dst, pos, monitor.lateSkips, 0);
+  pos = writeAscii(dst, pos, 'L/');
+  pos = writeFixed(dst, pos, monitor.gpuSkips, 0);
+  pos = writeAscii(dst, pos, 'G');
+  return pos;
+}
+
 function makeScratchCanvas(w, h) {
   if (typeof OffscreenCanvas === 'function') return new OffscreenCanvas(w, h);
   if (typeof document !== 'undefined' && document.createElement) {
@@ -1122,10 +1167,17 @@ function ensureGraphState(canvas, W, H, dpr, dark, ideal, hasHud) {
   return st;
 }
 
-function drawAtlasBuf(ctx, st, buf, len, x, y, pal, dpr) {
+/**
+ * How wide a letter of a line of `len` letters is drawn, where a letter is `cell` wide and the line has `room`: its
+ * own width while the line fits, and narrower when it does not, so that the line is never cut (on a phone the counts
+ * at its end were, once the dropped frames were written into it).
+ */
+export const fitAdvance = (cell, len, room) => (len > 0 && room > 0 && len * cell > room ? room / len : cell);
+
+function drawAtlasBuf(ctx, st, buf, len, x, y, pal, dpr, room = Infinity) {
   if (!st || !st.atlas) return;
   const cwPx = st.cellW, chPx = st.cellH;
-  const cwCss = cwPx / dpr, chCss = chPx / dpr;
+  const cwCss = fitAdvance(cwPx / dpr, len, room), chCss = chPx / dpr;
   const yOff = pal * 6 * chPx;
   let cx = x;
   for (let i = 0; i < len; i++) {
@@ -1215,39 +1267,10 @@ export function drawJitterGraph(canvas, monitor, dark, cachedSize = null) {
       : '#38bdf8';
     ctx.fillRect(5, 6, 7, 7);
 
-    let pos = 0;
-    if (hzNow > 0) {
-      pos = writeFixed(hudBuf, pos, hzNow, 2);
-      pos = writeAscii(hudBuf, pos, 'Hz');
-    } else {
-      pos = writeAscii(hudBuf, pos, 'SYNC');
-    }
-    const narrow = W < 540;
-    pos = writeAscii(hudBuf, pos, narrow ? ' D' : '  DT ');
-    pos = writeFixed(hudBuf, pos, monitor.lastDt, narrow ? 1 : 2);
-    pos = writeAscii(hudBuf, pos, narrow ? ' L' : 'ms  LAG ');
-    pos = writeFixed(hudBuf, pos, monitor.medLagMs, 1);
-    if (monitor.medGpuMs !== null) {
-      pos = writeAscii(hudBuf, pos, narrow ? ' G' : 'ms  GPU ');
-      pos = writeFixed(hudBuf, pos, monitor.medGpuMs, 1);
-    } else {
-      pos = writeAscii(hudBuf, pos, narrow ? ' J' : 'ms  JS ');
-      pos = writeFixed(hudBuf, pos, monitor.medRenderMs, 1);
-    }
-    pos = writeAscii(hudBuf, pos, narrow ? ' S' : 'ms  SK ');
-    pos = writeFixed(hudBuf, pos, monitor.totalStutters, 0);
-    pos = writeAscii(hudBuf, pos, ' M');
-    pos = writeFixed(hudBuf, pos, monitor.microJerks, 0);
-    pos = writeAscii(hudBuf, pos, narrow ? ' ' : ' ');
-    pos = writeFixed(hudBuf, pos, monitor.rafSkips, 0);
-    pos = writeAscii(hudBuf, pos, 'R/');
-    pos = writeFixed(hudBuf, pos, monitor.lateSkips, 0);
-    pos = writeAscii(hudBuf, pos, 'L/');
-    pos = writeFixed(hudBuf, pos, monitor.gpuSkips, 0);
-    pos = writeAscii(hudBuf, pos, 'G');
+    const pos = writeHudLine(hudBuf, monitor, hzNow, W < 540);
 
     const textY = Math.max(1, Math.round((hudH - st.cellH / dpr) * 0.5));
-    drawAtlasBuf(ctx, st, hudBuf, pos, 16, textY, 0, dpr);
+    drawAtlasBuf(ctx, st, hudBuf, pos, 16, textY, 0, dpr, W - 20);
   }
 
   if (n > 0) {

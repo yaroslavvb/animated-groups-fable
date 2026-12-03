@@ -325,3 +325,64 @@ after every one of those rounds. The price (README, Choices): far from home a dr
 is under the finger and turns it back on the way back; a slide to a cut made far from home swings the picture a
 little. Also mended on the way: in the commas the pane drew noise once the page had slid the pattern 15 or more away;
 a second finger landing and the first lifting made the picture jump.
+
+## Wed 2 Dec 2026, 22:25 to 23:36, his notes with the page open on the iPad and the Pixel 10
+
+Seven notes on this page, as he said them (a name that was heard wrong is set right in brackets). The first came
+with the page on `o∗` in the weave.
+
+1. **22:25.** *"the weave pattern in my [Fenchel–Nielsen] decomposition. Right now it's using single color. It should
+   use multiple colors just like the other choices, like rings and … chain mail."*
+2. **23:01.** *"right now there's two separate windows. I think maybe the Poincaré disk should be the main window, and
+   I should have a tab to see the surface, maybe on the right somewhere. Also, drop the text which says "Pattern
+   Poincaré disk." That's already known. And then for the patterns, I like the Voronoi, chain, I like the weave, and I
+   like the rings. Actually, maybe rings are redundant. yeah, maybe ripples also. But yeah, I need the night mode. And
+   also on my phone … On my Pixel 10, it was too hard to scroll, so the area on the right, the strip for scrolling,
+   should be wider, maybe another 50% wider."*
+3. **23:03.** *"right now there is inertia when I use my finger on the iPad, but when I use the pencil, there is no
+   inertia. That should be fixed. … the pencil should also give some inertia"*
+4. **23:04.** *"two features, two handles have nice inertia, but that's not there for the other one"*
+5. **23:09.** *"the [Fenchel–Nielsen] is rejecting my [frieze] groups, and it should probably add them"*
+6. **23:12.** *"Right now, when I scroll, my corner point indicators are rapidly moving, which is distracting. Instead,
+   they should … fade in … when I stop moving. So the original ones should just scroll off, and the new ones fade in
+   after the movement stops."*
+7. **23:36.** *"the [333∗] group. Scrolling is a little jerky on … my iPad"*
+
+(An eighth that evening, at 23:11, is about Two features, two handles, whose "Try" links did nothing on the iPad,
+and one of 18:15 asks that page for a count of dropped frames. Both are in that page's README.)
+
+Read as: 3 and 4 are one ask. A finger already ran on here (his note on the iPad that morning); a pencil did not, and
+in Two features, two handles it does. "Corner point indicators" in 6 are the names in the pattern (P3, Q3, o⁺).
+
+**Built** Thu 3 Dec 2026 (README, "The evening notes of Wed 2 Dec 2026"):
+
+- **1, the weave.** Bands through a handle run along a ramp of colours as they grow longer (amber to purple through
+  the first handle), a mirror's band has the mirror's own colour, and a surface of three features shows its two
+  shortest closed geodesics in two colours. `o∗` went from two colours (amber and gray) to four. Still of one colour: `22∗∞`,
+  `33∗23`, `23f`, `222f`; `22f` has no band at all (it had none before).
+- **2, the main window.** One window with two tabs, Pattern and Surface: the pattern is the main picture as the page
+  opens. On a wide screen the other picture stands small to its right, over the cuts' cards; on a narrow one only the
+  main picture is shown. The titles over the two panes are gone. The tab is in the address (`&tab=surface`).
+- **2, the prints.** The list holds Voronoi chainmail, Commas, Weave, Pebbles. Rings and Ripples have left it; an
+  address that names one still shows it.
+- **2, night mode.** A button at the head, kept from one visit to the next.
+- **2, the strip to scroll by.** 60 px, from 40.
+- **3 and 4, the pencil.** Let go while it moves, the pattern runs on and so does the figure. A mouse is as it was.
+- **6, the names.** A name stays on its copy and rides with it while the pattern moves; when the pattern has rested a
+  moment the names are chosen anew and the new ones fade in.
+
+**Not built:**
+
+- **5, the friezes.** This page does not draw them. Each of the seven is now called a frieze, and linked to Two
+  features, two handles, which draws it, opened on that very frieze. To draw them here the page needs a second flat
+  model beside `2222` (a strip with an end at infinity), a figure for a surface that runs off for ever, and something
+  to show where there is nothing to cut.
+- **7, the jerk on `333∗`.** Not found here. In headless Chrome on the Intel, at an iPad's size, a frame of a
+  finger's stroke on `333∗` in the chainmail costs the page's script 2 to 3 ms, as on `3333`; in five strokes with a
+  run after each no frame took more than 5.5 ms and none came late, on the build he had open, on main's and on this
+  one. What an iPad's own screen does with those frames is not measured here. The names that jumped from copy to
+  copy while the pattern moved (note 6) are cured, and may be what he saw. Found on the way: since another session's
+  change to how both pages pace their frames (commit `19c6a428`, made 14 minutes after this note, so the note was
+  said on the build before it) the Weave and Pebbles show a new frame only every 33 to 50 ms under the same strokes
+  in that browser, where they showed one every 16.7 ms before, and do again with that change's blur switched off
+  (`?blur=0` in the address). The README has the numbers; that change was left as it is.

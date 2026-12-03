@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { weave, linesOf, bandOf, crossingsOf } from '../src/weave.js';
-import { partOf, rankOf, colorOf, groupsOf, PARTS, PLAIN, ALONE, THROUGH } from '../src/weaving.js';
+import { partOf, rankOf, colorOf, groupsOf, shadeOf, rampOf, rampStep, PARTS, PLAIN, ALONE, THROUGH, RAMPS, RAMP_SPAN, RAMP_STEPS } from '../src/weaving.js';
 import { makeModel, parseSignature, decode, featuresOf, piecesOf, doCut, setTw, setLen, refresh } from '../src/model.js';
 import { scene } from '../src/pattern.js';
 import { rng } from './support.js';
@@ -163,6 +163,80 @@ test('handles: the colours. A waist is gray, a band through the first handle amb
   assert.equal(o33.memo.get(carve.key), ALONE);
 });
 
+test('the bands through one handle are told apart by their lengths: the shortest has the handle\'s colour, a longer one a colour farther along its ramp', () => {
+  // the ramp itself: it starts at the set's colour, ends at its last from RAMP_SPAN on, and has no step larger than its neighbours'
+  for (let bits = 1; bits <= 7; bits++) {
+    const r = rampOf(bits);
+    assert.equal(r[0], THROUGH[bits - 1], `the ramp of the handles ${bits} starts at their colour`);
+    assert.equal(shadeOf(bits, 0), THROUGH[bits - 1]);
+    assert.equal(shadeOf(bits, RAMP_SPAN), r[r.length - 1]);
+    assert.equal(shadeOf(bits, 5), r[r.length - 1], 'beyond the span: the last colour');
+    assert.equal(shadeOf(bits, -0.1), r[0]);
+    const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    let far = 0, seen = new Set();
+    for (let i = 0; i < RAMP_STEPS; i++) {
+      const a = rgb(shadeOf(bits, (RAMP_SPAN * i) / RAMP_STEPS)), b = rgb(shadeOf(bits, (RAMP_SPAN * (i + 1)) / RAMP_STEPS));
+      far = Math.max(far, Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]));
+      seen.add(shadeOf(bits, (RAMP_SPAN * i) / RAMP_STEPS));
+    }
+    assert.ok(far <= 40 && seen.size === RAMP_STEPS, `the ramp of the handles ${bits}: ${seen.size} colours, no step larger than ${far} of 765`);
+  }
+  assert.ok(RAMPS.every((r, i) => r[0] === THROUGH[i]) && rampStep(0) === 0 && rampStep(RAMP_SPAN) === 1 && rampStep(RAMP_SPAN / 2) === 0.5);
+  // on surfaces: every band through a set of handles has the colour its length stands for, measured from the
+  // shortest band through that set; the shortest has the set's own; two of one length have one colour
+  for (const sig of ['o33', 'oo', 'o2222', 'o234']) {
+    const { p, memo } = coloursOf(model(sig)), least = new Map(), seen = new Map();
+    p.W.classes.forEach((c) => { const b = p.through(c); if (b > 0 && !p.plain(c) && !(c.len >= least.get(b))) least.set(b, c.len); });
+    assert.ok(least.size >= 1, `${sig}: a band runs through a handle`);
+    let told = 0;
+    p.W.classes.forEach((c, k) => {
+      const b = p.through(c);
+      if (!(b > 0) || !memo.shown.has(c.key) || !(bandOf(p.W, k).half > 0)) return;
+      assert.equal(memo.fam.get(c.key), b, `${sig}: which handles class ${k} runs through`);
+      assert.equal(memo.get(c.key), THROUGH[b - 1], `${sig}: the kind of class ${k} is its handles' colour`);
+      assert.equal(memo.shown.get(c.key), shadeOf(b, c.len / least.get(b) - 1), `${sig}: class ${k}, ${(c.len / least.get(b)).toFixed(3)} times the shortest through its handles`);
+      if (Math.abs(c.len - least.get(b)) < 1e-9) assert.equal(memo.shown.get(c.key), THROUGH[b - 1], `${sig}: the shortest band through a handle has the handle's colour`);
+      const was = seen.get(b + ':' + c.len.toFixed(6));
+      if (was !== undefined) assert.equal(memo.shown.get(c.key), was, `${sig}: two bands of one length`);
+      seen.set(b + ':' + c.len.toFixed(6), memo.shown.get(c.key));
+      told++;
+    });
+    assert.ok(told >= 2, `${sig}: ${told} bands through handles`);
+    // more than one colour among the bands through the first handle, as the surface starts
+    const first = new Set();
+    p.W.classes.forEach((c) => { if (p.through(c) === 1 && memo.shown.has(c.key)) first.add(memo.shown.get(c.key)); });
+    assert.ok(first.size >= 2, `${sig}: the bands through the first handle are of ${first.size} colours (${[...first].join(' ')})`);
+    // a band that runs through no handle has the colour of its kind
+    p.W.classes.forEach((c) => { if (!(p.through(c) > 0) && memo.shown.has(c.key) && memo.has(c.key)) assert.equal(memo.shown.get(c.key), memo.get(c.key)); });
+  }
+});
+
+test('the colour of a band through a handle moves with the numbers by small steps, and does not depend on what is in sight', () => {
+  const R = rng(11), rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  for (const sig of ['o33', 'oo']) {
+    const m = model(sig), p = picture(m), memo = new Map(), opts = { colors: p.colors, through: p.through, plain: p.plain, wit: p.wit };
+    groupsOf(p.W, p.lines, bandOf, p.pts, p.nF, memo, opts);
+    // a narrower look at the same surface: fewer lines, the same colours
+    const near = picture(m, 2.6), memo2 = new Map();
+    groupsOf(near.W, near.lines, bandOf, near.pts, near.nF, memo2, { colors: near.colors, through: near.through, plain: near.plain, wit: near.wit });
+    let both = 0;
+    for (const [key, colour] of memo2.shown) if (memo.shown.has(key) && memo.fam.get(key) > 0) { assert.equal(colour, memo.shown.get(key), `${sig}: class ${key} seen from near and from far`); both++; }
+    assert.ok(both >= 1, `${sig}: ${both} bands through a handle compared`);
+    // the numbers moved a very little: no band's colour moves by more than two steps of its ramp
+    const moved = shaken(m, R, 0.004), W2 = weave(moved, p.W), q = picture(moved), memo3 = new Map();
+    assert.ok(!W2.fresh, `${sig}: a refresh`);
+    groupsOf(W2, linesOf(moved, W2, scene(moved, 4.6).tiles, 4.6), bandOf, q.pts, q.nF, memo3, { colors: q.colors, through: q.through, plain: q.plain, wit: q.wit });
+    let same = 0;
+    for (const [key, colour] of memo3.shown) {
+      if (!memo.shown.has(key) || !(memo.fam.get(key) > 0)) continue;
+      const a = rgb(colour), b = rgb(memo.shown.get(key)), d = Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+      assert.ok(d <= 80, `${sig}: class ${key} went from ${memo.shown.get(key)} to ${colour} when the numbers moved by 0.004`);
+      same++;
+    }
+    assert.ok(same >= 1, `${sig}: ${same} bands compared`);
+  }
+});
+
 test('three features: no simple closed geodesic, so nothing to weave unless the others are asked for; then each class has a colour by its place', () => {
   for (const sig of ['237', '555', '23i', 'iii']) {
     const m = model(sig);
@@ -182,11 +256,19 @@ test('the pile: one group a colour, in a fixed order from the bottom, and a chos
   const lit = (c) => c.cut !== undefined;
   const groups = groupsOf(p.W, p.lines, bandOf, p.pts, p.nF, memo, { colors: p.colors, through: p.through, plain: p.plain, wit: p.wit, lit });
   const base = groups.filter((g) => !g.on), on = groups.filter((g) => g.on);
-  assert.equal(new Set(base.map((g) => g.color)).size, base.length, 'one group a colour');
+  assert.equal(new Set(base.map((g) => g.color + '@' + g.z)).size, base.length, 'one group a colour (and place in the pile)');
   assert.ok(on.length >= 1 && groups.indexOf(on[0]) >= base.length, 'the chosen ones last');
-  // the order: gray at the bottom, then the colours of the parts from the last to the first
-  const tier = (c) => (c === PLAIN ? -1 : PARTS.includes(c) ? PARTS.length - PARTS.indexOf(c) : 0.5);
-  for (let i = 1; i < base.length; i++) assert.ok(tier(base[i - 1].color) <= tier(base[i].color), `${base[i - 1].color} under ${base[i].color}`);
+  // the order: gray at the bottom, then the colours of the parts from the last to the first. The bands through a
+  // handle lie where the handle's colour does, the longer the higher, below the next colour of the parts.
+  const tier = (c) => (c === PLAIN ? 0 : PARTS.includes(c) ? PARTS.length - PARTS.indexOf(c) : 0.5);
+  for (let i = 1; i < base.length; i++) assert.ok(base[i - 1].z <= base[i].z, `${base[i - 1].color} under ${base[i].color}`);
+  const shades = new Set();
+  p.W.classes.forEach((c) => { if (memo.fam.get(c.key) > 0 && memo.shown.has(c.key)) shades.add(memo.shown.get(c.key)); });
+  assert.ok(shades.size >= 1, 'a band through the handle is in sight');
+  for (const g of base) {
+    if (shades.has(g.color) && g.z !== tier(g.color)) assert.ok(g.z >= tier(THROUGH[0]) && g.z < tier(THROUGH[0]) + 1, `a band through the handle lies at ${g.z}`);
+    else assert.equal(g.z, tier(g.color), `${g.color} lies where its colour does`);
+  }
   // the same picture asked for again, the groups in the same order with the same lines
   const again = groupsOf(p.W, p.lines, bandOf, p.pts, p.nF, memo, { colors: p.colors, through: p.through, plain: p.plain, wit: p.wit, lit });
   assert.deepEqual(again.map((g) => [g.color, g.lines.length, !!g.on]), groups.map((g) => [g.color, g.lines.length, !!g.on]));

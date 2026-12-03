@@ -1,4 +1,4 @@
-// wk-touch.mjs <site dir> [webkit|chrome] — a finger on the glass, in Safari's engine (Playwright's WebKit; run on the M5).
+// wk-touch.mjs <site dir> [webkit|chrome] — a finger on the glass, and a pencil, in Safari's engine (Playwright's WebKit; run on the M5).
 // The fingers are pointer events made in the page: this says what the page does with a touch, not what an iPad sends.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -76,6 +76,20 @@ try {
   const t3 = await hand('#c2', line(40, 6, -1, -120, 20), { type: 'mouse', id: 62 });
   await page.waitForTimeout(300);
   const h3 = await homeOf();
+  // a pencil (his notes of Wed 2 Dec 2026: "when I use the pencil, there is no inertia ... the pencil should also give
+  // some inertia"): it holds what it touched, as a mouse does, and let go while it moves the pattern runs on
+  {
+    await page.click('#reset2'); await rest();
+    const t4 = await hand('#c2', line(40, 6, -1, -120, 20), { type: 'pen', id: 67 });
+    await rest();
+    const h4 = await homeOf();
+    say(dh(t4.atLast, h4) > 0.2, 'the pattern: a pencil let go while it moves: the pattern runs on', `(${dh(t4.atLast, h4).toFixed(2)} on from where its last move had it; ${dh(h0, h4).toFixed(2)} in all)`);
+    await page.click('#reset2'); await rest();
+    const t5 = await hand('#c2', line(40, 6, -1, -120, 20), { type: 'pen', id: 68, hold: 450 });
+    await page.waitForTimeout(300);
+    const h5 = await homeOf();
+    say(dh(t5.atUp, h5) < 1e-6 && !t5.going && dh(h5, h3) < 1e-6, 'the pattern: a pencil that rests before it lets go leaves it there, where a mouse dragged as far leaves it: it holds what it touched', `(${dh(t5.atUp, h5).toExponential(1)} on after it let go; ${dh(h5, h3).toExponential(1)} from the mouse's)`);
+  }
   say(dh(t3.atUp, h3) < 1e-6 && !t3.going, 'the pattern: a mouse is strict', `(${dh(t3.atUp, h3).toExponential(1)} on after it let go${t3.going ? ', moving' : ''}; moved ${dh(h0, h3).toFixed(3)}; the run above went ${far.toFixed(2)})`);
   await page.click('#reset3'); await rest();
   const e0 = await eyeOf();
@@ -103,6 +117,18 @@ try {
   await rest();
   const es = await eyeOf();
   say(e0[0] - es[0] > 0.96 + 0.5, 'the figure: left alone, it runs on well beyond the stroke', `(turned ${(e0[0] - es[0]).toFixed(2)} in all; the stroke alone 0.96)`);
+  {
+    await page.click('#reset3'); await rest();
+    const f5 = await hand('#c3', line(40, 3, 0, -60, 0), { type: 'pen', id: 69 });
+    await rest();
+    const e5 = await eyeOf();
+    say(Math.abs(f5.atLast[0] - (e0[0] - 0.96)) < 0.05 && e0[0] - e5[0] > 0.96 + 0.2, 'the figure: a pencil turns it at once, as a mouse does, and let go while it moves the figure runs on', `(turned ${(e0[0] - f5.atLast[0]).toFixed(2)} under the pencil, ${(e0[0] - e5[0]).toFixed(2)} in all)`);
+    await page.click('#reset3'); await rest();
+    const f6 = await hand('#c3', line(40, 3, 0, -60, 0), { type: 'pen', id: 70, hold: 450 });
+    await page.waitForTimeout(300);
+    const e6 = await eyeOf();
+    say(Math.abs(e6[0] - (e0[0] - 0.96)) < 0.05 && Math.abs(e6[0] - f6.atLast[0]) < 1e-9 && !f6.going, 'the figure: a pencil that rests before it lets go leaves it there', `(az ${e0[0].toFixed(3)} to ${e6[0].toFixed(3)})`);
+  }
   await page.click('#reset3'); await rest();
   const two = await page.evaluate(async () => {
     const c3 = document.getElementById('c3'), box = c3.getBoundingClientRect(), cx = box.left + box.width / 2, cy = box.top + box.height / 2, fr = () => new Promise((f) => requestAnimationFrame(f));

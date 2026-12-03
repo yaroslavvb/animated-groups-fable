@@ -1,6 +1,6 @@
 // disc.js — the pattern pane: the chainmail in the Poincare disc (or, for 2222, in the plane), on a 2D canvas.
 //
-//   const D = createDisc(canvas, { onTap(point), onPan(from, to, batch, anew), onPanEnd(), onReset(), onMotion(), coast() });
+//   const D = createDisc(canvas, { onTap(point), onPan(from, to, batch, anew), onPanEnd(), onReset(), onMotion(), coast(kind) });
 //   D.wheel(ev)  D.pointer(ev)  D.step(now)   a drag, a swipe, a coast: taken in, then made a frame at a time
 //                                             (onMotion says that there is something to make: ask for a frame)
 //   D.draw({ kind, scene, collar, weave, levelGap, colors, sel: { cones: Set(f), cuts: Set(c) }, preview, names, ink, dark })
@@ -103,6 +103,33 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   const X = (p) => (D.kind === 'H' ? cx + (Rpx * p[0]) / (1 + p[2]) : cx + D.scaleE * p[0]);
   const Y = (p) => (D.kind === 'H' ? cy - (Rpx * p[1]) / (1 + p[2]) : cy - D.scaleE * p[1]);
   let X2Buf = new Float64Array(128), Y2Buf = new Float64Array(128), K2Buf = new Float64Array(128);
+
+  // The names in the picture (his note, Wed 2 Dec 2026: "when I scroll, my corner point indicators are rapidly moving,
+  // which is distracting. Instead, they should fade in when I stop moving. So the original ones should just scroll
+  // off, and the new ones fade in after the movement stops"). Until then a name was drawn, each frame, on the copy of
+  // its feature then nearest the middle, and jumped from copy to copy as they passed. Now a name is a tag on one copy:
+  //   kind 'p' a point (a cone point, an end of a handle), 'x' a cusp (a point of the rim), 'n' an open funnel (a line)
+  //   v    where that copy is, in the picture (the page carries it along with every move it makes: D.carry)
+  //   a    how far in it has come (0 to 1), goal: where that is going
+  // While the pattern moves, the tags ride; when it rests (the page says so: o.rest), they are picked anew.
+  const tags = { list: [], fresh: true, picked: false, force: false, at: 0 };
+  const TAG_IN = 200, TAG_OUT = 140, TAG_NEAR_H = Math.cosh(0.3), TAG_NEAR_E = 0.3;
+  const calmNames = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** The page has moved the picture by the motion S (the hyperbolic plane): the names go with their copies. */
+  D.carry = (S) => { for (const t of tags.list) t.v = apply(S, t.v); tags.picked = false; };
+  /** ... or by a slide of the flat plane. */
+  D.carryFlat = (dx, dy) => { for (const t of tags.list) if (t.kind === 'p') t.v = [t.v[0] + dx, t.v[1] + dy, 1]; tags.picked = false; };
+  /** The pattern has changed under the names (a slider): they are picked anew when it rests. */
+  D.namesMoved = () => { tags.picked = false; };
+  /** Another surface, or a jump of the picture: the names are put up afresh, at once. */
+  D.resetNames = () => { tags.list = []; tags.fresh = true; tags.picked = false; };
+  /** The next picture shows the names as they will stand at rest, at once (for a picture that is to be read). */
+  D.settleNames = () => { tags.force = true; };
+  /** Is a name still coming up or going? Is a pick still owed (the pattern has moved and not yet rested)? */
+  D.fading = () => tags.list.some((t) => t.a !== t.goal);
+  D.namesPending = () => !tags.picked || tags.force || tags.list.some((t) => t.a !== t.goal);
+  /** For the checks: the names as last drawn. */
+  D.names = () => tags.list.map((t) => ({ kind: t.kind, f: t.f, x: t.x, y: t.y, a: t.a, goal: t.goal, seen: t.seen }));
 
   D.draw = (o) => {
     D.kind = o.kind;
@@ -626,55 +653,94 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       ctx.setLineDash([]);
     }
     const textWidth = (t) => { let w = textWidths.get(t); if (w === undefined) { w = ctx.measureText(t).width; textWidths.set(t, w); } return w; };
-    // ---- names, where there is room for them
+    const ideal = o.kind === 'H' && sc.ideal ? sc.ideal : [];
+    // ---- names, where there is room for them. A name stands on ONE copy of its feature and rides with it while the
+    // pattern moves; when the pattern rests the names are picked anew, as a fresh page shows them (see `tags`, above
+    // D.draw): a name whose copy is still the one stays as it is, another comes up where it belongs, the old one goes.
     if (o.names) {
-      ctx.font = '600 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const nowT = performance.now(), dt = tags.at ? Math.min(64, Math.max(0, nowT - tags.at)) : 0, hyp = o.kind === 'H';
+      tags.at = nowT;
+      const FONT = '600 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+      ctx.font = FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       // one name per cone point: on its copy nearest the centre (if that copy is large enough to carry one)
       const nearest = new Array(n).fill(null);
       // (two copies equally near, as on a symmetric shape: the upper one, then the one further left; else the name would
       // jump from one to the other whenever the list comes in another order, as it does after a Cut)
       const sooner = (a, b) => (Math.abs(a[1] - b[1]) > 1e-6 * (1 + a[2]) ? a[1] > b[1] : a[0] < b[0]);
-      for (const c of sc.cones) { if (c.cusp) continue; const d = o.kind === 'H' ? c.p[2] : Math.hypot(c.p[0], c.p[1]), was = nearest[c.f]; if (!was || d < was.d - 1e-7 * (1 + d) || (Math.abs(d - was.d) <= 1e-7 * (1 + d) && sooner(c.p, was.c.p))) nearest[c.f] = { c, d }; }
-      for (const nc of nearest) {
-        if (!nc) continue;
-        const c = nc.c, k = scaleAt(c.p);
-        if (k < (o.kind === 'H' ? 0.07 * Rpx : 1)) continue;
-        if (!o.names[c.f]) continue;
-        const x = X(c.p), y = Y(c.p) - (over ? 19 : 13), t = o.names[c.f], w = textWidth(t) + 8;       // (over the pane: clear of its own mark at the point)
-        ctx.fillStyle = dark ? 'rgba(23,34,32,0.86)' : 'rgba(255,255,255,0.88)';
-        ctx.beginPath(); ctx.roundRect(x - w / 2, y - 9, w, 18, 5); ctx.fill();
-        ctx.fillStyle = selC.has(c.f) ? ink : o.colors[c.f]; ctx.fillText(t, x, y + 0.5);
-      }
-    }
-    // ---- an open funnel's name: in its largest copy, a little beyond the cuff, where the middle's foot on it is
-    if (o.names) {
-      for (const [f, g] of funnelArt) {
-        const b = g.best, t = o.names[f];
-        if (!t || !b || (b.n[2] < 0 && b.rho < 60)) continue;
-        ctx.font = '600 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        const d = FUNNEL_NAME_AT, q = [b.p0[0] * Math.cosh(d) - b.n[0] * Math.sinh(d), b.p0[1] * Math.cosh(d) - b.n[1] * Math.sinh(d), b.p0[2] * Math.cosh(d) - b.n[2] * Math.sinh(d)];
-        const x = X(q), y = Y(q), w = textWidth(t) + 8;
-        ctx.fillStyle = dark ? 'rgba(23,34,32,0.86)' : 'rgba(255,255,255,0.88)';
-        ctx.beginPath(); ctx.roundRect(x - w / 2, y - 9, w, 18, 5); ctx.fill();
-        ctx.fillStyle = selC.has(f) ? ink : o.colors[f]; ctx.fillText(t, x, y + 0.5);
-      }
-    }
-    // ---- cusps: each is a point of the rim. Its horocycle of length 1 is a circle that touches the rim there, from
-    // the point of it nearest the middle (at tanh(D / 2), D = ln X[2] its distance) out to the rim; the cusp's name
-    // stands at that circle's middle, on the copy whose circle is largest (if it has room for a name)
-    const ideal = o.kind === 'H' && sc.ideal ? sc.ideal : [];
-    if (o.names && ideal.length) {
+      for (const c of sc.cones) { if (c.cusp) continue; const d = hyp ? c.p[2] : Math.hypot(c.p[0], c.p[1]), was = nearest[c.f]; if (!was || d < was.d - 1e-7 * (1 + d) || (Math.abs(d - was.d) <= 1e-7 * (1 + d) && sooner(c.p, was.c.p))) nearest[c.f] = { c, d }; }
+      // cusps: each is a point of the rim. Its horocycle of length 1 is a circle that touches the rim there, from the
+      // point of it nearest the middle (at tanh(D / 2), D = ln X[2] its distance) out to the rim; the cusp's name
+      // stands at that circle's middle, on the copy whose circle is largest (if it has room for a name)
       const best = new Map();
       for (const c of ideal) { const was = best.get(c.f), z = c.X[2]; if (!was || z < was.X[2] * (1 - 1e-7) || (z <= was.X[2] * (1 + 1e-7) && (Math.abs(c.X[1] / z - was.X[1] / was.X[2]) > 1e-6 ? c.X[1] / z > was.X[1] / was.X[2] : c.X[0] / z < was.X[0] / was.X[2]))) best.set(c.f, c); }
-      ctx.font = '600 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      for (const [f, c] of best) {
-        const t = o.names[f], z = c.X[2], r0 = (z - 1) / (z + 1), rad = (Rpx * (1 - r0)) / 2;
-        if (!t || rad < 15) continue;
-        const dl = Math.hypot(c.X[0], c.X[1]) || 1, rc = (1 + r0) / 2, x = cx + (Rpx * rc * c.X[0]) / dl, y = cy - (Rpx * rc * c.X[1]) / dl, w = textWidth(t) + 8;
-        ctx.fillStyle = dark ? 'rgba(23,34,32,0.86)' : 'rgba(255,255,255,0.88)';
-        ctx.beginPath(); ctx.roundRect(x - w / 2, y - 9, w, 18, 5); ctx.fill();
-        ctx.fillStyle = selC.has(f) ? ink : o.colors[f]; ctx.fillText(t, x, y + 0.5);
+      // (1) every name finds its copy again: the page has carried it along with the picture (D.carry), and a slider
+      // moves the copies a little. A name whose copy has left the list has scrolled away, and goes.
+      for (const t of tags.list) {
+        t.c = null;
+        if (t.kind === 'p') {
+          let near = Infinity;
+          for (const c of byF[t.f] || []) { if (c.cusp) continue; const w = hyp ? t.v[2] * c.p[2] - t.v[0] * c.p[0] - t.v[1] * c.p[1] : 1 + Math.hypot(t.v[0] - c.p[0], t.v[1] - c.p[1]); if (w < near) { near = w; t.c = c; } }
+          if (!(near < (hyp ? TAG_NEAR_H : 1 + TAG_NEAR_E))) t.c = null;
+        } else if (t.kind === 'x') {
+          let near = 0.02;
+          for (const c of ideal) { if (c.f !== t.f) continue; const d = Math.abs(c.X[0] / c.X[2] - t.v[0] / t.v[2]) + Math.abs(c.X[1] / c.X[2] - t.v[1] / t.v[2]); if (d < near && Math.abs(Math.log(c.X[2] / t.v[2])) < 0.7) { near = d; t.c = c; } }
+        } else {
+          const g = funnelArt.get(t.f), q = g && g.best;
+          if (q && Math.abs(q.n[0] - t.v[0]) + Math.abs(q.n[1] - t.v[1]) + Math.abs(q.n[2] - t.v[2]) < 1e-3 * (1 + Math.abs(q.n[2]))) t.c = q;
+        }
       }
+      tags.list = tags.list.filter((t) => t.c);
+      // (2) the pattern rests (or the page is new, or a picture of it is wanted as it will stand): the names are picked
+      const rest = o.rest === undefined ? true : !!o.rest;
+      if (tags.fresh || tags.force || (rest && !tags.picked)) {
+        const want = [];
+        for (const nc of nearest) if (nc && o.names[nc.c.f]) want.push(['p', nc.c.f, nc.c, nc.c.p]);
+        for (const [f, c] of best) if (o.names[f]) want.push(['x', f, c, c.X]);
+        for (const [f, g] of funnelArt) if (o.names[f] && g.best) want.push(['n', f, g.best, g.best.n]);
+        for (const t of tags.list) t.goal = 0;
+        for (const [kind, f, c, v] of want) {
+          let t = tags.list.find((q) => q.kind === kind && q.f === f && q.c === c);
+          if (!t) tags.list.push((t = { kind, f, c, v: v.slice(), a: 0, goal: 1, x: 0, y: 0, seen: 0 }));
+          t.goal = 1;
+        }
+        if (tags.fresh || tags.force || calmNames) for (const t of tags.list) t.a = t.goal;
+        tags.fresh = false; tags.force = false; tags.picked = true;
+      }
+      // (3) each is drawn where its copy now is, as far in as it has come
+      const plate = dark ? 'rgba(23,34,32,0.86)' : 'rgba(255,255,255,0.88)';
+      const put = (t, x, y, room) => {
+        t.x = x; t.y = y; t.seen = t.a * room;
+        if (!(t.seen > 0.004)) return;
+        const text = o.names[t.f], w = textWidth(text) + 8;
+        ctx.globalAlpha = t.seen;
+        ctx.fillStyle = plate; ctx.beginPath(); ctx.roundRect(x - w / 2, y - 9, w, 18, 5); ctx.fill();
+        ctx.fillStyle = selC.has(t.f) ? ink : o.colors[t.f]; ctx.fillText(text, x, y + 0.5);
+        ctx.globalAlpha = 1;
+      };
+      const ramp = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u);
+      for (const t of tags.list) {
+        if (t.a < t.goal) t.a = Math.min(t.goal, t.a + dt / TAG_IN); else if (t.a > t.goal) t.a = Math.max(t.goal, t.a - dt / TAG_OUT);
+        const c = t.c;
+        t.seen = 0;
+        if (!o.names[t.f]) continue;
+        if (t.kind === 'p') {
+          t.v = [c.p[0], c.p[1], c.p[2]];
+          // (a copy too small to carry a name has none: towards the rim a name thins out and is gone)
+          const k = scaleAt(c.p), k0 = hyp ? 0.07 * Rpx : 1;
+          put(t, X(c.p), Y(c.p) - (over ? 19 : 13), ramp((k - k0) / (0.3 * k0)));       // (over the pane: clear of its own mark at the point)
+        } else if (t.kind === 'x') {
+          t.v = [c.X[0], c.X[1], c.X[2]];
+          const z = c.X[2], r0 = (z - 1) / (z + 1), rad = (Rpx * (1 - r0)) / 2, dl = Math.hypot(c.X[0], c.X[1]) || 1, rc = (1 + r0) / 2;
+          put(t, cx + (Rpx * rc * c.X[0]) / dl, cy - (Rpx * rc * c.X[1]) / dl, ramp((rad - 15) / 5));
+        } else {
+          // an open funnel's name: in its largest copy, a little beyond the cuff, where the middle's foot on it is
+          t.v = [c.n[0], c.n[1], c.n[2]];
+          if (c.n[2] < 0 && c.rho < 60) continue;
+          const d = FUNNEL_NAME_AT, q = [c.p0[0] * Math.cosh(d) - c.n[0] * Math.sinh(d), c.p0[1] * Math.cosh(d) - c.n[1] * Math.sinh(d), c.p0[2] * Math.cosh(d) - c.n[2] * Math.sinh(d)];
+          put(t, X(q), Y(q), 1);
+        }
+      }
+      tags.list = tags.list.filter((t) => t.a > 0 || t.goal > 0);
     }
     ctx.restore();
     if (o.kind === 'H' && !over) { ctx.beginPath(); ctx.arc(cx, cy, Rpx, 0, TAU); ctx.lineWidth = 1.2; ctx.strokeStyle = dark ? '#5d6b68' : '#7d8a87'; ctx.stroke(); }
@@ -837,8 +903,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     last = now;
   };
   /** The hand lets go while it moves: the picture coasts on, where the page wants that. True if it does. */
-  const release = () => {
-    if (!coast() || calm || trail.length < 2) return false;
+  const release = (kind) => {
+    if (!coast(kind) || calm || trail.length < 2) return false;
     const end = trail[trail.length - 1];
     if (performance.now() - end.t > 70) return false;                      // (the hand had come to rest before it let go)
     let first = end;
@@ -879,7 +945,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     if (pts.size) { last = null; trail = []; return; }
     if (moved <= 5 && ev.type === 'pointerup') { if (!caught) { const [x, y] = local(ev), at = D.toPoint(x, y); if (at) onTap(at.p, 1 / scaleAt(at.p)); } }
     else if (p.soft) { if (ev.type === 'pointerup') fling(); }             // (a swipe: the frame that plays out the last of it tells the page that it is over)
-    else if (!(ev.type === 'pointerup' && release())) onPanEnd();
+    else if (!(ev.type === 'pointerup' && release(ev.pointerType))) onPanEnd();   // (kind: 'mouse' or 'pen')
   };
   canvas.addEventListener('pointerdown', down); canvas.addEventListener('pointermove', move);
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);

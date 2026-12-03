@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STATUS, RefreshRateCalculator, SyncJitterMonitor, drawJitterGraph } from '../src/perf-monitor.js';
+import { STATUS, RefreshRateCalculator, SyncJitterMonitor, drawJitterGraph, writeHudLine, fitAdvance } from '../src/perf-monitor.js';
 
 test('RefreshRateCalculator recovers 60 Hz, 59.94 Hz, and 120 Hz to < 0.01 Hz with realistic jitter', () => {
   for (const targetHz of [60, 59.94, 120]) {
@@ -175,6 +175,37 @@ test('drawJitterGraph uses cached size without calling getBoundingClientRect()',
     if (origWindow === undefined) delete globalThis.window;
     else globalThis.window = origWindow;
   }
+});
+
+test('the graph\'s line of numbers says how many frames were dropped, wide and narrow', () => {
+  // (his note of Wed 2 Dec 2026: "a count of dropped frames". The cards stand still while Zero-DOM is on: this line is the live one.)
+  const line = (mon, hz, narrow) => { const buf = new Uint8Array(128), n = writeHudLine(buf, mon, hz, narrow); return String.fromCharCode(...buf.subarray(0, n)); };
+  const period = 1000 / 120;
+  const mon = new SyncJitterMonitor({ timerQuantum: 0.005 });
+  let ts = 10;
+  for (let i = 0; i < 700; i++) { mon.beginFrame(ts, ts); mon.endFrame(ts + 0.4, { glScale: 1 }); ts += period; }
+  assert.equal(mon.snapshot().droppedFrames, 0);
+  assert.match(line(mon, 120, false), /^120\.00Hz {2}DT \d+\.\d\dms {2}LAG \d+\.\dms {2}JS \d+\.\dms {2}DROP 0 {2}SK 0 M\d+ \d+R\/\d+L\/\d+G$/);
+  assert.match(line(mon, 120, true), /^120\.00Hz D\d+\.\d L\d+\.\d J\d+\.\d DR0 S0 M\d+ \d+R\/\d+L\/\d+G$/);
+  // three frames that each come three refreshes late: two refreshes with no frame, three times
+  for (let k = 0; k < 3; k++) {
+    for (let i = 0; i < 40; i++) { mon.beginFrame(ts, ts); mon.endFrame(ts + 0.4, { glScale: 1 }); ts += period; }
+    ts += 2 * period;
+  }
+  for (let i = 0; i < 10; i++) { mon.beginFrame(ts, ts); mon.endFrame(ts + 0.4, { glScale: 1 }); ts += period; }
+  const snap = mon.snapshot();
+  assert.ok(snap.droppedFrames >= 3 && snap.stutters >= 3, `dropped ${snap.droppedFrames}, stutters ${snap.stutters}`);
+  assert.ok(line(mon, 120, false).includes(`ms  DROP ${snap.droppedFrames}  SK ${snap.stutters} M`), line(mon, 120, false));
+  assert.ok(line(mon, 120, true).includes(` DR${snap.droppedFrames} S${snap.stutters} M`), line(mon, 120, true));
+  // no rate yet: the line still stands, and fits its buffer at any count
+  assert.match(line(mon, 0, true), /^SYNC D/);
+  mon.totalDroppedFrames = 123456; mon.totalStutters = 54321; mon.microJerks = 99999; mon.rafSkips = 9999; mon.lateSkips = 9999; mon.gpuSkips = 9999;
+  assert.ok(line(mon, 119.88, false).length < 128 && line(mon, 119.88, false).endsWith('9999R/9999L/9999G'));
+  // a line longer than its room is drawn narrower, never cut: on a phone (a graph some 326 px wide) the line ends inside it
+  assert.equal(fitAdvance(7, 40, 306), 7);
+  const long = line(mon, 119.88, true).length, adv = fitAdvance(7, long, 306);
+  assert.ok(long * 7 > 306 && adv < 7 && Math.abs(long * adv - 306) < 1e-9, `${long} letters, ${adv} px each`);
+  assert.equal(fitAdvance(7, 0, 306), 7);
 });
 
 test('SyncJitterMonitor tracks R/L/G skips and RefreshRateCalculator bounds sample storage', () => {

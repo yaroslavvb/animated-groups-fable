@@ -4,7 +4,7 @@
 // together and comes apart at a cut; the pattern (pattern.js, disc.js) is the surface's own chainmail, which no cut
 // and no slider breaks. A feature is chosen by a tap in either picture; the last two chosen are what Cut carves off.
 
-import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, shift, settle, recentre, refresh, refreshView, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, orderText, cuspDepth, CUSP_DEPTH_MAX, funnelDepth, FUNNEL_DEPTH_MAX, placed, COLORS } from './model.js';
+import { makeModel, parseSignature, FRIEZES, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, shift, settle, recentre, refresh, refreshView, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, orderText, cuspDepth, CUSP_DEPTH_MAX, funnelDepth, FUNNEL_DEPTH_MAX, placed, COLORS } from './model.js';
 import { collars, rims, scene, pick } from './pattern.js';
 import { printOf, rippleStep, CELL_PRINTS } from './prints.js';
 import { weave, linesOf, bandOf, crossingsOf } from './weave.js';
@@ -44,6 +44,23 @@ const same = (a, b) => keyOf(a) === keyOf(b);
 const endOf = (e) => (e.f !== undefined ? { f: e.f } : e.s !== undefined ? { c: e.c, s: e.s } : { c: e.c });
 const RGB = COLORS.map(hex3);
 const mq = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+// Night or day (his ask, Wed 2 Dec 2026: "I need the night mode"). The page follows the device, as it did, until the
+// sun or the moon beside the title is pressed: then <html data-theme> says which, the page keeps it, and it wins.
+// A choice that is the device's own is no choice: the page follows the device again.
+// (where a frieze is drawn: the address keeps its #k on GitHub Pages, which a space's link may drop)
+const FRIEZE_PAGE = 'https://yaroslavvb.github.io/animated-groups-fable/two-features-two-handles.html';
+const THEME_KEY = 'fn_theme_v1', rootEl = document.documentElement;
+// (the choice kept from last time is put on the page first of all, so that everything below is drawn in it. The build
+// allows the page one script, this one, so it cannot be done any earlier)
+try { const kept = localStorage.getItem(THEME_KEY); if (kept === 'dark' || kept === 'light') rootEl.dataset.theme = kept; } catch { /* nothing kept */ }
+const isDark = () => (rootEl.dataset.theme === 'dark' ? true : rootEl.dataset.theme === 'light' ? false : !!(mq && mq.matches));
+function setTheme(want) {
+  if (want !== 'dark' && want !== 'light') return;
+  const own = mq && mq.matches ? 'dark' : 'light';
+  if (want === own) delete rootEl.dataset.theme; else rootEl.dataset.theme = want;
+  try { if (want === own) localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, want); } catch { /* a page that may keep nothing still turns */ }
+  theme();
+}
 const still = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let m = null;                 // the model
@@ -73,6 +90,10 @@ let home = ORIGIN.slice();
 // goes straight now takes home along.)
 let gone = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 let moves = 0;                 // how many times the picture has been moved (a scene made before a move is not the picture after it)
+// The names in the pattern ride with their copies while it moves and are picked anew once it has rested this long
+// (disc.js, tags: his note of Wed 2 Dec 2026, "they should fade in when I stop moving").
+const NAME_REST = 180;
+let movedAt = 0, restTimer = 0;
 /** The picture is where he put it again (a drag, Centre, a Cut, another slider): the line about the slide goes. */
 const unslide = () => { if (slid !== null) { slid = null; say(''); say(); } };
 // the print: the chainmail (what a page opens with: his ask of Mon 30 Nov 2026, "make the chainmail setting the
@@ -165,7 +186,13 @@ const disc = createDisc($('c2'), {
   onPan: (from, to, batch = false, anew = false) => { glide = null; unslide(); movePattern(from, to, batch, anew); },
   onPanEnd: () => { settleAll(); if (!inTick) panePush(false); dirty2 = true; request(); address(); },
   onMotion: () => request(),                                              // (a drag, a swipe, a coast: made in tick, a frame at a time)
-  coast: () => paneOn,                                                    // (the pane's own drag coasted on; a drag over it still does)
+  // A pencil let go while it moves leaves the pattern running on, in every print (his notes from the iPad, Wed 2 Dec
+  // 2026: "there is inertia when I use my finger on the iPad, but when I use the pencil, there is no inertia ... the
+  // pencil should also give some inertia", and "two features, two handles have nice inertia, but that's not there
+  // for the other one"). A pencil is a pointer that drags strictly, as a mouse is: it holds what it touched, and at
+  // its letting go the pattern coasts as it does in Two features, two handles. A mouse is left as he described it
+  // that day ("if I use the mouse, it's strict"): it coasts only in the commas, as the pane that draws them does.
+  coast: (kind) => paneOn || kind === 'pen',
   onReset: () => centre(),
 });
 const motionPacer = createMotionPacer(parseMotionConfig(
@@ -192,6 +219,29 @@ let pane = null, paneOn = false, paneB = null, paneV = null, paneReach = 0, pane
 const sameMat9 = (a, b) => !!(a && b && a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3] && a[4] === b[4] && a[5] === b[5] && a[6] === b[6] && a[7] === b[7] && a[8] === b[8]);
 try { pane = createPattern($('p2'), { canWheel: () => true, externalPacer: true }); } catch { pane = null; }
 const stage2 = $('p2').parentElement;
+// which picture is the main one (the tabs at the head of the window; the listeners are with theme(), below)
+const workEl = $('work'), slotMain = $('slot-main'), slotSmall = $('slot-small'), stage3El = $('c3').parentElement;
+const wideMq = workEl && typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 900px)') : null;
+let mainTab = 'pattern';
+/** Is the pattern on the screen? Is the figure? (On a wide screen both are, and on the simplified page.) */
+const shown2 = () => !workEl || !wideMq || wideMq.matches || mainTab === 'pattern';
+const shown3 = () => !workEl || !wideMq || wideMq.matches || mainTab === 'surface';
+/** Make the pattern or the surface the main picture. quiet: the address is being read, not written. */
+function setMain(tab, quiet = false) {
+  if (!workEl || (tab !== 'pattern' && tab !== 'surface')) return;
+  const big = tab === 'pattern' ? stage2 : stage3El, small = tab === 'pattern' ? stage3El : stage2;
+  const changed = tab !== mainTab || big.parentElement !== slotMain;
+  mainTab = tab;
+  if (big.parentElement !== slotMain) { slotSmall.append(small); slotMain.append(big); }
+  if (cutBtnEl.parentElement !== big) big.prepend(cutBtnEl);                // (Cut stands on the main picture)
+  workEl.dataset.main = tab;
+  for (const b of document.querySelectorAll('.tab')) { const on = b.dataset.tab === tab; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
+  slotMain.setAttribute('aria-labelledby', 'tab-' + tab);
+  if (!changed) return;
+  disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect();
+  dirty2 = dirty3 = true; request();
+  if (!quiet) address();
+}
 function paneOff() { if (paneOn) { paneOn = false; try { pane.set(null); } catch { /* it draws nothing either way */ } } stage2.dataset.pane = '0'; }
 /** The print as the pane takes it: ONE outline for every kind of comma (it lays the copies), in the picture's coordinates. */
 function designOf(raw) {
@@ -299,10 +349,12 @@ function panePull() {
   const was = m.st.view, wasRoot = m.st.root, wasB = paneB;
   m.st.view = tidy(mul(v.V, paneB)); refreshView(m); moves++;
   // (what Cut would do rides along)
-  if (pv && pv.a) { const X = mul(m.st.view, inv(was)); pv.a = apply(X, pv.a); pv.b = apply(X, pv.b); if (pv.line) pv.line = apply(X, pv.line); }
+  const X = mul(m.st.view, inv(was));
+  if (pv && pv.a) { pv.a = apply(X, pv.a); pv.b = apply(X, pv.b); if (pv.line) pv.line = apply(X, pv.line); }
+  disc.carry(X); movedAt = performance.now();                              // (and the names)
   // (the pane keeps its own view small by stepping from copy to copy; then this page stands on the pair of pants
   // under the middle again. If it cannot, the pane is put back where the page last stood)
-  if (!standing()) { m.st.view = was; m.st.root = wasRoot; paneB = wasB; refreshView(m); panePush(false); refreshPreview(); }
+  if (!standing()) { m.st.view = was; m.st.root = wasRoot; paneB = wasB; refreshView(m); panePush(false); refreshPreview(); disc.carry(inv(X)); }
   return true;
 }
 /**
@@ -365,6 +417,8 @@ function shot() {
   const g = o.getContext('2d', { willReadFrequently: true });
   g.fillStyle = '#ffffff'; g.fillRect(0, 0, o.width, o.height);
   if (paneOn) { try { pane.draw(); } catch { /* as it stands */ } }
+  // (a picture that is read shows the names as they stand at rest, not half-way in)
+  if (disc.namesPending()) { disc.settleNames(); dirty2 = true; }
   if (dirty2 || preScene || lastFrameBlurred) { dirty2 = false; draw2(preScene, null); lastFrameBlurred = false; }
   else if (!paneOn) { disc.redrawGL(); }
   for (const c of stage2.querySelectorAll('canvas')) {
@@ -396,6 +450,7 @@ function movePattern(from, to, batch = false, anew = false) {
     if (pv && pv.a) { for (const k of ['a', 'b', 'p']) if (pv[k]) pv[k] = [pv[k][0] + dx, pv[k][1] + dy, 1]; }
     pan(m, from, to);
     if (inTick) { frameAccE[0] += dx; frameAccE[1] += dy; }
+    disc.carryFlat(dx, dy); movedAt = performance.now();   // (the names ride along)
     dirty2 = true; request();
     return;
   }
@@ -421,8 +476,9 @@ function moveStep(step, halved = 0, batch = false) {
   // (what Cut would do rides along, and so does the point a slide to a cut is bringing to the middle)
   const ride = (X) => { if (pv && pv.a) { pv.a = apply(X, pv.a); pv.b = apply(X, pv.b); if (pv.line) pv.line = apply(X, pv.line); } if (glide) glide.p = apply(X, glide.p); };
   const was = { view: m.st.view.slice(), root: m.st.root, home, gone, p: glide ? glide.p : null, depth: cuspDepth(m), fdepth: funnelDepth(m), B: paneB };
-  const back = () => { m.st.view = was.view; m.st.root = was.root; home = was.home; gone = was.gone; paneB = was.B; if (glide) glide.p = was.p; refreshView(m); refreshPreview(); };
+  const back = () => { m.st.view = was.view; m.st.root = was.root; home = was.home; gone = was.gone; paneB = was.B; if (glide) glide.p = was.p; refreshView(m); refreshPreview(); disc.carry(inv(S)); };
   ride(S);
+  disc.carry(S); movedAt = performance.now();                              // (the names in the picture ride along too)
   shift(m, S); home = step.mid; gone = tidy(mul(S, gone)); moves++;
   // The page must go on standing on a pair of pants near the middle. A long swipe is many small moves with no rest
   // between them: left to the end of the gesture, the pair of pants it stood on was soon 8 away, could not be found
@@ -454,7 +510,7 @@ function standing() {
   // (a tile under the middle; or, in an open funnel, none: the page then stands on the tile at the middle's foot on the cuff)
   return m.st.view.every(Number.isFinite) && placed(m);
 }
-function centre() { glide = null; unslide(); disc.stop(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; recentre(m); paneBuild(false, true); refreshPreview(); dirty2 = true; request(); address(); }
+function centre() { glide = null; unslide(); disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; recentre(m); paneBuild(false, true); refreshPreview(); dirty2 = true; request(); address(); }
 
 /** How a card's cut is called in a sentence. */
 function cutName(id) {
@@ -565,6 +621,24 @@ const WEAVE = { W0: 0.055 }, GROW_MS = 320, SEARCH_CHEAP = 8;
 // there is no cut to make. Its shortest closed geodesics are shown instead, which cross themselves; they are many
 // (109 on three cusps under the rule for simple ones), so only those up to 1.4 times the shortest, full to 1.15.
 const WEAVE_LOOSE = { simple: false, CUT: 1.4, FADE0: 1.15 };
+// Where that shows the classes of one length only (237 and 23∞: the next are 1.76 and 1.37 times as long), the
+// weave is of one colour, which he called out (Wed 2 Dec 2026: "Right now it's using single color. It should use
+// multiple colors"). There the cut is moved out to take the next length in too, at its full width: LOOSE_NEXT times
+// that length. A length counts as shown if its band has LOOSE_SEEN of the full width; the next length is looked for
+// as far as LOOSE_WIDE. Only on a surface with no cut, so no slider: nothing there can jump.
+const LOOSE_WIDE = { simple: false, CUT: 2.2, FADE0: 2.1 }, LOOSE_NEXT = { CUT: 1.12, FADE0: 1.02 }, LOOSE_SEEN = 0.25;
+function looseWeave() {
+  const all = weave(m, null, { ...WEAVE, ...WEAVE_LOOSE });
+  if (!(all.lmin > 0) || m.kind !== 'H' || Object.keys(m.st.cuts).length) return all;
+  const longer = (c, W) => c.len / W.lmin > 1 + 1e-6;
+  if (all.classes.some((c, k) => longer(c, all) && bandOf(all, k).half >= LOOSE_SEEN * (all.W0 || WEAVE.W0))) return all;
+  const wide = weave(m, null, { ...WEAVE, ...LOOSE_WIDE });
+  let x2 = Infinity;
+  if (wide.lmin > 0) for (const c of wide.classes) if (longer(c, wide) && c.len / wide.lmin < x2) x2 = c.len / wide.lmin;
+  if (!(x2 <= LOOSE_WIDE.FADE0)) return all;
+  const next = weave(m, null, { ...WEAVE, simple: false, CUT: x2 * LOOSE_NEXT.CUT, FADE0: x2 * LOOSE_NEXT.FADE0 });
+  return next.lmin > 0 ? next : all;
+}
 // A band is no wider than this share of the shortest class's length (half its width): on a small surface (237: 0.98)
 // bands as wide as on a large one would leave little else to see.
 const WEAVE_NARROW = 0.032;
@@ -585,7 +659,7 @@ function weaveOf(raw, lit) {
     if (W.fresh) {
       wv.memo = new Map(); wv.born = new Map(); wv.loose = false;
       // (a surface of three features has no simple closed geodesic: its shortest closed geodesics are shown instead)
-      if (!(W.lmin > 0)) { const all = weave(m, null, { ...WEAVE, ...WEAVE_LOOSE }); if (all.lmin > 0) { W = all; wv.loose = true; } }
+      if (!(W.lmin > 0)) { const all = looseWeave(); if (all.lmin > 0) { W = all; wv.loose = true; } }
     }
     wv.W = W; wv.at = key;
   }
@@ -608,7 +682,7 @@ function weaveOf(raw, lit) {
   if (hyp) for (const r of raw.rows || []) if (r.p[2] < lim) wit.push({ g: r.c + ':' + r.s, p: r.p });
   let growing = false;
   const grow = (k) => { const t0 = wv.born.get(k); if (t0 === undefined) return wide; const u = (now - t0) / GROW_MS; if (u >= 1) { wv.born.delete(k); return wide; } growing = true; return wide * u * u * (3 - 2 * u); };
-  const groups = groupsOf(W, lines, bandOf, pts, wv.pointAt.size, wv.memo, { colors: wv.colors, loose: wv.loose, through: throughOf, plain: (c) => m.kind === 'H' && c.cut !== undefined && !!m.st.cuts[c.cut] && m.st.cuts[c.cut].o !== undefined, own: (c) => { const q = m.kind === 'H' && c.cut !== undefined ? m.st.cuts[c.cut] : null, x = q && q.open ? featAt.get('c' + c.cut) : null; return x ? x.color : null; }, wit, grow: wv.born.size || wide < 1 ? grow : null, lit: lit.size ? (c) => c.cut !== undefined && lit.has(String(c.cut)) : null });
+  const groups = groupsOf(W, lines, bandOf, pts, wv.pointAt.size, wv.memo, { colors: wv.colors, loose: wv.loose, through: throughOf, plain: (c) => m.kind === 'H' && c.cut !== undefined && !!m.st.cuts[c.cut] && m.st.cuts[c.cut].o !== undefined, own: (c) => { const q = m.kind === 'H' && c.cut !== undefined ? m.st.cuts[c.cut] : null, x = q && (q.open || q.mir !== undefined) ? featAt.get('c' + c.cut) : null; return x ? x.color : null; }, wit, grow: wv.born.size || wide < 1 ? grow : null, lit: lit.size ? (c) => c.cut !== undefined && lit.has(String(c.cut)) : null });
   if (growing) { dirty2 = true; request(); }
   times.bands = lines.length;
   return groups;
@@ -654,10 +728,11 @@ function draw2(preRaw = null, motion = null) {
     ideal: (raw.ideal || []).concat((raw.tips || []).map((c) => ({ f: nF + c.k, X: c.X, tip: true }))) };
   if (print.corner.length !== corners.length) print.corner = corners.map((p) => kaleidoPolys(p, CORNER_SIZE));
   times.scene = performance.now() - t1; times.cones = sc.cones.length;
-  if (probe) { const pr = probe; probe = null; hint(pr.id, movedInSight(pr.before, sc.cones)); }
+  if (probe) { const pr = probe; probe = null; if (shown2()) hint(pr.id, movedInSight(pr.before, sc.cones)); }   // (a pattern that is not seen is not slid to a cut)
   const t2 = performance.now();
-  const nextSub2 = m.kind === 'H' ? 'Poincaré disc' : 'the plane';
-  if (sub2Text !== nextSub2) { sub2Text = nextSub2; sub2El.textContent = nextSub2; }
+  // (the full page no longer says "Poincaré disc" over the pattern: his note of Wed 2 Dec 2026, "drop the text which
+  // says "Pattern Poincaré disk." That's already known". The simplified page still has the line.)
+  if (sub2El) { const nextSub2 = m.kind === 'H' ? 'Poincaré disc' : 'the plane'; if (sub2Text !== nextSub2) { sub2Text = nextSub2; sub2El.textContent = nextSub2; } }
   // a chosen cut shows as the collars of the cone points it carved off
   const cones = new Set(sel.filter(isFeat).map((e) => featAt.get(keyOf(e)).i)), cuts = new Set(sel.filter((e) => !isFeat(e)).map((e) => e.c));
   for (const c of cuts) for (const f of carvedSide(c)) cones.add(f);
@@ -672,8 +747,14 @@ function draw2(preRaw = null, motion = null) {
   if (weaving) { const t3 = performance.now(), lit = new Set([...cuts].map(String)); if (active !== null) lit.add(String(active)); woven = weaveOf(raw, lit); times.weave = performance.now() - t3; } else times.weave = 0;
   const marked = active !== null ? new Set(carvedSide(active)) : null, mark = weaving && cones.size ? new Set([...cones, ...(marked || [])]) : marked;
   const ID = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-  disc.draw({ kind: m.kind, scene: sc, weave: woven, collar: strands ? collar : [], levelGap: print.kind === 'ripples' ? rippleStep(m) : 0, commas: { polys, frames: frames.concat(corners.map(() => ID)), size: print.size.concat(corners.map(() => CORNER_SIZE)) }, colors: feats.map((x) => x.color).concat(corners.map((_, k) => (crownOf(k) || { color: '#555' }).color)), sel: { cones, cuts }, mark, preview: sel.length === 2 ? pv : null, names: feats.map((x) => (x.kind === 'crown' ? null : x.name)).concat(corners.map(() => null)), dark: !!(mq && mq.matches), over: paneOn, cutInk: cutInkCached, motion });
+  // (has the pattern rested? then the names are picked anew: disc.js, tags)
+  const rest = !disc.moving() && !glide && !pendingSlide && performance.now() - movedAt >= NAME_REST;
+  disc.draw({ kind: m.kind, scene: sc, weave: woven, collar: strands ? collar : [], levelGap: print.kind === 'ripples' ? rippleStep(m) : 0, commas: { polys, frames: frames.concat(corners.map(() => ID)), size: print.size.concat(corners.map(() => CORNER_SIZE)) }, colors: feats.map((x) => x.color).concat(corners.map((_, k) => (crownOf(k) || { color: '#555' }).color)), sel: { cones, cuts }, mark, preview: sel.length === 2 ? pv : null, names: feats.map((x) => (x.kind === 'crown' ? null : x.name)).concat(corners.map(() => null)), rest, dark: isDark(), over: paneOn, cutInk: cutInkCached, motion });
   times.paint = performance.now() - t2;
+  // (a name still coming up or going: another frame. A pick still owed: a frame when the pattern has rested)
+  clearTimeout(restTimer); restTimer = 0;
+  if (disc.fading()) { dirty2 = true; request(); }
+  else if (!rest) restTimer = setTimeout(() => { restTimer = 0; dirty2 = true; request(); }, Math.max(16, NAME_REST - (performance.now() - movedAt)) + 8);
 }
 /** What is printed in plain sight: the copies of the features within SIGHT of the picture's centre (a comma there is a fifth of its full size). */
 const SIGHT = 2.4;
@@ -757,7 +838,7 @@ function tick(t) {
   if (paneOn && (didMove || (!keepMoving && lastFrameBlurred))) {
     panePush(keepMoving || !!motion, motion, t);
   }
-  if (dirty3) { dirty3 = false; draw3(t); }
+  if (dirty3 && shown3()) { dirty3 = false; draw3(t); }                    // (a figure out of sight is drawn when it comes back)
   if (dirty2 || (!keepMoving && lastFrameBlurred)) {
     dirty2 = false;
     draw2(moves === moved0 ? preScene : null, motion);
@@ -823,10 +904,10 @@ function say(text = null, tone = '') {
     const what = H || B ? `${list[0].toUpperCase() + list.slice(1)}: ${feats.length} features${H ? ', each handle open at its waist' : ''}` : `A sphere with ${points}`;
     const slidName = slid !== null ? cutName(slid) : '';
     const nextStatus = slid !== null ? `<b>${slidName[0].toUpperCase() + slidName.slice(1)}</b> was at the rim of the pattern, where its sliders showed nothing: the picture has slid to it.`
-      : total === 0 ? (H || B ? 'Three features make a single pair of pants: there is nothing to cut. The numbers below belong to the features themselves.' : nCusp ? `A sphere with ${points}: three features make a single pair of pants. It is rigid, and there is nothing to cut.` : 'Three cone points make a single pair of pants: it is rigid, and there is nothing to cut.')
+      : total === 0 ? (H || B ? 'Three features make a single pair of pants: there is nothing to cut. The numbers on the cards belong to the features themselves.' : nCusp ? `A sphere with ${points}: three features make a single pair of pants. It is rigid, and there is nothing to cut.` : 'Three cone points make a single pair of pants: it is rigid, and there is nothing to cut.')
       : made === 0 ? `${what}. It takes <b>${total}</b> cut${total > 1 ? 's' : ''}.`
         : made < total ? `<b>${made}</b> of ${total} cuts made.`
-          : `Cut into pairs of pants: the ${cutsOf(m).length > 1 ? cutsOf(m).length + ' lengths and twists' : 'length and twist'} below are its Fenchel–Nielsen coordinates.`;
+          : `Cut into pairs of pants: the ${cutsOf(m).length > 1 ? cutsOf(m).length + ' lengths and twists' : 'length and twist'} on the cards are its Fenchel–Nielsen coordinates.`;
     if (statusHtml !== nextStatus) { statusHtml = nextStatus; st.innerHTML = nextStatus; }
   }
   const nextAuto = text === null ? '1' : '0';
@@ -957,6 +1038,7 @@ function flushSlide(moving = true) {
   const ps = pendingSlide;
   pendingSlide = null;
   refresh(m);
+  disc.namesMoved(); movedAt = performance.now();                          // (the copies move under their names: picked anew at rest)
   if (ps.was && ps.before && encode(m) !== ps.was) probe = { id: ps.id, before: ps.before };
   L = retarget(L, viewOf()); now3 = L;
   if (sel.length === 2) refreshPreview();
@@ -1034,6 +1116,7 @@ function fullAddress() {
   const g = layoutToken(L, tok.of);
   if (g && g !== f.g) parts.push('g=' + g);
   if (sel.length) parts.push('s=' + sel.map(tok.of).join(''));
+  if (mainTab === 'surface') parts.push('tab=surface');                    // (the pattern is the main picture unless this says otherwise)
   return parts.join('&');
 }
 /** Is the page shown inside another (Spacesheep's viewer)? Then its own address is out of sight. */
@@ -1066,13 +1149,13 @@ function lookOf(hash, model) {
   return {
     print: PRINTS.includes(q.get('print')) ? q.get('print') : 'chain', theta: Array.from({ length: n }, (_, f) => (Number.isFinite(a[f]) ? a[f] : 0)),
     eye: eye.length === 3 && eye.every(Number.isFinite) ? { az: eye[0], el: lim(eye[1], -1.45, 1.45), zoom: lim(eye[2], 0.45, 3.5) } : { ...EYE0 },
-    g: q.get('g') || '', s: q.get('s') || '',
+    g: q.get('g') || '', s: q.get('s') || '', tab: q.get('tab') === 'surface' ? 'surface' : 'pattern',
   };
 }
 function load(model, { keepField = false, look = null } = {}) {
   pendingSlide = null;
   m = model;
-  disc.stop(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1];
   sel = []; pv = null; phases = []; phaseAt = 0; collarFor = ''; collar = null; active = null; glide = null; probe = null; slid = null;
   sub3Html = ''; statusHtml = '';
   feats = featuresOf(m); featAt = new Map(feats.map((x) => [x.key, x])); print.corner = [];
@@ -1084,7 +1167,9 @@ function load(model, { keepField = false, look = null } = {}) {
   print.polys = polysFor(m, print.size);
   print.theta = look ? look.theta : new Array(n).fill(0);
   if (look) print.kind = look.print;
+  if (look) setMain(look.tab, true);
   // (every feature has its cell, the ends of handles too: any surface can be shown in any of the prints)
+  listed(print.kind);
   if (printEl) printEl.value = print.kind;
   // (from an address: the figure as it stood, and where he looked at it from)
   L = (look && look.g && layoutFrom(viewOf(), look.g, endTokens(m).end)) || build(viewOf()); now3 = L;
@@ -1096,7 +1181,7 @@ function load(model, { keepField = false, look = null } = {}) {
   const field = $('custom-in');
   if (!keepField) field.value = chip ? '' : sig;
   field.dataset.on = chip ? '0' : '1';
-  $('custom-pop').hidden = true;
+  { const pop = $('custom-pop'); pop.hidden = true; pop.textContent = ''; }   // (and its link, if it named a frieze, goes with it)
   buildCards(); $('status').innerHTML = '';
   // (and what was chosen)
   if (look && look.s) { const tok = endTokens(m); sel = [...look.s].map((ch) => tok.end(ch)).filter(Boolean).slice(-2); refreshPreview(); }
@@ -1124,22 +1209,43 @@ if ($('inf-key')) $('inf-key').addEventListener('click', () => {
   try { field.setSelectionRange(a + 1, a + 1); } catch { /* as it is */ }
   field.dispatchEvent(new Event('input', { bubbles: true }));
 });
-// (the key must not take the caret out of the field before its click is read)
-if ($('inf-key')) $('inf-key').addEventListener('pointerdown', (ev) => ev.preventDefault());
+// (the key must not take the caret out of the field before its click is read. The mousedown is what is cancelled:
+// Safari's engine sends no click at all after a touch whose pointerdown was cancelled, so on an iPad or an iPhone
+// the key did nothing)
+if ($('inf-key')) $('inf-key').addEventListener('mousedown', (ev) => ev.preventDefault());
 $('custom-in').addEventListener('input', (ev) => {
   typeInfinity(ev.target);
   const r = parseSignature(ev.target.value), pop = $('custom-pop');
   if (r.orders) { load(makeModel(r), { keepField: true }); return; }
   pop.hidden = !r.error; pop.textContent = r.error || '';
+  // (a frieze: this page does not draw it; Two features, two handles does, and the link opens that very frieze there)
+  if (r.frieze) {
+    const a = document.createElement('a');
+    a.href = FRIEZE_PAGE + '#k=' + r.frieze; a.target = '_blank'; a.rel = 'noopener'; a.id = 'frieze-link';
+    a.textContent = 'Open ' + FRIEZES[r.frieze] + ' in Two features, two handles';
+    pop.append('. ', a);
+  }
 });
 $('cut').addEventListener('click', cutNow);
 $('startover').addEventListener('click', () => load(makeModel(sigOf(m))));
 $('reset3').addEventListener('click', () => { stage.resetView(); });
 $('reset2').addEventListener('click', centre);
+/**
+ * The list offers the chainmail, the commas, the weave and the pebbles. Rings and Ripples left it on Wed 2 Dec 2026
+ * (his note: "I like the Voronoi, chain, I like the weave ... maybe rings are redundant. yeah, maybe ripples also");
+ * an address that names one of them still shows it, and the list then has its name too, so that it says what is drawn.
+ */
+function listed(kind) {
+  if (!printEl || !PRINTS.includes(kind) || [...printEl.options].some((o) => o.value === kind)) return;
+  const o = document.createElement('option');
+  o.value = kind; o.textContent = kind[0].toUpperCase() + kind.slice(1);
+  printEl.appendChild(o);
+}
 /** Another print: the pattern is drawn anew, where it stands. */
 function setPrint(kind) {
   if (!PRINTS.includes(kind)) return;
   print.kind = kind;
+  listed(kind);
   if (printEl && printEl.value !== kind) printEl.value = kind;
   collarFor = ''; paneBuild(false, true); address(); dirty2 = true; request();
 }
@@ -1158,18 +1264,61 @@ if (typeof ResizeObserver === 'function') new ResizeObserver(() => { disc.invali
 // read anew after a scroll, a resize, and when a hand comes down. What stands above them can grow with none of these:
 // the row of chips takes another line after a Cut (on a phone the figure then lies 37 px lower, and the pointer over
 // it was read that far off), a hint comes up under the box. Then too their places are read anew at their next use.
+// Only what stands ABOVE a picture is watched, and only how tall it is. (The row of chips is as wide as its chips,
+// and what the page says stands under the main picture: with the whole window watched, every new surface had the
+// pattern's place read once more at the pointer's next move, a layout read the 120 Hz check counts.) A picture
+// that changes its own size says so itself (disc.js, gl3.js).
 if (typeof ResizeObserver === 'function') {
-  const shifted = new ResizeObserver(() => { disc.invalidateRect(); stage.invalidateRect(); });
-  for (const el of [document.querySelector('header.top'), $('pane3'), $('pane2'), $('feats')]) if (el) shifted.observe(el);
+  const tall = new WeakMap();
+  const shifted = new ResizeObserver((entries) => {
+    let moved = false;
+    for (const e of entries) {
+      const h = Math.round(e.contentRect.height * 2) / 2;
+      if (tall.get(e.target) === h) continue;
+      if (tall.has(e.target)) moved = true;
+      tall.set(e.target, h);
+    }
+    if (moved) { disc.invalidateRect(); stage.invalidateRect(); }
+  });
+  const bar = document.querySelector('.feat-bar');
+  for (const el of [document.querySelector('header.top'), document.querySelector('.ctrl-bar'), document.querySelector('.win-head'), bar, $('pane3'), $('pane2'), bar ? null : $('feats')]) if (el) shifted.observe(el);
 }
 function theme() {
-  const dark = !!(mq && mq.matches);
+  const dark = isDark();
+  { const b = $('theme'); if (b) { b.setAttribute('aria-pressed', String(dark)); b.title = dark ? 'Day mode' : 'Night mode'; b.setAttribute('aria-label', b.title); } }
   try { cutInkCached = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || (dark ? '#3cb8ab' : '#0f766e'); } catch { cutInkCached = dark ? '#3cb8ab' : '#0f766e'; }
   // (cut: the colour of the Cut button, for the loop it will pinch)
   stage.setTheme(dark ? { front: [0.42, 0.74, 0.7], back: [0.88, 0.78, 0.52], ink: [0.93, 0.93, 0.95], hi: [1.0, 0.84, 0.25], cut: [0.235, 0.722, 0.671] } : { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16], hi: [1.0, 0.77, 0.0], cut: [0.03, 0.36, 0.33] });
   dirty2 = dirty3 = true; request();
 }
 if (mq) { if (mq.addEventListener) mq.addEventListener('change', theme); else if (mq.addListener) mq.addListener(theme); }
+if ($('theme')) $('theme').addEventListener('click', () => setTheme(isDark() ? 'light' : 'dark'));
+
+// ---------------------------------------------------------------------------------------------------------------
+// Which picture is the main one (his ask, Wed 2 Dec 2026: "the Poincaré disk should be the main window, and I should
+// have a tab to see the surface, maybe on the right somewhere"). The two tabs at the head of the window say; the
+// other picture stands small beside it on a wide screen and is not seen on a narrow one. The pictures themselves
+// change places (each keeps its canvases, and what is drawn on them); Cut stands on the main one.
+for (const b of document.querySelectorAll('.tab')) {
+  b.addEventListener('click', () => setMain(b.dataset.tab));
+  b.addEventListener('keydown', (ev) => { if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return; ev.preventDefault(); const next = mainTab === 'pattern' ? 'surface' : 'pattern'; setMain(next); const t = $('tab-' + next); if (t) t.focus(); });
+}
+/**
+ * How tall the main picture may be: on a wide screen, as tall as leaves all of it in sight when the page opens (the
+ * stylesheet takes --main-top, where the picture begins on the page). Read when the page opens and when the window
+ * is resized, never while a hand moves anything; a row of chips that wraps after a Cut does not resize the picture.
+ */
+function fitMain() {
+  if (!slotMain) return;
+  const top = Math.round(slotMain.getBoundingClientRect().top + (window.scrollY || 0));
+  if (fitMain.top === top) return;
+  fitMain.top = top;
+  rootEl.style.setProperty('--main-top', top + 'px');
+  disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect();
+  dirty2 = dirty3 = true; request();
+}
+if (slotMain) window.addEventListener('resize', fitMain, { passive: true });
+if (wideMq) { const on = () => { disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); dirty2 = dirty3 = true; request(); }; if (wideMq.addEventListener) wideMq.addEventListener('change', on); else if (wideMq.addListener) wideMq.addListener(on); }
 
 const coiTag = SIMPLE ? 'fn_simple' : 'fn_cut';
 const coiCtrl = createIos120HzController({
@@ -1191,8 +1340,9 @@ document.addEventListener('visibilitychange', () => {
 });
 
 { const d = decode(location.hash); if (d) load(d, { look: lookOf(location.hash, d) }); else load(makeModel([3, 3, 3, 3])); }
+fitMain();
 theme();
 coiCtrl.init();
 if (!stage.ok) $('hint3').textContent = 'This browser has no WebGL2: the surface cannot be drawn here.';
 // for the checks (tools/check.mjs): the page's state in plain words
-window.fn = { weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: wv.W.classes.map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: wv.memo.get(c.key) || null })) } : null), state: () => ({ sig: sigText(m), kind: m.kind, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), theta: print.theta.slice(), canCut: !$('cut').disabled }), motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()) }, choose: (k) => choose(k), setPrint, cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };
+window.fn = { weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: wv.W.classes.map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })) } : null), state: () => ({ sig: sigText(m), kind: m.kind, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), listed: printEl ? [...printEl.options].map((o) => o.value) : [], main: mainTab, dark: isDark(), settling: disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }), motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()) }, choose: (k) => choose(k), setPrint, setMain, setTheme, names: () => disc.names(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };
