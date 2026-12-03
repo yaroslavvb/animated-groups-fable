@@ -815,7 +815,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   };
 
   // ---- taps and pans
-  // A mouse or pencil drag: what the pointer holds goes where the pointer goes. onPan is told from where to where
+  // A mouse drag: what the pointer holds goes where the pointer goes. onPan is told from where to where
   // (points of the disc), once a frame (D.step: the moves of one frame are one move, from where the first set out to
   // where the last ended), and the page moves the picture by its rule (hyp.js, straightStep), which can never leave
   // it turned: how the picture is turned depends on where it stands, not on how the pointer went. His notes, Tue 1
@@ -823,13 +823,13 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   // doesn't get rotated?"; and of the first cure (every stroke held to one slide from where it began: a long stroke
   // began afresh on the way, and so did every new stroke): "there's drift when I do drag in circles on poincare plane,
   // make sure there's no drift ... meaning the angle gets rotated over time".
-  // When a mouse or pencil lets go while it moves, the picture continues with the same inertia as a two-finger
+  // When a mouse lets go while it moves, the picture continues with the same inertia as a two-finger
   // trackpad drag (RUN_TAU = 500 ms exponential decay along a straight geodesic through the middle, no rotation wiggle;
   // resting before letting go leaves it strictly where placed).
   //
-  // A finger on a touch screen moves the picture as two fingers on a trackpad do (a swipe, below: taken in as a
-  // wheel is, played out by the same filter), and when it lets go while it moves the picture runs on and slows down,
-  // as a swipe on a trackpad does with the system's momentum.
+  // A finger or pencil on a touch screen moves the picture as two fingers on a trackpad do (a swipe, below: taken in
+  // as a wheel is, played out by the same filter), and when it lets go while it moves the picture runs on and slows
+  // down, as a swipe on a trackpad does with the system's momentum.
   // The run: the pointer's speed over its last 90 ms (none if it had rested 70 ms, or was slower than RUN_MIN px a
   // ms; RUN_MAX at most), falling to 1/e in RUN_TAU ms: 0.998 a millisecond, the rate of a scroll on the iPad. A
   // pointer that comes down stops the picture where it is, and that touch/click chooses nothing, unless the picture
@@ -907,7 +907,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   const wayEnds = () => { way.steps.length = 0; way.at = -1e9; way.straight = false; way.fresh = false; };
   const flush = () => { if (!pend) return false; const p = pend; pend = null; wayEnds(); onPan(p.from, p.to); return true; };
   const down = (ev) => {
-    const soft = ev.pointerType === 'touch', busy = !!run || wheeling;
+    const soft = ev.pointerType === 'touch' || ev.pointerType === 'pen', busy = !!run || wheeling;
     const fast = (run ? Math.hypot(run.vx, run.vy) : 0) > CATCH_SPEED || (Math.hypot(rem[0], rem[1]) + Math.hypot(lead[0], lead[1])) * (wheelKind === 'H' ? Rpx / 2 : D.scaleE) > CATCH_LEFT;
     const endDirect = !!(run && run.direct) && !wheeling;
     if (busy) { run = null; rem = [0, 0]; lead = [0, 0]; if (endDirect) onPanEnd(); } // (it stops where it is; a wheel swipe ends at the next frame)
@@ -988,7 +988,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     if (pts.size) { last = null; trail = []; return; }
     if (moved <= 5 && ev.type === 'pointerup') { if (!caught) { const [x, y] = local(ev), at = D.toPoint(x, y); if (at) onTap(at.p, 1 / scaleAt(at.p)); } }
     else if (p.soft) { if (ev.type === 'pointerup') fling(false); }        // (a swipe: the frame that plays out the last of it tells the page that it is over)
-    else if (!(ev.type === 'pointerup' && fling(true))) onPanEnd();        // (kind: 'mouse' or 'pen')
+    else if (!(ev.type === 'pointerup' && fling(true))) onPanEnd();        // (kind: 'mouse')
   };
   canvas.addEventListener('pointerdown', down); canvas.addEventListener('pointermove', move);
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);

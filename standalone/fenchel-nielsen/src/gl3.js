@@ -694,10 +694,10 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   };
 
   // ---- turning: drag, two fingers on a trackpad (sliding, and in Safari turning), pinch, a finger on the glass
-  // A finger on a touch screen turns the figure as two fingers sliding on a trackpad do. What it asks for goes into
-  // the same store (wRem...) and is played out by the same filter (stepWheel), and when it lets go while it moves
-  // the figure runs on and slows down, as a swipe on a trackpad does with the system's momentum. A mouse and a pencil
-  // drag strictly 1:1 while held down, and when let go while moving continue with the same inertia (RUN_TAU = 500 ms).
+  // A finger or pencil on a touch screen turns the figure as two fingers sliding on a trackpad do. What it asks for
+  // goes into the same store (wRem...) and is played out by the same filter (stepWheel), and when it lets go while it
+  // moves the figure runs on and slows down, as a swipe on a trackpad does with the system's momentum. A mouse drags
+  // strictly 1:1 while held down, and when let go while moving continues with the same inertia (RUN_TAU = 500 ms).
   // Two fingers on the glass pinch to zoom and turn to turn, as on Safari's trackpad
   // (the turn after TWIST_SLACK: two fingers that pinch turn a little without meaning to).
   // The run: the pointer's speed over its last 90 ms (none if it had rested 70 ms, or was slower than RUN_MIN px a
@@ -713,7 +713,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   const clampEl = (x) => Math.max(-1.45, Math.min(1.45, x)), clampZoom = (x) => Math.max(0.45, Math.min(3.5, x));
   canvas.addEventListener('pointerdown', (ev) => {
     try { canvas.setPointerCapture(ev.pointerId); } catch { /* a pointer a test made up: the drag works without */ }
-    const soft = ev.pointerType === 'touch', busy = !!run || wheeling;
+    const soft = ev.pointerType === 'touch' || ev.pointerType === 'pen', busy = !!run || wheeling;
     const fast = (run ? Math.hypot(run.vx, run.vy) : 0) > CATCH_SPEED || (Math.abs(wRemAz) + Math.abs(wRemEl) + Math.abs(wLeadAz) + Math.abs(wLeadEl)) / TURN > CATCH_LEFT || Math.abs(wRemZm) + Math.abs(wLeadZm) > 0.05;
     if (busy) { run = null; wRemAz = wRemEl = wRemZm = wLeadAz = wLeadEl = wLeadZm = 0; wheeling = false; wPrev = 0; request(); }   // (it stops where it is)
     pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, soft });

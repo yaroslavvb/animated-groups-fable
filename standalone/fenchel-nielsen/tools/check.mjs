@@ -1645,30 +1645,28 @@ try {
     });
     ok(gotFM && gotFM.going && gotFM.still && gotFM.az1 === gotFM.az2 && gotFM.chose === 0 && (!gotFM.under || gotFM.control === 1), 'a mouse click on a spinning figure stops it without choosing (clicking at rest chooses)', gotFM ? `(chosen after stop: ${gotFM.chose}; at rest: ${gotFM.control})` : '(no end to click)');
     await T.evaluate(() => window.fn.choose(null));
-    // his notes of Wed 2 Dec 2026, from the iPad: "right now there is inertia when I use my finger on the iPad, but when I
-    // use the pencil, there is no inertia. That should be fixed … the pencil should also give some inertia", and "two
-    // features, two handles have nice inertia, but that's not there for the other one". A pencil holds what it touches,
-    // as a mouse does; let go while it moves, the picture runs on (matching mouse and finger inertia).
+    // his notes of Wed 2 Dec 2026 & Thu 3 Dec 2026, from the iPad: finger drag and pencil drag should share the
+    // exact same smoothed drag and inertia behavior (soft = touch || pen).
     await T.click('#reset2'); await rest(T);
     const p1 = await hand('#c2', line(10, 6, -1, -60, 10), { type: 'pen', id: 68 });
     await T.waitForTimeout(250);
     const pmid = await T.evaluate(() => ({ at: window.fn.place(), going: window.fn.state().moving }));
-    ok(p1.going && pmid.going && dh(h0, pmid.at) > dh(h0, h3) + 0.3, 'a pencil that lets go while it moves: the pattern runs on, in the chainmail too', `(a quarter of a second later it is ${dh(h0, pmid.at).toFixed(2)} from where it began; the stroke alone goes ${dh(h0, h3).toFixed(2)})`);
+    ok(p1.going && pmid.going && dh(h0, pmid.at) > dh(h0, h1) + 0.3, 'a pencil that lets go while it moves: the pattern runs on like a finger', `(a quarter of a second later it is ${dh(h0, pmid.at).toFixed(2)} from where it began; the stroke alone goes ${dh(h0, h1).toFixed(2)})`);
     await rest(T); await T.click('#reset2'); await rest(T);
     const p2 = await hand('#c2', line(10, 6, -1, -60, 10), { type: 'pen', id: 68, hold: 450 });
-    await T.waitForTimeout(300);
+    await rest(T);
     const hp = await homeOf();
-    ok(!p2.going && dh(p2.atUp, hp) < 1e-9 && dh(hp, h3) < 1e-6, 'a pencil that rests before it lets go leaves the pattern where it put it: what it held is still under it, as under a mouse', `(${dh(hp, h3).toExponential(1)} from where a mouse dragged as far leaves it${p2.going ? '; still moving a frame after it let go' : ''})`);
+    ok(!p2.going && dh(p2.atLast, hp) > 4e-3 && dh(p2.atUp, hp) < 1e-9 && dh(hp, h1) < 1e-6, 'a pencil that rests before it lets go behaves like a finger: smoothed on the way and ends where a finger does', `(${dh(p2.atLast, hp).toFixed(3)} still to go at the last move; ${dh(hp, h1).toExponential(1)} from a finger)`);
     await T.click('#reset3'); await rest(T);
     const g1 = await hand('#c3', line(10, 6, 0, -30, 0), { type: 'pen', id: 69 });
     await T.waitForTimeout(250);
     const gmid = await T.evaluate(() => ({ az: window.fn.stage.view.az, going: window.fn.state().moving }));
-    ok(Math.abs(g1.atLast[0] - (e0[0] - 0.48)) < 1e-9 && g1.going && gmid.going && gmid.az < e0[0] - 0.48 - 0.1, 'a pencil on the figure turns it at once, as a mouse does, and let go while it moves the figure runs on', `(turned ${(e0[0] - g1.atLast[0]).toFixed(3)} under the pencil; a quarter of a second later ${(e0[0] - gmid.az).toFixed(2)})`);
+    ok(g1.going && gmid.going && gmid.az < e0[0] - 0.48 - 0.3, 'a pencil on the figure let go while it moves runs on like a finger', `(a quarter of a second later ${(e0[0] - gmid.az).toFixed(2)})`);
     await rest(T); await T.click('#reset3'); await rest(T);
     const g2 = await hand('#c3', line(10, 6, 0, -30, 0), { type: 'pen', id: 69, hold: 450 });
-    await T.waitForTimeout(300);
+    await rest(T);
     const eg = await eyeOf();
-    ok(!g2.going && Math.abs(eg[0] - (e0[0] - 0.48)) < 1e-9, 'and a pencil that rests before it lets go leaves the figure where it turned it', `(az ${e0[0].toFixed(3)} to ${eg[0].toFixed(3)})`);
+    ok(!g2.going && Math.abs(eg[0] - (e0[0] - 0.48)) < 1e-6 && Math.abs(g2.atLast[0] - eg[0]) > 0.01 && Math.abs(g2.atUp[0] - eg[0]) < 1e-9, 'and a pencil that rests before it lets go turns smoothly like a finger', `(az ${e0[0].toFixed(3)} to ${eg[0].toFixed(3)}; ${Math.abs(g2.atLast[0] - eg[0]).toFixed(3)} still to turn at last move)`);
     // two fingers on the glass: apart, the figure grows as they part; turned 30° clockwise, it turns with them once
     // they have turned more than a pinch does by chance (0.12 of a radian: 7° at these steps of 1°, 23° turned)
     await T.click('#reset3'); await rest(T);
