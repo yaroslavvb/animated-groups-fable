@@ -48,8 +48,9 @@ test('every print has its strands for every feature of every kind of surface: co
           assert.ok(s.h === undefined || (Number.isFinite(s.h) && s.h >= 0), `${text}, ${kind}: ${x.name}: the spacing of its points`);
         }
       }
-      // (22*3: the cone points lie on the crown's neck and have no room: a ring of no size, a pebble of none, no ripple)
-      if (text !== '22*3' && text !== '22*∞') for (const x of F) assert.ok(got[x.key].length >= 1, `${text}, ${kind}: ${x.name} is drawn`);
+      // (22*3 and 22*∞ too, since Wed 2 Dec 2026: the cone points lie on the crown's neck, and the crown is measured
+      // from within its collar, so that they have room: test/crown-cells.test.js)
+      for (const x of F) assert.ok(got[x.key].length >= 1, `${text}, ${kind}: ${x.name} is drawn`);
     }
   }
 });
@@ -110,7 +111,8 @@ test('pebbles: the cell drawn in from its walls; ripples: rings a fixed step apa
         // (every point of a ring is the feature's own point of some ray at that level: its first, for one)
         const q = s[0], want = s.open ? null : A.pt(0, s.level * step);
         if (want) assert.ok(Math.max(Math.abs(q[0] - want[0]), Math.abs(q[1] - want[1]), Math.abs(q[2] - want[2])) < 1e-9 * q[2]);
-        if (A.kind === 'band') for (const p of s) assert.ok(Math.abs(Math.asinh(p[1]) - s.level * step) < 1e-9, `${text}: ${x.name}: a ring at one distance`);
+        // (a band measured from a curve beyond its line, A.deep off: a crown whose neck runs through cone points, 22*∞)
+        if (A.kind === 'band') for (const p of s) assert.ok(Math.abs(Math.asinh(p[1]) + (A.deep || 0) - s.level * step) < 1e-9, `${text}: ${x.name}: a ring at one distance`);
         levels.set(s.level, (levels.get(s.level) || 0) + (s.open ? s.length - 1 : s.length));
       }
       // (nested: a ring farther out goes no farther round than the one inside it, to a ray or two at each end of an arc)

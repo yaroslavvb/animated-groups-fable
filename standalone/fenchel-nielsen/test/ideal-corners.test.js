@@ -10,7 +10,7 @@ import { mul, apply, inv, dist, mdot, mcross, unitLn, fromDisc, reflect, rot, tx
 import { defaultState, geometry, checkState, pieces, reroot, keyOf, cusped, locate, TileSet } from '../src/tree.js';
 import { cut } from '../src/carve.js';
 import { makeModel, parseSignature, featuresOf, cutsOf, piecesOf, doCut, setLen, setTw, encode, decode, sigText, sigToken, shift, settle, fence, cuspDepth, CUSP_DEPTH_MAX } from '../src/model.js';
-import { scene, rims, pick, FAR, CUSP_DEEP, OVERLAP } from '../src/pattern.js';
+import { scene, rims, pick, neckDepth, FAR, CUSP_DEEP, FUNNEL_DEEP, NECK_SHARE, OVERLAP } from '../src/pattern.js';
 import { kaleidoPolys, CORNER_SIZE } from '../src/commas.js';
 import { build, pose } from '../src/figure.js';
 import { rng } from './support.js';
@@ -312,26 +312,42 @@ test('the print of a corner is the same wherever the picture stands: of a corner
   }
 });
 
-test('the chainmail stops before a corner at infinity as before a cusp, and a cone point on a crown\'s neck has no rim: nothing comes and goes under a slider', () => {
+test('22*∞, the crown\'s neck through both cone points: each cone point has its ring, the crown\'s rim keeps to the neck, and nothing comes and goes under a slider', () => {
   // 22*∞: the neck is the segment between the two cone points of order 2, there and back, so the crown lies on both
-  // sides of it and the crown's rim keeps to 0.84 of the way to the mirror. Towards the corner the mirror is
-  // infinitely far; the rim turns back where it is as far from the neck as from the horocycle a cusp is measured by.
+  // sides of it. Until Wed 2 Dec 2026 the crown was measured from that neck: the cone points on it had no rim at
+  // all, and the crown's own rim kept to 0.84 of the way to the mirror, turning back before the corner (where the
+  // mirror is infinitely far) at the horocycle a cusp is measured by. His question that day, of 22*22: "why does the
+  // Voronoi diagram have everything the same color, is it a bug?" Now the crown is measured from the curve d within
+  // its collar, d = 0.84 of the way to the mirror where it comes nearest and ln 2 at most (pattern.js, neckDepth):
+  // a cone point's cell reaches d along the neck (or to the next cone point) and d / 2 across it, and the crown's
+  // rim stays between that curve and the neck, nowhere near the corner.
   for (const L of [1.2, 2.4, 4]) {
     const m = makeModel(parseSignature('22*∞')), neck = cutsOf(m).find((c) => c.crown !== undefined).id;
     setLen(m, neck, L);
     const y = m.st.pants.findIndex((p) => p.some((e) => e.twin)), H = m.geo.hex[y], i = m.st.pants[y].findIndex((e) => !e.twin && e.c !== undefined), j = m.st.pants[y].findIndex((e) => e.k !== undefined);
     const off = Math.log(Math.abs(mdot(H.end[i].n, H.end[j].X)));         // (from the neck to the corner's horocycle of length 1)
     assert.ok(Math.abs(off - Math.log(4 / Math.tanh(L / 2))) < 1e-9, 'the neck stands ln(4 coth(ℓ/2)) off that horocycle');
-    const top = OVERLAP * (off + CUSP_DEEP) / 2, reaches = [];
+    // (the mirror stands w off the neck where it comes nearest, sinh(ℓ/2) sinh w = 1: the test above)
+    const d = Math.min(FUNNEL_DEEP, NECK_SHARE * Math.asinh(1 / Math.sinh(L / 2)));
+    assert.ok(Math.abs(neckDepth(m, neck) - d) < 1e-9, `neck ${L}: measured from ${neckDepth(m, neck)} within the collar, not ${d}`);
+    assert.ok(d < off + CUSP_DEEP, `neck ${L}: that curve keeps short of the corner's horocycle`);
+    const cone = [], crown = [];
     for (let s = 0; s <= 40; s++) {
       setTw(m, neck, -0.5 + s / 40);
+      // the cells as measured: nothing held back, nothing pushed out, no corner rounded
+      const cells = rims(m, {}, 1, { raw: true, own: 1 }), rays = rims(m, {}, 1, { raw: true, own: 1, make: (info) => info.rs });
+      for (const f of [0, 1]) {
+        const rs = rays['f' + f], n = rs.length;
+        assert.ok(Math.abs(rs[0] - Math.min(d, L / 4)) < 1e-9 && Math.abs(rs[n / 2] - rs[0]) < 1e-9, `neck ${L}, twist ${-0.5 + s / 40}: along the neck the cell of cone point ${f} reaches ${rs[0]}, not ${Math.min(d, L / 4)}`);
+        assert.ok(Math.abs(rs[n / 4] - d / 2) < 1e-9 && Math.abs(rs[(3 * n) / 4] - d / 2) < 1e-9, `neck ${L}, twist ${-0.5 + s / 40}: across the neck the cell of cone point ${f} reaches ${rs[n / 4]}, not ${d / 2}`);
+      }
+      // (the crown's rim dips to half way between its curve and a cone point, and comes back to the neck between two of them)
+      assert.ok(Math.abs(cells['c' + neck].reach - d / 2) < 1e-9, `neck ${L}, twist ${-0.5 + s / 40}: the crown's rim stands ${cells['c' + neck].reach} off its neck at most, not ${d / 2}`);
       const got = rims(m, {});
-      reaches.push(got['c' + neck].reach);
-      // a cone point that lies on the neck has no room of its own: its rim is the point, on every ray
-      for (const f of [0, 1]) assert.ok(got['f' + f].reach < 1e-9, `neck ${L}, twist ${-0.5 + s / 40}: the rim of cone point ${f} stands ${got['f' + f].reach} off it`);
+      cone.push(got.f0.reach, got.f1.reach); crown.push(got['c' + neck].reach);
     }
-    assert.ok(Math.abs(Math.max(...reaches) - top) < 0.012, `neck ${L}: the rim reaches ${Math.max(...reaches)} towards the corner, not ${top}`);
-    assert.ok(Math.max(...reaches) - Math.min(...reaches) < 0.012, `neck ${L}: the rim's tip comes and goes by ${Math.max(...reaches) - Math.min(...reaches)} as the Twist moves`);
+    assert.ok(Math.min(...cone) > 0.4 * d && Math.max(...cone) - Math.min(...cone) < 1e-6, `neck ${L}: the cone points' rings reach ${Math.min(...cone)} .. ${Math.max(...cone)} as the Twist moves`);
+    assert.ok(Math.max(...crown) < d && Math.max(...crown) - Math.min(...crown) < 1e-6, `neck ${L}: the crown's rim reaches ${Math.min(...crown)} .. ${Math.max(...crown)} as the Twist moves`);
   }
   // and as the neck's Length moves, hundredth by hundredth, no rim moves by more than a little
   for (const text of ['22*∞', '22*3']) {

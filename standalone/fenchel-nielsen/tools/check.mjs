@@ -1220,23 +1220,9 @@ try {
     const { page: Kd } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=22*i', true);
     ok((await state(Kd)).sig === '22*∞' && (await inked(Kd, 'c2')) > 12, 'dark: 22∗∞ opens and paints');
     await Kd.context().close();
-    // 22∗3, as 22∗∞: both cone points lie on the neck of the crown and have no room for a collar. Each copy is drawn
-    // as what a ring comes to when it closes, a dot in its colour. (Some copies were drawn and some were not.)
-    const { page: Kc } = await open({ viewport: { width: 1280, height: 860 } }, 'k=22*3', true);
-    const dots = await Kc.evaluate(() => {
-      const c = document.getElementById('c2'), r = c.getBoundingClientRect(), sh = window.fn.shot(), k = sh.w / r.width, R = Math.max(10, 0.94 * Math.min(r.width, r.height) / 2), sc = window.fn.scene(), d = sh.data;
-      let all = 0, coloured = 0;
-      for (const f of [0, 1]) for (const q of sc.cones.filter((x) => x.f === f && !x.port).sort((u, v) => u.p[2] - v.p[2]).slice(0, 4)) {
-        const x = r.width / 2 + (R * q.p[0]) / (1 + q.p[2]), y = r.height / 2 - (R * q.p[1]) / (1 + q.p[2]);
-        // (round the cone point's own dot of ink, inside the ribbon's width: the feature's colour, not ink or ground)
-        let sat = 0;
-        for (let j = 0; j < 12; j++) { const X = Math.round((x + 4.9 * Math.cos((j * Math.PI) / 6)) * k), Y = Math.round((y + 4.9 * Math.sin((j * Math.PI) / 6)) * k), i = 4 * (Y * sh.w + X); sat = Math.max(sat, Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2])); }
-        all++; if (sat > 60) coloured++;
-      }
-      return { all, coloured };
-    });
-    ok(dots.all === 8 && dots.coloured === 8, '22∗3 in the chainmail: every copy of its two cone points is a dot in its colour', `(${dots.coloured} of ${dots.all})`);
-    await Kc.context().close();
+    // (22∗3, as 22∗∞: both cone points lie on the neck of the crown. Until Wed 2 Dec 2026 they had no room for a
+    // collar and each copy was drawn as a dot in its colour; now each has a ring: the checks of his question of
+    // that day, below, look at them.)
   }
   // ---- his notes of Wed 2 Dec 2026
   {
@@ -1872,6 +1858,90 @@ try {
       ok(s.sig === '222f' && s.cuts.length === 2 && s.cuts[0].open === 1 && !s.cuts[1].open && s.pieces.length === 2 && /k=222f/.test(s.address), 'an address with a funnel and a cut opens as it was: the cuff, the cut, two pairs of pants', `(${s.address})`);
       await ac.close();
     }
+  }
+  // ---- his question, Wed 2 Dec 2026, with the address of 22∗22 in the chainmail: "why does the Voronoi diagram have
+  // everything the same color, is it a bug?" With two cone points of order 2 and a crown the crown's neck is the
+  // segment between the two, there and back, and both lie on it: measured from that neck, the crown left them no
+  // cell, and its own band filled the collar in the one colour (0.05 % of the pane blue, 0.05 % orange, 9.3 % green).
+  // There the crown is now measured from a curve within its collar (pattern.js, neckDepth).
+  {
+    const HIS = 'k=22*22&p=01a.zyb.aAb&c=2.4_0_1_c0/2.4_0.25_0_a0&v=2_1.9263936323_0.8781385766_-2.2503148128&eye=-0.388_0.034_0.971';
+    const { page: Q } = await open({ viewport: { width: 1280, height: 900 } }, HIS, true);
+    await rest(Q);
+    // (how much of the Pattern pane is in each feature's own colour: P2 blue, Q2 orange, the crown green)
+    const inks = (pg) => pg.evaluate(() => { const d = window.fn.shot().data, cols = ['#0072B2', '#D55E00', '#009E73'].map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]), n = cols.map(() => 0); for (let i = 0; i < d.length; i += 4) cols.forEach((c, k) => { if (Math.abs(d[i] - c[0]) + Math.abs(d[i + 1] - c[1]) + Math.abs(d[i + 2] - c[2]) < 36) n[k]++; }); return n.map((x) => x / (d.length / 4)); });
+    const pct = (a) => `(${a.map((x) => (100 * x).toFixed(2)).join(' ')} % of the pane blue, orange, green)`;
+    const rimsOf = (pg) => pg.evaluate(() => { window.fn.shot(); return (window.fn.collar() || []).map((c) => (c ? { open: !!c.open, reach: c.reach } : null)); });
+    const qs = await state(Q), r0 = await rimsOf(Q), i0 = await inks(Q);
+    ok(qs.sig === '22*22' && qs.print === 'chain' && qs.feats.length === 3 && !qs.canCut, 'his address opens 22∗22 in the chainmail: two cone points and a crown, nothing to cut');
+    ok(r0.length === 3 && !r0[0].open && !r0[1].open && r0[2].open && r0[0].reach > 0.4 && Math.abs(r0[0].reach - r0[1].reach) < 1e-6 && r0[2].reach > 0.1 && r0[2].reach < r0[0].reach, 'each cone point has a ring, the two alike, and the crown its rim beside the neck', `(reaching ${r0.map((r) => r.reach.toFixed(3)).join(' ')})`);
+    ok(i0.every((x) => x > 0.006), 'three colours: the cone points\' rings in blue and orange, the crown\'s ribbon in green', pct(i0));
+    // every copy of a cone point near the middle has its ring round it: its own colour in nearly every direction from it
+    const ringed = (pg) => pg.evaluate(() => {
+      const c = document.getElementById('c2'), r = c.getBoundingClientRect(), sh = window.fn.shot(), k = sh.w / r.width, R = Math.max(10, 0.94 * Math.min(r.width, r.height) / 2), sc = window.fn.scene(), d = sh.data, h = d.length / 4 / sh.w;
+      const cols = [[0, 114, 178], [213, 94, 0]], reach = (window.fn.collar() || []).map((q) => (q ? q.reach : 0));
+      let all = 0, good = 0, least = 99;
+      for (const f of [0, 1]) for (const q of sc.cones.filter((x) => x.f === f && !x.port).sort((u, v) => u.p[2] - v.p[2]).slice(0, 4)) {
+        const x = r.width / 2 + (R * q.p[0]) / (1 + q.p[2]), y = r.height / 2 - (R * q.p[1]) / (1 + q.p[2]);
+        // (how large the ring shows there: its reach, scaled as the disc scales a length at that place)
+        const far = 1.5 * reach[f] * R / (1 + q.p[2]) + 8;
+        let dirs = 0;
+        for (let j = 0; j < 24; j++) {
+          let hit = false;
+          for (let s = 3; s <= far && !hit; s += 0.5) { const X = Math.round((x + s * Math.cos((j * Math.PI) / 12)) * k), Y = Math.round((y - s * Math.sin((j * Math.PI) / 12)) * k); if (X < 0 || Y < 0 || X >= sh.w || Y >= h) continue; const i = 4 * (Y * sh.w + X); if (Math.abs(d[i] - cols[f][0]) + Math.abs(d[i + 1] - cols[f][1]) + Math.abs(d[i + 2] - cols[f][2]) < 36) hit = true; }
+          if (hit) dirs++;
+        }
+        all++; if (dirs >= 18) good++; least = Math.min(least, dirs);
+      }
+      return { all, good, least };
+    });
+    const rg = await ringed(Q);
+    ok(rg.all === 8 && rg.good === 8, 'every copy of the two cone points near the middle has a ring in its colour round it', `(${rg.good} of ${rg.all}; the least has its colour in ${rg.least} of 24 directions)`);
+    // the other prints of the cells
+    const shares = {};
+    for (const k of ['pebbles', 'rings', 'ripples']) { await Q.selectOption('#print', k); await Q.waitForTimeout(500); shares[k] = await inks(Q); }
+    ok(shares.pebbles.every((x) => x > 0.02) && shares.rings.every((x) => x > 0.01) && shares.ripples.every((x) => x > 0.001), 'Pebbles, Rings and Ripples: three colours too', `(pebbles ${shares.pebbles.map((x) => (100 * x).toFixed(1)).join(' ')}, rings ${shares.rings.map((x) => (100 * x).toFixed(1)).join(' ')}, ripples ${shares.ripples.map((x) => (100 * x).toFixed(2)).join(' ')} %)`);
+    await Q.selectOption('#print', 'chain'); await Q.waitForTimeout(500);
+    // The neck's Length over its whole run, then its Twist: both rings stay, alike, the picture changes at every
+    // step and at none far more than at the others (the whole pattern moves with the neck: a seventh of the pane's
+    // pixels a step), and the same value set twice changes nothing. (With a neck 4 long one of the two
+    // cone points lost its whole rim: its walk had reached the crown's mirror image, across the mirror, and taken
+    // that curve from the wrong side.)
+    const sweep = (row, from, to, n) => Q.evaluate(([row, from, to, n]) => {
+      const el = document.querySelectorAll('.card')[0].querySelectorAll('input[type=range]')[row], out = [], rings = [];
+      const put = (v) => { el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); const d = window.fn.shot().data; const c = window.fn.collar(); rings.push([c[0].reach, c[1].reach, c[2].reach]); return d; };
+      let prev = put(from).slice();
+      for (let i = 1; i <= n; i++) { const d = put(from + ((to - from) * i) / n); let c = 0; for (let j = 0; j < d.length; j += 4) if (Math.abs(prev[j] - d[j]) + Math.abs(prev[j + 1] - d[j + 1]) + Math.abs(prev[j + 2] - d[j + 2]) > 40) c++; out.push(c / (d.length / 4)); prev = d.slice(); }
+      const again = put(to); let c = 0; for (let j = 0; j < again.length; j += 4) if (Math.abs(prev[j] - again[j]) + Math.abs(prev[j + 1] - again[j + 1]) + Math.abs(prev[j + 2] - again[j + 2]) > 40) c++;
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      return { out, still: c, rings, min: Number(el.min), max: Number(el.max) };
+    }, [row, from, to, n]);
+    const judge = (r) => { const s = r.out.slice().sort((a, b) => a - b), med = s[Math.floor(s.length / 2)], top = s[s.length - 1], gap = Math.max(...r.rings.map((q) => Math.abs(q[0] - q[1]))), least = Math.min(...r.rings.map((q) => Math.min(q[0], q[1]))), hop = Math.max(...r.rings.slice(1).map((q, i) => Math.max(Math.abs(q[0] - r.rings[i][0]), Math.abs(q[2] - r.rings[i][2])))); return { okay: r.still === 0 && med > 0 && top < 2.2 * med + 0.004 && gap < 1e-6 && least > 0.02 && hop < 0.06, say: `(a step changes ${(100 * med).toFixed(2)} % of the pane, ${(100 * top).toFixed(2)} % at most; the two rings differ by ${gap.toExponential(1)} at most, the smallest reaches ${least.toFixed(3)}, and a reach moves ${hop.toFixed(3)} at most in a step)` }; };
+    const lenRun = await sweep(0, 0.6, 7, 128), jl = judge(lenRun);
+    ok(lenRun.min <= 0.6 && lenRun.max >= 7 && jl.okay, 'the neck\'s Length from 0.6 to 7 in 128 steps: both cone points keep their rings, alike, and nothing leaps', jl.say);
+    await setRange(Q, 0, 2.4); await Q.waitForTimeout(300);
+    const twRun = await sweep(1, -0.5, 0.5, 60), jt = judge(twRun);
+    ok(jt.okay, 'the neck\'s Twist from end to end in 60 steps: the same', jt.say);
+    await Q.context().close();
+    // 22∗3 and 22∗∞, the page's own: the same chain along the neck
+    for (const [addr, name] of [['k=22*3', '22∗3'], ['k=22*i', '22∗∞']]) {
+      const { page: Q3 } = await open({ viewport: { width: 1280, height: 860 } }, addr, true);
+      await rest(Q3);
+      const g = await ringed(Q3), i3 = await inks(Q3);
+      ok(g.all === 8 && g.good === 8 && i3.every((x) => x > 0.006), name + ' in the chainmail: every copy of its two cone points has a ring in its colour, and the crown its green', `(${g.good} of ${g.all} ${pct(i3)})`);
+      await Q3.context().close();
+    }
+    // a crown whose neck runs through no cone point is drawn as it was: 33∗23, pixel for pixel against the numbers kept from before
+    const { page: Qo } = await open({ viewport: { width: 1280, height: 860 } }, 'k=33*23', true);
+    await rest(Qo);
+    const ro = await rimsOf(Qo);
+    ok(ro.length === 3 && Math.abs(ro[0].reach - 0.694) < 2e-3 && Math.abs(ro[1].reach - 0.694) < 2e-3 && Math.abs(ro[2].reach - 0.614) < 2e-3, '33∗23, whose crown hangs clear of the cone points, is measured as before', `(reaching ${ro.map((r) => r.reach.toFixed(3)).join(' ')}; before: 0.694 0.694 0.614)`);
+    await Qo.context().close();
+    const { page: Qp } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, HIS, true);
+    await rest(Qp);
+    const ip = await inks(Qp);
+    ok(await Qp.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth) && ip.every((x) => x > 0.006), 'a phone: his address in three colours, and nothing sticks out sideways', pct(ip));
+    await Qp.context().close();
   }
   // ---- dark
   ({ ctx, page } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=2345'));

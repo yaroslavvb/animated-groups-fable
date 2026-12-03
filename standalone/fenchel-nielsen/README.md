@@ -337,11 +337,11 @@ other typed in the gray field. Crosscaps, a crown on a surface with fewer than t
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 176 tests, about 50 s with two workers (15 on open funnels: test/funnels.test.js) (28 on the weave's engine: test/weave.test.js, 9 on its colours: test/weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (13 on the chainmail holding still: test/chain-steady.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 183 tests, about 50 s with two workers (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (28 on the weave's engine: test/weave.test.js, 9 on its colours: test/weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (13 on the chainmail holding still: test/chain-steady.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>]   # 309 checks, twenty minutes (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>]   # 319 checks, twenty minutes (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -495,7 +495,8 @@ distance between a stretch of the mirror and the nearest line of the neck) to 1e
   (0.02 ↔ 0.2) and a notch in the crown's rim toggled as Length moved by hundredths. Now a feature on another's line
   has no room at all there (`feel.absorb`), its rim is a point, and a rim that is a point is drawn as what a ring
   comes to when it closes, a dot as wide as the ribbon (`disc.js`; left to the strokes of a ring of no length, some
-  copies were drawn and some were not).
+  copies were drawn and some were not). (Later that day these cone points got rings: the crown is measured from
+  within its collar there. See "A crown through two cone points: three colours".)
 - `beyond` measured its distance from the stretch's start: a line that set out 5 away and passed the middle on its
   way ended 4 beyond it, short of the rim.
 - **A drag of any surface with a mirror lost frames**, live since 30 Nov (`333*`, `o*`, `33*23`, `22*3`), and it
@@ -1008,6 +1009,109 @@ and by night. Not run: WebKit, a tablet, a finger on a funnel.
 curves and where the name stands; the bell's shape (0.62) and that it has the funnel's colour all over; the chips
 `22f`, `of`, `222f`; that the audit page was edited to say what is now built.
 
+## A crown through two cone points: three colours (Wed 2 Dec 2026)
+
+[His question](https://spacesheep.dev/sessions/claude-code/b28002b1-724b-561c-88f5-e85518377d71), with the address
+of `22∗22` in the chainmail
+(`#k=22*22&p=01a.zyb.aAb&c=2.4_0_1_c0/2.4_0.25_0_a0&v=2_1.9263936323_0.8781385766_-2.2503148128`): *"for this one,
+why does the Voronoi diagram have everything the same color, is it a bug?"*
+
+**What it was.** No slip of the code: what the page's rule came to on these surfaces, and it read as a bug. A crown
+was measured from its neck, seen from outside (`pattern.js`, `rims`). With two cone points of order 2, a crown and
+nothing else (`22∗2`, `22∗3`, `22∗22`, `22∗∞`), the pair of pants outside the neck is flat: the neck is the segment
+between the two cone points, there and back, and both lie ON it. So nothing was nearer to a cone point than to the
+crown: neither had a cell, each was drawn as a dot (the note under "∞ after a ∗" above), and the crown's band, held
+back by nothing but its own mirror image, ran 0.84 of the way to the mirror on both sides of the neck. Of the pane's
+pixels at his address 0.05 % were blue, 0.05 % orange and 9.31 % green.
+
+**What it is now.** On those surfaces the crown is measured from a curve WITHIN its collar: the curve at one
+distance $d$ from the neck (a hypercycle), as an open funnel's cell is measured from one beyond its cuff. Each cone
+point then stands $d$ from the crown on either side and has a cell: $d$ long along the neck (or as far as the next
+cone point is near), $d/2$ across it. The crown's rim runs between its curve and the neck. The picture is a chain of
+blue and orange links along every copy of the neck with the crown's green ribbon through them, as `22f` is: at his
+address 3.53 % of the pane is blue, 3.23 % orange, 0.96 % green. Pebbles, Rings and Ripples are made of the same
+cells and have the three colours too. Beyond the curve the collar is the crown's own and is left blank up to the
+mirror's lines, as the collar of every other crown is (`33∗23`).
+
+$$d=\min(\ln 2,\ 0.84\,w),$$
+
+where $w$ is how far the mirror stands from the neck where it comes nearest. `NECK_SHARE = 0.84` is the share a rim keeps of the way to another copy of its own feature (`OWN`): the curve
+touches, at the mirror's nearest point, the line the crown's band ran along before. $\ln 2$ is what a funnel has
+(`FUNNEL_DEEP`): with a short neck the collar is wide, and `22∗N` is drawn as `22f` is. With a long neck the collar
+is thin and so are the links, because the surface is:
+
+| neck's Length | 0.6 | 1.2 | 2.4 | 4 | 7 |
+|---|---|---|---|---|---|
+| $w$ on `22∗22` | 2.068 | 1.380 | 0.721 | 0.321 | 0.072 |
+| $d$ | 0.693 | 0.693 | 0.606 | 0.270 | 0.060 |
+| $w$ on `22∗3` | 1.768 | 1.115 | 0.546 | 0.237 | 0.052 |
+| $d$ | 0.693 | 0.693 | 0.459 | 0.199 | 0.044 |
+
+**How $w$ is found** (`neckDepth`). The collar is convex: the neck, and the mirror's stretches meeting at corners of
+less than a half turn. So no line of the mirror crosses the neck, and nothing of the mirror is nearer to the neck
+than the nearest of its stretches' WHOLE lines (if the nearest point of such a line lay beyond its stretch's end,
+the straight way to it would leave the collar through another stretch, nearer still). In the collar's top pair of
+pants `[neck, the neck's mirror image, the rest]` the mirror is the line midway between the first two, at
+$w_0=\tfrac12 d(\text{neck},\text{image})$; every other stretch lies beyond the third end, an arc square to the
+mirror, which a straight way from the neck must cross. So $\min(w_0,\ d(\text{neck},\text{arc}))\le w\le w_0$: two
+inner products of the hexagon's own normals, smooth in the neck's Length, and with the arcs as the page makes them
+(2.4 long) the minimum is $w_0=w$ exactly. An address may hold longer arcs; then the curve is the more careful of
+the two, and still inside the collar (`test/crown-cells.test.js` looks at 225 shapes, tile by tile).
+
+**Which crowns.** One whose neck has a flat pair of pants outside it (`geo.hex[y].flat`: two cone points of order 2):
+the surfaces `22∗N`, N any corners. Every other crown, mirror and funnel is measured exactly as before: `33∗23`
+reaches 0.694, 0.694, 0.614 before and after.
+
+**In the code.** `around()` hands every walk the cuts that are measured from beyond their line
+(`deepCuts`: open funnels at $\ln 2$, such necks at `neckDepth`); a line's entry carries its own depth
+(`{ n, own, deep, ch, sh }`), where the funnel's was a constant. Met from a tile of the collar the curve is on the
+tile's own side, and the line's normal is turned. `along()` is the funnel's, with that depth.
+
+**A defect found on the way.** A crown's curve is met from its FAR side too: the crown's mirror image, across the
+mirror, turns its collar this way, and a ray sets out beyond that curve from its line. `feel` knew only the near
+side (a funnel has no far side: nothing of the pattern is in it) and took such an image for one that touched the
+ray's foot: as soon as a cone point's walk reached across the mirror, that cone point lost its whole rim. With a
+neck 4 long that was one of the two on `22∗22` and not the other. From the far side the curve is nearer than its
+line by $d$: $\tanh r=-(\langle a,n\rangle+\sinh d)/(\cosh d+\langle v,n\rangle)$.
+
+**What I said I would do, and what was done.** I had proposed measuring a crown "from its mirror lines instead of
+its neck", on every surface with corners. That is not what this is. The mirror is a line with corners: a cell
+measured from it has rays that cross near every corner, which the rims here (one distance a ray, the rays abreast)
+cannot hold, and it would have changed the picture of every crown, `33∗23` among them. The curve inside the collar
+is the mirror's stand-in on the neck's side: it touches 0.84 of the way to the mirror where the mirror is nearest,
+and only `22∗N` changes.
+
+**Checked.** `test/crown-cells.test.js`, 7 tests: which crowns are measured so, and the depth against the mirror's
+distance found by looking at every line of mirror in every tile near the neck (ten surfaces, eight Lengths); the
+curve inside the collar for 225 shapes with arcs from 0.6 to 6.5 long; his state (three features, the two rings
+alike, their reach along and across the neck, the crown's rim between its curve and its neck); every point of every
+rim as near to its own feature as to the next thing, by the picture's own list (seven surfaces); both rings kept at
+every Length from 0.6 to 7 on ten surfaces; no cell jumps along the neck's Length or Twist, and the depth moves a
+hundredth at most for a hundredth of Length; the other prints. With the far side of a curve taken for the near one
+again, three of the seven fail. Two older tests said that a cone point on a crown's neck has no rim, and that such
+a cone point is not drawn in the other prints: rewritten. All 183 unit tests pass. `tools/check.mjs` has a section
+with his question, 11 checks: his address (three features, both rings, 3.53 / 3.23 / 0.96 % of the pane in the three
+colours), every copy of both cone points ringed in its colour (in 24 of 24 directions), the three other prints, the
+neck's Length from 0.6 to 7 in 128 steps and its Twist in 60 (both rings stay, alike to 4e-16, no step far more
+than the others), `22∗3` and `22∗∞`, `33∗23` reaching what it reached before, a phone's width. An older check,
+that every copy of `22∗3`'s cone points is a dot in its colour, is gone with the dots. The whole check: 318 of 319.
+The one that failed, the weave under a Length ("no band is searched for late"), hangs on timing as its neighbour
+did last time; its section passed alone, 22 of 22. `tools/steady.mjs` on his state, `22∗3`, `22∗∞`, `22∗2∞`, `22∗2`,
+`22∗222` and `33∗23`, in the chainmail, Pebbles, Ripples and Rings: no rim jumps along any slider.
+The 120 Hz check on the mini, twice, seven rounds in all for the build that was live and for this one: level. Of
+its three cases on `22∗∞`, the commas under the wheel and a finger's run passed every round for both builds, and the
+drag of the chainmail failed every round for both (a gap of 17 to 25 ms once a round, as before this change; the
+script's time at the 95th percentile went from 4.2 to 4.5 ms down to 3.3 to 4.1, the rims being smaller now). The
+live build failed 20 rounds in all and this one 23: the flat `2222` under the wheel nearly every round for both
+(it lost more frames with this build, 2 to 8 a round against 1 to 3, and runs no line this change touched), and
+single rounds here and there for both on surfaces without a crown.
+Looked at: his address by day at 1440 px, at a phone's width and by night; `22∗3` and `22∗∞`; Pebbles, Rings and
+Ripples at his address. Not run: WebKit, a tablet.
+
+**Not judged by him:** 0.84 and the cap $\ln 2$; that the collar beyond the curve is blank; that a pebble's floor is
+the curve, so that the crown's pebble is a lens along the neck where it filled the collar before; that with a long
+neck the links are small.
+
 ## Choices of mine he has not judged
 
 - A swipe that goes straight takes its bearings along; a mouse's drag does not. The numbers: 160 px of the
@@ -1098,6 +1202,10 @@ curves and where the name stands; the bell's shape (0.62) and that it has the fu
 
 ## Not built
 
+- A crown's cell measured from the mirror's own lines, corners and all (what I first proposed for `22∗N`; see "A
+  crown through two cone points"): the curve inside the collar stands in for the mirror. The collar between that
+  curve and the mirror is drawn blank; a second rim along the mirror, as the crown's band had before, is not drawn.
+  Every crown whose neck runs through no cone point is still measured from its neck, seen from outside.
 - Funnels: `ff` (a cylinder: there is nothing to cut, and no pair of pants to build it from); an `f` after a `∗`;
   the chainmail of a surface with funnels in WebGL (it is drawn on the page's own canvas, so a slow tablet will be
   less smooth there than on the other surfaces); funnels in Two features, two handles (the audit calls that one
