@@ -2606,6 +2606,13 @@ try {
     await P.tap('#dec'); await rest(P);
     g = await P.evaluate(() => [...document.querySelectorAll('#labels3 .fig-label:not(.is-cut)')].map((el) => { const s = el.querySelector('svg.fig-mark'), r = s && s.getBoundingClientRect(), t = el.getBoundingClientRect(); return { text: el.textContent, mark: !!s, before: !!s && r.left <= t.left + 1 && r.width >= 12 }; }));
     ok(g.length === 4 && g.every((x) => x.mark && x.before && /^[PQRS][2345]$/.test(x.text)), 'with the scissors on its name stands beside the mark', `(${g.map((x) => x.text).join(' ')})`);
+    // (Seen on the live page, Thu 3 Dec 2026: with the figure as the main picture, going on to a surface with fewer
+    // features drew one more frame from the old pose and asked the new list for a fourth feature's order.)
+    { const before = errors.length;
+      await P.evaluate(() => { location.hash = 'k=23i'; }); await P.waitForTimeout(900); await rest(P);
+      g = await P.evaluate(() => ({ sig: window.fn.state().sig, main: window.fn.state().main }));
+      ok(errors.length === before && g.sig === '23∞' && g.main === 'pattern', 'from there on to a surface with fewer features (23∞, the pattern its main picture again): no error', errors.length > before ? `(${errors[errors.length - 1]})` : '');
+    }
     await xc.close();
   }
 

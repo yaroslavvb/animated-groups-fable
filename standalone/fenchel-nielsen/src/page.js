@@ -672,7 +672,11 @@ function draw3(now) {
       loop = { piece: p.id, a, b, n: [n[0] / nl, n[1] / nl, n[2] / nl], total: Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))), cap: cap.still ? [cap.u[0], cap.u[1], cap.u[2], cap.alpha] : null };
     }
   }
-  stage.setPose(P, { color: (f) => RGB[f], name: (f) => (decomposing ? feats[f].name : ''), order: (f) => feats[f].order, port: (key) => { const x = featAt.get(key); return x ? { name: decomposing ? x.name : '', color: RGB[x.i % RGB.length] } : null; }, twisting, selected, loop, cutNo: (id) => (decomposing ? cutNo(id) : ''), cutSide: (c) => (now3.cuts[c] ? now3.cuts[c].a : -1) }, { defer: true });
+  // (The pose keeps the features it was made with: a frame of the figure may still be drawn from it after the page
+  // has gone on to another surface, whose list is shorter. Seen live, Thu 3 Dec 2026: 3333 to 23∞ with the figure
+  // as the main picture threw "reading 'order'" of a fourth feature that 23∞ has not.)
+  const F = feats, FA = featAt;
+  stage.setPose(P, { color: (f) => RGB[f], name: (f) => (decomposing && F[f] ? F[f].name : ''), order: (f) => (F[f] ? F[f].order : 0), port: (key) => { const x = FA.get(key); return x ? { name: decomposing ? x.name : '', color: RGB[x.i % RGB.length] } : null; }, twisting, selected, loop, cutNo: (id) => (decomposing ? cutNo(id) : ''), cutSide: (c) => (now3.cuts[c] ? now3.cuts[c].a : -1) }, { defer: true });
   stage.frame(P.centre, P.radius, draw3.first, { defer: true });
   draw3.first = false;
   stage.render(now);
