@@ -185,12 +185,12 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       return true;
     };
     let usedGL = false;
-    // (chain-gl.js draws hyperbolic ribbon-only prints: chainmail rims and any print whose strands are all 'mail'
-    // ribbons, such as Rings; filled/plain/edge prints and weave overlays are drawn on the 2D canvas below)
-    // (a surface with open funnels is drawn here in 2D: the funnels' tint lies under the ribbons)
+    // (chain-gl.js draws hyperbolic ribbon-only prints: chainmail rims, any print whose strands are all 'mail'
+    // ribbons, such as Rings, and open funnels — tint, hypercycle levels, and cuffs — under/over the ribbons;
+    // filled/plain/edge prints and weave overlays are drawn on the 2D canvas below)
     const funnels = o.kind === 'H' && !over && sc.funnels && sc.funnels.length ? sc.funnels : null;
-    if (chainGL && chainGL.isReady() && o.kind === 'H' && !over && !funnels && !(o.weave && o.weave.length) && canUseChainGL(o.collar)) {
-      usedGL = chainGL.render({ W, H, dpr, cx, cy, Rpx, ground, edge, dark, ribbon: RIB, collar: o.collar, byF, rims: sc.rims, colors: o.colors, selC, n, motion: o.motion || null, cones: sc.cones, mark: o.mark || null, ink });
+    if (chainGL && chainGL.isReady() && o.kind === 'H' && !over && !(o.weave && o.weave.length) && canUseChainGL(o.collar)) {
+      usedGL = chainGL.render({ W, H, dpr, cx, cy, Rpx, ground, edge, dark, ribbon: RIB, collar: o.collar, byF, rims: sc.rims, colors: o.colors, selC, n, motion: o.motion || null, cones: sc.cones, mark: o.mark || null, ink, funnels });
     }
     const glDrewCones = usedGL && !!(chainGL && chainGL.blurInfo && chainGL.blurInfo().drewCones);
     const wants2DBlur = !usedGL && !over && !!(o.motion && o.motion.open > 0 && chainGL && chainGL.isReady()) && (
@@ -247,21 +247,23 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         const n = l.n, rho = Rpx / Math.max(1e-9, Math.abs(n[2]));       // (how large the funnel shows: the radius of its cuff's circle in the disc)
         if (rho < 1.5 && n[2] < 0) continue;
         let g = funnelArt.get(l.f);
-        if (!g) funnelArt.set(l.f, (g = { area: new Path2D(), cuff: new Path2D(), levels: FUNNEL_LEVELS.map(() => new Path2D()), has: FUNNEL_LEVELS.map(() => false), best: null }));
+        if (!g) funnelArt.set(l.f, (g = usedGL ? { best: null } : { area: new Path2D(), cuff: new Path2D(), levels: FUNNEL_LEVELS.map(() => new Path2D()), has: FUNNEL_LEVELS.map(() => false), best: null }));
         const p0 = unitPt([n[2] * n[0], n[2] * n[1], 1 + n[2] * n[2]]);
-        // (the funnel's half of the disc: along the cuff from the rim at phi + alpha to the rim at phi - alpha, and
-        // back round the rim, just outside it, the way that does not pass phi: there the rim lies beyond the cuff)
-        const [phi, al] = curve(g.area, n, 0, false);
-        g.area.arc(cx, cy, Rpx + 2, -(phi - al), -(phi + al) + TAU, false);
-        g.area.closePath();
-        curve(g.cuff, n, 0, false);
-        if (rho >= 30 || n[2] >= 0) for (let j = 0; j < FUNNEL_LEVELS.length; j++) { curve(g.levels[j], n, Math.sinh(FUNNEL_LEVELS[j]), false); g.has[j] = true; }
+        if (!usedGL) {
+          // (the funnel's half of the disc: along the cuff from the rim at phi + alpha to the rim at phi - alpha, and
+          // back round the rim, just outside it, the way that does not pass phi: there the rim lies beyond the cuff)
+          const [phi, al] = curve(g.area, n, 0, false);
+          g.area.arc(cx, cy, Rpx + 2, -(phi - al), -(phi + al) + TAU, false);
+          g.area.closePath();
+          curve(g.cuff, n, 0, false);
+          if (rho >= 30 || n[2] >= 0) for (let j = 0; j < FUNNEL_LEVELS.length; j++) { curve(g.levels[j], n, Math.sinh(FUNNEL_LEVELS[j]), false); g.has[j] = true; }
+        }
         // (the funnel's name stands in its largest copy: the one the middle is in, or whose cuff passes nearest)
         // (of two equally near, as on a symmetric shape: the upper one, then the one further left, whatever order the list comes in)
         const was = g.best;
         if (!was || (Math.abs(n[2] - was.n[2]) > 1e-7 * (1 + Math.abs(n[2])) ? n[2] > was.n[2] : Math.abs(p0[1] - was.p0[1]) > 1e-6 * (1 + p0[2]) ? p0[1] > was.p0[1] : p0[0] < was.p0[0])) g.best = { n, p0, rho };
       }
-      for (const [f, g] of funnelArt) {
+      if (!usedGL) for (const [f, g] of funnelArt) {
         const on = selC.has(f);
         ctx.fillStyle = o.colors[f];
         ctx.globalAlpha = (dark ? 0.16 : 0.1) * (on ? 2 : 1); ctx.fill(g.area);
@@ -551,7 +553,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       }
     }
     // ---- the cuffs of the open funnels: where the pattern ends, a line in the funnel's colour (lit when it is chosen)
-    for (const [f, g] of funnelArt) {
+    if (!usedGL) for (const [f, g] of funnelArt) {
       if (selC.has(f)) { ctx.lineWidth = 6; ctx.strokeStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)'; ctx.stroke(g.cuff); }
       ctx.lineWidth = 1.6; ctx.strokeStyle = o.colors[f]; ctx.stroke(g.cuff);
     }

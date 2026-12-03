@@ -250,6 +250,119 @@ void main() {
   o = outC;
 }`;
 
+const FUNNEL_VS = `#version 300 es
+precision highp float;
+layout(location=0) in vec2 aCorner; // (-1,-1), (1,-1), (-1,1), (1,1)
+layout(location=1) in vec4 aNorm;   // (n0, n1, n2, showLevels)
+layout(location=2) in vec4 aCol;    // (r, g, b, tintAlpha)
+layout(location=3) in vec4 aMeta;   // (selected, levelAlpha0, 0, 0)
+
+uniform vec2 uSize;
+uniform vec2 uCenter;
+uniform float uRpx;
+uniform float uDpr;
+
+out vec2 vUv;
+out vec2 vCssPos;
+out vec4 vNorm;
+out vec4 vCol;
+out vec4 vMeta;
+
+void main() {
+  float pad = (3.5 + 1.0 / uDpr) / uRpx;
+  vec2 lo = vec2(-1.0 - pad);
+  vec2 hi = vec2(1.0 + pad);
+  if (aNorm.z < -1e-4) {
+    vec2 C = aNorm.xy / aNorm.z;
+    float Rc = -1.0 / aNorm.z;
+    lo = max(lo, C - vec2(Rc + pad));
+    hi = min(hi, C + vec2(Rc + pad));
+  }
+  vec2 uv = mix(lo, hi, 0.5 * aCorner + 0.5);
+  vec2 pos = vec2(uCenter.x + uRpx * uv.x, uCenter.y - uRpx * uv.y);
+  vUv = uv;
+  vCssPos = pos;
+  vNorm = aNorm;
+  vCol = aCol;
+  vMeta = aMeta;
+  gl_Position = vec4((2.0 * pos.x) / uSize.x - 1.0, 1.0 - (2.0 * pos.y) / uSize.y, 0.0, 1.0);
+}`;
+
+const FUNNEL_DIST_GLSL = `
+float funnelDist(vec2 uv, vec3 n, float s) {
+  float q = n.z + s;
+  float r2 = dot(uv, uv);
+  float F = q * r2 - 2.0 * dot(n.xy, uv) + (n.z - s);
+  float denom = length(q * uv - n.xy) + sqrt(1.0 + s * s);
+  return F / denom;
+}`;
+
+const FUNNEL_FS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+in vec2 vCssPos;
+in vec4 vNorm;
+in vec4 vCol;
+in vec4 vMeta;
+
+uniform vec2 uCenter;
+uniform float uRpx;
+uniform float uDpr;
+
+out vec4 o;
+` + FUNNEL_DIST_GLSL + `
+void main() {
+  float rimCov = clamp(0.5 - (length(vCssPos - uCenter) - uRpx) * uDpr, 0.0, 1.0);
+  if (rimCov <= 0.002) discard;
+  float sd0Px = funnelDist(vUv, vNorm.xyz, 0.0) * uRpx;
+  float areaCov = clamp(0.5 + sd0Px * uDpr, 0.0, 1.0);
+  float a = vCol.a * areaCov;
+  if (vNorm.w > 0.5) {
+    const float SINH_L[6] = float[6](0.521095305, 1.175201194, 2.129279455, 3.626860408, 6.050204481, 10.017874927);
+    const float FADE_L[6] = float[6](1.0, 0.74, 0.5476, 0.405224, 0.29986576, 0.221900662);
+    for (int j = 0; j < 6; j++) {
+      float dPx = abs(funnelDist(vUv, vNorm.xyz, SINH_L[j])) * uRpx;
+      float lc = clamp(0.5 - (dPx - 0.5) * uDpr, 0.0, 1.0);
+      float la = vMeta.y * FADE_L[j] * lc;
+      a = la + a * (1.0 - la);
+    }
+  }
+  a *= rimCov;
+  if (a <= 0.002) discard;
+  o = vec4(vCol.rgb * a, a);
+}`;
+
+const FUNNEL_CUFF_FS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+in vec2 vCssPos;
+in vec4 vNorm;
+in vec4 vCol;
+in vec4 vMeta;
+
+uniform vec2 uCenter;
+uniform float uRpx;
+uniform float uDpr;
+uniform vec4 uHiCol;
+
+out vec4 o;
+` + FUNNEL_DIST_GLSL + `
+void main() {
+  float rimCov = clamp(0.5 - (length(vCssPos - uCenter) - uRpx) * uDpr, 0.0, 1.0);
+  if (rimCov <= 0.002) discard;
+  float d0Px = abs(funnelDist(vUv, vNorm.xyz, 0.0)) * uRpx;
+  vec4 outC = vec4(0.0);
+  if (vMeta.x > 0.5) {
+    float hiCov = clamp(0.5 - (d0Px - 3.0) * uDpr, 0.0, 1.0) * uHiCol.a;
+    outC = vec4(uHiCol.rgb * hiCov, hiCov);
+  }
+  float cuffCov = clamp(0.5 - (d0Px - 0.8) * uDpr, 0.0, 1.0);
+  outC = vec4(vCol.rgb * cuffCov, cuffCov) + outC * (1.0 - cuffCov);
+  outC *= rimCov;
+  if (outC.a <= 0.002) discard;
+  o = outC;
+}`;
+
 function parseHexRgb(hex) {
   const n = parseInt(hex.slice(1), 16);
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
@@ -350,13 +463,14 @@ export function createChainGL(overlayCanvas) {
     return { prog, u };
   };
 
-  let groundP, ribbonP, dotP, coneP;
-  let emptyVao, instVbo, dotVbo, dotVao, coneVbo, coneVao;
+  let groundP, ribbonP, dotP, coneP, funnelP, funnelCuffP;
+  let emptyVao, instVbo, dotVbo, dotVao, coneVbo, coneVao, funnelVbo, funnelVao;
   let flowBlur = null;
   let lastBlurActive = false, lastBlurTaps = 0, lastDrewCones = false;
   let instBuf = new Float32Array(256 * 9);
   let loInstBuf = new Float32Array(256 * 9);
   let coneBuf = new Float32Array(256 * 12);
+  let funnelBuf = new Float32Array(64 * 12);
   const polyCache = new Map();
   let lastCollarRef = null;
 
@@ -365,6 +479,8 @@ export function createChainGL(overlayCanvas) {
     ribbonP = compile(RIBBON_VS, RIBBON_FS);
     dotP = compile(DOT_VS, DOT_FS);
     coneP = compile(CONE_VS, CONE_FS);
+    funnelP = compile(FUNNEL_VS, FUNNEL_FS);
+    funnelCuffP = compile(FUNNEL_VS, FUNNEL_CUFF_FS);
 
     emptyVao = gl.createVertexArray();
     instVbo = gl.createBuffer();
@@ -398,8 +514,44 @@ export function createChainGL(overlayCanvas) {
       gl.vertexAttribPointer(1 + k, 4, gl.FLOAT, false, 48, k * 16);
       gl.vertexAttribDivisor(1 + k, 1);
     }
+
+    funnelVao = gl.createVertexArray();
+    gl.bindVertexArray(funnelVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, dotVbo);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
+    funnelVbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, funnelVbo);
+    gl.bufferData(gl.ARRAY_BUFFER, funnelBuf.byteLength, gl.DYNAMIC_DRAW);
+    for (let k = 0; k < 3; k++) {
+      gl.enableVertexAttribArray(1 + k);
+      gl.vertexAttribPointer(1 + k, 4, gl.FLOAT, false, 48, k * 16);
+      gl.vertexAttribDivisor(1 + k, 1);
+    }
     gl.bindVertexArray(null);
     flowBlur = createFlowBlurPass(gl);
+    // Warm up funnel PSOs at init so Safari Metal / ANGLE never stalls on first funnel frame
+    if (flowBlur && flowBlur.beginSharp(2, 2)) {
+      funnelBuf[0] = 1; funnelBuf[1] = 0; funnelBuf[2] = 0; funnelBuf[3] = 1;
+      funnelBuf[4] = 0.5; funnelBuf[5] = 0.5; funnelBuf[6] = 0.5; funnelBuf[7] = 0.1;
+      funnelBuf[8] = 1; funnelBuf[9] = 0.42; funnelBuf[10] = 0; funnelBuf[11] = 0;
+      gl.bindBuffer(gl.ARRAY_BUFFER, funnelVbo);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, funnelBuf.subarray(0, 12));
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.bindVertexArray(funnelVao);
+      for (const progObj of [funnelP, funnelCuffP]) {
+        gl.useProgram(progObj.prog);
+        gl.uniform2f(progObj.u.uSize, 2, 2);
+        gl.uniform2f(progObj.u.uCenter, 1, 1);
+        gl.uniform1f(progObj.u.uRpx, 1);
+        gl.uniform1f(progObj.u.uDpr, 1);
+        if (progObj.u.uHiCol) gl.uniform4f(progObj.u.uHiCol, 1, 0.8, 0, 0.95);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1);
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.bindVertexArray(null);
+    }
     polyCache.clear();
     lastCollarRef = null;
     lastBlurActive = false;
@@ -505,6 +657,16 @@ export function createChainGL(overlayCanvas) {
     gl.bufferData(gl.ARRAY_BUFFER, coneBuf.byteLength, gl.DYNAMIC_DRAW);
   }
 
+  function ensureFunnelCap(count) {
+    const need = count * 12;
+    if (need <= funnelBuf.length) return;
+    let next = funnelBuf.length;
+    while (next < need) next *= 2;
+    funnelBuf = new Float32Array(next);
+    gl.bindBuffer(gl.ARRAY_BUFFER, funnelVbo);
+    gl.bufferData(gl.ARRAY_BUFFER, funnelBuf.byteLength, gl.DYNAMIC_DRAW);
+  }
+
   function safeHexRgb(hex, fallback) {
     if (typeof hex === 'string' && hex.length >= 7 && hex[0] === '#') return parseHexRgb(hex);
     return fallback;
@@ -512,7 +674,7 @@ export function createChainGL(overlayCanvas) {
 
   function drawFrame(args) {
     if (!ready || lost) return false;
-    const { W, H, dpr, cx, cy, Rpx, ground, edge, dark, ribbon, collar, byF, rims, colors, selC, n, motion = null, cones = null, mark = null, ink = null } = args;
+    const { W, H, dpr, cx, cy, Rpx, ground, edge, dark, ribbon, collar, byF, rims, colors, selC, n, motion = null, cones = null, mark = null, ink = null, funnels = null } = args;
     const wPx = Math.max(2, Math.round(W * dpr));
     const hPx = Math.max(2, Math.round(H * dpr));
     if (glCanvas.width !== wPx || glCanvas.height !== hPx) {
@@ -555,12 +717,54 @@ export function createChainGL(overlayCanvas) {
     gl.uniform3f(groundP.u.uGround, gRgb[0], gRgb[1], gRgb[2]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    // 2. Chainmail ribbons tier by tier (last cone point lowest)
+    // 2. Open funnels (tint + 6 hypercycle curves) under the ribbons, and pack instances once for cuffs on top
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
     const edgeRgb = parseHexRgb(edge);
     const hiCol = dark ? [1, 214 / 255, 64 / 255, 0.9] : [1, 196 / 255, 0, 0.95];
+
+    let funnelCount = 0;
+    if (funnels && funnels.length) {
+      ensureFunnelCap(funnels.length);
+      const baseTint = dark ? 0.16 : 0.1;
+      const baseLevel = dark ? 0.5 : 0.42;
+      for (let i = 0; i < funnels.length; i++) {
+        const l = funnels[i];
+        const fn = l.n;
+        const rho = Rpx / Math.max(1e-9, Math.abs(fn[2]));
+        if (rho < 1.5 && fn[2] < 0) continue;
+        const on = selC.has(l.f);
+        const fc = safeHexRgb(colors[l.f], gRgb);
+        const o = funnelCount * 12;
+        funnelBuf[o] = fn[0];
+        funnelBuf[o + 1] = fn[1];
+        funnelBuf[o + 2] = fn[2];
+        funnelBuf[o + 3] = rho >= 30 || fn[2] >= 0 ? 1 : 0;
+        funnelBuf[o + 4] = fc[0];
+        funnelBuf[o + 5] = fc[1];
+        funnelBuf[o + 6] = fc[2];
+        funnelBuf[o + 7] = baseTint * (on ? 2 : 1);
+        funnelBuf[o + 8] = on ? 1 : 0;
+        funnelBuf[o + 9] = baseLevel;
+        funnelBuf[o + 10] = 0;
+        funnelBuf[o + 11] = 0;
+        funnelCount++;
+      }
+      if (funnelCount > 0) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, funnelVbo);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, funnelBuf.subarray(0, funnelCount * 12));
+        gl.useProgram(funnelP.prog);
+        gl.bindVertexArray(funnelVao);
+        gl.uniform2f(funnelP.u.uSize, W, H);
+        gl.uniform2f(funnelP.u.uCenter, cx, cy);
+        gl.uniform1f(funnelP.u.uRpx, Rpx);
+        gl.uniform1f(funnelP.u.uDpr, dpr);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, funnelCount);
+      }
+    }
+
+    // 3. Chainmail ribbons tier by tier (last cone point lowest)
     const hasRims = !!(rims && rims.length);
 
     let rimByF = null;
@@ -737,6 +941,18 @@ export function createChainGL(overlayCanvas) {
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
       }
       lastDrewCones = true;
+    }
+
+    // 4. Open funnel cuffs (1.6 px line + yellow selection halo) over ribbons and cones, inside flow blur
+    if (funnelCount > 0) {
+      gl.useProgram(funnelCuffP.prog);
+      gl.bindVertexArray(funnelVao);
+      gl.uniform2f(funnelCuffP.u.uSize, W, H);
+      gl.uniform2f(funnelCuffP.u.uCenter, cx, cy);
+      gl.uniform1f(funnelCuffP.u.uRpx, Rpx);
+      gl.uniform1f(funnelCuffP.u.uDpr, dpr);
+      gl.uniform4f(funnelCuffP.u.uHiCol, hiCol[0], hiCol[1], hiCol[2], hiCol[3]);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, funnelCount);
     }
 
     if (useBlur) {

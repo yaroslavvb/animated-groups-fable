@@ -313,11 +313,21 @@ try {
   await runCheck('17. 3D Surface (#c3) finger and its run', () => fingerStroke(fx, fy, 42, 8.333), { maxDrops: 2 });
   await fingerStop(fx, fy);
 
+  await page.fill('#custom-in', '222f');
+  await page.waitForTimeout(300);
+  const funnelGlVis = await page.evaluate(() => {
+    const c = document.querySelector('.chain-gl');
+    return c ? getComputedStyle(c).visibility !== 'hidden' : false;
+  });
+  record('29. 222f Chainmail uses WebGL2 (.chain-gl visible)', funnelGlVis, `chainGLVisible=${funnelGlVis}`);
+  await runCheck('30. 222f Chainmail pointer drag', (cx, cy) => dragCircle(cx, cy, 42, 8.333), { maxDrops: 1 });
+
   // 28. Verify 60 Hz refresh-counted 2-frame flow blur activates during motion and snaps crisp at rest across
   // Chainmail (H FBO), Commas (pane WebGL2 FBO), Weave 3333 (H 2D->GL), and Weave 2222 (E periodic lattice wrap).
   {
     const blurCases = [
       { sig: '3333', print: 'chain', label: '3333 Chainmail' },
+      { sig: '222f', print: 'chain', label: '222f Chainmail' },
       { sig: '3333', print: 'commas', label: '3333 Commas' },
       { sig: '3333', print: 'weave', label: '3333 Weave' },
       { sig: '2222', print: 'weave', label: '2222 Weave (periodic)' },
