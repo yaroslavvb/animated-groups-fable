@@ -1618,16 +1618,19 @@ the location of those features"*
 
 **What is built.** A cone point was an ink dot. It is now the mark crystallographers print for a point of its
 order: a **lens** for order 2, a **triangle** for 3, a **square** for 4, a pentagon, a hexagon, and so on
-(`src/marks.js`; the shapes are those of Classification of Surfaces' pattern, measure for measure, and 6.5 px in
-radius at most, as there). A **corner of a mirror** has the mark of its order too, where it had none. A cusp, an end
-of a handle and a corner at infinity have no order to mark and are drawn as before.
+(`src/marks.js`; the shapes are those of Classification of Surfaces' pattern, measure for measure). A **corner of a
+mirror** has the mark of its order too, where it had none. A cusp, an end of a handle and a corner at infinity have
+no order to mark and are drawn as before.
 
-- **In the pattern** every copy of a cone point carries the mark, a tenth of a unit of length in radius: the copies
-  about the middle are all 6.5 px, and they shrink towards the rim with everything else. A copy under 1.6 px is a
-  dot. The marks are ink, as the dots were. The larger marks of a pointed-at card's carved side keep their colour
-  and their size, in the shape.
-- **On the surface** a mark stands at the tip of every cone point, in ink, whether the page names it or not. With
-  the scissors on its name stands beside the mark.
+- **In the pattern** every copy of a cone point carries the mark, 0.08 of a unit of length in radius and 5 px at
+  most: the copies about the middle are all of that size, and they shrink towards the rim with everything else. A
+  copy under 1.6 px is a dot. The marks are the ink at half strength, a gray. The larger marks of a pointed-at
+  card's carved side keep their colour and their size, in the shape.
+- **A mark has no more than its point's room** (`markUnits`): a quarter of the way to the nearest wall of its cell,
+  taken as half the way to the nearest other marked point. On 237, whose points of orders 2 and 3 are 0.28 apart,
+  their marks are 0.036 of a unit; at the full size they filled their cells.
+- **On the surface** a mark stands at the tip of every cone point, in the same gray, whether the page names it or
+  not. With the scissors on its name stands beside the mark.
 - The commas print is the other pane's and marks its points itself, as before.
 - While a fast drag blurs the chainmail along its flow the marks are drawn by the same pass, in the same shapes
   (`src/chain-gl.js`: a signed distance for a polygon and for a lens).
@@ -1641,15 +1644,70 @@ two are equally near (the opening shape of 3333 is such a place); the side of th
 a re-cut; a moment of the neighbours' directions vanishes at a symmetric shape. A mirror's corner has its mark's
 corners on the mirror's lines. At a tip of the figure the mark is printed upright, as in a table of symbols.
 
-**Checks.** `test/marks.test.js` (8): which orders have a mark, the size, the polygons and the lens point by point,
-the angle in the plane and in the disc (against a small step along the heading, seen through the disc's map), and
-that a turn by 2π/n turns the mark onto itself. `tools/check.mjs`, "the marks" (8): 2345 has lenses, triangles,
-squares and pentagons, and the ink of the largest of each is that shape's area (a dot of the same radius would be
-a third more, the old dot a third less); 3333 has triangles only; 33∗23's corners are marked; 2222's lenses; no
-shape for a cusp; the marks at the figure's tips, and the name beside each with the scissors on.
+**Quieter, the same evening.** *"crystallographic generator symbols right now are too prominent, maybe make them a
+little smaller or faded."* They went out at the other page's size, 6.5 px, in full ink. Both were changed: 5 px at
+most (0.08 of a unit, where it was a tenth), and half strength, in the pattern and at the figure's tips (13 px
+there, where they were 16). How much of each is my choice.
+
+**Checks.** `test/marks.test.js` (9): which orders have a mark, the size, the polygons and the lens point by point,
+the angle in the plane and in the disc (against a small step along the heading, seen through the disc's map), that
+a turn by 2π/n turns the mark onto itself, and the room (`markUnits`). `tools/check.mjs`, "the marks" (9): 2345
+has lenses, triangles, squares and pentagons, and the ink of the largest of each is that shape's area; none is over
+5 px; they are at half strength; 3333 has triangles only; 33∗23's corners are marked; 2222's lenses; no shape for a
+cusp; the marks at the figure's tips, and the name beside each with the scissors on.
 
 **Not built:** a mark for a cusp or for an end of a handle (crystallography has none); the white rim the other
 page's marks have (here they stand on open ground); the marks in the Zip view.
+
+### The ribbons' widths
+
+*"Also note that we're on a chain mail for 23 \infty, essentially, the blue one is very thick and overlaps
+everything else. Everything else is essentially not visible, redo the logic for ribbon widths to make colors more
+equally represented"*
+
+**What was wrong.** Every ribbon of the chainmail was 0.15 wide on the surface. Two neighbouring rims run side by
+side along the wall between their cells, each pushed past it by 8 % of its distance to it, so where the wall is
+`h` from both their middle lines are `0.16 h` apart. On 3333 the nearest wall is 0.88 off and the gap is 0.141: the
+ribbons lie side by side. On 23∞ it is 0.27 off, the gap is 0.044, and the ribbon drawn last (the first feature's,
+blue) covered all but a sliver of the others.
+
+**The rule** (`src/pattern.js`, `ribOf`). A feature's ribbon is no wider than the narrowest gap its rim has to a
+neighbour's: `2 (overlap − 1) h` to another feature's, `2 (1 − OWN) h` to another copy of its own, where `h` is the
+distance to the nearest such wall of its cell (`rims` measures it as it feels out the cell; the flat 2222 has the
+same rule, with half the way to the nearest other cone point). It is 0.15 at most, the width it always had, and a
+hairline (0.022) at least. One width for a whole rim, so it moves smoothly with every Length and Twist, and a
+surface with room is as it was.
+
+| Surface | Ribbons, before | after | Each colour's share of the pane, before | after |
+| --- | --- | --- | --- | --- |
+| 23∞ | 0.150 | 0.044, 0.044, 0.055 | 13.4, 1.1, 0.8 % | 3.4, 1.8, 2.0 % |
+| 237 (typed) | 0.150 | 0.023, 0.023, 0.044 | 39.5, 0.1, 0.3 % | 4.6, 1.9, 2.7 % |
+| 2223 | 0.150 | 0.053, 0.053, 0.053, 0.071 | 13.7, 5.1, 3.7, 2.3 % | 4.2, 3.1, 2.9, 3.4 % |
+| 2222 (flat) | 0.150 | 0.080 | 14.3, 8.0, 7.6, 3.6 % | 7.9, 6.0, 6.0, 4.6 % |
+| 3333 | 0.150 | 0.141 | 5.7, 4.6, 4.5, 4.1 % | 5.3, 4.4, 4.4, 4.0 % |
+| 33333, 234567, oo, o33, ∞∞∞∞ | 0.150 | 0.150 | | unchanged |
+
+(Shares: the pane's pixels in a feature's own colour, at 448 px, from `window.fn.shot()`.) The first feature still
+has the most: it is drawn last, on top wherever two cross.
+
+**Thin ribbons drawn thin.** A ribbon was never drawn under half a pixel wide, and its dark outline never under
+1.1 px. Far out, where a ribbon is a tenth of a pixel wide, that made every ribbon 1.6 px of mostly outline, and
+the one on top buried the rest: the rim of 237 was a dark blue band. Now the chainmail's ribbons are *fine*
+(`fine` on a rim; `chain-gl.js` and `disc.js` by the same rule): the outline round a thin ribbon is thin (0.55 of
+the ribbon's width, where that is under 1.1 px), and a ribbon under half a pixel wide is drawn at half a pixel and
+fainter by as much, so it covers what it would cover. The rim of 237 is a fine mesh in all three colours. The
+other prints (Rings, Pebbles) are drawn as before.
+
+**Checks.** `test/ribbons.test.js` (8): the rule and its bounds; that it grows with the room without a step; that
+surfaces with room keep 0.15; 23∞'s three widths; no ribbon wider than its gap on nineteen surfaces; every Length
+and Twist of four surfaces moved in 120 steps with no width changing at a stroke; the flat one. `tools/check.mjs`,
+"the ribbons' widths" (6): 23∞'s widths and each colour's share of the picture; 237; 33333 unchanged; 3333 all
+but; 2222.
+
+**Not judged by him:** that a ribbon fills its gap exactly (`RIB_FILL = 1`; a little more would overlap, a little
+less would show ground between two rims); one width for a whole rim, where it could taper towards its tight side;
+the hairline floor; the thin outline.
+
 
 ## Full speed inside spacesheep's frame on the iPad (Thu 3 Dec 2026)
 
@@ -1862,8 +1920,10 @@ should be. Which way Safari counts a twist is still taken from its documentation
 
 ## Choices of mine he has not judged
 
-- The marks (Thu 3 Dec 2026): that a mark is turned with its point's comma frame, its size (a tenth of a unit, at
-  most 6.5 px), ink for every order, and no rim.
+- The marks (Thu 3 Dec 2026): that a mark is turned with its point's comma frame; how much smaller and fainter
+  they became at his word (5 px at most, half strength); gray for every order, and no rim.
+- The ribbons' widths (Thu 3 Dec 2026): a ribbon fills the gap to its neighbour exactly, one width for a whole
+  rim, the hairline floor, thin outlines round thin ribbons.
 - Zip it up (Thu 3 Dec 2026): one fixed patch and order, the view as a cover over the page, the dots for the zipped
   points, the words. The list is in "The later notes of Thu 3 Dec 2026".
 - The picture first (Thu 3 Dec 2026): Decompose as a switch beside the tabs, where Cut and the features stand, the

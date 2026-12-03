@@ -444,7 +444,7 @@ row of tabs, not as a third picture: the cutting needs a picture to tap on.
 
 ## Thu 3 Dec 2026, in the session, later that day
 
-Five notes, each sent while the one before was being built. In the order they came:
+Seven notes, each sent while the one before was being built. In the order they came:
 
 1. *"under "Surface", add an option launch interactive visualization to see how this surface is constructed using
    patches. IE, this visualization -- https://spacesheep.dev/@yaroslavvb/classification-of-surfaces#prove&k=strange,
@@ -461,6 +461,11 @@ Five notes, each sent while the one before was being built. In the order they ca
    equally represented"*
 5. *"Actually, instead of decompose, add a little "cut" icon in bottom left corner which turns on the cutting
    functionality. Also, add the little cut button to the end of Fenchel-Nielsen title"*
+6. (after the marks went out) *"crystallographic generator symbols right now are too prominent, maybe make them a
+   little smaller or faded."*
+7. *"the "Zip it up" functionality shoudl start with pieces laid out like in
+   https://spacesheep.dev/@yaroslavvb/classification-of-surfaces#prove&k=strange (maybe grouped by types, bands
+   together, rings together, the middle separate)"*
 
 Read as:
 
@@ -473,16 +478,21 @@ Read as:
   a ribbon's width has to follow the room it has.
 - (5) the switch that turns the cutting on is a pair of scissors, at the bar's left end and after the title; the
   word Decompose goes.
+- (6) the marks are to step back: smaller, fainter, or both.
+- (7) the zip view is to open on the surface's pieces laid apart, as the proof on Classification of Surfaces lays
+  them: the bands in one group, the rings in another, the middle by itself; and zip from there.
 
 **Built** (README, "The later notes of Thu 3 Dec 2026"):
 
 - Zip it up, under Surface: the patch, Zip and Unzip, the address, the link to Classification of Surfaces;
 - the scissors, in both places;
 - names in the pictures only while the scissors are on;
-- the crystallographers' marks, at every cone point and mirror's corner of the pattern and at the figure's tips.
+- the crystallographers' marks, at every cone point and mirror's corner of the pattern and at the figure's tips,
+  then smaller and at half strength (6);
+- the ribbons' widths: no wider than the gap a rim has to its neighbours' (4).
 
-**Still to build** when this was written: the ribbons' widths, the phone's page without scrolling and the simpler
-version.
+**Still to build** when this was written: the zip view opening on the pieces (7), the phone's page without scrolling
+and the simpler version.
 
 **Not tried:** a real phone; Safari's engine.
 

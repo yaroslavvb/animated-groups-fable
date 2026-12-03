@@ -6,7 +6,7 @@
 
 import './frame-clock.js'; // first: full-rate requestAnimationFrame inside spacesheep's frame on WebKit, before any tap
 import { makeModel, parseSignature, FRIEZES, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, shift, settle, recentre, refresh, refreshView, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, orderText, cuspDepth, CUSP_DEPTH_MAX, funnelDepth, FUNNEL_DEPTH_MAX, placed, COLORS } from './model.js';
-import { collars, rims, scene, pick } from './pattern.js';
+import { collars, rims, scene, pick, ribOf } from './pattern.js';
 import { printOf, rippleStep, CELL_PRINTS } from './prints.js';
 import { weave, linesOf, bandOf, crossingsOf } from './weave.js';
 import { groupsOf } from './weaving.js';
@@ -25,6 +25,7 @@ import { modelOf } from './flat.js';
 import { describe, legendOf } from './describe.js';
 import { patchOf, linkOf } from './zipword.js';
 import { createZipView } from './zipview.js';
+import { markUnits } from './marks.js';
 
 const $ = (id) => document.getElementById(id);
 const IS_IOS_WK_THIRD_PARTY = isIosThirdPartyWebKit();
@@ -764,13 +765,15 @@ function weaveOf(raw, lit) {
  */
 function chainOf() {
   const kind = print.kind;
-  if (m.kind === 'E') return kind === 'chain' ? collars(m, undefined, print.theta) : printOf(m, print.theta, kind);
+  if (m.kind === 'E') { if (kind !== 'chain') return printOf(m, print.theta, kind); const got = collars(m, undefined, print.theta); for (const p of got) if (p && p.room) { p.rib = ribOf(p.room); p.fine = true; } return got; }
   const starts = {};
   for (const x of feats) starts[x.key] = print.theta[x.i] || 0;
   // (another print of the same cells: a list of strands for every feature)
   if (kind !== 'chain') { const made = printOf(m, starts, kind); return feats.map((x) => made[x.key] || null); }
   const got = rims(m, starts);
-  return feats.map((x) => { const r = got[x.key]; if (!r) return null; const pts = r.pts; pts.open = r.open; pts.reach = r.reach; pts.h = r.h; pts.i0 = r.i0; pts.prev = r.prev; pts.next = r.next; return pts; });
+  // (a ribbon is no wider than the gap its rim has to its neighbours': pattern.js, ribOf. A rim that is a point, a
+  // cone point on another feature's line, is a dot as wide as a ribbon ever is)
+  return feats.map((x) => { const r = got[x.key]; if (!r) return null; const pts = r.pts; pts.open = r.open; pts.reach = r.reach; pts.h = r.h; pts.i0 = r.i0; pts.prev = r.prev; pts.next = r.next; pts.room = r.room; pts.fine = true; if (r.open || r.reach > 1e-6) pts.rib = ribOf(r.room); return pts; });
 }
 /**
  * How far out the list of what is printed goes. A rim stands off its feature, so a feature out of sight still
@@ -819,7 +822,7 @@ function draw2(preRaw = null, motion = null) {
   const ID = [1, 0, 0, 0, 1, 0, 0, 0, 1];
   // (has the pattern rested? then the names are picked anew: disc.js, tags)
   const rest = !disc.moving() && !glide && !pendingSlide && performance.now() - movedAt >= NAME_REST;
-  disc.draw({ kind: m.kind, scene: sc, weave: woven, collar: strands ? collar : [], levelGap: print.kind === 'ripples' ? rippleStep(m) : 0, commas: { polys, frames: frames.concat(corners.map(() => ID)), size: print.size.concat(corners.map(() => CORNER_SIZE)) }, colors: feats.map((x) => x.color).concat(corners.map((_, k) => (crownOf(k) || { color: '#555' }).color)), orders: feats.map((x) => (x.kind === 'cone' ? x.order : 0)).concat(corners.map((p) => (Number.isFinite(p) ? p : 0))), sel: { cones, cuts }, mark, preview: sel.length === 2 ? pv : null, names: feats.map((x) => (!decomposing || x.kind === 'crown' ? null : x.name)).concat(corners.map(() => null)), rest, dark: isDark(), over: paneOn, cutInk: cutInkCached, motion });
+  disc.draw({ kind: m.kind, scene: sc, weave: woven, collar: strands ? collar : [], levelGap: print.kind === 'ripples' ? rippleStep(m) : 0, commas: { polys, frames: frames.concat(corners.map(() => ID)), size: print.size.concat(corners.map(() => CORNER_SIZE)) }, colors: feats.map((x) => x.color).concat(corners.map((_, k) => (crownOf(k) || { color: '#555' }).color)), orders: feats.map((x) => (x.kind === 'cone' ? x.order : 0)).concat(corners.map((p) => (Number.isFinite(p) ? p : 0))), markUnit: markUnits(sc.cones, nF + corners.length, m.kind === 'H'), sel: { cones, cuts }, mark, preview: sel.length === 2 ? pv : null, names: feats.map((x) => (!decomposing || x.kind === 'crown' ? null : x.name)).concat(corners.map(() => null)), rest, dark: isDark(), over: paneOn, cutInk: cutInkCached, motion });
   times.paint = performance.now() - t2;
   // (a name still coming up or going: another frame. A pick still owed: a frame when the pattern has rested)
   clearTimeout(restTimer); restTimer = 0;

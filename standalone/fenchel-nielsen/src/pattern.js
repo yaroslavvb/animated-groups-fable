@@ -20,6 +20,31 @@ import { Heap, gapTo, _segStart as segStart } from './carve.js';
 import { sceneFlat, neighboursFlat, modelOf } from './flat.js';
 
 export const OVERLAP = 1.08, OWN = 0.84, SAMPLES = 40;
+/**
+ * How wide a feature's ribbon is in the chainmail (half of it, in units of the surface: what disc.js and chain-gl.js
+ * take as `rib`).
+ *
+ * His note, Thu 3 Dec 2026, on 23∞: "the blue one is very thick and overlaps everything else. Everything else is
+ * essentially not visible, redo the logic for ribbon widths to make colors more equally represented".
+ *
+ * Every ribbon was 0.15 wide. Two neighbouring rims run side by side along the wall between their cells, each pushed
+ * past it by the same share of its distance to it: where the wall is h from both, their middle lines are
+ * 2 (overlap - 1) h = 0.16 h apart (and 2 (1 - OWN) h = 0.32 h between two copies of one feature, which are held
+ * back). On 3333 the nearest wall is 0.91 off and the gap is 0.15: the ribbons lie side by side. On 23∞ it is 0.27
+ * off, the gap is 0.044, and the ribbon drawn last covered all but a sliver of its neighbours.
+ *
+ * So a ribbon is no wider than the narrowest gap its rim has to a neighbour: RIB_FILL of it, and RIB_WIDE at most (the
+ * width it always had), RIB_THIN at least. One width for the whole rim, so it changes smoothly with every Length and
+ * Twist (the nearest wall's distance does), and a rim with room all round is as it was.
+ *   room: { own, oth }, what rims() measured for the feature: the distance to the nearest wall of its cell, to
+ *   another copy of itself and to another feature.
+ */
+export const RIB_WIDE = 0.075, RIB_THIN = 0.011, RIB_FILL = 1;
+export function ribOf(room, overlap = OVERLAP, own = OWN) {
+  if (!room) return RIB_WIDE;
+  const gap = Math.min(2 * (overlap - 1) * room.oth, 2 * (1 - own) * room.own);
+  return Math.max(RIB_THIN, Math.min(RIB_WIDE, 0.5 * RIB_FILL * gap));
+}
 
 function clip(poly, nx, ny, rhs) {
   const out = [];
@@ -158,7 +183,13 @@ function collarsE(model, overlap, starts, opts = {}) {
     // (the ring's points are counted from the direction the cone point's comma is turned to, when the page gives it:
     // counted from the nearest other cone point they were dealt out anew whenever another one became the nearest,
     // and the ring's corners shifted at a stroke)
-    out.push(smooth(got.ring, 2, starts ? starts[f] || 0 : countFrom(nbrs)).map(([u, v]) => [c[0] + u, c[1] + v, 1]));
+    const ring = smooth(got.ring, 2, starts ? starts[f] || 0 : countFrom(nbrs)).map(([u, v]) => [c[0] + u, c[1] + v, 1]);
+    // (room: half the way to the nearest other cone point, and to the nearest copy of this one: what its ribbon's
+    // width is taken from, as in rims)
+    let oth = Infinity, own = Infinity;
+    for (const q of nbrs) { if (q.f === f) { if (q.d / 2 < own) own = q.d / 2; } else if (q.d / 2 < oth) oth = q.d / 2; }
+    ring.room = { oth, own };
+    out.push(ring);
   }
   return out;
 }
@@ -644,7 +675,13 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
       G.upTo(Math.min(2 * top + extra, at + STEP), wanted);
       absorb();
     }
-    return Array.from(rs);
+    // (room: how near the nearest wall of the cell comes, to another feature and to another copy of this one.
+    // What a ribbon's width is taken from: ribOf, below)
+    const res = Array.from(rs);
+    let own = TMAX, oth = TMAX;
+    for (let k = 0; k < n; k++) { if (tOwn[k] < own) own = tOwn[k]; if (tOth[k] < oth) oth = tOth[k]; }
+    res.room = { own: own < TMAX ? Math.atanh(own) : RMAX, oth: oth < TMAX ? Math.atanh(oth) : RMAX, hold, overlap };
+    return res;
   };
   /**
    * Round the corners of a closed run of numbers: a blur of the variance v (in steps squared), as passes of
@@ -687,7 +724,7 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
     }
     const rs = soften(felt, blur), reach = Math.max(...rs);
     // (h: about how far apart its points stand, for whoever draws it small)
-    out[key] = { open: false, reach, h: ((2 * Math.PI) / n) * Math.sinh(0.7 * reach), pts: rs.map((r, k) => apply(Phi, [Math.sinh(r) * dirs[k][0], Math.sinh(r) * dirs[k][1], Math.cosh(r)])) };
+    out[key] = { open: false, reach, room: felt.room, h: ((2 * Math.PI) / n) * Math.sinh(0.7 * reach), pts: rs.map((r, k) => apply(Phi, [Math.sinh(r) * dirs[k][0], Math.sinh(r) * dirs[k][1], Math.cosh(r)])) };
   }
   // ---- the ends of handles, mirrors and necks: beside the line, on the feature's side of it
   // An OPEN FUNNEL's rays (deep = FUNNEL_DEEP) set out from the hypercycle that far beyond its cuff, straight towards
@@ -748,7 +785,7 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
     // (i0: which point of the rim's own row of points the first one is, counted from u0. A picture that draws a
     // small copy with fewer points takes every second, fourth or eighth by THAT count, so that it draws the same
     // points wherever a turn of the rim begins: a Cut moves where the turns begin, and must not move a pixel)
-    out[key] = { open: true, reach: Math.max(...rs.map((r) => Math.abs(r - deep))), h, i0: Math.ceil((-len / 2 - u0) / h - 1e-9), pts, prev: at(first - h, rs[N - 1]), next: at(first + h * (N + 1), rs[1 % N]), ...(deep ? { off: rs, deep } : {}) };
+    out[key] = { open: true, room: felt.room, reach: Math.max(...rs.map((r) => Math.abs(r - deep))), h, i0: Math.ceil((-len / 2 - u0) / h - 1e-9), pts, prev: at(first - h, rs[N - 1]), next: at(first + h * (N + 1), rs[1 % N]), ...(deep ? { off: rs, deep } : {}) };
   };
   // ---- cusps: beside the horocycle the rim is measured from (CUSP_DEEP inside the one of length 1), outside it.
   // In the frame Kr on that horocycle straight below the frame K of the cusp's end (the origin on the horocycle, the
@@ -800,7 +837,7 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
     for (let k = 0; k <= N; k++) pts.push(atCusp(k));
     // (reach: how far the rim stands off the horocycle of length 1, which is what a scene lists a cusp by)
     // (i0: which point of the rim's own row of points the first one is, counted from where the cusp's comma stands: see `along`)
-    out[key] = { open: true, cusp: true, reach: Math.max(0, Math.max(...rs) - CUSP_DEEP), off: rs, h: h / turn, i0: Math.ceil((-turn / 2 - s0) / h - 1e-9), pts, prev: atCusp(-1), next: atCusp(N + 1) };
+    out[key] = { open: true, cusp: true, room: felt.room, reach: Math.max(0, Math.max(...rs) - CUSP_DEEP), off: rs, h: h / turn, i0: Math.ceil((-turn / 2 - s0) / h - 1e-9), pts, prev: atCusp(-1), next: atCusp(N + 1) };
   }
   const collar = (y) => st.pants[y].some((e) => e.k !== undefined || e.twin);
   for (const id of Object.keys(st.cuts)) {

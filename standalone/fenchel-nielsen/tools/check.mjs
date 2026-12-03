@@ -2568,7 +2568,7 @@ try {
     await rest(P);
     const marks = () => P.evaluate(() => window.fn.marks());
     // (how much ink a mark has: the dark pixels of the pattern's canvas in a box about it, in CSS px squared)
-    const inkAt = (b) => P.evaluate((b) => { const c = document.getElementById('c2'), k = c.width / c.clientWidth, h = Math.ceil(2.1 * b.r * k), x0 = Math.round(b.x * k) - h, y0 = Math.round(b.y * k) - h, d = c.getContext('2d').getImageData(x0, y0, 2 * h + 1, 2 * h + 1).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 128 && d[i] + d[i + 1] + d[i + 2] < 300) n++; return n / (k * k); }, b);
+    const inkAt = (b) => P.evaluate((b) => { const c = document.getElementById('c2'), k = c.width / c.clientWidth, h = Math.ceil(2.1 * b.r * k), x0 = Math.round(b.x * k) - h, y0 = Math.round(b.y * k) - h, d = c.getContext('2d').getImageData(x0, y0, 2 * h + 1, 2 * h + 1).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 60 && d[i] + d[i + 1] + d[i + 2] < 300) n++; return n / (k * k); }, b);
     // (a shape's own area, marks.js: a lens between two parabolas, a regular polygon)
     const areaOf = (n, r) => (n === 2 ? (4 / 3) * 1.25 * r * 0.95 * r * 0.5 * 2 : (n / 2) * (r * (n === 3 ? 1.25 : 1.08)) ** 2 * Math.sin((2 * Math.PI) / n));
     let m = await marks();
@@ -2576,11 +2576,14 @@ try {
     { const got = [];
       for (const n of [2, 3, 4, 5]) { const b = m.big[n]; got.push(`${n}: ${(await inkAt(b)).toFixed(0)} of ${areaOf(n, b.r).toFixed(0)}`); }
       const fine = got.every((t) => { const [a, b] = t.split(': ')[1].split(' of ').map(Number); return a > 0.8 * b && a < 1.25 * b; });
-      ok(fine && [2, 3, 4, 5].every((n) => m.big[n].r <= 6.51), 'each is drawn in its own shape: the ink of the largest of each is that shape\'s area, and none is more than 6.5 px in radius', `(${got.join('; ')} px²)`);
+      const faint = await P.evaluate((b) => { const c = document.getElementById('c2'), k = c.width / c.clientWidth; return c.getContext('2d').getImageData(Math.round(b.x * k), Math.round(b.y * k), 1, 1).data[3] / 255; }, m.big[4]);
+      ok(fine && [2, 3, 4, 5].every((n) => m.big[n].r <= 5.01), 'each is drawn in its own shape: the ink of the largest of each is that shape\'s area, and none is more than 5 px in radius', `(${got.join('; ')} px²)`);
+      // (his note the same evening: "crystallographic generator symbols right now are too prominent, maybe make them a little smaller or faded")
+      ok(faint > 0.4 && faint < 0.6, 'and they are quiet: at half strength', `(${faint.toFixed(2)} of the ink)`);
     }
     await P.evaluate(() => { location.hash = 'k=3333'; }); await P.waitForTimeout(500); await rest(P);
     m = await marks();
-    ok(m.n[3] >= 8 && Object.keys(m.n).length === 1 && m.big[3].r > 5, 'on 3333 every mark is a triangle', `(${m.n[3]} triangles, the largest ${m.big[3].r.toFixed(1)} px)`);
+    ok(m.n[3] >= 8 && Object.keys(m.n).length === 1 && m.big[3].r > 3.5, 'on 3333 every mark is a triangle', `(${m.n[3]} triangles, the largest ${m.big[3].r.toFixed(1)} px)`);
     // corners of a mirror: 33*23 has a corner of order 2 and one of order 3, marked on the mirror's lines
     await P.evaluate(() => { location.hash = 'k=33*23'; }); await P.waitForTimeout(600); await rest(P);
     m = await marks();
@@ -2603,6 +2606,36 @@ try {
     await P.tap('#dec'); await rest(P);
     g = await P.evaluate(() => [...document.querySelectorAll('#labels3 .fig-label:not(.is-cut)')].map((el) => { const s = el.querySelector('svg.fig-mark'), r = s && s.getBoundingClientRect(), t = el.getBoundingClientRect(); return { text: el.textContent, mark: !!s, before: !!s && r.left <= t.left + 1 && r.width >= 12 }; }));
     ok(g.length === 4 && g.every((x) => x.mark && x.before && /^[PQRS][2345]$/.test(x.text)), 'with the scissors on its name stands beside the mark', `(${g.map((x) => x.text).join(' ')})`);
+    await xc.close();
+  }
+
+  // ---- the ribbons' widths (his note, Thu 3 Dec 2026, on 23∞: "the blue one is very thick and overlaps everything
+  // else. Everything else is essentially not visible, redo the logic for ribbon widths to make colors more equally
+  // represented")
+  {
+    const phone = { viewport: { width: 448, height: 900 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+    const { ctx: xc, page: P } = await open(phone, 'k=23i', true, true);
+    await rest(P);
+    // (how much of the pattern is in each feature's own colour, and how wide each feature's ribbon is on the surface)
+    const shares = () => P.evaluate(() => { const d = window.fn.shot().data, cols = ['#0072B2', '#D55E00', '#009E73', '#882E72', '#E69F00'].map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]), n = cols.map(() => 0); for (let i = 0; i < d.length; i += 4) cols.forEach((c, k) => { if (Math.abs(d[i] - c[0]) + Math.abs(d[i + 1] - c[1]) + Math.abs(d[i + 2] - c[2]) < 36) n[k]++; }); return n.slice(0, window.fn.state().feats.length).map((x) => (100 * x) / (d.length / 4)); });
+    const ribs = () => P.evaluate(() => (window.fn.collar() || []).map((c) => (c ? 2 * (c.rib || 0.075) : 0)));
+    const go = async (h) => { await P.evaluate((h) => { location.hash = h; }, h); await P.waitForTimeout(600); await rest(P); };
+    const spread = (s) => Math.max(...s) / Math.max(1e-9, Math.min(...s)), pc = (s) => s.map((x) => x.toFixed(1)).join(' ');
+    let w = await ribs(), s = await shares();
+    ok(w.length === 3 && w.every((x) => x > 0.02 && x < 0.06), '23∞: every ribbon is as narrow as the gap between its rim and its neighbours\'', `(${w.map((x) => x.toFixed(3)).join(' ')}; they were 0.150)`);
+    ok(spread(s) < 2.7 && s.every((x) => x > 1.2), 'and no colour buries the others: each has its share of the picture', `(${pc(s)} % of the pane; it was 13.4 1.1 0.8)`);
+    await P.fill('#custom-in', '237'); await P.keyboard.press('Enter'); await P.waitForTimeout(600); await rest(P);
+    w = await ribs(); s = await shares();
+    ok((await state(P)).sig === '237' && w.every((x) => x > 0.02 && x < 0.05) && spread(s) < 3.4 && s.every((x) => x > 1.2), '237, tighter still: thin ribbons, and all three colours in sight', `(${w.map((x) => x.toFixed(3)).join(' ')}; ${pc(s)} %; it was 39.5 0.1 0.3)`);
+    await go('k=33333');
+    w = await ribs();
+    ok(w.length === 5 && w.every((x) => Math.abs(x - 0.15) < 1e-9), 'a surface with room keeps its ribbons as they were (33333: 0.15 wide)', `(${w.map((x) => x.toFixed(3)).join(' ')})`);
+    await go('k=3333');
+    w = await ribs(); s = await shares();
+    ok(w.every((x) => x > 0.13 && x <= 0.15) && spread(s) < 1.6, '3333 is all but as it was', `(${w.map((x) => x.toFixed(3)).join(' ')}; ${pc(s)} %)`);
+    await go('k=2222');
+    w = await ribs(); s = await shares();
+    ok(w.length === 4 && w.every((x) => x > 0.03 && x < 0.15) && spread(s) < 2.2, 'the flat 2222 has the same rule: its blue ring no longer covers the others', `(${w.map((x) => x.toFixed(3)).join(' ')}; ${pc(s)} %; it was 14.3 8.0 7.6 3.6)`);
     await xc.close();
   }
 

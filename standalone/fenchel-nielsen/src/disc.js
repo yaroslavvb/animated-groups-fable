@@ -15,7 +15,7 @@
 
 import { apply, mcross, unitPt, fromDisc, dist } from './hyp.js';
 import { createChainGL } from './chain-gl.js';
-import { markShape, markRadius, markAngle, marked } from './marks.js';
+import { markShape, markRadius, markAngle, marked, MARK_UNIT, MARK_FADE } from './marks.js';
 import { subdivideH2, subdivideE2 } from './smooth.js';
 import { psuMaxTravel, eMaxTravelPx } from '../../two-features-two-handles/src/motion-60hz.js';
 
@@ -196,7 +196,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     // filled/plain/edge prints and weave overlays are drawn on the 2D canvas below)
     const funnels = o.kind === 'H' && !over && sc.funnels && sc.funnels.length ? sc.funnels : null;
     if (chainGL && chainGL.isReady() && o.kind === 'H' && !over && !(o.weave && o.weave.length) && canUseChainGL(o.collar)) {
-      usedGL = chainGL.render({ W, H, dpr, cx, cy, Rpx, ground, edge, dark, ribbon: RIB, collar: o.collar, byF, rims: sc.rims, colors: o.colors, selC, n, motion: o.motion || null, cones: sc.cones, mark: o.mark || null, ink, funnels, orders: o.orders || null, frames: (o.commas && o.commas.frames) || null });
+      usedGL = chainGL.render({ W, H, dpr, cx, cy, Rpx, ground, edge, dark, ribbon: RIB, collar: o.collar, byF, rims: sc.rims, colors: o.colors, selC, n, motion: o.motion || null, cones: sc.cones, mark: o.mark || null, ink, funnels, orders: o.orders || null, frames: (o.commas && o.commas.frames) || null, markUnit: o.markUnit || null });
     }
     const glDrewCones = usedGL && !!(chainGL && chainGL.blurInfo && chainGL.blurInfo().drewCones);
     const wants2DBlur = !usedGL && !over && !!(o.motion && o.motion.open > 0 && chainGL && chainGL.isReady()) && (
@@ -408,6 +408,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         const m = poly ? poly.length : 0, open = !!(poly && poly.open);
         if (m < (got.strands && open ? 2 : 3)) continue;
         const rib = poly.rib || RIB, wmax = poly.wmax || 11, look = poly.look || 'mail', map = look === 'edge' ? lines : look === 'plain' ? plains : buckets;
+        // (a fine ribbon, the chainmail's: where it is under half a pixel wide it is listed at its own width, and drawn fainter for it below)
+        const wFloor = poly.fine && look === 'mail' ? 0.06 : 0.5;
         let X2 = X2Buf, Y2 = Y2Buf, K2 = K2Buf;
         const ensureBuf = (len) => {
           if (len > X2Buf.length) { X2Buf = new Float64Array(len); Y2Buf = new Float64Array(len); K2Buf = new Float64Array(len); }
@@ -499,7 +501,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
             j2 = Math.min(j2, last);
             const a = j, b2 = j2 % dm, kk = (K2[a] + K2[b2]) * 0.5;
             if (kk * 0.9 >= 1.1) {
-              const w = Math.max(0.5, Math.min(wmax, rib * 2 * kk));
+              const w = Math.max(wFloor, Math.min(wmax, rib * 2 * kk));
               const entry = bucketIn(map, w);
               if (entry === prevEntry && prevEnd === a) {
                 entry.d.lineTo(X2[b2], Y2[b2]);
@@ -526,14 +528,20 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       }
       if (body) { ctx.fillStyle = col; ctx.fill(body); }
       ctx.strokeStyle = mixHex(col, edge, 0.62);
-      for (const p of buckets.values()) { ctx.lineWidth = p.w + Math.max(1.1, p.w * 0.34); ctx.stroke(p.d); }
+      // (The chainmail's ribbons are fine: a thin one has a thin outline, and one under half a pixel wide is drawn at
+      // half a pixel and fainter by as much, so that it covers what it would cover and, far out, no colour buries
+      // the others. chain-gl.js draws them by the same rule.)
+      const fineF = !!got.fine;
+      for (const p of buckets.values()) { const w = Math.max(0.5, p.w); ctx.globalAlpha = fineF ? Math.min(1, p.w / 0.5) : 1; ctx.lineWidth = w + (fineF ? Math.max(w * 0.34, Math.min(1.1, 0.55 * p.w)) : Math.max(1.1, w * 0.34)); ctx.stroke(p.d); }
+      ctx.globalAlpha = 1;
       // (A line of half a pixel round a shape in a strong colour is beaded: dark where it falls on one row of the
       // screen's pixels, pale where it falls between two. So no such line is thinner than EDGE_MIN, and one that
       // would be is drawn fainter by as much: round the smallest shapes it is a shade, not a line.)
       for (const p of lines.values()) { ctx.lineWidth = Math.max(EDGE_MIN, p.w); ctx.globalAlpha = Math.min(1, p.w / EDGE_MIN); ctx.stroke(p.d); }
       ctx.globalAlpha = 1;
       ctx.strokeStyle = col;
-      for (const p of buckets.values()) { ctx.lineWidth = p.w; ctx.stroke(p.d); }
+      for (const p of buckets.values()) { ctx.globalAlpha = fineF ? Math.min(1, p.w / 0.5) : 1; ctx.lineWidth = Math.max(0.5, p.w); ctx.stroke(p.d); }
+      ctx.globalAlpha = 1;
       for (const p of plains.values()) { ctx.lineWidth = p.w; ctx.stroke(p.d); }
     }
     // ---- the cone points themselves
@@ -544,6 +552,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     // mark the location of those features"). A corner of a crown has the mark of its order too, its corners on the
     // mirror's lines. A copy drawn too small to show a shape is a dot, and so is a point of no finite order.
     const ords = o.orders || null, markFrames = (o.commas && o.commas.frames) || null, hypK = o.kind === 'H';
+    // (how large a point's mark may be on the surface: less than a tenth of a unit where it has little room, marks.js)
+    const mu = o.markUnit || null, unitOf = (c) => (mu && mu[c.f]) || MARK_UNIT;
     const putMark = (c, r) => {
       const n = ords ? ords[c.f] : 0, x = X(c.p), y = Y(c.p);
       if (!marked(n) || r < MARK_SHAPE_MIN || !c.T) { markStats.dots++; ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, TAU); return; }
@@ -563,14 +573,15 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         if (c.corner && !(ords && marked(ords[c.f]))) continue;             // (a corner at infinity has its dot on the rim)
         if (over && !(big && big.has(c.f))) continue;                       // (the pane marks the cone points itself)
         if (big && big.has(c.f)) { bigCones.push(c); continue; }
-        const r = markRadius(scaleAt(c.p));
+        const r = markRadius(scaleAt(c.p), unitOf(c));
         if (r < 0.9) continue;
         putMark(c, big ? r * 0.8 : r);
         hasPlainDots = true;
       }
-      if (hasPlainDots) { ctx.fillStyle = ink; ctx.fill(); }
+      // (at half strength: his note, Thu 3 Dec 2026, "too prominent, maybe make them a little smaller or faded")
+      if (hasPlainDots) { ctx.fillStyle = ink; ctx.globalAlpha = MARK_FADE; ctx.fill(); ctx.globalAlpha = 1; }
       for (const c of bigCones) {
-        const k = scaleAt(c.p), R2 = Math.max(1.6, Math.min(8.5, 0.1 * k));
+        const k = scaleAt(c.p), R2 = Math.max(1.6, Math.min(8.5, 1.3 * unitOf(c) * k));
         ctx.beginPath(); putMark(c, R2); ctx.fillStyle = o.colors[c.f]; ctx.fill();
         ctx.lineWidth = Math.max(0.6, R2 * 0.22); ctx.strokeStyle = ink; ctx.stroke();
       }

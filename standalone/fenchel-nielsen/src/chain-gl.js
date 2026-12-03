@@ -9,7 +9,7 @@
 
 import { createFlowBlurPass, psuMaxTravel, eMaxTravelPx } from '../../two-features-two-handles/src/motion-60hz.js';
 import { subdivideH2 } from './smooth.js';
-import { markRadius, markAngle, marked } from './marks.js';
+import { markRadius, markAngle, marked, MARK_UNIT, MARK_FADE } from './marks.js';
 
 const GROUND_VS = `#version 300 es
 precision highp float;
@@ -53,6 +53,7 @@ uniform float uDpr;
 uniform float uRib2;
 uniform float uWmax;
 uniform vec2 uPass; // (minAdd, mulAdd)
+uniform float uThin; // (0: as it was; 1: the outline's pass of a fine ribbon; 2: its colour's pass. See thinRule below)
 
 out float vAcrossPx;
 out float vCapPx;
@@ -72,8 +73,13 @@ void main() {
   vec2 PCurr = proj(T * aCurr, kCurr);
   vec2 PNext = proj(T * aNext, kNext);
 
-  float w = clamp(uRib2 * kCurr, 0.5, uWmax);
-  float passW = w + max(uPass.x, w * uPass.y);
+  // (a fine ribbon's outline is thinner round a thin ribbon, and a ribbon under half a pixel wide is drawn at half a
+  // pixel and fainter by as much: it covers what it would cover. disc.js does the same where it draws the mail.)
+  float w0 = uRib2 * kCurr;
+  float w = clamp(w0, 0.5, uWmax);
+  float add = max(uPass.x, w * uPass.y);
+  if (uThin > 0.5 && uThin < 1.5) add = max(w * uPass.y, min(uPass.x, 0.55 * w0));
+  float passW = w + add;
   float halfW = 0.5 * passW;
   float aaPad = halfW + 1.0 / uDpr;
 
@@ -100,7 +106,7 @@ void main() {
   vAcrossPx = aMeta.x * aaPad;
   vCapPx = aMeta.z * aaPad;
   vHalfW = halfW;
-  vVis = smoothstep(1.05, 1.28, kCurr);
+  vVis = smoothstep(1.05, 1.28, kCurr) * (uThin > 0.5 ? min(1.0, w0 / 0.5) : 1.0);
   vCssPos = pos;
 
   gl_Position = vec4((2.0 * pos.x) / uSize.x - 1.0, 1.0 - (2.0 * pos.y) / uSize.y, 0.0, 1.0);
@@ -144,6 +150,7 @@ uniform float uDpr;
 uniform float uRib2;
 uniform float uWmax;
 uniform vec2 uPass;
+uniform float uThin;
 uniform vec3 uPt;
 
 out vec2 vLocalPx;
@@ -156,15 +163,18 @@ void main() {
   vec3 p = T * uPt;
   float k = uRpx / max(1e-4, 1.0 + p.z);
   vec2 P = vec2(uCenter.x + k * p.x, uCenter.y - k * p.y);
-  float w = clamp(uRib2 * k, 0.5, uWmax);
-  float passW = w + max(uPass.x, w * uPass.y);
+  float w0 = uRib2 * k;
+  float w = clamp(w0, 0.5, uWmax);
+  float add = max(uPass.x, w * uPass.y);
+  if (uThin > 0.5 && uThin < 1.5) add = max(w * uPass.y, min(uPass.x, 0.55 * w0));
+  float passW = w + add;
   float halfW = 0.5 * passW;
   float aaPad = halfW + 1.0 / uDpr;
   vec2 off = aCorner * aaPad;
   vec2 pos = P + off;
   vLocalPx = off;
   vHalfW = halfW;
-  vVis = smoothstep(1.05, 1.28, k);
+  vVis = smoothstep(1.05, 1.28, k) * (uThin > 0.5 ? min(1.0, w0 / 0.5) : 1.0);
   vCssPos = pos;
   gl_Position = vec4((2.0 * pos.x) / uSize.x - 1.0, 1.0 - (2.0 * pos.y) / uSize.y, 0.0, 1.0);
 }`;
@@ -699,7 +709,7 @@ export function createChainGL(overlayCanvas) {
 
   function drawFrame(args) {
     if (!ready || lost) return false;
-    const { W, H, dpr, cx, cy, Rpx, ground, edge, dark, ribbon, collar, byF, rims, colors, selC, n, motion = null, cones = null, mark = null, ink = null, funnels = null, orders = null, frames = null } = args;
+    const { W, H, dpr, cx, cy, Rpx, ground, edge, dark, ribbon, collar, byF, rims, colors, selC, n, motion = null, cones = null, mark = null, ink = null, funnels = null, orders = null, frames = null, markUnit = null } = args;
     const wPx = Math.max(2, Math.round(W * dpr));
     const hPx = Math.max(2, Math.round(H * dpr));
     if (glCanvas.width !== wPx || glCanvas.height !== hPx) {
@@ -824,7 +834,7 @@ export function createChainGL(overlayCanvas) {
 
       const colRgb = parseHexRgb(colors[f]);
       const borderRgb = mixRgb(colRgb, edgeRgb, 0.62);
-      const drawBatchPass = (poly, entry, geom, instCount, minAdd, mulAdd, r, g, b, a, uploadBuf) => {
+      const drawBatchPass = (poly, entry, geom, instCount, minAdd, mulAdd, r, g, b, a, uploadBuf, thin = 0) => {
         if (uploadBuf) {
           gl.bindBuffer(gl.ARRAY_BUFFER, instVbo);
           gl.bufferSubData(gl.ARRAY_BUFFER, 0, uploadBuf);
@@ -842,6 +852,7 @@ export function createChainGL(overlayCanvas) {
           gl.uniform3f(progObj.u.uPt, entry.pt[0], entry.pt[1], entry.pt[2]);
         }
         gl.uniform2f(progObj.u.uPass, minAdd, mulAdd);
+        if (progObj.u.uThin) gl.uniform1f(progObj.u.uThin, poly.fine ? thin : 0);
         gl.uniform4f(progObj.u.uColor, r, g, b, a);
         if (entry.collapsed) gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, instCount);
         else gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, geom.vertCount, instCount);
@@ -872,15 +883,15 @@ export function createChainGL(overlayCanvas) {
       };
 
       const drawColorPasses = (batches) => {
-        const runPass = (minAdd, mulAdd, r, g, b, a) => {
+        const runPass = (minAdd, mulAdd, r, g, b, a, thin = 0) => {
           for (let bi = 0; bi < batches.length; bi++) {
             const bInfo = batches[bi];
-            drawBatchPass(bInfo.poly, bInfo.entry, bInfo.geom, bInfo.instCount, minAdd, mulAdd, r, g, b, a, bInfo.uploadBuf);
+            drawBatchPass(bInfo.poly, bInfo.entry, bInfo.geom, bInfo.instCount, minAdd, mulAdd, r, g, b, a, bInfo.uploadBuf, thin);
           }
         };
         if (selC.has(f)) runPass(4.0, 0.9, hiCol[0], hiCol[1], hiCol[2], hiCol[3]);
-        runPass(1.1, 0.34, borderRgb[0], borderRgb[1], borderRgb[2], 1.0);
-        runPass(0.0, 0.0, colRgb[0], colRgb[1], colRgb[2], 1.0);
+        runPass(1.1, 0.34, borderRgb[0], borderRgb[1], borderRgb[2], 1.0, 1);
+        runPass(0.0, 0.0, colRgb[0], colRgb[1], colRgb[2], 1.0, 2);
       };
 
       if (activeStrands.length === 1) {
@@ -937,14 +948,14 @@ export function createChainGL(overlayCanvas) {
         if (c.corner && !(orders && marked(orders[c.f]))) continue;
         if (mark && mark.has(c.f)) { bigList.push(c); continue; }
         const k = Rpx / (1 + c.p[2]);
-        const r = markRadius(k);
+        const r = markRadius(k, (markUnit && markUnit[c.f]) || MARK_UNIT);
         if (r < 0.9) continue;
         const o = count * CONE_FLOATS;
         coneBuf[o] = cx + k * c.p[0];
         coneBuf[o + 1] = cy - k * c.p[1];
         coneBuf[o + 2] = mark ? r * 0.8 : r;
         coneBuf[o + 3] = 0;
-        coneBuf[o + 4] = inkRgb[0]; coneBuf[o + 5] = inkRgb[1]; coneBuf[o + 6] = inkRgb[2]; coneBuf[o + 7] = 1;
+        coneBuf[o + 4] = inkRgb[0]; coneBuf[o + 5] = inkRgb[1]; coneBuf[o + 6] = inkRgb[2]; coneBuf[o + 7] = MARK_FADE;
         coneBuf[o + 8] = 0; coneBuf[o + 9] = 0; coneBuf[o + 10] = 0; coneBuf[o + 11] = 0;
         shapeOf(c, coneBuf[o + 2], o);
         count++;
@@ -952,7 +963,7 @@ export function createChainGL(overlayCanvas) {
       for (let i = 0; i < bigList.length; i++) {
         const c = bigList[i];
         const k = Rpx / (1 + c.p[2]);
-        const r2 = Math.max(1.6, Math.min(8.5, 0.1 * k));
+        const r2 = Math.max(1.6, Math.min(8.5, 1.3 * ((markUnit && markUnit[c.f]) || MARK_UNIT) * k));
         const fc = safeHexRgb(colors[c.f], inkRgb);
         const o = count * CONE_FLOATS;
         coneBuf[o] = cx + k * c.p[0];

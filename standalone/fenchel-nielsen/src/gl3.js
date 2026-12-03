@@ -485,7 +485,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       if (c.text !== text || c.sym !== n) {
         c.text = text; c.sym = n;
         el.textContent = text;
-        if (n) el.insertAdjacentHTML('afterbegin', `<svg class="fig-mark" viewBox="-9 -9 18 18" width="16" height="16" aria-hidden="true" focusable="false"><path d="${markPath(n, 6)}"/></svg>`);
+        if (n) el.insertAdjacentHTML('afterbegin', `<svg class="fig-mark" viewBox="-9 -9 18 18" width="13" height="13" aria-hidden="true" focusable="false"><path d="${markPath(n, 6)}"/></svg>`);
       }
       const fullCls = cls ? 'fig-label ' + cls : 'fig-label';
       if (c.cls !== fullCls) { c.cls = fullCls; el.className = fullCls; }

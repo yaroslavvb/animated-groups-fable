@@ -2,7 +2,7 @@
 // https://spacesheep.dev/@yaroslavvb/classification-of-surfaces to mark the location of those features".
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MARK_MAX, markRadius, marked, cornerRadius, markShape, markAngle, markPath, LENS_LONG, LENS_WIDE } from '../src/marks.js';
+import { MARK_MAX, MARK_UNIT, MARK_UNIT_MIN, MARK_ROOM, MARK_FADE, markRadius, markUnits, marked, cornerRadius, markShape, markAngle, markPath, LENS_LONG, LENS_WIDE } from '../src/marks.js';
 import { mul, tx, rot, apply, ORIGIN } from '../src/hyp.js';
 
 /** A path that writes down what is drawn into it. */
@@ -13,12 +13,16 @@ test('which orders have a mark: 2, 3, 4, ... and nothing without a finite order'
   for (const n of [0, 1, Infinity, NaN, undefined, null]) assert.equal(marked(n), false, String(n));
 });
 
-test('a mark is a tenth of a unit of length across its radius, and never more than 6.5 px', () => {
-  assert.equal(MARK_MAX, 6.5);
-  assert.equal(markRadius(1000), 6.5);
-  assert.equal(markRadius(65), 6.5);
-  assert.ok(Math.abs(markRadius(40) - 4) < 1e-12);
+test('a mark is 0.08 of a unit of length in radius, and never more than 5 px (smaller since his note that they were too prominent)', () => {
+  assert.equal(MARK_MAX, 5);
+  assert.equal(MARK_UNIT, 0.08);
+  assert.equal(markRadius(1000), 5);
+  assert.equal(markRadius(65), 5);
+  assert.ok(Math.abs(markRadius(40) - 3.2) < 1e-12);
   assert.equal(markRadius(1), 0.7);
+  // (a point with little room has a smaller one)
+  assert.ok(Math.abs(markRadius(40, 0.05) - 2) < 1e-12);
+  assert.ok(MARK_FADE > 0.3 && MARK_FADE < 0.7);
   // (it grows with the picture's scale and never falls)
   let last = 0;
   for (let k = 0; k < 200; k += 3) { const r = markRadius(k); assert.ok(r >= last); last = r; }
@@ -100,4 +104,33 @@ test('the marks have the pattern\'s symmetry: a turn of the point\'s frame by 2 
     let d = (a1 - a0) / ((2 * Math.PI) / n); d -= Math.round(d);
     assert.ok(Math.abs(d) < 1e-9, String(n));
   }
+});
+
+test('a mark has no more than its point\'s room: a share of the way to the nearest wall of its cell', () => {
+  const at = (d, a = 0) => apply(mul(rot(a), tx(d)), ORIGIN);
+  // two points 1 apart, and a third far off: room for the full mark
+  let u = markUnits([{ f: 0, p: at(0) }, { f: 1, p: at(1) }, { f: 2, p: at(3, 2) }], 3, true);
+  assert.deepEqual(u, [MARK_UNIT, MARK_UNIT, MARK_UNIT]);
+  // 0.4 apart: MARK_ROOM of half of that
+  u = markUnits([{ f: 0, p: at(0) }, { f: 1, p: at(0.4) }], 2, true);
+  assert.ok(Math.abs(u[0] - (MARK_ROOM * 0.4) / 2) < 1e-9 && Math.abs(u[1] - u[0]) < 1e-12);
+  // very near: no less than the least
+  u = markUnits([{ f: 0, p: at(0) }, { f: 1, p: at(0.05) }], 2, true);
+  assert.deepEqual(u, [MARK_UNIT_MIN, MARK_UNIT_MIN]);
+  // a copy of itself counts; a place on a handle's waist or a cusp's horocycle does not (and has no mark of its own);
+  // a mirror's corner does
+  u = markUnits([{ f: 0, p: at(0) }, { f: 0, p: at(0.3) }, { f: 1, p: at(0.2, 2), port: true }], 2, true);
+  assert.ok(Math.abs(u[0] - (MARK_ROOM * 0.3) / 2) < 1e-9);
+  assert.equal(u[1], MARK_UNIT);
+  u = markUnits([{ f: 0, p: at(0) }, { f: 1, p: at(0.2, 2), port: true, corner: true }], 2, true);
+  assert.ok(Math.abs(u[0] - (MARK_ROOM * 0.2) / 2) < 1e-9 && Math.abs(u[1] - u[0]) < 1e-12);
+  // every copy has the same answer: the list moved by an isometry
+  const M = mul(rot(0.7), tx(1.3)), list = [{ f: 0, p: at(0) }, { f: 1, p: at(0.37, 1) }, { f: 2, p: at(0.5, 4) }];
+  const a = markUnits(list, 3, true), b = markUnits(list.map((c) => ({ ...c, p: apply(M, c.p) })), 3, true);
+  for (let f = 0; f < 3; f++) assert.ok(Math.abs(a[f] - b[f]) < 1e-9);
+  // the plane
+  u = markUnits([{ f: 0, p: [0, 0, 1] }, { f: 1, p: [0.3, 0.4, 1] }], 2, false);
+  assert.ok(Math.abs(u[0] - (MARK_ROOM * 0.5) / 2) < 1e-12);
+  // nothing in sight: the full mark
+  assert.deepEqual(markUnits([], 2, true), [MARK_UNIT, MARK_UNIT]);
 });
