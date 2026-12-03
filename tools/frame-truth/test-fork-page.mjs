@@ -125,45 +125,51 @@ async function open(viewport, query, deviceScaleFactor = 2) {
   for (let i = 0; i < 20; i++) { await sleep(200); st0 = await page.evaluate(() => window.__sync120.report().screen.state); if (st0 === 'recorder-not-running') break; }
   check('screen check without a recorder says so', st0 === 'recorder-not-running', st0);
 
-  // screen check against a stand-in recorder speaking live.mjs's protocol
-  const fake = await startFakeRecorder();
-  await page.goto(url + '?recorder=' + encodeURIComponent('http://127.0.0.1:' + fake.port));
-  await sleep(1500);
-  await page.click('#btn-screen');
-  let st = null;
-  for (let i = 0; i < 30; i++) { await sleep(200); st = await page.evaluate(() => window.__sync120.report()); if (st.screen.state === 'running') break; }
-  check('screen check reaches running', st.screen.state === 'running', st.screen.state);
-  fake.event({ t: 'ev', dv: 2, k: 2, idle: 1, lost: 1, conf: true, usual: 1, v: 100 });
-  fake.event({ t: 'ev', dv: 2, k: 2, idle: 0, lost: 1, conf: false, usual: 1, v: 150 });
-  fake.event({ t: 'ev', dv: 1, k: 2, idle: 1, lost: 0, conf: true, usual: 1, v: 190 });
-  await sleep(700);
-  const s2 = await page.evaluate(() => window.__sync120.report());
-  console.log('     screen:', JSON.stringify(s2.screen));
-  check('screen check counts the recorder\'s events', s2.screen.offCadenceRefreshes === 3 && s2.screen.framesNeverShown === 2 && s2.screen.withIdleNotice === 2, `${s2.screen.offCadenceRefreshes} events, ${s2.screen.framesNeverShown} lost, ${s2.screen.withIdleNotice} with notice`);
-  check('screen check shows the recorder\'s rate', Math.abs(s2.screen.shownPerSec - 119.5) < 0.01, String(s2.screen.shownPerSec));
-  check('the streak restarted', s2.screen.shownStreakSec < 1.0, String(s2.screen.shownStreakSec));
-  const log = await page.evaluate(() => window.__sync120.screenSkips());
-  check('skip log', log.length === 3 && log[0][0] === 100, JSON.stringify(log));
-  await page.screenshot({ path: path.join(outDir, 'desktop-screen-check.png') });
-  // strip lost and found again keeps the counts; worker renderer keeps listening
-  fake.event({ t: 'lost' });
-  await sleep(400);
-  const s2b = await page.evaluate(() => window.__sync120.report());
-  check('strip lost: page says locating', s2b.screen.state === 'locating', s2b.screen.state);
-  fake.event({ t: 'start', display: 1, refreshMs: 8.3333, rect: [0, 0, 10, 10], cell: 14 });
-  await page.evaluate(() => window.__sync120.setRenderer('worker'));
-  await sleep(2000);
-  fake.event({ t: 'ev', dv: 3, k: 3, idle: 2, lost: 2, conf: true, usual: 1, v: 400 });
-  await sleep(800);
-  const s3 = await page.evaluate(() => window.__sync120.report());
-  check('worker renderer runs and keeps the screen check', s3.renderer === 'worker' && s3.totalFrames > 30 && s3.screen && s3.screen.state === 'running' && s3.screen.framesNeverShown >= 2, 'renderer ' + s3.renderer + ' frames ' + s3.totalFrames + ' screen ' + JSON.stringify(s3.screen && { st: s3.screen.state, lost: s3.screen.framesNeverShown, ev: s3.screen.offCadenceRefreshes }));
-  await page.locator('#stage').screenshot({ path: path.join(outDir, 'desktop-worker.png') });
-  await page.click('#btn-screen');
-  await sleep(400);
-  const s4 = await page.evaluate(() => window.__sync120.screenState());
-  check('screen check stops', s4 === 0, 'state ' + s4);
-  fake.close();
-  const benign = (e) => /ERR_CONNECTION_REFUSED|Failed to load resource/.test(e);
+  // An HTTPS page needs the browser's permission to reach a recorder on 127.0.0.1 (Chrome's Local
+  // Network Access), and headless Chrome has nobody to ask: these checks need a loopback page URL.
+  if (url.startsWith('https://')) {
+    console.log('skip the stand-in recorder checks: an HTTPS page cannot reach 127.0.0.1 in headless Chrome (serve docs/ locally to run them)');
+  } else {
+    // screen check against a stand-in recorder speaking live.mjs's protocol
+    const fake = await startFakeRecorder();
+    await page.goto(url + '?recorder=' + encodeURIComponent('http://127.0.0.1:' + fake.port));
+    await sleep(1500);
+    await page.click('#btn-screen');
+    let st = null;
+    for (let i = 0; i < 30; i++) { await sleep(200); st = await page.evaluate(() => window.__sync120.report()); if (st.screen.state === 'running') break; }
+    check('screen check reaches running', st.screen.state === 'running', st.screen.state);
+    fake.event({ t: 'ev', dv: 2, k: 2, idle: 1, lost: 1, conf: true, usual: 1, v: 100 });
+    fake.event({ t: 'ev', dv: 2, k: 2, idle: 0, lost: 1, conf: false, usual: 1, v: 150 });
+    fake.event({ t: 'ev', dv: 1, k: 2, idle: 1, lost: 0, conf: true, usual: 1, v: 190 });
+    await sleep(700);
+    const s2 = await page.evaluate(() => window.__sync120.report());
+    console.log('     screen:', JSON.stringify(s2.screen));
+    check('screen check counts the recorder\'s events', s2.screen.offCadenceRefreshes === 3 && s2.screen.framesNeverShown === 2 && s2.screen.withIdleNotice === 2, `${s2.screen.offCadenceRefreshes} events, ${s2.screen.framesNeverShown} lost, ${s2.screen.withIdleNotice} with notice`);
+    check('screen check shows the recorder\'s rate', Math.abs(s2.screen.shownPerSec - 119.5) < 0.01, String(s2.screen.shownPerSec));
+    check('the streak restarted', s2.screen.shownStreakSec < 1.0, String(s2.screen.shownStreakSec));
+    const log = await page.evaluate(() => window.__sync120.screenSkips());
+    check('skip log', log.length === 3 && log[0][0] === 100, JSON.stringify(log));
+    await page.screenshot({ path: path.join(outDir, 'desktop-screen-check.png') });
+    // strip lost and found again keeps the counts; worker renderer keeps listening
+    fake.event({ t: 'lost' });
+    await sleep(400);
+    const s2b = await page.evaluate(() => window.__sync120.report());
+    check('strip lost: page says locating', s2b.screen.state === 'locating', s2b.screen.state);
+    fake.event({ t: 'start', display: 1, refreshMs: 8.3333, rect: [0, 0, 10, 10], cell: 14 });
+    await page.evaluate(() => window.__sync120.setRenderer('worker'));
+    await sleep(2000);
+    fake.event({ t: 'ev', dv: 3, k: 3, idle: 2, lost: 2, conf: true, usual: 1, v: 400 });
+    await sleep(800);
+    const s3 = await page.evaluate(() => window.__sync120.report());
+    check('worker renderer runs and keeps the screen check', s3.renderer === 'worker' && s3.totalFrames > 30 && s3.screen && s3.screen.state === 'running' && s3.screen.framesNeverShown >= 2, 'renderer ' + s3.renderer + ' frames ' + s3.totalFrames + ' screen ' + JSON.stringify(s3.screen && { st: s3.screen.state, lost: s3.screen.framesNeverShown, ev: s3.screen.offCadenceRefreshes }));
+    await page.locator('#stage').screenshot({ path: path.join(outDir, 'desktop-worker.png') });
+    await page.click('#btn-screen');
+    await sleep(400);
+    const s4 = await page.evaluate(() => window.__sync120.screenState());
+    check('screen check stops', s4 === 0, 'state ' + s4);
+    fake.close();
+  }
+  const benign = (e) => /ERR_CONNECTION_REFUSED|Failed to load resource|ERR_FAILED|blocked by CORS policy/.test(e);
   errors.splice(0, errors.length, ...errors.filter((e) => !benign(e)));
   check('no page errors (desktop)', errors.length === 0, errors.slice(0, 4).join(' | '));
   await ctx.close();
