@@ -384,7 +384,8 @@
         <span class="seg-label">Sens</span>
         <button type="button" data-sens="0.5" aria-pressed="false">0.5ms</button>
         <button type="button" data-sens="1.0" aria-pressed="false">1.0ms</button>
-        <button type="button" data-sens="1.65" aria-pressed="true">1.65ms</button>
+        <button type="button" data-sens="1.2" aria-pressed="true">1.2ms</button>
+        <button type="button" data-sens="1.65" aria-pressed="false">1.65ms</button>
       </div>
       <button type="button" id="btn-seen" title="Press Space or click whenever you visually see a missing car / micro-jerk">Saw Jerk (Space)</button>
       <button type="button" id="btn-60hz" aria-pressed="false" title="Lock animation refresh to fixed 60 Hz (skips alternate 120 Hz VSYNCs)">60 Hz: OFF</button>
@@ -404,7 +405,7 @@
   </div>
 
   <div class="hint-row">
-    <span><strong>120 Items (000–119)</strong> scroll at exact integer px/frame in Fixed mode · <strong>VSYNC</strong> Cyan/Red blends into flat gray at clean 120 Hz and flashes cyan/red on any dropped/repeated VSYNC · <strong>JS STREAK</strong> counts time since the last micro-jitter (<code>JIT</code>), micro-jerk, commit stall, or drop; a flash while <strong>JS LAMP: CLEAN</strong> proves a downstream compositor/GPU/display drop.</span>
+    <span><strong>120 Items (000–119)</strong> scroll at exact integer px/frame in Fixed mode · <strong>VSYNC</strong> Cyan/Red blends into flat gray at clean 120 Hz and flashes cyan/red on any dropped/repeated VSYNC · <strong>JS STREAK</strong> counts time since the last <code>MICRO</code> (at active <code>Sens</code>, default <code>1.2ms</code>), commit stall, or <code>DROP</code>, while <code>JIT</code> tracks raw <code>&gt; 0.5 ms</code> rAF/phase wiggles separately; a flash while <strong>JS LAMP: CLEAN</strong> proves a downstream compositor/GPU/display drop.</span>
   </div>
 
   <details id="diag-drawer">
@@ -430,7 +431,7 @@
       <ul>
         <li><strong>120 Scrolling Items (<code>000</code>–<code>119</code>):</strong> All four rows glide smoothly with crisp white leading edges, visibly twice as fluid as the orange-edged <code>60Hz REF</code> lane underneath.</li>
         <li><strong><code>VSYNC</code> Cyan/Red Color Flip:</strong> Alternating <code>#00ffff</code> and <code>#ff0000</code> blends into calm <code>#bababa</code> neutral gray at locked 120 Hz; any dropped or repeated frame flashes vivid Cyan or Red.</li>
-        <li><strong>HUD &amp; Scope:</strong> Status reads <span class="m-pill m-good">JS 120 HZ</span> (or <span class="m-pill m-good">JS 60 HZ</span> when <code>60 Hz: ON</code>), <code>DROP 0</code>, <code>MICRO 0</code>, <code>JIT 0</code>, <code>SEEN 0</code>, <code>JS STREAK</code> climbs without resetting, <code>eo 0.00ms</code>, cyan <code>ph</code> dots sit flat on <code>0 ph</code>, and <code>LAG+JS</code> bars stay under the <code>5.5ms</code> amber margin and <code>8.33ms</code> red deadline.</li>
+        <li><strong>HUD &amp; Scope:</strong> Status reads <span class="m-pill m-good">JS 120 HZ</span> (or <span class="m-pill m-good">JS 60 HZ</span> when <code>60 Hz: ON</code>), <code>DROP 0</code>, <code>MICRO 0</code>, <code>SEEN 0</code>, <code>JS STREAK</code> climbs without resetting (macOS Chrome <code>CVDisplayLink</code> normally shows benign <code>0.5–1.0 ms</code> <code>JIT</code> wiggles even at locked 120 Hz scanout), <code>eo 0.00ms</code>, cyan <code>ph</code> dots sit flat on <code>0 ph</code>, and <code>LAG+JS</code> bars stay under the <code>5.5ms</code> amber margin and <code>8.33ms</code> red deadline.</li>
       </ul>
     </section>
 
@@ -454,7 +455,7 @@
             <tr>
               <td><strong>Cyan or Red flash</strong></td>
               <td><span class="m-pill m-bad">JS DROP</span> / <span class="m-pill m-warn">JS MICRO</span></td>
-              <td><strong>JS / rAF scheduling jitter or overrun.</strong> Callback arrived late, slipped <code>&gt; 1.05 ms</code> from VSYNC, drifted over 2 frames, or stalled in commit.</td>
+              <td><strong>JS / rAF scheduling jitter or overrun.</strong> At default <code>Sens 1.2ms</code>, callback arrived late (<code>&gt; &plusmn;1.20 ms</code>), slipped <code>&gt; 0.98 ms</code> from VSYNC, drifted over 2 frames (<code>&gt; 1.32 ms</code>), or stalled in commit.</td>
             </tr>
             <tr>
               <td><strong>Cyan or Red flash</strong></td>
@@ -474,10 +475,10 @@
     <section>
       <h3>3. Reading every metric &amp; trace</h3>
       <ul>
-        <li><strong><code>rDt med/p95</code> &amp; <code>Sens</code>:</strong> Target <code>8.33 ms</code>. Default <code>Sens 1.65ms</code> absorbs normal <code>&plusmn;0.6 ms</code> Chrome IPC jitter while catching 2-frame drift (<code>&gt; 1.55 ms</code>), phase slips (<code>&gt; 1.05 ms</code>), and commit stalls; lower to <code>1.0ms</code> or <code>0.5ms</code> to tighten all micro-jerk thresholds. <code>JIT</code> always counts any <code>&gt; 0.5 ms</code> rAF/phase or <code>&gt; 0.75 ms</code> <code>perfNow</code> micro-jitter regardless of <code>Sens</code>, and any micro-jitter, micro-jerk, commit stall, or drop resets <code>JS STREAK</code> to <code>0.0s</code>.</li>
+        <li><strong><code>rDt med/p95</code> &amp; <code>Sens</code>:</strong> Target <code>8.33 ms</code>. Default <code>Sens 1.2ms</code> sits just above normal macOS <code>CVDisplayLink</code> early/return wiggles (<code>0.5–1.0 ms</code>) while catching single-frame swings (<code>&gt; 1.20 ms</code>), 2-frame drift (<code>&gt; 1.32 ms</code>), OLS phase slips (<code>&gt; 0.98 ms</code>), <code>perfNow</code> jumps (<code>&gt; 1.50 ms</code>), and commit stalls. Switch <code>Sens</code> between <code>0.5ms</code> (strict sub-ms), <code>1.0ms</code> (tight), <code>1.2ms</code> (default), and <code>1.65ms</code> (lenient); <code>JS STREAK</code> resets to <code>0.0s</code> on every <code>MICRO</code> (at active <code>Sens</code>), commit stall, GPU overrun, beat, or <code>DROP</code>, while <code>JIT</code> counts raw <code>&gt; 0.5 ms</code> sub-ms rAF/phase (or <code>&gt; 0.75 ms</code> <code>perfNow</code>) wiggles separately without resetting <code>JS STREAK</code> or turning off <code>JS LAMP: CLEAN</code>.</li>
         <li><strong><code>60 Hz</code> button:</strong> Skips alternate 120 Hz VSYNC callbacks to lock rendering cleanly to fixed 60 Hz (<code>JS 60 HZ</code>) for A/B comparison.</li>
         <li><strong><code>Saw Jerk (Space)</code> (<code>SEEN s (mM/uU)</code>):</strong> Tap whenever you visually spot a missing car or flash; captures the surrounding 12 frames in <code>seenEvents</code> (<code>Copy JSON</code>). <code>MATCHED</code> means JS registered a drop/micro-jerk/commit-stall within 750 ms; <code>UNCOUNTED (GPU/COMP)</code> proves a downstream compositor/GPU drop occurred below JavaScript.</li>
-        <li><strong><code>ph</code> (cyan dots) &amp; <code>cmt</code>:</strong> Undifferenced OLS VSYNC phase residual (<code>&gt; &plusmn;1.05 ms</code> flags slip) plus post-rAF <code>MessageChannel</code> commit duration (<code>cmt</code>) after style/layout/paint/commit.</li>
+        <li><strong><code>ph</code> (cyan dots) &amp; <code>cmt</code>:</strong> Undifferenced OLS VSYNC phase residual (<code>&gt; &plusmn;0.98 ms</code> at <code>1.2ms</code> flags slip) plus post-rAF <code>MessageChannel</code> commit duration (<code>cmt</code>) after style/layout/paint/commit.</li>
         <li><strong><code>eo</code> (even/odd beat):</strong> Even-vs-odd interval skew; <code>&gt; 0.85 ms</code> catches alternating 60 Hz cadence beats (e.g. <code>7.3 / 9.3 ms</code>) that still average <code>120.00 Hz</code>.</li>
         <li><strong>Magenta ticks:</strong> Fire when <code>|pDt - rDt| &gt; 1.2 ms</code> (<code>perf.now()</code> vs <code>rafTs</code> dispatch jitter).</li>
         <li><strong><code>LAG+JS</code> bars:</strong> Dispatch lag (amber) + JS execution (sky blue) vs <code>5.5 ms</code> / <code>8.33 ms</code> rails.</li>
@@ -631,14 +632,14 @@
     let lastGpuMs = 0;
 
     let hardDrops = 0, microJerks = 0, jitCount = 0, phaseSlips = 0, lateCommits = 0, commitStalls = 0, loafCount = 0, gpuOverruns = 0;
-    let sensMs = 1.65;
+    let sensMs = 1.2;
     let seenJerks = 0, seenMatched = 0, seenUncounted = 0;
     let lastRealDetectPerfMs = -99999, lastJitPerfMs = -99999, seenPendingTs = -1, pendingSeenEventIdx = -1;
     let seenLampFrames = 0, seenLampMatched = false;
     let maxLagDevMs = 0, maxAbsPhaseMs = 0;
     let eoRafMs = 0, eoPerfMs = 0, beatActive = false;
     let cleanStreakFrames = 0, bestCleanStreakFrames = 0;
-    let lampFrames = 0, lampKind = 0; // 1=red(drop), 2=amber(micro), 3=purple(gpu), 4=sky(jit)
+    let lampFrames = 0, lampKind = 0; // 1=red(drop), 2=amber(micro), 3=purple(gpu)
     let shiftCount = 0, shiftSum = 0;
     let lastPostTs = -9999;
     let lastHudTs = -9999;
@@ -1529,8 +1530,7 @@
         lampFrames--;
         if (lampKind === 1) { lr = 0.937; lg = 0.267; lb = 0.267; lampStr = `JS DROP #${hardDrops}`; tr = 1; tg = 1; tb = 1; }
         else if (lampKind === 2) { lr = 0.961; lg = 0.620; lb = 0.043; lampStr = `JS MICRO #${microJerks}`; tr = 0.05; tg = 0.05; tb = 0.05; }
-        else if (lampKind === 3) { lr = 0.753; lg = 0.518; lb = 0.988; lampStr = 'GPU OVERRUN'; tr = 0.05; tg = 0.05; tb = 0.05; }
-        else { lr = 0.220; lg = 0.741; lb = 0.973; lampStr = `JS JIT #${jitCount}`; tr = 0.04; tg = 0.06; tb = 0.08; }
+        else { lr = 0.753; lg = 0.518; lb = 0.988; lampStr = 'GPU OVERRUN'; tr = 0.05; tg = 0.05; tb = 0.05; }
       }
       pushRect(fx, lampY, fw, lampH, lr, lg, lb, 1);
       pushStr(lampStr, fx + Math.round(6 * dpr), lampY + Math.round((lampH - atlasCellH) * 0.5), tr, tg, tb, 1);
@@ -1967,8 +1967,7 @@
         lampFrames--;
         if (lampKind === 1) { lampBg = '#ef4444'; lampStr = `JS DROP #${hardDrops}`; lampPal = 0; }
         else if (lampKind === 2) { lampBg = '#f59e0b'; lampStr = `JS MICRO #${microJerks}`; lampPal = 6; }
-        else if (lampKind === 3) { lampBg = '#c084fc'; lampStr = 'GPU OVERRUN'; lampPal = 6; }
-        else { lampBg = '#38bdf8'; lampStr = `JS JIT #${jitCount}`; lampPal = 6; }
+        else { lampBg = '#c084fc'; lampStr = 'GPU OVERRUN'; lampPal = 6; }
       }
       ctx2d.fillStyle = lampBg;
       ctx2d.fillRect(fx, lampY, fw, lampH);
@@ -2301,14 +2300,14 @@
 
           const suppressFastShift = isFastRegime && shiftCount > 0;
           const rDtThresh = Math.max(sensMs, T * (sensMs / 8.333333));
-          const pDtBase = Math.max(0.75, sensMs * 1.21);
+          const pDtBase = Math.max(0.75, sensMs * 1.25);
           const pDtThresh = Math.max(pDtBase, T * (pDtBase / 8.333333));
-          const pairBase = Math.max(0.70, sensMs * 0.94);
+          const pairBase = Math.min(1.55, Math.max(0.70, sensMs * 1.10));
           const pairThresh = Math.max(pairBase, T * (pairBase / 8.333333));
-          const phaseBase = Math.max(0.45, Math.min(1.05, sensMs * 0.64));
+          const phaseBase = Math.max(0.45, Math.min(1.05, sensMs * 0.82));
           const phaseEff = olsCount >= 12 ? phaseBase : phaseBase + 0.30;
           const phaseThresh = Math.max(phaseEff, T * (phaseEff / 8.333333));
-          const lagBase = Math.max(0.75, sensMs * 1.09);
+          const lagBase = Math.max(0.75, sensMs * 1.10);
           const lagThresh = Math.max(lagBase, T * (lagBase / 8.333333));
           const hardLagThresh = Math.max(sensMs <= 1.0 ? 2.2 : 3.0, T * (sensMs <= 1.0 ? 0.26 : 0.36));
 
@@ -2381,7 +2380,6 @@
             pendingSeenEventIdx = -1;
           }
 
-          const prevStreak = cleanStreakFrames;
           if (isHardDrop) {
             hardDrops++;
             cleanStreakFrames = 0;
@@ -2395,12 +2393,6 @@
             lampKind = 2;
             const kind = isPhaseSlip ? 'phase-slip' : isLagLate ? 'late-commit' : isPairDrift ? 'pair-drift' : isBeatFrame ? 'beat-jerk' : 'micro-jerk';
             recordAnomaly(perfNow, kind, rDt, pDt, phaseErr, lag, lagDev, prevJsMs, Math.max(0, lag) + prevJsMs, T);
-          } else if (isJit) {
-            cleanStreakFrames = 0;
-            if (lampFrames === 0) {
-              lampFrames = 8;
-              lampKind = 4;
-            }
           } else if (!isWarmup) {
             if (!suppressFastShift && !beatActive) {
               cleanStreakFrames++;
@@ -2419,7 +2411,7 @@
           sFlags[sHead] = flags;
           sHead = (sHead + 1) % SCOPE_LEN;
           if (sCount < SCOPE_LEN) sCount++;
-          forceHudTick = isHardDrop || isMicroJerk || seenResolved || (isJit && prevStreak > 0);
+          forceHudTick = isHardDrop || isMicroJerk || seenResolved;
           prevRDt = rDt;
         } else {
           // Visible stall (>= 500ms) or invalid/non-monotonic timestamp (<= 0ms)
@@ -2621,7 +2613,7 @@
       rendererMode = opts.rendererMode === 'canvas2d' ? 'canvas2d' : 'webgl2';
       stepMode = opts.stepMode || 'fixed';
       speedCss = opts.speedCss || 8;
-      sensMs = Number(opts.sensMs) > 0 ? Number(opts.sensMs) : 1.65;
+      sensMs = Number(opts.sensMs) > 0 ? Number(opts.sensMs) : 1.2;
       fix60Hz = !!opts.fix60Hz;
       flipMode = opts.flipMode || 0;
       scopeOn = opts.scopeOn !== undefined ? !!opts.scopeOn : true;
@@ -2714,7 +2706,7 @@
       reset: () => { resetTelemetry(); if (env.isWorker && env.postSnapshot) env.postSnapshot(buildSnapshot()); },
       setStepMode: (m) => { stepMode = m; lastHudTs = -9999; },
       setSpeed: (s) => { speedCss = s; lastHudTs = -9999; },
-      setSens: (ms) => { sensMs = Math.max(0.25, Math.min(4.0, Number(ms) || 1.65)); bg2d = null; lastHudTs = -9999; },
+      setSens: (ms) => { sensMs = Math.max(0.25, Math.min(4.0, Number(ms) || 1.2)); bg2d = null; lastHudTs = -9999; },
       setFix60Hz: (on) => {
         const next = !!on;
         if (next === fix60Hz) return;
@@ -2840,7 +2832,7 @@
   let curRenderer = 'webgl2';
   let curStepMode = 'fixed';
   let curSpeedCss = 8;
-  let curSensMs = 1.65;
+  let curSensMs = 1.2;
   let curFix60Hz = false;
   let curFlipMode = 0;
   let curScopeOn = true;
@@ -2977,7 +2969,7 @@
   }
 
   function setSens(ms) {
-    curSensMs = Math.max(0.25, Math.min(4.0, Number(ms) || 1.65));
+    curSensMs = Math.max(0.25, Math.min(4.0, Number(ms) || 1.2));
     for (const b of sensBtns) b.setAttribute('aria-pressed', String(Math.abs(Number(b.dataset.sens) - curSensMs) < 0.01));
     if (curRenderer === 'worker' && activeWorker) activeWorker.postMessage({ type: 'sens', sensMs: curSensMs });
     else mainEngine.setSens(curSensMs);
