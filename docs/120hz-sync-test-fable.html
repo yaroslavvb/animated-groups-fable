@@ -3733,6 +3733,7 @@
   let scr = null;
   let curScrState = 0;
   let lastScrStats = null;
+  const scrSkipLog = [];   // the last 4000 gaps the screen check saw: [counter value after the gap, gap size, 1 if unsure]
 
   function engineScreen(msg) {
     if (curRenderer === 'worker' && activeWorker) { activeWorker.postMessage(msg); return; }
@@ -3813,6 +3814,8 @@
       if (m.type === 'state') {
         setScrState(SCR_CODE[m.state] || 2, m.capW, m.capH);
       } else if (m.type === 'skip') {
+        if (scrSkipLog.length >= 4000) scrSkipLog.shift();
+        scrSkipLog.push([m.v, m.dv, m.uncertain ? 1 : 0]);
         engineScreen({ type: 'scrSkip', dv: m.dv, uncertain: m.uncertain });
       } else if (m.type === 'stats') {
         lastScrStats = m;
@@ -4136,6 +4139,8 @@
     setScreenCheck,
     setPresProbe,
     screenState: () => curScrState,
+    screenSkips: () => scrSkipLog.slice(),
+    screenCapture: () => (lastScrStats ? { ...lastScrStats, settings: scr ? scr.settings : null } : null),
     trace: () => (curRenderer === 'worker' ? null : mainEngine.trace()),
   };
 })();

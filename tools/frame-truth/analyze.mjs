@@ -123,6 +123,13 @@ export function analyze(dir, opts = {}) {
     sameFrameRecordedTwice: sameFrame,
   };
 
+  // The rate wanders (two displays, two clocks): frames never shown in each 10 s of the recording.
+  if (span >= 25) {
+    const bins = new Array(Math.ceil(span / 10)).fill(0);
+    for (const e of events) { const b = Math.min(bins.length - 1, Math.floor(e.tMs / 10000)); bins[b] += Math.max(1, e.next - e.after - 1); }
+    out.shown.neverShownPer10s = bins;
+  }
+
   // Did skips fall on a coarser grid than the display's own refresh? (A second display at half the rate shows up here.)
   if (events.length >= 8) {
     const slots = events.map((e) => Math.round(e.tMs / T));
@@ -236,6 +243,7 @@ export function summaryLines(s) {
   L.push(`display ${s.display}: ${c.refreshHz} Hz, ${c.seconds} s recorded, ${sh.framesShown} frames shown (${sh.shownPerSec}/s), usual ${sh.usualRefreshesPerFrame} refresh(es) per frame`);
   L.push(`never shown: ${sh.neverShown} frames (${sh.neverShownPerSec}/s), proven by idle rows: ${sh.neverShownProven} (${sh.neverShownProvenPerSec}/s), unproven: ${sh.neverShownUnproven}`);
   L.push(`held refreshes: ${sh.heldRefreshes} (${sh.heldPerSec}/s); frames off cadence: ${sh.offCadenceFrames} (${sh.offCadencePerSec}/s); durations ${JSON.stringify(sh.durationHistogram)}`);
+  if (sh.neverShownPer10s) L.push(`never shown in each 10 s: ${sh.neverShownPer10s.join(' ')}`);
   if (s.page) L.push(`page: rAF ${s.page.rafHz} Hz, intervals ${s.page.rafDtMin}..${s.page.rafDtMax} ms, ${s.page.rafIntervalsOver1p5} over 1.5 refreshes, lag ${s.page.dispatchLagMedMs} ms, js ${s.page.jsMedMs} ms`);
   if (s.attribution) L.push(`of the frames never shown: ${s.attribution.neverShownWithCleanRaf} had clean rAF timing (lost after JavaScript), ${s.attribution.neverShownWithLateRaf} had a late rAF`);
   if (s.latency) L.push(`rAF timestamp to screen: ${s.latency.rafToScreenMedMs} ms (${s.latency.inRefreshes} refreshes)`);

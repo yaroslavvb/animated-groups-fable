@@ -16,6 +16,8 @@
 //              over it, or just watch (log every update it gets, which costs the window server a little)
 //   --trace    also save a Chrome trace (gpu, viz) as trace.json
 //   --keep     leave the Chrome window open afterwards
+//   --native   record native-strip (a plain Core Animation app drawing the same strip) instead of a page: a control
+//   --no-record  open, set up and read the page's trace, but record nothing (works with the screen locked; for testing)
 //
 // Needs: macOS 14+, Node 22+, Google Chrome, an unlocked and awake screen, Screen Recording
 // permission for the app this runs from, and ./gtcap (built on first use with swiftc).
@@ -32,7 +34,8 @@ const arg = (name, dflt) => { const i = args.indexOf(name); return i >= 0 && i +
 const has = (name) => args.includes(name);
 const die = (msg) => { console.error(msg); process.exit(2); };
 
-const url = arg('--url');
+const native = has('--native');
+const url = arg('--url', native ? 'native-strip' : undefined);
 if (!url || has('--help')) die('usage: node measure.mjs --url URL [--seconds 20] [--display builtin|main|other|ID] [--tag NAME] [--inject] [--pres] [--setup "js"] [--other still|anim|watch] [--flags "..."] [--trace] [--keep] [--json]');
 const seconds = Number(arg('--seconds', '20'));
 const warmup = Number(arg('--warmup', '4'));
@@ -49,8 +52,9 @@ if (!fs.existsSync(gtcap) || fs.statSync(gtcap).mtimeMs < fs.statSync(path.join(
 }
 const info = JSON.parse(execFileSync(gtcap, ['displays'], { encoding: 'utf8' }));
 if (!info.canRecord) die('no Screen Recording permission for this process (System Settings → Privacy & Security → Screen & System Audio Recording)');
-if (info.screenLocked) die('the screen is locked: the window server shows nothing to record');
-if (info.displays.some((d) => d.asleep)) die('a display is asleep: wake the screen first');
+const noRecord = has('--no-record');
+if (!noRecord && info.screenLocked) die('the screen is locked: the window server shows nothing to record');
+if (!noRecord && info.displays.some((d) => d.asleep)) die('a display is asleep: wake the screen first');
 
 function pickDisplay(name) {
   const ds = info.displays;
@@ -105,28 +109,39 @@ if (otherMode === 'still' || otherMode === 'anim') {
 }
 
 const win = { x: disp.x + 60, y: disp.y + 50, w: Math.min(1500, disp.width - 120), h: Math.min(1000, disp.height - 100) };
-const main = launchChrome('main', win, (arg('--flags', '') || '').split(' ').filter(Boolean), url);
-const cdp = await CDP.connect(main.port);
-const target = await cdp.attachToPage(url.split('?')[0].split('#')[0]);
-const S = target.sessionId;
-await cdp.send('Page.enable', {}, S);
-const bounds = await placeWindow(cdp, target, win);
-await cdp.send('Page.bringToFront', {}, S);
-for (let i = 0; i < 50; i++) { if (await cdp.evaluate(S, 'document.readyState === "complete"')) break; await sleep(200); }
-if (has('--inject')) await cdp.evaluate(S, fs.readFileSync(path.join(here, 'code-strip.js'), 'utf8') + '\n;true');
-if (has('--pres')) await cdp.evaluate(S, 'window.__sync120 && window.__sync120.setPresProbe ? (window.__sync120.setPresProbe(true), true) : false');
-const setup = arg('--setup', '');
-if (setup) await cdp.evaluate(S, setup + '\n;true');
-await sleep(warmup * 1000);
-
-const pageInfo = await cdp.evaluate(S, 'JSON.parse(JSON.stringify({ ua: navigator.userAgent, dpr: devicePixelRatio, coi: crossOriginIsolated, screen: { w: screen.width, h: screen.height, extended: !!screen.isExtended }, title: document.title }))');
-const stopTrace = has('--trace') ? await cdp.startTrace((arg('--categories', 'gpu,viz,benchmark,devtools.timeline')).split(',')) : null;
+let cdp = null, S = null, main = null, bounds = null, pageInfo = null, stopTrace = null, nativeProc = null, nativeOut = '';
+if (native) {
+  const bin = path.join(here, 'native-strip');
+  if (!fs.existsSync(bin) || fs.statSync(bin).mtimeMs < fs.statSync(bin + '.swift').mtimeMs) {
+    console.error('building native-strip…');
+    execFileSync('swiftc', ['-O', '-o', bin, bin + '.swift'], { stdio: 'inherit' });
+  }
+  nativeProc = spawn(bin, ['--display', String(disp.id), '--seconds', String(Math.ceil(seconds + warmup + 6))], { stdio: ['ignore', 'pipe', 'pipe'] });
+  nativeProc.stdout.on('data', (d) => { nativeOut += d; });
+  await sleep(warmup * 1000);
+} else {
+  main = launchChrome('main', win, (arg('--flags', '') || '').split(' ').filter(Boolean), url);
+  cdp = await CDP.connect(main.port);
+  const target = await cdp.attachToPage(url.split('?')[0].split('#')[0]);
+  S = target.sessionId;
+  await cdp.send('Page.enable', {}, S);
+  bounds = await placeWindow(cdp, target, win);
+  await cdp.send('Page.bringToFront', {}, S);
+  for (let i = 0; i < 50; i++) { if (await cdp.evaluate(S, 'document.readyState === "complete"')) break; await sleep(200); }
+  if (has('--inject')) await cdp.evaluate(S, fs.readFileSync(path.join(here, 'code-strip.js'), 'utf8') + '\n;true');
+  if (has('--pres')) await cdp.evaluate(S, 'window.__sync120 && window.__sync120.setPresProbe ? (window.__sync120.setPresProbe(true), true) : false');
+  const setup = arg('--setup', '');
+  if (setup) await cdp.evaluate(S, setup + '\n;true');
+  await sleep(warmup * 1000);
+  pageInfo = await cdp.evaluate(S, 'JSON.parse(JSON.stringify({ ua: navigator.userAgent, dpr: devicePixelRatio, coi: crossOriginIsolated, screen: { w: screen.width, h: screen.height, extended: !!screen.isExtended }, title: document.title }))');
+  stopTrace = has('--trace') ? await cdp.startTrace((arg('--categories', 'gpu,viz,benchmark,devtools.timeline')).split(',')) : null;
+}
 
 const csv = path.join(outDir, 'gt.csv');
 const gtArgs = ['record', '--display', String(disp.id), '--seconds', String(seconds), '--out', csv];
 if (otherMode === 'watch' && otherDisp) gtArgs.push('--watch', String(otherDisp.id));
 if (arg('--png', '')) gtArgs.push('--png', outDir);
-const rec = await new Promise((resolve) => {
+const rec = noRecord ? (await sleep(seconds * 1000), { code: 0, o: 'not recorded' }) : await new Promise((resolve) => {
   const p = spawn(gtcap, gtArgs, { stdio: ['ignore', 'pipe', 'pipe'] });
   let o = '';
   p.stdout.on('data', (d) => { o += d; });
@@ -135,15 +150,18 @@ const rec = await new Promise((resolve) => {
 });
 
 let trace = null;
-try {
+if (cdp) try {
   trace = await cdp.evaluate(S, '(window.__sync120 && window.__sync120.trace && window.__sync120.trace()) || (window.__frameTruth && window.__frameTruth.trace()) || (window.__trace && window.__trace()) || null');
 } catch (e) { console.error('page trace unavailable: ' + e.message); }
 let report = null;
-try { report = await cdp.evaluate(S, 'window.__sync120 && window.__sync120.report ? JSON.parse(JSON.stringify(window.__sync120.report())) : null'); } catch { /* not the test page */ }
+if (cdp) try { report = await cdp.evaluate(S, 'window.__sync120 && window.__sync120.report ? JSON.parse(JSON.stringify(window.__sync120.report())) : null'); } catch { /* not the test page */ }
 if (stopTrace) fs.writeFileSync(path.join(outDir, 'trace.json'), await stopTrace());
-fs.writeFileSync(path.join(outDir, 'page.json'), JSON.stringify({ url, tag, seconds, display: disp, other: otherMode, bounds, pageInfo, chrome: cdp.version, flags: arg('--flags', ''), trace, report }));
+fs.writeFileSync(path.join(outDir, 'page.json'), JSON.stringify({ url, tag, seconds, display: disp, other: otherMode, bounds, pageInfo, chrome: cdp ? cdp.version : null, flags: arg('--flags', ''), trace, report }));
 
-if (!has('--keep')) {
+if (nativeProc) {
+  await new Promise((resolve) => { nativeProc.on('close', resolve); setTimeout(resolve, 12000); });
+  try { nativeProc.kill(); } catch { /* gone */ }
+} else if (!has('--keep')) {
   try { await cdp.send('Browser.close'); } catch { /* gone */ }
   await sleep(300);
   try { main.proc.kill(); } catch { /* gone */ }
@@ -154,12 +172,16 @@ if (cover) {
   try { cover.proc.kill(); } catch { /* gone */ }
 }
 try { awake.kill(); } catch { /* gone */ }
-cdp.close();
+if (cdp) cdp.close();
 
 if (rec.code !== 0) die('gtcap failed:\n' + rec.o.trim());
+if (noRecord) {
+  console.log('no recording made; page trace: ' + (trace ? (trace.n - (trace.base || 0) + 1) + ' frames' : 'none') + (report ? ', page status ' + report.status + ', screen check ' + (report.screen && report.screen.state) : '') + '\nsaved ' + outDir);
+  process.exit(0);
+}
 const summary = analyze(outDir, { events: 8 });
-summary.run = { url, seconds, display: disp.name, other: otherMode || 'as is', flags: arg('--flags', ''), chrome: cdp.version && cdp.version.Browser };
+summary.run = { url, seconds, display: disp.name, other: otherMode || 'as is', flags: arg('--flags', ''), chrome: cdp && cdp.version ? cdp.version.Browser : null, native: nativeOut.trim() || undefined };
 fs.writeFileSync(path.join(outDir, 'summary.json'), JSON.stringify(summary, null, 1));
 if (has('--json')) console.log(JSON.stringify(summary, null, 1));
-else console.log(summaryLines(summary).join('\n') + '\nsaved ' + outDir);
+else console.log(summaryLines(summary).join('\n') + (nativeOut.trim() ? '\n' + nativeOut.trim() : '') + '\nsaved ' + outDir);
 process.exit(summary.error ? 1 : 0);

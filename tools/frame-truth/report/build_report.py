@@ -227,6 +227,7 @@ page = '''<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>On the M5, the 120 Hz panel skips frames when the other screen redraws</title>
+<link rel="icon" href="data:,">
 <style>
   :root { --ink: %(INK)s; --muted: %(MUTED)s; --grid: %(GRID)s; --accent: %(ACCENT)s; --soft: %(SOFT)s; }
   * { box-sizing: border-box; }
@@ -246,7 +247,7 @@ page = '''<!DOCTYPE html>
   .nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 14px; border: 1px solid var(--grid); border-radius: 8px; text-decoration: none; color: var(--ink); font-weight: 600; font-size: 0.92rem; }
   .nav a.primary { border-color: var(--accent); color: var(--accent); }
   .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 22px 0 8px; }
-  .kpi { border: 1px solid var(--grid); border-radius: 10px; padding: 12px 14px; }
+  .kpi { border: 1px solid var(--grid); border-radius: 6px; padding: 12px 14px; }
   .kpi .val { font-size: clamp(1.5rem, 5vw, 2.05rem); font-weight: 750; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
   .kpi .val small { font-size: 0.5em; font-weight: 600; color: var(--muted); }
   .kpi.hot .val { color: var(--accent); }
@@ -257,7 +258,7 @@ page = '''<!DOCTYPE html>
   .scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .scroll svg { min-width: 620px; }
   figcaption { font-size: 0.86rem; color: var(--muted); margin-top: 8px; }
-  .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 12px 0; border: 1px solid var(--grid); border-radius: 8px; }
+  .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 12px 0; border: 1px solid var(--grid); border-radius: 6px; }
   table { border-collapse: collapse; width: 100%%; font-size: 0.9rem; }
   th, td { padding: 8px 10px; border-bottom: 1px solid var(--grid); border-right: 1px solid var(--grid); text-align: left; vertical-align: top; }
   th:last-child, td:last-child { border-right: 0; }
@@ -268,9 +269,8 @@ page = '''<!DOCTYPE html>
   .no { color: var(--muted); }
   ul { padding-left: 20px; margin: 8px 0; }
   li { margin: 6px 0; }
-  .note { border-left: 3px solid var(--accent); padding: 4px 0 4px 14px; margin: 16px 0; }
   .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 14px 0; }
-  .step { border: 1px solid var(--grid); border-radius: 10px; padding: 10px 12px; font-size: 0.88rem; line-height: 1.4; }
+  .step { border: 1px solid var(--grid); border-radius: 6px; padding: 10px 12px; font-size: 0.88rem; line-height: 1.4; }
   .step b { display: block; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
   .step.lost { border-color: var(--accent); }
   .step.lost b { color: var(--accent); }
@@ -427,5 +427,45 @@ page = '''<!DOCTYPE html>
     w1=f(watch1['shown']['neverShownPerSec']), w2=f(watch2['shown']['neverShownPerSec']),
     runs_table=runs_table,
 )
+
+import re
+
+
+def slug(text):
+    t = re.sub(r'<[^>]+>', '', text)
+    t = re.sub(r'[^a-z0-9]+', '-', t.lower()).strip('-')
+    return '-'.join(t.split('-')[:6])
+
+
+def anchor(doc):
+    """Give every block a stable data-ss-id (section slug, kind, ordinal) and wrap each h2 section."""
+    head, body = doc.split('<main class="wrap">', 1)
+    body, tail = body.split('</main>', 1)
+    parts = re.split(r'(?=<h2>)', body)
+    out = []
+    for part in parts:
+        m = re.match(r'<h2>(.*?)</h2>', part, flags=re.S)
+        sec = slug(m.group(1)) if m else 'top'
+        counts = {}
+
+        def tag(mm):
+            kind = mm.group(1)
+            if 'data-ss-id' in mm.group(0):
+                return mm.group(0)
+            cls = re.search(r'class="([a-z\- ]+)"', mm.group(2) or '')
+            key = (cls.group(1).split()[0] if cls and kind == 'div' else kind)
+            if kind == 'div' and key not in ('kpi', 'step', 'table-wrap', 'kpis', 'steps'):
+                return mm.group(0)
+            counts[key] = counts.get(key, 0) + 1
+            return '<%s%s data-ss-id="%s-%s-%d">' % (kind, mm.group(2) or '', sec, key, counts[key])
+
+        part = re.sub(r'<(h1|h2|h3|p|figure|li|pre|nav|div)((?: [^<>]*?)?)>', tag, part)
+        out.append('<section data-ss-section="%s">\n%s</section>\n' % (sec, part) if m else part)
+    return head + '<main class="wrap">' + ''.join(out) + '</main>' + tail
+
+
+page = anchor(page)
+ids = re.findall(r'data-ss-id="([^"]+)"', page)
+assert len(ids) == len(set(ids)), 'duplicate anchors'
 open(out_path, 'w', encoding='utf-8').write(page)
 print('wrote', out_path, len(page), 'bytes')

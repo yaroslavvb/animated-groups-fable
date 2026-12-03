@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>On the M5, the 120 Hz panel skips frames when the other screen redraws</title>
+<link rel="icon" href="data:,">
 <style>
   :root { --ink: #16181d; --muted: #5f6672; --grid: #d9dce2; --accent: #b5179e; --soft: #eceef2; }
   * { box-sizing: border-box; }
@@ -23,7 +24,7 @@
   .nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 14px; border: 1px solid var(--grid); border-radius: 8px; text-decoration: none; color: var(--ink); font-weight: 600; font-size: 0.92rem; }
   .nav a.primary { border-color: var(--accent); color: var(--accent); }
   .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 22px 0 8px; }
-  .kpi { border: 1px solid var(--grid); border-radius: 10px; padding: 12px 14px; }
+  .kpi { border: 1px solid var(--grid); border-radius: 6px; padding: 12px 14px; }
   .kpi .val { font-size: clamp(1.5rem, 5vw, 2.05rem); font-weight: 750; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
   .kpi .val small { font-size: 0.5em; font-weight: 600; color: var(--muted); }
   .kpi.hot .val { color: var(--accent); }
@@ -34,7 +35,7 @@
   .scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .scroll svg { min-width: 620px; }
   figcaption { font-size: 0.86rem; color: var(--muted); margin-top: 8px; }
-  .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 12px 0; border: 1px solid var(--grid); border-radius: 8px; }
+  .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 12px 0; border: 1px solid var(--grid); border-radius: 6px; }
   table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
   th, td { padding: 8px 10px; border-bottom: 1px solid var(--grid); border-right: 1px solid var(--grid); text-align: left; vertical-align: top; }
   th:last-child, td:last-child { border-right: 0; }
@@ -45,9 +46,8 @@
   .no { color: var(--muted); }
   ul { padding-left: 20px; margin: 8px 0; }
   li { margin: 6px 0; }
-  .note { border-left: 3px solid var(--accent); padding: 4px 0 4px 14px; margin: 16px 0; }
   .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 14px 0; }
-  .step { border: 1px solid var(--grid); border-radius: 10px; padding: 10px 12px; font-size: 0.88rem; line-height: 1.4; }
+  .step { border: 1px solid var(--grid); border-radius: 6px; padding: 10px 12px; font-size: 0.88rem; line-height: 1.4; }
   .step b { display: block; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
   .step.lost { border-color: var(--accent); }
   .step.lost b { color: var(--accent); }
@@ -60,24 +60,25 @@
 </head>
 <body>
 <main class="wrap">
-  <p class="meta">120 Hz report · <time datetime="2026-12-02T17:40:00-08:00">2 Dec 2026</time> · MacBook Pro M5 Max, macOS 26.6.2, Chrome 158.0.8127.91, built-in 120 Hz panel plus a Dell U3219Q at 60 Hz</p>
-  <h1>On the M5, the 120 Hz panel skips frames when the other screen redraws</h1>
-  <p class="lede">The sync test showed a climbing <code>JS STREAK</code> while the VSYNC pad visibly flashed. Both were right. The page drew every frame on time, Chrome handed every frame to macOS on time, and the window server still left some of them off the screen: the ones due just before the Dell's refresh, whenever the Dell had something to redraw. Nothing a page can read reports that, so the fix is a measurement that reads the screen.</p>
-  <nav class="nav" aria-label="Related pages">
+  <p class="meta" data-ss-id="top-p-1">120 Hz report · <time datetime="2026-12-02T17:40:00-08:00">2 Dec 2026</time> · MacBook Pro M5 Max, macOS 26.6.2, Chrome 158.0.8127.91, built-in 120 Hz panel plus a Dell U3219Q at 60 Hz</p>
+  <h1 data-ss-id="top-h1-1">On the M5, the 120 Hz panel skips frames when the other screen redraws</h1>
+  <p class="lede" data-ss-id="top-p-2">The sync test showed a climbing <code>JS STREAK</code> while the VSYNC pad visibly flashed. Both were right. The page drew every frame on time, Chrome handed every frame to macOS on time, and the window server still left some of them off the screen: the ones due just before the Dell's refresh, whenever the Dell had something to redraw. Nothing a page can read reports that, so the fix is a measurement that reads the screen.</p>
+  <nav class="nav" aria-label="Related pages" data-ss-id="top-nav-1">
     <a class="primary" href="../120hz-sync-test-fable.html">Sync test, Fable fork</a>
     <a href="../120hz-sync-test.html">Original sync test</a>
     <a href="https://github.com/yaroslavvb/animated-groups-fable/tree/main/tools/frame-truth">tools/frame-truth</a>
   </nav>
 
-  <div class="kpis">
-    <div class="kpi hot"><div class="val">22.5<small> /s</small></div><div class="lab">frames never shown on the built-in panel while the Dell ran a 60 fps animation</div><div class="delta">1.1 /s with the Dell still</div></div>
-    <div class="kpi hot"><div class="val">48<small> %</small></div><div class="lab">of built-in refreshes passed over when a new Dell frame followed 5 to 6 ms later</div><div class="delta">1 in 1,216 when none did</div></div>
-    <div class="kpi"><div class="val">0</div><div class="lab">rAF intervals longer than 1.5 refreshes, in 16,017 frames over seven runs</div></div>
-    <div class="kpi"><div class="val">0<small> of 450</small></div><div class="lab">of those skips reported by Chrome's own presentation time</div></div>
+  <div class="kpis" data-ss-id="top-kpis-1">
+    <div class="kpi hot" data-ss-id="top-kpi-1"><div class="val">22.5<small> /s</small></div><div class="lab">frames never shown on the built-in panel while the Dell ran a 60 fps animation</div><div class="delta">1.1 /s with the Dell still</div></div>
+    <div class="kpi hot" data-ss-id="top-kpi-2"><div class="val">48<small> %</small></div><div class="lab">of built-in refreshes passed over when a new Dell frame followed 5 to 6 ms later</div><div class="delta">1 in 1,216 when none did</div></div>
+    <div class="kpi" data-ss-id="top-kpi-3"><div class="val">0</div><div class="lab">rAF intervals longer than 1.5 refreshes, in 16,017 frames over seven runs</div></div>
+    <div class="kpi" data-ss-id="top-kpi-4"><div class="val">0<small> of 450</small></div><div class="lab">of those skips reported by Chrome's own presentation time</div></div>
   </div>
 
-  <h2>Every frame was drawn on time; one in five never appeared</h2>
-  <figure class="scroll">
+  <section data-ss-section="every-frame-was-drawn-on-time">
+<h2 data-ss-id="every-frame-was-drawn-on-time-h2-1">Every frame was drawn on time; one in five never appeared</h2>
+  <figure class="scroll" data-ss-id="every-frame-was-drawn-on-time-figure-1">
     <svg viewBox="0 0 760 232" role="img" aria-label="Forty consecutive refreshes of the built-in display. The page drew a new frame for every refresh at regular intervals. On the screen, nine of the forty refreshes repeated the previous frame, and the nine frames due then never appeared.">
 <style>.t{font:11px -apple-system,Segoe UI,sans-serif;fill:#5f6672}.s{font:10px ui-monospace,Menlo,monospace;fill:#5f6672}.b{font:600 11px -apple-system,Segoe UI,sans-serif;fill:#16181d}</style>
 <text class="b" x="0" y="20">Page</text><text class="t" x="0" y="34">rAF interval</text><text class="t" x="0" y="48">(ms)</text>
@@ -189,16 +190,18 @@
 </svg>
     <figcaption>Forty consecutive refreshes (a third of a second) from the run with a 60 fps animation on the Dell. Top: the page's rAF intervals, all between 6.7 and 9.7 ms. Bottom: what the window server put on the built-in display. Nine refreshes repeated the previous frame; the frames due then (all even-numbered) were replaced by their successors before they could be shown.</figcaption>
   </figure>
-  <p>A page draws a small <strong>code strip</strong> holding its frame counter. A recorder built on ScreenCaptureKit reads the strip from every frame the window server composites, at the display's own rate. For a refresh with nothing new, the window server delivers an explicit idle notice instead of a frame, so a held refresh is observed, not inferred: 417 of the 450 missing frames in this run have that notice in the right place.</p>
+  <p data-ss-id="every-frame-was-drawn-on-time-p-1">A page draws a small <strong>code strip</strong> holding its frame counter. A recorder built on ScreenCaptureKit reads the strip from every frame the window server composites, at the display's own rate. For a refresh with nothing new, the window server delivers an explicit idle notice instead of a frame, so a held refresh is observed, not inferred: 417 of the 450 missing frames in this run have that notice in the right place.</p>
 
-  <h2>The frames are lost after Chrome has handed them over</h2>
-  <div class="steps">
-    <div class="step"><b>0 ms</b>Display tick. Chrome's compositor draws the frame the page finished during the previous interval.</div>
-    <div class="step"><b>+0.3 ms</b>Chrome commits that frame to Core Animation. This is the hand-over to macOS.</div>
-    <div class="step"><b>+0.4 ms</b>The page's rAF callback runs and draws the next frame; it reaches the compositor at +1.6 ms and waits for the next tick.</div>
-    <div class="step lost"><b>+12 ms</b>The frame is due on the display. Usually it appears. Sometimes the window server shows the old one again.</div>
+  </section>
+<section data-ss-section="the-frames-are-lost-after-chrome">
+<h2 data-ss-id="the-frames-are-lost-after-chrome-h2-1">The frames are lost after Chrome has handed them over</h2>
+  <div class="steps" data-ss-id="the-frames-are-lost-after-chrome-steps-1">
+    <div class="step" data-ss-id="the-frames-are-lost-after-chrome-step-1"><b>0 ms</b>Display tick. Chrome's compositor draws the frame the page finished during the previous interval.</div>
+    <div class="step" data-ss-id="the-frames-are-lost-after-chrome-step-2"><b>+0.3 ms</b>Chrome commits that frame to Core Animation. This is the hand-over to macOS.</div>
+    <div class="step" data-ss-id="the-frames-are-lost-after-chrome-step-3"><b>+0.4 ms</b>The page's rAF callback runs and draws the next frame; it reaches the compositor at +1.6 ms and waits for the next tick.</div>
+    <div class="step lost" data-ss-id="the-frames-are-lost-after-chrome-step-4"><b>+12 ms</b>The frame is due on the display. Usually it appears. Sometimes the window server shows the old one again.</div>
   </div>
-  <figure class="scroll">
+  <figure class="scroll" data-ss-id="the-frames-are-lost-after-chrome-figure-1">
     <svg viewBox="0 0 760 150" role="img" aria-label="Time from a frame's vsync timestamp to Chrome handing it to macOS. Shown frames: median 8.65 ms. Frames never shown: median 8.64 ms. The two ranges coincide.">
 <style>.t{font:13px -apple-system,Segoe UI,sans-serif;fill:#16181d}.s{font:11px -apple-system,Segoe UI,sans-serif;fill:#5f6672}.v{font:600 12px ui-monospace,Menlo,monospace;fill:#16181d}</style>
 <line x1="190.0" y1="18" x2="190.0" y2="104" stroke="#d9dce2"/><text class="s" x="190.0" y="120" text-anchor="middle">6 ms</text>
@@ -220,10 +223,12 @@
 </svg>
     <figcaption>Run 2, with a Chrome trace: 1505 frames matched one to one between the page, the trace and the recording. Chrome handed over the 68 frames that never appeared exactly as early as the others, about 11.2 ms before the refresh it was aiming for.</figcaption>
   </figure>
-  <p>So the page is not late and Chrome is not late. The window server had the frame and did not use it.</p>
+  <p data-ss-id="the-frames-are-lost-after-chrome-p-1">So the page is not late and Chrome is not late. The window server had the frame and did not use it.</p>
 
-  <h2>The skips follow the second screen</h2>
-  <figure class="scroll">
+  </section>
+<section data-ss-section="the-skips-follow-the-second-screen">
+<h2 data-ss-id="the-skips-follow-the-second-screen-h2-1">The skips follow the second screen</h2>
+  <figure class="scroll" data-ss-id="the-skips-follow-the-second-screen-figure-1">
     <svg viewBox="0 0 760 234" role="img" aria-label="Frames never shown per second on the built-in display: 22.5 per second with a 60 fps animation on the Dell, 1.1 per second with the Dell covered by a still window, and between 1.2 and 5.5 per second with the Dell as found.">
 <style>.t{font:13px -apple-system,Segoe UI,sans-serif;fill:#16181d}.v{font:600 13px -apple-system,Segoe UI,sans-serif;fill:#16181d}.s{font:11px -apple-system,Segoe UI,sans-serif;fill:#5f6672}</style>
 <text class="t" x="296" y="26" text-anchor="end">Dell showing a 60 fps animation (run 7)</text>
@@ -246,9 +251,9 @@
 </svg>
     <figcaption>Same page, same Chrome, 12 to 20 seconds each. Only the Dell changed: covered by a still window, left as it was, or covered by a window with a small 60 fps animation. The three "as found" runs were taken at different minutes.</figcaption>
   </figure>
-  <p>Three more observations tie the skips to the Dell's refresh, not to load in general.</p>
-  <h3>They fall on the Dell's 60 Hz grid</h3>
-  <div class="table-wrap"><table>
+  <p data-ss-id="the-skips-follow-the-second-screen-p-1">Three more observations tie the skips to the Dell's refresh, not to load in general.</p>
+  <h3 data-ss-id="the-skips-follow-the-second-screen-h3-1">They fall on the Dell's 60 Hz grid</h3>
+  <div class="table-wrap" data-ss-id="the-skips-follow-the-second-screen-table-wrap-1"><table>
     <thead><tr><th>Run</th><th class="num">Skips</th><th class="num">Gaps between skips that are a whole number of Dell refreshes</th></tr></thead>
     <tbody>
     <tr><td>2 (Dell as found)</td><td class="num">67</td><td class="num">66 of 66</td></tr>
@@ -257,9 +262,9 @@
 <tr><td>7 (Dell at 60 fps)</td><td class="num">438</td><td class="num">432 of 437</td></tr>
     </tbody>
   </table></div>
-  <p>The built-in panel refreshes twice per Dell refresh. If skips were unrelated to the Dell, half the gaps between them would be odd numbers of 120 Hz refreshes.</p>
-  <h3>A refresh is passed over when a new Dell frame is about to appear, and otherwise not</h3>
-  <figure class="scroll">
+  <p data-ss-id="the-skips-follow-the-second-screen-p-2">The built-in panel refreshes twice per Dell refresh. If skips were unrelated to the Dell, half the gaps between them would be odd numbers of 120 Hz refreshes.</p>
+  <h3 data-ss-id="the-skips-follow-the-second-screen-h3-2">A refresh is passed over when a new Dell frame is about to appear, and otherwise not</h3>
+  <figure class="scroll" data-ss-id="the-skips-follow-the-second-screen-figure-2">
     <svg viewBox="0 0 760 268" role="img" aria-label="Share of built-in display refreshes that showed nothing new. Run 4: 291 of 611 when a new Dell frame appears 5 to 6 ms later, 0 of 610 when a Dell frame appeared just before, 1 of 1216 with no new Dell frame nearby. Run 3: 311 of 1201 and 19 of 1200.">
 <style>.t{font:12.5px -apple-system,Segoe UI,sans-serif;fill:#16181d}.h{font:600 12.5px -apple-system,Segoe UI,sans-serif;fill:#16181d}.v{font:600 13px -apple-system,Segoe UI,sans-serif;fill:#16181d}.s{font:11px -apple-system,Segoe UI,sans-serif;fill:#5f6672}</style>
 <text class="h" x="0" y="26">Run 4 · Dell behind a still window, 30 updates a second</text>
@@ -284,11 +289,13 @@
 </svg>
     <figcaption>The two runs where every update of the Dell was logged as well. The built-in panel's refreshes alternate between two positions relative to the Dell's: 5 to 6 ms before one, or 2 to 4 ms after one. In run 4 the Dell got a new frame on only half of its refreshes, which gives a control inside the same 20 seconds: with no new Dell frame nearby, 1 built-in refresh in 1,216 was passed over.</figcaption>
   </figure>
-  <h3>The Dell is almost never still</h3>
-  <p>Even behind a full-screen still window the Dell was updated about 30 times a second; the changing region was the power and network readouts in its menu bar. With its windows as found, the Dell was updated on every one of its refreshes, over most of its area. The two displays also run on separate clocks: the Dell's period measured 16.6676 ms against 2 × 8.3333 ms, a drift of 56 µs per second, so the position of the Dell's refresh between the built-in panel's refreshes slides through a full cycle every 149 seconds. How much the skip rate changes over that cycle was not measured.</p>
+  <h3 data-ss-id="the-skips-follow-the-second-screen-h3-3">The Dell is almost never still</h3>
+  <p data-ss-id="the-skips-follow-the-second-screen-p-3">Even behind a full-screen still window the Dell was updated about 30 times a second; the changing region was the power and network readouts in its menu bar. With its windows as found, the Dell was updated on every one of its refreshes, over most of its area. The two displays also run on separate clocks: the Dell's period measured 16.6676 ms against 2 × 8.3333 ms, a drift of 56 µs per second, so the position of the Dell's refresh between the built-in panel's refreshes slides through a full cycle every 149 seconds. How much the skip rate changes over that cycle was not measured.</p>
 
-  <h2>Why nothing in the page saw it</h2>
-  <div class="table-wrap"><table>
+  </section>
+<section data-ss-section="why-nothing-in-the-page-saw">
+<h2 data-ss-id="why-nothing-in-the-page-saw-h2-1">Why nothing in the page saw it</h2>
+  <div class="table-wrap" data-ss-id="why-nothing-in-the-page-saw-table-wrap-1"><table>
     <thead><tr><th>Signal</th><th>What it measures</th><th>Sees a frame the window server dropped?</th></tr></thead>
     <tbody>
       <tr><td>rAF timestamps, <code>performance.now()</code>, dispatch lag</td><td>When the page was asked to draw</td><td class="no">No. Intervals stayed within 6.3 to 10.3 ms in every run.</td></tr>
@@ -297,8 +304,8 @@
       <tr><td>A recording of the composited screen</td><td>What the window server showed, refresh by refresh</td><td class="yes">Yes.</td></tr>
     </tbody>
   </table></div>
-  <p>Chrome 158 exposes a per-frame presentation time to pages, and it is tempting to trust it. On macOS it is not a measurement. Chrome gets no report from the window server; it computes the time from its own commit time and a fixed assumption about how late a commit can be (1.5 ms before a display time) and still make the following refresh (<a href="https://github.com/chromium/chromium/blob/158.0.8127.91/gpu/ipc/service/image_transport_surface_overlay_mac.mm"><code>GetDisplaytime</code></a>, whose comment notes the outcome is inconsistent near that margin). Checked frame by frame against the recording:</p>
-  <div class="table-wrap"><table>
+  <p data-ss-id="why-nothing-in-the-page-saw-p-1">Chrome 158 exposes a per-frame presentation time to pages, and it is tempting to trust it. On macOS it is not a measurement. Chrome gets no report from the window server; it computes the time from its own commit time and a fixed assumption about how late a commit can be (1.5 ms before a display time) and still make the following refresh (<a href="https://github.com/chromium/chromium/blob/158.0.8127.91/gpu/ipc/service/image_transport_surface_overlay_mac.mm"><code>GetDisplaytime</code></a>, whose comment notes the outcome is inconsistent near that margin). Checked frame by frame against the recording:</p>
+  <div class="table-wrap" data-ss-id="why-nothing-in-the-page-saw-table-wrap-2"><table>
     <thead><tr><th>Run</th><th class="num">Real skips</th><th class="num">Reported by Chrome</th><th class="num">Real ones among them</th><th class="num">Phantom</th></tr></thead>
     <tbody>
       <tr><td>7 (Dell at 60 fps)</td><td class="num">450</td><td class="num">0</td><td class="num">0</td><td class="num">0</td></tr>
@@ -306,37 +313,45 @@
       <tr><td>5 (Dell as found)</td><td class="num">25</td><td class="num">114</td><td class="num">10</td><td class="num">104</td></tr>
     </tbody>
   </table></div>
-  <p>It misses real skips and, when Chrome's commit time wanders around its assumed margin, reports ones that did not happen. The fork page offers it as an optional readout (<code>Pres probe</code>), labelled as an estimate.</p>
+  <p data-ss-id="why-nothing-in-the-page-saw-p-2">It misses real skips and, when Chrome's commit time wanders around its assumed margin, reports ones that did not happen. The fork page offers it as an optional readout (<code>Pres probe</code>), labelled as an estimate.</p>
 
-  <h2>The metric: read the screen</h2>
-  <p>Two ways to do it, both reading the same code strip.</p>
-  <h3>In the page</h3>
-  <p><a href="../120hz-sync-test-fable.html">120hz-sync-test-fable.html</a> draws the strip above the VSYNC pad. Press <strong>Screen check</strong> and share the entire screen the page is on: the page reads its own counter out of each captured frame and adds a third HUD line, <code>SCREEN … SKIP n (x/s) … SHOWN STREAK</code>. The lamp flashes <code>SCREEN SKIP</code>, the scope gets a pink mark, and <code>Saw Jerk</code> matches against it. Without the check the third line says <code>SCREEN UNCHECKED</code>, so a long <code>JS STREAK</code> can no longer be read as a clean screen.</p>
-  <h3>From the command line, for any page</h3>
-<pre>node tools/frame-truth/measure.mjs --url http://localhost:8936/your-page.html --inject --seconds 20</pre>
-  <p>It opens the page in a plain Chrome window on the built-in display, adds the strip if the page has none, records, and prints frames shown, refreshes held, frames never shown (with how many are proven by idle notices), frames off cadence, the page's own rAF statistics, and for each missing frame whether the page's rAF was late. <code>--other still</code> covers the other display with a still window for the duration; <code>--other anim</code> does the opposite. For the shape pages, compare <em>never shown</em> and <em>off cadence</em> per second between two versions under <code>--other still</code>: what remains above the still-Dell floor (about one a second in the one run taken) is the page's and Chrome's own doing.</p>
+  </section>
+<section data-ss-section="the-metric-read-the-screen">
+<h2 data-ss-id="the-metric-read-the-screen-h2-1">The metric: read the screen</h2>
+  <p data-ss-id="the-metric-read-the-screen-p-1">Two ways to do it, both reading the same code strip.</p>
+  <h3 data-ss-id="the-metric-read-the-screen-h3-1">In the page</h3>
+  <p data-ss-id="the-metric-read-the-screen-p-2"><a href="../120hz-sync-test-fable.html">120hz-sync-test-fable.html</a> draws the strip above the VSYNC pad. Press <strong>Screen check</strong> and share the entire screen the page is on: the page reads its own counter out of each captured frame and adds a third HUD line, <code>SCREEN … SKIP n (x/s) … SHOWN STREAK</code>. The lamp flashes <code>SCREEN SKIP</code>, the scope gets a pink mark, and <code>Saw Jerk</code> matches against it. Without the check the third line says <code>SCREEN UNCHECKED</code>, so a long <code>JS STREAK</code> can no longer be read as a clean screen.</p>
+  <h3 data-ss-id="the-metric-read-the-screen-h3-2">From the command line, for any page</h3>
+<pre data-ss-id="the-metric-read-the-screen-pre-1">node tools/frame-truth/measure.mjs --url http://localhost:8936/your-page.html --inject --seconds 20</pre>
+  <p data-ss-id="the-metric-read-the-screen-p-3">It opens the page in a plain Chrome window on the built-in display, adds the strip if the page has none, records, and prints frames shown, refreshes held, frames never shown (with how many are proven by idle notices), frames off cadence, the page's own rAF statistics, and for each missing frame whether the page's rAF was late. <code>--other still</code> covers the other display with a still window for the duration; <code>--other anim</code> does the opposite. For the shape pages, compare <em>never shown</em> and <em>off cadence</em> per second between two versions under <code>--other still</code>: what remains above the still-Dell floor (about one a second in the one run taken) is the page's and Chrome's own doing.</p>
   
 
-  <h2>What this means for 120 Hz work on this Mac</h2>
+  </section>
+<section data-ss-section="what-this-means-for-120-hz">
+<h2 data-ss-id="what-this-means-for-120-hz-h2-1">What this means for 120 Hz work on this Mac</h2>
   <ul>
-    <li><strong>A page cannot fix these skips.</strong> They happen after its frame has been accepted. A page can only avoid adding its own: late rAF callbacks and long frames are still what the first two HUD lines measure, and they still matter.</li>
-    <li><strong>Judge smoothness with the Dell quiet.</strong> A window repainting at 60 fps on the Dell cost the built-in panel about one frame in five. Anything that repaints continuously there (a streaming agent session, a spinner, a video) is a candidate.</li>
-    <li><strong>The rate will wander.</strong> The two displays' clocks drift, so the same Dell activity can cost many frames one minute and few the next. Compare runs taken close together, and repeat.</li>
-    <li><strong>A streak needs a named layer.</strong> <code>JS STREAK</code> is a statement about the page's scheduling. Only <code>SHOWN STREAK</code>, with the screen check on, is a statement about the screen.</li>
+    <li data-ss-id="what-this-means-for-120-hz-li-1"><strong>A page cannot fix these skips.</strong> They happen after its frame has been accepted. A page can only avoid adding its own: late rAF callbacks and long frames are still what the first two HUD lines measure, and they still matter.</li>
+    <li data-ss-id="what-this-means-for-120-hz-li-2"><strong>Judge smoothness with the Dell quiet.</strong> A window repainting at 60 fps on the Dell cost the built-in panel about one frame in five. Anything that repaints continuously there (a streaming agent session, a spinner, a video) is a candidate.</li>
+    <li data-ss-id="what-this-means-for-120-hz-li-3"><strong>The rate will wander.</strong> The two displays' clocks drift, so the same Dell activity can cost many frames one minute and few the next. Compare runs taken close together, and repeat.</li>
+    <li data-ss-id="what-this-means-for-120-hz-li-4"><strong>A streak needs a named layer.</strong> <code>JS STREAK</code> is a statement about the page's scheduling. Only <code>SHOWN STREAK</code>, with the screen check on, is a statement about the screen.</li>
   </ul>
 
-  <h2>Not established</h2>
+  </section>
+<section data-ss-section="not-established">
+<h2 data-ss-id="not-established-h2-1">Not established</h2>
   <ul>
-    <li><strong>The page's own Screen check on a real screen.</strong> Its decoder is tested (it reads the strip out of captured frames in about 0.1 ms each, and the same strip is what the recorder read in every run here), but the M5's screen locked before the check could be run against the recorder side by side. Until that is done, treat its <code>SKIP</code> count as unverified and the command-line recorder as the reference.</li>
-    <li><strong>The recorder's own cost.</strong> Recording a tight rectangle is cheap but not free for the window server. In runs 3 and 4 the whole Dell was logged as well, which adds work to each of its updates, and the counts were higher (16.9 and 14.5 per second); those runs were also taken at other minutes, so the recorder's share is not separated from the drift of the two clocks. The percentages above are therefore upper figures; without the Dell being logged, run 7 lost about one built-in frame per three Dell frames and run 6 about one per thirty.</li>
-    <li><strong>The mechanism inside the window server.</strong> The timing says the built-in panel's refresh is passed over when the Dell's refresh is being prepared. Why is not visible from outside.</li>
-    <li><strong>Other browsers, a native app, a single-display control.</strong> Not run. The Dell could not be detached from here.</li>
-    <li><strong>Your own Chrome profile.</strong> The runs used a fresh profile with default flags. Your profile may sit in different field-trial groups for Chrome's Mac presentation path.</li>
-    <li><strong>60 fps content on the 120 Hz panel.</strong> When each frame is submitted for two refreshes, a passed-over refresh should cost a late frame or nothing instead of a lost one. Not measured.</li>
+    <li data-ss-id="not-established-li-1"><strong>The page's own Screen check on a real screen.</strong> Its decoder is tested (it reads the strip out of captured frames in about 0.1 ms each, and the same strip is what the recorder read in every run here), but the M5's screen locked before the check could be run against the recorder side by side. Until that is done, treat its <code>SKIP</code> count as unverified and the command-line recorder as the reference.</li>
+    <li data-ss-id="not-established-li-2"><strong>The recorder's own cost.</strong> Recording a tight rectangle is cheap but not free for the window server. In runs 3 and 4 the whole Dell was logged as well, which adds work to each of its updates, and the counts were higher (16.9 and 14.5 per second); those runs were also taken at other minutes, so the recorder's share is not separated from the drift of the two clocks. The percentages above are therefore upper figures; without the Dell being logged, run 7 lost about one built-in frame per three Dell frames and run 6 about one per thirty.</li>
+    <li data-ss-id="not-established-li-3"><strong>The mechanism inside the window server.</strong> The timing says the built-in panel's refresh is passed over when the Dell's refresh is being prepared. Why is not visible from outside.</li>
+    <li data-ss-id="not-established-li-4"><strong>Other browsers, a native app, a single-display control.</strong> Not run. The Dell could not be detached from here.</li>
+    <li data-ss-id="not-established-li-5"><strong>Your own Chrome profile.</strong> The runs used a fresh profile with default flags. Your profile may sit in different field-trial groups for Chrome's Mac presentation path.</li>
+    <li data-ss-id="not-established-li-6"><strong>60 fps content on the 120 Hz panel.</strong> When each frame is submitted for two refreshes, a passed-over refresh should cost a late frame or nothing instead of a lost one. Not measured.</li>
   </ul>
 
-  <h2>The runs</h2>
-  <div class="table-wrap"><table>
+  </section>
+<section data-ss-section="the-runs">
+<h2 data-ss-id="the-runs-h2-1">The runs</h2>
+  <div class="table-wrap" data-ss-id="the-runs-table-wrap-1"><table>
     <thead><tr><th>Run</th><th>Dell</th><th class="num">Seconds</th><th class="num">Never shown</th><th class="num">Per second</th><th class="num">Proven by idle notice</th><th class="num">rAF interval, ms</th><th class="num">rAF over 1.5 refreshes</th><th class="num">Caught by Chrome's estimate</th><th>Note</th></tr></thead>
     <tbody>
     <tr><td>1</td><td>as found</td><td class="num">20.2</td><td class="num">80</td><td class="num"><strong>3.96</strong></td><td class="num">30</td><td class="num">7.30 to 9.40</td><td class="num">0</td><td class="num">13 of 80</td><td></td></tr>
@@ -348,7 +363,8 @@
 <tr><td>7</td><td>60 fps animation</td><td class="num">20.0</td><td class="num">450</td><td class="num"><strong>22.53</strong></td><td class="num">417</td><td class="num">6.37 to 10.32</td><td class="num">0</td><td class="num">0 of 450</td><td></td></tr>
     </tbody>
   </table></div>
-  <p class="meta">All runs: a 1100 × 520 px WebGL canvas drawing the strip, a colour flip and 30 moving bars, in a Chrome window on the built-in display, 120 frames a second, JavaScript about 0.1 ms a frame. Recordings, traces and the analysis scripts are in <code>tools/frame-truth</code>; the raw files of these runs are on the M5 under <code>~/drive.unsynced/artifacts/120hz-fable/runs</code>.</p>
+  <p class="meta" data-ss-id="the-runs-p-1">All runs: a 1100 × 520 px WebGL canvas drawing the strip, a colour flip and 30 moving bars, in a Chrome window on the built-in display, 120 frames a second, JavaScript about 0.1 ms a frame. Recordings, traces and the analysis scripts are in <code>tools/frame-truth</code>; the raw files of these runs are on the M5 under <code>~/drive.unsynced/artifacts/120hz-fable/runs</code>.</p>
+</section>
 </main>
 <script>
   for (const t of document.querySelectorAll('time[datetime]')) {

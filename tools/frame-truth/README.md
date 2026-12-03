@@ -50,6 +50,8 @@ Options:
 | `--pres` | on the fork page, also record Chrome's `presentationTime` per frame, to compare it with the screen |
 | `--trace` | also save a Chrome trace (`gpu`, `viz`) as `trace.json` |
 | `--flags "..."` | extra Chrome flags, e.g. `--enable-features=VSyncAlignedPresentation` |
+| `--native` | record `native-strip` (a plain Core Animation app drawing the same strip) instead of a page: a control for the browser |
+| `--no-record` | open and set up the page and read its trace, but record nothing (works with the screen locked) |
 | `--json` | print the whole summary as JSON; it is always saved as `runs/<tag>/summary.json` |
 
 The pieces also run alone:
