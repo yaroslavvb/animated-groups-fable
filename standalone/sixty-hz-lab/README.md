@@ -60,7 +60,10 @@ and the sources.
 both, at every shutter; every orbifold in both looks; re-posed frames; the gate; the Weave's techniques against one
 another and against what the theory says of a print that repeats; the presets; the rates.
 
-URL: `#m=spin&t=1.2&s=6&sh=1&g=0&sc=3333&l=page&r=auto&n=3&p=base.sharp_base.flow_full.sharp` (all optional).
+The page keeps its settings in the address once something is changed, for example
+`#m=slide&sl=24.50&sh=1&g=0&sc=weave&res=auto&n=6&p=b.sharp_b.flow_b.flow2_f.sharp_f.flow_b.flowT` (`m` motion, `tu` turns a
+second, `sl` slide, `sh` shutter, `g` blur-where, `sc` pattern, `lk` look, `res` size, `n` panes, `p` each pane's rate
+and technique; all optional).
 
 ## Not built
 

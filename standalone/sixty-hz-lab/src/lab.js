@@ -422,7 +422,9 @@ function hud() {
   const rate = pacer.known ? `This display refreshes ${fmtHz(pacer.hz)} times a second` : 'Measuring the display';
   const how = !pacer.known ? '' : d > 1 ? `; a ${fmtHz(hzOf('base'))} Hz pane is drawn on every ${d === 2 ? 'second' : d + 'th'} refresh` : pacer.hz < 100 ? '; it cannot show 120 Hz, so the panes below are 60 and 30' : '';
   const late = pacer.late ? ` · ${pacer.late} late ${pacer.late === 1 ? 'refresh' : 'refreshes'} so far` : '';
-  el.textContent = `${rate}${how}.${late}`;
+  // Safari gives a page framed from another site half the frames until it is tapped (a scroll or a drag does not do)
+  const framed = pacer.known && pacer.hz < 40 && window.parent !== window ? ' If this page is shown inside another, tap a pane: until then Safari gives it half the frames.' : '';
+  el.textContent = `${rate}${how}.${late}${framed}`;
   el.classList.toggle('warn', pacer.late > 30);
 }
 function setRunning(on) {

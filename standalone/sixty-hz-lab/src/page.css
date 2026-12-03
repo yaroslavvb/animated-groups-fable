@@ -56,7 +56,7 @@ label.check input { width: 20px; height: 20px; accent-color: var(--ink); }
 .status { font-size: 15px; color: var(--soft); margin: 6px 0 2px; min-height: 1.5em; }
 .status.warn { color: var(--warn); }
 #jump-out { font-size: 15px; color: var(--ink); margin: 2px 0 10px; min-height: 1.5em; }
-#fail { border: 1px solid var(--warn); color: var(--warn); border-radius: 10px; padding: 10px 12px; margin: 10px 0; }
+#fail { border: 1px solid var(--warn); color: var(--warn); border-radius: 6px; padding: 10px 12px; margin: 10px 0; }
 
 /* ---- the panes: the cards are laid out here; the one canvas lies under them */
 #stage { position: relative; margin-top: 6px; }
@@ -97,12 +97,12 @@ th { background: var(--wash); font-weight: 600; }
 td.yes { font-weight: 600; }
 td.no { color: var(--warn); font-weight: 600; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 14px 0; }
-.tile { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.tile { border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; }
 .tile .big { font-size: clamp(26px, 4vw, 34px); font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .tile .what { font-size: 15px; color: var(--soft); margin-top: 4px; }
 ol.sources { padding-left: 1.4em; font-size: 15px; max-width: 86ch; }
 ol.sources li { margin: 6px 0; }
-.callout { border-left: 4px solid var(--ink); background: var(--wash); padding: 10px 14px; border-radius: 0 10px 10px 0; max-width: 78ch; margin: 14px 0; }
+.callout { border: 1px solid var(--line); background: var(--wash); padding: 12px 14px; border-radius: 6px; max-width: 78ch; margin: 14px 0; }
 /* a narrow screen: what to try, then the panes, then the finer controls */
 @media (max-width: 700px) {
   main { display: flex; flex-direction: column; }
