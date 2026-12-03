@@ -1,0 +1,9 @@
+{
+  "name": "sixty-hz-lab",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "node tools/check.mjs"
+  }
+}

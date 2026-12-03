@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>60 Hz motion lab</title>
+<meta name="description" content="One pattern, one motion, several ways of drawing a frame, side by side: what makes a fast spin look clean at 60 Hz.">
+<style>/*__INLINE_CSS__*/</style>
+</head>
+<body>
+<!--__MATH_CACHE__-->
+<main>
+  <h1>60 Hz motion lab</h1>
+  <p class="lede">One pattern and one motion, drawn several ways at the same moments. Rest your eyes on one spot of a pane and let the pattern spin past: where an edge breaks into several copies, the frames are too sharp for the rate they are shown at. For the flicker of a print that repeats, press "The Weave, scrolled fast".</p>
+
+  <div id="fail" hidden></div>
+
+  <div class="controls" aria-label="Controls">
+    <div class="row">
+      <span class="name">Try</span>
+      <span class="seg presets" role="group" aria-label="Settings worth a look">
+        <button type="button" data-preset="spin">A fast spin</button>
+        <button type="button" data-preset="lines">Thin lines, spinning</button>
+        <button type="button" data-preset="weave">The Weave, scrolled fast</button>
+        <button type="button" data-preset="slow">A slow drag</button>
+      </span>
+    </div>
+    <div class="row">
+      <span class="name">Motion</span>
+      <span class="seg" role="group" aria-label="Motion">
+        <button type="button" data-motion="spin" aria-pressed="true">Spin</button>
+        <button type="button" data-motion="slide" aria-pressed="false">Slide</button>
+        <button type="button" data-motion="both" aria-pressed="false">Both</button>
+        <button type="button" data-motion="hand" aria-pressed="false">By hand</button>
+      </span>
+      <button type="button" class="plain" id="pause" aria-pressed="false">Pause</button>
+      <button type="button" class="plain" id="step" disabled>One frame on</button>
+      <span id="hand-hint" hidden>Drag to slide; drag with Shift, or turn two fingers, to spin; let go while moving and it runs on.</span>
+    </div>
+    <div class="row">
+      <span class="name">Spin</span>
+      <span class="slider"><input type="range" id="turns" min="0" max="1" step="0.001" aria-label="Turns a second"><output id="turns-out" for="turns"></output></span>
+      <span class="name">Slide</span>
+      <span class="slider"><input type="range" id="slide" min="0" max="1" step="0.001" aria-label="Slide speed"><output id="slide-out" for="slide"></output></span>
+    </div>
+    <div class="row">
+      <span class="name">Shutter</span>
+      <span class="seg" role="group" aria-label="How much of a frame the shutter is open">
+        <button type="button" data-shutter="0.3" aria-pressed="false">open 30 % of a frame</button>
+        <button type="button" data-shutter="0.5" aria-pressed="false">50 %</button>
+        <button type="button" data-shutter="1" aria-pressed="true">100 %</button>
+        <button type="button" data-shutter="2" aria-pressed="false">2 frames</button>
+        <button type="button" data-shutter="tent" aria-pressed="false">a tent over 2</button>
+      </span>
+      <span class="name">Blur where</span>
+      <span class="seg" role="group" aria-label="Where the blur is applied">
+        <button type="button" data-gate="0" aria-pressed="true">everywhere</button>
+        <button type="button" data-gate="3" aria-pressed="false">above 3 px a frame</button>
+        <button type="button" data-gate="8" aria-pressed="false">above 8 px</button>
+      </span>
+    </div>
+    <div class="row">
+      <span class="name">Picture</span>
+      <span class="seg" role="group" aria-label="What is drawn">
+        <button type="button" data-look="page" aria-pressed="true">as on the page</button>
+        <button type="button" data-look="lines" aria-pressed="false">lines only</button>
+      </span>
+      <select id="scene" aria-label="Which pattern"></select>
+      <span class="slider" id="width-wrap" hidden><input type="range" id="width" min="0.6" max="5" step="0.1" aria-label="Line width"><output id="width-out" for="width"></output></span>
+    </div>
+    <div class="row">
+      <span class="name">Drawn at</span>
+      <span class="seg" role="group" aria-label="Resolution while moving">
+        <button type="button" data-res="auto" aria-pressed="true">the page's moving size</button>
+        <button type="button" data-res="full" aria-pressed="false">full</button>
+        <button type="button" data-res="half" aria-pressed="false">half</button>
+      </span>
+      <span class="name">Panes</span>
+      <span class="seg" role="group" aria-label="How many panes">
+        <button type="button" data-count="1" aria-pressed="false">1</button>
+        <button type="button" data-count="2" aria-pressed="false">2</button>
+        <button type="button" data-count="3" aria-pressed="true">3</button>
+        <button type="button" data-count="4" aria-pressed="false">4</button>
+        <button type="button" data-count="6" aria-pressed="false">6</button>
+      </span>
+      <label class="check"><input type="checkbox" id="dot"> a dot to rest the eye on</label>
+    </div>
+  </div>
+
+  <p class="status" id="hud" aria-live="polite"></p>
+  <p id="jump-out"></p>
+
+  <div id="stage">
+    <div id="canvas-host"></div>
+    <div id="grid"></div>
+  </div>
+
+  <!--__READING__-->
+</main>
+<script>/*__INLINE_JS__*/</script>
+</body>
+</html>

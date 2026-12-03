@@ -1,0 +1,146 @@
+  <section class="reading" aria-label="What the lab shows">
+    <h2>What cures it is a shutter, not the rate</h2>
+    <div class="tiles">
+      <div class="tile"><div class="big">\(v/f\)</div><div class="what">how far apart the copies of an edge are for a still eye: the travel of one frame. 120 Hz halves the gap; it does not close it.</div></div>
+      <div class="tile"><div class="big">1 frame</div><div class="what">of blur along the motion joins the copies into one smear. At 120 Hz the same cure is half as long.</div></div>
+      <div class="tile"><div class="big">2 light passes</div><div class="what">is what that blur costs on the page: one sharp picture, averaged along the flow of the motion it already knows.</div></div>
+    </div>
+
+    <figure class="figure narrow">
+      <svg viewBox="0 0 480 268" role="img" aria-label="A dark line crossing a still eye during four 60 hertz frames, drawn five ways: sharp frames at 60 hertz leave four dark copies, sharp frames at 120 hertz eight fainter copies half as far apart, a half-frame shutter four grey blocks with gaps, and a whole-frame shutter at either rate one even smear.">
+        <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" fill="#16181d">
+          <text x="20" y="18">60 Hz, sharp frames</text>
+          <g fill="#16181d" opacity="0.88"><rect x="20" y="26" width="12" height="20"/><rect x="120" y="26" width="12" height="20"/><rect x="220" y="26" width="12" height="20"/><rect x="320" y="26" width="12" height="20"/></g>
+          <path d="M26 52 V58 H126 V52" fill="none" stroke="#5b616e" stroke-width="1"/><text x="76" y="72" text-anchor="middle" font-size="13" fill="#5b616e">v / f</text>
+
+          <text x="20" y="96">120 Hz, sharp frames</text>
+          <g fill="#16181d" opacity="0.44"><rect x="20" y="104" width="12" height="20"/><rect x="70" y="104" width="12" height="20"/><rect x="120" y="104" width="12" height="20"/><rect x="170" y="104" width="12" height="20"/><rect x="220" y="104" width="12" height="20"/><rect x="270" y="104" width="12" height="20"/><rect x="320" y="104" width="12" height="20"/><rect x="370" y="104" width="12" height="20"/></g>
+
+          <text x="20" y="150">60 Hz, shutter open half of each frame</text>
+          <g fill="#16181d" opacity="0.22"><rect x="20" y="158" width="62" height="20"/><rect x="120" y="158" width="62" height="20"/><rect x="220" y="158" width="62" height="20"/><rect x="320" y="158" width="62" height="20"/></g>
+
+          <text x="20" y="204">60 Hz or 120 Hz, shutter open the whole frame</text>
+          <rect x="20" y="212" width="412" height="20" fill="#16181d" opacity="0.11"/>
+          <text x="20" y="254" font-size="13" fill="#5b616e">The last row is also what a really moving line leaves on a still eye.</text>
+        </g>
+      </svg>
+      <figcaption>A dark line crossing a still eye in four 60 Hz frames. The eye adds up what each frame shows where it shows it.</figcaption>
+    </figure>
+
+    <div class="prose">
+      <p>Both things you described are this picture. Spin the pattern with your eyes at rest and every edge is drawn at a few places a frame's travel apart: the ghost copies. Slide the Weave and its bands, which repeat, are drawn half a step on in each frame: two pictures taking turns, which is the flicker.</p>
+    </div>
+
+    <h2>How much each shutter leaves</h2>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Shutter</th><th>Copies of an edge, still eye</th><th>The Weave's bands at half a step a frame</th><th>Length of the smear</th></tr></thead>
+        <tbody>
+          <tr><td>sharp frames</td><td class="no">1</td><td class="no">1</td><td>none</td></tr>
+          <tr><td>open 30 % of a frame</td><td>0.86</td><td>0.96</td><td>0.3 of a frame's travel</td></tr>
+          <tr><td>50 % (film's 180°)</td><td>0.64</td><td>0.90</td><td>0.5</td></tr>
+          <tr><td>100 %</td><td class="yes">0</td><td>0.64</td><td>1</td></tr>
+          <tr><td>2 frames</td><td class="yes">0</td><td class="yes">0</td><td>2</td></tr>
+          <tr><td>a tent over 2 frames</td><td class="yes">0</td><td>0.41</td><td>2, most of it in the middle 1</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="caption">The share of the unwanted pattern each frame still carries: its first wave, for steady motion. A shutter open for \(s\) frames leaves \(\left|\mathrm{sinc}\,(k s)\right|\) of the \(k\)-th copy pattern of an edge, and \(\left|\mathrm{sinc}\,(s\,u/p)\right|\) of a print of period \(p\) moved \(u\) a frame, with \(\mathrm{sinc}\,x = \sin \pi x / \pi x\); a tent over two frames leaves the square of the one-frame value. These numbers are my own working from sampling theory. The sources below give the direction, not the numbers.</p>
+
+    <figure class="figure narrow">
+      <!--__FIG_SHUTTERS__-->
+      <figcaption>A print that repeats, slid faster and faster: how much of its bands a frame still shows. Sharp frames show all of it at every speed; near half a step a frame that is flicker, near a whole step the bands seem to stand still.</figcaption>
+    </figure>
+
+    <h2>What each pane does</h2>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Pane</th><th>How a frame is made</th><th>Cost</th><th>What to look for</th></tr></thead>
+        <tbody>
+          <tr><td>Sharp frames</td><td>One picture, at the frame's moment. What both pages do now.</td><td>1 picture</td><td>Copies of every edge; the Weave flickers.</td></tr>
+          <tr><td>Blur along the motion</td><td>One sharp picture, then averaged along the motion's own flow: the picture a moment ago at a point is the present picture at the point moved back. Two passes of 8 samples, which is 64 moments.</td><td>1 picture + 2 light passes</td><td>No copies. Edges as soft as a frame's travel there: sharp at the still point of a spin, soft at the rim.</td></tr>
+          <tr><td>The same, 2 frames or a tent</td><td>The shutter held open for two frames, evenly or rising and falling.</td><td>the same; a tent 3 passes</td><td>What the Weave needs at half a step a frame.</td></tr>
+          <tr><td>8 or 32 pictures averaged</td><td>The picture drawn that many times within the frame.</td><td>8 or 32 pictures</td><td>Exact with enough pictures. With too few, that many copies: try 8 at a fast spin.</td></tr>
+          <tr><td>Grain</td><td>Every pixel draws its own moment of the frame.</td><td>1 picture (or 4)</td><td>The blur as fine noise in place of copies.</td></tr>
+          <tr><td>Trail</td><td>Half of the last shown frame left under the new one.</td><td>1 picture + 1 pass</td><td>More copies, fainter. The gaps stay.</td></tr>
+          <tr><td>Re-posed</td><td>Shaded on every other frame; in between, the last picture carried along by the motion.</td><td>half a picture a frame</td><td>The same as sharp. A fallback for when shading is slow, not a cure.</td></tr>
+          <tr><td>Soft edges by rule (the Weave)</td><td>No moments at all: each band is spread over the stretch it travels across a pixel.</td><td>1 picture</td><td>What a 2D canvas can draw. Differs from the true blur only where two bands cross.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Should the pages lock to 60 Hz?</h2>
+    <div class="callout">A fixed 60 Hz steadies the pacing and cures neither artifact: the copies end up twice as far apart as at 120 Hz, and the Weave starts to flicker at half the speed. What cures them is one frame of blur along the motion, wherever a frame moves the picture more than a few pixels. With it, 60 Hz is clean for a still eye; 120 Hz with the same shutter is the same picture with half the smear.</div>
+    <div class="prose">
+      <ul class="findings">
+        <li><strong>The copies are sampling, not a fault of the display.</strong> For a still eye they lie one frame's travel apart <a href="#s3">[3]</a>. With black radial lines on a spinning white card and a fixed gaze, they went away near 280 Hz at 30° a second <a href="#s2">[2]</a>: neither 60 nor 120 is close.</li>
+        <li><strong>A spin is where blur costs least.</strong> The eye follows one straight velocity at most <a href="#s6">[6]</a> and hardly turns about its own line of sight (a gain of 0.16 at best <a href="#s7">[7]</a>), so nearly every edge of a spinning pattern crosses a retina that is not following it.</li>
+        <li><strong>One frame of blur is the known cure.</strong> A filter in time makes the rate needed independent of speed <a href="#s1">[1]</a>; viewers' ratings of strobing fall as the shutter opens <a href="#s5">[5]</a>; and the blur needed is one frame time, so it shrinks as the rate rises <a href="#s9">[9]</a>.</li>
+        <li><strong>The price is paid when the eye follows.</strong> A slow drag that you track is smeared by the blur, on top of the smear a hold-type display already gives a tracked edge <a href="#s8">[8]</a>. Steps under about 0.2° a frame go unnoticed <a href="#s4">[4]</a>, which is 6 to 9 CSS px at usual distances (my conversion). So blur only above that: the lab's "Blur where".</li>
+        <li><strong>The cheap way is as good as the dear one.</strong> In this lab's check, one picture smeared along the motion matches 32 pictures averaged to between 1.1 and 1.5 of 255 levels, for spins, slides and both.</li>
+        <li><strong>A few pictures averaged are a few copies</strong> once a frame moves the picture by more line widths than there are pictures <a href="#s11">[11]</a>. Grain turns the copies into noise instead <a href="#s12">[12]</a>.</li>
+        <li><strong>A trail is not a blur.</strong> It lays fainter copies at the same spacing and fills no gap. Re-posing gains nothing while the page draws every refresh.</li>
+        <li><strong>The Weave's flicker is not slowness.</strong> The page paints it in 0.3 ms. Its bands repeat every 80 to 100 px, and a flick moves it half of that in a frame. One frame of shutter still leaves 64 % there; two frames leave none. Or keep the speed down: a cap, or zooming out as it rises <a href="#s17">[17]</a>.</li>
+      </ul>
+    </div>
+
+    <h2>What browsers already do on a 120 Hz screen</h2>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Where</th><th>Frames a page's script gets</th><th>Note</th></tr></thead>
+        <tbody>
+          <tr><td>Safari on Mac, iPhone and iPad</td><td>60</td><td>The default; a feature flag lifts it <a href="#s19">[19]</a>.</td></tr>
+          <tr><td>Every other browser on iPhone and iPad</td><td>60</td><td>They run on WebKit, and no setting reaches them <a href="#s22">[22]</a>.</td></tr>
+          <tr><td>Chrome on Android, since version 145</td><td>half the screen's rate</td><td>Scrolling and CSS motion stay at the full rate <a href="#s24">[24]</a>.</td></tr>
+          <tr><td>Chrome and Firefox on a desktop</td><td>the screen's rate</td><td>A page that wants 60 must skip refreshes itself <a href="#s23">[23]</a>.</td></tr>
+          <tr><td>Safari: a page framed from another site, before a tap in it; Low Power Mode</td><td>half of the above</td><td>A scroll or a drag does not lift it; a tap does <a href="#s20">[20]</a> <a href="#s21">[21]</a>. Spacesheep's viewer frames pages this way.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="prose">
+      <p>No web API sets a frame rate <a href="#s25">[25]</a>. To hold 60 on a faster screen, count refreshes and draw on every second one, move the picture by one constant step per drawn frame, and measure the screen's interval over many frames: a single timestamp may be good to 1 ms only <a href="#s26">[26]</a>. A MacBook Pro's owner can set the panel itself to 60 Hz <a href="#s27">[27]</a>; a page cannot.</p>
+      <p>Some of what looks like ghosting is the panel. A mini-LED MacBook Pro's pixels take 40 to 70 ms to change <a href="#s28">[28]</a>, which trails at any rate. OLED iPhones and iPads dim by flashing 240 or 480 times a second <a href="#s29">[29]</a>: several flashes within one 60 Hz frame, so an edge the eye follows can show faint copies no page can remove (my inference).</p>
+    </div>
+
+    <h2>Not built, not checked</h2>
+    <div class="prose">
+      <ul class="findings">
+        <li><strong>Not built:</strong> a speed cap or zoom-out with speed <a href="#s17">[17]</a>; less contrast or detail as speed rises <a href="#s1">[1]</a>; stretching the picture along its motion <a href="#s18">[18]</a>; black frames, which make things worse for a still eye <a href="#s8">[8]</a>; the Weave on a hyperbolic pattern (the lab's is the plane only); the pages' 3D figures.</li>
+        <li><strong>Neither page is changed.</strong> The lab reads their code and draws with it.</li>
+        <li><strong>Not checked by eye.</strong> The lab was run in a headless Chrome with the clock held by hand, which settles that the pictures are right, not how they look. A real 120 Hz screen, Safari, a phone and an iPad are still to be seen.</li>
+      </ul>
+    </div>
+
+    <h2>Sources</h2>
+    <ol class="sources">
+      <li id="s1">Watson, Ahumada, Farrell, <a data-source href="https://ntrs.nasa.gov/api/citations/19830025267/downloads/19830025267.pdf">The Window of Visibility</a>, NASA TP 2211, 1983.</li>
+      <li id="s2">Mackin, Noland, Bull, <a data-source href="https://research-information.bris.ac.uk/ws/portalfiles/portal/91903005/ICIP_FINAL.pdf">The Visibility of Motion Artifacts and their Effect on Motion Quality</a>, IEEE ICIP 2016.</li>
+      <li id="s3">Mackin, Noland, Bull, <a data-source href="https://research-information.bris.ac.uk/ws/portalfiles/portal/184363894/Dave_Bull_High_Frame_Rates_and_the_Visibility_of_Motion_Artifacts.pdf">High Frame Rates and the Visibility of Motion Artifacts</a>, SMPTE Motion Imaging Journal, 2017.</li>
+      <li id="s4">Hoffman, Karasev, Banks, <a data-source href="https://pmc.ncbi.nlm.nih.gov/articles/PMC3092720/">Temporal presentation protocols in stereoscopic displays</a>, Journal of the SID, 2011.</li>
+      <li id="s5">Selfridge, Noland, <a data-source href="https://downloads.bbc.co.uk/rd/pubs/whp/whp-pdf-files/WHP328.pdf">Visibility of Motion Blur and Strobing Artefacts in Video at 100 Frames per Second</a>, BBC R&amp;D White Paper 328, 2016.</li>
+      <li id="s6">Noland, <a data-source href="https://downloads.bbc.co.uk/rd/pubs/whp/whp-pdf-files/WHP282.pdf">The Application of Sampling Theory to Television Frame Rate Requirements</a>, BBC R&amp;D White Paper 282, 2014.</li>
+      <li id="s7">Farooq, Proudlock, Gottlob, <a data-source href="https://pmc.ncbi.nlm.nih.gov/articles/PMC1772190/">Torsional optokinetic nystagmus: normal response characteristics</a>, British Journal of Ophthalmology, 2004.</li>
+      <li id="s8">Rejhon, <a data-source href="https://blurbusters.com/the-stroboscopic-effect-of-finite-framerate-displays/">The Stroboscopic Effect of Finite Frame Rate Displays</a>, Blur Busters, 2019.</li>
+      <li id="s9">Blur Busters, <a data-source href="https://blurbusters.com/frame-generation-essentials-interpolation-extrapolation-and-reprojection/">Frame Generation Essentials</a>, 2023.</li>
+      <li id="s10">Haeberli, Akeley, <a data-source href="https://graphics.stanford.edu/courses/cs248-02/haeberli-akeley-accumulation-buffer-sig90.pdf">The Accumulation Buffer</a>, SIGGRAPH 1990: many pictures averaged.</li>
+      <li id="s11">Keller, Heidrich, <a data-source href="https://www.cs.ubc.ca/~heidrich/Projects/InterleavedSampling/mblur.htm">Interleaved Sampling for Motion Blur</a>, 2001.</li>
+      <li id="s12">Cook, <a data-source href="https://www.cs.cmu.edu/afs/cs/academic/class/15462-s15/www/lec_slides/p51-cook.pdf">Stochastic Sampling in Computer Graphics</a>, ACM Transactions on Graphics, 1986.</li>
+      <li id="s13">Jimenez, <a data-source href="https://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare/">Next Generation Post Processing in Call of Duty: Advanced Warfare</a>, SIGGRAPH 2014: the noise the Grain pane uses.</li>
+      <li id="s14">Rosado, <a data-source href="https://developer.nvidia.com/gpugems/gpugems3/part-iv-image-effects/chapter-27-motion-blur-post-processing-effect">Motion Blur as a Post-Processing Effect</a>, GPU Gems 3, 2007: one picture blurred along its velocity.</li>
+      <li id="s15">McGuire, Hennessy, Bukowski, Osman, <a data-source href="https://casual-effects.com/research/McGuire2012Blur/McGuire12Blur.pdf">A Reconstruction Filter for Plausible Motion Blur</a>, I3D 2012: rotation is the hard case when the motion is not known exactly.</li>
+      <li id="s16">Navarro, Castillo, Serón, Gutierrez, <a data-source href="https://graphics.unizar.es/papers/Navarro_tap2011.pdf">Perceptual considerations for motion blur rendering</a>, 2011: viewers of film-like clips preferred a half-frame shutter to a whole one.</li>
+      <li id="s17">Igarashi, Hinckley, <a data-source href="https://www-ui.is.s.u-tokyo.ac.jp/~takeo/papers/uist2000.pdf">Speed-dependent Automatic Zooming for Browsing Large Documents</a>, UIST 2000.</li>
+      <li id="s18">Apple, <a data-source href="https://developer.apple.com/videos/play/wwdc2018/803/">Designing Fluid Interfaces</a>, WWDC 2018, session 803: motion stretch.</li>
+      <li id="s19">WebKit, <a data-source href="https://github.com/WebKit/WebKit/blob/main/Source/WTF/Scripts/Preferences/UnifiedWebPreferences.yaml">UnifiedWebPreferences.yaml</a>: "Prefer page rendering updates near 60 frames per second", on by default except on visionOS. Read 2 Dec 2026.</li>
+      <li id="s20">WebKit, <a data-source href="https://github.com/WebKit/WebKit/blob/main/Source/WebCore/platform/graphics/AnimationFrameRate.cpp">AnimationFrameRate.cpp</a>: what halves the rate. Read 2 Dec 2026.</li>
+      <li id="s21">WebKit bug <a data-source href="https://bugs.webkit.org/show_bug.cgi?id=213344">213344</a>: the framed-page throttle, and which gestures lift it.</li>
+      <li id="s22">WebKit bug <a data-source href="https://bugs.webkit.org/show_bug.cgi?id=294338">294338</a>: no 120 Hz for apps built on WKWebView.</li>
+      <li id="s23">Chromium, <a data-source href="https://chromium.googlesource.com/chromium/src/+/HEAD/cc/base/features.cc">cc/base/features.cc</a>: the 60 Hz main-thread throttle, on by default on Android only. Read 2 Dec 2026.</li>
+      <li id="s24">Chromium commit <a data-source href="https://github.com/chromium/chromium/commit/1f5c459f0473">1f5c459f0473</a>, December 2025: script-driven frames at half the screen's rate on Android.</li>
+      <li id="s25">WHATWG HTML issues <a data-source href="https://github.com/whatwg/html/issues/5025">5025</a> and <a data-source href="https://github.com/whatwg/html/issues/8031">8031</a>: requests for a frame-rate API, both open.</li>
+      <li id="s26">MDN, <a data-source href="https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame">Window: requestAnimationFrame()</a>.</li>
+      <li id="s27">Apple Support, <a data-source href="https://support.apple.com/en-us/102297">Change the refresh rate on your MacBook Pro or Apple display</a>.</li>
+      <li id="s28">Notebookcheck, <a data-source href="https://www.notebookcheck.net/Apple-MacBook-Pro-14-2024-review-The-M4-Pro-and-matte-display-are-massive-upgrades.914597.0.html">Apple MacBook Pro 14 2024 review</a>, and its <a data-source href="https://www.notebookcheck.net/Apple-MacBook-Pro-16-2024-review.917793.0.html">MacBook Pro 16 2024 review</a>.</li>
+      <li id="s29">Notebookcheck, <a data-source href="https://www.notebookcheck.net/Apple-iPhone-17-Pro-review-Faster-longer-further-Is-that-enough.1140998.0.html">Apple iPhone 17 Pro review</a>; DxOMark, <a data-source href="https://www.dxomark.com/apple-iphone-17-display-test/">Apple iPhone 17 Display test</a>.</li>
+    </ol>
+  </section>
