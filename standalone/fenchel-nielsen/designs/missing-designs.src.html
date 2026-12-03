@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Designs for the missing surfaces — Spacetime Groups</title>
+<meta name="description" content="What the audit of supported surfaces lists as missing in Fenchel–Nielsen or in Two features, two handles, one gap at a time: what is not obvious about it, a design, and what Fenchel–Nielsen would reuse. Friezes are built; the rest are proposals.">
+<link rel="stylesheet" href="css/style.css?v=collapsible-header-v1">
+<script defer src="js/site-header.js?v=collapsible-header-v1"></script>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎞️</text></svg>">
+<style>
+  main.wide { max-width: 1040px; }
+  .crumbs { font-size: 0.9rem; margin: 0 0 0.6rem; }
+  .asked { border-left: 3px solid var(--accent); padding: 0.2rem 0 0.2rem 0.9rem; margin: 1rem 0 1.4rem; color: var(--ink); font-style: italic; }
+  .asked small { display: block; font-style: normal; color: var(--muted); margin-top: 0.3rem; }
+  .tbl-wrap { overflow-x: auto; margin: 0.8rem 0 1.4rem; }
+  table.d { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+  table.d th, table.d td { border: 1px solid var(--rule); padding: 0.45rem 0.6rem; vertical-align: top; text-align: left; }
+  table.d th { background: var(--panel); font-weight: 650; white-space: nowrap; }
+  table.d td.sig { white-space: nowrap; font-weight: 650; }
+  .pill { display: inline-block; padding: 0.05rem 0.5rem; border-radius: 999px; font-size: 0.78rem; font-weight: 650; white-space: nowrap; border: 1px solid transparent; }
+  .built { background: #d9f2e6; color: #0b5d3b; border-color: #9fd8bd; }
+  .prop { background: #fdf0d5; color: #7a4a00; border-color: #efd08f; }
+  @media (prefers-color-scheme: dark) { .built { background: #0f3a2a; color: #9be3c2; border-color: #1f6a4c; } .prop { background: #3f2f0c; color: #f2cf85; border-color: #6d5215; } }
+  section.design { border-top: 1px solid var(--rule); padding-top: 1.2rem; margin-top: 2rem; }
+  section.design h2 { margin: 0 0 0.3rem; }
+  .what { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr); gap: 0.45rem 1rem; margin: 0.9rem 0; }
+  .what dt { font-weight: 650; color: var(--muted); }
+  .what dd { margin: 0; }
+  @media (max-width: 640px) { .what { grid-template-columns: 1fr; gap: 0.1rem 0; } .what dd { margin-bottom: 0.6rem; } }
+  .seven { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.9rem 1rem; margin: 1rem 0 1.4rem; }
+  @media (max-width: 720px) { .seven { grid-template-columns: 1fr; } }
+  .seven figure { margin: 0; }
+  .seven img { display: block; width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--rule); }
+  .seven figcaption { font-size: 0.88rem; margin-top: 0.3rem; color: var(--muted); }
+  .seven figcaption b { color: var(--ink); }
+  figure.dia { margin: 1rem 0 1.2rem; }
+  figure.dia svg { display: block; width: 100%; max-width: 760px; height: auto; }
+  figure.dia figcaption { font-size: 0.88rem; color: var(--muted); margin-top: 0.3rem; max-width: 760px; }
+  .dia .tone { fill: #9ad5ca; } .dia .ink { stroke: #22222a; fill: none; stroke-width: 1.6; } .dia .mir { stroke: #d55e00; fill: none; stroke-width: 2.4; }
+  .dia .open { stroke: #22222a; fill: none; stroke-width: 1.6; stroke-dasharray: 5 5; } .dia .cut { stroke: #e69f00; fill: none; stroke-width: 2.4; stroke-dasharray: 7 5; }
+  .dia .cone { fill: #0072b2; } .dia text { font: 13px system-ui, sans-serif; fill: #22222a; } .dia .lab { font-weight: 650; }
+  @media (prefers-color-scheme: dark) { .dia .ink, .dia .open { stroke: #e8e8ee; } .dia text { fill: #e8e8ee; } .dia .tone { fill: #24544c; } }
+</style>
+</head>
+<body>
+<!--__SITE_HEADER__-->
+
+<main class="wide">
+  <p class="crumbs"><a href="fenchel-nielsen-supported-surfaces.html">← List of supported surfaces</a></p>
+  <h1>Designs for the missing surfaces</h1>
+  <p class="subtitle">What the audit lists as missing in <a href="fenchel-nielsen-cut.html">Fenchel–Nielsen</a> or in <a href="two-features-two-handles.html">Two features, two handles</a>, one gap at a time: what is not obvious about it, a design, and what Fenchel–Nielsen would reuse. The friezes are built; the rest are proposals, and nothing in them has been judged.</p>
+
+  <p class="asked">“go through suggestions in [the list of supported surfaces] and implement features like Frieze groups in [Two features, two handles]. Want to figure out designs for current missing things (like Frieze) or what's not obvious to do. This will be later used for Fenchel–Nielsen stuff”<small>The ask, Wed 2 Dec 2026.</small></p>
+
+  <div class="tbl-wrap">
+    <table class="d">
+      <thead><tr><th>Gap</th><th>Where</th><th>Now</th><th>The design in a line</th></tr></thead>
+      <tbody>
+        <tr><td><a href="#frieze">The seven friezes</a>, 22∞ …</td><td>Two features</td><td><span class="pill built">Built 2 Dec</span></td><td>On the plane an ∞ is a slide and the orbifold has an end. The tile has an open edge towards it. One number, its size: shown still.</td></tr>
+        <tr><td>Five or six cone points with a cusp, 2222∞</td><td>Two features</td><td><span class="pill built">Fixed 2 Dec</span></td><td>Shown still. They were taken for the families with a cut a pair, and threw.</td></tr>
+        <tr><td><a href="#open">Open funnels</a>, 22f</td><td>Two features</td><td><span class="pill prop">Proposal</span></td><td>The same open edge, on the funnel's cuff. (Built in Fenchel–Nielsen, 2 Dec.)</td></tr>
+        <tr><td><a href="#flat">Flat, with a number of shape</a>: o, ∗∗, ××, 22∗ …</td><td>both</td><td><span class="pill prop">Proposal</span></td><td>Fix the area. The number is a feature's own Length, and tied features share a card.</td></tr>
+        <tr><td><a href="#cross">Crosscaps</a>, 333×</td><td>Fenchel–Nielsen</td><td><span class="pill prop">Proposal</span></td><td>An end of a pair of pants, as a mirror is: a cuff folded onto itself. A Length, no Twist.</td></tr>
+        <tr><td><a href="#arcs">Mirrors with corners and no neck</a>, ∗2345, 3∗33; the arcs of a crown</td><td>both</td><td><span class="pill prop">Proposal</span></td><td>Work in the double. An arc is a cut that the mirror folds in two: a Length, no Twist.</td></tr>
+        <tr><td><a href="#corner">A corner of finite order</a> in the crown mode, 22∗3</td><td>Two features</td><td><span class="pill prop">Proposal</span></td><td>\(\sinh(\ell/2)\,\sinh w=\cos(\pi/2m)\), and the corner a point of the tile.</td></tr>
+        <tr><td><a href="#cusp">Cusps in the pair modes</a>, 222∞, o∞</td><td>Two features</td><td><span class="pill prop">Proposal</span></td><td>\(\cos(\pi/p)\to 1\); lengths to a cusp end at its horocycle of length 1.</td></tr>
+        <tr><td><a href="#ten">Orders of ten and more</a></td><td>both</td><td><span class="pill prop">Proposal</span></td><td>Parentheses: 23(12).</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <section class="design" id="frieze">
+    <h2>1. An end at infinity on the plane: the friezes</h2>
+    <p><span class="pill built">Built</span> in Two features, two handles: type <a href="two-features-two-handles.html#k=22i">22∞</a>, <a href="two-features-two-handles.html#k=2*i">2∗∞</a>, <a href="two-features-two-handles.html#k=*ii">∗∞∞</a>, <a href="two-features-two-handles.html#k=*22i">∗22∞</a>, <a href="two-features-two-handles.html#k=ii">∞∞</a>, <a href="two-features-two-handles.html#k=i*">∞∗</a> or <a href="two-features-two-handles.html#k=ix">∞×</a>. A signature with an ∞ that costs exactly 2 is flat, and these seven are all there are.</p>
+    <dl class="what">
+      <dt>Not obvious</dt>
+      <dd>What an ∞ is on the plane, and what stands for it. On the hyperbolic plane it is a cusp: a turn about a point of the rim, and the horocycle of length 1 round it stands for it. On the plane a turn about a point at infinity is a slide, by the period \(L\) along the axis. The orbifold has an end there: a flat tube of girth \(L\) (an ∞ among the cone points), or a flat strip between two mirrors that never meet (an ∞ after a ∗). The end keeps its girth, so no curve round it is singled out: nothing stands for it but \(L\).</dd>
+      <dt>The tile</dt>
+      <dd>It has no far side. It is a strip across the axis (two ends: ∞∞, ∗∞∞) or half of one standing on the axis (one end, and a symmetry that turns the axis over). It is written as every other tile, with one more kind of edge, <b>open</b>: the tile is cut off there, far out, and nothing lies across. An open edge is glued to itself by the identity, so the walk from tile to tile finds nothing new across it and needed no change.</dd>
+      <dt>Its number</dt>
+      <dd>The period, and nothing else: no Twist (an end at infinity has nothing to be turned against), no second length. And \(L\) is the frieze's size: two friezes of one type are similar. So it is shown still, with a line that says so.</dd>
+    </dl>
+    <figure class="dia">
+      <svg viewBox="0 0 760 210" role="img" aria-label="The tile of 22∞: half a strip standing on the axis, its floor folded about a cone point, its two sides glued by the slide, its top open towards the end at infinity.">
+        <rect class="tone" x="120" y="30" width="200" height="140"/>
+        <line class="ink" x1="40" y1="170" x2="400" y2="170"/>
+        <line class="ink" x1="120" y1="170" x2="120" y2="30"/><line class="ink" x1="320" y1="170" x2="320" y2="30"/>
+        <line class="open" x1="120" y1="30" x2="320" y2="30"/>
+        <ellipse class="cone" cx="120" cy="170" rx="9" ry="4"/><ellipse class="cone" cx="320" cy="170" rx="9" ry="4"/><ellipse class="cone" cx="220" cy="170" rx="4" ry="9"/>
+        <path class="ink" d="M112 96 l8 -12 l8 12 M312 96 l8 -12 l8 12"/>
+        <path class="ink" d="M160 176 l12 6 l-12 6 M280 176 l-12 6 l12 6"/>
+        <text x="220" y="22" text-anchor="middle">open: the way to the end</text>
+        <text x="330" y="100">glued by the slide</text>
+        <text x="220" y="204" text-anchor="middle">the floor, folded about its middle</text>
+        <text x="410" y="174">the axis</text>
+        <rect class="tone" x="560" y="20" width="90" height="170"/>
+        <line class="mir" x1="560" y1="20" x2="560" y2="190"/><line class="mir" x1="650" y1="20" x2="650" y2="190"/>
+        <line class="open" x1="560" y1="20" x2="650" y2="20"/><line class="open" x1="560" y1="190" x2="650" y2="190"/>
+        <line class="ink" x1="520" y1="105" x2="690" y2="105" stroke-dasharray="2 4"/>
+        <text x="605" y="14" text-anchor="middle">open</text><text x="605" y="206" text-anchor="middle">open</text>
+        <text x="662" y="60">mirror</text>
+      </svg>
+      <figcaption>Left: the tile of 22∞, a period wide. Its floor is folded about the half-turn centre in its middle, its sides are glued by the slide, and its top is open. Right: the tile of ∗∞∞, half a period wide, between two mirrors, open both ways: its two ends are the two ∞ of its signature.</figcaption>
+    </figure>
+    <div class="seven">
+      <figure><img src="fenchel-nielsen-missing-designs/frieze-ii.png" alt="∞∞: commas along the axis, all alike" loading="lazy"><figcaption><b>∞∞</b> · p1 · hop. A slide and nothing else: a flat tube open at both ends.</figcaption></figure>
+      <figure><img src="fenchel-nielsen-missing-designs/frieze-sii.png" alt="∗∞∞: commas along the axis, each the mirror image of the next" loading="lazy"><figcaption><b>∗∞∞</b> · pm11 · sidle. Mirrors across the axis: a strip between two mirrors that never meet.</figcaption></figure>
+      <figure><img src="fenchel-nielsen-missing-designs/frieze-ix.png" alt="∞×: commas above the axis and, half a period on, their mirror images below" loading="lazy"><figcaption><b>∞×</b> · p11g · step. A glide along the axis: a tube closed by a crosscap.</figcaption></figure>
+      <figure><img src="fenchel-nielsen-missing-designs/frieze-is.png" alt="∞∗: commas above the axis and their mirror images below" loading="lazy"><figcaption><b>∞∗</b> · p1m1 · jump. The axis a mirror: a tube that ends at a mirror.</figcaption></figure>
+      <figure><img src="fenchel-nielsen-missing-designs/frieze-22i.png" alt="22∞: commas above the axis and, turned half round, below it; half-turn centres on the axis" loading="lazy"><figcaption><b>22∞</b> · p112 · spinning hop. Half turns on the axis: a tube pinched shut between two cone points.</figcaption></figure>
+      <figure><img src="fenchel-nielsen-missing-designs/frieze-2si.png" alt="2∗∞: mirrors across the axis and half-turn centres midway" loading="lazy"><figcaption><b>2∗∞</b> · p2mg · spinning sidle. Mirrors across the axis, a half turn midway.</figcaption></figure>
+      <figure><img src="fenchel-nielsen-missing-designs/frieze-s22i.png" alt="∗22∞: the axis and the lines across it all mirrors" loading="lazy"><figcaption><b>∗22∞</b> · p2mm · spinning jump. The axis and the lines across it all mirrors: half a strip with two square corners.</figcaption></figure>
+    </div>
+    <dl class="what">
+      <dt>For Fenchel–Nielsen</dt>
+      <dd>A frieze has three features at most, so there is nothing to cut: it would be a rigid picture there, as 237 is. What that page needs beyond this one's is a cell for the end, for its chainmail. Proposed: measure the end from the line \(L/2\) from the axis. The border between a cone point and that line is then a parabola, and the cone points of 22∞, \(L/2\) apart, get cells like a row of arches, \(L/4\) high.</dd>
+      <dt>Yours to judge</dt>
+      <dd>That a tile with one end stands on the axis (22∞ has its commas above and below the axis, not along it); one big comma a tile; that the scale goes by a tile's width; that there is no slider for the period.</dd>
+    </dl>
+  </section>
+
+  <section class="design" id="open">
+    <h2>2. The open edge, and funnels in Two features, two handles</h2>
+    <p><span class="pill prop">Proposal</span> The audit calls funnels hard there: “both CPU and WebGL2 fold loops assume every tile edge is glued”. The frieze's open edge is the same thing on the plane, and it cost three small hooks in the pane.</p>
+    <dl class="what">
+      <dt>The design</dt>
+      <dd>A funnel's cuff is an open edge of the tile: a geodesic side with nothing across it. The walk and the search for the tile under the middle already take such an edge (its gluing is the identity). The surface would be a tube that flares, as on Fenchel–Nielsen.</dd>
+      <dt>What is left</dt>
+      <dd>The WebGL print folds every pixel back into the tile and cannot, beyond an open edge: such a pixel must be told apart and given the funnel's tint, which is one test per open edge in the shader. And the view needs a fence, as the frieze has and as Fenchel–Nielsen has for its funnels.</dd>
+      <dt>Its numbers</dt>
+      <dd>A funnel's cuff has a Length and no Twist. 22f, the hyperbolic cousin of 22∞, then has one slider, where 22∞ has none: the cuff's Length is twice the distance between the two cone points.</dd>
+    </dl>
+  </section>
+
+  <section class="design" id="flat">
+    <h2>3. Flat, with a number of shape</h2>
+    <p><span class="pill prop">Proposal</span> Of the seventeen wallpaper groups two have two numbers of shape (2222, built, and o) and seven have one. Fenchel–Nielsen turns them away; Two features, two handles shows them still.</p>
+    <dl class="what">
+      <dt>Not obvious</dt>
+      <dd>What a Length is where everything can be scaled. On the hyperbolic plane a length is a number; on the plane a surface with \(d\) numbers of shape has \(d+1\) lengths. 2222 settles it by holding the area, and so should these: a Length that grows makes the surface narrower.</dd>
+      <dt>Which number</dt>
+      <dd>Each has a feature whose own Length is the number: the length of a mirror, of a crosscap's core, or of a stretch of mirror between two corners. Where two features are tied (the two mirrors of ∗∗ are equally long) they share one card.</dd>
+    </dl>
+    <div class="tbl-wrap">
+      <table class="d">
+        <thead><tr><th>Signature</th><th>Features</th><th>Numbers at a fixed area</th></tr></thead>
+        <tbody>
+          <tr><td class="sig">o</td><td>a handle (two)</td><td>the waist's Length and Twist: built on <a href="the-twist-of-o.html">The twist of o</a></td></tr>
+          <tr><td class="sig">∗∗</td><td>two mirrors</td><td>the mirrors' Length (the two are equal): a flat band between them</td></tr>
+          <tr><td class="sig">∗×</td><td>a mirror, a crosscap</td><td>the mirror's Length: a Möbius band</td></tr>
+          <tr><td class="sig">××</td><td>two crosscaps</td><td>the crosscaps' Length (equal): a Klein bottle</td></tr>
+          <tr><td class="sig">22∗</td><td>two cone points, a mirror</td><td>the mirror's Length</td></tr>
+          <tr><td class="sig">22×</td><td>two cone points, a crosscap</td><td>the crosscap's Length</td></tr>
+          <tr><td class="sig">∗2222</td><td>a mirror with four corners</td><td>one side of the rectangle</td></tr>
+          <tr><td class="sig">2∗22</td><td>a cone point, a mirror with two corners</td><td>one stretch of the mirror</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <dl class="what">
+      <dt>Where</dt>
+      <dd>In Two features, two handles: one slider each, in the place of the Length. Most have fewer than three features, so on Fenchel–Nielsen they would be pages with a card and no Cut; only 22∗ and 22× are a pair of pants.</dd>
+      <dt>Yours to judge</dt>
+      <dd>Whether the area is what is held. The other choice is to hold the feature's partner length, which reads more like the hyperbolic pages (one number moves, nothing else does) and makes the tile grow.</dd>
+    </dl>
+  </section>
+
+  <section class="design" id="cross">
+    <h2>4. A crosscap on Fenchel–Nielsen</h2>
+    <p><span class="pill prop">Proposal</span> Two features, two handles has 333×. Fenchel–Nielsen turns every × away.</p>
+    <dl class="what">
+      <dt>Not obvious</dt>
+      <dd>What a crosscap is in a decomposition into pairs of pants. It is an end, like a mirror: a cuff folded onto itself. A mirror is a cuff folded by a reflection, every point of it kept. A crosscap is a cuff folded by its antipodal map, half the cuff on and turned over, so the cuff covers its core twice. Either way the cuff has a Length and no Twist: turning the cuff commutes with the fold.</dd>
+      <dt>The tiling</dt>
+      <dd>Across a mirror's cuff a tile's neighbour is its mirror image. Across a crosscap's it is the tile itself, slid half the cuff along it and turned over. The page's walk carries a hand with every tile already.</dd>
+      <dt>The cuts</dt>
+      <dd>Unchanged in kind: the closed geodesic round two features, one of which may be a crosscap. It has two sides, a Length and a Twist. What cannot be cut along is a crosscap's own core, which has one side; it is the end itself.</dd>
+      <dt>The pictures</dt>
+      <dd>The chainmail measures a crosscap from its core, and its rim lies on both sides of that line, since both are one side (as the rim of 22∗3's crown does since 2 Dec). On the figure it is a neck that closes in a crossed seam, where a mirror's ends in a pane of glass.</dd>
+      <dt>Yours to judge</dt>
+      <dd>o× is ×××, so a handle beside a crosscap can be drawn either way. Proposed: as typed.</dd>
+    </dl>
+  </section>
+
+  <section class="design" id="arcs">
+    <h2>5. Mirrors with corners and no neck; the arcs of a crown</h2>
+    <p><span class="pill prop">Proposal</span> ∗2345 is one feature, 3∗33 two: Fenchel–Nielsen asks for three, so that a crown hangs on something by its neck. And where a crown has several corners (33∗23) the arcs that part them are held at 2.4.</p>
+    <dl class="what">
+      <dt>Not obvious</dt>
+      <dd>What to cut along where no closed geodesic separates anything. Work in the double: the surface is half of a surface without mirrors, and a decomposition of the double that the reflection keeps comes down to it. A cut that the mirror does not meet is an ordinary one. A cut that the mirror crosses is folded in two, into an <b>arc</b> from mirror to mirror, square to it at both ends. An arc has a Length and no Twist: the reflection leaves its twist no freedom. Fenchel–Nielsen builds a crown's collar this way already; its arcs are only hidden.</dd>
+      <dt>The tap rule</dt>
+      <dd>Two corners can be cut off together only if they are neighbours along the mirror: the arc runs from the stretch before the first to the stretch after the second. A cone point is cut off by an arc that leaves one stretch of mirror, goes round it, and comes back to the same stretch: half of the curve round the cone point and its mirror image.</dd>
+      <dt>The count</dt>
+      <dd>∗\(a_1\cdots a_n\) takes \(n-3\) arcs, and its shape has \(n-3\) numbers. \(p\,{*}a_1\cdots a_n\) takes one arc round the cone point and \(n-2\) more: \(n-1\) numbers. The pieces of ∗\(a_1\cdots a_n\) hang together as the pairs of pants of a sphere with \(n\) cone points do.</dd>
+    </dl>
+    <figure class="dia">
+      <svg viewBox="0 0 760 200" role="img" aria-label="Left: a mirror with five corners; an arc cuts two neighbouring corners off. Right: a mirror with two corners and a cone point inside; an arc from one stretch of the mirror round the cone point and back.">
+        <path class="tone" d="M70 150 L110 50 L230 30 L310 100 L250 175 Z"/>
+        <path class="mir" d="M70 150 L110 50 L230 30 L310 100 L250 175 Z"/>
+        <path class="cut" d="M170 40 Q210 110 280 137"/>
+        <text x="60" y="166">a</text><text x="96" y="44">b</text><text x="232" y="22">c</text><text x="318" y="104">d</text><text x="252" y="192">e</text>
+        <text x="92" y="144">an arc cuts c, d off</text>
+        <path class="tone" d="M470 100 Q560 10 700 100 Q560 190 470 100 Z"/>
+        <path class="mir" d="M470 100 Q560 10 700 100 Q560 190 470 100 Z"/>
+        <path class="cut" d="M543 58 Q578 150 620 62"/>
+        <circle class="cone" cx="584" cy="82" r="6"/>
+        <text x="455" y="104">a</text><text x="708" y="104">b</text><text x="596" y="80">p</text>
+        <text x="506" y="158">an arc round the cone point</text>
+      </svg>
+      <figcaption>Left: on a mirror with five corners, two arcs like this one make three pieces, each with three ends. Right: p∗ab. The arc leaves and regains the same stretch of mirror: it is half of the closed geodesic round the cone point and its mirror image.</figcaption>
+    </figure>
+    <dl class="what">
+      <dt>Steps</dt>
+      <dd>First the arcs of a crown that has a neck: a card each, a Length alone, and a Cut between two neighbouring corners that re-cuts the collar as cone points are re-cut. Then a surface that is all collar, with no neck: the tree's root is a piece of the collar. The figure is a plate with corners; a cut parts it.</dd>
+    </dl>
+  </section>
+
+  <section class="design" id="corner">
+    <h2>6. A corner of finite order in the crown mode</h2>
+    <p><span class="pill prop">Proposal</span> Two features, two handles moves 22∗∞ and o∗∞ and shows 22∗3, 33∗2 and o∗2 still.</p>
+    <dl class="what">
+      <dt>The design</dt>
+      <dd>With the corner at infinity the mirror stands \(w\) from the neck with \(\sinh(\ell/2)\sinh w=1\). For a corner of order \(m\) the same pair of pants (the neck, its mirror image, the corner) gives
+        \[\cosh 2w=\frac{\cosh^2(\ell/2)+\cos(\pi/m)}{\sinh^2(\ell/2)},\qquad\text{that is}\qquad \sinh(\ell/2)\,\sinh w=\cos\frac{\pi}{2m}.\]
+        At \(\ell=2.4\) and \(m=3\) it gives \(w=0.546\), which is what Fenchel–Nielsen measures on 22∗3.</dd>
+      <dt>Not obvious</dt>
+      <dd>It is not only the constant. The corner becomes a point of the tile, where it was a point of the rim: the tile, its WebGL print and the surface's tip change with it.</dd>
+    </dl>
+  </section>
+
+  <section class="design" id="cusp">
+    <h2>7. Cusps in the pair modes</h2>
+    <p><span class="pill prop">Proposal</span> 222∞, ∞∞∞∞ and o∞ open still in Two features, two handles; Fenchel–Nielsen cuts them.</p>
+    <dl class="what">
+      <dt>The design</dt>
+      <dd>Fenchel–Nielsen's pairs of pants take a cusp as the limit of a cone point: \(\cos(\pi/p)\to1\) in the hexagon's inner products, and a seam that ran to the cone point runs to the cusp's horocycle of length 1 instead. The same substitution in this page's four-feature formulas, with the cusp a point of the rim in the tile. The pane and the surface draw such tiles already.</dd>
+      <dt>Not obvious</dt>
+      <dd>A pair's Length slider when one of the pair is a cusp: the distance between the two is infinite. The cut round them still has a length, and the sliders are the cut's, so nothing changes there; only the readout “pair … apart” has to end at the horocycle.</dd>
+    </dl>
+  </section>
+
+  <section class="design" id="ten">
+    <h2>8. Orders of ten and more</h2>
+    <p><span class="pill prop">Proposal</span> Both pages read one digit as one order.</p>
+    <dl class="what">
+      <dt>The design</dt>
+      <dd>An order of two digits in parentheses: 23(12), ∗(10)(10)2. One digit stays one order, so nothing typed today changes its meaning. In an address the parentheses stand as they are.</dd>
+      <dt>What is left</dt>
+      <dd>The engines take any order. The marks become polygons of many sides, which read as dots; from order 10 on the mark could be a ring with the number beside it.</dd>
+    </dl>
+  </section>
+
+  <section class="design" id="rest">
+    <h2>What needs no design</h2>
+    <p>These are work, not questions: the WebGL print of the commas on surfaces with cusps in Fenchel–Nielsen (the pane of Two features, two handles has it); a tile of more than 32 edges in WebGL; more than six corners on a mirror; more than eight features in Fenchel–Nielsen, where the limit is the arithmetic of long cuts, not the idea; the empty signature.</p>
+  </section>
+</main>
+</body>
+</html>

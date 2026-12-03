@@ -609,7 +609,7 @@ function syncUI() {
   pairAdd.parentElement.dataset.many = fam.featLabels.length > 4 ? '1' : '0';          // more than four symbols: closer together on a phone (page.css)
 
   patSub.textContent = fam.kind === 'E' ? 'Euclidean plane' : fam.kind === 'S' ? 'Sphere' : 'Poincaré disc';
-  surfSub.textContent = still ? (fam.rigid ? 'Rigid: nothing to move' : 'Shown as classified')
+  surfSub.textContent = still ? (fam.sub || (fam.rigid ? 'Rigid: nothing to move' : 'Shown as classified'))
     : many ? `Pair ${state.active + 1} of ${fam.pairs.length}: tap a feature for its pair`
       : crown ? 'Fixed pair · move sliders'
         : promoted !== null ? `${fam.featLabels[promoted]} ready — tap its partner` : 'Tap two features';
@@ -621,7 +621,7 @@ function syncUI() {
   momentNote.hidden = !isPairs();
   stillNote.hidden = !still;
   if (still) {
-    stillNote.textContent = fam.rigid
+    stillNote.textContent = fam.note ? fam.note : fam.rigid
       ? `${fam.label} is rigid: its shape has no Length or Twist to move, so the pair controls are off.`
       : `${fam.label} has ${fam.moves} number${fam.moves === 1 ? '' : 's'} of shape, none of them built here yet (this page moves pairs of features: four features, infinity-mirror crowns p q ∗∞ and o∗∞, or five or six cone points), so the pair controls are off.`;
   }

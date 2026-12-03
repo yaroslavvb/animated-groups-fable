@@ -38,6 +38,11 @@
 //   model.design(D)                     a print of one's own in place of Paisley
 //   model.lines = [{ a, b, color, width, dash, alpha, once, steps }]   lines in the tile's coordinates: on every tile, or once in the outlined one
 //   model.marks = [class id, ...]       corner classes brought out together
+// For a tile with no far side (a frieze's, frieze.js: it runs off to an end at infinity); all of it off unless given:
+//   model.area, model.reach             what the pane reads off a tile's corners: the area its scale is set by, and
+//                                       how far from its middle a tile matters (which tiles are listed and drawn)
+//   model.fence(V, { halfW, halfH })    on the plane: a view to show in place of V (the pane's half width and height
+//                                       in the plane's units), or null to leave it: how a strip is kept in the pane
 //   P.projectTile(p)                    a point of the outlined tile, on the canvas (css px)
 
 import { mul, apply, det, I3 } from '../../classification-of-surfaces/src/sym/geom.js';
@@ -617,6 +622,7 @@ export function createPattern(canvas, opts = {}) {
     const t0 = performance.now();
     size();
     const { D, A, binding } = model, kind = G.kind, L = lay(), { cx, cy, R } = L;
+    if (kind === 'E' && model.fence) { const held = model.fence(V, { halfW: W / 2 / R, halfH: H / 2 / R }); if (held) V = held; }
     const n = D.n;
     const pick = sel !== null && binding && binding[sel] ? binding[sel] : null;
     const also = !pick && model.marks ? (model.marks === cachedMarks ? cachedMarksSet : new Set(model.marks)) : null;
@@ -1728,8 +1734,8 @@ export function createPattern(canvas, opts = {}) {
         }
       }
       const finVerts = m.D.n ? m.D.verts.filter((v, i) => G.kind !== 'H' || (!(m.D.ideal && m.D.ideal[i]) && !isIdealPt(v))) : [];
-      reach = finVerts.length ? Math.max(...finVerts.map((v) => G.dist(v, m.D.at))) : (m.D.n ? 3.5 : 0);
-      area = m.D.hasIdeal ? domainAreaH(m.D, m.A) : (m.D.n ? Math.abs(G.area(m.D.verts)) || 1 : 1);
+      reach = m.reach > 0 ? m.reach : finVerts.length ? Math.max(...finVerts.map((v) => G.dist(v, m.D.at))) : (m.D.n ? 3.5 : 0);
+      area = m.area > 0 ? m.area : m.D.hasIdeal ? domainAreaH(m.D, m.A) : (m.D.n ? Math.abs(G.area(m.D.verts)) || 1 : 1);
       des = (m.design || (m.D.hasIdeal ? designIdeal : design))(m.D);
       desAt = des.map((sh) => {
         if (!sh.pts || !sh.pts.length) return m.D.at;

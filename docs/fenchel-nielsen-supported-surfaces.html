@@ -514,13 +514,14 @@
 
 <main class="wide">
   <h1>List of supported surfaces in Fenchel-Nielsen</h1>
-  <p class="subtitle">A complete audit of all 2D orbifold and symmetry surface classes across <strong>Fenchel–Nielsen</strong> and <strong>Two features, two handles</strong> — what each visualizer supports interactively, what opens as a still preview, what is unsupported (including frieze groups such as <code>22∞</code>, crosscaps, reflective polygons, and, in Two features, two handles, open funnels), and how hard each gap would be to implement.</p>
+  <p class="subtitle">A complete audit of all 2D orbifold and symmetry surface classes across <strong>Fenchel–Nielsen</strong> and <strong>Two features, two handles</strong> — what each visualizer supports interactively, what opens as a still preview, what is unsupported (crosscaps and reflective polygons in Fenchel–Nielsen, open funnels in Two features, two handles; the friezes such as <code>22∞</code> open in Two features, two handles since 2 Dec 2026), and how hard each gap would be to implement. A design for each gap: <a href="fenchel-nielsen-missing-designs.html">Designs for the missing surfaces</a>.</p>
 
   <div class="hero-links">
     <a href="fenchel-nielsen-cut.html">Open Fenchel–Nielsen →</a>
     <a href="two-features-two-handles.html">Open Two features, two handles →</a>
     <a href="the-twist-of-o.html">The twist of o →</a>
     <a href="why-fenchel-nielsen/">Why Fenchel–Nielsen →</a>
+    <a href="fenchel-nielsen-missing-designs.html">Designs for the missing surfaces →</a>
   </div>
 
   <div class="kpi-grid">
@@ -537,12 +538,12 @@
     <div class="kpi">
       <div class="kpi-label">Two features, two handles</div>
       <div class="kpi-val">9 live modes + wide still</div>
-      <p>Interactive sliders on 9 topologies (incl. <code>333×</code>, <code>22∗∞</code>, <code>o∗∞</code>, <code>333∗∞</code>, 5–6 cones, flat <code>2222</code>) plus still previews of almost all hyperbolic, wallpaper, and spherical orbifolds.</p>
+      <p>Interactive sliders on 9 topologies (incl. <code>333×</code>, <code>22∗∞</code>, <code>o∗∞</code>, <code>333∗∞</code>, 5–6 cones, flat <code>2222</code>) plus still previews of almost all hyperbolic, wallpaper, and spherical orbifolds, and of the seven friezes (each a strip, since 2 Dec 2026).</p>
     </div>
     <div class="kpi">
       <div class="kpi-label">Shared Gaps</div>
-      <div class="kpi-val">Friezes · Caps</div>
-      <p>Neither app supports the 7 flat friezes (e.g. <code>22∞</code>), cone orders ≥10, or &gt;6 corners on a mirror. Open funnels are in FN only (typed <code>f</code>, since 2 Dec 2026). FN also omits crosscaps <code>×</code>, 1–2 feature crowns, 16 wallpapers, and spherical groups.</p>
+      <div class="kpi-val">Caps</div>
+      <p>Neither app supports cone orders ≥10 or &gt;6 corners on a mirror. The 7 flat friezes (e.g. <code>22∞</code>) open still in 2F since 2 Dec 2026, and not in FN. Open funnels are in FN only (typed <code>f</code>, since 2 Dec 2026). FN also omits crosscaps <code>×</code>, 1–2 feature crowns, 16 wallpapers, and spherical groups.</p>
     </div>
   </div>
 
@@ -948,12 +949,12 @@
             </td>
           </tr>
 
-          <tr data-fn="full" data-tf="bug" data-geom="H">
+          <tr data-fn="full" data-tf="still" data-geom="H">
             <td class="col-sub" data-label="Subclass">
               <span class="sub-name">5- &amp; 6-feature cusped spheres</span>
               <div class="sig-list">
-                <span class="sig-chip">2222∞ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=2222i">FN</a></span>
-                <span class="sig-chip">22222∞ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=22222i">FN</a></span>
+                <span class="sig-chip">2222∞ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=2222i">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=2222i">2F</a></span>
+                <span class="sig-chip">22222∞ <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=22222i">FN</a> <a class="lnk-tf" href="two-features-two-handles.html#k=22222i">2F</a></span>
               </div>
             </td>
             <td class="col-dim" data-label="Moduli">4D / 6D</td>
@@ -962,13 +963,13 @@
               <p class="cell-note">Full interactive multi-cut decomposition (2 or 3 cuts).</p>
             </td>
             <td class="col-tf" data-label="Two features, two handles">
-              <span class="pill st-bug">Bug (throws)</span>
-              <p class="cell-note"><strong>Audit finding:</strong> <code>multiSpec(sig)</code> claims 5–6 cone signatures without checking <code>Number.isFinite</code>, so <code>multi.js</code> throws <code>the tile did not close</code> instead of falling back to <code>still</code>.</p>
+              <span class="pill st-still">Still</span>
+              <p class="cell-note"><strong>Fixed 2 Dec 2026.</strong> The audit's finding was that <code>multiSpec(sig)</code> claimed 5–6 cone signatures without checking <code>Number.isFinite</code>, so <code>multi.js</code> threw <code>the tile did not close</code>. They now open still, as <code>222∞</code> does.</p>
             </td>
             <td class="col-dif" data-label="Difficulty">
-              <span class="diff d-triv">Trivial (2F still fix)</span>
+              <span class="diff d-done">Done (2F still)</span>
               <span class="diff d-med">Medium (2F sliders)</span>
-              <p class="cell-note"><strong>Still fix:</strong> 1-line check in <code>multi.js</code> (<code>sig.cones.every(Number.isFinite)</code>). <strong>Interactive in 2F:</strong> Medium (add cusp formulas to <code>multi.js</code>).</p>
+              <p class="cell-note"><strong>Still:</strong> done, the 1-line check in <code>multi.js</code>. <strong>Interactive in 2F:</strong> Medium (add cusp formulas to <code>multi.js</code>).</p>
             </td>
           </tr>
 
@@ -1630,12 +1631,12 @@
           </tr>
         </thead>
         <tbody>
-          <tr data-fn="no" data-tf="no" data-geom="E">
+          <tr data-fn="no" data-tf="still" data-geom="E">
             <td class="col-sub" data-label="Subclass">
               <span class="sub-name">Half-turn friezes: <code>22∞</code> &amp; <code>2∗∞</code></span>
               <div class="sig-list">
-                <span class="sig-chip">22∞ (p112)</span>
-                <span class="sig-chip">2∗∞ (p2mg)</span>
+                <span class="sig-chip">22∞ (p112) <a class="lnk-tf" href="two-features-two-handles.html#k=22i">2F</a></span>
+                <span class="sig-chip">2∗∞ (p2mg) <a class="lnk-tf" href="two-features-two-handles.html#k=2*i">2F</a></span>
               </div>
             </td>
             <td class="col-dim" data-label="Moduli">0D sim.<br><small>(1D scale L)</small></td>
@@ -1644,25 +1645,25 @@
               <p class="cell-note">Explicitly refused as flat friezes ("its pattern is a frieze, a strip, which this page does not draw"). Suggests raising an order or adding a cone point (e.g. <code>22∗∞</code>).</p>
             </td>
             <td class="col-tf" data-label="Two features, two handles">
-              <span class="pill st-no">Not supported</span>
-              <p class="cell-note">Explicitly refused by <code>isFrieze(sig)</code>; popup offers hyperbolic neighbors (<code>22∞ → 23∞, 22∗∞</code>; <code>2∗∞ → 22∗∞, 3∗∞</code>).</p>
+              <span class="pill st-still">Still (a strip)</span>
+              <p class="cell-note"><strong>Since 2 Dec 2026.</strong> Each opens as a strip on the plane, its axis through the middle of the pane, with the Classification page's commas and marks and the surface's schematic (<code>src/frieze.js</code>). The pair controls are off: the period is the frieze's size, and it has no Twist. Typed in any order (<code>2∞2</code>).</p>
             </td>
             <td class="col-dif" data-label="Difficulty">
-              <span class="diff d-easy">Easy (flat strip)</span>
-              <span class="diff d-med">Medium (H<sup>2</sup> funnel)</span>
-              <p class="cell-note"><strong>As flat frieze:</strong> Easy (~200 LOC <code>frieze.js</code> tiling a 1D strip in E<sup>2</sup> + open-ended 3D half-pillow/strip; optional scale slider <code>L</code>, no twist possible). <strong>As hyperbolic funnel:</strong> see Class 11 (two 2-cones in H<sup>2</sup> at distance <code>L/2</code> form a 1D flaring funnel, not a cusp!): in FN that one is <a href="fenchel-nielsen-cut.html#k=22f"><code>22f</code></a>.</p>
+              <span class="diff d-done">Done (2F still)</span>
+              <span class="diff d-easy">Easy (FN: a rigid picture)</span>
+              <p class="cell-note"><strong>In FN:</strong> three features at most, so nothing to cut: a rigid picture, and a cell for the end at infinity (see the <a href="fenchel-nielsen-missing-designs.html#frieze">design</a>). <strong>As flat frieze, the audit's plan:</strong> Easy (~200 LOC <code>frieze.js</code> tiling a 1D strip in E<sup>2</sup> + open-ended 3D half-pillow/strip; optional scale slider <code>L</code>, no twist possible). <strong>As hyperbolic funnel:</strong> see Class 11 (two 2-cones in H<sup>2</sup> at distance <code>L/2</code> form a 1D flaring funnel, not a cusp!): in FN that one is <a href="fenchel-nielsen-cut.html#k=22f"><code>22f</code></a>.</p>
             </td>
           </tr>
 
-          <tr data-fn="no" data-tf="no" data-geom="E">
+          <tr data-fn="no" data-tf="still" data-geom="E">
             <td class="col-sub" data-label="Subclass">
               <span class="sub-name">Mirror, cylinder &amp; glide friezes (5 remaining)</span>
               <div class="sig-list">
-                <span class="sig-chip">∗∞∞ (pm11)</span>
-                <span class="sig-chip">∗22∞ (p2mm)</span>
-                <span class="sig-chip">∞∞ (p1)</span>
-                <span class="sig-chip">∞∗ (p1m1)</span>
-                <span class="sig-chip">∞× (p11g)</span>
+                <span class="sig-chip">∗∞∞ (pm11) <a class="lnk-tf" href="two-features-two-handles.html#k=*ii">2F</a></span>
+                <span class="sig-chip">∗22∞ (p2mm) <a class="lnk-tf" href="two-features-two-handles.html#k=*22i">2F</a></span>
+                <span class="sig-chip">∞∞ (p1) <a class="lnk-tf" href="two-features-two-handles.html#k=ii">2F</a></span>
+                <span class="sig-chip">∞∗ (p1m1) <a class="lnk-tf" href="two-features-two-handles.html#k=i*">2F</a></span>
+                <span class="sig-chip">∞× (p11g) <a class="lnk-tf" href="two-features-two-handles.html#k=ix">2F</a></span>
               </div>
             </td>
             <td class="col-dim" data-label="Moduli">0D sim.<br><small>(1D scale L)</small></td>
@@ -1671,12 +1672,13 @@
               <p class="cell-note">All 5 rejected (<code>∗∞∞, ∗22∞</code> as flat friezes; <code>∞∞, ∞∗</code> as &lt; 3 features; <code>∞×</code> for crosscap).</p>
             </td>
             <td class="col-tf" data-label="Two features, two handles">
-              <span class="pill st-no">Not supported</span>
-              <p class="cell-note">All 5 detected by <code>isFrieze(sig)</code> and refused with hyperbolic suggestions.</p>
+              <span class="pill st-still">Still (a strip)</span>
+              <p class="cell-note"><strong>Since 2 Dec 2026.</strong> All 5 open as strips, as the two above: a tile with an edge left open towards its end at infinity (two ends for <code>∞∞</code> and <code>∗∞∞</code>).</p>
             </td>
             <td class="col-dif" data-label="Difficulty">
-              <span class="diff d-easy">Easy (both)</span>
-              <p class="cell-note">The same <code>frieze.js</code> 2D strip renderer handles all 7 frieze groups simultaneously (each is generated by 1–2 elementary E<sup>2</sup> motions: translation, glide, half-turn, or horizontal/vertical mirror).</p>
+              <span class="diff d-done">Done (2F still)</span>
+              <span class="diff d-easy">Easy (FN: a rigid picture)</span>
+              <p class="cell-note">As this audit proposed: the same <code>frieze.js</code> handles all 7 frieze groups (each is generated by 1–2 elementary E<sup>2</sup> motions: translation, glide, half-turn, or horizontal/vertical mirror).</p>
             </td>
           </tr>
         </tbody>
@@ -1923,7 +1925,7 @@
   <!-- DEEP DIVE: FRIEZE GROUPS (ESPECIALLY 22∞) & OTHER SYMMETRIES           -->
   <!-- ====================================================================== -->
   <h2 id="deep-frieze">Deep dive: Frieze symmetries (<code>22∞</code> and all 7 strip groups)</h2>
-  <p>Why does typing <code>22∞</code> (or <code>2∗∞</code>, <code>∗∞∞</code>, <code>∗22∞</code>) get rejected right now, and how does <code>22∞</code> relate to <code>2222</code> and <code>22∗∞</code>?</p>
+  <p>Why was typing <code>22∞</code> (or <code>2∗∞</code>, <code>∗∞∞</code>, <code>∗22∞</code>) rejected (as it still is in Fenchel–Nielsen; Two features, two handles shows each as a strip since 2 Dec 2026), and how does <code>22∞</code> relate to <code>2222</code> and <code>22∗∞</code>?</p>
 
   <div class="callout">
     <h3>Why <code>22∞</code> has no twist (and no aspect ratio) in Euclidean geometry</h3>
@@ -2099,10 +2101,10 @@
       </thead>
       <tbody>
         <tr>
-          <td data-label="Effort"><span class="diff d-triv">Trivial</span></td>
+          <td data-label="Effort"><span class="diff d-done">Done in 2F</span> <span class="diff d-triv">Trivial</span></td>
           <td data-label="Feature">Fix <code>2222∞</code> &amp; <code>22222∞</code> crash (fall back to <code>still</code>) + parse bare <code>1</code></td>
           <td data-label="Target">Two features, two handles</td>
-          <td data-label="Plan">Add <code>if (!sig.cones.every(Number.isFinite)) return null;</code> in <code>multi.js</code> (1 line) so 5–6 cone cusped signatures open cleanly in <code>still</code> instead of throwing. Optionally accept <code>'1'</code> in <code>ideal.js</code>.</td>
+          <td data-label="Plan"><strong>The crash: done, 2 Dec 2026</strong> (the bare <code>1</code> is not). Add <code>if (!sig.cones.every(Number.isFinite)) return null;</code> in <code>multi.js</code> (1 line) so 5–6 cone cusped signatures open cleanly in <code>still</code> instead of throwing. Optionally accept <code>'1'</code> in <code>ideal.js</code>.</td>
         </tr>
         <tr>
           <td data-label="Effort"><span class="diff d-easy">Easy</span></td>
@@ -2117,10 +2119,10 @@
           <td data-label="Plan">Allow space/comma-separated or parenthesized numbers in <code>model.js</code> &amp; <code>ideal.js</code>; lift the 6-corner check and space 3D corner labels cleanly. Math engines already accept arbitrary <code>p ≥ 2</code>.</td>
         </tr>
         <tr>
-          <td data-label="Effort"><span class="diff d-easy">Easy</span></td>
+          <td data-label="Effort"><span class="diff d-done">Done in 2F</span> <span class="diff d-easy">Easy (FN)</span></td>
           <td data-label="Feature">All 7 Euclidean frieze groups (<code>22∞</code>, <code>2∗∞</code>, <code>∗∞∞</code>, <code>∗22∞</code>, <code>∞∞</code>, <code>∞∗</code>, <code>∞×</code>) as flat strip views</td>
           <td data-label="Target">Both</td>
-          <td data-label="Plan">Add a ~200-line <code>frieze.js</code> 1D-periodic E<sup>2</sup> strip renderer (optional scale slider <code>L</code>; open-ended 3D cylinder / half-pillow / strip mesh). No cutting or twisting needed since dim = 0 up to similarity.</td>
+          <td data-label="Plan"><strong>Done in Two features, two handles, 2 Dec 2026</strong>, shown still (no slider: the period is the size); the surface is the page's schematic of the signature, with an open horn for an end. Not in FN. The audit's plan was: add a ~200-line <code>frieze.js</code> 1D-periodic E<sup>2</sup> strip renderer (optional scale slider <code>L</code>; open-ended 3D cylinder / half-pillow / strip mesh). No cutting or twisting needed since dim = 0 up to similarity.</td>
         </tr>
         <tr>
           <td data-label="Effort"><span class="diff d-easy">Easy</span></td>
@@ -2196,7 +2198,7 @@
         <li><strong>Interactive modes (9):</strong> <code>cones</code> (4 finite cones), <code>pillow</code> (flat <code>2222</code>), <code>multi</code> (5–6 finite cones), <code>cone-star</code> (<code>pqr∗</code>), <code>cone-star3</code> (<code>pqr∗m</code> &amp; <code>pqr∗∞</code>), <code>cone-x</code> (<code>pqr×</code>), <code>handle</code> (<code>opq</code>), <code>crown</code> (<code>pq∗∞</code>), and <code>handle-crown</code> (<code>o∗∞</code>).</li>
         <li><strong>Still preview scope:</strong> almost all other finite-area hyperbolic orbifolds, all 16 other wallpapers, and all 14 spherical families (<code>∗</code>, <code>×</code> included; bare <code>1</code> fails parse).</li>
         <li><strong>Capacity limits:</strong> <code>room ≤ 12</code> (up to 12 cones or 6 handles <code>oooooo</code>), token length <code>≤ 14</code>, <code>≤ 6</code> corners per mirror, orders <code>2–9</code> and <code>∞</code>.</li>
-        <li><strong>Audit bug found:</strong> <code>2222∞</code> and <code>22222∞</code> route to <code>multi</code> instead of <code>still</code> and throw <code>multi: the tile did not close</code> (1-line fix).</li>
+        <li><strong>Audit bug found, fixed 2 Dec 2026:</strong> <code>2222∞</code> and <code>22222∞</code> routed to <code>multi</code> instead of <code>still</code> and threw <code>multi: the tile did not close</code>. They open still now.</li>
         <li><strong>Rendering:</strong> 120 Hz WebGL2 for hyperbolic tiles up to 32 edges <em>including</em> cusped and <code>∗∞</code> ideal tiles (O(1) parabolic horocycle jump + smooth mirror-crowding fade); 2D canvas fallback for &gt; 32 edges, Euclidean, and spherical.</li>
       </ul>
     </div>

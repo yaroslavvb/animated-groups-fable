@@ -19,7 +19,7 @@ import { apply } from '../../classification-of-surfaces/src/sym/geom.js';
 
 const PI = Math.PI;
 
-test('infinity-mirror signatures parse across Unicode/ASCII spellings and friezes are refused with hyperbolic offers', () => {
+test('infinity-mirror signatures parse across Unicode/ASCII spellings, and the friezes open still', () => {
   for (const [typed, want] of [
     ['333*∞', '333*i'], ['333*i', '333*i'], ['333∗inf', '333*i'], ['333*I', '333*i'],
     ['22*∞', '22*i'], ['22*i', '22*i'], ['23*∞', '23*i'], ['o*∞', 'o*i'], ['O∗i', 'o*i'],
@@ -33,20 +33,18 @@ test('infinity-mirror signatures parse across Unicode/ASCII spellings and frieze
   assert.equal(FAMILIES['22*i'].label, '22∗∞');
   assert.equal(FAMILIES['o*i'].label, 'o∗∞');
 
-  // All 7 Euclidean friezes with ∞ are rejected with hyperbolic suggestions
+  // The 7 Euclidean friezes with ∞ were turned away with hyperbolic offers until Wed 2 Dec 2026; now each is shown
+  // still, as a strip (src/frieze.js, test/frieze.test.js). What is still turned away with offers: an ∞ that costs
+  // less than 2 (∞, 2∞, ∗∞, ∗2∞).
   for (const f of ['2*∞', '*∞∞', '22∞', '∞∞', '*22∞', '∞*', '∞×']) {
     const sig = readSignature(f);
     assert.ok(sig && isFrieze(sig), `${f} should parse as frieze`);
-    assert.equal(normalizeFamilyKey(f), null, `frieze ${f} must not open`);
-    const w = whyNot(sig);
-    assert.equal(w.kind, 'frieze', `${f} whyNot kind`);
-    assert.ok(w.tries.length >= 2, `${f} offers alternatives`);
-    for (const offer of w.tries) {
-      assert.ok(normalizeFamilyKey(offer), `offered ${offer} for ${f} must resolve`);
-    }
+    const k = normalizeFamilyKey(f);
+    assert.ok(k && FAMILIES[k].mode === 'still' && FAMILIES[k].kind === 'E' && FAMILIES[k].frieze === k, `frieze ${f} opens still, on the plane`);
+    assert.equal(whyNot(sig), null, `${f} is shown`);
   }
-  // 2*∞ offers 22*∞ first (matching fenchel-nielsen e0e3b9a6)
-  assert.equal(whyNot(readSignature('2*∞')).tries[0], '22*i');
+  // ∗∞, which no pattern has, offers 22∗∞ first (as 2∗∞ did while it was turned away, matching fenchel-nielsen e0e3b9a6)
+  assert.equal(whyNot(readSignature('*∞')).tries[0], '22*i');
 
   // Sub-$2 ideal shapes are rejected cleanly
   for (const bad of ['∞', '2∞', '*∞', '*2∞']) {
@@ -243,4 +241,21 @@ test('ideal still orbifolds, WebGL feature tile collection, O(1) parabolic jump,
       for (const cn of a.corners) assert.ok(cn().every(Number.isFinite), `${k}: finite 3D corner anchor`);
     }
   }
+});
+
+test('five or six cone points with a cusp among them are shown still, not taken for the families with a cut a pair', () => {
+  // The audit of Wed 2 Dec 2026 (docs/fenchel-nielsen-supported-surfaces.html): "multiSpec(sig) claims 5-6 cone
+  // signatures without checking Number.isFinite, so multi.js throws 'the tile did not close' instead of falling back
+  // to still". The family was even named 2222Infinity.
+  for (const [typed, key] of [['2222∞', '2222i'], ['22222∞', '22222i'], ['222∞∞', '222ii'], ['∞∞∞∞∞', 'iiiii'], ['2223∞', '2223i']]) {
+    const sig = readSignature(typed), k = normalizeFamilyKey(typed);
+    assert.equal(k, key, `${typed} is the family ${k}`);
+    assert.equal(FAMILIES[k].mode, 'still', `${typed} is shown still`);
+    assert.equal(FAMILIES[k].kind, 'H');
+    assert.equal(whyNot(sig), null);
+    const model = buildPatternModel({ k, mode: 'still', perm: [], orders: [], L: 1, tw: 0, b: 0, tau: 0, thetas: [] });
+    assert.ok(model.D.n >= 5 && model.A.maps.length === model.D.n, `${typed}: its tile has ${model.D.n} edges`);
+  }
+  // with every order finite they are the families they were
+  for (const typed of ['22233', '222222', '23456']) assert.equal(FAMILIES[normalizeFamilyKey(typed)].mode, 'multi', typed);
 });

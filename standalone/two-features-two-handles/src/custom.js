@@ -19,7 +19,8 @@
 // Beyond those:
 //   five or six cone points                   22233    mode 'multi' (multi.js): a cut, a Length and a Twist a pair
 //   any other signature that has a pattern    237, ∗2222, 33∗2∞, ∗23∞, 23∞, oo   mode 'still': pair controls off
-// What is left has no pattern (one cone point alone, two of different orders, or flat friezes like 2∗∞, ∗∞∞): whyNot() says so.
+//   the seven friezes                         22∞, 2∗∞, ∗∞∞, ∗22∞, ∞∞, ∞∗, ∞×     mode 'still' too, each a strip (frieze.js)
+// What is left has no pattern (one cone point alone, two of different orders): whyNot() says so.
 
 import { textOf, tokensOf, tokenAt, domainOf, whyNot as noPattern } from '../../classification-of-surfaces/src/sym/catalog.js';
 import { multiSpec } from './multi.js';
@@ -28,6 +29,7 @@ import {
   costOfAny, isFrieze, domainOfIdeal,
 } from './ideal.js';
 import { fval } from '../../classification-of-surfaces/src/sym/orbifold.js';
+import { FRIEZES, friezeKey } from './frieze.js';
 
 /**
  * A signature as people type it, or null for what is none: spaces and commas anywhere; ∗ or *; × or x or X; ○ or o
@@ -137,6 +139,19 @@ export function movesOf(sig) {
  */
 export function stillSpec(sig) {
   if (!sig || featuresOf(sig).length === 0 || sigTextAscii(sig) === '2222' || specOf(sig) || crownSpec(sig) || multiSpec(sig)) return null;
+  // A frieze (frieze.js): flat, with an end at infinity. Its one number, the period, is its size, so it is shown
+  // still, as a strip. Whatever order its cone points or corners were typed in, it is the one family.
+  const fz = friezeKey(sig);
+  if (fz) {
+    const F = FRIEZES[fz], cones = F.cones.map((n) => ({ t: 'cone', n })), stars = F.stars.map((corners) => ({ t: 'star', corners: corners.slice() }));
+    const parts = [...cones, ...stars, ...Array.from({ length: F.surface.x }, () => ({ t: 'x' }))];
+    const featLabels = parts.map((p) => (p.t === 'cone' ? orderText(p.n) : p.t === 'star' ? '∗' + p.corners.map(orderText).join('') : '×'));
+    return {
+      k: fz, label: F.label, mode: 'still', kind: 'E', featLabels, parts, moves: 0, rigid: true, frieze: fz,
+      sub: 'A frieze: a strip',
+      note: `${F.label} is a frieze (${F.iuc}, Conway's ${F.step}): ${F.says}. Its only number is its period, which is its size: it has no Length or Twist to move, so the pair controls are off.`,
+    };
+  }
   let D = null;
   try {
     D = hasInfinity(sig) ? domainOfIdeal(sig) : domainOf(sig);

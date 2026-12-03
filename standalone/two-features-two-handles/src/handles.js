@@ -7,6 +7,7 @@ import { makeDomain } from '../../classification-of-surfaces/src/sym/domains.js'
 import { analyse } from '../../classification-of-surfaces/src/sym/orbifold.js';
 import { commaAt, moved } from './rigid-print.js';
 import { customSpec, crownSpec, canonText, readSignature, stillSpec } from './custom.js';
+import { friezeModel, friezeBinding } from './frieze.js';
 import { createPaisley } from './paisley.js';
 import { createMulti, multiSpec } from './multi.js';
 import { parse as parseSignature, tokensOf, bind, domainOf } from '../../classification-of-surfaces/src/sym/catalog.js';
@@ -2462,6 +2463,11 @@ export const multiBuild = (state) => multi.build(state.orders, state.Ls, state.t
 /** The pattern of an orbifold shown still: the Classification of Surfaces page's own tile and print, its tile lines and all. */
 function stillModel(fam) {
   const sig = parseIdeal(fam.k);
+  if (fam.frieze) {
+    // (a frieze: its tile runs off to an end at infinity, frieze.js)
+    const m = friezeModel(fam.frieze, 1), tokens = tokensOf(sig);
+    return { ...m, tokens, binding: friezeBinding(tokens, m.A) };
+  }
   const ideal = hasInfinity(sig);
   const D = ideal ? domainOfIdeal(sig) : domainOf(sig);
   const A = ideal ? analyseIdeal(D) : analyse(D);

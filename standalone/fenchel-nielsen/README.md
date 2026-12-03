@@ -349,6 +349,7 @@ node tools/check-part.mjs "inertial scrolling" "a phone"   # the sections of che
 node tools/shots.mjs <dir> --steps steps.json   # pictures of any states
 node tools/steady.mjs '<address>' [--print pebbles|rings|ripples]   # does a collar (or that print's cells) jump anywhere along any slider of that state? (half a minute)
 npm run test:120hz   # the other session's check of frame gaps and layout reads (tools/jitter-120hz-check.mjs): on the mini, see "Merged with the 120 Hz change"
+node tools/build-designs.mjs   # docs/fenchel-nielsen-missing-designs.html from designs/missing-designs.src.html (the designs for what the audit lists as missing; formulas typeset here)
 ```
 
 Deploy: commit and push `main` (Pages serves `docs/`); Spacesheep: copy `site/index.html` to

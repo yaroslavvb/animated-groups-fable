@@ -40,6 +40,10 @@ export function multiSpec(sig) {
   if (!sig || sig.o || sig.x || sig.stars.length) return null;
   const n = sig.cones.length;
   if (n !== 5 && n !== 6) return null;
+  // (a cusp among them: the cuts here are built for cone points of finite order. Taken for one of these families,
+  // 2222∞ and 22222∞ were named "2222Infinity" and threw "the tile did not close" when drawn: the finding of the
+  // audit of Wed 2 Dec 2026, docs/fenchel-nielsen-supported-surfaces.html. They are shown still, as 222∞ is.)
+  if (!sig.cones.every(Number.isFinite)) return null;
   const orders = sig.cones.slice(), pairs = [[0, 1], [2, 3]];
   if (n === 6) pairs.push([4, 5]);
   return { k: orders.join(''), label: orders.join(''), mode: 'multi', kind: 'H', orders, pairs, single: n === 5 ? 4 : null, featLabels: orders.map(String) };
