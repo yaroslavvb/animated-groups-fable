@@ -171,6 +171,7 @@ const TIER = new Map([PLAIN, ...PARTS.slice().reverse()].map((c, i) => [c, i]));
  *   opts.through  (class) -> which handles it runs through, as bits (0: none); a class that runs through one
  *                divides nothing, and has the colour of that set of handles
  *   opts.plain   (class) -> true if it is known to divide nothing (a handle's own waist)
+ *   opts.own     (class) -> the colour of a class that is a feature's own curve (an open funnel's cuff: the funnel's), else null
  *   opts.wit     partOf's other points to tell by
  *   opts.grow  (key) -> 0..1: how far a class that has just been found has grown (1: all the way)
  *   opts.lit   (class) -> whether it is shown as chosen
@@ -187,7 +188,9 @@ export function groupsOf(W, lines, bandOf, pts, nF, memo, opts = {}) {
     if (!(half > 0)) continue;
     let color = memo.get(c.key);
     if (color === undefined) {
-      if (opts.loose) { color = PARTS[k % PARTS.length]; memo.set(c.key, color); }
+      const own = opts.own ? opts.own(c) : null;
+      if (own) { color = own; memo.set(c.key, color); }                     // (a funnel's cuff: the funnel's colour)
+      else if (opts.loose) { color = PARTS[k % PARTS.length]; memo.set(c.key, color); }
       else if (c.mirror) { color = PLAIN; memo.set(c.key, color); }         // (the mirror itself: its two sides are one)
       else if (opts.through && opts.through(c) > 0) { color = THROUGH[(opts.through(c) - 1) % THROUGH.length]; memo.set(c.key, color); }
       else if (opts.plain && opts.plain(c)) { color = PLAIN; memo.set(c.key, color); }

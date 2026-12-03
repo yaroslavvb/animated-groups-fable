@@ -226,6 +226,7 @@ export function scene(model, R) {
   // long way off, beyond a mirror, and a walk from there finds nothing near the middle; and it takes every tile that
   // meets the disc of radius R, so that nothing within R is left out however long the tiles are)
   const tiles = tilesNear(geo, R, { from: tileHere(geo) || undefined });
+  const funnels = [], seenF = new Map();
   const cones = [], rows = [], lines = [], corners = [], segs = [], edges = [], cusps = [], ideal = [], tips = [], seenP = new TileSet(), seenR = new TileSet(), seenK = new TileSet(), seenE = new TileSet(), seenC = new TileSet(), seenI = new TileSet(), seenJ = new TileSet(), seenL = new Map();
   for (const t of tiles) {
     const H = geo.hex[t.y], pp = st.pants[t.y], top = !!pp[1].twin, collar = top || pp.some((e) => e.k !== undefined);
@@ -294,6 +295,16 @@ export function scene(model, R) {
         const T = evenAt(geo, t, i), p = apply(T, H.end[i].P);
         if (p[2] > zmax || !seenP.add(e.f, 0, p)) continue;
         cones.push({ f: e.f, T, p });
+      } else if (st.cuts[e.c].open) {
+        // An open funnel's cuff: the line WITH its side (n: towards the pattern; beyond the line lies the funnel, and
+        // nothing of the pattern). One entry per line and side: with two cone points of order 2 and a funnel (22f)
+        // the cuff is the segment between the two, there and back, and the funnel lies on both sides of its line.
+        const n = apply(t.M, H.end[i].n);
+        if (Math.sqrt(1 + n[2] * n[2]) > zmax) continue;         // the line does not come within R of the centre
+        const k = 1 / Math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]), key = e.c + ':' + Math.round(n[0] * k * 2e5) + ':' + Math.round(n[1] * k * 2e5) + ':' + Math.round(n[2] * k * 2e5);
+        if (seenF.has(key)) continue;
+        seenF.set(key, 1);
+        funnels.push({ c: e.c, n });
       } else if (st.cuts[e.c].vis) {
         let n = apply(t.M, H.end[i].n);
         // one entry per line: its normal with a fixed sign, rounded
@@ -309,7 +320,8 @@ export function scene(model, R) {
     }
   }
   // (tiles: the walk itself, for what else is laid tile by tile: the weave's lines)
-  return { kind: 'H', cones, rows, lines, corners, segs, edges, cusps, ideal, tips, tiles };
+  // (funnels: the cuffs of the open funnels, each { c, n }: n towards the pattern)
+  return { kind: 'H', cones, rows, lines, corners, segs, edges, cusps, ideal, tips, tiles, funnels };
 }
 
 /** The cone point's own frame on its pair of pants: at the corner, heading along the hexagon's side that leaves it. */
@@ -339,6 +351,14 @@ export const BAND = 64, SOFT = 0.0765;
  * is a mail of even links.
  */
 export const CUSP_DEEP = Math.LN2;
+/**
+ * An open funnel's rim is measured from the curve that runs this far beyond its cuff, inside the funnel (a
+ * hypercycle: the curve at one distance from the cuff's line), as a cusp's is from a horocycle inside it. Measured
+ * from the cuff itself, a cone point ON the cuff would have no cell at all, and with two cone points of order 2 and a
+ * funnel (22f) both are: the cuff is the segment between them, there and back. From ln 2 deeper every feature keeps
+ * ln 2 away or more, and 22f is a chain of two links by turns with the funnel's ribbon along either side.
+ */
+export const FUNNEL_DEEP = Math.LN2;
 
 /**
  * The features round one of them, as that one sees them: in its own coordinates (it is the origin, or lies along the
@@ -361,6 +381,7 @@ export const CUSP_DEEP = Math.LN2;
  * it). next(): how far off the nearest tile not yet looked at is.
  */
 const DEEP = Math.exp(CUSP_DEEP);
+const CH5 = Math.cosh(0.5), SH5 = Math.sinh(0.5), FCH = Math.cosh(FUNNEL_DEEP), FSH = Math.sinh(FUNNEL_DEEP);
 function around(model, key, start, from, oneSide, ownCut = null) {
   // (how near to the feature's own line another copy of that line can pass at most: two copies of a closed geodesic of
   // length L keep 2 asinh(1 / sinh(L / 2)) apart, the collar; a quarter of the sinh of half of that is the mark)
@@ -415,12 +436,29 @@ function around(model, key, start, from, oneSide, ownCut = null) {
         }
         if (e.f !== undefined) {
           const p = apply(M, H.end[i].P);
-          if (p[2] > 1 + 1e-9 && seenP.add(e.f, 0, p, TileSet.slack(p[2]))) pts.push({ p, own: 'f' + e.f === key });        // (not the feature itself)
+          // (not the feature itself, which stands at the origin. Another feature's frame may stand AT a cone point: a
+          // cuff's, with two cone points of order 2 on it (22f). That point is a neighbour like any other: left out,
+          // the funnel's cell ran on over the cone point's own, on the stretch of the cuff the frame stood on and on
+          // no other. A line that is measured from itself is held back by no point on it, wherever the frame stands.)
+          const mine = 'f' + e.f === key;
+          if ((!mine || p[2] > 1 + 1e-9) && seenP.add(e.f, 0, p, TileSet.slack(p[2]))) pts.push({ p, own: mine });
           continue;
         }
         const cut = st.cuts[e.c], waist = cut.o !== undefined;
         if (!waist && cut.mir === undefined && cut.crown === undefined) continue;
         const n = apply(M, H.end[i].n);
+        if (cut.open) {
+          // An open funnel. It lies beyond its cuff, on the side away from this tile, whichever side the feature is
+          // on: n is not turned. (Its own line met again along it: the one whose tiles lie above it, as the
+          // feature's own do. On 22f the same line is the cuff of the funnel's other copy too, with its tiles
+          // below, which are the same segments: that one is a neighbour.) Told apart by a point half a unit beyond
+          // the cuff, not by the foot of the origin on it: the two copies on one line have that foot in common.
+          if (ownCut !== null && String(e.c) === ownCut && Math.abs(n[2]) < ownTol && n[1] > 0) continue;
+          const ft = footOn(ORIGIN, n), q = [ft[0] * CH5 - n[0] * SH5, ft[1] * CH5 - n[1] * SH5, ft[2] * CH5 - n[2] * SH5];
+          if (!seenL.add(Number(e.c) % 30, 1, q, TileSet.slack(q[2]))) continue;
+          lines.push({ n, own: 'c' + e.c === key, deep: true });
+          continue;
+        }
         // The feature's own line, met again along it: it passes through the origin. Told by the cut it belongs to
         // and by passing nearer to the origin than another copy of that line ever can (the collar: two copies of a
         // closed curve 7 long keep 0.12 apart), not by passing through it to seven digits: a tile 10 away along the
@@ -488,7 +526,7 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
    * neighbours; bins(k) -> which stretch of the rays the ray k belongs to (of nb); wanted(T) -> the test a tile must
    * pass, given T[b]: tanh of how far the rays of stretch b can still be held back from.
    */
-  const feel = (G, n, A, V, nb, binOf, wantedFor) => {
+  const feel = (G, n, A, V, nb, binOf, wantedFor, extra = 0) => {
     const tOwn = new Float64Array(n).fill(TMAX), tOth = new Float64Array(n).fill(TMAX), rs = new Float64Array(n), T = new Float64Array(nb);
     let nP = 0, nL = 0, nH = 0, top = RMAX;
     const absorb = () => {
@@ -509,6 +547,15 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
           if (P[i].own) { if (t < own) own = t; } else if (t < oth) oth = t;
         }
         for (let i = nL; i < L.length; i++) {
+          if (L[i].deep) {
+            // (an open funnel, by the hypercycle FUNNEL_DEEP beyond its cuff n: the ray's point is as far from that
+            // as from its own feature at tanh r = (<a, n> + sinh d) / (cosh d - <v, n>))
+            const m = L[i].n, D = FCH - (v[0] * m[0] + v[1] * m[1] - v[2] * m[2]);
+            if (!(D > 0)) continue;
+            const t = Math.max(0, a[0] * m[0] + a[1] * m[1] - a[2] * m[2] + FSH) / D;
+            if (L[i].own) { if (t < own) own = t; } else if (t < oth) oth = t;
+            continue;
+          }
           const m = L[i].n, D = 1 - (v[0] * m[0] + v[1] * m[1] - v[2] * m[2]), A = Math.max(0, a[0] * m[0] + a[1] * m[1] - a[2] * m[2]);
           if (!(A < 1e-9) && !(D > 0)) continue;
           const t = A < 1e-9 ? 0 : A / D;
@@ -539,8 +586,10 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
     const wanted = everything ? null : wantedFor(T);
     for (let guard = 0; guard < 400; guard++) {
       const at = G.next();
-      if (!(at <= 2 * top)) break;                                         // (what is farther than twice the reach cannot hold anything back)
-      G.upTo(Math.min(2 * top, at + STEP), wanted);
+      // (what is farther than twice the reach cannot hold anything back; `extra`: the rays set out that far behind
+      // the line the walk counts its distances from)
+      if (!(at <= 2 * top + extra)) break;
+      G.upTo(Math.min(2 * top + extra, at + STEP), wanted);
       absorb();
     }
     return Array.from(rs);
@@ -589,15 +638,26 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
     out[key] = { open: false, reach, h: ((2 * Math.PI) / n) * Math.sinh(0.7 * reach), pts: rs.map((r, k) => apply(Phi, [Math.sinh(r) * dirs[k][0], Math.sinh(r) * dirs[k][1], Math.cosh(r)])) };
   }
   // ---- the ends of handles, mirrors and necks: beside the line, on the feature's side of it
+  // An OPEN FUNNEL's rays (deep = FUNNEL_DEEP) set out from the hypercycle that far beyond its cuff, straight towards
+  // the cuff and on: the ray at u along the line leaves [sinh u cosh d, -sinh d, cosh u cosh d] in the direction
+  // [-sinh u sinh d, cosh d, -cosh u sinh d], and its point at the distance r stands r - d above the line (below it,
+  // in the funnel, while r < d).
   const UP = [0, 1, 0];
-  const along = (key, c, sd) => {
-    const K = geo.hex[sd.y].end[sd.i].K, len = st.cuts[c].len, N = BAND, h = len / N;
+  const along = (key, c, sd, deep = 0) => {
+    const K = geo.hex[sd.y].end[sd.i].K, len = st.cuts[c].len, N = BAND, h = len / N, chd = Math.cosh(deep), shd = Math.sinh(deep);
     // (the points stand at u0 + k h along the line; a row draws those from half a turn before its own point to half a turn after)
     const u0 = starts[key] || 0, first = u0 + h * Math.ceil((-len / 2 - u0) / h - 1e-9), feet = [], ups = [];
-    for (let k = 0; k < N; k++) { const u = first + h * k; feet.push([Math.sinh(u), 0, Math.cosh(u)]); ups.push(UP); }
+    for (let k = 0; k < N; k++) {
+      const u = first + h * k;
+      if (deep) { feet.push([Math.sinh(u) * chd, -shd, Math.cosh(u) * chd]); ups.push([-Math.sinh(u) * shd, chd, -Math.cosh(u) * shd]); }
+      else { feet.push([Math.sinh(u), 0, Math.cosh(u)]); ups.push(UP); }
+    }
+    const at = (u, r) => { const q = r - deep; return [Math.sinh(u) * Math.cosh(q), Math.sinh(q), Math.cosh(u) * Math.cosh(q)]; };
     const G = around(model, key, segStart(tx(-len / 2), len + h), { y: sd.y, par: 0, M: inv(K) }, true, String(c));
     // A point u along the line and y = sinh(its height) off it holds the ray at u_k back to r with
     // tanh r = (cosh(u - u_k) cosh h - 1) / sinh h: so only if cosh(u - u_k) <= (1 + T y) / sqrt(1 + y^2), T = tanh r.
+    // (From the hypercycle d below the line: only if cosh(u - u_k) <= (k + T2 y) / sqrt(1 + y^2), with
+    // k = cosh r / cosh(r - d) = 1 / (cosh d - T sinh d) and T2 = tanh(r - d); d = 0 gives the line above.)
     const NB = Math.max(1, Math.ceil(len / 0.25)), wb = len / NB;
     const wantedFor = (T) => (t, corners) => {
       let u1 = Infinity, u2 = -Infinity, ymin = Infinity;
@@ -615,25 +675,28 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
       for (let b = 0; b < NB; b++) {
         const Tb = T[b];
         if (!(Tb > 0)) continue;
-        const most = ymin <= Tb ? Math.sqrt(1 + Tb * Tb) : (1 + Tb * ymin) / Math.sqrt(1 + ymin * ymin);
+        const kk = 1 / (chd - Tb * shd), T2 = (Tb * chd - shd) * kk;
+        const most = T2 > 0 && ymin * kk <= T2 ? Math.hypot(kk, T2) : (kk + T2 * ymin) / Math.sqrt(1 + ymin * ymin);
         if (most < 1) continue;
         const gap = Math.max(0, u1 - (first + (b + 1) * wb), first + b * wb - u2);
         if (Math.cosh(gap) <= most) return true;
       }
       return false;
     };
-    const felt = feel(G, N, feet, ups, NB, (k) => Math.min(NB - 1, Math.floor((k * NB) / N)), wantedFor);
+    const felt = feel(G, N, feet, ups, NB, (k) => Math.min(NB - 1, Math.floor((k * NB) / N)), wantedFor, deep);
     if (make) {
-      out[key] = make({ kind: 'band', key, n: N, open: true, rs: felt, round: (a) => soften(a, (SOFT / h) ** 2), gap: (r) => h * Math.cosh(r), reach: (r) => r, i0: Math.ceil((-len / 2 - u0) / h - 1e-9), floor: 0,
-        pt: (k, r) => { const u = first + h * k; return [Math.sinh(u) * Math.cosh(r), Math.sinh(r), Math.cosh(u) * Math.cosh(r)]; } });
+      // (an open funnel's distances are counted from the hypercycle its rim is measured from, `deep` beyond its cuff:
+      // the floor of its cell is that curve)
+      out[key] = make({ kind: 'band', key, n: N, open: true, rs: felt, round: (a) => soften(a, (SOFT / h) ** 2), gap: (r) => h * Math.cosh(r - deep), reach: (r) => Math.abs(r - deep), i0: Math.ceil((-len / 2 - u0) / h - 1e-9), floor: 0, deep,
+        pt: (k, r) => at(first + h * k, r) });
       return;
     }
     const rs = soften(felt, (SOFT / h) ** 2), pts = [];
-    for (let k = 0; k <= N; k++) { const u = first + h * k, r = rs[k % N]; pts.push([Math.sinh(u) * Math.cosh(r), Math.sinh(r), Math.cosh(u) * Math.cosh(r)]); }
+    for (let k = 0; k <= N; k++) pts.push(at(first + h * k, rs[k % N]));
     // (i0: which point of the rim's own row of points the first one is, counted from u0. A picture that draws a
     // small copy with fewer points takes every second, fourth or eighth by THAT count, so that it draws the same
     // points wherever a turn of the rim begins: a Cut moves where the turns begin, and must not move a pixel)
-    out[key] = { open: true, reach: Math.max(...rs), h, i0: Math.ceil((-len / 2 - u0) / h - 1e-9), pts };
+    out[key] = { open: true, reach: Math.max(...rs.map((r) => Math.abs(r - deep))), h, i0: Math.ceil((-len / 2 - u0) / h - 1e-9), pts, ...(deep ? { off: rs, deep } : {}) };
   };
   // ---- cusps: beside the horocycle the rim is measured from (CUSP_DEEP inside the one of length 1), outside it.
   // In the frame Kr on that horocycle straight below the frame K of the cusp's end (the origin on the horocycle, the
@@ -690,7 +753,7 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
   for (const id of Object.keys(st.cuts)) {
     const cut = st.cuts[id], sides = geo.sides[id] || [];
     if (cut.o !== undefined) { for (const s of [0, 1]) if (sides[s]) along('c' + id + (s ? '+' : '-'), id, sides[s]); }
-    else if (cut.mir !== undefined || cut.crown !== undefined) { const sd = sides.find((x) => x && !collar(x.y)); if (sd) along('c' + id, id, sd); }
+    else if (cut.mir !== undefined || cut.crown !== undefined) { const sd = sides.find((x) => x && !collar(x.y)); if (sd) along('c' + id, id, sd, cut.open ? FUNNEL_DEEP : 0); }
   }
   return out;
 }
@@ -703,6 +766,8 @@ export function pick(model, sc, x, reachCone, reachLine) {
     // (a cusp: anywhere in its horoball of length 1, or that near to it)
     for (const c of sc.ideal || []) { const d = Math.max(0, horoDist(x, c.X)); if (d < reachCone && (!best || d < best.d)) best = { d, hit: { f: c.f } }; }
     if (!best) for (const l of sc.lines) { const d = Math.abs(Math.asinh(mdot(x, l.n))); if (d < reachLine && (!best || d < best.d)) best = { d, hit: { c: l.c } }; }
+    // (an open funnel: anywhere in it, or that near to its cuff)
+    if (!best) for (const l of sc.funnels || []) { const d = Math.max(0, Math.asinh(mdot(x, l.n))); if (d < reachLine && (!best || d < best.d)) best = { d, hit: { c: l.c } }; }
   } else {
     for (const c of sc.cones) { const d = Math.hypot(c.p[0] - x[0], c.p[1] - x[1]); if (d < reachCone && (!best || d < best.d)) best = { d, hit: { f: c.f } }; }
     if (!best) for (const l of sc.lines) { const d = Math.abs((x[0] - l.p[0]) * -l.t[1] + (x[1] - l.p[1]) * l.t[0]); if (d < reachLine && (!best || d < best.d)) best = { d, hit: { c: l.c } }; }

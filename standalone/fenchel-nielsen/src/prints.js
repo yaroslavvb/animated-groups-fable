@@ -33,6 +33,8 @@ export const PEBBLE = 0.9;
 export const RIPPLES = 3, RIPPLES_MAX = 14;
 /** A cusp's rings go on down the cusp, each shorter than the last: this many are drawn below the horocycle it is measured from. */
 export const RIPPLES_DOWN = 4;
+/** What an open funnel counts for in the surface's area when the ripples' step is worked out, in units of 2 pi. */
+export const FUNNEL_SHARE = 0.5;
 /** Two neighbouring bands' fills overlap by this much across their line (no hairline of the ground between them). */
 const SEAM = 0.004;
 
@@ -45,7 +47,9 @@ export function rippleStep(model) {
   if (model.kind !== 'H') return Math.sqrt(AREA / 4 / Math.PI) / RIPPLES;
   const st = model.st, mirrors = Array.from({ length: st.B || 0 }, (_, k) => ((st.crowns || [])[k] ? st.crowns[k].corners.map((j) => st.corners[j]) : []));
   const feats = st.orders.length + 2 * (st.H || 0) + mirrors.length;
-  return Math.acosh(1 + areaOf(st.orders, st.H || 0, mirrors) / Math.max(1, feats) / (2 * Math.PI)) / RIPPLES;
+  // (an open funnel has no area to share: it is counted for FUNNEL_SHARE of 2 pi, the same whatever its cuff's
+  // length. Without it 22f, whose two cone points lie on the funnel's cuff with no area between, had the step 0.)
+  return Math.acosh(1 + (areaOf(st.orders, st.H || 0, mirrors) + 2 * Math.PI * FUNNEL_SHARE * (st.F || 0)) / Math.max(1, feats) / (2 * Math.PI)) / RIPPLES;
 }
 
 const entry = (strands, reach) => Object.assign(strands, { strands: true, reach });

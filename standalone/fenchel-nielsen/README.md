@@ -337,11 +337,11 @@ other typed in the gray field. Crosscaps, a crown on a surface with fewer than t
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 160 tests, about 50 s with two workers (28 on the weave's engine: test/weave.test.js, 9 on its colours: test/weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (13 on the chainmail holding still: test/chain-steady.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 176 tests, about 50 s with two workers (15 on open funnels: test/funnels.test.js) (28 on the weave's engine: test/weave.test.js, 9 on its colours: test/weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (13 on the chainmail holding still: test/chain-steady.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>]   # 285 checks, a quarter of an hour (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>]   # 309 checks, twenty minutes (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -904,6 +904,110 @@ Frames while the weave is swiped, in headless Chrome here: 16 to 17 ms on every 
 140 ms, 0.3 s); the colours of the bands on handles and the rule behind them; the order of the pile; that a
 three-feature surface shows self-crossing geodesics instead of nothing.
 
+## Open funnels (Wed 2 Dec 2026)
+
+[His ask](https://spacesheep.dev/sessions/claude-code/b28002b1-724b-561c-88f5-e85518377d71): *"Find way to
+incorporate specifying open funnels (specified here
+https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-supported-surfaces.html) as a valid input"*.
+That page is the audit of what the two explorers take (`docs/fenchel-nielsen-supported-surfaces.html`, another
+session's). Its class 11, "Infinite-area hyperbolic orbifolds (open funnels / Schottky groups)", gave the examples
+"22 + funnel, 23 + funnel, 3-funnel pants, o + funnel" and the plan: "reuse smooth mirror cuffs in
+`pants.js`/`tree.js` without reflecting tiles across them; stop tile walks at funnel edges, draw blank exterior +
+flared 3D tube". That is what was done. The audit's class 11 now reads "Full" for this page, with links.
+
+**The notation.** An `f` among the cone points, before any `∗`: `22f`, `23f`, `fff`, `of`, `2222f`, `2f∗`,
+`2f∗23`, `2∞f` (typed `2if`). Orbifold notation has no symbol for a funnel: its surfaces have finite area. The audit
+said "say `F` or `b`"; a capital `F` is read too, `b` is not. `inf` is still ∞ (the word is read before the letter).
+Refused, each with its reason: `ff`, a cylinder round one closed geodesic, with nothing to cut (and `2f`, `f`: three
+features at least); an `f` after a `∗` (after a `∗` stand the corners of that mirror).
+
+**What a funnel is here.** A mirror's cuff that reflects nothing: `cuts[id] = { len, tw: 0, vis, mir: k, open: 1 }`,
+the funnels being the first `st.F` of the state's `st.B` borders (`tree.js`: `defaultState(orders, H, mirrors,
+funnels)`, `isFunnel`, `funnelled`). So all that holds for a mirror as a feature holds for it: a chip (`f`; `f₁ f₂`
+when there are several), a card with a Length (2.4 at the start, `FUNNEL0`) and neither Twist nor Join, a part in a
+Cut like any feature, a place in the address (`k=22f&p=01a&c=2.4_0_1_m0`: an older reader would take the cuff for a
+mirror, were the `f` not in `k=`). What differs:
+
+- `geometry()` gives a tile no neighbour across an open cuff, and lists the open ends: `geo.open[y]`, or `null` on a
+  surface with no funnel.
+- A funnel counts 1 in the deficit, as a mirror does, but with a funnel the deficit may be 0 or less: the funnel
+  has all the area one wants. `22f` is the case the audit points at: its core has no area at all. The cuff is the
+  segment between the two cone points, there and back, and the funnel lies on BOTH sides of that line (the two
+  sides are one funnel, turned half round about a cone point). Its tiles are the flat hexagons that `22∗3` uses.
+
+**Where no tile is.** Beyond a cuff's line lies nothing of the pattern, and the middle of the picture may stand
+there.
+
+- `locate` ends at once when the point lies beyond an open cuff of a tile it looks at, and says which
+  (`out.funnel`, `out.end`); a point ON a cuff ends the walk once two dozen tiles in a row came no nearer.
+  `funnelAt(geo, x)` → `{ t, i, n, depth, foot }`; `tileHere` is `null` there.
+- The page stands on the tile at the middle's foot on the cuff (`reroot`): the same picture, a view that stays small.
+- The middle goes `FUNNEL_DEPTH_MAX` = 1.5 deep and no deeper (`model.js`: `fence`, `funnelDepth`, `placed`). Past
+  that the picture is slid back along the perpendicular to the cuff, so a slide aslant runs on along the cuff, as
+  it runs along the horocycle in a cusp; the page halves a step that would go deeper. An address that would open
+  deeper opens at the fence. Why a fence: 2 deep, the whole pattern is a sliver at the rim of the disc.
+
+**The cells of a surface with funnels** (the chainmail, pebbles, rings, ripples: `pattern.js`). A funnel is
+measured from the curve `FUNNEL_DEEP` = ln 2 beyond its cuff (a hypercycle; the same ln 2 a cusp's horocycle
+stands back by), not from the cuff: measured from the cuff, a cone point ON it would have no cell at all, and 22f
+has two.
+
+- As a neighbour of the ray from `a` along `v`, a funnel with cuff `n` (towards the pattern, never turned) holds the
+  rim at `tanh r = (⟨a, n⟩ + sinh d) / (cosh d − ⟨v, n⟩)`, `d` = ln 2.
+- Its own rays set out from that curve: the foot `(sinh u cosh d, −sinh d, cosh u cosh d)`, the direction
+  `(−sinh u sinh d, cosh d, −cosh u sinh d)`; the point `r` along stands `r − d` above the cuff.
+- The two sides of 22f's line are told apart by a point half a unit beyond the cuff, not by the foot of the middle
+  on it, which they share.
+- **A defect the tests found.** A cuff's frame can stand AT a cone point (22f), and the walk left out a cone point
+  at its own origin as "the feature itself": the funnel's cell ran on over that cone point's, on the stretch of the
+  cuff the frame stood on and on no other. Now only the feature itself is left out. (A line measured from itself is
+  held back by no point on it, wherever its frame stands, so `22∗3` is as it was.)
+- The ripples' step counts each funnel for half of 2π of area (`FUNNEL_SHARE`): 22f, with no area, had the step 0.
+
+**In the pictures.**
+
+- **The disc** (`disc.js`). The half-plane beyond each cuff is tinted in the funnel's colour (0.10 of it by day,
+  0.16 at night, twice that when the funnel is chosen), with the curves at the depths 0.5, 1, … 3 beyond the cuff,
+  each fainter than the last by 0.74: on the surface they are closed curves, each longer than the last by the cosh
+  of its depth, which is the flare. Each is drawn as the arc it is in the disc (about `(n₀, n₁) / (n₂ + sinh d)`,
+  radius `cosh d / |n₂ + sinh d|`, between the cuff's own two points of the rim), with as many points as it is long
+  on the screen. The cuff is a line 1.6 px wide in the funnel's colour, and the funnel's name stands 0.45 beyond it
+  in the largest copy. A tap anywhere in a funnel, or on its cuff, chooses it.
+- **The figure** (`figure.js`, `gl3.js`). A mirror's neck, and where the mirror has its pane of glass, a bell in
+  the funnel's colour: the surface of revolution of a true funnel, `r = a cosh ρ` out to `sinh ρ = 1/a` with
+  `a` = 0.62 (`BELL_A`), which is 1.67 of the rim's radius long and widens to 1.90 of it. A tap on the bell chooses
+  the funnel.
+- **The Weave.** A cuff is no mirror (nothing is reflected in it): a band that lies on it is the cuff itself, and
+  has the funnel's colour. On `fff` the three cuffs are the whole weave.
+
+**What is not as on other surfaces.** The chainmail is drawn by the page's own 2D canvas on a surface with funnels,
+not by `chain-gl.js`: the funnels' tint lies under the ribbons. (A picture there is lighter than elsewhere, since
+nothing lies beyond the cuffs: 77 cone points in sight on 222f against 824 on 2223.) And the commas are the page's
+own, without the pane of Two features, two handles, as on a surface with cusps.
+
+**Checked.** `test/funnels.test.js`, 15 tests: the signatures and what is refused; a funnel as a feature
+and a cut; no neighbour across a cuff and no tile beyond one; every point of the plane in exactly one tile or in a
+funnel, never both (420 points on seven surfaces); 22f; the place in a funnel when the page chooses its tile; the
+fence at 1.5, aslant too, and an address that would open deeper; addresses, with cuts made round a funnel; every
+point of every rim as near to its own feature as to the next thing, told against the picture's own list of cone
+points and cuffs (which is made another way); no cell jumps along any slider (22f, 23f, fff, 222f); a Cut moves no
+rim (222f, 33ff, 2222f); the other prints; taps; the bell; the weave. All 176 unit tests pass.
+`tools/check.mjs` has a section "open funnels", 24 checks: typing 23f, the tint read off a pixel, a tap in the funnel
+and one on the bell, a drag to the fence and along it, the address opened afresh, the cuff's Length moved over its
+whole run with the middle in the funnel, the three chips in all six prints, 22f, a Cut on 222f that moves no pixel,
+fff in the weave, the refusals, a phone's width, an older address. The whole check: 308 of 309. The one that failed,
+the weave under a Twist ("no band is searched for late"), hangs on timing; its section passed alone, 22 of 22, once
+nothing else ran on this Mac. `tools/steady.mjs` on 22f, 23f, fff, 222f after a cut, and of: no rim jumps along any
+slider. The 120 Hz check on the mini, three rounds each for main's build and this one: level. Each failed 7 rounds
+(main's: case 5 once, 7 and 15 three times each; this build's: 3 and 4 once each, 7 twice, 15 three times), and the
+script's time at the 95th percentile is the same case by case to half a millisecond. None of its cases is a surface
+with a funnel. Looked at: 22f, 23f, of, fff, 222f, 2222f and o2ff by day at 1440 px, and 222f at a phone's width
+and by night. Not run: WebKit, a tablet, a finger on a funnel.
+
+**Not judged by him:** the letter `f`; that a funnel opens 2.4 long; ln 2, 1.5 and the half of 2π; the tint, the six
+curves and where the name stands; the bell's shape (0.62) and that it has the funnel's colour all over; the chips
+`22f`, `of`, `222f`; that the audit page was edited to say what is now built.
+
 ## Choices of mine he has not judged
 
 - A swipe that goes straight takes its bearings along; a mouse's drag does not. The numbers: 160 px of the
@@ -994,6 +1098,10 @@ three-feature surface shows self-crossing geodesics instead of nothing.
 
 ## Not built
 
+- Funnels: `ff` (a cylinder: there is nothing to cut, and no pair of pants to build it from); an `f` after a `∗`;
+  the chainmail of a surface with funnels in WebGL (it is drawn on the page's own canvas, so a slow tablet will be
+  less smooth there than on the other surfaces); funnels in Two features, two handles (the audit calls that one
+  hard: its tile loops take every edge to be glued); any print inside a funnel (it is left blank on purpose).
 - A weave whose bands pass over and under one another by turns ("The Weave": the colours lie in a pile). The
   weave in WebGL (it is drawn on the page's own canvas). Colours that tell the bands through one handle apart, or
   the bands on a surface with mirrors by what they part on the mirror's far side. Searching for bands off the main

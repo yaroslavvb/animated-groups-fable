@@ -460,7 +460,8 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
         const c = deco.color ? deco.color(e.f) : [0, 0, 0];
         show(e.key, deco.name ? deco.name(e.f) : '', add(e.tip, scale(e.dir, 0.2 * radius * 0.16 + 0.13)), deco.selected && deco.selected.has(e.key) ? 'is-on' : '', `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`, facing < -0.25);
       } else if (e.kind === 'mirror' || e.kind === 'crown') {
-        const who = deco.port ? deco.port(e.key) : null, at = e.kind === 'crown' && e.top ? e.top : add(e.rimC, scale(e.dir, 0.2));
+        // (an open funnel's name stands clear of its bell)
+        const who = deco.port ? deco.port(e.key) : null, at = e.kind === 'crown' && e.top ? e.top : add(e.rimC, scale(e.dir, e.flare && e.bell ? e.bell.len * e.rimR + 0.2 : 0.2));
         if (who && !covered(at, p.id)) { const c = who.color || [0, 0, 0]; show(e.key, who.name, at, deco.selected && deco.selected.has(e.key) ? 'is-on' : '', `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`, facing < -0.25); }
       } else if (e.kind !== 'port' && deco.cutNo && e.open > 0.6 && S.pose.byId && p.id === (deco.cutSide ? deco.cutSide(e.c) : p.id)) {
         // on the side of the rim that faces the eye (seen from the side, that is the middle of the gap)
@@ -542,7 +543,12 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
           rings.set([c[0], c[1], c[2], sel ? 1 : 0], 4 * i); bands[i] = sel ? 0.06 : 0;
           const port = e.kind === 'port', mirror = e.kind === 'mirror';
           revolve(p.c, e.dir, neckRings(p.R, e), [c[0], c[1], c[2], port ? 0 : Math.min(1, e.blend * 1.4)], 1, 48, true);
-          if (mirror) { const g = th.glass || [0.8, 0.86, 0.92]; revolve(p.c, e.dir, [{ A: e.rimH - 0.012, B: e.rimR, nA: 1, nB: 0, t: 0.5 }, { A: e.rimH - 0.012, B: 1e-4, nA: 1, nB: 0, t: 0.5 }], [g[0], g[1], g[2], 1], 3, 40); }
+          if (mirror && e.flare && e.bell) {
+            // an open funnel: no pane of glass. Beyond the rim the surface flares into a bell (figure.js, BELL), in the
+            // funnel's own colour, and is left open
+            const who = deco.port ? deco.port(e.key) : null, fc = (who && who.color) || th.ink;
+            revolve(p.c, e.dir, e.bell.rings.map((r) => ({ A: e.rimH + e.rimR * r.A, B: e.rimR * r.B, nA: r.nA, nB: r.nB, t: 0 })), [fc[0], fc[1], fc[2], 1], 1, 48, true);
+          } else if (mirror) { const g = th.glass || [0.8, 0.86, 0.92]; revolve(p.c, e.dir, [{ A: e.rimH - 0.012, B: e.rimR, nA: 1, nB: 0, t: 0.5 }, { A: e.rimH - 0.012, B: 1e-4, nA: 1, nB: 0, t: 0.5 }], [g[0], g[1], g[2], 1], 3, 40); }
           if (!port && !mirror && e.open > 0.05) cachedBeads.push({ c: e.mark, r: 0.036 * e.open, col: sel ? th.hi : th.ink });
           if (e.kind === 'crown') crown(p, e, deco, th, cachedBeads, sel);
         }
@@ -648,9 +654,11 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
         if (!a || !b) continue;
         d = seg(a, b) - 14; depth = b.w; at = e.tip;
       } else {
-        const a = project(e.rimC), b = project(add(e.rimC, scale(cam.r, e.rimR)));
+        // (an open funnel is tapped on its bell: round the middle of it, as wide as its lip)
+        const bell = e.flare && e.bell ? e.bell : null, mid = bell ? add(e.rimC, scale(e.dir, 0.6 * bell.len * e.rimR)) : e.rimC, wide = bell ? bell.wide * e.rimR : e.rimR;
+        const a = project(mid), b = project(add(mid, scale(cam.r, wide)));
         if (!a || !b) continue;
-        d = Math.hypot(x - a.x, y - a.y) - Math.max(12, Math.hypot(b.x - a.x, b.y - a.y) + 6); depth = a.w; at = e.rimC;
+        d = Math.hypot(x - a.x, y - a.y) - Math.max(12, Math.hypot(b.x - a.x, b.y - a.y) + 6); depth = a.w; at = mid;
       }
       if (d > 0) continue;
       if (hidden(at, p.id)) continue;

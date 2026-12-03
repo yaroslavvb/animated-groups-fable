@@ -514,7 +514,7 @@
 
 <main class="wide">
   <h1>List of supported surfaces in Fenchel-Nielsen</h1>
-  <p class="subtitle">A complete audit of all 2D orbifold and symmetry surface classes across <strong>Fenchel–Nielsen</strong> and <strong>Two features, two handles</strong> — what each visualizer supports interactively, what opens as a still preview, what is unsupported (including frieze groups such as <code>22∞</code>, crosscaps, reflective polygons, and open funnels), and how hard each gap would be to implement.</p>
+  <p class="subtitle">A complete audit of all 2D orbifold and symmetry surface classes across <strong>Fenchel–Nielsen</strong> and <strong>Two features, two handles</strong> — what each visualizer supports interactively, what opens as a still preview, what is unsupported (including frieze groups such as <code>22∞</code>, crosscaps, reflective polygons, and, in Two features, two handles, open funnels), and how hard each gap would be to implement.</p>
 
   <div class="hero-links">
     <a href="fenchel-nielsen-cut.html">Open Fenchel–Nielsen →</a>
@@ -532,7 +532,7 @@
     <div class="kpi">
       <div class="kpi-label">Fenchel–Nielsen</div>
       <div class="kpi-val">General pants cuts</div>
-      <p>Interactive cutting &amp; sliders on orientable hyperbolic orbifolds (3–8 features, handles, cusps <code>∞</code>, mirrors <code>∗</code>, crowns ≤6 corners) + flat <code>2222</code>.</p>
+      <p>Interactive cutting &amp; sliders on orientable hyperbolic orbifolds (3–8 features, handles, cusps <code>∞</code>, mirrors <code>∗</code>, crowns ≤6 corners, open funnels <code>f</code>) + flat <code>2222</code>.</p>
     </div>
     <div class="kpi">
       <div class="kpi-label">Two features, two handles</div>
@@ -541,8 +541,8 @@
     </div>
     <div class="kpi">
       <div class="kpi-label">Shared Gaps</div>
-      <div class="kpi-val">Friezes · Funnels · Caps</div>
-      <p>Neither app supports the 7 flat friezes (e.g. <code>22∞</code>), infinite-area funnels, cone orders ≥10, or &gt;6 corners on a mirror. FN also omits crosscaps <code>×</code>, 1–2 feature crowns, 16 wallpapers, and spherical groups.</p>
+      <div class="kpi-val">Friezes · Caps</div>
+      <p>Neither app supports the 7 flat friezes (e.g. <code>22∞</code>), cone orders ≥10, or &gt;6 corners on a mirror. Open funnels are in FN only (typed <code>f</code>, since 2 Dec 2026). FN also omits crosscaps <code>×</code>, 1–2 feature crowns, 16 wallpapers, and spherical groups.</p>
     </div>
   </div>
 
@@ -1650,7 +1650,7 @@
             <td class="col-dif" data-label="Difficulty">
               <span class="diff d-easy">Easy (flat strip)</span>
               <span class="diff d-med">Medium (H<sup>2</sup> funnel)</span>
-              <p class="cell-note"><strong>As flat frieze:</strong> Easy (~200 LOC <code>frieze.js</code> tiling a 1D strip in E<sup>2</sup> + open-ended 3D half-pillow/strip; optional scale slider <code>L</code>, no twist possible). <strong>As hyperbolic funnel:</strong> see Class 11 (two 2-cones in H<sup>2</sup> at distance <code>L/2</code> form a 1D flaring funnel, not a cusp!).</p>
+              <p class="cell-note"><strong>As flat frieze:</strong> Easy (~200 LOC <code>frieze.js</code> tiling a 1D strip in E<sup>2</sup> + open-ended 3D half-pillow/strip; optional scale slider <code>L</code>, no twist possible). <strong>As hyperbolic funnel:</strong> see Class 11 (two 2-cones in H<sup>2</sup> at distance <code>L/2</code> form a 1D flaring funnel, not a cusp!): in FN that one is <a href="fenchel-nielsen-cut.html#k=22f"><code>22f</code></a>.</p>
             </td>
           </tr>
 
@@ -1812,29 +1812,30 @@
           </tr>
         </thead>
         <tbody>
-          <tr data-fn="no" data-tf="no" data-geom="X">
+          <tr data-fn="full" data-tf="no" data-geom="X">
             <td class="col-sub" data-label="Subclass">
               <span class="sub-name">Geodesic-boundary / funnel surfaces &amp; Schottky groups</span>
               <div class="sig-list">
-                <span class="sig-chip">22 + funnel</span>
-                <span class="sig-chip">23 + funnel</span>
-                <span class="sig-chip">3-funnel pants</span>
-                <span class="sig-chip">o + funnel</span>
+                <span class="sig-chip">22 + funnel: 22f <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=22f">FN</a></span>
+                <span class="sig-chip">23 + funnel: 23f <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=23f">FN</a></span>
+                <span class="sig-chip">3-funnel pants: fff <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=fff">FN</a></span>
+                <span class="sig-chip">o + funnel: of <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=of">FN</a></span>
+                <span class="sig-chip">222f <a class="lnk-fn" href="fenchel-nielsen-cut.html#k=222f">FN</a></span>
               </div>
             </td>
             <td class="col-dim" data-label="Moduli">1D – 3D+</td>
             <td class="col-fn" data-label="Fenchel–Nielsen">
-              <span class="pill st-no">Not supported</span>
-              <p class="cell-note">No notation or rendering for unreflected open funnels; smooth mirrors <code>∗</code> always reflect tiles across their boundary geodesic.</p>
+              <span class="pill st-full">Full</span>
+              <p class="cell-note"><strong>Since 2 Dec 2026.</strong> An open funnel is typed <code>f</code> among the cone points: <code>22f</code>, <code>23f</code>, <code>fff</code>, <code>of</code>, <code>2222f</code>, <code>2f∗</code>. Its cuff is a feature and a cut with a Length and no Twist. Nothing is reflected in it, no tile lies beyond it, the disc is tinted there, and on the 3D figure the neck flares into a bell. Refused, each with its reason: <code>ff</code> (a cylinder, with nothing to cut) and an <code>f</code> after a <code>∗</code>.</p>
             </td>
             <td class="col-tf" data-label="Two features, two handles">
               <span class="pill st-no">Not supported</span>
               <p class="cell-note">Both CPU and WebGL2 fold loops assume every tile edge is glued and maps back into the fundamental domain.</p>
             </td>
             <td class="col-dif" data-label="Difficulty">
-              <span class="diff d-med">Medium (FN)</span>
+              <span class="diff d-done">Complete (FN)</span>
               <span class="diff d-hard">Hard (2F)</span>
-              <p class="cell-note"><strong>Surprisingly feasible in FN!</strong> A smooth mirror <code>∗</code> in <code>pants.js</code>/<code>tree.js</code> ALREADY builds the exact geodesic boundary cuff of length <code>L</code>. Adding an "open funnel" symbol (say <code>F</code> or <code>b</code>) means not reflecting tiles across that cuff, shading the exterior funnel region cleanly, and drawing an open flared horn in <code>gl3.js</code>. <strong>In 2F:</strong> Hard — requires "escape/exterior" unglued edges in <code>pattern-gl.js</code> &amp; <code>pattern-ext.js</code>.</p>
+              <p class="cell-note"><strong>Done in FN</strong> as this audit proposed: a smooth mirror <code>∗</code> in <code>pants.js</code>/<code>tree.js</code> already built the exact geodesic cuff of length <code>L</code>; a funnel is that cuff with no tile reflected across it, the half-plane beyond it tinted, and a flared bell in <code>gl3.js</code>. The symbol is <code>f</code> (this audit said "<code>F</code> or <code>b</code>": a capital is read too; orbifold notation has none). <strong>In 2F:</strong> Hard — requires "escape/exterior" unglued edges in <code>pattern-gl.js</code> &amp; <code>pattern-ext.js</code>.</p>
             </td>
           </tr>
         </tbody>
@@ -2152,10 +2153,10 @@
           <td data-label="Plan">Port <code>pants.js</code> horocycle-length-1 seam formulas into <code>fourConeCentered</code>, <code>o33Centered</code>, <code>multi.js</code>, and <code>recutH</code>. WebGL2 ideal rendering &amp; 3D cusp horns are already in place!</td>
         </tr>
         <tr>
-          <td data-label="Effort"><span class="diff d-med">Medium</span></td>
+          <td data-label="Effort"><span class="diff d-done">Done in FN</span></td>
           <td data-label="Feature">Open hyperbolic funnels / geodesic boundaries (Fuchsian groups of the 2nd kind, incl. hyperbolic <code>22</code>+funnel)</td>
           <td data-label="Target">Fenchel–Nielsen (Hard in 2F)</td>
-          <td data-label="Plan">In FN, reuse smooth mirror cuffs in <code>pants.js</code>/<code>tree.js</code> without reflecting tiles across them; stop tile walks at funnel edges, draw blank exterior + flared 3D tube. In 2F, requires unglued "escape" edges in <code>pattern-gl.js</code>.</td>
+          <td data-label="Plan"><strong>Done in FN, 2 Dec 2026:</strong> an <code>f</code> among the cone points (<a href="fenchel-nielsen-cut.html#k=22f"><code>22f</code></a>, <a href="fenchel-nielsen-cut.html#k=23f"><code>23f</code></a>, <a href="fenchel-nielsen-cut.html#k=fff"><code>fff</code></a>, <a href="fenchel-nielsen-cut.html#k=of"><code>of</code></a>). The mirror's cuff is reused with no tile reflected across it, the tile walks stop at the cuff, the half-plane beyond is tinted and the 3D neck flares into a bell. In 2F, requires unglued "escape" edges in <code>pattern-gl.js</code>.</td>
         </tr>
         <tr>
           <td data-label="Effort"><span class="diff d-hard">Med–Hard</span></td>

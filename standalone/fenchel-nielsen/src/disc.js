@@ -16,6 +16,9 @@
 import { apply, mcross, unitPt, fromDisc } from './hyp.js';
 import { createChainGL } from './chain-gl.js';
 
+/** The curves drawn in an open funnel: how far beyond its cuff each runs. And how far beyond the cuff its name stands. */
+const FUNNEL_LEVELS = [0.5, 1, 1.5, 2, 2.5, 3], FUNNEL_NAME_AT = 0.45;
+
 const TAU = 2 * Math.PI;
 // The ink of the lines to a corner at infinity, by how far they are drawn from the corner's place on the rim: none
 // within some r0, all of `ink` from r1 = r0 sqrt(ratio) on, and between the two as the room a line has there, which
@@ -126,7 +129,9 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     let usedGL = false;
     // (chain-gl.js draws hyperbolic ribbon-only prints: chainmail rims and any print whose strands are all 'mail'
     // ribbons, such as Rings; filled/plain/edge prints and weave overlays are drawn on the 2D canvas below)
-    if (chainGL && chainGL.isReady() && o.kind === 'H' && !over && !(o.weave && o.weave.length) && canUseChainGL(o.collar)) {
+    // (a surface with open funnels is drawn here in 2D: the funnels' tint lies under the ribbons)
+    const funnels = o.kind === 'H' && !over && sc.funnels && sc.funnels.length ? sc.funnels : null;
+    if (chainGL && chainGL.isReady() && o.kind === 'H' && !over && !funnels && !(o.weave && o.weave.length) && canUseChainGL(o.collar)) {
       usedGL = chainGL.render({ W, H, dpr, cx, cy, Rpx, ground, edge, dark, ribbon: RIB, collar: o.collar, byF, rims: sc.rims, colors: o.colors, selC, n });
     }
     if (!usedGL && chainGL) chainGL.setVisible(false);
@@ -137,6 +142,58 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     if (!over && !usedGL) { ctx.fillStyle = ground; ctx.fill(); }
     ctx.clip();
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    // ---- the open funnels. Beyond its cuff a funnel holds nothing of the pattern: that half of the plane is tinted in
+    // the funnel's colour, with the curves that run at one depth after another beyond the cuff (hypercycles; on the
+    // surface they are closed curves, each longer than the last by the cosh of its depth: the funnel flares), fainter
+    // the deeper. A funnel's entry is { c, n, f }: its cuff's line with n towards the pattern, f its feature.
+    // (kept for the cuffs' own lines and the names, drawn over the print further down)
+    const funnelArt = new Map();
+    if (funnels) {
+      // The curve at the depth d beyond the line n (d = 0: the line itself; s = sinh d). In the disc it is an arc of the
+      // circle about (n0, n1) / (n2 + s) of radius cosh d / |n2 + s|, from the rim at phi + alpha to the rim at
+      // phi - alpha (phi: where n points, cos alpha = n2 / |(n0, n1)|: the same two points of the rim at every
+      // depth). Its points are laid evenly along that arc, as many as it is long on the screen, and appended to the
+      // path. (Laid evenly along the cuff and carried out to the depth d, the deep curves were drawn with a dozen
+      // points where they are longest, and showed their corners.)
+      const curve = (path, n, s, from) => {
+        const h = Math.hypot(n[0], n[1]), phi = Math.atan2(n[1], n[0]), al = Math.acos(Math.max(-1, Math.min(1, n[2] / h)));
+        const e1 = [Math.cos(phi + al), Math.sin(phi + al)], e2 = [Math.cos(phi - al), Math.sin(phi - al)], q = n[2] + s;
+        const to = (u, v, first) => { const x = cx + Rpx * u, y = cy - Rpx * v; if (first && !from) path.moveTo(x, y); else path.lineTo(x, y); };
+        if (Math.abs(q) < 1e-7 * h) { to(e1[0], e1[1], true); to(e2[0], e2[1], false); return [phi, al]; }
+        const C0 = n[0] / q, C1 = n[1] / q, Rc = Math.sqrt(1 + s * s) / Math.abs(q), wrap = (a) => a - TAU * Math.round(a / TAU);
+        // (the middle of the arc: on the line through the disc's middle and the circle's, on the side towards the disc's)
+        const t1 = Math.atan2(e1[1] - C1, e1[0] - C0), t2 = Math.atan2(e2[1] - C1, e2[0] - C0), tm = q > 0 ? phi + Math.PI : phi;
+        const a = wrap(tm - t1), b = wrap(t2 - tm), m = Math.max(6, Math.min(140, Math.ceil((Rpx * Rc * (Math.abs(a) + Math.abs(b))) / 7)));
+        for (let i = 0; i <= m; i++) { const t = t1 + ((a + b) * i) / m; to(C0 + Rc * Math.cos(t), C1 + Rc * Math.sin(t), i === 0); }
+        return [phi, al];
+      };
+      for (const l of funnels) {
+        const n = l.n, rho = Rpx / Math.max(1e-9, Math.abs(n[2]));       // (how large the funnel shows: the radius of its cuff's circle in the disc)
+        if (rho < 1.5 && n[2] < 0) continue;
+        let g = funnelArt.get(l.f);
+        if (!g) funnelArt.set(l.f, (g = { area: new Path2D(), cuff: new Path2D(), levels: FUNNEL_LEVELS.map(() => new Path2D()), has: FUNNEL_LEVELS.map(() => false), best: null }));
+        const p0 = unitPt([n[2] * n[0], n[2] * n[1], 1 + n[2] * n[2]]);
+        // (the funnel's half of the disc: along the cuff from the rim at phi + alpha to the rim at phi - alpha, and
+        // back round the rim, just outside it, the way that does not pass phi: there the rim lies beyond the cuff)
+        const [phi, al] = curve(g.area, n, 0, false);
+        g.area.arc(cx, cy, Rpx + 2, -(phi - al), -(phi + al) + TAU, false);
+        g.area.closePath();
+        curve(g.cuff, n, 0, false);
+        if (rho >= 30 || n[2] >= 0) for (let j = 0; j < FUNNEL_LEVELS.length; j++) { curve(g.levels[j], n, Math.sinh(FUNNEL_LEVELS[j]), false); g.has[j] = true; }
+        // (the funnel's name stands in its largest copy: the one the middle is in, or whose cuff passes nearest)
+        // (of two equally near, as on a symmetric shape: the upper one, then the one further left, whatever order the list comes in)
+        const was = g.best;
+        if (!was || (Math.abs(n[2] - was.n[2]) > 1e-7 * (1 + Math.abs(n[2])) ? n[2] > was.n[2] : Math.abs(p0[1] - was.p0[1]) > 1e-6 * (1 + p0[2]) ? p0[1] > was.p0[1] : p0[0] < was.p0[0])) g.best = { n, p0, rho };
+      }
+      for (const [f, g] of funnelArt) {
+        const on = selC.has(f);
+        ctx.fillStyle = o.colors[f];
+        ctx.globalAlpha = (dark ? 0.16 : 0.1) * (on ? 2 : 1); ctx.fill(g.area);
+        ctx.strokeStyle = o.colors[f]; ctx.lineWidth = 1;
+        for (let j = 0; j < g.levels.length; j++) { if (!g.has[j]) continue; ctx.globalAlpha = (dark ? 0.5 : 0.42) * Math.pow(0.74, j); ctx.stroke(g.levels[j]); }
+        ctx.globalAlpha = 1;
+      }
+    }
     // ---- the plain print: a pinwheel of commas round every copy of every cone point (o.commas), one fill per cone point
     if (o.commas) {
       for (let f = n - 1; f >= 0; f--) {
@@ -393,6 +450,11 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       ctx.beginPath(); ctx.arc(X(c.p), Y(c.p), R2, 0, TAU); ctx.fillStyle = o.colors[c.f]; ctx.fill();
       ctx.lineWidth = Math.max(0.6, R2 * 0.22); ctx.strokeStyle = ink; ctx.stroke();
     }
+    // ---- the cuffs of the open funnels: where the pattern ends, a line in the funnel's colour (lit when it is chosen)
+    for (const [f, g] of funnelArt) {
+      if (selC.has(f)) { ctx.lineWidth = 6; ctx.strokeStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)'; ctx.stroke(g.cuff); }
+      ctx.lineWidth = 1.6; ctx.strokeStyle = o.colors[f]; ctx.stroke(g.cuff);
+    }
     // ---- the mirrors: lines of the pattern itself (it is reflected in them), drawn thin in every print
     if (o.kind === 'H' && !over) {
       const mirrorPath = new Path2D();
@@ -543,6 +605,19 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         ctx.fillStyle = dark ? 'rgba(23,34,32,0.86)' : 'rgba(255,255,255,0.88)';
         ctx.beginPath(); ctx.roundRect(x - w / 2, y - 9, w, 18, 5); ctx.fill();
         ctx.fillStyle = selC.has(c.f) ? ink : o.colors[c.f]; ctx.fillText(t, x, y + 0.5);
+      }
+    }
+    // ---- an open funnel's name: in its largest copy, a little beyond the cuff, where the middle's foot on it is
+    if (o.names) {
+      for (const [f, g] of funnelArt) {
+        const b = g.best, t = o.names[f];
+        if (!t || !b || (b.n[2] < 0 && b.rho < 60)) continue;
+        ctx.font = '600 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        const d = FUNNEL_NAME_AT, q = [b.p0[0] * Math.cosh(d) - b.n[0] * Math.sinh(d), b.p0[1] * Math.cosh(d) - b.n[1] * Math.sinh(d), b.p0[2] * Math.cosh(d) - b.n[2] * Math.sinh(d)];
+        const x = X(q), y = Y(q), w = textWidth(t) + 8;
+        ctx.fillStyle = dark ? 'rgba(23,34,32,0.86)' : 'rgba(255,255,255,0.88)';
+        ctx.beginPath(); ctx.roundRect(x - w / 2, y - 9, w, 18, 5); ctx.fill();
+        ctx.fillStyle = selC.has(f) ? ink : o.colors[f]; ctx.fillText(t, x, y + 0.5);
       }
     }
     // ---- cusps: each is a point of the rim. Its horocycle of length 1 is a circle that touches the rim there, from

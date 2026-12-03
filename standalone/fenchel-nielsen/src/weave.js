@@ -93,7 +93,8 @@ function kitOf(geo) {
   // the lines of a tile that a class may lie on: its cuts, and its mirrors
   const marks = st.pants.map((pp, y) => {
     const out = [];
-    pp.forEach((e, i) => { if (e.c !== undefined) out.push({ n: geo.hc[y].end[i].n, cut: Number(e.c), mirror: st.cuts[e.c].mir !== undefined }); });
+    // (an open funnel's cuff is no mirror: nothing is reflected in it. A class that lies on it is the cuff itself, known by its cut)
+    pp.forEach((e, i) => { if (e.c !== undefined) out.push({ n: geo.hc[y].end[i].n, cut: Number(e.c), mirror: st.cuts[e.c].mir !== undefined && !st.cuts[e.c].open }); });
     if (both[y]) for (let k = 0; k < 3; k++) out.push({ n: apply(geo.Ci[y], geo.hex[y].w[k]), mirror: true });
     if (top[y]) out.push({ n: apply(geo.Ci[y], [1, 0, 0]), mirror: true });
     return out;

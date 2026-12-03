@@ -16,6 +16,12 @@
 //                                    the surface ends at, with the pattern's own reflection in it. It has a length and
 //                                    no twist, ONE side (one end of one pair of pants), is there from the start, and is
 //                                    a feature like a cone point.
+//   F                                the number of OPEN FUNNELS (his ask, Wed 2 Dec 2026: "Find way to incorporate
+//                                    specifying open funnels ... as a valid input"). A funnel is an end where the
+//                                    surface runs out to infinity, flaring: beyond a closed geodesic, its CUFF, lies
+//                                    nothing more of the pattern. It is built as a mirror that reflects nothing: the
+//                                    first F of the B mirrors are funnels, their cuts marked open: 1 (a length and no
+//                                    twist, ONE side, a feature). Across such a cuff a tile has no neighbour.
 //   corners [m0, m1, ...]            the corner points of the crowns. A CROWN is a mirror with corners (his words,
 //                                    29 Nov 2026: "mirror with corner points is a crown"): where two mirror lines meet
 //                                    at the angle pi / m (m = Infinity: at no angle, at a point of the rim; in the
@@ -42,7 +48,7 @@
 // A TILE is { y, par, M }: the hexagon of pants y (par 0) or its mirror image (par 1), carried by the motion M
 // (orientation-reversing when par is 1) from the standard position of pants y.
 
-import { I3, mul, mulAll, apply, inv, tx, rot, ROT_PI, toDisc, mdot, unitPt, toOrigin, dist, ORIGIN, matDiff, tidy, reflect, det, horo } from './hyp.js';
+import { I3, mul, mulAll, apply, inv, tx, rot, ROT_PI, toDisc, mdot, unitPt, toOrigin, dist, ORIGIN, matDiff, tidy, reflect, det, horo, footOn } from './hyp.js';
 import { hexagon, glue, exists } from './pants.js';
 
 export const TW_HALF = 0.5;
@@ -67,7 +73,13 @@ export const sameEnd = (a, b) => keyOf(a) === keyOf(b);
  */
 const mirrorsOf = (B) => (Array.isArray(B) ? B : Array.from({ length: B || 0 }, () => []));
 const deficit = (orders, H = 0, B = 0) => orders.reduce((s, p) => s + 1 - 1 / p, 0) + 2 * H + mirrorsOf(B).reduce((s, cs) => s + 1 + cs.reduce((t, m) => t + (1 - 1 / m) / 2, 0), 0) - 2;
-export const isHyperbolic = (orders, H = 0, B = 0) => orders.length + 2 * H + mirrorsOf(B).length >= 3 && deficit(orders, H, B) > 1e-12;
+/**
+ * F: how many of the mirrors are open funnels (a funnel counts as a mirror does). With a funnel, a surface whose
+ * count comes to exactly nothing still stands: two cone points of order 2 and a funnel (22f), a pair of pants squeezed
+ * onto the segment between the two, with the funnel all round it. (With a mirror in the funnel's place that is the
+ * flat 22*; with a cusp, the frieze 22∞.)
+ */
+export const isHyperbolic = (orders, H = 0, B = 0, F = 0) => orders.length + 2 * H + mirrorsOf(B).length >= 3 && deficit(orders, H, B) > (F > 0 ? -1e-12 : 1e-12);
 export const areaOf = (orders, H = 0, B = 0) => 2 * Math.PI * deficit(orders, H, B);
 /**
  * The lengths a surface with handles opens with: its waists, and its hidden cuts. Thin handles in roomy pieces:
@@ -77,6 +89,8 @@ export const areaOf = (orders, H = 0, B = 0) => 2 * Math.PI * deficit(orders, H,
 export const WAIST0 = 2.0, HIDDEN0 = 3.6;
 /** The length a mirror opens with; a crown's neck; the closed curve of an arc across a crown's collar. */
 export const MIRROR0 = 2.4, NECK0 = 2.4, ARC0 = 2.4;
+/** The length an open funnel's cuff opens with. */
+export const FUNNEL0 = 2.4;
 
 /** The inradius and the corners' directions of the polygon with angles pi / p_i that has an inscribed circle. */
 export function tangential(orders) {
@@ -93,10 +107,11 @@ export function tangential(orders) {
   return { r, phi, theta, touch, gap };
 }
 
-export function defaultState(orders, H = 0, mirrors = 0) {
-  const n = orders.length, list = mirrorsOf(mirrors), B = list.length;
-  if (!isHyperbolic(orders, H, list)) throw new Error('defaultState: not a hyperbolic surface');
-  const st = { orders: orders.slice(), H, B, corners: [], crowns: [], pants: [], cuts: {}, root: 0, view: I3.slice(), nextCut: 1, born: 0 };
+export function defaultState(orders, H = 0, mirrors = 0, funnels = 0) {
+  // (the funnels come first among the mirrors: the mirrors 0 .. F - 1 are open)
+  const n = orders.length, F = funnels || 0, list = [...Array.from({ length: F }, () => []), ...mirrorsOf(mirrors)], B = list.length;
+  if (!isHyperbolic(orders, H, list, F)) throw new Error('defaultState: not a hyperbolic surface');
+  const st = { orders: orders.slice(), H, B, F, corners: [], crowns: [], pants: [], cuts: {}, root: 0, view: I3.slice(), nextCut: 1, born: 0 };
   if (H > 0 || B > 0) {
     // every handle is cut open along its waist (cuts 1 .. H) and every mirror is a cut with one side (H + 1 .. H + B),
     // all there from the start; what is left is a sphere whose features are the cone points, the two ends of each
@@ -104,7 +119,7 @@ export function defaultState(orders, H = 0, mirrors = 0) {
     // mirrors in a row.
     for (let k = 0; k < H; k++) st.cuts[k + 1] = { len: WAIST0, tw: 0, vis: k + 1, o: k };
     // (a mirror with corners: the cut is its neck, with two sides and a twist; its collar is added below)
-    for (let k = 0; k < B; k++) st.cuts[H + k + 1] = list[k].length ? { len: NECK0, tw: 0, vis: H + k + 1, crown: k } : { len: MIRROR0, tw: 0, vis: H + k + 1, mir: k };
+    for (let k = 0; k < B; k++) st.cuts[H + k + 1] = list[k].length ? { len: NECK0, tw: 0, vis: H + k + 1, crown: k } : k < F ? { len: FUNNEL0, tw: 0, vis: H + k + 1, mir: k, open: 1 } : { len: MIRROR0, tw: 0, vis: H + k + 1, mir: k };
     st.nextCut = H + B + 1; st.born = H + B;
     const hidden = () => { const id = st.nextCut++; st.cuts[id] = { len: HIDDEN0, tw: 0, vis: 0 }; return id; };
     const ends = (k) => [{ c: k + 1, s: 0 }, { c: k + 1, s: 1 }];
@@ -171,12 +186,15 @@ export function centreView(st) {
   return st;
 }
 
-export const cloneState = (st) => ({ orders: st.orders.slice(), H: st.H || 0, B: st.B || 0, corners: (st.corners || []).slice(), crowns: (st.crowns || []).map((c) => (c ? { neck: c.neck, corners: c.corners.slice() } : c)), pants: st.pants.map((p) => p.map((e) => ({ ...e }))), cuts: Object.fromEntries(Object.entries(st.cuts).map(([k, v]) => [k, { ...v }])), root: st.root, view: st.view.slice(), nextCut: st.nextCut, born: st.born });
+export const cloneState = (st) => ({ orders: st.orders.slice(), H: st.H || 0, B: st.B || 0, F: st.F || 0, corners: (st.corners || []).slice(), crowns: (st.crowns || []).map((c) => (c ? { neck: c.neck, corners: c.corners.slice() } : c)), pants: st.pants.map((p) => p.map((e) => ({ ...e }))), cuts: Object.fromEntries(Object.entries(st.cuts).map(([k, v]) => [k, { ...v }])), root: st.root, view: st.view.slice(), nextCut: st.nextCut, born: st.born });
 /** Is the cut c a handle's waist? A mirror? Either is there for good. */
 export const isWaist = (st, c) => !!st.cuts[c] && st.cuts[c].o !== undefined;
 export const isMirror = (st, c) => !!st.cuts[c] && st.cuts[c].mir !== undefined;
 /** Is the cut c a crown's neck? */
 export const isCrown = (st, c) => !!st.cuts[c] && st.cuts[c].crown !== undefined;
+/** Is the cut c an open funnel's cuff (a mirror that reflects nothing)? Has the surface a funnel? */
+export const isFunnel = (st, c) => !!st.cuts[c] && !!st.cuts[c].open;
+export const funnelled = (st) => (st.F || 0) > 0;
 /**
  * Has the surface a cusp: a cone point of order infinity, or a CORNER of order infinity (two lines of a mirror that
  * run to one point of the rim and never meet: half of a cusp)? Either way some of its tiles reach the rim.
@@ -248,7 +266,11 @@ export function geometry(st) {
       // a mirror: across it lies this very hexagon, reflected in the cuff
       // (via also names the step for good, whatever the numbers: the end i it leaves by; across a cut, which of the
       // tiles along it, m and d; stepOf makes the same step again from that name)
-      if (st.cuts[e.c].mir !== undefined) { const Rf = reflect(H.end[i].n), Rc = reflect(apply(Ci[y], H.end[i].n)); nb[y][0].push({ M: Rf, Mc: Rc, y, par: 0, via: { mirror: e.c, i } }); nb[y][1].push({ M: Rf, Mc: Rc, y, par: 1, via: { mirror: e.c, i } }); continue; }
+      if (st.cuts[e.c].mir !== undefined) {
+        // (an open funnel's cuff: nothing lies across it, and no walk goes on from there)
+        if (!st.cuts[e.c].open) { const Rf = reflect(H.end[i].n), Rc = reflect(apply(Ci[y], H.end[i].n)); nb[y][0].push({ M: Rf, Mc: Rc, y, par: 0, via: { mirror: e.c, i } }); nb[y][1].push({ M: Rf, Mc: Rc, y, par: 1, via: { mirror: e.c, i } }); }
+        continue;
+      }
       const cut = st.cuts[e.c], L = cut.len, o = sides[e.c][0].y === y && sides[e.c][0].i === i ? sides[e.c][1] : sides[e.c][0];
       // Everything is written in the cuff's own coordinate (K_i: 0 at this hexagon's in-foot, running along its side):
       // this hexagon's side is [0, L/2], its mirror image's [-L/2, 0]; the hexagons across the cuff have their in-feet at
@@ -293,7 +315,9 @@ export function geometry(st) {
   }
   // (each hexagon as its centre sees it: what a walk by centres measures and reads; `end` keeps the hexagon's own ends, moved)
   const hc = hex.map((H, y) => ({ verts: H.verts.map((v) => apply(Ci[y], v)), sides: H.sides.map((sd) => ({ n: apply(Ci[y], sd.n) })), flat: H.flat, radius: H.radius, end: H.end.map((e) => (e.kind === 'cone' ? { kind: 'cone', P: apply(Ci[y], e.P) } : e.kind === 'cusp' ? { kind: 'cusp', X: apply(Ci[y], e.X) } : { kind: 'cuff', n: apply(Ci[y], e.n) })) }));
-  return { st, hex, nb, M, sides, home, corner, glueOf, C, Ci, hc };
+  // (open: on a surface with open funnels, open[y] = the ends of pants y that are funnels' cuffs, or null; else null)
+  const cuffs = st.pants.map((p) => { const a = []; p.forEach((e, i) => { if (e.c !== undefined && !e.twin && st.cuts[e.c].open) a.push(i); }); return a.length ? a : null; });
+  return { st, hex, nb, M, sides, home, corner, glueOf, C, Ci, hc, open: cuffs.some(Boolean) ? cuffs : null };
 }
 
 /**
@@ -452,31 +476,64 @@ export function tilesNear(geo, R, { from = null, max = 60000 } = {}) {
 /** The motion of even parity that stands for a tile at one of its ends: the tile's own, or its mirror image in a seam at that end. */
 export const evenAt = (geo, t, i) => (t.par === 0 ? t.M : mul(t.M, geo.hex[t.y].refl[(i + 1) % 3]));
 
+/**
+ * In an OPEN FUNNEL no tile holds x, and a walk for one would go through all its `max` tiles to say so. So: a tile
+ * with an open cuff that x lies beyond ends the walk at once (beyond that line there is no tile at all: this whoever
+ * asks). And for one who gives `out`: a tile whose open cuff x lies ON ends the walk once two dozen tiles in a row
+ * have come no nearer to x than the nearest before them (the walk takes the nearest tile first: by then it has been
+ * all round x), and out is told out.funnel (that tile) and out.end (which of its ends the cuff is). (Without `out`
+ * the walk goes on to its end, as it always did: a cut's arc that ends on a cuff asks for a tile of one piece
+ * there, whichever comes.)
+ */
 /** The tile that holds the point x (walking from `from`); null if none is found within `max` tiles. accept(tile): of the tiles that hold x (on a border there are several), take one that passes. A pair of pants squeezed onto a segment holds no point but those of its segment; it is looked at only with flatOk. cross(c): the cuts the walk may cross (a piece that has both ends of a handle meets copies of itself across the waist: only a walk that stays inside knows which copy a tile belongs to). */
-export function locate(geo, x, from = null, max = 4000, accept = null, tol = 1e-9, flatOk = false, cross = null) {
+export function locate(geo, x, from = null, max = 4000, accept = null, tol = 1e-9, flatOk = false, cross = null, out = null) {
   const start = from || { y: geo.st.root, par: 0, M: geo.M[geo.st.root] };
   const seen = new TileSet();
   const heap = [], push = (t) => { t.d = -mdot(apply(t.M, geo.hex[t.y].centre), x); let i = heap.length; heap.push(t); while (i > 0) { const p = (i - 1) >> 1; if (heap[p].d <= heap[i].d) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
   const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { let m = i; const l = 2 * i + 1, r = l + 1; if (l < heap.length && heap[l].d < heap[m].d) m = l; if (r < heap.length && heap[r].d < heap[m].d) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
   seen.add(start.y, start.par, apply(start.M, geo.hex[start.y].centre));
   push(start);
-  let count = 0;
+  let count = 0, edge = null, left = 0, best = Infinity;
   while (heap.length && count++ < max) {
-    const t = pop(), H = geo.hex[t.y];
+    const t = pop(), H = geo.hex[t.y], op = geo.open ? geo.open[t.y] : null;
+    if (t.d < best - 1e-12) { best = t.d; left = 24; }
+    let loc = null;
     if (flatOk || !H.flat) {
-      const loc = apply(inv(t.M), x);
+      loc = apply(inv(t.M), x);
       let inside = true;
       // (all of the tile: where a hexagon with a cusp is cut off for measuring, its chord, is no side of it)
       for (const s of H.sides) if (s.chord === undefined && mdot(loc, s.n) > tol) { inside = false; break; }
       if (inside && (!accept || accept(t))) return t;
     }
+    if (op) {
+      loc = loc || apply(inv(t.M), x);
+      for (const i of op) {
+        const s = mdot(loc, H.end[i].n);
+        if (s < -tol) { if (out) { out.funnel = t; out.end = i; } return null; }
+        if (out && s <= tol && !edge) edge = { t, i };
+      }
+    }
+    if (edge && --left < 0) break;
     for (const r of geo.nb[t.y][t.par]) {
       if (cross && (r.via.mirror !== undefined ? !cross(r.via.mirror) : r.via.cut !== undefined && !cross(r.via.cut))) continue;
       const Mn = mul(t.M, r.M);
       if (seen.add(r.y, r.par, apply(Mn, geo.hex[r.y].centre))) push({ y: r.y, par: r.par, M: Mn });
     }
   }
+  if (edge && out) { out.funnel = edge.t; out.end = edge.i; }
   return null;
+}
+/**
+ * Is the point x of the picture in an open funnel: beyond its cuff, or on it where no tile holds x? Then
+ * { t, i, n, depth, foot }: a tile that has that cuff for its end i, the cuff's line in the picture (n: towards the
+ * pattern), how far beyond it x lies, and the foot of x on the cuff. null if a tile holds x, or none is found.
+ */
+export function funnelAt(geo, x = ORIGIN, from = null) {
+  if (!funnelled(geo.st)) return null;
+  const out = {};
+  if (locate(geo, x, from, 4000, null, 1e-9, false, null, out) || !out.funnel) return null;
+  const t = out.funnel, n = apply(t.M, geo.hex[t.y].end[out.end].n);
+  return { t, i: out.end, n, depth: Math.asinh(Math.max(0, -mdot(x, n))), foot: footOn(x, n) };
 }
 
 /** Stand the tree on the tile that holds the picture's centre, so that numbers stay small. The pattern does not change. */
@@ -485,7 +542,8 @@ const plain = (q) => (det(q.M) > 0) === (q.par === 0);
 /** Is the point x on the border of the tile t that holds it: within `near` of one of its sides? (Then another tile holds it too.) */
 const atBorder = (geo, t, x, near = 1e-7) => { const loc = apply(inv(t.M), x); return geo.hex[t.y].sides.some((s) => s.chord === undefined && mdot(loc, s.n) > -near); };
 /** The tile under the middle of the picture, mirror image or not (the walks that list what is drawn set out from it); null if none is found. */
-export const tileHere = (geo) => locate(geo, ORIGIN);
+/** The tile under the middle of the picture, or null (in an open funnel there is none: funnelAt). */
+export const tileHere = (geo) => locate(geo, ORIGIN, null, 4000, null, 1e-9, false, null, geo.open ? {} : null);
 export function reroot(st, geo = null) {
   geo = geo || geometry(st);
   // With a mirror the plane holds mirror images of every tile, and beyond a mirror's line there is nothing else, as
@@ -498,9 +556,17 @@ export function reroot(st, geo = null) {
   // that walk went through its 4000 tiles and found none: 5 to 8 ms each time, on half of the plane of every surface
   // with a mirror, and at every step of a drag where the tiles are long (22*3, 22*∞: the page stands anew at each
   // step there). A drag there lost frames (script 12 to 19 ms a frame where 3333 has 5).
-  let t = locate(geo, ORIGIN);
+  const out = {};
+  let t = locate(geo, ORIGIN, null, 4000, null, 1e-9, false, null, out);
+  if (!t && out.funnel) {
+    // In an open funnel no tile is under the middle: the page stands on the tile at the foot of the middle on the
+    // funnel's cuff (with two cone points of order 2 and a funnel, 22f, every tile is a segment of the cuff's own
+    // line, and the middle is in the funnel wherever it is: that is the tile it always stands on).
+    const ft = out.funnel, n = apply(ft.M, geo.hex[ft.y].end[out.end].n), foot = footOn(ORIGIN, n);
+    t = locate(geo, foot, ft, 4000, plain, 1e-7, true, null, {}) || locate(geo, foot, ft, 4000, null, 1e-7, true, null, {});
+  }
   if (!t) return st;
-  if (!plain(t) && atBorder(geo, t, ORIGIN)) t = locate(geo, ORIGIN, null, 4000, plain) || t;
+  if (!out.funnel && !plain(t) && atBorder(geo, t, ORIGIN)) t = locate(geo, ORIGIN, null, 4000, plain) || t;
   // (tidy: a motion reached by a long walk back from far away is no longer exactly a motion; make it one again)
   if (t.par === 0) { st.root = t.y; st.view = tidy(t.M); }
   else { st.root = t.y; st.view = tidy(mul(t.M, geo.hex[t.y].refl[2])); }

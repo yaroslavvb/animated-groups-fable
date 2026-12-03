@@ -1717,6 +1717,162 @@ try {
       await sc2.close();
     }
   }
+  // ---- open funnels (his ask, Wed 2 Dec 2026: "Find way to incorporate specifying open funnels … as a valid input"):
+  // an f among the cone points. Beyond its cuff, a closed geodesic, the surface flares out to infinity: nothing is
+  // reflected there, no tile lies there, and the middle of the picture may stand there.
+  {
+    const { ctx: fc, page: F } = await open({ viewport: { width: 1280, height: 900 } }, 'k=3333', true);
+    // (how deep the middle of the picture stands in a funnel, by the picture's own list: 0 if in none; and whether everything is a number)
+    const place = () => F.evaluate(() => { const sc = window.fn.scene(); let d = 0; for (const l of sc.funnels || []) if (l.n[2] > 0) d = Math.max(d, Math.asinh(l.n[2])); return { depth: d, finite: window.fn.model().st.view.every(Number.isFinite), cones: sc.cones.length, funnels: (sc.funnels || []).length }; });
+    // (css position of the point `deep` beyond the cuff of the copy of a funnel nearest the middle that the middle is not in)
+    const funnelAt = (deep) => F.evaluate((deep) => {
+      const c = document.getElementById('c2'), r = c.getBoundingClientRect(), R = Math.max(10, 0.94 * Math.min(r.width, r.height) / 2), sc = window.fn.scene();
+      const l = (sc.funnels || []).filter((q) => q.n[2] < 0).sort((a, b) => b.n[2] - a.n[2])[0];
+      if (!l) return null;
+      const n = l.n, s = Math.sqrt(1 + n[2] * n[2]), foot = [(n[2] * n[0]) / s, (n[2] * n[1]) / s, s], q = foot.map((v, k) => v * Math.cosh(deep) - n[k] * Math.sinh(deep));
+      return { x: r.left + r.width / 2 + (R * q[0]) / (1 + q[2]), y: r.top + r.height / 2 - (R * q[1]) / (1 + q[2]), c: l.c, f: l.f };
+    }, deep);
+    const pixel = (pt) => F.evaluate(([x, y]) => { const c = document.getElementById('c2'), r = c.getBoundingClientRect(), sh = window.fn.shot(), k = sh.w / r.width, i = 4 * (Math.round((y - r.top) * k) * sh.w + Math.round((x - r.left) * k)); return [sh.data[i], sh.data[i + 1], sh.data[i + 2]]; }, pt);
+    const dragBy = async (dx, dy) => { const b = await F.locator('#c2').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2; await F.mouse.move(x, y); await F.mouse.down(); for (let i = 1; i <= 10; i++) { await F.mouse.move(x + (dx * i) / 10, y + (dy * i) / 10); await F.waitForTimeout(16); } await F.waitForTimeout(140); await F.mouse.up(); await rest(F); };
+    // typing one
+    await F.fill('#custom-in', '23f'); await F.waitForTimeout(600);
+    let fs1 = await state(F);
+    ok(fs1.sig === '23f' && fs1.feats.join() === 'f0,f1,c1' && fs1.cuts.length === 1 && fs1.cuts[0].open === 1 && fs1.cuts[0].mir === 0, 'typing 23f opens it: two cone points and an open funnel, which is a feature', `(${fs1.sig}: ${fs1.feats.join()})`);
+    ok((await F.locator('.feat').allTextContents()).join(' ') === 'P2 Q3 f' && (await F.locator('.card input[type=range]').count()) === 1 && (await F.locator('.card .join').count()) === 0 && /funnel/.test(await F.textContent('.card')), 'the funnel has a chip, f, and a card with a Length and nothing else');
+    ok(/nothing to cut/.test(await F.textContent('#sub3')) && (await F.locator('.feat[data-inside="1"]').count()) === 3, 'three features are one pair of pants, with nothing to cut: every chip is gray');
+    ok(await F.evaluate(() => { const sc = window.fn.scene(), e = window.fn.stage.pose.pieces[0].ends.find((q) => q.kind === 'mirror'); return sc.funnels.length >= 2 && sc.funnels.every((l) => l.f === 2) && !sc.lines.some((l) => l.mirror) && e && e.flare && e.bell && e.bell.wide > 1.5; }), 'its cuffs are in the pattern, each with the funnel beyond it, and nothing is reflected in them; on the surface it is a neck that flares into a bell');
+    ok(!fs1.chainGL && !fs1.pane && fs1.print === 'chain' && (await inked(F, 'c2')) > 12, 'the chainmail of a surface with a funnel is drawn by the page itself, over the tint of the funnel');
+    {
+      // the funnel is tinted in its own colour (the third feature: green), and no ribbon runs out into it
+      const at = await funnelAt(1.3), px = await pixel([at.x, at.y]);
+      ok(at.f === 2 && px[1] > px[0] + 6 && px[1] > 200 && px[0] > 150, 'beyond the cuff the disc is tinted in the funnel\'s colour, and the pattern does not go there', `(rgb ${px.join(' ')})`);
+      // a tap there chooses the funnel, and the tint deepens
+      await F.mouse.click(at.x, at.y); await F.waitForTimeout(250);
+      const px2 = await pixel([at.x, at.y]);
+      ok((await state(F)).sel.join() === 'c1' && (await F.locator('.feat[data-key="c1"]').getAttribute('aria-pressed')) === 'true' && px2[0] < px[0] - 6, 'a tap in the funnel chooses it: its chip is pressed and its tint deepens', `(rgb ${px2.join(' ')})`);
+      await F.evaluate(() => window.fn.choose(null)); await F.waitForTimeout(150);
+      // and a tap on its bell on the surface
+      const bell = await F.evaluate(() => { const S = window.fn.stage, r = S.canvas.getBoundingClientRect(), e = S.pose.pieces[0].ends.find((q) => q.flare), mid = e.rimC.map((v, k) => v + e.dir[k] * 0.6 * e.bell.len * e.rimR), q = S.project(mid); return q ? [r.left + q.x, r.top + q.y] : null; });
+      if (bell) await F.mouse.click(bell[0], bell[1]);
+      await F.waitForTimeout(250);
+      ok(bell && (await state(F)).sel.join() === 'c1', 'a tap on the bell on the surface chooses the funnel too');
+      await F.evaluate(() => window.fn.choose(null)); await F.waitForTimeout(150);
+    }
+    {
+      // dragged into the funnel: the middle of the picture goes in, 1.5 deep at most, and the picture stays
+      const at0 = await place();
+      let worst = 0, last = at0, okAll = at0.depth === 0 && at0.finite;
+      for (let i = 0; i < 7; i++) { await dragBy(0, 150); last = await place(); worst = Math.max(worst, last.depth); okAll = okAll && last.finite && last.funnels > 0 && (await inked(F, 'c2')) > 6; }
+      ok(okAll && worst > 1.3 && worst <= 1.5 + 1e-6 && Math.abs(last.depth - worst) < 1e-6, 'the pattern can be dragged until the middle of the picture stands in the funnel: 1.5 deep at most, where it stops; the picture never goes blank', `(${worst.toFixed(4)} deep; ${last.cones} cone points in sight)`);
+      // aslant, at the fence: the picture slides on along the cuff, no deeper
+      const v0 = await F.evaluate(() => window.fn.model().st.view.slice());
+      for (let i = 0; i < 3; i++) await dragBy(160, 70);
+      const at1 = await place(), moved = await F.evaluate((v0) => { const v = window.fn.model().st.view; let d = 0; for (let k = 0; k < 9; k++) d = Math.max(d, Math.abs(v[k] - v0[k])); return d; }, v0);
+      ok(at1.finite && at1.depth <= 1.5 + 1e-6 && at1.depth > 1.2 && moved > 0.2, 'dragged aslant there, it slides on along the cuff and goes no deeper', `(${at1.depth.toFixed(4)} deep)`);
+      // the address keeps the place
+      const hash = await F.evaluate(() => location.hash);
+      const { ctx: rc, page: Rp } = await open({ viewport: { width: 1280, height: 900 } }, hash.slice(1), true);
+      const back = await Rp.evaluate(() => { const sc = window.fn.scene(); let d = 0; for (const l of sc.funnels || []) if (l.n[2] > 0) d = Math.max(d, Math.asinh(l.n[2])); return { depth: d, sig: window.fn.state().sig, hash: location.hash }; });
+      ok(/[&#]v=/.test(hash) && back.sig === '23f' && Math.abs(back.depth - at1.depth) < 1e-4, 'the address keeps the place: opened afresh, the picture stands as deep in the funnel', `(${back.depth.toFixed(4)} against ${at1.depth.toFixed(4)})`);
+      await rc.close();
+      // the cuff's Length, moved over its whole run with the middle in the funnel: nothing jumps
+      const sweep = await F.evaluate(async () => {
+        const el = document.querySelector('.card input[type=range]'), lo = Number(el.min), hi = Number(el.max), was = el.value;
+        const depthOf = () => { let d = 0; for (const l of window.fn.scene().funnels || []) if (l.n[2] > 0) d = Math.max(d, Math.asinh(l.n[2])); return d; };
+        // (and how far off the nearest cone point stands: what the Length moves)
+        const coneOf = () => { let z = Infinity; for (const c of window.fn.scene().cones) z = Math.min(z, c.p[2]); return Math.acosh(Math.max(1, z)); };
+        let prev = null, prevC = null, worst = 0, worstC = 0, bad = 0, loC = Infinity, hiC = -Infinity;
+        for (let i = 0; i <= 80; i++) {
+          el.value = String(lo + ((hi - lo) * i) / 80); el.dispatchEvent(new Event('input', { bubbles: true }));
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          const d = depthOf(), c = coneOf();
+          if (!window.fn.model().st.view.every(Number.isFinite) || !(window.fn.scene().funnels || []).length || !Number.isFinite(c)) bad++;
+          if (prev !== null) { worst = Math.max(worst, Math.abs(d - prev)); worstC = Math.max(worstC, Math.abs(c - prevC)); }
+          prev = d; prevC = c; loC = Math.min(loC, c); hiC = Math.max(hiC, c);
+        }
+        el.value = was; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
+        await new Promise((r) => setTimeout(r, 250));
+        return { worst, worstC, bad, run: hiC - loC };
+      });
+      ok(sweep.bad === 0 && sweep.worst < 0.25 && sweep.worstC < 0.35 && sweep.run > 0.3, 'the cuff\'s Length moved from one end of its slider to the other while the middle stands in the funnel: the pattern changes by small steps, the place stays, and nothing goes to nothing', `(the nearest cone point moves ${sweep.run.toFixed(2)} in all, ${sweep.worstC.toFixed(3)} at most in an 80th of the run; the depth ${sweep.worst.toFixed(3)})`);
+      // Centre brings the pattern back under the middle
+      await F.click('#reset2'); await rest(F);
+      ok((await place()).depth === 0 && (await place()).cones > 2, 'Centre brings the pattern back under the middle');
+    }
+    // the surfaces offered: each opens, in every print, with nothing logged
+    {
+      let bad = '';
+      for (const sig of ['22f', 'of', '222f']) {
+        await F.click(`.chip[data-sig="${sig}"]`); await F.waitForTimeout(700);
+        const s = await state(F);
+        if (s.sig !== sig || !s.feats.some((k) => k[0] === 'c') || errors.length) bad += ` ${sig}: ${s.sig} ${errors[0] || ''}`;
+        for (const k of ['commas', 'weave', 'pebbles', 'rings', 'ripples', 'chain']) {
+          await F.selectOption('#print', k); await F.waitForTimeout(sig === 'of' && k === 'weave' ? 900 : 350);
+          const t = await state(F);
+          if (t.print !== k || t.chainGL || t.pane || (await inked(F, 'c2')) < 4 || errors.length) bad += ` ${sig} in ${k}${errors.length ? ': ' + errors[0] : ''}`;
+        }
+      }
+      ok(!bad, 'the funnel surfaces among the chips (22f, of, 222f) open, and each is drawn in every print, by the page itself', bad);
+    }
+    {
+      // 22f: the cuff is the segment between the two cone points, there and back, and the funnel lies on both sides
+      await F.click('.chip[data-sig="22f"]'); await F.waitForTimeout(600);
+      const g = await F.evaluate(() => { const sc = window.fn.scene(), ls = sc.funnels, on = sc.cones.every((c) => Math.abs(c.p[0] * ls[0].n[0] + c.p[1] * ls[0].n[1] - c.p[2] * ls[0].n[2]) < 1e-6 * c.p[2]); return { n: ls.length, opposite: ls.length === 2 && Math.hypot(ls[0].n[0] + ls[1].n[0], ls[0].n[1] + ls[1].n[1], ls[0].n[2] + ls[1].n[2]) < 1e-9, on, cones: sc.cones.length }; });
+      ok(g.n === 2 && g.opposite && g.on && g.cones >= 4 && /nothing to cut/.test(await F.textContent('#sub3')), '22f: the two cone points stand along one line, the cuff, and the funnel lies on both sides of it', `(${g.cones} cone points in sight)`);
+    }
+    {
+      // 222f: the funnel takes part in a cut like any feature, and the cut does not move the pattern
+      await F.click('.chip[data-sig="222f"]'); await F.waitForTimeout(700);
+      for (let i = 0; i < 3; i++) { await snap(F, 'warm'); await F.waitForTimeout(60); }
+      await snap(F, 'f0');
+      await F.click('.feat[data-key="c1"]'); await F.click('.feat[data-key="f2"]'); await F.waitForTimeout(200);
+      let s = await state(F);
+      ok(s.sel.join() === 'c1,f2' && s.canCut && /f \+ R2/.test(await F.textContent('#sub3')) && /An open funnel/.test(await F.locator('.feat[data-key="c1"]').getAttribute('title')), '222f: the funnel\'s chip says what it is, and the funnel and a cone point can be cut off together');
+      await F.click('#cut'); await rest(F);
+      s = await state(F);
+      ok(s.cuts.length === 2 && s.pieces.length === 2 && s.cuts[1].sides.map((x) => x.join()).sort().join('|') === 'f0,f1|f2,c1' && /P2 Q2 \| R2 f/.test(await F.textContent('#status')), 'the cut parts R and the funnel from P and Q', `(${await F.textContent('#status')})`);
+      await F.evaluate(() => window.fn.choose(null)); await F.waitForTimeout(150);
+      await snap(F, 'f1');
+      ok((await diff(F, 'f0', 'f1')) < 0.002, 'and has not moved the pattern', `(${((await diff(F, 'f0', 'f1')) * 100).toFixed(3)} %)`);
+      ok((await F.locator('.card').count()) === 2 && (await F.locator('.card .join').count()) === 1 && (await F.locator('.card input[type=range]').count()) === 3, 'the funnel\'s card has its Length; the cut\'s has a Length, a Twist and a Join');
+      await setRange(F, 0, 3.6); await F.waitForTimeout(300);
+      await snap(F, 'f2');
+      ok(Math.abs((await state(F)).cuts[0].len - 3.6) < 1e-9 && (await diff(F, 'f1', 'f2')) > 0.01, 'the cuff\'s Length changes the pattern');
+    }
+    {
+      // the weave: a cuff is a curve of its own, in its funnel's colour
+      await F.fill('#custom-in', 'fff'); await F.waitForTimeout(600);
+      await F.selectOption('#print', 'weave'); await F.waitForTimeout(900);
+      const w = await F.evaluate(() => { const w = window.fn.weave(), cols = window.fn.scene().funnels.map((l) => l.f); return w ? { n: w.classes.length, cols: w.classes.map((c) => c.color), cuts: w.classes.map((c) => c.cut), feats: [...new Set(cols)].length } : null; });
+      ok(w && w.n === 3 && new Set(w.cols).size === 3 && w.cols.every(Boolean) && w.feats === 3 && (await state(F)).feats.join() === 'c1,c2,c3' && (await F.locator('.feat').allTextContents()).join(' ') === 'f₁ f₂ f₃', 'fff, a pair of pants with three funnels: named f₁ f₂ f₃, and in the weave each cuff is a band in its funnel\'s colour', w ? `(${w.cols.join(' ')})` : '');
+      await F.selectOption('#print', 'chain'); await F.waitForTimeout(300);
+    }
+    {
+      // what cannot be built is refused with its reason, and nothing changes
+      await F.fill('#custom-in', 'ff'); await F.waitForTimeout(250);
+      const a = /cylinder/.test(await F.textContent('#custom-pop')) && (await state(F)).sig === 'fff';
+      await F.fill('#custom-in', '23*f'); await F.waitForTimeout(250);
+      const b = /before the first/.test(await F.textContent('#custom-pop')) && (await state(F)).sig === 'fff';
+      await F.fill('#custom-in', '2 inf 3'); await F.waitForTimeout(500);
+      const c = (await state(F)).sig === '2∞3';
+      ok(a && b && c, 'ff (a cylinder) and 23*f (an f after a ∗) are refused, each with its reason; "inf" is still ∞, not a funnel');
+    }
+    await fc.close();
+    // a phone: the chips, the bell and the tinted funnel fit, and a finger drags the pattern into the funnel
+    {
+      const { ctx: pc, page: Ph } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=222f', true);
+      const wide = await Ph.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), s = await state(Ph);
+      ok(wide && s.sig === '222f' && (await inked(Ph, 'c2')) > 12 && (await Ph.locator('.chip[data-sig="22f"]').count()) === 1, 'at a phone\'s width a surface with a funnel opens and paints, and the page does not scroll sideways');
+      await pc.close();
+    }
+    // an address written before, with a funnel in it, opens as it was
+    {
+      const { ctx: ac, page: A } = await open({ viewport: { width: 1000, height: 800 } }, 'k=222f&p=01b.b2a&c=2.4_0_1_m0/3.6_0_2', true);
+      const s = await state(A);
+      ok(s.sig === '222f' && s.cuts.length === 2 && s.cuts[0].open === 1 && !s.cuts[1].open && s.pieces.length === 2 && /k=222f/.test(s.address), 'an address with a funnel and a cut opens as it was: the cuff, the cut, two pairs of pants', `(${s.address})`);
+      await ac.close();
+    }
+  }
   // ---- dark
   ({ ctx, page } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=2345'));
   ok((await state(page)).sig === '2345' && (await inked(page, 'c2')) > 12, 'dark: the page opens and paints');

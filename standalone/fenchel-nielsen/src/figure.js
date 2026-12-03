@@ -64,6 +64,28 @@ const keyOf = (e) => (e.f !== undefined ? 'f' + e.f : 'c' + e.c + (e.s === 0 ? '
 
 export const bodyR = (k) => 0.64 + 0.1 * k;
 export const rhoOf = (len) => clamp(0.19 + 0.042 * len, 0.2, 0.5);
+/**
+ * An OPEN FUNNEL's end (his ask, Wed 2 Dec 2026: "Find way to incorporate specifying open funnels ... as a valid
+ * input"): beyond the rim of its neck the surface flares into a bell and stops there, open. The bell's profile is a
+ * true funnel's. Beyond a cuff of length 2 pi a the funnel is, at the distance rho, a circle of length
+ * 2 pi a cosh(rho); the surface of revolution with that radius has the funnel's own metric, for as long as it fits in
+ * space: to sinh(rho) = 1 / a, where its lip stands straight out from the axis. One shape for every funnel (BELL_A:
+ * a bell 1.7 of its neck's radius long, that widens to 1.9 of it), scaled with the neck.
+ *   BELL.rings[k] = { A, B, nA, nB }: along the axis from the rim, and from the axis, in units of the rim's radius;
+ *   BELL.len, BELL.wide: how far it reaches past the rim, and how wide its lip is, in the same units.
+ */
+export const BELL_A = 0.62;
+export const BELL = (() => {
+  const a = BELL_A, top = Math.asinh(1 / a), m = 20, rings = [], w = (t) => Math.sqrt(Math.max(0, 1 - (a * Math.sinh(t)) ** 2));
+  let A = 0;
+  for (let i = 0; i <= m; i++) {
+    const rho = (top * i) / m;
+    // (the way along the axis: the integral of w, by Simpson's rule over eight parts of each step)
+    if (i) { const r0 = (top * (i - 1)) / m, h = (rho - r0) / 8; let s = w(r0) + w(rho); for (let j = 1; j < 8; j++) s += (j % 2 ? 4 : 2) * w(r0 + j * h); A += (s * h) / 3; }
+    rings.push({ A: A / a, B: Math.cosh(rho), nA: -a * Math.sinh(rho), nB: w(rho) });
+  }
+  return { rings, len: A / a, wide: Math.cosh(top) };
+})();
 /** A cone point's spike on a ball of radius R: its foot's angular radius and its height (the tip is the cone of angle 2 pi / order). */
 export function spikeOf(order, R) {
   // (a cusp, order infinity: the cone of angle 0 has no tip to draw. A thin horn stands for it, taller than any
@@ -196,7 +218,7 @@ export function build(view) {
     for (const e of ends) {
       if (e.c === undefined || e.c === parentCut) continue;
       if (e.s !== undefined) { if (!L.cuts[e.c]) L.cuts[e.c] = { id: e.c, waist: true, a: -1, b: -1, roll: 0, base: 0, rho: rhoOf(cm[e.c] ? cm[e.c].len : 2), sep: 1, lens: null }; continue; }
-      if (cm[e.c] && cm[e.c].mir !== undefined) { L.cuts[e.c] = { id: e.c, mirror: true, a: -1, b: -1, roll: 0, base: 0, rho: rhoOf(cm[e.c].len), sep: 1, lens: null }; continue; }
+      if (cm[e.c] && cm[e.c].mir !== undefined) { L.cuts[e.c] = { id: e.c, mirror: true, flare: !!cm[e.c].open, a: -1, b: -1, roll: 0, base: 0, rho: rhoOf(cm[e.c].len), sep: 1, lens: null }; continue; }
       if (cm[e.c] && cm[e.c].crown !== undefined) { L.cuts[e.c] = { id: e.c, crown: cm[e.c].corners.slice(), a: -1, b: -1, roll: 0, base: 0, rho: rhoOf(cm[e.c].len), sep: 1, lens: null }; continue; }
       const other = view.pieces.findIndex((q, j) => j !== mi && q.ends.some((x) => x.c === e.c));
       if (other < 0) continue;
@@ -303,7 +325,7 @@ export function layoutFrom(view, token, endOf) {
       if (!mc) return null;
       const fresh = { id: e.c, a: -1, b: -1, roll: 0, base: 0, rho: rhoOf(mc.len), sep: 1, lens: null };
       if (e.s !== undefined) { L.cuts[e.c] = L.cuts[e.c] || { ...fresh, waist: true }; continue; }
-      if (mc.mir !== undefined) { L.cuts[e.c] = { ...fresh, mirror: true }; continue; }
+      if (mc.mir !== undefined) { L.cuts[e.c] = { ...fresh, mirror: true, flare: !!mc.open }; continue; }
       if (mc.crown !== undefined) { L.cuts[e.c] = { ...fresh, crown: mc.corners.slice() }; continue; }
       const c = L.cuts[e.c] = L.cuts[e.c] || fresh;
       if (p.parent === e.c) c.b = p.id; else c.a = p.id;
@@ -642,7 +664,8 @@ export function pose(L, view) {
       // one end of a handle: a port, from which its tube sets out (front: a direction across it, to start the tube's own frame from)
       if (e.s !== undefined) { end.kind = 'port'; end.s = e.s; end.front = bead; end.piece = id; ports.push(end); }
       // a mirror: the surface ends there, at the rim (no gap: nothing lies across)
-      else if (cc.mirror) { end.kind = 'mirror'; end.rimH = x; end.rimC = V.add(c, V.scale(dir, x)); }
+      // (an open funnel: a mirror's end with a bell in place of its pane of glass; flare, bell)
+      else if (cc.mirror) { end.kind = 'mirror'; end.rimH = x; end.rimC = V.add(c, V.scale(dir, x)); if (cc.flare) { end.flare = true; end.bell = BELL; } }
       // a crown: across the neck's gap stands its collar, a cup whose rim is the mirror, with a point for every corner;
       // it is turned about the neck by the twist (roll), like any piece that hangs on a cut
       else if (cc.crown) { end.kind = 'crown'; end.corners = cc.crown; end.front = bead; end.roll = cc.roll; }
@@ -683,6 +706,8 @@ export function pose(L, view) {
         // (a corner at infinity: its tongue stands 0.75 above the cup's rim, a little outside it: gl3.js, crown)
         if (e.corners.includes(Infinity)) blobs.push([V.add(p.c, V.scale(e.dir, e.rimH + 0.85)), 1.67 * e.rimR + 0.5]);
       }
+      // (an open funnel's bell reaches BELL.len past its rim and widens to BELL.wide of it)
+      else if (e.flare && e.rimC && Number.isFinite(e.rimR)) blobs.push([V.add(e.rimC, V.scale(e.dir, BELL.len * e.rimR)), BELL.wide * e.rimR + 0.12]);
       else if (e.rimC && Number.isFinite(e.rimR)) blobs.push([e.rimC, e.rimR + 0.12]);
     }
   }

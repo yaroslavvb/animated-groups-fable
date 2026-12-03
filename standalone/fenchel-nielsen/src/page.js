@@ -4,7 +4,7 @@
 // together and comes apart at a cut; the pattern (pattern.js, disc.js) is the surface's own chainmail, which no cut
 // and no slider breaks. A feature is chosen by a tap in either picture; the last two chosen are what Cut carves off.
 
-import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, shift, settle, recentre, refresh, refreshView, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, orderText, cuspDepth, CUSP_DEPTH_MAX, COLORS } from './model.js';
+import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, shift, settle, recentre, refresh, refreshView, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, orderText, cuspDepth, CUSP_DEPTH_MAX, funnelDepth, FUNNEL_DEPTH_MAX, placed, COLORS } from './model.js';
 import { collars, rims, scene, pick } from './pattern.js';
 import { printOf, rippleStep, CELL_PRINTS } from './prints.js';
 import { weave, linesOf, bandOf, crossingsOf } from './weave.js';
@@ -14,7 +14,7 @@ import { build, planCut, planJoin, retarget, mix, pose, capOf, layoutToken, layo
 import { createStage3, hex3 } from './gl3.js';
 import { createDisc } from './disc.js';
 import { apply, mul, inv, frameToward, dist, fromDisc, footOn, pointOn, tidy, straightStep, partStep, ORIGIN } from './hyp.js';
-import { keyOf, tileHere, cusped } from './tree.js';
+import { keyOf, tileHere, cusped, funnelled } from './tree.js';
 import { tileOf, spinorOf } from './pane.js';
 import { createPattern } from '../../two-features-two-handles/src/pattern-ext.js';
 import { isIosThirdPartyWebKit, createIos120HzController } from '../../two-features-two-handles/src/ios-120hz.js';
@@ -218,7 +218,8 @@ function markRefsOf(T, raw) {
  * itself as before.
  */
 function paneBuild(moving = false, fresh = false) {
-  if (!pane || !paneWant || !m || m.kind !== 'H' || print.kind !== 'commas' || cusped(m.st)) { paneOff(); return null; }
+  // (a surface with a cusp or an open funnel is drawn by the page itself: its tiles run to the rim, or stop at a cuff)
+  if (!pane || !paneWant || !m || m.kind !== 'H' || print.kind !== 'commas' || cusped(m.st) || funnelled(m.st)) { paneOff(); return null; }
   const t0 = performance.now();
   let T = null;
   try { T = tileOf(m, null, paneSig === sigText(m) ? paneReach : 0); } catch { T = null; }
@@ -404,7 +405,7 @@ function moveStep(step, halved = 0, batch = false) {
   if (!step.mid || !S.every(Number.isFinite) || !step.mid.every(Number.isFinite)) return;
   // (what Cut would do rides along, and so does the point a slide to a cut is bringing to the middle)
   const ride = (X) => { if (pv && pv.a) { pv.a = apply(X, pv.a); pv.b = apply(X, pv.b); if (pv.line) pv.line = apply(X, pv.line); } if (glide) glide.p = apply(X, glide.p); };
-  const was = { view: m.st.view.slice(), root: m.st.root, home, gone, p: glide ? glide.p : null, depth: cuspDepth(m), B: paneB };
+  const was = { view: m.st.view.slice(), root: m.st.root, home, gone, p: glide ? glide.p : null, depth: cuspDepth(m), fdepth: funnelDepth(m), B: paneB };
   const back = () => { m.st.view = was.view; m.st.root = was.root; home = was.home; gone = was.gone; paneB = was.B; if (glide) glide.p = was.p; refreshView(m); refreshPreview(); };
   ride(S);
   shift(m, S); home = step.mid; gone = tidy(mul(S, gone)); moves++;
@@ -413,8 +414,9 @@ function moveStep(step, halved = 0, batch = false) {
   // again, the picture went blank and the view overflowed (his report, Mon 30 Nov 2026: "scrolled diagonally, a
   // couple of swipes, and everything disappeared", v=0_0_NaN_NaN in the address). So it re-stands as it goes, and
   // a move after which it cannot stand is not made.
+  // (an open funnel is held as a cusp is: beyond its cuff there is no pattern, and the middle goes FUNNEL_DEPTH_MAX deep)
   if (!standing()) back();
-  else if (cuspDepth(m) > Math.max(CUSP_DEPTH_MAX, was.depth) + 1e-9) {
+  else if (cuspDepth(m) > Math.max(CUSP_DEPTH_MAX, was.depth) + 1e-9 || funnelDepth(m) > Math.max(FUNNEL_DEPTH_MAX, was.fdepth) + 1e-9) {
     back();
     if (step.F && halved < 3) { moveStep(partStep(step, step.d / 2), halved + 1, batch); return; }
   }
@@ -432,14 +434,15 @@ function standing() {
   if (!c.every(Number.isFinite)) return false;
   if (c[2] < Math.cosh(2.2)) return true;
   settleAll();
-  return m.st.view.every(Number.isFinite) && !!tileHere(m.geo);
+  // (a tile under the middle; or, in an open funnel, none: the page then stands on the tile at the middle's foot on the cuff)
+  return m.st.view.every(Number.isFinite) && placed(m);
 }
 function centre() { glide = null; unslide(); disc.stop(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; recentre(m); paneBuild(false, true); refreshPreview(); dirty2 = true; request(); address(); }
 
 /** How a card's cut is called in a sentence. */
 function cutName(id) {
   const c = cutsOf(m).find((q) => q.id === id), n = cutNo(id);
-  return !c ? 'that cut' : c.o !== undefined ? `the handle's waist ${n}` : c.mir !== undefined ? `the mirror ${n}` : c.crown !== undefined ? `the crown's neck ${n}` : `cut ${n}`;
+  return !c ? 'that cut' : c.o !== undefined ? `the handle's waist ${n}` : c.open ? `the funnel's cuff ${n}` : c.mir !== undefined ? `the mirror ${n}` : c.crown !== undefined ? `the crown's neck ${n}` : `cut ${n}`;
 }
 /**
  * Bring a cut to the middle of the pattern. His note, Sun 29 Nov 2026: "I'm modifying the twist on control 7 ... and
@@ -579,7 +582,7 @@ function weaveOf(raw, lit) {
   if (hyp) for (const r of raw.rows || []) if (r.p[2] < lim) wit.push({ g: r.c + ':' + r.s, p: r.p });
   let growing = false;
   const grow = (k) => { const t0 = wv.born.get(k); if (t0 === undefined) return wide; const u = (now - t0) / GROW_MS; if (u >= 1) { wv.born.delete(k); return wide; } growing = true; return wide * u * u * (3 - 2 * u); };
-  const groups = groupsOf(W, lines, bandOf, pts, wv.pointAt.size, wv.memo, { colors: wv.colors, loose: wv.loose, through: throughOf, plain: (c) => m.kind === 'H' && c.cut !== undefined && !!m.st.cuts[c.cut] && m.st.cuts[c.cut].o !== undefined, wit, grow: wv.born.size || wide < 1 ? grow : null, lit: lit.size ? (c) => c.cut !== undefined && lit.has(String(c.cut)) : null });
+  const groups = groupsOf(W, lines, bandOf, pts, wv.pointAt.size, wv.memo, { colors: wv.colors, loose: wv.loose, through: throughOf, plain: (c) => m.kind === 'H' && c.cut !== undefined && !!m.st.cuts[c.cut] && m.st.cuts[c.cut].o !== undefined, own: (c) => { const q = m.kind === 'H' && c.cut !== undefined ? m.st.cuts[c.cut] : null, x = q && q.open ? featAt.get('c' + c.cut) : null; return x ? x.color : null; }, wit, grow: wv.born.size || wide < 1 ? grow : null, lit: lit.size ? (c) => c.cut !== undefined && lit.has(String(c.cut)) : null });
   if (growing) { dirty2 = true; request(); }
   times.bands = lines.length;
   return groups;
@@ -620,7 +623,7 @@ function draw2(preRaw = null) {
   // (and the corners of the crowns: each printed in its crown's colour; in the pane's list they come after the features)
   const nF = feats.length, corners = m.kind === 'H' ? m.st.corners || [] : [], crownOf = (k) => feats.find((x) => x.kind === 'crown' && x.corners.includes(k));
   // (a cusp is listed as an end of a handle is: once a turn of its horocycle, at the place of its comma there)
-  sc = { ...raw, rims: (raw.edges || []).map((e) => { const x = featAt.get('c' + e.c); return x ? { f: x.i, T: e.F, p: e.p } : null; }).filter(Boolean), cones: raw.cones.concat((raw.rows || []).map((r) => { const x = featAt.get(keyOf(r)), T = r.F, C = frames[x.i], q = mul(T, C); return { f: x.i, T, p: [q[2], q[5], q[8]], port: true }; }), (raw.cusps || []).map((r) => { const T = r.F, C = frames[r.f], q = mul(T, C); return { f: r.f, T, p: [q[2], q[5], q[8]], port: true, cusp: true }; }), (raw.corners || []).map((c) => ({ f: nF + c.k, T: c.T, p: c.p, port: true }))),
+  sc = { ...raw, funnels: (raw.funnels || []).map((l) => { const x = featAt.get('c' + l.c); return x ? { c: l.c, n: l.n, f: x.i } : null; }).filter(Boolean), rims: (raw.edges || []).map((e) => { const x = featAt.get('c' + e.c); return x ? { f: x.i, T: e.F, p: e.p } : null; }).filter(Boolean), cones: raw.cones.concat((raw.rows || []).map((r) => { const x = featAt.get(keyOf(r)), T = r.F, C = frames[x.i], q = mul(T, C); return { f: x.i, T, p: [q[2], q[5], q[8]], port: true }; }), (raw.cusps || []).map((r) => { const T = r.F, C = frames[r.f], q = mul(T, C); return { f: r.f, T, p: [q[2], q[5], q[8]], port: true, cusp: true }; }), (raw.corners || []).map((c) => ({ f: nF + c.k, T: c.T, p: c.p, port: true }))),
     // (a corner at infinity is a point of the rim, as a cusp is: listed with them under its corner's number, so that it is dotted there, lit with its crown, and a tap in its horocycle chooses the crown)
     ideal: (raw.ideal || []).concat((raw.tips || []).map((c) => ({ f: nF + c.k, X: c.X, tip: true }))) };
   if (print.corner.length !== corners.length) print.corner = corners.map((p) => kaleidoPolys(p, CORNER_SIZE));
@@ -730,7 +733,8 @@ function say(text = null, tone = '') {
     if (st.dataset.tone !== '') st.dataset.tone = '';
     // (a cone point of order infinity is a cusp, and is called so)
     const n = m.st.orders.length, nCusp = m.st.orders.filter((p) => p === Infinity).length, nCone = n - nCusp, count = (k, one) => (k > 1 ? k + ' ' + one + 's' : k === 1 ? 'a ' + one : ''), points = [nCone > 1 ? nCone + ' cone points' : nCone ? 'a cone point' : '', count(nCusp, 'cusp')].filter(Boolean).join(' and ');
-    const list = [H ? (H > 1 ? H + ' handles' : 'a handle') : '', points, B ? (B > 1 ? B + ' mirrors' : 'a mirror') : ''].filter(Boolean).join(', ');
+    const F = m.st.F || 0, Bm = B - F;                                // (the open funnels are the first of the mirrors)
+    const list = [H ? (H > 1 ? H + ' handles' : 'a handle') : '', points, F ? (F > 1 ? F + ' open funnels' : 'an open funnel') : '', Bm ? (Bm > 1 ? Bm + ' mirrors' : 'a mirror') : ''].filter(Boolean).join(', ');
     const what = H || B ? `${list[0].toUpperCase() + list.slice(1)}: ${feats.length} features${H ? ', each handle open at its waist' : ''}` : `A sphere with ${points}`;
     const slidName = slid !== null ? cutName(slid) : '';
     const nextStatus = slid !== null ? `<b>${slidName[0].toUpperCase() + slidName.slice(1)}</b> was at the rim of the pattern, where its sliders showed nothing: the picture has slid to it.`
@@ -795,8 +799,9 @@ function buildCards() {
     const hi = Math.max(R.hi, Math.ceil(c.len * 10) / 10), lo = Math.min(R.lo, Math.max(0.05, Math.floor(c.len * 10) / 10));
     // (a handle's waist: its two ends are the features; it is there for good, so no Join)
     // (a mirror: a length and no twist; it too is there for good)
-    const waist = c.o !== undefined, mirror = c.mir !== undefined, crown = c.crown !== undefined, fixed = waist || mirror || crown;
-    card.innerHTML = `<div class="card-head"><button class="card-pick" type="button" aria-pressed="false" title="${waist ? 'The handle\'s waist: choose its two ends' : mirror ? 'Choose this mirror as a feature' : crown ? 'The crown\'s neck: choose the crown as a feature' : 'Choose this cut as a feature'}"><span class="no">${i + 1}</span><span class="parts">${partsHtml(c)}</span>${fixed ? `<span class="kind">${waist ? 'handle' : mirror ? 'mirror' : 'crown'}</span>` : ''}</button>${m.kind === 'H' && !SIMPLE ? `<button class="btn-icon show" type="button" title="Bring this cut to the middle of the pattern" aria-label="Bring cut ${i + 1} to the middle of the pattern">${TARGET}</button>` : ''}${fixed ? '' : '<button class="btn-quiet join" type="button" title="Join the two pieces again">Join</button>'}</div>
+    // (an open funnel's cuff: as a mirror, a length and no twist)
+    const waist = c.o !== undefined, mirror = c.mir !== undefined, funnel = !!c.open, crown = c.crown !== undefined, fixed = waist || mirror || crown;
+    card.innerHTML = `<div class="card-head"><button class="card-pick" type="button" aria-pressed="false" title="${waist ? 'The handle\'s waist: choose its two ends' : funnel ? 'The funnel\'s cuff: choose the funnel as a feature' : mirror ? 'Choose this mirror as a feature' : crown ? 'The crown\'s neck: choose the crown as a feature' : 'Choose this cut as a feature'}"><span class="no">${i + 1}</span><span class="parts">${partsHtml(c)}</span>${fixed ? `<span class="kind">${waist ? 'handle' : funnel ? 'funnel' : mirror ? 'mirror' : 'crown'}</span>` : ''}</button>${m.kind === 'H' && !SIMPLE ? `<button class="btn-icon show" type="button" title="Bring this cut to the middle of the pattern" aria-label="Bring cut ${i + 1} to the middle of the pattern">${TARGET}</button>` : ''}${fixed ? '' : '<button class="btn-quiet join" type="button" title="Join the two pieces again">Join</button>'}</div>
 <div class="row"><label for="len${c.id}">Length</label><input id="len${c.id}" type="range" min="${lo}" max="${hi}" step="0.01" value="${c.len}"><output>${c.len.toFixed(2)}</output></div>` + (mirror ? '' : `
 <div class="row"><label for="tw${c.id}">Twist</label><input id="tw${c.id}" type="range" min="-0.5" max="0.5" step="0.001" value="${c.tw}"><output>${fmtTw(c.tw)}</output></div>`);
     const [len, tw] = card.querySelectorAll('input'), [lenOut, twOut] = card.querySelectorAll('output');
@@ -829,7 +834,7 @@ function buildFeats() {
     // aren't eligible for another cut"): its piece is a pair of pants already. While another piece can still be cut, a
     // tap on it chooses the cut that carved it off; when none can, every chip is gray and a tap only points it out
     if (!open.some((p) => p.ends.some((e) => keyOf(e) === x.key))) b.dataset.inside = '1';
-    b.title = b.dataset.inside ? (open.length ? 'Carved off already: a tap chooses its cut' : 'Nothing is left to cut round it: every piece is a pair of pants') : x.kind === 'cone' ? 'Cone point of order ' + x.order : x.kind === 'cusp' ? 'A cusp: a cone point of order ∞ (its angle is 0, its tip infinitely far)' : x.kind === 'mirror' ? 'A mirror: the surface ends there, and the pattern is reflected in it' : x.kind === 'crown' ? 'A crown: a mirror with corners of order ' + x.orders.map(orderText).join(', ') + ', hanging by its neck' + (x.orders.includes(Infinity) ? ' (a corner of order ∞ lies at infinity: two lines of the mirror that run to one point of the rim)' : '') : 'One end of the handle' + ((m.st.H || 0) > 1 ? ' ' + (x.o + 1) : '');
+    b.title = b.dataset.inside ? (open.length ? 'Carved off already: a tap chooses its cut' : 'Nothing is left to cut round it: every piece is a pair of pants') : x.kind === 'cone' ? 'Cone point of order ' + x.order : x.kind === 'cusp' ? 'A cusp: a cone point of order ∞ (its angle is 0, its tip infinitely far)' : x.kind === 'funnel' ? 'An open funnel: beyond its cuff, a closed geodesic, the surface flares out to infinity, and nothing is reflected' : x.kind === 'mirror' ? 'A mirror: the surface ends there, and the pattern is reflected in it' : x.kind === 'crown' ? 'A crown: a mirror with corners of order ' + x.orders.map(orderText).join(', ') + ', hanging by its neck' + (x.orders.includes(Infinity) ? ' (a corner of order ∞ lies at infinity: two lines of the mirror that run to one point of the rim)' : '') : 'One end of the handle' + ((m.st.H || 0) > 1 ? ' ' + (x.o + 1) : '');
     b.addEventListener('click', () => choose(promote(x.end)));
     box.appendChild(b);
   }

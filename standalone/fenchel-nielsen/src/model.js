@@ -8,7 +8,7 @@
 //   canCut / preview / doCut / doJoin, setLen / setTw / rangeOf, pan, encode / decode
 
 import { mul, inv, det, tx, rot, apply, frameToward, dist, fromDisc, posOf, toOrigin, tidy, ORIGIN } from './hyp.js';
-import { defaultState, geometry, reposition, pieces, partOf, partKeys, setLength, setTwist, moveView, reroot, isHyperbolic, areaOf, cusped, checkState, centreView, conePoint, tileHere, LEN_MIN, LEN_MAX, LEN_FLOOR, LEN_CEIL } from './tree.js';
+import { defaultState, geometry, reposition, pieces, partOf, partKeys, setLength, setTwist, moveView, reroot, isHyperbolic, areaOf, cusped, funnelled, funnelAt, checkState, centreView, conePoint, tileHere, LEN_MIN, LEN_MAX, LEN_FLOOR, LEN_CEIL } from './tree.js';
 import { canCut, findArc, cut, join, CUT_LEN_MAX } from './carve.js';
 import { isFlat, defaultFlat, piecesFlat, canCutFlat, findArcFlat, cutFlat, joinFlat, setLengthFlat, setTwistFlat, move, conePointFlat, modelOf, FLAT_LEN_MIN, FLAT_LEN_MAX } from './flat.js';
 
@@ -29,36 +29,53 @@ export const CUT_INK = '#22222a';
  * An ∞ may also stand after a *, among the corners of a mirror (his ask of Tue 1 Dec 2026, by an advice he passed
  * on: 22*∞, o*∞, 33*2∞): a corner at infinity, where two lines of the mirror run to one point of the rim. What is
  * asked of a signature is only what the mathematics asks: a hyperbolic surface, with three features at least.
+ * An f is an OPEN FUNNEL (his ask of Wed 2 Dec 2026: "Find way to incorporate specifying open funnels ... as a valid
+ * input"): an end of the surface that flares out to infinity beyond a closed geodesic, its cuff. It is written among
+ * the cone points, before any *: 22f, 23f, fff, of, 2f*. (Orbifold notation has no letter for it: a funnel is a
+ * boundary that nothing is reflected in, where a * is one that everything is. The page that listed what was missing
+ * proposed F or b.) With a funnel the surface has no area to count: 22f is hyperbolic, where 22* is flat.
  */
 export function parseSignature(text) {
   const t = String(text || '').replace(/[\s,.·]/g, '').replace(/∗/g, '*').replace(/infinity|inf/gi, '∞').replace(/i/gi, '∞');
   if (!t) return { error: '' };
   if (/[x×]/i.test(t)) return { error: 'crosscaps are not cut on this page: they are on the Orbifold editor' };
-  if (!/^[oO2-9∞*]+$/.test(t)) return { error: 'type handles (o), the orders of the cone points (2 to 9, or ∞: the letter i) and mirrors (*): 2345, o33, 33*, 23∞' };
-  const [head, ...tails] = t.split('*');
+  if (!/^[oO2-9∞*fF]+$/.test(t)) return { error: 'type handles (o), the orders of the cone points (2 to 9, or ∞: the letter i), funnels (f) and mirrors (*): 2345, o33, 33*, 23∞, 22f' };
+  const [head0, ...tails] = t.split('*');
   if (tails.some((x) => /o/i.test(x))) return { error: 'write the handles first: o33*, not 33*o' };
+  if (tails.some((x) => /f/i.test(x))) return { error: 'write a funnel (f) before the first *: 23f*, not 23*f (after a * stand the corners of that mirror)' };
+  const funnels = (head0.match(/f/gi) || []).length, head = head0.replace(/f/gi, '');
   // (an ∞ after a *: a corner of a mirror at infinity, where two of its lines run to one point of the rim and never meet)
   const ord = (ch) => (ch === '∞' ? Infinity : Number(ch));
   const handles = (head.match(/o/gi) || []).length, orders = [...head.replace(/o/gi, '')].map(ord), mirrors = tails.map((x) => [...x].map(ord));
-  const feats = orders.length + 2 * handles + mirrors.length;
+  const feats = orders.length + 2 * handles + mirrors.length + funnels;
   if (mirrors.some((c) => c.length > 6)) return { error: 'six corners at most on a mirror on this page' };
   // (2*∞, *∞∞: flat, the frieze groups; with two features at most there is no neck, and nothing to cut)
   if (mirrors.some((c) => c.includes(Infinity)) && feats < 3 && !handles && Math.abs(areaOf(orders, 0, mirrors)) < 1e-9) return { error: t + ' is flat: its pattern is a frieze, a strip, which this page does not draw' + (orders.length === 1 && mirrors.length === 1 ? '. With one more cone point it is hyperbolic: ' + orderText(orders[0]) + '2*' + mirrors[0].map(orderText).join('') : '') };
   if (mirrors.some((c) => c.length) && feats < 3) return { error: t + ' has a mirror with corners (a crown) and less than three features: such a crown has no neck to cut round (polygons like *2345 are on the Orbifold editor)' };
   if (handles === 1 && feats === 2) return { error: 'o alone is flat: a torus, with nothing to cut it into (it is on The twist of o)' };
+  // (ff: a cylinder, flaring both ways from its one closed geodesic; 2f, f: no closed geodesic at all, so no funnel)
+  if (funnels && feats < 3) return { error: (funnels === 2 ? 'ff is a cylinder round one closed geodesic, with nothing to cut. ' : '') + 'Three features at least (a cone point is one, a funnel one, a mirror one, a handle two): 22f, 2ff, of' };
   if (feats < 3) return { error: 'three features at least (a cone point is one, a mirror one, a handle two)' };
-  if (feats > MAX_FEATURES) return { error: 'eight features at most on this page (a cone point is one, a mirror one, a handle two)' };
+  if (feats > MAX_FEATURES) return { error: 'eight features at most on this page (a cone point is one, a mirror one, a funnel one, a handle two)' };
+  if (funnels) {
+    // (with a funnel every surface of three features or more is hyperbolic: the least, 22f, has a core with no area)
+    if (!isHyperbolic(orders, handles, [...Array.from({ length: funnels }, () => []), ...mirrors], funnels)) return { error: t + ' is not hyperbolic' };
+    return { orders, handles, mirrors, funnels };
+  }
   if (!handles && !mirrors.length && isFlat(orders)) return { orders, handles: 0, mirrors: [] };
   if (!handles && !mirrors.length && orders.length === 3 && orders.filter((p) => p === 2).length === 2 && orders.includes(Infinity)) return { error: t + ' is flat: its pattern is a frieze, a strip, which this page does not draw. Raise a 2' };
   if (!isHyperbolic(orders, handles, mirrors)) return { error: t + ' is not hyperbolic (its features take up too little): add a feature or raise an order' };
-  return { orders, handles, mirrors };
+  return { orders, handles, mirrors };                                    // (funnels: only when there are some)
 }
 
-/** A model of a signature: makeModel([3, 3, 3, 3]) or makeModel({ orders: [3, 3], handles: 1, mirrors: [[], [2, 3]] }) (a mirror: the orders of its corners). */
+/**
+ * A model of a signature: makeModel([3, 3, 3, 3]) or makeModel({ orders: [3, 3], handles: 1, mirrors: [[], [2, 3]] })
+ * (a mirror: the orders of its corners), or with funnels: 2 (the number of open funnels).
+ */
 export function makeModel(sig) {
-  const orders = Array.isArray(sig) ? sig : sig.orders, H = Array.isArray(sig) ? 0 : sig.handles || 0, mirrors = Array.isArray(sig) ? [] : sig.mirrors || [];
-  if (!H && !mirrors.length && isFlat(orders)) return { kind: 'E', st: defaultFlat() };
-  const st = defaultState(orders, H, mirrors);
+  const orders = Array.isArray(sig) ? sig : sig.orders, H = Array.isArray(sig) ? 0 : sig.handles || 0, mirrors = Array.isArray(sig) ? [] : sig.mirrors || [], F = Array.isArray(sig) ? 0 : sig.funnels || 0;
+  if (!H && !mirrors.length && !F && isFlat(orders)) return { kind: 'E', st: defaultFlat() };
+  const st = defaultState(orders, H, mirrors, F);
   reroot(st);
   return { kind: 'H', st, geo: geometry(st) };
 }
@@ -67,18 +84,20 @@ export const refreshView = (m) => { if (m.kind === 'H') m.geo = m.geo ? repositi
 export const ordersOf = (m) => m.st.orders;
 /** The corners of each mirror, in the order of the mirrors: [] for a mirror with none. */
 const mirrorsIn = (st) => Array.from({ length: st.B || 0 }, (_, k) => ((st.crowns || [])[k] ? st.crowns[k].corners.map((j) => st.corners[j]) : []));
-export const sigOf = (m) => ({ orders: m.st.orders.slice(), handles: m.st.H || 0, mirrors: m.kind === 'H' ? mirrorsIn(m.st) : [] });
+/** How many open funnels (they are the first of the state's mirrors). */
+export const funnelsOf = (m) => (m.kind === 'H' ? m.st.F || 0 : 0);
+export const sigOf = (m) => ({ orders: m.st.orders.slice(), handles: m.st.H || 0, mirrors: m.kind === 'H' ? mirrorsIn(m.st).slice(m.st.F || 0) : [], ...(funnelsOf(m) ? { funnels: funnelsOf(m) } : {}) });
 /** An order as it is written: a digit, or ∞ for a cusp. */
 export const orderText = (p) => (p === Infinity ? '∞' : String(p));
-export const sigText = (m) => 'o'.repeat(m.st.H || 0) + m.st.orders.map(orderText).join('') + (m.kind === 'H' ? mirrorsIn(m.st).map((c) => '*' + c.map(orderText).join('')).join('') : '');
+export const sigText = (m) => 'o'.repeat(m.st.H || 0) + m.st.orders.map(orderText).join('') + 'f'.repeat(funnelsOf(m)) + (m.kind === 'H' ? mirrorsIn(m.st).slice(m.st.F || 0).map((c) => '*' + c.map(orderText).join('')).join('') : '');
 /** The signature as an address writes it: i for ∞ (Spacesheep's viewer takes letters and digits into its own bar, and no ∞). */
-export const sigToken = (m) => sigText(m).replace(/∞/g, 'i');
+export const sigToken = (m) => sigText(m).replace(/∞/g, 'i');   // (a funnel is its f)
 export const nameOf = (m, f) => LETTERS[f] + orderText(m.st.orders[f]);
 const SUB = '₀₁₂₃₄₅₆₇₈₉';
 /**
  * The features, in the order of their colours: the cone points, the two ends of each handle (o- and o+), the mirrors.
- * A mirror with corners is a crown: its feature is the neck it hangs by.
- * Each { i, key, end, kind: 'cone' | 'port' | 'mirror' | 'crown', name, color } (end: what the engine calls it).
+ * A mirror with corners is a crown: its feature is the neck it hangs by. An open funnel is its cuff (kind 'funnel').
+ * Each { i, key, end, kind: 'cone' | 'port' | 'funnel' | 'mirror' | 'crown', name, color } (end: what the engine calls it).
  */
 export function featuresOf(m) {
   // (a cone point of order infinity is a cusp: kind 'cusp')
@@ -87,9 +106,11 @@ export function featuresOf(m) {
     const H = m.st.H || 0, waists = Object.entries(m.st.cuts).filter(([, c]) => c.o !== undefined).sort((a, b) => a[1].o - b[1].o);
     for (const [id, c] of waists) for (const s of [0, 1]) out.push({ key: 'c' + id + (s ? '+' : '-'), end: { c: Number(id), s }, kind: 'port', o: c.o, cut: Number(id), name: 'o' + (H > 1 ? SUB[c.o + 1] : '') + (s ? '⁺' : '⁻') });
     // a mirror; or a mirror with corners, a crown, which is the neck it hangs by
-    const mirrors = Object.entries(m.st.cuts).filter(([, c]) => c.mir !== undefined || c.crown !== undefined).sort((a, b) => (a[1].mir ?? a[1].crown) - (b[1].mir ?? b[1].crown)), plain = mirrors.filter(([, c]) => c.mir !== undefined).length;
+    const mirrors = Object.entries(m.st.cuts).filter(([, c]) => c.mir !== undefined || c.crown !== undefined).sort((a, b) => (a[1].mir ?? a[1].crown) - (b[1].mir ?? b[1].crown)), plain = mirrors.filter(([, c]) => c.mir !== undefined && !c.open).length, flared = mirrors.filter(([, c]) => c.open).length;
     for (const [id, c] of mirrors) {
-      if (c.mir !== undefined) out.push({ key: 'c' + id, end: { c: Number(id) }, kind: 'mirror', mir: c.mir, cut: Number(id), name: '∗' + (plain > 1 ? SUB[mirrors.filter(([, q]) => q.mir !== undefined && q.mir <= c.mir).length] : '') });
+      // (an open funnel: a mirror's cuff with nothing reflected in it; f, and with several f₁ f₂ ...)
+      if (c.open) out.push({ key: 'c' + id, end: { c: Number(id) }, kind: 'funnel', mir: c.mir, cut: Number(id), name: 'f' + (flared > 1 ? SUB[mirrors.filter(([, q]) => q.open && q.mir <= c.mir).length] : '') });
+      else if (c.mir !== undefined) out.push({ key: 'c' + id, end: { c: Number(id) }, kind: 'mirror', mir: c.mir, cut: Number(id), name: '∗' + (plain > 1 ? SUB[mirrors.filter(([, q]) => q.mir !== undefined && !q.open && q.mir <= c.mir).length] : '') });
       else out.push({ key: 'c' + id, end: { c: Number(id) }, kind: 'crown', crown: c.crown, cut: Number(id), corners: m.st.crowns[c.crown].corners.slice(), orders: m.st.crowns[c.crown].corners.map((j) => m.st.corners[j]), name: '∗' + m.st.crowns[c.crown].corners.map((j) => orderText(m.st.corners[j])).join('') });
     }
     // two crowns with the same corners are told apart by a number on the star, as two mirrors are (2*2*2: ∗₁2 and ∗₂2)
@@ -105,7 +126,7 @@ const byFeature = (a, b) => (a[0] === b[0] ? (a[0] === 'f' ? Number(a.slice(1)) 
 export function cutsOf(m) {
   if (m.kind === 'E') return m.st.vis ? [{ id: 1, len: m.st.len, tw: m.st.tw, born: m.st.vis, parts: [m.st.pair.slice().sort(), m.st.other.slice().sort()], sides: [m.st.pair.slice().sort().map((f) => 'f' + f), m.st.other.slice().sort().map((f) => 'f' + f)] }] : [];
   // (a handle's waist is among them from the start, with o = the handle's number; sides: the features on either side, by key)
-  return Object.entries(m.st.cuts).filter(([, c]) => c.vis).map(([id, c]) => ({ id: Number(id), len: c.len, tw: c.tw, born: c.vis, parts: partOf(m.st, id), sides: partKeys(m.st, id).map((side) => side.sort(byFeature)), ...(c.o !== undefined ? { o: c.o } : {}), ...(c.mir !== undefined ? { mir: c.mir } : {}), ...(c.crown !== undefined ? { crown: c.crown, corners: m.st.crowns[c.crown].corners.map((j) => m.st.corners[j]) } : {}) })).sort((a, b) => a.born - b.born);
+  return Object.entries(m.st.cuts).filter(([, c]) => c.vis).map(([id, c]) => ({ id: Number(id), len: c.len, tw: c.tw, born: c.vis, parts: partOf(m.st, id), sides: partKeys(m.st, id).map((side) => side.sort(byFeature)), ...(c.o !== undefined ? { o: c.o } : {}), ...(c.mir !== undefined ? { mir: c.mir } : {}), ...(c.open ? { open: 1 } : {}), ...(c.crown !== undefined ? { crown: c.crown, corners: m.st.crowns[c.crown].corners.map((j) => m.st.corners[j]) } : {}) })).sort((a, b) => a.born - b.born);
 }
 /** The pieces of the surface that can be cut (a crown's collar, behind its neck, is not one: the neck stands for the crown). */
 export const piecesOf = (m) => (m.kind === 'E' ? piecesFlat(m.st) : pieces(m.st).list.filter((p) => !p.collar).map((p) => ({ ends: p.ends })));
@@ -176,7 +197,21 @@ export const CUSP_DEPTH_MAX = 2;
  * horocycle: the part of the move towards the cusp is taken back, the part across it stays.
  */
 export function fence(m) {
-  if (m.kind !== 'H' || !cusped(m.st) || !m.st.view.every(Number.isFinite)) return null;
+  if (m.kind !== 'H' || !m.st.view.every(Number.isFinite)) return null;
+  if (funnelled(m.st)) {
+    // (in a funnel: slid straight back towards its cuff, to FUNNEL_DEPTH_MAX from it)
+    const fa = funnelAt(m.geo);
+    if (fa && fa.depth > FUNNEL_DEPTH_MAX) {
+      const phi = Math.atan2(fa.n[1], fa.n[0]), C = mul(mul(rot(phi), tx(-(fa.depth - FUNNEL_DEPTH_MAX))), rot(-phi));
+      const was = m.st.view;
+      moveView(m.st, C);
+      if (!m.st.view.every(Number.isFinite)) { m.st.view = was; return null; }
+      refreshView(m);
+      return C;
+    }
+    if (fa) return null;
+  }
+  if (!cusped(m.st)) return null;
   const t = tileHere(m.geo);
   if (!t) return null;
   const H = m.geo.hex[t.y];
@@ -192,6 +227,27 @@ export function fence(m) {
     return C;
   }
   return null;
+}
+/**
+ * How deep into an open funnel the middle of the picture may go: this far beyond the funnel's cuff. Beyond the cuff
+ * there is no pattern (a funnel flares out for ever, and nothing of the surface comes back from it): deeper, the
+ * pattern would be a sliver at the edge of the disc, and thirty units in the numbers hold no picture.
+ */
+export const FUNNEL_DEPTH_MAX = 1.5;
+/**
+ * How deep the middle of the picture stands in an open funnel, beyond its cuff (0 on the cuff); -Infinity when it
+ * stands on the pattern, or the surface has no funnel. Nothing is moved.
+ */
+export function funnelDepth(m) {
+  if (m.kind !== 'H' || !funnelled(m.st) || !m.st.view.every(Number.isFinite)) return -Infinity;
+  const fa = funnelAt(m.geo);
+  return fa ? fa.depth : -Infinity;
+}
+/** Is the middle of the picture somewhere: on a tile of the pattern, or in an open funnel? (Else the picture is lost.) */
+export function placed(m) {
+  if (m.kind !== 'H') return true;
+  if (!m.st.view.every(Number.isFinite)) return false;
+  return !!tileHere(m.geo) || (funnelled(m.st) && !!funnelAt(m.geo));
 }
 /**
  * How deep the middle of the picture stands inside a cusp's horocycle of length 1: the deepest, of the cusps of the
@@ -311,14 +367,16 @@ export function decode(text) {
     }
     const p = q.get('p'), c = q.get('c');
     if (!p) return m;
-    const st = { orders: sig.orders, H: sig.handles, B: (sig.mirrors || []).length, corners: [], crowns: [], pants: [], cuts: {}, root: 0, view: [1, 0, 0, 0, 1, 0, 0, 0, 1], nextCut: 1, born: 0 };
-    (sig.mirrors || []).forEach((cs, k) => { if (cs.length) { st.crowns[k] = { neck: 0, corners: cs.map((_, j) => st.corners.length + j) }; st.corners.push(...cs); } });
+    // (the funnels are the first F of the mirrors: a cut marked _m<k> with k < F is a funnel's cuff)
+    const F = sig.funnels || 0;
+    const st = { orders: sig.orders, H: sig.handles, B: F + (sig.mirrors || []).length, F, corners: [], crowns: [], pants: [], cuts: {}, root: 0, view: [1, 0, 0, 0, 1, 0, 0, 0, 1], nextCut: 1, born: 0 };
+    (sig.mirrors || []).forEach((cs, k) => { if (cs.length) { st.crowns[F + k] = { neck: 0, corners: cs.map((_, j) => st.corners.length + j) }; st.corners.push(...cs); } });
     const cs = c ? c.split(/[,/]/) : [];
     cs.forEach((t, i) => {
       const [len, tw, vis, o] = t.split('_');
       st.cuts[i + 1] = { len: Math.max(LEN_FLOOR, Math.min(LEN_CEIL, Number(len))), tw: Math.max(-0.5, Math.min(0.5, Number(tw))), vis: Number(vis) | 0 };
       if (o && /^o\d$/.test(o)) { st.cuts[i + 1].o = Number(o.slice(1)); st.cuts[i + 1].vis = Math.max(1, st.cuts[i + 1].vis); }
-      if (o && /^m\d$/.test(o)) { st.cuts[i + 1].mir = Number(o.slice(1)); st.cuts[i + 1].tw = 0; st.cuts[i + 1].vis = Math.max(1, st.cuts[i + 1].vis); }
+      if (o && /^m\d$/.test(o)) { st.cuts[i + 1].mir = Number(o.slice(1)); st.cuts[i + 1].tw = 0; st.cuts[i + 1].vis = Math.max(1, st.cuts[i + 1].vis); if (st.cuts[i + 1].mir < F) st.cuts[i + 1].open = 1; }
       if (o && /^c\d$/.test(o) && st.crowns[Number(o.slice(1))]) { st.cuts[i + 1].crown = Number(o.slice(1)); st.crowns[Number(o.slice(1))].neck = i + 1; st.cuts[i + 1].vis = Math.max(1, st.cuts[i + 1].vis); }
       if (o && /^a\d$/.test(o)) { st.cuts[i + 1].arc = Number(o.slice(1)); st.cuts[i + 1].vis = 0; }
       st.born = Math.max(st.born, st.cuts[i + 1].vis);
@@ -335,7 +393,7 @@ export function decode(text) {
     if (st.pants.some((pp) => pp.length !== 3) || Object.values(st.cuts).some((x) => !Number.isFinite(x.len + x.tw)) || checkState(st)) return m;
     centreView(st); reroot(st);
     const mm = { kind: 'H', st, geo: geometry(st) };
-    if (q.get('v')) { applyView(mm, q.get('v')); if (!mm.st.view.every(Number.isFinite) || !tileHere(mm.geo)) recentre(mm); else if (fence(mm)) reroot(mm.st, mm.geo), refresh(mm); }
+    if (q.get('v')) { applyView(mm, q.get('v')); if (!placed(mm)) recentre(mm); else if (fence(mm)) reroot(mm.st, mm.geo), refresh(mm); }
     return mm;
   } catch { return null; }
 }
