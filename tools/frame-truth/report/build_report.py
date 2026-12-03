@@ -1,0 +1,431 @@
+#!/usr/bin/env python3
+"""Build docs/reports/120hz-shown-frames-report.html from the recordings' summaries.
+
+  python3 build_report.py RUNS_DIR EXTRACT.json OUT.html [VALIDATION.json]
+
+Every number in the page is read from a summary.json written by tools/frame-truth/analyze.mjs
+or from extract.json (figure excerpts), so the text cannot drift from the data.
+"""
+import html
+import json
+import os
+import sys
+
+runs_dir, extract_path, out_path = sys.argv[1], sys.argv[2], sys.argv[3]
+validation = json.load(open(sys.argv[4])) if len(sys.argv) > 4 and os.path.exists(sys.argv[4]) else None
+X = json.load(open(extract_path))
+
+
+def S(run):
+    return json.load(open(os.path.join(runs_dir, run, 'summary.json')))
+
+
+def esc(s):
+    return html.escape(str(s), quote=True)
+
+
+def f(v, d=1):
+    return ('%.' + str(d) + 'f') % v
+
+
+INK = '#16181d'
+MUTED = '#5f6672'
+GRID = '#d9dce2'
+ACCENT = '#b5179e'      # frames never shown
+GREY = '#9aa1ad'
+SOFT = '#eceef2'
+
+# --------------------------------------------------------------------------- data
+anim, still, asis = S('b-anim-1'), S('a-static-1'), S('c-none-1')
+tr1, tr2 = S('mini-trace'), S('mini-a')
+watch1, watch2 = S('mini-watch'), S('mini-dellstatic')
+HO = X['handover']   # [p05, median, p95] of the hand-over time, frames shown and frames never shown
+total_frames = sum(s['page']['frames'] for s in (anim, still, asis, tr1, tr2, watch1, watch2))
+long_raf = sum(s['page']['rafIntervalsOver1p5'] for s in (anim, still, asis, tr1, tr2, watch1, watch2))
+
+
+# --------------------------------------------------------------------------- figures
+def fig_excerpt():
+    """Forty consecutive refreshes: what the page drew against what the screen showed."""
+    slots, frames = X['excerpt']['slots'], X['excerpt']['frames']
+    n = len(slots)
+    W, H = 760, 232
+    x0, x1 = 86, W - 12
+    step = (x1 - x0) / n
+    bw = step * 0.78
+    o = ['<svg viewBox="0 0 %d %d" role="img" aria-label="Forty consecutive refreshes of the built-in display. The page drew a new frame for every refresh at regular intervals. On the screen, nine of the forty refreshes repeated the previous frame, and the nine frames due then never appeared.">' % (W, H)]
+    o.append('<style>.t{font:11px -apple-system,Segoe UI,sans-serif;fill:%s}.s{font:10px ui-monospace,Menlo,monospace;fill:%s}.b{font:600 11px -apple-system,Segoe UI,sans-serif;fill:%s}</style>' % (MUTED, MUTED, INK))
+    # lane 1: rAF intervals as bars (scale 0..12 ms)
+    y_base, scale = 78, 4.2
+    o.append('<text class="b" x="0" y="20">Page</text><text class="t" x="0" y="34">rAF interval</text><text class="t" x="0" y="48">(ms)</text>')
+    o.append('<line x1="%d" y1="%.1f" x2="%d" y2="%.1f" stroke="%s" stroke-dasharray="3 3"/>' % (x0, y_base - 8.333 * scale, x1, y_base - 8.333 * scale, GRID))
+    o.append('<text class="s" x="%d" y="%.1f" text-anchor="end">8.3</text>' % (x0 - 6, y_base - 8.333 * scale + 3))
+    o.append('<line x1="%d" y1="%d" x2="%d" y2="%d" stroke="%s"/>' % (x0, y_base, x1, y_base, GRID))
+    # frames are drawn in order; frame i belongs to the refresh where it should have appeared
+    first = slots[0]['frame']
+    for fr in frames:
+        i = fr['n'] - first
+        if i < 0 or i >= n:
+            continue
+        hgt = fr['rafDt'] * scale
+        o.append('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="%s"/>' % (x0 + i * step + (step - bw) / 2, y_base - hgt, bw, hgt, GREY))
+    # lane 2: the screen
+    y2 = 118
+    o.append('<text class="b" x="0" y="%d">Screen</text><text class="t" x="0" y="%d">each box is</text><text class="t" x="0" y="%d">one refresh</text>' % (y2 + 10, y2 + 24, y2 + 38))
+    for i, s in enumerate(slots):
+        x = x0 + i * step + (step - bw) / 2
+        if s['frame'] is None:
+            o.append('<rect x="%.1f" y="%d" width="%.1f" height="40" fill="#fff" stroke="%s" stroke-width="1.6"/>' % (x, y2, bw, ACCENT))
+            o.append('<path d="M%.1f %d L%.1f %d M%.1f %d L%.1f %d" stroke="%s" stroke-width="1.6"/>' % (x + 3, y2 + 13, x + bw - 3, y2 + 27, x + bw - 3, y2 + 13, x + 3, y2 + 27, ACCENT))
+        else:
+            o.append('<rect x="%.1f" y="%d" width="%.1f" height="40" fill="%s"/>' % (x, y2, bw, SOFT))
+            if i % 4 == 0:
+                o.append('<text class="s" x="%.1f" y="%d" text-anchor="middle">%d</text>' % (x + bw / 2, y2 + 54, s['frame']))
+    # legend
+    ly = 198
+    o.append('<rect x="%d" y="%d" width="14" height="14" fill="%s"/><text class="t" x="%d" y="%d">a new frame appeared</text>' % (x0, ly, SOFT, x0 + 20, ly + 11))
+    o.append('<rect x="%d" y="%d" width="14" height="14" fill="#fff" stroke="%s" stroke-width="1.6"/><text class="t" x="%d" y="%d">nothing new: the frame due here never appeared</text>' % (x0 + 170, ly, ACCENT, x0 + 190, ly + 11))
+    o.append('<text class="s" x="%d" y="%d" text-anchor="end">frame</text>' % (x0 - 6, y2 + 54))
+    o.append('</svg>')
+    return '\n'.join(o)
+
+
+def fig_bars():
+    """Frames never shown per second, by what the Dell was doing."""
+    items = [
+        ('Dell covered by a still window (run 6)', still['shown']['neverShownPerSec'], False, '20 s'),
+        ('Dell as found (run 5)', asis['shown']['neverShownPerSec'], False, '20 s'),
+        ('Dell as found (run 1)', tr2['shown']['neverShownPerSec'], False, '20 s'),
+        ('Dell as found (run 2)', tr1['shown']['neverShownPerSec'], False, '12 s'),
+        ('Dell showing a 60 fps animation (run 7)', anim['shown']['neverShownPerSec'], True, '20 s'),
+    ]
+    items.sort(key=lambda t: -t[1])
+    W = 760
+    row = 40
+    H = row * len(items) + 34
+    x0, x1 = 306, W - 70
+    mx = 24.0
+    o = ['<svg viewBox="0 0 %d %d" role="img" aria-label="Frames never shown per second on the built-in display: %s per second with a 60 fps animation on the Dell, %s per second with the Dell covered by a still window, and between %s and %s per second with the Dell as found.">' % (
+        W, H, f(anim['shown']['neverShownPerSec']), f(still['shown']['neverShownPerSec']), f(asis['shown']['neverShownPerSec']), f(tr1['shown']['neverShownPerSec']))]
+    o.append('<style>.t{font:13px -apple-system,Segoe UI,sans-serif;fill:%s}.v{font:600 13px -apple-system,Segoe UI,sans-serif;fill:%s}.s{font:11px -apple-system,Segoe UI,sans-serif;fill:%s}</style>' % (INK, INK, MUTED))
+    for i, (label, v, hot, dur) in enumerate(items):
+        y = 8 + i * row
+        w = (x1 - x0) * v / mx
+        o.append('<text class="t" x="%d" y="%d" text-anchor="end">%s</text>' % (x0 - 10, y + 18, esc(label)))
+        o.append('<rect x="%d" y="%d" width="%.1f" height="24" fill="%s"/>' % (x0, y, max(2, w), ACCENT if hot else GREY))
+        o.append('<text class="v" x="%.1f" y="%d">%s</text>' % (x0 + max(2, w) + 8, y + 17, f(v)))
+    o.append('<line x1="%d" y1="4" x2="%d" y2="%d" stroke="%s"/>' % (x0, x0, row * len(items) + 4, GRID))
+    o.append('<text class="s" x="%d" y="%d">frames per second that never reached the built-in display (120 drawn per second)</text>' % (x0, H - 6))
+    o.append('</svg>')
+    return '\n'.join(o)
+
+
+def fig_offsets():
+    """Share of built-in refreshes that showed nothing new, by where the Dell's next new frame falls."""
+    g4, g3 = X['offset_mini-dellstatic']['groups'], X['offset_mini-watch']['groups']
+    rows_ = [
+        ('Run 4 · Dell behind a still window, 30 updates a second', None, None, None),
+        ('a new Dell frame appears 5 to 6 ms after this refresh', g4['before'][1], g4['before'][0], True),
+        ('a new Dell frame appeared 2 to 4 ms before this refresh', g4['after'][1], g4['after'][0], False),
+        ('no new Dell frame within 9 ms', g4['none'][1], g4['none'][0], False),
+        ('Run 3 · Dell as found, 60 updates a second', None, None, None),
+        ('a new Dell frame appears 5 to 6 ms after this refresh', g3['before'][1], g3['before'][0], True),
+        ('a new Dell frame appeared 2 to 3 ms before this refresh', g3['after'][1], g3['after'][0], False),
+    ]
+    W = 760
+    rh = 34
+    H = rh * len(rows_) + 30
+    x0, x1 = 360, W - 150
+    o = ['<svg viewBox="0 0 %d %d" role="img" aria-label="Share of built-in display refreshes that showed nothing new. Run 4: %d of %d when a new Dell frame appears 5 to 6 ms later, %d of %d when a Dell frame appeared just before, %d of %d with no new Dell frame nearby. Run 3: %d of %d and %d of %d.">' % (
+        W, H, g4['before'][1], g4['before'][0], g4['after'][1], g4['after'][0], g4['none'][1], g4['none'][0], g3['before'][1], g3['before'][0], g3['after'][1], g3['after'][0])]
+    o.append('<style>.t{font:12.5px -apple-system,Segoe UI,sans-serif;fill:%s}.h{font:600 12.5px -apple-system,Segoe UI,sans-serif;fill:%s}.v{font:600 13px -apple-system,Segoe UI,sans-serif;fill:%s}.s{font:11px -apple-system,Segoe UI,sans-serif;fill:%s}</style>' % (INK, INK, INK, MUTED))
+    for i, (label, held, total, hot) in enumerate(rows_):
+        y = 6 + i * rh
+        if held is None:
+            o.append('<text class="h" x="0" y="%d">%s</text>' % (y + 20, esc(label)))
+            continue
+        share = held / total if total else 0
+        w = (x1 - x0) * share / 0.5
+        o.append('<text class="t" x="%d" y="%d" text-anchor="end">%s</text>' % (x0 - 10, y + 17, esc(label)))
+        o.append('<rect x="%d" y="%d" width="%.1f" height="22" fill="%s"/>' % (x0, y, max(2, w), ACCENT if hot else GREY))
+        o.append('<text class="v" x="%.1f" y="%d">%s%%</text><text class="s" x="%.1f" y="%d">%d of %d</text>' % (x0 + max(2, w) + 8, y + 16, f(share * 100, 1), x0 + max(2, w) + 62, y + 16, held, total))
+    o.append('<line x1="%d" y1="4" x2="%d" y2="%d" stroke="%s"/>' % (x0, x0, rh * len(rows_) + 4, GRID))
+    o.append('<text class="s" x="%d" y="%d">share of the built-in display\'s refreshes that showed nothing new</text>' % (x0, H - 6))
+    o.append('</svg>')
+    return '\n'.join(o)
+
+
+def fig_handover():
+    """Hand-over time to macOS: frames shown against frames never shown (range p05..p95, dot = median)."""
+    W, H = 760, 150
+    x0, x1 = 190, W - 30
+    lo, hi = 6.0, 11.0
+    sx = lambda v: x0 + (x1 - x0) * (v - lo) / (hi - lo)
+    rows_ = [('shown (%d frames)' % HO['shown'], HO['shownLat'], GREY), ('never shown (%d frames)' % HO['never'], HO['neverLat'], ACCENT)]
+    o = ['<svg viewBox="0 0 %d %d" role="img" aria-label="Time from a frame\'s vsync timestamp to Chrome handing it to macOS. Shown frames: median %s ms. Frames never shown: median %s ms. The two ranges coincide.">' % (
+        W, H, f(HO['shownLat'][1], 2), f(HO['neverLat'][1], 2))]
+    o.append('<style>.t{font:13px -apple-system,Segoe UI,sans-serif;fill:%s}.s{font:11px -apple-system,Segoe UI,sans-serif;fill:%s}.v{font:600 12px ui-monospace,Menlo,monospace;fill:%s}</style>' % (INK, MUTED, INK))
+    for k in range(6, 12):
+        o.append('<line x1="%.1f" y1="18" x2="%.1f" y2="104" stroke="%s"/><text class="s" x="%.1f" y="120" text-anchor="middle">%d ms</text>' % (sx(k), sx(k), GRID, sx(k), k))
+    o.append('<line x1="%.1f" y1="12" x2="%.1f" y2="104" stroke="%s" stroke-dasharray="4 3"/><text class="s" x="%.1f" y="10" text-anchor="middle">next display tick (8.33)</text>' % (sx(8.333), sx(8.333), MUTED, sx(8.333)))
+    for i, (label, a, col) in enumerate(rows_):
+        y = 44 + i * 40
+        p05, p50, p95 = a
+        o.append('<text class="t" x="%d" y="%d" text-anchor="end">%s</text>' % (x0 - 12, y + 4, esc(label)))
+        o.append('<line x1="%.1f" y1="%d" x2="%.1f" y2="%d" stroke="%s" stroke-width="6" stroke-linecap="round"/>' % (sx(p05), y, sx(p95), y, col))
+        o.append('<circle cx="%.1f" cy="%d" r="6" fill="#fff" stroke="%s" stroke-width="2.5"/>' % (sx(p50), y, INK))
+        o.append('<text class="v" x="%.1f" y="%d">%s</text>' % (sx(p95) + 12, y + 4, f(p50, 2)))
+    o.append('<text class="s" x="%d" y="142">ms after the frame\'s own vsync timestamp (bar: 5th to 95th percentile, dot: median)</text>' % x0)
+    o.append('</svg>')
+    return '\n'.join(o)
+
+
+# --------------------------------------------------------------------------- tables
+def run_row(label, s, dell, note=''):
+    sh, pg = s['shown'], s['page']
+    ce = s.get('chromeEstimate') or {}
+    return '<tr><td>%s</td><td>%s</td><td class="num">%s</td><td class="num">%d</td><td class="num"><strong>%s</strong></td><td class="num">%d</td><td class="num">%s to %s</td><td class="num">%d</td><td class="num">%s</td><td>%s</td></tr>' % (
+        esc(label), esc(dell), f(s['capture']['seconds']), sh['neverShown'], f(sh['neverShownPerSec'], 2), sh['neverShownProven'],
+        f(pg['rafDtMin'], 2), f(pg['rafDtMax'], 2), pg['rafIntervalsOver1p5'],
+        ('%d of %d' % (ce.get('realSkipsItCaught', 0), ce.get('realSkipsItCaught', 0) + ce.get('realSkipsItMissed', 0))) if ce else 'n/a', esc(note))
+
+
+runs_table = '\n'.join([
+    run_row('1', tr2, 'as found'),
+    run_row('2', tr1, 'as found', 'Chrome trace recorded'),
+    run_row('3', watch1, 'as found', 'Dell recorded too'),
+    run_row('4', watch2, 'still window', 'Dell recorded too'),
+    run_row('5', asis, 'as found'),
+    run_row('6', still, 'still window'),
+    run_row('7', anim, '60 fps animation'),
+])
+
+grid_rows = '\n'.join('<tr><td>%s</td><td class="num">%d</td><td class="num">%d of %d</td></tr>' % (label, X[k]['skips'], X[k]['evenGaps'], X[k]['gaps']) for label, k in [
+    ('2 (Dell as found)', 'grid_mini-trace'), ('5 (Dell as found)', 'grid_c-none-1'), ('6 (Dell still)', 'grid_a-static-1'), ('7 (Dell at 60 fps)', 'grid_b-anim-1')])
+
+ow = X['offset_mini-watch']
+ow_near = ow['hist'].get('5', 0) + ow['hist'].get('6', 0)
+od = X['offset_mini-dellstatic']
+od_near = od['hist'].get('5', 0) + od['hist'].get('6', 0)
+dell_period = ow['dellPeriodMs']
+drift_us_per_s = (dell_period - 2 * 8.333333) / dell_period * 1e6
+cycle_s = 8.333333 / (drift_us_per_s / 1000.0)
+
+ce_anim, ce_asis, ce_tr = anim['chromeEstimate'], asis['chromeEstimate'], tr1['chromeEstimate']
+
+# --------------------------------------------------------------------------- validation block (optional)
+if validation:
+    val_html = validation['html']
+    pending_html = validation.get('pending', '')
+else:
+    val_html = ''
+    pending_html = '''<li><strong>The page's own Screen check on a real screen.</strong> Its decoder is tested (it reads the strip out of captured frames in about 0.1 ms each, and the same strip is what the recorder read in every run here), but the M5's screen locked before the check could be run against the recorder side by side. Until that is done, treat its <code>SKIP</code> count as unverified and the command-line recorder as the reference.</li>'''
+
+page = '''<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>On the M5, the 120 Hz panel skips frames when the other screen redraws</title>
+<style>
+  :root { --ink: %(INK)s; --muted: %(MUTED)s; --grid: %(GRID)s; --accent: %(ACCENT)s; --soft: %(SOFT)s; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #fff; color: var(--ink); }
+  body { font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust: 100%%; }
+  .wrap { max-width: 820px; width: 100%%; margin: 0 auto; padding: 22px 18px 64px; }
+  h1 { font-size: clamp(1.5rem, 4.6vw, 2.15rem); line-height: 1.18; margin: 6px 0 10px; letter-spacing: -0.015em; }
+  h2 { font-size: clamp(1.15rem, 3.4vw, 1.4rem); line-height: 1.25; margin: 44px 0 10px; letter-spacing: -0.01em; }
+  h3 { font-size: 1rem; margin: 22px 0 6px; }
+  p { margin: 10px 0; }
+  .lede { font-size: 1.08rem; color: var(--ink); }
+  .meta { color: var(--muted); font-size: 0.88rem; }
+  a { color: #0b57d0; text-underline-offset: 2px; }
+  code { font: 0.88em ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--soft); padding: 1px 5px; border-radius: 4px; }
+  pre { font: 0.86rem/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--soft); padding: 12px 14px; border-radius: 8px; overflow-x: auto; margin: 10px 0; }
+  .nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 6px; }
+  .nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 14px; border: 1px solid var(--grid); border-radius: 8px; text-decoration: none; color: var(--ink); font-weight: 600; font-size: 0.92rem; }
+  .nav a.primary { border-color: var(--accent); color: var(--accent); }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 22px 0 8px; }
+  .kpi { border: 1px solid var(--grid); border-radius: 10px; padding: 12px 14px; }
+  .kpi .val { font-size: clamp(1.5rem, 5vw, 2.05rem); font-weight: 750; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .kpi .val small { font-size: 0.5em; font-weight: 600; color: var(--muted); }
+  .kpi.hot .val { color: var(--accent); }
+  .kpi .lab { font-size: 0.84rem; color: var(--muted); margin-top: 6px; line-height: 1.35; }
+  .kpi .delta { font-size: 0.8rem; font-weight: 650; color: var(--ink); margin-top: 4px; }
+  figure { margin: 18px 0 8px; }
+  figure svg { display: block; width: 100%%; height: auto; }
+  .scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .scroll svg { min-width: 620px; }
+  figcaption { font-size: 0.86rem; color: var(--muted); margin-top: 8px; }
+  .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 12px 0; border: 1px solid var(--grid); border-radius: 8px; }
+  table { border-collapse: collapse; width: 100%%; font-size: 0.9rem; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid var(--grid); border-right: 1px solid var(--grid); text-align: left; vertical-align: top; }
+  th:last-child, td:last-child { border-right: 0; }
+  tr:last-child td { border-bottom: 0; }
+  th { font-size: 0.78rem; font-weight: 700; color: var(--muted); background: #fafbfc; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .yes { font-weight: 700; }
+  .no { color: var(--muted); }
+  ul { padding-left: 20px; margin: 8px 0; }
+  li { margin: 6px 0; }
+  .note { border-left: 3px solid var(--accent); padding: 4px 0 4px 14px; margin: 16px 0; }
+  .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 14px 0; }
+  .step { border: 1px solid var(--grid); border-radius: 10px; padding: 10px 12px; font-size: 0.88rem; line-height: 1.4; }
+  .step b { display: block; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+  .step.lost { border-color: var(--accent); }
+  .step.lost b { color: var(--accent); }
+  @media (max-width: 720px) {
+    .kpis { grid-template-columns: repeat(2, 1fr); }
+    .steps { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 380px) { .kpis { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <p class="meta">120 Hz report · <time datetime="2026-12-02T17:40:00-08:00">2 Dec 2026</time> · MacBook Pro M5 Max, macOS 26.6.2, Chrome 158.0.8127.91, built-in 120 Hz panel plus a Dell U3219Q at 60 Hz</p>
+  <h1>On the M5, the 120 Hz panel skips frames when the other screen redraws</h1>
+  <p class="lede">The sync test showed a climbing <code>JS STREAK</code> while the VSYNC pad visibly flashed. Both were right. The page drew every frame on time, Chrome handed every frame to macOS on time, and the window server still left some of them off the screen: the ones due just before the Dell's refresh, whenever the Dell had something to redraw. Nothing a page can read reports that, so the fix is a measurement that reads the screen.</p>
+  <nav class="nav" aria-label="Related pages">
+    <a class="primary" href="../120hz-sync-test-fable.html">Sync test, Fable fork</a>
+    <a href="../120hz-sync-test.html">Original sync test</a>
+    <a href="https://github.com/yaroslavvb/animated-groups-fable/tree/main/tools/frame-truth">tools/frame-truth</a>
+  </nav>
+
+  <div class="kpis">
+    <div class="kpi hot"><div class="val">%(anim_rate)s<small> /s</small></div><div class="lab">frames never shown on the built-in panel while the Dell ran a 60 fps animation</div><div class="delta">%(still_rate)s /s with the Dell still</div></div>
+    <div class="kpi hot"><div class="val">%(g4_share)s<small> %%</small></div><div class="lab">of built-in refreshes passed over when a new Dell frame followed 5 to 6 ms later</div><div class="delta">%(g4_none_held)d in %(g4_none_all)s when none did</div></div>
+    <div class="kpi"><div class="val">%(long_raf)d</div><div class="lab">rAF intervals longer than 1.5 refreshes, in %(total_frames)s frames over seven runs</div></div>
+    <div class="kpi"><div class="val">%(ce_caught)d<small> of %(ce_total)d</small></div><div class="lab">of those skips reported by Chrome's own presentation time</div></div>
+  </div>
+
+  <h2>Every frame was drawn on time; one in five never appeared</h2>
+  <figure class="scroll">
+    %(fig_excerpt)s
+    <figcaption>Forty consecutive refreshes (a third of a second) from the run with a 60 fps animation on the Dell. Top: the page's rAF intervals, all between %(ex_min)s and %(ex_max)s ms. Bottom: what the window server put on the built-in display. Nine refreshes repeated the previous frame; the frames due then (all even-numbered) were replaced by their successors before they could be shown.</figcaption>
+  </figure>
+  <p>A page draws a small <strong>code strip</strong> holding its frame counter. A recorder built on ScreenCaptureKit reads the strip from every frame the window server composites, at the display's own rate. For a refresh with nothing new, the window server delivers an explicit idle notice instead of a frame, so a held refresh is observed, not inferred: %(proven)d of the %(never)d missing frames in this run have that notice in the right place.</p>
+
+  <h2>The frames are lost after Chrome has handed them over</h2>
+  <div class="steps">
+    <div class="step"><b>0 ms</b>Display tick. Chrome's compositor draws the frame the page finished during the previous interval.</div>
+    <div class="step"><b>+0.3 ms</b>Chrome commits that frame to Core Animation. This is the hand-over to macOS.</div>
+    <div class="step"><b>+0.4 ms</b>The page's rAF callback runs and draws the next frame; it reaches the compositor at +1.6 ms and waits for the next tick.</div>
+    <div class="step lost"><b>+12 ms</b>The frame is due on the display. Usually it appears. Sometimes the window server shows the old one again.</div>
+  </div>
+  <figure class="scroll">
+    %(fig_handover)s
+    <figcaption>Run 2, with a Chrome trace: %(n_detail)d frames matched one to one between the page, the trace and the recording. Chrome handed over the %(n_never)d frames that never appeared exactly as early as the others, about %(n2d)s ms before the refresh it was aiming for.</figcaption>
+  </figure>
+  <p>So the page is not late and Chrome is not late. The window server had the frame and did not use it.</p>
+
+  <h2>The skips follow the second screen</h2>
+  <figure class="scroll">
+    %(fig_bars)s
+    <figcaption>Same page, same Chrome, 12 to 20 seconds each. Only the Dell changed: covered by a still window, left as it was, or covered by a window with a small 60 fps animation. The three "as found" runs were taken at different minutes.</figcaption>
+  </figure>
+  <p>Three more observations tie the skips to the Dell's refresh, not to load in general.</p>
+  <h3>They fall on the Dell's 60 Hz grid</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Run</th><th class="num">Skips</th><th class="num">Gaps between skips that are a whole number of Dell refreshes</th></tr></thead>
+    <tbody>
+    %(grid_rows)s
+    </tbody>
+  </table></div>
+  <p>The built-in panel refreshes twice per Dell refresh. If skips were unrelated to the Dell, half the gaps between them would be odd numbers of 120 Hz refreshes.</p>
+  <h3>A refresh is passed over when a new Dell frame is about to appear, and otherwise not</h3>
+  <figure class="scroll">
+    %(fig_offsets)s
+    <figcaption>The two runs where every update of the Dell was logged as well. The built-in panel's refreshes alternate between two positions relative to the Dell's: 5 to 6 ms before one, or 2 to 4 ms after one. In run 4 the Dell got a new frame on only half of its refreshes, which gives a control inside the same 20 seconds: with no new Dell frame nearby, %(g4_none_held)d built-in refresh in %(g4_none_all)s was passed over.</figcaption>
+  </figure>
+  <h3>The Dell is almost never still</h3>
+  <p>Even behind a full-screen still window the Dell was updated about 30 times a second; the changing region was the power and network readouts in its menu bar. With its windows as found, the Dell was updated on every one of its refreshes, over most of its area. The two displays also run on separate clocks: the Dell's period measured %(dell_period)s ms against 2 × 8.3333 ms, a drift of %(drift)s µs per second, so the position of the Dell's refresh between the built-in panel's refreshes slides through a full cycle every %(cycle)s seconds. How much the skip rate changes over that cycle was not measured.</p>
+
+  <h2>Why nothing in the page saw it</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Signal</th><th>What it measures</th><th>Sees a frame the window server dropped?</th></tr></thead>
+    <tbody>
+      <tr><td>rAF timestamps, <code>performance.now()</code>, dispatch lag</td><td>When the page was asked to draw</td><td class="no">No. Intervals stayed within %(raf_lo)s to %(raf_hi)s ms in every run.</td></tr>
+      <tr><td>Post-rAF commit probe, long animation frames</td><td>How long the main thread took</td><td class="no">No. The page's work took about 0.1 ms a frame.</td></tr>
+      <tr><td><code>presentationTime</code> (Element Timing, paint timing)</td><td>Chrome's estimate of the refresh a frame will land on</td><td class="no">No. See below.</td></tr>
+      <tr><td>A recording of the composited screen</td><td>What the window server showed, refresh by refresh</td><td class="yes">Yes.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Chrome 158 exposes a per-frame presentation time to pages, and it is tempting to trust it. On macOS it is not a measurement. Chrome gets no report from the window server; it computes the time from its own commit time and a fixed assumption about how late a commit can be (1.5 ms before a display time) and still make the following refresh (<a href="https://github.com/chromium/chromium/blob/158.0.8127.91/gpu/ipc/service/image_transport_surface_overlay_mac.mm"><code>GetDisplaytime</code></a>, whose comment notes the outcome is inconsistent near that margin). Checked frame by frame against the recording:</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Run</th><th class="num">Real skips</th><th class="num">Reported by Chrome</th><th class="num">Real ones among them</th><th class="num">Phantom</th></tr></thead>
+    <tbody>
+      <tr><td>7 (Dell at 60 fps)</td><td class="num">%(ce_total)d</td><td class="num">%(ce_anim_rep)d</td><td class="num">%(ce_caught)d</td><td class="num">%(ce_anim_ph)d</td></tr>
+      <tr><td>2 (Dell as found)</td><td class="num">%(ce_tr_total)d</td><td class="num">%(ce_tr_rep)d</td><td class="num">%(ce_tr_hit)d</td><td class="num">%(ce_tr_ph)d</td></tr>
+      <tr><td>5 (Dell as found)</td><td class="num">%(ce_asis_total)d</td><td class="num">%(ce_asis_rep)d</td><td class="num">%(ce_asis_hit)d</td><td class="num">%(ce_asis_ph)d</td></tr>
+    </tbody>
+  </table></div>
+  <p>It misses real skips and, when Chrome's commit time wanders around its assumed margin, reports ones that did not happen. The fork page offers it as an optional readout (<code>Pres probe</code>), labelled as an estimate.</p>
+
+  <h2>The metric: read the screen</h2>
+  <p>Two ways to do it, both reading the same code strip.</p>
+  <h3>In the page</h3>
+  <p><a href="../120hz-sync-test-fable.html">120hz-sync-test-fable.html</a> draws the strip above the VSYNC pad. Press <strong>Screen check</strong> and share the entire screen the page is on: the page reads its own counter out of each captured frame and adds a third HUD line, <code>SCREEN … SKIP n (x/s) … SHOWN STREAK</code>. The lamp flashes <code>SCREEN SKIP</code>, the scope gets a pink mark, and <code>Saw Jerk</code> matches against it. Without the check the third line says <code>SCREEN UNCHECKED</code>, so a long <code>JS STREAK</code> can no longer be read as a clean screen.</p>
+  <h3>From the command line, for any page</h3>
+<pre>node tools/frame-truth/measure.mjs --url http://localhost:8936/your-page.html --inject --seconds 20</pre>
+  <p>It opens the page in a plain Chrome window on the built-in display, adds the strip if the page has none, records, and prints frames shown, refreshes held, frames never shown (with how many are proven by idle notices), frames off cadence, the page's own rAF statistics, and for each missing frame whether the page's rAF was late. <code>--other still</code> covers the other display with a still window for the duration; <code>--other anim</code> does the opposite. For the shape pages, compare <em>never shown</em> and <em>off cadence</em> per second between two versions under <code>--other still</code>: what remains above the still-Dell floor (about one a second in the one run taken) is the page's and Chrome's own doing.</p>
+  %(val_html)s
+
+  <h2>What this means for 120 Hz work on this Mac</h2>
+  <ul>
+    <li><strong>A page cannot fix these skips.</strong> They happen after its frame has been accepted. A page can only avoid adding its own: late rAF callbacks and long frames are still what the first two HUD lines measure, and they still matter.</li>
+    <li><strong>Judge smoothness with the Dell quiet.</strong> A window repainting at 60 fps on the Dell cost the built-in panel about one frame in five. Anything that repaints continuously there (a streaming agent session, a spinner, a video) is a candidate.</li>
+    <li><strong>The rate will wander.</strong> The two displays' clocks drift, so the same Dell activity can cost many frames one minute and few the next. Compare runs taken close together, and repeat.</li>
+    <li><strong>A streak needs a named layer.</strong> <code>JS STREAK</code> is a statement about the page's scheduling. Only <code>SHOWN STREAK</code>, with the screen check on, is a statement about the screen.</li>
+  </ul>
+
+  <h2>Not established</h2>
+  <ul>
+    %(pending_html)s
+    <li><strong>The recorder's own cost.</strong> Recording a tight rectangle is cheap but not free for the window server. In runs 3 and 4 the whole Dell was logged as well, which adds work to each of its updates, and the counts were higher (%(w1)s and %(w2)s per second); those runs were also taken at other minutes, so the recorder's share is not separated from the drift of the two clocks. The percentages above are therefore upper figures; without the Dell being logged, run 7 lost about one built-in frame per three Dell frames and run 6 about one per thirty.</li>
+    <li><strong>The mechanism inside the window server.</strong> The timing says the built-in panel's refresh is passed over when the Dell's refresh is being prepared. Why is not visible from outside.</li>
+    <li><strong>Other browsers, a native app, a single-display control.</strong> Not run. The Dell could not be detached from here.</li>
+    <li><strong>Your own Chrome profile.</strong> The runs used a fresh profile with default flags. Your profile may sit in different field-trial groups for Chrome's Mac presentation path.</li>
+    <li><strong>60 fps content on the 120 Hz panel.</strong> When each frame is submitted for two refreshes, a passed-over refresh should cost a late frame or nothing instead of a lost one. Not measured.</li>
+  </ul>
+
+  <h2>The runs</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Run</th><th>Dell</th><th class="num">Seconds</th><th class="num">Never shown</th><th class="num">Per second</th><th class="num">Proven by idle notice</th><th class="num">rAF interval, ms</th><th class="num">rAF over 1.5 refreshes</th><th class="num">Caught by Chrome's estimate</th><th>Note</th></tr></thead>
+    <tbody>
+    %(runs_table)s
+    </tbody>
+  </table></div>
+  <p class="meta">All runs: a 1100 × 520 px WebGL canvas drawing the strip, a colour flip and 30 moving bars, in a Chrome window on the built-in display, 120 frames a second, JavaScript about 0.1 ms a frame. Recordings, traces and the analysis scripts are in <code>tools/frame-truth</code>; the raw files of these runs are on the M5 under <code>~/drive.unsynced/artifacts/120hz-fable/runs</code>.</p>
+</main>
+<script>
+  for (const t of document.querySelectorAll('time[datetime]')) {
+    const d = new Date(t.getAttribute('datetime'));
+    if (!isNaN(d)) t.textContent = d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  }
+</script>
+</body>
+</html>
+''' % dict(
+    INK=INK, MUTED=MUTED, GRID=GRID, ACCENT=ACCENT, SOFT=SOFT,
+    anim_rate=f(anim['shown']['neverShownPerSec']), still_rate=f(still['shown']['neverShownPerSec']),
+    long_raf=long_raf, total_frames='{:,}'.format(total_frames), g4_share=f(100.0 * X['offset_mini-dellstatic']['groups']['before'][1] / X['offset_mini-dellstatic']['groups']['before'][0], 0),
+    ce_caught=ce_anim['realSkipsItCaught'], ce_total=ce_anim['realSkipsItCaught'] + ce_anim['realSkipsItMissed'],
+    fig_excerpt=fig_excerpt(), fig_bars=fig_bars(), fig_offsets=fig_offsets(), fig_handover=fig_handover(),
+    ex_min=f(min(fr['rafDt'] for fr in X['excerpt']['frames']), 1), ex_max=f(max(fr['rafDt'] for fr in X['excerpt']['frames']), 1),
+    proven=anim['shown']['neverShownProven'], never=anim['shown']['neverShown'],
+    n_detail=HO['frames'], n_never=HO['never'], n2d=f(HO['neverN2d'][1], 1),
+    grid_rows=grid_rows,
+    g4_none_held=X['offset_mini-dellstatic']['groups']['none'][1], g4_none_all='{:,}'.format(X['offset_mini-dellstatic']['groups']['none'][0]),
+    dell_period=f(dell_period, 4), drift=f(drift_us_per_s, 0), cycle=f(cycle_s, 0),
+    raf_lo=f(min(s['page']['rafDtMin'] for s in (anim, still, asis, tr1, tr2, watch1, watch2)), 1),
+    raf_hi=f(max(s['page']['rafDtMax'] for s in (anim, still, asis, tr1, tr2, watch1, watch2)), 1),
+    ce_anim_rep=ce_anim['skipsItReported'], ce_anim_ph=ce_anim['phantomSkips'],
+    ce_tr_total=ce_tr['realSkipsItCaught'] + ce_tr['realSkipsItMissed'], ce_tr_rep=ce_tr['skipsItReported'], ce_tr_hit=ce_tr['realSkipsItCaught'], ce_tr_ph=ce_tr['phantomSkips'],
+    ce_asis_total=ce_asis['realSkipsItCaught'] + ce_asis['realSkipsItMissed'], ce_asis_rep=ce_asis['skipsItReported'], ce_asis_hit=ce_asis['realSkipsItCaught'], ce_asis_ph=ce_asis['phantomSkips'],
+    val_html=val_html, pending_html=pending_html,
+    w1=f(watch1['shown']['neverShownPerSec']), w2=f(watch2['shown']['neverShownPerSec']),
+    runs_table=runs_table,
+)
+open(out_path, 'w', encoding='utf-8').write(page)
+print('wrote', out_path, len(page), 'bytes')

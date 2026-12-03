@@ -1,0 +1,423 @@
+// gtcap: what the screen really showed.
+//
+// Records a small rectangle of one display with ScreenCaptureKit at the display's own refresh
+// rate and reads the frame-counter code strip a page draws there (120hz-sync-test-fable.html
+// draws one in its canvas; code-strip.js adds one to any page). One CSV row per refresh the
+// window server reported: when it reached the display (mach time, ns) and which page frame it
+// showed. A refresh with no new content comes back as an explicit "idle" row, so a frame the
+// window server held is proven, not inferred.
+//
+// Usage:
+//   gtcap displays                                     list displays as JSON
+//   gtcap locate  [--display ID]                       find the code strip, print its place
+//   gtcap record  [--display ID] --seconds N --out FILE.csv [--watch ID] [--png DIR] [--full]
+//
+//   --watch ID   also log every update of another display (no pixels read) to FILE.csv.watch.csv
+//   --full       record the whole display instead of a tight rectangle (much heavier)
+//
+// Code strip: a row of square cells. 4 finder cells (magenta, green, magenta, green), 20 data
+// cells (the low 16 bits of the frame counter, most significant first, then 4 check bits), 2 tail
+// cells (green, magenta). A light cell is 1, a dark cell is 0.
+//
+// Build: swiftc -O -o gtcap gtcap.swift      (macOS 14 or later; needs Screen Recording permission
+// for the app that launches it, e.g. the terminal).
+
+import AppKit
+import CoreGraphics
+import CoreMedia
+import CoreVideo
+import Foundation
+import ScreenCaptureKit
+
+setvbuf(stdout, nil, _IOLBF, 0)
+
+struct Barcode {
+  var x0: Double      // left edge of the first finder cell, capture pixels
+  var yMid: Double    // vertical middle of the row, capture pixels
+  var cell: Double    // cell width, capture pixels
+  var height: Double  // row height, capture pixels
+}
+
+let FINDER = 4, DATA_BITS = 16, CHECK_BITS = 4, TAIL = 2
+let TOTAL_CELLS = FINDER + DATA_BITS + CHECK_BITS + TAIL
+
+func isMagenta(_ r: Int, _ g: Int, _ b: Int) -> Bool { return r > 95 && g < 70 && b > 95 }
+func isGreen(_ r: Int, _ g: Int, _ b: Int) -> Bool { return r < 70 && g > 95 && b < 70 }
+
+func checkNibble(_ v: Int) -> Int {
+  // XOR of the four nibbles, inverted, so an all-black or all-white row never passes.
+  let x = (v & 15) ^ ((v >> 4) & 15) ^ ((v >> 8) & 15) ^ ((v >> 12) & 15)
+  return (~x) & 15
+}
+
+/// Scan a BGRA buffer for the finder pattern. Returns the barcode geometry in buffer pixels.
+func findBarcode(base: UnsafePointer<UInt8>, width: Int, height: Int, rowBytes: Int) -> Barcode? {
+  var best: Barcode? = nil
+  var y = 1
+  while y < height {
+    let row = base + y * rowBytes
+    var x = 0
+    while x < width - 40 {
+      let p = row + x * 4
+      if isMagenta(Int(p[2]), Int(p[1]), Int(p[0])) {
+        // measure run lengths: magenta, green, magenta, green (from the true left edge of the first cell)
+        var runs = [Int]()
+        var xs = x
+        while xs > 0 {
+          let q = row + (xs - 1) * 4
+          if isMagenta(Int(q[2]), Int(q[1]), Int(q[0])) { xs -= 1 } else { break }
+        }
+        var cx = xs
+        var runsEnd = xs
+        var ok = true
+        for k in 0..<4 {
+          let wantMagenta = (k % 2 == 0)
+          var len = 0
+          while cx < width {
+            let q = row + cx * 4
+            let r = Int(q[2]), g = Int(q[1]), b = Int(q[0])
+            if wantMagenta ? isMagenta(r, g, b) : isGreen(r, g, b) { len += 1; cx += 1 } else { break }
+          }
+          if len < 3 || len > 160 { ok = false; break }
+          runs.append(len)
+          runsEnd = cx
+          if k == 3 { break }
+          // allow up to 2 blended pixels between cells
+          var skip = 0
+          while cx < width && skip < 3 {
+            let q = row + cx * 4
+            let r = Int(q[2]), g = Int(q[1]), b = Int(q[0])
+            if isMagenta(r, g, b) || isGreen(r, g, b) { break }
+            cx += 1; skip += 1
+          }
+        }
+        if ok && runs.count == 4 {
+          let mn = runs.min()!, mx = runs.max()!
+          if mx - mn <= max(3, mn / 4) {
+            let cell = Double(runsEnd - xs) / 4.0
+            // tail check: last two cells are green, magenta
+            let tx0 = Double(xs) + cell * Double(FINDER + DATA_BITS + CHECK_BITS)
+            let gx = Int(tx0 + cell * 0.5), mx2 = Int(tx0 + cell * 1.5)
+            if mx2 < width {
+              let qg = row + gx * 4, qm = row + mx2 * 4
+              if isGreen(Int(qg[2]), Int(qg[1]), Int(qg[0])) && isMagenta(Int(qm[2]), Int(qm[1]), Int(qm[0])) {
+                // vertical extent
+                var top = y, bot = y
+                let sx = xs + Int(cell * 0.5)
+                while top > 0 {
+                  let q = base + (top - 1) * rowBytes + sx * 4
+                  if isMagenta(Int(q[2]), Int(q[1]), Int(q[0])) { top -= 1 } else { break }
+                }
+                while bot < height - 1 {
+                  let q = base + (bot + 1) * rowBytes + sx * 4
+                  if isMagenta(Int(q[2]), Int(q[1]), Int(q[0])) { bot += 1 } else { break }
+                }
+                let cand = Barcode(x0: Double(xs), yMid: Double(top + bot) / 2.0, cell: cell, height: Double(bot - top + 1))
+                if best == nil || cand.cell > best!.cell { best = cand }
+                x = cx
+                continue
+              }
+            }
+          }
+        }
+      }
+      x += 2
+    }
+    y += 3
+  }
+  return best
+}
+
+/// Read the 20 data cells. Returns (value, checkOK, minMargin) where minMargin is how far the
+/// least certain cell is from the black/white threshold (0...127).
+func readBarcode(base: UnsafePointer<UInt8>, width: Int, height: Int, rowBytes: Int, bc: Barcode) -> (Int, Bool, Int) {
+  var bits = 0
+  var minMargin = 255
+  let yy = min(height - 1, max(0, Int(bc.yMid.rounded())))
+  for i in 0..<(DATA_BITS + CHECK_BITS) {
+    let cx = Int((bc.x0 + bc.cell * (Double(FINDER + i) + 0.5)).rounded())
+    var sum = 0, n = 0
+    for dy in -1...1 {
+      for dx in -1...1 {
+        let px = min(width - 1, max(0, cx + dx)), py = min(height - 1, max(0, yy + dy))
+        let q = base + py * rowBytes + px * 4
+        sum += Int(q[0]) + Int(q[1]) + Int(q[2]); n += 3
+      }
+    }
+    let lum = sum / n
+    let bit = lum > 85 ? 1 : 0
+    minMargin = min(minMargin, abs(lum - 85))
+    bits = (bits << 1) | bit
+  }
+  let value = bits >> CHECK_BITS
+  let chk = bits & ((1 << CHECK_BITS) - 1)
+  return (value, chk == checkNibble(value), minMargin)
+}
+
+func cgImageBGRA(_ img: CGImage) -> (Data, Int, Int, Int)? {
+  let w = img.width, h = img.height
+  let rowBytes = w * 4
+  var data = Data(count: rowBytes * h)
+  let ok: Bool = data.withUnsafeMutableBytes { raw in
+    guard let ctx = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: rowBytes,
+                              space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                              bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return false }
+    ctx.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
+    return true
+  }
+  return ok ? (data, w, h, rowBytes) : nil
+}
+
+func writePNG(_ img: CGImage, _ path: String) {
+  let rep = NSBitmapImageRep(cgImage: img)
+  if let d = rep.representation(using: .png, properties: [:]) { try? d.write(to: URL(fileURLWithPath: path)) }
+}
+
+var machInfo = mach_timebase_info_data_t()
+mach_timebase_info(&machInfo)
+func machToNs(_ t: UInt64) -> UInt64 { return t * UInt64(machInfo.numer) / UInt64(machInfo.denom) }
+
+final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
+  var bc: Barcode
+  let pngDir: String?
+  var rows: [String] = []
+  var nComplete = 0, nIdle = 0, nOther = 0
+  var pngLeft = 0
+  var stopped = false
+  var stopError: String? = nil
+  let lock = NSLock()
+
+  init(bc: Barcode, pngDir: String?) {
+    self.bc = bc
+    self.pngDir = pngDir
+    self.pngLeft = pngDir != nil ? 6 : 0
+  }
+
+  func stream(_ stream: SCStream, didStopWithError error: Error) {
+    lock.withLock { stopped = true; stopError = "\(error)" }
+  }
+
+  func snapshotRows() -> [String] {
+    return lock.withLock { rows }
+  }
+
+  func stream(_ stream: SCStream, didOutputSampleBuffer sb: CMSampleBuffer, of type: SCStreamOutputType) {
+    guard type == .screen else { return }
+    let recvNs = machToNs(mach_absolute_time())
+    var status = -1
+    var displayNs: UInt64 = 0
+    var dirty = -1
+    if let arr = CMSampleBufferGetSampleAttachmentsArray(sb, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]], let att = arr.first {
+      if let s = att[.status] as? Int { status = s }
+      if let d = att[.displayTime] as? UInt64 { displayNs = machToNs(d) }
+      if let dr = att[.dirtyRects] as? [Any] { dirty = dr.count }
+    }
+    let pts = CMSampleBufferGetPresentationTimeStamp(sb)
+    let ptsNs = pts.isValid ? Int64(CMTimeGetSeconds(pts) * 1e9) : -1
+    var value = -1, chk = false, margin = 0
+    if status == SCFrameStatus.complete.rawValue, let pb = CMSampleBufferGetImageBuffer(sb) {
+      CVPixelBufferLockBaseAddress(pb, .readOnly)
+      if let basePtr = CVPixelBufferGetBaseAddress(pb) {
+        let w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb), rb = CVPixelBufferGetBytesPerRow(pb)
+        let base = UnsafePointer<UInt8>(basePtr.assumingMemoryBound(to: UInt8.self))
+        (value, chk, margin) = readBarcode(base: base, width: w, height: h, rowBytes: rb, bc: bc)
+        if pngLeft > 0, let dir = pngDir {
+          pngLeft -= 1
+          let ci = CIImage(cvPixelBuffer: pb)
+          if let cg = CIContext().createCGImage(ci, from: ci.extent) { writePNG(cg, "\(dir)/frame-\(nComplete).png") }
+        }
+      }
+      CVPixelBufferUnlockBaseAddress(pb, .readOnly)
+      nComplete += 1
+    } else if status == SCFrameStatus.idle.rawValue {
+      nIdle += 1
+    } else {
+      nOther += 1
+    }
+    lock.lock()
+    rows.append("\(rows.count),\(status),\(displayNs),\(ptsNs),\(recvNs),\(value),\(chk ? 1 : 0),\(margin),\(dirty)")
+    lock.unlock()
+  }
+}
+
+/// Logs when another display got a new frame (no pixels read): to see what the second screen was doing.
+final class Watcher: NSObject, SCStreamOutput, SCStreamDelegate {
+  var rows: [String] = []
+  let lock = NSLock()
+  func stream(_ stream: SCStream, didStopWithError error: Error) {}
+  func stream(_ stream: SCStream, didOutputSampleBuffer sb: CMSampleBuffer, of type: SCStreamOutputType) {
+    guard type == .screen else { return }
+    let recvNs = machToNs(mach_absolute_time())
+    var status = -1
+    var displayNs: UInt64 = 0
+    var dirtyCount = -1
+    var dirtyArea = 0.0
+    var bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9
+    if let arr = CMSampleBufferGetSampleAttachmentsArray(sb, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]], let att = arr.first {
+      if let s = att[.status] as? Int { status = s }
+      if let d = att[.displayTime] as? UInt64 { displayNs = machToNs(d) }
+      if let dr = att[.dirtyRects] as? [Any] {
+        dirtyCount = dr.count
+        for r in dr {
+          if let dict = r as? NSDictionary, let rect = CGRect(dictionaryRepresentation: dict) { dirtyArea += Double(rect.width * rect.height); bx0 = min(bx0, Double(rect.minX)); by0 = min(by0, Double(rect.minY)); bx1 = max(bx1, Double(rect.maxX)); by1 = max(by1, Double(rect.maxY)) }
+        }
+      }
+    }
+    let bbox = dirtyCount > 0 ? "\(Int(bx0)) \(Int(by0)) \(Int(bx1)) \(Int(by1))" : ""
+    lock.withLock { rows.append("\(rows.count),\(status),\(displayNs),\(recvNs),\(dirtyCount),\(Int(dirtyArea)),\(bbox)") }
+  }
+  func snapshotRows() -> [String] { return lock.withLock { rows } }
+}
+
+func argValue(_ name: String) -> String? {
+  let a = CommandLine.arguments
+  if let i = a.firstIndex(of: name), i + 1 < a.count { return a[i + 1] }
+  return nil
+}
+func hasFlag(_ name: String) -> Bool { return CommandLine.arguments.contains(name) }
+
+func fail(_ msg: String) -> Never {
+  FileHandle.standardError.write((msg + "\n").data(using: .utf8)!)
+  exit(2)
+}
+
+let mode = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "help"
+if mode == "help" || mode == "--help" {
+  print("usage: gtcap displays | gtcap locate [--display ID] | gtcap record [--display ID] --seconds N --out FILE.csv [--watch ID] [--png DIR] [--full]")
+  exit(0)
+}
+
+if mode == "displays" {
+  // Global rectangles with the origin at the top-left of the main display, as Chrome's
+  // --window-position and the CDP Browser.setWindowBounds use them.
+  var items: [String] = []
+  for s in NSScreen.screens {
+    let id = (s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
+    let b = CGDisplayBounds(id)
+    let hz = CGDisplayCopyDisplayMode(id)?.refreshRate ?? 0
+    let name = s.localizedName.replacingOccurrences(of: "\"", with: "'")
+    items.append("{\"id\":\(id),\"name\":\"\(name)\",\"builtin\":\(CGDisplayIsBuiltin(id) != 0),\"main\":\(CGDisplayIsMain(id) != 0),\"x\":\(Int(b.minX)),\"y\":\(Int(b.minY)),\"width\":\(Int(b.width)),\"height\":\(Int(b.height)),\"scale\":\(s.backingScaleFactor),\"refreshHz\":\(hz),\"maxFps\":\(s.maximumFramesPerSecond),\"asleep\":\(CGDisplayIsAsleep(id) != 0)}")
+  }
+  var locked = false
+  if let d = CGSessionCopyCurrentDictionary() as? [String: Any], let l = d["CGSSessionScreenIsLocked"] as? Bool { locked = l }
+  print("{\"screenLocked\":\(locked),\"canRecord\":\(CGPreflightScreenCaptureAccess()),\"displays\":[" + items.joined(separator: ",") + "]}")
+  exit(0)
+}
+
+if !CGPreflightScreenCaptureAccess() { fail("no screen recording permission for this process") }
+
+let sem = DispatchSemaphore(value: 0)
+Task {
+  do {
+    let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+    var displays = content.displays
+    if let idStr = argValue("--display"), let id = UInt32(idStr) { displays = displays.filter { $0.displayID == id } }
+    if displays.isEmpty { fail("no display to record: is the screen locked or asleep, or the display id wrong?") }
+
+    // Phase 1: one full-resolution still per display, look for the finder pattern.
+    var found: (SCDisplay, Barcode, Double)? = nil
+    for d in displays {
+      let scale = Double(CGDisplayCopyDisplayMode(d.displayID)!.pixelWidth) / Double(d.width)
+      let filter = SCContentFilter(display: d, excludingWindows: [])
+      let cfg = SCStreamConfiguration()
+      cfg.width = Int(Double(d.width) * scale)
+      cfg.height = Int(Double(d.height) * scale)
+      cfg.showsCursor = false
+      cfg.colorSpaceName = CGColorSpace.sRGB
+      cfg.pixelFormat = kCVPixelFormatType_32BGRA
+      let img = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: cfg)
+      guard let (data, w, h, rb) = cgImageBGRA(img) else { continue }
+      let bc: Barcode? = data.withUnsafeBytes { raw in
+        findBarcode(base: raw.bindMemory(to: UInt8.self).baseAddress!, width: w, height: h, rowBytes: rb)
+      }
+      print("display \(d.displayID): \(d.width)x\(d.height) pt, scale \(scale), still \(w)x\(h), barcode \(bc == nil ? "not found" : "found")")
+      if let bc = bc, found == nil { found = (d, bc, scale) }
+      if let dir = argValue("--png"), hasFlag("--stills") { writePNG(img, "\(dir)/still-\(d.displayID).png") }
+    }
+    guard let (disp, bcFull, scale) = found else { fail("code strip not found on any display (is the page visible and uncovered?)") }
+    print(String(format: "barcode on display %u at px x0=%.1f yMid=%.1f cell=%.2f height=%.1f (pt x=%.1f y=%.1f cell=%.2f)",
+                 disp.displayID, bcFull.x0, bcFull.yMid, bcFull.cell, bcFull.height, bcFull.x0 / scale, bcFull.yMid / scale, bcFull.cell / scale))
+    if mode == "locate" { sem.signal(); return }
+
+    // Phase 2: stream a tight rectangle around the barcode (or the whole display with --full).
+    guard let secondsStr = argValue("--seconds"), let seconds = Double(secondsStr), let outPath = argValue("--out") else { fail("record needs --seconds and --out") }
+    let full = hasFlag("--full")
+    let padPx = 8.0
+    let rectPx: CGRect
+    if full {
+      rectPx = CGRect(x: 0, y: 0, width: Double(disp.width) * scale, height: Double(disp.height) * scale)
+    } else {
+      let x = max(0, (bcFull.x0 - padPx).rounded(.down))
+      let y = max(0, (bcFull.yMid - bcFull.height / 2 - padPx).rounded(.down))
+      let w = (bcFull.cell * Double(TOTAL_CELLS) + 2 * padPx).rounded(.up)
+      let h = (bcFull.height + 2 * padPx).rounded(.up)
+      // keep even point coordinates so the source rect lands on whole pixels
+      let xe = (x / scale).rounded(.down) * scale, ye = (y / scale).rounded(.down) * scale
+      rectPx = CGRect(x: xe, y: ye, width: ((w + (x - xe)) / scale).rounded(.up) * scale, height: ((h + (y - ye)) / scale).rounded(.up) * scale)
+    }
+    var bc = bcFull
+    bc.x0 -= Double(rectPx.minX)
+    bc.yMid -= Double(rectPx.minY)
+
+    let filter = SCContentFilter(display: disp, excludingWindows: [])
+    let cfg = SCStreamConfiguration()
+    if !full {
+      cfg.sourceRect = CGRect(x: Double(rectPx.minX) / scale, y: Double(rectPx.minY) / scale, width: Double(rectPx.width) / scale, height: Double(rectPx.height) / scale)
+    }
+    cfg.width = Int(rectPx.width)
+    cfg.height = Int(rectPx.height)
+    cfg.minimumFrameInterval = CMTime(value: 1, timescale: 240)
+    cfg.queueDepth = 8
+    cfg.showsCursor = false
+    cfg.scalesToFit = false
+    cfg.colorSpaceName = CGColorSpace.sRGB
+    cfg.pixelFormat = kCVPixelFormatType_32BGRA
+
+    let rec = Recorder(bc: bc, pngDir: argValue("--png"))
+    let stream = SCStream(filter: filter, configuration: cfg, delegate: rec)
+    let q = DispatchQueue(label: "gtcap.frames", qos: .userInteractive)
+    try stream.addStreamOutput(rec, type: .screen, sampleHandlerQueue: q)
+    var watchStream: SCStream? = nil
+    let watcher = Watcher()
+    if let wStr = argValue("--watch"), let wid = UInt32(wStr), let wd = content.displays.first(where: { $0.displayID == wid }) {
+      let wf = SCContentFilter(display: wd, excludingWindows: [])
+      let wc = SCStreamConfiguration()
+      wc.width = 320
+      wc.height = max(2, Int(320.0 * Double(wd.height) / Double(wd.width)))
+      wc.minimumFrameInterval = CMTime(value: 1, timescale: 240)
+      wc.queueDepth = 8
+      wc.showsCursor = true
+      wc.pixelFormat = kCVPixelFormatType_32BGRA
+      let ws = SCStream(filter: wf, configuration: wc, delegate: watcher)
+      try ws.addStreamOutput(watcher, type: .screen, sampleHandlerQueue: DispatchQueue(label: "gtcap.watch", qos: .userInitiated))
+      try await ws.startCapture()
+      watchStream = ws
+      print("watching display \(wid) for updates")
+    }
+    let startNs = machToNs(mach_absolute_time())
+    let startWallMs = Date().timeIntervalSince1970 * 1000.0
+    try await stream.startCapture()
+    print("recording \(seconds)s, rect px \(rectPx), capture \(cfg.width)x\(cfg.height)")
+    try await Task.sleep(nanoseconds: UInt64(seconds * 1e9))
+    try await stream.stopCapture()
+    let endNs = machToNs(mach_absolute_time())
+    if let ws = watchStream {
+      try await ws.stopCapture()
+      let wrows = watcher.snapshotRows()
+      let wout = "idx,status,displayNs,recvNs,dirtyRects,dirtyArea,bbox\n" + wrows.joined(separator: "\n") + "\n"
+      try wout.write(toFile: outPath + ".watch.csv", atomically: true, encoding: .utf8)
+      print("wrote \(wrows.count) watch rows")
+    }
+
+    let rows = rec.snapshotRows()
+    var out = "# gtcap display=\(disp.displayID) scale=\(scale) rectPx=\(Int(rectPx.minX)),\(Int(rectPx.minY)),\(Int(rectPx.width)),\(Int(rectPx.height)) startNs=\(startNs) startWallMs=\(String(format: "%.3f", startWallMs)) endNs=\(endNs) cell=\(bc.cell)\n"
+    out += "idx,status,displayNs,ptsNs,recvNs,value,checkOk,margin,dirtyRects\n"
+    out += rows.joined(separator: "\n") + "\n"
+    try out.write(toFile: outPath, atomically: true, encoding: .utf8)
+    print("wrote \(rows.count) rows to \(outPath): complete=\(rec.nComplete) idle=\(rec.nIdle) other=\(rec.nOther)\(rec.stopError != nil ? " stopError=" + rec.stopError! : "")")
+    sem.signal()
+  } catch {
+    fail("error: \(error)")
+  }
+}
+sem.wait()

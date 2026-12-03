@@ -1,0 +1,475 @@
+{
+ "excerpt": {
+  "run": "b-anim-1",
+  "slots": [
+   {
+    "t": 0.0,
+    "frame": 1107
+   },
+   {
+    "t": 8.333,
+    "frame": null
+   },
+   {
+    "t": 16.667,
+    "frame": 1109
+   },
+   {
+    "t": 25.0,
+    "frame": 1110
+   },
+   {
+    "t": 33.333,
+    "frame": 1111
+   },
+   {
+    "t": 41.666,
+    "frame": 1112
+   },
+   {
+    "t": 50.0,
+    "frame": 1113
+   },
+   {
+    "t": 58.333,
+    "frame": null
+   },
+   {
+    "t": 66.666,
+    "frame": 1115
+   },
+   {
+    "t": 75.0,
+    "frame": null
+   },
+   {
+    "t": 83.333,
+    "frame": 1117
+   },
+   {
+    "t": 91.666,
+    "frame": null
+   },
+   {
+    "t": 100.0,
+    "frame": 1119
+   },
+   {
+    "t": 108.333,
+    "frame": 1120
+   },
+   {
+    "t": 116.666,
+    "frame": 1121
+   },
+   {
+    "t": 125.0,
+    "frame": 1122
+   },
+   {
+    "t": 133.333,
+    "frame": 1123
+   },
+   {
+    "t": 141.666,
+    "frame": null
+   },
+   {
+    "t": 149.999,
+    "frame": 1125
+   },
+   {
+    "t": 158.333,
+    "frame": 1126
+   },
+   {
+    "t": 166.666,
+    "frame": 1127
+   },
+   {
+    "t": 174.999,
+    "frame": 1128
+   },
+   {
+    "t": 183.333,
+    "frame": 1129
+   },
+   {
+    "t": 191.666,
+    "frame": 1130
+   },
+   {
+    "t": 199.999,
+    "frame": 1131
+   },
+   {
+    "t": 208.333,
+    "frame": 1132
+   },
+   {
+    "t": 216.666,
+    "frame": 1133
+   },
+   {
+    "t": 224.999,
+    "frame": null
+   },
+   {
+    "t": 233.333,
+    "frame": 1135
+   },
+   {
+    "t": 241.666,
+    "frame": 1136
+   },
+   {
+    "t": 249.999,
+    "frame": 1137
+   },
+   {
+    "t": 258.332,
+    "frame": 1138
+   },
+   {
+    "t": 266.666,
+    "frame": 1139
+   },
+   {
+    "t": 275.003,
+    "frame": null
+   },
+   {
+    "t": 283.336,
+    "frame": 1141
+   },
+   {
+    "t": 291.67,
+    "frame": 1142
+   },
+   {
+    "t": 299.999,
+    "frame": 1143
+   },
+   {
+    "t": 308.332,
+    "frame": null
+   },
+   {
+    "t": 316.666,
+    "frame": 1145
+   },
+   {
+    "t": 324.999,
+    "frame": null
+   }
+  ],
+  "frames": [
+   {
+    "n": 1107,
+    "rafDt": 8.33,
+    "shown": true
+   },
+   {
+    "n": 1108,
+    "rafDt": 6.88,
+    "shown": false
+   },
+   {
+    "n": 1109,
+    "rafDt": 9.7,
+    "shown": true
+   },
+   {
+    "n": 1110,
+    "rafDt": 6.78,
+    "shown": true
+   },
+   {
+    "n": 1111,
+    "rafDt": 9.36,
+    "shown": true
+   },
+   {
+    "n": 1112,
+    "rafDt": 9.1,
+    "shown": true
+   },
+   {
+    "n": 1113,
+    "rafDt": 7.09,
+    "shown": true
+   },
+   {
+    "n": 1114,
+    "rafDt": 8.3,
+    "shown": false
+   },
+   {
+    "n": 1115,
+    "rafDt": 9.74,
+    "shown": true
+   },
+   {
+    "n": 1116,
+    "rafDt": 6.93,
+    "shown": false
+   },
+   {
+    "n": 1117,
+    "rafDt": 9.46,
+    "shown": true
+   },
+   {
+    "n": 1118,
+    "rafDt": 7.12,
+    "shown": false
+   },
+   {
+    "n": 1119,
+    "rafDt": 8.93,
+    "shown": true
+   },
+   {
+    "n": 1120,
+    "rafDt": 7.99,
+    "shown": true
+   },
+   {
+    "n": 1121,
+    "rafDt": 9.06,
+    "shown": true
+   },
+   {
+    "n": 1122,
+    "rafDt": 8.62,
+    "shown": true
+   },
+   {
+    "n": 1123,
+    "rafDt": 8.26,
+    "shown": true
+   },
+   {
+    "n": 1124,
+    "rafDt": 8.1,
+    "shown": false
+   },
+   {
+    "n": 1125,
+    "rafDt": 7.94,
+    "shown": true
+   },
+   {
+    "n": 1126,
+    "rafDt": 7.85,
+    "shown": true
+   },
+   {
+    "n": 1127,
+    "rafDt": 8.85,
+    "shown": true
+   },
+   {
+    "n": 1128,
+    "rafDt": 8.28,
+    "shown": true
+   },
+   {
+    "n": 1129,
+    "rafDt": 9.15,
+    "shown": true
+   },
+   {
+    "n": 1130,
+    "rafDt": 8.14,
+    "shown": true
+   },
+   {
+    "n": 1131,
+    "rafDt": 7.3,
+    "shown": true
+   },
+   {
+    "n": 1132,
+    "rafDt": 9.67,
+    "shown": true
+   },
+   {
+    "n": 1133,
+    "rafDt": 7.3,
+    "shown": true
+   },
+   {
+    "n": 1134,
+    "rafDt": 9.29,
+    "shown": false
+   },
+   {
+    "n": 1135,
+    "rafDt": 7.99,
+    "shown": true
+   },
+   {
+    "n": 1136,
+    "rafDt": 7.37,
+    "shown": true
+   },
+   {
+    "n": 1137,
+    "rafDt": 9.47,
+    "shown": true
+   },
+   {
+    "n": 1138,
+    "rafDt": 6.67,
+    "shown": true
+   },
+   {
+    "n": 1139,
+    "rafDt": 9.37,
+    "shown": true
+   },
+   {
+    "n": 1140,
+    "rafDt": 8.5,
+    "shown": false
+   },
+   {
+    "n": 1141,
+    "rafDt": 8.88,
+    "shown": true
+   },
+   {
+    "n": 1142,
+    "rafDt": 8.2,
+    "shown": true
+   },
+   {
+    "n": 1143,
+    "rafDt": 7.72,
+    "shown": true
+   },
+   {
+    "n": 1144,
+    "rafDt": 8.98,
+    "shown": false
+   },
+   {
+    "n": 1145,
+    "rafDt": 7.73,
+    "shown": true
+   }
+  ]
+ },
+ "offset_mini-watch": {
+  "held": 330,
+  "hist": {
+   "-3": 16,
+   "-2": 3,
+   "5": 120,
+   "6": 191
+  },
+  "allSlots": {
+   "-3": 568,
+   "-2": 632,
+   "5": 217,
+   "6": 984
+  },
+  "dellPeriodMs": 16.6676,
+  "dellUpdates": 1237,
+  "groups": {
+   "before": [
+    1201,
+    311
+   ],
+   "after": [
+    1200,
+    19
+   ],
+   "none": [
+    10,
+    0
+   ]
+  }
+ },
+ "offset_mini-dellstatic": {
+  "held": 292,
+  "hist": {
+   "5": 208,
+   "6": 83
+  },
+  "allSlots": {
+   "-4": 72,
+   "-3": 516,
+   "-2": 22,
+   "5": 432,
+   "6": 179
+  },
+  "dellPeriodMs": 16.6676,
+  "dellUpdates": 644,
+  "groups": {
+   "before": [
+    611,
+    291
+   ],
+   "after": [
+    610,
+    0
+   ],
+   "none": [
+    1216,
+    1
+   ]
+  }
+ },
+ "grid_mini-trace": {
+  "skips": 67,
+  "evenGaps": 66,
+  "gaps": 66
+ },
+ "grid_a-static-1": {
+  "skips": 22,
+  "evenGaps": 21,
+  "gaps": 21
+ },
+ "grid_b-anim-1": {
+  "skips": 438,
+  "evenGaps": 432,
+  "gaps": 437
+ },
+ "grid_c-none-1": {
+  "skips": 24,
+  "evenGaps": 19,
+  "gaps": 23
+ },
+ "handover": {
+  "frames": 1505,
+  "shown": 1437,
+  "never": 68,
+  "shownLat": [
+   7.772,
+   8.65,
+   9.588
+  ],
+  "neverLat": [
+   7.749,
+   8.638,
+   9.325
+  ],
+  "shownN2d": [
+   11.126,
+   11.263,
+   12.133
+  ],
+  "neverN2d": [
+   11.167,
+   11.247,
+   12.115
+  ],
+  "screenLatency": [
+   20.321,
+   20.397,
+   21.294
+  ]
+ }
+}

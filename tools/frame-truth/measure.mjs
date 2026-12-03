@@ -1,0 +1,165 @@
+#!/usr/bin/env node
+// measure.mjs: how many frames of a page reach the screen.
+//
+// Opens the page in a plain Chrome window (its own profile; no automation flags beyond the
+// debugging port) on the display you name, records the code strip with gtcap for N seconds,
+// pulls the page's own per-frame trace, and prints what was shown, held and never shown.
+//
+//   node measure.mjs --url URL [--seconds 20] [--display builtin|main|other|ID] [--tag NAME]
+//                    [--inject] [--pres] [--setup "js"] [--other still|anim|watch]
+//                    [--flags "--enable-features=X"] [--trace] [--keep] [--json]
+//
+//   --inject   add the code strip to a page that does not draw one (code-strip.js)
+//   --pres     on 120hz-sync-test-fable.html: also record Chrome's own presentationTime per frame
+//   --setup    JavaScript evaluated in the page after load (start an animation, pick a mode)
+//   --other    what the other display does meanwhile: a still window over it, a 60 fps animation
+//              over it, or just watch (log every update it gets, which costs the window server a little)
+//   --trace    also save a Chrome trace (gpu, viz) as trace.json
+//   --keep     leave the Chrome window open afterwards
+//
+// Needs: macOS 14+, Node 22+, Google Chrome, an unlocked and awake screen, Screen Recording
+// permission for the app this runs from, and ./gtcap (built on first use with swiftc).
+import { spawn, execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { CDP, sleep } from './cdp.mjs';
+import { analyze, summaryLines } from './analyze.mjs';
+
+const here = path.dirname(new URL(import.meta.url).pathname);
+const args = process.argv.slice(2);
+const arg = (name, dflt) => { const i = args.indexOf(name); return i >= 0 && i + 1 < args.length ? args[i + 1] : dflt; };
+const has = (name) => args.includes(name);
+const die = (msg) => { console.error(msg); process.exit(2); };
+
+const url = arg('--url');
+if (!url || has('--help')) die('usage: node measure.mjs --url URL [--seconds 20] [--display builtin|main|other|ID] [--tag NAME] [--inject] [--pres] [--setup "js"] [--other still|anim|watch] [--flags "..."] [--trace] [--keep] [--json]');
+const seconds = Number(arg('--seconds', '20'));
+const warmup = Number(arg('--warmup', '4'));
+const tag = arg('--tag', new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19));
+const outDir = path.resolve(arg('--out', path.join(here, 'runs', tag)));
+const chromeBin = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const cacheDir = path.join(os.homedir(), '.cache', 'frame-truth');
+
+// ---- the recorder
+const gtcap = path.join(here, 'gtcap');
+if (!fs.existsSync(gtcap) || fs.statSync(gtcap).mtimeMs < fs.statSync(path.join(here, 'gtcap.swift')).mtimeMs) {
+  console.error('building gtcap…');
+  execFileSync('swiftc', ['-O', '-o', gtcap, path.join(here, 'gtcap.swift')], { stdio: 'inherit' });
+}
+const info = JSON.parse(execFileSync(gtcap, ['displays'], { encoding: 'utf8' }));
+if (!info.canRecord) die('no Screen Recording permission for this process (System Settings → Privacy & Security → Screen & System Audio Recording)');
+if (info.screenLocked) die('the screen is locked: the window server shows nothing to record');
+if (info.displays.some((d) => d.asleep)) die('a display is asleep: wake the screen first');
+
+function pickDisplay(name) {
+  const ds = info.displays;
+  if (name === 'builtin') return ds.find((d) => d.builtin) || ds[0];
+  if (name === 'main') return ds.find((d) => d.main) || ds[0];
+  return ds.find((d) => String(d.id) === String(name)) || null;
+}
+const wanted = arg('--display', info.displays.some((d) => d.builtin) ? 'builtin' : 'main');
+const disp = wanted === 'other' ? info.displays.find((d) => !d.builtin) : pickDisplay(wanted);
+if (!disp) die('no such display: ' + wanted + ' (have ' + info.displays.map((d) => d.id + ' ' + d.name).join(', ') + ')');
+const otherDisp = info.displays.find((d) => d.id !== disp.id) || null;
+const otherMode = arg('--other', '');
+if (otherMode && !otherDisp) die('--other needs a second display');
+
+fs.mkdirSync(outDir, { recursive: true });
+fs.mkdirSync(cacheDir, { recursive: true });
+
+function launchChrome(profileName, bounds, extra, pageUrl) {
+  const port = 9300 + Math.floor(Math.random() * 600);
+  const proc = spawn(chromeBin, [
+    '--user-data-dir=' + path.join(cacheDir, 'profile-' + profileName),
+    '--remote-debugging-port=' + port,
+    '--no-first-run', '--no-default-browser-check', '--disable-search-engine-choice-screen',
+    '--window-position=' + bounds.x + ',' + bounds.y,
+    '--window-size=' + bounds.w + ',' + bounds.h,
+    ...extra,
+    pageUrl,
+  ], { stdio: 'ignore' });
+  return { proc, port };
+}
+
+async function placeWindow(cdp, target, bounds) {
+  const { windowId } = await cdp.send('Browser.getWindowForTarget', { targetId: target.targetId });
+  await cdp.send('Browser.setWindowBounds', { windowId, bounds: { left: bounds.x, top: bounds.y, width: bounds.w, height: bounds.h, windowState: 'normal' } });
+  return (await cdp.send('Browser.getWindowBounds', { windowId })).bounds;
+}
+
+const stillPage = 'data:text/html,' + encodeURIComponent('<!doctype html><title>frame-truth: still cover</title><style>html,body{margin:0;height:100%;background:#0c0f14;color:#5d6b82;font:20px -apple-system,sans-serif;display:flex;align-items:center;justify-content:center}</style><div>Frame measurement in progress. This still window closes by itself.</div>');
+const animPage = 'data:text/html,' + encodeURIComponent('<!doctype html><title>frame-truth: animated cover</title><style>html,body{margin:0;height:100%;background:#0c0f14;color:#5d6b82;font:20px -apple-system,sans-serif}canvas{position:fixed;left:40px;top:80px}</style><div style="padding:24px">Frame measurement in progress. This animated window closes by itself.</div><canvas id="c" width="200" height="120"></canvas><script>const x=document.getElementById("c").getContext("2d");let n=0;(function t(){n++;x.fillStyle="#123";x.fillRect(0,0,200,120);x.fillStyle="#4af";x.fillRect((n*6)%200,0,20,120);requestAnimationFrame(t)})()</' + 'script>');
+
+// Keep the displays awake for the length of the run.
+const awake = spawn('caffeinate', ['-d', '-u', '-t', String(Math.ceil(seconds + warmup + 30))], { stdio: 'ignore' });
+
+let cover = null;
+if (otherMode === 'still' || otherMode === 'anim') {
+  const b = { x: otherDisp.x, y: otherDisp.y, w: otherDisp.width, h: otherDisp.height };
+  cover = launchChrome('cover', b, [], otherMode === 'still' ? stillPage : animPage);
+  cover.cdp = await CDP.connect(cover.port);
+  const t = await cover.cdp.attachToPage('data:');
+  await placeWindow(cover.cdp, t, b);
+  await sleep(1500);
+}
+
+const win = { x: disp.x + 60, y: disp.y + 50, w: Math.min(1500, disp.width - 120), h: Math.min(1000, disp.height - 100) };
+const main = launchChrome('main', win, (arg('--flags', '') || '').split(' ').filter(Boolean), url);
+const cdp = await CDP.connect(main.port);
+const target = await cdp.attachToPage(url.split('?')[0].split('#')[0]);
+const S = target.sessionId;
+await cdp.send('Page.enable', {}, S);
+const bounds = await placeWindow(cdp, target, win);
+await cdp.send('Page.bringToFront', {}, S);
+for (let i = 0; i < 50; i++) { if (await cdp.evaluate(S, 'document.readyState === "complete"')) break; await sleep(200); }
+if (has('--inject')) await cdp.evaluate(S, fs.readFileSync(path.join(here, 'code-strip.js'), 'utf8') + '\n;true');
+if (has('--pres')) await cdp.evaluate(S, 'window.__sync120 && window.__sync120.setPresProbe ? (window.__sync120.setPresProbe(true), true) : false');
+const setup = arg('--setup', '');
+if (setup) await cdp.evaluate(S, setup + '\n;true');
+await sleep(warmup * 1000);
+
+const pageInfo = await cdp.evaluate(S, 'JSON.parse(JSON.stringify({ ua: navigator.userAgent, dpr: devicePixelRatio, coi: crossOriginIsolated, screen: { w: screen.width, h: screen.height, extended: !!screen.isExtended }, title: document.title }))');
+const stopTrace = has('--trace') ? await cdp.startTrace((arg('--categories', 'gpu,viz,benchmark,devtools.timeline')).split(',')) : null;
+
+const csv = path.join(outDir, 'gt.csv');
+const gtArgs = ['record', '--display', String(disp.id), '--seconds', String(seconds), '--out', csv];
+if (otherMode === 'watch' && otherDisp) gtArgs.push('--watch', String(otherDisp.id));
+if (arg('--png', '')) gtArgs.push('--png', outDir);
+const rec = await new Promise((resolve) => {
+  const p = spawn(gtcap, gtArgs, { stdio: ['ignore', 'pipe', 'pipe'] });
+  let o = '';
+  p.stdout.on('data', (d) => { o += d; });
+  p.stderr.on('data', (d) => { o += d; });
+  p.on('close', (code) => resolve({ code, o }));
+});
+
+let trace = null;
+try {
+  trace = await cdp.evaluate(S, '(window.__sync120 && window.__sync120.trace && window.__sync120.trace()) || (window.__frameTruth && window.__frameTruth.trace()) || (window.__trace && window.__trace()) || null');
+} catch (e) { console.error('page trace unavailable: ' + e.message); }
+let report = null;
+try { report = await cdp.evaluate(S, 'window.__sync120 && window.__sync120.report ? JSON.parse(JSON.stringify(window.__sync120.report())) : null'); } catch { /* not the test page */ }
+if (stopTrace) fs.writeFileSync(path.join(outDir, 'trace.json'), await stopTrace());
+fs.writeFileSync(path.join(outDir, 'page.json'), JSON.stringify({ url, tag, seconds, display: disp, other: otherMode, bounds, pageInfo, chrome: cdp.version, flags: arg('--flags', ''), trace, report }));
+
+if (!has('--keep')) {
+  try { await cdp.send('Browser.close'); } catch { /* gone */ }
+  await sleep(300);
+  try { main.proc.kill(); } catch { /* gone */ }
+}
+if (cover) {
+  try { await cover.cdp.send('Browser.close'); } catch { /* gone */ }
+  await sleep(300);
+  try { cover.proc.kill(); } catch { /* gone */ }
+}
+try { awake.kill(); } catch { /* gone */ }
+cdp.close();
+
+if (rec.code !== 0) die('gtcap failed:\n' + rec.o.trim());
+const summary = analyze(outDir, { events: 8 });
+summary.run = { url, seconds, display: disp.name, other: otherMode || 'as is', flags: arg('--flags', ''), chrome: cdp.version && cdp.version.Browser };
+fs.writeFileSync(path.join(outDir, 'summary.json'), JSON.stringify(summary, null, 1));
+if (has('--json')) console.log(JSON.stringify(summary, null, 1));
+else console.log(summaryLines(summary).join('\n') + '\nsaved ' + outDir);
+process.exit(summary.error ? 1 : 0);

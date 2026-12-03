@@ -1,0 +1,4144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='18' fill='%230c0f14'/><rect x='14' y='22' width='34' height='56' rx='6' fill='%2300ffff'/><rect x='52' y='22' width='34' height='56' rx='6' fill='%23ff0000'/></svg>">
+<title>120 Hz Sync Test (Fable fork): what the screen shows</title>
+<style>
+  /* Zero CSS transition, zero @keyframes, zero backdrop-filter so iPadOS WKWebView never downgrades WKDisplayLinkHandler to 60 Hz. */
+  :root {
+    --bg: #0c0f14;
+    --panel: #121721;
+    --card: #18202e;
+    --line: #263145;
+    --ink: #ecf1fa;
+    --muted: #93a3bd;
+    --accent: #38bdf8;
+    --accent-bg: rgba(56, 189, 248, 0.16);
+    --warn: #f59e0b;
+    --warn-bg: rgba(245, 158, 11, 0.16);
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    font-size: 14px;
+    line-height: 1.35;
+    -webkit-text-size-adjust: 100%;
+    overflow-x: hidden;
+  }
+  .shell {
+    max-width: 1160px;
+    margin: 0 auto;
+    padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 10px;
+    padding: 8px 10px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+  .title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px 10px;
+  }
+  h1 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 800;
+    letter-spacing: -0.015em;
+  }
+  .env-badge {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.74rem;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .guide-link {
+    color: var(--accent);
+    font-size: 0.78rem;
+    font-weight: 650;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    padding: 4px 2px;
+    white-space: nowrap;
+  }
+  .guide-link:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  dialog#guide-modal {
+    margin: auto;
+    padding: 0;
+    width: min(720px, calc(100vw - 24px));
+    max-width: 720px;
+    max-height: calc(100dvh - 32px);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--panel);
+    color: var(--ink);
+    overflow: hidden;
+  }
+  dialog#guide-modal::backdrop {
+    background: rgba(6, 8, 13, 0.78);
+  }
+  .modal-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--line);
+    background: var(--card);
+  }
+  .modal-head h2 {
+    margin: 0;
+    font-size: 0.98rem;
+    font-weight: 800;
+  }
+  .modal-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .modal-actions a {
+    color: var(--accent);
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    white-space: nowrap;
+  }
+  .modal-body {
+    padding: 12px 14px 16px;
+    overflow-y: auto;
+    max-height: calc(100dvh - 100px);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    font-size: 0.84rem;
+    line-height: 1.48;
+    color: var(--muted);
+  }
+  .modal-body h3 {
+    margin: 0 0 4px;
+    font-size: 0.88rem;
+    font-weight: 750;
+    color: var(--ink);
+  }
+  .modal-body p, .modal-body ul { margin: 0; }
+  .modal-body ul {
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .modal-body strong { color: var(--ink); }
+  .modal-body code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.86em;
+    color: #cfe0ff;
+    background: #080b10;
+    padding: 1px 4px;
+    border-radius: 4px;
+    border: 1px solid var(--line);
+  }
+  .modal-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+  }
+  .modal-table-wrap table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8rem;
+    min-width: 440px;
+  }
+  .modal-table-wrap th, .modal-table-wrap td {
+    padding: 7px 9px;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+  }
+  .modal-table-wrap th {
+    background: var(--card);
+    color: var(--ink);
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .modal-table-wrap tr:last-child td { border-bottom: 0; }
+  .m-pill {
+    display: inline-block;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.74rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .m-good { background: rgba(34, 197, 94, 0.16); color: #22c55e; }
+  .m-warn { background: rgba(245, 158, 11, 0.16); color: #f59e0b; }
+  .m-bad { background: rgba(239, 68, 68, 0.16); color: #ef4444; }
+  .m-info { background: rgba(56, 189, 248, 0.16); color: #38bdf8; }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .seg {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    padding: 2px;
+    border-radius: 7px;
+    background: #0b0e14;
+    border: 1px solid var(--line);
+  }
+  .seg-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    padding: 0 5px;
+    align-self: center;
+  }
+  button {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    padding: 4px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--ink);
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    touch-action: manipulation;
+    white-space: nowrap;
+  }
+  .seg button {
+    min-height: 30px;
+    padding: 3px 8px;
+    border-color: transparent;
+    background: transparent;
+    color: var(--muted);
+  }
+  .seg button[aria-pressed="true"] {
+    background: var(--accent-bg);
+    border-color: rgba(56, 189, 248, 0.45);
+    color: var(--accent);
+  }
+  button[aria-pressed="true"] {
+    background: var(--accent-bg);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  button.warn-active[aria-pressed="true"] {
+    background: var(--warn-bg);
+    border-color: var(--warn);
+    color: var(--warn);
+  }
+  button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  #stage-wrap {
+    width: 100%;
+    border: 1px solid var(--line);
+    border-radius: 0;
+    overflow: visible;
+    background: #080b10;
+  }
+  #stage-wrap:fullscreen {
+    border: 0;
+    border-radius: 0;
+    width: 100vw;
+    height: 100vh;
+  }
+  #stage {
+    display: block;
+    width: 100%;
+    height: 558px;
+    contain: strict;
+    will-change: transform;
+  }
+  #stage-wrap:fullscreen #stage {
+    width: 100vw;
+    height: 100vh;
+  }
+  .hint-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+    font-size: 0.75rem;
+    color: var(--muted);
+    padding: 0 2px;
+  }
+  .hint-row strong { color: var(--ink); }
+  details#diag-drawer {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 6px 10px;
+  }
+  details#diag-drawer summary {
+    cursor: pointer;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--muted);
+    user-select: none;
+    padding: 4px 0;
+  }
+  .diag-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 8px 0 6px;
+  }
+  pre#diag-pre {
+    margin: 0;
+    padding: 8px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: #070a0f;
+    color: #cfe0ff;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.72rem;
+    line-height: 1.4;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .fork-tag {
+    display: inline-block;
+    margin-left: 4px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    border: 1px solid rgba(232, 121, 249, 0.5);
+    background: rgba(232, 121, 249, 0.14);
+    color: #e879f9;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    vertical-align: 1px;
+  }
+  button.screen-active[aria-pressed="true"] {
+    background: rgba(232, 121, 249, 0.16);
+    border-color: #e879f9;
+    color: #e879f9;
+  }
+  .screen-note {
+    font-size: 0.75rem;
+    color: var(--muted);
+    padding: 0 2px;
+    min-height: 1.1em;
+  }
+  .screen-note strong { color: var(--ink); }
+  /* Presentation probe: one 6px glyph, repainted once a frame, in a layer of its own. */
+  #pres-host {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 8px;
+    height: 8px;
+    overflow: hidden;
+    contain: strict;
+    pointer-events: none;
+  }
+  #pres-host span {
+    position: absolute;
+    left: 0;
+    top: 0;
+    font: 6px/6px ui-monospace, Menlo, monospace;
+    color: #10141b;
+  }
+  @media (max-width: 700px) {
+    .shell { padding: 8px 8px 16px; gap: 6px; }
+    .bar { padding: 7px 8px; }
+    button { min-height: 42px; padding: 4px 9px; font-size: 0.76rem; }
+    .seg button { min-height: 36px; padding: 3px 7px; }
+    #stage { height: 538px; }
+    .modal-table-wrap table { min-width: 0; font-size: 0.75rem; }
+    .modal-table-wrap th, .modal-table-wrap td { padding: 6px 7px; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="bar">
+    <div class="title-row">
+      <h1>120 Hz Sync Test <span class="fork-tag">Fable fork</span></h1>
+      <span class="env-badge" id="env-badge">Checking environment…</span>
+      <a class="guide-link" id="link-guide" href="./120hz-sync-guide.html">How to interpret</a>
+      <a class="guide-link" href="./reports/120hz-shown-frames-report.html">Shown-frames report</a>
+      <a class="guide-link" href="./reports/120hz-microjerks-report.html">Micro-jerks report</a>
+      <a class="guide-link" href="./120hz-sync-test.html">Original page</a>
+    </div>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Renderer">
+        <button type="button" data-ren="webgl2" aria-pressed="true">WebGL2</button>
+        <button type="button" data-ren="canvas2d" aria-pressed="false">Canvas 2D</button>
+        <button type="button" data-ren="worker" aria-pressed="false" id="btn-worker">Worker GL</button>
+      </div>
+      <div class="seg" role="group" aria-label="Step clock">
+        <span class="seg-label">Step</span>
+        <button type="button" data-step="fixed" aria-pressed="true">Fixed px</button>
+        <button type="button" data-step="vsync" aria-pressed="false">VSYNC snap</button>
+        <button type="button" data-step="raf" aria-pressed="false">rafTs dt</button>
+        <button type="button" data-step="perf" aria-pressed="false">perf.now dt</button>
+      </div>
+      <div class="seg" role="group" aria-label="Speed px per frame">
+        <span class="seg-label">px/f</span>
+        <button type="button" data-spd="4" aria-pressed="false">4</button>
+        <button type="button" data-spd="8" aria-pressed="true">8</button>
+        <button type="button" data-spd="12" aria-pressed="false">12</button>
+        <button type="button" data-spd="16" aria-pressed="false">16</button>
+      </div>
+      <div class="seg" role="group" aria-label="Micro-jerk sensitivity">
+        <span class="seg-label">Sens</span>
+        <button type="button" data-sens="0.5" aria-pressed="false">0.5ms</button>
+        <button type="button" data-sens="1.0" aria-pressed="false">1.0ms</button>
+        <button type="button" data-sens="1.2" aria-pressed="true">1.2ms</button>
+        <button type="button" data-sens="1.65" aria-pressed="false">1.65ms</button>
+      </div>
+      <button type="button" id="btn-screen" class="screen-active" aria-pressed="false" title="Share the whole screen this page is on. The page then reads its own frame counter (the small code strip above the VSYNC pad) back off the composited screen and counts every frame that never appeared">Screen check: OFF</button>
+      <button type="button" id="btn-pres" aria-pressed="false" title="Chrome's own estimate of the display slot of every frame (Element Timing presentationTime). One tiny DOM write per frame. An estimate, not what the screen showed">Pres probe: OFF</button>
+      <button type="button" id="btn-seen" title="Press Space or click whenever you visually see a missing car / micro-jerk">Saw Jerk (Space)</button>
+      <button type="button" id="btn-60hz" aria-pressed="false" title="Lock animation refresh to fixed 60 Hz (holds each frame for 2x 120 Hz VSYNC scans to avoid compositor judder)">60 Hz: OFF</button>
+      <button type="button" id="btn-flip">Flip: VSYNC C/R</button>
+      <button type="button" id="btn-scope" aria-pressed="true">Scope: ON</button>
+      <button type="button" id="btn-gpu" class="warn-active" aria-pressed="false">GPU Query: OFF</button>
+      <button type="button" id="btn-pause" aria-pressed="false">Pause</button>
+      <button type="button" id="btn-reset">Reset</button>
+      <button type="button" id="btn-fs">Fullscreen</button>
+      <button type="button" id="btn-coop">COOP Flip</button>
+      <button type="button" id="btn-copy">Copy JSON</button>
+    </div>
+  </header>
+
+  <div id="stage-wrap">
+    <canvas id="stage" role="img" aria-label="120 Hz synchronization canvas: 120 scrolling items, VSYNC Cyan/Red flip test, and sub-millisecond cadence oscilloscope"></canvas>
+  </div>
+
+  <div class="screen-note" id="screen-note"><strong>Screen check is off.</strong> Everything in the first two HUD lines is measured inside JavaScript and stops at <code>requestAnimationFrame</code>. A frame can be handed over on time and still never reach the screen: on a Mac with two screens the window server drops frames on one when the other redraws. Press <strong>Screen check</strong>, share the entire screen this page is on, and the third HUD line counts the frames that were really shown.</div>
+
+  <div class="hint-row">
+    <span><strong>120 Items (000–119)</strong> scroll at exact integer px/frame in Fixed mode · <strong>VSYNC</strong> Cyan/Red blends into flat gray at clean 120 Hz and flashes cyan/red on any dropped/repeated VSYNC · <strong>JS STREAK</strong> counts time since the last <code>MICRO</code> (at active <code>Sens</code>, default <code>1.2ms</code>), commit stall, or <code>DROP</code>, while <code>JIT</code> tracks raw <code>&gt; 0.5 ms</code> rAF/phase wiggles separately; a flash while the lamp reads <strong>JS CLEAN</strong> is a frame dropped after JavaScript; with <strong>Screen check</strong> on, the lamp flashes <code>SCREEN SKIP</code> for it and <strong>SHOWN STREAK</strong> restarts.</span>
+  </div>
+
+  <details id="diag-drawer">
+    <summary>Paused / On-Demand Diagnostics &amp; Anomaly Log (0 DOM writes while running)</summary>
+    <div class="diag-toolbar">
+      <button type="button" id="btn-refresh-diag">Refresh Snapshot</button>
+    </div>
+    <pre id="diag-pre">Open drawer or click Refresh Snapshot to inspect metrics without adding frame work.</pre>
+  </details>
+</div>
+
+<dialog id="guide-modal" aria-labelledby="guide-modal-title">
+  <div class="modal-head">
+    <h2 id="guide-modal-title">How to interpret this page</h2>
+    <div class="modal-actions">
+      <a href="./120hz-sync-guide.html" target="_blank" rel="noopener">Open full page ↗</a>
+      <button type="button" id="btn-close-guide" aria-label="Close guide">Close</button>
+    </div>
+  </div>
+  <div class="modal-body">
+    <section>
+      <h3>0. Fable fork: three layers, and which one to trust</h3>
+      <ul>
+        <li><strong>JS (HUD lines 1 and 2):</strong> rAF cadence, dispatch lag, commit time. It cannot see anything that happens after the frame is handed over. On the M5 with the Dell attached, 22 frames a second were dropped with rAF intervals never leaving 6.7 to 10.3 ms.</li>
+        <li><strong>Screen check (HUD line 3, <code>SCREEN</code>):</strong> the page shares the screen, reads its own 16-bit frame counter (the code strip above the VSYNC pad) from every captured frame, and counts counter values that never appeared. This is the only layer that sees what the window server showed. <code>SKIP</code> = page frames never shown, <code>UNSURE</code> = gaps where the capture itself lost frames, <code>SHOWN STREAK</code> = time since the last skip.</li>
+        <li><strong>Pres probe (optional, <code>PRES</code>):</strong> Chrome's own per-frame estimate of the display slot (<code>presentationTime</code> of a 6 px element repainted each frame). On macOS it is computed from a fixed 1.5 ms latch margin, not from the display: in the recorded runs it missed 452 of 452 real skips in one and reported 104 phantom ones in another. Use it for the latency slot (<code>lat</code>), not as proof.</li>
+        <li><strong>From the command line:</strong> <code>tools/frame-truth</code> records the same code strip with ScreenCaptureKit at the refresh rate of the display and writes one row per composited frame. Details and numbers in the <a class="guide-link" href="./reports/120hz-shown-frames-report.html">shown-frames report</a>.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h3>1. What a clean 120 Hz lock looks like</h3>
+      <ul>
+        <li><strong>120 Scrolling Items (<code>000</code>–<code>119</code>):</strong> All four rows glide smoothly with crisp white leading edges, visibly twice as fluid as the orange-edged <code>60Hz REF</code> lane underneath.</li>
+        <li><strong><code>VSYNC</code> Cyan/Red Color Flip:</strong> Alternating <code>#00ffff</code> and <code>#ff0000</code> blends into calm <code>#bababa</code> neutral gray at locked 120 Hz; any dropped or repeated frame flashes vivid Cyan or Red.</li>
+        <li><strong>HUD &amp; Scope:</strong> Status reads <span class="m-pill m-good">JS 120 HZ</span> (or <span class="m-pill m-good">JS 60 HZ</span> when <code>60 Hz: ON</code>), <code>DROP 0</code>, <code>MICRO 0</code>, <code>SEEN 0</code>, <code>JS STREAK</code> climbs without resetting (macOS Chrome <code>CVDisplayLink</code> normally shows benign <code>0.5–1.0 ms</code> <code>JIT</code> wiggles even at locked 120 Hz scanout), <code>eo 0.00ms</code>, cyan <code>ph</code> dots sit flat on <code>0 ph</code>, and <code>LAG+JS</code> bars stay under the <code>5.5ms</code> amber margin and <code>8.33ms</code> red deadline.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h3>2. Visual Flip vs. JS Sync Lamp</h3>
+      <div class="modal-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Visual Flip Pad</th>
+              <th>JS Sync Lamp</th>
+              <th>Meaning</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Flat neutral gray</strong></td>
+              <td><span class="m-pill m-info">JS CLEAN</span></td>
+              <td><strong>End-to-end 120 Hz sync.</strong> JS, GPU, compositor, and display scanout are locked 1:1.</td>
+            </tr>
+            <tr>
+              <td><strong>Cyan or Red flash</strong></td>
+              <td><span class="m-pill m-bad">JS DROP</span> / <span class="m-pill m-warn">JS MICRO</span></td>
+              <td><strong>JS / rAF scheduling jitter or overrun.</strong> At default <code>Sens 1.2ms</code>, callback arrived late (<code>&gt; &plusmn;1.20 ms</code>), spiked dispatch lag (<code>&gt; 0.60 ms</code> above floor), slipped <code>&gt; 0.98 ms</code> from VSYNC, drifted over 2 frames (<code>&gt; 1.32 ms</code>), or stalled in commit.</td>
+            </tr>
+            <tr>
+              <td><strong>Cyan or Red flash</strong></td>
+              <td><span class="m-pill m-info">JS CLEAN</span></td>
+              <td><strong>Downstream compositor / GPU / WindowServer drop.</strong> JS hit every 8.33 ms tick &amp; commit, but a frame was dropped below JS. Turn on <code>Screen check</code> to count these: the lamp then flashes <span class="m-pill m-bad">SCREEN SKIP</span>.</td>
+            </tr>
+            <tr>
+              <td><strong>30 Hz Cyan/Red strobe</strong></td>
+              <td><span class="m-pill m-bad">60 HZ CAP</span></td>
+              <td><strong>Locked to 60 Hz.</strong> On iPadOS Chrome (<code>CriOS</code>), try <code>COOP Flip</code>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h3>3. Reading every metric &amp; trace</h3>
+      <ul>
+        <li><strong><code>rDt med/p95</code> &amp; <code>Sens</code>:</strong> Target <code>8.33 ms</code>. Default <code>Sens 1.2ms</code> sits just above normal macOS <code>CVDisplayLink</code> early/return wiggles (<code>0.5–1.0 ms</code>) while catching single-frame swings (<code>&gt; 1.20 ms</code>), 2-frame drift (<code>&gt; 1.32 ms</code>), OLS phase slips (<code>&gt; 0.98 ms</code>), dispatch-lag spikes (<code>lagDev &gt; 0.60 ms</code> above 30th-pct floor, calibrated to macOS WindowServer&rsquo;s scanout cutoff), <code>perfNow</code> jumps (<code>&gt; 1.50 ms</code>), and overrun/commit stalls. Switch <code>Sens</code> between <code>0.5ms</code> (strict sub-ms), <code>1.0ms</code> (tight), <code>1.2ms</code> (default), and <code>1.65ms</code> (lenient); <code>JS STREAK</code> resets to <code>0.0s</code> on every <code>MICRO</code> (at active <code>Sens</code>), commit stall, GPU overrun, beat, or <code>DROP</code>, while <code>JIT</code> counts raw <code>&gt; 0.5 ms</code> sub-ms rAF/phase (or <code>&gt; 0.75 ms</code> <code>perfNow</code>) wiggles separately without resetting <code>JS STREAK</code> or turning off <code>JS CLEAN</code>.</li>
+        <li><strong><code>60 Hz</code> button:</strong> Holds each stepped frame across 2&times; 120 Hz VSYNC scans (<code>&ge; 13.0 ms</code>) instead of leaving alternate VSYNC slots unsubmitted (<code>JS 60 HZ</code>), avoiding compositor frame-pacing judder.</li>
+        <li><strong><code>Saw Jerk (Space)</code> (<code>SEEN s (mM/uU)</code>):</strong> Tap whenever you visually spot a missing car or flash; captures the surrounding 12 frames in <code>seenEvents</code> (<code>Copy JSON</code>). <code>MATCHED</code> means JS registered a drop/micro-jerk/commit-stall within 750 ms; <code>UNCOUNTED (GPU/COMP)</code> proves a downstream compositor/GPU drop occurred below JavaScript.</li>
+        <li><strong><code>ph</code> (cyan dots) &amp; <code>cmt</code>:</strong> Undifferenced OLS VSYNC phase residual (<code>&gt; &plusmn;0.98 ms</code> at <code>1.2ms</code> flags slip) plus post-rAF <code>MessageChannel</code> commit duration (<code>cmt</code>) after style/layout/paint/commit.</li>
+        <li><strong><code>eo</code> (even/odd beat):</strong> Even-vs-odd interval skew; <code>&gt; 0.85 ms</code> catches alternating 60 Hz cadence beats (e.g. <code>7.3 / 9.3 ms</code>) that still average <code>120.00 Hz</code>.</li>
+        <li><strong>Magenta ticks:</strong> Fire when <code>|pDt - rDt| &gt; 1.2 ms</code> (<code>perf.now()</code> vs <code>rafTs</code> dispatch jitter).</li>
+        <li><strong><code>LAG+JS</code> bars:</strong> Dispatch lag (amber) + JS execution (sky blue) vs <code>5.5 ms</code> / <code>8.33 ms</code> rails.</li>
+      </ul>
+      <p><a class="guide-link" href="./reports/120hz-microjerks-report.html">Read the Micro-Jerks Report &rarr;</a></p>
+    </section>
+
+    <section>
+      <h3>4. A/B isolation recipes for subtle jerks</h3>
+      <ul>
+        <li><strong><code>Fixed px</code> vs. <code>perf.now dt</code>:</strong> If <code>Fixed px</code> is glassy while <code>perf.now dt</code> shimmers, the jerk is caused by multiplying speed by jittery <code>performance.now()</code> deltas (as in <code>two-features-two-handles#debug</code>).</li>
+        <li><strong><code>GPU Query: OFF</code> vs. <code>ON</code>:</strong> Keep <code>OFF</code> by default; toggling <code>ON</code> tests whether Metal/ANGLE <code>EXT_disjoint_timer_query_webgl2</code> introduces pipeline stalls.</li>
+        <li><strong><code>WebGL2</code> / <code>Canvas 2D</code> / <code>Worker GL</code>:</strong> <code>WebGL2</code> (3-VBO ring) and <code>Canvas 2D</code> both request <code>desynchronized</code> low-latency presentation; compare main thread vs <code>Worker GL</code>, or toggle <code>Scope: OFF</code> and <code>Fullscreen</code> to isolate compositor overhead.</li>
+      </ul>
+    </section>
+  </div>
+</dialog>
+
+<script>
+(() => {
+  'use strict';
+
+  // =========================================================================
+  // 1. Shared Zero-Allocation Sync Engine (runs identically on main & Worker)
+  // =========================================================================
+  function createSync120Engine(env) {
+    const MAX_RECTS = 2400;
+    const MAX_CHARS = 1024;
+    const RING_CAP = 128;
+    const PARITY_CAP = 64;
+    const OLS_CAP = 360;
+    const SCOPE_LEN = 240;
+    const ANOMALY_CAP = 40;
+    const LAST_FRAMES_CAP = 60;
+    const SEEN_CAP = 20;
+    const COLS = 30;
+    const ROWS = 4;
+    const GPU_SAMPLE_STRIDE = 24;
+
+    // Static neutral gray matching gamma-averaged #00ffff / #ff0000 (~#bababa)
+    const GRAY_R = 0.7294, GRAY_G = 0.7294, GRAY_B = 0.7294;
+    const GRAY_HEX = '#bababa';
+    const DIGIT_ZERO = 48;
+
+    // 5x7 crisp pixel-art bitmap rows for V, S, Y, N, C
+    const VSYNC_GLYPHS = [
+      [0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01010, 0b00100], // V
+      [0b01111, 0b10000, 0b10000, 0b01110, 0b00001, 0b00001, 0b11110], // S
+      [0b10001, 0b10001, 0b01010, 0b00100, 0b00100, 0b00100, 0b00100], // Y
+      [0b10001, 0b11001, 0b10101, 0b10011, 0b10001, 0b10001, 0b10001], // N
+      [0b01111, 0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b01111], // C
+    ];
+    const BAR_RGB = [
+      [0.055, 0.353, 0.541], // 0 SkyBlue  #0e5a8a
+      [0.608, 0.110, 0.192], // 1 Crimson  #9b1c31
+      [0.059, 0.420, 0.278], // 2 Emerald  #0f6b47
+      [0.549, 0.329, 0.031], // 3 Amber    #8c5408
+      [0.357, 0.173, 0.596], // 4 Violet   #5b2c98
+      [0.051, 0.400, 0.451], // 5 Teal     #0d6673
+      [0.604, 0.231, 0.071], // 6 Orange   #9a3b12
+      [0.118, 0.251, 0.686], // 7 Cobalt   #1e40af
+      [0.557, 0.114, 0.408], // 8 Magenta  #8e1d68
+      [0.282, 0.420, 0.067], // 9 LimeGrn  #486b11
+    ];
+    const BAR_ACCENT_RGB = [
+      [0.220, 0.741, 0.973], // #38bdf8
+      [0.984, 0.443, 0.522], // #fb7185
+      [0.204, 0.827, 0.600], // #34d399
+      [0.984, 0.749, 0.141], // #fbbf24
+      [0.753, 0.518, 0.988], // #c084fc
+      [0.176, 0.831, 0.749], // #2dd4bf
+      [0.984, 0.573, 0.235], // #fb923c
+      [0.376, 0.647, 0.980], // #60a5fa
+      [0.957, 0.447, 0.714], // #f472b6
+      [0.639, 0.902, 0.208], // #a3e635
+    ];
+    const BAR_HEX = ['#0e5a8a', '#9b1c31', '#0f6b47', '#8c5408', '#5b2c98', '#0d6673', '#9a3b12', '#1e40af', '#8e1d68', '#486b11'];
+    const BAR_ACCENT_HEX = ['#38bdf8', '#fb7185', '#34d399', '#fbbf24', '#c084fc', '#2dd4bf', '#fb923c', '#60a5fa', '#f472b6', '#a3e635'];
+    const BAR_REF_HEX = ['#093a5a', '#651220', '#0a462e', '#5b3705', '#3b1d63', '#08424b', '#64260c', '#132a72', '#5c1344', '#2f460b'];
+    // Vertical digit wave fraction [0=top, 1=bottom] aligned with the 10-column palette:
+    // crest at x10 landmark bars (000, 010, ...), trough at x5 bars (005, 015, ...).
+    const BAR_WAVE = [0.000, 0.095, 0.345, 0.655, 0.905, 1.000, 0.905, 0.655, 0.345, 0.095];
+
+    let canvas = null;
+    let gl = null;
+    let ctx2d = null;
+    let rendererMode = 'webgl2'; // 'webgl2' | 'canvas2d'
+    let glRendererStr = 'uninitialized';
+    let preserveDrawingBuffer = false;
+    let W = 960, H = 540, cssW = 960, cssH = 540, dpr = 1;
+
+    let stepMode = 'fixed'; // 'fixed' | 'vsync' | 'raf' | 'perf'
+    let speedCss = 8;       // CSS px/frame @ 120Hz (4, 8, 12, 16)
+    let fix60Hz = false;
+    let flipMode = 0;       // 0: VSYNC C/R, 1: Full Pad C/R, 2: B/W 60Hz, 3: 8-Cell 0-7
+    let scopeOn = true;
+    let gpuQueryOn = false;
+    let paused = false;
+    let rafId = 0;
+
+    // Motion state & pre-allocated reusable structs (zero per-frame allocations)
+    let beltOffsetPx = 0;
+    let refOffsetPx = 0;
+    let lastFlipColorHex = '#00ffff';
+    const flipPatchRectCss = { x: 0, y: 0, w: 0, h: 0, borderX: 0, borderY: 0 };
+    const olsOut = { step: 0, phaseErr: 0, phaseReset: false, wasLocked: false };
+    const statusOut = { dispHz: 0, medRDt: 0, rollHz: 0 };
+    const layout = {
+      hudH: 0, scopeH: 0, scopeY: 0, bodyY: 0, bodyH: 0, stacked: false,
+      laneX0: 0, laneY0: 0, laneW: 0, laneH: 0,
+      flipX0: 0, flipY0: 0, flipW: 0, flipH: 0,
+    };
+    let cachedLagMed = 0;
+
+    // Pre-allocated telemetry rings
+    const rDtRing = new Float64Array(RING_CAP);
+    const pDtRing = new Float64Array(RING_CAP);
+    const phaseRing = new Float64Array(RING_CAP);
+    const absPhaseRing = new Float64Array(RING_CAP);
+    const diffClockRing = new Float64Array(RING_CAP);
+    const lagRing = new Float64Array(RING_CAP);
+    const jsRing = new Float64Array(RING_CAP);
+    const finishRing = new Float64Array(RING_CAP);
+    const commitRing = new Float64Array(RING_CAP);
+    const gpuRing = new Float64Array(RING_CAP);
+    const evenRDtRing = new Float64Array(PARITY_CAP);
+    const oddRDtRing = new Float64Array(PARITY_CAP);
+    const evenPDtRing = new Float64Array(PARITY_CAP);
+    const oddPDtRing = new Float64Array(PARITY_CAP);
+    const sortScratch = new Float64Array(256);
+
+    let ringHead = 0, ringCount = 0;
+    let commitHead = 0, commitCount = 0;
+    let gpuHead = 0, gpuCount = 0;
+    let evenHead = 0, evenCount = 0;
+    let oddHead = 0, oddCount = 0;
+
+    // Sliding OLS phase regression
+    const olsX = new Float64Array(OLS_CAP);
+    const olsY = new Float64Array(OLS_CAP);
+    let olsHead = 0, olsCount = 0;
+    let olsAnchor = 0, olsCycle = 0, olsPeriod = 0, olsHz = 0, olsIntercept = 0;
+    let lastLockedPeriod = 0, consecOlsOutliers = 0;
+    let sumX = 0, sumY = 0, sumXX = 0, sumXY = 0;
+
+    // Oscilloscope ring (240 frames = 2s @ 120Hz)
+    const sDev = new Float32Array(SCOPE_LEN);
+    const sPhase = new Float32Array(SCOPE_LEN);
+    const sLag = new Float32Array(SCOPE_LEN);
+    const sJs = new Float32Array(SCOPE_LEN);
+    const sFlags = new Uint8Array(SCOPE_LEN); // bit0=hardDrop, bit1=microJerk, bit2=lateCommit, bit3=diffClock, bit4=phaseSlip
+    let sHead = 0, sCount = 0;
+
+    // Anomaly log & last 60 frames (mutated in-place, zero per-frame alloc)
+    const anomalies = new Array(ANOMALY_CAP);
+    for (let i = 0; i < ANOMALY_CAP; i++) {
+      anomalies[i] = { frame: 0, tSec: 0, kind: '', rDt: 0, pDt: 0, phaseErr: 0, lag: 0, lagDev: 0, js: 0, finish: 0, ideal: 0 };
+    }
+    let anomHead = 0, anomCount = 0;
+
+    const lastFrames = new Array(LAST_FRAMES_CAP);
+    for (let i = 0; i < LAST_FRAMES_CAP; i++) {
+      lastFrames[i] = { frame: 0, rDt: 0, pDt: 0, phaseErr: 0, lag: 0, jsMs: 0, finishMs: 0, commitMs: 0, commitEndMs: 0, beltOffsetPx: 0, flipColor: '', flags: 0 };
+    }
+    let lfHead = 0, lfCount = 0;
+    const seenEvents = [];
+
+    let totalFrames = 0;
+    let flipStepCount = 0;
+    let lastStepRafTs = 0, lastStepPerfTs = 0;
+    let warmupLeft = 60;
+    let startPerfMs = performance.now();
+    let lastRafTs = 0, lastPerfTs = 0, prevJsMs = 0, prevRDt = 0;
+    let lastRDt = 0, lastPDt = 0, lastPhaseErr = 0, lastLag = 0, lastLagDev = 0, lastIdealPeriod = 8.333333;
+    let lastCommitMs = 0, lastCommitFromRafMs = 0, maxCommitMs = 0;
+    let lastGpuMs = 0;
+
+    let hardDrops = 0, microJerks = 0, jitCount = 0, phaseSlips = 0, lateCommits = 0, commitStalls = 0, loafCount = 0, gpuOverruns = 0;
+    let sensMs = 1.2;
+    let seenJerks = 0, seenMatched = 0, seenUncounted = 0;
+    let lastRealDetectPerfMs = -99999, lastJitPerfMs = -99999, seenPendingTs = -1, pendingSeenEventIdx = -1;
+    let seenLampFrames = 0, seenLampMatched = false;
+    let maxLagDevMs = 0, maxAbsPhaseMs = 0;
+    let eoRafMs = 0, eoPerfMs = 0, beatActive = false;
+    let cleanStreakFrames = 0, bestCleanStreakFrames = 0;
+    let lampFrames = 0, lampKind = 0; // 1=red(drop), 2=amber(micro), 3=purple(gpu), 4=magenta(screen skip)
+    let shiftCount = 0, shiftSum = 0;
+    let lastPostTs = -9999;
+    let lastHudTs = -9999;
+
+    // Post-rAF commit probe (MessageChannel fires right after style/layout/paint/commit) & LoAF observer
+    let pendingCommit = false, pendingCommitFrame = 0, pendingCommitRafTs = 0, pendingCommitJsEnd = 0;
+    let pendingCommitT = 8.333333, pendingCommitWarmup = false, pendingCommitScopeIdx = -1, pendingCommitLfIdx = -1;
+    const postCh = typeof MessageChannel === 'function' ? new MessageChannel() : null;
+    let loafObserver = null;
+
+    // HUD cached ASCII buffers
+    const hudLine1 = new Uint8Array(160);
+    const hudLine2 = new Uint8Array(160);
+    const hudLine3 = new Uint8Array(200);
+    const numBuf = new Uint8Array(24);
+    let hudLen1 = 0, hudLen2 = 0, hudCat = 0; // 0=syncing, 1=120hz-clean, 2=micro-jerk, 3=out-of-sync
+    let hudLen3 = 0, hudCat3 = 0;             // third line: 0=muted, 1=green, 2=amber, 3=red, 4=magenta
+
+    // ---- Fable fork: what was really shown -------------------------------------------------
+    // (1) Code strip: 4 finder cells (magenta, green, magenta, green), the low 16 bits of the frame
+    //     counter (most significant first), 4 check bits, 2 tail cells (green, magenta). Light = 1.
+    //     Read back off the composited screen by the page's Screen check or by tools/frame-truth/gtcap.
+    // (2) Screen check results, pushed in by the host: the only layer that sees the window server.
+    // (3) Optional presentation probe: Chrome's estimate of each frame's display slot.
+    const CODE_CELLS = 26;
+    const codeRectCss = { x: 0, y: 0, w: 0, h: 0, cell: 0 };
+    const SCR_STATE_NAMES = ['off', 'starting', 'locating', 'running', 'code-not-found', 'capture-too-slow', 'unavailable', 'not-a-screen'];
+    let scrState = 0;
+    let scrFrames = 0, scrSkipEvents = 0, scrSkippedFrames = 0, scrUncertain = 0, scrRepeats = 0;
+    let scrFps = 0, scrLastSkipPerfMs = -1, scrStartPerfMs = 0, scrCapW = 0, scrCapH = 0, scrBestStreakMs = 0;
+    let scrProcMs = 0, scrLastDv = 0;
+    let presOn = false, presCount = 0, presSlips = 0, presDups = 0, presGaps = 0;
+    let presNext = 0, presPrevFrame = -1, presPrevP = 0, presLatMs = 0;
+    const presLatRing = new Float64Array(64);
+    let presLatHead = 0, presLatCount = 0;
+
+    // Per-frame trace for the measuring harness (main thread only): the last 16384 frames.
+    const TRACE_CAP = env.isWorker ? 0 : 16384;
+    const TRACE_MASK = TRACE_CAP - 1;
+    const trFrame = TRACE_CAP ? new Uint32Array(TRACE_CAP) : null;
+    const trRaf = TRACE_CAP ? new Float64Array(TRACE_CAP) : null;
+    const trNow = TRACE_CAP ? new Float64Array(TRACE_CAP) : null;
+    const trEnd = TRACE_CAP ? new Float64Array(TRACE_CAP) : null;
+    const trPres = TRACE_CAP ? new Float64Array(TRACE_CAP) : null;
+    const trPaint = TRACE_CAP ? new Float64Array(TRACE_CAP) : null;
+    let statusText = 'SYNCING';
+
+    // WebGL2 batch state
+    let rectProg = null, textProg = null;
+    let rectVao = null, rectBuf = null, textVao = null, textBuf = null, atlasTex = null;
+    const rectVaos = [null, null, null], rectBufs = [null, null, null];
+    const textVaos = [null, null, null], textBufs = [null, null, null];
+    let vboRingIdx = 0;
+    let uRectRes = null, uTextRes = null, uTextSampler = null;
+    let gpuTimerExt = null, hasGpuTimer = false;
+    const gpuQueries = [null, null];
+    let gpuQueryIdx = 0, gpuPendingSlot = -1, gpuPendingAge = 0, gpuSampleCd = 0;
+    const rectVerts = new Float32Array(MAX_RECTS * 36);
+    const textVerts = new Float32Array(MAX_CHARS * 48);
+    let rectCount = 0, charCount = 0;
+
+    // Atlas & 2D background cache
+    let atlasCanvas = null, atlasCellW = 8, atlasCellH = 14, atlasTexW = 128, atlasTexH = 84;
+    let bg2d = null, bg2dW = 0, bg2dH = 0, bg2dScope = true, bg2dFlip = -1;
+
+    function buildAtlas(scale, multiPalette) {
+      const fontPx = Math.max(10, Math.round(11 * scale));
+      const cW = Math.ceil(fontPx * 0.63);
+      const cH = Math.ceil(fontPx * 1.30);
+      const cols = 16, rows = 6;
+      const palettes = multiPalette ? 8 : 1;
+      const tW = cols * cW;
+      const tH = rows * cH * palettes;
+      const ac = env.makeCanvas(tW, tH);
+      const actx = ac.getContext('2d');
+      actx.clearRect(0, 0, tW, tH);
+      actx.font = '700 ' + fontPx + 'px ui-monospace, SFMono-Regular, Menlo, monospace';
+      actx.textBaseline = 'top';
+      // 0=white, 1=muted, 2=green, 3=amber, 4=red, 5=cyan/sky, 6=dark, 7=magenta
+      const colors = ['#ecf1fa', '#93a3bd', '#22c55e', '#f59e0b', '#ef4444', '#38bdf8', '#06080d', '#e879f9'];
+      const yPad = Math.max(1, Math.floor((cH - fontPx) * 0.5));
+      for (let p = 0; p < palettes; p++) {
+        actx.fillStyle = colors[p];
+        const yOff = p * rows * cH;
+        for (let code = 32; code <= 126; code++) {
+          const idx = code - 32;
+          actx.fillText(String.fromCharCode(code), (idx & 15) * cW + 1, yOff + (idx >> 4) * cH + yPad);
+        }
+      }
+      atlasCanvas = ac;
+      atlasCellW = cW;
+      atlasCellH = cH;
+      atlasTexW = tW;
+      atlasTexH = tH;
+    }
+
+    function compileShader(type, src) {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+        throw new Error(gl.getShaderInfoLog(s) || 'shader compile error');
+      }
+      return s;
+    }
+
+    function linkProg(vsSrc, fsSrc) {
+      const p = gl.createProgram();
+      gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vsSrc));
+      gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fsSrc));
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+        throw new Error(gl.getProgramInfoLog(p) || 'program link error');
+      }
+      return p;
+    }
+
+    function uploadAtlasGL(scale) {
+      buildAtlas(scale, false);
+      if (!gl || !atlasTex) return;
+      gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlasCanvas);
+    }
+
+    function syncGpuQueryExt() {
+      gpuPendingSlot = -1;
+      gpuPendingAge = 0;
+      gpuSampleCd = 0;
+      if (!gl || !gpuQueryOn) {
+        hasGpuTimer = false;
+        gpuTimerExt = null;
+        return;
+      }
+      try {
+        gpuTimerExt = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+        if (gpuTimerExt) {
+          if (!gpuQueries[0]) gpuQueries[0] = gl.createQuery();
+          if (!gpuQueries[1]) gpuQueries[1] = gl.createQuery();
+          gpuQueryIdx = 0;
+          hasGpuTimer = true;
+        } else {
+          hasGpuTimer = false;
+        }
+      } catch {
+        gpuTimerExt = null;
+        hasGpuTimer = false;
+      }
+    }
+
+    function initGL() {
+      gl = canvas.getContext('webgl2', {
+        alpha: false,
+        antialias: false,
+        depth: false,
+        stencil: false,
+        desynchronized: !preserveDrawingBuffer,
+        preserveDrawingBuffer,
+        powerPreference: 'high-performance',
+      });
+      if (!gl) {
+        glRendererStr = 'webgl2-null';
+        return false;
+      }
+      try {
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        glRendererStr = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+      } catch { glRendererStr = 'webgl2'; }
+
+      const vsRect = `#version 300 es
+        in vec2 a_pos;
+        in vec4 a_col;
+        uniform vec2 u_res;
+        out vec4 v_col;
+        void main() {
+          vec2 clip = (a_pos / u_res) * 2.0 - 1.0;
+          gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
+          v_col = a_col;
+        }`;
+      const fsRect = `#version 300 es
+        precision mediump float;
+        in vec4 v_col;
+        out vec4 outCol;
+        void main() { outCol = v_col; }`;
+      const vsText = `#version 300 es
+        in vec2 a_pos;
+        in vec2 a_uv;
+        in vec4 a_col;
+        uniform vec2 u_res;
+        out vec2 v_uv;
+        out vec4 v_col;
+        void main() {
+          vec2 clip = (a_pos / u_res) * 2.0 - 1.0;
+          gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
+          v_uv = a_uv;
+          v_col = a_col;
+        }`;
+      const fsText = `#version 300 es
+        precision mediump float;
+        uniform sampler2D u_tex;
+        in vec2 v_uv;
+        in vec4 v_col;
+        out vec4 outCol;
+        void main() {
+          float a = texture(u_tex, v_uv).a;
+          outCol = vec4(v_col.rgb, v_col.a * a);
+        }`;
+
+      rectProg = linkProg(vsRect, fsRect);
+      textProg = linkProg(vsText, fsText);
+      uRectRes = gl.getUniformLocation(rectProg, 'u_res');
+      uTextRes = gl.getUniformLocation(textProg, 'u_res');
+      uTextSampler = gl.getUniformLocation(textProg, 'u_tex');
+
+      const rPos = gl.getAttribLocation(rectProg, 'a_pos');
+      const rCol = gl.getAttribLocation(rectProg, 'a_col');
+      const tPos = gl.getAttribLocation(textProg, 'a_pos');
+      const tUv = gl.getAttribLocation(textProg, 'a_uv');
+      const tCol = gl.getAttribLocation(textProg, 'a_col');
+      for (let i = 0; i < 3; i++) {
+        rectVaos[i] = gl.createVertexArray();
+        gl.bindVertexArray(rectVaos[i]);
+        rectBufs[i] = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, rectBufs[i]);
+        gl.bufferData(gl.ARRAY_BUFFER, rectVerts.byteLength, gl.STREAM_DRAW);
+        gl.enableVertexAttribArray(rPos);
+        gl.vertexAttribPointer(rPos, 2, gl.FLOAT, false, 24, 0);
+        gl.enableVertexAttribArray(rCol);
+        gl.vertexAttribPointer(rCol, 4, gl.FLOAT, false, 24, 8);
+
+        textVaos[i] = gl.createVertexArray();
+        gl.bindVertexArray(textVaos[i]);
+        textBufs[i] = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, textBufs[i]);
+        gl.bufferData(gl.ARRAY_BUFFER, textVerts.byteLength, gl.STREAM_DRAW);
+        gl.enableVertexAttribArray(tPos);
+        gl.vertexAttribPointer(tPos, 2, gl.FLOAT, false, 32, 0);
+        gl.enableVertexAttribArray(tUv);
+        gl.vertexAttribPointer(tUv, 2, gl.FLOAT, false, 32, 8);
+        gl.enableVertexAttribArray(tCol);
+        gl.vertexAttribPointer(tCol, 4, gl.FLOAT, false, 32, 16);
+      }
+      rectVao = rectVaos[0];
+      rectBuf = rectBufs[0];
+      textVao = textVaos[0];
+      textBuf = textBufs[0];
+      vboRingIdx = 0;
+
+      atlasTex = gl.createTexture();
+      uploadAtlasGL(dpr);
+      gpuQueries[0] = null;
+      gpuQueries[1] = null;
+      syncGpuQueryExt();
+      return true;
+    }
+
+    function pushRect(x, y, w, h, r, g, b, a) {
+      if (rectCount >= MAX_RECTS || w <= 0 || h <= 0) return;
+      const o = rectCount * 36;
+      const x2 = x + w, y2 = y + h;
+      rectVerts[o] = x;      rectVerts[o + 1] = y;  rectVerts[o + 2] = r; rectVerts[o + 3] = g; rectVerts[o + 4] = b; rectVerts[o + 5] = a;
+      rectVerts[o + 6] = x2; rectVerts[o + 7] = y;  rectVerts[o + 8] = r; rectVerts[o + 9] = g; rectVerts[o + 10] = b; rectVerts[o + 11] = a;
+      rectVerts[o + 12] = x; rectVerts[o + 13] = y2; rectVerts[o + 14] = r; rectVerts[o + 15] = g; rectVerts[o + 16] = b; rectVerts[o + 17] = a;
+      rectVerts[o + 18] = x2; rectVerts[o + 19] = y; rectVerts[o + 20] = r; rectVerts[o + 21] = g; rectVerts[o + 22] = b; rectVerts[o + 23] = a;
+      rectVerts[o + 24] = x2; rectVerts[o + 25] = y2; rectVerts[o + 26] = r; rectVerts[o + 27] = g; rectVerts[o + 28] = b; rectVerts[o + 29] = a;
+      rectVerts[o + 30] = x; rectVerts[o + 31] = y2; rectVerts[o + 32] = r; rectVerts[o + 33] = g; rectVerts[o + 34] = b; rectVerts[o + 35] = a;
+      rectCount++;
+    }
+
+    function pushRectClipped(x, y, w, h, cx0, cx1, r, g, b, a) {
+      const x0 = x > cx0 ? x : cx0;
+      const x2 = (x + w) < cx1 ? (x + w) : cx1;
+      if (x2 > x0) pushRect(x0, y, x2 - x0, h, r, g, b, a);
+    }
+
+    function pushGlyph(code, x, y, r, g, b, a) {
+      if (charCount >= MAX_CHARS || code <= 32 || code > 126) return;
+      const idx = code - 32;
+      const col = idx & 15;
+      const row = idx >> 4;
+      const u1 = (col * atlasCellW) / atlasTexW;
+      const v1 = (row * atlasCellH) / atlasTexH;
+      const u2 = ((col + 1) * atlasCellW) / atlasTexW;
+      const v2 = ((row + 1) * atlasCellH) / atlasTexH;
+      const x2 = x + atlasCellW, y2 = y + atlasCellH;
+      const o = charCount * 48;
+      textVerts[o] = x;       textVerts[o + 1] = y;   textVerts[o + 2] = u1;  textVerts[o + 3] = v1;  textVerts[o + 4] = r;  textVerts[o + 5] = g;  textVerts[o + 6] = b;  textVerts[o + 7] = a;
+      textVerts[o + 8] = x2;  textVerts[o + 9] = y;   textVerts[o + 10] = u2; textVerts[o + 11] = v1; textVerts[o + 12] = r; textVerts[o + 13] = g; textVerts[o + 14] = b; textVerts[o + 15] = a;
+      textVerts[o + 16] = x;  textVerts[o + 17] = y2; textVerts[o + 18] = u1; textVerts[o + 19] = v2; textVerts[o + 20] = r; textVerts[o + 21] = g; textVerts[o + 22] = b; textVerts[o + 23] = a;
+      textVerts[o + 24] = x2; textVerts[o + 25] = y;  textVerts[o + 26] = u2; textVerts[o + 27] = v1; textVerts[o + 28] = r; textVerts[o + 29] = g; textVerts[o + 30] = b; textVerts[o + 31] = a;
+      textVerts[o + 32] = x2; textVerts[o + 33] = y2; textVerts[o + 34] = u2; textVerts[o + 35] = v2; textVerts[o + 36] = r; textVerts[o + 37] = g; textVerts[o + 38] = b; textVerts[o + 39] = a;
+      textVerts[o + 40] = x;  textVerts[o + 41] = y2; textVerts[o + 42] = u1; textVerts[o + 43] = v2; textVerts[o + 44] = r; textVerts[o + 45] = g; textVerts[o + 46] = b; textVerts[o + 47] = a;
+      charCount++;
+    }
+
+    function pushStr(str, x, y, r, g, b, a) {
+      let cx = x;
+      for (let i = 0; i < str.length; i++) {
+        pushGlyph(str.charCodeAt(i), cx, y, r, g, b, a);
+        cx += atlasCellW;
+      }
+    }
+
+    function pushBuf(buf, len, x, y, r, g, b, a) {
+      let cx = x;
+      for (let i = 0; i < len; i++) {
+        pushGlyph(buf[i], cx, y, r, g, b, a);
+        cx += atlasCellW;
+      }
+    }
+
+    function writeAscii(dst, pos, str) {
+      for (let i = 0; i < str.length && pos < dst.length; i++) dst[pos++] = str.charCodeAt(i);
+      return pos;
+    }
+
+    function writeFixed(dst, pos, val, decimals) {
+      if (!(val >= 0 && val < 1e7)) {
+        if (pos < dst.length) dst[pos++] = 45;
+        return pos;
+      }
+      let mult = 1;
+      for (let i = 0; i < decimals; i++) mult *= 10;
+      let n = Math.round(val * mult);
+      let len = 0;
+      do {
+        numBuf[len++] = 48 + (n % 10);
+        n = (n / 10) | 0;
+        if (decimals > 0 && len === decimals) numBuf[len++] = 46;
+      } while ((n > 0 || (decimals > 0 && len <= decimals + 1)) && len < numBuf.length);
+      for (let i = len - 1; i >= 0 && pos < dst.length; i--) dst[pos++] = numBuf[i];
+      return pos;
+    }
+
+    function writeInt(dst, pos, val) {
+      return writeFixed(dst, pos, Math.max(0, val | 0), 0);
+    }
+
+    function ringTailPct(ring, count, head, cap, tailN, p) {
+      const n = Math.min(count, tailN);
+      if (n <= 0) return 0;
+      const start = (head - n + cap) % cap;
+      for (let i = 0; i < n; i++) {
+        const v = ring[(start + i) % cap];
+        let j = i - 1;
+        while (j >= 0 && sortScratch[j] > v) {
+          sortScratch[j + 1] = sortScratch[j];
+          j--;
+        }
+        sortScratch[j + 1] = v;
+      }
+      if (p === 0.5) {
+        const m = n >> 1;
+        return (n & 1) ? sortScratch[m] : 0.5 * (sortScratch[m - 1] + sortScratch[m]);
+      }
+      return sortScratch[Math.min(n - 1, Math.floor((n - 1) * p))];
+    }
+
+    function resetOls(clearLockedPeriod = false) {
+      olsHead = 0; olsCount = 0;
+      olsAnchor = 0; olsCycle = 0; olsPeriod = 0; olsHz = 0; olsIntercept = 0;
+      consecOlsOutliers = 0;
+      if (clearLockedPeriod) lastLockedPeriod = 0;
+      sumX = 0; sumY = 0; sumXX = 0; sumXY = 0;
+    }
+
+    function reanchorOls(ts, period) {
+      olsHead = 1; olsCount = 1;
+      olsAnchor = ts; olsCycle = 0;
+      olsPeriod = period;
+      olsHz = lastLockedPeriod > 0 ? 1000 / lastLockedPeriod : 0;
+      olsIntercept = 0;
+      consecOlsOutliers = 0;
+      olsX[0] = 0; olsY[0] = 0;
+      sumX = 0; sumY = 0; sumXX = 0; sumXY = 0;
+    }
+
+    function updateOls(ts, dt) {
+      olsOut.step = 0;
+      olsOut.phaseErr = 0;
+      olsOut.phaseReset = false;
+      const wasLocked = olsPeriod > 0 && (olsCount >= 12 || lastLockedPeriod > 0);
+      olsOut.wasLocked = wasLocked;
+      if (!(dt > 2 && dt < 50)) {
+        if (wasLocked && dt >= 50) {
+          olsOut.phaseReset = true;
+          reanchorOls(ts, lastLockedPeriod || olsPeriod);
+        }
+        return olsOut;
+      }
+      if (!olsPeriod) {
+        if (lastLockedPeriod > 0) {
+          reanchorOls(ts, lastLockedPeriod);
+          return olsOut;
+        }
+        if (ringCount >= 16) {
+          const med = ringTailPct(rDtRing, ringCount, ringHead, RING_CAP, 16, 0.5);
+          const tol = Math.max(1.2, med * 0.14);
+          let inSum = 0, inCnt = 0;
+          const start = (ringHead - 16 + RING_CAP) % RING_CAP;
+          for (let i = 0; i < 16; i++) {
+            const v = rDtRing[(start + i) % RING_CAP];
+            if (Math.abs(v - med) <= tol) { inSum += v; inCnt++; }
+          }
+          if (inCnt >= 12) {
+            const mean = inSum / inCnt;
+            if (mean > 3 && mean < 45) reanchorOls(ts, mean);
+          }
+        }
+        return olsOut;
+      }
+
+      const step = Math.round((ts - olsAnchor - olsIntercept) / olsPeriod) - olsCycle;
+      if (step <= 0 || step > 6) {
+        const predCycle = olsCycle + (step > 0 ? step : 1);
+        olsOut.step = step;
+        olsOut.phaseErr = ts - (olsAnchor + olsIntercept + predCycle * olsPeriod);
+        olsOut.phaseReset = true;
+        reanchorOls(ts, lastLockedPeriod || olsPeriod);
+        return olsOut;
+      }
+      const nextCycle = olsCycle + step;
+      const predY = olsIntercept + nextCycle * olsPeriod;
+      const phaseErr = ts - (olsAnchor + predY);
+      if (Math.abs(phaseErr) > Math.max(3.8, olsPeriod * 0.45)) {
+        olsOut.step = step;
+        olsOut.phaseErr = phaseErr;
+        olsOut.phaseReset = true;
+        reanchorOls(ts, lastLockedPeriod || olsPeriod);
+        return olsOut;
+      }
+
+      olsCycle = nextCycle;
+      olsOut.step = step;
+      olsOut.phaseErr = phaseErr;
+
+      const isOlsInlier = step === 1
+        && Math.abs(phaseErr) <= Math.max(1.15, olsPeriod * 0.14)
+        && Math.abs(dt - olsPeriod) <= Math.max(1.65, olsPeriod * 0.20);
+      if (!isOlsInlier) {
+        consecOlsOutliers++;
+        if (consecOlsOutliers >= 6) {
+          reanchorOls(ts, lastLockedPeriod || olsPeriod);
+        }
+        return olsOut;
+      }
+      consecOlsOutliers = 0;
+
+      const y = ts - olsAnchor;
+      if (olsCount === OLS_CAP) {
+        const oldX = olsX[olsHead];
+        const oldY = olsY[olsHead];
+        sumX -= oldX; sumY -= oldY;
+        sumXX -= oldX * oldX; sumXY -= oldX * oldY;
+      } else {
+        olsCount++;
+      }
+      olsX[olsHead] = olsCycle;
+      olsY[olsHead] = y;
+      olsHead = (olsHead + 1) % OLS_CAP;
+      sumX += olsCycle; sumY += y;
+      sumXX += olsCycle * olsCycle; sumXY += olsCycle * y;
+
+      if ((olsCycle & 255) === 0 && olsCount >= 12) {
+        let sx = 0, sy = 0, sxx = 0, sxy = 0;
+        for (let i = 0; i < olsCount; i++) {
+          const xi = olsX[i], yi = olsY[i];
+          sx += xi; sy += yi; sxx += xi * xi; sxy += xi * yi;
+        }
+        sumX = sx; sumY = sy; sumXX = sxx; sumXY = sxy;
+      }
+
+      if (olsCount >= 12) {
+        const den = olsCount * sumXX - sumX * sumX;
+        if (den > 0) {
+          const slope = (olsCount * sumXY - sumX * sumY) / den;
+          if (slope > 2 && slope < 50) {
+            if (lastLockedPeriod === 0 || Math.abs(slope - lastLockedPeriod) <= lastLockedPeriod * 0.03) {
+              olsPeriod = slope;
+              olsHz = 1000 / slope;
+              olsIntercept = (sumY - slope * sumX) / olsCount;
+              lastLockedPeriod = slope;
+            }
+          }
+        }
+      }
+      return olsOut;
+    }
+
+    function recordAnomaly(perfNow, kind, rDt, pDt, phaseErr, lag, lagDev, jsMs, finishMs, ideal) {
+      const a = anomalies[anomHead];
+      a.frame = totalFrames;
+      a.tSec = +((perfNow - startPerfMs) / 1000).toFixed(2);
+      a.kind = kind;
+      a.rDt = +rDt.toFixed(3);
+      a.pDt = +pDt.toFixed(3);
+      a.phaseErr = +phaseErr.toFixed(3);
+      a.lag = +lag.toFixed(3);
+      a.lagDev = +lagDev.toFixed(3);
+      a.js = +jsMs.toFixed(3);
+      a.finish = +finishMs.toFixed(3);
+      a.ideal = +ideal.toFixed(3);
+      anomHead = (anomHead + 1) % ANOMALY_CAP;
+      if (anomCount < ANOMALY_CAP) anomCount++;
+    }
+
+    function computeStatus() {
+      const medRDt = ringTailPct(rDtRing, ringCount, ringHead, RING_CAP, 60, 0.5);
+      const rollHz = medRDt > 0 ? 1000 / medRDt : 0;
+      const dispHz = olsHz > 0 ? olsHz : rollHz;
+      let recentDrops = 0, recentMicros = 0;
+      const start = (sHead - sCount + SCOPE_LEN) % SCOPE_LEN;
+      for (let i = 0; i < sCount; i++) {
+        const fl = sFlags[(start + i) % SCOPE_LEN];
+        if (fl & 1) recentDrops++;
+        if (fl & 2) recentMicros++;
+      }
+      if (!dispHz || dispHz < 5 || warmupLeft > 0 || ringCount < 16) {
+        hudCat = 0;
+        statusText = 'SYNCING';
+      } else if (fix60Hz) {
+        if (recentDrops > 0) {
+          hudCat = 3;
+          statusText = 'OUT OF SYNC';
+        } else if (recentMicros > 0 || beatActive) {
+          hudCat = 2;
+          statusText = 'MICRO-JERK';
+        } else if ((dispHz >= 55 && dispHz <= 65) || dispHz >= 100) {
+          hudCat = 1;
+          statusText = 'JS 60 HZ';
+        } else {
+          hudCat = 2;
+          statusText = 'UNSTABLE';
+        }
+      } else if (dispHz <= 70) {
+        hudCat = 3;
+        statusText = '60 HZ CAP';
+      } else if (recentDrops > 0) {
+        hudCat = 3;
+        statusText = 'OUT OF SYNC';
+      } else if (recentMicros > 0 || beatActive) {
+        hudCat = 2;
+        statusText = 'MICRO-JERK';
+      } else if (dispHz >= 100) {
+        hudCat = 1;
+        statusText = 'JS 120 HZ';
+      } else {
+        hudCat = 2;
+        statusText = 'UNSTABLE';
+      }
+      statusOut.dispHz = dispHz;
+      statusOut.medRDt = medRDt;
+      statusOut.rollHz = rollHz;
+      return statusOut;
+    }
+
+    function refreshHud(perfNow, forceHud = false) {
+      if (!forceHud && perfNow - lastHudTs < 240) return;
+      lastHudTs = perfNow;
+
+      const { dispHz, medRDt } = computeStatus();
+      const p95RDt = ringTailPct(rDtRing, ringCount, ringHead, RING_CAP, 120, 0.95);
+      const phaseP95 = ringTailPct(absPhaseRing, ringCount, ringHead, RING_CAP, 120, 0.95);
+      const medLag = ringTailPct(lagRing, ringCount, ringHead, RING_CAP, 60, 0.5);
+      const medJs = ringTailPct(jsRing, ringCount, ringHead, RING_CAP, 60, 0.5);
+      const medCommit = commitCount > 0 ? ringTailPct(commitRing, commitCount, commitHead, RING_CAP, 60, 0.5) : 0;
+      const medGpu = gpuCount > 0 ? ringTailPct(gpuRing, gpuCount, gpuHead, RING_CAP, 60, 0.5) : 0;
+
+      const renTag = env.isWorker ? 'WGL' : (rendererMode === 'webgl2' ? 'GL' : '2D');
+      const stpTag = stepMode === 'fixed' ? 'FIX' : stepMode === 'vsync' ? 'VSN' : stepMode === 'raf' ? 'RAF' : 'PRF';
+      const visualHz = (fix60Hz && dispHz >= 100) ? dispHz * 0.5 : dispHz;
+
+      let p1 = 0;
+      if (visualHz > 0) {
+        p1 = writeFixed(hudLine1, p1, visualHz, cssW < 700 ? 2 : 4);
+        p1 = writeAscii(hudLine1, p1, ' Hz [');
+      } else {
+        p1 = writeAscii(hudLine1, p1, 'SYNCING [');
+      }
+      p1 = writeAscii(hudLine1, p1, renTag);
+      p1 = writeAscii(hudLine1, p1, '|');
+      p1 = writeAscii(hudLine1, p1, stpTag);
+      if (fix60Hz) p1 = writeAscii(hudLine1, p1, dispHz >= 100 ? '|60/120' : '|60');
+      p1 = writeAscii(hudLine1, p1, '] ');
+      if (cssW < 640) {
+        p1 = writeAscii(hudLine1, p1, 'dt ');
+        p1 = writeFixed(hudLine1, p1, medRDt, 2);
+        p1 = writeAscii(hudLine1, p1, ' ph ');
+        p1 = writeFixed(hudLine1, p1, phaseP95, 2);
+        p1 = writeAscii(hudLine1, p1, ' eo ');
+        p1 = writeFixed(hudLine1, p1, eoRafMs, 2);
+      } else {
+        p1 = writeAscii(hudLine1, p1, ' rDt ');
+        p1 = writeFixed(hudLine1, p1, medRDt, 2);
+        p1 = writeAscii(hudLine1, p1, '/');
+        p1 = writeFixed(hudLine1, p1, p95RDt, 2);
+        p1 = writeAscii(hudLine1, p1, '  ph +/-');
+        p1 = writeFixed(hudLine1, p1, phaseP95, 2);
+        p1 = writeAscii(hudLine1, p1, 'ms  eo ');
+        p1 = writeFixed(hudLine1, p1, eoRafMs, 2);
+        p1 = writeAscii(hudLine1, p1, 'ms  lag ');
+        p1 = writeFixed(hudLine1, p1, medLag, 1);
+        p1 = writeAscii(hudLine1, p1, '  js ');
+        p1 = writeFixed(hudLine1, p1, medJs, 2);
+        p1 = writeAscii(hudLine1, p1, ' cmt ');
+        p1 = writeFixed(hudLine1, p1, medCommit, 2);
+        p1 = writeAscii(hudLine1, p1, 'ms');
+        if (gpuQueryOn && hasGpuTimer) {
+          p1 = writeAscii(hudLine1, p1, '  gpu ');
+          p1 = writeFixed(hudLine1, p1, medGpu, 2);
+          p1 = writeAscii(hudLine1, p1, 'ms');
+        }
+      }
+      hudLen1 = p1;
+
+      const streakSec = dispHz > 0 ? (cleanStreakFrames / dispHz) : 0;
+      let p2 = 0;
+      p2 = writeAscii(hudLine2, p2, statusText);
+      if (cssW < 640) {
+        p2 = writeAscii(hudLine2, p2, '  D');
+        p2 = writeInt(hudLine2, p2, hardDrops);
+        p2 = writeAscii(hudLine2, p2, ' M');
+        p2 = writeInt(hudLine2, p2, microJerks);
+        p2 = writeAscii(hudLine2, p2, ' J');
+        p2 = writeInt(hudLine2, p2, jitCount);
+        p2 = writeAscii(hudLine2, p2, ' S');
+        p2 = writeInt(hudLine2, p2, seenJerks);
+        p2 = writeAscii(hudLine2, p2, ' ');
+        p2 = writeFixed(hudLine2, p2, streakSec, 1);
+        p2 = writeAscii(hudLine2, p2, 's');
+      } else {
+        p2 = writeAscii(hudLine2, p2, '  DROP ');
+        p2 = writeInt(hudLine2, p2, hardDrops);
+        p2 = writeAscii(hudLine2, p2, '  MICRO ');
+        p2 = writeInt(hudLine2, p2, microJerks);
+        p2 = writeAscii(hudLine2, p2, '  JIT ');
+        p2 = writeInt(hudLine2, p2, jitCount);
+        p2 = writeAscii(hudLine2, p2, '  SEEN ');
+        p2 = writeInt(hudLine2, p2, seenJerks);
+        p2 = writeAscii(hudLine2, p2, ' (');
+        p2 = writeInt(hudLine2, p2, seenMatched);
+        p2 = writeAscii(hudLine2, p2, 'M/');
+        p2 = writeInt(hudLine2, p2, seenUncounted);
+        p2 = writeAscii(hudLine2, p2, 'U)  JS STREAK ');
+        p2 = writeFixed(hudLine2, p2, streakSec, 1);
+        p2 = writeAscii(hudLine2, p2, 's');
+      }
+      hudLen2 = p2;
+      buildHud3(perfNow);
+    }
+
+    function buildHud3(perfNow) {
+      let p = 0;
+      const narrow = cssW < 640;
+      const mid = cssW < 860;
+      if (scrState === 3) {
+        const sinceMs = Math.max(0, perfNow - Math.max(scrLastSkipPerfMs, scrStartPerfMs));
+        const elapsed = Math.max(0.001, (perfNow - scrStartPerfMs) / 1000);
+        p = writeAscii(hudLine3, p, narrow ? 'SCR ' : 'SCREEN ');
+        p = writeFixed(hudLine3, p, scrFps, narrow ? 0 : 1);
+        p = writeAscii(hudLine3, p, narrow ? '/s SK ' : '/s shown  SKIP ');
+        p = writeInt(hudLine3, p, scrSkippedFrames);
+        if (!narrow) {
+          p = writeAscii(hudLine3, p, ' (');
+          p = writeFixed(hudLine3, p, scrSkippedFrames / elapsed, 2);
+          p = writeAscii(hudLine3, p, '/s)');
+          if (scrUncertain > 0) {
+            p = writeAscii(hudLine3, p, '  UNSURE ');
+            p = writeInt(hudLine3, p, scrUncertain);
+          }
+        }
+        p = writeAscii(hudLine3, p, narrow ? ' ' : '  SHOWN STREAK ');
+        p = writeFixed(hudLine3, p, sinceMs / 1000, 1);
+        p = writeAscii(hudLine3, p, 's');
+        hudCat3 = (scrLastSkipPerfMs > 0 && perfNow - scrLastSkipPerfMs < 1500) ? 4 : 1;
+      } else if (scrState === 1 || scrState === 2) {
+        p = writeAscii(hudLine3, p, narrow ? 'SCR finding code...' : 'SCREEN CHECK  looking for the code strip on the shared screen...');
+        hudCat3 = 2;
+      } else if (scrState === 4) {
+        p = writeAscii(hudLine3, p, narrow ? 'SCR code not found' : (mid ? 'SCREEN CHECK  code strip not found on that screen' : 'SCREEN CHECK  code strip not found: share the screen this page is on and keep it uncovered'));
+        hudCat3 = 3;
+      } else if (scrState === 5) {
+        p = writeAscii(hudLine3, p, narrow ? 'SCR capture too slow' : 'SCREEN CHECK  capture runs slower than the page: single frames cannot be judged');
+        hudCat3 = 3;
+      } else if (scrState === 6) {
+        p = writeAscii(hudLine3, p, narrow ? 'SCR unavailable' : 'SCREEN CHECK  not available in this browser (needs getDisplayMedia and WebCodecs)');
+        hudCat3 = 0;
+      } else if (scrState === 7) {
+        p = writeAscii(hudLine3, p, narrow ? 'SCR share a screen' : (mid ? 'SCREEN CHECK  share an entire screen' : 'SCREEN CHECK  share an entire screen: a window or a tab is captured before the window server'));
+        hudCat3 = 3;
+      } else {
+        p = writeAscii(hudLine3, p, narrow ? 'SCREEN UNCHECKED' : (mid ? 'SCREEN UNCHECKED  JS stops at rAF (Screen check)' : 'SCREEN UNCHECKED  the lines above stop at rAF: frames dropped after it are invisible to JS'));
+        hudCat3 = 0;
+      }
+      if (presOn && !narrow) {
+        p = writeAscii(hudLine3, p, '  PRES lat ');
+        p = writeFixed(hudLine3, p, presLatMs, 1);
+        p = writeAscii(hudLine3, p, ' slips ');
+        p = writeInt(hudLine3, p, presSlips);
+      }
+      hudLen3 = p;
+    }
+
+    function codeCheckNibble(v) {
+      return (~((v & 15) ^ ((v >> 4) & 15) ^ ((v >> 8) & 15) ^ ((v >> 12) & 15))) & 15;
+    }
+
+    function setCodeRect(x0, y0, cell) {
+      codeRectCss.x = x0 / dpr;
+      codeRectCss.y = y0 / dpr;
+      codeRectCss.w = (cell * CODE_CELLS) / dpr;
+      codeRectCss.h = cell / dpr;
+      codeRectCss.cell = cell / dpr;
+    }
+
+    // Dim colours on purpose (light 0.60, dark 0.08): the strip must not compete with the VSYNC pad.
+    function drawCodeGL(x0, y0, cell) {
+      const v = totalFrames & 0xffff;
+      const bits = (v << 4) | codeCheckNibble(v);
+      pushRect(x0, y0, cell, cell, 0.60, 0.0, 0.60, 1);
+      pushRect(x0 + cell, y0, cell, cell, 0.0, 0.60, 0.0, 1);
+      pushRect(x0 + 2 * cell, y0, cell, cell, 0.60, 0.0, 0.60, 1);
+      pushRect(x0 + 3 * cell, y0, cell, cell, 0.0, 0.60, 0.0, 1);
+      for (let i = 0; i < 20; i++) {
+        const lum = ((bits >> (19 - i)) & 1) ? 0.60 : 0.08;
+        pushRect(x0 + (4 + i) * cell, y0, cell, cell, lum, lum, lum, 1);
+      }
+      pushRect(x0 + 24 * cell, y0, cell, cell, 0.0, 0.60, 0.0, 1);
+      pushRect(x0 + 25 * cell, y0, cell, cell, 0.60, 0.0, 0.60, 1);
+      setCodeRect(x0, y0, cell);
+    }
+
+    function drawCode2D(ctx, x0, y0, cell) {
+      const v = totalFrames & 0xffff;
+      const bits = (v << 4) | codeCheckNibble(v);
+      ctx.fillStyle = '#141414';
+      ctx.fillRect(x0 + 4 * cell, y0, 20 * cell, cell);
+      ctx.fillStyle = '#990099';
+      ctx.fillRect(x0, y0, cell, cell);
+      ctx.fillRect(x0 + 2 * cell, y0, cell, cell);
+      ctx.fillRect(x0 + 25 * cell, y0, cell, cell);
+      ctx.fillStyle = '#009900';
+      ctx.fillRect(x0 + cell, y0, cell, cell);
+      ctx.fillRect(x0 + 3 * cell, y0, cell, cell);
+      ctx.fillRect(x0 + 24 * cell, y0, cell, cell);
+      ctx.fillStyle = '#999999';
+      for (let i = 0; i < 20; i++) {
+        if ((bits >> (19 - i)) & 1) ctx.fillRect(x0 + (4 + i) * cell, y0, cell, cell);
+      }
+      setCodeRect(x0, y0, cell);
+    }
+
+    function updateLayout() {
+      const hudH = Math.round((cssW < 700 ? 70 : 56) * dpr);
+      const scopeH = scopeOn ? Math.round((cssW < 700 ? 142 : 184) * dpr) : 0;
+      const bodyY = hudH;
+      const bodyH = Math.max(Math.round(220 * dpr), H - hudH - scopeH);
+      const stacked = cssW < 700;
+      layout.hudH = hudH;
+      layout.scopeH = scopeH;
+      layout.scopeY = hudH + bodyH;
+      layout.bodyY = bodyY;
+      layout.bodyH = bodyH;
+      layout.stacked = stacked;
+      if (stacked) {
+        const flipH = Math.round(Math.max(108 * dpr, bodyH * 0.34));
+        const laneH = bodyH - flipH;
+        layout.laneX0 = 0; layout.laneY0 = bodyY; layout.laneW = W; layout.laneH = laneH;
+        layout.flipX0 = 0; layout.flipY0 = bodyY + laneH; layout.flipW = W; layout.flipH = flipH;
+      } else {
+        const flipW = Math.round(Math.max(220, Math.min(280, cssW * 0.28)) * dpr);
+        const laneW = W - flipW;
+        layout.laneX0 = 0; layout.laneY0 = bodyY; layout.laneW = laneW; layout.laneH = bodyH;
+        layout.flipX0 = laneW; layout.flipY0 = bodyY; layout.flipW = flipW; layout.flipH = bodyH;
+      }
+      return layout;
+    }
+
+    function drawVsyncLettersGL(cx0, cy0, cw, ch, r, g, b) {
+      // 5 letters, 5 cols wide + 2 col gap => 5*5 + 4*2 = 33 cols; 7 rows high
+      const totalCols = 33, totalRows = 7;
+      const cell = Math.max(2, Math.floor(Math.min((cw * 0.86) / totalCols, (ch * 0.72) / totalRows)));
+      const glyphW = totalCols * cell;
+      const glyphH = totalRows * cell;
+      const startX = cx0 + Math.floor((cw - glyphW) * 0.5);
+      const startY = cy0 + Math.floor((ch - glyphH) * 0.5);
+      for (let li = 0; li < 5; li++) {
+        const rows = VSYNC_GLYPHS[li];
+        const lx = startX + li * 7 * cell;
+        for (let row = 0; row < 7; row++) {
+          const bits = rows[row];
+          let runStart = -1;
+          for (let col = 0; col <= 5; col++) {
+            const on = col < 5 && ((bits >> (4 - col)) & 1);
+            if (on && runStart < 0) runStart = col;
+            else if (!on && runStart >= 0) {
+              pushRect(lx + runStart * cell, startY + row * cell, (col - runStart) * cell, cell, r, g, b, 1);
+              runStart = -1;
+            }
+          }
+        }
+      }
+    }
+
+    function drawVsyncLetters2D(ctx, cx0, cy0, cw, ch, hex) {
+      const totalCols = 33, totalRows = 7;
+      const cell = Math.max(2, Math.floor(Math.min((cw * 0.86) / totalCols, (ch * 0.72) / totalRows)));
+      const glyphW = totalCols * cell;
+      const glyphH = totalRows * cell;
+      const startX = cx0 + Math.floor((cw - glyphW) * 0.5);
+      const startY = cy0 + Math.floor((ch - glyphH) * 0.5);
+      ctx.fillStyle = hex;
+      for (let li = 0; li < 5; li++) {
+        const rows = VSYNC_GLYPHS[li];
+        const lx = startX + li * 7 * cell;
+        for (let row = 0; row < 7; row++) {
+          const bits = rows[row];
+          let runStart = -1;
+          for (let col = 0; col <= 5; col++) {
+            const on = col < 5 && ((bits >> (4 - col)) & 1);
+            if (on && runStart < 0) runStart = col;
+            else if (!on && runStart >= 0) {
+              ctx.fillRect(lx + runStart * cell, startY + row * cell, (col - runStart) * cell, cell);
+              runStart = -1;
+            }
+          }
+        }
+      }
+    }
+
+    function setFlipPatch(x, y, w, h, bx, by) {
+      flipPatchRectCss.x = x;
+      flipPatchRectCss.y = y;
+      flipPatchRectCss.w = w;
+      flipPatchRectCss.h = h;
+      flipPatchRectCss.borderX = bx;
+      flipPatchRectCss.borderY = by;
+    }
+
+    function drawFrameGL(perfNow) {
+      rectCount = 0;
+      charCount = 0;
+      const L = layout;
+      const padX = Math.round(10 * dpr);
+
+      // ---- Band 1: In-Canvas HUD
+      pushRect(0, 0, W, L.hudH, 0.055, 0.075, 0.114, 1);
+      pushRect(0, L.hudH - 1, W, 1, 0.149, 0.192, 0.271, 1);
+      let rr = 0.220, rg = 0.741, rb = 0.973;
+      if (hudCat === 1) { rr = 0.133; rg = 0.773; rb = 0.369; }
+      else if (hudCat === 2) { rr = 0.961; rg = 0.620; rb = 0.043; }
+      else if (hudCat === 3) { rr = 0.937; rg = 0.267; rb = 0.267; }
+
+      const dotSz = Math.round(9 * dpr);
+      const yLine1 = Math.round(5 * dpr);
+      const yLine2 = yLine1 + atlasCellH + Math.round(3 * dpr);
+      pushRect(padX, yLine1 + Math.round((atlasCellH - dotSz) * 0.5), dotSz, dotSz, rr, rg, rb, 1);
+      const tx1 = padX + dotSz + Math.round(7 * dpr);
+      pushBuf(hudLine1, hudLen1, tx1, yLine1, 0.925, 0.945, 0.980, 1);
+      pushBuf(hudLine2, hudLen2, tx1, yLine2, rr, rg, rb, 1);
+      const yLine3 = yLine2 + atlasCellH + Math.round(3 * dpr);
+      let h3r = 0.576, h3g = 0.639, h3b = 0.741;
+      if (hudCat3 === 1) { h3r = 0.133; h3g = 0.773; h3b = 0.369; }
+      else if (hudCat3 === 2) { h3r = 0.961; h3g = 0.620; h3b = 0.043; }
+      else if (hudCat3 === 3) { h3r = 0.937; h3g = 0.267; h3b = 0.267; }
+      else if (hudCat3 === 4) { h3r = 0.910; h3g = 0.475; h3b = 0.976; }
+      pushBuf(hudLine3, hudLen3, tx1, yLine3, h3r, h3g, h3b, 1);
+
+      // ---- Band 2A: 120 Fast-Scrolling Items (30 cols x 4 rows) + 60Hz Ref Lane
+      pushRect(L.laneX0, L.laneY0, L.laneW, L.laneH, 0.039, 0.051, 0.075, 1);
+      const refH = Math.round(Math.max(24 * dpr, L.laneH * 0.13));
+      const mainH = L.laneH - refH;
+      const rowH = Math.floor(mainH / ROWS);
+      const pitchPx = Math.round(44 * dpr);
+      const beltPx = COLS * pitchPx;
+      const tileW = Math.round(36 * dpr);
+      const tilePadY = Math.max(3, Math.round(rowH * 0.11));
+      const tileH = Math.max(10, rowH - tilePadY * 2);
+      const edgeW = Math.max(2, Math.round(2 * dpr));
+      const maxAccentH = Math.max(2, Math.round(3.5 * dpr));
+      const textPad = Math.max(1, Math.round(1.5 * dpr));
+      const tySpan = tileH - maxAccentH - atlasCellH - textPad * 2;
+      const tyCenter = Math.round((tileH - atlasCellH) * 0.5);
+
+      // Background grid ticks & lane dividers (opaque pre-blended over #0a0d13)
+      const tickStep = pitchPx * 2;
+      for (let tx = L.laneX0 + pitchPx; tx < L.laneX0 + L.laneW; tx += tickStep) {
+        pushRect(tx, L.laneY0, 1, mainH, 0.072, 0.098, 0.145, 1);
+      }
+      pushRect(L.laneX0 + Math.floor(L.laneW * 0.5), L.laneY0, 1, L.laneH, 0.125, 0.172, 0.248, 1);
+      for (let r = 1; r < ROWS; r++) {
+        pushRect(L.laneX0, L.laneY0 + r * rowH, L.laneW, 1, 0.11, 0.15, 0.22, 1);
+      }
+      const refY0 = L.laneY0 + mainH;
+      pushRect(L.laneX0, refY0, L.laneW, 1, 0.18, 0.24, 0.34, 1);
+
+      const offMain = beltOffsetPx;
+      const minX = L.laneX0 - tileW;
+      const maxX = L.laneX0 + L.laneW;
+
+      for (let col = 0; col < COLS; col++) {
+        let baseX = L.laneX0 + ((col * pitchPx + offMain) % beltPx);
+        if (baseX > maxX) baseX -= beltPx;
+        const ci = col % 10;
+        const bc = BAR_RGB[ci];
+        const ac = BAR_ACCENT_RGB[ci];
+        const isTen = ci === 0;
+        const accentH = Math.max(2, Math.round((isTen ? 3.5 : 2.5) * dpr));
+        const tyOff = tySpan > 0
+          ? maxAccentH + textPad + Math.round(tySpan * BAR_WAVE[ci])
+          : tyCenter;
+        for (let pass = 0; pass < 2; pass++) {
+          const x = baseX + pass * beltPx;
+          if (x > maxX || x + tileW < minX) continue;
+          for (let row = 0; row < ROWS; row++) {
+            const y = L.laneY0 + row * rowH + tilePadY;
+            pushRectClipped(x, y, tileW, tileH, L.laneX0, L.laneX0 + L.laneW, bc[0], bc[1], bc[2], 1);
+            pushRectClipped(x, y, tileW, accentH, L.laneX0, L.laneX0 + L.laneW, ac[0], ac[1], ac[2], 1);
+            pushRectClipped(x + tileW - edgeW, y, edgeW, tileH, L.laneX0, L.laneX0 + L.laneW, 0.97, 0.98, 1.0, 1);
+
+            const itemNum = row * COLS + col;
+            const d0 = DIGIT_ZERO + ((itemNum / 100) | 0);
+            const d1 = DIGIT_ZERO + (((itemNum / 10) | 0) % 10);
+            const d2 = DIGIT_ZERO + (itemNum % 10);
+            const tx = x + Math.round((tileW - edgeW - 3 * atlasCellW) * 0.5);
+            const ty = y + tyOff;
+            if (tx >= L.laneX0 && tx + 3 * atlasCellW <= L.laneX0 + L.laneW - 1) {
+              const tr = isTen ? 1.0 : 0.94, tg = isTen ? 1.0 : 0.96, tb = 1.0;
+              pushGlyph(d0, tx, ty, tr, tg, tb, 1);
+              pushGlyph(d1, tx + atlasCellW, ty, tr, tg, tb, 1);
+              pushGlyph(d2, tx + 2 * atlasCellW, ty, tr, tg, tb, 1);
+            }
+          }
+        }
+      }
+
+      // 60 Hz Reference lane (updates strictly on even frames)
+      const refBoxY = refY0 + Math.round(4 * dpr);
+      const refBoxH = Math.max(8, refH - Math.round(8 * dpr));
+      const offRef = refOffsetPx;
+      for (let col = 0; col < COLS; col += 2) {
+        let baseX = L.laneX0 + ((col * pitchPx + offRef) % beltPx);
+        if (baseX > maxX) baseX -= beltPx;
+        const bc = BAR_RGB[col % 10];
+        for (let pass = 0; pass < 2; pass++) {
+          const x = baseX + pass * beltPx;
+          if (x > maxX || x + tileW < minX) continue;
+          pushRectClipped(x, refBoxY, tileW, refBoxH, L.laneX0, L.laneX0 + L.laneW, bc[0] * 0.65, bc[1] * 0.65, bc[2] * 0.65, 1);
+          pushRectClipped(x + tileW - edgeW, refBoxY, edgeW, refBoxH, L.laneX0, L.laneX0 + L.laneW, 0.961, 0.620, 0.043, 1);
+        }
+      }
+      pushRect(L.laneX0 + Math.round(4 * dpr), refBoxY, Math.round(68 * dpr), refBoxH, 0.04, 0.05, 0.08, 1);
+      pushStr(fix60Hz ? '30Hz REF' : '60Hz REF', L.laneX0 + Math.round(8 * dpr), refY0 + Math.round((refH - atlasCellH) * 0.5), 0.961, 0.620, 0.043, 1);
+
+      // ---- Band 2B: VSyncTester Cyan/Red Color Flip Panel
+      if (L.stacked) {
+        pushRect(L.flipX0, L.flipY0, L.flipW, 1, 0.16, 0.21, 0.30, 1);
+      } else {
+        pushRect(L.flipX0, L.flipY0, 1, L.flipH, 0.16, 0.21, 0.30, 1);
+      }
+      const fPad = Math.round(8 * dpr);
+      const lampH = Math.round(16 * dpr);
+      const gap = Math.round(6 * dpr);
+      const fx = L.flipX0 + fPad;
+      const codeCell = Math.max(4, Math.round(7 * dpr));
+      const codeY = L.flipY0 + fPad;
+      const fy = codeY + codeCell + gap;
+      const fw = L.flipW - fPad * 2;
+      const fh = Math.max(40, L.flipH - fPad * 2 - lampH - gap - codeCell - gap);
+      drawCodeGL(fx, codeY, codeCell);
+
+      const phase2 = flipStepCount & 1;
+      const isCyan = phase2 === 0;
+      const crR = isCyan ? 0.0 : 1.0;
+      const crG = isCyan ? 1.0 : 0.0;
+      const crB = isCyan ? 1.0 : 0.0;
+      lastFlipColorHex = isCyan ? '#00ffff' : '#ff0000';
+
+      if (flipMode === 0) {
+        // VSYNC C/R (vsynctester.com style: alternating Cyan/Red VSYNC block letters over static #bababa gray)
+        const topH = Math.round((fh - gap) * 0.68);
+        const botY = fy + topH + gap;
+        const botH = fh - topH - gap;
+        pushRect(fx, fy, fw, topH, GRAY_R, GRAY_G, GRAY_B, 1);
+        drawVsyncLettersGL(fx, fy, fw, topH, crR, crG, crB);
+
+        const w2 = Math.floor((fw - gap) * 0.5);
+        pushRect(fx, botY, w2, botH, crR, crG, crB, 1);
+        pushRect(fx + w2 + gap, botY, fw - w2 - gap, botH, 1.0 - crR, 1.0 - crG, 1.0 - crB, 1);
+        setFlipPatch((fx + w2 * 0.5) / dpr, (botY + botH * 0.5) / dpr, w2 / dpr, botH / dpr, (fx + 4) / dpr, (fy + 4) / dpr);
+      } else if (flipMode === 1) {
+        // Full Pad C/R framed by #bababa gray with static #bababa VSYNC letters
+        const bw = Math.round(8 * dpr);
+        pushRect(fx, fy, fw, fh, GRAY_R, GRAY_G, GRAY_B, 1);
+        pushRect(fx + bw, fy + bw, fw - bw * 2, fh - bw * 2, crR, crG, crB, 1);
+        drawVsyncLettersGL(fx + bw, fy + bw, fw - bw * 2, fh - bw * 2, GRAY_R, GRAY_G, GRAY_B);
+        setFlipPatch((fx + bw + 6) / dpr, (fy + bw + 6) / dpr, (fw - bw * 2) / dpr, (fh - bw * 2) / dpr, (fx + 3) / dpr, (fy + 3) / dpr);
+      } else if (flipMode === 2) {
+        // Pure luminance B/W 60Hz antiphase fusion
+        pushRect(fx, fy, fw, fh, GRAY_R, GRAY_G, GRAY_B, 1);
+        const bw = Math.round(6 * dpr);
+        const w2 = Math.floor((fw - bw * 2 - gap) * 0.5);
+        const l0 = isCyan ? 1.0 : 0.0;
+        const l1 = 1.0 - l0;
+        lastFlipColorHex = isCyan ? '#ffffff' : '#000000';
+        pushRect(fx + bw, fy + bw, w2, fh - bw * 2, l0, l0, l0, 1);
+        pushRect(fx + bw + w2 + gap, fy + bw, fw - bw * 2 - w2 - gap, fh - bw * 2, l1, l1, l1, 1);
+        setFlipPatch((fx + bw + w2 * 0.5) / dpr, (fy + fh * 0.5) / dpr, w2 / dpr, fh / dpr, (fx + 3) / dpr, (fy + 3) / dpr);
+      } else {
+        // 8-Cell 0-7 sequential cadence checker
+        const gGap = Math.max(2, Math.round(4 * dpr));
+        const cw = Math.floor((fw - gGap * 3) / 4);
+        const ch = Math.floor((fh - gGap) / 2);
+        const phase8 = flipStepCount & 7;
+        for (let i = 0; i < 8; i++) {
+          const cx = fx + (i & 3) * (cw + gGap);
+          const cy = fy + (i >> 2) * (ch + gGap);
+          if (i === phase8) {
+            pushRect(cx, cy, cw, ch, 0.925, 0.992, 0.961, 1);
+            pushRect(cx + Math.round(2 * dpr), cy + Math.round(2 * dpr), Math.max(2, cw - Math.round(4 * dpr)), Math.max(2, ch - Math.round(4 * dpr)), 0.133, 0.773, 0.369, 1);
+            pushGlyph(DIGIT_ZERO + i, cx + Math.floor((cw - atlasCellW) * 0.5), cy + Math.floor((ch - atlasCellH) * 0.5), 0.024, 0.031, 0.051, 1);
+          } else {
+            pushRect(cx, cy, cw, ch, 0.08, 0.11, 0.18, 1);
+            pushGlyph(DIGIT_ZERO + i, cx + Math.floor((cw - atlasCellW) * 0.5), cy + Math.floor((ch - atlasCellH) * 0.5), 0.40, 0.50, 0.62, 1);
+          }
+        }
+        setFlipPatch((fx + cw * 0.5) / dpr, (fy + ch * 0.5) / dpr, cw / dpr, ch / dpr, (fx + 2) / dpr, (fy + 2) / dpr);
+      }
+
+      // Bottom JS Sync Lamp inside Color Flip Panel
+      const lampY = fy + fh + gap;
+      let lr = 0.086, lg = 0.125, lb = 0.200;
+      let lampStr = scrState === 3 ? 'SCREEN + JS CLEAN' : 'JS CLEAN (SCREEN UNCHECKED)';
+      let tr = 0.55, tg = 0.65, tb = 0.78;
+      if (seenLampFrames > 0) {
+        seenLampFrames--;
+        if (seenLampMatched) {
+          lr = 0.133; lg = 0.773; lb = 0.369;
+          lampStr = `SEEN #${seenJerks} MATCHED`;
+          tr = 0.04; tg = 0.06; tb = 0.08;
+        } else {
+          lr = 0.851; lg = 0.275; lb = 0.937;
+          lampStr = `SEEN #${seenJerks} UNCOUNTED (GPU/COMP)`;
+          tr = 1; tg = 1; tb = 1;
+        }
+      } else if (lampFrames > 0) {
+        lampFrames--;
+        if (lampKind === 1) { lr = 0.937; lg = 0.267; lb = 0.267; lampStr = `JS DROP #${hardDrops}`; tr = 1; tg = 1; tb = 1; }
+        else if (lampKind === 2) { lr = 0.961; lg = 0.620; lb = 0.043; lampStr = `JS MICRO #${microJerks}`; tr = 0.05; tg = 0.05; tb = 0.05; }
+        else if (lampKind === 4) { lr = 0.851; lg = 0.275; lb = 0.937; lampStr = `SCREEN SKIP #${scrSkipEvents}`; tr = 1; tg = 1; tb = 1; }
+        else { lr = 0.753; lg = 0.518; lb = 0.988; lampStr = 'GPU OVERRUN'; tr = 0.05; tg = 0.05; tb = 0.05; }
+      }
+      pushRect(fx, lampY, fw, lampH, lr, lg, lb, 1);
+      pushStr(lampStr, fx + Math.round(6 * dpr), lampY + Math.round((lampH - atlasCellH) * 0.5), tr, tg, tb, 1);
+
+      // ---- Band 3: Sub-ms Out-of-Sync Oscilloscope
+      if (scopeOn && L.scopeH > 20) {
+        const sy = L.scopeY;
+        const sh = L.scopeH;
+        pushRect(0, sy, W, sh, 0.027, 0.035, 0.055, 1);
+        pushRect(0, sy, W, 1, 0.149, 0.192, 0.271, 1);
+
+        const topH = Math.round(sh * 0.68);
+        const botY = sy + topH;
+        const botH = sh - topH;
+        const midY = sy + topH * 0.5;
+        const scaleMs = (topH * 0.44) / 4.0; // +/- 4.0 ms
+
+        // Grid rails (opaque pre-blended): +/- 3ms, +/- sensMs micro-jerk threshold, 0
+        const railMs = Math.min(3.5, sensMs);
+        pushRect(0, Math.round(midY - 3 * scaleMs), W, 1, 0.080, 0.110, 0.165, 1);
+        pushRect(0, Math.round(midY + 3 * scaleMs), W, 1, 0.080, 0.110, 0.165, 1);
+        pushRect(0, Math.round(midY - railMs * scaleMs), W, 1, 0.240, 0.165, 0.045, 1);
+        pushRect(0, Math.round(midY + railMs * scaleMs), W, 1, 0.240, 0.165, 0.045, 1);
+        pushRect(0, Math.round(midY), W, 1, 0.215, 0.265, 0.335, 1);
+        pushRect(0, botY, W, 1, 0.149, 0.192, 0.271, 1);
+
+        // Lower budget rails: 5.5ms safe margin & 8.33ms 120Hz budget (0..10ms scale)
+        const budBaseY = sy + sh - Math.round(2 * dpr);
+        const budScale = Math.max(1, botH - Math.round(6 * dpr)) / 10.0;
+        pushRect(0, Math.round(budBaseY - 5.5 * budScale), W, 1, 0.260, 0.175, 0.045, 1);
+        pushRect(0, Math.round(budBaseY - 8.333 * budScale), W, 1, 0.345, 0.115, 0.125, 1);
+
+        const plotX0 = Math.round(64 * dpr);
+        const plotW = Math.max(40, W - plotX0 - Math.round(6 * dpr));
+        const barW = Math.max(1, plotW / SCOPE_LEN);
+        const xStart = plotX0 + (SCOPE_LEN - sCount) * barW;
+        const startIdx = (sHead - sCount + SCOPE_LEN) % SCOPE_LEN;
+
+        for (let i = 0; i < sCount; i++) {
+          const idx = (startIdx + i) % SCOPE_LEN;
+          const x = xStart + i * barW;
+          const bw = Math.max(1, barW * 0.82);
+          const fl = sFlags[idx];
+          const dev = sDev[idx];
+          const cl = dev < -4 ? -4 : dev > 4 ? 4 : dev;
+          const y = midY - cl * scaleMs;
+          const top = y < midY ? y : midY;
+          const bh = Math.max(Math.max(1, dpr), Math.abs(y - midY));
+
+          if (fl & 1) {
+            pushRect(x, top, bw, bh, 0.937, 0.267, 0.267, 1);
+            pushRect(x, sy + Math.round(2 * dpr), Math.max(2, bw), Math.round(3 * dpr), 0.937, 0.267, 0.267, 1);
+          } else if (fl & 2) {
+            pushRect(x, top, bw, bh, 0.961, 0.620, 0.043, 1);
+          } else {
+            pushRect(x, top, bw, bh, 0.120, 0.685, 0.330, 1);
+          }
+
+          // Cyan OLS VSYNC phase residual dot
+          const ph = sPhase[idx];
+          const phCl = ph < -4 ? -4 : ph > 4 ? 4 : ph;
+          const phSz = Math.max(2, Math.round(2 * dpr));
+          pushRect(x, Math.round(midY - phCl * scaleMs - phSz * 0.5), Math.max(phSz, bw), phSz, 0.0, 0.89, 0.96, 1);
+
+          // Magenta tick when |pDt - rDt| > 1.2ms
+          if (fl & 8) {
+            pushRect(x, botY - Math.round(4 * dpr), Math.max(2, bw), Math.round(3 * dpr), 0.91, 0.27, 0.91, 1);
+          }
+          // Screen check: a frame that never reached the screen (tall pink mark at the top)
+          if (fl & 32) {
+            pushRect(x, sy + Math.round(7 * dpr), Math.max(2, bw), Math.round(9 * dpr), 0.910, 0.475, 0.976, 1);
+          }
+
+          // Lower stacked budget: lag (amber) + js (sky blue)
+          const lgMs = Math.min(10, Math.max(0, sLag[idx]));
+          const jsMsV = Math.min(10 - lgMs, Math.max(0, sJs[idx]));
+          const lh = lgMs * budScale;
+          const jh = jsMsV * budScale;
+          if (lh > 0.3) pushRect(x, budBaseY - lh, bw, lh, 0.82, 0.53, 0.045, 1);
+          if (jh > 0.3) pushRect(x, budBaseY - lh - jh, bw, jh, 0.21, 0.71, 0.93, 1);
+        }
+
+        pushStr('+3ms', Math.round(6 * dpr), Math.round(midY - 3 * scaleMs - atlasCellH * 0.5), 0.55, 0.64, 0.76, 1);
+        pushStr('0 ph', Math.round(6 * dpr), Math.round(midY - atlasCellH * 0.5), 0.0, 0.90, 0.98, 1);
+        pushStr('-3ms', Math.round(6 * dpr), Math.round(midY + 3 * scaleMs - atlasCellH * 0.5), 0.55, 0.64, 0.76, 1);
+        pushStr('LAG+JS', Math.round(6 * dpr), botY + Math.round((botH - atlasCellH) * 0.5), 0.35, 0.75, 0.96, 1);
+      }
+
+      // Optional GPU timer query (strictly OFF unless toggled on)
+      if (gpuQueryOn && hasGpuTimer && gpuTimerExt) {
+        if (gpuPendingSlot >= 0) {
+          gpuPendingAge++;
+          if (gpuPendingAge >= 3) {
+            try {
+              const q = gpuQueries[gpuPendingSlot];
+              if (q && gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) {
+                const disjoint = gl.getParameter(gpuTimerExt.GPU_DISJOINT_EXT);
+                if (!disjoint) {
+                  const gMs = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6;
+                  lastGpuMs = gMs;
+                  gpuRing[gpuHead] = gMs;
+                  gpuHead = (gpuHead + 1) % RING_CAP;
+                  if (gpuCount < RING_CAP) gpuCount++;
+                  if (warmupLeft === 0 && gMs > lastIdealPeriod * 0.75) {
+                    gpuOverruns++;
+                    cleanStreakFrames = 0;
+                    lastRealDetectPerfMs = perfNow;
+                    lampFrames = 20;
+                    lampKind = 3;
+                    recordAnomaly(perfNow, 'gpu', lastRDt, lastPDt, lastPhaseErr, lastLag, lastLagDev, prevJsMs, gMs, lastIdealPeriod);
+                  }
+                }
+                gpuPendingSlot = -1;
+                gpuPendingAge = 0;
+              } else if (gpuPendingAge > 30) {
+                gpuPendingSlot = -1;
+                gpuPendingAge = 0;
+              }
+            } catch {
+              gpuPendingSlot = -1;
+              gpuPendingAge = 0;
+            }
+          }
+        } else if (gpuSampleCd > 0) {
+          gpuSampleCd--;
+        }
+      }
+
+      const activeQuery = (gpuQueryOn && hasGpuTimer && gpuTimerExt && gpuPendingSlot < 0 && gpuSampleCd <= 0) ? gpuQueries[gpuQueryIdx] : null;
+      if (activeQuery) {
+        try { gl.beginQuery(gpuTimerExt.TIME_ELAPSED_EXT, activeQuery); } catch {}
+      }
+
+      gl.viewport(0, 0, W, H);
+      gl.clearColor(0.031, 0.043, 0.063, 1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+
+      const vSlot = vboRingIdx;
+      vboRingIdx = (vboRingIdx + 1) % 3;
+      if (rectCount > 0) {
+        gl.disable(gl.BLEND);
+        gl.useProgram(rectProg);
+        gl.uniform2f(uRectRes, W, H);
+        gl.bindVertexArray(rectVaos[vSlot]);
+        gl.bindBuffer(gl.ARRAY_BUFFER, rectBufs[vSlot]);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, rectVerts, 0, rectCount * 36);
+        gl.drawArrays(gl.TRIANGLES, 0, rectCount * 6);
+      }
+      if (charCount > 0) {
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.useProgram(textProg);
+        gl.uniform2f(uTextRes, W, H);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+        gl.uniform1i(uTextSampler, 0);
+        gl.bindVertexArray(textVaos[vSlot]);
+        gl.bindBuffer(gl.ARRAY_BUFFER, textBufs[vSlot]);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, textVerts, 0, charCount * 48);
+        gl.drawArrays(gl.TRIANGLES, 0, charCount * 6);
+      }
+
+      if (activeQuery) {
+        try {
+          gl.endQuery(gpuTimerExt.TIME_ELAPSED_EXT);
+          gpuPendingSlot = gpuQueryIdx;
+          gpuPendingAge = 0;
+          gpuQueryIdx ^= 1;
+          gpuSampleCd = GPU_SAMPLE_STRIDE;
+        } catch {}
+      }
+    }
+
+    function drawAtlasStr2D(ctx, str, x, y, pal) {
+      const yOff = pal * 6 * atlasCellH;
+      let cx = x;
+      for (let i = 0; i < str.length; i++) {
+        const code = str.charCodeAt(i);
+        if (code > 32 && code <= 126) {
+          const idx = code - 32;
+          ctx.drawImage(atlasCanvas, (idx & 15) * atlasCellW, yOff + (idx >> 4) * atlasCellH, atlasCellW, atlasCellH, cx, y, atlasCellW, atlasCellH);
+        }
+        cx += atlasCellW;
+      }
+    }
+
+    function drawAtlasBuf2D(ctx, buf, len, x, y, pal) {
+      const yOff = pal * 6 * atlasCellH;
+      let cx = x;
+      for (let i = 0; i < len; i++) {
+        const code = buf[i];
+        if (code > 32 && code <= 126) {
+          const idx = code - 32;
+          ctx.drawImage(atlasCanvas, (idx & 15) * atlasCellW, yOff + (idx >> 4) * atlasCellH, atlasCellW, atlasCellH, cx, y, atlasCellW, atlasCellH);
+        }
+        cx += atlasCellW;
+      }
+    }
+
+    function ensureBg2D(L) {
+      if (bg2d && bg2dW === W && bg2dH === H && bg2dScope === scopeOn && bg2dFlip === flipMode) return;
+      bg2dW = W; bg2dH = H; bg2dScope = scopeOn; bg2dFlip = flipMode;
+      bg2d = env.makeCanvas(W, H);
+      const b = bg2d.getContext('2d', { alpha: false });
+      b.fillStyle = '#0a0d13';
+      b.fillRect(0, 0, W, H);
+      b.fillStyle = '#0e131d';
+      b.fillRect(0, 0, W, L.hudH);
+      b.fillStyle = '#263145';
+      b.fillRect(0, L.hudH - 1, W, 1);
+
+      const refH = Math.round(Math.max(24 * dpr, L.laneH * 0.13));
+      const mainH = L.laneH - refH;
+      const rowH = Math.floor(mainH / ROWS);
+      const pitchPx = Math.round(44 * dpr);
+      const tickStep = pitchPx * 2;
+      b.fillStyle = '#192233';
+      for (let tx = L.laneX0 + pitchPx; tx < L.laneX0 + L.laneW; tx += tickStep) {
+        b.fillRect(tx, L.laneY0, 1, mainH);
+      }
+      b.fillStyle = '#334563';
+      b.fillRect(L.laneX0 + Math.floor(L.laneW * 0.5), L.laneY0, 1, L.laneH);
+      b.fillStyle = '#1c2638';
+      for (let r = 1; r < ROWS; r++) b.fillRect(L.laneX0, L.laneY0 + r * rowH, L.laneW, 1);
+      b.fillStyle = '#2e3d57';
+      b.fillRect(L.laneX0, L.laneY0 + mainH, L.laneW, 1);
+
+      if (L.stacked) b.fillRect(L.flipX0, L.flipY0, L.flipW, 1);
+      else b.fillRect(L.flipX0, L.flipY0, 1, L.flipH);
+
+      if (scopeOn && L.scopeH > 20) {
+        const sy = L.scopeY, sh = L.scopeH;
+        const topH = Math.round(sh * 0.68);
+        const botY = sy + topH, botH = sh - topH;
+        const midY = sy + topH * 0.5;
+        const scaleMs = (topH * 0.44) / 4.0;
+        b.fillStyle = '#07090e';
+        b.fillRect(0, sy, W, sh);
+        b.fillStyle = '#263145';
+        b.fillRect(0, sy, W, 1);
+        b.fillRect(0, botY, W, 1);
+        for (let m = -3; m <= 3; m += 2) {
+          const gy = Math.round(midY - m * scaleMs);
+          b.fillStyle = 'rgba(56,77,112,0.28)';
+          b.fillRect(0, gy, W, 1);
+        }
+        const railMs = Math.min(3.5, sensMs);
+        b.fillStyle = 'rgba(245,158,11,0.25)';
+        b.fillRect(0, Math.round(midY - railMs * scaleMs), W, 1);
+        b.fillRect(0, Math.round(midY + railMs * scaleMs), W, 1);
+        b.fillStyle = 'rgba(115,140,173,0.45)';
+        b.fillRect(0, Math.round(midY), W, 1);
+        const budBaseY = sy + sh - Math.round(2 * dpr);
+        const budScale = Math.max(1, botH - Math.round(6 * dpr)) / 10.0;
+        b.fillStyle = 'rgba(245,158,11,0.25)';
+        b.fillRect(0, Math.round(budBaseY - 5.5 * budScale), W, 1);
+        b.fillStyle = 'rgba(239,68,68,0.35)';
+        b.fillRect(0, Math.round(budBaseY - 8.333 * budScale), W, 1);
+
+        drawAtlasStr2D(b, '+3ms', Math.round(6 * dpr), Math.round(midY - 3 * scaleMs - atlasCellH * 0.5), 1);
+        drawAtlasStr2D(b, '0 ph', Math.round(6 * dpr), Math.round(midY - atlasCellH * 0.5), 5);
+        drawAtlasStr2D(b, '-3ms', Math.round(6 * dpr), Math.round(midY + 3 * scaleMs - atlasCellH * 0.5), 1);
+        drawAtlasStr2D(b, 'LAG+JS', Math.round(6 * dpr), botY + Math.round((botH - atlasCellH) * 0.5), 5);
+      }
+    }
+
+    function drawFrame2D() {
+      const L = layout;
+      ensureBg2D(L);
+      ctx2d.drawImage(bg2d, 0, 0);
+
+      const padX = Math.round(10 * dpr);
+      const dotSz = Math.round(9 * dpr);
+      const yLine1 = Math.round(5 * dpr);
+      const yLine2 = yLine1 + atlasCellH + Math.round(3 * dpr);
+      const catPal = hudCat === 1 ? 2 : hudCat === 2 ? 3 : hudCat === 3 ? 4 : 5;
+      ctx2d.fillStyle = hudCat === 1 ? '#22c55e' : hudCat === 2 ? '#f59e0b' : hudCat === 3 ? '#ef4444' : '#38bdf8';
+      ctx2d.fillRect(padX, yLine1 + Math.round((atlasCellH - dotSz) * 0.5), dotSz, dotSz);
+      const tx1 = padX + dotSz + Math.round(7 * dpr);
+      drawAtlasBuf2D(ctx2d, hudLine1, hudLen1, tx1, yLine1, 0);
+      drawAtlasBuf2D(ctx2d, hudLine2, hudLen2, tx1, yLine2, catPal);
+      const yLine3 = yLine2 + atlasCellH + Math.round(3 * dpr);
+      drawAtlasBuf2D(ctx2d, hudLine3, hudLen3, tx1, yLine3, hudCat3 === 1 ? 2 : hudCat3 === 2 ? 3 : hudCat3 === 3 ? 4 : hudCat3 === 4 ? 7 : 1);
+
+      const refH = Math.round(Math.max(24 * dpr, L.laneH * 0.13));
+      const mainH = L.laneH - refH;
+      const rowH = Math.floor(mainH / ROWS);
+      const pitchPx = Math.round(44 * dpr);
+      const beltPx = COLS * pitchPx;
+      const tileW = Math.round(36 * dpr);
+      const tilePadY = Math.max(3, Math.round(rowH * 0.11));
+      const tileH = Math.max(10, rowH - tilePadY * 2);
+      const edgeW = Math.max(2, Math.round(2 * dpr));
+      const maxAccentH = Math.max(2, Math.round(3.5 * dpr));
+      const textPad = Math.max(1, Math.round(1.5 * dpr));
+      const tySpan = tileH - maxAccentH - atlasCellH - textPad * 2;
+      const tyCenter = Math.round((tileH - atlasCellH) * 0.5);
+      const minX = L.laneX0 - tileW;
+      const maxX = L.laneX0 + L.laneW;
+
+      ctx2d.save();
+      ctx2d.beginPath();
+      ctx2d.rect(L.laneX0, L.laneY0, L.laneW, L.laneH);
+      ctx2d.clip();
+
+      for (let col = 0; col < COLS; col++) {
+        let baseX = L.laneX0 + ((col * pitchPx + beltOffsetPx) % beltPx);
+        if (baseX > maxX) baseX -= beltPx;
+        const ci = col % 10;
+        const isTen = ci === 0;
+        const bodyHex = BAR_HEX[ci];
+        const accentHex = BAR_ACCENT_HEX[ci];
+        const accentH = Math.max(2, Math.round((isTen ? 3.5 : 2.5) * dpr));
+        const tyOff = tySpan > 0
+          ? maxAccentH + textPad + Math.round(tySpan * BAR_WAVE[ci])
+          : tyCenter;
+        for (let pass = 0; pass < 2; pass++) {
+          const x = baseX + pass * beltPx;
+          if (x > maxX || x + tileW < minX) continue;
+          for (let row = 0; row < ROWS; row++) {
+            const y = L.laneY0 + row * rowH + tilePadY;
+            ctx2d.fillStyle = bodyHex;
+            ctx2d.fillRect(x, y, tileW, tileH);
+            ctx2d.fillStyle = accentHex;
+            ctx2d.fillRect(x, y, tileW, accentH);
+            ctx2d.fillStyle = '#f8fafc';
+            ctx2d.fillRect(x + tileW - edgeW, y, edgeW, tileH);
+            const itemNum = row * COLS + col;
+            const d0 = DIGIT_ZERO + ((itemNum / 100) | 0);
+            const d1 = DIGIT_ZERO + (((itemNum / 10) | 0) % 10);
+            const d2 = DIGIT_ZERO + (itemNum % 10);
+            const tx = x + Math.round((tileW - edgeW - 3 * atlasCellW) * 0.5);
+            const ty = y + tyOff;
+            const yOff = 0;
+            const c0 = d0 - 32, c1 = d1 - 32, c2 = d2 - 32;
+            ctx2d.drawImage(atlasCanvas, (c0 & 15) * atlasCellW, yOff + (c0 >> 4) * atlasCellH, atlasCellW, atlasCellH, tx, ty, atlasCellW, atlasCellH);
+            ctx2d.drawImage(atlasCanvas, (c1 & 15) * atlasCellW, yOff + (c1 >> 4) * atlasCellH, atlasCellW, atlasCellH, tx + atlasCellW, ty, atlasCellW, atlasCellH);
+            ctx2d.drawImage(atlasCanvas, (c2 & 15) * atlasCellW, yOff + (c2 >> 4) * atlasCellH, atlasCellW, atlasCellH, tx + 2 * atlasCellW, ty, atlasCellW, atlasCellH);
+          }
+        }
+      }
+
+      // 60Hz ref lane
+      const refY0 = L.laneY0 + mainH;
+      const refBoxY = refY0 + Math.round(4 * dpr);
+      const refBoxH = Math.max(8, refH - Math.round(8 * dpr));
+      for (let col = 0; col < COLS; col += 2) {
+        let baseX = L.laneX0 + ((col * pitchPx + refOffsetPx) % beltPx);
+        if (baseX > maxX) baseX -= beltPx;
+        const refHex = BAR_REF_HEX[col % 10];
+        for (let pass = 0; pass < 2; pass++) {
+          const x = baseX + pass * beltPx;
+          if (x > maxX || x + tileW < minX) continue;
+          ctx2d.fillStyle = refHex;
+          ctx2d.fillRect(x, refBoxY, tileW, refBoxH);
+          ctx2d.fillStyle = '#f59e0b';
+          ctx2d.fillRect(x + tileW - edgeW, refBoxY, edgeW, refBoxH);
+        }
+      }
+      ctx2d.fillStyle = 'rgba(10,13,20,0.90)';
+      ctx2d.fillRect(L.laneX0 + Math.round(4 * dpr), refBoxY, Math.round(68 * dpr), refBoxH);
+      drawAtlasStr2D(ctx2d, fix60Hz ? '30Hz REF' : '60Hz REF', L.laneX0 + Math.round(8 * dpr), refY0 + Math.round((refH - atlasCellH) * 0.5), 3);
+      ctx2d.restore();
+
+      // Color Flip Panel
+      const fPad = Math.round(8 * dpr);
+      const lampH = Math.round(16 * dpr);
+      const gap = Math.round(6 * dpr);
+      const fx = L.flipX0 + fPad;
+      const codeCell = Math.max(4, Math.round(7 * dpr));
+      const codeY = L.flipY0 + fPad;
+      const fy = codeY + codeCell + gap;
+      const fw = L.flipW - fPad * 2;
+      const fh = Math.max(40, L.flipH - fPad * 2 - lampH - gap - codeCell - gap);
+      drawCode2D(ctx2d, fx, codeY, codeCell);
+      const isCyan = (flipStepCount & 1) === 0;
+      const hexA = isCyan ? '#00ffff' : '#ff0000';
+      const hexB = isCyan ? '#ff0000' : '#00ffff';
+      lastFlipColorHex = hexA;
+
+      if (flipMode === 0) {
+        const topH = Math.round((fh - gap) * 0.68);
+        const botY = fy + topH + gap;
+        const botH = fh - topH - gap;
+        ctx2d.fillStyle = GRAY_HEX;
+        ctx2d.fillRect(fx, fy, fw, topH);
+        drawVsyncLetters2D(ctx2d, fx, fy, fw, topH, hexA);
+        const w2 = Math.floor((fw - gap) * 0.5);
+        ctx2d.fillStyle = hexA;
+        ctx2d.fillRect(fx, botY, w2, botH);
+        ctx2d.fillStyle = hexB;
+        ctx2d.fillRect(fx + w2 + gap, botY, fw - w2 - gap, botH);
+        setFlipPatch((fx + w2 * 0.5) / dpr, (botY + botH * 0.5) / dpr, w2 / dpr, botH / dpr, (fx + 4) / dpr, (fy + 4) / dpr);
+      } else if (flipMode === 1) {
+        const bw = Math.round(8 * dpr);
+        ctx2d.fillStyle = GRAY_HEX;
+        ctx2d.fillRect(fx, fy, fw, fh);
+        ctx2d.fillStyle = hexA;
+        ctx2d.fillRect(fx + bw, fy + bw, fw - bw * 2, fh - bw * 2);
+        drawVsyncLetters2D(ctx2d, fx + bw, fy + bw, fw - bw * 2, fh - bw * 2, GRAY_HEX);
+        setFlipPatch((fx + bw + 6) / dpr, (fy + bw + 6) / dpr, (fw - bw * 2) / dpr, (fh - bw * 2) / dpr, (fx + 3) / dpr, (fy + 3) / dpr);
+      } else if (flipMode === 2) {
+        ctx2d.fillStyle = GRAY_HEX;
+        ctx2d.fillRect(fx, fy, fw, fh);
+        const bw = Math.round(6 * dpr);
+        const w2 = Math.floor((fw - bw * 2 - gap) * 0.5);
+        lastFlipColorHex = isCyan ? '#ffffff' : '#000000';
+        ctx2d.fillStyle = isCyan ? '#ffffff' : '#000000';
+        ctx2d.fillRect(fx + bw, fy + bw, w2, fh - bw * 2);
+        ctx2d.fillStyle = isCyan ? '#000000' : '#ffffff';
+        ctx2d.fillRect(fx + bw + w2 + gap, fy + bw, fw - bw * 2 - w2 - gap, fh - bw * 2);
+        setFlipPatch((fx + bw + w2 * 0.5) / dpr, (fy + fh * 0.5) / dpr, w2 / dpr, fh / dpr, (fx + 3) / dpr, (fy + 3) / dpr);
+      } else {
+        const gGap = Math.max(2, Math.round(4 * dpr));
+        const cw = Math.floor((fw - gGap * 3) / 4);
+        const ch = Math.floor((fh - gGap) / 2);
+        const phase8 = flipStepCount & 7;
+        for (let i = 0; i < 8; i++) {
+          const cx = fx + (i & 3) * (cw + gGap);
+          const cy = fy + (i >> 2) * (ch + gGap);
+          if (i === phase8) {
+            ctx2d.fillStyle = '#ecfdf5';
+            ctx2d.fillRect(cx, cy, cw, ch);
+            ctx2d.fillStyle = '#22c55e';
+            ctx2d.fillRect(cx + Math.round(2 * dpr), cy + Math.round(2 * dpr), Math.max(2, cw - Math.round(4 * dpr)), Math.max(2, ch - Math.round(4 * dpr)));
+            drawAtlasStr2D(ctx2d, String(i), cx + Math.floor((cw - atlasCellW) * 0.5), cy + Math.floor((ch - atlasCellH) * 0.5), 6);
+          } else {
+            ctx2d.fillStyle = '#141c2e';
+            ctx2d.fillRect(cx, cy, cw, ch);
+            drawAtlasStr2D(ctx2d, String(i), cx + Math.floor((cw - atlasCellW) * 0.5), cy + Math.floor((ch - atlasCellH) * 0.5), 1);
+          }
+        }
+        setFlipPatch((fx + cw * 0.5) / dpr, (fy + ch * 0.5) / dpr, cw / dpr, ch / dpr, (fx + 2) / dpr, (fy + 2) / dpr);
+      }
+
+      const lampY = fy + fh + gap;
+      let lampBg = '#162033', lampStr = scrState === 3 ? 'SCREEN + JS CLEAN' : 'JS CLEAN (SCREEN UNCHECKED)', lampPal = 1;
+      if (seenLampFrames > 0) {
+        seenLampFrames--;
+        if (seenLampMatched) { lampBg = '#22c55e'; lampStr = `SEEN #${seenJerks} MATCHED`; lampPal = 6; }
+        else { lampBg = '#d946ef'; lampStr = `SEEN #${seenJerks} UNCOUNTED (GPU/COMP)`; lampPal = 0; }
+      } else if (lampFrames > 0) {
+        lampFrames--;
+        if (lampKind === 1) { lampBg = '#ef4444'; lampStr = `JS DROP #${hardDrops}`; lampPal = 0; }
+        else if (lampKind === 2) { lampBg = '#f59e0b'; lampStr = `JS MICRO #${microJerks}`; lampPal = 6; }
+        else if (lampKind === 4) { lampBg = '#d946ef'; lampStr = `SCREEN SKIP #${scrSkipEvents}`; lampPal = 0; }
+        else { lampBg = '#c084fc'; lampStr = 'GPU OVERRUN'; lampPal = 6; }
+      }
+      ctx2d.fillStyle = lampBg;
+      ctx2d.fillRect(fx, lampY, fw, lampH);
+      drawAtlasStr2D(ctx2d, lampStr, fx + Math.round(6 * dpr), lampY + Math.round((lampH - atlasCellH) * 0.5), lampPal);
+
+      if (scopeOn && L.scopeH > 20) {
+        const sy = L.scopeY, sh = L.scopeH;
+        const topH = Math.round(sh * 0.68);
+        const botY = sy + topH, botH = sh - topH;
+        const midY = sy + topH * 0.5;
+        const scaleMs = (topH * 0.44) / 4.0;
+        const budBaseY = sy + sh - Math.round(2 * dpr);
+        const budScale = Math.max(1, botH - Math.round(6 * dpr)) / 10.0;
+
+        const plotX0 = Math.round(64 * dpr);
+        const plotW = Math.max(40, W - plotX0 - Math.round(6 * dpr));
+        const barW = Math.max(1, plotW / SCOPE_LEN);
+        const xStart = plotX0 + (SCOPE_LEN - sCount) * barW;
+        const startIdx = (sHead - sCount + SCOPE_LEN) % SCOPE_LEN;
+
+        for (let pass = 0; pass < 3; pass++) {
+          ctx2d.fillStyle = pass === 0 ? '#22c55e' : pass === 1 ? '#f59e0b' : '#ef4444';
+          for (let i = 0; i < sCount; i++) {
+            const idx = (startIdx + i) % SCOPE_LEN;
+            const fl = sFlags[idx];
+            const cls = (fl & 1) ? 2 : (fl & 2) ? 1 : 0;
+            if (cls !== pass) continue;
+            const dev = sDev[idx];
+            const cl = dev < -4 ? -4 : dev > 4 ? 4 : dev;
+            const y = midY - cl * scaleMs;
+            const x = xStart + i * barW;
+            const bw = Math.max(1, barW * 0.82);
+            ctx2d.fillRect(x, y < midY ? y : midY, bw, Math.max(dpr, Math.abs(y - midY)));
+            if (pass === 2) ctx2d.fillRect(x, sy + Math.round(2 * dpr), Math.max(2, bw), Math.round(3 * dpr));
+          }
+        }
+        const phSz = Math.max(2, Math.round(2 * dpr));
+        ctx2d.fillStyle = '#00ebff';
+        for (let i = 0; i < sCount; i++) {
+          const idx = (startIdx + i) % SCOPE_LEN;
+          const ph = sPhase[idx];
+          const phCl = ph < -4 ? -4 : ph > 4 ? 4 : ph;
+          ctx2d.fillRect(xStart + i * barW, Math.round(midY - phCl * scaleMs - phSz * 0.5), Math.max(phSz, barW * 0.82), phSz);
+        }
+        ctx2d.fillStyle = '#f047f0';
+        for (let i = 0; i < sCount; i++) {
+          const idx = (startIdx + i) % SCOPE_LEN;
+          if (sFlags[idx] & 8) ctx2d.fillRect(xStart + i * barW, botY - Math.round(4 * dpr), Math.max(2, barW * 0.82), Math.round(3 * dpr));
+        }
+        ctx2d.fillStyle = '#e879f9';
+        for (let i = 0; i < sCount; i++) {
+          const idx = (startIdx + i) % SCOPE_LEN;
+          if (sFlags[idx] & 32) ctx2d.fillRect(xStart + i * barW, sy + Math.round(7 * dpr), Math.max(2, barW * 0.82), Math.round(9 * dpr));
+        }
+        ctx2d.fillStyle = '#f59e0b';
+        for (let i = 0; i < sCount; i++) {
+          const idx = (startIdx + i) % SCOPE_LEN;
+          const lh = Math.min(10, Math.max(0, sLag[idx])) * budScale;
+          if (lh > 0.3) ctx2d.fillRect(xStart + i * barW, budBaseY - lh, Math.max(1, barW * 0.82), lh);
+        }
+        ctx2d.fillStyle = '#38bdf8';
+        for (let i = 0; i < sCount; i++) {
+          const idx = (startIdx + i) % SCOPE_LEN;
+          const lgMs = Math.min(10, Math.max(0, sLag[idx]));
+          const jh = Math.min(10 - lgMs, Math.max(0, sJs[idx])) * budScale;
+          const lh = lgMs * budScale;
+          if (jh > 0.3) ctx2d.fillRect(xStart + i * barW, budBaseY - lh - jh, Math.max(1, barW * 0.82), jh);
+        }
+      }
+    }
+
+    function buildSnapshot() {
+      const { dispHz, medRDt, rollHz } = computeStatus();
+      const p95RDt = ringTailPct(rDtRing, ringCount, ringHead, RING_CAP, 120, 0.95);
+      const medPDt = ringTailPct(pDtRing, ringCount, ringHead, RING_CAP, 60, 0.5);
+      const p95PDt = ringTailPct(pDtRing, ringCount, ringHead, RING_CAP, 120, 0.95);
+      const phaseP50 = ringTailPct(absPhaseRing, ringCount, ringHead, RING_CAP, 120, 0.5);
+      const phaseP95 = ringTailPct(absPhaseRing, ringCount, ringHead, RING_CAP, 120, 0.95);
+      const diffClockP95 = ringTailPct(diffClockRing, ringCount, ringHead, RING_CAP, 120, 0.95);
+      const medLag = ringTailPct(lagRing, ringCount, ringHead, RING_CAP, 60, 0.5);
+      const medJs = ringTailPct(jsRing, ringCount, ringHead, RING_CAP, 60, 0.5);
+      const jsP95 = ringTailPct(jsRing, ringCount, ringHead, RING_CAP, 120, 0.95);
+      const finishP95 = ringTailPct(finishRing, ringCount, ringHead, RING_CAP, 120, 0.95);
+      const medCommit = commitCount > 0 ? ringTailPct(commitRing, commitCount, commitHead, RING_CAP, 60, 0.5) : 0;
+      const commitP95 = commitCount > 0 ? ringTailPct(commitRing, commitCount, commitHead, RING_CAP, 120, 0.95) : 0;
+      const medGpu = gpuCount > 0 ? ringTailPct(gpuRing, gpuCount, gpuHead, RING_CAP, 60, 0.5) : null;
+      const p95Gpu = gpuCount > 0 ? ringTailPct(gpuRing, gpuCount, gpuHead, RING_CAP, 120, 0.95) : null;
+
+      const recentAnomalies = [];
+      const aStart = (anomHead - anomCount + ANOMALY_CAP) % ANOMALY_CAP;
+      for (let i = 0; i < anomCount; i++) {
+        const a = anomalies[(aStart + i) % ANOMALY_CAP];
+        recentAnomalies.push({ ...a });
+      }
+      const frames60 = [];
+      const fStart = (lfHead - lfCount + LAST_FRAMES_CAP) % LAST_FRAMES_CAP;
+      for (let i = 0; i < lfCount; i++) {
+        const f = lastFrames[(fStart + i) % LAST_FRAMES_CAP];
+        frames60.push({ ...f });
+      }
+
+      return {
+        app: '120hz-sync-test-fable',
+        renderer: env.isWorker ? 'worker' : rendererMode,
+        backend: env.isWorker ? (gl ? 'worker-gl' : 'worker-2d') : rendererMode,
+        glRendererStr,
+        stepMode,
+        speedCss,
+        fix60Hz,
+        stepPhysPx: Math.max(1, Math.round(speedCss * dpr)),
+        flipMode,
+        scopeOn,
+        gpuQueryOn,
+        hasGpuTimer,
+        paused,
+        status: statusText,
+        totalFrames,
+        visualSteps: flipStepCount,
+        olsHz: +olsHz.toFixed(4),
+        rollHz: +rollHz.toFixed(2),
+        dispHz: +dispHz.toFixed(4),
+        visualHz: +((fix60Hz && dispHz >= 100) ? dispHz * 0.5 : dispHz).toFixed(4),
+        idealMs: +lastIdealPeriod.toFixed(4),
+        medRDt: +medRDt.toFixed(3),
+        p95RDt: +p95RDt.toFixed(3),
+        medPDt: +medPDt.toFixed(3),
+        p95PDt: +p95PDt.toFixed(3),
+        phaseP50: +phaseP50.toFixed(3),
+        phaseP95: +phaseP95.toFixed(3),
+        phaseMax: +maxAbsPhaseMs.toFixed(3),
+        diffClockP95: +diffClockP95.toFixed(3),
+        eoRafMs: +eoRafMs.toFixed(3),
+        eoPerfMs: +eoPerfMs.toFixed(3),
+        beatActive,
+        medLag: +medLag.toFixed(3),
+        maxLagDevMs: +maxLagDevMs.toFixed(3),
+        medJs: +medJs.toFixed(3),
+        jsP95: +jsP95.toFixed(3),
+        finishP95: +finishP95.toFixed(3),
+        medCommit: +medCommit.toFixed(3),
+        commitP95: +commitP95.toFixed(3),
+        maxCommitMs: +maxCommitMs.toFixed(3),
+        medGpu: medGpu !== null ? +medGpu.toFixed(3) : null,
+        p95Gpu: p95Gpu !== null ? +p95Gpu.toFixed(3) : null,
+        sensMs,
+        hardDrops,
+        microJerks,
+        jitCount,
+        seenJerks,
+        seenMatched,
+        seenUncounted,
+        phaseSlips,
+        lateCommits,
+        commitStalls,
+        loafCount,
+        gpuOverruns,
+        cleanStreakFrames,
+        cleanStreakSec: +(dispHz > 0 ? cleanStreakFrames / dispHz : 0).toFixed(2),
+        bestStreakSec: +(dispHz > 0 ? bestCleanStreakFrames / dispHz : 0).toFixed(2),
+        beltOffsetPx: +beltOffsetPx.toFixed(3),
+        lastFlipColor: lastFlipColorHex,
+        flipPatchRectCss: { ...flipPatchRectCss },
+        codeRectCss: { ...codeRectCss },
+        screen: screenSnapshot(),
+        pres: {
+          on: presOn,
+          frames: presCount,
+          slips: presSlips,
+          sameSlot: presDups,
+          emptySlot: presGaps,
+          latencyMs: +presLatMs.toFixed(2),
+        },
+        seenEvents: seenEvents.map((s) => ({ ...s, recentFrames: s.recentFrames.slice() })),
+        recentAnomalies,
+        last60Frames: frames60,
+      };
+    }
+
+    function screenSnapshot() {
+      const now = performance.now();
+      const running = scrState === 3;
+      const elapsed = running ? Math.max(0.001, (now - scrStartPerfMs) / 1000) : 0;
+      const since = running ? Math.max(0, now - Math.max(scrLastSkipPerfMs, scrStartPerfMs)) : 0;
+      return {
+        state: SCR_STATE_NAMES[scrState] || 'off',
+        captureWidth: scrCapW,
+        captureHeight: scrCapH,
+        captureFps: +scrFps.toFixed(2),
+        framesRead: scrFrames,
+        elapsedSec: +elapsed.toFixed(2),
+        skipEvents: scrSkipEvents,
+        skippedFrames: scrSkippedFrames,
+        skippedPerSec: +(elapsed > 0 ? scrSkippedFrames / elapsed : 0).toFixed(3),
+        unsure: scrUncertain,
+        sameFrameTwice: scrRepeats,
+        shownStreakSec: +(since / 1000).toFixed(2),
+        bestShownStreakSec: +(Math.max(scrBestStreakMs, since) / 1000).toFixed(2),
+        decodeMs: +scrProcMs.toFixed(3),
+      };
+    }
+
+    function screenState(st, capW, capH) {
+      const next = st | 0;
+      if (next === 3 && scrState !== 3) {
+        scrStartPerfMs = performance.now();
+        scrLastSkipPerfMs = -1;
+        scrSkipEvents = 0; scrSkippedFrames = 0; scrUncertain = 0; scrRepeats = 0; scrBestStreakMs = 0;
+      }
+      scrState = next;
+      if (capW > 0) { scrCapW = capW; scrCapH = capH; }
+      lastHudTs = -9999;
+    }
+
+    function screenStats(m) {
+      scrFrames = m.frames | 0;
+      scrFps = +m.fps || 0;
+      scrRepeats = m.repeats | 0;
+      scrProcMs = +m.procMs || 0;
+    }
+
+    // A counter value went missing between two frames the capture did read: dv - 1 page frames never shown.
+    function screenSkip(m) {
+      if (scrState !== 3) return;
+      const now = performance.now();
+      const dv = m.dv | 0;
+      if (m.uncertain) {
+        scrUncertain++;
+        lastHudTs = -9999;
+        return;
+      }
+      const since = now - Math.max(scrLastSkipPerfMs, scrStartPerfMs);
+      if (since > scrBestStreakMs) scrBestStreakMs = since;
+      scrSkipEvents++;
+      scrSkippedFrames += Math.max(1, dv - 1);
+      scrLastDv = dv;
+      scrLastSkipPerfMs = now;
+      lastRealDetectPerfMs = now;
+      lampFrames = 24;
+      lampKind = 4;
+      if (sCount > 0) sFlags[(sHead - 1 + SCOPE_LEN) % SCOPE_LEN] |= 32;
+      if (lfCount > 0) lastFrames[(lfHead - 1 + LAST_FRAMES_CAP) % LAST_FRAMES_CAP].flags |= 32;
+      if (seenPendingTs > 0 && now - seenPendingTs <= 400) {
+        seenMatched++;
+        seenPendingTs = -1;
+        seenLampMatched = true;
+        seenLampFrames = 24;
+        if (pendingSeenEventIdx >= 0 && seenEvents[pendingSeenEventIdx]) {
+          seenEvents[pendingSeenEventIdx].matched = true;
+        }
+        pendingSeenEventIdx = -1;
+      }
+      recordAnomaly(now, 'screen-skip', lastRDt, lastPDt, lastPhaseErr, lastLag, lastLagDev, prevJsMs, dv - 1, lastIdealPeriod);
+      refreshHud(now, true);
+    }
+
+    // Chrome's estimate of the display time of frame `frame` (0 when the entry carried none).
+    function presResult(frame, pTime, paintTime) {
+      if (!trFrame || !(pTime > 0)) return;
+      const i = frame & TRACE_MASK;
+      if (trFrame[i] !== frame) return;
+      trPres[i] = pTime;
+      trPaint[i] = paintTime;
+      presCount++;
+      if (presNext === 0 || frame < presNext) presNext = frame;
+      while (presNext <= frame) {
+        const j = presNext & TRACE_MASK;
+        if (trFrame[j] === presNext && trPres[j] > 0) {
+          if (presPrevFrame === presNext - 1 && presPrevP > 0 && warmupLeft === 0) {
+            const d = trPres[j] - presPrevP;
+            const T = lastIdealPeriod;
+            if (d < 0.5 * T) { presSlips++; presDups++; }
+            else if (d > 1.6 * T) { presSlips++; presGaps++; }
+          }
+          presPrevFrame = presNext;
+          presPrevP = trPres[j];
+          presLatRing[presLatHead] = trPres[j] - trRaf[j];
+          presLatHead = (presLatHead + 1) & 63;
+          if (presLatCount < 64) presLatCount++;
+          if ((presNext & 31) === 0) presLatMs = ringTailPct(presLatRing, presLatCount, presLatHead, 64, 64, 0.5);
+        }
+        presNext++;
+      }
+    }
+
+    function traceDump() {
+      if (!trFrame) return null;
+      const last = totalFrames;
+      const first = Math.max(1, last - TRACE_CAP + 1);
+      const len = Math.max(0, last - first + 1);
+      const raf = new Array(len), now = new Array(len), end = new Array(len), pres = new Array(len), paint = new Array(len);
+      for (let f = first; f <= last; f++) {
+        const i = f & TRACE_MASK, k = f - first;
+        const ok = trFrame[i] === f;
+        raf[k] = ok ? trRaf[i] : 0;
+        now[k] = ok ? trNow[i] : 0;
+        end[k] = ok ? trEnd[i] : 0;
+        pres[k] = ok ? trPres[i] : 0;
+        paint[k] = ok ? trPaint[i] : 0;
+      }
+      return {
+        base: first, n: last, raf, now, end, pres, paint,
+        timeOrigin: performance.timeOrigin,
+        coi: !!globalThis.crossOriginIsolated,
+        renderer: rendererMode, fix60Hz, presOn,
+      };
+    }
+
+    if (postCh) {
+      postCh.port1.onmessage = () => {
+        if (!pendingCommit || paused || !rafId) {
+          pendingCommit = false;
+          return;
+        }
+        pendingCommit = false;
+        const now = performance.now();
+        const cMs = Math.max(0, now - pendingCommitJsEnd);
+        const fromRaf = Math.max(0, now - pendingCommitRafTs);
+        lastCommitMs = cMs;
+        lastCommitFromRafMs = fromRaf;
+        commitRing[commitHead] = cMs;
+        commitHead = (commitHead + 1) % RING_CAP;
+        if (commitCount < RING_CAP) commitCount++;
+        if (!pendingCommitWarmup && cMs > maxCommitMs) maxCommitMs = cMs;
+
+        if (pendingCommitLfIdx >= 0) {
+          const lf = lastFrames[pendingCommitLfIdx];
+          if (lf && lf.frame === pendingCommitFrame) {
+            lf.commitMs = +cMs.toFixed(3);
+            lf.commitEndMs = +fromRaf.toFixed(3);
+          }
+        }
+
+        const cDurThresh = Math.max(sensMs <= 1.0 ? 1.8 : 2.8, pendingCommitT * (sensMs <= 1.0 ? 0.25 : 0.35));
+        const cEndThresh = pendingCommitT * (sensMs <= 1.0 ? 0.75 : 0.85);
+        if (!pendingCommitWarmup && (cMs > cDurThresh || fromRaf > cEndThresh)) {
+          commitStalls++;
+          lateCommits++;
+          microJerks++;
+          cleanStreakFrames = 0;
+          lastRealDetectPerfMs = now;
+          if (lampKind !== 1 || lampFrames <= 0) {
+            lampFrames = 16;
+            lampKind = 2;
+          }
+          if (pendingCommitScopeIdx >= 0) {
+            sFlags[pendingCommitScopeIdx] |= 6;
+          }
+          if (pendingCommitLfIdx >= 0) {
+            const lf = lastFrames[pendingCommitLfIdx];
+            if (lf && lf.frame === pendingCommitFrame) lf.flags |= 6;
+          }
+          if (seenPendingTs > 0 && now - seenPendingTs <= 150) {
+            seenMatched++;
+            seenPendingTs = -1;
+            seenLampMatched = true;
+            seenLampFrames = 24;
+            if (pendingSeenEventIdx >= 0 && seenEvents[pendingSeenEventIdx]) {
+              seenEvents[pendingSeenEventIdx].matched = true;
+            }
+            pendingSeenEventIdx = -1;
+          }
+          recordAnomaly(now, 'commit-stall', lastRDt, lastPDt, lastPhaseErr, lastLag, lastLagDev, prevJsMs, fromRaf, pendingCommitT);
+          refreshHud(now, true);
+        }
+      };
+    }
+
+    function tick(rafTs) {
+      rafId = 0;
+      if (paused) return;
+      rafId = globalThis.requestAnimationFrame(tick);
+      pendingCommit = false;
+      const perfNow = performance.now();
+      totalFrames++;
+      const trI = totalFrames & TRACE_MASK;
+      if (trFrame) {
+        trFrame[trI] = totalFrames;
+        trRaf[trI] = rafTs;
+        trNow[trI] = perfNow;
+        trEnd[trI] = 0;
+        trPres[trI] = 0;
+        trPaint[trI] = 0;
+      }
+
+      let rDt = 0, pDt = 0, step = 0, phaseErr = 0, lag = 0, lagDev = 0, flags = 0;
+      let isWarmupTick = warmupLeft > 0;
+      let tickT = lastIdealPeriod;
+      let tickHardDrop = false, tickMicroJerk = false, tickLagLate = false, forceHudTick = false;
+      let pushedRingIdx = -1, pushedScopeIdx = -1;
+
+      if (lastRafTs > 0) {
+        rDt = rafTs - lastRafTs;
+        pDt = perfNow - lastPerfTs;
+        lag = perfNow - rafTs;
+        if (rDt > 0 && rDt < 500) {
+          if (ringCount < 20 || (totalFrames & 15) === 0) {
+            cachedLagMed = ringCount >= 12 ? ringTailPct(lagRing, ringCount, ringHead, RING_CAP, 60, 0.30) : lag;
+          }
+          const lagMed = ringCount >= 12 ? cachedLagMed : lag;
+          lagDev = lag - lagMed;
+          if (warmupLeft === 0 && ringCount >= 16 && lagDev > maxLagDevMs) maxLagDevMs = lagDev;
+
+          // Detect sustained refresh regime switches (60 <-> 120 Hz) without suppressing single hard drops at 120 Hz
+          const isFastRegime = olsPeriod > 11.5 && rDt < olsPeriod * 0.65 && rDt > 3.5;
+          const isSlowRegime = olsPeriod > 0 && rDt > olsPeriod * 1.45 && rDt < 50;
+          if (isFastRegime || isSlowRegime) {
+            const avgS = shiftCount > 0 ? shiftSum / shiftCount : rDt;
+            if (Math.abs(rDt - avgS) <= Math.max(2.0, avgS * 0.20)) {
+              shiftCount++;
+              shiftSum += rDt;
+            } else {
+              shiftCount = 1;
+              shiftSum = rDt;
+            }
+            if (shiftCount >= 12) {
+              resetOls(true);
+              evenHead = 0; evenCount = 0;
+              oddHead = 0; oddCount = 0;
+              eoRafMs = 0; eoPerfMs = 0; beatActive = false;
+              warmupLeft = 10;
+              cleanStreakFrames = 0;
+              prevRDt = 0;
+              shiftCount = 0;
+              shiftSum = 0;
+            }
+          } else {
+            shiftCount = 0;
+            shiftSum = 0;
+          }
+
+          const prevOlsPeriod = olsPeriod || lastLockedPeriod;
+          const olsRes = updateOls(rafTs, rDt);
+          step = olsRes.step;
+          phaseErr = olsRes.phaseErr;
+
+          pushedRingIdx = ringHead;
+          rDtRing[ringHead] = rDt;
+          pDtRing[ringHead] = pDt;
+          phaseRing[ringHead] = phaseErr;
+          absPhaseRing[ringHead] = Math.abs(phaseErr);
+          diffClockRing[ringHead] = Math.abs(pDt - rDt);
+          lagRing[ringHead] = lag;
+          jsRing[ringHead] = prevJsMs;
+          finishRing[ringHead] = Math.max(0, lag) + prevJsMs;
+          ringHead = (ringHead + 1) % RING_CAP;
+          if (ringCount < RING_CAP) ringCount++;
+
+          if (totalFrames & 1) {
+            oddRDtRing[oddHead] = rDt;
+            oddPDtRing[oddHead] = pDt;
+            oddHead = (oddHead + 1) % PARITY_CAP;
+            if (oddCount < PARITY_CAP) oddCount++;
+          } else {
+            evenRDtRing[evenHead] = rDt;
+            evenPDtRing[evenHead] = pDt;
+            evenHead = (evenHead + 1) % PARITY_CAP;
+            if (evenCount < PARITY_CAP) evenCount++;
+          }
+          if (evenCount >= 12 && oddCount >= 12 && (evenCount < 16 || (totalFrames & 15) === 0)) {
+            const eR = ringTailPct(evenRDtRing, evenCount, evenHead, PARITY_CAP, 32, 0.5);
+            const oR = ringTailPct(oddRDtRing, oddCount, oddHead, PARITY_CAP, 32, 0.5);
+            const eP = ringTailPct(evenPDtRing, evenCount, evenHead, PARITY_CAP, 32, 0.5);
+            const oP = ringTailPct(oddPDtRing, oddCount, oddHead, PARITY_CAP, 32, 0.5);
+            eoRafMs = Math.abs(eR - oR);
+            eoPerfMs = Math.abs(eP - oP);
+            beatActive = (eoRafMs > 0.85 || eoPerfMs > 1.2);
+          }
+
+          const T = prevOlsPeriod > 0 ? prevOlsPeriod : (olsPeriod > 0 ? olsPeriod : (rDt < 11 ? 8.333333 : 16.666667));
+          tickT = T;
+          lastIdealPeriod = T;
+          lastRDt = rDt;
+          lastPDt = pDt;
+          lastPhaseErr = phaseErr;
+          lastLag = lag;
+          lastLagDev = lagDev;
+
+          const isWarmup = warmupLeft > 0;
+          isWarmupTick = isWarmup;
+          if (warmupLeft > 0) warmupLeft--;
+
+          const suppressFastShift = isFastRegime && shiftCount > 0;
+          const rDtThresh = Math.max(sensMs, T * (sensMs / 8.333333));
+          const pDtBase = Math.max(0.75, sensMs * 1.25);
+          const pDtThresh = Math.max(pDtBase, T * (pDtBase / 8.333333));
+          const pairBase = Math.min(1.55, Math.max(0.70, sensMs * 1.10));
+          const pairThresh = Math.max(pairBase, T * (pairBase / 8.333333));
+          const phaseBase = Math.max(0.45, Math.min(1.05, sensMs * 0.82));
+          const phaseEff = olsCount >= 12 ? phaseBase : phaseBase + 0.30;
+          const phaseThresh = Math.max(phaseEff, T * (phaseEff / 8.333333));
+          const lagThresh = Math.max(0.45, Math.min(1.0, sensMs * 0.50));
+          const hardLagThresh = sensMs <= 1.0 ? 1.8 : 2.2;
+
+          const isHardDrop = !isWarmup && !suppressFastShift && (
+            rDt > T * 1.38 ||
+            rDt < T * 0.62 ||
+            step >= 2 ||
+            (olsRes.phaseReset && olsRes.wasLocked) ||
+            pDt > T * 1.45 ||
+            pDt < T * 0.50 ||
+            (ringCount >= 16 && lagDev > hardLagThresh)
+          );
+          const isLagLate = !isWarmup && ringCount >= 16 && lagDev > lagThresh;
+          const isPhaseSlip = !isWarmup && !suppressFastShift && olsRes.wasLocked && Math.abs(phaseErr) > phaseThresh;
+          const isPairDrift = !isWarmup && !suppressFastShift && prevRDt > 0 && Math.abs((rDt + prevRDt) - 2 * T) > pairThresh;
+          const isBeatFrame = beatActive && (Math.abs(rDt - T) > 0.85 || Math.abs(pDt - T) > 1.0);
+          const isDiffClock = !isWarmup && Math.abs(pDt - rDt) > 1.2;
+          const isMicroJerk = !isWarmup && !isHardDrop && !suppressFastShift && (
+            Math.abs(rDt - T) > rDtThresh ||
+            Math.abs(pDt - T) > pDtThresh ||
+            isPairDrift ||
+            isBeatFrame ||
+            isPhaseSlip ||
+            isLagLate
+          );
+          const isJit = !isWarmup && !isHardDrop && !suppressFastShift && (
+            Math.abs(rDt - T) > 0.50 ||
+            (olsRes.wasLocked && Math.abs(phaseErr) > 0.50) ||
+            Math.abs(pDt - T) > 0.75
+          );
+
+          tickHardDrop = isHardDrop;
+          tickMicroJerk = isMicroJerk;
+          tickLagLate = isLagLate;
+
+          if (!isWarmup && olsRes.wasLocked && Math.abs(phaseErr) > maxAbsPhaseMs) {
+            maxAbsPhaseMs = Math.abs(phaseErr);
+          }
+          if (isLagLate) lateCommits++;
+          if (isPhaseSlip) phaseSlips++;
+          if (isJit) {
+            jitCount++;
+            lastJitPerfMs = perfNow;
+          }
+
+          let seenResolved = false;
+          if (isHardDrop || isMicroJerk) {
+            lastRealDetectPerfMs = perfNow;
+            if (seenPendingTs > 0 && perfNow - seenPendingTs <= 150) {
+              seenMatched++;
+              seenPendingTs = -1;
+              seenLampMatched = true;
+              seenLampFrames = 24;
+              seenResolved = true;
+              if (pendingSeenEventIdx >= 0 && seenEvents[pendingSeenEventIdx]) {
+                seenEvents[pendingSeenEventIdx].matched = true;
+              }
+              pendingSeenEventIdx = -1;
+            }
+          }
+          if (seenPendingTs > 0 && perfNow - seenPendingTs > 150) {
+            seenUncounted++;
+            seenPendingTs = -1;
+            seenLampMatched = false;
+            seenLampFrames = 30;
+            seenResolved = true;
+            if (pendingSeenEventIdx >= 0 && seenEvents[pendingSeenEventIdx]) {
+              seenEvents[pendingSeenEventIdx].matched = false;
+            }
+            pendingSeenEventIdx = -1;
+          }
+
+          if (isHardDrop) {
+            hardDrops++;
+            cleanStreakFrames = 0;
+            lampFrames = 20;
+            lampKind = 1;
+            recordAnomaly(perfNow, 'hard-drop', rDt, pDt, phaseErr, lag, lagDev, prevJsMs, Math.max(0, lag) + prevJsMs, T);
+          } else if (isMicroJerk) {
+            microJerks++;
+            cleanStreakFrames = 0;
+            lampFrames = 16;
+            lampKind = 2;
+            const kind = isPhaseSlip ? 'phase-slip' : isLagLate ? 'late-commit' : isPairDrift ? 'pair-drift' : isBeatFrame ? 'beat-jerk' : 'micro-jerk';
+            recordAnomaly(perfNow, kind, rDt, pDt, phaseErr, lag, lagDev, prevJsMs, Math.max(0, lag) + prevJsMs, T);
+          } else if (!isWarmup) {
+            if (!suppressFastShift && !beatActive) {
+              cleanStreakFrames++;
+              if (cleanStreakFrames > bestCleanStreakFrames) bestCleanStreakFrames = cleanStreakFrames;
+            } else {
+              cleanStreakFrames = 0;
+            }
+          }
+
+          flags = (isHardDrop ? 1 : 0) | (isMicroJerk ? 2 : 0) | (isLagLate ? 4 : 0) | (isDiffClock ? 8 : 0) | (isPhaseSlip ? 16 : 0);
+          pushedScopeIdx = sHead;
+          sDev[sHead] = rDt - T;
+          sPhase[sHead] = phaseErr;
+          sLag[sHead] = lag;
+          sJs[sHead] = prevJsMs;
+          sFlags[sHead] = flags;
+          sHead = (sHead + 1) % SCOPE_LEN;
+          if (sCount < SCOPE_LEN) sCount++;
+          forceHudTick = isHardDrop || isMicroJerk || seenResolved;
+          prevRDt = rDt;
+        } else {
+          // Visible stall (>= 500ms) or invalid/non-monotonic timestamp (<= 0ms)
+          const isWarmup = warmupLeft > 0;
+          if (warmupLeft > 0) warmupLeft--;
+          if (!isWarmup) {
+            hardDrops++;
+            cleanStreakFrames = 0;
+            lampFrames = 20;
+            lampKind = 1;
+            lastRealDetectPerfMs = perfNow;
+            tickHardDrop = true;
+            flags = 1;
+            recordAnomaly(perfNow, rDt >= 500 ? 'stall' : 'bad-ts', rDt, pDt, 0, lag, 0, prevJsMs, 0, lastIdealPeriod);
+            forceHudTick = true;
+          }
+          if (rDt >= 500) {
+            if (lastLockedPeriod > 0) reanchorOls(rafTs, lastLockedPeriod);
+            else resetOls(false);
+          }
+          if (seenPendingTs > 0 && perfNow - seenPendingTs > 150) {
+            seenUncounted++;
+            seenPendingTs = -1;
+            seenLampMatched = false;
+            seenLampFrames = 30;
+            if (pendingSeenEventIdx >= 0 && seenEvents[pendingSeenEventIdx]) {
+              seenEvents[pendingSeenEventIdx].matched = false;
+            }
+            pendingSeenEventIdx = -1;
+          }
+          prevRDt = 0;
+        }
+      }
+      lastRafTs = rafTs;
+      lastPerfTs = perfNow;
+
+      // Advance belt offset using selected Step Clock (in 60 Hz mode, step strictly every >= 13.0 ms while rendering every VSYNC)
+      const shouldStep = !fix60Hz || lastStepRafTs === 0 || (rafTs - lastStepRafTs) >= 13.0;
+      if (shouldStep) {
+        const stepDtRaf = (lastStepRafTs > 0 && rafTs > lastStepRafTs)
+          ? (rafTs - lastStepRafTs)
+          : (fix60Hz ? 16.666667 : (rDt > 0 ? rDt : 1000 / 120));
+        const stepDtPerf = (lastStepPerfTs > 0 && perfNow > lastStepPerfTs)
+          ? (perfNow - lastStepPerfTs)
+          : stepDtRaf;
+        lastStepRafTs = rafTs;
+        lastStepPerfTs = perfNow;
+        flipStepCount++;
+
+        const pitchPx = Math.round(44 * dpr);
+        const beltPx = COLS * pitchPx;
+        const stepPhys = Math.max(1, Math.round(speedCss * dpr));
+        const Tref = olsPeriod > 0 ? olsPeriod : (1000 / 120);
+        const stepTref = (fix60Hz && Tref < 11) ? Tref * 2 : Tref;
+        let deltaPx = stepPhys;
+        if (stepMode === 'vsync') {
+          const steps = stepDtRaf > 0 ? Math.max(1, Math.min(6, Math.round(stepDtRaf / stepTref))) : 1;
+          deltaPx = steps * stepPhys;
+        } else if (stepMode === 'raf') {
+          const dtC = Math.max(1, Math.min(50, stepDtRaf));
+          deltaPx = stepPhys * (dtC / (1000 / 120));
+        } else if (stepMode === 'perf') {
+          const dtC = Math.max(1, Math.min(50, stepDtPerf));
+          deltaPx = stepPhys * (dtC / (1000 / 120));
+        }
+        beltOffsetPx = (beltOffsetPx + deltaPx) % beltPx;
+        if ((flipStepCount & 1) === 0) refOffsetPx = beltOffsetPx;
+      }
+
+      refreshHud(perfNow, forceHudTick);
+      if (rendererMode === 'webgl2' && gl) drawFrameGL(perfNow);
+      else if (ctx2d) drawFrame2D();
+      if (presOn && env.presMark) env.presMark(totalFrames);
+
+      const perfEnd = performance.now();
+      if (trFrame) trEnd[trI] = perfEnd;
+      const jsNow = Math.max(0, perfEnd - perfNow);
+      prevJsMs = jsNow;
+      const finishNow = Math.max(0, lag) + jsNow;
+      if (pushedRingIdx >= 0) {
+        jsRing[pushedRingIdx] = jsNow;
+        finishRing[pushedRingIdx] = finishNow;
+      }
+      if (pushedScopeIdx >= 0) {
+        sJs[pushedScopeIdx] = jsNow;
+        const finishDeadline = Math.min(tickT * 0.65, sensMs <= 1.2 ? 3.5 : 4.5);
+        if (!isWarmupTick && (jsNow > tickT * 0.65 || finishNow > finishDeadline)) {
+          if (!tickLagLate) lateCommits++;
+          if (!tickHardDrop && !tickMicroJerk) {
+            microJerks++;
+            cleanStreakFrames = 0;
+            lampFrames = 16;
+            lampKind = 2;
+            lastRealDetectPerfMs = perfEnd;
+            recordAnomaly(perfEnd, 'late-commit', rDt, pDt, phaseErr, lag, lagDev, jsNow, finishNow, tickT);
+            refreshHud(perfEnd, true);
+          }
+          flags |= 4 | (tickHardDrop ? 0 : 2);
+          sFlags[pushedScopeIdx] = flags;
+        }
+      }
+
+      const curLfIdx = lfHead;
+      const lf = lastFrames[curLfIdx];
+      lf.frame = totalFrames;
+      lf.rDt = +rDt.toFixed(3);
+      lf.pDt = +pDt.toFixed(3);
+      lf.phaseErr = +phaseErr.toFixed(3);
+      lf.lag = +lag.toFixed(3);
+      lf.jsMs = +jsNow.toFixed(3);
+      lf.finishMs = +finishNow.toFixed(3);
+      lf.commitMs = 0;
+      lf.commitEndMs = 0;
+      lf.beltOffsetPx = +beltOffsetPx.toFixed(3);
+      lf.flipColor = lastFlipColorHex;
+      lf.flags = flags;
+      lfHead = (lfHead + 1) % LAST_FRAMES_CAP;
+      if (lfCount < LAST_FRAMES_CAP) lfCount++;
+
+      const probeCommit = postCh && (totalFrames <= 6 || (totalFrames & 15) === 0 || lagDev > 0.30 || jsNow > 1.5 || tickHardDrop || tickMicroJerk);
+      if (probeCommit) {
+        pendingCommit = true;
+        pendingCommitFrame = totalFrames;
+        pendingCommitRafTs = rafTs;
+        pendingCommitJsEnd = perfEnd;
+        pendingCommitT = tickT;
+        pendingCommitWarmup = isWarmupTick || lastRafTs === 0 || totalFrames < 3;
+        pendingCommitScopeIdx = pushedScopeIdx;
+        pendingCommitLfIdx = curLfIdx;
+        postCh.port2.postMessage(0);
+      }
+
+      if (env.isWorker && env.postSnapshot && (totalFrames === 20 || (totalFrames % 60 === 0) || (flags & 1) || ((flags & 2) && perfNow - lastPostTs > 250))) {
+        lastPostTs = perfNow;
+        env.postSnapshot(buildSnapshot());
+      }
+    }
+
+    function resetTelemetry() {
+      pendingCommit = false;
+      ringHead = 0; ringCount = 0;
+      commitHead = 0; commitCount = 0;
+      gpuHead = 0; gpuCount = 0;
+      evenHead = 0; evenCount = 0;
+      oddHead = 0; oddCount = 0;
+      sHead = 0; sCount = 0;
+      anomHead = 0; anomCount = 0;
+      lfHead = 0; lfCount = 0;
+      seenEvents.length = 0;
+      hardDrops = 0; microJerks = 0; jitCount = 0; phaseSlips = 0; lateCommits = 0; commitStalls = 0; loafCount = 0; gpuOverruns = 0;
+      seenJerks = 0; seenMatched = 0; seenUncounted = 0;
+      lastRealDetectPerfMs = -99999; lastJitPerfMs = -99999; seenPendingTs = -1; pendingSeenEventIdx = -1;
+      seenLampFrames = 0; seenLampMatched = false;
+      maxLagDevMs = 0; maxAbsPhaseMs = 0; maxCommitMs = 0;
+      lastCommitMs = 0; lastCommitFromRafMs = 0;
+      eoRafMs = 0; eoPerfMs = 0; beatActive = false; cachedLagMed = 0;
+      cleanStreakFrames = 0; bestCleanStreakFrames = 0;
+      lampFrames = 0; lampKind = 0;
+      shiftCount = 0; shiftSum = 0;
+      lastRafTs = 0; lastPerfTs = 0; prevJsMs = 0; prevRDt = 0;
+      lastStepRafTs = 0; lastStepPerfTs = 0; flipStepCount = 0;
+      scrSkipEvents = 0; scrSkippedFrames = 0; scrUncertain = 0; scrRepeats = 0; scrBestStreakMs = 0;
+      scrLastSkipPerfMs = -1; scrStartPerfMs = performance.now();
+      presCount = 0; presSlips = 0; presDups = 0; presGaps = 0;
+      presNext = 0; presPrevFrame = -1; presPrevP = 0; presLatHead = 0; presLatCount = 0; presLatMs = 0;
+      warmupLeft = 60;
+      lastHudTs = -9999;
+      resetOls(true);
+    }
+
+    function markSeen() {
+      const nowMs = performance.now();
+      seenJerks++;
+      const matched = nowMs - lastRealDetectPerfMs <= 750;
+      const matchedViaJitOnly = !matched && (nowMs - lastJitPerfMs <= 750);
+      const { dispHz } = computeStatus();
+      const recentFrames = [];
+      const take = Math.min(lfCount, 12);
+      const fStart = (lfHead - take + LAST_FRAMES_CAP) % LAST_FRAMES_CAP;
+      for (let i = 0; i < take; i++) {
+        recentFrames.push({ ...lastFrames[(fStart + i) % LAST_FRAMES_CAP] });
+      }
+      if (seenEvents.length >= SEEN_CAP) {
+        seenEvents.shift();
+        if (pendingSeenEventIdx >= 0) pendingSeenEventIdx--;
+      }
+      seenEvents.push({
+        seq: seenJerks,
+        frame: totalFrames,
+        tSec: +((nowMs - startPerfMs) / 1000).toFixed(2),
+        matched: matched ? true : null,
+        matchedViaJitOnly,
+        status: statusText,
+        sensMs,
+        olsHz: +olsHz.toFixed(4),
+        streakSecBefore: +(dispHz > 0 ? cleanStreakFrames / dispHz : 0).toFixed(2),
+        hardDrops,
+        microJerks,
+        commitStalls,
+        recentFrames,
+      });
+
+      if (matched) {
+        seenMatched++;
+        seenPendingTs = -1;
+        pendingSeenEventIdx = -1;
+        seenLampMatched = true;
+        seenLampFrames = 24;
+      } else {
+        seenPendingTs = nowMs;
+        pendingSeenEventIdx = seenEvents.length - 1;
+        seenLampMatched = false;
+        seenLampFrames = 24;
+      }
+      refreshHud(nowMs, true);
+      if (env.isWorker && env.postSnapshot) env.postSnapshot(buildSnapshot());
+    }
+
+    function start(opts) {
+      canvas = opts.canvas;
+      W = opts.width; H = opts.height; cssW = opts.cssW; cssH = opts.cssH; dpr = opts.dpr;
+      rendererMode = opts.rendererMode === 'canvas2d' ? 'canvas2d' : 'webgl2';
+      stepMode = opts.stepMode || 'fixed';
+      speedCss = opts.speedCss || 8;
+      sensMs = Number(opts.sensMs) > 0 ? Number(opts.sensMs) : 1.2;
+      fix60Hz = !!opts.fix60Hz;
+      flipMode = opts.flipMode || 0;
+      scopeOn = opts.scopeOn !== undefined ? !!opts.scopeOn : true;
+      gpuQueryOn = !!opts.gpuQueryOn;
+      preserveDrawingBuffer = !!opts.preserveDrawingBuffer;
+      canvas.width = W;
+      canvas.height = H;
+      gl = null;
+      ctx2d = null;
+      bg2d = null;
+      if (rendererMode === 'webgl2') {
+        let ok = false;
+        try { ok = initGL(); } catch { ok = false; }
+        if (!ok) {
+          rendererMode = 'canvas2d';
+        }
+      }
+      if (rendererMode === 'canvas2d') {
+        ctx2d = canvas.getContext('2d', { alpha: false, desynchronized: !preserveDrawingBuffer });
+        buildAtlas(dpr, true);
+        glRendererStr = 'canvas-2d';
+      }
+      if (!env.isWorker && !loafObserver && typeof PerformanceObserver === 'function') {
+        try {
+          const supported = PerformanceObserver.supportedEntryTypes;
+          if (!supported || supported.indexOf('long-animation-frame') >= 0) {
+            loafObserver = new PerformanceObserver((list) => {
+              if (paused || warmupLeft > 0) return;
+              const entries = list.getEntries();
+              for (let i = 0; i < entries.length; i++) {
+                const e = entries[i];
+                if (e && e.duration >= 50) {
+                  const now = performance.now();
+                  loafCount++;
+                  hardDrops++;
+                  cleanStreakFrames = 0;
+                  lastRealDetectPerfMs = now;
+                  lampFrames = 20;
+                  lampKind = 1;
+                  recordAnomaly(now, 'loaf', lastRDt, lastPDt, lastPhaseErr, lastLag, lastLagDev, prevJsMs, e.duration, lastIdealPeriod);
+                  refreshHud(now, true);
+                }
+              }
+            });
+            loafObserver.observe({ type: 'long-animation-frame', buffered: false });
+          }
+        } catch {
+          loafObserver = null;
+        }
+      }
+      resetTelemetry();
+      updateLayout();
+      if (!paused && !rafId) rafId = globalThis.requestAnimationFrame(tick);
+      if (env.isWorker && env.postSnapshot) env.postSnapshot(buildSnapshot());
+    }
+
+    function stop() {
+      pendingCommit = false;
+      if (rafId) {
+        globalThis.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      if (loafObserver) {
+        try { loafObserver.disconnect(); } catch {}
+        loafObserver = null;
+      }
+      gl = null;
+      rectVao = null; rectBuf = null; textVao = null; textBuf = null;
+      for (let i = 0; i < 3; i++) {
+        rectVaos[i] = null; rectBufs[i] = null;
+        textVaos[i] = null; textBufs[i] = null;
+      }
+      ctx2d = null;
+      bg2d = null;
+    }
+
+    function resize(w, h, cw, ch, nextDpr) {
+      W = w; H = h; cssW = cw; cssH = ch;
+      const dprChanged = nextDpr !== dpr;
+      dpr = nextDpr;
+      if (canvas) { canvas.width = W; canvas.height = H; }
+      if (dprChanged) {
+        if (rendererMode === 'webgl2') uploadAtlasGL(dpr);
+        else buildAtlas(dpr, true);
+      }
+      bg2d = null;
+      lastHudTs = -9999;
+      updateLayout();
+    }
+
+    return {
+      start,
+      stop,
+      resize,
+      reset: () => { resetTelemetry(); if (env.isWorker && env.postSnapshot) env.postSnapshot(buildSnapshot()); },
+      setStepMode: (m) => { stepMode = m; lastHudTs = -9999; },
+      setSpeed: (s) => { speedCss = s; lastHudTs = -9999; },
+      setSens: (ms) => { sensMs = Math.max(0.25, Math.min(4.0, Number(ms) || 1.2)); bg2d = null; lastHudTs = -9999; },
+      setFix60Hz: (on) => {
+        const next = !!on;
+        if (next === fix60Hz) return;
+        fix60Hz = next;
+        resetTelemetry();
+        bg2d = null;
+        if (env.isWorker && env.postSnapshot) env.postSnapshot(buildSnapshot());
+      },
+      markSeen,
+      setFlipMode: (f) => { flipMode = f; bg2d = null; },
+      setScope: (on) => { scopeOn = !!on; bg2d = null; updateLayout(); },
+      setGpuQuery: (on) => { gpuQueryOn = !!on; syncGpuQueryExt(); lastHudTs = -9999; },
+      setPaused: (p) => {
+        paused = !!p;
+        pendingCommit = false;
+        if (!paused) {
+          lastRafTs = 0; lastPerfTs = 0; prevRDt = 0; lastStepRafTs = 0; lastStepPerfTs = 0; warmupLeft = 15; resetOls(false);
+          if (!rafId) rafId = globalThis.requestAnimationFrame(tick);
+        } else if (rafId) {
+          globalThis.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        if (env.isWorker && env.postSnapshot) env.postSnapshot(buildSnapshot());
+      },
+      onVisibilityResume: () => {
+        pendingCommit = false;
+        lastRafTs = 0; lastPerfTs = 0; prevRDt = 0; lastStepRafTs = 0; lastStepPerfTs = 0; warmupLeft = 20; resetOls(false);
+      },
+      snapshot: buildSnapshot,
+      screenState,
+      screenStats,
+      screenSkip,
+      setPresProbe: (on) => {
+        presOn = !!on && !!env.presMark;
+        presNext = 0; presPrevFrame = -1; presPrevP = 0; presLatHead = 0; presLatCount = 0; presLatMs = 0;
+        lastHudTs = -9999;
+      },
+      presResult,
+      trace: traceDump,
+    };
+  }
+
+  function workerBootstrap() {
+    const engine = createSync120Engine({
+      isWorker: true,
+      makeCanvas: (w, h) => new OffscreenCanvas(w, h),
+      postSnapshot: (snap) => self.postMessage({ type: 'snap', snap }),
+    });
+    self.onmessage = (ev) => {
+      const m = ev.data;
+      if (!m) return;
+      if (m.type === 'init') engine.start(m);
+      else if (m.type === 'resize') engine.resize(m.width, m.height, m.cssW, m.cssH, m.dpr);
+      else if (m.type === 'step') engine.setStepMode(m.stepMode);
+      else if (m.type === 'speed') engine.setSpeed(m.speedCss);
+      else if (m.type === 'sens') engine.setSens(m.sensMs);
+      else if (m.type === 'fix60') engine.setFix60Hz(m.fix60Hz);
+      else if (m.type === 'seen') engine.markSeen();
+      else if (m.type === 'flip') engine.setFlipMode(m.flipMode);
+      else if (m.type === 'scope') engine.setScope(m.scopeOn);
+      else if (m.type === 'gpu') engine.setGpuQuery(m.gpuQueryOn);
+      else if (m.type === 'pause') engine.setPaused(m.paused);
+      else if (m.type === 'reset') engine.reset();
+      else if (m.type === 'snap') self.postMessage({ type: 'snap', snap: engine.snapshot() });
+      else if (m.type === 'visResume') engine.onVisibilityResume();
+      else if (m.type === 'scrState') engine.screenState(m.state, m.capW, m.capH);
+      else if (m.type === 'scrStats') engine.screenStats(m);
+      else if (m.type === 'scrSkip') engine.screenSkip(m);
+    };
+  }
+
+  // =========================================================================
+  // 1b. Screen check worker: reads the code strip out of captured screen frames
+  // =========================================================================
+  function screenCheckWorkerMain() {
+    const CELLS = 26;
+    let bc = null;                 // {x0, yMid, cell, hgt} in capture pixels
+    let locating = false, lastLocateMs = -1e9, badRun = 0;
+    let prevV = -1, lossSince = 0;
+    let frames = 0, decoded = 0, bad = 0, skipEvents = 0, skippedFrames = 0, repeats = 0, uncertain = 0;
+    let winStartMs = 0, winFrames = 0, winDecoded = 0, winGaps = 0, fps = 0, capW = 0, capH = 0;
+    let procSum = 0, procN = 0, procMs = 0, procMax = 0;
+    let state = 'starting', slow = false, anySurface = false;
+    let small = null, useCanvas = false, cvs = null, c2d = null;
+
+    const isM = (r, g, b) => r > 95 && b > 95 && g < 70;
+    const isG = (r, g, b) => g > 95 && r < 70 && b < 70;
+    const chk = (v) => (~((v & 15) ^ ((v >> 4) & 15) ^ ((v >> 8) & 15) ^ ((v >> 12) & 15))) & 15;
+
+    function setState(next) {
+      if (next === state) return;
+      state = next;
+      self.postMessage({ type: 'state', state, capW, capH });
+    }
+
+    // Finder: four equal runs magenta, green, magenta, green; then 20 cells; then green, magenta.
+    function findCode(d, w, h) {
+      let best = null;
+      for (let y = 1; y < h; y += 2) {
+        const row = y * w * 4;
+        for (let x = 0; x < w - 40; x += 2) {
+          let o = row + x * 4;
+          if (!isM(d[o], d[o + 1], d[o + 2])) continue;
+          let xs = x;
+          while (xs > 0) {
+            const q = row + (xs - 1) * 4;
+            if (isM(d[q], d[q + 1], d[q + 2])) xs--; else break;
+          }
+          let cx = xs, ok = true, mn = 1e9, mx = 0, runsEnd = xs;
+          for (let k = 0; k < 4; k++) {
+            let len = 0;
+            while (cx < w) {
+              o = row + cx * 4;
+              const r = d[o], g = d[o + 1], b = d[o + 2];
+              if ((k & 1) === 0 ? isM(r, g, b) : isG(r, g, b)) { len++; cx++; } else break;
+            }
+            if (len < 3 || len > 160) { ok = false; break; }
+            if (len < mn) mn = len;
+            if (len > mx) mx = len;
+            runsEnd = cx;
+            if (k === 3) break;
+            let skip = 0;
+            while (cx < w && skip < 4) {
+              o = row + cx * 4;
+              const r = d[o], g = d[o + 1], b = d[o + 2];
+              if (isM(r, g, b) || isG(r, g, b)) break;
+              cx++; skip++;
+            }
+          }
+          if (!ok || mx - mn > Math.max(3, mn >> 1)) { x = cx; continue; }
+          const cell = (runsEnd - xs) / 4;
+          const gx = Math.round(xs + cell * 24.5), mx2 = Math.round(xs + cell * 25.5);
+          if (mx2 >= w) { x = cx; continue; }
+          const og = row + gx * 4, om = row + mx2 * 4;
+          if (!isG(d[og], d[og + 1], d[og + 2]) || !isM(d[om], d[om + 1], d[om + 2])) { x = cx; continue; }
+          const sx = Math.round(xs + cell * 0.5);
+          let top = y, bot = y;
+          while (top > 0) {
+            const q = ((top - 1) * w + sx) * 4;
+            if (isM(d[q], d[q + 1], d[q + 2])) top--; else break;
+          }
+          while (bot < h - 1) {
+            const q = ((bot + 1) * w + sx) * 4;
+            if (isM(d[q], d[q + 1], d[q + 2])) bot++; else break;
+          }
+          const cand = { x0: xs, yMid: (top + bot) / 2, cell, hgt: bot - top + 1 };
+          if (decode(d, w, h, cand) >= 0 && (!best || cand.cell > best.cell)) best = cand;
+          x = cx;
+        }
+      }
+      return best;
+    }
+
+    // Returns the 16-bit counter, -1 when the finder cells are not where expected, -2 on a bad check.
+    function decode(d, w, h, geo) {
+      const yy = Math.max(1, Math.min(h - 2, Math.round(geo.yMid)));
+      for (let k = 0; k < 4; k++) {
+        const cx = Math.max(1, Math.min(w - 2, Math.round(geo.x0 + geo.cell * (k + 0.5))));
+        const o = (yy * w + cx) * 4;
+        const r = d[o], g = d[o + 1], b = d[o + 2];
+        if ((k & 1) === 0 ? !isM(r, g, b) : !isG(r, g, b)) return -1;
+      }
+      let bits = 0;
+      for (let i = 0; i < 20; i++) {
+        const cx = Math.max(1, Math.min(w - 2, Math.round(geo.x0 + geo.cell * (4 + i + 0.5))));
+        let sum = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          const o = ((yy + dy) * w + cx - 1) * 4;
+          sum += d[o] + d[o + 1] + d[o + 2] + d[o + 4] + d[o + 5] + d[o + 6] + d[o + 8] + d[o + 9] + d[o + 10];
+        }
+        bits = (bits << 1) | (sum > 85 * 27 ? 1 : 0);
+      }
+      const v = bits >> 4;
+      return (bits & 15) === chk(v) ? v : -2;
+    }
+
+    async function grab(frame, rect) {
+      const w = rect ? rect.width : frame.codedWidth;
+      const h = rect ? rect.height : frame.codedHeight;
+      if (!useCanvas) {
+        try {
+          const need = w * h * 4;
+          let buf;
+          if (rect) {
+            if (!small || small.length < need) small = new Uint8Array(need);
+            buf = small;
+          } else {
+            buf = new Uint8Array(need);
+          }
+          await frame.copyTo(buf, rect ? { rect, format: 'RGBA' } : { format: 'RGBA' });
+          return { data: buf, w, h };
+        } catch (e) {
+          useCanvas = true;
+        }
+      }
+      if (!cvs || cvs.width !== w || cvs.height !== h) {
+        cvs = new OffscreenCanvas(w, h);
+        c2d = cvs.getContext('2d', { willReadFrequently: true });
+      }
+      if (rect) c2d.drawImage(frame, rect.x, rect.y, w, h, 0, 0, w, h);
+      else c2d.drawImage(frame, 0, 0);
+      return { data: c2d.getImageData(0, 0, w, h).data, w, h };
+    }
+
+    function tickStats(nowMs) {
+      if (winStartMs === 0) { winStartMs = nowMs; return; }
+      const span = nowMs - winStartMs;
+      if (span < 500) return;
+      fps = (winFrames * 1000) / span;
+      procMs = procN > 0 ? procSum / procN : 0;
+      // A capture that delivers every other frame shows a gap at nearly every read: do not call those skips.
+      if (winDecoded >= 20) {
+        const ratio = winGaps / winDecoded;
+        if (!slow && ratio > 0.6) { slow = true; setState('slow'); }
+        else if (slow && ratio < 0.3) { slow = false; setState(bc ? 'running' : 'locating'); }
+      }
+      self.postMessage({ type: 'stats', frames, decoded, bad, skipEvents, skippedFrames, uncertain, repeats, fps, procMs, procMax, capW, capH, cell: bc ? bc.cell : 0, viaCanvas: useCanvas });
+      winStartMs = nowMs; winFrames = 0; winDecoded = 0; winGaps = 0; procSum = 0; procN = 0; procMax = 0;
+    }
+
+    async function process(frame) {
+      const t0 = performance.now();
+      try {
+        frames++; winFrames++;
+        capW = frame.codedWidth; capH = frame.codedHeight;
+        if (!bc) {
+          lossSince++;
+          if (locating || t0 - lastLocateMs < 600) return;
+          locating = true;
+          lastLocateMs = t0;
+          const full = await grab(frame, null);
+          const found = findCode(full.data, full.w, full.h);
+          locating = false;
+          if (found) { bc = found; badRun = 0; prevV = -1; slow = false; setState('running'); }
+          else setState('notfound');
+          return;
+        }
+        const pad = 4;
+        const rx = Math.max(0, Math.floor(bc.x0 - pad)) & ~1;
+        const ry = Math.max(0, Math.floor(bc.yMid - bc.hgt / 2 - pad)) & ~1;
+        let rw = (Math.ceil(bc.cell * CELLS + 2 * pad) + 3) & ~1;
+        let rh = (Math.ceil(bc.hgt + 2 * pad) + 3) & ~1;
+        if (rx + rw > capW) rw = (capW - rx) & ~1;
+        if (ry + rh > capH) rh = (capH - ry) & ~1;
+        const g = await grab(frame, { x: rx, y: ry, width: rw, height: rh });
+        const v = decode(g.data, g.w, g.h, { x0: bc.x0 - rx, yMid: bc.yMid - ry, cell: bc.cell });
+        if (v < 0) {
+          bad++; badRun++; lossSince++;
+          if (badRun >= 24) { bc = null; prevV = -1; setState('locating'); }
+          return;
+        }
+        badRun = 0; decoded++; winDecoded++;
+        if (prevV >= 0) {
+          const dv = (v - prevV) & 0xffff;
+          if (dv === 0) {
+            repeats++;
+          } else if (dv >= 2 && dv <= 600) {
+            winGaps++;
+            const unsure = lossSince > 0;
+            if (!slow) {
+              skipEvents++;
+              if (unsure) uncertain++; else skippedFrames += dv - 1;
+              self.postMessage({ type: 'skip', dv, v, uncertain: unsure });
+            }
+          }
+        }
+        prevV = v;
+        lossSince = 0;
+      } catch (e) {
+        bad++; lossSince++;
+      } finally {
+        try { frame.close(); } catch (e2) { /* already closed */ }
+        const dt = performance.now() - t0;
+        procSum += dt; procN++;
+        if (dt > procMax) procMax = dt;
+        // A read that took most of a frame interval may have let the queue in front of us overflow.
+        if (dt > 7) lossSince++;
+        tickStats(t0);
+      }
+    }
+
+    async function readLoop(readable) {
+      const reader = readable.getReader();
+      for (;;) {
+        const r = await reader.read();
+        if (r.done) break;
+        await process(r.value);
+      }
+      self.postMessage({ type: 'ended' });
+    }
+
+    let chain = Promise.resolve(), queued = 0;
+    self.onmessage = (ev) => {
+      const m = ev.data;
+      if (!m) return;
+      if (m.type === 'readable') {
+        readLoop(m.readable).catch((e) => self.postMessage({ type: 'error', message: String(e) }));
+      } else if (m.type === 'frame') {
+        if (queued >= 3) { try { m.frame.close(); } catch (e) { /* ignore */ } lossSince++; return; }
+        queued++;
+        chain = chain.then(() => process(m.frame)).then(() => { queued--; }, () => { queued--; });
+      } else if (m.type === 'loss') {
+        lossSince += m.n | 0;
+      } else if (m.type === 'resync') {
+        prevV = -1; lossSince = 0;
+      } else if (m.type === 'relocate') {
+        bc = null; prevV = -1;
+      }
+    };
+  }
+
+  // =========================================================================
+  // 2. Main-Thread Page Host, Controls, COOP Flip & Diagnostics
+  // =========================================================================
+  const urlObj = new URL(window.location.href);
+  const preserveParam = urlObj.searchParams.get('preserve') === '1';
+  if (urlObj.searchParams.has('n') && window.history && typeof window.history.replaceState === 'function') {
+    try {
+      urlObj.searchParams.delete('n');
+      window.history.replaceState(null, '', urlObj.toString());
+    } catch {}
+  }
+
+  const inIframe = (() => { try { return window.self !== window.top; } catch { return true; } })();
+
+  function measureQuantum() {
+    const steps = [];
+    const t0 = performance.now();
+    let prev = t0;
+    let guard = 0;
+    while (steps.length < 32 && prev - t0 < 3 && guard < 100000) {
+      let cur = performance.now();
+      while (cur === prev && cur - t0 < 3 && guard++ < 100000) cur = performance.now();
+      if (cur > prev) steps.push(cur - prev);
+      prev = cur;
+    }
+    if (!steps.length) return 1;
+    steps.sort((a, b) => a - b);
+    const med = steps[steps.length >> 1];
+    const good = steps.filter((d) => d >= 0.4 * med && d <= 1.6 * med);
+    const q = good.length ? Math.min(...good) : steps[0];
+    return Math.round(q * 1000) / 1000;
+  }
+
+  const dprInit = Math.min(2, window.devicePixelRatio || 1);
+  const timerQuantumMs = measureQuantum();
+  const envBadge = document.getElementById('env-badge');
+  envBadge.textContent = `DPR ${dprInit} · q=${timerQuantumMs}ms · COI=${!!window.crossOriginIsolated}${inIframe ? ' · iframe' : ''}`;
+
+  const stageWrap = document.getElementById('stage-wrap');
+  let stageCanvas = document.getElementById('stage');
+  const diagDrawer = document.getElementById('diag-drawer');
+  const diagPre = document.getElementById('diag-pre');
+  const btnWorker = document.getElementById('btn-worker');
+  const btnFlip = document.getElementById('btn-flip');
+  const btnScope = document.getElementById('btn-scope');
+  const btnGpu = document.getElementById('btn-gpu');
+  const btnPause = document.getElementById('btn-pause');
+  const btnCoop = document.getElementById('btn-coop');
+  const btnCopy = document.getElementById('btn-copy');
+
+  const renBtns = [...document.querySelectorAll('[data-ren]')];
+  const stepBtns = [...document.querySelectorAll('[data-step]')];
+  const spdBtns = [...document.querySelectorAll('[data-spd]')];
+  const sensBtns = [...document.querySelectorAll('[data-sens]')];
+  const btnSeen = document.getElementById('btn-seen');
+  const btn60hz = document.getElementById('btn-60hz');
+  const FLIP_NAMES = ['VSYNC C/R', 'Full Pad C/R', 'B/W 60Hz', '8-Cell 0-7'];
+
+  const workerSupported = typeof Worker === 'function' && typeof OffscreenCanvas === 'function' && typeof HTMLCanvasElement.prototype.transferControlToOffscreen === 'function';
+  if (!workerSupported) {
+    btnWorker.disabled = true;
+    btnWorker.title = 'OffscreenCanvas / Worker unavailable';
+  }
+
+  let curRenderer = 'webgl2';
+  let curStepMode = 'fixed';
+  let curSpeedCss = 8;
+  let curSensMs = 1.2;
+  let curFix60Hz = false;
+  let curFlipMode = 0;
+  let curScopeOn = true;
+  let curGpuQueryOn = false;
+  let curPaused = false;
+  let W = 960, H = 540, cssW = 960, cssH = 540, dpr = dprInit;
+
+  let mainEngine = createSync120Engine({
+    isWorker: false,
+    makeCanvas: (w, h) => {
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      return c;
+    },
+    postSnapshot: null,
+    presMark: (frame) => presMark(frame),
+  });
+
+  let activeWorker = null;
+  let workerBlobUrl = '';
+  let lastWorkerSnap = null;
+
+  function measureStage() {
+    const rect = stageWrap.getBoundingClientRect();
+    cssW = Math.max(280, Math.round(rect.width || 960));
+    cssH = Math.max(240, Math.round(rect.height || 540));
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    W = Math.max(280, Math.round(cssW * dpr));
+    H = Math.max(240, Math.round(cssH * dpr));
+  }
+
+  function replaceCanvas() {
+    const fresh = document.createElement('canvas');
+    fresh.id = 'stage';
+    fresh.setAttribute('role', 'img');
+    fresh.setAttribute('aria-label', stageCanvas.getAttribute('aria-label'));
+    stageWrap.replaceChild(fresh, stageCanvas);
+    stageCanvas = fresh;
+    return fresh;
+  }
+
+  function teardown() {
+    mainEngine.stop();
+    if (activeWorker) {
+      try { activeWorker.terminate(); } catch {}
+      activeWorker = null;
+    }
+    if (workerBlobUrl) {
+      try { URL.revokeObjectURL(workerBlobUrl); } catch {}
+      workerBlobUrl = '';
+    }
+  }
+
+  function setRenderer(mode) {
+    if (mode === 'worker' && !workerSupported) mode = 'webgl2';
+    teardown();
+    const canvasEl = replaceCanvas();
+    measureStage();
+
+    if (mode === 'worker') {
+      try {
+        const off = canvasEl.transferControlToOffscreen();
+        const src = `${createSync120Engine.toString()}\n(${workerBootstrap.toString()})();`;
+        workerBlobUrl = URL.createObjectURL(new Blob([src], { type: 'application/javascript' }));
+        activeWorker = new Worker(workerBlobUrl);
+        activeWorker.onmessage = (ev) => {
+          if (ev.data && ev.data.type === 'snap') lastWorkerSnap = ev.data.snap;
+        };
+        activeWorker.onerror = () => {
+          btnWorker.disabled = true;
+          setRenderer('webgl2');
+        };
+        curRenderer = 'worker';
+        activeWorker.postMessage({
+          type: 'init',
+          canvas: off,
+          width: W,
+          height: H,
+          cssW,
+          cssH,
+          dpr,
+          rendererMode: 'webgl2',
+          stepMode: curStepMode,
+          speedCss: curSpeedCss,
+          sensMs: curSensMs,
+          fix60Hz: curFix60Hz,
+          flipMode: curFlipMode,
+          scopeOn: curScopeOn,
+          gpuQueryOn: curGpuQueryOn,
+          preserveDrawingBuffer: preserveParam,
+        }, [off]);
+      } catch {
+        btnWorker.disabled = true;
+        mode = 'webgl2';
+      }
+    }
+
+    if (mode !== 'worker') {
+      curRenderer = mode;
+      mainEngine.start({
+        canvas: canvasEl,
+        width: W,
+        height: H,
+        cssW,
+        cssH,
+        dpr,
+        rendererMode: mode,
+        stepMode: curStepMode,
+        speedCss: curSpeedCss,
+        sensMs: curSensMs,
+        fix60Hz: curFix60Hz,
+        flipMode: curFlipMode,
+        scopeOn: curScopeOn,
+        gpuQueryOn: curGpuQueryOn,
+        preserveDrawingBuffer: preserveParam,
+      });
+      if (curPaused) mainEngine.setPaused(true);
+    }
+
+    for (const b of renBtns) b.setAttribute('aria-pressed', String(b.dataset.ren === curRenderer));
+    // A fresh engine (or a fresh worker) knows nothing about a running screen check, and its frame counter restarts.
+    engineScreen({ type: 'scrState', state: curScrState, capW: 0, capH: 0 });
+    if (scr && scr.worker) scr.worker.postMessage({ type: 'resync' });
+    syncPresProbe();
+  }
+
+  function setStepMode(m) {
+    curStepMode = m;
+    for (const b of stepBtns) b.setAttribute('aria-pressed', String(b.dataset.step === curStepMode));
+    if (curRenderer === 'worker' && activeWorker) activeWorker.postMessage({ type: 'step', stepMode: curStepMode });
+    else mainEngine.setStepMode(curStepMode);
+  }
+
+  function setSpeed(s) {
+    curSpeedCss = Number(s) || 8;
+    for (const b of spdBtns) b.setAttribute('aria-pressed', String(Number(b.dataset.spd) === curSpeedCss));
+    if (curRenderer === 'worker' && activeWorker) activeWorker.postMessage({ type: 'speed', speedCss: curSpeedCss });
+    else mainEngine.setSpeed(curSpeedCss);
+  }
+
+  function setSens(ms) {
+    curSensMs = Math.max(0.25, Math.min(4.0, Number(ms) || 1.2));
+    for (const b of sensBtns) b.setAttribute('aria-pressed', String(Math.abs(Number(b.dataset.sens) - curSensMs) < 0.01));
+    if (curRenderer === 'worker' && activeWorker) activeWorker.postMessage({ type: 'sens', sensMs: curSensMs });
+    else mainEngine.setSens(curSensMs);
+  }
+
+  function setFix60Hz(on) {
+    curFix60Hz = !!on;
+    if (btn60hz) {
+      btn60hz.setAttribute('aria-pressed', String(curFix60Hz));
+      btn60hz.textContent = `60 Hz: ${curFix60Hz ? 'ON' : 'OFF'}`;
+    }
+    if (curRenderer === 'worker' && activeWorker) activeWorker.postMessage({ type: 'fix60', fix60Hz: curFix60Hz });
+    else mainEngine.setFix60Hz(curFix60Hz);
+    if (diagDrawer.open) refreshDiagnostics();
+  }
+
+  function markSeen() {
+    if (curRenderer === 'worker' && activeWorker) activeWorker.postMessage({ type: 'seen' });
+    else mainEngine.markSeen();
+    if (diagDrawer.open) refreshDiagnostics();
+  }
+
+  function setFlipMode(idx) {
+    curFlipMode = ((idx % 4) + 4) % 4;
+    btnFlip.textContent = `Flip: ${FLIP_NAMES[curFlipMode]}`;
+    if (curRenderer === 'worker' && activeWorker) activeWorker.postMessage({ type: 'flip', flipMode: curFlipMode });
+    else mainEngine.setFlipMode(curFlipMode);
+  }
+
+  function setScope(on) {
+    curScopeOn = !!on;
+    btnScope.setAttribute('aria-pressed', String(curScopeOn));
+    btnScope.textContent = `Scope: ${curScopeOn ? 'ON' : 'OFF'}`;
+    if (curRenderer === 'worker' && activeWorker) activeWorker.postMessage({ type: 'scope', scopeOn: curScopeOn });
+    else mainEngine.setScope(curScopeOn);
+  }
+
+  function setGpuQuery(on) {
+    curGpuQueryOn = !!on;
+    btnGpu.setAttribute('aria-pressed', String(curGpuQueryOn));
+    btnGpu.textContent = `GPU Query: ${curGpuQueryOn ? 'ON' : 'OFF'}`;
+    if (curRenderer === 'worker' && activeWorker) activeWorker.postMessage({ type: 'gpu', gpuQueryOn: curGpuQueryOn });
+    else mainEngine.setGpuQuery(curGpuQueryOn);
+  }
+
+  function setPaused(p) {
+    curPaused = !!p;
+    btnPause.setAttribute('aria-pressed', String(curPaused));
+    btnPause.textContent = curPaused ? 'Resume' : 'Pause';
+    if (curRenderer === 'worker' && activeWorker) activeWorker.postMessage({ type: 'pause', paused: curPaused });
+    else mainEngine.setPaused(curPaused);
+    if (curPaused || diagDrawer.open) refreshDiagnostics();
+  }
+
+  function resetAll() {
+    if (curRenderer === 'worker' && activeWorker) activeWorker.postMessage({ type: 'reset' });
+    else mainEngine.reset();
+    if (diagDrawer.open) refreshDiagnostics();
+  }
+
+  // ---- Screen check: read the canvas's own frame counter back off the composited screen ----
+  const btnScreen = document.getElementById('btn-screen');
+  const btnPres = document.getElementById('btn-pres');
+  const screenNote = document.getElementById('screen-note');
+  const SCR_CODE = { starting: 1, locating: 2, running: 3, notfound: 4, slow: 5 };
+  const anySurfaceParam = urlObj.searchParams.get('scrany') === '1';
+  let scr = null;
+  let curScrState = 0;
+  let lastScrStats = null;
+
+  function engineScreen(msg) {
+    if (curRenderer === 'worker' && activeWorker) { activeWorker.postMessage(msg); return; }
+    if (msg.type === 'scrState') mainEngine.screenState(msg.state, msg.capW, msg.capH);
+    else if (msg.type === 'scrStats') mainEngine.screenStats(msg);
+    else if (msg.type === 'scrSkip') mainEngine.screenSkip(msg);
+  }
+
+  function setScrState(st, capW, capH) {
+    curScrState = st;
+    engineScreen({ type: 'scrState', state: st, capW: capW || 0, capH: capH || 0 });
+    const on = st !== 0 && st !== 6 && st !== 7;
+    btnScreen.setAttribute('aria-pressed', String(on));
+    btnScreen.textContent = `Screen check: ${on ? 'ON' : 'OFF'}`;
+    if (!screenNote) return;
+    if (st === 3) screenNote.innerHTML = '<strong>Screen check is on.</strong> The third HUD line counts page frames that never appeared on the shared screen. Capturing costs the window server a little work of its own; the command-line recorder in <code>tools/frame-truth</code> reads only the code strip and is lighter.';
+    else if (st === 1 || st === 2) screenNote.innerHTML = '<strong>Screen check:</strong> looking for the code strip on the shared screen…';
+    else if (st === 4) screenNote.innerHTML = '<strong>Screen check:</strong> the code strip is not on the shared screen. Share the entire screen this page is on, and keep the strip above the VSYNC pad uncovered. If the shared picture is black, the browser lacks the system permission to record the screen (macOS: System Settings, Privacy &amp; Security, Screen &amp; System Audio Recording).';
+    else if (st === 5) screenNote.innerHTML = '<strong>Screen check:</strong> the capture delivers fewer frames than the page draws, so single frames cannot be judged. Use <code>tools/frame-truth</code> instead.';
+    else if (st === 6) screenNote.innerHTML = '<strong>Screen check is not available in this browser</strong> (it needs <code>getDisplayMedia</code>, <code>MediaStreamTrackProcessor</code> and WebCodecs: Chrome or Edge on a desktop). Use <code>tools/frame-truth</code> for a recording from outside the browser.';
+    else if (st === 7) screenNote.innerHTML = '<strong>Screen check needs an entire screen.</strong> A shared window or tab is captured before the window server composites it, so it cannot show what the window server drops.';
+    else screenNote.innerHTML = '<strong>Screen check is off.</strong> Everything in the first two HUD lines is measured inside JavaScript and stops at <code>requestAnimationFrame</code>. Press <strong>Screen check</strong>, share the entire screen this page is on, and the third HUD line counts the frames that were really shown.';
+  }
+
+  function stopScreenCheck(finalState) {
+    if (scr) {
+      try { if (scr.timer) clearInterval(scr.timer); } catch {}
+      try { if (scr.reader) scr.reader.cancel(); } catch {}
+      try { if (scr.track) scr.track.stop(); } catch {}
+      try { if (scr.worker) scr.worker.terminate(); } catch {}
+      try { if (scr.url) URL.revokeObjectURL(scr.url); } catch {}
+      scr = null;
+    }
+    setScrState(finalState || 0);
+  }
+
+  async function startScreenCheck() {
+    if (scr) return;
+    const md = navigator.mediaDevices;
+    if (!md || typeof md.getDisplayMedia !== 'function' || typeof MediaStreamTrackProcessor !== 'function' || typeof VideoFrame !== 'function') {
+      setScrState(6);
+      return;
+    }
+    setScrState(1);
+    let stream = null;
+    try {
+      const scale = window.devicePixelRatio || 1;
+      stream = await md.getDisplayMedia({
+        video: {
+          displaySurface: 'monitor',
+          frameRate: { ideal: 120, max: 120 },
+          width: { ideal: Math.round(window.screen.width * scale) },
+          height: { ideal: Math.round(window.screen.height * scale) },
+        },
+        audio: false,
+        monitorTypeSurfaces: 'include',
+        selfBrowserSurface: anySurfaceParam ? 'include' : 'exclude',
+        surfaceSwitching: 'exclude',
+        systemAudio: 'exclude',
+      });
+    } catch {
+      setScrState(0);
+      return;
+    }
+    const track = stream.getVideoTracks()[0];
+    const settings = track.getSettings ? track.getSettings() : {};
+    if (!anySurfaceParam && settings.displaySurface && settings.displaySurface !== 'monitor') {
+      try { track.stop(); } catch {}
+      setScrState(7);
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([`(${screenCheckWorkerMain.toString()})();`], { type: 'application/javascript' }));
+    const worker = new Worker(url);
+    scr = { stream, track, worker, url, timer: 0, reader: null, lastDropped: 0, settings };
+    worker.onmessage = (ev) => {
+      const m = ev.data;
+      if (!m || !scr || scr.worker !== worker) return;
+      if (m.type === 'state') {
+        setScrState(SCR_CODE[m.state] || 2, m.capW, m.capH);
+      } else if (m.type === 'skip') {
+        engineScreen({ type: 'scrSkip', dv: m.dv, uncertain: m.uncertain });
+      } else if (m.type === 'stats') {
+        lastScrStats = m;
+        engineScreen({ type: 'scrStats', frames: m.frames, fps: m.fps, repeats: m.repeats, procMs: m.procMs });
+      } else if (m.type === 'ended' || m.type === 'error') {
+        stopScreenCheck(0);
+      }
+    };
+    track.addEventListener('ended', () => stopScreenCheck(0));
+    setScrState(2);
+    const processor = new MediaStreamTrackProcessor({ track, maxBufferSize: 3 });
+    let handedOver = false;
+    try {
+      worker.postMessage({ type: 'readable', readable: processor.readable }, [processor.readable]);
+      handedOver = true;
+    } catch {
+      handedOver = false;
+    }
+    if (!handedOver) {
+      const reader = processor.readable.getReader();
+      scr.reader = reader;
+      (async () => {
+        try {
+          for (;;) {
+            const r = await reader.read();
+            if (r.done) break;
+            worker.postMessage({ type: 'frame', frame: r.value }, [r.value]);
+          }
+        } catch {}
+        if (scr && scr.worker === worker) stopScreenCheck(0);
+      })();
+    }
+    // Frames the browser's own capture path dropped make the next gap in the counter unprovable.
+    scr.timer = setInterval(() => {
+      if (!scr || scr.worker !== worker) return;
+      try {
+        const st = track.stats;
+        if (st && typeof st.totalFrames === 'number') {
+          const dropped = Math.max(0, st.totalFrames - st.deliveredFrames - st.discardedFrames) + (st.discardedFrames || 0);
+          if (dropped > scr.lastDropped) worker.postMessage({ type: 'loss', n: dropped - scr.lastDropped });
+          scr.lastDropped = dropped;
+        }
+      } catch {}
+    }, 500);
+  }
+
+  function setScreenCheck(on) {
+    if (on) return startScreenCheck();
+    stopScreenCheck(0);
+    return Promise.resolve();
+  }
+
+  // ---- Presentation probe: Chrome's own per-frame display-slot estimate, via Element Timing ----
+  let presHost = null, presObs = null, curPresOn = false;
+  const presPool = [];
+  const presSupported = typeof PerformanceObserver === 'function'
+    && Array.isArray(PerformanceObserver.supportedEntryTypes)
+    && PerformanceObserver.supportedEntryTypes.indexOf('element') >= 0;
+
+  // Detach and re-attach one of eight tiny elements: a fresh layout object is a fresh first paint,
+  // so Element Timing reports the presentation time of exactly this frame.
+  function presMark(frame) {
+    if (!presHost) return;
+    const el = presPool[frame & 7];
+    el.remove();
+    el.setAttribute('elementtiming', 'f' + frame);
+    presHost.appendChild(el);
+  }
+
+  function syncPresProbe() {
+    const active = curPresOn && curRenderer !== 'worker';
+    mainEngine.setPresProbe(active);
+    if (!btnPres) return;
+    btnPres.disabled = !presSupported;
+    btnPres.setAttribute('aria-pressed', String(curPresOn));
+    btnPres.textContent = `Pres probe: ${curPresOn ? (curRenderer === 'worker' ? 'n/a' : 'ON') : 'OFF'}`;
+  }
+
+  function setPresProbe(on) {
+    curPresOn = !!on && presSupported;
+    if (curPresOn && !presHost) {
+      presHost = document.createElement('div');
+      presHost.id = 'pres-host';
+      presHost.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(presHost);
+      for (let i = 0; i < 8; i++) {
+        const el = document.createElement('span');
+        el.textContent = '.';
+        presPool.push(el);
+      }
+      presObs = new PerformanceObserver((list) => {
+        const es = list.getEntries();
+        for (let i = 0; i < es.length; i++) {
+          const e = es[i];
+          const id = e.identifier;
+          if (!id || id.charCodeAt(0) !== 102) continue;
+          mainEngine.presResult(parseInt(id.slice(1), 10), e.presentationTime || e.renderTime || 0, e.paintTime || 0);
+        }
+      });
+      presObs.observe({ type: 'element', buffered: false });
+    }
+    syncPresProbe();
+  }
+
+  function getReportObj() {
+    const snap = curRenderer === 'worker' ? (lastWorkerSnap || {}) : mainEngine.snapshot();
+    return {
+      url: window.location.href,
+      frame: inIframe ? 'iframe' : 'top-level',
+      crossOriginIsolated: !!window.crossOriginIsolated,
+      timerQuantumMs,
+      dpr,
+      viewport: `${window.innerWidth}x${window.innerHeight}`,
+      screens: { extended: !!(window.screen && window.screen.isExtended), width: window.screen.width, height: window.screen.height },
+      screenCheckCapture: lastScrStats ? { ...lastScrStats, settings: scr ? scr.settings : null } : null,
+      ...snap,
+    };
+  }
+
+  function refreshDiagnostics() {
+    if (curRenderer === 'worker' && activeWorker) activeWorker.postMessage({ type: 'snap' });
+    diagPre.textContent = JSON.stringify(getReportObj(), null, 2);
+  }
+
+  // Bind controls
+  const linkGuide = document.getElementById('link-guide');
+  const guideModal = document.getElementById('guide-modal');
+  const btnCloseGuide = document.getElementById('btn-close-guide');
+  if (linkGuide && guideModal && typeof guideModal.showModal === 'function') {
+    linkGuide.addEventListener('click', (ev) => {
+      if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
+      ev.preventDefault();
+      if (!guideModal.open) guideModal.showModal();
+    });
+    if (btnCloseGuide) btnCloseGuide.addEventListener('click', () => guideModal.close());
+    guideModal.addEventListener('click', (ev) => {
+      if (ev.target === guideModal) guideModal.close();
+    });
+  }
+
+  for (const b of renBtns) b.addEventListener('click', () => setRenderer(b.dataset.ren));
+  for (const b of stepBtns) b.addEventListener('click', () => setStepMode(b.dataset.step));
+  for (const b of spdBtns) b.addEventListener('click', () => setSpeed(Number(b.dataset.spd)));
+  for (const b of sensBtns) b.addEventListener('click', () => setSens(Number(b.dataset.sens)));
+  if (btnSeen) btnSeen.addEventListener('click', markSeen);
+  if (btnScreen) btnScreen.addEventListener('click', () => { setScreenCheck(!scr); });
+  if (btnPres) btnPres.addEventListener('click', () => setPresProbe(!curPresOn));
+  if (btn60hz) btn60hz.addEventListener('click', () => setFix60Hz(!curFix60Hz));
+  document.addEventListener('keydown', (ev) => {
+    if (ev.code !== 'Space' || ev.repeat) return;
+    if (guideModal && guideModal.open) return;
+    const tag = ev.target && ev.target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON' || tag === 'A') return;
+    ev.preventDefault();
+    markSeen();
+  });
+  btnFlip.addEventListener('click', () => setFlipMode(curFlipMode + 1));
+  btnScope.addEventListener('click', () => setScope(!curScopeOn));
+  btnGpu.addEventListener('click', () => setGpuQuery(!curGpuQueryOn));
+  btnPause.addEventListener('click', () => setPaused(!curPaused));
+  document.getElementById('btn-reset').addEventListener('click', resetAll);
+  document.getElementById('btn-refresh-diag').addEventListener('click', refreshDiagnostics);
+  diagDrawer.addEventListener('toggle', () => { if (diagDrawer.open) refreshDiagnostics(); });
+
+  document.getElementById('btn-fs').addEventListener('click', async () => {
+    try {
+      if (document.fullscreenElement || document.webkitFullscreenElement) {
+        await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      } else {
+        await (stageWrap.requestFullscreen || stageWrap.webkitRequestFullscreen).call(stageWrap);
+      }
+    } catch {}
+  });
+
+  // COOP/COEP Flip via scoped Service Worker
+  const swFile = './120hz-sync-fable-coi-sw.js';
+  const swScope = './120hz-sync-test-fable.html';
+  (async () => {
+    if (!window.isSecureContext || !('serviceWorker' in navigator) || inIframe) {
+      btnCoop.disabled = true;
+      btnCoop.title = inIframe ? 'COOP Flip unavailable inside iframe' : 'Requires HTTPS';
+      return;
+    }
+    try {
+      const r = await fetch(swFile, { method: 'HEAD', cache: 'no-cache' });
+      if (!r.ok) btnCoop.disabled = true;
+    } catch {
+      btnCoop.disabled = true;
+    }
+    if (window.crossOriginIsolated) btnCoop.textContent = 'COOP: Isolated (Flip)';
+  })();
+
+  btnCoop.addEventListener('click', async () => {
+    try {
+      const targetCoi = !window.crossOriginIsolated;
+      if (targetCoi) {
+        const reg = await navigator.serviceWorker.register(swFile, { scope: swScope });
+        if (reg.waiting) reg.waiting.postMessage('skipWaiting');
+        await navigator.serviceWorker.ready;
+      } else {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        for (const r of regs) {
+          if (r.scope.includes('120hz-sync-test-fable')) await r.unregister();
+        }
+      }
+      const next = new URL(window.location.href);
+      next.searchParams.set('coi', targetCoi ? '1' : '0');
+      next.searchParams.set('n', Date.now().toString(36));
+      window.location.replace(next.toString());
+    } catch {}
+  });
+
+  // Synchronous execCommand('copy') first for iPadOS/Safari user-gesture reliability
+  function copyTextSyncFirst(text) {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;font-size:16px';
+    area.setAttribute('readonly', '');
+    const focused = document.activeElement;
+    let copied = false;
+    try {
+      document.body.appendChild(area);
+      area.select();
+      area.setSelectionRange(0, text.length);
+      area.removeAttribute('readonly');
+      copied = document.execCommand('copy');
+    } catch {}
+    finally {
+      area.remove();
+      if (focused && focused.focus) focused.focus({ preventScroll: true });
+    }
+    if (copied) return Promise.resolve();
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
+    return Promise.reject(new Error('Copy unavailable'));
+  }
+
+  btnCopy.addEventListener('click', () => {
+    const txt = JSON.stringify(getReportObj(), null, 2);
+    if (diagDrawer.open) diagPre.textContent = txt;
+    copyTextSyncFirst(txt).then(() => {
+      btnCopy.textContent = 'Copied!';
+      setTimeout(() => { btnCopy.textContent = 'Copy JSON'; }, 1400);
+    }, () => {
+      diagDrawer.open = true;
+      diagPre.textContent = txt;
+    });
+  });
+
+  // ResizeObserver (never read getBoundingClientRect inside rAF)
+  try {
+    const ro = new ResizeObserver(() => {
+      const oldW = W, oldH = H, oldDpr = dpr;
+      measureStage();
+      if (W === oldW && H === oldH && dpr === oldDpr) return;
+      if (curRenderer === 'worker' && activeWorker) {
+        activeWorker.postMessage({ type: 'resize', width: W, height: H, cssW, cssH, dpr });
+      } else {
+        mainEngine.resize(W, H, cssW, cssH, dpr);
+      }
+    });
+    ro.observe(stageWrap);
+  } catch {}
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      if (curRenderer === 'worker' && activeWorker) activeWorker.postMessage({ type: 'visResume' });
+      else mainEngine.onVisibilityResume();
+    }
+  });
+
+  // Boot immediately in WebGL2 + Fixed px
+  setRenderer('webgl2');
+  setScrState(0);
+  if (urlObj.searchParams.get('pres') === '1') setPresProbe(true);
+  if (window.screen && window.screen.isExtended) {
+    envBadge.textContent += ' · 2 screens';
+    envBadge.title = 'More than one screen is attached. On macOS, redraws on one screen can cost the other frames: see the shown-frames report.';
+  }
+
+  window.__sync120 = {
+    report: getReportObj,
+    getLastDrawMeta: () => {
+      const s = curRenderer === 'worker' ? (lastWorkerSnap || {}) : mainEngine.snapshot();
+      return {
+        frameCount: s.totalFrames || 0,
+        flipColorHex: s.lastFlipColor || '',
+        beltOffsetPx: s.beltOffsetPx || 0,
+        stepPhysPx: s.stepPhysPx || 0,
+        flipPatchRectCss: s.flipPatchRectCss || { x: 0, y: 0, w: 0, h: 0 },
+      };
+    },
+    readCanvasPixelCss: (cssX, cssY) => {
+      const px = Math.max(0, Math.min(W - 1, Math.round(cssX * dpr)));
+      const py = Math.max(0, Math.min(H - 1, Math.round(cssY * dpr)));
+      if (curRenderer === 'webgl2') {
+        const glCtx = stageCanvas.getContext('webgl2');
+        if (!glCtx) return null;
+        const out = new Uint8Array(4);
+        glCtx.readPixels(px, H - 1 - py, 1, 1, glCtx.RGBA, glCtx.UNSIGNED_BYTE, out);
+        return [out[0], out[1], out[2], out[3]];
+      }
+      if (curRenderer === 'canvas2d') {
+        const c2 = stageCanvas.getContext('2d');
+        if (!c2) return null;
+        const d = c2.getImageData(px, py, 1, 1).data;
+        return [d[0], d[1], d[2], d[3]];
+      }
+      return null;
+    },
+    setRenderer,
+    setStepMode,
+    setSpeed,
+    setSens,
+    setFix60Hz,
+    markSeen,
+    setFlipMode,
+    setScope,
+    setGpuQuery,
+    setPaused,
+    reset: resetAll,
+    setScreenCheck,
+    setPresProbe,
+    screenState: () => curScrState,
+    trace: () => (curRenderer === 'worker' ? null : mainEngine.trace()),
+  };
+})();
+</script>
+</body>
+</html>

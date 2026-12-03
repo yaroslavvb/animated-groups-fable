@@ -1,0 +1,72 @@
+{
+ "dir": "a-static-1",
+ "url": "http://127.0.0.1:8941/mini.html?coi=1",
+ "display": 1,
+ "capture": {
+  "rows": 2415,
+  "newFrames": 2393,
+  "idle": 22,
+  "undecoded": 0,
+  "refreshMs": 8.3333,
+  "refreshHz": 120,
+  "seconds": 20.12
+ },
+ "shown": {
+  "framesShown": 2392,
+  "shownPerSec": 118.91,
+  "usualRefreshesPerFrame": 1,
+  "durationHistogram": {
+   "1": 2370,
+   "2": 22
+  },
+  "offCadenceFrames": 22,
+  "offCadencePerSec": 1.09,
+  "heldRefreshes": 22,
+  "heldPerSec": 1.09,
+  "neverShown": 22,
+  "neverShownPerSec": 1.09,
+  "neverShownProven": 22,
+  "neverShownProvenPerSec": 1.09,
+  "neverShownUnproven": 0,
+  "skipEvents": 22,
+  "sameFrameRecordedTwice": 0,
+  "skipsOnOneParity": 1
+ },
+ "page": {
+  "frames": 2415,
+  "rafHz": 120.05,
+  "rafDtMin": 6.335,
+  "rafDtP01": 6.49,
+  "rafDtP99": 10.325,
+  "rafDtMax": 10.34,
+  "rafIntervalsOver1p5": 0,
+  "dispatchLagMedMs": 0.17,
+  "jsMedMs": 0.05,
+  "jsP99Ms": 0.09
+ },
+ "attribution": {
+  "neverShownWithLateRaf": 0,
+  "neverShownWithCleanRaf": 22
+ },
+ "latency": {
+  "rafToScreenMedMs": 28,
+  "inRefreshes": 3.36,
+  "histogramMs": {
+   "28": 1730,
+   "29": 392,
+   "30": 271
+  }
+ },
+ "chromeEstimate": {
+  "framesWithEstimate": 2393,
+  "estimateMinusRafMedMs": 27.5,
+  "screenMinusEstimateHistogramMs": {
+   "0": 1125,
+   "1": 1268
+  },
+  "skipsItReported": 0,
+  "realSkipsItCaught": 0,
+  "realSkipsItMissed": 22,
+  "phantomSkips": 0
+ }
+}

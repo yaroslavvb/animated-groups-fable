@@ -1,0 +1,119 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>fable mini probe</title>
+<style>
+  html, body { margin: 0; background: #0c0f14; color: #9ab; font: 13px ui-monospace, Menlo, monospace; }
+  #host { position: fixed; left: 0; top: 0; width: 8px; height: 8px; overflow: hidden; contain: strict; pointer-events: none; }
+  #host span { position: absolute; left: 0; top: 0; font: 6px/6px monospace; color: #10141b; }
+  #wrap { margin: 16px; }
+  canvas { display: block; width: 1100px; height: 520px; }
+  #out { margin: 8px 16px; white-space: pre; }
+</style>
+<div id="host"></div>
+<div id="wrap"><canvas id="c"></canvas></div>
+<div id="out">starting…</div>
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const PROBE = params.get('probe') !== '0';
+  const RENDER = params.get('ren') || 'webgl2';      // webgl2 | 2d
+  const BUSY_MS = Number(params.get('busy') || 0);    // artificial JS work per frame
+  const STAMP = params.get('stamp') === '1';           // console.timeStamp per frame, to align a Chrome trace
+  const host = document.getElementById('host');
+  const canvas = document.getElementById('c');
+  const out = document.getElementById('out');
+  const dpr = window.devicePixelRatio || 1;
+  const cssW = 1100, cssH = 520;
+  const W = Math.round(cssW * dpr), H = Math.round(cssH * dpr);
+  canvas.width = W; canvas.height = H;
+  let gl = null, ctx = null;
+  if (RENDER === 'webgl2') gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+  else ctx = canvas.getContext('2d', { alpha: false });
+  if (gl) gl.enable(gl.SCISSOR_TEST);
+
+  function rect(x, y, w, h, r, g, b) {
+    if (gl) {
+      gl.scissor(x, H - y - h, w, h);
+      gl.clearColor(r, g, b, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    } else {
+      ctx.fillStyle = 'rgb(' + Math.round(r * 255) + ',' + Math.round(g * 255) + ',' + Math.round(b * 255) + ')';
+      ctx.fillRect(x, y, w, h);
+    }
+  }
+
+  const CELL = Math.round(12 * dpr);
+  function checkNibble(v) { return (~((v & 15) ^ ((v >> 4) & 15) ^ ((v >> 8) & 15) ^ ((v >> 12) & 15))) & 15; }
+  function drawBarcode(x0, y0, v) {
+    v &= 0xffff;
+    const bits = (v << 4) | checkNibble(v);
+    rect(x0, y0, CELL, CELL, 1, 0, 1);
+    rect(x0 + CELL, y0, CELL, CELL, 0, 1, 0);
+    rect(x0 + 2 * CELL, y0, CELL, CELL, 1, 0, 1);
+    rect(x0 + 3 * CELL, y0, CELL, CELL, 0, 1, 0);
+    for (let i = 0; i < 20; i++) {
+      const on = (bits >> (19 - i)) & 1;
+      rect(x0 + (4 + i) * CELL, y0, CELL, CELL, on, on, on);
+    }
+    rect(x0 + 24 * CELL, y0, CELL, CELL, 0, 1, 0);
+    rect(x0 + 25 * CELL, y0, CELL, CELL, 1, 0, 1);
+  }
+
+  const CAP = 1 << 15;
+  const tRaf = new Float64Array(CAP), tNow = new Float64Array(CAP), tEnd = new Float64Array(CAP);
+  const tPres = new Float64Array(CAP), tPaint = new Float64Array(CAP), tAt = new Float64Array(CAP);
+  let n = 0;
+  const pool = [];
+  for (let i = 0; i < 8; i++) { const s = document.createElement('span'); s.textContent = '.'; pool.push(s); }
+  if (PROBE) {
+    new PerformanceObserver((list) => {
+      const at = performance.now();
+      const es = list.getEntries();
+      for (let i = 0; i < es.length; i++) {
+        const e = es[i];
+        const k = parseInt(e.identifier.slice(1), 10);
+        if (k > 0 && k < CAP) { tPres[k] = e.presentationTime || e.renderTime; tPaint[k] = e.paintTime || 0; tAt[k] = at; }
+      }
+    }).observe({ type: 'element', buffered: false });
+  }
+
+  let x = 0;
+  function tick(ts) {
+    requestAnimationFrame(tick);
+    const now = performance.now();
+    n++;
+    if (n >= CAP) return;
+    tRaf[n] = ts; tNow[n] = now;
+    if (STAMP) console.timeStamp('f' + n);
+    rect(0, 0, W, H, 0.04, 0.05, 0.075);
+    drawBarcode(Math.round(20 * dpr), Math.round(20 * dpr), n);
+    const odd = n & 1;
+    rect(Math.round(20 * dpr), Math.round(60 * dpr), Math.round(300 * dpr), Math.round(160 * dpr), odd ? 1 : 0, odd ? 0 : 1, odd ? 0 : 1);
+    x = (x + Math.round(8 * dpr)) % W;
+    for (let i = 0; i < 30; i++) {
+      const bx = (x + i * Math.round(44 * dpr)) % W;
+      rect(bx, Math.round(260 * dpr), Math.round(36 * dpr), Math.round(220 * dpr), 0.1 + 0.02 * i, 0.4, 0.6);
+    }
+    if (BUSY_MS > 0) { const t0 = performance.now(); while (performance.now() - t0 < BUSY_MS) { /* spin */ } }
+    if (PROBE) {
+      const s = pool[n & 7];
+      s.remove();
+      s.setAttribute('elementtiming', 'f' + n);
+      host.appendChild(s);
+    }
+    tEnd[n] = performance.now();
+    if ((n % 240) === 0) out.textContent = 'frame ' + n + '  COI=' + crossOriginIsolated + '  probe=' + PROBE + '  ren=' + RENDER + '  dpr=' + dpr;
+  }
+  requestAnimationFrame(tick);
+
+  window.__trace = () => {
+    const m = Math.min(n, CAP - 1);
+    const pick = (a) => Array.from(a.subarray(0, m + 1));
+    return {
+      coi: crossOriginIsolated, probe: PROBE, ren: RENDER, busy: BUSY_MS, dpr, n: m,
+      timeOrigin: performance.timeOrigin, nowAtExport: performance.now(), wallAtExport: Date.now(),
+      raf: pick(tRaf), now: pick(tNow), end: pick(tEnd), pres: pick(tPres), paint: pick(tPaint), at: pick(tAt),
+    };
+  };
+})();
+</script>

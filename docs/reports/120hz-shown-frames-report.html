@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>On the M5, the 120 Hz panel skips frames when the other screen redraws</title>
+<style>
+  :root { --ink: #16181d; --muted: #5f6672; --grid: #d9dce2; --accent: #b5179e; --soft: #eceef2; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #fff; color: var(--ink); }
+  body { font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust: 100%; }
+  .wrap { max-width: 820px; width: 100%; margin: 0 auto; padding: 22px 18px 64px; }
+  h1 { font-size: clamp(1.5rem, 4.6vw, 2.15rem); line-height: 1.18; margin: 6px 0 10px; letter-spacing: -0.015em; }
+  h2 { font-size: clamp(1.15rem, 3.4vw, 1.4rem); line-height: 1.25; margin: 44px 0 10px; letter-spacing: -0.01em; }
+  h3 { font-size: 1rem; margin: 22px 0 6px; }
+  p { margin: 10px 0; }
+  .lede { font-size: 1.08rem; color: var(--ink); }
+  .meta { color: var(--muted); font-size: 0.88rem; }
+  a { color: #0b57d0; text-underline-offset: 2px; }
+  code { font: 0.88em ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--soft); padding: 1px 5px; border-radius: 4px; }
+  pre { font: 0.86rem/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--soft); padding: 12px 14px; border-radius: 8px; overflow-x: auto; margin: 10px 0; }
+  .nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 6px; }
+  .nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 14px; border: 1px solid var(--grid); border-radius: 8px; text-decoration: none; color: var(--ink); font-weight: 600; font-size: 0.92rem; }
+  .nav a.primary { border-color: var(--accent); color: var(--accent); }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 22px 0 8px; }
+  .kpi { border: 1px solid var(--grid); border-radius: 10px; padding: 12px 14px; }
+  .kpi .val { font-size: clamp(1.5rem, 5vw, 2.05rem); font-weight: 750; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .kpi .val small { font-size: 0.5em; font-weight: 600; color: var(--muted); }
+  .kpi.hot .val { color: var(--accent); }
+  .kpi .lab { font-size: 0.84rem; color: var(--muted); margin-top: 6px; line-height: 1.35; }
+  .kpi .delta { font-size: 0.8rem; font-weight: 650; color: var(--ink); margin-top: 4px; }
+  figure { margin: 18px 0 8px; }
+  figure svg { display: block; width: 100%; height: auto; }
+  .scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .scroll svg { min-width: 620px; }
+  figcaption { font-size: 0.86rem; color: var(--muted); margin-top: 8px; }
+  .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 12px 0; border: 1px solid var(--grid); border-radius: 8px; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid var(--grid); border-right: 1px solid var(--grid); text-align: left; vertical-align: top; }
+  th:last-child, td:last-child { border-right: 0; }
+  tr:last-child td { border-bottom: 0; }
+  th { font-size: 0.78rem; font-weight: 700; color: var(--muted); background: #fafbfc; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .yes { font-weight: 700; }
+  .no { color: var(--muted); }
+  ul { padding-left: 20px; margin: 8px 0; }
+  li { margin: 6px 0; }
+  .note { border-left: 3px solid var(--accent); padding: 4px 0 4px 14px; margin: 16px 0; }
+  .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 14px 0; }
+  .step { border: 1px solid var(--grid); border-radius: 10px; padding: 10px 12px; font-size: 0.88rem; line-height: 1.4; }
+  .step b { display: block; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+  .step.lost { border-color: var(--accent); }
+  .step.lost b { color: var(--accent); }
+  @media (max-width: 720px) {
+    .kpis { grid-template-columns: repeat(2, 1fr); }
+    .steps { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 380px) { .kpis { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <p class="meta">120 Hz report · <time datetime="2026-12-02T17:40:00-08:00">2 Dec 2026</time> · MacBook Pro M5 Max, macOS 26.6.2, Chrome 158.0.8127.91, built-in 120 Hz panel plus a Dell U3219Q at 60 Hz</p>
+  <h1>On the M5, the 120 Hz panel skips frames when the other screen redraws</h1>
+  <p class="lede">The sync test showed a climbing <code>JS STREAK</code> while the VSYNC pad visibly flashed. Both were right. The page drew every frame on time, Chrome handed every frame to macOS on time, and the window server still left some of them off the screen: the ones due just before the Dell's refresh, whenever the Dell had something to redraw. Nothing a page can read reports that, so the fix is a measurement that reads the screen.</p>
+  <nav class="nav" aria-label="Related pages">
+    <a class="primary" href="../120hz-sync-test-fable.html">Sync test, Fable fork</a>
+    <a href="../120hz-sync-test.html">Original sync test</a>
+    <a href="https://github.com/yaroslavvb/animated-groups-fable/tree/main/tools/frame-truth">tools/frame-truth</a>
+  </nav>
+
+  <div class="kpis">
+    <div class="kpi hot"><div class="val">22.5<small> /s</small></div><div class="lab">frames never shown on the built-in panel while the Dell ran a 60 fps animation</div><div class="delta">1.1 /s with the Dell still</div></div>
+    <div class="kpi hot"><div class="val">48<small> %</small></div><div class="lab">of built-in refreshes passed over when a new Dell frame followed 5 to 6 ms later</div><div class="delta">1 in 1,216 when none did</div></div>
+    <div class="kpi"><div class="val">0</div><div class="lab">rAF intervals longer than 1.5 refreshes, in 16,017 frames over seven runs</div></div>
+    <div class="kpi"><div class="val">0<small> of 450</small></div><div class="lab">of those skips reported by Chrome's own presentation time</div></div>
+  </div>
+
+  <h2>Every frame was drawn on time; one in five never appeared</h2>
+  <figure class="scroll">
+    <svg viewBox="0 0 760 232" role="img" aria-label="Forty consecutive refreshes of the built-in display. The page drew a new frame for every refresh at regular intervals. On the screen, nine of the forty refreshes repeated the previous frame, and the nine frames due then never appeared.">
+<style>.t{font:11px -apple-system,Segoe UI,sans-serif;fill:#5f6672}.s{font:10px ui-monospace,Menlo,monospace;fill:#5f6672}.b{font:600 11px -apple-system,Segoe UI,sans-serif;fill:#16181d}</style>
+<text class="b" x="0" y="20">Page</text><text class="t" x="0" y="34">rAF interval</text><text class="t" x="0" y="48">(ms)</text>
+<line x1="86" y1="43.0" x2="748" y2="43.0" stroke="#d9dce2" stroke-dasharray="3 3"/>
+<text class="s" x="80" y="46.0" text-anchor="end">8.3</text>
+<line x1="86" y1="78" x2="748" y2="78" stroke="#d9dce2"/>
+<rect x="87.8" y="43.0" width="12.9" height="35.0" fill="#9aa1ad"/>
+<rect x="104.4" y="49.1" width="12.9" height="28.9" fill="#9aa1ad"/>
+<rect x="120.9" y="37.3" width="12.9" height="40.7" fill="#9aa1ad"/>
+<rect x="137.5" y="49.5" width="12.9" height="28.5" fill="#9aa1ad"/>
+<rect x="154.0" y="38.7" width="12.9" height="39.3" fill="#9aa1ad"/>
+<rect x="170.6" y="39.8" width="12.9" height="38.2" fill="#9aa1ad"/>
+<rect x="187.1" y="48.2" width="12.9" height="29.8" fill="#9aa1ad"/>
+<rect x="203.7" y="43.1" width="12.9" height="34.9" fill="#9aa1ad"/>
+<rect x="220.2" y="37.1" width="12.9" height="40.9" fill="#9aa1ad"/>
+<rect x="236.8" y="48.9" width="12.9" height="29.1" fill="#9aa1ad"/>
+<rect x="253.3" y="38.3" width="12.9" height="39.7" fill="#9aa1ad"/>
+<rect x="269.9" y="48.1" width="12.9" height="29.9" fill="#9aa1ad"/>
+<rect x="286.4" y="40.5" width="12.9" height="37.5" fill="#9aa1ad"/>
+<rect x="303.0" y="44.4" width="12.9" height="33.6" fill="#9aa1ad"/>
+<rect x="319.5" y="39.9" width="12.9" height="38.1" fill="#9aa1ad"/>
+<rect x="336.1" y="41.8" width="12.9" height="36.2" fill="#9aa1ad"/>
+<rect x="352.6" y="43.3" width="12.9" height="34.7" fill="#9aa1ad"/>
+<rect x="369.2" y="44.0" width="12.9" height="34.0" fill="#9aa1ad"/>
+<rect x="385.7" y="44.7" width="12.9" height="33.3" fill="#9aa1ad"/>
+<rect x="402.3" y="45.0" width="12.9" height="33.0" fill="#9aa1ad"/>
+<rect x="418.8" y="40.8" width="12.9" height="37.2" fill="#9aa1ad"/>
+<rect x="435.4" y="43.2" width="12.9" height="34.8" fill="#9aa1ad"/>
+<rect x="451.9" y="39.6" width="12.9" height="38.4" fill="#9aa1ad"/>
+<rect x="468.5" y="43.8" width="12.9" height="34.2" fill="#9aa1ad"/>
+<rect x="485.0" y="47.3" width="12.9" height="30.7" fill="#9aa1ad"/>
+<rect x="501.6" y="37.4" width="12.9" height="40.6" fill="#9aa1ad"/>
+<rect x="518.1" y="47.3" width="12.9" height="30.7" fill="#9aa1ad"/>
+<rect x="534.7" y="39.0" width="12.9" height="39.0" fill="#9aa1ad"/>
+<rect x="551.2" y="44.4" width="12.9" height="33.6" fill="#9aa1ad"/>
+<rect x="567.8" y="47.0" width="12.9" height="31.0" fill="#9aa1ad"/>
+<rect x="584.3" y="38.2" width="12.9" height="39.8" fill="#9aa1ad"/>
+<rect x="600.9" y="50.0" width="12.9" height="28.0" fill="#9aa1ad"/>
+<rect x="617.4" y="38.6" width="12.9" height="39.4" fill="#9aa1ad"/>
+<rect x="634.0" y="42.3" width="12.9" height="35.7" fill="#9aa1ad"/>
+<rect x="650.5" y="40.7" width="12.9" height="37.3" fill="#9aa1ad"/>
+<rect x="667.1" y="43.6" width="12.9" height="34.4" fill="#9aa1ad"/>
+<rect x="683.6" y="45.6" width="12.9" height="32.4" fill="#9aa1ad"/>
+<rect x="700.2" y="40.3" width="12.9" height="37.7" fill="#9aa1ad"/>
+<rect x="716.7" y="45.5" width="12.9" height="32.5" fill="#9aa1ad"/>
+<text class="b" x="0" y="128">Screen</text><text class="t" x="0" y="142">each box is</text><text class="t" x="0" y="156">one refresh</text>
+<rect x="87.8" y="118" width="12.9" height="40" fill="#eceef2"/>
+<text class="s" x="94.3" y="172" text-anchor="middle">1107</text>
+<rect x="104.4" y="118" width="12.9" height="40" fill="#fff" stroke="#b5179e" stroke-width="1.6"/>
+<path d="M107.4 131 L114.3 145 M114.3 131 L107.4 145" stroke="#b5179e" stroke-width="1.6"/>
+<rect x="120.9" y="118" width="12.9" height="40" fill="#eceef2"/>
+<rect x="137.5" y="118" width="12.9" height="40" fill="#eceef2"/>
+<rect x="154.0" y="118" width="12.9" height="40" fill="#eceef2"/>
+<text class="s" x="160.5" y="172" text-anchor="middle">1111</text>
+<rect x="170.6" y="118" width="12.9" height="40" fill="#eceef2"/>
+<rect x="187.1" y="118" width="12.9" height="40" fill="#eceef2"/>
+<rect x="203.7" y="118" width="12.9" height="40" fill="#fff" stroke="#b5179e" stroke-width="1.6"/>
+<path d="M206.7 131 L213.6 145 M213.6 131 L206.7 145" stroke="#b5179e" stroke-width="1.6"/>
+<rect x="220.2" y="118" width="12.9" height="40" fill="#eceef2"/>
+<text class="s" x="226.7" y="172" text-anchor="middle">1115</text>
+<rect x="236.8" y="118" width="12.9" height="40" fill="#fff" stroke="#b5179e" stroke-width="1.6"/>
+<path d="M239.8 131 L246.7 145 M246.7 131 L239.8 145" stroke="#b5179e" stroke-width="1.6"/>
+<rect x="253.3" y="118" width="12.9" height="40" fill="#eceef2"/>
+<rect x="269.9" y="118" width="12.9" height="40" fill="#fff" stroke="#b5179e" stroke-width="1.6"/>
+<path d="M272.9 131 L279.8 145 M279.8 131 L272.9 145" stroke="#b5179e" stroke-width="1.6"/>
+<rect x="286.4" y="118" width="12.9" height="40" fill="#eceef2"/>
+<text class="s" x="292.9" y="172" text-anchor="middle">1119</text>
+<rect x="303.0" y="118" width="12.9" height="40" fill="#eceef2"/>
+<rect x="319.5" y="118" width="12.9" height="40" fill="#eceef2"/>
+<rect x="336.1" y="118" width="12.9" height="40" fill="#eceef2"/>
+<rect x="352.6" y="118" width="12.9" height="40" fill="#eceef2"/>
+<text class="s" x="359.1" y="172" text-anchor="middle">1123</text>
+<rect x="369.2" y="118" width="12.9" height="40" fill="#fff" stroke="#b5179e" stroke-width="1.6"/>
+<path d="M372.2 131 L379.1 145 M379.1 131 L372.2 145" stroke="#b5179e" stroke-width="1.6"/>
+<rect x="385.7" y="118" width="12.9" height="40" fill="#eceef2"/>
+<rect x="402.3" y="118" width="12.9" height="40" fill="#eceef2"/>
+<rect x="418.8" y="118" width="12.9" height="40" fill="#eceef2"/>
+<text class="s" x="425.3" y="172" text-anchor="middle">1127</text>
+<rect x="435.4" y="118" width="12.9" height="40" fill="#eceef2"/>
+<rect x="451.9" y="118" width="12.9" height="40" fill="#eceef2"/>
+<rect x="468.5" y="118" width="12.9" height="40" fill="#eceef2"/>
+<rect x="485.0" y="118" width="12.9" height="40" fill="#eceef2"/>
+<text class="s" x="491.5" y="172" text-anchor="middle">1131</text>
+<rect x="501.6" y="118" width="12.9" height="40" fill="#eceef2"/>
+<rect x="518.1" y="118" width="12.9" height="40" fill="#eceef2"/>
+<rect x="534.7" y="118" width="12.9" height="40" fill="#fff" stroke="#b5179e" stroke-width="1.6"/>
+<path d="M537.7 131 L544.6 145 M544.6 131 L537.7 145" stroke="#b5179e" stroke-width="1.6"/>
+<rect x="551.2" y="118" width="12.9" height="40" fill="#eceef2"/>
+<text class="s" x="557.7" y="172" text-anchor="middle">1135</text>
+<rect x="567.8" y="118" width="12.9" height="40" fill="#eceef2"/>
+<rect x="584.3" y="118" width="12.9" height="40" fill="#eceef2"/>
+<rect x="600.9" y="118" width="12.9" height="40" fill="#eceef2"/>
+<rect x="617.4" y="118" width="12.9" height="40" fill="#eceef2"/>
+<text class="s" x="623.9" y="172" text-anchor="middle">1139</text>
+<rect x="634.0" y="118" width="12.9" height="40" fill="#fff" stroke="#b5179e" stroke-width="1.6"/>
+<path d="M637.0 131 L643.9 145 M643.9 131 L637.0 145" stroke="#b5179e" stroke-width="1.6"/>
+<rect x="650.5" y="118" width="12.9" height="40" fill="#eceef2"/>
+<rect x="667.1" y="118" width="12.9" height="40" fill="#eceef2"/>
+<rect x="683.6" y="118" width="12.9" height="40" fill="#eceef2"/>
+<text class="s" x="690.1" y="172" text-anchor="middle">1143</text>
+<rect x="700.2" y="118" width="12.9" height="40" fill="#fff" stroke="#b5179e" stroke-width="1.6"/>
+<path d="M703.2 131 L710.1 145 M710.1 131 L703.2 145" stroke="#b5179e" stroke-width="1.6"/>
+<rect x="716.7" y="118" width="12.9" height="40" fill="#eceef2"/>
+<rect x="733.3" y="118" width="12.9" height="40" fill="#fff" stroke="#b5179e" stroke-width="1.6"/>
+<path d="M736.3 131 L743.2 145 M743.2 131 L736.3 145" stroke="#b5179e" stroke-width="1.6"/>
+<rect x="86" y="198" width="14" height="14" fill="#eceef2"/><text class="t" x="106" y="209">a new frame appeared</text>
+<rect x="256" y="198" width="14" height="14" fill="#fff" stroke="#b5179e" stroke-width="1.6"/><text class="t" x="276" y="209">nothing new: the frame due here never appeared</text>
+<text class="s" x="80" y="172" text-anchor="end">frame</text>
+</svg>
+    <figcaption>Forty consecutive refreshes (a third of a second) from the run with a 60 fps animation on the Dell. Top: the page's rAF intervals, all between 6.7 and 9.7 ms. Bottom: what the window server put on the built-in display. Nine refreshes repeated the previous frame; the frames due then (all even-numbered) were replaced by their successors before they could be shown.</figcaption>
+  </figure>
+  <p>A page draws a small <strong>code strip</strong> holding its frame counter. A recorder built on ScreenCaptureKit reads the strip from every frame the window server composites, at the display's own rate. For a refresh with nothing new, the window server delivers an explicit idle notice instead of a frame, so a held refresh is observed, not inferred: 417 of the 450 missing frames in this run have that notice in the right place.</p>
+
+  <h2>The frames are lost after Chrome has handed them over</h2>
+  <div class="steps">
+    <div class="step"><b>0 ms</b>Display tick. Chrome's compositor draws the frame the page finished during the previous interval.</div>
+    <div class="step"><b>+0.3 ms</b>Chrome commits that frame to Core Animation. This is the hand-over to macOS.</div>
+    <div class="step"><b>+0.4 ms</b>The page's rAF callback runs and draws the next frame; it reaches the compositor at +1.6 ms and waits for the next tick.</div>
+    <div class="step lost"><b>+12 ms</b>The frame is due on the display. Usually it appears. Sometimes the window server shows the old one again.</div>
+  </div>
+  <figure class="scroll">
+    <svg viewBox="0 0 760 150" role="img" aria-label="Time from a frame's vsync timestamp to Chrome handing it to macOS. Shown frames: median 8.65 ms. Frames never shown: median 8.64 ms. The two ranges coincide.">
+<style>.t{font:13px -apple-system,Segoe UI,sans-serif;fill:#16181d}.s{font:11px -apple-system,Segoe UI,sans-serif;fill:#5f6672}.v{font:600 12px ui-monospace,Menlo,monospace;fill:#16181d}</style>
+<line x1="190.0" y1="18" x2="190.0" y2="104" stroke="#d9dce2"/><text class="s" x="190.0" y="120" text-anchor="middle">6 ms</text>
+<line x1="298.0" y1="18" x2="298.0" y2="104" stroke="#d9dce2"/><text class="s" x="298.0" y="120" text-anchor="middle">7 ms</text>
+<line x1="406.0" y1="18" x2="406.0" y2="104" stroke="#d9dce2"/><text class="s" x="406.0" y="120" text-anchor="middle">8 ms</text>
+<line x1="514.0" y1="18" x2="514.0" y2="104" stroke="#d9dce2"/><text class="s" x="514.0" y="120" text-anchor="middle">9 ms</text>
+<line x1="622.0" y1="18" x2="622.0" y2="104" stroke="#d9dce2"/><text class="s" x="622.0" y="120" text-anchor="middle">10 ms</text>
+<line x1="730.0" y1="18" x2="730.0" y2="104" stroke="#d9dce2"/><text class="s" x="730.0" y="120" text-anchor="middle">11 ms</text>
+<line x1="442.0" y1="12" x2="442.0" y2="104" stroke="#5f6672" stroke-dasharray="4 3"/><text class="s" x="442.0" y="10" text-anchor="middle">next display tick (8.33)</text>
+<text class="t" x="178" y="48" text-anchor="end">shown (1437 frames)</text>
+<line x1="381.4" y1="44" x2="577.5" y2="44" stroke="#9aa1ad" stroke-width="6" stroke-linecap="round"/>
+<circle cx="476.2" cy="44" r="6" fill="#fff" stroke="#16181d" stroke-width="2.5"/>
+<text class="v" x="589.5" y="48">8.65</text>
+<text class="t" x="178" y="88" text-anchor="end">never shown (68 frames)</text>
+<line x1="378.9" y1="84" x2="549.1" y2="84" stroke="#b5179e" stroke-width="6" stroke-linecap="round"/>
+<circle cx="474.9" cy="84" r="6" fill="#fff" stroke="#16181d" stroke-width="2.5"/>
+<text class="v" x="561.1" y="88">8.64</text>
+<text class="s" x="190" y="142">ms after the frame's own vsync timestamp (bar: 5th to 95th percentile, dot: median)</text>
+</svg>
+    <figcaption>Run 2, with a Chrome trace: 1505 frames matched one to one between the page, the trace and the recording. Chrome handed over the 68 frames that never appeared exactly as early as the others, about 11.2 ms before the refresh it was aiming for.</figcaption>
+  </figure>
+  <p>So the page is not late and Chrome is not late. The window server had the frame and did not use it.</p>
+
+  <h2>The skips follow the second screen</h2>
+  <figure class="scroll">
+    <svg viewBox="0 0 760 234" role="img" aria-label="Frames never shown per second on the built-in display: 22.5 per second with a 60 fps animation on the Dell, 1.1 per second with the Dell covered by a still window, and between 1.2 and 5.5 per second with the Dell as found.">
+<style>.t{font:13px -apple-system,Segoe UI,sans-serif;fill:#16181d}.v{font:600 13px -apple-system,Segoe UI,sans-serif;fill:#16181d}.s{font:11px -apple-system,Segoe UI,sans-serif;fill:#5f6672}</style>
+<text class="t" x="296" y="26" text-anchor="end">Dell showing a 60 fps animation (run 7)</text>
+<rect x="306" y="8" width="360.5" height="24" fill="#b5179e"/>
+<text class="v" x="674.5" y="25">22.5</text>
+<text class="t" x="296" y="66" text-anchor="end">Dell as found (run 2)</text>
+<rect x="306" y="48" width="88.8" height="24" fill="#9aa1ad"/>
+<text class="v" x="402.8" y="65">5.5</text>
+<text class="t" x="296" y="106" text-anchor="end">Dell as found (run 1)</text>
+<rect x="306" y="88" width="63.4" height="24" fill="#9aa1ad"/>
+<text class="v" x="377.4" y="105">4.0</text>
+<text class="t" x="296" y="146" text-anchor="end">Dell as found (run 5)</text>
+<rect x="306" y="128" width="19.5" height="24" fill="#9aa1ad"/>
+<text class="v" x="333.5" y="145">1.2</text>
+<text class="t" x="296" y="186" text-anchor="end">Dell covered by a still window (run 6)</text>
+<rect x="306" y="168" width="17.4" height="24" fill="#9aa1ad"/>
+<text class="v" x="331.4" y="185">1.1</text>
+<line x1="306" y1="4" x2="306" y2="204" stroke="#d9dce2"/>
+<text class="s" x="306" y="228">frames per second that never reached the built-in display (120 drawn per second)</text>
+</svg>
+    <figcaption>Same page, same Chrome, 12 to 20 seconds each. Only the Dell changed: covered by a still window, left as it was, or covered by a window with a small 60 fps animation. The three "as found" runs were taken at different minutes.</figcaption>
+  </figure>
+  <p>Three more observations tie the skips to the Dell's refresh, not to load in general.</p>
+  <h3>They fall on the Dell's 60 Hz grid</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Run</th><th class="num">Skips</th><th class="num">Gaps between skips that are a whole number of Dell refreshes</th></tr></thead>
+    <tbody>
+    <tr><td>2 (Dell as found)</td><td class="num">67</td><td class="num">66 of 66</td></tr>
+<tr><td>5 (Dell as found)</td><td class="num">24</td><td class="num">19 of 23</td></tr>
+<tr><td>6 (Dell still)</td><td class="num">22</td><td class="num">21 of 21</td></tr>
+<tr><td>7 (Dell at 60 fps)</td><td class="num">438</td><td class="num">432 of 437</td></tr>
+    </tbody>
+  </table></div>
+  <p>The built-in panel refreshes twice per Dell refresh. If skips were unrelated to the Dell, half the gaps between them would be odd numbers of 120 Hz refreshes.</p>
+  <h3>A refresh is passed over when a new Dell frame is about to appear, and otherwise not</h3>
+  <figure class="scroll">
+    <svg viewBox="0 0 760 268" role="img" aria-label="Share of built-in display refreshes that showed nothing new. Run 4: 291 of 611 when a new Dell frame appears 5 to 6 ms later, 0 of 610 when a Dell frame appeared just before, 1 of 1216 with no new Dell frame nearby. Run 3: 311 of 1201 and 19 of 1200.">
+<style>.t{font:12.5px -apple-system,Segoe UI,sans-serif;fill:#16181d}.h{font:600 12.5px -apple-system,Segoe UI,sans-serif;fill:#16181d}.v{font:600 13px -apple-system,Segoe UI,sans-serif;fill:#16181d}.s{font:11px -apple-system,Segoe UI,sans-serif;fill:#5f6672}</style>
+<text class="h" x="0" y="26">Run 4 · Dell behind a still window, 30 updates a second</text>
+<text class="t" x="350" y="57" text-anchor="end">a new Dell frame appears 5 to 6 ms after this refresh</text>
+<rect x="360" y="40" width="238.1" height="22" fill="#b5179e"/>
+<text class="v" x="606.1" y="56">47.6%</text><text class="s" x="660.1" y="56">291 of 611</text>
+<text class="t" x="350" y="91" text-anchor="end">a new Dell frame appeared 2 to 4 ms before this refresh</text>
+<rect x="360" y="74" width="2.0" height="22" fill="#9aa1ad"/>
+<text class="v" x="370.0" y="90">0.0%</text><text class="s" x="424.0" y="90">0 of 610</text>
+<text class="t" x="350" y="125" text-anchor="end">no new Dell frame within 9 ms</text>
+<rect x="360" y="108" width="2.0" height="22" fill="#9aa1ad"/>
+<text class="v" x="370.0" y="124">0.1%</text><text class="s" x="424.0" y="124">1 of 1216</text>
+<text class="h" x="0" y="162">Run 3 · Dell as found, 60 updates a second</text>
+<text class="t" x="350" y="193" text-anchor="end">a new Dell frame appears 5 to 6 ms after this refresh</text>
+<rect x="360" y="176" width="129.5" height="22" fill="#b5179e"/>
+<text class="v" x="497.5" y="192">25.9%</text><text class="s" x="551.5" y="192">311 of 1201</text>
+<text class="t" x="350" y="227" text-anchor="end">a new Dell frame appeared 2 to 3 ms before this refresh</text>
+<rect x="360" y="210" width="7.9" height="22" fill="#9aa1ad"/>
+<text class="v" x="375.9" y="226">1.6%</text><text class="s" x="429.9" y="226">19 of 1200</text>
+<line x1="360" y1="4" x2="360" y2="242" stroke="#d9dce2"/>
+<text class="s" x="360" y="262">share of the built-in display's refreshes that showed nothing new</text>
+</svg>
+    <figcaption>The two runs where every update of the Dell was logged as well. The built-in panel's refreshes alternate between two positions relative to the Dell's: 5 to 6 ms before one, or 2 to 4 ms after one. In run 4 the Dell got a new frame on only half of its refreshes, which gives a control inside the same 20 seconds: with no new Dell frame nearby, 1 built-in refresh in 1,216 was passed over.</figcaption>
+  </figure>
+  <h3>The Dell is almost never still</h3>
+  <p>Even behind a full-screen still window the Dell was updated about 30 times a second; the changing region was the power and network readouts in its menu bar. With its windows as found, the Dell was updated on every one of its refreshes, over most of its area. The two displays also run on separate clocks: the Dell's period measured 16.6676 ms against 2 × 8.3333 ms, a drift of 56 µs per second, so the position of the Dell's refresh between the built-in panel's refreshes slides through a full cycle every 149 seconds. How much the skip rate changes over that cycle was not measured.</p>
+
+  <h2>Why nothing in the page saw it</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Signal</th><th>What it measures</th><th>Sees a frame the window server dropped?</th></tr></thead>
+    <tbody>
+      <tr><td>rAF timestamps, <code>performance.now()</code>, dispatch lag</td><td>When the page was asked to draw</td><td class="no">No. Intervals stayed within 6.3 to 10.3 ms in every run.</td></tr>
+      <tr><td>Post-rAF commit probe, long animation frames</td><td>How long the main thread took</td><td class="no">No. The page's work took about 0.1 ms a frame.</td></tr>
+      <tr><td><code>presentationTime</code> (Element Timing, paint timing)</td><td>Chrome's estimate of the refresh a frame will land on</td><td class="no">No. See below.</td></tr>
+      <tr><td>A recording of the composited screen</td><td>What the window server showed, refresh by refresh</td><td class="yes">Yes.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Chrome 158 exposes a per-frame presentation time to pages, and it is tempting to trust it. On macOS it is not a measurement. Chrome gets no report from the window server; it computes the time from its own commit time and a fixed assumption about how late a commit can be (1.5 ms before a display time) and still make the following refresh (<a href="https://github.com/chromium/chromium/blob/158.0.8127.91/gpu/ipc/service/image_transport_surface_overlay_mac.mm"><code>GetDisplaytime</code></a>, whose comment notes the outcome is inconsistent near that margin). Checked frame by frame against the recording:</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Run</th><th class="num">Real skips</th><th class="num">Reported by Chrome</th><th class="num">Real ones among them</th><th class="num">Phantom</th></tr></thead>
+    <tbody>
+      <tr><td>7 (Dell at 60 fps)</td><td class="num">450</td><td class="num">0</td><td class="num">0</td><td class="num">0</td></tr>
+      <tr><td>2 (Dell as found)</td><td class="num">68</td><td class="num">4</td><td class="num">1</td><td class="num">3</td></tr>
+      <tr><td>5 (Dell as found)</td><td class="num">25</td><td class="num">114</td><td class="num">10</td><td class="num">104</td></tr>
+    </tbody>
+  </table></div>
+  <p>It misses real skips and, when Chrome's commit time wanders around its assumed margin, reports ones that did not happen. The fork page offers it as an optional readout (<code>Pres probe</code>), labelled as an estimate.</p>
+
+  <h2>The metric: read the screen</h2>
+  <p>Two ways to do it, both reading the same code strip.</p>
+  <h3>In the page</h3>
+  <p><a href="../120hz-sync-test-fable.html">120hz-sync-test-fable.html</a> draws the strip above the VSYNC pad. Press <strong>Screen check</strong> and share the entire screen the page is on: the page reads its own counter out of each captured frame and adds a third HUD line, <code>SCREEN … SKIP n (x/s) … SHOWN STREAK</code>. The lamp flashes <code>SCREEN SKIP</code>, the scope gets a pink mark, and <code>Saw Jerk</code> matches against it. Without the check the third line says <code>SCREEN UNCHECKED</code>, so a long <code>JS STREAK</code> can no longer be read as a clean screen.</p>
+  <h3>From the command line, for any page</h3>
+<pre>node tools/frame-truth/measure.mjs --url http://localhost:8936/your-page.html --inject --seconds 20</pre>
+  <p>It opens the page in a plain Chrome window on the built-in display, adds the strip if the page has none, records, and prints frames shown, refreshes held, frames never shown (with how many are proven by idle notices), frames off cadence, the page's own rAF statistics, and for each missing frame whether the page's rAF was late. <code>--other still</code> covers the other display with a still window for the duration; <code>--other anim</code> does the opposite. For the shape pages, compare <em>never shown</em> and <em>off cadence</em> per second between two versions under <code>--other still</code>: what remains above the still-Dell floor (about one a second in the one run taken) is the page's and Chrome's own doing.</p>
+  
+
+  <h2>What this means for 120 Hz work on this Mac</h2>
+  <ul>
+    <li><strong>A page cannot fix these skips.</strong> They happen after its frame has been accepted. A page can only avoid adding its own: late rAF callbacks and long frames are still what the first two HUD lines measure, and they still matter.</li>
+    <li><strong>Judge smoothness with the Dell quiet.</strong> A window repainting at 60 fps on the Dell cost the built-in panel about one frame in five. Anything that repaints continuously there (a streaming agent session, a spinner, a video) is a candidate.</li>
+    <li><strong>The rate will wander.</strong> The two displays' clocks drift, so the same Dell activity can cost many frames one minute and few the next. Compare runs taken close together, and repeat.</li>
+    <li><strong>A streak needs a named layer.</strong> <code>JS STREAK</code> is a statement about the page's scheduling. Only <code>SHOWN STREAK</code>, with the screen check on, is a statement about the screen.</li>
+  </ul>
+
+  <h2>Not established</h2>
+  <ul>
+    <li><strong>The page's own Screen check on a real screen.</strong> Its decoder is tested (it reads the strip out of captured frames in about 0.1 ms each, and the same strip is what the recorder read in every run here), but the M5's screen locked before the check could be run against the recorder side by side. Until that is done, treat its <code>SKIP</code> count as unverified and the command-line recorder as the reference.</li>
+    <li><strong>The recorder's own cost.</strong> Recording a tight rectangle is cheap but not free for the window server. In runs 3 and 4 the whole Dell was logged as well, which adds work to each of its updates, and the counts were higher (16.9 and 14.5 per second); those runs were also taken at other minutes, so the recorder's share is not separated from the drift of the two clocks. The percentages above are therefore upper figures; without the Dell being logged, run 7 lost about one built-in frame per three Dell frames and run 6 about one per thirty.</li>
+    <li><strong>The mechanism inside the window server.</strong> The timing says the built-in panel's refresh is passed over when the Dell's refresh is being prepared. Why is not visible from outside.</li>
+    <li><strong>Other browsers, a native app, a single-display control.</strong> Not run. The Dell could not be detached from here.</li>
+    <li><strong>Your own Chrome profile.</strong> The runs used a fresh profile with default flags. Your profile may sit in different field-trial groups for Chrome's Mac presentation path.</li>
+    <li><strong>60 fps content on the 120 Hz panel.</strong> When each frame is submitted for two refreshes, a passed-over refresh should cost a late frame or nothing instead of a lost one. Not measured.</li>
+  </ul>
+
+  <h2>The runs</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Run</th><th>Dell</th><th class="num">Seconds</th><th class="num">Never shown</th><th class="num">Per second</th><th class="num">Proven by idle notice</th><th class="num">rAF interval, ms</th><th class="num">rAF over 1.5 refreshes</th><th class="num">Caught by Chrome's estimate</th><th>Note</th></tr></thead>
+    <tbody>
+    <tr><td>1</td><td>as found</td><td class="num">20.2</td><td class="num">80</td><td class="num"><strong>3.96</strong></td><td class="num">30</td><td class="num">7.30 to 9.40</td><td class="num">0</td><td class="num">13 of 80</td><td></td></tr>
+<tr><td>2</td><td>as found</td><td class="num">12.2</td><td class="num">68</td><td class="num"><strong>5.55</strong></td><td class="num">61</td><td class="num">7.34 to 9.33</td><td class="num">0</td><td class="num">1 of 68</td><td>Chrome trace recorded</td></tr>
+<tr><td>3</td><td>as found</td><td class="num">20.1</td><td class="num">340</td><td class="num"><strong>16.87</strong></td><td class="num">294</td><td class="num">6.33 to 10.34</td><td class="num">0</td><td class="num">0 of 340</td><td>Dell recorded too</td></tr>
+<tr><td>4</td><td>still window</td><td class="num">20.3</td><td class="num">295</td><td class="num"><strong>14.51</strong></td><td class="num">288</td><td class="num">6.34 to 10.33</td><td class="num">0</td><td class="num">0 of 295</td><td>Dell recorded too</td></tr>
+<tr><td>5</td><td>as found</td><td class="num">20.4</td><td class="num">25</td><td class="num"><strong>1.22</strong></td><td class="num">22</td><td class="num">6.33 to 10.34</td><td class="num">0</td><td class="num">10 of 25</td><td></td></tr>
+<tr><td>6</td><td>still window</td><td class="num">20.1</td><td class="num">22</td><td class="num"><strong>1.09</strong></td><td class="num">22</td><td class="num">6.33 to 10.34</td><td class="num">0</td><td class="num">0 of 22</td><td></td></tr>
+<tr><td>7</td><td>60 fps animation</td><td class="num">20.0</td><td class="num">450</td><td class="num"><strong>22.53</strong></td><td class="num">417</td><td class="num">6.37 to 10.32</td><td class="num">0</td><td class="num">0 of 450</td><td></td></tr>
+    </tbody>
+  </table></div>
+  <p class="meta">All runs: a 1100 × 520 px WebGL canvas drawing the strip, a colour flip and 30 moving bars, in a Chrome window on the built-in display, 120 frames a second, JavaScript about 0.1 ms a frame. Recordings, traces and the analysis scripts are in <code>tools/frame-truth</code>; the raw files of these runs are on the M5 under <code>~/drive.unsynced/artifacts/120hz-fable/runs</code>.</p>
+</main>
+<script>
+  for (const t of document.querySelectorAll('time[datetime]')) {
+    const d = new Date(t.getAttribute('datetime'));
+    if (!isNaN(d)) t.textContent = d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  }
+</script>
+</body>
+</html>
