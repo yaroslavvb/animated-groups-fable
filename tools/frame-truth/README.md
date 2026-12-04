@@ -136,7 +136,10 @@ timing tables (read-only): the Dell's 4K timing is 59.9966 Hz, the panel's setti
 `selftest.mjs` needs no screen (CDP client, the injected strip). `test-analyze.mjs` needs none either:
 it checks the analysis against made-up recordings with one break of each kind planted at a known
 refresh. `test-fork-page.mjs` checks the fork page headlessly against a stand-in recorder. `native-strip.swift` is the control for the browser: the
-same strip drawn by a plain Core Animation app (`measure.mjs --native`).
+same strip drawn by a plain Core Animation app (`measure.mjs --native`; `--soft` for a box that changes
+between two grays a hair apart, for a long run on a screen someone is looking at).
+`present-times.swift` and `present-check.py` count a display's held refreshes with nothing recording:
+"With nothing recording", below.
 
 ## Whose lost frame is it?
 
@@ -160,17 +163,50 @@ resized once a second (`--beside`) was followed by none (0 of 45), and the menu 
 laptop screen's redraws (`--other watch`: 1,646 in 90 s beside one lost refresh) do not line up with
 them. What sets them off is not known; the rate went from 1 in 90 s to 7 in 60 s between recordings,
 and over a whole cycle of the two displays' clocks (`--native --seconds 300`) it was 25, at every
-alignment. All of it was seen while recording, and recording is work for the window server (Limits,
-below): whether it adds to them was not tested. `present-times.swift` is the control made for that: a
-native Metal app that keeps `CAMetalDrawable.presentedTime` for each of its frames and counts the
-steps of two refreshes, with no recording running. It is **not validated**: it ran for 3 s (frames
-one refresh apart, 39.6 ms after each was handed over) before the Mac's screen locked. To finish:
-run it while `measure.mjs --native --watch-this` records and see that its steps of two refreshes are
-the refreshes the display's log shows as passed over; then run it alone for 300 s.
+alignment. (When the native app's window is the only thing that changes at every refresh, a refresh
+the display passes over and one at which that window alone was held look the same in the log; the
+next section tells them apart, and some of these counts are the app's own.)
+
+### With nothing recording
+
+All of the above was seen while recording, and recording is work for the window server (Limits,
+below). `present-times.swift` counts with none: a small native Metal window that keeps
+`CAMetalDrawable.presentedTime` for each of its frames, so that a step of two refreshes between two
+frames is a refresh at which its picture did not change. `present-check.py` runs it, with
+`native-strip` in a second small window below it (two quiet gray windows; the screen unlocked):
 
 ```bash
-tools/frame-truth/present-times --display 2 --seconds 300 --no-activate --out /tmp/present.csv
+python3 tools/frame-truth/present-check.py log     # 3 min: is the counter right? the display's own log beside it
+python3 tools/frame-truth/present-check.py turns   # 11 min: nothing recording and the recorder on, 100 s each, three times
+python3 tools/frame-truth/present-check.py read tools/frame-truth/runs/<run>   # read a run again
+tools/frame-truth/present-times --display 2 --seconds 300 --no-activate        # the counter alone
 ```
+
+On the Dell at 60 Hz (4 Dec 2026):
+
+- **The counter is right.** Beside the display's log of changed regions for 149 s (8,962 refreshes),
+  the two agreed at 8,958: at 8,954 the counter's window changed and a frame was presented, at 4
+  neither, and at those four nothing on the whole display changed. They differed at 2, which are one
+  event booked a refresh apart, and at 2 the log's list of regions was cut short. The counter's 5
+  steps were the log's 5 refreshes without a change in its window. At every step (27 of 27 in the long
+  run) the frame that came late had been handed over on time, a refresh after the one before it.
+- **Recording does not make them.** With nothing recording the counter's window was held at 15
+  refreshes in 288 s, one in 19 s (3, 5 and 7 in the three stretches); with the recorder on, at 7 in
+  298 s, one in 43 s (2, 3 and 2). The counts lean towards fewer while recording, by a margin chance
+  alone gives one time in eleven.
+- **A window can be held alone.** With the recorder on the strip, the counter's window was held at 7
+  refreshes, 5 together with the strip's and 2 alone; the strip's at 8, 3 alone. In the run with the
+  display's log all 5 were shared, and nothing on the whole display changed at them. So of the
+  counter's 12 held refreshes seen under a recorder, 10 came together with the strip's; the others
+  were one window's picture missing a refresh while the window beside it changed.
+
+Reading two instruments together: one event can be booked a refresh apart. When the window server
+finishes a frame late, the recorder's row carries the refresh the frame was meant for and
+`presentedTime` the one it was shown at (3 of the 10 shared events), so `present-check.py` counts a
+step and a held refresh as one event when they are at most one refresh apart. A row the recorder
+received late is no sign by itself: one arrived 10 ms late with every frame in its place. And a short
+trial is no check: in the first minute the counter and the strip agreed on 2 events of 2, and in the
+eleven minutes after it 5 events of 10 were one window's alone.
 
 ## Reading the numbers
 
@@ -216,7 +252,9 @@ cycle of the clocks, which the `clocks:` line reports: about 150 s with the M5's
   must be unlocked and awake; the app that starts the tool needs Screen Recording permission.
 - The strip must stay visible and uncovered for the whole recording.
 - Recording is not free for the window server. A tight rectangle is light; logging a whole second
-  display as well (`--other watch`) adds work to each of its updates.
+  display as well (`--other watch`) adds work to each of its updates. It did not add held refreshes on
+  the Dell: a counter that needs no recording saw no fewer with the recorder off ("With nothing
+  recording", above).
 - When the strip cannot be read for a while, or the page stops drawing for a quarter second, that
   stretch is cut out and listed (`left out:`). A run is marked `DISTURBED` when more than a tenth of it
   was cut, in more than eight stretches, or when the counter breaks inside a readable stretch. Repeat

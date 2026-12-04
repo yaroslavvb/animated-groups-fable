@@ -3287,7 +3287,9 @@ that counts frames, read back with ScreenCaptureKit), the page's own clocks besi
    every window. The afternoon's recordings, after his "Yes, drags next":
    - With every update of the display logged beside the page's (`--watch-this`), each frame the page lost and
      the mark had not counted fell on a refresh with no update anywhere on the display: 16 of 16, in five
-     recordings of 30 and 60 s.
+     recordings of 30 and 60 s. (Nine of the sixteen prove less than that sounds: in their recordings the page
+     was the only thing on the display that changed at every refresh, and there an empty refresh is what a
+     frame lost by the browser alone would look like too. The seven that can tell are in the next line.)
    - A native app beside the page in the same recording (`--with-native`: Core Animation, a box that changes
      colour at every refresh): in three recordings of 60 s the page lost 5, 1 and 1 frames, and at each of the
      seven the native box kept its colour too. In 10,800 refreshes there was none at which one of the two was
@@ -3306,11 +3308,33 @@ that counts frames, read back with ScreenCaptureKit), the page's own clocks besi
      not explain it. Not tried: the Dell as the only display (the laptop's lid closed); the Dell at a
      resolution that is not scaled (it shows 3008 x 1692 points on 3840 x 2160 pixels).
    What sets them off is not known. No page can count them and no change to a page removes them.
-   One thing these recordings cannot say: every one of them was made with ScreenCaptureKit, which is itself work
-   for the window server at every refresh, so whether the recording adds to these was not tested.
-   `tools/frame-truth/present-times.swift` is made for that: a native app that asks Metal when each of its
-   frames was presented, to count them with no recording running. It ran for three seconds (its frames one
-   refresh apart) before the Mac's screen locked: it is not yet set beside the recorder, and there is no result.
+
+   **With nothing recording** (the evening, after his "Unlocked, run it"). Every recording above was made with
+   ScreenCaptureKit, which is itself work for the window server at every refresh, so the open question was
+   whether these refreshes are passed over when nothing records. `tools/frame-truth/present-times.swift` counts
+   with no recording: a small native Metal window that asks the system when each of its frames was presented; a
+   step of two refreshes between two frames is a refresh at which its picture did not change.
+   `tools/frame-truth/present-check.py` runs it, with the Core Animation strip in a second small window below.
+   - **They are there with nothing recording.** In turn, 100 s with nothing recording and 100 s with the
+     recorder, three times: the counter's window was held at 15 refreshes in 288 s with nothing recording, one
+     in 19 s (3, 5 and 7 in the three stretches), and at 7 in 298 s with the recorder on, one in 43 s (2, 3 and
+     2). Recording does not add to them; the counts lean the other way, by a margin chance alone gives one time
+     in eleven. At each of the 27 steps of that run the frame that came late had been handed over on time.
+   - **The counter was checked first**, beside the display's own log of changed regions for 149 s: of 8,962
+     refreshes the log and the counter agreed at 8,958 (at 8,954 its window changed and a frame was presented;
+     at 4 neither, and at those four nothing on the whole display changed). They differed at 2, which are one
+     event booked a refresh apart (a frame the window server finished late: the log's row carries the refresh
+     it was meant for, the counter the one it was shown at), and at 2 the log's list of regions was cut short.
+   - **Not every one is the whole display's.** With the recorder on the strip, the counter's window was held at 7
+     refreshes, 5 of them together with the strip's and 2 alone; the strip's at 8, 3 of them alone. In the run
+     with the display's log all 5 were shared, with nothing on the display changing. So "for every window",
+     above, is right for most of them and not for all: 2 of the counter's 12 held refreshes and 3 of the
+     strip's 13 were that window's alone, its picture missing a refresh while the window beside it changed. The counts for the
+     native app alone (7 and 2 a minute; 25 in 299 s) therefore hold some of the app's own, which a recording
+     of one changing window cannot tell from the display's.
+   - The first minute's trial had the counter and the strip agree on 2 events of 2, and I reported that as the
+     counter checked. The eleven minutes after it had 5 events of 10 on one window alone: the check that counts
+     is the one against the display's log.
 
 **What was built.**
 
@@ -3410,10 +3434,12 @@ witness to a skip that was counted.
 
 **What the mark cannot see.**
 
-- A refresh the display passes over, above: on the Dell one in 12 s over five minutes (from one in 90 s to seven
-  in a minute), for every window and in any browser (a native app has them with no browser open). They are what
-  he saw uncounted. Only a recording of the screen counts them. The M5's built-in panel has its own, when the
-  Dell redraws (`AGENTS.md`).
+- A refresh the display passes over, above: on the Dell one in 12 s over five minutes of recording (from one in
+  90 s to seven in a minute), and one in 19 s over five minutes with nothing recording; in any browser (a native
+  app has them with no browser open). They are what he saw uncounted. No page can count them. A recording of the
+  screen does, and so does a native window that asks when its frames were presented
+  (`tools/frame-truth/present-times`), with no recording. The M5's built-in panel has its own, when the Dell
+  redraws (`AGENTS.md`).
 - With `sync=direct`, a frame that misses the deadline by a millisecond: the dot is hollow there, and only a late
   frame clock is counted.
 
@@ -3438,6 +3464,8 @@ node tools/sync-vs-screen.mjs --toggle 5000                     # drawn ahead an
 node tools/sync-vs-screen.mjs --drive drag --toggle 5000        # the same under a hand's drag of the pattern (or --drive wheel)
 node tools/sync-vs-screen.mjs --watch-this --with-native --seconds 60   # is a lost frame the page's or the display's?
 node tools/sync-vs-screen.mjs --url https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html
+python3 ../../tools/frame-truth/present-check.py turns         # the display's held refreshes with nothing recording, and with (11 min)
+python3 ../../tools/frame-truth/present-check.py log           # that counter beside the display's own log (3 min)
 ```
 
 It prints the screen's skips, the mark's count, and which of each the other has. With `--watch-this` the
@@ -3596,8 +3624,11 @@ in every frame" was such a pair, and was wrong).
 
 ## Not built
 
-- The mark fed by a recording of the screen while one runs (Fri 4 Dec 2026; `tools/frame-truth/live.mjs`, as on
-  the sync test page), which is the only way the refreshes the display passes over could be counted. And a way to
+- The mark fed from outside the page, the only way the refreshes the display passes over could be counted on it
+  (Fri 4 Dec 2026): by a recording of the screen while one runs (`tools/frame-truth/live.mjs`, as on the sync
+  test page), or, since that evening, by the native counter, which needs no recording and no permission
+  (`tools/frame-truth/present-times`: 10 of its 12 held refreshes were shared with the window beside it, so it
+  would count about one in six too many). Either works only on a Mac where the helper runs. And a way to
   take the extra refresh off a hand's drag while its frames stay in time: drags alone drawn inside the call (that
   lost 2.25 frames a second), the pointer predicted one refresh ahead, or the frame split, its geometry ahead and
   the last paint inside the call. None tried. Why not yet: "In step with the screen". (This line said until that

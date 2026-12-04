@@ -4,7 +4,7 @@
 // Chrome's, the loss is not Chrome's doing.
 //
 //   swiftc -O -o native-strip native-strip.swift
-//   ./native-strip [--display ID] [--seconds 30] [--link cv|ca] [--origin X,Y] [--size W,H] [--plain] [--no-activate]
+//   ./native-strip [--display ID] [--seconds 30] [--link cv|ca] [--origin X,Y] [--size W,H] [--plain] [--soft] [--no-activate]
 //
 //   --link cv   (default) step on CVDisplayLink callbacks, the clock Chrome uses by default
 //   --link ca   step on the view's CADisplayLink (macOS throttled this to 60 a second in a test on the M5)
@@ -12,9 +12,10 @@
 //   --origin X,Y   the window's top left corner, in points from the display's top left (default 80,120)
 //   --size W,H     the size of its content (default 1100,520)
 //   --plain        no sliding bars: the strip and one box that changes colour every step (two changed regions a refresh)
+//   --soft         the box changes between two grays a hair apart instead of red and cyan (nothing flickers; for a long run)
 //   --no-activate  do not come to the front as the active app (the window still floats above the others)
 //
-// The last four make it a control to run beside a browser window in the same recording
+// These five make it a control to run beside a browser window in the same recording
 // (measure.mjs --with-native): does this app's box keep changing at the refreshes where the browser's frame is lost?
 //
 // Record it with:  ./gtcap record --display ID --seconds 20 --out native.csv
@@ -32,6 +33,7 @@ func argValue(_ name: String) -> String? {
 }
 
 let plainMode = CommandLine.arguments.contains("--plain")
+let softMode = CommandLine.arguments.contains("--soft")
 let quietMode = CommandLine.arguments.contains("--no-activate")
 func argPair(_ name: String) -> (Double, Double)? {
   guard let s = argValue(name) else { return nil }
@@ -120,7 +122,7 @@ final class StripView: NSView {
     for i in 0..<20 {
       cells[4 + i].backgroundColor = ((bits >> UInt32(19 - i)) & 1) == 1 ? light : dark
     }
-    flip.backgroundColor = (counter & 1) == 1 ? red : cyan
+    flip.backgroundColor = softMode ? ((counter & 1) == 1 ? srgb(0.30, 0.30, 0.30) : srgb(0.312, 0.312, 0.312)) : ((counter & 1) == 1 ? red : cyan)
     let w = bounds.width
     let off = CGFloat((counter &* 8) % UInt32(max(1, Int(w))))
     for (i, b) in bars.enumerated() {

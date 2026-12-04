@@ -959,3 +959,30 @@ His to judge: the drag drawn ahead at 16.7 ms more under the finger.
 **Not tried:** a real hand; a real iPad or phone; the Dell's skips with nothing recording. **Not built:** the mark
 fed by a recording of the screen; a way to take the extra refresh off a drag. The 120 Hz run on the mini was
 skipped, at his word of 3 Dec.
+
+To my "Should I run the no-recording check once you have unlocked the M5?":
+
+> Unlocked, run it
+
+**Found** (README, "In step with the screen", "With nothing recording"; nothing in the page changed).
+
+- **The Dell's held refreshes are there with nothing recording.** A small native window that asks the system when
+  each of its frames was presented (`tools/frame-truth/present-times`) was held at 15 refreshes in 288 s with
+  nothing recording, one in 19 s, and at 7 in 298 s with the recorder on (100 s each, three times in turn).
+  Recording does not make them.
+- **That counter was checked** beside the display's own log of changed regions: the two agreed at 8,958 of 8,962
+  refreshes, and its 5 steps were the log's 5 refreshes without a change in its window. One command each now:
+  `python3 tools/frame-truth/present-check.py turns` and `... log`.
+- **A correction to the note above.** Not every one is "for every window": of the held refreshes seen under a
+  recorder, 2 of the counter's 12 and 3 of the strip's 13 were that window's alone, while the window beside it
+  changed. So the counts for the native app alone (7 and 2 a minute, 25 in 299 s) hold some of the app's own, and
+  of the "16 of 16" in the README nine were recordings that could not tell the two apart. The seven that could
+  (a native box beside the page) stand.
+- The first minute's trial had the counter and the strip agree on 2 of 2, and I told him the counter worked on
+  that. The eleven minutes after it had 5 events of 10 on one window alone; the check against the display's log
+  came after.
+
+**Not tried:** the Dell as the only display (the laptop's lid closed); the Dell at a resolution that is not
+scaled; a real hand; a real iPad or phone. **Not built:** the mark fed by the native counter, which could put the
+display's own skips on it with no recording, on a Mac where the helper runs. What sets the held refreshes off is
+still not known. The 120 Hz run on the mini was skipped, at his word of 3 Dec.
