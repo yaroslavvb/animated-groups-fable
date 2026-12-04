@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en" data-page="wythoff-kaleidoscope">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Wythoff Kaleidoscope</title>
+<style>/*__INLINE_CSS__*/</style>
+</head>
+<body>
+<!--__MATH_CACHE__-->
+<main class="app">
+  <header class="top">
+    <div class="title-row">
+      <h1>Wythoff Kaleidoscope</h1>
+      <span class="head-gap"></span>
+      <button class="btn-icon" type="button" id="about-btn" aria-expanded="false" aria-controls="about" aria-label="What this page does" title="What this page does"><svg viewBox="0 0 20 20" width="19" height="19" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7.3 7.6a2.8 2.8 0 1 1 4.3 2.4c-.9.6-1.6 1.2-1.6 2.3"/><circle cx="10" cy="15.4" r="1" fill="currentColor" stroke="none"/></svg></button>
+      <button class="btn-icon" type="button" id="info-btn" aria-expanded="false" aria-controls="info-card" aria-label="Orbifold &amp; Wythoff details" title="Orbifold &amp; Wythoff details"><svg viewBox="0 0 20 20" width="19" height="19" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7.6"/><path d="M10 9.3v4.5"/><circle cx="10" cy="6.4" r="1" fill="currentColor" stroke="none"/></svg></button>
+      <button class="btn-icon" type="button" id="theme" aria-pressed="false" aria-label="Night mode" title="Night mode"><svg class="ic-moon" viewBox="0 0 20 20" width="19" height="19" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M16.6 12.1A7 7 0 0 1 7.9 3.4a7 7 0 1 0 8.7 8.7z"/></svg><svg class="ic-sun" viewBox="0 0 20 20" width="19" height="19" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="3.4"/><path d="M10 2.2v1.9M10 15.9v1.9M2.2 10h1.9M15.9 10h1.9M4.5 4.5l1.3 1.3M14.2 14.2l1.3 1.3M4.5 15.5l1.3-1.3M14.2 5.8l1.3-1.3"/></svg></button>
+    </div>
+    <p class="lede" id="about" hidden>Place a single generator point inside any spherical, Euclidean, or hyperbolic mirror triangle \(∗pqr\) and reflect it forever. Drag the gold point inside the fundamental triangle—or right on the kaleidoscope—to morph between Platonic &amp; Archimedean polyhedra, Catalan &amp; Laves duals, Cairo pentagons, and hyperbolic tilings.</p>
+  </header>
+
+  <div class="ctrl-bar">
+    <div class="seg" id="presets" role="group" aria-label="Triangle signature">
+      <button class="chip" type="button" data-sig="*532" aria-pressed="true">∗532</button>
+      <button class="chip" type="button" data-sig="*432">∗432</button>
+      <button class="chip" type="button" data-sig="*332">∗332</button>
+      <button class="chip" type="button" data-sig="*225">∗225</button>
+      <button class="chip" type="button" data-sig="*226">∗226</button>
+      <button class="chip" type="button" data-sig="*632">∗632</button>
+      <button class="chip" type="button" data-sig="*442">∗442</button>
+      <button class="chip" type="button" data-sig="*333">∗333</button>
+      <button class="chip" type="button" data-sig="*237">∗237</button>
+      <button class="chip" type="button" data-sig="*238">∗238</button>
+      <button class="chip" type="button" data-sig="*245">∗245</button>
+      <button class="chip" type="button" data-sig="*334">∗334</button>
+      <button class="chip" type="button" data-sig="*23i">∗23∞</button>
+      <button class="chip" type="button" data-sig="*33i">∗33∞</button>
+      <button class="chip" type="button" data-sig="*iii">∗∞∞∞</button>
+      <span class="custom-field">
+        <input class="custom-in" id="custom-in" type="text" inputmode="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="16" placeholder="∗pqr e.g. 2 3 9, 23i" aria-label="Custom triangle signature" aria-describedby="custom-pop">
+        <button class="inf-key" type="button" id="inf-key" title="Insert ∞" aria-label="Insert infinity symbol">∞</button>
+      </span>
+    </div>
+    <p class="custom-pop" id="custom-pop" role="status" aria-live="polite" hidden></p>
+  </div>
+
+  <div class="work">
+    <section class="stage-wrap">
+      <div class="stage" id="stage">
+        <canvas id="gl" tabindex="0" aria-label="Wythoff kaleidoscope view. Drag to rotate or pan; drag the gold generator dot to move it."></canvas>
+        <div class="badge" id="badge" aria-live="polite">
+          <div class="badge-name" id="badge-name">Rhombicosidodecahedron</div>
+          <div class="badge-meta"><span class="badge-cfg" id="badge-cfg">3.4.5.4</span><span class="sep">·</span><span id="badge-wythoff">5 3 | 2</span><span class="sep">·</span><span id="badge-geom">Spherical</span></div>
+        </div>
+        <button class="btn-icon on-stage" type="button" id="reset-view" aria-label="Reset view" title="Reset view"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.3 10.4A5.2 5.2 0 1 0 4.6 4.5L2.3 6.6"/><path d="M2.3 2.9v3.7H6"/></svg></button>
+      </div>
+      <div class="info-card" id="info-card" hidden></div>
+    </section>
+
+    <aside class="panel" aria-label="Generator and view controls">
+      <div class="pad-box">
+        <div class="pad-head">
+          <span class="pad-title">Fundamental triangle <b id="pad-sig">∗532</b></span>
+          <button class="btn-tour" type="button" id="tour-btn" aria-pressed="false" title="Animate generator point through all Wythoff presets"><span class="tour-ic" aria-hidden="true">▶</span> Tour</button>
+        </div>
+        <div class="tri-pad" id="tri-pad"></div>
+        <div class="preset-row" id="preset-row" role="group" aria-label="Wythoff preset positions"></div>
+      </div>
+
+      <div class="ctrl-card">
+        <div class="ctrl-row">
+          <span class="ctrl-lbl">Tiling</span>
+          <div class="seg-pill" id="mode-seg" role="group" aria-label="Tiling mode">
+            <button type="button" class="pill-btn" data-mode="primal" aria-pressed="true">Primal</button>
+            <button type="button" class="pill-btn" data-mode="dual" aria-pressed="false">Dual</button>
+            <button type="button" class="pill-btn" data-mode="both" aria-pressed="false">Both</button>
+          </div>
+        </div>
+        <div class="ctrl-row" id="view-row">
+          <span class="ctrl-lbl">Chart</span>
+          <div class="seg-pill" id="view-seg" role="group" aria-label="Chart or projection"></div>
+        </div>
+        <div class="ctrl-row">
+          <span class="ctrl-lbl">Options</span>
+          <div class="toggles">
+            <button type="button" class="tog-btn" id="tog-snub" aria-pressed="false" title="Chiral snub (orientation-preserving subgroup)">Snub</button>
+            <button type="button" class="tog-btn" id="tog-mirrors" aria-pressed="true" title="Show mirror lines, corner marks, and generator point">Mirrors</button>
+            <button type="button" class="tog-btn" id="tog-snap" aria-pressed="true" title="Snap magnetically to canonical Wythoff positions">Snap</button>
+          </div>
+        </div>
+        <div class="readout-line" id="readout-line"></div>
+      </div>
+    </aside>
+  </div>
+</main>
+<script>/*__INLINE_JS__*/</script>
+</body>
+</html>

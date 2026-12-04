@@ -1,0 +1,614 @@
+<!doctype html>
+<html lang="en" data-page="wythoff-kaleidoscope">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Wythoff Kaleidoscope</title>
+<style>:root{--ink: #1a1a1f;--muted: #52514a;--faint: #8a8a93;--hairline: #e4e4e9;--card: #f5f5f7;--ground: #ffffff;--stage-bg: #f6f5f2;--accent: #0f766e;--accent-soft: rgba(15, 118, 110, .14);--hi: #f5b800;--c0: #2473b0;--c1: #d66824;--c2: #219975;--warn: #c2500a;--pad: 12px;--font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;--mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace}@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--ink: #ececf0;--muted: #b4b4bd;--faint: #7c7c87;--hairline: #2d2d36;--card: #1d1d23;--ground: #131317;--stage-bg: #131317;--accent: #3cb8ab;--accent-soft: rgba(60, 184, 171, .18);--hi: #ffd233;--c0: #388ccd;--c1: #e07a38;--c2: #33ad89;--warn: #f08a4b}}:root[data-theme=dark]{--ink: #ececf0;--muted: #b4b4bd;--faint: #7c7c87;--hairline: #2d2d36;--card: #1d1d23;--ground: #131317;--stage-bg: #131317;--accent: #3cb8ab;--accent-soft: rgba(60, 184, 171, .18);--hi: #ffd233;--c0: #388ccd;--c1: #e07a38;--c2: #33ad89;--warn: #f08a4b;color-scheme:dark}:root[data-theme=light]{color-scheme:light}*,*:before,*:after{box-sizing:border-box}html{background:var(--ground);-webkit-text-size-adjust:100%;overflow-y:scroll;scrollbar-gutter:stable}body{margin:0;background:var(--ground);color:var(--ink);font:15px/1.45 var(--font)}button,input{font:inherit;color:inherit}[hidden]{display:none!important}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.app{max-width:1180px;margin:0 auto;padding:8px max(var(--pad),env(safe-area-inset-right,0px)) 24px max(var(--pad),env(safe-area-inset-left,0px))}.title-row{display:flex;align-items:center;gap:8px;margin:0 0 6px}.top h1{margin:0;font-size:clamp(20px,3vw,26px);line-height:1.15;font-weight:700;letter-spacing:-.015em}.head-gap{flex:1 1 auto}.btn-icon{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;border:0;border-radius:10px;background:var(--card);color:var(--ink);box-shadow:inset 0 0 0 1px var(--hairline);cursor:pointer;flex-shrink:0}.btn-icon:hover{box-shadow:inset 0 0 0 1.5px var(--faint)}.btn-icon[aria-expanded=true]{background:var(--accent-soft);box-shadow:inset 0 0 0 1.5px var(--accent);color:var(--accent)}#theme .ic-sun,#theme[aria-pressed=true] .ic-moon{display:none}#theme[aria-pressed=true] .ic-sun{display:block}.lede{margin:4px 0 10px;max-width:58em;font-size:14.5px;color:var(--muted)}.ctrl-bar{margin-bottom:10px}.seg{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;padding:2px 2px 4px;scrollbar-width:none;align-items:center}.seg::-webkit-scrollbar{display:none}.chip{flex:0 0 auto;height:34px;padding:0 11px;border:0;border-radius:999px;background:var(--card);color:var(--ink);box-shadow:inset 0 0 0 1px var(--hairline);font-size:13.5px;font-weight:600;cursor:pointer;white-space:nowrap}.chip:hover{box-shadow:inset 0 0 0 1.5px var(--faint)}.chip[aria-pressed=true]{background:var(--accent);color:#fff;box-shadow:none}.custom-field{flex:0 0 auto;display:inline-flex;align-items:center;height:34px;border-radius:999px;background:var(--card);box-shadow:inset 0 0 0 1px var(--hairline);padding:0 4px 0 11px}.custom-in{width:148px;border:0;background:transparent;font-size:13.5px;outline:none}.inf-key{width:26px;height:26px;border:0;border-radius:999px;background:transparent;color:var(--muted);font-weight:700;cursor:pointer;padding:0}.inf-key:hover{background:var(--accent-soft);color:var(--accent)}.custom-pop{margin:4px 0 0;font-size:13px;color:var(--warn)}.work{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:14px;align-items:start}.stage-wrap{min-width:0}.stage{position:relative;width:100%;aspect-ratio:1 / 1;max-height:min(76vh,720px);border-radius:14px;overflow:hidden;background:var(--stage-bg);box-shadow:inset 0 0 0 1px var(--hairline)}.stage canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}.stage canvas:active{cursor:grabbing}.badge{position:absolute;left:10px;bottom:10px;max-width:calc(100% - 62px);padding:6px 10px;border-radius:10px;background:color-mix(in srgb,var(--ground) 84%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 1px 6px #0000001f,inset 0 0 0 1px var(--hairline);pointer-events:none}.badge-name{font-size:14px;font-weight:700;line-height:1.25}.badge-meta{font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:1px}.badge-cfg{font-family:var(--mono);font-weight:600;color:var(--accent)}.on-stage{position:absolute;top:10px;right:10px;width:34px;height:34px;background:color-mix(in srgb,var(--ground) 86%,transparent);backdrop-filter:blur(8px)}.info-card{margin-top:10px;padding:12px 14px;border-radius:12px;background:var(--card);box-shadow:inset 0 0 0 1px var(--hairline);font-size:13.5px;line-height:1.5}.info-card .info-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px 14px}.info-k{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:650}.info-v{font-weight:600}.info-mono{font-family:var(--mono);font-size:12.5px}.panel{display:flex;flex-direction:column;gap:10px}.pad-box,.ctrl-card{border-radius:14px;background:var(--card);box-shadow:inset 0 0 0 1px var(--hairline);padding:10px 12px}.pad-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}.pad-title{font-size:13px;color:var(--muted);font-weight:600}.pad-title b{color:var(--ink);font-weight:700}.btn-tour{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border:0;border-radius:999px;background:var(--ground);box-shadow:inset 0 0 0 1px var(--hairline);font-size:12.5px;font-weight:650;cursor:pointer}.btn-tour[aria-pressed=true]{background:var(--accent);color:#fff;box-shadow:none}.tri-pad{width:100%;touch-action:none;user-select:none}.tri-svg{display:block;width:100%;height:auto;cursor:crosshair}.tri-fill{fill:color-mix(in srgb,var(--accent) 8%,var(--ground))}.tri-bisect{stroke:var(--hairline);stroke-width:1.2;stroke-dasharray:3 3}.tri-wall{stroke-width:2.2;stroke-linecap:round;opacity:.72}.tri-wall-0{stroke:var(--c0)}.tri-wall-1{stroke:var(--c1)}.tri-wall-2{stroke:var(--c2)}.tri-corner-0{fill:var(--c0)}.tri-corner-1{fill:var(--c1)}.tri-corner-2{fill:var(--c2)}.tri-label{font-size:12px;font-weight:700;text-anchor:middle;fill:var(--ink)}.tri-spot-hit{fill:transparent;cursor:pointer}.tri-spot{fill:var(--ground);stroke:var(--muted);stroke-width:1.7;pointer-events:none}.tri-spot-wrap.active .tri-spot{fill:var(--accent);stroke:var(--accent)}.tri-spot-wrap.disabled .tri-spot{opacity:.25}.tri-spot-wrap.disabled .tri-spot-hit{cursor:default}.tri-snub-spot{fill:var(--accent-soft);stroke:var(--accent);stroke-dasharray:2 2}.tri-handle-halo{fill:#00000038;pointer-events:none}.tri-handle{fill:var(--hi);stroke:#1a1a1f;stroke-width:2;pointer-events:none}.preset-row{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}.pre-btn{height:27px;padding:0 8px;border:0;border-radius:7px;background:var(--ground);box-shadow:inset 0 0 0 1px var(--hairline);font-size:12px;font-weight:600;cursor:pointer}.pre-btn[aria-pressed=true]{background:var(--accent);color:#fff;box-shadow:none}.pre-btn:disabled{opacity:.35;cursor:default}.ctrl-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0}.ctrl-row+.ctrl-row{border-top:1px solid var(--hairline)}.ctrl-lbl{font-size:12.5px;font-weight:650;color:var(--muted);flex-shrink:0}.seg-pill{display:inline-flex;background:var(--ground);border-radius:9px;padding:2px;box-shadow:inset 0 0 0 1px var(--hairline);gap:2px}.pill-btn,.tog-btn{height:29px;padding:0 10px;border:0;border-radius:7px;background:transparent;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap}.pill-btn[aria-pressed=true]{background:var(--accent);color:#fff}.toggles{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}.tog-btn{background:var(--ground);box-shadow:inset 0 0 0 1px var(--hairline)}.tog-btn[aria-pressed=true]{background:var(--accent-soft);color:var(--accent);box-shadow:inset 0 0 0 1.4px var(--accent)}.readout-line{margin-top:6px;padding-top:6px;border-top:1px solid var(--hairline);font-size:12px;color:var(--muted);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}.readout-line b{color:var(--ink)}@media(max-width:880px){.work{grid-template-columns:1fr;gap:10px}.stage{max-height:54vh;aspect-ratio:1 / 1}.panel{display:grid;grid-template-columns:1fr 1fr;gap:10px}}@media(max-width:620px){.app{padding:6px 10px 18px}.stage{max-height:48vh}.panel{grid-template-columns:1fr;gap:8px}.pad-box{padding:8px 10px}.tri-svg{max-height:150px}}.mjx-i svg{display:inline-block}.mjx-i{white-space:nowrap}.mjx-d{overflow-x:auto;overflow-y:hidden;margin:1em 0;position:relative;-webkit-overflow-scrolling:touch}.mjx-w{display:table;margin:0 auto;padding:.1em 0}.mjx-d svg{display:block;max-width:none}</style>
+</head>
+<body>
+<svg id="MJX-SVG-global-cache" aria-hidden="true" style="display:none"><defs><path id="MJX-TEX-N-2218" d="M55 251Q55 328 112 386T249 444T386 388T444 249Q444 171 388 113T250 55Q170 55 113 112T55 251ZM245 403Q188 403 142 361T96 250Q96 183 141 140T250 96Q284 96 313 109T354 135T375 160Q403 197 403 250Q403 313 360 358T245 403Z"></path><path id="MJX-TEX-N-2217" d="M229 286Q216 420 216 436Q216 454 240 464Q241 464 245 464T251 465Q263 464 273 456T283 436Q283 419 277 356T270 286L328 328Q384 369 389 372T399 375Q412 375 423 365T435 338Q435 325 425 315Q420 312 357 282T289 250L355 219L425 184Q434 175 434 161Q434 146 425 136T401 125Q393 125 383 131T328 171L270 213Q283 79 283 63Q283 53 276 44T250 35Q231 35 224 44T216 63Q216 80 222 143T229 213L171 171Q115 130 110 127Q106 124 100 124Q87 124 76 134T64 161Q64 166 64 169T67 175T72 181T81 188T94 195T113 204T138 215T170 230T210 250L74 315Q65 324 65 338Q65 353 74 363T98 374Q106 374 116 368T171 328L229 286Z"></path><path id="MJX-TEX-N-D7" d="M630 29Q630 9 609 9Q604 9 587 25T493 118L389 222L284 117Q178 13 175 11Q171 9 168 9Q160 9 154 15T147 29Q147 36 161 51T255 146L359 250L255 354Q174 435 161 449T147 471Q147 480 153 485T168 490Q173 490 175 489Q178 487 284 383L389 278L493 382Q570 459 587 475T609 491Q630 491 630 471Q630 464 620 453T522 355L418 250L522 145Q606 61 618 48T630 29Z"></path><path id="MJX-TEX-N-2297" d="M56 250Q56 394 156 488T384 583Q530 583 626 485T722 250Q722 110 625 14T390 -83Q249 -83 153 14T56 250ZM582 471Q531 510 496 523Q446 542 381 542Q324 542 272 519T196 471L389 278L485 375L582 471ZM167 442Q95 362 95 250Q95 137 167 58L359 250L167 442ZM610 58Q682 138 682 250Q682 363 610 442L418 250L610 58ZM196 29Q209 16 230 2T295 -27T388 -42Q409 -42 429 -40T465 -33T496 -23T522 -11T544 1T561 13T574 22T582 29L388 222L196 29Z"></path><path id="MJX-TEX-N-73" d="M295 316Q295 356 268 385T190 414Q154 414 128 401Q98 382 98 349Q97 344 98 336T114 312T157 287Q175 282 201 278T245 269T277 256Q294 248 310 236T342 195T359 133Q359 71 321 31T198 -10H190Q138 -10 94 26L86 19L77 10Q71 4 65 -1L54 -11H46H42Q39 -11 33 -5V74V132Q33 153 35 157T45 162H54Q66 162 70 158T75 146T82 119T101 77Q136 26 198 26Q295 26 295 104Q295 133 277 151Q257 175 194 187T111 210Q75 227 54 256T33 318Q33 357 50 384T93 424T143 442T187 447H198Q238 447 268 432L283 424L292 431Q302 440 314 448H322H326Q329 448 335 442V310L329 304H301Q295 310 295 316Z"></path><path id="MJX-TEX-N-70" d="M36 -148H50Q89 -148 97 -134V-126Q97 -119 97 -107T97 -77T98 -38T98 6T98 55T98 106Q98 140 98 177T98 243T98 296T97 335T97 351Q94 370 83 376T38 385H20V408Q20 431 22 431L32 432Q42 433 61 434T98 436Q115 437 135 438T165 441T176 442H179V416L180 390L188 397Q247 441 326 441Q407 441 464 377T522 216Q522 115 457 52T310 -11Q242 -11 190 33L182 40V-45V-101Q182 -128 184 -134T195 -145Q216 -148 244 -148H260V-194H252L228 -193Q205 -192 178 -192T140 -191Q37 -191 28 -194H20V-148H36ZM424 218Q424 292 390 347T305 402Q234 402 182 337V98Q222 26 294 26Q345 26 384 80T424 218Z"></path><path id="MJX-TEX-N-68" d="M41 46H55Q94 46 102 60V68Q102 77 102 91T102 124T102 167T103 217T103 272T103 329Q103 366 103 407T103 482T102 542T102 586T102 603Q99 622 88 628T43 637H25V660Q25 683 27 683L37 684Q47 685 66 686T103 688Q120 689 140 690T170 693T181 694H184V367Q244 442 328 442Q451 442 463 329Q464 322 464 190V104Q464 66 466 59T477 49Q498 46 526 46H542V0H534L510 1Q487 2 460 2T422 3Q319 3 310 0H302V46H318Q379 46 379 62Q380 64 380 200Q379 335 378 343Q372 371 358 385T334 402T308 404Q263 404 229 370Q202 343 195 315T187 232V168V108Q187 78 188 68T191 55T200 49Q221 46 249 46H265V0H257L234 1Q210 2 183 2T145 3Q42 3 33 0H25V46H41Z"></path><path id="MJX-TEX-N-65" d="M28 218Q28 273 48 318T98 391T163 433T229 448Q282 448 320 430T378 380T406 316T415 245Q415 238 408 231H126V216Q126 68 226 36Q246 30 270 30Q312 30 342 62Q359 79 369 104L379 128Q382 131 395 131H398Q415 131 415 121Q415 117 412 108Q393 53 349 21T250 -11Q155 -11 92 58T28 218ZM333 275Q322 403 238 411H236Q228 411 220 410T195 402T166 381T143 340T127 274V267H333V275Z"></path><path id="MJX-TEX-N-72" d="M36 46H50Q89 46 97 60V68Q97 77 97 91T98 122T98 161T98 203Q98 234 98 269T98 328L97 351Q94 370 83 376T38 385H20V408Q20 431 22 431L32 432Q42 433 60 434T96 436Q112 437 131 438T160 441T171 442H174V373Q213 441 271 441H277Q322 441 343 419T364 373Q364 352 351 337T313 322Q288 322 276 338T263 372Q263 381 265 388T270 400T273 405Q271 407 250 401Q234 393 226 386Q179 341 179 207V154Q179 141 179 127T179 101T180 81T180 66V61Q181 59 183 57T188 54T193 51T200 49T207 48T216 47T225 47T235 46T245 46H276V0H267Q249 3 140 3Q37 3 28 0H20V46H36Z"></path><path id="MJX-TEX-I-1D712" d="M576 -125Q576 -147 547 -175T487 -204H476Q394 -204 363 -157Q334 -114 293 26L284 59Q283 58 248 19T170 -66T92 -151T53 -191Q49 -194 43 -194Q36 -194 31 -189T25 -177T38 -154T151 -30L272 102L265 131Q189 405 135 405Q104 405 87 358Q86 351 68 351Q48 351 48 361Q48 369 56 386T89 423T148 442Q224 442 258 400Q276 375 297 320T330 222L341 180Q344 180 455 303T573 429Q579 431 582 431Q600 431 600 414Q600 407 587 392T477 270Q356 138 353 134L362 102Q392 -10 428 -89T490 -168Q504 -168 517 -156T536 -126Q539 -116 543 -115T557 -114T571 -115Q576 -118 576 -125Z"></path><path id="MJX-TEX-N-3D" d="M56 347Q56 360 70 367H707Q722 359 722 347Q722 336 708 328L390 327H72Q56 332 56 347ZM56 153Q56 168 72 173H708Q722 163 722 153Q722 140 707 133H70Q56 140 56 153Z"></path><path id="MJX-TEX-N-2212" d="M84 237T84 250T98 270H679Q694 262 694 250T679 230H98Q84 237 84 250Z"></path><path id="MJX-TEX-N-2B" d="M56 237T56 250T70 270H369V420L370 570Q380 583 389 583Q402 583 409 568V270H707Q722 262 722 250T707 230H409V-68Q401 -82 391 -82H389H387Q375 -82 369 -68V230H70Q56 237 56 250Z"></path><path id="MJX-TEX-N-2192" d="M56 237T56 250T70 270H835Q719 357 692 493Q692 494 692 496T691 499Q691 511 708 511H711Q720 511 723 510T729 506T732 497T735 481T743 456Q765 389 816 336T935 261Q944 258 944 250Q944 244 939 241T915 231T877 212Q836 186 806 152T761 85T740 35T732 4Q730 -6 727 -8T711 -11Q691 -11 691 0Q691 7 696 25Q728 151 835 230H70Q56 237 56 250Z"></path><path id="MJX-TEX-I-1D449" d="M52 648Q52 670 65 683H76Q118 680 181 680Q299 680 320 683H330Q336 677 336 674T334 656Q329 641 325 637H304Q282 635 274 635Q245 630 242 620Q242 618 271 369T301 118L374 235Q447 352 520 471T595 594Q599 601 599 609Q599 633 555 637Q537 637 537 648Q537 649 539 661Q542 675 545 679T558 683Q560 683 570 683T604 682T668 681Q737 681 755 683H762Q769 676 769 672Q769 655 760 640Q757 637 743 637Q730 636 719 635T698 630T682 623T670 615T660 608T652 599T645 592L452 282Q272 -9 266 -16Q263 -18 259 -21L241 -22H234Q216 -22 216 -15Q213 -9 177 305Q139 623 138 626Q133 637 76 637H59Q52 642 52 648Z"></path><path id="MJX-TEX-I-1D438" d="M492 213Q472 213 472 226Q472 230 477 250T482 285Q482 316 461 323T364 330H312Q311 328 277 192T243 52Q243 48 254 48T334 46Q428 46 458 48T518 61Q567 77 599 117T670 248Q680 270 683 272Q690 274 698 274Q718 274 718 261Q613 7 608 2Q605 0 322 0H133Q31 0 31 11Q31 13 34 25Q38 41 42 43T65 46Q92 46 125 49Q139 52 144 61Q146 66 215 342T285 622Q285 629 281 629Q273 632 228 634H197Q191 640 191 642T193 659Q197 676 203 680H757Q764 676 764 669Q764 664 751 557T737 447Q735 440 717 440H705Q698 445 698 453L701 476Q704 500 704 528Q704 558 697 578T678 609T643 625T596 632T532 634H485Q397 633 392 631Q388 629 386 622Q385 619 355 499T324 377Q347 376 372 376H398Q464 376 489 391T534 472Q538 488 540 490T557 493Q562 493 565 493T570 492T572 491T574 487T577 483L544 351Q511 218 508 216Q505 213 492 213Z"></path><path id="MJX-TEX-I-1D439" d="M48 1Q31 1 31 11Q31 13 34 25Q38 41 42 43T65 46Q92 46 125 49Q139 52 144 61Q146 66 215 342T285 622Q285 629 281 629Q273 632 228 634H197Q191 640 191 642T193 659Q197 676 203 680H742Q749 676 749 669Q749 664 736 557T722 447Q720 440 702 440H690Q683 445 683 453Q683 454 686 477T689 530Q689 560 682 579T663 610T626 626T575 633T503 634H480Q398 633 393 631Q388 629 386 623Q385 622 352 492L320 363H375Q378 363 398 363T426 364T448 367T472 374T489 386Q502 398 511 419T524 457T529 475Q532 480 548 480H560Q567 475 567 470Q567 467 536 339T502 207Q500 200 482 200H470Q463 206 463 212Q463 215 468 234T473 274Q473 303 453 310T364 317H309L277 190Q245 66 245 60Q245 46 334 46H359Q365 40 365 39T363 19Q359 6 353 0H336Q295 2 185 2Q120 2 86 2T48 1Z"></path><path id="MJX-TEX-I-1D44E" d="M33 157Q33 258 109 349T280 441Q331 441 370 392Q386 422 416 422Q429 422 439 414T449 394Q449 381 412 234T374 68Q374 43 381 35T402 26Q411 27 422 35Q443 55 463 131Q469 151 473 152Q475 153 483 153H487Q506 153 506 144Q506 138 501 117T481 63T449 13Q436 0 417 -8Q409 -10 393 -10Q359 -10 336 5T306 36L300 51Q299 52 296 50Q294 48 292 46Q233 -10 172 -10Q117 -10 75 30T33 157ZM351 328Q351 334 346 350T323 385T277 405Q242 405 210 374T160 293Q131 214 119 129Q119 126 119 118T118 106Q118 61 136 44T179 26Q217 26 254 59T298 110Q300 114 325 217T351 328Z"></path><path id="MJX-TEX-I-1D44F" d="M73 647Q73 657 77 670T89 683Q90 683 161 688T234 694Q246 694 246 685T212 542Q204 508 195 472T180 418L176 399Q176 396 182 402Q231 442 283 442Q345 442 383 396T422 280Q422 169 343 79T173 -11Q123 -11 82 27T40 150V159Q40 180 48 217T97 414Q147 611 147 623T109 637Q104 637 101 637H96Q86 637 83 637T76 640T73 647ZM336 325V331Q336 405 275 405Q258 405 240 397T207 376T181 352T163 330L157 322L136 236Q114 150 114 114Q114 66 138 42Q154 26 178 26Q211 26 245 58Q270 81 285 114T318 219Q336 291 336 325Z"></path><path id="MJX-TEX-I-1D450" d="M34 159Q34 268 120 355T306 442Q362 442 394 418T427 355Q427 326 408 306T360 285Q341 285 330 295T319 325T330 359T352 380T366 386H367Q367 388 361 392T340 400T306 404Q276 404 249 390Q228 381 206 359Q162 315 142 235T121 119Q121 73 147 50Q169 26 205 26H209Q321 26 394 111Q403 121 406 121Q410 121 419 112T429 98T420 83T391 55T346 25T282 0T202 -11Q127 -11 81 37T34 159Z"></path><path id="MJX-TEX-I-1D451" d="M366 683Q367 683 438 688T511 694Q523 694 523 686Q523 679 450 384T375 83T374 68Q374 26 402 26Q411 27 422 35Q443 55 463 131Q469 151 473 152Q475 153 483 153H487H491Q506 153 506 145Q506 140 503 129Q490 79 473 48T445 8T417 -8Q409 -10 393 -10Q359 -10 336 5T306 36L300 51Q299 52 296 50Q294 48 292 46Q233 -10 172 -10Q117 -10 75 30T33 157Q33 205 53 255T101 341Q148 398 195 420T280 442Q336 442 364 400Q369 394 369 396Q370 400 396 505T424 616Q424 629 417 632T378 637H357Q351 643 351 645T353 664Q358 683 366 683ZM352 326Q329 405 277 405Q242 405 210 374T160 293Q131 214 119 129Q119 126 119 118T118 106Q118 61 136 44T179 26Q233 26 290 98L298 109L352 326Z"></path><path id="MJX-TEX-N-32" d="M109 429Q82 429 66 447T50 491Q50 562 103 614T235 666Q326 666 387 610T449 465Q449 422 429 383T381 315T301 241Q265 210 201 149L142 93L218 92Q375 92 385 97Q392 99 409 186V189H449V186Q448 183 436 95T421 3V0H50V19V31Q50 38 56 46T86 81Q115 113 136 137Q145 147 170 174T204 211T233 244T261 278T284 308T305 340T320 369T333 401T340 431T343 464Q343 527 309 573T212 619Q179 619 154 602T119 569T109 550Q109 549 114 549Q132 549 151 535T170 489Q170 464 154 447T109 429Z"></path><path id="MJX-TEX-N-A0" d=""></path><path id="MJX-TEX-N-28" d="M94 250Q94 319 104 381T127 488T164 576T202 643T244 695T277 729T302 750H315H319Q333 750 333 741Q333 738 316 720T275 667T226 581T184 443T167 250T184 58T225 -81T274 -167T316 -220T333 -241Q333 -250 318 -250H315H302L274 -226Q180 -141 137 -14T94 250Z"></path><path id="MJX-TEX-N-3E" d="M84 520Q84 528 88 533T96 539L99 540Q106 540 253 471T544 334L687 265Q694 260 694 250T687 235Q685 233 395 96L107 -40H101Q83 -38 83 -20Q83 -19 83 -17Q82 -10 98 -1Q117 9 248 71Q326 108 378 132L626 250L378 368Q90 504 86 509Q84 513 84 520Z"></path><path id="MJX-TEX-N-30" d="M96 585Q152 666 249 666Q297 666 345 640T423 548Q460 465 460 320Q460 165 417 83Q397 41 362 16T301 -15T250 -22Q224 -22 198 -16T137 16T82 83Q39 165 39 320Q39 494 96 585ZM321 597Q291 629 250 629Q208 629 178 597Q153 571 145 525T137 333Q137 175 145 125T181 46Q209 16 250 16Q290 16 318 46Q347 76 354 130T362 333Q362 478 354 524T321 597Z"></path><path id="MJX-TEX-N-29" d="M60 749L64 750Q69 750 74 750H86L114 726Q208 641 251 514T294 250Q294 182 284 119T261 12T224 -76T186 -143T145 -194T113 -227T90 -246Q87 -249 86 -250H74Q66 -250 63 -250T58 -247T55 -238Q56 -237 66 -225Q221 -64 221 250T66 725Q56 737 55 738Q55 746 60 749Z"></path><path id="MJX-TEX-N-31" d="M213 578L200 573Q186 568 160 563T102 556H83V602H102Q149 604 189 617T245 641T273 663Q275 666 285 666Q294 666 302 660V361L303 61Q310 54 315 52T339 48T401 46H427V0H416Q395 3 257 3Q121 3 100 0H88V46H114Q136 46 152 46T177 47T193 50T201 52T207 57T213 61V578Z"></path><path id="MJX-TEX-N-33" d="M127 463Q100 463 85 480T69 524Q69 579 117 622T233 665Q268 665 277 664Q351 652 390 611T430 522Q430 470 396 421T302 350L299 348Q299 347 308 345T337 336T375 315Q457 262 457 175Q457 96 395 37T238 -22Q158 -22 100 21T42 130Q42 158 60 175T105 193Q133 193 151 175T169 130Q169 119 166 110T159 94T148 82T136 74T126 70T118 67L114 66Q165 21 238 21Q293 21 321 74Q338 107 338 175V195Q338 290 274 322Q259 328 213 329L171 330L168 332Q166 335 166 348Q166 366 174 366Q202 366 232 371Q266 376 294 413T322 525V533Q322 590 287 612Q265 626 240 626Q208 626 181 615T143 592T132 580H135Q138 579 143 578T153 573T165 566T175 555T183 540T186 520Q186 498 172 481T127 463Z"></path><path id="MJX-TEX-N-34" d="M462 0Q444 3 333 3Q217 3 199 0H190V46H221Q241 46 248 46T265 48T279 53T286 61Q287 63 287 115V165H28V211L179 442Q332 674 334 675Q336 677 355 677H373L379 671V211H471V165H379V114Q379 73 379 66T385 54Q393 47 442 46H471V0H462ZM293 211V545L74 212L183 211H293Z"></path><path id="MJX-TEX-N-35" d="M164 157Q164 133 148 117T109 101H102Q148 22 224 22Q294 22 326 82Q345 115 345 210Q345 313 318 349Q292 382 260 382H254Q176 382 136 314Q132 307 129 306T114 304Q97 304 95 310Q93 314 93 485V614Q93 664 98 664Q100 666 102 666Q103 666 123 658T178 642T253 634Q324 634 389 662Q397 666 402 666Q410 666 410 648V635Q328 538 205 538Q174 538 149 544L139 546V374Q158 388 169 396T205 412T256 420Q337 420 393 355T449 201Q449 109 385 44T229 -22Q148 -22 99 32T50 154Q50 178 61 192T84 210T107 214Q132 214 148 197T164 157Z"></path><path id="MJX-TEX-N-36" d="M42 313Q42 476 123 571T303 666Q372 666 402 630T432 550Q432 525 418 510T379 495Q356 495 341 509T326 548Q326 592 373 601Q351 623 311 626Q240 626 194 566Q147 500 147 364L148 360Q153 366 156 373Q197 433 263 433H267Q313 433 348 414Q372 400 396 374T435 317Q456 268 456 210V192Q456 169 451 149Q440 90 387 34T253 -22Q225 -22 199 -14T143 16T92 75T56 172T42 313ZM257 397Q227 397 205 380T171 335T154 278T148 216Q148 133 160 97T198 39Q222 21 251 21Q302 21 329 59Q342 77 347 104T352 209Q352 289 347 316T329 361Q302 397 257 397Z"></path><path id="MJX-TEX-N-37" d="M55 458Q56 460 72 567L88 674Q88 676 108 676H128V672Q128 662 143 655T195 646T364 644H485V605L417 512Q408 500 387 472T360 435T339 403T319 367T305 330T292 284T284 230T278 162T275 80Q275 66 275 52T274 28V19Q270 2 255 -10T221 -22Q210 -22 200 -19T179 0T168 40Q168 198 265 368Q285 400 349 489L395 552H302Q128 552 119 546Q113 543 108 522T98 479L95 458V455H55V458Z"></path><path id="MJX-TEX-N-38" d="M70 417T70 494T124 618T248 666Q319 666 374 624T429 515Q429 485 418 459T392 417T361 389T335 371T324 363L338 354Q352 344 366 334T382 323Q457 264 457 174Q457 95 399 37T249 -22Q159 -22 101 29T43 155Q43 263 172 335L154 348Q133 361 127 368Q70 417 70 494ZM286 386L292 390Q298 394 301 396T311 403T323 413T334 425T345 438T355 454T364 471T369 491T371 513Q371 556 342 586T275 624Q268 625 242 625Q201 625 165 599T128 534Q128 511 141 492T167 463T217 431Q224 426 228 424L286 386ZM250 21Q308 21 350 55T392 137Q392 154 387 169T375 194T353 216T330 234T301 253T274 270Q260 279 244 289T218 306L210 311Q204 311 181 294T133 239T107 157Q107 98 150 60T250 21Z"></path><path id="MJX-TEX-N-39" d="M352 287Q304 211 232 211Q154 211 104 270T44 396Q42 412 42 436V444Q42 537 111 606Q171 666 243 666Q245 666 249 666T257 665H261Q273 665 286 663T323 651T370 619T413 560Q456 472 456 334Q456 194 396 97Q361 41 312 10T208 -22Q147 -22 108 7T68 93T121 149Q143 149 158 135T173 96Q173 78 164 65T148 49T135 44L131 43Q131 41 138 37T164 27T206 22H212Q272 22 313 86Q352 142 352 280V287ZM244 248Q292 248 321 297T351 430Q351 508 343 542Q341 552 337 562T323 588T293 615T246 625Q208 625 181 598Q160 576 154 546T147 441Q147 358 152 329T172 282Q197 248 244 248Z"></path><path id="MJX-TEX-I-1D45D" d="M23 287Q24 290 25 295T30 317T40 348T55 381T75 411T101 433T134 442Q209 442 230 378L240 387Q302 442 358 442Q423 442 460 395T497 281Q497 173 421 82T249 -10Q227 -10 210 -4Q199 1 187 11T168 28L161 36Q160 35 139 -51T118 -138Q118 -144 126 -145T163 -148H188Q194 -155 194 -157T191 -175Q188 -187 185 -190T172 -194Q170 -194 161 -194T127 -193T65 -192Q-5 -192 -24 -194H-32Q-39 -187 -39 -183Q-37 -156 -26 -148H-6Q28 -147 33 -136Q36 -130 94 103T155 350Q156 355 156 364Q156 405 131 405Q109 405 94 377T71 316T59 280Q57 278 43 278H29Q23 284 23 287ZM178 102Q200 26 252 26Q282 26 310 49T356 107Q374 141 392 215T411 325V331Q411 405 350 405Q339 405 328 402T306 393T286 380T269 365T254 350T243 336T235 326L232 322Q232 321 229 308T218 264T204 212Q178 106 178 102Z"></path><path id="MJX-TEX-I-1D45E" d="M33 157Q33 258 109 349T280 441Q340 441 372 389Q373 390 377 395T388 406T404 418Q438 442 450 442Q454 442 457 439T460 434Q460 425 391 149Q320 -135 320 -139Q320 -147 365 -148H390Q396 -156 396 -157T393 -175Q389 -188 383 -194H370Q339 -192 262 -192Q234 -192 211 -192T174 -192T157 -193Q143 -193 143 -185Q143 -182 145 -170Q149 -154 152 -151T172 -148Q220 -148 230 -141Q238 -136 258 -53T279 32Q279 33 272 29Q224 -10 172 -10Q117 -10 75 30T33 157ZM352 326Q329 405 277 405Q242 405 210 374T160 293Q131 214 119 129Q119 126 119 118T118 106Q118 61 136 44T179 26Q233 26 290 98L298 109L352 326Z"></path><path id="MJX-TEX-I-1D45F" d="M21 287Q22 290 23 295T28 317T38 348T53 381T73 411T99 433T132 442Q161 442 183 430T214 408T225 388Q227 382 228 382T236 389Q284 441 347 441H350Q398 441 422 400Q430 381 430 363Q430 333 417 315T391 292T366 288Q346 288 334 299T322 328Q322 376 378 392Q356 405 342 405Q286 405 239 331Q229 315 224 298T190 165Q156 25 151 16Q138 -11 108 -11Q95 -11 87 -5T76 7T74 17Q74 30 114 189T154 366Q154 405 128 405Q107 405 92 377T68 316T57 280Q55 278 41 278H27Q21 284 21 287Z"></path></defs></svg>
+<main class="app">
+  <header class="top">
+    <div class="title-row">
+      <h1>Wythoff Kaleidoscope</h1>
+      <span class="head-gap"></span>
+      <button class="btn-icon" type="button" id="about-btn" aria-expanded="false" aria-controls="about" aria-label="What this page does" title="What this page does"><svg viewBox="0 0 20 20" width="19" height="19" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7.3 7.6a2.8 2.8 0 1 1 4.3 2.4c-.9.6-1.6 1.2-1.6 2.3"/><circle cx="10" cy="15.4" r="1" fill="currentColor" stroke="none"/></svg></button>
+      <button class="btn-icon" type="button" id="info-btn" aria-expanded="false" aria-controls="info-card" aria-label="Orbifold &amp; Wythoff details" title="Orbifold &amp; Wythoff details"><svg viewBox="0 0 20 20" width="19" height="19" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7.6"/><path d="M10 9.3v4.5"/><circle cx="10" cy="6.4" r="1" fill="currentColor" stroke="none"/></svg></button>
+      <button class="btn-icon" type="button" id="theme" aria-pressed="false" aria-label="Night mode" title="Night mode"><svg class="ic-moon" viewBox="0 0 20 20" width="19" height="19" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M16.6 12.1A7 7 0 0 1 7.9 3.4a7 7 0 1 0 8.7 8.7z"/></svg><svg class="ic-sun" viewBox="0 0 20 20" width="19" height="19" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="3.4"/><path d="M10 2.2v1.9M10 15.9v1.9M2.2 10h1.9M15.9 10h1.9M4.5 4.5l1.3 1.3M14.2 14.2l1.3 1.3M4.5 15.5l1.3-1.3M14.2 5.8l1.3-1.3"/></svg></button>
+    </div>
+    <p class="lede" id="about" hidden>Place a single generator point inside any spherical, Euclidean, or hyperbolic mirror triangle <span class="mjx-i" role="img" aria-label="∗pqr"><svg style="vertical-align: -0.439ex;" xmlns="http://www.w3.org/2000/svg" width="4.33ex" height="1.491ex" role="img" viewBox="0 -465 1914 659" xmlns:xlink="http://www.w3.org/1999/xlink"><g stroke="currentColor" fill="currentColor" stroke-width="0" transform="scale(1,-1)"><g data-mml-node="math"><g data-mml-node="mo"><use data-c="2217" xlink:href="#MJX-TEX-N-2217"></use></g><g data-mml-node="mi" transform="translate(500,0)"><use data-c="1D45D" xlink:href="#MJX-TEX-I-1D45D"></use></g><g data-mml-node="mi" transform="translate(1003,0)"><use data-c="1D45E" xlink:href="#MJX-TEX-I-1D45E"></use></g><g data-mml-node="mi" transform="translate(1463,0)"><use data-c="1D45F" xlink:href="#MJX-TEX-I-1D45F"></use></g></g></g></svg></span> and reflect it forever. Drag the gold point inside the fundamental triangle—or right on the kaleidoscope—to morph between Platonic &amp; Archimedean polyhedra, Catalan &amp; Laves duals, Cairo pentagons, and hyperbolic tilings.</p>
+  </header>
+
+  <div class="ctrl-bar">
+    <div class="seg" id="presets" role="group" aria-label="Triangle signature">
+      <button class="chip" type="button" data-sig="*532" aria-pressed="true">∗532</button>
+      <button class="chip" type="button" data-sig="*432">∗432</button>
+      <button class="chip" type="button" data-sig="*332">∗332</button>
+      <button class="chip" type="button" data-sig="*225">∗225</button>
+      <button class="chip" type="button" data-sig="*226">∗226</button>
+      <button class="chip" type="button" data-sig="*632">∗632</button>
+      <button class="chip" type="button" data-sig="*442">∗442</button>
+      <button class="chip" type="button" data-sig="*333">∗333</button>
+      <button class="chip" type="button" data-sig="*237">∗237</button>
+      <button class="chip" type="button" data-sig="*238">∗238</button>
+      <button class="chip" type="button" data-sig="*245">∗245</button>
+      <button class="chip" type="button" data-sig="*334">∗334</button>
+      <button class="chip" type="button" data-sig="*23i">∗23∞</button>
+      <button class="chip" type="button" data-sig="*33i">∗33∞</button>
+      <button class="chip" type="button" data-sig="*iii">∗∞∞∞</button>
+      <span class="custom-field">
+        <input class="custom-in" id="custom-in" type="text" inputmode="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="16" placeholder="∗pqr e.g. 2 3 9, 23i" aria-label="Custom triangle signature" aria-describedby="custom-pop">
+        <button class="inf-key" type="button" id="inf-key" title="Insert ∞" aria-label="Insert infinity symbol">∞</button>
+      </span>
+    </div>
+    <p class="custom-pop" id="custom-pop" role="status" aria-live="polite" hidden></p>
+  </div>
+
+  <div class="work">
+    <section class="stage-wrap">
+      <div class="stage" id="stage">
+        <canvas id="gl" tabindex="0" aria-label="Wythoff kaleidoscope view. Drag to rotate or pan; drag the gold generator dot to move it."></canvas>
+        <div class="badge" id="badge" aria-live="polite">
+          <div class="badge-name" id="badge-name">Rhombicosidodecahedron</div>
+          <div class="badge-meta"><span class="badge-cfg" id="badge-cfg">3.4.5.4</span><span class="sep">·</span><span id="badge-wythoff">5 3 | 2</span><span class="sep">·</span><span id="badge-geom">Spherical</span></div>
+        </div>
+        <button class="btn-icon on-stage" type="button" id="reset-view" aria-label="Reset view" title="Reset view"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.3 10.4A5.2 5.2 0 1 0 4.6 4.5L2.3 6.6"/><path d="M2.3 2.9v3.7H6"/></svg></button>
+      </div>
+      <div class="info-card" id="info-card" hidden></div>
+    </section>
+
+    <aside class="panel" aria-label="Generator and view controls">
+      <div class="pad-box">
+        <div class="pad-head">
+          <span class="pad-title">Fundamental triangle <b id="pad-sig">∗532</b></span>
+          <button class="btn-tour" type="button" id="tour-btn" aria-pressed="false" title="Animate generator point through all Wythoff presets"><span class="tour-ic" aria-hidden="true">▶</span> Tour</button>
+        </div>
+        <div class="tri-pad" id="tri-pad"></div>
+        <div class="preset-row" id="preset-row" role="group" aria-label="Wythoff preset positions"></div>
+      </div>
+
+      <div class="ctrl-card">
+        <div class="ctrl-row">
+          <span class="ctrl-lbl">Tiling</span>
+          <div class="seg-pill" id="mode-seg" role="group" aria-label="Tiling mode">
+            <button type="button" class="pill-btn" data-mode="primal" aria-pressed="true">Primal</button>
+            <button type="button" class="pill-btn" data-mode="dual" aria-pressed="false">Dual</button>
+            <button type="button" class="pill-btn" data-mode="both" aria-pressed="false">Both</button>
+          </div>
+        </div>
+        <div class="ctrl-row" id="view-row">
+          <span class="ctrl-lbl">Chart</span>
+          <div class="seg-pill" id="view-seg" role="group" aria-label="Chart or projection"></div>
+        </div>
+        <div class="ctrl-row">
+          <span class="ctrl-lbl">Options</span>
+          <div class="toggles">
+            <button type="button" class="tog-btn" id="tog-snub" aria-pressed="false" title="Chiral snub (orientation-preserving subgroup)">Snub</button>
+            <button type="button" class="tog-btn" id="tog-mirrors" aria-pressed="true" title="Show mirror lines, corner marks, and generator point">Mirrors</button>
+            <button type="button" class="tog-btn" id="tog-snap" aria-pressed="true" title="Snap magnetically to canonical Wythoff positions">Snap</button>
+          </div>
+        </div>
+        <div class="readout-line" id="readout-line"></div>
+      </div>
+    </aside>
+  </div>
+</main>
+<script>(()=>{(function(){"use strict";var e=window,t=document,n=navigator.userActivation,r=1073741824;if(e.__ssFrameClock)return;var o=e.__ssFrameClock={v:1,mode:"off",clock:0,raf:0};if(e.parent===e||!n||n.hasBeenActive||!/Apple/.test(navigator.vendor||""))return;try{if(e.parent.location.href)return}catch{}var a=e.requestAnimationFrame,s=e.cancelAnimationFrame;if(typeof a!="function"||!t.timeline||!e.AnimationEvent||!Element.prototype.attachShadow||!Element.prototype.getAnimations)return;var c=[],m=null,u=r,l=-1e9,p=0,f=0,v=0,h=null,w=null,x=!1,y=!1,d=!1;o.mode="relay";function M(E){e.reportError?e.reportError(E):setTimeout(function(){throw E})}function g(E,V){if(E>l+.5){l=E,E<p&&(E=p),p=E;var R=c;if(c=[],!!R.length){f=E,o[V]++,m=R;for(var X=0;X<R.length;X++){var I=R[X].cb;if(I){R[X].cb=null;try{I(E)}catch(F){M(F)}}}m=null}}}function A(){y=!0,o.mode="native",k()}function b(E){v=0,x&&w&&w.playState!=="running"&&(x=!1),!y&&n.hasBeenActive&&A(),g(E,"raf"),!y&&c.length&&!v&&(v=a.call(e,b))}function S(){if(!(y||!x)){if(n.hasBeenActive){k();return}var E=t.timeline.currentTime;E!=null&&(g(E,"clock"),!c.length&&E-f>300&&k())}}function C(){h=t.createElement("ss-frame-clock");var E=h.style;E.setProperty("display","block","important"),E.setProperty("position","fixed","important"),E.setProperty("width","0","important"),E.setProperty("height","0","important"),E.setProperty("overflow","hidden","important"),E.setProperty("pointer-events","none","important"),h.setAttribute("aria-hidden","true");var V=h.attachShadow({mode:"closed"}),R=t.createElement("style"),X=t.createElement("i");R.textContent="@keyframes t{}i{display:block;animation:t 1ms linear infinite paused}",V.appendChild(R),V.appendChild(X),X.addEventListener("animationstart",S),X.addEventListener("animationiteration",S),t.documentElement.appendChild(h),w=X.getAnimations()[0]||null}function T(){if(!(d||x&&h&&h.isConnected)){if(t.querySelector('meta[name="ss-frame-clock"][content="off"]')){d=y=!0,o.mode="off";return}try{if((!h||!h.isConnected)&&C(),!w)return;w.play(),x=!0,o.running=!0}catch{x=!1}}}function k(){if(x){x=!1,o.running=!1;try{w.pause()}catch{}}}function D(E){if(y||typeof E!="function")return a.call(e,E);if(n.hasBeenActive&&!c.length&&!m)return A(),a.call(e,E);var V=u++;return c.push({id:V,cb:E}),v||(v=a.call(e,b)),(!x||!h.isConnected)&&(n.hasBeenActive||T()),V}function P(E){if(E>=r){for(var V=[c,m||[]],R=0;R<2;R++)for(var X=0;X<V[R].length;X++)V[R][X].id===E&&(V[R][X].cb=null);return}s.call(e,E)}e.requestAnimationFrame=D,e.cancelAnimationFrame=P,e.webkitRequestAnimationFrame&&(e.webkitRequestAnimationFrame=D),e.webkitCancelAnimationFrame&&(e.webkitCancelAnimationFrame=P)})();var G=e=>e===1/0?"\u221E":String(e),Zt=e=>e===1/0?"i":e>=10?`(${e})`:String(e);function Re(e,t=!1){let n=e.map(G).join(e.some(r=>r>=10&&r!==1/0)?" ":"");return t?n:"\u2217"+n}function ge(e){return e.map(Zt).join("")}function oe(e){let t=String(e||"").trim();if(!t)return{error:""};let n=!/[*∗]/.test(t);if(t=t.replace(/infinity|inf/gi,"\u221E").replace(/i/gi,"\u221E").replace(/∗/g,"*"),t.startsWith("*")&&(t=t.slice(1).trim()),t.includes("*"))return{error:"Wythoff triangles use one \u2217 at the front: \u2217532, \u2217632, \u2217237, \u221723\u221E"};let r=[],o=0,a=/[\s,]/.test(t);for(;o<t.length;){let s=t[o];if(/[\s,]/.test(s)){o++;continue}if(s==="\u221E"){r.push(1/0),o++;continue}if(s==="("){let c=t.indexOf(")",o+1);if(c<0)return{error:"unclosed parenthesis in signature"};let m=t.slice(o+1,c).trim();if(!/^\d+$/.test(m))return{error:"parentheses hold an order such as (12)"};r.push(Number(m)),o=c+1;continue}if(/\d/.test(s)){if(a){let c=o;for(;c<t.length&&/\d/.test(t[c]);)c++;r.push(Number(t.slice(o,c))),o=c}else r.push(Number(s)),o++;continue}return{error:"enter three orders 2\u201324 or \u221E (e.g. \u2217532, \u2217237, \u221723i, \u22172 3 12)"}}if(r.length!==3)return{error:"enter exactly three triangle orders (e.g. \u2217532, \u2217442, \u221723\u221E, \u22172 3 12)"};for(let s of r)if(s!==1/0&&(!Number.isInteger(s)||s<2||s>24))return{error:"each order must be between 2 and 24, or \u221E"};return{orders:r,snubHint:n}}function ct(e){let t=e.reduce((n,r)=>n+(r===1/0?0:1/r),0);return t>1+1e-9?"S":Math.abs(t-1)<=1e-9?"E":"H"}function ut(e,t=!1){let n=1+.5*e.reduce((m,u)=>m+(u===1/0?1:1-1/u),0),r=e.reduce((m,u)=>m+(u===1/0?1:1-1/u),0),o=t?r:n,a=2-o,s=ct(e),c=e.map(m=>{let u=m===1/0?1:1-1/m;return t?u:.5*u});return{geom:s,cost:o,mirrorCost:n,chiralCost:r,chi:a,terms:c,areaPi:2*Math.abs(a)}}function $(e,t){return e[0]*t[0]+e[1]*t[1]+e[2]*t[2]}function O(e,t){return e[0]*t[0]+e[1]*t[1]-e[2]*t[2]}function Q(e,t){return[e[1]*t[2]-e[2]*t[1],e[2]*t[0]-e[0]*t[2],e[0]*t[1]-e[1]*t[0]]}function Ve(e,t){return[e[1]*t[2]-e[2]*t[1],e[2]*t[0]-e[0]*t[2],-(e[0]*t[1]-e[1]*t[0])]}function U(e){let t=Math.hypot(e[0],e[1],e[2])||1;return[e[0]/t,e[1]/t,e[2]/t]}function j(e){let t=-O(e,e),n=Math.sqrt(Math.max(1e-18,t)),r=e[2]<0?-1:1;return[r*e[0]/n,r*e[1]/n,r*e[2]/n]}function Jt(e){let t=O(e,e),n=Math.sqrt(Math.max(1e-18,t));return[e[0]/n,e[1]/n,e[2]/n]}function ft(e,t){let n=e.map((r,o)=>[r[0],r[1],r[2],t[o]]);for(let r=0;r<3;r++){let o=r;for(let s=r+1;s<3;s++)Math.abs(n[s][r])>Math.abs(n[o][r])&&(o=s);o!==r&&([n[r],n[o]]=[n[o],n[r]]);let a=n[r][r];if(Math.abs(a)<1e-15)throw new Error("singular 3x3 system");for(let s=r;s<4;s++)n[r][s]/=a;for(let s=0;s<3;s++){if(s===r)continue;let c=n[s][r];for(let m=r;m<4;m++)n[s][m]-=c*n[r][m]}}return[n[0][3],n[1][3],n[2][3]]}function Z(e,t){let n=new Array(9);for(let r=0;r<3;r++)for(let o=0;o<3;o++)n[3*r+o]=e[3*r]*t[o]+e[3*r+1]*t[3+o]+e[3*r+2]*t[6+o];return n}function z(e,t){return[e[0]*t[0]+e[1]*t[1]+e[2]*t[2],e[3]*t[0]+e[4]*t[1]+e[5]*t[2],e[6]*t[0]+e[7]*t[1]+e[8]*t[2]]}function en(e){let[t,n,r]=U(e);if(r>1-1e-13)return[1,0,0,0,1,0,0,0,1];if(r<-1+1e-13)return[1,0,0,0,-1,0,0,0,-1];let o=n,a=-t,s=1/(1+r);return[1-a*a*s,o*a*s,-t,o*a*s,1-o*o*s,-n,t,n,r]}function tn(e){let t=e[2],n=e[0],r=e[1],o=1/(1+t);return[1+n*n*o,n*r*o,-n,n*r*o,1+r*r*o,-r,-n,-r,t]}function it(e,t){if(e==="S"){let[a,s,c]=t;return[1-2*a*a,-2*a*s,-2*a*c,-2*a*s,1-2*s*s,-2*s*c,-2*a*c,-2*s*c,1-2*c*c]}if(e==="H"){let[a,s,c]=t;return[1-2*a*a,-2*a*s,2*a*c,-2*a*s,1-2*s*s,2*s*c,-2*a*c,-2*s*c,1+2*c*c]}let[n,r,o]=t;return[1-2*n*n,-2*n*r,-2*n*o,-2*n*r,1-2*r*r,-2*r*o,0,0,1]}function _(e,t,n){if(e==="S"){let o=2*$(t,n);return[t[0]-o*n[0],t[1]-o*n[1],t[2]-o*n[2]]}if(e==="H"){let o=2*O(t,n);return[t[0]-o*n[0],t[1]-o*n[1],t[2]-o*n[2]]}let r=2*(t[0]*n[0]+t[1]*n[1]+n[2]);return[t[0]-r*n[0],t[1]-r*n[1],1]}function te(e,t,n){return e==="S"?$(t,n):e==="H"?O(t,n):t[0]*n[0]+t[1]*n[1]}function ne(e,t,n){return e==="S"?Math.acos(Math.max(-1,Math.min(1,$(t,n)))):e==="H"?Math.acosh(Math.max(1,-O(t,n))):Math.hypot(t[0]-n[0],t[1]-n[1])}function nn(e,t,n){return e==="S"?Math.asin(Math.max(-1,Math.min(1,$(t,n)))):e==="H"?Math.asinh(O(t,n)):t[0]*n[0]+t[1]*n[1]+n[2]}function be(e){let[t,n,r]=e,o=ct(e),a,s;if(o==="E"){let l=Math.PI/t,p=Math.PI/n,f=[0,1,.28],v=[Math.sin(l),-Math.cos(l),.28],h=[-Math.sin(p),-Math.cos(p),.28];a=[h,v,f];let w=(y,d)=>{let M=y[0]*d[1]-y[1]*d[0],g=(y[1]*d[2]-d[1]*y[2])/M,A=(d[0]*y[2]-y[0]*d[2])/M;return[g,A,1]};s=[w(v,f),w(f,h),w(h,v)];let x=[Math.hypot(s[1][0]-s[2][0],s[1][1]-s[2][1]),Math.hypot(s[2][0]-s[0][0],s[2][1]-s[0][1]),Math.hypot(s[0][0]-s[1][0],s[0][1]-s[1][1])];return{orders:[t,n,r],geom:o,N:a,V:s,sideLengths:x,incenter:[0,0,1],R:a.map(y=>it("E",y))}}if(t===1/0&&n===1/0&&r===1/0){let u=Math.sqrt(3);a=[0,1,2].map(l=>{let p=2*Math.PI*l/3;return[-2/u*Math.cos(p),-2/u*Math.sin(p),-1/u]})}else{let u=[0,1,2],l=e.findIndex(E=>E!==1/0);l>0&&(u[0]=l,u[l]=0);let p=l>0?1:0,f=e[u[0]],v=e[u[1]],h=e[u[2]],w=E=>E===1/0?1:Math.cos(Math.PI/E),x=w(f),y=Math.sin(Math.PI/f),d=w(v),M=w(h),g=-d,A=(-M-x*d)/y,b=1-x*x-d*d-M*M-2*x*d*M,S=[0,1,0],C=[y,-x,0],T=o==="S"?[A,g,Math.sqrt(Math.max(0,b))/y]:[A,g,-Math.sqrt(Math.max(0,-b))/y],k=[null,null,null];k[u[0]]=T,k[u[1]]=C,k[u[2]]=S,a=k.map(E=>p?[E[0],-E[1],E[2]]:E);let D=o==="S"?a:a.map(E=>[E[0],E[1],-E[2]]),P=ft(D,[1,1,1]);if(o==="S"){P=U(P),$(P,a[0])<0&&(P=[-P[0],-P[1],-P[2]]);let E=en(P);a=a.map(V=>U(z(E,V)))}else{P=j(P),O(P,a[0])<0&&(P=j([-P[0],-P[1],-P[2]]));let E=tn(P);a=a.map(V=>Jt(z(E,V)))}}let c=o==="S"?Q:Ve,m=o==="S"?$:O;return s=[0,1,2].map(u=>{let l=(u+1)%3,p=(u+2)%3,f=c(a[l],a[p]);if(o==="H"&&f[2]<0&&(f=[-f[0],-f[1],-f[2]]),m(f,a[u])<0&&(f=[-f[0],-f[1],-f[2]]),e[u]===1/0){let v=f[2]||1,h=Math.hypot(f[0],f[1])||1;return[f[0]/h,f[1]/h,1]}return o==="S"?U(f):j(f)}),{orders:[t,n,r],geom:o,N:a,V:s,incenter:[0,0,1],R:a.map(u=>it(o,u))}}function B(e,t){let n=Math.max(0,t[0]),r=Math.max(0,t[1]),o=Math.max(0,t[2]),a=n+r+o;if(!(a>1e-12))return[1/3,1/3,1/3];n/=a,r/=a,o/=a;let s=[n,r,o];for(let c=0;c<3;c++)if(e.orders[c]===1/0){let m=(c+1)%3,u=(c+2)%3;if(s[m]+s[u]<.04){let l=(.04-(s[m]+s[u]))*.5;s[m]+=l,s[u]+=l,s[c]=Math.max(0,1-s[m]-s[u])}}return s}function xe(e,t){let n=B(e,t);if(e.geom==="E"){let a=e.sideLengths,s=a[0]*n[0],c=a[1]*n[1],m=a[2]*n[2],u=s+c+m||1;return[(s*e.V[0][0]+c*e.V[1][0]+m*e.V[2][0])/u,(s*e.V[0][1]+c*e.V[1][1]+m*e.V[2][1])/u,1]}let r=e.geom==="S"?e.N:e.N.map(a=>[a[0],a[1],-a[2]]),o=ft(r,n);return e.geom==="S"?(o=U(o),($(o,e.N[0])<-1e-9||$(o,e.N[1])<-1e-9||$(o,e.N[2])<-1e-9)&&(o=[-o[0],-o[1],-o[2]]),o):j(o)}function lt(e,t){let n=[0,1,2].map(o=>Math.max(0,te(e.geom,t,e.N[o])+(e.geom==="E"?e.N[o][2]:0))),r=n[0]+n[1]+n[2];return r>1e-12?B(e,[n[0]/r,n[1]/r,n[2]/r]):[1/3,1/3,1/3]}function ye(e){let t=(s,c)=>{let m=1-s-c,u=xe(e,[s,c,m]),l=_(e.geom,_(e.geom,u,e.N[2]),e.N[1]),p=_(e.geom,_(e.geom,u,e.N[0]),e.N[2]),f=_(e.geom,_(e.geom,u,e.N[1]),e.N[0]),v=ne(e.geom,u,l),h=ne(e.geom,u,p),w=ne(e.geom,u,f);return[v-h,h-w]},n=.3333333333333333,r=1/3,o=1e-6;for(let s=0;s<35;s++){let[c,m]=t(n,r),u=Math.hypot(c,m);if(u<1e-11)break;let[l,p]=t(n+o,r),[f,v]=t(n,r+o),h=(l-c)/o,w=(p-m)/o,x=(f-c)/o,y=(v-m)/o,d=h*y-x*w;if(Math.abs(d)<1e-14)break;let M=-(y*c-x*m)/d,g=-(-w*c+h*m)/d,A=1;for(;A>1e-4;){let b=n+A*M,S=r+A*g,C=1-b-S;if(b>1e-4&&S>1e-4&&C>1e-4){let[T,k]=t(b,S);if(Math.hypot(T,k)<u){n=b,r=S;break}}A*=.5}if(A<=1e-4)break}let a=1-n-r;return[n,r,a]}function on(e,t,n){if(e==="E"){let u=[-n[0],-n[1],0],l=Math.hypot(u[0],u[1])||1;return[u[0]/l,u[1]/l,0]}let r=te(e,t,n),o=-1,a=e==="S"?r:-r,s=[o*n[0]+a*t[0],o*n[1]+a*t[1],o*n[2]+a*t[2]];if((e==="S"?$(s,s):O(s,s))<1e-12){s=[1,0,0];let u=e==="S"?$(s,t):-O(s,t);s=[s[0]-u*t[0],s[1]-u*t[1],s[2]-u*t[2]]}let m=Math.sqrt(Math.max(1e-18,e==="S"?$(s,s):O(s,s)));return[s[0]/m,s[1]/m,s[2]/m]}function st(e,t,n){if(e==="E"){let c=n[0]-t[0],m=n[1]-t[1],u=Math.hypot(c,m)||1;return[-m/u,c/u,(m*t[0]-c*t[1])/u]}let o=(e==="S"?Q:Ve)(t,n),a=e==="S"?$(o,o):O(o,o);if(a<1e-14)return[0,1,0];let s=Math.sqrt(a);return[o[0]/s,o[1]/s,o[2]/s]}function ve(e,t,n){if(e==="E"){let m=n[0]-t[0],u=n[1]-t[1],l=Math.hypot(m,u)||1;return[m/l,u/l,0]}let r=te(e,t,n),o=e==="S"?-r:r,a=[n[0]+o*t[0],n[1]+o*t[1],n[2]+o*t[2]],s=e==="S"?$(a,a):O(a,a),c=Math.sqrt(Math.max(1e-16,s));return[a[0]/c,a[1]/c,a[2]/c]}function dt(e,t,n){if(e==="E")return[-n[1],n[0],0];let o=(e==="S"?Q:Ve)(t,n),a=e==="S"?$(o,o):O(o,o),s=Math.sqrt(Math.max(1e-16,a));return[o[0]/s,o[1]/s,o[2]/s]}function rn(e,t){if(e==="E")return[[1,0,0],[0,1,0]];let n=[1,0,0],r=e==="S"?-$(n,t):O(n,t);n=[n[0]+r*t[0],n[1]+r*t[1],n[2]+r*t[2]];let o=e==="S"?$(n,n):O(n,n),a=Math.sqrt(Math.max(1e-16,o)),s=[n[0]/a,n[1]/a,n[2]/a],c=dt(e,t,s);return[s,c]}function mt(e,t,n=!1){let r=B(e,t),o=xe(e,r),a=e.geom,s=[0,1,2].map(v=>Math.max(0,nn(a,o,e.N[v]))),c=s.map(v=>v>1e-4),m=[0,1,2].map(v=>_(a,o,e.N[v])),u=s.map(v=>2*v),l=[0,1,2].map(v=>on(a,o,e.N[v])),p=[0,1,2].map(v=>{let h=dt(a,o,l[v]);return a==="E"?[h[0],h[1],-(h[0]*o[0]+h[1]*o[1])]:h}),f=null;if(n){let v=m,h=[[1,2,0],[2,0,1],[0,1,2]].map(([g,A,b])=>{let S=v[g],C=v[A],T=v[b],k=st(a,S,C);return(a==="E"?T[0]*k[0]+T[1]*k[1]+k[2]:te(a,T,k))<0&&(k=[-k[0],-k[1],-k[2]]),{A:S,B:C,U:k,TA:ve(a,S,C),TB:ve(a,C,S)}}),w=[[1,2],[2,1],[2,0],[0,2],[0,1],[1,0]],[x,y]=rn(a,o),d=w.map(([g,A])=>{let b=_(a,_(a,o,e.N[A]),e.N[g]),S=ve(a,o,b),C=Math.atan2(te(a,S,y),te(a,S,x)),T=ve(a,b,o),k=st(a,o,b);return{Q:b,tg:S,tq:T,n:k,ang:C,corner:3-g-A,len:ne(a,o,b)}}).sort((g,A)=>g.ang-A.ang),M=d.map((g,A)=>{let b=d[(A+1)%6];return g.corner===b.corner?g.corner:3});f={A:v,oddSegs:h,evenEdges:d,sectorKinds:M,e1:x,e2:y}}return{w:r,G:o,mirrorDists:s,active:c,F:m,edgeLens:u,T:l,U:p,snubPack:f}}function J(e){let[t,n,r]=e;return[{id:"V0",label:G(t),w:[1,0,0],valid:t!==1/0},{id:"V1",label:G(n),w:[0,1,0],valid:n!==1/0},{id:"V2",label:G(r),w:[0,0,1],valid:r!==1/0},{id:"M0",label:`${G(n)}|${G(r)}`,w:[0,.5,.5],valid:!0},{id:"M1",label:`${G(t)}|${G(r)}`,w:[.5,0,.5],valid:!0},{id:"M2",label:`${G(t)}|${G(n)}`,w:[.5,.5,0],valid:!0},{id:"I",label:"pqr|",w:[1/3,1/3,1/3],valid:!0}]}function fe(e,t,n=!1,r=.025){if(n)return"snub";for(let o of J(e)){if(!o.valid)continue;if(Math.hypot(t[0]-o.w[0],t[1]-o.w[1],t[2]-o.w[2])<r)return o.id}return"free"}var at={"5,3,2:V0":["Icosahedron","Dodecahedron"],"5,3,2:V1":["Dodecahedron","Icosahedron"],"5,3,2:V2":["Icosidodecahedron","Rhombic triacontahedron"],"5,3,2:M0":["Truncated dodecahedron","Triakis icosahedron"],"5,3,2:M1":["Truncated icosahedron","Pentakis dodecahedron"],"5,3,2:M2":["Rhombicosidodecahedron","Deltoidal hexecontahedron"],"5,3,2:I":["Truncated icosidodecahedron","Disdyakis triacontahedron"],"5,3,2:snub":["Snub dodecahedron","Pentagonal hexecontahedron"],"4,3,2:V0":["Octahedron","Cube"],"4,3,2:V1":["Cube","Octahedron"],"4,3,2:V2":["Cuboctahedron","Rhombic dodecahedron"],"4,3,2:M0":["Truncated cube","Triakis octahedron"],"4,3,2:M1":["Truncated octahedron","Tetrakis hexahedron"],"4,3,2:M2":["Rhombicuboctahedron","Deltoidal icositetrahedron"],"4,3,2:I":["Truncated cuboctahedron","Disdyakis dodecahedron"],"4,3,2:snub":["Snub cube","Pentagonal icositetrahedron"],"3,3,2:V0":["Tetrahedron","Tetrahedron"],"3,3,2:V1":["Tetrahedron","Tetrahedron"],"3,3,2:V2":["Octahedron (Tetratetrahedron)","Cube"],"3,3,2:M0":["Truncated tetrahedron","Triakis tetrahedron"],"3,3,2:M1":["Truncated tetrahedron","Triakis tetrahedron"],"3,3,2:M2":["Cuboctahedron (Rhombitetratetrahedron)","Rhombic dodecahedron"],"3,3,2:I":["Truncated octahedron (Omnitruncated tetrahedron)","Tetrakis hexahedron"],"3,3,2:snub":["Icosahedron (Snub tetrahedron)","Dodecahedron"]};function sn(e,t){let[n,r,o]=e;if(n===6&&r===3&&o===2){if(t==="V0")return["Triangular tiling {3,6}","Hexagonal tiling {6,3}"];if(t==="V1")return["Hexagonal tiling {6,3}","Triangular tiling {3,6}"];if(t==="V2")return["Trihexagonal (Kagome) tiling","Rhombille tiling"];if(t==="M0")return["Truncated hexagonal tiling","Triakis triangular tiling"];if(t==="M1")return["Truncated triangular (Hexagonal {6,3})","Triangular tiling {3,6}"];if(t==="M2")return["Rhombitrihexagonal tiling","Deltoidal trihexagonal tiling"];if(t==="I")return["Truncated trihexagonal tiling","Kisrhombille tiling"];if(t==="snub")return["Snub trihexagonal tiling","Floret pentagonal tiling"]}if(n===4&&r===4&&o===2){if(t==="V0"||t==="V1"||t==="V2")return["Square tiling {4,4}","Square tiling {4,4}"];if(t==="M0"||t==="M1")return["Truncated square tiling","Tetrakis square tiling"];if(t==="M2"||t==="I")return["Truncated square tiling","Tetrakis square tiling"];if(t==="snub")return["Snub square tiling","Cairo pentagonal tiling"]}if(n===3&&r===3&&o===3){if(t==="V0"||t==="V1"||t==="V2")return["Triangular tiling {3,6}","Hexagonal tiling {6,3}"];if(t==="M0"||t==="M1"||t==="M2")return["Hexagonal tiling {6,3}","Triangular tiling {3,6}"];if(t==="I")return["Truncated hexagonal tiling","Triakis triangular tiling"];if(t==="snub")return["Triangular tiling {3,6} (Snub)","Hexagonal tiling {6,3}"]}if(n===5&&r===3&&o===2){if(t==="V0")return["Icosahedron","Dodecahedron"];if(t==="V1")return["Dodecahedron","Icosahedron"]}if(n===4&&r===3&&o===2){if(t==="V0")return["Octahedron","Cube"];if(t==="V1")return["Cube","Octahedron"]}return null}function Ie(e,t,n=!1,r="primal"){let o=e.orders,a=B(e,t),s=fe(o,a,n),[c,m,u]=o,l=G,p=[a[0]>.02,a[1]>.02,a[2]>.02],f=[],v="",h="";if(n){v=`| ${l(c)} ${l(m)} ${l(u)}`;for(let g of o)g>=3&&f.push(g),f.push(3);h="s (Snub)"}else{let g=p.filter(Boolean).length;if(g===3)v=`${l(c)} ${l(m)} ${l(u)} |`,f=[2*c,2*m,2*u],h="b (Bevel / Omnitruncated)";else if(g===2){let A=p.findIndex(C=>!C),b=(A+1)%3,S=(A+2)%3;if(v=`${l(o[b])} ${l(o[S])} | ${l(o[A])}`,o[A]===2)f=[o[b],4,o[S],4],h="e (Expand / Cantellated)";else{let C=o[A],T=o[b],k=o[S];v=`${l(T)} ${l(k)} | ${l(C)}`;let D=[];T>2&&D.push(T),D.push(2*C),k>2&&D.push(k),(T===2||k===2)&&D.push(2*C),f=D,T===2?h=`t (Truncated ${l(k)}|${l(C)})`:k===2?h=`t (Truncated ${l(T)}|${l(C)})`:h=`e/t (${l(T)} ${l(k)} | ${l(C)})`}}else if(g===1){let A=p.findIndex(Boolean),b=(A+1)%3,S=(A+2)%3,C=o[A],T=o[b],k=o[S];if(v=`${l(C)} | ${l(T)} ${l(k)}`,T===2&&k===2)f=[2,2];else if(T===2)f=Array(C).fill(k),h=C===3?"d (Dual)":`Seed {${l(k)}, ${l(C)}}`;else if(k===2)f=Array(C).fill(T),h=C===3?"Seed":`Seed {${l(T)}, ${l(C)}}`;else{for(let D=0;D<C;D++)f.push(T,k);h="a (Ambo / Rectified)"}}}if(f.length>1){let g=0,A=(b,S)=>(b===1/0?1e9:b)-(S===1/0?1e9:S);for(let b=1;b<f.length;b++)for(let S=0;S<f.length;S++){let C=A(f[(b+S)%f.length],f[(g+S)%f.length]);if(C!==0){C<0&&(g=b);break}}g>0&&(f=f.slice(g).concat(f.slice(0,g)))}let w=f.map(g=>g===1/0?"\u221E":String(g)).join("."),x=r==="dual"?"V"+w:w,y=`${c},${m},${u}:${s}`,d=sn(o,s);if(!d&&at[y]&&(d=at[y]),!d&&o.filter(g=>g===2).length===2){let g=o.findIndex(S=>S!==2),A=o[g],b=l(A);s==="snub"?d=A===3?["Octahedron (3-antiprism)","Cube"]:[`${b}-gonal antiprism`,`${b}-gonal trapezohedron`]:s==="V0"||s==="V1"||s==="V2"?s==="V"+g?d=[`${b}-gonal hosohedron`,`${b}-gonal dihedron`]:d=[`${b}-gonal dihedron`,`${b}-gonal hosohedron`]:s==="I"?d=[`${2*A}-gonal prism`,`${2*A}-gonal bipyramid`]:s.startsWith("M")&&(Number(s[1])===g?d=[`${b}-gonal prism (aspect 1)`,`${b}-gonal bipyramid`]:d=[`${b}-gonal prism`,`${b}-gonal bipyramid`])}if(!d)if(s==="snub")d=[`Snub (${w})`,`Snub dual (V${w})`];else if(s==="I")d=[`Omnitruncated (${w})`,`Kis-dual (V${w})`];else if(s.startsWith("V")){let g=Number(s[1]),A=(g+1)%3,b=(g+2)%3;if(o[A]===2||o[b]===2){let S=o[A]===2?o[b]:o[A],C=o[g];d=[`Regular {${l(S)}, ${l(C)}}`,`Regular {${l(C)}, ${l(S)}}`]}else d=[`Quasiregular (${w})`,`Rhombic dual (V${w})`]}else if(s.startsWith("M")){let g=Number(s[1]),A=(g+1)%3,b=(g+2)%3;o[g]===2?d=[`Expanded (${w})`,`Deltoidal (V${w})`]:o[A]===2||o[b]===2?d=[`Truncated (${w})`,`Kis-dual (V${w})`]:d=[`Wythoff (${w})`,`Dual (V${w})`]}else d=["Deformed Wythoff tiling","Deformed dual tiling"];return{name:r==="dual"?d[1]:r==="both"?`${d[0]} + Dual`:d[0],primalName:d[0],dualName:d[1],vConfig:x,wythoff:v,conwayOp:h,preset:s}}var $e=new Map;function ht(e){return e.map(t=>Math.round(t*1e4)).join(",")}function pt(e,t,n=1e-4){for(let r=0;r<9;r++)if(Math.abs(e[r]-t[r])>n)return!1;return!0}function we(e){if(e.geom!=="S")return null;let t=e.orders.join(",");if($e.has(t))return $e.get(t);let n=[1,0,0,0,1,0,0,0,1],r=[{M:n,parity:0}],o=new Map;o.set(ht(n),[0]);let a=c=>{let m=c.map(u=>Math.round(u*1e4));for(let u=-1;u<=1;u++){let l=m.join(","),p=o.get(l);if(p){for(let f of p)if(pt(r[f].M,c))return!0}if(u===0)break}for(let u=0;u<r.length;u++)if(pt(r[u].M,c))return!0;return!1},s=0;for(;s<r.length&&r.length<512;){let c=r[s++];for(let m=0;m<3;m++){let u=Z(e.R[m],c.M);if(!a(u)){let l=r.length;r.push({M:u,parity:c.parity^1});let p=ht(u);o.has(p)||o.set(p,[]),o.get(p).push(l)}}}return $e.set(t,r),r}function vt(e,t=1e-4){let n=[];for(let r of e){let o=-1;for(let a=0;a<n.length;a++){let s=n[a];if(Math.abs(r[0]-s[0])<t&&Math.abs(r[1]-s[1])<t&&Math.abs(r[2]-s[2])<t){o=a;break}}o<0&&n.push(r)}return n}function an(e,t,n=.001){let r=-1,o=n*n;for(let a=0;a<e.length;a++){let s=e[a],c=(t[0]-s[0])**2+(t[1]-s[1])**2+(t[2]-s[2])**2;c<o&&(o=c,r=a)}return r}function gt(e,t,n){let r=U(n),o=Math.abs(r[2])<.9?[0,0,1]:[1,0,0],a=U(Q(o,r)),s=U(Q(r,a));return t.slice().sort((c,m)=>{let u=e[c],l=e[m],p=Math.atan2($(u,s),$(u,a)),f=Math.atan2($(l,s),$(l,a));return p-f})}function bt(e){let t=new Map,n=[];for(let r of e){let o=r.verts;for(let a=0;a<o.length;a++){let s=o[a],c=o[(a+1)%o.length];if(s===c)continue;let m=s<c?`${s},${c}`:`${c},${s}`;t.has(m)||(t.set(m,!0),n.push([Math.min(s,c),Math.max(s,c)]))}}return n}function xt(e,t,n,r=!1){if(!t||e.geom!=="S")return null;let o=xe(e,n),a=[];for(let h of t)r&&h.parity!==0||a.push(U(z(h.M,o)));let s=vt(a,1e-4),c=[];for(let h=0;h<3;h++){if(r&&e.orders[h]<3)continue;let w=vt(t.map(x=>U(z(x.M,e.V[h]))),1e-4);for(let x of w){let y=-1/0;for(let M of s){let g=$(M,x);g>y&&(y=g)}if(y>1-1e-5)continue;let d=[];for(let M=0;M<s.length;M++)$(s[M],x)>=y-1e-4&&d.push(M);d.length>=3&&c.push({verts:gt(s,d,x),normal:x,kind:h})}}if(r){let h=[0,1,2].map(w=>_("S",o,e.N[w]));for(let w of t){if(w.parity!==1)continue;let y=h.map(T=>U(z(w.M,T))).map(T=>an(s,T,.005));if(y.some(T=>T<0)||y[0]===y[1]||y[1]===y[2]||y[2]===y[0])continue;let d=s[y[0]],M=s[y[1]],g=s[y[2]],A=[M[0]-d[0],M[1]-d[1],M[2]-d[2]],b=[g[0]-d[0],g[1]-d[1],g[2]-d[2]],S=U(Q(A,b)),C=[d[0]+M[0]+g[0],d[1]+M[1]+g[1],d[2]+M[2]+g[2]];$(S,C)<0?(S=[-S[0],-S[1],-S[2]],c.push({verts:[y[0],y[2],y[1]],normal:S,kind:3})):c.push({verts:y,normal:S,kind:3})}}let m=bt(c),u={verts:s,faces:c,edges:m,counts:{V:s.length,E:m.length,F:c.length}},l=0;if(m.length>0){for(let[h,w]of m){let x=s[h],y=s[w];l+=Math.hypot((x[0]+y[0])*.5,(x[1]+y[1])*.5,(x[2]+y[2])*.5)}l/=m.length}else l=1;let p=null,f=[],v=c.length>=4;for(let h of c){let w=$(s[h.verts[0]],h.normal);if(w<=.05){v=!1;break}let x=l*l/w;f.push([h.normal[0]*x,h.normal[1]*x,h.normal[2]*x])}if(v){let h=Array.from({length:s.length},()=>[]);c.forEach((x,y)=>{for(let d of x.verts)h[d].push(y)});let w=[];for(let x=0;x<s.length;x++){let y=h[x];if(y.length<3){v=!1;break}let d=U(s[x]),M=gt(f,y,d),g=f[M[0]],A=f[M[1]],b=f[M[2]],S=U(Q([A[0]-g[0],A[1]-g[1],A[2]-g[2]],[b[0]-g[0],b[1]-g[1],b[2]-g[2]]));$(S,d)<0&&(S=[-S[0],-S[1],-S[2]]),w.push({verts:M,normal:S,kind:4})}if(v){let x=bt(w),y=0;for(let M of f)y=Math.max(y,Math.hypot(M[0],M[1],M[2]));let d=y>1e-6?1/y:1;p={verts:f,normVerts:f.map(M=>[M[0]*d,M[1]*d,M[2]*d]),faces:w,edges:x,counts:{V:f.length,E:x.length,F:w.length}}}}return{primal:u,dual:p,G:o}}var cn=`#version 300 es
+in vec2 aPos;
+void main() {
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}
+`,un=`#version 300 es
+precision highp float;
+
+out vec4 fragColor;
+
+uniform vec2 uRes;
+uniform int uGeom;      // 0 = S^2, 1 = E^2, 2 = H^2
+uniform int uChart;     // S^2: 1=Sphere, 2=Stereo; E^2: 0=Plane; H^2: 0=Disc, 1=Klein, 2=UHP
+uniform int uMode;      // 0 = Primal, 1 = Dual, 2 = Both
+uniform int uSnub;      // 0 or 1
+uniform int uMirrors;   // 0 or 1
+uniform int uDark;      // 0 or 1
+
+uniform float uZoom;
+uniform vec2 uCamE;     // E^2 pan
+uniform mat3 uCam3;     // S^2 rotation or H^2 boost (column-major)
+
+uniform vec3 uN0, uN1, uN2;
+uniform vec3 uV0, uV1, uV2;
+uniform ivec3 uOrders;  // 999 for Infinity
+uniform vec3 uG;
+uniform bvec3 uActive;
+uniform vec3 uF0, uF1, uF2;
+uniform vec3 uT0, uT1, uT2;
+uniform vec3 uU0, uU1, uU2;
+
+// Snub data: 3 odd triangle segments + 6 even rotational neighbors + basis
+uniform vec3 uA0, uA1, uA2;
+uniform vec3 uSOU0, uSOU1, uSOU2;
+uniform vec3 uSOTA0, uSOTA1, uSOTA2;
+uniform vec3 uSOTB0, uSOTB1, uSOTB2;
+uniform vec3 uEQ0, uEQ1, uEQ2, uEQ3, uEQ4, uEQ5;
+uniform vec3 uET0, uET1, uET2, uET3, uET4, uET5;
+uniform vec3 uEU0, uEU1, uEU2, uEU3, uEU4, uEU5;
+uniform float uEAng[6];
+uniform int uSecKind[6];
+uniform vec3 uE1, uE2;
+
+float hdot(vec3 a, vec3 b) {
+  return a.x * b.x + a.y * b.y - a.z * b.z;
+}
+
+float geoDot(vec3 a, vec3 b) {
+  if (uGeom == 0) return dot(a, b);
+  if (uGeom == 2) return hdot(a, b);
+  return a.x * b.x + a.y * b.y;
+}
+
+float wallDot(vec3 X, vec3 N) {
+  if (uGeom == 0) return dot(X, N);
+  if (uGeom == 2) return hdot(X, N);
+  return X.x * N.x + X.y * N.y + N.z;
+}
+
+vec3 reflectPt(vec3 X, vec3 N) {
+  float d = 2.0 * wallDot(X, N);
+  if (uGeom == 1) return vec3(X.xy - d * N.xy, 1.0);
+  return X - d * N;
+}
+
+float geoDist(vec3 a, vec3 b) {
+  if (uGeom == 0) return acos(clamp(dot(a, b), -1.0, 1.0));
+  if (uGeom == 2) return acosh(max(1.0, -hdot(a, b)));
+  return length(a.xy - b.xy);
+}
+
+float lineAbsDist(vec3 X, vec3 N) {
+  float d = wallDot(X, N);
+  if (uGeom == 0) return abs(asin(clamp(d, -1.0, 1.0)));
+  if (uGeom == 2) return abs(asinh(d));
+  return abs(d);
+}
+
+float tangentProj(vec3 X, vec3 P, vec3 T) {
+  if (uGeom == 1) return dot(X.xy - P.xy, T.xy);
+  return geoDot(X, T);
+}
+
+float segDist(vec3 X, vec3 A, vec3 B, vec3 U, vec3 TA, vec3 TB) {
+  if (tangentProj(X, A, TA) < 0.0) return geoDist(X, A);
+  if (tangentProj(X, B, TB) < 0.0) return geoDist(X, B);
+  return lineAbsDist(X, U);
+}
+
+float halfRaySegDist(vec3 X, vec3 G, vec3 F, vec3 T, vec3 U) {
+  if (tangentProj(X, G, T) < 0.0) return geoDist(X, G);
+  // Check F side via mirror or just distance to F if needed
+  return lineAbsDist(X, U);
+}
+
+// Signed distance to polygon corner mark in tangent space around V
+float cornerMarkDist(vec3 X, vec3 V, int order, float rMark) {
+  if (order >= 500) {
+    // Infinity cusp: small ring on ideal rim isn't meaningful in manifold metric
+    return 1e5;
+  }
+  float d = geoDist(X, V);
+  if (d > rMark * 2.2) return 1e5;
+  if (order == 2) {
+    // Lens (2-fold eye): oriented along bisector or local tangent
+    return abs(d - rMark * 0.62);
+  }
+  // Regular n-gon around V
+  vec3 diff;
+  if (uGeom == 1) diff = vec3(X.xy - V.xy, 0.0);
+  else {
+    float kd = uGeom == 0 ? -dot(X, V) : hdot(X, V);
+    diff = X + kd * V;
+  }
+  // Project onto fixed world frame near V
+  vec3 up = abs(V.z) < 0.9 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+  vec3 b1 = normalize(cross(up, V));
+  vec3 b2 = cross(V, b1);
+  if (uGeom == 1) { b1 = vec3(1.0, 0.0, 0.0); b2 = vec3(0.0, 1.0, 0.0); }
+  float ang = atan(dot(diff, b2), dot(diff, b1));
+  float sec = 6.28318530718 / float(order);
+  float a = mod(ang + 0.5 * sec, sec) - 0.5 * sec;
+  float rPoly = rMark * cos(0.5 * sec) / max(0.2, cos(a));
+  return abs(d - rPoly);
+}
+
+vec3 faceColor(int kind, int parity) {
+  if (uDark == 0) {
+    vec3 c0 = vec3(0.14, 0.45, 0.69); // p-corner: deep slate blue
+    vec3 c1 = vec3(0.84, 0.41, 0.14); // q-corner: terracotta amber
+    vec3 c2 = vec3(0.13, 0.60, 0.46); // r-corner: viridian teal
+    vec3 c3 = vec3(0.95, 0.87, 0.58); // snub triangle: warm cream-gold
+    vec3 base = kind == 0 ? c0 : kind == 1 ? c1 : kind == 2 ? c2 : c3;
+    return parity == 1 && kind != 3 ? mix(base, vec3(0.97, 0.96, 0.93), 0.14) : base;
+  } else {
+    vec3 c0 = vec3(0.22, 0.55, 0.80);
+    vec3 c1 = vec3(0.88, 0.48, 0.22);
+    vec3 c2 = vec3(0.20, 0.68, 0.54);
+    vec3 c3 = vec3(0.74, 0.63, 0.30);
+    vec3 base = kind == 0 ? c0 : kind == 1 ? c1 : kind == 2 ? c2 : c3;
+    return parity == 1 && kind != 3 ? mix(base, vec3(0.10, 0.10, 0.13), 0.18) : base;
+  }
+}
+
+vec3 dualFaceColor(int parity) {
+  if (uDark == 0) {
+    return parity == 1 ? vec3(0.93, 0.90, 0.84) : vec3(0.97, 0.95, 0.90);
+  }
+  return parity == 1 ? vec3(0.19, 0.20, 0.24) : vec3(0.24, 0.25, 0.30);
+}
+
+void main() {
+  float minRes = min(uRes.x, uRes.y);
+  vec2 p = (gl_FragCoord.xy - 0.5 * uRes) / (0.5 * minRes);
+
+  vec3 bg = uDark == 1 ? vec3(0.075, 0.075, 0.090) : vec3(0.965, 0.962, 0.949);
+  vec3 rimCol = uDark == 1 ? vec3(0.28, 0.30, 0.36) : vec3(0.72, 0.71, 0.67);
+  vec3 inkCol = uDark == 1 ? vec3(0.92, 0.92, 0.95) : vec3(0.11, 0.11, 0.14);
+  vec3 dualInk = uDark == 1 ? vec3(0.98, 0.56, 0.28) : vec3(0.74, 0.22, 0.08);
+  vec3 mirrorCol = uDark == 1 ? vec3(0.95, 0.45, 0.35) : vec3(0.76, 0.18, 0.12);
+
+  vec3 Xraw = vec3(0.0, 0.0, 1.0);
+  vec3 X0 = vec3(0.0, 0.0, 1.0);
+  float mask = 1.0;
+  float rimAlpha = 0.0;
+  float sphereShade = 1.0;
+  float specShade = 0.0;
+  bool valid = true;
+
+  if (uGeom == 0 && uChart == 1) {
+    // S^2 3D Sphere
+    vec2 q = p / uZoom;
+    float r2 = dot(q, q);
+    float pxScreen = 2.0 / (uZoom * minRes);
+    if (r2 >= 1.0) {
+      float edgeDist = (sqrt(r2) - 1.0) / pxScreen;
+      if (edgeDist > 1.5) { fragColor = vec4(bg, 1.0); return; }
+      mask = clamp(1.0 - smoothstep(0.0, 1.2, edgeDist), 0.0, 1.0);
+      q /= sqrt(r2) + 1e-6;
+      r2 = 0.9999;
+    } else {
+      float edgeDist = (1.0 - sqrt(r2)) / pxScreen;
+      if (edgeDist < 1.5) rimAlpha = 1.0 - smoothstep(0.0, 1.4, edgeDist);
+    }
+    vec3 sn = vec3(q.x, q.y, sqrt(max(1e-5, 1.0 - r2)));
+    Xraw = sn;
+    X0 = uCam3 * sn;
+    vec3 lightDir = normalize(vec3(-0.45, 0.55, 0.72));
+    vec3 halfVec = normalize(lightDir + vec3(0.0, 0.0, 1.0));
+    float diff = max(0.0, dot(sn, lightDir));
+    sphereShade = 0.58 + 0.46 * diff;
+    specShade = pow(max(0.0, dot(sn, halfVec)), 36.0) * 0.18;
+  } else if (uGeom == 0 && uChart == 2) {
+    // S^2 Stereographic projection
+    vec2 q = p / uZoom;
+    float r2 = dot(q, q);
+    vec3 sn = vec3(2.0 * q / (1.0 + r2), (1.0 - r2) / (1.0 + r2));
+    Xraw = sn;
+    X0 = uCam3 * sn;
+  } else if (uGeom == 1) {
+    // E^2 Plane
+    vec2 xy = uCamE + p / uZoom;
+    Xraw = vec3(xy, 1.0);
+    X0 = Xraw;
+  } else if (uGeom == 2) {
+    // H^2 Disc, Klein, or Upper Half-Plane
+    float pxDisc = 2.0 / (0.94 * minRes);
+    vec2 w = vec2(0.0);
+    if (uChart == 0) {
+      w = p / 0.94;
+      float r = length(w);
+      float ed = abs(r - 1.0) / pxDisc;
+      if (ed < 1.5) rimAlpha = 1.0 - smoothstep(0.0, 1.4, ed);
+      if (r >= 0.9995) {
+        fragColor = vec4(mix(bg, rimCol, rimAlpha), 1.0);
+        return;
+      }
+      float r2 = r * r;
+      Xraw = vec3(2.0 * w, 1.0 + r2) / (1.0 - r2);
+    } else if (uChart == 1) {
+      vec2 k = p / 0.94;
+      float r = length(k);
+      float ed = abs(r - 1.0) / pxDisc;
+      if (ed < 1.5) rimAlpha = 1.0 - smoothstep(0.0, 1.4, ed);
+      if (r >= 0.9995) {
+        fragColor = vec4(mix(bg, rimCol, rimAlpha), 1.0);
+        return;
+      }
+      Xraw = vec3(k, 1.0) / sqrt(1.0 - r * r);
+    } else {
+      // Upper Half-Plane: z = (p.x/0.94, p.y/0.94 + 1.0)
+      vec2 z = vec2(p.x / (0.94 * uZoom), p.y / (0.94 * uZoom) + 1.0);
+      float pyDist = abs(z.y) / (pxDisc / uZoom);
+      if (pyDist < 1.5) rimAlpha = 1.0 - smoothstep(0.0, 1.4, pyDist);
+      if (z.y <= 1e-4) {
+        fragColor = vec4(mix(bg, rimCol, rimAlpha), 1.0);
+        return;
+      }
+      // Cayley transform w = (z - i) / (z + i)
+      vec2 a = vec2(z.x, z.y - 1.0);
+      vec2 b = vec2(z.x, z.y + 1.0);
+      float bb = dot(b, b);
+      w = vec2(dot(a, b), a.y * b.x - a.x * b.y) / bb;
+      float r2 = dot(w, w);
+      if (r2 >= 0.9992) {
+        fragColor = vec4(mix(bg, rimCol, rimAlpha), 1.0);
+        return;
+      }
+      Xraw = vec3(2.0 * w, 1.0 + r2) / (1.0 - r2);
+    }
+    X0 = uCam3 * Xraw;
+  }
+
+  // Analytical isotropic pixel size in manifold coordinates BEFORE folding
+  vec3 dx = dFdx(Xraw);
+  vec3 dy = dFdy(Xraw);
+  float pxWorld = 0.004;
+  if (uGeom == 0) {
+    pxWorld = 0.7071 * sqrt(max(1e-12, dot(dx, dx) + dot(dy, dy)));
+    pxWorld = min(pxWorld, 0.25);
+  } else if (uGeom == 1) {
+    pxWorld = 2.0 / (uZoom * minRes);
+  } else {
+    pxWorld = 0.7071 * sqrt(max(1e-12, hdot(dx, dx) + hdot(dy, dy)));
+    pxWorld = min(pxWorld, 0.35);
+  }
+
+  // Greedy reflection fold into fundamental triangle
+  vec3 X = X0;
+  int flips = 0;
+  bool folded = false;
+  for (int iter = 0; iter < 128; iter++) {
+    float d0 = wallDot(X, uN0);
+    float d1 = wallDot(X, uN1);
+    float d2 = wallDot(X, uN2);
+    float m = min(d0, min(d1, d2));
+    if (m >= -1e-6) { folded = true; break; }
+    if (d0 <= d1 && d0 <= d2)      X = reflectPt(X, uN0);
+    else if (d1 <= d2)             X = reflectPt(X, uN1);
+    else                           X = reflectPt(X, uN2);
+    flips++;
+    if (uGeom == 2 && (flips & 15) == 0) {
+      float n2 = -hdot(X, X);
+      if (n2 > 1e-6) X *= inversesqrt(n2);
+    }
+  }
+
+  if (!folded) {
+    fragColor = vec4(mix(bg, rimCol, rimAlpha), 1.0);
+    return;
+  }
+
+  int parity = flips & 1;
+  bool isFund = (flips == 0);
+
+  // ---- Primal face classification & edge distance ----
+  int pKind = 0;
+  float pEdge = 1e5;
+
+  if (uSnub == 0) {
+    float s0 = tangentProj(X, uG, uU0);
+    float s1 = tangentProj(X, uG, uU1);
+    float s2 = tangentProj(X, uG, uU2);
+    if (uActive.x && uActive.y && uActive.z) {
+      if (s0 >= 0.0 && s1 <= 0.0) pKind = 2;
+      else if (s1 >= 0.0 && s2 <= 0.0) pKind = 0;
+      else pKind = 1;
+    } else if (uActive.x && uActive.y) {
+      if (s0 >= 0.0 && s1 <= 0.0) pKind = 2;
+      else if (s0 < 0.0) pKind = 1;
+      else pKind = 0;
+    } else if (uActive.y && uActive.z) {
+      if (s1 >= 0.0 && s2 <= 0.0) pKind = 0;
+      else if (s1 < 0.0) pKind = 2;
+      else pKind = 1;
+    } else if (uActive.z && uActive.x) {
+      if (s2 >= 0.0 && s0 <= 0.0) pKind = 1;
+      else if (s2 < 0.0) pKind = 0;
+      else pKind = 2;
+    } else if (uActive.x) {
+      pKind = s0 >= 0.0 ? 2 : 1;
+    } else if (uActive.y) {
+      pKind = s1 >= 0.0 ? 0 : 2;
+    } else {
+      pKind = s2 >= 0.0 ? 1 : 0;
+    }
+
+    if (uActive.x) pEdge = min(pEdge, halfRaySegDist(X, uG, uF0, uT0, uU0));
+    if (uActive.y) pEdge = min(pEdge, halfRaySegDist(X, uG, uF1, uT1, uU1));
+    if (uActive.z) pEdge = min(pEdge, halfRaySegDist(X, uG, uF2, uT2, uU2));
+  } else {
+    if (parity == 1) {
+      float d12 = wallDot(X, uSOU0);
+      float d20 = wallDot(X, uSOU1);
+      float d01 = wallDot(X, uSOU2);
+      if (d12 >= 0.0 && d20 >= 0.0 && d01 >= 0.0) pKind = 3;
+      else if (d12 <= d20 && d12 <= d01) pKind = 0;
+      else if (d20 <= d01) pKind = 1;
+      else pKind = 2;
+      pEdge = min(pEdge, segDist(X, uA1, uA2, uSOU0, uSOTA0, uSOTB0));
+      pEdge = min(pEdge, segDist(X, uA2, uA0, uSOU1, uSOTA1, uSOTB1));
+      pEdge = min(pEdge, segDist(X, uA0, uA1, uSOU2, uSOTA2, uSOTB2));
+    } else {
+      float x1 = tangentProj(X, uG, uE1);
+      float x2 = tangentProj(X, uG, uE2);
+      float ang = atan(x2, x1);
+      int sec = 5;
+      for (int k = 0; k < 5; k++) {
+        if (ang >= uEAng[k] && ang < uEAng[k + 1]) { sec = k; break; }
+      }
+      if (ang < uEAng[0] || ang >= uEAng[5]) sec = 5;
+      pKind = uSecKind[sec];
+      pEdge = min(pEdge, halfRaySegDist(X, uG, uEQ0, uET0, uEU0));
+      pEdge = min(pEdge, halfRaySegDist(X, uG, uEQ1, uET1, uEU1));
+      pEdge = min(pEdge, halfRaySegDist(X, uG, uEQ2, uET2, uEU2));
+      pEdge = min(pEdge, halfRaySegDist(X, uG, uEQ3, uET3, uEU3));
+      pEdge = min(pEdge, halfRaySegDist(X, uG, uEQ4, uET4, uEU4));
+      pEdge = min(pEdge, halfRaySegDist(X, uG, uEQ5, uET5, uEU5));
+    }
+  }
+
+  // ---- Dual edge distance ----
+  float dEdge = 1e5;
+  if (uMode >= 1) {
+    if (uSnub == 0) {
+      if (uActive.x) dEdge = min(dEdge, lineAbsDist(X, uN0));
+      if (uActive.y) dEdge = min(dEdge, lineAbsDist(X, uN1));
+      if (uActive.z) dEdge = min(dEdge, lineAbsDist(X, uN2));
+    } else {
+      if (parity == 1) {
+        float da = geoDist(X, uA0);
+        float db = geoDist(X, uA1);
+        float dc = geoDist(X, uA2);
+        float m1 = min(da, min(db, dc));
+        float m2 = max(min(da, db), min(max(da, db), dc));
+        dEdge = 0.5 * (m2 - m1);
+      } else {
+        float ds[7];
+        ds[0] = geoDist(X, uG);
+        ds[1] = geoDist(X, uEQ0);
+        ds[2] = geoDist(X, uEQ1);
+        ds[3] = geoDist(X, uEQ2);
+        ds[4] = geoDist(X, uEQ3);
+        ds[5] = geoDist(X, uEQ4);
+        ds[6] = geoDist(X, uEQ5);
+        float m1 = 1e5, m2 = 1e5;
+        for (int i = 0; i < 7; i++) {
+          if (ds[i] < m1) { m2 = m1; m1 = ds[i]; }
+          else if (ds[i] < m2) { m2 = ds[i]; }
+        }
+        dEdge = 0.5 * (m2 - m1);
+      }
+    }
+  }
+
+  // ---- Compose surface color ----
+  vec3 col;
+  float pWidth = max(pxWorld * 1.45, 0.008 * min(1.0, pxWorld * 90.0));
+  if (uGeom == 1) pWidth = pxWorld * 1.5;
+
+  if (uMode == 0) {
+    col = faceColor(pKind, parity);
+    float edgeCov = 1.0 - smoothstep(pWidth * 0.65, pWidth * 1.45, pEdge);
+    col = mix(col, inkCol, edgeCov * 0.92);
+  } else if (uMode == 1) {
+    col = dualFaceColor(parity);
+    float dWidth = pxWorld * 1.55;
+    float edgeCov = 1.0 - smoothstep(dWidth * 0.65, dWidth * 1.45, dEdge);
+    col = mix(col, inkCol, edgeCov * 0.92);
+  } else {
+    col = faceColor(pKind, parity);
+    float edgeCov = 1.0 - smoothstep(pWidth * 0.65, pWidth * 1.45, pEdge);
+    col = mix(col, inkCol, edgeCov * 0.85);
+    float dWidth = pxWorld * 1.65;
+    float dCov = 1.0 - smoothstep(dWidth * 0.65, dWidth * 1.5, dEdge);
+    col = mix(col, dualInk, dCov * 0.95);
+  }
+
+  // ---- Mirrors, fundamental triangle highlight, corner marks, and G handle ----
+  if (uMirrors == 1) {
+    float md = min(lineAbsDist(X, uN0), min(lineAbsDist(X, uN1), lineAbsDist(X, uN2)));
+    float mCov = 1.0 - smoothstep(pxWorld * 0.45, pxWorld * 1.25, md);
+    col = mix(col, mirrorCol, mCov * (isFund ? 0.72 : 0.30));
+
+    if (isFund) {
+      float innerTint = 0.09;
+      col = mix(col, vec3(1.0, 0.96, 0.78), innerTint);
+    }
+
+    // Crystallographic corner marks at V0, V1, V2
+    float rMark = clamp(pxWorld * 10.5, 0.015, 0.09);
+    float cm0 = cornerMarkDist(X, uV0, uOrders.x, rMark);
+    float cm1 = cornerMarkDist(X, uV1, uOrders.y, rMark);
+    float cm2 = cornerMarkDist(X, uV2, uOrders.z, rMark);
+    float cm = min(cm0, min(cm1, cm2));
+    float cmCov = 1.0 - smoothstep(pxWorld * 0.4, pxWorld * 1.2, cm);
+    col = mix(col, inkCol, cmCov * 0.48);
+
+    // Highlighted generator dot G at the central fundamental triangle (unfolded X0 so it never clips at walls/corners)
+    float dg = geoDist(X0, uG);
+    float rDot = clamp(pxWorld * 9.5, 0.014, 0.14);
+    float outerCov = 1.0 - smoothstep(rDot * 1.15, rDot * 1.45, dg);
+    float innerCov = 1.0 - smoothstep(rDot * 0.75, rDot * 1.0, dg);
+    col = mix(col, vec3(0.10, 0.10, 0.12), outerCov * 0.9);
+    col = mix(col, vec3(1.0, 0.78, 0.08), innerCov);
+  }
+
+  // Apply 3D sphere shading if in Sphere view
+  if (uGeom == 0 && uChart == 1) {
+    col = col * sphereShade + vec3(specShade);
+    col = mix(col, rimCol, rimAlpha * 0.55);
+    col = mix(bg, col, mask);
+  } else if (uGeom == 2) {
+    col = mix(col, rimCol, rimAlpha * 0.85);
+  }
+
+  fragColor = vec4(col, 1.0);
+}
+`;function yt(e,t,n){let r=e.createShader(t);if(e.shaderSource(r,n),e.compileShader(r),!e.getShaderParameter(r,e.COMPILE_STATUS)){let o=e.getShaderInfoLog(r);throw e.deleteShader(r),new Error("Wythoff tiling shader error: "+o)}return r}function wt(e){let t=yt(e,e.VERTEX_SHADER,cn),n=yt(e,e.FRAGMENT_SHADER,un),r=e.createProgram();if(e.attachShader(r,t),e.attachShader(r,n),e.linkProgram(r),!e.getProgramParameter(r,e.LINK_STATUS))throw new Error("Wythoff tiling link error: "+e.getProgramInfoLog(r));let o=e.createVertexArray();e.bindVertexArray(o);let a=e.createBuffer();e.bindBuffer(e.ARRAY_BUFFER,a),e.bufferData(e.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),e.STATIC_DRAW);let s=e.getAttribLocation(r,"aPos");e.enableVertexAttribArray(s),e.vertexAttribPointer(s,2,e.FLOAT,!1,0,0),e.bindVertexArray(null);let c={},m=["uRes","uGeom","uChart","uMode","uSnub","uMirrors","uDark","uZoom","uCamE","uCam3","uN0","uN1","uN2","uV0","uV1","uV2","uOrders","uG","uActive","uF0","uF1","uF2","uT0","uT1","uT2","uU0","uU1","uU2","uA0","uA1","uA2","uSOU0","uSOU1","uSOU2","uSOTA0","uSOTA1","uSOTA2","uSOTB0","uSOTB1","uSOTB2","uE1","uE2"];for(let u of m)c[u]=e.getUniformLocation(r,u);for(let u=0;u<6;u++)c["uEQ"+u]=e.getUniformLocation(r,"uEQ"+u),c["uET"+u]=e.getUniformLocation(r,"uET"+u),c["uEU"+u]=e.getUniformLocation(r,"uEU"+u),c["uEAng"+u]=e.getUniformLocation(r,`uEAng[${u}]`),c["uSecKind"+u]=e.getUniformLocation(r,`uSecKind[${u}]`);return{draw({width:u,height:l,tri:p,data:f,snub:v,mode:h,chart:w,mirrors:x,dark:y,zoom:d,camE:M,cam3:g}){e.viewport(0,0,u,l),e.disable(e.DEPTH_TEST),e.useProgram(r),e.bindVertexArray(o),e.uniform2f(c.uRes,u,l),e.uniform1i(c.uGeom,p.geom==="S"?0:p.geom==="E"?1:2),e.uniform1i(c.uChart,w),e.uniform1i(c.uMode,h==="dual"?1:h==="both"?2:0),e.uniform1i(c.uSnub,v?1:0),e.uniform1i(c.uMirrors,x?1:0),e.uniform1i(c.uDark,y?1:0),e.uniform1f(c.uZoom,d),e.uniform2f(c.uCamE,M[0],M[1]);let A=g;if(e.uniformMatrix3fv(c.uCam3,!1,new Float32Array([A[0],A[3],A[6],A[1],A[4],A[7],A[2],A[5],A[8]])),e.uniform3fv(c.uN0,p.N[0]),e.uniform3fv(c.uN1,p.N[1]),e.uniform3fv(c.uN2,p.N[2]),e.uniform3fv(c.uV0,p.V[0]),e.uniform3fv(c.uV1,p.V[1]),e.uniform3fv(c.uV2,p.V[2]),e.uniform3i(c.uOrders,p.orders[0]===1/0?999:p.orders[0],p.orders[1]===1/0?999:p.orders[1],p.orders[2]===1/0?999:p.orders[2]),e.uniform3fv(c.uG,f.G),e.uniform3i(c.uActive,f.active[0]?1:0,f.active[1]?1:0,f.active[2]?1:0),e.uniform3fv(c.uF0,f.F[0]),e.uniform3fv(c.uF1,f.F[1]),e.uniform3fv(c.uF2,f.F[2]),e.uniform3fv(c.uT0,f.T[0]),e.uniform3fv(c.uT1,f.T[1]),e.uniform3fv(c.uT2,f.T[2]),e.uniform3fv(c.uU0,f.U[0]),e.uniform3fv(c.uU1,f.U[1]),e.uniform3fv(c.uU2,f.U[2]),v&&f.snubPack){let b=f.snubPack;e.uniform3fv(c.uA0,b.A[0]),e.uniform3fv(c.uA1,b.A[1]),e.uniform3fv(c.uA2,b.A[2]),e.uniform3fv(c.uSOU0,b.oddSegs[0].U),e.uniform3fv(c.uSOU1,b.oddSegs[1].U),e.uniform3fv(c.uSOU2,b.oddSegs[2].U),e.uniform3fv(c.uSOTA0,b.oddSegs[0].TA),e.uniform3fv(c.uSOTA1,b.oddSegs[1].TA),e.uniform3fv(c.uSOTA2,b.oddSegs[2].TA),e.uniform3fv(c.uSOTB0,b.oddSegs[0].TB),e.uniform3fv(c.uSOTB1,b.oddSegs[1].TB),e.uniform3fv(c.uSOTB2,b.oddSegs[2].TB),e.uniform3fv(c.uE1,b.e1),e.uniform3fv(c.uE2,b.e2);for(let S=0;S<6;S++)e.uniform3fv(c["uEQ"+S],b.evenEdges[S].Q),e.uniform3fv(c["uET"+S],b.evenEdges[S].tg),e.uniform3fv(c["uEU"+S],b.evenEdges[S].n),e.uniform1f(c["uEAng"+S],b.evenEdges[S].ang),e.uniform1i(c["uSecKind"+S],b.sectorKinds[S])}e.drawArrays(e.TRIANGLE_STRIP,0,4),e.bindVertexArray(null)}}}var fn=`#version 300 es
+in vec3 aPos;
+in vec3 aNorm;
+in vec3 aCol;
+
+uniform mat3 uView;
+uniform float uAspect;
+uniform float uZoom;
+
+out vec3 vNorm;
+out vec3 vCol;
+
+void main() {
+  vec3 p = uView * aPos * uZoom;
+  // Perspective projection (camera at z = +3.3 looking toward origin)
+  float camZ = 3.35;
+  float z = camZ - p.z;
+  float f = 2.45 / max(0.4, z);
+  vec2 ndc = vec2(p.x * f / max(1.0, uAspect), p.y * f / max(1.0, 1.0 / uAspect));
+  float depth = clamp((camZ - p.z - 0.5) / 5.5, -1.0, 1.0);
+  gl_Position = vec4(ndc, depth, 1.0);
+  vNorm = normalize(uView * aNorm);
+  vCol = aCol;
+}
+`,ln=`#version 300 es
+precision highp float;
+
+in vec3 vNorm;
+in vec3 vCol;
+uniform int uFlat;
+out vec4 fragColor;
+
+void main() {
+  if (uFlat == 1) {
+    fragColor = vec4(vCol, 1.0);
+    return;
+  }
+  vec3 n = normalize(vNorm);
+  if (!gl_FrontFacing) n = -n;
+  vec3 l1 = normalize(vec3(-0.45, 0.62, 0.78));
+  vec3 l2 = normalize(vec3(0.65, -0.35, 0.35));
+  float diff1 = max(0.0, dot(n, l1));
+  float diff2 = max(0.0, dot(n, l2));
+  vec3 h1 = normalize(l1 + vec3(0.0, 0.0, 1.0));
+  float spec = pow(max(0.0, dot(n, h1)), 28.0) * 0.14;
+  vec3 col = vCol * (0.44 + 0.52 * diff1 + 0.18 * diff2) + vec3(spec);
+  fragColor = vec4(col, 1.0);
+}
+`;function St(e,t,n){let r=e.createShader(t);if(e.shaderSource(r,n),e.compileShader(r),!e.getShaderParameter(r,e.COMPILE_STATUS)){let o=e.getShaderInfoLog(r);throw e.deleteShader(r),new Error("Wythoff solid shader error: "+o)}return r}function dn(e,t){return t?e===0?[.24,.57,.82]:e===1?[.88,.5,.24]:e===2?[.22,.69,.55]:e===3?[.76,.65,.32]:[.25,.26,.31]:e===0?[.16,.47,.71]:e===1?[.85,.43,.16]:e===2?[.15,.62,.48]:e===3?[.95,.87,.58]:[.94,.91,.85]}function Le(e,t,n,r){let o=[],a=[],s=[];for(let l of e.faces){let p=dn(l.kind,r),f=l.verts,v=l.normal;for(let h=1;h+1<f.length;h++){let w=t[f[0]],x=t[f[h]],y=t[f[h+1]];o.push(w[0],w[1],w[2],x[0],x[1],x[2],y[0],y[1],y[2]),a.push(v[0],v[1],v[2],v[0],v[1],v[2],v[0],v[1],v[2]),s.push(p[0],p[1],p[2],p[0],p[1],p[2],p[0],p[1],p[2])}}let c=[],m=[],u=[];for(let[l,p]of e.edges){let f=t[l],v=t[p];c.push(f[0]*1.003,f[1]*1.003,f[2]*1.003,v[0]*1.003,v[1]*1.003,v[2]*1.003),m.push(0,0,1,0,0,1),u.push(n[0],n[1],n[2],n[0],n[1],n[2])}return{triCount:o.length/3,triPos:new Float32Array(o),triNorm:new Float32Array(a),triCol:new Float32Array(s),lineCount:c.length/3,linePos:new Float32Array(c),lineNorm:new Float32Array(m),lineCol:new Float32Array(u)}}function Et(e){let t=St(e,e.VERTEX_SHADER,fn),n=St(e,e.FRAGMENT_SHADER,ln),r=e.createProgram();if(e.attachShader(r,t),e.attachShader(r,n),e.linkProgram(r),!e.getProgramParameter(r,e.LINK_STATUS))throw new Error("Wythoff solid link error: "+e.getProgramInfoLog(r));let o=e.createVertexArray(),a=e.createBuffer(),s=e.createBuffer(),c=e.createBuffer(),m=e.getAttribLocation(r,"aPos"),u=e.getAttribLocation(r,"aNorm"),l=e.getAttribLocation(r,"aCol");e.bindVertexArray(o),e.bindBuffer(e.ARRAY_BUFFER,a),e.enableVertexAttribArray(m),e.vertexAttribPointer(m,3,e.FLOAT,!1,0,0),e.bindBuffer(e.ARRAY_BUFFER,s),e.enableVertexAttribArray(u),e.vertexAttribPointer(u,3,e.FLOAT,!1,0,0),e.bindBuffer(e.ARRAY_BUFFER,c),e.enableVertexAttribArray(l),e.vertexAttribPointer(l,3,e.FLOAT,!1,0,0),e.bindVertexArray(null);let p=e.getUniformLocation(r,"uView"),f=e.getUniformLocation(r,"uAspect"),v=e.getUniformLocation(r,"uZoom"),h=e.getUniformLocation(r,"uFlat");function w(x,y,d,M,g,A){g&&(e.uniform1i(h,A?1:0),e.bindBuffer(e.ARRAY_BUFFER,a),e.bufferData(e.ARRAY_BUFFER,x,e.DYNAMIC_DRAW),e.bindBuffer(e.ARRAY_BUFFER,s),e.bufferData(e.ARRAY_BUFFER,y,e.DYNAMIC_DRAW),e.bindBuffer(e.ARRAY_BUFFER,c),e.bufferData(e.ARRAY_BUFFER,d,e.DYNAMIC_DRAW),e.drawArrays(M,0,g))}return{draw({width:x,height:y,poly:d,mode:M,dark:g,zoom:A,viewMat:b,mirrors:S}){if(e.viewport(0,0,x,y),g?e.clearColor(.075,.075,.09,1):e.clearColor(.965,.962,.949,1),e.clear(e.COLOR_BUFFER_BIT|e.DEPTH_BUFFER_BIT),!d)return;e.enable(e.DEPTH_TEST),e.depthFunc(e.LESS),e.useProgram(r),e.bindVertexArray(o);let C=b;e.uniformMatrix3fv(p,!1,new Float32Array([C[0],C[3],C[6],C[1],C[4],C[7],C[2],C[5],C[8]])),e.uniform1f(f,x/Math.max(1,y)),e.uniform1f(v,A);let T=g?[.92,.92,.95]:[.11,.11,.14],k=g?[.98,.56,.28]:[.76,.22,.08];if(M==="dual"&&d.dual){let D=Le(d.dual,d.dual.normVerts,T,g);e.enable(e.POLYGON_OFFSET_FILL),e.polygonOffset(1,1),w(D.triPos,D.triNorm,D.triCol,e.TRIANGLES,D.triCount,!1),e.disable(e.POLYGON_OFFSET_FILL),w(D.linePos,D.lineNorm,D.lineCol,e.LINES,D.lineCount,!0)}else{let D=Le(d.primal,d.primal.verts,T,g);if(e.enable(e.POLYGON_OFFSET_FILL),e.polygonOffset(1,1),w(D.triPos,D.triNorm,D.triCol,e.TRIANGLES,D.triCount,!1),e.disable(e.POLYGON_OFFSET_FILL),w(D.linePos,D.lineNorm,D.lineCol,e.LINES,D.lineCount,!0),M==="both"&&d.dual){let P=Le(d.dual,d.dual.verts,k,g);w(P.linePos,P.lineNorm,P.lineCol,e.LINES,P.lineCount,!0)}}if(S&&d.G&&M!=="dual"){let D=d.G,P=.036,E=D[0]*1.02,V=D[1]*1.02,R=D[2]*1.02,X=[[E+P,V,R],[E-P,V,R],[E,V+P,R],[E,V-P,R],[E,V,R+P],[E,V,R-P]],I=[[0,2,4],[2,1,4],[1,3,4],[3,0,4],[2,0,5],[1,2,5],[3,1,5],[0,3,5]],F=[],ce=[],ue=[];for(let[pe,Pe,Fe]of I)F.push(...X[pe],...X[Pe],...X[Fe]),ce.push(E,V,R,E,V,R,E,V,R),ue.push(1,.78,.08,1,.78,.08,1,.78,.08);w(new Float32Array(F),new Float32Array(ce),new Float32Array(ue),e.TRIANGLES,24,!0)}e.bindVertexArray(null),e.disable(e.DEPTH_TEST)}}}var mn="http://www.w3.org/2000/svg";function W(e,t={},n=null){let r=document.createElementNS(mn,e);for(let[o,a]of Object.entries(t))r.setAttribute(o,String(a));return n&&n.appendChild(r),r}function hn(e){let n=e.V.map((d,M)=>{if(e.geom==="E")return[d[0],d[1]];if(e.geom==="S"){let A=Math.max(.15,1+d[2]);return[d[0]/A,d[1]/A]}if(e.orders[M]===1/0)return[d[0]*.52,d[1]*.52];let g=1+d[2];return[d[0]/g,d[1]/g]}).map(([d,M])=>[d,-M]),r=1/0,o=-1/0,a=1/0,s=-1/0;for(let[d,M]of n)d<r&&(r=d),d>o&&(o=d),M<a&&(a=M),M>s&&(s=M);let c=260,m=192,u=30,l=26,p=Math.max(1e-4,o-r),f=Math.max(1e-4,s-a),v=Math.min((c-2*u)/p,(m-2*l)/f),h=(r+o)*.5,w=(a+s)*.5,x=n.map(([d,M])=>[c*.5+(d-h)*v,m*.52+(M-w)*v]),y=[Math.hypot(x[1][0]-x[2][0],x[1][1]-x[2][1]),Math.hypot(x[2][0]-x[0][0],x[2][1]-x[0][1]),Math.hypot(x[0][0]-x[1][0],x[0][1]-x[1][1])];return{P:x,L:y,W:c,H:m}}function Se(e,t){let{P:n,L:r}=e,o=r[0]*t[0],a=r[1]*t[1],s=r[2]*t[2],c=o+a+s||1;return[(o*n[0][0]+a*n[1][0]+s*n[2][0])/c,(o*n[0][1]+a*n[1][1]+s*n[2][1])/c]}function pn(e,t,n,r){let{P:o,L:a}=e,s=Math.abs((o[1][0]-o[0][0])*(o[2][1]-o[0][1])-(o[2][0]-o[0][0])*(o[1][1]-o[0][1])),c=(h,w)=>(w[0]-h[0])*(r-h[1])-(w[1]-h[1])*(n-h[0]),u=(o[1][0]-o[0][0])*(o[2][1]-o[0][1])-(o[2][0]-o[0][0])*(o[1][1]-o[0][1])>=0?1:-1,l=Math.max(0,u*c(o[1],o[2])/(a[0]||1)),p=Math.max(0,u*c(o[2],o[0])/(a[1]||1)),f=Math.max(0,u*c(o[0],o[1])/(a[2]||1)),v=l+p+f;return!(v>1e-9)||s<1e-9?[1/3,1/3,1/3]:B(t,[l/v,p/v,f/v])}function At(e,{onWeights:t,onSelectPreset:n}){let r=W("svg",{viewBox:"0 0 260 192",class:"tri-svg",role:"img","aria-label":"Fundamental triangle generator pad"},e),o=W("polygon",{class:"tri-fill"},r),a=[0,1,2].map(()=>W("line",{class:"tri-bisect"},r)),s=[0,1,2].map(T=>W("line",{class:`tri-wall tri-wall-${T}`},r)),c=[0,1,2].map(T=>W("circle",{class:`tri-corner tri-corner-${T}`,r:4.5},r)),m=[0,1,2].map(T=>W("text",{class:`tri-label tri-label-${T}`},r)),u=W("g",{class:"tri-spots"},r),l=W("circle",{class:"tri-spot tri-snub-spot",r:5.5,hidden:"true"},r),p=W("circle",{class:"tri-handle-halo",r:12},r),f=W("circle",{class:"tri-handle",r:7.5},r),v=null,h=null,w=!0,x=!1,y=[1/3,1/3,1/3],d=[];function M(T,k){u.textContent="",d=[];let D=J(T.orders);for(let P of D){let[E,V]=Se(k,P.w),R=W("g",{class:"tri-spot-wrap"+(P.valid?"":" disabled")},u),X=W("circle",{cx:E,cy:V,r:14,class:"tri-spot-hit"},R),I=W("circle",{cx:E,cy:V,r:P.id.startsWith("V")?4.5:4,class:"tri-spot"},R);X.addEventListener("pointerdown",F=>{P.valid&&(F.stopPropagation(),n(P))}),d.push({pr:P,g:R,dot:I,sx:E,sy:V})}}function g(T,k,D,P,E){if(w=E,x=D,y=P,!v||v.orders.join(",")!==T.orders.join(",")){v=T,h=hn(T);let{P:I}=h;o.setAttribute("points",I.map(F=>F.join(",")).join(" "));for(let F=0;F<3;F++){let ce=(F+1)%3,ue=(F+2)%3;s[F].setAttribute("x1",I[ce][0]),s[F].setAttribute("y1",I[ce][1]),s[F].setAttribute("x2",I[ue][0]),s[F].setAttribute("y2",I[ue][1]);let pe=Se(h,F===0?[0,.5,.5]:F===1?[.5,0,.5]:[.5,.5,0]);a[F].setAttribute("x1",I[F][0]),a[F].setAttribute("y1",I[F][1]),a[F].setAttribute("x2",pe[0]),a[F].setAttribute("y2",pe[1]),c[F].setAttribute("cx",I[F][0]),c[F].setAttribute("cy",I[F][1]);let Pe=(I[0][0]+I[1][0]+I[2][0])/3,Fe=(I[0][1]+I[1][1]+I[2][1])/3,nt=I[F][0]-Pe,ot=I[F][1]-Fe,rt=Math.hypot(nt,ot)||1;m[F].setAttribute("x",I[F][0]+nt/rt*16),m[F].setAttribute("y",I[F][1]+ot/rt*16+4),m[F].textContent=G(T.orders[F])}M(T,h)}let V=fe(T.orders,k,D);for(let I of d)I.g.classList.toggle("active",I.pr.id===V);if(D){let[I,F]=Se(h,P);l.removeAttribute("hidden"),l.setAttribute("cx",I),l.setAttribute("cy",F)}else l.setAttribute("hidden","true");let[R,X]=Se(h,k);f.setAttribute("cx",R),f.setAttribute("cy",X),p.setAttribute("cx",R),p.setAttribute("cy",X)}function A(T){let k=r.getBoundingClientRect();return[(T.clientX-k.left)/Math.max(1,k.width)*260,(T.clientY-k.top)/Math.max(1,k.height)*192]}function b(T){if(!v||!h)return;let[k,D]=A(T),P=pn(h,v,k,D);if(w&&!x){let E=null,V=11;for(let R of d){if(!R.pr.valid)continue;let X=Math.hypot(k-R.sx,D-R.sy);X<V&&(V=X,E=R.pr.w)}E&&(P=E)}t(P)}let S=!1;r.addEventListener("pointerdown",T=>{S=!0,r.setPointerCapture(T.pointerId),b(T)}),r.addEventListener("pointermove",T=>{S&&b(T)});let C=T=>{if(S){S=!1;try{r.releasePointerCapture(T.pointerId)}catch{}}};return r.addEventListener("pointerup",C),r.addEventListener("pointercancel",C),{update:g}}var _e=[1,0,0,0,1,0,0,0,1];function Vt(e){let t=Math.cos(e),n=Math.sin(e);return[1,0,0,0,t,-n,0,n,t]}function It(e){let t=Math.cos(e),n=Math.sin(e);return[t,0,n,0,1,0,-n,0,t]}function vn(e){return[e[0],e[3],e[6],e[1],e[4],e[7],e[2],e[5],e[8]]}function $t(e){let t=[e[0],e[3],e[6]],n=[e[1],e[4],e[7]],r=Math.hypot(...t)||1;t[0]/=r,t[1]/=r,t[2]/=r;let o=t[0]*n[0]+t[1]*n[1]+t[2]*n[2];n[0]-=o*t[0],n[1]-=o*t[1],n[2]-=o*t[2];let a=Math.hypot(...n)||1;n[0]/=a,n[1]/=a,n[2]/=a;let s=[t[1]*n[2]-t[2]*n[1],t[2]*n[0]-t[0]*n[2],t[0]*n[1]-t[1]*n[0]];return[t[0],n[0],s[0],t[1],n[1],s[1],t[2],n[2],s[2]]}function Ge(e){let t=Math.max(1,e[2]),n=e[0],r=e[1];if(t>25){let a=Math.sqrt(624/Math.max(1e-12,n*n+r*r));n*=a,r*=a,t=25}let o=1/(1+t);return[1+n*n*o,n*r*o,n,n*r*o,1+r*r*o,r,n,r,t]}function gn(e){return Ge([-e[0],-e[1],e[2]])}function Ae(e,t){let n=Math.hypot(e,t);n>.96&&(e*=.96/n,t*=.96/n,n=.96);let r=n*n;return[2*e/(1-r),2*t/(1-r),(1+r)/(1-r)]}var L=e=>document.getElementById(e),H=L("gl"),Lt=L("stage"),Xt=L("presets"),se=L("custom-in"),le=L("custom-pop"),bn=L("inf-key"),Mt=L("about-btn"),Tt=L("about"),kt=L("info-btn"),Me=L("info-card"),Ke=L("theme"),xn=L("reset-view"),Nt=L("badge-name"),yn=L("badge-cfg"),wn=L("badge-wythoff"),Sn=L("badge-geom"),En=L("pad-sig"),ze=L("tour-btn"),Ct=L("preset-row"),Dt=L("view-row"),Pt=L("view-seg"),Ot=L("tog-snub"),Ut=L("tog-mirrors"),Ht=L("tog-snap"),Ft=L("readout-line"),Gt="wythoff-theme";function je(e){if(e==="dark"||e==="light"){document.documentElement.dataset.theme=e;try{localStorage.setItem(Gt,e)}catch{}}else delete document.documentElement.dataset.theme;let t=De();Ke.setAttribute("aria-pressed",String(t))}function De(){let e=document.documentElement.dataset.theme;return e==="dark"?!0:e==="light"?!1:typeof window.matchMedia=="function"&&window.matchMedia("(prefers-color-scheme: dark)").matches}try{let e=localStorage.getItem(Gt);e==="dark"||e==="light"?je(e):Ke.setAttribute("aria-pressed",String(De()))}catch{}var ae=H.getContext("webgl2",{antialias:!0,alpha:!1,preserveDrawingBuffer:!1});ae||(Nt.textContent="WebGL2 is required for this page");var An=ae?wt(ae):null,Mn=ae?Et(ae):null,zt=$t(Z(It(-.34),Vt(.28))),Xe=be([5,3,2]),i={orders:[5,3,2],tri:Xe,group:we(Xe),snubW:ye(Xe),w:[.5,.5,0],snub:!1,mode:"primal",view:"solid",mirrors:!0,snap:!0,tour:!1,camS:zt.slice(),zoomS:1,camE:[0,0],zoomE:1.45,camH:_e.slice(),zoomH:1,vel:{active:!1,vx:0,vy:0}},Ne=null,We="",Oe=null,Be="";function Ye(e,t=!1){i.orders=e.slice(),i.tri=be(e),i.group=i.tri.geom==="S"?we(i.tri):null,i.snubW=ye(i.tri),t?i.w=B(i.tri,i.w):i.snub?i.w=i.snubW.slice():i.w=i.tri.geom==="S"?[.5,.5,0]:[1/3,1/3,1/3],Qe(),We="",Be=""}function Qe(){let e=i.tri.geom;e==="S"&&!["solid","sphere","stereo"].includes(i.view)&&(i.view="solid"),e==="E"&&(i.view="plane"),e==="H"&&!["disc","klein","uhp"].includes(i.view)&&(i.view="disc")}function Wt(){let e=`${i.orders.join(",")}:${i.w.map(t=>t.toFixed(6)).join(",")}:${i.snub?1:0}`;return(e!==Be||!Oe)&&(Oe=mt(i.tri,i.w,i.snub),Be=e),Oe}function Ze(){if(i.tri.geom!=="S")return null;let e=`${i.orders.join(",")}:${i.w.map(t=>t.toFixed(5)).join(",")}:${i.snub?1:0}`;return(e!==We||!Ne)&&(Ne=xt(i.tri,i.group,i.w,i.snub),We=e),Ne}var Tn=At(L("tri-pad"),{onWeights(e){q(),i.snub&&(i.snub=!1),i.w=B(i.tri,e),N()},onSelectPreset(e){q(),i.snub=!1,i.w=e.w.slice(),N()}});function kn(){let e=i.tri.geom;if(e==="E"){Dt.hidden=!0;return}Dt.hidden=!1;let t=e==="S"?[["solid","3D Solid"],["sphere","Sphere"],["stereo","Plane"]]:[["disc","Disc"],["klein","Klein"],["uhp","Half-plane"]];Pt.textContent="";for(let[n,r]of t){let o=document.createElement("button");o.type="button",o.className="pill-btn",o.dataset.view=n,o.textContent=r,o.setAttribute("aria-pressed",String(i.view===n)),o.addEventListener("click",()=>{i.view=n,N()}),Pt.appendChild(o)}}function Cn(){let e=J(i.orders),t=fe(i.orders,i.w,i.snub);Ct.textContent="";for(let n of e){let r=document.createElement("button");r.type="button",r.className="pre-btn",r.textContent=n.label,r.disabled=!n.valid,r.setAttribute("aria-pressed",String(t===n.id)),r.addEventListener("click",()=>{n.valid&&(q(),i.snub=!1,i.w=n.w.slice(),N())}),Ct.appendChild(r)}}function ee(){let e=Ie(i.tri,i.w,i.snub,i.mode),t=ut(i.orders,i.snub),n=t.geom==="S"?"Spherical":t.geom==="E"?"Euclidean":"Hyperbolic";Nt.textContent=e.name,yn.textContent=e.vConfig,wn.textContent=e.wythoff,Sn.textContent=n,En.textContent=Re(i.orders,i.snub);let r=ge(i.orders);for(let a of Xt.querySelectorAll(".chip")){let s=oe(a.dataset.sig);a.setAttribute("aria-pressed",String(s.orders&&ge(s.orders)===r))}for(let a of document.querySelectorAll("#mode-seg .pill-btn"))a.setAttribute("aria-pressed",String(a.dataset.mode===i.mode));Ot.setAttribute("aria-pressed",String(i.snub)),Ut.setAttribute("aria-pressed",String(i.mirrors)),Ht.setAttribute("aria-pressed",String(i.snap)),ze.setAttribute("aria-pressed",String(i.tour)),ze.innerHTML=i.tour?'<span class="tour-ic" aria-hidden="true">\u23F8</span> Pause':'<span class="tour-ic" aria-hidden="true">\u25B6</span> Tour',kn(),Cn(),Tn.update(i.tri,i.w,i.snub,i.snubW,i.snap);let o=i.tri.geom==="S"&&i.view==="solid"?Ze():null;if(o){let a=i.mode==="dual"&&o.dual?o.dual.counts:o.primal.counts;Ft.innerHTML=`<span><b>V</b> ${a.V} \xB7 <b>E</b> ${a.E} \xB7 <b>F</b> ${a.F}</span><span>Cost <b>$${t.mirrorCost.toFixed(3)}</b></span>`}else{let a=Math.abs(t.chi)<1e-9?"0":t.chi.toFixed(4);Ft.innerHTML=`<span>\u03C7 = <b>${a}</b></span><span>Cost <b>$${t.cost.toFixed(3)}</b></span>`}if(!Me.hidden){let[a,s,c]=i.orders,m=i.snub?`${t.terms.map(u=>`$${u.toFixed(3)}`).join(" + ")} = $${t.cost.toFixed(3)}`:`$1.000 (\u2217) + ${t.terms.map(u=>`$${u.toFixed(3)}`).join(" + ")} = $${t.cost.toFixed(3)}`;Me.innerHTML=`
+      <div class="info-grid">
+        <div><div class="info-k">Orbifold</div><div class="info-v">${Re(i.orders,i.snub)} (${n})</div></div>
+        <div><div class="info-k">Vertex Config</div><div class="info-v info-mono">${e.vConfig}</div></div>
+        <div><div class="info-k">Wythoff Symbol</div><div class="info-v info-mono">${e.wythoff}</div></div>
+        <div><div class="info-k">Conway Operator</div><div class="info-v">${e.conwayOp||"Free / deformed"}</div></div>
+        <div><div class="info-k">Conway $2.00 Cost</div><div class="info-v info-mono">${m}</div></div>
+        <div><div class="info-k">Euler \u03C7 &amp; Area</div><div class="info-v info-mono">\u03C7 = ${t.chi.toFixed(4)} \xB7 Area = ${t.areaPi.toFixed(4)}\u03C0</div></div>
+      </div>`}}var Rt=0;function Dn(){let e=new URLSearchParams;e.set("k",ge(i.orders)),e.set("w",i.w.map(n=>Math.round(n*1e4)/1e4).join("_")),i.snub&&e.set("snub","1"),i.mode!=="primal"&&e.set("mode",i.mode);let t=i.tri.geom==="S"?"solid":i.tri.geom==="E"?"plane":"disc";return i.view!==t&&e.set("view",i.view),i.mirrors||e.set("mir","0"),"#"+e.toString()}function he(){clearTimeout(Rt),Rt=setTimeout(()=>{let e=Dn();try{history.replaceState(null,"",e)}catch{}try{window.parent&&window.parent!==window&&window.parent.postMessage({type:"ss-hash",hash:e},"*")}catch{}},180)}function Je(e){let t=new URLSearchParams(String(e||"").replace(/^#/,"")),n=t.get("k");if(n){let s=oe(n);s.orders&&(i.orders=s.orders,i.tri=be(s.orders),i.group=i.tri.geom==="S"?we(i.tri):null,i.snubW=ye(i.tri))}i.snub=t.get("snub")==="1";let r=t.get("w");if(r){let s=r.split("_").map(Number);s.length===3&&s.every(Number.isFinite)&&(i.w=B(i.tri,s))}else i.snub&&(i.w=i.snubW.slice());let o=t.get("mode");(o==="primal"||o==="dual"||o==="both")&&(i.mode=o);let a=t.get("view");a&&(i.view=a),t.has("mir")&&(i.mirrors=t.get("mir")!=="0"),Qe()}var Bt=600,qt=600,et=!0;function K(){et=!0}function qe(){let e=Lt.getBoundingClientRect(),t=Math.min(window.devicePixelRatio||1,2),n=Math.max(2,Math.round(e.width*t)),r=Math.max(2,Math.round(e.height*t));(H.width!==n||H.height!==r)&&(H.width=n,H.height=r,K()),Bt=e.width||600,qt=e.height||600}typeof ResizeObserver=="function"?new ResizeObserver(()=>qe()).observe(Lt):window.addEventListener("resize",qe);function Y(){if(!ae)return;let e=H.width,t=H.height,n=De();if(i.tri.geom==="S"&&i.view==="solid"){let r=Ze();Mn.draw({width:e,height:t,poly:r,mode:i.mode,dark:n,zoom:i.zoomS,viewMat:vn(i.camS),mirrors:i.mirrors})}else{let r=Wt(),o=i.tri.geom==="S"?i.view==="stereo"?2:1:i.tri.geom==="E"?0:i.view==="klein"?1:i.view==="uhp"?2:0,a=i.tri.geom==="S"?i.view==="stereo"?i.zoomS*.65:i.zoomS*.92:i.tri.geom==="E"?i.zoomE:i.zoomH,s=i.tri.geom==="S"?i.camS:i.tri.geom==="H"?i.camH:_e;An.draw({width:e,height:t,tri:i.tri,data:r,snub:i.snub,mode:i.mode,chart:o,mirrors:i.mirrors,dark:n,zoom:a,camE:i.camE,cam3:s})}et=!1}var re=[],de=0,ie=0,Ue=0;function Pn(){let e=J(i.orders),t=e.filter(o=>o.valid).map(o=>({w:o.w,snub:!1})),n=["V0","M2","I","M1","V1","M0","V2"],r=[];for(let o of n){let a=e.find(s=>s.id===o&&s.valid);a&&r.push({w:a.w,snub:!1})}return r.push({w:i.snubW,snub:!0}),r.length?r:t}function q(){i.tour&&(i.tour=!1,ee())}function _t(){re=Pn(),de=0,ie=0,i.tour=!0,ee()}function Kt(e){let t=Ue?Math.min(.05,(e-Ue)/1e3):.016;if(Ue=e,i.tour&&re.length>=2){ie+=t/1.5,ie>=1&&(ie-=1,de=(de+1)%re.length);let n=re[de],r=re[(de+1)%re.length],o=ie<.25?0:(1-Math.cos(Math.PI*((ie-.25)/.75)))*.5;i.snub=o>.85?r.snub:o<.15?n.snub:!1,i.w=B(i.tri,[n.w[0]+(r.w[0]-n.w[0])*o,n.w[1]+(r.w[1]-n.w[1])*o,n.w[2]+(r.w[2]-n.w[2])*o]),ee(),K()}if(i.vel.active){let n=Math.exp(-5.5*t),r=i.vel.vx*t,o=i.vel.vy*t;Math.hypot(i.vel.vx,i.vel.vy)<4?(i.vel.active=!1,he()):(tt(r,o),i.vel.vx*=n,i.vel.vy*=n,K())}et&&Y(),requestAnimationFrame(Kt)}function jt(e,t){let n=H.getBoundingClientRect(),r=Math.max(1,Math.min(n.width,n.height));return[(e-n.left-.5*n.width)/(.5*r),(.5*n.height-(t-n.top))/(.5*r)]}function Yt(e){if(i.tri.geom==="S"){if(i.view==="solid")return null;let l=i.view==="stereo"?i.zoomS*.65:i.zoomS*.92,p=e[0]/l,f=e[1]/l,v=p*p+f*f;return i.view==="sphere"?v>.999?null:z(i.camS,[p,f,Math.sqrt(1-v)]):z(i.camS,[2*p/(1+v),2*f/(1+v),(1-v)/(1+v)])}if(i.tri.geom==="E")return[i.camE[0]+e[0]/i.zoomE,i.camE[1]+e[1]/i.zoomE,1];if(i.view==="disc"){let l=e[0]/.94,p=e[1]/.94;return l*l+p*p>=.995?null:j(z(i.camH,Ae(l,p)))}if(i.view==="klein"){let l=e[0]/.94,p=e[1]/.94,f=l*l+p*p;if(f>=.995)return null;let v=1/Math.sqrt(1-f);return j(z(i.camH,[l*v,p*v,v]))}let t=e[0]/(.94*i.zoomH),n=e[1]/(.94*i.zoomH)+1;if(n<=.001)return null;let r=t,o=n-1,a=t,s=n+1,c=a*a+s*s,m=(r*a+o*s)/c,u=(o*a-r*s)/c;return m*m+u*u>=.995?null:j(z(i.camH,Ae(m,u)))}function He(e){if(i.view==="disc")return[e[0]/.94,e[1]/.94];if(i.view==="klein"){let m=e[0]/.94,u=e[1]/.94,l=Math.min(.95,m*m+u*u),p=1/(1+Math.sqrt(1-l));return[m*p,u*p]}let t=e[0]/(.94*i.zoomH),n=Math.max(.05,e[1]/(.94*i.zoomH)+1),r=t,o=n-1,a=t,s=n+1,c=a*a+s*s;return[(r*a+o*s)/c,(o*a-r*s)/c]}function tt(e,t,n,r){let o=Math.max(1,Math.min(Bt,qt));if(i.tri.geom==="S"){let p=e*2.4/o,f=t*2.4/o;i.camS=$t(Z(i.camS,Z(It(-p),Vt(-f))));return}if(i.tri.geom==="E"){i.camE[0]-=e*2/(i.zoomE*o),i.camE[1]+=t*2/(i.zoomE*o);return}let a=n?He(n):[0,0],s=He(r||[e*2/o,-t*2/o]),c=Ae(a[0],a[1]),m=Ae(s[0],s[1]),u=Z(i.camH,Z(Ge(c),gn(m))),l=j(z(u,[0,0,1]));i.camH=Ge(l)}var me=null,Te="cam",Ee=null,ke=null,Ce=0;H.addEventListener("pointerdown",e=>{if(me===null&&(me=e.pointerId,H.setPointerCapture(e.pointerId),i.vel.active=!1,Ee=[e.clientX,e.clientY],ke=jt(e.clientX,e.clientY),Ce=performance.now(),Te="cam",i.mirrors&&i.view!=="solid")){let t=Yt(ke);if(t){let n=Wt(),r=i.tri.geom==="S"?i.zoomS:i.tri.geom==="E"?i.zoomE:i.zoomH,o=ne(i.tri.geom,t,n.G),a=i.tri.geom==="E"?.08/r:.14/Math.max(.5,r);o<a&&(Te="G",q())}}});H.addEventListener("pointermove",e=>{if(e.pointerId!==me)return;let t=performance.now(),n=jt(e.clientX,e.clientY);if(Te==="G"){let r=Yt(n);if(r){i.snub&&(i.snub=!1);let o=lt(i.tri,r);if(i.snap){for(let a of J(i.orders))if(a.valid&&Math.hypot(o[0]-a.w[0],o[1]-a.w[1],o[2]-a.w[2])<.045){o=a.w.slice();break}}i.w=o,ee(),K()}}else{let r=e.clientX-Ee[0],o=e.clientY-Ee[1];tt(r,o,ke,n);let a=Math.max(.004,(t-Ce)/1e3);i.tri.geom!=="H"?(i.vel.vx=r/a,i.vel.vy=o/a):(i.vel.vx=r/a*.45,i.vel.vy=o/a*.45),K()}Ee=[e.clientX,e.clientY],ke=n,Ce=t});function Qt(e){if(e.pointerId===me){me=null;try{H.releasePointerCapture(e.pointerId)}catch{}Te==="cam"&&performance.now()-Ce<75&&Math.hypot(i.vel.vx,i.vel.vy)>35?i.vel.active=!0:(i.vel.active=!1,he())}}H.addEventListener("pointerup",Qt);H.addEventListener("pointercancel",Qt);H.addEventListener("wheel",e=>{if(e.preventDefault(),e.ctrlKey||i.tri.geom==="S"||i.tri.geom==="E"||i.view==="uhp"){let t=Math.exp(-e.deltaY*.0025);i.tri.geom==="S"?i.zoomS=Math.max(.45,Math.min(4.5,i.zoomS*t)):i.tri.geom==="E"?i.zoomE=Math.max(.35,Math.min(8,i.zoomE*t)):i.zoomH=Math.max(.45,Math.min(4.5,i.zoomH*t))}else tt(-e.deltaX,-e.deltaY);K(),he()},{passive:!1});function N(){ee(),K(),he()}Xt.addEventListener("click",e=>{let t=e.target.closest(".chip");if(!t)return;let n=oe(t.dataset.sig);n.orders&&(q(),le.hidden=!0,se.value="",i.snub=!1,Ye(n.orders,!1),N())});se.addEventListener("input",()=>{let e=se.value.trim();if(!e){le.hidden=!0;return}let t=oe(e);if(t.error){le.textContent=t.error,le.hidden=!1;return}le.hidden=!0,q(),i.snub=t.snubHint,Ye(t.orders,!1),N()});bn.addEventListener("click",()=>{se.value+="\u221E",se.dispatchEvent(new Event("input")),se.focus()});L("mode-seg").addEventListener("click",e=>{let t=e.target.closest(".pill-btn");t&&(i.mode=t.dataset.mode,N())});Ot.addEventListener("click",()=>{q(),i.snub=!i.snub,i.snub&&(i.w=i.snubW.slice()),N()});Ut.addEventListener("click",()=>{i.mirrors=!i.mirrors,N()});Ht.addEventListener("click",()=>{i.snap=!i.snap,ee()});ze.addEventListener("click",()=>{i.tour?q():_t()});xn.addEventListener("click",()=>{i.vel.active=!1,i.camS=zt.slice(),i.zoomS=1,i.camE=[0,0],i.zoomE=1.45,i.camH=_e.slice(),i.zoomH=1,K(),he()});Mt.addEventListener("click",()=>{let e=Tt.hidden;Tt.hidden=!e,Mt.setAttribute("aria-expanded",String(e))});kt.addEventListener("click",()=>{let e=Me.hidden;Me.hidden=!e,kt.setAttribute("aria-expanded",String(e)),ee()});Ke.addEventListener("click",()=>{je(De()?"light":"dark"),K()});window.__wythoff={state:()=>({orders:i.orders.slice(),geom:i.tri.geom,w:i.w.slice(),snub:i.snub,mode:i.mode,view:i.view,mirrors:i.mirrors,tour:i.tour,info:Ie(i.tri,i.w,i.snub,i.mode),counts:i.tri.geom==="S"?Ze().primal.counts:null}),setSig(e){let t=oe(e);if(t.error)throw new Error(t.error);q(),i.snub=t.snubHint,Ye(t.orders,!1),N(),Y()},setPreset(e){if(q(),e==="snub")i.snub=!0,i.w=i.snubW.slice();else{let t=J(i.orders).find(n=>n.id===e&&n.valid);if(!t)throw new Error("invalid preset "+e);i.snub=!1,i.w=t.w.slice()}N(),Y()},setWeights(e){q(),i.snub=!1,i.w=B(i.tri,e),N(),Y()},setMode(e){i.mode=e,N(),Y()},setView(e){i.view=e,Qe(),N(),Y()},setMirrors(e){i.mirrors=!!e,N(),Y()},setDark(e){je(e?"dark":"light"),Y()},setTour(e){e?_t():q()}};Je(window.location.hash);window.addEventListener("hashchange",()=>{Je(window.location.hash),N()});window.addEventListener("message",e=>{e.data&&e.data.type==="ss-hash"&&typeof e.data.hash=="string"&&(Je(e.data.hash),N())});qe();ee();K();Y();requestAnimationFrame(Kt);})();</script>
+</body>
+</html>

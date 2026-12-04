@@ -1,0 +1,9 @@
+{
+  "name": "wythoff-kaleidoscope",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "build": "cd ../classification-of-surfaces && node build.mjs --template ../wythoff-kaleidoscope/src/page.template.html --entry ../wythoff-kaleidoscope/src/page.js --css ../wythoff-kaleidoscope/src/page.css --out ../wythoff-kaleidoscope/site/index.html && cp ../wythoff-kaleidoscope/site/index.html ../../docs/wythoff-kaleidoscope.html"
+  }
+}
