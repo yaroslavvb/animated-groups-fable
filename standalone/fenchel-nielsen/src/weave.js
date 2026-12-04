@@ -601,6 +601,8 @@ function settle(W, geo, kit, all = false) {
     for (const [ty, list] of c.chords) { let a = lists.get(ty); if (!a) lists.set(ty, a = []); for (const ch of list) a.push(ch.n[0], ch.n[1], ch.n[2], k); }
   });
   W.pack = new Map([...lists].map(([ty, a]) => [ty, { m: a.length / 4, a: Float64Array.from(a) }]));
+  W.geo = geo;
+  W._kagomeClr = null;
   return W;
 }
 

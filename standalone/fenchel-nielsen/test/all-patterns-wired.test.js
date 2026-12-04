@@ -242,6 +242,6 @@ test('simple.template.html & page.template.html expose #print options compatible
     assert.ok(simpleHtml.includes(`value="${p}"`), `simple.template.html has option ${p}`);
   }
   for (const p of ['chain', 'commas', 'weave', 'kagome', 'pebbles', 'fluid']) {
-    assert.ok(pageHtml.includes(`value="${p}"`), `page.template.html has option ${p}`);
+    assert.ok(pageHtml.includes(`data-print="${p}"`) || pageHtml.includes(`value="${p}"`), `page.template.html has option ${p}`);
   }
 });

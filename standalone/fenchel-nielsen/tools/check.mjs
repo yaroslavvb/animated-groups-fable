@@ -77,7 +77,7 @@ async function open(ctxOpts, hash = '', asIs = false, plain = false) {
   if (!asIs && !/print=/.test(hash)) {
     // (the list of prints is on the page only while the pattern is: with the Surface in front, on a narrow screen,
     // the print is set as an address that names it sets it)
-    if (await page.locator('#print').isVisible()) await page.selectOption('#print', 'commas');
+    if (await page.locator('#print-pick').isVisible()) await pickPrint(page, 'commas');
     else await page.evaluate(() => window.fn.setPrint('commas'));
     await page.waitForFunction(() => window.fn.state().print === 'commas');
   }
@@ -85,8 +85,21 @@ async function open(ctxOpts, hash = '', asIs = false, plain = false) {
   return { ctx, page };
 }
 const state = (page) => page.evaluate(() => window.fn.state());
-/** Choose a print: from the list where it stands there, else as an address that names it does (Rings and Ripples left the list on Thu 3 Dec 2026). */
-const pickPrint = async (page, k) => { if ((await page.locator(`#print option[value="${k}"]`).count()) && (await page.locator('#print').isVisible())) await page.selectOption('#print', k); else await page.evaluate((k) => window.fn.setPrint(k), k); };
+/** Choose a print: from the popover menu where it stands there, else as an address that names it does (Rings and Ripples left the list on Thu 3 Dec 2026). */
+const pickPrint = async (page, k) => {
+  if ((await page.locator(`#print-menu .print-opt[data-print="${k}"]`).count()) && (await page.locator('#print-pick').isVisible())) {
+    if (!(await page.locator('#print-menu').isVisible())) await page.click('#print-pick');
+    await page.click(`#print-menu .print-opt[data-print="${k}"]`);
+  } else {
+    await page.evaluate((k) => window.fn.setPrint(k), k);
+  }
+};
+const checkedPrint = (page) => page.evaluate(() => {
+  const b = document.querySelector('#print-menu .print-opt[aria-checked="true"]');
+  if (b) return b.dataset.print;
+  const s = document.getElementById('print');
+  return s ? s.value : null;
+});
 /** The main picture: 'pattern' or 'surface' (the tabs at its head; on a narrow screen only the main one is shown). */
 const mainTab = async (page, tab) => { await page.evaluate((tab) => window.fn.setMain(tab), tab); await waitFrames(page, 2); };
 // (at rest: nothing moves, and the names, which come up a little after the pattern stops, stand)
@@ -148,9 +161,9 @@ section('a desktop + dragging: the pattern slides, the surface turns', async () 
   ok(st.sig === '3333' && st.kind === 'H' && st.cuts.length === 0 && st.pieces.length === 1, 'opens on 3333, one piece, no cut');
   ok(/^k=3333&p=[0-9a-z.]+&c=[0-9._]+$/.test(st.address), 'a fresh page has a short address: the surface and its cuts, nothing a fresh page shows anyway', `(${st.address})`);
   // his ask, Mon 30 Nov 2026: "also make the chainmail setting the default visualizer"
-  ok(st.print === 'chain' && (await page.inputValue('#print')) === 'chain' && !st.pane && (await page.evaluate(() => (window.fn.collar() || []).filter((c) => c && c.length > 20).length)) === 4, 'the chainmail is the print it opens with: a collar round each of the four cone points');
+  ok(st.print === 'chain' && (await checkedPrint(page)) === 'chain' && !st.pane && (await page.evaluate(() => (window.fn.collar() || []).filter((c) => c && c.length > 20).length)) === 4, 'the chainmail is the print it opens with: a collar round each of the four cone points');
   ok((await inked(page, 'c2')) > 12, 'and it is painted');
-  await page.selectOption('#print', 'commas');
+  await pickPrint(page, 'commas');
   await page.waitForFunction(() => window.fn.state().print === 'commas');
   await waitFrames(page, 2);
   st = await state(page);
@@ -337,7 +350,7 @@ section('six cone points: taps on the surface, a cut of a cut', async () => {
   {
     await page.click('#startover'); await settled(page);
     await snap(page, 'commas6');
-    await page.selectOption('#print', 'chain');
+    await pickPrint(page, 'chain');
     await page.waitForFunction(() => window.fn.state().print === 'chain');
     await waitFrames(page, 2);
     await snap(page, 'chain6');
@@ -349,7 +362,7 @@ section('six cone points: taps on the surface, a cut of a cut', async () => {
     const movedC = await diff(page, 'chain6', 'chain6cut');
     ok((await state(page)).cuts.length === 2 && movedC < 0.004, 'two cuts (the first re-cuts everything) have not moved the chainmail', `(${(movedC * 100).toFixed(3)} % of its pixels differ)`);
     ok(!/print=/.test((await state(page)).address), 'the address of a page in the chainmail names no print: it is what a page opens with');
-    await page.selectOption('#print', 'commas');
+    await pickPrint(page, 'commas');
     await page.waitForFunction(() => window.fn.state().print === 'commas');
     await waitFrames(page, 2);
     ok(/print=commas/.test((await state(page)).address), 'and names the commas when they are the print');
@@ -362,7 +375,7 @@ section('six cone points: taps on the surface, a cut of a cut', async () => {
     await page.evaluate(() => window.fn.choose(null)); await waitFrames(page, 2);
   }
   // (the cuts are no longer drawn as lines: his ask of Wed 2 Dec 2026, "remove the cuts checkbox")
-  ok(!(await page.$('#belts')) && !(await page.$('#chain')) && (await page.locator('#print option').count()) === 6, 'there is no "cuts" box and no "chainmail" box: the print is chosen from a list (of six, including Kagome and Fluid)');
+  ok(!(await page.$('#belts')) && !(await page.$('#chain')) && (await page.locator('#print-menu .print-opt').count()) === 6, 'there is no "cuts" box and no "chainmail" box: the print is chosen from a menu (of six, including Kagome and Fluid)');
   await ctx.close();
 }, 19);
 
@@ -505,7 +518,7 @@ section('mirrors + handles (his ask, Sun 29 Nov 2026: "Extend this visualizer to
   }
   await page.click('.chip[data-sig="oo"]'); await page.waitForFunction(() => window.fn.state().sig === 'oo'); await waitFrames(page, 2);
   st = await state(page);
-  ok(st.sig === 'oo' && st.feats.length === 4 && (await page.locator('.feat').allTextContents()).join(' ') === 'o₁⁻ o₁⁺ o₂⁻ o₂⁺' && !(await page.isDisabled('#print')), 'oo: two handles, four ends named o₁⁻ o₁⁺ o₂⁻ o₂⁺ (no cone points; the chainmail can be chosen all the same: every end has its rim)');
+  ok(st.sig === 'oo' && st.feats.length === 4 && (await page.locator('.feat').allTextContents()).join(' ') === 'o₁⁻ o₁⁺ o₂⁻ o₂⁺' && !(await page.isDisabled('#print-pick')), 'oo: two handles, four ends named o₁⁻ o₁⁺ o₂⁻ o₂⁺ (no cone points; the chainmail can be chosen all the same: every end has its rim)');
   ok((await inked(page, 'c2')) > 8, 'its pattern is painted: a comma for every end of a handle, riding on the waist');
   await page.evaluate(() => { window.fn.choose({ c: 1, s: 1 }); window.fn.choose({ c: 2, s: 0 }); window.fn.cut(); }); await settled(page);
   st = await state(page);
@@ -650,9 +663,9 @@ section('his ask, Sun 29 Nov 2026: "For the Poincaré disk, reuse the poincare v
   ok(pn && !pn.gl && pn.shapes === 8 && tn.ground > 0.35 && tn.ink > 0.01, 'oooo (a tile of 42 edges, over the 32 that path takes): the pane draws it the other way, the same two tones', `(${(tn.ink * 100).toFixed(1)} % ink)`);
   // what the pane does not draw: the chainmail and 2222 are this page's own drawing
   await P.click('.chip[data-sig="3333"]'); await P.waitForFunction(() => window.fn.state().sig === '3333'); await waitFrames(P, 2);
-  await P.selectOption('#print', 'chain'); await P.waitForFunction(() => window.fn.state().print === 'chain'); await waitFrames(P, 2);
+  await pickPrint(P, 'chain'); await P.waitForFunction(() => window.fn.state().print === 'chain'); await waitFrames(P, 2);
   ok(!(await state(P)).pane && await P.evaluate(() => document.getElementById('p2').parentElement.dataset.pane === '0' && getComputedStyle(document.getElementById('c2')).pointerEvents !== 'none') && (await inked(P, 'c2')) > 12, 'ticking chainmail: the page draws the pattern itself, as before');
-  await P.selectOption('#print', 'commas'); await P.waitForFunction(() => window.fn.state().print === 'commas'); await waitFrames(P, 2);
+  await pickPrint(P, 'commas'); await P.waitForFunction(() => window.fn.state().print === 'commas'); await waitFrames(P, 2);
   ok((await state(P)).pane, 'and unticked, the pane again');
   await P.click('.chip[data-sig="2222"]'); await P.waitForFunction(() => window.fn.state().sig === '2222'); await waitFrames(P, 2);
   ok(!(await state(P)).pane && (await inked(P, 'c2')) > 6, '2222 (flat) is drawn by the page itself');
@@ -685,14 +698,14 @@ section('his ask, Sun 29 Nov 2026: "For the Poincaré disk, reuse the poincare v
   const chained = await inks(), rimsOf = await C.evaluate(() => (window.fn.collar() || []).map((c) => (c ? (c.open ? 'open' : 'ring') : 'none')).join());
   ok((await state(C)).print === 'chain' && !(await state(C)).pane && rimsOf === 'ring,open,open,open,open', 'oo2 with the chainmail: a collar round the cone point and a rim beside its waist for each of the four ends of handles', `(${rimsOf})`);
   ok(chained.every((x) => x > 0.004), 'each of the five in its own colour', `(${chained.map((x) => (x * 100).toFixed(1)).join(' ')} % of the pane)`);
-  await C.selectOption('#print', 'commas'); await C.waitForFunction(() => window.fn.state().print === 'commas'); await waitFrames(C, 2);
+  await pickPrint(C, 'commas'); await C.waitForFunction(() => window.fn.state().print === 'commas'); await waitFrames(C, 2);
   await C.evaluate(() => window.fn.usePane(false)); await waitFrames(C, 2);
   const commas = await inks();
-  await C.evaluate(() => window.fn.usePane(true)); await C.selectOption('#print', 'chain'); await C.waitForFunction(() => window.fn.state().print === 'chain'); await waitFrames(C, 2);
+  await C.evaluate(() => window.fn.usePane(true)); await pickPrint(C, 'chain'); await C.waitForFunction(() => window.fn.state().print === 'chain'); await waitFrames(C, 2);
   ok(commas[1] > 1.5 * chained[1] || commas[2] > 1.5 * chained[2] || commas[1] + commas[2] + commas[3] + commas[4] > 0.01, 'the commas of the ends are a filled print of their own (the page\'s own drawing, chainmail unticked)', `(${commas.map((x) => (x * 100).toFixed(1)).join(' ')} %)`);
-  const beforeOo = await C.evaluate(() => window.fn.state().print === 'chain' && !document.getElementById('print').disabled);
+  const beforeOo = await C.evaluate(() => window.fn.state().print === 'chain' && !document.getElementById('print-pick').disabled);
   await C.click('.chip[data-sig="oo"]'); await C.waitForFunction(() => window.fn.state().sig === 'oo'); await waitFrames(C, 2);
-  ok(beforeOo && await C.evaluate(() => (window.fn.collar() || []).filter(Boolean).length === 4 && !document.getElementById('print').disabled), 'a surface with no cone point (oo) has its chainmail too: four rims');
+  ok(beforeOo && await C.evaluate(() => (window.fn.collar() || []).filter(Boolean).length === 4 && !document.getElementById('print-pick').disabled), 'a surface with no cone point (oo) has its chainmail too: four rims');
   await C.context().close();
   // his ask, Mon 30 Nov 2026: "use different colors for the dashed line connecting the two points I selected and the cut
   // that separates them. Use the same color for the dashed line of the cut and the button which says Cut"
@@ -1269,10 +1282,10 @@ section('∞ (his ask, Tue 1 Dec 2026: "implement the "infinity" symbol (maybe w
   await snap(C, 'cusp2');
   ok((await diff(C, 'cusp1', 'cusp2')) > 0.02 && Math.abs((await state(C)).cuts[0].tw - 0.21) < 1e-9, 'its Twist moves the pattern');
   // the commas of a cusp, drawn by the page itself
-  await C.selectOption('#print', 'commas'); await C.waitForFunction(() => window.fn.state().print === 'commas'); await waitFrames(C, 2);
+  await pickPrint(C, 'commas'); await C.waitForFunction(() => window.fn.state().print === 'commas'); await waitFrames(C, 2);
   cs = await state(C);
   ok(cs.print === 'commas' && !cs.pane && (await inked(C, 'c2')) > 4, 'the commas of four cusps are drawn by the page itself');
-  await C.selectOption('#print', 'chain'); await C.waitForFunction(() => window.fn.state().print === 'chain'); await waitFrames(C, 2);
+  await pickPrint(C, 'chain'); await C.waitForFunction(() => window.fn.state().print === 'chain'); await waitFrames(C, 2);
   // swiped into a cusp, again and again: the picture stops a little way in, and stays a picture.
   await C.click('#reset2'); await settled(C);
   const deep = () => C.evaluate(() => { const sc = window.fn.scene(), m = window.fn.model(); let b = null; for (const q of sc.ideal) if (!b || q.X[2] < b.X[2]) b = q; return { depth: -Math.log(b.X[2]), dir: [b.X[0] / b.X[2], b.X[1] / b.X[2]], ang: (Math.atan2(b.X[1], b.X[0]) * 180) / Math.PI, ok: m.st.view.every(Number.isFinite) }; });
@@ -1346,7 +1359,7 @@ section('∞ after a ∗ (his ask, Tue 1 Dec 2026: "follow this advice of Neon t
   ok((await state(K)).sel.join() === 'c1', 'a tap at the corner, inside its horocycle, chooses the crown');
   await K.evaluate(() => window.fn.choose(null)); await waitFrames(K, 2);
   // the commas at the corner are drawn by the page itself, two hands by turns
-  await K.selectOption('#print', 'commas'); await K.waitForFunction(() => window.fn.state().print === 'commas'); await waitFrames(K, 2);
+  await pickPrint(K, 'commas'); await K.waitForFunction(() => window.fn.state().print === 'commas'); await waitFrames(K, 2);
   ks = await state(K);
   ok(ks.print === 'commas' && !ks.pane && (await inked(K, 'c2')) > 4 && await K.evaluate(() => { const sc = window.fn.scene(); return sc.corners.filter((q) => q.ideal).length >= 4; }), 'the commas of a corner at infinity are drawn by the page itself');
   // swiped into the corner: the middle stops 2 inside its horocycle of length 1, as in a cusp
@@ -1380,7 +1393,7 @@ section('∞ after a ∗ (his ask, Tue 1 Dec 2026: "follow this advice of Neon t
   ks = await state(K);
   ok(ks.sig === '33*2∞' && /^k=33\*2i&/.test(ks.address) && !/∞/.test(ks.address) && ks.cuts[0].corners.join() === '2,Infinity' && (await inked(K, 'c2')) > 4, 'typing 33*2i gives 33∗2∞, a crown with a corner of each kind, and an address with no ∞ in it', ks.address.slice(0, 40));
   await K.fill('#custom-in', ''); await K.type('#custom-in', '222*i'); await K.waitForFunction(() => window.fn.state().sig === '222*∞'); await waitFrames(K, 2);
-  await K.selectOption('#print', 'chain'); await K.waitForFunction(() => window.fn.state().print === 'chain'); await waitFrames(K, 2);
+  await pickPrint(K, 'chain'); await K.waitForFunction(() => window.fn.state().print === 'chain'); await waitFrames(K, 2);
   for (let i = 0; i < 3; i++) { await snap(K, 'warm'); await waitFrames(K, 2); }
   await snap(K, 'kc0');
   await K.click('.feat[data-key="c1"]'); await K.click('.feat[data-key="f2"]');
@@ -1787,15 +1800,15 @@ section('the print is chosen from a list: prints and cuts', async () => {
   const { ctx: lc, page: L } = await open({ viewport: { width: 1280, height: 900 } }, 'k=2345', true);
   const ls = await state(L);
   const kinds = ls.prints || [];
-  const names = await L.locator('#print option').allTextContents(), values = await L.evaluate(() => [...document.querySelectorAll('#print option')].map((x) => x.value));
-  ok(ls.print === 'chain' && (await L.inputValue('#print')) === 'chain' && names[0] === 'Voronoi chainmail' && kinds[0] === 'chain' && kinds.includes('commas') && names.includes('Weave') && ['weave', 'pebbles', 'rings', 'ripples'].every((k) => kinds.includes(k)), 'the head of the picture names its print, "Voronoi chainmail", and the name opens a list; the page can still draw rings and ripples', `(${names.join(', ')})`);
-  ok(values.join() === 'chain,commas,weave,kagome,pebbles,fluid' && ls.listed.join() === values.join() && (await L.getAttribute('#print', 'aria-label')), 'the list holds six prints (Rings and Ripples have left it; Kagome came after the Weave on 3 Dec, and Fluid joined it), and says what it is to a screen reader', `(${values.join(', ')})`);
+  const names = await L.locator('#print-menu .print-opt .print-name').allTextContents(), values = await L.evaluate(() => [...document.querySelectorAll('#print-menu .print-opt')].map((x) => x.dataset.print));
+  ok(ls.print === 'chain' && (await checkedPrint(L)) === 'chain' && names[0] === 'Voronoi chainmail' && kinds[0] === 'chain' && kinds.includes('commas') && names.includes('Weave') && ['weave', 'pebbles', 'rings', 'ripples'].every((k) => kinds.includes(k)), 'the head of the picture names its print, "Voronoi chainmail", and the icon opens a menu; the page can still draw rings and ripples', `(${names.join(', ')})`);
+  ok(values.join() === 'chain,commas,weave,kagome,pebbles,fluid' && ls.listed.join() === values.join() && (await L.getAttribute('#print-pick', 'aria-label')), 'the list holds six prints (Rings and Ripples have left it; Kagome came after the Weave on 3 Dec, and Fluid joined it), and says what it is to a screen reader', `(${values.join(', ')})`);
   let allDrawn = true, why = '';
   const glUsed = {};
   for (const k of kinds) {
     await pickPrint(L, k); await L.waitForFunction((k) => window.fn.state().print === k && !window.fn.state().moving, k); await waitFrames(L, 2);
     await snap(L, 'pr_' + k);
-    const s = await state(L), good = s.print === k && (k === 'chain' ? !/print=/.test(s.address) : new RegExp('&print=' + k + '(&|$)').test(s.address)) && (k === 'commas' || !s.pane) && (await inked(L, 'c2')) > 6 && (await L.inputValue('#print')) === k;
+    const s = await state(L), good = s.print === k && (k === 'chain' ? !/print=/.test(s.address) : new RegExp('&print=' + k + '(&|$)').test(s.address)) && (k === 'commas' || !s.pane) && (await inked(L, 'c2')) > 6 && (await checkedPrint(L)) === k;
     glUsed[k] = !!s.chainGL;
     if (!good) { allDrawn = false; why += ` ${k}: ${s.print}, ${s.address}`; }
   }
@@ -1885,15 +1898,15 @@ section('the print is chosen from a list: weave, addresses, phone', async () => 
     for (const [hash, want] of [['k=2345&print=weave', 'weave'], ['k=2345&print=ripples', 'ripples'], ['k=2345&print=pebbles', 'pebbles'], ['k=2345&print=rings', 'rings'], ['k=3333&print=commas&cuts=1', 'commas'], ['k=3333&print=chain', 'chain'], ['k=3333&cuts=1', 'chain'], ['k=3333&print=zebra', 'chain']]) {
       const { ctx: ac, page: A } = await open({ viewport: { width: 1000, height: 800 } }, hash, true);
       const s = await state(A);
-      if (!(s.print === want && (await A.inputValue('#print')) === want && !/cuts=/.test(s.address) && (want === 'chain') === !/print=/.test(s.address))) bad += ` ${hash}: ${s.print}, ${s.address}`;
+      if (!(s.print === want && (await checkedPrint(A)) === want && !/cuts=/.test(s.address) && (want === 'chain') === !/print=/.test(s.address))) bad += ` ${hash}: ${s.print}, ${s.address}`;
       await ac.close();
     }
     ok(!bad, 'a page opened on an address that names a print is in that print; older addresses (print=commas, cuts=1) open as they did, with no lines for the cuts; a print the page does not know is the chainmail', bad);
   }
   {
     const { ctx: pc, page: Ph } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=2345&print=ripples', true);
-    const b = await Ph.locator('#print').boundingBox(), wide = await Ph.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
-    ok(b && b.height >= 38 && b.x >= 0 && b.x + b.width <= 390 && wide && (await state(Ph)).print === 'ripples', 'at a phone\'s width the list fits in the pane\'s head, 38 px high or more, and the page does not scroll sideways', b ? `(${Math.round(b.width)} by ${Math.round(b.height)} px)` : '');
+    const b = await Ph.locator('#print-pick').boundingBox(), wide = await Ph.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+    ok(b && b.height >= 38 && b.x >= 0 && b.x + b.width <= 390 && wide && (await state(Ph)).print === 'ripples', 'at a phone\'s width the print button fits in the bar, 38 px high or more, and the page does not scroll sideways', b ? `(${Math.round(b.width)} by ${Math.round(b.height)} px)` : '');
     await pc.close();
   }
   if (simpleUrl) {
@@ -1972,6 +1985,7 @@ section('the Kagome weave: one band of each colour, over and under by the colour
         };
         const dist = (X, l) => (hyp ? Math.asinh(Math.abs(md(X, l.n))) : Math.abs(-l.t[1] * (X[0] - l.p[0]) + l.t[0] * (X[1] - l.p[1])));
         const rgb = G.map((g) => [1, 3, 5].map((t) => parseInt(g.color.slice(t, t + 2), 16)));
+        const marks = ((o.scene && o.scene.cones) || []).map((c) => { const p = c.p, z = hyp ? [p[0] / (1 + p[2]), p[1] / (1 + p[2])] : [p[0], p[1]]; return [cxx + z[0] / ax, cyy + z[1] / ay]; });
         let right = 0, wrong = 0, where = '';
         for (let u = 0; u < L2.length; u++) for (let v = u + 1; v < L2.length; v++) {
           const a = L2[u], b = L2[v];
@@ -1980,6 +1994,7 @@ section('the Kagome weave: one band of each colour, over and under by the colour
           if (!X) continue;
           const z = hyp ? [X[0] / (1 + X[2]), X[1] / (1 + X[2])] : [X[0], X[1]], sx = cxx + z[0] / ax, sy = cyy + z[1] / ay, per = hyp ? Rs / (1 + X[2]) : Rs;
           if (Math.min(a.half, b.half) * per < 3 || sx < 4 || sy < 4 || sx > rect.width - 4 || sy > rect.height - 4) continue;
+          if (marks.some((m) => Math.hypot(m[0] - sx, m[1] - sy) < 10)) continue;
           if (L2.some((c, w) => w !== u && w !== v && dist(X, c) < 1.84 * c.half + 2 / per)) continue;
           const i4 = 4 * (Math.round(sy * dpr) * cv.width + Math.round(sx * dpr)), c = [img.data[i4], img.data[i4 + 1], img.data[i4 + 2]];
           const da = Math.hypot(c[0] - rgb[a.gi][0], c[1] - rgb[a.gi][1], c[2] - rgb[a.gi][2]), db = Math.hypot(c[0] - rgb[b.gi][0], c[1] - rgb[b.gi][1], c[2] - rgb[b.gi][2]);
@@ -2192,6 +2207,108 @@ section('the Kagome weave: one band of each colour, over and under by the colour
     let charts = '';
     for (const ch of ['uhp', 'klein']) { r = await go(`k=3333&print=kagome&chart=${ch}`); const dc = drawnOf(r.k); if (!(dc.length === 3 && (await inked(L, 'c2')) > 6)) charts += ` ${ch}: ${dc.length} colours`; }
     ok(!charts && !errors.length, 'Kagome in the half-plane and the Klein disc: the same three bands, and no error', charts);
+    // SCG-Kagome zero triple/halo overlaps on 33333, 2345, 22222, 222222
+    {
+      let triBad = '', triSum = '';
+      for (const sig of ['33333', '2345', '22222', '222222']) {
+        await L.evaluate(() => { const d = window.fn.disc; if (!d.__orig) { d.__orig = d.draw; d.draw = function (o) { window.__lastDraw = o; return d.__orig.apply(this, arguments); }; } });
+        await go(`k=${sig}&print=kagome`);
+        const ov = await L.evaluate(() => {
+          const o = window.__lastDraw, st = window.fn.state();
+          if (!o || !o.weave) return { err: 'no draw' };
+          const G = o.weave.filter((g) => !g.on), md = (u, v) => u[0] * v[0] + u[1] * v[1] - u[2] * v[2], mc = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], -(a[0] * b[1] - a[1] * b[0])];
+          const B = [];
+          G.forEach((g, gi) => g.lines.forEach((l) => { if (l.half > 0 && l.n) { const n = l.n.map((x) => x / Math.sqrt(md(l.n, l.n))); if (Math.asinh(Math.abs(n[2])) < 2.8) B.push({ gi, half: l.half, n }); } }));
+          let hits = 0;
+          for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) {
+            if (B[i].gi === B[j].gi) continue;
+            const c = mc(B[i].n, B[j].n), cc = -md(c, c);
+            if (!(cc > 0)) continue;
+            const k = (c[2] < 0 ? -1 : 1) / Math.sqrt(cc), X = [c[0] * k, c[1] * k, c[2] * k];
+            if (X[2] > Math.cosh(2.6)) continue;
+            for (let w = 0; w < B.length; w++) {
+              if (w === i || w === j || B[w].gi === B[i].gi || B[w].gi === B[j].gi) continue;
+              if (Math.asinh(Math.abs(md(X, B[w].n))) < 1.84 * B[w].half) { hits++; break; }
+            }
+          }
+          return { ok: st.kagomeOk, reason: st.kagomeReason, bands: G.length, hits };
+        });
+        if (ov.err || !ov.ok || ov.bands < 2 || ov.hits > 0) triBad += ` ${sig}: ${ov.err || `ok=${ov.ok} bands=${ov.bands} hits=${ov.hits}`};`;
+        triSum += ` ${sig}:${ov.bands}b/${ov.hits}h`;
+      }
+      await L.evaluate(() => { const d = window.fn.disc; if (d.__orig) { d.draw = d.__orig; delete d.__orig; } });
+      ok(!triBad, 'SCG-Kagome: zero triple-band halo overlaps on 33333, 2345, 22222, and 222222', triBad || `(${triSum.trim()})`);
+    }
+    // Custom print popover menu: Kagome grayed out (data-dim="1", NOT disabled, clickable!) on infeasible surfaces,
+    // and interactive orbifold switch while in Kagome auto-falls back to Weave.
+    {
+      const { ctx: mc, page: M } = await open({ viewport: { width: 1280, height: 800 } }, 'k=3333&print=kagome', true, true);
+      await rest(M);
+      const readKagomeOpt = async () => {
+        if (!(await M.locator('#print-menu').isVisible())) await M.click('#print-pick');
+        await M.waitForSelector('#print-menu:not([hidden])');
+        return M.evaluate(() => {
+          const k = document.querySelector('#print-menu .print-opt[data-print="kagome"]');
+          const w = document.querySelector('#print-menu .print-opt[data-print="weave"]');
+          const note = k.querySelector('.print-note');
+          return {
+            dim: k.dataset.dim || '',
+            disabled: k.disabled,
+            checked: k.getAttribute('aria-checked'),
+            noteHidden: note ? note.hidden : true,
+            noteText: note ? note.textContent : '',
+            kColor: getComputedStyle(k).color,
+            wColor: getComputedStyle(w).color,
+          };
+        });
+      };
+      const k3333 = await readKagomeOpt();
+      await M.keyboard.press('Escape');
+      const closedEsc = await M.evaluate(() => document.getElementById('print-menu').hidden);
+      ok(!k3333.dim && !k3333.disabled && k3333.checked === 'true' && k3333.noteHidden && closedEsc && (await state(M)).kagomeOk, 'on 3333 in Kagome, the Kagome menu item is not dimmed, checked, and Escape closes the menu');
+      // Switch to 23∞ via chip while in Kagome -> auto-fallback to Weave
+      await M.click('.chip[data-sig="23∞"]');
+      await M.waitForFunction(() => window.fn.state().sig === '23∞' && !window.fn.state().moving);
+      await rest(M);
+      const s23i = await state(M);
+      const k23i = await readKagomeOpt();
+      ok(s23i.print === 'weave' && /&print=weave(&|$)/.test(s23i.address) && !s23i.kagomeOk && k23i.dim === '1' && !k23i.disabled && !k23i.noteHidden && k23i.noteText === 'no weave' && k23i.kColor !== k23i.wColor, 'switching from Kagome to 23∞ auto-falls back to Weave and grays out Kagome (with "no weave" tag, still enabled)', `(${s23i.print}, ${s23i.kagomeReason}, ${k23i.noteText})`);
+      // Clicking grayed-out Kagome still selects Kagome!
+      await M.click('#print-menu .print-opt[data-print="kagome"]');
+      await M.waitForFunction(() => window.fn.state().print === 'kagome' && !window.fn.state().moving);
+      await rest(M);
+      const s23iK = await state(M);
+      ok(s23iK.print === 'kagome' && /&print=kagome(&|$)/.test(s23iK.address), 'clicking grayed-out Kagome on 23∞ still selects Kagome', `(${s23iK.address})`);
+      // Switch to 33333 (feasible under SCG-Kagome) -> stays in Kagome, not dimmed
+      await M.click('.chip[data-sig="33333"]');
+      await M.waitForFunction(() => window.fn.state().sig === '33333' && !window.fn.state().moving);
+      await rest(M);
+      const s5 = await state(M);
+      const k5 = await readKagomeOpt();
+      await M.mouse.click(20, 20); // click outside closes menu
+      const closedOut = await M.evaluate(() => document.getElementById('print-menu').hidden);
+      ok(s5.print === 'kagome' && s5.kagomeOk && !k5.dim && closedOut, 'switching to 33333 stays in Kagome (clean, undimmed), and clicking outside closes the menu');
+      // Switch to 22f via chip while in Kagome -> auto-fallback to Weave
+      await M.click('.chip[data-sig="22f"]');
+      await M.waitForFunction(() => window.fn.state().sig === '22f' && !window.fn.state().moving);
+      await rest(M);
+      const s22f = await state(M);
+      const k22f = await readKagomeOpt();
+      await M.keyboard.press('Escape');
+      ok(s22f.print === 'weave' && !s22f.kagomeOk && k22f.dim === '1' && !k22f.disabled && k22f.noteText === 'no weave', 'switching from Kagome to 22f auto-falls back to Weave and grays out Kagome');
+      // Type *632 (Euclidean wallpaper) -> grayed out with "overlaps" tag, clickable
+      await pickPrint(M, 'kagome');
+      await M.waitForFunction(() => window.fn.state().print === 'kagome');
+      await M.fill('#custom-in', '*632');
+      await M.waitForFunction(() => window.fn.state().sig === '*632' && !window.fn.state().moving);
+      await rest(M);
+      const s632 = await state(M);
+      const k632 = await readKagomeOpt();
+      await M.click('#print-menu .print-opt[data-print="kagome"]');
+      await M.waitForFunction(() => window.fn.state().print === 'kagome');
+      ok(s632.print === 'weave' && !s632.kagomeOk && s632.kagomeReason === 'euclidean' && k632.dim === '1' && !k632.disabled && k632.noteText === 'overlaps' && (await state(M)).print === 'kagome', 'typing *632 from Kagome falls back to Weave, grays out Kagome with "overlaps", and clicking it still opens Kagome');
+      await mc.close();
+    }
   }
   await lc.close();
 }, 14, { solo: true });
@@ -2306,10 +2423,10 @@ section('open funnels', async () => {
   }
   {
     await F.fill('#custom-in', 'fff'); await F.waitForFunction(() => window.fn.state().sig === 'fff' && !window.fn.state().moving);
-    await F.selectOption('#print', 'weave'); await F.waitForFunction(() => window.fn.state().print === 'weave' && !!window.fn.weave() && !window.fn.state().moving); await waitFrames(F, 2);
+    await pickPrint(F, 'weave'); await F.waitForFunction(() => window.fn.state().print === 'weave' && !!window.fn.weave() && !window.fn.state().moving); await waitFrames(F, 2);
     const w = await F.evaluate(() => { const w = window.fn.weave(), cols = window.fn.scene().funnels.map((l) => l.f); return w ? { n: w.classes.length, cols: w.classes.map((c) => c.color), cuts: w.classes.map((c) => c.cut), feats: [...new Set(cols)].length } : null; });
     ok(w && w.n === 3 && new Set(w.cols).size === 3 && w.cols.every(Boolean) && w.feats === 3 && (await state(F)).feats.join() === 'c1,c2,c3' && (await F.locator('.feat').allTextContents()).join(' ') === 'f₁ f₂ f₃', 'fff, a pair of pants with three funnels: named f₁ f₂ f₃, and in the weave each cuff is a band in its funnel\'s colour', w ? `(${w.cols.join(' ')})` : '');
-    await F.selectOption('#print', 'chain'); await F.waitForFunction(() => window.fn.state().print === 'chain' && !window.fn.state().moving);
+    await pickPrint(F, 'chain'); await F.waitForFunction(() => window.fn.state().print === 'chain' && !window.fn.state().moving);
   }
   {
     await F.fill('#custom-in', 'ff'); await F.waitForFunction(() => window.fn.state().sig === 'ff'); await waitFrames(F, 2);
@@ -2368,7 +2485,7 @@ section('his question (22*22 rings)', async () => {
   const shares = {};
   for (const k of ['pebbles', 'rings', 'ripples']) { await pickPrint(Q, k); await Q.waitForFunction((k) => window.fn.state().print === k && !window.fn.state().moving, k); await waitFrames(Q, 2); shares[k] = await inks(Q); }
   ok(shares.pebbles.every((x) => x > 0.02) && shares.rings.every((x) => x > 0.01) && shares.ripples.every((x) => x > 0.001), 'Pebbles, Rings and Ripples: three colours too', `(pebbles ${shares.pebbles.map((x) => (100 * x).toFixed(1)).join(' ')}, rings ${shares.rings.map((x) => (100 * x).toFixed(1)).join(' ')}, ripples ${shares.ripples.map((x) => (100 * x).toFixed(2)).join(' ')} %)`);
-  await Q.selectOption('#print', 'chain'); await Q.waitForFunction(() => window.fn.state().print === 'chain' && !window.fn.state().moving); await waitFrames(Q, 2);
+  await pickPrint(Q, 'chain'); await Q.waitForFunction(() => window.fn.state().print === 'chain' && !window.fn.state().moving); await waitFrames(Q, 2);
   const sweep = (row, from, to, n) => Q.evaluate(([row, from, to, n]) => {
     const el = document.querySelectorAll('.card')[0].querySelectorAll('input[type=range]')[row], out = [], rings = [];
     const put = (v) => { el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); const d = window.fn.shot().data; const c = window.fn.collar(); rings.push([c[0].reach, c[1].reach, c[2].reach]); return d; };
@@ -2470,7 +2587,7 @@ section('the pattern as the main window', async () => {
   ok(d2.dark && d2.ground < 60 && d2.pattern < d0.pattern - 40 && !d3.dark && d3.attr === '' && d3.ground > 200 && !d4.dark && d4.ground > 200 && Math.abs(d4.pattern - d0.pattern) < 6, 'night mode is kept when the page is opened again; the button turns it off, and then the page follows the device as before', `(opened again: ground ${Math.round(d2.ground)}; turned off and opened again: ${Math.round(d4.ground)})`);
   const to = async (h) => { await W.evaluate((h) => { location.hash = h; }, h); await waitFrames(W, 3); await rest(W); };
   await to('k=2345&print=rings');
-  const pr = await W.evaluate(() => ({ print: window.fn.state().print, value: document.getElementById('print').value, listed: [...document.querySelectorAll('#print option')].map((o) => o.value).join() }));
+  const pr = await W.evaluate(() => ({ print: window.fn.state().print, value: (document.querySelector('#print-menu .print-opt[aria-checked="true"]') || {}).dataset?.print || '', listed: [...document.querySelectorAll('#print-menu .print-opt')].map((o) => o.dataset.print).join() }));
   ok(pr.print === 'rings' && pr.value === 'rings' && pr.listed === 'chain,commas,weave,kagome,pebbles,fluid,rings' && (await inked(W, 'c2')) > 12, 'an address that names Rings, which has left the list, still shows the rings, and the list then names them', `(${pr.listed})`);
   const woven = async (h) => { await to(h); await W.waitForFunction(() => !!window.fn.weave()); return W.evaluate(() => {
     const w = window.fn.weave(), hex = (t) => { const m = String(t).match(/\d+/g); return /^#/.test(t) ? t.toUpperCase() : m ? '#' + m.slice(0, 3).map((x) => Number(x).toString(16).padStart(2, '0')).join('').toUpperCase() : ''; };
@@ -2648,21 +2765,21 @@ section('the picture first: phone', async () => {
   g = await P.evaluate(() => {
     const r = (q) => document.querySelector(q).getBoundingClientRect(), m = r('#slot-main'), bar = r('.win-bar');
     const tabs = [...document.querySelectorAll('.tab')].map((b) => ({ t: b.textContent, r: b.getBoundingClientRect(), on: b.getAttribute('aria-selected') })), dec = r('#dec'), info = r('#info-btn'), icon = r('#print-pick');
-    const pick = document.getElementById('print'), pr = pick.getBoundingClientRect(), b2 = document.getElementById('reset2'), r2 = b2.getBoundingClientRect(), all = [...tabs.map((x) => x.r), dec, info, icon];
+    const pick = document.getElementById('print-pick'), menu = document.getElementById('print-menu'), b2 = document.getElementById('reset2'), r2 = b2.getBoundingClientRect(), all = [...tabs.map((x) => x.r), dec, info, icon];
     const hit = document.elementFromPoint(icon.left + icon.width / 2, icon.top + icon.height / 2);
     return { tabs: tabs.map((x) => x.t + ':' + x.on).join(' '), dec: (document.getElementById('dec').querySelector('svg') && !document.getElementById('dec').textContent.trim() ? 'scissors' : document.getElementById('dec').textContent) + ':' + document.getElementById('dec').getAttribute('aria-pressed'),
       under: all.every((q) => q.top >= m.bottom && q.bottom <= bar.bottom + 0.5 && q.left >= bar.left && q.right <= bar.right + 0.5),
       order: tabs[0].r.left - bar.left < 12 && tabs[0].r.right <= tabs[1].r.left + 1 && tabs[1].r.right <= icon.left && icon.right <= info.left + 1 && info.right <= dec.left + 1 && bar.right - dec.right < 12,
-      tall: all.map((q) => Math.round(q.height)), pickTag: pick.tagName, pickOpacity: getComputedStyle(pick).opacity, pickOver: pr.left <= icon.left + 1 && pr.right >= icon.right - 1 && pr.top <= icon.top + 1 && pr.bottom >= icon.bottom - 1,
-      iconW: icon.width, iconSvg: !!document.querySelector('#print-pick svg'), iconText: document.getElementById('print-pick').textContent.replace(/\s+/g, ' ').trim().length > 0 && getComputedStyle(pick).opacity !== '0', hit: hit && hit.id, opts: [...pick.options].map((o) => o.textContent).join('|'),
+      tall: all.map((q) => Math.round(q.height)), pickTag: pick.tagName, popup: pick.getAttribute('aria-haspopup'), menuHidden: !!menu && menu.hidden,
+      iconW: icon.width, iconSvg: !!document.querySelector('#print-pick svg'), iconText: pick.textContent.replace(/\s+/g, ' ').trim().length > 0, hit: hit && (hit.closest('#print-pick')?.id || hit.id), opts: menu ? [...menu.querySelectorAll('.print-opt .print-name')].map((o) => o.textContent).join('|') : '',
       r2: { w: r2.width, h: r2.height, svg: !!b2.querySelector('svg'), text: b2.textContent.trim(), label: b2.getAttribute('aria-label'), onPic: r2.top >= m.top && r2.bottom <= m.bottom && r2.right <= m.right && r2.left > m.left + m.width / 2 && r2.top < m.top + 60 } };
   });
   ok(g.tabs === 'Pattern:true Surface:false' && g.dec === 'scissors:false' && g.under && g.order && Math.min(...g.tall) >= 36, 'Pattern and Surface are under the picture, at the left of one bar; at its far end the print, the ⓘ and, last, the scissors; each large enough to tap', `(${g.tabs} ${g.dec}; ${g.tall.join(', ')} px tall)`);
-  ok(g.pickTag === 'SELECT' && g.pickOpacity === '0' && g.pickOver && g.iconSvg && !g.iconText && g.iconW <= 44 && g.hit === 'print' && g.opts === 'Voronoi chainmail|Commas|Weave|Kagome|Pebbles|Fluid', 'the print is behind an icon in the bar: the device\'s own list lies over the icon, unseen, so a tap on the icon opens that list', `(the icon is ${Math.round(g.iconW)} px wide; the list: ${g.opts})`);
-  await P.selectOption('#print', 'weave'); await P.waitForFunction(() => window.fn.state().print === 'weave' && !window.fn.state().moving); await waitFrames(P, 2);
+  ok(g.pickTag === 'BUTTON' && g.popup === 'menu' && g.menuHidden && g.iconSvg && !g.iconText && g.iconW <= 44 && g.hit === 'print-pick' && g.opts === 'Voronoi chainmail|Commas|Weave|Kagome|Pebbles|Fluid', 'the print is behind an icon button in the bar that opens the custom print popover menu', `(the icon is ${Math.round(g.iconW)} px wide; the menu: ${g.opts})`);
+  await pickPrint(P, 'weave'); await P.waitForFunction(() => window.fn.state().print === 'weave' && !window.fn.state().moving); await waitFrames(P, 2);
   st = await state(P);
   ok(st.print === 'weave' && /&print=weave$/.test(st.address), 'and what is chosen there is drawn, and written in the address', `(${st.address})`);
-  await P.selectOption('#print', 'chain'); await P.waitForFunction(() => window.fn.state().print === 'chain' && !window.fn.state().moving); await waitFrames(P, 2);
+  await pickPrint(P, 'chain'); await P.waitForFunction(() => window.fn.state().print === 'chain' && !window.fn.state().moving); await waitFrames(P, 2);
   ok(g.r2.svg && g.r2.text === '' && g.r2.w <= 40 && g.r2.h <= 40 && g.r2.label === 'Centre the pattern' && g.r2.onPic, 'Centre is a round arrow on the picture, at its top right, with its name for a reader');
   {
     const c = await P.evaluate(() => { const r = document.getElementById('c2').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
@@ -4778,7 +4895,7 @@ section('Fluid print', async () => {
   const fb0 = await barState();
   ok(fb0.hidden && fb0.display === 'none', 'on chain, #fluid-bar is hidden', `(${fb0.hidden}, ${fb0.display})`);
 
-  await F.selectOption('#print', 'fluid');
+  await pickPrint(F, 'fluid');
   await F.waitForFunction(() => window.fn.state().print === 'fluid' && window.fn.fluid().ready && window.fn.fluid().active && !window.fn.state().moving);
   await waitFrames(F, 2);
   const stF = await state(F);
@@ -4795,7 +4912,7 @@ section('Fluid print', async () => {
 
   let allHidden = true, hidWhy = '';
   for (const p of ['chain', 'commas', 'weave', 'pebbles']) {
-    await F.selectOption('#print', p);
+    await pickPrint(F, p);
     await F.waitForFunction((p) => window.fn.state().print === p && !window.fn.state().moving, p);
     await waitFrames(F, 2);
     const fb = await barState();
@@ -4803,7 +4920,7 @@ section('Fluid print', async () => {
   }
   ok(allHidden, 'switching to chain, commas, weave, or pebbles hides #fluid-bar', hidWhy);
 
-  await F.selectOption('#print', 'fluid');
+  await pickPrint(F, 'fluid');
   await F.waitForFunction(() => window.fn.state().print === 'fluid' && window.fn.fluid().ready);
   await waitFrames(F, 2);
   await F.click('#fluid-bar .fluid-btn[data-fluid-mode="pan"]');
@@ -4811,9 +4928,9 @@ section('Fluid print', async () => {
   await waitFrames(F, 2);
   const panMode = await state(F);
   const fbPan = await barState();
-  await F.selectOption('#print', 'chain');
+  await pickPrint(F, 'chain');
   await F.waitForFunction(() => window.fn.state().print === 'chain');
-  await F.selectOption('#print', 'fluid');
+  await pickPrint(F, 'fluid');
   await F.waitForFunction(() => window.fn.state().print === 'fluid' && window.fn.fluid().ready);
   await waitFrames(F, 2);
   const resetMode = await state(F);

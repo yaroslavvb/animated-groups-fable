@@ -16,8 +16,8 @@
 //
 // No DOM here and no drawing.
 
-/** The colours of the ways of dividing the features, in order; and that of a band that divides nothing. */
-export const PARTS = ['#0072B2', '#D55E00', '#882E72', '#009E73', '#E69F00', '#56B4E9', '#CC79A7', '#8C6D1F'];
+/** The colours of the ways of dividing the features, in order (10 Tol hues so 5-point spheres never wrap); and that of a band that divides nothing. */
+export const PARTS = ['#0072B2', '#D55E00', '#882E72', '#009E73', '#E69F00', '#56B4E9', '#CC79A7', '#8C6D1F', '#44AA99', '#332288'];
 export const PLAIN = '#56646f';
 /**
  * The colours of the bands that run through handles, by which handles: through the first alone, the second alone,
@@ -241,7 +241,7 @@ function kindColour(W, k, lines, pts, nF, memo, opts, famOf) {
   else {
     const part = partOf(lines, k, pts, nF, opts.wit || []);
     color = colorOf(part, nF, opts.colors);
-    if (part || (nF < 1 && !opts.wit)) memo.set(c.key, color);              // (nothing to tell by yet: asked again at the next picture)
+    if (part || (nF < 1 && !(opts.wit && opts.wit.length))) memo.set(c.key, color);              // (nothing to tell by yet: asked again at the next picture)
   }
   return color;
 }
@@ -349,10 +349,262 @@ export const pileOf = (h) => { const i = CYC.get(String(h).toUpperCase()); retur
  *   HOLD    a band hides the others of its colour as far as it is drawn: smoothU(fade / HOLD). At 0.15 a class coming
  *           into the weave took its full say while it was a hair, and a band of its colour went in two steps of 1/400
  *   GAP     the ground left between a band and one it lies over, as a share of its half-width beyond its dark edge
+ *   W_MIN   the narrowest readable half-width; below this, Kagome reports infeasible ('overlaps')
+ *   HALO_SAFE  multiplier above the halo width (1.34 + GAP = 1.84) keeping every level-1 cell strictly disjoint from any 3rd band
+ *   EPS3, MU3  length tie-breaker and transition width for cross-type triple-conflict suppression
  */
-export const KAGOME = { W0: 0.075, NARROW: 0.045, FULL: 0.6, EPS: 0.06, MU: 0.1, KAPPA: 0.25, NEAR: 3, HOLD: 1, GAP: 0.5 };
+export const KAGOME = {
+  W0: 0.075, NARROW: 0.045, FULL: 0.6, EPS: 0.06, MU: 0.1, KAPPA: 0.25, NEAR: 3, HOLD: 1, GAP: 0.5,
+  W_MIN: 0.015, HALO_SAFE: 1.96, EPS3: 0.008, MU3: 0.08,
+};
 const mdotL = (u, v) => u[0] * v[0] + u[1] * v[1] - u[2] * v[2];
+const mcrossL = (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], -(u[0] * v[1] - u[1] * v[0])];
+const mul3 = (A, B) => [
+  A[0] * B[0] + A[1] * B[3] + A[2] * B[6], A[0] * B[1] + A[1] * B[4] + A[2] * B[7], A[0] * B[2] + A[1] * B[5] + A[2] * B[8],
+  A[3] * B[0] + A[4] * B[3] + A[5] * B[6], A[3] * B[1] + A[4] * B[4] + A[5] * B[7], A[3] * B[2] + A[4] * B[5] + A[5] * B[8],
+  A[6] * B[0] + A[7] * B[3] + A[8] * B[6], A[6] * B[1] + A[7] * B[4] + A[8] * B[7], A[6] * B[2] + A[7] * B[5] + A[8] * B[8],
+];
+const apply3 = (M, v) => [
+  M[0] * v[0] + M[1] * v[1] + M[2] * v[2],
+  M[3] * v[0] + M[4] * v[1] + M[5] * v[2],
+  M[6] * v[0] + M[7] * v[1] + M[8] * v[2],
+];
+const I3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+const gcdInt = (a, b) => { a = Math.abs(a); b = Math.abs(b); while (b) { const t = a % b; a = b; b = t; } return a; };
 const smoothU = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
+
+/**
+ * Exact hyperbolic triple clearance inf_p max(d(p, l1), d(p, l2), d(p, l3)) when l1 and l2 cross at X12.
+ * Checks both the crossing distance and all four 3-line equidistant centers (incenter/excenters) solving
+ * <I, n1 - s2 n2> = 0, <I, n1 - s3 n3> = 0. Together with half the distance between every disjoint pair,
+ * this is exact by convexity/KKT in H^2 (automatically capturing shallow-angle cell reach and ultraparallel grazing).
+ */
+function hypTripleClearance(n1, n2, n3, X12) {
+  let best = Math.asinh(Math.abs(mdotL(X12, n3)));
+  for (const s2 of [1, -1]) {
+    const d12 = [n1[0] - s2 * n2[0], n1[1] - s2 * n2[1], n1[2] - s2 * n2[2]];
+    for (const s3 of [1, -1]) {
+      const d13 = [n1[0] - s3 * n3[0], n1[1] - s3 * n3[1], n1[2] - s3 * n3[2]];
+      const u = mcrossL(d12, d13), q = -mdotL(u, u);
+      if (q > 1e-18) {
+        const invQ = (u[2] < 0 ? -1 : 1) / Math.sqrt(q);
+        const r = Math.asinh(Math.abs((u[0] * n1[0] + u[1] * n1[1] - u[2] * n1[2]) * invQ));
+        if (r < best) best = r;
+      }
+    }
+  }
+  return best;
+}
+
+const RING_CACHE = new WeakMap();
+/** Small tile-ring BFS around each base tile of geo, cached on geo.nb (unchanged by view panning/reposition). */
+function tileRingsOf(geo) {
+  if (!geo || !geo.nb || !geo.hc || !geo.st) return null;
+  let rings = RING_CACHE.get(geo.nb);
+  if (rings) return rings;
+  const st = geo.st, nPants = st.pants.length;
+  const top = st.pants.map((pp) => !!pp[1].twin);
+  const allMirSeams = st.mirrorDouble === 'poly' || st.mirrorDouble === 'half-funnel';
+  const both = st.pants.map((pp, y) => !top[y] && (allMirSeams || pp.some((e) => e.k !== undefined)));
+  const typeOf = (y, par) => (both[y] ? 2 * y : 2 * y + par);
+  const poly = geo.hc.map((h, y) => {
+    const real = [];
+    geo.hex[y].sides.forEach((s, j) => { if (s.chord === undefined) real.push(j); });
+    return { sn: h.sides.map((s) => s.n), real, radius: h.radius };
+  });
+  const hasTile = (nodes, y, par, px, py) => {
+    for (let i = 0; i < nodes.length; i++) {
+      const t = nodes[i];
+      if (t.y === y && t.par === par && Math.abs(t.px - px) < 1e-4 && Math.abs(t.py - py) < 1e-4) return true;
+    }
+    return false;
+  };
+  rings = [];
+  for (let y = 0; y < nPants; y++) {
+    if (geo.hc[y].flat) continue;
+    for (const par of both[y] ? [0] : [0, 1]) {
+      const P = poly[y];
+      const reachR = Math.min(4.2, (Number.isFinite(P.radius) ? P.radius : 2.0) + 1.0);
+      const zLimTile = Math.cosh(reachR);
+      const nodes = [{ y, par, ty: typeOf(y, par), Mc: I3, px: 0, py: 0 }];
+      for (let q = 0; q < nodes.length && nodes.length < 64; q++) {
+        const t = nodes[q], M = t.Mc;
+        for (const r of geo.nb[t.y][t.par]) {
+          const R = r.Mc, cz = M[6] * R[2] + M[7] * R[5] + M[8] * R[8];
+          if (cz > zLimTile + (Number.isFinite(poly[r.y].radius) ? Math.cosh(poly[r.y].radius) : 2)) continue;
+          const cx = M[0] * R[2] + M[1] * R[5] + M[2] * R[8], cy = M[3] * R[2] + M[4] * R[5] + M[5] * R[8];
+          const k = 1 / (1 + (cz > 1 ? cz : 1)), px = cx * k, py = cy * k;
+          if (hasTile(nodes, r.y, r.par, px, py)) continue;
+          nodes.push({ y: r.y, par: r.par, ty: typeOf(r.y, r.par), Mc: mul3(M, R), px, py });
+        }
+      }
+      rings.push({ P, nodes });
+    }
+  }
+  RING_CACHE.set(geo.nb, rings);
+  return rings;
+}
+
+const pKeyOf = (a, b) => (a <= b ? a + '|' + b : b + '|' + a);
+const tKeyOf = (a, b, c) => {
+  let x = a, y = b, z = c;
+  if (x > y) { const t = x; x = y; y = t; }
+  if (y > z) { const t = y; y = z; z = t; }
+  if (x > y) { const t = x; x = y; y = t; }
+  return x + '|' + y + '|' + z;
+};
+
+/**
+ * Intrinsic, pan/zoom/chart-invariant pairwise & triple minimax clearances among candidate classes `activeKs`.
+ * Cached on W._kagomeClr so panning or chart switches cost 0 ms.
+ */
+function intrinsicClearances(W, activeKs, geo, fallbackLines, Hmax = 0.25) {
+  const ksSorted = activeKs.slice().sort((a, b) => a - b);
+  const cacheKey = ksSorted.join(',') + '@' + Hmax.toFixed(3);
+  if (W._kagomeClr && W._kagomeClr.has(cacheKey)) return W._kagomeClr.get(cacheKey);
+  const tripleClr = new Map(), pairDisj = new Map(), pairCross = new Set();
+
+  if (W.kind === 'E') {
+    // Exact closed-form analytical clearance for flat 2222 with lines halfway between cone points (between: true):
+    // parallel spacing of class k is D / (2 |v_k|); any two distinct primitive lattice classes cross;
+    // for three distinct classes a, b, c with integer lattice determinants d_ab, d_bc, d_ca, the exact triangle
+    // inradius is D * q / (4 * (|d_bc| l_a + |d_ca| l_b + |d_ab| l_c)) where q = dist(d_ab + d_bc + d_ca, 2 gcd Z).
+    const D = W.D;
+    for (let i = 0; i < ksSorted.length; i++) {
+      const ki = ksSorted[i], ci = W.classes[ki];
+      if (!ci || !ci.v || !(ci.len > 0)) continue;
+      pairDisj.set(pKeyOf(ki, ki), D / (2 * ci.len));
+      for (let j = i + 1; j < ksSorted.length; j++) {
+        const kj = ksSorted[j], cj = W.classes[kj];
+        if (!cj || !cj.v || !(cj.len > 0)) continue;
+        const dab = Math.round((ci.v[0] * cj.v[1] - ci.v[1] * cj.v[0]) / D);
+        if (dab !== 0) pairCross.add(pKeyOf(ki, kj));
+        for (let t = j + 1; t < ksSorted.length; t++) {
+          const kt = ksSorted[t], ct = W.classes[kt];
+          if (!ct || !ct.v || !(ct.len > 0)) continue;
+          const dbc = Math.round((cj.v[0] * ct.v[1] - cj.v[1] * ct.v[0]) / D);
+          const dca = Math.round((ct.v[0] * ci.v[1] - ct.v[1] * ci.v[0]) / D);
+          const g = gcdInt(gcdInt(dab, dbc), dca);
+          if (!g) continue;
+          const sum = Math.abs(dab + dbc + dca), rem = sum % (2 * g), q = Math.min(rem, 2 * g - rem);
+          const den = Math.abs(dbc) * ci.len + Math.abs(dca) * cj.len + Math.abs(dab) * ct.len;
+          const r = den > 0 ? (D * q) / (4 * den) : 0;
+          tripleClr.set(tKeyOf(ki, kj, kt), r);
+        }
+      }
+    }
+    const res = { tripleClr, pairDisj, pairCross };
+    if (!W._kagomeClr) W._kagomeClr = new Map();
+    W._kagomeClr.set(cacheKey, res);
+    return res;
+  }
+
+  const rings = tileRingsOf(geo || W.geo);
+  const shH = Math.sinh(Hmax);
+  const sameN = (a, b) => {
+    const s = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] < 0 ? -1 : 1;
+    return Math.abs(a[0] - s * b[0]) < 1e-6 && Math.abs(a[1] - s * b[1]) < 1e-6 && Math.abs(a[2] - s * b[2]) < 1e-6;
+  };
+
+  if (rings) {
+    for (let ri = 0; ri < rings.length; ri++) {
+      const { P, nodes } = rings[ri];
+      const ownLs = [], envLs = [], byK = new Map();
+      for (const k of ksSorted) byK.set(k, []);
+      for (let ni = 0; ni < nodes.length; ni++) {
+        const t = nodes[ni], M = t.Mc;
+        for (const k of ksSorted) {
+          const cls = W.classes[k];
+          if (!cls || !cls.chords) continue;
+          const chs = cls.chords.get(t.ty);
+          if (!chs) continue;
+          const bucket = byK.get(k);
+          for (let ci = 0; ci < chs.length; ci++) {
+            const v = ni === 0 ? chs[ci].n : apply3(M, chs[ci].n);
+            const s = 1 / Math.sqrt(Math.max(1e-300, mdotL(v, v)));
+            const n = [v[0] * s, v[1] * s, v[2] * s];
+            let dup = false;
+            for (let bi = 0; bi < bucket.length; bi++) if (sameN(bucket[bi].n, n)) { dup = true; break; }
+            if (dup) continue;
+            const entry = { k, n, inBase: ni === 0, idx: envLs.length };
+            bucket.push(entry);
+            envLs.push(entry);
+            if (ni === 0) ownLs.push(entry);
+          }
+        }
+      }
+      for (let i = 0; i < ownLs.length; i++) {
+        const a = ownLs[i];
+        for (let j = 0; j < envLs.length; j++) {
+          const b = envLs[j];
+          if (b === a || (b.inBase && a.idx > b.idx)) continue;
+          const pk = pKeyOf(a.k, b.k), g = mdotL(a.n, b.n);
+          if (Math.abs(g) >= 1 - 1e-12) {
+            const d = Math.acosh(Math.max(1, Math.abs(g))), prev = pairDisj.get(pk);
+            if (prev === undefined || d < prev) pairDisj.set(pk, d);
+            continue;
+          }
+          if (!b.inBase) continue;
+          const c = mcrossL(a.n, b.n), cc = -mdotL(c, c);
+          if (!(cc > 0)) continue;
+          const invC = (c[2] < 0 ? -1 : 1) / Math.sqrt(cc), X = [c[0] * invC, c[1] * invC, c[2] * invC];
+          let inside = true;
+          for (let si = 0; si < P.real.length; si++) if (mdotL(X, P.sn[P.real[si]]) > 1e-5) { inside = false; break; }
+          if (!inside) continue;
+          pairCross.add(pk);
+          const sin12 = Math.sqrt(Math.max(1e-8, 1 - g * g));
+          const maxSh = Math.sinh(Math.min(6, Math.asinh(shH / sin12) + 2 * Hmax));
+          for (let lIdx = 0; lIdx < envLs.length; lIdx++) {
+            const l = envLs[lIdx];
+            if (l === a || l === b) continue;
+            if (Math.abs(mdotL(X, l.n)) > maxSh) continue;
+            const r = hypTripleClearance(a.n, b.n, l.n, X), tk = tKeyOf(a.k, b.k, l.k), prev = tripleClr.get(tk);
+            if (prev === undefined || r < prev) tripleClr.set(tk, r);
+          }
+        }
+      }
+    }
+  } else if (fallbackLines && fallbackLines.length) {
+    // Fallback when a synthetic W without W.geo is passed
+    const setK = new Set(ksSorted), ls = [], Rcheck = 2.2, zLim = Math.cosh(Rcheck);
+    for (const l of fallbackLines) {
+      if (!setK.has(l.k) || !l.n) continue;
+      const s = 1 / Math.sqrt(Math.max(1e-300, mdotL(l.n, l.n))), n = [l.n[0] * s, l.n[1] * s, l.n[2] * s];
+      if (Math.abs(n[2]) <= Math.sinh(Rcheck + 0.8)) ls.push({ k: l.k, n });
+    }
+    for (let i = 0; i < ls.length; i++) {
+      const a = ls[i];
+      for (let j = i + 1; j < ls.length; j++) {
+        const b = ls[j], pk = pKeyOf(a.k, b.k), g = mdotL(a.n, b.n);
+        if (Math.abs(g) >= 1 - 1e-12) {
+          const d = Math.acosh(Math.max(1, Math.abs(g))), prev = pairDisj.get(pk);
+          if (prev === undefined || d < prev) pairDisj.set(pk, d);
+          continue;
+        }
+        const c = mcrossL(a.n, b.n), cc = -mdotL(c, c);
+        if (!(cc > 0)) continue;
+        const invC = (c[2] < 0 ? -1 : 1) / Math.sqrt(cc), X = [c[0] * invC, c[1] * invC, c[2] * invC];
+        if (X[2] > zLim) continue;
+        pairCross.add(pk);
+        const sin12 = Math.sqrt(Math.max(1e-8, 1 - g * g));
+        const maxSh = Math.sinh(Math.min(6, Math.asinh(shH / sin12) + 2 * Hmax));
+        for (let m = 0; m < ls.length; m++) {
+          if (m === i || m === j) continue;
+          const l = ls[m];
+          if (Math.abs(mdotL(X, l.n)) > maxSh) continue;
+          const r = hypTripleClearance(a.n, b.n, l.n, X), tk = tKeyOf(a.k, b.k, l.k), prev = tripleClr.get(tk);
+          if (prev === undefined || r < prev) tripleClr.set(tk, r);
+        }
+      }
+    }
+  }
+  const res = { tripleClr, pairDisj, pairCross };
+  if (rings) {
+    if (!W._kagomeClr) W._kagomeClr = new Map();
+    W._kagomeClr.set(cacheKey, res);
+  }
+  return res;
+}
 
 /**
  * Do the classes a and b cross on the surface? Two lines of the plane that both run through tiles of one kind are
@@ -372,40 +624,76 @@ export function crossOf(W, a, b) {
 }
 
 /**
- * The kagome weave, as groups for disc.js: bottom first, each a colour with the lines of its bands in sight, how wide
- * each is, and `over`: the places (in this list) of the groups above it that it lies over, where it is painted again.
+ * Static/structural Kagome feasibility check from the model (and optional weave W).
+ * Returns null if Kagome is not statically ruled out; otherwise returns a status object with ok: false,
+ * staticInfeasible: true, and reason in {'no-geometry', 'spherical', 'euclidean', 'no-crossings', 'no-simple'}.
+ */
+export function kagomeStaticStatus(model, W = null) {
+  if (!model || model.kind === 'B') return { ok: false, staticInfeasible: true, reason: 'no-geometry', bands: 0, crossings: 0, wAdapt: 0 };
+  if (model.kind === 'S') return { ok: false, staticInfeasible: true, reason: 'spherical', bands: 0, crossings: 0, wAdapt: 0 };
+  if (model.kind === 'E' && model.euclid) return { ok: false, staticInfeasible: true, reason: 'euclidean', bands: 0, crossings: 0, wAdapt: 0 };
+  if (model.st && model.st.elementary) return { ok: false, staticInfeasible: true, reason: 'no-crossings', bands: 0, crossings: 0, wAdapt: 0 };
+  if (W && (!(W.lmin > 0) || (W.opt && W.opt.simple === false))) return { ok: false, staticInfeasible: true, reason: 'no-simple', bands: 0, crossings: 0, wAdapt: 0 };
+  if (model.kind === 'H' && model.st && model.st.cuts && !Object.keys(model.st.cuts).length) {
+    return { ok: false, staticInfeasible: true, reason: 'no-simple', bands: 0, crossings: 0, wAdapt: 0 };
+  }
+  return null;
+}
+
+/**
+ * Combined Kagome feasibility status (static structural check + dynamic clearance/crossing status from kagomeOf).
+ * Always returns { ok, staticInfeasible, reason, bands, crossings, wAdapt }.
+ */
+export function kagomeStatus(model, W = null, kagomeResult = null) {
+  const stat = kagomeStaticStatus(model, W);
+  if (stat) return stat;
+  if (kagomeResult && kagomeResult.status) return kagomeResult.status;
+  return { ok: false, staticInfeasible: false, reason: 'no-simple', bands: 0, crossings: 0, wAdapt: 0 };
+}
+
+/**
+ * The kagome weave (Smooth Clearance-Gated Kagome), as groups for disc.js: bottom first, each a colour with the lines
+ * of its bands in sight, how wide each is, and `over`: the places (in this list) of the groups above it that it lies
+ * over, where it is painted again.
  *   W, lines    weave.js: the weave and linesOf's list (every class in sight: what tells a class's colour)
  *   pts, nF     as partOf takes them; memo as groupsOf keeps it (memo.cross: which classes cross, by their keys)
  *   opts        groupsOf's: colors, loose, through, plain, own, wit, lit; and
  *     draw      the lines to draw, if not `lines` (flat 2222: the lines half way between the cone points)
+ *     geo       optional tile geometry (defaults to W.geo) for intrinsic tile-ring minimax clearance
+ *     hasHandles  whether the surface has handles (also inferred from wit / through / plain)
  *     width     (class, k) -> half the width of its band at its fullest (KAGOME.W0, narrowed)
  *     born      (class, k) -> 0..1: how far a class a new search found has come in (the page grows it in over time); it
  *               is drawn, and hides the others of its colour, only so far
  *     rate      (ka, kg) -> how fast class ka's length grows as the surface is twisted along class kg (per turn of
- *               kg; weave.js rateOf): asked only for classes of one colour within EPS + MU / 2 of each other, to
- *               choose between them (see TIES above). Or lean: (ks) -> Map k -> a leaning read some other way.
- * Returns the groups, with `.picked`: for each colour drawn, its classes and how much of each is drawn (0..1).
+ *               kg; weave.js rateOf): asked for ties to choose between classes smoothly. Or lean: (ks) -> Map k -> leaning.
+ * Returns the groups, with `.picked`, `.wAdapt`, and `.status` ({ ok, staticInfeasible, reason, bands, crossings, wAdapt }).
  */
 export function kagomeOf(W, lines, pts, nF, memo, opts = {}) {
   const K = { ...KAGOME, ...(opts.K || {}) }, famOf = famsOf(memo, opts), cross = memo.cross || (memo.cross = new Map());
   const out = [];
   out.picked = [];
+  out.wAdapt = 0;
+  out.status = { ok: false, staticInfeasible: false, reason: 'no-simple', bands: 0, crossings: 0, wAdapt: 0 };
   if (!(W.lmin > 0)) return out;
   const cut = W.cut > 1 ? W.cut : W.CUT || 1.9, f0 = 1 + (cut - 1) * K.FULL;
   const fadeOf = (c) => { const x = c.len / W.lmin; return 1 - smoothU((x - f0) / (cut - f0)); };
   // every class of the window with a colour, by colour (a class not yet told stays out until it is)
   const seenK = new Set();
   for (const l of lines) seenK.add(l.k);
-  const fams = new Map();
+  const fams = new Map(), items = [];
+  let inferredHandles = !!(opts.hasHandles || (opts.wit && opts.wit.length));
   W.classes.forEach((c, k) => {
     if (!c || c.lost || !seenK.has(k)) return;
     const f = fadeOf(c) * (opts.born ? opts.born(c, k) : 1);
     if (!(f > 0)) return;
     const color = kindColour(W, k, lines, pts, nF, memo, opts, famOf);
     if (!memo.has(c.key) && !opts.loose) return;
+    if (famOf(c) > 0 || (opts.plain && opts.plain(c))) inferredHandles = true;
+    const entry = { k, c, f, v0: f, v: f, color };
+    items.push(entry);
     let g = fams.get(color);
     if (!g) fams.set(color, g = []);
-    g.push({ k, c, f, v: f });
+    g.push(entry);
   });
   // which of a colour cross (once for a pair: it is the same for any lengths and twists)
   const crosses = (a, b) => {
@@ -414,21 +702,8 @@ export function kagomeOf(W, lines, pts, nF, memo, opts = {}) {
     if (x === undefined) { x = crossOf(W, a.c, b.c); if (x !== null) cross.set(key, x); }
     return x !== false;
   };
-  // the ties: classes of one colour that cross and are within EPS + MU / 2 of one another
-  const near = [];
-  for (const [color, g] of fams) {
-    if (g.length < 2) continue;
-    g.sort((a, b) => a.c.len - b.c.len);
-    for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) {
-      const a = g[i], b = g[j], d = (b.c.len - a.c.len) / (0.5 * (a.c.len + b.c.len));
-      if (d < K.EPS + K.MU / 2 && crosses(a, b)) near.push([a, b, color]);
-    }
-  }
-  // The leaning of a class at a tie: how its length moves as the surface is twisted along the bands of the other
-  // colours (opts.rate, Wolpert's formula), each band counted by how far it is in the weave (f) and how near it is to
-  // the shortest of its colour (NEAR), and the colours by their places in the ring, the first by far the most (then scaled so
-  // that the heaviest band counts one). It is the surface's own, so a Cut does not change the choice, and it moves with
-  // the numbers as smoothly as the bands do.
+  for (const g of fams.values()) if (g.length > 1) g.sort((a, b) => a.c.len - b.c.len);
+  // The leaning of a class at a tie: Wolpert's formula along bands of the other colours, computed lazily once per class.
   const leanBy = (a, colorA) => {
     let s = 0, top = 0;
     for (const [color, g] of fams) {
@@ -448,60 +723,184 @@ export function kagomeOf(W, lines, pts, nF, memo, opts = {}) {
     return top > 0 ? s / top : NaN;
   };
   let D = null;
-  if (near.length && opts.rate) {
-    D = new Map();
-    for (const [a, b, color] of near) for (const x of [a, b]) if (!D.has(x.k)) D.set(x.k, leanBy(x, color));
-  } else if (near.length && opts.lean) { const ks = new Set(); for (const [a, b] of near) { ks.add(a.k); ks.add(b.k); } D = opts.lean([...ks]); }
-  // how much of a is hidden by b: none while a is the shorter by EPS + MU / 2 or more, all while the longer by that
-  // much; between, a share that, with b's by a, comes to one (the tie's leaning moving where the change falls)
-  const hide = (a, b) => {
+  if (opts.lean) {
+    const ks = new Set();
+    for (const a of items) ks.add(a.k);
+    D = opts.lean([...ks]);
+  }
+  const getD = (x) => {
+    if (D && D.has(x.k)) return D.get(x.k);
+    if (!opts.rate) return NaN;
+    if (!D) D = new Map();
+    const val = leanBy(x, x.color);
+    D.set(x.k, val);
+    return val;
+  };
+  const preferOf = (a, b, m) => {
+    const name = a.c.key > b.c.key ? 1 : -1, da = getD(a), db = getD(b);
+    if (!(Number.isFinite(da) && Number.isFinite(db))) return name;
+    const t = Math.tanh((da - db) / (K.KAPPA * m));
+    return t + (1 - Math.abs(t)) * name;
+  };
+  // Step 1: same-colour crossing suppression (no two bands of one colour ever cross)
+  const hideSame = (a, b) => {
     const m = 0.5 * (a.c.len + b.c.len), d = (a.c.len - b.c.len) / m;
     if (d >= K.EPS + K.MU / 2) return 1;
     if (d <= -(K.EPS + K.MU / 2)) return 0;
     return Math.min(1, Math.max(0, (d + K.EPS * preferOf(a, b, m)) / K.MU + 0.5));
   };
-  // Which of two about equally long is kept (1: b, -1: a): the one that a twist along the other colours' bands
-  // shortens (D, the leaning); where the two lean alike (as where a mirror of the surface itself carries the one onto
-  // the other, and nothing but a name tells them apart), the one first by name, which is the page's and not the
-  // surface's, but fixed, so that nothing jumps. The two are blended so that the choice moves with D without a jump.
-  const preferOf = (a, b, m) => {
-    const name = a.c.key > b.c.key ? 1 : -1, da = D && D.get(a.k), db = D && D.get(b.k);
-    if (!(Number.isFinite(da) && Number.isFinite(db))) return name;
-    const t = Math.tanh((da - db) / (K.KAPPA * m));
-    return t + (1 - Math.abs(t)) * name;
+  // Cross-type triple suppression: pure length ordering with small smooth tie-breaker (no 6% length inversion)
+  const hideTri = (a, b) => {
+    const m = 0.5 * (a.c.len + b.c.len), d = (a.c.len - b.c.len) / m;
+    if (d >= K.EPS3 + K.MU3 / 2) return 1;
+    if (d <= -(K.EPS3 + K.MU3 / 2)) return 0;
+    return smoothU((d + K.EPS3 * preferOf(a, b, m)) / K.MU3 + 0.5);
   };
-  // Each is hidden by those of its colour that cross it, as far as they are kept: p, how far a band is kept, comes
-  // from the others' (a few passes, the shortest first: a band hidden by one that is itself hidden comes back). A band
-  // counts as far as it is drawn (h, KAGOME.HOLD), so that nothing jumps where a band comes into the weave or leaves
-  // it. Then what is drawn: against each band it crosses, a band has its share of the two's (h p), and the two shares
-  // come to one; a band is drawn only where its least share is more than a half. So of two that cross, one narrows to
-  // nothing before the other begins to widen: never both at once.
   const hold = (f) => smoothU(f / K.HOLD), TINY = 1e-12;
   for (const g of fams.values()) {
     for (const a of g) { a.p = 1; a.h = hold(a.f); }
     if (g.length > 1) {
       for (let it = 0; it < 4; it++) for (const a of g) {
         let p = 1;
-        for (const b of g) if (b !== a && b.p > 0 && crosses(a, b)) p *= 1 - b.h * b.p * hide(a, b);
+        for (const b of g) if (b !== a && b.p > 0 && crosses(a, b)) p *= 1 - b.h * b.p * hideSame(a, b);
         a.p = p;
       }
     }
     for (const a of g) {
       let q = 1;
       if (g.length > 1) for (const b of g) if (b !== a && crosses(a, b)) { const x = a.h * a.p, y = b.h * b.p; q = Math.min(q, (x + TINY) / (x + y + 2 * TINY)); }
-      a.v = a.f * smoothU(2 * q - 1);
+      a.v0 = a.f * smoothU(2 * q - 1);
+      a.v = a.v0;
     }
   }
-  // the groups: a colour's drawn bands, at their widths
+
+  // Step 2: intrinsic minimax triple & disjoint-pair clearance + smooth triple-conflict suppression
+  const baseW = (a) => (opts.width ? opts.width(a.c, a.k) : K.W0);
+  const cand = [];
+  for (const a of items) { if (a.v0 > 1e-6) cand.push(a); else a.v = 0; }
+  cand.sort((a, b) => a.c.len - b.c.len);
+  let k0 = 0;
+  for (const a of cand) { const bw = baseW(a); if (bw > k0) k0 = bw; }
+  if (!(k0 > 0)) k0 = W.kind === 'H' ? Math.min(K.W0, K.NARROW * W.lmin) : K.W0;
+
+  const isFourOrLess = nF <= 4 && !inferredHandles;
+  const R_LO = isFourOrLess ? K.W_MIN * K.HALO_SAFE : k0 * K.HALO_SAFE;
+  const R_HI = isFourOrLess ? R_LO * 2.0 : R_LO * 1.45;
+  const drawLines = opts.draw || lines;
+  const clr = cand.length ? intrinsicClearances(W, cand.map((a) => a.k), opts.geo || W.geo, drawLines, Math.max(0.25, R_HI)) : { tripleClr: new Map(), pairDisj: new Map(), pairCross: new Set() };
+
+  const conflicts = [], pairConflicts = [];
+  for (let i = 0; i < cand.length; i++) {
+    for (let j = i + 1; j < cand.length; j++) {
+      const a = cand[i], b = cand[j];
+      const r1 = clr.tripleClr.get(tKeyOf(a.k, a.k, b.k));
+      const r2 = clr.tripleClr.get(tKeyOf(a.k, b.k, b.k));
+      const dj = clr.pairDisj.get(pKeyOf(a.k, b.k));
+      const rSelf = Math.min(r1 === undefined ? Infinity : r1, r2 === undefined ? Infinity : r2, dj === undefined ? Infinity : dj / 2);
+      if (rSelf < R_HI) {
+        const sig = 1 - smoothU((rSelf - R_LO) / (R_HI - R_LO));
+        if (sig > 1e-9) pairConflicts.push({ a, b, r: rSelf, sig });
+      }
+      for (let t = j + 1; t < cand.length; t++) {
+        const c = cand[t], r = clr.tripleClr.get(tKeyOf(a.k, b.k, c.k));
+        if (r === undefined || r >= R_HI) continue;
+        const sig = 1 - smoothU((r - R_LO) / (R_HI - R_LO));
+        if (sig > 1e-9) conflicts.push({ a, b, c, r, sig });
+      }
+    }
+  }
+  if (conflicts.length || pairConflicts.length) {
+    for (const a of cand) { a.tp = 1; a.th = hold(a.v0); }
+    for (let it = 0; it < 4; it++) {
+      for (const a of cand) {
+        let sup = 0;
+        for (let ci = 0; ci < conflicts.length; ci++) {
+          const cf = conflicts[ci];
+          let b, c;
+          if (cf.a === a) { b = cf.b; c = cf.c; }
+          else if (cf.b === a) { b = cf.a; c = cf.c; }
+          else if (cf.c === a) { b = cf.a; c = cf.b; }
+          else continue;
+          const s = cf.sig * Math.min(b.th * b.tp, c.th * c.tp) * Math.min(hideTri(a, b), hideTri(a, c));
+          if (s > sup) sup = s;
+        }
+        for (let ci = 0; ci < pairConflicts.length; ci++) {
+          const cf = pairConflicts[ci];
+          const b = cf.a === a ? cf.b : cf.b === a ? cf.a : null;
+          if (!b) continue;
+          const s = cf.sig * b.th * b.tp * hideTri(a, b);
+          if (s > sup) sup = s;
+        }
+        a.tp = 1 - sup;
+      }
+    }
+    for (const a of cand) {
+      let q = 1;
+      const xa = a.th * a.tp;
+      for (let ci = 0; ci < conflicts.length; ci++) {
+        const cf = conflicts[ci];
+        let b, c;
+        if (cf.a === a) { b = cf.b; c = cf.c; }
+        else if (cf.b === a) { b = cf.a; c = cf.c; }
+        else if (cf.c === a) { b = cf.a; c = cf.b; }
+        else continue;
+        const y = Math.min(b.th * b.tp, c.th * c.tp);
+        const eff = 1 - cf.sig + cf.sig * ((xa + TINY) / (xa + y + 2 * TINY));
+        if (eff < q) q = eff;
+      }
+      for (let ci = 0; ci < pairConflicts.length; ci++) {
+        const cf = pairConflicts[ci];
+        const b = cf.a === a ? cf.b : cf.b === a ? cf.a : null;
+        if (!b) continue;
+        const y = b.th * b.tp;
+        const eff = 1 - cf.sig + cf.sig * ((xa + TINY) / (xa + y + 2 * TINY));
+        if (eff < q) q = eff;
+      }
+      a.v = a.v0 * smoothU(2 * q - 1);
+    }
+  }
+
+  // Step 3: exact remaining clearance among active bands, smooth adaptive half-width, and feasibility status
+  const active = [];
+  for (const a of cand) { if (a.v > 1e-4) active.push(a); else a.v = 0; }
+  let rRem = Infinity, disjRem = Infinity, crossings = 0;
+  for (let i = 0; i < active.length; i++) {
+    for (let j = i; j < active.length; j++) {
+      const pk = pKeyOf(active[i].k, active[j].k), dj = clr.pairDisj.get(pk);
+      if (dj !== undefined && dj / 2 < disjRem) disjRem = dj / 2;
+      if (i < j && clr.pairCross.has(pk)) crossings++;
+    }
+  }
+  for (let i = 0; i < active.length; i++) {
+    for (let j = i; j < active.length; j++) {
+      for (let t = j; t < active.length; t++) {
+        if (i === j && j === t) continue;
+        const r = clr.tripleClr.get(tKeyOf(active[i].k, active[j].k, active[t].k));
+        if (r !== undefined && r < rRem) rRem = r;
+      }
+    }
+  }
+  const bands = active.length;
+  const effClr = Math.min(rRem, disjRem);
+  const wAdapt = bands ? Math.min(k0, effClr / K.HALO_SAFE) : 0;
+  let ok = true, reason = null;
+  if (bands < 2 || crossings < 1) { ok = false; reason = 'no-crossings'; }
+  else if (wAdapt < K.W_MIN) { ok = false; reason = 'overlaps'; }
+  const status = { ok, staticInfeasible: false, reason, bands, crossings, wAdapt };
+  // Keep bands visible at minimum readable width if user explicitly inspects a grayed-out crowded state
+  const drawW = ok ? wAdapt : bands ? Math.min(k0, Math.max(wAdapt, K.W_MIN)) : 0;
+  const wScale = k0 > 0 ? drawW / k0 : 1;
+
+  // the groups: a colour's drawn bands, at their adapted widths
   const by = new Map();
-  for (const l of opts.draw || lines) { let q = by.get(l.k); if (!q) by.set(l.k, q = []); q.push(l); }
+  for (const l of drawLines) { let q = by.get(l.k); if (!q) by.set(l.k, q = []); q.push(l); }
   const lit = [];
   for (const [color, g] of fams) {
     const group = { color, z: pileOf(color), lines: [], over: [] };
     const picked = { color, classes: [] };
     for (const a of g) {
       picked.classes.push({ key: a.c.key, k: a.k, len: a.c.len, cut: a.c.cut, drawn: a.v, fade: a.f });
-      const full = opts.width ? opts.width(a.c, a.k) : K.W0, half = full * a.v, ls = by.get(a.k) || [];
+      const full = baseW(a) * wScale, half = full * a.v, ls = by.get(a.k) || [];
       if (half > 0) for (const l of ls) group.lines.push(l.n ? { n: l.n, half } : { p: l.p, t: l.t, half });
       // (a band that is chosen is lit as wide as it is drawn: a twin left out is not lit, and a band leaving narrows lit)
       if (opts.lit && opts.lit(a.c) && half > 0) lit.push({ color, z: Infinity, on: true, lines: ls.map((l) => (l.n ? { n: l.n, half } : { p: l.p, t: l.t, half })) });
@@ -513,5 +912,7 @@ export function kagomeOf(W, lines, pts, nF, memo, opts = {}) {
   for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) if (overOf(out[i].color, out[j].color)) out[i].over.push(j);
   const all = out.concat(lit);
   all.picked = out.picked;
+  all.wAdapt = wAdapt;
+  all.status = status;
   return all;
 }
