@@ -97,11 +97,22 @@ function fadeStops(ink, ratio, least = 0) {
 const EDGE_MIN = 0.8, EDGE_FLOOR = 0.2;
 const mixHex = (a, b, t) => { const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16), ch = (s) => Math.round(((pa >> s) & 255) * (1 - t) + ((pb >> s) & 255) * t); return `rgb(${ch(16)},${ch(8)},${ch(0)})`; };
 
+export const PAT_TIER_FACTORS = [1.0, 0.85, 0.74];
+export const PAT_MAX_SIDE = 1200;
+export const PAT_PX_PER_CSS_MIN = 1.1;
+export function patDprOf(i, dpr, W, H) {
+  const d = Math.max(0.25, dpr || 1);
+  const side = Math.max(1, W || 1, H || 1);
+  const baseDpr = Math.min(d, PAT_MAX_SIDE / side);
+  const floorDpr = Math.min(baseDpr, PAT_PX_PER_CSS_MIN);
+  const f = PAT_TIER_FACTORS[Math.max(0, Math.min(PAT_TIER_FACTORS.length - 1, i | 0))];
+  return Math.max(floorDpr, baseDpr * f);
+}
+
 export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEnd = () => {}, onReset = () => {}, onMotion = () => {}, onTurn = () => {}, isPainting = () => false, onPaintStart = () => {}, onPaintMove = () => {}, onPaintEnd = () => {} } = {}) {
   const baseCtx = canvas.getContext('2d');
   let ctx = baseCtx;
-  const PAT_TIERS = [1.0, 0.78, 0.60];
-  const patPools = PAT_TIERS.map(() => {
+  const patPools = PAT_TIER_FACTORS.map(() => {
     const c = document.createElement('canvas');
     return { canvas: c, ctx: c.getContext('2d') };
   });
@@ -167,16 +178,16 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       const w = Math.max(2, Math.round(r.width * dpr)), h = Math.max(2, Math.round(r.height * dpr));
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       W = r.width; H = r.height; cx = W / 2; cy = H / 2; Rpx = Math.max(10, 0.94 * Math.min(W, H) / 2);
-      const blurDpr = Math.min(dpr, 1, 800 / Math.max(1, W, H));
       for (let i = 0; i < patPools.length; i++) {
-        const bw = Math.max(2, Math.round(W * blurDpr * PAT_TIERS[i]));
-        const bh = Math.max(2, Math.round(H * blurDpr * PAT_TIERS[i]));
+        const pd = patDprOf(i, dpr, W, H);
+        const bw = Math.max(2, Math.round(W * pd));
+        const bh = Math.max(2, Math.round(H * pd));
         if (patPools[i].canvas.width !== bw || patPools[i].canvas.height !== bh) {
           patPools[i].canvas.width = bw;
           patPools[i].canvas.height = bh;
         }
       }
-      if (chainGL && chainGL.prepare2DTargets) chainGL.prepare2DTargets(patPools[0].canvas.width, patPools[0].canvas.height, w, h, dpr);
+      if (chainGL && chainGL.prepare2DTargets) chainGL.prepare2DTargets(patPools[0].canvas.width, patPools[0].canvas.height, w, h, dpr, patPools.map((p) => [p.canvas.width, p.canvas.height]));
       // (the disc is as large as on the pane of Two features, two handles, which lies under this canvas: 0.94 of the half)
       D.scaleE = Rpx / 2.35;
       c2RimKey = '';
@@ -756,7 +767,10 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           for (const c of byFS[f]) if (c.p && c.p[2] > 0.15 && (!best || c.p[2] > best.p[2])) best = c;
           if (!best) continue;
           const px = cx + Rpx * best.p[0], py = cy - Rpx * best.p[1] - 14;
-          const w = textWidth(text) + 8;
+          // (measured here: `textWidth` is defined further down in this function, past the sphere's branch, and a
+          // call to it from here threw "Cannot access 'textWidth' before initialization" on every frame of a sphere
+          // with the cutting on, so nothing after the dots was drawn)
+          const w = ctx.measureText(text).width + 8;
           ctx.fillStyle = plateS; ctx.beginPath(); ctx.roundRect(px - w / 2, py - 9, w, 18, 5); ctx.fill();
           ctx.fillStyle = selCS.has(f) ? ink : (o.colors[f] || ink); ctx.fillText(text, px, py + 0.5);
         }
@@ -868,13 +882,13 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     );
     if (!usedGL && !wants2DBlur && chainGL) {
       chainGL.setVisible(false);
-      if (!over && !isFluid && chainGL.prepare2DTargets) chainGL.prepare2DTargets(patPools[0].canvas.width, patPools[0].canvas.height, Math.max(2, Math.round(W * dpr)), Math.max(2, Math.round(H * dpr)), dpr);
+      if (!over && !isFluid && chainGL.prepare2DTargets) chainGL.prepare2DTargets(patPools[0].canvas.width, patPools[0].canvas.height, Math.max(2, Math.round(W * dpr)), Math.max(2, Math.round(H * dpr)), dpr, patPools.map((p) => [p.canvas.width, p.canvas.height]));
     }
     let patScale = 1.0;
     if (wants2DBlur) {
       const patTier = drsTier >= 2 ? 2 : drsTier >= 1 ? 1 : (lod >= 0.65 ? 2 : lod >= 0.25 ? 1 : 0);
       const pool = patPools[patTier];
-      patScale = PAT_TIERS[patTier];
+      patScale = patDprOf(patTier, dpr, W, H) / Math.max(0.25, dpr || 1);
       pat2d = pool.canvas;
       pat2dCtx = pool.ctx;
       const bw = pat2d.width, bh = pat2d.height;
@@ -1204,7 +1218,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         path.moveTo(x1 + r1, y1); path.arc(x1, y1, r1, 0, TAU, false);
         path.moveTo(x2 + r2, y2); path.arc(x2, y2, r2, 0, TAU, true);
       };
-      const bandMinEff = BAND_MIN + 1.2 * lod;
+      const bandMinEff = BAND_MIN;
       // (a band too narrow to draw, or out of sight: left out)
       const tooThin = (l) => {
         if (o.kind !== 'H') return false;
@@ -1809,8 +1823,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       if (hN) { span(poly, TT, 0, hN, st); if ((hN - 1) % st) span(poly, TT, hN - 1, hN, 1); span(poly, TT, hN, m, st); if ((m - hN - 1) % st) span(poly, TT, m - 1, m, 1); } else { span(poly, TT, 0, m, st); if ((m - 1) % st) span(poly, TT, m - 1, m, 1); }
     };
     // (the chainmail itself may have been drawn by chain-gl.js, on its own canvas under this one: then not here)
-    const kMinFill = 1.1 + 2.4 * lod, boxMin = 0.6 + 1.2 * lod, kMinMail = 1.1 + 1.8 * lod;
-    const pxStepTarget = 2.4 + 3.6 * lod, subThresh = 2.0 + 3.0 * lod;
+    const kMinFill = 1.1, boxMin = 0.6, kMinMail = 1.1;
+    const pxStepTarget = 2.4 + 1.6 * lod, subThresh = 2.0 + 1.5 * lod;
     if (!usedGL && !isFluid) for (let f = n - 1; f >= 0; f--) {
       const got = o.collar ? o.collar[f] : null;
       if (!got) continue;
@@ -2027,7 +2041,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       const selCones = [];
       const ringBadges = [];
       let hasPlainDots = false;
-      const rMin = 0.9 + 0.8 * lod;
+      const rMin = 0.9;
       const hiCol = dark ? 'rgba(255,214,64,0.95)' : 'rgba(255,196,0,0.98)';
       if (isFluid && selC.size) {
         const selPorts = new Path2D();

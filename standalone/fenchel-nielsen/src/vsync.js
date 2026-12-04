@@ -20,10 +20,11 @@
 //           thread).
 //
 // The page draws each frame ahead (ahead.js) and times every handover. With frames held up on purpose, inside the
-// browser's call, for 2 to 8 ms: a picture handed over up to 4.2 ms after the frame's time was shown every time (39 of
-// 39), one handed over 6.4 ms after it or later never (18 of 18), and half were lost at about 5.3 ms. That is
-// LATE_SHARE. In a recording with a stall of 12 ms every second and a half, the count went up 12 times and the
-// screen showed those 12 skips.
+// browser's call, for 2 to 8 ms: a picture handed over up to 4.2 ms after the frame's time was shown every time (28 of
+// 28), one handed over 6.4 ms after it or later never (18 of 18), and half were lost at about 5.3 ms. That is
+// LATE_SHARE. In a recording with a frame held up for 12 ms every second and a half, and one for 3 ms in between,
+// the count went up 13 times, the screen showed those 13 skips, and nothing was counted that the screen had not
+// shown (tools/sync-vs-screen.mjs makes such a recording).
 //
 // What is not counted, because it was wrong on that screen: the time the browser itself gives for each frame on the
 // screen (Element Timing: a mark of a few pixels given a fresh first paint in every frame; Chrome and Edge only).
@@ -32,10 +33,10 @@
 // had 340, and four in five of its reports were of frames shown in order. `sync=probe` asks it all the same, and
 // keeps what it says beside the count (stats().browser), as a second witness to a skip that was counted.
 //
-// What no page can see: a frame handed over in time that the system's own compositor did not put on the screen.
-// With frames drawn ahead his Dell still lost about one frame in 10 to 20 s that way, with nothing to show for it in
-// the page's clocks or the browser's times (AGENTS.md, the shown-frame point). Only a recording of the screen counts
-// those: tools/frame-truth.
+// What no page can see: a frame handed over in time that the browser or the system did not put on the screen. With
+// frames drawn ahead his Dell still lost about one frame in 10 to 20 s that way, and so did a page with nothing on it
+// but a frame counter (a native app lost none), with nothing to show for it in the page's clocks or the browser's
+// times. Only a recording of the screen counts those: tools/frame-truth.
 //
 // Beside that the monitor keeps the frames whose drawing took much longer than the usual, each with what the page
 // says it was doing: not on the mark's face (a long drawing that is ready before the next frame costs nothing), but

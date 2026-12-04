@@ -1,11 +1,11 @@
 {
   "fff": {
-    "history": "Werner Fenchel and Jakob Nielsen introduced pairs of pants in the 1930s–1940s as the atomic tiles from which every hyperbolic surface can be assembled. William Thurston popularized the construction in his 1978–1979 Princeton lecture notes, proving that gluing two congruent all-right hyperbolic hexagons along three alternating seam edges yields a unique metric for any positive triple of boundary lengths. Maryam Mirzakhani later built her 2007 Weil–Petersson volume recursion directly on this 3-funnel geometry via a generalized McShane identity.",
+    "history": "Werner Fenchel and Jakob Nielsen introduced pairs of pants in the 1930s–1940s as the atomic tiles from which every hyperbolic surface can be assembled. William Thurston popularized the construction in his 1978–1979 Princeton lecture notes, proving that gluing two congruent right-angled hyperbolic hexagons (each of area π, giving convex-core area 2π for χ = −1) along three alternating seam edges yields a unique metric for any positive triple of boundary lengths (L₁, L₂, L₃) > 0. Maryam Mirzakhani later built her 2007 Weil–Petersson volume recursion directly on this 3-funnel geometry via a generalized McShane identity.",
     "examples": [
-      "The symmetric pair of pants with all three cuff lengths equal to L = 2 arccosh(2) ≈ 2.6339, tiled by two equilateral right-angled hexagons.",
-      "A degenerate thin-neck pair of pants where one cuff shrinks toward zero while the remaining two flare wide, modelling the pinching boundary of moduli space.",
-      "The three-holed sphere Σ_{0,3} arising as the quotient of a rank-2 Fuchsian Schottky group pairing two pairs of disjoint semicircles in the upper half-plane.",
-      "Doubling a right-angled hyperbolic hexagon across its three seam arcs in the Poincaré disk to visualize the three closed waist geodesics and their flaring trumpets."
+      "The symmetric pair of pants with all three cuff lengths equal to L = 2 arccosh(2) ≈ 2.6339, tiled by two equilateral right-angled hexagons whose alternating cuff halves and seam arcs all have length arccosh(2) ≈ 1.3170.",
+      "A degenerate thin-neck pair of pants where one cuff shrinks toward zero (L₃ → 0) while the remaining two flare wide, pinching into the two-funnel, one-cusp pants ff∞ on the boundary of moduli space.",
+      "The three-holed sphere Σ_{0,3} arising as the quotient of a rank-2 Fuchsian Schottky group pairing 2 pairs (4 total) of mutually disjoint semicircles orthogonal to ℝ in ℍ² in non-crossing cyclic order (in contrast to the crossed pairing that yields of).",
+      "Doubling a right-angled hyperbolic hexagon across its three seam arcs (each determined by cosh(s_k) = (cosh(L_k/2) + cosh(L_i/2) cosh(L_j/2)) / (sinh(L_i/2) sinh(L_j/2))) in the Poincaré disk to visualize the three closed waist geodesics and their flaring trumpets."
     ],
     "applications": [
       "Parametrizing Teichmüller and moduli spaces of bordered Riemann surfaces via Fenchel–Nielsen length-twist coordinates in geometry and string-theory worldsheet integrals.",
@@ -15,24 +15,24 @@
     "personalConnections": "Thurston famously taught hyperbolic geometry with scissors, tape, and paper hexagons, showing students how six right angles in curved space miraculously close up. Mirzakhani used to sketch pairs of pants on giant sheets of butcher paper across her floor while hunting for simple closed geodesics. When you pull on a branching tree trunk or stretch a three-way plumbing T-joint in rubber, the saddle-shaped waist between the flares is the intuitive picture of this surface."
   },
   "star-star-star": {
-    "history": "As the reflection quotient of a doubled hexagon across its boundary mirrors, ∗∗∗ sits right at the bridge between classical hyperbolic trigonometry (studied by Lambert and Lobachevsky in the 18th–19th centuries) and Conway's orbifold calculus. John Conway highlighted it in The Symmetries of Things (p. 231) as the mirrored counterpart to closed surfaces, possessing finite area 2π yet a full 3-parameter family of shapes. In Fenchel–Nielsen theory, its three mirror boundaries behave like cuffs with zero twist freedom.",
+    "history": "As the reflection quotient of a doubled hexagon across its boundary mirrors, ∗∗∗ sits right at the bridge between classical hyperbolic trigonometry (studied by Lambert and Lobachevsky in the 18th–19th centuries) and Conway's orbifold calculus. John Conway highlighted it in The Symmetries of Things (p. 231) as the mirrored counterpart to closed surfaces, possessing finite area 2π (χ = −1) yet a full 3-parameter family of shapes. In Fenchel–Nielsen theory, its three closed mirror boundaries behave like cuffs with zero twist freedom.",
     "examples": [
-      "A symmetric 3-mirror pants orbifold built from two congruent right-angled hyperbolic hexagons with all three alternating boundary edges equal.",
-      "Doubling ∗∗∗ across its three geodesic mirror circles produces the closed genus-2 surface oo with an orientation-reversing reflection symmetry.",
-      "An asymmetric ∗∗∗ orbifold with one tiny mirror loop and two long mirror loops, illustrating a degenerate short waist in hyperbolic hexagon trigonometry."
+      "A symmetric 3-mirror pants orbifold built from two congruent equilateral right-angled hexagons (area π each, total 2π) whose three closed geodesic mirror loops all have perimeter L = 2 arccosh(2) ≈ 2.6339.",
+      "Doubling ∗∗∗ across its three geodesic mirror circles produces the closed genus-2 surface oo (χ = −2, area 4π) with an orientation-reversing reflection symmetry fixing three disjoint ovals.",
+      "An asymmetric ∗∗∗ orbifold with one tiny mirror loop and two long mirror loops, illustrating hyperbolic hexagon trigonometry where shrinking one mirror length forces the opposite perpendicular seam to diverge."
     ],
     "applications": [
       "Constructing real algebraic curves (M-curves) of genus 2 whose real locus consists of three disjoint ovals fixed by complex conjugation.",
       "Computing Dirichlet-to-Neumann eigenvalue bounds and Steklov spectra on compact hyperbolic surfaces with three geodesic boundary components.",
-      "Serving as a finite-area testbed for hyperbolic billiard dynamics where trajectories reflect elastically off three mutually disjoint geodesic walls."
+      "Serving as a finite-area testbed for hyperbolic billiard dynamics where trajectories stay confined inside a compact pair of pants and reflect elastically off three closed geodesic walls."
     ],
-    "personalConnections": "Conway loved ∗∗∗ because it looks like a pair of pants whose legs have been cleanly hemmed with mirrors instead of running off to infinity, letting you hold all 2π of its area in your hand. In physical intuition, imagine a curved triangular room whose three walls are convex-curved mirrors: every ray bounces back and forth cleanly without ever falling off an edge, yet you can still tune the length of each wall independently."
+    "personalConnections": "Conway loved ∗∗∗ because it looks like a pair of pants whose legs have been cleanly hemmed with mirrors instead of running off to infinity, letting you hold all 2π of its area in your hand. In physical intuition, imagine a finite-area curved pair of pants whose three circular hems are closed geodesic mirrors: every ray bounces back and forth cleanly without ever falling off an edge, yet you can still tune the perimeter of each mirror loop independently."
   },
   "ffi": {
-    "history": "Hybrid cusp-and-funnel surfaces entered systematic study in the mid-20th century through the theory of finitely generated Fuchsian groups of the second kind (Ahlfors, Bers, Beardon). Unlike finite-area punctured surfaces, ff∞ mixes parabolic and hyperbolic boundary elements in a single three-holed sphere. David Borthwick made these mixed pants central examples in his 2007 monograph Spectral Theory of Infinite-Area Hyperbolic Surfaces.",
+    "history": "Hybrid cusp-and-funnel surfaces entered systematic study in the mid-20th century through the theory of finitely generated Fuchsian groups of the second kind (Ahlfors, Bers, Beardon). Unlike finite-area punctured surfaces, ff∞ mixes parabolic and hyperbolic boundary elements in a single three-holed sphere (χ = −1, convex-core area 2π, 2D moduli). David Borthwick made these mixed pants central examples in his 2007 monograph Spectral Theory of Infinite-Area Hyperbolic Surfaces.",
     "examples": [
-      "The quotient of the upper half-plane by a subgroup generated by a parabolic translation z ↦ z + 1 and a hyperbolic dilation whose axes avoid each other.",
-      "A symmetric ff∞ pair of pants with two equal funnel cuffs L₁ = L₂ = 2 and one ideal vertex cusp, tiled by two right-angled pentagons with one ideal zero-angle vertex.",
+      "The quotient of the upper half-plane ℍ² by a rank-2 group generated by a parabolic translation z ↦ z + 1 and a hyperbolic dilation whose two paired disjoint semicircles lie inside the strip −1/2 < Re(z) < 1/2 (avoiding ∞ and all its translates).",
+      "A symmetric ff∞ pair of pants with two equal funnel cuffs L₁ = L₂ = 2 and one ideal vertex cusp, tiled by two congruent hyperbolic pentagons with four right angles (90°) and one ideal (0°) vertex (area 3π − 4(π/2) = π each, total convex-core area 2π).",
       "The limit of the three-funnel pants fff as the third cuff length L₃ → 0, pinching one trumpet neck into a sharp parabolic spike."
     ],
     "applications": [
@@ -43,11 +43,11 @@
     "personalConnections": "Borthwick uses ff∞ and its cousin f∞∞ as the cleanest laboratory to show students why adding even a single funnel destroys the discrete Laplacian spectrum and replaces it with scattering resonances. Picture a three-way river delta where two channels widen into infinite seas while the third narrows into an infinitely long, razor-thin creek."
   },
   "fii": {
-    "history": "Known as a one-funnel, two-cusp pair of pants, f∞∞ is the simplest orientable hyperbolic surface that retains both an infinite-area funnel and multiple parabolic cusps while depending on only a single continuous length parameter. It appears in the classification of elementary Fuchsian groups by Beardon and in spectral-resonance studies by Guillopé, Zworski, and Borthwick from the 1990s onward. Its 1D modulus makes it a canonical benchmark for resonance-counting asymptotics.",
+    "history": "Known as a one-funnel, two-cusp pair of pants, f∞∞ is the simplest orientable hyperbolic surface (χ = −1, convex-core area 2π) that retains both an infinite-area funnel and multiple parabolic cusps while depending on only a single continuous length parameter L > 0. It appears in the classification of elementary Fuchsian groups by Beardon and in spectral-resonance studies by Guillopé and Zworski (1995, 1997) and Borthwick (2007). Its 1D modulus makes it a canonical benchmark for resonance-counting asymptotics.",
     "examples": [
-      "A 1-parameter family of surfaces tiled by two hyperbolic quadrilaterals with three right angles and one ideal (0°) vertex, parametrized by the single side length L/2.",
-      "The cusp-pinch limit of ff∞ as the second funnel length shrinks to zero, leaving one open flare and two infinitely thin cusps.",
-      "A rank-2 Fuchsian group generated by two non-commuting parabolic elements whose product is hyperbolic with trace 2 cosh(L/2) > 2."
+      "A 1-parameter family of surfaces (convex-core area 2π) tiled by two congruent hyperbolic quadrilaterals with two right angles (90°) and two ideal (0°) vertices (each of area 2π − π/2 − π/2 = π), parametrized by the single half-cuff side length L/2 between the two right angles.",
+      "The cusp-pinch limit of ff∞ as the second funnel length shrinks to zero, leaving one open flare of length L and two parabolic cusps (and recovering the rigid thrice-punctured sphere ∞∞∞ as L → 0).",
+      "A rank-2 Fuchsian group generated by two non-commuting parabolic elements (such as z ↦ z + 2 and z ↦ z / (−(1 + cosh(L/2)) z + 1)) whose product is hyperbolic with |tr(P₁P₂)| = 2 cosh(L/2) > 2 around the lone funnel cuff of length L."
     ],
     "applications": [
       "Benchmarking fractal Weyl laws and explicit resonance distributions for the hyperbolic Laplacian with only one adjustable geometric parameter L.",
@@ -57,11 +57,11 @@
     "personalConnections": "Because f∞∞ has only one slider—the width L of its lone trumpet—researchers in spectral geometry treat it like a one-stringed instrument: pull L tight and resonances shift predictably, let L shrink to zero and you recover the rigid thrice-punctured sphere ∞∞∞. Intuitively, it resembles a pair of trousers with both ankles sewn shut into infinite needle tips while the waistband flares outward forever."
   },
   "ff": {
-    "history": "The hyperbolic cylinder (or funnel tube) is generated by the simplest non-trivial cyclic hyperbolic group: a single loxodromic element z ↦ λz in PSL(2, ℝ), studied since Poincaré's 1882 memoirs on Fuchsian groups. Though topologically just an annulus of Euler characteristic 0, its negative curvature forces the surface to flare exponentially on both sides of a unique closed waist geodesic. In modern spectral theory (Patterson 1976, Borthwick 2007), ff serves as the fundamental 'funnel end' model.",
+    "history": "The hyperbolic cylinder (or funnel tube) is generated by the simplest non-trivial cyclic hyperbolic group: a single hyperbolic (loxodromic) element z ↦ λz (λ = e^L > 1) in PSL(2, ℝ), studied since Poincaré's 1882 memoirs on Fuchsian groups. Though topologically an annulus of Euler characteristic χ = 0 (zero convex-core area), its negative curvature forces the surface to flare exponentially via ds² = dr² + (L/2π)² cosh²(r) dθ² on both sides of a unique closed waist geodesic r = 0 of length L. In modern spectral theory (Patterson 1976, Borthwick 2007), half of ff serves as the fundamental 'funnel end' model.",
     "examples": [
-      "Quotient of the upper half-plane H² by the cyclic scaling group ⟨z ↦ e^L z⟩, whose unique closed geodesic is the imaginary axis segment from i to e^L i.",
-      "A hyperbolic waist of length L = 2π (matching a unit circle in circumference) flaring rapidly into two symmetric hyperbolic trumpets.",
-      "Any individual funnel end chopped off along its cuff geodesic from a larger Schottky surface like fff or of, glued onto a collar."
+      "Quotient of the upper half-plane ℍ² by the cyclic scaling group ⟨z ↦ e^L z⟩, whose unique closed geodesic is the imaginary axis segment from i to e^L i of length L, separating two symmetric funnels (Re z > 0 and Re z < 0).",
+      "A hyperbolic waist of length L = 2π (matching a unit circle in circumference at r = 0) flaring exponentially with cross-sectional circumference 2π cosh(r) into two symmetric hyperbolic trumpets.",
+      "Half of ff (for r ≥ 0) models every individual funnel end chopped off along its cuff geodesic from a larger Schottky surface like fff or of, glued onto a hyperbolic collar."
     ],
     "applications": [
       "Acting as the exact local model for every infinite-area funnel end in the collar decomposition and resolvent construction of convex cocompact surfaces.",
@@ -71,25 +71,25 @@
     "personalConnections": "If you have ever tried to crochet a hyperbolic cylinder or pinch the waist of a saddle-shaped Pringles chip into a loop, you have felt the geometry of ff: there is a single tightest belt around the middle, and stepping away in either direction immediately gives you exponentially more room. Mathematicians love ff because its entire geometry and spectrum can be solved in closed form in half a page before tackling general Schottky surfaces."
   },
   "of": {
-    "history": "The one-holed torus Σ_{1,1} is one of the most celebrated spaces in 19th- and 21st-century geometry, first parametrized by Robert Fricke and Felix Klein in their 1897 Vorlesungen über die Theorie der automorphen Funktionen via three trace coordinates (x, y, z). In 1991, Greg McShane discovered a remarkable identity for the punctured case o∞ that Maryam Mirzakhani generalized in 2007 to arbitrary boundary length L > 0 on of. It is also the canonical rank-2 Fuchsian Schottky surface with crossed handle pairings.",
+    "history": "The one-holed torus Σ_{1,1} (χ = −1, convex-core area 2π, 3D moduli) is one of the most celebrated spaces in 19th- and 21st-century geometry, first parametrized by Robert Fricke and Felix Klein in their 1897 Vorlesungen über die Theorie der automorphen Funktionen via three trace coordinates satisfying x² + y² + z² − xyz = 2 − 2 cosh(L/2). In his 1991 Warwick PhD thesis (published in Inventiones Mathematicae in 1998), Greg McShane discovered a remarkable identity for the punctured case o∞ that Maryam Mirzakhani generalized in 2007 to arbitrary boundary length L > 0 on of. It is also the canonical rank-2 Fuchsian Schottky surface with crossed handle pairings.",
     "examples": [
-      "The symmetric one-holed torus with x = y = z, formed by gluing opposite sides of a hyperbolic quadrilateral with a single circular boundary hole.",
-      "Realizing of in the Poincaré disk via two hyperbolic translations whose axes cross inside the disk, leaving a single boundary circle of length L.",
-      "Degenerating L → 0 recovers the once-punctured torus o∞, while integer solutions to the Fricke–Klein cubic at L = 0 produce the famous Markoff triples (1,1,1), (1,2,5), (2,5,29)."
+      "The symmetric one-holed torus with x = y = z satisfying x²(x − 3) = 4 sinh²(L/4), formed by gluing opposite pairs of alternating seam sides of a right-angled hyperbolic octagon whose remaining four alternating sides form the single closed cuff of length L.",
+      "Realizing of in ℍ² as a rank-2 classical Schottky surface via two hyperbolic translations whose axes cross inside ℍ² (pairing 4 disjoint semicircles on ℝ in alternating cyclic order), leaving one boundary cuff of length L.",
+      "Degenerating L → 0 recovers the once-punctured torus o∞ (x² + y² + z² − xyz = 0), where rescaled integer solutions (x, y, z) = (3a, 3b, 3c) produce the famous Markoff triples (1,1,1), (1,1,2), (1,2,5), (1,5,13), (2,5,29) satisfying a² + b² + c² = 3abc."
     ],
     "applications": [
       "Modeling the character variety of SL(2, ℝ) representations of the free group F₂, where the action of the mapping class group SL(2, ℤ) exhibits both chaotic and ergodic regimes (Goldman 2003).",
-      "Proving Mirzakhani's length-sum identities and computing the Weil–Petersson volume V_{1,1}(L) = (L² + 4π²)/24.",
+      "Proving Mirzakhani's length-sum identities and computing the Weil–Petersson volume V_{1,1}(L) = (L² + 4π²)/48 in Mirzakhani's orbifold moduli-space convention (accounting for the generic ℤ₂ hyperelliptic involution, so V_{1,1}(0) = π²/12; or (L² + 4π²)/24 before dividing by |Aut| = 2).",
       "Serving as a core testing ground for Bowditch's Q-conditions and McShane-type identities in Teichmüller and Kleinian group theory."
     ],
     "personalConnections": "William Goldman spent decades exploring the dynamics of the mapping class group on Fricke–Klein's cubic surface, turning an 1897 algebraic equation into a playground of modern chaos theory. Mirzakhani's 2007 proof of V_{1,1}(L) starts right on of by dropping random geodesic rays from the boundary cuff and watching which ones hit themselves first. Think of a doughnut with a round bite taken out of its side—only now the bite keeps widening forever into an infinite curved horn."
   },
   "22f": {
-    "history": "Arising from the free product C₂ ∗ C₂ generated by two half-turns about distinct points in the hyperbolic plane, 22f is the minimal hyperbolic orbifold with both cone points and an open funnel. While Euclidean half-turns at any distance produce the flat frieze 22∞, separating two hyperbolic half-turns by distance d > 0 gives a loxodromic translation of length L = 2d along the axis joining them. It is the exact non-compact counterpart of the flat pillow-end and a staple of Fenchel–Nielsen orbifold trees.",
+    "history": "Arising from the free product C₂ ∗ C₂ generated by two half-turns about distinct points in the hyperbolic plane, 22f is the minimal hyperbolic orbifold with both cone points and an open funnel (χ = 0, zero convex-core area, 1D modulus). While Euclidean half-turns at any distance produce the flat frieze 22∞, separating two hyperbolic half-turns by distance d > 0 gives a hyperbolic (loxodromic) translation ab with |tr(ab)| = 2 cosh d and translation length L = 2d along the axis joining them. It is the exact non-compact counterpart of the flat pillow-end and a staple of Fenchel–Nielsen orbifold trees.",
     "examples": [
-      "Quotient of H² by two 180° rotations centered at i and e^d i along the imaginary axis, creating a funnel waist of length L = 2d between the two cone points.",
-      "A 'flattened' pair of pants obtained by squeezing two cuffs down onto a geodesic segment between two order-2 branch points while the third cuff stays open.",
-      "In the limit d → 0, the two order-2 cone points approach each other and degenerate toward the flat Euclidean frieze 22∞."
+      "Quotient of ℍ² by two 180° rotations centered at i and e^d i along the imaginary axis, creating a funnel waist of length L = 2d wrapped around the distance-d segment between the two cone points.",
+      "A 'flattened' pair of pants obtained by squeezing two cuffs down onto a doubled geodesic segment of length d between two order-2 branch points while the third cuff stays open of length L = 2d.",
+      "Rescaling the metric by 1/d² as d → 0 zooms into the flat Euclidean frieze 22∞ (where two half-turns at any spacing generate an infinite strip rather than a flaring funnel), whereas unrescaled d → 0 collides the two cone points."
     ],
     "applications": [
       "Acting as the terminal 'leaf cap' when a 180° symmetry cuts a hyperbolic cylinder or pants seam in half inside Fenchel–Nielsen orbifold trees.",
@@ -99,25 +99,26 @@
     "personalConnections": "In Conway's orbifold world, two order-2 cone points act like a folded seam that closes off a tube without needing any extra boundary—like pinching the end of a garden hose shut with a twist so water sprays out only the other end. The striking surprise for anyone comparing the flat frieze 22∞ to 22f is that in curved space, simply moving the two pins slightly farther apart makes the lone open end flare dramatically outward."
   },
   "23f": {
-    "history": "Erich Hecke introduced his one-parameter family of discrete groups G(λ) in 1936, generated by inversion z ↦ −1/z and translation z ↦ z + λ. While λ = 1 gives the classical finite-area modular group 23∞ and λ = 2 marks the parabolic threshold, pushing λ > 2 tears open the cusp into an infinite-area funnel, transforming the group into an infinite-area Hecke orbifold studied extensively by Borthwick and Patterson. Its limit set fractures from the entire real line into a fractal Cantor set whose Hausdorff dimension δ(λ) drops smoothly below 1.",
+    "history": "True 23f is the 1-parameter deformation of the modular surface 23∞ inside PSL(2, ℝ) representations of ℤ₂ ∗ ℤ₃ where the order-2 rotation a and order-3 rotation b are separated by hyperbolic distance d > arccosh(2/√3) ≈ 0.5493. Below this threshold lies the discrete triangle-group regime (reaching the modular cusp 23∞ at d = arccosh(2/√3), where i and e^{iπ/3} give parabolic ab); pushing d > arccosh(2/√3) makes ab hyperbolic with translation length L = 2 arccosh((√3/2) cosh d) > 0, opening the modular cusp into a geodesic funnel of length L with no cusp at all (χ = −1/6, convex-core area π/3). Crucially, this is distinct from Erich Hecke's group G(λ) = ⟨z ↦ −1/z, z ↦ z + λ⟩ for λ > 2, which keeps a parabolic cusp at ∞ alongside an order-2 point at i and a funnel—making G(λ) the orbifold 2∞f (χ = −1/2), not 23f.",
     "examples": [
-      "The Hecke group at λ = 2.5, whose fundamental domain in H² is bounded by |z| ≥ 1 and |Re z| ≤ 1.25, leaving two open vertical corridors to infinity.",
-      "Near the critical threshold λ = 2 + ε, where the limit set is a dense-looking Cantor dust of Hausdorff dimension just under 1 and long-lived scattering resonances cluster near the unitary axis.",
-      "As λ → ∞, the fundamental semicircles drift far apart, the limit-set dimension δ(λ) → 0, and the closed geodesics thin out exponentially."
+      "Explicit PSL(2, ℝ) family generated by a 180° rotation a about i and a 120° rotation b about e^d i for d > arccosh(2/√3) ≈ 0.5493: their product has |tr(ab)| = √3 cosh d > 2 and closes into a funnel cuff of length L = 2 arccosh((√3/2) cosh d).",
+      "The reflection-symmetric half-tile of 23f's convex core (area π/3) is a hyperbolic quadrilateral of area π/6 with three right angles (90°) and one 60° angle (at the order-3 cone point), where the half-cuff of length L/2 sits opposite the distance-d segment.",
+      "Taking the index-3 normal subgroup Γ³ ⊂ ℤ₂ ∗ ℤ₃ yields the 3-fold symmetric funnelled pillow 222f with cuff 3L, while the index-6 commutator subgroup [ℤ₂ ∗ ℤ₃, ℤ₂ ∗ ℤ₃] yields the symmetric one-holed torus of with cuff 6L.",
+      "As d → arccosh(2/√3)⁺ (L → 0⁺), the Cantor limit set on ℝ ∪ {∞} fills out with Hausdorff dimension δ(L) → 1 toward 23∞; as d → ∞ (L → ∞), the cone points pull apart and δ(L) → 0."
     ],
     "applications": [
-      "Serving as a prime 1-parameter model for studying how Patterson–Sullivan fractal dimension δ(λ) governs the spectral gap and resonance density of infinite-area surfaces.",
-      "Analyzing Rosen continued-fraction expansions with step size λ > 2 and their Diophantine approximation properties.",
-      "Demonstrating phase transitions in Fuchsian groups where an arithmetic lattice continuously deforms into a thin Schottky-like fractal group."
+      "Studying Patterson–Sullivan fractal dimension δ(L) < 1 and scattering resonances along Borthwick's 1-parameter convex-cocompact deformation of the modular orbifold, with leading resonance at s = δ(L).",
+      "Mapping the PSL(2, ℝ) representation variety of ℤ₂ ∗ ℤ₃ across the elliptic–parabolic–hyperbolic transition of ab (from triangle groups 23n to the modular cusp 23∞ to the funnelled orbifold 23f).",
+      "Contrasting pure-funnel modular deformations (23f, convex cocompact with Cantor limit set and no cusps) against mixed cusp-and-funnel Hecke groups G(λ) (2∞f for λ > 2, retaining a parabolic cusp at ∞)."
     ],
-    "personalConnections": "Hecke originally studied G(λ) while hunting for new Dirichlet series with functional equations, likely never imagining his clean parameter λ > 2 would become a favorite toy of 21st-century fractal spectral theorists. Watching an interactive plot of the limit set as λ crosses 2 feels like watching a solid crystal line abruptly shatter into infinitely fine dust. Even a slight stretch beyond λ = 2 turns the densely packed modular world into a sparse, echoing canyon."
+    "personalConnections": "Because PSL(2, ℤ) ≅ ℤ₂ ∗ ℤ₃ is rigid as a lattice (the modular cusp forces i and e^{iπ/3} to sit exactly arccosh(2/√3) ≈ 0.5493 apart), nudging the 2-fold and 3-fold pins even slightly farther apart breaks the cusp open into an infinite hyperbolic megaphone with a Cantor dust of limit points. That single parameter d lifts directly up the modular cover tower—turning 23∞ → 222∞ → o∞ into the 1-parameter funnelled chain 23f → 222f → of—while Hecke's famously named G(λ > 2) actually belongs to the cusped cousin 2∞f instead."
   },
   "222f": {
-    "history": "Just as every torus with one hole admits a hyperelliptic involution fixing the boundary and three interior points, the quotient of the Fricke–Klein space of by this involution yields the funnelled pillow 222f. With three order-2 cone points and one open funnel, it preserves the full 3D Teichmüller space of of while replacing the handle with a triangular pillow of half-turns. Its cusp limit (222∞) is the famous index-6 congruence quotient of the modular surface.",
+    "history": "Just as every torus with one hole admits a hyperelliptic involution fixing the boundary and three interior points, the quotient of the Fricke–Klein space of by this involution yields the funnelled pillow 222f. With three order-2 cone points and one open funnel (χ = −1/2, convex-core area π), it preserves the full 3D Teichmüller space of of while replacing the handle with a triangular pillow of half-turns. Its cusp limit 222∞ is the index-3 normal cover of the modular surface 23∞ corresponding to the power subgroup Γ³ ⊂ PSL(2, ℤ) (whereas Γ(2) of index 6 gives ∞∞∞).",
     "examples": [
-      "The symmetric funnelled pillow formed by doubling a hyperbolic quadrilateral with three right angles along two sides and leaving the opposite geodesic open.",
-      "Taking the ℤ/2ℤ hyperelliptic quotient of the one-holed torus of maps simple loops on the torus directly to arcs joining pairs of the three order-2 cone points.",
-      "In the limit where the funnel cuff length L → 0, 222f collapses onto the thrice-coned punctured sphere 222∞, double-covered by the once-punctured torus o∞."
+      "The reflection-symmetric funnelled pillow formed by doubling a right-angled hyperbolic pentagon (area π/2, giving convex-core area π) across four consecutive sides, turning three corners into 180° cone points and leaving the fifth side (of length L/2) open to form the funnel cuff of length L.",
+      "Taking the ℤ/2ℤ hyperelliptic quotient of the one-holed torus of maps simple closed geodesics on the torus directly to simple arcs joining pairs of the three order-2 cone points (halving their lengths).",
+      "In the limit where the funnel cuff length L → 0, 222f collapses onto the thrice-coned punctured sphere 222∞ (double-covered by o∞), while its 3-fold symmetric slice with cuff 3L is the index-3 normal cover (Γ³) of 23f with cuff L."
     ],
     "applications": [
       "Simplifying Fenchel–Nielsen coordinates on the one-holed torus of by reducing handle twists to straight reflection-symmetric seams between pairs of order-2 points.",
@@ -127,10 +128,10 @@
     "personalConnections": "Thurston and Birman–Hilden loved this hyperelliptic trick because turning a donut with a hole into a flat-looking pillow with three pins lets you see every complicated handle curve as a simple ribbon winding around three pegs. You can picture 222f as an old-fashioned sewn cushion whose fourth corner was left unstitched and stretched outward into an infinite hyperbolic megaphone."
   },
   "ffff": {
-    "history": "In 1887, Friedrich Schottky introduced the groups bearing his name by pairing 2g disjoint circles on the Riemann sphere via Möbius transformations; when those circles sit symmetrically orthogonal to the real axis, the quotient of H² is a sphere with funnels—for 3 generators (6 paired semicircles), the 4-funnel sphere ffff. Its 6-dimensional moduli space is governed by a single internal waist cut (length and twist) plus four independent cuff lengths, making it the simplest surface with an internal Fenchel–Nielsen twist parameter. In modern dynamics and spectral theory, ffff is the textbook example of a rank-3 classical Schottky surface.",
+    "history": "In 1887, Friedrich Schottky introduced the groups bearing his name by pairing 2g disjoint circles on the Riemann sphere via Möbius transformations; when those circles sit symmetrically orthogonal to the real axis, the quotient of ℍ² is a sphere with funnels—for 3 generators (3 pairs = 6 semicircles), the 4-funnel sphere ffff (χ = −2, convex-core area 4π). Its 6-dimensional moduli space is governed by a single internal waist cut (length and twist) plus four independent cuff lengths, making it the simplest surface with an internal Fenchel–Nielsen twist parameter. In modern dynamics and spectral theory, ffff is the textbook example of a rank-3 classical Schottky surface.",
     "examples": [
-      "A symmetric 4-funnel sphere constructed from three disjoint semicircles inside the unit semicircle in H² paired by Möbius maps, yielding a Cantor limit set.",
-      "Two identical pairs of pants glued along a narrow internal waist of length ℓ = 0.5 with a half-turn twist τ = π, flaring into four wide cuffs.",
+      "A symmetric 4-funnel sphere constructed from 3 pairs (6 total) of mutually disjoint semicircles orthogonal to ℝ in ℍ² paired in non-crossing cyclic order by three hyperbolic Möbius maps, yielding a Cantor limit set.",
+      "Two identical pairs of pants glued along a narrow internal waist of length ℓ = 0.5 with twist angle π (a half-cuff shift τ = ℓ/2 = 0.25 along the seam), flaring into four wide cuffs.",
       "The Teichmüller degeneration where the internal waist length ℓ → 0, pinching the 4-funnel sphere into two 2-funnel 1-cusp pants ff∞ kissing at a node."
     ],
     "applications": [
@@ -141,25 +142,25 @@
     "personalConnections": "Schottky originally built his paired-circle domains to uniformize algebraic curves without worrying about hyperbolic funnels, yet his circles became the standard gateway to fractal limit sets a century later. Whenever someone asks where twisting actually begins to matter in hyperbolic surfaces with open ends, ffff is the first answer: glue two pairs of trousers at the waist and give one pair a quarter-turn before stitching."
   },
   "oof": {
-    "history": "As a genus-2 surface with a single geodesic boundary, Σ_{2,1} (signature oof) occupies a pivotal place in Mirzakhani's 2007 thesis and subsequent Weil–Petersson volume papers. With 9 real moduli—four internal seam-and-twist pairs plus one boundary cuff length—it is the first bordered surface possessing multiple topologically distinct pants decompositions (separated vs. non-separated internal loops). Its closed cousin oo (6D) is recovered in the delicate limit where the boundary either closes to a cone point or caps off.",
+    "history": "As a genus-2 surface with a single geodesic boundary, Σ_{2,1} (signature oof; χ = −3, convex-core area 6π) occupies a pivotal place in Mirzakhani's 2007 thesis and subsequent Weil–Petersson volume papers. With 9 real moduli—four internal seam-and-twist pairs plus one boundary cuff length L—it is the first bordered surface possessing multiple topologically distinct pants decompositions (separating vs. non-separating internal loops). Its closed cousin oo (6D, area 4π) is obtained topologically by capping off the boundary disk (or via analytic continuation to L = 2πi), whereas shrinking L → 0 yields the once-punctured genus-2 surface oo∞ (8D, area 6π).",
     "examples": [
-      "Gluing a one-holed torus (of) to a pair of pants (fff) along one internal cuff, then gluing the other two legs of the pants together to create the second handle.",
-      "Decomposing oof into three pairs of pants along two disjoint non-separating curves, demonstrating a completely different Fenchel–Nielsen coordinate chart on the same 9D space.",
-      "As the boundary cuff length L → 0, oof approaches the once-punctured genus-2 surface Σ_{2,1} of finite area 6π."
+      "Separating decomposition: gluing two one-holed tori (of) onto two legs of a central pair of pants (fff) while leaving the third leg open as the funnel cuff of length L (3 pairs of pants, 4 internal cuts).",
+      "Non-separating decomposition: cutting oof along two disjoint non-separating curves into a 5-holed sphere and further into three pairs of pants, demonstrating a completely different Fenchel–Nielsen coordinate chart on the same 9D space.",
+      "As the boundary cuff length L → 0, oof approaches the once-punctured genus-2 surface oo∞ (finite area 6π), distinct from the bordered surface Σ_{2,1}(L) (convex-core area 6π with cuff L > 0) and the closed genus-2 surface oo (area 4π)."
     ],
     "applications": [
       "Demonstrating how the mapping class group acts by non-trivial local flips (elementary moves) between distinct pants decompositions in 9-dimensional Teichmüller space.",
-      "Computing explicit polynomial formulas for the Weil–Petersson volume V_{2,1}(L) in terms of the boundary cuff length L.",
+      "Computing the explicit Mirzakhani (2007) Weil–Petersson volume polynomial V_{2,1}(L) = (L² + 4π²)(L² + 12π²)(5L⁴ + 384π²L² + 6960π⁴) / 2211840 = L⁸/442368 + 29π²L⁶/138240 + 139π⁴L⁴/23040 + 169π⁶L²/2880 + 29π⁸/192.",
       "Studying the length statistics of simple vs. self-intersecting closed geodesics on higher-genus bordered surfaces."
     ],
     "personalConnections": "Because oof has two handles and one open mouth, it was one of the first non-trivial surfaces where Mirzakhani's counting theorem for simple closed geodesics showed a dramatic difference between separating loops (which cut off a torus) and non-separating loops (which leave the surface connected). Imagine a two-handled coffee mug whose rim stretches endlessly outward into hyperbolic space—yet there are still two completely different ways to slice it into pairs of pants."
   },
   "2fstar": {
-    "history": "Representing a hybrid hyperbolic pair of pants that blends all three open-and-singular boundary types—an elliptic order-2 cone point, a smooth closed geodesic mirror, and an open flaring funnel—2f∗ belongs to the extended Fenchel–Nielsen orbifold classification. Its 2-dimensional moduli space is governed strictly by the funnel cuff length and the mirror perimeter, with zero twist parameters. It arises naturally as an index-2 reflection quotient of symmetric two-cone, two-funnel surfaces.",
+    "history": "Representing a hybrid hyperbolic pair of pants that blends all three open-and-singular boundary types—an elliptic order-2 cone point, a smooth closed geodesic mirror ∗, and an open flaring funnel f (χ = −1/2, convex-core area π)—2f∗ belongs to the extended Fenchel–Nielsen orbifold classification. Its 2-dimensional moduli space is governed strictly by the funnel cuff length L_f and the mirror perimeter L_∗, with zero twist parameters. It arises naturally as the index-2 reflection quotient of a symmetric two-cone, two-funnel surface 22ff.",
     "examples": [
-      "The index-2 reflection quotient of the two-cone, two-funnel surface 22ff across its separating symmetry waist, which becomes the smooth closed mirror ∗.",
-      "A hyperbolic cylinder connecting a closed mirror circle ∗ of length L_* to a flaring funnel cuff f of length L_f, indented by a single order-2 cone point.",
-      "Holding L_* fixed while varying L_f sweeps a horizontal slice of its 2D moduli space, transitioning from a tight bottleneck to a broad funnel."
+      "The index-2 reflection quotient of a symmetric two-cone, two-funnel surface 22ff across its separating closed waist geodesic of length L_∗, which becomes the smooth closed mirror ∗.",
+      "Doubling a right-angled hyperbolic pentagon (area π/2, giving convex-core area π) with non-adjacent mirror and cuff half-sides L_∗/2 and L_f/2, whose common perpendicular b satisfies cosh b = coth(L_∗/2) coth(L_f/2) for any (L_∗, L_f) ∈ ℝ₊².",
+      "Holding L_∗ fixed while varying L_f sweeps a horizontal slice of the 2D moduli space, transitioning from a pinched mirror-collar regime (L_f → 0) to a broad funnel."
     ],
     "applications": [
       "Completing the elementary pants-with-mirror building blocks needed to decompose non-orientable or reflected infinite-area surfaces.",
@@ -169,11 +170,11 @@
     "personalConnections": "Orbifolds like 2f∗ look like exotic chimera creatures in Conway's zoo—part cone-hat, part mirror-wall, part infinite trumpet—yet their geometry stays surprisingly docile with just two independent length knobs. Picture a curved megaphone whose far side is sliced flat by a vertical mirror while a single sharp pin-point sits beside the throat."
   },
   "star-bar-3": {
-    "history": "∗|∗|∗ is the reflection group generated by inversions in three mutually disjoint geodesic mirrors in H² that do not intersect even at infinity. In 1989, Predrag Cvitanović and Bruno Eckhardt turned the closely related three-disk pinball billiard into the foundational paradigm of classical and quantum chaotic scattering, using cycle expansions of periodic orbits to compute scattering resonances. In hyperbolic geometry, Borthwick and Button analyzed ∗|∗|∗ as the simplest reflection Schottky orbifold, double-covered by the three-funnel pants fff.",
+    "history": "∗|∗|∗ is the reflection group generated by inversions in three mutually disjoint geodesic mirrors in ℍ² that do not intersect even at infinity (χ = −1/2, convex-core area π, 3D moduli). In 1989, Predrag Cvitanović and Bruno Eckhardt turned the closely related three-disk pinball billiard into the foundational paradigm of classical and quantum chaotic scattering, using cycle expansions of periodic orbits to compute scattering resonances. In hyperbolic geometry, Button (1998) proved that every Fuchsian Schottky group is classical, while Borthwick (2007, 2014) analyzed ∗|∗|∗ and its orientable double cover fff (the symmetric three-funnel Schottky surface) to explain scattering resonance chains.",
     "examples": [
-      "Three symmetric mutually disjoint geodesic mirrors in the Poincaré disk arranged with 3-fold rotational symmetry, enclosing a central equilateral right-angled hexagon.",
-      "A particle bouncing among three equally spaced circular bumpers, coded symbolically by an alphabet of three letters {1, 2, 3} with no consecutive repeats.",
-      "Moving two mirrors close together until their common perpendicular shrinks toward zero, generating cascades of long trapped orbits and near-cusp resonances."
+      "Three symmetric mutually disjoint geodesic mirrors in the Poincaré disk arranged with 3-fold rotational symmetry, enclosing a central equilateral right-angled hexagon of area π (= −2πχ) whose six sides all have length arccosh(2) ≈ 1.3170 (doubling to cuffs L = 2 arccosh(2) ≈ 2.6339 on fff).",
+      "A particle bouncing among three equally spaced mirrors, coded symbolically by an alphabet of three letters {1, 2, 3} with no consecutive repeats (branching factor 2, topological entropy ln 2).",
+      "Moving two mirrors close together until their common perpendicular shrinks toward zero, creating an ideal corner (∗|∞ half-cusp) and cascades of long trapped orbits and near-cusp resonances."
     ],
     "applications": [
       "Computing semiclassical Gutzwiller trace formulas and Ruelle–Pollicott scattering resonances via Cvitanović's cycle-expansion method in quantum chaos and chemical reaction dynamics.",

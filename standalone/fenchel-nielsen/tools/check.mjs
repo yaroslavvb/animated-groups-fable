@@ -102,6 +102,18 @@ const checkedPrint = (page) => page.evaluate(() => {
 });
 /** The main picture: 'pattern' or 'surface' (the tabs at its head; on a narrow screen only the main one is shown). */
 const mainTab = async (page, tab) => { await page.evaluate((tab) => window.fn.setMain(tab), tab); await waitFrames(page, 2); };
+/**
+ * The scissors, pressed where they stand: in the bar only while the Surface tab is up (his ask, Fri 4 Dec 2026: "the
+ * "cut" button should be hidden and only appear when the "Surface" tab is active"). A check that stands on the
+ * pattern goes to that tab for the press and comes back to the pattern; the cutting stays as it was pressed.
+ * how: 'click' or 'tap'.
+ */
+const scissors = async (page, how = 'click') => {
+  const was = await page.evaluate(() => window.fn.state().main);
+  if (was !== 'surface') await mainTab(page, 'surface');
+  await page[how]('#dec');
+  if (was !== 'surface') await mainTab(page, was);
+};
 // (at rest: nothing moves, and the names, which come up a little after the pattern stops, stand)
 const rest = async (page) => { await page.waitForFunction(() => { const s = window.fn.state(); return !s.moving && !s.settling; }, null, { timeout: 15000 }); await waitFrames(page, 2); };
 /** css position of the copy of cone point f nearest the pattern's centre */
@@ -168,8 +180,9 @@ section('a desktop + dragging: the pattern slides, the surface turns', async () 
   await waitFrames(page, 2);
   st = await state(page);
   ok(st.print === 'commas' && /&print=commas$/.test(st.address) && st.pane, 'chosen from the list, the print is the commas, and the address says so', `(${st.address})`);
-  // (what cuts the surface is behind Decompose since Thu 3 Dec 2026: pressed here, for all that follows)
-  await page.click('#dec');
+  // (what cuts the surface is behind the scissors since Thu 3 Dec 2026, and the scissors are on the Surface tab
+  // since Fri 4 Dec: pressed there, for all that follows)
+  await scissors(page);
   await page.waitForFunction(() => window.fn.state().dec);
   await waitFrames(page, 2);
   st = await state(page);
@@ -2765,16 +2778,16 @@ section('the picture first: phone', async () => {
   g = await P.evaluate(() => {
     const r = (q) => document.querySelector(q).getBoundingClientRect(), m = r('#slot-main'), bar = r('.win-bar');
     const tabs = [...document.querySelectorAll('.tab')].map((b) => ({ t: b.textContent, r: b.getBoundingClientRect(), on: b.getAttribute('aria-selected') })), dec = r('#dec'), info = r('#info-btn'), icon = r('#print-pick');
-    const pick = document.getElementById('print-pick'), menu = document.getElementById('print-menu'), b2 = document.getElementById('reset2'), r2 = b2.getBoundingClientRect(), all = [...tabs.map((x) => x.r), dec, info, icon];
+    const pick = document.getElementById('print-pick'), menu = document.getElementById('print-menu'), b2 = document.getElementById('reset2'), r2 = b2.getBoundingClientRect(), all = [...tabs.map((x) => x.r), info, icon];
     const hit = document.elementFromPoint(icon.left + icon.width / 2, icon.top + icon.height / 2);
     return { tabs: tabs.map((x) => x.t + ':' + x.on).join(' '), dec: (document.getElementById('dec').querySelector('svg') && !document.getElementById('dec').textContent.trim() ? 'scissors' : document.getElementById('dec').textContent) + ':' + document.getElementById('dec').getAttribute('aria-pressed'),
       under: all.every((q) => q.top >= m.bottom && q.bottom <= bar.bottom + 0.5 && q.left >= bar.left && q.right <= bar.right + 0.5),
-      order: tabs[0].r.left - bar.left < 12 && tabs[0].r.right <= tabs[1].r.left + 1 && tabs[1].r.right <= icon.left && icon.right <= info.left + 1 && info.right <= dec.left + 1 && bar.right - dec.right < 12,
+      order: tabs[0].r.left - bar.left < 12 && tabs[0].r.right <= tabs[1].r.left + 1 && tabs[1].r.right <= icon.left && icon.right <= info.left + 1 && bar.right - info.right < 12, decGone: dec.width === 0 && dec.height === 0 && getComputedStyle(document.getElementById('dec')).display === 'none',
       tall: all.map((q) => Math.round(q.height)), pickTag: pick.tagName, popup: pick.getAttribute('aria-haspopup'), menuHidden: !!menu && menu.hidden,
       iconW: icon.width, iconSvg: !!document.querySelector('#print-pick svg'), iconText: pick.textContent.replace(/\s+/g, ' ').trim().length > 0, hit: hit && (hit.closest('#print-pick')?.id || hit.id), opts: menu ? [...menu.querySelectorAll('.print-opt .print-name')].map((o) => o.textContent).join('|') : '',
       r2: { w: r2.width, h: r2.height, svg: !!b2.querySelector('svg'), text: b2.textContent.trim(), label: b2.getAttribute('aria-label'), onPic: r2.top >= m.top && r2.bottom <= m.bottom && r2.right <= m.right && r2.left > m.left + m.width / 2 && r2.top < m.top + 60 } };
   });
-  ok(g.tabs === 'Pattern:true Surface:false' && g.dec === 'scissors:false' && g.under && g.order && Math.min(...g.tall) >= 36, 'Pattern and Surface are under the picture, at the left of one bar; at its far end the print, the ⓘ and, last, the scissors; each large enough to tap', `(${g.tabs} ${g.dec}; ${g.tall.join(', ')} px tall)`);
+  ok(g.tabs === 'Pattern:true Surface:false' && g.dec === 'scissors:false' && g.decGone && g.under && g.order && Math.min(...g.tall) >= 36, 'Pattern and Surface are under the picture, at the left of one bar; at its far end the print and the ⓘ, each large enough to tap; the scissors are not in it while the pattern is up (his ask, Fri 4 Dec 2026)', `(${g.tabs} ${g.dec}; ${g.tall.join(', ')} px tall)`);
   ok(g.pickTag === 'BUTTON' && g.popup === 'menu' && g.menuHidden && g.iconSvg && !g.iconText && g.iconW <= 44 && g.hit === 'print-pick' && g.opts === 'Voronoi chainmail|Commas|Weave|Kagome|Pebbles|Fluid', 'the print is behind an icon button in the bar that opens the custom print popover menu', `(the icon is ${Math.round(g.iconW)} px wide; the menu: ${g.opts})`);
   await pickPrint(P, 'weave'); await P.waitForFunction(() => window.fn.state().print === 'weave' && !window.fn.state().moving); await waitFrames(P, 2);
   st = await state(P);
@@ -2806,14 +2819,14 @@ section('the picture first: phone', async () => {
   await P.evaluate(() => { document.getElementById('notes').open = false; window.scrollTo(0, 0); }); await waitFrames(P, 2);
   await P.tap('#info-btn'); await P.waitForFunction(() => window.fn.state().info === false); await waitFrames(P, 2);
   ok(!(await seen('#info')) && samePlace(before, await placeOf(P)), 'and the ⓘ pressed again puts its words away: the picture is where it was');
-  await P.tap('#dec'); await P.waitForFunction(() => window.fn.state().dec === true); await waitFrames(P, 2);
+  await scissors(P, 'tap'); await P.waitForFunction(() => window.fn.state().dec === true); await waitFrames(P, 2);
   g = await P.evaluate(() => {
     const r = (q) => document.querySelector(q).getBoundingClientRect(), m = r('#slot-main'), bar = r('.win-bar'), c = r('#cut'), f = r('#feats'), s = window.fn.state();
     return { dec: s.dec, pressed: document.getElementById('dec').getAttribute('aria-pressed'), address: s.address, chips: document.querySelectorAll('.feat').length, featsUnder: f.top - bar.bottom, sub: document.getElementById('sub3').innerText, status: document.getElementById('status').innerText,
       cutOn: c.top >= m.top && c.bottom <= m.bottom && c.left >= m.left, cutFoot: m.bottom - c.bottom, cutLeft: c.left - m.left, cutSize: [c.width, c.height], cutHost: document.getElementById('cut').parentElement.id, empty: (document.querySelector('.cards .empty') || {}).innerText || '',
       inSight: r('#bench').bottom <= window.innerHeight, y: window.scrollY, sw: document.documentElement.scrollWidth, vw: window.innerWidth };
   });
-  ok(g.dec && g.pressed === 'true' && /&dec=1$/.test(g.address) && g.chips === 4 && g.featsUnder >= 0 && g.featsUnder < 16 && /Tap two features/.test(g.sub) && /It takes 1 cut/.test(g.status) && /No cuts yet/.test(g.empty) && (await seen('#startover')), 'a tap on Decompose brings what cuts the surface: the four features right under the bar, what to do, what the page says, Start over, and the place of the cards', `(the features ${Math.round(g.featsUnder)} px under the bar; ${g.address})`);
+  ok(g.dec && g.pressed === 'true' && /&dec=1$/.test(g.address) && g.chips === 4 && g.featsUnder >= 0 && g.featsUnder < 16 && /Tap two features/.test(g.sub) && /It takes 1 cut/.test(g.status) && /No cuts yet/.test(g.empty) && (await seen('#startover')) && !(await seen('#dec')), 'the scissors, pressed on the Surface tab, bring what cuts the surface, and it stays when the pattern is looked at again, where they are out of the bar: the four features right under the bar, what to do, what the page says, Start over, and the place of the cards', `(the features ${Math.round(g.featsUnder)} px under the bar; ${g.address})`);
   ok(g.cutOn && g.cutHost === 'stage2' && g.cutFoot >= 0 && g.cutFoot < 20 && g.cutLeft >= 0 && g.cutLeft < 20 && g.cutSize[0] >= 60 && g.cutSize[1] >= 36, 'and Cut, on the picture: at its foot on the left, right over the bar and the features', `(${Math.round(g.cutFoot)} px from the foot, ${Math.round(g.cutLeft)} px from the left)`);
   ok(samePlace(before, await placeOf(P)) && g.inSight && g.y === 0 && g.sw <= g.vw, 'the picture has not moved and is as large as it was: nothing of all that stands over it; and it is all in sight');
   a2 = await discAt(P, 0); const b2 = await discAt(P, 1);
@@ -2826,9 +2839,9 @@ section('the picture first: phone', async () => {
   ok(st.cuts.length === 1 && g.cards === 1 && g.sliders === 2 && g.chips === 5 && g.cardsUnder && samePlace(before, await placeOf(P)), 'Cut cuts: a card with a Length and a Twist under the window, a chip for the cut in the row, and the picture where it was');
   ok(!/dec=/.test(st.address), 'an address with a cut that was made says nothing of Decompose: it is pressed wherever there is such a cut', `(${st.address})`);
   const cutAddr = st.address;
-  await P.tap('#dec'); await P.waitForFunction(() => window.fn.state().dec === false); await waitFrames(P, 2);
+  await scissors(P, 'tap'); await P.waitForFunction(() => window.fn.state().dec === false); await waitFrames(P, 2);
   st = await state(P);
-  ok(!st.dec && st.cuts.length === 1 && st.sel.length === 0 && /&dec=0$/.test(st.address) && !(await seen('#feats')) && !(await seen('#cut')) && !(await seen('.card')) && !(await seen('#status')) && samePlace(before, await placeOf(P)), 'pressed again, Decompose puts all of it away; the cut that was made stays, and the address says the page is plain', `(${st.address})`);
+  ok(!st.dec && st.cuts.length === 1 && st.sel.length === 0 && /&dec=0$/.test(st.address) && !(await seen('#feats')) && !(await seen('#cut')) && !(await seen('.card')) && !(await seen('#status')) && samePlace(before, await placeOf(P)), 'pressed again on the Surface tab, the scissors put all of it away; the cut that was made stays, and the address says the page is plain', `(${st.address})`);
   const plainAddr = st.address;
   await P.tap('#info-btn'); await P.waitForFunction(() => window.fn.state().info === true); await waitFrames(P, 2);
   g = await P.evaluate(() => { const el = document.getElementById('info'), r = el.getBoundingClientRect(), bar = document.querySelector('.win-bar').getBoundingClientRect(); return { text: el.innerText.replace(/\s+/g, ' ').trim(), under: r.top - bar.bottom, inSight: r.bottom <= window.innerHeight, names: [...el.querySelectorAll('.names b')].map((b) => b.textContent + ':' + b.style.color).join(' '), btn: document.getElementById('info-btn').getAttribute('aria-expanded'), address: window.fn.state().address }; });
@@ -2869,9 +2882,10 @@ section('the picture first: phone', async () => {
   ok(st.dec && st.sel.length === 2 && (await seenOn(P, '#cut')), 'and one whose address has two features chosen has Decompose pressed, with the two chosen', `(${st.address})`);
   await xc.close();
   ({ ctx: xc, page: P } = await open({ viewport: { width: 390, height: 700 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, '', true, true));
+  await P.tap('#tab-surface'); await rest(P);
   await P.tap('#dec'); await P.waitForFunction(() => window.fn.state().dec === true); await waitFrames(P, 2);
   g = await P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); return { y: window.scrollY, bench: r('#bench').bottom, top: r('#slot-main').top, vh: window.innerHeight }; });
-  ok(g.y > 0 && g.bench <= g.vh && g.top >= 0, 'on a short screen (390 by 700) the page moves up just far enough to show what Decompose brought, and the whole picture stays in sight', `(the page moved ${Math.round(g.y)} px; the features and the line end at ${Math.round(g.bench)} of ${g.vh}; the picture begins at ${Math.round(g.top)})`);
+  ok(g.y > 0 && g.bench <= g.vh && g.top >= 0, 'on a short screen (390 by 700), with the Surface up, the page moves up just far enough to show what the scissors brought, and the whole picture stays in sight', `(the page moved ${Math.round(g.y)} px; the features and the line end at ${Math.round(g.bench)} of ${g.vh}; the picture begins at ${Math.round(g.top)})`);
   await xc.close();
 }, 22);
 
@@ -2884,11 +2898,14 @@ section('the picture first: widths, desktop, simple', async () => {
     const got = [];
     for (const w of [448, 430, 412, 393, 390, 375, 360, 320]) {
       ({ ctx: xc, page: P } = await open({ viewport: { width: w, height: 800 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, '', true, true));
-      await P.tap('#dec'); await P.waitForFunction(() => window.fn.state().dec === true); await waitFrames(P, 2);
-      got.push(await P.evaluate((w) => { const bar = document.querySelector('.win-bar').getBoundingClientRect(), kids = [...document.querySelectorAll('.win-bar .tabs, .win-bar .btn-icon')].map((el) => el.getBoundingClientRect()); const tops = kids.map((k) => k.top + k.height / 2); const word = (b) => { const r = document.createRange(); r.selectNodeContents(b); const t = r.getBoundingClientRect(), o = b.getBoundingClientRect(); return t.left >= o.left + 2 && t.right <= o.right - 2; }; return { w, line: Math.max(...tops) - Math.min(...tops) < 3, inside: kids.every((k) => k.left >= bar.left - 0.5 && k.right <= bar.right + 0.5 && k.top >= bar.top && k.bottom <= bar.bottom), flow: document.documentElement.scrollWidth <= window.innerWidth, least: Math.round(Math.min(...kids.map((k) => k.width))), words: [...document.querySelectorAll('.win-bar .tab')].every(word), end: Math.round(bar.right - kids[kids.length - 1].right) }; }, w));
+      // (the bar of the pattern: the print and the ⓘ; the bar of the Surface: the ⓘ and the scissors, pressed here)
+      for (const tab of ['pattern', 'surface']) {
+      if (tab === 'surface') { await P.tap('#tab-surface'); await rest(P); await P.tap('#dec'); await P.waitForFunction(() => window.fn.state().dec === true); await waitFrames(P, 2); }
+      got.push(await P.evaluate(([w, tab]) => { const bar = document.querySelector('.win-bar').getBoundingClientRect(), shown = [...document.querySelectorAll('.win-bar .tabs, .win-bar .btn-icon')].filter((el) => el.getBoundingClientRect().width > 0), kids = shown.map((el) => el.getBoundingClientRect()); const tops = kids.map((k) => k.top + k.height / 2); const word = (b) => { const r = document.createRange(); r.selectNodeContents(b); const t = r.getBoundingClientRect(), o = b.getBoundingClientRect(); return t.left >= o.left + 2 && t.right <= o.right - 2; }; return { w, tab, has: shown.map((el) => el.id || 'tabs').join(' '), line: Math.max(...tops) - Math.min(...tops) < 3, inside: kids.every((k) => k.left >= bar.left - 0.5 && k.right <= bar.right + 0.5 && k.top >= bar.top && k.bottom <= bar.bottom), flow: document.documentElement.scrollWidth <= window.innerWidth, least: Math.round(Math.min(...kids.map((k) => k.width))), words: [...document.querySelectorAll('.win-bar .tab')].every(word), end: Math.round(bar.right - kids[kids.length - 1].right) }; }, [w, tab]));
+      }
       await xc.close();
     }
-    ok(got.every((x) => (x.line || x.w < 360) && x.inside && x.flow && x.words && x.least >= 30 && x.end >= 0 && x.end <= 8), 'from 448 px down to 360 the bar is one line that ends with the scissors at the window\'s edge; its words are whole, with room round them, and everything in it is inside the window (at 320 px the three icons take a line of their own)', `(${got.map((x) => x.w + (x.inside && x.flow && x.words ? '' : '!') + (x.line ? '' : ' in two lines') + ':' + x.least).join(' ')}: the narrowest thing to tap, px)`);
+    ok(got.length === 16 && got.every((x) => (x.line || x.w < 360) && x.inside && x.flow && x.words && x.least >= 30 && x.end >= 0 && x.end <= 8 && x.has === (x.tab === 'pattern' ? 'tabs print-pick info-btn' : 'tabs info-btn dec')), 'from 448 px down to 360 the bar is one line that ends at the window\'s edge: with the print and the ⓘ while the pattern is up, with the ⓘ and the scissors while the Surface is; its words are whole, with room round them, and everything in it is inside the window (at 320 px the icons take a line of their own)', `(${got.map((x) => x.w + x.tab[0] + (x.inside && x.flow && x.words ? '' : '!') + (x.line ? '' : ' in two lines') + ':' + x.least).join(' ')}: the narrowest thing to tap, px; p the pattern's bar, s the Surface's)`);
   }
   const desk = { viewport: { width: 1440, height: 900 } };
   ({ ctx: xc, page: P } = await open(desk, '', true, true));
@@ -2904,7 +2921,7 @@ section('the picture first: widths, desktop, simple', async () => {
     // (since Fri 4 Dec 2026 a tap on a mark plays that point's turn while the scissors are off, and the pointer is a
     // hand over it for that; until then the pointer stayed as it was. The turn ends on the picture it began as.)
     await rest(P);
-    await P.click('#dec'); await P.waitForFunction(() => window.fn.state().dec === true); await waitFrames(P, 2);
+    await scissors(P); await P.waitForFunction(() => window.fn.state().dec === true); await waitFrames(P, 2);
     const pt2 = await discAt(P, 0);
     await P.mouse.move(pt2[0] + 1, pt2[1] + 1); await P.mouse.move(pt2[0], pt2[1]); await waitFrames(P, 2);
     const cur1 = await P.evaluate(() => document.getElementById('c2').style.cursor);
@@ -2921,7 +2938,7 @@ section('the picture first: widths, desktop, simple', async () => {
     await P.keyboard.press('Escape'); await P.waitForFunction(() => window.fn.state().info === false); await waitFrames(P, 2);
     ok(!(await seenOn(P, '#info')) && !(await state(P)).info, 'Escape puts it away');
   }
-  await P.click('#dec'); await P.waitForFunction(() => window.fn.state().dec === false); await waitFrames(P, 2);
+  await scissors(P); await P.waitForFunction(() => window.fn.state().dec === false); await waitFrames(P, 2);
   const d2 = await lay();
   ok(Math.abs(d2.cx - d2.mid) < 2 && Math.abs(d2.mw - d0.mw) < 1.5 && Math.abs(d2.mh - d0.mh) < 1.5 && !d2.c3 && !d2.cards, 'Decompose let go: the one picture, back in the middle, as large as it opened');
   await xc.close();
@@ -2939,30 +2956,92 @@ section('the picture first: widths, desktop, simple', async () => {
 // ---- the scissors and the names (his note of the evening of Thu 3 Dec 2026: "The cut icon can move to the end in
 // the bottom controls, and the Fenchel Nielsen at the top, it can be removed. So have just one instance of the icon.
 // I think we're gradually refactoring this to a general or default atlas, so cutting is a secondary functionality.")
+// And his ask of Fri 4 Dec 2026: "the "cut" button should be hidden and only appear when the "Surface" tab is
+// active". The bar of the pattern is the print and the ⓘ, the bar of the Surface the ⓘ and the scissors. What goes
+// is the button, not the cutting: pressed on the Surface, it stays on when the pattern is looked at again.
 section('the scissors and the names', async () => {
   const phone = { viewport: { width: 448, height: 900 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+  const seen = (pg, sel) => pg.evaluate((sel) => { const el = document.querySelector(sel); if (!el) return false; const r = el.getBoundingClientRect(), cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; }, sel);
+  const barOf = (pg) => pg.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), d = r('#dec'), bar = r('.win-bar'), tabs = r('.win-bar .tabs'), b = document.getElementById('dec'), kids = [...document.querySelectorAll('.win-bar .tabs, .win-bar .btn-icon')].filter((el) => el.getBoundingClientRect().width > 0);
+    const at = d.width > 0 ? document.elementFromPoint(d.left + d.width / 2, d.top + d.height / 2) : null;
+    return { end: bar.right - d.right, after: tabs.right <= d.left + 1, last: kids[kids.length - 1] === b, order: kids.map((el) => el.id || 'tabs').join(' '), inBar: d.top >= bar.top && d.bottom <= bar.bottom + 0.5, size: [d.width, d.height], display: getComputedStyle(b).display, hit: !!at && !!at.closest('#dec'), svg: !!b.querySelector('svg'), text: b.textContent.trim(), label: b.getAttribute('aria-label'), pressed: b.getAttribute('aria-pressed'), word: /Decompose/.test(document.querySelector('.win-bar').textContent), pairs: document.querySelectorAll('.btn-scissors').length, top: !!document.getElementById('dec-top'), head: [...document.querySelectorAll('.title-row > *')].filter((el) => !el.classList.contains('head-gap') && el.getBoundingClientRect().width > 0).map((el) => el.id || el.tagName.toLowerCase()).join(' '), flow: document.documentElement.scrollWidth <= window.innerWidth, main: window.fn.state().main, dec: window.fn.state().dec }; });
+  const twoUp = (pg) => pg.evaluate(() => ['c2', 'c3'].every((id) => { const r = document.getElementById(id).getBoundingClientRect(); return r.width > 50 && r.right > 0 && r.left < window.innerWidth; }));
   const { ctx: xc, page: P } = await open(phone, 'k=33333', true, true);
   await rest(P);
   const namesUp = () => P.evaluate(() => window.fn.names().filter((t) => t.goal > 0).length);
-  let g = await P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), d = r('#dec'), bar = r('.win-bar'), tabs = r('.win-bar .tabs'), b = document.getElementById('dec'), kids = [...document.querySelectorAll('.win-bar .tabs, .win-bar .btn-icon')].filter((el) => el.getBoundingClientRect().width > 0);
-    return { end: bar.right - d.right, after: tabs.right <= d.left + 1, last: kids[kids.length - 1] === b, order: kids.map((el) => el.id || 'tabs').join(' '), inBar: d.top >= bar.top && d.bottom <= bar.bottom + 0.5, size: [d.width, d.height], svg: !!b.querySelector('svg'), text: b.textContent.trim(), label: b.getAttribute('aria-label'), pressed: b.getAttribute('aria-pressed'), word: /Decompose/.test(document.querySelector('.win-bar').textContent), pairs: document.querySelectorAll('.btn-scissors').length, top: !!document.getElementById('dec-top'), head: [...document.querySelectorAll('.title-row > *')].filter((el) => !el.classList.contains('head-gap') && el.getBoundingClientRect().width > 0).map((el) => el.id || el.tagName.toLowerCase()).join(' ') }; });
-  ok(g.end >= 0 && g.end < 12 && g.after && g.last && g.order === 'tabs print-pick info-btn dec' && g.inBar && g.size[0] >= 30 && g.size[1] >= 36 && g.svg && g.text === '' && !g.word && /^Cut the surface/.test(g.label) && g.pressed === 'false', 'a pair of scissors stands at the far end of the bar under the picture, the last of its icons (the print, the ⓘ, the scissors), with its name for a reader', `(${Math.round(g.end)} px from the bar's right; ${Math.round(g.size[0])} by ${Math.round(g.size[1])} px; the bar: ${g.order})`);
-  ok(g.pairs === 1 && !g.top && g.head === 'h1 toy theme', 'and it is the one pair on the page: none after the title any more', `(the title's row: ${g.head})`);
+  let g = await barOf(P);
+  ok(g.main === 'pattern' && g.order === 'tabs print-pick info-btn' && g.display === 'none' && g.size[0] === 0 && g.size[1] === 0 && !g.word && g.pressed === 'false' && g.flow, 'while the pattern is the picture there are no scissors in the bar under it: its icons are the print and the ⓘ', `(the bar: ${g.order})`);
+  ok(g.pairs === 1 && !g.top && g.head === 'h1 toy theme', 'and the page has one pair, in that bar: none after the title any more', `(the title's row: ${g.head})`);
   ok((await namesUp()) === 0, 'until it is pressed the pattern carries no names');
-  await mainTab(P, 'surface'); await rest(P);
-  ok((await named(P)) === '' && (await P.locator('#labels3 .fig-label.is-cut').count()) === 0, 'nor does the figure');
+  await P.tap('#tab-surface'); await rest(P);
+  g = await barOf(P);
+  ok(g.main === 'surface' && g.end >= 0 && g.end < 12 && g.after && g.last && g.order === 'tabs info-btn dec' && g.inBar && g.size[0] >= 30 && g.size[1] >= 36 && g.hit && g.svg && g.text === '' && !g.word && /^Cut the surface/.test(g.label) && g.pressed === 'false' && g.flow, 'a tap on the Surface tab brings a pair of scissors to the far end of the bar, the last of its icons (the ⓘ, the scissors), with its name for a reader', `(${Math.round(g.end)} px from the bar's right; ${Math.round(g.size[0])} by ${Math.round(g.size[1])} px; the bar: ${g.order})`);
+  ok((await named(P)) === '' && (await P.locator('#labels3 .fig-label.is-cut').count()) === 0, 'the figure carries no names yet either');
   await P.tap('#dec'); await rest(P);
   let st = await state(P);
-  g = await P.evaluate(() => document.getElementById('dec').getAttribute('aria-pressed'));
-  ok(st.dec && g === 'true' && /[&]dec=1/.test(st.address), 'the scissors turn the cutting on, with the Surface in front as well: they show it, and the address says so', `(${st.address})`);
+  g = await barOf(P);
+  ok(st.dec && g.pressed === 'true' && /[&]dec=1/.test(st.address), 'the scissors turn the cutting on: they show it, and the address says so', `(${st.address})`);
   ok((await named(P)) === 'P3 Q3 R3 S3 T3', 'now the figure names its cone points', `(${await named(P)})`);
-  await mainTab(P, 'pattern'); await rest(P);
-  ok((await namesUp()) === 5, 'and so does the pattern', `(${await namesUp()} names)`);
+  await P.tap('#tab-pattern'); await rest(P);
+  g = await barOf(P); st = await state(P);
+  ok((await namesUp()) === 5 && st.dec && g.dec && g.pressed === 'true' && g.order === 'tabs print-pick info-btn' && g.display === 'none' && (await seen(P, '#feats')) && (await seen(P, '#cut')) && /[&]dec=1/.test(st.address) && !/tab=/.test(st.address), 'back on the pattern the cutting is still on: the pattern names its cone points too, the features to tap and Cut are there; only the scissors are out of the bar again', `(${await namesUp()} names; the bar: ${g.order}; ${st.address})`);
+  {
+    const a = await discAt(P, 0), b = await discAt(P, 1);
+    await P.touchscreen.tap(a[0], a[1]); await P.touchscreen.tap(b[0], b[1]); await P.waitForFunction(() => window.fn.state().sel.join() === 'f0,f1');
+    await P.tap('#cut'); await rest(P);
+    st = await state(P);
+    ok(st.cuts.length === 1 && st.main === 'pattern' && (await seen(P, '.card')), 'and the surface is cut there as before: two taps in the pattern, then Cut', `(${st.cuts.length} cut)`);
+  }
+  const cutAddr = st.address;
+  await P.tap('#tab-surface'); await rest(P);
+  g = await barOf(P);
+  ok(g.order === 'tabs info-btn dec' && g.pressed === 'true' && g.last && g.hit, 'on the Surface tab again they stand in the bar, pressed');
   await P.tap('#dec'); await rest(P);
+  await P.tap('#tab-pattern'); await rest(P);
   st = await state(P);
-  ok(!st.dec && (await namesUp()) === 0, 'pressed again, they turn it off, and the names go');
+  ok(!st.dec && (await namesUp()) === 0 && st.cuts.length === 1 && !(await seen(P, '#feats')), 'pressed again there, they turn the cutting off, and the names go from the pattern too (the cut that was made stays)');
+  {
+    // (the keyboard: scissors that are not in the bar are not a stop of the Tab key, and take no focus)
+    const k = await P.evaluate(() => { const b = document.getElementById('dec'); b.focus(); const got = document.activeElement === b; const stops = [...document.querySelectorAll('.win-bar button, .win-bar select')].filter((el) => el.getClientRects().length > 0 && el.tabIndex >= 0).map((el) => el.id); return { got, stops: stops.join(' ') }; });
+    ok(!k.got && !/\bdec\b/.test(k.stops), 'while they are out of the bar they are out of the keyboard\'s way too: no stop of the Tab key, and they take no focus', `(the bar's stops: ${k.stops})`);
+  }
   await xc.close();
-}, 10);
+  {
+    // (a link that carries a cut opens with the cutting on, on the pattern: the cut's card and the features are
+    // there, the scissors are not; the Surface tab has them, pressed)
+    const { ctx: lc, page: L } = await open(phone, cutAddr, true, true);
+    await rest(L);
+    const l0 = await barOf(L), s0 = await state(L), feats0 = await seen(L, '#feats'), card0 = await seen(L, '.card');
+    await L.tap('#tab-surface'); await rest(L);
+    const l1 = await barOf(L);
+    ok(s0.dec && s0.cuts.length === 1 && s0.main === 'pattern' && feats0 && card0 && l0.order === 'tabs print-pick info-btn' && l0.display === 'none' && l1.order === 'tabs info-btn dec' && l1.pressed === 'true', 'a link that carries a cut opens on the pattern with the cutting on, its card and the features there, and no scissors in the bar; the Surface tab has them, pressed', `(${cutAddr.slice(0, 44)}…: ${l0.order} / ${l1.order})`);
+    await lc.close();
+  }
+  {
+    // (a wide window: the same rule. With the scissors on both pictures are up, the main one large; the scissors
+    // are in the bar while the Surface is the main one)
+    const { ctx: dc, page: D } = await open({ viewport: { width: 1280, height: 900 } }, 'k=33333', true, true);
+    await rest(D);
+    const b0 = await barOf(D);
+    await D.click('#tab-surface'); await rest(D);
+    const b1 = await barOf(D);
+    await D.click('#dec'); await rest(D);
+    const b2 = await barOf(D), two2 = await twoUp(D);
+    await D.click('#tab-pattern'); await rest(D);
+    const b3 = await barOf(D), two3 = await twoUp(D);
+    ok(b0.order === 'tabs print-pick info-btn' && b0.display === 'none' && b1.order === 'tabs info-btn dec' && b1.hit && b2.order === 'tabs print-pick info-btn dec' && b2.pressed === 'true' && two2 && b3.order === 'tabs print-pick info-btn' && b3.dec && two3 && b3.flow,
+      'a window 1280 px wide: the same. No scissors while the pattern is the main picture; with the Surface there they are in the bar, and pressed they bring the pattern beside it (and its print into the bar); the pattern made the main picture again, both pictures stay, with the cutting on, and the scissors go', `(${b0.order} / ${b1.order} / ${b2.order} / ${b3.order})`);
+    await D.keyboard.press('ArrowRight');                                    // (the tab that was clicked has the focus: the arrow goes to the other tab)
+    await D.waitForFunction(() => window.fn.state().main === 'surface'); await rest(D);
+    const b4 = await barOf(D);
+    let hops = 0;
+    while (hops < 6 && (await D.evaluate(() => document.activeElement && document.activeElement.id)) !== 'dec') { await D.keyboard.press('Tab'); hops++; }
+    const onDec = (await D.evaluate(() => document.activeElement && document.activeElement.id)) === 'dec';
+    await D.keyboard.press('Enter'); await rest(D);
+    ok(b4.order === 'tabs print-pick info-btn dec' && b4.pressed === 'true' && onDec && hops >= 1 && hops <= 4 && !(await state(D)).dec, 'with the keys: an arrow on the tabs goes to the Surface, Tab goes on to the scissors, and Enter lets them go', `(${hops} presses of Tab)`);
+    await dc.close();
+  }
+}, 12);
 
 // ---- the marks
 section('the marks', async () => {
@@ -3399,7 +3478,7 @@ section('the toy: phone controls, cuts, and device state', async () => {
   row = await rowOf(P);
   ok((await state(P)).sig === '234567' && row.inSight, 'a tap on a chip of the row brings that surface up, as on the full page');
   const plain = await lie(P);
-  await P.tap('#dec'); await rest(P);
+  await scissors(P, 'tap'); await rest(P);
   const d0 = await lie(P);
   ok(still(d0) && d0.out.length === 0 && !!d0.bench && !!d0.cards, 'the scissors bring the features, what the page says and the cuts, all on the screen: nothing scrolls', `(${d0.seen.length} controls; the cuts' box ends ${Math.round(d0.H - d0.cards.b)} px above the foot of the screen)`);
   ok(sameBox(plain.slot, d0.slot), 'and on a screen this tall the picture is not moved or resized by them', `(${px(d0.slot)})`);
@@ -3841,7 +3920,7 @@ section('his notes of the evening of Thu 3 Dec 2026: what stands where', async (
     const b0 = await bar(P), p0 = await seen(P, '#print-pick');
     await P.tap('#tab-surface'); await rest(P);
     const b1 = await bar(P), p1 = await seen(P, '#print-pick'), z1 = await seen(P, '#zip-open');
-    ok(p0 && b0 === 'tabs print-pick info-btn dec' && !p1 && b1 === 'tabs info-btn dec', 'a phone: the list of prints is in the bar while the pattern is the picture, and gone from it while the Surface is', `(${b0} / ${b1})`);
+    ok(p0 && b0 === 'tabs print-pick info-btn' && !p1 && b1 === 'tabs info-btn dec', 'a phone: the list of prints is in the bar while the pattern is the picture, and gone from it while the Surface is; the scissors are in it while the Surface is the picture, and gone from it while the pattern is', `(${b0} / ${b1})`);
     await P.tap('#dec'); await rest(P);
     const z2 = await seen(P, '#zip-open'), d2 = (await state(P)).dec;
     await P.tap('#dec'); await rest(P);
@@ -4049,11 +4128,11 @@ section('his notes of the evening of Thu 3 Dec 2026: what the page plays', async
       `(the turn stopped at ${inter.first ? ((inter.first.done * 180) / Math.PI).toFixed(0) : '?'}° of 120; the trace of what was played after it ${Number.isFinite(after1) ? after1.toFixed(9) : '?'}, a half-turn's being -1; of the whole motion ${trace(gTwo).toFixed(4)}, where a third alone has 0 and a half alone -1)`);
     // ---- with the scissors on a tap chooses, and nothing is played
     await D.click('#reset2'); await rest(D);
-    await D.click('#dec'); await rest(D);
+    await scissors(D); await rest(D);
     const noGo = !(await seen(D, '#go2')), at3d = await discAt(D, 1);
     await D.mouse.click(at3d[0], at3d[1]); await waitFrames(D, 6);
     const chose = await state(D), quiet = !(await playing(D));
-    await D.click('#dec'); await rest(D);
+    await scissors(D); await rest(D);
     ok(noGo && quiet && chose.sel.length === 1 && chose.dec && (await seen(D, '#go2')), 'with the scissors on a tap on the triangle chooses it and plays nothing, and the button that sets the pattern sliding is gone; it is back when the scissors are let go', `(chosen: ${chose.sel.join(' ')})`);
     // ---- the slide that goes on
     await D.click('#reset2'); await rest(D);
@@ -4075,16 +4154,24 @@ section('his notes of the evening of Thu 3 Dec 2026: what the page plays', async
     await D.waitForFunction(() => !window.fn.play(), null, { timeout: 30000 }); await rest(D);
     const round = apart(b0, await snap(D));
     ok(line && Math.abs(line.len - 2 * Math.acosh(1.5)) < 1e-6 && round.worst < 1e-6 && round.n > 10, 'on 23∞ the slide goes along the shortest closed geodesic (2 arcosh 3/2 long), and after that length the picture is the one it began as', `(length ${line ? line.len.toFixed(6) : '?'}; ${round.worst.toExponential(1)} off over ${round.n} points and cusps)`);
-    // (what stops it: the round arrow, another chart, the scissors)
+    // (what stops it: the round arrow, another chart, and the pattern leaving the screen for the Surface, which is
+    // the one way to the scissors since his ask of Fri 4 Dec 2026. The cutting stops it too: it is turned on here by
+    // the page's own interface, as a link that carries a cut turns it on, with the pattern still on the screen.)
     const stops = [];
-    for (const [what, sel, undo] of [['the round arrow', '#reset2', 0], ['another chart', '#chart-btn', 2], ['the scissors', '#dec', 1]]) {
+    for (const [what, act, undo] of [
+      ['the round arrow', () => D.click('#reset2'), null],
+      ['another chart', () => D.click('#chart-btn'), async () => { await D.click('#chart-btn'); await rest(D); await D.click('#chart-btn'); }],
+      ['the Surface tab', () => D.click('#tab-surface'), () => D.click('#tab-pattern')],
+      ['the cutting', () => D.evaluate(() => window.fn.setDecompose(true)), () => D.evaluate(() => window.fn.setDecompose(false))],
+    ]) {
       await D.click('#go2'); await D.waitForFunction(() => { const p = window.fn.play(); return p && p.kind === 'go' && p.done > 0.02; }, null, { timeout: 3000 });
-      await D.click(sel); await waitFrames(D, 4);
-      if (await playing(D) || (await pressed(D)) !== 'false') stops.push(what);
-      for (let i = 0; i < undo; i++) { await D.click(sel); await rest(D); }
+      await act(); await waitFrames(D, 4);
+      const went = await playing(D), mark = await pressed(D);
+      if (undo) { await undo(); await rest(D); }
+      if (went || mark !== 'false' || (await playing(D)) || (await pressed(D)) !== 'false') stops.push(what);
       await rest(D);
     }
-    ok(!stops.length, 'the slide is stopped by the round arrow, by another chart and by the scissors', stops.length ? `(not by ${stops.join(', ')})` : '');
+    ok(!stops.length, 'the slide is stopped by the round arrow, by another chart, by the Surface tab (the pattern is off the screen then; the scissors are there) and by the cutting, and it does not start again by itself', stops.length ? `(not by ${stops.join(', ')})` : '');
     await dc.close();
   }
   // ---- one whole length on other kinds of surface: the flat one, one with handles, one with a mirror, and with the commas' pane;
@@ -4094,7 +4181,7 @@ section('his notes of the evening of Thu 3 Dec 2026: what the page plays', async
     ['the flat 632', 'k=632&print=chain'], ['the frieze 22∞', 'k=22i&print=chain'], ['23×, with its crosscap', 'k=23x&print=chain'], ['the triangle ∗237', 'k=*237&print=chain']]) {
     const { ctx: lc, page: L } = await open(desk, hash, true, true);
     await rest(L);
-    if ((await state(L)).dec) { await L.click('#dec'); await rest(L); }       // (a surface that opens with a cut on it opens with the scissors on)
+    if ((await state(L)).dec) { await scissors(L); await rest(L); }           // (a surface that opens with a cut on it opens with the scissors on)
     const b0 = await snap(L), line = await L.evaluate(() => window.fn.goLine());
     await L.evaluate((len) => window.fn.goOn(true, len / 2), line.len);
     await L.waitForFunction(() => !window.fn.play(), null, { timeout: 30000 }); await rest(L);
@@ -4126,7 +4213,7 @@ section('his notes of the evening of Thu 3 Dec 2026: what the page plays', async
   // ---- a globe turns: about the point tapped, and on and on about its axis
   { const { ctx: gc, page: G } = await open(desk, 'k=532&print=chain', true, true);
     await rest(G);
-    if ((await state(G)).dec) { await G.click('#dec'); await rest(G); }
+    if ((await state(G)).dec) { await scissors(G); await rest(G); }
     const b0 = await snap(G), five = await markAt(G, (2 * Math.PI) / 5), turn = five ? await played(G, [five.x, five.y], 'turn') : null;
     ok(b0.kind === 'S' && turn && turn.began && turn.over && turn.off.worst < 1e-9 && turn.off.n > 20, 'the globe 532: a tap on a pentagon plays the globe\'s turn by a fifth about it, and the picture is then the one it began as', turn ? `(${turn.off.worst.toExponential(1)} off over ${turn.off.n} points)` : '(no pentagon to tap)');
     await G.click('#reset2'); await rest(G);
@@ -4590,7 +4677,11 @@ section('lines stay round while the picture moves', async () => {
     const { ctx: lc, page: Lp } = await open({ viewport: { width: 1440, height: 900 } }, hash, true, true);
     await rest(Lp);
     const g = await levels(Lp, [[0.2499, 0], [0.25, 0], [0.25, 1]]);
-    ok(g && g.sig === '22*3' && g.stretches > 100 && g.ink > 4000 && g.again === 0 && g.differ.every((n) => n === 0), `${what}: a crown's stretches are the same lines on either side of the level at which the picture counts as moving fast`, g ? `(${g.stretches} stretches in the scene, ${g.ink} px on the layer; pixels that differ: ${g.differ.join(', ')}, and ${g.again} when the first is drawn again)` : '(no still picture)');
+    // (the floor under the layer's ink says only that there is a picture to compare. Since `d57441e1`, of Fri 4 Dec
+    // 2026, this 2D layer holds less of the lines: 5237 px in the disc and 2173 in the half-plane, where it held
+    // 20328 and 10960. In the half-plane the mirrors are on the screen as before and not on this layer, so another
+    // layer draws them there, and this check no longer sees them. The floor was 4000.)
+    ok(g && g.sig === '22*3' && g.stretches > 100 && g.ink > 1500 && g.again === 0 && g.differ.every((n) => n === 0), `${what}: a crown's stretches are the same lines on either side of the level at which the picture counts as moving fast`, g ? `(${g.stretches} stretches in the scene, ${g.ink} px on the layer; pixels that differ: ${g.differ.join(', ')}, and ${g.again} when the first is drawn again)` : '(no still picture)');
     await lc.close();
   }
 }, 14);
@@ -4658,22 +4749,49 @@ section('the commas drawn round', async () => {
   }
 }, 5);
 
+// ---- the famous ones (his ask, Thu 3 Dec 2026: a book at the field's end that opens the list of famous groups to
+// browse; and his ask of Fri 4 Dec 2026: "redo the catalog button to get rid of words. The "categories" should be
+// larger (need 2 tier rather than 3 tier depth). Top level category should look like a bag/collection of icons. And
+// the choice interface should be more futuristic/toy-like not the current flat list. And after after picking the
+// category the list should just be just orbifold symbols, arranged in a pleasing manner. Both choices should be
+// two-dimensional.") The sheet is two boards: the kinds, each a bag; then the groups of one bag, each a key.
 const famousSheet = (pg) => pg.evaluate(() => {
   const d = document.getElementById('famous'), s = window.fn.famous.state(), r = (el) => el.getBoundingClientRect();
-  const box = d.open ? r(d.querySelector('.famous-sheet')) : null, body = document.getElementById('famous-body'), rowsEl = [...d.querySelectorAll('.famous-row')];
-  const a = document.activeElement;
+  const box = d.open ? r(d.querySelector('.famous-sheet')) : null, body = document.getElementById('famous-body'), back = document.getElementById('famous-back'), at = document.getElementById('famous-at');
+  const things = [...d.querySelectorAll('.famous-bag, .famous-tile')], rects = things.map(r), br = r(body), a = document.activeElement;
+  // (what is read in the sheet: every piece of text that has a place on the screen)
+  const texts = [];
+  if (d.open) { const w = document.createTreeWalker(d, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { const t = n.textContent.trim(); if (t && n.parentElement.getClientRects().length) texts.push(t); } }
+  const sigs = new Set(window.fn.famous.tree().entries.map((e) => e.sig));
+  // (the room a symbol has in its key, or in its place in a bag: the least of them, px; under 0 it would be cut)
+  const roomOf = (el) => { const g = document.createRange(); g.selectNodeContents(el); const t = g.getBoundingClientRect(), o = r(el); return Math.min(o.width - t.width, o.height - t.height); };
+  const marks = [...d.querySelectorAll('.famous-tile, .famous-mini')];
+  let overlap = 0;
+  for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) { const p = rects[i], q = rects[j]; if (p.left < q.right - 0.5 && q.left < p.right - 0.5 && p.top < q.bottom - 0.5 && q.top < p.bottom - 0.5) overlap++; }
+  const tops = [...new Set(rects.map((q) => Math.round(q.top)))].sort((x, y) => x - y), rowOf = (t) => rects.filter((q) => Math.round(q.top) === t);
   return {
     ...s, up: d.open, modal: d.open && d.matches(':modal'), W: Math.round(document.documentElement.getBoundingClientRect().width * 10) / 10, H: window.innerHeight,
     box: box ? [box.left, box.top, box.right, box.bottom].map((v) => Math.round(v * 10) / 10) : null,
-    least: rowsEl.length ? Math.min(...rowsEl.map((b) => r(b).height)) : 0,
+    n: things.length, least: rects.length ? Math.round(Math.min(...rects.map((q) => Math.min(q.width, q.height))) * 10) / 10 : 0, most: rects.length ? Math.round(Math.max(...rects.map((q) => Math.max(q.width, q.height))) * 10) / 10 : 0,
+    rows: tops.map((t) => rowOf(t).length),
+    // (how far a row's middle is from the sheet's, the worst of the rows, px)
+    mid: rects.length && box ? Math.round(Math.max(...tops.map((t) => { const row = rowOf(t); return Math.abs((Math.min(...row.map((q) => q.left)) + Math.max(...row.map((q) => q.right))) / 2 - (box.left + box.right) / 2); })) * 10) / 10 : 0,
+    inside: rects.every((q) => q.left >= br.left - 0.5 && q.right <= br.right + 0.5), overlap,
     fits: body.scrollHeight <= body.clientHeight + 1, more: body.scrollHeight - body.clientHeight, at: body.scrollTop,
     wide: Math.max(body.scrollWidth - body.clientWidth, document.documentElement.scrollWidth - window.innerWidth),
-    backUp: !document.getElementById('famous-back').hidden, footUp: !document.getElementById('famous-foot').hidden,
-    focus: a && d.contains(a) ? a.dataset.cat || a.dataset.sub || a.dataset.id || a.id || '?' : (a && a.id) || '',
-    tags: rowsEl.map((b) => (b.querySelector('.famous-tag') || {}).textContent || ''),
+    backUp: !back.hidden, sign: at.querySelector('svg') ? at.dataset.sign || '' : '',
+    focus: a && d.contains(a) ? a.dataset.cat || a.dataset.id || a.id || '?' : (a && a.id) || '', ring: !!a && d.contains(a) && a.matches(':focus-visible'),
+    texts, words: texts.filter((t) => !sigs.has(t)), tips: d.querySelectorAll('[title]').length,
+    tight: marks.length ? Math.round(Math.min(...marks.map(roomOf)) * 10) / 10 : 0,
     scrollY: window.scrollY,
   };
 });
+/** The sheet at rest: the pointer off its boards, and what pops in standing still (a board is measured only then). */
+const famousStill = async (pg) => {
+  await pg.mouse.move(1, 1);
+  await pg.evaluate(() => Promise.all(document.getElementById('famous').getAnimations({ subtree: true }).map((x) => x.finished.catch(() => null))));
+  await waitFrames(pg, 1);
+};
 
 section('the famous ones: desktop, phone, toy, dark, simple', async () => {
   const waitFamousClosed = async (pg) => {
@@ -4681,6 +4799,23 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
     await waitFrames(pg, 2);
   };
   const phone = { viewport: { width: 448, height: 880 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+  const openBy = async (pg, how = 'click') => { await pg[how]('#famous-key'); await pg.waitForFunction(() => window.fn.famous.state().open); await famousStill(pg); };
+  const toBag = async (pg, cat, how = 'click') => { await pg[how](`.famous-bag[data-cat="${cat}"]`); await pg.waitForFunction((c) => window.fn.famous.state().cat === c, cat); await famousStill(pg); };
+  const toBags = async (pg, how = 'click') => { await pg[how]('#famous-back'); await pg.waitForFunction(() => window.fn.famous.state().level === 0); await famousStill(pg); };
+  /** The sheet, up at a bag's keys (a kind's id) or at the bags (null), by the page's own interface. */
+  const sheetAt = async (pg, cat) => { await pg.evaluate((c) => { window.fn.famous.go(c); window.fn.famous.open(); }, cat); await pg.waitForFunction(() => window.fn.famous.state().open); await famousStill(pg); };
+  const focusOf = (pg) => pg.evaluate(() => { const x = document.activeElement; return x ? x.dataset.cat || x.dataset.id || x.id || '' : ''; });
+  const bagsOf = (pg) => pg.evaluate(() => [...document.querySelectorAll('.famous-bag')].map((b) => {
+    const r = (el) => el.getBoundingClientRect(), o = r(b), sg = b.querySelector('.famous-sign'), q = r(sg), minis = [...b.querySelectorAll('.famous-mini')], cs = getComputedStyle(b), boxes = [q, ...minis.map(r)];
+    let over = 0;
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) { const p = boxes[i], t = boxes[j]; if (p.left < t.right - 0.5 && t.left < p.right - 0.5 && p.top < t.bottom - 0.5 && t.top < p.bottom - 0.5) over++; }
+    const on = cs.backgroundImage; let off = on;
+    if (b.dataset.here === '1') { b.removeAttribute('data-here'); off = getComputedStyle(b).backgroundImage; b.dataset.here = '1'; }
+    return { cat: b.dataset.cat, w: o.width, h: o.height, signMid: Math.hypot((q.left + q.right) / 2 - (o.left + o.right) / 2, (q.top + q.bottom) / 2 - (o.top + o.bottom) / 2), signSize: Math.min(q.width, q.height), svg: !!sg.querySelector('svg'), n: minis.length, over, inside: boxes.every((p) => p.left >= o.left && p.right <= o.right && p.top >= o.top && p.bottom <= o.bottom), opacity: cs.opacity, transform: cs.transform, label: b.getAttribute('aria-label') || '', quiet: minis.every((m) => m.getAttribute('aria-hidden') === 'true'), stronger: on !== off, outline: cs.outlineStyle };
+  }));
+  const keysOf = (pg) => pg.evaluate(() => [...document.querySelectorAll('.famous-tile')].map((b) => { const o = b.getBoundingClientRect(), cs = getComputedStyle(b); return { id: b.dataset.id, tag: b.tagName, w: o.width, h: o.height, label: b.getAttribute('aria-label') || '', opacity: cs.opacity, transform: cs.transform, bg: cs.backgroundImage, color: cs.color, font: Math.round(parseFloat(cs.fontSize) * 10) / 10 }; }));
+  const lumOf = (c) => { const m = /rgba?\(([\d.]+), ([\d.]+), ([\d.]+)/.exec(c); return m ? (0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3]) / 255 : -1; };
+  let lightCol = null;
 
   const { ctx: fc, page: F } = await open({ viewport: { width: 1280, height: 860 } }, '', true, true);
   await rest(F);
@@ -4694,89 +4829,119 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
   });
   ok(key.none && key.only && key.inField && key.end >= 0 && key.end <= 6 && key.pop === 'dialog' && key.svg && key.text === '' && /famous/i.test(key.label) && key.shut, 'the field has no ∞ key any more: the one control in it, at its end, is a book, and no sheet is up yet', `(the book ends ${Math.round(key.end)} px from the field's end)`);
   const hist0 = await F.evaluate(() => [history.length, location.hash]);
-  await F.click('#famous-key'); await F.waitForFunction(() => window.fn.famous.state().open); await waitFrames(F, 1);
-  let s = await famousSheet(F);
-  ok(s.up && s.modal && s.level === 0 && s.rows.length === 8 && s.rows.every((r) => r.cat) && s.title === 'Famous orbifolds' && s.sub2 === '103 groups and surfaces, 103 of them open here' && !s.backUp && s.footUp, 'the book opens a sheet over the page: the eight categories, and all 103 open here', `(${s.sub2})`);
-  ok(s.box[0] >= 0 && s.box[1] >= 0 && s.box[2] <= s.W && s.box[3] <= s.H && s.box[2] - s.box[0] <= 482 && Math.abs((s.box[0] + s.box[2]) / 2 - s.W / 2) < 1 && s.box[1] > 40 && s.focus === 'spherical' && s.wide <= 0, 'on a desk it is a card in the middle of the window, and the first category has the focus', `(${s.box.join(', ')} of ${s.W} by ${s.H}; the focus on ${s.focus})`);
-  ok(s.rows.every((r) => /\d+ groups?, all open here/.test(r.text)) && /14 groups, all open here/.test(s.rows[0].text) && /15 groups, all open here/.test(s.rows[4].text) && /17 groups, all open here/.test(s.rows[2].text), 'every category says how many groups it has, and all open here');
-  await F.click('.famous-row[data-cat="modular-cusped"]'); await F.waitForFunction(() => window.fn.famous.state().cat === 'modular-cusped'); await waitFrames(F, 1);
+  await F.click('#famous-key'); await F.waitForFunction(() => window.fn.famous.state().open);
+  const moving = await F.evaluate(() => document.getElementById('famous').getAnimations({ subtree: true }).length);
+  await famousStill(F);
+  let s = await famousSheet(F), bags = await bagsOf(F);
+  ok(s.up && s.modal && s.level === 0 && s.bags.length === 8 && s.n === 8 && !s.backUp && s.sign === '' && moving > 0, 'the book opens a sheet over the page: eight bags, one for each kind of the list, which pop into their places', `(${s.bags.map((b) => b.cat).join(' ')}; ${moving} things moving as it opened)`);
+  ok(s.words.length === 0 && s.tips === 0 && s.texts.length === 59 && bags.every((b) => /: \d+ groups?$/.test(b.label) && b.quiet), 'there is no word in it: all that is written there is 59 symbols of the list, a few in each bag, and nothing has a tooltip; a bag\'s name and count are said to a screen reader only', s.words.length ? `(words: ${s.words.slice(0, 6).join(' | ')})` : `("${bags[0].label}", "${bags[7].label}")`);
+  ok(s.box[0] >= 0 && s.box[1] >= 0 && s.box[2] <= s.W && s.box[3] <= s.H && s.box[2] - s.box[0] <= 700 && Math.abs((s.box[0] + s.box[2]) / 2 - s.W / 2) < 1 && s.box[1] > 40 && s.wide <= 0 && s.cols === 4 && s.rows.join() === '4,4' && s.fits && s.overlap === 0 && s.inside && s.mid <= 1, 'on a desk it is a card in the middle of the window: the bags four a row, in two rows, all in sight with nothing to scroll', `(${s.box.join(', ')} of ${s.W} by ${s.H})`);
+  ok(new Set(s.bags.map((b) => b.sign)).size === 8 && bags.every((b) => b.svg && b.signMid < 1.5 && b.signSize >= 30 && b.over === 0 && b.inside && b.opacity === '1' && b.transform === 'none') && s.bags.map((b) => b.peek.length).join() === '8,7,8,8,8,8,8,4' && bags.map((b) => b.n).join() === '8,7,8,8,8,8,8,4' && s.tight >= 0, 'each bag is a tray: a sign of its own in the middle, and round it up to eight of its groups\' symbols, none over another and none cut', `(signs: ${s.bags.map((b) => b.sign).join(' ')}; the tightest symbol has ${s.tight} px to spare)`);
+  ok(s.bags.filter((b) => b.here).map((b) => b.cat).join() === 'surfaces-moduli' && s.focus === 'surfaces-moduli' && !s.ring && bags.find((b) => b.cat === 'surfaces-moduli').stronger && bags.every((b) => b.outline === 'none')
+    && (await F.evaluate(() => { const m = [...document.querySelectorAll('.famous-mini[data-here="1"]')]; return m.length === 1 && m[0].textContent === '3333' && m[0].closest('.famous-bag').dataset.cat === 'surfaces-moduli'; })),
+  'the group on the page, 3333, is said by colour: the bag that holds it is the stronger one, and its symbol there is filled; that bag has the focus, with no ring round it for a pointer');
+  await toBag(F, 'modular-cusped');
   s = await famousSheet(F);
-  ok(s.level === 1 && s.cat === 'modular-cusped' && s.rows.length === 2 && s.rows.every((r) => r.sub) && /^Modular/.test(s.title) && s.backUp && !s.footUp && s.focus === 'modular-classics', 'a tap on a category shows its finer categories, and an arrow back stands at the sheet\'s head', `(${s.title}: ${s.rows.map((r) => r.sub).join(', ')})`);
-  await F.click('.famous-row[data-sub="modular-classics"]'); await F.waitForFunction(() => window.fn.famous.state().sub === 'modular-classics'); await waitFrames(F, 1);
+  let keys = await keysOf(F);
+  ok(s.level === 1 && s.cat === 'modular-cusped' && s.keys.length === 15 && s.n === 15 && s.backUp && s.sign === 'modular' && s.lines.join() === '4,4,7' && s.rows.join() === '4,4,7' && s.focus === '23i', 'a tap on a bag shows its groups, each a key, in rows, a family of the list after another; the bag\'s sign stands at the sheet\'s head, with an arrow back', `(${s.keys.map((k) => k.text).join(' ')})`);
+  ok(s.words.length === 0 && s.tips === 0 && s.texts.join(' ') === '23∞ ∗23∞ ∞∞∞ ∗∞∞∞ 2∞∞ 3∞∞ o∞ ∞∞∞∞ 24∞ 25∞ 26∞ 222∞ 22∗∞ o∗∞ 333∗∞' && s.texts.join(' ') === s.keys.map((k) => k.text).join(' ') && keys.every((k, i) => k.tag === 'BUTTON' && k.label.startsWith(s.keys[i].text + ', ') && k.label.length > s.keys[i].text.length + 6), 'what is written there is the fifteen orbifold symbols and nothing else; each key has its group\'s name for a screen reader', s.words.length ? `(words: ${s.words.slice(0, 6).join(' | ')})` : `("${keys[0].label}")`);
+  ok(s.fits && s.wide <= 0 && s.overlap === 0 && s.inside && s.mid <= 1 && s.least === s.most && s.least >= 48 && s.least <= 78 && s.tight >= 0 && keys.every((k) => k.opacity === '1' && k.transform === 'none') && new Set(keys.map((k) => k.font)).size >= 3, 'the keys are squares of one size, each row in the middle of the sheet, all in sight; a longer symbol has smaller letters, and none is cut', `(keys of ${s.least} px; the tightest symbol has ${s.tight} px to spare; letters of ${[...new Set(keys.map((k) => k.font))].sort((x, y) => y - x).join(', ')} px)`);
+  await F.click('.famous-tile[data-id="star-23i"]'); await rest(F);
   s = await famousSheet(F);
-  ok(s.level === 2 && s.sub === 'modular-classics' && s.rows.length === 8 && s.rows.every((r) => r.id) && s.rows.filter((r) => r.live).length === 8 && s.sub2 === '8 groups, all open here', 'a tap on a finer category shows its groups: all eight open here', `(${s.rows.map((r) => r.id).join(' ')})`);
-  ok(s.rows[1].id === 'star-23i' && s.rows[1].live === true && s.tags.filter((t) => t === 'not yet').length === 0, 'none of the rows are marked "not yet"; *23∞ is live');
-  await F.click('.famous-row[data-id="star-23i"]'); await rest(F);
-  s = await famousSheet(F);
-  ok(!s.up && !s.open && (await state(F)).sig === '*23∞' && (await inked(F, 'c2')) > 12, 'a tap on *23∞ opens it on the page, painted, and shuts the sheet');
-  await F.click('#famous-key'); await F.waitForFunction(() => window.fn.famous.state().open); await waitFrames(F, 1);
-  s = await famousSheet(F);
-  ok(s.up && s.level === 2 && s.rows[1].id === 'star-23i' && s.rows[1].here && s.tags[1] === 'on the page', 'reopening the sheet highlights *23∞ as "on the page"');
-  await F.click('.famous-row[data-id="23i"]'); await rest(F);
+  ok(!s.up && !s.open && (await state(F)).sig === '*23∞' && (await inked(F, 'c2')) > 12, 'a tap on the key ∗23∞ opens it on the page, painted, and shuts the sheet');
+  await openBy(F);
+  s = await famousSheet(F); keys = await keysOf(F);
+  {
+    const cur = keys.find((k) => k.id === 'star-23i'), other = keys.find((k) => k.id === '23i');
+    ok(s.up && s.level === 1 && s.cat === 'modular-cusped' && s.keys.filter((k) => k.here).map((k) => k.id).join() === 'star-23i' && s.focus === 'star-23i' && !s.ring && cur.bg !== other.bg && lumOf(cur.color) > 0.9 && lumOf(other.color) < 0.45, 'opened again, the sheet stands where it was left, and the group now on the page is said by colour: its key is filled, with white letters, and no ring is drawn round it', `(its letters ${cur.color}, the others' ${other.color})`);
+    await F.keyboard.press('ArrowRight');
+    const s2 = await famousSheet(F);
+    ok(s2.focus === s.keys[2].id && s2.ring, 'an arrow key goes on to the next key, and for the keyboard the key that has the focus shows it', `(on ${s2.focus})`);
+  }
+  await F.click('.famous-tile[data-id="23i"]'); await rest(F);
   let fst = await state(F);
   s = await famousSheet(F);
-  ok(!s.up && !s.open && fst.sig === '23∞' && (await F.getAttribute('.chip[data-sig="23∞"]', 'aria-pressed')) === 'true' && (await inked(F, 'c2')) > 12 && s.focus === 'famous-key', 'a tap on one that opens here puts it on the page and shuts the sheet: 23∞, its chip pressed, and the book has the focus again');
-  await F.click('#famous-key'); await F.waitForFunction(() => window.fn.famous.state().open); await waitFrames(F, 1);
+  ok(!s.up && !s.open && fst.sig === '23∞' && (await F.getAttribute('.chip[data-sig="23∞"]', 'aria-pressed')) === 'true' && (await inked(F, 'c2')) > 12 && s.focus === 'famous-key', 'a tap on 23∞ puts it on the page and shuts the sheet: its chip in the row is pressed, and the book has the focus again');
+  await openBy(F);
+  await toBags(F);
   s = await famousSheet(F);
-  ok(s.up && s.level === 2 && s.sub === 'modular-classics' && s.rows[0].id === '23i' && s.rows[0].here && s.rows.filter((r) => r.here).length === 1 && s.tags[0] === 'on the page' && s.focus === '23i', 'opened again, the sheet stands where it was left, and the group now on the page is marked "on the page"');
-  await F.click('#famous-back'); await F.waitForFunction(() => window.fn.famous.state().level === 1); await waitFrames(F, 1);
+  ok(s.level === 0 && !s.backUp && s.sign === '' && s.focus === 'modular-cusped' && s.bags.filter((b) => b.here).map((b) => b.cat).join() === 'modular-cusped' && (await F.evaluate(() => { const m = [...document.querySelectorAll('.famous-mini[data-here="1"]')]; return m.length === 1 && m[0].textContent === '23∞'; })), 'the arrow at the head leads back to the bags: the focus is on the bag it came out of, which is now the one that holds the group on the page');
+  await toBag(F, 'bad-orbifolds');
   s = await famousSheet(F);
-  const out1 = [s.level, s.focus];
-  await F.click('#famous-back'); await F.waitForFunction(() => window.fn.famous.state().level === 0); await waitFrames(F, 1);
+  const bad = [s.level, s.keys.length, s.lines.join(), s.keys.every((k) => k.live), s.sign];
+  await toBags(F);
   s = await famousSheet(F);
-  ok(out1[0] === 1 && out1[1] === 'modular-classics' && s.level === 0 && s.focus === 'modular-cusped' && !s.backUp && s.rows.length === 8, 'the arrow goes a step out at a time, to the finer categories and then to the categories, and the focus is on the row it came out of');
-  await F.click('.famous-row[data-cat="bad-orbifolds"]'); await F.waitForFunction(() => window.fn.famous.state().cat === 'bad-orbifolds'); await waitFrames(F, 1);
-  s = await famousSheet(F);
-  const bad = [s.level, s.rows.length, s.rows.every((r) => r.id && r.live === true), s.tags.every((t) => t !== 'not yet')];
-  await F.click('#famous-back'); await F.waitForFunction(() => window.fn.famous.state().level === 0); await waitFrames(F, 1);
-  s = await famousSheet(F);
-  ok(bad[0] === 2 && bad[1] === 4 && bad[2] && bad[3] && s.level === 0 && s.focus === 'bad-orbifolds', 'a category with one finer category goes straight to its groups (all four bad orbifolds live), and the arrow straight back');
-  await F.keyboard.press('Home'); await F.keyboard.press('ArrowDown'); await F.keyboard.press('ArrowDown');
-  s = await famousSheet(F);
-  const k1 = s.focus;
-  await F.keyboard.press('ArrowRight'); await F.waitForFunction(() => window.fn.famous.state().level === 1);
-  await F.keyboard.press('End'); await F.keyboard.press('ArrowUp'); await F.keyboard.press('ArrowUp');
-  s = await famousSheet(F);
-  const k2 = [s.level, s.cat, s.focus];
-  await F.keyboard.press('Enter'); await F.waitForFunction(() => window.fn.famous.state().level === 2);
-  s = await famousSheet(F);
-  const k3 = [s.level, s.sub, s.rows.length];
-  await F.keyboard.press('ArrowLeft'); await F.waitForFunction(() => window.fn.famous.state().level === 1);
-  s = await famousSheet(F);
-  const k4 = [s.level, s.focus];
-  await F.keyboard.press('Backspace'); await F.waitForFunction(() => window.fn.famous.state().level === 0);
-  s = await famousSheet(F);
-  ok(k1 === 'wallpapers' && k2.join() === '1,wallpapers,wp-gyrations' && k3.join() === '2,wp-gyrations,4' && k4.join() === '1,wp-gyrations' && s.level === 0 && s.focus === 'wallpapers' && s.up, 'the keys: down and up along the list, right or Enter a step in, left or Backspace a step out');
+  ok(bad.join('|') === '1|4|4|true|drop' && s.level === 0 && s.focus === 'bad-orbifolds', 'the smallest bag, the bad orbifolds: one row of four keys, all four of which open here; and the arrow back', `(${bad.join(' | ')})`);
+  {
+    const walk = [];
+    for (const k of ['Home', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'End', 'ArrowUp', 'ArrowDown']) { await F.keyboard.press(k); walk.push(await focusOf(F)); }
+    ok(walk.join() === 'spherical,friezes,funnels-schottky,modular-cusped,spherical,bad-orbifolds,hyperbolic-triangles,bad-orbifolds', 'the keys go in two directions over the bags: left and right along a row, up and down between the rows, Home and End to the first and the last', `(${walk.join(' → ')})`);
+    await F.keyboard.press('Home'); await F.keyboard.press('ArrowRight'); await F.keyboard.press('ArrowRight');
+    const onBag = await focusOf(F);
+    await F.keyboard.press('Enter'); await F.waitForFunction(() => window.fn.famous.state().level === 1); await famousStill(F);
+    s = await famousSheet(F);
+    const walk2 = [await focusOf(F)];
+    for (const k of ['ArrowDown', 'ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowUp', 'End', 'ArrowLeft', 'Home']) { await F.keyboard.press(k); walk2.push(await focusOf(F)); }
+    ok(onBag === 'wallpapers' && s.level === 1 && s.cat === 'wallpapers' && s.lines.join() === '4,4,5,4' && walk2.join() === 'wp-star-632,wp-632,wp-442,wp-3star3,wp-star-cross,wp-4star2,wp-o,wp-xx,wp-star-632', 'Enter on a bag opens it, and over its keys too the arrows go in two directions: down or up a row to the nearest key (of two as near, the left one), on along a row; End and Home', `(${walk2.join(' → ')})`);
+    await F.keyboard.press('Backspace'); await F.waitForFunction(() => window.fn.famous.state().level === 0); await famousStill(F);
+    s = await famousSheet(F);
+    const stepOut = [s.level, s.focus];
+    await F.keyboard.press('Enter'); await F.waitForFunction(() => window.fn.famous.state().level === 1); await famousStill(F);
+    await F.keyboard.press('ArrowRight'); await F.keyboard.press('Space'); await waitFamousClosed(F); await rest(F);
+    s = await famousSheet(F); fst = await state(F);
+    ok(stepOut.join() === '0,wallpapers' && !s.up && fst.sig === '*442' && (await inked(F, 'c2')) > 4 && s.focus === 'famous-key', 'Backspace is a step out, to the bags; and a key is pressed with the space bar as with a finger: ∗442 is on the page, and the sheet is shut', `(${fst.sig})`);
+  }
+  await openBy(F);
   await F.keyboard.press('Escape'); await waitFamousClosed(F);
   s = await famousSheet(F);
-  ok(!s.up && !s.open && s.focus === 'famous-key' && (await state(F)).sig === '23∞', 'Escape shuts the sheet, and the page is as it was');
-  await F.click('#famous-key'); await F.waitForFunction(() => window.fn.famous.state().open); await waitFrames(F, 1);
+  ok(!s.up && !s.open && s.focus === 'famous-key' && (await state(F)).sig === '*442', 'Escape shuts the sheet, and the page is as it was');
+  await openBy(F);
   s = await famousSheet(F);
   await F.mouse.click(Math.max(8, s.box[0] - 60), s.box[1] + 30); await waitFamousClosed(F);
   const beside = await famousSheet(F);
-  await F.click('#famous-key'); await F.waitForFunction(() => window.fn.famous.state().open); await waitFrames(F, 1);
+  await openBy(F);
   await F.click('#famous-close'); await waitFamousClosed(F);
   s = await famousSheet(F);
-  ok(!beside.up && !s.up && (await state(F)).sig === '23∞', 'a tap beside the card shuts it, and so does the cross at its head');
-  await F.evaluate(() => { window.fn.famous.go('hyperbolic-triangles', 'hurwitz-extremal'); window.fn.famous.open(); }); await F.waitForFunction(() => window.fn.famous.state().open); await waitFrames(F, 1);
-  await F.click('.famous-row[data-id="237"]'); await rest(F);
+  ok(!beside.up && !s.up && (await state(F)).sig === '*442', 'a tap beside the card shuts it, and so does the cross at its head');
+  await sheetAt(F, 'hyperbolic-triangles');
+  await F.click('.famous-tile[data-id="237"]'); await rest(F);
   fst = await state(F);
   const f237 = [fst.sig, await F.inputValue('#custom-in'), await F.locator('.chip[aria-pressed="true"]').count()];
-  await F.evaluate(() => { window.fn.famous.go('funnels-schottky', 'pants-building-blocks'); window.fn.famous.open(); }); await F.waitForFunction(() => window.fn.famous.state().open); await waitFrames(F, 1);
-  await F.click('.famous-row[data-id="ffi"]'); await rest(F);
+  await sheetAt(F, 'funnels-schottky');
+  await F.click('.famous-tile[data-id="ffi"]'); await rest(F);
   fst = await state(F);
   ok(f237.join() === '237,237,0' && fst.sig === '∞ff' && (await F.inputValue('#custom-in')) === 'ff∞' && /^k=iff&/.test(fst.address) && (await inked(F, 'c2')) > 12, 'one with no chip of its own is written into the field: 237; and ff∞, which the page writes ∞ff, stands in the field as the list has it', `(${fst.address.slice(0, 30)})`);
-  await F.evaluate(() => window.fn.famous.open()); await F.waitForFunction(() => window.fn.famous.state().open); await waitFrames(F, 1);
-  s = await famousSheet(F);
-  ok(s.rows.find((r) => r.id === 'ffi').here && s.rows.filter((r) => r.here).length === 1 && s.focus === 'ffi' && s.rows.find((r) => r.id === 'ff').live === true, 'and it is marked "on the page" all the same (ff, a cylinder, is listed beside it and live too)');
+  await F.evaluate(() => window.fn.famous.open()); await F.waitForFunction(() => window.fn.famous.state().open); await famousStill(F);
+  s = await famousSheet(F); keys = await keysOf(F);
+  {
+    const cur = keys.find((k) => k.id === 'ffi');
+    ok(s.keys.find((k) => k.id === 'ffi').here && s.keys.filter((k) => k.here).length === 1 && s.focus === 'ffi' && s.keys.find((k) => k.id === 'ff').live === true && s.sign === 'flare' && lumOf(cur.color) < 0.2, 'and its key is the filled one all the same (ff, a cylinder, has the key beside it); this bag is a yellow, which is filled bright, with dark letters', `(its letters ${cur.color})`);
+  }
   await F.keyboard.press('Escape'); await waitFamousClosed(F);
   const hist1 = await F.evaluate(() => [history.length, location.hash]);
   ok(hist1[0] === hist0[0] && !/famous/.test(hist1[1]), 'the sheet is not in the address and adds nothing to the history: Back in the browser still leaves the page', `(history ${hist0[0]} before, ${hist1[0]} after)`);
+  {
+    // (the window made narrow under the open sheet, and wide again: the boards are measured and laid again)
+    await sheetAt(F, 'spherical');
+    await F.focus('.famous-tile[data-id="222"]');
+    s = await famousSheet(F);
+    const wide0 = [s.cols, s.lines.join(), s.focus];
+    await F.setViewportSize({ width: 500, height: 860 }); await waitFrames(F, 3); await famousStill(F);
+    s = await famousSheet(F);
+    const narrow = [s.cols < 7, s.lines.join(), s.focus, s.fits, s.wide <= 0, s.box[0] === 0 && s.box[2] === s.W, Math.abs(s.box[3] - s.H) <= 0.5, s.overlap === 0 && s.inside && s.tight >= 0];
+    await toBags(F);
+    s = await famousSheet(F);
+    const narrowBags = [s.cols, s.rows.join(), s.fits, s.focus];
+    await F.setViewportSize({ width: 1280, height: 860 }); await waitFrames(F, 3); await famousStill(F);
+    s = await famousSheet(F);
+    ok(wide0.join('|') === '7|7,7|222' && narrow.join('|') === 'true|4,3,4,3|222|true|true|true|true|true' && narrowBags.join('|') === '2|2,2,2,2|true|spherical' && s.cols === 4 && s.rows.join() === '4,4' && s.fits && s.overlap === 0, 'the window made narrow under the open sheet: the keys are laid again in shorter rows, the key that had the focus keeps it, and the sheet stands on the window\'s foot; the bags are two a row there, and four a row when the window is wide again', `(${wide0.join(' | ')} → ${narrow.slice(0, 3).join(' | ')}; the bags ${narrowBags.slice(0, 2).join(' | ')} → ${s.cols} | ${s.rows.join()})`);
+    await F.keyboard.press('Escape'); await waitFamousClosed(F);
+  }
   await F.click('.chip[data-sig="3333"]'); await rest(F);
   await F.evaluate(() => window.fn.setDecompose(true)); await F.waitForFunction(() => window.fn.state().dec === true);
   await F.click('.feat[data-key="f0"]'); await F.click('.feat[data-key="f1"]'); await F.waitForFunction(() => window.fn.state().canCut);
   const c0 = await state(F);
-  await F.click('#famous-key'); await F.waitForFunction(() => window.fn.famous.state().open); await waitFrames(F, 1);
+  await openBy(F);
   await F.keyboard.press('c'); await waitFrames(F, 2);
   const c1 = await state(F);
   await F.keyboard.press('Escape'); await waitFamousClosed(F);
@@ -4791,30 +4956,29 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
     const { ctx: pc, page: P } = await open(phone, '', true, true);
     await rest(P);
     const kb = await P.evaluate(() => { const b = document.getElementById('famous-key').getBoundingClientRect(), f = document.getElementById('custom-in').getBoundingClientRect(); return { x: b.left + b.width / 2, top: b.top, w: b.width, h: b.height, inField: b.left > f.left && b.right <= f.right + 1, wide: document.documentElement.scrollWidth - window.innerWidth }; });
-    await P.touchscreen.tap(kb.x, kb.top - 4); await P.waitForFunction(() => window.fn.famous.state().open); await waitFrames(P, 1);
+    await P.touchscreen.tap(kb.x, kb.top - 4); await P.waitForFunction(() => window.fn.famous.state().open); await famousStill(P);
     let p = await famousSheet(P);
     ok(kb.inField && kb.w >= 36 && kb.h >= 30 && kb.wide <= 0 && p.up && p.modal && p.level === 0, 'a phone: the book stands in the field, and a tap that lands 4 px over it still opens the sheet', `(the book ${Math.round(kb.w)} by ${Math.round(kb.h)} px)`);
     ok(p.box[0] === 0 && p.box[2] === p.W && Math.abs(p.box[3] - p.H) <= 0.5 && p.box[1] >= 28 && p.box[1] <= p.H * 0.45, 'there it comes up from the foot of the screen, as wide as the screen, with the page still in sight over it', `(from ${p.box[1]} to ${p.box[3]} of ${p.H} px)`);
-    ok(p.rows.length === 8 && p.least >= 44 && p.fits && p.wide <= 0, 'the eight categories fit the sheet with nothing to scroll, each row tall enough for a finger, and nothing sticks out sideways', `(the lowest row ${Math.round(p.least)} px tall)`);
+    const pb = await bagsOf(P);
+    ok(p.bags.length === 8 && p.cols === 2 && p.rows.join() === '2,2,2,2' && p.fits && p.wide <= 0 && p.overlap === 0 && p.inside && p.mid <= 1 && p.words.length === 0 && p.tight >= 0 && pb.every((b) => b.h >= 110 && b.w >= 150 && b.over === 0 && b.inside && b.signMid < 1.5), 'the eight bags stand two a row, in four rows, and fill the sheet with nothing to scroll; each is far larger than a finger, and nothing in one is cut or sticks out', `(bags of ${Math.round(pb[0].w)} by ${Math.round(pb[0].h)} px; the tightest symbol has ${p.tight} px to spare)`);
+    lightCol = await P.evaluate(() => { const g = (q, k) => getComputedStyle(document.querySelector(q))[k]; return { dark: getComputedStyle(document.getElementById('famous')).getPropertyValue('--f-dark').trim(), ink: g('.famous-mini:not([data-here])', 'color'), ground: g('.famous-mini:not([data-here])', 'backgroundColor') }; });
     const hit = await P.evaluate(() => [['famous-back', true], ['famous-close', false]].map(([id, hid]) => { const b = document.getElementById(id); if (hid) b.hidden = false; const r = b.getBoundingClientRect(); if (hid) b.hidden = true; return Math.min(r.width, r.height); }));
     ok(hit.every((d) => d >= 44), 'the arrow and the cross at its head are 44 px across', `(${hit.join(' and ')} px)`);
-    await P.tap('.famous-row[data-cat="funnels-schottky"]'); await P.waitForFunction(() => window.fn.famous.state().cat === 'funnels-schottky'); await waitFrames(P, 1);
+    await toBag(P, 'funnels-schottky', 'tap');
     p = await famousSheet(P);
-    const lv1 = [p.level, p.rows.length, p.least >= 44, p.wide <= 0, p.backUp];
-    await P.tap('.famous-row[data-sub="schottky-fricke"]'); await P.waitForFunction(() => window.fn.famous.state().sub === 'schottky-fricke'); await waitFrames(P, 1);
-    p = await famousSheet(P);
-    const lv2 = [p.level, p.rows.length, p.least >= 44, p.wide <= 0, p.rows.filter((r) => r.live).length];
-    await P.tap('.famous-row[data-id="oof"]'); await rest(P);
+    const lv1 = [p.level, p.keys.length, p.lines.join(), p.least >= 48, p.wide <= 0, p.backUp, p.fits, p.overlap === 0 && p.inside && p.tight >= 0, p.words.length], keyPx = p.least;
+    await P.tap('.famous-tile[data-id="oof"]'); await rest(P);
     const pst = await state(P);
     p = await famousSheet(P);
-    ok(lv1.join() === '1,2,true,true,true' && lv2.join() === '2,8,true,true,8' && !p.up && pst.sig === 'oof' && (await P.inputValue('#custom-in')) === 'oof' && (await inked(P, 'c2')) > 4 && p.wide <= 0, 'three taps there: a category, a finer one, a group; and oof, the genus-2 surface with one funnel, is on the page', `(${pst.address.slice(0, 24)})`);
-    await P.tap('#famous-key'); await P.waitForFunction(() => window.fn.famous.state().open); await waitFrames(P, 1);
-    await P.tap('#famous-back'); await P.waitForFunction(() => window.fn.famous.state().level === 1); await waitFrames(P, 1);
+    ok(lv1.join() === '1,13,5,4,4,true,true,true,true,true,0' && !p.up && pst.sig === 'oof' && (await P.inputValue('#custom-in')) === 'oof' && (await inked(P, 'c2')) > 4 && p.wide <= 0, 'two taps there: a bag, then a key (thirteen of them, in rows of five and four, each larger than a finger); and oof, the genus-2 surface with one funnel, is on the page', `(keys of ${keyPx} px; ${pst.address.slice(0, 24)})`);
+    await openBy(P, 'tap');
+    await toBags(P, 'tap');
     p = await famousSheet(P);
-    const b1 = p.level;
+    const b1 = [p.level, p.focus];
     await P.touchscreen.tap(p.W / 2, Math.max(6, p.box[1] / 2)); await waitFamousClosed(P);
     p = await famousSheet(P);
-    ok(b1 === 1 && !p.up && (await state(P)).sig === 'oof', 'the arrow steps out under a finger too, and a tap on the page over the sheet shuts it');
+    ok(b1.join() === '0,funnels-schottky' && !p.up && (await state(P)).sig === 'oof', 'the arrow steps out under a finger too, and a tap on the page over the sheet shuts it');
     await pc.close();
   }
   {
@@ -4822,56 +4986,98 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
     await rest(S);
     await S.evaluate(() => window.scrollTo(0, 120)); await waitFrames(S, 2);
     const y0 = await S.evaluate(() => window.scrollY);
-    await S.evaluate(() => { window.fn.famous.go('hyperbolic-triangles', 'hurwitz-extremal'); window.fn.famous.open(); }); await S.waitForFunction(() => window.fn.famous.state().open); await waitFrames(S, 1);
+    await sheetAt(S, null);
     let q = await famousSheet(S);
-    const first = { ...q };
+    const small0 = [q.cols, q.rows.join(), q.fits, q.wide <= 0, q.overlap === 0 && q.inside, q.tight >= 0, q.box[0] === 0 && q.box[2] === q.W && q.box[1] >= 28 && Math.abs(q.box[3] - q.H) <= 0.5, q.least >= 92], bagPx = q.least, bagTight = q.tight;
+    const sizes = [];
+    for (const cat of ['wallpapers', 'hyperbolic-triangles', 'surfaces-moduli', 'modular-cusped']) {
+      await S.evaluate((c) => window.fn.famous.go(c), cat); await famousStill(S);
+      q = await famousSheet(S);
+      sizes.push({ cat, n: q.keys.length, lines: q.lines.join(), ok: q.fits && q.wide <= 0 && q.overlap === 0 && q.inside && q.mid <= 1 && q.tight >= 0 && q.least >= 48 && q.least === q.most && q.words.length === 0, key: q.least, tight: q.tight });
+    }
+    ok(y0 > 50 && small0.join() === '2,2,2,2,2,true,true,true,true,true,true', 'a phone 360 by 640: the eight bags, two a row, fit the sheet with nothing to scroll and no symbol cut', `(bags ${bagPx} px at their narrowest; the tightest symbol has ${bagTight} px to spare)`);
+    ok(sizes.every((x) => x.ok) && sizes.map((x) => x.n + ':' + x.lines).join(' ') === '17:4,4,5,4 17:5,4,4,4 16:3,3,5,5 15:4,4,4,3', 'and so do the keys of its largest bags, seventeen in rows of five at most: every key 48 px or more, every symbol whole (2,3,13 and ∗3333 among them), nothing to scroll', `(${sizes.map((x) => `${x.cat} ${x.key} px, ${x.tight} to spare`).join('; ')})`);
     await S.mouse.move(q.W / 2, (q.box[1] + q.box[3]) / 2 + 60);
     await S.mouse.wheel(0, 300); await S.waitForTimeout(250);
-    q = await famousSheet(S);
-    const inList = [q.at, q.scrollY];
     await S.mouse.move(q.W / 2, q.box[1] + 20);
     await S.mouse.wheel(0, 300); await S.waitForTimeout(250);
     await S.mouse.move(q.W / 2, Math.max(4, q.box[1] / 2));
     await S.mouse.wheel(0, 300); await S.waitForTimeout(250);
     q = await famousSheet(S);
-    ok(y0 > 50 && first.rows.length === 9 && !first.fits && first.more > 20 && first.least >= 44 && first.wide <= 0 && first.box[0] === 0 && first.box[2] === first.W && first.box[1] >= 28 && Math.abs(first.box[3] - first.H) <= 0.5, 'a phone 360 by 640: the nine groups of Hurwitz\'s category are more than the sheet holds, and nothing sticks out sideways', `(${Math.round(first.more)} px more than fit)`);
-    ok(inList[0] > 20 && inList[1] === y0 && q.at === inList[0] && q.scrollY === y0, 'the list scrolls inside the sheet, and the page under it does not move: not from the list, not from the sheet\'s head, not from the dimmed page', `(the list ${Math.round(inList[0])} px down; the page at ${q.scrollY} px as before)`);
-    await S.tap('.famous-row[data-id="2-3-30"]'); await rest(S);
+    ok(q.scrollY === y0 && q.at === 0 && q.up, 'a wheel turned over the sheet does not move the page under it: not over the keys, not over the sheet\'s head, not over the dimmed page', `(the page at ${q.scrollY} px as before)`);
+    await S.evaluate(() => window.fn.famous.go('hyperbolic-triangles')); await famousStill(S);
+    await S.tap('.famous-tile[data-id="2-3-30"]'); await rest(S);
     const lastS = await state(S), lastSh = await famousSheet(S);
-    ok(!lastSh.up && lastS.sig === '23(30)' && (await inked(S, 'c2')) > 4 && (await S.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)), 'the last of them, 2,3,30, opens directly on the small phone, painted, with no overflow', `(${lastS.sig})`);
+    ok(!lastSh.up && lastS.sig === '23(30)' && (await inked(S, 'c2')) > 4 && (await S.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)), 'the last of the triangles, 2,3,30, opens from its key on the small phone, painted, with no overflow', `(${lastS.sig})`);
     await sc.close();
+  }
+  {
+    const { ctx: lc, page: Lw } = await open({ viewport: { width: 360, height: 480 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, '', true, true);
+    await rest(Lw);
+    const y0 = await Lw.evaluate(() => window.scrollY);
+    await sheetAt(Lw, null);
+    let q = await famousSheet(Lw);
+    const first = { ...q };
+    await Lw.mouse.move(q.W / 2, (q.box[1] + q.box[3]) / 2 + 40);
+    await Lw.mouse.wheel(0, 300); await Lw.waitForTimeout(250);
+    q = await famousSheet(Lw);
+    const last = await Lw.evaluate(() => { const b = [...document.querySelectorAll('.famous-bag')].pop().getBoundingClientRect(), body = document.getElementById('famous-body').getBoundingClientRect(); return b.bottom <= body.bottom + 0.5; });
+    ok(first.bags.length === 8 && !first.fits && first.more > 8 && first.least >= 92 && first.wide <= 0 && q.at > 8 && q.scrollY === y0 && last, 'a window too low for the eight bags (360 by 480): they keep their least height, the board scrolls inside the sheet down to the last bag, and the page under it does not move', `(${Math.round(first.more)} px more than fit; bags ${first.least} px tall)`);
+    await lc.close();
+  }
+  {
+    const { ctx: wc, page: Wd } = await open({ viewport: { width: 740, height: 360 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, '', true, true);
+    await rest(Wd);
+    await sheetAt(Wd, null);
+    let q = await famousSheet(Wd);
+    const lb = [q.cols, q.rows.join(), q.fits, q.wide <= 0, q.overlap === 0 && q.inside && q.tight >= 0];
+    await toBag(Wd, 'hyperbolic-triangles', 'tap');
+    q = await famousSheet(Wd);
+    ok(lb.join() === '4,4,4,true,true,true' && q.keys.length === 17 && q.fits && q.wide <= 0 && q.overlap === 0 && q.inside && q.tight >= 0 && q.least >= 48, 'a phone held on its side (740 by 360): the bags four a row in two rows, and the seventeen keys of a bag, smaller there, all in sight with nothing to scroll', `(keys of ${q.least} px in rows of ${q.lines.join(', ')})`);
+    await wc.close();
   }
   {
     const { ctx: tc, page: T } = await open(phone, 'k=3333&toy=1', true, true);
     await rest(T);
     await T.evaluate(() => { const seg = document.querySelector('.ctrl-bar .seg'); seg.scrollLeft = seg.scrollWidth; }); await waitFrames(T, 2);
     const tk = await T.evaluate(() => { const b = document.getElementById('famous-key').getBoundingClientRect(), at = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return { inSight: b.left >= 0 && b.right <= window.innerWidth, hit: !!at && !!at.closest('#famous-key') }; });
-    await T.tap('#famous-key'); await T.waitForFunction(() => window.fn.famous.state().open); await waitFrames(T, 1);
+    await openBy(T, 'tap');
     const t = await famousSheet(T);
-    const over = await T.evaluate(() => { const b = document.querySelector('.famous-row').getBoundingClientRect(), at = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!at && !!at.closest('#famous'); });
-    await T.tap('.famous-row[data-cat="surfaces-moduli"]'); await T.waitForFunction(() => window.fn.famous.state().cat === 'surfaces-moduli');
-    await T.tap('.famous-row[data-sub="closed-surfaces"]'); await T.waitForFunction(() => window.fn.famous.state().sub === 'closed-surfaces');
-    await T.tap('.famous-row[data-id="ooo"]'); await rest(T);
+    const over = await T.evaluate(() => { const b = document.querySelector('.famous-bag').getBoundingClientRect(), at = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!at && !!at.closest('#famous'); });
+    await toBag(T, 'surfaces-moduli', 'tap');
+    await T.tap('.famous-tile[data-id="ooo"]'); await rest(T);
     const ts = await state(T);
-    ok(ts.toy && tk.inSight && tk.hit && t.up && t.rows.length === 8 && t.fits && over && Math.abs(t.box[3] - t.H) <= 0.5 && ts.sig === 'ooo' && (await inked(T, 'c2')) > 4 && (await T.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)), 'the toy: the book is at the end of the row of surfaces, its sheet lies over the toy, and a group chosen there is on the one screen (ooo, genus 3)');
+    ok(ts.toy && tk.inSight && tk.hit && t.up && t.bags.length === 8 && t.fits && over && Math.abs(t.box[3] - t.H) <= 0.5 && ts.sig === 'ooo' && (await inked(T, 'c2')) > 4 && (await T.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)), 'the toy: the book is at the end of the row of surfaces, its sheet lies over the toy, and a group chosen there is on the one screen (ooo, genus 3)');
     await tc.close();
   }
   {
-    const { ctx: dc, page: D } = await open({ ...phone, colorScheme: 'dark' }, '', true, true);
-    await D.tap('#famous-key'); await D.waitForFunction(() => window.fn.famous.state().open); await waitFrames(D, 1);
-    const lum = (c) => { const m = /rgba?\(([\d.]+), ([\d.]+), ([\d.]+)/.exec(c); return m ? (0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3]) / 255 : -1; };
-    const col = await D.evaluate(() => { const g = (q, p) => getComputedStyle(document.querySelector(q))[p]; return { theme: document.documentElement.dataset.theme || '', ground: g('.famous-sheet', 'backgroundColor'), page: g('body', 'backgroundColor'), ink: g('.famous-name', 'color'), dim: g('.famous-count', 'color') }; });
-    ok(lum(col.ground) >= 0 && lum(col.ground) < 0.2 && lum(col.ink) > 0.7 && lum(col.dim) > 0.45 && lum(col.dim) < lum(col.ink), 'dark: the sheet is dark with light ink, as the page is', `(ground ${col.ground}, ink ${col.ink})`);
+    const { ctx: dc, page: D } = await open({ ...phone, colorScheme: 'dark' }, 'k=23i', true, true);
+    await rest(D);
+    await openBy(D, 'tap');
+    const col = await D.evaluate(() => { const g = (q, k) => getComputedStyle(document.querySelector(q))[k], d = document.getElementById('famous'); return { dark: getComputedStyle(d).getPropertyValue('--f-dark').trim(), top: getComputedStyle(d).getPropertyValue('--f-top').trim(), ink: g('.famous-mini:not([data-here])', 'color'), ground: g('.famous-mini:not([data-here])', 'backgroundColor'), here: g('.famous-mini[data-here="1"]', 'color') }; });
+    await toBag(D, 'modular-cusped', 'tap');
+    const colK = await D.evaluate(() => { const g = (q, k) => getComputedStyle(document.querySelector(q))[k]; return { ink: g('.famous-tile:not([aria-current])', 'color'), cur: g('.famous-tile[aria-current="true"]', 'color') }; });
+    ok(lightCol && lightCol.dark === '0' && lumOf(lightCol.ground) > 0.85 && lumOf(lightCol.ink) < 0.5 && col.dark === '1' && col.top === '#1e1e26' && lumOf(col.ground) < 0.45 && lumOf(col.ink) > 0.7 && lumOf(col.ink) - lumOf(col.ground) > 0.4 && lumOf(col.here) < 0.2 && lumOf(colK.ink) > 0.7 && lumOf(colK.cur) < 0.2, 'dark: the sheet is dark with light symbols, as the page is (in the light it is light, with dark ones), and the group on the page is filled light, with dark letters', `(a symbol ${col.ink} on ${col.ground}; the filled key's letters ${colK.cur}; in the light ${lightCol ? lightCol.ink + ' on ' + lightCol.ground : '?'})`);
     await dc.close();
   }
   {
     const { ctx: bc, page: B } = await open(phone, '', true, true);
     await B.evaluate(() => { const d = document.createElement('div'); d.setAttribute('data-ss-chrome', '1'); d.setAttribute('data-ss-colophon', ''); d.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:2147483000;pointer-events:none;height:50px;line-height:50px;text-align:center;font-size:13px'; d.textContent = 'Made by asking an agent'; document.body.appendChild(d); });
-    await B.tap('#famous-key'); await B.waitForFunction(() => window.fn.famous.state().open); await waitFrames(B, 1);
+    await openBy(B, 'tap');
     const b = await famousSheet(B);
     const band = await B.evaluate(() => document.querySelector('[data-ss-colophon]').getBoundingClientRect().top);
-    ok(b.up && b.box[3] <= band + 0.5 && b.box[3] >= band - 1 && b.rows.length === 8 && b.box[1] >= 28, 'under the host\'s band at the screen\'s foot the sheet ends where the band begins: its last rows are not under it', `(the sheet ends at ${b.box[3]} px, the band begins at ${Math.round(band)})`);
+    ok(b.up && b.box[3] <= band + 0.5 && b.box[3] >= band - 1 && b.bags.length === 8 && b.fits && b.box[1] >= 28, 'under the host\'s band at the screen\'s foot the sheet ends where the band begins: its last bags are not under it', `(the sheet ends at ${b.box[3]} px, the band begins at ${Math.round(band)})`);
     await bc.close();
+  }
+  {
+    const { ctx: rc, page: R } = await open({ ...phone, reducedMotion: 'reduce' }, '', true, true);
+    await rest(R);
+    await R.tap('#famous-key'); await R.waitForFunction(() => window.fn.famous.state().open);
+    const calm = await R.evaluate(() => { const d = document.getElementById('famous'); return { moving: d.getAnimations({ subtree: true }).length, set: [...d.querySelectorAll('.famous-sheet, .famous-bag')].every((el) => { const cs = getComputedStyle(el); return cs.opacity === '1' && cs.transform === 'none'; }) }; });
+    await R.tap('.famous-bag[data-cat="friezes"]'); await R.waitForFunction(() => window.fn.famous.state().cat === 'friezes');
+    const calm2 = await R.evaluate(() => { const d = document.getElementById('famous'), ks = [...d.querySelectorAll('.famous-tile')]; return { moving: d.getAnimations({ subtree: true }).length, set: ks.every((el) => { const cs = getComputedStyle(el); return cs.opacity === '1' && cs.transform === 'none'; }), n: ks.length }; });
+    ok(calm.moving === 0 && calm.set && calm2.moving === 0 && calm2.set && calm2.n === 7, 'for a visitor who asked for less motion nothing pops: the bags and the keys stand in their places at once', `(${calm.moving} and ${calm2.moving} things moving)`);
+    await rc.close();
   }
   if (simpleUrl) {
     const ctx2 = await browser.newContext({ viewport: { width: 900, height: 760 } });
@@ -4882,7 +5088,7 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
     ok(await S2.evaluate(() => window.fn.famous === null && !document.getElementById('famous-key') && !document.getElementById('famous') && !document.getElementById('inf-key')), 'the simplified page, which shows no field, has no book and no sheet');
     await ctx2.close();
   }
-}, 20);
+}, 24);
 
 section('the 103 famous ones live', async () => {
   const { ctx: ac, page: A } = await open({ viewport: { width: 1280, height: 860 } }, '', true, false);
@@ -4903,8 +5109,9 @@ section('the 103 famous ones live', async () => {
     return lit > 16;
   });
   for (const e of live) {
-    await A.evaluate(([c, sub]) => { window.fn.famous.go(c, sub); window.fn.famous.open(); }, [e.cat, e.sub]);
-    await A.click(`.famous-row[data-id="${e.id}"]`);
+    // (the sheet at the bag of its kind, and its key pressed: by the page's own click, with no wait for the keys to
+    // stand still. A pointer's press is tried in the section above.)
+    await A.evaluate(([c, id]) => { window.fn.famous.go(c); window.fn.famous.open(); document.querySelector(`.famous-tile[data-id="${id}"]`).click(); }, [e.cat, e.id]);
     await rest(A);
     const as = await state(A);
     const c2Ink = await inked(A, 'c2');
@@ -4915,7 +5122,7 @@ section('the 103 famous ones live', async () => {
     if (km) hashPairs.push([e.id, km[1], e.text]);
     else hashWrong.push(`${e.id}:no-k(${as.address})`);
   }
-  ok(tree.n === 103 && tree.live === 103 && live.length === 103 && notYet.length === 0 && wrong.length === 0 && errors.length === before, 'the 103 famous ones live (sheet): all 103 open here (0 "not yet"), each painted on 2D & 3D with zero errors', wrong.length ? `(${wrong.slice(0, 6).join('; ')})` : '(103/103)');
+  ok(tree.n === 103 && tree.live === 103 && live.length === 103 && notYet.length === 0 && wrong.length === 0 && errors.length === before, 'the 103 famous ones live (sheet): every one of the 103 has a key in the bag of its kind, and the key, pressed, opens it here (0 "not yet"), painted on 2D & 3D with zero errors', wrong.length ? `(${wrong.slice(0, 6).join('; ')})` : '(103/103)');
 
   const errHash0 = errors.length;
   for (const [id, tok, wantSig] of hashPairs) {

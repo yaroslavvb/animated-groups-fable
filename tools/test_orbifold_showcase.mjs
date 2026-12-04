@@ -160,7 +160,7 @@ test('exact mathematical invariants and visualizer probing', () => {
   assert.equal(f22.support.fn.status, 'full');
 
   const fz22i = bySig.get('22∞');
-  assert.equal(fz22i.support.fn.status, 'none');
+  assert.equal(fz22i.support.fn.status, 'still');
   assert.equal(fz22i.support.tf.status, 'still');
 
   const ofEntry = bySig.get('of');
@@ -176,7 +176,7 @@ test('exact mathematical invariants and visualizer probing', () => {
 
   const ooooooo = bySig.get('ooooooo');
   assert.equal(ooooooo.dimT, 36);
-  assert.equal(ooooooo.support.fn.status, 'none');
+  assert.equal(ooooooo.support.fn.status, 'full');
   assert.equal(ooooooo.support.tf.status, 'none');
 
   for (const sig of ['2,3,13', '2,3,30']) {
@@ -189,7 +189,8 @@ test('exact mathematical invariants and visualizer probing', () => {
     const e = bySig.get(sig);
     assert.equal(e.kind, 'bad');
     assert.equal(e.areaPi, 'N/A');
-    for (const tool of ['fn', 'tf', 'fl', 'cs']) {
+    assert.equal(e.support.fn.status, 'still', `${sig} fn should be still`);
+    for (const tool of ['tf', 'fl', 'cs']) {
       assert.equal(e.support[tool].status, 'none', `${sig} ${tool} should be none`);
     }
   }

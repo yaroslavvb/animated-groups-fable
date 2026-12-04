@@ -351,11 +351,11 @@ not drawn here either: each is called a frieze, with a link that opens it in Two
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 399 tests, ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 8 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 422 tests, ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 15 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 718 checks across 49 sections in headless Chrome, ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (37 on the famous ones) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (41 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 741 checks across 49 sections in headless Chrome, ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (44 on the famous ones, 16 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (41 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -2271,6 +2271,11 @@ should be. Which way Safari counts a twist is still taken from its documentation
 
 ## The famous ones (Thu 3 Dec 2026)
 
+*(Fri 4 Dec 2026: the sheet described here was made again the next day, as bags and keys with no word on them: "The
+famous ones in bags; scissors on the Surface only", below. What this section says of the book, of how the list is
+made and of the page's reader still holds; its three lists, its counts and its "not yet" do not, and since
+`a2339d56`, later the same night, the page opens all 103.)*
+
 His ask, in the session (Thu 3 Dec 2026, evening; `REQUESTS.md` has it whole): *"in the box where I enter the Orbifold
 notation, the last icon should be instead of infinity symbol. I can get rid of it; it should be something that gives
 me a pops-up widget where I can browse to select the famous groups, This should be something that should be easy to
@@ -2727,6 +2732,17 @@ the colour that should lie on top (the review's judge): right at 49 more points 
 the disc's, after a cut and a Twist, and wrong at none, on `222222`, `555555` and `33333` in both charts.
 `window.fn.kagome()` and `window.fn.kagomePile()` say what is drawn and in what order.
 
+**Clearance-gated Kagome and fallback selector (Fri 4 Dec 2026).** His ask that morning noted overlapping weaves and shards on surfaces such as `33333` (`print=kagome`) and under Twist, asking for a simplified twist-adjusting lattice without overlaps or visual artifacts, and to gray out (while keeping clickable) the Kagome selector and automatically jump to regular Weave when switching to an orbifold where overlap cannot be avoided:
+
+- **Smooth Clearance-Gated Kagome (`src/weaving.js` `kagomeOf`, `src/weave.js` `W.geo`)**:
+  - `PARTS` is extended from 8 to 10 Paul Tol hues (`#44AA99`, `#332288` appended) and `CYCLE` from 9 to 11 (still odd, leaving `overOf(a, b)` bit-identical on the original 9 colours while removing `PARTS[r % 8]` wrapping collisions on 5-point spheres such as `33333`, `22222`, and `44444`).
+  - Fixed `weaving.js` `kindColour` memoization when `nF === 0` and `opts.wit` is `[]` (previously dropped all non-mirror bands on `***`, `*3333`, `xxx`, and `*3*`).
+  - Computes intrinsic, pan/zoom/chart/cut-invariant minimax triple clearance $r_{123}$ and disjoint-pair clearance $d_{12}/2$ from `W.classes[k].chords` over a cached BFS ring of `W.geo.nb` tiles (and closed-form inradius on flat `2222`).
+  - Smooth monotone max-suppression with triple mutual-exclusion share fades colliding excess diagonals to width `0` before they enter any halo (`HALO_SAFE = 1.96`), and smooth adaptive band width `wAdapt` keeps separated near-triples (e.g. `2345`, `2333`, `2399`) crisp without notches. On `33333`, `22222`, and `44444` this produces clean 5-band pentagonal weaves at full width `0.075` with 10/10 cut invariance and 0 halo/triple/cyclic-cell collisions across 400-step Twist sweeps.
+- **Feasibility, grayed-out clickable selector, and Weave fallback (`src/weaving.js` `kagomeStaticStatus`/`kagomeStatus`, `src/page.template.html`, `src/page.css`, `src/page.js`)**:
+  - Replaced the invisible native `<select>` overlay on `#print-pick` with an accessible upward popover menu (`#print-menu`, `role="menu"`, `menuitemradio`) so the dimmed Kagome option (`data-dim="1"`, muted `overlaps` / `no weave` tag, no `disabled` attribute) renders consistently grayed out yet clickable across Chrome, Safari, and iOS/iPadOS WKWebView with zero CSS transitions/animations.
+  - When switching orbifolds interactively while in `kagome`, if `!kagomeStatus.ok` (e.g. `23∞`, `22f`, `222f`, `*632`, spherical/bad, or 0-crossing surfaces), the page automatically jumps to regular `weave` (`print=weave`). Explicit clicks on the grayed-out Kagome item and explicit `#...&print=kagome` URLs remain honoured, and live Twist/Length drags never yank the user out of Kagome mid-drag. `window.fn.state()` exposes `kagomeOk` and `kagomeReason`, and `window.fn.kagomeStatus()` returns the full status object.
+
 ## The evening notes of Thu 3 Dec 2026
 
 Fifteen notes of his that evening, 17:24 to 22:23, said with the page open on the iPad, are about what the page
@@ -3070,6 +3086,169 @@ its limit while ten workers ran at once. Its section run alone passed, 21 of 21.
 **His to judge:** the look, on his own screens (a head that is a circle, the same sharp tip); 16 px as the size
 under which a comma keeps its straight sides. **Not tried:** a real iPad or phone; Safari's engine.
 
+**Live** as commit `72d67757` (Fri 4 Dec 2026, 09:21). GitHub's own deploy of that commit sat queued until it timed
+out, and its re-run never got a job. Pages got the change at 09:58, with the deploy of a later commit (`12fbb16c`),
+and against the Pages address this section passed, 6 of 6. The Spacesheep copy had it first, as version
+`46ba382335ef`: there, inside the frame, in headless Chrome on the mini, flat `2222` drew 184 commas as curves and
+none with straight sides.
+
+## The famous ones in bags; scissors on the Surface only (Fri 4 Dec 2026)
+
+A note in [the session](https://spacesheep.dev/sessions/claude-code/b22b271c-270e-565e-b3cf-941704594d93)
+(`b22b271c`), about 08:40, on the sheet the book opens ("The famous ones", above) and on the scissors:
+
+> redo the catalog  buttonto get rid of words. The "categories" should be larger (need 2 tier rather than 3 tier
+> depth). Top level category should look like a bag/collection of icons. And the choice interface should be more
+> futuristic/toy-like not the current flat list. And after after picking the category the list should just be just
+> orbifold symbols, arranged in a pleasing manner. Both choices should be two-dimensional. The first choice chooses
+> the category (custom label, non-words), and the second choice chooses the item within the category (orbifold
+> symbols). Also the "cut" button should be hidden and only appear when the "Surface" tab is active
+
+**The sheet now: two boards, and no word.** The book stands where it stood. What it opens has two steps where it
+had three, each a board that goes in two directions, and nothing is written on it but orbifold symbols.
+
+1. **The kinds, each a bag.** The list's eight kinds are eight trays, three cells by three. In a tray's middle
+   stands the kind's own sign, a small drawing on a disc of the kind's colour; round it lie up to eight of the
+   kind's groups, each by its symbol, so a bag shows what is in it. Two bags a row on a phone held upright, four a
+   row where the sheet is 540 px wide or more. On his phone (448 by 880) the eight fill the sheet with nothing to
+   scroll, each 204 by 142 px.
+
+   | kind, as the list names it | groups | its sign | its colour |
+   | --- | --- | --- | --- |
+   | Spherical & Polyhedral Symmetries | 14 | a globe: its equator and a meridian | blue (212°) |
+   | Frieze Groups | 7 | a strip with the same mark again and again | violet (258°) |
+   | Wallpaper Groups | 17 | a wall of bricks | green (140°) |
+   | Hyperbolic Triangle Groups, Extremal Surfaces & Escher | 17 | a triangle whose sides bend inwards, in a disc | orange (22°) |
+   | Modular, Arithmetic & Cusped Orbifolds | 15 | the modular piece of the half-plane: the unit circle on its line, two upright sides | magenta (312°) |
+   | Funnels, Boundaries & Schottky Groups | 13 | a tube that flares open at both ends | amber (44°) |
+   | Higher-Genus Surfaces, Pillows & Non-Orientable Classics | 16 | a surface with a handle | teal (182°) |
+   | Thurston's Bad Orbifolds | 4 | a teardrop | red (348°) |
+
+2. **The groups of a bag, each a key.** A tap on a bag lays out its groups as square keys, each with the group's
+   orbifold symbol and nothing else. The keys stand in rows, one family of the list after another (the first
+   sheet's "finer categories": no step any more, only rows). A family's rows are as even as they can be (nine keys
+   in rows of five are 5 and 4; six are 3 and 3), and every row stands in the middle of the sheet. Each family is
+   the bag's colour turned 14 degrees further, so the rows shade into one another. Five keys a row on a phone, six
+   where the sheet is 470 px wide, seven from 560; a key is 78 px at most and 48 at least. A longer symbol has
+   smaller letters (five sizes, by the symbol's width), and none is cut. The largest bags, seventeen keys, fit a
+   phone of 360 by 640 with nothing to scroll (keys of 60 px); on his phone a key is 77 px.
+
+A tap on a key puts that group on the page and shuts the sheet. At the sheet's head stands the open bag's sign,
+and beside it an arrow that leads back to the bags; the cross, a tap beside the sheet, or Escape shuts it. Opened
+again, the sheet stands where it was left.
+
+**The group on the page is said by colour**, not by a ring, a mark or a word: its key is filled, with white
+letters; among the bags the one that holds it is the stronger one, and its symbol there is filled too. Each hue is
+filled as deep as white letters need (`deepOf`: the lightness at which white on it stands 4.7 to 1; a green is far
+lighter to the eye than a blue of the same lightness, so one number for all would not do). A yellow that deep is
+mud, so the funnels' ambers are filled bright instead, with dark letters (`fillOf`).
+
+**It moves like a toy, and briefly.** The sheet comes up in a quarter of a second; the bags pop into their places
+one after another (0.36 s each, 32 ms apart), and so do the keys (0.3 s, 14 ms apart); under a finger a bag sinks
+3 px and a key 2.5. For a visitor who has asked for less motion nothing pops.
+
+**The keyboard.** The arrows go in two directions over both boards: left and right along a row, up and down to the
+nearest thing in the next row (of two as near, the left one). Home and End go to the first and the last; Enter or
+the space bar presses; Backspace is a step out; Escape shuts. None of them reaches the page while the sheet is up.
+
+**What went with the words.** The titles of the kinds and of their families, the counts ("15 groups, 13 open
+here"), the groups' names, "on the page", and the link to the showcase at the sheet's foot. The names are still
+there for a screen reader, which has no picture to go by (`aria-label`): a bag is "Spherical & Polyhedral
+Symmetries: 14 groups", a key "23∞, Modular Surface PSL(2,ℤ)\H²". Nothing has a tooltip.
+
+**All 103 open here** since `a2339d56` (another session's, late on Thu 3 Dec), so the section "The famous ones"
+above is out of date where it counts 39 of the 103, and no key is "not yet" today. Whether a group opens is still
+asked of the page's own reader when the sheet first opens. One the page would not draw would keep its place as a
+faint key, and a tap on it would open where it is shown (Two features, two handles, or its card in the showcase).
+
+**The scissors** are in the bar only while the Surface tab is up (`page.css`:
+`.work[data-main="pattern"] #dec { display: none; }`). The bar under the pattern is the two tabs, the print and the
+ⓘ; the bar under the Surface is the two tabs, the ⓘ and, last, the scissors. On a wide window with the scissors on,
+where both pictures are up, the bar has the scissors while the Surface is the main picture.
+
+What is hidden is the button, not the cutting. Pressed on the Surface, the cutting stays on when the pattern is
+looked at again: the names, the features to tap, Cut and the cards are there as before, and two taps in the
+pattern still cut. To turn the cutting off, the Surface tab has the scissors, pressed. A link that carries a cut
+opens on the pattern with the cutting on and no scissors in sight. While they are out of the bar the scissors take
+no focus and are no stop of the Tab key.
+
+**How.** `src/famous.js`: the sheet (`createFamous`) and its pure parts, which the tests ask without a page: the
+looks (`LOOKS`, `SIGNS`, `FAMILY_TURN`, `lookOf`), what a bag shows (`peekOf`, `CELLS`), the rows (`rowsOf`), the
+measures (`bagLayout`, `keyLayout`, `sigWidth`, `widthClass`) and the fills (`luminance`, `deepOf`, `fillOf`). The
+boards are measured from the sheet's own room when it opens, and again when the window changes (`relay`): no media
+query lays them out. `src/page.css`: the `.famous` block. `src/page.template.html`: the dialog, with no text in
+it. The list itself is made as before (`tools/build-famous.mjs`).
+
+**Checked.** `test/famous.test.js`, 15 tests (8 before): the six of the first sheet that still hold (the list is
+the showcase's, the tree's shape, all 103 through the reader, the links), and nine of the new one: the sheet's
+markup has no word and no tooltip, and every button a name for a reader; eight signs and eight hues, no two
+within 20 degrees; every sign drawn inside its square, the pen's width included; what each bag shows; the cells of
+a tray; the rows; the letters' sizes; the boards' measures over a sweep of rooms; and that what is filled can be
+read (4.5 to 1 under the letters and 3 to 1 at a key's light corner, in both themes, from the numbers in
+`page.css`). `tools/check.mjs`, the section "the famous ones", 43 checks (it had 34): the bags (eight, no word, 59
+symbols, four a row on a desk, the signs, the bag and the symbol of the group on the page); a bag's keys (the
+symbols alone, one size, rows in the middle, nothing cut); a key chosen, the sheet opened again, the filled key and
+no ring for a pointer; both boards under the keyboard; `237` and `ff∞` into the field; the history untouched; the
+window made narrow under the open sheet and wide again; `c` not cutting behind it; a phone 448 px wide (from the
+foot, two bags a row in four rows, 44 px for the arrow and the cross, two taps to `oof`); a phone 360 by 640 (the
+seventeen-key bags fit, a wheel does not move the page); a window too low for the bags (they scroll inside the
+sheet); a phone on its side; the toy; dark; the host's band; less motion; the simplified page. "The 103 famous
+ones live" presses each group's key in the bag of its kind. "The scissors and the names", 15 checks (it had 8):
+no scissors under the pattern on a phone and on a desk; where they stand under the Surface; the cutting kept on
+across the tabs, and a cut made in the pattern meanwhile; turned off; out of the keyboard's way; a link with a
+cut; a wide window with both pictures up; the keyboard's way to them. Every other check that pressed the scissors
+now goes to the Surface tab to press them (`scissors()`), and "what the page plays" holds that the slide is
+stopped by the Surface tab and by the cutting.
+
+**The whole run** (on the mini, headless Chrome, ten workers). 422 of 422 tests, on top of `98bb5ce9`. 740 of 741
+checks in 49 sections, on the page as built on top of `d9161f32`; `98bb5ce9`, which came in afterwards, touches
+only the showcase's files and builds this page the same, byte for byte, so the check was not run again. The one
+check that fails is the last in the list below, and it fails without this change too. Alone, "the famous ones"
+passed 44 of 44 and "the scissors and the names" 16 of 16 (a section's own run counts one more than its checks: its
+line that no error was logged).
+
+**Found on the way, in work of other sessions that came in under this one** (ten commits between 09:34 and 10:19
+that morning, three of them merges):
+
+- **Mended here, one line** (`disc.js`): a sphere shown with the cutting on threw "Cannot access 'textWidth' before
+  initialization" on every frame, so nothing after its dots was drawn. The name pills of `ca974d63` call a helper
+  that is defined further down the same function. The check of the 103 groups found it (it presses every key with
+  the cutting on); the width is now measured in place, and all 103 open with the cutting on and no error.
+- **A check of mine changed** ("lines that stay round while the picture moves", `22∗3` in the half-plane): the floor
+  under the 2D layer's ink went from 4000 px to 1500. Since `d57441e1` that layer holds 2173 px there, where it held
+  10960. The mirrors are on the screen as before (pictures of both builds, at rest and in a fast frame, side by
+  side), so another layer draws them now, and that check no longer sees them.
+- **Left as it is, and failing:** "Fluid print falls back gracefully … on Sphere (∗532), extended Euclidean (o), and
+  Bad (23)". It was written at 00:54 that night, when a sphere had no Fluid; `6a13ef20`, at 09:44, gave it one. It
+  fails on that session's own tree without this change.
+
+**His to judge:**
+
+- the look: the eight signs and their colours; a bag as a tray of its own symbols round its sign; glossy keys and
+  the pop as "futuristic/toy-like";
+- that a bag shows eight of its groups at most, its families' first ones, and not all of them;
+- that the sheet has no word at all: no name appears even on a long press or under a pointer, so which bag holds
+  what is learnt from the signs and the symbols in them;
+- the book kept as the icon in the field (the ask was of the sheet it opens);
+- the scissors hidden strictly: also on a wide window while the pattern is the main picture, and with the cutting
+  on; so the ⓘ stands one place further left under the Surface than under the pattern;
+- a filled key a little deeper than the kind's plain colour, so that white letters can be read on it.
+
+**Not tried:** a real phone or iPad; Safari's engine; a screen reader.
+
+**Live** as commit `0ce492c9` (Fri 4 Dec 2026, 10:38). GitHub cancelled that commit's own deploy when three commits
+of another session came in on top of it two minutes later; the last of them, `bc6ce21e`, has this change in its
+build (this change's sources are as they were committed here). Pages served that build byte for byte at 10:49, and
+against the Pages address "the famous ones" passed 44 of 44, "the scissors and the names" 16 of 16, and each of the
+103 groups opened from its key with no error. The Spacesheep copy was this commit's build from 10:38 (version
+`b35134a8d7f7`) and is the build of `bc6ce21e` since the other session published it (version `695ad05c5aa0`): each
+time the build with Spacesheep's own anchors for comments added (33 `data-ss-id` attributes, 905 bytes) and
+otherwise byte for byte. There the page sits in a frame, where the check does not go. In that frame, in headless
+Chrome on the mini, on a desk and at a phone's width, in both versions: the book opened eight bags with 59 symbols
+and no word; the bag of the modular ones laid out its fifteen keys; the key `24∞` put that group on the page and
+shut the sheet; the scissors were out of the bar under the pattern and in it under the Surface, and the cutting
+stayed on from one tab to the other.
+
 ## In step with the screen (Fri 4 Dec 2026)
 
 His ask: *"add a vsync functionality + monitoring indicator to fenchel-nielsen visualizer. next to fps, it should
@@ -3080,18 +3259,41 @@ I can see micro jerks once every couple of seconds. But the FPS is showing 60"*.
 thrown away), my indicator at the top is confirming that there is a skip. Currently, the only way to see the skips
 visually makes it hard to tell agents to fix when they notice it."*
 
-**What the jerks were.** Measured on the Dell with a recording of the screen (`tools/frame-truth`, a minute of Play):
-15 frames were drawn and never shown, while the frame clock ran at an even 60. Two things together:
+He watched the first version beside recordings of his screen and sent it back: *"I was seeing jerks even when the
+counter was not going up ... There is something that's being missed by this instrumentation"*, and *"if the jerks
+are real and detected, they should also be shown as counted in the meter, this is my sanity check that you are
+counting the right thing."* Of the second: *"This is much better, almost all skips get counted, although I've seen
+at least one instance where there was one visible skip, but the counter didn't show on the screen."*
 
-- Once in every 357 frames the page walked all its tiles afresh (the view had gone 3 from where they were last
-  walked, and what is kept in that frame loses its digits with the distance). That frame's script took 5 to 8 ms
-  where 2.7 is usual. Nine of the fifteen lost frames were these.
-- Chrome showed the page's canvases by its shortest path (1.5 refreshes from drawn to shown), which leaves two or
-  three milliseconds to spare: a frame that ends later is held for a refresh, and the next takes its place. The
-  other six lost frames had nothing the page could have measured.
+**What the jerks were.** All of this is from recordings of the Dell's screen at 60 Hz (`tools/frame-truth`: a strip
+that counts frames, read back with ScreenCaptureKit), the page's own clocks beside them. Three things, largest first:
+
+1. **Frames drawn inside the browser's call, close to its deadline.** The browser asks for a frame at the start of
+   a refresh (`requestAnimationFrame`), and what the page hands back has to be on its way about 5 ms later. The
+   page computed its picture inside that call, for 3 to 5 ms. A frame whose script ran a millisecond long was shown
+   a refresh late, and the frame after it took its place: a jerk, with the frame clock at an even 60. In one
+   session, in stretches of 15 s taken in turn, the screen never showed 1.9 frames a second drawn that way (1 in
+   32), and 0.14 a second with the same drawing done before the call (1 in 420). From session to session Chrome ran
+   the old way at 1.5, 2.5 or 3.5 refreshes from a frame's time to the screen, and lost frames at 1.5.
+2. **The tiles walked afresh inside a frame**, once in every 357 frames of Play (the view had gone 3 from where
+   they were last walked): 5 to 8 ms of script where 2.7 is usual.
+3. **Chrome's own.** A page with nothing on it but the recorder's frame counter lost 10 frames in 57 s on that
+   screen (three recordings of 19 s: 2, 3 and 5). A native app drawing the same counter lost none of 3,540. These
+   show in nothing a page can read; they often come exactly 60 frames apart; they do not depend on what the other
+   display does (this page, the laptop's own display held still: 6 in 57 s; animated: 7 in 57 s). What in Chrome or
+   the system makes them is not known.
 
 **What was built.**
 
+- **Frames drawn ahead** (`src/ahead.js`). The page's frame loops (Play and every animation of the page's own
+  tick; the 3D figure) ask through `requestFrame()`. The callback runs in a task of its own, straight after the
+  frame in which the browser called, and with that frame's time. What it draws is finished some 12 ms before the
+  next frame begins, and that frame has nothing to do but hand it over, which takes under 1 ms. Drawn that way the
+  page lost 16 frames in 171 s on the Dell (nine recordings of 19 s; five minutes in one session before that: 25
+  in 278 s), which is no more than the bare page loses.
+  **The price** is one refresh from a hand's move to its picture: 2.5 refreshes from a frame's time to the screen,
+  which is what the old way took in its good sessions.
+  `sync=direct` in the address (its query or its hash), or `fn.sync.set({ ahead: false })`, is the old way.
 - **The tiles are walked ahead** (`tree.js`, `makeAhead`). When the view is 2.5 from the anchor, the same walk, from
   the model's exact place, is put off until the frame has been handed to the browser, and the set it makes takes
   the old one's place at the next frame. Nothing is carried over from the old set, so nothing is less exact than it
@@ -3099,59 +3301,105 @@ visually makes it hard to tell agents to fix when they notice it."*
   frame as before. Under Play a set is taken every 293 frames and no frame walks the tiles.
   (Tried first and dropped: moving the old tiles to the new anchor in place. After four moves the tiles were 1e-7
   off and some were held twice: the error grows with e to the distance travelled.)
-- **Steady frames** (`vsync.js`). A mark of a few pixels, in almost the page's colour, is given a fresh first paint
-  in every frame that is drawn (Element Timing). With it Chrome takes each frame through its full pipeline: in the
-  same minute of Play on the Dell, none of 3,540 frames was lost, eleven tile walks of up to 8.7 ms among them. The
-  price is two refreshes more from drawn to shown: 58 ms against 25 at 60 Hz, in a drag as well as in Play.
-  `sync=direct` in the address (its query or its hash), or `fn.sync.set({ steady: false })`, turns it off.
-- **The sync mark**, after the frame rates: a dot, the rate the page draws at, then `2 skips` and `3 slow` if there
-  were any. Green: every frame on its beat. Red for a second and a half after a skip, amber after it until a click
-  on the meter clears it. The dot is solid where the browser says when each frame reached the screen (Chrome,
-  Edge), and hollow where the mark stands on the frame clock alone (Safari, Firefox, `sync=direct`).
-  - A **skip** is one of: `late` (the frame clock itself came late), `held` (drawn on time, shown a refresh or more
-    late), `lost` (drawn on time, never shown). The last two are read from the browser's times. Slips within four
-    frames of each other are one skip. The first three frames of a stretch of motion are not judged: a browser
-    starting from rest holds or drops one there before anything is moving.
-  - A **slow** frame is one whose work on the main thread, from the frame's own time to the moment the thread is
-    free again, took nearly twice the usual (and 2 ms more, and three tenths of a frame at least). It is kept with
-    what the page was doing: `the tiles were walked afresh (the reach changed), scene 5.1 ms, paint 1.2 ms`, or
-    `its script began 5.5 ms late`. A skip next to a slow frame carries that as its cause. A slow frame is what
-    becomes a skip where there is less to spare, so it is shown even when the frame was on time.
-  - The tooltip says all of it in sentences. For an agent: `fn.sync.get()` gives `frames`, `shown`, `skips`, `slow`,
-    `by` (`shown` or `clock`), `events` (each skip: its frames, kinds, refreshes, cause), `slowFrames`, `usualMs`,
-    `worstMs`, `latencyMs` (drawn to shown), and `mark` (what the meter shows); `fn.sync.reset()` clears it;
-    `fn.proto.lastRebuildWhy` says why the tiles were last walked inside a frame.
+- **The sync mark**, after the frame rates (`src/vsync.js`): a dot, the rate the page draws at, then `2 skips` if
+  there were any. Green: every frame on its beat. Red for a second and a half after a skip, amber after it until a
+  click on the meter clears it. The dot is solid while every handover is timed (frames drawn ahead), hollow where
+  the mark stands on the frame clock alone (`sync=direct`, and a hand's drag of the pattern: below).
+  - A **skip** is a frame the page was late for. Either the frame clock itself came late (1.4 beats or more after
+    the last), or the picture drawn for the frame was handed to the browser too late for its refresh: more than
+    0.32 of a refresh after the frame's time, 5.3 ms at 60 Hz. Slips within four frames of each other are one skip.
+    The first three frames of a stretch of motion are not judged.
+  - **Where 5.3 ms comes from.** One recording with a frame in every 15 held up on purpose, inside the browser's
+    call, for 2 to 8 ms: pictures handed over up to 4.2 ms after the frame's time were all shown (28 of 28); at 4.2
+    to 4.9 ms 1 of 10 was lost, at 4.7 to 5.4 ms 4 of 10, at 5.3 to 6.0 ms 7 of 9; from 6.4 ms on all were (18 of
+    18). It is one screen's number, on one day, and the line is not sharp: in a later recording 2 of 13 frames held
+    up for 3 ms (handed over at 3.3 and 3.5 ms) were lost, exactly 3 s apart, which is the spacing Chrome's own
+    losses come at.
+  - **A skip says why**: `handed over 12.6 ms after the frame's time`, and, when the page's own drawing was the
+    cause, what it was doing (`the tiles were walked afresh (the reach changed), scene 5.1 ms, paint 1.2 ms`). A
+    drawing that takes long and is still ready in time costs nothing and is not on the mark's face; it is kept
+    (`slowFrames`) and named in the tooltip.
+  - The tooltip says all of it in sentences. For an agent: `fn.sync.get()` gives `frames`, `skips`, `events` (each
+    skip: its frames, kinds, refreshes, cause), `by` (`handover` or `clock`), `handoverMs` (the usual and the
+    worst), `lateAfterMs`, `slow`, `slowFrames`, `usualMs`, `worstMs`, `ahead`, `probe`, and `mark` (what the meter
+    shows); `fn.sync.reset()` clears it; `fn.sync.set({ ahead, probe })` switches; `fn.proto.lastRebuildWhy` says
+    why the tiles were last walked inside a frame.
 - **Other refresh rates** (the shared `two-features-two-handles/src/motion-60hz.js`). The pacer knew 60, 120, 144
   and 240 Hz. On a 72, 75, 90, 100, 165, 180 or 200 Hz screen its rate stayed "60", and motion that steps once a
   frame ran 1.2 to 3.3 times too fast. Those rates are now found (on steadier evidence than the four, and never on
   the way down from a known rate), and the page draws every refresh up to 100 Hz, every second at 120 to 165,
   every third at 180 and 200: never under 60 frames a second.
 
-**What the mark cannot see.** A refresh that the system's own compositor passes over (the M5's built-in panel when
-the Dell redraws: `AGENTS.md`), in any browser. In Safari and Firefox, and with `sync=direct`, a frame that was
-drawn on time and not shown: there a slow frame is the nearest sign.
+**The count beside the screen** (the built page, recordings of 19 s on the Dell):
 
-**Checked.** `test/vsync.test.js` (the monitor on made-up frames); `test/tree.test.js` ("a long slide takes its
-tiles from a set made ahead": the tiles and the scene equal a fresh walk's, each tile once, for six orbifolds;
-late and missing sets fall back); the pacer's rates in `two-features-two-handles/test/motion-60hz.test.js`;
-`tools/check.mjs --filter "sync mark"` in Chrome (Play counted and checked against the browser's times, a held
-main thread shown as a skip in red, a 12 ms frame as slow, the reset, `sync=direct`, 448 and 360 px).
-**Not checked:** the build that went out against a recording of the Dell's screen (the M5 was locked when it was
-due: the 0 of 3,540 above was measured with the same mark put in by the measuring script, on the page as it was
-that morning); a real phone or iPad; a screen at one of the new rates (they are simulated in the test).
-To measure it: `node tools/frame-truth/measure.mjs --url '<page>#<state>' --inject --display other --seconds 60
---setup "setTimeout(() => document.getElementById('go2').click(), 700)" --dump "window.fn.sync.get()"` on the M5
-with its screen unlocked, once as it is and once with `&sync=direct`.
+| what was done | the mark counted | the screen showed |
+| --- | --- | --- |
+| Play, a frame held up for 12 ms every 1.5 s, and one for 3 ms in between | 13 | those 13, and 6 of Chrome's own; none of the 3 ms ones |
+| the same, on the build merged with main | 13 | those 13, and 2 of the 3 ms ones |
+| Play, nothing added | 0 | 1 of Chrome's own |
+| the first build of the day, a 12 ms stall every 1.5 s | 12 | those 12, and 1 of Chrome's own |
+
+Nothing was counted that the screen had not shown.
+
+**What is not counted, because it was wrong on that screen: the browser's own time for each frame.** Chrome and
+Edge say when a frame reached the screen (Element Timing: a mark of a few pixels given a fresh first paint in
+every frame). The first build of the day counted by it. On macOS that time is Chrome's reckoning from its own
+hand-over, not a measurement, and it calls a frame late from about 3.3 ms on, while the screen still shows it. In
+the recording with frames held up for 2 to 8 ms that build counted 60 skips where the screen had 30. With frames
+drawn inside the browser's call it reported 487 slips in 70 s where the screen had 340, and four in five of its
+reports were of frames shown in order. And of the frames Chrome loses by itself it showed 3 of 24. `sync=probe`
+in the address asks it all the same and keeps what it says beside the count (`fn.sync.get().browser`), as a second
+witness to a skip that was counted.
+
+**What the mark cannot see.**
+
+- Chrome's own lost frames, above: about one in 10 to 20 s on the Dell, with any page. They are what he saw
+  uncounted. Only a recording of the screen counts them.
+- A refresh that the system's own compositor passes over (the M5's built-in panel when the Dell redraws:
+  `AGENTS.md`), in any browser.
+- With `sync=direct`, and **under a hand's drag, wheel or coast of the pattern**, a frame that misses the deadline
+  by a millisecond: those loops belong to the shared pane (`two-features-two-handles/src/pattern-ext.js`) and still
+  draw inside the browser's call. The dot goes hollow there after a second and a half, and only a late frame clock
+  is counted.
+
+**Checked.** `test/vsync.test.js` and `test/ahead.test.js` (the monitor and the scheduler on made-up frames);
+`test/tree.test.js` ("a long slide takes its tiles from a set made ahead": the tiles and the scene equal a fresh
+walk's, each tile once, for six orbifolds; late and missing sets fall back); the pacer's rates in
+`two-features-two-handles/test/motion-60hz.test.js`; `tools/check.mjs --filter "sync mark"` (Play counted with every
+handover timed, a held main thread and a frame held up for 12 ms each a skip in red with its cause, one held up
+for 2 ms none, the reset, `sync=direct`, `sync=probe`, 448 and 360 px); and the recordings above.
+**Not checked:** a real phone or iPad; a screen at one of the new rates (they are simulated in the test); a screen
+other than the Dell for where "too late" begins.
+
+**To set the mark beside the screen again** (on the M5, its screen unlocked; a window opens on the Dell):
+
+```
+node tools/sync-vs-screen.mjs                                  # Play as it is, 20 s
+node tools/sync-vs-screen.mjs --stall 1500:12                   # a frame held up for 12 ms every 1.5 s
+node tools/sync-vs-screen.mjs --stall 250:2,3,3.5,4,4.5,5,6,8   # where "too late" begins
+node tools/sync-vs-screen.mjs --toggle 5000                     # drawn ahead and inside the call, 5 s each in turn
+node tools/sync-vs-screen.mjs --url https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html
+```
+
+It prints the screen's skips, the mark's count, and which of each the other has. Compare two ways of drawing only
+inside one recording (`--toggle`): from one Chrome session to the next the same page runs at 1.5, 2.5 or 3.5
+refreshes to the screen, and a pair of separate runs says nothing (the morning's "none of 3,540 lost with the mark
+in every frame" was such a pair, and was wrong).
 
 ## Choices of mine he has not judged
 
-- **In step with the screen (4 Dec):** that the steady frames are on unless the address turns them off, at the price
-  of 33 ms more from drawn to shown in Chrome, in a drag too (he asked for sync; the direct path is one word away);
-  the mark's words and colours (`60 Hz`, `2 skips`, `3 slow`; green, red, amber; solid and hollow); that a slow
-  frame is shown even when it was on time; where "slow" begins; that the first three frames of a stretch are not
-  judged; 82.5 frames a second on a 165 Hz screen and every refresh up to 100 Hz; 360 Hz and the rates under 60 Hz
-  left out.
-
+- **In step with the screen (4 Dec):** that frames are drawn ahead unless the address says `sync=direct`, at the
+  price of one refresh from a hand's move to its picture (he asked for sync; the old way is one word away); that
+  the mark counts only what matched a recording of his screen, and leaves the browser's own frame times out; 0.32
+  of a refresh as where "too late" begins, from one screen; the mark's words and colours (`60 Hz`, `2 skips`;
+  green, red, amber; solid and hollow); that a long drawing which was in time is not on its face; that the first
+  three frames of a stretch are not judged; 82.5 frames a second on a 165 Hz screen and every refresh up to 100 Hz;
+  360 Hz and the rates under 60 Hz left out.
+- The famous ones in bags, and the scissors (Fri 4 Dec 2026): the eight signs and colours; a bag as a tray of up to
+  eight of its own symbols round its sign; no word anywhere on the sheet, the names kept for a screen reader; the
+  book kept as the icon; the scissors hidden strictly, on a wide window and with the cutting on too, so the ⓘ
+  stands one place further left under the Surface; a filled key a little deeper than its kind's colour. The list is
+  in "The famous ones in bags; scissors on the Surface only".
 - The commas drawn round (Fri 4 Dec 2026): 16 px as the size under which a comma keeps its straight sides; a
   curve that touches the old outline's sides at their middles, so a head is 3 parts in a hundred smaller than
   its corners were. The list is in "The commas drawn round".
@@ -3165,9 +3413,9 @@ with its screen unlocked, once as it is and once with `&sync=direct`.
 - Lines while the picture moves (Thu 3 Dec 2026): one pixel to the CSS pixel as the least a moving frame is drawn
   at; the fine grain in a fast frame's smear, in place of eight copies; the 2D prints' own tiers left as they
   were. The list is in "Lines stay round while the picture moves".
-- The famous ones (Thu 3 Dec 2026): a book for the icon; three lists, one at a time; a group that is not drawn can
-  be tapped for its reason and where to see it; the words "not yet"; the sheet out of the address; in the toy the
-  book at the end of the sliding row; the field writing a group as the list does. The list is in "The famous ones".
+- The famous ones (Thu 3 Dec 2026): a book for the icon; the sheet out of the address; in the toy the book at the
+  end of the sliding row; the field writing a group as the list does. (Its three lists and the words "not yet" went
+  on Fri 4 Dec 2026.) The list is in "The famous ones".
 - The Kagome weave (Thu 3 Dec 2026): a print of its own rather than a change to the Weave; bands wider than the
   Weave's (0.075 against 0.055); a band narrowing from 1.54 times the shortest of its colour (`FULL` 0.6); the ring's order beyond the first three colours; the moment in a tie's change when
   neither twin is drawn; nothing drawn on a surface of three features; the twist rule and the names behind it on five
@@ -3285,11 +3533,17 @@ with its screen unlocked, once as it is and once with `&sync=direct`.
 
 ## Not built
 
+- The pattern's own drag, wheel and coast drawn ahead (Fri 4 Dec 2026). Those loops are the shared pane's
+  (`two-features-two-handles/src/pattern-ext.js`), which other pages are built from; they still draw inside the
+  browser's call, so a frame of a hand's drag can miss the deadline by a millisecond and the mark cannot count it
+  (its dot goes hollow). `ahead.js` would take them through a scheduler handed to the pane. And the mark fed by a
+  recording of the screen while one runs (`tools/frame-truth/live.mjs`, as on the sync test page), which is the
+  only way Chrome's own lost frames could be counted. Why not yet: "In step with the screen".
 - The commas with the outlines of their Voronoi cells (his note of Thu 3 Dec 2026, 17:24). Why: "The evening notes
   of Thu 3 Dec 2026", at its end.
-- The 64 famous groups the list marks "not yet" (the sphere, the friezes and the flat ones but `2222`, a mirror
-  with corners on fewer than three features, crosscaps, orders past 9, half funnels, `ff`, more than eight
-  features, the bad ones): each is listed with its reason. A search in that list; the list on the other pages.
+- Of the famous ones: a search in the sheet; the sheet on the other pages; a name shown for a bag or a key (the
+  sheet has no word since Fri 4 Dec 2026). (The 64 groups this line used to list as "not yet" open here since
+  `a2339d56`.)
 - Of the weaves study's proposals: two classes or tiers of a colour (3), the rule by direction (5), the bands narrowed
   where three colours crowd (with one cone point of order 2), and cloth and binder on the eight `22uu`, where the ring
   must fail. A tie on five or six cone points settled by the surface alone.

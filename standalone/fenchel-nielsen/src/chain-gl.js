@@ -7,7 +7,7 @@
 // When `motion` is provided (2-frame 60 Hz shutter), renders sharp into an FBO (or uploads a 2D print canvas) and
 // applies the 2-pass exact Lie-group flow blur (`FLOW_HYP_FS` / `FLOW_CHART_FS` or periodic `FLOW_PLANE_FS`) to screen.
 
-import { createFlowBlurPass, psuMaxTravel, eMaxTravelPx, genDelta } from '../../two-features-two-handles/src/motion-60hz.js';
+import { createFlowBlurPass, psuMaxTravel, eMaxTravelPx, genDelta, SRGB_LINEAR_GLSL } from '../../two-features-two-handles/src/motion-60hz.js';
 import { subdivideH2, subdivideE2 } from './smooth.js';
 import { markRadius, marked, markAngle, MARK_UNIT, MARK_FADE } from './marks.js';
 import { chartGeom, projectInto, scaleMax, markAngleChart, projectIdeal } from './chart.js';
@@ -810,6 +810,8 @@ precision highp float;
 precision highp int;
 uniform sampler2D uSrc;
 uniform float uSrcFlipY;
+uniform float uSrcLinear;
+uniform float uDstLinear;
 uniform int uChart;      // 1: UHP, 2: Klein
 uniform vec4 uRect;      // (cxL, gH - cyL, Rpx, 0) in Y-up CSS px
 uniform vec4 uUhp;       // (gH - y0, S, cosA, sinA) in Y-up CSS px
@@ -821,10 +823,7 @@ uniform vec4 uLabGate;   // (d0, d1, frameT, Rpx)
 uniform int uTaps;
 uniform vec2 uJit;       // (1: this pixel takes its moments at its own places along the way; the frame's turn, 0..63)
 out vec4 o;
-
-vec4 sampleSrc(vec2 uv) {
-  return texture(uSrc, uSrcFlipY > 0.5 ? vec2(uv.x, 1.0 - uv.y) : uv);
-}
+${SRGB_LINEAR_GLSL}
 
 vec4 labExp(float tau) {
   float d = uLabGen.w * tau * tau;
@@ -862,7 +861,7 @@ void main() {
   if (uChart == 1) {
     vec2 uhp = (cssPos - vec2(uRect.x, uUhp.x)) / uUhp.y;
     if (uhp.y <= 0.0001) {
-      o = sampleSrc(uv0);
+      o = encodeOut(sampleLin(uv0));
       return;
     }
     float d = uhp.x * uhp.x + (uhp.y + 1.0) * (uhp.y + 1.0);
@@ -872,7 +871,7 @@ void main() {
     vec2 q = (cssPos - uRect.xy) / uRect.z;
     float r2 = dot(q, q);
     if (r2 >= 0.9999) {
-      o = sampleSrc(uv0);
+      o = encodeOut(sampleLin(uv0));
       return;
     }
     w = q / (1.0 + sqrt(max(0.0, 1.0 - r2)));
@@ -896,11 +895,11 @@ void main() {
     vec2 wj = labApply(labExp(tau), w);
     vec2 posj = discToChartCss(wj);
     if (uChart == 2 || (posj.x >= 0.0 && posj.x <= uCssSize.x && posj.y >= uUhp.x && posj.y <= uCssSize.y)) {
-      acc += sampleSrc(clamp(posj / uCssSize, vec2(0.0), vec2(1.0)));
+      acc += sampleLin(clamp(posj / uCssSize, vec2(0.0), vec2(1.0)));
       wSum += 1.0;
     }
   }
-  o = wSum > 0.0 ? acc / wSum : sampleSrc(uv0);
+  o = wSum > 0.0 ? encodeOut(acc / wSum) : encodeOut(sampleLin(uv0));
 }`;
 
 /** The half-plane's and the Klein disc's blur shader, as it is compiled (for the tests). */
@@ -1084,20 +1083,21 @@ export function createChainGL(overlayCanvas) {
   const _pA = [0, 0, 0];
   const _pB = [0, 0, 0];
 
-  function makeChartTex(w, h) {
+  function makeChartTex(w, h, srgb = false) {
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texImage2D(gl.TEXTURE_2D, 0, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     return tex;
   }
 
-  function ensureChartSlot(arr, idx, w, h, withTmp = true) {
+  function ensureChartSlot(arr, idx, w, h, withTmp = true, sharpSrgb = false) {
     const rw = Math.max(2, w | 0);
     const rh = Math.max(2, h | 0);
+    const wantSharpSrgb = !!sharpSrgb;
     let slot = arr[idx];
     if (!slot) {
       slot = {
@@ -1105,23 +1105,38 @@ export function createChainGL(overlayCanvas) {
         tmpFbo: withTmp ? gl.createFramebuffer() : null,
         sharpTex: null,
         tmpTex: null,
+        sharpSrgb: false,
+        tmpSrgb: false,
         w: 0,
         h: 0,
       };
       arr[idx] = slot;
     }
-    if (slot.sharpTex && (!withTmp || slot.tmpTex) && slot.w === rw && slot.h === rh) return slot;
+    if (slot.sharpTex && (!withTmp || slot.tmpTex) && slot.w === rw && slot.h === rh && slot.sharpSrgb === wantSharpSrgb) return slot;
     if (slot.sharpTex) gl.deleteTexture(slot.sharpTex);
     if (slot.tmpTex) gl.deleteTexture(slot.tmpTex);
     slot.w = rw;
     slot.h = rh;
-    slot.sharpTex = makeChartTex(rw, rh);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, slot.sharpFbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, slot.sharpTex, 0);
+    slot.sharpSrgb = wantSharpSrgb;
+    slot.sharpTex = makeChartTex(rw, rh, wantSharpSrgb);
+    if (!wantSharpSrgb) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, slot.sharpFbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, slot.sharpTex, 0);
+    }
     if (withTmp) {
-      slot.tmpTex = makeChartTex(rw, rh);
+      slot.tmpTex = makeChartTex(rw, rh, true);
       gl.bindFramebuffer(gl.FRAMEBUFFER, slot.tmpFbo);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, slot.tmpTex, 0);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) {
+        slot.tmpSrgb = true;
+      } else {
+        gl.deleteTexture(slot.tmpTex);
+        slot.tmpTex = makeChartTex(rw, rh, false);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, slot.tmpTex, 0);
+        slot.tmpSrgb = false;
+      }
+    } else {
+      slot.tmpSrgb = false;
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     return slot;
@@ -1141,16 +1156,16 @@ export function createChainGL(overlayCanvas) {
       flowBlur.prepareTiers(wPx, hPx, blurScales, BLUR_MAX_SIDE);
     }
     for (let i = 0; i < DRS_TIERS.length; i++) {
-      ensureChartSlot(chartSlots, i, Math.round(wPx * blurCap * blurScales[i]), Math.round(hPx * blurCap * blurScales[i]), true);
+      ensureChartSlot(chartSlots, i, Math.round(wPx * blurCap * blurScales[i]), Math.round(hPx * blurCap * blurScales[i]), true, false);
       // (a tier that takes nothing off the picture needs no target of its own: the picture is drawn to the screen)
       if (i > 0 && sharpScales[i] < 1) {
-        ensureChartSlot(sharpDrsSlots, i, Math.round(wPx * sharpScales[i]), Math.round(hPx * sharpScales[i]), false);
+        ensureChartSlot(sharpDrsSlots, i, Math.round(wPx * sharpScales[i]), Math.round(hPx * sharpScales[i]), false, false);
       }
     }
   }
 
   function ensureChartTargets(w, h) {
-    activeChartSlot = ensureChartSlot(chartSlots, 0, w, h, true);
+    activeChartSlot = ensureChartSlot(chartSlots, 0, w, h, true, false);
     return activeChartSlot;
   }
 
@@ -1173,7 +1188,7 @@ export function createChainGL(overlayCanvas) {
     const sh = Math.max(2, sourceCanvas.height | 0);
     let idx = chartUploadSlots.findIndex((s) => s && s.w === sw && s.h === sh);
     if (idx < 0) idx = chartUploadSlots.length < 4 ? chartUploadSlots.length : 0;
-    const s = ensureChartSlot(chartUploadSlots, idx, sw, sh, true);
+    const s = ensureChartSlot(chartUploadSlots, idx, sw, sh, true, true);
     activeChartSlot = s;
     chartSrcFlipped = true;
     gl.activeTexture(gl.TEXTURE0);
@@ -1187,7 +1202,7 @@ export function createChainGL(overlayCanvas) {
 
   // (the one-pass blur takes each pixel's moments at places of its own, another set each frame: motion-60hz.js, 4)
   let jitTurn = 0;
-  function runChartBlurPass(srcTex, dstFbo, dstW, dstH, { G, gW, gH, motion, tau0, tau1, taps, srcFlipY, jit = false }) {
+  function runChartBlurPass(srcTex, dstFbo, dstW, dstH, { G, gW, gH, motion, tau0, tau1, taps, srcFlipY, srcLinear = 0, dstLinear = 0, jit = false }) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, dstFbo);
     gl.viewport(0, 0, dstW, dstH);
     gl.disable(gl.SCISSOR_TEST);
@@ -1201,6 +1216,8 @@ export function createChainGL(overlayCanvas) {
     const u = flowChartP.u;
     gl.uniform1i(u.uSrc, 0);
     gl.uniform1f(u.uSrcFlipY, srcFlipY ? 1.0 : 0.0);
+    if (u.uSrcLinear !== undefined && u.uSrcLinear !== null) gl.uniform1f(u.uSrcLinear, srcLinear ? 1.0 : 0.0);
+    if (u.uDstLinear !== undefined && u.uDstLinear !== null) gl.uniform1f(u.uDstLinear, dstLinear ? 1.0 : 0.0);
     gl.uniform1i(u.uChart, G.chartId);
     gl.uniform4f(u.uRect, G.cx, gH - G.cy, G.Rpx, 0);
     gl.uniform4f(u.uUhp, gH - G.y0, G.S, G.cosA, G.sinA);
@@ -1221,10 +1238,11 @@ export function createChainGL(overlayCanvas) {
     if (!flowChartP || !s || !s.sharpTex || !s.tmpTex || !motion || !(motion.open > 0)) return false;
     const frameT = motion.frameT || (1 / 60);
     const open = motion.open;
+    const srcLinear = s.sharpSrgb ? 1 : 0;
     if (motion.passes === 1) {
       const taps = Math.max(4, Math.min(12, motion.taps || 8));
       runChartBlurPass(s.sharpTex, null, dstW, dstH, {
-        G, gW, gH, motion, tau0: 0, tau1: open, taps, srcFlipY: chartSrcFlipped ? 1 : 0, jit: motion.jitter !== false,
+        G, gW, gH, motion, tau0: 0, tau1: open, taps, srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear, dstLinear: 0, jit: motion.jitter !== false,
       });
       gl.bindVertexArray(null);
       gl.bindTexture(gl.TEXTURE_2D, null);
@@ -1233,10 +1251,10 @@ export function createChainGL(overlayCanvas) {
     const taps = Math.max(4, Math.min(16, motion.taps || (open > 1.5 * frameT ? 12 : 8)));
     const half = open / (2 * taps);
     runChartBlurPass(s.sharpTex, s.tmpFbo, s.w, s.h, {
-      G, gW, gH, motion, tau0: 0, tau1: open, taps, srcFlipY: chartSrcFlipped ? 1 : 0,
+      G, gW, gH, motion, tau0: 0, tau1: open, taps, srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear, dstLinear: s.tmpSrgb ? 1 : 0,
     });
     runChartBlurPass(s.tmpTex, null, dstW, dstH, {
-      G, gW, gH, motion, tau0: -half, tau1: half, taps, srcFlipY: 0,
+      G, gW, gH, motion, tau0: -half, tau1: half, taps, srcFlipY: 0, srcLinear: s.tmpSrgb ? 1 : 0, dstLinear: 0,
     });
     gl.bindVertexArray(null);
     gl.bindTexture(gl.TEXTURE_2D, null);
@@ -1806,7 +1824,7 @@ export function createChainGL(overlayCanvas) {
 
     // 3. Chainmail ribbons tier by tier (last cone point lowest)
     const hasRims = !!(rims && rims.length);
-    const cullPxMin = 0.9 + 1.8 * lod;
+    const cullPxMin = 0.9;
     const hiPxMin = 1.8 + 2.4 * lod;
     const isDisc = !isEuclid && G.chartId === 0;
     const isKlein = !isEuclid && G.chartId === 2;
@@ -1973,7 +1991,7 @@ export function createChainGL(overlayCanvas) {
       ensureConeCap(cones.length);
       let count = 0;
       const bigList = [];
-      const coneMinR = 0.9 + 0.8 * lod;
+      const coneMinR = 0.9;
       const shapeOf = (c, r, o) => {
         const nn = orders ? orders[c.f] : 0;
         if (!marked(nn) || r < 1.6 || !c.T) { coneBuf[o + 12] = 0; coneBuf[o + 13] = 0; return; }
@@ -2511,15 +2529,28 @@ export function createChainGL(overlayCanvas) {
       lastArgs = args;
       return drawFrame(args);
     },
-    prepare2DTargets(w, h, fullW = w, fullH = h, dpr = poolDpr) {
+    prepare2DTargets(w, h, fullW = w, fullH = h, dpr = poolDpr, patSizes = null) {
       if (ready && !lost) {
         if (fullW >= 2 && fullH >= 2) ensureDrsPools(fullW, fullH, dpr);
-        if (w >= 2 && h >= 2) {
+        if (Array.isArray(patSizes) && patSizes.length) {
+          if (flowBlur && flowBlur.prepareUploadSizes) flowBlur.prepareUploadSizes(patSizes);
+          else if (flowBlur && flowBlur.prepareTargets && w >= 2 && h >= 2) flowBlur.prepareTargets(w, h);
+          let idx = 0;
+          for (let i = 0; i < patSizes.length; i++) {
+            const pair = patSizes[i];
+            if (!pair) continue;
+            const sw = Math.round(pair[0]);
+            const sh = Math.round(pair[1]);
+            if (sw >= 2 && sh >= 2) {
+              ensureChartSlot(chartUploadSlots, idx++, sw, sh, true, true);
+            }
+          }
+        } else if (w >= 2 && h >= 2) {
           if (flowBlur && flowBlur.prepareUploadTiers) flowBlur.prepareUploadTiers(w, h, [1.0, 0.78, 0.60]);
           else if (flowBlur && flowBlur.prepareTargets) flowBlur.prepareTargets(w, h);
           const patScales = [1.0, 0.78, 0.60];
           for (let i = 0; i < patScales.length; i++) {
-            ensureChartSlot(chartUploadSlots, i, Math.round(w * patScales[i]), Math.round(h * patScales[i]), true);
+            ensureChartSlot(chartUploadSlots, i, Math.round(w * patScales[i]), Math.round(h * patScales[i]), true, true);
           }
         }
       }

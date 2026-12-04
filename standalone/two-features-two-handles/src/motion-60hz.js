@@ -506,12 +506,56 @@ void main() {
   gl_Position = vec4(x, y, 0.0, 1.0);
 }`;
 
+export const SRGB_LINEAR_GLSL = `
+vec3 srgbToLin(vec3 c) {
+  c = max(c, vec3(0.0));
+  vec3 lo = c / 12.92;
+  vec3 hi = pow((c + 0.055) / 1.055, vec3(2.4));
+  return mix(hi, lo, lessThanEqual(c, vec3(0.04045)));
+}
+vec3 linToSrgb(vec3 c) {
+  c = max(c, vec3(0.0));
+  vec3 lo = 12.92 * c;
+  vec3 hi = 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055;
+  return clamp(mix(hi, lo, lessThanEqual(c, vec3(0.0031308))), 0.0, 1.0);
+}
+vec4 texelToLin(ivec2 p, ivec2 mx) {
+  vec4 t = texelFetch(uSrc, clamp(p, ivec2(0), mx), 0);
+  if (t.a <= 1e-4) return vec4(0.0, 0.0, 0.0, t.a);
+  return vec4(srgbToLin(clamp(t.rgb / t.a, 0.0, 1.0)) * t.a, t.a);
+}
+vec4 sampleLin(vec2 uv) {
+  vec2 q = uSrcFlipY > 0.5 ? vec2(uv.x, 1.0 - uv.y) : uv;
+  if (uSrcLinear > 0.5) return texture(uSrc, q);
+  ivec2 sz = textureSize(uSrc, 0);
+  vec2 tc = q * vec2(sz) - 0.5;
+  ivec2 p0 = ivec2(floor(tc));
+  vec2 f = fract(tc);
+  ivec2 mx = sz - 1;
+  return mix(
+    mix(texelToLin(p0, mx), texelToLin(p0 + ivec2(1, 0), mx), f.x),
+    mix(texelToLin(p0 + ivec2(0, 1), mx), texelToLin(p0 + ivec2(1, 1), mx), f.x),
+    f.y
+  );
+}
+vec4 encodePremul(vec4 lin) {
+  if (lin.a <= 1e-4) return vec4(0.0);
+  vec3 rgb = linToSrgb(clamp(lin.rgb / lin.a, 0.0, 1.0));
+  float a = clamp(lin.a, 0.0, 1.0);
+  return vec4(rgb * a, a);
+}
+vec4 encodeOut(vec4 lin) {
+  return uDstLinear > 0.5 ? lin : encodePremul(lin);
+}`;
+
 // Hyperbolic Poincaré disc flow blur: exact exp(tau X) w in PSU(1,1).
 // Operates in Y-up CSS pixels so Pass 2 upscales directly from targetW x targetH to native canvas size.
 const FLOW_HYP_FS = `#version 300 es
 precision highp float;
 uniform sampler2D uSrc;
 uniform float uSrcFlipY;
+uniform float uSrcLinear;
+uniform float uDstLinear;
 uniform vec4 uRect;      // (cxL, gH - cyL, R, 0) in Y-up CSS px
 uniform vec2 uCssSize;   // (gW, gH) in CSS px
 uniform vec2 uDstInv;    // (1/dstW, 1/dstH)
@@ -521,10 +565,7 @@ uniform vec4 uLabGate;   // (d0, d1, frameT, R)
 uniform int uTaps;
 uniform vec2 uJit;       // (1: this pixel takes its moments at its own places along the way; the frame's turn, 0..63)
 out vec4 o;
-
-vec4 sampleSrc(vec2 uv) {
-  return texture(uSrc, uSrcFlipY > 0.5 ? vec2(uv.x, 1.0 - uv.y) : uv);
-}
+${SRGB_LINEAR_GLSL}
 
 vec4 labExp(float tau) {
   float d = uLabGen.w * tau * tau;
@@ -555,7 +596,7 @@ void main() {
   vec2 cssPos = uv0 * uCssSize;
   vec2 w = (cssPos - uRect.xy) / uRect.z;
   if (dot(w, w) >= 0.9999) {
-    o = sampleSrc(uv0);
+    o = encodeOut(sampleLin(uv0));
     return;
   }
   float g = labGate(w);
@@ -569,9 +610,9 @@ void main() {
     float tau = mix(uLabSpan.x, uLabSpan.y, (float(j) + ph) * invN) * g;
     vec2 wj = labApply(labExp(tau), w);
     vec2 uvj = (uRect.xy + wj * uRect.z) / uCssSize;
-    acc += sampleSrc(uvj);
+    acc += sampleLin(uvj);
   }
-  o = acc * invN;
+  o = encodeOut(acc * invN);
 }`;
 
 // Euclidean SE(2) plane flow blur with exact 2D (2222 / wallpaper) or 1D (frieze) lattice wrap.
@@ -579,6 +620,8 @@ const FLOW_PLANE_FS = `#version 300 es
 precision highp float;
 uniform sampler2D uSrc;
 uniform float uSrcFlipY;
+uniform float uSrcLinear;
+uniform float uDstLinear;
 uniform vec4 uRect;      // (cxL, gH - cyL, scalePx, latMode: 0/1/2)
 uniform vec2 uCssSize;   // (gW, gH) in CSS px
 uniform vec2 uDstInv;    // (1/dstW, 1/dstH)
@@ -590,10 +633,7 @@ uniform vec4 uLatInv;    // 2x2 inverse of [e1 e2]
 uniform int uTaps;
 uniform vec2 uJit;       // (1: this pixel takes its moments at its own places along the way; the frame's turn, 0..63)
 out vec4 o;
-
-vec4 sampleSrc(vec2 uv) {
-  return texture(uSrc, uSrcFlipY > 0.5 ? vec2(uv.x, 1.0 - uv.y) : uv);
-}
+${SRGB_LINEAR_GLSL}
 
 vec2 moveP(float tau, vec2 w) {
   float th = 2.0 * uLabGen.x * tau;
@@ -644,11 +684,11 @@ void main() {
     vec2 pos = wrapPos(uRect.xy + wj * uRect.z, mode);
     if (mode > 0.5 || (pos.x >= 0.0 && pos.x <= uCssSize.x && pos.y >= 0.0 && pos.y <= uCssSize.y)) {
       vec2 uvj = clamp(pos / uCssSize, vec2(0.0), vec2(1.0));
-      acc += sampleSrc(uvj);
+      acc += sampleLin(uvj);
       wSum += 1.0;
     }
   }
-  o = wSum > 0.0 ? acc / wSum : sampleSrc(uv0);
+  o = wSum > 0.0 ? encodeOut(acc / wSum) : encodeOut(sampleLin(uv0));
 }`;
 
 // Spherical SO(3) orthographic hemisphere flow blur via Rodrigues rotation.
@@ -656,6 +696,8 @@ const FLOW_SPHERE_FS = `#version 300 es
 precision highp float;
 uniform sampler2D uSrc;
 uniform float uSrcFlipY;
+uniform float uSrcLinear;
+uniform float uDstLinear;
 uniform vec4 uRect;      // (cxL, gH - cyL, R, 0) in Y-up CSS px
 uniform vec2 uCssSize;   // (gW, gH) in CSS px
 uniform vec2 uDstInv;    // (1/dstW, 1/dstH)
@@ -665,10 +707,7 @@ uniform vec4 uLabGate;   // (d0, d1, frameT, R)
 uniform int uTaps;
 uniform vec2 uJit;       // (1: this pixel takes its moments at its own places along the way; the frame's turn, 0..63)
 out vec4 o;
-
-vec4 sampleSrc(vec2 uv) {
-  return texture(uSrc, uSrcFlipY > 0.5 ? vec2(uv.x, 1.0 - uv.y) : uv);
-}
+${SRGB_LINEAR_GLSL}
 
 vec3 rotVec(vec3 p, float tau) {
   float speed = uLabGen.w;
@@ -685,7 +724,7 @@ void main() {
   vec2 w = (cssPos - uRect.xy) / uRect.z;
   float r2 = dot(w, w);
   if (r2 >= 0.9999) {
-    o = sampleSrc(uv0);
+    o = encodeOut(sampleLin(uv0));
     return;
   }
   vec3 p0 = vec3(w.x, w.y, sqrt(max(0.0, 1.0 - r2)));
@@ -706,11 +745,11 @@ void main() {
     vec3 pj = rotVec(p0, tau);
     if (pj.z > 0.01) {
       vec2 uvj = clamp((uRect.xy + pj.xy * uRect.z) / uCssSize, vec2(0.0), vec2(1.0));
-      acc += sampleSrc(uvj);
+      acc += sampleLin(uvj);
       wSum += 1.0;
     }
   }
-  o = wSum > 0.0 ? acc / wSum : sampleSrc(uv0);
+  o = wSum > 0.0 ? encodeOut(acc / wSum) : encodeOut(sampleLin(uv0));
 }`;
 
 /**
@@ -781,20 +820,21 @@ export function createFlowBlurPass(gl) {
   let srcFlipped = false;
   let ok = false;
 
-  function makeTex(w, h) {
+  function makeTex(w, h, srgb = false) {
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texImage2D(gl.TEXTURE_2D, 0, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     return tex;
   }
 
-  function ensureSlot(arr, idx, w, h) {
+  function ensureSlot(arr, idx, w, h, sharpSrgb = false) {
     const rw = Math.max(2, w | 0);
     const rh = Math.max(2, h | 0);
+    const wantSharpSrgb = !!sharpSrgb;
     let slot = arr[idx];
     if (!slot) {
       slot = {
@@ -802,28 +842,41 @@ export function createFlowBlurPass(gl) {
         tmpFbo: gl.createFramebuffer(),
         sharpTex: null,
         tmpTex: null,
+        sharpSrgb: false,
+        tmpSrgb: false,
         w: 0,
         h: 0,
       };
       arr[idx] = slot;
     }
-    if (slot.sharpTex && slot.tmpTex && slot.w === rw && slot.h === rh) return slot;
+    if (slot.sharpTex && slot.tmpTex && slot.w === rw && slot.h === rh && slot.sharpSrgb === wantSharpSrgb) return slot;
     if (slot.sharpTex) gl.deleteTexture(slot.sharpTex);
     if (slot.tmpTex) gl.deleteTexture(slot.tmpTex);
     slot.w = rw;
     slot.h = rh;
-    slot.sharpTex = makeTex(rw, rh);
-    slot.tmpTex = makeTex(rw, rh);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, slot.sharpFbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, slot.sharpTex, 0);
+    slot.sharpSrgb = wantSharpSrgb;
+    slot.sharpTex = makeTex(rw, rh, wantSharpSrgb);
+    if (!wantSharpSrgb) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, slot.sharpFbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, slot.sharpTex, 0);
+    }
+    slot.tmpTex = makeTex(rw, rh, true);
     gl.bindFramebuffer(gl.FRAMEBUFFER, slot.tmpFbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, slot.tmpTex, 0);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) {
+      slot.tmpSrgb = true;
+    } else {
+      gl.deleteTexture(slot.tmpTex);
+      slot.tmpTex = makeTex(rw, rh, false);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, slot.tmpTex, 0);
+      slot.tmpSrgb = false;
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     return slot;
   }
 
   function ensureTargets(w, h) {
-    activeSlot = ensureSlot(slots, 0, w, h);
+    activeSlot = ensureSlot(slots, 0, w, h, false);
     return activeSlot;
   }
 
@@ -842,6 +895,7 @@ export function createFlowBlurPass(gl) {
     for (const [knd, progObj] of [['H', hypP], ['E', planeP], ['S', sphereP]]) {
       runSinglePass(progObj, s0.sharpTex, s0.tmpFbo, 2, 2, {
         kind: knd, gW: 2, gH: 2, cxL: 1, cyL: 1, scalePx: 1, motion: warmMotion, tau0: 0, tau1: 0, taps: 4, srcFlipY: 0,
+        srcLinear: s0.sharpSrgb ? 1 : 0, dstLinear: s0.tmpSrgb ? 1 : 0,
       });
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -858,7 +912,7 @@ export function createFlowBlurPass(gl) {
 
   // (the one-pass blur's turn: it goes on by one with every such pass, so that the grain is another one each frame)
   let jitTurn = 0;
-  function runSinglePass(progObj, srcTex, dstFbo, dstW, dstH, { kind, gW, gH, cxL, cyL, scalePx, motion, tau0, tau1, taps, srcFlipY = 0, jit = false }) {
+  function runSinglePass(progObj, srcTex, dstFbo, dstW, dstH, { kind, gW, gH, cxL, cyL, scalePx, motion, tau0, tau1, taps, srcFlipY = 0, srcLinear = 0, dstLinear = 0, jit = false }) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, dstFbo);
     gl.viewport(0, 0, dstW, dstH);
     gl.disable(gl.SCISSOR_TEST);
@@ -871,7 +925,9 @@ export function createFlowBlurPass(gl) {
     gl.bindTexture(gl.TEXTURE_2D, srcTex);
     const u = progObj.u;
     gl.uniform1i(u.uSrc, 0);
-    if (u.uSrcFlipY) gl.uniform1f(u.uSrcFlipY, srcFlipY ? 1.0 : 0.0);
+    if (u.uSrcFlipY !== undefined && u.uSrcFlipY !== null) gl.uniform1f(u.uSrcFlipY, srcFlipY ? 1.0 : 0.0);
+    if (u.uSrcLinear !== undefined && u.uSrcLinear !== null) gl.uniform1f(u.uSrcLinear, srcLinear ? 1.0 : 0.0);
+    if (u.uDstLinear !== undefined && u.uDstLinear !== null) gl.uniform1f(u.uDstLinear, dstLinear ? 1.0 : 0.0);
     const lat = motion.lattice;
     const latMode = kind === 'E' && lat ? (lat.mode || 0) : 0;
     gl.uniform4f(u.uRect, cxL, gH - cyL, scalePx, latMode);
@@ -918,7 +974,7 @@ export function createFlowBlurPass(gl) {
       for (let i = 0; i < scales.length; i++) {
         const tw = Math.max(2, Math.round(baseW * cap * scales[i]));
         const th = Math.max(2, Math.round(baseH * cap * scales[i]));
-        const s = ensureSlot(slots, i, tw, th);
+        const s = ensureSlot(slots, i, tw, th, false);
         out.push({ w: s.w, h: s.h });
       }
       return out;
@@ -926,9 +982,23 @@ export function createFlowBlurPass(gl) {
     prepareUploadTiers(baseW, baseH, scales = [1.0, 0.78, 0.60]) {
       if (!ok || baseW < 2 || baseH < 2) return null;
       for (let i = 0; i < scales.length; i++) {
-        ensureSlot(uploadSlots, i, Math.round(baseW * scales[i]), Math.round(baseH * scales[i]));
+        ensureSlot(uploadSlots, i, Math.round(baseW * scales[i]), Math.round(baseH * scales[i]), true);
       }
       return true;
+    },
+    prepareUploadSizes(sizes) {
+      if (!ok || !Array.isArray(sizes) || !sizes.length) return null;
+      let idx = 0;
+      for (let i = 0; i < sizes.length; i++) {
+        const pair = sizes[i];
+        if (!pair) continue;
+        const w = Math.round(pair[0]);
+        const h = Math.round(pair[1]);
+        if (w >= 2 && h >= 2) {
+          ensureSlot(uploadSlots, idx++, w, h, true);
+        }
+      }
+      return idx > 0;
     },
     beginSharpTier(tierIdx = 0) {
       if (!ok || !slots[tierIdx]) return null;
@@ -968,11 +1038,10 @@ export function createFlowBlurPass(gl) {
       if (!ok || !sourceCanvas || !sourceCanvas.width || !sourceCanvas.height) return false;
       const sw = Math.max(2, sourceCanvas.width | 0);
       const sh = Math.max(2, sourceCanvas.height | 0);
-      let s = uploadSlots.find((x) => x && x.w === sw && x.h === sh)
-        || slots.find((x) => x && x.w === sw && x.h === sh);
+      let s = uploadSlots.find((x) => x && x.w === sw && x.h === sh);
       if (!s) {
         const idx = uploadSlots.length < 4 ? uploadSlots.length : 0;
-        s = ensureSlot(uploadSlots, idx, sw, sh);
+        s = ensureSlot(uploadSlots, idx, sw, sh, true);
       }
       activeSlot = s;
       srcFlipped = true;
@@ -994,10 +1063,11 @@ export function createFlowBlurPass(gl) {
       const progObj = kind === 'E' ? planeP : kind === 'S' ? sphereP : hypP;
       const frameT = motion.frameT || (1 / 60);
       const open = motion.open;
+      const srcLinear = s.sharpSrgb ? 1 : 0;
       if (motion.passes === 1) {
         const taps = Math.max(4, Math.min(12, motion.taps || 8));
         runSinglePass(progObj, s.sharpTex, null, dstW, dstH, {
-          kind, gW, gH, cxL, cyL, scalePx, motion, tau0: 0, tau1: open, taps, srcFlipY: srcFlipped ? 1 : 0, jit: motion.jitter !== false,
+          kind, gW, gH, cxL, cyL, scalePx, motion, tau0: 0, tau1: open, taps, srcFlipY: srcFlipped ? 1 : 0, srcLinear, dstLinear: 0, jit: motion.jitter !== false,
         });
         gl.bindVertexArray(null);
         return { passes: 1, taps, jitter: motion.jitter !== false };
@@ -1006,11 +1076,11 @@ export function createFlowBlurPass(gl) {
       const half = open / (2 * taps);
       // Pass 1: coarse comb over [0, open] at sharpTex resolution (s.w x s.h)
       runSinglePass(progObj, s.sharpTex, s.tmpFbo, s.w, s.h, {
-        kind, gW, gH, cxL, cyL, scalePx, motion, tau0: 0, tau1: open, taps, srcFlipY: srcFlipped ? 1 : 0,
+        kind, gW, gH, cxL, cyL, scalePx, motion, tau0: 0, tau1: open, taps, srcFlipY: srcFlipped ? 1 : 0, srcLinear, dstLinear: s.tmpSrgb ? 1 : 0,
       });
       // Pass 2: fill each comb interval [-half, +half] directly into the screen framebuffer (dstW x dstH)
       runSinglePass(progObj, s.tmpTex, null, dstW, dstH, {
-        kind, gW, gH, cxL, cyL, scalePx, motion, tau0: -half, tau1: half, taps, srcFlipY: 0,
+        kind, gW, gH, cxL, cyL, scalePx, motion, tau0: -half, tau1: half, taps, srcFlipY: 0, srcLinear: s.tmpSrgb ? 1 : 0, dstLinear: 0,
       });
       gl.bindVertexArray(null);
       return { passes: 2, taps };

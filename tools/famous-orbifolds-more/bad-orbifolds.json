@@ -2,60 +2,60 @@
   "bad-3": {
     "history": "William Thurston introduced the teardrop S²(n) in Chapter 13 of his 1978–1980 Princeton lecture notes (Theorem 13.3.6) as the flagship 'bad' orbifold—one with no manifold covering and hence no constant-curvature geometry. Although its Conway cost $2/3 is below $2 (positive Euler characteristic χ = 4/3), a loop around its single cone point contracts around the back of the sphere, making π₁^orb(S²(3)) trivial.",
     "examples": [
-      "A topological 2-sphere with a single 120° cone tip at the north pole and smooth curvature everywhere else",
-      "The base orbifold of the (1,3) Seifert fibration of the 3-sphere S³ (and of Lens spaces L(p,q) with one order-3 singular fiber)",
-      "The weighted projective line ℙ(1,3) in complex algebraic and toric geometry",
-      "The general teardrop family S²(n) for every integer n ≥ 2"
+      "A topological 2-sphere with a single 120° cone tip at the north pole and smooth curvature everywhere else.",
+      "The base orbifold of the (1,3) Seifert fibration of the 3-sphere S³ (and of lens spaces admitting a single exceptional fiber of multiplicity 3).",
+      "The weighted projective line ℙ(1,3) in complex algebraic and toric geometry.",
+      "The general teardrop family S²(n) for every integer n ≥ 2."
     ],
     "applications": [
-      "Serves as the canonical counterexample framing Thurston's 2-orbifold uniformization theorem",
-      "Classifies Seifert fibered decompositions of S³ and Lens spaces in 3-manifold topology (Peter Scott, 1983)",
-      "Models weighted projective lines ℙ(1,n) in toric algebraic geometry and 2D orbifold conformal field theories"
+      "Serves as the canonical counterexample framing Thurston's 2-orbifold uniformization theorem (Theorem 13.3.6).",
+      "Classifies Seifert-fibered decompositions of S³ and lens spaces in 3-manifold topology (Peter Scott, 1983, Bull. London Math. Soc. 15).",
+      "Models weighted projective lines ℙ(1,n) in toric algebraic geometry and 2D orbifold conformal field theories."
     ],
     "personalConnections": "In his 1978–1980 lectures, Thurston sketched S²(3) like a pointed raindrop to show students that orbifolds are subtly richer than manifolds. Because any loop circling the lone 120° point can slide off the back of the drop and shrink to nothing, no smooth covering space can ever unwrap that single conical spike."
   },
   "bad-23": {
-    "history": "Classified alongside the teardrop in Thurston's Theorem 13.3.6 (1978–1980), the unequal spindle S²(p,q) (p ≠ q) is the second family of closed orientable bad 2-orbifolds. For orders 2 and 3, a loop around the order-2 pole is homotopic to the inverse of a loop around the order-3 pole, forcing π₁^orb(S²(2,3)) = 1 and leaving the spindle as its own universal orbifold cover.",
+    "history": "Classified alongside the teardrop in Thurston's Theorem 13.3.6 (1978–1980), the unequal spindle S²(p,q) (p ≠ q) is the second family of closed orientable bad 2-orbifolds. For orders 2 and 3, a loop around the order-2 pole is homotopic to the inverse of a loop around the order-3 pole, forcing γ² = γ³ = 1 in π₁^orb(S²(2,3)), so π₁^orb = 1 and the spindle is its own universal orbifold cover.",
     "examples": [
-      "A topological sphere tapering to a 180° cone at one pole and a 120° cone at the other",
-      "The base orbifold of the trefoil Seifert fibration of S³ given by the circle action (z₁, z₂) ↦ (e^{2it}z₁, e^{3it}z₂)",
-      "The weighted projective line ℙ(2,3) in toric and stack geometry",
-      "The coprime spindle family S²(p,q) for any distinct integers p, q ≥ 2 (lifting only to S²(p/d, q/d) where d = gcd(p,q))"
+      "A topological sphere tapering to a 180° cone at one pole and a 120° cone at the other (χ = 5/6, Conway cost $1 1/6).",
+      "The base orbifold of the trefoil Seifert fibration of S³ given by the circle action (z₁, z₂) ↦ (e^(2it)z₁, e^(3it)z₂).",
+      "The weighted projective line ℙ(2,3) in toric and stack geometry.",
+      "The coprime spindle family S²(p,q) for any distinct integers p, q ≥ 2 (lifting only to S²(p/d, q/d) where d = gcd(p,q))."
     ],
     "applications": [
-      "Acts as the base orbifold for (p,q)-torus-knot Seifert fibrations of the 3-sphere and Lens spaces in 3-manifold geometry",
-      "Provides weighted projective space models ℙ(2,3) in algebraic geometry and string compactifications",
-      "Appears in theoretical-physics constructions of supersymmetric AdS₃ × S²(p,q) 'spindle' supergravity solutions"
+      "Acts as the base orbifold for (p,q)-torus-knot Seifert fibrations of the 3-sphere and lens spaces in 3-manifold geometry (Scott, 1983).",
+      "Provides weighted projective stack models ℙ(2,3) in algebraic geometry and string compactifications.",
+      "Appears in supersymmetric gauged supergravity solutions (Ferrero, Gauntlett, Pérez Ipiña, Martelli & Sparks, 2020/2021) describing D3- and M5-branes wrapped on AdS₃ × S²(p,q) spindles."
     ],
     "personalConnections": "An ordinary orange with n equal wedges is a good spherical orbifold (nn) whose poles match; pinch one pole to 180° and the other to 120° (23) and the wedges refuse to close cleanly on a round sphere. Yet amazingly, in three dimensions the smooth 3-sphere S³ projects straight down onto this 'impossible' 23 spindle via a twisted circle flow."
   },
   "bad-star3": {
-    "history": "Identified by Thurston (1978–1980, Ch. 13) as the reflection quotient of the teardrop S²(3) and labeled ∗3 by Conway (1992), this disk has a single 60° mirror corner on an otherwise smooth mirror rim. Because the two sides of that lone corner belong to the very same boundary mirror arc, π₁^orb(D²(;3)) is just ℤ₂, lifting only to the bad teardrop 3.",
+    "history": "Identified by Thurston (1978–1980, Ch. 13, Theorem 13.3.6) as the reflection quotient of the teardrop S²(3) and labeled ∗3 by Conway (1992), this disk (χ = 2/3, cost $1 1/3) has a single 60° mirror corner on an otherwise smooth mirror rim. Because the two sides of that lone corner belong to the very same boundary mirror arc, π₁^orb(D²(;3)) ≅ ℤ₂, lifting only to the bad teardrop S²(3).",
     "examples": [
-      "The half-drop quotient obtained by slicing a symmetric S²(3) teardrop along a meridian through its 120° tip",
-      "A topological disk bounded by a smooth closed mirror loop pinched at a single 60° corner",
-      "The real reflection quotient of the weighted projective line ℙ(1,3)",
-      "The mirror-teardrop family D²(;n) for any integer n ≥ 2"
+      "The half-drop quotient obtained by slicing a symmetric S²(3) teardrop along a meridian through its 120° tip.",
+      "A topological disk bounded by a smooth closed mirror loop pinched at a single 60° corner.",
+      "The ℤ₂ real-structure reflection quotient of the weighted projective line ℙ(1,3).",
+      "The mirror-teardrop family D²(;n) for any integer n ≥ 2."
     ],
     "applications": [
-      "Completes the non-orientable/mirror half of Thurston's classification of bad 2-orbifolds",
-      "Serves as an edge-case boundary object in equivariant 2-manifold and reflection-orbifold topology",
-      "Provides a regression test case for automated orbifold Euler-characteristic and geometric-type classifiers"
+      "Completes the non-orientable/mirror half of Thurston's 2-orbifold uniformization theorem (Theorem 13.3.6) alongside the good spherical hemispheres and dihedral polygons.",
+      "Serves as the base orbifold for O(2)-symmetric Seifert-fibered decompositions of 3-manifolds with reflector boundaries (Scott, 1983).",
+      "Models the real reflection quotient of the weighted projective stack ℙ(1,n) in equivariant toric geometry and orientifolded 2D orbifold CFT."
     ],
     "personalConnections": "Try sketching a polygon in the plane, on a sphere, or in the hyperbolic disk that has just one sharp 60° corner and runs smoothly straight (geodesically) everywhere else along its closed perimeter: no constant-curvature surface lets a single straight geodesic loop back to meet itself at 60°. That instant visual contradiction explains why ∗3 cannot be geometric."
   },
   "bad-star23": {
-    "history": "Cataloged in Thurston's Theorem 13.3.6 (1978–1980) as the mirror quotient D²(;p,q) of the unequal spindle S²(p,q), and written ∗23 by Conway (1992), this orbifold is a disk with 90° and 60° mirror corners. Since gcd(2,3) = 1, its orbifold fundamental group is only ℤ₂, so its universal orbifold cover stops at the bad spindle 23.",
+    "history": "Cataloged in Thurston's Theorem 13.3.6 (1978–1980) as the mirror quotient D²(;p,q) of the unequal spindle S²(p,q), and written ∗23 by Conway (1992), this orbifold (χ = 5/12, cost $1 7/12) is a disk with 90° and 60° mirror corners. Its two boundary reflections a, b satisfy a² = b² = (ab)² = (ab)³ = 1, forcing ab = 1 and collapsing π₁^orb(D²(;2,3)) to ℤ₂ (and the dihedral group of order 2·gcd(p,q) in general), so its universal orbifold cover stops at the bad spindle 23.",
     "examples": [
-      "A two-edged lune pinched to a 90° mirror corner at one end and a 60° mirror corner at the other",
-      "The reflection quotient of the (2,3)-spindle sliced along a connecting meridian",
-      "The real locus quotient of the weighted projective line ℙ(2,3) with mirror boundary",
-      "Any unequal mirror-lune orbifold D²(;p,q) with p ≠ q"
+      "A two-edged lune pinched to a 90° mirror corner at one end and a 60° mirror corner at the other.",
+      "The reflection quotient of the (2,3)-spindle sliced along a connecting meridian.",
+      "The ℤ₂ real reflection quotient of the weighted projective stack ℙ(2,3).",
+      "Any unequal mirror-lune orbifold D²(;p,q) with p ≠ q (good only when p = q, giving the spherical lune ∗pp)."
     ],
     "applications": [
-      "Marks the sharp boundary separating good spherical lunes (∗nn) from impossible mirror polygons in orbifold tables",
-      "Arises in non-orientable base quotients of 3-manifold Seifert fibrations with mirror boundaries",
-      "Tests corner-matching and dihedral-order compatibility checks in computational geometry and orbifold software"
+      "Marks the sharp boundary separating good spherical lunes (∗nn) from non-geometric mirror polygons (∗pq, p ≠ q) in Thurston's Theorem 13.3.6.",
+      "Arises as the base orbifold of O(2)-symmetric Seifert fibrations of S³ and lens spaces along (p,q)-torus-knot flows (Scott, 1983).",
+      "Models real-locus quotients of weighted projective lines ℙ(p,q) and orientifolded spindle reductions in supersymmetric gauge/gravity duality."
     ],
     "personalConnections": "On a round globe, every two-sided wedge bounded by two lines of longitude meets at the exact same angle at the North and South Poles; ∗23 dares you to build a beach-ball wedge that meets at 90° on top and 60° on the bottom. Conway liked placing ∗23 right beside ∗22 and ∗33 on lecture slides to show how changing one digit turns an everyday lune into an impossible object."
   }

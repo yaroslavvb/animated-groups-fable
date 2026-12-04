@@ -99,6 +99,13 @@ python3 tools/frame-truth/display-timings.py
 node tools/frame-truth/analyze.mjs tools/frame-truth/runs/<tag>
 ```
 
+From a script, `analyze(dir, { perFrame: true })` also returns the fate of each frame: `perFrame` (`[n, the
+frame's rAF time, when it was on the screen]` for every frame shown) and `neverShownFrames` (`[n, its rAF time, 1 if
+proven]`). With them a page's own account of its frames (`--dump`) can be set beside the screen's frame by frame.
+`standalone/fenchel-nielsen/tools/sync-vs-screen.mjs` does that for the Fenchel–Nielsen page's sync mark: it
+starts Play, can hold frames up on purpose (`--stall 1500:12`) or switch the way the page draws in turn
+(`--toggle 5000`), and prints the screen's skips, the mark's count, and which of each the other has.
+
 ```bash
 node tools/frame-truth/selftest.mjs
 ```

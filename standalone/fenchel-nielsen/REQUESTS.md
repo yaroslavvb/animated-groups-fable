@@ -834,7 +834,41 @@ a frame against 1.4 to 1.6; `237` in Klein's disc: 6.8 against 6.6 to 6.7, on th
 His to judge: the look on his own screens; 16 px as the size under which a comma keeps its straight sides.
 **Not tried:** a real iPad or phone; Safari's engine.
 
-## Fri 4 Dec 2026, about 09:30, in the session; two more notes while it was being built
+## Fri 4 Dec 2026, about 08:40, in the session, of the sheet of famous groups and the scissors
+
+> redo the catalog  buttonto get rid of words. The "categories" should be larger (need 2 tier rather than 3 tier
+> depth). Top level category should look like a bag/collection of icons. And the choice interface should be more
+> futuristic/toy-like not the current flat list. And after after picking the category the list should just be just
+> orbifold symbols, arranged in a pleasing manner. Both choices should be two-dimensional. The first choice chooses
+> the category (custom label, non-words), and the second choice chooses the item within the category (orbifold
+> symbols). Also the "cut" button should be hidden and only appear when the "Surface" tab is active
+
+**Built** (README, "The famous ones in bags; scissors on the Surface only").
+
+- **No words.** The sheet the book opens has nothing written on it but orbifold symbols. The names are kept for a
+  screen reader, and nothing has a tooltip.
+- **Two tiers.** The eight kinds, then the groups of one. The finer categories are no step any more: they are the
+  rows a bag's keys stand in.
+- **A bag of icons.** Each kind is a tray of three cells by three: in its middle a sign of its own (a globe, a
+  strip, bricks, a bent triangle in a disc, the modular piece of the half-plane, a flaring tube, a handle, a
+  teardrop) in a colour of its own, and round it up to eight of its groups' symbols.
+- **Toy-like.** Glossy bags and keys in the kind's colour pop into place one after another and sink under a finger.
+  Nothing pops for a visitor who has asked for less motion.
+- **Only symbols, arranged.** A bag's groups are square keys of one size, in rows as even as they can be, each row
+  in the middle of the sheet, one family after another, each family a shade further round the colour wheel.
+- **Two directions, both.** Bags two a row on a phone and four where it is wide; keys five to seven a row. The
+  arrow keys go in both directions too.
+- **The group on the page** is said by colour: its key is filled, its bag is the stronger one.
+- **The scissors** are in the bar only while the Surface tab is up. The cutting they turn on stays on when the
+  pattern is looked at again; a link that carries a cut still opens cutting.
+
+His to judge (README has the list): the eight signs and colours; a bag showing eight of its groups at most; no
+word at all, so no name for a bag or a key is ever seen; the book kept as the icon; the scissors hidden strictly,
+also on a wide window and while the cutting is on.
+
+**Not tried:** a real phone or iPad; Safari's engine; a screen reader.
+
+## Fri 4 Dec 2026, about 09:30, in the session; six more notes while it was being built
 
 > add a vsync functionality + monitoring indicator to fenchel-nielsen visualizer. next to fps, it should also
 > indicate somehow if vsync has been lost. Aiming for 60 hz sync on all devices
@@ -847,16 +881,50 @@ His to judge: the look on his own screens; 16 px as the size under which a comma
 > style is thrown away), my indicator at the top is confirming that there is a skip. Currently, the only way to see
 > the skips visually makes it hard to tell agents to fix when they notice it.
 
-**Built** (README, "In step with the screen"). The jerks were frames drawn on time and never shown: 15 in a minute
-of Play on the Dell, by a recording of the screen. Nine came where the page walked all its tiles afresh, once in
-357 frames; that walk is now made ahead, after the frame has been handed over. The rest came from Chrome's short
-path to the screen, which the steady frames replace: a mark of a few pixels in every frame, with which none of
-3,540 frames was lost in the same minute. After the frame rates stands the sync mark: a dot, `60 Hz`, and the
-count of skips (red, then amber) and of slow frames, with their causes in the tooltip and in `fn.sync.get()`. The
-pacer now finds 72 to 200 Hz screens, where motion ran too fast.
+Watching the first version in the test windows on the Dell, beside recordings of that screen:
 
-His to judge (README has the list): the steady frames as the default, for 33 ms more from drawn to shown in Chrome;
-the mark's words and colours; slow frames shown even when they were on time.
+> I was watching this scroll, and I was seeing jerks even when the counter was not going up. Also, I've just tried
+> Vising Tester and Test UFO, and they look good. There is something that's being missed by this instrumentation.
 
-**Not tried:** the build that went out against a recording of the Dell's screen (the M5 was locked); a real iPad or
-phone; a screen at one of the new rates. The 120 Hz run on the mini was skipped, at his word of 3 Dec.
+> Yes, I think the "just ran" just now is jerking, even though it's not measuring jerks. It measured a couple of
+> "slow", but there's a jerk at least once per second
+
+> Make the tests a bit shorter. You don't need to run it for a couple of minutes. I think just a 10-second test can
+> already detect the jerks.
+
+> Okay, if the jerks are real and detected, they should also be shown as counted in the meter, this is my sanity
+> check that you are counting the right thing.
+
+And of the second version:
+
+> This is much better, almost all skips get counted, although I've seen at least one instance where there was one
+> visible skip, but the counter didn't show on the screen
+
+**Built** (README, "In step with the screen").
+
+- **The jerks** were frames the page drew inside the browser's call, for 3 to 5 ms, when the picture has to be
+  handed over about 5 ms into the refresh: one that ran a millisecond long was shown late and the next took its
+  place. In one session, in stretches taken in turn, the Dell never showed 1.9 frames a second drawn that way. The
+  page now **draws each frame ahead**, straight after the last was handed over: 0.14 a second in that session, and
+  about 0.1 a second since, which is what a page with nothing on it loses in Chrome on that screen. The tiles'
+  walk, once in 357 frames, is made ahead too. Price: one refresh more from a hand's move to its picture.
+- **The sync mark** after the frame rates: a dot, `60 Hz`, and the count of skips (red, then amber), each with its
+  cause in the tooltip and in `fn.sync.get()`. A skip is a frame the page was late for: the frame clock came late,
+  or the picture was handed over more than 5.3 ms after the frame's time (found by holding frames up on purpose
+  beside a recording). With a frame held up for 12 ms every second and a half, the mark counted 13 and the screen
+  showed those 13.
+- **His two corrections.** The first version counted by the time Chrome gives for each frame on the screen. That
+  time is wrong on a Mac: it missed the real jerks and reported others (60 counted where the screen had 30), so it
+  is out of the count. And tests are 20 s now: `tools/sync-vs-screen.mjs` makes one and prints the mark's count
+  beside the screen's.
+- **The skip he saw uncounted** is Chrome's own: about one in 10 to 20 s on the Dell, on a page with nothing on it
+  as well (a native app loses none). Nothing a page can read shows them.
+- The pacer now finds 72 to 200 Hz screens, where motion ran too fast.
+
+His to judge (README has the list): frames drawn ahead as the default, for one refresh more from a hand's move to
+its picture; the mark's words and colours; 5.3 ms as "too late", from one screen.
+
+**Not tried:** a real iPad or phone; a screen at one of the new rates; a screen other than the Dell for the 5.3 ms.
+**Not built:** the pattern's own drag, wheel and coast drawn ahead (the shared pane's loops): under a hand's drag
+the mark stands on the frame clock alone, and its dot is hollow. The 120 Hz run on the mini was skipped, at his
+word of 3 Dec.

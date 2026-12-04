@@ -382,7 +382,17 @@ const fluidBarEl = $('fluid-bar'), fluidBtns = [...document.querySelectorAll('.f
 let fluidMode = 'draw';
 let fluidDomain = null, fluidDomainKey = '', fluidOverlayDirty = true, fluidNeedsRender = true;
 const paintHue = new Map();
-let nextPaintHue = 0.08;
+const DARK_FLUID_INK = [0.04, 0.05, 0.09];
+let nextPaintHue = 0.08, paintStrokeCount = 0;
+function fluidStrokeRgb(entry, advance = false) {
+  if (entry && entry.dark) return DARK_FLUID_INK;
+  let hue = entry ? entry.hue : nextPaintHue;
+  if (advance) {
+    hue = (hue + 0.008) % 1;
+    if (entry) entry.hue = hue;
+  }
+  return hsvToRgb(hue, 0.88, 0.95);
+}
 function hsvToRgb(h, s, v) {
   const x = (((h % 1) + 1) % 1) * 6;
   const i = Math.floor(x), f = x - i;
@@ -453,22 +463,27 @@ const disc = createDisc($('c2'), {
   isPainting: () => print.kind === 'fluid' && !!fluidDomain && fluidMode === 'draw',
   onPaintStart: (at, pointerId) => {
     hush();
-    nextPaintHue = (nextPaintHue + 0.17) % 1;
-    paintHue.set(pointerId, nextPaintHue);
+    paintStrokeCount++;
+    if (paintStrokeCount % 5 === 0) {
+      paintHue.set(pointerId, { dark: true, hue: nextPaintHue });
+    } else {
+      nextPaintHue = (nextPaintHue + 0.19) % 1;
+      paintHue.set(pointerId, { dark: false, hue: nextPaintHue });
+    }
   },
   onPaintMove: (fromPt, toPt, pointerId) => {
     if (print.kind !== 'fluid' || fluidMode !== 'draw' || !m || !fluidGL.isActive()) return;
     ensureFluidDomain(true);
     if (!fluidDomain) return;
-    const hue = ((paintHue.get(pointerId) ?? nextPaintHue) + 0.008) % 1;
-    paintHue.set(pointerId, hue);
-    const rgb = hsvToRgb(hue, 0.88, 1.0);
+    let entry = paintHue.get(pointerId);
+    if (!entry) { entry = { dark: false, hue: nextPaintHue }; paintHue.set(pointerId, entry); }
+    const rgb = fluidStrokeRgb(entry, true);
     const splats = strokeSplats(m, fluidDomain, fromPt, toPt, rgb, disc.paintView());
     for (const s of splats) fluidGL.queueSplat(s);
     request();
   },
   onPaintEnd: (pointerId, wasTap, pt, unit, screenXY) => {
-    const hue = paintHue.get(pointerId) ?? nextPaintHue;
+    const entry = paintHue.get(pointerId);
     paintHue.delete(pointerId);
     if (!wasTap || !pt || print.kind !== 'fluid' || fluidMode !== 'draw' || !m) return;
     if (decomposing) {
@@ -478,7 +493,7 @@ const disc = createDisc($('c2'), {
     if (!fluidGL.isActive()) return;
     ensureFluidDomain(true);
     if (!fluidDomain) return;
-    const rgb = hsvToRgb(hue, 0.88, 1.0);
+    const rgb = fluidStrokeRgb(entry, false);
     const pv = disc.paintView();
     let toPt = null;
     if (Array.isArray(screenXY) && Number.isFinite(screenXY[0]) && Number.isFinite(screenXY[1])) {
@@ -611,9 +626,11 @@ let mainTab = 'pattern';
 // turns on the cutting functionality. Also, add the little cut button to the end of Fenchel-Nielsen title", and
 // "The labels of features like T3, P3, they should appear only when I'm in the decompose tab"; and that evening: "The
 // cut icon can move to the end in the bottom controls, and the Fenchel Nielsen at the top, it can be removed. So have
-// just one instance of the icon"). Until the scissors are pressed the page is the picture: a tap chooses nothing, no
-// feature is named in it, and the features, Cut, what the page says and the cards are put away. The simplified page
-// is nothing but this, so there it always holds.
+// just one instance of the icon"; and Fri 4 Dec 2026: "the "cut" button should be hidden and only appear when the
+// "Surface" tab is active": page.css takes the button out of the bar while the pattern is the main picture; the
+// cutting it switches is not the tab's, and stays as it was left). Until the scissors are pressed the page is the
+// picture: a tap chooses nothing, no feature is named in it, and the features, Cut, what the page says and the
+// cards are put away. The simplified page is nothing but this, so there it always holds.
 let decomposing = !workEl;
 const decBtn = $('dec'), infoEl = $('info'), infoBtn = $('info-btn');
 let infoOpen = false;                                                      // (the ⓘ: what surface this is, in a few words)
@@ -1023,10 +1040,11 @@ function shot() {
   if (paneOn) { try { pane.draw(); } catch { /* as it stands */ } }
   // (a picture that is read shows the names as they stand at rest, not half-way in)
   if (disc.namesPending()) { disc.settleNames(); dirty2 = true; }
-  if (lodGov.drsTier > 0 || lodGov.lod > 0) {
-    lodGov.drsTier = 0; lodGov.lod = 0; lodGov.velEma = 0;
+  if (lodGov.drsTier > 0 || lodGov.lod > 0 || lodGov.jsEma > 0) {
+    const needRedraw = lodGov.drsTier > 0 || lodGov.lod > 0;
+    lodGov.drsTier = 0; lodGov.lod = 0; lodGov.velEma = 0; lodGov.jsEma = 0;
     clearTimeout(lodGov.timer); lodGov.timer = 0;
-    dirty2 = true;
+    if (needRedraw) dirty2 = true;
   }
   if (print.kind === 'fluid' && fluidGL.isActive()) {
     ensureFluidDomain(true);
@@ -1561,7 +1579,7 @@ function kagomeTagOf(st) {
     : r === 'euclidean' ? 'Kagome bands overlap on this flat symmetry group (click to view anyway)'
     : r === 'no-simple' ? 'No simple closed geodesics on this surface for Kagome (click to view anyway)'
     : r === 'no-crossings' ? 'No crossing bands on this surface for Kagome (click to view anyway)'
-    : r === 'spherical' ? 'Kagome is not available on spherical surfaces (click to view anyway)'
+    : r === 'spherical' ? 'Kagome bands overlap or do not weave cleanly on spherical surfaces (click to view anyway)'
     : r === 'no-geometry' ? 'Bad orbifold: no constant-curvature geometry'
     : 'Kagome is not clean on this surface (click to view anyway)';
   return { dim: true, tag, title };
@@ -1589,6 +1607,7 @@ function setKagomeState(st, key, quiet = true) {
 }
 function evalKagomeStatus(quiet = true) {
   if (!m) return { ok: false, staticInfeasible: true, reason: 'no-geometry', bands: 0, crossings: 0, wAdapt: 0 };
+  ensureGeoFresh();
   const key = encode(m);
   if (kagomeState && kagomeStateKey === key) return kagomeState;
   const st0 = kagomeStaticStatus(m, null);
@@ -1784,12 +1803,16 @@ function scheduleDrsSnap() {
   clearTimeout(lodGov.timer);
   lodGov.timer = setTimeout(() => {
     lodGov.timer = 0;
-    if (lodGov.drsTier > 0 || lodGov.lod > 0) {
+    const needRedraw = lodGov.drsTier > 0 || lodGov.lod > 0;
+    if (needRedraw || lodGov.velEma > 0 || lodGov.jsEma > 0) {
       lodGov.drsTier = 0;
       lodGov.lod = 0;
       lodGov.velEma = 0;
-      dirty2 = true;
-      request();
+      lodGov.jsEma = 0;
+      if (needRedraw) {
+        dirty2 = true;
+        request();
+      }
     }
   }, DRS_REST_MS);
 }
@@ -1807,13 +1830,14 @@ function draw2(preRaw = null, motion = null) {
     disc.draw({ kind: 'B', bad: badDiagram(m.st), scene: sc, collar: [], colors: feats.map((x) => x.color), names: [], dark: isDark() });
     return;
   }
-  if (effectiveStrands && (key !== collarFor || collarFast !== fastCollar)) {
+  const builtCollars = effectiveStrands && (key !== collarFor || collarFast !== fastCollar);
+  if (builtCollars) {
     collar = chainOf(fastCollar ? { fast: true } : {});
     collarFor = key;
     collarFast = fastCollar;
     times.collars = performance.now() - t0;
-  }
-  if (!effectiveStrands) { collarFast = false; times.collars = 0; }
+  } else times.collars = 0;
+  if (!effectiveStrands) collarFast = false;
   disc.kind = m.kind;
   disc.setChart(chartKind, uhpAngle);
   if (m.kind === 'S') {
@@ -1861,12 +1885,12 @@ function draw2(preRaw = null, motion = null) {
   let rBase = sceneRadius();
   if (both() && mainTab === 'surface') rBase = Math.min(rBase, 3.6);
   if (sliding) rBase = Math.min(rBase, 4.3);
-  const useDirCull = m.kind === 'H' && !m.st.elementary && !preRaw && !paneOn && lodGov.lod >= 0.2 && lodGov.hasDir;
+  const useDirCull = m.kind === 'H' && !m.st.elementary && !preRaw && !paneOn && lodGov.jsEma > 12.0 && lodGov.lod >= 0.45 && lodGov.hasDir;
   let dirCull = null;
   if (useDirCull) {
-    const jsLod = lodGov.jsEma > 5.0 ? Math.min(1, (lodGov.jsEma - 5.0) / 6.0) : 0;
-    const rFront = Math.max(Math.min(rBase, 3.8), rBase - (0.25 * lodGov.lod + 0.50 * jsLod));
-    const rBack = Math.max(Math.min(rBase, 3.4), rBase - (1.45 * lodGov.lod + 0.35 * jsLod));
+    const jsLod = lodGov.jsEma > 10.5 ? Math.min(1, (lodGov.jsEma - 10.5) / 5.0) : 0;
+    const rFront = rBase;
+    const rBack = Math.max(Math.min(rBase, 4.4), rBase - 0.45 * jsLod);
     dirCull = { ux: lodGov.ux, uy: lodGov.uy, rFront, rBack, zFront: Math.cosh(rFront), zBack: Math.cosh(rBack), stats: protoStats };
   }
   let uhpCull = null;
@@ -1978,7 +2002,9 @@ function draw2(preRaw = null, motion = null) {
   });
   times.paint = performance.now() - t2;
   const jsFrame = times.scene + times.paint + times.weave + times.collars;
-  lodGov.jsEma = lodGov.jsEma === 0 ? jsFrame : 0.25 * jsFrame + 0.75 * lodGov.jsEma;
+  if ((!!motion || disc.moving() || !!glide || !!play) && !builtCollars && times.collars === 0) {
+    lodGov.jsEma = lodGov.jsEma === 0 ? jsFrame : 0.25 * jsFrame + 0.75 * lodGov.jsEma;
+  }
   const li = disc.lodInfo ? disc.lodInfo() : { blurPasses: 0, drsScale: 1, patScale: 1 };
   const actualScale = Math.min(li.drsScale || 1, li.patScale || 1);
   protoStats.blurPasses += li.blurPasses || 0;
@@ -2112,26 +2138,35 @@ function tick(t) {
     }
     lodGov.velEma = vNorm > lodGov.velEma ? (0.7 * vNorm + 0.3 * lodGov.velEma) : (0.35 * vNorm + 0.65 * lodGov.velEma);
     lodGov.lastMotionAt = t;
-    if (lodGov.velEma >= 0.60 || lodGov.jsEma > 7.0) lodGov.drsTier = 2;
-    else if (lodGov.velEma >= 0.22 || lodGov.jsEma > 5.0 || (lodGov.drsTier === 2 && lodGov.velEma >= 0.42)) lodGov.drsTier = 1;
+    if (lodGov.velEma >= 0.65 || lodGov.jsEma > 13.5) lodGov.drsTier = 2;
+    else if (lodGov.velEma >= 0.25 || lodGov.jsEma > 10.5 || (lodGov.drsTier === 2 && lodGov.velEma >= 0.45)) lodGov.drsTier = 1;
     else lodGov.drsTier = 0;
-    const jsLod = lodGov.jsEma > 5.0 ? Math.min(1, (lodGov.jsEma - 5.0) / 6.0) : 0;
+    const jsLod = lodGov.jsEma > 10.5 ? Math.min(1, (lodGov.jsEma - 10.5) / 5.0) : 0;
     lodGov.lod = Math.max(0, Math.min(1, Math.max(lodGov.velEma, jsLod)));
     if (motion && (lodGov.lod >= 0.25 || lodGov.drsTier > 0)) {
       motion.passes = 1;
       motion.taps = 8;
     }
     scheduleDrsSnap();
-  } else if (!animating && (lodGov.drsTier > 0 || lodGov.lod > 0) && t - lodGov.lastMotionAt >= DRS_REST_MS) {
+  } else if (!animating && (lodGov.drsTier > 0 || lodGov.lod > 0 || lodGov.jsEma > 0) && t - lodGov.lastMotionAt >= DRS_REST_MS) {
     lodGov.drsTier = 0;
     lodGov.lod = 0;
     lodGov.velEma = 0;
+    lodGov.jsEma = 0;
     clearTimeout(lodGov.timer);
     lodGov.timer = 0;
   }
 
   const keepMoving = phases.length > 0 || gliding || swiping || playing;
   const restSnap = !didMove && lastFrameBlurred;
+  if (restSnap) {
+    lodGov.drsTier = 0;
+    lodGov.lod = 0;
+    lodGov.velEma = 0;
+    lodGov.jsEma = 0;
+    clearTimeout(lodGov.timer);
+    lodGov.timer = 0;
+  }
 
   if (paneOn && shown2() && (didMove || restSnap)) {
     panePush(didMove || !!motion, motion, t);
@@ -2723,10 +2758,12 @@ function typeInfinity(field) {
 // The famous ones (his ask, Thu 3 Dec 2026: "it should be something that gives me a pops-up widget where I can browse
 // to select the famous groups ... easy to use on the phone ... select a category and then drill down into finer
 // categories ... If it's not implemented, leave it there and tree still have the entry for the not-implemented
-// ones"). The book at the field's end opens the sheet (famous.js); whether a group opens here is asked of the
-// reader above, and one that does is put on the page as a chip's surface is. The field then says it as the list
-// writes it (ff∞, which the page's own order would write ∞ff).
-const famous = $('famous') && $('famous-key') ? createFamous({ dialog: $('famous'), title: $('famous-t'), sub: $('famous-s'), back: $('famous-back'), close: $('famous-close'), body: $('famous-body'), list: $('famous-list'), foot: $('famous-foot') }, {
+// ones"; and Fri 4 Dec 2026: "redo the catalog button to get rid of words ... 2 tier rather than 3 tier depth. Top
+// level category should look like a bag/collection of icons ... the list should just be just orbifold symbols").
+// The book at the field's end opens the sheet (famous.js): the kinds as bags, then one bag's groups as keys.
+// Whether a group opens here is asked of the reader above, and one that does is put on the page as a chip's
+// surface is. The field then says it as the list writes it (ff∞, which the page's own order would write ∞ff).
+const famous = $('famous') && $('famous-key') ? createFamous({ dialog: $('famous'), back: $('famous-back'), close: $('famous-close'), body: $('famous-body'), list: $('famous-list'), at: $('famous-at') }, {
   read: (ascii) => { const r = parseSignature(ascii); return r.orders ? { text: sigTextOf(r) } : { error: r.error || '' }; },
   current: () => (m ? sigText(m) : ''),
   onOpen: () => { closePrintMenu(false); hostFoot(); },
