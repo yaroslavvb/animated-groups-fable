@@ -950,8 +950,12 @@ To my "Should I measure the pattern's hand drags beside the screen next?":
   beside the page lost the same ones (7 of 7, in three minutes), and lost 7 and 2 a minute with no browser window
   open. A window moved, resized or repainted beside the page did not set one off (0 of 45), nor the laptop
   screen's redraws, nor the menu bar's. Over five minutes, a whole cycle of the two displays' clocks, the native
-  app alone had 25: one in 12 s, at every alignment of the clocks. What sets them off is not known.
+  app alone had 25: one in 12 s, at every alignment of the clocks. What sets them off is not known. And every
+  one was seen while the screen was being recorded, which is work for the window server too: whether they come
+  with nothing recording is not established. The control for that (`tools/frame-truth/present-times.swift`) ran
+  for three seconds before the Mac's screen locked: no result.
 
 His to judge: the drag drawn ahead at 16.7 ms more under the finger.
-**Not tried:** a real hand; a real iPad or phone. **Not built:** the mark fed by a recording of the screen; a way to
-take the extra refresh off a drag. The 120 Hz run on the mini was skipped, at his word of 3 Dec.
+**Not tried:** a real hand; a real iPad or phone; the Dell's skips with nothing recording. **Not built:** the mark
+fed by a recording of the screen; a way to take the extra refresh off a drag. The 120 Hz run on the mini was
+skipped, at his word of 3 Dec.
