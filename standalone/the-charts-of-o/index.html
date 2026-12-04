@@ -1,0 +1,1174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The charts of o</title>
+<link rel="icon" href="data:,">
+<meta name="description" content="Click inside the Beltrami–Klein disc of the modular orbifold 23∞ to pick a flat torus and its coordinate chart, beside its Voronoi plane pattern and unfolding 3D torus.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="The charts of o">
+<meta property="og:description" content="Click inside the Klein disc of 23∞ to pick a flat torus parameterization and see its 2D Voronoi lattice and unfolding 3D torus.">
+<style>
+  :root {
+    --ink: #1a1a1f; --muted: #52514a; --hairline: #e5e5ea; --ground: #ffffff;
+    --blue: #0072B2; --amber: #E69F00; --purple: #7A5CC7; --accent: #0f766e;
+    --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { background: var(--ground); color-scheme: light; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; font: 17px/1.45 var(--font); color: var(--ink); background: var(--ground); }
+  main { max-width: 1320px; margin: 0 auto; padding: 18px 16px 28px; }
+  .head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; margin: 0 0 12px; }
+  h1 { font-size: clamp(22px, 3.2vw, 30px); font-weight: 650; margin: 0; letter-spacing: -0.01em; }
+  h1 .o { color: var(--blue); }
+  .readout { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .readout .tau { font-weight: 600; color: var(--ink); }
+  .pill { display: inline-flex; align-items: center; padding: 2px 8px; border: 1px solid var(--hairline); border-radius: 999px; background: #f8faf9; color: var(--accent); font-size: 13px; font-weight: 500; }
+  .pill.moved { border-color: rgba(230, 159, 0, 0.45); background: rgba(230, 159, 0, 0.08); color: #9a6500; }
+  .panes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .pane { position: relative; aspect-ratio: 1; border: 1px solid var(--hairline); border-radius: 8px; overflow: hidden; background: #fff; min-width: 0; }
+  .pane canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .tag { position: absolute; top: 8px; left: 10px; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,0.88); border: 1px solid var(--hairline); font-size: 12.5px; font-weight: 500; color: var(--muted); pointer-events: none; backdrop-filter: blur(4px); }
+  #klein { touch-action: none; cursor: crosshair; }
+  #torus { touch-action: none; cursor: grab; }
+  #torus:active { cursor: grabbing; }
+  .home { position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--hairline); border-radius: 22px; background: rgba(255,255,255,0.92); color: var(--muted); cursor: pointer; padding: 0; }
+  .home[hidden] { display: none; }
+  .home:hover { color: var(--accent); }
+
+  .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 12px 0 6px; }
+  .grp { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .grp-label { font-size: 13px; font-weight: 600; color: var(--muted); margin-right: 2px; }
+  .btn { height: 36px; padding: 0 12px; border: 1px solid var(--hairline); border-radius: 18px; background: #fff; color: var(--ink); font: 500 13.5px/1 var(--font); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); background: #f4f8f7; }
+  .btn.active { border-color: var(--accent); background: #eaf4f2; color: var(--accent); }
+  .btn:disabled { opacity: 0.42; cursor: default; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+  .ctl { display: grid; grid-template-columns: 44px 32px 4em minmax(0, 1fr) 4.8em; grid-template-areas: "play reset name slider value" ". . . ticks ."; align-items: center; column-gap: 12px; margin: 8px 0 6px; }
+  .ctl label { grid-area: name; font-weight: 600; }
+  .ctl output { grid-area: value; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .ctl input[type=range] { grid-area: slider; width: 100%; min-width: 0; height: 44px; margin: 0; accent-color: var(--accent); }
+  .play { grid-area: play; width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--hairline); border-radius: 22px; background: #fff; color: var(--accent); cursor: pointer; padding: 0; }
+  .play:hover { background: #f4f8f7; }
+  .play svg, .reset svg { display: block; }
+  .reset { grid-area: reset; width: 44px; height: 44px; margin: 0 -6px; display: grid; place-items: center; border: 0; border-radius: 22px; background: none; color: var(--muted); cursor: pointer; padding: 0; }
+  .reset:hover { color: var(--accent); background: #f4f8f7; }
+  .reset[aria-disabled=true] { opacity: 0.32; cursor: default; }
+  .reset[aria-disabled=true]:hover { color: var(--muted); background: none; }
+  .ticks { grid-area: ticks; align-self: start; display: flex; justify-content: space-between; margin-top: -8px; }
+  .tick { border: 0; background: none; padding: 5px 9px; margin: 0 -9px; border-radius: 8px; color: var(--muted); cursor: pointer; line-height: 0; }
+  .tick svg { display: block; }
+  .tick:hover { color: var(--accent); background: #f4f8f7; }
+  .tick.on { color: var(--accent); }
+  @media (max-width: 820px) {
+    .panes { grid-template-columns: 1fr; }
+    .ctl { grid-template-columns: 44px 32px minmax(0, 1fr) auto; grid-template-areas: "play reset name value" "slider slider slider slider" "ticks ticks ticks ticks"; }
+    .ctl output { text-align: right; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <div class="head">
+    <h1>The charts of <span class="o">o</span></h1>
+    <div class="readout" id="readout">
+      <span class="tau" id="tau-text">τ = 0.500 + 0.866i</span>
+      <span class="pill" id="chart-pill">in ℱ</span>
+      <span class="pill" id="shape-pill">hexagonal · Q3</span>
+    </div>
+  </div>
+  <div class="panes">
+    <div class="pane">
+      <canvas id="klein" role="img" aria-label="Beltrami–Klein disc of the modular orbifold 23∞: click or drag to select a flat torus shape and coordinate chart"></canvas>
+      <span class="tag">23∞ · Klein disc</span>
+    </div>
+    <div class="pane">
+      <canvas id="plane" role="img" aria-label="The Voronoi honeycomb and comma pattern in the flat plane, with one parallelogram tile outlined"></canvas>
+      <span class="tag">Flat plane</span>
+    </div>
+    <div class="pane">
+      <canvas id="torus" role="img" aria-label="The same pattern on a torus, which the Unfold slider cuts open along the loop and amber cut into the tile; drag to turn it, pinch to zoom"></canvas>
+      <span class="tag" id="torus-tag">Torus o</span>
+      <button id="home" class="home" type="button" aria-label="Reset the view" title="Reset the view" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>
+    </div>
+  </div>
+  <div class="bar">
+    <div class="grp" role="group" aria-label="Torus shapes">
+      <span class="grp-label">Shape</span>
+      <button type="button" class="btn" id="btn-hex" data-preset="hex"><span class="dot" style="background:#D55E00"></span>Hexagonal · Q3</button>
+      <button type="button" class="btn" id="btn-sq" data-preset="sq"><span class="dot" style="background:#0072B2"></span>Square · P2</button>
+      <button type="button" class="btn" id="btn-tall" data-preset="tall">Tall · 2i</button>
+      <button type="button" class="btn" id="btn-twist0" data-preset="twist0">Twist of o · t=0</button>
+    </div>
+    <div class="grp" role="group" aria-label="Chart moves">
+      <span class="grp-label">Chart</span>
+      <button type="button" class="btn" id="btn-T" title="Dehn twist: τ → τ + 1">T (τ+1)</button>
+      <button type="button" class="btn" id="btn-Ti" title="Inverse Dehn twist: τ → τ − 1">T⁻¹ (τ−1)</button>
+      <button type="button" class="btn" id="btn-S" title="Swap loop and cut: τ → −1/τ">S (−1/τ)</button>
+      <button type="button" class="btn" id="btn-reduce" title="Move chart back into the standard keyhole ℱ">Reduce → ℱ</button>
+    </div>
+  </div>
+  <div class="ctl">
+    <button id="jplay" class="play" type="button" data-state="play" aria-label="Play the unfolding" title="Play the unfolding"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
+    <button id="jreset" class="reset" type="button" aria-label="Reset the unfolding: back to the torus, playing forward" title="Reset the unfolding" aria-disabled="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>
+    <label for="j">Unfold</label>
+    <input id="j" type="range" min="0" max="1" step="0.005" value="0">
+    <output id="jv" for="j">torus</output>
+    <div class="ticks"><button type="button" class="tick" data-for="j" data-at="0" aria-label="The torus" title="The torus"><svg viewBox="0 0 24 18" width="28" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="9" rx="9.6" ry="6.4"/><ellipse cx="12" cy="8.5" rx="3.7" ry="1.8"/></svg></button><button type="button" class="tick" data-for="j" data-at="0.5" aria-label="The tube: the torus cut along the loop" title="The tube: the torus cut along the loop"><svg viewBox="0 0 24 18" width="28" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="4.2" rx="5.6" ry="2.4"/><path d="M6.4 4.2v9.6a5.6 2.4 0 0 0 11.2 0V4.2"/></svg></button><button type="button" class="tick" data-for="j" data-at="1" aria-label="The tile: the tube cut along its other edge and unrolled" title="The tile: the tube cut along its other edge and unrolled"><svg viewBox="0 0 24 18" width="28" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4.5 15.5h11.5l3.5-13H8z"/></svg></button></div>
+  </div>
+</main>
+<script>
+// Frame clock: full-rate requestAnimationFrame in a cross-origin frame on WebKit.
+(function () {
+  "use strict";
+  var w = window, d = document, ua = navigator.userActivation, BASE = 1073741824;
+  if (w.__ssFrameClock) return;
+  var st = w.__ssFrameClock = { v: 1, mode: "off", clock: 0, raf: 0 };
+  if (w.parent === w || !ua || ua.hasBeenActive || !/Apple/.test(navigator.vendor || "")) return;
+  try { if (w.parent.location.href) return; } catch (e) {}
+  var nRaf = w.requestAnimationFrame, nCaf = w.cancelAnimationFrame;
+  if (typeof nRaf !== "function" || !d.timeline || !w.AnimationEvent || !Element.prototype.attachShadow || !Element.prototype.getAnimations) return;
+  var queue = [], current = null, next = BASE, served = -1e9, last = 0, busyAt = 0;
+  var pending = 0, host = null, anim = null, running = false, native = false, off = false;
+  st.mode = "relay";
+  function report(e) { if (w.reportError) w.reportError(e); else setTimeout(function () { throw e; }); }
+  function serve(t, from) {
+    if (!(t > served + 0.5)) return;
+    served = t; if (t < last) t = last; last = t;
+    var batch = queue; queue = []; if (!batch.length) return;
+    busyAt = t; st[from]++; current = batch;
+    for (var i = 0; i < batch.length; i++) { var cb = batch[i].cb; if (!cb) continue; batch[i].cb = null; try { cb(t); } catch (e) { report(e); } }
+    current = null;
+  }
+  function goNative() { native = true; st.mode = "native"; stop(); }
+  function onRaf(t) {
+    pending = 0;
+    if (running && anim && anim.playState !== "running") running = false;
+    if (!native && ua.hasBeenActive) goNative();
+    serve(t, "raf");
+    if (!native && queue.length && !pending) pending = nRaf.call(w, onRaf);
+  }
+  function onClock() {
+    if (native || !running) return;
+    if (ua.hasBeenActive) { stop(); return; }
+    var t = d.timeline.currentTime;
+    if (t == null) return;
+    serve(t, "clock");
+    if (!queue.length && t - busyAt > 300) stop();
+  }
+  function build() {
+    host = d.createElement("ss-frame-clock");
+    var s = host.style;
+    s.setProperty("display", "block", "important"); s.setProperty("position", "fixed", "important");
+    s.setProperty("width", "0", "important"); s.setProperty("height", "0", "important");
+    s.setProperty("overflow", "hidden", "important"); s.setProperty("pointer-events", "none", "important");
+    host.setAttribute("aria-hidden", "true");
+    var root = host.attachShadow({ mode: "closed" }), css = d.createElement("style"), el = d.createElement("i");
+    css.textContent = "@keyframes t{}i{display:block;animation:t 1ms linear infinite paused}";
+    root.appendChild(css); root.appendChild(el);
+    el.addEventListener("animationstart", onClock); el.addEventListener("animationiteration", onClock);
+    d.documentElement.appendChild(host); anim = el.getAnimations()[0] || null;
+  }
+  function start() {
+    if (off || (running && host && host.isConnected)) return;
+    if (d.querySelector('meta[name="ss-frame-clock"][content="off"]')) { off = native = true; st.mode = "off"; return; }
+    try { if (!host || !host.isConnected) build(); if (!anim) return; anim.play(); running = true; st.running = true; } catch (e) { running = false; }
+  }
+  function stop() { if (!running) return; running = false; st.running = false; try { anim.pause(); } catch (e) {} }
+  function raf(cb) {
+    if (native || typeof cb !== "function") return nRaf.call(w, cb);
+    if (ua.hasBeenActive && !queue.length && !current) { goNative(); return nRaf.call(w, cb); }
+    var id = next++; queue.push({ id: id, cb: cb });
+    if (!pending) pending = nRaf.call(w, onRaf);
+    if (!running || !host.isConnected) { if (!ua.hasBeenActive) start(); }
+    return id;
+  }
+  function caf(id) {
+    if (id >= BASE) { var lists = [queue, current || []]; for (var j = 0; j < 2; j++) for (var i = 0; i < lists[j].length; i++) if (lists[j][i].id === id) lists[j][i].cb = null; return; }
+    nCaf.call(w, id);
+  }
+  w.requestAnimationFrame = raf; w.cancelAnimationFrame = caf;
+  if (w.webkitRequestAnimationFrame) w.webkitRequestAnimationFrame = raf;
+  if (w.webkitCancelAnimationFrame) w.webkitCancelAnimationFrame = caf;
+})();
+
+(() => {
+  'use strict';
+  const HT = Math.sqrt(3) / 2;
+  const N = 6;
+  const LIGHT = [240, 249, 247], DARK = [98, 180, 168];
+  const tone = (j) => { const k = j / (N - 1); return 'rgb(' + LIGHT.map((c, i) => Math.round(c + k * (DARK[i] - c))).join(',') + ')'; };
+  const EDGE = '#2f8377', PURPLE = '#7A5CC7', BLUE = '#0072B2', AMBER = '#E69F00', COMMA = 'rgba(30,60,58,0.8)';
+  const ORANGE = '#D55E00', GREEN = '#009E73', ACCENT = '#0f766e';
+  const COMMA_TURN = -0.6;
+
+  // The Classification page's big comma (reused verbatim from the-twist-of-o).
+  const comma = (() => {
+    const turn = 3.25, fat = 0.6, taper = 0.9, n = 40;
+    const w = (s) => fat * Math.pow(1 - s, taper), out = [], inn = [];
+    for (let i = 0; i <= n; i++) { const s = i / n, a = turn * s; out.push([(1 + w(s)) * Math.cos(a), (1 + w(s)) * Math.sin(a)]); inn.push([(1 - w(s)) * Math.cos(a), (1 - w(s)) * Math.sin(a)]); }
+    const pts = out.concat(inn.reverse());
+    for (let i = 1; i < 14; i++) { const b = Math.PI + (Math.PI * i) / 14; pts.push([1 + fat * Math.cos(b), fat * Math.sin(b)]); }
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (const p of pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    let far = 0;
+    for (const p of pts) far = Math.max(far, Math.hypot(p[0] - cx, p[1] - cy));
+    const c = Math.cos(COMMA_TURN), s = Math.sin(COMMA_TURN);
+    return pts.map((p) => { const x = (p[0] - cx) / far, y = (p[1] - cy) / far; return [x * c - y * s, x * s + y * c]; });
+  })();
+  function fillComma(ctx, to, cx, cy, sx, sy) {
+    ctx.beginPath();
+    comma.forEach((p, i) => { const q = to(cx + sx * p[0], cy + sy * p[1]); if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); });
+    ctx.closePath(); ctx.fillStyle = COMMA; ctx.fill();
+  }
+
+  // ---- Hyperbolic & modular math: UHP τ = x + iy <-> Beltrami-Klein disc (kx, ky)
+  function tauToKlein(x, y) {
+    const r2 = x * x + y * y, d = r2 + 1;
+    return [(2 * x) / d, (r2 - 1) / d];
+  }
+  function kleinToTau(kx, ky, maxR = 0.985) {
+    const r = Math.hypot(kx, ky);
+    if (r > maxR) { const s = maxR / r; kx *= s; ky *= s; }
+    const denom = Math.max(1e-6, 1 - ky);
+    const rad = Math.sqrt(Math.max(1e-12, 1 - kx * kx - ky * ky));
+    return [kx / denom, rad / denom];
+  }
+  function mobius(g, x, y) {
+    const [a, b, c, d] = g;
+    const re = c * x + d, im = c * y, den = re * re + im * im;
+    return [((a * x + b) * re + a * c * y * y) / den, (y * (a * d - b * c)) / den];
+  }
+  function normPsl(g) {
+    const [a, b, c, d] = g;
+    for (const v of [a, b, c, d]) {
+      if (v > 0) return [a, b, c, d];
+      if (v < 0) return [-a, -b, -c, -d];
+    }
+    return [1, 0, 0, 1];
+  }
+  function formatWord(ops) {
+    if (!ops.length) return 'in ℱ';
+    const parts = [];
+    for (const { op, n } of ops) {
+      if (op === 'T') {
+        if (parts.length && parts[parts.length - 1].op === 'T') { parts[parts.length - 1].n += n; if (!parts[parts.length - 1].n) parts.pop(); }
+        else parts.push({ op: 'T', n });
+      } else {
+        if (parts.length && parts[parts.length - 1].op === 'S') parts.pop();
+        else parts.push({ op: 'S', n: 1 });
+      }
+    }
+    if (!parts.length) return 'in ℱ';
+    const sup = (k) => {
+      if (k === 1) return '';
+      const map = { '-': '⁻', '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' };
+      return String(k).split('').map((ch) => map[ch] || ch).join('');
+    };
+    return 'chart ' + parts.map((p) => (p.op === 'S' ? 'S' : 'T' + sup(p.n))).join('·');
+  }
+  function reduceTau(x, y) {
+    let tx = x, ty = y;
+    let a = 1, b = 0, c = 0, d = 1;
+    const ops = [];
+    for (let it = 0; it < 64; it++) {
+      if (Math.abs(tx) > 0.5 + 1e-9) {
+        const n = Math.round(tx);
+        if (n !== 0) {
+          tx -= n;
+          [a, b, c, d] = [a, a * n + b, c, c * n + d];
+          ops.push({ op: 'T', n });
+        }
+      }
+      const r2 = tx * tx + ty * ty;
+      if (r2 < 1 - 1e-9) {
+        tx = -tx / r2; ty = ty / r2;
+        [a, b, c, d] = [b, -a, d, -c];
+        ops.push({ op: 'S', n: 1 });
+        continue;
+      }
+      break;
+    }
+    const g = normPsl([a, b, c, d]);
+    const isId = g[0] === 1 && g[1] === 0 && g[2] === 0 && g[3] === 1;
+    const inFund = Math.abs(x) <= 0.5 + 1e-9 && x * x + y * y >= 1 - 1e-9;
+    return { x: tx, y: ty, g, word: isId ? 'in ℱ' : formatWord(ops), inFund };
+  }
+
+  // ---- Constant-area flat torus lattice & PSL(2,Z)-invariant Voronoi cell
+  function latticeBasis(x, y) {
+    const sy = Math.sqrt(y);
+    return { sy, e1: [1 / sy, 0], e2: [x / sy, sy] };
+  }
+  function voronoiCell(x, y) {
+    const { e1, e2 } = latticeBasis(x, y);
+    let v1 = e1.slice(), v2 = e2.slice();
+    const dot = (p, q) => p[0] * q[0] + p[1] * q[1];
+    for (let it = 0; it < 64; it++) {
+      if (dot(v1, v1) > dot(v2, v2) + 1e-12) { [v1, v2] = [v2, [-v1[0], -v1[1]]]; }
+      const q = Math.round(dot(v1, v2) / dot(v1, v1));
+      if (q === 0) break;
+      v2 = [v2[0] - q * v1[0], v2[1] - q * v1[1]];
+    }
+    if (dot(v1, v2) < 0) [v1, v2] = [v2, [-v1[0], -v1[1]]];
+    const a2 = dot(v1, v1), b2 = dot(v2, v2);
+    const D = 2 * (v1[0] * v2[1] - v1[1] * v2[0]);
+    const p0 = [(a2 * v2[1] - b2 * v1[1]) / D, (v1[0] * b2 - v2[0] * a2) / D];
+    const sub = (p, q) => [p[0] - q[0], p[1] - q[1]];
+    const neg = (p) => [-p[0], -p[1]];
+    const verts = [p0, sub(v2, p0), sub(p0, v1), neg(p0), sub(p0, v2), sub(v1, p0)];
+    return { v1, v2, verts };
+  }
+
+  // ---- Klein disc modular tiling of 23∞ (*23∞ Schwarz triangles)
+  const KLEIN_TILES = (() => {
+    const tiles = [], seen = new Set(), queue = [[1, 0, 0, 1]];
+    seen.add('1,0,0,1');
+    const infKlein = (a, c) => (c === 0 ? [0, 1] : [(2 * a * c) / (a * a + c * c), (a * a - c * c) / (a * a + c * c)]);
+    const dist2 = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+    while (queue.length && tiles.length < 900) {
+      const g = queue.shift();
+      const [a, b, c, d] = g;
+      const kInf = infKlein(a, c);
+      const tI = mobius(g, 0, 1), kI = tauToKlein(tI[0], tI[1]);
+      const tR = mobius(g, 0.5, HT), kQ3R = tauToKlein(tR[0], tR[1]);
+      const tL = mobius(g, -0.5, HT), kQ3L = tauToKlein(tL[0], tL[1]);
+      const size = Math.max(dist2(kInf, kQ3R), dist2(kInf, kQ3L), dist2(kQ3R, kQ3L));
+      tiles.push({ g, key: g.join(','), kInf, kI, kQ3R, kQ3L, size });
+      if (size < 0.015) continue;
+      const nexts = [
+        normPsl([b, -a, d, -c]),
+        normPsl([a, a + b, c, c + d]),
+        normPsl([a, b - a, c, d - c]),
+      ];
+      for (const ng of nexts) {
+        const k = ng.join(',');
+        if (!seen.has(k)) { seen.add(k); queue.push(ng); }
+      }
+    }
+    return tiles;
+  })();
+
+  // Collect prominent P2 and Q3 landmarks for rendering & gentle magnetic snap
+  const LANDMARKS = (() => {
+    const p2 = [], q3 = [], seenP = new Set(), seenQ = new Set();
+    const keyPt = (p) => Math.round(p[0] * 1e4) + ',' + Math.round(p[1] * 1e4);
+    for (const tile of KLEIN_TILES) {
+      if (tile.size < 0.14) continue;
+      const kp = keyPt(tile.kI);
+      if (!seenP.has(kp)) { seenP.add(kp); p2.push({ k: tile.kI, big: tile.key === '1,0,0,1', kind: 'P2' }); }
+      for (const q of [tile.kQ3R, tile.kQ3L]) {
+        const kq = keyPt(q);
+        if (!seenQ.has(kq)) { seenQ.add(kq); q3.push({ k: q, big: tile.key === '1,0,0,1' && q[0] > 0, kind: 'Q3' }); }
+      }
+    }
+    return { p2, q3, all: p2.concat(q3) };
+  })();
+
+  // ---- State
+  const PRESETS = {
+    hex: [0.5, HT],
+    sq: [0, 1],
+    tall: [0, 2],
+    twist0: [0, HT],
+  };
+  let tauX = 0.5, tauY = HT, jn = 0;
+  let animTau = null;
+  let kleinDrag = false;
+  let activeInteraction = false;
+  let refineTimer = 0;
+
+  // Cached view extent for Pane 2 & Pane 3 so skewed charts stay completely visible
+  function computePlaneFrame(x, y) {
+    const { e1, e2 } = latticeBasis(x, y);
+    const cx = 0.5 * (e1[0] + e2[0]), cy = 0.5 * (e1[1] + e2[1]);
+    const corners = [[0, 0], e1, e2, [e1[0] + e2[0], e1[1] + e2[1]]];
+    let maxR = 0;
+    for (const c of corners) maxR = Math.max(maxR, Math.abs(c[0] - cx), Math.abs(c[1] - cy));
+    const half = Math.max(1.95, maxR / 0.76);
+    return { cx, cy, half };
+  }
+
+  // ---- Pane 1: Klein disc of 23∞
+  const kleinCanvas = document.getElementById('klein'), kc = kleinCanvas.getContext('2d');
+  const kleinBg = document.createElement('canvas');
+  let kleinGeom = { cx: 0, cy: 0, R: 1, w: 0, h: 0, dpr: 1, cssW: 0, cssH: 0 };
+
+  function buildKleinBg(W, H, dpr) {
+    kleinBg.width = W; kleinBg.height = H;
+    const ctx = kleinBg.getContext('2d');
+    const cx = W / 2, cy = H / 2, R = 0.44 * Math.min(W, H);
+    const to = (k) => [cx + k[0] * R, cy - k[1] * R];
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, 2 * Math.PI); ctx.clip();
+    ctx.fillStyle = '#edf7f5'; ctx.fillRect(cx - R, cy - R, 2 * R, 2 * R);
+
+    // Checkerboard of *23∞ Schwarz triangles
+    for (const t of KLEIN_TILES) {
+      const pI = to(t.kI), pR = to(t.kQ3R), pL = to(t.kQ3L), pInf = to(t.kInf);
+      ctx.beginPath(); ctx.moveTo(pI[0], pI[1]); ctx.lineTo(pR[0], pR[1]); ctx.lineTo(pInf[0], pInf[1]); ctx.closePath();
+      ctx.fillStyle = '#f8fcfb'; ctx.fill();
+      ctx.beginPath(); ctx.moveTo(pI[0], pI[1]); ctx.lineTo(pInf[0], pInf[1]); ctx.lineTo(pL[0], pL[1]); ctx.closePath();
+      ctx.fillStyle = '#e1f2ee'; ctx.fill();
+    }
+
+    // Geodesic tile boundaries (straight chords in the Klein model!)
+    ctx.strokeStyle = 'rgba(47, 131, 119, 0.36)';
+    ctx.lineWidth = Math.max(0.75, 0.9 * dpr);
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    for (const t of KLEIN_TILES) {
+      const pR = to(t.kQ3R), pL = to(t.kQ3L), pInf = to(t.kInf);
+      ctx.moveTo(pL[0], pL[1]); ctx.lineTo(pR[0], pR[1]); ctx.lineTo(pInf[0], pInf[1]); ctx.lineTo(pL[0], pL[1]);
+    }
+    ctx.stroke();
+
+    // Subtle path of "The twist of o": τ(t) = t + i*sqrt(3)/2 for t in [0, 1]
+    ctx.save();
+    ctx.setLineDash([3 * dpr, 3 * dpr]);
+    ctx.strokeStyle = 'rgba(122, 92, 199, 0.48)';
+    ctx.lineWidth = 1.4 * dpr;
+    ctx.beginPath();
+    for (let i = 0; i <= 40; i++) {
+      const q = to(tauToKlein(i / 40, HT));
+      if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // Central fundamental domain ℱ outline
+    const fL = to([-0.5, 0]), fR = to([0.5, 0]), fT = to([0, 1]);
+    ctx.beginPath(); ctx.moveTo(fL[0], fL[1]); ctx.lineTo(fR[0], fR[1]); ctx.lineTo(fT[0], fT[1]); ctx.closePath();
+    ctx.strokeStyle = ACCENT; ctx.lineWidth = 1.8 * dpr; ctx.stroke();
+
+    ctx.restore();
+
+    // Disc boundary
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, 2 * Math.PI);
+    ctx.strokeStyle = '#c8d6d3'; ctx.lineWidth = 1.5 * dpr; ctx.stroke();
+
+    // Landmarks P2 and Q3
+    for (const lm of LANDMARKS.all) {
+      const q = to(lm.k), rad = (lm.big ? 4.4 : 2.3) * dpr;
+      ctx.beginPath(); ctx.arc(q[0], q[1], rad + 1.2 * dpr, 0, 2 * Math.PI);
+      ctx.fillStyle = '#ffffff'; ctx.fill();
+      ctx.beginPath(); ctx.arc(q[0], q[1], rad, 0, 2 * Math.PI);
+      ctx.fillStyle = lm.kind === 'P2' ? BLUE : ORANGE; ctx.fill();
+    }
+    // Cusp R∞ at top
+    const cTop = to([0, 1]);
+    ctx.beginPath(); ctx.arc(cTop[0], cTop[1], 4.8 * dpr, 0, 2 * Math.PI); ctx.fillStyle = '#ffffff'; ctx.fill();
+    ctx.beginPath(); ctx.arc(cTop[0], cTop[1], 3.5 * dpr, 0, 2 * Math.PI); ctx.fillStyle = GREEN; ctx.fill();
+
+    // Crisp labels for central landmarks
+    ctx.font = `600 ${Math.round(12 * dpr)}px system-ui, -apple-system, sans-serif`;
+    const pP2 = to([0, 0]);
+    ctx.fillStyle = BLUE; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
+    ctx.fillText('P2', pP2[0] - 7 * dpr, pP2[1] - 6 * dpr);
+    const pQ3 = to([0.5, 0]);
+    ctx.fillStyle = ORANGE; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('Q3', pQ3[0] + 8 * dpr, pQ3[1] + 1 * dpr);
+    ctx.fillStyle = GREEN; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    ctx.fillText('R∞', cTop[0], cTop[1] - 7 * dpr);
+    const pF = to([0, 0.3]);
+    ctx.fillStyle = ACCENT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('ℱ', pF[0], pF[1]);
+  }
+
+  function updateKleinGeom() {
+    const rect = kleinCanvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.round(rect.width * dpr)), h = Math.max(1, Math.round(rect.height * dpr));
+    if (kleinCanvas.width !== w || kleinCanvas.height !== h || kleinBg.width !== w || kleinBg.height !== h) {
+      kleinCanvas.width = w; kleinCanvas.height = h;
+      buildKleinBg(w, h, dpr);
+    }
+    kleinGeom = { cx: w / 2, cy: h / 2, R: 0.44 * Math.min(w, h), w, h, dpr, cssW: rect.width || 1, cssH: rect.height || 1 };
+  }
+
+  function drawKlein() {
+    updateKleinGeom();
+    const { cx, cy, R, w, h, dpr } = kleinGeom;
+    const to = (k) => [cx + k[0] * R, cy - k[1] * R];
+    kc.setTransform(1, 0, 0, 1, 0, 0);
+    kc.drawImage(kleinBg, 0, 0, w, h);
+
+    const red = reduceTau(tauX, tauY);
+    const kCur = tauToKlein(tauX, tauY);
+    const kRed = tauToKlein(red.x, red.y);
+
+    // Highlight active tile g(ℱ) inside the disc
+    kc.save();
+    kc.beginPath(); kc.arc(cx, cy, R, 0, 2 * Math.PI); kc.clip();
+    if (!red.inFund) {
+      const tInf = red.g[2] === 0 ? [0, 1] : [(2 * red.g[0] * red.g[2]) / (red.g[0] * red.g[0] + red.g[2] * red.g[2]), (red.g[0] * red.g[0] - red.g[2] * red.g[2]) / (red.g[0] * red.g[0] + red.g[2] * red.g[2])];
+      const tR = mobius(red.g, 0.5, HT), tL = mobius(red.g, -0.5, HT);
+      const pInf = to(tInf), pR = to(tauToKlein(tR[0], tR[1])), pL = to(tauToKlein(tL[0], tL[1]));
+      kc.beginPath(); kc.moveTo(pL[0], pL[1]); kc.lineTo(pR[0], pR[1]); kc.lineTo(pInf[0], pInf[1]); kc.closePath();
+      kc.fillStyle = 'rgba(230, 159, 0, 0.17)'; kc.fill();
+      kc.strokeStyle = AMBER; kc.lineWidth = 1.8 * dpr; kc.stroke();
+    } else {
+      const fL = to([-0.5, 0]), fR = to([0.5, 0]), fT = to([0, 1]);
+      kc.beginPath(); kc.moveTo(fL[0], fL[1]); kc.lineTo(fR[0], fR[1]); kc.lineTo(fT[0], fT[1]); kc.closePath();
+      kc.fillStyle = 'rgba(15, 118, 110, 0.11)'; kc.fill();
+    }
+    kc.restore();
+
+    const pCur = to(kCur), pRed = to(kRed);
+    if (!red.inFund) {
+      // Geodesic chord connecting reduced representative in ℱ to active chart point
+      kc.save();
+      kc.setLineDash([4 * dpr, 3 * dpr]);
+      kc.beginPath(); kc.moveTo(pRed[0], pRed[1]); kc.lineTo(pCur[0], pCur[1]);
+      kc.strokeStyle = 'rgba(15, 118, 110, 0.65)'; kc.lineWidth = 1.6 * dpr; kc.stroke();
+      kc.restore();
+      kc.beginPath(); kc.arc(pRed[0], pRed[1], 5.5 * dpr, 0, 2 * Math.PI);
+      kc.fillStyle = '#ffffff'; kc.fill();
+      kc.strokeStyle = ACCENT; kc.lineWidth = 2.2 * dpr; kc.stroke();
+    }
+
+    // Active chart handle
+    kc.beginPath(); kc.arc(pCur[0], pCur[1], 8.5 * dpr, 0, 2 * Math.PI);
+    kc.fillStyle = 'rgba(15, 118, 110, 0.18)'; kc.fill();
+    kc.beginPath(); kc.arc(pCur[0], pCur[1], 5.6 * dpr, 0, 2 * Math.PI);
+    kc.fillStyle = red.inFund ? ACCENT : AMBER; kc.fill();
+    kc.strokeStyle = '#ffffff'; kc.lineWidth = 2 * dpr; kc.stroke();
+  }
+
+  function pickFromKleinEvent(e) {
+    const rect = kleinCanvas.getBoundingClientRect();
+    const px = (e.clientX - rect.left) * kleinGeom.dpr;
+    const py = (e.clientY - rect.top) * kleinGeom.dpr;
+    let kx = (px - kleinGeom.cx) / kleinGeom.R;
+    let ky = -(py - kleinGeom.cy) / kleinGeom.R;
+    const r = Math.hypot(kx, ky);
+    if (r > 0.955) { kx *= 0.955 / r; ky *= 0.955 / r; }
+    // Gentle 8 CSS px snap to visible P2 / Q3 landmarks
+    let best = null, bestD = 8 * kleinGeom.dpr;
+    for (const lm of LANDMARKS.all) {
+      const lx = kleinGeom.cx + lm.k[0] * kleinGeom.R;
+      const ly = kleinGeom.cy - lm.k[1] * kleinGeom.R;
+      const d = Math.hypot(px - lx, py - ly);
+      if (d < bestD) { bestD = d; best = lm.k; }
+    }
+    if (best) { kx = best[0]; ky = best[1]; }
+    const [nx, ny] = kleinToTau(kx, ky, 0.955);
+    setTau(nx, ny);
+  }
+
+  kleinCanvas.addEventListener('pointerdown', (e) => {
+    animTau = null;
+    kleinDrag = true;
+    setInteractive(true);
+    kleinCanvas.setPointerCapture(e.pointerId);
+    pickFromKleinEvent(e);
+  });
+  kleinCanvas.addEventListener('pointermove', (e) => {
+    if (!kleinDrag) return;
+    pickFromKleinEvent(e);
+  });
+  const endKlein = () => { if (!kleinDrag) return; kleinDrag = false; setInteractive(false); };
+  kleinCanvas.addEventListener('pointerup', endKlein);
+  kleinCanvas.addEventListener('pointercancel', endKlein);
+
+  // ---- Shared pen, geometry, and torus parameterization
+  const S_UNIT = 2 * Math.PI * 0.46;
+  const DU = 0.014, HEXW = DU;
+  const RT = 1.0, VA = 0.25;
+  const rtOf = (y) => Math.max(0.16, Math.min(0.68, 0.46 / Math.pow(y, 0.42)));
+  const mix = (a, b, k) => a + (b - a) * k;
+  const clamp01 = (x) => Math.max(0, Math.min(1, x));
+  const ease = (x) => { x = clamp01(x); return x * x * (3 - 2 * x); };
+
+  function chartParams(x, y) {
+    const sy = Math.sqrt(y);
+    const frame = computePlaneFrame(x, y);
+    const S_cur = S_UNIT * (1.95 / frame.half);
+    const rt = rtOf(y);
+    return { x, y, sy, frame, S_cur, rt };
+  }
+  function lowest(v, open, cp) { return -open * cp.x * (v - VA); }
+  function lie(open, cp) {
+    const Su = mix(2 * Math.PI * cp.rt, cp.S_cur / cp.sy, open);
+    const rCur = Su / (2 * Math.PI);
+    const Ls = mix(2 * Math.PI * RT, cp.S_cur * cp.sy, open);
+    const Th = 2 * Math.PI * (1 - open);
+    return {
+      Su,
+      tau: open * cp.x,
+      Lv: (u, v) => Ls + Th * rCur * Math.sin(2 * Math.PI * (u - 0.5 - lowest(v, open, cp))),
+    };
+  }
+  function stroke(ctx, px, L, a, b, h, colour) {
+    const du = b[0] - a[0], dv = b[1] - a[1], n = Math.max(1, Math.ceil(Math.max(Math.abs(du), Math.abs(dv)) / 0.03));
+    const left = [], right = [];
+    for (let i = 0; i <= n; i++) {
+      const u = a[0] + du * i / n, v = a[1] + dv * i / n, lv = L.Lv(u, v);
+      const wx = L.Su * (du + L.tau * dv), wy = lv * dv, l = Math.hypot(wx, wy) || 1, nx = -wy / l, ny = wx / l;
+      const ou = h * (nx / L.Su - ny * L.tau / lv), ov = h * ny / lv;
+      left.push(px(u + ou, v + ov)); right.push(px(u - ou, v - ov));
+    }
+    ctx.beginPath(); left.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])));
+    for (let i = n; i >= 0; i--) ctx.lineTo(right[i][0], right[i][1]);
+    ctx.closePath(); ctx.fillStyle = colour; ctx.fill();
+  }
+  function dot(ctx, px, L, p, h, colour) {
+    const lv = L.Lv(p[0], p[1]);
+    ctx.beginPath();
+    for (let i = 0; i < 16; i++) {
+      const a = i * Math.PI / 8, xx = h * Math.cos(a), yy = h * Math.sin(a);
+      const q = px(p[0] + xx / L.Su - yy * L.tau / lv, p[1] + yy / lv);
+      if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]);
+    }
+    ctx.closePath(); ctx.fillStyle = colour; ctx.fill();
+  }
+  function strokeLine(ctx, px, L, pts, h, colour) {
+    if (pts.length === 2) { stroke(ctx, px, L, pts[0], pts[1], h, colour); return; }
+    const left = [], right = [], last = pts.length - 1;
+    for (let i = 0; i <= last; i++) {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(last, i + 1)], u = pts[i][0], v = pts[i][1], lv = L.Lv(u, v);
+      const du = b[0] - a[0], dv = b[1] - a[1];
+      const wx = L.Su * (du + L.tau * dv), wy = lv * dv, l = Math.hypot(wx, wy) || 1, nx = -wy / l, ny = wx / l;
+      const ou = h * (nx / L.Su - ny * L.tau / lv), ov = h * ny / lv;
+      left.push(px(u + ou, v + ov)); right.push(px(u - ou, v - ov));
+    }
+    ctx.beginPath(); left.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])));
+    for (let i = last; i >= 0; i--) ctx.lineTo(right[i][0], right[i][1]);
+    ctx.closePath(); ctx.fillStyle = colour; ctx.fill();
+  }
+
+  function tileLines(e, open, flat, cp) {
+    const out = [], M = 0.12;
+    const ha = DU * cp.S_cur / 2 * (1 + flat), hb = DU * cp.S_cur / 2 * (1 + open);
+    const x = cp.x, ax = Math.abs(x), isInt = Math.abs(x - Math.round(x)) < 1e-9;
+    const hasTwist = ax > 1e-9;
+    const isFullPurple = hasTwist && isInt;
+    const over = !isFullPurple ? e : 0;
+
+    out.push([[[0, -M], [0, 1 + M]], ha, AMBER]);
+    out.push([[[1, -M], [1, 1 + M]], ha, AMBER]);
+
+    const piece = (u0, u1, v, colour) => { if (u1 > u0) out.push([[[u0, v], [u1, v]], hb, colour]); };
+    let p0 = 0, p1 = 0;
+    if (isFullPurple) { p0 = 0; p1 = 1; }
+    else if (x > 0) { const f = x - Math.floor(x); p0 = 1 - f; p1 = 1; }
+    else if (x < 0) { const f = (-x) - Math.floor(-x); p0 = 0; p1 = f; }
+
+    const side = (v) => {
+      if (isFullPurple) {
+        piece(-M, 1 + M, v, PURPLE);
+        return;
+      }
+      if (hasTwist) for (let k = -1; k <= 1; k++) piece(Math.max(-M, p0 + k - over), Math.min(1 + M, p1 + k + over), v, PURPLE);
+      for (let k = -1; k <= 1; k++) piece(Math.max(-M, p1 + k), Math.min(1 + M, p0 + k + 1), v, BLUE);
+    };
+    side(0); side(1);
+    return out;
+  }
+
+  // ---- Pane 2: Flat plane Voronoi pattern + outlined chart tile
+  const plane = document.getElementById('plane'), pc = plane.getContext('2d');
+  function drawPlane() {
+    const rect = plane.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.round(rect.width * dpr)), h = Math.max(1, Math.round(rect.height * dpr));
+    if (plane.width !== w || plane.height !== h) { plane.width = w; plane.height = h; }
+
+    const cp = chartParams(tauX, tauY);
+    const { sy, frame } = cp;
+    const sc = Math.min(w, h) / (2 * frame.half);
+    const to = (px, py) => [w / 2 + (px - frame.cx) * sc, h / 2 - (py - frame.cy) * sc];
+    const uv = (u, v) => to((u + tauX * v) / sy, v * sy);
+
+    pc.setTransform(1, 0, 0, 1, 0, 0);
+    pc.fillStyle = tone(0); pc.fillRect(0, 0, w, h);
+
+    const { e1, e2 } = latticeBasis(tauX, tauY);
+    const c0 = [0.5 * (e1[0] + e2[0]), 0.5 * (e1[1] + e2[1])];
+    const { v1, v2, verts } = voronoiCell(tauX, tauY);
+    const det = v1[0] * v2[1] - v1[1] * v2[0];
+    // Find reduced-basis integer index bounds covering the visible viewport
+    const dx = (w / 2) / sc + Math.abs(v1[0]) + Math.abs(v2[0]);
+    const dy = (h / 2) / sc + Math.abs(v1[1]) + Math.abs(v2[1]);
+    let m0 = 1e9, m1 = -1e9, k0 = 1e9, k1 = -1e9;
+    for (const sx of [-dx, dx]) for (const syv of [-dy, dy]) {
+      const px = frame.cx + sx - c0[0], py = frame.cy + syv - c0[1];
+      const mm = (px * v2[1] - py * v2[0]) / det;
+      const kk = (v1[0] * py - v1[1] * px) / det;
+      m0 = Math.min(m0, mm); m1 = Math.max(m1, mm);
+      k0 = Math.min(k0, kk); k1 = Math.max(k1, kk);
+    }
+    const M0 = Math.max(-40, Math.floor(m0) - 1), M1 = Math.min(40, Math.ceil(m1) + 1);
+    const K0 = Math.max(-40, Math.floor(k0) - 1), K1 = Math.min(40, Math.ceil(k1) + 1);
+    const commaR = Math.min(0.205, 0.34 * Math.hypot(v1[0], v1[1]));
+
+    pc.lineJoin = 'round';
+    for (let k = K0; k <= K1; k++) for (let m = M0; m <= M1; m++) {
+      const cx = c0[0] + m * v1[0] + k * v2[0];
+      const cy = c0[1] + m * v1[1] + k * v2[1];
+      pc.beginPath();
+      verts.forEach((p, i) => { const q = to(cx + 0.7 * p[0], cy + 0.7 * p[1]); if (i) pc.lineTo(q[0], q[1]); else pc.moveTo(q[0], q[1]); });
+      pc.closePath(); pc.fillStyle = tone(3); pc.fill();
+      pc.beginPath();
+      verts.forEach((p, i) => { const q = to(cx + p[0], cy + p[1]); if (i) pc.lineTo(q[0], q[1]); else pc.moveTo(q[0], q[1]); });
+      pc.closePath(); pc.strokeStyle = EDGE; pc.lineWidth = HEXW * sc * (1.95 / frame.half); pc.stroke();
+      fillComma(pc, to, cx, cy, commaR, commaR);
+    }
+
+    // Outlined fundamental parallelogram tile [0, 1]^2
+    const flatLie = lie(1, cp);
+    const rim = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    pc.save();
+    pc.beginPath();
+    rim.forEach(([u, v], i) => { const q = uv(u, v); if (i) pc.lineTo(q[0], q[1]); else pc.moveTo(q[0], q[1]); });
+    pc.closePath(); pc.clip();
+    for (const [pts, hw, col] of tileLines(1 / sc, 1, 1, cp)) strokeLine(pc, uv, flatLie, pts, hw, col);
+    pc.restore();
+  }
+
+  // ---- Pane 3: 3D unfolding torus in WebGL
+  const torus = document.getElementById('torus');
+  const gl = torus.getContext('webgl', { antialias: true, alpha: false, preserveDrawingBuffer: true });
+  const HOME = { az: 0, el: 56, daz: 0, del: 0, zoom: 1 }, view = { ...HOME };
+  const NU = 72, NV = 96, sinc = (x) => (Math.abs(x) < 1e-6 ? 1 : Math.sin(x) / x);
+  const pos = new Float32Array((NU + 1) * (NV + 1) * 3), nor = new Float32Array(pos.length);
+  const stencil = (k, K) => (k === 0 ? [0, 1, 2, -3, 4, -1] : k === K ? [K - 2, K - 1, K, 1, -4, 3] : [k - 1, k, k + 1, -1, 0, 1]);
+  const EDGE_U = Array.from({ length: NU + 1 }, (_, i) => stencil(i, NU)), EDGE_V = Array.from({ length: NV + 1 }, (_, j) => stencil(j, NV));
+
+  function buildSurface(open, flat, cp) {
+    const Su = mix(2 * Math.PI * cp.rt, cp.S_cur / cp.sy, open);
+    const Ls = mix(2 * Math.PI * RT, cp.S_cur * cp.sy, open);
+    const Th = 2 * Math.PI * (1 - open), Psi = 2 * Math.PI * (1 - flat);
+    let o = 0;
+    for (let j = 0; j <= NV; j++) {
+      const v = j / NV, d = (v - VA) * Ls, ph = Th * (v - VA);
+      const px = RT - d * (ph / 2) * sinc(ph / 2) ** 2, py = d * sinc(ph), ex = Math.cos(ph), ey = Math.sin(ph);
+      const a0 = lowest(v, open, cp);
+      for (let i = 0; i <= NU; i++) {
+        const rel = i / NU - 0.5 - a0, al = Psi * rel, k = Su * rel * sinc(al / 2);
+        const cx = k * Math.cos(al / 2), cz = -cp.rt + k * Math.sin(al / 2);
+        pos[o++] = px + cx * ex; pos[o++] = py + cx * ey; pos[o++] = cz;
+      }
+    }
+    const at = (i, j) => 3 * (j * (NU + 1) + i);
+    for (let j = 0; j <= NV; j++) {
+      const [j0, j1, j2, b0, b1, b2] = EDGE_V[j];
+      for (let i = 0; i <= NU; i++) {
+        const [i0, i1, i2, a0, a1, a2] = EDGE_U[i], n = at(i, j);
+        const p = at(i0, j), q = at(i1, j), r = at(i2, j), c = at(i, j0), d = at(i, j1), e = at(i, j2);
+        const ux = a0 * pos[p] + a1 * pos[q] + a2 * pos[r], uy = a0 * pos[p + 1] + a1 * pos[q + 1] + a2 * pos[r + 1], uz = a0 * pos[p + 2] + a1 * pos[q + 2] + a2 * pos[r + 2];
+        const vx = b0 * pos[c] + b1 * pos[d] + b2 * pos[e], vy = b0 * pos[c + 1] + b1 * pos[d + 1] + b2 * pos[e + 1], vz = b0 * pos[c + 2] + b1 * pos[d + 2] + b2 * pos[e + 2];
+        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz) || 1;
+        nor[n] = nx / l; nor[n + 1] = ny / l; nor[n + 2] = nz / l;
+      }
+    }
+  }
+
+  let prog = null, count = 0, bufP = null, bufN = null, bufUV = null, glTexA = null, U = {};
+  if (gl) {
+    const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+    prog = gl.createProgram();
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, `
+      attribute vec3 p; attribute vec3 n; attribute vec2 uv;
+      uniform vec2 az; uniform vec2 el; uniform vec2 scale; uniform vec3 off; uniform vec2 shift;
+      varying vec2 vUv; varying vec3 vN;
+      vec3 cam(vec3 q) { vec3 r = vec3(az.x * q.x - az.y * q.y, az.y * q.x + az.x * q.y, q.z);
+        return vec3(r.x, r.z * el.x + r.y * el.y, r.z * el.y - r.y * el.x); }
+      void main() { vec3 c = cam(p + off - vec3(shift, 0.0)); vUv = uv; vN = cam(n); gl_Position = vec4(c.x * scale.x, c.y * scale.y, -c.z * 0.04, 1.0); }`));
+    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, `
+      precision mediump float;
+      uniform sampler2D tex; varying vec2 vUv; varying vec3 vN;
+      void main() { vec3 n = normalize(vN); float d = abs(dot(n, normalize(vec3(-0.2, 0.3, 0.933))));
+        vec3 c = texture2D(tex, vUv).rgb * (0.5 + 0.535 * d) + vec3(0.05) * pow(d, 30.0);
+        gl_FragColor = vec4(c, 1.0); }`));
+    gl.linkProgram(prog); gl.useProgram(prog);
+    for (const k of ['az', 'el', 'scale', 'off', 'shift']) U[k] = gl.getUniformLocation(prog, k);
+    const I = [];
+    for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { const a = j * (NU + 1) + i, b = a + 1, c = a + NU + 1, d = c + 1; I.push(a, b, c, b, d, c); }
+    count = I.length;
+    const attr = (name, size, data) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); if (data) gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW); const l = gl.getAttribLocation(prog, name); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, gl.FLOAT, false, 0, 0); return b; };
+    bufP = attr('p', 3); bufN = attr('n', 3); bufUV = attr('uv', 2);
+    const uvs = new Float32Array((NU + 1) * (NV + 1) * 2);
+    let uo = 0;
+    for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) { uvs[uo++] = i / NU; uvs[uo++] = j / NV; }
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufUV); gl.bufferData(gl.ARRAY_BUFFER, uvs, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(I), gl.STATIC_DRAW);
+    const an = gl.getExtension('EXT_texture_filter_anisotropic');
+    glTexA = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, glTexA);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+    gl.enable(gl.DEPTH_TEST); gl.clearColor(1, 1, 1, 1);
+  }
+
+  const texHi = document.createElement('canvas'); texHi.width = 1024; texHi.height = 2048;
+  const texLo = document.createElement('canvas'); texLo.width = 512; texLo.height = 1024;
+  let texKey = '';
+
+  function drawPrint(tc, TS, TSV, L, cp) {
+    tc.setTransform(1, 0, 0, 1, 0, 0);
+    const px = (u, v) => [u * TS, v * TSV];
+    tc.fillStyle = tone(0); tc.fillRect(0, 0, TS, TSV);
+
+    const { x, sy } = cp;
+    const fromPlane = (qx, qy) => { const v = qy / sy; return [qx * sy - x * v, v]; };
+    const { e1, e2 } = latticeBasis(x, sy * sy);
+    const c0 = [0.5 * (e1[0] + e2[0]), 0.5 * (e1[1] + e2[1])];
+    const { v1, v2, verts } = voronoiCell(x, sy * sy);
+    const det = v1[0] * v2[1] - v1[1] * v2[0];
+    // Pad the [0,1]^2 tile corners to cover the full periodic wrap & stroke bleed
+    const tilePts = [
+      [-0.35 * e1[0] - 0.15 * e2[0], -0.35 * e1[1] - 0.15 * e2[1]],
+      [1.35 * e1[0] - 0.15 * e2[0], 1.35 * e1[1] - 0.15 * e2[1]],
+      [1.35 * e1[0] + 1.15 * e2[0], 1.35 * e1[1] + 1.15 * e2[1]],
+      [-0.35 * e1[0] + 1.15 * e2[0], -0.35 * e1[1] + 1.15 * e2[1]],
+    ];
+    let m0 = 1e9, m1 = -1e9, k0 = 1e9, k1 = -1e9;
+    for (const tp of tilePts) {
+      const rx = tp[0] - c0[0], ry = tp[1] - c0[1];
+      const mm = (rx * v2[1] - ry * v2[0]) / det;
+      const kk = (v1[0] * ry - v1[1] * rx) / det;
+      m0 = Math.min(m0, mm); m1 = Math.max(m1, mm);
+      k0 = Math.min(k0, kk); k1 = Math.max(k1, kk);
+    }
+    const M0 = Math.max(-36, Math.floor(m0) - 1), M1 = Math.min(36, Math.ceil(m1) + 1);
+    const K0 = Math.max(-36, Math.floor(k0) - 1), K1 = Math.min(36, Math.ceil(k1) + 1);
+    const hw = HEXW * cp.S_cur / 2;
+    const commaR = Math.min(0.205, 0.34 * Math.hypot(v1[0], v1[1]));
+    const commaPx = (qx, qy) => { const p = fromPlane(qx, qy); return px(p[0], p[1]); };
+
+    for (let k = K0; k <= K1; k++) for (let m = M0; m <= M1; m++) {
+      const cx = c0[0] + m * v1[0] + k * v2[0];
+      const cy = c0[1] + m * v1[1] + k * v2[1];
+      const inner = verts.map((p) => fromPlane(cx + 0.7 * p[0], cy + 0.7 * p[1]));
+      const outer = verts.map((p) => fromPlane(cx + p[0], cy + p[1]));
+      tc.beginPath();
+      inner.forEach((p, i) => { const q = px(p[0], p[1]); if (i) tc.lineTo(q[0], q[1]); else tc.moveTo(q[0], q[1]); });
+      tc.closePath(); tc.fillStyle = tone(3); tc.fill();
+      outer.forEach((p, i) => { stroke(tc, px, L, p, outer[(i + 1) % outer.length], hw, EDGE); dot(tc, px, L, p, hw, EDGE); });
+      fillComma(tc, commaPx, cx, cy, commaR, commaR);
+    }
+  }
+
+  function refreshTexture(open, flat, cp) {
+    const tex = activeInteraction ? texLo : texHi;
+    const TS = tex.width, TSV = tex.height;
+    const key = [cp.x.toFixed(6), cp.y.toFixed(6), open.toFixed(4), flat.toFixed(4), TS].join('|');
+    if (key === texKey) return;
+    const L = lie(open, cp);
+    const tc = tex.getContext('2d');
+    drawPrint(tc, TS, TSV, L, cp);
+    const px = (u, v) => [u * TS, v * TSV];
+    for (const [pts, hw, col] of tileLines(1 / TS, open, flat, cp)) strokeLine(tc, px, L, pts, hw, col);
+    gl.bindTexture(gl.TEXTURE_2D, glTexA);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, tex);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    texKey = key;
+  }
+
+  const homeBtn = document.getElementById('home');
+  const away = () => Object.keys(HOME).some((k) => Math.abs(view[k] - HOME[k]) > 1e-6);
+  homeBtn.addEventListener('click', () => { Object.assign(view, HOME); drawTorus(); });
+
+  function drawTorus() {
+    homeBtn.hidden = !away();
+    if (!gl) return;
+    const rect = torus.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.round(rect.width * dpr)), h = Math.max(1, Math.round(rect.height * dpr));
+    if (torus.width !== w || torus.height !== h) { torus.width = w; torus.height = h; }
+    gl.viewport(0, 0, w, h); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    const cp = chartParams(tauX, tauY);
+    const open = ease(jn / 0.5), flat = ease((jn - 0.5) / 0.5);
+    refreshTexture(open, flat, cp);
+    buildSurface(open, flat, cp);
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufP); gl.bufferData(gl.ARRAY_BUFFER, pos, gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufN); gl.bufferData(gl.ARRAY_BUFFER, nor, gl.DYNAMIC_DRAW);
+
+    let az = ((view.az % 360) + 540) % 360 - 180;
+    az = mix(az, 0, flat) + view.daz;
+    const el = Math.max(-89.9, Math.min(90, mix(view.el, 90, flat) + view.del));
+    const a = az * Math.PI / 180, e = el * Math.PI / 180;
+
+    const LsTube = cp.S_cur * cp.sy, rTube = cp.S_cur / (2 * Math.PI * cp.sy);
+    const sTorus = Math.min(0.58, 0.88 / (RT + cp.rt));
+    const sTube = Math.min(0.36, 0.84 / Math.max(1.2, 0.5 * LsTube + rTube));
+    const sFlat = 1 / (cp.frame.half * cp.S_cur);
+    const s = mix(mix(sTorus, sTube, open) - 0.04 * Math.sin(Math.PI * open), sFlat, flat);
+    const m = Math.min(w, h);
+    gl.uniform2f(U.az, Math.cos(a), Math.sin(a));
+    gl.uniform2f(U.el, Math.cos(e), Math.sin(e));
+    gl.uniform2f(U.scale, view.zoom * s * m / w, view.zoom * s * m / h);
+
+    const midX = RT + cp.S_cur * (0.5 - VA) * cp.x / cp.sy;
+    const midY = cp.S_cur * cp.sy * (0.5 - VA);
+    gl.uniform2f(U.shift, mix(0, midX, open), mix(-0.1 * RT, midY, open));
+    gl.bindTexture(gl.TEXTURE_2D, glTexA);
+    gl.uniform3f(U.off, 0, 0, 0);
+    gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
+  }
+
+  // ---- Torus turntable & pinch/trackpad
+  let drag = null;
+  function turn(dx, dy) {
+    if (jn >= 1) { view.daz += dx; view.del += dy; } else { view.az += dx; view.el = Math.max(-89, Math.min(89, view.el + dy)); }
+    drawTorus();
+  }
+  function zoomBy(f) { view.zoom = Math.max(0.5, Math.min(4, view.zoom * f)); drawTorus(); }
+  torus.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; torus.setPointerCapture(e.pointerId); });
+  torus.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = (e.clientX - drag.x) * 0.45, dy = (e.clientY - drag.y) * 0.45;
+    drag = { x: e.clientX, y: e.clientY }; turn(dx, dy);
+  });
+  torus.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+    if (e.ctrlKey) zoomBy(Math.exp(-e.deltaY * unit * 0.01)); else turn(-e.deltaX * unit * 0.3, -e.deltaY * unit * 0.3);
+  }, { passive: false });
+  let pinch = null;
+  torus.addEventListener('gesturestart', (e) => { e.preventDefault(); pinch = { scale: e.scale, rot: e.rotation }; });
+  torus.addEventListener('gesturechange', (e) => {
+    e.preventDefault(); if (!pinch) return;
+    const f = e.scale / pinch.scale, r = e.rotation - pinch.rot; pinch = { scale: e.scale, rot: e.rotation };
+    view.zoom = Math.max(0.5, Math.min(4, view.zoom * f)); turn(-r, 0);
+  });
+  torus.addEventListener('gestureend', (e) => { e.preventDefault(); pinch = null; });
+  const drop = () => { drag = null; };
+  torus.addEventListener('pointerup', drop); torus.addEventListener('pointercancel', drop);
+
+  // ---- Interactive texture quality & coalesced render
+  function setInteractive(on) {
+    clearTimeout(refineTimer);
+    if (on) { activeInteraction = true; return; }
+    refineTimer = setTimeout(() => { activeInteraction = false; drawTorus(); }, 120);
+  }
+
+  let rafDraw = 0;
+  function scheduleDraw() {
+    if (rafDraw) return;
+    rafDraw = requestAnimationFrame(() => { rafDraw = 0; drawAll(); });
+  }
+  function drawAll() {
+    drawKlein();
+    drawPlane();
+    drawTorus();
+  }
+
+  // ---- Readout, preset/chart buttons, URL hash
+  const tauText = document.getElementById('tau-text');
+  const chartPill = document.getElementById('chart-pill');
+  const shapePill = document.getElementById('shape-pill');
+  const torusTag = document.getElementById('torus-tag');
+  const btnReduce = document.getElementById('btn-reduce');
+  const presetBtns = [...document.querySelectorAll('[data-preset]')];
+
+  function classifyShape(rx, ry) {
+    if (Math.hypot(rx, ry - 1) < 0.025) return 'square · P2';
+    if (Math.hypot(Math.abs(rx) - 0.5, ry - HT) < 0.025) return 'hexagonal · Q3';
+    if (ry > 3.5) return 'thin · near R∞';
+    if (Math.abs(rx) < 0.025) return 'rectangular';
+    if (Math.abs(Math.abs(rx) - 0.5) < 0.025) return 'rhombic';
+    if (Math.abs(rx * rx + ry * ry - 1) < 0.025) return 'equilateral';
+    return 'oblique';
+  }
+  function updateUI() {
+    const sign = tauX < 0 ? '−' : '';
+    tauText.textContent = `τ = ${sign}${Math.abs(tauX).toFixed(3)} + ${tauY.toFixed(3)}i`;
+    const red = reduceTau(tauX, tauY);
+    chartPill.textContent = red.word;
+    chartPill.classList.toggle('moved', !red.inFund);
+    shapePill.textContent = classifyShape(red.x, red.y);
+    btnReduce.disabled = red.inFund;
+    for (const b of presetBtns) {
+      const [px, py] = PRESETS[b.dataset.preset];
+      b.classList.toggle('active', Math.hypot(tauX - px, tauY - py) < 1e-3);
+    }
+    torusTag.textContent = jn < 0.02 ? 'Torus o' : jn < 0.5 ? 'Cutting' : jn < 0.52 ? 'Tube' : jn < 1 ? 'Unrolling' : 'Flat tile';
+  }
+
+  let hashTimer = 0;
+  function syncHash() {
+    clearTimeout(hashTimer);
+    hashTimer = setTimeout(() => {
+      const h = '#x=' + (+tauX.toFixed(4)) + '&y=' + (+tauY.toFixed(4)) + (jn ? '&j=' + (+jn.toFixed(3)) : '');
+      try { history.replaceState(null, '', h); } catch (_) {}
+      try { if (window.parent !== window) window.parent.postMessage({ type: 'ss-hash', hash: h }, '*'); } catch (_) {}
+    }, 250);
+  }
+
+  function setTau(nx, ny) {
+    tauX = Math.max(-25, Math.min(25, nx));
+    tauY = Math.max(0.04, Math.min(25, ny));
+    updateUI();
+    scheduleDraw();
+    syncHash();
+  }
+
+  function animateTauTo(nx, ny, ms = 320) {
+    const k0 = tauToKlein(tauX, tauY);
+    const k1 = tauToKlein(nx, ny);
+    const t0 = performance.now();
+    setInteractive(true);
+    animTau = { k0, k1, nx, ny, t0, ms };
+    const step = (now) => {
+      if (!animTau) return;
+      const p = Math.min(1, (now - animTau.t0) / animTau.ms);
+      const e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+      if (p >= 1) {
+        const fx = animTau.nx, fy = animTau.ny;
+        animTau = null;
+        setTau(fx, fy);
+        setInteractive(false);
+        return;
+      }
+      const kx = mix(animTau.k0[0], animTau.k1[0], e);
+      const ky = mix(animTau.k0[1], animTau.k1[1], e);
+      const [ix, iy] = kleinToTau(kx, ky, 0.995);
+      setTau(ix, iy);
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  for (const b of presetBtns) {
+    b.addEventListener('click', () => {
+      const [px, py] = PRESETS[b.dataset.preset];
+      animateTauTo(px, py);
+    });
+  }
+  document.getElementById('btn-T').addEventListener('click', () => animateTauTo(tauX + 1, tauY));
+  document.getElementById('btn-Ti').addEventListener('click', () => animateTauTo(tauX - 1, tauY));
+  document.getElementById('btn-S').addEventListener('click', () => {
+    const r2 = tauX * tauX + tauY * tauY;
+    animateTauTo(-tauX / r2, tauY / r2);
+  });
+  btnReduce.addEventListener('click', () => {
+    const red = reduceTau(tauX, tauY);
+    animateTauTo(red.x, red.y);
+  });
+
+  // ---- Unfold slider, Play/Reset, Ticks, and horizontal trackpad scrub (from the-twist-of-o)
+  const jslider = document.getElementById('j'), jout = document.getElementById('jv');
+  const icon = (d) => '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="' + d + '"/></svg>';
+  const ICON = { play: icon('M8 5v14l11-7z'), back: icon('M16 5v14L5 12z'), pause: icon('M6.5 5h4v14h-4zM13.5 5h4v14h-4z') };
+  function player(btn, resetBtn, name, get, put, max, seconds) {
+    let run = null, dir = 1;
+    const atEnd = () => get() >= max - 1e-9, atStart = () => get() <= 1e-9;
+    const says = { play: 'Play ' + name, back: 'Play ' + name + ' backwards', pause: 'Pause ' + name };
+    function show() {
+      if (!run) { if (atEnd()) dir = -1; else if (atStart()) dir = 1; }
+      const state = run ? 'pause' : dir > 0 ? 'play' : 'back';
+      if (btn.dataset.state !== state) { btn.dataset.state = state; btn.innerHTML = ICON[state]; btn.setAttribute('aria-label', says[state]); btn.title = says[state]; }
+      const rest = String(!run && dir > 0 && atStart());
+      if (resetBtn.getAttribute('aria-disabled') !== rest) resetBtn.setAttribute('aria-disabled', rest);
+    }
+    const stop = () => { if (run) cancelAnimationFrame(run.id); run = null; setInteractive(false); show(); };
+    const play = () => {
+      if (run) return;
+      if (atEnd()) dir = -1; else if (atStart()) dir = 1;
+      setInteractive(true);
+      run = { id: 0, last: performance.now() };
+      show();
+      const tick = (now) => {
+        if (!run) return;
+        const v = get() + dir * Math.min(0.1, (now - run.last) / 1000) * max / seconds; run.last = now;
+        if (dir > 0 ? v >= max : v <= 0) { const end = dir > 0 ? max : 0; run = null; dir = -dir; put(end); setInteractive(false); show(); return; }
+        put(v); run.id = requestAnimationFrame(tick);
+      };
+      run.id = requestAnimationFrame(tick);
+    };
+    const reset = () => { if (run) cancelAnimationFrame(run.id); run = null; dir = 1; setInteractive(false); put(0); show(); };
+    btn.addEventListener('click', () => (run ? stop() : play()));
+    resetBtn.addEventListener('click', reset);
+    return { play, stop, reset, show, get dir() { return dir; }, get running() { return !!run; } };
+  }
+
+  function setJourney(v, fromSlider) {
+    jn = Math.max(0, Math.min(1, v));
+    if (jn < 1) { view.daz = 0; view.del = 0; }
+    if (!fromSlider) jslider.value = String(jn);
+    jout.textContent = jn < 0.02 ? 'torus' : jn < 0.5 ? 'cutting' : jn < 0.52 ? 'tube' : jn < 1 ? 'unrolling' : 'tile';
+    updateUI();
+    drawTorus();
+    syncHash();
+    foldPlay.show();
+    lightTicks();
+  }
+  const foldPlay = player(document.getElementById('jplay'), document.getElementById('jreset'), 'the unfolding', () => jn, (v) => setJourney(v), 1, 3.5);
+  jslider.addEventListener('pointerdown', () => { foldPlay.stop(); setInteractive(true); });
+  jslider.addEventListener('pointerup', () => setInteractive(false));
+  jslider.addEventListener('pointercancel', () => setInteractive(false));
+  jslider.addEventListener('input', () => { foldPlay.stop(); setJourney(+jslider.value, true); });
+
+  function scrub(row, input, max, get, put, halt) {
+    let way = null, last = -1e9, owed = 0, frame = 0, asked = 0;
+    row.addEventListener('wheel', (e) => {
+      const now = performance.now(), fresh = now - last > 180;
+      last = now;
+      if (e.ctrlKey) return;
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? input.clientWidth : 1, dx = e.deltaX * unit, dy = e.deltaY * unit;
+      const ax = Math.abs(dx), ay = Math.abs(dy);
+      if (fresh || !way) { if (!ax && !ay) return; way = ax > ay ? 'along' : 'across'; }
+      else if (way === 'across' && ax > 3 * ay && ax >= 3) way = 'along';
+      else if (way === 'along' && ay > 3 * ax && ay >= 3) way = 'across';
+      if (way !== 'along') return;
+      e.preventDefault();
+      const withFingers = e.webkitDirectionInvertedFromDevice !== false ? -dx : dx;
+      owed += withFingers / Math.max(40, input.clientWidth - 16) * max;
+      halt();
+      if (!frame) frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (Math.abs(asked - get()) > 1e-12) asked = get();
+        asked = Math.max(0, Math.min(max, asked + owed)); owed = 0;
+        put(asked);
+      });
+    }, { passive: false });
+  }
+  scrub(jslider.closest('.ctl'), jslider, 1, () => jn, (v) => setJourney(v), foldPlay.stop);
+
+  const ticks = [...document.querySelectorAll('.tick')];
+  for (const b of ticks) b.addEventListener('click', () => { foldPlay.stop(); setJourney(+b.dataset.at); });
+  const lightTicks = () => { for (const b of ticks) b.classList.toggle('on', Math.abs(jn - +b.dataset.at) < 1e-9); };
+
+  const fromHash = (k) => { const m = new RegExp('(?:^|[#&])' + k + '=(-?[\\d.]+)').exec(location.hash); return m && isFinite(+m[1]) ? +m[1] : null; };
+  function applyHash() {
+    const hx = fromHash('x'), hy = fromHash('y'), hj = fromHash('j');
+    if (hx != null && hy != null && hy > 0.02) { tauX = Math.max(-25, Math.min(25, hx)); tauY = Math.max(0.04, Math.min(25, hy)); }
+    if (hj != null) jn = Math.max(0, Math.min(1, hj));
+    jslider.value = String(jn);
+    setJourney(jn);
+    drawAll();
+  }
+  window.addEventListener('hashchange', applyHash);
+  new ResizeObserver(() => drawAll()).observe(kleinCanvas);
+
+  window.__charts = {
+    tauToKlein, kleinToTau, reduceTau, voronoiCell, latticeBasis,
+    tileCount: KLEIN_TILES.length,
+    setTau: (x, y) => { animTau = null; setTau(x, y); drawAll(); },
+    setJourney: (v) => setJourney(v),
+    get x() { return tauX; },
+    get y() { return tauY; },
+    get j() { return jn; },
+    get reduced() { return reduceTau(tauX, tauY); },
+    get animating() { return !!animTau; },
+    get kleinGeom() { return { ...kleinGeom }; },
+    view, foldPlay,
+  };
+
+  applyHash();
+})();
+</script>
+</body>
+</html>
