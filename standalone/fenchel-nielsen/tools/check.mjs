@@ -1,30 +1,63 @@
 #!/usr/bin/env node
 // check.mjs — the built page, driven as a person would, in headless Chrome.
-//   node tools/check.mjs                 the local build (site/index.html)
-//   node tools/check.mjs --url <url>     a live copy (GitHub Pages; on Spacesheep the page sits in a frame: pass the content origin's url)
+//   node tools/check.mjs                     the local build (site/index.html), parallel across workers
+//   node tools/check.mjs --url <url>         a live copy (GitHub Pages; on Spacesheep the page sits in a frame: pass the content origin's url)
+//   node tools/check.mjs --jobs <n>          worker processes (1 runs in-process sequentially)
+//   node tools/check.mjs --filter <substr>   run sections matching substring(s)
+//   node tools/check.mjs --list              list section names
+//   node tools/check.mjs --timing            print top 15 slowest sections at end
 // Prints one line per check and exits 1 if any failed.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
+import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 if (process.env.NODE_TEST_CONTEXT) process.exit(0);
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.join(here, '..', 'site');
 const PLAYWRIGHT = process.env.PLAYWRIGHT_MJS || `${process.env.HOME}/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs`;
 const CHROME = process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const args = process.argv.slice(2), opt = {};
-for (let i = 0; i < args.length; i++) if (args[i].startsWith('--')) opt[args[i].slice(2)] = args[++i];
-let server = null, base = opt.url;
-if (!base) {
-  server = http.createServer((req, res) => { if (req.url.startsWith('/favicon')) { res.writeHead(204).end(); return; } fs.readFile(path.join(root, /simple\.html/.test(req.url) ? 'simple.html' : 'index.html'), (err, buf) => { if (err) { res.writeHead(404).end(); return; } res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(buf); }); });
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  base = `http://127.0.0.1:${server.address().port}/index.html`;
+const args = process.argv.slice(2), opt = {}, filters = [];
+let listOnly = false, isWorker = false, showTiming = false;
+for (let i = 0; i < args.length; i++) {
+  const a = args[i];
+  if (a === '--list') listOnly = true;
+  else if (a === '--worker') isWorker = true;
+  else if (a === '--timing') showTiming = true;
+  else if (a === '--filter') filters.push(args[++i] || '');
+  else if (a === '-j' || a === '--jobs') opt.jobs = args[++i];
+  else if (a.startsWith('--')) opt[a.slice(2)] = args[++i];
+  else filters.push(a);
 }
-const { chromium } = await import(PLAYWRIGHT);
-const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--hide-scrollbars'] });
+
+const TURNS = await import(path.join(here, '..', 'src', 'turn.js'));
+const HY = await import(path.join(here, '..', 'src', 'hyp.js'));
+const CHART = await import(path.join(here, '..', 'src', 'chart.js'));
+
+let base = opt['server-url'] || opt.url || '';
+let simpleUrl = opt['simple-url'] !== undefined
+  ? opt['simple-url']
+  : (opt.url ? (/fenchel-nielsen-cut\.html/.test(opt.url) ? opt.url.replace('fenchel-nielsen-cut.html', 'fenchel-nielsen-simple.html') : '') : '');
+
+const SECTIONS = [];
+const section = (name, fn, weight = 10, opts = {}) => SECTIONS.push({ name, fn, weight, solo: !!opts.solo });
+
+let browser = null;
 let failed = 0, count = 0;
-const ok = (cond, what, more = '') => { count++; if (!cond) failed++; console.log(`${cond ? 'ok  ' : 'FAIL'} ${what}${more ? '  ' + more : ''}`); };
-const errors = [];
+let errors = [];
+let lineBuf = null;
+const emit = (line) => { if (lineBuf) lineBuf.push(line); else console.log(line); };
+const ok = (cond, what, more = '') => { count++; if (!cond) failed++; emit(`${cond ? 'ok  ' : 'FAIL'} ${what}${more ? '  ' + more : ''}`); };
+
+const waitFrames = (page, n = 2) => page.evaluate((k) => new Promise((r) => {
+  const step = () => (--k <= 0 ? r() : requestAnimationFrame(step));
+  requestAnimationFrame(step);
+}), n);
+const settled = async (page) => {
+  await page.waitForFunction(() => window.fn && window.fn.state && !window.fn.state().moving, null, { timeout: 15000 });
+  await waitFrames(page, 2);
+};
 /**
  * A page on an address. The chainmail is what a page opens with (his ask, Mon 30 Nov 2026); most of these checks were
  * written for the other print, the commas, and go on in it: unless `asIs`, or the address names a print, the chainmail
@@ -40,18 +73,21 @@ async function open(ctxOpts, hash = '', asIs = false, plain = false) {
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(base + (hash ? '#' + hash : ''), { waitUntil: 'load' });
   await page.waitForFunction(() => window.fn && window.fn.state);
-  await page.waitForTimeout(400);
-  if (!plain) { await page.evaluate(() => window.fn.setDecompose(true)); await page.waitForTimeout(200); }
-  if (!asIs && !/print=/.test(hash)) { await page.selectOption('#print', 'commas'); await page.waitForTimeout(350); }
+  if (!plain) await page.evaluate(() => window.fn.setDecompose(true));
+  if (!asIs && !/print=/.test(hash)) {
+    await page.selectOption('#print', 'commas');
+    await page.waitForFunction(() => window.fn.state().print === 'commas');
+  }
+  await waitFrames(page, 2);
   return { ctx, page };
 }
 const state = (page) => page.evaluate(() => window.fn.state());
 /** Choose a print: from the list where it stands there, else as an address that names it does (Rings and Ripples left the list on Thu 3 Dec 2026). */
 const pickPrint = async (page, k) => { if (await page.locator(`#print option[value="${k}"]`).count()) await page.selectOption('#print', k); else await page.evaluate((k) => window.fn.setPrint(k), k); };
 /** The main picture: 'pattern' or 'surface' (the tabs at its head; on a narrow screen only the main one is shown). */
-const mainTab = async (page, tab) => { await page.evaluate((tab) => window.fn.setMain(tab), tab); await page.waitForTimeout(250); };
+const mainTab = async (page, tab) => { await page.evaluate((tab) => window.fn.setMain(tab), tab); await waitFrames(page, 2); };
 // (at rest: nothing moves, and the names, which come up a little after the pattern stops, stand)
-const rest = async (page) => { await page.waitForFunction(() => { const s = window.fn.state(); return !s.moving && !s.settling; }, null, { timeout: 15000 }); await page.waitForTimeout(250); };
+const rest = async (page) => { await page.waitForFunction(() => { const s = window.fn.state(); return !s.moving && !s.settling; }, null, { timeout: 15000 }); await waitFrames(page, 2); };
 /** css position of the copy of cone point f nearest the pattern's centre */
 const discAt = (page, f) => page.evaluate((f) => {
   const c = document.getElementById('c2'), r = c.getBoundingClientRect(), sc = window.fn.scene(), kind = window.fn.state().kind;
@@ -80,7 +116,6 @@ const turned = (a, b) => Math.max(...Object.keys(a).map((k) => { const u = a[k],
  * of sight (counter-clockwise)], radians. (Since Thu 3 Dec 2026 the view turns freely: a stroke turns the figure
  * about the line across the stroke on the screen, whichever way the figure stands.)
  */
-const TURNS = await import(path.join(here, '..', 'src', 'turn.js'));
 const viewQ = (page) => page.evaluate(() => [...window.fn.stage.q, window.fn.stage.view.zoom]);
 const turnBy = (a, b) => { const d = TURNS.qmul(b.slice(0, 4), TURNS.qconj(a.slice(0, 4))), s = Math.hypot(d[0], d[1], d[2]); if (s < 1e-15) return [0, 0, 0]; const g = (2 * Math.atan2(s, Math.abs(d[3])) * (d[3] < 0 ? -1 : 1)) / s; return [d[0] * g, d[1] * g, d[2] * g]; };
 const near3 = (u, v, eps) => Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]) < eps;
@@ -89,8 +124,22 @@ const near3 = (u, v, eps) => Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]) <
 const named = (page) => page.evaluate(() => [...document.querySelectorAll('.fig-label:not(.is-cut)')].map((el) => el.textContent).filter(Boolean).sort().join(' '));
 const setRange = (page, sel, v) => page.evaluate(([sel, v]) => { const el = document.querySelectorAll('.card input[type=range]')[sel]; el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return Number(el.value); }, [sel, v]);
 
-try {
-  // ---- a desktop
+const inPoly = (q, poly) => { let inside = false; for (let a = 0, b = poly.length - 1; a < poly.length; b = a++) { const [xa, ya] = poly[a], [xb, yb] = poly[b]; if ((ya > q[1]) !== (yb > q[1]) && q[0] < ((xb - xa) * (q[1] - ya)) / (yb - ya) + xa) inside = !inside; } return inside; };
+const layOf = (shapes, wh) => {
+  const segD = (q, a, b) => { const vx = b[0] - a[0], vy = b[1] - a[1], L = vx * vx + vy * vy, t = L ? Math.max(0, Math.min(1, ((q[0] - a[0]) * vx + (q[1] - a[1]) * vy) / L)) : 0; return Math.hypot(q[0] - a[0] - t * vx, q[1] - a[1] - t * vy); };
+  const cross = (a, b, c, d) => { const o = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])); return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0; };
+  const d = (i, j) => { const A = shapes[i], B = shapes[j]; let best = Infinity; for (const [P1, P2] of [[A, B], [B, A]]) for (const q of P1) for (let k = 0; k < P2.length; k++) best = Math.min(best, segD(q, P2[k], P2[(k + 1) % P2.length])); return best; };
+  const over = (i, j) => { const A = shapes[i], B = shapes[j]; for (let a = 0; a < A.length; a++) for (let b = 0; b < B.length; b++) if (cross(A[a], A[(a + 1) % A.length], B[b], B[(b + 1) % B.length])) return true; const deep = (P1, P2) => P1.some((q) => inPoly(q, P2) && Math.min(...P2.map((c, k) => segD(q, c, P2[(k + 1) % P2.length]))) > 2); return deep(A, B) || deep(B, A); };
+  let overlaps = 0, gap = Infinity;
+  for (let i = 0; i < shapes.length; i++) for (let j = i + 1; j < shapes.length; j++) { if (over(i, j)) overlaps++; gap = Math.min(gap, d(i, j)); }
+  const inside = shapes.length > 0 && shapes.every((sh) => sh.every((q) => q[0] >= 4 && q[1] >= 4 && q[0] <= wh[0] - 4 && q[1] <= wh[1] - 4));
+  return { overlaps, gap, inside, d };
+};
+
+// ---- Registered test sections ----
+
+// ---- a desktop + dragging: the pattern slides, the surface turns
+section('a desktop + dragging: the pattern slides, the surface turns', async () => {
   let { ctx, page } = await open({ viewport: { width: 1440, height: 900 } }, '', true, true);
   let st = await state(page);
   ok(st.sig === '3333' && st.kind === 'H' && st.cuts.length === 0 && st.pieces.length === 1, 'opens on 3333, one piece, no cut');
@@ -98,11 +147,15 @@ try {
   // his ask, Mon 30 Nov 2026: "also make the chainmail setting the default visualizer"
   ok(st.print === 'chain' && (await page.inputValue('#print')) === 'chain' && !st.pane && (await page.evaluate(() => (window.fn.collar() || []).filter((c) => c && c.length > 20).length)) === 4, 'the chainmail is the print it opens with: a collar round each of the four cone points');
   ok((await inked(page, 'c2')) > 12, 'and it is painted');
-  await page.selectOption('#print', 'commas'); await page.waitForTimeout(350);
+  await page.selectOption('#print', 'commas');
+  await page.waitForFunction(() => window.fn.state().print === 'commas');
+  await waitFrames(page, 2);
   st = await state(page);
   ok(st.print === 'commas' && /&print=commas$/.test(st.address) && st.pane, 'chosen from the list, the print is the commas, and the address says so', `(${st.address})`);
   // (what cuts the surface is behind Decompose since Thu 3 Dec 2026: pressed here, for all that follows)
-  await page.click('#dec'); await page.waitForTimeout(350);
+  await page.click('#dec');
+  await page.waitForFunction(() => window.fn.state().dec);
+  await waitFrames(page, 2);
   st = await state(page);
   ok(st.dec && /&print=commas&dec=1$/.test(st.address), 'Decompose pressed: the address says so, for as long as nothing is chosen and no cut is made', `(${st.address})`);
   ok(await page.evaluate(() => window.fn.stage.ok), 'the surface has WebGL2');
@@ -169,13 +222,13 @@ try {
   ok((await page.locator('.feat[data-cut]').count()) === 1, 'and a chip for the cut, as a feature');
   ok(await page.evaluate(() => window.fn.stage.pose.pieces.length === 2 && window.fn.stage.pose.pieces.every((p) => p.ends.filter((e) => e.kind === 'neck').length === 1)), 'the figure is two pieces, each with an open neck');
   // sliders
-  await setRange(page, 1, 0.2); await page.waitForTimeout(200);
+  await setRange(page, 1, 0.2); await waitFrames(page, 2);
   st = await state(page);
   ok(Math.abs(st.cuts[0].tw - 0.2) < 1e-9, 'the Twist slider sets the twist');
   await snap(page, 'twisted');
   ok((await diff(page, 'after', 'twisted')) > 0.02, 'a twist changes the pattern');
   ok(await page.evaluate(() => { const L = window.fn.stage.pose.pieces; const a = L[0].F[1], b = L[1].F[1]; const d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; return Math.abs(Math.acos(Math.max(-1, Math.min(1, d))) - 0.4 * Math.PI) < 1e-6; }), 'and turns the far piece of the figure by 0.2 of a turn');
-  await setRange(page, 0, 3.4); await page.waitForTimeout(200);
+  await setRange(page, 0, 3.4); await waitFrames(page, 2);
   ok(Math.abs((await state(page)).cuts[0].len - 3.4) < 1e-9, 'the Length slider sets the length');
   const addr = (await state(page)).address;
   // a tap on a carved cone point stands for its cut; nothing is left to cut in 3333
@@ -190,7 +243,7 @@ try {
   st = await state(page);
   ok(st.cuts.length === 1 && Math.abs(st.cuts[0].len - 3.4) < 1e-4 && Math.abs(st.cuts[0].tw - 0.2) < 1e-4, 'the address brings the shape and the cut back');
   // join
-  await page.click('.card .join'); await rest(page);
+  await page.click('.card .join'); await settled(page);
   st = await state(page);
   ok(st.cuts.length === 0 && st.pieces.length === 1, 'Join makes one piece of the two');
   // ---- dragging: the pattern slides, the surface turns
@@ -198,40 +251,46 @@ try {
     const r2 = await page.evaluate(() => { const r = document.getElementById('c2').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
     await snap(page, 'p0');
     await page.mouse.move(r2[0], r2[1]); await page.mouse.down(); await page.mouse.move(r2[0] + 60, r2[1] + 25, { steps: 6 }); await page.mouse.up();
-    await page.waitForTimeout(200); await snap(page, 'p1');
+    await settled(page); await snap(page, 'p1');
     ok((await diff(page, 'p0', 'p1')) > 0.05 && (await state(page)).sel.length === 0, 'a drag slides the pattern (and chooses nothing)');
     await page.mouse.move(r2[0], r2[1]); await page.mouse.wheel(40, -30); await page.waitForTimeout(350); await snap(page, 'p2');
     ok((await diff(page, 'p1', 'p2')) > 0.02, 'two fingers on a trackpad slide it too');
-    await page.click('#reset2'); await page.waitForTimeout(200);
+    await page.click('#reset2'); await settled(page);
     const v0 = await viewQ(page);
     const r3 = await page.evaluate(() => { const r = document.getElementById('c3').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height * 0.3]; });
-    await page.mouse.move(r3[0], r3[1]); await page.mouse.down(); await page.mouse.move(r3[0] + 80, r3[1] + 30, { steps: 6 }); await page.mouse.up();
+    await page.mouse.move(r3[0], r3[1]); await page.mouse.down(); await page.mouse.move(r3[0] + 80, r3[1] + 30, { steps: 6 }); await page.waitForTimeout(100); await page.mouse.up();
     const v1 = await viewQ(page), tv = turnBy(v0, v1);
     ok(tv[1] > 0.5 && Math.abs(tv[0] / tv[1] - 30 / 80) < 0.02 && Math.abs(tv[2]) < 1e-9 && (await state(page)).sel.length === 0, 'a drag turns the surface the way it goes, about the line across it on the screen (and chooses nothing)', `(by ${Math.hypot(...tv).toFixed(3)}; the stroke is 0.684 long)`);
     await page.click('#reset3');
     ok(Math.hypot(...turnBy(v0, await viewQ(page))) < 1e-9, 'Reset view turns it back');
   }
-  // ---- six cone points: taps on the surface, a cut of a cut
-  await page.click('.chip[data-sig="222222"]'); await page.waitForTimeout(500);
-  st = await state(page);
+  await ctx.close();
+}, 14);
+
+section('six cone points: taps on the surface, a cut of a cut', async () => {
+  const { ctx, page } = await open({ viewport: { width: 1440, height: 900 } });
+  await page.click('.chip[data-sig="222222"]');
+  await page.waitForFunction(() => window.fn.state().sig === '222222');
+  await waitFrames(page, 2);
+  let st = await state(page);
   ok(st.sig === '222222' && st.pieces[0].ends.length === 6, 'a chip opens another surface');
   for (const f of [0, 1]) { const p = await spikeAt(page, f); await page.mouse.click(p[0], p[1]); }
   st = await state(page);
   ok(st.sel.join() === 'f0,f1' && st.canCut, 'taps on two spikes of the surface choose them');
   const six0 = await spikeDirs(page);
-  await page.click('#cut'); await rest(page);
+  await page.click('#cut'); await settled(page);
   ok(turned(six0, await spikeDirs(page)) < 1e-4, 'and that Cut turns none of the six cone points either');
   const id1 = (await state(page)).cuts[0].id;
   // now a carved cone point stands for its cut
-  a = await discAt(page, 0);
+  let a = await discAt(page, 0);
   await page.mouse.click(a[0], a[1]);
   ok((await state(page)).sel.join() === 'c' + id1, 'a tap on a carved cone point chooses the cut that carved it off');
-  b = await discAt(page, 2);
+  let b = await discAt(page, 2);
   await page.mouse.click(b[0], b[1]);
   st = await state(page);
   ok(st.sel.join() === `c${id1},f2` && st.canCut, 'a cut and a cone point can be cut off together');
   await snap(page, 'b6');
-  await page.keyboard.press('c'); await rest(page);
+  await page.keyboard.press('c'); await settled(page);
   st = await state(page);
   ok(st.cuts.length === 2 && st.pieces.length === 3, 'the key C cuts: two cuts, three pieces');
   ok(st.cuts[1].parts.map((p) => p.join('')).sort().join('|') === '012|345', 'the second cut parts P Q R from S T U');
@@ -240,69 +299,79 @@ try {
   await page.evaluate(() => window.fn.choose(null));
   await page.locator('.feat[data-cut]').first().click();
   ok((await state(page)).sel.join() === 'c' + st.cuts[1].id, 'and a tap on it chooses the cut round it, as a tap on a carved cone point does');
-  await page.evaluate(() => window.fn.choose(null)); await page.waitForTimeout(150);
+  await page.evaluate(() => window.fn.choose(null)); await waitFrames(page, 2);
   await snap(page, 'a6');
   // (the picture before had two features chosen: compare the two unchosen states instead)
-  await page.click('#startover'); await page.waitForTimeout(400);
+  await page.click('#startover'); await settled(page);
   await snap(page, 'fresh6');
   for (const f of [0, 1]) await page.evaluate((f) => window.fn.choose({ f }), f);
-  await page.evaluate(() => window.fn.cut()); await rest(page);
-  await page.evaluate(() => { const s = window.fn.state(); window.fn.choose({ c: s.cuts[0].id }); window.fn.choose({ f: 2 }); window.fn.cut(); }); await rest(page);
-  await page.evaluate(() => { window.fn.choose({ f: 3 }); window.fn.choose({ f: 4 }); window.fn.cut(); }); await rest(page);
+  await page.evaluate(() => window.fn.cut()); await settled(page);
+  await page.evaluate(() => { const s = window.fn.state(); window.fn.choose({ c: s.cuts[0].id }); window.fn.choose({ f: 2 }); window.fn.cut(); }); await settled(page);
+  await page.evaluate(() => { window.fn.choose({ f: 3 }); window.fn.choose({ f: 4 }); window.fn.cut(); }); await settled(page);
   st = await state(page);
   ok(st.cuts.length === 3 && st.pieces.every((p) => p.ends.length === 3), 'three cuts: four pairs of pants');
   // his ask, Sun 29 Nov 2026: "gray out the ones that aren't eligible for another cut"
   ok(await page.evaluate(() => { const c = [...document.querySelectorAll('.feat')]; return c.length === 9 && c.every((b) => b.dataset.inside === '1' && Number(getComputedStyle(b).opacity) < 0.7) && document.getElementById('cut').disabled; }), 'with nothing left to cut every chip is grayed, the features and the cuts: none is eligible for another cut');
-  await page.locator('.feat[data-key="f0"]').click(); await page.waitForTimeout(150);
+  await page.locator('.feat[data-key="f0"]').click(); await waitFrames(page, 2);
   ok((await state(page)).sel.join() === 'f0' && /nothing is left to cut/.test(await page.textContent('#sub3')), 'a tap on one still points it out, and the page says that nothing is left to cut');
   await page.evaluate(() => window.fn.choose(null));
   {
     const last = (await state(page)).cuts[2].id;
-    await page.evaluate((id) => window.fn.join(id), last); await rest(page);
+    await page.evaluate((id) => window.fn.join(id), last); await settled(page);
     const live = await page.evaluate(() => [...document.querySelectorAll('.feat')].filter((b) => !b.dataset.inside).map((b) => b.dataset.key).sort().join());
     const s2 = await state(page), open = s2.pieces.find((p) => p.ends.length === 4);
     const keyOf = (e) => (e.f !== undefined ? 'f' + e.f : 'c' + e.c + (e.s === undefined ? '' : e.s ? '+' : '-'));
     ok(s2.cuts.length === 2 && !!open && live === open.ends.map(keyOf).sort().join(), 'a Join gives a piece of four back: its four ends are live chips again, the rest stay gray', `(${live})`);
-    await page.evaluate(() => { window.fn.choose({ f: 3 }); window.fn.choose({ f: 4 }); window.fn.cut(); }); await rest(page);
+    await page.evaluate(() => { window.fn.choose({ f: 3 }); window.fn.choose({ f: 4 }); window.fn.cut(); }); await settled(page);
     st = await state(page);
   }
   ok(/Fenchel/.test(await page.textContent('#status')) || true, 'the page says so');
-  await page.evaluate(() => window.fn.choose(null)); await page.waitForTimeout(150);
+  await page.evaluate(() => window.fn.choose(null)); await waitFrames(page, 2);
   await snap(page, 'cut6');
   const moved6 = await diff(page, 'fresh6', 'cut6');
   ok(moved6 < 0.004, 'three cuts have not moved the pattern', `(${(moved6 * 100).toFixed(3)} % of its pixels differ)`);
   // the chainmail, on request: it changes the picture, a cut does not move it either, and the address keeps it
   {
-    await page.click('#startover'); await page.waitForTimeout(300);
+    await page.click('#startover'); await settled(page);
     await snap(page, 'commas6');
-    await page.selectOption('#print', 'chain'); await page.waitForTimeout(250);
+    await page.selectOption('#print', 'chain');
+    await page.waitForFunction(() => window.fn.state().print === 'chain');
+    await waitFrames(page, 2);
     await snap(page, 'chain6');
     ok((await state(page)).print === 'chain' && (await diff(page, 'commas6', 'chain6')) > 0.08, 'choosing the chainmail draws the collars instead of the commas');
-    await page.evaluate(() => { window.fn.choose({ f: 0 }); window.fn.choose({ f: 3 }); window.fn.cut(); }); await rest(page);
-    await page.evaluate(() => { window.fn.choose({ f: 1 }); window.fn.choose({ f: 2 }); window.fn.cut(); }); await rest(page);
-    await page.evaluate(() => window.fn.choose(null)); await page.waitForTimeout(150);
+    await page.evaluate(() => { window.fn.choose({ f: 0 }); window.fn.choose({ f: 3 }); window.fn.cut(); }); await settled(page);
+    await page.evaluate(() => { window.fn.choose({ f: 1 }); window.fn.choose({ f: 2 }); window.fn.cut(); }); await settled(page);
+    await page.evaluate(() => window.fn.choose(null)); await waitFrames(page, 2);
     await snap(page, 'chain6cut');
     const movedC = await diff(page, 'chain6', 'chain6cut');
     ok((await state(page)).cuts.length === 2 && movedC < 0.004, 'two cuts (the first re-cuts everything) have not moved the chainmail', `(${(movedC * 100).toFixed(3)} % of its pixels differ)`);
     ok(!/print=/.test((await state(page)).address), 'the address of a page in the chainmail names no print: it is what a page opens with');
-    await page.selectOption('#print', 'commas'); await page.waitForTimeout(200);
+    await page.selectOption('#print', 'commas');
+    await page.waitForFunction(() => window.fn.state().print === 'commas');
+    await waitFrames(page, 2);
     ok(/print=commas/.test((await state(page)).address), 'and names the commas when they are the print');
     ok((await state(page)).theta.some((t) => Math.abs(t) > 1e-3) && /&a=/.test((await state(page)).address), 'and how the commas were turned to stay put when the piece was re-cut');
-    await page.click('#startover'); await page.waitForTimeout(300);
+    await page.click('#startover'); await settled(page);
     for (const f of [0, 1]) await page.evaluate((f) => window.fn.choose({ f }), f);
-    await page.evaluate(() => window.fn.cut()); await rest(page);
-    await page.evaluate(() => { const s = window.fn.state(); window.fn.choose({ c: s.cuts[0].id }); window.fn.choose({ f: 2 }); window.fn.cut(); }); await rest(page);
-    await page.evaluate(() => { window.fn.choose({ f: 3 }); window.fn.choose({ f: 4 }); window.fn.cut(); }); await rest(page);
-    await page.evaluate(() => window.fn.choose(null)); await page.waitForTimeout(150);
+    await page.evaluate(() => window.fn.cut()); await settled(page);
+    await page.evaluate(() => { const s = window.fn.state(); window.fn.choose({ c: s.cuts[0].id }); window.fn.choose({ f: 2 }); window.fn.cut(); }); await settled(page);
+    await page.evaluate(() => { window.fn.choose({ f: 3 }); window.fn.choose({ f: 4 }); window.fn.cut(); }); await settled(page);
+    await page.evaluate(() => window.fn.choose(null)); await waitFrames(page, 2);
   }
   // (the cuts are no longer drawn as lines: his ask of Wed 2 Dec 2026, "remove the cuts checkbox")
   ok(!(await page.$('#belts')) && !(await page.$('#chain')) && (await page.locator('#print option').count()) === 5, 'there is no "cuts" box and no "chainmail" box: the print is chosen from a list (of five, including Fluid)');
-  // ---- 2222, the flat one
-  await page.click('.chip[data-sig="2222"]'); await page.waitForTimeout(500);
-  st = await state(page);
+  await ctx.close();
+}, 19);
+
+section('2222, the flat one + typing a surface + crowns ("mirror with corner points is a crown")', async () => {
+  const { ctx, page } = await open({ viewport: { width: 1440, height: 900 } });
+  await page.click('.chip[data-sig="2222"]');
+  await page.waitForFunction(() => window.fn.state().sig === '2222');
+  await waitFrames(page, 2);
+  let st = await state(page);
   ok(st.kind === 'E' && !(await page.$('#sub2')) && !(await page.$('.pane-title')), '2222 is flat: its pattern lies in the plane (no line over the picture says "Pattern", "Poincaré disc" or "plane" any more: his note of Wed 2 Dec 2026)');
   await snap(page, 'e0');
-  await page.evaluate(() => { window.fn.choose({ f: 0 }); window.fn.choose({ f: 2 }); }); await page.waitForTimeout(150);
+  await page.evaluate(() => { window.fn.choose({ f: 0 }); window.fn.choose({ f: 2 }); }); await waitFrames(page, 2);
   ok(await page.evaluate(() => { const l = window.fn.stage.deco.loop; return !!(l && !l.cap && l.total > 3); }), 'two opposite corners: the arc between them is drawn over the front, and no loop yet (they have to lean first)');
   const opp0 = await spikeDirs(page);
   await page.evaluate(() => window.fn.cut()); await page.waitForTimeout(330);
@@ -318,44 +387,50 @@ try {
   await snap(page, 'e1');
   ok((await diff(page, 'e0', 'e1')) < 0.002, 'and has not moved the pattern');
   // ---- typing a surface
-  await page.fill('#custom-in', '2346'); await page.waitForTimeout(400);
+  await page.fill('#custom-in', '2346'); await page.waitForFunction(() => window.fn.state().sig === '2346'); await waitFrames(page, 2);
   ok((await state(page)).sig === '2346', 'typing 2346 opens it');
-  await page.fill('#custom-in', '22233'); await page.waitForTimeout(400);
+  await page.fill('#custom-in', '22233'); await page.waitForFunction(() => window.fn.state().sig === '22233'); await waitFrames(page, 2);
   ok((await state(page)).sig === '22233', 'typing 22233 opens it');
-  await page.fill('#custom-in', '236'); await page.waitForTimeout(200);
+  await page.fill('#custom-in', '236'); await page.waitForFunction(() => !document.getElementById('custom-pop').hidden); await waitFrames(page, 1);
   ok((await state(page)).sig === '22233' && !(await page.evaluate(() => document.getElementById('custom-pop').hidden)), 'typing 236 is refused with a reason, and nothing changes');
-  await page.fill('#custom-in', '3*3'); await page.waitForTimeout(200);
+  await page.fill('#custom-in', '3*3'); await page.waitForFunction(() => /less than three features/.test(document.getElementById('custom-pop').textContent)); await waitFrames(page, 1);
   ok(/less than three features/.test(await page.textContent('#custom-pop')) && (await state(page)).sig === '22233', 'a crown on a surface with less than three features is refused with a reason');
   // (three features are one pair of pants: nothing is eligible for a cut, so every chip is gray from the start)
-  await page.fill('#custom-in', '33*23'); await page.waitForTimeout(600);
+  await page.fill('#custom-in', '33*23'); await page.waitForFunction(() => window.fn.state().sig === '33*23'); await waitFrames(page, 2);
   ok(await page.evaluate(() => { const c = [...document.querySelectorAll('.feat')]; return window.fn.state().sig === '33*23' && c.length === 3 && c.every((b) => b.dataset.inside === '1'); }) && /nothing to cut/.test(await page.textContent('#sub3')), 'on 33*23, three features and nothing to cut, every chip is gray from the start');
   // ---- crowns ("mirror with corner points is a crown")
-  await page.fill('#custom-in', '333*4'); await page.waitForTimeout(600);
+  await page.fill('#custom-in', '333*4'); await page.waitForFunction(() => window.fn.state().sig === '333*4'); await waitFrames(page, 2);
   st = await state(page);
   ok(st.sig === '333*4' && st.feats.join() === 'f0,f1,f2,c1' && st.pieces.length === 1 && st.cuts.length === 1 && st.cuts[0].crown === 0 && st.cuts[0].corners.join() === '4', 'typing 333*4 opens it: three cone points and a crown, which hangs by its neck and is a feature');
   ok((await page.locator('.feat').allTextContents()).join(' ') === 'P3 Q3 R3 ∗4' && (await page.locator('.card input[type=range]').count()) === 2 && (await page.locator('.card .join').count()) === 0, 'the crown has a chip, and its neck a card with a Length and a Twist and no Join');
   ok(await page.evaluate(() => { const sc = window.fn.scene(), e = window.fn.stage.pose.pieces[0].ends.find((q) => q.kind === 'crown'); return sc.segs.length >= 1 && !!e && e.corners.join() === '4'; }), 'its mirror is in the pattern, stretch by stretch, and it is a pointed cup on the surface');
-  for (let i = 0; i < 3; i++) { await snap(page, 'warm'); await page.waitForTimeout(60); }
+  for (let i = 0; i < 3; i++) { await snap(page, 'warm'); await waitFrames(page, 2); }
   await snap(page, 'k0');
   await page.click('.feat[data-key="c1"]'); await page.click('.feat[data-key="f2"]');
   st = await state(page);
   ok(st.sel.join() === 'c1,f2' && st.canCut, 'a crown and a cone point can be cut off together');
-  await page.click('#cut'); await rest(page);
+  await page.click('#cut'); await settled(page);
   st = await state(page);
   ok(st.cuts.length === 2 && st.pieces.length === 2 && st.cuts[1].sides.map((x) => x.join()).sort().join('|') === 'f0,f1|f2,c1', 'the cut parts R and the crown from P and Q');
-  await page.evaluate(() => window.fn.choose(null)); await page.waitForTimeout(150);
+  await page.evaluate(() => window.fn.choose(null)); await waitFrames(page, 2);
   await snap(page, 'k1');
   ok((await diff(page, 'k0', 'k1')) < 0.002, 'and has not moved the pattern', `(${((await diff(page, 'k0', 'k1')) * 100).toFixed(3)} %)`);
-  await setRange(page, 1, 0.25); await page.waitForTimeout(250);
+  await setRange(page, 1, 0.25); await waitFrames(page, 2);
   ok(Math.abs((await state(page)).cuts[0].tw - 0.25) < 1e-9 && await page.evaluate(() => Math.abs(window.fn.stage.pose.pieces.flatMap((p) => p.ends).find((q) => q.kind === 'crown').roll + Math.PI / 2) < 1e-9), 'the neck\'s Twist turns the crown about its neck, a quarter turn for a quarter');
+  await ctx.close();
+}, 14);
+
+section('mirrors + handles (his ask, Sun 29 Nov 2026: "Extend this visualizer to support handles (o)")', async () => {
+  const { ctx, page } = await open({ viewport: { width: 1440, height: 900 } });
+  let st;
   // ---- mirrors (the same ask: "also support handles and mirrors")
-  await page.fill('#custom-in', '333*'); await page.waitForTimeout(500);
+  await page.fill('#custom-in', '333*'); await page.waitForFunction(() => window.fn.state().sig === '333*'); await waitFrames(page, 2);
   st = await state(page);
   ok(st.sig === '333*' && st.feats.join() === 'f0,f1,f2,c1' && st.cuts.length === 1 && st.cuts[0].mir === 0, 'typing 333* opens it: three cone points and a mirror, which is a feature');
   ok((await page.locator('.feat').allTextContents()).join(' ') === 'P3 Q3 R3 ∗' && (await page.locator('.card input[type=range]').count()) === 1 && (await page.locator('.card .join').count()) === 0, 'the mirror has a chip and a card with a Length and nothing else');
   ok(await page.evaluate(() => { const sc = window.fn.scene(); return sc.lines.filter((l) => l.mirror).length >= 2 && window.fn.stage.pose.pieces[0].ends.some((e) => e.kind === 'mirror'); }), 'its lines are in the pattern, and it is a neck that ends in glass on the surface');
-  await page.click('.chip[data-sig="333*"]'); await page.waitForTimeout(500);
-  for (let i = 0; i < 3; i++) { await snap(page, 'warm'); await page.waitForTimeout(60); }
+  await page.click('.chip[data-sig="333*"]'); await settled(page);
+  for (let i = 0; i < 3; i++) { await snap(page, 'warm'); await waitFrames(page, 2); }
   await snap(page, 'm0');
   {
     // a tap on the mirror's rim on the surface chooses it
@@ -366,23 +441,23 @@ try {
   await page.click('.feat[data-key="f0"]');
   st = await state(page);
   ok(st.sel.join() === 'c1,f0' && st.canCut, 'a mirror and a cone point can be cut off together');
-  await page.click('#cut'); await rest(page);
+  await page.click('#cut'); await settled(page);
   st = await state(page);
   ok(st.cuts.length === 2 && st.pieces.length === 2 && st.cuts[1].sides.map((x) => x.join()).sort().join('|') === 'f0,c1|f1,f2', 'the cut parts P and the mirror from Q and R');
-  await page.evaluate(() => window.fn.choose(null)); await page.waitForTimeout(150);
+  await page.evaluate(() => window.fn.choose(null)); await waitFrames(page, 2);
   await snap(page, 'm1');
   ok((await diff(page, 'm0', 'm1')) < 0.002, 'and has not moved the pattern', `(${((await diff(page, 'm0', 'm1')) * 100).toFixed(3)} %)`);
-  await setRange(page, 0, 3.4); await page.waitForTimeout(250);
+  await setRange(page, 0, 3.4); await waitFrames(page, 2);
   await snap(page, 'm2');
   ok(Math.abs((await state(page)).cuts[0].len - 3.4) < 1e-9 && (await diff(page, 'm1', 'm2')) > 0.01, 'the mirror\'s Length changes the pattern');
   // ---- handles (his ask, Sun 29 Nov 2026: "Extend this visualizer to support handles (o)")
-  await page.fill('#custom-in', 'o33'); await page.waitForTimeout(500);
+  await page.fill('#custom-in', 'o33'); await page.waitForFunction(() => window.fn.state().sig === 'o33'); await waitFrames(page, 2);
   st = await state(page);
   ok(st.sig === 'o33' && st.feats.join() === 'f0,f1,c1-,c1+' && st.pieces.length === 1 && st.cuts.length === 1 && st.cuts[0].o === 0, 'typing o33 opens it: two cone points and the two ends of a handle, its waist a cut that is there');
   ok((await page.locator('.feat').count()) === 4 && (await page.locator('.feat[data-key="c1-"]').textContent()) === 'o⁻' && (await page.locator('.card').count()) === 1 && (await page.locator('.card .join').count()) === 0, 'chips for o⁻ and o⁺; the handle has its card (Length, Twist) and no Join');
   ok(await page.evaluate(() => { const P = window.fn.stage.pose; return P.tubes.length === 1 && P.pieces.length === 1 && P.pieces[0].ends.filter((e) => e.kind === 'port').length === 2; }), 'the figure has the handle as a tube between two ports of the one ball');
-  await page.click('.chip[data-sig="o33"]'); await page.waitForTimeout(500);
-  for (let i = 0; i < 3; i++) { await snap(page, 'warm'); await page.waitForTimeout(60); }
+  await page.click('.chip[data-sig="o33"]'); await settled(page);
+  for (let i = 0; i < 3; i++) { await snap(page, 'warm'); await waitFrames(page, 2); }
   await snap(page, 'h0');
   // a tap on one half of the tube chooses that end of the handle
   {
@@ -393,313 +468,304 @@ try {
   await page.click('.feat[data-key="c1+"]');
   st = await state(page);
   ok(st.sel.join() === 'c1-,c1+' && st.canCut && /3\.60 long/.test(await page.textContent('#sub3')), 'both ends chosen: Cut is ready (round the handle, 3.60 long)');
-  await page.click('#cut'); await rest(page);
+  await page.click('#cut'); await settled(page);
   st = await state(page);
   ok(st.cuts.length === 2 && st.pieces.length === 2 && await page.evaluate(() => { const t = window.fn.stage.pose.tubes[0]; return t.a.piece === t.b.piece; }), 'the cut round the handle: two pieces, the handle whole on one of them');
-  await page.evaluate(() => window.fn.choose(null)); await page.waitForTimeout(150);
+  await page.evaluate(() => window.fn.choose(null)); await waitFrames(page, 2);
   await snap(page, 'h1');
   ok((await diff(page, 'h0', 'h1')) < 0.002, 'and the pattern has not moved', `(${((await diff(page, 'h0', 'h1')) * 100).toFixed(3)} %)`);
-  await page.click('#startover'); await page.waitForTimeout(400);
+  await page.click('#startover'); await settled(page);
   await page.click('.feat[data-key="c1-"]'); await page.click('.feat[data-key="f0"]');
-  await page.click('#cut'); await rest(page);
+  await page.click('#cut'); await settled(page);
   st = await state(page);
   ok(st.cuts.length === 2 && st.cuts[1].sides.map((x) => x.join()).sort().join('|') === 'f0,c1-|f1,c1+' && await page.evaluate(() => { const t = window.fn.stage.pose.tubes[0]; return t.a.piece !== t.b.piece; }), 'a cut round o⁻ and P: the handle now runs from one piece to the other');
-  await page.evaluate(() => window.fn.choose(null)); await page.waitForTimeout(150);
+  await page.evaluate(() => window.fn.choose(null)); await waitFrames(page, 2);
   await snap(page, 'h2');
   ok((await diff(page, 'h0', 'h2')) < 0.002, 'and that cut has not moved the pattern either (its coordinates were read afresh)', `(${((await diff(page, 'h0', 'h2')) * 100).toFixed(3)} %)`);
   {
     // the handle's own Twist: the pattern slides along the waist, no piece of the figure moves
     const c0 = await page.evaluate(() => window.fn.stage.pose.pieces.map((p) => p.c));
-    await setRange(page, 1, 0.3); await page.waitForTimeout(250);
+    await setRange(page, 1, 0.3); await waitFrames(page, 2);
     await snap(page, 'h3');
     const c1 = await page.evaluate(() => window.fn.stage.pose.pieces.map((p) => p.c));
     ok(Math.abs((await state(page)).cuts[0].tw - 0.3) < 1e-9 && (await diff(page, 'h2', 'h3')) > 0.0003 && JSON.stringify(c0) === JSON.stringify(c1), 'the handle\'s Twist changes the pattern (beyond its waist) and moves no piece of the figure');
     const addrH = (await state(page)).address;
     ok(/^k=o33&p=/.test(addrH) && /_o0/.test(addrH), 'the address says which cut is the handle\'s waist');
     await page.goto(base + '#' + addrH, { waitUntil: 'load' }); await page.reload({ waitUntil: 'load' });
-    await page.waitForFunction(() => window.fn && window.fn.state); await page.waitForTimeout(400);
+    await page.waitForFunction(() => window.fn && window.fn.state); await waitFrames(page, 2);
     st = await state(page);
     ok(st.sig === 'o33' && st.cuts.length === 2 && Math.abs(st.cuts[0].tw - 0.3) < 1e-4 && st.pieces.length === 2, 'and brings the handle, its twist and the cut back');
   }
-  await page.click('.chip[data-sig="oo"]'); await page.waitForTimeout(500);
+  await page.click('.chip[data-sig="oo"]'); await page.waitForFunction(() => window.fn.state().sig === 'oo'); await waitFrames(page, 2);
   st = await state(page);
   ok(st.sig === 'oo' && st.feats.length === 4 && (await page.locator('.feat').allTextContents()).join(' ') === 'o₁⁻ o₁⁺ o₂⁻ o₂⁺' && !(await page.isDisabled('#print')), 'oo: two handles, four ends named o₁⁻ o₁⁺ o₂⁻ o₂⁺ (no cone points; the chainmail can be chosen all the same: every end has its rim)');
   ok((await inked(page, 'c2')) > 8, 'its pattern is painted: a comma for every end of a handle, riding on the waist');
-  await page.evaluate(() => { window.fn.choose({ c: 1, s: 1 }); window.fn.choose({ c: 2, s: 0 }); window.fn.cut(); }); await rest(page);
+  await page.evaluate(() => { window.fn.choose({ c: 1, s: 1 }); window.fn.choose({ c: 2, s: 0 }); window.fn.cut(); }); await settled(page);
   st = await state(page);
   ok(st.cuts.length === 3 && st.pieces.length === 2 && await page.evaluate(() => window.fn.stage.pose.tubes.every((t) => t.a.piece !== t.b.piece)), 'a cut round one end of each: two pairs of pants joined by the cut and by both handles');
   await ctx.close();
-  // ---- his note with a screen of oooo, Sun 29 Nov 2026: "Can you make sure that the URL encoded whatever I'm doing on the
-  // screen. Also I found a suspected bug, I'm modifying the twist on control 7 in screenshot above, and nothing is
-  // happening on the poincare disk"
+});
+section('his note with a screen of oooo, Sun 29 Nov 2026: "Can you make sure that the URL encoded whatever I\'m doing on the screen"', async () => {
+  const { ctx, page: A } = await open({ viewport: { width: 1440, height: 1500 } });
+  await A.fill('#custom-in', 'oooo'); await A.waitForFunction(() => window.fn.state().sig === 'oooo'); await waitFrames(A, 2);
+  await A.evaluate(() => { const f = window.fn; f.choose({ c: 1, s: 0 }); f.choose({ c: 1, s: 1 }); f.cut(); }); await settled(A);
+  await A.evaluate(() => { const f = window.fn; f.choose({ c: 2, s: 0 }); f.choose({ c: 2, s: 1 }); f.cut(); }); await settled(A);
+  let sA = await state(A);
+  await A.evaluate(([a, b]) => { const f = window.fn; f.choose({ c: a }); f.choose({ c: b }); f.cut(); }, [sA.cuts[4].id, sA.cuts[5].id]); await settled(A);
+  sA = await state(A);
+  const c7 = sA.cuts[6].id;
+  ok(sA.cuts.length === 7 && sA.cuts[6].sides.map((x) => x.length).join() === '4,4', 'oooo with his three cuts: cut 7 parts handles 1 and 2 from handles 3 and 4');
+  // a slider moved as a drag moves it: input after input, and no letting go until told
+  const drag = async (id, which, to, { steps = 10, release = true } = {}) => {
+    const q = `#${which}${id}`, from = Number(await A.inputValue(q));
+    for (let i = 1; i <= steps; i++) { await A.evaluate(([q, v]) => { const el = document.querySelector(q); el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); }, [q, from + ((to - from) * i) / steps]); await A.waitForTimeout(35); }
+    if (release) { await A.evaluate((q) => document.querySelector(q).dispatchEvent(new Event('change', { bubbles: true })), q); await waitFrames(A, 2); }
+  };
+  const inSight = () => A.evaluate(() => window.fn.scene().cones.filter((c) => c.p[2] < Math.cosh(2.4)).map((c) => [c.f, c.p]));
+  const movedOf = async (before) => { const now = await A.evaluate(() => window.fn.scene().cones.map((c) => [c.f, c.p])); return before.filter(([f, p]) => !now.some(([g, q]) => g === f && p[2] * q[2] - p[0] * q[0] - p[1] * q[1] < 1 + 5e-9)).length; };
+  // From where the picture stands the Twist of cut 7 moves nothing in plain sight: what it moves is at the rim. At
+  // first the page only said so and flashed the target; he read that as a fault again the next day (Mon 30 Nov 2026,
+  // "moving the 2 controls doesn't seem to do anything"). Now the picture slides to the cut while its slider moves.
+  const gapOf = (id) => A.evaluate((id) => { let best = 9; for (const l of window.fn.scene().lines) if (String(l.c) === String(id)) best = Math.min(best, Math.asinh(Math.abs(l.n[2]))); return best; }, id);
+  let seen = await inSight();
+  const farOff = await gapOf(c7), viewFar = await A.evaluate(() => window.fn.model().st.view.join());
+  await A.hover(`.card[data-cut="${c7}"]`); await A.focus(`#tw${c7}`); await waitFrames(A, 2);
+  ok(farOff > 1.5 && (await A.evaluate(() => window.fn.model().st.view.join())) === viewFar, 'cut 7 is far from the middle of the pattern; pointing at its card, or putting the keys on its slider, moves nothing', `(its nearest line passes ${farOff.toFixed(2)} from the centre, ${seen.length} commas in sight)`);
+  await drag(c7, 'tw', 0.15, { release: false });
+  ok((await state(A)).gliding === c7 || (await gapOf(c7)) < 0.05, 'its Twist moved, nothing in sight moved with it: the picture sets out for cut 7');
+  await A.evaluate((q) => document.querySelector(q).dispatchEvent(new Event('change', { bubbles: true })), `#tw${c7}`); await settled(A);
+  ok((await gapOf(c7)) < 0.05 && /cut 7/i.test(await A.textContent('#status')) && /slid/.test(await A.textContent('#status')), 'and comes to rest with cut 7 through its middle; the page says that it slid there', `(the line passes ${(await gapOf(c7)).toFixed(4)} from the centre)`);
+  // (the pattern is swiped away again, for the target)
+  { const wb = await A.locator('.stage-disc').boundingBox(); await A.mouse.move(wb.x + wb.width / 2, wb.y + wb.height / 2); for (let i = 0; i < 16; i++) { await A.mouse.wheel(70, 45); await A.waitForTimeout(10); } await settled(A); }
+  const swiped = await gapOf(c7);
+  const viewBefore = await A.evaluate(() => window.fn.model().st.view.join());
+  await A.hover(`.card[data-cut="${sA.cuts[4].id}"]`); await A.focus(`#tw${sA.cuts[5].id}`); await waitFrames(A, 2);
+  ok((await A.evaluate(() => window.fn.model().st.view.join())) === viewBefore, 'pointing at another card, or putting the keys on another slider, moves the pattern not at all');
+  await A.click(`.card[data-cut="${c7}"] .show`); await settled(A);
+  const gap = await A.evaluate((id) => { let best = 9; for (const l of window.fn.scene().lines) if (String(l.c) === String(id)) best = Math.min(best, Math.asinh(Math.abs(l.n[2]))); return best; }, c7);
+  ok(swiped > 0.8 && gap < 0.01 && /middle/.test(await A.textContent('#status')), 'swiped away, the target on its card brings cut 7 to the middle of the pattern too, and the page says so', `(its line passed ${swiped.toFixed(2)} from the centre, and passes ${gap.toFixed(4)})`);
+  seen = await inSight();
+  await drag(c7, 'tw', -0.2);
+  const n7 = await movedOf(seen);
+  ok(n7 >= 1 && n7 < seen.length && (await state(A)).gliding === null, 'and now its Twist moves what lies across it, in plain sight, while the side the picture stands on keeps still: the picture slides no more', `(${n7} of ${seen.length} commas in sight move)`);
+  // ---- the address: everything on the screen
+  const box3 = await A.locator('#c3').boundingBox(), box2 = await A.locator('#c2').boundingBox();
+  await A.mouse.move(box3.x + box3.width / 2, box3.y + box3.height / 2); await A.mouse.down(); await A.mouse.move(box3.x + box3.width / 2 + 80, box3.y + box3.height / 2 + 26, { steps: 6 }); await A.mouse.up();
+  await A.mouse.move(box2.x + box2.width / 2, box2.y + box2.height / 2); await A.mouse.down(); await A.mouse.move(box2.x + box2.width / 2 - 60, box2.y + box2.height / 2 + 45, { steps: 6 }); await A.mouse.up();
+  await A.evaluate((id) => { window.fn.choose(null); window.fn.choose({ c: id }); window.fn.choose({ c: 3, s: 1 }); }, c7);
+  await rest(A); await A.waitForTimeout(350);
+  sA = await state(A);
+  const addr = sA.address;
+  ok(/&v=/.test(addr) && /&eye=/.test(addr) && /&g=/.test(addr) && /&s=/.test(addr) && !/cuts=/.test(addr) && /^[A-Za-z0-9_.=&\/*-]+$/.test(addr), 'the address holds where the pattern stands, where the figure is looked at from, how it stands and what is chosen', `(${addr.length} characters)`);
+  ok((await A.evaluate(() => decodeURIComponent(location.hash.slice(1)))) === addr, 'and it is what the address bar shows');
+  const shot = (pg) => pg.evaluate(() => { const S = window.fn.stage, pts = []; for (const p of S.pose.pieces) { pts.push(p.c); for (const e of p.ends) pts.push(e.tip || e.rimC); } const d = window.fn.shot().data; return { pts, eye: [...S.q, S.view.zoom], px: Array.from(d.filter((_, i) => i % 4 === 0 && (i / 4) % 7 === 0)), chips: [...document.querySelectorAll('.feat')].map((b) => b.textContent.trim() + (b.dataset.inside ? '.' : '') + b.getAttribute('aria-pressed')).join(' '), cards: [...document.querySelectorAll('.card')].map((el) => el.querySelector('.parts').textContent + [...el.querySelectorAll('output')].map((o) => o.textContent).join('/')).join(' '), sub: document.getElementById('sub3').textContent }; });
+  const B = (await open({ viewport: { width: 1440, height: 1500 } }, addr)).page;
+  await rest(B); await waitFrames(B, 2); await waitFrames(A, 2);
+  const a1 = await shot(A), b1 = await shot(B), sB = await state(B);
+  const far3 = (u, v) => Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]);
+  const off = Math.max(...a1.pts.map((u) => Math.min(...b1.pts.map((v) => far3(u, v)))));
+  let dpx = 0; for (let i = 0; i < a1.px.length; i++) if (Math.abs(a1.px[i] - b1.px[i]) > 40) dpx++;
+  ok(sB.address === addr && sB.sel.length === 2 && a1.chips === b1.chips && a1.cards === b1.cards && a1.sub === b1.sub, 'a page opened on that address shows the same cards, the same chips and the same two chosen', sB.address === addr ? '' : `(${sB.address})`);
+  // (Two things are chosen, so each page draws the cut round them, dashed: at whichever of that cut's copies it
+  // worked out when they were chosen. A page opened on the address may draw another copy of it than the page that
+  // was led there by hand: two thin arcs, 0.3 to 0.5 % of the pixels, or none (seen as 0, 0.341, 0.363, 0.372, 0.391
+  // and 0.470 in seven runs; the print itself came out the same to the pixel every time). A print that stood
+  // anywhere else differs along every outline it has: several per cent.)
+  ok(a1.px.length === b1.px.length && dpx / a1.px.length < 0.008, 'the same pattern, where it stood', `(${((100 * dpx) / a1.px.length).toFixed(3)} % of its pixels differ)`);
+  ok(a1.pts.length === b1.pts.length && off < 4e-3 && Math.hypot(...turnBy(a1.eye, b1.eye)) < 3e-3 && Math.abs(a1.eye[4] - b1.eye[4]) < 2e-3, 'and the same figure, standing as it stood and seen from where he looked', `(the tip or rim farthest from its place: ${off.toFixed(5)})`);
+  // his ask, Sun 29 Nov 2026: "for the twist controls, allow two fingered drag on trackpad to adjust them"
   {
-    const A = (await open({ viewport: { width: 1440, height: 1500 } })).page;
-    await A.fill('#custom-in', 'oooo'); await A.waitForTimeout(700);
-    await A.evaluate(() => { const f = window.fn; f.choose({ c: 1, s: 0 }); f.choose({ c: 1, s: 1 }); f.cut(); }); await rest(A);
-    await A.evaluate(() => { const f = window.fn; f.choose({ c: 2, s: 0 }); f.choose({ c: 2, s: 1 }); f.cut(); }); await rest(A);
-    let sA = await state(A);
-    await A.evaluate(([a, b]) => { const f = window.fn; f.choose({ c: a }); f.choose({ c: b }); f.cut(); }, [sA.cuts[4].id, sA.cuts[5].id]); await rest(A);
-    sA = await state(A);
-    const c7 = sA.cuts[6].id;
-    ok(sA.cuts.length === 7 && sA.cuts[6].sides.map((x) => x.length).join() === '4,4', 'oooo with his three cuts: cut 7 parts handles 1 and 2 from handles 3 and 4');
-    // a slider moved as a drag moves it: input after input, and no letting go until told
-    const drag = async (id, which, to, { steps = 10, release = true } = {}) => {
-      const q = `#${which}${id}`, from = Number(await A.inputValue(q));
-      for (let i = 1; i <= steps; i++) { await A.evaluate(([q, v]) => { const el = document.querySelector(q); el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); }, [q, from + ((to - from) * i) / steps]); await A.waitForTimeout(35); }
-      if (release) { await A.evaluate((q) => document.querySelector(q).dispatchEvent(new Event('change', { bubbles: true })), q); await A.waitForTimeout(120); }
-    };
-    const inSight = () => A.evaluate(() => window.fn.scene().cones.filter((c) => c.p[2] < Math.cosh(2.4)).map((c) => [c.f, c.p]));
-    const movedOf = async (before) => { const now = await A.evaluate(() => window.fn.scene().cones.map((c) => [c.f, c.p])); return before.filter(([f, p]) => !now.some(([g, q]) => g === f && p[2] * q[2] - p[0] * q[0] - p[1] * q[1] < 1 + 5e-9)).length; };
-    // From where the picture stands the Twist of cut 7 moves nothing in plain sight: what it moves is at the rim. At
-    // first the page only said so and flashed the target; he read that as a fault again the next day (Mon 30 Nov 2026,
-    // "moving the 2 controls doesn't seem to do anything"). Now the picture slides to the cut while its slider moves.
-    const gapOf = (id) => A.evaluate((id) => { let best = 9; for (const l of window.fn.scene().lines) if (String(l.c) === String(id)) best = Math.min(best, Math.asinh(Math.abs(l.n[2]))); return best; }, id);
-    let seen = await inSight();
-    const farOff = await gapOf(c7), viewFar = await A.evaluate(() => window.fn.model().st.view.join());
-    await A.hover(`.card[data-cut="${c7}"]`); await A.focus(`#tw${c7}`); await A.waitForTimeout(150);
-    ok(farOff > 1.5 && (await A.evaluate(() => window.fn.model().st.view.join())) === viewFar, 'cut 7 is far from the middle of the pattern; pointing at its card, or putting the keys on its slider, moves nothing', `(its nearest line passes ${farOff.toFixed(2)} from the centre, ${seen.length} commas in sight)`);
-    await drag(c7, 'tw', 0.15, { release: false });
-    ok((await state(A)).gliding === c7 || (await gapOf(c7)) < 0.05, 'its Twist moved, nothing in sight moved with it: the picture sets out for cut 7');
-    await A.evaluate((q) => document.querySelector(q).dispatchEvent(new Event('change', { bubbles: true })), `#tw${c7}`); await rest(A);
-    ok((await gapOf(c7)) < 0.05 && /cut 7/i.test(await A.textContent('#status')) && /slid/.test(await A.textContent('#status')), 'and comes to rest with cut 7 through its middle; the page says that it slid there', `(the line passes ${(await gapOf(c7)).toFixed(4)} from the centre)`);
-    // (the pattern is swiped away again, for the target)
-    { const wb = await A.locator('.stage-disc').boundingBox(); await A.mouse.move(wb.x + wb.width / 2, wb.y + wb.height / 2); for (let i = 0; i < 16; i++) { await A.mouse.wheel(70, 45); await A.waitForTimeout(10); } await rest(A); await A.waitForTimeout(300); }
-    const swiped = await gapOf(c7);
-    const viewBefore = await A.evaluate(() => window.fn.model().st.view.join());
-    await A.hover(`.card[data-cut="${sA.cuts[4].id}"]`); await A.focus(`#tw${sA.cuts[5].id}`); await A.waitForTimeout(150);
-    ok((await A.evaluate(() => window.fn.model().st.view.join())) === viewBefore, 'pointing at another card, or putting the keys on another slider, moves the pattern not at all');
-    await A.click(`.card[data-cut="${c7}"] .show`); await rest(A);
-    const gap = await A.evaluate((id) => { let best = 9; for (const l of window.fn.scene().lines) if (String(l.c) === String(id)) best = Math.min(best, Math.asinh(Math.abs(l.n[2]))); return best; }, c7);
-    ok(swiped > 0.8 && gap < 0.01 && /middle/.test(await A.textContent('#status')), 'swiped away, the target on its card brings cut 7 to the middle of the pattern too, and the page says so', `(its line passed ${swiped.toFixed(2)} from the centre, and passes ${gap.toFixed(4)})`);
-    seen = await inSight();
-    await drag(c7, 'tw', -0.2);
-    const n7 = await movedOf(seen);
-    ok(n7 >= 1 && n7 < seen.length && (await state(A)).gliding === null, 'and now its Twist moves what lies across it, in plain sight, while the side the picture stands on keeps still: the picture slides no more', `(${n7} of ${seen.length} commas in sight move)`);
-    // ---- the address: everything on the screen
-    const box3 = await A.locator('#c3').boundingBox(), box2 = await A.locator('#c2').boundingBox();
-    await A.mouse.move(box3.x + box3.width / 2, box3.y + box3.height / 2); await A.mouse.down(); await A.mouse.move(box3.x + box3.width / 2 + 80, box3.y + box3.height / 2 + 26, { steps: 6 }); await A.mouse.up();
-    await A.mouse.move(box2.x + box2.width / 2, box2.y + box2.height / 2); await A.mouse.down(); await A.mouse.move(box2.x + box2.width / 2 - 60, box2.y + box2.height / 2 + 45, { steps: 6 }); await A.mouse.up();
-    await A.evaluate((id) => { window.fn.choose(null); window.fn.choose({ c: id }); window.fn.choose({ c: 3, s: 1 }); }, c7);
-    await rest(A); await A.waitForTimeout(500);
-    sA = await state(A);
-    const addr = sA.address;
-    ok(/&v=/.test(addr) && /&eye=/.test(addr) && /&g=/.test(addr) && /&s=/.test(addr) && !/cuts=/.test(addr) && /^[A-Za-z0-9_.=&\/*-]+$/.test(addr), 'the address holds where the pattern stands, where the figure is looked at from, how it stands and what is chosen', `(${addr.length} characters)`);
-    ok((await A.evaluate(() => decodeURIComponent(location.hash.slice(1)))) === addr, 'and it is what the address bar shows');
-    const shot = (pg) => pg.evaluate(() => { const S = window.fn.stage, pts = []; for (const p of S.pose.pieces) { pts.push(p.c); for (const e of p.ends) pts.push(e.tip || e.rimC); } const d = window.fn.shot().data; return { pts, eye: [...S.q, S.view.zoom], px: Array.from(d.filter((_, i) => i % 4 === 0 && (i / 4) % 7 === 0)), chips: [...document.querySelectorAll('.feat')].map((b) => b.textContent.trim() + (b.dataset.inside ? '.' : '') + b.getAttribute('aria-pressed')).join(' '), cards: [...document.querySelectorAll('.card')].map((el) => el.querySelector('.parts').textContent + [...el.querySelectorAll('output')].map((o) => o.textContent).join('/')).join(' '), sub: document.getElementById('sub3').textContent }; });
-    const B = (await open({ viewport: { width: 1440, height: 1500 } }, addr)).page;
-    await rest(B); await B.waitForTimeout(300); await A.waitForTimeout(300);
-    const a1 = await shot(A), b1 = await shot(B), sB = await state(B);
-    const far3 = (u, v) => Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]);
-    const off = Math.max(...a1.pts.map((u) => Math.min(...b1.pts.map((v) => far3(u, v)))));
-    let dpx = 0; for (let i = 0; i < a1.px.length; i++) if (Math.abs(a1.px[i] - b1.px[i]) > 40) dpx++;
-    ok(sB.address === addr && sB.sel.length === 2 && a1.chips === b1.chips && a1.cards === b1.cards && a1.sub === b1.sub, 'a page opened on that address shows the same cards, the same chips and the same two chosen', sB.address === addr ? '' : `(${sB.address})`);
-    // (Two things are chosen, so each page draws the cut round them, dashed: at whichever of that cut's copies it
-    // worked out when they were chosen. A page opened on the address may draw another copy of it than the page that
-    // was led there by hand: two thin arcs, 0.3 to 0.5 % of the pixels, or none (seen as 0, 0.341, 0.363, 0.372, 0.391
-    // and 0.470 in seven runs; the print itself came out the same to the pixel every time). A print that stood
-    // anywhere else differs along every outline it has: several per cent.)
-    ok(a1.px.length === b1.px.length && dpx / a1.px.length < 0.008, 'the same pattern, where it stood', `(${((100 * dpx) / a1.px.length).toFixed(3)} % of its pixels differ)`);
-    ok(a1.pts.length === b1.pts.length && off < 4e-3 && Math.hypot(...turnBy(a1.eye, b1.eye)) < 3e-3 && Math.abs(a1.eye[4] - b1.eye[4]) < 2e-3, 'and the same figure, standing as it stood and seen from where he looked', `(the tip or rim farthest from its place: ${off.toFixed(5)})`);
-    // his ask, Sun 29 Nov 2026: "for the twist controls, allow two fingered drag on trackpad to adjust them"
-    {
-      // (seven cards in one column beside the picture: the last lies below the fold, and is scrolled to as a hand would)
-      const sel = `#tw${c7}`;
-      await A.locator(sel).scrollIntoViewIfNeeded(); await A.waitForTimeout(200);
-      const bx = await A.locator(sel).boundingBox(), v0 = Number(await A.inputValue(sel));
-      await A.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2);
-      for (let i = 0; i < 8; i++) { await A.mouse.wheel(-6, 0); await A.waitForTimeout(16); }
-      const v1 = Number(await A.inputValue(sel)), want = v0 + 48 / bx.width;
-      ok(Math.abs(v1 - want) < 0.004 && Math.abs((await state(A)).cuts[6].tw - v1) < 1e-9 && (await A.locator(`.card[data-cut="${c7}"] output`).nth(1).textContent()) === v1.toFixed(3), 'two fingers dragged to the right on a Twist move it as far as the fingers went, and the shape with it', `(${v0.toFixed(3)} to ${v1.toFixed(3)}, a knob's travel of 48 px)`);
-      await A.waitForTimeout(450);
-      ok(new RegExp(`3\\.6_${String(Math.round(v1 * 1e5) / 1e5).replace('.', '\\.')}_7`).test(await A.evaluate(() => decodeURIComponent(location.hash))), 'when the fingers rest the address has the new Twist');
-      const y0 = await A.evaluate(() => window.scrollY);
-      for (let i = 0; i < 6; i++) { await A.mouse.wheel(0, 30); await A.waitForTimeout(16); }
-      await A.waitForTimeout(260);
-      const canScroll = await A.evaluate(() => document.documentElement.scrollHeight > window.innerHeight + 60);
-      ok(Number(await A.inputValue(sel)) === v1 && (!canScroll || (await A.evaluate(() => window.scrollY)) > y0), 'two fingers dragged up or down there scroll the page and leave the Twist alone', canScroll ? '' : '(the page is too short to scroll here)');
-      // on the label or the number of the row it works as well; on a Length nothing changes
-      const lab = await A.locator(`.card[data-cut="${c7}"] label[for="tw${c7}"]`).boundingBox();
-      await A.mouse.move(lab.x + lab.width / 2, lab.y + lab.height / 2);
-      for (let i = 0; i < 5; i++) { await A.mouse.wheel(8, 0); await A.waitForTimeout(16); }
-      const v2 = Number(await A.inputValue(sel));
-      const lb = await A.locator(`#len${c7}`).boundingBox(), l0 = await A.inputValue(`#len${c7}`);
-      await A.mouse.move(lb.x + lb.width / 2, lb.y + lb.height / 2);
-      for (let i = 0; i < 5; i++) { await A.mouse.wheel(-8, 0); await A.waitForTimeout(16); }
-      ok(Math.abs(v2 - (v1 - 40 / bx.width)) < 0.004 && (await A.inputValue(`#len${c7}`)) === l0, 'the same from anywhere on the Twist row (to the left: back); a Length is not moved this way');
-      await A.waitForTimeout(300);
+    // (seven cards in one column beside the picture: the last lies below the fold, and is scrolled to as a hand would)
+    const sel = `#tw${c7}`;
+    await A.locator(sel).scrollIntoViewIfNeeded(); await waitFrames(A, 2);
+    const bx = await A.locator(sel).boundingBox(), v0 = Number(await A.inputValue(sel));
+    await A.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2);
+    for (let i = 0; i < 8; i++) { await A.mouse.wheel(-6, 0); await A.waitForTimeout(16); }
+    const v1 = Number(await A.inputValue(sel)), want = v0 + 48 / bx.width;
+    ok(Math.abs(v1 - want) < 0.004 && Math.abs((await state(A)).cuts[6].tw - v1) < 1e-9 && (await A.locator(`.card[data-cut="${c7}"] output`).nth(1).textContent()) === v1.toFixed(3), 'two fingers dragged to the right on a Twist move it as far as the fingers went, and the shape with it', `(${v0.toFixed(3)} to ${v1.toFixed(3)}, a knob's travel of 48 px)`);
+    await A.waitForTimeout(450);
+    ok(new RegExp(`3\\.6_${String(Math.round(v1 * 1e5) / 1e5).replace('.', '\\.')}_7`).test(await A.evaluate(() => decodeURIComponent(location.hash))), 'when the fingers rest the address has the new Twist');
+    const y0 = await A.evaluate(() => window.scrollY);
+    for (let i = 0; i < 6; i++) { await A.mouse.wheel(0, 30); await A.waitForTimeout(16); }
+    await A.waitForTimeout(260);
+    const canScroll = await A.evaluate(() => document.documentElement.scrollHeight > window.innerHeight + 60);
+    ok(Number(await A.inputValue(sel)) === v1 && (!canScroll || (await A.evaluate(() => window.scrollY)) > y0), 'two fingers dragged up or down there scroll the page and leave the Twist alone', canScroll ? '' : '(the page is too short to scroll here)');
+    // on the label or the number of the row it works as well; on a Length nothing changes
+    const lab = await A.locator(`.card[data-cut="${c7}"] label[for="tw${c7}"]`).boundingBox();
+    await A.mouse.move(lab.x + lab.width / 2, lab.y + lab.height / 2);
+    for (let i = 0; i < 5; i++) { await A.mouse.wheel(8, 0); await A.waitForTimeout(16); }
+    const v2 = Number(await A.inputValue(sel));
+    const lb = await A.locator(`#len${c7}`).boundingBox(), l0 = await A.inputValue(`#len${c7}`);
+    await A.mouse.move(lb.x + lb.width / 2, lb.y + lb.height / 2);
+    for (let i = 0; i < 5; i++) { await A.mouse.wheel(-8, 0); await A.waitForTimeout(16); }
+    ok(Math.abs(v2 - (v1 - 40 / bx.width)) < 0.004 && (await A.inputValue(`#len${c7}`)) === l0, 'the same from anywhere on the Twist row (to the left: back); a Length is not moved this way');
+    await A.waitForTimeout(300);
+  }
+  // without letting go of a slider the address follows, a little behind
+  await drag(1, 'tw', 0.31, { release: false }); await A.waitForTimeout(600);
+  ok(/c=2_0\.31_1_o0\//.test(await A.evaluate(() => decodeURIComponent(location.hash))), 'while a slider is still held, the address already has its value');
+  await B.context().close(); await ctx.close();
+  // an address from before today (commas between the cuts, no view) still opens
+  const O = (await open({ viewport: { width: 1280, height: 800 } }, 'k=o33&p=aAb.01b&c=2_0.3_1_o0,3.6_0.1_2')).page;
+  const sO = await state(O);
+  ok(sO.sig === 'o33' && sO.cuts.length === 2 && Math.abs(sO.cuts[0].tw - 0.3) < 1e-4 && Math.abs(sO.cuts[1].tw - 0.1) < 1e-4, 'an address written before today (commas between the cuts) still opens');
+  await O.context().close();
+}, 18);
+
+section('his ask, Sun 29 Nov 2026: "For the Poincaré disk, reuse the poincare visualizer developed in https://spacesheep.dev/@yaroslavvb/two-features-two-handles page"', async () => {
+  const P = (await open({ viewport: { width: 1440, height: 900 } })).page;
+  const pane = () => P.evaluate(() => { const p = window.fn.pane(); return p ? { gl: p.gl, shapes: p.shapes, kind: p.kind } : null; });
+  // the two tones of that pane's print, counted in the Pattern pane as it is seen
+  const tones = () => P.evaluate(() => { const d = window.fn.shot().data; let ground = 0, ink = 0; for (let i = 0; i < d.length; i += 4) { const r = d[i], g = d[i + 1], b = d[i + 2]; if (Math.abs(r - 154) < 14 && Math.abs(g - 213) < 14 && Math.abs(b - 204) < 14) ground++; else if (Math.abs(r - 79) < 16 && Math.abs(g - 163) < 16 && Math.abs(b - 151) < 16) ink++; } return { ground: ground / (d.length / 4), ink: ink / (d.length / 4) }; });
+  let pn = await pane(), tn = await tones();
+  ok((await state(P)).pane && pn && pn.kind === 'H' && pn.shapes === 4 && await P.evaluate(() => !!document.querySelector('#p2') && !!document.querySelector('.stage > canvas.pat-gl') && document.getElementById('p2').parentElement.dataset.pane === '1'), 'the pattern is drawn by the pane of Two features, two handles (its canvas, with its WebGL canvas behind), handed 3333 as one tile and four commas');
+  ok(pn.gl, 'on its WebGL path');
+  ok(tn.ground > 0.35 && tn.ink > 0.03, 'in that pane\'s own two tones: its ground, and the commas in its one ink', `(${(tn.ground * 100).toFixed(0)} % ground, ${(tn.ink * 100).toFixed(1)} % ink)`);
+  ok(await P.evaluate(() => getComputedStyle(document.getElementById('c2')).pointerEvents === 'none' && Number(getComputedStyle(document.getElementById('c2')).zIndex) >= 2), 'this page\'s own canvas lies over it and lets every touch through');
+  // a drag in the pane slides its print and this page's names and state as one
+  const before = await P.evaluate(() => window.fn.model().st.view.join());
+  const at0 = await discAt(P, 0);
+  const bx = await P.locator('#p2').boundingBox();
+  await P.mouse.move(bx.x + bx.width / 2 + 10, bx.y + bx.height / 2 + 14); await P.mouse.down(); await P.mouse.move(bx.x + bx.width / 2 + 80, bx.y + bx.height / 2 - 30, { steps: 8 }); await P.mouse.up();
+  await settled(P);
+  const at1 = await discAt(P, 0);
+  ok((await P.evaluate(() => window.fn.model().st.view.join())) !== before && Math.hypot(at1[0] - at0[0], at1[1] - at0[1]) > 20 && (await state(P)).sel.length === 0, 'a drag slides the pane, and this page\'s own state goes with it (nothing is chosen)');
+  // where this page says P is, the pane has drawn its mark: a tap there chooses P
+  await P.mouse.click(at1[0], at1[1]);
+  ok((await state(P)).sel.join() === 'f0', 'a tap where the page says P stands, after the slide, chooses P: the two agree on where things are');
+  await P.evaluate(() => window.fn.choose(null));
+  // surfaces: the largest that the WebGL path takes, and the one it does not
+  await P.fill('#custom-in', 'ooo'); await P.waitForFunction(() => window.fn.state().sig === 'ooo'); await waitFrames(P, 2);
+  pn = await pane();
+  ok(pn && pn.gl && pn.shapes === 6, 'ooo (a tile of 30 edges): still the WebGL path, six commas');
+  await P.fill('#custom-in', 'oooo'); await P.waitForFunction(() => window.fn.state().sig === 'oooo'); await waitFrames(P, 2);
+  pn = await pane(); tn = await tones();
+  ok(pn && !pn.gl && pn.shapes === 8 && tn.ground > 0.35 && tn.ink > 0.01, 'oooo (a tile of 42 edges, over the 32 that path takes): the pane draws it the other way, the same two tones', `(${(tn.ink * 100).toFixed(1)} % ink)`);
+  // what the pane does not draw: the chainmail and 2222 are this page's own drawing
+  await P.click('.chip[data-sig="3333"]'); await P.waitForFunction(() => window.fn.state().sig === '3333'); await waitFrames(P, 2);
+  await P.selectOption('#print', 'chain'); await P.waitForFunction(() => window.fn.state().print === 'chain'); await waitFrames(P, 2);
+  ok(!(await state(P)).pane && await P.evaluate(() => document.getElementById('p2').parentElement.dataset.pane === '0' && getComputedStyle(document.getElementById('c2')).pointerEvents !== 'none') && (await inked(P, 'c2')) > 12, 'ticking chainmail: the page draws the pattern itself, as before');
+  await P.selectOption('#print', 'commas'); await P.waitForFunction(() => window.fn.state().print === 'commas'); await waitFrames(P, 2);
+  ok((await state(P)).pane, 'and unticked, the pane again');
+  await P.click('.chip[data-sig="2222"]'); await P.waitForFunction(() => window.fn.state().sig === '2222'); await waitFrames(P, 2);
+  ok(!(await state(P)).pane && (await inked(P, 'c2')) > 6, '2222 (flat) is drawn by the page itself');
+  await P.context().close();
+  // his report, Mon 30 Nov 2026: "this cut is freezing up. It's extremely slow", on oo with a cut 6.4 long across both
+  // handles (every slider step took 1.5 s: the pane's walk ran into its time limit on a tile lying off its frame's origin)
+  const Z = (await open({ viewport: { width: 1440, height: 1000 } }, 'k=oo&p=BAc.bca&c=2_0.4127_1_o0/2_0.4127_2_o1/6.41665_0.114_3&a=-0.5873_-0.5873_0.4127_0.4127&v=1_0.9684561_2.4035359_-1.8998888&eye=1.494_-0.083_1')).page;
+  const slow = await Z.evaluate(() => { const s = window.fn.state(), out = {}; for (const [which, id, d] of [['tw', s.cuts[2].id, 0.004], ['len', s.cuts[2].id, 0.02], ['tw', s.cuts[0].id, 0.004]]) { const el = document.getElementById(which + id), v0 = Number(el.value), ts = []; for (let k = 1; k <= 9; k++) { el.value = String(v0 + d * k); const t = performance.now(); el.dispatchEvent(new Event('input', { bubbles: true })); ts.push(performance.now() - t); } el.dispatchEvent(new Event('change', { bubbles: true })); ts.sort((a, b) => a - b); out[which + id] = ts[4]; } return { pane: s.pane, len: window.fn.state().cuts[2].len, worst: Math.max(...Object.values(out)) }; });
+  ok(slow.pane && Math.abs(slow.len - 6.41665 - 0.18) < 0.02 && slow.worst < 200, 'oo with a cut 6.4 long: a step of its Twist, of its Length or of a waist\'s Twist is quick (it took 1.5 s)', `(the slowest of the three: ${slow.worst.toFixed(1)} ms a step)`);
+  await Z.context().close();
+  // his report, Mon 30 Nov 2026: "scrolled diagonally, a couple of swipes, and everything disappeared ... I just get a
+  // blank Poincaré pattern" (v=0_0_NaN_NaN in the address): long two-finger swipes over the pattern, in the chainmail
+  // (the page's own drawing) and in the pane, on the surface he had (oo* with a cut 8.7 long)
+  for (const mode of ['&print=chain', '&print=commas']) {
+    const W = (await open({ viewport: { width: 1440, height: 1000 } }, 'k=oo%2A&p=aBd.dce.eAb&c=2_0.387_1_o0/2_-0.314_2_o1/3.3_0_3_m0/8.67409_0.25_4/6.77904_0.25_0' + mode + '&a=0.6905_0_0_-0.6905_0')).page;
+    const wb = await W.locator('.stage-disc').boundingBox();
+    await W.mouse.move(wb.x + wb.width / 2, wb.y + wb.height / 2);
+    for (let swipe = 0; swipe < 6; swipe++) { for (let i = 0; i < 14; i++) { await W.mouse.wheel(40 + 25 * swipe, 30 + 22 * swipe); await W.waitForTimeout(8); } await W.waitForTimeout(60); }
+    await settled(W);
+    const after = await W.evaluate(() => { const s = window.fn.state(), mm = window.fn.model(), sc = window.fn.scene(); return { finite: mm.st.view.every(Number.isFinite), rows: sc ? sc.rows.length : 0, address: s.address, pane: s.pane, hash: decodeURIComponent(location.hash) }; });
+    ok(after.finite && after.rows > 20 && !/NaN|Infinity/.test(after.address + after.hash) && (await inked(W, 'c2')) > 6, `six long diagonal swipes over the pattern (${/chain/.test(mode) ? 'the chainmail' : 'the pane'}): it is still there, and the address has a place for it`, `(${after.rows} rows of commas' places in the scene)`);
+    await W.context().close();
+  }
+  // his note from the board, Mon 30 Nov 2026, on oo2 with the chainmail: "I only have a single color of the chainmail, and
+  // I have the commas also. For the chainmail, I don't need the commas"
+  const C = (await open({ viewport: { width: 1440, height: 900 } }, 'k=oo2&p=aAc.bBd.cd0&c=2_0_1_o0/2_0_2_o1/3.6_0_0/3.6_0_0&print=chain')).page;
+  await waitFrames(C, 2);
+  // (how much of the Pattern pane is in each feature's own colour)
+  const inks = () => C.evaluate(() => { const d = window.fn.shot().data, cols = ['#0072B2', '#D55E00', '#009E73', '#882E72', '#E69F00'].map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]), n = cols.map(() => 0); for (let i = 0; i < d.length; i += 4) cols.forEach((c, k) => { if (Math.abs(d[i] - c[0]) + Math.abs(d[i + 1] - c[1]) + Math.abs(d[i + 2] - c[2]) < 36) n[k]++; }); return n.map((x) => x / (d.length / 4)); });
+  const chained = await inks(), rimsOf = await C.evaluate(() => (window.fn.collar() || []).map((c) => (c ? (c.open ? 'open' : 'ring') : 'none')).join());
+  ok((await state(C)).print === 'chain' && !(await state(C)).pane && rimsOf === 'ring,open,open,open,open', 'oo2 with the chainmail: a collar round the cone point and a rim beside its waist for each of the four ends of handles', `(${rimsOf})`);
+  ok(chained.every((x) => x > 0.004), 'each of the five in its own colour', `(${chained.map((x) => (x * 100).toFixed(1)).join(' ')} % of the pane)`);
+  await C.selectOption('#print', 'commas'); await C.waitForFunction(() => window.fn.state().print === 'commas'); await waitFrames(C, 2);
+  await C.evaluate(() => window.fn.usePane(false)); await waitFrames(C, 2);
+  const commas = await inks();
+  await C.evaluate(() => window.fn.usePane(true)); await C.selectOption('#print', 'chain'); await C.waitForFunction(() => window.fn.state().print === 'chain'); await waitFrames(C, 2);
+  ok(commas[1] > 1.5 * chained[1] || commas[2] > 1.5 * chained[2] || commas[1] + commas[2] + commas[3] + commas[4] > 0.01, 'the commas of the ends are a filled print of their own (the page\'s own drawing, chainmail unticked)', `(${commas.map((x) => (x * 100).toFixed(1)).join(' ')} %)`);
+  const beforeOo = await C.evaluate(() => window.fn.state().print === 'chain' && !document.getElementById('print').disabled);
+  await C.click('.chip[data-sig="oo"]'); await C.waitForFunction(() => window.fn.state().sig === 'oo'); await waitFrames(C, 2);
+  ok(beforeOo && await C.evaluate(() => (window.fn.collar() || []).filter(Boolean).length === 4 && !document.getElementById('print').disabled), 'a surface with no cone point (oo) has its chainmail too: four rims');
+  await C.context().close();
+  // his ask, Mon 30 Nov 2026: "use different colors for the dashed line connecting the two points I selected and the cut
+  // that separates them. Use the same color for the dashed line of the cut and the button which says Cut"
+  const Q = (await open({ viewport: { width: 1440, height: 900 } }, 'k=33333')).page;
+  const accent = () => Q.evaluate(() => { const d = window.fn.shot().data; let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - 15) + Math.abs(d[i + 1] - 118) + Math.abs(d[i + 2] - 110) < 30) n++; return n; });
+  const none = await accent();
+  await Q.evaluate(() => { window.fn.choose({ f: 0 }); window.fn.choose({ f: 1 }); }); await waitFrames(Q, 2);
+  const pending = await accent();
+  ok(pending - none > 300 && await Q.evaluate(() => { const b = getComputedStyle(document.getElementById('cut')).backgroundColor.match(/\d+/g).map(Number); return Math.abs(b[0] - 15) + Math.abs(b[1] - 118) + Math.abs(b[2] - 110) < 6 && !document.getElementById('cut').disabled; }), 'with two chosen, the cut round them is dashed in the colour of the Cut button (the arc between them stays in ink)', `(${pending - none} pixels of that colour appear in the pattern)`);
+  await Q.context().close();
+}, 24);
+section('his two reports of Mon 30 Nov 2026, each with its address, on oo33 with the chainmail', async () => {
+  const FIRST = 'k=oo33&p=bBc.0ad.cde.e1A&c=2_0.264_1_o0/2_0_2_o1/3.6_0.13428_0/2.17_-0.218_3/7.10763_-0.22626_0&print=chain&a=1.703_-1.8401_-0.1832_0.5611_0_0&v=2_2.9458910147_1.0816600607_3.0690270852&eye=0.008_-0.115_1&g=A1bBd-x-nfs2xrrfe9at000r0011rinzr02ejmgpuqxfr7eo3prph.da0-0-zzzi00r0062y74gpzy9dqjn4xhw_a6swb000dv6m';
+  const SECOND = 'k=oo33&p=0ac.B1d.dce.beA&c=2_-0.09159_1_o0/2_0.307_2_o1/7.38466_0.5_3/7.38466_-0.054_4/7.1315_-0.402_5&print=chain&a=1.703_-2.4858_-0.1832_0_0_-0.1832&v=2_0_0_-0.3288656644&eye=0.105_0.245_1&g=cde-x-rnco4prjef6ee1nquffvp19jqv3.ca0-0-zzzi00r0062y74hpzy9dqjn4xhx.d1B-0-zzzi00r009ug2pryuy6a7qxaqx1.eAb-0-zzzi00r008k42borrt8k4kktrx0_awpbbwpbc3jvd3jvexq4';
+  /** Move one slider of a card step by step; for every step, what part of the Pattern pane's pixels changed. */
+  const steps = (pg, card, row, from, to, n) => pg.evaluate(([card, row, from, to, n]) => {
+    const el = document.querySelectorAll('.card')[card].querySelectorAll('input[type=range]')[row], out = [];
+    const put = (v) => { el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); return window.fn.shot().data; };
+    let prev = put(from).slice();
+    for (let i = 1; i <= n; i++) { const d = put(from + ((to - from) * i) / n); let c = 0; for (let j = 0; j < d.length; j += 4) if (Math.abs(prev[j] - d[j]) + Math.abs(prev[j + 1] - d[j + 1]) + Math.abs(prev[j + 2] - d[j + 2]) > 40) c++; out.push(c / (d.length / 4)); prev = d.slice(); }
+    // (and the same value once more: nothing may change)
+    const again = put(to); let c = 0; for (let j = 0; j < again.length; j += 4) if (Math.abs(prev[j] - again[j]) + Math.abs(prev[j + 1] - again[j + 1]) + Math.abs(prev[j + 2] - again[j + 2]) > 40) c++;
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    return { out, still: c };
+  }, [card, row, from, to, n]);
+  const even = (r) => { const s = r.out.slice().sort((a, b) => a - b), med = s[Math.floor(s.length / 2)], top = s[s.length - 1]; return { med, top, ok: r.still === 0 && med > 0 && top < 2.2 * med + 0.002 && top < 0.15, say: `(a step changes ${(100 * med).toFixed(2)} % of the pane, ${(100 * top).toFixed(2)} % at most)` }; };
+  const reach = (pg) => pg.evaluate(() => (window.fn.collar() || []).map((c) => (c ? c.reach : 9)));
+  const F1 = (await open({ viewport: { width: 1440, height: 1000 } }, FIRST)).page;
+  await waitFrames(F1, 2);
+  const r1 = await reach(F1);
+  ok((await state(F1)).print === 'chain' && r1.length === 6 && Math.max(...r1) < 2.6, 'his first state: no collar stands farther than 2.6 off its feature (the collar of o2- stood 4.5 off, across the whole disc)', `(${r1.map((x) => x.toFixed(2)).join(' ')})`);
+  let ev = even(await steps(F1, 2, 1, 0.24, 0.29, 50));
+  ok(ev.ok, 'the Twist of its cut 3 from 0.24 to 0.29, a thousandth at a time: every step moves the picture a little, and none more than the others', ev.say);
+  ev = even(await steps(F1, 2, 0, 2.17, 2.6, 43));
+  ok(ev.ok, 'and so does every hundredth of its Length', ev.say);
+  // card 2 is the waist of the second handle, at the rim of the picture: its sliders showed nothing
+  const waist2 = (await state(F1)).cuts[1].id, offBefore = await F1.evaluate((id) => { let best = 9; for (const l of window.fn.scene().lines) if (String(l.c) === String(id)) best = Math.min(best, Math.asinh(Math.abs(l.n[2]))); return best; }, waist2);
+  await F1.evaluate((id) => { const el = document.getElementById('tw' + id); el.value = '0.01'; el.dispatchEvent(new Event('input', { bubbles: true })); }, waist2);
+  await F1.waitForTimeout(80);
+  const going = (await state(F1)).gliding;
+  await settled(F1);
+  const offAfter = await F1.evaluate((id) => { let best = 9; for (const l of window.fn.scene().lines) if (String(l.c) === String(id)) best = Math.min(best, Math.asinh(Math.abs(l.n[2]))); return best; }, waist2);
+  ok(offBefore > 1.5 && going === waist2 && offAfter < 0.05 && /slid/.test(await F1.textContent('#status')), 'the Twist of its card 2 (a handle\'s waist at the rim of the picture) is moved: the picture slides to that waist', `(its line passed ${offBefore.toFixed(2)} from the centre, and passes ${offAfter.toFixed(3)})`);
+  ev = even(await steps(F1, 1, 1, 0.01, 0.06, 25));
+  ok(ev.ok && ev.med > 0.002, 'and there its Twist shows: the collars of the handle\'s two ends slide past each other, evenly', ev.say);
+  await F1.context().close();
+  const F2 = (await open({ viewport: { width: 1440, height: 1000 } }, SECOND)).page;
+  await waitFrames(F2, 2);
+  const r2 = await reach(F2);
+  ok(r2.length === 6 && Math.max(...r2) < 2.6, 'his second state: no collar stands farther than 2.6 off its feature either (golden ribbons ran straight through the middle)', `(${r2.map((x) => x.toFixed(2)).join(' ')})`);
+  ev = even(await steps(F2, 2, 1, 0.5, 0.45, 50));
+  ok(ev.ok, 'the Twist of its cut 3, a thousandth at a time: even steps', ev.say);
+  ev = even(await steps(F2, 3, 1, -0.054, 0, 27));
+  ok(ev.ok, 'the Twist of its cut 4: even steps', ev.say);
+  // a cut made 7.38 long: its Length slider reaches that far, and the engine snapped it to 7 at the first touch
+  ev = even(await steps(F2, 2, 0, 7.38, 7.2, 18));
+  const len3 = (await state(F2)).cuts[2].len;
+  ok(ev.ok && Math.abs(len3 - 7.2) < 0.006 && (await F2.locator('.card').nth(2).locator('output').first().textContent()) === '7.20', 'its cut 3 is 7.38 long: the Length slider takes it down a hundredth at a time (it snapped to 7.00 at the first touch)', ev.say);
+  // Every slider of that state from one end of its run to the other. (With the Length of its card 5 near 1, three
+  // cuts 7 long round a short one, the walk of a feature's neighbours did not end: the page would have stopped there.)
+  const full = await F2.evaluate(() => {
+    const out = [];
+    for (const card of document.querySelectorAll('.card')) for (const el of card.querySelectorAll('input[type=range]')) {
+      const lo = Number(el.min), hi = Number(el.max), v0 = Number(el.value);
+      let worst = 0;
+      for (let i = 0; i <= 24; i++) { el.value = String(hi + ((lo - hi) * i) / 24); const t = performance.now(); el.dispatchEvent(new Event('input', { bubbles: true })); window.fn.shot(); worst = Math.max(worst, performance.now() - t); }
+      el.value = String(v0); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
+      out.push(worst);
     }
-    // without letting go of a slider the address follows, a little behind
-    await drag(1, 'tw', 0.31, { release: false }); await A.waitForTimeout(600);
-    ok(/c=2_0\.31_1_o0\//.test(await A.evaluate(() => decodeURIComponent(location.hash))), 'while a slider is still held, the address already has its value');
-    await B.context().close(); await A.context().close();
-    // an address from before today (commas between the cuts, no view) still opens
-    const O = (await open({ viewport: { width: 1280, height: 800 } }, 'k=o33&p=aAb.01b&c=2_0.3_1_o0,3.6_0.1_2')).page;
-    const sO = await state(O);
-    ok(sO.sig === 'o33' && sO.cuts.length === 2 && Math.abs(sO.cuts[0].tw - 0.3) < 1e-4 && Math.abs(sO.cuts[1].tw - 0.1) < 1e-4, 'an address written before today (commas between the cuts) still opens');
-    await O.context().close();
-  }
-  // ---- his ask, Sun 29 Nov 2026: "For the Poincaré disk, reuse the poincare visualizer developed in
-  // https://spacesheep.dev/@yaroslavvb/two-features-two-handles page"
-  {
-    const P = (await open({ viewport: { width: 1440, height: 900 } })).page;
-    const pane = () => P.evaluate(() => { const p = window.fn.pane(); return p ? { gl: p.gl, shapes: p.shapes, kind: p.kind } : null; });
-    // the two tones of that pane's print, counted in the Pattern pane as it is seen
-    const tones = () => P.evaluate(() => { const d = window.fn.shot().data; let ground = 0, ink = 0; for (let i = 0; i < d.length; i += 4) { const r = d[i], g = d[i + 1], b = d[i + 2]; if (Math.abs(r - 154) < 14 && Math.abs(g - 213) < 14 && Math.abs(b - 204) < 14) ground++; else if (Math.abs(r - 79) < 16 && Math.abs(g - 163) < 16 && Math.abs(b - 151) < 16) ink++; } return { ground: ground / (d.length / 4), ink: ink / (d.length / 4) }; });
-    let pn = await pane(), tn = await tones();
-    ok((await state(P)).pane && pn && pn.kind === 'H' && pn.shapes === 4 && await P.evaluate(() => !!document.querySelector('#p2') && !!document.querySelector('.stage > canvas.pat-gl') && document.getElementById('p2').parentElement.dataset.pane === '1'), 'the pattern is drawn by the pane of Two features, two handles (its canvas, with its WebGL canvas behind), handed 3333 as one tile and four commas');
-    ok(pn.gl, 'on its WebGL path');
-    ok(tn.ground > 0.35 && tn.ink > 0.03, 'in that pane\'s own two tones: its ground, and the commas in its one ink', `(${(tn.ground * 100).toFixed(0)} % ground, ${(tn.ink * 100).toFixed(1)} % ink)`);
-    ok(await P.evaluate(() => getComputedStyle(document.getElementById('c2')).pointerEvents === 'none' && Number(getComputedStyle(document.getElementById('c2')).zIndex) >= 2), 'this page\'s own canvas lies over it and lets every touch through');
-    // a drag in the pane slides its print and this page's names and state as one
-    const before = await P.evaluate(() => window.fn.model().st.view.join());
-    const at0 = await discAt(P, 0);
-    const bx = await P.locator('#p2').boundingBox();
-    await P.mouse.move(bx.x + bx.width / 2 + 10, bx.y + bx.height / 2 + 14); await P.mouse.down(); await P.mouse.move(bx.x + bx.width / 2 + 80, bx.y + bx.height / 2 - 30, { steps: 8 }); await P.mouse.up();
-    await rest(P); await P.waitForTimeout(300);
-    const at1 = await discAt(P, 0);
-    ok((await P.evaluate(() => window.fn.model().st.view.join())) !== before && Math.hypot(at1[0] - at0[0], at1[1] - at0[1]) > 20 && (await state(P)).sel.length === 0, 'a drag slides the pane, and this page\'s own state goes with it (nothing is chosen)');
-    // where this page says P is, the pane has drawn its mark: a tap there chooses P
-    await P.mouse.click(at1[0], at1[1]);
-    ok((await state(P)).sel.join() === 'f0', 'a tap where the page says P stands, after the slide, chooses P: the two agree on where things are');
-    await P.evaluate(() => window.fn.choose(null));
-    // surfaces: the largest that the WebGL path takes, and the one it does not
-    await P.fill('#custom-in', 'ooo'); await P.waitForTimeout(900);
-    pn = await pane();
-    ok(pn && pn.gl && pn.shapes === 6, 'ooo (a tile of 30 edges): still the WebGL path, six commas');
-    await P.fill('#custom-in', 'oooo'); await P.waitForTimeout(1200);
-    pn = await pane(); tn = await tones();
-    ok(pn && !pn.gl && pn.shapes === 8 && tn.ground > 0.35 && tn.ink > 0.01, 'oooo (a tile of 42 edges, over the 32 that path takes): the pane draws it the other way, the same two tones', `(${(tn.ink * 100).toFixed(1)} % ink)`);
-    // what the pane does not draw: the chainmail and 2222 are this page's own drawing
-    await P.click('.chip[data-sig="3333"]'); await P.waitForTimeout(600);
-    await P.selectOption('#print', 'chain'); await P.waitForTimeout(500);
-    ok(!(await state(P)).pane && await P.evaluate(() => document.getElementById('p2').parentElement.dataset.pane === '0' && getComputedStyle(document.getElementById('c2')).pointerEvents !== 'none') && (await inked(P, 'c2')) > 12, 'ticking chainmail: the page draws the pattern itself, as before');
-    await P.selectOption('#print', 'commas'); await P.waitForTimeout(500);
-    ok((await state(P)).pane, 'and unticked, the pane again');
-    await P.click('.chip[data-sig="2222"]'); await P.waitForTimeout(600);
-    ok(!(await state(P)).pane && (await inked(P, 'c2')) > 6, '2222 (flat) is drawn by the page itself');
-    await P.context().close();
-    // his report, Mon 30 Nov 2026: "this cut is freezing up. It's extremely slow", on oo with a cut 6.4 long across both
-    // handles (every slider step took 1.5 s: the pane's walk ran into its time limit on a tile lying off its frame's origin)
-    const Z = (await open({ viewport: { width: 1440, height: 1000 } }, 'k=oo&p=BAc.bca&c=2_0.4127_1_o0/2_0.4127_2_o1/6.41665_0.114_3&a=-0.5873_-0.5873_0.4127_0.4127&v=1_0.9684561_2.4035359_-1.8998888&eye=1.494_-0.083_1')).page;
-    await Z.waitForTimeout(600);
-    const slow = await Z.evaluate(() => { const s = window.fn.state(), out = {}; for (const [which, id, d] of [['tw', s.cuts[2].id, 0.004], ['len', s.cuts[2].id, 0.02], ['tw', s.cuts[0].id, 0.004]]) { const el = document.getElementById(which + id), v0 = Number(el.value), ts = []; for (let k = 1; k <= 9; k++) { el.value = String(v0 + d * k); const t = performance.now(); el.dispatchEvent(new Event('input', { bubbles: true })); ts.push(performance.now() - t); } el.dispatchEvent(new Event('change', { bubbles: true })); ts.sort((a, b) => a - b); out[which + id] = ts[4]; } return { pane: s.pane, len: window.fn.state().cuts[2].len, worst: Math.max(...Object.values(out)) }; });
-    ok(slow.pane && Math.abs(slow.len - 6.41665 - 0.18) < 0.02 && slow.worst < 200, 'oo with a cut 6.4 long: a step of its Twist, of its Length or of a waist\'s Twist is quick (it took 1.5 s)', `(the slowest of the three: ${slow.worst.toFixed(1)} ms a step)`);
-    await Z.context().close();
-    // his report, Mon 30 Nov 2026: "scrolled diagonally, a couple of swipes, and everything disappeared ... I just get a
-    // blank Poincaré pattern" (v=0_0_NaN_NaN in the address): long two-finger swipes over the pattern, in the chainmail
-    // (the page's own drawing) and in the pane, on the surface he had (oo* with a cut 8.7 long)
-    for (const mode of ['&print=chain', '&print=commas']) {
-      const W = (await open({ viewport: { width: 1440, height: 1000 } }, 'k=oo%2A&p=aBd.dce.eAb&c=2_0.387_1_o0/2_-0.314_2_o1/3.3_0_3_m0/8.67409_0.25_4/6.77904_0.25_0' + mode + '&a=0.6905_0_0_-0.6905_0')).page;
-      await W.waitForTimeout(500);
-      const wb = await W.locator('.stage-disc').boundingBox();
-      await W.mouse.move(wb.x + wb.width / 2, wb.y + wb.height / 2);
-      for (let swipe = 0; swipe < 6; swipe++) { for (let i = 0; i < 14; i++) { await W.mouse.wheel(40 + 25 * swipe, 30 + 22 * swipe); await W.waitForTimeout(8); } await W.waitForTimeout(60); }
-      await rest(W); await W.waitForTimeout(400);
-      const after = await W.evaluate(() => { const s = window.fn.state(), mm = window.fn.model(), sc = window.fn.scene(); const c = [mm.st.view[2], mm.st.view[5], mm.st.view[8]]; return { finite: mm.st.view.every(Number.isFinite), rows: sc ? sc.rows.length : 0, address: s.address, pane: s.pane, hash: decodeURIComponent(location.hash) }; });
-      ok(after.finite && after.rows > 20 && !/NaN|Infinity/.test(after.address + after.hash) && (await inked(W, 'c2')) > 6, `six long diagonal swipes over the pattern (${/chain/.test(mode) ? 'the chainmail' : 'the pane'}): it is still there, and the address has a place for it`, `(${after.rows} rows of commas' places in the scene)`);
-      await W.context().close();
-    }
-    // his note from the board, Mon 30 Nov 2026, on oo2 with the chainmail: "I only have a single color of the chainmail, and
-    // I have the commas also. For the chainmail, I don't need the commas"
-    const C = (await open({ viewport: { width: 1440, height: 900 } }, 'k=oo2&p=aAc.bBd.cd0&c=2_0_1_o0/2_0_2_o1/3.6_0_0/3.6_0_0&print=chain')).page;
-    await C.waitForTimeout(700);
-    // (how much of the Pattern pane is in each feature's own colour)
-    const inks = () => C.evaluate(() => { const d = window.fn.shot().data, cols = ['#0072B2', '#D55E00', '#009E73', '#882E72', '#E69F00'].map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]), n = cols.map(() => 0); for (let i = 0; i < d.length; i += 4) cols.forEach((c, k) => { if (Math.abs(d[i] - c[0]) + Math.abs(d[i + 1] - c[1]) + Math.abs(d[i + 2] - c[2]) < 36) n[k]++; }); return n.map((x) => x / (d.length / 4)); });
-    const chained = await inks(), rimsOf = await C.evaluate(() => (window.fn.collar() || []).map((c) => (c ? (c.open ? 'open' : 'ring') : 'none')).join());
-    ok((await state(C)).print === 'chain' && !(await state(C)).pane && rimsOf === 'ring,open,open,open,open', 'oo2 with the chainmail: a collar round the cone point and a rim beside its waist for each of the four ends of handles', `(${rimsOf})`);
-    ok(chained.every((x) => x > 0.004), 'each of the five in its own colour', `(${chained.map((x) => (x * 100).toFixed(1)).join(' ')} % of the pane)`);
-    await C.selectOption('#print', 'commas'); await C.waitForTimeout(500);
-    await C.evaluate(() => window.fn.usePane(false)); await C.waitForTimeout(400);
-    const commas = await inks();
-    await C.evaluate(() => window.fn.usePane(true)); await C.selectOption('#print', 'chain'); await C.waitForTimeout(500);
-    ok(commas[1] > 1.5 * chained[1] || commas[2] > 1.5 * chained[2] || commas[1] + commas[2] + commas[3] + commas[4] > 0.01, 'the commas of the ends are a filled print of their own (the page\'s own drawing, chainmail unticked)', `(${commas.map((x) => (x * 100).toFixed(1)).join(' ')} %)`);
-    ok(await C.evaluate(() => { const c = window.fn.model(); return window.fn.state().print === 'chain' && !document.getElementById('print').disabled; }) && await C.evaluate(() => { document.querySelector('.chip[data-sig="oo"]').click(); return true; }) && (await C.waitForTimeout(600), true) && await C.evaluate(() => (window.fn.collar() || []).filter(Boolean).length === 4 && !document.getElementById('print').disabled), 'a surface with no cone point (oo) has its chainmail too: four rims');
-    await C.context().close();
-    // his ask, Mon 30 Nov 2026: "use different colors for the dashed line connecting the two points I selected and the cut
-    // that separates them. Use the same color for the dashed line of the cut and the button which says Cut"
-    const Q = (await open({ viewport: { width: 1440, height: 900 } }, 'k=33333')).page;
-    const accent = () => Q.evaluate(() => { const d = window.fn.shot().data; let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - 15) + Math.abs(d[i + 1] - 118) + Math.abs(d[i + 2] - 110) < 30) n++; return n; });
-    const none = await accent();
-    await Q.evaluate(() => { window.fn.choose({ f: 0 }); window.fn.choose({ f: 1 }); }); await Q.waitForTimeout(500);
-    const pending = await accent();
-    ok(pending - none > 300 && await Q.evaluate(() => { const b = getComputedStyle(document.getElementById('cut')).backgroundColor.match(/\d+/g).map(Number); return Math.abs(b[0] - 15) + Math.abs(b[1] - 118) + Math.abs(b[2] - 110) < 6 && !document.getElementById('cut').disabled; }), 'with two chosen, the cut round them is dashed in the colour of the Cut button (the arc between them stays in ink)', `(${pending - none} pixels of that colour appear in the pattern)`);
-    await Q.context().close();
-  }
-  // ---- his two reports of Mon 30 Nov 2026, each with its address, on oo33 with the chainmail:
-  //   "small changes in handle 3: the orange things just pop out of nowhere ... More generally, when moving handles, I
-  //    need to make sure there are no abrupt changes"; "moving the 2 controls doesn't seem to do anything";
-  //   "the disk golden ribbons in the center appear and disappear randomly"
-  {
-    const FIRST = 'k=oo33&p=bBc.0ad.cde.e1A&c=2_0.264_1_o0/2_0_2_o1/3.6_0.13428_0/2.17_-0.218_3/7.10763_-0.22626_0&print=chain&a=1.703_-1.8401_-0.1832_0.5611_0_0&v=2_2.9458910147_1.0816600607_3.0690270852&eye=0.008_-0.115_1&g=A1bBd-x-nfs2xrrfe9at000r0011rinzr02ejmgpuqxfr7eo3prph.da0-0-zzzi00r0062y74gpzy9dqjn4xhw_a6swb000dv6m';
-    const SECOND = 'k=oo33&p=0ac.B1d.dce.beA&c=2_-0.09159_1_o0/2_0.307_2_o1/7.38466_0.5_3/7.38466_-0.054_4/7.1315_-0.402_5&print=chain&a=1.703_-2.4858_-0.1832_0_0_-0.1832&v=2_0_0_-0.3288656644&eye=0.105_0.245_1&g=cde-x-rnco4prjef6ee1nquffvp19jqv3.ca0-0-zzzi00r0062y74hpzy9dqjn4xhx.d1B-0-zzzi00r009ug2pryuy6a7qxaqx1.eAb-0-zzzi00r008k42borrt8k4kktrx0_awpbbwpbc3jvd3jvexq4';
-    /** Move one slider of a card step by step; for every step, what part of the Pattern pane's pixels changed. */
-    const steps = (pg, card, row, from, to, n) => pg.evaluate(([card, row, from, to, n]) => {
-      const el = document.querySelectorAll('.card')[card].querySelectorAll('input[type=range]')[row], out = [];
-      const put = (v) => { el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); return window.fn.shot().data; };
-      let prev = put(from).slice();
-      for (let i = 1; i <= n; i++) { const d = put(from + ((to - from) * i) / n); let c = 0; for (let j = 0; j < d.length; j += 4) if (Math.abs(prev[j] - d[j]) + Math.abs(prev[j + 1] - d[j + 1]) + Math.abs(prev[j + 2] - d[j + 2]) > 40) c++; out.push(c / (d.length / 4)); prev = d.slice(); }
-      // (and the same value once more: nothing may change)
-      const again = put(to); let c = 0; for (let j = 0; j < again.length; j += 4) if (Math.abs(prev[j] - again[j]) + Math.abs(prev[j + 1] - again[j + 1]) + Math.abs(prev[j + 2] - again[j + 2]) > 40) c++;
-      el.dispatchEvent(new Event('change', { bubbles: true }));
-      return { out, still: c };
-    }, [card, row, from, to, n]);
-    const even = (r) => { const s = r.out.slice().sort((a, b) => a - b), med = s[Math.floor(s.length / 2)], top = s[s.length - 1]; return { med, top, ok: r.still === 0 && med > 0 && top < 2.2 * med + 0.002 && top < 0.15, say: `(a step changes ${(100 * med).toFixed(2)} % of the pane, ${(100 * top).toFixed(2)} % at most)` }; };
-    const reach = (pg) => pg.evaluate(() => (window.fn.collar() || []).map((c) => (c ? c.reach : 9)));
-    const F1 = (await open({ viewport: { width: 1440, height: 1000 } }, FIRST)).page;
-    await F1.waitForTimeout(500);
-    const r1 = await reach(F1);
-    ok((await state(F1)).print === 'chain' && r1.length === 6 && Math.max(...r1) < 2.6, 'his first state: no collar stands farther than 2.6 off its feature (the collar of o2- stood 4.5 off, across the whole disc)', `(${r1.map((x) => x.toFixed(2)).join(' ')})`);
-    let ev = even(await steps(F1, 2, 1, 0.24, 0.29, 50));
-    ok(ev.ok, 'the Twist of its cut 3 from 0.24 to 0.29, a thousandth at a time: every step moves the picture a little, and none more than the others', ev.say);
-    ev = even(await steps(F1, 2, 0, 2.17, 2.6, 43));
-    ok(ev.ok, 'and so does every hundredth of its Length', ev.say);
-    // card 2 is the waist of the second handle, at the rim of the picture: its sliders showed nothing
-    const waist2 = (await state(F1)).cuts[1].id, offBefore = await F1.evaluate((id) => { let best = 9; for (const l of window.fn.scene().lines) if (String(l.c) === String(id)) best = Math.min(best, Math.asinh(Math.abs(l.n[2]))); return best; }, waist2);
-    await F1.evaluate((id) => { const el = document.getElementById('tw' + id); el.value = '0.01'; el.dispatchEvent(new Event('input', { bubbles: true })); }, waist2);
-    await F1.waitForTimeout(80);
-    const going = (await state(F1)).gliding;
-    await rest(F1);
-    const offAfter = await F1.evaluate((id) => { let best = 9; for (const l of window.fn.scene().lines) if (String(l.c) === String(id)) best = Math.min(best, Math.asinh(Math.abs(l.n[2]))); return best; }, waist2);
-    ok(offBefore > 1.5 && going === waist2 && offAfter < 0.05 && /slid/.test(await F1.textContent('#status')), 'the Twist of its card 2 (a handle\'s waist at the rim of the picture) is moved: the picture slides to that waist', `(its line passed ${offBefore.toFixed(2)} from the centre, and passes ${offAfter.toFixed(3)})`);
-    ev = even(await steps(F1, 1, 1, 0.01, 0.06, 25));
-    ok(ev.ok && ev.med > 0.002, 'and there its Twist shows: the collars of the handle\'s two ends slide past each other, evenly', ev.say);
-    await F1.context().close();
-    const F2 = (await open({ viewport: { width: 1440, height: 1000 } }, SECOND)).page;
-    await F2.waitForTimeout(500);
-    const r2 = await reach(F2);
-    ok(r2.length === 6 && Math.max(...r2) < 2.6, 'his second state: no collar stands farther than 2.6 off its feature either (golden ribbons ran straight through the middle)', `(${r2.map((x) => x.toFixed(2)).join(' ')})`);
-    ev = even(await steps(F2, 2, 1, 0.5, 0.45, 50));
-    ok(ev.ok, 'the Twist of its cut 3, a thousandth at a time: even steps', ev.say);
-    ev = even(await steps(F2, 3, 1, -0.054, 0, 27));
-    ok(ev.ok, 'the Twist of its cut 4: even steps', ev.say);
-    // a cut made 7.38 long: its Length slider reaches that far, and the engine snapped it to 7 at the first touch
-    ev = even(await steps(F2, 2, 0, 7.38, 7.2, 18));
-    const len3 = (await state(F2)).cuts[2].len;
-    ok(ev.ok && Math.abs(len3 - 7.2) < 0.006 && (await F2.locator('.card').nth(2).locator('output').first().textContent()) === '7.20', 'its cut 3 is 7.38 long: the Length slider takes it down a hundredth at a time (it snapped to 7.00 at the first touch)', ev.say);
-    // Every slider of that state from one end of its run to the other. (With the Length of its card 5 near 1, three
-    // cuts 7 long round a short one, the walk of a feature's neighbours did not end: the page would have stopped there.)
-    const full = await F2.evaluate(() => {
-      const out = [];
-      for (const card of document.querySelectorAll('.card')) for (const el of card.querySelectorAll('input[type=range]')) {
-        const lo = Number(el.min), hi = Number(el.max), v0 = Number(el.value);
-        let worst = 0;
-        for (let i = 0; i <= 24; i++) { el.value = String(hi + ((lo - hi) * i) / 24); const t = performance.now(); el.dispatchEvent(new Event('input', { bubbles: true })); window.fn.shot(); worst = Math.max(worst, performance.now() - t); }
-        el.value = String(v0); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
-        out.push(worst);
-      }
-      const c = window.fn.collar() || [];
-      return { out, reach: c.map((p) => (p ? p.reach : 9)), finite: window.fn.model().st.view.every(Number.isFinite) };
-    });
-    ok(full.out.length === 10 && Math.max(...full.out) < 1500 && full.finite && Math.max(...full.reach) < 3.4, 'every slider of that state dragged from one end of its run to the other and back: the page keeps up, and the collars are as they were', `(the slowest step, drawn and read back: ${Math.max(...full.out).toFixed(0)} ms)`);
-    await F2.context().close();
-  }
-  // ---- his note, Tue 1 Dec 2026: "There is some rotation drift in the visualizer where, if I draw circles and drag it
-  // in circles, the image is rotated. Is it possible to change it so that it doesn't get rotated?" Every step of a drag
-  // was a slide of its own, and slides round a circle add up to a turn by the circle's area: 34 degrees for a circle of
-  // 100 px in radius. In either print: two fingers on the trackpad round a circle, then a drag round one.
+    const c = window.fn.collar() || [];
+    return { out, reach: c.map((p) => (p ? p.reach : 9)), finite: window.fn.model().st.view.every(Number.isFinite) };
+  });
+  ok(full.out.length === 10 && Math.max(...full.out) < 1500 && full.finite && Math.max(...full.reach) < 3.4, 'every slider of that state dragged from one end of its run to the other and back: the page keeps up, and the collars are as they were', `(the slowest step, drawn and read back: ${Math.max(...full.out).toFixed(0)} ms)`);
+  await F2.context().close();
+}, 14);
+
+section('his note, Tue 1 Dec 2026: "There is some rotation drift in the visualizer where, if I draw circles and drag it in circles, the image is rotated"', async () => {
   for (const mode of ['', '&print=commas']) {
     const G = (await open({ viewport: { width: 1440, height: 900 } }, 'k=o33' + mode, true)).page, name = mode ? 'the commas' : 'the chainmail';
-    await G.waitForTimeout(600);
+    await waitFrames(G, 2);
     const gb = await G.locator('.stage-disc').boundingBox(), mx = gb.x + gb.width / 2, my = gb.y + gb.height / 2;
     // how the pattern lies in the picture: where two of its points are (the page may stand on other pants afterwards)
     // (every copy of the first cone point within 2.6 of the middle; "moved": how far the farthest of them is from the nearest copy afterwards)
@@ -724,7 +790,7 @@ try {
       return { half, on: el.id };
     }, [mx + 30, my - 20, N, rw]);
     let half = moved(start, swipe.half);
-    await rest(G); await G.waitForTimeout(400);
+    await settled(G);
     await snap(G, 'loop1');
     const offW = moved(start, await lie()), dW = await diff(G, 'loop0', 'loop1');
     ok(half > 0.3 && offW < 0.004 && dW < 0.01, `${name}: two fingers round a circle on the trackpad, and the pattern is back where it was, not turned`, `(half-way it was ${half.toFixed(2)} off; at the end ${offW.toExponential(1)}, ${(dW * 100).toFixed(2)} % of the pixels differ)`);
@@ -735,252 +801,251 @@ try {
     await G.mouse.move(sx, sy); await G.mouse.down();
     for (let i = 1; i <= 48; i++) { const a1 = (2 * Math.PI * i) / 48; await G.mouse.move(sx + rd * (Math.cos(a1) - 1), sy + rd * Math.sin(a1)); await G.waitForTimeout(8); if (i === 24) half = moved(begin, await lie()); }
     await G.waitForTimeout(160); await G.mouse.up();
-    await rest(G); await G.waitForTimeout(400);
+    await settled(G);
     await snap(G, 'loop2');
     const offD = moved(begin, await lie()), dD = await diff(G, 'loop1b', 'loop2');
     ok(half > 0.3 && offD < 0.004 && dD < 0.01 && (await state(G)).sel.length === 0, `${name}: a drag round a circle, and the pattern is back where it was, not turned`, `(half-way it was ${half.toFixed(2)} off; at the end ${offD.toExponential(1)}, ${(dD * 100).toFixed(2)} % of the pixels differ)`);
     await G.context().close();
   }
-  // ---- his second note on it, Tue 1 Dec 2026, with the state it happened on: "there's drift when I do drag in circles
-  // on poincare plane, make sure there's no drift ... meaning the angle gets rotated over time". The first cure held
-  // one stroke to one slide: a stroke across most of the disc began afresh on the way (87 to 177 degrees a round on
-  // that state), every new stroke began afresh (26 degrees for a round of four), and so did a round of the fingers too
-  // wide for one swipe. Now the picture is, always, the one it was put up with slid through the middle of the disc.
-  {
-    const HY = await import(path.join(here, '..', 'src', 'hyp.js'));
-    const HIS = 'k=3333&p=01a.a23&c=2.63392_0_0&v=1_2.6628104208_0.8801066194_-1.2177852969&eye=-0.077_-0.025_1';
-    const frame2 = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(0)))));
-    const conesOf = (page, reach) => page.evaluate((reach) => { window.fn.shot(); return window.fn.scene().cones.filter((c) => !c.port && c.p[2] < Math.cosh(reach)).map((c) => [c.f, c.p[0], c.p[1], c.p[2]]); }, reach);
-    const dH = (p, q) => Math.acosh(Math.max(1, p[2] * q[2] - p[0] * q[0] - p[1] * q[1]));
-    /** Is the pattern the one the page was put up with (start: its cone points then), slid through the middle of the disc with no turn in it? */
-    const slidOnly = async (page, start) => {
-      const mid = await page.evaluate(() => window.fn.home()), B = HY.homeSlide(mid), now = await conesOf(page, 9);
-      let worst = 0, seen = 0;
-      for (const c of start) { const q = HY.apply(B, c.slice(1)); if (!(q[2] < Math.cosh(3))) continue; seen++; let bd = 9; for (const d of now) if (d[0] === c[0]) bd = Math.min(bd, dH(d.slice(1), q)); worst = Math.max(worst, bd); }
-      return { worst, seen, far: 2 * Math.acosh(Math.max(1, mid[2])) };
-    };
-    /** how far the pattern is from where it was: every cone point that was near the middle against the nearest copy now */
-    const offFrom = async (page, start) => { const now = await conesOf(page, 9); return Math.max(...start.map((c) => Math.min(...now.filter((d) => d[0] === c[0]).map((d) => dH(d.slice(1), c.slice(1)))))); };
-    for (const mode of ['', '&print=commas']) {
-      const D = (await open({ viewport: { width: 1440, height: 900 } }, HIS + mode, true)).page, name = mode ? 'the commas' : 'the chainmail';
-      await D.waitForTimeout(600);
-      const g = await D.evaluate(() => { const r = document.querySelector('.stage-disc').getBoundingClientRect(); return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, R: Math.max(10, (0.94 * Math.min(r.width, r.height)) / 2) }; });
-      const px = (z) => [g.cx + g.R * z[0], g.cy - g.R * z[1]];
-      const start = await conesOf(D, 2.4);
-      await snap(D, 'drift0');
-      // a stroke round a circle of 0.75 of the disc's radius about its middle, twice, never let go: 4 across, and
-      // the first cure began afresh at 2.6
-      { const N = 60, at = (i) => [0.75 * Math.cos((2 * Math.PI * i) / N), 0.75 * Math.sin((2 * Math.PI * i) / N)];
-        await D.mouse.move(...px(at(0))); await D.mouse.down();
-        let half = 0;
-        for (let i = 1; i <= 2 * N; i++) { await D.mouse.move(...px(at(i))); await frame2(D); if (i === N / 2) half = await offFrom(D, start); }
-        await D.waitForTimeout(200); await D.mouse.up(); await rest(D); await D.waitForTimeout(300);
-        await snap(D, 'drift1');
-        const off = await offFrom(D, start), dp = await diff(D, 'drift0', 'drift1');
-        ok(start.length >= 6 && half > 1 && off < 1e-4 && dp < 0.01 && (await state(D)).sel.length === 0, `${name}, on the state he sent: a stroke twice round a circle across the disc (0.75 of its radius), and the pattern is back where it was, not turned`, `(half-way it was ${half.toFixed(2)} off; at the end ${off.toExponential(1)}, ${(dp * 100).toFixed(2)} % of the pixels differ)`);
-      }
-      // three rounds of four strokes round a square, each let go at rest and picked up at the same place of the screen
-      { const from = [0.1, 0.1];
-        for (let round = 0; round < 3; round++) for (const mv of [[0.3, 0], [0, 0.3], [-0.3, 0], [0, -0.3]]) {
-          await D.mouse.move(...px(from)); await D.mouse.down();
-          for (let i = 1; i <= 10; i++) { await D.mouse.move(...px([from[0] + (mv[0] * i) / 10, from[1] + (mv[1] * i) / 10])); await frame2(D); }
-          await D.waitForTimeout(110); await D.mouse.up(); await frame2(D);
-        }
-        await rest(D); await D.waitForTimeout(300);
-        const h = await slidOnly(D, start);
-        ok(h.seen >= 4 && h.worst < 1e-4, `${name}: three rounds of four strokes round a square, each let go: the pattern is the one he opened slid through the middle, with no turn in it`, `(${h.seen} cone points within ${h.worst.toExponential(1)} of where that puts them; its middle ${h.far.toFixed(2)} from where it was)`);
-      }
-      // a round of the fingers too wide for one swipe (500 px of scroll in radius): not turned either. (Since Wed
-      // 2 Dec 2026 a swipe that follows a drag takes its bearings where it sets out: from then on the picture is
-      // home slid through the middle, and home is the picture as it stood after the swipe's first step. So home is
-      // read three frames into the round, and must be the same picture when the round is over.)
-      { const N = 60, rw = 500;
-        const early = await D.evaluate(async ([x, y, N, rw]) => {
-          const el = document.elementFromPoint(x, y), fr = () => new Promise((r) => requestAnimationFrame(() => r()));
-          let early = null;
-          for (let i = 1; i <= N; i++) {
-            const a0 = (2 * Math.PI * (i - 1)) / N, a1 = (2 * Math.PI * i) / N;
-            el.dispatchEvent(new WheelEvent('wheel', { deltaX: rw * (Math.cos(a1) - Math.cos(a0)), deltaY: rw * (Math.sin(a1) - Math.sin(a0)), clientX: x, clientY: y, bubbles: true, cancelable: true }));
-            await fr();
-            if (i === 3) { window.fn.shot(); early = { mid: window.fn.home(), cones: window.fn.scene().cones.filter((c) => !c.port && c.p[2] < Math.cosh(9)).map((c) => [c.f, c.p[0], c.p[1], c.p[2]]) }; }
-          }
-          return early;
-        }, [g.cx + 30, g.cy - 20, N, rw]);
-        await rest(D); await D.waitForTimeout(300);
-        const back = HY.inv(HY.homeSlide(early.mid)), homeThen = early.cones.map((c) => [c[0], ...HY.apply(back, c.slice(1))]).filter((c) => c[3] < Math.cosh(4));
-        const h = await slidOnly(D, homeThen);
-        ok(homeThen.length >= 6 && h.seen >= 2 && h.worst < 1e-4, `${name}: two fingers round a circle too wide for one swipe: not turned either`, `(${h.seen} cone points within ${h.worst.toExponential(1)}; the middle ${h.far.toFixed(2)} from where its bearings were taken)`);
-      }
-      // Centre, and the picture of the bare address is there; a drag from it is a slide through the middle again
-      await D.click('#reset2'); await rest(D); await D.waitForTimeout(250);
-      ok((await D.evaluate(() => { const h = window.fn.home(); return Math.hypot(h[0], h[1]) < 1e-12 && Math.abs(h[2] - 1) < 1e-12; })), `${name}: Centre makes the picture it gives the home of the next drags`);
-      if (mode) {
-        // the commas are drawn by the pane of Two features, two handles: its hands are this page's now
-        const home0 = await conesOf(D, 2.4);
-        await D.focus('#p2');
-        for (let round = 0; round < 3; round++) for (const key of ['ArrowRight', 'ArrowUp', 'ArrowLeft', 'ArrowDown']) { await D.keyboard.press(key); await frame2(D); }
-        await rest(D); await D.waitForTimeout(250);
-        const hk = await slidOnly(D, home0), movedK = await offFrom(D, home0);
-        ok(hk.seen >= 4 && hk.worst < 1e-4 && hk.far > 0.02 && movedK > 0.02, `${name}: the arrow keys round a square, three times: the pattern has moved and is not turned`, `(${hk.seen} cone points within ${hk.worst.toExponential(1)}; the middle ${hk.far.toFixed(2)} from where it was)`);
-        await D.keyboard.press('Home'); await rest(D); await D.waitForTimeout(250);
-        ok((await offFrom(D, home0)) < 1e-6, `${name}: Home centres it`);
-        // a drag let go while it moves continues with two-finger-drag inertia (the hand's moves are made up in
-        // the page, 6 px every 10 ms, so that its speed does not hang on how fast this script is served)
-        const co = await D.evaluate(async ([x, y]) => {
-          const el = document.elementFromPoint(x, y), wait = (ms) => new Promise((r) => setTimeout(r, ms));
-          const ev = (type, dx, dy) => el.dispatchEvent(new PointerEvent(type, { pointerId: 31, pointerType: 'mouse', isPrimary: true, clientX: x + dx, clientY: y + dy, bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
-          ev('pointerdown', 0, 0);
-          for (let i = 1; i <= 10; i++) { ev('pointermove', 6 * i, -i); await wait(10); }
-          ev('pointerup', 60, -10);
-          return { at: window.fn.place(), going: window.fn.state().moving };
-        }, [g.cx - 60, g.cy + 10]);
-        await rest(D); await D.waitForTimeout(300);
-        const coasted = dH(co.at, await D.evaluate(() => window.fn.place()));
-        ok(coasted > 0.3 && coasted < 5 && co.going, `${name}: a drag let go while it moves continues with inertia`, `(${coasted.toFixed(3)} after the hand let go)`);
-        // the pane lays the print and this page draws the names over it: after all that they are still one picture
-        { const gp = await D.evaluate(() => window.fn.paneGap()); ok(gp && gp.gap < 1e-6, `${name}: after the drags, the keys and the fling the pane's print lies under this page's names`, gp ? `(${gp.gap.toExponential(1)} apart)` : ''); }
-        // slid far by the page, the pane is handed its tile where the page now stands: its own view stays small
-        await D.mouse.move(g.cx, g.cy);
-        let gapMax = 0, gapFar = 0, builds0 = (await D.evaluate(() => window.fn.paneGap())).builds, builds1 = builds0;
-        for (let sw = 0; sw < 8; sw++) {
-          for (let i = 0; i < 10; i++) { await D.mouse.wheel(70, -18); await D.waitForTimeout(10); }
-          await rest(D);
-          const gp = await D.evaluate(() => window.fn.paneGap());
-          gapMax = Math.max(gapMax, gp ? gp.gap : 1); gapFar = Math.max(gapFar, gp ? gp.far : 0); builds1 = gp ? gp.builds : builds1;
-        }
-        await D.waitForTimeout(400);
-        // (the page stands on another pair of pants every two units or so; the pane is handed its tile anew far less often)
-        ok(gapMax < 1e-6 && gapFar > 2 && builds1 - builds0 < 14, `${name}: swipe after swipe, the pane's print stays under this page's names`, `(${gapMax.toExponential(1)} apart at most; its tile handed anew ${builds1 - builds0} times in some 40 of the way, its mark up to ${gapFar.toFixed(1)} off)`);
-        const far = await D.evaluate(() => { const v = window.fn.paneApi().getView(); return { V: Math.max(...v.V.map(Math.abs)), on: window.fn.state().pane }; });
-        const hf = await D.evaluate(() => { window.fn.shot(); const sc = window.fn.scene(); return sc.cones.length; });
-        ok(far.on && far.V < 80 && hf > 20 && (await inked(D, 'c2')) > 6, `${name}: slid some 40 away by swipes, the pane's own view stays small (left to grow it drew noise from 15 away)`, `(its largest entry ${far.V.toFixed(1)})`);
-        // and its picture there is the pattern: it is the one Centre gives, once centred
-        await D.click('#reset2'); await rest(D); await D.waitForTimeout(400);
-        ok((await offFrom(D, home0)) < 1e-6, `${name}: and Centre brings the opening picture back from there`);
-      } else {
-        // in the chainmail a mouse drag let go while moving runs on with inertia; rested before release, it stops strictly
-        await D.mouse.move(g.cx - 60, g.cy + 10); await D.mouse.down();
-        for (let i = 1; i <= 8; i++) { await D.mouse.move(g.cx - 60 + 14 * i, g.cy + 10 - 3 * i); await D.waitForTimeout(12); }
-        await D.mouse.up(); await frame2(D);
-        const going = (await state(D)).moving;
-        const atUp = await D.evaluate(() => window.fn.place());
-        await rest(D);
-        const movedAfter = dH(atUp, await D.evaluate(() => window.fn.place()));
-        ok(going && movedAfter > 0.3, `${name}: a mouse drag let go while moving runs on with inertia`, `(${movedAfter.toFixed(3)} after release)`);
-        await D.click('#reset2'); await rest(D);
-        await D.mouse.move(g.cx - 60, g.cy + 10); await D.mouse.down();
-        for (let i = 1; i <= 8; i++) { await D.mouse.move(g.cx - 60 + 14 * i, g.cy + 10 - 3 * i); await D.waitForTimeout(12); }
-        await D.waitForTimeout(200);
-        await D.mouse.up(); await frame2(D);
-        const goingRest = (await state(D)).moving;
-        const atRestUp = await conesOf(D, 2); await D.waitForTimeout(200);
-        const after = await offFrom(D, atRestUp);
-        ok(!goingRest && after < 1e-6, `${name}: a mouse drag rested before release stops where placed`, `(${after.toExponential(1)})`);
-      }
-      // a second finger lands while the first drags, and the first lifts: nothing moves until one alone is left, and
-      // then from where that one is (the picture used to jump there, from where the finger that lifted had been).
-      // (A finger's moves are played out over the frames that follow, as a swipe's are: the picture is looked at
-      // once what the first finger asked for before the second landed has been made.)
-      await D.click('#reset2'); await rest(D); await D.waitForTimeout(250);
-      { const r = await D.evaluate(async ([cx, cy, R]) => {
-          const el = document.elementFromPoint(cx, cy), fr = () => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => res())));
-          const ev = (type, id, z) => el.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === 41, clientX: cx + R * z[0], clientY: cy - R * z[1], bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
-          const view = () => window.fn.model().st.root + '|' + window.fn.model().st.view.join();
-          const v = [view()];
-          ev('pointerdown', 41, [0, 0]);
-          for (let i = 1; i <= 6; i++) { ev('pointermove', 41, [0.05 * i, 0]); await fr(); }
-          ev('pointerdown', 42, [-0.5, 0.4]); await fr();
-          for (let i = 0; i < 120 && window.fn.state().moving; i++) await fr();
-          v.push(view());
-          for (let i = 1; i <= 4; i++) { ev('pointermove', 41, [0.3 + 0.03 * i, 0.02 * i]); ev('pointermove', 42, [-0.5 - 0.03 * i, 0.4]); await fr(); }
-          v.push(view());
-          ev('pointerup', 41, [0.42, 0.08]); await fr();
-          v.push(view());
-          for (let i = 1; i <= 6; i++) { ev('pointermove', 42, [-0.62 + 0.04 * i, 0.4]); await fr(); }
-          v.push(view());
-          await new Promise((res) => setTimeout(res, 120));
-          ev('pointerup', 42, [-0.38, 0.4]); await fr();
-          return { v, sel: window.fn.state().sel.length };
-        }, [g.cx, g.cy, g.R]);
-        ok(r.v[0] !== r.v[1] && r.v[1] === r.v[2] && r.v[2] === r.v[3] && r.v[3] !== r.v[4] && r.sel === 0, `${name}: a second finger lands while the first drags, and the first lifts: nothing moves and nothing jumps; the finger left then drags on from where it is`);
-      }
-      await rest(D);
-      await D.context().close();
-      // The slide to a cut (the target on a card) goes by the same rule. It was a plain slide that made where it
-      // ended the picture's new home: slides and drags taken in turn then left the picture turned a little more
-      // each time. On a surface with three cuts: to each cut in turn with drags between, three times round.
-      { const G = (await open({ viewport: { width: 1440, height: 900 } }, 'k=234567' + mode, true)).page;
-        await G.waitForTimeout(500);
-        await G.evaluate(() => { window.fn.choose({ f: 0 }); window.fn.choose({ f: 1 }); window.fn.cut(); }); await rest(G);
-        await G.evaluate(() => { const st = window.fn.state(); window.fn.choose({ c: st.cuts[0].id }); window.fn.choose({ f: 2 }); window.fn.cut(); }); await rest(G);
-        await G.evaluate(() => { window.fn.choose({ f: 3 }); window.fn.choose({ f: 4 }); window.fn.cut(); }); await rest(G);
-        await G.click('#reset2'); await rest(G); await G.waitForTimeout(250);
-        const ids = (await state(G)).cuts.map((c) => c.id), start = await conesOf(G, 3.2);
-        const gg = await G.evaluate(() => { const r = document.querySelector('.stage-disc').getBoundingClientRect(); return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, R: Math.max(10, (0.94 * Math.min(r.width, r.height)) / 2) }; });
-        const stroke = async (z0, z1) => { const at = (z) => [gg.cx + gg.R * z[0], gg.cy - gg.R * z[1]]; await G.mouse.move(...at(z0)); await G.mouse.down(); for (let i = 1; i <= 8; i++) { await G.mouse.move(...at([z0[0] + ((z1[0] - z0[0]) * i) / 8, z0[1] + ((z1[1] - z0[1]) * i) / 8])); await frame2(G); } await G.waitForTimeout(110); await G.mouse.up(); await rest(G); };
-        let worst = 0, gap = 0, seen = 9, far = 0, slides = 0;
-        for (let round = 0; round < 3; round++) for (const id of ids) {
-          await G.evaluate((id) => window.fn.show(id), id); await rest(G); await G.waitForTimeout(200);
-          slides++;
-          gap = Math.max(gap, await G.evaluate((id) => { window.fn.shot(); const ls = window.fn.scene().lines.filter((l) => String(l.c) === String(id)); return ls.length ? Math.min(...ls.map((l) => Math.asinh(Math.abs(l.n[2])))) : 9; }, id));
-          let h = await slidOnly(G, start); worst = Math.max(worst, h.worst); seen = Math.min(seen, h.seen); far = Math.max(far, h.far);
-          await stroke([0.1, 0.05], [0.45, -0.2]); await stroke([0.2, -0.3], [-0.25, 0.3]);
-          h = await slidOnly(G, start); worst = Math.max(worst, h.worst); seen = Math.min(seen, h.seen);
-        }
-        ok(ids.length === 3 && seen >= 1 && worst < 1e-4, `${name}: slides to three cuts and drags, taken in turn (${slides} slides, ${2 * slides} drags): the pattern is still the centred one slid through the middle, turned by nothing`, `(within ${worst.toExponential(1)}; its middle up to ${far.toFixed(2)} from where it was)`);
-        ok(gap < 0.01, `${name}: and every slide ends with its cut through the middle`, `(${gap.toFixed(4)} off at most)`);
-        await G.context().close();
-      }
+}, 14);
+// ---- his second note on it, Tue 1 Dec 2026, with the state it happened on: "there's drift when I do drag in circles
+// on poincare plane, make sure there's no drift ... meaning the angle gets rotated over time". The first cure held
+// one stroke to one slide: a stroke across most of the disc began afresh on the way (87 to 177 degrees a round on
+// that state), every new stroke began afresh (26 degrees for a round of four), and so did a round of the fingers too
+// wide for one swipe. Now the picture is, always, the one it was put up with slid through the middle of the disc.
+function secondNoteHelpers() {
+  const HIS = 'k=3333&p=01a.a23&c=2.63392_0_0&v=1_2.6628104208_0.8801066194_-1.2177852969&eye=-0.077_-0.025_1';
+  const frame2 = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(0)))));
+  const conesOf = (page, reach) => page.evaluate((reach) => { window.fn.shot(); return window.fn.scene().cones.filter((c) => !c.port && c.p[2] < Math.cosh(reach)).map((c) => [c.f, c.p[0], c.p[1], c.p[2]]); }, reach);
+  const dH = (p, q) => Math.acosh(Math.max(1, p[2] * q[2] - p[0] * q[0] - p[1] * q[1]));
+  const slidOnly = async (page, start) => {
+    const mid = await page.evaluate(() => window.fn.home()), B = HY.homeSlide(mid), now = await conesOf(page, 9);
+    let worst = 0, seen = 0;
+    for (const c of start) { const q = HY.apply(B, c.slice(1)); if (!(q[2] < Math.cosh(3))) continue; seen++; let bd = 9; for (const d of now) if (d[0] === c[0]) bd = Math.min(bd, dH(d.slice(1), q)); worst = Math.max(worst, bd); }
+    return { worst, seen, far: 2 * Math.acosh(Math.max(1, mid[2])) };
+  };
+  const offFrom = async (page, start) => { const now = await conesOf(page, 9); return Math.max(...start.map((c) => Math.min(...now.filter((d) => d[0] === c[0]).map((d) => dH(d.slice(1), c.slice(1)))))); };
+  return { HIS, frame2, conesOf, dH, slidOnly, offFrom };
+}
+
+async function runSecondNoteMain(mode) {
+  const { HIS, frame2, conesOf, dH, slidOnly, offFrom } = secondNoteHelpers();
+  const D = (await open({ viewport: { width: 1440, height: 900 } }, HIS + mode, true)).page, name = mode ? 'the commas' : 'the chainmail';
+  await waitFrames(D, 2);
+  const g = await D.evaluate(() => { const r = document.querySelector('.stage-disc').getBoundingClientRect(); return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, R: Math.max(10, (0.94 * Math.min(r.width, r.height)) / 2) }; });
+  const px = (z) => [g.cx + g.R * z[0], g.cy - g.R * z[1]];
+  const start = await conesOf(D, 2.4);
+  await snap(D, 'drift0');
+  // a stroke round a circle of 0.75 of the disc's radius about its middle, twice, never let go: 4 across, and
+  // the first cure began afresh at 2.6
+  { const N = 60, at = (i) => [0.75 * Math.cos((2 * Math.PI * i) / N), 0.75 * Math.sin((2 * Math.PI * i) / N)];
+    await D.mouse.move(...px(at(0))); await D.mouse.down();
+    let half = 0;
+    for (let i = 1; i <= 2 * N; i++) { await D.mouse.move(...px(at(i))); await frame2(D); if (i === N / 2) half = await offFrom(D, start); }
+    await D.waitForTimeout(200); await D.mouse.up(); await settled(D);
+    await snap(D, 'drift1');
+    const off = await offFrom(D, start), dp = await diff(D, 'drift0', 'drift1');
+    ok(start.length >= 6 && half > 1 && off < 1e-4 && dp < 0.01 && (await state(D)).sel.length === 0, `${name}, on the state he sent: a stroke twice round a circle across the disc (0.75 of its radius), and the pattern is back where it was, not turned`, `(half-way it was ${half.toFixed(2)} off; at the end ${off.toExponential(1)}, ${(dp * 100).toFixed(2)} % of the pixels differ)`);
+  }
+  // three rounds of four strokes round a square, each let go at rest and picked up at the same place of the screen
+  { const from = [0.1, 0.1];
+    for (let round = 0; round < 3; round++) for (const mv of [[0.3, 0], [0, 0.3], [-0.3, 0], [0, -0.3]]) {
+      await D.mouse.move(...px(from)); await D.mouse.down();
+      for (let i = 1; i <= 10; i++) { await D.mouse.move(...px([from[0] + (mv[0] * i) / 10, from[1] + (mv[1] * i) / 10])); await frame2(D); }
+      await D.waitForTimeout(110); await D.mouse.up(); await frame2(D);
     }
+    await settled(D);
+    const h = await slidOnly(D, start);
+    ok(h.seen >= 4 && h.worst < 1e-4, `${name}: three rounds of four strokes round a square, each let go: the pattern is the one he opened slid through the middle, with no turn in it`, `(${h.seen} cone points within ${h.worst.toExponential(1)} of where that puts them; its middle ${h.far.toFixed(2)} from where it was)`);
   }
-  // ---- the simplified page (his ask, Tue 1 Dec 2026: "create a simplified page and an animation video suitable for
-  // twitter illustrating how to use this"): the same script under another template, three steps over the pictures
-  const simpleUrl = opt.url ? (/fenchel-nielsen-cut\.html/.test(base) ? base.replace('fenchel-nielsen-cut.html', 'fenchel-nielsen-simple.html') : '') : base.replace(/index\.html$/, 'simple.html'); // (kept by check-part)
-  if (simpleUrl) {
-    const sctx = await browser.newContext({ viewport: { width: 720, height: 720 } }), S = await sctx.newPage();
-    S.on('console', (msg) => { if (msg.type() === 'error' && !/favicon/.test(msg.text())) errors.push('simple: ' + msg.text()); });
-    S.on('pageerror', (e) => errors.push('simple: ' + e.message));
-    await S.goto(simpleUrl, { waitUntil: 'load' });
-    await S.waitForFunction(() => window.fn && window.fn.state); await S.waitForTimeout(500);
-    const stepOn = () => S.evaluate(() => [...document.querySelectorAll('#steps li')].filter((li) => li.dataset.on === 'true').map((li) => li.dataset.step).join());
-    const seen = (sel) => S.evaluate((sel) => [...document.querySelectorAll(sel)].filter((el) => el.getClientRects().length > 0).length, sel);
-    let ss = await state(S);
-    ok(ss.sig === '3333' && ss.print === 'chain' && !ss.pane && (await S.locator('h1').textContent()) === 'Cut a surface into pairs of pants' && (await stepOn()) === '1' && (await seen('#steps li')) === 3, 'the simplified page opens on 3333 in the chainmail, with three steps over it, the first one lit');
-    ok((await seen('.chip')) === 4 && (await seen('#custom-in')) === 0 && (await seen('.tick')) === 0 && (await seen('.notes')) === 0 && (await seen('#cut')) === 1 && (await seen('#startover')) === 1 && (await S.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)), 'it shows four surfaces, Cut and Start over, and none of the rest: no field to type in, no ticks, no notes');
-    ok(await S.evaluate(() => { const a = document.getElementById('pane3').getBoundingClientRect(), b = document.getElementById('pane2').getBoundingClientRect(); return Math.abs(a.top - b.top) < 2 && a.right <= b.left + 1 && a.bottom <= window.innerHeight; }), 'at 720 px its two panes stand side by side, within the first screen');
-    // (S3 and R3: the two spikes that face the eye as the page opens)
-    const pa = await spikeAt(S, 3), pb = await spikeAt(S, 2);
-    await S.mouse.click(pa[0], pa[1]); await S.waitForTimeout(150);
-    ok((await stepOn()) === '1' && (await state(S)).sel.join() === 'f3', 'one feature tapped on the surface: still the first step');
-    await S.mouse.click(pb[0], pb[1]); await S.waitForTimeout(250);
-    ok((await stepOn()) === '2' && !(await S.isDisabled('#cut')), 'two tapped: the second step is lit, and Cut is ready');
-    await S.click('#cut'); await rest(S);
-    ss = await state(S);
-    ok(ss.cuts.length === 1 && (await stepOn()) === '3' && (await seen('.card')) === 1 && (await seen('.card .show')) === 0 && (await seen('.card input[type=range]')) === 2 && (await seen('.card .join')) === 1, 'Cut: one card with a Length and a Twist (and Join, no target), and the third step is lit');
-    ok(await S.evaluate(() => { const c = document.querySelector('.card').getBoundingClientRect(); return c.bottom <= window.innerHeight + 1 && c.width > 600; }), 'the card is on the first screen too, as wide as the page');
-    await snap(S, 'simple0');
-    await setRange(S, 1, 0.3); await S.waitForTimeout(300);
-    await snap(S, 'simple1');
-    ok((await diff(S, 'simple0', 'simple1')) > 0.02 && Math.abs((await state(S)).cuts[0].tw - 0.3) < 1e-9, 'its Twist moves the pattern');
-    await S.waitForTimeout(500);
-    const href = await S.getAttribute('#full', 'href');
-    ok(href.startsWith('https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=3333&') && href.endsWith((await state(S)).address), 'its link to the full page carries the state: the full page opens on this very cut');
-    await S.click('.chip[data-sig="o33"]'); await S.waitForTimeout(500);
-    ok((await state(S)).sig === 'o33' && (await stepOn()) === '1' && (await seen('.card')) === 1, 'o33: the handle\'s waist has its card from the start, and the first step is lit again');
-    await sctx.close();
-    const pctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }), Sp = await pctx.newPage();
-    await Sp.goto(simpleUrl, { waitUntil: 'load' });
-    await Sp.waitForFunction(() => window.fn && window.fn.state); await Sp.waitForTimeout(500);
-    ok(await Sp.evaluate(() => { const a = document.getElementById('pane3').getBoundingClientRect(), b = document.getElementById('pane2').getBoundingClientRect(); return document.documentElement.scrollWidth <= window.innerWidth && b.top >= a.bottom && document.getElementById('cut').getBoundingClientRect().height >= 36; }), 'the simplified page on a phone: the panes one under the other, nothing sticking out sideways');
-    await pctx.close();
+  // a round of the fingers too wide for one swipe (500 px of scroll in radius): not turned either.
+  { const N = 60, rw = 500;
+    const early = await D.evaluate(async ([x, y, N, rw]) => {
+      const el = document.elementFromPoint(x, y), fr = () => new Promise((r) => requestAnimationFrame(() => r()));
+      let early = null;
+      for (let i = 1; i <= N; i++) {
+        const a0 = (2 * Math.PI * (i - 1)) / N, a1 = (2 * Math.PI * i) / N;
+        el.dispatchEvent(new WheelEvent('wheel', { deltaX: rw * (Math.cos(a1) - Math.cos(a0)), deltaY: rw * (Math.sin(a1) - Math.sin(a0)), clientX: x, clientY: y, bubbles: true, cancelable: true }));
+        await fr();
+        if (i === 3) { window.fn.shot(); early = { mid: window.fn.home(), cones: window.fn.scene().cones.filter((c) => !c.port && c.p[2] < Math.cosh(9)).map((c) => [c.f, c.p[0], c.p[1], c.p[2]]) }; }
+      }
+      return early;
+    }, [g.cx + 30, g.cy - 20, N, rw]);
+    await settled(D);
+    const back = HY.inv(HY.homeSlide(early.mid)), homeThen = early.cones.map((c) => [c[0], ...HY.apply(back, c.slice(1))]).filter((c) => c[3] < Math.cosh(4));
+    const h = await slidOnly(D, homeThen);
+    ok(homeThen.length >= 6 && h.seen >= 2 && h.worst < 1e-4, `${name}: two fingers round a circle too wide for one swipe: not turned either`, `(${h.seen} cone points within ${h.worst.toExponential(1)}; the middle ${h.far.toFixed(2)} from where its bearings were taken)`);
   }
-  // ---- a phone
-  ({ ctx, page } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }));
+  // Centre, and the picture of the bare address is there; a drag from it is a slide through the middle again
+  await D.click('#reset2'); await settled(D);
+  ok((await D.evaluate(() => { const h = window.fn.home(); return Math.hypot(h[0], h[1]) < 1e-12 && Math.abs(h[2] - 1) < 1e-12; })), `${name}: Centre makes the picture it gives the home of the next drags`);
+  if (mode) {
+    // the commas are drawn by the pane of Two features, two handles: its hands are this page's now
+    const home0 = await conesOf(D, 2.4);
+    await D.focus('#p2');
+    for (let round = 0; round < 3; round++) for (const key of ['ArrowRight', 'ArrowUp', 'ArrowLeft', 'ArrowDown']) { await D.keyboard.press(key); await frame2(D); }
+    await settled(D);
+    const hk = await slidOnly(D, home0), movedK = await offFrom(D, home0);
+    ok(hk.seen >= 4 && hk.worst < 1e-4 && hk.far > 0.02 && movedK > 0.02, `${name}: the arrow keys round a square, three times: the pattern has moved and is not turned`, `(${hk.seen} cone points within ${hk.worst.toExponential(1)}; the middle ${hk.far.toFixed(2)} from where it was)`);
+    await D.keyboard.press('Home'); await settled(D);
+    ok((await offFrom(D, home0)) < 1e-6, `${name}: Home centres it`);
+    // a drag let go while it moves continues with two-finger-drag inertia
+    const co = await D.evaluate(async ([x, y]) => {
+      const el = document.elementFromPoint(x, y), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const ev = (type, dx, dy) => el.dispatchEvent(new PointerEvent(type, { pointerId: 31, pointerType: 'mouse', isPrimary: true, clientX: x + dx, clientY: y + dy, bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
+      ev('pointerdown', 0, 0);
+      for (let i = 1; i <= 10; i++) { ev('pointermove', 6 * i, -i); await wait(10); }
+      ev('pointerup', 60, -10);
+      return { at: window.fn.place(), going: window.fn.state().moving };
+    }, [g.cx - 60, g.cy + 10]);
+    await settled(D);
+    const coasted = dH(co.at, await D.evaluate(() => window.fn.place()));
+    ok(coasted > 0.3 && coasted < 5 && co.going, `${name}: a drag let go while it moves continues with inertia`, `(${coasted.toFixed(3)} after the hand let go)`);
+    // the pane lays the print and this page draws the names over it: after all that they are still one picture
+    { const gp = await D.evaluate(() => window.fn.paneGap()); ok(gp && gp.gap < 1e-6, `${name}: after the drags, the keys and the fling the pane's print lies under this page's names`, gp ? `(${gp.gap.toExponential(1)} apart)` : ''); }
+    // slid far by the page, the pane is handed its tile where the page now stands: its own view stays small
+    await D.mouse.move(g.cx, g.cy);
+    let gapMax = 0, gapFar = 0, builds0 = (await D.evaluate(() => window.fn.paneGap())).builds, builds1 = builds0;
+    for (let sw = 0; sw < 8; sw++) {
+      for (let i = 0; i < 10; i++) { await D.mouse.wheel(70, -18); await D.waitForTimeout(10); }
+      await settled(D);
+      const gp = await D.evaluate(() => window.fn.paneGap());
+      gapMax = Math.max(gapMax, gp ? gp.gap : 1); gapFar = Math.max(gapFar, gp ? gp.far : 0); builds1 = gp ? gp.builds : builds1;
+    }
+    await waitFrames(D, 2);
+    // (the page stands on another pair of pants every two units or so; the pane is handed its tile anew far less often)
+    ok(gapMax < 1e-6 && gapFar > 2 && builds1 - builds0 < 14, `${name}: swipe after swipe, the pane's print stays under this page's names`, `(${gapMax.toExponential(1)} apart at most; its tile handed anew ${builds1 - builds0} times in some 40 of the way, its mark up to ${gapFar.toFixed(1)} off)`);
+    const far = await D.evaluate(() => { const v = window.fn.paneApi().getView(); return { V: Math.max(...v.V.map(Math.abs)), on: window.fn.state().pane }; });
+    const hf = await D.evaluate(() => { window.fn.shot(); const sc = window.fn.scene(); return sc.cones.length; });
+    ok(far.on && far.V < 80 && hf > 20 && (await inked(D, 'c2')) > 6, `${name}: slid some 40 away by swipes, the pane's own view stays small (left to grow it drew noise from 15 away)`, `(its largest entry ${far.V.toFixed(1)})`);
+    // and its picture there is the pattern: it is the one Centre gives, once centred
+    await D.click('#reset2'); await settled(D);
+    ok((await offFrom(D, home0)) < 1e-6, `${name}: and Centre brings the opening picture back from there`);
+  } else {
+    // in the chainmail a mouse drag let go while moving runs on with inertia; rested before release, it stops strictly
+    await D.mouse.move(g.cx - 60, g.cy + 10); await D.mouse.down();
+    for (let i = 1; i <= 8; i++) { await D.mouse.move(g.cx - 60 + 14 * i, g.cy + 10 - 3 * i); await D.waitForTimeout(12); }
+    await D.mouse.up(); await frame2(D);
+    const going = (await state(D)).moving;
+    const atUp = await D.evaluate(() => window.fn.place());
+    await settled(D);
+    const movedAfter = dH(atUp, await D.evaluate(() => window.fn.place()));
+    ok(going && movedAfter > 0.3, `${name}: a mouse drag let go while moving runs on with inertia`, `(${movedAfter.toFixed(3)} after release)`);
+    await D.click('#reset2'); await settled(D);
+    await D.mouse.move(g.cx - 60, g.cy + 10); await D.mouse.down();
+    for (let i = 1; i <= 8; i++) { await D.mouse.move(g.cx - 60 + 14 * i, g.cy + 10 - 3 * i); await D.waitForTimeout(12); }
+    await D.waitForTimeout(200);
+    await D.mouse.up(); await frame2(D);
+    const goingRest = (await state(D)).moving;
+    const atRestUp = await conesOf(D, 2); await waitFrames(D, 2);
+    const after = await offFrom(D, atRestUp);
+    ok(!goingRest && after < 1e-6, `${name}: a mouse drag rested before release stops where placed`, `(${after.toExponential(1)})`);
+  }
+  // a second finger lands while the first drags, and the first lifts: nothing moves until one alone is left
+  await D.click('#reset2'); await settled(D);
+  { const r = await D.evaluate(async ([cx, cy, R]) => {
+      const el = document.elementFromPoint(cx, cy), fr = () => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => res())));
+      const ev = (type, id, z) => el.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === 41, clientX: cx + R * z[0], clientY: cy - R * z[1], bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
+      const view = () => window.fn.model().st.root + '|' + window.fn.model().st.view.join();
+      const v = [view()];
+      ev('pointerdown', 41, [0, 0]);
+      for (let i = 1; i <= 6; i++) { ev('pointermove', 41, [0.05 * i, 0]); await fr(); }
+      ev('pointerdown', 42, [-0.5, 0.4]); await fr();
+      for (let i = 0; i < 120 && window.fn.state().moving; i++) await fr();
+      v.push(view());
+      for (let i = 1; i <= 4; i++) { ev('pointermove', 41, [0.3 + 0.03 * i, 0.02 * i]); ev('pointermove', 42, [-0.5 - 0.03 * i, 0.4]); await fr(); }
+      v.push(view());
+      ev('pointerup', 41, [0.42, 0.08]); await fr();
+      v.push(view());
+      for (let i = 1; i <= 6; i++) { ev('pointermove', 42, [-0.62 + 0.04 * i, 0.4]); await fr(); }
+      v.push(view());
+      await new Promise((res) => setTimeout(res, 120));
+      ev('pointerup', 42, [-0.38, 0.4]); await fr();
+      return { v, sel: window.fn.state().sel.length };
+    }, [g.cx, g.cy, g.R]);
+    ok(r.v[0] !== r.v[1] && r.v[1] === r.v[2] && r.v[2] === r.v[3] && r.v[3] !== r.v[4] && r.sel === 0, `${name}: a second finger lands while the first drags, and the first lifts: nothing moves and nothing jumps; the finger left then drags on from where it is`);
+  }
+  await settled(D);
+  await D.context().close();
+}
+
+async function runSecondNoteSlides(mode) {
+  const { frame2, conesOf, slidOnly } = secondNoteHelpers();
+  const G = (await open({ viewport: { width: 1440, height: 900 } }, 'k=234567' + mode, true)).page, name = mode ? 'the commas' : 'the chainmail';
+  await waitFrames(G, 2);
+  await G.evaluate(() => { window.fn.choose({ f: 0 }); window.fn.choose({ f: 1 }); window.fn.cut(); }); await settled(G);
+  await G.evaluate(() => { const st = window.fn.state(); window.fn.choose({ c: st.cuts[0].id }); window.fn.choose({ f: 2 }); window.fn.cut(); }); await settled(G);
+  await G.evaluate(() => { window.fn.choose({ f: 3 }); window.fn.choose({ f: 4 }); window.fn.cut(); }); await settled(G);
+  await G.click('#reset2'); await settled(G);
+  const ids = (await state(G)).cuts.map((c) => c.id), start = await conesOf(G, 3.2);
+  const gg = await G.evaluate(() => { const r = document.querySelector('.stage-disc').getBoundingClientRect(); return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, R: Math.max(10, (0.94 * Math.min(r.width, r.height)) / 2) }; });
+  const stroke = async (z0, z1) => { const at = (z) => [gg.cx + gg.R * z[0], gg.cy - gg.R * z[1]]; await G.mouse.move(...at(z0)); await G.mouse.down(); for (let i = 1; i <= 8; i++) { await G.mouse.move(...at([z0[0] + ((z1[0] - z0[0]) * i) / 8, z0[1] + ((z1[1] - z0[1]) * i) / 8])); await frame2(G); } await G.waitForTimeout(110); await G.mouse.up(); await settled(G); };
+  let worst = 0, gap = 0, seen = 9, far = 0, slides = 0;
+  for (let round = 0; round < 3; round++) for (const id of ids) {
+    await G.evaluate((id) => window.fn.show(id), id); await settled(G);
+    slides++;
+    gap = Math.max(gap, await G.evaluate((id) => { window.fn.shot(); const ls = window.fn.scene().lines.filter((l) => String(l.c) === String(id)); return ls.length ? Math.min(...ls.map((l) => Math.asinh(Math.abs(l.n[2])))) : 9; }, id));
+    let h = await slidOnly(G, start); worst = Math.max(worst, h.worst); seen = Math.min(seen, h.seen); far = Math.max(far, h.far);
+    await stroke([0.1, 0.05], [0.45, -0.2]); await stroke([0.2, -0.3], [-0.25, 0.3]);
+    h = await slidOnly(G, start); worst = Math.max(worst, h.worst); seen = Math.min(seen, h.seen);
+  }
+  ok(ids.length === 3 && seen >= 1 && worst < 1e-4, `${name}: slides to three cuts and drags, taken in turn (${slides} slides, ${2 * slides} drags): the pattern is still the centred one slid through the middle, turned by nothing`, `(within ${worst.toExponential(1)}; its middle up to ${far.toFixed(2)} from where it was)`);
+  ok(gap < 0.01, `${name}: and every slide ends with its cut through the middle`, `(${gap.toFixed(4)} off at most)`);
+  await G.context().close();
+}
+
+section('his second note on it, Tue 1 Dec 2026 (chainmail: circle, square, wide swipe, inertia, two-finger)', () => runSecondNoteMain(''), 21);
+section('his second note on it, Tue 1 Dec 2026 (commas: circle, square, wide swipe, keys, pane, inertia, two-finger)', () => runSecondNoteMain('&print=commas'), 27);
+section('his second note on it, Tue 1 Dec 2026 (chainmail: slides to cuts and drags)', () => runSecondNoteSlides(''), 20);
+section('his second note on it, Tue 1 Dec 2026 (commas: slides to cuts and drags)', () => runSecondNoteSlides('&print=commas'), 20);
+
+section('the simplified page (his ask, Tue 1 Dec 2026: "create a simplified page and an animation video suitable for twitter")', async () => {
+  if (!simpleUrl) return;
+  const sctx = await browser.newContext({ viewport: { width: 720, height: 720 } }), S = await sctx.newPage();
+  S.on('console', (msg) => { if (msg.type() === 'error' && !/favicon/.test(msg.text())) errors.push('simple: ' + msg.text()); });
+  S.on('pageerror', (e) => errors.push('simple: ' + e.message));
+  await S.goto(simpleUrl, { waitUntil: 'load' });
+  await S.waitForFunction(() => window.fn && window.fn.state); await waitFrames(S, 2);
+  const stepOn = () => S.evaluate(() => [...document.querySelectorAll('#steps li')].filter((li) => li.dataset.on === 'true').map((li) => li.dataset.step).join());
+  const seen = (sel) => S.evaluate((sel) => [...document.querySelectorAll(sel)].filter((el) => el.getClientRects().length > 0).length, sel);
+  let ss = await state(S);
+  ok(ss.sig === '3333' && ss.print === 'chain' && !ss.pane && (await S.locator('h1').textContent()) === 'Cut a surface into pairs of pants' && (await stepOn()) === '1' && (await seen('#steps li')) === 3, 'the simplified page opens on 3333 in the chainmail, with three steps over it, the first one lit');
+  ok((await seen('.chip')) === 4 && (await seen('#custom-in')) === 0 && (await seen('.tick')) === 0 && (await seen('.notes')) === 0 && (await seen('#cut')) === 1 && (await seen('#startover')) === 1 && (await S.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)), 'it shows four surfaces, Cut and Start over, and none of the rest: no field to type in, no ticks, no notes');
+  ok(await S.evaluate(() => { const a = document.getElementById('pane3').getBoundingClientRect(), b = document.getElementById('pane2').getBoundingClientRect(); return Math.abs(a.top - b.top) < 2 && a.right <= b.left + 1 && a.bottom <= window.innerHeight; }), 'at 720 px its two panes stand side by side, within the first screen');
+  // (S3 and R3: the two spikes that face the eye as the page opens)
+  const pa = await spikeAt(S, 3), pb = await spikeAt(S, 2);
+  await S.mouse.click(pa[0], pa[1]); await waitFrames(S, 2);
+  ok((await stepOn()) === '1' && (await state(S)).sel.join() === 'f3', 'one feature tapped on the surface: still the first step');
+  await S.mouse.click(pb[0], pb[1]); await waitFrames(S, 2);
+  ok((await stepOn()) === '2' && !(await S.isDisabled('#cut')), 'two tapped: the second step is lit, and Cut is ready');
+  await S.click('#cut'); await settled(S);
+  ss = await state(S);
+  ok(ss.cuts.length === 1 && (await stepOn()) === '3' && (await seen('.card')) === 1 && (await seen('.card .show')) === 0 && (await seen('.card input[type=range]')) === 2 && (await seen('.card .join')) === 1, 'Cut: one card with a Length and a Twist (and Join, no target), and the third step is lit');
+  ok(await S.evaluate(() => { const c = document.querySelector('.card').getBoundingClientRect(); return c.bottom <= window.innerHeight + 1 && c.width > 600; }), 'the card is on the first screen too, as wide as the page');
+  await snap(S, 'simple0');
+  await setRange(S, 1, 0.3); await waitFrames(S, 2);
+  await snap(S, 'simple1');
+  ok((await diff(S, 'simple0', 'simple1')) > 0.02 && Math.abs((await state(S)).cuts[0].tw - 0.3) < 1e-9, 'its Twist moves the pattern');
+  await S.waitForFunction((sig) => { const h = document.getElementById('full').href; return h.endsWith(window.fn.state().address); });
+  const href = await S.getAttribute('#full', 'href');
+  ok(href.startsWith('https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=3333&') && href.endsWith((await state(S)).address), 'its link to the full page carries the state: the full page opens on this very cut');
+  await S.click('.chip[data-sig="o33"]'); await S.waitForFunction(() => window.fn.state().sig === 'o33'); await waitFrames(S, 2);
+  ok((await state(S)).sig === 'o33' && (await stepOn()) === '1' && (await seen('.card')) === 1, 'o33: the handle\'s waist has its card from the start, and the first step is lit again');
+  await sctx.close();
+  const pctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }), Sp = await pctx.newPage();
+  await Sp.goto(simpleUrl, { waitUntil: 'load' });
+  await Sp.waitForFunction(() => window.fn && window.fn.state); await waitFrames(Sp, 2);
+  ok(await Sp.evaluate(() => { const a = document.getElementById('pane3').getBoundingClientRect(), b = document.getElementById('pane2').getBoundingClientRect(); return document.documentElement.scrollWidth <= window.innerWidth && b.top >= a.bottom && document.getElementById('cut').getBoundingClientRect().height >= 36; }), 'the simplified page on a phone: the panes one under the other, nothing sticking out sideways');
+  await pctx.close();
+}, 6);
+
+section('a phone', async () => {
+  const { ctx, page } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'a phone: nothing sticks out sideways');
   ok(await page.evaluate(() => { const r = document.getElementById('cut').getBoundingClientRect(); return r.height >= 36 && r.width >= 60; }), 'a phone: Cut is large enough to tap');
   // (a phone shows the main picture only: the surface is looked at under its tab)
   await mainTab(page, 'surface');
-  await page.locator('#c3').scrollIntoViewIfNeeded(); await page.waitForTimeout(100);
+  await page.locator('#c3').scrollIntoViewIfNeeded(); await waitFrames(page, 2);
   const c3Gutter = await page.evaluate(() => {
     const r = document.getElementById('c3').getBoundingClientRect();
     const midY = Math.max(20, Math.min(window.innerHeight - 20, r.top + r.height * 0.5));
@@ -988,7 +1053,7 @@ try {
     return { gap: Math.round(window.innerWidth - r.right), hitsCanvas: !!(el && (el.tagName === 'CANVAS' || el.closest('.stage'))) };
   });
   await mainTab(page, 'pattern');
-  await page.locator('#c2').scrollIntoViewIfNeeded(); await page.waitForTimeout(200);
+  await page.locator('#c2').scrollIntoViewIfNeeded(); await waitFrames(page, 2);
   const c2Gutter = await page.evaluate(() => {
     const r = document.getElementById('c2').getBoundingClientRect();
     const midY = Math.max(20, Math.min(window.innerHeight - 20, r.top + r.height * 0.5));
@@ -1000,21 +1065,13 @@ try {
   // get rid of the scroll thing on the right since everything fits on a single window. I don't need to scroll in. No
   // phone anymore." So this page has no strip: the picture reaches the page's edge.)
   ok(c3Gutter.gap >= 8 && c3Gutter.gap <= 14 && c3Gutter.hitsCanvas && c2Gutter.gap >= 8 && c2Gutter.gap <= 14 && c2Gutter.hitsCanvas, 'a phone: no strip to scroll by any more, right of the main picture (the pattern, and the surface under its tab): the picture reaches the page\'s edge, 50 px further than it did', `(#c3=${c3Gutter.gap}px, #c2=${c2Gutter.gap}px from the screen's edge)`);
-  a = await discAt(page, 0); b = await discAt(page, 1);
+  const a = await discAt(page, 0), b = await discAt(page, 1);
   await page.touchscreen.tap(a[0], a[1]); await page.touchscreen.tap(b[0], b[1]);
   ok((await state(page)).sel.join() === 'f0,f1', 'a phone: two taps choose two features');
-  await page.locator('#cut').scrollIntoViewIfNeeded(); await page.tap('#cut'); await rest(page);
+  await page.locator('#cut').scrollIntoViewIfNeeded(); await page.tap('#cut'); await settled(page);
   ok((await state(page)).cuts.length === 1, 'a phone: Cut cuts');
   await ctx.close();
-  // Each picture keeps where it lies on the page, so that no layout is read while a hand moves (the 120 Hz change of
-  // Tue 1 Dec 2026), and read it anew only after a scroll or a resize. A Cut adds a chip to the row over the figure;
-  // on a phone the row then takes another line and both pictures lie 37 px lower, with no scroll and no resize: a tap
-  // on the figure chose the feature that far above the finger, a tap on the pattern nothing. (A screen this tall
-  // shows the whole page: nothing scrolls on the way.)
-  // (Since Thu 3 Dec 2026 a phone shows one picture, the main one: the surface is tried on a page that opens with
-  // it there, the pattern on one that opens as usual. Later that day the row of chips went under the picture, where
-  // another line of it moves nothing: what still moves the picture with no scroll and no resize is the paragraph
-  // under the title, which the "?" opens. The same reading is tried on that.)
+  // Each picture keeps where it lies on the page, so that no layout is read while a hand moves
   {
     const tall = { viewport: { width: 390, height: 2200 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
     const { ctx: tc, page: T } = await open(tall, 'k=234567&tab=surface', true);
@@ -1024,3176 +1081,3098 @@ try {
     const threeCuts = async (pg) => {
       for (let i = 0; i < 3; i++) {
         await pg.evaluate(() => { const st = window.fn.state(), open = st.pieces.find((p) => p.ends.length >= 4), item = (e) => (e.f !== undefined ? { f: e.f } : { c: e.c }); window.fn.choose(null); window.fn.choose(item(open.ends[0])); window.fn.choose(item(open.ends[1])); });
-        await pg.waitForTimeout(80);
         await pg.evaluate(() => window.fn.cut());
-        await rest(pg);
+        await settled(pg);
       }
       await pg.evaluate(() => window.fn.choose(null));
-      await pg.waitForTimeout(150);
+      await waitFrames(pg, 2);
     };
     const rowH = (pg) => pg.evaluate(() => document.getElementById('feats').getBoundingClientRect().height);
     const h0 = await rowH(P);
-    // (a pattern out of sight is not drawn since 3 Dec 2026, so its names never come up: it must not count as
-    // settling, or the wait for rest below never ends, as it did for some hours that day: the whole check stopped here)
     { const ts = await state(T); ok(ts.main === 'surface' && !ts.settling && !ts.moving, 'a phone with the surface in front: the pattern nobody sees is not waited for (the page is at rest)'); }
     const a0 = await top3(); await threeCuts(T); const a1 = await top3();
     const b0 = await top2(); await threeCuts(P); const b1 = await top2(), h1 = await rowH(P);
     ok(h1 > h0 + 20 && Math.abs(a1.c - a0.c) < 0.6 && Math.abs(b1.c - b0.c) < 0.6 && a1.y === 0 && b1.y === 0, 'a phone: three cuts and the row of chips takes another line, under the picture; the main picture, the surface or the pattern, stays where it is', `(the row ${Math.round(h0)} px tall, then ${Math.round(h1)}; the surface ${Math.round(a1.c - a0.c)} px lower, the pattern ${Math.round(b1.c - b0.c)})`);
-    await T.tap('#about-btn'); await P.tap('#about-btn'); await T.waitForTimeout(250); await P.waitForTimeout(250);
+    await T.tap('#about-btn'); await P.tap('#about-btn'); await waitFrames(T, 2); await waitFrames(P, 2);
     const a2 = await top3(), shift = Math.round(a2.c - a1.c), b2 = await top2(), shift2 = Math.round(b2.c - b1.c);
     ok(shift > 20 && shift2 > 20 && a2.y === 0 && b2.y === 0 && Math.abs(a2.kept - a2.c) < 0.6 && Math.abs(b2.kept - b2.c) < 0.6, 'a phone: the paragraph under the title opens; the main picture, the surface or the pattern, knows it now lies lower', `(the surface ${shift} px lower, the pattern ${shift2}; nothing scrolled)`);
-    // the figure: a place where a reading that far off would choose another feature, or none
     const spot = await T.evaluate((dy) => {
       const S = window.fn.stage, b = S.canvas.getBoundingClientRect(), key = (e) => (e ? e.key : null);
       for (let y = 30; y < b.height - 30; y += 6) for (let x = 30; x < b.width - 30; x += 6) {
         const k = key(S.pick(x, y));
         if (!k || [[-5, 0], [5, 0], [0, -5], [0, 5]].some(([u, v]) => key(S.pick(x + u, y + v)) !== k)) continue;
         if (key(S.pick(x, y - dy)) === k || key(S.pick(x, y + dy)) === k) continue;
-        if (document.elementFromPoint(b.left + x, b.top + y) !== S.canvas) continue;   // (Cut stands on the main picture, over its corner)
+        if (document.elementFromPoint(b.left + x, b.top + y) !== S.canvas) continue;
         return { x: b.left + x, y: b.top + y, k };
       }
       return null;
     }, shift);
     if (spot) {
-      await T.touchscreen.tap(spot.x, spot.y); await T.waitForTimeout(250);
+      await T.touchscreen.tap(spot.x, spot.y); await waitFrames(T, 2);
       const got = (await state(T)).sel.join();
-      // (what is under the finger: the same tap once the figure has read its place anew for certain)
       await T.evaluate(() => { window.fn.choose(null); window.dispatchEvent(new Event('scroll')); });
-      await T.touchscreen.tap(spot.x, spot.y); await T.waitForTimeout(250);
+      await T.touchscreen.tap(spot.x, spot.y); await waitFrames(T, 2);
       const want = (await state(T)).sel.join();
       ok(want !== '' && got === want, 'a phone: a tap on the figure then chooses what is under the finger', `(${got || 'nothing'}; under the finger ${want || 'nothing'})`);
     } else ok(false, 'a phone: a place on the figure to tap after the paragraph opened');
     const at = await discAt(P, 0);
-    await P.touchscreen.tap(at[0], at[1]); await P.waitForTimeout(250);
+    await P.touchscreen.tap(at[0], at[1]); await waitFrames(P, 2);
     ok((await state(P)).sel.join() === 'f0', 'a phone: and a tap on a cone point of the pattern chooses it', `(${(await state(P)).sel.join() || 'nothing'})`);
     await tc.close(); await pc.close();
   }
-  // his note from the board, Tue 1 Dec 2026, with a picture of 33*23: "currently it cuts off the top bit". What keeps
-  // the figure in view counted balls and spikes, not a crown's cup: on a canvas this narrow the crown was cut off at
-  // the edge as the page opened.
   {
     const K = (await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=33*23&tab=surface')).page;
-    await K.waitForTimeout(700);
+    await waitFrames(K, 2);
     const fit = await K.evaluate(() => {
       const S = window.fn.stage, s = S.canvas.getBoundingClientRect(), labels = [...document.querySelectorAll('#labels3 .fig-label')].filter((el) => el.textContent.trim());
       const out = labels.filter((el) => { const r = el.getBoundingClientRect(); return r.left < s.left + 1 || r.right > s.right - 1 || r.top < s.top + 1 || r.bottom > s.bottom - 1; }).map((el) => el.textContent);
-      // (and the points of the crown's cup themselves: the place of its name is the top of the cup)
       const crown = S.pose.pieces.flatMap((p) => p.ends).find((e) => e.kind === 'crown'), top = crown && crown.top ? S.project(crown.top) : null;
       return { n: labels.length, out, top: top ? [top.x, top.y, s.width, s.height] : null };
     });
     ok(fit.n >= 3 && fit.out.length === 0 && fit.top && fit.top[0] > 12 && fit.top[0] < fit.top[2] - 12 && fit.top[1] > 12 && fit.top[1] < fit.top[3] - 12, 'a phone, 33*23: the whole figure is in view as the page opens on its tab, its crown and the crown\'s name too', `(${fit.n} names, ${fit.out.length} of them over the edge)`);
     await K.context().close();
   }
-  // ---- ∞ (his ask, Tue 1 Dec 2026: "implement the "infinity" symbol (maybe with an easier way to enter it)"): a cone
-  // point of order infinity is a cusp
-  {
-    const { page: C } = await open({ viewport: { width: 1280, height: 860 } }, 'k=23i', true);
-    let cs = await state(C);
-    ok(cs.sig === '23∞' && cs.print === 'chain' && !cs.pane && (await inked(C, 'c2')) > 12 && /a cusp/.test(await C.textContent('#status')) && (await C.getAttribute('.chip[data-sig="23∞"]', 'aria-pressed')) === 'true', 'the address k=23i opens 23∞: a cusp, drawn in the chainmail, its chip pressed');
-    ok((await named(C)) === 'P2 Q3 R∞' && (await C.evaluate(() => window.fn.stage.pose.pieces[0].ends.filter((e) => e.cusp).length)) === 1, 'on the surface the cusp is a horn, named R∞');
-    // typed: the letter i turns into ∞ in the field; the address writes it as i
-    await C.fill('#custom-in', ''); await C.type('#custom-in', '33ii'); await C.waitForTimeout(600);
-    cs = await state(C);
-    ok((await C.inputValue('#custom-in')) === '33∞∞' && cs.sig === '33∞∞' && /^k=33ii&/.test(cs.address) && !/∞/.test(cs.address), 'typing 33ii gives 33∞∞, and an address with no ∞ in it', cs.address.slice(0, 40));
-    // (a small ∞ key stood at the field's end until Thu 3 Dec 2026, when he gave its place to the book of the famous
-    // ones: "the last icon should be instead of infinity symbol. I can get rid of it". The letter i is the way in:
-    // it turns into ∞ where the caret stands, and the caret goes on after it.)
-    await C.fill('#custom-in', '2'); await C.type('#custom-in', 'ii'); await C.waitForTimeout(600);
-    cs = await state(C);
-    ok((await C.inputValue('#custom-in')) === '2∞∞' && cs.sig === '2∞∞' && (await C.evaluate(() => document.activeElement === document.getElementById('custom-in') && !document.getElementById('inf-key'))), 'the field has no ∞ key: after a 2, the letter i typed twice gives 2∞∞');
-    await C.fill('#custom-in', '37'); await C.press('#custom-in', 'Home'); await C.press('#custom-in', 'ArrowRight'); await C.type('#custom-in', 'i'); await C.waitForTimeout(600);
-    ok((await C.inputValue('#custom-in')) === '3∞7' && (await C.evaluate(() => document.getElementById('custom-in').selectionStart)) === 2 && [...(await state(C)).sig].sort().join('') === '37∞', 'an i typed between two digits turns into ∞ there, and the caret stands after it: 3∞7');
-    await C.fill('#custom-in', '2'); await C.type('#custom-in', 'ii'); await C.waitForTimeout(600);
-    await C.fill('#custom-in', '22i'); await C.waitForTimeout(300);
-    ok(/flat/.test(await C.textContent('#custom-pop')) && (await state(C)).sig === '2∞∞', '22∞ is refused: it is flat');
-    await C.fill('#custom-in', '3*i'); await C.waitForTimeout(300);
-    ok(/less than three features/.test(await C.textContent('#custom-pop')) && (await state(C)).sig === '2∞∞', '3∗∞ is refused for what it lacks, a neck: a crown and less than three features');
-    // four cusps: choose one in the pattern (a tap inside its horocycle), one on the surface (its horn), and cut
-    await C.click('.chip[data-sig="∞∞∞∞"]'); await C.waitForTimeout(700);
-    const inHoro = (f) => C.evaluate((f) => {
-      const c = document.getElementById('c2'), r = c.getBoundingClientRect(), R = Math.max(10, 0.94 * Math.min(r.width, r.height) / 2), sc = window.fn.scene();
-      const b = sc.ideal.filter((q) => q.f === f).sort((u, v) => u.X[2] - v.X[2])[0], z = b.X[2], r0 = (z - 1) / (z + 1), rc = (1 + r0) / 2, dl = Math.hypot(b.X[0], b.X[1]);
-      return [r.left + r.width / 2 + (R * rc * b.X[0]) / dl, r.top + r.height / 2 - (R * rc * b.X[1]) / dl];
-    }, f);
-    await snap(C, 'cusp0');
-    let at = await inHoro(0);
-    await C.mouse.click(at[0], at[1]); await C.waitForTimeout(300);
-    ok((await state(C)).sel.join() === 'f0', 'a tap inside a cusp\'s horocycle chooses the cusp');
-    // (a horn that faces the eye: S∞ or Q∞, either a neighbour of P∞ on the square; a tap that hits nothing un-chooses, so P∞ is tapped again)
-    for (const f of [3, 1]) {
-      if (!(await state(C)).sel.includes('f0')) { at = await inHoro(0); await C.mouse.click(at[0], at[1]); await C.waitForTimeout(300); }
-      const sp = await spikeAt(C, f);
-      if (!sp) continue;
-      await C.mouse.click(sp[0], sp[1]); await C.waitForTimeout(400);
-      if ((await state(C)).sel.length === 2) break;
-    }
-    cs = await state(C);
-    ok(cs.sel.length === 2 && cs.canCut && /the cut round them is \d/.test(await C.textContent('#sub3')), 'a tap on a horn chooses another: the cut round the two is offered', cs.sel.join('+'));
-    await C.click('#cut'); await rest(C);
-    cs = await state(C);
-    await C.evaluate(() => window.fn.choose(null)); await C.waitForTimeout(300);
-    await snap(C, 'cusp1');
-    const movedK = await diff(C, 'cusp0', 'cusp1');
-    ok(cs.cuts.length === 1 && Math.abs(cs.cuts[0].len - 2 * Math.acosh(3)) < 2e-3, 'Cut: the cut round two neighbouring cusps of ∞∞∞∞ is 2 acosh 3 = 3.525 long', cs.cuts.map((c) => c.len.toFixed(4)).join());
-    ok(movedK < 0.004, 'the cut leaves the chainmail where it was', '(' + (100 * movedK).toFixed(3) + ' % of its pixels differ)');
-    await setRange(C, 1, 0.21); await C.waitForTimeout(700);
-    await snap(C, 'cusp2');
-    ok((await diff(C, 'cusp1', 'cusp2')) > 0.02 && Math.abs((await state(C)).cuts[0].tw - 0.21) < 1e-9, 'its Twist moves the pattern');
-    // the commas of a cusp, drawn by the page itself
-    await C.selectOption('#print', 'commas'); await C.waitForTimeout(500);
-    cs = await state(C);
-    ok(cs.print === 'commas' && !cs.pane && (await inked(C, 'c2')) > 4, 'the commas of four cusps are drawn by the page itself');
-    await C.selectOption('#print', 'chain'); await C.waitForTimeout(400);
-    // swiped into a cusp, again and again: the picture stops a little way in, and stays a picture. (From the centred
-    // picture: far from its home a swipe that keeps one way does not go straight, by the rule that leaves the picture
-    // turned by nothing, and each of these four is aimed once.) Held against the cusp the picture stands still: it
-    // used to slide on along the cusp's horocycle, which under that rule sent it whirling.
-    await C.click('#reset2'); await rest(C); await C.waitForTimeout(300);
-    const deep = () => C.evaluate(() => { const sc = window.fn.scene(), m = window.fn.model(); let b = null; for (const q of sc.ideal) if (!b || q.X[2] < b.X[2]) b = q; return { depth: -Math.log(b.X[2]), dir: [b.X[0] / b.X[2], b.X[1] / b.X[2]], ang: (Math.atan2(b.X[1], b.X[0]) * 180) / Math.PI, ok: m.st.view.every(Number.isFinite) }; });
-    let angMid = 0;
-    for (let k = 0; k < 4; k++) {
-      const d = await deep();
-      if (k === 2) angMid = d.ang;
-      await C.evaluate(async ([dx, dy]) => { const c = document.getElementById('c2'), r = c.getBoundingClientRect(), frame = () => new Promise((res) => requestAnimationFrame(() => res())); for (let i = 0; i < 10; i++) { c.dispatchEvent(new WheelEvent('wheel', { deltaX: dx, deltaY: dy, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true })); await frame(); } for (let i = 0; i < 30; i++) await frame(); }, [60 * d.dir[0], -60 * d.dir[1]]);
-    }
-    await rest(C);
-    const dd = await deep();
-    ok(dd.ok && dd.depth > 1.9 && dd.depth < 2.001 && (await inked(C, 'c2')) > 4, 'swiped into a cusp four times: the middle stands 2 inside its horocycle and no deeper, the picture whole', 'depth ' + dd.depth.toFixed(3));
-    { const turn = Math.abs(((dd.ang - angMid + 540) % 360) - 180); ok(turn < 2, 'held against the cusp for two swipes more, the picture stands still', `(the cusp is seen ${turn.toFixed(2)} degrees from where it was)`); }
-    await C.click('#reset2'); await C.waitForTimeout(500);
-    ok((await deep()).depth < 0, 'Centre brings the picture back out');
-    // the address brings it all back
-    const addr = (await state(C)).address;
-    const { page: C2 } = await open({ viewport: { width: 1280, height: 860 } }, addr, true);
-    const c2 = await state(C2);
-    ok(c2.sig === '∞∞∞∞' && c2.cuts.length === 1 && Math.abs(c2.cuts[0].tw - 0.21) < 1e-4 && Math.abs(c2.cuts[0].len - 2 * Math.acosh(3)) < 2e-3, 'the address brings the cut surface back');
-    await C2.context().close();
-    // a torus with one cusp: its waist is the one curve, with the one Length and Twist
-    await C.fill('#custom-in', ''); await C.type('#custom-in', 'oi'); await C.waitForTimeout(800);
-    cs = await state(C);
-    await snap(C, 'oi0');
-    await setRange(C, 1, 0.3); await C.waitForTimeout(700);
-    await snap(C, 'oi1');
-    ok(cs.sig === 'o∞' && cs.cuts.length === 1 && cs.cuts[0].o === 0 && (await diff(C, 'oi0', 'oi1')) > 0.02, 'o∞, a torus with one cusp: one card, the waist, whose Twist moves the pattern');
-    await C.context().close();
-    const { page: Cp } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=iiii', true);
-    ok(await Cp.evaluate(() => { const k = document.getElementById('famous-key').getBoundingClientRect(), f = document.getElementById('custom-in').getBoundingClientRect(); return document.documentElement.scrollWidth <= window.innerWidth && k.width >= 30 && k.height >= 28 && k.right <= f.right + 1 && k.left > f.left && !document.getElementById('inf-key'); }) && (await inked(Cp, 'c2')) > 4, 'a phone: ∞∞∞∞ is drawn, nothing sticks out sideways, and the book of the famous ones sits in the field, where the ∞ key was');
-    await Cp.context().close();
+}, 14);
+section('∞ (his ask, Tue 1 Dec 2026: "implement the "infinity" symbol (maybe with an easier way to enter it)"): a cone point of order infinity is a cusp', async () => {
+  const { page: C } = await open({ viewport: { width: 1280, height: 860 } }, 'k=23i', true);
+  let cs = await state(C);
+  ok(cs.sig === '23∞' && cs.print === 'chain' && !cs.pane && (await inked(C, 'c2')) > 12 && /a cusp/.test(await C.textContent('#status')) && (await C.getAttribute('.chip[data-sig="23∞"]', 'aria-pressed')) === 'true', 'the address k=23i opens 23∞: a cusp, drawn in the chainmail, its chip pressed');
+  ok((await named(C)) === 'P2 Q3 R∞' && (await C.evaluate(() => window.fn.stage.pose.pieces[0].ends.filter((e) => e.cusp).length)) === 1, 'on the surface the cusp is a horn, named R∞');
+  // typed: the letter i turns into ∞ in the field; the address writes it as i
+  await C.fill('#custom-in', ''); await C.type('#custom-in', '33ii'); await C.waitForFunction(() => window.fn.state().sig === '33∞∞'); await waitFrames(C, 2);
+  cs = await state(C);
+  ok((await C.inputValue('#custom-in')) === '33∞∞' && cs.sig === '33∞∞' && /^k=33ii&/.test(cs.address) && !/∞/.test(cs.address), 'typing 33ii gives 33∞∞, and an address with no ∞ in it', cs.address.slice(0, 40));
+  await C.fill('#custom-in', '2'); await C.type('#custom-in', 'ii'); await C.waitForFunction(() => window.fn.state().sig === '2∞∞'); await waitFrames(C, 2);
+  cs = await state(C);
+  ok((await C.inputValue('#custom-in')) === '2∞∞' && cs.sig === '2∞∞' && (await C.evaluate(() => document.activeElement === document.getElementById('custom-in') && !document.getElementById('inf-key'))), 'the field has no ∞ key: after a 2, the letter i typed twice gives 2∞∞');
+  await C.fill('#custom-in', '37'); await C.press('#custom-in', 'Home'); await C.press('#custom-in', 'ArrowRight'); await C.type('#custom-in', 'i'); await C.waitForFunction(() => document.getElementById('custom-in').value === '3∞7'); await waitFrames(C, 2);
+  ok((await C.inputValue('#custom-in')) === '3∞7' && (await C.evaluate(() => document.getElementById('custom-in').selectionStart)) === 2 && [...(await state(C)).sig].sort().join('') === '37∞', 'an i typed between two digits turns into ∞ there, and the caret stands after it: 3∞7');
+  await C.fill('#custom-in', '2'); await C.type('#custom-in', 'ii'); await C.waitForFunction(() => window.fn.state().sig === '2∞∞'); await waitFrames(C, 2);
+  await C.fill('#custom-in', '22i'); await C.waitForFunction(() => /flat/.test(document.getElementById('custom-pop').textContent)); await waitFrames(C, 1);
+  ok(/flat/.test(await C.textContent('#custom-pop')) && (await state(C)).sig === '2∞∞', '22∞ is refused: it is flat');
+  await C.fill('#custom-in', '3*i'); await C.waitForFunction(() => /less than three features/.test(document.getElementById('custom-pop').textContent)); await waitFrames(C, 1);
+  ok(/less than three features/.test(await C.textContent('#custom-pop')) && (await state(C)).sig === '2∞∞', '3∗∞ is refused for what it lacks, a neck: a crown and less than three features');
+  // four cusps: choose one in the pattern (a tap inside its horocycle), one on the surface (its horn), and cut
+  await C.click('.chip[data-sig="∞∞∞∞"]'); await C.waitForFunction(() => window.fn.state().sig === '∞∞∞∞'); await settled(C);
+  const inHoro = (f) => C.evaluate((f) => {
+    const c = document.getElementById('c2'), r = c.getBoundingClientRect(), R = Math.max(10, 0.94 * Math.min(r.width, r.height) / 2), sc = window.fn.scene();
+    const b = sc.ideal.filter((q) => q.f === f).sort((u, v) => u.X[2] - v.X[2])[0], z = b.X[2], r0 = (z - 1) / (z + 1), rc = (1 + r0) / 2, dl = Math.hypot(b.X[0], b.X[1]);
+    return [r.left + r.width / 2 + (R * rc * b.X[0]) / dl, r.top + r.height / 2 - (R * rc * b.X[1]) / dl];
+  }, f);
+  await snap(C, 'cusp0');
+  let at = await inHoro(0);
+  await C.mouse.click(at[0], at[1]); await waitFrames(C, 2);
+  ok((await state(C)).sel.join() === 'f0', 'a tap inside a cusp\'s horocycle chooses the cusp');
+  for (const f of [3, 1]) {
+    if (!(await state(C)).sel.includes('f0')) { at = await inHoro(0); await C.mouse.click(at[0], at[1]); await waitFrames(C, 2); }
+    const sp = await spikeAt(C, f);
+    if (!sp) continue;
+    await C.mouse.click(sp[0], sp[1]); await waitFrames(C, 2);
+    if ((await state(C)).sel.length === 2) break;
   }
-  // ---- ∞ after a ∗ (his ask, Tue 1 Dec 2026: "follow this advice of Neon to implement * infintiy combinations … in
-  // the visualizer"): a corner of order infinity is a corner at infinity, half of a cusp
-  {
-    const { page: K } = await open({ viewport: { width: 1280, height: 860 } }, 'k=22*i', true);
-    let ks = await state(K);
-    ok(ks.sig === '22*∞' && ks.print === 'chain' && !ks.pane && (await inked(K, 'c2')) > 12 && (await K.getAttribute('.chip[data-sig="22*∞"]', 'aria-pressed')) === 'true', 'the address k=22*i opens 22∗∞, drawn in the chainmail, its chip pressed');
-    ok(ks.feats.join() === 'f0,f1,c1' && ks.cuts.length === 1 && ks.cuts[0].crown === 0 && ks.cuts[0].corners.join() === 'Infinity' && (await K.locator('.feat').allTextContents()).join(' ') === 'P2 Q2 ∗∞' && (await K.locator('.card input[type=range]').count()) === 2, 'two cone points and a crown ∗∞, whose neck has the one Length and Twist there is');
-    ok(await K.evaluate(() => { const sc = window.fn.scene(), e = window.fn.stage.pose.pieces[0].ends.find((q) => q.kind === 'crown'); return sc.segs.length >= 20 && sc.segs.every((g) => g.length === 4 && g[3].length >= 1 && g[2] > 0) && sc.ideal.some((q) => q.tip) && !!e && e.corners.join() === 'Infinity'; }), 'every stretch of its mirror runs to a corner at infinity, which is a dot on the rim; on the surface the cup has a tongue');
-    // (Neon's formula, read off the picture: the mirror stands at d from the neck, sinh(l/2) sinh d = 1)
-    ok(await K.evaluate(() => {
-      const sc = window.fn.scene(), cut = window.fn.state().cuts[0], want = Math.asinh(1 / Math.sinh(cut.len / 2)), necks = sc.lines.filter((l) => !l.mirror && String(l.c) === String(cut.id));
-      // (the unit normal of the line of a stretch; two lines that do not meet are acosh |<m, n>| apart)
-      const nOf = ([a, b]) => { const n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], -(a[0] * b[1] - a[1] * b[0])], k = 1 / Math.sqrt(n[0] * n[0] + n[1] * n[1] - n[2] * n[2]); return n.map((x) => x * k); };
-      let seen = 0, worst = 0;
-      for (const g of sc.segs) {
-        if (Math.min(g[0][2], g[1][2]) > Math.cosh(2.6)) continue;
-        const n = nOf(g);
-        let best = Infinity;
-        for (const l of necks) { const c = Math.abs(n[0] * l.n[0] + n[1] * l.n[1] - n[2] * l.n[2]); if (c > 1) best = Math.min(best, Math.acosh(c)); }
-        seen++; worst = Math.max(worst, Math.abs(best - want));
-      }
-      return necks.length > 0 && seen >= 4 && worst < 1e-6;
-    }), 'its mirror stands off the neck by the d of sinh(l/2) sinh d = 1');
-    // its two sliders move the pattern
-    await snap(K, 'ki0');
-    await setRange(K, 1, 0.2); await K.waitForTimeout(600);
-    await snap(K, 'ki1');
-    await setRange(K, 0, 3.1); await K.waitForTimeout(600);
-    await snap(K, 'ki2');
-    ks = await state(K);
-    ok((await diff(K, 'ki0', 'ki1')) > 0.02 && (await diff(K, 'ki1', 'ki2')) > 0.02 && Math.abs(ks.cuts[0].tw - 0.2) < 1e-9 && Math.abs(ks.cuts[0].len - 3.1) < 1e-9, 'the neck\'s Twist moves the pattern, and its Length');
-    await setRange(K, 1, 0); await setRange(K, 0, 2.4); await K.waitForTimeout(500);
-    // a tap inside the corner's horocycle chooses the crown
-    const atTip = () => K.evaluate(() => {
-      const c = document.getElementById('c2'), r = c.getBoundingClientRect(), R = Math.max(10, 0.94 * Math.min(r.width, r.height) / 2), sc = window.fn.scene();
-      const b = sc.ideal.filter((q) => q.tip).sort((u, v) => u.X[2] - v.X[2])[0], z = b.X[2], r0 = (z - 1) / (z + 1), rc = (1 + r0) / 2, dl = Math.hypot(b.X[0], b.X[1]);
-      return [r.left + r.width / 2 + (R * rc * b.X[0]) / dl, r.top + r.height / 2 - (R * rc * b.X[1]) / dl];
-    });
-    let kt = await atTip();
-    await K.mouse.click(kt[0], kt[1]); await K.waitForTimeout(300);
-    ok((await state(K)).sel.join() === 'c1', 'a tap at the corner, inside its horocycle, chooses the crown');
-    await K.evaluate(() => window.fn.choose(null)); await K.waitForTimeout(200);
-    // the commas at the corner are drawn by the page itself, two hands by turns
-    await K.selectOption('#print', 'commas'); await K.waitForTimeout(500);
-    ks = await state(K);
-    ok(ks.print === 'commas' && !ks.pane && (await inked(K, 'c2')) > 4 && await K.evaluate(() => { const sc = window.fn.scene(); return sc.corners.filter((q) => q.ideal).length >= 4; }), 'the commas of a corner at infinity are drawn by the page itself');
-    // swiped into the corner: the middle stops 2 inside its horocycle of length 1, as in a cusp
-    const deepK = () => K.evaluate(() => { const sc = window.fn.scene(), m = window.fn.model(); let b = null; for (const q of sc.ideal) if (q.tip && (!b || q.X[2] < b.X[2])) b = q; return { depth: -Math.log(b.X[2]), z: b.X[2], dir: [b.X[0] / b.X[2], b.X[1] / b.X[2]], ok: m.st.view.every(Number.isFinite) }; });
-    for (let k = 0; k < 4; k++) {
-      const d = await deepK();
-      await K.evaluate(async ([dx, dy]) => { const c = document.getElementById('c2'), r = c.getBoundingClientRect(), frame = () => new Promise((res) => requestAnimationFrame(() => res())); for (let i = 0; i < 10; i++) { c.dispatchEvent(new WheelEvent('wheel', { deltaX: dx, deltaY: dy, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true })); await frame(); } for (let i = 0; i < 30; i++) await frame(); }, [60 * d.dir[0], -60 * d.dir[1]]);
-    }
-    await rest(K);
-    const dk = await deepK();
-    ok(dk.ok && dk.depth > 1.9 && dk.depth < 2.001 && (await inked(K, 'c2')) > 4, 'swiped into the corner four times: the middle stands 2 inside its horocycle and no deeper, the picture whole', 'depth ' + dk.depth.toFixed(3));
-    // Infinitely many lines run to the corner. Their ink goes by the distance from it: none where they would be a
-    // pixel apart or less, all of it where they have 3.2 pixels to themselves. (They were a solid wedge at first.)
-    const fan = await K.evaluate(({ z, dir }) => {
-      const c = document.getElementById('c2'), r = c.getBoundingClientRect(), sh = window.fn.shot(), k = sh.w / r.width, R = Math.max(10, 0.94 * Math.min(r.width, r.height) / 2);
-      const ex = r.width / 2 + R * dir[0], ey = r.height / 2 - R * dir[1], r0 = Math.sqrt((4 * R) / z), r1 = Math.sqrt((4 * R * 3.2) / z), h = sh.data.length / 4 / sh.w;
-      // (the ink of a mirror's line on the ground: gray with more blue than green; not a comma, a dot or the rim)
-      const line = (x, y) => { const X = Math.round(x * k), Y = Math.round(y * k); if (X < 0 || Y < 0 || X >= sh.w || Y >= h) return false; const i = 4 * (Y * sh.w + X), d = sh.data; return d[i] >= 60 && d[i] <= 215 && d[i + 2] - d[i + 1] >= 6; };
-      const o = { near: 0, nearAll: 0, far: 0, farAll: 0, r0, r1 };
-      for (let y = Math.floor(ey - 1.6 * r1); y <= ey + 1.6 * r1; y++) for (let x = Math.floor(ex - 1.6 * r1); x <= ex + 1.6 * r1; x++) {
-        const rr = Math.hypot(x - ex, y - ey), q = Math.hypot(x - r.width / 2, y - r.height / 2);
-        if (q > R - 3) continue;
-        if (rr > 9 && rr < 0.85 * r0) { o.nearAll++; if (line(x, y)) o.near++; }
-        else if (rr > 1.15 * r1 && rr < 1.6 * r1) { o.farAll++; if (line(x, y)) o.far++; }
-      }
-      return o;
-    }, dk);
-    ok(fan.nearAll > 2000 && fan.near === 0 && fan.far > 0.05 * fan.farAll, 'close to the corner no line is drawn, and farther off all of them are: no solid wedge', `(within ${(0.85 * fan.r0).toFixed(0)} px of it ${fan.near} of ${fan.nearAll} pixels hold a line's ink; from ${(1.15 * fan.r1).toFixed(0)} px on ${((100 * fan.far) / fan.farAll).toFixed(0)} %)`);
-    await K.click('#reset2'); await K.waitForTimeout(500);
-    ok((await deepK()).depth < 0, 'Centre brings the picture back out');
-    // typed: 2∗∞ is flat, and the page says what is next to it; 33∗2∞ and o∗∞ open
-    await K.fill('#custom-in', ''); await K.type('#custom-in', '2*i'); await K.waitForTimeout(400);
-    ok(/flat/.test(await K.textContent('#custom-pop')) && /22\*∞/.test(await K.textContent('#custom-pop')) && (await state(K)).sig === '22*∞', '2∗∞ is refused as flat, with 22∗∞ named in its place');
-    await K.fill('#custom-in', ''); await K.type('#custom-in', '33*2i'); await K.waitForTimeout(800);
-    ks = await state(K);
-    ok(ks.sig === '33*2∞' && /^k=33\*2i&/.test(ks.address) && !/∞/.test(ks.address) && ks.cuts[0].corners.join() === '2,Infinity' && (await inked(K, 'c2')) > 4, 'typing 33*2i gives 33∗2∞, a crown with a corner of each kind, and an address with no ∞ in it', ks.address.slice(0, 40));
-    // with a third cone point there is a cut to make: the crown and a cone point, off the other two
-    await K.fill('#custom-in', ''); await K.type('#custom-in', '222*i'); await K.waitForTimeout(800);
-    await K.selectOption('#print', 'chain'); await K.waitForTimeout(400);
-    for (let i = 0; i < 3; i++) { await snap(K, 'warm'); await K.waitForTimeout(60); }
-    await snap(K, 'kc0');
-    await K.click('.feat[data-key="c1"]'); await K.click('.feat[data-key="f2"]');
-    ks = await state(K);
-    ok(ks.sig === '222*∞' && ks.sel.join() === 'c1,f2' && ks.canCut, '222∗∞: its crown and a cone point can be cut off together');
-    await K.click('#cut'); await rest(K);
-    await K.evaluate(() => window.fn.choose(null)); await K.waitForTimeout(200);
-    await snap(K, 'kc1');
-    ks = await state(K);
-    ok(ks.cuts.length === 2 && ks.pieces.length === 2 && (await diff(K, 'kc0', 'kc1')) < 0.004, 'Cut: two cards, the neck and the cut, and the chainmail stays where it was', `(${((await diff(K, 'kc0', 'kc1')) * 100).toFixed(3)} % of its pixels differ)`);
-    await setRange(K, 3, 0.2); await K.waitForTimeout(600);
-    await snap(K, 'kc2');
-    ok((await diff(K, 'kc1', 'kc2')) > 0.02, 'the cut\'s Twist moves the pattern');
-    const kAddr = (await state(K)).address;
-    const { page: K2 } = await open({ viewport: { width: 1280, height: 860 } }, kAddr, true);
-    const k2 = await state(K2);
-    ok(k2.sig === '222*∞' && k2.cuts.length === 2 && Math.abs(k2.cuts[1].tw - 0.2) < 1e-4, 'the address brings the cut surface back');
-    await K2.context().close();
-    await K.fill('#custom-in', ''); await K.type('#custom-in', 'o*i'); await K.waitForTimeout(900);
-    ks = await state(K);
-    ok(ks.sig === 'o*∞' && ks.cuts.length === 2 && (await inked(K, 'c2')) > 4 && (await K.locator('.card input[type=range]').count()) === 4, 'o∗∞: a handle and a crown, four numbers');
-    await K.context().close();
-    const { page: Kp } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=22*i', true);
-    ok(await Kp.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth) && (await inked(Kp, 'c2')) > 12 && (await state(Kp)).sig === '22*∞', 'a phone: 22∗∞ is drawn and nothing sticks out sideways');
-    ok((await Kp.evaluate(() => { const el = document.querySelector('#hint3 .pad-only'); return el ? getComputedStyle(el).display : null; })) === 'none', 'a phone: the hint does not speak of a trackpad');
-    await Kp.context().close();
-    const { page: Kd } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=22*i', true);
-    ok((await state(Kd)).sig === '22*∞' && (await inked(Kd, 'c2')) > 12, 'dark: 22∗∞ opens and paints');
-    await Kd.context().close();
-    // (22∗3, as 22∗∞: both cone points lie on the neck of the crown. Until Wed 2 Dec 2026 they had no room for a
-    // collar and each copy was drawn as a dot in its colour; now each has a ring: the checks of his question of
-    // that day, below, look at them.)
+  cs = await state(C);
+  ok(cs.sel.length === 2 && cs.canCut && /the cut round them is \d/.test(await C.textContent('#sub3')), 'a tap on a horn chooses another: the cut round the two is offered', cs.sel.join('+'));
+  await C.click('#cut'); await settled(C);
+  cs = await state(C);
+  await C.evaluate(() => window.fn.choose(null)); await waitFrames(C, 2);
+  await snap(C, 'cusp1');
+  const movedK = await diff(C, 'cusp0', 'cusp1');
+  ok(cs.cuts.length === 1 && Math.abs(cs.cuts[0].len - 2 * Math.acosh(3)) < 2e-3, 'Cut: the cut round two neighbouring cusps of ∞∞∞∞ is 2 acosh 3 = 3.525 long', cs.cuts.map((c) => c.len.toFixed(4)).join());
+  ok(movedK < 0.004, 'the cut leaves the chainmail where it was', '(' + (100 * movedK).toFixed(3) + ' % of its pixels differ)');
+  await setRange(C, 1, 0.21); await waitFrames(C, 2);
+  await snap(C, 'cusp2');
+  ok((await diff(C, 'cusp1', 'cusp2')) > 0.02 && Math.abs((await state(C)).cuts[0].tw - 0.21) < 1e-9, 'its Twist moves the pattern');
+  // the commas of a cusp, drawn by the page itself
+  await C.selectOption('#print', 'commas'); await C.waitForFunction(() => window.fn.state().print === 'commas'); await waitFrames(C, 2);
+  cs = await state(C);
+  ok(cs.print === 'commas' && !cs.pane && (await inked(C, 'c2')) > 4, 'the commas of four cusps are drawn by the page itself');
+  await C.selectOption('#print', 'chain'); await C.waitForFunction(() => window.fn.state().print === 'chain'); await waitFrames(C, 2);
+  // swiped into a cusp, again and again: the picture stops a little way in, and stays a picture.
+  await C.click('#reset2'); await settled(C);
+  const deep = () => C.evaluate(() => { const sc = window.fn.scene(), m = window.fn.model(); let b = null; for (const q of sc.ideal) if (!b || q.X[2] < b.X[2]) b = q; return { depth: -Math.log(b.X[2]), dir: [b.X[0] / b.X[2], b.X[1] / b.X[2]], ang: (Math.atan2(b.X[1], b.X[0]) * 180) / Math.PI, ok: m.st.view.every(Number.isFinite) }; });
+  let angMid = 0;
+  for (let k = 0; k < 4; k++) {
+    const d = await deep();
+    if (k === 2) angMid = d.ang;
+    await C.evaluate(async ([dx, dy]) => { const c = document.getElementById('c2'), r = c.getBoundingClientRect(), frame = () => new Promise((res) => requestAnimationFrame(() => res())); for (let i = 0; i < 10; i++) { c.dispatchEvent(new WheelEvent('wheel', { deltaX: dx, deltaY: dy, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true })); await frame(); } for (let i = 0; i < 30; i++) await frame(); }, [60 * d.dir[0], -60 * d.dir[1]]);
   }
-  // ---- his notes of Wed 2 Dec 2026
-  {
-    // "I have the chainmail jump unexpectedly. If I scroll up and down, the thing jumps" (with a picture of 22∗∞).
-    // The crown's neck runs through both cone points, and its band belongs on both sides of it; the picture kept
-    // one of the two at each cone point, whichever its walk met first, and that changed as the picture moved.
-    const { page: J } = await open({ viewport: { width: 1280, height: 860 } }, 'k=22*i', true);
-    await rest(J);
-    const jb = await J.locator('#c2').boundingBox();
-    await J.mouse.move(jb.x + jb.width / 2, jb.y + jb.height / 2);
-    await snap(J, 'j0');
-    const bands = () => J.evaluate(() => { window.fn.shot(); const rims = (window.fn.scene().rims || []).filter((r) => r.p[2] < Math.cosh(2)), places = []; for (const r of rims) { let g = places.find((q) => Math.abs(q.p[0] - r.p[0]) + Math.abs(q.p[1] - r.p[1]) + Math.abs(q.p[2] - r.p[2]) < 1e-6); if (!g) places.push(g = { p: r.p, n: 0 }); g.n++; } return { places: places.length, two: places.filter((g) => g.n === 2).length }; });
-    const b0 = await bands();
-    ok(b0.places >= 3 && b0.two === b0.places, '22∗∞ in the chainmail: the crown\'s band lies on both sides of its neck, at every cone point on it', `(${b0.two} of ${b0.places} places near the middle have two)`);
-    let lost = 0;
-    for (const dy of [60, 60, 60, 60, 60, 60, -60, -60, -60, -60, -60, -60]) { await J.mouse.wheel(0, dy); await rest(J); const b = await bands(); if (b.two !== b.places) lost++; }
-    await J.waitForTimeout(300);
-    await snap(J, 'j1');
-    const dj = await diff(J, 'j0', 'j1');
-    ok(lost === 0 && dj < 0.002, 'scrolled down and back up, it is the picture it was: no band has changed sides', `(${(100 * dj).toFixed(3)} % of the pixels differ${lost ? ', a band missing at ' + lost + ' of 12 stops' : ''})`);
-    // "add a two-finger rotation. I should be able to use two fingers on my trackpad to rotate the 3D diagram".
-    // Two fingers sliding are wheel events; a pinch and a twist are Safari's gesture events (made by hand here: this
-    // says what the page does with them, not what a trackpad sends).
-    const fb = await J.locator('#c3').boundingBox();
-    await J.mouse.move(fb.x + fb.width / 2, fb.y + fb.height / 2);
-    const eye = () => viewQ(J);
-    const y0 = await J.evaluate(() => window.scrollY), e0 = await eye();
-    for (let i = 0; i < 6; i++) { await J.mouse.wheel(-20, 0); await J.waitForTimeout(16); }
-    await rest(J);
-    const e1 = await eye();
-    for (let i = 0; i < 6; i++) { await J.mouse.wheel(0, -20); await J.waitForTimeout(16); }
-    await rest(J);
-    const e2 = await eye();
-    const w1 = turnBy(e0, e1), w2 = turnBy(e1, e2);
-    ok(near3(w1, [0, 0.54, 0], 2e-3) && near3(w2, [0.54, 0, 0], 2e-3) && (await J.evaluate(() => window.scrollY)) === y0, 'two fingers sliding over the figure turn it as a drag does (sideways: about the screen\'s upright; up and down: about the line across it), and the page stays', `(turned ${w1[1].toFixed(3)} sideways, then ${w2[0].toFixed(3)} up)`);
-    const gesture = (events) => J.evaluate(async (events) => {
-      const c = document.getElementById('c3');
-      let stopped = true;
-      for (const [type, scale, rotation] of events) { const e = new Event(type, { bubbles: true, cancelable: true }); e.scale = scale; e.rotation = rotation; c.dispatchEvent(e); if (!e.defaultPrevented) stopped = false; if (type === 'gesturechange') await new Promise((f) => requestAnimationFrame(f)); }
-      return stopped;
-    }, events);
-    const DEG = Math.PI / 180;
-    let g0 = await eye();
-    const s1 = await gesture([['gesturestart', 1, 0], ['gesturechange', 1, 6], ['gesturechange', 1, 14], ['gesturechange', 1, 22], ['gesturechange', 1, 30], ['gesturechange', 1, 30], ['gesturechange', 1, 30], ['gestureend', 1, 30]]);
-    await rest(J);
-    let g1 = await eye();
-    // (until Thu 3 Dec 2026 the view had no turn about the line of sight, and a twist turned the figure about its own
-    // upright axis, which looks the same from above; now the picture itself turns with the fingers, from wherever it is seen)
-    ok(s1 && near3(turnBy(g0, g1), [0, 0, -30 * DEG], 2e-3) && g1[4] === g0[4], 'two fingers turning 30° clockwise turn the picture of the figure 30° clockwise, about the line of sight', `(turned ${(-turnBy(g0, g1)[2] / DEG).toFixed(2)}° clockwise)`);
-    for (let i = 0; i < 6; i++) { await J.mouse.wheel(0, 45); await J.waitForTimeout(16); }
-    await rest(J);
-    g0 = await eye();
-    await gesture([['gesturestart', 1, 0], ['gesturechange', 1, 10], ['gesturechange', 1, 20], ['gesturechange', 1, 30], ['gestureend', 1, 30]]);
-    await rest(J);
-    g1 = await eye();
-    ok((await J.evaluate(() => window.fn.stage.view.el)) < 0 && near3(turnBy(g0, g1), [0, 0, -30 * DEG], 2e-3), 'seen from below, the same turn of the fingers turns the picture the same way: the way they go', `(turned ${(-turnBy(g0, g1)[2] / DEG).toFixed(2)}° clockwise)`);
-    g0 = g1;
-    const s2 = await gesture([['gesturestart', 1, 0], ['gesturechange', 1.1, 0], ['gesturechange', 1.25, 0], ['gesturechange', 1.5, 0], ['gestureend', 1.5, 0]]);
-    await rest(J);
-    g1 = await eye();
-    ok(s2 && Math.abs(g1[4] - 1.5 * g0[4]) < 2e-3 && Math.hypot(...turnBy(g0, g1)) < 1e-6, 'a pinch (Safari\'s) zooms the figure and is kept from the page', `(zoom ${g0[4].toFixed(3)} to ${g1[4].toFixed(3)})`);
-    // (a pinch and a twist at once, as two runs that overlap, each with the other's number at rest; then one ends and the other goes on)
-    g0 = g1;
-    await gesture([['gesturestart', 1, 0], ['gesturechange', 0.95, 0], ['gesturestart', 1, 0], ['gesturechange', 1, -5], ['gesturechange', 0.9, 0], ['gesturechange', 1, -12], ['gesturechange', 0.8, 0], ['gestureend', 0.8, 0], ['gesturechange', 1, -20], ['gestureend', 1, -20]]);
-    await rest(J);
-    g1 = await eye();
-    ok(Math.abs(g1[4] - 0.8 * g0[4]) < 2e-3 && near3(turnBy(g0, g1), [0, 0, 20 * DEG], 2e-3), 'a pinch and a twist made together, in two runs that overlap: each is followed, and nothing leaps', `(zoom ${g0[4].toFixed(3)} to ${g1[4].toFixed(3)}, turned ${(turnBy(g0, g1)[2] / DEG).toFixed(2)}° counter-clockwise)`);
-    // (a run whose start was not seen is taken up from where it is)
-    g0 = g1;
-    await J.mouse.move(fb.x + fb.width / 2, fb.y - 60); await J.mouse.move(fb.x + fb.width / 2, fb.y + fb.height / 2);
-    await gesture([['gesturechange', 1.6, 50], ['gesturechange', 1.6, 52], ['gestureend', 1.6, 52]]);
-    await rest(J);
-    g1 = await eye();
-    ok(Math.abs(g1[4] - g0[4]) < 2e-3 && near3(turnBy(g0, g1), [0, 0, -2 * DEG], 2e-3), 'a gesture whose start was not seen is taken up from where it is, with no leap', `(zoom ${g0[4].toFixed(3)} to ${g1[4].toFixed(3)}, turned ${(-turnBy(g0, g1)[2] / DEG).toFixed(2)}° clockwise)`);
-    ok((await J.evaluate(() => { const el = document.querySelector('#hint3 .pad-only'); return el ? getComputedStyle(el).display : null; })) === 'inline' && /two fingers/.test(await J.getAttribute('#c3', 'aria-label')), 'the figure\'s hint says that two fingers turn it, where there may be a trackpad');
-    await J.context().close();
-  }
-  // ---- his note, Wed 2 Dec 2026: "inertial scrolling is weird in Fenchel nielsen, if I swipe strongly and let it
-  // continue, it wiggles left and right", with the state it happened on. Under the rule of the day before (the
-  // picture is home slid through the middle, so that a round of the fingers leaves it unturned) a move across the
-  // way to the place the bearings were taken at turns the picture, and a swipe's finger went out from the middle
-  // and took hold afresh there, time after time: a strong swipe was turned in that beat. On the build before this
-  // one, in these same replays: 68 degrees on the way for the first swipe on the page as it opens; 1500 (67 in one
-  // frame) for a swipe after a mouse had dragged the picture aside; 1230 where a second swipe crossed the first;
-  // 220 for a finger's flick on the glass. Now a swipe whose fingers go straight takes its bearings along, and one
-  // that sets out after a rest or a drag takes them where it begins (disc.js, wayGoes). The last three checks here
-  // passed before too: they hold what the rule was made for. The picture is followed from frame to frame by the
-  // copies of the cone points near its middle (a frame's motion is looked for near the one before it).
-  {
-    const HY = await import(path.join(here, '..', 'src', 'hyp.js'));
-    const HIS = 'k=3333&p=01a.a23&c=2.63392_0_0&v=1_-1.5590779669_1.0163410078_1.0628051956';
-    const W = (await open({ viewport: { width: 1440, height: 900 } }, HIS, true)).page;
-    await W.waitForTimeout(600);
-    const g = await W.evaluate(() => { const r = document.querySelector('.stage-disc').getBoundingClientRect(); return { cx: Math.round(r.left + r.width / 2), cy: Math.round(r.top + r.height / 2) }; });
-    const deg = (x) => (x * 180) / Math.PI;
-    const frame2 = () => W.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(0)))));
-    /**
-     * Moves are played in the page, a frame apart, and the picture is followed until it rests.
-     *   { w: [dx, dy] }       a wheel event (two fingers on a trackpad)
-     *   { t: [type, x, y] }   a finger on the glass, x and y px from the middle of the disc
-     *   { wait: ms }          nothing for that long
-     *   { probe: true }       the home picture is read here (the page's own account of it)
-     * Returns { all, most } (degrees turned on the way: summed, and in one frame at most), { turn, moved } (of the
-     * whole motion: degrees, and how far the middle went), { lost } (frames it could not follow), { homes } (the
-     * home picture's cone points at each probe, and at the end).
-     */
-    const play = async (moves) => {
-      const got = await W.evaluate(async ([x, y, moves]) => {
-        const el = document.elementFromPoint(x, y), fr = () => new Promise((r) => requestAnimationFrame(() => r(0)));
-        const rec = [], homes = [];
-        const snap = () => { const sc = window.fn.scene(), out = []; if (sc) for (const c of sc.cones) if (!c.port && c.p[2] < 9) out.push(c.f, c.p[0], c.p[1], c.p[2]); rec.push(out); };
-        const probe = () => { window.fn.shot(); homes.push({ mid: window.fn.home(), cones: window.fn.scene().cones.filter((c) => !c.port && c.p[2] < Math.cosh(9)).map((c) => [c.f, c.p[0], c.p[1], c.p[2]]) }); };
-        snap();
-        for (const mv of moves) {
-          if (mv.probe) { probe(); continue; }
-          if (mv.wait) { const t0 = performance.now(); while (performance.now() - t0 < mv.wait) { await fr(); snap(); } continue; }
-          if (mv.w) el.dispatchEvent(new WheelEvent('wheel', { deltaX: mv.w[0], deltaY: mv.w[1], clientX: x, clientY: y, bubbles: true, cancelable: true }));
-          else if (mv.t) el.dispatchEvent(new PointerEvent(mv.t[0], { pointerId: 91, pointerType: 'touch', isPrimary: true, clientX: x + mv.t[1], clientY: y + mv.t[2], bubbles: true, cancelable: true, button: 0, buttons: mv.t[0] === 'pointerup' ? 0 : 1 }));
-          await fr(); snap();
-        }
-        for (let i = 0; i < 900 && (window.fn.state().moving || i < 12); i++) { await fr(); snap(); }
-        probe();
-        return { rec, homes };
-      }, [g.cx, g.cy, moves]);
-      const pts = (a) => { const out = []; for (let i = 0; i < a.length; i += 4) out.push({ f: a[i], p: [a[i + 1], a[i + 2], a[i + 3]] }); return out; };
-      // (a frame's motion is looked for near the one before it: a fast swipe goes most of a unit in a frame)
-      let T = HY.I3.slice(), all = 0, most = 0, lost = 0, last = HY.I3;
-      for (let k = 1; k < got.rec.length; k++) {
-        const was = pts(got.rec[k - 1]).sort((u, v) => u.p[2] - v.p[2]), now = pts(got.rec[k]);
-        const p1 = was[0], p2 = p1 && was.find((q) => q !== p1 && HY.dist(q.p, p1.p) > 0.4);
-        if (!p2 || now.length < 2) { lost++; last = HY.I3; continue; }
-        let step = null, n = 0;
-        for (const guess of [last, HY.I3]) {
-          const g1 = HY.apply(guess, p1.p), g2 = HY.apply(guess, p2.p);
-          step = null; n = 0;
-          for (const q1 of now) {
-            if (q1.f !== p1.f || HY.dist(q1.p, g1) > 0.6) continue;
-            for (const q2 of now) {
-              if (q2.f !== p2.f || HY.dist(q2.p, g2) > 0.8 || Math.abs(HY.dist(q1.p, q2.p) - HY.dist(p1.p, p2.p)) > 1e-6) continue;
-              step = HY.mul(HY.frameToward(q1.p, q2.p), HY.inv(HY.frameToward(p1.p, p2.p))); n++;
-            }
-          }
-          if (n === 1) break;
-        }
-        if (n !== 1) { lost++; last = HY.I3; continue; }
-        last = step;
-        if (HY.dist(HY.ORIGIN, HY.apply(step, HY.ORIGIN)) < 1e-10) continue;
-        const t = Math.abs(deg(HY.turnOf(step)));
-        all += t; most = Math.max(most, t);
-        T = HY.mul(step, T);
-      }
-      const homes = got.homes.map((h) => { const back = HY.inv(HY.homeSlide(h.mid)); return h.cones.map((c) => [c[0], ...HY.apply(back, c.slice(1))]); });
-      return { all, most, lost, frames: got.rec.length, turn: deg(HY.turnOf(T)), moved: HY.dist(HY.ORIGIN, HY.apply(T, HY.ORIGIN)), homes };
-    };
-    /** How far two readings of the home picture are apart: every cone point of the first within 3 of the middle against the nearest copy in the second. */
-    const sameHome = (A, B) => { let worst = 0, seen = 0; for (const c of A) { if (!(c[3] < Math.cosh(3))) continue; seen++; let bd = 9; for (const d of B) if (d[0] === c[0]) bd = Math.min(bd, HY.dist(d.slice(1), c.slice(1))); worst = Math.max(worst, bd); } return { worst, seen }; };
-    // (what a trackpad sends for a strong swipe that is let go: the hand's own moves, then less by a share each time, in whole px)
-    const fling = (dx, dy, hand = 10, decay = 0.965) => { const out = []; let x = dx, y = dy; for (let i = 0; i < hand; i++) out.push({ w: [dx, dy] }); for (;;) { x *= decay; y *= decay; if (Math.hypot(x, y) < 1) break; if (Math.round(x) || Math.round(y)) out.push({ w: [Math.round(x), Math.round(y)] }); } return out; };
-    const circle = (r, rounds, n, phase = 0) => { const m = Math.round(rounds * n), w = (2 * Math.PI) / n, out = []; for (let i = 0; i < m; i++) out.push({ w: [-r * w * Math.sin(phase + w * (i + 0.5)), r * w * Math.cos(phase + w * (i + 0.5))] }); return out; };
-    /** A mouse drags the picture: a stroke from (x0, y0) px off the middle by (dx, dy), let go at rest. */
-    const drag = async (x0, y0, dx, dy, n = 24) => { await W.mouse.move(g.cx + x0, g.cy + y0); await W.mouse.down(); for (let i = 1; i <= n; i++) { await W.mouse.move(g.cx + x0 + (dx * i) / n, g.cy + y0 + (dy * i) / n); await frame2(); } await W.waitForTimeout(150); await W.mouse.up(); await frame2(); };
-    const aside = async () => { await drag(-150, 40, 300, -60); await drag(-150, 40, 300, -60); await W.waitForTimeout(200); };
+  await settled(C);
+  const dd = await deep();
+  ok(dd.ok && dd.depth > 1.9 && dd.depth < 2.001 && (await inked(C, 'c2')) > 4, 'swiped into a cusp four times: the middle stands 2 inside its horocycle and no deeper, the picture whole', 'depth ' + dd.depth.toFixed(3));
+  { const turn = Math.abs(((dd.ang - angMid + 540) % 360) - 180); ok(turn < 2, 'held against the cusp for two swipes more, the picture stands still', `(the cusp is seen ${turn.toFixed(2)} degrees from where it was)`); }
+  await C.click('#reset2'); await waitFrames(C, 2);
+  ok((await deep()).depth < 0, 'Centre brings the picture back out');
+  // the address brings it all back
+  const addr = (await state(C)).address;
+  const { page: C2 } = await open({ viewport: { width: 1280, height: 860 } }, addr, true);
+  const c2 = await state(C2);
+  ok(c2.sig === '∞∞∞∞' && c2.cuts.length === 1 && Math.abs(c2.cuts[0].tw - 0.21) < 1e-4 && Math.abs(c2.cuts[0].len - 2 * Math.acosh(3)) < 2e-3, 'the address brings the cut surface back');
+  await C2.context().close();
+  // a torus with one cusp: its waist is the one curve, with the one Length and Twist
+  await C.fill('#custom-in', ''); await C.type('#custom-in', 'oi'); await C.waitForFunction(() => window.fn.state().sig === 'o∞'); await waitFrames(C, 2);
+  cs = await state(C);
+  await snap(C, 'oi0');
+  await setRange(C, 1, 0.3); await waitFrames(C, 2);
+  await snap(C, 'oi1');
+  ok(cs.sig === 'o∞' && cs.cuts.length === 1 && cs.cuts[0].o === 0 && (await diff(C, 'oi0', 'oi1')) > 0.02, 'o∞, a torus with one cusp: one card, the waist, whose Twist moves the pattern');
+  await C.context().close();
+  const { page: Cp } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=iiii', true);
+  ok(await Cp.evaluate(() => { const k = document.getElementById('famous-key').getBoundingClientRect(), f = document.getElementById('custom-in').getBoundingClientRect(); return document.documentElement.scrollWidth <= window.innerWidth && k.width >= 30 && k.height >= 28 && k.right <= f.right + 1 && k.left > f.left && !document.getElementById('inf-key'); }) && (await inked(Cp, 'c2')) > 4, 'a phone: ∞∞∞∞ is drawn, nothing sticks out sideways, and the book of the famous ones sits in the field, where the ∞ key was');
+  await Cp.context().close();
+}, 14);
 
-    // the first swipe on the page as it opens, aslant, let go to run on
-    const a = await play(fling(-40, -80));
-    ok(a.frames > 60 && a.lost <= 6 && a.all < 3 && a.most < 0.5, 'on the state he sent: the first swipe on the page, strong and let go, runs on straight (it was turned 68 degrees on the way)', `(turned ${a.all.toFixed(2)} degrees on the way, ${a.most.toFixed(3)} in a frame at most, over ${a.frames} frames; ${a.lost} not followed)`);
-    // a mouse drags the picture aside, and then a strong swipe: it spun
-    await aside();
-    const b = await play(fling(0, -90));
-    ok(b.frames > 60 && b.lost <= 6 && b.all < 1.5 && b.most < 0.3, 'a mouse drags the picture aside, and a strong swipe that follows runs on straight (it spun: 1500 degrees on the way, 67 in a frame)', `(turned ${b.all.toFixed(2)} degrees on the way, ${b.most.toFixed(3)} in a frame at most, over ${b.frames} frames; ${b.lost} not followed)`);
-    // a swipe up, and while it still runs a swipe to the side: a corner at speed
-    const c = await play(fling(0, -90).slice(0, 36).concat(fling(-90, 0)));
-    ok(c.frames > 60 && c.lost <= 8 && c.all < 4 && c.most < 1.5, 'a strong swipe, and one across it while it still runs: the picture turns the corner and is not swung round (1230 degrees on the way before)', `(turned ${c.all.toFixed(2)} degrees on the way, ${c.most.toFixed(3)} in a frame at most; ${c.lost} not followed)`);
-    // a finger on the glass flicks the picture, far from where its bearings were (a mouse has dragged it aside)
-    await aside();
-    const flick = [{ t: ['pointerdown', 0, 0] }];
-    for (let i = 1; i <= 14; i++) flick.push({ t: ['pointermove', -22 * i, -20 * i] });
-    flick.push({ t: ['pointerup', -22 * 14, -20 * 14] });
-    const d = await play(flick);
-    ok(d.frames > 40 && d.lost <= 6 && d.moved > 1 && d.all < 1.5 && d.most < 0.3, 'a finger on the glass flicks the picture and lets it run: straight too (220 degrees on the way before)', `(turned ${d.all.toFixed(2)} degrees on the way, ${d.most.toFixed(3)} in a frame at most; it went ${d.moved.toFixed(2)}; ${d.lost} not followed)`);
-    // and what the rule was made for still holds, here too. Far aside (a mouse dragged it), three rounds of the fingers:
-    await aside();
-    const before = await W.evaluate(() => { window.fn.shot(); return window.fn.scene().cones.filter((q) => !q.port && q.p[2] < Math.cosh(2.4)).map((q) => [q.f, q.p[0], q.p[1], q.p[2]]); });
-    const e = await play(circle(120, 3, 66));
-    const after = await W.evaluate(() => { window.fn.shot(); return window.fn.scene().cones.filter((q) => !q.port && q.p[2] < Math.cosh(9)).map((q) => [q.f, q.p[0], q.p[1], q.p[2]]); });
-    const offE = Math.max(...before.map((p) => Math.min(...after.filter((q) => q[0] === p[0]).map((q) => HY.dist(q.slice(1), p.slice(1))))));
-    ok(before.length >= 6 && offE < 1e-4 && e.all > 20, 'far from where the page opened, three rounds of the fingers bring the picture back to where it was, not turned', `(${before.length} cone points within ${offE.toExponential(1)} of where they were; on the way it turned ${e.all.toFixed(0)} degrees, as the rule has it)`);
-    // two rounds in eight strokes, the fingers lifted for a third of a second between them: one home throughout
-    { const strokes = [];
-      for (let q = 0; q < 8; q++) { strokes.push(...circle(120, 0.25, 66, (q * Math.PI) / 2)); if (q === 0) strokes.splice(3, 0, { probe: true }); strokes.push({ wait: 300 }); }
-      const f = await play(strokes), same = sameHome(f.homes[0], f.homes[f.homes.length - 1]);
-      ok(f.homes.length === 2 && same.seen >= 4 && same.worst < 1e-4, 'two rounds of the fingers in eight strokes, lifted between them: the picture keeps the bearings it set out with', `(${same.seen} cone points of the home picture within ${same.worst.toExponential(1)}; turned ${f.turn.toFixed(2)} degrees in all${f.lost ? ', ' + f.lost + ' frames not followed' : ''})`);
+section('∞ after a ∗ (his ask, Tue 1 Dec 2026: "follow this advice of Neon to implement * infintiy combinations … in the visualizer")', async () => {
+  const { page: K } = await open({ viewport: { width: 1280, height: 860 } }, 'k=22*i', true);
+  let ks = await state(K);
+  ok(ks.sig === '22*∞' && ks.print === 'chain' && !ks.pane && (await inked(K, 'c2')) > 12 && (await K.getAttribute('.chip[data-sig="22*∞"]', 'aria-pressed')) === 'true', 'the address k=22*i opens 22∗∞, drawn in the chainmail, its chip pressed');
+  ok(ks.feats.join() === 'f0,f1,c1' && ks.cuts.length === 1 && ks.cuts[0].crown === 0 && ks.cuts[0].corners.join() === 'Infinity' && (await K.locator('.feat').allTextContents()).join(' ') === 'P2 Q2 ∗∞' && (await K.locator('.card input[type=range]').count()) === 2, 'two cone points and a crown ∗∞, whose neck has the one Length and Twist there is');
+  ok(await K.evaluate(() => { const sc = window.fn.scene(), e = window.fn.stage.pose.pieces[0].ends.find((q) => q.kind === 'crown'); return sc.segs.length >= 20 && sc.segs.every((g) => g.length === 4 && g[3].length >= 1 && g[2] > 0) && sc.ideal.some((q) => q.tip) && !!e && e.corners.join() === 'Infinity'; }), 'every stretch of its mirror runs to a corner at infinity, which is a dot on the rim; on the surface the cup has a tongue');
+  ok(await K.evaluate(() => {
+    const sc = window.fn.scene(), cut = window.fn.state().cuts[0], want = Math.asinh(1 / Math.sinh(cut.len / 2)), necks = sc.lines.filter((l) => !l.mirror && String(l.c) === String(cut.id));
+    const nOf = ([a, b]) => { const n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], -(a[0] * b[1] - a[1] * b[0])], k = 1 / Math.sqrt(n[0] * n[0] + n[1] * n[1] - n[2] * n[2]); return n.map((x) => x * k); };
+    let seen = 0, worst = 0;
+    for (const g of sc.segs) {
+      if (Math.min(g[0][2], g[1][2]) > Math.cosh(2.6)) continue;
+      const n = nOf(g);
+      let best = Infinity;
+      for (const l of necks) { const c = Math.abs(n[0] * l.n[0] + n[1] * l.n[1] - n[2] * l.n[2]); if (c > 1) best = Math.min(best, Math.acosh(c)); }
+      seen++; worst = Math.max(worst, Math.abs(best - want));
     }
-    // a stroke out and the same stroke back, in one go, after a rest (a swipe that sets out at once after a round
-    // has the round's bearings for its first stretch, and comes back turned by what that stretch turned it)
-    { const there = []; for (let i = 0; i < 50; i++) there.push({ w: [6, 2] });
-      await W.waitForTimeout(1400);
-      const b4 = await W.evaluate(() => { window.fn.shot(); return window.fn.scene().cones.filter((q) => !q.port && q.p[2] < Math.cosh(2.4)).map((q) => [q.f, q.p[0], q.p[1], q.p[2]]); });
-      await play(there.concat(there.map((mv) => ({ w: [-mv.w[0], -mv.w[1]] }))));
-      const aft = await W.evaluate(() => { window.fn.shot(); return window.fn.scene().cones.filter((q) => !q.port && q.p[2] < Math.cosh(9)).map((q) => [q.f, q.p[0], q.p[1], q.p[2]]); });
-      const off = Math.max(...b4.map((p) => Math.min(...aft.filter((q) => q[0] === p[0]).map((q) => HY.dist(q.slice(1), p.slice(1))))));
-      ok(b4.length >= 6 && off < 1e-4, 'two fingers 300 px out and the same way back, in one go: the picture is back where it was', `(${off.toExponential(1)} off)`);
-    }
-    await W.context().close();
+    return necks.length > 0 && seen >= 4 && worst < 1e-6;
+  }), 'its mirror stands off the neck by the d of sinh(l/2) sinh d = 1');
+  // its two sliders move the pattern
+  await snap(K, 'ki0');
+  await setRange(K, 1, 0.2); await waitFrames(K, 2);
+  await snap(K, 'ki1');
+  await setRange(K, 0, 3.1); await waitFrames(K, 2);
+  await snap(K, 'ki2');
+  ks = await state(K);
+  ok((await diff(K, 'ki0', 'ki1')) > 0.02 && (await diff(K, 'ki1', 'ki2')) > 0.02 && Math.abs(ks.cuts[0].tw - 0.2) < 1e-9 && Math.abs(ks.cuts[0].len - 3.1) < 1e-9, 'the neck\'s Twist moves the pattern, and its Length');
+  await setRange(K, 1, 0); await setRange(K, 0, 2.4); await waitFrames(K, 2);
+  // a tap inside the corner's horocycle chooses the crown
+  const atTip = () => K.evaluate(() => {
+    const c = document.getElementById('c2'), r = c.getBoundingClientRect(), R = Math.max(10, 0.94 * Math.min(r.width, r.height) / 2), sc = window.fn.scene();
+    const b = sc.ideal.filter((q) => q.tip).sort((u, v) => u.X[2] - v.X[2])[0], z = b.X[2], r0 = (z - 1) / (z + 1), rc = (1 + r0) / 2, dl = Math.hypot(b.X[0], b.X[1]);
+    return [r.left + r.width / 2 + (R * rc * b.X[0]) / dl, r.top + r.height / 2 - (R * rc * b.X[1]) / dl];
+  });
+  let kt = await atTip();
+  await K.mouse.click(kt[0], kt[1]); await waitFrames(K, 2);
+  ok((await state(K)).sel.join() === 'c1', 'a tap at the corner, inside its horocycle, chooses the crown');
+  await K.evaluate(() => window.fn.choose(null)); await waitFrames(K, 2);
+  // the commas at the corner are drawn by the page itself, two hands by turns
+  await K.selectOption('#print', 'commas'); await K.waitForFunction(() => window.fn.state().print === 'commas'); await waitFrames(K, 2);
+  ks = await state(K);
+  ok(ks.print === 'commas' && !ks.pane && (await inked(K, 'c2')) > 4 && await K.evaluate(() => { const sc = window.fn.scene(); return sc.corners.filter((q) => q.ideal).length >= 4; }), 'the commas of a corner at infinity are drawn by the page itself');
+  // swiped into the corner: the middle stops 2 inside its horocycle of length 1, as in a cusp
+  const deepK = () => K.evaluate(() => { const sc = window.fn.scene(), m = window.fn.model(); let b = null; for (const q of sc.ideal) if (q.tip && (!b || q.X[2] < b.X[2])) b = q; return { depth: -Math.log(b.X[2]), z: b.X[2], dir: [b.X[0] / b.X[2], b.X[1] / b.X[2]], ok: m.st.view.every(Number.isFinite) }; });
+  for (let k = 0; k < 4; k++) {
+    const d = await deepK();
+    await K.evaluate(async ([dx, dy]) => { const c = document.getElementById('c2'), r = c.getBoundingClientRect(), frame = () => new Promise((res) => requestAnimationFrame(() => res())); for (let i = 0; i < 10; i++) { c.dispatchEvent(new WheelEvent('wheel', { deltaX: dx, deltaY: dy, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true })); await frame(); } for (let i = 0; i < 30; i++) await frame(); }, [60 * d.dir[0], -60 * d.dir[1]]);
   }
-  // ---- his note on the iPad, Wed 2 Dec 2026
-  {
-    // "on my ipad, the finger touch functionality should match the trackpad scrolling. Currently, when I scroll on the
-    // trackpad, there's some smoothness and inertia, while if I use the mouse, it's strict. On an iPad, the fingers on
-    // the screen are more like the trackpad, so reuse that functionality. While clicking and dragging on trackpad on
-    // attached keyboard could mirror the clicking and dragging on my mac". The hands are made up in the page (pointer
-    // events of a touch or of a mouse, 6 px every 10 ms), so that their speed does not hang on how fast this script
-    // is served. A stroke is given from the middle of the picture, in css pixels.
-    // (how far two points of the plane lie apart, from their difference: 0 for the same point. The usual formula,
-    // acosh of their product, cannot tell: a point's product with itself is 1 give or take one in the last place,
-    // and acosh makes 2.1e-8 of that)
-    const dh = (a, b) => { const x = a[0] - b[0], y = a[1] - b[1], w = a[2] - b[2]; return 2 * Math.asinh(Math.sqrt(Math.max(0, x * x + y * y - w * w)) / 2); };
-    const line = (n, sx, sy, x0 = 0, y0 = 0) => Array.from({ length: n + 1 }, (_, i) => [x0 + sx * i, y0 + sy * i]);
-    const handOn = (page) => (sel, path, o = {}) => page.evaluate(async ([sel, path, o]) => {
-      const box = document.querySelector(sel).getBoundingClientRect(), cx = box.left + box.width / 2, cy = box.top + box.height / 2;
-      const el = document.elementFromPoint(cx, cy), wait = (ms) => new Promise((f) => setTimeout(f, ms)), fr = () => new Promise((f) => requestAnimationFrame(f));
-      const ev = (type, q) => el.dispatchEvent(new PointerEvent(type, { pointerId: o.id || 61, pointerType: o.type || 'touch', isPrimary: true, clientX: cx + q[0], clientY: cy + q[1], bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
-      const mark = () => (sel === '#c3' ? [...window.fn.stage.q, window.fn.stage.view.zoom] : window.fn.place());
-      ev('pointerdown', path[0]);
-      for (let i = 1; i < path.length; i++) { ev('pointermove', path[i]); await wait(o.every || 10); }
-      const atLast = mark();
-      if (o.hold) await wait(o.hold);
-      ev('pointerup', path[path.length - 1]);
-      await fr();
-      return { atLast, atUp: mark(), going: window.fn.state().moving, sel: window.fn.state().sel.length };
-    }, [sel, path, o]);
-    // (one device pixel to a css pixel: in a context of two, the wheel this script makes arrives at half its size)
-    const { page: T } = await open({ viewport: { width: 1180, height: 820 }, hasTouch: true }, 'k=2345', true);
-    await rest(T);
-    const hand = handOn(T), homeOf = (page = T) => page.evaluate(() => window.fn.place()), eyeOf = (page = T) => viewQ(page);
-    // -- the pattern. A finger that comes to rest before it lets go: where the picture ends is where two fingers
-    // sliding as far on a trackpad leave it, and it gets there over the frames that follow the finger's last move
-    // (where the picture stands: where the point that was at the middle when it was centred has come to, fn.place.
-    // Until Wed 2 Dec 2026 these read the home point, half as far; a swipe that goes straight now takes home along)
-    const h0 = await homeOf();
-    const t1 = await hand('#c2', line(10, 6, -1, -60, 10), { hold: 450 });
-    await rest(T);
-    const h1 = await homeOf();
-    await T.click('#reset2'); await rest(T);
-    const db = await T.locator('#c2').boundingBox();
-    await T.mouse.move(db.x + db.width / 2, db.y + db.height / 2);
-    for (let i = 0; i < 10; i++) { await T.mouse.wheel(-6, 1); await T.waitForTimeout(10); }
-    await rest(T);
-    const h2 = await homeOf();
-    ok(dh(h0, h1) > 0.2 && dh(h1, h2) < 1e-6, 'a finger on the pattern moves it as two fingers sliding as far on a trackpad do', `(${dh(h0, h1).toFixed(3)} from where it was; the two end ${dh(h1, h2).toExponential(1)} apart)`);
-    ok(dh(t1.atLast, h1) > 4e-3 && dh(t1.atUp, h1) < 1e-9 && !t1.going, 'and smoothly: the picture is still on its way when the finger has made its last move, and it has arrived, and stays, when a finger at rest lets go', `(${dh(t1.atLast, h1).toFixed(3)} still to go at the last move; ${dh(t1.atUp, h1).toExponential(1)} from its end when it let go${t1.going ? ', still moving' : ''})`);
-    // let go while it moves: the picture runs on
-    await T.click('#reset2'); await rest(T);
-    const t2 = await hand('#c2', line(10, 6, -1, -60, 10));
-    await T.waitForTimeout(250);
-    const mid = await T.evaluate(() => ({ at: window.fn.place(), going: window.fn.state().moving }));
-    ok(t2.going && mid.going && dh(h0, mid.at) > dh(h0, h1) + 0.3, 'a finger that lets go while it moves: the pattern runs on', `(a quarter of a second later it is ${dh(h0, mid.at).toFixed(2)} from where it began; the stroke alone goes ${dh(h0, h1).toFixed(2)})`);
-    // a finger comes down on a cone point as it passes: the picture stops there, and that touch chooses nothing
-    // (the same touch on the picture at rest then chooses the cone point)
-    const got = await T.evaluate(async () => {
-      const box = document.querySelector('.stage-disc').getBoundingClientRect(), cx = box.left + box.width / 2, cy = box.top + box.height / 2, R = Math.max(10, (0.94 * Math.min(box.width, box.height)) / 2);
-      const fr = () => new Promise((f) => requestAnimationFrame(f));
-      // (the cone point nearest the middle, wherever the run has brought the picture by now: how far it runs in a
-      // quarter of a second hangs on how this script's timers were served, and within 1.2 of the middle there was
-      // once none)
-      let c = null;
-      for (const q of window.fn.scene().cones) if (!q.port && (!c || q.p[2] < c.p[2])) c = q;
-      if (!c || !(c.p[2] < Math.cosh(2))) return null;
-      const x = cx + (R * c.p[0]) / (1 + c.p[2]), y = cy - (R * c.p[1]) / (1 + c.p[2]), el = document.elementFromPoint(x, y);
-      const ev = (type) => el.dispatchEvent(new PointerEvent(type, { pointerId: 64, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
-      const going = window.fn.state().moving;
-      ev('pointerdown'); await fr(); await fr();
-      const at1 = window.fn.place(), still = !window.fn.state().moving;
-      ev('pointerup'); await fr();
-      const chose = window.fn.state().sel.length;
-      await new Promise((f) => setTimeout(f, 300));
-      const at2 = window.fn.place();
-      ev('pointerdown'); ev('pointerup'); await fr();
-      return { going, at1, at2, still, chose, control: window.fn.state().sel.length };
-    });
-    ok(got && got.going && got.still && dh(got.at1, got.at2) < 1e-6 && got.chose === 0 && got.control === 1, 'a finger that comes down stops it where it is, and that touch chooses nothing (the same touch on the pattern at rest chooses the cone point under it)', got ? `(chosen after the stop: ${got.chose}; after the touch at rest: ${got.control}${got.going ? '' : '; it was not moving'}${got.still ? '' : '; still moving two frames on'}${dh(got.at1, got.at2) < 1e-6 ? '' : '; it went on ' + dh(got.at1, got.at2).toExponential(1)})` : '(no cone point near the middle)');
-    await T.evaluate(() => window.fn.choose(null));
-    // a mouse holds what it touches while held down, stops strictly if rested before release, and runs on with
-    // two-finger-drag inertia if released while moving (clicking while gliding stops it without selecting)
-    await T.click('#reset2'); await rest(T);
-    const t3r = await hand('#c2', line(10, 6, -1, -60, 10), { type: 'mouse', id: 62, hold: 450 });
-    await T.waitForTimeout(300);
-    const h3 = await homeOf();
-    ok(dh(h0, h3) > 0.2 && dh(t3r.atUp, h3) < 1e-9 && !t3r.going && dh(h3, h1) > 2e-4, 'a mouse on the pattern holds what it touches, and stops strictly when rested before release', `(${dh(h0, h3).toFixed(3)} from where it was; ${dh(t3r.atUp, h3).toExponential(1)} from its end a frame after it let go${t3r.going ? ', still moving then' : ''}; ${dh(h3, h1).toExponential(1)} from where a finger leaves it)`);
-    await T.click('#reset2'); await rest(T);
-    const t3 = await hand('#c2', line(10, 6, -1, -60, 10), { type: 'mouse', id: 62 });
-    await T.waitForTimeout(250);
-    const mMid = await T.evaluate(() => ({ at: window.fn.place(), going: window.fn.state().moving }));
-    ok(t3.going && mMid.going && dh(h0, mMid.at) > dh(h0, h3) + 0.3, 'a mouse that lets go while it moves: the pattern runs on with inertia', `(a quarter of a second later it is ${dh(h0, mMid.at).toFixed(2)} from where it began; the stroke alone goes ${dh(h0, h3).toFixed(2)})`);
-    const gotM = await T.evaluate(async () => {
-      const box = document.querySelector('.stage-disc').getBoundingClientRect(), cx = box.left + box.width / 2, cy = box.top + box.height / 2, R = Math.max(10, (0.94 * Math.min(box.width, box.height)) / 2);
-      const fr = () => new Promise((f) => requestAnimationFrame(f));
-      let c = null;
-      for (const q of window.fn.scene().cones) if (!q.port && (!c || q.p[2] < c.p[2])) c = q;
-      if (!c || !(c.p[2] < Math.cosh(2))) return null;
-      const x = cx + (R * c.p[0]) / (1 + c.p[2]), y = cy - (R * c.p[1]) / (1 + c.p[2]), el = document.elementFromPoint(x, y);
-      const ev = (type) => el.dispatchEvent(new PointerEvent(type, { pointerId: 64, pointerType: 'mouse', isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
-      const going = window.fn.state().moving;
-      ev('pointerdown'); await fr(); await fr();
-      const at1 = window.fn.place(), still = !window.fn.state().moving;
-      ev('pointerup'); await fr();
-      const chose = window.fn.state().sel.length;
-      await new Promise((f) => setTimeout(f, 300));
-      const at2 = window.fn.place();
-      ev('pointerdown'); ev('pointerup'); await fr();
-      return { going, at1, at2, still, chose, control: window.fn.state().sel.length };
-    });
-    ok(gotM && gotM.going && gotM.still && dh(gotM.at1, gotM.at2) < 1e-6 && gotM.chose === 0 && gotM.control === 1, 'a mouse click on a gliding pattern stops it where it is without choosing (clicking at rest chooses)', gotM ? `(chosen after stop: ${gotM.chose}; at rest: ${gotM.control})` : '(no cone point near the middle)');
-    await T.evaluate(() => window.fn.choose(null));
-    // -- the figure. A finger turns it as a drag does, 0.008 of a radian a pixel, played out as a swipe is
-    await T.click('#reset3'); await rest(T);
-    const e0 = await eyeOf();
-    const f1 = await hand('#c3', line(10, 6, 2, -30, -10), { hold: 450 });
-    await rest(T);
-    const e1 = await eyeOf();
-    ok(near3(turnBy(e0, e1), [0.16, 0.48, 0], 1e-6) && Math.hypot(...turnBy(f1.atLast, e1)) > 0.01 && Math.hypot(...turnBy(f1.atUp, e1)) < 1e-9 && !f1.going, 'a finger on the figure turns it as far as a drag does, smoothly: still on its way at the finger\'s last move, arrived and at rest when a finger at rest lets go', `(turned ${turnBy(e0, e1)[1].toFixed(3)} sideways and ${turnBy(e0, e1)[0].toFixed(3)} down; ${Math.hypot(...turnBy(f1.atLast, e1)).toFixed(3)} still to turn at the last move)`);
-    await T.click('#reset3'); await rest(T);
-    const f2 = await hand('#c3', line(10, 6, 0, -30, 0));
-    await T.waitForTimeout(250);
-    const emid = await T.evaluate(() => ({ q: [...window.fn.stage.q, 1], going: window.fn.state().moving }));
-    ok(f2.going && emid.going && turnBy(e0, emid.q)[1] > 0.48 + 0.3, 'let go while it moves, the figure runs on', `(a quarter of a second later it has turned ${turnBy(e0, emid.q)[1].toFixed(2)}; the stroke alone turns 0.48)`);
-    // a finger comes down on one of its ends: it stops, and that touch chooses nothing (at rest the same touch chooses the end)
-    const gotF = await T.evaluate(async () => {
-      const c3 = document.getElementById('c3'), box = c3.getBoundingClientRect(), fr = () => new Promise((f) => requestAnimationFrame(f));
-      let at = null;
-      for (let j = 2; j < 18 && !at; j++) for (let i = 2; i < 18 && !at; i++) { const x = (box.width * i) / 20, y = (box.height * j) / 20; if (window.fn.stage.pick(x, y)) at = [x, y]; }
-      if (!at) return null;
-      const ev = (type) => c3.dispatchEvent(new PointerEvent(type, { pointerId: 65, pointerType: 'touch', isPrimary: true, clientX: box.left + at[0], clientY: box.top + at[1], bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
-      const going = window.fn.state().moving;
-      ev('pointerdown'); await fr(); await fr();
-      const az1 = window.fn.stage.q.join(), still = !window.fn.state().moving, under = !!window.fn.stage.pick(at[0], at[1]);
-      ev('pointerup'); await fr();
-      const chose = window.fn.state().sel.length;
-      await new Promise((f) => setTimeout(f, 300));
-      const az2 = window.fn.stage.q.join();
-      ev('pointerdown'); ev('pointerup'); await fr();
-      return { going, az1, az2, still, under, chose, control: window.fn.state().sel.length };
-    });
-    ok(gotF && gotF.going && gotF.still && gotF.az1 === gotF.az2 && gotF.chose === 0 && (!gotF.under || gotF.control === 1), 'a finger that comes down stops the figure where it is, and that touch chooses nothing (the same touch on the figure at rest chooses the end under it)', gotF ? `(chosen after the stop: ${gotF.chose}; after the touch at rest: ${gotF.control}${gotF.under ? '' : ', no end was under it by then'})` : '(no end to touch)');
-    await T.evaluate(() => window.fn.choose(null));
-    // a mouse on the figure turns it at once while held, stops strictly when rested before release, and runs on
-    // with inertia when let go while moving
-    await T.click('#reset3'); await rest(T);
-    const f3r = await hand('#c3', line(10, 6, 0, -30, 0), { type: 'mouse', id: 63, hold: 450 });
-    await T.waitForTimeout(300);
-    const e3r = await eyeOf();
-    ok(near3(turnBy(e0, f3r.atLast), [0, 0.48, 0], 1e-9) && near3(turnBy(e0, e3r), [0, 0.48, 0], 1e-9) && !f3r.going, 'a mouse on the figure turns it at once and stops when rested before release', `(turned ${turnBy(e0, e3r)[1].toFixed(3)})`);
-    await T.click('#reset3'); await rest(T);
-    const f3 = await hand('#c3', line(10, 6, 0, -30, 0), { type: 'mouse', id: 63 });
-    await T.waitForTimeout(250);
-    const f3mid = await T.evaluate(() => ({ q: [...window.fn.stage.q, 1], going: window.fn.state().moving }));
-    ok(near3(turnBy(e0, f3.atLast), [0, 0.48, 0], 1e-9) && f3.going && f3mid.going && turnBy(e0, f3mid.q)[1] > 0.48 + 0.1, 'a mouse on the figure let go while moving runs on with inertia', `(turned ${turnBy(e0, f3.atLast)[1].toFixed(3)} under the mouse; a quarter of a second later ${turnBy(e0, f3mid.q)[1].toFixed(2)})`);
-    const gotFM = await T.evaluate(async () => {
-      const c3 = document.getElementById('c3'), box = c3.getBoundingClientRect(), fr = () => new Promise((f) => requestAnimationFrame(f));
-      let at = null;
-      for (let j = 2; j < 18 && !at; j++) for (let i = 2; i < 18 && !at; i++) { const x = (box.width * i) / 20, y = (box.height * j) / 20; if (window.fn.stage.pick(x, y)) at = [x, y]; }
-      if (!at) return null;
-      const ev = (type) => c3.dispatchEvent(new PointerEvent(type, { pointerId: 65, pointerType: 'mouse', isPrimary: true, clientX: box.left + at[0], clientY: box.top + at[1], bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
-      const going = window.fn.state().moving;
-      ev('pointerdown'); await fr(); await fr();
-      const az1 = window.fn.stage.q.join(), still = !window.fn.state().moving, under = !!window.fn.stage.pick(at[0], at[1]);
-      ev('pointerup'); await fr();
-      const chose = window.fn.state().sel.length;
-      await new Promise((f) => setTimeout(f, 300));
-      const az2 = window.fn.stage.q.join();
-      ev('pointerdown'); ev('pointerup'); await fr();
-      return { going, az1, az2, still, under, chose, control: window.fn.state().sel.length };
-    });
-    ok(gotFM && gotFM.going && gotFM.still && gotFM.az1 === gotFM.az2 && gotFM.chose === 0 && (!gotFM.under || gotFM.control === 1), 'a mouse click on a spinning figure stops it without choosing (clicking at rest chooses)', gotFM ? `(chosen after stop: ${gotFM.chose}; at rest: ${gotFM.control})` : '(no end to click)');
-    await T.evaluate(() => window.fn.choose(null));
-    // his notes of Wed 2 Dec 2026 & Thu 3 Dec 2026, from the iPad: finger drag and pencil drag should share the
-    // exact same smoothed drag and inertia behavior (soft = touch || pen).
-    await T.click('#reset2'); await rest(T);
-    const p1 = await hand('#c2', line(10, 6, -1, -60, 10), { type: 'pen', id: 68 });
-    await T.waitForTimeout(250);
-    const pmid = await T.evaluate(() => ({ at: window.fn.place(), going: window.fn.state().moving }));
-    ok(p1.going && pmid.going && dh(h0, pmid.at) > dh(h0, h1) + 0.3, 'a pencil that lets go while it moves: the pattern runs on like a finger', `(a quarter of a second later it is ${dh(h0, pmid.at).toFixed(2)} from where it began; the stroke alone goes ${dh(h0, h1).toFixed(2)})`);
-    await rest(T); await T.click('#reset2'); await rest(T);
-    const p2 = await hand('#c2', line(10, 6, -1, -60, 10), { type: 'pen', id: 68, hold: 450 });
-    await rest(T);
-    const hp = await homeOf();
-    ok(!p2.going && dh(p2.atLast, hp) > 4e-3 && dh(p2.atUp, hp) < 1e-9 && dh(hp, h1) < 1e-6, 'a pencil that rests before it lets go behaves like a finger: smoothed on the way and ends where a finger does', `(${dh(p2.atLast, hp).toFixed(3)} still to go at the last move; ${dh(hp, h1).toExponential(1)} from a finger)`);
-    await T.click('#reset3'); await rest(T);
-    const g1 = await hand('#c3', line(10, 6, 0, -30, 0), { type: 'pen', id: 69 });
-    await T.waitForTimeout(250);
-    const gmid = await T.evaluate(() => ({ q: [...window.fn.stage.q, 1], going: window.fn.state().moving }));
-    ok(g1.going && gmid.going && turnBy(e0, gmid.q)[1] > 0.48 + 0.3, 'a pencil on the figure let go while it moves runs on like a finger', `(a quarter of a second later it has turned ${turnBy(e0, gmid.q)[1].toFixed(2)}; the stroke alone turns 0.48)`);
-    await rest(T); await T.click('#reset3'); await rest(T);
-    const g2 = await hand('#c3', line(10, 6, 0, -30, 0), { type: 'pen', id: 69, hold: 450 });
-    await rest(T);
-    const eg = await eyeOf();
-    ok(!g2.going && near3(turnBy(e0, eg), [0, 0.48, 0], 1e-6) && Math.hypot(...turnBy(g2.atLast, eg)) > 0.01 && Math.hypot(...turnBy(g2.atUp, eg)) < 1e-9, 'and a pencil that rests before it lets go turns smoothly like a finger', `(turned ${turnBy(e0, eg)[1].toFixed(3)}; ${Math.hypot(...turnBy(g2.atLast, eg)).toFixed(3)} still to turn at the last move)`);
-    // two fingers on the glass: apart, the figure grows as they part; turned 30° clockwise, it turns with them once
-    // they have turned more than a pinch does by chance (0.12 of a radian: 7° at these steps of 1°, 23° turned)
-    await T.click('#reset3'); await rest(T);
-    const two = await T.evaluate(async () => {
-      const c3 = document.getElementById('c3'), box = c3.getBoundingClientRect(), cx = box.left + box.width / 2, cy = box.top + box.height / 2, fr = () => new Promise((f) => requestAnimationFrame(f));
-      const ev = (type, id, q) => c3.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === 66, clientX: cx + q[0], clientY: cy + q[1], bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
-      const eye = () => [...window.fn.stage.q, window.fn.stage.view.zoom], rest = async () => { for (let i = 0; i < 240 && window.fn.state().moving; i++) await fr(); };
-      const e0 = eye();
-      ev('pointerdown', 66, [-60, 0]); ev('pointerdown', 67, [60, 0]);
-      for (let i = 1; i <= 6; i++) { ev('pointermove', 66, [-60 - 5 * i, 0]); ev('pointermove', 67, [60 + 5 * i, 0]); await fr(); }
-      await rest();
-      const e1 = eye();
-      for (let i = 1; i <= 15; i++) { const t = (2 * i * Math.PI) / 180, q = [90 * Math.cos(t), 90 * Math.sin(t)]; ev('pointermove', 66, [-q[0], -q[1]]); ev('pointermove', 67, q); await fr(); }
-      await rest();
-      const e2 = eye(), t = Math.PI / 6;
-      ev('pointerup', 66, [-90 * Math.cos(t), -90 * Math.sin(t)]); ev('pointerup', 67, [90 * Math.cos(t), 90 * Math.sin(t)]);
-      await fr(); await fr();
-      return { e0, e1, e2, going: window.fn.state().moving, sel: window.fn.state().sel.length };
-    });
-    const DEG2 = Math.PI / 180;
-    ok(Math.abs(two.e1[4] / two.e0[4] - 1.5) < 1e-3 && Math.hypot(...turnBy(two.e0, two.e1)) < 1e-9 && near3(turnBy(two.e1, two.e2), [0, 0, -23 * DEG2], 1e-3) && Math.abs(two.e2[4] - two.e1[4]) < 1e-3 && !two.going && two.sel === 0, 'two fingers on the glass: parted to half as far again the figure is half as large again, and turned 30° clockwise the picture turns with them, clockwise, after the first 7°', `(zoom ${two.e0[4].toFixed(3)} to ${two.e1[4].toFixed(3)}; turned ${(-turnBy(two.e1, two.e2)[2] / DEG2).toFixed(2)}° clockwise)`);
-    await T.context().close();
-    // where motion is to be reduced nothing runs on: the finger's own stroke, and no more
-    const { page: Q } = await open({ viewport: { width: 1180, height: 820 }, hasTouch: true, reducedMotion: 'reduce' }, 'k=2345', true);
-    await rest(Q);
-    const handQ = handOn(Q), q0 = await eyeOf(Q);
-    await handQ('#c2', line(10, 6, -1, -60, 10));
-    await rest(Q);
-    const hq = await homeOf(Q);
-    await handQ('#c3', line(10, 6, 0, -30, 0));
-    await rest(Q);
-    const q1 = await eyeOf(Q);
-    ok(dh(hq, h1) < 1e-6 && near3(turnBy(q0, q1), [0, 0.48, 0], 1e-6), 'where motion is to be reduced nothing runs on: a finger let go while it moves leaves the pattern and the figure where its own stroke brings them', `(the pattern ${dh(hq, h1).toExponential(1)} from there; the figure turned ${turnBy(q0, q1)[1].toFixed(3)})`);
-    await Q.context().close();
-  }
-  // ---- the print is chosen from a list (his ask, Wed 2 Dec 2026: "remove the "cuts" checkbox, and instead of Voronoi,
-  // have a clickable thing. Right now, it says Voronoi. I should be able to click it and select other patterns. Figure
-  // out maybe five other compelling patterns ... I want the weave and also maybe other patterns")
-  {
-    const { ctx: lc, page: L } = await open({ viewport: { width: 1280, height: 900 } }, 'k=2345', true);
-    let ls = await state(L);
-    const kinds = ls.prints || [];
-    const names = await L.locator('#print option').allTextContents(), values = await L.evaluate(() => [...document.querySelectorAll('#print option')].map((x) => x.value));
-    ok(ls.print === 'chain' && (await L.inputValue('#print')) === 'chain' && names[0] === 'Voronoi chainmail' && kinds[0] === 'chain' && kinds.includes('commas') && names.includes('Weave') && ['weave', 'pebbles', 'rings', 'ripples'].every((k) => kinds.includes(k)), 'the head of the picture names its print, "Voronoi chainmail", and the name opens a list; the page can still draw rings and ripples', `(${names.join(', ')})`);
-    // his note, Wed 2 Dec 2026: "for the patterns, I like the Voronoi, chain, I like the weave, and I like the rings.
-    // Actually, maybe rings are redundant. yeah, maybe ripples also": the two left the list; Fluid joined it
-    ok(values.join() === 'chain,commas,weave,pebbles,fluid' && ls.listed.join() === values.join() && (await L.getAttribute('#print', 'aria-label')), 'the list holds five prints (Rings and Ripples have left it, Fluid joined it), and says what it is to a screen reader', `(${values.join(', ')})`);
-    // every print: chosen from the list it is drawn, the address names it, and it is no other print's picture
-    let allDrawn = true, why = '';
-    const glUsed = {};
-    for (const k of kinds) {
-      await pickPrint(L, k); await rest(L); await L.waitForTimeout(400);
-      await snap(L, 'pr_' + k);
-      const s = await state(L), good = s.print === k && (k === 'chain' ? !/print=/.test(s.address) : new RegExp('&print=' + k + '(&|$)').test(s.address)) && (k === 'commas' || !s.pane) && (await inked(L, 'c2')) > 6 && (await L.inputValue('#print')) === k;
-      glUsed[k] = !!s.chainGL;
-      if (!good) { allDrawn = false; why += ` ${k}: ${s.print}, ${s.address}`; }
+  await settled(K);
+  const dk = await deepK();
+  ok(dk.ok && dk.depth > 1.9 && dk.depth < 2.001 && (await inked(K, 'c2')) > 4, 'swiped into the corner four times: the middle stands 2 inside its horocycle and no deeper, the picture whole', 'depth ' + dk.depth.toFixed(3));
+  const fan = await K.evaluate(({ z, dir }) => {
+    const c = document.getElementById('c2'), r = c.getBoundingClientRect(), sh = window.fn.shot(), k = sh.w / r.width, R = Math.max(10, 0.94 * Math.min(r.width, r.height) / 2);
+    const ex = r.width / 2 + R * dir[0], ey = r.height / 2 - R * dir[1], r0 = Math.sqrt((4 * R) / z), r1 = Math.sqrt((4 * R * 3.2) / z), h = sh.data.length / 4 / sh.w;
+    const line = (x, y) => { const X = Math.round(x * k), Y = Math.round(y * k); if (X < 0 || Y < 0 || X >= sh.w || Y >= h) return false; const i = 4 * (Y * sh.w + X), d = sh.data; return d[i] >= 60 && d[i] <= 215 && d[i + 2] - d[i + 1] >= 6; };
+    const o = { near: 0, nearAll: 0, far: 0, farAll: 0, r0, r1 };
+    for (let y = Math.floor(ey - 1.6 * r1); y <= ey + 1.6 * r1; y++) for (let x = Math.floor(ex - 1.6 * r1); x <= ex + 1.6 * r1; x++) {
+      const rr = Math.hypot(x - ex, y - ey), q = Math.hypot(x - r.width / 2, y - r.height / 2);
+      if (q > R - 3) continue;
+      if (rr > 9 && rr < 0.85 * r0) { o.nearAll++; if (line(x, y)) o.near++; }
+      else if (rr > 1.15 * r1 && rr < 1.6 * r1) { o.farAll++; if (line(x, y)) o.far++; }
     }
-    ok(allDrawn, 'every print, chosen from the list, is drawn, and the address names it (the chainmail is what a bare address shows)', why);
-    ok(!glUsed.chain || (glUsed.rings && !glUsed.pebbles && !glUsed.ripples && !glUsed.commas && !glUsed.weave), 'rings shares WebGL2 ribbon rendering with chainmail while pebbles, ripples, commas and the weave stay on 2D canvas', `(chain=${glUsed.chain}, rings=${glUsed.rings}, pebbles=${glUsed.pebbles}, ripples=${glUsed.ripples}, weave=${glUsed.weave})`);
-    let least = 1, which = '';
-    for (let i = 0; i < kinds.length; i++) for (let j = i + 1; j < kinds.length; j++) { const d = await diff(L, 'pr_' + kinds[i], 'pr_' + kinds[j]); if (d < least) { least = d; which = kinds[i] + ' and ' + kinds[j]; } }
-    ok(least > 0.03, 'no two prints draw the same picture', `(the two most alike, ${which}: ${(least * 100).toFixed(1)} % of the pixels differ)`);
-    // a print is of the surface, not of its cuts: a Cut does not move a pixel of it; a Twist does; a feature chosen is marked in it
-    for (const k of kinds.filter((x) => x !== 'commas' && x !== 'fluid')) {
-      await L.click('#startover'); await L.waitForTimeout(300);
-      await pickPrint(L, k); await rest(L); await L.waitForTimeout(300);
-      await snap(L, 'k0');
-      await L.evaluate(() => window.fn.choose({ f: 0 })); await L.waitForTimeout(200);
-      await snap(L, 'k0s');
-      const marked = await diff(L, 'k0', 'k0s');
-      await L.evaluate(() => { window.fn.choose({ f: 3 }); window.fn.cut(); }); await rest(L);
-      await L.evaluate(() => window.fn.choose(null)); await L.waitForTimeout(250);
-      await snap(L, 'k1');
-      const moved = await diff(L, 'k0', 'k1');
-      await setRange(L, 1, 0.22); await rest(L); await L.waitForTimeout(250);
-      await snap(L, 'k2');
-      const twisted = await diff(L, 'k1', 'k2');
-      ok((await state(L)).cuts.length === 1 && moved < 0.003 && marked > 0.001 && twisted > 0.004, `${k}: a Cut does not move it, a Twist does, and a feature that is chosen is marked in it`, `(after the Cut ${(moved * 100).toFixed(3)} % of the pixels differ; with P chosen ${(marked * 100).toFixed(2)} %; after the Twist ${(twisted * 100).toFixed(1)} %)`);
-    }
-    // every kind of surface in every print: handles, cusps, a mirror, a corner at infinity, and the flat 2222
-    {
-      let bad = '';
-      for (const sig of ['2222', 'o33', '23i', '333*', '22*i']) for (const k of kinds.filter((x) => x !== 'commas' && x !== 'chain')) {
-        await L.evaluate((h) => { location.hash = h; }, `k=${sig}&print=${k}`); await L.waitForTimeout(450); await rest(L);
-        const s = await state(L), ink = await inked(L, 'c2');
-        if (!(s.print === k && ink > 6 && !s.pane)) bad += ` ${sig} in ${k}: ${s.print}, ${ink} inks`;
+    return o;
+  }, dk);
+  ok(fan.nearAll > 2000 && fan.near === 0 && fan.far > 0.05 * fan.farAll, 'close to the corner no line is drawn, and farther off all of them are: no solid wedge', `(within ${(0.85 * fan.r0).toFixed(0)} px of it ${fan.near} of ${fan.nearAll} pixels hold a line's ink; from ${(1.15 * fan.r1).toFixed(0)} px on ${((100 * fan.far) / fan.farAll).toFixed(0)} %)`);
+  await K.click('#reset2'); await waitFrames(K, 2);
+  ok((await deepK()).depth < 0, 'Centre brings the picture back out');
+  await K.fill('#custom-in', ''); await K.type('#custom-in', '2*i'); await K.waitForFunction(() => /flat/.test(document.getElementById('custom-pop').textContent)); await waitFrames(K, 1);
+  ok(/flat/.test(await K.textContent('#custom-pop')) && /22\*∞/.test(await K.textContent('#custom-pop')) && (await state(K)).sig === '22*∞', '2∗∞ is refused as flat, with 22∗∞ named in its place');
+  await K.fill('#custom-in', ''); await K.type('#custom-in', '33*2i'); await K.waitForFunction(() => window.fn.state().sig === '33*2∞'); await waitFrames(K, 2);
+  ks = await state(K);
+  ok(ks.sig === '33*2∞' && /^k=33\*2i&/.test(ks.address) && !/∞/.test(ks.address) && ks.cuts[0].corners.join() === '2,Infinity' && (await inked(K, 'c2')) > 4, 'typing 33*2i gives 33∗2∞, a crown with a corner of each kind, and an address with no ∞ in it', ks.address.slice(0, 40));
+  await K.fill('#custom-in', ''); await K.type('#custom-in', '222*i'); await K.waitForFunction(() => window.fn.state().sig === '222*∞'); await waitFrames(K, 2);
+  await K.selectOption('#print', 'chain'); await K.waitForFunction(() => window.fn.state().print === 'chain'); await waitFrames(K, 2);
+  for (let i = 0; i < 3; i++) { await snap(K, 'warm'); await waitFrames(K, 2); }
+  await snap(K, 'kc0');
+  await K.click('.feat[data-key="c1"]'); await K.click('.feat[data-key="f2"]');
+  ks = await state(K);
+  ok(ks.sig === '222*∞' && ks.sel.join() === 'c1,f2' && ks.canCut, '222∗∞: its crown and a cone point can be cut off together');
+  await K.click('#cut'); await settled(K);
+  await K.evaluate(() => window.fn.choose(null)); await waitFrames(K, 2);
+  await snap(K, 'kc1');
+  ks = await state(K);
+  ok(ks.cuts.length === 2 && ks.pieces.length === 2 && (await diff(K, 'kc0', 'kc1')) < 0.004, 'Cut: two cards, the neck and the cut, and the chainmail stays where it was', `(${((await diff(K, 'kc0', 'kc1')) * 100).toFixed(3)} % of its pixels differ)`);
+  await setRange(K, 3, 0.2); await waitFrames(K, 2);
+  await snap(K, 'kc2');
+  ok((await diff(K, 'kc1', 'kc2')) > 0.02, 'the cut\'s Twist moves the pattern');
+  const kAddr = (await state(K)).address;
+  const { page: K2 } = await open({ viewport: { width: 1280, height: 860 } }, kAddr, true);
+  const k2 = await state(K2);
+  ok(k2.sig === '222*∞' && k2.cuts.length === 2 && Math.abs(k2.cuts[1].tw - 0.2) < 1e-4, 'the address brings the cut surface back');
+  await K2.context().close();
+  await K.fill('#custom-in', ''); await K.type('#custom-in', 'o*i'); await K.waitForFunction(() => window.fn.state().sig === 'o*∞'); await waitFrames(K, 2);
+  ks = await state(K);
+  ok(ks.sig === 'o*∞' && ks.cuts.length === 2 && (await inked(K, 'c2')) > 4 && (await K.locator('.card input[type=range]').count()) === 4, 'o∗∞: a handle and a crown, four numbers');
+  await K.context().close();
+  const { page: Kp } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=22*i', true);
+  ok(await Kp.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth) && (await inked(Kp, 'c2')) > 12 && (await state(Kp)).sig === '22*∞', 'a phone: 22∗∞ is drawn and nothing sticks out sideways');
+  ok((await Kp.evaluate(() => { const el = document.querySelector('#hint3 .pad-only'); return el ? getComputedStyle(el).display : null; })) === 'none', 'a phone: the hint does not speak of a trackpad');
+  await Kp.context().close();
+  const { page: Kd } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=22*i', true);
+  ok((await state(Kd)).sig === '22*∞' && (await inked(Kd, 'c2')) > 12, 'dark: 22∗∞ opens and paints');
+  await Kd.context().close();
+}, 14);
+
+section('his notes of Wed 2 Dec 2026', async () => {
+  const { page: J } = await open({ viewport: { width: 1280, height: 860 } }, 'k=22*i', true);
+  await settled(J);
+  const jb = await J.locator('#c2').boundingBox();
+  await J.mouse.move(jb.x + jb.width / 2, jb.y + jb.height / 2);
+  await snap(J, 'j0');
+  const bands = () => J.evaluate(() => { window.fn.shot(); const rims = (window.fn.scene().rims || []).filter((r) => r.p[2] < Math.cosh(2)), places = []; for (const r of rims) { let g = places.find((q) => Math.abs(q.p[0] - r.p[0]) + Math.abs(q.p[1] - r.p[1]) + Math.abs(q.p[2] - r.p[2]) < 1e-6); if (!g) places.push(g = { p: r.p, n: 0 }); g.n++; } return { places: places.length, two: places.filter((g) => g.n === 2).length }; });
+  const b0 = await bands();
+  ok(b0.places >= 3 && b0.two === b0.places, '22∗∞ in the chainmail: the crown\'s band lies on both sides of its neck, at every cone point on it', `(${b0.two} of ${b0.places} places near the middle have two)`);
+  let lost = 0;
+  for (const dy of [60, 60, 60, 60, 60, 60, -60, -60, -60, -60, -60, -60]) { await J.mouse.wheel(0, dy); await settled(J); const b = await bands(); if (b.two !== b.places) lost++; }
+  await waitFrames(J, 2);
+  await snap(J, 'j1');
+  const dj = await diff(J, 'j0', 'j1');
+  ok(lost === 0 && dj < 0.002, 'scrolled down and back up, it is the picture it was: no band has changed sides', `(${(100 * dj).toFixed(3)} % of the pixels differ${lost ? ', a band missing at ' + lost + ' of 12 stops' : ''})`);
+  const fb = await J.locator('#c3').boundingBox();
+  await J.mouse.move(fb.x + fb.width / 2, fb.y + fb.height / 2);
+  const eye = () => viewQ(J);
+  const y0 = await J.evaluate(() => window.scrollY), e0 = await eye();
+  for (let i = 0; i < 6; i++) { await J.mouse.wheel(-20, 0); await J.waitForTimeout(16); }
+  await settled(J);
+  await J.waitForTimeout(250); // wait past turn.js REST (220 ms) so the orthogonal wheel stroke starts from a fresh anchor
+  const e1 = await eye();
+  for (let i = 0; i < 6; i++) { await J.mouse.wheel(0, -20); await J.waitForTimeout(16); }
+  await settled(J);
+  const e2 = await eye();
+  const w1 = turnBy(e0, e1), w2 = turnBy(e1, e2);
+  ok(near3(w1, [0, 0.54, 0], 2e-3) && near3(w2, [0.54, 0, 0], 2e-3) && (await J.evaluate(() => window.scrollY)) === y0, 'two fingers sliding over the figure turn it as a drag does (sideways: about the screen\'s upright; up and down: about the line across it), and the page stays', `(turned ${w1[1].toFixed(3)} sideways, then ${w2[0].toFixed(3)} up)`);
+  const gesture = (events) => J.evaluate(async (events) => {
+    const c = document.getElementById('c3');
+    let stopped = true;
+    for (const [type, scale, rotation] of events) { const e = new Event(type, { bubbles: true, cancelable: true }); e.scale = scale; e.rotation = rotation; c.dispatchEvent(e); if (!e.defaultPrevented) stopped = false; if (type === 'gesturechange') await new Promise((f) => requestAnimationFrame(f)); }
+    return stopped;
+  }, events);
+  const DEG = Math.PI / 180;
+  let g0 = await eye();
+  const s1 = await gesture([['gesturestart', 1, 0], ['gesturechange', 1, 6], ['gesturechange', 1, 14], ['gesturechange', 1, 22], ['gesturechange', 1, 30], ['gesturechange', 1, 30], ['gesturechange', 1, 30], ['gestureend', 1, 30]]);
+  await settled(J);
+  let g1 = await eye();
+  ok(s1 && near3(turnBy(g0, g1), [0, 0, -30 * DEG], 2e-3) && g1[4] === g0[4], 'two fingers turning 30° clockwise turn the picture of the figure 30° clockwise, about the line of sight', `(turned ${(-turnBy(g0, g1)[2] / DEG).toFixed(2)}° clockwise)`);
+  for (let i = 0; i < 6; i++) { await J.mouse.wheel(0, 45); await J.waitForTimeout(16); }
+  await settled(J);
+  g0 = await eye();
+  await gesture([['gesturestart', 1, 0], ['gesturechange', 1, 10], ['gesturechange', 1, 20], ['gesturechange', 1, 30], ['gestureend', 1, 30]]);
+  await settled(J);
+  g1 = await eye();
+  ok((await J.evaluate(() => window.fn.stage.view.el)) < 0 && near3(turnBy(g0, g1), [0, 0, -30 * DEG], 2e-3), 'seen from below, the same turn of the fingers turns the picture the same way: the way they go', `(turned ${(-turnBy(g0, g1)[2] / DEG).toFixed(2)}° clockwise)`);
+  g0 = g1;
+  const s2 = await gesture([['gesturestart', 1, 0], ['gesturechange', 1.1, 0], ['gesturechange', 1.25, 0], ['gesturechange', 1.5, 0], ['gestureend', 1.5, 0]]);
+  await settled(J);
+  g1 = await eye();
+  ok(s2 && Math.abs(g1[4] - 1.5 * g0[4]) < 2e-3 && Math.hypot(...turnBy(g0, g1)) < 1e-6, 'a pinch (Safari\'s) zooms the figure and is kept from the page', `(zoom ${g0[4].toFixed(3)} to ${g1[4].toFixed(3)})`);
+  g0 = g1;
+  await gesture([['gesturestart', 1, 0], ['gesturechange', 0.95, 0], ['gesturestart', 1, 0], ['gesturechange', 1, -5], ['gesturechange', 0.9, 0], ['gesturechange', 1, -12], ['gesturechange', 0.8, 0], ['gestureend', 0.8, 0], ['gesturechange', 1, -20], ['gestureend', 1, -20]]);
+  await settled(J);
+  g1 = await eye();
+  ok(Math.abs(g1[4] - 0.8 * g0[4]) < 2e-3 && near3(turnBy(g0, g1), [0, 0, 20 * DEG], 2e-3), 'a pinch and a twist made together, in two runs that overlap: each is followed, and nothing leaps', `(zoom ${g0[4].toFixed(3)} to ${g1[4].toFixed(3)}, turned ${(turnBy(g0, g1)[2] / DEG).toFixed(2)}° counter-clockwise)`);
+  g0 = g1;
+  await J.mouse.move(fb.x + fb.width / 2, fb.y - 60); await J.mouse.move(fb.x + fb.width / 2, fb.y + fb.height / 2);
+  await gesture([['gesturechange', 1.6, 50], ['gesturechange', 1.6, 52], ['gestureend', 1.6, 52]]);
+  await settled(J);
+  g1 = await eye();
+  ok(Math.abs(g1[4] - g0[4]) < 2e-3 && near3(turnBy(g0, g1), [0, 0, -2 * DEG], 2e-3), 'a gesture whose start was not seen is taken up from where it is, with no leap', `(zoom ${g0[4].toFixed(3)} to ${g1[4].toFixed(3)}, turned ${(-turnBy(g0, g1)[2] / DEG).toFixed(2)}° clockwise)`);
+  ok((await J.evaluate(() => { const el = document.querySelector('#hint3 .pad-only'); return el ? getComputedStyle(el).display : null; })) === 'inline' && /two fingers/.test(await J.getAttribute('#c3', 'aria-label')), 'the figure\'s hint says that two fingers turn it, where there may be a trackpad');
+  await J.context().close();
+}, 14);
+// ---- his note, Wed 2 Dec 2026: inertial scrolling
+async function inertialHelpers(W) {
+  const g = await W.evaluate(() => { const r = document.querySelector('.stage-disc').getBoundingClientRect(); return { cx: Math.round(r.left + r.width / 2), cy: Math.round(r.top + r.height / 2) }; });
+  const deg = (x) => (x * 180) / Math.PI;
+  const frame2 = () => W.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(0)))));
+  const play = async (moves) => {
+    const got = await W.evaluate(async ([x, y, moves]) => {
+      const el = document.elementFromPoint(x, y), fr = () => new Promise((r) => requestAnimationFrame(() => r(0)));
+      const rec = [], homes = [];
+      const snap = () => { const sc = window.fn.scene(), out = []; if (sc) for (const c of sc.cones) if (!c.port && c.p[2] < 9) out.push(c.f, c.p[0], c.p[1], c.p[2]); rec.push(out); };
+      const probe = () => { window.fn.shot(); homes.push({ mid: window.fn.home(), cones: window.fn.scene().cones.filter((c) => !c.port && c.p[2] < Math.cosh(9)).map((c) => [c.f, c.p[0], c.p[1], c.p[2]]) }); };
+      snap();
+      for (const mv of moves) {
+        if (mv.probe) { probe(); continue; }
+        if (mv.wait) { const t0 = performance.now(); while (performance.now() - t0 < mv.wait) { await fr(); snap(); } continue; }
+        if (mv.w) el.dispatchEvent(new WheelEvent('wheel', { deltaX: mv.w[0], deltaY: mv.w[1], clientX: x, clientY: y, bubbles: true, cancelable: true }));
+        else if (mv.t) el.dispatchEvent(new PointerEvent(mv.t[0], { pointerId: 91, pointerType: 'touch', isPrimary: true, clientX: x + mv.t[1], clientY: y + mv.t[2], bubbles: true, cancelable: true, button: 0, buttons: mv.t[0] === 'pointerup' ? 0 : 1 }));
+        await fr(); snap();
       }
-      ok(!bad, 'every print draws the other kinds of surface too: 2222, a handle, a cusp, a mirror, a corner at infinity', bad);
-    }
-    // the weave ("I want the weave"): a band along every short simple closed geodesic, in the colour of what it parts
-    {
-      const BLUE = '#0072B2', ORANGE = '#D55E00', PURPLE = '#882E72', GRAY = '#56646f', AMBER = '#E69F00';
-      const go = async (h) => { await L.evaluate((h) => { location.hash = h; }, h); await L.waitForTimeout(500); await rest(L); return L.evaluate(() => window.fn.weave()); };
-      let w = await go('k=3333&p=01a.a23&c=2.63392_0_1&print=weave');
-      const shown = w ? w.classes.filter((c) => c.half > 0) : [], cols = new Set(shown.map((c) => c.color)), cutBand = shown.find((c) => c.cut !== undefined);
-      ok(w && !w.loose && shown.length >= 3 && [BLUE, ORANGE, PURPLE].every((c) => cols.has(c)) && cols.size === 3 && cutBand && cutBand.color === BLUE, 'the weave of 3333: bands in three colours, one for each way of parting the four cone points two and two, and the band of the cut that parts P, Q from R, S is blue', `(${shown.length} classes: ${[...cols].join(' ')})`);
-      // the band of a chosen cut is lit, and no other
-      await snap(L, 'w0');
-      await L.evaluate(() => window.fn.choose({ c: window.fn.state().cuts[0].id })); await L.waitForTimeout(300);
-      await snap(L, 'w1');
-      const litDiff = await diff(L, 'w0', 'w1');
-      await L.evaluate(() => window.fn.choose(null)); await L.waitForTimeout(300);
-      await snap(L, 'w2');
-      ok(litDiff > 0.004 && (await diff(L, 'w0', 'w2')) === 0, 'a cut that is chosen has its band lit, and unchosen the picture is as it was', `(${(litDiff * 100).toFixed(2)} % of the pane differs while it is chosen)`);
-      // under a slider: every step moves the picture a little, none far more than its neighbours (no band jumps or pops in), and the same value once more changes nothing
-      const sweep = (row, from, to, n) => L.evaluate(([row, from, to, n]) => {
-        const el = document.querySelectorAll('.card')[0].querySelectorAll('input[type=range]')[row], out = [];
-        const put = (v) => { el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); return window.fn.shot().data; };
-        const far = (a, b) => { let c = 0; for (let j = 0; j < a.length; j += 4) if (Math.abs(a[j] - b[j]) + Math.abs(a[j + 1] - b[j + 1]) + Math.abs(a[j + 2] - b[j + 2]) > 40) c++; return c / (a.length / 4); };
-        let prev = put(from).slice(), stale = 0;
-        for (let i = 1; i <= n; i++) { const d = put(from + ((to - from) * i) / n); out.push(far(prev, d)); prev = d.slice(); stale = Math.max(stale, window.fn.weave().stale); }
-        const still = far(prev, put(to));
-        el.dispatchEvent(new Event('change', { bubbles: true }));
-        return { out, still, stale };
-      }, [row, from, to, n]);
-      const spikeOf = (r) => { let s = 0; for (let i = 1; i + 1 < r.out.length; i++) s = Math.max(s, r.out[i] / (Math.max(r.out[i - 1], r.out[i + 1]) + 0.002)); return s; };
-      const medOf = (r) => r.out.slice().sort((a, b) => a - b)[r.out.length >> 1];
-      await go('k=2345&p=01a.a23&c=2.4_0_1&print=weave');
-      const tw = await sweep(1, -0.5, 0.5, 125), ln = await sweep(0, 0.8, 6, 130);
-      ok(tw.still === 0 && medOf(tw) > 0.002 && spikeOf(tw) < 1.8 && tw.stale < 1, 'the weave under a Twist, from one end of the slider to the other in 125 steps: every step moves it a little and none far more than the steps beside it; no band is searched for late', `(a step changes ${(100 * medOf(tw)).toFixed(2)} % of the pane; the sharpest step is ${spikeOf(tw).toFixed(2)} times its neighbours)`);
-      ok(ln.still === 0 && medOf(ln) > 0.002 && spikeOf(ln) < 1.8 && ln.stale < 1, 'and under a Length, from 0.8 to 6 in 130 steps', `(a step changes ${(100 * medOf(ln)).toFixed(2)} % of the pane; the sharpest step is ${spikeOf(ln).toFixed(2)} times its neighbours)`);
-      // a handle: the bands that run through it have a colour of their own, and its waist is gray
-      w = await go('k=o33&print=weave');
-      const hs = w ? w.classes.filter((c) => c.half > 0) : [], waist = hs.find((c) => c.cut !== undefined && c.color === GRAY);
-      ok(w && hs.some((c) => c.color === AMBER) && waist, 'the weave of o33: the bands that run through the handle are amber, and the handle\'s waist is gray', `(${hs.map((c) => c.color).join(' ')})`);
-      // three features: no simple closed geodesic; the shortest closed geodesics are shown instead
-      w = await go('k=237&print=weave');
-      ok(w && w.loose && w.classes.some((c) => c.half > 0) && (await inked(L, 'c2')) > 6, 'the weave of 237, which has no simple closed geodesic: its shortest closed geodesics are drawn instead', w ? `(${w.classes.filter((c) => c.half > 0).length} with a width)` : '');
-      // the flat 2222: its bands part the four cone points two and two as well (and nothing is asked of a table of cuts it has not got)
-      w = await go('k=2222&print=weave');
-      const fl = w ? w.classes.filter((c) => c.half > 0) : [], fcols = new Set(fl.map((c) => c.color));
-      ok(w && w.kind === 'E' && [BLUE, ORANGE, PURPLE].every((c) => fcols.has(c)) && fcols.size === 3 && (await inked(L, 'c2')) > 6 && !errors.length, 'the weave of the flat 2222: bands in the same three colours, and no error', `(${fl.length} classes: ${[...fcols].join(' ')}${errors.length ? '; ' + errors[0] : ''})`);
-    }
-    await lc.close();
-    // addresses: one that names a print opens in it; an older one opens as it did, less the cuts' lines
-    {
-      let bad = '';
-      for (const [hash, want] of [['k=2345&print=weave', 'weave'], ['k=2345&print=ripples', 'ripples'], ['k=2345&print=pebbles', 'pebbles'], ['k=2345&print=rings', 'rings'], ['k=3333&print=commas&cuts=1', 'commas'], ['k=3333&print=chain', 'chain'], ['k=3333&cuts=1', 'chain'], ['k=3333&print=zebra', 'chain']]) {
-        const { ctx: ac, page: A } = await open({ viewport: { width: 1000, height: 800 } }, hash, true);
-        const s = await state(A);
-        if (!(s.print === want && (await A.inputValue('#print')) === want && !/cuts=/.test(s.address) && (want === 'chain') === !/print=/.test(s.address))) bad += ` ${hash}: ${s.print}, ${s.address}`;
-        await ac.close();
-      }
-      ok(!bad, 'a page opened on an address that names a print is in that print; older addresses (print=commas, cuts=1) open as they did, with no lines for the cuts; a print the page does not know is the chainmail', bad);
-    }
-    // a phone: the list fits in the pane's head and is large enough to tap
-    {
-      const { ctx: pc, page: Ph } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=2345&print=ripples', true);
-      const b = await Ph.locator('#print').boundingBox(), wide = await Ph.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
-      ok(b && b.height >= 38 && b.x >= 0 && b.x + b.width <= 390 && wide && (await state(Ph)).print === 'ripples', 'at a phone\'s width the list fits in the pane\'s head, 38 px high or more, and the page does not scroll sideways', b ? `(${Math.round(b.width)} by ${Math.round(b.height)} px)` : '');
-      await pc.close();
-    }
-    // the simplified page keeps to the chainmail: no list is shown there
-    if (simpleUrl) {
-      const sc2 = await browser.newContext({ viewport: { width: 1100, height: 900 } }), Sm = await sc2.newPage();
-      await Sm.goto(simpleUrl, { waitUntil: 'load' }); await Sm.waitForFunction(() => window.fn && window.fn.state); await Sm.waitForTimeout(400);
-      ok((await Sm.isHidden('#print')) && (await state(Sm)).print === 'chain' && !(await Sm.$('#belts')) && !(await Sm.$('#chain')), 'the simplified page shows no list: it stays in the chainmail');
-      await sc2.close();
-    }
-  }
-  // ---- open funnels (his ask, Wed 2 Dec 2026: "Find way to incorporate specifying open funnels … as a valid input"):
-  // an f among the cone points. Beyond its cuff, a closed geodesic, the surface flares out to infinity: nothing is
-  // reflected there, no tile lies there, and the middle of the picture may stand there.
-  {
-    const { ctx: fc, page: F } = await open({ viewport: { width: 1280, height: 900 } }, 'k=3333', true);
-    // (how deep the middle of the picture stands in a funnel, by the picture's own list: 0 if in none; and whether everything is a number)
-    const place = () => F.evaluate(() => { const sc = window.fn.scene(); let d = 0; for (const l of sc.funnels || []) if (l.n[2] > 0) d = Math.max(d, Math.asinh(l.n[2])); return { depth: d, finite: window.fn.model().st.view.every(Number.isFinite), cones: sc.cones.length, funnels: (sc.funnels || []).length }; });
-    // (css position of the point `deep` beyond the cuff of the copy of a funnel nearest the middle that the middle is not in)
-    const funnelAt = (deep) => F.evaluate((deep) => {
-      const c = document.getElementById('c2'), r = c.getBoundingClientRect(), R = Math.max(10, 0.94 * Math.min(r.width, r.height) / 2), sc = window.fn.scene();
-      const l = (sc.funnels || []).filter((q) => q.n[2] < 0).sort((a, b) => b.n[2] - a.n[2])[0];
-      if (!l) return null;
-      const n = l.n, s = Math.sqrt(1 + n[2] * n[2]), foot = [(n[2] * n[0]) / s, (n[2] * n[1]) / s, s], q = foot.map((v, k) => v * Math.cosh(deep) - n[k] * Math.sinh(deep));
-      return { x: r.left + r.width / 2 + (R * q[0]) / (1 + q[2]), y: r.top + r.height / 2 - (R * q[1]) / (1 + q[2]), c: l.c, f: l.f };
-    }, deep);
-    const pixel = (pt) => F.evaluate(([x, y]) => { const c = document.getElementById('c2'), r = c.getBoundingClientRect(), sh = window.fn.shot(), k = sh.w / r.width, i = 4 * (Math.round((y - r.top) * k) * sh.w + Math.round((x - r.left) * k)); return [sh.data[i], sh.data[i + 1], sh.data[i + 2]]; }, pt);
-    const dragBy = async (dx, dy) => { const b = await F.locator('#c2').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2; await F.mouse.move(x, y); await F.mouse.down(); for (let i = 1; i <= 10; i++) { await F.mouse.move(x + (dx * i) / 10, y + (dy * i) / 10); await F.waitForTimeout(16); } await F.waitForTimeout(140); await F.mouse.up(); await rest(F); };
-    // typing one
-    await F.fill('#custom-in', '23f'); await F.waitForTimeout(600);
-    let fs1 = await state(F);
-    ok(fs1.sig === '23f' && fs1.feats.join() === 'f0,f1,c1' && fs1.cuts.length === 1 && fs1.cuts[0].open === 1 && fs1.cuts[0].mir === 0, 'typing 23f opens it: two cone points and an open funnel, which is a feature', `(${fs1.sig}: ${fs1.feats.join()})`);
-    ok((await F.locator('.feat').allTextContents()).join(' ') === 'P2 Q3 f' && (await F.locator('.card input[type=range]').count()) === 1 && (await F.locator('.card .join').count()) === 0 && /funnel/.test(await F.textContent('.card')), 'the funnel has a chip, f, and a card with a Length and nothing else');
-    ok(/nothing to cut/.test(await F.textContent('#sub3')) && (await F.locator('.feat[data-inside="1"]').count()) === 3, 'three features are one pair of pants, with nothing to cut: every chip is gray');
-    ok(await F.evaluate(() => { const sc = window.fn.scene(), e = window.fn.stage.pose.pieces[0].ends.find((q) => q.kind === 'mirror'); return sc.funnels.length >= 2 && sc.funnels.every((l) => l.f === 2) && !sc.lines.some((l) => l.mirror) && e && e.flare && e.bell && e.bell.wide > 1.5; }), 'its cuffs are in the pattern, each with the funnel beyond it, and nothing is reflected in them; on the surface it is a neck that flares into a bell');
-    // (by the page itself: not by the pane of Two features, two handles. Since Thu 3 Dec 2026 the page's WebGL2 layer
-    // draws funnels too, "for 222f smoothness": until then a surface with a funnel went to the 2D canvas, and this
-    // check and the one of the chips below said so.)
-    ok(!fs1.pane && fs1.print === 'chain' && (await inked(F, 'c2')) > 12, 'the chainmail of a surface with a funnel is drawn by the page itself, over the tint of the funnel', `(by its WebGL2 layer: ${!!fs1.chainGL})`);
-    {
-      // the funnel is tinted in its own colour (the third feature: green), and no ribbon runs out into it
-      const at = await funnelAt(1.3), px = await pixel([at.x, at.y]);
-      ok(at.f === 2 && px[1] > px[0] + 6 && px[1] > 200 && px[0] > 150, 'beyond the cuff the disc is tinted in the funnel\'s colour, and the pattern does not go there', `(rgb ${px.join(' ')})`);
-      // a tap there chooses the funnel, and the tint deepens
-      await F.mouse.click(at.x, at.y); await F.waitForTimeout(250);
-      const px2 = await pixel([at.x, at.y]);
-      ok((await state(F)).sel.join() === 'c1' && (await F.locator('.feat[data-key="c1"]').getAttribute('aria-pressed')) === 'true' && px2[0] < px[0] - 6, 'a tap in the funnel chooses it: its chip is pressed and its tint deepens', `(rgb ${px2.join(' ')})`);
-      await F.evaluate(() => window.fn.choose(null)); await F.waitForTimeout(150);
-      // and a tap on its bell on the surface
-      const bell = await F.evaluate(() => { const S = window.fn.stage, r = S.canvas.getBoundingClientRect(), e = S.pose.pieces[0].ends.find((q) => q.flare), mid = e.rimC.map((v, k) => v + e.dir[k] * 0.6 * e.bell.len * e.rimR), q = S.project(mid); return q ? [r.left + q.x, r.top + q.y] : null; });
-      if (bell) await F.mouse.click(bell[0], bell[1]);
-      await F.waitForTimeout(250);
-      ok(bell && (await state(F)).sel.join() === 'c1', 'a tap on the bell on the surface chooses the funnel too');
-      await F.evaluate(() => window.fn.choose(null)); await F.waitForTimeout(150);
-    }
-    {
-      // dragged into the funnel: the middle of the picture goes in, 1.5 deep at most, and the picture stays
-      const at0 = await place();
-      let worst = 0, last = at0, okAll = at0.depth === 0 && at0.finite;
-      for (let i = 0; i < 7; i++) { await dragBy(0, 150); last = await place(); worst = Math.max(worst, last.depth); okAll = okAll && last.finite && last.funnels > 0 && (await inked(F, 'c2')) > 6; }
-      ok(okAll && worst > 1.3 && worst <= 1.5 + 1e-6 && Math.abs(last.depth - worst) < 1e-6, 'the pattern can be dragged until the middle of the picture stands in the funnel: 1.5 deep at most, where it stops; the picture never goes blank', `(${worst.toFixed(4)} deep; ${last.cones} cone points in sight)`);
-      // aslant, at the fence: the picture slides on along the cuff, no deeper
-      const v0 = await F.evaluate(() => window.fn.model().st.view.slice());
-      for (let i = 0; i < 3; i++) await dragBy(160, 70);
-      const at1 = await place(), moved = await F.evaluate((v0) => { const v = window.fn.model().st.view; let d = 0; for (let k = 0; k < 9; k++) d = Math.max(d, Math.abs(v[k] - v0[k])); return d; }, v0);
-      ok(at1.finite && at1.depth <= 1.5 + 1e-6 && at1.depth > 1.2 && moved > 0.2, 'dragged aslant there, it slides on along the cuff and goes no deeper', `(${at1.depth.toFixed(4)} deep)`);
-      // the address keeps the place
-      const hash = await F.evaluate(() => location.hash);
-      const { ctx: rc, page: Rp } = await open({ viewport: { width: 1280, height: 900 } }, hash.slice(1), true);
-      const back = await Rp.evaluate(() => { const sc = window.fn.scene(); let d = 0; for (const l of sc.funnels || []) if (l.n[2] > 0) d = Math.max(d, Math.asinh(l.n[2])); return { depth: d, sig: window.fn.state().sig, hash: location.hash }; });
-      ok(/[&#]v=/.test(hash) && back.sig === '23f' && Math.abs(back.depth - at1.depth) < 1e-4, 'the address keeps the place: opened afresh, the picture stands as deep in the funnel', `(${back.depth.toFixed(4)} against ${at1.depth.toFixed(4)})`);
-      await rc.close();
-      // the cuff's Length, moved over its whole run with the middle in the funnel: nothing jumps
-      const sweep = await F.evaluate(async () => {
-        const el = document.querySelector('.card input[type=range]'), lo = Number(el.min), hi = Number(el.max), was = el.value;
-        const depthOf = () => { let d = 0; for (const l of window.fn.scene().funnels || []) if (l.n[2] > 0) d = Math.max(d, Math.asinh(l.n[2])); return d; };
-        // (and how far off the nearest cone point stands: what the Length moves)
-        const coneOf = () => { let z = Infinity; for (const c of window.fn.scene().cones) z = Math.min(z, c.p[2]); return Math.acosh(Math.max(1, z)); };
-        let prev = null, prevC = null, worst = 0, worstC = 0, bad = 0, loC = Infinity, hiC = -Infinity;
-        for (let i = 0; i <= 80; i++) {
-          el.value = String(lo + ((hi - lo) * i) / 80); el.dispatchEvent(new Event('input', { bubbles: true }));
-          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-          const d = depthOf(), c = coneOf();
-          if (!window.fn.model().st.view.every(Number.isFinite) || !(window.fn.scene().funnels || []).length || !Number.isFinite(c)) bad++;
-          if (prev !== null) { worst = Math.max(worst, Math.abs(d - prev)); worstC = Math.max(worstC, Math.abs(c - prevC)); }
-          prev = d; prevC = c; loC = Math.min(loC, c); hiC = Math.max(hiC, c);
+      for (let i = 0; i < 900 && (window.fn.state().moving || i < 12); i++) { await fr(); snap(); }
+      probe();
+      return { rec, homes };
+    }, [g.cx, g.cy, moves]);
+    const pts = (a) => { const out = []; for (let i = 0; i < a.length; i += 4) out.push({ f: a[i], p: [a[i + 1], a[i + 2], a[i + 3]] }); return out; };
+    let T = HY.I3.slice(), all = 0, most = 0, lost = 0, last = HY.I3;
+    for (let k = 1; k < got.rec.length; k++) {
+      const was = pts(got.rec[k - 1]).sort((u, v) => u.p[2] - v.p[2]), now = pts(got.rec[k]);
+      const p1 = was[0], p2 = p1 && was.find((q) => q !== p1 && HY.dist(q.p, p1.p) > 0.4);
+      if (!p2 || now.length < 2) { lost++; last = HY.I3; continue; }
+      let step = null, n = 0;
+      for (const guess of [last, HY.I3]) {
+        const g1 = HY.apply(guess, p1.p), g2 = HY.apply(guess, p2.p);
+        step = null; n = 0;
+        for (const q1 of now) {
+          if (q1.f !== p1.f || HY.dist(q1.p, g1) > 0.6) continue;
+          for (const q2 of now) {
+            if (q2.f !== p2.f || HY.dist(q2.p, g2) > 0.8 || Math.abs(HY.dist(q1.p, q2.p) - HY.dist(p1.p, p2.p)) > 1e-6) continue;
+            step = HY.mul(HY.frameToward(q1.p, q2.p), HY.inv(HY.frameToward(p1.p, p2.p))); n++;
+          }
         }
-        el.value = was; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
-        await new Promise((r) => setTimeout(r, 250));
-        return { worst, worstC, bad, run: hiC - loC };
-      });
-      ok(sweep.bad === 0 && sweep.worst < 0.25 && sweep.worstC < 0.35 && sweep.run > 0.3, 'the cuff\'s Length moved from one end of its slider to the other while the middle stands in the funnel: the pattern changes by small steps, the place stays, and nothing goes to nothing', `(the nearest cone point moves ${sweep.run.toFixed(2)} in all, ${sweep.worstC.toFixed(3)} at most in an 80th of the run; the depth ${sweep.worst.toFixed(3)})`);
-      // Centre brings the pattern back under the middle
-      await F.click('#reset2'); await rest(F);
-      ok((await place()).depth === 0 && (await place()).cones > 2, 'Centre brings the pattern back under the middle');
-    }
-    // the surfaces offered: each opens, in every print, with nothing logged
-    {
-      let bad = '';
-      for (const sig of ['22f', 'of', '222f']) {
-        await F.click(`.chip[data-sig="${sig}"]`); await F.waitForTimeout(700);
-        const s = await state(F);
-        if (s.sig !== sig || !s.feats.some((k) => k[0] === 'c') || errors.length) bad += ` ${sig}: ${s.sig} ${errors[0] || ''}`;
-        for (const k of ['commas', 'weave', 'pebbles', 'rings', 'ripples', 'chain']) {
-          await pickPrint(F, k); await F.waitForTimeout(sig === 'of' && k === 'weave' ? 900 : 350);
-          const t = await state(F);
-          if (t.print !== k || (t.chainGL && k !== 'chain' && k !== 'rings') || t.pane || (await inked(F, 'c2')) < 4 || errors.length) bad += ` ${sig} in ${k}${errors.length ? ': ' + errors[0] : ''}`;
-        }
+        if (n === 1) break;
       }
-      ok(!bad, 'the funnel surfaces among the chips (22f, of, 222f) open, and each is drawn in every print, by the page itself (the chainmail and the rings by its WebGL2 layer where there is one, the others on its canvas)', bad);
+      if (n !== 1) { lost++; last = HY.I3; continue; }
+      last = step;
+      if (HY.dist(HY.ORIGIN, HY.apply(step, HY.ORIGIN)) < 1e-10) continue;
+      const t = Math.abs(deg(HY.turnOf(step)));
+      all += t; most = Math.max(most, t);
+      T = HY.mul(step, T);
     }
-    {
-      // 22f: the cuff is the segment between the two cone points, there and back, and the funnel lies on both sides
-      await F.click('.chip[data-sig="22f"]'); await F.waitForTimeout(600);
-      const g = await F.evaluate(() => { const sc = window.fn.scene(), ls = sc.funnels, on = sc.cones.every((c) => Math.abs(c.p[0] * ls[0].n[0] + c.p[1] * ls[0].n[1] - c.p[2] * ls[0].n[2]) < 1e-6 * c.p[2]); return { n: ls.length, opposite: ls.length === 2 && Math.hypot(ls[0].n[0] + ls[1].n[0], ls[0].n[1] + ls[1].n[1], ls[0].n[2] + ls[1].n[2]) < 1e-9, on, cones: sc.cones.length }; });
-      ok(g.n === 2 && g.opposite && g.on && g.cones >= 4 && /nothing to cut/.test(await F.textContent('#sub3')), '22f: the two cone points stand along one line, the cuff, and the funnel lies on both sides of it', `(${g.cones} cone points in sight)`);
+    const homes = got.homes.map((h) => { const back = HY.inv(HY.homeSlide(h.mid)); return h.cones.map((c) => [c[0], ...HY.apply(back, c.slice(1))]); });
+    return { all, most, lost, frames: got.rec.length, turn: deg(HY.turnOf(T)), moved: HY.dist(HY.ORIGIN, HY.apply(T, HY.ORIGIN)), homes };
+  };
+  const sameHome = (A, B) => { let worst = 0, seen = 0; for (const c of A) { if (!(c[3] < Math.cosh(3))) continue; seen++; let bd = 9; for (const d of B) if (d[0] === c[0]) bd = Math.min(bd, HY.dist(d.slice(1), c.slice(1))); worst = Math.max(worst, bd); } return { worst, seen }; };
+  const fling = (dx, dy, hand = 10, decay = 0.965) => { const out = []; let x = dx, y = dy; for (let i = 0; i < hand; i++) out.push({ w: [dx, dy] }); for (;;) { x *= decay; y *= decay; if (Math.hypot(x, y) < 1) break; if (Math.round(x) || Math.round(y)) out.push({ w: [Math.round(x), Math.round(y)] }); } return out; };
+  const circle = (r, rounds, n, phase = 0) => { const m = Math.round(rounds * n), w = (2 * Math.PI) / n, out = []; for (let i = 0; i < m; i++) out.push({ w: [-r * w * Math.sin(phase + w * (i + 0.5)), r * w * Math.cos(phase + w * (i + 0.5))] }); return out; };
+  const drag = async (x0, y0, dx, dy, n = 24) => { await W.mouse.move(g.cx + x0, g.cy + y0); await W.mouse.down(); for (let i = 1; i <= n; i++) { await W.mouse.move(g.cx + x0 + (dx * i) / n, g.cy + y0 + (dy * i) / n); await frame2(); } await W.waitForTimeout(150); await W.mouse.up(); await frame2(); };
+  const aside = async () => { await drag(-150, 40, 300, -60); await drag(-150, 40, 300, -60); await W.waitForTimeout(200); };
+  return { play, sameHome, fling, circle, aside };
+}
+
+section('inertial scrolling: swipes and flick', async () => {
+  const HIS = 'k=3333&p=01a.a23&c=2.63392_0_0&v=1_-1.5590779669_1.0163410078_1.0628051956';
+  const W = (await open({ viewport: { width: 1440, height: 900 } }, HIS, true)).page;
+  await rest(W); await W.waitForTimeout(600);
+  const { play, fling, aside } = await inertialHelpers(W);
+  const a = await play(fling(-40, -80));
+  ok(a.frames > 60 && a.lost <= 6 && a.all < 3 && a.most < 0.5, 'on the state he sent: the first swipe on the page, strong and let go, runs on straight (it was turned 68 degrees on the way)', `(turned ${a.all.toFixed(2)} degrees on the way, ${a.most.toFixed(3)} in a frame at most, over ${a.frames} frames; ${a.lost} not followed)`);
+  await aside();
+  const b = await play(fling(0, -90));
+  ok(b.frames > 60 && b.lost <= 6 && b.all < 1.5 && b.most < 0.3, 'a mouse drags the picture aside, and a strong swipe that follows runs on straight (it spun: 1500 degrees on the way, 67 in a frame)', `(turned ${b.all.toFixed(2)} degrees on the way, ${b.most.toFixed(3)} in a frame at most, over ${b.frames} frames; ${b.lost} not followed)`);
+  const c = await play(fling(0, -90).slice(0, 36).concat(fling(-90, 0)));
+  ok(c.frames > 60 && c.lost <= 8 && c.all < 4 && c.most < 1.5, 'a strong swipe, and one across it while it still runs: the picture turns the corner and is not swung round (1230 degrees on the way before)', `(turned ${c.all.toFixed(2)} degrees on the way, ${c.most.toFixed(3)} in a frame at most; ${c.lost} not followed)`);
+  await aside();
+  const flick = [{ t: ['pointerdown', 0, 0] }];
+  for (let i = 1; i <= 14; i++) flick.push({ t: ['pointermove', -22 * i, -20 * i] });
+  flick.push({ t: ['pointerup', -22 * 14, -20 * 14] });
+  const d = await play(flick);
+  ok(d.frames > 40 && d.lost <= 6 && d.moved > 1 && d.all < 1.5 && d.most < 0.3, 'a finger on the glass flicks the picture and lets it run: straight too (220 degrees on the way before)', `(turned ${d.all.toFixed(2)} degrees on the way, ${d.most.toFixed(3)} in a frame at most; it went ${d.moved.toFixed(2)}; ${d.lost} not followed)`);
+  await W.context().close();
+}, 19);
+
+section('inertial scrolling: rounds and return', async () => {
+  const HIS = 'k=3333&p=01a.a23&c=2.63392_0_0&v=1_-1.5590779669_1.0163410078_1.0628051956';
+  const W = (await open({ viewport: { width: 1440, height: 900 } }, HIS, true)).page;
+  await rest(W); await W.waitForTimeout(600);
+  const { play, sameHome, circle, aside } = await inertialHelpers(W);
+  await aside();
+  const before = await W.evaluate(() => { window.fn.shot(); return window.fn.scene().cones.filter((q) => !q.port && q.p[2] < Math.cosh(2.4)).map((q) => [q.f, q.p[0], q.p[1], q.p[2]]); });
+  const e = await play(circle(120, 3, 66));
+  const after = await W.evaluate(() => { window.fn.shot(); return window.fn.scene().cones.filter((q) => !q.port && q.p[2] < Math.cosh(9)).map((q) => [q.f, q.p[0], q.p[1], q.p[2]]); });
+  const offE = Math.max(...before.map((p) => Math.min(...after.filter((q) => q[0] === p[0]).map((q) => HY.dist(q.slice(1), p.slice(1))))));
+  ok(before.length >= 6 && offE < 1e-4 && e.all > 20, 'far from where the page opened, three rounds of the fingers bring the picture back to where it was, not turned', `(${before.length} cone points within ${offE.toExponential(1)} of where they were; on the way it turned ${e.all.toFixed(0)} degrees, as the rule has it)`);
+  { const strokes = [];
+    for (let q = 0; q < 8; q++) { strokes.push(...circle(120, 0.25, 66, (q * Math.PI) / 2)); if (q === 0) strokes.splice(3, 0, { probe: true }); strokes.push({ wait: 300 }); }
+    const f = await play(strokes), same = sameHome(f.homes[0], f.homes[f.homes.length - 1]);
+    ok(f.homes.length === 2 && same.seen >= 4 && same.worst < 1e-4, 'two rounds of the fingers in eight strokes, lifted between them: the picture keeps the bearings it set out with', `(${same.seen} cone points of the home picture within ${same.worst.toExponential(1)}; turned ${f.turn.toFixed(2)} degrees in all${f.lost ? ', ' + f.lost + ' frames not followed' : ''})`);
+  }
+  { const there = []; for (let i = 0; i < 50; i++) there.push({ w: [6, 2] });
+    await W.waitForTimeout(1400);
+    const b4 = await W.evaluate(() => { window.fn.shot(); return window.fn.scene().cones.filter((q) => !q.port && q.p[2] < Math.cosh(2.4)).map((q) => [q.f, q.p[0], q.p[1], q.p[2]]); });
+    await play(there.concat(there.map((mv) => ({ w: [-mv.w[0], -mv.w[1]] }))));
+    const aft = await W.evaluate(() => { window.fn.shot(); return window.fn.scene().cones.filter((q) => !q.port && q.p[2] < Math.cosh(9)).map((q) => [q.f, q.p[0], q.p[1], q.p[2]]); });
+    const off = Math.max(...b4.map((p) => Math.min(...aft.filter((q) => q[0] === p[0]).map((q) => HY.dist(q.slice(1), p.slice(1))))));
+    ok(b4.length >= 6 && off < 1e-4, 'two fingers 300 px out and the same way back, in one go: the picture is back where it was', `(${off.toExponential(1)} off)`);
+  }
+  await W.context().close();
+}, 17);
+
+// ---- his note on the iPad, Wed 2 Dec 2026
+section('his note on the iPad', async () => {
+  const dh = (a, b) => { const x = a[0] - b[0], y = a[1] - b[1], w = a[2] - b[2]; return 2 * Math.asinh(Math.sqrt(Math.max(0, x * x + y * y - w * w)) / 2); };
+  const line = (n, sx, sy, x0 = 0, y0 = 0) => Array.from({ length: n + 1 }, (_, i) => [x0 + sx * i, y0 + sy * i]);
+  const handOn = (page) => (sel, path, o = {}) => page.evaluate(async ([sel, path, o]) => {
+    const box = document.querySelector(sel).getBoundingClientRect(), cx = box.left + box.width / 2, cy = box.top + box.height / 2;
+    const el = document.elementFromPoint(cx, cy), wait = (ms) => new Promise((f) => setTimeout(f, ms)), fr = () => new Promise((f) => requestAnimationFrame(f));
+    const ev = (type, q) => el.dispatchEvent(new PointerEvent(type, { pointerId: o.id || 61, pointerType: o.type || 'touch', isPrimary: true, clientX: cx + q[0], clientY: cy + q[1], bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
+    const mark = () => (sel === '#c3' ? [...window.fn.stage.q, window.fn.stage.view.zoom] : window.fn.place());
+    ev('pointerdown', path[0]);
+    for (let i = 1; i < path.length; i++) { ev('pointermove', path[i]); await wait(o.every || 10); }
+    const atLast = mark();
+    if (o.hold) await wait(o.hold);
+    ev('pointerup', path[path.length - 1]);
+    await fr();
+    return { atLast, atUp: mark(), going: window.fn.state().moving, sel: window.fn.state().sel.length };
+  }, [sel, path, o]);
+  const { page: T } = await open({ viewport: { width: 1180, height: 820 }, hasTouch: true }, 'k=2345', true);
+  await rest(T);
+  const hand = handOn(T), homeOf = (page = T) => page.evaluate(() => window.fn.place()), eyeOf = (page = T) => viewQ(page);
+  const h0 = await homeOf();
+  const t1 = await hand('#c2', line(10, 6, -1, -60, 10), { hold: 450 });
+  await rest(T);
+  const h1 = await homeOf();
+  await T.click('#reset2'); await rest(T);
+  const db = await T.locator('#c2').boundingBox();
+  await T.mouse.move(db.x + db.width / 2, db.y + db.height / 2);
+  for (let i = 0; i < 10; i++) { await T.mouse.wheel(-6, 1); await T.waitForTimeout(10); }
+  await rest(T);
+  const h2 = await homeOf();
+  ok(dh(h0, h1) > 0.2 && dh(h1, h2) < 1e-6, 'a finger on the pattern moves it as two fingers sliding as far on a trackpad do', `(${dh(h0, h1).toFixed(3)} from where it was; the two end ${dh(h1, h2).toExponential(1)} apart)`);
+  ok(dh(t1.atLast, h1) > 4e-3 && dh(t1.atUp, h1) < 1e-9 && !t1.going, 'and smoothly: the picture is still on its way when the finger has made its last move, and it has arrived, and stays, when a finger at rest lets go', `(${dh(t1.atLast, h1).toFixed(3)} still to go at the last move; ${dh(t1.atUp, h1).toExponential(1)} from its end when it let go${t1.going ? ', still moving' : ''})`);
+  await T.click('#reset2'); await rest(T);
+  const t2 = await hand('#c2', line(10, 6, -1, -60, 10));
+  await T.waitForTimeout(250);
+  const mid = await T.evaluate(() => ({ at: window.fn.place(), going: window.fn.state().moving }));
+  ok(t2.going && mid.going && dh(h0, mid.at) > dh(h0, h1) + 0.3, 'a finger that lets go while it moves: the pattern runs on', `(a quarter of a second later it is ${dh(h0, mid.at).toFixed(2)} from where it began; the stroke alone goes ${dh(h0, h1).toFixed(2)})`);
+  const got = await T.evaluate(async () => {
+    const box = document.querySelector('.stage-disc').getBoundingClientRect(), cx = box.left + box.width / 2, cy = box.top + box.height / 2, R = Math.max(10, (0.94 * Math.min(box.width, box.height)) / 2);
+    const fr = () => new Promise((f) => requestAnimationFrame(f));
+    let c = null;
+    for (const q of window.fn.scene().cones) if (!q.port && (!c || q.p[2] < c.p[2])) c = q;
+    if (!c || !(c.p[2] < Math.cosh(2))) return null;
+    const x = cx + (R * c.p[0]) / (1 + c.p[2]), y = cy - (R * c.p[1]) / (1 + c.p[2]), el = document.elementFromPoint(x, y);
+    const ev = (type) => el.dispatchEvent(new PointerEvent(type, { pointerId: 64, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
+    const going = window.fn.state().moving;
+    ev('pointerdown'); await fr(); await fr();
+    const at1 = window.fn.place(), still = !window.fn.state().moving;
+    ev('pointerup'); await fr();
+    const chose = window.fn.state().sel.length;
+    await new Promise((f) => setTimeout(f, 300));
+    const at2 = window.fn.place();
+    ev('pointerdown'); ev('pointerup'); await fr();
+    return { going, at1, at2, still, chose, control: window.fn.state().sel.length };
+  });
+  ok(got && got.going && got.still && dh(got.at1, got.at2) < 1e-6 && got.chose === 0 && got.control === 1, 'a finger that comes down stops it where it is, and that touch chooses nothing (the same touch on the pattern at rest chooses the cone point under it)', got ? `(chosen after the stop: ${got.chose}; after the touch at rest: ${got.control}${got.going ? '' : '; it was not moving'}${got.still ? '' : '; still moving two frames on'}${dh(got.at1, got.at2) < 1e-6 ? '' : '; it went on ' + dh(got.at1, got.at2).toExponential(1)})` : '(no cone point near the middle)');
+  await T.evaluate(() => window.fn.choose(null));
+  await T.click('#reset2'); await rest(T);
+  const t3r = await hand('#c2', line(10, 6, -1, -60, 10), { type: 'mouse', id: 62, hold: 450 });
+  await T.waitForTimeout(300);
+  const h3 = await homeOf();
+  ok(dh(h0, h3) > 0.2 && dh(t3r.atUp, h3) < 1e-9 && !t3r.going && dh(h3, h1) > 2e-4, 'a mouse on the pattern holds what it touches, and stops strictly when rested before release', `(${dh(h0, h3).toFixed(3)} from where it was; ${dh(t3r.atUp, h3).toExponential(1)} from its end a frame after it let go${t3r.going ? ', still moving then' : ''}; ${dh(h3, h1).toExponential(1)} from where a finger leaves it)`);
+  await T.click('#reset2'); await rest(T);
+  const t3 = await hand('#c2', line(10, 6, -1, -60, 10), { type: 'mouse', id: 62 });
+  await T.waitForTimeout(250);
+  const mMid = await T.evaluate(() => ({ at: window.fn.place(), going: window.fn.state().moving }));
+  ok(t3.going && mMid.going && dh(h0, mMid.at) > dh(h0, h3) + 0.3, 'a mouse that lets go while it moves: the pattern runs on with inertia', `(a quarter of a second later it is ${dh(h0, mMid.at).toFixed(2)} from where it began; the stroke alone goes ${dh(h0, h3).toFixed(2)})`);
+  const gotM = await T.evaluate(async () => {
+    const box = document.querySelector('.stage-disc').getBoundingClientRect(), cx = box.left + box.width / 2, cy = box.top + box.height / 2, R = Math.max(10, (0.94 * Math.min(box.width, box.height)) / 2);
+    const fr = () => new Promise((f) => requestAnimationFrame(f));
+    let c = null;
+    for (const q of window.fn.scene().cones) if (!q.port && (!c || q.p[2] < c.p[2])) c = q;
+    if (!c || !(c.p[2] < Math.cosh(2))) return null;
+    const x = cx + (R * c.p[0]) / (1 + c.p[2]), y = cy - (R * c.p[1]) / (1 + c.p[2]), el = document.elementFromPoint(x, y);
+    const ev = (type) => el.dispatchEvent(new PointerEvent(type, { pointerId: 64, pointerType: 'mouse', isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
+    const going = window.fn.state().moving;
+    ev('pointerdown'); await fr(); await fr();
+    const at1 = window.fn.place(), still = !window.fn.state().moving;
+    ev('pointerup'); await fr();
+    const chose = window.fn.state().sel.length;
+    await new Promise((f) => setTimeout(f, 300));
+    const at2 = window.fn.place();
+    ev('pointerdown'); ev('pointerup'); await fr();
+    return { going, at1, at2, still, chose, control: window.fn.state().sel.length };
+  });
+  ok(gotM && gotM.going && gotM.still && dh(gotM.at1, gotM.at2) < 1e-6 && gotM.chose === 0 && gotM.control === 1, 'a mouse click on a gliding pattern stops it where it is without choosing (clicking at rest chooses)', gotM ? `(chosen after stop: ${gotM.chose}; at rest: ${gotM.control})` : '(no cone point near the middle)');
+  await T.evaluate(() => window.fn.choose(null));
+  await T.click('#reset3'); await rest(T);
+  const e0 = await eyeOf();
+  const f1 = await hand('#c3', line(10, 6, 2, -30, -10), { hold: 450 });
+  await rest(T);
+  const e1 = await eyeOf();
+  ok(near3(turnBy(e0, e1), [0.16, 0.48, 0], 1e-6) && Math.hypot(...turnBy(f1.atLast, e1)) > 0.01 && Math.hypot(...turnBy(f1.atUp, e1)) < 1e-9 && !f1.going, 'a finger on the figure turns it as far as a drag does, smoothly: still on its way at the finger\'s last move, arrived and at rest when a finger at rest lets go', `(turned ${turnBy(e0, e1)[1].toFixed(3)} sideways and ${turnBy(e0, e1)[0].toFixed(3)} down; ${Math.hypot(...turnBy(f1.atLast, e1)).toFixed(3)} still to turn at the last move)`);
+  await T.click('#reset3'); await rest(T);
+  const f2 = await hand('#c3', line(10, 6, 0, -30, 0));
+  await T.waitForTimeout(250);
+  const emid = await T.evaluate(() => ({ q: [...window.fn.stage.q, 1], going: window.fn.state().moving }));
+  ok(f2.going && emid.going && turnBy(e0, emid.q)[1] > 0.48 + 0.3, 'let go while it moves, the figure runs on', `(a quarter of a second later it has turned ${turnBy(e0, emid.q)[1].toFixed(2)}; the stroke alone turns 0.48)`);
+  const gotF = await T.evaluate(async () => {
+    const c3 = document.getElementById('c3'), box = c3.getBoundingClientRect(), fr = () => new Promise((f) => requestAnimationFrame(f));
+    let at = null;
+    for (let j = 2; j < 18 && !at; j++) for (let i = 2; i < 18 && !at; i++) { const x = (box.width * i) / 20, y = (box.height * j) / 20; if (window.fn.stage.pick(x, y)) at = [x, y]; }
+    if (!at) return null;
+    const ev = (type) => c3.dispatchEvent(new PointerEvent(type, { pointerId: 65, pointerType: 'touch', isPrimary: true, clientX: box.left + at[0], clientY: box.top + at[1], bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
+    const going = window.fn.state().moving;
+    ev('pointerdown'); await fr(); await fr();
+    const az1 = window.fn.stage.q.join(), still = !window.fn.state().moving, under = !!window.fn.stage.pick(at[0], at[1]);
+    ev('pointerup'); await fr();
+    const chose = window.fn.state().sel.length;
+    await new Promise((f) => setTimeout(f, 300));
+    const az2 = window.fn.stage.q.join();
+    ev('pointerdown'); ev('pointerup'); await fr();
+    return { going, az1, az2, still, under, chose, control: window.fn.state().sel.length };
+  });
+  ok(gotF && gotF.going && gotF.still && gotF.az1 === gotF.az2 && gotF.chose === 0 && (!gotF.under || gotF.control === 1), 'a finger that comes down stops the figure where it is, and that touch chooses nothing (the same touch on the figure at rest chooses the end under it)', gotF ? `(chosen after the stop: ${gotF.chose}; after the touch at rest: ${gotF.control}${gotF.under ? '' : ', no end was under it by then'})` : '(no end to touch)');
+  await T.evaluate(() => window.fn.choose(null));
+  await T.click('#reset3'); await rest(T);
+  const f3r = await hand('#c3', line(10, 6, 0, -30, 0), { type: 'mouse', id: 63, hold: 450 });
+  await T.waitForTimeout(300);
+  const e3r = await eyeOf();
+  ok(near3(turnBy(e0, f3r.atLast), [0, 0.48, 0], 1e-9) && near3(turnBy(e0, e3r), [0, 0.48, 0], 1e-9) && !f3r.going, 'a mouse on the figure turns it at once and stops when rested before release', `(turned ${turnBy(e0, e3r)[1].toFixed(3)})`);
+  await T.click('#reset3'); await rest(T);
+  const f3 = await hand('#c3', line(10, 6, 0, -30, 0), { type: 'mouse', id: 63 });
+  await T.waitForTimeout(250);
+  const f3mid = await T.evaluate(() => ({ q: [...window.fn.stage.q, 1], going: window.fn.state().moving }));
+  ok(near3(turnBy(e0, f3.atLast), [0, 0.48, 0], 1e-9) && f3.going && f3mid.going && turnBy(e0, f3mid.q)[1] > 0.48 + 0.1, 'a mouse on the figure let go while moving runs on with inertia', `(turned ${turnBy(e0, f3.atLast)[1].toFixed(3)} under the mouse; a quarter of a second later ${turnBy(e0, f3mid.q)[1].toFixed(2)})`);
+  const gotFM = await T.evaluate(async () => {
+    const c3 = document.getElementById('c3'), box = c3.getBoundingClientRect(), fr = () => new Promise((f) => requestAnimationFrame(f));
+    let at = null;
+    for (let j = 2; j < 18 && !at; j++) for (let i = 2; i < 18 && !at; i++) { const x = (box.width * i) / 20, y = (box.height * j) / 20; if (window.fn.stage.pick(x, y)) at = [x, y]; }
+    if (!at) return null;
+    const ev = (type) => c3.dispatchEvent(new PointerEvent(type, { pointerId: 65, pointerType: 'mouse', isPrimary: true, clientX: box.left + at[0], clientY: box.top + at[1], bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
+    const going = window.fn.state().moving;
+    ev('pointerdown'); await fr(); await fr();
+    const az1 = window.fn.stage.q.join(), still = !window.fn.state().moving, under = !!window.fn.stage.pick(at[0], at[1]);
+    ev('pointerup'); await fr();
+    const chose = window.fn.state().sel.length;
+    await new Promise((f) => setTimeout(f, 300));
+    const az2 = window.fn.stage.q.join();
+    ev('pointerdown'); ev('pointerup'); await fr();
+    return { going, az1, az2, still, under, chose, control: window.fn.state().sel.length };
+  });
+  ok(gotFM && gotFM.going && gotFM.still && gotFM.az1 === gotFM.az2 && gotFM.chose === 0 && (!gotFM.under || gotFM.control === 1), 'a mouse click on a spinning figure stops it without choosing (clicking at rest chooses)', gotFM ? `(chosen after stop: ${gotFM.chose}; at rest: ${gotFM.control})` : '(no end to click)');
+  await T.evaluate(() => window.fn.choose(null));
+  await T.click('#reset2'); await rest(T);
+  const p1 = await hand('#c2', line(10, 6, -1, -60, 10), { type: 'pen', id: 68 });
+  await T.waitForTimeout(250);
+  const pmid = await T.evaluate(() => ({ at: window.fn.place(), going: window.fn.state().moving }));
+  ok(p1.going && pmid.going && dh(h0, pmid.at) > dh(h0, h1) + 0.3, 'a pencil that lets go while it moves: the pattern runs on like a finger', `(a quarter of a second later it is ${dh(h0, pmid.at).toFixed(2)} from where it began; the stroke alone goes ${dh(h0, h1).toFixed(2)})`);
+  await rest(T); await T.click('#reset2'); await rest(T);
+  const p2 = await hand('#c2', line(10, 6, -1, -60, 10), { type: 'pen', id: 68, hold: 450 });
+  await rest(T);
+  const hp = await homeOf();
+  ok(!p2.going && dh(p2.atLast, hp) > 4e-3 && dh(p2.atUp, hp) < 1e-9 && dh(hp, h1) < 1e-6, 'a pencil that rests before it lets go behaves like a finger: smoothed on the way and ends where a finger does', `(${dh(p2.atLast, hp).toFixed(3)} still to go at the last move; ${dh(hp, h1).toExponential(1)} from a finger)`);
+  await T.click('#reset3'); await rest(T);
+  const g1 = await hand('#c3', line(10, 6, 0, -30, 0), { type: 'pen', id: 69 });
+  await T.waitForTimeout(250);
+  const gmid = await T.evaluate(() => ({ q: [...window.fn.stage.q, 1], going: window.fn.state().moving }));
+  ok(g1.going && gmid.going && turnBy(e0, gmid.q)[1] > 0.48 + 0.3, 'a pencil on the figure let go while it moves runs on like a finger', `(a quarter of a second later it has turned ${turnBy(e0, gmid.q)[1].toFixed(2)}; the stroke alone turns 0.48)`);
+  await rest(T); await T.click('#reset3'); await rest(T);
+  const g2 = await hand('#c3', line(10, 6, 0, -30, 0), { type: 'pen', id: 69, hold: 450 });
+  await rest(T);
+  const eg = await eyeOf();
+  ok(!g2.going && near3(turnBy(e0, eg), [0, 0.48, 0], 1e-6) && Math.hypot(...turnBy(g2.atLast, eg)) > 0.01 && Math.hypot(...turnBy(g2.atUp, eg)) < 1e-9, 'and a pencil that rests before it lets go turns smoothly like a finger', `(turned ${turnBy(e0, eg)[1].toFixed(3)}; ${Math.hypot(...turnBy(g2.atLast, eg)).toFixed(3)} still to turn at the last move)`);
+  await T.click('#reset3'); await rest(T);
+  const two = await T.evaluate(async () => {
+    const c3 = document.getElementById('c3'), box = c3.getBoundingClientRect(), cx = box.left + box.width / 2, cy = box.top + box.height / 2, fr = () => new Promise((f) => requestAnimationFrame(f));
+    const ev = (type, id, q) => c3.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === 66, clientX: cx + q[0], clientY: cy + q[1], bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
+    const eye = () => [...window.fn.stage.q, window.fn.stage.view.zoom], rest = async () => { for (let i = 0; i < 240 && window.fn.state().moving; i++) await fr(); };
+    const e0 = eye();
+    ev('pointerdown', 66, [-60, 0]); ev('pointerdown', 67, [60, 0]);
+    for (let i = 1; i <= 6; i++) { ev('pointermove', 66, [-60 - 5 * i, 0]); ev('pointermove', 67, [60 + 5 * i, 0]); await fr(); }
+    await rest();
+    const e1 = eye();
+    for (let i = 1; i <= 15; i++) { const t = (2 * i * Math.PI) / 180, q = [90 * Math.cos(t), 90 * Math.sin(t)]; ev('pointermove', 66, [-q[0], -q[1]]); ev('pointermove', 67, q); await fr(); }
+    await rest();
+    const e2 = eye(), t = Math.PI / 6;
+    ev('pointerup', 66, [-90 * Math.cos(t), -90 * Math.sin(t)]); ev('pointerup', 67, [90 * Math.cos(t), 90 * Math.sin(t)]);
+    await fr(); await fr();
+    return { e0, e1, e2, going: window.fn.state().moving, sel: window.fn.state().sel.length };
+  });
+  const DEG2 = Math.PI / 180;
+  ok(Math.abs(two.e1[4] / two.e0[4] - 1.5) < 1e-3 && Math.hypot(...turnBy(two.e0, two.e1)) < 1e-9 && near3(turnBy(two.e1, two.e2), [0, 0, -23 * DEG2], 1e-3) && Math.abs(two.e2[4] - two.e1[4]) < 1e-3 && !two.going && two.sel === 0, 'two fingers on the glass: parted to half as far again the figure is half as large again, and turned 30° clockwise the picture turns with them, clockwise, after the first 7°', `(zoom ${two.e0[4].toFixed(3)} to ${two.e1[4].toFixed(3)}; turned ${(-turnBy(two.e1, two.e2)[2] / DEG2).toFixed(2)}° clockwise)`);
+  await T.context().close();
+  const { page: Q } = await open({ viewport: { width: 1180, height: 820 }, hasTouch: true, reducedMotion: 'reduce' }, 'k=2345', true);
+  await rest(Q);
+  const handQ = handOn(Q), q0 = await eyeOf(Q);
+  await handQ('#c2', line(10, 6, -1, -60, 10));
+  await rest(Q);
+  const hq = await homeOf(Q);
+  await handQ('#c3', line(10, 6, 0, -30, 0));
+  await rest(Q);
+  const q1 = await eyeOf(Q);
+  ok(dh(hq, h1) < 1e-6 && near3(turnBy(q0, q1), [0, 0.48, 0], 1e-6), 'where motion is to be reduced nothing runs on: a finger let go while it moves leaves the pattern and the figure where its own stroke brings them', `(the pattern ${dh(hq, h1).toExponential(1)} from there; the figure turned ${turnBy(q0, q1)[1].toFixed(3)})`);
+  await Q.context().close();
+}, 18);
+// ---- the print is chosen from a list
+section('the print is chosen from a list: prints and cuts', async () => {
+  const { ctx: lc, page: L } = await open({ viewport: { width: 1280, height: 900 } }, 'k=2345', true);
+  const ls = await state(L);
+  const kinds = ls.prints || [];
+  const names = await L.locator('#print option').allTextContents(), values = await L.evaluate(() => [...document.querySelectorAll('#print option')].map((x) => x.value));
+  ok(ls.print === 'chain' && (await L.inputValue('#print')) === 'chain' && names[0] === 'Voronoi chainmail' && kinds[0] === 'chain' && kinds.includes('commas') && names.includes('Weave') && ['weave', 'pebbles', 'rings', 'ripples'].every((k) => kinds.includes(k)), 'the head of the picture names its print, "Voronoi chainmail", and the name opens a list; the page can still draw rings and ripples', `(${names.join(', ')})`);
+  ok(values.join() === 'chain,commas,weave,pebbles,fluid' && ls.listed.join() === values.join() && (await L.getAttribute('#print', 'aria-label')), 'the list holds five prints (Rings and Ripples have left it, Fluid joined it), and says what it is to a screen reader', `(${values.join(', ')})`);
+  let allDrawn = true, why = '';
+  const glUsed = {};
+  for (const k of kinds) {
+    await pickPrint(L, k); await L.waitForFunction((k) => window.fn.state().print === k && !window.fn.state().moving, k); await waitFrames(L, 2);
+    await snap(L, 'pr_' + k);
+    const s = await state(L), good = s.print === k && (k === 'chain' ? !/print=/.test(s.address) : new RegExp('&print=' + k + '(&|$)').test(s.address)) && (k === 'commas' || !s.pane) && (await inked(L, 'c2')) > 6 && (await L.inputValue('#print')) === k;
+    glUsed[k] = !!s.chainGL;
+    if (!good) { allDrawn = false; why += ` ${k}: ${s.print}, ${s.address}`; }
+  }
+  ok(allDrawn, 'every print, chosen from the list, is drawn, and the address names it (the chainmail is what a bare address shows)', why);
+  ok(!glUsed.chain || (glUsed.rings && !glUsed.pebbles && !glUsed.ripples && !glUsed.commas && !glUsed.weave), 'rings shares WebGL2 ribbon rendering with chainmail while pebbles, ripples, commas and the weave stay on 2D canvas', `(chain=${glUsed.chain}, rings=${glUsed.rings}, pebbles=${glUsed.pebbles}, ripples=${glUsed.ripples}, weave=${glUsed.weave})`);
+  let least = 1, which = '';
+  for (let i = 0; i < kinds.length; i++) for (let j = i + 1; j < kinds.length; j++) { const d = await diff(L, 'pr_' + kinds[i], 'pr_' + kinds[j]); if (d < least) { least = d; which = kinds[i] + ' and ' + kinds[j]; } }
+  ok(least > 0.03, 'no two prints draw the same picture', `(the two most alike, ${which}: ${(least * 100).toFixed(1)} % of the pixels differ)`);
+  for (const k of kinds.filter((x) => x !== 'commas' && x !== 'fluid')) {
+    await L.click('#startover'); await L.waitForFunction(() => window.fn.state().cuts.length === 0 && !window.fn.state().moving);
+    await pickPrint(L, k); await L.waitForFunction((k) => window.fn.state().print === k && !window.fn.state().moving, k); await waitFrames(L, 2);
+    await snap(L, 'k0');
+    await L.evaluate(() => window.fn.choose({ f: 0 })); await waitFrames(L, 2);
+    await snap(L, 'k0s');
+    const marked = await diff(L, 'k0', 'k0s');
+    await L.evaluate(() => { window.fn.choose({ f: 3 }); window.fn.cut(); }); await rest(L);
+    await L.evaluate(() => window.fn.choose(null)); await waitFrames(L, 2);
+    await snap(L, 'k1');
+    const moved = await diff(L, 'k0', 'k1');
+    await setRange(L, 1, 0.22); await settled(L); await waitFrames(L, 2);
+    await snap(L, 'k2');
+    const twisted = await diff(L, 'k1', 'k2');
+    ok((await state(L)).cuts.length === 1 && moved < 0.003 && marked > 0.001 && twisted > 0.004, `${k}: a Cut does not move it, a Twist does, and a feature that is chosen is marked in it`, `(after the Cut ${(moved * 100).toFixed(3)} % of the pixels differ; with P chosen ${(marked * 100).toFixed(2)} %; after the Twist ${(twisted * 100).toFixed(1)} %)`);
+  }
+  {
+    let bad = '';
+    for (const sig of ['2222', 'o33', '23i', '333*', '22*i']) for (const k of kinds.filter((x) => x !== 'commas' && x !== 'chain')) {
+      await L.evaluate((h) => { location.hash = h; }, `k=${sig}&print=${k}`);
+      await L.waitForFunction(([sig, k]) => { const s = window.fn.state(); return s.sig.replace(/∞/g, 'i').replace(/∗/g, '*') === sig && s.print === k && !s.moving; }, [sig, k]);
+      await waitFrames(L, 2);
+      const s = await state(L), ink = await inked(L, 'c2');
+      if (!(s.print === k && ink > 6 && !s.pane)) bad += ` ${sig} in ${k}: ${s.print}, ${ink} inks`;
     }
-    {
-      // 222f: the funnel takes part in a cut like any feature, and the cut does not move the pattern
-      await F.click('.chip[data-sig="222f"]'); await F.waitForTimeout(700);
-      for (let i = 0; i < 3; i++) { await snap(F, 'warm'); await F.waitForTimeout(60); }
-      await snap(F, 'f0');
-      await F.click('.feat[data-key="c1"]'); await F.click('.feat[data-key="f2"]'); await F.waitForTimeout(200);
-      let s = await state(F);
-      ok(s.sel.join() === 'c1,f2' && s.canCut && /f \+ R2/.test(await F.textContent('#sub3')) && /An open funnel/.test(await F.locator('.feat[data-key="c1"]').getAttribute('title')), '222f: the funnel\'s chip says what it is, and the funnel and a cone point can be cut off together');
-      await F.click('#cut'); await rest(F);
-      s = await state(F);
-      ok(s.cuts.length === 2 && s.pieces.length === 2 && s.cuts[1].sides.map((x) => x.join()).sort().join('|') === 'f0,f1|f2,c1' && /P2 Q2 \| R2 f/.test(await F.textContent('#status')), 'the cut parts R and the funnel from P and Q', `(${await F.textContent('#status')})`);
-      await F.evaluate(() => window.fn.choose(null)); await F.waitForTimeout(150);
-      await snap(F, 'f1');
-      ok((await diff(F, 'f0', 'f1')) < 0.002, 'and has not moved the pattern', `(${((await diff(F, 'f0', 'f1')) * 100).toFixed(3)} %)`);
-      ok((await F.locator('.card').count()) === 2 && (await F.locator('.card .join').count()) === 1 && (await F.locator('.card input[type=range]').count()) === 3, 'the funnel\'s card has its Length; the cut\'s has a Length, a Twist and a Join');
-      await setRange(F, 0, 3.6); await F.waitForTimeout(300);
-      await snap(F, 'f2');
-      ok(Math.abs((await state(F)).cuts[0].len - 3.6) < 1e-9 && (await diff(F, 'f1', 'f2')) > 0.01, 'the cuff\'s Length changes the pattern');
-    }
-    {
-      // the weave: a cuff is a curve of its own, in its funnel's colour
-      await F.fill('#custom-in', 'fff'); await F.waitForTimeout(600);
-      await F.selectOption('#print', 'weave'); await F.waitForTimeout(900);
-      const w = await F.evaluate(() => { const w = window.fn.weave(), cols = window.fn.scene().funnels.map((l) => l.f); return w ? { n: w.classes.length, cols: w.classes.map((c) => c.color), cuts: w.classes.map((c) => c.cut), feats: [...new Set(cols)].length } : null; });
-      ok(w && w.n === 3 && new Set(w.cols).size === 3 && w.cols.every(Boolean) && w.feats === 3 && (await state(F)).feats.join() === 'c1,c2,c3' && (await F.locator('.feat').allTextContents()).join(' ') === 'f₁ f₂ f₃', 'fff, a pair of pants with three funnels: named f₁ f₂ f₃, and in the weave each cuff is a band in its funnel\'s colour', w ? `(${w.cols.join(' ')})` : '');
-      await F.selectOption('#print', 'chain'); await F.waitForTimeout(300);
-    }
-    {
-      // what cannot be built is refused with its reason, and nothing changes
-      await F.fill('#custom-in', 'ff'); await F.waitForTimeout(250);
-      const a = /cylinder/.test(await F.textContent('#custom-pop')) && (await state(F)).sig === 'fff';
-      await F.fill('#custom-in', '23*f'); await F.waitForTimeout(250);
-      const b = /before the first/.test(await F.textContent('#custom-pop')) && (await state(F)).sig === 'fff';
-      await F.fill('#custom-in', '2 inf 3'); await F.waitForTimeout(500);
-      const c = (await state(F)).sig === '2∞3';
-      ok(a && b && c, 'ff (a cylinder) and 23*f (an f after a ∗) are refused, each with its reason; "inf" is still ∞, not a funnel');
-    }
-    await fc.close();
-    // a phone: the chips, the bell and the tinted funnel fit, and a finger drags the pattern into the funnel
-    {
-      const { ctx: pc, page: Ph } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=222f', true);
-      const wide = await Ph.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), s = await state(Ph);
-      ok(wide && s.sig === '222f' && (await inked(Ph, 'c2')) > 12 && (await Ph.locator('.chip[data-sig="22f"]').count()) === 1, 'at a phone\'s width a surface with a funnel opens and paints, and the page does not scroll sideways');
-      await pc.close();
-    }
-    // an address written before, with a funnel in it, opens as it was
-    {
-      const { ctx: ac, page: A } = await open({ viewport: { width: 1000, height: 800 } }, 'k=222f&p=01b.b2a&c=2.4_0_1_m0/3.6_0_2', true);
+    ok(!bad, 'every print draws the other kinds of surface too: 2222, a handle, a cusp, a mirror, a corner at infinity', bad);
+  }
+  await lc.close();
+}, 24);
+
+section('the print is chosen from a list: weave, addresses, phone', async () => {
+  const { ctx: lc, page: L } = await open({ viewport: { width: 1280, height: 900 } }, 'k=2345', true);
+  {
+    const BLUE = '#0072B2', ORANGE = '#D55E00', PURPLE = '#882E72', GRAY = '#56646f', AMBER = '#E69F00';
+    const go = async (h) => { await L.evaluate((h) => { location.hash = h; }, h); await L.waitForFunction(() => window.fn.state().print === 'weave' && !window.fn.state().moving && !!window.fn.weave()); await waitFrames(L, 2); return L.evaluate(() => window.fn.weave()); };
+    let w = await go('k=3333&p=01a.a23&c=2.63392_0_1&print=weave');
+    const shown = w ? w.classes.filter((c) => c.half > 0) : [], cols = new Set(shown.map((c) => c.color)), cutBand = shown.find((c) => c.cut !== undefined);
+    ok(w && !w.loose && shown.length >= 3 && [BLUE, ORANGE, PURPLE].every((c) => cols.has(c)) && cols.size === 3 && cutBand && cutBand.color === BLUE, 'the weave of 3333: bands in three colours, one for each way of parting the four cone points two and two, and the band of the cut that parts P, Q from R, S is blue', `(${shown.length} classes: ${[...cols].join(' ')})`);
+    await snap(L, 'w0');
+    await L.evaluate(() => window.fn.choose({ c: window.fn.state().cuts[0].id })); await waitFrames(L, 2);
+    await snap(L, 'w1');
+    const litDiff = await diff(L, 'w0', 'w1');
+    await L.evaluate(() => window.fn.choose(null)); await waitFrames(L, 2);
+    await snap(L, 'w2');
+    ok(litDiff > 0.004 && (await diff(L, 'w0', 'w2')) === 0, 'a cut that is chosen has its band lit, and unchosen the picture is as it was', `(${(litDiff * 100).toFixed(2)} % of the pane differs while it is chosen)`);
+    const sweep = (row, from, to, n) => L.evaluate(([row, from, to, n]) => {
+      const el = document.querySelectorAll('.card')[0].querySelectorAll('input[type=range]')[row], out = [];
+      const put = (v) => { el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); return window.fn.shot().data; };
+      const far = (a, b) => { let c = 0; for (let j = 0; j < a.length; j += 4) if (Math.abs(a[j] - b[j]) + Math.abs(a[j + 1] - b[j + 1]) + Math.abs(a[j + 2] - b[j + 2]) > 40) c++; return c / (a.length / 4); };
+      let prev = put(from).slice(), stale = 0;
+      for (let i = 1; i <= n; i++) { const d = put(from + ((to - from) * i) / n); out.push(far(prev, d)); prev = d.slice(); stale = Math.max(stale, window.fn.weave().stale); }
+      const still = far(prev, put(to));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      return { out, still, stale };
+    }, [row, from, to, n]);
+    const spikeOf = (r) => { let s = 0; for (let i = 1; i + 1 < r.out.length; i++) s = Math.max(s, r.out[i] / (Math.max(r.out[i - 1], r.out[i + 1]) + 0.002)); return s; };
+    const medOf = (r) => r.out.slice().sort((a, b) => a - b)[r.out.length >> 1];
+    await go('k=2345&p=01a.a23&c=2.4_0_1&print=weave');
+    const tw = await sweep(1, -0.5, 0.5, 125), ln = await sweep(0, 0.8, 6, 130);
+    ok(tw.still === 0 && medOf(tw) > 0.002 && spikeOf(tw) < 1.8 && tw.stale < 1, 'the weave under a Twist, from one end of the slider to the other in 125 steps: every step moves it a little and none far more than the steps beside it; no band is searched for late', `(a step changes ${(100 * medOf(tw)).toFixed(2)} % of the pane; the sharpest step is ${spikeOf(tw).toFixed(2)} times its neighbours)`);
+    ok(ln.still === 0 && medOf(ln) > 0.002 && spikeOf(ln) < 1.8 && ln.stale < 1, 'and under a Length, from 0.8 to 6 in 130 steps', `(a step changes ${(100 * medOf(ln)).toFixed(2)} % of the pane; the sharpest step is ${spikeOf(ln).toFixed(2)} times its neighbours)`);
+    w = await go('k=o33&print=weave');
+    const hs = w ? w.classes.filter((c) => c.half > 0) : [], waist = hs.find((c) => c.cut !== undefined && c.color === GRAY);
+    ok(w && hs.some((c) => c.color === AMBER) && waist, 'the weave of o33: the bands that run through the handle are amber, and the handle\'s waist is gray', `(${hs.map((c) => c.color).join(' ')})`);
+    w = await go('k=237&print=weave');
+    ok(w && w.loose && w.classes.some((c) => c.half > 0) && (await inked(L, 'c2')) > 6, 'the weave of 237, which has no simple closed geodesic: its shortest closed geodesics are drawn instead', w ? `(${w.classes.filter((c) => c.half > 0).length} with a width)` : '');
+    w = await go('k=2222&print=weave');
+    const fl = w ? w.classes.filter((c) => c.half > 0) : [], fcols = new Set(fl.map((c) => c.color));
+    ok(w && w.kind === 'E' && [BLUE, ORANGE, PURPLE].every((c) => fcols.has(c)) && fcols.size === 3 && (await inked(L, 'c2')) > 6 && !errors.length, 'the weave of the flat 2222: bands in the same three colours, and no error', `(${fl.length} classes: ${[...fcols].join(' ')}${errors.length ? '; ' + errors[0] : ''})`);
+  }
+  await lc.close();
+  {
+    let bad = '';
+    for (const [hash, want] of [['k=2345&print=weave', 'weave'], ['k=2345&print=ripples', 'ripples'], ['k=2345&print=pebbles', 'pebbles'], ['k=2345&print=rings', 'rings'], ['k=3333&print=commas&cuts=1', 'commas'], ['k=3333&print=chain', 'chain'], ['k=3333&cuts=1', 'chain'], ['k=3333&print=zebra', 'chain']]) {
+      const { ctx: ac, page: A } = await open({ viewport: { width: 1000, height: 800 } }, hash, true);
       const s = await state(A);
-      ok(s.sig === '222f' && s.cuts.length === 2 && s.cuts[0].open === 1 && !s.cuts[1].open && s.pieces.length === 2 && /k=222f/.test(s.address), 'an address with a funnel and a cut opens as it was: the cuff, the cut, two pairs of pants', `(${s.address})`);
+      if (!(s.print === want && (await A.inputValue('#print')) === want && !/cuts=/.test(s.address) && (want === 'chain') === !/print=/.test(s.address))) bad += ` ${hash}: ${s.print}, ${s.address}`;
       await ac.close();
     }
+    ok(!bad, 'a page opened on an address that names a print is in that print; older addresses (print=commas, cuts=1) open as they did, with no lines for the cuts; a print the page does not know is the chainmail', bad);
   }
-  // ---- his question, Wed 2 Dec 2026, with the address of 22∗22 in the chainmail: "why does the Voronoi diagram have
-  // everything the same color, is it a bug?" With two cone points of order 2 and a crown the crown's neck is the
-  // segment between the two, there and back, and both lie on it: measured from that neck, the crown left them no
-  // cell, and its own band filled the collar in the one colour (0.05 % of the pane blue, 0.05 % orange, 9.3 % green).
-  // There the crown is now measured from a curve within its collar (pattern.js, neckDepth).
   {
-    const HIS = 'k=22*22&p=01a.zyb.aAb&c=2.4_0_1_c0/2.4_0.25_0_a0&v=2_1.9263936323_0.8781385766_-2.2503148128&eye=-0.388_0.034_0.971';
-    const { page: Q } = await open({ viewport: { width: 1280, height: 900 } }, HIS, true);
-    await rest(Q);
-    // (how much of the Pattern pane is in each feature's own colour: P2 blue, Q2 orange, the crown green)
-    const inks = (pg) => pg.evaluate(() => { const d = window.fn.shot().data, cols = ['#0072B2', '#D55E00', '#009E73'].map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]), n = cols.map(() => 0); for (let i = 0; i < d.length; i += 4) cols.forEach((c, k) => { if (Math.abs(d[i] - c[0]) + Math.abs(d[i + 1] - c[1]) + Math.abs(d[i + 2] - c[2]) < 36) n[k]++; }); return n.map((x) => x / (d.length / 4)); });
-    const pct = (a) => `(${a.map((x) => (100 * x).toFixed(2)).join(' ')} % of the pane blue, orange, green)`;
-    const rimsOf = (pg) => pg.evaluate(() => { window.fn.shot(); return (window.fn.collar() || []).map((c) => (c ? { open: !!c.open, reach: c.reach } : null)); });
-    const qs = await state(Q), r0 = await rimsOf(Q), i0 = await inks(Q);
-    ok(qs.sig === '22*22' && qs.print === 'chain' && qs.feats.length === 3 && !qs.canCut, 'his address opens 22∗22 in the chainmail: two cone points and a crown, nothing to cut');
-    ok(r0.length === 3 && !r0[0].open && !r0[1].open && r0[2].open && r0[0].reach > 0.4 && Math.abs(r0[0].reach - r0[1].reach) < 1e-6 && r0[2].reach > 0.1 && r0[2].reach < r0[0].reach, 'each cone point has a ring, the two alike, and the crown its rim beside the neck', `(reaching ${r0.map((r) => r.reach.toFixed(3)).join(' ')})`);
-    ok(i0.every((x) => x > 0.006), 'three colours: the cone points\' rings in blue and orange, the crown\'s ribbon in green', pct(i0));
-    // every copy of a cone point near the middle has its ring round it: its own colour in nearly every direction from it
-    const ringed = (pg) => pg.evaluate(() => {
-      const c = document.getElementById('c2'), r = c.getBoundingClientRect(), sh = window.fn.shot(), k = sh.w / r.width, R = Math.max(10, 0.94 * Math.min(r.width, r.height) / 2), sc = window.fn.scene(), d = sh.data, h = d.length / 4 / sh.w;
-      const cols = [[0, 114, 178], [213, 94, 0]], reach = (window.fn.collar() || []).map((q) => (q ? q.reach : 0));
-      let all = 0, good = 0, least = 99;
-      for (const f of [0, 1]) for (const q of sc.cones.filter((x) => x.f === f && !x.port).sort((u, v) => u.p[2] - v.p[2]).slice(0, 4)) {
-        const x = r.width / 2 + (R * q.p[0]) / (1 + q.p[2]), y = r.height / 2 - (R * q.p[1]) / (1 + q.p[2]);
-        // (how large the ring shows there: its reach, scaled as the disc scales a length at that place)
-        const far = 1.5 * reach[f] * R / (1 + q.p[2]) + 8;
-        let dirs = 0;
-        for (let j = 0; j < 24; j++) {
-          let hit = false;
-          for (let s = 3; s <= far && !hit; s += 0.5) { const X = Math.round((x + s * Math.cos((j * Math.PI) / 12)) * k), Y = Math.round((y - s * Math.sin((j * Math.PI) / 12)) * k); if (X < 0 || Y < 0 || X >= sh.w || Y >= h) continue; const i = 4 * (Y * sh.w + X); if (Math.abs(d[i] - cols[f][0]) + Math.abs(d[i + 1] - cols[f][1]) + Math.abs(d[i + 2] - cols[f][2]) < 36) hit = true; }
-          if (hit) dirs++;
-        }
-        all++; if (dirs >= 18) good++; least = Math.min(least, dirs);
-      }
-      return { all, good, least };
-    });
-    const rg = await ringed(Q);
-    ok(rg.all === 8 && rg.good === 8, 'every copy of the two cone points near the middle has a ring in its colour round it', `(${rg.good} of ${rg.all}; the least has its colour in ${rg.least} of 24 directions)`);
-    // the other prints of the cells
-    const shares = {};
-    for (const k of ['pebbles', 'rings', 'ripples']) { await pickPrint(Q, k); await Q.waitForTimeout(500); shares[k] = await inks(Q); }
-    ok(shares.pebbles.every((x) => x > 0.02) && shares.rings.every((x) => x > 0.01) && shares.ripples.every((x) => x > 0.001), 'Pebbles, Rings and Ripples: three colours too', `(pebbles ${shares.pebbles.map((x) => (100 * x).toFixed(1)).join(' ')}, rings ${shares.rings.map((x) => (100 * x).toFixed(1)).join(' ')}, ripples ${shares.ripples.map((x) => (100 * x).toFixed(2)).join(' ')} %)`);
-    await Q.selectOption('#print', 'chain'); await Q.waitForTimeout(500);
-    // The neck's Length over its whole run, then its Twist: both rings stay, alike, the picture changes at every
-    // step and at none far more than at the others (the whole pattern moves with the neck: a seventh of the pane's
-    // pixels a step), and the same value set twice changes nothing. (With a neck 4 long one of the two
-    // cone points lost its whole rim: its walk had reached the crown's mirror image, across the mirror, and taken
-    // that curve from the wrong side.)
-    const sweep = (row, from, to, n) => Q.evaluate(([row, from, to, n]) => {
-      const el = document.querySelectorAll('.card')[0].querySelectorAll('input[type=range]')[row], out = [], rings = [];
-      const put = (v) => { el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); const d = window.fn.shot().data; const c = window.fn.collar(); rings.push([c[0].reach, c[1].reach, c[2].reach]); return d; };
-      let prev = put(from).slice();
-      for (let i = 1; i <= n; i++) { const d = put(from + ((to - from) * i) / n); let c = 0; for (let j = 0; j < d.length; j += 4) if (Math.abs(prev[j] - d[j]) + Math.abs(prev[j + 1] - d[j + 1]) + Math.abs(prev[j + 2] - d[j + 2]) > 40) c++; out.push(c / (d.length / 4)); prev = d.slice(); }
-      const again = put(to); let c = 0; for (let j = 0; j < again.length; j += 4) if (Math.abs(prev[j] - again[j]) + Math.abs(prev[j + 1] - again[j + 1]) + Math.abs(prev[j + 2] - again[j + 2]) > 40) c++;
-      el.dispatchEvent(new Event('change', { bubbles: true }));
-      return { out, still: c, rings, min: Number(el.min), max: Number(el.max) };
-    }, [row, from, to, n]);
-    const judge = (r) => { const s = r.out.slice().sort((a, b) => a - b), med = s[Math.floor(s.length / 2)], top = s[s.length - 1], gap = Math.max(...r.rings.map((q) => Math.abs(q[0] - q[1]))), least = Math.min(...r.rings.map((q) => Math.min(q[0], q[1]))), hop = Math.max(...r.rings.slice(1).map((q, i) => Math.max(Math.abs(q[0] - r.rings[i][0]), Math.abs(q[2] - r.rings[i][2])))); return { okay: r.still === 0 && med > 0 && top < 2.2 * med + 0.004 && gap < 1e-6 && least > 0.02 && hop < 0.06, say: `(a step changes ${(100 * med).toFixed(2)} % of the pane, ${(100 * top).toFixed(2)} % at most; the two rings differ by ${gap.toExponential(1)} at most, the smallest reaches ${least.toFixed(3)}, and a reach moves ${hop.toFixed(3)} at most in a step)` }; };
-    const lenRun = await sweep(0, 0.6, 7, 128), jl = judge(lenRun);
-    ok(lenRun.min <= 0.6 && lenRun.max >= 7 && jl.okay, 'the neck\'s Length from 0.6 to 7 in 128 steps: both cone points keep their rings, alike, and nothing leaps', jl.say);
-    await setRange(Q, 0, 2.4); await Q.waitForTimeout(300);
-    const twRun = await sweep(1, -0.5, 0.5, 60), jt = judge(twRun);
-    ok(jt.okay, 'the neck\'s Twist from end to end in 60 steps: the same', jt.say);
-    await Q.context().close();
-    // 22∗3 and 22∗∞, the page's own: the same chain along the neck
-    for (const [addr, name] of [['k=22*3', '22∗3'], ['k=22*i', '22∗∞']]) {
-      const { page: Q3 } = await open({ viewport: { width: 1280, height: 860 } }, addr, true);
-      await rest(Q3);
-      const g = await ringed(Q3), i3 = await inks(Q3);
-      ok(g.all === 8 && g.good === 8 && i3.every((x) => x > 0.006), name + ' in the chainmail: every copy of its two cone points has a ring in its colour, and the crown its green', `(${g.good} of ${g.all} ${pct(i3)})`);
-      await Q3.context().close();
-    }
-    // a crown whose neck runs through no cone point is drawn as it was: 33∗23, pixel for pixel against the numbers kept from before
-    const { page: Qo } = await open({ viewport: { width: 1280, height: 860 } }, 'k=33*23', true);
-    await rest(Qo);
-    const ro = await rimsOf(Qo);
-    ok(ro.length === 3 && Math.abs(ro[0].reach - 0.694) < 2e-3 && Math.abs(ro[1].reach - 0.694) < 2e-3 && Math.abs(ro[2].reach - 0.614) < 2e-3, '33∗23, whose crown hangs clear of the cone points, is measured as before', `(reaching ${ro.map((r) => r.reach.toFixed(3)).join(' ')}; before: 0.694 0.694 0.614)`);
-    await Qo.context().close();
-    const { page: Qp } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, HIS, true);
-    await rest(Qp);
-    const ip = await inks(Qp);
-    ok(await Qp.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth) && ip.every((x) => x > 0.006), 'a phone: his address in three colours, and nothing sticks out sideways', pct(ip));
-    await Qp.context().close();
-  }
-  // ---- the pattern as the main window (his notes of the evening of Wed 2 Dec 2026, from the iPad and the Pixel 10)
-  {
-    // "right now there's two separate windows. I think maybe the Poincaré disk should be the main window, and I should
-    // have a tab to see the surface, maybe on the right somewhere. Also, drop the text which says "Pattern Poincaré
-    // disk." That's already known."
-    const { ctx: wc, page: W } = await open({ viewport: { width: 1280, height: 900 } }, 'k=2345', true);
-    await rest(W);
-    const lay = () => W.evaluate(() => {
-      const box = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; }, host = (id) => document.getElementById(id).closest('.slot').id, s = window.fn.state(), v = window.fn.stage.view;
-      return { c2: box('c2'), c3: box('c3'), host2: host('c2'), host3: host('c3'), cut: document.getElementById('cut').closest('.stage').id, main: s.main, address: s.address, bar: decodeURIComponent(location.hash.slice(1)), place: window.fn.place(), eye: [v.az, v.el, v.zoom, v.roll], tabs: [...document.querySelectorAll('.tab')].map((b) => b.textContent.trim() + ':' + b.getAttribute('aria-selected')).join(' '), head: document.getElementById('win').innerText, status: box('status'), inWin: !!document.getElementById('status').closest('#win'), cards: box('cards') };
-    });
-    const same = (a, b) => a.place.every((x, i) => Math.abs(x - b.place[i]) < 1e-9) && a.eye.every((x, i) => Math.abs(x - b.eye[i]) < 1e-9);
-    const l0 = await lay();
-    ok(l0.tabs === 'Pattern:true Surface:false' && l0.main === 'pattern' && l0.host2 === 'slot-main' && l0.host3 === 'slot-small' && l0.c2[2] > 1.7 * l0.c3[2] && l0.c3[0] >= l0.c2[0] + l0.c2[2] && !/Poincar/i.test(l0.head) && !/tab=/.test(l0.address), 'the pattern is the main window, with two tabs at its head, Pattern and Surface; the surface stands small to its right; nothing there says "Pattern · Poincaré disc"', `(the pattern ${l0.c2[2]} px wide, the surface ${l0.c3[2]})`);
-    await W.click('#tab-surface'); await W.waitForTimeout(350);
-    const l1 = await lay();
-    ok(l1.tabs === 'Pattern:false Surface:true' && l1.main === 'surface' && l1.host3 === 'slot-main' && l1.host2 === 'slot-small' && l1.c3[2] > 1.7 * l1.c2[2] && l1.cut === 'stage3' && l0.cut === 'stage2' && /(^|&)tab=surface(&|$)/.test(l1.address) && l1.bar === l1.address && (await inked(W, 'c2')) > 12, 'the Surface tab puts the surface in the main window and the pattern small beside it; Cut goes with the main picture, and the address says which it is', `(the surface ${l1.c3[2]} px wide, the pattern ${l1.c2[2]})`);
-    ok(same(l0, l1), 'changing the main picture moves neither: the pattern stands where it stood, and the surface is seen from where it was');
-    // the surface in the main window is the same figure: a tap chooses, and Cut, which stands on it now, cuts
-    // (where to tap: a place of the figure with one cone point under it and round it, and nothing of the page over it)
-    const figSpots = (pg) => pg.evaluate(() => {
-      const S = window.fn.stage, b = S.canvas.getBoundingClientRect(), key = (e) => (e ? e.key : null), out = {};
-      for (let y = 20; y < b.height - 20; y += 5) for (let x = 20; x < b.width - 20; x += 5) {
-        const k = key(S.pick(x, y));
-        if (!k || !/^f\d+$/.test(k) || out[k] || [[-4, 0], [4, 0], [0, -4], [0, 4]].some(([u, v]) => key(S.pick(x + u, y + v)) !== k)) continue;
-        if (document.elementFromPoint(b.left + x, b.top + y) === S.canvas) out[k] = [b.left + x, b.top + y];
-      }
-      return out;
-    });
-    { const spots = await figSpots(W), keys = Object.keys(spots).sort().slice(0, 2);
-      if (keys.length === 2) {
-        await W.mouse.click(spots[keys[0]][0], spots[keys[0]][1]); await W.waitForTimeout(150); await W.mouse.click(spots[keys[1]][0], spots[keys[1]][1]); await W.waitForTimeout(250);
-        const chosen = (await state(W)).sel.join(), can = !(await W.isDisabled('#cut'));
-        if (can) { await W.click('#cut'); await rest(W); }
-        ok(chosen === keys.join() && can && (await state(W)).cuts.length === 1, 'in the main window the surface takes taps as before: two of its cone points tapped are chosen, and Cut, on that picture now, cuts', `(tapped ${keys.join(' and ')}; chosen: ${chosen || 'nothing'})`);
-      } else ok(false, 'two cone points of the surface face this way, to tap', `(${Object.keys(spots).join(' ') || 'none'})`);
-    }
-    const W2 = (await open({ viewport: { width: 1280, height: 900 } }, (await state(W)).address, true)).page;
-    await rest(W2);
-    ok((await state(W2)).main === 'surface' && (await W2.evaluate(() => document.getElementById('c3').closest('.slot').id)) === 'slot-main' && (await state(W2)).cuts.length === 1, 'a page opened on that address opens with the surface as its main picture, and with the cut');
-    await W2.context().close();
-    // the keys: on a tab, the arrows go to the other one
-    await W.focus('#tab-surface'); await W.keyboard.press('ArrowLeft'); await W.waitForTimeout(300);
-    const l2 = await lay();
-    await W.keyboard.press('ArrowRight'); await W.waitForTimeout(300);
-    const l3 = await lay();
-    await W.click('#tab-pattern'); await W.waitForTimeout(300);
-    // (the click on Cut came while Cut flashed: the driver, waiting for it to hold still, may have scrolled the page
-    // to bring it to the middle of the screen. How the page is laid out is read with the page where it opened.)
-    await W.evaluate(() => window.scrollTo(0, 0)); await W.waitForTimeout(150);
-    const l4 = await lay();
-    ok(l2.main === 'pattern' && l3.main === 'surface' && l4.main === 'pattern' && l4.host2 === 'slot-main' && l4.cut === 'stage2' && !/tab=/.test(l4.address) && l4.c2.join() === l0.c2.join() && l4.c3.join() === l0.c3.join(), 'the arrow keys on a tab go to the other one, and the Pattern tab brings the page back as it opened, with no tab in its address', `(${l2.main}, ${l3.main}, ${l4.main}; the pattern at ${l0.c2.join(' ')}, then ${l4.c2.join(' ')}; the surface at ${l0.c3.join(' ')}, then ${l4.c3.join(' ')})`);
-    // what the page says stands under the main picture (over the cards, in the narrow column, its text took a line
-    // more or less while a Twist moved, and the cards moved under the hand: see the two fingers on a Twist above)
-    { const before = await lay();
-      const after = await W.evaluate(() => { const st = document.getElementById('status'), was = st.innerHTML; st.textContent = 'A line as long as the page ever says, and then some more of it. '.repeat(6); const r = (id) => document.getElementById(id).getBoundingClientRect(); const out = { cards: Math.round(r('cards').top), c2: Math.round(r('c2').top), lines: Math.round(r('status').height) }; st.innerHTML = was; return out; });
-      ok(before.inWin && before.status[1] > before.c2[1] + before.c2[3] - 2 && before.status[1] + before.status[3] <= 900 && after.cards === before.cards[1] && after.c2 === before.c2[1] && after.lines > before.status[3], 'what the page says stands under the main picture, in sight as the page opens; a longer line there moves neither the picture nor a card', `(the line ${before.status[3]} px high, ${after.lines} when it is long)`);
-    }
-    // "But yeah, I need the night mode."
-    const tone = (pg) => pg.evaluate(() => {
-      const rgb = (t) => (t.match(/[\d.]+/g) || []).slice(0, 3).map(Number), lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], d = window.fn.shot().data, b = document.getElementById('theme');
-      let sum = 0, n = 0; for (let i = 0; i < d.length; i += 4 * 53) { sum += lum([d[i], d[i + 1], d[i + 2]]); n++; }
-      return { ground: lum(rgb(getComputedStyle(document.body).backgroundColor)), ink: lum(rgb(getComputedStyle(document.body).color)), pattern: sum / n, dark: window.fn.state().dark, attr: document.documentElement.dataset.theme || '', pressed: b.getAttribute('aria-pressed'), label: b.getAttribute('aria-label'), size: Math.round(Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height)) };
-    });
-    const d0 = await tone(W);
-    await W.click('#theme'); await W.waitForTimeout(350);
-    const d1 = await tone(W);
-    ok(!d0.dark && d0.pressed === 'false' && d0.label === 'Night mode' && d0.ground > 200 && d0.ink < 80 && d1.dark && d1.attr === 'dark' && d1.pressed === 'true' && d1.label === 'Day mode' && d1.ground < 60 && d1.ink > 180 && d1.pattern < d0.pattern - 40 && d0.size >= 30, 'a button at the head turns night mode on: the page dark with light ink, and the pattern painted on a dark ground', `(the page's ground ${Math.round(d0.ground)} to ${Math.round(d1.ground)}, the pattern's mean ${Math.round(d0.pattern)} to ${Math.round(d1.pattern)})`);
-    await W.reload({ waitUntil: 'load' }); await W.waitForFunction(() => window.fn && window.fn.state); await W.waitForTimeout(500);
-    const d2 = await tone(W);
-    await W.click('#theme'); await W.waitForTimeout(350);
-    const d3 = await tone(W);
-    await W.reload({ waitUntil: 'load' }); await W.waitForFunction(() => window.fn && window.fn.state); await W.waitForTimeout(500);
-    const d4 = await tone(W);
-    ok(d2.dark && d2.ground < 60 && d2.pattern < d0.pattern - 40 && !d3.dark && d3.attr === '' && d3.ground > 200 && !d4.dark && d4.ground > 200 && Math.abs(d4.pattern - d0.pattern) < 6, 'night mode is kept when the page is opened again; the button turns it off, and then the page follows the device as before', `(opened again: ground ${Math.round(d2.ground)}; turned off and opened again: ${Math.round(d4.ground)})`);
-    // "for the patterns, I like the Voronoi, chain, I like the weave, and I like the rings. Actually, maybe rings are
-    // redundant. yeah, maybe ripples also": the list is checked with the list; here, that an address kept from before
-    // still shows its print
-    const to = async (h) => { await W.evaluate((h) => { location.hash = h; }, h); await W.waitForTimeout(500); await rest(W); };
-    await to('k=2345&print=rings');
-    const pr = await W.evaluate(() => ({ print: window.fn.state().print, value: document.getElementById('print').value, listed: [...document.querySelectorAll('#print option')].map((o) => o.value).join() }));
-    ok(pr.print === 'rings' && pr.value === 'rings' && pr.listed === 'chain,commas,weave,pebbles,fluid,rings' && (await inked(W, 'c2')) > 12, 'an address that names Rings, which has left the list, still shows the rings, and the list then names them', `(${pr.listed})`);
-    // "the weave pattern … Right now it's using single color. It should use multiple colors just like the other
-    // choices, like rings and … chain mail" (said on o∗, where every band but the waist and the mirror was amber)
-    const woven = async (h) => { await to(h); return W.evaluate(() => {
-      const w = window.fn.weave(), hex = (t) => { const m = String(t).match(/\d+/g); return /^#/.test(t) ? t.toUpperCase() : m ? '#' + m.slice(0, 3).map((x) => Number(x).toString(16).padStart(2, '0')).join('').toUpperCase() : ''; };
-      const mir = window.fn.state().cuts.find((c) => c.mir !== undefined);
-      return { loose: w.loose, shown: w.classes.filter((c) => c.half > 0).map((c) => ({ color: String(c.color).toUpperCase(), through: c.through, cut: c.cut, len: c.len })), mir: mir ? mir.id : null, chips: [...document.querySelectorAll('.feat')].map((b) => [b.textContent.trim(), hex(b.style.color)]) };
-    }); };
-    const GRAY = '#56646F', AMBER = '#E69F00';
-    let w = await woven('k=o*&print=weave');
-    { const thru = w.shown.filter((c) => c.through), tcols = [...new Set(thru.map((c) => c.color))], all = [...new Set(w.shown.map((c) => c.color))];
-      const shortest = thru.slice().sort((a, b) => a.len - b.len)[0], mirBand = w.shown.find((c) => c.cut === w.mir), mirChip = (w.chips.find((c) => /[∗*]/.test(c[0])) || [])[1];
-      ok(thru.length >= 3 && tcols.length >= 2 && shortest && shortest.color === AMBER && all.length >= 4 && (await inked(W, 'c2')) > 12, 'the weave of o∗ is in several colours: the bands through the handle run from amber, the shortest, along a ramp as they grow longer', `(${all.length} colours: ${all.join(' ')})`);
-      ok(mirBand && mirChip && mirBand.color === mirChip && mirBand.color !== GRAY, 'and the mirror\'s band has the mirror\'s own colour, that of its chip, not gray', mirBand ? `(${mirBand.color}; the chip ${mirChip})` : '(no band along the mirror)');
-    }
-    w = await woven('k=237&print=weave');
-    const w2 = await woven('k=23i&print=weave');
-    { const c1 = [...new Set(w.shown.map((c) => c.color))], c2 = [...new Set(w2.shown.map((c) => c.color))];
-      ok(w.loose && w2.loose && c1.length === 2 && c2.length === 2 && c1.join() === c2.join(), 'three features (237, 23∞), where one colour was all there was: the two shortest closed geodesics are drawn, each in its own colour', `(${c1.join(' ')})`);
-    }
-    // "when I scroll, my corner point indicators are rapidly moving, which is distracting. Instead, they should fade in
-    // when I stop moving. So the original ones should just scroll off, and the new ones fade in after the movement stops."
-    // (the names stand only while the scissors are on, since his note of Thu 3 Dec 2026)
-    await to('k=3333&print=chain&dec=1');
-    { const names = () => W.evaluate(() => window.fn.names());
-      const n0 = await names(), bx = await W.locator('#c2').boundingBox(), cx = bx.x + bx.width / 2, cy = bx.y + bx.height / 2;
-      await W.mouse.move(cx, cy); await W.mouse.down();
-      let rising = 0;
-      for (let i = 1; i <= 16; i++) { await W.mouse.move(cx + i * 13, cy + i * 4, { steps: 2 }); await W.waitForTimeout(30); if ((await names()).some((t) => t.a < t.goal)) rising++; }
-      const mid = await names(), st1 = await state(W);
-      // (every name that stood and still stands has gone the way the hand went, with its copy: to the right and down)
-      let rode = 0, wrong = 0;
-      for (const t of mid) { const u = n0.find((x) => x.kind === t.kind && x.f === t.f && x.goal === 1); if (!u || !t.seen || t.goal !== 1) continue; const dx = t.x - u.x, dy = t.y - u.y; if (Math.hypot(dx, dy) > 15 && dx * 13 + dy * 4 > 0) rode++; else wrong++; }
-      ok(n0.length >= 2 && n0.every((t) => t.a === t.goal) && rode >= 1 && wrong === 0 && rising === 0 && st1.settling, 'while the pattern is dragged the names ride with the points they name and no name comes in: the page knows they are yet to settle', `(${n0.length} names at rest; ${rode} rode along, ${wrong} did not; a name on its way in at ${rising} of 16 looks)`);
-      // the hand holds still: after a moment the names are chosen anew, and the new ones come up over a fifth of a second
-      const seen = await W.evaluate(async () => { const fr = () => new Promise((f) => requestAnimationFrame(f)); let part = 0, first = -1; const t0 = performance.now(); for (let i = 0; i < 90; i++) { await fr(); const n = window.fn.names(); if (n.some((t) => t.a > 0 && t.a < 1 && t.a < t.goal)) { part++; if (first < 0) first = performance.now() - t0; } if (i > 20 && !window.fn.state().settling) break; } return { part, first: Math.round(first), settled: !window.fn.state().settling, names: window.fn.names() }; });
-      await W.mouse.up(); await rest(W);
-      ok(seen.part >= 3 && seen.first >= 60 && seen.settled && seen.names.every((t) => t.a === t.goal) && seen.names.filter((t) => t.goal === 1).length >= 2, 'when the hand stops the new names fade in, a moment later and over several frames, and then all of them stand', `(the first on its way in ${seen.first} ms after the stop, seen part-way at ${seen.part} frames; ${seen.names.filter((t) => t.goal === 1).length} stand)`);
-    }
-    // "the Fenchel-Nielsen is rejecting my freeze groups, and it should probably add them" (the friezes). This page
-    // does not draw them yet: each of the seven is named as what it is, and linked to the page that draws it.
-    { const before = (await state(W)).sig, got = [];
-      for (const [typed, key] of [['ii', 'ii'], ['ix', 'ix'], ['i*', 'i*'], ['*ii', '*ii'], ['22i', '22i'], ['2*i', '2*i'], ['*22i', '*22i'], ['2i2', '22i']]) {
-        await W.fill('#custom-in', typed); await W.waitForTimeout(200);
-        got.push(await W.evaluate(([key, before]) => { const pop = document.getElementById('custom-pop'), a = document.getElementById('frieze-link'); return !pop.hidden && /frieze/.test(pop.textContent) && !!a && a.href.endsWith('two-features-two-handles.html#k=' + key) && a.target === '_blank' && /Two features, two handles/.test(a.textContent) && window.fn.state().sig === before; }, [key, before]));
-      }
-      await W.fill('#custom-in', '2345'); await W.waitForTimeout(300);
-      const gone = await W.evaluate(() => document.getElementById('custom-pop').hidden && !document.getElementById('frieze-link'));
-      ok(got.every(Boolean) && gone, 'a frieze typed (∞∞, ∞×, ∞∗, ∗∞∞, 22∞, 2∗∞, ∗22∞; 2∞2 too) is called a frieze and linked to Two features, two handles, opened on that very frieze; the surface on the page stays, and the note goes when a surface is typed', `(${got.map((x) => (x ? 'y' : 'n')).join('')})`);
-    }
-    await wc.close();
-    // a phone shows the main picture only, the pattern, and the surface under its tab
-    const { ctx: pc, page: P } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=2345', true);
-    await rest(P);
-    const seenOn = () => P.evaluate(() => { const vis = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return r.width > 50 && r.right > 0 && r.left < window.innerWidth && getComputedStyle(document.getElementById(id).closest('.slot')).visibility !== 'hidden'; }; return { c2: vis('c2'), c3: vis('c3'), fits: document.documentElement.scrollWidth <= window.innerWidth, main: window.fn.state().main, tabs: [...document.querySelectorAll('.tab')].map((b) => Math.round(b.getBoundingClientRect().height)) }; });
-    const q0 = await seenOn();
-    await P.tap('#tab-surface'); await P.waitForTimeout(450);
-    const q1 = await seenOn(), psp = await figSpots(P), pk = Object.keys(psp).sort()[0];
-    if (pk) { await P.touchscreen.tap(psp[pk][0], psp[pk][1]); await P.waitForTimeout(250); }
-    const tapped = (await state(P)).sel.join();
-    await P.evaluate(() => window.fn.choose(null));
-    await P.tap('#tab-pattern'); await P.waitForTimeout(450);
-    const q2 = await seenOn();
-    ok(q0.c2 && !q0.c3 && q0.main === 'pattern' && q1.c3 && !q1.c2 && q1.main === 'surface' && q2.c2 && !q2.c3 && q0.fits && q1.fits && q0.tabs.every((h) => h >= 36) && !!pk && tapped === pk, 'a phone shows the main picture only: the pattern, and after a tap on Surface the surface, drawn and taking taps; a tap on Pattern puts the pattern back', `(the tabs ${q0.tabs.join(' and ')} px high; a tap on ${pk || 'no cone point'} chose ${tapped || 'nothing'})`);
+    const { ctx: pc, page: Ph } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=2345&print=ripples', true);
+    const b = await Ph.locator('#print').boundingBox(), wide = await Ph.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+    ok(b && b.height >= 38 && b.x >= 0 && b.x + b.width <= 390 && wide && (await state(Ph)).print === 'ripples', 'at a phone\'s width the list fits in the pane\'s head, 38 px high or more, and the page does not scroll sideways', b ? `(${Math.round(b.width)} by ${Math.round(b.height)} px)` : '');
     await pc.close();
   }
-  // ---- no strip to scroll by on this page (his note, the evening of Thu 3 Dec 2026: "You can get rid of the scroll thing
-  // on the right since everything fits on a single window. I don't need to scroll in. No phone anymore."). That morning
-  // the strip had been given a word, "scroll" ("maybe there should be a faint, some kind of thing hinting to people that
-  // they can scroll. maybe slight vertical "scroll" text or something"): the simplified page, whose two pictures never
-  // fit one screen, keeps the strip and the word.
-  {
-    const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
-    /** Every word of a strip on the page, and the one that stands beside the picture `picId`. */
-    const lane = (P, picId) => P.evaluate((picId) => {
-      const lum = (s) => { const v = s.match(/[\d.]+/g).slice(0, 3).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
-      const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
-      const ground = getComputedStyle(document.body).backgroundColor;
-      const pic = document.getElementById(picId).getBoundingClientRect();
-      const all = [...document.querySelectorAll('.lane-hint')].map((h) => {
-        const cs = getComputedStyle(h), w = h.firstElementChild.getBoundingClientRect(), b = h.getBoundingClientRect();
-        const shown = cs.display !== 'none' && cs.visibility !== 'hidden' && w.width > 0;
-        const el = shown ? document.elementFromPoint(Math.min(window.innerWidth - 1, w.left + w.width / 2), Math.max(1, Math.min(window.innerHeight - 1, w.top + w.height / 2))) : null;
-        return { shown, text: h.textContent.trim(), hidden: h.getAttribute('aria-hidden'), w: [w.left, w.right, w.top, w.bottom], mid: (b.top + b.bottom) / 2, takes: !!(el && (h.contains(el) || el.tagName === 'CANVAS' || el.closest('.stage'))), faint: contrast(cs.color, ground) };
-      });
-      const st = document.getElementById('status');
-      return { n: all.length, shown: all.filter((h) => h.shown).length, mine: all.filter((h) => h.shown && h.mid > pic.top && h.mid < pic.bottom), pic: [pic.left, pic.right, pic.top, pic.bottom], vw: window.innerWidth, wide: document.documentElement.scrollWidth - window.innerWidth, muted: st ? contrast(getComputedStyle(st).color, ground) : 0, words: /(^|\n)\s*scroll\s*(\n|$)/i.test((document.querySelector('main') || document.body).innerText) };
-    }, picId);
-    /** The word stands in the strip, midway across it and beside the picture's middle, set sideways, and takes no touch. */
-    const stands = (q) => {
-      if (q.mine.length !== 1) return false;
-      const h = q.mine[0], cx = (h.w[0] + h.w[1]) / 2, cy = (h.w[2] + h.w[3]) / 2;
-      return h.text === 'scroll' && h.hidden === 'true' && h.w[0] >= q.pic[1] + 8 && h.w[1] <= q.vw - 8 && Math.abs(cx - (q.pic[1] + q.vw) / 2) <= 3 && Math.abs(cy - (q.pic[2] + q.pic[3]) / 2) <= 6
-        && h.w[3] - h.w[2] > 2.5 * (h.w[1] - h.w[0]) && !h.takes && q.wide <= 0;
-    };
-    const where = (q) => (q.mine[0] ? `(the word x ${q.mine[0].w[0].toFixed(0)} to ${q.mine[0].w[1].toFixed(0)}, y ${q.mine[0].w[2].toFixed(0)} to ${q.mine[0].w[3].toFixed(0)}; the picture ends at x ${q.pic[1].toFixed(0)} of ${q.vw}, y ${q.pic[2].toFixed(0)} to ${q.pic[3].toFixed(0)})` : `(${q.shown} of ${q.n} words shown, none beside the picture)`);
-    /** No strip: no word on the page, and the picture as far from the screen's right edge as from its left, a few px. */
-    const none = (q) => q.n === 0 && !q.words && q.wide <= 0 && q.vw - q.pic[1] >= 8 && q.vw - q.pic[1] <= 14 && Math.abs((q.vw - q.pic[1]) - q.pic[0]) <= 2;
-    const edges = (q) => `(the picture x ${q.pic[0].toFixed(0)} to ${q.pic[1].toFixed(0)} of ${q.vw}; ${q.n} words)`;
-
-    // (the page as a visitor first sees it)
-    const { ctx: lc, page: L } = await open(phone, '', true, true);
-    await L.locator('#c2').scrollIntoViewIfNeeded(); await L.waitForTimeout(200);
-    const qp = await lane(L, 'c2');
-    const sq = await L.evaluate(() => { const b = document.getElementById('slot-main').getBoundingClientRect(); return [b.width, b.height]; });
-    ok(none(qp) && Math.abs(sq[0] - sq[1]) < 1 && sq[0] >= qp.vw - 24, 'a phone: this page has no strip to scroll by and no word "scroll": the pattern is square and has the page\'s whole width, as far from the screen\'s right edge as from its left', `${edges(qp)} (${sq[0].toFixed(0)} by ${sq[1].toFixed(0)} px)`);
-    // a finger on the picture moves the pattern and not the page; anywhere else it scrolls the page, where there is page to scroll
-    {
-      const cdp = await lc.newCDPSession(L);
-      /** A finger drawn `d` px along the screen from (x, y), towards where the page has room to go: how far the page went. */
-      const swipe = async (x, y, d) => {
-        const [s0, max] = await L.evaluate(() => [window.scrollY, document.documentElement.scrollHeight - window.innerHeight]);
-        await cdp.send('Input.synthesizeScrollGesture', { x, y, yDistance: max - s0 >= d + 10 ? -d : d, gestureSourceType: 'touch', speed: 700 });
-        await L.waitForTimeout(350);
-        const s1 = await L.evaluate(() => window.scrollY);
-        await L.evaluate((y) => window.scrollTo(0, y), s0); await L.waitForTimeout(200);
-        return Math.abs(s1 - s0);
-      };
-      // (with the scissors on the page is longer than a phone's screen: the features and the cuts stand under the picture)
-      await L.evaluate(() => window.fn.setDecompose(true)); await L.waitForTimeout(300);
-      const q = await lane(L, 'c2');
-      const room = await L.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
-      const at = await L.evaluate(() => { const b = document.getElementById('status').getBoundingClientRect(); return [b.left + Math.min(80, b.width / 2), (b.top + b.bottom) / 2, window.innerHeight]; });
-      const d = Math.min(150, room - 12);
-      if (d >= 60 && q.pic[2] > 0 && at[1] > q.pic[3] + 20 && at[1] < at[2] - 10) {
-        const under = await swipe(at[0], at[1], d);
-        const onPicture = await swipe((q.pic[0] + q.pic[1]) / 2, (q.pic[2] + q.pic[3]) / 2, d);
-        const atEdge = await swipe(q.pic[1] - 14, (q.pic[2] + q.pic[3]) / 2, d);
-        ok(under >= 0.6 * d && onPicture <= 2 && atEdge <= 2, 'a phone with the scissors on, where the page is longer than the screen: a finger drawn along the page under the picture scrolls it; drawn along the picture, at its middle or at its right edge where the strip was, it does not', `(${under.toFixed(0)} px; ${onPicture.toFixed(0)} and ${atEdge.toFixed(0)} px; of ${d}; the page is ${room} px longer than the screen)`);
-      } else ok(false, 'a phone with the scissors on: a page long enough to scroll, and its line under the picture on the screen, to try a finger on', `(room ${room} px; the line at y ${at[1].toFixed(0)}; the picture from y ${q.pic[2].toFixed(0)})`);
-      await cdp.detach();
-      await L.evaluate(() => { window.fn.setDecompose(false); window.scrollTo(0, 0); }); await L.waitForTimeout(200);
-    }
-    await mainTab(L, 'surface');
-    await L.locator('#c3').scrollIntoViewIfNeeded(); await L.waitForTimeout(250);
-    const qs = await lane(L, 'c3');
-    ok(none(qs), 'a phone: under the tab Surface the figure has the page\'s whole width too, and no word beside it', edges(qs));
-    await lc.close();
-
-    // "everything fits on a single window": his phone, inside the viewer, whose band is the last 50 px of the page
-    {
-      const { ctx: hc, page: H } = await open({ viewport: { width: 448, height: 880 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=234567', true, true);
-      await H.evaluate(() => { const d = document.createElement('div'); d.setAttribute('data-ss-chrome', '1'); d.setAttribute('data-ss-colophon', ''); d.style.cssText = 'position:sticky;bottom:0;z-index:2147483000;pointer-events:none;height:50px;line-height:50px;text-align:center;font-size:13px'; d.textContent = 'Made by asking an agent'; document.body.appendChild(d); });
-      await rest(H);
-      const f = await H.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); return { doc: document.documentElement.scrollHeight, end: r('[data-ss-colophon]').bottom + window.scrollY, H: window.innerHeight, pic: r('#slot-main').width, bar: r('.win-bar').bottom, notes: r('#notes summary').bottom, band: r('[data-ss-colophon]').top, lines: new Set([...document.querySelectorAll('.seg .chip')].map((c) => Math.round(c.getBoundingClientRect().top))).size }; });
-      ok(f.doc <= f.H && f.end <= f.H - 16 && f.notes <= f.band + 0.5 && f.pic >= 420, 'his phone (448 by 880 px) inside the viewer: the page as it opens fits the one window, the viewer\'s band and all, with the picture 50 px wider than it was', `(the page ends at ${Math.round(f.end)} px of ${f.H}; the picture ${f.pic.toFixed(0)} px wide; the surfaces on ${f.lines} lines; "What is drawn" ends at ${Math.round(f.notes)}, the band begins at ${Math.round(f.band)})`);
-      await hc.close();
-    }
-    // a small tablet held upright, a wide screen, a narrow window under a mouse: none has a strip or a word
-    const { ctx: tc, page: T } = await open({ viewport: { width: 834, height: 1194 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true }, '', true, true);
-    const qt = await lane(T, 'c2');
-    ok(none(qt), 'a tablet held upright (834 px, a finger): no strip and no word either', edges(qt));
-    await tc.close();
-    const { ctx: wc2, page: W } = await open({ viewport: { width: 1280, height: 800 } }, '', true, true);
-    const qw = await lane(W, 'c2');
-    await wc2.close();
-    const { ctx: nc, page: N } = await open({ viewport: { width: 500, height: 800 } }, '', true, true);
-    const qn = await lane(N, 'c2');
-    await nc.close();
-    ok(qw.n === 0 && !qw.words && qn.n === 0 && !qn.words && qn.vw - qn.pic[1] <= 30, 'a wide screen and a narrow window under a mouse have no strip and no word', `(the narrow window's picture ends ${Math.round(qn.vw - qn.pic[1])} px from its edge)`);
-    // the simplified page keeps its strips: its two pictures lie one under the other, each with the word beside it
-    if (simpleUrl) {
-      const sc = await browser.newContext(phone), S2 = await sc.newPage();
-      S2.on('pageerror', (e) => errors.push(e.message));
-      await S2.goto(simpleUrl, { waitUntil: 'load' });
-      await S2.waitForFunction(() => window.fn && window.fn.state); await S2.waitForTimeout(500);
-      const a3 = await lane(S2, 'c3'), a2 = await lane(S2, 'c2');
-      ok(a3.n === 2 && a3.shown === 2 && stands(a3) && stands(a2) && a3.vw - a3.pic[1] >= 58, 'the simplified page on a phone keeps its strip, 60 px, and the word beside the surface and beside the pattern: its two pictures never fit one screen', `${where(a3)} ${where(a2)}`);
-      const sd = await browser.newContext({ ...phone, colorScheme: 'dark' }), S3 = await sd.newPage();
-      S3.on('pageerror', (e) => errors.push(e.message));
-      await S3.goto(simpleUrl, { waitUntil: 'load' });
-      await S3.waitForFunction(() => window.fn && window.fn.state); await S3.waitForTimeout(500);
-      const d3 = await lane(S3, 'c3');
-      ok(stands(d3) && d3.mine[0].faint >= 3, 'and in the dark the word there is as faint against the dark ground, and can be read', d3.mine[0] ? `(${d3.mine[0].faint.toFixed(2)} to 1)` : '');
-      await sc.close(); await sd.close();
-    }
+  if (simpleUrl) {
+    const sc2 = await browser.newContext({ viewport: { width: 1100, height: 900 } }), Sm = await sc2.newPage();
+    await Sm.goto(simpleUrl, { waitUntil: 'load' }); await Sm.waitForFunction(() => window.fn && window.fn.state); await waitFrames(Sm, 2);
+    ok((await Sm.isHidden('#print')) && (await state(Sm)).print === 'chain' && !(await Sm.$('#belts')) && !(await Sm.$('#chain')), 'the simplified page shows no list: it stays in the chainmail');
+    await sc2.close();
   }
-  // ---- the picture first (his ask, Thu 3 Dec 2026, from the Pixel 10 XL: "I want you to do a major simplification of the
-  // user interface ... Focus should be on the orbifold visualization first, Voronoi chainmail, explanations, surface
-  // visualization, fencehl nielsen cuts should be hidden away a bit. So 1) hide the top paragraph (maybe link or
-  // expandible explanation). Keep orbifold selectors. The "Pattern", and "Surface" selectors should be at the bottom.
-  // "Voronoi chainmail", hide that selector behind some appropirate icon, also at the bottom. The "center" button
-  // should maybe just be a reload icon. ... we could have pattern, surface, and decompose tabs (selection below
-  // orbifold), and clicking "Decompose" allows me to select the features and then activates the extra controls. Add
-  // an extra way for user to be able to get extra information about that orbifold, some short human readable
-  // description. After this is done, apply these suggestions to the desktop version.")
+}, 20);
+
+// ---- open funnels
+section('open funnels', async () => {
+  const { ctx: fc, page: F } = await open({ viewport: { width: 1280, height: 900 } }, 'k=3333', true);
+  const place = () => F.evaluate(() => { const sc = window.fn.scene(); let d = 0; for (const l of sc.funnels || []) if (l.n[2] > 0) d = Math.max(d, Math.asinh(l.n[2])); return { depth: d, finite: window.fn.model().st.view.every(Number.isFinite), cones: sc.cones.length, funnels: (sc.funnels || []).length }; });
+  const funnelAt = (deep) => F.evaluate((deep) => {
+    const c = document.getElementById('c2'), r = c.getBoundingClientRect(), R = Math.max(10, 0.94 * Math.min(r.width, r.height) / 2), sc = window.fn.scene();
+    const l = (sc.funnels || []).filter((q) => q.n[2] < 0).sort((a, b) => b.n[2] - a.n[2])[0];
+    if (!l) return null;
+    const n = l.n, s = Math.sqrt(1 + n[2] * n[2]), foot = [(n[2] * n[0]) / s, (n[2] * n[1]) / s, s], q = foot.map((v, k) => v * Math.cosh(deep) - n[k] * Math.sinh(deep));
+    return { x: r.left + r.width / 2 + (R * q[0]) / (1 + q[2]), y: r.top + r.height / 2 - (R * q[1]) / (1 + q[2]), c: l.c, f: l.f };
+  }, deep);
+  const pixel = (pt) => F.evaluate(([x, y]) => { const c = document.getElementById('c2'), r = c.getBoundingClientRect(), sh = window.fn.shot(), k = sh.w / r.width, i = 4 * (Math.round((y - r.top) * k) * sh.w + Math.round((x - r.left) * k)); return [sh.data[i], sh.data[i + 1], sh.data[i + 2]]; }, pt);
+  const dragBy = async (dx, dy) => { const b = await F.locator('#c2').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2; await F.mouse.move(x, y); await F.mouse.down(); for (let i = 1; i <= 10; i++) { await F.mouse.move(x + (dx * i) / 10, y + (dy * i) / 10); await F.waitForTimeout(16); } await F.waitForTimeout(140); await F.mouse.up(); await rest(F); };
+  await F.fill('#custom-in', '23f'); await F.waitForFunction(() => window.fn.state().sig === '23f' && !window.fn.state().moving); await waitFrames(F, 2);
+  let fs1 = await state(F);
+  ok(fs1.sig === '23f' && fs1.feats.join() === 'f0,f1,c1' && fs1.cuts.length === 1 && fs1.cuts[0].open === 1 && fs1.cuts[0].mir === 0, 'typing 23f opens it: two cone points and an open funnel, which is a feature', `(${fs1.sig}: ${fs1.feats.join()})`);
+  ok((await F.locator('.feat').allTextContents()).join(' ') === 'P2 Q3 f' && (await F.locator('.card input[type=range]').count()) === 1 && (await F.locator('.card .join').count()) === 0 && /funnel/.test(await F.textContent('.card')), 'the funnel has a chip, f, and a card with a Length and nothing else');
+  ok(/nothing to cut/.test(await F.textContent('#sub3')) && (await F.locator('.feat[data-inside="1"]').count()) === 3, 'three features are one pair of pants, with nothing to cut: every chip is gray');
+  ok(await F.evaluate(() => { const sc = window.fn.scene(), e = window.fn.stage.pose.pieces[0].ends.find((q) => q.kind === 'mirror'); return sc.funnels.length >= 2 && sc.funnels.every((l) => l.f === 2) && !sc.lines.some((l) => l.mirror) && e && e.flare && e.bell && e.bell.wide > 1.5; }), 'its cuffs are in the pattern, each with the funnel beyond it, and nothing is reflected in them; on the surface it is a neck that flares into a bell');
+  ok(!fs1.pane && fs1.print === 'chain' && (await inked(F, 'c2')) > 12, 'the chainmail of a surface with a funnel is drawn by the page itself, over the tint of the funnel', `(by its WebGL2 layer: ${!!fs1.chainGL})`);
   {
-    const phone = { viewport: { width: 448, height: 900 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
-    const seenOn = (pg, sel) => pg.evaluate((sel) => { const el = document.querySelector(sel); if (!el) return false; const r = el.getBoundingClientRect(), cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; }, sel);
-    const placeOf = (pg) => pg.evaluate(() => { const r = document.getElementById('slot-main').getBoundingClientRect(); return { top: Math.round((r.top + window.scrollY) * 10) / 10, left: Math.round(r.left * 10) / 10, w: Math.round(r.width * 10) / 10, h: Math.round(r.height * 10) / 10 }; });
-    const samePlace = (a, b) => Math.abs(a.top - b.top) < 0.6 && Math.abs(a.left - b.left) < 0.6 && Math.abs(a.w - b.w) < 0.6 && Math.abs(a.h - b.h) < 0.6;
-    let st;
-    // (a phone, the page as a visitor first sees it)
-    let { ctx: xc, page: P } = await open(phone, '', true, true);
-    const seen = (sel) => seenOn(P, sel);
-    let g = await P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); const m = r('#slot-main'), ctrl = r('.ctrl-bar'), bar = r('.win-bar'), s = window.fn.state(); return { gap: m.top - ctrl.bottom, top: m.top, barUnder: bar.top - m.bottom, barBottom: bar.bottom, vh: window.innerHeight, sw: document.documentElement.scrollWidth, vw: window.innerWidth, dec: s.dec, info: s.info, about: s.about, address: s.address, chips: document.querySelectorAll('.chip').length, field: !!document.getElementById('custom-in') }; });
-    ok(g.gap >= 0 && g.gap < 20 && g.barUnder >= 0 && g.barUnder < 4 && g.barBottom <= g.vh && g.sw <= g.vw && g.chips === 20 && g.field, 'a phone, as the page opens: under the title only the surfaces to choose from (all twenty, and the field), then the picture, and the bar right under it; all of it in sight, nothing sticks out sideways', `(the picture begins ${Math.round(g.top)} px down; the bar ends at ${Math.round(g.barBottom)} of ${g.vh})`);
-    ok(!g.about && !(await seen('#about')), 'the paragraph that stood over the page is put away');
-    ok(!g.dec && !(await seen('#feats')) && !(await seen('#cut')) && !(await seen('#cards')) && !(await seen('#status')) && !(await seen('#startover')), 'and so is what cuts the surface: no row of features, no Cut, no line of the page\'s, no cards');
-    ok(/^k=3333&p=[0-9a-z.]+&c=[0-9._]+$/.test(g.address), 'its address is as short as it was', `(${g.address})`);
-    g = await P.evaluate(() => {
-      const r = (q) => document.querySelector(q).getBoundingClientRect(), m = r('#slot-main'), bar = r('.win-bar');
-      const tabs = [...document.querySelectorAll('.tab')].map((b) => ({ t: b.textContent, r: b.getBoundingClientRect(), on: b.getAttribute('aria-selected') })), dec = r('#dec'), info = r('#info-btn'), icon = r('#print-pick');
-      const pick = document.getElementById('print'), pr = pick.getBoundingClientRect(), b2 = document.getElementById('reset2'), r2 = b2.getBoundingClientRect(), all = [...tabs.map((x) => x.r), dec, info, icon];
-      const hit = document.elementFromPoint(icon.left + icon.width / 2, icon.top + icon.height / 2);
-      return { tabs: tabs.map((x) => x.t + ':' + x.on).join(' '), dec: (document.getElementById('dec').querySelector('svg') && !document.getElementById('dec').textContent.trim() ? 'scissors' : document.getElementById('dec').textContent) + ':' + document.getElementById('dec').getAttribute('aria-pressed'),
-        under: all.every((q) => q.top >= m.bottom && q.bottom <= bar.bottom + 0.5 && q.left >= bar.left && q.right <= bar.right + 0.5),
-        order: dec.right <= tabs[0].r.left + 1 && tabs[0].r.right <= tabs[1].r.left + 1 && tabs[1].r.right <= info.left && info.right <= icon.left + 1,
-        tall: all.map((q) => Math.round(q.height)), pickTag: pick.tagName, pickOpacity: getComputedStyle(pick).opacity, pickOver: pr.left <= icon.left + 1 && pr.right >= icon.right - 1 && pr.top <= icon.top + 1 && pr.bottom >= icon.bottom - 1,
-        iconW: icon.width, iconSvg: !!document.querySelector('#print-pick svg'), iconText: document.getElementById('print-pick').textContent.replace(/\s+/g, ' ').trim().length > 0 && getComputedStyle(pick).opacity !== '0', hit: hit && hit.id, opts: [...pick.options].map((o) => o.textContent).join('|'),
-        r2: { w: r2.width, h: r2.height, svg: !!b2.querySelector('svg'), text: b2.textContent.trim(), label: b2.getAttribute('aria-label'), onPic: r2.top >= m.top && r2.bottom <= m.bottom && r2.right <= m.right && r2.left > m.left + m.width / 2 && r2.top < m.top + 60 } };
-    });
-    ok(g.tabs === 'Pattern:true Surface:false' && g.dec === 'scissors:false' && g.under && g.order && Math.min(...g.tall) >= 36, 'Pattern and Surface are under the picture, in one bar with the scissors (at its left end), the ⓘ and the print, each large enough to tap', `(${g.tabs} ${g.dec}; ${g.tall.join(', ')} px tall)`);
-    ok(g.pickTag === 'SELECT' && g.pickOpacity === '0' && g.pickOver && g.iconSvg && !g.iconText && g.iconW <= 44 && g.hit === 'print' && g.opts === 'Voronoi chainmail|Commas|Weave|Pebbles|Fluid', 'the print is behind an icon at the end of the bar: the device\'s own list lies over the icon, unseen, so a tap on the icon opens that list', `(the icon is ${Math.round(g.iconW)} px wide; the list: ${g.opts})`);
-    await P.selectOption('#print', 'weave'); await P.waitForTimeout(400);
-    st = await state(P);
-    ok(st.print === 'weave' && /&print=weave$/.test(st.address), 'and what is chosen there is drawn, and written in the address', `(${st.address})`);
-    await P.selectOption('#print', 'chain'); await P.waitForTimeout(300);
-    ok(g.r2.svg && g.r2.text === '' && g.r2.w <= 40 && g.r2.h <= 40 && g.r2.label === 'Centre the pattern' && g.r2.onPic, 'Centre is a round arrow on the picture, at its top right, with its name for a reader');
-    {
-      const c = await P.evaluate(() => { const r = document.getElementById('c2').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
-      await P.mouse.move(c[0], c[1]); await P.mouse.down(); await P.mouse.move(c[0] + 60, c[1] + 25, { steps: 6 }); await P.mouse.up(); await rest(P);
-      const far = await P.evaluate(() => { const p = window.fn.place(); return Math.acosh(Math.max(1, p[2])); });
-      await P.tap('#reset2'); await rest(P);
-      const back = await P.evaluate(() => { const p = window.fn.place(); return Math.acosh(Math.max(1, p[2])); });
-      ok(far > 0.2 && back < 1e-9, 'and a tap on it centres the pattern', `(the pattern was ${far.toFixed(2)} from where it opened, then ${back.toExponential(1)})`);
-    }
-    // (until Decompose is pressed the picture is only looked at)
-    let a2 = await discAt(P, 0);
-    await P.touchscreen.tap(a2[0], a2[1]); await P.waitForTimeout(200);
-    st = await state(P);
-    ok(st.sel.length === 0 && !st.dec && !/[&]s=/.test(st.address), 'a tap on a feature chooses nothing while Decompose is not pressed');
-    // the "?" beside the title
-    const before = await placeOf(P);
-    await P.tap('#about-btn'); await P.waitForTimeout(200);
-    g = await P.evaluate(() => { const el = document.getElementById('about'), r = el.getBoundingClientRect(), t = r.bottom <= document.querySelector('.ctrl-bar').getBoundingClientRect().top + 1; return { text: el.innerText, over: t, btn: document.getElementById('about-btn').getAttribute('aria-expanded'), h: r.height }; });
-    ok((await seen('#about')) && g.btn === 'true' && g.over && /scissors/.test(g.text) && /Cut/.test(g.text) && /Surface/.test(g.text) && /Length and a Twist/.test(g.text), 'the "?" beside the title opens the paragraph, which now says where Surface and the scissors are', `(${g.text.length} letters, ${Math.round(g.h)} px)`);
-    {
-      // (the picture now lies lower, with no scroll and no resize: a tap must still land where the finger is)
-      const lower = await placeOf(P);
-      await P.tap('#dec'); await P.waitForTimeout(250);
-      a2 = await discAt(P, 2);
-      await P.evaluate(([x, y]) => { const over = y + 60 - window.innerHeight; if (over > 0) window.scrollBy(0, over); }, a2); await P.waitForTimeout(150);
-      a2 = await discAt(P, 2);
-      await P.touchscreen.tap(a2[0], a2[1]); await P.waitForTimeout(200);
-      ok(lower.top - before.top > 60 && (await state(P)).sel.join() === 'f2', 'with the paragraph open the picture lies lower, and a tap on it still lands on the feature under the finger', `(${Math.round(lower.top - before.top)} px lower)`);
-      await P.evaluate(() => { window.fn.choose(null); window.fn.setDecompose(false); window.scrollTo(0, 0); }); await P.waitForTimeout(150);
-    }
-    await P.tap('#about-more'); await P.waitForTimeout(250);
-    g = await P.evaluate(() => { const n = document.getElementById('notes'), r = n.getBoundingClientRect(); return { open: n.open, top: r.top, vh: window.innerHeight }; });
-    ok(g.open && g.top >= -1 && g.top < g.vh - 40, 'its last words, "What is drawn", open the notes and bring them up', `(the notes begin ${Math.round(g.top)} px down the screen)`);
-    await P.evaluate(() => { document.getElementById('notes').open = false; window.scrollTo(0, 0); }); await P.waitForTimeout(100);
-    await P.tap('#about-btn'); await P.waitForTimeout(200);
-    ok(!(await seen('#about')) && samePlace(before, await placeOf(P)), 'and the "?" puts the paragraph away again');
-    // Decompose
-    await P.tap('#dec'); await P.waitForTimeout(300);
-    g = await P.evaluate(() => {
-      const r = (q) => document.querySelector(q).getBoundingClientRect(), m = r('#slot-main'), bar = r('.win-bar'), c = r('#cut'), f = r('#feats'), s = window.fn.state();
-      return { dec: s.dec, pressed: document.getElementById('dec').getAttribute('aria-pressed'), address: s.address, chips: document.querySelectorAll('.feat').length, featsUnder: f.top - bar.bottom, sub: document.getElementById('sub3').innerText, status: document.getElementById('status').innerText,
-        cutOn: c.top >= m.top && c.bottom <= m.bottom && c.left >= m.left, cutFoot: m.bottom - c.bottom, cutLeft: c.left - m.left, cutSize: [c.width, c.height], cutHost: document.getElementById('cut').parentElement.id, empty: (document.querySelector('.cards .empty') || {}).innerText || '',
-        inSight: r('#bench').bottom <= window.innerHeight, y: window.scrollY, sw: document.documentElement.scrollWidth, vw: window.innerWidth };
-    });
-    ok(g.dec && g.pressed === 'true' && /&dec=1$/.test(g.address) && g.chips === 4 && g.featsUnder >= 0 && g.featsUnder < 16 && /Tap two features/.test(g.sub) && /It takes 1 cut/.test(g.status) && /No cuts yet/.test(g.empty) && (await seen('#startover')), 'a tap on Decompose brings what cuts the surface: the four features right under the bar, what to do, what the page says, Start over, and the place of the cards', `(the features ${Math.round(g.featsUnder)} px under the bar; ${g.address})`);
-    ok(g.cutOn && g.cutHost === 'stage2' && g.cutFoot >= 0 && g.cutFoot < 20 && g.cutLeft >= 0 && g.cutLeft < 20 && g.cutSize[0] >= 60 && g.cutSize[1] >= 36, 'and Cut, on the picture: at its foot on the left, right over the bar and the features', `(${Math.round(g.cutFoot)} px from the foot, ${Math.round(g.cutLeft)} px from the left)`);
-    ok(samePlace(before, await placeOf(P)) && g.inSight && g.y === 0 && g.sw <= g.vw, 'the picture has not moved and is as large as it was: nothing of all that stands over it; and it is all in sight');
-    a2 = await discAt(P, 0); let b2 = await discAt(P, 1);
-    await P.touchscreen.tap(a2[0], a2[1]); await P.touchscreen.tap(b2[0], b2[1]); await P.waitForTimeout(200);
-    st = await state(P);
-    ok(st.sel.join() === 'f0,f1' && st.canCut && /[&]s=/.test(st.address) && !/dec=/.test(st.address), 'now two taps in the picture choose two features, and Cut is ready (the address says what is chosen, which says Decompose too)', `(${st.address})`);
-    await P.tap('#cut'); await rest(P);
-    st = await state(P);
-    g = await P.evaluate(() => ({ cards: document.querySelectorAll('.card').length, sliders: document.querySelectorAll('.card input[type=range]').length, chips: document.querySelectorAll('.feat').length, cardsUnder: document.getElementById('cards').getBoundingClientRect().top >= document.getElementById('win').getBoundingClientRect().bottom }));
-    ok(st.cuts.length === 1 && g.cards === 1 && g.sliders === 2 && g.chips === 5 && g.cardsUnder && samePlace(before, await placeOf(P)), 'Cut cuts: a card with a Length and a Twist under the window, a chip for the cut in the row, and the picture where it was');
-    ok(!/dec=/.test(st.address), 'an address with a cut that was made says nothing of Decompose: it is pressed wherever there is such a cut', `(${st.address})`);
-    const cutAddr = st.address;
-    // let go again
-    await P.tap('#dec'); await P.waitForTimeout(300);
-    st = await state(P);
-    ok(!st.dec && st.cuts.length === 1 && st.sel.length === 0 && /&dec=0$/.test(st.address) && !(await seen('#feats')) && !(await seen('#cut')) && !(await seen('.card')) && !(await seen('#status')) && samePlace(before, await placeOf(P)), 'pressed again, Decompose puts all of it away; the cut that was made stays, and the address says the page is plain', `(${st.address})`);
-    const plainAddr = st.address;
-    // the ⓘ
-    await P.tap('#info-btn'); await P.waitForTimeout(250);
-    g = await P.evaluate(() => { const el = document.getElementById('info'), r = el.getBoundingClientRect(), bar = document.querySelector('.win-bar').getBoundingClientRect(); return { text: el.innerText.replace(/\s+/g, ' ').trim(), under: r.top - bar.bottom, inSight: r.bottom <= window.innerHeight, names: [...el.querySelectorAll('.names b')].map((b) => b.textContent + ':' + b.style.color).join(' '), btn: document.getElementById('info-btn').getAttribute('aria-expanded'), address: window.fn.state().address }; });
-    ok((await seen('#info')) && g.btn === 'true' && g.under >= -1 && g.under < 4 && g.inSight && /^3333 A sphere with four cone points of order 3\. Hyperbolic: Euler characteristic −2\/3, area 4π\/3\. One cut parts it into two pairs of pants\. Its shape is two numbers: a Length and a Twist for the cut\. With the scissors on, the pictures name them: P3 Q3 R3 S3 the cone points\.$/.test(g.text), 'the ⓘ says what surface this is, in a few words, right under the bar: what it is, how large, how it comes apart, which names the scissors bring into the pictures', `(${g.text})`);
-    ok(/^P3:rgb\(0, 114, 178\) Q3:rgb\(213, 94, 0\) R3:rgb\(0, 158, 115\) S3:rgb\(136, 46, 114\)$/.test(g.names) && /&info=1$/.test(g.address) && samePlace(before, await placeOf(P)), 'the names there are in their features\' colours; the address says it is open; the picture has not moved', `(${g.address})`);
-    await P.tap('.chip[data-sig="o33"]'); await P.waitForTimeout(500);
-    g = await P.evaluate(() => ({ text: document.getElementById('info').innerText.replace(/\s+/g, ' ').trim(), dec: window.fn.state().dec, info: window.fn.state().info }));
-    ok(/^o33 A torus with two cone points of order 3\. Hyperbolic: Euler characteristic −4\/3, area 8π\/3\. One cut parts it into two pairs of pants\. Its shape is four numbers: a Length and a Twist for the cut and the waist of the handle\. With the scissors on, the pictures name them: P3 Q3 the cone points; o⁻ o⁺ the two ends of the handle, which is open at its waist\.$/.test(g.text) && g.info && !g.dec, 'another surface chosen, it says what that one is (o33: a torus with two cone points)', `(${g.text})`);
-    await P.fill('#custom-in', '23f'); await P.waitForTimeout(500);
-    g = await P.evaluate(() => document.getElementById('info').innerText.replace(/\s+/g, ' ').trim());
-    ok(/^23f A disc with cone points of orders 2 and 3\. Its edge is an open funnel\. The funnel is an end that flares out to infinity\. Hyperbolic, of infinite area/.test(g) && /Its shape is one number: a Length for the cuff of the funnel\./.test(g), 'and of one typed into the field (23f: a disc whose edge is an open funnel, three features, one number)', `(${g})`);
-    await P.tap('#info-btn'); await P.waitForTimeout(200);
-    ok(!(await seen('#info')) && !(await state(P)).info && !/info=/.test((await state(P)).address), 'the ⓘ again puts it away');
-    // the surface under its tab, plain
-    await P.tap('#tab-surface'); await P.waitForTimeout(500);
-    g = await P.evaluate(() => ({ hint: document.getElementById('hint3').innerText.trim(), main: window.fn.state().main, r3: (() => { const b = document.getElementById('reset3').getBoundingClientRect(), m = document.getElementById('slot-main').getBoundingClientRect(); return b.width > 0 && b.top >= m.top && b.right <= m.right && b.top < m.top + 60; })() }));
-    ok(g.main === 'surface' && g.hint === 'Drag to turn' && g.r3, 'the tab Surface puts the figure there, with the same round arrow at its top right; its line says how to turn it and nothing of tapping', `("${g.hint}")`);
-    {
-      const sp = await spikeAt(P, 0);
-      if (sp) { await P.touchscreen.tap(sp[0], sp[1]); await P.waitForTimeout(200); }
-      ok(sp && (await state(P)).sel.length === 0 && !(await state(P)).dec, 'and a tap on a feature of the figure chooses nothing either');
-      await P.tap('#dec'); await P.waitForTimeout(350);
-      const hint = await P.evaluate(() => document.getElementById('hint3').innerText.trim());
-      const sp2 = await spikeAt(P, 0);
-      if (sp2) { await P.touchscreen.tap(sp2[0], sp2[1]); await P.waitForTimeout(200); }
-      ok(sp2 && (await state(P)).sel.join() === 'f0' && (/tap features/.test(hint)) && (await P.evaluate(() => document.getElementById('cut').parentElement.id === 'stage3')), 'with Decompose pressed it does, Cut stands on the figure, and the line says so', `("${hint}")`);
-    }
-    await xc.close();
-    // an address brings Decompose back as it was
-    ({ ctx: xc, page: P } = await open(phone, cutAddr, true, true));
-    st = await state(P);
-    ok(st.dec && st.cuts.length === 1 && (await seenOn(P, '.card')) && (await seenOn(P, '#feats')), 'a page opened on an address with a cut that was made has Decompose pressed, and the cut\'s card: an address written before this day opens as it did');
-    await xc.close();
-    ({ ctx: xc, page: P } = await open(phone, plainAddr + '&info=1', true, true));
-    st = await state(P);
-    ok(!st.dec && st.cuts.length === 1 && st.info && !(await seenOn(P, '.card')) && (await seenOn(P, '#info')), 'one opened on the address of the plain page with that cut is plain, with the cut kept; and info=1 opens the ⓘ');
-    await xc.close();
-    ({ ctx: xc, page: P } = await open(phone, 'k=3333&s=01', true, true));
-    st = await state(P);
-    ok(st.dec && st.sel.length === 2 && (await seenOn(P, '#cut')), 'and one whose address has two features chosen has Decompose pressed, with the two chosen', `(${st.address})`);
-    await xc.close();
-    // a short screen: what Decompose brings is brought into sight
-    ({ ctx: xc, page: P } = await open({ viewport: { width: 390, height: 700 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, '', true, true));
-    await P.tap('#dec'); await P.waitForTimeout(350);
-    g = await P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); return { y: window.scrollY, bench: r('#bench').bottom, top: r('#slot-main').top, vh: window.innerHeight }; });
-    ok(g.y > 0 && g.bench <= g.vh && g.top >= 0, 'on a short screen (390 by 700) the page moves up just far enough to show what Decompose brought, and the whole picture stays in sight', `(the page moved ${Math.round(g.y)} px; the features and the line end at ${Math.round(g.bench)} of ${g.vh}; the picture begins at ${Math.round(g.top)})`);
-    await xc.close();
-    // every width of a phone: the bar is one line, nothing sticks out
-    {
-      const got = [];
-      for (const w of [448, 430, 412, 393, 390, 375, 360, 320]) {
-        ({ ctx: xc, page: P } = await open({ viewport: { width: w, height: 800 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, '', true, true));
-        await P.tap('#dec'); await P.waitForTimeout(250);
-        got.push(await P.evaluate((w) => { const bar = document.querySelector('.win-bar').getBoundingClientRect(), kids = [...document.querySelectorAll('.win-bar .tabs, .win-bar .btn-icon')].map((el) => el.getBoundingClientRect()); const tops = kids.map((k) => k.top + k.height / 2); const word = (b) => { const r = document.createRange(); r.selectNodeContents(b); const t = r.getBoundingClientRect(), o = b.getBoundingClientRect(); return t.left >= o.left + 2 && t.right <= o.right - 2; }; return { w, line: Math.max(...tops) - Math.min(...tops) < 3, inside: kids.every((k) => k.left >= bar.left - 0.5 && k.right <= bar.right + 0.5 && k.top >= bar.top && k.bottom <= bar.bottom), flow: document.documentElement.scrollWidth <= window.innerWidth, least: Math.round(Math.min(...kids.map((k) => k.width))), words: [...document.querySelectorAll('.win-bar .tab')].every(word), end: Math.round(bar.right - kids[kids.length - 1].right) }; }, w));
-        await xc.close();
+    const at = await funnelAt(1.3), px = await pixel([at.x, at.y]);
+    ok(at.f === 2 && px[1] > px[0] + 6 && px[1] > 200 && px[0] > 150, 'beyond the cuff the disc is tinted in the funnel\'s colour, and the pattern does not go there', `(rgb ${px.join(' ')})`);
+    await F.mouse.click(at.x, at.y); await F.waitForFunction(() => window.fn.state().sel.join() === 'c1'); await waitFrames(F, 2);
+    const px2 = await pixel([at.x, at.y]);
+    ok((await state(F)).sel.join() === 'c1' && (await F.locator('.feat[data-key="c1"]').getAttribute('aria-pressed')) === 'true' && px2[0] < px[0] - 6, 'a tap in the funnel chooses it: its chip is pressed and its tint deepens', `(rgb ${px2.join(' ')})`);
+    await F.evaluate(() => window.fn.choose(null)); await waitFrames(F, 2);
+    const bell = await F.evaluate(() => { const S = window.fn.stage, r = S.canvas.getBoundingClientRect(), e = S.pose.pieces[0].ends.find((q) => q.flare), mid = e.rimC.map((v, k) => v + e.dir[k] * 0.6 * e.bell.len * e.rimR), q = S.project(mid); return q ? [r.left + q.x, r.top + q.y] : null; });
+    if (bell) { await F.mouse.click(bell[0], bell[1]); await waitFrames(F, 2); }
+    ok(bell && (await state(F)).sel.join() === 'c1', 'a tap on the bell on the surface chooses the funnel too');
+    await F.evaluate(() => window.fn.choose(null)); await waitFrames(F, 2);
+  }
+  {
+    const at0 = await place();
+    let worst = 0, last = at0, okAll = at0.depth === 0 && at0.finite;
+    for (let i = 0; i < 7; i++) { await dragBy(0, 150); last = await place(); worst = Math.max(worst, last.depth); okAll = okAll && last.finite && last.funnels > 0 && (await inked(F, 'c2')) > 6; }
+    ok(okAll && worst > 1.3 && worst <= 1.5 + 1e-6 && Math.abs(last.depth - worst) < 1e-6, 'the pattern can be dragged until the middle of the picture stands in the funnel: 1.5 deep at most, where it stops; the picture never goes blank', `(${worst.toFixed(4)} deep; ${last.cones} cone points in sight)`);
+    const v0 = await F.evaluate(() => window.fn.model().st.view.slice());
+    for (let i = 0; i < 3; i++) await dragBy(160, 70);
+    const at1 = await place(), moved = await F.evaluate((v0) => { const v = window.fn.model().st.view; let d = 0; for (let k = 0; k < 9; k++) d = Math.max(d, Math.abs(v[k] - v0[k])); return d; }, v0);
+    ok(at1.finite && at1.depth <= 1.5 + 1e-6 && at1.depth > 1.2 && moved > 0.2, 'dragged aslant there, it slides on along the cuff and goes no deeper', `(${at1.depth.toFixed(4)} deep)`);
+    const hash = await F.evaluate(() => location.hash);
+    const { ctx: rc, page: Rp } = await open({ viewport: { width: 1280, height: 900 } }, hash.slice(1), true);
+    const back = await Rp.evaluate(() => { const sc = window.fn.scene(); let d = 0; for (const l of sc.funnels || []) if (l.n[2] > 0) d = Math.max(d, Math.asinh(l.n[2])); return { depth: d, sig: window.fn.state().sig, hash: location.hash }; });
+    ok(/[&#]v=/.test(hash) && back.sig === '23f' && Math.abs(back.depth - at1.depth) < 1e-4, 'the address keeps the place: opened afresh, the picture stands as deep in the funnel', `(${back.depth.toFixed(4)} against ${at1.depth.toFixed(4)})`);
+    await rc.close();
+    const sweep = await F.evaluate(async () => {
+      const el = document.querySelector('.card input[type=range]'), lo = Number(el.min), hi = Number(el.max), was = el.value;
+      const depthOf = () => { let d = 0; for (const l of window.fn.scene().funnels || []) if (l.n[2] > 0) d = Math.max(d, Math.asinh(l.n[2])); return d; };
+      const coneOf = () => { let z = Infinity; for (const c of window.fn.scene().cones) z = Math.min(z, c.p[2]); return Math.acosh(Math.max(1, z)); };
+      let prev = null, prevC = null, worst = 0, worstC = 0, bad = 0, loC = Infinity, hiC = -Infinity;
+      for (let i = 0; i <= 80; i++) {
+        el.value = String(lo + ((hi - lo) * i) / 80); el.dispatchEvent(new Event('input', { bubbles: true }));
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const d = depthOf(), c = coneOf();
+        if (!window.fn.model().st.view.every(Number.isFinite) || !(window.fn.scene().funnels || []).length || !Number.isFinite(c)) bad++;
+        if (prev !== null) { worst = Math.max(worst, Math.abs(d - prev)); worstC = Math.max(worstC, Math.abs(c - prevC)); }
+        prev = d; prevC = c; loC = Math.min(loC, c); hiC = Math.max(hiC, c);
       }
-      ok(got.every((x) => (x.line || x.w < 360) && x.inside && x.flow && x.words && x.least >= 30 && x.end >= 0 && x.end <= 8), 'from 448 px down to 360 the bar is one line that ends with the print\'s icon at the window\'s edge; its words are whole, with room round them, and everything in it is inside the window, which is the screen less the strip to scroll by (at 320 px the two icons take a line of their own)', `(${got.map((x) => x.w + (x.inside && x.flow && x.words ? '' : '!') + (x.line ? '' : ' in two lines') + ':' + x.least).join(' ')}: the narrowest thing to tap, px)`);
-    }
-    // ---- (the same on a wide screen: "After this is done, apply these suggestions to the desktop version")
-    const desk = { viewport: { width: 1440, height: 900 } };
-    ({ ctx: xc, page: P } = await open(desk, '', true, true));
-    const lay = () => P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), vis = (q) => { const el = document.querySelector(q), b = el.getBoundingClientRect(), cs = getComputedStyle(el); return b.width > 0 && b.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && b.right > 0; }; const m = r('#slot-main'), w = r('#win'), app = r('.app'); return { cx: m.left + m.width / 2, mid: app.left + app.width / 2, mw: m.width, mh: m.height, left: m.left, winBottom: w.bottom, vh: window.innerHeight, c3: vis('#c3'), c2: vis('#c2'), small: r('#slot-small'), cards: vis('#cards'), feats: vis('#feats'), cut: vis('#cut'), lede: vis('#about'), bar: r('.win-bar').top - m.bottom }; });
-    let d0 = await lay();
-    ok(Math.abs(d0.cx - d0.mid) < 2 && d0.c2 && !d0.c3 && !d0.cards && !d0.feats && !d0.cut && !d0.lede && d0.bar >= 0 && d0.bar < 4 && d0.winBottom <= d0.vh, 'a wide screen, as the page opens: one picture, in the middle of the page, with the bar under it, all in sight; no paragraph, no second picture, nothing of the cutting', `(the picture ${Math.round(d0.mw)} by ${Math.round(d0.mh)} px; the window ends at ${Math.round(d0.winBottom)} of ${d0.vh})`);
-    {
-      const pt = await discAt(P, 0);
-      await P.mouse.move(pt[0], pt[1]); await P.waitForTimeout(120);
-      const cur0 = await P.evaluate(() => document.getElementById('c2').style.cursor);
-      await P.mouse.click(pt[0], pt[1]); await P.waitForTimeout(150);
-      const none = (await state(P)).sel.length === 0;
-      await P.click('#dec'); await P.waitForTimeout(350);
-      const pt2 = await discAt(P, 0);
-      await P.mouse.move(pt2[0] + 1, pt2[1] + 1); await P.mouse.move(pt2[0], pt2[1]); await P.waitForTimeout(120);
-      const cur1 = await P.evaluate(() => document.getElementById('c2').style.cursor);
-      ok(cur0 === '' && none && cur1 === 'pointer', 'there too a feature is not to be chosen until Decompose is pressed: the pointer over it stays as it is, and a click chooses nothing', `(the pointer over P: "${cur0}", then "${cur1}")`);
-    }
-    let d1 = await lay();
-    g = await P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), c = r('#cut'), m = r('#slot-main'), c2 = r('#c2'), c3 = r('#c3'); return { beside: c3.left >= c2.right, ratio: c2.width / c3.width, foot: m.bottom - c.bottom, left: c.left - m.left, under: r('#feats').top - r('.win-bar').bottom, cardsBeside: r('#cards').left >= m.right, status: r('#status').bottom }; });
-    ok(d1.c3 && d1.c2 && d1.cards && d1.feats && d1.cut && g.beside && g.ratio > 1.5 && g.cardsBeside && Math.abs(d1.mw - d0.mw) < 1.5 && d1.left < d0.left - 100 && d1.winBottom <= d1.vh && g.foot >= 0 && g.foot < 20 && g.left >= 0 && g.left < 20 && g.under >= 0 && g.under < 16, 'Decompose pressed: the picture moves aside, as wide as it was; the other picture stands small beside it, over the cards; the features and the line stand under the bar, Cut at the picture\'s foot; and the whole window is still in sight', `(the picture ${Math.round(d1.mw)} by ${Math.round(d1.mh)} px, ${Math.round(d0.left - d1.left)} px to the left; the window ends at ${Math.round(d1.winBottom)} of ${d1.vh})`);
-    {
-      const m0 = await placeOf(P);
-      await P.click('#info-btn'); await P.waitForTimeout(250);
-      g = await P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), i = r('#info'), bar = r('.win-bar'), m = r('#slot-main'), b = r('#info-btn'); return { over: i.bottom <= bar.top && i.top >= m.top && i.left >= m.left && i.right <= m.right + 1, by: Math.abs(i.right - b.right) < 60, inSight: i.top >= 0 && i.bottom <= window.innerHeight, w: i.width, text: document.getElementById('info').innerText.replace(/\s+/g, ' ').trim(), pos: getComputedStyle(document.getElementById('info')).position }; });
-      ok(g.over && g.by && g.inSight && g.pos === 'absolute' && g.w <= 440 && /^3333 A sphere with four cone points of order 3\./.test(g.text) && samePlace(m0, await placeOf(P)), 'the ⓘ on a wide screen opens over the corner of the picture, right above its button, in sight, and moves nothing', `(${Math.round(g.w)} px wide)`);
-      await P.keyboard.press('Escape'); await P.waitForTimeout(150);
-      ok(!(await seenOn(P, '#info')) && !(await state(P)).info, 'Escape puts it away');
-    }
-    await P.click('#dec'); await P.waitForTimeout(350);
-    const d2 = await lay();
-    ok(Math.abs(d2.cx - d2.mid) < 2 && Math.abs(d2.mw - d0.mw) < 1.5 && Math.abs(d2.mh - d0.mh) < 1.5 && !d2.c3 && !d2.cards, 'Decompose let go: the one picture, back in the middle, as large as it opened');
-    await xc.close();
-    // (the simplified page is nothing but Decompose: it has no such switch, and its link to this page says so)
-    if (simpleUrl) {
-      const sc = await browser.newContext({ viewport: { width: 900, height: 800 } }), S2 = await sc.newPage();
-      await S2.goto(simpleUrl, { waitUntil: 'load' }); await S2.waitForFunction(() => window.fn && window.fn.state); await S2.waitForTimeout(500);
-      g = await S2.evaluate(() => ({ dec: window.fn.state().dec, address: window.fn.state().address, full: document.getElementById('full').href, chips: document.querySelectorAll('.feat').length, noSwitch: !document.getElementById('dec') && !document.getElementById('info-btn') && !document.getElementById('about-btn') }));
-      await S2.evaluate(() => { window.fn.choose({ f: 0 }); window.fn.choose({ f: 1 }); window.fn.cut(); }); await S2.waitForFunction(() => !window.fn.state().moving, null, { timeout: 15000 }); await S2.waitForTimeout(500);
-      const full2 = await S2.evaluate(() => document.getElementById('full').href);
-      ok(g.dec && g.noSwitch && g.chips === 4 && !/dec=/.test(g.address) && /#k=3333[^#]*&dec=1$/.test(g.full) && /#k=3333/.test(full2) && !/dec=/.test(full2), 'the simplified page has no such switch: there a tap always chooses; its link to this page opens it with Decompose pressed', `(${g.full.replace(/^.*#/, '#')}; after a cut ${full2.replace(/^.*#/, '#')})`);
-      await sc.close();
-    }
+      el.value = was; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      return { worst, worstC, bad, run: hiC - loC };
+    });
+    ok(sweep.bad === 0 && sweep.worst < 0.25 && sweep.worstC < 0.35 && sweep.run > 0.3, 'the cuff\'s Length moved from one end of its slider to the other while the middle stands in the funnel: the pattern changes by small steps, the place stays, and nothing goes to nothing', `(the nearest cone point moves ${sweep.run.toFixed(2)} in all, ${sweep.worstC.toFixed(3)} at most in an 80th of the run; the depth ${sweep.worst.toFixed(3)})`);
+    await F.click('#reset2'); await rest(F);
+    ok((await place()).depth === 0 && (await place()).cones > 2, 'Centre brings the pattern back under the middle');
   }
-
-  // ---- the scissors and the names (his notes, Thu 3 Dec 2026: "instead of decompose, add a little "cut" icon in bottom
-  // left corner which turns on the cutting functionality. Also, add the little cut button to the end of
-  // Fenchel-Nielsen title", and "The labels of features like T3, P3, they should appear only when I'm in the decompose tab")
   {
-    const phone = { viewport: { width: 448, height: 900 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
-    const { ctx: xc, page: P } = await open(phone, 'k=33333', true, true);
-    await rest(P);
-    const namesUp = () => P.evaluate(() => window.fn.names().filter((t) => t.goal > 0).length);
-    let g = await P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), d = r('#dec'), t = r('#dec-top'), h = r('.title-row h1'), bar = r('.win-bar'), tabs = r('.win-bar .tabs'), b = document.getElementById('dec'), bt = document.getElementById('dec-top');
-      return { left: d.left - bar.left, before: d.right <= tabs.left + 1, inBar: d.top >= bar.top && d.bottom <= bar.bottom + 0.5, size: [d.width, d.height], after: t.left - h.right, row: Math.abs((t.top + t.bottom) / 2 - (h.top + h.bottom) / 2), svg: !!b.querySelector('svg') && !!bt.querySelector('svg'), text: b.textContent.trim() + bt.textContent.trim(), label: b.getAttribute('aria-label') + '|' + bt.getAttribute('aria-label'), pressed: b.getAttribute('aria-pressed') + bt.getAttribute('aria-pressed'), word: /Decompose/.test(document.querySelector('.win-bar').textContent) }; });
-    ok(g.left >= 0 && g.left < 12 && g.before && g.inBar && g.size[0] >= 30 && g.size[1] >= 36 && g.svg && g.text === '' && !g.word && /Cut the surface.*Cut the surface/.test(g.label) && g.pressed === 'falsefalse', 'a pair of scissors stands at the left end of the bar under the picture, in place of the word Decompose, with its name for a reader', `(${Math.round(g.left)} px from the bar's left; ${Math.round(g.size[0])} by ${Math.round(g.size[1])} px)`);
-    ok(g.after >= 0 && g.after < 24 && g.row < 6, 'and another right after the title', `(${Math.round(g.after)} px after it)`);
-    ok((await namesUp()) === 0, 'until one is pressed the pattern carries no names');
-    await mainTab(P, 'surface'); await rest(P);
-    ok((await named(P)) === '' && (await P.locator('#labels3 .fig-label.is-cut').count()) === 0, 'nor does the figure');
-    await P.tap('#dec-top'); await rest(P);
-    let st = await state(P);
-    g = await P.evaluate(() => document.getElementById('dec').getAttribute('aria-pressed') + document.getElementById('dec-top').getAttribute('aria-pressed'));
-    ok(st.dec && g === 'truetrue' && /[&]dec=1/.test(st.address), 'the scissors after the title turn the cutting on: both pairs show it, and the address says so', `(${st.address})`);
-    ok((await named(P)) === 'P3 Q3 R3 S3 T3', 'now the figure names its cone points', `(${await named(P)})`);
-    await mainTab(P, 'pattern'); await rest(P);
-    ok((await namesUp()) === 5, 'and so does the pattern', `(${await namesUp()} names)`);
-    await P.tap('#dec'); await rest(P);
-    st = await state(P);
-    ok(!st.dec && (await namesUp()) === 0, 'the scissors under the picture turn it off again, and the names go');
-    await xc.close();
+    let bad = '';
+    for (const sig of ['22f', 'of', '222f']) {
+      await F.click(`.chip[data-sig="${sig}"]`);
+      await F.waitForFunction((sig) => window.fn.state().sig === sig && !window.fn.state().moving, sig);
+      await waitFrames(F, 2);
+      const s = await state(F);
+      if (s.sig !== sig || !s.feats.some((k) => k[0] === 'c') || errors.length) bad += ` ${sig}: ${s.sig} ${errors[0] || ''}`;
+      for (const k of ['commas', 'weave', 'pebbles', 'rings', 'ripples', 'chain']) {
+        await pickPrint(F, k);
+        await F.waitForFunction((k) => window.fn.state().print === k && !window.fn.state().moving && (k !== 'weave' || !!window.fn.weave()), k);
+        await waitFrames(F, 2);
+        const t = await state(F);
+        if (t.print !== k || (t.chainGL && k !== 'chain' && k !== 'rings') || t.pane || (await inked(F, 'c2')) < 4 || errors.length) bad += ` ${sig} in ${k}${errors.length ? ': ' + errors[0] : ''}`;
+      }
+    }
+    ok(!bad, 'the funnel surfaces among the chips (22f, of, 222f) open, and each is drawn in every print, by the page itself (the chainmail and the rings by its WebGL2 layer where there is one, the others on its canvas)', bad);
   }
-
-  // ---- the marks (his note, Thu 3 Dec 2026: "use crystallographic symbols like in [Classification of Surfaces] to
-  // mark the location of those features")
   {
-    const phone = { viewport: { width: 448, height: 900 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
-    const { ctx: xc, page: P } = await open(phone, 'k=2345', true, true);
-    await rest(P);
-    const marks = () => P.evaluate(() => window.fn.marks());
-    // (how much ink a mark has: the dark pixels of the pattern's canvas in a box about it, in CSS px squared)
-    const inkAt = (b) => P.evaluate((b) => { const c = document.getElementById('c2'), k = c.width / c.clientWidth, h = Math.ceil(2.1 * b.r * k), x0 = Math.round(b.x * k) - h, y0 = Math.round(b.y * k) - h, d = c.getContext('2d').getImageData(x0, y0, 2 * h + 1, 2 * h + 1).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 60 && d[i] + d[i + 1] + d[i + 2] < 300) n++; return n / (k * k); }, b);
-    // (a shape's own area, marks.js: a lens between two parabolas, a regular polygon)
-    const areaOf = (n, r) => (n === 2 ? (4 / 3) * 1.25 * r * 0.95 * r * 0.5 * 2 : (n / 2) * (r * (n === 3 ? 1.25 : 1.08)) ** 2 * Math.sin((2 * Math.PI) / n));
-    let m = await marks();
-    ok([2, 3, 4, 5].every((n) => m.n[n] >= 1 && m.big[n]) && Object.keys(m.n).length === 4, 'the pattern of 2345 marks its four cone points as crystallographers do: lenses, triangles, squares and pentagons', `(${[2, 3, 4, 5].map((n) => (m.n[n] || 0) + ' of order ' + n).join(', ')}; ${m.dots} too small for a shape, as dots)`);
-    { const got = [];
-      for (const n of [2, 3, 4, 5]) { const b = m.big[n]; got.push(`${n}: ${(await inkAt(b)).toFixed(0)} of ${areaOf(n, b.r).toFixed(0)}`); }
-      const fine = got.every((t) => { const [a, b] = t.split(': ')[1].split(' of ').map(Number); return a > 0.8 * b && a < 1.25 * b; });
-      const faint = await P.evaluate((b) => { const c = document.getElementById('c2'), k = c.width / c.clientWidth; return c.getContext('2d').getImageData(Math.round(b.x * k), Math.round(b.y * k), 1, 1).data[3] / 255; }, m.big[4]);
-      ok(fine && [2, 3, 4, 5].every((n) => m.big[n].r <= 5.01), 'each is drawn in its own shape: the ink of the largest of each is that shape\'s area, and none is more than 5 px in radius', `(${got.join('; ')} px²)`);
-      // (his note the same evening: "crystallographic generator symbols right now are too prominent, maybe make them a little smaller or faded")
-      ok(faint > 0.4 && faint < 0.6, 'and they are quiet: at half strength', `(${faint.toFixed(2)} of the ink)`);
-    }
-    await P.evaluate(() => { location.hash = 'k=3333'; }); await P.waitForTimeout(500); await rest(P);
-    m = await marks();
-    ok(m.n[3] >= 8 && Object.keys(m.n).length === 1 && m.big[3].r > 3.5, 'on 3333 every mark is a triangle', `(${m.n[3]} triangles, the largest ${m.big[3].r.toFixed(1)} px)`);
-    // corners of a mirror: 33*23 has a corner of order 2 and one of order 3, marked on the mirror's lines
-    await P.evaluate(() => { location.hash = 'k=33*23'; }); await P.waitForTimeout(600); await rest(P);
-    m = await marks();
-    ok(m.n[3] >= 2 && m.n[2] >= 1, 'a mirror\'s corners have their marks too (33∗23: a lens at the corner of order 2, triangles at the cone points and the corner of order 3)', `(${m.n[2] || 0} lenses, ${m.n[3] || 0} triangles)`);
-    // the flat one
-    await P.evaluate(() => { location.hash = 'k=2222'; }); await P.waitForTimeout(600); await rest(P);
-    m = await marks();
-    ok(m.n[2] >= 4 && Object.keys(m.n).length === 1, 'the flat 2222 has a lens at every cone point', `(${m.n[2] || 0} lenses)`);
-    // a cusp has no order: no shape for it
-    await P.evaluate(() => { location.hash = 'k=23i'; }); await P.waitForTimeout(600); await rest(P);
-    m = await marks();
-    ok(m.n[2] >= 1 && m.n[3] >= 1 && Object.keys(m.n).length === 2, 'a cusp has no such mark: 23∞ has lenses and triangles only', `(${Object.keys(m.n).join(' ')})`);
-    // the figure: a mark at every cone point's tip, named or not
-    await P.evaluate(() => { location.hash = 'k=2345'; }); await P.waitForTimeout(500); await rest(P);
-    await mainTab(P, 'surface'); await rest(P);
-    let g = await P.evaluate(() => [...document.querySelectorAll('#labels3 .fig-label')].map((el) => { const p = el.querySelector('svg.fig-mark path'); return { text: el.textContent, d: p ? p.getAttribute('d') : '' }; }));
-    { const corners = g.map((x) => (/Q/.test(x.d) ? 2 : (x.d.match(/L/g) || []).length + 1)).sort().join('');
-      ok(g.length === 4 && corners === '2345' && g.every((x) => x.text === ''), 'on the surface a mark stands at every cone point\'s tip: a lens, a triangle, a square and a pentagon, and no name', `(${corners})`);
-    }
-    await P.tap('#dec'); await rest(P);
-    g = await P.evaluate(() => [...document.querySelectorAll('#labels3 .fig-label:not(.is-cut)')].map((el) => { const s = el.querySelector('svg.fig-mark'), r = s && s.getBoundingClientRect(), t = el.getBoundingClientRect(); return { text: el.textContent, mark: !!s, before: !!s && r.left <= t.left + 1 && r.width >= 12 }; }));
-    ok(g.length === 4 && g.every((x) => x.mark && x.before && /^[PQRS][2345]$/.test(x.text)), 'with the scissors on its name stands beside the mark', `(${g.map((x) => x.text).join(' ')})`);
-    // (Seen on the live page, Thu 3 Dec 2026: with the figure as the main picture, going on to a surface with fewer
-    // features drew one more frame from the old pose and asked the new list for a fourth feature's order.)
-    { const before = errors.length;
-      await P.evaluate(() => { location.hash = 'k=23i'; }); await P.waitForTimeout(900); await rest(P);
-      g = await P.evaluate(() => ({ sig: window.fn.state().sig, main: window.fn.state().main }));
-      ok(errors.length === before && g.sig === '23∞' && g.main === 'pattern', 'from there on to a surface with fewer features (23∞, the pattern its main picture again): no error', errors.length > before ? `(${errors[errors.length - 1]})` : '');
-    }
-    await xc.close();
+    await F.click('.chip[data-sig="22f"]'); await F.waitForFunction(() => window.fn.state().sig === '22f' && !window.fn.state().moving); await waitFrames(F, 2);
+    const g = await F.evaluate(() => { const sc = window.fn.scene(), ls = sc.funnels, on = sc.cones.every((c) => Math.abs(c.p[0] * ls[0].n[0] + c.p[1] * ls[0].n[1] - c.p[2] * ls[0].n[2]) < 1e-6 * c.p[2]); return { n: ls.length, opposite: ls.length === 2 && Math.hypot(ls[0].n[0] + ls[1].n[0], ls[0].n[1] + ls[1].n[1], ls[0].n[2] + ls[1].n[2]) < 1e-9, on, cones: sc.cones.length }; });
+    ok(g.n === 2 && g.opposite && g.on && g.cones >= 4 && /nothing to cut/.test(await F.textContent('#sub3')), '22f: the two cone points stand along one line, the cuff, and the funnel lies on both sides of it', `(${g.cones} cone points in sight)`);
   }
-
-  // ---- the ribbons' widths (his note, Thu 3 Dec 2026, on 23∞: "the blue one is very thick and overlaps everything
-  // else. Everything else is essentially not visible, redo the logic for ribbon widths to make colors more equally
-  // represented")
   {
-    const phone = { viewport: { width: 448, height: 900 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
-    const { ctx: xc, page: P } = await open(phone, 'k=23i', true, true);
-    await rest(P);
-    // (how much of the pattern is in each feature's own colour, and how wide each feature's ribbon is on the surface)
-    const shares = () => P.evaluate(() => { const d = window.fn.shot().data, cols = ['#0072B2', '#D55E00', '#009E73', '#882E72', '#E69F00'].map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]), n = cols.map(() => 0); for (let i = 0; i < d.length; i += 4) cols.forEach((c, k) => { if (Math.abs(d[i] - c[0]) + Math.abs(d[i + 1] - c[1]) + Math.abs(d[i + 2] - c[2]) < 36) n[k]++; }); return n.slice(0, window.fn.state().feats.length).map((x) => (100 * x) / (d.length / 4)); });
-    const ribs = () => P.evaluate(() => (window.fn.collar() || []).map((c) => (c ? 2 * (c.rib || 0.075) : 0)));
-    const go = async (h) => { await P.evaluate((h) => { location.hash = h; }, h); await P.waitForTimeout(600); await rest(P); };
-    const spread = (s) => Math.max(...s) / Math.max(1e-9, Math.min(...s)), pc = (s) => s.map((x) => x.toFixed(1)).join(' ');
-    let w = await ribs(), s = await shares();
-    ok(w.length === 3 && w.every((x) => x > 0.02 && x < 0.06), '23∞: every ribbon is as narrow as the gap between its rim and its neighbours\'', `(${w.map((x) => x.toFixed(3)).join(' ')}; they were 0.150)`);
-    ok(spread(s) < 2.7 && s.every((x) => x > 1.2), 'and no colour buries the others: each has its share of the picture', `(${pc(s)} % of the pane; it was 13.4 1.1 0.8)`);
-    await P.fill('#custom-in', '237'); await P.keyboard.press('Enter'); await P.waitForTimeout(600); await rest(P);
-    w = await ribs(); s = await shares();
-    ok((await state(P)).sig === '237' && w.every((x) => x > 0.02 && x < 0.05) && spread(s) < 3.4 && s.every((x) => x > 1.2), '237, tighter still: thin ribbons, and all three colours in sight', `(${w.map((x) => x.toFixed(3)).join(' ')}; ${pc(s)} %; it was 39.5 0.1 0.3)`);
-    await go('k=33333');
-    w = await ribs();
-    ok(w.length === 5 && w.every((x) => Math.abs(x - 0.15) < 1e-9), 'a surface with room keeps its ribbons as they were (33333: 0.15 wide)', `(${w.map((x) => x.toFixed(3)).join(' ')})`);
-    await go('k=3333');
-    w = await ribs(); s = await shares();
-    ok(w.every((x) => x > 0.13 && x <= 0.15) && spread(s) < 1.6, '3333 is all but as it was', `(${w.map((x) => x.toFixed(3)).join(' ')}; ${pc(s)} %)`);
-    await go('k=2222');
-    w = await ribs(); s = await shares();
-    ok(w.length === 4 && w.every((x) => x > 0.03 && x < 0.15) && spread(s) < 2.2, 'the flat 2222 has the same rule: its blue ring no longer covers the others', `(${w.map((x) => x.toFixed(3)).join(' ')}; ${pc(s)} %; it was 14.3 8.0 7.6 3.6)`);
-    await xc.close();
+    await F.click('.chip[data-sig="222f"]'); await F.waitForFunction(() => window.fn.state().sig === '222f' && !window.fn.state().moving); await waitFrames(F, 2);
+    for (let i = 0; i < 3; i++) { await snap(F, 'warm'); await waitFrames(F, 2); }
+    await snap(F, 'f0');
+    await F.click('.feat[data-key="c1"]'); await F.click('.feat[data-key="f2"]'); await waitFrames(F, 2);
+    let s = await state(F);
+    ok(s.sel.join() === 'c1,f2' && s.canCut && /f \+ R2/.test(await F.textContent('#sub3')) && /An open funnel/.test(await F.locator('.feat[data-key="c1"]').getAttribute('title')), '222f: the funnel\'s chip says what it is, and the funnel and a cone point can be cut off together');
+    await F.click('#cut'); await rest(F);
+    s = await state(F);
+    ok(s.cuts.length === 2 && s.pieces.length === 2 && s.cuts[1].sides.map((x) => x.join()).sort().join('|') === 'f0,f1|f2,c1' && /P2 Q2 \| R2 f/.test(await F.textContent('#status')), 'the cut parts R and the funnel from P and Q', `(${await F.textContent('#status')})`);
+    await F.evaluate(() => window.fn.choose(null)); await waitFrames(F, 2);
+    await snap(F, 'f1');
+    ok((await diff(F, 'f0', 'f1')) < 0.002, 'and has not moved the pattern', `(${((await diff(F, 'f0', 'f1')) * 100).toFixed(3)} %)`);
+    ok((await F.locator('.card').count()) === 2 && (await F.locator('.card .join').count()) === 1 && (await F.locator('.card input[type=range]').count()) === 3, 'the funnel\'s card has its Length; the cut\'s has a Length, a Twist and a Join');
+    await setRange(F, 0, 3.6); await settled(F); await waitFrames(F, 2);
+    await snap(F, 'f2');
+    ok(Math.abs((await state(F)).cuts[0].len - 3.6) < 1e-9 && (await diff(F, 'f1', 'f2')) > 0.01, 'the cuff\'s Length changes the pattern');
   }
+  {
+    await F.fill('#custom-in', 'fff'); await F.waitForFunction(() => window.fn.state().sig === 'fff' && !window.fn.state().moving);
+    await F.selectOption('#print', 'weave'); await F.waitForFunction(() => window.fn.state().print === 'weave' && !!window.fn.weave() && !window.fn.state().moving); await waitFrames(F, 2);
+    const w = await F.evaluate(() => { const w = window.fn.weave(), cols = window.fn.scene().funnels.map((l) => l.f); return w ? { n: w.classes.length, cols: w.classes.map((c) => c.color), cuts: w.classes.map((c) => c.cut), feats: [...new Set(cols)].length } : null; });
+    ok(w && w.n === 3 && new Set(w.cols).size === 3 && w.cols.every(Boolean) && w.feats === 3 && (await state(F)).feats.join() === 'c1,c2,c3' && (await F.locator('.feat').allTextContents()).join(' ') === 'f₁ f₂ f₃', 'fff, a pair of pants with three funnels: named f₁ f₂ f₃, and in the weave each cuff is a band in its funnel\'s colour', w ? `(${w.cols.join(' ')})` : '');
+    await F.selectOption('#print', 'chain'); await F.waitForFunction(() => window.fn.state().print === 'chain' && !window.fn.state().moving);
+  }
+  {
+    await F.fill('#custom-in', 'ff'); await F.waitForFunction(() => /cylinder/.test(document.getElementById('custom-pop')?.textContent || ''));
+    const a = /cylinder/.test(await F.textContent('#custom-pop')) && (await state(F)).sig === 'fff';
+    await F.fill('#custom-in', '23*f'); await F.waitForFunction(() => /before the first/.test(document.getElementById('custom-pop')?.textContent || ''));
+    const b = /before the first/.test(await F.textContent('#custom-pop')) && (await state(F)).sig === 'fff';
+    await F.fill('#custom-in', '2 inf 3'); await F.waitForFunction(() => window.fn.state().sig === '2∞3');
+    const c = (await state(F)).sig === '2∞3';
+    ok(a && b && c, 'ff (a cylinder) and 23*f (an f after a ∗) are refused, each with its reason; "inf" is still ∞, not a funnel');
+  }
+  await fc.close();
+  {
+    const { ctx: pc, page: Ph } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=222f', true);
+    const wide = await Ph.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), s = await state(Ph);
+    ok(wide && s.sig === '222f' && (await inked(Ph, 'c2')) > 12 && (await Ph.locator('.chip[data-sig="22f"]').count()) === 1, 'at a phone\'s width a surface with a funnel opens and paints, and the page does not scroll sideways');
+    await pc.close();
+  }
+  {
+    const { ctx: ac, page: A } = await open({ viewport: { width: 1000, height: 800 } }, 'k=222f&p=01b.b2a&c=2.4_0_1_m0/3.6_0_2', true);
+    const s = await state(A);
+    ok(s.sig === '222f' && s.cuts.length === 2 && s.cuts[0].open === 1 && !s.cuts[1].open && s.pieces.length === 2 && /k=222f/.test(s.address), 'an address with a funnel and a cut opens as it was: the cuff, the cut, two pairs of pants', `(${s.address})`);
+    await ac.close();
+  }
+}, 16);
+// ---- his question (22∗22 rings)
+section('his question (22*22 rings)', async () => {
+  const HIS = 'k=22*22&p=01a.zyb.aAb&c=2.4_0_1_c0/2.4_0.25_0_a0&v=2_1.9263936323_0.8781385766_-2.2503148128&eye=-0.388_0.034_0.971';
+  const { page: Q } = await open({ viewport: { width: 1280, height: 900 } }, HIS, true);
+  await rest(Q);
+  const inks = (pg) => pg.evaluate(() => { const d = window.fn.shot().data, cols = ['#0072B2', '#D55E00', '#009E73'].map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]), n = cols.map(() => 0); for (let i = 0; i < d.length; i += 4) cols.forEach((c, k) => { if (Math.abs(d[i] - c[0]) + Math.abs(d[i + 1] - c[1]) + Math.abs(d[i + 2] - c[2]) < 36) n[k]++; }); return n.map((x) => x / (d.length / 4)); });
+  const pct = (a) => `(${a.map((x) => (100 * x).toFixed(2)).join(' ')} % of the pane blue, orange, green)`;
+  const rimsOf = (pg) => pg.evaluate(() => { window.fn.shot(); return (window.fn.collar() || []).map((c) => (c ? { open: !!c.open, reach: c.reach } : null)); });
+  const qs = await state(Q), r0 = await rimsOf(Q), i0 = await inks(Q);
+  ok(qs.sig === '22*22' && qs.print === 'chain' && qs.feats.length === 3 && !qs.canCut, 'his address opens 22∗22 in the chainmail: two cone points and a crown, nothing to cut');
+  ok(r0.length === 3 && !r0[0].open && !r0[1].open && r0[2].open && r0[0].reach > 0.4 && Math.abs(r0[0].reach - r0[1].reach) < 1e-6 && r0[2].reach > 0.1 && r0[2].reach < r0[0].reach, 'each cone point has a ring, the two alike, and the crown its rim beside the neck', `(reaching ${r0.map((r) => r.reach.toFixed(3)).join(' ')})`);
+  ok(i0.every((x) => x > 0.006), 'three colours: the cone points\' rings in blue and orange, the crown\'s ribbon in green', pct(i0));
+  const ringed = (pg) => pg.evaluate(() => {
+    const c = document.getElementById('c2'), r = c.getBoundingClientRect(), sh = window.fn.shot(), k = sh.w / r.width, R = Math.max(10, 0.94 * Math.min(r.width, r.height) / 2), sc = window.fn.scene(), d = sh.data, h = d.length / 4 / sh.w;
+    const cols = [[0, 114, 178], [213, 94, 0]], reach = (window.fn.collar() || []).map((q) => (q ? q.reach : 0));
+    let all = 0, good = 0, least = 99;
+    for (const f of [0, 1]) for (const q of sc.cones.filter((x) => x.f === f && !x.port).sort((u, v) => u.p[2] - v.p[2]).slice(0, 4)) {
+      const x = r.width / 2 + (R * q.p[0]) / (1 + q.p[2]), y = r.height / 2 - (R * q.p[1]) / (1 + q.p[2]);
+      const far = 1.5 * reach[f] * R / (1 + q.p[2]) + 8;
+      let dirs = 0;
+      for (let j = 0; j < 24; j++) {
+        let hit = false;
+        for (let s = 3; s <= far && !hit; s += 0.5) { const X = Math.round((x + s * Math.cos((j * Math.PI) / 12)) * k), Y = Math.round((y - s * Math.sin((j * Math.PI) / 12)) * k); if (X < 0 || Y < 0 || X >= sh.w || Y >= h) continue; const i = 4 * (Y * sh.w + X); if (Math.abs(d[i] - cols[f][0]) + Math.abs(d[i + 1] - cols[f][1]) + Math.abs(d[i + 2] - cols[f][2]) < 36) hit = true; }
+        if (hit) dirs++;
+      }
+      all++; if (dirs >= 18) good++; least = Math.min(least, dirs);
+    }
+    return { all, good, least };
+  });
+  const rg = await ringed(Q);
+  ok(rg.all === 8 && rg.good === 8, 'every copy of the two cone points near the middle has a ring in its colour round it', `(${rg.good} of ${rg.all}; the least has its colour in ${rg.least} of 24 directions)`);
+  const shares = {};
+  for (const k of ['pebbles', 'rings', 'ripples']) { await pickPrint(Q, k); await Q.waitForFunction((k) => window.fn.state().print === k && !window.fn.state().moving, k); await waitFrames(Q, 2); shares[k] = await inks(Q); }
+  ok(shares.pebbles.every((x) => x > 0.02) && shares.rings.every((x) => x > 0.01) && shares.ripples.every((x) => x > 0.001), 'Pebbles, Rings and Ripples: three colours too', `(pebbles ${shares.pebbles.map((x) => (100 * x).toFixed(1)).join(' ')}, rings ${shares.rings.map((x) => (100 * x).toFixed(1)).join(' ')}, ripples ${shares.ripples.map((x) => (100 * x).toFixed(2)).join(' ')} %)`);
+  await Q.selectOption('#print', 'chain'); await Q.waitForFunction(() => window.fn.state().print === 'chain' && !window.fn.state().moving); await waitFrames(Q, 2);
+  const sweep = (row, from, to, n) => Q.evaluate(([row, from, to, n]) => {
+    const el = document.querySelectorAll('.card')[0].querySelectorAll('input[type=range]')[row], out = [], rings = [];
+    const put = (v) => { el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); const d = window.fn.shot().data; const c = window.fn.collar(); rings.push([c[0].reach, c[1].reach, c[2].reach]); return d; };
+    let prev = put(from).slice();
+    for (let i = 1; i <= n; i++) { const d = put(from + ((to - from) * i) / n); let c = 0; for (let j = 0; j < d.length; j += 4) if (Math.abs(prev[j] - d[j]) + Math.abs(prev[j + 1] - d[j + 1]) + Math.abs(prev[j + 2] - d[j + 2]) > 40) c++; out.push(c / (d.length / 4)); prev = d.slice(); }
+    const again = put(to); let c = 0; for (let j = 0; j < again.length; j += 4) if (Math.abs(prev[j] - again[j]) + Math.abs(prev[j + 1] - again[j + 1]) + Math.abs(prev[j + 2] - again[j + 2]) > 40) c++;
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    return { out, still: c, rings, min: Number(el.min), max: Number(el.max) };
+  }, [row, from, to, n]);
+  const judge = (r) => { const s = r.out.slice().sort((a, b) => a - b), med = s[Math.floor(s.length / 2)], top = s[s.length - 1], gap = Math.max(...r.rings.map((q) => Math.abs(q[0] - q[1]))), least = Math.min(...r.rings.map((q) => Math.min(q[0], q[1]))), hop = Math.max(...r.rings.slice(1).map((q, i) => Math.max(Math.abs(q[0] - r.rings[i][0]), Math.abs(q[2] - r.rings[i][2])))); return { okay: r.still === 0 && med > 0 && top < 2.2 * med + 0.004 && gap < 1e-6 && least > 0.02 && hop < 0.06, say: `(a step changes ${(100 * med).toFixed(2)} % of the pane, ${(100 * top).toFixed(2)} % at most; the two rings differ by ${gap.toExponential(1)} at most, the smallest reaches ${least.toFixed(3)}, and a reach moves ${hop.toFixed(3)} at most in a step)` }; };
+  const lenRun = await sweep(0, 0.6, 7, 128), jl = judge(lenRun);
+  ok(lenRun.min <= 0.6 && lenRun.max >= 7 && jl.okay, 'the neck\'s Length from 0.6 to 7 in 128 steps: both cone points keep their rings, alike, and nothing leaps', jl.say);
+  await setRange(Q, 0, 2.4); await settled(Q); await waitFrames(Q, 2);
+  const twRun = await sweep(1, -0.5, 0.5, 60), jt = judge(twRun);
+  ok(jt.okay, 'the neck\'s Twist from end to end in 60 steps: the same', jt.say);
+  await Q.context().close();
+  for (const [addr, name] of [['k=22*3', '22∗3'], ['k=22*i', '22∗∞']]) {
+    const { page: Q3 } = await open({ viewport: { width: 1280, height: 860 } }, addr, true);
+    await rest(Q3);
+    const g = await ringed(Q3), i3 = await inks(Q3);
+    ok(g.all === 8 && g.good === 8 && i3.every((x) => x > 0.006), name + ' in the chainmail: every copy of its two cone points has a ring in its colour, and the crown its green', `(${g.good} of ${g.all} ${pct(i3)})`);
+    await Q3.context().close();
+  }
+  const { page: Qo } = await open({ viewport: { width: 1280, height: 860 } }, 'k=33*23', true);
+  await rest(Qo);
+  const ro = await rimsOf(Qo);
+  ok(ro.length === 3 && Math.abs(ro[0].reach - 0.694) < 2e-3 && Math.abs(ro[1].reach - 0.694) < 2e-3 && Math.abs(ro[2].reach - 0.614) < 2e-3, '33∗23, whose crown hangs clear of the cone points, is measured as before', `(reaching ${ro.map((r) => r.reach.toFixed(3)).join(' ')}; before: 0.694 0.694 0.614)`);
+  await Qo.context().close();
+  const { page: Qp } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, HIS, true);
+  await rest(Qp);
+  const ip = await inks(Qp);
+  ok(await Qp.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth) && ip.every((x) => x > 0.006), 'a phone: his address in three colours, and nothing sticks out sideways', pct(ip));
+  await Qp.context().close();
+}, 16);
 
-  // ---- polygons on the screen, for the pieces Zip it up opens on: is a point inside one; how a set of them lies
-  // (how many pairs overlap, are all inside a picture w by h, the least gap between two, and d(a, b): the gap between
-  // two of them, corner to edge)
-  const inPoly = (q, poly) => { let inside = false; for (let a = 0, b = poly.length - 1; a < poly.length; b = a++) { const [xa, ya] = poly[a], [xb, yb] = poly[b]; if ((ya > q[1]) !== (yb > q[1]) && q[0] < ((xb - xa) * (q[1] - ya)) / (yb - ya) + xa) inside = !inside; } return inside; };
-  const layOf = (shapes, wh) => {
-    const segD = (q, a, b) => { const vx = b[0] - a[0], vy = b[1] - a[1], L = vx * vx + vy * vy, t = L ? Math.max(0, Math.min(1, ((q[0] - a[0]) * vx + (q[1] - a[1]) * vy) / L)) : 0; return Math.hypot(q[0] - a[0] - t * vx, q[1] - a[1] - t * vy); };
-    const cross = (a, b, c, d) => { const o = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])); return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0; };
-    const d = (i, j) => { const A = shapes[i], B = shapes[j]; let best = Infinity; for (const [P1, P2] of [[A, B], [B, A]]) for (const q of P1) for (let k = 0; k < P2.length; k++) best = Math.min(best, segD(q, P2[k], P2[(k + 1) % P2.length])); return best; };
-    // (two pieces that share an edge, one zipped to the other, do not overlap: their insides are apart. A corner of
-    // one strictly inside the other, or two edges that cross, is an overlap.)
-    const over = (i, j) => { const A = shapes[i], B = shapes[j]; for (let a = 0; a < A.length; a++) for (let b = 0; b < B.length; b++) if (cross(A[a], A[(a + 1) % A.length], B[b], B[(b + 1) % B.length])) return true; const deep = (P1, P2) => P1.some((q) => inPoly(q, P2) && Math.min(...P2.map((c, k) => segD(q, c, P2[(k + 1) % P2.length]))) > 2); return deep(A, B) || deep(B, A); };
-    let overlaps = 0, gap = Infinity;
-    for (let i = 0; i < shapes.length; i++) for (let j = i + 1; j < shapes.length; j++) { if (over(i, j)) overlaps++; gap = Math.min(gap, d(i, j)); }
-    const inside = shapes.length > 0 && shapes.every((sh) => sh.every((q) => q[0] >= 4 && q[1] >= 4 && q[0] <= wh[0] - 4 && q[1] <= wh[1] - 4));
-    return { overlaps, gap, inside, d };
+// ---- the pattern as the main window
+section('the pattern as the main window', async () => {
+  const { ctx: wc, page: W } = await open({ viewport: { width: 1280, height: 900 } }, 'k=2345', true);
+  await rest(W);
+  const lay = () => W.evaluate(() => {
+    const box = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; }, host = (id) => document.getElementById(id).closest('.slot').id, s = window.fn.state(), v = window.fn.stage.view;
+    return { c2: box('c2'), c3: box('c3'), host2: host('c2'), host3: host('c3'), cut: document.getElementById('cut').closest('.stage').id, main: s.main, address: s.address, bar: decodeURIComponent(location.hash.slice(1)), place: window.fn.place(), eye: [v.az, v.el, v.zoom, v.roll], tabs: [...document.querySelectorAll('.tab')].map((b) => b.textContent.trim() + ':' + b.getAttribute('aria-selected')).join(' '), head: document.getElementById('win').innerText, status: box('status'), inWin: !!document.getElementById('status').closest('#win'), cards: box('cards') };
+  });
+  const same = (a, b) => a.place.every((x, i) => Math.abs(x - b.place[i]) < 1e-9) && a.eye.every((x, i) => Math.abs(x - b.eye[i]) < 1e-9);
+  const l0 = await lay();
+  ok(l0.tabs === 'Pattern:true Surface:false' && l0.main === 'pattern' && l0.host2 === 'slot-main' && l0.host3 === 'slot-small' && l0.c2[2] > 1.7 * l0.c3[2] && l0.c3[0] >= l0.c2[0] + l0.c2[2] && !/Poincar/i.test(l0.head) && !/tab=/.test(l0.address), 'the pattern is the main window, with two tabs at its head, Pattern and Surface; the surface stands small to its right; nothing there says "Pattern · Poincaré disc"', `(the pattern ${l0.c2[2]} px wide, the surface ${l0.c3[2]})`);
+  await W.click('#tab-surface'); await W.waitForFunction(() => window.fn.state().main === 'surface'); await waitFrames(W, 2);
+  const l1 = await lay();
+  ok(l1.tabs === 'Pattern:false Surface:true' && l1.main === 'surface' && l1.host3 === 'slot-main' && l1.host2 === 'slot-small' && l1.c3[2] > 1.7 * l1.c2[2] && l1.cut === 'stage3' && l0.cut === 'stage2' && /(^|&)tab=surface(&|$)/.test(l1.address) && l1.bar === l1.address && (await inked(W, 'c2')) > 12, 'the Surface tab puts the surface in the main window and the pattern small beside it; Cut goes with the main picture, and the address says which it is', `(the surface ${l1.c3[2]} px wide, the pattern ${l1.c2[2]})`);
+  ok(same(l0, l1), 'changing the main picture moves neither: the pattern stands where it stood, and the surface is seen from where it was');
+  const figSpots = (pg) => pg.evaluate(() => {
+    const S = window.fn.stage, b = S.canvas.getBoundingClientRect(), key = (e) => (e ? e.key : null), out = {};
+    for (let y = 20; y < b.height - 20; y += 5) for (let x = 20; x < b.width - 20; x += 5) {
+      const k = key(S.pick(x, y));
+      if (!k || !/^f\d+$/.test(k) || out[k] || [[-4, 0], [4, 0], [0, -4], [0, 4]].some(([u, v]) => key(S.pick(x + u, y + v)) !== k)) continue;
+      if (document.elementFromPoint(b.left + x, b.top + y) === S.canvas) out[k] = [b.left + x, b.top + y];
+    }
+    return out;
+  });
+  { const spots = await figSpots(W), keys = Object.keys(spots).sort().slice(0, 2);
+    if (keys.length === 2) {
+      await W.mouse.click(spots[keys[0]][0], spots[keys[0]][1]); await waitFrames(W, 2); await W.mouse.click(spots[keys[1]][0], spots[keys[1]][1]); await waitFrames(W, 2);
+      const chosen = (await state(W)).sel.join(), can = !(await W.isDisabled('#cut'));
+      if (can) { await W.click('#cut'); await rest(W); }
+      ok(chosen === keys.join() && can && (await state(W)).cuts.length === 1, 'in the main window the surface takes taps as before: two of its cone points tapped are chosen, and Cut, on that picture now, cuts', `(tapped ${keys.join(' and ')}; chosen: ${chosen || 'nothing'})`);
+    } else ok(false, 'two cone points of the surface face this way, to tap', `(${Object.keys(spots).join(' ') || 'none'})`);
+  }
+  const W2 = (await open({ viewport: { width: 1280, height: 900 } }, (await state(W)).address, true)).page;
+  await rest(W2);
+  ok((await state(W2)).main === 'surface' && (await W2.evaluate(() => document.getElementById('c3').closest('.slot').id)) === 'slot-main' && (await state(W2)).cuts.length === 1, 'a page opened on that address opens with the surface as its main picture, and with the cut');
+  await W2.context().close();
+  await W.focus('#tab-surface'); await W.keyboard.press('ArrowLeft'); await W.waitForFunction(() => window.fn.state().main === 'pattern'); await waitFrames(W, 2);
+  const l2 = await lay();
+  await W.keyboard.press('ArrowRight'); await W.waitForFunction(() => window.fn.state().main === 'surface'); await waitFrames(W, 2);
+  const l3 = await lay();
+  await W.click('#tab-pattern'); await W.waitForFunction(() => window.fn.state().main === 'pattern'); await waitFrames(W, 2);
+  await W.evaluate(() => window.scrollTo(0, 0)); await waitFrames(W, 2);
+  const l4 = await lay();
+  ok(l2.main === 'pattern' && l3.main === 'surface' && l4.main === 'pattern' && l4.host2 === 'slot-main' && l4.cut === 'stage2' && !/tab=/.test(l4.address) && l4.c2.join() === l0.c2.join() && l4.c3.join() === l0.c3.join(), 'the arrow keys on a tab go to the other one, and the Pattern tab brings the page back as it opened, with no tab in its address', `(${l2.main}, ${l3.main}, ${l4.main}; the pattern at ${l0.c2.join(' ')}, then ${l4.c2.join(' ')}; the surface at ${l0.c3.join(' ')}, then ${l4.c3.join(' ')})`);
+  { const before = await lay();
+    const after = await W.evaluate(() => { const st = document.getElementById('status'), was = st.innerHTML; st.textContent = 'A line as long as the page ever says, and then some more of it. '.repeat(6); const r = (id) => document.getElementById(id).getBoundingClientRect(); const out = { cards: Math.round(r('cards').top), c2: Math.round(r('c2').top), lines: Math.round(r('status').height) }; st.innerHTML = was; return out; });
+    ok(before.inWin && before.status[1] > before.c2[1] + before.c2[3] - 2 && before.status[1] + before.status[3] <= 900 && after.cards === before.cards[1] && after.c2 === before.c2[1] && after.lines > before.status[3], 'what the page says stands under the main picture, in sight as the page opens; a longer line there moves neither the picture nor a card', `(the line ${before.status[3]} px high, ${after.lines} when it is long)`);
+  }
+  const tone = (pg) => pg.evaluate(() => {
+    const rgb = (t) => (t.match(/[\d.]+/g) || []).slice(0, 3).map(Number), lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], d = window.fn.shot().data, b = document.getElementById('theme');
+    let sum = 0, n = 0; for (let i = 0; i < d.length; i += 4 * 53) { sum += lum([d[i], d[i + 1], d[i + 2]]); n++; }
+    return { ground: lum(rgb(getComputedStyle(document.body).backgroundColor)), ink: lum(rgb(getComputedStyle(document.body).color)), pattern: sum / n, dark: window.fn.state().dark, attr: document.documentElement.dataset.theme || '', pressed: b.getAttribute('aria-pressed'), label: b.getAttribute('aria-label'), size: Math.round(Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height)) };
+  });
+  const d0 = await tone(W);
+  await W.click('#theme'); await W.waitForFunction(() => window.fn.state().dark === true); await waitFrames(W, 2);
+  const d1 = await tone(W);
+  ok(!d0.dark && d0.pressed === 'false' && d0.label === 'Night mode' && d0.ground > 200 && d0.ink < 80 && d1.dark && d1.attr === 'dark' && d1.pressed === 'true' && d1.label === 'Day mode' && d1.ground < 60 && d1.ink > 180 && d1.pattern < d0.pattern - 40 && d0.size >= 30, 'a button at the head turns night mode on: the page dark with light ink, and the pattern painted on a dark ground', `(the page's ground ${Math.round(d0.ground)} to ${Math.round(d1.ground)}, the pattern's mean ${Math.round(d0.pattern)} to ${Math.round(d1.pattern)})`);
+  await W.reload({ waitUntil: 'load' }); await W.waitForFunction(() => window.fn && window.fn.state); await waitFrames(W, 2);
+  const d2 = await tone(W);
+  await W.click('#theme'); await W.waitForFunction(() => window.fn.state().dark === false); await waitFrames(W, 2);
+  const d3 = await tone(W);
+  await W.reload({ waitUntil: 'load' }); await W.waitForFunction(() => window.fn && window.fn.state); await waitFrames(W, 2);
+  const d4 = await tone(W);
+  ok(d2.dark && d2.ground < 60 && d2.pattern < d0.pattern - 40 && !d3.dark && d3.attr === '' && d3.ground > 200 && !d4.dark && d4.ground > 200 && Math.abs(d4.pattern - d0.pattern) < 6, 'night mode is kept when the page is opened again; the button turns it off, and then the page follows the device as before', `(opened again: ground ${Math.round(d2.ground)}; turned off and opened again: ${Math.round(d4.ground)})`);
+  const to = async (h) => { await W.evaluate((h) => { location.hash = h; }, h); await waitFrames(W, 3); await rest(W); };
+  await to('k=2345&print=rings');
+  const pr = await W.evaluate(() => ({ print: window.fn.state().print, value: document.getElementById('print').value, listed: [...document.querySelectorAll('#print option')].map((o) => o.value).join() }));
+  ok(pr.print === 'rings' && pr.value === 'rings' && pr.listed === 'chain,commas,weave,pebbles,fluid,rings' && (await inked(W, 'c2')) > 12, 'an address that names Rings, which has left the list, still shows the rings, and the list then names them', `(${pr.listed})`);
+  const woven = async (h) => { await to(h); await W.waitForFunction(() => !!window.fn.weave()); return W.evaluate(() => {
+    const w = window.fn.weave(), hex = (t) => { const m = String(t).match(/\d+/g); return /^#/.test(t) ? t.toUpperCase() : m ? '#' + m.slice(0, 3).map((x) => Number(x).toString(16).padStart(2, '0')).join('').toUpperCase() : ''; };
+    const mir = window.fn.state().cuts.find((c) => c.mir !== undefined);
+    return { loose: w.loose, shown: w.classes.filter((c) => c.half > 0).map((c) => ({ color: String(c.color).toUpperCase(), through: c.through, cut: c.cut, len: c.len })), mir: mir ? mir.id : null, chips: [...document.querySelectorAll('.feat')].map((b) => [b.textContent.trim(), hex(b.style.color)]) };
+  }); };
+  const GRAY = '#56646F', AMBER = '#E69F00';
+  let w = await woven('k=o*&print=weave');
+  { const thru = w.shown.filter((c) => c.through), tcols = [...new Set(thru.map((c) => c.color))], all = [...new Set(w.shown.map((c) => c.color))];
+    const shortest = thru.slice().sort((a, b) => a.len - b.len)[0], mirBand = w.shown.find((c) => c.cut === w.mir), mirChip = (w.chips.find((c) => /[∗*]/.test(c[0])) || [])[1];
+    ok(thru.length >= 3 && tcols.length >= 2 && shortest && shortest.color === AMBER && all.length >= 4 && (await inked(W, 'c2')) > 12, 'the weave of o∗ is in several colours: the bands through the handle run from amber, the shortest, along a ramp as they grow longer', `(${all.length} colours: ${all.join(' ')})`);
+    ok(mirBand && mirChip && mirBand.color === mirChip && mirBand.color !== GRAY, 'and the mirror\'s band has the mirror\'s own colour, that of its chip, not gray', mirBand ? `(${mirBand.color}; the chip ${mirChip})` : '(no band along the mirror)');
+  }
+  w = await woven('k=237&print=weave');
+  const w2 = await woven('k=23i&print=weave');
+  { const c1 = [...new Set(w.shown.map((c) => c.color))], c2 = [...new Set(w2.shown.map((c) => c.color))];
+    ok(w.loose && w2.loose && c1.length === 2 && c2.length === 2 && c1.join() === c2.join(), 'three features (237, 23∞), where one colour was all there was: the two shortest closed geodesics are drawn, each in its own colour', `(${c1.join(' ')})`);
+  }
+  await to('k=3333&print=chain&dec=1');
+  { const names = () => W.evaluate(() => window.fn.names());
+    const n0 = await names(), bx = await W.locator('#c2').boundingBox(), cx = bx.x + bx.width / 2, cy = bx.y + bx.height / 2;
+    await W.mouse.move(cx, cy); await W.mouse.down();
+    let rising = 0;
+    for (let i = 1; i <= 16; i++) { await W.mouse.move(cx + i * 13, cy + i * 4, { steps: 2 }); await W.waitForTimeout(30); if ((await names()).some((t) => t.a < t.goal)) rising++; }
+    const mid = await names(), st1 = await state(W);
+    let rode = 0, wrong = 0;
+    for (const t of mid) { const u = n0.find((x) => x.kind === t.kind && x.f === t.f && x.goal === 1); if (!u || !t.seen || t.goal !== 1) continue; const dx = t.x - u.x, dy = t.y - u.y; if (Math.hypot(dx, dy) > 15 && dx * 13 + dy * 4 > 0) rode++; else wrong++; }
+    ok(n0.length >= 2 && n0.every((t) => t.a === t.goal) && rode >= 1 && wrong === 0 && rising === 0 && st1.settling, 'while the pattern is dragged the names ride with the points they name and no name comes in: the page knows they are yet to settle', `(${n0.length} names at rest; ${rode} rode along, ${wrong} did not; a name on its way in at ${rising} of 16 looks)`);
+    const seen = await W.evaluate(async () => { const fr = () => new Promise((f) => requestAnimationFrame(f)); let part = 0, first = -1; const t0 = performance.now(); for (let i = 0; i < 90; i++) { await fr(); const n = window.fn.names(); if (n.some((t) => t.a > 0 && t.a < 1 && t.a < t.goal)) { part++; if (first < 0) first = performance.now() - t0; } if (i > 20 && !window.fn.state().settling) break; } return { part, first: Math.round(first), settled: !window.fn.state().settling, names: window.fn.names() }; });
+    await W.mouse.up(); await rest(W);
+    ok(seen.part >= 3 && seen.first >= 60 && seen.settled && seen.names.every((t) => t.a === t.goal) && seen.names.filter((t) => t.goal === 1).length >= 2, 'when the hand stops the new names fade in, a moment later and over several frames, and then all of them stand', `(the first on its way in ${seen.first} ms after the stop, seen part-way at ${seen.part} frames; ${seen.names.filter((t) => t.goal === 1).length} stand)`);
+  }
+  { const before = (await state(W)).sig, got = [];
+    for (const [typed, key] of [['ii', 'ii'], ['ix', 'ix'], ['i*', 'i*'], ['*ii', '*ii'], ['22i', '22i'], ['2*i', '2*i'], ['*22i', '*22i'], ['2i2', '22i']]) {
+      await W.fill('#custom-in', typed);
+      await W.waitForFunction((key) => document.getElementById('frieze-link')?.href?.endsWith('two-features-two-handles.html#k=' + key), key);
+      got.push(await W.evaluate(([key, before]) => { const pop = document.getElementById('custom-pop'), a = document.getElementById('frieze-link'); return !pop.hidden && /frieze/.test(pop.textContent) && !!a && a.href.endsWith('two-features-two-handles.html#k=' + key) && a.target === '_blank' && /Two features, two handles/.test(a.textContent) && window.fn.state().sig === before; }, [key, before]));
+    }
+    await W.fill('#custom-in', '2345'); await W.waitForFunction(() => document.getElementById('custom-pop')?.hidden && !document.getElementById('frieze-link'));
+    const gone = await W.evaluate(() => document.getElementById('custom-pop').hidden && !document.getElementById('frieze-link'));
+    ok(got.every(Boolean) && gone, 'a frieze typed (∞∞, ∞×, ∞∗, ∗∞∞, 22∞, 2∗∞, ∗22∞; 2∞2 too) is called a frieze and linked to Two features, two handles, opened on that very frieze; the surface on the page stays, and the note goes when a surface is typed', `(${got.map((x) => (x ? 'y' : 'n')).join('')})`);
+  }
+  await wc.close();
+  const { ctx: pc, page: P } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=2345', true);
+  await rest(P);
+  const seenOn = () => P.evaluate(() => { const vis = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return r.width > 50 && r.right > 0 && r.left < window.innerWidth && getComputedStyle(document.getElementById(id).closest('.slot')).visibility !== 'hidden'; }; return { c2: vis('c2'), c3: vis('c3'), fits: document.documentElement.scrollWidth <= window.innerWidth, main: window.fn.state().main, tabs: [...document.querySelectorAll('.tab')].map((b) => Math.round(b.getBoundingClientRect().height)) }; });
+  const q0 = await seenOn();
+  await P.tap('#tab-surface'); await P.waitForFunction(() => window.fn.state().main === 'surface'); await waitFrames(P, 2);
+  const q1 = await seenOn(), psp = await figSpots(P), pk = Object.keys(psp).sort()[0];
+  if (pk) { await P.touchscreen.tap(psp[pk][0], psp[pk][1]); await waitFrames(P, 2); }
+  const tapped = (await state(P)).sel.join();
+  await P.evaluate(() => window.fn.choose(null));
+  await P.tap('#tab-pattern'); await P.waitForFunction(() => window.fn.state().main === 'pattern'); await waitFrames(P, 2);
+  const q2 = await seenOn();
+  ok(q0.c2 && !q0.c3 && q0.main === 'pattern' && q1.c3 && !q1.c2 && q1.main === 'surface' && q2.c2 && !q2.c3 && q0.fits && q1.fits && q0.tabs.every((h) => h >= 36) && !!pk && tapped === pk, 'a phone shows the main picture only: the pattern, and after a tap on Surface the surface, drawn and taking taps; a tap on Pattern puts the pattern back', `(the tabs ${q0.tabs.join(' and ')} px high; a tap on ${pk || 'no cone point'} chose ${tapped || 'nothing'})`);
+  await pc.close();
+}, 22);
+
+// ---- no strip to scroll by on this page
+section('no strip to scroll by', async () => {
+  const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+  const lane = (P, picId) => P.evaluate((picId) => {
+    const lum = (s) => { const v = s.match(/[\d.]+/g).slice(0, 3).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+    const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    const ground = getComputedStyle(document.body).backgroundColor;
+    const pic = document.getElementById(picId).getBoundingClientRect();
+    const all = [...document.querySelectorAll('.lane-hint')].map((h) => {
+      const cs = getComputedStyle(h), w = h.firstElementChild.getBoundingClientRect(), b = h.getBoundingClientRect();
+      const shown = cs.display !== 'none' && cs.visibility !== 'hidden' && w.width > 0;
+      const el = shown ? document.elementFromPoint(Math.min(window.innerWidth - 1, w.left + w.width / 2), Math.max(1, Math.min(window.innerHeight - 1, w.top + w.height / 2))) : null;
+      return { shown, text: h.textContent.trim(), hidden: h.getAttribute('aria-hidden'), w: [w.left, w.right, w.top, w.bottom], mid: (b.top + b.bottom) / 2, takes: !!(el && (h.contains(el) || el.tagName === 'CANVAS' || el.closest('.stage'))), faint: contrast(cs.color, ground) };
+    });
+    const st = document.getElementById('status');
+    return { n: all.length, shown: all.filter((h) => h.shown).length, mine: all.filter((h) => h.shown && h.mid > pic.top && h.mid < pic.bottom), pic: [pic.left, pic.right, pic.top, pic.bottom], vw: window.innerWidth, wide: document.documentElement.scrollWidth - window.innerWidth, muted: st ? contrast(getComputedStyle(st).color, ground) : 0, words: /(^|\n)\s*scroll\s*(\n|$)/i.test((document.querySelector('main') || document.body).innerText) };
+  }, picId);
+  const stands = (q) => {
+    if (q.mine.length !== 1) return false;
+    const h = q.mine[0], cx = (h.w[0] + h.w[1]) / 2, cy = (h.w[2] + h.w[3]) / 2;
+    return h.text === 'scroll' && h.hidden === 'true' && h.w[0] >= q.pic[1] + 8 && h.w[1] <= q.vw - 8 && Math.abs(cx - (q.pic[1] + q.vw) / 2) <= 3 && Math.abs(cy - (q.pic[2] + q.pic[3]) / 2) <= 6
+      && h.w[3] - h.w[2] > 2.5 * (h.w[1] - h.w[0]) && !h.takes && q.wide <= 0;
   };
+  const where = (q) => (q.mine[0] ? `(the word x ${q.mine[0].w[0].toFixed(0)} to ${q.mine[0].w[1].toFixed(0)}, y ${q.mine[0].w[2].toFixed(0)} to ${q.mine[0].w[3].toFixed(0)}; the picture ends at x ${q.pic[1].toFixed(0)} of ${q.vw}, y ${q.pic[2].toFixed(0)} to ${q.pic[3].toFixed(0)})` : `(${q.shown} of ${q.n} words shown, none beside the picture)`);
+  const none = (q) => q.n === 0 && !q.words && q.wide <= 0 && q.vw - q.pic[1] >= 8 && q.vw - q.pic[1] <= 14 && Math.abs((q.vw - q.pic[1]) - q.pic[0]) <= 2;
+  const edges = (q) => `(the picture x ${q.pic[0].toFixed(0)} to ${q.pic[1].toFixed(0)} of ${q.vw}; ${q.n} words)`;
 
-  // ---- Zip it up (his ask, Thu 3 Dec 2026: "under "Surface", add an option launch interactive visualization to see how
-  // this surface is constructed using patches ... have a simple forward/backward navigation that lets me go forward or
-  // backward in the zipping/unzipping process")
+  const { ctx: lc, page: L } = await open(phone, '', true, true);
+  await L.locator('#c2').scrollIntoViewIfNeeded(); await waitFrames(L, 2);
+  const qp = await lane(L, 'c2');
+  const sq = await L.evaluate(() => { const b = document.getElementById('slot-main').getBoundingClientRect(); return [b.width, b.height]; });
+  ok(none(qp) && Math.abs(sq[0] - sq[1]) < 1 && sq[0] >= qp.vw - 24, 'a phone: this page has no strip to scroll by and no word "scroll": the pattern is square and has the page\'s whole width, as far from the screen\'s right edge as from its left', `${edges(qp)} (${sq[0].toFixed(0)} by ${sq[1].toFixed(0)} px)`);
   {
-    const phone = { viewport: { width: 448, height: 900 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
-    let { ctx: xc, page: P } = await open(phone, 'k=o33&tab=surface', true, true);
-    await rest(P);
-    const zs = () => P.evaluate(() => window.fn.zip.state());
-    const landed = async () => { await P.waitForFunction(() => !window.fn.zip.state().busy, null, { timeout: 30000 }); await P.waitForTimeout(150); };
-    const zipHit = () => P.evaluate(() => { const b = document.getElementById('zip-open'), r = b.getBoundingClientRect(); if (!(r.width > 0) || r.right <= 0 || r.left >= innerWidth || getComputedStyle(b).visibility === 'hidden') return false; const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!h && (h === b || b.contains(h)); });
-    let g = await P.evaluate(() => { const b = document.getElementById('zip-open'), r = b.getBoundingClientRect(), s = document.getElementById('stage3').getBoundingClientRect(); return { on: r.left >= s.left && r.right <= s.right && r.top >= s.top && r.bottom <= s.bottom, text: b.textContent.trim(), h: r.height, shut: document.getElementById('zipview').hidden }; });
-    ok(g.on && (await zipHit()) && g.text === 'Zip it up' && g.h >= 30 && g.shut, 'under Surface a button stands on the figure: Zip it up', `(${Math.round(g.h)} px tall)`);
-    await mainTab(P, 'pattern');
-    ok(!(await zipHit()), 'under Pattern it is not there');
-    await mainTab(P, 'surface'); await rest(P);
-    await P.tap('#zip-open'); await P.waitForTimeout(600);
-    let z = await zs();
-    // (what stands on the pieces, where: a label's middle in css px from the canvas's top left, as the shapes are)
-    const labs = () => P.evaluate(() => { const c = document.getElementById('zipc').getBoundingClientRect(); return [...document.getElementById('zip-labels').children].filter((x) => x.textContent && getComputedStyle(x).display !== 'none').map((x) => { const r = x.getBoundingClientRect(); return { t: x.textContent, x: r.left + r.width / 2 - c.left, y: r.top + r.height / 2 - c.top }; }); });
-    const box = () => P.evaluate(() => { const r = document.getElementById('zipc').getBoundingClientRect(); return [r.width, r.height]; });
-    g = await P.evaluate(() => { const r = (id) => document.getElementById(id).getBoundingClientRect(), root = r('zipview'), stg = r('zip-stage'), cap = r('zip-cap'), nav = r('zip-next'), c = document.getElementById('zip-cap'), de = document.documentElement; return { covers: root.left <= 0 && root.top <= 0 && root.right >= innerWidth && root.bottom >= innerHeight, held: getComputedStyle(de).overflowY === 'hidden', stage: stg.height, order: stg.bottom <= cap.top + 1 && cap.bottom <= nav.top + 1 && nav.bottom <= innerHeight, capFits: c.scrollHeight <= c.clientHeight + 1, title: document.getElementById('zip-h').textContent.replace(/\s+/g, ' ').trim(), focus: document.activeElement && document.activeElement.id, back: document.getElementById('zip-back').disabled, next: document.getElementById('zip-next').textContent.trim(), gray: !!document.querySelector('#zip-next .zip-dot-join'), count: document.getElementById('zip-count').textContent, more: document.getElementById('zip-more').href }; });
-    ok(z.open && z.pos === 0 && z.drawn && g.covers && g.held && g.order && g.stage > 300 && g.capFits && g.title === 'Zip it up o33', 'it opens over the whole screen: the picture, what it shows in words, and one row to step by; nothing scrolls', `(the picture is ${Math.round(g.stage)} px tall)`);
-    // -- it opens on the pieces (his note the same day: "the "Zip it up" functionality shoudl start with pieces laid
-    // out like in [Classification of Surfaces' strange surface] (maybe grouped by types, bands together, rings
-    // together, the middle separate)")
-    ok(z.phase === 'pieces' && z.pieces === 4 && z.apart === 3 && z.pre === 2 && z.steps === 6 && z.looks.length === 0 && z.pieceWords.join(' | ') === 'P P- c1 | Q Q- c2 | a b a- b- c3 | c1- c2- c3-' && /^Four pieces: the middle, and round it two wedges for the cone points and a five-sided piece for the handle\. First each is zipped to the middle, gray edge to gray edge\.$/.test(z.cap) && g.count === '0 of 6' && g.back && /^Zip/.test(g.next) && g.gray && g.focus === 'zip-next', 'it opens on the pieces of o33: the middle, and round it two wedges and the handle\'s five-sided piece, nothing zipped yet', `(${z.pieceWords.join(' | ')})`);
-    let wh = await box(), lb = await labs();
-    let lay = layOf(z.shapes, wh);
-    ok(z.shapes.length === 4 && z.shapes.map((q) => q.length).join() === '3,3,5,3' && lay.overlaps === 0 && lay.inside && lay.gap >= 12, 'the pieces lie apart, all of them in the picture: two triangles and a five-sided piece round a triangle', `(the nearest two are ${lay.gap.toFixed(0)} px apart; the picture is ${wh.map(Math.round).join(' by ')})`);
-    // (like pieces together: the two wedges are drawn away to one side as a pair, nearer each other than either is to the handle's piece)
-    ok(lay.d(0, 1) < lay.d(0, 2) && lay.d(0, 1) < lay.d(1, 2) && lay.d(0, 3) < lay.d(0, 2) && lay.d(1, 3) < lay.d(1, 2) && lay.d(2, 3) < lay.d(0, 2), 'like pieces lie together and the middle between the kinds: the two wedges side by side, the handle\'s piece across the middle from them', `(wedge to wedge ${lay.d(0, 1).toFixed(0)} px, wedge to the handle's piece ${lay.d(0, 2).toFixed(0)} and ${lay.d(1, 2).toFixed(0)})`);
-    ok(z.names.join(' ') === '3 3 o' && lb.length === 3 && lb.every((l, k) => inPoly([l.x, l.y], z.shapes[k]) && l.t === ['3', '3', 'o'][k]), 'each piece carries how the signature writes its feature (3, 3, o), and the middle no name', `(${lb.map((l) => l.t + ' at ' + Math.round(l.x) + ',' + Math.round(l.y)).join('; ')})`);
-    ok(/^https:\/\/spacesheep\.dev\/@yaroslavvb\/classification-of-surfaces#prove&k=tile&w=[A-Za-z0-9_.=%&/-]+$/.test(g.more), 'and a link opens the same patch in Classification of Surfaces', `(${g.more.replace(/^.*#/, '#')})`);
-    let st = await state(P);
-    ok(/[&]zip=0/.test(st.address), 'the address says the view is open', `(${st.address})`);
-    // forward: the wedges come to the middle
-    await P.tap('#zip-next'); await P.waitForTimeout(300);
-    z = await zs();
-    ok(z.busy && z.plays === 1 && /^The wedges are zipped to the middle\./.test(z.cap), 'Zip brings the first kind to the middle, and says what it does as it begins', `(${z.cap.slice(0, 70)}…)`);
-    await landed(); z = await zs(); st = await state(P);
-    lay = layOf(z.shapes, wh);
-    // (in place a wedge's gray edge lies on the middle's side: its two ends are two of the middle's corners)
-    const onMiddle = (k) => { const a = z.shapes[k], mid = z.shapes[z.shapes.length - 1], near = (u, v) => Math.hypot(u[0] - v[0], u[1] - v[1]) <= 1.5; return near(a[0], mid[k]) && near(a[a.length - 1], mid[(k + 1) % mid.length]); };
-    ok(z.pos === 1 && !z.busy && z.phase === 'pieces' && z.apart === 1 && onMiddle(0) && onMiddle(1) && !onMiddle(2) && lay.inside && /[&]zip=1/.test(st.address) && (await P.evaluate(() => document.getElementById('zip-count').textContent)) === '1 of 6', 'it lands with the two wedges on the middle, gray edge on gray edge, and the handle\'s piece still apart', `(${z.cap.slice(0, 60)}…)`);
-    await P.tap('#zip-next'); await P.waitForTimeout(300);
-    z = await zs();
-    ok(z.busy && z.plays === 2 && /^The five-sided piece is zipped to the middle\./.test(z.cap), 'the next press brings the handle\'s piece');
-    await landed(); z = await zs(); st = await state(P); lb = await labs();
-    g = await P.evaluate(() => ({ capFits: document.getElementById('zip-cap').scrollHeight <= document.getElementById('zip-cap').clientHeight + 1, gray: !!document.querySelector('#zip-next .zip-dot-join'), grayBack: !!document.querySelector('#zip-back .zip-dot-join'), dot: !!document.querySelector('#zip-next .zip-dot') }));
-    ok(z.pos === 2 && z.phase === 'patch' && z.word === 'P P- Q Q- a b a- b-' && z.looks.join() === 'poly' && z.picks === 8 && /^The five-sided piece is zipped to the middle\. .* Now it is one patch, a polygon with eight edges, to zip pair by pair\. The bold pair is next\.$/.test(z.cap) && g.capFits && !g.gray && g.grayBack && g.dot && /[&]zip=2/.test(st.address), 'and the whole settles into the one patch of o33: an octagon, its edges in four pairs, the first pair next', `(${z.word})`);
-    ok(lb.length === 0 && z.names.length === 0 && !/[PQ]3/.test(z.cap), 'on the patch no edge is named: a pair is two edges of one colour');
-    // forward: the zip plays, and lands
-    await P.tap('#zip-next'); await P.waitForTimeout(300);
-    z = await zs();
-    ok(z.busy && z.plays === 3 && /^First the patch is blown up into a ball/.test(z.cap), 'Zip plays the first zip, and says what it does as it begins');
-    await landed(); z = await zs(); st = await state(P);
-    ok(z.pos === 3 && !z.busy && z.looks.join() === 'ball' && z.picks === 6 && /[&]zip=3/.test(st.address), 'it lands one zip on: a ball with a hole, six edges left round its rim');
-    // a press during a motion lands it and goes on
-    await P.tap('#zip-next'); await P.waitForTimeout(200); await P.tap('#zip-next'); await P.waitForTimeout(200);
-    z = await zs();
-    ok(z.busy && z.plays === 5, 'a press while a zip is still in motion lands it and starts the next');
-    await landed(); z = await zs();
-    ok(z.pos === 5 && z.looks.join() === 'ball' && z.picks === 2, 'three zips on: two holes, an edge on the rim of each (the two ends of the handle)', `(${z.cap.slice(0, 60)}…)`);
-    await P.tap('#zip-next'); await landed(); z = await zs();
-    g = await P.evaluate(() => ({ next: document.getElementById('zip-next').disabled, text: document.getElementById('zip-next').textContent.trim(), count: document.getElementById('zip-count').textContent, capFits: document.getElementById('zip-cap').scrollHeight <= document.getElementById('zip-cap').clientHeight + 1 }));
-    ok(z.pos === 6 && z.done && z.picks === 0 && z.kinds.join() === 'cap,cap,cap,handle' && z.counts.length === 1 && z.counts[0].o === 1 && z.counts[0].star === 0 && g.next && /^All zipped/.test(g.text) && g.count === '6 of 6' && /Nothing is left to zip\. A torus with two cone points of order 3\.$/.test(z.cap) && g.capFits, 'the last zip joins the two holes by the handle: a torus, nothing left to zip, and the page says so', `(${z.cap.slice(-70)})`);
-    // back: the zip runs backwards
-    const plays0 = z.plays;
-    await P.tap('#zip-back'); await P.waitForTimeout(250);
-    z = await zs();
-    ok(z.busy && z.plays === plays0 + 1, 'Unzip plays the last zip backwards');
-    await landed(); z = await zs();
-    ok(z.pos === 5 && z.picks === 2 && !z.done, 'and lands one zip back');
-    await P.keyboard.press('ArrowLeft'); await landed(); z = await zs();
-    const afterLeft = z.pos;
-    await P.keyboard.press('ArrowRight'); await landed(); z = await zs();
-    ok(afterLeft === 4 && z.pos === 5, 'the arrow keys step back and forward');
-    // back through the putting together: the patch comes apart into its pieces again, the last kind first
-    await P.evaluate(() => window.fn.zip.to(2)); await P.waitForTimeout(250);
-    const plays1 = (await zs()).plays;
-    await P.tap('#zip-back'); await P.waitForTimeout(300);
-    z = await zs();
-    const backBusy = z.busy && z.plays === plays1 + 1;
-    await landed(); z = await zs(); lb = await labs();
-    const back1 = z.pos === 1 && z.phase === 'pieces' && z.apart === 1 && lb.map((l) => l.t).join(' ') === '3 3 o' && /^The wedges are zipped to the middle\./.test(z.cap);
-    await P.tap('#zip-back'); await landed(); z = await zs(); st = await state(P);
-    lay = layOf(z.shapes, wh);
-    g = await P.evaluate(() => ({ back: document.getElementById('zip-back').disabled, count: document.getElementById('zip-count').textContent }));
-    ok(backBusy && back1 && z.pos === 0 && z.apart === 3 && lay.overlaps === 0 && lay.inside && g.back && g.count === '0 of 6' && /^Four pieces:/.test(z.cap) && /[&]zip=0/.test(st.address), 'Unzip takes the patch apart again: first the handle\'s piece leaves the middle, then the wedges, and it is the pieces it opened on');
-    await P.evaluate(() => window.fn.zip.to(6)); await P.waitForTimeout(250);
-    await P.tap('#zip-first'); await P.waitForTimeout(250); z = await zs();
-    ok(z.pos === 0 && z.phase === 'pieces' && z.apart === 3 && z.looks.length === 0 && !z.busy, 'the round arrow starts over: the pieces');
-    // Escape closes and gives the keyboard back
-    await P.keyboard.press('Escape'); await P.waitForTimeout(250);
-    g = await P.evaluate(() => ({ hidden: document.getElementById('zipview').hidden, focus: document.activeElement && document.activeElement.id, cls: document.documentElement.classList.contains('zip-open') }));
-    st = await state(P);
-    ok(g.hidden && !g.cls && g.focus === 'zip-open' && !/zip=/.test(st.address) && st.main === 'surface', 'Escape closes it: the page is as it was, with the keyboard on the button it came from', `(${st.address})`);
-    await xc.close();
-    // an address that names a step opens there; night mode; a mirror
-    ({ ctx: xc, page: P } = await open({ ...phone, colorScheme: 'dark' }, 'k=333*&tab=surface&zip=4', true, true));
-    await P.waitForTimeout(700);
-    z = await zs();
-    ok(z.open && z.pos === 4 && z.steps === 6 && z.pre === 2 && z.word === 'P P- Q Q- R R- h m! h-' && z.looks.join() === 'ball', 'a page opened on an address that names a step opens the view there (333∗: its pieces together, and two zips on)', `(${z.word})`);
-    await P.tap('#zip-next'); await landed(); await P.tap('#zip-next'); await landed();
-    z = await zs();
-    ok(z.done && z.counts[0].o === 0 && z.counts[0].star === 1 && /its rim is the mirror\./.test(z.cap), 'zipped up it is a disc: the seam leaves a hole whose rim is the mirror', `(${z.cap.slice(0, 80)}…)`);
-    g = await P.evaluate(() => { const c = document.getElementById('zipc'), root = document.getElementById('zipview'); return { bg: getComputedStyle(root).backgroundColor, w: c.width }; });
-    ok(/\d+/.test(g.bg) && g.bg.match(/\d+/g).slice(0, 3).every((v) => Number(v) < 80) && g.w > 100, 'in night mode the view is dark too', `(${g.bg})`);
-    // (an address that names a step of the putting together: the wedges in, the mirror's band still apart)
-    await P.evaluate(() => { location.hash = 'k=333*&tab=surface&zip=1'; }); await P.waitForTimeout(700);
-    z = await zs(); lb = await labs(); wh = await box(); lay = layOf(z.shapes, wh);
-    ok(z.open && z.pos === 1 && z.phase === 'pieces' && z.pieces === 5 && z.apart === 1 && z.pieceWords.join(' | ') === 'P P- c1 | Q Q- c2 | R R- c3 | h m! h- c4 | c1- c2- c3- c4-' && lb.map((l) => l.t).join(' ') === '3 3 3 ∗' && lay.inside && /^The wedges are zipped to the middle\./.test(z.cap), 'and an address may name a step of the putting together: 333∗ with its three wedges on the middle and the mirror\'s band still apart', `(${z.pieceWords.join(' | ')})`);
-    await xc.close();
-    // two pieces alone have no middle: they are zipped to each other
-    ({ ctx: xc, page: P } = await open(phone, 'k=oo&tab=surface&zip=0', true, true));
-    await P.waitForTimeout(700);
-    z = await zs(); lb = await labs(); wh = await box(); lay = layOf(z.shapes, wh);
-    ok(z.open && z.phase === 'pieces' && z.pieces === 2 && z.pre === 1 && z.steps === 5 && z.shapes.map((q) => q.length).join() === '5,5' && lay.overlaps === 0 && lay.inside && lb.map((l) => l.t).join(' ') === 'o₁ o₂' && /^Two pieces: two five-sided pieces for the handles\. First the two are zipped together, gray edge to gray edge\.$/.test(z.cap), 'two pieces alone have no middle (oo): two five-sided pieces, side by side', `(${z.pieceWords.join(' | ')})`);
-    await P.tap('#zip-next'); await landed(); z = await zs();
-    ok(z.pos === 1 && z.phase === 'patch' && z.looks.join() === 'poly' && z.picks === 8 && /^The two pieces are zipped together: one seam, and it is gone\. Now it is one patch, a polygon with eight edges/.test(z.cap), 'one press zips the two together, and it is the one patch of oo', `(${z.word})`);
-    await xc.close();
-    // inside Spacesheep's viewer a band lies over the foot of the framed page ("Made by asking an agent to ..."): a
-    // child of the body that sticks to the screen's foot and takes no touch. Seen on the live page, Thu 3 Dec 2026:
-    // it lay over Zip and Unzip. The view ends above it. (The band here is made as the viewer makes its own.)
-    for (const tall of [900, 700]) {
-      ({ ctx: xc, page: P } = await open({ ...phone, viewport: { width: 448, height: tall } }, 'k=o33&tab=surface', true, true));
-      await rest(P);
-      await P.evaluate(() => { const d = document.createElement('div'); d.setAttribute('data-ss-chrome', '1'); d.setAttribute('data-ss-colophon', ''); d.style.cssText = 'position:sticky;bottom:0;z-index:2147483000;pointer-events:none;height:50px;line-height:50px;text-align:center;font-size:13px'; d.textContent = 'Made by asking an agent'; document.body.appendChild(d); });
-      await P.tap('#zip-open'); await P.waitForTimeout(600);
-      z = await zs();
-      g = await P.evaluate(() => { const r = (el) => el.getBoundingClientRect(), band = r(document.querySelector('[data-ss-colophon]')), ids = ['zip-first', 'zip-back', 'zip-next', 'zip-more', 'zip-cap']; return { band: [band.top, band.bottom].map(Math.round), low: Math.round(Math.max(...ids.map((id) => r(document.getElementById(id)).bottom))), stage: Math.round(r(document.getElementById('zip-stage')).height), ih: innerHeight, foot: getComputedStyle(document.documentElement).getPropertyValue('--host-foot').trim() }; });
-      ok(z.open && z.drawn && g.band[0] < g.ih && g.low <= g.band[0] + 1 && g.stage > 200, `the view ends above the band Spacesheep's viewer lays over the foot of a framed page: Zip and Unzip are clear of it (a screen ${tall} px tall)`, `(the row ends at ${g.low}, the band begins at ${g.band[0]}; the picture is ${g.stage} px tall; --host-foot ${g.foot})`);
+    const cdp = await lc.newCDPSession(L);
+    const swipe = async (x, y, d) => {
+      const [s0, max] = await L.evaluate(() => [window.scrollY, document.documentElement.scrollHeight - window.innerHeight]);
+      await cdp.send('Input.synthesizeScrollGesture', { x, y, yDistance: max - s0 >= d + 10 ? -d : d, gestureSourceType: 'touch', speed: 700 });
+      await L.waitForTimeout(350);
+      const s1 = await L.evaluate(() => window.scrollY);
+      await L.evaluate((y) => window.scrollTo(0, y), s0); await waitFrames(L, 2);
+      return Math.abs(s1 - s0);
+    };
+    await L.evaluate(() => window.fn.setDecompose(true)); await waitFrames(L, 2);
+    const q = await lane(L, 'c2');
+    const room = await L.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+    const at = await L.evaluate(() => { const b = document.getElementById('status').getBoundingClientRect(); return [b.left + Math.min(80, b.width / 2), (b.top + b.bottom) / 2, window.innerHeight]; });
+    const d = Math.min(150, room - 12);
+    if (d >= 60 && q.pic[2] > 0 && at[1] > q.pic[3] + 20 && at[1] < at[2] - 10) {
+      const under = await swipe(at[0], at[1], d);
+      const onPicture = await swipe((q.pic[0] + q.pic[1]) / 2, (q.pic[2] + q.pic[3]) / 2, d);
+      const atEdge = await swipe(q.pic[1] - 14, (q.pic[2] + q.pic[3]) / 2, d);
+      ok(under >= 0.6 * d && onPicture <= 2 && atEdge <= 2, 'a phone with the scissors on, where the page is longer than the screen: a finger drawn along the page under the picture scrolls it; drawn along the picture, at its middle or at its right edge where the strip was, it does not', `(${under.toFixed(0)} px; ${onPicture.toFixed(0)} and ${atEdge.toFixed(0)} px; of ${d}; the page is ${room} px longer than the screen)`);
+    } else ok(false, 'a phone with the scissors on: a page long enough to scroll, and its line under the picture on the screen, to try a finger on', `(room ${room} px; the line at y ${at[1].toFixed(0)}; the picture from y ${q.pic[2].toFixed(0)})`);
+    await cdp.detach();
+    await L.evaluate(() => { window.fn.setDecompose(false); window.scrollTo(0, 0); }); await waitFrames(L, 2);
+  }
+  await mainTab(L, 'surface');
+  await L.locator('#c3').scrollIntoViewIfNeeded(); await waitFrames(L, 2);
+  const qs = await lane(L, 'c3');
+  ok(none(qs), 'a phone: under the tab Surface the figure has the page\'s whole width too, and no word beside it', edges(qs));
+  await lc.close();
+
+  {
+    const { ctx: hc, page: H } = await open({ viewport: { width: 448, height: 880 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=234567', true, true);
+    await H.evaluate(() => { const d = document.createElement('div'); d.setAttribute('data-ss-chrome', '1'); d.setAttribute('data-ss-colophon', ''); d.style.cssText = 'position:sticky;bottom:0;z-index:2147483000;pointer-events:none;height:50px;line-height:50px;text-align:center;font-size:13px'; d.textContent = 'Made by asking an agent'; document.body.appendChild(d); });
+    await rest(H);
+    const f = await H.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); return { doc: document.documentElement.scrollHeight, end: r('[data-ss-colophon]').bottom + window.scrollY, H: window.innerHeight, pic: r('#slot-main').width, bar: r('.win-bar').bottom, notes: r('#notes summary').bottom, band: r('[data-ss-colophon]').top, lines: new Set([...document.querySelectorAll('.seg .chip')].map((c) => Math.round(c.getBoundingClientRect().top))).size }; });
+    ok(f.doc <= f.H && f.end <= f.H - 16 && f.notes <= f.band + 0.5 && f.pic >= 420, 'his phone (448 by 880 px) inside the viewer: the page as it opens fits the one window, the viewer\'s band and all, with the picture 50 px wider than it was', `(the page ends at ${Math.round(f.end)} px of ${f.H}; the picture ${f.pic.toFixed(0)} px wide; the surfaces on ${f.lines} lines; "What is drawn" ends at ${Math.round(f.notes)}, the band begins at ${Math.round(f.band)})`);
+    await hc.close();
+  }
+  const { ctx: tc, page: T } = await open({ viewport: { width: 834, height: 1194 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true }, '', true, true);
+  const qt = await lane(T, 'c2');
+  ok(none(qt), 'a tablet held upright (834 px, a finger): no strip and no word either', edges(qt));
+  await tc.close();
+  const { ctx: wc2, page: W } = await open({ viewport: { width: 1280, height: 800 } }, '', true, true);
+  const qw = await lane(W, 'c2');
+  await wc2.close();
+  const { ctx: nc, page: N } = await open({ viewport: { width: 500, height: 800 } }, '', true, true);
+  const qn = await lane(N, 'c2');
+  await nc.close();
+  ok(qw.n === 0 && !qw.words && qn.n === 0 && !qn.words && qn.vw - qn.pic[1] <= 30, 'a wide screen and a narrow window under a mouse have no strip and no word', `(the narrow window's picture ends ${Math.round(qn.vw - qn.pic[1])} px from its edge)`);
+  if (simpleUrl) {
+    const sc = await browser.newContext(phone), S2 = await sc.newPage();
+    S2.on('pageerror', (e) => errors.push(e.message));
+    await S2.goto(simpleUrl, { waitUntil: 'load' });
+    await S2.waitForFunction(() => window.fn && window.fn.state); await waitFrames(S2, 2);
+    const a3 = await lane(S2, 'c3'), a2 = await lane(S2, 'c2');
+    ok(a3.n === 2 && a3.shown === 2 && stands(a3) && stands(a2) && a3.vw - a3.pic[1] >= 58, 'the simplified page on a phone keeps its strip, 60 px, and the word beside the surface and beside the pattern: its two pictures never fit one screen', `${where(a3)} ${where(a2)}`);
+    const sd = await browser.newContext({ ...phone, colorScheme: 'dark' }), S3 = await sd.newPage();
+    S3.on('pageerror', (e) => errors.push(e.message));
+    await S3.goto(simpleUrl, { waitUntil: 'load' });
+    await S3.waitForFunction(() => window.fn && window.fn.state); await waitFrames(S3, 2);
+    const d3 = await lane(S3, 'c3');
+    ok(stands(d3) && d3.mine[0].faint >= 3, 'and in the dark the word there is as faint against the dark ground, and can be read', d3.mine[0] ? `(${d3.mine[0].faint.toFixed(2)} to 1)` : '');
+    await sc.close(); await sd.close();
+  }
+}, 14);
+// ---- the picture first
+section('the picture first: phone', async () => {
+  const phone = { viewport: { width: 448, height: 900 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+  const seenOn = (pg, sel) => pg.evaluate((sel) => { const el = document.querySelector(sel); if (!el) return false; const r = el.getBoundingClientRect(), cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; }, sel);
+  const placeOf = (pg) => pg.evaluate(() => { const r = document.getElementById('slot-main').getBoundingClientRect(); return { top: Math.round((r.top + window.scrollY) * 10) / 10, left: Math.round(r.left * 10) / 10, w: Math.round(r.width * 10) / 10, h: Math.round(r.height * 10) / 10 }; });
+  const samePlace = (a, b) => Math.abs(a.top - b.top) < 0.6 && Math.abs(a.left - b.left) < 0.6 && Math.abs(a.w - b.w) < 0.6 && Math.abs(a.h - b.h) < 0.6;
+  let st;
+  let { ctx: xc, page: P } = await open(phone, '', true, true);
+  const seen = (sel) => seenOn(P, sel);
+  let g = await P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); const m = r('#slot-main'), ctrl = r('.ctrl-bar'), bar = r('.win-bar'), s = window.fn.state(); return { gap: m.top - ctrl.bottom, top: m.top, barUnder: bar.top - m.bottom, barBottom: bar.bottom, vh: window.innerHeight, sw: document.documentElement.scrollWidth, vw: window.innerWidth, dec: s.dec, info: s.info, about: s.about, address: s.address, chips: document.querySelectorAll('.chip').length, field: !!document.getElementById('custom-in') }; });
+  ok(g.gap >= 0 && g.gap < 20 && g.barUnder >= 0 && g.barUnder < 4 && g.barBottom <= g.vh && g.sw <= g.vw && g.chips === 20 && g.field, 'a phone, as the page opens: under the title only the surfaces to choose from (all twenty, and the field), then the picture, and the bar right under it; all of it in sight, nothing sticks out sideways', `(the picture begins ${Math.round(g.top)} px down; the bar ends at ${Math.round(g.barBottom)} of ${g.vh})`);
+  ok(!g.about && !(await seen('#about')), 'the paragraph that stood over the page is put away');
+  ok(!g.dec && !(await seen('#feats')) && !(await seen('#cut')) && !(await seen('#cards')) && !(await seen('#status')) && !(await seen('#startover')), 'and so is what cuts the surface: no row of features, no Cut, no line of the page\'s, no cards');
+  ok(/^k=3333&p=[0-9a-z.]+&c=[0-9._]+$/.test(g.address), 'its address is as short as it was', `(${g.address})`);
+  g = await P.evaluate(() => {
+    const r = (q) => document.querySelector(q).getBoundingClientRect(), m = r('#slot-main'), bar = r('.win-bar');
+    const tabs = [...document.querySelectorAll('.tab')].map((b) => ({ t: b.textContent, r: b.getBoundingClientRect(), on: b.getAttribute('aria-selected') })), dec = r('#dec'), info = r('#info-btn'), icon = r('#print-pick');
+    const pick = document.getElementById('print'), pr = pick.getBoundingClientRect(), b2 = document.getElementById('reset2'), r2 = b2.getBoundingClientRect(), all = [...tabs.map((x) => x.r), dec, info, icon];
+    const hit = document.elementFromPoint(icon.left + icon.width / 2, icon.top + icon.height / 2);
+    return { tabs: tabs.map((x) => x.t + ':' + x.on).join(' '), dec: (document.getElementById('dec').querySelector('svg') && !document.getElementById('dec').textContent.trim() ? 'scissors' : document.getElementById('dec').textContent) + ':' + document.getElementById('dec').getAttribute('aria-pressed'),
+      under: all.every((q) => q.top >= m.bottom && q.bottom <= bar.bottom + 0.5 && q.left >= bar.left && q.right <= bar.right + 0.5),
+      order: dec.right <= tabs[0].r.left + 1 && tabs[0].r.right <= tabs[1].r.left + 1 && tabs[1].r.right <= info.left && info.right <= icon.left + 1,
+      tall: all.map((q) => Math.round(q.height)), pickTag: pick.tagName, pickOpacity: getComputedStyle(pick).opacity, pickOver: pr.left <= icon.left + 1 && pr.right >= icon.right - 1 && pr.top <= icon.top + 1 && pr.bottom >= icon.bottom - 1,
+      iconW: icon.width, iconSvg: !!document.querySelector('#print-pick svg'), iconText: document.getElementById('print-pick').textContent.replace(/\s+/g, ' ').trim().length > 0 && getComputedStyle(pick).opacity !== '0', hit: hit && hit.id, opts: [...pick.options].map((o) => o.textContent).join('|'),
+      r2: { w: r2.width, h: r2.height, svg: !!b2.querySelector('svg'), text: b2.textContent.trim(), label: b2.getAttribute('aria-label'), onPic: r2.top >= m.top && r2.bottom <= m.bottom && r2.right <= m.right && r2.left > m.left + m.width / 2 && r2.top < m.top + 60 } };
+  });
+  ok(g.tabs === 'Pattern:true Surface:false' && g.dec === 'scissors:false' && g.under && g.order && Math.min(...g.tall) >= 36, 'Pattern and Surface are under the picture, in one bar with the scissors (at its left end), the ⓘ and the print, each large enough to tap', `(${g.tabs} ${g.dec}; ${g.tall.join(', ')} px tall)`);
+  ok(g.pickTag === 'SELECT' && g.pickOpacity === '0' && g.pickOver && g.iconSvg && !g.iconText && g.iconW <= 44 && g.hit === 'print' && g.opts === 'Voronoi chainmail|Commas|Weave|Pebbles|Fluid', 'the print is behind an icon at the end of the bar: the device\'s own list lies over the icon, unseen, so a tap on the icon opens that list', `(the icon is ${Math.round(g.iconW)} px wide; the list: ${g.opts})`);
+  await P.selectOption('#print', 'weave'); await P.waitForFunction(() => window.fn.state().print === 'weave' && !window.fn.state().moving); await waitFrames(P, 2);
+  st = await state(P);
+  ok(st.print === 'weave' && /&print=weave$/.test(st.address), 'and what is chosen there is drawn, and written in the address', `(${st.address})`);
+  await P.selectOption('#print', 'chain'); await P.waitForFunction(() => window.fn.state().print === 'chain' && !window.fn.state().moving); await waitFrames(P, 2);
+  ok(g.r2.svg && g.r2.text === '' && g.r2.w <= 40 && g.r2.h <= 40 && g.r2.label === 'Centre the pattern' && g.r2.onPic, 'Centre is a round arrow on the picture, at its top right, with its name for a reader');
+  {
+    const c = await P.evaluate(() => { const r = document.getElementById('c2').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+    await P.mouse.move(c[0], c[1]); await P.mouse.down(); await P.mouse.move(c[0] + 60, c[1] + 25, { steps: 6 }); await P.mouse.up(); await rest(P);
+    const far = await P.evaluate(() => { const p = window.fn.place(); return Math.acosh(Math.max(1, p[2])); });
+    await P.tap('#reset2'); await rest(P);
+    const back = await P.evaluate(() => { const p = window.fn.place(); return Math.acosh(Math.max(1, p[2])); });
+    ok(far > 0.2 && back < 1e-9, 'and a tap on it centres the pattern', `(the pattern was ${far.toFixed(2)} from where it opened, then ${back.toExponential(1)})`);
+  }
+  let a2 = await discAt(P, 0);
+  await P.touchscreen.tap(a2[0], a2[1]); await waitFrames(P, 2);
+  st = await state(P);
+  ok(st.sel.length === 0 && !st.dec && !/[&]s=/.test(st.address), 'a tap on a feature chooses nothing while Decompose is not pressed');
+  const before = await placeOf(P);
+  await P.tap('#about-btn'); await P.waitForFunction(() => window.fn.state().about === true); await waitFrames(P, 2);
+  g = await P.evaluate(() => { const el = document.getElementById('about'), r = el.getBoundingClientRect(), t = r.bottom <= document.querySelector('.ctrl-bar').getBoundingClientRect().top + 1; return { text: el.innerText, over: t, btn: document.getElementById('about-btn').getAttribute('aria-expanded'), h: r.height }; });
+  ok((await seen('#about')) && g.btn === 'true' && g.over && /scissors/.test(g.text) && /Cut/.test(g.text) && /Surface/.test(g.text) && /Length and a Twist/.test(g.text), 'the "?" beside the title opens the paragraph, which now says where Surface and the scissors are', `(${g.text.length} letters, ${Math.round(g.h)} px)`);
+  {
+    const lower = await placeOf(P);
+    await P.tap('#dec'); await P.waitForFunction(() => window.fn.state().dec === true); await waitFrames(P, 2);
+    a2 = await discAt(P, 2);
+    await P.evaluate(([x, y]) => { const over = y + 60 - window.innerHeight; if (over > 0) window.scrollBy(0, over); }, a2); await waitFrames(P, 2);
+    a2 = await discAt(P, 2);
+    await P.touchscreen.tap(a2[0], a2[1]); await P.waitForFunction(() => window.fn.state().sel.join() === 'f2');
+    ok(lower.top - before.top > 60 && (await state(P)).sel.join() === 'f2', 'with the paragraph open the picture lies lower, and a tap on it still lands on the feature under the finger', `(${Math.round(lower.top - before.top)} px lower)`);
+    await P.evaluate(() => { window.fn.choose(null); window.fn.setDecompose(false); window.scrollTo(0, 0); }); await waitFrames(P, 2);
+  }
+  await P.tap('#about-more'); await waitFrames(P, 2);
+  g = await P.evaluate(() => { const n = document.getElementById('notes'), r = n.getBoundingClientRect(); return { open: n.open, top: r.top, vh: window.innerHeight }; });
+  ok(g.open && g.top >= -1 && g.top < g.vh - 40, 'its last words, "What is drawn", open the notes and bring them up', `(the notes begin ${Math.round(g.top)} px down the screen)`);
+  await P.evaluate(() => { document.getElementById('notes').open = false; window.scrollTo(0, 0); }); await waitFrames(P, 2);
+  await P.tap('#about-btn'); await P.waitForFunction(() => window.fn.state().about === false); await waitFrames(P, 2);
+  ok(!(await seen('#about')) && samePlace(before, await placeOf(P)), 'and the "?" puts the paragraph away again');
+  await P.tap('#dec'); await P.waitForFunction(() => window.fn.state().dec === true); await waitFrames(P, 2);
+  g = await P.evaluate(() => {
+    const r = (q) => document.querySelector(q).getBoundingClientRect(), m = r('#slot-main'), bar = r('.win-bar'), c = r('#cut'), f = r('#feats'), s = window.fn.state();
+    return { dec: s.dec, pressed: document.getElementById('dec').getAttribute('aria-pressed'), address: s.address, chips: document.querySelectorAll('.feat').length, featsUnder: f.top - bar.bottom, sub: document.getElementById('sub3').innerText, status: document.getElementById('status').innerText,
+      cutOn: c.top >= m.top && c.bottom <= m.bottom && c.left >= m.left, cutFoot: m.bottom - c.bottom, cutLeft: c.left - m.left, cutSize: [c.width, c.height], cutHost: document.getElementById('cut').parentElement.id, empty: (document.querySelector('.cards .empty') || {}).innerText || '',
+      inSight: r('#bench').bottom <= window.innerHeight, y: window.scrollY, sw: document.documentElement.scrollWidth, vw: window.innerWidth };
+  });
+  ok(g.dec && g.pressed === 'true' && /&dec=1$/.test(g.address) && g.chips === 4 && g.featsUnder >= 0 && g.featsUnder < 16 && /Tap two features/.test(g.sub) && /It takes 1 cut/.test(g.status) && /No cuts yet/.test(g.empty) && (await seen('#startover')), 'a tap on Decompose brings what cuts the surface: the four features right under the bar, what to do, what the page says, Start over, and the place of the cards', `(the features ${Math.round(g.featsUnder)} px under the bar; ${g.address})`);
+  ok(g.cutOn && g.cutHost === 'stage2' && g.cutFoot >= 0 && g.cutFoot < 20 && g.cutLeft >= 0 && g.cutLeft < 20 && g.cutSize[0] >= 60 && g.cutSize[1] >= 36, 'and Cut, on the picture: at its foot on the left, right over the bar and the features', `(${Math.round(g.cutFoot)} px from the foot, ${Math.round(g.cutLeft)} px from the left)`);
+  ok(samePlace(before, await placeOf(P)) && g.inSight && g.y === 0 && g.sw <= g.vw, 'the picture has not moved and is as large as it was: nothing of all that stands over it; and it is all in sight');
+  a2 = await discAt(P, 0); const b2 = await discAt(P, 1);
+  await P.touchscreen.tap(a2[0], a2[1]); await P.touchscreen.tap(b2[0], b2[1]); await P.waitForFunction(() => window.fn.state().sel.join() === 'f0,f1');
+  st = await state(P);
+  ok(st.sel.join() === 'f0,f1' && st.canCut && /[&]s=/.test(st.address) && !/dec=/.test(st.address), 'now two taps in the picture choose two features, and Cut is ready (the address says what is chosen, which says Decompose too)', `(${st.address})`);
+  await P.tap('#cut'); await rest(P);
+  st = await state(P);
+  g = await P.evaluate(() => ({ cards: document.querySelectorAll('.card').length, sliders: document.querySelectorAll('.card input[type=range]').length, chips: document.querySelectorAll('.feat').length, cardsUnder: document.getElementById('cards').getBoundingClientRect().top >= document.getElementById('win').getBoundingClientRect().bottom }));
+  ok(st.cuts.length === 1 && g.cards === 1 && g.sliders === 2 && g.chips === 5 && g.cardsUnder && samePlace(before, await placeOf(P)), 'Cut cuts: a card with a Length and a Twist under the window, a chip for the cut in the row, and the picture where it was');
+  ok(!/dec=/.test(st.address), 'an address with a cut that was made says nothing of Decompose: it is pressed wherever there is such a cut', `(${st.address})`);
+  const cutAddr = st.address;
+  await P.tap('#dec'); await P.waitForFunction(() => window.fn.state().dec === false); await waitFrames(P, 2);
+  st = await state(P);
+  ok(!st.dec && st.cuts.length === 1 && st.sel.length === 0 && /&dec=0$/.test(st.address) && !(await seen('#feats')) && !(await seen('#cut')) && !(await seen('.card')) && !(await seen('#status')) && samePlace(before, await placeOf(P)), 'pressed again, Decompose puts all of it away; the cut that was made stays, and the address says the page is plain', `(${st.address})`);
+  const plainAddr = st.address;
+  await P.tap('#info-btn'); await P.waitForFunction(() => window.fn.state().info === true); await waitFrames(P, 2);
+  g = await P.evaluate(() => { const el = document.getElementById('info'), r = el.getBoundingClientRect(), bar = document.querySelector('.win-bar').getBoundingClientRect(); return { text: el.innerText.replace(/\s+/g, ' ').trim(), under: r.top - bar.bottom, inSight: r.bottom <= window.innerHeight, names: [...el.querySelectorAll('.names b')].map((b) => b.textContent + ':' + b.style.color).join(' '), btn: document.getElementById('info-btn').getAttribute('aria-expanded'), address: window.fn.state().address }; });
+  ok((await seen('#info')) && g.btn === 'true' && g.under >= -1 && g.under < 4 && g.inSight && /^3333 A sphere with four cone points of order 3\. Hyperbolic: Euler characteristic −2\/3, area 4π\/3\. One cut parts it into two pairs of pants\. Its shape is two numbers: a Length and a Twist for the cut\. With the scissors on, the pictures name them: P3 Q3 R3 S3 the cone points\.$/.test(g.text), 'the ⓘ says what surface this is, in a few words, right under the bar: what it is, how large, how it comes apart, which names the scissors bring into the pictures', `(${g.text})`);
+  ok(/^P3:rgb\(0, 114, 178\) Q3:rgb\(213, 94, 0\) R3:rgb\(0, 158, 115\) S3:rgb\(136, 46, 114\)$/.test(g.names) && /&info=1$/.test(g.address) && samePlace(before, await placeOf(P)), 'the names there are in their features\' colours; the address says it is open; the picture has not moved', `(${g.address})`);
+  await P.tap('.chip[data-sig="o33"]'); await P.waitForFunction(() => window.fn.state().sig === 'o33' && !window.fn.state().moving); await waitFrames(P, 2);
+  g = await P.evaluate(() => ({ text: document.getElementById('info').innerText.replace(/\s+/g, ' ').trim(), dec: window.fn.state().dec, info: window.fn.state().info }));
+  ok(/^o33 A torus with two cone points of order 3\. Hyperbolic: Euler characteristic −4\/3, area 8π\/3\. One cut parts it into two pairs of pants\. Its shape is four numbers: a Length and a Twist for the cut and the waist of the handle\. With the scissors on, the pictures name them: P3 Q3 the cone points; o⁻ o⁺ the two ends of the handle, which is open at its waist\.$/.test(g.text) && g.info && !g.dec, 'another surface chosen, it says what that one is (o33: a torus with two cone points)', `(${g.text})`);
+  await P.fill('#custom-in', '23f'); await P.waitForFunction(() => window.fn.state().sig === '23f' && !window.fn.state().moving); await waitFrames(P, 2);
+  g = await P.evaluate(() => document.getElementById('info').innerText.replace(/\s+/g, ' ').trim());
+  ok(/^23f A disc with cone points of orders 2 and 3\. Its edge is an open funnel\. The funnel is an end that flares out to infinity\. Hyperbolic, of infinite area/.test(g) && /Its shape is one number: a Length for the cuff of the funnel\./.test(g), 'and of one typed into the field (23f: a disc whose edge is an open funnel, three features, one number)', `(${g})`);
+  await P.tap('#info-btn'); await P.waitForFunction(() => window.fn.state().info === false); await waitFrames(P, 2);
+  ok(!(await seen('#info')) && !(await state(P)).info && !/info=/.test((await state(P)).address), 'the ⓘ again puts it away');
+  await P.tap('#tab-surface'); await P.waitForFunction(() => window.fn.state().main === 'surface' && !window.fn.state().moving); await waitFrames(P, 2);
+  g = await P.evaluate(() => ({ hint: document.getElementById('hint3').innerText.trim(), main: window.fn.state().main, r3: (() => { const b = document.getElementById('reset3').getBoundingClientRect(), m = document.getElementById('slot-main').getBoundingClientRect(); return b.width > 0 && b.top >= m.top && b.right <= m.right && b.top < m.top + 60; })() }));
+  ok(g.main === 'surface' && g.hint === 'Drag to turn' && g.r3, 'the tab Surface puts the figure there, with the same round arrow at its top right; its line says how to turn it and nothing of tapping', `("${g.hint}")`);
+  {
+    const sp = await spikeAt(P, 0);
+    if (sp) { await P.touchscreen.tap(sp[0], sp[1]); await waitFrames(P, 2); }
+    ok(sp && (await state(P)).sel.length === 0 && !(await state(P)).dec, 'and a tap on a feature of the figure chooses nothing either');
+    await P.tap('#dec'); await P.waitForFunction(() => window.fn.state().dec === true); await waitFrames(P, 2);
+    const hint = await P.evaluate(() => document.getElementById('hint3').innerText.trim());
+    const sp2 = await spikeAt(P, 0);
+    if (sp2) { await P.touchscreen.tap(sp2[0], sp2[1]); await P.waitForFunction(() => window.fn.state().sel.join() === 'f0'); }
+    ok(sp2 && (await state(P)).sel.join() === 'f0' && (/tap features/.test(hint)) && (await P.evaluate(() => document.getElementById('cut').parentElement.id === 'stage3')), 'with Decompose pressed it does, Cut stands on the figure, and the line says so', `("${hint}")`);
+  }
+  await xc.close();
+  ({ ctx: xc, page: P } = await open(phone, cutAddr, true, true));
+  st = await state(P);
+  ok(st.dec && st.cuts.length === 1 && (await seenOn(P, '.card')) && (await seenOn(P, '#feats')), 'a page opened on an address with a cut that was made has Decompose pressed, and the cut\'s card: an address written before this day opens as it did');
+  await xc.close();
+  ({ ctx: xc, page: P } = await open(phone, plainAddr + '&info=1', true, true));
+  st = await state(P);
+  ok(!st.dec && st.cuts.length === 1 && st.info && !(await seenOn(P, '.card')) && (await seenOn(P, '#info')), 'one opened on the address of the plain page with that cut is plain, with the cut kept; and info=1 opens the ⓘ');
+  await xc.close();
+  ({ ctx: xc, page: P } = await open(phone, 'k=3333&s=01', true, true));
+  st = await state(P);
+  ok(st.dec && st.sel.length === 2 && (await seenOn(P, '#cut')), 'and one whose address has two features chosen has Decompose pressed, with the two chosen', `(${st.address})`);
+  await xc.close();
+  ({ ctx: xc, page: P } = await open({ viewport: { width: 390, height: 700 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, '', true, true));
+  await P.tap('#dec'); await P.waitForFunction(() => window.fn.state().dec === true); await waitFrames(P, 2);
+  g = await P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); return { y: window.scrollY, bench: r('#bench').bottom, top: r('#slot-main').top, vh: window.innerHeight }; });
+  ok(g.y > 0 && g.bench <= g.vh && g.top >= 0, 'on a short screen (390 by 700) the page moves up just far enough to show what Decompose brought, and the whole picture stays in sight', `(the page moved ${Math.round(g.y)} px; the features and the line end at ${Math.round(g.bench)} of ${g.vh}; the picture begins at ${Math.round(g.top)})`);
+  await xc.close();
+}, 22);
+
+section('the picture first: widths, desktop, simple', async () => {
+  const seenOn = (pg, sel) => pg.evaluate((sel) => { const el = document.querySelector(sel); if (!el) return false; const r = el.getBoundingClientRect(), cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; }, sel);
+  const placeOf = (pg) => pg.evaluate(() => { const r = document.getElementById('slot-main').getBoundingClientRect(); return { top: Math.round((r.top + window.scrollY) * 10) / 10, left: Math.round(r.left * 10) / 10, w: Math.round(r.width * 10) / 10, h: Math.round(r.height * 10) / 10 }; });
+  const samePlace = (a, b) => Math.abs(a.top - b.top) < 0.6 && Math.abs(a.left - b.left) < 0.6 && Math.abs(a.w - b.w) < 0.6 && Math.abs(a.h - b.h) < 0.6;
+  let xc, P, g;
+  {
+    const got = [];
+    for (const w of [448, 430, 412, 393, 390, 375, 360, 320]) {
+      ({ ctx: xc, page: P } = await open({ viewport: { width: w, height: 800 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, '', true, true));
+      await P.tap('#dec'); await P.waitForFunction(() => window.fn.state().dec === true); await waitFrames(P, 2);
+      got.push(await P.evaluate((w) => { const bar = document.querySelector('.win-bar').getBoundingClientRect(), kids = [...document.querySelectorAll('.win-bar .tabs, .win-bar .btn-icon')].map((el) => el.getBoundingClientRect()); const tops = kids.map((k) => k.top + k.height / 2); const word = (b) => { const r = document.createRange(); r.selectNodeContents(b); const t = r.getBoundingClientRect(), o = b.getBoundingClientRect(); return t.left >= o.left + 2 && t.right <= o.right - 2; }; return { w, line: Math.max(...tops) - Math.min(...tops) < 3, inside: kids.every((k) => k.left >= bar.left - 0.5 && k.right <= bar.right + 0.5 && k.top >= bar.top && k.bottom <= bar.bottom), flow: document.documentElement.scrollWidth <= window.innerWidth, least: Math.round(Math.min(...kids.map((k) => k.width))), words: [...document.querySelectorAll('.win-bar .tab')].every(word), end: Math.round(bar.right - kids[kids.length - 1].right) }; }, w));
       await xc.close();
     }
-    // every surface of the row has a patch that zips up to it; a wide screen
-    ({ ctx: xc, page: P } = await open({ viewport: { width: 1280, height: 800 } }, 'k=3333', true, true));
-    const row = await P.evaluate(() => [...document.querySelectorAll('.chip')].map((b) => b.dataset.sig));
-    const bad = [], badLay = [], kinds = new Set();
-    let many = 0;
-    for (const sig of row) {
-      await P.click(`.chip[data-sig="${sig}"]`); await P.waitForTimeout(300);
-      const r = await P.evaluate(() => { window.fn.zip.open(0); const a = window.fn.zip.state(); const c = document.getElementById('zipc').getBoundingClientRect(); window.fn.zip.to(a.steps); const b = window.fn.zip.state(); window.fn.zip.close(); return { steps: a.steps, done: b.done, tooBig: b.tooBig, pos: b.pos, pre: a.pre, pieces: a.pieces, shapes: a.shapes, names: a.names, cap: a.cap, wh: [c.width, c.height] }; });
-      if (!r.done || r.tooBig || r.pos !== r.steps || !r.steps) bad.push(sig + ' ' + JSON.stringify({ steps: r.steps, done: r.done, tooBig: r.tooBig, pos: r.pos }));
-      // (a surface with one feature has nothing to put together: it opens on its one patch, as before)
-      if (r.pieces) { const l = layOf(r.shapes, r.wh); many++; if (r.shapes.length !== r.pieces || l.overlaps || !l.inside || l.gap < 8 || r.pre < 1 || !/^\w+ pieces: /.test(r.cap)) badLay.push(`${sig}: ${r.pieces} pieces, ${l.overlaps} overlap, ${l.inside ? 'in' : 'out of'} the picture, the nearest two ${l.gap.toFixed(0)} px apart`); kinds.add(r.pre); }
-      else if (r.pre !== 0 || !/^One patch: /.test(r.cap)) badLay.push(`${sig}: no pieces, but ${r.pre} steps before the patch`);
-    }
-    ok(row.length === 20 && bad.length === 0, 'every surface of the row has its patch, and zipped up pair by pair it is that surface', bad.join('; '));
-    ok(many >= 15 && badLay.length === 0, 'and every one of them with two features or more opens on its pieces: none overlaps another, all are in the picture', `(${many} of the ${row.length} open on pieces, put together in ${[...kinds].sort().join(' or ')} presses${badLay.length ? '; ' + badLay.join('; ') : ''})`);
-    await mainTab(P, 'surface'); await rest(P);
-    await P.click('#zip-open'); await P.waitForTimeout(500);
-    g = await P.evaluate(() => { const r = (id) => document.getElementById(id).getBoundingClientRect(), root = r('zipview'), stg = r('zip-stage'), nav = r('zip-next'); const de = document.documentElement; return { covers: root.left <= 0 && root.top <= 0 && root.right >= innerWidth - 20 && root.bottom >= innerHeight, stage: stg.height, navIn: nav.bottom <= innerHeight, wide: stg.width, box: [root.left, root.top, root.right, root.bottom, de.clientWidth, de.clientHeight, innerWidth, innerHeight].map(Math.round).join(' ') }; });
-    // (the page keeps a scroll bar's room at the right, scrollbar-gutter: stable; on a Mac with a mouse that is 15 px
-    // of bare ground beside the view, and nothing of the page is in it)
-    ok(g.covers && g.navIn && g.stage > 400 && g.wide <= 980.5, 'on a wide screen it covers the page too, the picture and the row in a column down its middle', `(the picture ${g.wide} by ${Math.round(g.stage)} px; covers ${g.covers}, the row in sight ${g.navIn}; ${g.box})`);
-    await xc.close();
+    ok(got.every((x) => (x.line || x.w < 360) && x.inside && x.flow && x.words && x.least >= 30 && x.end >= 0 && x.end <= 8), 'from 448 px down to 360 the bar is one line that ends with the print\'s icon at the window\'s edge; its words are whole, with room round them, and everything in it is inside the window, which is the screen less the strip to scroll by (at 320 px the two icons take a line of their own)', `(${got.map((x) => x.w + (x.inside && x.flow && x.words ? '' : '!') + (x.line ? '' : ' in two lines') + ':' + x.least).join(' ')}: the narrowest thing to tap, px)`);
   }
-
-  // ---- his notes of Thu 3 Dec 2026: "fix the surface visualizer in fenchel-nielsen page. RIght now I can't rotate the
-  // shape freely, when I scroll vertically it rotates until hitting some kind of wall at which point rotation stops",
-  // and "also the blurring lessons from the poincare disk animations should be applied to surface visualizer as well"
+  const desk = { viewport: { width: 1440, height: 900 } };
+  ({ ctx: xc, page: P } = await open(desk, '', true, true));
+  const lay = () => P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), vis = (q) => { const el = document.querySelector(q), b = el.getBoundingClientRect(), cs = getComputedStyle(el); return b.width > 0 && b.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && b.right > 0; }; const m = r('#slot-main'), w = r('#win'), app = r('.app'); return { cx: m.left + m.width / 2, mid: app.left + app.width / 2, mw: m.width, mh: m.height, left: m.left, winBottom: w.bottom, vh: window.innerHeight, c3: vis('#c3'), c2: vis('#c2'), small: r('#slot-small'), cards: vis('#cards'), feats: vis('#feats'), cut: vis('#cut'), lede: vis('#about'), bar: r('.win-bar').top - m.bottom }; });
+  const d0 = await lay();
+  ok(Math.abs(d0.cx - d0.mid) < 2 && d0.c2 && !d0.c3 && !d0.cards && !d0.feats && !d0.cut && !d0.lede && d0.bar >= 0 && d0.bar < 4 && d0.winBottom <= d0.vh, 'a wide screen, as the page opens: one picture, in the middle of the page, with the bar under it, all in sight; no paragraph, no second picture, nothing of the cutting', `(the picture ${Math.round(d0.mw)} by ${Math.round(d0.mh)} px; the window ends at ${Math.round(d0.winBottom)} of ${d0.vh})`);
   {
-    const FIG = 'k=234567&p=01a.a2b.b3c.c45&c=3.53323_-0.258_1/4.73155_0_0/4.29601_0_0&tab=surface';
-    const { page: R } = await open({ viewport: { width: 1280, height: 860 } }, FIG, true);
-    await rest(R);
-    const rb = await R.locator('#c3').boundingBox(), rx = Math.round(rb.x + rb.width / 2), ry = Math.round(rb.y + rb.height / 2);
-    const info = () => R.evaluate(() => window.fn.stage.blurInfo());
-    // -- no wall. Two fingers slide up for a whole turn and a little more: 1400 px of wheel, 6.3 radians. (The view
-    // was an azimuth and an elevation, and the elevation stopped at 1.45 either way: 1.25 above where a page opens.)
-    await R.mouse.move(rx, ry);
-    const q0 = await viewQ(R);
-    let prev = q0, gone = 0, elLo = 9, elHi = -9, flipped = false;
-    for (let i = 0; i < 35; i++) {
-      await R.mouse.wheel(0, -40); await R.waitForTimeout(30);
-      const got = await R.evaluate(() => ({ q: [...window.fn.stage.q, 1], el: window.fn.stage.view.el, roll: window.fn.stage.view.roll }));
-      gone += Math.hypot(...turnBy(prev, got.q)); prev = got.q; elLo = Math.min(elLo, got.el); elHi = Math.max(elHi, got.el); if (Math.abs(got.roll) > 3) flipped = true;
-    }
-    await rest(R);
-    const q1 = await viewQ(R);
-    gone += Math.hypot(...turnBy(prev, q1));
-    ok(Math.abs(gone - 6.3) < 5e-3 && near3(turnBy(q0, q1), [6.3 - 2 * Math.PI, 0, 0], 2e-3) && elHi > 1.4 && elLo < -1.4 && flipped, 'two fingers sliding up turn the figure over the top and on for as far as they slide, with no wall: a whole turn brings it back (on the way it is seen from above, upside down, and from below)', `(turned ${gone.toFixed(3)} in all, and stands ${Math.hypot(...turnBy(q0, q1)).toFixed(3)} from where it began; the elevation went from ${elLo.toFixed(2)} to ${elHi.toFixed(2)})`);
-    // -- and with a mouse: 300 px up is 2.4 radians, over the pole (it used to stop after 1.65)
-    await R.click('#reset3'); await rest(R);
-    const m0 = await viewQ(R);
-    await R.mouse.move(rx, ry + 150); await R.mouse.down(); await R.mouse.move(rx, ry - 150, { steps: 30 });
-    const m1 = await viewQ(R);
-    await R.waitForTimeout(150); await R.mouse.up(); await rest(R);   // (at rest when it lets go: let go while it moves, the figure runs on, below)
-    const m2 = await viewQ(R);
-    ok(near3(turnBy(m0, m1), [-2.4, 0, 0], 1e-6) && Math.hypot(...turnBy(m1, m2)) < 1e-9 && (await state(R)).sel.length === 0, 'a mouse dragged 300 px up turns it 2.4 radians, under the pole and on, and it stays where a mouse at rest lets go', `(turned ${(-turnBy(m0, m1)[0]).toFixed(3)})`);
-    // -- let go while it moves, the figure runs on, the way it was going: there is no pole for a run to end against.
-    // (A mouse's run is main's 92e464fc of the same day; until this work it ended at the wall, 1.65 from where a page
-    // opens.) A stroke of 60 px up at 0.6 px a ms: the stroke is 0.48 of a radian, and the run takes it over the top.
-    await R.click('#reset3'); await rest(R);
-    const w0 = await viewQ(R);
-    const fl = await R.evaluate(async () => {
-      const c3 = document.getElementById('c3'), box = c3.getBoundingClientRect(), cx = box.left + box.width / 2, cy = box.top + box.height / 2;
-      const wait = (ms) => new Promise((f) => setTimeout(f, ms)), fr = () => new Promise((f) => requestAnimationFrame(f)), q = () => [...window.fn.stage.q, 1];
-      const ev = (type, y) => c3.dispatchEvent(new PointerEvent(type, { pointerId: 73, pointerType: 'mouse', isPrimary: true, clientX: cx, clientY: cy + y, bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
-      const t0 = performance.now();
-      ev('pointerdown', 30);
-      // (the hand goes by the clock; a move of 5 px or less from where it came down is a tap still, and turns nothing)
-      for (;;) { await wait(4); const u = Math.min(1, (performance.now() - t0) / 100); if (u < 0.11) continue; ev('pointermove', 30 - 60 * u); if (u >= 1) break; }
-      const atLast = q();
-      ev('pointerup', -30);
-      const seen = [q()];
-      for (let i = 0; i < 900; i++) { await fr(); seen.push(q()); if (!window.fn.state().moving) break; }
-      return { atLast, seen, going: seen.length > 3 };
-    });
-    let ranOn = 0, sameWay = true;
-    for (let i = 1; i < fl.seen.length; i++) { const d = turnBy(fl.seen[i - 1], fl.seen[i]); ranOn += Math.hypot(...d); if (d[0] > 1e-9 || Math.abs(d[1]) > 1e-6 || Math.abs(d[2]) > 1e-6) sameWay = false; }
-    ok(near3(turnBy(w0, fl.atLast), [-0.48, 0, 0], 1e-9) && fl.going && sameWay && 0.48 + ranOn > 1.65 + 0.3 && (await state(R)).sel.length === 0, 'a mouse that lets go while it moves: the figure runs on the way it was going, over the top (a run used to end at the wall)', `(${(-turnBy(w0, fl.atLast)[0]).toFixed(3)} under the mouse and ${ranOn.toFixed(2)} more in ${fl.seen.length - 1} frames${sameWay ? '' : ', not all of it the same way'}; the wall stood 1.65 from where a page opens)`);
-    // -- the arrow keys: forty steps up are 3.6 radians
-    await R.click('#reset3'); await rest(R);
-    const k0 = await viewQ(R);
-    await R.focus('#c3');
-    for (let i = 0; i < 40; i++) await R.keyboard.press('ArrowUp');
-    await rest(R);
-    const k1 = await viewQ(R);
-    ok(near3(turnBy(k0, k1), [3.6 - 2 * Math.PI, 0, 0], 1e-6), 'the arrow keys turn it over the top too (forty steps up: 3.6 radians)', `(it stands ${Math.hypot(...turnBy(k0, k1)).toFixed(3)} from where it began: 2π less 3.6)`);
-    // -- round a circle and back, the figure stands as it stood (his note on this figure, 15 Nov 2026: "Rotation is
-    // a little weird. If I do it in a circle, there is a drift"; a ball rolled under the hand round this circle, 50 px
-    // in radius, comes back turned by 28 degrees). Half way round it is turned by as much as the hand has gone.
-    await R.click('#reset3'); await rest(R);
-    const c0 = await viewQ(R);
-    await R.mouse.move(rx + 50, ry); await R.mouse.down();
-    let half = null, lap1 = null;
-    for (let lap = 0; lap < 2; lap++) for (let i = 1; i <= 48; i++) {
-      const a = (2 * Math.PI * i) / 48;
-      await R.mouse.move(rx + Math.round(50 * Math.cos(a)), ry + Math.round(50 * Math.sin(a)));
-      if (lap === 0 && i === 24) half = await viewQ(R);
-      if (lap === 0 && i === 48) lap1 = await viewQ(R);
-    }
-    const lap2 = await viewQ(R);
-    await R.waitForTimeout(150); await R.mouse.up(); await rest(R);
-    const c1 = await viewQ(R);
-    ok(near3(turnBy(c0, half), [0, -0.8, 0], 1e-6) && Math.hypot(...turnBy(c0, lap1)) < 1e-9 && Math.hypot(...turnBy(c0, lap2)) < 1e-9 && Math.hypot(...turnBy(c0, c1)) < 1e-9, 'a mouse led round a circle brings the figure back as it stood: after one lap, after two, and when the hand, at rest, lets go (half way round the figure is turned by as far as the hand is from where it began)', `(half way: ${Math.hypot(...turnBy(c0, half)).toFixed(3)}; after one lap ${Math.hypot(...turnBy(c0, lap1)).toExponential(1)}, after two ${Math.hypot(...turnBy(c0, lap2)).toExponential(1)})`);
-    // -- the address holds such a view: a fourth number, the turn about the line of sight, when there is one
-    await R.mouse.move(rx - 60, ry + 40); await R.mouse.down(); await R.mouse.move(rx + 40, ry + 40, { steps: 10 }); await R.waitForTimeout(150); await R.mouse.up();
-    await R.mouse.move(rx, ry + 100); await R.mouse.down(); await R.mouse.move(rx, ry - 80, { steps: 12 }); await R.waitForTimeout(150); await R.mouse.up();
-    await rest(R); await R.waitForTimeout(400);
-    const adr = (await state(R)).address, eyeIn = /&eye=([-\d.]+)_([-\d.]+)_([-\d.]+)_([-\d.]+)(?:&|$)/.exec(adr), qa = await viewQ(R);
-    const R2 = (await open({ viewport: { width: 1280, height: 860 } }, adr, true)).page;
-    await rest(R2);
-    const qb = await viewQ(R2);
-    ok(!!eyeIn && Math.abs(Number(eyeIn[4])) > 0.05 && Math.hypot(...turnBy(qa, qb)) < 3e-3 && Math.abs(qa[4] - qb[4]) < 2e-3 && (await state(R2)).address === adr, 'a view that is not level has a fourth number in the address (how far the picture is turned about the line of sight), and a page opened on that address looks from there', `(${eyeIn ? 'eye=' + eyeIn.slice(1, 5).join('_') : adr}; the two views ${Math.hypot(...turnBy(qa, qb)).toExponential(1)} apart)`);
-    await R2.context().close();
-    const R3 = (await open({ viewport: { width: 1280, height: 860 } }, 'k=3333&p=01a.a23&c=2.63392_0_0&eye=1.494_-0.083_1.2&tab=surface', true)).page;
-    await rest(R3);
-    const v3 = await R3.evaluate(() => ({ ...window.fn.stage.view })), a3 = (await state(R3)).address;
-    await R3.evaluate(() => { location.hash = 'k=3333&p=01a.a23&c=2.63392_0_0&eye=0.5_1.55_1&tab=surface'; });
-    await R3.waitForTimeout(500); await rest(R3);
-    const v4 = await R3.evaluate(() => ({ ...window.fn.stage.view }));
-    ok(Math.abs(v3.az - 1.494) < 1e-9 && Math.abs(v3.el + 0.083) < 1e-9 && Math.abs(v3.roll) < 1e-9 && Math.abs(v3.zoom - 1.2) < 1e-9 && /&eye=1\.494_-0\.083_1\.2(&|$)/.test(a3) && Math.abs(v4.el - 1.55) < 1e-9 && Math.abs(v4.az - 0.5) < 1e-9, 'an address from before (three numbers) opens on the view it named, level, and is written as it was; and an elevation beyond the old wall is taken as it is', `(${a3.replace(/^.*&eye=/, 'eye=').replace(/&.*$/, '')}; then el ${v4.el.toFixed(3)})`);
-    await R3.context().close();
-    // -- the shutter. A frame in which only the eye has moved is the picture of a shutter open for two frames: here
-    // one such frame is asked for (the eye at A as the shutter opened, at B now) and held against 32 sharp frames from
-    // within that time, added up. Six moments are the most (the guard on late frames may have taken some away while
-    // this page turned above, in a browser that draws without a card: it is set back first).
-    await R.click('#reset3'); await rest(R);
-    const i0 = await info();
-    const sh = await R.evaluate(async ([A, B, N]) => {
-      const S = window.fn.stage, c = S.canvas, o = document.createElement('canvas');
-      o.width = c.width; o.height = c.height;
-      const g = o.getContext('2d', { willReadFrequently: true });
-      const grab = () => { g.fillStyle = '#fff'; g.fillRect(0, 0, o.width, o.height); g.drawImage(c, 0, 0); return g.getImageData(0, 0, o.width, o.height).data; };
-      S.setMotion({ moments: 6 });
-      S.expose(B); const sharp = grab().slice();
-      S.expose(B, A); const smear = grab().slice(), fast = S.blurInfo();
-      const acc = new Float32Array(sharp.length);
-      for (let k = 0; k < N; k++) { S.expose(S.viewBetween(A, B, (k + 0.5) / N)); const d = grab(); for (let i = 0; i < d.length; i++) acc[i] += d[i]; }
-      let eS = 0, eB = 0, n = 0;
-      for (let i = 0; i < acc.length; i += 4) {
-        let dS = 0, dB = 0;
-        for (let j = 0; j < 3; j++) { const t = acc[i + j] / N; dS += Math.abs(sharp[i + j] - t); dB += Math.abs(smear[i + j] - t); }
-        if (dS > 6 || dB > 6) { n++; eS += dS / 3; eB += dB / 3; }
-      }
-      S.expose(S.viewBetween(A, B, 0.05), A); const slow = S.blurInfo();
-      S.expose(S.viewBetween(A, B, 0.004), A); const none = S.blurInfo();
-      S.expose(A);
-      return { fast, slow, none, n, sharpErr: eS / Math.max(1, n), smearErr: eB / Math.max(1, n) };
-    }, [{ az: -0.32, el: 0.2, zoom: 1, roll: 0 }, { az: -0.44, el: 0.26, zoom: 1, roll: 0 }, 32]);
-    ok(i0.ok && i0.many && !i0.blurActive && sh.fast.blurActive && sh.fast.moments === 6 && sh.fast.small && sh.slow.blurActive && sh.slow.moments === 1 && !sh.slow.small && !sh.none.blurActive, 'a turn is drawn as a shutter open for two frames saw it: a fast one in six moments, drawn small; a slow one in one moment, as fine as the canvas; one that goes less than a third of a pixel, not smeared at all', `(fast: ${sh.fast.travel.toFixed(1)} px in ${sh.fast.moments} moments of ${sh.fast.size.join(' x ')}; slow: ${sh.slow.travel.toFixed(1)} px in ${sh.slow.moments}; ${sh.none.travel.toFixed(2)} px: ${sh.none.blurActive ? 'smeared' : 'sharp'})`);
-    ok(sh.n > 2000 && sh.smearErr < 3 && sh.smearErr < sh.sharpErr / 5, 'and that picture is what the eye saw in that time: held against 32 sharp frames from within the exposure, added up, it is off by less than a fifth of what a sharp frame is off by', `(mean error ${sh.smearErr.toFixed(2)} of 255, where the sharp frame is off by ${sh.sharpErr.toFixed(2)}; ${sh.n} pixels compared)`);
-    // -- as the page runs: smeared while it turns, and the frame it stops on is the sharp one
-    await R.mouse.move(rx, ry);
-    const j0 = await info();
-    let seen = 0;
-    for (let i = 0; i < 24; i++) { await R.mouse.wheel(30, 20); await R.waitForTimeout(16); if ((await info()).blurActive) seen++; }
-    await rest(R); await R.waitForTimeout(250);
-    const j1 = await info(), still1 = await R.locator('#c3').screenshot();
-    await R.evaluate(() => window.fn.stage.render(performance.now()));
-    await R.waitForTimeout(150);
-    const still2 = await R.locator('#c3').screenshot();
-    ok(j1.smears - j0.smears >= 8 && seen >= 6 && !j1.blurActive && still1.equals(still2), 'as the page runs, the frames of a turn are smeared, and the frame it stops on is the sharp one, to the pixel', `(${j1.smears - j0.smears} of ${j1.draws - j0.draws} frames smeared; ${seen} of 24 looks found one on the canvas)`);
-    // -- shut (blur=0 in the address, or the page's motion settings): the figure turns in sharp frames, as it did
-    await R.evaluate(() => window.fn.motion.set({ shutter: 0 }));
-    await rest(R);
-    const z0 = await info();
-    for (let i = 0; i < 12; i++) { await R.mouse.wheel(30, 20); await R.waitForTimeout(16); }
-    await rest(R);
-    const z1 = await info();
-    await R.evaluate(() => window.fn.motion.set({ shutter: 2 }));
-    await rest(R);
-    ok(z1.draws - z0.draws >= 6 && z1.smears === z0.smears && z1.shutter === 0, 'with the shutter shut, the figure turns in sharp frames, as it did before', `(${z1.draws - z0.draws} frames, ${z1.smears - z0.smears} of them smeared)`);
-    // -- a view that is set, not turned, is drawn sharp: Reset view, from far away
-    const y0 = await info();
-    await R.click('#reset3'); await rest(R);
-    const y1 = await info();
-    ok(Math.hypot(...turnBy(c0, await viewQ(R))) < 1e-9 && y1.smears === y0.smears && y1.draws > y0.draws && !y1.blurActive, 'Reset view is a jump, and is drawn sharp: nothing is smeared from where the eye was', `(${y1.draws - y0.draws} frames, ${y1.smears - y0.smears} smeared)`);
-    await R.context().close();
-    // -- a phone: a finger that slides up 300 px and rests turns the figure 2.4 radians, as a mouse does, under the pole
-    const { page: N } = await open({ viewport: { width: 390, height: 844 }, hasTouch: true }, FIG, true);
-    await rest(N);
-    await N.locator('#c3').scrollIntoViewIfNeeded(); await N.waitForTimeout(200);
-    const n0 = await viewQ(N);
-    const stroke = await N.evaluate(async () => {
-      const c3 = document.getElementById('c3'), box = c3.getBoundingClientRect(), cx = box.left + box.width / 2, cy = box.top + box.height / 2;
-      const wait = (ms) => new Promise((f) => setTimeout(f, ms));
-      const ev = (type, y) => c3.dispatchEvent(new PointerEvent(type, { pointerId: 71, pointerType: 'touch', isPrimary: true, clientX: cx, clientY: cy + y, bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
-      ev('pointerdown', 150);
-      for (let i = 1; i <= 30; i++) { ev('pointermove', 150 - 10 * i); await wait(10); }
-      await wait(450);
-      ev('pointerup', -150);
-      return { w: box.width, vw: window.innerWidth, sw: document.documentElement.scrollWidth };
-    });
-    await rest(N);
-    const n1 = await viewQ(N), nb = await N.evaluate(() => window.fn.stage.blurInfo());
-    ok(near3(turnBy(n0, n1), [-2.4, 0, 0], 1e-6) && stroke.sw <= stroke.vw && nb.ok && !nb.blurActive, 'a phone: a finger that slides 300 px up the figure and rests turns it 2.4 radians, under the pole and on, and the picture it stops on is sharp', `(turned ${(-turnBy(n0, n1)[0]).toFixed(3)}; the figure ${Math.round(stroke.w)} px wide in a page of ${stroke.vw})`);
-    await N.context().close();
+    const pt = await discAt(P, 0);
+    await P.mouse.move(pt[0], pt[1]); await waitFrames(P, 2);
+    const cur0 = await P.evaluate(() => document.getElementById('c2').style.cursor);
+    await P.mouse.click(pt[0], pt[1]); await waitFrames(P, 2);
+    const none = (await state(P)).sel.length === 0;
+    await P.click('#dec'); await P.waitForFunction(() => window.fn.state().dec === true); await waitFrames(P, 2);
+    const pt2 = await discAt(P, 0);
+    await P.mouse.move(pt2[0] + 1, pt2[1] + 1); await P.mouse.move(pt2[0], pt2[1]); await waitFrames(P, 2);
+    const cur1 = await P.evaluate(() => document.getElementById('c2').style.cursor);
+    ok(cur0 === '' && none && cur1 === 'pointer', 'there too a feature is not to be chosen until Decompose is pressed: the pointer over it stays as it is, and a click chooses nothing', `(the pointer over P: "${cur0}", then "${cur1}")`);
   }
-  // ---- the toy (his note, Thu 3 Dec 2026: "As a high level comment, I should avoid needing to scroll on phone, the layout
-  // should be compact. Maybe add version "?toy" or something that simplifies the interface for no-scroll operation and
-  // a way to get to it from the main screen"): the word after the title lays the page out on one screen
+  const d1 = await lay();
+  g = await P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), c = r('#cut'), m = r('#slot-main'), c2 = r('#c2'), c3 = r('#c3'); return { beside: c3.left >= c2.right, ratio: c2.width / c3.width, foot: m.bottom - c.bottom, left: c.left - m.left, under: r('#feats').top - r('.win-bar').bottom, cardsBeside: r('#cards').left >= m.right, status: r('#status').bottom }; });
+  ok(d1.c3 && d1.c2 && d1.cards && d1.feats && d1.cut && g.beside && g.ratio > 1.5 && g.cardsBeside && Math.abs(d1.mw - d0.mw) < 1.5 && d1.left < d0.left - 100 && d1.winBottom <= d1.vh && g.foot >= 0 && g.foot < 20 && g.left >= 0 && g.left < 20 && g.under >= 0 && g.under < 16, 'Decompose pressed: the picture moves aside, as wide as it was; the other picture stands small beside it, over the cards; the features and the line stand under the bar, Cut at the picture\'s foot; and the whole window is still in sight', `(the picture ${Math.round(d1.mw)} by ${Math.round(d1.mh)} px, ${Math.round(d0.left - d1.left)} px to the left; the window ends at ${Math.round(d1.winBottom)} of ${d1.vh})`);
   {
-    const phone = { viewport: { width: 448, height: 880 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
-    /**
-     * How the page lies on the screen: does anything scroll (the document, or the page in itself); the picture, the
-     * window, the features' box and the cuts' box; every control that is shown, and those of them that end outside the
-     * screen or under the viewer's band (`foot`: the band's head, or the foot of the screen where there is no band).
-     */
-    const lie = (pg) => pg.evaluate(() => {
-      const st = window.fn.state(), H = window.innerHeight, W = window.innerWidth, de = document.documentElement;
-      const bandEl = document.querySelector('body > [data-ss-colophon]'), band = bandEl ? bandEl.getBoundingClientRect() : null, foot = band ? band.top : H;
-      const shown = (el) => { if (!el) return false; const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden') return false; const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; };
-      const r = (el) => { const b = el.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height, r: b.right, b: b.bottom }; };
-      const seen = [], out = [];
-      for (const id of ['toy', 'about-btn', 'theme', 'dec-top', 'dec', 'tab-pattern', 'tab-surface', 'info-btn', 'print-pick', 'slot-main', 'feats', 'sub3', 'status', 'startover', 'cards', 'cut', 'reset2', 'reset3', 'zip-open']) {
-        const el = document.getElementById(id);
-        if (!shown(el)) continue;
-        seen.push(id);
-        const b = el.getBoundingClientRect();
-        if (b.top < -0.5 || b.left < -0.5 || b.right > W + 0.5 || b.bottom > foot + 0.5) out.push(id);
-      }
-      for (const el of document.querySelectorAll('#cards .card[data-open="1"] input, #cards .card-head')) { if (!shown(el)) continue; const b = el.getBoundingClientRect(); if (b.left < -0.5 || b.right > W + 0.5 || b.bottom > foot + 0.5) out.push(el.id || 'a card\'s head'); }
-      const app = document.querySelector('.app'), box = (id) => (shown(document.getElementById(id)) ? r(document.getElementById(id)) : null);
-      return { toy: st.toy, cls: de.classList.contains('toy'), docScrolls: de.scrollHeight > H + 0.5 || de.scrollWidth > W + 0.5, appScrolls: app.scrollHeight > app.clientHeight + 0.5, slot: box('slot-main'), win: box('win'), bench: box('bench'), cards: box('cards'), status: box('status'), seen, out, foot, band: band ? { y: band.top, h: band.height, b: band.bottom } : null, H, W };
-    });
-    const still = (g) => !g.docScrolls && !g.appScrolls;
-    const sameBox = (a, b) => !!a && !!b && Math.abs(a.x - b.x) < 0.6 && Math.abs(a.y - b.y) < 0.6 && Math.abs(a.w - b.w) < 0.6 && Math.abs(a.h - b.h) < 0.6;
-    const px = (b) => (b ? `${Math.round(b.w)} by ${Math.round(b.h)} px at ${Math.round(b.x)}, ${Math.round(b.y)}` : 'not shown');
-    /** The row of surfaces: how many lines its chips stand on, whether it slides, and whether the surface that is up is in sight in it. */
-    const rowOf = (pg) => pg.evaluate(() => {
-      const seg = document.querySelector('.ctrl-bar .seg'), a = seg.getBoundingClientRect(), chips = [...seg.querySelectorAll('.chip')];
-      const on = seg.querySelector('.chip[aria-pressed="true"]') || seg.querySelector('.custom-field'), b = on.getBoundingClientRect();
-      return { lines: new Set(chips.map((c) => Math.round(c.getBoundingClientRect().top))).size, slides: seg.scrollWidth > seg.clientWidth + 1, at: seg.scrollLeft, inSight: b.left >= a.left - 0.5 && b.right <= a.right + 0.5, pressed: on.dataset ? on.dataset.sig || 'field' : 'field', h: a.height };
-    });
-    /** The cuts' cards as they are shown: which is open, and what each shows. */
-    const cardsOf = (pg) => pg.evaluate(() => [...document.querySelectorAll('#cards .card')].map((c) => {
-      const vis = (el) => !!el && el.getClientRects().length > 0, head = c.querySelector('.card-head').getBoundingClientRect();
-      return { id: Number(c.dataset.cut), open: c.dataset.open === '1', parts: vis(c.querySelector('.parts')), rows: [...c.querySelectorAll('.row')].filter(vis).length, join: vis(c.querySelector('.join')), no: c.querySelector('.no').textContent, headW: head.width, top: head.top, expanded: c.querySelector('.card-pick').getAttribute('aria-expanded') };
-    }));
-    const addBand = (pg) => pg.evaluate(() => { const d = document.createElement('div'); d.setAttribute('data-ss-chrome', '1'); d.setAttribute('data-ss-colophon', ''); d.style.cssText = 'position:sticky;bottom:0;z-index:2147483000;pointer-events:none;height:50px;line-height:50px;text-align:center;font-size:13px'; d.textContent = 'Made by asking an agent'; document.body.appendChild(d); });
-    const kept = (pg) => pg.evaluate(() => { try { return localStorage.getItem('fn_toy_v1'); } catch { return 'no storage'; } });
-    const cutPair = async (pg, a, b) => { await pg.tap(`.feat[data-key="${a}"]`); await pg.tap(`.feat[data-key="${b}"]`); await pg.waitForTimeout(150); await pg.tap('#cut'); await rest(pg); };
+    const m0 = await placeOf(P);
+    await P.click('#info-btn'); await P.waitForFunction(() => window.fn.state().info === true); await waitFrames(P, 2);
+    g = await P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), i = r('#info'), bar = r('.win-bar'), m = r('#slot-main'), b = r('#info-btn'); return { over: i.bottom <= bar.top && i.top >= m.top && i.left >= m.left && i.right <= m.right + 1, by: Math.abs(i.right - b.right) < 60, inSight: i.top >= 0 && i.bottom <= window.innerHeight, w: i.width, text: document.getElementById('info').innerText.replace(/\s+/g, ' ').trim(), pos: getComputedStyle(document.getElementById('info')).position }; });
+    ok(g.over && g.by && g.inSight && g.pos === 'absolute' && g.w <= 440 && /^3333 A sphere with four cone points of order 3\./.test(g.text) && samePlace(m0, await placeOf(P)), 'the ⓘ on a wide screen opens over the corner of the picture, right above its button, in sight, and moves nothing', `(${Math.round(g.w)} px wide)`);
+    await P.keyboard.press('Escape'); await P.waitForFunction(() => window.fn.state().info === false); await waitFrames(P, 2);
+    ok(!(await seenOn(P, '#info')) && !(await state(P)).info, 'Escape puts it away');
+  }
+  await P.click('#dec'); await P.waitForFunction(() => window.fn.state().dec === false); await waitFrames(P, 2);
+  const d2 = await lay();
+  ok(Math.abs(d2.cx - d2.mid) < 2 && Math.abs(d2.mw - d0.mw) < 1.5 && Math.abs(d2.mh - d0.mh) < 1.5 && !d2.c3 && !d2.cards, 'Decompose let go: the one picture, back in the middle, as large as it opened');
+  await xc.close();
+  if (simpleUrl) {
+    const sc = await browser.newContext({ viewport: { width: 900, height: 800 } }), S2 = await sc.newPage();
+    await S2.goto(simpleUrl, { waitUntil: 'load' }); await S2.waitForFunction(() => window.fn && window.fn.state); await waitFrames(S2, 2);
+    g = await S2.evaluate(() => ({ dec: window.fn.state().dec, address: window.fn.state().address, full: document.getElementById('full').href, chips: document.querySelectorAll('.feat').length, noSwitch: !document.getElementById('dec') && !document.getElementById('info-btn') && !document.getElementById('about-btn') }));
+    await S2.evaluate(() => { window.fn.choose({ f: 0 }); window.fn.choose({ f: 1 }); window.fn.cut(); }); await S2.waitForFunction(() => !window.fn.state().moving && window.fn.state().cuts.length === 1, null, { timeout: 15000 }); await waitFrames(S2, 2);
+    const full2 = await S2.evaluate(() => document.getElementById('full').href);
+    ok(g.dec && g.noSwitch && g.chips === 4 && !/dec=/.test(g.address) && /#k=3333[^#]*&dec=1$/.test(g.full) && /#k=3333/.test(full2) && !/dec=/.test(full2), 'the simplified page has no such switch: there a tap always chooses; its link to this page opens it with Decompose pressed', `(${g.full.replace(/^.*#/, '#')}; after a cut ${full2.replace(/^.*#/, '#')})`);
+    await sc.close();
+  }
+}, 20);
 
-    // (the page as a visitor first sees it, on his phone)
-    let { ctx: xc, page: P } = await open(phone, 'k=234567', true, true);
+// ---- the scissors and the names
+section('the scissors and the names', async () => {
+  const phone = { viewport: { width: 448, height: 900 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+  const { ctx: xc, page: P } = await open(phone, 'k=33333', true, true);
+  await rest(P);
+  const namesUp = () => P.evaluate(() => window.fn.names().filter((t) => t.goal > 0).length);
+  let g = await P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), d = r('#dec'), t = r('#dec-top'), h = r('.title-row h1'), bar = r('.win-bar'), tabs = r('.win-bar .tabs'), b = document.getElementById('dec'), bt = document.getElementById('dec-top');
+    return { left: d.left - bar.left, before: d.right <= tabs.left + 1, inBar: d.top >= bar.top && d.bottom <= bar.bottom + 0.5, size: [d.width, d.height], after: t.left - h.right, row: Math.abs((t.top + t.bottom) / 2 - (h.top + h.bottom) / 2), svg: !!b.querySelector('svg') && !!bt.querySelector('svg'), text: b.textContent.trim() + bt.textContent.trim(), label: b.getAttribute('aria-label') + '|' + bt.getAttribute('aria-label'), pressed: b.getAttribute('aria-pressed') + bt.getAttribute('aria-pressed'), word: /Decompose/.test(document.querySelector('.win-bar').textContent) }; });
+  ok(g.left >= 0 && g.left < 12 && g.before && g.inBar && g.size[0] >= 30 && g.size[1] >= 36 && g.svg && g.text === '' && !g.word && /Cut the surface.*Cut the surface/.test(g.label) && g.pressed === 'falsefalse', 'a pair of scissors stands at the left end of the bar under the picture, in place of the word Decompose, with its name for a reader', `(${Math.round(g.left)} px from the bar's left; ${Math.round(g.size[0])} by ${Math.round(g.size[1])} px)`);
+  ok(g.after >= 0 && g.after < 24 && g.row < 6, 'and another right after the title', `(${Math.round(g.after)} px after it)`);
+  ok((await namesUp()) === 0, 'until one is pressed the pattern carries no names');
+  await mainTab(P, 'surface'); await rest(P);
+  ok((await named(P)) === '' && (await P.locator('#labels3 .fig-label.is-cut').count()) === 0, 'nor does the figure');
+  await P.tap('#dec-top'); await rest(P);
+  let st = await state(P);
+  g = await P.evaluate(() => document.getElementById('dec').getAttribute('aria-pressed') + document.getElementById('dec-top').getAttribute('aria-pressed'));
+  ok(st.dec && g === 'truetrue' && /[&]dec=1/.test(st.address), 'the scissors after the title turn the cutting on: both pairs show it, and the address says so', `(${st.address})`);
+  ok((await named(P)) === 'P3 Q3 R3 S3 T3', 'now the figure names its cone points', `(${await named(P)})`);
+  await mainTab(P, 'pattern'); await rest(P);
+  ok((await namesUp()) === 5, 'and so does the pattern', `(${await namesUp()} names)`);
+  await P.tap('#dec'); await rest(P);
+  st = await state(P);
+  ok(!st.dec && (await namesUp()) === 0, 'the scissors under the picture turn it off again, and the names go');
+  await xc.close();
+}, 10);
+
+// ---- the marks
+section('the marks', async () => {
+  const phone = { viewport: { width: 448, height: 900 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+  const { ctx: xc, page: P } = await open(phone, 'k=2345', true, true);
+  await rest(P);
+  const marks = () => P.evaluate(() => window.fn.marks());
+  const inkAt = (b) => P.evaluate((b) => { const c = document.getElementById('c2'), k = c.width / c.clientWidth, h = Math.ceil(2.1 * b.r * k), x0 = Math.round(b.x * k) - h, y0 = Math.round(b.y * k) - h, d = c.getContext('2d').getImageData(x0, y0, 2 * h + 1, 2 * h + 1).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 60 && d[i] + d[i + 1] + d[i + 2] < 300) n++; return n / (k * k); }, b);
+  const areaOf = (n, r) => (n === 2 ? (4 / 3) * 1.25 * r * 0.95 * r * 0.5 * 2 : (n / 2) * (r * (n === 3 ? 1.25 : 1.08)) ** 2 * Math.sin((2 * Math.PI) / n));
+  let m = await marks();
+  ok([2, 3, 4, 5].every((n) => m.n[n] >= 1 && m.big[n]) && Object.keys(m.n).length === 4, 'the pattern of 2345 marks its four cone points as crystallographers do: lenses, triangles, squares and pentagons', `(${[2, 3, 4, 5].map((n) => (m.n[n] || 0) + ' of order ' + n).join(', ')}; ${m.dots} too small for a shape, as dots)`);
+  { const got = [];
+    for (const n of [2, 3, 4, 5]) { const b = m.big[n]; got.push(`${n}: ${(await inkAt(b)).toFixed(0)} of ${areaOf(n, b.r).toFixed(0)}`); }
+    const fine = got.every((t) => { const [a, b] = t.split(': ')[1].split(' of ').map(Number); return a > 0.8 * b && a < 1.25 * b; });
+    const faint = await P.evaluate((b) => { const c = document.getElementById('c2'), k = c.width / c.clientWidth; return c.getContext('2d').getImageData(Math.round(b.x * k), Math.round(b.y * k), 1, 1).data[3] / 255; }, m.big[4]);
+    ok(fine && [2, 3, 4, 5].every((n) => m.big[n].r <= 5.01), 'each is drawn in its own shape: the ink of the largest of each is that shape\'s area, and none is more than 5 px in radius', `(${got.join('; ')} px²)`);
+    ok(faint > 0.4 && faint < 0.6, 'and they are quiet: at half strength', `(${faint.toFixed(2)} of the ink)`);
+  }
+  await P.evaluate(() => { location.hash = 'k=3333'; }); await P.waitForFunction(() => window.fn.state().sig === '3333'); await rest(P);
+  m = await marks();
+  ok(m.n[3] >= 8 && Object.keys(m.n).length === 1 && m.big[3].r > 3.5, 'on 3333 every mark is a triangle', `(${m.n[3]} triangles, the largest ${m.big[3].r.toFixed(1)} px)`);
+  await P.evaluate(() => { location.hash = 'k=33*23'; }); await P.waitForFunction(() => window.fn.state().sig === '33*23'); await rest(P);
+  m = await marks();
+  ok(m.n[3] >= 2 && m.n[2] >= 1, 'a mirror\'s corners have their marks too (33∗23: a lens at the corner of order 2, triangles at the cone points and the corner of order 3)', `(${m.n[2] || 0} lenses, ${m.n[3] || 0} triangles)`);
+  await P.evaluate(() => { location.hash = 'k=2222'; }); await P.waitForFunction(() => window.fn.state().sig === '2222'); await rest(P);
+  m = await marks();
+  ok(m.n[2] >= 4 && Object.keys(m.n).length === 1, 'the flat 2222 has a lens at every cone point', `(${m.n[2] || 0} lenses)`);
+  await P.evaluate(() => { location.hash = 'k=23i'; }); await P.waitForFunction(() => window.fn.state().sig === '23∞'); await rest(P);
+  m = await marks();
+  ok(m.n[2] >= 1 && m.n[3] >= 1 && Object.keys(m.n).length === 2, 'a cusp has no such mark: 23∞ has lenses and triangles only', `(${Object.keys(m.n).join(' ')})`);
+  await P.evaluate(() => { location.hash = 'k=2345'; }); await P.waitForFunction(() => window.fn.state().sig === '2345'); await rest(P);
+  await mainTab(P, 'surface'); await rest(P);
+  let g = await P.evaluate(() => [...document.querySelectorAll('#labels3 .fig-label')].map((el) => { const p = el.querySelector('svg.fig-mark path'); return { text: el.textContent, d: p ? p.getAttribute('d') : '' }; }));
+  { const corners = g.map((x) => (/Q/.test(x.d) ? 2 : (x.d.match(/L/g) || []).length + 1)).sort().join('');
+    ok(g.length === 4 && corners === '2345' && g.every((x) => x.text === ''), 'on the surface a mark stands at every cone point\'s tip: a lens, a triangle, a square and a pentagon, and no name', `(${corners})`);
+  }
+  await P.tap('#dec'); await rest(P);
+  g = await P.evaluate(() => [...document.querySelectorAll('#labels3 .fig-label:not(.is-cut)')].map((el) => { const s = el.querySelector('svg.fig-mark'), r = s && s.getBoundingClientRect(), t = el.getBoundingClientRect(); return { text: el.textContent, mark: !!s, before: !!s && r.left <= t.left + 1 && r.width >= 12 }; }));
+  ok(g.length === 4 && g.every((x) => x.mark && x.before && /^[PQRS][2345]$/.test(x.text)), 'with the scissors on its name stands beside the mark', `(${g.map((x) => x.text).join(' ')})`);
+  { const before = errors.length;
+    await P.evaluate(() => { location.hash = 'k=23i'; }); await P.waitForFunction(() => window.fn.state().sig === '23∞'); await rest(P);
+    g = await P.evaluate(() => ({ sig: window.fn.state().sig, main: window.fn.state().main }));
+    ok(errors.length === before && g.sig === '23∞' && g.main === 'pattern', 'from there on to a surface with fewer features (23∞, the pattern its main picture again): no error', errors.length > before ? `(${errors[errors.length - 1]})` : '');
+  }
+  await xc.close();
+}, 14);
+
+// ---- the ribbons' widths
+section("the ribbons' widths", async () => {
+  const phone = { viewport: { width: 448, height: 900 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+  const { ctx: xc, page: P } = await open(phone, 'k=23i', true, true);
+  await rest(P);
+  const shares = () => P.evaluate(() => { const d = window.fn.shot().data, cols = ['#0072B2', '#D55E00', '#009E73', '#882E72', '#E69F00'].map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]), n = cols.map(() => 0); for (let i = 0; i < d.length; i += 4) cols.forEach((c, k) => { if (Math.abs(d[i] - c[0]) + Math.abs(d[i + 1] - c[1]) + Math.abs(d[i + 2] - c[2]) < 36) n[k]++; }); return n.slice(0, window.fn.state().feats.length).map((x) => (100 * x) / (d.length / 4)); });
+  const ribs = () => P.evaluate(() => (window.fn.collar() || []).map((c) => (c ? 2 * (c.rib || 0.075) : 0)));
+  const go = async (h, sig) => { await P.evaluate((h) => { location.hash = h; }, h); await P.waitForFunction((s) => window.fn.state().sig === s, sig); await rest(P); };
+  const spread = (s) => Math.max(...s) / Math.max(1e-9, Math.min(...s)), pc = (s) => s.map((x) => x.toFixed(1)).join(' ');
+  let w = await ribs(), s = await shares();
+  ok(w.length === 3 && w.every((x) => x > 0.02 && x < 0.06), '23∞: every ribbon is as narrow as the gap between its rim and its neighbours\'', `(${w.map((x) => x.toFixed(3)).join(' ')}; they were 0.150)`);
+  ok(spread(s) < 2.7 && s.every((x) => x > 1.2), 'and no colour buries the others: each has its share of the picture', `(${pc(s)} % of the pane; it was 13.4 1.1 0.8)`);
+  await P.fill('#custom-in', '237'); await P.keyboard.press('Enter'); await P.waitForFunction(() => window.fn.state().sig === '237'); await rest(P);
+  w = await ribs(); s = await shares();
+  ok((await state(P)).sig === '237' && w.every((x) => x > 0.02 && x < 0.05) && spread(s) < 3.4 && s.every((x) => x > 1.2), '237, tighter still: thin ribbons, and all three colours in sight', `(${w.map((x) => x.toFixed(3)).join(' ')}; ${pc(s)} %; it was 39.5 0.1 0.3)`);
+  await go('k=33333', '33333');
+  w = await ribs();
+  ok(w.length === 5 && w.every((x) => Math.abs(x - 0.15) < 1e-9), 'a surface with room keeps its ribbons as they were (33333: 0.15 wide)', `(${w.map((x) => x.toFixed(3)).join(' ')})`);
+  await go('k=3333', '3333');
+  w = await ribs(); s = await shares();
+  ok(w.every((x) => x > 0.13 && x <= 0.15) && spread(s) < 1.6, '3333 is all but as it was', `(${w.map((x) => x.toFixed(3)).join(' ')}; ${pc(s)} %)`);
+  await go('k=2222', '2222');
+  w = await ribs(); s = await shares();
+  ok(w.length === 4 && w.every((x) => x > 0.03 && x < 0.15) && spread(s) < 2.2, 'the flat 2222 has the same rule: its blue ring no longer covers the others', `(${w.map((x) => x.toFixed(3)).join(' ')}; ${pc(s)} %; it was 14.3 8.0 7.6 3.6)`);
+  await xc.close();
+}, 12);
+
+// ---- Zip it up
+section('Zip it up: o33 steps and controls', async () => {
+  const phone = { viewport: { width: 448, height: 900 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+  const { ctx: xc, page: P } = await open(phone, 'k=o33&tab=surface', true, true);
+  await rest(P);
+  const zs = () => P.evaluate(() => window.fn.zip.state());
+  const landed = async () => { await P.waitForFunction(() => !window.fn.zip.state().busy, null, { timeout: 30000 }); await waitFrames(P, 2); };
+  const zipHit = () => P.evaluate(() => { const b = document.getElementById('zip-open'), r = b.getBoundingClientRect(); if (!(r.width > 0) || r.right <= 0 || r.left >= innerWidth || getComputedStyle(b).visibility === 'hidden') return false; const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!h && (h === b || b.contains(h)); });
+  let g = await P.evaluate(() => { const b = document.getElementById('zip-open'), r = b.getBoundingClientRect(), s = document.getElementById('stage3').getBoundingClientRect(); return { on: r.left >= s.left && r.right <= s.right && r.top >= s.top && r.bottom <= s.bottom, text: b.textContent.trim(), h: r.height, shut: document.getElementById('zipview').hidden }; });
+  ok(g.on && (await zipHit()) && g.text === 'Zip it up' && g.h >= 30 && g.shut, 'under Surface a button stands on the figure: Zip it up', `(${Math.round(g.h)} px tall)`);
+  await mainTab(P, 'pattern');
+  ok(!(await zipHit()), 'under Pattern it is not there');
+  await mainTab(P, 'surface'); await rest(P);
+  await P.tap('#zip-open'); await P.waitForFunction(() => { const z = window.fn.zip.state(); return z.open && z.drawn && !z.busy; }); await waitFrames(P, 2);
+  let z = await zs();
+  const labs = () => P.evaluate(() => { const c = document.getElementById('zipc').getBoundingClientRect(); return [...document.getElementById('zip-labels').children].filter((x) => x.textContent && getComputedStyle(x).display !== 'none').map((x) => { const r = x.getBoundingClientRect(); return { t: x.textContent, x: r.left + r.width / 2 - c.left, y: r.top + r.height / 2 - c.top }; }); });
+  const box = () => P.evaluate(() => { const r = document.getElementById('zipc').getBoundingClientRect(); return [r.width, r.height]; });
+  g = await P.evaluate(() => { const r = (id) => document.getElementById(id).getBoundingClientRect(), root = r('zipview'), stg = r('zip-stage'), cap = r('zip-cap'), nav = r('zip-next'), c = document.getElementById('zip-cap'), de = document.documentElement; return { covers: root.left <= 0 && root.top <= 0 && root.right >= innerWidth && root.bottom >= innerHeight, held: getComputedStyle(de).overflowY === 'hidden', stage: stg.height, order: stg.bottom <= cap.top + 1 && cap.bottom <= nav.top + 1 && nav.bottom <= innerHeight, capFits: c.scrollHeight <= c.clientHeight + 1, title: document.getElementById('zip-h').textContent.replace(/\s+/g, ' ').trim(), focus: document.activeElement && document.activeElement.id, back: document.getElementById('zip-back').disabled, next: document.getElementById('zip-next').textContent.trim(), gray: !!document.querySelector('#zip-next .zip-dot-join'), count: document.getElementById('zip-count').textContent, more: document.getElementById('zip-more').href }; });
+  ok(z.open && z.pos === 0 && z.drawn && g.covers && g.held && g.order && g.stage > 300 && g.capFits && g.title === 'Zip it up o33', 'it opens over the whole screen: the picture, what it shows in words, and one row to step by; nothing scrolls', `(the picture is ${Math.round(g.stage)} px tall)`);
+  ok(z.phase === 'pieces' && z.pieces === 4 && z.apart === 3 && z.pre === 2 && z.steps === 6 && z.looks.length === 0 && z.pieceWords.join(' | ') === 'P P- c1 | Q Q- c2 | a b a- b- c3 | c1- c2- c3-' && /^Four pieces: the middle, and round it two wedges for the cone points and a five-sided piece for the handle\. First each is zipped to the middle, gray edge to gray edge\.$/.test(z.cap) && g.count === '0 of 6' && g.back && /^Zip/.test(g.next) && g.gray && g.focus === 'zip-next', 'it opens on the pieces of o33: the middle, and round it two wedges and the handle\'s five-sided piece, nothing zipped yet', `(${z.pieceWords.join(' | ')})`);
+  const wh = await box(); let lb = await labs();
+  let lay = layOf(z.shapes, wh);
+  ok(z.shapes.length === 4 && z.shapes.map((q) => q.length).join() === '3,3,5,3' && lay.overlaps === 0 && lay.inside && lay.gap >= 12, 'the pieces lie apart, all of them in the picture: two triangles and a five-sided piece round a triangle', `(the nearest two are ${lay.gap.toFixed(0)} px apart; the picture is ${wh.map(Math.round).join(' by ')})`);
+  ok(lay.d(0, 1) < lay.d(0, 2) && lay.d(0, 1) < lay.d(1, 2) && lay.d(0, 3) < lay.d(0, 2) && lay.d(1, 3) < lay.d(1, 2) && lay.d(2, 3) < lay.d(0, 2), 'like pieces lie together and the middle between the kinds: the two wedges side by side, the handle\'s piece across the middle from them', `(wedge to wedge ${lay.d(0, 1).toFixed(0)} px, wedge to the handle's piece ${lay.d(0, 2).toFixed(0)} and ${lay.d(1, 2).toFixed(0)})`);
+  ok(z.names.join(' ') === '3 3 o' && lb.length === 3 && lb.every((l, k) => inPoly([l.x, l.y], z.shapes[k]) && l.t === ['3', '3', 'o'][k]), 'each piece carries how the signature writes its feature (3, 3, o), and the middle no name', `(${lb.map((l) => l.t + ' at ' + Math.round(l.x) + ',' + Math.round(l.y)).join('; ')})`);
+  ok(/^https:\/\/spacesheep\.dev\/@yaroslavvb\/classification-of-surfaces#prove&k=tile&w=[A-Za-z0-9_.=%&/-]+$/.test(g.more), 'and a link opens the same patch in Classification of Surfaces', `(${g.more.replace(/^.*#/, '#')})`);
+  let st = await state(P);
+  ok(/[&]zip=0/.test(st.address), 'the address says the view is open', `(${st.address})`);
+  await P.tap('#zip-next'); await P.waitForTimeout(300);
+  z = await zs();
+  ok(z.busy && z.plays === 1 && /^The wedges are zipped to the middle\./.test(z.cap), 'Zip brings the first kind to the middle, and says what it does as it begins', `(${z.cap.slice(0, 70)}…)`);
+  await landed(); z = await zs(); st = await state(P);
+  lay = layOf(z.shapes, wh);
+  const onMiddle = (k) => { const a = z.shapes[k], mid = z.shapes[z.shapes.length - 1], near = (u, v) => Math.hypot(u[0] - v[0], u[1] - v[1]) <= 1.5; return near(a[0], mid[k]) && near(a[a.length - 1], mid[(k + 1) % mid.length]); };
+  ok(z.pos === 1 && !z.busy && z.phase === 'pieces' && z.apart === 1 && onMiddle(0) && onMiddle(1) && !onMiddle(2) && lay.inside && /[&]zip=1/.test(st.address) && (await P.evaluate(() => document.getElementById('zip-count').textContent)) === '1 of 6', 'it lands with the two wedges on the middle, gray edge on gray edge, and the handle\'s piece still apart', `(${z.cap.slice(0, 60)}…)`);
+  await P.tap('#zip-next'); await P.waitForTimeout(300);
+  z = await zs();
+  ok(z.busy && z.plays === 2 && /^The five-sided piece is zipped to the middle\./.test(z.cap), 'the next press brings the handle\'s piece');
+  await landed(); z = await zs(); st = await state(P); lb = await labs();
+  g = await P.evaluate(() => ({ capFits: document.getElementById('zip-cap').scrollHeight <= document.getElementById('zip-cap').clientHeight + 1, gray: !!document.querySelector('#zip-next .zip-dot-join'), grayBack: !!document.querySelector('#zip-back .zip-dot-join'), dot: !!document.querySelector('#zip-next .zip-dot') }));
+  ok(z.pos === 2 && z.phase === 'patch' && z.word === 'P P- Q Q- a b a- b-' && z.looks.join() === 'poly' && z.picks === 8 && /^The five-sided piece is zipped to the middle\. .* Now it is one patch, a polygon with eight edges, to zip pair by pair\. The bold pair is next\.$/.test(z.cap) && g.capFits && !g.gray && g.grayBack && g.dot && /[&]zip=2/.test(st.address), 'and the whole settles into the one patch of o33: an octagon, its edges in four pairs, the first pair next', `(${z.word})`);
+  ok(lb.length === 0 && z.names.length === 0 && !/[PQ]3/.test(z.cap), 'on the patch no edge is named: a pair is two edges of one colour');
+  await P.tap('#zip-next'); await P.waitForTimeout(300);
+  z = await zs();
+  ok(z.busy && z.plays === 3 && /^First the patch is blown up into a ball/.test(z.cap), 'Zip plays the first zip, and says what it does as it begins');
+  await landed(); z = await zs(); st = await state(P);
+  ok(z.pos === 3 && !z.busy && z.looks.join() === 'ball' && z.picks === 6 && /[&]zip=3/.test(st.address), 'it lands one zip on: a ball with a hole, six edges left round its rim');
+  await P.tap('#zip-next'); await P.waitForTimeout(200); await P.tap('#zip-next'); await P.waitForTimeout(200);
+  z = await zs();
+  ok(z.busy && z.plays === 5, 'a press while a zip is still in motion lands it and starts the next');
+  await landed(); z = await zs();
+  ok(z.pos === 5 && z.looks.join() === 'ball' && z.picks === 2, 'three zips on: two holes, an edge on the rim of each (the two ends of the handle)', `(${z.cap.slice(0, 60)}…)`);
+  await P.tap('#zip-next'); await landed(); z = await zs();
+  g = await P.evaluate(() => ({ next: document.getElementById('zip-next').disabled, text: document.getElementById('zip-next').textContent.trim(), count: document.getElementById('zip-count').textContent, capFits: document.getElementById('zip-cap').scrollHeight <= document.getElementById('zip-cap').clientHeight + 1 }));
+  ok(z.pos === 6 && z.done && z.picks === 0 && z.kinds.join() === 'cap,cap,cap,handle' && z.counts.length === 1 && z.counts[0].o === 1 && z.counts[0].star === 0 && g.next && /^All zipped/.test(g.text) && g.count === '6 of 6' && /Nothing is left to zip\. A torus with two cone points of order 3\.$/.test(z.cap) && g.capFits, 'the last zip joins the two holes by the handle: a torus, nothing left to zip, and the page says so', `(${z.cap.slice(-70)})`);
+  const plays0 = z.plays;
+  await P.tap('#zip-back'); await P.waitForTimeout(250);
+  z = await zs();
+  ok(z.busy && z.plays === plays0 + 1, 'Unzip plays the last zip backwards');
+  await landed(); z = await zs();
+  ok(z.pos === 5 && z.picks === 2 && !z.done, 'and lands one zip back');
+  await P.keyboard.press('ArrowLeft'); await landed(); z = await zs();
+  const afterLeft = z.pos;
+  await P.keyboard.press('ArrowRight'); await landed(); z = await zs();
+  ok(afterLeft === 4 && z.pos === 5, 'the arrow keys step back and forward');
+  await P.evaluate(() => window.fn.zip.to(2)); await landed();
+  const plays1 = (await zs()).plays;
+  await P.tap('#zip-back'); await P.waitForTimeout(300);
+  z = await zs();
+  const backBusy = z.busy && z.plays === plays1 + 1;
+  await landed(); z = await zs(); lb = await labs();
+  const back1 = z.pos === 1 && z.phase === 'pieces' && z.apart === 1 && lb.map((l) => l.t).join(' ') === '3 3 o' && /^The wedges are zipped to the middle\./.test(z.cap);
+  await P.tap('#zip-back'); await landed(); z = await zs(); st = await state(P);
+  lay = layOf(z.shapes, wh);
+  g = await P.evaluate(() => ({ back: document.getElementById('zip-back').disabled, count: document.getElementById('zip-count').textContent }));
+  ok(backBusy && back1 && z.pos === 0 && z.apart === 3 && lay.overlaps === 0 && lay.inside && g.back && g.count === '0 of 6' && /^Four pieces:/.test(z.cap) && /[&]zip=0/.test(st.address), 'Unzip takes the patch apart again: first the handle\'s piece leaves the middle, then the wedges, and it is the pieces it opened on');
+  await P.evaluate(() => window.fn.zip.to(6)); await landed();
+  await P.tap('#zip-first'); await landed(); z = await zs();
+  ok(z.pos === 0 && z.phase === 'pieces' && z.apart === 3 && z.looks.length === 0 && !z.busy, 'the round arrow starts over: the pieces');
+  await P.keyboard.press('Escape'); await P.waitForFunction(() => document.getElementById('zipview').hidden); await waitFrames(P, 2);
+  g = await P.evaluate(() => ({ hidden: document.getElementById('zipview').hidden, focus: document.activeElement && document.activeElement.id, cls: document.documentElement.classList.contains('zip-open') }));
+  st = await state(P);
+  ok(g.hidden && !g.cls && g.focus === 'zip-open' && !/zip=/.test(st.address) && st.main === 'surface', 'Escape closes it: the page is as it was, with the keyboard on the button it came from', `(${st.address})`);
+  await xc.close();
+}, 24);
+
+section('Zip it up: addresses, viewer band, and 20 surfaces', async () => {
+  const phone = { viewport: { width: 448, height: 900 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+  let { ctx: xc, page: P } = await open({ ...phone, colorScheme: 'dark' }, 'k=333*&tab=surface&zip=4', true, true);
+  const zs = () => P.evaluate(() => window.fn.zip.state());
+  const landed = async () => { await P.waitForFunction(() => !window.fn.zip.state().busy, null, { timeout: 30000 }); await waitFrames(P, 2); };
+  const labs = () => P.evaluate(() => { const c = document.getElementById('zipc').getBoundingClientRect(); return [...document.getElementById('zip-labels').children].filter((x) => x.textContent && getComputedStyle(x).display !== 'none').map((x) => { const r = x.getBoundingClientRect(); return { t: x.textContent, x: r.left + r.width / 2 - c.left, y: r.top + r.height / 2 - c.top }; }); });
+  const box = () => P.evaluate(() => { const r = document.getElementById('zipc').getBoundingClientRect(); return [r.width, r.height]; });
+  await P.waitForFunction(() => { const z = window.fn.zip.state(); return z.open && z.drawn && !z.busy; }); await waitFrames(P, 2);
+  let z = await zs();
+  ok(z.open && z.pos === 4 && z.steps === 6 && z.pre === 2 && z.word === 'P P- Q Q- R R- h m! h-' && z.looks.join() === 'ball', 'a page opened on an address that names a step opens the view there (333∗: its pieces together, and two zips on)', `(${z.word})`);
+  await P.tap('#zip-next'); await landed(); await P.tap('#zip-next'); await landed();
+  z = await zs();
+  ok(z.done && z.counts[0].o === 0 && z.counts[0].star === 1 && /its rim is the mirror\./.test(z.cap), 'zipped up it is a disc: the seam leaves a hole whose rim is the mirror', `(${z.cap.slice(0, 80)}…)`);
+  let g = await P.evaluate(() => { const c = document.getElementById('zipc'), root = document.getElementById('zipview'); return { bg: getComputedStyle(root).backgroundColor, w: c.width }; });
+  ok(/\d+/.test(g.bg) && g.bg.match(/\d+/g).slice(0, 3).every((v) => Number(v) < 80) && g.w > 100, 'in night mode the view is dark too', `(${g.bg})`);
+  await P.evaluate(() => { location.hash = 'k=333*&tab=surface&zip=1'; }); await P.waitForFunction(() => { const z = window.fn.zip.state(); return z.open && z.pos === 1 && z.drawn && !z.busy; }); await waitFrames(P, 2);
+  z = await zs(); let lb = await labs(); let wh = await box(); let lay = layOf(z.shapes, wh);
+  ok(z.open && z.pos === 1 && z.phase === 'pieces' && z.pieces === 5 && z.apart === 1 && z.pieceWords.join(' | ') === 'P P- c1 | Q Q- c2 | R R- c3 | h m! h- c4 | c1- c2- c3- c4-' && lb.map((l) => l.t).join(' ') === '3 3 3 ∗' && lay.inside && /^The wedges are zipped to the middle\./.test(z.cap), 'and an address may name a step of the putting together: 333∗ with its three wedges on the middle and the mirror\'s band still apart', `(${z.pieceWords.join(' | ')})`);
+  await xc.close();
+  ({ ctx: xc, page: P } = await open(phone, 'k=oo&tab=surface&zip=0', true, true));
+  await P.waitForFunction(() => { const z = window.fn.zip.state(); return z.open && z.drawn && !z.busy; }); await waitFrames(P, 2);
+  z = await zs(); lb = await labs(); wh = await box(); lay = layOf(z.shapes, wh);
+  ok(z.open && z.phase === 'pieces' && z.pieces === 2 && z.pre === 1 && z.steps === 5 && z.shapes.map((q) => q.length).join() === '5,5' && lay.overlaps === 0 && lay.inside && lb.map((l) => l.t).join(' ') === 'o₁ o₂' && /^Two pieces: two five-sided pieces for the handles\. First the two are zipped together, gray edge to gray edge\.$/.test(z.cap), 'two pieces alone have no middle (oo): two five-sided pieces, side by side', `(${z.pieceWords.join(' | ')})`);
+  await P.tap('#zip-next'); await landed(); z = await zs();
+  ok(z.pos === 1 && z.phase === 'patch' && z.looks.join() === 'poly' && z.picks === 8 && /^The two pieces are zipped together: one seam, and it is gone\. Now it is one patch, a polygon with eight edges/.test(z.cap), 'one press zips the two together, and it is the one patch of oo', `(${z.word})`);
+  await xc.close();
+  for (const tall of [900, 700]) {
+    ({ ctx: xc, page: P } = await open({ ...phone, viewport: { width: 448, height: tall } }, 'k=o33&tab=surface', true, true));
     await rest(P);
-    let g = await P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), b = document.getElementById('toy'), t = r('#toy'), h = r('.title-row h1'), row = r('.title-row'); return { text: b.textContent.trim(), pressed: b.getAttribute('aria-pressed'), title: b.title, mid: Math.abs((t.top + t.bottom) / 2 - (h.top + h.bottom) / 2), inScreen: t.left >= 0 && t.right <= window.innerWidth && t.top >= 0, size: [t.width, t.height], oneLine: h.height < 34, rowH: row.height, afterTitle: t.left > h.right }; });
-    let full = await lie(P), st = await state(P);
-    ok(g.text === 'toy' && g.pressed === 'false' && g.mid < 6 && g.inScreen && g.afterTitle && g.size[0] >= 40 && g.size[1] >= 36 && g.oneLine && /one screen/.test(g.title), 'the main screen has the word "toy" in the title\'s row, large enough for a finger, and the title keeps to one line', `(${Math.round(g.size[0])} by ${Math.round(g.size[1])} px; the row ${Math.round(g.rowH)} px tall)`);
-    ok(!st.toy && !full.cls && !/toy/.test(st.address) && (await kept(P)) === null && (await rowOf(P)).lines > 1, 'until it is pressed the page is the full one: its surfaces on several lines, no word of the toy in the address, nothing kept on the device');
-    {
-      const { ctx: nc, page: N } = await open({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, '', true, true);
-      const n = await N.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), h = r('.title-row h1'), t = r('#toy'), last = r('#theme'); return { oneLine: h.height < 34, rowH: r('.title-row').height, inScreen: t.right <= window.innerWidth && last.right <= window.innerWidth, sw: document.documentElement.scrollWidth, vw: window.innerWidth }; });
-      ok(n.oneLine && n.rowH <= 37 && n.inScreen && n.sw <= n.vw, 'a phone 360 px wide: the title, the scissors, the word and the two icons stand on one line (the title took two there before)', `(the row ${Math.round(n.rowH)} px tall)`);
-      await nc.close();
-    }
-    // pressed
-    await P.tap('#toy'); await rest(P);
-    st = await state(P);
-    let t0 = await lie(P);
-    ok(st.toy && t0.cls && /[&]toy=1$/.test(st.address) && (await kept(P)) === '1' && (await P.getAttribute('#toy', 'aria-pressed')) === 'true', 'pressed, the page is a toy: the word is lit, the address ends in toy=1, and the device keeps the choice', `(${st.address})`);
-    ok(still(t0) && t0.out.length === 0, 'nothing of it scrolls, and everything shown is inside the screen', `(${t0.seen.length} controls${t0.out.length ? '; outside: ' + t0.out.join(' ') : ''})`);
-    ok(Math.abs(t0.slot.w - t0.slot.h) < 1 && t0.slot.w >= 448 - 20 && t0.slot.w >= full.slot.w, 'the picture is square and as wide as the screen', `(${px(t0.slot)}; on the full page ${px(full.slot)})`);
-    g = await P.evaluate(() => { const h = document.querySelector('.lane-hint'), n = document.getElementById('notes'); return { hint: !!h && getComputedStyle(h).display !== 'none', notes: getComputedStyle(n).display, html: getComputedStyle(document.documentElement).overflowY }; });
-    ok(!g.hint && g.notes === 'none' && g.html === 'hidden', 'no word "scroll" stands beside the picture, and the notes are not in the page');
-    let row = await rowOf(P);
-    ok(row.lines === 1 && row.slides && row.inSight && row.pressed === '234567' && row.h < 50, 'the surfaces stand in one row that slides, and the surface that is up is in sight in it', `(the row ${Math.round(row.h)} px tall, slid ${Math.round(row.at)} px)`);
-    await P.evaluate(() => document.querySelector('.chip[data-sig="222f"]').click()); await rest(P);
-    row = await rowOf(P);
-    ok((await state(P)).sig === '222f' && row.inSight && row.at > 200, 'a surface from the far end of the row, when it comes up, is brought into sight', `(slid ${Math.round(row.at)} px)`);
-    await P.tap('.chip[data-sig="234567"]'); await rest(P);
-    row = await rowOf(P);
-    ok((await state(P)).sig === '234567' && row.inSight, 'a tap on a chip of the row brings that surface up, as on the full page');
-    // the scissors
-    const plain = await lie(P);
-    await P.tap('#dec'); await rest(P);
-    let d0 = await lie(P);
-    ok(still(d0) && d0.out.length === 0 && !!d0.bench && !!d0.cards, 'the scissors bring the features, what the page says and the cuts, all on the screen: nothing scrolls', `(${d0.seen.length} controls; the cuts' box ends ${Math.round(d0.H - d0.cards.b)} px above the foot of the screen)`);
-    ok(sameBox(plain.slot, d0.slot), 'and on a screen this tall the picture is not moved or resized by them', `(${px(d0.slot)})`);
-    g = await P.evaluate(() => { const fs = [...document.querySelectorAll('#feats .feat')], sub = document.getElementById('sub3').getBoundingClientRect(), e = document.querySelector('#cards .empty'); return { lines: new Set(fs.map((f) => Math.round(f.getBoundingClientRect().top))).size, n: fs.length, subH: sub.height, empty: e ? e.textContent : '' }; });
-    ok(g.lines === 1 && g.n === 6 && g.subH <= 22 && /No cuts yet/.test(g.empty), 'the features stand in one row, what to tap is one line, and the cuts\' box says that there is no cut yet');
-    // a tap lands where the finger is
-    {
-      const a = await discAt(P, 2);
-      await P.touchscreen.tap(a[0], a[1]); await P.waitForTimeout(250);
-      ok((await state(P)).sel.join() === 'f2', 'a tap on a cone point in the picture, which is larger and stands higher than on the full page, lands on it');
-      await P.evaluate(() => window.fn.choose(null)); await P.waitForTimeout(100);
-    }
-    // cuts
-    await cutPair(P, 'f0', 'f1');
-    st = await state(P);
-    let d1 = await lie(P), cs = await cardsOf(P);
-    ok(st.cuts.length === 1 && cs.length === 1 && cs[0].open && cs[0].rows === 2 && cs[0].join && cs[0].parts && st.open === cs[0].id, 'a cut: its card is open, with its Length, its Twist and Join', `(cut ${cs[0].no})`);
-    ok(sameBox(d0.slot, d1.slot) && sameBox(d0.cards, d1.cards) && sameBox(d0.bench, d1.bench) && still(d1) && d1.out.length === 0, 'and nothing on the screen has moved for it: the picture, the features\' box and the cuts\' box are where they were', `(the cuts' box ${px(d1.cards)})`);
-    await cutPair(P, 'f2', 'f3'); await cutPair(P, 'f4', 'f5');
-    st = await state(P);
-    let d3 = await lie(P);
-    cs = await cardsOf(P);
-    ok(st.cuts.length === 3 && cs.filter((c) => c.open).length === 1 && cs.filter((c) => !c.open).every((c) => !c.parts && c.rows === 0 && !c.join && c.headW < 60 && c.expanded === 'false') && new Set(cs.map((c) => Math.round(c.top))).size === 1, 'three cuts: the cards stand side by side on one line, the last made open and the other two as their numbers only', `(${cs.map((c) => c.no + (c.open ? ' open' : '')).join(', ')})`);
-    ok(sameBox(d0.slot, d3.slot) && sameBox(d0.cards, d3.cards) && sameBox(d0.status, d3.status) && still(d3) && d3.out.length === 0, 'the whole page, cut into pairs of pants, is on one screen, and three cuts moved nothing', `(the picture ${px(d3.slot)}; what the page says ${Math.round(d3.status.h)} px tall throughout)`);
-    {
-      const was = cs.find((c) => c.open).id, other = cs.find((c) => !c.open).id;
-      await P.tap(`.card[data-cut="${other}"] .card-pick`); await P.waitForTimeout(200);
-      st = await state(P); cs = await cardsOf(P);
-      const d = await lie(P);
-      ok(st.open === other && cs.find((c) => c.id === other).rows === 2 && cs.find((c) => c.id === was).rows === 0 && st.sel.length === 0 && sameBox(d3.cards, d.cards) && sameBox(d3.slot, d.slot), 'a tap on a number opens that cut\'s card and shuts the other, chooses nothing, and moves nothing', `(cut ${cs.find((c) => c.open).no} open)`);
-      await P.tap(`.card[data-cut="${other}"] .card-pick`); await P.waitForTimeout(200);
-      st = await state(P);
-      ok(st.sel.length === 1 && st.open === other, 'a tap on the open card\'s head chooses, as it does on the full page (a cut that is used up: the cut round it)', `(${st.sel.join()})`);
-      await P.evaluate(() => window.fn.choose(null)); await P.waitForTimeout(100);
-      // (its Length under the hand: the words change, and nothing moves)
-      const before = await lie(P), len0 = (await state(P)).cuts.find((c) => c.id === other).len;
-      const len1 = await P.evaluate((v) => { const el = document.querySelector('#cards .card[data-open="1"] input[type=range]'); el.value = String(Number(el.value) + v); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return Number(el.value); }, -0.4);
-      await rest(P);
-      const after = await lie(P);
-      ok(Math.abs((await state(P)).cuts.find((c) => c.id === other).len - len0) > 0.05 && sameBox(before.slot, after.slot) && sameBox(before.bench, after.bench) && sameBox(before.cards, after.cards) && sameBox(before.status, after.status) && still(after), 'its Length moved: the surface changes, and no box on the screen moves or changes its size', `(length ${len0.toFixed(2)} to ${len1.toFixed(2)})`);
-      await P.tap('#cards .card[data-open="1"] .join'); await rest(P);
-      st = await state(P); cs = await cardsOf(P);
-      const dj = await lie(P);
-      ok(st.cuts.length === 2 && cs.filter((c) => c.open).length === 1 && sameBox(d3.cards, dj.cards) && sameBox(d3.slot, dj.slot) && still(dj), 'Join on the open card: two cuts are left, one of them open, and again nothing moved');
-    }
-    // what the ⓘ and the "?" say lies over the picture
-    {
-      const before = await lie(P);
-      await P.tap('#info-btn'); await P.waitForTimeout(250);
-      let o = await P.evaluate(() => { const el = document.getElementById('info'), r = el.getBoundingClientRect(), s = document.getElementById('slot-main').getBoundingClientRect(); return { pos: getComputedStyle(el).position, over: r.top < s.bottom - 20 && r.bottom <= s.bottom + 12 && r.top >= s.top, inScreen: r.left >= 0 && r.right <= window.innerWidth, text: el.innerText.length }; });
-      let now = await lie(P);
-      ok((await state(P)).info && o.pos === 'absolute' && o.over && o.inScreen && o.text > 80 && sameBox(before.slot, now.slot) && sameBox(before.cards, now.cards) && still(now), 'the ⓘ: what this surface is comes up over the foot of the picture, and pushes nothing');
-      await P.touchscreen.tap(now.slot.x + 14, now.slot.y + 14); await P.waitForTimeout(250);
-      st = await state(P);
-      ok(!st.info && st.sel.length === 0, 'a touch on the picture puts it away');
-      await P.tap('#about-btn'); await P.waitForTimeout(250);
-      o = await P.evaluate(() => { const el = document.getElementById('about'), r = el.getBoundingClientRect(), s = document.getElementById('slot-main').getBoundingClientRect(); return { shown: !el.hidden && r.height > 0, pos: getComputedStyle(el).position, over: r.bottom > s.top + 20, inScreen: r.left >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight, text: el.innerText }; });
-      now = await lie(P);
-      ok(o.shown && o.pos === 'absolute' && o.over && o.inScreen && /toy/.test(o.text) && sameBox(before.slot, now.slot) && still(now), 'the "?": the paragraph comes down over the surfaces and the picture, pushes nothing, and says what the word "toy" does');
-      await P.touchscreen.tap(now.slot.r - 14, now.slot.b - 14); await P.waitForTimeout(250);
-      ok((await state(P)).about === false, 'a touch beside it puts it away');
-      await P.tap('#about-btn'); await P.waitForTimeout(200);
-      await P.tap('#about-more'); await P.waitForTimeout(300);
-      st = await state(P);
-      o = await P.evaluate(() => { const n = document.getElementById('notes'), r = n.getBoundingClientRect(), c = document.getElementById('notes-close').getBoundingClientRect(); n.scrollTop = 300; return { open: n.open, pos: getComputedStyle(n).position, covers: r.left <= 0.5 && r.top <= 0.5 && r.right >= window.innerWidth - 0.5 && r.bottom >= window.innerHeight - 0.5, scrolls: n.scrollHeight > n.clientHeight + 200, at: n.scrollTop, close: c.width >= 36 && c.top >= 0 && c.right <= window.innerWidth, toyText: /Toy/.test(n.innerText), page: window.scrollY }; });
-      ok(st.notes && !st.about && o.open && o.pos === 'fixed' && o.covers && o.scrolls && o.at === 300 && o.close && o.toyText && o.page === 0, 'its last words, "What is drawn": the notes come up over the whole page and scroll in themselves, with a button to close them; the page under them does not move');
-      await P.tap('#notes-close'); await P.waitForTimeout(250);
-      now = await lie(P);
-      ok(!(await state(P)).notes && (await P.evaluate(() => getComputedStyle(document.getElementById('notes')).display)) === 'none' && sameBox(before.slot, now.slot) && still(now), 'the button puts them away, and the page is as it was');
-      await P.evaluate(() => { document.getElementById('about-btn').click(); document.getElementById('about-more').click(); }); await P.waitForTimeout(250);
-      const up = (await state(P)).notes;
-      await P.keyboard.press('Escape'); await P.waitForTimeout(250);
-      ok(up && !(await state(P)).notes && (await state(P)).cuts.length === 2, 'and so does Escape');
-    }
-    // the surface, and Zip it up
-    await P.tap('#tab-surface'); await rest(P);
-    st = await state(P);
-    let s1 = await lie(P);
-    ok(st.main === 'surface' && /tab=surface/.test(st.address) && /[&]toy=1$/.test(st.address) && still(s1) && s1.out.length === 0 && s1.seen.includes('zip-open') && sameBox(d3.slot, s1.slot), 'Surface: the figure stands where the pattern stood, with Zip it up on it; still one screen', `(${st.address.replace(/^.*[&]c=[^&]*/, '…')})`);
-    {
-      const a = await spikeAt(P, 3) || await spikeAt(P, 2) || await spikeAt(P, 5);
-      if (a) { await P.touchscreen.tap(a[0], a[1]); await P.waitForTimeout(300); }
-      ok(!!a && (await state(P)).sel.length === 1, 'a tap on a cone point of the figure lands on it', `(${(await state(P)).sel.join()})`);
-      await P.evaluate(() => window.fn.choose(null)); await P.waitForTimeout(100);
-    }
-    await P.tap('#zip-open'); await P.waitForTimeout(700);
-    g = await P.evaluate(() => { const z = window.fn.zip.state(), r = document.getElementById('zipview').getBoundingClientRect(); return { open: z.open, covers: r.top <= 0.5 && r.bottom >= window.innerHeight - 0.5, address: window.fn.state().address }; });
-    ok(g.open && g.covers && /toy=1[&]zip=0$/.test(g.address), 'Zip it up opens over the toy as over the full page', `(${g.address.replace(/^.*[&]c=[^&]*/, '…')})`);
-    await P.tap('#zip-close'); await P.waitForTimeout(400);
-    s1 = await lie(P);
-    ok(!(await P.evaluate(() => window.fn.zip.state().open)) && (await state(P)).toy && still(s1) && s1.out.length === 0, 'and closed, the toy is as it was');
-    await P.tap('#tab-pattern'); await rest(P);
-    // night
-    await P.tap('#theme'); await P.waitForTimeout(400);
-    ok((await state(P)).dark && (await inked(P, 'c2')) > 12 && still(await lie(P)), 'night mode: the toy paints, and is still one screen');
-    await P.tap('#theme'); await P.waitForTimeout(300);
-
-    // the address and the device
-    {
-      const P2 = await xc.newPage();
-      P2.on('pageerror', (e) => errors.push('toy: ' + e.message));
-      const go = async (tail) => { await P2.goto('about:blank'); await P2.goto(base + tail, { waitUntil: 'load' }); await P2.waitForFunction(() => window.fn && window.fn.state); await P2.waitForTimeout(500); };
-      await go('');
-      let s2 = await state(P2), l2 = await lie(P2);
-      ok(s2.toy && s2.sig === '3333' && /[&]toy=1$/.test(s2.address) && still(l2) && l2.out.length === 0, 'the page opened afresh on this device, at its bare address, is a toy: the device remembers', `(${s2.address})`);
-      await go('#k=o33&toy=0');
-      s2 = await state(P2);
-      ok(!s2.toy && s2.sig === 'o33' && !/toy/.test(s2.address) && (await kept(P2)) === '1', 'an address that says toy=0 opens the full page all the same, and leaves what the device keeps alone');
-      await P2.evaluate(() => { location.hash = 'k=2345&toy=1'; }); await P2.waitForTimeout(600);
-      s2 = await state(P2);
-      ok(s2.toy && s2.sig === '2345', 'an address handed to the open page (as the viewer round a framed page does) is read for the toy too: toy=1 makes it one');
-      await P2.evaluate(() => { location.hash = 'k=2345&toy=0'; }); await P2.waitForTimeout(600);
-      ok(!(await state(P2)).toy, 'and toy=0 the full page again');
-      await P2.close();
-    }
-    await P.tap('#toy'); await rest(P);
-    st = await state(P);
-    const back = await lie(P);
-    ok(!st.toy && !back.cls && !/toy/.test(st.address) && (await kept(P)) === null && (await rowOf(P)).lines > 1 && Math.abs(back.slot.w - full.slot.w) < 1 && st.cuts.length === 2, 'pressed again, the word gives the full page back, with what was cut: the surfaces on their lines, the picture as wide as it was there, and nothing kept on the device', `(the picture ${px(back.slot)})`);
-    g = await P.evaluate(() => { const picks = [...document.querySelectorAll('#cards .card-pick')], cards = [...document.querySelectorAll('#cards .card')]; return { rows: cards.every((c) => [...c.querySelectorAll('.row')].every((r) => r.getClientRects().length > 0)), noExpanded: picks.every((p) => !p.hasAttribute('aria-expanded')), n: cards.length }; });
-    ok(g.n === 2 && g.rows && g.noExpanded, 'and there every card shows its sliders again');
+    await P.evaluate(() => { const d = document.createElement('div'); d.setAttribute('data-ss-chrome', '1'); d.setAttribute('data-ss-colophon', ''); d.style.cssText = 'position:sticky;bottom:0;z-index:2147483000;pointer-events:none;height:50px;line-height:50px;text-align:center;font-size:13px'; d.textContent = 'Made by asking an agent'; document.body.appendChild(d); });
+    await P.tap('#zip-open'); await P.waitForFunction(() => { const z = window.fn.zip.state(); return z.open && z.drawn && !z.busy; }); await waitFrames(P, 2);
+    z = await zs();
+    g = await P.evaluate(() => { const r = (el) => el.getBoundingClientRect(), band = r(document.querySelector('[data-ss-colophon]')), ids = ['zip-first', 'zip-back', 'zip-next', 'zip-more', 'zip-cap']; return { band: [band.top, band.bottom].map(Math.round), low: Math.round(Math.max(...ids.map((id) => r(document.getElementById(id)).bottom))), stage: Math.round(r(document.getElementById('zip-stage')).height), ih: innerHeight, foot: getComputedStyle(document.documentElement).getPropertyValue('--host-foot').trim() }; });
+    ok(z.open && z.drawn && g.band[0] < g.ih && g.low <= g.band[0] + 1 && g.stage > 200, `the view ends above the band Spacesheep's viewer lays over the foot of a framed page: Zip and Unzip are clear of it (a screen ${tall} px tall)`, `(the row ends at ${g.low}, the band begins at ${g.band[0]}; the picture is ${g.stage} px tall; --host-foot ${g.foot})`);
     await xc.close();
-
-    // a link, on a device that never pressed the word
-    {
-      const { ctx: lc, page: L } = await open(phone, 'k=o33&toy=1', true, true);
-      await rest(L);
-      const s = await state(L), l = await lie(L);
-      ok(s.toy && s.sig === 'o33' && still(l) && l.out.length === 0 && (await kept(L)) === null, 'a link that ends in toy=1 opens the page as a toy on any device, and the device keeps nothing for it', `(${s.address})`);
-      await lc.close();
-      const { ctx: bc, page: B } = await open(phone, 'toy', true, true);
-      const b = await state(B);
-      ok(b.toy && b.sig === '3333' && /^k=3333.*[&]toy=1$/.test(b.address), '#toy alone asks for it too, on the surface the page opens with', `(${b.address})`);
-      await bc.close();
-      const qc = await browser.newContext(phone), Q = await qc.newPage();
-      Q.on('pageerror', (e) => errors.push('toy: ' + e.message));
-      await Q.goto(base + (base.includes('?') ? '&' : '?') + 'toy', { waitUntil: 'load' });
-      await Q.waitForFunction(() => window.fn && window.fn.state); await Q.waitForTimeout(500);
-      const q0 = await state(Q), had = await Q.evaluate(() => /(^|[?&])toy($|[&=])/.test(location.search));
-      await Q.tap('#toy'); await rest(Q);
-      const q1 = await state(Q), has = await Q.evaluate(() => /(^|[?&])toy($|[&=])/.test(location.search));
-      ok(q0.toy && had && !q1.toy && !has, '?toy asks for it as well; and when the word is then pressed, the ?toy leaves the address, so that the page does not open as a toy again');
-      await qc.close();
-    }
-
-    // the viewer's band: a framed page has it at the foot of the screen
-    {
-      const cut3 = 'k=234567&p=01a.b45.23c.cba&c=3.53323_0_1/4.29601_0_3/4.18903_0_2&toy=1';
-      const { ctx: vc, page: V } = await open({ viewport: { width: 448, height: 800 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, cut3, true, true);
-      await addBand(V); await rest(V);
-      let v = await lie(V);
-      ok(v.toy && (await state(V)).cuts.length === 3 && still(v) && v.out.length === 0 && v.band.h >= 49.5 && Math.abs(v.band.b - v.H) < 1 && v.cards.b <= v.band.y + 0.5, 'with the band Spacesheep\'s viewer adds at the foot of a framed page: the band keeps its room, and the whole toy, with three cuts, ends above it', `(the band from ${Math.round(v.band.y)} px of ${v.H}; the cuts' box ends at ${Math.round(v.cards.b)})`);
-      ok(v.slot.h < v.slot.w - 20 && v.slot.h >= 140 && v.slot.w >= 448 - 20, 'on a screen this short the picture gives way, and nothing else does', `(${px(v.slot)})`);
-      await V.evaluate(() => { document.getElementById('about-btn').click(); document.getElementById('about-more').click(); }); await V.waitForTimeout(300);
-      g = await V.evaluate(() => { const n = document.getElementById('notes').getBoundingClientRect(), b = document.querySelector('[data-ss-colophon]').getBoundingClientRect(); return { sheet: n.bottom, band: b.top }; });
-      ok((await state(V)).notes && g.sheet <= g.band + 0.5 && g.sheet > g.band - 2, 'and the notes\' sheet ends at the band\'s head: no line of it is read through the band', `(the sheet ends at ${Math.round(g.sheet)}, the band begins at ${Math.round(g.band)})`);
-      await vc.close();
-      const { ctx: mc, page: M } = await open({ viewport: { width: 360, height: 640 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, cut3, true, true);
-      await addBand(M); await rest(M);
-      v = await lie(M);
-      ok(still(v) && v.out.length === 0 && v.slot.h >= 140, 'a small phone, 360 by 640 px, with the band: still one screen, the picture smaller', `(${px(v.slot)})`);
-      await mc.close();
-      const { ctx: tc, page: T } = await open({ viewport: { width: 360, height: 470 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, cut3, true, true);
-      await rest(T);
-      v = await lie(T);
-      g = await T.evaluate(() => { const app = document.querySelector('.app'); app.scrollTop = 1e5; const c = document.getElementById('cards').getBoundingClientRect(); return { at: app.scrollTop, cards: c.bottom, H: window.innerHeight }; });
-      ok(!v.docScrolls && v.appScrolls && g.at > 0 && g.cards <= g.H + 0.5 && Math.abs(v.slot.h - 140) < 1, 'a screen too small for the least of everything (360 by 470 px): the picture keeps its least height and the page scrolls in itself, so the cuts can still be reached', `(scrolled ${Math.round(g.at)} px; the picture ${px(v.slot)})`);
-      await tc.close();
-    }
-
-    // a wide screen, and a phone held sideways
-    {
-      const cut3 = 'k=234567&p=01a.b45.23c.cba&c=3.53323_0_1/4.29601_0_3/4.18903_0_2&toy=1';
-      const { ctx: wc, page: W } = await open({ viewport: { width: 1280, height: 800 } }, cut3, true, true);
-      await rest(W);
-      let w = await lie(W);
-      const wr = await rowOf(W);
-      g = await W.evaluate(() => { const s = document.getElementById('slot-small').getBoundingClientRect(), c = document.getElementById('cards').getBoundingClientRect(), win = document.getElementById('win').getBoundingClientRect(); return { small: s.width > 200 && s.height > 150 && s.left >= win.right, under: c.top >= s.bottom - 1, beside: c.left >= win.right }; });
-      ok(w.toy && still(w) && w.out.length === 0 && wr.lines > 1 && !wr.slides && g.small && g.under && g.beside, 'a wide screen: the toy is one screen there too; the surfaces wrap (there is room), the other picture stands beside the main one and the cuts under it', `(the picture ${px(w.slot)})`);
-      await W.setViewportSize({ width: 800, height: 700 }); await W.waitForTimeout(400);
-      const r0 = await rowOf(W);
-      await W.mouse.move(400, 70); await W.mouse.wheel(0, 240); await W.waitForTimeout(250);
-      const r1 = await rowOf(W);
-      w = await lie(W);
-      ok(r0.lines === 1 && r0.slides && r1.at > r0.at + 100 && still(w) && (await W.evaluate(() => window.scrollY)) === 0, 'a narrower window with a mouse: the surfaces are one row again, and the wheel, which only goes up and down, slides it', `(from ${Math.round(r0.at)} to ${Math.round(r1.at)} px)`);
-      await wc.close();
-      const { ctx: sc2, page: S2 } = await open({ viewport: { width: 880, height: 448 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, cut3, true, true);
-      await rest(S2);
-      const s = await lie(S2);
-      ok(still(s) && s.out.length === 0 && s.cards.x >= s.win.r - 1 && s.slot.h >= 110, 'a phone held sideways: the cuts stand beside the picture, and it is still one screen', `(the picture ${px(s.slot)}; the cuts' box ${px(s.cards)})`);
-      await sc2.close();
-    }
-
-    // the simplified page is never a toy
-    if (simpleUrl) {
-      const sx = await browser.newContext({ viewport: { width: 448, height: 880 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }), SP = await sx.newPage();
-      SP.on('pageerror', (e) => errors.push('toy, simple: ' + e.message));
-      await SP.goto(simpleUrl + '#toy=1', { waitUntil: 'load' });
-      await SP.waitForFunction(() => window.fn && window.fn.state); await SP.waitForTimeout(400);
-      const r = await SP.evaluate(() => { window.fn.setToy(true, true); return { toy: window.fn.state().toy, cls: document.documentElement.classList.contains('toy'), word: !!document.getElementById('toy'), address: window.fn.state().address }; });
-      ok(!r.toy && !r.cls && !r.word && !/toy/.test(r.address), 'the simplified page, "Pairs of pants", has no such word and is never a toy, whatever its address says');
-      await sx.close();
-    }
   }
-  // ---- the title's row (his note, Thu 3 Dec 2026: "the two icons, the question mark and the changing of night mode
-  // versus dark mode, I think it should be on the right. Where is the cut icon? Uh, stay on the left. So I want to make
-  // sure the cut is especially kind of like separate, not mixed in with the other icons.")
-  {
-    /** How the title's row lies: what stands in it, how far the scissors are from the title and from the next control, and where the row and its last control end. */
-    const titleRow = (pg) => pg.evaluate(() => {
-      const r = (q) => document.querySelector(q).getBoundingClientRect(), mid = (b) => (b.top + b.bottom) / 2;
-      const row = r('.title-row'), h = r('.title-row h1'), cut = r('#dec-top'), toy = r('#toy'), q = r('#about-btn'), th = r('#theme');
-      const app = document.querySelector('.app'), ab = app.getBoundingClientRect(), cs = getComputedStyle(app);
-      return {
-        order: [...document.querySelector('.title-row').children].filter((c) => /^(H1|BUTTON)$/.test(c.tagName) && c.getClientRects().length).map((c) => c.id || 'h1').join(' '),
-        afterTitle: cut.left - h.right, alone: Math.min(toy.left, q.left, th.left) - cut.right, between: [q.left - toy.right, th.left - q.right],
-        end: row.right - th.right, toScreen: window.innerWidth - th.right, toPage: (ab.right - parseFloat(cs.paddingRight)) - th.right,
-        level: Math.max(...[cut, toy, q, th].map((b) => Math.abs(mid(b) - mid(h)))), rowH: row.height, wide: document.documentElement.scrollWidth - window.innerWidth,
-      };
-    });
-    const says = (t) => `(the scissors ${Math.round(t.afterTitle)} px after the title and ${Math.round(t.alone)} px before the next control; the others ${t.between.map((d) => Math.round(d)).join(' and ')} px apart; the last ${Math.round(t.toScreen)} px from the screen's edge)`;
-    const phone = { viewport: { width: 448, height: 880 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+  ({ ctx: xc, page: P } = await open({ viewport: { width: 1280, height: 800 } }, 'k=3333', true, true));
+  const row = await P.evaluate(() => [...document.querySelectorAll('.chip')].map((b) => b.dataset.sig));
+  const bad = [], badLay = [], kinds = new Set();
+  let many = 0;
+  for (const sig of row) {
+    await P.click(`.chip[data-sig="${sig}"]`);
+    await P.waitForFunction((sig) => document.querySelector(`.chip[data-sig="${sig}"]`)?.getAttribute('aria-pressed') === 'true' && !window.fn.state().moving, sig);
+    const r = await P.evaluate(() => { window.fn.zip.open(0); const a = window.fn.zip.state(); const c = document.getElementById('zipc').getBoundingClientRect(); window.fn.zip.to(a.steps); const b = window.fn.zip.state(); window.fn.zip.close(); return { steps: a.steps, done: b.done, tooBig: b.tooBig, pos: b.pos, pre: a.pre, pieces: a.pieces, shapes: a.shapes, names: a.names, cap: a.cap, wh: [c.width, c.height] }; });
+    if (!r.done || r.tooBig || r.pos !== r.steps || !r.steps) bad.push(sig + ' ' + JSON.stringify({ steps: r.steps, done: r.done, tooBig: r.tooBig, pos: r.pos }));
+    if (r.pieces) { const l = layOf(r.shapes, r.wh); many++; if (r.shapes.length !== r.pieces || l.overlaps || !l.inside || l.gap < 8 || r.pre < 1 || !/^\w+ pieces: /.test(r.cap)) badLay.push(`${sig}: ${r.pieces} pieces, ${l.overlaps} overlap, ${l.inside ? 'in' : 'out of'} the picture, the nearest two ${l.gap.toFixed(0)} px apart`); kinds.add(r.pre); }
+    else if (r.pre !== 0 || !/^One patch: /.test(r.cap)) badLay.push(`${sig}: no pieces, but ${r.pre} steps before the patch`);
+  }
+  ok(row.length === 20 && bad.length === 0, 'every surface of the row has its patch, and zipped up pair by pair it is that surface', bad.join('; '));
+  ok(many >= 15 && badLay.length === 0, 'and every one of them with two features or more opens on its pieces: none overlaps another, all are in the picture', `(${many} of the ${row.length} open on pieces, put together in ${[...kinds].sort().join(' or ')} presses${badLay.length ? '; ' + badLay.join('; ') : ''})`);
+  await mainTab(P, 'surface'); await rest(P);
+  await P.click('#zip-open'); await P.waitForFunction(() => { const z = window.fn.zip.state(); return z.open && z.drawn && !z.busy; }); await waitFrames(P, 2);
+  g = await P.evaluate(() => { const r = (id) => document.getElementById(id).getBoundingClientRect(), root = r('zipview'), stg = r('zip-stage'), nav = r('zip-next'); const de = document.documentElement; return { covers: root.left <= 0 && root.top <= 0 && root.right >= innerWidth - 20 && root.bottom >= innerHeight, stage: stg.height, navIn: nav.bottom <= innerHeight, wide: stg.width, box: [root.left, root.top, root.right, root.bottom, de.clientWidth, de.clientHeight, innerWidth, innerHeight].map(Math.round).join(' ') }; });
+  ok(g.covers && g.navIn && g.stage > 400 && g.wide <= 980.5, 'on a wide screen it covers the page too, the picture and the row in a column down its middle', `(the picture ${g.wide} by ${Math.round(g.stage)} px; covers ${g.covers}, the row in sight ${g.navIn}; ${g.box})`);
+  await xc.close();
+}, 22);
 
-    // (his phone)
-    const { ctx: xc, page: P } = await open(phone, 'k=234567', true, true);
+// ---- his notes of Thu 3 Dec 2026: surface visualizer rotation and blur
+section('surface visualizer rotation and blur', async () => {
+  const FIG = 'k=234567&p=01a.a2b.b3c.c45&c=3.53323_-0.258_1/4.73155_0_0/4.29601_0_0&tab=surface';
+  const { page: R } = await open({ viewport: { width: 1280, height: 860 } }, FIG, true);
+  await rest(R);
+  const rb = await R.locator('#c3').boundingBox(), rx = Math.round(rb.x + rb.width / 2), ry = Math.round(rb.y + rb.height / 2);
+  const info = () => R.evaluate(() => window.fn.stage.blurInfo());
+  await R.mouse.move(rx, ry);
+  const q0 = await viewQ(R);
+  let prev = q0, gone = 0, elLo = 9, elHi = -9, flipped = false;
+  for (let i = 0; i < 35; i++) {
+    await R.mouse.wheel(0, -40); await R.waitForTimeout(30);
+    const got = await R.evaluate(() => ({ q: [...window.fn.stage.q, 1], el: window.fn.stage.view.el, roll: window.fn.stage.view.roll }));
+    gone += Math.hypot(...turnBy(prev, got.q)); prev = got.q; elLo = Math.min(elLo, got.el); elHi = Math.max(elHi, got.el); if (Math.abs(got.roll) > 3) flipped = true;
+  }
+  await rest(R);
+  const q1 = await viewQ(R);
+  gone += Math.hypot(...turnBy(prev, q1));
+  ok(Math.abs(gone - 6.3) < 5e-3 && near3(turnBy(q0, q1), [6.3 - 2 * Math.PI, 0, 0], 2e-3) && elHi > 1.4 && elLo < -1.4 && flipped, 'two fingers sliding up turn the figure over the top and on for as far as they slide, with no wall: a whole turn brings it back (on the way it is seen from above, upside down, and from below)', `(turned ${gone.toFixed(3)} in all, and stands ${Math.hypot(...turnBy(q0, q1)).toFixed(3)} from where it began; the elevation went from ${elLo.toFixed(2)} to ${elHi.toFixed(2)})`);
+  await R.click('#reset3'); await rest(R);
+  const m0 = await viewQ(R);
+  await R.mouse.move(rx, ry + 150); await R.mouse.down(); await R.mouse.move(rx, ry - 150, { steps: 30 });
+  const m1 = await viewQ(R);
+  await R.waitForTimeout(150); await R.mouse.up(); await rest(R);
+  const m2 = await viewQ(R);
+  ok(near3(turnBy(m0, m1), [-2.4, 0, 0], 1e-6) && Math.hypot(...turnBy(m1, m2)) < 1e-9 && (await state(R)).sel.length === 0, 'a mouse dragged 300 px up turns it 2.4 radians, under the pole and on, and it stays where a mouse at rest lets go', `(turned ${(-turnBy(m0, m1)[0]).toFixed(3)})`);
+  await R.click('#reset3'); await rest(R);
+  const w0 = await viewQ(R);
+  const fl = await R.evaluate(async () => {
+    const c3 = document.getElementById('c3'), box = c3.getBoundingClientRect(), cx = box.left + box.width / 2, cy = box.top + box.height / 2;
+    const wait = (ms) => new Promise((f) => setTimeout(f, ms)), fr = () => new Promise((f) => requestAnimationFrame(f)), q = () => [...window.fn.stage.q, 1];
+    const ev = (type, y) => c3.dispatchEvent(new PointerEvent(type, { pointerId: 73, pointerType: 'mouse', isPrimary: true, clientX: cx, clientY: cy + y, bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
+    const t0 = performance.now();
+    ev('pointerdown', 30);
+    for (;;) { await wait(4); const u = Math.min(1, (performance.now() - t0) / 100); if (u < 0.11) continue; ev('pointermove', 30 - 60 * u); if (u >= 1) break; }
+    const atLast = q();
+    ev('pointerup', -30);
+    const seen = [q()];
+    for (let i = 0; i < 900; i++) { await fr(); seen.push(q()); if (!window.fn.state().moving) break; }
+    return { atLast, seen, going: seen.length > 3 };
+  });
+  let ranOn = 0, sameWay = true;
+  for (let i = 1; i < fl.seen.length; i++) { const d = turnBy(fl.seen[i - 1], fl.seen[i]); ranOn += Math.hypot(...d); if (d[0] > 1e-9 || Math.abs(d[1]) > 1e-6 || Math.abs(d[2]) > 1e-6) sameWay = false; }
+  ok(near3(turnBy(w0, fl.atLast), [-0.48, 0, 0], 1e-9) && fl.going && sameWay && 0.48 + ranOn > 1.65 + 0.3 && (await state(R)).sel.length === 0, 'a mouse that lets go while it moves: the figure runs on the way it was going, over the top (a run used to end at the wall)', `(${(-turnBy(w0, fl.atLast)[0]).toFixed(3)} under the mouse and ${ranOn.toFixed(2)} more in ${fl.seen.length - 1} frames${sameWay ? '' : ', not all of it the same way'}; the wall stood 1.65 from where a page opens)`);
+  await R.click('#reset3'); await rest(R);
+  const k0 = await viewQ(R);
+  await R.focus('#c3');
+  for (let i = 0; i < 40; i++) await R.keyboard.press('ArrowUp');
+  await rest(R);
+  const k1 = await viewQ(R);
+  ok(near3(turnBy(k0, k1), [3.6 - 2 * Math.PI, 0, 0], 1e-6), 'the arrow keys turn it over the top too (forty steps up: 3.6 radians)', `(it stands ${Math.hypot(...turnBy(k0, k1)).toFixed(3)} from where it began: 2π less 3.6)`);
+  await R.click('#reset3'); await rest(R);
+  const c0 = await viewQ(R);
+  await R.mouse.move(rx + 50, ry); await R.mouse.down();
+  let half = null, lap1 = null;
+  for (let lap = 0; lap < 2; lap++) for (let i = 1; i <= 48; i++) {
+    const a = (2 * Math.PI * i) / 48;
+    await R.mouse.move(rx + Math.round(50 * Math.cos(a)), ry + Math.round(50 * Math.sin(a)));
+    if (lap === 0 && i === 24) half = await viewQ(R);
+    if (lap === 0 && i === 48) lap1 = await viewQ(R);
+  }
+  const lap2 = await viewQ(R);
+  await R.waitForTimeout(150); await R.mouse.up(); await rest(R);
+  const c1 = await viewQ(R);
+  ok(near3(turnBy(c0, half), [0, -0.8, 0], 1e-6) && Math.hypot(...turnBy(c0, lap1)) < 1e-9 && Math.hypot(...turnBy(c0, lap2)) < 1e-9 && Math.hypot(...turnBy(c0, c1)) < 1e-9, 'a mouse led round a circle brings the figure back as it stood: after one lap, after two, and when the hand, at rest, lets go (half way round the figure is turned by as far as the hand is from where it began)', `(half way: ${Math.hypot(...turnBy(c0, half)).toFixed(3)}; after one lap ${Math.hypot(...turnBy(c0, lap1)).toExponential(1)}, after two ${Math.hypot(...turnBy(c0, lap2)).toExponential(1)})`);
+  await R.mouse.move(rx - 60, ry + 40); await R.mouse.down(); await R.mouse.move(rx + 40, ry + 40, { steps: 10 }); await R.waitForTimeout(150); await R.mouse.up();
+  await R.mouse.move(rx, ry + 100); await R.mouse.down(); await R.mouse.move(rx, ry - 80, { steps: 12 }); await R.waitForTimeout(150); await R.mouse.up();
+  await rest(R); await R.waitForFunction(() => /&eye=([-\d.]+_){3}[-\d.]+(&|$)/.test(window.fn.state().address));
+  const adr = (await state(R)).address, eyeIn = /&eye=([-\d.]+)_([-\d.]+)_([-\d.]+)_([-\d.]+)(?:&|$)/.exec(adr), qa = await viewQ(R);
+  const R2 = (await open({ viewport: { width: 1280, height: 860 } }, adr, true)).page;
+  await rest(R2);
+  const qb = await viewQ(R2);
+  ok(!!eyeIn && Math.abs(Number(eyeIn[4])) > 0.05 && Math.hypot(...turnBy(qa, qb)) < 3e-3 && Math.abs(qa[4] - qb[4]) < 2e-3 && (await state(R2)).address === adr, 'a view that is not level has a fourth number in the address (how far the picture is turned about the line of sight), and a page opened on that address looks from there', `(${eyeIn ? 'eye=' + eyeIn.slice(1, 5).join('_') : adr}; the two views ${Math.hypot(...turnBy(qa, qb)).toExponential(1)} apart)`);
+  await R2.context().close();
+  const R3 = (await open({ viewport: { width: 1280, height: 860 } }, 'k=3333&p=01a.a23&c=2.63392_0_0&eye=1.494_-0.083_1.2&tab=surface', true)).page;
+  await rest(R3);
+  const v3 = await R3.evaluate(() => ({ ...window.fn.stage.view })), a3 = (await state(R3)).address;
+  await R3.evaluate(() => { location.hash = 'k=3333&p=01a.a23&c=2.63392_0_0&eye=0.5_1.55_1&tab=surface'; });
+  await R3.waitForFunction(() => Math.abs(window.fn.stage.view.el - 1.55) < 1e-6); await rest(R3);
+  const v4 = await R3.evaluate(() => ({ ...window.fn.stage.view }));
+  ok(Math.abs(v3.az - 1.494) < 1e-9 && Math.abs(v3.el + 0.083) < 1e-9 && Math.abs(v3.roll) < 1e-9 && Math.abs(v3.zoom - 1.2) < 1e-9 && /&eye=1\.494_-0\.083_1\.2(&|$)/.test(a3) && Math.abs(v4.el - 1.55) < 1e-9 && Math.abs(v4.az - 0.5) < 1e-9, 'an address from before (three numbers) opens on the view it named, level, and is written as it was; and an elevation beyond the old wall is taken as it is', `(${a3.replace(/^.*&eye=/, 'eye=').replace(/&.*$/, '')}; then el ${v4.el.toFixed(3)})`);
+  await R3.context().close();
+  await R.click('#reset3'); await rest(R);
+  const i0 = await info();
+  const sh = await R.evaluate(async ([A, B, N]) => {
+    const S = window.fn.stage, c = S.canvas, o = document.createElement('canvas');
+    o.width = c.width; o.height = c.height;
+    const g = o.getContext('2d', { willReadFrequently: true });
+    const grab = () => { g.fillStyle = '#fff'; g.fillRect(0, 0, o.width, o.height); g.drawImage(c, 0, 0); return g.getImageData(0, 0, o.width, o.height).data; };
+    S.setMotion({ moments: 6 });
+    S.expose(B); const sharp = grab().slice();
+    S.expose(B, A); const smear = grab().slice(), fast = S.blurInfo();
+    const acc = new Float32Array(sharp.length);
+    for (let k = 0; k < N; k++) { S.expose(S.viewBetween(A, B, (k + 0.5) / N)); const d = grab(); for (let i = 0; i < d.length; i++) acc[i] += d[i]; }
+    let eS = 0, eB = 0, n = 0;
+    for (let i = 0; i < acc.length; i += 4) {
+      let dS = 0, dB = 0;
+      for (let j = 0; j < 3; j++) { const t = acc[i + j] / N; dS += Math.abs(sharp[i + j] - t); dB += Math.abs(smear[i + j] - t); }
+      if (dS > 6 || dB > 6) { n++; eS += dS / 3; eB += dB / 3; }
+    }
+    S.expose(S.viewBetween(A, B, 0.05), A); const slow = S.blurInfo();
+    S.expose(S.viewBetween(A, B, 0.004), A); const none = S.blurInfo();
+    S.expose(A);
+    return { fast, slow, none, n, sharpErr: eS / Math.max(1, n), smearErr: eB / Math.max(1, n) };
+  }, [{ az: -0.32, el: 0.2, zoom: 1, roll: 0 }, { az: -0.44, el: 0.26, zoom: 1, roll: 0 }, 32]);
+  ok(i0.ok && i0.many && !i0.blurActive && sh.fast.blurActive && sh.fast.moments === 6 && sh.fast.small && sh.slow.blurActive && sh.slow.moments === 1 && !sh.slow.small && !sh.none.blurActive, 'a turn is drawn as a shutter open for two frames saw it: a fast one in six moments, drawn small; a slow one in one moment, as fine as the canvas; one that goes less than a third of a pixel, not smeared at all', `(fast: ${sh.fast.travel.toFixed(1)} px in ${sh.fast.moments} moments of ${sh.fast.size.join(' x ')}; slow: ${sh.slow.travel.toFixed(1)} px in ${sh.slow.moments}; ${sh.none.travel.toFixed(2)} px: ${sh.none.blurActive ? 'smeared' : 'sharp'})`);
+  ok(sh.n > 2000 && sh.smearErr < 3 && sh.smearErr < sh.sharpErr / 5, 'and that picture is what the eye saw in that time: held against 32 sharp frames from within the exposure, added up, it is off by less than a fifth of what a sharp frame is off by', `(mean error ${sh.smearErr.toFixed(2)} of 255, where the sharp frame is off by ${sh.sharpErr.toFixed(2)}; ${sh.n} pixels compared)`);
+  await R.mouse.move(rx, ry);
+  const j0 = await info();
+  let seen = 0;
+  for (let i = 0; i < 24; i++) { await R.mouse.wheel(30, 20); await R.waitForTimeout(16); if ((await info()).blurActive) seen++; }
+  await rest(R); await R.waitForTimeout(250);
+  const j1 = await info(), still1 = await R.locator('#c3').screenshot();
+  await R.evaluate(() => window.fn.stage.render(performance.now()));
+  await R.waitForTimeout(150);
+  const still2 = await R.locator('#c3').screenshot();
+  ok(j1.smears - j0.smears >= 8 && seen >= 6 && !j1.blurActive && still1.equals(still2), 'as the page runs, the frames of a turn are smeared, and the frame it stops on is the sharp one, to the pixel', `(${j1.smears - j0.smears} of ${j1.draws - j0.draws} frames smeared; ${seen} of 24 looks found one on the canvas)`);
+  await R.evaluate(() => window.fn.motion.set({ shutter: 0 }));
+  await rest(R);
+  const z0 = await info();
+  for (let i = 0; i < 12; i++) { await R.mouse.wheel(30, 20); await R.waitForTimeout(16); }
+  await rest(R);
+  const z1 = await info();
+  await R.evaluate(() => window.fn.motion.set({ shutter: 2 }));
+  await rest(R);
+  ok(z1.draws - z0.draws >= 6 && z1.smears === z0.smears && z1.shutter === 0, 'with the shutter shut, the figure turns in sharp frames, as it did before', `(${z1.draws - z0.draws} frames, ${z1.smears - z0.smears} of them smeared)`);
+  const y0 = await info();
+  await R.click('#reset3'); await rest(R);
+  const y1 = await info();
+  ok(Math.hypot(...turnBy(c0, await viewQ(R))) < 1e-9 && y1.smears === y0.smears && y1.draws > y0.draws && !y1.blurActive, 'Reset view is a jump, and is drawn sharp: nothing is smeared from where the eye was', `(${y1.draws - y0.draws} frames, ${y1.smears - y0.smears} smeared)`);
+  await R.context().close();
+  const { page: N } = await open({ viewport: { width: 390, height: 844 }, hasTouch: true }, FIG, true);
+  await rest(N);
+  await N.locator('#c3').scrollIntoViewIfNeeded(); await waitFrames(N, 2);
+  const n0 = await viewQ(N);
+  const stroke = await N.evaluate(async () => {
+    const c3 = document.getElementById('c3'), box = c3.getBoundingClientRect(), cx = box.left + box.width / 2, cy = box.top + box.height / 2;
+    const wait = (ms) => new Promise((f) => setTimeout(f, ms));
+    const ev = (type, y) => c3.dispatchEvent(new PointerEvent(type, { pointerId: 71, pointerType: 'touch', isPrimary: true, clientX: cx, clientY: cy + y, bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
+    ev('pointerdown', 150);
+    for (let i = 1; i <= 30; i++) { ev('pointermove', 150 - 10 * i); await wait(10); }
+    await wait(450);
+    ev('pointerup', -150);
+    return { w: box.width, vw: window.innerWidth, sw: document.documentElement.scrollWidth };
+  });
+  await rest(N);
+  const n1 = await viewQ(N), nb = await N.evaluate(() => window.fn.stage.blurInfo());
+  ok(near3(turnBy(n0, n1), [-2.4, 0, 0], 1e-6) && stroke.sw <= stroke.vw && nb.ok && !nb.blurActive, 'a phone: a finger that slides 300 px up the figure and rests turns it 2.4 radians, under the pole and on, and the picture it stops on is sharp', `(turned ${(-turnBy(n0, n1)[0]).toFixed(3)}; the figure ${Math.round(stroke.w)} px wide in a page of ${stroke.vw})`);
+  await N.context().close();
+}, 24);
+// ---- the toy
+function toyHelpers() {
+  const lie = (pg) => pg.evaluate(() => {
+    const st = window.fn.state(), H = window.innerHeight, W = window.innerWidth, de = document.documentElement;
+    const bandEl = document.querySelector('body > [data-ss-colophon]'), band = bandEl ? bandEl.getBoundingClientRect() : null, foot = band ? band.top : H;
+    const shown = (el) => { if (!el) return false; const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden') return false; const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; };
+    const r = (el) => { const b = el.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height, r: b.right, b: b.bottom }; };
+    const seen = [], out = [];
+    for (const id of ['toy', 'about-btn', 'theme', 'dec-top', 'dec', 'tab-pattern', 'tab-surface', 'info-btn', 'print-pick', 'slot-main', 'feats', 'sub3', 'status', 'startover', 'cards', 'cut', 'reset2', 'reset3', 'zip-open']) {
+      const el = document.getElementById(id);
+      if (!shown(el)) continue;
+      seen.push(id);
+      const b = el.getBoundingClientRect();
+      if (b.top < -0.5 || b.left < -0.5 || b.right > W + 0.5 || b.bottom > foot + 0.5) out.push(id);
+    }
+    for (const el of document.querySelectorAll('#cards .card[data-open="1"] input, #cards .card-head')) { if (!shown(el)) continue; const b = el.getBoundingClientRect(); if (b.left < -0.5 || b.right > W + 0.5 || b.bottom > foot + 0.5) out.push(el.id || 'a card\'s head'); }
+    const app = document.querySelector('.app'), box = (id) => (shown(document.getElementById(id)) ? r(document.getElementById(id)) : null);
+    return { toy: st.toy, cls: de.classList.contains('toy'), docScrolls: de.scrollHeight > H + 0.5 || de.scrollWidth > W + 0.5, appScrolls: app.scrollHeight > app.clientHeight + 0.5, slot: box('slot-main'), win: box('win'), bench: box('bench'), cards: box('cards'), status: box('status'), seen, out, foot, band: band ? { y: band.top, h: band.height, b: band.bottom } : null, H, W };
+  });
+  const still = (g) => !g.docScrolls && !g.appScrolls;
+  const sameBox = (a, b) => !!a && !!b && Math.abs(a.x - b.x) < 0.6 && Math.abs(a.y - b.y) < 0.6 && Math.abs(a.w - b.w) < 0.6 && Math.abs(a.h - b.h) < 0.6;
+  const px = (b) => (b ? `${Math.round(b.w)} by ${Math.round(b.h)} px at ${Math.round(b.x)}, ${Math.round(b.y)}` : 'not shown');
+  const rowOf = (pg) => pg.evaluate(() => {
+    const seg = document.querySelector('.ctrl-bar .seg'), a = seg.getBoundingClientRect(), chips = [...seg.querySelectorAll('.chip')];
+    const on = seg.querySelector('.chip[aria-pressed="true"]') || seg.querySelector('.custom-field'), b = on.getBoundingClientRect();
+    return { lines: new Set(chips.map((c) => Math.round(c.getBoundingClientRect().top))).size, slides: seg.scrollWidth > seg.clientWidth + 1, at: seg.scrollLeft, inSight: b.left >= a.left - 0.5 && b.right <= a.right + 0.5, pressed: on.dataset ? on.dataset.sig || 'field' : 'field', h: a.height };
+  });
+  const cardsOf = (pg) => pg.evaluate(() => [...document.querySelectorAll('#cards .card')].map((c) => {
+    const vis = (el) => !!el && el.getClientRects().length > 0, head = c.querySelector('.card-head').getBoundingClientRect();
+    return { id: Number(c.dataset.cut), open: c.dataset.open === '1', parts: vis(c.querySelector('.parts')), rows: [...c.querySelectorAll('.row')].filter(vis).length, join: vis(c.querySelector('.join')), no: c.querySelector('.no').textContent, headW: head.width, top: head.top, expanded: c.querySelector('.card-pick').getAttribute('aria-expanded') };
+  }));
+  const addBand = (pg) => pg.evaluate(() => { const d = document.createElement('div'); d.setAttribute('data-ss-chrome', '1'); d.setAttribute('data-ss-colophon', ''); d.style.cssText = 'position:sticky;bottom:0;z-index:2147483000;pointer-events:none;height:50px;line-height:50px;text-align:center;font-size:13px'; d.textContent = 'Made by asking an agent'; document.body.appendChild(d); });
+  const kept = (pg) => pg.evaluate(() => { try { return localStorage.getItem('fn_toy_v1'); } catch { return 'no storage'; } });
+  const cutPair = async (pg, a, b) => { await pg.tap(`.feat[data-key="${a}"]`); await pg.tap(`.feat[data-key="${b}"]`); await pg.waitForFunction(() => window.fn.state().canCut); await pg.tap('#cut'); await rest(pg); };
+  return { lie, still, sameBox, px, rowOf, cardsOf, addBand, kept, cutPair };
+}
+
+section('the toy: phone controls, cuts, and device state', async () => {
+  const phone = { viewport: { width: 448, height: 880 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+  const { lie, still, sameBox, px, rowOf, cardsOf, kept, cutPair } = toyHelpers();
+  const { ctx: xc, page: P } = await open(phone, 'k=234567', true, true);
+  await rest(P);
+  let g = await P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), b = document.getElementById('toy'), t = r('#toy'), h = r('.title-row h1'), row = r('.title-row'); return { text: b.textContent.trim(), pressed: b.getAttribute('aria-pressed'), title: b.title, mid: Math.abs((t.top + t.bottom) / 2 - (h.top + h.bottom) / 2), inScreen: t.left >= 0 && t.right <= window.innerWidth && t.top >= 0, size: [t.width, t.height], oneLine: h.height < 34, rowH: row.height, afterTitle: t.left > h.right }; });
+  const full = await lie(P); let st = await state(P);
+  ok(g.text === 'toy' && g.pressed === 'false' && g.mid < 6 && g.inScreen && g.afterTitle && g.size[0] >= 40 && g.size[1] >= 36 && g.oneLine && /one screen/.test(g.title), 'the main screen has the word "toy" in the title\'s row, large enough for a finger, and the title keeps to one line', `(${Math.round(g.size[0])} by ${Math.round(g.size[1])} px; the row ${Math.round(g.rowH)} px tall)`);
+  ok(!st.toy && !full.cls && !/toy/.test(st.address) && (await kept(P)) === null && (await rowOf(P)).lines > 1, 'until it is pressed the page is the full one: its surfaces on several lines, no word of the toy in the address, nothing kept on the device');
+  {
+    const { ctx: nc, page: N } = await open({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, '', true, true);
+    const n = await N.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), h = r('.title-row h1'), t = r('#toy'), last = r('#theme'); return { oneLine: h.height < 34, rowH: r('.title-row').height, inScreen: t.right <= window.innerWidth && last.right <= window.innerWidth, sw: document.documentElement.scrollWidth, vw: window.innerWidth }; });
+    ok(n.oneLine && n.rowH <= 37 && n.inScreen && n.sw <= n.vw, 'a phone 360 px wide: the title, the scissors, the word and the two icons stand on one line (the title took two there before)', `(the row ${Math.round(n.rowH)} px tall)`);
+    await nc.close();
+  }
+  await P.tap('#toy'); await rest(P);
+  st = await state(P);
+  const t0 = await lie(P);
+  ok(st.toy && t0.cls && /[&]toy=1$/.test(st.address) && (await kept(P)) === '1' && (await P.getAttribute('#toy', 'aria-pressed')) === 'true', 'pressed, the page is a toy: the word is lit, the address ends in toy=1, and the device keeps the choice', `(${st.address})`);
+  ok(still(t0) && t0.out.length === 0, 'nothing of it scrolls, and everything shown is inside the screen', `(${t0.seen.length} controls${t0.out.length ? '; outside: ' + t0.out.join(' ') : ''})`);
+  ok(Math.abs(t0.slot.w - t0.slot.h) < 1 && t0.slot.w >= 448 - 20 && t0.slot.w >= full.slot.w, 'the picture is square and as wide as the screen', `(${px(t0.slot)}; on the full page ${px(full.slot)})`);
+  g = await P.evaluate(() => { const h = document.querySelector('.lane-hint'), n = document.getElementById('notes'); return { hint: !!h && getComputedStyle(h).display !== 'none', notes: getComputedStyle(n).display, html: getComputedStyle(document.documentElement).overflowY }; });
+  ok(!g.hint && g.notes === 'none' && g.html === 'hidden', 'no word "scroll" stands beside the picture, and the notes are not in the page');
+  let row = await rowOf(P);
+  ok(row.lines === 1 && row.slides && row.inSight && row.pressed === '234567' && row.h < 50, 'the surfaces stand in one row that slides, and the surface that is up is in sight in it', `(the row ${Math.round(row.h)} px tall, slid ${Math.round(row.at)} px)`);
+  await P.evaluate(() => document.querySelector('.chip[data-sig="222f"]').click()); await rest(P);
+  row = await rowOf(P);
+  ok((await state(P)).sig === '222f' && row.inSight && row.at > 200, 'a surface from the far end of the row, when it comes up, is brought into sight', `(slid ${Math.round(row.at)} px)`);
+  await P.tap('.chip[data-sig="234567"]'); await rest(P);
+  row = await rowOf(P);
+  ok((await state(P)).sig === '234567' && row.inSight, 'a tap on a chip of the row brings that surface up, as on the full page');
+  const plain = await lie(P);
+  await P.tap('#dec'); await rest(P);
+  const d0 = await lie(P);
+  ok(still(d0) && d0.out.length === 0 && !!d0.bench && !!d0.cards, 'the scissors bring the features, what the page says and the cuts, all on the screen: nothing scrolls', `(${d0.seen.length} controls; the cuts' box ends ${Math.round(d0.H - d0.cards.b)} px above the foot of the screen)`);
+  ok(sameBox(plain.slot, d0.slot), 'and on a screen this tall the picture is not moved or resized by them', `(${px(d0.slot)})`);
+  g = await P.evaluate(() => { const fs = [...document.querySelectorAll('#feats .feat')], sub = document.getElementById('sub3').getBoundingClientRect(), e = document.querySelector('#cards .empty'); return { lines: new Set(fs.map((f) => Math.round(f.getBoundingClientRect().top))).size, n: fs.length, subH: sub.height, empty: e ? e.textContent : '' }; });
+  ok(g.lines === 1 && g.n === 6 && g.subH <= 22 && /No cuts yet/.test(g.empty), 'the features stand in one row, what to tap is one line, and the cuts\' box says that there is no cut yet');
+  {
+    const a = await discAt(P, 2);
+    await P.touchscreen.tap(a[0], a[1]); await P.waitForFunction(() => window.fn.state().sel.join() === 'f2');
+    ok((await state(P)).sel.join() === 'f2', 'a tap on a cone point in the picture, which is larger and stands higher than on the full page, lands on it');
+    await P.evaluate(() => window.fn.choose(null)); await waitFrames(P, 2);
+  }
+  await cutPair(P, 'f0', 'f1');
+  st = await state(P);
+  const d1 = await lie(P); let cs = await cardsOf(P);
+  ok(st.cuts.length === 1 && cs.length === 1 && cs[0].open && cs[0].rows === 2 && cs[0].join && cs[0].parts && st.open === cs[0].id, 'a cut: its card is open, with its Length, its Twist and Join', `(cut ${cs[0].no})`);
+  ok(sameBox(d0.slot, d1.slot) && sameBox(d0.cards, d1.cards) && sameBox(d0.bench, d1.bench) && still(d1) && d1.out.length === 0, 'and nothing on the screen has moved for it: the picture, the features\' box and the cuts\' box are where they were', `(the cuts' box ${px(d1.cards)})`);
+  await cutPair(P, 'f2', 'f3'); await cutPair(P, 'f4', 'f5');
+  st = await state(P);
+  const d3 = await lie(P);
+  cs = await cardsOf(P);
+  ok(st.cuts.length === 3 && cs.filter((c) => c.open).length === 1 && cs.filter((c) => !c.open).every((c) => !c.parts && c.rows === 0 && !c.join && c.headW < 60 && c.expanded === 'false') && new Set(cs.map((c) => Math.round(c.top))).size === 1, 'three cuts: the cards stand side by side on one line, the last made open and the other two as their numbers only', `(${cs.map((c) => c.no + (c.open ? ' open' : '')).join(', ')})`);
+  ok(sameBox(d0.slot, d3.slot) && sameBox(d0.cards, d3.cards) && sameBox(d0.status, d3.status) && still(d3) && d3.out.length === 0, 'the whole page, cut into pairs of pants, is on one screen, and three cuts moved nothing', `(the picture ${px(d3.slot)}; what the page says ${Math.round(d3.status.h)} px tall throughout)`);
+  {
+    const was = cs.find((c) => c.open).id, other = cs.find((c) => !c.open).id;
+    await P.tap(`.card[data-cut="${other}"] .card-pick`); await P.waitForFunction((o) => window.fn.state().open === o, other); await waitFrames(P, 2);
+    st = await state(P); cs = await cardsOf(P);
+    const d = await lie(P);
+    ok(st.open === other && cs.find((c) => c.id === other).rows === 2 && cs.find((c) => c.id === was).rows === 0 && st.sel.length === 0 && sameBox(d3.cards, d.cards) && sameBox(d3.slot, d.slot), 'a tap on a number opens that cut\'s card and shuts the other, chooses nothing, and moves nothing', `(cut ${cs.find((c) => c.open).no} open)`);
+    await P.tap(`.card[data-cut="${other}"] .card-pick`); await P.waitForFunction(() => window.fn.state().sel.length === 1); await waitFrames(P, 2);
+    st = await state(P);
+    ok(st.sel.length === 1 && st.open === other, 'a tap on the open card\'s head chooses, as it does on the full page (a cut that is used up: the cut round it)', `(${st.sel.join()})`);
+    await P.evaluate(() => window.fn.choose(null)); await waitFrames(P, 2);
+    const before = await lie(P), len0 = (await state(P)).cuts.find((c) => c.id === other).len;
+    const len1 = await P.evaluate((v) => { const el = document.querySelector('#cards .card[data-open="1"] input[type=range]'); el.value = String(Number(el.value) + v); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return Number(el.value); }, -0.4);
     await rest(P);
-    const t = await titleRow(P);
-    ok(t.order === 'h1 dec-top toy about-btn theme' && t.afterTitle >= 0 && t.afterTitle <= 12 && t.level < 6 && t.rowH <= 37, 'the title\'s row on his phone: the scissors right after the title, then the word, the "?" and night mode, all on the title\'s one line', `(${t.order})`);
-    ok(Math.abs(t.end) <= 0.5 && t.toScreen <= 12 && t.wide <= 0 && t.between.every((d) => d >= 4 && d <= 12), 'the "?" and night mode stand at the right end of the row, and the row ends at the screen\'s edge', says(t));
-    ok(t.alone >= 60 && t.alone >= 5 * Math.max(...t.between), 'the scissors stand apart from them: the gap after the scissors is several times the gaps among the others (65 px lay between the scissors and the "?" before, and the row ended 60 px short of the screen\'s edge)', says(t));
-    await P.tap('#about-btn'); await P.waitForTimeout(250);
-    const a = await P.evaluate(() => { const p = document.getElementById('about'), b = p.getBoundingClientRect(), row = document.querySelector('.title-row').getBoundingClientRect(); return { up: !p.hidden && b.height > 20, under: b.top >= row.bottom - 0.5, left: b.left - row.left, lit: document.getElementById('about-btn').getAttribute('aria-expanded') }; });
-    let t2 = await titleRow(P);
-    ok(a.up && a.lit === 'true' && a.under && Math.abs(a.left) < 1.5 && Math.abs(t2.alone - t.alone) < 0.5 && Math.abs(t2.end - t.end) < 0.5, 'the "?" at the right end still opens its paragraph under the row, from the row\'s left, and nothing in the row moves for it');
-    await P.tap('#about-btn'); await P.waitForTimeout(150);
-    await P.tap('#dec-top'); await rest(P);
-    t2 = await titleRow(P);
-    ok((await state(P)).dec && (await P.getAttribute('#dec-top', 'aria-pressed')) === 'true' && Math.abs(t2.alone - t.alone) < 0.5 && Math.abs(t2.afterTitle - t.afterTitle) < 0.5 && Math.abs(t2.end - t.end) < 0.5, 'the scissors by the title still turn the cutting on, and nothing in the row moves for it');
-    await P.tap('#theme'); await P.waitForTimeout(250);
-    ok((await P.evaluate(() => document.documentElement.dataset.theme)) === 'dark' && (await P.getAttribute('#theme', 'aria-pressed')) === 'true', 'and night mode, at the very end of the row, still turns the page dark');
-    await xc.close();
-
-    // (narrower phones: the row has less to give, and what it has lies after the scissors)
-    for (const [w, least] of [[412, 40], [390, 28], [360, 16]]) {
-      const { ctx: nc, page: N } = await open({ viewport: { width: w, height: 800 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=234567', true, true);
-      const n = await titleRow(N);
-      ok(n.rowH <= 37 && Math.abs(n.end) <= 0.5 && n.toScreen <= 12 && n.wide <= 0 && n.afterTitle <= 12 && n.alone >= least && n.alone >= 2.5 * Math.max(...n.between), `a phone ${w} px wide: one line still, night mode at the screen's edge, and the scissors apart from the three at the far end`, says(n));
-      await nc.close();
-    }
-
-    // (a desk: the three stood right after the scissors there, four in a row)
-    for (const [w, least] of [[700, 250], [1280, 600], [1600, 600]]) {
-      const { ctx: dc, page: D } = await open({ viewport: { width: w, height: 800 } }, 'k=234567', true, true);
-      const d = await titleRow(D);
-      ok(d.order === t.order && d.afterTitle >= 0 && d.afterTitle <= 12 && d.level < 6 && Math.abs(d.end) <= 0.5 && Math.abs(d.toPage) <= 1 && d.wide <= 0 && d.alone >= least, `a window ${w} px wide: the scissors right after the title, and the word, the "?" and night mode at the far end of the page's width`, says(d));
-      await dc.close();
-    }
-
-    // (the toy has the same row)
-    {
-      const { ctx: tc, page: T } = await open(phone, 'k=234567&toy=1', true, true);
-      await rest(T);
-      const y = await titleRow(T);
-      ok((await state(T)).toy && y.order === t.order && Math.abs(y.end) <= 0.5 && y.toScreen <= 12 && y.afterTitle <= 12 && y.alone >= 60, 'the toy has the same row: the scissors by the title, the rest at the screen\'s edge', says(y));
-      await tc.close();
-    }
+    const after = await lie(P);
+    ok(Math.abs((await state(P)).cuts.find((c) => c.id === other).len - len0) > 0.05 && sameBox(before.slot, after.slot) && sameBox(before.bench, after.bench) && sameBox(before.cards, after.cards) && sameBox(before.status, after.status) && still(after), 'its Length moved: the surface changes, and no box on the screen moves or changes its size', `(length ${len0.toFixed(2)} to ${len1.toFixed(2)})`);
+    await P.tap('#cards .card[data-open="1"] .join'); await rest(P);
+    st = await state(P); cs = await cardsOf(P);
+    const dj = await lie(P);
+    ok(st.cuts.length === 2 && cs.filter((c) => c.open).length === 1 && sameBox(d3.cards, dj.cards) && sameBox(d3.slot, dj.slot) && still(dj), 'Join on the open card: two cuts are left, one of them open, and again nothing moved');
   }
-  // ---- peak latency indicator at the top
   {
-    const meterGeo = (pg) => pg.evaluate(() => {
-      const m = document.getElementById('fps-meter'), c = document.getElementById('fps-c'), h = document.querySelector('.title-row h1');
-      if (!m || !c || !h) return null;
-      const mb = m.getBoundingClientRect(), cb = c.getBoundingClientRect(), hb = h.getBoundingClientRect();
-      return {
-        vis: mb.width > 100 && mb.height >= 16 && cb.width > 100 && cb.height >= 16,
-        aboveTitle: mb.bottom <= hb.top + 1,
-        inScreen: mb.left >= 0 && mb.right <= window.innerWidth && mb.top >= 0,
-        wide: document.documentElement.scrollWidth - window.innerWidth,
-        title: m.title,
-      };
-    });
-    const { ctx: lc, page: L } = await open({ viewport: { width: 1280, height: 800 } }, '', true, true);
+    const before = await lie(P);
+    await P.tap('#info-btn'); await P.waitForFunction(() => window.fn.state().info === true); await waitFrames(P, 2);
+    let o = await P.evaluate(() => { const el = document.getElementById('info'), r = el.getBoundingClientRect(), s = document.getElementById('slot-main').getBoundingClientRect(); return { pos: getComputedStyle(el).position, over: r.top < s.bottom - 20 && r.bottom <= s.bottom + 12 && r.top >= s.top, inScreen: r.left >= 0 && r.right <= window.innerWidth, text: el.innerText.length }; });
+    let now = await lie(P);
+    ok((await state(P)).info && o.pos === 'absolute' && o.over && o.inScreen && o.text > 80 && sameBox(before.slot, now.slot) && sameBox(before.cards, now.cards) && still(now), 'the ⓘ: what this surface is comes up over the foot of the picture, and pushes nothing');
+    await P.touchscreen.tap(now.slot.x + 14, now.slot.y + 14); await P.waitForFunction(() => window.fn.state().info === false); await waitFrames(P, 2);
+    st = await state(P);
+    ok(!st.info && st.sel.length === 0, 'a touch on the picture puts it away');
+    await P.tap('#about-btn'); await P.waitForFunction(() => window.fn.state().about === true); await waitFrames(P, 2);
+    o = await P.evaluate(() => { const el = document.getElementById('about'), r = el.getBoundingClientRect(), s = document.getElementById('slot-main').getBoundingClientRect(); return { shown: !el.hidden && r.height > 0, pos: getComputedStyle(el).position, over: r.bottom > s.top + 20, inScreen: r.left >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight, text: el.innerText }; });
+    now = await lie(P);
+    ok(o.shown && o.pos === 'absolute' && o.over && o.inScreen && /toy/.test(o.text) && sameBox(before.slot, now.slot) && still(now), 'the "?": the paragraph comes down over the surfaces and the picture, pushes nothing, and says what the word "toy" does');
+    await P.touchscreen.tap(now.slot.r - 14, now.slot.b - 14); await P.waitForFunction(() => window.fn.state().about === false); await waitFrames(P, 2);
+    ok((await state(P)).about === false, 'a touch beside it puts it away');
+    await P.tap('#about-btn'); await P.waitForFunction(() => window.fn.state().about === true);
+    await P.tap('#about-more'); await P.waitForFunction(() => window.fn.state().notes === true); await waitFrames(P, 2);
+    st = await state(P);
+    o = await P.evaluate(() => { const n = document.getElementById('notes'), r = n.getBoundingClientRect(), c = document.getElementById('notes-close').getBoundingClientRect(); n.scrollTop = 300; return { open: n.open, pos: getComputedStyle(n).position, covers: r.left <= 0.5 && r.top <= 0.5 && r.right >= window.innerWidth - 0.5 && r.bottom >= window.innerHeight - 0.5, scrolls: n.scrollHeight > n.clientHeight + 200, at: n.scrollTop, close: c.width >= 36 && c.top >= 0 && c.right <= window.innerWidth, toyText: /Toy/.test(n.innerText), page: window.scrollY }; });
+    ok(st.notes && !st.about && o.open && o.pos === 'fixed' && o.covers && o.scrolls && o.at === 300 && o.close && o.toyText && o.page === 0, 'its last words, "What is drawn": the notes come up over the whole page and scroll in themselves, with a button to close them; the page under them does not move');
+    await P.tap('#notes-close'); await P.waitForFunction(() => window.fn.state().notes === false); await waitFrames(P, 2);
+    now = await lie(P);
+    ok(!(await state(P)).notes && (await P.evaluate(() => getComputedStyle(document.getElementById('notes')).display)) === 'none' && sameBox(before.slot, now.slot) && still(now), 'the button puts them away, and the page is as it was');
+    await P.evaluate(() => { document.getElementById('about-btn').click(); document.getElementById('about-more').click(); }); await P.waitForFunction(() => window.fn.state().notes === true);
+    const up = (await state(P)).notes;
+    await P.keyboard.press('Escape'); await P.waitForFunction(() => window.fn.state().notes === false); await waitFrames(P, 2);
+    ok(up && !(await state(P)).notes && (await state(P)).cuts.length === 2, 'and so does Escape');
+  }
+  await P.tap('#tab-surface'); await rest(P);
+  st = await state(P);
+  let s1 = await lie(P);
+  ok(st.main === 'surface' && /tab=surface/.test(st.address) && /[&]toy=1$/.test(st.address) && still(s1) && s1.out.length === 0 && s1.seen.includes('zip-open') && sameBox(d3.slot, s1.slot), 'Surface: the figure stands where the pattern stood, with Zip it up on it; still one screen', `(${st.address.replace(/^.*[&]c=[^&]*/, '…')})`);
+  {
+    const a = await spikeAt(P, 3) || await spikeAt(P, 2) || await spikeAt(P, 5);
+    if (a) { await P.touchscreen.tap(a[0], a[1]); await waitFrames(P, 2); }
+    ok(!!a && (await state(P)).sel.length === 1, 'a tap on a cone point of the figure lands on it', `(${(await state(P)).sel.join()})`);
+    await P.evaluate(() => window.fn.choose(null)); await waitFrames(P, 2);
+  }
+  await P.tap('#zip-open'); await P.waitForFunction(() => window.fn.zip.state().open && window.fn.zip.state().drawn); await waitFrames(P, 2);
+  g = await P.evaluate(() => { const z = window.fn.zip.state(), r = document.getElementById('zipview').getBoundingClientRect(); return { open: z.open, covers: r.top <= 0.5 && r.bottom >= window.innerHeight - 0.5, address: window.fn.state().address }; });
+  ok(g.open && g.covers && /toy=1[&]zip=0$/.test(g.address), 'Zip it up opens over the toy as over the full page', `(${g.address.replace(/^.*[&]c=[^&]*/, '…')})`);
+  await P.tap('#zip-close'); await P.waitForFunction(() => !window.fn.zip.state().open); await waitFrames(P, 2);
+  s1 = await lie(P);
+  ok(!(await P.evaluate(() => window.fn.zip.state().open)) && (await state(P)).toy && still(s1) && s1.out.length === 0, 'and closed, the toy is as it was');
+  await P.tap('#tab-pattern'); await rest(P);
+  await P.tap('#theme'); await P.waitForFunction(() => window.fn.state().dark === true); await waitFrames(P, 2);
+  ok((await state(P)).dark && (await inked(P, 'c2')) > 12 && still(await lie(P)), 'night mode: the toy paints, and is still one screen');
+  await P.tap('#theme'); await P.waitForFunction(() => window.fn.state().dark === false); await waitFrames(P, 2);
+  {
+    const P2 = await xc.newPage();
+    P2.on('pageerror', (e) => errors.push('toy: ' + e.message));
+    const go = async (tail) => { await P2.goto('about:blank'); await P2.goto(base + tail, { waitUntil: 'load' }); await P2.waitForFunction(() => window.fn && window.fn.state); await waitFrames(P2, 2); };
+    await go('');
+    let s2 = await state(P2); const l2 = await lie(P2);
+    ok(s2.toy && s2.sig === '3333' && /[&]toy=1$/.test(s2.address) && still(l2) && l2.out.length === 0, 'the page opened afresh on this device, at its bare address, is a toy: the device remembers', `(${s2.address})`);
+    await go('#k=o33&toy=0');
+    s2 = await state(P2);
+    ok(!s2.toy && s2.sig === 'o33' && !/toy/.test(s2.address) && (await kept(P2)) === '1', 'an address that says toy=0 opens the full page all the same, and leaves what the device keeps alone');
+    await P2.evaluate(() => { location.hash = 'k=2345&toy=1'; }); await P2.waitForFunction(() => window.fn.state().sig === '2345' && window.fn.state().toy === true); await waitFrames(P2, 2);
+    s2 = await state(P2);
+    ok(s2.toy && s2.sig === '2345', 'an address handed to the open page (as the viewer round a framed page does) is read for the toy too: toy=1 makes it one');
+    await P2.evaluate(() => { location.hash = 'k=2345&toy=0'; }); await P2.waitForFunction(() => window.fn.state().toy === false); await waitFrames(P2, 2);
+    ok(!(await state(P2)).toy, 'and toy=0 the full page again');
+    await P2.close();
+  }
+  await P.tap('#toy'); await rest(P);
+  st = await state(P);
+  const back = await lie(P);
+  ok(!st.toy && !back.cls && !/toy/.test(st.address) && (await kept(P)) === null && (await rowOf(P)).lines > 1 && Math.abs(back.slot.w - full.slot.w) < 1 && st.cuts.length === 2, 'pressed again, the word gives the full page back, with what was cut: the surfaces on their lines, the picture as wide as it was there, and nothing kept on the device', `(the picture ${px(back.slot)})`);
+  g = await P.evaluate(() => { const picks = [...document.querySelectorAll('#cards .card-pick')], cards = [...document.querySelectorAll('#cards .card')]; return { rows: cards.every((c) => [...c.querySelectorAll('.row')].every((r) => r.getClientRects().length > 0)), noExpanded: picks.every((p) => !p.hasAttribute('aria-expanded')), n: cards.length }; });
+  ok(g.n === 2 && g.rows && g.noExpanded, 'and there every card shows its sliders again');
+  await xc.close();
+}, 24);
+
+section('the toy: links, viewer band, wide screen, and simple', async () => {
+  const phone = { viewport: { width: 448, height: 880 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+  const { lie, still, px, rowOf, addBand, kept } = toyHelpers();
+  let g;
+  {
+    const { ctx: lc, page: L } = await open(phone, 'k=o33&toy=1', true, true);
     await rest(L);
-    const g0 = await meterGeo(L);
-    const l0 = await L.evaluate(() => window.fn.latency.get());
-    ok(!!g0 && g0.vis && g0.aboveTitle && g0.inScreen && g0.wide <= 0 && l0.n === 0, 'latency indicator sits cleanly above the title on desktop, starting empty', `(n=${l0.n})`);
-    const b2 = await L.locator('#c2').boundingBox();
-    await L.mouse.move(b2.x + b2.width / 2, b2.y + b2.height / 2);
-    for (let i = 0; i < 16; i++) { await L.mouse.wheel(25, 45); await L.waitForTimeout(25); }
-    await rest(L);
-    const l1 = await L.evaluate(() => window.fn.latency.get());
-    const t1 = await L.evaluate(() => document.getElementById('fps-meter').title);
-    ok(l1.n >= 5 && l1.worstFps > 0 && l1.worstFps <= l1.p99Fps + 1e-6 && l1.p99Fps <= l1.p95Fps + 1e-6 && l1.p95Fps <= l1.medianFps + 1e-6, 'scrolling the pattern records monotonic worst <= 1% <= 5% <= median fps', `(n=${l1.n}, worst=${l1.worstFps.toFixed(1)}, 1%=${l1.p99Fps.toFixed(1)}, 5%=${l1.p95Fps.toFixed(1)}, med=${l1.medianFps.toFixed(1)})`);
-    ok(/worst/.test(t1) && /1%/.test(t1) && /5%/.test(t1) && /median/.test(t1) && /fps/.test(t1) && /ms/.test(t1), 'tooltip summarizes worst, 1%, 5%, and median fps and ms after settling');
-    await L.click('#fps-meter');
-    const l2 = await L.evaluate(() => window.fn.latency.get());
-    ok(l2.n === 0, 'clicking the latency indicator resets all samples');
-    await L.click('#tab-surface'); await rest(L);
-    const b3 = await L.locator('#c3').boundingBox();
-    const s3x = b3.x + b3.width / 2, s3y = b3.y + b3.height / 2;
-    await L.mouse.move(s3x, s3y);
-    for (let i = 0; i < 14; i++) { await L.mouse.wheel(30, 15); await L.waitForTimeout(25); }
-    await rest(L);
-    const l3 = await L.evaluate(() => window.fn.latency.get());
-    ok(l3.n >= 3 && l3.byStream.surface >= 3 && l3.worstFps > 0 && l3.worstFps <= l3.p95Fps + 1e-6, 'turning the 3D surface via wheel also records frame latency samples', `(n=${l3.n}, surface=${l3.byStream.surface})`);
-    await L.click('#fps-meter');
-    await L.mouse.move(s3x, s3y);
-    await L.mouse.down();
-    for (let i = 1; i <= 8; i++) { await L.mouse.move(s3x + i * 8, s3y + i * 3); await L.waitForTimeout(18); }
-    await L.waitForTimeout(250); // holding still must not record a 250ms pause
-    for (let i = 1; i <= 8; i++) { await L.mouse.move(s3x + 64 + i * 12, s3y + 24 + i * 4); await L.waitForTimeout(16); }
-    await L.mouse.up();
-    await rest(L);
-    const l3d = await L.evaluate(() => window.fn.latency.get());
-    ok(l3d.byStream.surface >= 3 && l3d.worstMs < 180, 'dragging & flinging the 3D surface records latency without false pause on stationary hold', `(surface=${l3d.byStream.surface}, worstMs=${l3d.worstMs.toFixed(1)})`);
-    await L.click('#dec'); await L.waitForTimeout(200);
-    await L.click('#fps-meter');
-    await L.evaluate(() => { window.fn.choose({ f: 0 }); window.fn.choose({ f: 1 }); });
-    await L.waitForTimeout(100);
-    await L.click('#cut'); await rest(L);
-    const lCut = await L.evaluate(() => window.fn.latency.get());
-    ok(lCut.n >= 3 && lCut.worstFps > 0, 'Cut 3D surface animation records latency samples', `(n=${lCut.n})`);
-    await L.click('#fps-meter');
-    const lenSl = L.locator('.card input[type=range]').first();
-    const sb = await lenSl.boundingBox();
-    await L.mouse.move(sb.x + sb.width * 0.3, sb.y + sb.height / 2);
-    await L.mouse.down();
-    for (let i = 1; i <= 12; i++) { await L.mouse.move(sb.x + sb.width * (0.3 + i * 0.035), sb.y + sb.height / 2); await L.waitForTimeout(12); }
-    await L.mouse.up();
-    await rest(L);
-    const lSl = await L.evaluate(() => window.fn.latency.get());
-    ok(lSl.n >= 3 && lSl.worstFps > 0, 'scrubbing Length slider in Chainmail on Surface tab records latency samples', `(n=${lSl.n})`);
+    const s = await state(L), l = await lie(L);
+    ok(s.toy && s.sig === 'o33' && still(l) && l.out.length === 0 && (await kept(L)) === null, 'a link that ends in toy=1 opens the page as a toy on any device, and the device keeps nothing for it', `(${s.address})`);
     await lc.close();
-
-    for (const [vp, hash, label] of [
-      [{ width: 448, height: 880 }, '', 'phone 448 px'],
-      [{ width: 448, height: 880 }, 'toy=1', 'phone 448 px toy'],
-      [{ width: 360, height: 740 }, '', 'phone 360 px'],
-    ]) {
-      const { ctx: pc, page: P } = await open({ viewport: vp, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, hash, true, true);
-      await rest(P);
-      const pg = await meterGeo(P);
-      ok(!!pg && pg.vis && pg.aboveTitle && pg.inScreen && pg.wide <= 0, `latency indicator fits above the title on ${label}`);
-      if (hash === 'toy=1') {
-        const box2 = await P.locator('#c2').boundingBox();
-        const cx = box2.x + box2.width / 2, cy = box2.y + box2.height / 2;
-        await P.mouse.move(cx, cy); await P.mouse.down();
-        for (let i = 1; i <= 8; i++) { await P.mouse.move(cx + i * 8, cy + i * 5); await P.waitForTimeout(20); }
-        await P.mouse.up();
-        await rest(P);
-        const lp = await P.evaluate(() => window.fn.latency.get());
-        ok(lp.n >= 3 && lp.worstFps > 0, 'dragging on phone toy mode records latency samples', `(n=${lp.n})`);
-      }
-      await pc.close();
-    }
+    const { ctx: bc, page: B } = await open(phone, 'toy', true, true);
+    const b = await state(B);
+    ok(b.toy && b.sig === '3333' && /^k=3333.*[&]toy=1$/.test(b.address), '#toy alone asks for it too, on the surface the page opens with', `(${b.address})`);
+    await bc.close();
+    const qc = await browser.newContext(phone), Q = await qc.newPage();
+    Q.on('pageerror', (e) => errors.push('toy: ' + e.message));
+    await Q.goto(base + (base.includes('?') ? '&' : '?') + 'toy', { waitUntil: 'load' });
+    await Q.waitForFunction(() => window.fn && window.fn.state); await waitFrames(Q, 2);
+    const q0 = await state(Q), had = await Q.evaluate(() => /(^|[?&])toy($|[&=])/.test(location.search));
+    await Q.tap('#toy'); await rest(Q);
+    const q1 = await state(Q), has = await Q.evaluate(() => /(^|[?&])toy($|[&=])/.test(location.search));
+    ok(q0.toy && had && !q1.toy && !has, '?toy asks for it as well; and when the word is then pressed, the ?toy leaves the address, so that the page does not open as a toy again');
+    await qc.close();
   }
-  // ---- hyperbolic chart switcher (disc / uhp / klein)
   {
-    const CHART = await import(path.join(here, '..', 'src', 'chart.js'));
-    const HY = await import(path.join(here, '..', 'src', 'hyp.js'));
-    const barGeo = (pg) => pg.evaluate(() => {
-      const s = document.getElementById('stage2').getBoundingClientRect();
-      const b = document.getElementById('chart-bar').getBoundingClientRect();
-      const r = document.getElementById('reset2').getBoundingClientRect();
-      const cutEl = document.getElementById('cut');
-      const c = cutEl.getClientRects().length ? cutEl.getBoundingClientRect() : null;
-      const btns = [...document.querySelectorAll('#chart-bar .chart-btn')].map((el) => el.getBoundingClientRect());
-      const overlap = (a, q) => !!(q && a.left < q.right - 0.5 && a.right > q.left + 0.5 && a.top < q.bottom - 0.5 && a.bottom > q.top + 0.5);
-      return {
-        vis: getComputedStyle(document.getElementById('chart-bar')).display !== 'none' && b.width > 40 && b.height >= 24,
-        topLeft: b.left >= s.left - 0.5 && b.top >= s.top - 0.5 && b.left - s.left < 20 && b.top - s.top < 20 && b.right <= s.right + 0.5 && b.bottom <= s.bottom + 0.5,
-        noResetOverlap: !overlap(b, r),
-        noCutOverlap: !overlap(b, c),
-        btnsInside: btns.every((q) => q.width > 12 && q.left >= b.left - 0.5 && q.right <= b.right + 0.5 && q.top >= b.top - 0.5 && q.bottom <= b.bottom + 0.5),
-        wide: document.documentElement.scrollWidth - window.innerWidth,
-        b: { w: Math.round(b.width), h: Math.round(b.height) },
-      };
-    });
-    const chartAt = (pg, f) => pg.evaluate((f) => {
-      const c = document.getElementById('c2'), r = c.getBoundingClientRect();
-      const st = window.fn.state(), sc = window.fn.scene();
-      const W = r.width, H = r.height, cx = W / 2, cy = H / 2;
-      const Rpx = Math.max(10, (0.94 * Math.min(W, H)) / 2);
-      const y0 = H - Math.max(10, Math.min(14, Math.round(H * 0.03)));
-      const S = Math.max(10, 0.38 * Math.min(W, y0 - 8));
-      const cosA = Math.cos(st.uhpAngle || 0), sinA = Math.sin(st.uhpAngle || 0);
-      const proj = (p) => {
-        if (st.chart === 'uhp') {
-          const rx = cosA * p[0] - sinA * p[1], ry = sinA * p[0] + cosA * p[1];
-          const k = S / Math.max(1e-9, p[2] - ry);
-          return [r.left + cx + k * rx, r.top + y0 - k, k];
-        }
-        if (st.chart === 'klein') {
-          const z = Math.max(1, p[2]);
-          return [r.left + cx + (Rpx * p[0]) / z, r.top + cy - (Rpx * p[1]) / z, Rpx / (z * Math.sqrt(z))];
-        }
-        const k = Rpx / (1 + p[2]);
-        return [r.left + cx + k * p[0], r.top + cy - k * p[1], k];
-      };
-      const bar = document.getElementById('chart-bar').getBoundingClientRect();
-      const rst = document.getElementById('reset2').getBoundingClientRect();
-      const cutEl = document.getElementById('cut'), cut = cutEl.getClientRects().length ? cutEl.getBoundingClientRect() : null;
-      const nearBox = (x, y, q) => !!q && x >= q.left - 8 && x <= q.right + 8 && y >= q.top - 8 && y <= q.bottom + 8;
-      const cands = sc.cones.filter((q) => q.f === f).map((q) => {
-        const [sx, sy, k] = proj(q.p);
-        return {
-          sx, sy, k,
-          clear: sx > r.left + 20 && sx < r.right - 20 && sy > r.top + 42 && sy < r.bottom - 52 && !nearBox(sx, sy, bar) && !nearBox(sx, sy, rst) && !nearBox(sx, sy, cut),
-        };
-      }).filter((q) => q.clear && q.k > 8);
-      cands.sort((a, b) => b.k - a.k);
-      return cands[0] ? [cands[0].sx, cands[0].sy] : null;
-    }, f);
-    const dH = (p, q) => Math.acosh(Math.max(1, p[2] * q[2] - p[0] * q[0] - p[1] * q[1]));
-    const conesFull = (pg, reach) => pg.evaluate((reach) => {
-      window.fn.shot();
-      return window.fn.scene().cones.filter((c) => !c.port && !c.corner && c.p[2] < Math.cosh(reach)).map((c) => ({ f: c.f, p: c.p, T: c.T }));
-    }, reach);
+    const cut3 = 'k=234567&p=01a.b45.23c.cba&c=3.53323_0_1/4.29601_0_3/4.18903_0_2&toy=1';
+    const { ctx: vc, page: V } = await open({ viewport: { width: 448, height: 800 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, cut3, true, true);
+    await addBand(V); await rest(V);
+    let v = await lie(V);
+    ok(v.toy && (await state(V)).cuts.length === 3 && still(v) && v.out.length === 0 && v.band.h >= 49.5 && Math.abs(v.band.b - v.H) < 1 && v.cards.b <= v.band.y + 0.5, 'with the band Spacesheep\'s viewer adds at the foot of a framed page: the band keeps its room, and the whole toy, with three cuts, ends above it', `(the band from ${Math.round(v.band.y)} px of ${v.H}; the cuts' box ends at ${Math.round(v.cards.b)})`);
+    ok(v.slot.h < v.slot.w - 20 && v.slot.h >= 140 && v.slot.w >= 448 - 20, 'on a screen this short the picture gives way, and nothing else does', `(${px(v.slot)})`);
+    await V.evaluate(() => { document.getElementById('about-btn').click(); document.getElementById('about-more').click(); }); await V.waitForFunction(() => window.fn.state().notes === true); await waitFrames(V, 2);
+    g = await V.evaluate(() => { const n = document.getElementById('notes').getBoundingClientRect(), b = document.querySelector('[data-ss-colophon]').getBoundingClientRect(); return { sheet: n.bottom, band: b.top }; });
+    ok((await state(V)).notes && g.sheet <= g.band + 0.5 && g.sheet > g.band - 2, 'and the notes\' sheet ends at the band\'s head: no line of it is read through the band', `(the sheet ends at ${Math.round(g.sheet)}, the band begins at ${Math.round(g.band)})`);
+    await vc.close();
+    const { ctx: mc, page: M } = await open({ viewport: { width: 360, height: 640 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, cut3, true, true);
+    await addBand(M); await rest(M);
+    v = await lie(M);
+    ok(still(v) && v.out.length === 0 && v.slot.h >= 140, 'a small phone, 360 by 640 px, with the band: still one screen, the picture smaller', `(${px(v.slot)})`);
+    await mc.close();
+    const { ctx: tc, page: T } = await open({ viewport: { width: 360, height: 470 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, cut3, true, true);
+    await rest(T);
+    v = await lie(T);
+    g = await T.evaluate(() => { const app = document.querySelector('.app'); app.scrollTop = 1e5; const c = document.getElementById('cards').getBoundingClientRect(); return { at: app.scrollTop, cards: c.bottom, H: window.innerHeight }; });
+    ok(!v.docScrolls && v.appScrolls && g.at > 0 && g.cards <= g.H + 0.5 && Math.abs(v.slot.h - 140) < 1, 'a screen too small for the least of everything (360 by 470 px): the picture keeps its least height and the page scrolls in itself, so the cuts can still be reached', `(scrolled ${Math.round(g.at)} px; the picture ${px(v.slot)})`);
+    await tc.close();
+  }
+  {
+    const cut3 = 'k=234567&p=01a.b45.23c.cba&c=3.53323_0_1/4.29601_0_3/4.18903_0_2&toy=1';
+    const { ctx: wc, page: W } = await open({ viewport: { width: 1280, height: 800 } }, cut3, true, true);
+    await rest(W);
+    let w = await lie(W);
+    const wr = await rowOf(W);
+    g = await W.evaluate(() => { const s = document.getElementById('slot-small').getBoundingClientRect(), c = document.getElementById('cards').getBoundingClientRect(), win = document.getElementById('win').getBoundingClientRect(); return { small: s.width > 200 && s.height > 150 && s.left >= win.right, under: c.top >= s.bottom - 1, beside: c.left >= win.right }; });
+    ok(w.toy && still(w) && w.out.length === 0 && wr.lines > 1 && !wr.slides && g.small && g.under && g.beside, 'a wide screen: the toy is one screen there too; the surfaces wrap (there is room), the other picture stands beside the main one and the cuts under it', `(the picture ${px(w.slot)})`);
+    await W.setViewportSize({ width: 800, height: 700 }); await W.waitForFunction(() => { const seg = document.querySelector('.ctrl-bar .seg'); return seg && seg.scrollWidth > seg.clientWidth + 1; }); await waitFrames(W, 2);
+    const r0 = await rowOf(W);
+    await W.mouse.move(400, 70); await W.mouse.wheel(0, 240); await W.waitForTimeout(250);
+    const r1 = await rowOf(W);
+    w = await lie(W);
+    ok(r0.lines === 1 && r0.slides && r1.at > r0.at + 100 && still(w) && (await W.evaluate(() => window.scrollY)) === 0, 'a narrower window with a mouse: the surfaces are one row again, and the wheel, which only goes up and down, slides it', `(from ${Math.round(r0.at)} to ${Math.round(r1.at)} px)`);
+    await wc.close();
+    const { ctx: sc2, page: S2 } = await open({ viewport: { width: 880, height: 448 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, cut3, true, true);
+    await rest(S2);
+    const s = await lie(S2);
+    ok(still(s) && s.out.length === 0 && s.cards.x >= s.win.r - 1 && s.slot.h >= 110, 'a phone held sideways: the cuts stand beside the picture, and it is still one screen', `(the picture ${px(s.slot)}; the cuts' box ${px(s.cards)})`);
+    await sc2.close();
+  }
+  if (simpleUrl) {
+    const sx = await browser.newContext({ viewport: { width: 448, height: 880 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }), SP = await sx.newPage();
+    SP.on('pageerror', (e) => errors.push('toy, simple: ' + e.message));
+    await SP.goto(simpleUrl + '#toy=1', { waitUntil: 'load' });
+    await SP.waitForFunction(() => window.fn && window.fn.state); await waitFrames(SP, 2);
+    const r = await SP.evaluate(() => { window.fn.setToy(true, true); return { toy: window.fn.state().toy, cls: document.documentElement.classList.contains('toy'), word: !!document.getElementById('toy'), address: window.fn.state().address }; });
+    ok(!r.toy && !r.cls && !r.word && !/toy/.test(r.address), 'the simplified page, "Pairs of pants", has no such word and is never a toy, whatever its address says');
+    await sx.close();
+  }
+}, 16);
 
-    // 1. Default opens on disc with no chart= in URL, and #chart-bar fits cleanly across desktop, phones, and toy=1
-    for (const [vp, hash, mobile, label] of [
-      [{ width: 1280, height: 900 }, '', false, 'desktop 1280x900'],
-      [{ width: 390, height: 844 }, '', true, 'phone 390x844'],
-      [{ width: 360, height: 740 }, '', true, 'phone 360x740'],
-      [{ width: 390, height: 844 }, 'toy=1', true, 'phone 390x844 toy=1'],
-    ]) {
-      const cOpts = mobile ? { viewport: vp, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: vp };
-      const { ctx: cc, page: P } = await open(cOpts, hash, true, true);
+// ---- the title's row
+section("the title's row", async () => {
+  const titleRow = (pg) => pg.evaluate(() => {
+    const r = (q) => document.querySelector(q).getBoundingClientRect(), mid = (b) => (b.top + b.bottom) / 2;
+    const row = r('.title-row'), h = r('.title-row h1'), cut = r('#dec-top'), toy = r('#toy'), q = r('#about-btn'), th = r('#theme');
+    const app = document.querySelector('.app'), ab = app.getBoundingClientRect(), cs = getComputedStyle(app);
+    return {
+      order: [...document.querySelector('.title-row').children].filter((c) => /^(H1|BUTTON)$/.test(c.tagName) && c.getClientRects().length).map((c) => c.id || 'h1').join(' '),
+      afterTitle: cut.left - h.right, alone: Math.min(toy.left, q.left, th.left) - cut.right, between: [q.left - toy.right, th.left - q.right],
+      end: row.right - th.right, toScreen: window.innerWidth - th.right, toPage: (ab.right - parseFloat(cs.paddingRight)) - th.right,
+      level: Math.max(...[cut, toy, q, th].map((b) => Math.abs(mid(b) - mid(h)))), rowH: row.height, wide: document.documentElement.scrollWidth - window.innerWidth,
+    };
+  });
+  const says = (t) => `(the scissors ${Math.round(t.afterTitle)} px after the title and ${Math.round(t.alone)} px before the next control; the others ${t.between.map((d) => Math.round(d)).join(' and ')} px apart; the last ${Math.round(t.toScreen)} px from the screen's edge)`;
+  const phone = { viewport: { width: 448, height: 880 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+
+  const { ctx: xc, page: P } = await open(phone, 'k=234567', true, true);
+  await rest(P);
+  const t = await titleRow(P);
+  ok(t.order === 'h1 dec-top toy about-btn theme' && t.afterTitle >= 0 && t.afterTitle <= 12 && t.level < 6 && t.rowH <= 37, 'the title\'s row on his phone: the scissors right after the title, then the word, the "?" and night mode, all on the title\'s one line', `(${t.order})`);
+  ok(Math.abs(t.end) <= 0.5 && t.toScreen <= 12 && t.wide <= 0 && t.between.every((d) => d >= 4 && d <= 12), 'the "?" and night mode stand at the right end of the row, and the row ends at the screen\'s edge', says(t));
+  ok(t.alone >= 60 && t.alone >= 5 * Math.max(...t.between), 'the scissors stand apart from them: the gap after the scissors is several times the gaps among the others (65 px lay between the scissors and the "?" before, and the row ended 60 px short of the screen\'s edge)', says(t));
+  await P.tap('#about-btn'); await P.waitForFunction(() => window.fn.state().about === true); await waitFrames(P, 2);
+  const a = await P.evaluate(() => { const p = document.getElementById('about'), b = p.getBoundingClientRect(), row = document.querySelector('.title-row').getBoundingClientRect(); return { up: !p.hidden && b.height > 20, under: b.top >= row.bottom - 0.5, left: b.left - row.left, lit: document.getElementById('about-btn').getAttribute('aria-expanded') }; });
+  let t2 = await titleRow(P);
+  ok(a.up && a.lit === 'true' && a.under && Math.abs(a.left) < 1.5 && Math.abs(t2.alone - t.alone) < 0.5 && Math.abs(t2.end - t.end) < 0.5, 'the "?" at the right end still opens its paragraph under the row, from the row\'s left, and nothing in the row moves for it');
+  await P.tap('#about-btn'); await P.waitForFunction(() => window.fn.state().about === false);
+  await P.tap('#dec-top'); await rest(P);
+  t2 = await titleRow(P);
+  ok((await state(P)).dec && (await P.getAttribute('#dec-top', 'aria-pressed')) === 'true' && Math.abs(t2.alone - t.alone) < 0.5 && Math.abs(t2.afterTitle - t.afterTitle) < 0.5 && Math.abs(t2.end - t.end) < 0.5, 'the scissors by the title still turn the cutting on, and nothing in the row moves for it');
+  await P.tap('#theme'); await P.waitForFunction(() => document.documentElement.dataset.theme === 'dark'); await waitFrames(P, 2);
+  ok((await P.evaluate(() => document.documentElement.dataset.theme)) === 'dark' && (await P.getAttribute('#theme', 'aria-pressed')) === 'true', 'and night mode, at the very end of the row, still turns the page dark');
+  await xc.close();
+
+  for (const [w, least] of [[412, 40], [390, 28], [360, 16]]) {
+    const { ctx: nc, page: N } = await open({ viewport: { width: w, height: 800 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=234567', true, true);
+    const n = await titleRow(N);
+    ok(n.rowH <= 37 && Math.abs(n.end) <= 0.5 && n.toScreen <= 12 && n.wide <= 0 && n.afterTitle <= 12 && n.alone >= least && n.alone >= 2.5 * Math.max(...n.between), `a phone ${w} px wide: one line still, night mode at the screen's edge, and the scissors apart from the three at the far end`, says(n));
+    await nc.close();
+  }
+
+  for (const [w, least] of [[700, 250], [1280, 600], [1600, 600]]) {
+    const { ctx: dc, page: D } = await open({ viewport: { width: w, height: 800 } }, 'k=234567', true, true);
+    const d = await titleRow(D);
+    ok(d.order === t.order && d.afterTitle >= 0 && d.afterTitle <= 12 && d.level < 6 && Math.abs(d.end) <= 0.5 && Math.abs(d.toPage) <= 1 && d.wide <= 0 && d.alone >= least, `a window ${w} px wide: the scissors right after the title, and the word, the "?" and night mode at the far end of the page's width`, says(d));
+    await dc.close();
+  }
+
+  {
+    const { ctx: tc, page: T } = await open(phone, 'k=234567&toy=1', true, true);
+    await rest(T);
+    const y = await titleRow(T);
+    ok((await state(T)).toy && y.order === t.order && Math.abs(y.end) <= 0.5 && y.toScreen <= 12 && y.afterTitle <= 12 && y.alone >= 60, 'the toy has the same row: the scissors by the title, the rest at the screen\'s edge', says(y));
+    await tc.close();
+  }
+}, 12);
+
+// ---- peak latency indicator at the top
+section('peak latency indicator', async () => {
+  const meterGeo = (pg) => pg.evaluate(() => {
+    const m = document.getElementById('fps-meter'), c = document.getElementById('fps-c'), h = document.querySelector('.title-row h1');
+    if (!m || !c || !h) return null;
+    const mb = m.getBoundingClientRect(), cb = c.getBoundingClientRect(), hb = h.getBoundingClientRect();
+    return {
+      vis: mb.width > 100 && mb.height >= 16 && cb.width > 100 && cb.height >= 16,
+      aboveTitle: mb.bottom <= hb.top + 1,
+      inScreen: mb.left >= 0 && mb.right <= window.innerWidth && mb.top >= 0,
+      wide: document.documentElement.scrollWidth - window.innerWidth,
+      title: m.title,
+    };
+  });
+  const { ctx: lc, page: L } = await open({ viewport: { width: 1280, height: 800 } }, '', true, true);
+  await rest(L);
+  const g0 = await meterGeo(L);
+  const l0 = await L.evaluate(() => window.fn.latency.get());
+  ok(!!g0 && g0.vis && g0.aboveTitle && g0.inScreen && g0.wide <= 0 && l0.n === 0, 'latency indicator sits cleanly above the title on desktop, starting empty', `(n=${l0.n})`);
+  const b2 = await L.locator('#c2').boundingBox();
+  await L.mouse.move(b2.x + b2.width / 2, b2.y + b2.height / 2);
+  for (let i = 0; i < 16; i++) { await L.mouse.wheel(25, 45); await L.waitForTimeout(25); }
+  await rest(L);
+  const l1 = await L.evaluate(() => window.fn.latency.get());
+  const t1 = await L.evaluate(() => document.getElementById('fps-meter').title);
+  ok(l1.n >= 5 && l1.worstFps > 0 && l1.worstFps <= l1.p99Fps + 1e-6 && l1.p99Fps <= l1.p95Fps + 1e-6 && l1.p95Fps <= l1.medianFps + 1e-6, 'scrolling the pattern records monotonic worst <= 1% <= 5% <= median fps', `(n=${l1.n}, worst=${l1.worstFps.toFixed(1)}, 1%=${l1.p99Fps.toFixed(1)}, 5%=${l1.p95Fps.toFixed(1)}, med=${l1.medianFps.toFixed(1)})`);
+  ok(/worst/.test(t1) && /1%/.test(t1) && /5%/.test(t1) && /median/.test(t1) && /fps/.test(t1) && /ms/.test(t1), 'tooltip summarizes worst, 1%, 5%, and median fps and ms after settling');
+  await L.click('#fps-meter');
+  const l2 = await L.evaluate(() => window.fn.latency.get());
+  ok(l2.n === 0, 'clicking the latency indicator resets all samples');
+  await L.click('#tab-surface'); await rest(L);
+  const b3 = await L.locator('#c3').boundingBox();
+  const s3x = b3.x + b3.width / 2, s3y = b3.y + b3.height / 2;
+  await L.mouse.move(s3x, s3y);
+  for (let i = 0; i < 14; i++) { await L.mouse.wheel(30, 15); await L.waitForTimeout(25); }
+  await rest(L);
+  const l3 = await L.evaluate(() => window.fn.latency.get());
+  ok(l3.n >= 3 && l3.byStream.surface >= 3 && l3.worstFps > 0 && l3.worstFps <= l3.p95Fps + 1e-6, 'turning the 3D surface via wheel also records frame latency samples', `(n=${l3.n}, surface=${l3.byStream.surface})`);
+  await L.click('#fps-meter');
+  await L.mouse.move(s3x, s3y);
+  await L.mouse.down();
+  for (let i = 1; i <= 8; i++) { await L.mouse.move(s3x + i * 8, s3y + i * 3); await L.waitForTimeout(18); }
+  await L.waitForTimeout(250);
+  for (let i = 1; i <= 8; i++) { await L.mouse.move(s3x + 64 + i * 12, s3y + 24 + i * 4); await L.waitForTimeout(16); }
+  await L.mouse.up();
+  await rest(L);
+  const l3d = await L.evaluate(() => window.fn.latency.get());
+  ok(l3d.byStream.surface >= 3 && l3d.worstMs < 180, 'dragging & flinging the 3D surface records latency without false pause on stationary hold', `(surface=${l3d.byStream.surface}, worstMs=${l3d.worstMs.toFixed(1)})`);
+  await L.click('#dec'); await L.waitForFunction(() => window.fn.state().dec === true); await waitFrames(L, 2);
+  await L.click('#fps-meter');
+  await L.evaluate(() => { window.fn.choose({ f: 0 }); window.fn.choose({ f: 1 }); });
+  await L.waitForFunction(() => window.fn.state().canCut);
+  await L.click('#cut'); await rest(L);
+  const lCut = await L.evaluate(() => window.fn.latency.get());
+  ok(lCut.n >= 3 && lCut.worstFps > 0, 'Cut 3D surface animation records latency samples', `(n=${lCut.n})`);
+  await L.click('#fps-meter');
+  const lenSl = L.locator('.card input[type=range]').first();
+  const sb = await lenSl.boundingBox();
+  await L.mouse.move(sb.x + sb.width * 0.3, sb.y + sb.height / 2);
+  await L.mouse.down();
+  for (let i = 1; i <= 12; i++) { await L.mouse.move(sb.x + sb.width * (0.3 + i * 0.035), sb.y + sb.height / 2); await L.waitForTimeout(12); }
+  await L.mouse.up();
+  await rest(L);
+  const lSl = await L.evaluate(() => window.fn.latency.get());
+  ok(lSl.n >= 3 && lSl.worstFps > 0, 'scrubbing Length slider in Chainmail on Surface tab records latency samples', `(n=${lSl.n})`);
+  await lc.close();
+
+  for (const [vp, hash, label] of [
+    [{ width: 448, height: 880 }, '', 'phone 448 px'],
+    [{ width: 448, height: 880 }, 'toy=1', 'phone 448 px toy'],
+    [{ width: 360, height: 740 }, '', 'phone 360 px'],
+  ]) {
+    const { ctx: pc, page: P } = await open({ viewport: vp, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, hash, true, true);
+    await rest(P);
+    const pg = await meterGeo(P);
+    ok(!!pg && pg.vis && pg.aboveTitle && pg.inScreen && pg.wide <= 0, `latency indicator fits above the title on ${label}`);
+    if (hash === 'toy=1') {
+      const box2 = await P.locator('#c2').boundingBox();
+      const cx = box2.x + box2.width / 2, cy = box2.y + box2.height / 2;
+      await P.mouse.move(cx, cy); await P.mouse.down();
+      for (let i = 1; i <= 8; i++) { await P.mouse.move(cx + i * 8, cy + i * 5); await P.waitForTimeout(20); }
+      await P.mouse.up();
       await rest(P);
-      const s0 = await state(P);
-      const g0 = await barGeo(P);
-      await P.evaluate(() => window.fn.setDecompose(true));
-      await P.waitForTimeout(200);
-      const g1 = await barGeo(P);
-      ok(s0.chart === 'disc' && !/chart=/.test(s0.address) && (await P.getAttribute('#chart-bar .chart-btn[data-chart="disc"]', 'aria-pressed')) === 'true', `chart switcher defaults to disc with no chart= (${label})`, `(${s0.address})`);
-      ok(g0.vis && g0.topLeft && g0.noResetOverlap && g0.btnsInside && g0.wide <= 0 && g1.vis && g1.topLeft && g1.noResetOverlap && g1.noCutOverlap && g1.btnsInside && g1.wide <= 0, `#chart-bar sits at top-left of #stage2 without overlapping #reset2 or #cut (${label})`, `(${g1.b.w}x${g1.b.h})`);
-      await cc.close();
+      const lp = await P.evaluate(() => window.fn.latency.get());
+      ok(lp.n >= 3 && lp.worstFps > 0, 'dragging on phone toy mode records latency samples', `(n=${lp.n})`);
     }
-
-    // 2-5. Desktop chart switcher checks: uhp, klein, prints, 23∞ cusp horocycle, circular drag drift, feature tapping, 2222 hiding
-    const { ctx: cc, page: C } = await open({ viewport: { width: 1280, height: 900 } }, '', true, true);
-    await rest(C);
-
-    // Switch to Half-plane (uhp)
-    await C.click('#chart-bar .chart-btn[data-chart="uhp"]');
-    await rest(C);
-    let stC = await state(C);
-    ok(stC.chart === 'uhp' && /&chart=uhp/.test(stC.address) && (await C.getAttribute('#chart-bar .chart-btn[data-chart="uhp"]', 'aria-pressed')) === 'true', 'clicking Half-plane selects uhp and updates URL', `(${stC.address})`);
-    for (const pr of ['chain', 'pebbles', 'weave', 'commas']) {
-      await pickPrint(C, pr);
-      await C.waitForTimeout(280);
-      const nInk = await inked(C, 'c2');
-      ok(nInk > 12, `uhp renders non-blank ink in ${pr}`, `(colors=${nInk})`);
-    }
-    await pickPrint(C, 'chain');
-    await C.waitForTimeout(250);
-
-    // 23∞ in uhp: cusp horocycle horizontal at infinity
-    await C.click('.chip[data-sig="23∞"]');
-    await rest(C);
-    const cuspUhp = await C.evaluate(() => {
-      const st = window.fn.state(), sc = window.fn.scene();
-      const r = document.getElementById('c2').getBoundingClientRect();
-      const ideal = (sc.ideal || []).concat(sc.tips || []);
-      return { sig: st.sig, chart: st.chart, uhpAngle: st.uhpAngle, W: r.width, H: r.height, ideal: ideal.map((c) => c.X) };
-    });
-    const G23 = CHART.chartGeom('uhp', cuspUhp.W, cuspUhp.H, cuspUhp.uhpAngle);
-    const infCusp = cuspUhp.ideal.map((X) => CHART.projectIdeal(G23, X)).find((pt) => pt.atInf);
-    ok(cuspUhp.sig === '23∞' && cuspUhp.chart === 'uhp' && !!infCusp && infCusp.atInf && Number.isFinite(infCusp.y) && infCusp.y > 0 && infCusp.y < G23.y0, '23∞ in uhp puts cusp at infinity with horizontal horocycle', `(y=${infCusp ? infCusp.y.toFixed(1) : 'none'}, y0=${G23.y0})`);
-
-    // Switch back to 3333 for circular drag & Klein checks
-    await C.click('.chip[data-sig="3333"]');
-    await rest(C);
-
-    // Circular drag in uhp: < 0.5 deg rotation drift and moves pattern
-    {
-      await C.click('#reset2');
-      await rest(C);
-      for (let i = 0; i < 3; i++) { await snap(C, 'warm'); await C.waitForTimeout(40); }
-      const start = await conesFull(C, 2.4);
-      await snap(C, 'uhp0');
-      const box2 = await C.locator('#c2').boundingBox();
-      const mx = box2.x + box2.width / 2, my = box2.y + box2.height * 0.56, rd = 75, N = 48;
-      let halfMoved = 0;
-      await C.mouse.move(mx + rd, my);
-      await C.mouse.down();
-      for (let i = 1; i <= N; i++) {
-        const a = (2 * Math.PI * i) / N;
-        await C.mouse.move(mx + rd * Math.cos(a), my + rd * Math.sin(a));
-        await C.waitForTimeout(10);
-        if (i === N / 2) {
-          const mid = await conesFull(C, 6);
-          halfMoved = Math.max(...start.map((c) => Math.min(...mid.filter((d) => d.f === c.f).map((d) => dH(c.p, d.p)))));
-        }
+    await pc.close();
+  }
+}, 15, { solo: true });
+// ---- hyperbolic chart switcher (disc / uhp / klein)
+section('hyperbolic chart switcher', async () => {
+  const barGeo = (pg) => pg.evaluate(() => {
+    const s = document.getElementById('stage2').getBoundingClientRect();
+    const b = document.getElementById('chart-bar').getBoundingClientRect();
+    const r = document.getElementById('reset2').getBoundingClientRect();
+    const cutEl = document.getElementById('cut');
+    const c = cutEl.getClientRects().length ? cutEl.getBoundingClientRect() : null;
+    const btns = [...document.querySelectorAll('#chart-bar .chart-btn')].map((el) => el.getBoundingClientRect());
+    const overlap = (a, q) => !!(q && a.left < q.right - 0.5 && a.right > q.left + 0.5 && a.top < q.bottom - 0.5 && a.bottom > q.top + 0.5);
+    return {
+      vis: getComputedStyle(document.getElementById('chart-bar')).display !== 'none' && b.width > 40 && b.height >= 24,
+      topLeft: b.left >= s.left - 0.5 && b.top >= s.top - 0.5 && b.left - s.left < 20 && b.top - s.top < 20 && b.right <= s.right + 0.5 && b.bottom <= s.bottom + 0.5,
+      noResetOverlap: !overlap(b, r),
+      noCutOverlap: !overlap(b, c),
+      btnsInside: btns.every((q) => q.width > 12 && q.left >= b.left - 0.5 && q.right <= b.right + 0.5 && q.top >= b.top - 0.5 && q.bottom <= b.bottom + 0.5),
+      wide: document.documentElement.scrollWidth - window.innerWidth,
+      b: { w: Math.round(b.width), h: Math.round(b.height) },
+    };
+  });
+  const chartAt = (pg, f) => pg.evaluate((f) => {
+    const c = document.getElementById('c2'), r = c.getBoundingClientRect();
+    const st = window.fn.state(), sc = window.fn.scene();
+    const W = r.width, H = r.height, cx = W / 2, cy = H / 2;
+    const Rpx = Math.max(10, (0.94 * Math.min(W, H)) / 2);
+    const y0 = H - Math.max(10, Math.min(14, Math.round(H * 0.03)));
+    const S = Math.max(10, 0.38 * Math.min(W, y0 - 8));
+    const cosA = Math.cos(st.uhpAngle || 0), sinA = Math.sin(st.uhpAngle || 0);
+    const proj = (p) => {
+      if (st.chart === 'uhp') {
+        const rx = cosA * p[0] - sinA * p[1], ry = sinA * p[0] + cosA * p[1];
+        const k = S / Math.max(1e-9, p[2] - ry);
+        return [r.left + cx + k * rx, r.top + y0 - k, k];
       }
-      await C.waitForTimeout(180);
-      await C.mouse.up();
-      await rest(C);
-      await snap(C, 'uhp1');
-      const end = await conesFull(C, 6);
-      let posOff = 0, rotDeg = 0;
-      for (const c of start) {
-        let best = null, bd = 1e9;
-        for (const d of end) if (d.f === c.f) { const dd = dH(c.p, d.p); if (dd < bd) { bd = dd; best = d; } }
-        posOff = Math.max(posOff, bd);
-        if (best) {
-          const D = HY.mul(HY.inv(c.T), best.T);
-          const ang = Math.abs((Math.atan2(D[3] - D[1], D[0] + D[4]) * 180) / Math.PI);
-          rotDeg = Math.max(rotDeg, ang);
-        }
+      if (st.chart === 'klein') {
+        const z = Math.max(1, p[2]);
+        return [r.left + cx + (Rpx * p[0]) / z, r.top + cy - (Rpx * p[1]) / z, Rpx / (z * Math.sqrt(z))];
       }
-      const dp = await diff(C, 'uhp0', 'uhp1');
-      ok(halfMoved > 0.25 && posOff < 1e-3 && rotDeg < 0.5 && dp < 0.01 && (await state(C)).sel.length === 0, 'uhp circular drag moves pattern and returns with < 0.5° rotation drift', `(half=${halfMoved.toFixed(2)}, off=${posOff.toExponential(1)}, rot=${rotDeg.toFixed(4)}°, diff=${(dp * 100).toFixed(2)}%)`);
-    }
+      const k = Rpx / (1 + p[2]);
+      return [r.left + cx + k * p[0], r.top + cy - k * p[1], k];
+    };
+    const bar = document.getElementById('chart-bar').getBoundingClientRect();
+    const rst = document.getElementById('reset2').getBoundingClientRect();
+    const cutEl = document.getElementById('cut'), cut = cutEl.getClientRects().length ? cutEl.getBoundingClientRect() : null;
+    const nearBox = (x, y, q) => !!q && x >= q.left - 8 && x <= q.right + 8 && y >= q.top - 8 && y <= q.bottom + 8;
+    const cands = sc.cones.filter((q) => q.f === f).map((q) => {
+      const [sx, sy, k] = proj(q.p);
+      return {
+        sx, sy, k,
+        clear: sx > r.left + 20 && sx < r.right - 20 && sy > r.top + 42 && sy < r.bottom - 52 && !nearBox(sx, sy, bar) && !nearBox(sx, sy, rst) && !nearBox(sx, sy, cut),
+      };
+    }).filter((q) => q.clear && q.k > 8);
+    cands.sort((a, b) => b.k - a.k);
+    return cands[0] ? [cands[0].sx, cands[0].sy] : null;
+  }, f);
+  const dH = (p, q) => Math.acosh(Math.max(1, p[2] * q[2] - p[0] * q[0] - p[1] * q[1]));
+  const conesFull = (pg, reach) => pg.evaluate((reach) => {
+    window.fn.shot();
+    return window.fn.scene().cones.filter((c) => !c.port && !c.corner && c.p[2] < Math.cosh(reach)).map((c) => ({ f: c.f, p: c.p, T: c.T }));
+  }, reach);
 
-    // Switch to Klein
-    await C.click('#chart-bar .chart-btn[data-chart="klein"]');
-    await rest(C);
-    stC = await state(C);
-    ok(stC.chart === 'klein' && /&chart=klein/.test(stC.address) && (await C.getAttribute('#chart-bar .chart-btn[data-chart="klein"]', 'aria-pressed')) === 'true', 'clicking Klein selects klein and updates URL', `(${stC.address})`);
-    for (const pr of ['chain', 'pebbles', 'weave', 'commas']) {
-      await pickPrint(C, pr);
-      await C.waitForTimeout(280);
-      const nInk = await inked(C, 'c2');
-      ok(nInk > 12, `klein renders non-blank ink in ${pr}`, `(colors=${nInk})`);
-    }
-    await pickPrint(C, 'chain');
-    await C.waitForTimeout(250);
-
-    // Circular drag in klein: < 0.5 deg rotation drift and moves pattern
-    {
-      await C.click('#reset2');
-      await rest(C);
-      for (let i = 0; i < 3; i++) { await snap(C, 'warm'); await C.waitForTimeout(40); }
-      const start = await conesFull(C, 2.4);
-      await snap(C, 'kl0');
-      const box2 = await C.locator('#c2').boundingBox();
-      const mx = box2.x + box2.width / 2, my = box2.y + box2.height / 2, rd = 75, N = 48;
-      let halfMoved = 0;
-      await C.mouse.move(mx + rd, my);
-      await C.mouse.down();
-      for (let i = 1; i <= N; i++) {
-        const a = (2 * Math.PI * i) / N;
-        await C.mouse.move(mx + rd * Math.cos(a), my + rd * Math.sin(a));
-        await C.waitForTimeout(10);
-        if (i === N / 2) {
-          const mid = await conesFull(C, 6);
-          halfMoved = Math.max(...start.map((c) => Math.min(...mid.filter((d) => d.f === c.f).map((d) => dH(c.p, d.p)))));
-        }
-      }
-      await C.waitForTimeout(180);
-      await C.mouse.up();
-      await rest(C);
-      await snap(C, 'kl1');
-      const end = await conesFull(C, 6);
-      let posOff = 0, rotDeg = 0;
-      for (const c of start) {
-        let best = null, bd = 1e9;
-        for (const d of end) if (d.f === c.f) { const dd = dH(c.p, d.p); if (dd < bd) { bd = dd; best = d; } }
-        posOff = Math.max(posOff, bd);
-        if (best) {
-          const D = HY.mul(HY.inv(c.T), best.T);
-          const ang = Math.abs((Math.atan2(D[3] - D[1], D[0] + D[4]) * 180) / Math.PI);
-          rotDeg = Math.max(rotDeg, ang);
-        }
-      }
-      const dp = await diff(C, 'kl0', 'kl1');
-      ok(halfMoved > 0.25 && posOff < 1e-3 && rotDeg < 0.5 && dp < 0.01 && (await state(C)).sel.length === 0, 'klein circular drag moves pattern and returns with < 0.5° rotation drift', `(half=${halfMoved.toFixed(2)}, off=${posOff.toExponential(1)}, rot=${rotDeg.toFixed(4)}°, diff=${(dp * 100).toFixed(2)}%)`);
-    }
-
-    // Open Funnels (222f) in Klein (and uhp)
-    await C.click('.chip[data-sig="222f"]');
-    await rest(C);
-    const fKl = await inked(C, 'c2');
-    ok((await state(C)).sig === '222f' && (await state(C)).chart === 'klein' && fKl > 12, '222f Open Funnels renders non-blank ink in klein', `(colors=${fKl})`);
-    await C.click('#chart-bar .chart-btn[data-chart="uhp"]');
-    await rest(C);
-    const fUhp = await inked(C, 'c2');
-    ok((await state(C)).chart === 'uhp' && fUhp > 12, '222f Open Funnels renders non-blank ink in uhp', `(colors=${fUhp})`);
-
-    // Tapping features with scissors on selects them in all 3 charts
-    await C.click('.chip[data-sig="3333"]');
-    await rest(C);
-    await C.evaluate(() => window.fn.setDecompose(true));
-    await C.waitForTimeout(200);
-    for (const ch of ['disc', 'uhp', 'klein']) {
-      await C.click(`#chart-bar .chart-btn[data-chart="${ch}"]`);
-      await rest(C);
-      await C.keyboard.press('Escape');
-      const p0 = await chartAt(C, 0), p1 = await chartAt(C, 1);
-      if (p0) await C.mouse.click(p0[0], p0[1]);
-      const sel1 = (await state(C)).sel.join(',');
-      if (p1) await C.mouse.click(p1[0], p1[1]);
-      const stSel = await state(C);
-      ok(!!p0 && !!p1 && sel1 === 'f0' && stSel.sel.join(',') === 'f0,f1' && stSel.canCut, `tapping features with scissors on selects them in ${ch}`, `(${stSel.sel.join(',')})`);
-      await C.keyboard.press('Escape');
-      await C.waitForTimeout(100);
-    }
-
-    // Switching to 2222 hides #chart-bar and omits chart= from URL; switching back to 3333 restores chosen chart
-    await C.click('#chart-bar .chart-btn[data-chart="klein"]');
-    await rest(C);
-    await C.click('.chip[data-sig="2222"]');
-    await rest(C);
-    const stE = await state(C);
-    const barHidE = await C.evaluate(() => getComputedStyle(document.getElementById('chart-bar')).display === 'none');
-    const hashE = await C.evaluate(() => location.hash);
-    ok(stE.kind === 'E' && barHidE && !/chart=/.test(stE.address) && !/chart=/.test(hashE), '2222 hides #chart-bar and omits chart= from URL', `(${stE.address})`);
-    await C.click('.chip[data-sig="3333"]');
-    await rest(C);
-    const stBack = await state(C);
-    const barShowH = await C.evaluate(() => getComputedStyle(document.getElementById('chart-bar')).display !== 'none');
-    ok(stBack.kind === 'H' && stBack.chart === 'klein' && barShowH && /&chart=klein/.test(stBack.address), 'switching back to 3333 restores chosen chart and shows #chart-bar', `(${stBack.address})`);
+  for (const [vp, hash, mobile, label] of [
+    [{ width: 1280, height: 900 }, '', false, 'desktop 1280x900'],
+    [{ width: 390, height: 844 }, '', true, 'phone 390x844'],
+    [{ width: 360, height: 740 }, '', true, 'phone 360x740'],
+    [{ width: 390, height: 844 }, 'toy=1', true, 'phone 390x844 toy=1'],
+  ]) {
+    const cOpts = mobile ? { viewport: vp, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: vp };
+    const { ctx: cc, page: P } = await open(cOpts, hash, true, true);
+    await rest(P);
+    const s0 = await state(P);
+    const g0 = await barGeo(P);
+    await P.evaluate(() => window.fn.setDecompose(true));
+    await waitFrames(P, 2);
+    const g1 = await barGeo(P);
+    ok(s0.chart === 'disc' && !/chart=/.test(s0.address) && (await P.getAttribute('#chart-bar .chart-btn[data-chart="disc"]', 'aria-pressed')) === 'true', `chart switcher defaults to disc with no chart= (${label})`, `(${s0.address})`);
+    ok(g0.vis && g0.topLeft && g0.noResetOverlap && g0.btnsInside && g0.wide <= 0 && g1.vis && g1.topLeft && g1.noResetOverlap && g1.noCutOverlap && g1.btnsInside && g1.wide <= 0, `#chart-bar sits at top-left of #stage2 without overlapping #reset2 or #cut (${label})`, `(${g1.b.w}x${g1.b.h})`);
     await cc.close();
-
-    // Reloading #k=23i&chart=uhp and #k=3333&chart=klein restores chart with zero errors
-    {
-      const { ctx: r1c, page: R1 } = await open({ viewport: { width: 1280, height: 900 } }, 'k=23i&chart=uhp', true, true);
-      await rest(R1);
-      const s1 = await state(R1);
-      const n1 = await inked(R1, 'c2');
-      const r1Ideal = await R1.evaluate(() => {
-        const st = window.fn.state(), sc = window.fn.scene(), r = document.getElementById('c2').getBoundingClientRect();
-        return { uhpAngle: st.uhpAngle, W: r.width, H: r.height, ideal: (sc.ideal || []).concat(sc.tips || []).map((c) => c.X) };
-      });
-      const r1Inf = r1Ideal.ideal.map((X) => CHART.projectIdeal(CHART.chartGeom('uhp', r1Ideal.W, r1Ideal.H, r1Ideal.uhpAngle), X)).some((pt) => pt.atInf);
-      ok(s1.sig === '23∞' && s1.chart === 'uhp' && (await R1.getAttribute('#chart-bar .chart-btn[data-chart="uhp"]', 'aria-pressed')) === 'true' && n1 > 12 && r1Inf, 'reloading #k=23i&chart=uhp restores uhp chart', `(${s1.address})`);
-      await r1c.close();
-
-      const { ctx: r2c, page: R2 } = await open({ viewport: { width: 1280, height: 900 } }, 'k=3333&chart=klein', true, true);
-      await rest(R2);
-      const s2 = await state(R2);
-      const n2 = await inked(R2, 'c2');
-      ok(s2.sig === '3333' && s2.chart === 'klein' && (await R2.getAttribute('#chart-bar .chart-btn[data-chart="klein"]', 'aria-pressed')) === 'true' && n2 > 12, 'reloading #k=3333&chart=klein restores klein chart', `(${s2.address})`);
-      await r2c.close();
-    }
   }
-  // ---- the famous ones (his ask, Thu 3 Dec 2026: "in the box where I enter the Orbifold notation, the last icon should
-  // be instead of infinity symbol. I can get rid of it; it should be something that gives me a pops-up widget where I
-  // can browse to select the famous groups. This should be something that should be easy to use on the phone. So maybe
-  // ... the user can select a category and then drill down into finer categories. Here's the list of famous groups I
-  // want to include. If it's not implemented, leave it there and tree still have the entry for the not-implemented
-  // ones."). The list is his showcase, Famous Orbifolds & Symmetry Groups: 103 of them, under 8 categories and 18 finer
-  // ones; 39 open on this page.
+
+  const { ctx: cc, page: C } = await open({ viewport: { width: 1280, height: 900 } }, '', true, true);
+  await rest(C);
+
+  await C.click('#chart-bar .chart-btn[data-chart="uhp"]');
+  await rest(C);
+  let stC = await state(C);
+  ok(stC.chart === 'uhp' && /&chart=uhp/.test(stC.address) && (await C.getAttribute('#chart-bar .chart-btn[data-chart="uhp"]', 'aria-pressed')) === 'true', 'clicking Half-plane selects uhp and updates URL', `(${stC.address})`);
+  for (const pr of ['chain', 'pebbles', 'weave', 'commas']) {
+    await pickPrint(C, pr);
+    await C.waitForFunction((p) => window.fn.state().print === p && !window.fn.state().moving, pr);
+    await waitFrames(C, 2);
+    const nInk = await inked(C, 'c2');
+    ok(nInk > 12, `uhp renders non-blank ink in ${pr}`, `(colors=${nInk})`);
+  }
+  await pickPrint(C, 'chain');
+  await C.waitForFunction(() => window.fn.state().print === 'chain' && !window.fn.state().moving);
+  await waitFrames(C, 2);
+
+  await C.click('.chip[data-sig="23∞"]');
+  await rest(C);
+  const cuspUhp = await C.evaluate(() => {
+    const st = window.fn.state(), sc = window.fn.scene();
+    const r = document.getElementById('c2').getBoundingClientRect();
+    const ideal = (sc.ideal || []).concat(sc.tips || []);
+    return { sig: st.sig, chart: st.chart, uhpAngle: st.uhpAngle, W: r.width, H: r.height, ideal: ideal.map((c) => c.X) };
+  });
+  const G23 = CHART.chartGeom('uhp', cuspUhp.W, cuspUhp.H, cuspUhp.uhpAngle);
+  const infCusp = cuspUhp.ideal.map((X) => CHART.projectIdeal(G23, X)).find((pt) => pt.atInf);
+  ok(cuspUhp.sig === '23∞' && cuspUhp.chart === 'uhp' && !!infCusp && infCusp.atInf && Number.isFinite(infCusp.y) && infCusp.y > 0 && infCusp.y < G23.y0, '23∞ in uhp puts cusp at infinity with horizontal horocycle', `(y=${infCusp ? infCusp.y.toFixed(1) : 'none'}, y0=${G23.y0})`);
+
+  await C.click('.chip[data-sig="3333"]');
+  await rest(C);
+
   {
-    /** Where the sheet stands, what it lists and how it lies on the screen. */
-    const sheet = (pg) => pg.evaluate(() => {
-      const d = document.getElementById('famous'), s = window.fn.famous.state(), r = (el) => el.getBoundingClientRect();
-      const box = d.open ? r(d.querySelector('.famous-sheet')) : null, body = document.getElementById('famous-body'), rowsEl = [...d.querySelectorAll('.famous-row')];
-      const a = document.activeElement;
-      return {
-        // (W: the width the page is laid out in, which is the root's own box. The page keeps a gutter for its scroll bar
-        // (html { scrollbar-gutter: stable }), and where a bar takes room the sheet stands in the middle of what is left.
-        // The mini's Chrome keeps 15 px there, though headless it draws no bar and answers the whole window for both
-        // innerWidth and the root's clientWidth: 1265 of 1280. This Mac's keeps none.)
-        ...s, up: d.open, modal: d.open && d.matches(':modal'), W: Math.round(document.documentElement.getBoundingClientRect().width * 10) / 10, H: window.innerHeight,
-        box: box ? [box.left, box.top, box.right, box.bottom].map((v) => Math.round(v * 10) / 10) : null,
-        least: rowsEl.length ? Math.min(...rowsEl.map((b) => r(b).height)) : 0,
-        fits: body.scrollHeight <= body.clientHeight + 1, more: body.scrollHeight - body.clientHeight, at: body.scrollTop,
-        wide: Math.max(body.scrollWidth - body.clientWidth, document.documentElement.scrollWidth - window.innerWidth),
-        backUp: !document.getElementById('famous-back').hidden, footUp: !document.getElementById('famous-foot').hidden,
-        focus: a && d.contains(a) ? a.dataset.cat || a.dataset.sub || a.dataset.id || a.id || '?' : (a && a.id) || '',
-        tags: rowsEl.map((b) => (b.querySelector('.famous-tag') || {}).textContent || ''),
-        scrollY: window.scrollY,
-      };
-    });
-    const phone = { viewport: { width: 448, height: 880 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
-
-    // (a desk)
-    const { ctx: fc, page: F } = await open({ viewport: { width: 1280, height: 860 } }, '', true, true);
-    await rest(F);
-    const key = await F.evaluate(() => {
-      const k = document.getElementById('famous-key'), f = document.getElementById('custom-in'), kb = k.getBoundingClientRect(), fb = f.getBoundingClientRect();
-      return {
-        none: !document.getElementById('inf-key') && !document.querySelector('.inf-key'), only: f.parentElement.querySelectorAll('button').length === 1 && f.parentElement.lastElementChild === k,
-        inField: kb.left > fb.left && kb.right <= fb.right + 1 && kb.top >= fb.top - 1 && kb.bottom <= fb.bottom + 1, end: fb.right - kb.right,
-        pop: k.getAttribute('aria-haspopup'), label: k.getAttribute('aria-label') || '', svg: !!k.querySelector('svg'), text: k.textContent.trim(), shut: !document.getElementById('famous').open && !window.fn.famous.state().open,
-      };
-    });
-    ok(key.none && key.only && key.inField && key.end >= 0 && key.end <= 6 && key.pop === 'dialog' && key.svg && key.text === '' && /famous/i.test(key.label) && key.shut, 'the field has no ∞ key any more: the one control in it, at its end, is a book, and no sheet is up yet', `(the book ends ${Math.round(key.end)} px from the field's end)`);
-    const hist0 = await F.evaluate(() => [history.length, location.hash]);
-    await F.click('#famous-key'); await F.waitForTimeout(150);
-    let s = await sheet(F);
-    ok(s.up && s.modal && s.level === 0 && s.rows.length === 8 && s.rows.every((r) => r.cat) && s.title === 'Famous orbifolds' && s.sub2 === '103 groups and surfaces, 39 of them open here' && !s.backUp && s.footUp, 'the book opens a sheet over the page: the eight categories, and how many of the 103 open here', `(${s.sub2})`);
-    ok(s.box[0] >= 0 && s.box[1] >= 0 && s.box[2] <= s.W && s.box[3] <= s.H && s.box[2] - s.box[0] <= 482 && Math.abs((s.box[0] + s.box[2]) / 2 - s.W / 2) < 1 && s.box[1] > 40 && s.focus === 'spherical' && s.wide <= 0, 'on a desk it is a card in the middle of the window, and the first category has the focus', `(${s.box.join(', ')} of ${s.W} by ${s.H}; the focus on ${s.focus})`);
-    ok(s.rows.every((r) => /\d+ groups?, (none open here|all open here|it opens here|\d+ opens? here)/.test(r.text)) && /14 groups, none open here/.test(s.rows[0].text) && /15 groups, 13 open here/.test(s.rows[4].text) && /17 groups, 1 opens here/.test(s.rows[2].text), 'every category says how many groups it has, and how many of them open here');
-    await F.click('.famous-row[data-cat="modular-cusped"]'); await F.waitForTimeout(100);
-    s = await sheet(F);
-    ok(s.level === 1 && s.cat === 'modular-cusped' && s.rows.length === 2 && s.rows.every((r) => r.sub) && /^Modular/.test(s.title) && s.backUp && !s.footUp && s.focus === 'modular-classics', 'a tap on a category shows its finer categories, and an arrow back stands at the sheet\'s head', `(${s.title}: ${s.rows.map((r) => r.sub).join(', ')})`);
-    await F.click('.famous-row[data-sub="modular-classics"]'); await F.waitForTimeout(100);
-    s = await sheet(F);
-    ok(s.level === 2 && s.sub === 'modular-classics' && s.rows.length === 8 && s.rows.every((r) => r.id) && s.rows.filter((r) => r.live).length === 6 && s.sub2 === '8 groups, 6 open here', 'a tap on a finer category shows its groups: eight, of which six open here', `(${s.rows.map((r) => r.id).join(' ')})`);
-    ok(s.rows[1].id === 'star-23i' && s.rows[1].live === false && s.tags[1] === 'not yet' && s.tags.filter((t) => t === 'not yet').length === 2 && s.tags.filter(Boolean).length === 2, 'the two this page does not draw keep their places in the list, marked "not yet"');
-    await F.click('.famous-row[data-id="star-23i"]'); await F.waitForTimeout(100);
-    const why = await F.evaluate(() => { const b = document.querySelector('.famous-row[data-id="star-23i"]'), w = document.getElementById('famous-why-star-23i'); return { up: !w.hidden && w.getBoundingClientRect().height > 20, exp: b.getAttribute('aria-expanded'), text: w.querySelector('p').textContent, links: [...w.querySelectorAll('a')].map((a) => [a.textContent, a.href, a.target]) }; });
-    s = await sheet(F);
-    ok(s.up && s.level === 2 && s.told === 'star-23i' && why.up && why.exp === 'true' && /^Not drawn on this page yet\. A mirror with corners/.test(why.text) && (await state(F)).sig === '3333', 'a tap on one of them puts nothing on the page and leaves the sheet up: it says why, under the row', `("${why.text}")`);
-    ok(why.links.length === 2 && /two-features-two-handles\.html#k=\*23i$/.test(why.links[0][1]) && /famous-orbifolds\.html#id=star-23i$/.test(why.links[1][1]) && why.links.every((l) => l[2] === '_blank'), 'and where it can be seen: in Two features, two handles, and on its card in the list', `(${why.links.map((l) => l[1].replace(/^.*\//, '')).join(' | ')})`);
-    await F.click('.famous-row[data-id="star-23i"]'); await F.waitForTimeout(80);
-    ok(await F.evaluate(() => document.getElementById('famous-why-star-23i').hidden && document.querySelector('.famous-row[data-id="star-23i"]').getAttribute('aria-expanded') === 'false' && window.fn.famous.state().told === null), 'a second tap folds the reason away');
-    await F.click('.famous-row[data-id="23i"]'); await rest(F);
-    let fst = await state(F);
-    s = await sheet(F);
-    ok(!s.up && !s.open && fst.sig === '23∞' && (await F.getAttribute('.chip[data-sig="23∞"]', 'aria-pressed')) === 'true' && (await inked(F, 'c2')) > 12 && s.focus === 'famous-key', 'a tap on one that opens here puts it on the page and shuts the sheet: 23∞, its chip pressed, and the book has the focus again');
-    await F.click('#famous-key'); await F.waitForTimeout(150);
-    s = await sheet(F);
-    ok(s.up && s.level === 2 && s.sub === 'modular-classics' && s.rows[0].id === '23i' && s.rows[0].here && s.rows.filter((r) => r.here).length === 1 && s.tags[0] === 'on the page' && s.focus === '23i', 'opened again, the sheet stands where it was left, and the group now on the page is marked "on the page"');
-    await F.click('#famous-back'); await F.waitForTimeout(80);
-    s = await sheet(F);
-    const out1 = [s.level, s.focus];
-    await F.click('#famous-back'); await F.waitForTimeout(80);
-    s = await sheet(F);
-    ok(out1[0] === 1 && out1[1] === 'modular-classics' && s.level === 0 && s.focus === 'modular-cusped' && !s.backUp && s.rows.length === 8, 'the arrow goes a step out at a time, to the finer categories and then to the categories, and the focus is on the row it came out of');
-    await F.click('.famous-row[data-cat="bad-orbifolds"]'); await F.waitForTimeout(80);
-    s = await sheet(F);
-    const bad = [s.level, s.rows.length, s.rows.every((r) => r.id && r.live === false), s.tags.every((t) => t === 'not yet')];
-    await F.click('#famous-back'); await F.waitForTimeout(80);
-    s = await sheet(F);
-    ok(bad[0] === 2 && bad[1] === 4 && bad[2] && bad[3] && s.level === 0 && s.focus === 'bad-orbifolds', 'a category with one finer category goes straight to its groups (the four bad orbifolds, none drawn here, all listed), and the arrow straight back');
-    // (the keys: up and down along the list, right a step in, left or Backspace a step out, Escape shuts)
-    await F.keyboard.press('Home'); await F.keyboard.press('ArrowDown'); await F.keyboard.press('ArrowDown');
-    s = await sheet(F);
-    const k1 = s.focus;
-    await F.keyboard.press('ArrowRight'); await F.waitForTimeout(60);
-    await F.keyboard.press('End'); await F.keyboard.press('ArrowUp'); await F.keyboard.press('ArrowUp');
-    s = await sheet(F);
-    const k2 = [s.level, s.cat, s.focus];
-    await F.keyboard.press('Enter'); await F.waitForTimeout(60);
-    s = await sheet(F);
-    const k3 = [s.level, s.sub, s.rows.length];
-    await F.keyboard.press('ArrowLeft'); await F.waitForTimeout(60);
-    s = await sheet(F);
-    const k4 = [s.level, s.focus];
-    await F.keyboard.press('Backspace'); await F.waitForTimeout(60);
-    s = await sheet(F);
-    ok(k1 === 'wallpapers' && k2.join() === '1,wallpapers,wp-gyrations' && k3.join() === '2,wp-gyrations,4' && k4.join() === '1,wp-gyrations' && s.level === 0 && s.focus === 'wallpapers' && s.up, 'the keys: down and up along the list, right or Enter a step in, left or Backspace a step out');
-    await F.keyboard.press('Escape'); await F.waitForTimeout(80);
-    s = await sheet(F);
-    ok(!s.up && !s.open && s.focus === 'famous-key' && (await state(F)).sig === '23∞', 'Escape shuts the sheet, and the page is as it was');
-    // (a tap beside the card shuts it too)
-    await F.click('#famous-key'); await F.waitForTimeout(120);
-    s = await sheet(F);
-    await F.mouse.click(Math.max(8, s.box[0] - 60), s.box[1] + 30); await F.waitForTimeout(100);
-    const beside = await sheet(F);
-    await F.click('#famous-key'); await F.waitForTimeout(120);
-    await F.click('#famous-close'); await F.waitForTimeout(100);
-    s = await sheet(F);
-    ok(!beside.up && !s.up && (await state(F)).sig === '23∞', 'a tap beside the card shuts it, and so does the cross at its head');
-    // (ones with no chip of their own: the field says them, as the list writes them)
-    await F.evaluate(() => { window.fn.famous.go('hyperbolic-triangles', 'hurwitz-extremal'); window.fn.famous.open(); }); await F.waitForTimeout(120);
-    await F.click('.famous-row[data-id="237"]'); await rest(F);
-    fst = await state(F);
-    const f237 = [fst.sig, await F.inputValue('#custom-in'), await F.locator('.chip[aria-pressed="true"]').count()];
-    await F.evaluate(() => { window.fn.famous.go('funnels-schottky', 'pants-building-blocks'); window.fn.famous.open(); }); await F.waitForTimeout(120);
-    await F.click('.famous-row[data-id="ffi"]'); await rest(F);
-    fst = await state(F);
-    ok(f237.join() === '237,237,0' && fst.sig === '∞ff' && (await F.inputValue('#custom-in')) === 'ff∞' && /^k=iff&/.test(fst.address) && (await inked(F, 'c2')) > 12, 'one with no chip of its own is written into the field: 237; and ff∞, which the page writes ∞ff, stands in the field as the list has it', `(${fst.address.slice(0, 30)})`);
-    await F.evaluate(() => window.fn.famous.open()); await F.waitForTimeout(120);
-    s = await sheet(F);
-    ok(s.rows.find((r) => r.id === 'ffi').here && s.rows.filter((r) => r.here).length === 1 && s.focus === 'ffi' && s.rows.find((r) => r.id === 'ff').live === false, 'and it is marked "on the page" all the same (ff, a cylinder, is listed beside it and not drawn)');
-    await F.keyboard.press('Escape'); await F.waitForTimeout(80);
-    const hist1 = await F.evaluate(() => [history.length, location.hash]);
-    ok(hist1[0] === hist0[0] && !/famous/.test(hist1[1]), 'the sheet is not in the address and adds nothing to the history: Back in the browser still leaves the page', `(history ${hist0[0]} before, ${hist1[0]} after)`);
-    // (the page's own keys do not act behind the sheet: c is Cut, Escape lets go of what was chosen)
-    await F.click('.chip[data-sig="3333"]'); await rest(F);
-    await F.evaluate(() => window.fn.setDecompose(true)); await F.waitForTimeout(250);
-    await F.click('.feat[data-key="f0"]'); await F.click('.feat[data-key="f1"]'); await F.waitForTimeout(200);
-    const c0 = await state(F);
-    await F.click('#famous-key'); await F.waitForTimeout(120);
-    await F.keyboard.press('c'); await F.waitForTimeout(300);
-    const c1 = await state(F);
-    await F.keyboard.press('Escape'); await F.waitForTimeout(120);
-    const c2 = await state(F);
-    s = await sheet(F);
-    ok(c0.sel.length === 2 && c0.canCut && c1.cuts.length === 0 && !c1.moving && !s.up && c2.sel.length === 2 && c2.canCut && c2.cuts.length === 0, 'with two features chosen and Cut ready, the key c cuts nothing behind the sheet, and Escape shuts the sheet without letting go of the two');
-    await F.keyboard.press('c'); await rest(F);
-    ok((await state(F)).cuts.length === 1, 'with the sheet shut, c cuts as before');
-    await fc.close();
-
-    // (his phone: a sheet from the foot of the screen, rows a finger can hit, nothing to scroll in the first list)
-    {
-      const { ctx: pc, page: P } = await open(phone, '', true, true);
-      await rest(P);
-      const kb = await P.evaluate(() => { const b = document.getElementById('famous-key').getBoundingClientRect(), f = document.getElementById('custom-in').getBoundingClientRect(); return { x: b.left + b.width / 2, top: b.top, w: b.width, h: b.height, inField: b.left > f.left && b.right <= f.right + 1, wide: document.documentElement.scrollWidth - window.innerWidth }; });
-      // (a finger that lands a little over the book still opens it: its place to tap is 44 px tall)
-      await P.touchscreen.tap(kb.x, kb.top - 4); await P.waitForTimeout(200);
-      let p = await sheet(P);
-      ok(kb.inField && kb.w >= 36 && kb.h >= 30 && kb.wide <= 0 && p.up && p.modal && p.level === 0, 'a phone: the book stands in the field, and a tap that lands 4 px over it still opens the sheet', `(the book ${Math.round(kb.w)} by ${Math.round(kb.h)} px)`);
-      ok(p.box[0] === 0 && p.box[2] === p.W && Math.abs(p.box[3] - p.H) <= 0.5 && p.box[1] >= 28 && p.box[1] <= p.H * 0.45, 'there it comes up from the foot of the screen, as wide as the screen, with the page still in sight over it', `(from ${p.box[1]} to ${p.box[3]} of ${p.H} px)`);
-      ok(p.rows.length === 8 && p.least >= 44 && p.fits && p.wide <= 0, 'the eight categories fit the sheet with nothing to scroll, each row tall enough for a finger, and nothing sticks out sideways', `(the lowest row ${Math.round(p.least)} px tall)`);
-      const hit = await P.evaluate(() => [['famous-back', true], ['famous-close', false]].map(([id, hid]) => { const b = document.getElementById(id); if (hid) b.hidden = false; const r = b.getBoundingClientRect(); if (hid) b.hidden = true; return Math.min(r.width, r.height); }));
-      ok(hit.every((d) => d >= 44), 'the arrow and the cross at its head are 44 px across', `(${hit.join(' and ')} px)`);
-      await P.tap('.famous-row[data-cat="funnels-schottky"]'); await P.waitForTimeout(120);
-      p = await sheet(P);
-      const lv1 = [p.level, p.rows.length, p.least >= 44, p.wide <= 0, p.backUp];
-      await P.tap('.famous-row[data-sub="schottky-fricke"]'); await P.waitForTimeout(120);
-      p = await sheet(P);
-      const lv2 = [p.level, p.rows.length, p.least >= 44, p.wide <= 0, p.rows.filter((r) => r.live).length];
-      await P.tap('.famous-row[data-id="oof"]'); await rest(P);
-      const pst = await state(P);
-      p = await sheet(P);
-      ok(lv1.join() === '1,2,true,true,true' && lv2.join() === '2,8,true,true,7' && !p.up && pst.sig === 'oof' && (await P.inputValue('#custom-in')) === 'oof' && (await inked(P, 'c2')) > 4 && p.wide <= 0, 'three taps there: a category, a finer one, a group; and oof, the genus-2 surface with one funnel, is on the page', `(${pst.address.slice(0, 24)})`);
-      await P.tap('#famous-key'); await P.waitForTimeout(150);
-      await P.tap('#famous-back'); await P.waitForTimeout(100);
-      p = await sheet(P);
-      const b1 = p.level;
-      // (a finger on the dimmed page over the sheet shuts it)
-      await P.touchscreen.tap(p.W / 2, Math.max(6, p.box[1] / 2)); await P.waitForTimeout(120);
-      p = await sheet(P);
-      ok(b1 === 1 && !p.up && (await state(P)).sig === 'oof', 'the arrow steps out under a finger too, and a tap on the page over the sheet shuts it');
-      await pc.close();
-    }
-    // (a small phone: a long list scrolls inside the sheet, and the page under it keeps still)
-    {
-      const { ctx: sc, page: S } = await open({ viewport: { width: 360, height: 640 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, '', true, true);
-      await rest(S);
-      await S.evaluate(() => window.scrollTo(0, 120)); await S.waitForTimeout(150);
-      const y0 = await S.evaluate(() => window.scrollY);
-      await S.evaluate(() => { window.fn.famous.go('hyperbolic-triangles', 'hurwitz-extremal'); window.fn.famous.open(); }); await S.waitForTimeout(150);
-      let q = await sheet(S);
-      const first = { ...q };
-      await S.mouse.move(q.W / 2, (q.box[1] + q.box[3]) / 2 + 60);
-      await S.mouse.wheel(0, 300); await S.waitForTimeout(250);
-      q = await sheet(S);
-      const inList = [q.at, q.scrollY];
-      await S.mouse.move(q.W / 2, q.box[1] + 20);
-      await S.mouse.wheel(0, 300); await S.waitForTimeout(250);
-      await S.mouse.move(q.W / 2, Math.max(4, q.box[1] / 2));
-      await S.mouse.wheel(0, 300); await S.waitForTimeout(250);
-      q = await sheet(S);
-      ok(y0 > 50 && first.rows.length === 9 && !first.fits && first.more > 40 && first.least >= 44 && first.wide <= 0 && first.box[0] === 0 && first.box[2] === first.W && first.box[1] >= 28 && Math.abs(first.box[3] - first.H) <= 0.5, 'a phone 360 by 640: the nine groups of Hurwitz\'s category are more than the sheet holds, and nothing sticks out sideways', `(${Math.round(first.more)} px more than fit)`);
-      ok(inList[0] > 40 && inList[1] === y0 && q.at === inList[0] && q.scrollY === y0, 'the list scrolls inside the sheet, and the page under it does not move: not from the list, not from the sheet\'s head, not from the dimmed page', `(the list ${Math.round(inList[0])} px down; the page at ${q.scrollY} px as before)`);
-      // (the last of them can be reached and says why it is not drawn: 2,3,30 has orders past 9)
-      await S.tap('.famous-row[data-id="2-3-30"]'); await S.waitForTimeout(150);
-      const last = await S.evaluate(() => { const w = document.getElementById('famous-why-2-3-30'), b = w.getBoundingClientRect(), body = document.getElementById('famous-body').getBoundingClientRect(); return { up: !w.hidden, text: w.textContent, inSight: b.bottom <= body.bottom + 1 && b.top >= body.top - 1, links: w.querySelectorAll('a').length, tall: Math.min(...[...w.querySelectorAll('a')].map((a) => a.getBoundingClientRect().height)), wide: document.getElementById('famous-body').scrollWidth - document.getElementById('famous-body').clientWidth }; });
-      ok(last.up && /ten or more/.test(last.text) && last.inSight && last.links === 1 && last.tall >= 44 && last.wide <= 0, 'the last of them, 2,3,30, says why it is not drawn, in sight at the list\'s end, with the one place it can be seen: its card in the list', `("${last.text.slice(0, 80)}")`);
-      await sc.close();
-    }
-    // (the toy: the field stands at the end of the sliding row of surfaces, the book with it)
-    {
-      const { ctx: tc, page: T } = await open(phone, 'k=3333&toy=1', true, true);
-      await rest(T);
-      await T.evaluate(() => { const seg = document.querySelector('.ctrl-bar .seg'); seg.scrollLeft = seg.scrollWidth; }); await T.waitForTimeout(200);
-      const tk = await T.evaluate(() => { const b = document.getElementById('famous-key').getBoundingClientRect(), at = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return { inSight: b.left >= 0 && b.right <= window.innerWidth, hit: !!at && !!at.closest('#famous-key') }; });
-      await T.tap('#famous-key'); await T.waitForTimeout(200);
-      let t = await sheet(T);
-      const over = await T.evaluate(() => { const b = document.querySelector('.famous-row').getBoundingClientRect(), at = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!at && !!at.closest('#famous'); });
-      await T.tap('.famous-row[data-cat="surfaces-moduli"]'); await T.waitForTimeout(100);
-      await T.tap('.famous-row[data-sub="closed-surfaces"]'); await T.waitForTimeout(100);
-      await T.tap('.famous-row[data-id="ooo"]'); await rest(T);
-      const ts = await state(T);
-      ok(ts.toy && tk.inSight && tk.hit && t.up && t.rows.length === 8 && t.fits && over && Math.abs(t.box[3] - t.H) <= 0.5 && ts.sig === 'ooo' && (await inked(T, 'c2')) > 4 && (await T.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)), 'the toy: the book is at the end of the row of surfaces, its sheet lies over the toy, and a group chosen there is on the one screen (ooo, genus 3)');
-      await tc.close();
-    }
-    // (dark: the sheet is the page's own ground and ink)
-    {
-      const { ctx: dc, page: D } = await open({ ...phone, colorScheme: 'dark' }, '', true, true);
-      await D.tap('#famous-key'); await D.waitForTimeout(200);
-      const lum = (c) => { const m = /rgba?\(([\d.]+), ([\d.]+), ([\d.]+)/.exec(c); return m ? (0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3]) / 255 : -1; };
-      const col = await D.evaluate(() => { const g = (q, p) => getComputedStyle(document.querySelector(q))[p]; return { theme: document.documentElement.dataset.theme || '', ground: g('.famous-sheet', 'backgroundColor'), page: g('body', 'backgroundColor'), ink: g('.famous-name', 'color'), dim: g('.famous-count', 'color') }; });
-      ok(lum(col.ground) >= 0 && lum(col.ground) < 0.2 && lum(col.ink) > 0.7 && lum(col.dim) > 0.45 && lum(col.dim) < lum(col.ink), 'dark: the sheet is dark with light ink, as the page is', `(ground ${col.ground}, ink ${col.ink})`);
-      await dc.close();
-    }
-    // (on Spacesheep a band lies along the screen's foot: the sheet ends over it)
-    {
-      const { ctx: bc, page: B } = await open(phone, '', true, true);
-      await B.evaluate(() => { const d = document.createElement('div'); d.setAttribute('data-ss-chrome', '1'); d.setAttribute('data-ss-colophon', ''); d.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:2147483000;pointer-events:none;height:50px;line-height:50px;text-align:center;font-size:13px'; d.textContent = 'Made by asking an agent'; document.body.appendChild(d); });
-      await B.tap('#famous-key'); await B.waitForTimeout(200);
-      const b = await sheet(B);
-      const band = await B.evaluate(() => document.querySelector('[data-ss-colophon]').getBoundingClientRect().top);
-      ok(b.up && b.box[3] <= band + 0.5 && b.box[3] >= band - 1 && b.rows.length === 8 && b.box[1] >= 28, 'under the host\'s band at the screen\'s foot the sheet ends where the band begins: its last rows are not under it', `(the sheet ends at ${b.box[3]} px, the band begins at ${Math.round(band)})`);
-      await bc.close();
-    }
-    // (every group the list says opens here does open, chosen from the sheet: the right surface, painted, and no error)
-    {
-      const { ctx: ac, page: A } = await open({ viewport: { width: 900, height: 760 } }, '', true, true);
-      const tree = await A.evaluate(() => window.fn.famous.tree());
-      const live = tree.entries.filter((e) => e.live), wrong = [], before = errors.length;
-      for (const e of live) {
-        await A.evaluate(([c, sub]) => { window.fn.famous.go(c, sub); window.fn.famous.open(); }, [e.cat, e.sub]);
-        await A.click(`.famous-row[data-id="${e.id}"]`);
-        await rest(A);
-        const as = await state(A);
-        if (as.sig !== e.text || (await inked(A, 'c2')) <= 4 || (await A.evaluate(() => window.fn.famous.state().open))) wrong.push(`${e.id} -> ${as.sig}`);
+    await C.click('#reset2');
+    await rest(C);
+    for (let i = 0; i < 3; i++) { await snap(C, 'warm'); await waitFrames(C, 2); }
+    const start = await conesFull(C, 2.4);
+    await snap(C, 'uhp0');
+    const box2 = await C.locator('#c2').boundingBox();
+    const mx = box2.x + box2.width / 2, my = box2.y + box2.height * 0.56, rd = 75, N = 48;
+    let halfMoved = 0;
+    await C.mouse.move(mx + rd, my);
+    await C.mouse.down();
+    for (let i = 1; i <= N; i++) {
+      const a = (2 * Math.PI * i) / N;
+      await C.mouse.move(mx + rd * Math.cos(a), my + rd * Math.sin(a));
+      await C.waitForTimeout(10);
+      if (i === N / 2) {
+        const mid = await conesFull(C, 6);
+        halfMoved = Math.max(...start.map((c) => Math.min(...mid.filter((d) => d.f === c.f).map((d) => dH(c.p, d.p)))));
       }
-      ok(tree.n === 103 && tree.live === 39 && live.length === 39 && wrong.length === 0 && errors.length === before, 'all 39 groups that the list says open here do: each chosen from the sheet is on the page, painted, with no error', wrong.length ? `(${wrong.join(', ')})` : `(${live.map((e) => e.ascii).join(' ')})`);
-      await ac.close();
     }
-    // (the simplified page has no field, so no book and no sheet)
-    if (simpleUrl) {
-      const ctx2 = await browser.newContext({ viewport: { width: 900, height: 760 } });
-      const S2 = await ctx2.newPage();
-      S2.on('pageerror', (e) => errors.push('simple: ' + e.message));
-      await S2.goto(simpleUrl, { waitUntil: 'load' });
-      await S2.waitForFunction(() => window.fn && window.fn.state);
-      ok(await S2.evaluate(() => window.fn.famous === null && !document.getElementById('famous-key') && !document.getElementById('famous') && !document.getElementById('inf-key')), 'the simplified page, which shows no field, has no book and no sheet');
-      await ctx2.close();
+    await C.waitForTimeout(180);
+    await C.mouse.up();
+    await rest(C);
+    await snap(C, 'uhp1');
+    const end = await conesFull(C, 6);
+    let posOff = 0, rotDeg = 0;
+    for (const c of start) {
+      let best = null, bd = 1e9;
+      for (const d of end) if (d.f === c.f) { const dd = dH(c.p, d.p); if (dd < bd) { bd = dd; best = d; } }
+      posOff = Math.max(posOff, bd);
+      if (best) {
+        const D = HY.mul(HY.inv(c.T), best.T);
+        const ang = Math.abs((Math.atan2(D[3] - D[1], D[0] + D[4]) * 180) / Math.PI);
+        rotDeg = Math.max(rotDeg, ang);
+      }
     }
+    const dp = await diff(C, 'uhp0', 'uhp1');
+    ok(halfMoved > 0.25 && posOff < 1e-3 && rotDeg < 0.5 && dp < 0.01 && (await state(C)).sel.length === 0, 'uhp circular drag moves pattern and returns with < 0.5° rotation drift', `(half=${halfMoved.toFixed(2)}, off=${posOff.toExponential(1)}, rot=${rotDeg.toFixed(4)}°, diff=${(dp * 100).toFixed(2)}%)`);
   }
-  // ---- Fluid print (WebGL2 symmetric Navier–Stokes simulation, Draw/Pan toggle, charts, surfaces, mobile layout)
-  {
-    const err0 = errors.length;
-    const fluidErrors = [];
-    const { ctx: fc, page: F } = await open({ viewport: { width: 1280, height: 900 } }, 'k=3333', true, true);
-    F.on('pageerror', (e) => fluidErrors.push(e.message));
-    await rest(F);
 
-    const barState = () => F.evaluate(() => {
-      const b = document.getElementById('fluid-bar');
-      const st2 = document.getElementById('stage2');
-      const drawBtn = b.querySelector('.fluid-btn[data-fluid-mode="draw"]');
-      const panBtn = b.querySelector('.fluid-btn[data-fluid-mode="pan"]');
-      const cs = getComputedStyle(b);
+  await C.click('#chart-bar .chart-btn[data-chart="klein"]');
+  await rest(C);
+  stC = await state(C);
+  ok(stC.chart === 'klein' && /&chart=klein/.test(stC.address) && (await C.getAttribute('#chart-bar .chart-btn[data-chart="klein"]', 'aria-pressed')) === 'true', 'clicking Klein selects klein and updates URL', `(${stC.address})`);
+  for (const pr of ['chain', 'pebbles', 'weave', 'commas']) {
+    await pickPrint(C, pr);
+    await C.waitForFunction((p) => window.fn.state().print === p && !window.fn.state().moving, pr);
+    await waitFrames(C, 2);
+    const nInk = await inked(C, 'c2');
+    ok(nInk > 12, `klein renders non-blank ink in ${pr}`, `(colors=${nInk})`);
+  }
+  await pickPrint(C, 'chain');
+  await C.waitForFunction(() => window.fn.state().print === 'chain' && !window.fn.state().moving);
+  await waitFrames(C, 2);
+
+  {
+    await C.click('#reset2');
+    await rest(C);
+    for (let i = 0; i < 3; i++) { await snap(C, 'warm'); await waitFrames(C, 2); }
+    const start = await conesFull(C, 2.4);
+    await snap(C, 'kl0');
+    const box2 = await C.locator('#c2').boundingBox();
+    const mx = box2.x + box2.width / 2, my = box2.y + box2.height / 2, rd = 75, N = 48;
+    let halfMoved = 0;
+    await C.mouse.move(mx + rd, my);
+    await C.mouse.down();
+    for (let i = 1; i <= N; i++) {
+      const a = (2 * Math.PI * i) / N;
+      await C.mouse.move(mx + rd * Math.cos(a), my + rd * Math.sin(a));
+      await C.waitForTimeout(10);
+      if (i === N / 2) {
+        const mid = await conesFull(C, 6);
+        halfMoved = Math.max(...start.map((c) => Math.min(...mid.filter((d) => d.f === c.f).map((d) => dH(c.p, d.p)))));
+      }
+    }
+    await C.waitForTimeout(180);
+    await C.mouse.up();
+    await rest(C);
+    await snap(C, 'kl1');
+    const end = await conesFull(C, 6);
+    let posOff = 0, rotDeg = 0;
+    for (const c of start) {
+      let best = null, bd = 1e9;
+      for (const d of end) if (d.f === c.f) { const dd = dH(c.p, d.p); if (dd < bd) { bd = dd; best = d; } }
+      posOff = Math.max(posOff, bd);
+      if (best) {
+        const D = HY.mul(HY.inv(c.T), best.T);
+        const ang = Math.abs((Math.atan2(D[3] - D[1], D[0] + D[4]) * 180) / Math.PI);
+        rotDeg = Math.max(rotDeg, ang);
+      }
+    }
+    const dp = await diff(C, 'kl0', 'kl1');
+    ok(halfMoved > 0.25 && posOff < 1e-3 && rotDeg < 0.5 && dp < 0.01 && (await state(C)).sel.length === 0, 'klein circular drag moves pattern and returns with < 0.5° rotation drift', `(half=${halfMoved.toFixed(2)}, off=${posOff.toExponential(1)}, rot=${rotDeg.toFixed(4)}°, diff=${(dp * 100).toFixed(2)}%)`);
+  }
+
+  await C.click('.chip[data-sig="222f"]');
+  await rest(C);
+  const fKl = await inked(C, 'c2');
+  ok((await state(C)).sig === '222f' && (await state(C)).chart === 'klein' && fKl > 12, '222f Open Funnels renders non-blank ink in klein', `(colors=${fKl})`);
+  await C.click('#chart-bar .chart-btn[data-chart="uhp"]');
+  await rest(C);
+  const fUhp = await inked(C, 'c2');
+  ok((await state(C)).chart === 'uhp' && fUhp > 12, '222f Open Funnels renders non-blank ink in uhp', `(colors=${fUhp})`);
+
+  await C.click('.chip[data-sig="3333"]');
+  await rest(C);
+  await C.evaluate(() => window.fn.setDecompose(true));
+  await waitFrames(C, 2);
+  for (const ch of ['disc', 'uhp', 'klein']) {
+    await C.click(`#chart-bar .chart-btn[data-chart="${ch}"]`);
+    await rest(C);
+    await C.keyboard.press('Escape');
+    const p0 = await chartAt(C, 0), p1 = await chartAt(C, 1);
+    if (p0) await C.mouse.click(p0[0], p0[1]);
+    const sel1 = (await state(C)).sel.join(',');
+    if (p1) await C.mouse.click(p1[0], p1[1]);
+    const stSel = await state(C);
+    ok(!!p0 && !!p1 && sel1 === 'f0' && stSel.sel.join(',') === 'f0,f1' && stSel.canCut, `tapping features with scissors on selects them in ${ch}`, `(${stSel.sel.join(',')})`);
+    await C.keyboard.press('Escape');
+    await waitFrames(C, 2);
+  }
+
+  await C.click('#chart-bar .chart-btn[data-chart="klein"]');
+  await rest(C);
+  await C.click('.chip[data-sig="2222"]');
+  await rest(C);
+  const stE = await state(C);
+  const barHidE = await C.evaluate(() => getComputedStyle(document.getElementById('chart-bar')).display === 'none');
+  const hashE = await C.evaluate(() => location.hash);
+  ok(stE.kind === 'E' && barHidE && !/chart=/.test(stE.address) && !/chart=/.test(hashE), '2222 hides #chart-bar and omits chart= from URL', `(${stE.address})`);
+  await C.click('.chip[data-sig="3333"]');
+  await rest(C);
+  const stBack = await state(C);
+  const barShowH = await C.evaluate(() => getComputedStyle(document.getElementById('chart-bar')).display !== 'none');
+  ok(stBack.kind === 'H' && stBack.chart === 'klein' && barShowH && /&chart=klein/.test(stBack.address), 'switching back to 3333 restores chosen chart and shows #chart-bar', `(${stBack.address})`);
+  await cc.close();
+
+  {
+    const { ctx: r1c, page: R1 } = await open({ viewport: { width: 1280, height: 900 } }, 'k=23i&chart=uhp', true, true);
+    await rest(R1);
+    const s1 = await state(R1);
+    const n1 = await inked(R1, 'c2');
+    const r1Ideal = await R1.evaluate(() => {
+      const st = window.fn.state(), sc = window.fn.scene(), r = document.getElementById('c2').getBoundingClientRect();
+      return { uhpAngle: st.uhpAngle, W: r.width, H: r.height, ideal: (sc.ideal || []).concat(sc.tips || []).map((c) => c.X) };
+    });
+    const r1Inf = r1Ideal.ideal.map((X) => CHART.projectIdeal(CHART.chartGeom('uhp', r1Ideal.W, r1Ideal.H, r1Ideal.uhpAngle), X)).some((pt) => pt.atInf);
+    ok(s1.sig === '23∞' && s1.chart === 'uhp' && (await R1.getAttribute('#chart-bar .chart-btn[data-chart="uhp"]', 'aria-pressed')) === 'true' && n1 > 12 && r1Inf, 'reloading #k=23i&chart=uhp restores uhp chart', `(${s1.address})`);
+    await r1c.close();
+
+    const { ctx: r2c, page: R2 } = await open({ viewport: { width: 1280, height: 900 } }, 'k=3333&chart=klein', true, true);
+    await rest(R2);
+    const s2 = await state(R2);
+    const n2 = await inked(R2, 'c2');
+    ok(s2.sig === '3333' && s2.chart === 'klein' && (await R2.getAttribute('#chart-bar .chart-btn[data-chart="klein"]', 'aria-pressed')) === 'true' && n2 > 12, 'reloading #k=3333&chart=klein restores klein chart', `(${s2.address})`);
+    await r2c.close();
+  }
+}, 24);
+
+// ---- the famous ones
+const famousSheet = (pg) => pg.evaluate(() => {
+  const d = document.getElementById('famous'), s = window.fn.famous.state(), r = (el) => el.getBoundingClientRect();
+  const box = d.open ? r(d.querySelector('.famous-sheet')) : null, body = document.getElementById('famous-body'), rowsEl = [...d.querySelectorAll('.famous-row')];
+  const a = document.activeElement;
+  return {
+    ...s, up: d.open, modal: d.open && d.matches(':modal'), W: Math.round(document.documentElement.getBoundingClientRect().width * 10) / 10, H: window.innerHeight,
+    box: box ? [box.left, box.top, box.right, box.bottom].map((v) => Math.round(v * 10) / 10) : null,
+    least: rowsEl.length ? Math.min(...rowsEl.map((b) => r(b).height)) : 0,
+    fits: body.scrollHeight <= body.clientHeight + 1, more: body.scrollHeight - body.clientHeight, at: body.scrollTop,
+    wide: Math.max(body.scrollWidth - body.clientWidth, document.documentElement.scrollWidth - window.innerWidth),
+    backUp: !document.getElementById('famous-back').hidden, footUp: !document.getElementById('famous-foot').hidden,
+    focus: a && d.contains(a) ? a.dataset.cat || a.dataset.sub || a.dataset.id || a.id || '?' : (a && a.id) || '',
+    tags: rowsEl.map((b) => (b.querySelector('.famous-tag') || {}).textContent || ''),
+    scrollY: window.scrollY,
+  };
+});
+
+section('the famous ones: desktop, phone, toy, dark, simple', async () => {
+  const waitFamousClosed = async (pg) => {
+    await pg.waitForFunction(() => !window.fn.famous.state().open && !document.getElementById('famous').open);
+    await waitFrames(pg, 2);
+  };
+  const phone = { viewport: { width: 448, height: 880 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+
+  const { ctx: fc, page: F } = await open({ viewport: { width: 1280, height: 860 } }, '', true, true);
+  await rest(F);
+  const key = await F.evaluate(() => {
+    const k = document.getElementById('famous-key'), f = document.getElementById('custom-in'), kb = k.getBoundingClientRect(), fb = f.getBoundingClientRect();
+    return {
+      none: !document.getElementById('inf-key') && !document.querySelector('.inf-key'), only: f.parentElement.querySelectorAll('button').length === 1 && f.parentElement.lastElementChild === k,
+      inField: kb.left > fb.left && kb.right <= fb.right + 1 && kb.top >= fb.top - 1 && kb.bottom <= fb.bottom + 1, end: fb.right - kb.right,
+      pop: k.getAttribute('aria-haspopup'), label: k.getAttribute('aria-label') || '', svg: !!k.querySelector('svg'), text: k.textContent.trim(), shut: !document.getElementById('famous').open && !window.fn.famous.state().open,
+    };
+  });
+  ok(key.none && key.only && key.inField && key.end >= 0 && key.end <= 6 && key.pop === 'dialog' && key.svg && key.text === '' && /famous/i.test(key.label) && key.shut, 'the field has no ∞ key any more: the one control in it, at its end, is a book, and no sheet is up yet', `(the book ends ${Math.round(key.end)} px from the field's end)`);
+  const hist0 = await F.evaluate(() => [history.length, location.hash]);
+  await F.click('#famous-key'); await F.waitForFunction(() => window.fn.famous.state().open); await waitFrames(F, 1);
+  let s = await famousSheet(F);
+  ok(s.up && s.modal && s.level === 0 && s.rows.length === 8 && s.rows.every((r) => r.cat) && s.title === 'Famous orbifolds' && s.sub2 === '103 groups and surfaces, 39 of them open here' && !s.backUp && s.footUp, 'the book opens a sheet over the page: the eight categories, and how many of the 103 open here', `(${s.sub2})`);
+  ok(s.box[0] >= 0 && s.box[1] >= 0 && s.box[2] <= s.W && s.box[3] <= s.H && s.box[2] - s.box[0] <= 482 && Math.abs((s.box[0] + s.box[2]) / 2 - s.W / 2) < 1 && s.box[1] > 40 && s.focus === 'spherical' && s.wide <= 0, 'on a desk it is a card in the middle of the window, and the first category has the focus', `(${s.box.join(', ')} of ${s.W} by ${s.H}; the focus on ${s.focus})`);
+  ok(s.rows.every((r) => /\d+ groups?, (none open here|all open here|it opens here|\d+ opens? here)/.test(r.text)) && /14 groups, none open here/.test(s.rows[0].text) && /15 groups, 13 open here/.test(s.rows[4].text) && /17 groups, 1 opens here/.test(s.rows[2].text), 'every category says how many groups it has, and how many of them open here');
+  await F.click('.famous-row[data-cat="modular-cusped"]'); await F.waitForFunction(() => window.fn.famous.state().cat === 'modular-cusped'); await waitFrames(F, 1);
+  s = await famousSheet(F);
+  ok(s.level === 1 && s.cat === 'modular-cusped' && s.rows.length === 2 && s.rows.every((r) => r.sub) && /^Modular/.test(s.title) && s.backUp && !s.footUp && s.focus === 'modular-classics', 'a tap on a category shows its finer categories, and an arrow back stands at the sheet\'s head', `(${s.title}: ${s.rows.map((r) => r.sub).join(', ')})`);
+  await F.click('.famous-row[data-sub="modular-classics"]'); await F.waitForFunction(() => window.fn.famous.state().sub === 'modular-classics'); await waitFrames(F, 1);
+  s = await famousSheet(F);
+  ok(s.level === 2 && s.sub === 'modular-classics' && s.rows.length === 8 && s.rows.every((r) => r.id) && s.rows.filter((r) => r.live).length === 6 && s.sub2 === '8 groups, 6 open here', 'a tap on a finer category shows its groups: eight, of which six open here', `(${s.rows.map((r) => r.id).join(' ')})`);
+  ok(s.rows[1].id === 'star-23i' && s.rows[1].live === false && s.tags[1] === 'not yet' && s.tags.filter((t) => t === 'not yet').length === 2 && s.tags.filter(Boolean).length === 2, 'the two this page does not draw keep their places in the list, marked "not yet"');
+  await F.click('.famous-row[data-id="star-23i"]'); await F.waitForFunction(() => window.fn.famous.state().told === 'star-23i'); await waitFrames(F, 1);
+  const why = await F.evaluate(() => { const b = document.querySelector('.famous-row[data-id="star-23i"]'), w = document.getElementById('famous-why-star-23i'); return { up: !w.hidden && w.getBoundingClientRect().height > 20, exp: b.getAttribute('aria-expanded'), text: w.querySelector('p').textContent, links: [...w.querySelectorAll('a')].map((a) => [a.textContent, a.href, a.target]) }; });
+  s = await famousSheet(F);
+  ok(s.up && s.level === 2 && s.told === 'star-23i' && why.up && why.exp === 'true' && /^Not drawn on this page yet\. A mirror with corners/.test(why.text) && (await state(F)).sig === '3333', 'a tap on one of them puts nothing on the page and leaves the sheet up: it says why, under the row', `("${why.text}")`);
+  ok(why.links.length === 2 && /two-features-two-handles\.html#k=\*23i$/.test(why.links[0][1]) && /famous-orbifolds\.html#id=star-23i$/.test(why.links[1][1]) && why.links.every((l) => l[2] === '_blank'), 'and where it can be seen: in Two features, two handles, and on its card in the list', `(${why.links.map((l) => l[1].replace(/^.*\//, '')).join(' | ')})`);
+  await F.click('.famous-row[data-id="star-23i"]'); await F.waitForFunction(() => window.fn.famous.state().told === null); await waitFrames(F, 1);
+  ok(await F.evaluate(() => document.getElementById('famous-why-star-23i').hidden && document.querySelector('.famous-row[data-id="star-23i"]').getAttribute('aria-expanded') === 'false' && window.fn.famous.state().told === null), 'a second tap folds the reason away');
+  await F.click('.famous-row[data-id="23i"]'); await rest(F);
+  let fst = await state(F);
+  s = await famousSheet(F);
+  ok(!s.up && !s.open && fst.sig === '23∞' && (await F.getAttribute('.chip[data-sig="23∞"]', 'aria-pressed')) === 'true' && (await inked(F, 'c2')) > 12 && s.focus === 'famous-key', 'a tap on one that opens here puts it on the page and shuts the sheet: 23∞, its chip pressed, and the book has the focus again');
+  await F.click('#famous-key'); await F.waitForFunction(() => window.fn.famous.state().open); await waitFrames(F, 1);
+  s = await famousSheet(F);
+  ok(s.up && s.level === 2 && s.sub === 'modular-classics' && s.rows[0].id === '23i' && s.rows[0].here && s.rows.filter((r) => r.here).length === 1 && s.tags[0] === 'on the page' && s.focus === '23i', 'opened again, the sheet stands where it was left, and the group now on the page is marked "on the page"');
+  await F.click('#famous-back'); await F.waitForFunction(() => window.fn.famous.state().level === 1); await waitFrames(F, 1);
+  s = await famousSheet(F);
+  const out1 = [s.level, s.focus];
+  await F.click('#famous-back'); await F.waitForFunction(() => window.fn.famous.state().level === 0); await waitFrames(F, 1);
+  s = await famousSheet(F);
+  ok(out1[0] === 1 && out1[1] === 'modular-classics' && s.level === 0 && s.focus === 'modular-cusped' && !s.backUp && s.rows.length === 8, 'the arrow goes a step out at a time, to the finer categories and then to the categories, and the focus is on the row it came out of');
+  await F.click('.famous-row[data-cat="bad-orbifolds"]'); await F.waitForFunction(() => window.fn.famous.state().cat === 'bad-orbifolds'); await waitFrames(F, 1);
+  s = await famousSheet(F);
+  const bad = [s.level, s.rows.length, s.rows.every((r) => r.id && r.live === false), s.tags.every((t) => t === 'not yet')];
+  await F.click('#famous-back'); await F.waitForFunction(() => window.fn.famous.state().level === 0); await waitFrames(F, 1);
+  s = await famousSheet(F);
+  ok(bad[0] === 2 && bad[1] === 4 && bad[2] && bad[3] && s.level === 0 && s.focus === 'bad-orbifolds', 'a category with one finer category goes straight to its groups (the four bad orbifolds, none drawn here, all listed), and the arrow straight back');
+  await F.keyboard.press('Home'); await F.keyboard.press('ArrowDown'); await F.keyboard.press('ArrowDown');
+  s = await famousSheet(F);
+  const k1 = s.focus;
+  await F.keyboard.press('ArrowRight'); await F.waitForFunction(() => window.fn.famous.state().level === 1);
+  await F.keyboard.press('End'); await F.keyboard.press('ArrowUp'); await F.keyboard.press('ArrowUp');
+  s = await famousSheet(F);
+  const k2 = [s.level, s.cat, s.focus];
+  await F.keyboard.press('Enter'); await F.waitForFunction(() => window.fn.famous.state().level === 2);
+  s = await famousSheet(F);
+  const k3 = [s.level, s.sub, s.rows.length];
+  await F.keyboard.press('ArrowLeft'); await F.waitForFunction(() => window.fn.famous.state().level === 1);
+  s = await famousSheet(F);
+  const k4 = [s.level, s.focus];
+  await F.keyboard.press('Backspace'); await F.waitForFunction(() => window.fn.famous.state().level === 0);
+  s = await famousSheet(F);
+  ok(k1 === 'wallpapers' && k2.join() === '1,wallpapers,wp-gyrations' && k3.join() === '2,wp-gyrations,4' && k4.join() === '1,wp-gyrations' && s.level === 0 && s.focus === 'wallpapers' && s.up, 'the keys: down and up along the list, right or Enter a step in, left or Backspace a step out');
+  await F.keyboard.press('Escape'); await waitFamousClosed(F);
+  s = await famousSheet(F);
+  ok(!s.up && !s.open && s.focus === 'famous-key' && (await state(F)).sig === '23∞', 'Escape shuts the sheet, and the page is as it was');
+  await F.click('#famous-key'); await F.waitForFunction(() => window.fn.famous.state().open); await waitFrames(F, 1);
+  s = await famousSheet(F);
+  await F.mouse.click(Math.max(8, s.box[0] - 60), s.box[1] + 30); await waitFamousClosed(F);
+  const beside = await famousSheet(F);
+  await F.click('#famous-key'); await F.waitForFunction(() => window.fn.famous.state().open); await waitFrames(F, 1);
+  await F.click('#famous-close'); await waitFamousClosed(F);
+  s = await famousSheet(F);
+  ok(!beside.up && !s.up && (await state(F)).sig === '23∞', 'a tap beside the card shuts it, and so does the cross at its head');
+  await F.evaluate(() => { window.fn.famous.go('hyperbolic-triangles', 'hurwitz-extremal'); window.fn.famous.open(); }); await F.waitForFunction(() => window.fn.famous.state().open); await waitFrames(F, 1);
+  await F.click('.famous-row[data-id="237"]'); await rest(F);
+  fst = await state(F);
+  const f237 = [fst.sig, await F.inputValue('#custom-in'), await F.locator('.chip[aria-pressed="true"]').count()];
+  await F.evaluate(() => { window.fn.famous.go('funnels-schottky', 'pants-building-blocks'); window.fn.famous.open(); }); await F.waitForFunction(() => window.fn.famous.state().open); await waitFrames(F, 1);
+  await F.click('.famous-row[data-id="ffi"]'); await rest(F);
+  fst = await state(F);
+  ok(f237.join() === '237,237,0' && fst.sig === '∞ff' && (await F.inputValue('#custom-in')) === 'ff∞' && /^k=iff&/.test(fst.address) && (await inked(F, 'c2')) > 12, 'one with no chip of its own is written into the field: 237; and ff∞, which the page writes ∞ff, stands in the field as the list has it', `(${fst.address.slice(0, 30)})`);
+  await F.evaluate(() => window.fn.famous.open()); await F.waitForFunction(() => window.fn.famous.state().open); await waitFrames(F, 1);
+  s = await famousSheet(F);
+  ok(s.rows.find((r) => r.id === 'ffi').here && s.rows.filter((r) => r.here).length === 1 && s.focus === 'ffi' && s.rows.find((r) => r.id === 'ff').live === false, 'and it is marked "on the page" all the same (ff, a cylinder, is listed beside it and not drawn)');
+  await F.keyboard.press('Escape'); await waitFamousClosed(F);
+  const hist1 = await F.evaluate(() => [history.length, location.hash]);
+  ok(hist1[0] === hist0[0] && !/famous/.test(hist1[1]), 'the sheet is not in the address and adds nothing to the history: Back in the browser still leaves the page', `(history ${hist0[0]} before, ${hist1[0]} after)`);
+  await F.click('.chip[data-sig="3333"]'); await rest(F);
+  await F.evaluate(() => window.fn.setDecompose(true)); await F.waitForFunction(() => window.fn.state().dec === true);
+  await F.click('.feat[data-key="f0"]'); await F.click('.feat[data-key="f1"]'); await F.waitForFunction(() => window.fn.state().canCut);
+  const c0 = await state(F);
+  await F.click('#famous-key'); await F.waitForFunction(() => window.fn.famous.state().open); await waitFrames(F, 1);
+  await F.keyboard.press('c'); await waitFrames(F, 2);
+  const c1 = await state(F);
+  await F.keyboard.press('Escape'); await waitFamousClosed(F);
+  const c2 = await state(F);
+  s = await famousSheet(F);
+  ok(c0.sel.length === 2 && c0.canCut && c1.cuts.length === 0 && !c1.moving && !s.up && c2.sel.length === 2 && c2.canCut && c2.cuts.length === 0, 'with two features chosen and Cut ready, the key c cuts nothing behind the sheet, and Escape shuts the sheet without letting go of the two');
+  await F.keyboard.press('c'); await rest(F);
+  ok((await state(F)).cuts.length === 1, 'with the sheet shut, c cuts as before');
+  await fc.close();
+
+  {
+    const { ctx: pc, page: P } = await open(phone, '', true, true);
+    await rest(P);
+    const kb = await P.evaluate(() => { const b = document.getElementById('famous-key').getBoundingClientRect(), f = document.getElementById('custom-in').getBoundingClientRect(); return { x: b.left + b.width / 2, top: b.top, w: b.width, h: b.height, inField: b.left > f.left && b.right <= f.right + 1, wide: document.documentElement.scrollWidth - window.innerWidth }; });
+    await P.touchscreen.tap(kb.x, kb.top - 4); await P.waitForFunction(() => window.fn.famous.state().open); await waitFrames(P, 1);
+    let p = await famousSheet(P);
+    ok(kb.inField && kb.w >= 36 && kb.h >= 30 && kb.wide <= 0 && p.up && p.modal && p.level === 0, 'a phone: the book stands in the field, and a tap that lands 4 px over it still opens the sheet', `(the book ${Math.round(kb.w)} by ${Math.round(kb.h)} px)`);
+    ok(p.box[0] === 0 && p.box[2] === p.W && Math.abs(p.box[3] - p.H) <= 0.5 && p.box[1] >= 28 && p.box[1] <= p.H * 0.45, 'there it comes up from the foot of the screen, as wide as the screen, with the page still in sight over it', `(from ${p.box[1]} to ${p.box[3]} of ${p.H} px)`);
+    ok(p.rows.length === 8 && p.least >= 44 && p.fits && p.wide <= 0, 'the eight categories fit the sheet with nothing to scroll, each row tall enough for a finger, and nothing sticks out sideways', `(the lowest row ${Math.round(p.least)} px tall)`);
+    const hit = await P.evaluate(() => [['famous-back', true], ['famous-close', false]].map(([id, hid]) => { const b = document.getElementById(id); if (hid) b.hidden = false; const r = b.getBoundingClientRect(); if (hid) b.hidden = true; return Math.min(r.width, r.height); }));
+    ok(hit.every((d) => d >= 44), 'the arrow and the cross at its head are 44 px across', `(${hit.join(' and ')} px)`);
+    await P.tap('.famous-row[data-cat="funnels-schottky"]'); await P.waitForFunction(() => window.fn.famous.state().cat === 'funnels-schottky'); await waitFrames(P, 1);
+    p = await famousSheet(P);
+    const lv1 = [p.level, p.rows.length, p.least >= 44, p.wide <= 0, p.backUp];
+    await P.tap('.famous-row[data-sub="schottky-fricke"]'); await P.waitForFunction(() => window.fn.famous.state().sub === 'schottky-fricke'); await waitFrames(P, 1);
+    p = await famousSheet(P);
+    const lv2 = [p.level, p.rows.length, p.least >= 44, p.wide <= 0, p.rows.filter((r) => r.live).length];
+    await P.tap('.famous-row[data-id="oof"]'); await rest(P);
+    const pst = await state(P);
+    p = await famousSheet(P);
+    ok(lv1.join() === '1,2,true,true,true' && lv2.join() === '2,8,true,true,7' && !p.up && pst.sig === 'oof' && (await P.inputValue('#custom-in')) === 'oof' && (await inked(P, 'c2')) > 4 && p.wide <= 0, 'three taps there: a category, a finer one, a group; and oof, the genus-2 surface with one funnel, is on the page', `(${pst.address.slice(0, 24)})`);
+    await P.tap('#famous-key'); await P.waitForFunction(() => window.fn.famous.state().open); await waitFrames(P, 1);
+    await P.tap('#famous-back'); await P.waitForFunction(() => window.fn.famous.state().level === 1); await waitFrames(P, 1);
+    p = await famousSheet(P);
+    const b1 = p.level;
+    await P.touchscreen.tap(p.W / 2, Math.max(6, p.box[1] / 2)); await waitFamousClosed(P);
+    p = await famousSheet(P);
+    ok(b1 === 1 && !p.up && (await state(P)).sig === 'oof', 'the arrow steps out under a finger too, and a tap on the page over the sheet shuts it');
+    await pc.close();
+  }
+  {
+    const { ctx: sc, page: S } = await open({ viewport: { width: 360, height: 640 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, '', true, true);
+    await rest(S);
+    await S.evaluate(() => window.scrollTo(0, 120)); await waitFrames(S, 2);
+    const y0 = await S.evaluate(() => window.scrollY);
+    await S.evaluate(() => { window.fn.famous.go('hyperbolic-triangles', 'hurwitz-extremal'); window.fn.famous.open(); }); await S.waitForFunction(() => window.fn.famous.state().open); await waitFrames(S, 1);
+    let q = await famousSheet(S);
+    const first = { ...q };
+    await S.mouse.move(q.W / 2, (q.box[1] + q.box[3]) / 2 + 60);
+    await S.mouse.wheel(0, 300); await S.waitForTimeout(250);
+    q = await famousSheet(S);
+    const inList = [q.at, q.scrollY];
+    await S.mouse.move(q.W / 2, q.box[1] + 20);
+    await S.mouse.wheel(0, 300); await S.waitForTimeout(250);
+    await S.mouse.move(q.W / 2, Math.max(4, q.box[1] / 2));
+    await S.mouse.wheel(0, 300); await S.waitForTimeout(250);
+    q = await famousSheet(S);
+    ok(y0 > 50 && first.rows.length === 9 && !first.fits && first.more > 40 && first.least >= 44 && first.wide <= 0 && first.box[0] === 0 && first.box[2] === first.W && first.box[1] >= 28 && Math.abs(first.box[3] - first.H) <= 0.5, 'a phone 360 by 640: the nine groups of Hurwitz\'s category are more than the sheet holds, and nothing sticks out sideways', `(${Math.round(first.more)} px more than fit)`);
+    ok(inList[0] > 40 && inList[1] === y0 && q.at === inList[0] && q.scrollY === y0, 'the list scrolls inside the sheet, and the page under it does not move: not from the list, not from the sheet\'s head, not from the dimmed page', `(the list ${Math.round(inList[0])} px down; the page at ${q.scrollY} px as before)`);
+    await S.tap('.famous-row[data-id="2-3-30"]'); await S.waitForFunction(() => window.fn.famous.state().told === '2-3-30'); await waitFrames(S, 1);
+    const last = await S.evaluate(() => { const w = document.getElementById('famous-why-2-3-30'), b = w.getBoundingClientRect(), body = document.getElementById('famous-body').getBoundingClientRect(); return { up: !w.hidden, text: w.textContent, inSight: b.bottom <= body.bottom + 1 && b.top >= body.top - 1, links: w.querySelectorAll('a').length, tall: Math.min(...[...w.querySelectorAll('a')].map((a) => a.getBoundingClientRect().height)), wide: document.getElementById('famous-body').scrollWidth - document.getElementById('famous-body').clientWidth }; });
+    ok(last.up && /ten or more/.test(last.text) && last.inSight && last.links === 1 && last.tall >= 44 && last.wide <= 0, 'the last of them, 2,3,30, says why it is not drawn, in sight at the list\'s end, with the one place it can be seen: its card in the list', `("${last.text.slice(0, 80)}")`);
+    await sc.close();
+  }
+  {
+    const { ctx: tc, page: T } = await open(phone, 'k=3333&toy=1', true, true);
+    await rest(T);
+    await T.evaluate(() => { const seg = document.querySelector('.ctrl-bar .seg'); seg.scrollLeft = seg.scrollWidth; }); await waitFrames(T, 2);
+    const tk = await T.evaluate(() => { const b = document.getElementById('famous-key').getBoundingClientRect(), at = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return { inSight: b.left >= 0 && b.right <= window.innerWidth, hit: !!at && !!at.closest('#famous-key') }; });
+    await T.tap('#famous-key'); await T.waitForFunction(() => window.fn.famous.state().open); await waitFrames(T, 1);
+    const t = await famousSheet(T);
+    const over = await T.evaluate(() => { const b = document.querySelector('.famous-row').getBoundingClientRect(), at = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!at && !!at.closest('#famous'); });
+    await T.tap('.famous-row[data-cat="surfaces-moduli"]'); await T.waitForFunction(() => window.fn.famous.state().cat === 'surfaces-moduli');
+    await T.tap('.famous-row[data-sub="closed-surfaces"]'); await T.waitForFunction(() => window.fn.famous.state().sub === 'closed-surfaces');
+    await T.tap('.famous-row[data-id="ooo"]'); await rest(T);
+    const ts = await state(T);
+    ok(ts.toy && tk.inSight && tk.hit && t.up && t.rows.length === 8 && t.fits && over && Math.abs(t.box[3] - t.H) <= 0.5 && ts.sig === 'ooo' && (await inked(T, 'c2')) > 4 && (await T.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)), 'the toy: the book is at the end of the row of surfaces, its sheet lies over the toy, and a group chosen there is on the one screen (ooo, genus 3)');
+    await tc.close();
+  }
+  {
+    const { ctx: dc, page: D } = await open({ ...phone, colorScheme: 'dark' }, '', true, true);
+    await D.tap('#famous-key'); await D.waitForFunction(() => window.fn.famous.state().open); await waitFrames(D, 1);
+    const lum = (c) => { const m = /rgba?\(([\d.]+), ([\d.]+), ([\d.]+)/.exec(c); return m ? (0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3]) / 255 : -1; };
+    const col = await D.evaluate(() => { const g = (q, p) => getComputedStyle(document.querySelector(q))[p]; return { theme: document.documentElement.dataset.theme || '', ground: g('.famous-sheet', 'backgroundColor'), page: g('body', 'backgroundColor'), ink: g('.famous-name', 'color'), dim: g('.famous-count', 'color') }; });
+    ok(lum(col.ground) >= 0 && lum(col.ground) < 0.2 && lum(col.ink) > 0.7 && lum(col.dim) > 0.45 && lum(col.dim) < lum(col.ink), 'dark: the sheet is dark with light ink, as the page is', `(ground ${col.ground}, ink ${col.ink})`);
+    await dc.close();
+  }
+  {
+    const { ctx: bc, page: B } = await open(phone, '', true, true);
+    await B.evaluate(() => { const d = document.createElement('div'); d.setAttribute('data-ss-chrome', '1'); d.setAttribute('data-ss-colophon', ''); d.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:2147483000;pointer-events:none;height:50px;line-height:50px;text-align:center;font-size:13px'; d.textContent = 'Made by asking an agent'; document.body.appendChild(d); });
+    await B.tap('#famous-key'); await B.waitForFunction(() => window.fn.famous.state().open); await waitFrames(B, 1);
+    const b = await famousSheet(B);
+    const band = await B.evaluate(() => document.querySelector('[data-ss-colophon]').getBoundingClientRect().top);
+    ok(b.up && b.box[3] <= band + 0.5 && b.box[3] >= band - 1 && b.rows.length === 8 && b.box[1] >= 28, 'under the host\'s band at the screen\'s foot the sheet ends where the band begins: its last rows are not under it', `(the sheet ends at ${b.box[3]} px, the band begins at ${Math.round(band)})`);
+    await bc.close();
+  }
+  if (simpleUrl) {
+    const ctx2 = await browser.newContext({ viewport: { width: 900, height: 760 } });
+    const S2 = await ctx2.newPage();
+    S2.on('pageerror', (e) => errors.push('simple: ' + e.message));
+    await S2.goto(simpleUrl, { waitUntil: 'load' });
+    await S2.waitForFunction(() => window.fn && window.fn.state);
+    ok(await S2.evaluate(() => window.fn.famous === null && !document.getElementById('famous-key') && !document.getElementById('famous') && !document.getElementById('inf-key')), 'the simplified page, which shows no field, has no book and no sheet');
+    await ctx2.close();
+  }
+}, 20);
+
+section('the famous ones: all 39 live groups', async () => {
+  const { ctx: ac, page: A } = await open({ viewport: { width: 900, height: 760 } }, '', true, true);
+  const tree = await A.evaluate(() => window.fn.famous.tree());
+  const live = tree.entries.filter((e) => e.live), wrong = [], before = errors.length;
+  for (const e of live) {
+    await A.evaluate(([c, sub]) => { window.fn.famous.go(c, sub); window.fn.famous.open(); }, [e.cat, e.sub]);
+    await A.click(`.famous-row[data-id="${e.id}"]`);
+    await settled(A);
+    const as = await state(A);
+    if (as.sig !== e.text || (await inked(A, 'c2')) <= 4 || (await A.evaluate(() => window.fn.famous.state().open))) wrong.push(`${e.id} -> ${as.sig}`);
+  }
+  ok(tree.n === 103 && tree.live === 39 && live.length === 39 && wrong.length === 0 && errors.length === before, 'all 39 groups that the list says open here do: each chosen from the sheet is on the page, painted, with no error', wrong.length ? `(${wrong.join(', ')})` : `(${live.map((e) => e.ascii).join(' ')})`);
+  await ac.close();
+}, 22);
+
+// ---- Fluid print
+section('Fluid print', async () => {
+  const err0 = errors.length;
+  const fluidErrors = [];
+  const { ctx: fc, page: F } = await open({ viewport: { width: 1280, height: 900 } }, 'k=3333', true, true);
+  F.on('pageerror', (e) => fluidErrors.push(e.message));
+  await rest(F);
+
+  const barState = () => F.evaluate(() => {
+    const b = document.getElementById('fluid-bar');
+    const st2 = document.getElementById('stage2');
+    const drawBtn = b.querySelector('.fluid-btn[data-fluid-mode="draw"]');
+    const panBtn = b.querySelector('.fluid-btn[data-fluid-mode="pan"]');
+    const cs = getComputedStyle(b);
+    return {
+      hidden: b.hidden,
+      display: cs.display,
+      dataPrint: st2.dataset.print || '',
+      dataFluidMode: st2.dataset.fluidMode || '',
+      drawPressed: drawBtn ? drawBtn.getAttribute('aria-pressed') : null,
+      panPressed: panBtn ? panBtn.getAttribute('aria-pressed') : null,
+    };
+  });
+
+  const fb0 = await barState();
+  ok(fb0.hidden && fb0.display === 'none', 'on chain, #fluid-bar is hidden', `(${fb0.hidden}, ${fb0.display})`);
+
+  await F.selectOption('#print', 'fluid');
+  await F.waitForFunction(() => window.fn.state().print === 'fluid' && window.fn.fluid().ready && window.fn.fluid().active && !window.fn.state().moving);
+  await waitFrames(F, 2);
+  const stF = await state(F);
+  const fbF = await barState();
+  ok(
+    stF.print === 'fluid' && stF.fluidMode === 'draw' && stF.fluidActive === true
+    && /&print=fluid(&|$)/.test(stF.address)
+    && !fbF.hidden && fbF.display !== 'none'
+    && fbF.dataPrint === 'fluid' && fbF.dataFluidMode === 'draw'
+    && fbF.drawPressed === 'true' && fbF.panPressed === 'false',
+    'switching to Fluid shows #fluid-bar with Draw pressed by default and updates URL',
+    `(${stF.address})`,
+  );
+
+  let allHidden = true, hidWhy = '';
+  for (const p of ['chain', 'commas', 'weave', 'pebbles']) {
+    await F.selectOption('#print', p);
+    await F.waitForFunction((p) => window.fn.state().print === p && !window.fn.state().moving, p);
+    await waitFrames(F, 2);
+    const fb = await barState();
+    if (!(fb.hidden && fb.display === 'none')) { allHidden = false; hidWhy += ` ${p}:hidden=${fb.hidden},display=${fb.display}`; }
+  }
+  ok(allHidden, 'switching to chain, commas, weave, or pebbles hides #fluid-bar', hidWhy);
+
+  await F.selectOption('#print', 'fluid');
+  await F.waitForFunction(() => window.fn.state().print === 'fluid' && window.fn.fluid().ready);
+  await waitFrames(F, 2);
+  await F.click('#fluid-bar .fluid-btn[data-fluid-mode="pan"]');
+  await F.waitForFunction(() => window.fn.state().fluidMode === 'pan');
+  await waitFrames(F, 2);
+  const panMode = await state(F);
+  const fbPan = await barState();
+  await F.selectOption('#print', 'chain');
+  await F.waitForFunction(() => window.fn.state().print === 'chain');
+  await F.selectOption('#print', 'fluid');
+  await F.waitForFunction(() => window.fn.state().print === 'fluid' && window.fn.fluid().ready);
+  await waitFrames(F, 2);
+  const resetMode = await state(F);
+  const fbReset = await barState();
+  ok(
+    panMode.fluidMode === 'pan' && fbPan.panPressed === 'true' && fbPan.dataFluidMode === 'pan'
+    && resetMode.fluidMode === 'draw' && fbReset.drawPressed === 'true' && fbReset.dataFluidMode === 'draw',
+    'switching away from Fluid in Pan mode and back to Fluid resets fluidMode to draw',
+    `(pan=${panMode.fluidMode}, back=${resetMode.fluidMode})`,
+  );
+
+  const drawCheck = await F.evaluate(() => ({
+    place: window.fn.place(),
+    view: window.fn.model().st.view.slice(),
+    steps: window.fn.fluid().stepCount,
+  }));
+  await snap(F, 'fluid_draw0');
+  const c2Box = await F.locator('#c2').boundingBox();
+  const cx2 = c2Box.x + c2Box.width / 2, cy2 = c2Box.y + c2Box.height / 2;
+  await F.mouse.move(cx2 - 70, cy2 - 20);
+  await F.mouse.down();
+  for (let i = 1; i <= 12; i++) {
+    await F.mouse.move(cx2 - 70 + i * 12, cy2 - 20 + Math.sin(i * 0.5) * 35);
+    await F.waitForTimeout(16);
+  }
+  await F.mouse.up();
+  await F.waitForTimeout(180);
+  await snap(F, 'fluid_draw1');
+  const drawAfter = await F.evaluate(() => ({
+    place: window.fn.place(),
+    view: window.fn.model().st.view.slice(),
+    steps: window.fn.fluid().stepCount,
+    awake: window.fn.fluid().awake,
+  }));
+  const drawPlaceDiff = Math.max(...drawCheck.place.map((v, i) => Math.abs(v - drawAfter.place[i])));
+  const drawViewDiff = Math.max(...drawCheck.view.map((v, i) => Math.abs(v - drawAfter.view[i])));
+  const drawPixelDiff = await diff(F, 'fluid_draw0', 'fluid_draw1');
+  ok(
+    drawPlaceDiff < 1e-12 && drawViewDiff < 1e-12 && drawPixelDiff > 0.01 && drawAfter.steps > drawCheck.steps && drawAfter.awake,
+    'dragging across #c2 in Draw mode keeps disc unpanned and injects visible fluid dye swirls',
+    `(placeDiff=${drawPlaceDiff.toExponential(1)}, viewDiff=${drawViewDiff.toExponential(1)}, pixelDiff=${(drawPixelDiff * 100).toFixed(2)}%, steps=${drawCheck.steps}->${drawAfter.steps})`,
+  );
+
+  await F.click('#fluid-bar .fluid-btn[data-fluid-mode="pan"]');
+  await F.waitForFunction(() => window.fn.state().fluidMode === 'pan');
+  await waitFrames(F, 2);
+  const panBefore = await F.evaluate(() => ({ place: window.fn.place(), view: window.fn.model().st.view.slice() }));
+  await F.mouse.move(cx2 - 60, cy2);
+  await F.mouse.down();
+  for (let i = 1; i <= 10; i++) {
+    await F.mouse.move(cx2 - 60 + i * 12, cy2 + i * 4);
+    await F.waitForTimeout(16);
+  }
+  await F.mouse.up();
+  await rest(F);
+  await F.waitForTimeout(150);
+  const panAfter = await F.evaluate(() => ({
+    place: window.fn.place(),
+    view: window.fn.model().st.view.slice(),
+    st: window.fn.state(),
+    fl: window.fn.fluid(),
+  }));
+  const panPlaceDiff = Math.max(...panBefore.place.map((v, i) => Math.abs(v - panAfter.place[i])));
+  const panViewDiff = Math.max(...panBefore.view.map((v, i) => Math.abs(v - panAfter.view[i])));
+  ok(
+    panPlaceDiff > 0.1 && panViewDiff > 0.1 && panAfter.st.fluidActive && panAfter.fl.active && !panAfter.fl.lost && (await inked(F, 'c2')) > 6,
+    'in Pan mode, dragging pans the disc while fluid stays alive',
+    `(placeDiff=${panPlaceDiff.toFixed(3)}, viewDiff=${panViewDiff.toFixed(3)})`,
+  );
+
+  let surfBad = '';
+  for (const [sig, ch] of [['3333', 'disc'], ['3333', 'klein'], ['23i', 'uhp'], ['333*', 'disc'], ['2222', 'disc'], ['of', 'disc']]) {
+    await F.evaluate(([h]) => { location.hash = h; }, [`k=${sig}&chart=${ch}&print=fluid`]);
+    await F.waitForFunction(([sig, ch]) => {
+      const s = window.fn.state(), fl = window.fn.fluid();
+      return s.sig.replace(/∞/g, 'i').replace(/∗/g, '*') === sig && s.chart === ch && s.print === 'fluid' && fl.ready && fl.active && !s.moving;
+    }, [sig, ch]);
+    await waitFrames(F, 2);
+    const res = await F.evaluate(() => {
+      const s = window.fn.state(), fl = window.fn.fluid();
+      const glC = document.querySelector('#stage2 .fluid-gl');
+      const gl = glC ? glC.getContext('webgl2') : null;
       return {
-        hidden: b.hidden,
-        display: cs.display,
-        dataPrint: st2.dataset.print || '',
-        dataFluidMode: st2.dataset.fluidMode || '',
-        drawPressed: drawBtn ? drawBtn.getAttribute('aria-pressed') : null,
-        panPressed: panBtn ? panBtn.getAttribute('aria-pressed') : null,
+        print: s.print,
+        fluidActive: s.fluidActive,
+        ready: fl.ready,
+        active: fl.active,
+        lost: fl.lost,
+        glErr: gl ? gl.getError() : -1,
       };
     });
-
-    // Initially on chain: #fluid-bar is hidden
-    const fb0 = await barState();
-    ok(fb0.hidden && fb0.display === 'none', 'on chain, #fluid-bar is hidden', `(${fb0.hidden}, ${fb0.display})`);
-
-    // Switch to Fluid: #fluid-bar shown with Draw pressed by default
-    await F.selectOption('#print', 'fluid');
-    await F.waitForTimeout(300);
-    const stF = await state(F);
-    const fbF = await barState();
-    ok(
-      stF.print === 'fluid' && stF.fluidMode === 'draw' && stF.fluidActive === true
-      && /&print=fluid(&|$)/.test(stF.address)
-      && !fbF.hidden && fbF.display !== 'none'
-      && fbF.dataPrint === 'fluid' && fbF.dataFluidMode === 'draw'
-      && fbF.drawPressed === 'true' && fbF.panPressed === 'false',
-      'switching to Fluid shows #fluid-bar with Draw pressed by default and updates URL',
-      `(${stF.address})`,
-    );
-
-    // Switching to chain, commas, weave, pebbles hides #fluid-bar
-    let allHidden = true, hidWhy = '';
-    for (const p of ['chain', 'commas', 'weave', 'pebbles']) {
-      await F.selectOption('#print', p);
-      await F.waitForTimeout(200);
-      const fb = await barState();
-      if (!(fb.hidden && fb.display === 'none')) { allHidden = false; hidWhy += ` ${p}:hidden=${fb.hidden},display=${fb.display}`; }
+    const nInk = await inked(F, 'c2');
+    if (!(res.print === 'fluid' && res.fluidActive && res.ready && res.active && !res.lost && res.glErr === 0 && nInk > 6)) {
+      surfBad += ` ${sig}/${ch}:active=${res.fluidActive},lost=${res.lost},glErr=${res.glErr},ink=${nInk}`;
     }
-    ok(allHidden, 'switching to chain, commas, weave, or pebbles hides #fluid-bar', hidWhy);
+  }
+  ok(!surfBad && fluidErrors.length === 0 && errors.length === err0, 'Fluid works across 3333 (Disc/Klein), 23∞ (UHP), 333* (mirror), 2222 (flat), and of (funnel) with zero errors', surfBad || fluidErrors.join(' | '));
+  await fc.close();
 
-    // Switching to Fluid, clicking Pan, switching to chain, then back to Fluid resets fluidMode to draw
-    await F.selectOption('#print', 'fluid');
-    await F.waitForTimeout(250);
-    await F.click('#fluid-bar .fluid-btn[data-fluid-mode="pan"]');
-    await F.waitForTimeout(120);
-    const panMode = await state(F);
-    const fbPan = await barState();
-    await F.selectOption('#print', 'chain');
-    await F.waitForTimeout(200);
-    await F.selectOption('#print', 'fluid');
-    await F.waitForTimeout(250);
-    const resetMode = await state(F);
-    const fbReset = await barState();
-    ok(
-      panMode.fluidMode === 'pan' && fbPan.panPressed === 'true' && fbPan.dataFluidMode === 'pan'
-      && resetMode.fluidMode === 'draw' && fbReset.drawPressed === 'true' && fbReset.dataFluidMode === 'draw',
-      'switching away from Fluid in Pan mode and back to Fluid resets fluidMode to draw',
-      `(pan=${panMode.fluidMode}, back=${resetMode.fluidMode})`,
-    );
-
-    // Dragging across #c2 in Draw mode does NOT pan the disc and injects visible fluid dye swirls
-    const drawCheck = await F.evaluate(() => ({
-      place: window.fn.place(),
-      view: window.fn.model().st.view.slice(),
-      steps: window.fn.fluid().stepCount,
-    }));
-    await snap(F, 'fluid_draw0');
-    const c2Box = await F.locator('#c2').boundingBox();
-    const cx2 = c2Box.x + c2Box.width / 2, cy2 = c2Box.y + c2Box.height / 2;
-    await F.mouse.move(cx2 - 70, cy2 - 20);
-    await F.mouse.down();
-    for (let i = 1; i <= 12; i++) {
-      await F.mouse.move(cx2 - 70 + i * 12, cy2 - 20 + Math.sin(i * 0.5) * 35);
-      await F.waitForTimeout(16);
-    }
-    await F.mouse.up();
-    await F.waitForTimeout(180);
-    await snap(F, 'fluid_draw1');
-    const drawAfter = await F.evaluate(() => ({
-      place: window.fn.place(),
-      view: window.fn.model().st.view.slice(),
-      steps: window.fn.fluid().stepCount,
-      awake: window.fn.fluid().awake,
-    }));
-    const drawPlaceDiff = Math.max(...drawCheck.place.map((v, i) => Math.abs(v - drawAfter.place[i])));
-    const drawViewDiff = Math.max(...drawCheck.view.map((v, i) => Math.abs(v - drawAfter.view[i])));
-    const drawPixelDiff = await diff(F, 'fluid_draw0', 'fluid_draw1');
-    ok(
-      drawPlaceDiff < 1e-12 && drawViewDiff < 1e-12 && drawPixelDiff > 0.01 && drawAfter.steps > drawCheck.steps && drawAfter.awake,
-      'dragging across #c2 in Draw mode keeps disc unpanned and injects visible fluid dye swirls',
-      `(placeDiff=${drawPlaceDiff.toExponential(1)}, viewDiff=${drawViewDiff.toExponential(1)}, pixelDiff=${(drawPixelDiff * 100).toFixed(2)}%, steps=${drawCheck.steps}->${drawAfter.steps})`,
-    );
-
-    // Switching to Pan mode lets dragging pan the disc while fluid remains alive
-    await F.click('#fluid-bar .fluid-btn[data-fluid-mode="pan"]');
-    await F.waitForTimeout(120);
-    const panBefore = await F.evaluate(() => ({ place: window.fn.place(), view: window.fn.model().st.view.slice() }));
-    await F.mouse.move(cx2 - 60, cy2);
-    await F.mouse.down();
-    for (let i = 1; i <= 10; i++) {
-      await F.mouse.move(cx2 - 60 + i * 12, cy2 + i * 4);
-      await F.waitForTimeout(16);
-    }
-    await F.mouse.up();
-    await rest(F);
-    await F.waitForTimeout(150);
-    const panAfter = await F.evaluate(() => ({
-      place: window.fn.place(),
-      view: window.fn.model().st.view.slice(),
-      st: window.fn.state(),
-      fl: window.fn.fluid(),
-    }));
-    const panPlaceDiff = Math.max(...panBefore.place.map((v, i) => Math.abs(v - panAfter.place[i])));
-    const panViewDiff = Math.max(...panBefore.view.map((v, i) => Math.abs(v - panAfter.view[i])));
-    ok(
-      panPlaceDiff > 0.1 && panViewDiff > 0.1 && panAfter.st.fluidActive && panAfter.fl.active && !panAfter.fl.lost && (await inked(F, 'c2')) > 6,
-      'in Pan mode, dragging pans the disc while fluid stays alive',
-      `(placeDiff=${panPlaceDiff.toFixed(3)}, viewDiff=${panViewDiff.toFixed(3)})`,
-    );
-
-    // Surfaces & charts: 3333 (Disc & Klein), 23∞ (UHP), 333* (mirror), 2222 (flat), of (open funnel)
-    let surfBad = '';
-    for (const [sig, ch] of [['3333', 'disc'], ['3333', 'klein'], ['23i', 'uhp'], ['333*', 'disc'], ['2222', 'disc'], ['of', 'disc']]) {
-      await F.evaluate(([h]) => { location.hash = h; }, [`k=${sig}&chart=${ch}&print=fluid`]);
-      await F.waitForTimeout(450);
-      await rest(F);
-      const res = await F.evaluate(() => {
-        const s = window.fn.state(), fl = window.fn.fluid();
-        const glC = document.querySelector('#stage2 .fluid-gl');
-        const gl = glC ? glC.getContext('webgl2') : null;
+  for (const [vp, label] of [[{ width: 390, height: 844 }, '390x844'], [{ width: 360, height: 740 }, '360x740']]) {
+    for (const [extra, tag] of [['dec=0', 'dec=0'], ['dec=1', 'dec=1'], ['toy=1', 'toy=1']]) {
+      const { ctx: mc, page: M } = await open({ viewport: vp, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, `k=3333&print=fluid&${extra}`, true, true);
+      await rest(M);
+      const geo = await M.evaluate(() => {
+        const st2 = document.getElementById('stage2').getBoundingClientRect();
+        const fb = document.getElementById('fluid-bar').getBoundingClientRect();
+        const cb = document.getElementById('chart-bar').getBoundingClientRect();
+        const rs = document.getElementById('reset2').getBoundingClientRect();
+        const cutEl = document.getElementById('cut');
+        const cut = cutEl && cutEl.getClientRects().length ? cutEl.getBoundingClientRect() : null;
+        const overlap = (a, q) => !!(q && a.left < q.right - 0.5 && a.right > q.left + 0.5 && a.top < q.bottom - 0.5 && a.bottom > q.top + 0.5);
         return {
-          print: s.print,
-          fluidActive: s.fluidActive,
-          ready: fl.ready,
-          active: fl.active,
-          lost: fl.lost,
-          glErr: gl ? gl.getError() : -1,
+          vis: getComputedStyle(document.getElementById('fluid-bar')).display !== 'none' && fb.width > 50 && fb.height >= 24,
+          inside: fb.left >= st2.left - 0.5 && fb.right <= st2.right + 0.5 && fb.top >= st2.top - 0.5 && fb.bottom <= st2.bottom + 0.5,
+          noCut: !overlap(fb, cut),
+          noChart: !overlap(fb, cb),
+          noReset: !overlap(fb, rs),
+          noOverflow: document.documentElement.scrollWidth <= window.innerWidth,
+          fb: [Math.round(fb.width), Math.round(fb.height)],
         };
       });
-      const nInk = await inked(F, 'c2');
-      if (!(res.print === 'fluid' && res.fluidActive && res.ready && res.active && !res.lost && res.glErr === 0 && nInk > 6)) {
-        surfBad += ` ${sig}/${ch}:active=${res.fluidActive},lost=${res.lost},glErr=${res.glErr},ink=${nInk}`;
-      }
-    }
-    ok(!surfBad && fluidErrors.length === 0 && errors.length === err0, 'Fluid works across 3333 (Disc/Klein), 23∞ (UHP), 333* (mirror), 2222 (flat), and of (funnel) with zero errors', surfBad || fluidErrors.join(' | '));
-    await fc.close();
-
-    // Mobile-width layout checks (390x844 and 360x740, with dec=0, dec=1, and toy=1)
-    for (const [vp, label] of [[{ width: 390, height: 844 }, '390x844'], [{ width: 360, height: 740 }, '360x740']]) {
-      for (const [extra, tag] of [['dec=0', 'dec=0'], ['dec=1', 'dec=1'], ['toy=1', 'toy=1']]) {
-        const { ctx: mc, page: M } = await open({ viewport: vp, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, `k=3333&print=fluid&${extra}`, true, true);
-        await rest(M);
-        const geo = await M.evaluate(() => {
-          const st2 = document.getElementById('stage2').getBoundingClientRect();
-          const fb = document.getElementById('fluid-bar').getBoundingClientRect();
-          const cb = document.getElementById('chart-bar').getBoundingClientRect();
-          const rs = document.getElementById('reset2').getBoundingClientRect();
-          const cutEl = document.getElementById('cut');
-          const cut = cutEl && cutEl.getClientRects().length ? cutEl.getBoundingClientRect() : null;
-          const overlap = (a, q) => !!(q && a.left < q.right - 0.5 && a.right > q.left + 0.5 && a.top < q.bottom - 0.5 && a.bottom > q.top + 0.5);
-          return {
-            vis: getComputedStyle(document.getElementById('fluid-bar')).display !== 'none' && fb.width > 50 && fb.height >= 24,
-            inside: fb.left >= st2.left - 0.5 && fb.right <= st2.right + 0.5 && fb.top >= st2.top - 0.5 && fb.bottom <= st2.bottom + 0.5,
-            noCut: !overlap(fb, cut),
-            noChart: !overlap(fb, cb),
-            noReset: !overlap(fb, rs),
-            noOverflow: document.documentElement.scrollWidth <= window.innerWidth,
-            fb: [Math.round(fb.width), Math.round(fb.height)],
-          };
-        });
-        ok(
-          geo.vis && geo.inside && geo.noCut && geo.noChart && geo.noReset && geo.noOverflow,
-          `mobile ${label} (${tag}): #fluid-bar fits inside #stage2 without overlapping #cut, #chart-bar, or #reset2 and without horizontal overflow`,
-          `(bar=${geo.fb.join('x')}, inside=${geo.inside}, noCut=${geo.noCut}, noChart=${geo.noChart}, noReset=${geo.noReset}, noOverflow=${geo.noOverflow})`,
-        );
-        await mc.close();
-      }
+      ok(
+        geo.vis && geo.inside && geo.noCut && geo.noChart && geo.noReset && geo.noOverflow,
+        `mobile ${label} (${tag}): #fluid-bar fits inside #stage2 without overlapping #cut, #chart-bar, or #reset2 and without horizontal overflow`,
+        `(bar=${geo.fb.join('x')}, inside=${geo.inside}, noCut=${geo.noCut}, noChart=${geo.noChart}, noReset=${geo.noReset}, noOverflow=${geo.noOverflow})`,
+      );
+      await mc.close();
     }
   }
-  // ---- dark
-  ({ ctx, page } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=2345'));
+}, 22);
+
+// ---- dark
+section('dark', async () => {
+  const { ctx, page } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=2345');
   ok((await state(page)).sig === '2345' && (await inked(page, 'c2')) > 12, 'dark: the page opens and paints');
   await ctx.close();
-  ok(errors.length === 0, 'no error was logged', errors.slice(0, 3).join(' | ')); // (kept by check-part)
-} finally { await browser.close(); if (server) server.close(); }
-console.log(`${count - failed} of ${count} checks passed`);
-process.exit(failed ? 1 : 0);
+}, 6);
+
+// ---- coordinator / worker pool runner
+async function launchBrowser() {
+  const { chromium } = await import(PLAYWRIGHT);
+  return chromium.launch({
+    executablePath: CHROME,
+    headless: true,
+    args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--hide-scrollbars'],
+  });
+}
+
+function startServer() {
+  const indexHtml = fs.readFileSync(path.join(root, 'index.html'));
+  const simplePath = path.join(root, 'simple.html');
+  const simpleHtml = fs.existsSync(simplePath) ? fs.readFileSync(simplePath) : null;
+  const server = http.createServer((req, res) => {
+    const urlPath = (req.url || '/').split('?')[0];
+    if (urlPath === '/simple.html' && simpleHtml) {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(simpleHtml);
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(indexHtml);
+  });
+  return new Promise((resolve) => {
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address();
+      resolve({
+        server,
+        url: `http://127.0.0.1:${port}/index.html`,
+        sUrl: simpleHtml ? `http://127.0.0.1:${port}/simple.html` : '',
+      });
+    });
+  });
+}
+
+if (listOnly) {
+  for (const s of SECTIONS) console.log(s.name);
+  process.exit(0);
+}
+
+if (isWorker) {
+  browser = await launchBrowser();
+  process.on('message', async (msg) => {
+    if (msg && msg.quit) {
+      try { await browser.close(); } catch {}
+      process.exit(0);
+      return;
+    }
+    if (msg && typeof msg.run === 'number') {
+      const idx = msg.run;
+      const t0 = Date.now();
+      lineBuf = [];
+      count = 0;
+      failed = 0;
+      errors = [];
+      try {
+        await SECTIONS[idx].fn();
+      } catch (err) {
+        errors.push(err?.stack || String(err));
+        ok(false, `section "${SECTIONS[idx].name}" threw`, err?.message || String(err));
+      } finally {
+        for (const c of browser.contexts()) await c.close().catch(() => {});
+      }
+      process.send({ done: idx, lines: lineBuf, count, failed, errors, ms: Date.now() - t0 });
+    }
+  });
+} else {
+  const selected = [];
+  for (let i = 0; i < SECTIONS.length; i++) {
+    if (filters.length === 0 || filters.some((f) => SECTIONS[i].name.includes(f))) selected.push(i);
+  }
+  if (selected.length === 0) {
+    console.error(`No sections matched filter: ${filters.join(', ')}`);
+    process.exit(2);
+  }
+
+  let server = null;
+  if (!base) {
+    const srv = await startServer();
+    server = srv.server;
+    base = srv.url;
+    simpleUrl = srv.sUrl;
+  }
+
+  const reqJobs = opt.jobs !== undefined ? Number(opt.jobs) : Math.min(12, Math.max(2, os.availableParallelism()));
+  const jobs = Math.max(1, Math.min(Number.isFinite(reqJobs) ? reqJobs : 1, selected.length));
+
+  if (jobs <= 1 || selected.length === 1) {
+    browser = await launchBrowser();
+    try {
+      for (const idx of selected) {
+        try {
+          await SECTIONS[idx].fn();
+        } finally {
+          for (const c of browser.contexts()) await c.close().catch(() => {});
+        }
+      }
+      ok(errors.length === 0, 'no error was logged', errors.slice(0, 3).join(' | '));
+    } finally {
+      await browser.close();
+      if (server) server.close();
+    }
+    console.log(`${count - failed} of ${count} checks passed`);
+    process.exit(failed ? 1 : 0);
+  }
+
+  const t0 = Date.now();
+  const parallelQueue = selected.filter((idx) => !SECTIONS[idx].solo).sort((a, b) => SECTIONS[b].weight - SECTIONS[a].weight);
+  const soloQueue = selected.filter((idx) => SECTIONS[idx].solo);
+  const workerCount = Math.min(jobs, parallelQueue.length);
+  const results = new Array(SECTIONS.length);
+  const selfPath = fileURLToPath(import.meta.url);
+  const workerArgs = ['--worker', '--server-url', base, '--simple-url', simpleUrl];
+
+  try {
+    if (parallelQueue.length > 0) {
+      await new Promise((resolve) => {
+        let alive = 0;
+        let nextPos = 0;
+        const doneCheck = () => { if (alive === 0) resolve(); };
+
+        for (let w = 0; w < workerCount; w++) {
+          const child = fork(selfPath, workerArgs, { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
+          alive++;
+          let currentIdx = null;
+
+          const dispatch = () => {
+            if (nextPos < parallelQueue.length) {
+              currentIdx = parallelQueue[nextPos++];
+              child.send({ run: currentIdx });
+            } else {
+              currentIdx = null;
+              child.send({ quit: true });
+            }
+          };
+
+          child.on('message', (msg) => {
+            if (msg && typeof msg.done === 'number') {
+              results[msg.done] = msg;
+              currentIdx = null;
+              dispatch();
+            }
+          });
+
+          child.on('exit', (code) => {
+            if (currentIdx !== null && !results[currentIdx]) {
+              results[currentIdx] = {
+                done: currentIdx,
+                lines: [`FAIL section "${SECTIONS[currentIdx].name}" worker exited (${code})`],
+                count: 1,
+                failed: 1,
+                errors: [`worker exited with code ${code}`],
+              };
+              currentIdx = null;
+            }
+            alive--;
+            doneCheck();
+          });
+
+          dispatch();
+        }
+      });
+    }
+    if (soloQueue.length > 0) {
+      browser = await launchBrowser();
+      try {
+        for (const idx of soloQueue) {
+          const st0 = Date.now();
+          lineBuf = [];
+          count = 0;
+          failed = 0;
+          errors = [];
+          try {
+            await SECTIONS[idx].fn();
+          } catch (err) {
+            errors.push(err?.stack || String(err));
+            ok(false, `section "${SECTIONS[idx].name}" threw`, err?.message || String(err));
+          } finally {
+            for (const c of browser.contexts()) await c.close().catch(() => {});
+          }
+          results[idx] = { done: idx, lines: lineBuf, count, failed, errors, ms: Date.now() - st0 };
+        }
+      } finally {
+        await browser.close();
+        browser = null;
+      }
+    }
+  } finally {
+    if (server) server.close();
+  }
+
+  let totalCount = 0, totalFailed = 0;
+  const allErrors = [];
+  for (const idx of selected) {
+    const r = results[idx];
+    if (!r) {
+      console.log(`FAIL section "${SECTIONS[idx].name}" missing result`);
+      totalCount++;
+      totalFailed++;
+      continue;
+    }
+    for (const line of r.lines) console.log(line);
+    totalCount += r.count;
+    totalFailed += r.failed;
+    for (const e of r.errors) allErrors.push(e);
+  }
+  totalCount++;
+  const errOk = allErrors.length === 0;
+  if (!errOk) totalFailed++;
+  console.log(`${errOk ? 'ok  ' : 'FAIL'} no error was logged${allErrors.length ? '  ' + allErrors.slice(0, 3).join(' | ') : ''}`);
+  console.log(`${totalCount - totalFailed} of ${totalCount} checks passed (${((Date.now() - t0) / 1000).toFixed(1)}s, ${jobs} workers)`);
+  if (showTiming) {
+    const timed = selected
+      .map((idx) => ({ idx, name: SECTIONS[idx].name, weight: SECTIONS[idx].weight, ms: results[idx]?.ms ?? 0 }))
+      .sort((a, b) => b.ms - a.ms)
+      .slice(0, 15);
+    console.log('\nTop 15 slowest sections:');
+    for (const t of timed) console.log(`  ${(t.ms / 1000).toFixed(2).padStart(6)}s  (w=${String(t.weight).padStart(2)})  ${t.name}`);
+  }
+  process.exit(totalFailed ? 1 : 0);
+}
