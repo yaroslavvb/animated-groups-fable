@@ -7,7 +7,7 @@
 //   piecesOf(m)      what they part the surface into: [{ ends: [{ f } | { c }] }]
 //   canCut / preview / doCut / doJoin, setLen / setTw / rangeOf, pan, encode / decode
 
-import { mul, inv, det, tx, rot, apply, frameToward, dist, fromDisc, posOf, toOrigin, tidy, ORIGIN } from './hyp.js';
+import { I3, mul, inv, det, tx, rot, apply, frameToward, dist, fromDisc, posOf, toOrigin, tidy, ORIGIN } from './hyp.js';
 import { defaultState, geometry, reposition, pieces, partOf, partKeys, setLength, setTwist, moveView, reroot, isHyperbolic, areaOf, cusped, funnelled, funnelAt, checkState, centreView, conePoint, tileHere, LEN_MIN, LEN_MAX, LEN_FLOOR, LEN_CEIL } from './tree.js';
 import { canCut, findArc, cut, join, CUT_LEN_MAX } from './carve.js';
 import { isFlat, defaultFlat, piecesFlat, canCutFlat, findArcFlat, cutFlat, joinFlat, setLengthFlat, setTwistFlat, move, conePointFlat, modelOf, FLAT_LEN_MIN, FLAT_LEN_MAX } from './flat.js';
@@ -192,24 +192,40 @@ export const rangeOf = (m) => (m.kind === 'E' ? { lo: FLAT_LEN_MIN, hi: FLAT_LEN
 export function setLen(m, id, v, defer = false) { if (m.kind === 'E') setLengthFlat(m.st, v); else setLength(m.st, id, v); if (!defer) refresh(m); }
 export function setTw(m, id, v, defer = false) { if (m.kind === 'E') setTwistFlat(m.st, v); else setTwist(m.st, id, v); if (!defer) refresh(m); }
 
+function advanceCam(m, S) {
+  if (!m.geo) return;
+  const c = tidy(mul(S, m.geo.cam || I3));
+  if (c[8] > 50) {
+    m.geo.camPrev = c;
+    m.geo.cam = I3.slice();
+    m.geo.camEpoch = (m.geo.camEpoch || 0) + 1;
+  } else {
+    m.geo.cam = c;
+  }
+  m.geo._expectedView = m.st.view.slice();
+  m.geo._expectedRoot = m.st.root;
+}
+
 /** Slide the picture so that the point at `from` comes to `to` (both points of the picture: disc or plane coordinates). */
 export function pan(m, from, to) {
   if (m.kind === 'E') { m.st.view = mul(move(to[0] - from[0], to[1] - from[1]), m.st.view); return; }
   const a = fromDisc(from[0], from[1]), b = fromDisc(to[0], to[1]), d = dist(a, b);
   if (!(d > 1e-12)) return;
   if (!Number.isFinite(d) || !(a[2] >= 1) || !(b[2] >= 1)) return;         // (a point at or beyond the rim: no move)
-  const F = frameToward(a, b), was = m.st.view;
-  moveView(m.st, mul(mul(F, tx(d)), inv(F)));
-  if (!m.st.view.every(Number.isFinite)) m.st.view = was;
+  const F = frameToward(a, b), was = m.st.view, S = mul(mul(F, tx(d)), inv(F));
+  moveView(m.st, S);
+  if (!m.st.view.every(Number.isFinite)) { m.st.view = was; return; }
   refreshView(m);
+  advanceCam(m, S);
 }
 /** Move the picture by a motion of the picture: what was at x comes to S x. (The hyperbolic plane; 2222 slides with pan.) */
 export function shift(m, S) {
   if (m.kind !== 'H' || !S.every(Number.isFinite)) return;
   const was = m.st.view;
   moveView(m.st, S);
-  if (!m.st.view.every(Number.isFinite)) m.st.view = was;
+  if (!m.st.view.every(Number.isFinite)) { m.st.view = was; return; }
   refreshView(m);
+  advanceCam(m, S);
 }
 /**
  * How deep into a cusp the middle of the picture may go: this far inside the cusp's horocycle of length 1. Deeper
@@ -234,6 +250,7 @@ export function fence(m) {
       moveView(m.st, C);
       if (!m.st.view.every(Number.isFinite)) { m.st.view = was; return null; }
       refreshView(m);
+      advanceCam(m, C);
       return C;
     }
     if (fa) return null;
@@ -251,6 +268,7 @@ export function fence(m) {
     moveView(m.st, C);
     if (!m.st.view.every(Number.isFinite)) { m.st.view = was; return null; }
     refreshView(m);
+    advanceCam(m, C);
     return C;
   }
   return null;
@@ -291,7 +309,13 @@ export function cuspDepth(m) {
   return deep;
 }
 /** After a pan: stand the tree on the tile under the centre again (numbers stay small). */
-export function settle(m) { if (m.kind === 'H') { reroot(m.st, m.geo); refreshView(m); } }
+export function settle(m) {
+  if (m.kind === 'H') {
+    reroot(m.st, m.geo);
+    refreshView(m);
+    if (m.geo) { m.geo._expectedView = m.st.view.slice(); m.geo._expectedRoot = m.st.root; }
+  }
+}
 /**
  * Centre: the pattern as a page opened on this shape's bare address shows it, its middle in the middle AND turned as
  * it is there (his note from the page's board, Tue 1 Dec 2026: "the centre button should also centre the
@@ -302,6 +326,7 @@ export function recentre(m) {
   if (m.kind === 'E') { const p = modelOf(m.st).pts; m.st.view = move(-(p[0][0] + p[1][0] + p[2][0] + p[3][0]) / 4, -(p[0][1] + p[1][1] + p[2][1] + p[3][1]) / 4); return; }
   m.st.root = 0;
   centreView(m.st); reroot(m.st); refreshView(m);
+  if (m.geo) { m.geo.cam = null; m.geo._expectedView = null; m.geo._expectedRoot = -1; }
 }
 export const coneAt = (m, f) => (m.kind === 'E' ? conePointFlat(m.st, f) : conePoint(m.geo, f));
 

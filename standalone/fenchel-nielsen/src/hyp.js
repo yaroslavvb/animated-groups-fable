@@ -34,10 +34,35 @@ export function mul(A, B) {
     A[6] * B[0] + A[7] * B[3] + A[8] * B[6], A[6] * B[1] + A[7] * B[4] + A[8] * B[7], A[6] * B[2] + A[7] * B[5] + A[8] * B[8],
   ];
 }
+/** Multiply 3x3 matrices A * B into out (alias-safe). Returns out. */
+export function mulInto(out, A, B) {
+  const a0 = A[0], a1 = A[1], a2 = A[2], a3 = A[3], a4 = A[4], a5 = A[5], a6 = A[6], a7 = A[7], a8 = A[8];
+  const b0 = B[0], b1 = B[1], b2 = B[2], b3 = B[3], b4 = B[4], b5 = B[5], b6 = B[6], b7 = B[7], b8 = B[8];
+  out[0] = a0 * b0 + a1 * b3 + a2 * b6; out[1] = a0 * b1 + a1 * b4 + a2 * b7; out[2] = a0 * b2 + a1 * b5 + a2 * b8;
+  out[3] = a3 * b0 + a4 * b3 + a5 * b6; out[4] = a3 * b1 + a4 * b4 + a5 * b7; out[5] = a3 * b2 + a4 * b5 + a5 * b8;
+  out[6] = a6 * b0 + a7 * b3 + a8 * b6; out[7] = a6 * b1 + a7 * b4 + a8 * b7; out[8] = a6 * b2 + a7 * b5 + a8 * b8;
+  return out;
+}
 export const mulAll = (...Ms) => Ms.reduce((a, b) => mul(a, b));
 export const apply = (M, v) => [M[0] * v[0] + M[1] * v[1] + M[2] * v[2], M[3] * v[0] + M[4] * v[1] + M[5] * v[2], M[6] * v[0] + M[7] * v[1] + M[8] * v[2]];
+/** Apply 3x3 matrix M to 3-vector v into out (alias-safe). Returns out. */
+export function applyInto(out, M, v) {
+  const v0 = v[0], v1 = v[1], v2 = v[2];
+  out[0] = M[0] * v0 + M[1] * v1 + M[2] * v2;
+  out[1] = M[3] * v0 + M[4] * v1 + M[5] * v2;
+  out[2] = M[6] * v0 + M[7] * v1 + M[8] * v2;
+  return out;
+}
 /** The inverse of a motion of the hyperboloid: J M^T J. */
 export const inv = (M) => [M[0], M[3], -M[6], M[1], M[4], -M[7], -M[2], -M[5], M[8]];
+/** Invert hyperboloid motion M into out (alias-safe). Returns out. */
+export function invInto(out, M) {
+  const m0 = M[0], m1 = M[1], m2 = M[2], m3 = M[3], m4 = M[4], m5 = M[5], m6 = M[6], m7 = M[7], m8 = M[8];
+  out[0] = m0; out[1] = m3; out[2] = -m6;
+  out[3] = m1; out[4] = m4; out[5] = -m7;
+  out[6] = -m2; out[7] = -m5; out[8] = m8;
+  return out;
+}
 export const det = (M) => M[0] * (M[4] * M[8] - M[5] * M[7]) - M[1] * (M[3] * M[8] - M[5] * M[6]) + M[2] * (M[3] * M[7] - M[4] * M[6]);
 
 export const rot = (a) => { const c = Math.cos(a), s = Math.sin(a); return [c, -s, 0, s, c, 0, 0, 0, 1]; };
@@ -248,4 +273,23 @@ export function tidy(M) {
   let n = mcross(p, t);
   if (det(M) < 0) n = neg(n);
   return [t[0], n[0], p[0], t[1], n[1], p[1], t[2], n[2], p[2]];
+}
+/** Zero-allocation tidy(M) written into out (alias-safe). Returns out. */
+export function tidyInto(out, M) {
+  const m0 = M[0], m1 = M[1], m2 = M[2], m3 = M[3], m4 = M[4], m5 = M[5], m6 = M[6], m7 = M[7], m8 = M[8];
+  const pq = m8 * m8 - m2 * m2 - m5 * m5;
+  const pk = (m8 < 0 ? -1 : 1) / Math.sqrt(pq > 1e-300 ? pq : 1e-300);
+  const p0 = m2 * pk, p1 = m5 * pk, p2 = m8 * pk;
+  const c = m0 * p0 + m3 * p1 - m6 * p2;
+  let t0 = m0 + c * p0, t1 = m3 + c * p1, t2 = m6 + c * p2;
+  const tq = t0 * t0 + t1 * t1 - t2 * t2;
+  const tk = 1 / Math.sqrt(tq > 1e-300 ? tq : 1e-300);
+  t0 *= tk; t1 *= tk; t2 *= tk;
+  let n0 = p1 * t2 - p2 * t1, n1 = p2 * t0 - p0 * t2, n2 = -(p0 * t1 - p1 * t0);
+  const d = m0 * (m4 * m8 - m5 * m7) - m1 * (m3 * m8 - m5 * m6) + m2 * (m3 * m7 - m4 * m6);
+  if (d < 0) { n0 = -n0; n1 = -n1; n2 = -n2; }
+  out[0] = t0; out[1] = n0; out[2] = p0;
+  out[3] = t1; out[4] = n1; out[5] = p1;
+  out[6] = t2; out[7] = n2; out[8] = p2;
+  return out;
 }

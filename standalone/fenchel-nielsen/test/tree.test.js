@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mul, mulAll, apply, inv, I3, matDiff, dist, turnAbout, mdot, fromDisc, det, ORIGIN, TAU } from '../src/hyp.js';
+import { mul, mulAll, mulInto, apply, applyInto, inv, I3, matDiff, dist, turnAbout, mdot, fromDisc, det, ORIGIN, TAU, rot, tx } from '../src/hyp.js';
 import { hexagon, glue, seamLength, thirdFrom } from '../src/pants.js';
-import { defaultState, geometry, tilesWithin, conePoint, checkState, pieces, areaOf, locate, reroot, setLength, setTwist, partOf } from '../src/tree.js';
+import { defaultState, geometry, tilesWithin, tilesNear, tilesIncremental, createIncrementalTiler, coshGap, TileSet, conePoint, checkState, pieces, areaOf, locate, reroot, setLength, setTwist, partOf } from '../src/tree.js';
+import { makeModel, parseSignature, shift, settle, fence } from '../src/model.js';
+import { scene, protoStats } from '../src/pattern.js';
 import { rng, SIGS, randomState, randomTree } from './support.js';
 
 const near = (a, b, tol = 1e-9) => Math.abs(a - b) <= tol;
@@ -142,4 +144,73 @@ test('any tree of pants tiles, whatever its shape and the order of its ends', ()
     }
   }
   assert.ok(threeCuffs > 3, 'trees with a pair of pants of three cuffs were tried: ' + threeCuffs);
+});
+
+test('hyp zero-alloc primitives, flat TileSet, coshGap early-reject, and incremental tiler parity', () => {
+  const A = mul(rot(0.7), tx(1.3)), B = mul(tx(0.8), rot(-0.4));
+  const outM = new Float64Array(9);
+  mulInto(outM, A, B);
+  assert.ok(matDiff(outM, mul(A, B)) < 1e-13);
+  mulInto(outM, outM, B); // alias safety
+  assert.ok(matDiff(outM, mul(mul(A, B), B)) < 1e-13);
+  const v = [0.3, -0.4, Math.hypot(0.3, -0.4, 1)], outV = new Float64Array(3);
+  applyInto(outV, A, v);
+  assert.ok(dist(outV, apply(A, v)) < 1e-13);
+
+  const ts = new TileSet(64);
+  for (let i = 0; i < 150; i++) assert.equal(ts.add(0, 0, apply(tx(0.1 * i), ORIGIN)), true);
+  assert.equal(ts.n, 150);
+  assert.equal(ts.add(0, 0, apply(tx(0.5), ORIGIN)), false);
+  ts.clear();
+  assert.equal(ts.n, 0);
+  assert.equal(ts.add(0, 0, apply(tx(0.5), ORIGIN)), true);
+
+  // Incremental tiler parity across curved drag, reversal, and re-anchoring
+  for (const sig of ['3333', '333*', '23∞', '22*∞', '22f', 'o33']) {
+    const m = makeModel(parseSignature(sig));
+    const tiler = createIncrementalTiler();
+    const R = 3.8;
+    for (let k = 0; k < 45; k++) {
+      const ang = k < 30 ? 0.4 + k * 0.06 : 0.4 + 30 * 0.06 + Math.PI;
+      const d = k === 35 ? 1.5 : 0.14; // includes > 1.2 jump fallback at k=35
+      shift(m, mul(mul(rot(ang), tx(d)), rot(-ang)));
+      fence(m);
+      if (k % 3 === 0) settle(m);
+      const res = tiler.update(m.geo, R);
+      const full = tilesNear(m.geo, R);
+      for (const f of full) {
+        if (coshGap(m.geo.hc[f.y], f.Mc) <= Math.cosh(R - 1e-4)) {
+          assert.ok(res.tiles.some((t) => t.y === f.y && t.par === f.par && Math.hypot(t.Mc[2] - f.Mc[2], t.Mc[5] - f.Mc[5]) < 1e-4), `${sig} step ${k} missing tile`);
+        }
+      }
+    }
+    protoStats.reset();
+    scene(m, R);
+    shift(m, mul(rot(0.5), mul(tx(0.12), rot(-0.5))));
+    scene(m, R);
+    assert.ok(protoStats.reuseRatio > 0.4, `${sig} reuseRatio=${protoStats.reuseRatio}`);
+  }
+
+  // Composed incremental tiler + dirCull trailing-rim culling parity & reversal recovery
+  {
+    const m = makeModel(parseSignature('23∞'));
+    const R = 4.2, rFront = 3.8, rBack = 2.6;
+    const stats = { culledTrailing: 0 };
+    const dirCull = { ux: 1, uy: 0, rFront, rBack, zFront: Math.cosh(rFront), zBack: Math.cosh(rBack), stats };
+    scene(m, R); // warm incremental tiler
+    shift(m, tx(0.15));
+    const full = scene(m, R, { cache: false });
+    const culled = scene(m, R, { dirCull });
+    assert.ok(stats.culledTrailing > 0, 'expected trailing cones/cusps culled');
+    assert.ok(culled.cones.length < full.cones.length, 'expected fewer cones with dirCull');
+    for (const fc of full.cones) {
+      const r2 = fc.p[0] * fc.p[0] + fc.p[1] * fc.p[1];
+      if (fc.p[2] <= dirCull.zFront - 1e-6 && fc.p[0] >= 0.2 * Math.sqrt(r2)) {
+        assert.ok(culled.cones.some((cc) => cc.f === fc.f && dist(cc.p, fc.p) < 1e-4), 'missing front-hemisphere cone under dirCull');
+      }
+    }
+    // Abrupt reversal or clearing dirCull recovers 100% of tiles/cones without losing cache
+    const rev = scene(m, R, { dirCull: null });
+    assert.equal(rev.cones.length, full.cones.length);
+  }
 });

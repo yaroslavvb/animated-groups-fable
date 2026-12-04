@@ -6,7 +6,7 @@
 
 import './frame-clock.js'; // first: full-rate requestAnimationFrame inside spacesheep's frame on WebKit, before any tap
 import { makeModel, parseSignature, FRIEZES, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, shift, settle, recentre, refresh, refreshView, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, orderText, cuspDepth, CUSP_DEPTH_MAX, funnelDepth, FUNNEL_DEPTH_MAX, placed, COLORS } from './model.js';
-import { collars, rims, scene, pick, ribOf } from './pattern.js';
+import { collars, rims, scene, pick, ribOf, protoStats as sceneStats } from './pattern.js';
 import { printOf, rippleStep, CELL_PRINTS } from './prints.js';
 import { weave, linesOf, bandOf, crossingsOf } from './weave.js';
 import { groupsOf } from './weaving.js';
@@ -15,7 +15,7 @@ import { build, planCut, planJoin, retarget, mix, pose, capOf, layoutToken, layo
 import { createStage3, hex3 } from './gl3.js';
 import { createDisc } from './disc.js';
 import { CHARTS, CHART_NAMES, chartOf, defaultUhpAngle, uhpBorelMotion, toUhp, chartGeom } from './chart.js';
-import { apply, mul, inv, frameToward, dist, fromDisc, footOn, pointOn, tidy, straightStep, partStep, ORIGIN } from './hyp.js';
+import { I3, apply, mul, inv, frameToward, dist, fromDisc, footOn, pointOn, tidy, straightStep, partStep, ORIGIN } from './hyp.js';
 import { keyOf, tileHere, cusped, funnelled } from './tree.js';
 import { tileOf, spinorOf } from './pane.js';
 import { createPattern } from '../../two-features-two-handles/src/pattern-ext.js';
@@ -312,7 +312,7 @@ let frameDrawCount = 0, blurredDrawCount = 0;
 // The pane has its own view V (it slides under the finger, with a coast). This page's state has one too (st.view:
 // how the standing pair of pants lies in the picture), which the address, the taps and the target go by. They are
 // kept as one: st.view = V B, with B how the standing pair of pants lies in the pane's own frame.
-let pane = null, paneOn = false, paneB = null, paneV = null, paneReach = 0, paneSig = '', paneWant = true, paneBuilds = 0, paneMark = null;
+let pane = null, paneOn = false, paneStale = false, paneB = null, paneV = null, paneReach = 0, paneSig = '', paneWant = true, paneBuilds = 0, paneMark = null;
 const sameMat9 = (a, b) => !!(a && b && a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3] && a[4] === b[4] && a[5] === b[5] && a[6] === b[6] && a[7] === b[7] && a[8] === b[8]);
 try { pane = createPattern($('p2'), { canWheel: () => true, externalPacer: true }); } catch { pane = null; }
 const stage2 = $('p2').parentElement;
@@ -373,6 +373,7 @@ function setMain(tab, quiet = false) {
   if (!changed) return;
   endStreak();
   disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect();
+  if (shown2() && paneStale) { paneStale = false; paneBuild(false, true); }
   dirty2 = dirty3 = true; request();
   if (!quiet) address();
 }
@@ -391,6 +392,7 @@ function setDecompose(on, quiet = false) {
   if (!on && !quiet && m) { flushSlide(false); sel = []; pv = null; active = null; say(); syncCards(); }
   // (on a wide screen the other picture comes or goes, and the main one moves aside)
   disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect();
+  if (shown2() && paneStale) { paneStale = false; paneBuild(false, true); }
   dirty2 = dirty3 = true; request();
   if (!quiet) { address(); if (on) reveal($('bench')); }
 }
@@ -520,7 +522,7 @@ function reveal(el) {
   const over = el.getBoundingClientRect().bottom + 8 - window.innerHeight, room = slotMain.getBoundingClientRect().top - 8;
   if (over > 0 && room > 0) window.scrollBy(0, Math.min(over, room));
 }
-function paneOff() { if (paneOn) { paneOn = false; try { pane.set(null); } catch { /* it draws nothing either way */ } } stage2.dataset.pane = '0'; }
+function paneOff() { if (paneOn) { paneOn = false; try { pane.set(null); } catch { /* it draws nothing either way */ } } paneStale = false; times.build = 0; stage2.dataset.pane = '0'; }
 /** The print as the pane takes it: ONE outline for every kind of comma (it lays the copies), in the picture's coordinates. */
 function designOf(raw) {
   const frames = framesOf(m, print.theta), out = [];
@@ -593,7 +595,7 @@ function paneGap() {
   if (!v) return null;
   const q = apply(mul(v.V, v.base), paneMark.p), far = Math.acosh(Math.max(1, q[2]));
   let gap = Infinity;
-  for (const c of scene(m, Math.min(7.4, far + 1)).cones) if (c.f === paneMark.f) gap = Math.min(gap, dist(c.p, q));
+  for (const c of scene(m, Math.min(7.4, far + 1), { cache: false }).cones) if (c.f === paneMark.f) gap = Math.min(gap, dist(c.p, q));
   return { gap, far, builds: paneBuilds };
 }
 /** After the pane was handed a pattern: B anew (st.view = V B). */
@@ -624,15 +626,16 @@ function panePull() {
   paneV = v.V.slice();
   if (!v.V.every(Number.isFinite)) { panePush(false); return false; }
   // (beyond a mirror the pane's view turns the plane over, and so does this page's then: it stands on a mirror image)
-  const was = m.st.view, wasRoot = m.st.root, wasB = paneB;
+  const was = m.st.view, wasRoot = m.st.root, wasB = paneB, wasCam = m.geo && m.geo.cam ? m.geo.cam.slice() : null;
   m.st.view = tidy(mul(v.V, paneB)); refreshView(m); moves++;
   // (what Cut would do rides along)
   const X = mul(m.st.view, inv(was));
+  if (m.geo) { m.geo.cam = tidy(mul(X, m.geo.cam || I3)); m.geo._expectedView = m.st.view.slice(); m.geo._expectedRoot = m.st.root; }
   if (pv && pv.a) { pv.a = apply(X, pv.a); pv.b = apply(X, pv.b); if (pv.line) pv.line = apply(X, pv.line); }
   disc.carry(X); movedAt = performance.now();                              // (and the names)
   // (the pane keeps its own view small by stepping from copy to copy; then this page stands on the pair of pants
   // under the middle again. If it cannot, the pane is put back where the page last stood)
-  if (!standing()) { m.st.view = was; m.st.root = wasRoot; paneB = wasB; refreshView(m); panePush(false); refreshPreview(); disc.carry(inv(X)); }
+  if (!standing()) { m.st.view = was; m.st.root = wasRoot; paneB = wasB; refreshView(m); if (m.geo) { m.geo.cam = wasCam; m.geo._expectedView = was.slice(); m.geo._expectedRoot = wasRoot; } panePush(false); refreshPreview(); disc.carry(inv(X)); }
   return true;
 }
 /**
@@ -690,6 +693,7 @@ p2El.addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType 
  */
 function shot() {
   const preScene = flushSlide(false);
+  if (paneStale) { paneStale = false; paneBuild(false, true); }
   const box = stage2.getBoundingClientRect(), k = Math.min(2, window.devicePixelRatio || 1), o = document.createElement('canvas');
   o.width = Math.max(2, Math.round(box.width * k)); o.height = Math.max(2, Math.round(box.height * k));
   const g = o.getContext('2d', { willReadFrequently: true });
@@ -697,6 +701,11 @@ function shot() {
   if (paneOn) { try { pane.draw(); } catch { /* as it stands */ } }
   // (a picture that is read shows the names as they stand at rest, not half-way in)
   if (disc.namesPending()) { disc.settleNames(); dirty2 = true; }
+  if (lodGov.drsTier > 0 || lodGov.lod > 0) {
+    lodGov.drsTier = 0; lodGov.lod = 0; lodGov.velEma = 0;
+    clearTimeout(lodGov.timer); lodGov.timer = 0;
+    dirty2 = true;
+  }
   if (dirty2 || preScene || lastFrameBlurred) { dirty2 = false; draw2(preScene, null); lastFrameBlurred = false; }
   else if (!paneOn) { disc.redrawGL(); }
   for (const c of stage2.querySelectorAll('canvas')) {
@@ -825,7 +834,7 @@ function showCut(id, auto = false) {
   // (its lines in the picture as drawn; if none is there, a wider look)
   const of = (list) => list.filter((l) => String(l.c) === String(id));
   let lines = sc ? of(sc.lines) : [];
-  if (!lines.length) lines = of(scene(m, 7).lines);
+  if (!lines.length) lines = of(scene(m, 7, { cache: false }).lines);
   if (!lines.length) { say(auto ? `What <b>${cutName(id)}</b> moves is out of sight, and too far off to bring here: drag the pattern towards it.` : `No line of ${cutName(id)} is within reach of the picture here: drag the pattern towards it.`, 'warn'); return; }
   let best = lines[0];
   for (const l of lines) if (Math.abs(l.n[2]) < Math.abs(best.n[2])) best = l;
@@ -1016,15 +1025,79 @@ function sceneRadius() {
   if (strandy() && collar && m.kind === 'H') for (const p of collar) if (p && p.reach > reach) reach = p.reach;
   return Math.min(7.4, disc.radius() + Math.max(0, reach - 1));
 }
+const DRS_REST_MS = 120;
+const protoStats = {
+  name: 'incremental+motion-lod',
+  minScale: 1,
+  avgScale: 1,
+  avgCones: 0,
+  blurPasses: 0,
+  _scaleSum: 0,
+  _coneSum: 0,
+  _frames: 0,
+  get culledTrailing() { return sceneStats.culledTrailing || 0; },
+  set culledTrailing(v) { sceneStats.culledTrailing = v; },
+  get frames() { return sceneStats.frames; },
+  get reusedTiles() { return sceneStats.reusedTiles; },
+  get addedTiles() { return sceneStats.addedTiles; },
+  get evictedTiles() { return sceneStats.evictedTiles; },
+  get fullRebuilds() { return sceneStats.fullRebuilds; },
+  get reuseRatio() { return sceneStats.reuseRatio; },
+  reset() {
+    this.minScale = 1;
+    this.avgScale = 1;
+    this.avgCones = 0;
+    this.blurPasses = 0;
+    this._scaleSum = 0;
+    this._coneSum = 0;
+    this._frames = 0;
+    sceneStats.culledTrailing = 0;
+    sceneStats.reset();
+  },
+};
+const lodGov = {
+  jsEma: 0,
+  velEma: 0,
+  ux: 1,
+  uy: 0,
+  hasDir: false,
+  drsTier: 0,
+  lod: 0,
+  lastMotionAt: 0,
+  timer: 0,
+};
+let markUnitsFor = '', markUnitsCached = null;
+function scheduleDrsSnap() {
+  clearTimeout(lodGov.timer);
+  lodGov.timer = setTimeout(() => {
+    lodGov.timer = 0;
+    if (lodGov.drsTier > 0 || lodGov.lod > 0) {
+      lodGov.drsTier = 0;
+      lodGov.lod = 0;
+      lodGov.velEma = 0;
+      dirty2 = true;
+      request();
+    }
+  }, DRS_REST_MS);
+}
 function draw2(preRaw = null, motion = null) {
-  const strands = strandy(), key = print.kind + '|' + encode(m), t0 = performance.now();
+  const strands = strandy(), key = print.kind + '|' + encode(m), encKey = encode(m), t0 = performance.now();
   if (strands && key !== collarFor) { collar = chainOf(); collarFor = key; times.collars = performance.now() - t0; }
   if (!strands) times.collars = 0;
   disc.kind = m.kind;
   disc.setChart(chartKind, uhpAngle);
   const t1 = performance.now();
+  const rBase = sceneRadius();
+  const useDirCull = m.kind === 'H' && !preRaw && !paneOn && lodGov.lod >= 0.2 && lodGov.hasDir;
+  let dirCull = null;
+  if (useDirCull) {
+    const jsLod = lodGov.jsEma > 5.0 ? Math.min(1, (lodGov.jsEma - 5.0) / 6.0) : 0;
+    const rFront = Math.max(Math.min(rBase, 3.8), rBase - (0.25 * lodGov.lod + 0.50 * jsLod));
+    const rBack = Math.max(Math.min(rBase, 3.4), rBase - (1.45 * lodGov.lod + 0.35 * jsLod));
+    dirCull = { ux: lodGov.ux, uy: lodGov.uy, rFront, rBack, zFront: Math.cosh(rFront), zBack: Math.cosh(rBack), stats: protoStats };
+  }
   // (the pane's list of what to print: the copies of the cone points, and one comma a turn for every end of a handle)
-  const raw = preRaw || scene(m, sceneRadius()), frames = framesOf(m, print.theta);
+  const raw = preRaw || scene(m, rBase, dirCull ? { dirCull } : null), frames = framesOf(m, print.theta);
   // (and the corners of the crowns: each printed in its crown's colour; in the pane's list they come after the features)
   const nF = feats.length, corners = m.kind === 'H' ? m.st.corners || [] : [], crownOf = (k) => feats.find((x) => x.kind === 'crown' && x.corners.includes(k));
   // (a cusp is listed as an end of a handle is: once a turn of its horocycle, at the place of its comma there)
@@ -1052,10 +1125,25 @@ function draw2(preRaw = null, motion = null) {
   if (weaving) { const t3 = performance.now(), lit = new Set([...cuts].map(String)); if (active !== null) lit.add(String(active)); woven = weaveOf(raw, lit); times.weave = performance.now() - t3; } else times.weave = 0;
   const marked = active !== null ? new Set(carvedSide(active)) : null, mark = weaving && cones.size ? new Set([...cones, ...(marked || [])]) : marked;
   const ID = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  if (encKey !== markUnitsFor || !markUnitsCached) {
+    markUnitsCached = markUnits(sc.cones, nF + corners.length, m.kind === 'H');
+    markUnitsFor = encKey;
+  }
   // (has the pattern rested? then the names are picked anew: disc.js, tags)
   const rest = !disc.moving() && !glide && !pendingSlide && performance.now() - movedAt >= NAME_REST;
-  disc.draw({ kind: m.kind, chart: chartKind, uhpAngle, scene: sc, weave: woven, collar: strands ? collar : [], levelGap: print.kind === 'ripples' ? rippleStep(m) : 0, commas: { polys, frames: frames.concat(corners.map(() => ID)), size: print.size.concat(corners.map(() => CORNER_SIZE)) }, colors: feats.map((x) => x.color).concat(corners.map((_, k) => (crownOf(k) || { color: '#555' }).color)), orders: feats.map((x) => (x.kind === 'cone' ? x.order : 0)).concat(corners.map((p) => (Number.isFinite(p) ? p : 0))), markUnit: markUnits(sc.cones, nF + corners.length, m.kind === 'H'), sel: { cones, cuts }, mark, preview: sel.length === 2 ? pv : null, names: feats.map((x) => (!decomposing || x.kind === 'crown' ? null : x.name)).concat(corners.map(() => null)), rest, dark: isDark(), over: paneOn, cutInk: cutInkCached, motion });
+  disc.draw({ kind: m.kind, chart: chartKind, uhpAngle, scene: sc, weave: woven, collar: strands ? collar : [], levelGap: print.kind === 'ripples' ? rippleStep(m) : 0, commas: { polys, frames: frames.concat(corners.map(() => ID)), size: print.size.concat(corners.map(() => CORNER_SIZE)) }, colors: feats.map((x) => x.color).concat(corners.map((_, k) => (crownOf(k) || { color: '#555' }).color)), orders: feats.map((x) => (x.kind === 'cone' ? x.order : 0)).concat(corners.map((p) => (Number.isFinite(p) ? p : 0))), markUnit: markUnitsCached, sel: { cones, cuts }, mark, preview: sel.length === 2 ? pv : null, names: feats.map((x) => (!decomposing || x.kind === 'crown' ? null : x.name)).concat(corners.map(() => null)), rest, dark: isDark(), over: paneOn, cutInk: cutInkCached, motion, lod: lodGov.lod, drsTier: lodGov.drsTier });
   times.paint = performance.now() - t2;
+  const jsFrame = times.scene + times.paint + times.weave + times.collars;
+  lodGov.jsEma = lodGov.jsEma === 0 ? jsFrame : 0.25 * jsFrame + 0.75 * lodGov.jsEma;
+  const li = disc.lodInfo ? disc.lodInfo() : { blurPasses: 0, drsScale: 1, patScale: 1 };
+  const actualScale = Math.min(li.drsScale || 1, li.patScale || 1);
+  protoStats.blurPasses += li.blurPasses || 0;
+  if (actualScale < protoStats.minScale) protoStats.minScale = actualScale;
+  protoStats._scaleSum += actualScale;
+  protoStats._coneSum += sc.cones.length;
+  protoStats._frames++;
+  protoStats.avgScale = protoStats._scaleSum / protoStats._frames;
+  protoStats.avgCones = protoStats._coneSum / protoStats._frames;
   // (a name still coming up or going: another frame. A pick still owed: a frame when the pattern has rested)
   clearTimeout(restTimer); restTimer = 0;
   if (disc.fading()) { dirty2 = true; request(); }
@@ -1114,16 +1202,11 @@ function tick(t) {
     policy: isAutonomous ? 'step' : 'catch',
   });
   if (!p.draw) {
-    if (animating || dirty2 || dirty3 || needRestSnap || lastActiveAt > 0) request();
+    if (animating || (dirty2 && shown2()) || (dirty3 && shown3()) || needRestSnap) request();
     else { motionPacer.resetCadence(); endStreak('pattern'); }
     return;
   }
-  if (!animating && !dirty2 && !dirty3 && !needRestSnap) {
-    if (lastActiveAt > 0 && idleTicks < 2 && t - lastActiveAt < 45) {
-      idleTicks++;
-      request();
-      return;
-    }
+  if (!animating && !(dirty2 && shown2()) && !(dirty3 && shown3()) && !needRestSnap) {
     motionPacer.resetCadence();
     endStreak('pattern');
     return;
@@ -1152,14 +1235,57 @@ function tick(t) {
 
   const didMove = moves !== moved0 || Math.hypot(frameAccE[0], frameAccE[1]) > 1e-9;
   const motion = didMove ? buildFrameMotion(p) : null;
+  if (didMove && p.stepSec > 1e-6) {
+    let vNorm = 0;
+    if (m.kind === 'H') {
+      const Xv = motion ? motion.X : genLog(frameAccH, p.stepSec);
+      const vMag = Math.hypot(Xv.br, Xv.bi);
+      const vHyp = 2 * vMag;
+      const vPx = vMag * disc.Rpx();
+      vNorm = Math.min(1.5, Math.max(vHyp / 10, vPx / 1200));
+      if (vMag > 0.12) {
+        const uNewX = -Xv.br / vMag, uNewY = -Xv.bi / vMag;
+        if (!lodGov.hasDir || (uNewX * lodGov.ux + uNewY * lodGov.uy) < 0.3) {
+          lodGov.ux = uNewX; lodGov.uy = uNewY; lodGov.hasDir = true;
+        } else {
+          const bx = 0.7 * uNewX + 0.3 * lodGov.ux, by = 0.7 * uNewY + 0.3 * lodGov.uy;
+          const bl = Math.hypot(bx, by) || 1;
+          lodGov.ux = bx / bl; lodGov.uy = by / bl;
+        }
+      }
+    } else if (m.kind === 'E') {
+      const vE = Math.hypot(frameAccE[0], frameAccE[1]) / p.stepSec;
+      const vPx = vE * disc.scaleE;
+      vNorm = Math.min(1.5, Math.max(vE / 4, vPx / 1200));
+    }
+    lodGov.velEma = vNorm > lodGov.velEma ? (0.7 * vNorm + 0.3 * lodGov.velEma) : (0.35 * vNorm + 0.65 * lodGov.velEma);
+    lodGov.lastMotionAt = t;
+    if (lodGov.velEma >= 0.60 || lodGov.jsEma > 7.0) lodGov.drsTier = 2;
+    else if (lodGov.velEma >= 0.22 || lodGov.jsEma > 5.0 || (lodGov.drsTier === 2 && lodGov.velEma >= 0.42)) lodGov.drsTier = 1;
+    else lodGov.drsTier = 0;
+    const jsLod = lodGov.jsEma > 5.0 ? Math.min(1, (lodGov.jsEma - 5.0) / 6.0) : 0;
+    lodGov.lod = Math.max(0, Math.min(1, Math.max(lodGov.velEma, jsLod)));
+    if (motion && (lodGov.lod >= 0.25 || lodGov.drsTier > 0)) {
+      motion.passes = 1;
+      motion.taps = 8;
+    }
+    scheduleDrsSnap();
+  } else if (!animating && (lodGov.drsTier > 0 || lodGov.lod > 0) && t - lodGov.lastMotionAt >= DRS_REST_MS) {
+    lodGov.drsTier = 0;
+    lodGov.lod = 0;
+    lodGov.velEma = 0;
+    clearTimeout(lodGov.timer);
+    lodGov.timer = 0;
+  }
+
   const keepMoving = phases.length > 0 || gliding || swiping;
   const restSnap = !didMove && lastFrameBlurred;
 
-  if (paneOn && (didMove || restSnap)) {
+  if (paneOn && shown2() && (didMove || restSnap)) {
     panePush(didMove || !!motion, motion, t);
   }
   if (dirty3 && shown3()) { dirty3 = false; draw3(t); }                    // (a figure out of sight is drawn when it comes back)
-  if (dirty2 || restSnap) {
+  if ((dirty2 || restSnap) && shown2()) {
     dirty2 = false;
     draw2(moves === moved0 ? preScene : null, motion);
   }
@@ -1176,13 +1302,11 @@ function tick(t) {
     recordFrame('pattern', t);
     lastActiveAt = t;
     idleTicks = 0;
-  } else if (lastActiveAt > 0 && idleTicks < 2 && t - lastActiveAt < 45) {
-    idleTicks++;
   } else {
     endStreak('pattern');
   }
 
-  if (keepMoving || blurNow || lastActiveAt > 0) request();
+  if (keepMoving || blurNow) request();
   else motionPacer.resetCadence();
 }
 function request() { if (!raf) raf = requestAnimationFrame(tick); }
@@ -1308,7 +1432,7 @@ function buildCards() {
     if (tw) tw.addEventListener('input', () => { clearTimeout(twistOff); twisting = c.id; slide(() => setTw(m, c.id, Number(tw.value), true), c.id); twOut.textContent = fmtTw(Number(tw.value)); });
     // (let go: the line stays a moment, then goes)
     if (tw) tw.addEventListener('change', () => { clearTimeout(twistOff); twistOff = setTimeout(() => { twisting = null; dirty3 = true; request(); }, 900); });
-    for (const el of [len, tw]) if (el) el.addEventListener('change', () => { flushSlide(false); settleAll(); const preScene = paneBuild(false); if (preScene) { dirty2 = false; draw2(preScene); } address(); });
+    for (const el of [len, tw]) if (el) el.addEventListener('change', () => { flushSlide(false); settleAll(); const preScene = shown2() ? paneBuild(false) : (paneWant && print.kind === 'commas' && (paneStale = true), null); if (preScene && shown2()) { dirty2 = false; draw2(preScene); } address(); });
     if (tw) wheelTwist(tw);
     card.querySelector('.card-pick').addEventListener('click', () => { if (waist) { choose(null); choose(promote({ c: c.id, s: 0 })); choose(promote({ c: c.id, s: 1 })); } else choose(promote({ c: c.id })); });
     const point = (on) => { const next = on ? c.id : (active === c.id ? null : active); if (next !== active) { active = next; dirty2 = dirty3 = true; request(); } };
@@ -1377,6 +1501,7 @@ function flushSlide(moving = true) {
   if (sel.length === 2) refreshPreview();
   say();
   dirty2 = dirty3 = true;
+  if (!shown2()) { if (paneWant && print.kind === 'commas') paneStale = true; return null; }
   return moving ? paneBuild(true) : null;
 }
 function cutNow() {
@@ -1758,4 +1883,4 @@ theme();
 coiCtrl.init();
 if (!stage.ok) $('hint3').textContent = 'This browser has no WebGL2: the surface cannot be drawn here.';
 // for the checks (tools/check.mjs): the page's state in plain words
-window.fn = { zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: wv.W.classes.map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })) } : null), state: () => ({ sig: sigText(m), kind: m.kind, chart: chartKind, uhpAngle, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), listed: printEl ? [...printEl.options].map((o) => o.value) : [], main: mainTab, dec: decomposing, info: infoOpen, toy, notes: notesUp(), open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(), about: !!($('about') && !$('about').hidden), dark: isDark(), settling: disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }), motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()) }, latency: { get: () => latencyMeter.stats(), reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); } }, choose: (k) => choose(k), setChart, setPrint, setMain, setDecompose, setInfo, setToy: (on, keep = false) => setToy(on, { keep }), describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), marks: () => disc.marks(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };
+window.fn = { proto: protoStats, zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: wv.W.classes.map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })) } : null), state: () => ({ sig: sigText(m), kind: m.kind, chart: chartKind, uhpAngle, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), listed: printEl ? [...printEl.options].map((o) => o.value) : [], main: mainTab, dec: decomposing, info: infoOpen, toy, notes: notesUp(), open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(), about: !!($('about') && !$('about').hidden), dark: isDark(), settling: disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }), motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()), lod: () => ({ ...protoStats, culledTrailing: protoStats.culledTrailing, reuseRatio: protoStats.reuseRatio, frames: protoStats.frames, reusedTiles: protoStats.reusedTiles, addedTiles: protoStats.addedTiles, evictedTiles: protoStats.evictedTiles, fullRebuilds: protoStats.fullRebuilds }) }, latency: { get: () => latencyMeter.stats(), reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); } }, choose: (k) => choose(k), setChart, setPrint, setMain, setDecompose, setInfo, setToy: (on, keep = false) => setToy(on, { keep }), describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), marks: () => disc.marks(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };

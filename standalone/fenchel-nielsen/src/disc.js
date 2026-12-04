@@ -51,28 +51,38 @@ const mixHex = (a, b, t) => { const pa = parseInt(a.slice(1), 16), pb = parseInt
 export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEnd = () => {}, onReset = () => {}, onMotion = () => {} } = {}) {
   const baseCtx = canvas.getContext('2d');
   let ctx = baseCtx;
-  let pat2d = document.createElement('canvas');
-  let pat2dCtx = pat2d.getContext('2d');
+  const PAT_TIERS = [1.0, 0.78, 0.60];
+  const patPools = PAT_TIERS.map(() => {
+    const c = document.createElement('canvas');
+    return { canvas: c, ctx: c.getContext('2d') };
+  });
+  let pat2d = patPools[0].canvas;
+  let pat2dCtx = patPools[0].ctx;
+  let lastPatScale = 1.0;
+  let c2RimKey = '';
   const chainGL = createChainGL(canvas);
   const subH2Cache = new WeakMap();
+  const subH2LodCache = new WeakMap();
   const subE2Cache = new WeakMap();
   const getSubE2 = (poly) => {
     let pts = subE2Cache.get(poly);
     if (!pts) { pts = subdivideE2(poly).pts; subE2Cache.set(poly, pts); }
     return pts;
   };
-  const getSubH2 = (poly, half = 0) => {
-    let entry = subH2Cache.get(poly);
+  const getSubH2 = (poly, half = 0, fast = false) => {
+    const cache = fast ? subH2LodCache : subH2Cache;
+    let entry = cache.get(poly);
     if (!entry) {
+      const subOpts = fast ? { maxSeg: 0.12, sagTarget: 0.004, maxSub: 5 } : undefined;
       if (half > 0) {
         const rim = poly.slice(0, half);
         rim.open = true; rim.prev = poly.prev; rim.next = poly.next;
-        const sub = subdivideH2(rim);
+        const sub = subdivideH2(rim, subOpts);
         entry = sub.sub ? { pts: sub.pts.concat(poly.slice(half)), half: sub.pts.length } : { pts: poly, half };
       } else {
-        entry = { pts: subdivideH2(poly).pts, half: 0 };
+        entry = { pts: subdivideH2(poly, subOpts).pts, half: 0 };
       }
-      subH2Cache.set(poly, entry);
+      cache.set(poly, entry);
     }
     return entry;
   };
@@ -95,11 +105,18 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       W = r.width; H = r.height; cx = W / 2; cy = H / 2; Rpx = Math.max(10, 0.94 * Math.min(W, H) / 2);
       const blurDpr = Math.min(dpr, 1, 800 / Math.max(1, W, H));
-      const bw = Math.max(2, Math.round(W * blurDpr)), bh = Math.max(2, Math.round(H * blurDpr));
-      if (pat2d.width !== bw || pat2d.height !== bh) { pat2d.width = bw; pat2d.height = bh; }
-      if (chainGL && chainGL.prepare2DTargets) chainGL.prepare2DTargets(bw, bh);
+      for (let i = 0; i < patPools.length; i++) {
+        const bw = Math.max(2, Math.round(W * blurDpr * PAT_TIERS[i]));
+        const bh = Math.max(2, Math.round(H * blurDpr * PAT_TIERS[i]));
+        if (patPools[i].canvas.width !== bw || patPools[i].canvas.height !== bh) {
+          patPools[i].canvas.width = bw;
+          patPools[i].canvas.height = bh;
+        }
+      }
+      if (chainGL && chainGL.prepare2DTargets) chainGL.prepare2DTargets(patPools[0].canvas.width, patPools[0].canvas.height, w, h);
       // (the disc is as large as on the pane of Two features, two handles, which lies under this canvas: 0.94 of the half)
       D.scaleE = Rpx / 2.35;
+      c2RimKey = '';
       sizeDirty = false;
     }
   }
@@ -177,7 +194,10 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     ensureSize();
     const G = geom();
     drawG = G;
-    const chart = D.chart, uhpAngle = D.uhpAngle, isUhp = chart === 'uhp', isKlein = chart === 'klein';
+    const lod = Math.max(0, Math.min(1, o.lod || 0));
+    const drsTier = o.drsTier || 0;
+    const fastLod = lod >= 0.25;
+    const chart = D.chart, uhpAngle = D.uhpAngle, isUhp = chart === 'uhp', isKlein = chart === 'klein', isDisc = !isUhp && !isKlein;
     const uhpRotN = (n) => [G.cosA * n[0] - G.sinA * n[1], G.sinA * n[0] + G.cosA * n[1], n[2]];
     const uhpLineX = (nx, a, b, s, v) => G.cx + G.S * ((b - 2 * s * v + a * v * v) / (nx + (nx >= 0 ? 1 : -1) * Math.sqrt(Math.max(0, 1 + 2 * a * s * v - a * a * v * v))));
     const traceUhpGeodesic = (path, n, moveFirst = true) => {
@@ -196,9 +216,6 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       if (moveFirst) path.moveTo(sx + rPx, G.y0);
       path.arc(sx, G.y0, rPx, 0, Math.PI, true);
     };
-    baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    baseCtx.clearRect(0, 0, W, H);
-    ctx = baseCtx;
     const dark = !!o.dark, ground = dark ? '#172220' : '#f3faf8', ink = o.ink || (dark ? '#e8e8ee' : '#22222a'), edge = dark ? '#0c1211' : '#1d1d24';
     // o.over: the print is drawn by the pane under this canvas; here only what is said about it (what is chosen, the
     // names, the cuts as lines, what Cut would do)
@@ -226,9 +243,43 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     // filled/plain/edge prints and weave overlays are drawn on the 2D canvas below)
     const funnels = o.kind === 'H' && !over && sc.funnels && sc.funnels.length ? sc.funnels : null;
     if (chainGL && chainGL.isReady() && o.kind === 'H' && !over && !(o.weave && o.weave.length) && canUseChainGL(o.collar)) {
-      usedGL = chainGL.render({ W, H, dpr, cx, cy, Rpx, ground, edge, dark, ribbon: RIB, collar: o.collar, byF, rims: sc.rims, colors: o.colors, selC, n, motion: o.motion || null, cones: sc.cones, mark: o.mark || null, ink, funnels, orders: o.orders || null, frames: (o.commas && o.commas.frames) || null, markUnit: o.markUnit || null, chart, uhpAngle });
+      usedGL = chainGL.render({ W, H, dpr, cx, cy, Rpx, ground, edge, dark, ribbon: RIB, collar: o.collar, byF, rims: sc.rims, colors: o.colors, selC, n, motion: o.motion || null, cones: sc.cones, mark: o.mark || null, ink, funnels, orders: o.orders || null, frames: (o.commas && o.commas.frames) || null, markUnit: o.markUnit || null, chart, uhpAngle, lod, drsTier });
     }
     const glDrewCones = usedGL && !!(chainGL && chainGL.blurInfo && chainGL.blurInfo().drewCones);
+
+    // #c2 overlay fast path: when WebGL2 already drew ribbons + cones and there are no dynamic 2D overlays,
+    // keep the static outer rim cached on #c2 without clearRect or 2D Skia rasterization.
+    if (usedGL && glDrewCones) {
+      let hasMirrors = false;
+      if (o.kind === 'H' && !over && sc.lines) {
+        for (let i = 0; i < sc.lines.length; i++) if (sc.lines[i].mirror) { hasMirrors = true; break; }
+      }
+      const hasSegs = !!(o.kind === 'H' && !over && sc.segs && sc.segs.length);
+      const hasPreview = !!(o.preview && o.preview.a);
+      const hasIdeal = !!(o.kind === 'H' && sc.ideal && sc.ideal.length);
+      const rest = o.rest === undefined ? true : !!o.rest;
+      const hasNames = !!(o.names && (tags.list.length > 0 || tags.fresh || tags.force || rest));
+      if (!hasMirrors && !hasSegs && !hasPreview && !hasIdeal && !hasNames) {
+        const rimKey = o.kind + '|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + dark + '|' + uhpAngle + '|' + (over ? 1 : 0);
+        if (c2RimKey !== rimKey) {
+          baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          baseCtx.clearRect(0, 0, W, H);
+          if (o.kind === 'H' && !over) {
+            baseCtx.beginPath();
+            if (isUhp) { baseCtx.moveTo(0, G.y0); baseCtx.lineTo(W, G.y0); } else baseCtx.arc(cx, cy, Rpx, 0, TAU);
+            baseCtx.lineWidth = 1.2; baseCtx.strokeStyle = dark ? '#5d6b68' : '#7d8a87'; baseCtx.stroke();
+          }
+          c2RimKey = rimKey;
+        }
+        lastPatScale = 1.0;
+        return;
+      }
+    }
+    c2RimKey = '';
+    baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    baseCtx.clearRect(0, 0, W, H);
+    ctx = baseCtx;
+
     const chartScale = isUhp ? G.S : Rpx;
     const wants2DBlur = !usedGL && !over && !!(o.motion && o.motion.open > 0 && chainGL && chainGL.isReady()) && (
       o.kind === 'E'
@@ -237,20 +288,21 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     );
     if (!usedGL && !wants2DBlur && chainGL) {
       chainGL.setVisible(false);
-      if (!over && chainGL.prepare2DTargets) chainGL.prepare2DTargets(pat2d.width, pat2d.height);
+      if (!over && chainGL.prepare2DTargets) chainGL.prepare2DTargets(patPools[0].canvas.width, patPools[0].canvas.height, Math.max(2, Math.round(W * dpr)), Math.max(2, Math.round(H * dpr)));
     }
+    let patScale = 1.0;
     if (wants2DBlur) {
-      const blurDpr = Math.min(dpr, 1, 800 / Math.max(1, W, H));
-      const bw = Math.max(2, Math.round(W * blurDpr));
-      const bh = Math.max(2, Math.round(H * blurDpr));
-      if (pat2d.width !== bw || pat2d.height !== bh) {
-        pat2d.width = bw;
-        pat2d.height = bh;
-      }
+      const patTier = drsTier >= 2 ? 2 : drsTier >= 1 ? 1 : (lod >= 0.65 ? 2 : lod >= 0.25 ? 1 : 0);
+      const pool = patPools[patTier];
+      patScale = PAT_TIERS[patTier];
+      pat2d = pool.canvas;
+      pat2dCtx = pool.ctx;
+      const bw = pat2d.width, bh = pat2d.height;
       pat2dCtx.setTransform(bw / W, 0, 0, bh / H, 0, 0);
       pat2dCtx.clearRect(0, 0, W, H);
       ctx = pat2dCtx;
     }
+    lastPatScale = patScale;
 
     ctx.save();
     ctx.beginPath();
@@ -528,6 +580,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         path.moveTo(x1 + r1, y1); path.arc(x1, y1, r1, 0, TAU, false);
         path.moveTo(x2 + r2, y2); path.arc(x2, y2, r2, 0, TAU, true);
       };
+      const bandMinEff = BAND_MIN + 1.2 * lod;
       for (const g of o.weave) {
         const rim = new Path2D(), body = new Path2D(), rimSlow = [], bodySlow = [], glow = g.on ? new Path2D() : null, glowSlow = [];
         for (const l of g.lines) {
@@ -538,13 +591,13 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
               const [nx, ny, nz] = uhpRotN(l.n), a = nz - ny;
               if (Math.abs(a) > 1e-7) {
                 const rc = 1 / Math.abs(a), uc = nx / a;
-                if (2 * l.half * G.S * rc < BAND_MIN) continue;
+                if (2 * l.half * G.S * rc < bandMinEff) continue;
                 if (G.cx + G.S * (uc + rc) < -20 || G.cx + G.S * (uc - rc) > W + 20) continue;
               }
             } else if (isKlein) {
-              if (2 * l.half * Rpx < BAND_MIN * Math.sqrt(1 + l.n[2] * l.n[2])) continue;
+              if (2 * l.half * Rpx < bandMinEff * Math.sqrt(1 + l.n[2] * l.n[2])) continue;
             } else {
-              if (2 * l.half * Rpx < BAND_MIN * (1 + Math.sqrt(1 + l.n[2] * l.n[2]))) continue;
+              if (2 * l.half * Rpx < bandMinEff * (1 + Math.sqrt(1 + l.n[2] * l.n[2]))) continue;
             }
           }
           if (glow) lay(glow, glowSlow, l, l.half * 2.3 + (o.kind === 'H' ? 0 : 2 / D.scaleE));
@@ -597,6 +650,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       if (hN) { span(poly, TT, 0, hN, st); if ((hN - 1) % st) span(poly, TT, hN - 1, hN, 1); span(poly, TT, hN, m, st); if ((m - hN - 1) % st) span(poly, TT, m - 1, m, 1); } else { span(poly, TT, 0, m, st); if ((m - 1) % st) span(poly, TT, m - 1, m, 1); }
     };
     // (the chainmail itself may have been drawn by chain-gl.js, on its own canvas under this one: then not here)
+    const kMinFill = 1.1 + 2.4 * lod, boxMin = 0.6 + 1.2 * lod, kMinMail = 1.1 + 1.8 * lod;
+    const pxStepTarget = 2.4 + 3.6 * lod, subThresh = 2.0 + 3.0 * lod;
     if (!usedGL) for (let f = n - 1; f >= 0; f--) {
       const got = o.collar ? o.collar[f] : null;
       if (!got) continue;
@@ -629,7 +684,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           // (a ring of ripples drawn small: where two rings would stand less than seven pixels apart every second
           // one is left out, and so on)
           if (poly.level !== undefined && levelGap > 0) {
-            const gap = levelGap * (o.kind === 'H' ? scaleMax(G, c.p) : D.scaleE), every = gap >= 7 ? 1 : gap >= 3.5 ? 2 : gap >= 1.75 ? 4 : 8;
+            const gap = levelGap * (o.kind === 'H' ? (isDisc ? Rpx / (1 + c.p[2]) : scaleMax(G, c.p)) : D.scaleE), every = gap >= 7 ? 1 : gap >= 3.5 ? 2 : gap >= 1.75 ? 4 : 8;
             if (poly.level % every) continue;
           }
           if (o.kind !== 'H') {
@@ -658,17 +713,17 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
             const hN = look === 'fill' ? (poly.half || 0) : 0;
             ensureBuf(m);
             unseen(); spanAll(poly, T, m, hN, 8);
-            if (seen.kMax * 1.2 < 1.1) continue;                                // too small to see
+            if (seen.kMax * 1.2 < kMinFill) continue;                                // too small to see
             if (isUhp && (seen.xhi < -40 || seen.xlo > W + 40 || seen.yhi < -40 || seen.ylo > G.y0 + 40)) continue;
-            const want = poly.h ? 2.4 / (seen.kMax * poly.h) : 1, st = want >= 8 ? 8 : want >= 4 ? 4 : want >= 2 ? 2 : 1;
+            const want = poly.h ? pxStepTarget / (seen.kMax * poly.h) : 1, st = want >= 8 ? 8 : want >= 4 ? 4 : want >= 2 ? 2 : 1;
             let drawPoly = poly, dm = m, dhN = hN;
-            if (st === 1 && seen.kMax * (poly.h || 0.15) > 2.0) {
-              const sub = getSubH2(poly, hN);
+            if (st === 1 && seen.kMax * (poly.h || 0.15) > subThresh) {
+              const sub = getSubH2(poly, hN, fastLod);
               if (sub.pts !== poly) { drawPoly = sub.pts; dm = drawPoly.length; dhN = sub.half; ensureBuf(dm); }
             }
             if (st < 8) { unseen(); spanAll(drawPoly, T, dm, dhN, st); }
             if (isUhp && (seen.xhi < -40 || seen.xlo > W + 40 || seen.yhi < -40 || seen.ylo > G.y0 + 40)) continue;
-            if (seen.xhi - seen.xlo < 0.6 && seen.yhi - seen.ylo < 0.6) continue;
+            if (seen.xhi - seen.xlo < boxMin && seen.yhi - seen.ylo < boxMin) continue;
             // (the line round a small shape: no thinner than EDGE_MIN on the screen, and fainter instead. See where it is stroked.)
             const d = look === 'fill' ? (body || (body = new Path2D())) : bucketIn(map, Math.max(EDGE_FLOOR, Math.min(wmax, rib * 2 * seen.k))).d;
             if (dhN) {
@@ -686,17 +741,17 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           ensureBuf(m);
           unseen(); span(poly, T, 0, m, 1);
           const kmax = seen.k, kStep = seen.kMax, xlo = seen.xlo, xhi = seen.xhi, ylo = seen.ylo, yhi = seen.yhi;
-          if (kStep * 0.9 < 1.1) continue;                                     // too small to see
+          if (kStep * 0.9 < kMinMail) continue;                                     // too small to see
           if (isUhp && (xhi < -40 || xlo > W + 40 || yhi < -40 || ylo > G.y0 + 40)) continue;
           // A rim with no room at all is a point: a cone point that lies on another feature's line (on 22*3 both cone
           // points lie on the neck of the crown). It is drawn as what a ring comes to as it closes: a dot as wide as
           // the ribbon. (Left to the strokes of a ring of no length, some copies of it were drawn and some were not.)
           if (!open && xhi - xlo < 0.2 && yhi - ylo < 0.2) { if (poly.level === undefined) { const d = bucketIn(map, Math.max(0.5, Math.min(wmax, rib * 2 * kmax))).d; d.moveTo(X2[0], Y2[0]); d.lineTo(X2[0] + 0.02, Y2[0]); } continue; }
           // (drawn small, a rim is drawn with fewer of its points: stretches of two pixels or so)
-          const step = poly.h ? Math.max(1, Math.min(12, Math.floor(2.4 / (kStep * poly.h)))) : kStep < 7 ? 4 : kStep < 18 ? 2 : 1;
+          const step = poly.h ? Math.max(1, Math.min(12, Math.floor(pxStepTarget / (kStep * poly.h)))) : kStep < 7 ? 4 : kStep < 18 ? 2 : 1;
           let dm = m, counted = open && poly.h && poly.i0 !== undefined;
-          if (step === 1 && kStep * (poly.h || 0.15) > 2.0) {
-            const sub = getSubH2(poly, 0);
+          if (step === 1 && kStep * (poly.h || 0.15) > subThresh) {
+            const sub = getSubH2(poly, 0, fastLod);
             if (sub.pts !== poly) {
               dm = sub.pts.length;
               ensureBuf(dm);
@@ -708,10 +763,10 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           let prevEntry = null, prevEnd = -1;
           for (let j = 0; j < last;) {
             let j2 = j + step;
-            if (counted) { const want = 2.4 / (K2[j] * poly.h), s = want >= 8 ? 8 : want >= 4 ? 4 : want >= 2 ? 2 : 1; j2 = j + s - ((((poly.i0 + j) % s) + s) % s); }
+            if (counted) { const want = pxStepTarget / (K2[j] * poly.h), s = want >= 8 ? 8 : want >= 4 ? 4 : want >= 2 ? 2 : 1; j2 = j + s - ((((poly.i0 + j) % s) + s) % s); }
             j2 = Math.min(j2, last);
             const a = j, b2 = j2 % dm, kk = (K2[a] + K2[b2]) * 0.5;
-            if (kk * 0.9 >= 1.1) {
+            if (kk * 0.9 >= kMinMail) {
               const w = Math.max(wFloor, Math.min(wmax, rib * 2 * kk));
               const entry = bucketIn(map, w);
               if (entry === prevEntry && prevEnd === a) {
@@ -778,23 +833,30 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       markStats = { n: {}, big: {}, dots: 0 };
       const bigCones = [];
       let hasPlainDots = false;
+      const rMin = 0.9 + 0.8 * lod;
       ctx.beginPath();
       for (const c of sc.cones) {
         if (c.port && !c.corner) continue;                                  // (an end of a handle is no point: its comma is all of it)
         if (c.corner && !(ords && marked(ords[c.f]))) continue;             // (a corner at infinity has its dot on the rim)
         if (over && !(big && big.has(c.f))) continue;                       // (the pane marks the cone points itself)
         if (big && big.has(c.f)) { bigCones.push(c); continue; }
-        const [px, py, k] = hypK ? project(G, c.p) : [cx + D.scaleE * c.p[0], cy - D.scaleE * c.p[1], D.scaleE];
+        let px, py, k;
+        if (!hypK) { px = cx + D.scaleE * c.p[0]; py = cy - D.scaleE * c.p[1]; k = D.scaleE; }
+        else if (isDisc) { k = Rpx / (1 + c.p[2]); px = cx + k * c.p[0]; py = cy - k * c.p[1]; }
+        else { [px, py, k] = project(G, c.p); }
         if (isUhp && (px < -20 || px > W + 20 || py < -20 || py > G.y0 + 20)) continue;
         const r = markRadius(k, unitOf(c));
-        if (r < 0.9) continue;
+        if (r < rMin) continue;
         putMark(c, big ? r * 0.8 : r, px, py);
         hasPlainDots = true;
       }
       // (at half strength: his note, Thu 3 Dec 2026, "too prominent, maybe make them a little smaller or faded")
       if (hasPlainDots) { ctx.fillStyle = ink; ctx.globalAlpha = MARK_FADE; ctx.fill(); ctx.globalAlpha = 1; }
       for (const c of bigCones) {
-        const [px, py, k] = hypK ? project(G, c.p) : [cx + D.scaleE * c.p[0], cy - D.scaleE * c.p[1], D.scaleE];
+        let px, py, k;
+        if (!hypK) { px = cx + D.scaleE * c.p[0]; py = cy - D.scaleE * c.p[1]; k = D.scaleE; }
+        else if (isDisc) { k = Rpx / (1 + c.p[2]); px = cx + k * c.p[0]; py = cy - k * c.p[1]; }
+        else { [px, py, k] = project(G, c.p); }
         if (isUhp && (px < -20 || px > W + 20 || py < -20 || py > G.y0 + 20)) continue;
         const R2 = Math.max(1.6, Math.min(8.5, 1.3 * unitOf(c) * k));
         ctx.beginPath(); putMark(c, R2, px, py); ctx.fillStyle = o.colors[c.f]; ctx.fill();
@@ -811,6 +873,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       const mirrorPath = new Path2D();
       const selMirrors = [];
       let hasMirrors = false;
+      const mSegs = fastLod ? 6 : 40;
       for (const l of sc.lines) {
         if (!l.mirror) continue;
         const n = l.n;
@@ -823,7 +886,12 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           target.lineTo(cx + Rpx * Math.cos(phi - al), cy - Rpx * Math.sin(phi - al));
         } else {
           const p0 = unitPt([n[2] * n[0], n[2] * n[1], 1 + n[2] * n[2]]), v = mcross(n, p0), tmax = Math.acosh(Math.max(1.0001, (Rpx / 1.5) / p0[2]));
-          for (let i = 0; i <= 40; i++) { const t = (-1 + (2 * i) / 40) * tmax, p = [p0[0] * Math.cosh(t) + v[0] * Math.sinh(t), p0[1] * Math.cosh(t) + v[1] * Math.sinh(t), p0[2] * Math.cosh(t) + v[2] * Math.sinh(t)]; if (i) target.lineTo(X(p), Y(p)); else target.moveTo(X(p), Y(p)); }
+          for (let i = 0; i <= mSegs; i++) {
+            const t = (-1 + (2 * i) / mSegs) * tmax, ct = Math.cosh(t), st = Math.sinh(t);
+            const px = p0[0] * ct + v[0] * st, py = p0[1] * ct + v[1] * st, pz = p0[2] * ct + v[2] * st;
+            const k = Rpx / (1 + pz), sx = cx + k * px, sy = cy - k * py;
+            if (i) target.lineTo(sx, sy); else target.moveTo(sx, sy);
+          }
         }
         if (target === mirrorPath) hasMirrors = true; else selMirrors.push(target);
       }
@@ -852,7 +920,15 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         const hasAtInf = isUhp && tips && tips.some((T) => projectIdeal(G, T).atInf);
         // (a line has nowhere more than four times its spread to itself: one with too little is not drawn at all)
         if (!hasAtInf && spread !== undefined && 4 * chartScale * spread <= FADE_LO) continue;
-        const ax = X(a), ay = Y(a), bx = X(b), by = Y(b), px = Math.hypot(bx - ax, by - ay);
+        let ax, ay, bx, by;
+        if (isDisc) {
+          const ka = Rpx / (1 + a[2]), kb = Rpx / (1 + b[2]);
+          ax = cx + ka * a[0]; ay = cy - ka * a[1];
+          bx = cx + kb * b[0]; by = cy - kb * b[1];
+        } else {
+          ax = X(a); ay = Y(a); bx = X(b); by = Y(b);
+        }
+        const px = Math.hypot(bx - ax, by - ay);
         let path = tips ? fanOf(tips[0]) : plain, next = tips && tips.length > 1 ? fanOf(tips[1]) : null;
         if (next === path) next = null;
         path.moveTo(ax, ay);
@@ -862,7 +938,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           if (nn > 0) {
             n0 /= nn; n1 /= nn; n2 /= nn;
             const w = Math.sqrt(1 + n2 * n2), p0 = [(n2 * n0) / w, (n2 * n1) / w, w], v = [n1 * p0[2] - n2 * p0[1], n2 * p0[0] - n0 * p0[2], -(n0 * p0[1] - n1 * p0[0])];
-            const sa = Math.tanh(Math.asinh(a[0] * v[0] + a[1] * v[1] - a[2] * v[2]) / 2), sb = Math.tanh(Math.asinh(b[0] * v[0] + b[1] * v[1] - b[2] * v[2]) / 2), N = isKlein ? 1 : Math.max(2, Math.min(48, Math.ceil(px / 8)));
+            const sa = Math.tanh(Math.asinh(a[0] * v[0] + a[1] * v[1] - a[2] * v[2]) / 2), sb = Math.tanh(Math.asinh(b[0] * v[0] + b[1] * v[1] - b[2] * v[2]) / 2), N = isKlein ? 1 : Math.max(2, Math.min(fastLod ? 12 : 48, Math.ceil(px / (fastLod ? 16 : 8))));
             let part = 2;
             if (next) {
               const A = tips[0], B = tips[1], cA = p0[2] * A[2] - p0[0] * A[0] - p0[1] * A[1], cB = p0[2] * B[2] - p0[0] * B[0] - p0[1] * B[1];
@@ -873,13 +949,19 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
               const at = i < N ? sa + ((sb - sa) * i) / N : sb;
               if (next && (at - part) * (sb - sa) >= 0) {
                 const q = 1 - part * part, ch = (1 + part * part) / q, sh = (2 * part) / q;
-                const [pxp, pyp] = project(G, [p0[0] * ch + v[0] * sh, p0[1] * ch + v[1] * sh, p0[2] * ch + v[2] * sh]);
+                const qx = p0[0] * ch + v[0] * sh, qy = p0[1] * ch + v[1] * sh, qz = p0[2] * ch + v[2] * sh;
+                let pxp, pyp;
+                if (isDisc) { const kk = Rpx / (1 + qz); pxp = cx + kk * qx; pyp = cy - kk * qy; }
+                else { [pxp, pyp] = project(G, [qx, qy, qz]); }
                 path.lineTo(pxp, pyp);
                 path = next; next = null; path.moveTo(pxp, pyp);
               }
               if (i === N) break;
               const q = 1 - at * at, ch = (1 + at * at) / q, sh = (2 * at) / q;
-              const [pxa, pya] = project(G, [p0[0] * ch + v[0] * sh, p0[1] * ch + v[1] * sh, p0[2] * ch + v[2] * sh]);
+              const qx = p0[0] * ch + v[0] * sh, qy = p0[1] * ch + v[1] * sh, qz = p0[2] * ch + v[2] * sh;
+              let pxa, pya;
+              if (isDisc) { const kk = Rpx / (1 + qz); pxa = cx + kk * qx; pya = cy - kk * qy; }
+              else { [pxa, pya] = project(G, [qx, qy, qz]); }
               path.lineTo(pxa, pya);
             }
           }
@@ -898,7 +980,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     }
     if (wants2DBlur) {
       ctx.restore();
-      const blurred2D = chainGL.blurCanvas2D({ sourceCanvas: pat2d, W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, kind: o.kind, chart, uhpAngle, motion: o.motion });
+      const blurred2D = chainGL.blurCanvas2D({ sourceCanvas: pat2d, W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, kind: o.kind, chart, uhpAngle, motion: o.motion, patScale });
       ctx = baseCtx;
       if (!blurred2D) {
         chainGL.setVisible(false);
@@ -959,66 +1041,85 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       tags.at = nowT;
       const FONT = '600 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
       ctx.font = FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      // one name per cone point: on its copy nearest the centre (if that copy is large enough to carry one)
-      const nearest = new Array(n).fill(null);
-      // (two copies equally near, as on a symmetric shape: the upper one, then the one further left; else the name would
-      // jump from one to the other whenever the list comes in another order, as it does after a Cut)
-      const sooner = (a, b) => (Math.abs(a[1] - b[1]) > 1e-6 * (1 + a[2]) ? a[1] > b[1] : a[0] < b[0]);
-      for (const c of sc.cones) { if (c.cusp) continue; const d = hyp ? c.p[2] : Math.hypot(c.p[0], c.p[1]), was = nearest[c.f]; if (!was || d < was.d - 1e-7 * (1 + d) || (Math.abs(d - was.d) <= 1e-7 * (1 + d) && sooner(c.p, was.c.p))) nearest[c.f] = { c, d }; }
-      // cusps: each is a point of the rim. Its horocycle of length 1 is a circle that touches the rim there, from the
-      // point of it nearest the middle (at tanh(D / 2), D = ln X[2] its distance) out to the rim; the cusp's name
-      // stands at that circle's middle, on the copy whose circle is largest (if it has room for a name)
-      const best = new Map();
-      if (isUhp) {
-        const uhpScore = (c) => {
-          const pt = projectIdeal(G, c.X);
-          if (pt.atInf) {
-            const inView = pt.y >= 16 && pt.y <= G.y0 - 8;
-            return (inView ? 1e9 : 1e6) - Math.abs(pt.y - (G.y0 - G.S));
-          }
-          const inView = pt.x >= -pt.rad && pt.x <= W + pt.rad;
-          return (inView ? 0 : -1e5) + pt.rad;
-        };
-        for (const c of ideal) {
-          const s = uhpScore(c), was = best.get(c.f);
-          if (!was || s > was.s + 1e-7 * (1 + Math.abs(s))) best.set(c.f, { c, s });
-        }
-        for (const [f, entry] of best) best.set(f, entry.c);
-      } else {
-        for (const c of ideal) { const was = best.get(c.f), z = c.X[2]; if (!was || z < was.X[2] * (1 - 1e-7) || (z <= was.X[2] * (1 + 1e-7) && (Math.abs(c.X[1] / z - was.X[1] / was.X[2]) > 1e-6 ? c.X[1] / z > was.X[1] / was.X[2] : c.X[0] / z < was.X[0] / was.X[2]))) best.set(c.f, c); }
-      }
-      // (1) every name finds its copy again: the page has carried it along with the picture (D.carry), and a slider
-      // moves the copies a little. A name whose copy has left the list has scrolled away, and goes.
-      for (const t of tags.list) {
-        t.c = null;
-        if (t.kind === 'p') {
-          let near = Infinity;
-          for (const c of byF[t.f] || []) { if (c.cusp) continue; const w = hyp ? t.v[2] * c.p[2] - t.v[0] * c.p[0] - t.v[1] * c.p[1] : 1 + Math.hypot(t.v[0] - c.p[0], t.v[1] - c.p[1]); if (w < near) { near = w; t.c = c; } }
-          if (!(near < (hyp ? TAG_NEAR_H : 1 + TAG_NEAR_E))) t.c = null;
-        } else if (t.kind === 'x') {
-          let near = 0.02;
-          for (const c of ideal) { if (c.f !== t.f) continue; const d = Math.abs(c.X[0] / c.X[2] - t.v[0] / t.v[2]) + Math.abs(c.X[1] / c.X[2] - t.v[1] / t.v[2]); if (d < near && Math.abs(Math.log(c.X[2] / t.v[2])) < 0.7) { near = d; t.c = c; } }
-        } else {
-          const g = funnelArt.get(t.f), q = g && g.best;
-          if (q && Math.abs(q.n[0] - t.v[0]) + Math.abs(q.n[1] - t.v[1]) + Math.abs(q.n[2] - t.v[2]) < 1e-3 * (1 + Math.abs(q.n[2]))) t.c = q;
-        }
-      }
-      tags.list = tags.list.filter((t) => t.c);
-      // (2) the pattern rests (or the page is new, or a picture of it is wanted as it will stand): the names are picked
       const rest = o.rest === undefined ? true : !!o.rest;
-      if (tags.fresh || tags.force || (rest && !tags.picked)) {
-        const want = [];
-        for (const nc of nearest) if (nc && o.names[nc.c.f]) want.push(['p', nc.c.f, nc.c, nc.c.p]);
-        for (const [f, c] of best) if (o.names[f]) want.push(['x', f, c, c.X]);
-        for (const [f, g] of funnelArt) if (o.names[f] && g.best) want.push(['n', f, g.best, g.best.n]);
-        for (const t of tags.list) t.goal = 0;
-        for (const [kind, f, c, v] of want) {
-          let t = tags.list.find((q) => q.kind === kind && q.f === f && q.c === c);
-          if (!t) tags.list.push((t = { kind, f, c, v: v.slice(), a: 0, goal: 1, x: 0, y: 0, seen: 0 }));
-          t.goal = 1;
+      const needPick = tags.fresh || tags.force || (rest && !tags.picked);
+      const freezeTags = fastLod && !needPick;
+      if (!freezeTags) {
+        if (needPick) {
+          // one name per cone point: on its copy nearest the centre (if that copy is large enough to carry one)
+          const nearest = new Array(n).fill(null);
+          // (two copies equally near, as on a symmetric shape: the upper one, then the one further left; else the name would
+          // jump from one to the other whenever the list comes in another order, as it does after a Cut)
+          const sooner = (a, b) => (Math.abs(a[1] - b[1]) > 1e-6 * (1 + a[2]) ? a[1] > b[1] : a[0] < b[0]);
+          for (const c of sc.cones) { if (c.cusp) continue; const d = hyp ? c.p[2] : Math.hypot(c.p[0], c.p[1]), was = nearest[c.f]; if (!was || d < was.d - 1e-7 * (1 + d) || (Math.abs(d - was.d) <= 1e-7 * (1 + d) && sooner(c.p, was.c.p))) nearest[c.f] = { c, d }; }
+          // cusps: each is a point of the rim. Its horocycle of length 1 is a circle that touches the rim there, from the
+          // point of it nearest the middle (at tanh(D / 2), D = ln X[2] its distance) out to the rim; the cusp's name
+          // stands at that circle's middle, on the copy whose circle is largest (if it has room for a name)
+          const best = new Map();
+          if (isUhp) {
+            const uhpScore = (c) => {
+              const pt = projectIdeal(G, c.X);
+              if (pt.atInf) {
+                const inView = pt.y >= 16 && pt.y <= G.y0 - 8;
+                return (inView ? 1e9 : 1e6) - Math.abs(pt.y - (G.y0 - G.S));
+              }
+              const inView = pt.x >= -pt.rad && pt.x <= W + pt.rad;
+              return (inView ? 0 : -1e5) + pt.rad;
+            };
+            for (const c of ideal) {
+              const s = uhpScore(c), was = best.get(c.f);
+              if (!was || s > was.s + 1e-7 * (1 + Math.abs(s))) best.set(c.f, { c, s });
+            }
+            for (const [f, entry] of best) best.set(f, entry.c);
+          } else {
+            for (const c of ideal) { const was = best.get(c.f), z = c.X[2]; if (!was || z < was.X[2] * (1 - 1e-7) || (z <= was.X[2] * (1 + 1e-7) && (Math.abs(c.X[1] / z - was.X[1] / was.X[2]) > 1e-6 ? c.X[1] / z > was.X[1] / was.X[2] : c.X[0] / z < was.X[0] / was.X[2]))) best.set(c.f, c); }
+          }
+          // (1) every name finds its copy again before picking
+          for (const t of tags.list) {
+            t.c = null;
+            if (t.kind === 'p') {
+              let near = Infinity;
+              for (const c of byF[t.f] || []) { if (c.cusp) continue; const w = hyp ? t.v[2] * c.p[2] - t.v[0] * c.p[0] - t.v[1] * c.p[1] : 1 + Math.hypot(t.v[0] - c.p[0], t.v[1] - c.p[1]); if (w < near) { near = w; t.c = c; } }
+              if (!(near < (hyp ? TAG_NEAR_H : 1 + TAG_NEAR_E))) t.c = null;
+            } else if (t.kind === 'x') {
+              let near = 0.02;
+              for (const c of ideal) { if (c.f !== t.f) continue; const d = Math.abs(c.X[0] / c.X[2] - t.v[0] / t.v[2]) + Math.abs(c.X[1] / c.X[2] - t.v[1] / t.v[2]); if (d < near && Math.abs(Math.log(c.X[2] / t.v[2])) < 0.7) { near = d; t.c = c; } }
+            } else {
+              const g = funnelArt.get(t.f), q = g && g.best;
+              if (q && Math.abs(q.n[0] - t.v[0]) + Math.abs(q.n[1] - t.v[1]) + Math.abs(q.n[2] - t.v[2]) < 1e-3 * (1 + Math.abs(q.n[2]))) t.c = q;
+            }
+          }
+          tags.list = tags.list.filter((t) => t.c);
+          // (2) the pattern rests (or the page is new, or a picture of it is wanted as it will stand): the names are picked
+          const want = [];
+          for (const nc of nearest) if (nc && o.names[nc.c.f]) want.push(['p', nc.c.f, nc.c, nc.c.p]);
+          for (const [f, c] of best) if (o.names[f]) want.push(['x', f, c, c.X]);
+          for (const [f, g] of funnelArt) if (o.names[f] && g.best) want.push(['n', f, g.best, g.best.n]);
+          for (const t of tags.list) t.goal = 0;
+          for (const [kind, f, c, v] of want) {
+            let t = tags.list.find((q) => q.kind === kind && q.f === f && q.c === c);
+            if (!t) tags.list.push((t = { kind, f, c, v: v.slice(), a: 0, goal: 1, x: 0, y: 0, seen: 0 }));
+            t.goal = 1;
+          }
+          if (tags.fresh || tags.force || calmNames) for (const t of tags.list) t.a = t.goal;
+          tags.fresh = false; tags.force = false; tags.picked = true;
+        } else {
+          for (const t of tags.list) {
+            t.c = null;
+            if (t.kind === 'p') {
+              let near = Infinity;
+              for (const c of byF[t.f] || []) { if (c.cusp) continue; const w = hyp ? t.v[2] * c.p[2] - t.v[0] * c.p[0] - t.v[1] * c.p[1] : 1 + Math.hypot(t.v[0] - c.p[0], t.v[1] - c.p[1]); if (w < near) { near = w; t.c = c; } }
+              if (!(near < (hyp ? TAG_NEAR_H : 1 + TAG_NEAR_E))) t.c = null;
+            } else if (t.kind === 'x') {
+              let near = 0.02;
+              for (const c of ideal) { if (c.f !== t.f) continue; const d = Math.abs(c.X[0] / c.X[2] - t.v[0] / t.v[2]) + Math.abs(c.X[1] / c.X[2] - t.v[1] / t.v[2]); if (d < near && Math.abs(Math.log(c.X[2] / t.v[2])) < 0.7) { near = d; t.c = c; } }
+            } else {
+              const g = funnelArt.get(t.f), q = g && g.best;
+              if (q && Math.abs(q.n[0] - t.v[0]) + Math.abs(q.n[1] - t.v[1]) + Math.abs(q.n[2] - t.v[2]) < 1e-3 * (1 + Math.abs(q.n[2]))) t.c = q;
+            }
+          }
+          tags.list = tags.list.filter((t) => t.c);
         }
-        if (tags.fresh || tags.force || calmNames) for (const t of tags.list) t.a = t.goal;
-        tags.fresh = false; tags.force = false; tags.picked = true;
       }
       // (3) each is drawn where its copy now is, as far in as it has come
       const plate = dark ? 'rgba(23,34,32,0.86)' : 'rgba(255,255,255,0.88)';
@@ -1033,21 +1134,28 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       };
       const ramp = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u);
       for (const t of tags.list) {
-        if (t.a < t.goal) t.a = Math.min(t.goal, t.a + dt / TAG_IN); else if (t.a > t.goal) t.a = Math.max(t.goal, t.a - dt / TAG_OUT);
+        if (!freezeTags) {
+          if (t.a < t.goal) t.a = Math.min(t.goal, t.a + dt / TAG_IN); else if (t.a > t.goal) t.a = Math.max(t.goal, t.a - dt / TAG_OUT);
+        }
         const c = t.c;
         t.seen = 0;
         if (!o.names[t.f]) continue;
         if (t.kind === 'p') {
-          t.v = [c.p[0], c.p[1], c.p[2]];
+          const vp = freezeTags ? t.v : (c ? (t.v = [c.p[0], c.p[1], c.p[2]]) : t.v);
+          if (!vp) continue;
           // (a copy too small to carry a name has none: towards the rim a name thins out and is gone)
-          const [px, py, k] = hyp ? project(G, c.p) : [cx + D.scaleE * c.p[0], cy - D.scaleE * c.p[1], D.scaleE];
+          let px, py, k;
+          if (!hyp) { px = cx + D.scaleE * vp[0]; py = cy - D.scaleE * vp[1]; k = D.scaleE; }
+          else if (isDisc) { k = Rpx / (1 + vp[2]); px = cx + k * vp[0]; py = cy - k * vp[1]; }
+          else { [px, py, k] = project(G, vp); }
           if (isUhp && (px < -20 || px > W + 20 || py < 8 || py > G.y0 - 4)) continue;
           const k0 = !hyp ? 1 : isUhp ? 0.14 * G.S : 0.07 * Rpx;
           put(t, px, py - (over ? 19 : 13), ramp((k - k0) / (0.3 * k0)));       // (over the pane: clear of its own mark at the point)
         } else if (t.kind === 'x') {
-          t.v = [c.X[0], c.X[1], c.X[2]];
+          const vx = freezeTags ? t.v : (c ? (t.v = [c.X[0], c.X[1], c.X[2]]) : t.v);
+          if (!vx) continue;
           if (isUhp) {
-            const pt = projectIdeal(G, c.X);
+            const pt = projectIdeal(G, vx);
             if (pt.atInf) {
               const ly = Math.max(24, Math.min(G.y0 - 22, pt.y - 24));
               put(t, G.cx, ly, pt.y >= 12 && pt.y <= G.y0 - 8 ? 1 : 0);
@@ -1055,13 +1163,13 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
               put(t, pt.x, G.y0 - pt.rad, ramp((pt.rad - 15) / 5));
             }
           } else if (isKlein) {
-            const z = c.X[2], r0 = (z * z - 1) / (z * z + 1), rad = (Rpx * (1 - r0)) / 2, dl = Math.hypot(c.X[0], c.X[1]) || 1, rc = (1 + r0) / 2;
-            put(t, cx + (Rpx * rc * c.X[0]) / dl, cy - (Rpx * rc * c.X[1]) / dl, ramp((rad - 15) / 5));
+            const z = vx[2], r0 = (z * z - 1) / (z * z + 1), rad = (Rpx * (1 - r0)) / 2, dl = Math.hypot(vx[0], vx[1]) || 1, rc = (1 + r0) / 2;
+            put(t, cx + (Rpx * rc * vx[0]) / dl, cy - (Rpx * rc * vx[1]) / dl, ramp((rad - 15) / 5));
           } else {
-            const z = c.X[2], r0 = (z - 1) / (z + 1), rad = (Rpx * (1 - r0)) / 2, dl = Math.hypot(c.X[0], c.X[1]) || 1, rc = (1 + r0) / 2;
-            put(t, cx + (Rpx * rc * c.X[0]) / dl, cy - (Rpx * rc * c.X[1]) / dl, ramp((rad - 15) / 5));
+            const z = vx[2], r0 = (z - 1) / (z + 1), rad = (Rpx * (1 - r0)) / 2, dl = Math.hypot(vx[0], vx[1]) || 1, rc = (1 + r0) / 2;
+            put(t, cx + (Rpx * rc * vx[0]) / dl, cy - (Rpx * rc * vx[1]) / dl, ramp((rad - 15) / 5));
           }
-        } else {
+        } else if (c) {
           // an open funnel's name: in its largest copy, a little beyond the cuff, where the middle's foot on it is
           t.v = [c.n[0], c.n[1], c.n[2]];
           if (c.n[2] < 0 && !c.openInf && c.rho < 60) continue;
@@ -1071,7 +1179,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           put(t, fx, fy, 1);
         }
       }
-      tags.list = tags.list.filter((t) => t.a > 0 || t.goal > 0);
+      if (!freezeTags) tags.list = tags.list.filter((t) => t.a > 0 || t.goal > 0);
     }
     ctx.restore();
     if (o.kind === 'H' && !over) {
@@ -1459,7 +1567,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   canvas.addEventListener('dblclick', () => onReset());
   D.redrawGL = () => { if (chainGL) chainGL.redraw(); };
   D.chainGL = () => !!(chainGL && chainGL.isActive());
-  D.blurInfo = () => (chainGL && chainGL.blurInfo ? chainGL.blurInfo() : { blurActive: false, blurTaps: 0, drewCones: false });
+  D.blurInfo = () => (chainGL && chainGL.blurInfo ? chainGL.blurInfo() : { blurActive: false, blurTaps: 0, blurPasses: 0, drewCones: false, drsScale: 1.0 });
+  D.lodInfo = () => ({ ...D.blurInfo(), patScale: lastPatScale });
   D.Rpx = () => { ensureSize(); return Rpx; };
   D.apply = apply;
   return D;

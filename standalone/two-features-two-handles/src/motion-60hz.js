@@ -13,6 +13,7 @@
 import { so21ToPSU } from './handles.js';
 
 export const STANDARD_HZ = [24, 30, 48, 50, 60, 72, 75, 90, 100, 120, 144, 165, 180, 200, 240, 360];
+export const PACER_LOCK_HZ = [60, 120, 144, 240];
 export const FRESH_GAP_FRAMES = 6;
 export const DEFAULT_MOTION_CFG = Object.freeze({ rate: '60hz', shutter: 2, gate: 0 });
 
@@ -235,6 +236,8 @@ export function createMotionPacer(initialCfg = {}) {
   let nominalMs = 1000 / 60;
   let known = false;
   let lastTs = 0;
+  let lastTickTs = 0;
+  let subFrameBurst = false;
   let sinceEst = 0;
   const ring = [];
   let tick = 0;
@@ -251,15 +254,30 @@ export function createMotionPacer(initialCfg = {}) {
     if (!Number.isFinite(ts) || ts <= 0) return 1;
     if (!lastTs) {
       lastTs = ts;
+      lastTickTs = ts;
+      subFrameBurst = false;
       return 1;
     }
     const dt = ts - lastTs;
     lastTs = ts;
-    if (!(dt > 0)) return 1;
+    if (!(dt > 0)) return 0;
     if (dt > 250) {
       // Tab switched away or long idle pause: do not pollute the interval ring or count as late ticks
+      lastTickTs = ts;
+      subFrameBurst = false;
       return 1;
     }
+    // Unpaced / Metal backpressure sub-frame burst (< 3.6 ms): accumulate until a nominal frame elapses
+    if (dt < 3.6) {
+      subFrameBurst = true;
+      const sinceTick = ts - (lastTickTs || ts);
+      if (sinceTick < nominalMs * 0.90) return 0;
+      lastTickTs = ts;
+      return Math.max(1, Math.min(12, Math.round(sinceTick / nominalMs)));
+    }
+    subFrameBurst = false;
+    const effDt = lastTickTs && ts - lastTickTs > dt ? (ts - lastTickTs) : dt;
+    lastTickTs = ts;
     ring.push(dt);
     if (ring.length > 120) ring.shift();
     sinceEst++;
@@ -273,26 +291,31 @@ export function createMotionPacer(initialCfg = {}) {
       let sum = 0;
       for (let i = lo; i < hi; i++) sum += s[i];
       const med = sum / (hi - lo);
-      const iqr = s[hi - 1] - s[lo];
-      if (med > 1 && med < 100) {
-        let est = 1000 / med;
-        const near = STANDARD_HZ.reduce((best, v) => (Math.abs(v - est) < Math.abs(best - est) ? v : best), 60);
-        const snapped = Math.abs(near - est) / near < 0.045;
-        if (snapped) est = near;
+      const q1 = s[lo];
+      const q3 = s[hi - 1];
+      const iqr = q3 - q1;
+      // Reject bimodal burst+stall windows (e.g. Metal backpressure oscillating between ~4 ms and ~18 ms)
+      const bimodal = iqr > 2.5 || q3 > q1 * 1.45;
+      if (!bimodal && med > 1 && med < 100) {
+        const est = 1000 / med;
+        const near = PACER_LOCK_HZ.reduce((best, v) => (Math.abs(v - est) < Math.abs(best - est) ? v : best), 60);
+        const snapped = Math.abs(near - est) / near < 0.06;
         if (!known) {
-          hz = est;
-          nominalMs = 1000 / hz;
-          known = ring.length >= 16;
+          if (snapped) {
+            hz = near;
+            nominalMs = 1000 / hz;
+            known = ring.length >= 16;
+          }
         } else if (est > hz * 1.08 && snapped && iqr <= 2.2 && ring.length >= 24) {
-          hz = est;
+          hz = near;
           nominalMs = 1000 / hz;
-        } else if (est < hz * 0.92 && near <= 60 && Math.abs(near - est) / near < 0.025 && iqr <= 1.0 && ring.length >= 48) {
+        } else if (est < hz * 0.92 && near <= 60 && snapped && iqr <= 1.0 && ring.length >= 48) {
           hz = near;
           nominalMs = 1000 / hz;
         }
       }
     }
-    const ticks = Math.max(1, Math.min(12, Math.round(dt / nominalMs)));
+    const ticks = Math.max(1, Math.min(12, Math.round(effDt / nominalMs)));
     if (ticks > 1 && known) lateRefreshes += ticks - 1;
     return ticks;
   }
@@ -304,11 +327,16 @@ export function createMotionPacer(initialCfg = {}) {
     const div = baseDiv();
     const frameT = (div * nominalMs) / 1000;
     let due = !started || gridIdx(tick, div) > gridIdx(lastDrawTick, div);
-    if (rate === '60hz' && div >= 2 && started && !force && lastDrawTs > 0 && Number.isFinite(ts) && ts > 0) {
+    if (rate === '60hz' && started && !force && lastDrawTs > 0 && Number.isFinite(ts) && ts > 0) {
       const elapsed = ts - lastDrawTs;
       const targetMs = div * nominalMs;
-      if (elapsed >= targetMs * 0.85) due = true;
-      else if (elapsed > 0 && elapsed < targetMs * 0.65) due = false;
+      if (div >= 2) {
+        if (elapsed >= targetMs * 0.85) due = true;
+        else if (elapsed > 0 && elapsed < targetMs * 0.65) due = false;
+      } else if (subFrameBurst) {
+        if (elapsed > 0 && elapsed < targetMs * 0.85) due = false;
+        else if (elapsed >= targetMs * 0.95) due = true;
+      }
     }
     if (!due && !force) {
       return {
@@ -370,6 +398,8 @@ export function createMotionPacer(initialCfg = {}) {
     lastDrawTick = -1e9;
     lastDrawTs = 0;
     lastTs = 0;
+    lastTickTs = 0;
+    subFrameBurst = false;
   }
 
   /** Reset display-rate samples (e.g. on visibilitychange when window may have moved monitors). */
@@ -691,29 +721,72 @@ function compileFlowProgram(gl, fsSrc) {
 export function createFlowBlurPass(gl) {
   let hypP = null, planeP = null, sphereP = null;
   let vao = null;
-  let sharpFbo = null, sharpTex = null;
-  let tmpFbo = null, tmpTex = null;
-  let texW = 0, texH = 0;
+  const slots = []; // Pre-allocated FBO tiers: { sharpFbo, sharpTex, tmpFbo, tmpTex, w, h }
+  let activeSlot = null;
+  const uploadSlots = []; // Pre-allocated 2D upload texture slots: { sharpFbo, sharpTex, tmpFbo, tmpTex, w, h }
   let srcFlipped = false;
   let ok = false;
+
+  function makeTex(w, h) {
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    return tex;
+  }
+
+  function ensureSlot(arr, idx, w, h) {
+    const rw = Math.max(2, w | 0);
+    const rh = Math.max(2, h | 0);
+    let slot = arr[idx];
+    if (!slot) {
+      slot = {
+        sharpFbo: gl.createFramebuffer(),
+        tmpFbo: gl.createFramebuffer(),
+        sharpTex: null,
+        tmpTex: null,
+        w: 0,
+        h: 0,
+      };
+      arr[idx] = slot;
+    }
+    if (slot.sharpTex && slot.tmpTex && slot.w === rw && slot.h === rh) return slot;
+    if (slot.sharpTex) gl.deleteTexture(slot.sharpTex);
+    if (slot.tmpTex) gl.deleteTexture(slot.tmpTex);
+    slot.w = rw;
+    slot.h = rh;
+    slot.sharpTex = makeTex(rw, rh);
+    slot.tmpTex = makeTex(rw, rh);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, slot.sharpFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, slot.sharpTex, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, slot.tmpFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, slot.tmpTex, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return slot;
+  }
+
+  function ensureTargets(w, h) {
+    activeSlot = ensureSlot(slots, 0, w, h);
+    return activeSlot;
+  }
 
   function init() {
     hypP = compileFlowProgram(gl, FLOW_HYP_FS);
     planeP = compileFlowProgram(gl, FLOW_PLANE_FS);
     sphereP = compileFlowProgram(gl, FLOW_SPHERE_FS);
     vao = gl.createVertexArray();
-    sharpFbo = gl.createFramebuffer();
-    tmpFbo = gl.createFramebuffer();
-    sharpTex = null;
-    tmpTex = null;
-    texW = 0;
-    texH = 0;
+    slots.length = 0;
+    uploadSlots.length = 0;
+    activeSlot = null;
     srcFlipped = false;
     // Warm up Metal/ANGLE PSOs at init so first 2222/332 drag never stalls compiling shaders
-    ensureTargets(2, 2);
+    const s0 = ensureTargets(2, 2);
     const warmMotion = { X: { k: 0, br: 0, bi: 0, wx: 0, wy: 0, wz: 0 }, gate: 0, frameT: 1 / 60, lattice: null };
     for (const [knd, progObj] of [['H', hypP], ['E', planeP], ['S', sphereP]]) {
-      runSinglePass(progObj, sharpTex, tmpFbo, 2, 2, {
+      runSinglePass(progObj, s0.sharpTex, s0.tmpFbo, 2, 2, {
         kind: knd, gW: 2, gH: 2, cxL: 1, cyL: 1, scalePx: 1, motion: warmMotion, tau0: 0, tau1: 0, taps: 4, srcFlipY: 0,
       });
     }
@@ -727,34 +800,6 @@ export function createFlowBlurPass(gl) {
   } catch {
     ok = false;
     return null;
-  }
-
-  function makeTex(w, h) {
-    const tex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-    return tex;
-  }
-
-  function ensureTargets(w, h) {
-    const rw = Math.max(2, w | 0);
-    const rh = Math.max(2, h | 0);
-    if (sharpTex && tmpTex && texW === rw && texH === rh) return;
-    if (sharpTex) gl.deleteTexture(sharpTex);
-    if (tmpTex) gl.deleteTexture(tmpTex);
-    texW = rw;
-    texH = rh;
-    sharpTex = makeTex(rw, rh);
-    tmpTex = makeTex(rw, rh);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, sharpFbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sharpTex, 0);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, tmpFbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tmpTex, 0);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
   function runSinglePass(progObj, srcTex, dstFbo, dstW, dstH, { kind, gW, gH, cxL, cyL, scalePx, motion, tau0, tau1, taps, srcFlipY = 0 }) {
@@ -809,12 +854,53 @@ export function createFlowBlurPass(gl) {
     prepareTargets(w, h) {
       if (ok && w >= 2 && h >= 2) ensureTargets(w, h);
     },
+    prepareTiers(baseW, baseH, scales = [1.0, 0.75, 0.55], maxSide = 800) {
+      if (!ok || baseW < 2 || baseH < 2) return null;
+      const cap = maxSide > 0 ? Math.min(1, maxSide / Math.max(1, baseW, baseH)) : 1;
+      const out = [];
+      for (let i = 0; i < scales.length; i++) {
+        const tw = Math.max(2, Math.round(baseW * cap * scales[i]));
+        const th = Math.max(2, Math.round(baseH * cap * scales[i]));
+        const s = ensureSlot(slots, i, tw, th);
+        out.push({ w: s.w, h: s.h });
+      }
+      return out;
+    },
+    prepareUploadTiers(baseW, baseH, scales = [1.0, 0.78, 0.60]) {
+      if (!ok || baseW < 2 || baseH < 2) return null;
+      for (let i = 0; i < scales.length; i++) {
+        ensureSlot(uploadSlots, i, Math.round(baseW * scales[i]), Math.round(baseH * scales[i]));
+      }
+      return true;
+    },
+    beginSharpTier(tierIdx = 0) {
+      if (!ok || !slots[tierIdx]) return null;
+      const s = slots[tierIdx];
+      activeSlot = s;
+      srcFlipped = false;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, s.sharpFbo);
+      gl.viewport(0, 0, s.w, s.h);
+      gl.disable(gl.SCISSOR_TEST);
+      gl.disable(gl.BLEND);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      return { w: s.w, h: s.h };
+    },
+    blitSharp(dstW, dstH) {
+      if (!ok || !activeSlot) return false;
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, activeSlot.sharpFbo);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+      gl.viewport(0, 0, dstW, dstH);
+      gl.blitFramebuffer(0, 0, activeSlot.w, activeSlot.h, 0, 0, dstW, dstH, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+      return true;
+    },
     beginSharp(w, h) {
       if (!ok) return false;
-      ensureTargets(w, h);
+      const s = ensureTargets(w, h);
       srcFlipped = false;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, sharpFbo);
-      gl.viewport(0, 0, texW, texH);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, s.sharpFbo);
+      gl.viewport(0, 0, s.w, s.h);
       gl.disable(gl.SCISSOR_TEST);
       gl.disable(gl.BLEND);
       gl.clearColor(0, 0, 0, 0);
@@ -823,10 +909,18 @@ export function createFlowBlurPass(gl) {
     },
     uploadCanvas(sourceCanvas) {
       if (!ok || !sourceCanvas || !sourceCanvas.width || !sourceCanvas.height) return false;
-      ensureTargets(sourceCanvas.width, sourceCanvas.height);
+      const sw = Math.max(2, sourceCanvas.width | 0);
+      const sh = Math.max(2, sourceCanvas.height | 0);
+      let s = uploadSlots.find((x) => x && x.w === sw && x.h === sh)
+        || slots.find((x) => x && x.w === sw && x.h === sh);
+      if (!s) {
+        const idx = uploadSlots.length < 4 ? uploadSlots.length : 0;
+        s = ensureSlot(uploadSlots, idx, sw, sh);
+      }
+      activeSlot = s;
       srcFlipped = true;
       gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, sharpTex);
+      gl.bindTexture(gl.TEXTURE_2D, s.sharpTex);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, sourceCanvas);
@@ -834,26 +928,35 @@ export function createFlowBlurPass(gl) {
       return true;
     },
     /**
-     * Run the 2-pass exact flow blur (taps x taps moments, 12x12 = 144 for 2-frame shutter)
-     * from sharpTex -> tmpFbo -> default framebuffer (dstW x dstH).
+     * Run the exact flow blur (2-pass 12x12, or 1-pass 8-tap directional when motion.passes === 1)
+     * from sharpTex -> (tmpFbo ->) default framebuffer (dstW x dstH).
      */
     applyBlur({ kind = 'H', gW, gH, cxL, cyL, scalePx, dstW, dstH, motion }) {
-      if (!ok || !sharpTex || !tmpTex || !motion || !(motion.open > 0)) return false;
+      const s = activeSlot || slots[0];
+      if (!ok || !s || !s.sharpTex || !s.tmpTex || !motion || !(motion.open > 0)) return false;
       const progObj = kind === 'E' ? planeP : kind === 'S' ? sphereP : hypP;
       const frameT = motion.frameT || (1 / 60);
-      const taps = Math.max(4, Math.min(16, motion.taps || (motion.open > 1.5 * frameT ? 12 : 8)));
       const open = motion.open;
+      if (motion.passes === 1) {
+        const taps = Math.max(4, Math.min(12, motion.taps || 8));
+        runSinglePass(progObj, s.sharpTex, null, dstW, dstH, {
+          kind, gW, gH, cxL, cyL, scalePx, motion, tau0: 0, tau1: open, taps, srcFlipY: srcFlipped ? 1 : 0,
+        });
+        gl.bindVertexArray(null);
+        return { passes: 1, taps };
+      }
+      const taps = Math.max(4, Math.min(16, motion.taps || (open > 1.5 * frameT ? 12 : 8)));
       const half = open / (2 * taps);
-      // Pass 1: coarse comb over [0, open] at sharpTex resolution (texW x texH)
-      runSinglePass(progObj, sharpTex, tmpFbo, texW, texH, {
+      // Pass 1: coarse comb over [0, open] at sharpTex resolution (s.w x s.h)
+      runSinglePass(progObj, s.sharpTex, s.tmpFbo, s.w, s.h, {
         kind, gW, gH, cxL, cyL, scalePx, motion, tau0: 0, tau1: open, taps, srcFlipY: srcFlipped ? 1 : 0,
       });
       // Pass 2: fill each comb interval [-half, +half] directly into the screen framebuffer (dstW x dstH)
-      runSinglePass(progObj, tmpTex, null, dstW, dstH, {
+      runSinglePass(progObj, s.tmpTex, null, dstW, dstH, {
         kind, gW, gH, cxL, cyL, scalePx, motion, tau0: -half, tau1: half, taps, srcFlipY: 0,
       });
       gl.bindVertexArray(null);
-      return true;
+      return { passes: 2, taps };
     },
   };
 }

@@ -14,8 +14,8 @@
 //
 // A model is { kind: 'H', st, geo } or { kind: 'E', st } (model.js builds them).
 
-import { I3, mul, apply, inv, det, mdot, dist, toOrigin, unitPt, frameToward, footOn, tx, rot, ty, horo, horoMark, horoDist, ORIGIN } from './hyp.js';
-import { tilesNear, tileHere, evenAt, TileSet, inCollar } from './tree.js';
+import { I3, mul, mulInto, apply, applyInto, inv, det, mdot, dist, toOrigin, unitPt, frameToward, footOn, tx, rot, ty, horo, horoMark, horoDist, ORIGIN } from './hyp.js';
+import { tilesNear, tileHere, evenAt, TileSet, inCollar, createIncrementalTiler } from './tree.js';
 import { Heap, gapTo, _segStart as segStart } from './carve.js';
 import { sceneFlat, neighboursFlat, modelOf } from './flat.js';
 
@@ -250,105 +250,383 @@ export function spreadOf(p, X) {
 }
 /** The point half a unit to the left of a frame, where its band lies (in the frame's own coordinates). */
 const BESIDE = [0, Math.sinh(0.5), Math.cosh(0.5)];
-export function scene(model, R) {
-  if (model.kind === 'E') return { ...sceneFlat(model.st, R), rows: [], corners: [], segs: [], cusps: [], ideal: [], tips: [] };
-  const { st, geo } = model, zmax = Math.cosh(R);
-  // (the walk sets out from the tile under the middle of the picture: the pair of pants the page stands on may be a
-  // long way off, beyond a mirror, and a walk from there finds nothing near the middle; and it takes every tile that
-  // meets the disc of radius R, so that nothing within R is left out however long the tiles are)
-  const tiles = tilesNear(geo, R, { from: tileHere(geo) || undefined });
-  const funnels = [], seenF = new Map();
-  const cones = [], rows = [], lines = [], corners = [], segs = [], edges = [], cusps = [], ideal = [], tips = [], seenP = new TileSet(), seenR = new TileSet(), seenK = new TileSet(), seenE = new TileSet(), seenC = new TileSet(), seenI = new TileSet(), seenJ = new TileSet(), seenL = new Map();
-  for (const t of tiles) {
-    const H = geo.hex[t.y], pp = st.pants[t.y], top = !!pp[1].twin, collar = top || pp.some((e) => e.k !== undefined);
+
+export const protoStats = {
+  name: 'incremental',
+  frames: 0,
+  reusedTiles: 0,
+  addedTiles: 0,
+  evictedTiles: 0,
+  fullRebuilds: 0,
+  get reuseRatio() {
+    const total = this.reusedTiles + this.addedTiles;
+    return total > 0 ? this.reusedTiles / total : 0;
+  },
+  reset() {
+    this.frames = 0;
+    this.reusedTiles = 0;
+    this.addedTiles = 0;
+    this.evictedTiles = 0;
+    this.fullRebuilds = 0;
+  },
+};
+
+function getSceneMeta(geo, st) {
+  if (geo._sceneMeta) return geo._sceneMeta;
+  const meta = new Array(st.pants.length);
+  for (let y = 0; y < st.pants.length; y++) {
+    const H = geo.hex[y], pp = st.pants[y], top = !!pp[1].twin, collar = top || pp.some((e) => e.k !== undefined);
+    let collarSegs = null;
     if (collar) {
-      // the mirror in this tile: its three seams, or (the top pants) the line from the middle of seam 2 to the far end
-      // Each stretch [a, b, Ea, Eb]: its two ends in the tile (at a corner at infinity: where the tile is cut off, or
-      // the line's foot on the horocycle), and the tile's end each lies at (a cusp there: the stretch runs on, `beyond`)
       const E2 = H.end[2], nv = H.verts.length;
       const far = top ? (E2.kind === 'cone' ? E2.P : E2.kind === 'cusp' ? apply(mul(E2.K, horo(0.25)), ORIGIN) : apply(E2.K, [Math.sinh(E2.len / 4), 0, Math.cosh(E2.len / 4)])) : null;
-      const list = top ? [[ORIGIN, far, null, E2]] : H.sides.filter((sd) => sd.seam !== undefined).map((sd) => [H.verts[sd.from], H.verts[(sd.from + 1) % nv], H.end[(sd.seam + 1) % 3], H.end[(sd.seam + 2) % 3]]);
-      for (const [a, b, Ea, Eb] of list) {
-        const A = apply(t.M, a), Bp = apply(t.M, b);
-        if (!(Math.min(A[2], Bp[2]) <= zmax && dist(A, Bp) > 1e-9)) continue;
-        const ia = !!Ea && Ea.kind === 'cusp', ib = !!Eb && Eb.kind === 'cusp';
-        if (!ia && !ib) { segs.push([A, Bp]); continue; }
-        // (a line between two corners at infinity is one of the crowd at either: the narrower spread counts)
-        const Xa = ia ? apply(t.M, Ea.X) : null, Xb = ib ? apply(t.M, Eb.X) : null;
-        segs.push([ia ? beyond(A, Xa) : A, ib ? beyond(Bp, Xb) : Bp, Math.min(ia ? spreadOf(A, Xa) : Infinity, ib ? spreadOf(Bp, Xb) : Infinity), ia && ib ? [Xa, Xb] : [Xa || Xb]]);
-      }
+      collarSegs = top ? [[ORIGIN, far, null, E2]] : H.sides.filter((sd) => sd.seam !== undefined).map((sd) => [H.verts[sd.from], H.verts[(sd.from + 1) % nv], H.end[(sd.seam + 1) % 3], H.end[(sd.seam + 2) % 3]]);
     }
+    const ends = [null, null, null];
     for (let i = 0; i < 3; i++) {
       const e = pp[i];
       if (e.twin) continue;
-      if (e.k !== undefined && H.end[i].kind === 'cusp') {
-        // A corner at infinity. The lines of the mirror through it: in the top pants the middle lines of its tiles,
-        // elsewhere the seams. The frame stands at the foot of every second one: in the top pants on the tile of
-        // even parity (its mirror image's middle line is the line between), elsewhere on the seam that arrives.
-        const F = top ? mul(mul(evenAt(geo, t, i), H.end[i].K), horo(0.25)) : mul(t.M, H.end[i].K), p = [F[2], F[5], F[8]];
-        if (p[2] <= Math.cosh(R + 1.1) && seenK.add(e.k % 30, 0, p)) corners.push({ k: e.k, T: F, p, ideal: true });
-        const X = apply(t.M, H.end[i].X);
-        if (seenJ.add(e.k % 30, 0, horoMark(X))) tips.push({ k: e.k, X });
-        continue;
-      }
+      let cornerT = null, cuspCornerF = null;
       if (e.k !== undefined) {
-        // a corner: a frame along a mirror through it (a seam; in the top pants, the middle line)
-        // In the top pants the frame is taken from the tile of even parity there. The seams of the top pants are no
-        // mirrors: its mirror image in one has the print of the other hand, and until Wed 2 Dec 2026 the corner was
-        // printed from whichever of the two the walk met first: on 33*2 or o*2 the commas at the corner changed
-        // hands as the picture was dragged (21 times in 56 looks at one copy of the corner).
-        const P = H.end[i].P, T = top ? mul(evenAt(geo, t, i), frameToward(P, ORIGIN)) : mul(t.M, frameToward(P, H.verts[(H.verts.indexOf(P) + 1) % H.verts.length])), p = [T[2], T[5], T[8]];
-        if (p[2] <= zmax && seenK.add(e.k % 30, 0, p)) corners.push({ k: e.k, T, p });
-        continue;
+        if (H.end[i].kind === 'cusp') {
+          cuspCornerF = top ? mul(H.end[i].K, horo(0.25)) : H.end[i].K;
+        } else {
+          const P = H.end[i].P;
+          cornerT = top ? frameToward(P, ORIGIN) : frameToward(P, H.verts[(H.verts.indexOf(P) + 1) % H.verts.length]);
+        }
       }
-      if (e.s !== undefined) {
-        const F = mul(evenAt(geo, t, i), H.end[i].K), p = [F[2], F[5], F[8]];
-        if (p[2] <= Math.cosh(R + st.cuts[e.c].len / 2 + 0.6) && seenR.add(Number(e.c) % 30, e.s, p)) rows.push({ c: e.c, s: e.s, F, p });
-      } else if (e.c !== undefined && !collar && (st.cuts[e.c].mir !== undefined || st.cuts[e.c].crown !== undefined)) {
-        // (a mirror, or a crown's neck from outside: a frame on it once a turn, as for a waist; a mirror image of the tile gives the frame on the line's other side)
-        // A frame is told by where its band lies (BESIDE), not by the point it stands at. Two frames can stand at one
-        // point: with two cone points of order 2 and a crown (22*3, 22*∞) the neck is the segment between the two,
-        // there and back, each end of it a half turn about a cone point, and the frame stands AT one of them: its
-        // half turn stands there too, heading the other way, with its band on the line's other side. Told by the
-        // point, only the one the walk met first was listed: the crown's band lay on one side of its neck, stretch by
-        // stretch, and changed sides as the picture moved (his note, Wed 2 Dec 2026: "I have the chainmail jump
-        // unexpectedly. If I scroll up and down, the thing jumps").
-        const F = mul(evenAt(geo, t, i), H.end[i].K), p = [F[2], F[5], F[8]];
-        if (p[2] <= Math.cosh(R + st.cuts[e.c].len / 2 + 0.6) && seenE.add(Number(e.c) % 30, det(F) < 0 ? 1 : 0, apply(F, BESIDE))) edges.push({ c: e.c, F, p });
+      const cut = e.c !== undefined ? st.cuts[e.c] : null;
+      ends[i] = {
+        e,
+        refl: H.refl[(i + 1) % 3],
+        end: H.end[i],
+        cornerT,
+        cuspCornerF,
+        halfLenLim: cut ? cut.len / 2 + 0.6 : 0,
+        isRow: e.s !== undefined,
+        isEdge: e.c !== undefined && !collar && (cut.mir !== undefined || cut.crown !== undefined),
+        isOpen: !!(cut && cut.open),
+        isVis: !!(cut && !cut.open && cut.vis),
+        isMirror: !!(cut && cut.mir !== undefined),
+      };
+    }
+    meta[y] = { top, collar, collarSegs, ends };
+  }
+  geo._sceneMeta = meta;
+  return meta;
+}
+
+const _extEven = new Float64Array(9), _extF = new Float64Array(9);
+/** Extract all tile-local features in the tile's anchor frame (t.Ma), attached to t.feats. */
+function extractTileFeats(geo, st, t) {
+  const m = getSceneMeta(geo, st)[t.y], Ma = t.Ma;
+  let segs = null, corners = null, tips = null, rows = null, edges = null, cusps = null, ideal = null, cones = null, funnels = null, lines = null;
+  if (m.collar && m.collarSegs) {
+    for (let s = 0; s < m.collarSegs.length; s++) {
+      const [a, b, Ea, Eb] = m.collarSegs[s];
+      const A = apply(Ma, a), Bp = apply(Ma, b);
+      if (!(dist(A, Bp) > 1e-9)) continue;
+      const ia = !!Ea && Ea.kind === 'cusp', ib = !!Eb && Eb.kind === 'cusp';
+      const Xa = ia ? apply(Ma, Ea.X) : null, Xb = ib ? apply(Ma, Eb.X) : null;
+      (segs || (segs = [])).push({ a: A, b: Bp, Xa, Xb });
+    }
+  }
+  for (let i = 0; i < 3; i++) {
+    const em = m.ends[i];
+    if (!em) continue;
+    const e = em.e, end = em.end;
+    const getEven = () => (t.par === 0 ? Ma : mulInto(_extEven, Ma, em.refl));
+    if (e.k !== undefined && end.kind === 'cusp') {
+      const base = m.top ? getEven() : Ma;
+      const F = mul(base, em.cuspCornerF), p = [F[2], F[5], F[8]];
+      (corners || (corners = [])).push({ k: e.k, T: F, p, ideal: true });
+      const X = apply(Ma, end.X);
+      (tips || (tips = [])).push({ k: e.k, X });
+      continue;
+    }
+    if (e.k !== undefined) {
+      const base = m.top ? getEven() : Ma;
+      const T = mul(base, em.cornerT), p = [T[2], T[5], T[8]];
+      (corners || (corners = [])).push({ k: e.k, T, p, ideal: false });
+      continue;
+    }
+    if (em.isRow) {
+      const F = mul(getEven(), end.K), p = [F[2], F[5], F[8]];
+      (rows || (rows = [])).push({ c: e.c, s: e.s, halfLenLim: em.halfLenLim, F, p });
+    } else if (em.isEdge) {
+      const F = mul(getEven(), end.K), p = [F[2], F[5], F[8]];
+      (edges || (edges = [])).push({ c: e.c, halfLenLim: em.halfLenLim, flip: det(F) < 0 ? 1 : 0, beside: apply(F, BESIDE), F, p });
+    }
+    if (e.f !== undefined && end.kind === 'cusp') {
+      const Te = getEven();
+      mulInto(_extF, Te, end.K);
+      const F = _extF.slice(), p = [F[2], F[5], F[8]], X = apply(Te, end.X);
+      (cusps || (cusps = [])).push({ f: e.f, F, p });
+      (ideal || (ideal = [])).push({ f: e.f, X });
+    } else if (e.f !== undefined) {
+      const Te = getEven();
+      const T = Te === Ma ? Ma.slice() : Te.slice(), p = apply(T, end.P);
+      (cones || (cones = [])).push({ f: e.f, T, p });
+    } else if (em.isOpen) {
+      (funnels || (funnels = [])).push({ c: e.c, n: apply(Ma, end.n) });
+    } else if (em.isVis) {
+      (lines || (lines = [])).push({ c: e.c, mirror: em.isMirror, n: apply(Ma, end.n) });
+    }
+  }
+  return { segs, corners, tips, rows, edges, cusps, ideal, cones, funnels, lines };
+}
+
+const _scenePool = [];
+function acquireSceneScratch() {
+  const s = _scenePool.pop();
+  if (s) {
+    s.seenP.clear(); s.seenR.clear(); s.seenK.clear(); s.seenE.clear();
+    s.seenC.clear(); s.seenI.clear(); s.seenJ.clear();
+    s.seenL.clear(); s.seenF.clear();
+    return s;
+  }
+  return {
+    seenP: new TileSet(512), seenR: new TileSet(256), seenK: new TileSet(128), seenE: new TileSet(128),
+    seenC: new TileSet(128), seenI: new TileSet(128), seenJ: new TileSet(128),
+    seenL: new Map(), seenF: new Map(),
+    v3: new Float64Array(3), hm: new Float64Array(3),
+  };
+}
+
+function horoMarkInto(out, X) {
+  const x0 = X[0], x1 = X[1], x2 = X[2] + 1;
+  const q = x2 * x2 - x0 * x0 - x1 * x1;
+  const k = (x2 < 0 ? -1 : 1) / Math.sqrt(q > 1e-300 ? q : 1e-300);
+  out[0] = x0 * k; out[1] = x1 * k; out[2] = x2 * k;
+  return out;
+}
+
+export function scene(model, R, opts = null) {
+  if (model.kind === 'E') {
+    if (!opts || opts.cache !== false) protoStats.frames++;
+    return { ...sceneFlat(model.st, R), rows: [], corners: [], segs: [], cusps: [], ideal: [], tips: [] };
+  }
+  const dirCull = opts && opts.dirCull ? opts.dirCull : null;
+  const rEff = dirCull ? dirCull.rFront : R;
+  const { st, geo } = model, zmax = dirCull ? dirCull.zFront : Math.cosh(R), shmax = Math.sinh(rEff);
+  let zLut = null, shLut = null;
+  const dcUx = dirCull ? dirCull.ux : 0, dcUy = dirCull ? dirCull.uy : 0, dcStats = dirCull ? dirCull.stats : null;
+  if (dirCull && rEff > dirCull.rBack + 1e-6) {
+    zLut = dirCull.zLut;
+    shLut = dirCull.shLut;
+    if (!zLut) {
+      const rSpan = rEff - dirCull.rBack;
+      zLut = new Float64Array(33);
+      shLut = new Float64Array(33);
+      for (let i = 0; i <= 32; i++) {
+        const rr = rEff - (rSpan * i) / 32;
+        zLut[i] = Math.cosh(rr);
+        shLut[i] = Math.sinh(rr);
       }
-      if (e.f !== undefined && H.end[i].kind === 'cusp') {
-        const T = evenAt(geo, t, i), F = mul(T, H.end[i].K), p = [F[2], F[5], F[8]];
-        if (p[2] <= Math.cosh(R + 1.1) && seenC.add(e.f, 0, p)) cusps.push({ f: e.f, F, p });
-        // (the copy itself, once)
-        const X = apply(T, H.end[i].X);
-        if (seenI.add(e.f, 0, horoMark(X))) ideal.push({ f: e.f, X });
-      } else if (e.f !== undefined) {
-        const T = evenAt(geo, t, i), p = apply(T, H.end[i].P);
-        if (p[2] > zmax || !seenP.add(e.f, 0, p)) continue;
-        cones.push({ f: e.f, T, p });
-      } else if (st.cuts[e.c].open) {
-        // An open funnel's cuff: the line WITH its side (n: towards the pattern; beyond the line lies the funnel, and
-        // nothing of the pattern). One entry per line and side: with two cone points of order 2 and a funnel (22f)
-        // the cuff is the segment between the two, there and back, and the funnel lies on both sides of its line.
-        const n = apply(t.M, H.end[i].n);
-        if (Math.sqrt(1 + n[2] * n[2]) > zmax) continue;         // the line does not come within R of the centre
-        const k = 1 / Math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]), key = e.c + ':' + Math.round(n[0] * k * 2e5) + ':' + Math.round(n[1] * k * 2e5) + ':' + Math.round(n[2] * k * 2e5);
-        if (seenF.has(key)) continue;
-        seenF.set(key, 1);
-        funnels.push({ c: e.c, n });
-      } else if (st.cuts[e.c].vis) {
-        let n = apply(t.M, H.end[i].n);
-        // one entry per line: its normal with a fixed sign, rounded
-        const k = 1 / Math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
-        let a = n[0] * k, b = n[1] * k, c = n[2] * k;
-        if (c < -1e-9 || (Math.abs(c) <= 1e-9 && (a < -1e-9 || (Math.abs(a) <= 1e-9 && b < 0)))) { a = -a; b = -b; c = -c; n = [-n[0], -n[1], -n[2]]; }
-        if (Math.sqrt(1 + n[2] * n[2]) > zmax) continue;         // the line does not come within R of the centre
-        const key = e.c + ':' + Math.round(a * 2e5) + ':' + Math.round(b * 2e5) + ':' + Math.round(c * 2e5);
-        if (seenL.has(key)) continue;
-        seenL.set(key, 1);
-        lines.push(st.cuts[e.c].mir !== undefined ? { c: e.c, n, mirror: true } : { c: e.c, n });
+      dirCull.zLut = zLut;
+      dirCull.shLut = shLut;
+    }
+  }
+  const useCache = !opts || opts.cache !== false;
+  let tiles, rv;
+  if (useCache) {
+    if (!model._tiler) model._tiler = createIncrementalTiler();
+    // Keep tiler cached at stable base R so velocity/LOD ramps preserve 96%+ tile reuse.
+    const res = model._tiler.update(geo, R, null, null, { needM: false });
+    tiles = res.tiles;
+    rv = res.relView;
+    protoStats.frames++;
+    if (res.rebuilt) protoStats.fullRebuilds++;
+    protoStats.reusedTiles += res.reused;
+    protoStats.addedTiles += res.added;
+    protoStats.evictedTiles += res.evicted;
+  } else {
+    tiles = tilesNear(geo, R, { from: tileHere(geo) || undefined, dirCull });
+    rv = I3;
+  }
+
+  const sc = acquireSceneScratch();
+  const { seenP, seenR, seenK, seenE, seenC, seenI, seenJ, seenL, seenF, v3, hm } = sc;
+  const funnels = [], cones = [], rows = [], lines = [], corners = [], segs = [], edges = [], cusps = [], ideal = [], tips = [];
+  const rv0 = rv[0], rv1 = rv[1], rv2 = rv[2], rv3 = rv[3], rv4 = rv[4], rv5 = rv[5], rv6 = rv[6], rv7 = rv[7], rv8 = rv[8];
+  const zCuspLim = Math.cosh(rEff + 1.1);
+  const coshLimCache = new Map();
+  const getCoshLim = (lim) => { let v = coshLimCache.get(lim); if (v === undefined) { v = Math.cosh(rEff + lim); coshLimCache.set(lim, v); } return v; };
+  const extraCache = new Map();
+  const getExtraTrig = (extra) => {
+    let e = extraCache.get(extra);
+    if (!e) { e = [Math.cosh(extra), Math.sinh(extra)]; extraCache.set(extra, e); }
+    return e;
+  };
+  const dirExceeds = (px, py, pz, extra, zFull) => {
+    if (pz > zFull) return true;
+    if (!zLut || pz <= 2.2) return false;
+    const r2 = px * px + py * py;
+    if (!(r2 > 1e-18)) return false;
+    const dot = px * dcUx + py * dcUy;
+    if (dot > 0 && dot * dot >= 0.04 * r2) return false;
+    const dir = dot / Math.sqrt(r2);
+    const backFrac = dir <= -1 ? 1 : (0.2 - dir) / 1.2;
+    const li = (backFrac * 32 + 0.5) | 0;
+    let zLim = zLut[li];
+    if (extra > 0) {
+      const et = getExtraTrig(extra);
+      zLim = zLut[li] * et[0] + shLut[li] * et[1];
+    }
+    if (pz > zLim) {
+      if (dcStats) dcStats.culledTrailing++;
+      return true;
+    }
+    return false;
+  };
+
+  try {
+    for (let ti = 0; ti < tiles.length; ti++) {
+      const t = tiles[ti];
+      if (!t.Ma) t.Ma = t.M;
+      if (!t.feats) t.feats = extractTileFeats(geo, st, t);
+      const tf = t.feats;
+
+      if (tf.segs) {
+        for (let k = 0; k < tf.segs.length; k++) {
+          const sg = tf.segs[k], a = sg.a, b = sg.b;
+          const az = rv6 * a[0] + rv7 * a[1] + rv8 * a[2];
+          const bz = rv6 * b[0] + rv7 * b[1] + rv8 * b[2];
+          if (Math.min(az, bz) > zmax) continue;
+          const A = [rv0 * a[0] + rv1 * a[1] + rv2 * a[2], rv3 * a[0] + rv4 * a[1] + rv5 * a[2], az];
+          const Bp = [rv0 * b[0] + rv1 * b[1] + rv2 * b[2], rv3 * b[0] + rv4 * b[1] + rv5 * b[2], bz];
+          if (!sg.Xa && !sg.Xb) { segs.push([A, Bp]); continue; }
+          const Xa = sg.Xa ? apply(rv, sg.Xa) : null, Xb = sg.Xb ? apply(rv, sg.Xb) : null;
+          segs.push([sg.Xa ? beyond(A, Xa) : A, sg.Xb ? beyond(Bp, Xb) : Bp, Math.min(sg.Xa ? spreadOf(A, Xa) : Infinity, sg.Xb ? spreadOf(Bp, Xb) : Infinity), sg.Xa && sg.Xb ? [Xa, Xb] : [Xa || Xb]]);
+        }
+      }
+
+      if (tf.corners) {
+        for (let k = 0; k < tf.corners.length; k++) {
+          const c = tf.corners[k], pa = c.p;
+          const pz = rv6 * pa[0] + rv7 * pa[1] + rv8 * pa[2];
+          const px = rv0 * pa[0] + rv1 * pa[1] + rv2 * pa[2];
+          const py = rv3 * pa[0] + rv4 * pa[1] + rv5 * pa[2];
+          if (dirExceeds(px, py, pz, c.ideal ? 1.1 : 0, c.ideal ? zCuspLim : zmax)) continue;
+          v3[0] = px; v3[1] = py; v3[2] = pz;
+          if (!seenK.add(c.k % 30, 0, v3)) continue;
+          corners.push(c.ideal ? { k: c.k, T: mul(rv, c.T), p: [px, py, pz], ideal: true } : { k: c.k, T: mul(rv, c.T), p: [px, py, pz] });
+        }
+      }
+
+      if (tf.tips) {
+        for (let k = 0; k < tf.tips.length; k++) {
+          const tp = tf.tips[k], xa = tp.X;
+          v3[0] = rv0 * xa[0] + rv1 * xa[1] + rv2 * xa[2];
+          v3[1] = rv3 * xa[0] + rv4 * xa[1] + rv5 * xa[2];
+          v3[2] = rv6 * xa[0] + rv7 * xa[1] + rv8 * xa[2];
+          horoMarkInto(hm, v3);
+          if (seenJ.add(tp.k % 30, 0, hm)) tips.push({ k: tp.k, X: [v3[0], v3[1], v3[2]] });
+        }
+      }
+
+      if (tf.rows) {
+        for (let k = 0; k < tf.rows.length; k++) {
+          const rw = tf.rows[k], pa = rw.p;
+          const pz = rv6 * pa[0] + rv7 * pa[1] + rv8 * pa[2];
+          const px = rv0 * pa[0] + rv1 * pa[1] + rv2 * pa[2];
+          const py = rv3 * pa[0] + rv4 * pa[1] + rv5 * pa[2];
+          if (dirExceeds(px, py, pz, rw.halfLenLim, getCoshLim(rw.halfLenLim))) continue;
+          v3[0] = px; v3[1] = py; v3[2] = pz;
+          if (!seenR.add(Number(rw.c) % 30, rw.s, v3)) continue;
+          rows.push({ c: rw.c, s: rw.s, F: mul(rv, rw.F), p: [px, py, pz] });
+        }
+      }
+
+      if (tf.edges) {
+        for (let k = 0; k < tf.edges.length; k++) {
+          const ed = tf.edges[k], pa = ed.p;
+          const pz = rv6 * pa[0] + rv7 * pa[1] + rv8 * pa[2];
+          const px = rv0 * pa[0] + rv1 * pa[1] + rv2 * pa[2];
+          const py = rv3 * pa[0] + rv4 * pa[1] + rv5 * pa[2];
+          if (dirExceeds(px, py, pz, ed.halfLenLim, getCoshLim(ed.halfLenLim))) continue;
+          const ba = ed.beside;
+          v3[0] = rv0 * ba[0] + rv1 * ba[1] + rv2 * ba[2];
+          v3[1] = rv3 * ba[0] + rv4 * ba[1] + rv5 * ba[2];
+          v3[2] = rv6 * ba[0] + rv7 * ba[1] + rv8 * ba[2];
+          if (!seenE.add(Number(ed.c) % 30, ed.flip, v3)) continue;
+          edges.push({ c: ed.c, F: mul(rv, ed.F), p: [px, py, pz] });
+        }
+      }
+
+      if (tf.cusps) {
+        for (let k = 0; k < tf.cusps.length; k++) {
+          const cu = tf.cusps[k], pa = cu.p;
+          const pz = rv6 * pa[0] + rv7 * pa[1] + rv8 * pa[2];
+          const px = rv0 * pa[0] + rv1 * pa[1] + rv2 * pa[2];
+          const py = rv3 * pa[0] + rv4 * pa[1] + rv5 * pa[2];
+          if (dirExceeds(px, py, pz, 1.1, zCuspLim)) continue;
+          v3[0] = px; v3[1] = py; v3[2] = pz;
+          if (seenC.add(cu.f, 0, v3)) cusps.push({ f: cu.f, F: mul(rv, cu.F), p: [px, py, pz] });
+        }
+      }
+
+      if (tf.ideal) {
+        for (let k = 0; k < tf.ideal.length; k++) {
+          const id = tf.ideal[k], xa = id.X;
+          v3[0] = rv0 * xa[0] + rv1 * xa[1] + rv2 * xa[2];
+          v3[1] = rv3 * xa[0] + rv4 * xa[1] + rv5 * xa[2];
+          v3[2] = rv6 * xa[0] + rv7 * xa[1] + rv8 * xa[2];
+          horoMarkInto(hm, v3);
+          if (seenI.add(id.f, 0, hm)) ideal.push({ f: id.f, X: [v3[0], v3[1], v3[2]] });
+        }
+      }
+
+      if (tf.cones) {
+        for (let k = 0; k < tf.cones.length; k++) {
+          const cn = tf.cones[k], pa = cn.p;
+          const pz = rv6 * pa[0] + rv7 * pa[1] + rv8 * pa[2];
+          const px = rv0 * pa[0] + rv1 * pa[1] + rv2 * pa[2];
+          const py = rv3 * pa[0] + rv4 * pa[1] + rv5 * pa[2];
+          if (dirExceeds(px, py, pz, 0, zmax)) continue;
+          v3[0] = px; v3[1] = py; v3[2] = pz;
+          if (!seenP.add(cn.f, 0, v3)) continue;
+          cones.push({ f: cn.f, T: mul(rv, cn.T), p: [px, py, pz] });
+        }
+      }
+
+      if (tf.funnels) {
+        for (let k = 0; k < tf.funnels.length; k++) {
+          const fn = tf.funnels[k], na = fn.n;
+          const n2 = rv6 * na[0] + rv7 * na[1] + rv8 * na[2];
+          if (Math.abs(n2) > shmax) continue;
+          const n0 = rv0 * na[0] + rv1 * na[1] + rv2 * na[2];
+          const n1 = rv3 * na[0] + rv4 * na[1] + rv5 * na[2];
+          const invLen = 1 / Math.sqrt(n0 * n0 + n1 * n1 + n2 * n2);
+          const key = fn.c + ':' + Math.round(n0 * invLen * 2e5) + ':' + Math.round(n1 * invLen * 2e5) + ':' + Math.round(n2 * invLen * 2e5);
+          if (seenF.has(key)) continue;
+          seenF.set(key, 1);
+          funnels.push({ c: fn.c, n: [n0, n1, n2] });
+        }
+      }
+
+      if (tf.lines) {
+        for (let k = 0; k < tf.lines.length; k++) {
+          const ln = tf.lines[k], na = ln.n;
+          const n2 = rv6 * na[0] + rv7 * na[1] + rv8 * na[2];
+          if (Math.abs(n2) > shmax) continue;
+          const n0 = rv0 * na[0] + rv1 * na[1] + rv2 * na[2];
+          const n1 = rv3 * na[0] + rv4 * na[1] + rv5 * na[2];
+          const invLen = 1 / Math.sqrt(n0 * n0 + n1 * n1 + n2 * n2);
+          let a = n0 * invLen, b = n1 * invLen, c = n2 * invLen, sgn = 1;
+          if (c < -1e-9 || (Math.abs(c) <= 1e-9 && (a < -1e-9 || (Math.abs(a) <= 1e-9 && b < 0)))) {
+            a = -a; b = -b; c = -c; sgn = -1;
+          }
+          const key = ln.c + ':' + Math.round(a * 2e5) + ':' + Math.round(b * 2e5) + ':' + Math.round(c * 2e5);
+          if (seenL.has(key)) continue;
+          seenL.set(key, 1);
+          const n = [sgn * n0, sgn * n1, sgn * n2];
+          lines.push(ln.mirror ? { c: ln.c, n, mirror: true } : { c: ln.c, n });
+        }
       }
     }
+  } finally {
+    _scenePool.push(sc);
   }
   // (tiles: the walk itself, for what else is laid tile by tile: the weave's lines)
   // (funnels: the cuffs of the open funnels, each { c, n }: n towards the pattern)
