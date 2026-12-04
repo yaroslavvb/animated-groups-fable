@@ -1748,6 +1748,11 @@ section('the print is chosen from a list: prints and cuts', async () => {
   await lc.close();
 }, 24);
 
+// (This section runs by itself, once the pool is done, as the peak latency's does. Its two sweeps ask that no band
+// of the weave is searched for late, and the page puts a search off while a slider moves if its last walk took over
+// 8 ms (`SEARCH_CHEAP` in page.js). With ten browsers at once on the mini a walk does take longer: "the weave under
+// a Twist" failed in one whole run of two on main, Fri 4 Dec 2026, and in two of three with one section more in the
+// pool; alone the section passed every time. The README had it twice before: "hangs on timing".)
 section('the print is chosen from a list: weave, addresses, phone', async () => {
   const { ctx: lc, page: L } = await open({ viewport: { width: 1280, height: 900 } }, 'k=2345', true);
   {
@@ -1811,7 +1816,7 @@ section('the print is chosen from a list: weave, addresses, phone', async () => 
     ok((await Sm.isHidden('#print')) && (await state(Sm)).print === 'chain' && !(await Sm.$('#belts')) && !(await Sm.$('#chain')), 'the simplified page shows no list: it stays in the chainmail');
     await sc2.close();
   }
-}, 20);
+}, 20, { solo: true });
 
 // ---- open funnels
 section('open funnels', async () => {

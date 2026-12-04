@@ -355,7 +355,7 @@ node --test          # 320 tests, ~10 s on the mini / ~4.7 s on M5 (slow suites 
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 637 checks across 44 sections in headless Chrome, ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; peak latency runs solo after the parallel pool exits). (9 on lines that stay round while the picture moves) (37 on the famous ones) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (41 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 637 checks across 44 sections in headless Chrome, ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (9 on lines that stay round while the picture moves) (37 on the famous ones) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (41 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -2505,6 +2505,14 @@ Fourteen tests besides: 8 on the arcs (`test/arcs.test.js`: every point of what 
 the short way round, the parabola within its bound), 6 on the sizes (`test/tiers.test.js`), and 4 more on the blur
 in Two features, two handles, which shares `motion-60hz.js` (it never asks for one pass, so nothing of it changes;
 its page was built again).
+
+**The whole check** on the mini, ten browsers at once: 637 of 637 and 320 of 320 tests, with this fix on main's
+newest commit (`1b3b6f1d`). On the commit before it (`bdfdf6ab`) one check had failed in two whole runs of three,
+and in one of two of main itself: "the weave under a Twist [...] no band is searched for late". It hangs on
+timing, as this file has said twice before: the page puts a band's search off while a slider moves if its last
+walk took over 8 ms (`SEARCH_CHEAP`), and with ten browsers at once a walk takes longer. Its section passed by
+itself every time, so it now runs by itself, after the others, as the peak latency's does (`{ solo: true }` in
+`tools/check.mjs`): 635 of 635 then, three runs of three (73 to 75 s), and the whole takes no longer for that.
 
 One thing about reading a canvas back, for whoever writes the next check of this kind: after its second
 `getImageData` Chrome draws a 2D canvas a little differently (5,684 pixels of the lines' layer changed, once, with
