@@ -2727,6 +2727,17 @@ the colour that should lie on top (the review's judge): right at 49 more points 
 the disc's, after a cut and a Twist, and wrong at none, on `222222`, `555555` and `33333` in both charts.
 `window.fn.kagome()` and `window.fn.kagomePile()` say what is drawn and in what order.
 
+**Clearance-gated Kagome and fallback selector (Fri 4 Dec 2026).** His ask that morning noted overlapping weaves and shards on surfaces such as `33333` (`print=kagome`) and under Twist, asking for a simplified twist-adjusting lattice without overlaps or visual artifacts, and to gray out (while keeping clickable) the Kagome selector and automatically jump to regular Weave when switching to an orbifold where overlap cannot be avoided:
+
+- **Smooth Clearance-Gated Kagome (`src/weaving.js` `kagomeOf`, `src/weave.js` `W.geo`)**:
+  - `PARTS` is extended from 8 to 10 Paul Tol hues (`#44AA99`, `#332288` appended) and `CYCLE` from 9 to 11 (still odd, leaving `overOf(a, b)` bit-identical on the original 9 colours while removing `PARTS[r % 8]` wrapping collisions on 5-point spheres such as `33333`, `22222`, and `44444`).
+  - Fixed `weaving.js` `kindColour` memoization when `nF === 0` and `opts.wit` is `[]` (previously dropped all non-mirror bands on `***`, `*3333`, `xxx`, and `*3*`).
+  - Computes intrinsic, pan/zoom/chart/cut-invariant minimax triple clearance $r_{123}$ and disjoint-pair clearance $d_{12}/2$ from `W.classes[k].chords` over a cached BFS ring of `W.geo.nb` tiles (and closed-form inradius on flat `2222`).
+  - Smooth monotone max-suppression with triple mutual-exclusion share fades colliding excess diagonals to width `0` before they enter any halo (`HALO_SAFE = 1.96`), and smooth adaptive band width `wAdapt` keeps separated near-triples (e.g. `2345`, `2333`, `2399`) crisp without notches. On `33333`, `22222`, and `44444` this produces clean 5-band pentagonal weaves at full width `0.075` with 10/10 cut invariance and 0 halo/triple/cyclic-cell collisions across 400-step Twist sweeps.
+- **Feasibility, grayed-out clickable selector, and Weave fallback (`src/weaving.js` `kagomeStaticStatus`/`kagomeStatus`, `src/page.template.html`, `src/page.css`, `src/page.js`)**:
+  - Replaced the invisible native `<select>` overlay on `#print-pick` with an accessible upward popover menu (`#print-menu`, `role="menu"`, `menuitemradio`) so the dimmed Kagome option (`data-dim="1"`, muted `overlaps` / `no weave` tag, no `disabled` attribute) renders consistently grayed out yet clickable across Chrome, Safari, and iOS/iPadOS WKWebView with zero CSS transitions/animations.
+  - When switching orbifolds interactively while in `kagome`, if `!kagomeStatus.ok` (e.g. `23∞`, `22f`, `222f`, `*632`, spherical/bad, or 0-crossing surfaces), the page automatically jumps to regular `weave` (`print=weave`). Explicit clicks on the grayed-out Kagome item and explicit `#...&print=kagome` URLs remain honoured, and live Twist/Length drags never yank the user out of Kagome mid-drag. `window.fn.state()` exposes `kagomeOk` and `kagomeReason`, and `window.fn.kagomeStatus()` returns the full status object.
+
 ## The evening notes of Thu 3 Dec 2026
 
 Fifteen notes of his that evening, 17:24 to 22:23, said with the page open on the iPad, are about what the page

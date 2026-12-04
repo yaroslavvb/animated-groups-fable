@@ -1490,7 +1490,7 @@ function kagomeTagOf(st) {
     : r === 'euclidean' ? 'Kagome bands overlap on this flat symmetry group (click to view anyway)'
     : r === 'no-simple' ? 'No simple closed geodesics on this surface for Kagome (click to view anyway)'
     : r === 'no-crossings' ? 'No crossing bands on this surface for Kagome (click to view anyway)'
-    : r === 'spherical' ? 'Kagome is not available on spherical surfaces (click to view anyway)'
+    : r === 'spherical' ? 'Kagome bands overlap or do not weave cleanly on spherical surfaces (click to view anyway)'
     : r === 'no-geometry' ? 'Bad orbifold: no constant-curvature geometry'
     : 'Kagome is not clean on this surface (click to view anyway)';
   return { dim: true, tag, title };
@@ -1518,6 +1518,7 @@ function setKagomeState(st, key, quiet = true) {
 }
 function evalKagomeStatus(quiet = true) {
   if (!m) return { ok: false, staticInfeasible: true, reason: 'no-geometry', bands: 0, crossings: 0, wAdapt: 0 };
+  ensureGeoFresh();
   const key = encode(m);
   if (kagomeState && kagomeStateKey === key) return kagomeState;
   const st0 = kagomeStaticStatus(m, null);
