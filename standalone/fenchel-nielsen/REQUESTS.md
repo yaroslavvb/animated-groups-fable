@@ -605,3 +605,56 @@ not drawn can be tapped for its reason; the words "not yet"; the sheet out of th
 the toy's sliding row.
 
 **Not tried:** a real phone; Safari's engine.
+
+## Thu 3 Dec 2026, about 23:05, in the session, of lines broken while the picture scrolls
+
+(Session `b22b271c`, on the Intel: https://spacesheep.dev/sessions/claude-code/b22b271c-270e-565e-b3cf-941704594d93 .)
+
+> One of the latest optimizations, when scrolling, my lines are kind of broken, ie,
+> `https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=oo**&p=ecd.ABf.feg.gab&c=2_0.005_1_o0/2_-0.008_2_o1/2.4_0_3_m0/2.52_0_4_m1/3.6_0.428_6/8.59193_-0.189_5/8.59193_0.19713_0&a=-0.571_0.1591_0.1591_-0.571_0_0&v=3_-3.0267821167_1.2312738523_1.3835432262_f&eye=0.129_0.128_1_-1.8&g=abfe-x-q3lauer5b978fx8rbvoi9otxqhcdym0tjr00.fAB-0-zzzi00r008asfehvqm8as3wen26.ecd-0-zzzi00r007cz1gsr8q78rjgqqke_asl3bsl3c000d000eunpf73h`
+> Find a way to keep lines looking smooth and round without sacrificing speed performance.
+
+(His words as sent; the address is set as code here only so that its `**` is not read as bold.)
+
+Read as: "one of the latest optimizations" is the level of detail for a moving picture, on main since 21:12 that
+evening (`564be657`): while the pattern moves it is drawn coarser, and what he sees of that is lines that break.
+The address is `oo∗∗` in the chainmail, whose lines are the ribbons' dark outlines and the two mirrors. "Smooth and
+round" I read as three things: an outline stays whole, an arc stays the arc it is, and a moving edge is one smear
+and not a row of copies. "Without sacrificing speed performance" I read as: a moving frame may cost no more than it
+did, and that is to be measured.
+
+Three of that evening's savings broke them (README, "Lines stay round while the picture moves"):
+
+1. a fast frame was drawn too small: 0.55 pixels to the CSS pixel on the iPad and on a plain screen, where a
+   ribbon's outline, 1 to 2 CSS px wide, falls between the pixels and comes out as dashes or not at all;
+2. a mirror was laid as 6 straight pieces while the picture moved (40 at rest), a crown's stretch in pieces 16 px
+   long (8 at rest): an arc with corners in it;
+3. a fast frame's blur, one pass of eight moments at the same eight places for every pixel, showed every edge
+   eight times.
+
+**Built** that night:
+
+- a moving picture is never drawn under one pixel to the CSS pixel: on the iPad a blurred frame is one pixel to the
+  CSS pixel at every speed (it was 0.75 and 0.55 at the two faster ones), and a plain screen is never drawn smaller;
+- a mirror, a crown's stretch and the dashed line of a cut are laid as the arcs they are, in one piece, the same at
+  every speed: of the lines' layer 0 pixels differ between rest and the fastest level (1,449 to 12,468 did);
+- the one-pass blur takes each pixel's eight moments at places of its own, shifted from frame to frame: the copies
+  are gone, and averaged over three pixels square it is three times as near the slow frame's blur as it was;
+- the cost, measured on the mini's card with his address at the iPad's size, a frame drawn and waited for: a fast
+  frame 1.90 ms where it was 1.88, a moving one 2.00 where it was 1.91, inside what the measurement can tell apart
+  (two frames that did not change differ by 0.1 and 0.3 ms between the builds); a slow frame is 2.4 to 2.5 ms.
+  A scripted scroll of his address at 900 px a second held sixty frames a second on both builds: 182 frames in
+  three seconds, none later than 16.8 ms, five rounds each.
+
+His to judge:
+
+- the smear of a fast frame has a fine grain where it had copies, single pixels that move every frame;
+- a blurred frame on a screen of two pixels to the CSS pixel is drawn at one, as it was before the tiers, so an
+  outline is softer in a moving frame than at rest; a moving frame without blur keeps its tiers there (1.5, 1.1);
+- the prints of the 2D canvas (the pebbles, the weave, the commas outside the disc) keep their own tiers while they
+  move, 0.78 and 0.6 pixels to the CSS pixel: their lines are whole and round there too, and softer. A floor of one
+  would switch those tiers off, and what they save in Safari I could not measure;
+- small dots of cone points are still left out while the picture moves.
+
+**Not tried:** a real iPad or phone (the cost is the mini's card, an M4's, under Chrome: Safari on an iPad, or a
+phone's card, may show the larger picture where this one did not); his eyes on the grain.

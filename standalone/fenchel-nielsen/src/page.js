@@ -239,12 +239,16 @@ function syncLatencyMeta() {
     fpsBtn.setAttribute('aria-label', 'Frame rate during motion: no samples yet. Click to reset.');
     return;
   }
-  const msg = `Frame rate during motion (pattern & surface, 1 / delay) over ${st.n} frames: worst ${fmtFps(st.worstFps)} fps (${fmtMs(st.worstMs)}), 1% ${fmtFps(st.p99Fps)} fps (${fmtMs(st.p99Ms)}), 5% ${fmtFps(st.p95Fps)} fps (${fmtMs(st.p95Ms)}), median ${fmtFps(st.medianFps)} fps (${fmtMs(st.medianMs)}). Click to reset.`;
+  const msg = `Frame rate during motion (pattern & surface, 1 / delay) over ${st.n} frames (${st.skips}/${st.n} skips): worst ${fmtFps(st.worstFps)} fps (${fmtMs(st.worstMs)}), 1% ${fmtFps(st.p99Fps)} fps (${fmtMs(st.p99Ms)}), 5% ${fmtFps(st.p95Fps)} fps (${fmtMs(st.p95Ms)}), median ${fmtFps(st.medianFps)} fps (${fmtMs(st.medianMs)}). Click to reset.`;
   fpsBtn.title = msg;
   fpsBtn.setAttribute('aria-label', msg);
 }
-function recordFrame(stream, t) {
-  const r = latencyMeter.frame(stream, t);
+const paceOpts = { hz: 60, div: 1 };
+function recordFrame(stream, t, pace = null) {
+  const src = pace || motionPacer.snapshot();
+  paceOpts.hz = src.hz;
+  paceOpts.div = src.div;
+  const r = latencyMeter.frame(stream, t, paceOpts);
   if (r.dt > 0) {
     metaDirty = true;
     paintLatency(r.newWorst, t);
@@ -283,7 +287,7 @@ const stage = createStage3($('c3'), $('labels3'), {
     const v = stage.view, k = v ? v.az + '|' + v.el + '|' + v.zoom + '|' + v.roll : '';
     if (k !== eyeSeen) { const first = eyeSeen === null; eyeSeen = k; if (!first) touch(); }
   },
-  onFrame: (at) => recordFrame('surface', at),
+  onFrame: (at, pace) => recordFrame('surface', at, pace),
   onIdle: () => endStreak('surface'),
 });
 let eyeSeen = null;
@@ -333,7 +337,10 @@ function ensureFluidDomain(preserve = false, oldPicToDom = null) {
 }
 function seedFluidBurst(count = 4) {
   if (!fluidDomain) return;
-  const splats = starterSplats(fluidDomain, count);
+  const pv = disc.paintView();
+  const splats = starterSplats(fluidDomain, count, {
+    radius: Math.min(fluidDomain.splatRadius, (1.35 * pv.targetPx) / Math.max(1, pv.originScale)),
+  });
   if (typeof fluidGL.burst === 'function') fluidGL.burst(splats);
   else for (const s of splats) fluidGL.queueSplat(s);
 }
@@ -365,11 +372,11 @@ const disc = createDisc($('c2'), {
     const hue = ((paintHue.get(pointerId) ?? nextPaintHue) + 0.008) % 1;
     paintHue.set(pointerId, hue);
     const rgb = hsvToRgb(hue, 0.88, 1.0);
-    const splats = strokeSplats(m, fluidDomain, fromPt, toPt, rgb);
+    const splats = strokeSplats(m, fluidDomain, fromPt, toPt, rgb, disc.paintView());
     for (const s of splats) fluidGL.queueSplat(s);
     request();
   },
-  onPaintEnd: (pointerId, wasTap, pt, unit) => {
+  onPaintEnd: (pointerId, wasTap, pt, unit, screenXY) => {
     const hue = paintHue.get(pointerId) ?? nextPaintHue;
     paintHue.delete(pointerId);
     if (!wasTap || !pt || print.kind !== 'fluid' || fluidMode !== 'draw' || !m) return;
@@ -381,17 +388,25 @@ const disc = createDisc($('c2'), {
     ensureFluidDomain(true);
     if (!fluidDomain) return;
     const rgb = hsvToRgb(hue, 0.88, 1.0);
-    let toPt;
-    if (m.kind === 'H') {
-      const r2 = pt.z[0] * pt.z[0] + pt.z[1] * pt.z[1];
-      const step = 0.045 * Math.max(0.15, 1 - r2);
-      const dx = pt.z[0] >= 0 ? -step : step, dy = pt.z[1] >= 0 ? -step : step;
-      const z2 = [pt.z[0] + dx, pt.z[1] + dy];
-      toPt = { z: z2, p: fromDisc(z2[0], z2[1]) };
-    } else {
-      toPt = { z: [pt.z[0] + 0.08, pt.z[1] + 0.06], p: [pt.p[0] + 0.08, pt.p[1] + 0.06, 1] };
+    const pv = disc.paintView();
+    let toPt = null;
+    if (Array.isArray(screenXY) && Number.isFinite(screenXY[0]) && Number.isFinite(screenXY[1])) {
+      const dxPx = screenXY[0] >= pv.W / 2 ? -10 : 10;
+      const dyPx = screenXY[1] >= pv.H / 2 ? -10 : 10;
+      toPt = disc.toPoint(screenXY[0] + dxPx, screenXY[1] + dyPx) || disc.toPoint(screenXY[0] - dxPx, screenXY[1] - dyPx);
     }
-    const splats = strokeSplats(m, fluidDomain, pt, toPt, rgb, { radiusScale: 1.25, forceScale: 1.35, maxSteps: 1 });
+    if (!toPt) {
+      if (m.kind === 'H') {
+        const r2 = pt.z[0] * pt.z[0] + pt.z[1] * pt.z[1];
+        const step = 0.045 * Math.max(0.15, 1 - r2);
+        const dx = pt.z[0] >= 0 ? -step : step, dy = pt.z[1] >= 0 ? -step : step;
+        const z2 = [pt.z[0] + dx, pt.z[1] + dy];
+        toPt = { z: z2, p: fromDisc(z2[0], z2[1]) };
+      } else {
+        toPt = { z: [pt.z[0] + 0.08, pt.z[1] + 0.06], p: [pt.p[0] + 0.08, pt.p[1] + 0.06, 1] };
+      }
+    }
+    const splats = strokeSplats(m, fluidDomain, pt, toPt, rgb, { ...pv, radiusScale: 1.15, forceScale: 1.25, maxSteps: 1 });
     for (const s of splats) fluidGL.queueSplat(s);
     request();
   },
@@ -807,7 +822,7 @@ let paneWatch = 0, paneStill = 0;
 function watchPane(t) {
   paneWatch = 0;
   if (!paneOn) { endStreak('pane'); return; }
-  if (panePull()) { paneStill = 0; glide = null; unslide(); dirty2 = false; draw2(); recordFrame('pane', t); } else paneStill++;
+  if (panePull()) { paneStill = 0; glide = null; unslide(); dirty2 = false; draw2(); recordFrame('pane', t, motionPacer.snapshot()); } else paneStill++;
   if (pane.isUserInteracting() || paneStill < 14) paneWatch = requestAnimationFrame(watchPane);
   else { endStreak('pane'); settleAll(); refreshPreview(); dirty2 = false; draw2(); address(); }
 }
@@ -1064,7 +1079,7 @@ function stepGlide(t, dtMs = NaN) {
   return true;
 }
 
-function draw3(now) {
+function draw3(now, pace = null) {
   const view = viewOf(), P = pose(now3, view), selected = new Set(sel.map(keyOf));
   if (active !== null) selected.add('c' + active);
   let loop = null;
@@ -1089,9 +1104,9 @@ function draw3(now) {
   stage.setPose(P, { color: (f) => RGB[f], name: (f) => (decomposing && F[f] ? F[f].name : ''), order: (f) => (F[f] ? F[f].order : 0), port: (key) => { const x = FA.get(key); return x ? { name: decomposing ? x.name : '', color: RGB[x.i % RGB.length] } : null; }, twisting, selected, loop, cutNo: (id) => (decomposing ? cutNo(id) : ''), cutSide: (c) => (now3.cuts[c] ? now3.cuts[c].a : -1) }, { defer: true });
   stage.frame(P.centre, P.radius, draw3.first, { defer: true });
   draw3.first = false;
-  stage.render(now);
+  stage.render(now, pace);
 }
-const times = { collars: 0, scene: 0, paint: 0, cones: 0, build: 0, builds: 0, weave: 0, bands: 0 };
+const times = { collars: 0, scene: 0, paint: 0, cones: 0, build: 0, builds: 0, weave: 0, bands: 0, gl3: stage.times };
 /**
  * The weave (his ask of Wed 2 Dec 2026: "I want the weave"): a band along every short simple closed geodesic of the
  * surface (weave.js), each in the colour of what it parts (weaving.js). While a slider moves, the classes at hand
@@ -1479,13 +1494,18 @@ function tick(t) {
     policy: isAutonomous ? 'step' : 'catch',
   });
   if (!p.draw) {
-    if (animating || (dirty2 && shown2()) || (dirty3 && shown3()) || needRestSnap) request();
-    else { motionPacer.resetCadence(); endStreak('pattern'); }
+    if (animating || (dirty2 && shown2()) || (dirty3 && shown3()) || needRestSnap || (lastActiveAt > 0 && t - lastActiveAt < 45)) request();
+    else { motionPacer.resetCadence(); if (lastActiveAt > 0) endStreak('pattern'); }
     return;
   }
   if (!animating && !(dirty2 && shown2()) && !(dirty3 && shown3()) && !needRestSnap) {
+    if (lastActiveAt > 0 && idleTicks < 2 && t - lastActiveAt < 45) {
+      idleTicks++;
+      request();
+      return;
+    }
     motionPacer.resetCadence();
-    endStreak('pattern');
+    if (lastActiveAt > 0) endStreak('pattern');
     return;
   }
 
@@ -1561,7 +1581,7 @@ function tick(t) {
   if (paneOn && shown2() && (didMove || restSnap)) {
     panePush(didMove || !!motion, motion, t);
   }
-  if (dirty3 && shown3()) { dirty3 = false; draw3(t); }                    // (a figure out of sight is drawn when it comes back)
+  if (dirty3 && shown3()) { dirty3 = false; draw3(t, p); }                    // (a figure out of sight is drawn when it comes back)
   if (print.kind === 'fluid' && fluidDomain && fluidGL.isActive()) {
     if (shown2()) {
       ensureFluidDomain(true);
@@ -1592,16 +1612,18 @@ function tick(t) {
   lastFrameBlurred = blurNow;
 
   const fluidActiveNow = print.kind === 'fluid' && shown2() && fluidGL.isActive() && fluidGL.isAwake();
-  const activeDraw = didMove || hadSlide || hadPhase || restSnap || fluidRunning;
+  const activeDraw = didMove || (!shown3() && (hadSlide || hadPhase)) || (shown2() && restSnap) || fluidRunning;
   if (activeDraw) {
-    recordFrame('pattern', t);
+    recordFrame('pattern', t, p);
     lastActiveAt = t;
     idleTicks = 0;
-  } else {
+  } else if (lastActiveAt > 0 && idleTicks < 2 && t - lastActiveAt < 45) {
+    idleTicks++;
+  } else if (lastActiveAt > 0) {
     endStreak('pattern');
   }
 
-  if (keepMoving || blurNow || fluidActiveNow) request();
+  if (keepMoving || blurNow || fluidActiveNow || (lastActiveAt > 0 && idleTicks < 2 && t - lastActiveAt < 45)) request();
   else motionPacer.resetCadence();
 }
 function request() { if (!raf) raf = requestAnimationFrame(tick); }
@@ -2285,8 +2307,23 @@ fitMain();
 theme();
 coiCtrl.init();
 if (!stage.ok) $('hint3').textContent = 'This browser has no WebGL2: the surface cannot be drawn here.';
+// (for the checks: the pattern as it stands, drawn once at the given level of the motion's detail (0 at rest to 1, and
+// the tier of its resolution): what a moving frame is made of, held still to be looked at. With no motion given it is
+// the sharp picture; with one (as buildFrameMotion makes them: { kind: 'H', X, open, frameT, taps }, and passes: 1 for
+// the blur a fast frame gets) it is that picture with the shutter open along the motion. All of the picture is drawn,
+// whichever way it moved last (a moving frame leaves out some of what lies behind). A line of the pattern is the same
+// line at every level since Thu 3 Dec 2026, and tools/check.mjs holds that, and what the one-pass blur shows, with
+// this. The next frame draws the picture as it is again, and what this draw cost is not counted as a frame's cost.)
+function lodStill(lod = 0, tier = 0, motion = null) {
+  if (!m || !shown2() || paneOn) return false;
+  const was = [lodGov.lod, lodGov.drsTier, lodGov.hasDir, lodGov.jsEma];
+  lodGov.lod = Math.max(0, Math.min(1, Number(lod) || 0)); lodGov.drsTier = tier === 2 ? 2 : tier === 1 ? 1 : 0; lodGov.hasDir = false;
+  try { draw2(null, motion && motion.X ? { ...motion } : null); } finally { lodGov.lod = was[0]; lodGov.drsTier = was[1]; lodGov.hasDir = was[2]; lodGov.jsEma = was[3]; }
+  dirty2 = true; request();
+  return true;
+}
 // for the checks (tools/check.mjs): the page's state in plain words
 // (state().settling: the pattern's names are still to come up. A pattern out of sight is not drawn since 3 Dec 2026
 // (the frame loop passes it over), so its names would be "to come" for as long as the Surface is in front: only a
 // pattern that is shown can be settling. tools/check.mjs waits on this, and hung on a phone with the Surface in front.)
-window.fn = { proto: protoStats, famous: famous ? { open: () => famous.open(), close: () => famous.close(), back: () => famous.back(), go: (c, s) => famous.go(c, s), state: () => famous.state(), tree: () => { const t = famous.tree(); return { n: t.n, live: t.live, cats: t.cats.map((c) => ({ id: c.id, n: c.n, live: c.live, subs: c.subs.map((s) => ({ id: s.id, n: s.n, live: s.live })) })), entries: t.entries.map((e) => ({ id: e.id, sig: e.sig, ascii: e.ascii, live: e.live, text: e.text, cat: e.cat, sub: e.sub })) }; } } : null, zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: (wv.W.classes || []).map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })), bands: (wv.W.bands || []).length } : null), state: () => ({ sig: sigText(m), kind: m.kind, chart: chartKind, uhpAngle, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), listed: printEl ? [...printEl.options].map((o) => o.value) : [], fluidMode, fluidActive: fluidGL.isActive(), main: mainTab, dec: decomposing, info: infoOpen, toy, notes: notesUp(), open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(), about: !!($('about') && !$('about').hidden), dark: isDark(), settling: shown2() && disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }), motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()), lod: () => ({ ...protoStats, culledTrailing: protoStats.culledTrailing, reuseRatio: protoStats.reuseRatio, frames: protoStats.frames, reusedTiles: protoStats.reusedTiles, addedTiles: protoStats.addedTiles, evictedTiles: protoStats.evictedTiles, fullRebuilds: protoStats.fullRebuilds }) }, latency: { get: () => latencyMeter.stats(), reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); } }, choose: (k) => choose(k), setChart, setPrint, setFluidMode, fluid: () => fluidGL.stats(), fluidBurst, setMain, setDecompose, setInfo, setToy: (on, keep = false) => setToy(on, { keep }), describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), marks: () => disc.marks(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };
+window.fn = { proto: protoStats, lodStill, famous: famous ? { open: () => famous.open(), close: () => famous.close(), back: () => famous.back(), go: (c, s) => famous.go(c, s), state: () => famous.state(), tree: () => { const t = famous.tree(); return { n: t.n, live: t.live, cats: t.cats.map((c) => ({ id: c.id, n: c.n, live: c.live, subs: c.subs.map((s) => ({ id: s.id, n: s.n, live: s.live })) })), entries: t.entries.map((e) => ({ id: e.id, sig: e.sig, ascii: e.ascii, live: e.live, text: e.text, cat: e.cat, sub: e.sub })) }; } } : null, zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: (wv.W.classes || []).map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })), bands: (wv.W.bands || []).length } : null), state: () => ({ sig: sigText(m), kind: m.kind, chart: chartKind, uhpAngle, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), listed: printEl ? [...printEl.options].map((o) => o.value) : [], fluidMode, fluidActive: fluidGL.isActive(), main: mainTab, dec: decomposing, info: infoOpen, toy, notes: notesUp(), open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(), about: !!($('about') && !$('about').hidden), dark: isDark(), settling: shown2() && disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }), motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()), lod: () => ({ ...protoStats, culledTrailing: protoStats.culledTrailing, reuseRatio: protoStats.reuseRatio, frames: protoStats.frames, reusedTiles: protoStats.reusedTiles, addedTiles: protoStats.addedTiles, evictedTiles: protoStats.evictedTiles, fullRebuilds: protoStats.fullRebuilds }) }, latency: { get: () => latencyMeter.stats(), reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); } }, choose: (k) => choose(k), setChart, setPrint, setFluidMode, fluid: () => fluidGL.stats(), fluidBurst, paintView: () => disc.paintView(), setMain, setDecompose, setInfo, setToy: (on, keep = false) => setToy(on, { keep }), describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), marks: () => disc.marks(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };

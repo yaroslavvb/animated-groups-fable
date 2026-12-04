@@ -14,6 +14,7 @@
 // be drawn as dark belts on top, a tick box: he asked for it to go.)
 
 import { apply, mcross, unitPt, dist } from './hyp.js';
+import { arcOn, traceDiscLine } from './arcs.js';
 import { chartGeom, project, scaleAt as chartScaleAt, scaleMax, unproject, projectIdeal, markAngleChart, viewRadius, sightOf } from './chart.js';
 import { createChainGL } from './chain-gl.js';
 import { markShape, markRadius, markAngle, marked, isRingOrder, markBadge, MARK_UNIT, MARK_FADE, MARK_BADGE_R } from './marks.js';
@@ -114,7 +115,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           patPools[i].canvas.height = bh;
         }
       }
-      if (chainGL && chainGL.prepare2DTargets) chainGL.prepare2DTargets(patPools[0].canvas.width, patPools[0].canvas.height, w, h);
+      if (chainGL && chainGL.prepare2DTargets) chainGL.prepare2DTargets(patPools[0].canvas.width, patPools[0].canvas.height, w, h, dpr);
       // (the disc is as large as on the pane of Two features, two handles, which lies under this canvas: 0.94 of the half)
       D.scaleE = Rpx / 2.35;
       c2RimKey = '';
@@ -224,6 +225,20 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       if (moveFirst) path.moveTo(sx + rPx, G.y0);
       path.arc(sx, G.y0, rPx, 0, Math.PI, true);
     };
+    // A line of the pattern is round, and is drawn round: laid into its path as the arc of a circle it is (arcs.js,
+    // which says why: his note of Thu 3 Dec 2026 on lines that broke while the picture moved).
+    // The circle a line lies on: of the line with the normal (n0, n1, n2), n0² + n1² − n2² = 1. In the disc it is
+    // the circle about (n0, n1) / n2 with radius 1 / |n2|; in the half-plane the half circle on the rim's line that
+    // traceUhpGeodesic draws. Null where there is none to speak of (a line of the half-plane that stands upright,
+    // which is drawn as before).
+    const circleOf = (n0, n1, n2) => {
+      if (isUhp) {
+        const [nx, ny, nz] = uhpRotN([n0, n1, n2]), a = nz - ny;
+        return Math.abs(a) < 1e-3 ? null : { x: G.cx + G.S * (nx / a), y: G.y0, r: G.S / Math.abs(a) };
+      }
+      return { x: cx + (Rpx * n0) / n2, y: cy - (Rpx * n1) / n2, r: Rpx / Math.abs(n2) };
+    };
+    const traceDiscGeodesic = (path, n) => traceDiscLine(path, n, cx, cy, Rpx);
     const dark = !!o.dark, ground = dark ? '#172220' : '#f3faf8', ink = o.ink || (dark ? '#e8e8ee' : '#22222a'), edge = dark ? '#0c1211' : '#1d1d24';
     const isFluid = !!o.fluid;
 
@@ -639,7 +654,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     );
     if (!usedGL && !wants2DBlur && chainGL) {
       chainGL.setVisible(false);
-      if (!over && !isFluid && chainGL.prepare2DTargets) chainGL.prepare2DTargets(patPools[0].canvas.width, patPools[0].canvas.height, Math.max(2, Math.round(W * dpr)), Math.max(2, Math.round(H * dpr)));
+      if (!over && !isFluid && chainGL.prepare2DTargets) chainGL.prepare2DTargets(patPools[0].canvas.width, patPools[0].canvas.height, Math.max(2, Math.round(W * dpr)), Math.max(2, Math.round(H * dpr)), dpr);
     }
     let patScale = 1.0;
     if (wants2DBlur) {
@@ -1324,7 +1339,6 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       const mirrorPath = new Path2D(), crossPath = new Path2D(), arcPath = new Path2D();
       const selMirrors = [];
       let hasMirrors = false, hasCross = false, hasArcs = false;
-      const mSegs = fastLod ? 6 : 40;
       const traceHypLine = (target, n) => {
         if (isUhp) {
           traceUhpGeodesic(target, n, true);
@@ -1333,13 +1347,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           target.moveTo(cx + Rpx * Math.cos(phi + al), cy - Rpx * Math.sin(phi + al));
           target.lineTo(cx + Rpx * Math.cos(phi - al), cy - Rpx * Math.sin(phi - al));
         } else {
-          const p0 = unitPt([n[2] * n[0], n[2] * n[1], 1 + n[2] * n[2]]), v = mcross(n, p0), tmax = Math.acosh(Math.max(1.0001, (Rpx / 1.5) / p0[2]));
-          for (let i = 0; i <= mSegs; i++) {
-            const t = (-1 + (2 * i) / mSegs) * tmax, ct = Math.cosh(t), st = Math.sinh(t);
-            const px = p0[0] * ct + v[0] * st, py = p0[1] * ct + v[1] * st, pz = p0[2] * ct + v[2] * st;
-            const k = Rpx / (1 + pz), sx = cx + k * px, sy = cy - k * py;
-            if (i) target.lineTo(sx, sy); else target.moveTo(sx, sy);
-          }
+          traceDiscGeodesic(target, n);       // (the arc itself, at rest and in motion alike: see arcOn)
         }
       };
       for (const l of sc.lines || []) {
@@ -1453,7 +1461,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           ax = X(a); ay = Y(a); bx = X(b); by = Y(b);
         }
         const px = Math.hypot(bx - ax, by - ay);
-        let path = tips ? fanOf(tips[0]) : plain, next = tips && tips.length > 1 ? fanOf(tips[1]) : null;
+        let path = tips ? fanOf(tips[0]) : plain, next = tips && tips.length > 1 ? fanOf(tips[1]) : null, laid = false;
         if (next === path) next = null;
         path.moveTo(ax, ay);
         if ((!isKlein && px > 9) || (isKlein && next)) {
@@ -1469,7 +1477,23 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
               part = Math.tanh(0.25 * Math.log(sb > sa ? cB / cA : cA / cB));
               if (!((part - sa) * (sb - sa) > 0 && (sb - part) * (sb - sa) > 0)) part = (sa + sb) / 2;
             }
-            for (let i = 1; i <= N; i++) {
+            // (in the disc and in the half-plane the stretch is an arc of a circle, and is laid as that arc: in one
+            // piece or, where one corner's fade hands over to the other's, in two. See arcOn. Until Thu 3 Dec 2026 it
+            // was straight pieces 8 px long, 16 px while the picture moved, and never fewer than two: a short stretch
+            // showed as a corner.)
+            const circ = isKlein || !Number.isFinite(ax + ay + bx + by) ? null : circleOf(n0, n1, n2);
+            if (circ) {
+              let fx = ax, fy = ay;
+              if (next) {
+                const q = 1 - part * part, ch = (1 + part * part) / q, sh = (2 * part) / q;
+                const qx = p0[0] * ch + v[0] * sh, qy = p0[1] * ch + v[1] * sh, qz = p0[2] * ch + v[2] * sh;
+                let pxp, pyp;
+                if (isDisc) { const kk = Rpx / (1 + qz); pxp = cx + kk * qx; pyp = cy - kk * qy; }
+                else { [pxp, pyp] = project(G, [qx, qy, qz]); }
+                if (Number.isFinite(pxp + pyp)) { arcOn(path, fx, fy, pxp, pyp, circ.x, circ.y, circ.r); path = next; next = null; path.moveTo(pxp, pyp); fx = pxp; fy = pyp; }
+              }
+              if (!next) { arcOn(path, fx, fy, bx, by, circ.x, circ.y, circ.r); laid = true; }
+            } else for (let i = 1; i <= N; i++) {
               const at = i < N ? sa + ((sb - sa) * i) / N : sb;
               if (next && (at - part) * (sb - sa) >= 0) {
                 const q = 1 - part * part, ch = (1 + part * part) / q, sh = (2 * part) / q;
@@ -1490,6 +1514,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
             }
           }
         }
+        if (laid) continue;
         if (next) { const x = (ax + bx) / 2, y = (ay + by) / 2; path.lineTo(x, y); path = next; path.moveTo(x, y); }
         path.lineTo(bx, by);
       }
@@ -1546,8 +1571,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
             ctx.moveTo(cx + Rpx * Math.cos(phi + al), cy - Rpx * Math.sin(phi + al));
             ctx.lineTo(cx + Rpx * Math.cos(phi - al), cy - Rpx * Math.sin(phi - al));
           } else {
-            const p0 = unitPt([n[2] * n[0], n[2] * n[1], 1 + n[2] * n[2]]), v = mcross(n, p0), tmax = Math.acosh(Math.max(1.0001, (Rpx / 1.5) / p0[2]));
-            for (let i = 0; i <= 48; i++) { const t = (-1 + (2 * i) / 48) * tmax, p = [p0[0] * Math.cosh(t) + v[0] * Math.sinh(t), p0[1] * Math.cosh(t) + v[1] * Math.sinh(t), p0[2] * Math.cosh(t) + v[2] * Math.sinh(t)]; if (i) ctx.lineTo(X(p), Y(p)); else ctx.moveTo(X(p), Y(p)); }
+            traceDiscGeodesic(ctx, n);
           }
         } else { const big = Math.hypot(W, H) / D.scaleE; ctx.moveTo(cx + D.scaleE * (line.p[0] - line.t[0] * big), cy - D.scaleE * (line.p[1] - line.t[1] * big)); ctx.lineTo(cx + D.scaleE * (line.p[0] + line.t[0] * big), cy - D.scaleE * (line.p[1] + line.t[1] * big)); }
         if (pv.ok && o.cutInk) { const ink2 = ctx.strokeStyle; ctx.save(); ctx.setLineDash([]); ctx.lineWidth = 5; ctx.strokeStyle = dark ? 'rgba(12,18,17,0.5)' : 'rgba(255,255,255,0.62)'; ctx.stroke(); ctx.restore(); ctx.strokeStyle = ink2; }
@@ -1930,7 +1954,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     if (!p) return;
     if (p.painting) {
       const [x, y] = local(ev), at = D.toPoint(x, y);
-      onPaintEnd(ev.pointerId, p.moved <= 5 && ev.type === 'pointerup', at, at ? 1 / scaleAt(at.p) : 0);
+      onPaintEnd(ev.pointerId, p.moved <= 5 && ev.type === 'pointerup', at, at ? 1 / scaleAt(at.p) : 0, [x, y]);
       return;
     }
     flush();
@@ -2133,9 +2157,24 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   canvas.addEventListener('dblclick', () => onReset());
   D.redrawGL = () => { if (chainGL) chainGL.redraw(); };
   D.chainGL = () => !!(chainGL && chainGL.isActive());
-  D.blurInfo = () => (chainGL && chainGL.blurInfo ? chainGL.blurInfo() : { blurActive: false, blurTaps: 0, blurPasses: 0, drewCones: false, drsScale: 1.0 });
+  D.blurInfo = () => (chainGL && chainGL.blurInfo ? chainGL.blurInfo() : { blurActive: false, blurTaps: 0, blurPasses: 0, drewCones: false, drsScale: 1.0, pxPerCss: 0 });
   D.lodInfo = () => ({ ...D.blurInfo(), patScale: lastPatScale });
   D.Rpx = () => { ensureSize(); return Rpx; };
+  D.paintView = () => {
+    ensureSize();
+    const G = D.kind === 'H' ? geom() : null;
+    return {
+      kind: D.kind,
+      chart: D.chart,
+      W,
+      H,
+      originScale: G ? G.originScale : D.scaleE,
+      scaleE: D.scaleE,
+      geom: G,
+      scaleAt: (p) => (G ? chartScaleAt(G, p) : D.scaleE),
+      targetPx: Math.max(11, Math.min(20, 0.028 * Math.min(W, H))),
+    };
+  };
   D.apply = apply;
   return D;
 }

@@ -9,6 +9,15 @@
 //   3. One sharp frame blurred in 2 light passes of 12 taps (144 moments) along the exact group flow
 //      exp(tau X) w over 2 frames at 60 Hz ("blur, 2 frames"), removing both still-eye ghost copies
 //      and periodic-print flicker (e.g. Weave on 2222 at 0.5 step/frame) while surviving unseen single skips.
+//   4. A caller in a hurry may ask for ONE pass (motion.passes === 1: the Fenchel-Nielsen page does while its
+//      picture moves fast). Eight moments at the same eight places for every pixel are eight copies of the
+//      picture, one beside the other: a line showed as a comb of eight lines (his note of Thu 3 Dec 2026, late:
+//      "when scrolling, my lines are kind of broken ... keep lines looking smooth and round without sacrificing
+//      speed performance"). So in the one pass each pixel takes its moments at places of its own: all eight are
+//      shifted along the way by one fraction of the gap between two, and that fraction differs from pixel to
+//      pixel and from frame to frame (interleaved gradient noise: any three-by-three pixels have nine well
+//      spread values). The copies are gone; what is left is a fine grain in the smear, which the eye and the
+//      next frame even out. It costs nothing: the same eight moments. The two passes are as they were.
 
 import { so21ToPSU } from './handles.js';
 
@@ -492,6 +501,7 @@ uniform vec4 uLabGen;    // (k, Re b, Im b, |b|^2 - k^2), per second
 uniform vec2 uLabSpan;   // (tau0, tau1) in seconds
 uniform vec4 uLabGate;   // (d0, d1, frameT, R)
 uniform int uTaps;
+uniform vec2 uJit;       // (1: this pixel takes its moments at its own places along the way; the frame's turn, 0..63)
 out vec4 o;
 
 vec4 sampleSrc(vec2 uv) {
@@ -533,9 +543,12 @@ void main() {
   float g = labGate(w);
   vec4 acc = vec4(0.0);
   float invN = 1.0 / float(uTaps);
+  // (where in each of the uTaps stretches of the way this pixel looks: the middle, or, in the one-pass blur, a place of
+  // its own. See tapPhase in motion-60hz.js.)
+  float ph = uJit.x > 0.5 ? fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uJit.y, vec2(0.06711056, 0.00583715)))) : 0.5;
   for (int j = 0; j < 16; j++) {
     if (j >= uTaps) break;
-    float tau = mix(uLabSpan.x, uLabSpan.y, (float(j) + 0.5) * invN) * g;
+    float tau = mix(uLabSpan.x, uLabSpan.y, (float(j) + ph) * invN) * g;
     vec2 wj = labApply(labExp(tau), w);
     vec2 uvj = (uRect.xy + wj * uRect.z) / uCssSize;
     acc += sampleSrc(uvj);
@@ -557,6 +570,7 @@ uniform vec4 uLabGate;   // (d0, d1, frameT, scalePx)
 uniform vec4 uLatE;      // (e1x, e1y, e2x, e2y) in Y-up CSS px
 uniform vec4 uLatInv;    // 2x2 inverse of [e1 e2]
 uniform int uTaps;
+uniform vec2 uJit;       // (1: this pixel takes its moments at its own places along the way; the frame's turn, 0..63)
 out vec4 o;
 
 vec4 sampleSrc(vec2 uv) {
@@ -602,9 +616,12 @@ void main() {
   vec4 acc = vec4(0.0);
   float wSum = 0.0;
   float invN = 1.0 / float(uTaps);
+  // (where in each of the uTaps stretches of the way this pixel looks: the middle, or, in the one-pass blur, a place of
+  // its own. See tapPhase in motion-60hz.js.)
+  float ph = uJit.x > 0.5 ? fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uJit.y, vec2(0.06711056, 0.00583715)))) : 0.5;
   for (int j = 0; j < 16; j++) {
     if (j >= uTaps) break;
-    float tau = mix(uLabSpan.x, uLabSpan.y, (float(j) + 0.5) * invN) * g;
+    float tau = mix(uLabSpan.x, uLabSpan.y, (float(j) + ph) * invN) * g;
     vec2 wj = moveP(tau, w);
     vec2 pos = wrapPos(uRect.xy + wj * uRect.z, mode);
     if (mode > 0.5 || (pos.x >= 0.0 && pos.x <= uCssSize.x && pos.y >= 0.0 && pos.y <= uCssSize.y)) {
@@ -628,6 +645,7 @@ uniform vec4 uLabGen;    // (wx, wy, wz, |w|) rad/sec
 uniform vec2 uLabSpan;   // (tau0, tau1) in seconds
 uniform vec4 uLabGate;   // (d0, d1, frameT, R)
 uniform int uTaps;
+uniform vec2 uJit;       // (1: this pixel takes its moments at its own places along the way; the frame's turn, 0..63)
 out vec4 o;
 
 vec4 sampleSrc(vec2 uv) {
@@ -661,9 +679,12 @@ void main() {
   vec4 acc = vec4(0.0);
   float wSum = 0.0;
   float invN = 1.0 / float(uTaps);
+  // (where in each of the uTaps stretches of the way this pixel looks: the middle, or, in the one-pass blur, a place of
+  // its own. See tapPhase in motion-60hz.js.)
+  float ph = uJit.x > 0.5 ? fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uJit.y, vec2(0.06711056, 0.00583715)))) : 0.5;
   for (int j = 0; j < 16; j++) {
     if (j >= uTaps) break;
-    float tau = mix(uLabSpan.x, uLabSpan.y, (float(j) + 0.5) * invN) * g;
+    float tau = mix(uLabSpan.x, uLabSpan.y, (float(j) + ph) * invN) * g;
     vec3 pj = rotVec(p0, tau);
     if (pj.z > 0.01) {
       vec2 uvj = clamp((uRect.xy + pj.xy * uRect.z) / uCssSize, vec2(0.0), vec2(1.0));
@@ -673,6 +694,21 @@ void main() {
   }
   o = wSum > 0.0 ? acc / wSum : sampleSrc(uv0);
 }`;
+
+/**
+ * Where, in each stretch of its way, a pixel of the one-pass blur takes its moment: a fraction 0..1, for the pixel
+ * at (x, y) of the frame (gl_FragCoord: pixel centres, so halves) on the given turn (0..63). The shaders above work
+ * out the same number (interleaved gradient noise; a turn shifts the pattern by 5.588238 px each way). Any
+ * three-by-three pixels have nine values spread over the whole stretch, which is what turns a comb of copies into an
+ * even smear. Here for the tests, and for whoever wants to know what a pixel was given.
+ */
+export function tapPhase(x, y, turn = 0) {
+  const fr = (v) => v - Math.floor(v);
+  const px = x + 5.588238 * turn, py = y + 5.588238 * turn;
+  return fr(52.9829189 * fr(0.06711056 * px + 0.00583715 * py));
+}
+/** The blur's fragment shaders, as they are compiled (for the tests). */
+export const FLOW_FS = Object.freeze({ get hyp() { return FLOW_HYP_FS; }, get plane() { return FLOW_PLANE_FS; }, get sphere() { return FLOW_SPHERE_FS; } });
 
 function compileFlowProgram(gl, fsSrc) {
   const vs = gl.createShader(gl.VERTEX_SHADER);
@@ -802,7 +838,9 @@ export function createFlowBlurPass(gl) {
     return null;
   }
 
-  function runSinglePass(progObj, srcTex, dstFbo, dstW, dstH, { kind, gW, gH, cxL, cyL, scalePx, motion, tau0, tau1, taps, srcFlipY = 0 }) {
+  // (the one-pass blur's turn: it goes on by one with every such pass, so that the grain is another one each frame)
+  let jitTurn = 0;
+  function runSinglePass(progObj, srcTex, dstFbo, dstW, dstH, { kind, gW, gH, cxL, cyL, scalePx, motion, tau0, tau1, taps, srcFlipY = 0, jit = false }) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, dstFbo);
     gl.viewport(0, 0, dstW, dstH);
     gl.disable(gl.SCISSOR_TEST);
@@ -843,6 +881,7 @@ export function createFlowBlurPass(gl) {
     const gate = motion.gate > 0 ? motion.gate : 0;
     gl.uniform4f(u.uLabGate, gate, gate > 0 ? 2 * gate : 0, motion.frameT || (1 / 60), scalePx);
     gl.uniform1i(u.uTaps, taps);
+    if (u.uJit) { if (jit) jitTurn = (jitTurn + 1) & 63; gl.uniform2f(u.uJit, jit ? 1 : 0, jit ? jitTurn : 0); }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
@@ -940,10 +979,10 @@ export function createFlowBlurPass(gl) {
       if (motion.passes === 1) {
         const taps = Math.max(4, Math.min(12, motion.taps || 8));
         runSinglePass(progObj, s.sharpTex, null, dstW, dstH, {
-          kind, gW, gH, cxL, cyL, scalePx, motion, tau0: 0, tau1: open, taps, srcFlipY: srcFlipped ? 1 : 0,
+          kind, gW, gH, cxL, cyL, scalePx, motion, tau0: 0, tau1: open, taps, srcFlipY: srcFlipped ? 1 : 0, jit: motion.jitter !== false,
         });
         gl.bindVertexArray(null);
-        return { passes: 1, taps };
+        return { passes: 1, taps, jitter: motion.jitter !== false };
       }
       const taps = Math.max(4, Math.min(16, motion.taps || (open > 1.5 * frameT ? 12 : 8)));
       const half = open / (2 * taps);

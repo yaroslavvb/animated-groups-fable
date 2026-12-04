@@ -7,6 +7,7 @@ import { geometry, tilesWithin, areaOf, inCollar, keyOf, cusped } from './tree.j
 import { sigText } from './model.js';
 import { AREA, modelOf, invMove } from './flat.js';
 import { buildPlaneLattice } from '../../two-features-two-handles/src/motion-60hz.js';
+import { scaleAt as chartScaleAt } from './chart.js';
 
 export const MAX_FLUID_WALLS = 48;
 export const MAX_SPLAT_COPIES = 12;
@@ -620,14 +621,47 @@ function interpHyp(p0, p1, d, t) {
 }
 
 /**
+ * Target CSS-pixel brush radius for a canvas of size W x H.
+ */
+export function brushTargetPx(W, H) {
+  return Math.max(11, Math.min(20, 0.028 * Math.min(W || 400, H || 400)));
+}
+
+/**
+ * Intrinsic splat radius at hyperboloid/plane point `p` matching `opts.targetPx` on screen,
+ * falling back to `domain.splatRadius * radiusScale` when `opts.targetPx` is absent.
+ */
+export function viewSplatRadius(domain, p, opts = null) {
+  const radiusScale = opts && opts.radiusScale > 0 ? opts.radiusScale : 1;
+  if (!domain || !opts || !(opts.targetPx > 0)) {
+    return (domain ? domain.splatRadius : 0.14) * radiusScale;
+  }
+  let k;
+  if (typeof opts.scaleAt === 'function') {
+    k = opts.scaleAt(p);
+  } else if (domain.kind === 'H' && opts.geom) {
+    k = chartScaleAt(opts.geom, p);
+  } else {
+    k = opts.scaleE;
+  }
+  if (!(k > 1e-6)) return domain.splatRadius * radiusScale;
+  const want = (opts.targetPx * radiusScale) / k;
+  const rMax = Math.min(0.32, Math.max(domain.splatRadius * 1.8, 0.16)) * Math.max(1, radiusScale);
+  const rMin = 0.006;
+  return Math.max(rMin, Math.min(rMax, want));
+}
+
+/**
  * Generate symmetric splat packets along a pointer stroke (or tap splash) in picture coordinates.
  */
 export function strokeSplats(model, domain, fromPt, toPt, colorRgb, opts = {}) {
   if (!fromPt || !toPt || !domain) return [];
-  const { radiusScale = 1, forceScale = 1, maxSteps = 6 } = opts;
+  const o = opts || {};
+  const forceScale = o.forceScale ?? 1;
+  const maxSteps = o.maxSteps ?? (o.targetPx > 0 ? 8 : 6);
 
   if (domain.kind === 'E') {
-    const rE = domain.splatRadius * radiusScale;
+    const rE = viewSplatRadius(domain, toPt.p || [toPt.z[0], toPt.z[1], 1], o);
     const Vi = invMove(model.st.view);
     const pFrom = fromPt.p || [fromPt.z[0], fromPt.z[1], 1];
     const pTo = toPt.p || [toPt.z[0], toPt.z[1], 1];
@@ -652,11 +686,13 @@ export function strokeSplats(model, domain, fromPt, toPt, colorRgb, opts = {}) {
     return out;
   }
 
-  const rHyp = domain.splatRadius * radiusScale;
   const p0 = fromPt.p || safeFromDisc(fromPt.z[0], fromPt.z[1]);
   const p1 = toPt.p || safeFromDisc(toPt.z[0], toPt.z[1]);
+  const r0 = viewSplatRadius(domain, p0, o);
+  const r1 = viewSplatRadius(domain, p1, o);
+  const rMinStep = Math.min(r0, r1);
   const d = dist(p0, p1);
-  const nSteps = Math.max(1, Math.min(maxSteps, Math.ceil(d / Math.max(1e-4, 0.45 * rHyp))));
+  const nSteps = Math.max(1, Math.min(maxSteps, Math.ceil(d / Math.max(1e-4, 0.45 * rMinStep))));
   const { M: picM } = picToDomMatrix(model, domain);
   const out = [];
 
@@ -665,6 +701,7 @@ export function strokeSplats(model, domain, fromPt, toPt, colorRgb, opts = {}) {
     const t1 = k / nSteps;
     const pA = interpHyp(p0, p1, d, t0);
     const pB = interpHyp(p0, p1, d, t1);
+    const rStep = viewSplatRadius(domain, pB, o);
     const qRawA = apply(picM, pA);
     const qRawB = apply(picM, pB);
     const folded = foldPoint(domain, qRawB);
@@ -675,8 +712,8 @@ export function strokeSplats(model, domain, fromPt, toPt, colorRgb, opts = {}) {
     const zB = toDisc(qB);
     const conf = 2 / Math.max(0.04, 1 - (zB[0] * zB[0] + zB[1] * zB[1]));
     const [vx, vy] = clampSpeed((zB[0] - zA[0]) * conf * 14 * forceScale, (zB[1] - zA[1]) * conf * 14 * forceScale);
-    const copies = nearbySplatCopies(domain, qB, [vx, vy], rHyp);
-    out.push({ kind: 'H', copies, color: colorRgb, radius: rHyp });
+    const copies = nearbySplatCopies(domain, qB, [vx, vy], rStep);
+    out.push({ kind: 'H', copies, color: colorRgb, radius: rStep });
   }
   return out;
 }
@@ -693,8 +730,9 @@ const STARTER_COLORS = [
 /**
  * Generate vivid symmetric starter splats inside the domain so Fluid immediately flows and swirls.
  */
-export function starterSplats(domain, count = 4) {
+export function starterSplats(domain, count = 4, opts = {}) {
   const n = Math.max(1, count | 0);
+  const splatR = Number.isFinite(opts?.radius) && opts.radius > 0 ? opts.radius : domain.splatRadius;
   const out = [];
 
   if (domain.kind === 'E') {
@@ -717,7 +755,7 @@ export function starterSplats(domain, count = 4) {
         uv: [u, v],
         v: [(wx / wLen) * spd, (wy / wLen) * spd],
         color: STARTER_COLORS[k % STARTER_COLORS.length],
-        radius: domain.splatRadius,
+        radius: splatR,
       });
     }
     return out;
@@ -737,12 +775,12 @@ export function starterSplats(domain, count = 4) {
     const ry = r > 1e-4 ? -zIn[1] / r : -Math.sin(ang);
     const spd = 5.4;
     const vIn = [spd * (0.94 * ux + 0.34 * rx), spd * (0.94 * uy + 0.34 * ry)];
-    const copies = nearbySplatCopies(domain, folded.q, vIn, domain.splatRadius);
+    const copies = nearbySplatCopies(domain, folded.q, vIn, splatR);
     out.push({
       kind: 'H',
       copies,
       color: STARTER_COLORS[k % STARTER_COLORS.length],
-      radius: domain.splatRadius,
+      radius: splatR,
     });
   }
   return out;

@@ -652,7 +652,7 @@ export function buildExtendedMesh(pose, deco = {}, theme = { front: [0.5, 0.79, 
 
 export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = () => {}, onFrame = null, onIdle = null } = {}) {
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
-  const S = { ok: !!gl, canvas, pose: null, deco: null, theme: { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16], hi: [1.0, 0.80, 0.16] } };
+  const S = { ok: !!gl, canvas, pose: null, deco: null, theme: { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16], hi: [1.0, 0.80, 0.16] }, times: { meshMs: 0, drawMs: 0, labelMs: 0 } };
   // Where the eye is: any view at all (turn.js), and how near. Until Thu 3 Dec 2026 it was an azimuth and an
   // elevation, the elevation stopped short of each pole (his note that day: "I can't rotate the shape freely, when I
   // scroll vertically it rotates until hitting some kind of wall at which point rotation stops").
@@ -1284,25 +1284,40 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     return { ...azElRollOf(qunit(qmul(qpow(qmul(qb, qconj(qa)), s), qa))), zoom: a.zoom * Math.pow(b.zoom / a.zoom, s) };
   };
 
-  function draw(now, fromRaf = false) {
+  let lastPoseAt = 0, poseIdleTicks = 0;
+  const POSE_GRACE_MS = 45;
+  const poseGraceActive = (at) => lastPoseAt > 0 && at >= lastPoseAt && (at - lastPoseAt) < POSE_GRACE_MS && poseIdleTicks < 8;
+
+  function draw(now, fromRaf = false, extPace = null) {
     raf = 0;
     const at = Number.isFinite(now) ? now : performance.now();
-    let dtOverrideMs = NaN, pace = null;
+    let dtOverrideMs = NaN, pace = extPace;
     if (fromRaf) {
       const easing = Math.abs(goal.r - radius) > 1e-4 || Math.abs(goal.c[0] - target[0]) > 1e-4 || Math.abs(goal.c[1] - target[1]) > 1e-4 || Math.abs(goal.c[2] - target[2]) > 1e-4;
       // (a hand that is down and has begun to drag: the frames keep to their grid for as long as it is down)
       const held = pts.size > 0 && moved > 5;
       const anim = wheeling || !!run || easing || held;
       const isAutonomous = !!run && pts.size === 0;
+      const poseGrace = poseGraceActive(at);
       // (the sharp frame that follows a smeared one waits for its turn on the grid, as the frames before it did)
       const p = pacer.step(now, { force: !anim && dirty && !smeared, policy: isAutonomous ? 'step' : 'catch' });
       if (!p.draw) {
-        if (anim || dirty || smeared) alive(); else { pacer.resetCadence(); if (onIdle) onIdle(); }
+        if (anim || dirty || smeared || poseGrace) alive();
+        else { lastPoseAt = 0; poseIdleTicks = 0; pacer.resetCadence(); if (onIdle) onIdle(); }
         return;
       }
       if (!dirty && !wheeling && !run && !easing && !smeared) {              // (a hand that holds still: its turn passes, and nothing is drawn)
-        if (onIdle) onIdle();
-        if (held) alive(); else pacer.resetCadence();
+        if (held) {
+          if (onIdle) onIdle();
+          alive();
+        } else if (poseGrace) {
+          poseIdleTicks++;
+          alive();
+        } else {
+          lastPoseAt = 0; poseIdleTicks = 0;
+          if (onIdle) onIdle();
+          pacer.resetCadence();
+        }
         return;
       }
       dtOverrideMs = p.stepSec * 1000; pace = p;
@@ -1313,6 +1328,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     before = null;
     dirty = false;
     ensureSize();
+    const wasMoving = wheeling || !!run || (pts.size > 0 && moved > 5) || Math.abs(goal.r - radius) > 1e-4 || Math.abs(goal.c[0] - target[0]) > 1e-4 || Math.abs(goal.c[1] - target[1]) > 1e-4 || Math.abs(goal.c[2] - target[2]) > 1e-4;
     stepRun(now, dtOverrideMs);
     const stillWheeling = stepWheel(now, dtOverrideMs);
     // ease the frame
@@ -1321,8 +1337,18 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     for (let i = 0; i < 3; i++) { const d = goal.c[i] - target[i]; if (Math.abs(d) > 1e-4) { target[i] += d * k; moving = true; } else target[i] = goal.c[i]; }
     { const d = goal.r - radius; if (Math.abs(d) > 1e-4) { radius += d * k; moving = true; } else radius = goal.r; }
     cam = matrices();
-    if (!S.pose) { paint(cam); last = ref = null; smeared = coarse = false; probe = null; if (onIdle) onIdle(); return; }
-    if (meshDirty) rebuildMesh();
+    if (!S.pose) {
+      paint(cam); last = ref = null; smeared = coarse = false; probe = null;
+      S.times.meshMs = 0; S.times.drawMs = 0; S.times.labelMs = 0;
+      lastPoseAt = 0; poseIdleTicks = 0;
+      if (onIdle) onIdle();
+      return;
+    }
+    const hadMesh = meshDirty;
+    const tMesh0 = hadMesh ? performance.now() : 0;
+    if (hadMesh) rebuildMesh();
+    const tDraw0 = performance.now();
+    S.times.meshMs = hadMesh ? (tDraw0 - tMesh0) : 0;
     // the shutter: from where the eye was at the frame before, if nothing but the eye has moved since
     const w = canvas.width, h = canvas.height, cfg = pacer.getConfig();
     if (blur.w !== w || blur.h !== h) guard.reset();
@@ -1359,24 +1385,38 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     last = { q: cam.q, dist: cam.dist, tg: cam.tg, t: at, shape, w, h };
     draws++; if (smeared) smears++;
     lastFar = far; lastTaps = start ? taps : 0; lastK = start ? K : 0; lastSmall = !!start && small;
+    const tLabel0 = performance.now();
+    S.times.drawMs = tLabel0 - tDraw0;
     placeLabels();
+    S.times.labelMs = performance.now() - tLabel0;
     onChange();
-    if (fromRaf && onFrame) onFrame(at);
+    const activeMotion = wasMoving || moving || smeared || hadMesh;
+    if ((fromRaf || extPace) && activeMotion && onFrame) onFrame(at, pace);
+    if (hadMesh) { lastPoseAt = at; poseIdleTicks = 0; }
+    else if (moving || smeared) { lastPoseAt = 0; poseIdleTicks = 0; }
     if (moving || smeared) request();
     else if (pts.size > 0 && moved > 5) alive();
-    else { pacer.resetCadence(); if (onIdle) onIdle(); }
+    else if (poseGraceActive(at)) alive();
+    else { lastPoseAt = 0; poseIdleTicks = 0; pacer.resetCadence(); if (onIdle) onIdle(); }
   }
   const drawRaf = (now) => draw(now, true);
   /** A frame is asked for: alive() one more turn of the loop (a hand is down, and the grid is kept); request() one in which there is something to draw. */
   function alive() { if (!raf) raf = requestAnimationFrame(drawRaf); }
   function request() { dirty = true; alive(); }
-  S.render = (now) => { if (raf) { cancelAnimationFrame(raf); raf = 0; } if (onIdle) onIdle(); draw(now, false); };
+  S.render = (now, pace = null) => {
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    if (!pace) {
+      lastPoseAt = 0; poseIdleTicks = 0;
+      if (onIdle) onIdle();
+    }
+    draw(now, false, pace);
+  };
   S.request = request;
   S.wheeling = () => wheeling || !!run || smeared;
   S.setPose = (pose, deco, opts = null) => { S.pose = pose; if (deco) S.deco = deco; meshDirty = true; if (!opts || !opts.defer) request(); };
   S.setTheme = (t) => { Object.assign(S.theme, t); meshDirty = true; request(); };
   S.frame = (c, r, immediate = false, opts = null) => { goal = { c: c.slice(), r }; if (immediate) { target = c.slice(); radius = r; } if (!opts || !opts.defer) request(); };
-  S.resetView = () => { run = null; wStop(); if (onIdle) onIdle(); S.view = EYE0; request(); };
+  S.resetView = () => { lastPoseAt = 0; poseIdleTicks = 0; run = null; wStop(); if (onIdle) onIdle(); S.view = EYE0; request(); };
 
   // ---- picking: the end under a tap
   S.pick = (x, y) => {
@@ -1481,7 +1521,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     try { canvas.setPointerCapture(ev.pointerId); } catch { /* a pointer a test made up: the drag works without */ }
     const soft = ev.pointerType === 'touch' || ev.pointerType === 'pen', busy = !!run || wheeling;
     const fast = (run ? Math.hypot(run.vx, run.vy) : 0) > CATCH_SPEED || (Math.abs(wRemH) + Math.abs(wRemV) + Math.abs(wLeadH) + Math.abs(wLeadV)) / TURN > CATCH_LEFT || Math.abs(wRemRo) + Math.abs(wLeadRo) > 0.05 || Math.abs(wRemZm) + Math.abs(wLeadZm) > 0.05;
-    if (busy) { run = null; wStop(); if (onIdle) onIdle(); request(); }   // (it stops where it is)
+    if (busy) { lastPoseAt = 0; poseIdleTicks = 0; run = null; wStop(); if (onIdle) onIdle(); request(); }   // (it stops where it is)
     pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, soft });
     // (a hand that comes down begins its stroke anew: turn.js)
     if (pts.size === 1) { moved = 0; caught = busy && fast; rectDirty = true; turner.rest(); const t = performance.now(); downAt = { x: ev.clientX, y: ev.clientY, t }; trail = [{ x: ev.clientX, y: ev.clientY, t }]; }
