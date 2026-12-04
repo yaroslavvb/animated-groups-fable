@@ -2,9 +2,16 @@
 //
 // His ask, Thu 3 Dec 2026: "Add an extra way for user to be able to get extra information about that orbifold, some
 // short human readable description." The page shows this under the ⓘ beside the tabs. Everything here is read off the
-// signature alone ({ orders, handles, mirrors, funnels }, as parseSignature and sigOf give it): no shape, no cuts.
+// signature alone ({ orders, handles, mirrors, funnels, cross, halfFunnels, trivial }, as parseSignature and sigOf
+// give it): no shape, no cuts.
 
-const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+import { classifySignature, deficitOf as exactDeficitOf, orderText } from './signature.js';
+
+const WORDS = [
+  'no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
+  'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty',
+  'twenty-one', 'twenty-two', 'twenty-three', 'twenty-four',
+];
 const word = (n) => (Number.isInteger(n) && n >= 0 && n < WORDS.length ? WORDS[n] : String(n));
 const ord = (p) => (p === Infinity ? '∞' : String(p));
 /** a, b and c */
@@ -13,17 +20,21 @@ const list = (xs) => (xs.length <= 1 ? xs.join('') : xs.slice(0, -1).join(', ') 
 const some = (n, one) => (n === 1 ? (/^[aeiou]/.test(one) ? 'an ' : 'a ') + one : word(n) + ' ' + one + 's');
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const gcd = (a, b) => { a = Math.abs(a); b = Math.abs(b); while (b) [a, b] = [b, a % b]; return a || 1; };
-const lcm = (a, b) => (a / gcd(a, b)) * b;
 
 /** What a signature holds, counted. */
 function partsOf(sig) {
-  const orders = sig.orders || [], H = sig.handles || 0, mirrors = sig.mirrors || [], F = sig.funnels || 0;
-  const cones = orders.filter((p) => p !== Infinity), cusps = orders.length - cones.length;
-  const crowns = mirrors.filter((c) => c.length), plain = mirrors.length - crowns.length;
-  return { orders, cones, cusps, H, mirrors, crowns, plain, F, feats: orders.length + 2 * H + mirrors.length + F };
+  const orders = sig.orders || [];
+  const H = sig.handles || 0;
+  const X = sig.cross || 0;
+  const mirrors = sig.mirrors || [];
+  const F = sig.funnels || 0;
+  const hf = sig.halfFunnels || 0;
+  const cones = orders.filter((p) => p !== Infinity);
+  const cusps = orders.length - cones.length;
+  const crowns = mirrors.filter((c) => c.length);
+  const plain = mirrors.length - crowns.length;
+  return { orders, cones, cusps, H, X, mirrors, crowns, plain, F, hf, feats: orders.length + 2 * H + X + mirrors.length + F };
 }
-/** Is it the one flat surface of the page, 2222? */
-const flatOf = (p) => !p.H && !p.mirrors.length && !p.F && p.orders.length === 4 && p.orders.every((q) => q === 2);
 
 function conesText(cones) {
   if (!cones.length) return '';
@@ -37,11 +48,61 @@ function cornersText(cs) {
 }
 
 /**
- * The surface in a sentence or two: the surface underneath (a sphere, a disc, a torus with a hole, ...), what lies on
- * it, and what its edges are.
+ * The surface in a sentence or two: the surface underneath (a sphere, a disc, a torus with a hole, a real projective
+ * plane, a Klein bottle, a Möbius band, ...), what lies on it, and what its edges are.
  */
 export function nameOf(sig) {
-  const p = partsOf(sig), b = p.mirrors.length + p.F;
+  const p = partsOf(sig);
+  const b = p.mirrors.length + p.F;
+  if (sig.trivial || (!p.H && !p.X && !p.orders.length && !b && !p.hf)) {
+    return 'A bare sphere with no cone points or mirrors.';
+  }
+
+  // Half-funnel reflection polygons (*|*|*, *2|*|*, ...)
+  if (p.hf > 0) {
+    const on = [conesText(p.cones), p.cusps ? some(p.cusps, 'cusp') : ''].filter(Boolean);
+    const cs = (p.mirrors[0] || []);
+    const cornerClause = cs.length ? ` (with ${cornersText(cs)})` : '';
+    const wallPhrase = `${word(p.hf)} mirror walls${cornerClause} and ${word(p.hf)} open half-funnels`;
+    if (p.H === 0 && p.X === 0 && p.mirrors.length === 1 && p.F === 0) {
+      if (!on.length) return `A disc whose boundary alternates ${wallPhrase}.`;
+      return `A disc with ${list(on)}. Its boundary alternates ${wallPhrase}.`;
+    }
+    const base = p.X > 0
+      ? `non-orientable surface of genus ${2 * p.H + p.X}`
+      : p.H === 0 ? 'sphere' : p.H === 1 ? 'torus' : `surface of genus ${p.H}`;
+    return `A ${base}${on.length ? ' with ' + list(on) : ''}. Its boundary includes ${wallPhrase}.`;
+  }
+
+  // Non-orientable surfaces (crosscaps ×, optionally combined with handles o)
+  if (p.X > 0) {
+    const k = 2 * p.H + p.X;
+    let base, withHoles = false;
+    if (k === 1) {
+      if (b === 0) base = 'real projective plane';
+      else if (b === 1) base = 'Möbius band';
+      else { base = 'real projective plane'; withHoles = true; }
+    } else if (k === 2 && b === 0) {
+      base = 'Klein bottle';
+    } else {
+      base = `non-orientable surface of genus ${k}`;
+      withHoles = b > 0;
+    }
+    const holes = b === 1 ? 'a hole' : word(b) + ' holes';
+    const on = [withHoles ? holes : '', conesText(p.cones), p.cusps ? some(p.cusps, 'cusp') : ''].filter(Boolean);
+    const closed = !on.length && b === 0 && k >= 3 ? 'closed ' : '';
+    const mixNote = p.H > 0 ? ` (${some(p.H, 'handle')} and ${some(p.X, 'crosscap')})` : '';
+    let text = `A ${closed}${base}${on.length ? ' with ' + list(on) : ''}${mixNote}.`;
+    if (b) {
+      const edges = [p.F ? some(p.F, 'open funnel') : '', p.plain ? some(p.plain, 'mirror') : '', ...p.crowns.map((cs) => 'a mirror with ' + cornersText(cs))].filter(Boolean);
+      text += ` ${b === 1 ? 'Its edge is' : 'Its edges are'} ${list(edges)}.`;
+      if (p.F) text += ` ${p.F === 1 ? 'The funnel is an end that flares' : 'A funnel is an end that flares'} out to infinity.`;
+      if (p.crowns.length) text += ' A mirror with corners is a crown.';
+    }
+    return text;
+  }
+
+  // Orientable surfaces (exact original phrasing preserved for all existing surfaces)
   const holes = b === 1 ? 'a hole' : word(b) + ' holes';
   let base, withHoles = false;
   if (p.H === 0) { base = b === 0 ? 'sphere' : b === 1 ? 'disc' : b === 2 ? 'annulus' : 'sphere'; withHoles = b > 2; }
@@ -52,46 +113,158 @@ export function nameOf(sig) {
     const edges = [p.F ? some(p.F, 'open funnel') : '', p.plain ? some(p.plain, 'mirror') : '', ...p.crowns.map((cs) => 'a mirror with ' + cornersText(cs))].filter(Boolean);
     text += ` ${b === 1 ? 'Its edge is' : 'Its edges are'} ${list(edges)}.`;
     if (p.F) text += ` ${p.F === 1 ? 'The funnel is an end that flares' : 'A funnel is an end that flares'} out to infinity.`;
-    if (p.crowns.length) text += ' A mirror with corners is a crown.';
+    if (p.crowns.length && p.feats >= 3) text += ' A mirror with corners is a crown.';
   }
   return text;
 }
 
-/** Minus the Euler characteristic, as a fraction [n, d] in lowest terms (a funnel counts as a mirror without corners). */
+/** Minus the Euler characteristic, as a fraction [n, d] in lowest terms (exact rational via signature.js). */
 export function deficitOf(sig) {
-  const p = partsOf(sig);
-  // every term over one denominator: 1 - 1/q for a cone point, (1 - 1/q) / 2 for a corner
-  let d = 2;
-  for (const q of p.cones) d = lcm(d, q);
-  for (const cs of p.mirrors) for (const q of cs) if (q !== Infinity) d = lcm(d, 2 * q);
-  let n = (2 * p.H + p.cusps + p.mirrors.length + p.F - 2) * d;
-  for (const q of p.cones) n += d - d / q;
-  for (const cs of p.mirrors) for (const q of cs) n += q === Infinity ? d / 2 : (d - d / q) / 2;
-  const g = gcd(n, d);
-  return [n / g, d / g];
+  return exactDeficitOf(sig);
 }
+
 const frac = ([n, d]) => (d === 1 ? String(n) : `${n}/${d}`);
 const fracPi = ([n, d]) => `${n === 1 ? '' : n}π${d === 1 ? '' : '/' + d}`;
 
-/** Flat or hyperbolic, the Euler characteristic and the area. */
+/** Spherical, flat, hyperbolic or non-geometric, with exact rational Euler characteristic and area. */
 export function geometryOf(sig) {
   const p = partsOf(sig);
-  if (flatOf(p)) return 'Flat: Euler characteristic 0. Its pattern fills the plane.';
-  if (p.F) return `Hyperbolic, of infinite area: beyond ${p.F === 1 ? 'its cuff the funnel' : 'their cuffs the funnels'} widen${p.F === 1 ? 's' : ''} for ever.`;
-  const [n, d] = deficitOf(sig), g = gcd(2 * n, d);
+  const cl = classifySignature(sig);
+  if (cl.kind === 'E') {
+    if (cl.subtype === 'flat2222') return 'Flat: Euler characteristic 0. Its pattern fills the plane.';
+    if (cl.subtype === 'frieze') return `Flat: Euler characteristic 0. Its pattern is a frieze (${cl.iuc}), a repeating strip along one direction.`;
+    return `Flat: Euler characteristic 0. Its pattern fills the plane as the wallpaper group ${cl.iuc}.`;
+  }
+  if (cl.kind === 'S') {
+    const [cn, cd] = cl.chi, g = gcd(2 * cn, cd);
+    return `Spherical: Euler characteristic ${frac([cn, cd])}, area ${fracPi([(2 * cn) / g, cd / g])} on the unit sphere (symmetry group of order ${cl.groupOrder}).`;
+  }
+  if (cl.kind === 'B') {
+    return `Non-geometric (Thurston bad orbifold): Euler characteristic ${frac(cl.chi)}, cost under $2. No constant-curvature tiling exists on the sphere, plane or hyperbolic plane.`;
+  }
+  // Hyperbolic ('H')
+  if (p.hf > 0) {
+    const [n, d] = cl.deficit;
+    return `Hyperbolic, of infinite area: Euler characteristic −${frac([n, d])}; its mirrors run out into ${some(p.hf, 'open half-funnel')}.`;
+  }
+  if (p.F > 0) {
+    if (cl.subtype === 'cylinder') {
+      return p.F === 2
+        ? 'Hyperbolic, of infinite area: Euler characteristic 0; beyond their cuffs two funnels widen for ever.'
+        : 'Hyperbolic, of infinite area: Euler characteristic 0; beyond its cuff the funnel widens for ever.';
+    }
+    return `Hyperbolic, of infinite area: beyond ${p.F === 1 ? 'its cuff the funnel' : 'their cuffs the funnels'} widen${p.F === 1 ? 's' : ''} for ever.`;
+  }
+  const [n, d] = cl.deficit, g = gcd(2 * n, d);
   return `Hyperbolic: Euler characteristic −${frac([n, d])}, area ${fracPi([(2 * n) / g, d / g])}.`;
 }
 
 /**
  * How it comes apart: how many cuts, how many pairs of pants, and how many numbers its shape is (the Lengths and
- * Twists on the cards). { cuts, pants, numbers, held, text }: held is how many numbers more the page holds still
- * (the arcs between the corners of a crown).
+ * Twists on the cards). { cuts, pants, numbers, held, text }.
  */
 export function partingOf(sig) {
-  const p = partsOf(sig), cuts = Math.max(0, p.feats - 3), pants = Math.max(1, p.feats - 2), K = p.crowns.length;
-  const numbers = 2 * cuts + 2 * p.H + 2 * K + p.plain + p.F, held = p.crowns.reduce((s, cs) => s + cs.length - 1, 0);
-  const both = [cuts ? (cuts === 1 ? 'the cut' : 'each cut') : '', p.H ? (p.H === 1 ? 'the waist of the handle' : 'the waist of each handle') : '', K ? (K === 1 ? 'the neck of the crown' : 'the neck of each crown') : ''].filter(Boolean);
-  const one = [p.plain ? (p.plain === 1 ? 'the mirror' : 'each mirror') : '', p.F ? (p.F === 1 ? 'the cuff of the funnel' : 'the cuff of each funnel') : ''].filter(Boolean);
+  const p = partsOf(sig);
+  const cl = classifySignature(sig);
+
+  if (cl.kind === 'S') {
+    return { cuts: 0, pants: 0, numbers: 0, held: 0, text: 'Spherical orbifolds are rigid: no number changes its shape.' };
+  }
+  if (cl.kind === 'B') {
+    return { cuts: 0, pants: 0, numbers: 0, held: 0, text: 'No geometric metric exists on this orbifold, so there are no Fenchel–Nielsen coordinates.' };
+  }
+  if (cl.kind === 'E') {
+    if (cl.subtype === 'frieze') {
+      return { cuts: 0, pants: 0, numbers: 0, held: 0, text: 'A frieze has one repeating period (its scale) and no shape parameter to vary.' };
+    }
+    if (cl.subtype === 'wallpaper') {
+      if (cl.dimT === 2) {
+        return { cuts: 0, pants: 0, numbers: 2, held: 0, text: 'At fixed area, its shape is two numbers: a Length and a Twist for the waist of the handle.' };
+      }
+      if (cl.dimT === 1) {
+        return { cuts: 0, pants: 0, numbers: 1, held: 0, text: 'At fixed area, its shape is one number: a single aspect-ratio Length.' };
+      }
+      return { cuts: 0, pants: 0, numbers: 0, held: 0, text: 'It is rigid up to scale: no number changes its shape.' };
+    }
+    // flat2222 falls through to standard 4-cone parting below (exact existing behavior)
+  }
+
+  // Hyperbolic special subtypes
+  if (cl.kind === 'H') {
+    if (cl.subtype === 'cylinder') {
+      return { cuts: 0, pants: 0, numbers: 1, held: 0, text: 'There is nothing to cut: its shape is one number, the Length of its closed waist geodesic.' };
+    }
+    if (cl.subtype === 'half-funnel') {
+      const totalCorners = p.mirrors.reduce((s, c) => s + c.length, 0);
+      const arcs = Math.max(0, p.hf + totalCorners - 3);
+      const numbers = cl.dimT;
+      if (p.hf === 3 && totalCorners === 0 && p.orders.length === 0 && p.H === 0 && p.X === 0 && p.mirrors.length === 1 && p.F === 0) {
+        return {
+          cuts: 0, pants: 1, numbers: 3, held: 0,
+          text: 'Its three mirror walls and three half-funnels make a single right-angled hexagon. Its shape is three numbers: a Length for each open half-funnel.',
+        };
+      }
+      const parts = [
+        `a Length for each of the ${word(p.hf)} open half-funnels`,
+        arcs ? `a Length for ${arcs === 1 ? 'the internal mirror arc' : `each of the ${word(arcs)} internal mirror arcs`}` : '',
+      ].filter(Boolean);
+      return {
+        cuts: arcs, pants: Math.max(1, p.hf + totalCorners - 2), numbers, held: 0,
+        text: `Its shape is ${word(numbers)} number${numbers === 1 ? '' : 's'}: ${list(parts)}.`,
+      };
+    }
+    if (cl.subtype === 'poly') {
+      const m = p.mirrors[0].length, arcs = Math.max(0, m - 3);
+      if (arcs === 0) {
+        return { cuts: 0, pants: 1, numbers: 0, held: 0, text: 'A reflective triangle has no internal arcs to cut. It is rigid: no number changes its shape.' };
+      }
+      return {
+        cuts: arcs, pants: m - 2, numbers: arcs, held: 0,
+        text: `${cap(word(arcs))} mirror-to-mirror arc${arcs === 1 ? ' parts' : 's part'} it into ${word(m - 2)} right-angled pieces. Its shape is ${word(arcs)} number${arcs === 1 ? '' : 's'}: a Length for ${arcs === 1 ? 'the arc' : 'each arc'}.`,
+      };
+    }
+    if (cl.subtype === 'cone-crown') {
+      const m = p.mirrors[0].length, arcs = Math.max(0, m - 1);
+      if (arcs === 0) {
+        return { cuts: 0, pants: 1, numbers: 0, held: 0, text: 'A single cone point and a one-corner mirror leave nothing to cut. It is rigid: no number changes its shape.' };
+      }
+      return {
+        cuts: arcs, pants: m, numbers: arcs, held: 0,
+        text: `${cap(word(arcs))} mirror-to-mirror arc${arcs === 1 ? ' parts' : 's part'} its collar. Its shape is ${word(arcs)} number${arcs === 1 ? '' : 's'}: a Length for ${arcs === 1 ? 'the arc' : 'each arc'}.`,
+      };
+    }
+    if (cl.subtype === 'two-border') {
+      const numbers = cl.dimT;
+      if (p.crowns.length === 2) {
+        const arcs = p.crowns.reduce((s, cs) => s + cs.length - 1, 0);
+        const desc = arcs
+          ? `a Length and a Twist for the neck, and a Length for ${arcs === 1 ? 'the collar arc' : `each of the ${word(arcs)} collar arcs`}`
+          : 'a Length and a Twist for the neck between the two crowns';
+        return { cuts: arcs, pants: 2 + arcs, numbers, held: 0, text: `Its shape is ${word(numbers)} number${numbers === 1 ? '' : 's'}: ${desc}.` };
+      }
+      const arcs = p.crowns.reduce((s, cs) => s + cs.length - 1, 0);
+      const borderKind = p.F ? 'the cuff of the funnel' : p.X ? 'the crosscap' : 'the mirror';
+      const desc = arcs
+        ? `a Length for ${borderKind}, and a Length for ${arcs === 1 ? 'the collar arc' : `each of the ${word(arcs)} collar arcs`}`
+        : `a Length for ${borderKind}`;
+      return { cuts: arcs, pants: 1 + arcs, numbers, held: 0, text: `Its shape is ${word(numbers)} number${numbers === 1 ? '' : 's'}: ${desc}.` };
+    }
+  }
+
+  // Standard >= 3 features (hyperbolic orientable, hyperbolic with crosscaps, and flat 2222)
+  const cuts = Math.max(0, p.feats - 3), pants = Math.max(1, p.feats - 2), K = p.crowns.length;
+  const numbers = 2 * cuts + 2 * p.H + 2 * K + p.plain + p.F + p.X;
+  const held = p.crowns.reduce((s, cs) => s + cs.length - 1, 0);
+  const both = [
+    cuts ? (cuts === 1 ? 'the cut' : 'each cut') : '',
+    p.H ? (p.H === 1 ? 'the waist of the handle' : 'the waist of each handle') : '',
+    K ? (K === 1 ? 'the neck of the crown' : 'the neck of each crown') : '',
+  ].filter(Boolean);
+  const one = [
+    p.plain ? (p.plain === 1 ? 'the mirror' : 'each mirror') : '',
+    p.F ? (p.F === 1 ? 'the cuff of the funnel' : 'the cuff of each funnel') : '',
+    p.X ? (p.X === 1 ? 'the crosscap' : 'each crosscap') : '',
+  ].filter(Boolean);
   const what = [both.length ? 'a Length and a Twist for ' + list(both) : '', one.length ? 'a Length for ' + list(one) : ''].filter(Boolean).join(', and ');
   let text = cuts
     ? `${cap(word(cuts))} cut${cuts === 1 ? ' parts' : 's part'} it into ${word(pants)} pairs of pants.`
@@ -103,27 +276,59 @@ export function partingOf(sig) {
   return { cuts, pants, numbers, held, text };
 }
 
-/** The signature with its orders in order: handles, the cone points from the least, funnels, the mirrors. */
+/** Order-canonical key for KNOWN lookup. */
 function keyOf(p) {
+  if (!p.H && !p.X && !p.orders.length && !p.mirrors.length && !p.F && !p.hf) return '1';
   const up = (a, b) => (a === b ? 0 : a === Infinity ? 1 : b === Infinity ? -1 : a - b);
-  return 'o'.repeat(p.H) + p.orders.slice().sort(up).map(ord).join('') + 'f'.repeat(p.F) + p.mirrors.map((cs) => '*' + cs.map(ord).join('')).join('');
+  const ms = p.hf > 0
+    ? '*' + (p.mirrors[0] || []).slice().sort(up).map(orderText).join('') + '|*'.repeat(p.hf - 1)
+    : p.mirrors.map((cs) => '*' + cs.slice().sort(up).map(orderText).join('')).join('');
+  return 'o'.repeat(p.H) + p.orders.slice().sort(up).map(orderText).join('') + 'f'.repeat(p.F) + ms + '×'.repeat(p.X);
 }
+
 const KNOWN = {
+  1: 'The trivial symmetry group C₁ on the sphere.',
+  '*': 'Reflection in an equator (group C_s, order 2).',
+  '×': 'The antipodal quotient of the sphere (group C_i, order 2).',
+  '*235': 'Full icosahedral symmetry (I_h, order 120).',
+  235: 'Chiral icosahedral symmetry (I, order 60).',
+  '*234': 'Full octahedral symmetry (O_h, order 48).',
+  234: 'Chiral octahedral symmetry (O, order 24).',
+  '*233': 'Full tetrahedral symmetry (T_d, order 24).',
+  '3*2': 'Pyritohedral symmetry (T_h, order 24).',
+  233: 'Chiral tetrahedral symmetry (T, order 12).',
+  o: 'The flat torus: pure translations in a 2D lattice (wallpaper group p1).',
+  '××': 'The flat Klein bottle (wallpaper group pg).',
   2222: 'Known as the pillowcase: in its plainest shape, two copies of a rectangle sewn together along their edges.',
+  '*237': 'Siegel’s minimal-area hyperbolic orbifold (area π/42).',
   '23∞': 'The modular surface: the hyperbolic plane folded up by PSL(2, ℤ).',
+  '*23∞': 'The extended modular group PGL(2, ℤ): the smallest cusped hyperbolic orbifold.',
   237: 'No hyperbolic surface without mirrors is smaller (Hurwitz).',
+  '23(13)': 'First non-arithmetic (2, 3, n) hyperbolic triangle group (Takeuchi).',
+  '23(30)': 'Largest arithmetic (2, 3, n) hyperbolic triangle group (Takeuchi).',
+  '*246': 'Regular {6, 4} Coxeter reflection triangle.',
   '∞∞∞': 'The sphere with three punctures.',
   '∞∞∞∞': 'The sphere with four punctures.',
   'o∞': 'The torus with one puncture.',
   222222: 'Every closed surface of genus 2 folds onto one of these, two to one, by a half-turn about six points.',
   oo: 'A half-turn about six of its points folds it, two to one, onto a sphere with six cone points of order 2: 222222.',
+  ooooooo: 'Genus-7 host of Macbeath’s Hurwitz surface (automorphism group PSL(2, 8), order 504).',
   fff: 'A pair of pants whose three legs flare out.',
+  ff: 'The elementary hyperbolic cylinder: one closed waist geodesic flaring into two funnels.',
+  '*|*|*': 'Three-disk reflection Schottky orbifold: index-2 reflection quotient of fff.',
+  '×××': 'Dyck’s non-orientable surface N₃ (the connected sum of three projective planes).',
 };
+
 /** Something more that can be said of this one, or ''. */
 export function noteOf(sig) {
-  const p = partsOf(sig), known = KNOWN[keyOf(p)] || '';
+  const p = partsOf(sig);
+  const cl = classifySignature(sig);
+  if (cl.kind === 'B') {
+    return `Try a nearby valid orbifold such as ${list(cl.tries.slice(0, 3))}.`;
+  }
+  const known = KNOWN[keyOf(p)] || '';
   // (a sphere with three cone points or cusps: two copies of one triangle)
-  if (!p.H && !p.mirrors.length && !p.F && p.orders.length === 3) {
+  if (!p.H && !p.X && !p.mirrors.length && !p.F && p.orders.length === 3) {
     const angle = (q) => (q === Infinity ? '0' : 'π/' + q), ideal = p.cusps === 3 ? 'ideal ' : '';
     const tri = `Two copies of the ${ideal}triangle with angles ${list(p.orders.map(angle))}, sewn together along their edges.`;
     return known ? tri + ' ' + known : tri;
@@ -141,9 +346,12 @@ export function legendOf(feats) {
   add('cone', 'the cone point', 'the cone points');
   add('cusp', 'the cusp', 'the cusps');
   { const names = of('port'); if (names.length) out.push({ names, what: names.length === 2 ? 'the two ends of the handle, which is open at its waist' : 'the two ends of each handle, which is open at its waist' }); }
+  add('cross', 'the crosscap', 'the crosscaps');
   add('funnel', 'the open funnel', 'the open funnels');
+  add('half-funnel', 'the open half-funnel', 'the open half-funnels');
   add('mirror', 'the mirror', 'the mirrors');
   add('crown', 'the crown', 'the crowns');
+  add('corner', 'the mirror corner', 'the mirror corners');
   return out;
 }
 

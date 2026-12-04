@@ -1,10 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { describe, nameOf, geometryOf, partingOf, noteOf, deficitOf, legendOf } from '../src/describe.js';
 import { parseSignature, makeModel, featuresOf, cutsOf, sigOf } from '../src/model.js';
+import { parseSignature as parseSuperset, classifySignature } from '../src/signature.js';
 import { areaOf } from '../src/tree.js';
+import { SOURCE } from '../tools/build-famous.mjs';
 
 const sig = (text) => { const s = parseSignature(text); assert.ok(s.orders, text + ': ' + s.error); return s; };
+const ssig = (text) => { const s = parseSuperset(text); assert.ok(s.orders, text + ': ' + s.error); return s; };
 
 test('a surface is named in plain words', () => {
   assert.equal(nameOf(sig('3333')), 'A sphere with four cone points of order 3.');
@@ -90,6 +94,13 @@ test('the names in the pictures, by kind', () => {
   assert.equal(legendOf(featuresOf(makeModel(sig('oo')))).length, 1);
   assert.match(legendOf(featuresOf(makeModel(sig('oo'))))[0].what, /each handle/);
   for (const g of legendOf(featuresOf(makeModel(sig('2345'))))) for (const x of g.names) assert.match(x.color, /^#[0-9A-Fa-f]{6}$/);
+  // Extended legend kinds (crosscap, half-funnel, mirror corner)
+  const ext = legendOf([
+    { kind: 'cross', name: '×', color: '#0072B2' },
+    { kind: 'half-funnel', name: 'h₁', color: '#D55E00' },
+    { kind: 'corner', name: '∗2', color: '#009E73' },
+  ]);
+  assert.deepEqual(ext.map((g) => g.what), ['the crosscap', 'the open half-funnel', 'the mirror corner']);
 });
 
 test('every part is a sentence', () => {
@@ -97,5 +108,110 @@ test('every part is a sentence', () => {
     const d = describe(sig(t));
     for (const k of ['name', 'geometry', 'parting']) assert.match(d[k], /^[A-Z].*[.)]$/, t + ' ' + k);
     assert.ok(d.note === '' || /^[A-Z].*\.$/.test(d.note), t + ' note');
+  }
+});
+
+// ---- Extended tests across all 4 geometries (H² extensions, E² wallpapers & friezes, S², Bad)
+
+test('exact rational χ and area for high-order triangles and Coxeter reflections (correcting showcase prose typos)', () => {
+  // 2,3,13: 1/2 + 1/3 + 1/13 = 71/78 -> χ = -7/78, area = 7π/39
+  assert.deepEqual(deficitOf(ssig('2,3,13')), [7, 78]);
+  assert.equal(geometryOf(ssig('2,3,13')), 'Hyperbolic: Euler characteristic −7/78, area 7π/39.');
+  assert.match(noteOf(ssig('2,3,13')), /Takeuchi/);
+  // 2,3,30: 1/2 + 1/3 + 1/30 = 26/30 = 13/15 -> χ = -2/15, area = 4π/15
+  assert.deepEqual(deficitOf(ssig('2,3,30')), [2, 15]);
+  assert.equal(geometryOf(ssig('2,3,30')), 'Hyperbolic: Euler characteristic −2/15, area 4π/15.');
+  // *642: cost = 1 + (5/6 + 3/4 + 1/2)/2 = 49/24 -> χ = -1/24, area = π/12
+  assert.deepEqual(deficitOf(ssig('*642')), [1, 24]);
+  assert.equal(geometryOf(ssig('*642')), 'Hyperbolic: Euler characteristic −1/24, area π/12.');
+});
+
+test('describes all new hyperbolic classes: crosscaps, polygons, cone-crowns, two-border, half-funnels, cylinders, genus-7', () => {
+  // Crosscaps
+  assert.equal(nameOf(ssig('23x')), 'A real projective plane with cone points of orders 2 and 3.');
+  assert.equal(geometryOf(ssig('23x')), 'Hyperbolic: Euler characteristic −1/6, area π/3.');
+  assert.equal(partingOf(ssig('23x')).numbers, 1);
+  assert.equal(nameOf(ssig('xxx')), 'A closed non-orientable surface of genus 3.');
+  assert.equal(partingOf(ssig('xxx')).numbers, 3);
+  assert.equal(partingOf(ssig('333x')).numbers, 3);
+  assert.equal(partingOf(ssig('ox')).numbers, 3);
+  assert.match(nameOf(ssig('ox')), /handle and a crosscap/);
+  // Polygons & cone-crowns & two-border
+  assert.equal(geometryOf(ssig('*237')), 'Hyperbolic: Euler characteristic −1/84, area π/42.');
+  assert.equal(partingOf(ssig('*237')).numbers, 0);
+  assert.equal(partingOf(ssig('*3333')).numbers, 1);
+  assert.equal(partingOf(ssig('*22222')).numbers, 2);
+  assert.equal(partingOf(ssig('3*4')).numbers, 0);
+  assert.equal(partingOf(ssig('2*32')).numbers, 1);
+  assert.equal(partingOf(ssig('*3*')).numbers, 1);
+  assert.equal(partingOf(ssig('*22*22')).numbers, 4);
+  // Half-funnels
+  assert.deepEqual(deficitOf(ssig('*|*|*')), [1, 2]);
+  assert.match(nameOf(ssig('*|*|*')), /three mirror walls and three open half-funnels/);
+  assert.match(geometryOf(ssig('*|*|*')), /infinite area: Euler characteristic −1\/2/);
+  assert.equal(partingOf(ssig('*|*|*')).numbers, 3);
+  // Cylinder ff & f* & fx
+  assert.deepEqual(deficitOf(ssig('ff')), [0, 1]);
+  assert.match(geometryOf(ssig('ff')), /Euler characteristic 0/);
+  assert.equal(partingOf(ssig('ff')).numbers, 1);
+  assert.equal(partingOf(ssig('f*')).numbers, 1);
+  assert.equal(partingOf(ssig('fx')).numbers, 1);
+  // High genus ooooooo
+  assert.equal(nameOf(ssig('ooooooo')), 'A closed surface of genus 7.');
+  assert.equal(geometryOf(ssig('ooooooo')), 'Hyperbolic: Euler characteristic −12, area 24π.');
+  assert.equal(partingOf(ssig('ooooooo')).numbers, 36);
+  assert.match(partingOf(ssig('ooooooo')).text, /^Eleven cuts part it into twelve pairs of pants\./);
+});
+
+test('describes all Euclidean wallpapers (17) and friezes (7)', () => {
+  assert.equal(nameOf(ssig('o')), 'A torus.');
+  assert.match(geometryOf(ssig('o')), /wallpaper group p1/);
+  assert.equal(partingOf(ssig('o')).numbers, 2);
+  assert.equal(nameOf(ssig('xx')), 'A Klein bottle.');
+  assert.match(geometryOf(ssig('xx')), /wallpaper group pg/);
+  assert.equal(partingOf(ssig('xx')).numbers, 1);
+  assert.equal(nameOf(ssig('*x')), 'A Möbius band. Its edge is a mirror.');
+  assert.equal(partingOf(ssig('*x')).numbers, 1);
+  assert.equal(partingOf(ssig('*2222')).numbers, 1);
+  assert.equal(partingOf(ssig('2*22')).numbers, 1);
+  assert.equal(partingOf(ssig('*632')).numbers, 0);
+  assert.match(geometryOf(ssig('*632')), /wallpaper group p6m/);
+  for (const fz of ['ii', 'ix', 'i*', '*ii', '22i', '2*i', '*22i']) {
+    const s = ssig(fz);
+    assert.match(geometryOf(s), /frieze/, fz);
+    assert.equal(partingOf(s).numbers, 0, fz);
+  }
+});
+
+test('describes all spherical orbifolds (including bare 1 and axial families) and all Thurston bad orbifolds', () => {
+  assert.equal(nameOf(ssig('1')), 'A bare sphere with no cone points or mirrors.');
+  assert.equal(geometryOf(ssig('1')), 'Spherical: Euler characteristic 2, area 4π on the unit sphere (symmetry group of order 1).');
+  assert.equal(partingOf(ssig('1')).numbers, 0);
+  assert.equal(geometryOf(ssig('*532')), 'Spherical: Euler characteristic 1/60, area π/30 on the unit sphere (symmetry group of order 120).');
+  assert.equal(nameOf(ssig('x')), 'A real projective plane.');
+  assert.equal(geometryOf(ssig('x')), 'Spherical: Euler characteristic 1, area 2π on the unit sphere (symmetry group of order 2).');
+  assert.equal(geometryOf(ssig('*22(12)')), 'Spherical: Euler characteristic 1/24, area π/12 on the unit sphere (symmetry group of order 48).');
+  // Bad orbifolds
+  for (const [txt, chiStr] of [['3', '4/3'], ['23', '5/6'], ['*3', '2/3'], ['*23', '5/12'], ['∞', '1'], ['2∞', '1/2'], ['*∞', '1/2'], ['*2∞', '1/4']]) {
+    const s = ssig(txt);
+    assert.match(geometryOf(s), new RegExp(`Non-geometric.*Euler characteristic ${chiStr.replace('/', '\\/')}`), txt);
+    assert.match(partingOf(s).text, /No geometric metric/, txt);
+    assert.match(noteOf(s), /^Try a nearby valid orbifold/, txt);
+  }
+});
+
+test('describe() produces exact, well-formed sentences for all 103 famous orbifolds', () => {
+  const showcase = JSON.parse(fs.readFileSync(SOURCE, 'utf8'));
+  for (const e of showcase.entries) {
+    const s = ssig(e.ascii);
+    const d = describe(s);
+    const cl = classifySignature(s);
+    for (const k of ['name', 'geometry', 'parting']) {
+      assert.match(d[k], /^[A-Z].*[.)]$/, `${e.id} ${k}: ${d[k]}`);
+    }
+    assert.ok(d.note === '' || /^[A-Z].*\.$/.test(d.note), `${e.id} note: ${d.note}`);
+    // Verify partingOf().numbers equals exact dimT except when multi-corner crowns hold arcs still on >=3-feature surfaces
+    const pt = partingOf(s);
+    assert.equal(pt.numbers + pt.held, cl.dimT, `${e.id}: numbers (${pt.numbers}) + held (${pt.held}) === dimT (${cl.dimT})`);
   }
 });

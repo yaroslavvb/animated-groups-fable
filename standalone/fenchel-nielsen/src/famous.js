@@ -16,6 +16,7 @@
 // famousTree and the words are pure (the tests ask them without a page); createFamous is the sheet.
 
 import { FAMOUS } from './famous-data.js';
+import { sigTextOf as canonicalSigTextOf } from './signature.js';
 
 /** The showcase: every entry has a card there, opened by #id=<its id>. */
 export const SHOWCASE = 'https://yaroslavvb.github.io/animated-groups-fable/famous-orbifolds.html';
@@ -36,8 +37,6 @@ export const WHY = {
   many: 'It has more than eight features (a handle counts two).',
 };
 
-/** What the field can be handed: handles, digits 2 to 9, i for ∞, ∗, ×, f. (2,3,13 and ∗|∗|∗ are not: the reader would take 2,3,13 for 2313.) */
-const TYPED = /^[oO2-9iI*xXfF]+$/;
 const sentence = (t) => { const s = String(t || '').trim(); return s ? s[0].toUpperCase() + s.slice(1) + (/[.!?]$/.test(s) ? '' : '.') : ''; };
 
 /** "14, none open here", "9, three open here", "7, all open here" */
@@ -53,7 +52,7 @@ export function countText(n, live) {
  */
 export function famousTree(read, data = FAMOUS) {
   const entries = data.entries.map((e) => {
-    const r = TYPED.test(e.ascii) ? read(e.ascii) : null, live = !!(r && r.text);
+    const r = read(e.ascii), live = !!(r && r.text);
     return { ...e, live, text: live ? r.text : '', why: live ? '' : WHY[e.why] || sentence(r && r.error) || 'This page does not draw it.' };
   });
   const cats = data.categories.map((c) => {
@@ -67,13 +66,12 @@ export function famousTree(read, data = FAMOUS) {
 }
 
 /**
- * A signature as the page writes it, from what its reader returns ({ orders, handles, mirrors, funnels }): the
- * handles, the cone points, the funnels, then each mirror with its corners (ff∞ is written ∞ff). The same text as
- * model.js's sigText gives of the model made from it (test/famous.test.js holds them together).
+ * A signature as the page writes it, from what its reader returns ({ orders, handles, mirrors, funnels, cross,
+ * halfFunnels, trivial }): delegates directly to signature.js's canonical sigTextOf so "on the page" highlighting
+ * matches all 103 famous entries (including 1, 23(13), 23(30), *|*|*, 333×, ∞ff, 22*∞).
  */
 export function sigTextOf(r) {
-  const ord = (p) => (p === Infinity ? '∞' : String(p));
-  return 'o'.repeat(r.handles || 0) + r.orders.map(ord).join('') + 'f'.repeat(r.funnels || 0) + (r.mirrors || []).map((c) => '*' + c.map(ord).join('')).join('');
+  return canonicalSigTextOf(r);
 }
 
 /**
