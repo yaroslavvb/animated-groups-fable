@@ -562,6 +562,8 @@ const T = (s) => `\\(${s}\\)`;
 // (a cell's class: here only "n", a number set right, and "todo", grey italic: not computed, or nothing in sight; the
 // dot of a cell that the overview summarises is its mark, given when the tables are written)
 const cell = (text, cls = '') => ({ text, cls });
+/** an orbifold symbol in a cell's words, set bold in the tables (two marks that esc leaves alone; strip drops them) */
+const SYM = (s) => `\u0001${s}\u0002`;
 const NOT = 'not computed';
 /** points · handles · mirrors, kept on one line (no-break spaces) */
 const DOTS3 = (a, b, c) => `${a} · ${b} · ${c}`;
@@ -592,8 +594,8 @@ function hiddenCell(sig) {
   const d0 = sig === '2222' ? null : engine[sig][0];
   const engineD = !atD && (h.rotations_index || 1) === 1 && d0 && !d0.error && d0.hidden.hidden > 0 ? `; at d: half turns about ${plural(d0.hidden.hidden, 'crossing')} (${plural(d0.hidden.orbits, 'orbit')}, computed)` : '';
   const dNote = (atD && atD.rotations_index > (h.rotations_index || 1) ? `; at d: index ${atD.index}` : '') + engineD;
-  if ((h.rotations_index || 1) > 1) return cell(`yes: ${show(h.larger)}, index ${h.index_is_lower_bound ? '≥ ' : ''}${h.index}${dNote}`);
-  if (h.index > 1) return cell(`a reflection only (${show(h.larger)})${dNote}`);
+  if ((h.rotations_index || 1) > 1) return cell(`yes: ${SYM(show(h.larger))}, index ${h.index_is_lower_bound ? '≥ ' : ''}${h.index}${dNote}`);
+  if (h.index > 1) return cell(`a reflection only (${SYM(show(h.larger))})${dNote}`);
   return cell(`none${dNote}`);
 }
 
@@ -831,7 +833,7 @@ const INTERLACING_COLS = [
 // ---------------------------------------------------------------------------------------------------------------
 // the rows as avail.json holds them, and their marks
 
-const strip = (s) => s.replace(/\\\(|\\\)/g, '');
+const strip = (s) => s.replace(/\\\(|\\\)|[\u0001\u0002]/g, '');
 const rowsOut = ROWS.map((sig) => ({
   sig, text: show(sig), chip: isChip(sig), inAudit: LIST23.includes(sig), features: featuresOf(sig),
   placement: Object.fromEntries(PLACEMENT_COLS.map(([k, , f]) => [k, strip(f(sig).text)])),
@@ -862,6 +864,9 @@ try {
 // the tables
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+/** a cell's or a head's words as HTML: escaped, its orbifold symbols (SYM) bold, and a no-break space before each " · "
+ * so that a dot may end a line but never start one (the words as avail.json holds them keep plain spaces) */
+const cellHtml = (s) => esc(s).replace(/\u0001/g, '<b>').replace(/\u0002/g, '</b>').replace(/ · /g, '\u00a0· ');
 const MARK = '<span class="chip-mark">◆</span>';   // styled by page.css (.chip-mark), as in the overview
 const href = (sig) => `../fenchel-nielsen-cut.html#k=${sig}&amp;print=weave`;
 const rowHead = (sig) => `<th scope="row"><a href="${href(sig)}"><b>${esc(show(sig))}</b></a>${isChip(sig) ? MARK : ''}</th>`;
@@ -874,13 +879,13 @@ function classOf(sig, field, c) {
   return c.cls;
 }
 function tableHtml(name, caption, cols, table) {
-  const head = `<thead><tr><th scope="col">surface</th>${cols.map(([, h]) => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead>`;
+  const head = `<thead><tr><th scope="col">surface</th>${cols.map(([, h]) => `<th scope="col">${cellHtml(h)}</th>`).join('')}</tr></thead>`;
   const fam = (t) => `<tr class="family"><th colspan="${cols.length + 1}">${esc(t)}</th></tr>`;
   const body = [];
   for (const sig of ROWS) {
     if (sig === LIST23[0]) body.push(fam('The 23 surfaces of the audit'));
     if (sig === EXTRA[0]) body.push(fam('Chips of the page not among the 23'));
-    body.push(`<tr>${rowHead(sig)}${cols.map(([k, , f]) => { const c = f(sig), cls = classOf(sig, `${table}.${k}`, c); return `<td${cls ? ` class="${cls}"` : ''}>${esc(c.text)}</td>`; }).join('')}</tr>`);
+    body.push(`<tr>${rowHead(sig)}${cols.map(([k, , f]) => { const c = f(sig), cls = classOf(sig, `${table}.${k}`, c); return `<td${cls ? ` class="${cls}"` : ''}>${cellHtml(c.text)}</td>`; }).join('')}</tr>`);
   }
   return `<table class="grid avail" id="${name}">\n  <caption>${caption}</caption>\n  ${head}\n  <tbody>\n    ${body.join('\n    ')}\n  </tbody>\n</table>\n`;
 }

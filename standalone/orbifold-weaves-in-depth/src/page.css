@@ -15,7 +15,10 @@
      scrolls sideways; a table of 9 columns or more is "wide" and grows like a row of panels]. The first column stays
      in sight [cells of class "stick"; a first cell spanning columns keeps its words in sight, wrapped to the width
      of the box], every column line is kept [a cell of more than 40 characters gets the class "long": a least width,
-     so that a phone does not squeeze it into a tall thin column]. <td class="n"> right-aligns a number;
+     so that a phone does not squeeze it into a tall thin column; a link that is all its cell shows is "cell-link":
+     on a phone the whole cell, 44 px high or more, is its tap target]. On a phone the tables whose rows hold
+     paragraphs (build.mjs: CARDS) show each row as a card, its first cell the heading and each other cell headed by
+     its column's name [<span class="ch">, written by the build, shown only there]. <td class="n"> right-aligns a number;
      <td class="yes|no|part"> adds a small mark to the word; <span class="sw" style="background:#882E72"
      title="purple"></span>purple is a colour's swatch, a small square before its name [held to the name in
      <span class="nb">, so that a line never parts them];
@@ -33,9 +36,9 @@
      <!--TABLE name--></details>. The summary is one short line in the accent colour after a small triangle that
      turns down when the table is open, with a tap target 44 px high across the column; the table's box inside is
      the same as anywhere else. Closed, only the line shows.
-   - Status of a claim: <span class="tag proved">proved</span>, likewise computed, observed, open [a tag and the
-     punctuation right after it, or an opening bracket right before it, are held together in <span class="nb">, which
-     does not wrap: a "." never starts a line alone].
+   - Status of a claim: <span class="tag proved">proved</span>, likewise computed, observed, open [a tag after text,
+     with the punctuation right after it or an opening bracket right before it, is held in <span class="nb">, which
+     does not wrap, behind a no-break space: neither the tag nor a "." starts a line alone].
    - An orbifold's symbol is bold: <b>2∞∞∞</b> [one with a run of two ∞ or more, and a table cell holding only such a
      symbol, gets the class "inf": its letters a little apart, so that ∞∞∞∞ reads as four loops, not one chain].
    - An exact statement: <div class="theorem"><p class="label">Theorem</p><p>...</p><p class="holds">...</p></div>.
@@ -103,9 +106,12 @@ nav.toc a { display: inline-block; padding: 11px 0; }
 .tag.computed { color: #1d4f91; background: #e9f0fb; border-color: #a6c1e8; }
 .tag.observed { color: #7a4a00; background: #fbf2de; border-color: #e0bf7e; }
 .tag.open { color: #4d4c46; background: #ffffff; border: 1px dashed #8f8e86; }
-/* a tag and the punctuation right after it, or an opening bracket right before it, held together (the build's
-   <span class="nb">): after an inline-block a line may break even before a "."; a colour's swatch and its name too */
+/* a tag after text and the punctuation right after it, or an opening bracket right before it, held together (the
+   build's <span class="nb">, behind a no-break space): after an inline-block a line may break even before a ".", and
+   before one even after a no-break space, so a tag held so is inline (a tag alone in a cell stays an inline-block,
+   so that a status cell's tags stack); a colour's swatch and its name too */
 .nb { white-space: nowrap; }
+.nb > .tag { display: inline; }
 
 /* panels: one SVG a panel (viewBox 0 0 360 360), sized by the row it stands in */
 figure { margin: 1.8em 0; }
@@ -190,6 +196,16 @@ figcaption { font-size: 14.5px; line-height: 1.5; color: var(--muted); max-width
   .table-wrap .stick.long { min-width: min(13em, 45cqw); }
   .table-wrap td:not(.stick) a { white-space: normal; }
 }
+/* on a phone a link that is all its cell shows (class "cell-link", from the build) fills the cell, 44 px high or more,
+   as a tap target; the overview's codes and its groups' heads get 44 px likewise (its rows grow from about 24 px to
+   44); links that share a cell holding only links (doi and arXiv; a claim's sections; a code and its chip's mark,
+   class "links") get a target 45 px high that reaches into the cell's padding */
+@media (max-width: 640px) {
+  .table-wrap a.cell-link { display: block; margin: -7px -10px; padding: 7px 10px; min-height: 44px; }
+  .table-wrap table.overview tbody th a { display: inline-block; margin: -3px 0; padding: 13px 0; }
+  .table-wrap table.overview thead tr.groups a { display: inline-block; padding: 12px 0; }
+  .table-wrap .links a { display: inline-block; margin-block: -7px; padding-block: 12px; }
+}
 .table-wrap .n { text-align: right; white-space: nowrap; }
 .table-wrap thead .n { text-align: right; }
 .table-wrap tr.sum > * { background: var(--card); }
@@ -218,6 +234,35 @@ figcaption { font-size: 14.5px; line-height: 1.5; color: var(--muted); max-width
   max-width: calc(100cqw - 20px); }
 .table-wrap caption { caption-side: bottom; text-align: left; font-size: 14px; line-height: 1.45; color: var(--muted); padding-top: 0.6em;
   position: sticky; left: 0; max-width: min(44em, calc(100vw - 2 * clamp(16px, 4vw, 32px))); }
+
+/* a table whose rows hold paragraphs (class "cards" on its box, from the build: CARDS), on a phone: one card a row,
+   which reads down the screen instead of past columns out of sight whose long cells would set each row's height. The
+   row's first cell heads the card; each other cell is headed by its column's name (<span class="ch">); the heads'
+   row is kept for a screen reader alone; the caption stays under the table. The column lines stay (each cell is a
+   strip with its right and bottom lines, the table draws the top and the left). */
+/* (off a phone a column's name in a cell is laid out but not seen, nor copied: clipped, not display: none, so that a
+   formula in it is still typeset at its size) */
+.table-wrap .ch { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; -webkit-user-select: none; user-select: none; }
+@media (max-width: 640px) {
+  .table-wrap.cards { background: none; }
+  .table-wrap.cards > table { display: flex; flex-direction: column; min-width: 0; }
+  .table-wrap.cards > table > :is(thead, tbody, tfoot), .table-wrap.cards tr { display: block; }
+  .table-wrap.cards th, .table-wrap.cards td { display: block; min-width: 0; text-align: left; }
+  .table-wrap.cards > table > caption { display: block; order: 1; max-width: none; position: static; }
+  .table-wrap.cards > table > thead { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
+  .table-wrap.cards .stick { position: static; background: var(--card); font-weight: 650; }
+  .table-wrap.cards tr.family .keep-left { position: static; display: inline; }
+  .table-wrap.cards .ch { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal;
+    display: block; margin: 0 0 2px; font-size: 14px; line-height: 1.3; font-weight: 650; color: var(--muted); }
+  .table-wrap.cards .ch + a.cell-link { margin-top: 0; padding-top: 0; min-height: 0; }
+  /* (a short cell, 40 characters or fewer, stands on the line of its column's name) */
+  .table-wrap.cards td:not(.long, .yes, .no, .part) > .ch { display: inline; margin: 0 0.6em 0 0; }
+  .table-wrap.cards td:not(.long, .yes, .no, .part) > .ch + a.cell-link { display: inline-block; min-height: 0; margin: -7px 0; padding: 12px 0; }
+  /* (a cell's small mark stands before its words, under the column's name, which stays at the cell's left) */
+  .table-wrap.cards td:is(.yes, .no, .part) { position: relative; padding-left: 24px; }
+  .table-wrap.cards td:is(.yes, .no, .part) > .ch { margin-left: -14px; }
+  .table-wrap.cards td:is(.yes, .no, .part)::before { position: absolute; left: 10px; top: calc(7px + 14px * 1.3 + 2px + 6.5px); margin: 0; }
+}
 
 /* the overview, one mark a cell (tools/avail-overview.mjs): a fixed layout, so that the columns after the first share
    the width equally whatever their heads say (60 px each in the 1120 px of a desktop; 55 px on a phone, where the box
@@ -294,5 +339,5 @@ details.sources ul { padding-left: 1.2em; margin: 0.4em 0 1em; max-width: 44em; 
 details.sources li { margin: 0.45em 0; }
 details.sources p { max-width: 44em; }
 .foot { margin-top: 2em; font-size: 14px; color: var(--muted); }
-.foot p { margin: 0; }
+.foot p { margin: 0; max-width: none; }   /* (its four links on one line on a desktop: 40em of 14 px is too short) */
 .foot a { display: inline-block; padding: 12px 0; }

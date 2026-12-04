@@ -302,19 +302,19 @@ if (wanted('rule-checkerboard')) {
     arcs += `<path fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" stroke-opacity="0.9" d="${d}"/>\n<path fill="none" stroke="${LOOK.ink}" stroke-width="2.4" stroke-linecap="round" d="${d}"/>\n`;
     arcs += `<path fill="${LOOK.ink}" stroke="#ffffff" stroke-width="1" stroke-linejoin="round" d="M${P(tip)}L${P(b1)}L${P(b2)}Z"/>\n`;
   }
-  const { svg, stats } = stripsSvg({ lines, crossings: xs, faces: { base: BASE, black: 1 }, overlay: arcs }, { label: 'Five strands with their faces coloured in two colours like a checkerboard, woven by the rule: at every crossing the strand on top is the one whose counterclockwise turn onto the other sweeps the shaded corners.' });
+  const { svg, stats } = stripsSvg({ lines, crossings: xs, faces: { base: BASE, black: 1 }, overlay: arcs }, { label: 'Five strands with their faces coloured in two colours like a checkerboard, woven by the rule: at every crossing the strand on top is the one whose anticlockwise turn onto the other sweeps the shaded corners.' });
   if (stats.conflicts.length) throw new Error('rule-checkerboard: a patch reaches a third strip');
-  // every crossing as drawn obeys the rule: the corners swept counterclockwise from the top strand are tinted
+  // every crossing as drawn obeys the rule: the corners swept anticlockwise from the top strand are tinted
   const sweptTinted = (x) => { const a = lines[x.over], b = lines[x.over === x.i ? x.j : x.i], da = dirOf(a); let db = dirOf(b); if (da[0] * db[1] - da[1] * db[0] < 0) db = [-db[0], -db[1]]; return parityOf(lines, [x.p[0] + 1e-3 * (da[0] + db[0]), x.p[1] + 1e-3 * (da[1] + db[1])], BASE) === 1; };
   const obey = xs.filter(sweptTinted).length, inView = xs.filter((x) => Math.abs(x.p[0]) < H && Math.abs(x.p[1]) < H).length;
   write('rule-checkerboard', svg, {
-    rule: 'alternating: rule R. Faces two-coloured by the parity of the strands that part them from a base point; at a crossing the strand whose counterclockwise turn onto the other (through less than a half turn) sweeps the tinted corners is on top',
+    rule: 'alternating: rule R. Faces two-coloured by the parity of the strands that part them from a base point; at a crossing the strand whose anticlockwise turn onto the other (through less than a half turn) sweeps the tinted corners is on top',
     classes: [{ colour: BLUE, strands: lines.length }],
     lines: lines.length, crossings: inView, crossingsOfTheShadow: xs.length, woven: stats.patched, leftAsPile: 0, unresolved: stats.conflicts.length,
     defects: alt, obeyTheRule: obey, mostLinesThroughAPoint: mostThrough(lines, xs),
-    shownAt: { crossing: X.p.map(r2), sweptCornersTinted: sweptTinted(X), arrows: 'two arcs, one in each of the two tinted corners, counterclockwise from the strand on top onto the one underneath' },
+    shownAt: { crossing: X.p.map(r2), sweptCornersTinted: sweptTinted(X), arrows: 'two arcs, one in each of the two tinted corners, anticlockwise from the strand on top onto the one underneath' },
     halfWidthPx: half, edgePx: r2(LOOK.rim * half),
-    note: `Five lines: a tilted tic-tac-toe and one line slanting across it (${inView} of the ${xs.length} crossings in view; the two nearly parallel pairs cross far outside). Rule R leaves ${alt.bad} defects of alternation in ${alt.pairs} neighbouring pairs along the strands, and at all ${obey} of ${xs.length} crossings the corners swept counterclockwise from the strand on top are tinted.`,
+    note: `Five lines: a tilted tic-tac-toe and one line slanting across it (${inView} of the ${xs.length} crossings in view; the two nearly parallel pairs cross far outside). Rule R leaves ${alt.bad} defects of alternation in ${alt.pairs} neighbouring pairs along the strands, and at all ${obey} of ${xs.length} crossings the corners swept anticlockwise from the strand on top are tinted.`,
   });
 }
 

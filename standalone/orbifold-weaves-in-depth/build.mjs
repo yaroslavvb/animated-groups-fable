@@ -24,7 +24,9 @@
 //     opening bracket right before it, are held together in <span class="nb">, which does not wrap (a tag is an
 //     inline-block, after which a line may break: a "." would start a line alone), and so are a colour's swatch
 //     (<span class="sw">, an inline-block too) and the colour's name after it; the space before a tag (or before the
-//     span holding it) becomes a no-break space, so that a tag never starts a line apart from the claim it marks; a
+//     span holding it) becomes a no-break space, and a tag after text is always in a <span class="nb">, in which
+//     page.css makes it inline (a line may break before an inline-block even after a no-break space), so that a tag
+//     never starts a line apart from the claim it marks; a
 //     bold symbol with a run of two ∞
 //     or more (<b>∗∞∞</b>), or a table cell holding only such a symbol, gets the class "inf" (a little letter-spacing
 //     in page.css, so that the loops read one by one and not as one chain).
@@ -37,7 +39,10 @@
 //     get the class "stick" (they stay in sight while the rest scrolls; a cell pushed right by a rowspan does not; a
 //     first cell spanning several columns, a family's name, keeps its words in sight in a span of class "keep-left"),
 //     a cell of more than 40 characters gets the class "long" (a least width), and the table gets its number of
-//     columns as --cols, from which the stylesheet sets its least width.
+//     columns as --cols, from which the stylesheet sets its least width. A link that is all its cell holds gets the
+//     class "cell-link", a cell holding only links (and marks, separators) the class "links" (tap targets on a
+//     phone). The tables of CARDS (rows of paragraphs) get the class "cards" on their box and, in each body cell
+//     after the first, the column's name in <span class="ch" aria-hidden="true">: on a phone each row is a card.
 //  6. A link that leaves the page's folder (href="../x.html") is made absolute on the site's address, so it also
 //     works on a copy of the page hosted elsewhere (Spacesheep).
 //  7. Formulas \( \) and \[ \] are typeset by MathJax into static SVG (the repo's shared tool, as Why Fenchel–Nielsen
@@ -205,11 +210,20 @@ const TAG_RE = /([([]?)(<span\b[^>]*?\sclass\s*=\s*"(?:[^"]*\s)?tag(?:\s[^"]*)?"
 let glued = 0;
 html = html.replace(TAG_RE, (m, open, tag, close) => (open || close ? (glued++, `<span class="nb">${open}${tag}${close}</span>`) : m));
 // and the word before a tag goes with it: the space between them becomes a no-break space (after a word, or after the
-// end of an inline element such as a link, a bold symbol, a formula's TeX or another tag), so that a tag never starts a
-// line apart from the claim it marks
-const BEFORE_TAG_RE = /([^\s>]|<\/(?:a|b|i|em|strong|code|span|sub|sup)>)[ \t\r\n]+(?=(?:<span class="nb">[([]?)?<span\b[^>]*?\sclass\s*=\s*"(?:[^"]*\s)?tag(?:\s[^"]*)?")/g;
+// end of an inline element such as a link, a bold symbol, a formula's TeX or another tag), and a tag after text is
+// always in a <span class="nb"> (one is opened for a tag with no punctuation round it), inside which page.css makes
+// the tag inline: a line may break before an inline-block even after a no-break space (CSS Text 3, 5.1), and Chrome
+// does, so only an inline tag stays with the claim it marks. (A tag alone in a cell, not after text, stays an
+// inline-block: a status cell's tags stack one under the other.)
+const BEFORE_TAG_RE = /([^\s>]|<\/(?:a|b|i|em|strong|code|span|sub|sup)>)[ \t\r\n]+((?:<span class="nb">[([]?)?)(<span\b[^>]*?\sclass\s*=\s*"(?:[^"]*\s)?tag(?:\s[^"]*)?"[^>]*>[^<]*<\/span>)/g;
 let held = 0;
-html = html.replace(BEFORE_TAG_RE, (m, prev) => (held++, `${prev}&nbsp;`));
+const AFTER_TAG = /\sclass\s*=\s*"(?:[^"]*\s)?tag(?:\s[^"]*)?"[^>]*>[^<]*<\/span>[.,;:)\]]*(?:<\/span>)?$/;
+html = html.replace(BEFORE_TAG_RE, (m, prev, nb, tag, at, all) => {
+  held++;
+  // (a tag right after another tag is not text: it keeps the no-break space but no span, so that tags may stack)
+  if (nb || (prev === '</span>' && AFTER_TAG.test(all.slice(Math.max(0, at - 300), at + prev.length)))) return `${prev}&nbsp;${nb}${tag}`;
+  return `${prev}&nbsp;<span class="nb">${tag}</span>`;
+});
 // a colour's swatch (<span class="sw">, also an inline-block) and the colour's name after it, likewise (a name of more
 // than 24 characters keeps only its first word with the swatch)
 const SW_RE = /(<span\b[^>]*?\sclass\s*=\s*"(?:[^"]*\s)?sw(?:\s[^"]*)?"[^>]*>\s*<\/span>)([^<]+)/g;
@@ -301,12 +315,34 @@ html = html.replace(SLOT_FIG, (_m, name) => {
 // 5. every table in a box of its own
 const WIDE_COLS = 9; // 9 columns at the least width (5.6em of 15 px each) fill the 756 px text column
 const LONG = 40;     // a cell of more words than this (characters) is "long": it keeps a least width (page.css)
-function markColumns(body) {
+// tables whose rows hold paragraphs: on a phone each row is a card (page.css, "cards"), each cell headed by its
+// column's name, which the build writes into the cell as <span class="ch" aria-hidden="true"> (not an attribute: a
+// head may hold a formula, which MathJax typesets only in the text); elsewhere the span is not shown
+const CARDS = new Set(['placement', 'interlacing', 'colour', 'characters', 'prints']);
+// a link that is the whole of what its cell holds gets the class "cell-link": on a phone page.css makes the whole cell,
+// 44 px high or more, its tap target; a cell that holds only links, with marks (a <span> of a few characters, such
+// as a chip's ◆) and separators between them, gets the class "links": its links get a taller target there
+// (a cell's text here runs on to the next cell, so it ends in its </td> or </th>)
+const CELL_LINK_RE = /^(\s*<a\b)([^>]*)(>[\s\S]*?<\/a>\s*(?:<\/t[hd]>\s*)?)$/;
+function cellLink(inner) {
+  const bare = inner.replace(/<!--[\s\S]*?-->/g, '');
+  const m = CELL_LINK_RE.exec(bare);
+  if (!m || /<a\b/.test(m[3])) return inner;
+  return m[1] + addClass(m[2], 'cell-link') + m[3];
+}
+const onlyLinks = (inner) => /<a\b/.test(inner) && !inner.replace(/<!--[\s\S]*?-->/g, '').replace(/<a\b[\s\S]*?<\/a>/g, '')
+  .replace(/<span\b[^>]*>[^<]{0,40}<\/span>/g, '').replace(/<\/t[hd]>/g, '').replace(/[\s,;·|\/–-]|&nbsp;|&middot;/g, '');
+function heads(body) {
+  const row = (/<thead\b[^>]*>\s*(<tr\b[^>]*>[\s\S]*?<\/tr>)/.exec(body) || [])[1];
+  if (!row || /\s(?:col|row)span\s*=/.test(row)) return null; // (one row of heads, one a column, or no cards)
+  return [...row.matchAll(/<(th|td)\b[^>]*>([\s\S]*?)<\/\1>/g)].map((m) => m[2].replace(/<!--[\s\S]*?-->/g, '').replace(/<br\s*\/?>/g, ' ').trim());
+}
+function markColumns(body, cardHeads) {
   // the first column's cells, with rowspans followed: the first cell of a row is in column 1 unless a rowspan from
   // above holds that column. A cell runs to the next cell or the end of its row.
-  let carry = [], cols = 0;
+  let carry = [], cols = 0, inHead = false;
   const out = body.replace(/<(?:thead|tbody|tfoot)\b[^>]*>|<tr\b[^>]*>[\s\S]*?<\/tr>/g, (row) => {
-    if (!row.startsWith('<tr')) { carry = []; return row; } // (a rowspan ends with its row group)
+    if (!row.startsWith('<tr')) { carry = []; inHead = row.startsWith('<thead'); return row; } // (a rowspan ends with its row group)
     const next = carry.map((k) => Math.max(0, (k || 0) - 1));
     let col = 0;
     row = row.replace(/<(th|td)\b([^>]*)>([\s\S]*?)(?=<(?:th|td)\b|<\/tr>)/g, (_cell, tag, attrs, inner) => {
@@ -319,7 +355,10 @@ function markColumns(body) {
       // (a comment goes first: a '>' inside one would end the tag-stripping there and count the rest of it as words)
       const words = inner.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]*>/g, '').replace(/&#?\w+;/g, 'x').replace(/\s+/g, ' ').trim().length;
       const cls = [at === 0 ? (span === 1 ? 'stick' : 'spans') : '', span === 1 && words > LONG ? 'long' : ''].filter(Boolean).join(' ');
-      return `<${tag}${cls ? addClass(attrs, cls) : attrs}>${inner}`;
+      let cell = cellLink(inner);
+      if (cell === inner && onlyLinks(inner)) attrs = addClass(attrs, 'links');
+      if (cardHeads && at > 0 && span === 1 && cardHeads[at] && !inHead) cell = `<span class="ch" aria-hidden="true">${cardHeads[at]}</span>` + cell;
+      return `<${tag}${cls ? addClass(attrs, cls) : attrs}>${cell}`;
     });
     // a cell that starts the row and spans columns (a row naming a family) cannot stay in sight itself, being as wide
     // as the table: its words can, in a span of their own
@@ -336,7 +375,9 @@ html = html.replace(/(<div\b[^>]*\bclass\s*=\s*"[^"]*\btable-wrap\b[^"]*"[^>]*>\
   tableNo++;
   if (/<table\b/i.test(rest)) warn(`table ${tableNo} holds another table: the box and the first column are set for the outer one only`);
   const name = (open.match(/data-table="([^"]+)"/) || [])[1] || `table ${tableNo}`;
-  let { body, cols } = markColumns(rest);
+  const cardHeads = CARDS.has(name) ? heads(rest) : null;
+  if (CARDS.has(name) && !cardHeads) warn(`${name}: no single row of heads, so no cards on a phone`);
+  let { body, cols } = markColumns(rest, cardHeads);
   const tag = /\sstyle\s*=\s*"/.test(open) ? open.replace(/(\sstyle\s*=\s*")/, `$1--cols:${cols};`) : open.replace(/^<table\b/, `<table style="--cols:${cols}"`);
   let label;
   const cap = /<caption\b([^>]*)>/.exec(body);
@@ -345,9 +386,9 @@ html = html.replace(/(<div\b[^>]*\bclass\s*=\s*"[^"]*\btable-wrap\b[^"]*"[^>]*>\
     if (!id) { id = `table-caption-${tableNo}`; body = body.replace(/<caption\b/, `<caption id="${id}"`); }
     label = `aria-labelledby="${id}"`;
   } else { label = `aria-label="${esc('Table: ' + name)}"`; warn(`${name} has no <caption>: its box is named "Table: ${name}"`); }
-  if (box) return box + tag + body;
+  if (box) return (cardHeads ? box.replace(/(\bclass\s*=\s*"[^"]*\btable-wrap\b)/, '$1 cards') : box) + tag + body;
   boxed++;
-  return `<div class="table-wrap${cols >= WIDE_COLS ? ' wide' : ''}" role="region" tabindex="0" ${label}>${tag}${body}</div>`;
+  return `<div class="table-wrap${cols >= WIDE_COLS ? ' wide' : ''}${cardHeads ? ' cards' : ''}" role="region" tabindex="0" ${label}>${tag}${body}</div>`;
 });
 
 // 6. links that leave the page's folder: absolute on the site's address

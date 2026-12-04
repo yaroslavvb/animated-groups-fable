@@ -62,7 +62,7 @@
    },
    {
     "hex": "#56646f",
-    "name": "gray",
+    "name": "grey",
     "L": 41.6,
     "contrastOnWhite": 6.09,
     "okabeIto": false
@@ -73,7 +73,7 @@
     "least": 14.9,
     "pair": [
      "blue",
-     "gray"
+     "grey"
     ],
     "leastOfEight": 22,
     "pairOfEight": [
@@ -101,7 +101,7 @@
      "sky": "#56B4E9",
      "pink": "#CC79A7",
      "ochre": "#8C6D1F",
-     "gray": "#56646F"
+     "grey": "#56646F"
     }
    },
    "protan": {
@@ -132,14 +132,14 @@
      "sky": "#9BB3EC",
      "pink": "#808BA9",
      "ochre": "#7B6D12",
-     "gray": "#606470"
+     "grey": "#606470"
     }
    },
    "deutan": {
     "least": 5.8,
     "pair": [
      "purple",
-     "gray"
+     "grey"
     ],
     "leastOfEight": 10.2,
     "pairOfEight": [
@@ -163,7 +163,7 @@
      "sky": "#87A4E8",
      "pink": "#9498A5",
      "ochre": "#827523",
-     "gray": "#5C616F"
+     "grey": "#5C616F"
     }
    },
    "tritan": {
@@ -182,7 +182,7 @@
      "vermilion",
      "purple",
      "green",
-     "gray"
+     "grey"
     ],
     "pairsUnder20": 10,
     "seen": {
@@ -194,7 +194,7 @@
      "sky": "#00C2C6",
      "pink": "#D6788A",
      "ochre": "#98635E",
-     "gray": "#4F6767"
+     "grey": "#4F6767"
     }
    }
   },

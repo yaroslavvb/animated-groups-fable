@@ -1,6 +1,6 @@
 {
  "panel": "rule-checkerboard",
- "rule": "alternating: rule R. Faces two-coloured by the parity of the strands that part them from a base point; at a crossing the strand whose counterclockwise turn onto the other (through less than a half turn) sweeps the tinted corners is on top",
+ "rule": "alternating: rule R. Faces two-coloured by the parity of the strands that part them from a base point; at a crossing the strand whose anticlockwise turn onto the other (through less than a half turn) sweeps the tinted corners is on top",
  "classes": [
   {
    "colour": "#0072B2",
@@ -25,10 +25,10 @@
    87.74
   ],
   "sweptCornersTinted": true,
-  "arrows": "two arcs, one in each of the two tinted corners, counterclockwise from the strand on top onto the one underneath"
+  "arrows": "two arcs, one in each of the two tinted corners, anticlockwise from the strand on top onto the one underneath"
  },
  "halfWidthPx": 9,
  "edgePx": 12.06,
- "note": "Five lines: a tilted tic-tac-toe and one line slanting across it (8 of the 10 crossings in view; the two nearly parallel pairs cross far outside). Rule R leaves 0 defects of alternation in 15 neighbouring pairs along the strands, and at all 10 of 10 crossings the corners swept counterclockwise from the strand on top are tinted.",
- "bytes": 5755
+ "note": "Five lines: a tilted tic-tac-toe and one line slanting across it (8 of the 10 crossings in view; the two nearly parallel pairs cross far outside). Rule R leaves 0 defects of alternation in 15 neighbouring pairs along the strands, and at all 10 of 10 crossings the corners swept anticlockwise from the strand on top are tinted.",
+ "bytes": 5752
 }

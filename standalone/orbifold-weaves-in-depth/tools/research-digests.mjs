@@ -142,7 +142,7 @@ for (const g of dict.groups) {
     + td(String(t.r), 'n') + td(String(2 ** t.r), 'n')
     + stack([`${c0.layer} ${hm(c0.symbol)}`]) + td(altWord(t.trivial_alt))
     + (two ? stack(two.map((c) => `${c.layer} ${hm(c.layer_symbol)}`)) : td('—'))
-    + (two ? stack(two.map((c) => orb(c.kernel))) : td(''))
+    + (two ? stack(two.map((c) => `<b>${orb(c.kernel)}</b>`)) : td(''))     // (bold, as plane groups are in running text)
     + (two ? stack(two.map((c) => String(c.orbit)), 'n') : td('', 'n'))
     + (two ? stack(two.map((c) => altWord(c.alt))) : td(''))
     + (two ? stack(two.map((c) => esc(fabsAt(c.layer).join(', ')) || '&nbsp;')) : td(''))
@@ -256,7 +256,7 @@ const LOCAL = [
     R('2', 'two strands cross there, swapped by each mirror', `(${MINUS}, ${MINUS}, +)`, `(${MINUS}, ${MINUS}, +), forced`, 'sphere, 4 and 6 great circles: every crossing'),
     R('4', 'no strand through the corner', `every mirror ${MINUS}, the quarter turn +`, 'by the mirror rows', 'plain weave, in a face'),
     R('4', 'the two mirrors of one class are strands, crossing there', `+ on that class, ${MINUS} on the other, the quarter turn ${MINUS}`, 'the same, forced', 'plain weave, at a crossing'),
-    R('3, 5, 6, …', 'no strand through the corner, so no mirror through it is a strand', `every mirror ${MINUS}, the rotation +`, 'by the mirror rows', 'kagome weave (orders 6 and 3)'),
+    R('3, 5, 6,\u00a0…', 'no strand through the corner, so no mirror through it is a strand', `every mirror ${MINUS}, the rotation +`, 'by the mirror rows', 'kagome weave (orders 6 and 3)'),
   ]],
   ['Handles, crosscaps, cusps, funnels', [
     R('handle', 'its loop meets the strands \\(N\\) times', '\\((-1)^N\\)', 'free',
@@ -603,7 +603,7 @@ const hiddenFacts = { what: 'hidden symmetry of the 23 surfaces and the control 
     defaults['3333'].index === 16 && defaults['2223'].index === 4 && defaults['2233'].index === 4 && defaults.o3.index === 4 && defaults['22222'].index === 20, JSON.stringify(defaults));
   const caption = 'Hidden symmetry. At a generic shape (Lengths and Twists away from special values) the lines of the page\'s classes are kept by a group larger than the surface\'s own, '
     + 'of the index given. Hidden centres: the centres of its half turns that are not in the surface\'s group, counted per fundamental domain of the surface. '
-    + 'Every class goes to itself under it, so bands and colours by class keep it too. '
+    + 'Every simple class goes to itself under it, so bands and colours by class keep it too. '
     + `${tag('proved')}: the larger group exists at every shape, by Singerman's list of pairs (1972; read where it is reproduced, by Broughton, Shaska and Wootton 2018 and by Costa and Parlier 2008) `
     + 'for the orientable rows and the five generic orientable ones; by the cross-ratio of four points for <b>∞∞∞∞</b>; by the elliptic involution of a one-holed torus for <b>of</b> (the survey of Tan, Wong and Zhang 2006, section 2); '
     + 'by the table of normal NEC pairs of Bujalance, Cirre and Conder 2015 for <b>33∗</b> and <b>o∗</b>. The four generic crowned rows rest on a criterion quoted by Artebani, Quispe and Reyes 2017 and one state each. '

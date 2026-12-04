@@ -508,7 +508,7 @@ export const HALF_MIN = 0.03, NARROW_STEP = 0.9, NARROW_MOST = 0.45;
  *   opts.mirrors  true (default, as the page) | false: the scene's mirrors as thin lines
  *   opts.label    the aria-label (one sentence; default made from the scene and the rule)
  *   opts.id       the clip path's id (default from the address, rule and options)
- *   opts.size, weaveMin, bandMin, margin: as layoutWeave
+ *   opts.size, weaveMin, bandMin, margin, markScale: as layoutWeave
  */
 export function panel(S, rule, opts = {}) {
   const isPile = /^pile/.test(rule.name);
@@ -538,7 +538,7 @@ export function panel(S, rule, opts = {}) {
     marks.tints.push({ corners, lines: [b, c, a], fill: t.fill || '#ffd84d', opacity: t.opacity, above: !!t.above });
   }
   const lo = { size: o.size, gap: o.gap };
-  for (const k of ['weaveMin', 'bandMin', 'margin', 'inset', 'minRoom']) if (o[k] !== undefined) lo[k] = o[k];
+  for (const k of ['weaveMin', 'bandMin', 'margin', 'inset', 'minRoom', 'markScale']) if (o[k] !== undefined) lo[k] = o[k];
   /** The bands at a width, their crossings and answers, the base order and the picture. */
   const build = (half) => {
     const halfOf = typeof half === 'number' ? () => half : typeof half === 'function' ? (l) => half(byK.get(l.k)) : (l) => l.half;

@@ -508,7 +508,7 @@ if (make('equi-3333')) {
   const fused = [...top].filter((t) => t === -1).length;
   const eps = epsOfCurves(S, curves, X, top);
   const least = leastApart(X, 2.5);
-  const types = S.classes.map((c) => c.type), cycleWords = [0, 1, 2].map((t) => { const c = S.classes.find((q) => q.type === t), d = S.classes.find((q) => q.type === (t + 2) % 3); return `${c.colourName} over ${d.colourName}`; }).join(', ');
+  const types = S.classes.map((c) => c.type), cycleWords = [0, 1, 2].map((t) => { const c = S.classes.find((q) => q.type === t), d = S.classes.find((q) => q.type === (t + 1) % 3); return `${c.colourName} over ${d.colourName}`; }).join(', ');
   const facts = {
     sig: S.sig, state: S.state, address: S.address, rule: rule.ruleName, ruleWords: `woven in a cycle by type (${cycleWords})`,
     delta, half, classes: S.classes.map((c) => ({ k: c.k, len: r4(c.len), type: c.type, typeName: c.typeName, colour: c.colour, colourName: c.colourName, half, lines: c.lines, plies: 2 * c.lines, plyLen: r4(c.len * Math.cosh(delta)) })),

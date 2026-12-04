@@ -390,9 +390,9 @@ const LABEL = {
   'handle-o3-b': 'o3: the same three bands woven by the other alternating interlacing, the mirror image of the first, every crossing reversed; the crossings ringed as centres of hidden half turns.',
   'handle-oo': 'oo: six closed geodesics of a surface with two handles as bands, woven alternately over and under; the crossings that are centres of hidden half turns are ringed.',
   'handle-o33': 'o33: the bands of the Fenchel–Nielsen page\'s Weave as the page draws them, piled one colour a layer, the bands through the handle shaded by length; P and Q mark the two cone points of order 3.',
-  'mirror-23ss': '23**: six closed geodesics as bands, the two mirrors among them, woven alternately over and under, so that every mirror is a strand of the weave; P marks a cone point of order 2 and Q one of order 3.',
-  'mirror-pentagon': '*22222: the mirror lines of the right-angled pentagon, the lines of the tiling {5,4}, as bands in five colours woven alternately; round every pentagon each side passes over the next.',
-  'mirror-333s': '333*: the two shortest closed geodesics that are not the mirror, as bands woven alternately as if the mirror lines (thin) were strands too, so that the weave is turned over in every other region between mirrors; P, Q and R mark the three cone points of order 3.',
+  'mirror-23ss': '23∗∗: six closed geodesics as bands, the two mirrors among them, woven alternately over and under, so that every mirror is a strand of the weave; P marks a cone point of order 2 and Q one of order 3.',
+  'mirror-pentagon': '∗22222: the mirror lines of the right-angled pentagon, the lines of the tiling {5,4}, as bands in five colours woven alternately; round every pentagon each side passes over the next.',
+  'mirror-333s': '333∗: the two shortest closed geodesics that are not the mirror, as bands woven alternately as if the mirror lines (thin) were strands too, so that the weave is turned over in every other region between mirrors; P, Q and R mark the three cone points of order 3.',
   'tri-237': '237: the shortest closed geodesic, which crosses itself, as bands along the edges of the tiling by triangles and heptagons, woven alternately over and under; P, Q and R mark cone points of order 2, 3 and 7, and every crossing is a cone point of order 2.',
   'tri-245': '245: the shortest closed geodesic, the lines of the tiling {5,4}, as bands woven alternately over and under; P, Q and R mark cone points of order 2, 4 and 5, and every crossing is a cone point of order 4.',
   'tri-345': '345: two closed geodesics, lengths 2.16 and 3.09, as bands in general position woven alternately over and under; P, Q and R mark cone points of order 3, 4 and 5.',
@@ -432,8 +432,8 @@ export const PANELS = [
   },
   {
     name: 'tri-237', sig: '237', scene: { classes: 1 }, view: { at: 'cone', order: 7 }, rule: () => alternating(null, 1),
-    opts: { bandMin: 1.6, weaveMin: 4.5, names: true }, coneFilter: (q) => q.order !== 2 || Math.acosh(Math.max(1, q.p[2])) < 1.6,
-    chosen: 'the shortest class of 237 (the page\'s window adds the next, and four of their lines then pass through one point: facts.pageWindow); the view centred on a cone point of order 7 (a heptagon of 3.7.3.7). To keep the panel under 110 KB: bands narrower than 1.6 units everywhere left out, crossings where a band is narrower than 4.5 units drawn as one fill (not woven: facts.nearRim), and the cone points of order 2 (every crossing is one) marked only within 1.6 of the middle',
+    opts: { bandMin: 1.6, weaveMin: 4.5, names: true, markScale: 0.5 }, coneFilter: (q) => q.order !== 2 || Math.acosh(Math.max(1, q.p[2])) < 1.6,
+    chosen: 'the shortest class of 237 (the page\'s window adds the next, and four of their lines then pass through one point: facts.pageWindow); the view centred on a cone point of order 7 (a heptagon of 3.7.3.7). To keep the panel under 110 KB: bands narrower than 1.6 units everywhere left out, crossings where a band is narrower than 4.5 units drawn as one fill (not woven: facts.nearRim), and the cone points of order 2 (every crossing is one) marked only within 1.6 of the middle. The dots at half the usual size (markScale 0.5, so that a cone point more than 1.84 from the middle, 2.70 before, gets no dot): at the usual size the dot on a cone point of order 3 fills the small empty triangle of 3.7.3.7 round it (inradius 0.06 at this width), and the point reads as one where three bands meet',
   },
   {
     name: 'tri-245', sig: '245', scene: { classes: 1 }, view: { at: 'cone', order: 5 }, rule: () => alternating(null, 1), opts: { names: true },

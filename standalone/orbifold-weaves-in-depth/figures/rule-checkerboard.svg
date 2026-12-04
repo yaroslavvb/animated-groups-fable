@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 360" role="img" aria-label="Five strands with their faces coloured in two colours like a checkerboard, woven by the rule: at every crossing the strand on top is the one whose counterclockwise turn onto the other sweeps the shaded corners.">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 360" role="img" aria-label="Five strands with their faces coloured in two colours like a checkerboard, woven by the rule: at every crossing the strand on top is the one whose anticlockwise turn onto the other sweeps the shaded corners.">
 <rect x="0" y="0" width="360" height="360" fill="#f3faf8"/>
 <g>
 <path fill="#d7e3df" fill-rule="evenodd" d="M103.55 362L362 362L362 -2L89.32 -2ZM261.58 362L362 362L362 -2L222.34 -2ZM-2 362L362 362L362 103.18L-2 88.4ZM-2 362L362 362L362 268.27L-2 227.84ZM63.98 362L362 362L362 56.07Z"/>

@@ -18,7 +18,7 @@ def grab(path, name):
     return json.loads(m.group(1).replace("'", '"'))
 PARTS, PLAIN, THROUGH, ALONE = grab('weaving.js', 'PARTS'), grab('weaving.js', 'PLAIN'), grab('weaving.js', 'THROUGH'), grab('weaving.js', 'ALONE')
 COLORS = grab('model.js', 'COLORS')
-NAMES = {'#0072B2': 'blue', '#D55E00': 'vermilion', '#882E72': 'purple', '#009E73': 'green', '#E69F00': 'amber', '#56B4E9': 'sky', '#CC79A7': 'pink', '#8C6D1F': 'ochre', '#56646f': 'gray'}
+NAMES = {'#0072B2': 'blue', '#D55E00': 'vermilion', '#882E72': 'purple', '#009E73': 'green', '#E69F00': 'amber', '#56B4E9': 'sky', '#CC79A7': 'pink', '#8C6D1F': 'ochre', '#56646f': 'grey'}
 OKABE_ITO = {'#E69F00': 'orange', '#56B4E9': 'sky blue', '#009E73': 'bluish green', '#F0E442': 'yellow', '#0072B2': 'blue', '#D55E00': 'vermilion', '#CC79A7': 'reddish purple', '#000000': 'black'}
 
 def lin(hexc): return [((c / 255) / 12.92 if c / 255 <= 0.04045 else ((c / 255 + 0.055) / 1.055) ** 2.4) for c in (int(hexc[i:i + 2], 16) for i in (1, 3, 5))]

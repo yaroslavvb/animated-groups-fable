@@ -22,7 +22,7 @@
   "state": "k=3333&p=01a.a23&c=2.85668_0.25_0",
   "address": "k=3333&p=01a.a23&c=2.85668_0.25_0&v=0_-1.0818082563_0.7141698698_1.0818082563",
   "rule": "cycle(+1)",
-  "ruleWords": "woven in a cycle by type (blue over purple, vermilion over blue, purple over vermilion)",
+  "ruleWords": "woven in a cycle by type (blue over vermilion, vermilion over purple, purple over blue)",
   "delta": 0.302,
   "half": 0.0569,
   "classes": [

@@ -629,7 +629,7 @@ export const ROWS = [
   { id: 'pile', fam: 0, variants: ['pile'], label: 'pile, the page’s', needs: 'nothing: a pile of the colours, one a layer, in the page’s order' },
   { id: 'cycle', fam: 0, variants: ['cycle', 'cycle-'], label: 'cycle \\((\\pm1)\\)', needs: 'four point features; each class of a type 0 (PQ|RS), 1 (PR|QS) or 2 (PS|QR)' },
   { id: 'direction', fam: 0, variants: ['direction', 'direction-'], label: 'direction \\((\\pm1)\\)', needs: 'two classes or more with P‑sides: separating, no point feature on their lines' },
-  { id: 'directionFused', fam: 0, variants: ['directionFused', 'directionFused-'], label: 'direction \\((\\pm1)\\), one type fused', needs: 'as direction; two bands of one type are one fill' },
+  { id: 'directionFused', fam: 0, variants: ['directionFused', 'directionFused-'], label: 'direction \\((\\pm1)\\), one type in one fill', needs: 'as direction; two bands of one type are one fill' },
   { id: 'binder0', fam: 0, variants: ['binder0', 'binder0-', 'binder0u', 'binder0u-'], label: 'cloth and binder, PQ|RS binds', needs: 'as cycle; the two cloth types with P‑sides; the binder (here blue) over or under all' },
   { id: 'binder1', fam: 0, variants: ['binder1', 'binder1-', 'binder1u', 'binder1u-'], label: 'cloth and binder, PR|QS binds', needs: 'as above (vermilion binds)' },
   { id: 'binder2', fam: 0, variants: ['binder2', 'binder2-', 'binder2u', 'binder2u-'], label: 'cloth and binder, PS|QR binds', needs: 'as above (purple binds)' },

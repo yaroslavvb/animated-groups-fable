@@ -5,7 +5,7 @@
  "state": "k=237&p=012&c=",
  "address": "k=237&p=012&c=&v=0_-1.292411404_0.5650753258_1.292411404",
  "view": "centred on the copy nearest the middle of the cone point of order 7",
- "chosen": "the shortest class of 237 (the page's window adds the next, and four of their lines then pass through one point: facts.pageWindow); the view centred on a cone point of order 7 (a heptagon of 3.7.3.7). To keep the panel under 110 KB: bands narrower than 1.6 units everywhere left out, crossings where a band is narrower than 4.5 units drawn as one fill (not woven: facts.nearRim), and the cone points of order 2 (every crossing is one) marked only within 1.6 of the middle",
+ "chosen": "the shortest class of 237 (the page's window adds the next, and four of their lines then pass through one point: facts.pageWindow); the view centred on a cone point of order 7 (a heptagon of 3.7.3.7). To keep the panel under 110 KB: bands narrower than 1.6 units everywhere left out, crossings where a band is narrower than 4.5 units drawn as one fill (not woven: facts.nearRim), and the cone points of order 2 (every crossing is one) marked only within 1.6 of the middle. The dots at half the usual size (markScale 0.5, so that a cone point more than 1.84 from the middle, 2.70 before, gets no dot): at the usual size the dot on a cone point of order 3 fills the small empty triangle of 3.7.3.7 round it (inradius 0.06 at this width), and the point reads as one where three bands meet",
  "rule": "alternating",
  "ruleWords": "woven alternately over and under (the checkerboard rule)",
  "half": 0.0786,
@@ -180,6 +180,6 @@
   "most": 4
  },
  "elements": 27,
- "bytes": 87171,
+ "bytes": 82626,
  "note": "half-width 0.0786, under 0.085: an inconsistent triple has clearance 0.1388 at width 1"
 }

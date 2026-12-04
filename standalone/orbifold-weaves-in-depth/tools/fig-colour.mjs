@@ -46,7 +46,7 @@ const MADE = 'tools/fig-colour.mjs (lib/draw.mjs panel; striped bands by tools/c
 
 const LETTERS = ['P', 'Q', 'R', 'S', 'T', 'U', 'V'];
 const FEATURE = Object.fromEntries(LETTERS.map((L, f) => [L, COLORS[f]]));
-const NAME_OF = { '#0072B2': 'blue', '#D55E00': 'vermilion', '#882E72': 'purple', '#009E73': 'green', '#E69F00': 'amber', '#56B4E9': 'sky', '#CC79A7': 'pink', '#8C6D1F': 'ochre', '#56646f': 'gray' };
+const NAME_OF = { '#0072B2': 'blue', '#D55E00': 'vermilion', '#882E72': 'purple', '#009E73': 'green', '#E69F00': 'amber', '#56B4E9': 'sky', '#CC79A7': 'pink', '#8C6D1F': 'ochre', '#56646f': 'grey' };
 const nameOf = (hex) => NAME_OF[hex] || hex;
 const NEUTRAL_EDGE = edgeOf(PLAIN);
 const r4 = (v) => +v.toFixed(4);
@@ -305,7 +305,8 @@ const names5 = (facts) => ({ ...facts, classes: facts.classes.map((c) => ({ ...c
 function pairOf(typeName) { const [A, B] = typeName.split('|'); return A.length <= B.length ? A : B; }
 if (want('colour-22222-hues') || want('colour-22222-stripes')) {
   const S = sceneOf(ADDR5), F = facts5(S);
-  const common = { ...LAYOUT3, half: HALF5, gap: 1.3, dots: dotsByFeature, names: namesOf(S) };
+  // (the names in ink, as on 4444, each dot in its feature's colour: amber T on white is 2.25:1)
+  const common = { ...LAYOUT3, half: HALF5, gap: 1.3, dots: dotsByFeature, names: namesOf(S).map((n) => ({ letter: n.letter, fill: INK })) };
   const why = `the page's pile (bottom first as the page lays its colours; the classes of one hue are one layer, fused where they cross, which on 22222 is at the cone points they share); every band at one half-width, ${HALF5}, so that stripes can be seen (the page draws these at its own widths, 0.055 for the shortest, narrower as they lengthen); the layout thresholds as the 3333 panels (bandMin ${LAYOUT3.bandMin}, weaveMin ${LAYOUT3.weaveMin})`;
   if (want('colour-22222-hues')) {
     const styleOf = (line, i, cls) => plainStyle(cls.colour);

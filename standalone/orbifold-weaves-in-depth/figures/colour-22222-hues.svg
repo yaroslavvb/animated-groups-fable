@@ -54,10 +54,10 @@
 </g>
 <circle cx="180" cy="180" r="169.2" fill="none" stroke="#7d8a87" stroke-width="1.2"/>
 <g font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="14" font-weight="600" fill="#22222a" stroke="#f3faf8" stroke-width="3" stroke-linejoin="round" paint-order="stroke">
-<text x="132.89" y="249.84" text-anchor="middle" fill="#0072B2">P</text>
-<text x="227.11" y="249.84" text-anchor="middle" fill="#D55E00">Q</text>
-<text x="256.22" y="160.23" text-anchor="middle" fill="#009E73">R</text>
-<text x="180" y="104.86" text-anchor="middle" fill="#882E72">S</text>
-<text x="103.78" y="160.23" text-anchor="middle" fill="#E69F00">T</text>
+<text x="132.89" y="249.84" text-anchor="middle" fill="#22222a">P</text>
+<text x="227.11" y="249.84" text-anchor="middle" fill="#22222a">Q</text>
+<text x="256.22" y="160.23" text-anchor="middle" fill="#22222a">R</text>
+<text x="180" y="104.86" text-anchor="middle" fill="#22222a">S</text>
+<text x="103.78" y="160.23" text-anchor="middle" fill="#22222a">T</text>
 </g>
 </svg>

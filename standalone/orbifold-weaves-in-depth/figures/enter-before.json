@@ -187,6 +187,6 @@
     "note": "order 1 (the second vermilion first) is the research's; the two vermilion classes are mirror images of one length at Twist 0, so which comes first is a tie"
   },
   "ringed": 6,
-  "bytes": 9674,
+  "bytes": 9690,
   "made": "tools/fig-dynamics.mjs (fig-dynamics)"
 }
