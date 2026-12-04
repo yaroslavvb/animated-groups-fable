@@ -1640,7 +1640,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           tags.list = tags.list.filter((t) => t.c);
           // (2) the pattern rests (or the page is new, or a picture of it is wanted as it will stand): the names are picked
           const want = [];
-          for (const nc of nearest) if (nc && o.names[nc.c.f]) want.push(['p', nc.c.f, nc.c, nc.c.p]);
+          for (const nc of nearest) if (nc && o.names[nc.c.f] && !funnelArt.has(nc.c.f)) want.push(['p', nc.c.f, nc.c, nc.c.p]);
           for (const [f, c] of best) if (o.names[f]) want.push(['x', f, c, c.X]);
           for (const [f, g] of funnelArt) if (o.names[f] && g.best) want.push(['n', f, g.best, g.best.n]);
           for (const t of tags.list) t.goal = 0;
@@ -1698,7 +1698,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           else { [px, py, k] = project(G, vp); }
           if (isUhp && (px < -20 || px > W + 20 || py < 8 || py > G.y0 - 4)) continue;
           const k0 = !hyp ? 1 : isUhp ? 0.14 * G.S : 0.07 * Rpx;
-          put(t, px, py - (over ? 19 : 13), ramp((k - k0) / (0.3 * k0)));       // (over the pane: clear of its own mark at the point)
+          const ringOff = ords && isRingOrder(ords[t.f]) ? 22 : (over ? 19 : 13);
+          put(t, px, py - ringOff, ramp((k - k0) / (0.3 * k0)));       // (over the pane or ring badge: clear of its mark)
         } else if (t.kind === 'x') {
           const vx = freezeTags ? t.v : (c ? (t.v = [c.X[0], c.X[1], c.X[2]]) : t.v);
           if (!vx) continue;

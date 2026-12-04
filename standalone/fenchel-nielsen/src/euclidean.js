@@ -1233,6 +1233,116 @@ export function rippleStepEuclid(st) {
   return Math.sqrt(AREA / Math.max(1, active) / Math.PI) / 3;
 }
 
+function clipPolyE(poly, nx, ny, rhs) {
+  const out = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    const da = a[0] * nx + a[1] * ny - rhs, db = b[0] * nx + b[1] * ny - rhs;
+    if (da <= 0) out.push(a);
+    if ((da < 0 && db > 0) || (da > 0 && db < 0)) {
+      const t = da / (da - db);
+      out.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
+    }
+  }
+  return out;
+}
+
+/** Exact half-plane clipped convex Voronoi polygon around (0, 0) against point neighbors `pts`. */
+function voronoiPolyE(pts, hold, overlap, big) {
+  let poly = [];
+  for (let i = 0; i < 16; i++) {
+    const a = (TAU * i) / 16;
+    poly.push([big * Math.cos(a), big * Math.sin(a)]);
+  }
+  const sorted = pts.slice().sort((a, b) => (a.x * a.x + a.y * a.y) - (b.x * b.x + b.y * b.y));
+  for (let i = 0; i < sorted.length; i++) {
+    const p = sorted[i], d = Math.hypot(p.x, p.y);
+    if (!(d > 1e-9)) continue;
+    const rhs = ((p.own ? hold : overlap) * d) / 2;
+    poly = clipPolyE(poly, p.x / d, p.y / d, rhs);
+    if (poly.length < 3) break;
+  }
+  return poly;
+}
+
+/**
+ * Round every corner of a convex Euclidean polygon in arc-length space (preserving full length of elongated
+ * cells like stretched `o` instead of collapsing tips with polar-angle Gaussian blur).
+ */
+function roundConvexPolyE(poly, segsPerCorner = 6, cornerFrac = 0.25) {
+  const m = poly.length;
+  if (m < 3) return poly.map(([x, y]) => [x, y, 1]);
+  const edges = new Array(m);
+  let minEdge = Infinity;
+  for (let i = 0; i < m; i++) {
+    const a = poly[i], b = poly[(i + 1) % m];
+    const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
+    edges[i] = { dx, dy, len, ux: len > 1e-12 ? dx / len : 0, uy: len > 1e-12 ? dy / len : 0 };
+    if (len > 1e-9 && len < minEdge) minEdge = len;
+  }
+  const maxStep = Math.max(0.12, 0.35 * (Number.isFinite(minEdge) ? minEdge : 0.4));
+  const out = [];
+  const cornersA = new Array(m), cornersB = new Array(m);
+  for (let i = 0; i < m; i++) {
+    const prev = edges[(i + m - 1) % m], next = edges[i];
+    const s = cornerFrac * Math.min(prev.len, next.len);
+    const v = poly[i];
+    cornersA[i] = [v[0] - s * prev.ux, v[1] - s * prev.uy];
+    cornersB[i] = [v[0] + s * next.ux, v[1] + s * next.uy];
+  }
+  for (let i = 0; i < m; i++) {
+    const A = cornersA[i], V = poly[i], B = cornersB[i];
+    for (let k = 0; k <= segsPerCorner; k++) {
+      const t = k / segsPerCorner, u = 1 - t;
+      const x = u * u * A[0] + 2 * u * t * V[0] + t * t * B[0];
+      const y = u * u * A[1] + 2 * u * t * V[1] + t * t * B[1];
+      out.push([x, y, 1]);
+    }
+    const nxtA = cornersA[(i + 1) % m];
+    const sLen = Math.hypot(nxtA[0] - B[0], nxtA[1] - B[1]);
+    const subs = Math.min(24, Math.floor(sLen / maxStep));
+    for (let k = 1; k < subs; k++) {
+      const t = k / subs;
+      out.push([B[0] + t * (nxtA[0] - B[0]), B[1] + t * (nxtA[1] - B[1]), 1]);
+    }
+  }
+  return out;
+}
+
+/** Subdivide a raw convex Euclidean polygon to at least `minPts` points preserving exact vertices and edge midpoints. */
+function subdividePolyE(poly, minPts = 72) {
+  const m = poly.length;
+  if (m < 3) return poly.map(([x, y]) => [x, y, 1]);
+  const perEdge = Math.max(2, 2 * Math.ceil(minPts / (2 * m)));
+  const out = [];
+  for (let i = 0; i < m; i++) {
+    const a = poly[i], b = poly[(i + 1) % m];
+    for (let k = 0; k < perEdge; k++) {
+      const t = k / perEdge;
+      out.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), 1]);
+    }
+  }
+  return out;
+}
+
+/** Ray distances from (0, 0) to a closed star-shaped polygon along n angles starting at phi0. */
+function raysFromPolyE(poly, n, phi0) {
+  const m = poly.length, out = new Array(n);
+  for (let k = 0; k < n; k++) {
+    const a = phi0 + (TAU * k) / n, dx = Math.cos(a), dy = Math.sin(a);
+    let best = RMAX;
+    for (let i = 0; i < m; i++) {
+      const p0 = poly[i], p1 = poly[(i + 1) % m];
+      const ex = p1[0] - p0[0], ey = p1[1] - p0[1], den = dx * ey - dy * ex;
+      if (Math.abs(den) < 1e-14) continue;
+      const t = (p0[0] * ey - p0[1] * ex) / den, u = (p0[0] * dy - p0[1] * dx) / den;
+      if (t > 0 && u >= -1e-7 && u <= 1 + 1e-7 && t < best) best = t;
+    }
+    out[k] = best;
+  }
+  return out;
+}
+
 /**
  * Compute collars / Voronoi cells for all features of `st`, compatible with prints.js (`ringOf`,
  * `pebbleOf`, `rippleOf`) and disc.js.
@@ -1255,11 +1365,47 @@ export function collarsEuclid(st, overlap = OVERLAP, starts = null, opts = {}) {
       const F0 = frameE(s0.x, s0.y, s0.ang, s0.flip);
       const { pts, lines } = gatherNeighbors(m, F0, f, 'point', searchR);
       const ord = feat.order && Number.isFinite(feat.order) ? feat.order : 1;
+      const phi0 = (starts && (Array.isArray(starts) ? starts[f] : starts[feat.key])) || 0;
+      let minOwn = RMAX, minOth = RMAX;
+      if (lines.length === 0 && pts.length >= 3) {
+        for (let i = 0; i < pts.length; i++) {
+          const d = Math.hypot(pts[i].x, pts[i].y) / 2;
+          if (pts[i].own) { if (d < minOwn) minOwn = d; } else if (d < minOth) minOth = d;
+        }
+        const room = { own: minOwn, oth: minOth, hold, overlap };
+        const clipped = voronoiPolyE(pts, hold, overlap, Math.max(RMAX, searchR));
+        const rounded = raw ? subdividePolyE(clipped, RING_N) : roundConvexPolyE(clipped, 6, 0.25);
+        if (make) {
+          const n = ord * Math.max(1, Math.round((ord === 1 ? 144 : RING_N) / ord));
+          const w = TAU / n;
+          const rs = raysFromPolyE(clipped, n, phi0);
+          const roundRs = raw ? rs : raysFromPolyE(rounded, n, phi0);
+          return make({
+            kind: 'cone', key: feat.key, order: ord, n, open: false, rs,
+            round: () => roundRs.slice(),
+            gap: (r) => w * r,
+            reach: (r) => r,
+            pt: (k, r) => { const a = phi0 + w * k; return [r * Math.cos(a), r * Math.sin(a), 1]; },
+          });
+        }
+        let reach = 0, perim = 0;
+        for (let i = 0; i < rounded.length; i++) {
+          const a = rounded[i], b = rounded[(i + 1) % rounded.length];
+          const rr = Math.hypot(a[0], a[1]);
+          if (rr > reach) reach = rr;
+          perim += Math.hypot(b[0] - a[0], b[1] - a[1]);
+        }
+        rounded.open = false;
+        rounded.reach = reach;
+        rounded.room = room;
+        rounded.rib = ribOf(room, overlap, own);
+        rounded.fine = true;
+        rounded.h = perim / Math.max(1, rounded.length);
+        return rounded;
+      }
       const n = ord * Math.max(1, Math.round(RING_N / ord));
       const w = TAU / n;
-      const phi0 = (starts && (Array.isArray(starts) ? starts[f] : starts[feat.key])) || 0;
       const rs = new Array(n);
-      let minOwn = RMAX, minOth = RMAX;
       for (let k = 0; k < n; k++) {
         const a = phi0 + w * k;
         const [rOwn, rOth] = rayDistance(0, 0, Math.cos(a), Math.sin(a), pts, lines);

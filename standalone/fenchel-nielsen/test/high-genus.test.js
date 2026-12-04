@@ -143,9 +143,9 @@ test('high orders p >= 10 (2,3,13; 2,3,30; 2,3,99): exact areas, Dirichlet tiles
   }
 });
 
-test('marks.js: orders 2..9 and ∞ unchanged; orders >= 10 draw clean ring + crisp integer badge when r >= 3.5', () => {
+test('marks.js: orders 2..9 and ∞ unchanged; orders >= 10 draw clean ring + crisp integer badge when r >= 1.5', () => {
   assert.equal(MARK_RING_MIN, 10);
-  assert.equal(MARK_BADGE_R, 3.5);
+  assert.equal(MARK_BADGE_R, 1.5);
   for (const n of [2, 3, 4, 5, 6, 7, 8, 9]) {
     assert.equal(marked(n), true);
     assert.equal(isRingOrder(n), false);
@@ -211,7 +211,7 @@ test('marks.js: orders 2..9 and ∞ unchanged; orders >= 10 draw clean ring + cr
     };
   };
   assert.equal(markBadge(mockCtx(), 7, 10, 20, 5, '#000'), false, 'order < 10 does not use badge');
-  assert.equal(markBadge(mockCtx(), 13, 10, 20, 2.5, '#000'), false, 'small radius < 3.5 falls back to clean ring');
+  assert.equal(markBadge(mockCtx(), 13, 10, 20, 1.0, '#000'), false, 'small radius < 1.5 falls back to clean ring');
   for (const n of [13, 30, 99]) {
     const ctx = mockCtx();
     assert.equal(markBadge(ctx, n, 100, 80, 4.5, '#111', '#fff'), true);

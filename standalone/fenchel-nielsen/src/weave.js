@@ -575,10 +575,14 @@ export function bandOf(W, k) {
 }
 const shown = (W, k) => bandOf(W, k).half > 0;
 
+/** Effective 2-sided length scale on crosscap surfaces: a 1-sided crosscap core has half its 2-sided collar length. */
+const effLen = (c, hasX) => (hasX && c.glide ? 2 * c.len : c.len);
+
 /** lmin, and the chords of the classes in sight laid out for linesOf. */
 function settle(W, geo, kit, all = false) {
+  const hasX = !!(geo && geo.st && geo.st.X > 0);
   let lmin = Infinity;
-  for (const c of W.classes) if (!c.lost && c.len < lmin) lmin = c.len;
+  for (const c of W.classes) if (!c.lost) { const el = effLen(c, hasX); if (el < lmin) lmin = el; }
   W.lmin = Number.isFinite(lmin) ? lmin : null;
   // The CUT in force. Where (CUT + MARGIN) * lmin is beyond LMAX the search stopped at LMAX, and what is in sight ends
   // at LMAX - MARGIN * lmin: a rule of the surface's own numbers still, and one that moves with them without a jump.
@@ -636,6 +640,7 @@ function afresh(geo, kit, sig, o, was) {
   // cone point): nothing to look for.
   const cutLens = Object.values(st.cuts).map((c) => c.len);
   if (!cutLens.length && o.simple) return settle({ ...base, classes: [], walk: { L: 0, tiles: 0, round: 0, passes: 0, ms: 0, dropped: 0, rough: exactOf(geo, kit).rough } }, geo, kit);
+  const hasX = !!(st && st.X > 0);
   // (every cut of the surface, shown or hidden, is a simple class: the shortest simple class is no longer than they are)
   const upper = cutLens.length && o.simple ? Math.min(...cutLens) : Infinity, most = Math.min(o.LMAX, reach * upper * (1 + 1e-9));
   let L = Math.min(most, L_FIRST), got, pool, passes = 0, tiles = 0, round = 0, capped = null, lmin = null, lid = Infinity, less = 0;
@@ -645,7 +650,7 @@ function afresh(geo, kit, sig, o, was) {
     tiles += got.tiles;
     round = Math.max(round, got.most);
     pool = o.simple ? got.classes.filter((c) => c.simple) : got.classes;
-    lmin = pool.length ? pool[0].len : null;
+    lmin = pool.length ? Math.min(...pool.map((c) => effLen(c, hasX))) : null;
     if (got.capped) {
       // Cut short. If it found a class all the same, the rule asks for no more than (CUT + MARGIN) times that class's
       // length: where that is less than this pass went, the search is made again that far and no farther, and is then

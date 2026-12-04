@@ -1358,7 +1358,8 @@ function draw2(preRaw = null, motion = null) {
   } else {
     frames = framesOf(m, print.theta);
     const edgeFeat = (e) => (e.s !== undefined ? featAt.get('c' + e.c + (e.s ? '+' : '-')) : null) || featAt.get('c' + e.c);
-    const funnelFeat = (l, idx) => (m.kind === 'H' && m.st.elementary === 'ff' ? featAt.get(idx === 0 ? 'c1-' : 'c1+') : featAt.get('c' + l.c));
+    const funnelFeat = (l, idx) => (l.s !== undefined ? featAt.get('c' + l.c + (l.s ? '+' : '-')) : null)
+      || (m.kind === 'H' && m.st.elementary === 'ff' ? featAt.get(idx === 0 ? 'c1-' : 'c1+') : featAt.get('c' + l.c));
     sc = {
       ...raw,
       funnels: (raw.funnels || []).map((l, idx) => { const x = funnelFeat(l, idx); return x ? { c: l.c, n: l.n, f: x.i } : null; }).filter(Boolean),
@@ -1681,7 +1682,11 @@ function say(text = null, tone = '') {
       nextStatus = `<b>${escHtml(sp.title || 'Bad orbifold')}.</b> ${escHtml(sp.explanation || 'No constant-curvature geometry exists.')}${triesHtml(sp.tries)}`;
     } else if (m.kind === 'S' || (m.kind === 'E' && m.euclid) || (m.kind === 'H' && (m.st.mirrorDouble || m.st.elementary))) {
       const d = describe(sigOf(m));
-      nextStatus = `<b>${escHtml(sigText(m).replace(/\*/g, '∗'))}</b> — ${escHtml(d.name)}. ${escHtml(d.parting)}${fluidNote}`;
+      const nameClean = String(d.name || '').trim().replace(/\.+$/, '');
+      const partClean = String(d.parting || '').trim();
+      const combined = partClean ? `${nameClean}. ${partClean}` : `${nameClean}.`;
+      const body = combined.length > 155 ? `${nameClean}.` : combined;
+      nextStatus = `<b>${escHtml(sigText(m).replace(/\*/g, '∗'))}</b> — ${escHtml(body)}${fluidNote}`;
     } else {
       const n = m.st.orders.length, nCusp = m.st.orders.filter((p) => p === Infinity).length, nCone = n - nCusp, count = (k, one) => (k > 1 ? k + ' ' + one + 's' : k === 1 ? 'a ' + one : ''), points = [nCone > 1 ? nCone + ' cone points' : nCone ? 'a cone point' : '', count(nCusp, 'cusp')].filter(Boolean).join(' and ');
       const F = m.st.F || 0, Bm = B - F;

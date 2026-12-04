@@ -201,8 +201,10 @@ a { color: var(--accent); text-underline-offset: 2px; }
      nothing across. (--under: what stands under the picture and is to be in sight when the page opens: the bar, and
      with Decompose the features and the line the page says.) */
   .work { --under: 70px; }
+  .work[data-dec="0"][data-kind="B"] { --under: 168px; }
   .work[data-dec="0"] .win { width: calc((100% - 12px) * 2 / 3); justify-self: center; }
   .work[data-dec="1"] { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); --under: 156px; }
+  .work[data-dec="1"][data-kind="B"] { --under: 214px; }
   /* (the main window keeps its place while the cards beside it are scrolled) */
   .win { position: sticky; top: 8px; }
   /* (the main picture is as tall as leaves all of it, and what stands under it, in sight when the page opens:

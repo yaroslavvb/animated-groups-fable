@@ -131,7 +131,7 @@ export function sizesFor(model) {
   if (model.kind === 'H' && model.st.elementary) return feats.length ? feats.map(() => PORT_SIZE) : [PORT_SIZE];
   for (const x of feats) {
     if (x.kind !== 'cone') {
-      sizes[x.i] = x.kind === 'port' ? PORT_SIZE : x.kind === 'cusp' ? CUSP_SIZE : (x.kind === 'crown' || x.kind === 'corner' || x.kind === 'ideal-corner') ? CORNER_SIZE : 0;
+      sizes[x.i] = (x.kind === 'port' || x.kind === 'halfFunnel') ? PORT_SIZE : x.kind === 'cusp' ? CUSP_SIZE : (x.kind === 'crown' || x.kind === 'corner' || x.kind === 'ideal-corner') ? CORNER_SIZE : 0;
     }
   }
   // (a cusp: by its room. Its copy nearest the middle, and the nearest of everything else to that copy's horocycle)
@@ -155,7 +155,7 @@ export const polysFor = (model, sizes) => {
   if (model.kind === 'H' && model.st.elementary) return (feats.length ? feats : [{ i: 0 }]).map((_, idx) => commaPolys(1, (sizes && sizes[idx]) || PORT_SIZE, 'H'));
   return feats.map((x) => (
     x.kind === 'cone' ? commaPolys(x.order, sizes[x.i], model.kind)
-      : x.kind === 'port' ? commaPolys(1, sizes[x.i], 'H')
+      : (x.kind === 'port' || x.kind === 'halfFunnel') ? commaPolys(1, sizes[x.i] || PORT_SIZE, 'H')
       : x.kind === 'cusp' ? commaPolys(1, sizes[x.i], 'H').map((poly) => poly.map((q) => apply(ty(cuspOff(sizes[x.i])), q)))
       : (x.kind === 'corner' || x.kind === 'ideal-corner') ? kaleidoPolys(x.order, sizes[x.i] || CORNER_SIZE)
       : null
@@ -177,7 +177,17 @@ export function framesOf(model, theta) {
   }
   const feats = featuresOf(model);
   if (model.st.elementary) return (feats.length ? feats : [{ i: 0 }]).map((_, idx) => mul(tx((theta && theta[idx]) || 0), up(PORT_OFF)));
-  return feats.map((x) => (x.kind === 'cone' ? mul(cornerFrame(model.geo, x.end.f), rot(theta[x.i] || 0)) : x.kind === 'port' ? mul(tx(theta[x.i] || 0), up(PORT_OFF)) : x.kind === 'cusp' ? horo(theta[x.i] || 0) : [1, 0, 0, 0, 1, 0, 0, 0, 1]));
+  return feats.map((x) => {
+    if (x.kind === 'cone') return mul(cornerFrame(model.geo, x.end.f), rot(theta[x.i] || 0));
+    if (x.kind === 'port') return mul(tx(theta[x.i] || 0), up(PORT_OFF));
+    if (x.kind === 'halfFunnel') {
+      const cut = x.end && x.end.c !== undefined ? model.st.cuts[x.end.c] : null;
+      const mid = cut ? 0.25 * cut.len : 0.6;
+      return mul(tx(mid + (theta[x.i] || 0)), up(PORT_OFF));
+    }
+    if (x.kind === 'cusp') return horo(theta[x.i] || 0);
+    return [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  });
 }
 
 /**

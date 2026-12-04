@@ -405,6 +405,11 @@ function extractTileFeats(geo, st, t) {
     } else if (em.isEdge) {
       const F = mul(getEven(), end.K), p = [F[2], F[5], F[8]];
       (edges || (edges = [])).push({ c: e.c, halfLenLim: em.halfLenLim, flip: det(F) < 0 ? 1 : 0, beside: apply(F, BESIDE), F, p });
+      if (st.mirrorDouble === 'half-funnel' && em.isOpen) {
+        const Fr = mul(Ma, end.K), qh = 0.25 * (end.len || 2.4);
+        const pr = apply(Fr, [Math.sinh(qh), 0, Math.cosh(qh)]);
+        (rows || (rows = [])).push({ c: e.c, s: det(Fr) < 0 ? 1 : 0, halfLenLim: em.halfLenLim, F: Fr, p: pr });
+      }
     }
     if (em.isTwinCone) {
       const Te = mul(getEven(), FLIP_X), E0 = em.end0;
@@ -479,7 +484,9 @@ export function scene(model, R, opts = null) {
     const nWaist = apply(V, [0, 1, 0]), nOpp = neg(nWaist);
     const tiles = elementaryTiles(geo, R);
     const lines = [elem === 'f*' ? { c: 1, n: nWaist, mirror: true } : elem === 'fx' ? { c: 1, n: nWaist, cross: true } : { c: 1, n: nWaist }];
-    const funnels = [{ c: 1, n: nWaist }, { c: 1, n: nOpp }];
+    const funnels = elem === 'ff'
+      ? [{ c: 1, s: 0, n: nOpp }, { c: 1, s: 1, n: nWaist }]
+      : [{ c: 1, n: nOpp }, { c: 1, n: nWaist }];
     const rows = [], edges = [], rungs = [];
     const rungH = Math.min(0.45, Math.max(0.18, 0.18 * L)), chH = Math.cosh(rungH), shH = Math.sinh(rungH);
     const seenK = new Set();

@@ -166,7 +166,7 @@ function ring(view, cuts, ends, R, hasParent) {
       out[0] = -55 * DEG; out[1] = 55 * DEG;
       return out;
     }
-    out[0] = 0; out[1] = Math.PI;
+    out[0] = -60 * DEG; out[1] = 120 * DEG;
     return out;
   }
   if (k === 3) { for (let i = 0; i < 3; i++) out[i] = Math.PI + (i * TAU) / 3; return out; }

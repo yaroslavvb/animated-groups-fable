@@ -70,7 +70,7 @@ export const marked = (n) => Number.isFinite(n) && n >= 2;
 /** Orders at or above this render as a clean ring (plus crisp integer badge when radius >= MARK_BADGE_R). */
 export const MARK_RING_MIN = 10;
 /** Minimum screen radius (px) at which an integer badge ('13', '30') is drawn inside/over a ring mark. */
-export const MARK_BADGE_R = 3.5;
+export const MARK_BADGE_R = 1.5;
 /** Does this order render as a ring (+ optional integer badge) instead of an n-gon? */
 export const isRingOrder = (n) => marked(n) && n >= MARK_RING_MIN;
 /** A triangle is drawn a little larger than the other polygons, a lens longer than it is wide (see markShape). */
@@ -121,20 +121,20 @@ export function markShape(path, n, x, y, r, ang) {
 export function markBadge(ctx, n, x, y, r, ink, bg = null) {
   if (!isRingOrder(n) || !(r >= MARK_BADGE_R)) return false;
   const label = String(Math.round(n));
-  const br = Math.max(r * 1.45, label.length >= 2 ? 6.6 : 5.6);
+  const br = Math.max(r * 1.85, label.length >= 2 ? 7.8 : 6.4);
   ctx.save();
   ctx.beginPath();
   ctx.arc(x, y, br, 0, TAU);
   if (bg) { ctx.fillStyle = bg; ctx.fill(); }
   ctx.strokeStyle = ink;
-  ctx.lineWidth = Math.max(1.1, Math.min(1.6, r * 0.28));
+  ctx.lineWidth = Math.max(1.15, Math.min(1.55, r * 0.28));
   ctx.stroke();
   ctx.fillStyle = ink;
-  const fontPx = Math.max(7, Math.min(10.5, br * (label.length >= 2 ? 1.15 : 1.35)));
+  const fontPx = Math.max(7.2, Math.min(10.5, br * (label.length >= 2 ? 0.92 : 1.15)));
   ctx.font = `600 ${fontPx.toFixed(1)}px system-ui, -apple-system, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(label, x, y + 0.4);
+  ctx.fillText(label, x, y + 0.45);
   ctx.restore();
   return true;
 }
