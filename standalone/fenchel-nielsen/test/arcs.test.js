@@ -118,3 +118,13 @@ test('the half-plane\'s and the Klein disc\'s blur takes each pixel\'s moments a
   assert.match(src, /\(float\(j\) \+ ph\) \* invN/);
   assert.doesNotMatch(src, /\(float\(j\) \+ 0\.5\) \* invN/);
 });
+
+test('the half-plane\'s and the Klein disc\'s blur averages in linear light with premultiplied-alpha preservation', async () => {
+  const { FLOW_CHART_SHADER: src } = await import('../src/chain-gl.js');
+  assert.match(src, /vec3 srgbToLin\(vec3 c\)/);
+  assert.match(src, /vec3 linToSrgb\(vec3 c\)/);
+  assert.match(src, /vec4 sampleLin\(vec2 uv\)/);
+  assert.match(src, /vec4 encodePremul\(vec4 lin\)/);
+  assert.match(src, /acc \+= sampleLin\(/);
+  assert.match(src, /encodePremul\(/);
+});

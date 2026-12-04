@@ -7,11 +7,18 @@
 // When `motion` is provided (2-frame 60 Hz shutter), renders sharp into an FBO (or uploads a 2D print canvas) and
 // applies the 2-pass exact Lie-group flow blur (`FLOW_HYP_FS` / `FLOW_CHART_FS` or periodic `FLOW_PLANE_FS`) to screen.
 
+<<<<<<< HEAD
 import { createFlowBlurPass, psuMaxTravel, eMaxTravelPx, genDelta } from '../../two-features-two-handles/src/motion-60hz.js';
 import { subdivideH2, subdivideE2 } from './smooth.js';
 import { markRadius, marked, markAngle, MARK_UNIT, MARK_FADE } from './marks.js';
 import { chartGeom, projectInto, scaleMax, markAngleChart, projectIdeal } from './chart.js';
 import { discLine } from './arcs.js';
+=======
+import { createFlowBlurPass, psuMaxTravel, eMaxTravelPx, genDelta, SRGB_LINEAR_GLSL } from '../../two-features-two-handles/src/motion-60hz.js';
+import { subdivideH2 } from './smooth.js';
+import { markRadius, marked, MARK_UNIT, MARK_FADE } from './marks.js';
+import { chartGeom, project, scaleMax, markAngleChart } from './chart.js';
+>>>>>>> 866d34e2 (WebGL2 linear-light flow blur, LOD culling stability, and target pre-allocation)
 
 const GROUND_VS = `#version 300 es
 precision highp float;
@@ -825,6 +832,7 @@ out vec4 o;
 vec4 sampleSrc(vec2 uv) {
   return texture(uSrc, uSrcFlipY > 0.5 ? vec2(uv.x, 1.0 - uv.y) : uv);
 }
+${SRGB_LINEAR_GLSL}
 
 vec4 labExp(float tau) {
   float d = uLabGen.w * tau * tau;
@@ -896,11 +904,11 @@ void main() {
     vec2 wj = labApply(labExp(tau), w);
     vec2 posj = discToChartCss(wj);
     if (uChart == 2 || (posj.x >= 0.0 && posj.x <= uCssSize.x && posj.y >= uUhp.x && posj.y <= uCssSize.y)) {
-      acc += sampleSrc(clamp(posj / uCssSize, vec2(0.0), vec2(1.0)));
+      acc += sampleLin(clamp(posj / uCssSize, vec2(0.0), vec2(1.0)));
       wSum += 1.0;
     }
   }
-  o = wSum > 0.0 ? acc / wSum : sampleSrc(uv0);
+  o = wSum > 0.0 ? encodePremul(acc / wSum) : sampleSrc(uv0);
 }`;
 
 /** The half-plane's and the Klein disc's blur shader, as it is compiled (for the tests). */
@@ -1806,7 +1814,7 @@ export function createChainGL(overlayCanvas) {
 
     // 3. Chainmail ribbons tier by tier (last cone point lowest)
     const hasRims = !!(rims && rims.length);
-    const cullPxMin = 0.9 + 1.8 * lod;
+    const cullPxMin = 0.9;
     const hiPxMin = 1.8 + 2.4 * lod;
     const isDisc = !isEuclid && G.chartId === 0;
     const isKlein = !isEuclid && G.chartId === 2;
@@ -1973,7 +1981,7 @@ export function createChainGL(overlayCanvas) {
       ensureConeCap(cones.length);
       let count = 0;
       const bigList = [];
-      const coneMinR = 0.9 + 0.8 * lod;
+      const coneMinR = 0.9;
       const shapeOf = (c, r, o) => {
         const nn = orders ? orders[c.f] : 0;
         if (!marked(nn) || r < 1.6 || !c.T) { coneBuf[o + 12] = 0; coneBuf[o + 13] = 0; return; }
@@ -2511,10 +2519,23 @@ export function createChainGL(overlayCanvas) {
       lastArgs = args;
       return drawFrame(args);
     },
-    prepare2DTargets(w, h, fullW = w, fullH = h, dpr = poolDpr) {
+    prepare2DTargets(w, h, fullW = w, fullH = h, dpr = poolDpr, patSizes = null) {
       if (ready && !lost) {
         if (fullW >= 2 && fullH >= 2) ensureDrsPools(fullW, fullH, dpr);
-        if (w >= 2 && h >= 2) {
+        if (Array.isArray(patSizes) && patSizes.length) {
+          if (flowBlur && flowBlur.prepareUploadSizes) flowBlur.prepareUploadSizes(patSizes);
+          else if (flowBlur && flowBlur.prepareTargets && w >= 2 && h >= 2) flowBlur.prepareTargets(w, h);
+          let idx = 0;
+          for (let i = 0; i < patSizes.length; i++) {
+            const pair = patSizes[i];
+            if (!pair) continue;
+            const sw = Math.round(pair[0]);
+            const sh = Math.round(pair[1]);
+            if (sw >= 2 && sh >= 2) {
+              ensureChartSlot(chartUploadSlots, idx++, sw, sh, true);
+            }
+          }
+        } else if (w >= 2 && h >= 2) {
           if (flowBlur && flowBlur.prepareUploadTiers) flowBlur.prepareUploadTiers(w, h, [1.0, 0.78, 0.60]);
           else if (flowBlur && flowBlur.prepareTargets) flowBlur.prepareTargets(w, h);
           const patScales = [1.0, 0.78, 0.60];

@@ -65,15 +65,35 @@ void main() {
 }`;
 const FULL_VS = `#version 300 es
 void main() { gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0.0, 1.0); }`;
+const SRGB_GLSL = `
+vec3 srgbToLin(vec3 c) {
+  c = max(c, vec3(0.0));
+  return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, lessThanEqual(c, vec3(0.04045)));
+}
+vec3 linToSrgb(vec3 c) {
+  c = max(c, vec3(0.0));
+  return clamp(mix(1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, 12.92 * c, lessThanEqual(c, vec3(0.0031308))), 0.0, 1.0);
+}
+vec4 toLinPremul(vec4 t) {
+  if (t.a <= 1e-4) return vec4(0.0, 0.0, 0.0, t.a);
+  return vec4(srgbToLin(clamp(t.rgb / t.a, 0.0, 1.0)) * t.a, t.a);
+}
+vec4 encodePremul(vec4 lin) {
+  if (lin.a <= 1e-4) return vec4(0.0);
+  float a = clamp(lin.a, 0.0, 1.0);
+  return vec4(linToSrgb(clamp(lin.rgb / lin.a, 0.0, 1.0)) * a, a);
+}`;
 const ADD_FS = `#version 300 es
 precision highp float;
 uniform highp sampler2D uSrc; out vec4 o;
-void main() { o = texelFetch(uSrc, ivec2(gl_FragCoord.xy), 0); }`;
+${SRGB_GLSL}
+void main() { o = toLinPremul(texelFetch(uSrc, ivec2(gl_FragCoord.xy), 0)); }`;
 const GATHER_FS = `#version 300 es
 precision highp float;
 uniform highp sampler2D uSrc; uniform highp sampler2D uWay;
-uniform vec2 uInv; uniform vec2 uSmall; uniform vec2 uSpan; uniform int uTaps; uniform float uScale;
+uniform vec2 uInv; uniform vec2 uSmall; uniform vec2 uSpan; uniform int uTaps; uniform float uScale; uniform int uLinear;
 out vec4 o;
+${SRGB_GLSL}
 vec2 wayAt(ivec2 p) {
   vec4 t = texelFetch(uWay, p, 0);
   vec2 u = floor(t.xz * 255.0 + 0.5) * 256.0 + floor(t.yw * 255.0 + 0.5);
@@ -90,14 +110,19 @@ void main() {
     float l = dot(di, di);
     if (l > best) { best = l; d = di; }
   }
-  if (best < 0.0025) { o = texture(uSrc, px * uInv) * uScale; return; }
+  if (best < 0.0025) {
+    vec4 t = texture(uSrc, px * uInv) * uScale;
+    o = uLinear == 1 ? encodePremul(t) : t;
+    return;
+  }
   vec4 acc = vec4(0.0);
   float n = float(uTaps);
   for (int i = 0; i < 16; i++) {
     if (i >= uTaps) break;
-    acc += texture(uSrc, (px + mix(uSpan.x, uSpan.y, (float(i) + 0.5) / n) * d) * uInv);
+    vec4 t = texture(uSrc, (px + mix(uSpan.x, uSpan.y, (float(i) + 0.5) / n) * d) * uInv);
+    acc += uLinear == 1 ? t : toLinPremul(t);
   }
-  o = acc * (uScale / n);
+  o = encodePremul(acc * (uScale / n));
 }`;
 
 /**
@@ -303,6 +328,7 @@ export function createBlur3(gl, compile) {
     gl.uniform2f(u.uInv, 1 / B.w, 1 / B.h); gl.uniform2f(u.uSmall, sw / B.w, sh / B.h);
     // (each of the K moments stands in the middle of its own K-th of the exposure: half a gap to either side)
     gl.uniform2f(u.uSpan, -0.5 / K, 0.5 / K); gl.uniform1f(u.uScale, 1 / K);
+    gl.uniform1i(u.uLinear, small && K >= 2 ? 1 : 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, way);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, !small ? shot : K < 2 ? little : sum);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

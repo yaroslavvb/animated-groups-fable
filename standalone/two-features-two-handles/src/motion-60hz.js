@@ -488,6 +488,32 @@ void main() {
   gl_Position = vec4(x, y, 0.0, 1.0);
 }`;
 
+export const SRGB_LINEAR_GLSL = `
+vec3 srgbToLin(vec3 c) {
+  c = max(c, vec3(0.0));
+  vec3 lo = c / 12.92;
+  vec3 hi = pow((c + 0.055) / 1.055, vec3(2.4));
+  return mix(hi, lo, lessThanEqual(c, vec3(0.04045)));
+}
+vec3 linToSrgb(vec3 c) {
+  c = max(c, vec3(0.0));
+  vec3 lo = 12.92 * c;
+  vec3 hi = 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055;
+  return clamp(mix(hi, lo, lessThanEqual(c, vec3(0.0031308))), 0.0, 1.0);
+}
+vec4 sampleLin(vec2 uv) {
+  vec4 t = sampleSrc(uv);
+  if (t.a <= 1e-4) return vec4(0.0, 0.0, 0.0, t.a);
+  vec3 rgb = srgbToLin(clamp(t.rgb / t.a, 0.0, 1.0));
+  return vec4(rgb * t.a, t.a);
+}
+vec4 encodePremul(vec4 lin) {
+  if (lin.a <= 1e-4) return vec4(0.0);
+  vec3 rgb = linToSrgb(clamp(lin.rgb / lin.a, 0.0, 1.0));
+  float a = clamp(lin.a, 0.0, 1.0);
+  return vec4(rgb * a, a);
+}`;
+
 // Hyperbolic Poincaré disc flow blur: exact exp(tau X) w in PSU(1,1).
 // Operates in Y-up CSS pixels so Pass 2 upscales directly from targetW x targetH to native canvas size.
 const FLOW_HYP_FS = `#version 300 es
@@ -507,6 +533,7 @@ out vec4 o;
 vec4 sampleSrc(vec2 uv) {
   return texture(uSrc, uSrcFlipY > 0.5 ? vec2(uv.x, 1.0 - uv.y) : uv);
 }
+${SRGB_LINEAR_GLSL}
 
 vec4 labExp(float tau) {
   float d = uLabGen.w * tau * tau;
@@ -551,9 +578,9 @@ void main() {
     float tau = mix(uLabSpan.x, uLabSpan.y, (float(j) + ph) * invN) * g;
     vec2 wj = labApply(labExp(tau), w);
     vec2 uvj = (uRect.xy + wj * uRect.z) / uCssSize;
-    acc += sampleSrc(uvj);
+    acc += sampleLin(uvj);
   }
-  o = acc * invN;
+  o = encodePremul(acc * invN);
 }`;
 
 // Euclidean SE(2) plane flow blur with exact 2D (2222 / wallpaper) or 1D (frieze) lattice wrap.
@@ -576,6 +603,7 @@ out vec4 o;
 vec4 sampleSrc(vec2 uv) {
   return texture(uSrc, uSrcFlipY > 0.5 ? vec2(uv.x, 1.0 - uv.y) : uv);
 }
+${SRGB_LINEAR_GLSL}
 
 vec2 moveP(float tau, vec2 w) {
   float th = 2.0 * uLabGen.x * tau;
@@ -626,11 +654,11 @@ void main() {
     vec2 pos = wrapPos(uRect.xy + wj * uRect.z, mode);
     if (mode > 0.5 || (pos.x >= 0.0 && pos.x <= uCssSize.x && pos.y >= 0.0 && pos.y <= uCssSize.y)) {
       vec2 uvj = clamp(pos / uCssSize, vec2(0.0), vec2(1.0));
-      acc += sampleSrc(uvj);
+      acc += sampleLin(uvj);
       wSum += 1.0;
     }
   }
-  o = wSum > 0.0 ? acc / wSum : sampleSrc(uv0);
+  o = wSum > 0.0 ? encodePremul(acc / wSum) : sampleSrc(uv0);
 }`;
 
 // Spherical SO(3) orthographic hemisphere flow blur via Rodrigues rotation.
@@ -651,6 +679,7 @@ out vec4 o;
 vec4 sampleSrc(vec2 uv) {
   return texture(uSrc, uSrcFlipY > 0.5 ? vec2(uv.x, 1.0 - uv.y) : uv);
 }
+${SRGB_LINEAR_GLSL}
 
 vec3 rotVec(vec3 p, float tau) {
   float speed = uLabGen.w;
@@ -688,11 +717,11 @@ void main() {
     vec3 pj = rotVec(p0, tau);
     if (pj.z > 0.01) {
       vec2 uvj = clamp((uRect.xy + pj.xy * uRect.z) / uCssSize, vec2(0.0), vec2(1.0));
-      acc += sampleSrc(uvj);
+      acc += sampleLin(uvj);
       wSum += 1.0;
     }
   }
-  o = wSum > 0.0 ? acc / wSum : sampleSrc(uv0);
+  o = wSum > 0.0 ? encodePremul(acc / wSum) : sampleSrc(uv0);
 }`;
 
 /**
@@ -911,6 +940,20 @@ export function createFlowBlurPass(gl) {
         ensureSlot(uploadSlots, i, Math.round(baseW * scales[i]), Math.round(baseH * scales[i]));
       }
       return true;
+    },
+    prepareUploadSizes(sizes) {
+      if (!ok || !Array.isArray(sizes) || !sizes.length) return null;
+      let idx = 0;
+      for (let i = 0; i < sizes.length; i++) {
+        const pair = sizes[i];
+        if (!pair) continue;
+        const w = Math.round(pair[0]);
+        const h = Math.round(pair[1]);
+        if (w >= 2 && h >= 2) {
+          ensureSlot(uploadSlots, idx++, w, h);
+        }
+      }
+      return idx > 0;
     },
     beginSharpTier(tierIdx = 0) {
       if (!ok || !slots[tierIdx]) return null;

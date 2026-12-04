@@ -299,4 +299,15 @@ describe('one-pass blur: each pixel its own places along the way', async () => {
       assert.match(src, /precision highp float;/, `${name}: the noise needs the precision`);
     }
   });
+
+  it('all three shaders average in linear light with premultiplied-alpha preservation', () => {
+    for (const [name, src] of Object.entries({ hyp: FLOW_FS.hyp, plane: FLOW_FS.plane, sphere: FLOW_FS.sphere })) {
+      assert.match(src, /vec3 srgbToLin\(vec3 c\)/, `${name}: srgbToLin helper`);
+      assert.match(src, /vec3 linToSrgb\(vec3 c\)/, `${name}: linToSrgb helper`);
+      assert.match(src, /vec4 sampleLin\(vec2 uv\)/, `${name}: sampleLin helper`);
+      assert.match(src, /vec4 encodePremul\(vec4 lin\)/, `${name}: encodePremul helper`);
+      assert.match(src, /acc \+= sampleLin\(/, `${name}: accumulates linear-light samples`);
+      assert.match(src, /encodePremul\(/, `${name}: encodes premultiplied sRGB output`);
+    }
+  });
 });
