@@ -4149,7 +4149,49 @@ section('Fluid print', async () => {
     );
     await ic.close();
   }
-}, 22);
+
+  {
+    const { ctx: ic2, page: I2 } = await open({ viewport: { width: 834, height: 1194 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=23∞&chart=uhp&print=fluid', true, true);
+    await I2.waitForFunction(() => window.fn && window.fn.fluid().ready && window.fn.fluid().active && window.fn.fluid().stepCount >= 40);
+    const m23 = await I2.evaluate(() => {
+      const fl = window.fn.fluid();
+      const gl = document.querySelector('.fluid-gl')?.getContext('webgl2');
+      const s = window.fn.shot();
+      const w = s.w;
+      const h = Math.floor(s.data.length / 4 / w);
+      const y0 = Math.floor(0.12 * h);
+      const y1 = Math.floor(0.62 * h);
+      const x0 = Math.floor(0.10 * w);
+      const x1 = Math.floor(0.90 * w);
+      const grads = [];
+      let inkedPx = 0;
+      for (let y = y0; y < y1; y++) {
+        for (let x = x0; x < x1 - 1; x++) {
+          const p = (y * w + x) * 4;
+          const q = (y * w + x + 1) * 4;
+          grads.push(Math.abs(s.data[p] - s.data[q]) + Math.abs(s.data[p + 1] - s.data[q + 1]) + Math.abs(s.data[p + 2] - s.data[q + 2]));
+          const mx = Math.max(s.data[p], s.data[p + 1], s.data[p + 2]);
+          const mn = Math.min(s.data[p], s.data[p + 1], s.data[p + 2]);
+          if (mx - mn > 16) inkedPx++;
+        }
+      }
+      grads.sort((a, b) => a - b);
+      return {
+        domHalfX: fl.domHalf ? fl.domHalf[0] : 1,
+        glErr: gl ? gl.getError() : -1,
+        inkPct: (100 * inkedPx) / Math.max(1, grads.length),
+        p95Grad: grads[Math.floor(0.95 * grads.length)] || 0,
+        p99Grad: grads[Math.floor(0.99 * grads.length)] || 0,
+      };
+    });
+    ok(
+      m23.glErr === 0 && m23.domHalfX < 0.35 && m23.inkPct >= 8 && m23.p95Grad >= 8 && m23.p99Grad >= 20,
+      '23∞ iPad UHP Fluid uses tight domain box and stays crisp across the middle fluid',
+      `(domHalfX=${m23.domHalfX.toFixed(3)}, ink=${m23.inkPct.toFixed(1)}%, p95=${m23.p95Grad}, p99=${m23.p99Grad}, glErr=${m23.glErr})`,
+    );
+    await ic2.close();
+  }
+}, 26);
 
 // ---- dark
 section('dark', async () => {

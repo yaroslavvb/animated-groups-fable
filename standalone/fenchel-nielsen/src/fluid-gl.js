@@ -39,8 +39,14 @@ vec3 e2Vec(vec2 z) {
 float mdot(vec3 a, vec3 b) {
   return a.x * b.x + a.y * b.y - a.z * b.z;
 }
-float lamH(vec2 uv, float rBox) {
-  vec2 z = (uv * 2.0 - 1.0) * rBox;
+vec2 uvToZ(vec2 uv, vec2 domCenter, vec2 domHalf) {
+  return domCenter + (uv * 2.0 - 1.0) * domHalf;
+}
+vec2 zToUv(vec2 z, vec2 domCenter, vec2 domHalf) {
+  return clamp((z - domCenter) / (2.0 * domHalf) + 0.5, 0.001, 0.999);
+}
+float lamH(vec2 uv, vec2 domCenter, vec2 domHalf) {
+  vec2 z = uvToZ(uv, domCenter, domHalf);
   float r2 = min(dot(z, z), 0.985);
   return 2.0 / (1.0 - r2);
 }`;
@@ -59,14 +65,15 @@ precision highp int;
 ` + WALL_UBO_GLSL + `
 uniform int uWallCount;
 uniform int uMaxFoldSteps;
-uniform float uRbox;
+uniform vec2 uDomCenter;
+uniform vec2 uDomHalf;
 uniform int uRes;
 uniform int uIsVel;
 out vec4 o;
 ` + HYP_GLSL + `
 void main() {
   vec2 uv = gl_FragCoord.xy / float(uRes);
-  vec2 z = (uv * 2.0 - 1.0) * uRbox;
+  vec2 z = uvToZ(uv, uDomCenter, uDomHalf);
   float r2 = dot(z, z);
   if (r2 >= 0.996) {
     z *= inversesqrt(r2) * sqrt(0.996);
@@ -102,7 +109,7 @@ void main() {
       return;
     }
     vec2 zIn = toDisc(q);
-    vec2 uvIn = clamp(zIn / (2.0 * uRbox) + 0.5, 0.001, 0.999);
+    vec2 uvIn = zToUv(zIn, uDomCenter, uDomHalf);
     o = vec4(uvIn, 0.0, 0.0);
     return;
   }
@@ -111,7 +118,7 @@ void main() {
     return;
   }
   vec2 zIn = toDisc(q);
-  vec2 uvIn = clamp(zIn / (2.0 * uRbox) + 0.5, 0.001, 0.999);
+  vec2 uvIn = zToUv(zIn, uDomCenter, uDomHalf);
   vec3 w1 = Mfold * e1Vec(z);
   float c0 = mdot(w1, e1Vec(zIn));
   float s0 = mdot(w1, e2Vec(zIn));
@@ -127,8 +134,10 @@ precision highp int;
 uniform sampler2D uSrc;
 uniform int uWallCount;
 uniform int uMaxFoldSteps;
-uniform float uNewRbox;
-uniform float uOldRbox;
+uniform vec2 uNewDomCenter;
+uniform vec2 uNewDomHalf;
+uniform vec2 uOldDomCenter;
+uniform vec2 uOldDomHalf;
 uniform int uRes;
 uniform int uIsVel;
 uniform mat3 uRemapM;
@@ -136,7 +145,7 @@ out vec4 o;
 ` + HYP_GLSL + `
 void main() {
   vec2 uv = gl_FragCoord.xy / float(uRes);
-  vec2 zNew = (uv * 2.0 - 1.0) * uNewRbox;
+  vec2 zNew = uvToZ(uv, uNewDomCenter, uNewDomHalf);
   float r2 = dot(zNew, zNew);
   if (r2 >= 0.996) {
     zNew *= inversesqrt(r2) * sqrt(0.996);
@@ -167,7 +176,7 @@ void main() {
     detSign *= uWallW[best].w;
   }
   vec2 zOld = toDisc(q);
-  vec2 uvOld = clamp(zOld / (2.0 * uOldRbox) + 0.5, 0.001, 0.999);
+  vec2 uvOld = zToUv(zOld, uOldDomCenter, uOldDomHalf);
   if (uIsVel == 0) {
     o = texture(uSrc, uvOld);
     return;
@@ -188,7 +197,8 @@ precision highp int;
 uniform sampler2D uTarget;
 uniform int uMode;
 uniform int uRes;
-uniform float uRbox;
+uniform vec2 uDomCenter;
+uniform vec2 uDomHalf;
 uniform vec2 uE1;
 uniform vec2 uE2;
 uniform vec3 uSplatQ[12];
@@ -202,9 +212,10 @@ out vec4 o;
 void main() {
   vec2 uv = gl_FragCoord.xy / float(uRes);
   vec2 vel = texture(uTarget, uv).xy;
+  float avgH = 0.5 * (uDomHalf.x + uDomHalf.y);
   float texSize = uMode == 1
     ? max(length(uE1), length(uE2)) / float(uRes)
-    : (2.0 * uRbox / float(uRes)) * lamH(uv, uRbox);
+    : (2.0 * avgH / float(uRes)) * lamH(uv, uDomCenter, uDomHalf);
   float rEff = max(uSplatRadius, 1.15 * texSize);
   float r2Inv = 1.0 / max(1e-6, rEff * rEff);
   if (uMode == 1) {
@@ -218,7 +229,7 @@ void main() {
     float w2 = exp(-dot(d2, d2) * r2Inv);
     vel += (w1 - w2) * uSplatVelE;
   } else {
-    vec2 z = (uv * 2.0 - 1.0) * uRbox;
+    vec2 z = uvToZ(uv, uDomCenter, uDomHalf);
     if (dot(z, z) < 0.996) {
       vec3 q = fromDisc(z);
       for (int i = 0; i < 12; i++) {
@@ -241,7 +252,8 @@ precision highp int;
 uniform sampler2D uTarget;
 uniform int uMode;
 uniform int uRes;
-uniform float uRbox;
+uniform vec2 uDomCenter;
+uniform vec2 uDomHalf;
 uniform vec2 uE1;
 uniform vec2 uE2;
 uniform vec3 uSplatQ[12];
@@ -254,9 +266,10 @@ out vec4 o;
 void main() {
   vec2 uv = gl_FragCoord.xy / float(uRes);
   vec3 col = texture(uTarget, uv).rgb;
+  float avgH = 0.5 * (uDomHalf.x + uDomHalf.y);
   float texSize = uMode == 1
     ? max(length(uE1), length(uE2)) / float(uRes)
-    : (2.0 * uRbox / float(uRes)) * lamH(uv, uRbox);
+    : (2.0 * avgH / float(uRes)) * lamH(uv, uDomCenter, uDomHalf);
   float rEff = max(uSplatRadius, 0.85 * texSize);
   float r2Inv = 1.0 / max(1e-6, rEff * rEff);
   float wSum = 0.0;
@@ -271,7 +284,7 @@ void main() {
     float w2 = exp(-dot(d2, d2) * r2Inv);
     wSum = min(1.2, w1 + w2);
   } else {
-    vec2 z = (uv * 2.0 - 1.0) * uRbox;
+    vec2 z = uvToZ(uv, uDomCenter, uDomHalf);
     if (dot(z, z) < 0.996) {
       vec3 q = fromDisc(z);
       for (int i = 0; i < 12; i++) {
@@ -349,7 +362,8 @@ precision highp int;
 uniform sampler2D uVelocity;
 uniform int uMode;
 uniform int uRes;
-uniform float uRbox;
+uniform vec2 uDomCenter;
+uniform vec2 uDomHalf;
 uniform vec4 uInv;
 out vec4 o;
 ` + HYP_GLSL + `
@@ -368,12 +382,15 @@ void main() {
     float dvx_dy = uInv.y * dvdu.x + uInv.w * dvdv.x;
     curl = dvy_dx - dvx_dy;
   } else {
-    float lL = lamH(uv - vec2(h, 0.0), uRbox);
-    float lR = lamH(uv + vec2(h, 0.0), uRbox);
-    float lB = lamH(uv - vec2(0.0, h), uRbox);
-    float lT = lamH(uv + vec2(0.0, h), uRbox);
-    float lC = lamH(uv, uRbox);
-    curl = 0.5 * ((lR * vR.y - lL * vL.y) - (lT * vT.x - lB * vB.x)) / (lC * lC);
+    float lL = lamH(uv - vec2(h, 0.0), uDomCenter, uDomHalf);
+    float lR = lamH(uv + vec2(h, 0.0), uDomCenter, uDomHalf);
+    float lB = lamH(uv - vec2(0.0, h), uDomCenter, uDomHalf);
+    float lT = lamH(uv + vec2(0.0, h), uDomCenter, uDomHalf);
+    float lC = lamH(uv, uDomCenter, uDomHalf);
+    float avgH = 0.5 * (uDomHalf.x + uDomHalf.y);
+    float sx = avgH / max(1e-4, uDomHalf.x);
+    float sy = avgH / max(1e-4, uDomHalf.y);
+    curl = 0.5 * (sx * (lR * vR.y - lL * vL.y) - sy * (lT * vT.x - lB * vB.x)) / (lC * lC);
   }
   o = vec4(curl, 0.0, 0.0, 1.0);
 }`;
@@ -385,6 +402,7 @@ uniform sampler2D uVelocity;
 uniform sampler2D uCurl;
 uniform int uMode;
 uniform int uRes;
+uniform vec2 uDomHalf;
 uniform vec4 uInv;
 uniform float uCurlStrength;
 uniform float uDt;
@@ -400,6 +418,9 @@ void main() {
   vec2 grad = 0.5 * vec2(cR - cL, cT - cB);
   if (uMode == 1) {
     grad = vec2(uInv.x * grad.x + uInv.z * grad.y, uInv.y * grad.x + uInv.w * grad.y);
+  } else {
+    float avgH = 0.5 * (uDomHalf.x + uDomHalf.y);
+    grad *= vec2(avgH / max(1e-4, uDomHalf.x), avgH / max(1e-4, uDomHalf.y));
   }
   vec2 force = vec2(grad.y, -grad.x);
   float len = length(force);
@@ -417,7 +438,8 @@ precision highp int;
 uniform sampler2D uVelocity;
 uniform int uMode;
 uniform int uRes;
-uniform float uRbox;
+uniform vec2 uDomCenter;
+uniform vec2 uDomHalf;
 uniform vec4 uInv;
 out vec4 o;
 ` + HYP_GLSL + `
@@ -436,11 +458,14 @@ void main() {
     float vTv = uInv.z * vT.x + uInv.w * vT.y;
     div = 0.5 * ((uR - uL) + (vTv - vBv));
   } else {
-    float lL = lamH(uv - vec2(h, 0.0), uRbox);
-    float lR = lamH(uv + vec2(h, 0.0), uRbox);
-    float lB = lamH(uv - vec2(0.0, h), uRbox);
-    float lT = lamH(uv + vec2(0.0, h), uRbox);
-    div = 0.5 * ((lR * vR.x - lL * vL.x) + (lT * vT.y - lB * vB.y));
+    float lL = lamH(uv - vec2(h, 0.0), uDomCenter, uDomHalf);
+    float lR = lamH(uv + vec2(h, 0.0), uDomCenter, uDomHalf);
+    float lB = lamH(uv - vec2(0.0, h), uDomCenter, uDomHalf);
+    float lT = lamH(uv + vec2(0.0, h), uDomCenter, uDomHalf);
+    float avgH = 0.5 * (uDomHalf.x + uDomHalf.y);
+    float sx = avgH / max(1e-4, uDomHalf.x);
+    float sy = avgH / max(1e-4, uDomHalf.y);
+    div = 0.5 * (sx * (lR * vR.x - lL * vL.x) + sy * (lT * vT.y - lB * vB.y));
   }
   o = vec4(div, 0.0, 0.0, 1.0);
 }`;
@@ -465,6 +490,7 @@ uniform sampler2D uDivergence;
 uniform sampler2D uFoldSim;
 uniform int uMode;
 uniform int uRes;
+uniform vec2 uDomHalf;
 uniform vec3 uGinv;
 out vec4 o;
 void main() {
@@ -496,7 +522,13 @@ void main() {
   float pB = texture(uPressure, uv - vec2(0.0, h)).x;
   float pT = texture(uPressure, uv + vec2(0.0, h)).x;
   float div = texelFetch(uDivergence, ij, 0).x;
-  o = vec4(0.25 * (pL + pR + pB + pT - div), 0.0, 0.0, 1.0);
+  float avgH = 0.5 * (uDomHalf.x + uDomHalf.y);
+  float sx = avgH / max(1e-4, uDomHalf.x);
+  float sy = avgH / max(1e-4, uDomHalf.y);
+  float sx2 = sx * sx;
+  float sy2 = sy * sy;
+  float p = (sx2 * (pL + pR) + sy2 * (pB + pT) - div) / max(1e-6, 2.0 * (sx2 + sy2));
+  o = vec4(p, 0.0, 0.0, 1.0);
 }`;
 
 const GRAD_SUB_FS = `#version 300 es
@@ -506,7 +538,8 @@ uniform sampler2D uPressure;
 uniform sampler2D uVelocity;
 uniform int uMode;
 uniform int uRes;
-uniform float uRbox;
+uniform vec2 uDomCenter;
+uniform vec2 uDomHalf;
 uniform vec4 uInv;
 out vec4 o;
 ` + HYP_GLSL + `
@@ -522,7 +555,9 @@ void main() {
   if (uMode == 1) {
     vel -= vec2(uInv.x * grad.x + uInv.z * grad.y, uInv.y * grad.x + uInv.w * grad.y);
   } else {
-    vel -= grad / lamH(uv, uRbox);
+    float avgH = 0.5 * (uDomHalf.x + uDomHalf.y);
+    vec2 scaledGrad = vec2(grad.x * (avgH / max(1e-4, uDomHalf.x)), grad.y * (avgH / max(1e-4, uDomHalf.y)));
+    vel -= scaledGrad / lamH(uv, uDomCenter, uDomHalf);
   }
   o = vec4(vel, 0.0, 1.0);
 }`;
@@ -533,7 +568,8 @@ precision highp int;
 uniform sampler2D uVelocity;
 uniform int uMode;
 uniform int uRes;
-uniform float uRbox;
+uniform vec2 uDomCenter;
+uniform vec2 uDomHalf;
 uniform vec4 uInv;
 uniform float uDt;
 uniform float uDissip;
@@ -547,8 +583,8 @@ void main() {
     vec2 vUv = vec2(uInv.x * vel.x + uInv.y * vel.y, uInv.z * vel.x + uInv.w * vel.y);
     uvPrev = uv - uDt * vUv;
   } else {
-    float lC = lamH(uv, uRbox);
-    uvPrev = clamp(uv - (uDt / (2.0 * uRbox * lC)) * vel, 0.001, 0.999);
+    float lC = lamH(uv, uDomCenter, uDomHalf);
+    uvPrev = clamp(uv - (uDt / (2.0 * uDomHalf * lC)) * vel, 0.001, 0.999);
   }
   vec2 outV = uDissip * texture(uVelocity, uvPrev).xy;
   o = vec4(outV, 0.0, 1.0);
@@ -561,7 +597,8 @@ uniform sampler2D uVelocity;
 uniform sampler2D uDye;
 uniform int uMode;
 uniform int uRes;
-uniform float uRbox;
+uniform vec2 uDomCenter;
+uniform vec2 uDomHalf;
 uniform vec4 uInv;
 uniform float uDt;
 uniform float uDissip;
@@ -575,11 +612,64 @@ void main() {
     vec2 vUv = vec2(uInv.x * vel.x + uInv.y * vel.y, uInv.z * vel.x + uInv.w * vel.y);
     uvPrev = uv - uDt * vUv;
   } else {
-    float lC = lamH(uv, uRbox);
-    uvPrev = clamp(uv - (uDt / (2.0 * uRbox * lC)) * vel, 0.001, 0.999);
+    float lC = lamH(uv, uDomCenter, uDomHalf);
+    uvPrev = clamp(uv - (uDt / (2.0 * uDomHalf * lC)) * vel, 0.001, 0.999);
   }
   vec3 outC = uDissip * texture(uDye, uvPrev).rgb;
   o = vec4(outC, 1.0);
+}`;
+
+const MACCORMACK_DYE_FS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uVelocity;
+uniform sampler2D uDye;
+uniform sampler2D uDyeHat;
+uniform int uMode;
+uniform int uRes;
+uniform vec2 uDomCenter;
+uniform vec2 uDomHalf;
+uniform vec4 uInv;
+uniform float uDt;
+uniform float uDissip;
+out vec4 o;
+` + HYP_GLSL + `
+ivec2 sampleIdx(ivec2 c, int mode, int res) {
+  if (mode == 1) {
+    return c - res * ivec2(floor(vec2(c) / float(res)));
+  }
+  return clamp(c, ivec2(0), ivec2(res - 1));
+}
+void main() {
+  ivec2 ij = ivec2(gl_FragCoord.xy);
+  vec2 uv = gl_FragCoord.xy / float(uRes);
+  vec2 vel = texture(uVelocity, uv).xy;
+  vec2 stepUv;
+  if (uMode == 1) {
+    stepUv = uDt * vec2(uInv.x * vel.x + uInv.y * vel.y, uInv.z * vel.x + uInv.w * vel.y);
+  } else {
+    float lC = lamH(uv, uDomCenter, uDomHalf);
+    stepUv = (uDt / (2.0 * uDomHalf * lC)) * vel;
+  }
+  vec2 uvBack = uMode == 1 ? (uv - stepUv) : clamp(uv - stepUv, 0.001, 0.999);
+  vec2 uvFwd = uMode == 1 ? (uv + stepUv) : clamp(uv + stepUv, 0.001, 0.999);
+
+  vec3 phi0 = texelFetch(uDye, ij, 0).rgb;
+  vec3 phiHat = texelFetch(uDyeHat, ij, 0).rgb;
+  vec3 phiRev = texture(uDyeHat, uvFwd).rgb;
+  vec3 phiCorr = phiHat + 0.5 * (phi0 - phiRev);
+
+  vec2 tc = uvBack * float(uRes) - 0.5;
+  ivec2 b0 = ivec2(floor(tc));
+  vec3 s00 = texelFetch(uDye, sampleIdx(b0, uMode, uRes), 0).rgb;
+  vec3 s10 = texelFetch(uDye, sampleIdx(b0 + ivec2(1, 0), uMode, uRes), 0).rgb;
+  vec3 s01 = texelFetch(uDye, sampleIdx(b0 + ivec2(0, 1), uMode, uRes), 0).rgb;
+  vec3 s11 = texelFetch(uDye, sampleIdx(b0 + ivec2(1, 1), uMode, uRes), 0).rgb;
+  vec3 cMin = min(min(s00, s10), min(s01, s11));
+  vec3 cMax = max(max(s00, s10), max(s01, s11));
+
+  vec3 outC = uDissip * clamp(phiCorr, cMin, cMax);
+  o = vec4(max(vec3(0.0), outC), 1.0);
 }`;
 
 const DISPLAY_FS = `#version 300 es
@@ -599,13 +689,46 @@ uniform mat3 uPicToDom;
 uniform float uDark;
 uniform int uWallCount;
 uniform int uMaxFoldSteps;
-uniform float uRbox;
+uniform vec2 uDomCenter;
+uniform vec2 uDomHalf;
+uniform int uDyeRes;
 uniform float uScaleE;
 uniform vec4 uVi0;
 uniform vec4 uVi1;
 uniform vec4 uInv;
 out vec4 o;
 ` + HYP_GLSL + `
+vec3 sampleDyeCrisp(sampler2D tex, vec2 uv, float res, int isRepeat) {
+  vec2 samplePos = uv * res;
+  vec2 texPos1 = floor(samplePos - 0.5) + 0.5;
+  vec2 f = samplePos - texPos1;
+  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+  vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+  vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+  vec2 w3 = f * f * (-0.5 + 0.5 * f);
+  vec2 w12 = w1 + w2;
+  vec2 offset12 = w2 / max(vec2(1e-5), w12);
+  vec2 tc0 = (texPos1 - 1.0) / res;
+  vec2 tc3 = (texPos1 + 2.0) / res;
+  vec2 tc12 = (texPos1 + offset12) / res;
+  if (isRepeat == 0) {
+    float eps = 0.5 / res;
+    tc0 = clamp(tc0, vec2(eps), vec2(1.0 - eps));
+    tc3 = clamp(tc3, vec2(eps), vec2(1.0 - eps));
+    tc12 = clamp(tc12, vec2(eps), vec2(1.0 - eps));
+  }
+  float s0 = w0.x * w12.y;
+  float s1 = w12.x * w0.y;
+  float s2 = w12.x * w12.y;
+  float s3 = w12.x * w3.y;
+  float s4 = w3.x * w12.y;
+  vec3 acc = s0 * texture(tex, vec2(tc0.x, tc12.y)).rgb
+           + s1 * texture(tex, vec2(tc12.x, tc0.y)).rgb
+           + s2 * texture(tex, vec2(tc12.x, tc12.y)).rgb
+           + s3 * texture(tex, vec2(tc12.x, tc3.y)).rgb
+           + s4 * texture(tex, vec2(tc3.x, tc12.y)).rgb;
+  return max(vec3(0.0), acc / max(1e-5, s0 + s1 + s2 + s3 + s4));
+}
 void main() {
   vec2 pos = vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y);
   vec3 ground = uDark > 0.5 ? vec3(0.035, 0.055, 0.062) : vec3(0.953, 0.980, 0.973);
@@ -617,7 +740,7 @@ void main() {
     vec2 wp = vec2((pos.x - uCenter.x) / uScaleE, -(pos.y - uCenter.y) / uScaleE);
     vec2 xm = vec2(uVi0.x * wp.x + uVi0.y * wp.y + uVi0.z, uVi1.x * wp.x + uVi1.y * wp.y + uVi1.z);
     vec2 uvLat = vec2(uInv.x * xm.x + uInv.y * xm.y, uInv.z * xm.x + uInv.w * xm.y);
-    dye = texture(uDye, uvLat).rgb;
+    dye = sampleDyeCrisp(uDye, uvLat, float(uDyeRes), 1);
   } else {
     float distRim = uChart == 1 ? (pos.y - uUhp.x) : (length(pos - uCenter) - uRpx);
     rimCov = clamp(0.5 - distRim * uDpr, 0.0, 1.0);
@@ -671,8 +794,8 @@ void main() {
       q.z = sqrt(1.0 + q.x * q.x + q.y * q.y);
     }
     vec2 zDom = toDisc(q);
-    vec2 uvDom = clamp(zDom / (2.0 * uRbox) + 0.5, 0.001, 0.999);
-    dye = texture(uDye, uvDom).rgb;
+    vec2 uvDom = zToUv(zDom, uDomCenter, uDomHalf);
+    dye = sampleDyeCrisp(uDye, uvDom, float(uDyeRes), 0);
   }
 
   float lum = dot(dye, vec3(0.299, 0.587, 0.114));
@@ -720,6 +843,7 @@ export const FLUID_SHADERS = Object.freeze({
   GRAD_SUB_FS,
   ADVECT_VEL_FS,
   ADVECT_DYE_FS,
+  MACCORMACK_DYE_FS,
   DISPLAY_FS,
   uboName: 'WallBlock',
   maxWalls: MAX_FLUID_WALLS,
@@ -790,25 +914,43 @@ export function createFluidGL(overlayCanvas) {
   let emaFrameMs = 16.67;
   const splatQueue = [];
 
-  const makeStats = (extra = {}) => ({
-    ready: false,
-    active: false,
-    lost: false,
-    awake: false,
-    mode: currentDomain ? currentDomain.kind : null,
-    simRes: SIM_RES,
-    dyeRes: DYE_RES,
-    pressureIters: PRESSURE_ITERS,
-    maxFoldSteps: MAX_FOLD_STEPS,
-    drsScale,
-    isPhone,
-    isMobile,
-    emaFrameMs,
-    stepCount,
-    queueLen: splatQueue.length,
-    format: 'none',
-    ...extra,
-  });
+  function domainBox(domain) {
+    if (!domain) return { cx: 0, cy: 0, hx: 0.96, hy: 0.96 };
+    const r = domain.rBox || 0.96;
+    const dc = domain.domCenter;
+    const dh = domain.domHalf;
+    return {
+      cx: dc ? dc[0] : 0,
+      cy: dc ? dc[1] : 0,
+      hx: dh ? dh[0] : r,
+      hy: dh ? dh[1] : r,
+    };
+  }
+
+  const makeStats = (extra = {}) => {
+    const box = currentDomain && currentDomain.kind === 'H' ? domainBox(currentDomain) : null;
+    return {
+      ready: false,
+      active: false,
+      lost: false,
+      awake: false,
+      mode: currentDomain ? currentDomain.kind : null,
+      simRes: SIM_RES,
+      dyeRes: DYE_RES,
+      pressureIters: PRESSURE_ITERS,
+      maxFoldSteps: MAX_FOLD_STEPS,
+      domCenter: box ? [box.cx, box.cy] : null,
+      domHalf: box ? [box.hx, box.hy] : null,
+      drsScale,
+      isPhone,
+      isMobile,
+      emaFrameMs,
+      stepCount,
+      queueLen: splatQueue.length,
+      format: 'none',
+      ...extra,
+    };
+  };
 
   if (typeof document === 'undefined' || !overlayCanvas) {
     return {
@@ -861,8 +1003,8 @@ export function createFluidGL(overlayCanvas) {
   const mat3Scratch = new Float32Array(9);
 
   let bakeFoldP, remapP, splatVelP, splatDyeP, syncVelP, syncDyeP;
-  let curlP, vorticityP, divP, clearP, pressureP, gradSubP, advectVelP, advectDyeP, displayP;
-  let velFbo, dyeFbo, pressureFbo, divFbo, curlFbo, foldSimFbo, foldDyeFbo;
+  let curlP, vorticityP, divP, clearP, pressureP, gradSubP, advectVelP, advectDyeP, macCormackDyeP, displayP;
+  let velFbo, dyeFbo, dyeTmpFbo, pressureFbo, divFbo, curlFbo, foldSimFbo, foldDyeFbo;
 
   function compileProgram(vsSrc, fsSrc, usesWallUbo = false) {
     const prog = gl.createProgram();
@@ -973,7 +1115,7 @@ export function createFluidGL(overlayCanvas) {
   function setSimWrap(wrapMode) {
     if (!gl || !ready || currentWrap === wrapMode) return;
     currentWrap = wrapMode;
-    const list = [velFbo.read, velFbo.write, dyeFbo.read, dyeFbo.write, pressureFbo.read, pressureFbo.write, divFbo, curlFbo];
+    const list = [velFbo.read, velFbo.write, dyeFbo.read, dyeFbo.write, dyeTmpFbo, pressureFbo.read, pressureFbo.write, divFbo, curlFbo];
     for (let i = 0; i < list.length; i++) {
       gl.bindTexture(gl.TEXTURE_2D, list[i].tex);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrapMode);
@@ -987,7 +1129,7 @@ export function createFluidGL(overlayCanvas) {
     gl.disable(gl.SCISSOR_TEST);
     gl.disable(gl.BLEND);
     gl.clearColor(0, 0, 0, 0);
-    const list = [velFbo.read, velFbo.write, dyeFbo.read, dyeFbo.write, pressureFbo.read, pressureFbo.write, divFbo, curlFbo];
+    const list = [velFbo.read, velFbo.write, dyeFbo.read, dyeFbo.write, dyeTmpFbo, pressureFbo.read, pressureFbo.write, divFbo, curlFbo];
     for (let i = 0; i < list.length; i++) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, list[i].fbo);
       gl.viewport(0, 0, list[i].w, list[i].h);
@@ -1048,6 +1190,7 @@ export function createFluidGL(overlayCanvas) {
     gradSubP = compileProgram(QUAD_VS, GRAD_SUB_FS);
     advectVelP = compileProgram(QUAD_VS, ADVECT_VEL_FS);
     advectDyeP = compileProgram(QUAD_VS, ADVECT_DYE_FS);
+    macCormackDyeP = compileProgram(QUAD_VS, MACCORMACK_DYE_FS);
     displayP = compileProgram(QUAD_VS, DISPLAY_FS, true);
 
     emptyVao = gl.createVertexArray();
@@ -1059,6 +1202,7 @@ export function createFluidGL(overlayCanvas) {
 
     velFbo = createDoubleFbo(SIM_RES, SIM_RES, velFmt.internal, velFmt.format, velFmt.type, velFmt.filter);
     dyeFbo = createDoubleFbo(DYE_RES, DYE_RES, dyeFmt.internal, dyeFmt.format, dyeFmt.type, dyeFmt.filter);
+    dyeTmpFbo = createFbo(DYE_RES, DYE_RES, dyeFmt.internal, dyeFmt.format, dyeFmt.type, dyeFmt.filter);
     pressureFbo = createDoubleFbo(SIM_RES, SIM_RES, scalarFmt.internal, scalarFmt.format, scalarFmt.type, scalarFmt.filter);
     divFbo = createFbo(SIM_RES, SIM_RES, scalarFmt.internal, scalarFmt.format, scalarFmt.type, gl.NEAREST);
     curlFbo = createFbo(SIM_RES, SIM_RES, scalarFmt.internal, scalarFmt.format, scalarFmt.type, gl.NEAREST);
@@ -1156,11 +1300,12 @@ export function createFluidGL(overlayCanvas) {
 
   function bakeFoldLuts(domain) {
     const wallCount = Math.min(MAX_FLUID_WALLS, domain.walls ? domain.walls.length : 0);
-    const rBox = domain.rBox || 0.96;
+    const { cx, cy, hx, hy } = domainBox(domain);
     gl.useProgram(bakeFoldP.prog);
     gl.uniform1i(bakeFoldP.u.uWallCount, wallCount);
     gl.uniform1i(bakeFoldP.u.uMaxFoldSteps, MAX_FOLD_STEPS);
-    gl.uniform1f(bakeFoldP.u.uRbox, rBox);
+    gl.uniform2f(bakeFoldP.u.uDomCenter, cx, cy);
+    gl.uniform2f(bakeFoldP.u.uDomHalf, hx, hy);
 
     gl.uniform1i(bakeFoldP.u.uRes, SIM_RES);
     gl.uniform1i(bakeFoldP.u.uIsVel, 1);
@@ -1173,14 +1318,16 @@ export function createFluidGL(overlayCanvas) {
 
   function runRemap(oldDomain, newDomain, remapM) {
     const oldWallCount = Math.min(MAX_FLUID_WALLS, oldDomain.walls ? oldDomain.walls.length : 0);
-    const oldRbox = oldDomain.rBox || 0.96;
-    const newRbox = newDomain.rBox || 0.96;
+    const oldBox = domainBox(oldDomain);
+    const newBox = domainBox(newDomain);
     const M = remapM || [1, 0, 0, 0, 1, 0, 0, 0, 1];
     gl.useProgram(remapP.prog);
     gl.uniform1i(remapP.u.uWallCount, oldWallCount);
     gl.uniform1i(remapP.u.uMaxFoldSteps, MAX_FOLD_STEPS);
-    gl.uniform1f(remapP.u.uNewRbox, newRbox);
-    gl.uniform1f(remapP.u.uOldRbox, oldRbox);
+    gl.uniform2f(remapP.u.uNewDomCenter, newBox.cx, newBox.cy);
+    gl.uniform2f(remapP.u.uNewDomHalf, newBox.hx, newBox.hy);
+    gl.uniform2f(remapP.u.uOldDomCenter, oldBox.cx, oldBox.cy);
+    gl.uniform2f(remapP.u.uOldDomHalf, oldBox.hx, oldBox.hy);
     gl.uniformMatrix3fv(remapP.u.uRemapM, false, toColMajor3(M, mat3Scratch));
 
     gl.uniform1i(remapP.u.uSrc, velFbo.read.attach(0));
@@ -1220,8 +1367,10 @@ export function createFluidGL(overlayCanvas) {
 
   function setDomainModeUniforms(u) {
     const isE = currentDomain.kind === 'E';
+    const box = domainBox(currentDomain);
     if (u.uMode !== undefined && u.uMode !== null) gl.uniform1i(u.uMode, isE ? 1 : 0);
-    if (u.uRbox !== undefined && u.uRbox !== null) gl.uniform1f(u.uRbox, currentDomain.rBox || 0.96);
+    if (u.uDomCenter !== undefined && u.uDomCenter !== null) gl.uniform2f(u.uDomCenter, box.cx, box.cy);
+    if (u.uDomHalf !== undefined && u.uDomHalf !== null) gl.uniform2f(u.uDomHalf, box.hx, box.hy);
     if (isE) {
       if (u.uE1 !== undefined && u.uE1 !== null) gl.uniform2f(u.uE1, currentDomain.e1[0], currentDomain.e1[1]);
       if (u.uE2 !== undefined && u.uE2 !== null) gl.uniform2f(u.uE2, currentDomain.e2[0], currentDomain.e2[1]);
@@ -1528,7 +1677,24 @@ export function createFluidGL(overlayCanvas) {
       gl.uniform1i(advectDyeP.u.uRes, DYE_RES);
       setDomainModeUniforms(advectDyeP.u);
       gl.uniform1f(advectDyeP.u.uDt, dt);
-      gl.uniform1f(advectDyeP.u.uDissip, dyeDissip);
+      gl.uniform1f(advectDyeP.u.uDissip, 1.0);
+      blit(dyeFbo.write.fbo, DYE_RES, DYE_RES);
+
+      gl.useProgram(syncDyeP.prog);
+      gl.uniform1i(syncDyeP.u.uDye, dyeFbo.write.attach(0));
+      gl.uniform1i(syncDyeP.u.uFoldDye, foldDyeFbo.attach(1));
+      gl.uniform1i(syncDyeP.u.uMode, mode);
+      gl.uniform1i(syncDyeP.u.uRes, DYE_RES);
+      blit(dyeTmpFbo.fbo, DYE_RES, DYE_RES);
+
+      gl.useProgram(macCormackDyeP.prog);
+      gl.uniform1i(macCormackDyeP.u.uVelocity, velFbo.read.attach(0));
+      gl.uniform1i(macCormackDyeP.u.uDye, dyeFbo.read.attach(1));
+      gl.uniform1i(macCormackDyeP.u.uDyeHat, dyeTmpFbo.attach(2));
+      gl.uniform1i(macCormackDyeP.u.uRes, DYE_RES);
+      setDomainModeUniforms(macCormackDyeP.u);
+      gl.uniform1f(macCormackDyeP.u.uDt, dt);
+      gl.uniform1f(macCormackDyeP.u.uDissip, dyeDissip);
       blit(dyeFbo.write.fbo, DYE_RES, DYE_RES);
       dyeFbo.swap();
 
@@ -1572,6 +1738,7 @@ export function createFluidGL(overlayCanvas) {
       gl.useProgram(displayP.prog);
       gl.uniform1i(displayP.u.uDye, dyeFbo.read.attach(0));
       setDomainModeUniforms(displayP.u);
+      gl.uniform1i(displayP.u.uDyeRes, DYE_RES);
       gl.uniform1i(displayP.u.uChart, G.chartId);
       gl.uniform4f(displayP.u.uUhp, G.y0, G.S, G.cosA, G.sinA);
       gl.uniform2f(displayP.u.uCenter, cx, cy);

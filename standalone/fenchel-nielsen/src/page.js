@@ -327,8 +327,11 @@ function ensureFluidDomain(preserve = false, oldPicToDom = null) {
 function seedFluidBurst(count = 4) {
   if (!fluidDomain) return;
   const pv = disc.paintView();
+  const domR = fluidDomain.kind === 'H' && fluidDomain.rMaxP > 0.05 && fluidDomain.rMaxP < 0.45
+    ? Math.max(0.036, Math.min(fluidDomain.splatRadius, 0.165 * fluidDomain.rMaxP))
+    : fluidDomain.splatRadius;
   const splats = starterSplats(fluidDomain, count, {
-    radius: Math.min(fluidDomain.splatRadius, (1.35 * pv.targetPx) / Math.max(1, pv.originScale)),
+    radius: Math.min(domR, (1.15 * pv.targetPx) / Math.max(1, pv.originScale)),
   });
   if (typeof fluidGL.burst === 'function') fluidGL.burst(splats);
   else for (const s of splats) fluidGL.queueSplat(s);
