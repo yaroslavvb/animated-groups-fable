@@ -1014,6 +1014,8 @@ export function createFluidGL(overlayCanvas) {
   let lastRenderArgs = null;
   let lastCanvasW = 0;
   let lastCanvasH = 0;
+  let curVpW = 0;
+  let curVpH = 0;
   let lastStepPerfNow = 0;
   let slowStreak = 0;
   let fastStreak = 0;
@@ -1107,6 +1109,8 @@ export function createFluidGL(overlayCanvas) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
     gl.viewport(0, 0, w, h);
+    curVpW = w;
+    curVpH = h;
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -1157,6 +1161,8 @@ export function createFluidGL(overlayCanvas) {
     for (let i = 0; i < list.length; i++) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, list[i].fbo);
       gl.viewport(0, 0, list[i].w, list[i].h);
+      curVpW = list[i].w;
+      curVpH = list[i].h;
       gl.clear(gl.COLOR_BUFFER_BIT);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -1234,6 +1240,8 @@ export function createFluidGL(overlayCanvas) {
     foldDyeFbo = createFbo(DYE_RES, DYE_RES, lutFmt.internal, lutFmt.format, lutFmt.type, gl.NEAREST);
 
     currentWrap = gl.CLAMP_TO_EDGE;
+    curVpW = 0;
+    curVpH = 0;
     ready = true;
     return true;
   }
@@ -1272,14 +1280,21 @@ export function createFluidGL(overlayCanvas) {
     }
   });
 
-  function blit(targetFbo, w, h) {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, targetFbo);
-    gl.viewport(0, 0, w, h);
+  function setPassState() {
     gl.disable(gl.SCISSOR_TEST);
     gl.disable(gl.BLEND);
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
     gl.bindVertexArray(emptyVao);
+  }
+
+  function blit(targetFbo, w, h) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, targetFbo);
+    if (curVpW !== w || curVpH !== h) {
+      gl.viewport(0, 0, w, h);
+      curVpW = w;
+      curVpH = h;
+    }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
@@ -1499,7 +1514,7 @@ export function createFluidGL(overlayCanvas) {
             }
           } else {
             slowStreak = 0;
-            if (emaFrameMs < 14.0 && drsScale < 1.0) {
+            if (emaFrameMs < 17.5 && drsScale < 1.0) {
               fastStreak++;
               if (fastStreak >= 30) {
                 drsScale = drsScale < 0.7 ? 0.75 : 1.0;
@@ -1551,6 +1566,7 @@ export function createFluidGL(overlayCanvas) {
       const oldDomain = currentDomain;
       const canPreserveH = !!(preserve && oldDomain && oldDomain.kind === 'H' && domain.kind === 'H');
       const canPreserveE = !!(preserve && oldDomain && oldDomain.kind === 'E' && domain.kind === 'E');
+      setPassState();
 
       if (domain.kind === 'H') {
         if (canPreserveH) {
@@ -1616,19 +1632,19 @@ export function createFluidGL(overlayCanvas) {
       updateDrs();
       const dt = Math.max(1 / 240, Math.min(1 / 20, Number.isFinite(dtSec) ? dtSec : 1 / 60));
       simTime += dt;
+      setPassState();
 
       if (splatQueue.length > 0) {
         for (let i = 0; i < splatQueue.length; i++) {
           applySplatPacket(splatQueue[i]);
         }
         splatQueue.length = 0;
+        runSyncVel();
         runSyncDye();
         wake(18);
       }
 
       const mode = currentDomain.kind === 'E' ? 1 : 0;
-
-      runSyncVel();
 
       gl.useProgram(curlP.prog);
       gl.uniform1i(curlP.u.uVelocity, velFbo.read.attach(0));
@@ -1736,7 +1752,9 @@ export function createFluidGL(overlayCanvas) {
       const { W, H, dpr = 1, chart = 'disc', uhpAngle = 0, picToDom = null, dark = false } = args;
       if (!(W > 0) || !(H > 0)) return false;
 
-      const effDpr = dpr * drsScale;
+      const rawArea = W * H * dpr * dpr;
+      const areaScale = rawArea > 1.65e6 ? Math.sqrt(1.65e6 / rawArea) : 1.0;
+      const effDpr = dpr * areaScale * drsScale;
       const wPx = Math.max(2, Math.round(W * effDpr));
       const hPx = Math.max(2, Math.round(H * effDpr));
       if (glCanvas.width !== wPx || glCanvas.height !== hPx || lastCanvasW !== wPx || lastCanvasH !== hPx) {
@@ -1753,11 +1771,12 @@ export function createFluidGL(overlayCanvas) {
       const scaleE = args.scaleE ?? (Rpx / 2.35);
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.viewport(0, 0, wPx, hPx);
-      gl.disable(gl.SCISSOR_TEST);
-      gl.disable(gl.BLEND);
-      gl.disable(gl.DEPTH_TEST);
-      gl.disable(gl.CULL_FACE);
+      if (curVpW !== wPx || curVpH !== hPx) {
+        gl.viewport(0, 0, wPx, hPx);
+        curVpW = wPx;
+        curVpH = hPx;
+      }
+      setPassState();
 
       gl.useProgram(displayP.prog);
       gl.uniform1i(displayP.u.uDye, dyeFbo.read.attach(0));

@@ -211,6 +211,9 @@ export function createBlur3(gl, compile) {
   const B = { ok: false, small: false, many: false, prog: null, w: 0, h: 0, mw: 0, mh: 0 };
   let gather = null, adder = null;
   try { B.prog = compile(HULL_VS, HULL_FS); gather = compile(FULL_VS, GATHER_FS); adder = compile(FULL_VS, ADD_FS); } catch (e) { B.error = String(e.message || e); B.size = B.take = B.begin = B.end = B.hull = B.gather = () => {}; return B; }
+  gl.useProgram(adder.p); gl.uniform1i(adder.u.uSrc, 0);
+  gl.useProgram(gather.p); gl.uniform1i(gather.u.uSrc, 0); gl.uniform1i(gather.u.uWay, 1);
+  gl.useProgram(null);
   const fine = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
   const samples = Math.max(0, Math.min(4, gl.getParameter(gl.MAX_SAMPLES) | 0));
   const tri = gl.createVertexArray();
@@ -259,7 +262,7 @@ export function createBlur3(gl, compile) {
   };
   B.take = () => {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, shot);
+    gl.bindTexture(gl.TEXTURE_2D, shot);
     gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, B.w, B.h);
     gl.bindTexture(gl.TEXTURE_2D, null);
   };
@@ -268,18 +271,16 @@ export function createBlur3(gl, compile) {
     // (the samples of each pixel made one)
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, msFbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, littleFbo);
     gl.blitFramebuffer(0, 0, B.mw, B.mh, 0, 0, B.mw, B.mh, gl.COLOR_BUFFER_BIT, gl.NEAREST);
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
     if (K >= 2) {
-      // (added to the sum: the first laid down as it is, the rest on top)
-      gl.bindFramebuffer(gl.FRAMEBUFFER, sumFbo); gl.viewport(0, 0, B.mw, B.mh);
+      // (added to the sum: the first laid down as it is, the rest on top; B.begin already set viewport to B.mw x B.mh)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, sumFbo);
       gl.disable(gl.DEPTH_TEST);
-      if (k > 0) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); } else gl.disable(gl.BLEND);
-      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, little);
-      gl.useProgram(adder.p); gl.uniform1i(adder.u.uSrc, 0); gl.bindVertexArray(tri);
+      if (k > 0) { gl.enable(gl.BLEND); if (k === 1) gl.blendFunc(gl.ONE, gl.ONE); } else gl.disable(gl.BLEND);
+      gl.bindTexture(gl.TEXTURE_2D, little);
+      gl.useProgram(adder.p); gl.bindVertexArray(tri);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.bindVertexArray(null); gl.bindTexture(gl.TEXTURE_2D, null); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST);
+      gl.bindTexture(gl.TEXTURE_2D, null);
     }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   };
   B.hull = (cam, VPs) => {
     gl.bindFramebuffer(gl.FRAMEBUFFER, wayFbo);
@@ -298,7 +299,7 @@ export function createBlur3(gl, compile) {
     gl.viewport(0, 0, B.w, B.h);
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
     gl.useProgram(gather.p); gl.bindVertexArray(tri);
-    gl.uniform1i(u.uSrc, 0); gl.uniform1i(u.uWay, 1); gl.uniform1i(u.uTaps, n);
+    gl.uniform1i(u.uTaps, n);
     gl.uniform2f(u.uInv, 1 / B.w, 1 / B.h); gl.uniform2f(u.uSmall, sw / B.w, sh / B.h);
     // (each of the K moments stands in the middle of its own K-th of the exposure: half a gap to either side)
     gl.uniform2f(u.uSpan, -0.5 / K, 0.5 / K); gl.uniform1f(u.uScale, 1 / K);

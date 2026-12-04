@@ -1150,6 +1150,7 @@ export function createIncrementalTiler() {
   const active = [];
   const queue = [];
   const evicted = [];
+  const tilePool = [];
   let geoRef = null;
   let RRef = NaN;
   let maxRef = 60000;
@@ -1170,9 +1171,41 @@ export function createIncrementalTiler() {
   const _mc = new Float64Array(9);
   const _v3 = new Float64Array(3);
 
+  function acquireTile(y, par, needM) {
+    const t = tilePool.pop();
+    if (t) {
+      t.y = y;
+      t.par = par;
+      if (needM && !t.M) t.M = new Float64Array(9);
+      t.inView = true;
+      t.isBoundary = false;
+      t.feats = null;
+      return t;
+    }
+    return {
+      y, par,
+      Ma: new Float64Array(9),
+      Mca: new Float64Array(9),
+      Mc: new Float64Array(9),
+      M: needM ? new Float64Array(9) : null,
+      cx: 0, cy: 0, cz: 0,
+      inView: true, isBoundary: false, feats: null,
+    };
+  }
+
+  function releaseTile(t) {
+    t.feats = null;
+    if (tilePool.length < 12000) tilePool.push(t);
+  }
+
+  function releaseActive() {
+    for (let i = 0; i < active.length; i++) releaseTile(active[i]);
+    active.length = 0;
+  }
+
   function reset() {
     activeSet.clear();
-    active.length = 0;
+    releaseActive();
     queue.length = 0;
     evicted.length = 0;
     geoRef = null;
@@ -1189,7 +1222,7 @@ export function createIncrementalTiler() {
 
   function fullRebuild(geo, R, max, relViewIn, needM) {
     activeSet.clear();
-    active.length = 0;
+    releaseActive();
     queue.length = 0;
     evicted.length = 0;
     maxHexR = 0;
@@ -1198,21 +1231,15 @@ export function createIncrementalTiler() {
     }
     const start = tileHere(geo) || { y: geo.st.root, par: 0, M: geo.M[geo.st.root] };
     const zmax = Math.cosh(R), shmax = Math.sinh(R);
-    const Mca0 = new Float64Array(9);
-    mulInto(Mca0, start.M, geo.C[start.y]);
-    const Ma0 = new Float64Array(9);
-    Ma0.set(start.M);
-    const Mc0 = new Float64Array(9);
-    Mc0.set(Mca0);
-    const g0 = coshGap(geo.hc[start.y], Mc0, zmax, shmax);
-    const first = {
-      y: start.y, par: start.par,
-      Ma: Ma0, Mca: Mca0, Mc: Mc0,
-      M: needM ? Ma0.slice() : null,
-      cx: Mc0[2], cy: Mc0[5], cz: Mc0[8],
-      inView: g0 <= zmax, isBoundary: false, feats: null,
-    };
-    _v3[0] = Mca0[2]; _v3[1] = Mca0[5]; _v3[2] = Mca0[8];
+    const first = acquireTile(start.y, start.par, needM);
+    mulInto(first.Mca, start.M, geo.C[start.y]);
+    first.Ma.set(start.M);
+    first.Mc.set(first.Mca);
+    if (needM) first.M.set(first.Ma);
+    first.cx = first.Mc[2]; first.cy = first.Mc[5]; first.cz = first.Mc[8];
+    const g0 = coshGap(geo.hc[start.y], first.Mc, zmax, shmax);
+    first.inView = g0 <= zmax;
+    _v3[0] = first.Mca[2]; _v3[1] = first.Mca[5]; _v3[2] = first.Mca[8];
     activeSet.addIdx(first.y, first.par, _v3, TileSet.slack(_v3[2]), 0);
     active.push(first);
     let q = 0;
@@ -1227,16 +1254,13 @@ export function createIncrementalTiler() {
         _v3[0] = _mca[2]; _v3[1] = _mca[5]; _v3[2] = _mca[8];
         const idx = active.length;
         if (!activeSet.addIdx(r.y, r.par, _v3, TileSet.slack(_v3[2]), idx)) continue;
-        const Mca = new Float64Array(9); Mca.set(_mca);
-        const Mc = new Float64Array(9); Mc.set(_mca);
-        const Ma = new Float64Array(9); mulInto(Ma, Mca, geo.Ci[r.y]);
-        active.push({
-          y: r.y, par: r.par,
-          Ma, Mca, Mc,
-          M: needM ? Ma.slice() : null,
-          cx: Mc[2], cy: Mc[5], cz: Mc[8],
-          inView: true, isBoundary: false, feats: null,
-        });
+        const nt = acquireTile(r.y, r.par, needM);
+        nt.Mca.set(_mca);
+        nt.Mc.set(_mca);
+        mulInto(nt.Ma, nt.Mca, geo.Ci[r.y]);
+        if (needM) nt.M.set(nt.Ma);
+        nt.cx = nt.Mc[2]; nt.cy = nt.Mc[5]; nt.cz = nt.Mc[8];
+        active.push(nt);
         if (active.length >= max) break;
       }
       if (!allIn) t.isBoundary = true;
@@ -1368,7 +1392,10 @@ export function createIncrementalTiler() {
         const nIdx = activeSet.findIdx(r.y, r.par, _v3, TileSet.slack(_v3[2]));
         if (nIdx >= 0) active[nIdx].isBoundary = true;
       }
+      releaseTile(e);
     }
+    const evictedCount = evicted.length;
+    evicted.length = 0;
 
     // Seed directional frontier BFS from leading-hemisphere boundary tiles (+ safety band)
     const qx = dirVecIn ? dirVecIn[0] : stepInv[2];
@@ -1406,16 +1433,13 @@ export function createIncrementalTiler() {
         if (!(g <= zmax)) { allIn = false; continue; }
         const idx = active.length;
         if (!activeSet.addIdx(r.y, r.par, _v3, TileSet.slack(_v3[2]), idx)) continue;
-        const Mca = new Float64Array(9); Mca.set(_mca);
-        const Mc = new Float64Array(9); Mc.set(_mc);
-        const Ma = new Float64Array(9); mulInto(Ma, Mca, geo.Ci[r.y]);
-        const tile = {
-          y: r.y, par: r.par,
-          Ma, Mca, Mc,
-          M: needM ? mul(Mc, geo.Ci[r.y]) : null,
-          cx: Mc[2], cy: Mc[5], cz: Mc[8],
-          inView: true, isBoundary: true, feats: null,
-        };
+        const tile = acquireTile(r.y, r.par, needM);
+        tile.Mca.set(_mca);
+        tile.Mc.set(_mc);
+        mulInto(tile.Ma, tile.Mca, geo.Ci[r.y]);
+        if (needM) mulInto(tile.M, tile.Mc, geo.Ci[r.y]);
+        tile.cx = tile.Mc[2]; tile.cy = tile.Mc[5]; tile.cz = tile.Mc[8];
+        tile.inView = true; tile.isBoundary = true;
         active.push(tile);
         queue.push(tile);
         addedCount++;
@@ -1434,7 +1458,7 @@ export function createIncrementalTiler() {
     else prevCam = curCam.slice();
     prevRoot = geo.st.root;
     prevRootM = geo.st.view.slice();
-    return { tiles: out, rebuilt: false, reused: reusedCount, added: addedCount, evicted: evicted.length, relView };
+    return { tiles: out, rebuilt: false, reused: reusedCount, added: addedCount, evicted: evictedCount, relView };
   }
 
   return { update, reset };
@@ -1533,7 +1557,7 @@ const plain = (q) => (det(q.M) > 0) === (q.par === 0);
 const atBorder = (geo, t, x, near = 1e-7) => { const loc = apply(inv(t.M), x); return geo.hex[t.y].sides.some((s) => s.chord === undefined && mdot(loc, s.n) > -near); };
 /** The tile under the middle of the picture, mirror image or not (the walks that list what is drawn set out from it); null if none is found. */
 /** The tile under the middle of the picture, or null (in an open funnel there is none: funnelAt). */
-export const tileHere = (geo) => (geo.st.elementary ? null : locate(geo, ORIGIN, null, 4000, null, 1e-9, false, null, geo.open ? {} : null));
+export const tileHere = (geo, from = null) => (geo.st.elementary ? null : locate(geo, ORIGIN, from, 4000, null, 1e-9, false, null, geo.open ? {} : null));
 export function reroot(st, geo = null) {
   if (st.elementary) {
     const L = st.cuts[1].len, p = apply(inv(st.view), ORIGIN);

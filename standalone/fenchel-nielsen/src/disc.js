@@ -15,7 +15,7 @@
 
 import { apply, mcross, mdot, unitPt, dist } from './hyp.js';
 import { arcOn, traceDiscLine } from './arcs.js';
-import { chartGeom, project, scaleAt as chartScaleAt, scaleMax, unproject, projectIdeal, markAngleChart, viewRadius, sightOf } from './chart.js';
+import { chartGeom, projectInto, scaleAt as chartScaleAt, scaleMax, unproject, projectIdeal, markAngleChart, viewRadius, sightOf } from './chart.js';
 import { createChainGL } from './chain-gl.js';
 import { markShape, markRadius, markAngle, marked, isRingOrder, markBadge, MARK_UNIT, MARK_FADE, MARK_BADGE_R } from './marks.js';
 import { subdivideH2, subdivideE2 } from './smooth.js';
@@ -113,10 +113,23 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   const subH2Cache = new WeakMap();
   const subH2LodCache = new WeakMap();
   const subE2Cache = new WeakMap();
+  const subE2RadCache = new WeakMap();
   const getSubE2 = (poly) => {
     let pts = subE2Cache.get(poly);
     if (!pts) { pts = subdivideE2(poly).pts; subE2Cache.set(poly, pts); }
     return pts;
+  };
+  const getSubE2Rad = (sp) => {
+    let r = subE2RadCache.get(sp);
+    if (r === undefined) {
+      r = 0;
+      for (let i = 0; i < sp.length; i++) {
+        const d = Math.hypot(sp[i][0], sp[i][1]);
+        if (d > r) r = d;
+      }
+      subE2RadCache.set(sp, r);
+    }
+    return r;
   };
   const getSubH2 = (poly, half = 0, fast = false) => {
     const cache = fast ? subH2LodCache : subH2Cache;
@@ -210,8 +223,10 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   const BAND_MIN = 0.6;
   /** How far from the middle a line may pass for a band of that half-width along it still to be that wide somewhere. */
   D.sightOf = (half) => { ensureSize(); return sightOf(geom(), half, BAND_MIN); };
-  const X = (p) => (D.kind === 'H' ? project(drawG || geom(), p)[0] : D.kind === 'S' ? cx + Rpx * p[0] : cx + D.scaleE * p[0]);
-  const Y = (p) => (D.kind === 'H' ? project(drawG || geom(), p)[1] : D.kind === 'S' ? cy - Rpx * p[1] : cy - D.scaleE * p[1]);
+  const _proj = [0, 0, 0], _projV = [0, 0, 0];
+  const kagomeBuf = new Float64Array(400), kagomeY3 = [0, 0, 0], kagomePB = [];
+  const X = (p) => (D.kind === 'H' ? projectInto(drawG || geom(), p, _proj)[0] : D.kind === 'S' ? cx + Rpx * p[0] : cx + D.scaleE * p[0]);
+  const Y = (p) => (D.kind === 'H' ? projectInto(drawG || geom(), p, _proj)[1] : D.kind === 'S' ? cy - Rpx * p[1] : cy - D.scaleE * p[1]);
   let X2Buf = new Float64Array(128), Y2Buf = new Float64Array(128), K2Buf = new Float64Array(128);
 
   // The names in the picture (his note, Wed 2 Dec 2026: "when I scroll, my corner point indicators are rapidly moving,
@@ -670,29 +685,47 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       return true;
     };
     let usedGL = false;
-    // (chain-gl.js draws hyperbolic ribbon-only prints: chainmail rims, any print whose strands are all 'mail'
-    // ribbons, such as Rings, and open funnels — tint, hypercycle levels, and cuffs — under/over the ribbons;
-    // filled/plain/edge prints and weave overlays are drawn on the 2D canvas below)
+    // (chain-gl.js draws hyperbolic and Euclidean ribbon-only prints: chainmail rims, any print whose strands are
+    // all 'mail' ribbons, such as Rings, open funnels, mirror/crosscap/arc/glide lines, crown segments, and ideal
+    // dots; filled/plain/edge prints and weave overlays are drawn on the 2D canvas below)
     const funnels = o.kind === 'H' && !over && sc.funnels && sc.funnels.length ? sc.funnels : null;
-    if (!isFluid && chainGL && chainGL.isReady() && o.kind === 'H' && !over && !(o.weave && o.weave.length) && canUseChainGL(o.collar)) {
-      usedGL = chainGL.render({ W, H, dpr, cx, cy, Rpx, ground, edge, dark, ribbon: RIB, collar: o.collar, byF, rims: sc.rims, colors: o.colors, selC, n, motion: o.motion || null, cones: sc.cones, mark: o.mark || null, ink, funnels, orders: o.orders || null, frames: (o.commas && o.commas.frames) || null, markUnit: o.markUnit || null, chart, uhpAngle, lod, drsTier });
+    if (!isFluid && chainGL && chainGL.isReady() && (o.kind === 'H' || o.kind === 'E') && !over && !(o.weave && o.weave.length) && canUseChainGL(o.collar)) {
+      usedGL = chainGL.render({
+        W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, kind: o.kind, ground, edge, dark, ribbon: RIB,
+        collar: o.collar, byF, rims: sc.rims, colors: o.colors, selC, selK, n,
+        motion: o.motion || null, cones: sc.cones, mark: o.mark || null, ink, mirrorInk: o.mirrorInk || null,
+        funnels, lines: sc.lines || null, segs: sc.segs || null, glides: sc.glides || null, ideal: sc.ideal || null,
+        orders: o.orders || null, frames: (o.commas && o.commas.frames) || null, markUnit: o.markUnit || null,
+        chart, uhpAngle, lod, drsTier,
+      });
     }
-    const glDrewCones = usedGL && !!(chainGL && chainGL.blurInfo && chainGL.blurInfo().drewCones);
+    const glInfo = usedGL && chainGL && chainGL.blurInfo ? chainGL.blurInfo() : null;
+    const glDrewCones = !!(glInfo && glInfo.drewCones);
+    const glDrewLines = !!(glInfo && (glInfo.drewLines || glInfo.drewOverlay));
+    const glDrewSegs = !!(glInfo && (glInfo.drewSegs || glInfo.drewOverlay));
+    const glDrewIdeal = !!(glInfo && (glInfo.drewIdeal || glInfo.drewOverlay));
 
     const hasRingOrder = !!(o.orders && o.orders.some(isRingOrder));
     // #c2 overlay fast path: when WebGL2 already drew ribbons + cones and there are no dynamic 2D overlays,
     // keep the static outer rim cached on #c2 without clearRect or 2D Skia rasterization.
     if (usedGL && glDrewCones) {
       let hasLineArt = false;
-      if (o.kind === 'H' && !over && sc.lines) {
+      if (!glDrewLines && o.kind === 'H' && !over && sc.lines) {
         for (let i = 0; i < sc.lines.length; i++) if (sc.lines[i].mirror || sc.lines[i].cross || sc.lines[i].arc) { hasLineArt = true; break; }
       }
-      const hasSegs = !!(o.kind === 'H' && !over && ((sc.segs && sc.segs.length) || (sc.rungs && sc.rungs.length)));
+      if (!glDrewLines && o.kind === 'E' && !over) {
+        if (sc.glides && sc.glides.length) hasLineArt = true;
+        else if (sc.lines) {
+          for (let i = 0; i < sc.lines.length; i++) if (sc.lines[i].mirror || sc.lines[i].cross || sc.lines[i].open) { hasLineArt = true; break; }
+        }
+      }
+      const hasRungs = !!(o.kind === 'H' && !over && sc.rungs && sc.rungs.length);
+      const hasSegs = !glDrewSegs && !over && !!(sc.segs && sc.segs.length);
       const hasPreview = !!(o.preview && o.preview.a);
-      const hasIdeal = !!(o.kind === 'H' && sc.ideal && sc.ideal.length);
+      const hasIdeal = !glDrewIdeal && !!(o.kind === 'H' && sc.ideal && sc.ideal.length);
       const rest = o.rest === undefined ? true : !!o.rest;
-      const hasNames = !!(o.names && (tags.list.length > 0 || tags.fresh || tags.force || rest));
-      if (!hasLineArt && !hasSegs && !hasPreview && !hasIdeal && !hasNames && !hasRingOrder) {
+      const hasNames = !!(o.names && (tags.list.length > 0 || tags.fresh || tags.force || (rest && o.names.some(Boolean))));
+      if (!hasLineArt && !hasRungs && !hasSegs && !hasPreview && !hasIdeal && !hasNames && !hasRingOrder) {
         const rimKey = o.kind + '|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + dark + '|' + uhpAngle + '|' + (over ? 1 : 0);
         if (c2RimKey !== rimKey) {
           baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -879,25 +912,25 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       }
     }
     // ---- Euclidean frieze open-band tint outside |y| > L/2 (when sc.lines carries l.open)
-    if (o.kind === 'E' && !over && !isFluid && sc.lines && sc.lines.length) {
-      const opens = sc.lines.filter((l) => l.open && l.p && l.t);
-      if (opens.length) {
-        const big = Math.hypot(W, H) / D.scaleE + 4;
-        ctx.save();
-        ctx.fillStyle = dark ? 'rgba(90,140,145,0.11)' : 'rgba(0,114,178,0.065)';
-        for (const l of opens) {
-          const tx0 = l.t[0], ty0 = l.t[1], nx0 = -ty0, ny0 = tx0;
-          // Outward normal points away from strip center (0,0) in line's side or use sign of dot(p, n)
-          const side = l.p[0] * nx0 + l.p[1] * ny0 >= 0 ? 1 : -1;
-          const ox = side * nx0 * big, oy = side * ny0 * big;
-          const ax = cx + D.scaleE * (l.p[0] - tx0 * big), ay = cy - D.scaleE * (l.p[1] - ty0 * big);
-          const bx = cx + D.scaleE * (l.p[0] + tx0 * big), by = cy - D.scaleE * (l.p[1] + ty0 * big);
-          const cx1 = cx + D.scaleE * (l.p[0] + tx0 * big + ox), cy1 = cy - D.scaleE * (l.p[1] + ty0 * big + oy);
-          const dx1 = cx + D.scaleE * (l.p[0] - tx0 * big + ox), dy1 = cy - D.scaleE * (l.p[1] - ty0 * big + oy);
-          ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.lineTo(cx1, cy1); ctx.lineTo(dx1, dy1); ctx.closePath();
-          ctx.fill();
+    if (!usedGL && o.kind === 'E' && !over && !isFluid && sc.lines && sc.lines.length) {
+      let hasOpenTint = false;
+      const big = Math.hypot(W, H) / D.scaleE + 4;
+      for (const l of sc.lines) {
+        if (!l.open || !l.p || !l.t) continue;
+        if (!hasOpenTint) {
+          ctx.fillStyle = dark ? 'rgba(90,140,145,0.11)' : 'rgba(0,114,178,0.065)';
+          hasOpenTint = true;
         }
-        ctx.restore();
+        const tx0 = l.t[0], ty0 = l.t[1], nx0 = -ty0, ny0 = tx0;
+        // Outward normal points away from strip center (0,0) in line's side or use sign of dot(p, n)
+        const side = l.p[0] * nx0 + l.p[1] * ny0 >= 0 ? 1 : -1;
+        const ox = side * nx0 * big, oy = side * ny0 * big;
+        const ax = cx + D.scaleE * (l.p[0] - tx0 * big), ay = cy - D.scaleE * (l.p[1] - ty0 * big);
+        const bx = cx + D.scaleE * (l.p[0] + tx0 * big), by = cy - D.scaleE * (l.p[1] + ty0 * big);
+        const cx1 = cx + D.scaleE * (l.p[0] + tx0 * big + ox), cy1 = cy - D.scaleE * (l.p[1] + ty0 * big + oy);
+        const dx1 = cx + D.scaleE * (l.p[0] - tx0 * big + ox), dy1 = cy - D.scaleE * (l.p[1] - ty0 * big + oy);
+        ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.lineTo(cx1, cy1); ctx.lineTo(dx1, dy1); ctx.closePath();
+        ctx.fill();
       }
     }
     // ---- the plain print: a pinwheel of commas round every copy of every cone point (o.commas), one fill per cone point
@@ -909,8 +942,9 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         for (const c of list) {
           let k;
           if (o.kind === 'H') {
-            const [cx0, cy0, ck] = project(G, c.p);
-            k = ck;
+            projectInto(G, c.p, _proj);
+            const cx0 = _proj[0], cy0 = _proj[1];
+            k = _proj[2];
             if (isUhp) {
               const pad = Math.min(320, Math.max(40, k * size * 2));
               if (cx0 < -pad || cx0 > W + pad || cy0 < -pad || cy0 > G.y0 + pad) continue;
@@ -976,13 +1010,18 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           // the two curves at the distance `half` from the line with normal n: p(t) cosh(half) +- n sinh(half)
           const p0 = unitPt([n[2] * n[0], n[2] * n[1], 1 + n[2] * n[2]]), v = mcross(n, p0), zmax = 2 / Math.max(1e-3, 3 / Rpx), tmax = Math.acosh(Math.max(1.0001, zmax / p0[2]));
           if (!(tmax > 0)) return null;
-          const N = Math.max(8, Math.min(60, Math.round(tmax * 14))), pts = [];
+          const N = Math.max(8, Math.min(60, Math.round(tmax * 14)));
+          let firstPt = true;
           for (let s = -1; s <= 1; s += 2) for (let i = 0; i <= N; i++) {
             const t = (s < 0 ? -1 + (2 * i) / N : 1 - (2 * i) / N) * tmax, a = Math.cosh(t), b = Math.sinh(t);
-            const p = [(p0[0] * a + v[0] * b) * ch - s * n[0] * sh, (p0[1] * a + v[1] * b) * ch - s * n[1] * sh, (p0[2] * a + v[2] * b) * ch - s * n[2] * sh];
-            pts.push([X(p), Y(p)]);
+            _projV[0] = (p0[0] * a + v[0] * b) * ch - s * n[0] * sh;
+            _projV[1] = (p0[1] * a + v[1] * b) * ch - s * n[1] * sh;
+            _projV[2] = (p0[2] * a + v[2] * b) * ch - s * n[2] * sh;
+            projectInto(G, _projV, _proj);
+            if (firstPt) { path.moveTo(_proj[0], _proj[1]); firstPt = false; } else path.lineTo(_proj[0], _proj[1]);
           }
-          pts.forEach((q, i) => (i ? path.lineTo(q[0], q[1]) : path.moveTo(q[0], q[1])));
+          path.closePath();
+          return path;
         }
       } else if (l.a && l.b) {
         const dx = l.b[0] - l.a[0], dy = l.b[1] - l.a[1], dl = Math.hypot(dx, dy) || 1;
@@ -1104,9 +1143,13 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
             for (let s = -1; s <= 1; s += 2) for (let i = 0; i <= N; i++) {
               // (the ideal ends of the curve, approached along it: u from -pi/2 to pi/2 runs the whole curve)
               const u = (s < 0 ? -0.5 + i / N : 0.5 - i / N) * Math.PI * 0.999, cu = Math.cos(u), su = Math.sin(u);
-              const w = [p0[0] * ch + v[0] * ch * su - s * n[0] * sh * cu, p0[1] * ch + v[1] * ch * su - s * n[1] * sh * cu, p0[2] * ch - s * n[2] * sh * cu];
-              if (isKlein) pts.push([cx + (Rpx * w[0]) / w[2], cy - (Rpx * w[1]) / w[2]]);
-              else { const q = project(G, [w[0] / cu, w[1] / cu, w[2] / cu]); if (q && Number.isFinite(q[0] + q[1])) pts.push([Math.max(-4 * W, Math.min(5 * W, q[0])), Math.min(G.y0 + 2, Math.max(-4 * H, q[1]))]); }
+              const wx = p0[0] * ch + v[0] * ch * su - s * n[0] * sh * cu, wy = p0[1] * ch + v[1] * ch * su - s * n[1] * sh * cu, wz = p0[2] * ch - s * n[2] * sh * cu;
+              if (isKlein) pts.push([cx + (Rpx * wx) / wz, cy - (Rpx * wy) / wz]);
+              else {
+                _projV[0] = wx / cu; _projV[1] = wy / cu; _projV[2] = wz / cu;
+                projectInto(G, _projV, _proj);
+                if (Number.isFinite(_proj[0] + _proj[1])) pts.push([Math.max(-4 * W, Math.min(5 * W, _proj[0])), Math.min(G.y0 + 2, Math.max(-4 * H, _proj[1]))]);
+              }
             }
             return pts;
           }
@@ -1117,8 +1160,11 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           const N = Math.max(8, Math.min(60, Math.round(tmax * 14)));
           for (let s = -1; s <= 1; s += 2) for (let i = 0; i <= N; i++) {
             const t = (s < 0 ? -1 + (2 * i) / N : 1 - (2 * i) / N) * tmax, a = Math.cosh(t), b = Math.sinh(t);
-            const p = [(p0[0] * a + v[0] * b) * ch - s * nn[0] * sh, (p0[1] * a + v[1] * b) * ch - s * nn[1] * sh, (p0[2] * a + v[2] * b) * ch - s * nn[2] * sh];
-            pts.push([X(p), Y(p)]);
+            _projV[0] = (p0[0] * a + v[0] * b) * ch - s * nn[0] * sh;
+            _projV[1] = (p0[1] * a + v[1] * b) * ch - s * nn[1] * sh;
+            _projV[2] = (p0[2] * a + v[2] * b) * ch - s * nn[2] * sh;
+            projectInto(G, _projV, _proj);
+            pts.push([_proj[0], _proj[1]]);
           }
           return pts;
         };
@@ -1257,39 +1303,33 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           if (hyp) {
             const g = na[0] * nb[0] + na[1] * nb[1] - na[2] * nb[2], den = 1 - g * g;
             if (!(den > 1e-12)) return null;
-            const c = mcross(na, nb), cc = -mdot(c, c);
+            const c0 = na[1] * nb[2] - na[2] * nb[1], c1 = na[2] * nb[0] - na[0] * nb[2], c2 = -(na[0] * nb[1] - na[1] * nb[0]);
+            const cc = -(c0 * c0 + c1 * c1 - c2 * c2);
             if (!(cc > 0)) return null;
-            const sc = c[2] < 0 ? -1 : 1, k = sc / Math.sqrt(cc), X = [c[0] * k, c[1] * k, c[2] * k], q = project(G, X);
-            const sin = Math.sqrt(den), px = (q[2] * (wa + wb)) / sin, m = 2 * px + 4;
-            if (!(px > 1) || !(q[0] > -m && q[0] < W + m && q[1] > -m && q[1] < H + m)) return null;
-            return { X, na, nb, g, den, id: 1 / den, c, cc, sc, k, sin, px, ppu: q[2] };
+            const sc = c2 < 0 ? -1 : 1, k = sc / Math.sqrt(cc);
+            _projV[0] = c0 * k; _projV[1] = c1 * k; _projV[2] = c2 * k;
+            projectInto(G, _projV, _proj);
+            const sin = Math.sqrt(den), px = (_proj[2] * (wa + wb)) / sin, m = 2 * px + 4;
+            if (!(px > 1) || !(_proj[0] > -m && _proj[0] < W + m && _proj[1] > -m && _proj[1] < H + m)) return null;
+            return { X: [_projV[0], _projV[1], _projV[2]], na, nb, g, den, id: 1 / den, c: [c0, c1, c2], cc, sc, k, sin, px, ppu: _proj[2] };
           }
           const det = na[0] * nb[1] - na[1] * nb[0];
           if (!(Math.abs(det) > 1e-9)) return null;
-          const X = [(na[2] * nb[1] - na[1] * nb[2]) / det, (na[0] * nb[2] - nb[0] * na[2]) / det, 1], sin = Math.abs(det);
-          const px = (D.scaleE * (wa + wb)) / sin, m = 2 * px + 4, sx = cx + D.scaleE * X[0], sy = cy - D.scaleE * X[1];
+          const x0 = (na[2] * nb[1] - na[1] * nb[2]) / det, y0 = (na[0] * nb[2] - nb[0] * na[2]) / det;
+          const sin = Math.abs(det), px = (D.scaleE * (wa + wb)) / sin, m = 2 * px + 4, sx = cx + D.scaleE * x0, sy = cy - D.scaleE * y0;
           if (!(sx > -m && sx < W + m && sy > -m && sy < H + m)) return null;
-          return { X, na, nb, det, sin, px, ppu: D.scaleE };
+          return { X: [x0, y0, 1], na, nb, det, sin, px, ppu: D.scaleE };
         };
-        // (the cell of line a within wa of it and wb of line b: <x, na> = u, <x, nb> = v, |u| <= sinh wa, |v| <= sinh
-        // wb; in the plane the same with the distances themselves. Its long sides, along a, and its ends, along b, are
-        // laid in as many pieces as keep them within a fifth of a pixel or so of the curves they stand for: on 49
-        // states, as they open and at Lengths from 0.6 to 5.5, in all three charts (4 Dec), an end 0.24 px at most, a
-        // side 0.19 and a cut edge 0.29. In the half-plane, whose scale grows upward, a long side panned to the worst
-        // place can stray up to half a pixel at 1280 by 800 and a pixel and a half at 3840 by 2160 (README, "Where it
-        // fails"). Laid straight, an end of a cell at a crossing at a small angle, which runs far along its band, stood
-        // off its curve by up to 4 px as the pages open, and the gap of the band under the cell showed through as a
-        // pale line. Filled, not stroked, so not closed: a fill closes each piece itself)
-        const buf = new Float64Array(400), y3 = [0, 0, 0];
+        const buf = kagomeBuf, y3 = kagomeY3;
         let nb = 0;
         // (a point of the hyperboloid on the screen, into buf at nb: the Poincaré disc's here, without making an array a
-        // point, the others' by chart.js project)
+        // point, the others' by chart.js projectInto)
         const DISC = hyp && G.chartId !== 1 && G.chartId !== 2, GR = G.Rpx, GX = G.cx, GY = G.cy;
         const put2 = (x0, x1, x2) => {
           if (DISC) { const k = GR / (1 + x2); buf[nb++] = GX + k * x0; buf[nb++] = GY - k * x1; return; }
           y3[0] = x0; y3[1] = x1; y3[2] = x2;
-          const q = project(G, y3);
-          buf[nb++] = q[0]; buf[nb++] = q[1];
+          projectInto(G, y3, _proj);
+          buf[nb++] = _proj[0]; buf[nb++] = _proj[1];
         };
         const at = (F, u, v) => {
           const { na, nb: mb, g, id, c, k } = F, al = (u - g * v) * id, be = (v - g * u) * id;
@@ -1346,7 +1386,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         // corners, and in the hyperbolic plane between them along its sides; with the strips of lines cut out of
         // it, the pieces left laid as lay lays a cell. Nothing is made anew for a frame; 200 points a polygon, where a
         // cell has 64 at most and each cut along a curve adds 17)
-        const PB = [], pbuf = (k) => PB[k] || (PB[k] = new Float64Array(3 * 200));
+        const PB = kagomePB, pbuf = (k) => PB[k] || (PB[k] = new Float64Array(3 * 200));
         const ptInto = (F, u, v, A, j) => {
           if (hyp) {
             const { na, nb: mb, g, id, c, k } = F, al = (u - g * v) * id, be = (v - g * u) * id;
@@ -1617,7 +1657,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     // ---- collars, tier by tier; within a tier by width (a few buckets), so that a tier is a handful of strokes.
     // A feature's entry is its rim (the chainmail), or a list of strands (prints.js): each a ribbon with a dark
     // edge (the default), a line in the feature's colour ('plain'), a thin dark line ('edge') or a filled shape ('fill').
-    const INV_LN2_6 = 6 / Math.LN2;
+    const bucketStep = fastLod ? 4 : 6, invLn2 = bucketStep / Math.LN2;
     const levelGap = o.levelGap || 0;
     // (the points a, a + s, ... below b of a strand, as the picture shows them at the copy with the frame TT: where
     // they fall goes to X2Buf and Y2Buf, the picture's scale there to K2Buf, and what they come to into `seen`)
@@ -1667,9 +1707,9 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       const buckets = new Map(), lines = new Map(), plains = new Map();
       let body = null;
       const bucketIn = (map, w) => {
-        const b = Math.round(Math.log(w) * INV_LN2_6);
+        const b = Math.round(Math.log(w) * invLn2);
         let entry = map.get(b);
-        if (!entry) { entry = { b, w: Math.pow(2, b / 6), d: new Path2D() }; map.set(b, entry); }
+        if (!entry) { entry = { b, w: Math.pow(2, b / bucketStep), d: new Path2D() }; map.set(b, entry); }
         return entry;
       };
       for (const poly of strands) {
@@ -1683,7 +1723,13 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           if (len > X2Buf.length) { X2Buf = new Float64Array(len); Y2Buf = new Float64Array(len); K2Buf = new Float64Array(len); }
           X2 = X2Buf; Y2 = Y2Buf; K2 = K2Buf;
         };
-        ensureBuf(m);
+        const isEuclid = o.kind !== 'H';
+        const spE = isEuclid ? getSubE2(poly) : null, smE = spE ? spE.length : 0;
+        const euRad = spE ? getSubE2Rad(spE) * D.scaleE + 20 : 0;
+        const dE = spE && poly.level === undefined
+          ? (look === 'fill' ? (body || (body = new Path2D())) : bucketIn(map, Math.max(0.5, Math.min(wmax, rib * 2 * D.scaleE))).d)
+          : null;
+        if (!isEuclid) ensureBuf(m);
         for (const c of at) {
           const T = c.T;
           // (a ring of ripples drawn small: where two rings would stand less than seven pixels apart every second
@@ -1692,15 +1738,18 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
             const gap = levelGap * (o.kind === 'H' ? (isDisc ? Rpx / (1 + c.p[2]) : scaleMax(G, c.p)) : D.scaleE), every = gap >= 7 ? 1 : gap >= 3.5 ? 2 : gap >= 1.75 ? 4 : 8;
             if (poly.level % every) continue;
           }
-          if (o.kind !== 'H') {
+          if (isEuclid) {
             // the plane: one scale everywhere, one width
-            const sp = getSubE2(poly), sm = sp.length;
-            const d = look === 'fill' ? (body || (body = new Path2D())) : bucketIn(map, Math.max(0.5, Math.min(wmax, rib * 2 * D.scaleE))).d;
+            const pxc = cx + D.scaleE * T[2], pyc = cy - D.scaleE * T[5];
+            if (pxc + euRad < -20 || pxc - euRad > W + 20 || pyc + euRad < -20 || pyc - euRad > H + 20) continue;
+            const d = dE || (look === 'fill' ? (body || (body = new Path2D())) : bucketIn(map, Math.max(0.5, Math.min(wmax, rib * 2 * D.scaleE))).d);
             // (A closed strand ends with a line back to its first point, and a filled one is left as it is: a fill
             // closes every shape itself. Path2D's closePath takes as long as the path has points, in Chrome: with a
             // thousand shapes in one path it took a third of a frame.)
             let fx = 0, fy = 0;
-            for (let j = 0; j < sm; j++) { const q = sp[j], px = cx + D.scaleE * (T[0] * q[0] + T[1] * q[1] + T[2] * q[2]), py = cy - D.scaleE * (T[3] * q[0] + T[4] * q[1] + T[5] * q[2]); if (j === 0) { d.moveTo(px, py); fx = px; fy = py; } else d.lineTo(px, py); }
+            const T0 = T[0] * D.scaleE, T1 = T[1] * D.scaleE, T2 = T[2] * D.scaleE;
+            const T3 = T[3] * D.scaleE, T4 = T[4] * D.scaleE, T5 = T[5] * D.scaleE;
+            for (let j = 0; j < smE; j++) { const q = spE[j], px = cx + T0 * q[0] + T1 * q[1] + T2 * q[2], py = cy - (T3 * q[0] + T4 * q[1] + T5 * q[2]); if (j === 0) { d.moveTo(px, py); fx = px; fy = py; } else d.lineTo(px, py); }
             if (!open && look !== 'fill') d.lineTo(fx, fy);
             continue;
           }
@@ -1744,7 +1793,43 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
             continue;
           }
           ensureBuf(m);
-          unseen(); span(poly, T, 0, m, 1);
+          let counted = open && poly.h && poly.i0 !== undefined;
+          let dm = m, step = 1;
+          if (!counted && m >= 16) {
+            unseen(); span(poly, T, 0, m, 8);
+            if (open && (m - 1) % 8) span(poly, T, m - 1, m, 1);
+            if (seen.kMax * 1.1 < kMinMail) continue;                               // too small to see
+            if (isUhp && (seen.xhi < -40 || seen.xlo > W + 40 || seen.yhi < -40 || seen.ylo > G.y0 + 40)) continue;
+            step = poly.h ? Math.max(1, Math.min(12, Math.floor(pxStepTarget / (seen.kMax * poly.h)))) : seen.kMax < 7 ? 4 : seen.kMax < 18 ? 2 : 1;
+            if (step >= 8) {
+              step = 8;
+            } else if (step > 1) {
+              unseen(); span(poly, T, 0, m, step);
+              if (open && (m - 1) % step) span(poly, T, m - 1, m, 1);
+            } else {
+              if (seen.kMax * (poly.h || 0.15) > subThresh) {
+                const sub = getSubH2(poly, 0, fastLod);
+                if (sub.pts !== poly) { dm = sub.pts.length; ensureBuf(dm); unseen(); span(sub.pts, T, 0, dm, 1); }
+                else { unseen(); span(poly, T, 0, m, 1); }
+              } else {
+                unseen(); span(poly, T, 0, m, 1);
+              }
+            }
+          } else {
+            unseen(); span(poly, T, 0, m, 1);
+            if (seen.kMax * 0.9 < kMinMail) continue;                               // too small to see
+            if (isUhp && (seen.xhi < -40 || seen.xlo > W + 40 || seen.yhi < -40 || seen.ylo > G.y0 + 40)) continue;
+            step = poly.h ? Math.max(1, Math.min(12, Math.floor(pxStepTarget / (seen.kMax * poly.h)))) : seen.kMax < 7 ? 4 : seen.kMax < 18 ? 2 : 1;
+            if (step === 1 && seen.kMax * (poly.h || 0.15) > subThresh) {
+              const sub = getSubH2(poly, 0, fastLod);
+              if (sub.pts !== poly) {
+                dm = sub.pts.length;
+                ensureBuf(dm);
+                unseen(); span(sub.pts, T, 0, dm, 1);
+                counted = false;
+              }
+            }
+          }
           const kmax = seen.k, kStep = seen.kMax, xlo = seen.xlo, xhi = seen.xhi, ylo = seen.ylo, yhi = seen.yhi;
           if (kStep * 0.9 < kMinMail) continue;                                     // too small to see
           if (isUhp && (xhi < -40 || xlo > W + 40 || yhi < -40 || ylo > G.y0 + 40)) continue;
@@ -1752,18 +1837,6 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           // points lie on the neck of the crown). It is drawn as what a ring comes to as it closes: a dot as wide as
           // the ribbon. (Left to the strokes of a ring of no length, some copies of it were drawn and some were not.)
           if (!open && xhi - xlo < 0.2 && yhi - ylo < 0.2) { if (poly.level === undefined) { const d = bucketIn(map, Math.max(0.5, Math.min(wmax, rib * 2 * kmax))).d; d.moveTo(X2[0], Y2[0]); d.lineTo(X2[0] + 0.02, Y2[0]); } continue; }
-          // (drawn small, a rim is drawn with fewer of its points: stretches of two pixels or so)
-          const step = poly.h ? Math.max(1, Math.min(12, Math.floor(pxStepTarget / (kStep * poly.h)))) : kStep < 7 ? 4 : kStep < 18 ? 2 : 1;
-          let dm = m, counted = open && poly.h && poly.i0 !== undefined;
-          if (step === 1 && kStep * (poly.h || 0.15) > subThresh) {
-            const sub = getSubH2(poly, 0, fastLod);
-            if (sub.pts !== poly) {
-              dm = sub.pts.length;
-              ensureBuf(dm);
-              unseen(); span(sub.pts, T, 0, dm, 1);
-              counted = false;
-            }
-          }
           const last = open ? dm - 1 : dm;
           let prevEntry = null, prevEnd = -1;
           for (let j = 0; j < last;) {
@@ -1803,16 +1876,16 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       // half a pixel and fainter by as much, so that it covers what it would cover and, far out, no colour buries
       // the others. chain-gl.js draws them by the same rule.)
       const fineF = !!got.fine;
-      for (const p of buckets.values()) { const w = Math.max(0.5, p.w); ctx.globalAlpha = fineF ? Math.min(1, p.w / 0.5) : 1; ctx.lineWidth = w + (fineF ? Math.max(w * 0.34, Math.min(1.1, 0.55 * p.w)) : Math.max(1.1, w * 0.34)); ctx.stroke(p.d); }
-      ctx.globalAlpha = 1;
+      let curAlpha = 1;
+      const setAlpha = (a) => { if (a !== curAlpha) { curAlpha = a; ctx.globalAlpha = a; } };
+      for (const p of buckets.values()) { const w = Math.max(0.5, p.w); setAlpha(fineF ? Math.min(1, p.w / 0.5) : 1); ctx.lineWidth = w + (fineF ? Math.max(w * 0.34, Math.min(1.1, 0.55 * p.w)) : Math.max(1.1, w * 0.34)); ctx.stroke(p.d); }
       // (A line of half a pixel round a shape in a strong colour is beaded: dark where it falls on one row of the
       // screen's pixels, pale where it falls between two. So no such line is thinner than EDGE_MIN, and one that
       // would be is drawn fainter by as much: round the smallest shapes it is a shade, not a line.)
-      for (const p of lines.values()) { ctx.lineWidth = Math.max(EDGE_MIN, p.w); ctx.globalAlpha = Math.min(1, p.w / EDGE_MIN); ctx.stroke(p.d); }
-      ctx.globalAlpha = 1;
+      for (const p of lines.values()) { ctx.lineWidth = Math.max(EDGE_MIN, p.w); setAlpha(Math.min(1, p.w / EDGE_MIN)); ctx.stroke(p.d); }
       ctx.strokeStyle = col;
-      for (const p of buckets.values()) { ctx.globalAlpha = fineF ? Math.min(1, p.w / 0.5) : 1; ctx.lineWidth = Math.max(0.5, p.w); ctx.stroke(p.d); }
-      ctx.globalAlpha = 1;
+      for (const p of buckets.values()) { setAlpha(fineF ? Math.min(1, p.w / 0.5) : 1); ctx.lineWidth = Math.max(0.5, p.w); ctx.stroke(p.d); }
+      setAlpha(1);
       for (const p of plains.values()) { ctx.lineWidth = p.w; ctx.stroke(p.d); }
     }
     // ---- the cone points themselves
@@ -1852,7 +1925,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           let px, py, k;
           if (!hypK) { px = cx + D.scaleE * c.p[0]; py = cy - D.scaleE * c.p[1]; k = D.scaleE; }
           else if (isDisc) { k = Rpx / (1 + c.p[2]); px = cx + k * c.p[0]; py = cy - k * c.p[1]; }
-          else { [px, py, k] = project(G, c.p); }
+          else { projectInto(G, c.p, _proj); px = _proj[0]; py = _proj[1]; k = _proj[2]; }
           if (isUhp && (px < -20 || px > W + 20 || py < -20 || py > G.y0 + 20)) continue;
           if (c.port && !c.corner) {
             const rp = Math.max(2.2, Math.min(6.5, 0.075 * k));
@@ -1879,7 +1952,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         let px, py, k;
         if (!hypK) { px = cx + D.scaleE * c.p[0]; py = cy - D.scaleE * c.p[1]; k = D.scaleE; }
         else if (isDisc) { k = Rpx / (1 + c.p[2]); px = cx + k * c.p[0]; py = cy - k * c.p[1]; }
-        else { [px, py, k] = project(G, c.p); }
+        else { projectInto(G, c.p, _proj); px = _proj[0]; py = _proj[1]; k = _proj[2]; }
         if (isUhp && (px < -20 || px > W + 20 || py < -20 || py > G.y0 + 20)) continue;
         const r = markRadius(k, unitOf(c));
         if (r < rMin) continue;
@@ -1910,7 +1983,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         let px, py, k;
         if (!hypK) { px = cx + D.scaleE * c.p[0]; py = cy - D.scaleE * c.p[1]; k = D.scaleE; }
         else if (isDisc) { k = Rpx / (1 + c.p[2]); px = cx + k * c.p[0]; py = cy - k * c.p[1]; }
-        else { [px, py, k] = project(G, c.p); }
+        else { projectInto(G, c.p, _proj); px = _proj[0]; py = _proj[1]; k = _proj[2]; }
         if (isUhp && (px < -20 || px > W + 20 || py < -20 || py > G.y0 + 20)) continue;
         const R2 = Math.max(1.6, Math.min(8.5, 1.3 * unitOf(c) * k));
         const ord = ords ? ords[c.f] : 0;
@@ -1932,7 +2005,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         let px, py, k;
         if (!hypK) { px = cx + D.scaleE * c.p[0]; py = cy - D.scaleE * c.p[1]; k = D.scaleE; }
         else if (isDisc) { k = Rpx / (1 + c.p[2]); px = cx + k * c.p[0]; py = cy - k * c.p[1]; }
-        else { [px, py, k] = project(G, c.p); }
+        else { projectInto(G, c.p, _proj); px = _proj[0]; py = _proj[1]; k = _proj[2]; }
         if (isUhp && (px < -20 || px > W + 20 || py < -20 || py > G.y0 + 20)) continue;
         const r = markRadius(k, unitOf(c));
         if (r >= MARK_BADGE_R) markBadge(ctx, ord, px, py, r, ink, ground);
@@ -1946,7 +2019,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       if (isFluid) ctx.globalAlpha = 1;
     }
     // ---- mirrors, crosscap cores, orthogeodesic arcs, and elementary waist rungs
-    if (o.kind === 'H' && !over) {
+    if (!glDrewLines && o.kind === 'H' && !over) {
       const mirrorPath = new Path2D(), crossPath = new Path2D(), arcPath = new Path2D();
       const selMirrors = [];
       let hasMirrors = false, hasCross = false, hasArcs = false;
@@ -1979,32 +2052,33 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       const mW = isFluid ? 1.1 : 1.3;
       if (hasMirrors) { ctx.lineWidth = mW; ctx.strokeStyle = mInk; ctx.stroke(mirrorPath); }
       if (hasCross) {
-        ctx.save(); ctx.setLineDash([7, 5]); ctx.lineWidth = mW;
+        ctx.setLineDash([7, 5]); ctx.lineWidth = mW;
         ctx.strokeStyle = dark ? 'rgba(235,196,136,0.78)' : 'rgba(130,78,38,0.70)';
-        ctx.stroke(crossPath); ctx.restore();
+        ctx.stroke(crossPath);
       }
       if (hasArcs) {
-        ctx.save(); ctx.setLineDash([3, 5]); ctx.lineWidth = 1.05;
+        ctx.setLineDash([3, 5]); ctx.lineWidth = 1.05;
         ctx.strokeStyle = dark ? 'rgba(190,206,214,0.48)' : 'rgba(60,76,92,0.42)';
-        ctx.stroke(arcPath); ctx.restore();
+        ctx.stroke(arcPath);
       }
+      if (hasCross || hasArcs) ctx.setLineDash([]);
       for (const p of selMirrors) {
         ctx.lineWidth = 6; ctx.strokeStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)'; ctx.stroke(p);
         ctx.lineWidth = mW; ctx.strokeStyle = mInk; ctx.stroke(p);
       }
-      // Periodic waist rungs on elementary hyperbolic tubes (ff / f* / f×)
-      if (sc.rungs && sc.rungs.length) {
-        const rp = new Path2D();
-        for (const rg of sc.rungs) {
-          rp.moveTo(X(rg.a), Y(rg.a));
-          rp.lineTo(X(rg.b), Y(rg.b));
-        }
-        ctx.lineWidth = 1.1; ctx.strokeStyle = dark ? 'rgba(210,222,232,0.52)' : 'rgba(60,74,90,0.48)';
-        ctx.stroke(rp);
+    }
+    // Periodic waist rungs on elementary hyperbolic tubes (ff / f* / f×)
+    if (o.kind === 'H' && !over && sc.rungs && sc.rungs.length) {
+      const rp = new Path2D();
+      for (const rg of sc.rungs) {
+        projectInto(G, rg.a, _proj); rp.moveTo(_proj[0], _proj[1]);
+        projectInto(G, rg.b, _proj); rp.lineTo(_proj[0], _proj[1]);
       }
+      ctx.lineWidth = 1.1; ctx.strokeStyle = dark ? 'rgba(210,222,232,0.52)' : 'rgba(60,74,90,0.48)';
+      ctx.stroke(rp);
     }
     // ---- Euclidean mirror lines, vertical frieze mirror segments, and dashed glide axes
-    if (o.kind === 'E' && !over) {
+    if (!glDrewLines && o.kind === 'E' && !over) {
       const mInkE = o.mirrorInk || (dark ? 'rgba(210,222,232,0.8)' : 'rgba(70,84,104,0.75)');
       const big = Math.hypot(W, H) / D.scaleE + 2;
       const mirP = new Path2D(), crossP = new Path2D(), openP = new Path2D();
@@ -2026,9 +2100,9 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       }
       if (hasMir) { ctx.lineWidth = 1.3; ctx.strokeStyle = mInkE; ctx.stroke(mirP); }
       if (hasOp) {
-        ctx.save(); ctx.setLineDash([4, 5]); ctx.lineWidth = 1.05;
+        ctx.setLineDash([4, 5]); ctx.lineWidth = 1.05;
         ctx.strokeStyle = dark ? 'rgba(130,190,210,0.48)' : 'rgba(0,114,178,0.38)';
-        ctx.stroke(openP); ctx.restore();
+        ctx.stroke(openP);
       }
       if (hasCr || (sc.glides && sc.glides.length)) {
         const gp = crossP;
@@ -2039,14 +2113,15 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           hasCr = true;
         }
         if (hasCr) {
-          ctx.save(); ctx.setLineDash([7, 5]); ctx.lineWidth = 1.25;
+          ctx.setLineDash([7, 5]); ctx.lineWidth = 1.25;
           ctx.strokeStyle = dark ? 'rgba(235,196,136,0.72)' : 'rgba(130,78,38,0.62)';
-          ctx.stroke(gp); ctx.restore();
+          ctx.stroke(gp);
         }
       }
+      if (hasOp || hasCr) ctx.setLineDash([]);
     }
     // (the mirror of a crown: stretches of line from corner to corner)
-    if (o.kind === 'H' && !over && sc.segs && sc.segs.length) {
+    if (!glDrewSegs && o.kind === 'H' && !over && sc.segs && sc.segs.length) {
       const FADE_LO = 1, FADE_HI = 3.2, SMALL = 4, ink = o.mirrorInk || (isFluid ? (dark ? 'rgba(210,222,232,0.44)' : 'rgba(50,64,82,0.4)') : (dark ? 'rgba(210,222,232,0.8)' : 'rgba(70,84,104,0.75)')), stops = fadeStops(ink, FADE_HI / FADE_LO);
       const plain = new Path2D(), fans = new Map();
       const fanOf = (T) => {
@@ -2069,7 +2144,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           ax = cx + ka * a[0]; ay = cy - ka * a[1];
           bx = cx + kb * b[0]; by = cy - kb * b[1];
         } else {
-          ax = X(a); ay = Y(a); bx = X(b); by = Y(b);
+          projectInto(G, a, _proj); ax = _proj[0]; ay = _proj[1];
+          projectInto(G, b, _proj); bx = _proj[0]; by = _proj[1];
         }
         const px = Math.hypot(bx - ax, by - ay);
         let path = tips ? fanOf(tips[0]) : plain, next = tips && tips.length > 1 ? fanOf(tips[1]) : null, laid = false;
@@ -2100,7 +2176,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
                 const qx = p0[0] * ch + v[0] * sh, qy = p0[1] * ch + v[1] * sh, qz = p0[2] * ch + v[2] * sh;
                 let pxp, pyp;
                 if (isDisc) { const kk = Rpx / (1 + qz); pxp = cx + kk * qx; pyp = cy - kk * qy; }
-                else { [pxp, pyp] = project(G, [qx, qy, qz]); }
+                else { _projV[0] = qx; _projV[1] = qy; _projV[2] = qz; projectInto(G, _projV, _proj); pxp = _proj[0]; pyp = _proj[1]; }
                 if (Number.isFinite(pxp + pyp)) { arcOn(path, fx, fy, pxp, pyp, circ.x, circ.y, circ.r); path = next; next = null; path.moveTo(pxp, pyp); fx = pxp; fy = pyp; }
               }
               if (!next) { arcOn(path, fx, fy, bx, by, circ.x, circ.y, circ.r); laid = true; }
@@ -2111,7 +2187,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
                 const qx = p0[0] * ch + v[0] * sh, qy = p0[1] * ch + v[1] * sh, qz = p0[2] * ch + v[2] * sh;
                 let pxp, pyp;
                 if (isDisc) { const kk = Rpx / (1 + qz); pxp = cx + kk * qx; pyp = cy - kk * qy; }
-                else { [pxp, pyp] = project(G, [qx, qy, qz]); }
+                else { _projV[0] = qx; _projV[1] = qy; _projV[2] = qz; projectInto(G, _projV, _proj); pxp = _proj[0]; pyp = _proj[1]; }
                 path.lineTo(pxp, pyp);
                 path = next; next = null; path.moveTo(pxp, pyp);
               }
@@ -2120,7 +2196,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
               const qx = p0[0] * ch + v[0] * sh, qy = p0[1] * ch + v[1] * sh, qz = p0[2] * ch + v[2] * sh;
               let pxa, pya;
               if (isDisc) { const kk = Rpx / (1 + qz); pxa = cx + kk * qx; pya = cy - kk * qy; }
-              else { [pxa, pya] = project(G, [qx, qy, qz]); }
+              else { _projV[0] = qx; _projV[1] = qy; _projV[2] = qz; projectInto(G, _projV, _proj); pxa = _proj[0]; pya = _proj[1]; }
               path.lineTo(pxa, pya);
             }
           }
@@ -2162,8 +2238,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         const a = pv.a, b = pv.b, c = -(a[0] * b[0] + a[1] * b[1] - a[2] * b[2]), d = Math.acosh(Math.max(1, c)), sh = Math.sinh(d) || 1;
         // (an arc to a cusp runs on to the rim: a long way, with most of its bend near the middle of the picture)
         const N = Math.max(24, Math.min(240, Math.ceil(d * 8)));
-        for (let i = 0; i <= N; i++) { const t = (i / N) * d, ka = d > 30 ? (t < d / 2 ? Math.exp(-t) : 0) : Math.sinh(d - t) / sh, kb = d > 30 ? (t > d / 2 ? Math.exp(t - d) : 0) : Math.sinh(t) / sh, p = [a[0] * ka + b[0] * kb, a[1] * ka + b[1] * kb, a[2] * ka + b[2] * kb]; if (i) ctx.lineTo(X(p), Y(p)); else ctx.moveTo(X(p), Y(p)); }
-      } else { ctx.moveTo(X(pv.a), Y(pv.a)); ctx.lineTo(X(pv.b), Y(pv.b)); }
+        for (let i = 0; i <= N; i++) { const t = (i / N) * d, ka = d > 30 ? (t < d / 2 ? Math.exp(-t) : 0) : Math.sinh(d - t) / sh, kb = d > 30 ? (t > d / 2 ? Math.exp(t - d) : 0) : Math.sinh(t) / sh; _projV[0] = a[0] * ka + b[0] * kb; _projV[1] = a[1] * ka + b[1] * kb; _projV[2] = a[2] * ka + b[2] * kb; projectInto(G, _projV, _proj); if (i) ctx.lineTo(_proj[0], _proj[1]); else ctx.moveTo(_proj[0], _proj[1]); }
+      } else { projectInto(G, pv.a, _proj); ctx.moveTo(_proj[0], _proj[1]); projectInto(G, pv.b, _proj); ctx.lineTo(_proj[0], _proj[1]); }
       ctx.stroke();
       const line = o.kind === 'H' ? (pv.line ? { n: pv.line } : null) : (pv.p ? { p: pv.p, t: pv.t } : null);
       if (line) {
@@ -2306,7 +2382,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           let px, py, k;
           if (!hyp) { px = cx + D.scaleE * vp[0]; py = cy - D.scaleE * vp[1]; k = D.scaleE; }
           else if (isDisc) { k = Rpx / (1 + vp[2]); px = cx + k * vp[0]; py = cy - k * vp[1]; }
-          else { [px, py, k] = project(G, vp); }
+          else { projectInto(G, vp, _proj); px = _proj[0]; py = _proj[1]; k = _proj[2]; }
           if (isUhp && (px < -20 || px > W + 20 || py < 8 || py > G.y0 - 4)) continue;
           const k0 = !hyp ? 1 : isUhp ? 0.14 * G.S : 0.07 * Rpx;
           const ringOff = ords && isRingOrder(ords[t.f]) ? 22 : (over ? 19 : 13);
@@ -2333,8 +2409,12 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           // an open funnel's name: in its largest copy, a little beyond the cuff, where the middle's foot on it is
           t.v = [c.n[0], c.n[1], c.n[2]];
           if (c.n[2] < 0 && !c.openInf && c.rho < 60) continue;
-          const d = FUNNEL_NAME_AT, q = [c.p0[0] * Math.cosh(d) - c.n[0] * Math.sinh(d), c.p0[1] * Math.cosh(d) - c.n[1] * Math.sinh(d), c.p0[2] * Math.cosh(d) - c.n[2] * Math.sinh(d)];
-          const [fx, fy] = project(G, q);
+          const d = FUNNEL_NAME_AT;
+          _projV[0] = c.p0[0] * Math.cosh(d) - c.n[0] * Math.sinh(d);
+          _projV[1] = c.p0[1] * Math.cosh(d) - c.n[1] * Math.sinh(d);
+          _projV[2] = c.p0[2] * Math.cosh(d) - c.n[2] * Math.sinh(d);
+          projectInto(G, _projV, _proj);
+          const fx = _proj[0], fy = _proj[1];
           if (isUhp && (fx < 10 || fx > W - 10 || fy < 14 || fy > G.y0 - 10)) continue;
           put(t, fx, fy, 1);
         }
@@ -2348,7 +2428,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       ctx.lineWidth = 1.2; ctx.strokeStyle = dark ? '#5d6b68' : '#7d8a87'; ctx.stroke();
     }
     // (and the cusps themselves: a dot on the rim for each whose horocycle is a few pixels across, in its colour when chosen)
-    if (ideal.length) {
+    if (!glDrewIdeal && ideal.length) {
       let hasCuspHi = false, hasCuspInk = false;
       const cuspHi = new Path2D(), cuspInk = new Path2D();
       for (const c of ideal) {
