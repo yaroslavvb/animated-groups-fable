@@ -3,7 +3,7 @@
 A study of the Weave print of the [Fenchel–Nielsen page](../fenchel-nielsen/README.md): where its bands lie, which is on top at each crossing, what their colours say, and what each orbifold group allows. Every claim on the page is marked proved, computed, observed or open, with what holds it; its last section before the sources makes five proposals for the Weave, none built.
 
 - **GitHub Pages:** https://yaroslavvb.github.io/animated-groups-fable/orbifold-weaves-in-depth/ (linked in `docs/index.html`, under Developer)
-- **Spacesheep:** (private space; the address is added when it is published)
+- **Spacesheep:** https://spacesheep.dev/@yaroslavvb/orbifold-weaves-in-depth (private space `06cd1e62-3e59-4abf-8b8a-8de144ca98fd`)
 
 ## The ask (Wed 2 Dec 2026, 23:22 PST, session `86eadd1b`)
 
@@ -69,7 +69,7 @@ node tools/check.mjs --url https://yaroslavvb.github.io/animated-groups-fable/or
 - **Weight:** the build stops above 4,000,000 bytes for the page and its pictures (about 700 KB gzipped); the check holds a local build to the same 4 MB.
 - **Check:** the console, scrolling, slots, panels, text, contrast and links, at both widths; exit code 1 on a failure. `--url` checks a live copy (on Spacesheep, in the viewer's frame).
 - **Data:** `audit-today.mjs` needs Chrome, Playwright, `cwebp` and `dwebp`. Three are batch work, best run on a separate machine: `census.mjs all` ran in 3.4 min with 8 workers (`census.json` `run.ready`); `rules-sweep.mjs` ran five jobs at a time under Node 26 and was then merged (`rules.json` `provenance`); `three-always.mjs` makes about 2,000 walks. For words alone, rerun `node tools/census.mjs summary --log RES/build/census/run-census.log` (it reads the run's output in RES; without `--log` it writes `run: null`) or `node tools/rules-sweep.mjs merge --in RES/build/rules-sweep/out2` (the full rerun it was merged from; the default `out/` holds an earlier run).
-- **Ship:** commit and push `main` (Pages serves `docs/`). The Spacesheep copy is a private space: copy `docs/orbifold-weaves-in-depth/` to a scratch folder and run `spacesheep deploy . --space UUID -m "…"` there (keep the `.spacesheep.json` it leaves out of the repository), then `check.mjs --url` on the viewer's address.
+- **Ship:** commit and push `main` (Pages serves `docs/`). The Spacesheep copy is private: copy `docs/orbifold-weaves-in-depth/` to `~/drive.unsynced/artifacts/orbifold-weaves/site/` and run `~/git0/flush-util/sheep publish site --name '…'` from its parent (the ledger knows the space; `--dry-run` first). Being private, the viewer's address shows a sign-in page to `check.mjs --url` unless signed in.
 
 ## Choices he has not judged
 
