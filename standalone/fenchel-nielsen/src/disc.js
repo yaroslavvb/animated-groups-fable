@@ -756,7 +756,10 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           for (const c of byFS[f]) if (c.p && c.p[2] > 0.15 && (!best || c.p[2] > best.p[2])) best = c;
           if (!best) continue;
           const px = cx + Rpx * best.p[0], py = cy - Rpx * best.p[1] - 14;
-          const w = textWidth(text) + 8;
+          // (measured here: `textWidth` is defined further down in this function, past the sphere's branch, and a
+          // call to it from here threw "Cannot access 'textWidth' before initialization" on every frame of a sphere
+          // with the cutting on, so nothing after the dots was drawn)
+          const w = ctx.measureText(text).width + 8;
           ctx.fillStyle = plateS; ctx.beginPath(); ctx.roundRect(px - w / 2, py - 9, w, 18, 5); ctx.fill();
           ctx.fillStyle = selCS.has(f) ? ink : (o.colors[f] || ink); ctx.fillText(text, px, py + 0.5);
         }

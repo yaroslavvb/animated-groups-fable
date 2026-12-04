@@ -351,11 +351,11 @@ not drawn here either: each is called a frieze, with a link that opens it in Two
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 399 tests, ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 8 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 422 tests, ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 15 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 718 checks across 49 sections in headless Chrome, ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (37 on the famous ones) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (41 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 741 checks across 49 sections in headless Chrome, ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (44 on the famous ones, 16 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (41 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -2271,6 +2271,11 @@ should be. Which way Safari counts a twist is still taken from its documentation
 
 ## The famous ones (Thu 3 Dec 2026)
 
+*(Fri 4 Dec 2026: the sheet described here was made again the next day, as bags and keys with no word on them: "The
+famous ones in bags; scissors on the Surface only", below. What this section says of the book, of how the list is
+made and of the page's reader still holds; its three lists, its counts and its "not yet" do not, and since
+`a2339d56`, later the same night, the page opens all 103.)*
+
 His ask, in the session (Thu 3 Dec 2026, evening; `REQUESTS.md` has it whole): *"in the box where I enter the Orbifold
 notation, the last icon should be instead of infinity symbol. I can get rid of it; it should be something that gives
 me a pops-up widget where I can browse to select the famous groups, This should be something that should be easy to
@@ -3081,8 +3086,163 @@ its limit while ten workers ran at once. Its section run alone passed, 21 of 21.
 **His to judge:** the look, on his own screens (a head that is a circle, the same sharp tip); 16 px as the size
 under which a comma keeps its straight sides. **Not tried:** a real iPad or phone; Safari's engine.
 
+**Live** as commit `72d67757` (Fri 4 Dec 2026, 09:21). GitHub's own deploy of that commit sat queued until it timed
+out, and its re-run never got a job. Pages got the change at 09:58, with the deploy of a later commit (`12fbb16c`),
+and against the Pages address this section passed, 6 of 6. The Spacesheep copy had it first, as version
+`46ba382335ef`: there, inside the frame, in headless Chrome on the mini, flat `2222` drew 184 commas as curves and
+none with straight sides.
+
+## The famous ones in bags; scissors on the Surface only (Fri 4 Dec 2026)
+
+A note in [the session](https://spacesheep.dev/sessions/claude-code/b22b271c-270e-565e-b3cf-941704594d93)
+(`b22b271c`), about 08:40, on the sheet the book opens ("The famous ones", above) and on the scissors:
+
+> redo the catalog  buttonto get rid of words. The "categories" should be larger (need 2 tier rather than 3 tier
+> depth). Top level category should look like a bag/collection of icons. And the choice interface should be more
+> futuristic/toy-like not the current flat list. And after after picking the category the list should just be just
+> orbifold symbols, arranged in a pleasing manner. Both choices should be two-dimensional. The first choice chooses
+> the category (custom label, non-words), and the second choice chooses the item within the category (orbifold
+> symbols). Also the "cut" button should be hidden and only appear when the "Surface" tab is active
+
+**The sheet now: two boards, and no word.** The book stands where it stood. What it opens has two steps where it
+had three, each a board that goes in two directions, and nothing is written on it but orbifold symbols.
+
+1. **The kinds, each a bag.** The list's eight kinds are eight trays, three cells by three. In a tray's middle
+   stands the kind's own sign, a small drawing on a disc of the kind's colour; round it lie up to eight of the
+   kind's groups, each by its symbol, so a bag shows what is in it. Two bags a row on a phone held upright, four a
+   row where the sheet is 540 px wide or more. On his phone (448 by 880) the eight fill the sheet with nothing to
+   scroll, each 204 by 142 px.
+
+   | kind, as the list names it | groups | its sign | its colour |
+   | --- | --- | --- | --- |
+   | Spherical & Polyhedral Symmetries | 14 | a globe: its equator and a meridian | blue (212°) |
+   | Frieze Groups | 7 | a strip with the same mark again and again | violet (258°) |
+   | Wallpaper Groups | 17 | a wall of bricks | green (140°) |
+   | Hyperbolic Triangle Groups, Extremal Surfaces & Escher | 17 | a triangle whose sides bend inwards, in a disc | orange (22°) |
+   | Modular, Arithmetic & Cusped Orbifolds | 15 | the modular piece of the half-plane: the unit circle on its line, two upright sides | magenta (312°) |
+   | Funnels, Boundaries & Schottky Groups | 13 | a tube that flares open at both ends | amber (44°) |
+   | Higher-Genus Surfaces, Pillows & Non-Orientable Classics | 16 | a surface with a handle | teal (182°) |
+   | Thurston's Bad Orbifolds | 4 | a teardrop | red (348°) |
+
+2. **The groups of a bag, each a key.** A tap on a bag lays out its groups as square keys, each with the group's
+   orbifold symbol and nothing else. The keys stand in rows, one family of the list after another (the first
+   sheet's "finer categories": no step any more, only rows). A family's rows are as even as they can be (nine keys
+   in rows of five are 5 and 4; six are 3 and 3), and every row stands in the middle of the sheet. Each family is
+   the bag's colour turned 14 degrees further, so the rows shade into one another. Five keys a row on a phone, six
+   where the sheet is 470 px wide, seven from 560; a key is 78 px at most and 48 at least. A longer symbol has
+   smaller letters (five sizes, by the symbol's width), and none is cut. The largest bags, seventeen keys, fit a
+   phone of 360 by 640 with nothing to scroll (keys of 60 px); on his phone a key is 77 px.
+
+A tap on a key puts that group on the page and shuts the sheet. At the sheet's head stands the open bag's sign,
+and beside it an arrow that leads back to the bags; the cross, a tap beside the sheet, or Escape shuts it. Opened
+again, the sheet stands where it was left.
+
+**The group on the page is said by colour**, not by a ring, a mark or a word: its key is filled, with white
+letters; among the bags the one that holds it is the stronger one, and its symbol there is filled too. Each hue is
+filled as deep as white letters need (`deepOf`: the lightness at which white on it stands 4.7 to 1; a green is far
+lighter to the eye than a blue of the same lightness, so one number for all would not do). A yellow that deep is
+mud, so the funnels' ambers are filled bright instead, with dark letters (`fillOf`).
+
+**It moves like a toy, and briefly.** The sheet comes up in a quarter of a second; the bags pop into their places
+one after another (0.36 s each, 32 ms apart), and so do the keys (0.3 s, 14 ms apart); under a finger a bag sinks
+3 px and a key 2.5. For a visitor who has asked for less motion nothing pops.
+
+**The keyboard.** The arrows go in two directions over both boards: left and right along a row, up and down to the
+nearest thing in the next row (of two as near, the left one). Home and End go to the first and the last; Enter or
+the space bar presses; Backspace is a step out; Escape shuts. None of them reaches the page while the sheet is up.
+
+**What went with the words.** The titles of the kinds and of their families, the counts ("15 groups, 13 open
+here"), the groups' names, "on the page", and the link to the showcase at the sheet's foot. The names are still
+there for a screen reader, which has no picture to go by (`aria-label`): a bag is "Spherical & Polyhedral
+Symmetries: 14 groups", a key "23∞, Modular Surface PSL(2,ℤ)\H²". Nothing has a tooltip.
+
+**All 103 open here** since `a2339d56` (another session's, late on Thu 3 Dec), so the section "The famous ones"
+above is out of date where it counts 39 of the 103, and no key is "not yet" today. Whether a group opens is still
+asked of the page's own reader when the sheet first opens. One the page would not draw would keep its place as a
+faint key, and a tap on it would open where it is shown (Two features, two handles, or its card in the showcase).
+
+**The scissors** are in the bar only while the Surface tab is up (`page.css`:
+`.work[data-main="pattern"] #dec { display: none; }`). The bar under the pattern is the two tabs, the print and the
+ⓘ; the bar under the Surface is the two tabs, the ⓘ and, last, the scissors. On a wide window with the scissors on,
+where both pictures are up, the bar has the scissors while the Surface is the main picture.
+
+What is hidden is the button, not the cutting. Pressed on the Surface, the cutting stays on when the pattern is
+looked at again: the names, the features to tap, Cut and the cards are there as before, and two taps in the
+pattern still cut. To turn the cutting off, the Surface tab has the scissors, pressed. A link that carries a cut
+opens on the pattern with the cutting on and no scissors in sight. While they are out of the bar the scissors take
+no focus and are no stop of the Tab key.
+
+**How.** `src/famous.js`: the sheet (`createFamous`) and its pure parts, which the tests ask without a page: the
+looks (`LOOKS`, `SIGNS`, `FAMILY_TURN`, `lookOf`), what a bag shows (`peekOf`, `CELLS`), the rows (`rowsOf`), the
+measures (`bagLayout`, `keyLayout`, `sigWidth`, `widthClass`) and the fills (`luminance`, `deepOf`, `fillOf`). The
+boards are measured from the sheet's own room when it opens, and again when the window changes (`relay`): no media
+query lays them out. `src/page.css`: the `.famous` block. `src/page.template.html`: the dialog, with no text in
+it. The list itself is made as before (`tools/build-famous.mjs`).
+
+**Checked.** `test/famous.test.js`, 15 tests (8 before): the six of the first sheet that still hold (the list is
+the showcase's, the tree's shape, all 103 through the reader, the links), and nine of the new one: the sheet's
+markup has no word and no tooltip, and every button a name for a reader; eight signs and eight hues, no two
+within 20 degrees; every sign drawn inside its square, the pen's width included; what each bag shows; the cells of
+a tray; the rows; the letters' sizes; the boards' measures over a sweep of rooms; and that what is filled can be
+read (4.5 to 1 under the letters and 3 to 1 at a key's light corner, in both themes, from the numbers in
+`page.css`). `tools/check.mjs`, the section "the famous ones", 43 checks (it had 34): the bags (eight, no word, 59
+symbols, four a row on a desk, the signs, the bag and the symbol of the group on the page); a bag's keys (the
+symbols alone, one size, rows in the middle, nothing cut); a key chosen, the sheet opened again, the filled key and
+no ring for a pointer; both boards under the keyboard; `237` and `ff∞` into the field; the history untouched; the
+window made narrow under the open sheet and wide again; `c` not cutting behind it; a phone 448 px wide (from the
+foot, two bags a row in four rows, 44 px for the arrow and the cross, two taps to `oof`); a phone 360 by 640 (the
+seventeen-key bags fit, a wheel does not move the page); a window too low for the bags (they scroll inside the
+sheet); a phone on its side; the toy; dark; the host's band; less motion; the simplified page. "The 103 famous
+ones live" presses each group's key in the bag of its kind. "The scissors and the names", 15 checks (it had 8):
+no scissors under the pattern on a phone and on a desk; where they stand under the Surface; the cutting kept on
+across the tabs, and a cut made in the pattern meanwhile; turned off; out of the keyboard's way; a link with a
+cut; a wide window with both pictures up; the keyboard's way to them. Every other check that pressed the scissors
+now goes to the Surface tab to press them (`scissors()`), and "what the page plays" holds that the slide is
+stopped by the Surface tab and by the cutting.
+
+**The whole run** (on the mini, headless Chrome, ten workers). 422 of 422 tests, on top of `98bb5ce9`. 740 of 741
+checks in 49 sections, on the page as built on top of `d9161f32`; `98bb5ce9`, which came in afterwards, touches
+only the showcase's files and builds this page the same, byte for byte, so the check was not run again. The one
+check that fails is the last in the list below, and it fails without this change too. Alone, "the famous ones"
+passed 44 of 44 and "the scissors and the names" 16 of 16 (a section's own run counts one more than its checks: its
+line that no error was logged).
+
+**Found on the way, in work of other sessions that came in under this one** (ten commits between 09:34 and 10:19
+that morning, three of them merges):
+
+- **Mended here, one line** (`disc.js`): a sphere shown with the cutting on threw "Cannot access 'textWidth' before
+  initialization" on every frame, so nothing after its dots was drawn. The name pills of `ca974d63` call a helper
+  that is defined further down the same function. The check of the 103 groups found it (it presses every key with
+  the cutting on); the width is now measured in place, and all 103 open with the cutting on and no error.
+- **A check of mine changed** ("lines that stay round while the picture moves", `22∗3` in the half-plane): the floor
+  under the 2D layer's ink went from 4000 px to 1500. Since `d57441e1` that layer holds 2173 px there, where it held
+  10960. The mirrors are on the screen as before (pictures of both builds, at rest and in a fast frame, side by
+  side), so another layer draws them now, and that check no longer sees them.
+- **Left as it is, and failing:** "Fluid print falls back gracefully … on Sphere (∗532), extended Euclidean (o), and
+  Bad (23)". It was written at 00:54 that night, when a sphere had no Fluid; `6a13ef20`, at 09:44, gave it one. It
+  fails on that session's own tree without this change.
+
+**His to judge:**
+
+- the look: the eight signs and their colours; a bag as a tray of its own symbols round its sign; glossy keys and
+  the pop as "futuristic/toy-like";
+- that a bag shows eight of its groups at most, its families' first ones, and not all of them;
+- that the sheet has no word at all: no name appears even on a long press or under a pointer, so which bag holds
+  what is learnt from the signs and the symbols in them;
+- the book kept as the icon in the field (the ask was of the sheet it opens);
+- the scissors hidden strictly: also on a wide window while the pattern is the main picture, and with the cutting
+  on; so the ⓘ stands one place further left under the Surface than under the pattern;
+- a filled key a little deeper than the kind's plain colour, so that white letters can be read on it.
+
+**Not tried:** a real phone or iPad; Safari's engine; a screen reader.
+
 ## Choices of mine he has not judged
 
+- The famous ones in bags, and the scissors (Fri 4 Dec 2026): the eight signs and colours; a bag as a tray of up to
+  eight of its own symbols round its sign; no word anywhere on the sheet, the names kept for a screen reader; the
+  book kept as the icon; the scissors hidden strictly, on a wide window and with the cutting on too, so the ⓘ
+  stands one place further left under the Surface; a filled key a little deeper than its kind's colour. The list is
+  in "The famous ones in bags; scissors on the Surface only".
 - The commas drawn round (Fri 4 Dec 2026): 16 px as the size under which a comma keeps its straight sides; a
   curve that touches the old outline's sides at their middles, so a head is 3 parts in a hundred smaller than
   its corners were. The list is in "The commas drawn round".
@@ -3096,9 +3256,9 @@ under which a comma keeps its straight sides. **Not tried:** a real iPad or phon
 - Lines while the picture moves (Thu 3 Dec 2026): one pixel to the CSS pixel as the least a moving frame is drawn
   at; the fine grain in a fast frame's smear, in place of eight copies; the 2D prints' own tiers left as they
   were. The list is in "Lines stay round while the picture moves".
-- The famous ones (Thu 3 Dec 2026): a book for the icon; three lists, one at a time; a group that is not drawn can
-  be tapped for its reason and where to see it; the words "not yet"; the sheet out of the address; in the toy the
-  book at the end of the sliding row; the field writing a group as the list does. The list is in "The famous ones".
+- The famous ones (Thu 3 Dec 2026): a book for the icon; the sheet out of the address; in the toy the book at the
+  end of the sliding row; the field writing a group as the list does. (Its three lists and the words "not yet" went
+  on Fri 4 Dec 2026.) The list is in "The famous ones".
 - The Kagome weave (Thu 3 Dec 2026): a print of its own rather than a change to the Weave; bands wider than the
   Weave's (0.075 against 0.055); a band narrowing from 1.54 times the shortest of its colour (`FULL` 0.6); the ring's order beyond the first three colours; the moment in a tie's change when
   neither twin is drawn; nothing drawn on a surface of three features; the twist rule and the names behind it on five
@@ -3218,9 +3378,9 @@ under which a comma keeps its straight sides. **Not tried:** a real iPad or phon
 
 - The commas with the outlines of their Voronoi cells (his note of Thu 3 Dec 2026, 17:24). Why: "The evening notes
   of Thu 3 Dec 2026", at its end.
-- The 64 famous groups the list marks "not yet" (the sphere, the friezes and the flat ones but `2222`, a mirror
-  with corners on fewer than three features, crosscaps, orders past 9, half funnels, `ff`, more than eight
-  features, the bad ones): each is listed with its reason. A search in that list; the list on the other pages.
+- Of the famous ones: a search in the sheet; the sheet on the other pages; a name shown for a bag or a key (the
+  sheet has no word since Fri 4 Dec 2026). (The 64 groups this line used to list as "not yet" open here since
+  `a2339d56`.)
 - Of the weaves study's proposals: two classes or tiers of a colour (3), the rule by direction (5), the bands narrowed
   where three colours crowd (with one cone point of order 2), and cloth and binder on the eight `22uu`, where the ring
   must fail. A tie on five or six cone points settled by the surface alone.

@@ -555,9 +555,11 @@ let mainTab = 'pattern';
 // turns on the cutting functionality. Also, add the little cut button to the end of Fenchel-Nielsen title", and
 // "The labels of features like T3, P3, they should appear only when I'm in the decompose tab"; and that evening: "The
 // cut icon can move to the end in the bottom controls, and the Fenchel Nielsen at the top, it can be removed. So have
-// just one instance of the icon"). Until the scissors are pressed the page is the picture: a tap chooses nothing, no
-// feature is named in it, and the features, Cut, what the page says and the cards are put away. The simplified page
-// is nothing but this, so there it always holds.
+// just one instance of the icon"; and Fri 4 Dec 2026: "the "cut" button should be hidden and only appear when the
+// "Surface" tab is active": page.css takes the button out of the bar while the pattern is the main picture; the
+// cutting it switches is not the tab's, and stays as it was left). Until the scissors are pressed the page is the
+// picture: a tap chooses nothing, no feature is named in it, and the features, Cut, what the page says and the
+// cards are put away. The simplified page is nothing but this, so there it always holds.
 let decomposing = !workEl;
 const decBtn = $('dec'), infoEl = $('info'), infoBtn = $('info-btn');
 let infoOpen = false;                                                      // (the ⓘ: what surface this is, in a few words)
@@ -2665,10 +2667,12 @@ function typeInfinity(field) {
 // The famous ones (his ask, Thu 3 Dec 2026: "it should be something that gives me a pops-up widget where I can browse
 // to select the famous groups ... easy to use on the phone ... select a category and then drill down into finer
 // categories ... If it's not implemented, leave it there and tree still have the entry for the not-implemented
-// ones"). The book at the field's end opens the sheet (famous.js); whether a group opens here is asked of the
-// reader above, and one that does is put on the page as a chip's surface is. The field then says it as the list
-// writes it (ff∞, which the page's own order would write ∞ff).
-const famous = $('famous') && $('famous-key') ? createFamous({ dialog: $('famous'), title: $('famous-t'), sub: $('famous-s'), back: $('famous-back'), close: $('famous-close'), body: $('famous-body'), list: $('famous-list'), foot: $('famous-foot') }, {
+// ones"; and Fri 4 Dec 2026: "redo the catalog button to get rid of words ... 2 tier rather than 3 tier depth. Top
+// level category should look like a bag/collection of icons ... the list should just be just orbifold symbols").
+// The book at the field's end opens the sheet (famous.js): the kinds as bags, then one bag's groups as keys.
+// Whether a group opens here is asked of the reader above, and one that does is put on the page as a chip's
+// surface is. The field then says it as the list writes it (ff∞, which the page's own order would write ∞ff).
+const famous = $('famous') && $('famous-key') ? createFamous({ dialog: $('famous'), back: $('famous-back'), close: $('famous-close'), body: $('famous-body'), list: $('famous-list'), at: $('famous-at') }, {
   read: (ascii) => { const r = parseSignature(ascii); return r.orders ? { text: sigTextOf(r) } : { error: r.error || '' }; },
   current: () => (m ? sigText(m) : ''),
   onOpen: () => { closePrintMenu(false); hostFoot(); },

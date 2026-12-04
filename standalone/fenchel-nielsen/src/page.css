@@ -181,10 +181,17 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .print-menu :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* The print is the pattern's: its icon is there only while the pattern is on the screen (his note, Thu 3 Dec 2026:
    "if I'm in the surface visualizer view, maybe I don't need the pattern. The pattern button maybe should disappear.
-   It should only appear when I'm in the pattern visualizer"). It is the first of the three icons, so the ⓘ and the
-   scissors keep their places when it goes. (On a wide screen with the scissors on, both pictures are up: it stays.) */
+   It should only appear when I'm in the pattern visualizer"). It is the first of the icons. (On a wide screen with
+   the scissors on, both pictures are up: it stays.) */
 .work[data-main="surface"] #print-pick { display: none; }
 @media (min-width: 900px) { .work[data-main="surface"][data-dec="1"] #print-pick { display: inline-grid; } }
+/* And the scissors are the surface's: they are in the bar only while the Surface tab is the one chosen (his ask,
+   Fri 4 Dec 2026: "the "cut" button should be hidden and only appear when the "Surface" tab is active"). So the bar
+   of the pattern is the print and the ⓘ, and the bar of the surface the ⓘ and the scissors. It is the button that
+   goes, not the cutting: scissors pressed on the surface stay pressed when the pattern is looked at (the cuts'
+   sliders are worked with the pattern in sight, and a link that carries cuts opens with them on), and they are let
+   go where they were pressed, on the Surface tab. */
+.work[data-main="pattern"] #dec { display: none; }
 /* A phone: the bar shares out the room it has, which is the screen less the strip to scroll by. Each word begins
    as narrow as it can be read and each icon as narrow as it can be tapped, and what room is left goes to them all,
    up to the size they have on a wide screen. So the bar is one line down to 360 px, whatever the device's letters;
@@ -474,55 +481,114 @@ a { color: var(--accent); text-underline-offset: 2px; }
    should only be available in the original surface browser") */
 .work[data-dec="1"] .btn-zip { display: none; }
 html.zip-open { overflow: hidden; }
-/* The famous ones (famous.js): a sheet over the page, with one list in it at a time. On a phone it stands on the
-   screen's foot, as wide as the screen; on a desk it is a card in the middle. Its height is the same for every list,
-   so the arrow, the cross and the first row keep their places from one list to the next, and a list that is longer
-   scrolls in it. A row is 60 px tall at least. The dialog itself is the dimmed ground round the sheet (a tap on it
-   shuts the sheet), and ends above the band of Spacesheep's viewer (--host-foot), as the other views do. */
-.famous { position: fixed; inset: 0; z-index: 80; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) var(--host-foot, 0px) env(safe-area-inset-left, 0px); border: 0; background: rgba(12,12,16,0.42); color: var(--ink); overflow: hidden; }
+/* The famous ones (famous.js): a sheet over the page with no word in it, and two boards in it, one at a time (his
+   ask, Fri 4 Dec 2026: "redo the catalog button to get rid of words ... 2 tier rather than 3 tier depth. Top level
+   category should look like a bag/collection of icons. And the choice interface should be more futuristic/toy-like
+   not the current flat list ... the list should just be just orbifold symbols, arranged in a pleasing manner. Both
+   choices should be two-dimensional"). First the kinds, each a bag: a tray of three by three, a few of its groups'
+   symbols round its sign. Then the groups of one bag, each a key: a square with its symbol, in rows, a family after
+   another. A kind has a hue of its own (--h0, set by famous.js), and its families turn it a little further each
+   (data-k); every colour here is that hue at a lightness the theme gives (the --f- numbers). A bag and a key stand on
+   a low edge, as a key of a toy does, and go down on it when pressed. The group on the page has its key filled, and
+   its bag is the stronger one: said by colour, not by a ring. Where a colour is filled for white to stand on it (that
+   key, a sign's disc) its lightness is the hue's own, --on-l, which famous.js works out (deepOf: a green is lighter
+   to the eye than a blue), with --on-ink, the lightness of what stands on it (white; dark on the yellows, which are
+   filled bright: fillOf); the dark theme fills light instead, with dark on it, and --f-dark says which. On a phone the sheet stands on the screen's foot, as
+   wide as the screen; where there is room it is a card in the middle. The dialog itself is the dimmed ground round
+   the sheet (a tap on it shuts the sheet), and ends above the band of Spacesheep's viewer (--host-foot), as the other
+   views do. What moves starts from where it ends (the keyframes have a `from` only): a browser that plays no
+   animation, or a visitor who asked for less motion, sees the boards as they are. */
+.famous { position: fixed; inset: 0; z-index: 80; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) var(--host-foot, 0px) env(safe-area-inset-left, 0px); border: 0; background: rgba(12,12,16,0.42); color: var(--ink); overflow: hidden;
+  --f-dark: 0; --f-top: #ffffff; --f-low: #f2f2f8; --f-rim: rgba(18,18,40,0.10); --f-shade: rgba(20,20,45,0.24); --f-gloss: rgba(255,255,255,0.85); --f-glow: 0.11;
+  --f-bag-s: 84%; --f-bag-a: 96.5%; --f-bag-b: 90%; --f-bag-on-a: 89%; --f-bag-on-b: 80%; --f-bag-edge: 81%; --f-bag-low: 75%;
+  --f-mini-s: 70%; --f-mini-l: 99%; --f-ink-s: 70%; --f-ink-l: 25%;
+  --f-key-s: 88%; --f-key-a: 99.5%; --f-key-b: 93%; --f-key-edge: 80%; --f-key-low: 71%;
+  --f-on-s: 74%; --f-on-a: 75%; --f-on-b: 62%; --f-on-low: 36%; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .famous { --f-dark: 1; --f-top: #1e1e26; --f-low: #131318; --f-rim: rgba(255,255,255,0.10); --f-shade: rgba(0,0,0,0.55); --f-gloss: rgba(255,255,255,0.10); --f-glow: 0.16;
+    --f-bag-s: 42%; --f-bag-a: 22%; --f-bag-b: 14%; --f-bag-on-a: 32%; --f-bag-on-b: 22%; --f-bag-edge: 32%; --f-bag-low: 8%;
+    --f-mini-s: 34%; --f-mini-l: 30%; --f-ink-s: 90%; --f-ink-l: 88%;
+    --f-key-s: 38%; --f-key-a: 32%; --f-key-b: 22%; --f-key-edge: 41%; --f-key-low: 9%;
+    --f-on-s: 84%; }
+}
+:root[data-theme="dark"] .famous { --f-dark: 1; --f-top: #1e1e26; --f-low: #131318; --f-rim: rgba(255,255,255,0.10); --f-shade: rgba(0,0,0,0.55); --f-gloss: rgba(255,255,255,0.10); --f-glow: 0.16;
+  --f-bag-s: 42%; --f-bag-a: 22%; --f-bag-b: 14%; --f-bag-on-a: 32%; --f-bag-on-b: 22%; --f-bag-edge: 32%; --f-bag-low: 8%;
+  --f-mini-s: 34%; --f-mini-l: 30%; --f-ink-s: 90%; --f-ink-l: 88%;
+  --f-key-s: 38%; --f-key-a: 32%; --f-key-b: 22%; --f-key-edge: 41%; --f-key-low: 9%;
+  --f-on-s: 84%; }
 .famous[open] { display: flex; align-items: flex-end; justify-content: center; }
 /* (a browser that does not know <dialog> would show a closed one: it is shut here by hand) */
 .famous:not([open]) { display: none; }
 .famous::backdrop { background: transparent; }
-.famous :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.famous-sheet { display: flex; flex-direction: column; width: 100%; max-width: 480px; height: min(680px, calc(100% - 28px)); border-radius: 16px 16px 0 0; background: var(--ground); box-shadow: 0 -6px 30px rgba(0,0,0,0.22); overflow: hidden; padding-bottom: env(safe-area-inset-bottom, 0px); }
+.famous :focus-visible { outline: 2.5px solid hsl(var(--h, 174), 80%, 46%); outline-offset: 2px; }
+/* (the hue of a kind, and of its families in turn) */
+.famous, .famous-bag, .famous-board, .famous-at, .famous [data-k="0"] { --h: var(--h0, 174); }
+.famous [data-k="1"] { --h: calc(var(--h0, 174) + 14); }
+.famous [data-k="2"] { --h: calc(var(--h0, 174) + 28); }
+.famous [data-k="3"] { --h: calc(var(--h0, 174) + 42); }
+.famous-sheet { display: flex; flex-direction: column; width: 100%; max-width: 540px; height: min(680px, calc(100% - 28px)); border-radius: 28px 28px 0 0; background: radial-gradient(90% 55% at 12% 0%, hsla(212, 95%, 60%, var(--f-glow)), transparent 70%), radial-gradient(90% 55% at 88% 0%, hsla(312, 95%, 60%, var(--f-glow)), transparent 70%), linear-gradient(var(--f-top), var(--f-low)); box-shadow: inset 0 0 0 1px var(--f-rim), 0 -10px 40px var(--f-shade); overflow: hidden; padding-bottom: env(safe-area-inset-bottom, 0px); animation: famous-up 0.26s cubic-bezier(0.2, 1.1, 0.4, 1) backwards; }
+/* (over a bag's keys the sheet's head glows in that bag's hue) */
+.famous[data-level="1"] .famous-sheet { background: radial-gradient(120% 62% at 50% 0%, hsla(var(--h), 95%, 58%, calc(var(--f-glow) * 1.5)), transparent 72%), linear-gradient(var(--f-top), var(--f-low)); }
+@media (min-width: 560px) { .famous-sheet { max-width: 700px; } }
 @media (min-width: 700px) and (min-height: 560px) {
   .famous[open] { align-items: center; }
-  .famous-sheet { border-radius: 14px; height: min(640px, calc(100% - 64px)); box-shadow: 0 10px 40px rgba(0,0,0,0.26); }
+  .famous-sheet { border-radius: 28px; height: min(452px, calc(100% - 64px)); box-shadow: inset 0 0 0 1px var(--f-rim), 0 18px 60px var(--f-shade); }
 }
-/* (the arrow and the cross keep to the head's top: a title of two lines moves neither) */
-.famous-head { flex: none; display: flex; align-items: flex-start; gap: 4px; min-height: 60px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--hairline); }
-.famous[data-level="1"] .famous-head, .famous[data-level="2"] .famous-head { padding-left: 6px; }
-.famous-head .btn-icon { flex: none; width: 44px; height: 44px; background: transparent; color: var(--ink); }
+/* the head: the arrow back (over a bag's keys only), what the sheet stands at, the cross */
+.famous-head { flex: none; display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; height: 54px; padding: 6px 8px 0; }
+.famous-head .btn-icon { width: 44px; height: 44px; border-radius: 50%; background: transparent; color: var(--ink); }
 @media (hover: hover) { .famous-head .btn-icon:hover { background: var(--card); } }
-.famous-title { flex: 1 1 auto; min-width: 0; margin: 0; padding: 3px 0 2px; font-size: 16.5px; line-height: 1.22; font-weight: 680; letter-spacing: -0.01em; }
-.famous-title small { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.3; font-weight: 500; letter-spacing: 0; color: var(--muted); }
-.famous-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
-.famous-list { margin: 0; padding: 0; list-style: none; }
-.famous-item { border-bottom: 1px solid var(--hairline); }
-.famous-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 60px; padding: 9px 12px 9px 16px; border: 0; background: transparent; color: var(--ink); text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.famous-row:active { background: var(--card); }
-@media (hover: hover) { .famous-row:hover { background: var(--card); } }
-.famous-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.famous-name { font-size: 15.5px; line-height: 1.25; font-weight: 600; }
-.famous-aka, .famous-about, .famous-count { font-size: 12.5px; line-height: 1.32; color: var(--muted); }
-.famous-go { flex: none; color: var(--faint); }
-.famous sub { font-size: 0.78em; line-height: 0; }
-/* a group: its signature, as on a chip; its name; its other names on one line */
-.famous-sig { flex: none; width: 76px; font-size: 16.5px; line-height: 1.2; font-weight: 650; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.famous-entry .famous-name { font-size: 15px; font-weight: 550; }
-.famous-entry .famous-aka { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.famous-tag { flex: none; padding: 2px 8px; border-radius: 999px; background: var(--card); box-shadow: inset 0 0 0 1px var(--hairline); font-size: 11.5px; line-height: 1.5; font-weight: 600; color: var(--muted); white-space: nowrap; }
-.famous-here { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); color: var(--ink); }
-/* one this page does not draw: in its place, quieter; why comes up under it at a tap */
-.famous-entry[data-live="0"] .famous-sig, .famous-entry[data-live="0"] .famous-name { color: var(--muted); font-weight: 500; }
-.famous-entry[aria-current="true"] { background: var(--accent-soft); }
-.famous-why { padding: 0 16px 12px 102px; font-size: 13.5px; line-height: 1.42; color: var(--ink); }
-.famous-why p { margin: 0 0 4px; }
-.famous-links { display: flex; flex-wrap: wrap; gap: 0 18px; }
-.famous-links a, .famous-foot a { display: inline-flex; align-items: center; min-height: 44px; }
-.famous-foot { margin: 0; padding: 2px 16px 8px; font-size: 13.5px; }
-@media (max-width: 420px) { .famous-why { padding-left: 16px; } .famous-sig { width: 68px; } }
+.famous-back { grid-column: 1; }
+.famous-shut { grid-column: 3; }
+.famous-at { grid-column: 2; justify-self: center; display: grid; place-items: center; }
+/* (over the bags: the grip of a sheet; over a bag's keys: that bag's sign) */
+.famous[data-level="0"] .famous-at::before { content: ""; width: 44px; height: 5px; border-radius: 3px; background: var(--hairline); }
+.famous[data-level="1"] .famous-at { width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(145deg, hsl(var(--h), var(--f-on-s), calc((var(--on-l, 40%) + 5%) * (1 - var(--f-dark)) + var(--f-on-a) * var(--f-dark))), hsl(calc(var(--h) + 14), var(--f-on-s), calc((var(--on-l, 40%) - 5%) * (1 - var(--f-dark)) + var(--f-on-b) * var(--f-dark)))); color: hsl(var(--h), 70%, calc(var(--on-ink, 100%) * (1 - var(--f-dark)) + 7% * var(--f-dark))); box-shadow: 0 3px 0 hsl(var(--h), var(--f-on-s), calc((var(--on-l, 40%) - 16%) * (1 - var(--f-dark)) + var(--f-on-low) * var(--f-dark))), 0 10px 16px -8px hsla(var(--h), 80%, 40%, 0.6); }
+.famous-at svg { display: block; width: 24px; height: 24px; }
+/* the room under the head: a board stands in its middle, and where a window is too low for it the room scrolls */
+.famous-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 6px 14px 16px; }
+.famous-board { flex: none; min-width: 0; margin: auto 0; }
+/* the bags (famous.js measures the room: --cols, --bag-h, --mini) */
+.famous-board[data-level="0"] { display: grid; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); grid-auto-rows: var(--bag-h, 126px); gap: 12px; }
+.famous-bag { display: grid; grid-template: repeat(3, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr)); gap: 4px; min-width: 0; min-height: 0; margin: 0; padding: 9px; border: 0; border-radius: 24px; background: linear-gradient(155deg, hsl(var(--h), var(--f-bag-s), var(--f-bag-a)), hsl(calc(var(--h) + 20), var(--f-bag-s), var(--f-bag-b))); box-shadow: inset 0 0 0 1px hsl(var(--h), 55%, var(--f-bag-edge)), inset 0 1.5px 0 var(--f-gloss), 0 4px 0 hsl(var(--h), 50%, var(--f-bag-low)), 0 14px 22px -12px hsla(var(--h), 70%, 30%, 0.55); color: hsl(var(--h), var(--f-ink-s), var(--f-ink-l)); font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; touch-action: manipulation; transition: transform 0.14s cubic-bezier(0.3, 1.4, 0.5, 1), box-shadow 0.14s; animation: famous-pop 0.36s cubic-bezier(0.2, 1.25, 0.4, 1) backwards; animation-delay: calc(var(--i, 0) * 32ms); }
+.famous-bag[data-here="1"] { background: linear-gradient(155deg, hsl(var(--h), var(--f-bag-s), var(--f-bag-on-a)), hsl(calc(var(--h) + 20), var(--f-bag-s), var(--f-bag-on-b))); }
+.famous-bag > [data-cell="0"] { grid-area: 1 / 1; }
+.famous-bag > [data-cell="1"] { grid-area: 1 / 2; }
+.famous-bag > [data-cell="2"] { grid-area: 1 / 3; }
+.famous-bag > [data-cell="3"] { grid-area: 2 / 1; }
+.famous-bag > [data-cell="4"] { grid-area: 2 / 2; }
+.famous-bag > [data-cell="5"] { grid-area: 2 / 3; }
+.famous-bag > [data-cell="6"] { grid-area: 3 / 1; }
+.famous-bag > [data-cell="7"] { grid-area: 3 / 2; }
+.famous-bag > [data-cell="8"] { grid-area: 3 / 3; }
+.famous-mini { display: grid; place-items: center; min-width: 0; min-height: 0; overflow: hidden; border-radius: 10px; background: hsl(var(--h), var(--f-mini-s), var(--f-mini-l)); box-shadow: inset 0 0 0 1px hsla(var(--h), 60%, 50%, 0.18); color: hsl(var(--h), var(--f-ink-s), var(--f-ink-l)); font-size: var(--mini, 12.5px); font-weight: 700; line-height: 1; letter-spacing: 0.01em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.famous-mini[data-w="5"] { font-size: calc(var(--mini, 12.5px) * 0.9); }
+.famous-mini[data-w="6"], .famous-mini[data-w="7"], .famous-mini[data-w="8"] { font-size: calc(var(--mini, 12.5px) * 0.8); }
+.famous-mini[data-here="1"] { background: linear-gradient(160deg, hsl(var(--h), var(--f-on-s), calc((var(--on-l, 40%) + 5%) * (1 - var(--f-dark)) + var(--f-on-a) * var(--f-dark))), hsl(calc(var(--h) + 10), var(--f-on-s), calc((var(--on-l, 40%) - 5%) * (1 - var(--f-dark)) + var(--f-on-b) * var(--f-dark)))); box-shadow: none; color: hsl(var(--h), 70%, calc(var(--on-ink, 100%) * (1 - var(--f-dark)) + 7% * var(--f-dark))); }
+.famous-sign { place-self: center; display: grid; place-items: center; height: min(100%, 46px); aspect-ratio: 1; border-radius: 50%; background: linear-gradient(145deg, hsl(var(--h), var(--f-on-s), calc((var(--on-l, 40%) + 5%) * (1 - var(--f-dark)) + var(--f-on-a) * var(--f-dark))), hsl(calc(var(--h) + 14), var(--f-on-s), calc((var(--on-l, 40%) - 5%) * (1 - var(--f-dark)) + var(--f-on-b) * var(--f-dark)))); color: hsl(var(--h), 70%, calc(var(--on-ink, 100%) * (1 - var(--f-dark)) + 7% * var(--f-dark))); box-shadow: 0 2.5px 0 hsl(var(--h), var(--f-on-s), calc((var(--on-l, 40%) - 16%) * (1 - var(--f-dark)) + var(--f-on-low) * var(--f-dark))); }
+.famous-sign svg { display: block; width: 64%; height: 64%; }
+/* the keys of one bag (famous.js measures the room: --tile), a family of the list after another */
+.famous-board[data-level="1"] { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.famous-fam { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.famous-line { display: flex; justify-content: center; gap: 8px; }
+.famous-tile { flex: none; display: grid; place-items: center; width: var(--tile, 60px); height: var(--tile, 60px); margin: 0; padding: 0; overflow: hidden; border: 0; border-radius: calc(var(--tile, 60px) * 0.3); background: linear-gradient(160deg, hsl(var(--h), var(--f-key-s), var(--f-key-a)), hsl(calc(var(--h) + 16), var(--f-key-s), var(--f-key-b))); box-shadow: inset 0 0 0 1px hsl(var(--h), 55%, var(--f-key-edge)), inset 0 1.5px 0 var(--f-gloss), 0 3px 0 hsl(var(--h), 48%, var(--f-key-low)), 0 10px 14px -9px hsla(var(--h), 70%, 30%, 0.6); color: hsl(var(--h), var(--f-ink-s), var(--f-ink-l)); font: inherit; font-size: calc(var(--tile, 60px) * 0.36); font-weight: 720; line-height: 1; letter-spacing: 0.01em; white-space: nowrap; font-variant-numeric: tabular-nums; text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; touch-action: manipulation; transition: transform 0.12s cubic-bezier(0.3, 1.4, 0.5, 1), box-shadow 0.12s; animation: famous-pop 0.3s cubic-bezier(0.2, 1.25, 0.4, 1) backwards; animation-delay: calc(var(--i, 0) * 14ms); }
+.famous-tile[data-w="4"] { font-size: calc(var(--tile, 60px) * 0.31); }
+.famous-tile[data-w="5"] { font-size: calc(var(--tile, 60px) * 0.26); }
+.famous-tile[data-w="6"] { font-size: calc(var(--tile, 60px) * 0.22); }
+.famous-tile[data-w="7"] { font-size: calc(var(--tile, 60px) * 0.19); }
+.famous-tile[data-w="8"] { font-size: calc(var(--tile, 60px) * 0.165); }
+.famous-tile[aria-current="true"] { background: linear-gradient(160deg, hsl(var(--h), var(--f-on-s), calc((var(--on-l, 40%) + 5%) * (1 - var(--f-dark)) + var(--f-on-a) * var(--f-dark))), hsl(calc(var(--h) + 10), var(--f-on-s), calc((var(--on-l, 40%) - 5%) * (1 - var(--f-dark)) + var(--f-on-b) * var(--f-dark)))); box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.3), 0 3px 0 hsl(var(--h), var(--f-on-s), calc((var(--on-l, 40%) - 16%) * (1 - var(--f-dark)) + var(--f-on-low) * var(--f-dark))), 0 10px 16px -8px hsla(var(--h), 80%, 35%, 0.7); color: hsl(var(--h), 70%, calc(var(--on-ink, 100%) * (1 - var(--f-dark)) + 7% * var(--f-dark))); }
+/* one this page does not draw: in its place, faint, an outline with no edge to stand on; a tap opens where it is shown */
+.famous-tile[data-live="0"] { background: transparent; box-shadow: inset 0 0 0 1.5px hsla(var(--h), 40%, 50%, 0.4); color: hsla(var(--h), 35%, 50%, 0.9); font-weight: 560; }
+@media (hover: hover) {
+  .famous-bag:hover { transform: translateY(-3px); }
+  .famous-tile:hover { transform: translateY(-2px); }
+}
+.famous-bag:active { transform: translateY(3px); box-shadow: inset 0 0 0 1px hsl(var(--h), 55%, var(--f-bag-edge)), inset 0 1.5px 0 var(--f-gloss), 0 1px 0 hsl(var(--h), 50%, var(--f-bag-low)), 0 4px 8px -6px hsla(var(--h), 70%, 30%, 0.5); }
+.famous-tile[data-live="1"]:active { transform: translateY(2.5px); box-shadow: inset 0 0 0 1px hsl(var(--h), 55%, var(--f-key-edge)), inset 0 1.5px 0 var(--f-gloss), 0 0.5px 0 hsl(var(--h), 48%, var(--f-key-low)), 0 3px 6px -5px hsla(var(--h), 70%, 30%, 0.5); }
+@keyframes famous-pop { from { opacity: 0; transform: translateY(10px) scale(0.72); } }
+@keyframes famous-up { from { opacity: 0; transform: translateY(26px); } }
+@media (prefers-reduced-motion: reduce) { .famous-sheet, .famous-bag, .famous-tile { animation: none; transition: none; } }
 /* (--host-foot: the band Spacesheep's viewer lays over the foot of a framed page; the view ends above it. page.js, hostFoot) */
 .zipview { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; background: var(--ground); color: var(--ink); padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) calc(env(safe-area-inset-bottom, 0px) + var(--host-foot, 0px)) env(safe-area-inset-left, 0px); overscroll-behavior: contain; }
 .zipview > * { width: 100%; max-width: 980px; }

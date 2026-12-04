@@ -833,3 +833,37 @@ a frame against 1.4 to 1.6; `237` in Klein's disc: 6.8 against 6.6 to 6.7, on th
 
 His to judge: the look on his own screens; 16 px as the size under which a comma keeps its straight sides.
 **Not tried:** a real iPad or phone; Safari's engine.
+
+## Fri 4 Dec 2026, about 08:40, in the session, of the sheet of famous groups and the scissors
+
+> redo the catalog  buttonto get rid of words. The "categories" should be larger (need 2 tier rather than 3 tier
+> depth). Top level category should look like a bag/collection of icons. And the choice interface should be more
+> futuristic/toy-like not the current flat list. And after after picking the category the list should just be just
+> orbifold symbols, arranged in a pleasing manner. Both choices should be two-dimensional. The first choice chooses
+> the category (custom label, non-words), and the second choice chooses the item within the category (orbifold
+> symbols). Also the "cut" button should be hidden and only appear when the "Surface" tab is active
+
+**Built** (README, "The famous ones in bags; scissors on the Surface only").
+
+- **No words.** The sheet the book opens has nothing written on it but orbifold symbols. The names are kept for a
+  screen reader, and nothing has a tooltip.
+- **Two tiers.** The eight kinds, then the groups of one. The finer categories are no step any more: they are the
+  rows a bag's keys stand in.
+- **A bag of icons.** Each kind is a tray of three cells by three: in its middle a sign of its own (a globe, a
+  strip, bricks, a bent triangle in a disc, the modular piece of the half-plane, a flaring tube, a handle, a
+  teardrop) in a colour of its own, and round it up to eight of its groups' symbols.
+- **Toy-like.** Glossy bags and keys in the kind's colour pop into place one after another and sink under a finger.
+  Nothing pops for a visitor who has asked for less motion.
+- **Only symbols, arranged.** A bag's groups are square keys of one size, in rows as even as they can be, each row
+  in the middle of the sheet, one family after another, each family a shade further round the colour wheel.
+- **Two directions, both.** Bags two a row on a phone and four where it is wide; keys five to seven a row. The
+  arrow keys go in both directions too.
+- **The group on the page** is said by colour: its key is filled, its bag is the stronger one.
+- **The scissors** are in the bar only while the Surface tab is up. The cutting they turn on stays on when the
+  pattern is looked at again; a link that carries a cut still opens cutting.
+
+His to judge (README has the list): the eight signs and colours; a bag showing eight of its groups at most; no
+word at all, so no name for a bag or a key is ever seen; the book kept as the icon; the scissors hidden strictly,
+also on a wide window and while the cutting is on.
+
+**Not tried:** a real phone or iPad; Safari's engine; a screen reader.
