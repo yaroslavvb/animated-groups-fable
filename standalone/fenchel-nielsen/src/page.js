@@ -9,8 +9,8 @@ import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, se
 import { collars, rims, scene, pick, ribOf, protoStats as sceneStats } from './pattern.js';
 import { printOf, rippleStep, CELL_PRINTS } from './prints.js';
 import { weave, linesOf, bandOf, crossingsOf, rateOf } from './weave.js';
-import { groupsOf, kagomeOf, KAGOME } from './weaving.js';
-import { sizesFor, polysFor, framesOf, retie, kaleidoPolys, CORNER_SIZE, commasEuclid, commasSphere } from './commas.js';
+import { groupsOf, kagomeOf, kagomeStaticStatus, kagomeStatus, KAGOME } from './weaving.js';
+import { sizesFor, polysFor, framesOf, retie, kaleidoPolys, CORNER_SIZE, commasEuclid, commasSphere, usesRimsFor } from './commas.js';
 import { build, planCut, planJoin, retarget, mix, pose, capOf, layoutToken, layoutFrom } from './figure.js';
 import { createStage3, hex3 } from './gl3.js';
 import { createDisc } from './disc.js';
@@ -98,7 +98,7 @@ function ensureGeoFresh() {
     if (print.kind === 'fluid') ensureFluidDomain(true, oldPicToDom);
   }
 }
-const sub2El = $('sub2'), sub3El = $('sub3'), statusEl = $('status'), cutBtnEl = $('cut'), printEl = $('print');
+const sub2El = $('sub2'), sub3El = $('sub3'), statusEl = $('status'), cutBtnEl = $('cut'), printEl = $('print'), printPickBtn = $('print-pick'), printMenuEl = $('print-menu');
 let twisting = null, twistOff = 0;   // the cut whose Twist is being moved just now (a handle's tube then shows its line)
 let active = null;             // the cut whose card is pointed at or being moved
 let glide = null;              // the pattern on its way to a cut (the target on a card): { id, auto, p, b, e, t0 }
@@ -422,6 +422,12 @@ const disc = createDisc($('c2'), {
         const dx = pt.z[0] >= 0 ? -step : step, dy = pt.z[1] >= 0 ? -step : step;
         const z2 = [pt.z[0] + dx, pt.z[1] + dy];
         toPt = { z: z2, p: fromDisc(z2[0], z2[1]) };
+      } else if (m.kind === 'S') {
+        const u = pt.z[0], v = pt.z[1], step = 0.06;
+        const u2 = u + (u >= 0 ? -step : step), v2 = v + (v >= 0 ? -step : step);
+        const r2 = u2 * u2 + v2 * v2, k = r2 > 1 ? 1 / Math.sqrt(r2) : 1;
+        const nu = u2 * k, nv = v2 * k;
+        toPt = { z: [nu, nv], p: [nu, nv, Math.sqrt(Math.max(0, 1 - nu * nu - nv * nv))] };
       } else {
         toPt = { z: [pt.z[0] + 0.08, pt.z[1] + 0.06], p: [pt.p[0] + 0.08, pt.p[1] + 0.06, 1] };
       }
@@ -549,6 +555,7 @@ const shown3 = () => both() || mainTab === 'surface';
 function setMain(tab, quiet = false) {
   ensureGeoFresh();
   if (!workEl || (tab !== 'pattern' && tab !== 'surface')) return;
+  if (tab === 'surface') closePrintMenu(false);
   const big = tab === 'pattern' ? stage2 : stage3El, small = tab === 'pattern' ? stage3El : stage2;
   const changed = tab !== mainTab || big.parentElement !== slotMain;
   mainTab = tab;
@@ -682,6 +689,7 @@ window.addEventListener('resize', () => { if ((zipView && zipView.isOpen()) || n
 function zipUp(at = 0) {
   const root = $('zipview');
   if (!root || !m) return;
+  closePrintMenu(false);
   hostFoot();
   if (!zipView) zipView = createZipView({ root, canvas: $('zipc'), labels: $('zip-labels'), cap: $('zip-cap'), back: $('zip-back'), next: $('zip-next'), first: $('zip-first'), count: $('zip-count'), close: $('zip-close'), more: $('zip-more'), title: $('zip-title') }, { isDark, onChange: () => { if (m) address(); }, onFrame: (at, pace) => recordFrame('surface', at, pace), onIdle: () => endStreak('surface') });
   const patch = patchOf(feats);
@@ -734,6 +742,7 @@ function setInfo(on, quiet = false) {
   if (!infoEl) return;
   on = !!on;
   if (on === infoOpen) return;
+  if (on) closePrintMenu(false);
   infoOpen = on; infoEl.hidden = !on;
   if (infoBtn) infoBtn.setAttribute('aria-expanded', String(on));
   if (on) buildInfo();
@@ -759,6 +768,15 @@ function designOf(raw) {
     let best = null;
     if (x.kind === 'cone') { for (const c of raw.cones) if (c.f === x.end.f && (!best || c.p[2] < best.p[2])) best = c; if (best) { const T = mul(best.T, frames[x.i]); out.push({ pts: polys[0].map((q) => apply(T, q)) }); } }
     else if (x.kind === 'port') { for (const r of raw.rows || []) if (keyOf(r) === x.key && (!best || r.p[2] < best.p[2])) best = r; if (best) { const T = mul(best.F, frames[x.i]); out.push({ pts: polys[0].map((q) => apply(T, q)) }); } }
+    else if (x.kind === 'mirror' || x.kind === 'cross' || x.kind === 'funnel') {
+      let bestZ = Infinity;
+      for (const e of raw.edges || []) {
+        if (e.c !== x.end.c) continue;
+        const T = mul(e.F, frames[x.i]);
+        if (T[8] < bestZ) { bestZ = T[8]; best = T; }
+      }
+      if (best) out.push({ pts: polys[0].map((q) => apply(best, q)) });
+    }
   }
   const corners = m.st.corners || [];
   if (print.corner.length !== corners.length) print.corner = corners.map((p) => kaleidoPolys(p, CORNER_SIZE));
@@ -1442,6 +1460,8 @@ function looseWeave() {
 // bands as wide as on a large one would leave little else to see.
 const WEAVE_NARROW = 0.032;
 const wv = { W: null, at: null, memo: new Map(), born: new Map(), loose: false, timer: 0, moved: 0, pointAt: new Map(), colors: [] };
+const kgProbe = { W: null, at: '' };
+let kagomeState = null, kagomeStateKey = '', lastKagomeDimKey = '';
 const hyp0 = (W) => W.kind === 'H' && W.lmin > 0;
 /** Which handles a class of the weave runs through, as bits: it crosses that handle's waist an odd number of times. */
 function throughOf(c) {
@@ -1450,8 +1470,88 @@ function throughOf(c) {
   for (const [id, q] of Object.entries(m.st.cuts)) if (q.o !== undefined) { n = n || crossingsOf(m, c); if ((n[id] || 0) & 1) bits |= 1 << q.o; }
   return bits;
 }
+function kagomeKinds(wit, lit = null) {
+  return {
+    colors: wv.colors,
+    loose: false,
+    through: throughOf,
+    plain: (c) => m.kind === 'H' && c.cut !== undefined && !!m.st.cuts[c.cut] && m.st.cuts[c.cut].o !== undefined,
+    own: (c) => { const q = m.kind === 'H' && c.cut !== undefined ? m.st.cuts[c.cut] : null, x = q && (q.open || q.mir !== undefined) ? featAt.get('c' + c.cut) : null; return x ? x.color : null; },
+    wit,
+    lit: lit && lit.size ? (c) => c.cut !== undefined && lit.has(String(c.cut)) : null,
+    hasHandles: !!(m.st && m.st.H > 0),
+  };
+}
+function kagomeTagOf(st) {
+  if (!st || st.ok) return { dim: false, tag: '', title: '' };
+  const r = st.reason;
+  const tag = r === 'overlaps' || r === 'euclidean' ? 'overlaps' : 'no weave';
+  const title = r === 'overlaps' ? 'Kagome bands overlap on this surface (click to view anyway)'
+    : r === 'euclidean' ? 'Kagome bands overlap on this flat symmetry group (click to view anyway)'
+    : r === 'no-simple' ? 'No simple closed geodesics on this surface for Kagome (click to view anyway)'
+    : r === 'no-crossings' ? 'No crossing bands on this surface for Kagome (click to view anyway)'
+    : r === 'spherical' ? 'Kagome is not available on spherical surfaces (click to view anyway)'
+    : r === 'no-geometry' ? 'Bad orbifold: no constant-curvature geometry'
+    : 'Kagome is not clean on this surface (click to view anyway)';
+  return { dim: true, tag, title };
+}
+function syncKagomeDim() {
+  if (!printMenuEl) return;
+  const btn = printMenuEl.querySelector('.print-opt[data-print="kagome"]');
+  if (!btn) return;
+  const info = kagomeTagOf(kagomeState);
+  const nextKey = `${info.dim ? 1 : 0}|${info.tag}|${info.title}`;
+  if (nextKey === lastKagomeDimKey) return;
+  lastKagomeDimKey = nextKey;
+  if (info.dim) btn.dataset.dim = '1'; else delete btn.dataset.dim;
+  btn.title = info.title;
+  const note = btn.querySelector('.print-note');
+  if (note) { note.textContent = info.tag; note.hidden = !info.dim || !info.tag; }
+}
+function setKagomeState(st, key, quiet = true) {
+  const prevOk = kagomeState ? kagomeState.ok : null;
+  const prevReason = kagomeState ? kagomeState.reason : null;
+  kagomeState = st;
+  kagomeStateKey = key;
+  syncKagomeDim();
+  if (!quiet && print.kind === 'kagome' && (prevOk !== (st ? st.ok : null) || prevReason !== (st ? st.reason : null))) say();
+}
+function evalKagomeStatus(quiet = true) {
+  if (!m) return { ok: false, staticInfeasible: true, reason: 'no-geometry', bands: 0, crossings: 0, wAdapt: 0 };
+  const key = encode(m);
+  if (kagomeState && kagomeStateKey === key) return kagomeState;
+  const st0 = kagomeStaticStatus(m, null);
+  if (st0) { setKagomeState(st0, key, quiet); return st0; }
+  let W = null;
+  if (wv.W && wv.at === key) {
+    if (wv.loose) { const stL = kagomeStaticStatus(m, { ...wv.W, lmin: 0 }); setKagomeState(stL, key, quiet); return stL; }
+    W = wv.W;
+  } else {
+    W = kgProbe.W && kgProbe.at === key ? kgProbe.W : weave(m, null, WEAVE);
+    kgProbe.W = W; kgProbe.at = key;
+    const stW = kagomeStaticStatus(m, W);
+    if (stW) { setKagomeState(stW, key, quiet); return stW; }
+  }
+  const hyp = m.kind === 'H';
+  const k0 = hyp0(W) ? Math.min(KAGOME.W0, KAGOME.NARROW * W.lmin) : KAGOME.W0;
+  const R = 4.6;
+  const raw = scene(m, R);
+  const lines = hyp ? linesOf(m, W, raw.tiles || [], R) : linesOf(m, W, null, R);
+  const lim = Math.cosh(R - 0.05), pts = [], wit = [];
+  for (const c of raw.cones) { const j = wv.pointAt.get(c.f); if (j !== undefined && (!hyp || c.p[2] < lim)) pts.push({ f: j, p: c.p }); }
+  for (const c of raw.cusps || []) { const j = wv.pointAt.get(c.f); if (j !== undefined && c.p[2] < lim) pts.push({ f: j, p: c.p }); }
+  if (hyp) for (const r of raw.rows || []) if (r.p[2] < lim) wit.push({ g: r.c + ':' + r.s, p: r.p });
+  const draw = m.kind === 'E' ? linesOf(m, { ...W, opt: { ...W.opt, between: true } }, null, R) : null;
+  const groups = kagomeOf(W, lines, pts, wv.pointAt.size, new Map(), { ...kagomeKinds(wit), draw, width: () => k0, rate: rateOf(m, W) });
+  const st = kagomeStatus(m, W, groups);
+  setKagomeState(st, key, quiet);
+  return st;
+}
 function weaveOf(raw, lit) {
-  if (m.kind === 'B' || m.kind === 'S') { wv.picked = print.kind === 'kagome' ? [] : null; wv.pile = print.kind === 'kagome' ? [] : null; return null; }
+  if (m.kind === 'B' || m.kind === 'S') {
+    if (print.kind === 'kagome') setKagomeState(kagomeStaticStatus(m, null), encode(m), false);
+    wv.picked = print.kind === 'kagome' ? [] : null; wv.pile = print.kind === 'kagome' ? [] : null; return null;
+  }
   const now = performance.now(), key = encode(m);
   let W = wv.W;
   if (!W || wv.at !== key) {
@@ -1475,6 +1575,7 @@ function weaveOf(raw, lit) {
       }
       g.lines.push({ p: l.p, t: l.t, half: l.half, a: l.a, b: l.b });
     }
+    if (print.kind === 'kagome') setKagomeState(kagomeStaticStatus(m, W), key, false);
     wv.picked = print.kind === 'kagome' ? [] : null; wv.pile = print.kind === 'kagome' ? [] : null;
     times.bands = lines.length;
     return [...byK.values()].reverse();
@@ -1482,6 +1583,7 @@ function weaveOf(raw, lit) {
   if (m.kind === 'H' && m.st.elementary) {
     const lines = linesOf(m, W, [], disc.radius());
     const half = bandOf(W, 0).half || WEAVE.W0;
+    if (print.kind === 'kagome') setKagomeState(kagomeStaticStatus(m, W), key, false);
     wv.picked = print.kind === 'kagome' ? [] : null; wv.pile = print.kind === 'kagome' ? [] : null;
     times.bands = lines.length;
     return lines.length ? [{ color: feats[0] ? feats[0].color : COLORS[0], lines: lines.map((l) => ({ n: l.n, half })), on: lit.has('1'), over: [] }] : [];
@@ -1507,12 +1609,13 @@ function weaveOf(raw, lit) {
   if (hyp) for (const r of raw.rows || []) if (r.p[2] < lim) wit.push({ g: r.c + ':' + r.s, p: r.p });
   let growing = false;
   const grow = (k) => { const t0 = wv.born.get(k); if (t0 === undefined) return wide; const u = (now - t0) / GROW_MS; if (u >= 1) { wv.born.delete(k); return wide; } growing = true; return wide * u * u * (3 - 2 * u); };
-  const kinds = { colors: wv.colors, loose: wv.loose, through: throughOf, plain: (c) => m.kind === 'H' && c.cut !== undefined && !!m.st.cuts[c.cut] && m.st.cuts[c.cut].o !== undefined, own: (c) => { const q = m.kind === 'H' && c.cut !== undefined ? m.st.cuts[c.cut] : null, x = q && (q.open || q.mir !== undefined) ? featAt.get('c' + c.cut) : null; return x ? x.color : null; }, wit, lit: lit.size ? (c) => c.cut !== undefined && lit.has(String(c.cut)) : null };
+  const kinds = { ...kagomeKinds(wit.length ? wit : null, lit), loose: wv.loose };
   let groups;
   if (print.kind === 'kagome' && wv.loose) {
     // (a surface of three features has no simple closed geodesic, and its closed geodesics cross themselves: no band
     // of the kagome weave can be drawn there, which never lets a band of one colour cross one of its own)
     groups = []; wv.picked = []; wv.pile = [];
+    setKagomeState(kagomeStaticStatus(m, { ...W, lmin: 0 }), key, false);
   } else if (print.kind === 'kagome') {
     // (the kagome weave: one band of each colour, woven over and under by colour; weaving.js kagomeOf. Its bands are
     // wider than the Weave's, as there are fewer; on the flat pillow they lie half way between the rows of cone
@@ -1521,6 +1624,7 @@ function weaveOf(raw, lit) {
     groups = kagomeOf(W, lines, pts, wv.pointAt.size, wv.memo, { ...kinds, draw, width: () => k0, born: wv.born.size ? (c) => grow(c.key) / (wide || 1) : null, rate: rateOf(m, W) });
     wv.picked = groups.picked;
     wv.pile = groups.filter((g) => !g.on).map((g) => ({ color: g.color, over: g.over.map((j) => groups[j].color) }));
+    setKagomeState(kagomeStatus(m, W, groups), key, false);
   } else {
     groups = groupsOf(W, lines, bandOf, pts, wv.pointAt.size, wv.memo, { ...kinds, grow: wv.born.size || wide < 1 ? grow : null });
     wv.picked = null; wv.pile = null;
@@ -1646,17 +1750,36 @@ function draw2(preRaw = null, motion = null) {
     times.scene = performance.now() - t1; times.cones = sc.cones.length;
     const t2 = performance.now();
     const cones = new Set(sel.filter(isFeat).map((e) => featAt.get(keyOf(e)).i));
-    const sphereCommas = print.kind === 'commas' ? commasSphere(m.st) : null;
-    const sphereWeave = print.kind === 'weave' ? weave(m) : null;
-    if (sphereWeave) { wv.W = sphereWeave; wv.at = encKey; times.bands = (sphereWeave.bands || []).length; }
+    const sphereCommas = print.kind === 'commas' && !fluidOn ? commasSphere(m.st) : null;
+    const sphereWeave = woven() && !fluidOn ? weave(m) : null;
+    if (sphereWeave) {
+      wv.W = sphereWeave; wv.at = encKey; times.bands = (sphereWeave.bands || []).length;
+      if (print.kind === 'kagome') {
+        const byCol = new Map();
+        for (const b of sphereWeave.bands || []) {
+          let g = byCol.get(b.color);
+          if (!g) byCol.set(b.color, (g = { color: b.color, classes: [] }));
+          g.classes.push({ key: 'S:' + b.index, k: b.index, len: 2 * Math.PI, drawn: 1, fade: 1 });
+        }
+        wv.picked = [...byCol.values()];
+        const cols = wv.picked.map((g) => g.color);
+        wv.pile = cols.map((c, i) => ({ color: c, over: cols.filter((_, j) => j !== i && (cols.length === 3 ? (i + 1) % 3 === j : j > i)) }));
+      } else {
+        wv.picked = null; wv.pile = null;
+      }
+    } else {
+      wv.W = null; wv.picked = null; wv.pile = null;
+    }
     disc.draw({
       kind: 'S', scene: sc, sphereView: m.st.view, sphereCommas, sphereWeave,
+      woven: print.kind === 'kagome',
       collar: effectiveStrands ? collar : [],
       colors: feats.map((x) => x.color),
       orders: feats.map((x) => ((x.kind === 'cone' || x.kind === 'corner') && Number.isFinite(x.order) ? x.order : 0)),
       sel: { cones, cuts: new Set() },
       names: feats.map((x) => (!decomposing ? null : x.name)),
       dark: isDark(),
+      fluid: fluidOn,
     });
     times.paint = performance.now() - t2;
     return;
@@ -1750,7 +1873,12 @@ function draw2(preRaw = null, motion = null) {
     };
   } else {
     const polys = (bare ? print.polys.map(() => null) : print.polys).map((pp, i) => (feats[i] && feats[i].kind === 'crown' ? null : pp)).concat(bare ? print.corner.map(() => null) : print.corner);
-    commasArg = { polys, frames: frames.concat(extraCorners.map(() => ID)), size: print.size.concat(extraCorners.map(() => CORNER_SIZE)) };
+    commasArg = {
+      polys,
+      frames: frames.concat(extraCorners.map(() => ID)),
+      size: print.size.concat(extraCorners.map(() => CORNER_SIZE)),
+      usesRims: usesRimsFor(m).concat(extraCorners.map(() => false)),
+    };
   }
   // (the weave: the band of a cut that is chosen, or whose card is pointed at, is lit; and a chosen feature, which
   // has neither a collar nor a comma there, is drawn large as the cone points on a cut's carved side are)
@@ -2029,6 +2157,12 @@ function say(text = null, tone = '') {
   } else if (!statusHtml || statusAuto === '1' || st.dataset.auto === '1') {
     if (statusTone !== '') { statusTone = ''; st.dataset.tone = ''; }
     const fluidNote = print.kind === 'fluid' && !fluidDomain && m.kind !== 'B' ? ' <i>(Fluid print is not available on this surface — showing chainmail.)</i>' : '';
+    const kagomeNote = print.kind === 'kagome' && kagomeState && !kagomeState.ok && m.kind !== 'B'
+      ? (kagomeState.reason === 'overlaps' || kagomeState.reason === 'euclidean'
+        ? ' <i>(Kagome bands overlap on this surface.)</i>'
+        : ' <i>(Kagome has no crossing weave on this surface.)</i>')
+      : '';
+    const printNote = fluidNote + kagomeNote;
     let nextStatus;
     if (m.kind === 'B') {
       const sp = m.st.spec || {};
@@ -2039,7 +2173,7 @@ function say(text = null, tone = '') {
       const partClean = String(d.parting || '').trim();
       const combined = partClean ? `${nameClean}. ${partClean}` : `${nameClean}.`;
       const body = combined.length > 155 ? `${nameClean}.` : combined;
-      nextStatus = `<b>${escHtml(sigText(m).replace(/\*/g, '∗'))}</b> — ${escHtml(body)}${fluidNote}`;
+      nextStatus = `<b>${escHtml(sigText(m).replace(/\*/g, '∗'))}</b> — ${escHtml(body)}${printNote}`;
     } else {
       const n = m.st.orders.length, nCusp = m.st.orders.filter((p) => p === Infinity).length, nCone = n - nCusp, count = (k, one) => (k > 1 ? k + ' ' + one + 's' : k === 1 ? 'a ' + one : ''), points = [nCone > 1 ? nCone + ' cone points' : nCone ? 'a cone point' : '', count(nCusp, 'cusp')].filter(Boolean).join(' and ');
       const F = m.st.F || 0, Bm = B - F;
@@ -2050,7 +2184,7 @@ function say(text = null, tone = '') {
         : total === 0 ? (H || B || X ? 'Three features make a single pair of pants: there is nothing to cut. The numbers on the cards belong to the features themselves.' : nCusp ? `A sphere with ${points}: three features make a single pair of pants. It is rigid, and there is nothing to cut.` : 'Three cone points make a single pair of pants: it is rigid, and there is nothing to cut.')
         : made === 0 ? `${what}. It takes <b>${total}</b> cut${total > 1 ? 's' : ''}.`
           : made < total ? `<b>${made}</b> of ${total} cuts made.`
-            : `Cut into pairs of pants: the ${cutsOf(m).length > 1 ? cutsOf(m).length + ' lengths and twists' : 'length and twist'} on the cards are its Fenchel–Nielsen coordinates.`) + fluidNote;
+            : `Cut into pairs of pants: the ${cutsOf(m).length > 1 ? cutsOf(m).length + ' lengths and twists' : 'length and twist'} on the cards are its Fenchel–Nielsen coordinates.`) + printNote;
     }
     if (statusHtml !== nextStatus) {
       statusHtml = nextStatus;
@@ -2418,9 +2552,12 @@ function load(model, { keepField = false, look = null } = {}) {
   collarFast = false; paneBuildAt = 0;
   paintHue.clear();
   fluidDomain = null; fluidDomainKey = ''; fluidOverlayDirty = true; fluidNeedsRender = true;
+  kagomeState = null; kagomeStateKey = ''; kgProbe.W = null; kgProbe.at = '';
+  closePrintMenu(false);
   m = model;
   if (look && look.chart) chartKind = look.chart;
   uhpAngle = m.kind === 'H' ? defaultUhpAngle(m) : 0;
+  disc.kind = m.kind;
   disc.setChart(chartKind, uhpAngle);
   syncChartUI();
   disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -2429,7 +2566,7 @@ function load(model, { keepField = false, look = null } = {}) {
   sub3Html = ''; statusHtml = ''; statusTone = ''; statusAuto = ''; cutBtnFlash = false; openCut = null;
   feats = featuresOf(m); featAt = new Map(feats.map((x) => [x.key, x])); print.corner = [];
   // (the weave is told apart by the point features it parts: the cone points and the cusps, by number)
-  { const pointy = feats.filter((x) => x.kind === 'cone' || x.kind === 'cusp'); wv.pointAt = new Map(pointy.map((x, j) => [x.i, j])); wv.colors = pointy.map((x) => x.color); wv.W = null; wv.at = null; wv.memo = new Map(); wv.born = new Map(); }
+  { const pointy = feats.filter((x) => x.kind === 'cone' || x.kind === 'cusp'); wv.pointAt = new Map(pointy.map((x, j) => [x.i, j])); wv.colors = pointy.map((x) => x.color); wv.W = null; wv.at = null; wv.memo = new Map(); wv.born = new Map(); wv.loose = false; }
   // the commas: as large as the cone points of the surface's default shape leave room for, and then never resized
   const n = feats.length;
   print.size = sizesFor(makeModel(sigOf(m)));
@@ -2437,9 +2574,15 @@ function load(model, { keepField = false, look = null } = {}) {
   print.theta = look ? look.theta : new Array(n).fill(0);
   if (look) print.kind = look.print;
   if (look) { setMain(look.tab, true); setDecompose(look.dec, true); setInfo(look.info, true); }
+  // When switching surfaces interactively while in Kagome, automatically fall back to regular Weave if clean
+  // overlap-free Kagome is impossible on the new surface (explicit URL hashes with print=kagome are still honoured).
+  if (print.kind === 'kagome') {
+    const ks = evalKagomeStatus(true);
+    if (!look && !ks.ok) print.kind = 'weave';
+  }
   // (every feature has its cell, the ends of handles too: any surface can be shown in any of the prints)
   listed(print.kind);
-  if (printEl) printEl.value = print.kind;
+  syncPrintUI();
   if (print.kind === 'fluid') {
     paneOff();
     fluidMode = 'draw';
@@ -2512,7 +2655,7 @@ function typeInfinity(field) {
 const famous = $('famous') && $('famous-key') ? createFamous({ dialog: $('famous'), title: $('famous-t'), sub: $('famous-s'), back: $('famous-back'), close: $('famous-close'), body: $('famous-body'), list: $('famous-list'), foot: $('famous-foot') }, {
   read: (ascii) => { const r = parseSignature(ascii); return r.orders ? { text: sigTextOf(r) } : { error: r.error || '' }; },
   current: () => (m ? sigText(m) : ''),
-  onOpen: hostFoot,
+  onOpen: () => { closePrintMenu(false); hostFoot(); },
   from: $('famous-key'),
   onChoose: (e) => {
     const r = parseSignature(e.ascii);
@@ -2537,16 +2680,66 @@ if ($('go2')) { $('go2').hidden = still; $('go2').addEventListener('click', () =
 // (a finger on the pattern stops the slide that goes on, as it catches a picture that coasts; that tap plays nothing)
 // (heard on the stage, which hands the pane's touches to the disc and lets them go no further: line "for (const type of ...")
 stage2.addEventListener('pointerdown', (ev) => { if (ev.target !== $('c2') && ev.target !== p2El) return; goCaught = !!play && play.kind === 'go'; if (goCaught) stopPlay(); }, { capture: true });
+let printMenuOpen = false;
+function printOpts() {
+  return printMenuEl ? [...printMenuEl.querySelectorAll('.print-opt')] : [];
+}
 /**
- * The list offers the chainmail, the commas, the weave and the pebbles. Rings and Ripples left it on Wed 2 Dec 2026
- * (his note: "I like the Voronoi, chain, I like the weave ... maybe rings are redundant. yeah, maybe ripples also");
- * an address that names one of them still shows it, and the list then has its name too, so that it says what is drawn.
+ * The list offers the chainmail, the commas, the weave, kagome, pebbles, and fluid. Rings and Ripples left it on
+ * Wed 2 Dec 2026; an address that names one of them still shows it, and the list then has its name too.
  */
 function listed(kind) {
-  if (!printEl || !PRINTS.includes(kind) || [...printEl.options].some((o) => o.value === kind)) return;
-  const o = document.createElement('option');
-  o.value = kind; o.textContent = kind[0].toUpperCase() + kind.slice(1);
-  printEl.appendChild(o);
+  if (!PRINTS.includes(kind)) return;
+  if (printMenuEl && !printOpts().some((b) => b.dataset.print === kind)) {
+    const b = document.createElement('button');
+    b.className = 'print-opt'; b.type = 'button'; b.setAttribute('role', 'menuitemradio');
+    b.dataset.print = kind; b.setAttribute('aria-checked', 'false');
+    const chk = document.createElement('span'); chk.className = 'print-chk'; chk.setAttribute('aria-hidden', 'true');
+    const nm = document.createElement('span'); nm.className = 'print-name'; nm.textContent = kind[0].toUpperCase() + kind.slice(1);
+    b.append(chk, nm);
+    printMenuEl.appendChild(b);
+  }
+  if (printEl && ![...printEl.options].some((o) => o.value === kind)) {
+    const o = document.createElement('option');
+    o.value = kind; o.textContent = kind[0].toUpperCase() + kind.slice(1);
+    printEl.appendChild(o);
+  }
+}
+function syncPrintUI() {
+  const isBad = !!m && m.kind === 'B';
+  if (printEl) {
+    if (printEl.value !== print.kind) printEl.value = print.kind;
+    printEl.disabled = isBad;
+  }
+  if (printPickBtn) {
+    printPickBtn.disabled = isBad;
+    printPickBtn.title = isBad ? 'Bad orbifold: no pattern print' : 'The pattern drawn: choose another';
+  }
+  if (isBad) closePrintMenu(false);
+  for (const b of printOpts()) b.setAttribute('aria-checked', String(b.dataset.print === print.kind));
+  syncKagomeDim();
+}
+function openPrintMenu(focusItem = false) {
+  if (!printMenuEl || !printPickBtn) return;
+  if (infoOpen) setInfo(false, true);
+  evalKagomeStatus(true);
+  listed(print.kind);
+  syncPrintUI();
+  printMenuOpen = true;
+  printMenuEl.hidden = false;
+  printPickBtn.setAttribute('aria-expanded', 'true');
+  if (focusItem) {
+    const opts = printOpts();
+    const cur = opts.find((b) => b.getAttribute('aria-checked') === 'true') || opts[0];
+    if (cur) { try { cur.focus({ preventScroll: true }); } catch { /* older browser */ } }
+  }
+}
+function closePrintMenu(restoreFocus = false) {
+  if (!printMenuOpen) return;
+  printMenuOpen = false;
+  if (printMenuEl) printMenuEl.hidden = true;
+  if (printPickBtn) printPickBtn.setAttribute('aria-expanded', 'false');
+  if (restoreFocus && printPickBtn) { try { printPickBtn.focus({ preventScroll: true }); } catch { /* older browser */ } }
 }
 /** Another print: the pattern is drawn anew, where it stands. */
 function setPrint(kind) {
@@ -2554,8 +2747,9 @@ function setPrint(kind) {
   endStreak();
   const wasFluid = print.kind === 'fluid';
   print.kind = kind;
+  if (kind === 'kagome') evalKagomeStatus(true);
   listed(kind);
-  if (printEl && printEl.value !== kind) printEl.value = kind;
+  syncPrintUI();
   collarFor = '';
   if (kind === 'fluid') {
     paneOff();
@@ -2587,6 +2781,34 @@ function setPrint(kind) {
   address(); dirty2 = true; request();
 }
 if (printEl) printEl.addEventListener('change', (ev) => setPrint(ev.target.value));
+if (printPickBtn && printMenuEl) {
+  printPickBtn.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    if (printMenuOpen) closePrintMenu(false); else openPrintMenu(true);
+  });
+  printPickBtn.addEventListener('keydown', (ev) => {
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+      ev.preventDefault();
+      if (!printMenuOpen) openPrintMenu(true);
+    }
+  });
+  printMenuEl.addEventListener('click', (ev) => {
+    const b = ev.target instanceof Element ? ev.target.closest('.print-opt') : null;
+    if (!b) return;
+    const k = b.dataset.print;
+    closePrintMenu(true);
+    if (k) setPrint(k);
+  });
+  printMenuEl.addEventListener('keydown', (ev) => {
+    const opts = printOpts(), i = opts.indexOf(document.activeElement);
+    if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closePrintMenu(true); }
+    else if (ev.key === 'Tab') { closePrintMenu(false); }
+    else if (ev.key === 'ArrowDown' && opts.length) { ev.preventDefault(); opts[(i + 1 + opts.length) % opts.length].focus(); }
+    else if (ev.key === 'ArrowUp' && opts.length) { ev.preventDefault(); opts[(i - 1 + opts.length) % opts.length].focus(); }
+    else if (ev.key === 'Home' && opts.length) { ev.preventDefault(); opts[0].focus(); }
+    else if (ev.key === 'End' && opts.length) { ev.preventDefault(); opts[opts.length - 1].focus(); }
+  });
+}
 // (an address typed or pasted into the bar, or handed down by the page around this one)
 window.addEventListener('hashchange', () => {
   let h = location.hash.slice(1);
@@ -2597,7 +2819,7 @@ window.addEventListener('hashchange', () => {
   const d = decode(location.hash);
   if (d) load(d, { look: lookOf(location.hash, d) }); else { const ch = chartOf(location.hash); if (ch !== chartKind) setChart(ch, true); if (t !== null) address(); }
 });
-window.addEventListener('keydown', (ev) => { if (famous && famous.isOpen()) return; if (notesUp()) { if (ev.key === 'Escape') closeNotes(); return; } if (zipView && zipView.isOpen()) { if (ev.key === 'Escape') zipView.close(); else if (ev.key === 'ArrowRight') zipView.go(1); else if (ev.key === 'ArrowLeft') zipView.go(-1); return; } if (ev.key === 'Escape') { if (!sel.length && infoOpen) setInfo(false); else choose(null); } else if ((ev.key === 'c' || ev.key === 'C') && !ev.metaKey && !ev.ctrlKey && document.activeElement !== $('custom-in')) { if (!$('cut').disabled) cutNow(); } });
+window.addEventListener('keydown', (ev) => { if (famous && famous.isOpen()) return; if (notesUp()) { if (ev.key === 'Escape') closeNotes(); return; } if (zipView && zipView.isOpen()) { if (ev.key === 'Escape') zipView.close(); else if (ev.key === 'ArrowRight') zipView.go(1); else if (ev.key === 'ArrowLeft') zipView.go(-1); return; } if (ev.key === 'Escape') { if (printMenuOpen) { closePrintMenu(true); ev.preventDefault(); } else if (!sel.length && infoOpen) setInfo(false); else choose(null); } else if ((ev.key === 'c' || ev.key === 'C') && !ev.metaKey && !ev.ctrlKey && document.activeElement !== $('custom-in')) { if (!$('cut').disabled) cutNow(); } });
 if (typeof ResizeObserver === 'function') new ResizeObserver(() => { disc.invalidateSize(); fluidGL.invalidateSize(); fluidOverlayDirty = true; fluidNeedsRender = true; dirty2 = true; request(); }).observe($('c2'));
 // Where the two canvases lie on the page is kept from one use to the next (no layout is read while a hand moves), and
 // read anew after a scroll, a resize, and when a hand comes down. What stands above them can grow with none of these:
@@ -2645,10 +2867,11 @@ if ($('theme')) $('theme').addEventListener('click', () => setTheme(isDark() ? '
 {
   if ($('notes-close')) $('notes-close').addEventListener('click', () => { closeNotes(); if (infoBtn) infoBtn.focus({ preventScroll: true }); });
   if ($('notes')) $('notes').addEventListener('toggle', () => { if (!$('notes').open) closeNotes(); });
-  // (the toy: what the ⓘ says lies over the picture, and a touch on the picture puts it away)
+  // (clicking outside the print popover closes it; in toy mode, a touch on the picture also puts ⓘ away)
   document.addEventListener('pointerdown', (ev) => {
-    if (!toy || !(ev.target instanceof Element)) return;
-    if (infoOpen && ev.target.closest('#slot-main')) setInfo(false);
+    if (!(ev.target instanceof Element)) return;
+    if (printMenuOpen && !ev.target.closest('#print-menu') && !ev.target.closest('#print-pick')) closePrintMenu(false);
+    if (toy && infoOpen && ev.target.closest('#slot-main')) setInfo(false);
   }, true);
 }
 // (pressed, the word has the say from then on: a ?toy that the address came with is taken out of it, or the page
@@ -2737,4 +2960,4 @@ function lodStill(lod = 0, tier = 0, motion = null) {
 // (state().settling: the pattern's names are still to come up. A pattern out of sight is not drawn since 3 Dec 2026
 // (the frame loop passes it over), so its names would be "to come" for as long as the Surface is in front: only a
 // pattern that is shown can be settling. tools/check.mjs waits on this, and hung on a phone with the Surface in front.)
-window.fn = { proto: protoStats, kagome: () => (print.kind === 'kagome' && wv.picked ? wv.picked.map((p) => ({ color: p.color, classes: p.classes.map((c) => ({ ...c })) })) : null), kagomePile: () => (print.kind === 'kagome' && wv.pile ? wv.pile.map((g) => ({ color: g.color, over: g.over.slice() })) : null), lodStill, famous: famous ? { open: () => famous.open(), close: () => famous.close(), back: () => famous.back(), go: (c, s) => famous.go(c, s), state: () => famous.state(), tree: () => { const t = famous.tree(); return { n: t.n, live: t.live, cats: t.cats.map((c) => ({ id: c.id, n: c.n, live: c.live, subs: c.subs.map((s) => ({ id: s.id, n: s.n, live: s.live })) })), entries: t.entries.map((e) => ({ id: e.id, sig: e.sig, ascii: e.ascii, live: e.live, text: e.text, cat: e.cat, sub: e.sub })) }; } } : null, zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: (wv.W.classes || []).map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })), bands: (wv.W.bands || []).length } : null), state: () => ({ sig: sigText(m), kind: m.kind, chart: chartKind, uhpAngle, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!play || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), listed: printEl ? [...printEl.options].map((o) => o.value) : [], fluidMode, fluidActive: fluidGL.isActive(), main: mainTab, dec: decomposing, info: infoOpen, toy, notes: notesUp(), open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(), dark: isDark(), settling: shown2() && disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }), motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()), lod: () => ({ ...protoStats, culledTrailing: protoStats.culledTrailing, reuseRatio: protoStats.reuseRatio, frames: protoStats.frames, reusedTiles: protoStats.reusedTiles, addedTiles: protoStats.addedTiles, evictedTiles: protoStats.evictedTiles, fullRebuilds: protoStats.fullRebuilds }) }, latency: { get: () => latencyMeter.stats(), reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); } }, choose: (k) => choose(k), setChart, setPrint, setFluidMode, fluid: () => fluidGL.stats(), fluidBurst, paintView: () => disc.paintView(), setMain, setDecompose, setInfo, setToy: (on, keep = false) => setToy(on, { keep }), describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), marks: () => disc.marks(), commaStats: () => disc.commaStats(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), play: () => (play ? { kind: play.kind, done: play.done, total: play.total || 0, back: !!play.back, len: play.len || 0 } : null), playable: (x, y) => { const at = disc.toPoint(x, y), h = at ? playable(at.p, disc.unitAt(at.p)) : null; return h ? { kind: h.kind, total: h.total, swing: h.swing, d: h.d } : null; }, goOn: (on, until) => goOn(on, until), goLine: () => { const l = goLine(); return l ? { len: l.len, F: l.F || null, t: l.t || null, axis: l.axis || null } : null; }, gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };
+window.fn = { proto: protoStats, kagome: () => (print.kind === 'kagome' && wv.picked ? wv.picked.map((p) => ({ color: p.color, classes: p.classes.map((c) => ({ ...c })) })) : null), kagomePile: () => (print.kind === 'kagome' && wv.pile ? wv.pile.map((g) => ({ color: g.color, over: g.over.slice() })) : null), kagomeStatus: () => ({ ...evalKagomeStatus(true) }), lodStill, famous: famous ? { open: () => famous.open(), close: () => famous.close(), back: () => famous.back(), go: (c, s) => famous.go(c, s), state: () => famous.state(), tree: () => { const t = famous.tree(); return { n: t.n, live: t.live, cats: t.cats.map((c) => ({ id: c.id, n: c.n, live: c.live, subs: c.subs.map((s) => ({ id: s.id, n: s.n, live: s.live })) })), entries: t.entries.map((e) => ({ id: e.id, sig: e.sig, ascii: e.ascii, live: e.live, text: e.text, cat: e.cat, sub: e.sub })) }; } } : null, zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: (wv.W.classes || []).map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })), bands: (wv.W.bands || []).length } : null), state: () => { const ks = evalKagomeStatus(true); return { sig: sigText(m), kind: m.kind, chart: chartKind, uhpAngle, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!play || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), listed: printMenuEl ? printOpts().map((b) => b.dataset.print) : printEl ? [...printEl.options].map((o) => o.value) : [], kagomeOk: !!ks.ok, kagomeReason: ks.reason || null, fluidMode, fluidActive: fluidGL.isActive(), main: mainTab, dec: decomposing, info: infoOpen, toy, notes: notesUp(), open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(), dark: isDark(), settling: shown2() && disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }; }, motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()), lod: () => ({ ...protoStats, culledTrailing: protoStats.culledTrailing, reuseRatio: protoStats.reuseRatio, frames: protoStats.frames, reusedTiles: protoStats.reusedTiles, addedTiles: protoStats.addedTiles, evictedTiles: protoStats.evictedTiles, fullRebuilds: protoStats.fullRebuilds }) }, latency: { get: () => latencyMeter.stats(), reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); } }, choose: (k) => choose(k), setChart, setPrint, setFluidMode, fluid: () => fluidGL.stats(), fluidBurst, paintView: () => disc.paintView(), setMain, setDecompose, setInfo, setToy: (on, keep = false) => setToy(on, { keep }), describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), marks: () => disc.marks(), commaStats: () => disc.commaStats(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), play: () => (play ? { kind: play.kind, done: play.done, total: play.total || 0, back: !!play.back, len: play.len || 0 } : null), playable: (x, y) => { const at = disc.toPoint(x, y), h = at ? playable(at.p, disc.unitAt(at.p)) : null; return h ? { kind: h.kind, total: h.total, swing: h.swing, d: h.d } : null; }, goOn: (on, until) => goOn(on, until), goLine: () => { const l = goLine(); return l ? { len: l.len, F: l.F || null, t: l.t || null, axis: l.axis || null } : null; }, gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };

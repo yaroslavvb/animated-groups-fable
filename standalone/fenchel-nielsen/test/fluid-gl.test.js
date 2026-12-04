@@ -6,6 +6,8 @@ import {
   MAX_SPLAT_COPIES,
   FLUID_SHADERS,
 } from '../src/fluid-gl.js';
+import { buildFluidDomain, picToDomMatrix, starterSplats, strokeSplats } from '../src/fluid-domain.js';
+import { makeModel, parseSignature } from '../src/model.js';
 
 function stripComments(src) {
   return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
@@ -103,6 +105,38 @@ test('all GLSL shaders use valid #version 300 es syntax and consistent uniforms/
   assert.ok(FLUID_SHADERS.PRESSURE_FS.includes('f.x < -1.5'));
   assert.ok(FLUID_SHADERS.GRAD_SUB_FS.includes('if (sp > 28.0) vel *= 28.0 / sp;') && FLUID_SHADERS.GRAD_SUB_FS.includes('if (!(sp >= 0.0))'));
   assert.ok(FLUID_SHADERS.ADVECT_VEL_FS.includes('if (sp > 28.0) outV *= 28.0 / sp;') && FLUID_SHADERS.ADVECT_VEL_FS.includes('if (!(sp >= 0.0))'));
+
+  // Euclidean symmetry-group & frieze shader hooks
+  for (const name of ['SPLAT_VEL_FS', 'SYNC_VEL_FS']) {
+    const src = FLUID_SHADERS[name];
+    assert.ok(src.includes('uniform int uSymCount;'), `${name}: missing uSymCount`);
+    assert.ok(src.includes('uniform vec4 uSymM[12];'), `${name}: missing uSymM[12]`);
+    assert.ok(src.includes('uniform vec2 uSymT[12];'), `${name}: missing uSymT[12]`);
+    assert.ok(src.includes('uniform vec4 uSymA[12];'), `${name}: missing uSymA[12]`);
+    assert.ok(src.includes('uniform int uFrieze;'), `${name}: missing uFrieze`);
+  }
+  for (const name of ['SPLAT_DYE_FS', 'SYNC_DYE_FS', 'DISPLAY_FS']) {
+    const src = FLUID_SHADERS[name];
+    assert.ok(src.includes('uniform int uSymCount;'), `${name}: missing uSymCount`);
+    assert.ok(src.includes('uniform vec4 uSymM[12];'), `${name}: missing uSymM[12]`);
+    assert.ok(src.includes('uniform vec2 uSymT[12];'), `${name}: missing uSymT[12]`);
+    assert.ok(src.includes('uniform int uFrieze;'), `${name}: missing uFrieze`);
+  }
+  assert.ok(FLUID_SHADERS.DISPLAY_FS.includes('uniform float uStripHalf;'));
+
+  // Spherical octahedral grid & tangent transport hooks (uMode == 2)
+  assert.ok(FLUID_SHADERS.SPLAT_VEL_FS.includes('uniform vec3 uSplatV3[12];'));
+  for (const name of [
+    'SPLAT_VEL_FS', 'SPLAT_DYE_FS',
+    'CURL_FS', 'VORTICITY_FS', 'DIVERGENCE_FS', 'PRESSURE_FS',
+    'GRAD_SUB_FS', 'ADVECT_VEL_FS', 'ADVECT_DYE_FS', 'MACCORMACK_DYE_FS', 'DISPLAY_FS',
+  ]) {
+    assert.ok(FLUID_SHADERS[name].includes('octEncode('), `${name}: missing octEncode`);
+    assert.ok(FLUID_SHADERS[name].includes('uMode == 2'), `${name}: missing uMode == 2`);
+  }
+  for (const name of ['SYNC_VEL_FS', 'SYNC_DYE_FS']) {
+    assert.ok(FLUID_SHADERS[name].includes('uFold'), `${name}: missing fold LUT`);
+  }
 });
 
 test('graceful no-op fallback in Node when DOM/WebGL2 is absent', () => {
@@ -264,6 +298,7 @@ function createMockWebGL2Env({ fboFloatComplete = true } = {}) {
       uniform4f: () => {},
       uniform2fv: () => {},
       uniform3fv: () => {},
+      uniform4fv: () => {},
       uniformMatrix3fv: () => {},
     };
     return gl;
@@ -498,5 +533,37 @@ test('classifies phone vs iPad/tablet vs desktop resolutions cleanly', () => {
     else globalThis.window = prevWindow;
     if (prevScreen === undefined) delete globalThis.screen;
     else globalThis.screen = prevScreen;
+  }
+});
+
+test('handles E wallpapers, E friezes, S spherical LUTs, and H elementary/half-funnels in mock WebGL2', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  try {
+    const f = createFluidGL(env.overlayCanvas);
+    f.setVisible(true);
+    assert.equal(f.isReady(), true);
+
+    for (const sig of ['*632', '442', '*22i', '22i', '*532', '222', '1', 'ff', '*|*|*']) {
+      const m = makeModel(parseSignature(sig));
+      const dom = buildFluidDomain(m);
+      assert.ok(dom, `expected non-null domain for ${sig}`);
+      f.setDomain(dom, { preserve: false });
+      assert.equal(f.stats().mode, dom.kind);
+
+      const bursts = starterSplats(dom, 3, { scale: 200 });
+      for (const pkt of bursts) f.queueSplat(pkt);
+      const st = dom.kind === 'S'
+        ? strokeSplats(m, dom, { p: [0, 0, 1] }, { p: [0.15, 0.1, 0.983] }, [0.2, 0.8, 0.9])
+        : strokeSplats(m, dom, { p: [0.05, 0.02, 1] }, { p: [0.2, 0.14, 1] }, [0.2, 0.8, 0.9], { scale: 200 });
+      for (const pkt of st) f.queueSplat(pkt);
+
+      const okStep = f.step(1 / 60);
+      assert.equal(okStep, true, `${sig}: step failed`);
+      const p2d = picToDomMatrix(m, dom);
+      const okRender = f.render({ W: 800, H: 600, dpr: 1, chart: 'disc', picToDom: p2d, dark: false });
+      assert.equal(okRender, true, `${sig}: render failed`);
+    }
+  } finally {
+    env.restore();
   }
 });

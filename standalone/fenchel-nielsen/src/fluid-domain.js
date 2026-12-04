@@ -3,9 +3,11 @@
 // for the Fluid print across all hyperbolic orbifolds and flat 2222. Pure ES module (zero DOM/WebGL).
 
 import { I3, ORIGIN, mdot, unitPt, mul, apply, inv, det, toDisc, fromDisc, toOrigin, dist, tidy } from './hyp.js';
-import { geometry, tilesWithin, areaOf, inCollar, keyOf, cusped } from './tree.js';
+import { geometry, tilesWithin, areaOf, inCollar, keyOf, cusped, tx } from './tree.js';
 import { sigText } from './model.js';
-import { AREA, modelOf, invMove } from './flat.js';
+import { AREA, modelOf } from './flat.js';
+import { modelOfEuclid } from './euclidean.js';
+import * as sphereMod from './sphere.js';
 import { buildPlaneLattice } from '../../two-features-two-handles/src/motion-60hz.js';
 import { scaleAt as chartScaleAt } from './chart.js';
 
@@ -13,11 +15,36 @@ export const MAX_FLUID_WALLS = 48;
 export const MAX_SPLAT_COPIES = 12;
 
 const REACHES = [5.4, 6.8, 8.2];
-const Z_FAR = Math.cosh(13);
+const Z_FAR = Math.cosh(14);
 const NUDGE_X = 0.137;
 const NUDGE_Y = 0.059;
 const NUDGE_FLAT_Y = 0.15;
 const MAX_SPEED = 14;
+const SQRT3 = Math.sqrt(3);
+const FLIP_X = [-1, 0, 0, 0, 1, 0, 0, 0, 1];
+const FLIP_Y = [1, 0, 0, 0, -1, 0, 0, 0, 1];
+const FRIEZE_STRIP_SCALE = 0.75;
+
+const invE = (M) => {
+  const a = M[0], b = M[1], tx0 = M[2], c = M[3], d = M[4], ty0 = M[5];
+  return [a, c, -(a * tx0 + c * ty0), b, d, -(b * tx0 + d * ty0), 0, 0, 1];
+};
+
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const norm3 = (v) => {
+  const l = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [v[0] / l, v[1] / l, v[2] / l];
+};
+const sdist = (a, b) => 2 * Math.asin(Math.min(1, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / 2));
+const det3 = (M) =>
+  M[0] * (M[4] * M[8] - M[5] * M[7]) -
+  M[1] * (M[3] * M[8] - M[5] * M[6]) +
+  M[2] * (M[3] * M[7] - M[4] * M[6]);
+const transpose3 = (M) => [M[0], M[3], M[6], M[1], M[4], M[7], M[2], M[5], M[8]];
+const wrap01Tol = (x) => {
+  const r = x - Math.floor(x);
+  return r < 1e-10 || r > 1 - 1e-10 ? 0 : r;
+};
 
 const mirrorsOf = (st) =>
   Array.from({ length: st.B || 0 }, (_, k) =>
@@ -246,44 +273,451 @@ export function domainShapeKey(model) {
   return `H|${sigText(model)}|${pantsKey}|${cutsKey}`;
 }
 
+function apply3(M, p) {
+  return [
+    M[0] * p[0] + M[1] * p[1] + M[2] * p[2],
+    M[3] * p[0] + M[4] * p[1] + M[5] * p[2],
+    M[6] * p[0] + M[7] * p[1] + M[8] * p[2],
+  ];
+}
+
+function clampSpeed3(v, maxSpd = MAX_SPEED) {
+  const s = Math.hypot(v[0], v[1], v[2]);
+  if (!(s > maxSpd)) return v;
+  const k = maxSpd / s;
+  return [v[0] * k, v[1] * k, v[2] * k];
+}
+
+function interpS2(p0, p1, d, t) {
+  if (t <= 0) return p0;
+  if (t >= 1) return p1;
+  if (d < 1e-6) return norm3([(1 - t) * p0[0] + t * p1[0], (1 - t) * p0[1] + t * p1[1], (1 - t) * p0[2] + t * p1[2]]);
+  const sn = Math.sin(d);
+  const a = Math.sin((1 - t) * d) / sn;
+  const b = Math.sin(t * d) / sn;
+  return norm3([a * p0[0] + b * p1[0], a * p0[1] + b * p1[1], a * p0[2] + b * p1[2]]);
+}
+
+function fallbackSphereGroup(st) {
+  const group = (st.group || []).map((g) => (g && g.M ? g.M.slice() : g.slice()));
+  let p0 = null;
+  if (typeof sphereMod.commasSphere === 'function') {
+    const sc = sphereMod.commasSphere(st);
+    if (sc && sc.polys && sc.polys.length && sc.polys[0].center) {
+      p0 = norm3(sc.polys[0].center);
+    }
+  }
+  if (!p0) p0 = norm3([0.35, 0.25, 0.9]);
+  return { group, p0 };
+}
+
+function generateEuclidSyms(key, m, e1, e2, invLat) {
+  const L = m.L;
+  const h = AREA / L;
+  const aSq = Math.hypot(m.v1[0], m.v1[1]);
+  const frieze = !!m.frieze;
+
+  let gens = [];
+  switch (key) {
+    case 'o':
+    case 'ii':
+      gens = [];
+      break;
+    case '**':
+    case '*x':
+    case 'i*':
+      gens = [[1, 0, 0, 0, -1, 0]];
+      break;
+    case 'xx':
+    case 'ix':
+      gens = [[1, 0, 0.5 * L, 0, -1, 0]];
+      break;
+    case '*ii':
+      gens = [[-1, 0, 0, 0, 1, 0]];
+      break;
+    case '22i':
+      gens = [[-1, 0, 0, 0, -1, 0]];
+      break;
+    case '2*i':
+      gens = [[-1, 0, 0, 0, 1, 0], [-1, 0, 0.5 * L, 0, -1, 0]];
+      break;
+    case '22*':
+      gens = [[1, 0, 0, 0, -1, 0], [-1, 0, 0, 0, -1, 2 * h]];
+      break;
+    case '22x':
+      gens = [[-1, 0, 0, 0, -1, 0], [1, 0, 0.5 * L, 0, -1, 2 * h]];
+      break;
+    case '*2222':
+    case '2*22':
+    case '*22i':
+      gens = [[-1, 0, 0, 0, 1, 0], [1, 0, 0, 0, -1, 0]];
+      break;
+    case '*632':
+      gens = [[0.5, -SQRT3 / 2, 0, SQRT3 / 2, 0.5, 0], [1, 0, 0, 0, -1, 0]];
+      break;
+    case '632':
+      gens = [[0.5, -SQRT3 / 2, 0, SQRT3 / 2, 0.5, 0]];
+      break;
+    case '*442':
+      gens = [[0, -1, 0, 1, 0, 0], [1, 0, 0, 0, -1, 0]];
+      break;
+    case '442':
+      gens = [[0, -1, 0, 1, 0, 0]];
+      break;
+    case '4*2':
+      gens = [[0, -1, 0, 1, 0, 0], [0, -1, 0.5 * aSq, -1, 0, 0.5 * aSq]];
+      break;
+    case '*333':
+      gens = [[-0.5, -SQRT3 / 2, 0, SQRT3 / 2, -0.5, 0], [-1, 0, 0, 0, 1, 0]];
+      break;
+    case '333':
+      gens = [[-0.5, -SQRT3 / 2, 0, SQRT3 / 2, -0.5, 0]];
+      break;
+    case '3*3':
+      gens = [[-0.5, -SQRT3 / 2, 0, SQRT3 / 2, -0.5, 0], [1, 0, 0, 0, -1, 0]];
+      break;
+    default:
+      gens = [];
+      break;
+  }
+
+  const wrapT = (bx, by) => {
+    if (frieze) {
+      return [wrap01Tol(bx / L), 0];
+    }
+    return [
+      wrap01Tol(invLat[0] * bx + invLat[1] * by),
+      wrap01Tol(invLat[2] * bx + invLat[3] * by),
+    ];
+  };
+
+  const compose = (g, f) => [
+    g[0] * f[0] + g[1] * f[3],
+    g[0] * f[1] + g[1] * f[4],
+    g[0] * f[2] + g[1] * f[5] + g[2],
+    g[3] * f[0] + g[4] * f[3],
+    g[3] * f[1] + g[4] * f[4],
+    g[3] * f[2] + g[4] * f[5] + g[5],
+  ];
+
+  const cleanIso = (g) => {
+    const t = wrapT(g[2], g[5]);
+    const bx = frieze ? t[0] * L : t[0] * e1[0] + t[1] * e2[0];
+    const by = frieze ? 0 : t[0] * e1[1] + t[1] * e2[1];
+    return [g[0], g[1], bx, g[3], g[4], by];
+  };
+
+  const isoKey = (g) => {
+    const t = wrapT(g[2], g[5]);
+    const q = (v) => Math.round(v * 1e5);
+    return `${q(g[0])},${q(g[1])},${q(g[3])},${q(g[4])}|${q(t[0])},${q(t[1])}`;
+  };
+
+  const all = [[1, 0, 0, 0, 1, 0]];
+  const seen = new Set([isoKey(all[0])]);
+  for (let head = 0; head < all.length && all.length < 24; head++) {
+    const cur = all[head];
+    for (const gen of gens) {
+      for (const cand of [compose(cur, gen), compose(gen, cur)]) {
+        const cleaned = cleanIso(cand);
+        const k = isoKey(cleaned);
+        if (!seen.has(k)) {
+          seen.add(k);
+          all.push(cleaned);
+        }
+      }
+    }
+  }
+
+  return all.map((g) => {
+    const A = [g[0], g[1], g[3], g[4]];
+    const d = A[0] * A[3] - A[1] * A[2] < 0 ? -1 : 1;
+    if (frieze) {
+      const m00 = Math.round(A[0]);
+      const m11 = Math.round(A[3]);
+      const t = [wrap01Tol(g[2] / L), m11 < 0 ? 1 : 0];
+      return { M: [m00, 0, 0, m11], t, A, det: d };
+    }
+    const ae10 = A[0] * e1[0] + A[1] * e1[1];
+    const ae11 = A[2] * e1[0] + A[3] * e1[1];
+    const ae20 = A[0] * e2[0] + A[1] * e2[1];
+    const ae21 = A[2] * e2[0] + A[3] * e2[1];
+    const snap = (v) => (Math.abs(v - Math.round(v)) < 1e-8 ? Math.round(v) : Math.abs(2 * v - Math.round(2 * v)) < 1e-8 ? Math.round(2 * v) / 2 : v);
+    const M = [
+      snap(invLat[0] * ae10 + invLat[1] * ae11),
+      snap(invLat[0] * ae20 + invLat[1] * ae21),
+      snap(invLat[2] * ae10 + invLat[3] * ae11),
+      snap(invLat[2] * ae20 + invLat[3] * ae21),
+    ];
+    const t = wrapT(g[2], g[5]);
+    return { M, t, A, det: d };
+  });
+}
+
+function pickGenericEuclidUV(syms, e1, e2, frieze) {
+  const cands = [[0.137, 0.289], [0.193, 0.371], [0.271, 0.143], [0.113, 0.419]];
+  let best = cands[0];
+  let bestScore = -1;
+  for (const c of cands) {
+    let minD = Infinity;
+    for (let k = 1; k < syms.length; k++) {
+      const s = syms[k];
+      let uk = s.M[0] * c[0] + s.M[1] * c[1] + s.t[0];
+      let vk = s.M[2] * c[0] + s.M[3] * c[1] + s.t[1];
+      uk = wrap01Tol(uk);
+      if (!frieze) vk = wrap01Tol(vk);
+      let du = uk - c[0];
+      du -= Math.floor(du + 0.5);
+      let dv = vk - c[1];
+      if (!frieze) dv -= Math.floor(dv + 0.5);
+      const dx = du * e1[0] + dv * e2[0];
+      const dy = du * e1[1] + dv * e2[1];
+      const d = Math.hypot(dx, dy);
+      if (d < minD) minD = d;
+    }
+    if (minD > bestScore) {
+      bestScore = minD;
+      best = c;
+    }
+  }
+  return best;
+}
+
 /**
- * Build the exact fundamental domain for a flat (2222) or supported hyperbolic model; returns null when unsupported.
+ * Build the exact fundamental domain for any geometric orbifold (H, E, S); returns null ONLY for bad orbifolds ('B').
  */
 export function buildFluidDomain(model) {
-  if (!model || model.kind === 'B' || model.kind === 'S' || (model.kind === 'E' && model.euclid)) return null;
+  if (!model || model.kind === 'B') return null;
   const key = domainShapeKey(model);
+
+  if (model.kind === 'S') {
+    const sg = typeof sphereMod.sphereGroup === 'function'
+      ? sphereMod.sphereGroup(model.st)
+      : fallbackSphereGroup(model.st);
+    const group = (sg.group || []).map((g) => (g && g.M ? g.M.slice() : g.slice()));
+    const p0 = norm3(sg.p0 || [0.35, 0.25, 0.9]);
+    if (!group.length) return null;
+    const splatRadius = Math.max(0.035, Math.min(0.22, 0.22 * Math.sqrt(4 / Math.max(1, group.length))));
+    return { kind: 'S', key, group, p0, splatRadius };
+  }
+
   if (model.kind === 'E') {
+    if (model.euclid) {
+      const em = modelOfEuclid(model.st);
+      const frieze = !!em.frieze;
+      const stripHalf = frieze ? FRIEZE_STRIP_SCALE * em.L : 0;
+      const e1 = em.v1.slice();
+      const e2 = frieze ? [0, 2 * stripHalf] : em.v2.slice();
+      const detB = e1[0] * e2[1] - e1[1] * e2[0];
+      const invDet = 1 / detB;
+      const invLat = [e2[1] * invDet, -e2[0] * invDet, -e1[1] * invDet, e1[0] * invDet];
+      const [a, b, c, d] = invLat;
+      const Ginv = [a * a + b * b, a * c + b * d, c * c + d * d];
+      const syms = generateEuclidSyms(em.key, em, e1, e2, invLat);
+      const uv0 = pickGenericEuclidUV(syms, e1, e2, frieze);
+      const area = frieze ? 2 * em.L * stripHalf : em.area;
+      const splatRadius = frieze ? 0.14 : Math.max(0.09, Math.min(0.16, 0.14 * Math.sqrt(AREA / Math.max(0.5, area))));
+      return {
+        kind: 'E',
+        key,
+        euclidKey: em.key,
+        frieze,
+        stripHalf,
+        e1,
+        e2,
+        inv: invLat,
+        Ginv,
+        area,
+        splatRadius,
+        syms,
+        uv0,
+      };
+    }
+
     const fm = modelOf(model.st);
     const lat = buildPlaneLattice(fm.v1, fm.v2);
     const [a, b, c, d] = lat.inv;
     const Ginv = [a * a + b * b, a * c + b * d, c * c + d * d];
+    const syms = [
+      { M: [1, 0, 0, 1], t: [0, 0], A: [1, 0, 0, 1], det: 1 },
+      { M: [-1, 0, 0, -1], t: [0, 0], A: [-1, 0, 0, -1], det: 1 },
+    ];
+    const uv0 = pickGenericEuclidUV(syms, lat.e1, lat.e2, false);
     return {
       kind: 'E',
       key,
+      frieze: false,
+      stripHalf: 0,
       e1: lat.e1,
       e2: lat.e2,
       inv: lat.inv,
       Ginv,
       area: AREA,
       splatRadius: 0.14,
+      syms,
+      uv0,
     };
   }
 
   const st = model.st;
-  if (st.elementary || st.halfFunnels > 0 || !st.pants || !st.pants.length) return null;
   const geo = model.geo || geometry(st);
 
-  // Pick domPants: first non-flat, non-collar pants; fallback first non-collar; fallback 0.
+  // Elementary hyperbolic cylinders / tubes (ff, f*, fx)
+  if (st.elementary) {
+    const elem = st.elementary;
+    const L = st.cuts[1].len;
+    const p0 = elem === 'ff' ? ORIGIN.slice() : unitPt([0, Math.sinh(0.27), Math.cosh(0.27)]);
+    const C0 = toOrigin(p0);
+    const C0inv = inv(C0);
+    const els = [];
+    const seen = new Seen(2e-3);
+    seen.add([0, 0, 1], false);
+    const takeElem = (G) => {
+      const g = tidy(mul(mul(C0, G), C0inv));
+      const w = [g[2], g[5], g[8]];
+      if (!(w[2] > 1 + 1e-6) || !(w[2] <= Z_FAR) || !Number.isFinite(w[0] + w[1] + w[2])) return;
+      const flip = det(g) < 0;
+      if (!seen.add(w, flip)) return;
+      els.push({ g, w, flip, hops: 0, err: o21Err(g) });
+    };
+    const span = 6;
+    for (let k = -span; k <= span; k++) {
+      if (elem === 'ff') {
+        if (k !== 0) takeElem(tx(k * L));
+      } else if (elem === 'f*') {
+        if (k !== 0) takeElem(tx(k * L));
+        takeElem(mul(tx(k * L), FLIP_Y));
+      } else {
+        if (k !== 0) takeElem(k % 2 !== 0 ? mul(tx((k * L) / 2), FLIP_Y) : tx((k * L) / 2));
+      }
+    }
+    const finalPoly = clipKleinDomain(els);
+    const wallSeen = new Seen(2e-3);
+    wallSeen.add([0, 0, 1], false);
+    const walls = [];
+    const addWall = (g) => {
+      const gm = tidy(g);
+      const w = [gm[2], gm[5], gm[8]];
+      const flip = det(gm) < 0;
+      if (!(w[2] > 1 + 1e-6)) return;
+      if (wallSeen.add(w, flip)) walls.push({ w, g: gm, gInv: tidy(inv(gm)), flip });
+    };
+    if (finalPoly) {
+      const used = new Set();
+      for (let i = 0; i < finalPoly.own.length; i++) {
+        const q = finalPoly.own[i];
+        if (q >= 0 && !used.has(q)) {
+          used.add(q);
+          addWall(els[q].g);
+          addWall(inv(els[q].g));
+        }
+      }
+    }
+    if (!walls.length) {
+      for (const e of els) { addWall(e.g); addWall(inv(e.g)); }
+    }
+    walls.sort((a, b) => a.w[2] - b.w[2]);
+    const trimmed = walls.slice(0, MAX_FLUID_WALLS);
+    if (!trimmed.length) return null;
+
+    let rMaxP = 0;
+    let domCenter = [0, 0];
+    let domHalf = [0.97, 0.97];
+    if (finalPoly && finalPoly.P && finalPoly.P.length) {
+      const kleinToPoincare = (p) => {
+        const r2 = p[0] * p[0] + p[1] * p[1];
+        const d = 1 + Math.sqrt(Math.max(0, 1 - r2));
+        return [p[0] / d, p[1] / d];
+      };
+      let minX = 0, maxX = 0, minY = 0, maxY = 0;
+      const includePt = (pt) => {
+        if (pt[0] < minX) minX = pt[0];
+        if (pt[0] > maxX) maxX = pt[0];
+        if (pt[1] < minY) minY = pt[1];
+        if (pt[1] > maxY) maxY = pt[1];
+      };
+      for (let i = 0; i < finalPoly.P.length; i++) {
+        const a = finalPoly.P[i];
+        const b = finalPoly.P[(i + 1) % finalPoly.P.length];
+        const rK = Math.hypot(a[0], a[1]);
+        if (rK < 0.9999) {
+          const rP = rK / (1 + Math.sqrt(Math.max(0, 1 - rK * rK)));
+          if (rP > rMaxP) rMaxP = rP;
+        }
+        includePt(kleinToPoincare(a));
+        if (finalPoly.own[i] < 0) {
+          const ang0 = Math.atan2(a[1], a[0]);
+          let dAng = Math.atan2(b[1], b[0]) - ang0;
+          if (dAng <= -Math.PI) dAng += 2 * Math.PI;
+          else if (dAng > Math.PI) dAng -= 2 * Math.PI;
+          for (let s = 1; s <= 4; s++) {
+            const ang = ang0 + (s / 5) * dAng;
+            includePt([Math.cos(ang), Math.sin(ang)]);
+          }
+        } else {
+          includePt(kleinToPoincare([0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1])]));
+        }
+      }
+      const padX = Math.max(0.04, 0.07 * (maxX - minX));
+      const padY = Math.max(0.04, 0.07 * (maxY - minY));
+      const x0 = Math.max(-0.98, minX - padX);
+      const x1 = Math.min(0.98, maxX + padX);
+      const y0 = Math.max(-0.98, minY - padY);
+      const y1 = Math.min(0.98, maxY + padY);
+      let cx = 0.5 * (x0 + x1);
+      let cy = 0.5 * (y0 + y1);
+      let hx = Math.max(0.08, 0.5 * (x1 - x0));
+      let hy = Math.max(0.08, 0.5 * (y1 - y0));
+      const MAX_BOX_ASPECT = 2.5;
+      if (hy > MAX_BOX_ASPECT * hx) { hx = Math.min(0.98, hy / MAX_BOX_ASPECT); cx = Math.max(-0.98 + hx, Math.min(0.98 - hx, cx)); }
+      if (hx > MAX_BOX_ASPECT * hy) { hy = Math.min(0.98, hx / MAX_BOX_ASPECT); cy = Math.max(-0.98 + hy, Math.min(0.98 - hy, cy)); }
+      domCenter = [cx, cy];
+      domHalf = [hx, hy];
+    }
+    return {
+      kind: 'H',
+      key,
+      domPants: 0,
+      p0,
+      C0,
+      C0inv,
+      walls: trimmed,
+      rMaxP,
+      rBox: 0.97,
+      domCenter,
+      domHalf,
+      hasIdeal: true,
+      splatRadius: Math.max(0.075, Math.min(0.22, 0.115 * Math.sqrt(2.5 / Math.PI))),
+    };
+  }
+
+  if (!st.pants || !st.pants.length) return null;
+
+  // Pick domPants: for cone-crown pick the top twin pants; otherwise prefer non-flat, non-collar; fallback non-flat; fallback 0.
   let domPants = -1;
-  for (let y = 0; y < geo.hex.length; y++) {
-    if (!geo.hex[y].flat && !inCollar(st.pants[y])) {
-      domPants = y;
-      break;
+  if (st.mirrorDouble === 'cone-crown') {
+    const topIdx = st.pants.findIndex((pp) => pp[1].twin);
+    if (topIdx >= 0 && !geo.hex[topIdx].flat) domPants = topIdx;
+  }
+  if (domPants < 0) {
+    for (let y = 0; y < geo.hex.length; y++) {
+      if (!geo.hex[y].flat && !inCollar(st.pants[y])) {
+        domPants = y;
+        break;
+      }
     }
   }
   if (domPants < 0) {
     for (let y = 0; y < geo.hex.length; y++) {
       if (!inCollar(st.pants[y])) {
+        domPants = y;
+        break;
+      }
+    }
+  }
+  if (domPants < 0) {
+    for (let y = 0; y < geo.hex.length; y++) {
+      if (!geo.hex[y].flat) {
         domPants = y;
         break;
       }
@@ -316,6 +750,9 @@ export function buildFluidDomain(model) {
   // Stand local geometry directly on domPants with p0 at ORIGIN so domain is bit-independent of st.view/st.root.
   const geoC = geometry({ ...st, root: domPants, view: C0 });
   const M0ci = inv(geoC.M[domPants]);
+  const allowBothPar = st.mirrorDouble === 'poly' || st.mirrorDouble === 'two-border' || st.mirrorDouble === 'half-funnel';
+  const isConeCrown = st.mirrorDouble === 'cone-crown';
+  const topFlip = isConeCrown ? mul(mul(geoC.M[domPants], FLIP_X), M0ci) : null;
 
   const els = [];
   const seen = new Seen(2e-3);
@@ -345,11 +782,16 @@ export function buildFluidDomain(model) {
   for (const reach of REACHES) {
     const z = Math.cosh(reach);
     for (const t of tilesWithin(geoC, z)) {
-      if (t.y !== domPants || t.par !== 0) continue;
+      if (t.y !== domPants) continue;
+      if (!allowBothPar && t.par !== 0) continue;
       const g = mul(t.M, M0ci);
       const flip = det(g) < 0;
       if (flip && !(st.B || st.X || st.mirrorDouble)) continue;
       take(g, flip, 0, Math.max(1e-13 * g[8], o21Err(g)));
+      if (topFlip) {
+        const g2 = mul(g, topFlip);
+        take(g2, det(g2) < 0, 0, Math.max(1e-13 * g2[8], o21Err(g2)));
+      }
     }
 
     let closedExact = false;
@@ -591,8 +1033,11 @@ export function foldPoint(domain, q, maxSteps = 48) {
  * Picture-to-domain transport matrix (bounded near the domain origin even after large panning).
  */
 export function picToDomMatrix(model, domain) {
+  if (domain.kind === 'S') {
+    return { kind: 'S', view: model.st.view.slice() };
+  }
   if (domain.kind === 'E') {
-    return { kind: 'E', Vi: invMove(model.st.view) };
+    return { kind: 'E', Vi: invE(model.st.view) };
   }
   const geo = model.geo || geometry(model.st);
   let T = mul(domain.C0, inv(geo.M[domain.domPants]));
@@ -615,6 +1060,55 @@ export function picToDomMatrix(model, domain) {
   }
   T = tidy(T);
   return { kind: 'H', M: T, flip: det(T) < 0 };
+}
+
+/**
+ * Fold a unit vector `p` on S^2 into the spherical Dirichlet fundamental domain around `domain.p0`.
+ */
+export function foldSpherePoint(domain, p) {
+  const pu = norm3(p);
+  const group = domain.group || [];
+  const p0 = domain.p0 || [0, 0, 1];
+  let bestIdx = 0;
+  let bestDot = -Infinity;
+  for (let k = 0; k < group.length; k++) {
+    const g = group[k];
+    const gp = apply3(g, p0);
+    const d = dot3(pu, gp);
+    if (d > bestDot) {
+      bestDot = d;
+      bestIdx = k;
+    }
+  }
+  const gBest = group[bestIdx];
+  const gInv = transpose3(gBest);
+  const q = norm3(apply3(gInv, pu));
+  return { q, M: gInv, g: gBest, flip: det3(gInv) < 0, idx: bestIdx };
+}
+
+/**
+ * Symmetric nearby copies of a folded spherical splat around `domain.p0`.
+ */
+export function nearbySplatCopiesS(domain, pIn, vIn, _rS, maxCopies = MAX_SPLAT_COPIES) {
+  const f = foldSpherePoint(domain, pIn);
+  const q0 = f.q;
+  const vRaw = apply3(f.M, vIn);
+  const dq = dot3(vRaw, q0);
+  const v0 = [vRaw[0] - dq * q0[0], vRaw[1] - dq * q0[1], vRaw[2] - dq * q0[2]];
+
+  const group = domain.group || [];
+  const p0 = domain.p0 || [0, 0, 1];
+  const cands = new Array(group.length);
+  for (let k = 0; k < group.length; k++) {
+    const g = group[k];
+    const pk = norm3(apply3(g, q0));
+    const vk = apply3(g, v0);
+    const isId = Math.abs(g[0] - 1) + Math.abs(g[4] - 1) + Math.abs(g[8] - 1) < 1e-9 && det3(g) > 0;
+    const score = dot3(pk, p0) + (isId ? 1e-12 : 0);
+    cands[k] = { p: pk, v: vk, score };
+  }
+  cands.sort((a, b) => b.score - a.score);
+  return cands.slice(0, maxCopies).map(({ p, v }) => ({ p, v }));
 }
 
 /**
@@ -748,6 +1242,8 @@ export function viewSplatRadius(domain, p, opts = null) {
     k = opts.scaleAt(p);
   } else if (domain.kind === 'H' && opts.geom) {
     k = chartScaleAt(opts.geom, p);
+  } else if (domain.kind === 'S') {
+    k = opts.scaleS || opts.originScale;
   } else {
     k = opts.scaleE;
   }
@@ -756,6 +1252,17 @@ export function viewSplatRadius(domain, p, opts = null) {
   const rMax = Math.min(0.32, Math.max(domain.splatRadius * 1.8, 0.16)) * Math.max(1, radiusScale);
   const rMin = 0.006;
   return Math.max(rMin, Math.min(rMax, want));
+}
+
+function liftToS2Screen(pt) {
+  if (pt.p && pt.p.length >= 3 && Number.isFinite(pt.p[2])) return norm3(pt.p);
+  const z = pt.z || pt.p || [0, 0];
+  const r2 = z[0] * z[0] + z[1] * z[1];
+  if (r2 >= 1) {
+    const r = Math.sqrt(r2) || 1;
+    return [z[0] / r, z[1] / r, 0];
+  }
+  return [z[0], z[1], Math.sqrt(1 - r2)];
 }
 
 /**
@@ -767,9 +1274,40 @@ export function strokeSplats(model, domain, fromPt, toPt, colorRgb, opts = {}) {
   const forceScale = o.forceScale ?? 1;
   const maxSteps = o.maxSteps ?? (o.targetPx > 0 ? 8 : 6);
 
+  if (domain.kind === 'S') {
+    const Vt = transpose3(model.st.view || I3);
+    const p0 = norm3(apply3(Vt, liftToS2Screen(fromPt)));
+    const p1 = norm3(apply3(Vt, liftToS2Screen(toPt)));
+    const r0 = viewSplatRadius(domain, p0, o);
+    const r1 = viewSplatRadius(domain, p1, o);
+    const rMinStep = Math.min(r0, r1);
+    const d = sdist(p0, p1);
+    const nSteps = Math.max(1, Math.min(maxSteps, Math.ceil(d / Math.max(1e-4, 0.45 * rMinStep))));
+    const out = [];
+
+    for (let k = 1; k <= nSteps; k++) {
+      const t0 = nSteps === 1 ? 0 : (k - 1) / nSteps;
+      const t1 = k / nSteps;
+      const pA = interpS2(p0, p1, d, t0);
+      const pB = interpS2(p0, p1, d, t1);
+      const rStep = viewSplatRadius(domain, pB, o);
+      const dStep = sdist(pA, pB);
+      let v3 = [0, 0, 0];
+      if (dStep > 1e-8) {
+        const dp = dot3(pA, pB);
+        const dir = norm3([dp * pB[0] - pA[0], dp * pB[1] - pA[1], dp * pB[2] - pA[2]]);
+        const spd = Math.min(MAX_SPEED, dStep * 14 * forceScale);
+        v3 = clampSpeed3([dir[0] * spd, dir[1] * spd, dir[2] * spd]);
+      }
+      const splats = nearbySplatCopiesS(domain, pB, v3, rStep);
+      out.push({ kind: 'S', splats, copies: splats, color: colorRgb, radius: rStep });
+    }
+    return out;
+  }
+
   if (domain.kind === 'E') {
     const rE = viewSplatRadius(domain, toPt.p || [toPt.z[0], toPt.z[1], 1], o);
-    const Vi = invMove(model.st.view);
+    const Vi = invE(model.st.view);
     const pFrom = fromPt.p || [fromPt.z[0], fromPt.z[1], 1];
     const pTo = toPt.p || [toPt.z[0], toPt.z[1], 1];
     const w0 = apply(Vi, pFrom);
@@ -786,9 +1324,12 @@ export function strokeSplats(model, domain, fromPt, toPt, colorRgb, opts = {}) {
       const ay = w0[1] + t0 * (w1[1] - w0[1]);
       const bx = w0[0] + t1 * (w1[0] - w0[0]);
       const by = w0[1] + t1 * (w1[1] - w0[1]);
-      const uv = [wrap01(a * bx + b * by), wrap01(c * bx + dd * by)];
+      if (domain.frieze && Math.abs(by) > domain.stripHalf * 1.15) continue;
+      const u = wrap01(a * bx + b * by);
+      const vRaw = domain.frieze ? 0.5 + c * bx + dd * by : wrap01(c * bx + dd * by);
+      const v = domain.frieze ? Math.max(0.02, Math.min(0.98, vRaw)) : vRaw;
       const [vx, vy] = clampSpeed((bx - ax) * 14 * forceScale, (by - ay) * 14 * forceScale);
-      out.push({ kind: 'E', uv, v: [vx, vy], color: colorRgb, radius: rE });
+      out.push({ kind: 'E', uv: [u, v], v: [vx, vy], color: colorRgb, radius: rE });
     }
     return out;
   }
@@ -845,19 +1386,55 @@ export function starterSplats(domain, count = 4, opts = {}) {
   const splatR = Number.isFinite(opts?.radius) && opts.radius > 0 ? opts.radius : defaultR;
   const out = [];
 
+  if (domain.kind === 'S') {
+    const p0 = norm3(domain.p0 || [0, 0, 1]);
+    const ref = Math.abs(p0[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+    const c1 = [p0[1] * ref[2] - p0[2] * ref[1], p0[2] * ref[0] - p0[0] * ref[2], p0[0] * ref[1] - p0[1] * ref[0]];
+    const e1 = norm3(c1);
+    const e2 = norm3([p0[1] * e1[2] - p0[2] * e1[1], p0[2] * e1[0] - p0[0] * e1[2], p0[0] * e1[1] - p0[1] * e1[0]]);
+    const gLen = Math.max(1, (domain.group || []).length);
+    const radOff = Math.min(0.38, Math.max(0.05, 1.5 * splatR));
+    const spd = 4.6 * Math.min(1.0, Math.max(0.45, Math.sqrt(4 / gLen)));
+    for (let k = 0; k < n; k++) {
+      const ang = (k * 2 * Math.PI) / n + 0.37;
+      const rk = radOff * (0.85 + 0.25 * (k % 2));
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      const pRaw = norm3([
+        p0[0] + rk * (ca * e1[0] + sa * e2[0]),
+        p0[1] + rk * (ca * e1[1] + sa * e2[1]),
+        p0[2] + rk * (ca * e1[2] + sa * e2[2]),
+      ]);
+      const ux = -sa * e1[0] + ca * e2[0], uy = -sa * e1[1] + ca * e2[1], uz = -sa * e1[2] + ca * e2[2];
+      const rx = ca * e1[0] + sa * e2[0], ry = ca * e1[1] + sa * e2[1], rz = ca * e1[2] + sa * e2[2];
+      const vTmp = [0.94 * ux - 0.34 * rx, 0.94 * uy - 0.34 * ry, 0.94 * uz - 0.34 * rz];
+      const dv = dot3(vTmp, pRaw);
+      const vDir = norm3([vTmp[0] - dv * pRaw[0], vTmp[1] - dv * pRaw[1], vTmp[2] - dv * pRaw[2]]);
+      const vIn = [vDir[0] * spd, vDir[1] * spd, vDir[2] * spd];
+      const splats = nearbySplatCopiesS(domain, pRaw, vIn, splatR);
+      out.push({
+        kind: 'S',
+        splats,
+        copies: splats,
+        color: STARTER_COLORS[k % STARTER_COLORS.length],
+        radius: splatR,
+      });
+    }
+    return out;
+  }
+
   if (domain.kind === 'E') {
     const [a, b, c, d] = domain.inv;
     const detInv = a * d - b * c;
     // Direct Jacobian columns e1, e2 map lattice offsets back to world tangent velocities.
     for (let k = 0; k < n; k++) {
       const ang = (k * 2 * Math.PI) / n + 0.41;
-      const u = wrap01(0.5 + 0.24 * Math.cos(ang));
-      const v = wrap01(0.5 + 0.24 * Math.sin(ang));
-      const tx = -Math.sin(ang);
-      const ty = Math.cos(ang);
+      const u = wrap01(0.5 + (domain.frieze ? 0.22 : 0.24) * Math.cos(ang));
+      const v = domain.frieze ? 0.5 + 0.18 * Math.sin(ang) : wrap01(0.5 + 0.24 * Math.sin(ang));
+      const tx0 = -Math.sin(ang);
+      const ty0 = Math.cos(ang);
       // Scale lattice tangential vector to world velocity (~5.5 world units/s).
-      const wx = domain.e1[0] * tx + domain.e2[0] * ty;
-      const wy = domain.e1[1] * tx + domain.e2[1] * ty;
+      const wx = domain.e1[0] * tx0 + domain.e2[0] * ty0;
+      const wy = domain.e1[1] * tx0 + domain.e2[1] * ty0;
       const wLen = Math.hypot(wx, wy) || (Math.abs(detInv) > 0 ? 1 : 1);
       const spd = 5.5;
       out.push({
@@ -871,7 +1448,9 @@ export function starterSplats(domain, count = 4, opts = {}) {
     return out;
   }
 
-  const baseR = domain.rMaxP > 0.08 ? Math.min(0.52, 0.46 * domain.rMaxP) : 0.42;
+  const baseR = domain.rMaxP > 0.08
+    ? Math.min(0.52, 0.46 * domain.rMaxP)
+    : Math.min(0.42, 0.48 * Math.min(domain.domHalf ? domain.domHalf[0] : 0.9, domain.domHalf ? domain.domHalf[1] : 0.9));
   for (let k = 0; k < n; k++) {
     const ang = (k * 2 * Math.PI) / n + 0.37;
     const rk = baseR * (0.85 + 0.24 * (k % 2));

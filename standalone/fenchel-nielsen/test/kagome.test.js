@@ -4,8 +4,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { weave, linesOf, crossingsOf, rateOf } from '../src/weave.js';
-import { kagomeOf, overOf, crossOf, pileOf, CYCLE, KAGOME, PARTS, PLAIN } from '../src/weaving.js';
-import { makeModel, parseSignature, decode, featuresOf, setTw, setLen, refresh, doCut, preview } from '../src/model.js';
+import { kagomeOf, kagomeStaticStatus, kagomeStatus, overOf, crossOf, pileOf, CYCLE, KAGOME, PARTS, PLAIN } from '../src/weaving.js';
+import { makeModel, parseSignature, decode, featuresOf, setTw, setLen, refresh, doCut, preview, pan } from '../src/model.js';
+import { mdot, mcross } from '../src/hyp.js';
 import { scene } from '../src/pattern.js';
 import { rng } from './support.js';
 
@@ -26,10 +27,17 @@ function kagome(m, { R = 4.6, W = null, memo = new Map(), born = null } = {}) {
   const waists = hyp ? Object.entries(m.st.cuts).filter(([, q]) => q.o !== undefined).map(([id, q]) => [id, q.o]) : [];
   const through = (c) => { if (!c.word) return 0; const n = crossingsOf(m, c); let bits = 0; for (const [id, o] of waists) if ((n[id] || 0) & 1) bits |= 1 << o; return bits; };
   const plain = (c) => hyp && c.cut !== undefined && !!m.st.cuts[c.cut] && m.st.cuts[c.cut].o !== undefined;
+  const own = (c) => {
+    const q = hyp && c.cut !== undefined ? m.st.cuts[c.cut] : null;
+    if (!q || !(q.open || q.mir !== undefined)) return null;
+    const f = feats.find((x) => x.key === 'c' + c.cut);
+    return f ? f.color : null;
+  };
   const draw = m.kind === 'E' ? linesOf(m, { ...W, opt: { ...W.opt, between: true } }, null, R) : null;
+  const k0 = hyp && W.lmin > 0 ? Math.min(KAGOME.W0, KAGOME.NARROW * W.lmin) : KAGOME.W0;
   // (twice, as the page does: a class's colour is told at the first picture it is seen in)
   let groups = null;
-  for (let i = 0; i < 2; i++) groups = kagomeOf(W, lines, pts, at.size, memo, { colors: pointy.map((q) => q.x.color), through, plain, wit, draw, born, rate: rateOf(m, W) });
+  for (let i = 0; i < 2; i++) groups = kagomeOf(W, lines, pts, at.size, memo, { colors: pointy.map((q) => q.x.color), through, plain, own, wit, draw, born, width: () => k0, rate: rateOf(m, W), hasHandles: !!(m.st && m.st.H > 0) });
   return { W, groups, picked: groups.picked, memo, lines, draw };
 }
 /** The classes drawn (more than a hair of their width), by colour. */
@@ -243,4 +251,224 @@ test('the bands are as wide as KAGOME says, and the flat pillow lays them half w
   const frac = (x) => { const u = x / step - Math.floor(x / step); return Math.min(u, 1 - u); };
   for (const l of through) assert.ok(frac(offsetOf(l) - offsetOf(through[0])) < 1e-9);
   for (const l of between) assert.ok(Math.abs(frac(offsetOf(l) - offsetOf(through[0])) - 0.5) < 1e-9, 'half a step from the lines through the cone points');
+});
+
+/** Independent disc-wide verification: count triple-halo and disjoint-halo collisions across all drawn bands. */
+function discCollisions(kind, groups, Rcheck = 2.6) {
+  const HALO = 1.34 + KAGOME.GAP;
+  const ls = [];
+  for (const g of groups) {
+    if (g.on) continue;
+    for (const l of g.lines) {
+      if (!(l.half > 0)) continue;
+      const halo = l.half * HALO;
+      if (kind === 'H') {
+        const s = 1 / Math.sqrt(Math.max(1e-300, mdot(l.n, l.n))), n = [l.n[0] * s, l.n[1] * s, l.n[2] * s];
+        if (Math.abs(n[2]) <= Math.sinh(Rcheck + 0.5)) ls.push({ n, halo });
+      } else {
+        const nx = -l.t[1], ny = l.t[0], c = nx * l.p[0] + ny * l.p[1];
+        if (Math.abs(c) <= Rcheck + 0.5) ls.push({ nx, ny, c, halo });
+      }
+    }
+  }
+  const tripleH = (n1, n2, n3, X) => {
+    let best = Math.asinh(Math.abs(mdot(X, n3)));
+    for (const s2 of [1, -1]) {
+      const d12 = [n1[0] - s2 * n2[0], n1[1] - s2 * n2[1], n1[2] - s2 * n2[2]];
+      for (const s3 of [1, -1]) {
+        const d13 = [n1[0] - s3 * n3[0], n1[1] - s3 * n3[1], n1[2] - s3 * n3[2]];
+        const u = mcross(d12, d13), q = -mdot(u, u);
+        if (q > 1e-18) {
+          const invQ = (u[2] < 0 ? -1 : 1) / Math.sqrt(q);
+          const r = Math.asinh(Math.abs(mdot([u[0] * invQ, u[1] * invQ, u[2] * invQ], n1)));
+          if (r < best) best = r;
+        }
+      }
+    }
+    return best;
+  };
+  const tripleE = (a, b, l, X) => {
+    let best = Math.abs(l.nx * X[0] + l.ny * X[1] - l.c);
+    for (const s2 of [1, -1]) {
+      const a1 = a.nx - s2 * b.nx, b1 = a.ny - s2 * b.ny, c1 = a.c - s2 * b.c;
+      for (const s3 of [1, -1]) {
+        const a2 = a.nx - s3 * l.nx, b2 = a.ny - s3 * l.ny, c2 = a.c - s3 * l.c;
+        const det = a1 * b2 - a2 * b1;
+        if (Math.abs(det) > 1e-12) {
+          const x = (c1 * b2 - c2 * b1) / det, y = (a1 * c2 - a2 * c1) / det;
+          const r = Math.abs(a.nx * x + a.ny * y - a.c);
+          if (r < best) best = r;
+        }
+      }
+    }
+    return best;
+  };
+  let haloTriples = 0, disjHits = 0;
+  const zLim = kind === 'H' ? Math.cosh(Rcheck) : Rcheck;
+  for (let i = 0; i < ls.length; i++) {
+    const a = ls[i];
+    for (let j = i + 1; j < ls.length; j++) {
+      const b = ls[j];
+      if (kind === 'H') {
+        const g = mdot(a.n, b.n);
+        if (Math.abs(g) >= 1 - 1e-12) { if (Math.acosh(Math.max(1, Math.abs(g))) < a.halo + b.halo - 1e-6) disjHits++; continue; }
+        const c = mcross(a.n, b.n), cc = -mdot(c, c);
+        if (!(cc > 0)) continue;
+        const invC = (c[2] < 0 ? -1 : 1) / Math.sqrt(cc), X = [c[0] * invC, c[1] * invC, c[2] * invC];
+        if (X[2] > zLim) continue;
+        const sin12 = Math.sqrt(Math.max(1e-8, 1 - g * g));
+        const maxSh = Math.sinh(Math.min(6, Math.asinh(Math.sinh(a.halo + b.halo) / sin12) + 0.3));
+        for (let m = 0; m < ls.length; m++) {
+          if (m === i || m === j) continue;
+          const l = ls[m];
+          if (Math.abs(mdot(X, l.n)) > maxSh) continue;
+          if (tripleH(a.n, b.n, l.n, X) < Math.max(a.halo, b.halo, l.halo) - 1e-6) haloTriples++;
+        }
+      } else {
+        const det = a.nx * b.ny - a.ny * b.nx;
+        if (Math.abs(det) < 1e-9) {
+          const d = Math.abs(a.c - (a.nx * b.nx + a.ny * b.ny > 0 ? b.c : -b.c));
+          if (d < a.halo + b.halo - 1e-6) disjHits++;
+          continue;
+        }
+        const X = [(a.c * b.ny - a.ny * b.c) / det, (a.nx * b.c - b.nx * a.c) / det];
+        if (Math.hypot(X[0], X[1]) > zLim) continue;
+        const maxD = (a.halo + b.halo) / Math.max(1e-4, Math.abs(det)) + 0.3;
+        for (let m = 0; m < ls.length; m++) {
+          if (m === i || m === j) continue;
+          const l = ls[m];
+          if (Math.abs(l.nx * X[0] + l.ny * X[1] - l.c) > maxD) continue;
+          if (tripleE(a, b, l, X) < Math.max(a.halo, b.halo, l.halo) - 1e-6) haloTriples++;
+        }
+      }
+    }
+  }
+  return { haloTriples, disjHits };
+}
+
+test('SCG-Kagome: 10-hue palette eliminates 5-point colour wrapping and preserves original 9-colour overOf identically', () => {
+  assert.equal(PARTS.length, 10);
+  assert.equal(CYCLE.length, 11);
+  // Check exact parity match with the original 9-element ring [PARTS[0..7], PLAIN]
+  const old9 = [...PARTS.slice(0, 8), PLAIN].map((h) => h.toUpperCase());
+  for (let i = 0; i < old9.length; i++) for (let j = 0; j < old9.length; j++) {
+    const expected = i !== j && ((((j - i) % 9) + 9) % 9) % 2 === 1;
+    assert.equal(overOf(old9[i], old9[j]), expected, `overOf(${old9[i]}, ${old9[j]}) preserved`);
+  }
+});
+
+test('SCG-Kagome: zero halo/triple/disjoint overlaps on 33333 (user URL), 22222, 44444, 222222, 234567, 2345, 2233, 3333, 2222', () => {
+  const cases = [
+    ['k=33333&p=01a.a2b.b34&c=3.47319_0_0/3.47319_0_0', 5, 0.074],
+    ['33333', 5, 0.074],
+    ['22222', 5, 0.074],
+    ['44444', 5, 0.074],
+    ['222222', 8, 0.074],
+    ['234567', 7, 0.074],
+    ['2345', 3, 0.030],
+    ['2333', 3, 0.040],
+    ['2233', 2, 0.070],
+    ['2244', 2, 0.070],
+    ['3333', 3, 0.074],
+    ['2223', 3, 0.055],
+    ['2222', 3, 0.074],
+  ];
+  for (const [sig, minBands, minW] of cases) {
+    const m = model(sig), { W, groups } = kagome(m), st = kagomeStatus(m, W, groups);
+    assert.equal(st.ok, true, `${sig}: feasible (${JSON.stringify(st)})`);
+    assert.ok(st.bands >= minBands, `${sig}: expected >= ${minBands} bands, got ${st.bands}`);
+    assert.ok(st.crossings >= 1, `${sig}: has crossings (${st.crossings})`);
+    assert.ok(st.wAdapt >= minW, `${sig}: adapted width ${st.wAdapt.toFixed(4)} >= ${minW}`);
+    const col = discCollisions(m.kind, groups, 2.5);
+    assert.equal(col.haloTriples, 0, `${sig}: zero halo triple overlaps (got ${col.haloTriples})`);
+    assert.equal(col.disjHits, 0, `${sig}: zero disjoint halo collisions (got ${col.disjHits})`);
+  }
+});
+
+test('SCG-Kagome: smooth 400-step Twist sweeps on 33333 and 22222 with zero width jumps and zero overlaps', () => {
+  for (const sig of ['33333', '22222']) {
+    const m0 = model(sig), id = Object.keys(m0.st.cuts)[0], memo = new Map(), GROW = 20, bornAt = new Map();
+    let W = null, prevV = null, prevW = null, worstV = 0, worstW = 0;
+    const steps = 400;
+    for (let i = 0; i <= steps; i++) {
+      const tw = -0.5 + i / steps, m = copy(m0);
+      setTw(m, id, tw);
+      let Wn = W ? weave(m, W) : weave(m, null, { W0: 0.055 });
+      if (Wn.stale >= 1) { Wn = weave(m, null, { was: Wn }); for (const c of Wn.classes) if (c.born) bornAt.set(c.key, i); }
+      const born = (c) => { const t = bornAt.get(c.key); return t === undefined ? 1 : Math.min(1, (i - t) / GROW); };
+      const r = kagome(m, { W: Wn, memo, born });
+      W = r.W;
+      assert.equal(r.groups.status.ok, true, `${sig} tw=${tw.toFixed(4)}: feasible`);
+      const nowV = new Map();
+      for (const p of r.picked) for (const c of p.classes) nowV.set(c.key, c.drawn);
+      if (prevV) {
+        for (const [k, v] of nowV) worstV = Math.max(worstV, Math.abs(v - (prevV.get(k) || 0)));
+        for (const [k, v] of prevV) if (!nowV.has(k)) worstV = Math.max(worstV, v);
+        worstW = Math.max(worstW, Math.abs(r.groups.wAdapt - prevW));
+      }
+      prevV = nowV; prevW = r.groups.wAdapt;
+      if (i % 40 === 0) {
+        const col = discCollisions(m.kind, r.groups, 2.2);
+        assert.equal(col.haloTriples + col.disjHits, 0, `${sig} tw=${tw.toFixed(3)}: zero disc collisions`);
+      }
+    }
+    assert.ok(worstV < 0.35, `${sig}: worst dv ${worstV.toFixed(4)} < 0.35`);
+    assert.ok(worstW < 0.01, `${sig}: worst dw ${worstW.toFixed(5)} < 0.01`);
+  }
+});
+
+test('SCG-Kagome: Cut invariance on 33333 and 22222 (10/10 first cuts) and pan invariance on 33333 and 2345', () => {
+  for (const sig of ['33333', '22222']) {
+    const m0 = model(sig), r0 = kagome(m0);
+    const sigOf = (r) => r.picked.flatMap((p) => p.classes.filter((c) => c.drawn > 1e-3).map((c) => `${p.color}:${c.len.toFixed(4)}:${c.drawn.toFixed(3)}`)).sort().join('|');
+    const base = sigOf(r0), n = featuresOf(m0).length;
+    let cuts = 0;
+    for (let f1 = 0; f1 < n; f1++) for (let f2 = f1 + 1; f2 < n; f2++) {
+      const m = model(sig);
+      if (!preview(m, { f: f1 }, { f: f2 }).ok) continue;
+      doCut(m, { f: f1 }, { f: f2 });
+      const r1 = kagome(m);
+      assert.equal(sigOf(r1), base, `${sig} cut (${f1},${f2}) preserves the 5-band pentagon`);
+      assert.ok(Math.abs(r1.groups.wAdapt - r0.groups.wAdapt) < 1e-4, `${sig} cut (${f1},${f2}) preserves wAdapt`);
+      cuts++;
+    }
+    assert.equal(cuts, 10, `${sig}: all 10 first cuts checked`);
+  }
+  // Pan invariance: shifting view does not alter wAdapt or status (bit-identical with cached W, <=1e-12 after again())
+  for (const sig of ['33333', '2345']) {
+    const m = model(sig), r0 = kagome(m);
+    pan(m, [0.45, -0.35], [0, 0]);
+    const r1 = kagome(m, { W: r0.W, memo: r0.memo });
+    assert.ok(Math.abs(r1.groups.wAdapt - r0.groups.wAdapt) < 1e-12, `${sig}: wAdapt pan-invariant (${r1.groups.wAdapt} vs ${r0.groups.wAdapt})`);
+    assert.equal(r1.groups.status.ok, r0.groups.status.ok, `${sig}: status.ok pan-invariant`);
+    assert.equal(r1.groups.status.bands, r0.groups.status.bands, `${sig}: status.bands pan-invariant`);
+    assert.equal(r1.groups.status.crossings, r0.groups.status.crossings, `${sig}: status.crossings pan-invariant`);
+  }
+});
+
+test('SCG-Kagome: nF = 0 memo fix (***, xxx, *3333, *3*) and kagomeStaticStatus / kagomeStatus across all categories', () => {
+  // Static-infeasible categories
+  for (const [sig, reason] of [['23', 'no-geometry'], ['*532', 'spherical'], ['*632', 'euclidean'], ['o', 'euclidean'], ['ff', 'no-crossings'], ['237', 'no-simple'], ['23i', 'no-simple']]) {
+    const m = model(sig), st = kagomeStaticStatus(m, null);
+    assert.ok(st && !st.ok && st.staticInfeasible && st.reason === reason, `${sig}: static ${reason} (${JSON.stringify(st)})`);
+  }
+  // lmin === 0 (no simple geodesics) and looseWeave (simple: false) -> staticInfeasible 'no-simple'
+  const m22f = model('22f'), W22f = weave(m22f, null, { W0: 0.055 });
+  const stZeroLmin = kagomeStaticStatus(m22f, { ...W22f, lmin: 0 });
+  assert.ok(stZeroLmin && !stZeroLmin.ok && stZeroLmin.staticInfeasible && stZeroLmin.reason === 'no-simple', `lmin=0: ${JSON.stringify(stZeroLmin)}`);
+  const m23i = model('23i'), Wloose = weave(m23i, null, { W0: 0.055, simple: false, CUT: 1.4, FADE0: 1.15 });
+  const stLoose = kagomeStaticStatus(m23i, Wloose);
+  assert.ok(stLoose && !stLoose.ok && stLoose.staticInfeasible && stLoose.reason === 'no-simple', `23i looseWeave: ${JSON.stringify(stLoose)}`);
+
+  // nF = 0 memo fix: *** has 6 crossing bands (3 mirrors x 3 perpendicular arcs), 22f/fff/xxx/*3333/*3* have >= 1 band (0 crossings -> no-crossings)
+  const mStars = model('***'), rStars = kagome(mStars), stStars = kagomeStatus(mStars, rStars.W, rStars.groups);
+  assert.equal(stStars.ok, true, `***: feasible with 6 bands, 6 crossings (${JSON.stringify(stStars)})`);
+  assert.equal(stStars.bands, 6);
+  for (const sig of ['fff', 'ffff', '22f', '33*23', '22*i', '*3333', '*22222', 'xxx', '*3*', '23x']) {
+    const m = model(sig), r = kagome(m), st = kagomeStatus(m, r.W, r.groups);
+    assert.ok(st.bands >= 1, `${sig}: nF=0 classes not silently dropped (bands=${st.bands})`);
+    assert.equal(st.ok, false, `${sig}: 0-crossing surface reports ok=false`);
+    assert.equal(st.reason, 'no-crossings', `${sig}: reason=no-crossings (${JSON.stringify(st)})`);
+    assert.equal(st.crossings, 0, `${sig}: crossings=0`);
+  }
 });

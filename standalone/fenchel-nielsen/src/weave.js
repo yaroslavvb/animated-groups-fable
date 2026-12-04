@@ -91,8 +91,9 @@ function kitOf(geo) {
   const allMirSeams = st.mirrorDouble === 'poly' || st.mirrorDouble === 'half-funnel';
   const both = st.pants.map((pp, y) => !top[y] && (allMirSeams || pp.some((e) => e.k !== undefined)));
   const flip = st.pants.map((pp, y) => (top[y] ? reflect(apply(geo.Ci[y], [1, 0, 0])) : null));
+  const skipFlat = poly.some((p) => !p.flat);
   const bases = [];
-  for (let y = 0; y < n; y++) { if (poly[y].flat) continue; bases.push({ y, par: 0 }); if (!both[y]) bases.push({ y, par: 1 }); }
+  for (let y = 0; y < n; y++) { if (skipFlat && poly[y].flat) continue; bases.push({ y, par: 0 }); if (!both[y]) bases.push({ y, par: 1 }); }
   // the lines of a tile that a class may lie on: its cuts, and its mirrors
   const marks = st.pants.map((pp, y) => {
     const out = [];
@@ -105,7 +106,7 @@ function kitOf(geo) {
   // the cusps a tile runs into: each an ideal point X of the tile's frame, scaled so that the cusp's horocycle of
   // length 1 is the points p with -<p, X> = 1 (pants.js), and the one of length h those with -<p, X> = h
   const ideal = geo.hc.map((h) => h.end.filter((e) => e.kind === 'cusp').map((e) => e.X));
-  kit = { poly, top, both, flip, bases, marks, ideal, cusped: ideal.some((a) => a.length > 0), steps: new Map(), typeOf: (y, par) => (both[y] ? 2 * y : 2 * y + par) };
+  kit = { poly, skipFlat, top, both, flip, bases, marks, ideal, cusped: ideal.some((a) => a.length > 0), steps: new Map(), typeOf: (y, par) => (both[y] ? 2 * y : 2 * y + par) };
   KITS.set(geo, kit);
   return kit;
 }
@@ -365,7 +366,7 @@ function motions(kit, base, L, nodes, most) {
   // plane over: cosh d + 1 = cosh^2 r (cosh len + 1). So most pairs are let go by one number more, how far the centre
   // is moved. A tile that runs into a cusp has no radius.)
   const zA = A.real.length < A.V.length ? Infinity : Math.cosh(A.radius) ** 2 * (1 + 1e-9);
-  nodes.forEach((t, q) => { if (kit.poly[t.y].flat) return; const k = kit.typeOf(t.y, t.par); let g = groups.get(k); if (!g) groups.set(k, g = []); g.push(q); });
+  nodes.forEach((t, q) => { if (kit.skipFlat && kit.poly[t.y].flat) return; const k = kit.typeOf(t.y, t.par); let g = groups.get(k); if (!g) groups.set(k, g = []); g.push(q); });
   // (one motion comes of many pairs of tiles. A motion is known by where it carries the base tile's centre, and by
   // whether it turns the plane over: no two tiles' centres are as near as the cells here are wide, 1 / 65536.)
   const met = new Map();
@@ -467,7 +468,7 @@ function trace(geo, kit, seed, n, p, T, len) {
   let mirror = false, cut;
   const note = (y, par, Mi, span) => {
     const P = kit.poly[y];
-    if (P.flat) return;
+    if (kit.skipFlat && P.flat) return;
     const type = kit.typeOf(y, par), F = kit.flip[y];
     let list = chords.get(type);
     if (!list) chords.set(type, list = []);
@@ -600,6 +601,8 @@ function settle(W, geo, kit, all = false) {
     for (const [ty, list] of c.chords) { let a = lists.get(ty); if (!a) lists.set(ty, a = []); for (const ch of list) a.push(ch.n[0], ch.n[1], ch.n[2], k); }
   });
   W.pack = new Map([...lists].map(([ty, a]) => [ty, { m: a.length / 4, a: Float64Array.from(a) }]));
+  W.geo = geo;
+  W._kagomeClr = null;
   return W;
 }
 

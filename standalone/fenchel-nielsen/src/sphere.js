@@ -6,7 +6,7 @@
 // so small angles pi/n (up to n = 99) never suffer BFS hash-tolerance degradation.
 //
 // Contract C exports:
-//   SPHERE_FAMILIES, sphereKey, defaultSphere, featuresSphere, piecesSphere,
+//   SPHERE_FAMILIES, sphereKey, defaultSphere, featuresSphere, piecesSphere, sphereGroup,
 //   panSphere, stepSphere, recentreSphere, sceneSphere, collarsSphere, commasSphere, weaveSphere,
 //   encodeSphere, viewTokenSphere, applyViewSphere, pickSphere, rippleStepSphere
 
@@ -675,6 +675,18 @@ export function featuresSphere(st) {
 }
 
 /**
+ * Symmetry group & generic interior point on S^2 for fluid-domain.js:
+ *   { group: [mat3...], p0: [x, y, z] }
+ */
+export function sphereGroup(st) {
+  const data = getGroupData(st.spec);
+  return {
+    group: data.group.map((g) => g.M.slice()),
+    p0: data.commaAt.slice(),
+  };
+}
+
+/**
  * Contract E 3D surface descriptors for figure.js / gl3.js:
  *   ball (bare sphere, spindle, 3-cone ball, RP^2 / nx crosscap ball)
  *   plate (hemisphere, lune, triangle plate, coned disc plate)
@@ -1099,20 +1111,31 @@ export function commasSphere(st) {
 // Great-circle weave on S^2
 
 /**
- * Great-circle weave bands on S^2 with orbit-based color tiers and alternating over/under ordering.
- * Returns { kind: 'S', bands: [{ n, pts, color, half, tier, index }], count }.
+ * Great-circle weave bands on S^2 with orbit-based color tiers and great-circle crossings for Kagome interlacing.
+ * Returns { kind: 'S', bands: [{ n, pts, color, half, tier, index }], crossings: [{ a, b, p, over, under }], count, half }.
  */
 export function weaveSphere(st) {
   const data = getGroupData(st.spec);
   const normals = data.weaveNormals;
   const count = normals.length;
   const half = clamp(0.052 * Math.sqrt(6 / Math.max(3, count)), 0.014, 0.055);
+  const hasEq = normals.some((n) => Math.abs(n[2]) > 0.99);
+  const polyAxis = st.spec && (st.spec.family === '432' || st.spec.family === '*432');
 
-  // Group great circles into symmetry-consistent color tiers (e.g. equator vs meridians, or 3 cyclic tiers)
+  // Group great circles into symmetry-consistent color tiers
+  let merIdx = 0;
   const bands = normals.map((n0, idx) => {
     const n = norm3(n0);
     const isEq = Math.abs(n[2]) > 0.99;
-    const tier = isEq ? 0 : (idx % Math.min(3, Math.max(1, count)));
+    const isCoord = Math.max(Math.abs(n[0]), Math.abs(n[1]), Math.abs(n[2])) > 0.99;
+    let tier;
+    if (hasEq && count >= 3) {
+      tier = isEq ? 0 : 1 + (merIdx++ % 2);
+    } else if (polyAxis) {
+      tier = isCoord ? 0 : 1 + (merIdx++ % 2);
+    } else {
+      tier = idx % Math.min(3, Math.max(1, count));
+    }
     return {
       n,
       pts: sampleGreatCircle(n, 72),
@@ -1122,7 +1145,29 @@ export function weaveSphere(st) {
       index: idx,
     };
   });
-  return { kind: 'S', key: st.key, bands, count, half };
+
+  // Precompute pairwise great-circle intersection axes for spherical Kagome interlacing
+  const nTiers = new Set(bands.map((b) => b.tier)).size;
+  const crossings = [];
+  for (let i = 0; i < bands.length; i++) {
+    for (let j = i + 1; j < bands.length; j++) {
+      const a = bands[i], b = bands[j];
+      const c = cross3(a.n, b.n);
+      const cl = Math.hypot(c[0], c[1], c[2]);
+      if (cl < 1e-5) continue;
+      const p = [c[0] / cl, c[1] / cl, c[2] / cl];
+      let aOver;
+      if (nTiers >= 3 && a.tier !== b.tier) {
+        aOver = (a.tier + 1) % 3 === b.tier;
+      } else if (a.tier !== b.tier) {
+        aOver = a.tier < b.tier;
+      } else {
+        aOver = ((i + j) & 1) === 0;
+      }
+      crossings.push({ a: i, b: j, p, over: aOver ? i : j, under: aOver ? j : i });
+    }
+  }
+  return { kind: 'S', key: st.key, bands, crossings, count, half };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
