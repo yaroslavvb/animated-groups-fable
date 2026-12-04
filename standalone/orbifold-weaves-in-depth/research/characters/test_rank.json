@@ -1,0 +1,57 @@
+{
+ "symbols": 456624,
+ "disagreements": 0,
+ "by_rank": {
+  "0": 20,
+  "1": 192,
+  "2": 1172,
+  "3": 4624,
+  "4": 13060,
+  "5": 27564,
+  "6": 45768,
+  "7": 61500,
+  "8": 70116,
+  "9": 70232,
+  "10": 62636,
+  "11": 48416,
+  "12": 30300,
+  "13": 14408,
+  "14": 4820,
+  "15": 1244,
+  "16": 412,
+  "17": 120,
+  "18": 20
+ },
+ "finite": [
+  {
+   "symbol": "*432",
+   "order": 48,
+   "r_from_matrices": 2,
+   "r_formula": 2
+  },
+  {
+   "symbol": "432",
+   "order": 24,
+   "r_from_matrices": 1,
+   "r_formula": 1
+  },
+  {
+   "symbol": "*332",
+   "order": 24,
+   "r_from_matrices": 1,
+   "r_formula": 1
+  },
+  {
+   "symbol": "332",
+   "order": 12,
+   "r_from_matrices": 0,
+   "r_formula": 0
+  },
+  {
+   "symbol": "3*2",
+   "order": 24,
+   "r_from_matrices": 1,
+   "r_formula": 1
+  }
+ ]
+}

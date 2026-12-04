@@ -1,0 +1,39 @@
+{
+  "file": "event-cycle-before.svg",
+  "sig": "2345",
+  "state": "k=2345&p=01a.a23&c=2.69872_-0.14782_0",
+  "rule": "cycle(+1)",
+  "view": "a window of half-size 8.16e-4 (a distance) round the crossing of the vermilion 4.496 and vermilion 3.201 lines (held in the middle; the blue 2.699 line passes through it at the event) at the copy of the triple point nearest the middle (0.8680 from it), magnified 3131 times against event-at; strands drawn narrow, not to scale (in the disc the three bands overlap there)",
+  "mover": "blue 2.699",
+  "strands": [
+    "blue 2.699",
+    "vermilion 4.496",
+    "vermilion 3.201"
+  ],
+  "magnification": 3131,
+  "windowHalf": 0.0008158,
+  "inradius": 0.0001422,
+  "sides": [
+    0.0007885,
+    0.0006275,
+    0.0004176
+  ],
+  "rhoPage": 0.0035,
+  "rhoAtPanelWidth": 0.0047,
+  "panelHalf": 0.03,
+  "tops": {
+    "blue 2.699 x vermilion 4.496": "blue 2.699",
+    "blue 2.699 x vermilion 3.201": "blue 2.699",
+    "vermilion 4.496 x vermilion 3.201": "fused"
+  },
+  "cyclic": false,
+  "changeAtCorners": 0,
+  "cycleChangedInPicture": 0,
+  "flipsInPicture": 30,
+  "copiesInPicture": 10,
+  "crossingsInPicture": 151,
+  "patched": 0,
+  "note": "under cycle(+1) a crossing's top depends on the two types only: nothing changes at the event",
+  "bytes": 1242,
+  "made": "tools/fig-dynamics.mjs (fig-dynamics)"
+}

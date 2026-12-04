@@ -1,0 +1,42 @@
+oo  seed 1  state k=oo&p=aAc.cbB&c=1.7579_-0.22043_1_o0/2.27076_-0.29295_2_o1/3.60476_-0.27697_3
+  covering radius 2.657, flags tried within 2.7, lines listed within 8.65
+  classes in sight 6: 0:1.758[|nonsep]  1:1.950[|nonsep]  2:2.271[|nonsep]  3:2.366[|nonsep]  4:2.541[|nonsep]  5:2.831[|nonsep]
+  lines 6200; places where lines cross, per fundamental domain: 6 {"2":6} (by number of lines through); of them {"hiddenCentre":6,"conePoint":0,"neither":0}; with 3 lines or more: {"hiddenCentre":0,"conePoint":0,"neither":0}
+  symmetries found 14 (each tested on >= 28 lines within 3.2): {"id":1,"turn 180.0":3,"slide":10}
+  INDEX of the surface's group in the lines' symmetry group: 2 (of its rotation subgroup in the lines' rotation group: 2)   cosets: id,slide | turn180,slide   every class to itself: true   cone points kept: true
+  hidden half-turn centres per fundamental domain: 6; other hidden turns (degrees: orbits): {}
+     centre (0, 0) d=0 coset 1  classes through it [3,5] (2 lines)  
+     centre (0.53103, -0.00309) d=1.1832 coset 1  classes through it [0,3] (2 lines)  
+     centre (0.52919, 0.30181) d=1.4153 coset 1  classes through it [0,5] (2 lines)  
+     centre (-0.328, 0.79595) d=2.5935 coset 1  classes through it [1,4] (2 lines)  
+     centre (-0.01998, 0.82186) d=2.3266 coset 1  classes through it [2,4] (2 lines)  
+     centre (-0.19769, 0.82978) d=2.5342 coset 1  classes through it [1,2] (2 lines)  
+  (0.7 s)
+oo  seed 2  state k=oo&p=aAc.cbB&c=1.77973_-0.28585_1_o0/2.22199_-0.00341_2_o1/3.81817_0.0608_3
+  covering radius 2.641, flags tried within 2.7, lines listed within 8.65
+  classes in sight 7: 0:1.780[|nonsep]  1:1.902[|nonsep]  2:2.222[|nonsep]  3:2.437[|nonsep]  4:2.802[|nonsep]  5:3.130[|nonsep]  6:3.144[|nonsep]
+  lines 7866; places where lines cross, per fundamental domain: 6 {"2":4,"3":2} (by number of lines through); of them {"hiddenCentre":6,"conePoint":0,"neither":0}; with 3 lines or more: {"hiddenCentre":2,"conePoint":0,"neither":0}
+  symmetries found 6 (each tested on >= 30 lines within 3.2): {"id":1,"turn 180.0":3,"slide":2}
+  INDEX of the surface's group in the lines' symmetry group: 2 (of its rotation subgroup in the lines' rotation group: 2)   cosets: id,slide | turn180   every class to itself: true   cone points kept: true
+  hidden half-turn centres per fundamental domain: 6; other hidden turns (degrees: orbits): {}
+     centre (0, 0) d=0 coset 1  classes through it [3,4] (2 lines)  
+     centre (0.54024, -0.05991) d=1.2184 coset 1  classes through it [0,3] (2 lines)  
+     centre (0.5518, 0.24725) d=1.4009 coset 1  classes through it [0,4] (2 lines)  
+     centre (-0.16755, -0.80609) d=2.334 coset 1  classes through it [2,5,6] (3 lines)  
+     centre (-0.11725, 0.80816) d=2.2932 coset 1  classes through it [1,5,6] (3 lines)  
+     centre (0.01292, 0.86601) d=2.6346 coset 1  classes through it [1,2] (2 lines)  
+  (0.8 s)
+oo  seed 3  state k=oo&p=aAc.cbB&c=1.80156_0.34873_1_o0/2.17322_0.28613_2_o1/4.03159_-0.30143_3
+  covering radius 2.502, flags tried within 2.562, lines listed within 8.374
+  classes in sight 6: 0:1.802[|nonsep]  1:2.131[|nonsep]  2:2.173[|nonsep]  3:2.517[|nonsep]  4:2.677[|nonsep]  5:2.781[|nonsep]
+  lines 4804; places where lines cross, per fundamental domain: 6 {"2":6} (by number of lines through); of them {"hiddenCentre":6,"conePoint":0,"neither":0}; with 3 lines or more: {"hiddenCentre":0,"conePoint":0,"neither":0}
+  symmetries found 6 (each tested on >= 28 lines within 3.2): {"id":1,"turn 180.0":3,"slide":2}
+  INDEX of the surface's group in the lines' symmetry group: 2 (of its rotation subgroup in the lines' rotation group: 2)   cosets: id,slide | turn180   every class to itself: true   cone points kept: true
+  hidden half-turn centres per fundamental domain: 6; other hidden turns (degrees: orbits): {}
+     centre (0, 0) d=0 coset 1  classes through it [3,5] (2 lines)  
+     centre (0.54729, 0.10604) d=1.2583 coset 1  classes through it [0,3] (2 lines)  
+     centre (0.56619, -0.20237) d=1.3903 coset 1  classes through it [0,5] (2 lines)  
+     centre (0.20051, 0.81634) d=2.4464 coset 1  classes through it [1,2] (2 lines)  
+     centre (0.01278, 0.78933) d=2.1398 coset 1  classes through it [2,4] (2 lines)  
+     centre (0.23694, -0.79053) d=2.3463 coset 1  classes through it [1,4] (2 lines)  
+  (0.5 s)

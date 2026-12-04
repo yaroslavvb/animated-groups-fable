@@ -1,0 +1,97 @@
+{
+ "figure": "today-237",
+ "file": "figures/today-237.webp",
+ "alt": "The Weave print of 237, a sphere with cone points of orders 2, 3 and 7, at its default state: the bands of two closed geodesics in blue and vermilion, piled in that order from the top, with four bands meeting at the cone points of order 2.",
+ "sig": "237",
+ "text": "237",
+ "page": "../fenchel-nielsen-cut.html#k=237&print=weave",
+ "address": "k=237&p=012&c=",
+ "commit": "80d2ecee",
+ "what": "the Pattern pane of the built page (standalone/fenchel-nielsen/site/index.html) in print=weave at the default state: canvas c2 cut to a square about the disc, the Cut button and the scroll hint hidden, the names of the features kept",
+ "window": {
+  "width": 1440,
+  "height": 900,
+  "dpr": 2
+ },
+ "canvasCss": [
+  798,
+  541
+ ],
+ "clipCss": {
+  "x": 243.5,
+  "y": 297.25,
+  "width": 541,
+  "height": 541
+ },
+ "Rpx": 254.26999999999998,
+ "webp": {
+  "size": [
+   720,
+   720
+  ],
+  "bytes": 56542,
+  "quality": "size-targeted (-size 59440 -pass 10 -sharp_yuv)",
+  "overLimit": false
+ },
+ "kept": 3,
+ "inSight": 2,
+ "colours": [
+  {
+   "name": "blue",
+   "hex": "#0072B2",
+   "classes": 1,
+   "widestPx": 7.98
+  },
+  {
+   "name": "vermilion",
+   "hex": "#D55E00",
+   "classes": 1,
+   "widestPx": 8
+  }
+ ],
+ "types": [
+  {
+   "key": "loose:0",
+   "says": "a shortest closed geodesic of a rigid sphere, coloured by its place in the list",
+   "classes": 1,
+   "colours": [
+    "blue"
+   ]
+  },
+  {
+   "key": "loose:1",
+   "says": "a shortest closed geodesic of a rigid sphere, coloured by its place in the list",
+   "classes": 1,
+   "colours": [
+    "vermilion"
+   ]
+  }
+ ],
+ "pile": [
+  {
+   "hex": "#D55E00",
+   "name": "vermilion",
+   "z": 7
+  },
+  {
+   "hex": "#0072B2",
+   "name": "blue",
+   "z": 8
+  }
+ ],
+ "crossings": 4140,
+ "crossingsOfTwoClasses": 2064,
+ "mostLinesThroughAPoint": 4,
+ "generalPosition": false,
+ "whereThreeOrMore": {
+  "4 lines at a cone point of order 2": 516
+ },
+ "nearMiss": null,
+ "interlacing": "a pile: each colour one fill, over the colours before it; within a colour no band is on top",
+ "onScreen": [
+  "vermilion",
+  "blue"
+ ],
+ "nodeAgreesWithPage": true,
+ "status": "observed (the picture), computed (the numbers)"
+}

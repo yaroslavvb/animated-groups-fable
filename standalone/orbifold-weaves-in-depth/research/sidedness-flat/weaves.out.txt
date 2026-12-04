@@ -1,0 +1,24 @@
+rule R on the square grid: the plain weave
+rule R on the kagome arrangement: of each two families the one on top: 0 deg over 60 deg, 120 deg over 0 deg, 60 deg over 120 deg
+Plain weave (over one, under one)  G = *442   p4mm  ker eps = 4*2    p4gm  layer group p4/nbm  No. 62   symmetries  32 of the shadow's  32 (16 keep, 16 turn)   eps = det·kappa on 128/128   alternating   0.3s
+2/2 twill                          G = 22*    p2mg  ker eps = 22x    p2gg  layer group pbaa    No. 43   symmetries  32 of the shadow's 128 (16 keep, 16 turn)   eps = det·kappa on 64/128   not alternating   0.3s
+3/1 twill                          G = *2222  p2mm  ker eps = 2222   p2    layer group p222    No. 19   symmetries  16 of the shadow's 128 (8 keep, 8 turn)   eps = det·kappa on 64/64   not alternating   0.3s
+5-end satin (5, 2)                 G = 442    p4    ker eps = 2222   p2    layer group p-4     No. 50   symmetries  20 of the shadow's 200 (10 keep, 10 turn)   eps = det·kappa on 40/80   not alternating   0.3s
+Basket weave (2 over 2 in pairs)   G = *442   p4mm  ker eps = 4*2    p4gm  layer group p4/nbm  No. 62   symmetries  32 of the shadow's 128 (16 keep, 16 turn)   eps = det·kappa on 64/128   not alternating   0.3s
+Triaxial (kagome) weave            G = *632   p6mm  ker eps = 632    p6    layer group p622    No. 76   symmetries  12 of the shadow's  12 (6 keep, 6 turn)   eps = det·kappa on 48/48   alternating   0.1s
+Plain weave on a rectangular grid  G = *2222  p2mm  ker eps = 2*22   c2mm  layer group cmme    No. 48   symmetries  16 of the shadow's  16 (8 keep, 8 turn)   eps = det·kappa on 64/64   alternating   0.2s
+Plain weave on a rhombic grid      G = 2*22   c2mm  ker eps = 22x    p2gg  layer group pban    No. 39   symmetries  16 of the shadow's  16 (8 keep, 8 turn)   eps = det·kappa on 64/64   alternating   0.1s
+2/1 twill                          G = 2*22   c2mm  ker eps = 2222   p2    layer group c222    No. 22   symmetries  12 of the shadow's  72 (6 keep, 6 turn)   eps = det·kappa on 24/48   not alternating   0.1s
+3/2 twill                          G = 2*22   c2mm  ker eps = 2222   p2    layer group c222    No. 22   symmetries  20 of the shadow's 200 (10 keep, 10 turn)   eps = det·kappa on 40/80   not alternating   0.3s
+3/3 twill                          G = 2*22   c2mm  ker eps = 22x    p2gg  layer group pban    No. 39   symmetries  48 of the shadow's 288 (24 keep, 24 turn)   eps = det·kappa on 192/192   not alternating   0.8s
+against Table 1 of Liu, O'Keeffe, Treacy, Yaghi (2018):
+  Plain weave (over one, under one)  wva (1,1)    there p4/nbm  1.414, 1.414   computed p4/nbm  1.414, 1.414   (squared 2, 2)   symbol agrees   cell agrees
+  2/2 twill                          wvd (2,2)    there pbaa    2.818, 1.414   computed pbaa    2.828, 1.414   (squared 8, 2)   symbol agrees   cell agrees
+  3/1 twill                          wve (3,1)    there p222    1.414, 2.828   computed p222    1.414, 2.828   (squared 2, 8)   symbol agrees   cell agrees
+  Basket weave (2 over 2 in pairs)   wvc (2,2)    there p4/nbm  2.828, 2.828   computed p4/nbm  2.828, 2.828   (squared 8, 8)   symbol agrees   cell agrees
+  Triaxial (kagome) weave            kgm-w (1,1)  there p622    1.000, 1.000   computed p622    1.000, 1.000   (squared 1, 1)   symbol agrees   cell agrees
+  2/1 twill                          wvb (2,1)    there c222    1.714, 4.247   computed c222    4.243, 1.414   (squared 18, 2)   symbol agrees   cell differs
+  3/2 twill                          wvf (3,2)    there c222    1.414, 7.070   computed c222    1.414, 7.071   (squared 2, 50)   symbol agrees   cell agrees
+  3/3 twill                          wvg (3,3)    there pban    4.247, 1.414   computed pban    1.414, 4.243   (squared 2, 18)   symbol agrees   cell agrees
+  layer group agrees on 8 of 8 rows; cell agrees to 0.01 on 7 of 8
+wrote results.json and results.md in 3.6 s

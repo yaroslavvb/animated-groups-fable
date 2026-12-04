@@ -1,0 +1,120 @@
+{
+ "file": "colour-length.svg",
+ "sig": "3333",
+ "state": "k=3333&p=01a.a23&c=2.63392_-0.1_0",
+ "address": "k=3333&p=01a.a23&c=2.63392_-0.1_0&v=1_-0.4694741799_0.787261103_1.679201625",
+ "view": {
+  "centredAt": "a crossing of the two vermilion classes where a purple line passes too (the nearest such point to the opening view's middle)",
+  "distanceFromOpeningMiddle": 0.6733,
+  "linesThroughCentre": 3,
+  "vermilionCrossingsWithin3": 55,
+  "ofThemAtTriplePoints": 55
+ },
+ "notes": [
+  "the state: Length 2.63392 is the page's opening Length; at Twist -0.1 the page's window shows four classes, the two vermilion ones (PR|QS) of lengths 3.4625 and 4.2744; at the opening state (Twist 0) those two are mirror images of one length, 3.8497, and a shade by length could not tell them apart",
+  "the rule: the cyclic rule fuses two bands of one type; here they alternate by the checkerboard of their type's lines, so that every crossing has a band on top. Of the 55 crossings of the two vermilion classes within 3 of the middle, 55 lie where a third line passes too",
+  "the layout: a band narrower than 3 px everywhere is left out and a crossing where a band is narrower than 3.5 px is left as the base order has it (lib/draw.mjs's defaults are 1 and 2.5, at which the plain panels weigh 96 KB and the four-stripe one 206 KB); the same for every 3333 panel",
+  "the width: one half-width for every band, the widest with no inconsistent triple within 1.15 of the drawn reach (lib/draw.mjs panel 'auto'): an inconsistent triple of the three types has clearance halfAuto.least at width 1"
+ ],
+ "colouring": "C2 hue by part, shade by length: u = length / shortest of the type - 1, the page's rampStep(u) (RAMP_SPAN 0.6, 24 steps) along [hue, hue 35 % to #20242A, hue 65 % to #20242A] (weaving.js rampOf's fallback ramp; the page shades bands through handles so)",
+ "rule": "cycle(+1), alternating within a type",
+ "ruleWords": "woven by the cyclic rule (blue over vermilion, vermilion over purple, purple over blue), two bands of one type alternately",
+ "half": 0.097,
+ "halfAuto": {
+  "least": 0.1671,
+  "belowLo": false,
+  "floored": false,
+  "narrowed": null
+ },
+ "gap": 1.3,
+ "classes": [
+  {
+   "k": 0,
+   "len": 2.6339,
+   "typeName": "PQ|RS",
+   "pageColour": "blue",
+   "u": 0,
+   "step": 0,
+   "colour": "#0072B2",
+   "lines": 44
+  },
+  {
+   "k": 1,
+   "len": 2.6933,
+   "typeName": "PS|QR",
+   "pageColour": "purple",
+   "u": 0,
+   "step": 0,
+   "colour": "#882E72",
+   "lines": 53
+  },
+  {
+   "k": 2,
+   "len": 3.4625,
+   "typeName": "PR|QS",
+   "pageColour": "vermilion",
+   "u": 0,
+   "step": 0,
+   "colour": "#D55E00",
+   "lines": 57
+  },
+  {
+   "k": 3,
+   "len": 4.2744,
+   "typeName": "PR|QS",
+   "pageColour": "vermilion",
+   "u": 0.2345,
+   "step": 0.375,
+   "colour": "#a64f0b",
+   "lines": 75
+  }
+ ],
+ "base": [
+  [
+   1
+  ],
+  [
+   2
+  ],
+  [
+   3
+  ],
+  [
+   0
+  ]
+ ],
+ "bands": 59,
+ "leftOut": 170,
+ "crossings": 225,
+ "woven": 155,
+ "fused": 0,
+ "leftAsPile": 0,
+ "nearRim": 70,
+ "unresolved": 0,
+ "unresolvedWhy": {},
+ "patched": 41,
+ "forced": 0,
+ "agree": 114,
+ "defects": {
+  "bad": 23,
+  "pairs": 454
+ },
+ "contradictions": {
+  "least": null,
+  "within": 0,
+  "near": 0
+ },
+ "note": "",
+ "vermilion": {
+  "lengths": [
+   3.4625,
+   4.2744
+  ],
+  "darker": 4.2744,
+  "u": 0.2345,
+  "step": 0.375,
+  "colour": "#a64f0b"
+ },
+ "bytes": 44009,
+ "made": "tools/fig-colour.mjs (lib/draw.mjs panel; striped bands by tools/colour-stripes.mjs)"
+}

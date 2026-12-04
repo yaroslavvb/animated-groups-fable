@@ -1,0 +1,24 @@
+
+=== canvas 798 x 541: Rpx 254.27
+3333 R 4.5133 crossings 893 of one colour 252 (arrangement says 252) at a point with a third line 252 {"purple+vermilion+vermilion":126,"blue+vermilion+vermilion":126} points with 3+ {"3 lines off the features":252}
+o33 Twist -0.1: the two: ; their drawn lines cross 0 times within R 4.513
+o33 Twist 0: the two: 0.0:c0:0:0 s2 s0 len 3.0746 vermilion→purple 67% z 4.75 drawn 22 | 0.0:c1:0:0 s2 s1 len 3.0746 vermilion→purple 67% z 4.75 drawn 22; their drawn lines cross 56 times within R 4.513
+   in sight at Twist 0: 2.0000:gray cut1 plain, 2.0567:amber through:1, 3.0746:vermilion→purple 67% through:1, 3.0746:vermilion→purple 67% through:1, 3.3324:gray plain, 3.6000:green cut2 alone
+o33 Twist 0.1: the two: 0.0:c0:0:0 s2 s0 len 3.2448 vermilion→purple 92% z 4.8625 drawn 18; their drawn lines cross 0 times within R 4.513
+
+=== canvas 524.328125 x 504: Rpx 236.88
+3333 R 4.4408 crossings 789 of one colour 212 (arrangement says 212) at a point with a third line 212 {"purple+vermilion+vermilion":106,"blue+vermilion+vermilion":106} points with 3+ {"3 lines off the features":212}
+o33 Twist -0.1: the two: ; their drawn lines cross 0 times within R 4.441
+o33 Twist 0: the two: 0.0:c0:0:0 s2 s0 len 3.0746 vermilion→purple 67% z 4.75 drawn 22 | 0.0:c1:0:0 s2 s1 len 3.0746 vermilion→purple 67% z 4.75 drawn 22; their drawn lines cross 56 times within R 4.441
+   in sight at Twist 0: 2.0000:gray cut1 plain, 2.0567:amber through:1, 3.0746:vermilion→purple 67% through:1, 3.0746:vermilion→purple 67% through:1, 3.3324:gray plain, 3.6000:green cut2 alone
+o33 Twist 0.1: the two: 0.0:c0:0:0 s2 s0 len 3.2448 vermilion→purple 92% z 4.8625 drawn 16; their drawn lines cross 0 times within R 4.441
+
+=== today.json sweep states with no band in sight (798 x 541):
+{"sig":"2223","L":5.1491,"T":-0.5,"lmin":0.1531,"withWidth":1,"listed":[0],"wide":0.089,"R":1.815,"sceneR":5.062}
+{"sig":"2223","L":7,"T":-0.5,"lmin":0.0604,"withWidth":1,"listed":[0],"wide":0.035,"R":0.141,"sceneR":5.062}
+{"sig":"2223","L":7,"T":0,"lmin":0.0604,"withWidth":1,"listed":[0],"wide":0.035,"R":0.141,"sceneR":5.062}
+{"sig":"22222","L":7,"T":-0.5,"lmin":0.1953,"withWidth":1,"listed":[0],"wide":0.114,"R":2.137,"sceneR":5.062}
+{"sig":"o3","L":5.1491,"T":0,"lmin":0.2647,"withWidth":1,"listed":[0],"wide":0.154,"R":2.508,"sceneR":5.062}
+{"sig":"o3","L":7,"T":0,"lmin":0.1047,"withWidth":1,"listed":[0],"wide":0.061,"R":1.218,"sceneR":5.062}
+{"sig":"o33","L":7,"T":0,"lmin":0.173,"withWidth":1,"listed":[0],"wide":0.101,"R":1.981,"sceneR":5.062}
+{"sig":"os","L":7,"T":0,"lmin":0.1432,"withWidth":1,"listed":[0],"wide":0.083,"R":1.721,"sceneR":5.062}

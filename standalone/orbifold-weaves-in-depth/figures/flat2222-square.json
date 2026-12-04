@@ -1,0 +1,120 @@
+{
+ "sig": "2222",
+ "state": "k=2222&e=01.32_2_0_0",
+ "placement": "half way between",
+ "rule": "alternating (the checkerboard rule, base point near P); with two types the cycle rule would be a pile (it agrees at 104 of 208 crossings)",
+ "classes": [
+  {
+   "key": "0,1",
+   "len": 2,
+   "type": 2,
+   "parts": "PS|QR",
+   "colour": "#882E72"
+  },
+  {
+   "key": "1,0",
+   "len": 2,
+   "type": 0,
+   "parts": "PQ|RS",
+   "colour": "#0072B2"
+  }
+ ],
+ "lattice": {
+  "v1": [
+   2,
+   0
+  ],
+  "v2": [
+   0,
+   2
+  ]
+ },
+ "crossings": 16,
+ "crossingPoints": {
+  "orbitsPerPillow": 2,
+  "at": [
+   "hidden centre"
+  ],
+  "anglesDeg": [
+   "90.000"
+  ],
+  "mostLinesThroughOnePoint": 2
+ },
+ "defects": {
+  "bad": 0,
+  "pairs": 340
+ },
+ "epsilon": [
+  {
+   "motion": "translation by v1 (pillow)",
+   "eps": 1,
+   "det": 1,
+   "kappa": 1,
+   "detTimesKappa": 1,
+   "crossingsTested": 36,
+   "lost": 0
+  },
+  {
+   "motion": "translation by v2 (pillow)",
+   "eps": 1,
+   "det": 1,
+   "kappa": 1,
+   "detTimesKappa": 1,
+   "crossingsTested": 36,
+   "lost": 0
+  },
+  {
+   "motion": "half turn about P (pillow)",
+   "eps": 1,
+   "det": 1,
+   "kappa": 1,
+   "detTimesKappa": 1,
+   "crossingsTested": 36,
+   "lost": 0
+  },
+  {
+   "motion": "half turn about R (pillow)",
+   "eps": 1,
+   "det": 1,
+   "kappa": 1,
+   "detTimesKappa": 1,
+   "crossingsTested": 36,
+   "lost": 0
+  },
+  {
+   "motion": "translation by v1/2 (hidden)",
+   "eps": -1,
+   "det": 1,
+   "kappa": -1,
+   "detTimesKappa": -1,
+   "crossingsTested": 36,
+   "lost": 0
+  },
+  {
+   "motion": "translation by (v1 + v2)/2 (hidden)",
+   "eps": 1,
+   "det": 1,
+   "kappa": 1,
+   "detTimesKappa": 1,
+   "crossingsTested": 36,
+   "lost": 0
+  },
+  {
+   "motion": "half turn about the crossing nearest P (hidden)",
+   "eps": 1,
+   "det": 1,
+   "kappa": 1,
+   "detTimesKappa": 1,
+   "crossingsTested": 36,
+   "lost": 0
+  }
+ ],
+ "epsilonIsDetKappa": true,
+ "descends": true,
+ "woven": 16,
+ "leftAsPile": 0,
+ "unresolved": 0,
+ "halfWidth": 0.085,
+ "note": "The plain weave is a picture on the square pillow (epsilon +1 on the pillow's generators). The hidden translation by half a lattice vector turns it over (epsilon -1); the hidden half turns about the crossings keep it.",
+ "bytes": 6084
+}

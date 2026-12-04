@@ -1,0 +1,55 @@
+## 4444, the default shape k=4444&p=01a.a23&c=3.05714_0_0
+  classes in sight: 3.05714, 3.05714, 4.51354, 4.51354
+  the two shortest: classes 0,1 (lengths 3.05714, 3.05714)
+    orbits of crossing points 2 (2 at centres of half turns of the picture); general position true
+    X: 0,1:2
+    crossing angles (the smaller one): 90.000° x29
+    distances between neighbouring crossings along a line: 1.52857 x28
+    faces on the orbifold: 4 x disc round a cone point of order 4, 2 sides (8 in the plane); area 6.28319 of 6.28319
+    half the least distance between two lines of a class: 0.76429, 0.76429; least distance from a line to a cone point off it: 1.22423, 1.22423
+  the three shortest: classes 0,1,2 (lengths 3.05714, 3.05714, 4.51354)
+    orbits of crossing points 6 (6 at centres of half turns of the picture); general position true
+    X: 0,1:2 0,2:2 1,2:2
+    crossing angles (the smaller one): 37.429° x56, 90.000° x29
+    distances between neighbouring crossings along a line: 0.76429 x84, 1.12838 x32
+    faces on the orbifold: 4 x disc round a cone point of order 4, 3 sides (12 in the plane); 4 x disc, 3 sides; area 6.28319 of 6.28319
+    half the least distance between two lines of a class: 0.76429, 0.76429, 0.49110; least distance from a line to a cone point off it: 1.22423, 1.22423, 1.03747
+  all four in sight: classes 0,1,2,3 (lengths 3.05714, 3.05714, 4.51354, 4.51354)
+    orbits of crossing points 6 (6 at centres of half turns of the picture); general position false; 3 lines through a point, classes 0,2,3: 2 orbit(s); 3 lines through a point, classes 1,2,3: 2 orbit(s)
+    X: 0,1:2 0,2:2 0,3:2 2,3:4 1,2:2 1,3:2
+    crossing angles (the smaller one): 37.429° x56, 90.000° x29
+    distances between neighbouring crossings along a line: 0.76429 x84, 1.12838 x64
+    faces on the orbifold: 8 x disc, 3 sides; 4 x disc round a cone point of order 4, 2 sides (8 in the plane); area 6.28319 of 6.28319
+    half the least distance between two lines of a class: 0.76429, 0.76429, 0.49110, 0.49110; least distance from a line to a cone point off it: 1.22423, 1.22423, 1.03747, 1.03747
+
+## 4444: the Twist at which the two shortest transversals are equally long (Length 3.05714)
+  Twist 0.00: transversals 3.05714, 4.51354, 4.51354
+  Twist 0.05: transversals 3.07524, 4.27642, 4.76133
+  Twist 0.10: transversals 3.12889, 4.05201, 5.01808
+  Twist 0.15: transversals 3.21627, 3.84271, 5.28236
+  Twist 0.20: transversals 3.33466, 3.65128, 5.55294
+  Twist 0.25: transversals 3.48081, 3.48081, 5.82884
+  Twist 0.30: transversals 3.33466, 3.65128, 5.55294
+  Twist 0.35: transversals 3.21627, 3.84271, 5.28236
+  Twist 0.40: transversals 3.12889, 4.05201, 5.01808
+  Twist 0.45: transversals 3.07524, 4.27642, 4.76133
+  Twist 0.50: transversals 3.05714, 4.51354, 4.51354
+  at Twist 0.25 the two shortest transversals are 3.32577 and 3.32577 (difference 4.44e-16); they equal the cut at Length 3.325772
+
+## 4444, the shape with three equally long classes k=4444&p=01a.a23&c=3.32577_0.25_0
+  classes in sight: 3.32577, 3.32577, 3.32577, 6.02549, 6.02549, 6.02549; kept 6: 3.32577, 3.32577, 3.32577, 6.02549, 6.02549, 6.02549
+  the three shortest: classes 0,1,2 (lengths 3.32577, 3.32577, 3.32577)
+    orbits of crossing points 6 (6 at centres of half turns of the picture); general position true
+    X: 0,1:2 0,2:2 1,2:2
+    crossing angles (the smaller one): 54.736° x77
+    distances between neighbouring crossings along a line: 0.83144 x106
+    faces on the orbifold: 4 x disc round a cone point of order 4, 3 sides (12 in the plane); 4 x disc, 3 sides; area 6.28319 of 6.28319
+    half the least distance between two lines of a class: 0.70100, 0.70100, 0.70100; least distance from a line to a cone point off it: 1.17682, 1.17682, 1.17682
+  all in sight: classes 0,1,2,3,4,5 (lengths 3.32577, 3.32577, 3.32577, 6.02549, 6.02549, 6.02549)
+    orbits of crossing points 18 (6 at centres of half turns of the picture); general position false; 4 lines through a point, classes 0,1,3,5: 2 orbit(s); 4 lines through a point, classes 0,2,4,5: 2 orbit(s); 4 lines through a point, classes 1,2,3,4: 2 orbit(s)
+    X: 0,1:2 0,5:4 0,3:2 1,5:2 1,3:4 3,5:6 0,2:2 0,4:2 2,5:2 2,4:4 4,5:6 1,2:2 1,4:2 2,3:2 3,4:6
+    crossing angles (the smaller one): 20.754° x50, 45.339° x160, 54.736° x15, 75.489° x12
+    distances between neighbouring crossings along a line: 0.44844 x260, 0.60950 x119, 0.83144 x106
+    faces on the orbifold: 28 x disc, 3 sides; 4 x disc round a cone point of order 4, 3 sides (12 in the plane); area 6.28319 of 6.28319
+    half the least distance between two lines of a class: 0.70100, 0.70100, 0.70100, 0.32406, 0.32406, 0.32406; least distance from a line to a cone point off it: 1.17682, 1.17682, 1.17682, 0.95263, 0.95263, 0.95263
+  theory, the tiling 3.12.3.12 (triangle group 2 3 12): edge s = 0.83144, 4 s = 3.32577, 3 s = 2.49433; the triangle's corner 54.736° (the other angle at a crossing 125.264°); from the middle of a 12-gon to its corners 1.27669, to its sides 1.17682

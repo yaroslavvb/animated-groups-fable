@@ -1,0 +1,33 @@
+o33 seed 1  state k=o33&p=aAb.b01&c=1.7579_-0.22043_1_o0/4.08737_-0.29295_2
+  classes up to length 7.6: 38 (shortest 1.7579; the engine's search was not cut short), lines within 6.11: 11128; every period inside the window: true; N(a,b) = N(b,a) fails 0 times; classes that cross themselves: 0
+  hidden centres per fundamental domain: #0[coset 1 (PQ)]  #1[coset 1 (PQ)]  #2[coset 1 (PQ)]  #3[coset 1 (PQ)]
+  hidden centres on one period of a class (how many classes): {"2 on a period, 2 different":36,"0 on a period, 0 different":2}
+  classes that run between two cone points of order 2: 0; pairs of the other classes 703: crossings at hidden centres differ from the centres the two have in common in 0 pairs; crossings elsewhere odd in 0 pairs
+  the shortest classes:  length  divides the surface?  hidden centres passed on one period (by centre #)
+     1.7579  does not  [0 1 1 0]  parts xx
+     2.5148  does not  [1 1 0 0]  parts xx
+     2.9698  does not  [1 0 1 0]  parts xx
+     3.3360  does not  [0 0 1 1]  parts xx
+     3.3619  does not  [1 0 0 1]  parts xx
+     3.5573  does not  [1 0 1 0]  parts xx
+     3.6389  does not  [0 1 0 1]  parts xx
+     3.8427  does not  [1 0 0 1]  parts xx
+     4.0874  divides   [0 0 0 0]  parts 11
+     4.4080  does not  [0 1 0 1]  parts xx
+  pairs of classes by their crossings:
+     0 crossings = 0 at hidden centres + 0 elsewhere: 44 pairs
+     1 crossings = 1 at hidden centres + 0 elsewhere: 195 pairs
+     2 crossings = 0 at hidden centres + 2 elsewhere: 85 pairs
+     2 crossings = 2 at hidden centres + 0 elsewhere: 49 pairs
+     3 crossings = 1 at hidden centres + 2 elsewhere: 145 pairs
+     4 crossings = 0 at hidden centres + 4 elsewhere: 42 pairs
+     4 crossings = 2 at hidden centres + 2 elsewhere: 38 pairs
+     5 crossings = 1 at hidden centres + 4 elsewhere: 74 pairs
+     6 crossings = 0 at hidden centres + 6 elsewhere: 9 pairs
+     6 crossings = 2 at hidden centres + 4 elsewhere: 3 pairs
+     7 crossings = 1 at hidden centres + 6 elsewhere: 16 pairs
+     8 crossings = 0 at hidden centres + 8 elsewhere: 1 pairs
+     8 crossings = 2 at hidden centres + 6 elsewhere: 1 pairs
+     9 crossings = 1 at hidden centres + 8 elsewhere: 1 pairs
+  classes that divide the surface and pass through a hidden centre: 0; classes that do not divide it, by the number of hidden centres on a period: {"2":36}
+  (1.1 s)

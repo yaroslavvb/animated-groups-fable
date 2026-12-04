@@ -1,0 +1,19 @@
+The plain weave: G = the layout's group (*442, quarter turns at the crossings and at the holes, all on mirrors)
+   G: 32 motions mod the translations by (2,0),(0,2): {'translation': 4, 'mirror': 7, 'glide': 9, 'half turn': 4, 'quarter turn': 8}; quarter-turn centres on a mirror 8 of 8; half-turn centres on a mirror 4 of 4
+   ker epsilon (the top view's group): 16 motions mod the translations by (2,0),(0,2): {'translation': 2, 'mirror': 2, 'glide': 6, 'half turn': 2, 'quarter turn': 4}; quarter-turn centres on a mirror 0 of 4; half-turn centres on a mirror 1 of 2
+   H (warp stays warp): 16 motions mod the translations by (2,0),(0,2): {'translation': 4, 'mirror': 4, 'glide': 4, 'half turn': 4}; quarter-turn centres on a mirror 0 of 0; half-turn centres on a mirror 4 of 4
+   H and ker epsilon: 8 motions mod the translations by (2,0),(0,2): {'translation': 2, 'mirror': 2, 'glide': 2, 'half turn': 2}; quarter-turn centres on a mirror 0 of 0; half-turn centres on a mirror 1 of 2
+   epsilon at a crossing's quarter turn: -1  at a hole's: 1  mirror along a strand's middle (x -> 1 - x): 1  mirror through the holes (x -> -x): -1  the half turn at a crossing: 1  at a hole: 1  translation by one thread: -1
+   reading: ker epsilon has quarter turns, none on a mirror: 4*2 (p4g). H has no quarter turn, every half turn on mirrors: *2222 (pmm).
+   H and ker epsilon: half turns on mirrors and half turns off them: 2*22 (cmm). Indices in G: 2, 2 and 4.
+"1 and 1" in warp and weft:
+   the motions that permute the two inks: 16 motions mod the translations by (2,0),(0,2): {'translation': 2, 'mirror': 5, 'glide': 3, 'half turn': 2, 'quarter turn': 4}; quarter-turn centres on a mirror 4 of 4; half-turn centres on a mirror 2 of 2
+   of them with epsilon = +1 (the symmetries of the coloured top view): 8  with a quarter turn among those: False
+   the translation by one thread permutes the inks: None ; the quarter turn at a crossing: kept ; at a hole: None
+   reading: 16 of the 32: quarter turns (at the crossings only), all on mirrors: again *442, of index 2 in the layout's group;
+   the coloured cloth as seen from above keeps the 8 of them with epsilon = +1, none a quarter turn: the hairlines.
+epsilon = det * kappa on the plain weave: True for all 32 motions
+   (epsilon, det, kappa) = (+, +, +): 8 motions {'translation': 2, 'half turn': 2, 'quarter turn': 4}
+   (epsilon, det, kappa) = (+, -, -): 8 motions {'mirror': 2, 'glide': 6}
+   (epsilon, det, kappa) = (-, +, -): 8 motions {'translation': 2, 'half turn': 2, 'quarter turn': 4}
+   (epsilon, det, kappa) = (-, -, +): 8 motions {'mirror': 5, 'glide': 3}

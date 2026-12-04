@@ -1,0 +1,27 @@
+PART 1  generic positions a = (1/7, 2/11), b = (3/13, 5/17)
+slope  slope   |ps-qr|   crossings on T   crossings on P   2|ps-qr|
+inf    1       1         1                2                2
+-3     3/4     15        15               30               30
+0      1       1         1                2                2
+0      2       2         2                4                4
+0      4       4         4                8                8
+0      1/2     1         1                2                2
+2      1/2     3         3                6                6
+1/2    4/3     5         5                10               10
+3/2    -4/3    17        17               34               34
+2/3    -1/4    11        11               22               22
+slopes with |p|, |q| <= 4: 24   pairs tested: 276
+torus:      crossings != |ps-qr|   in 0 pairs
+pillowcase: crossings != 2|ps-qr|  in 0 pairs
+
+PART 2  slopes 0, 1, infinity half way between the cone points of the pillowcase
+the extra symmetries of the flat pillowcase are the translations by (1,0), (0,1), (1,1);
+each acts on P as a half turn with two fixed points:
+  translation (1,0): ['(1/2, 0)', '(1/2, 1)']
+  translation (0,1): ['(0, 1/2)', '(1, 1/2)']
+  translation (1,1): ['(1/2, 1/2)', '(1/2, 3/2)']
+  slope 0   x slope inf: 2 crossings ['(1/2, 1/2)', '(1/2, 3/2)'] = the fixed points of the translation (1,1)
+  slope 0   x slope 1  : 2 crossings ['(0, 1/2)', '(1, 1/2)'] = the fixed points of the translation (0,1)
+  slope inf x slope 1  : 2 crossings ['(1/2, 0)', '(1/2, 1)'] = the fixed points of the translation (1,0)
+crossings in all: 6, distinct points: 6 (so no point lies on all three curves)
+vertices 6, edges 12 (four ends at each vertex), so faces = 2 - 6 + 12 = 8: the octahedral arrangement

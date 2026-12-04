@@ -1,0 +1,8 @@
+33*23  seed 1  state k=33*23&p=01a.zyb.aAb&c=2.10948_-0.22043_1_c0/2.4_0.25_0_a0
+  covering radius 2.292, flags tried within 2.352, lines listed within 6.954
+  classes in sight 4: 0:2.109[11]  1:2.400[00]  2:6.989[01]  3:7.107[10]
+  lines 1864; places where lines cross, per fundamental domain: 4 {"2":4} (by number of lines through); of them {"hiddenCentre":0,"conePoint":0,"neither":4}; with 3 lines or more: {"hiddenCentre":0,"conePoint":0,"neither":0}
+  symmetries found 6 (each tested on >= 18 lines within 2.2): {"id":1,"slide":2,"reversing mirror":1,"turn 120.0":2}
+  INDEX of the surface's group in the lines' symmetry group: 1 (of its rotation subgroup in the lines' rotation group: 1)   cosets: id,slide,rev-mirror,turn120   every class to itself: true   cone points kept: true
+  hidden half-turn centres per fundamental domain: 0; other hidden turns (degrees: orbits): {}
+  (0.5 s)

@@ -1,0 +1,90 @@
+{
+  "file": "event-at.svg",
+  "sig": "2345",
+  "state": "k=2345&p=01a.a23&c=2.69872_-0.14282_0",
+  "address": "k=2345&p=01a.a23&c=2.69872_-0.14282_0&v=1_0.3148724007_0.9788766214_1.0503276912",
+  "rule": "alternating",
+  "ruleWords": "woven alternately over and under (the checkerboard rule)",
+  "half": 0.03,
+  "halfAuto": null,
+  "gap": 0,
+  "classes": [
+    {
+      "len": 2.6089,
+      "type": 2,
+      "typeName": "PS|QR",
+      "colour": "#882E72",
+      "colourName": "purple",
+      "lines": 47
+    },
+    {
+      "len": 2.6987,
+      "type": 0,
+      "typeName": "PQ|RS",
+      "colour": "#0072B2",
+      "colourName": "blue",
+      "lines": 44
+    },
+    {
+      "len": 3.2198,
+      "type": 1,
+      "typeName": "PR|QS",
+      "colour": "#D55E00",
+      "colourName": "vermilion",
+      "lines": 53
+    },
+    {
+      "len": 4.4715,
+      "type": 1,
+      "typeName": "PR|QS",
+      "colour": "#D55E00",
+      "colourName": "vermilion",
+      "lines": 73
+    }
+  ],
+  "crossings": 185,
+  "woven": 34,
+  "fused": 0,
+  "leftAsPile": 37,
+  "unresolved": 0,
+  "unresolvedWhy": {},
+  "defects": {
+    "bad": 67,
+    "pairs": 715
+  },
+  "contradictions": {
+    "least": null,
+    "within": 0,
+    "near": 0
+  },
+  "note": "no gap: with it the widest width with no inconsistent triple within the margin is under 0.03 (an inconsistent triple elsewhere has clearance 0.0526 at width 1)",
+  "stateExact": "k=2345&p=01a.a23&c=2.69872_-0.142824867377213_0",
+  "twist": -0.1428248673772129,
+  "specState": "k=2345&p=01a.a23&c=2.69872_-0.1428_0",
+  "base": "the copy of the cone point of order 5 nearest the middle, followed along the sweep (no line passes through it); sign +1 throughout",
+  "triplePoints": {
+    "within4": 41,
+    "inPicture": 10,
+    "crossingsInPicture": 30,
+    "nearest": 0.868,
+    "ringed": 10
+  },
+  "flips": {
+    "before": "k=2345&p=01a.a23&c=2.69872_-0.14782_0",
+    "after": "k=2345&p=01a.a23&c=2.69872_-0.13782_0",
+    "crossingsCompared": 151,
+    "changed": 30,
+    "atTheCopies": 30,
+    "elsewhere": 0,
+    "ifTheSignWereTurned": 121,
+    "within25": {
+      "compared": 105,
+      "changed": 24
+    },
+    "cycleChanged": 0
+  },
+  "sameClasses": true,
+  "linesFollowedWorstStep": 0.000533,
+  "bytes": 21091,
+  "made": "tools/fig-dynamics.mjs (fig-dynamics)"
+}

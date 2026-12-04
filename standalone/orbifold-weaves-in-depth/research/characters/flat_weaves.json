@@ -1,0 +1,729 @@
+{
+ "groups": {
+  "p1": {
+   "conway": "o",
+   "cone_points": [],
+   "searched_all_pairs": false
+  },
+  "p2": {
+   "conway": "2222",
+   "cone_points": [
+    [
+     "0",
+     "0",
+     2
+    ],
+    [
+     "0",
+     "1/2",
+     2
+    ],
+    [
+     "1/2",
+     "0",
+     2
+    ],
+    [
+     "1/2",
+     "1/2",
+     2
+    ]
+   ],
+   "searched_all_pairs": false
+  },
+  "pm": {
+   "conway": "**",
+   "cone_points": [],
+   "searched_all_pairs": false
+  },
+  "pg": {
+   "conway": "xx",
+   "cone_points": [],
+   "searched_all_pairs": false
+  },
+  "cm": {
+   "conway": "*x",
+   "cone_points": [],
+   "searched_all_pairs": false
+  },
+  "pmm": {
+   "conway": "*2222",
+   "cone_points": [],
+   "searched_all_pairs": false
+  },
+  "pmg": {
+   "conway": "22*",
+   "cone_points": [
+    [
+     "0",
+     "0",
+     2
+    ],
+    [
+     "0",
+     "1/2",
+     2
+    ],
+    [
+     "1/2",
+     "0",
+     2
+    ],
+    [
+     "1/2",
+     "1/2",
+     2
+    ]
+   ],
+   "searched_all_pairs": false
+  },
+  "pgg": {
+   "conway": "22x",
+   "cone_points": [
+    [
+     "0",
+     "0",
+     2
+    ],
+    [
+     "0",
+     "1/2",
+     2
+    ],
+    [
+     "1/2",
+     "0",
+     2
+    ],
+    [
+     "1/2",
+     "1/2",
+     2
+    ]
+   ],
+   "searched_all_pairs": false
+  },
+  "cmm": {
+   "conway": "2*22",
+   "cone_points": [
+    [
+     "0",
+     "1/2",
+     2
+    ],
+    [
+     "1/2",
+     "0",
+     2
+    ]
+   ],
+   "searched_all_pairs": false
+  },
+  "p4": {
+   "conway": "442",
+   "cone_points": [
+    [
+     "0",
+     "0",
+     4
+    ],
+    [
+     "0",
+     "1/2",
+     2
+    ],
+    [
+     "1/2",
+     "0",
+     2
+    ],
+    [
+     "1/2",
+     "1/2",
+     4
+    ]
+   ],
+   "searched_all_pairs": false
+  },
+  "p4m": {
+   "conway": "*442",
+   "cone_points": [],
+   "searched_all_pairs": true
+  },
+  "p4g": {
+   "conway": "4*2",
+   "cone_points": [
+    [
+     "0",
+     "0",
+     4
+    ],
+    [
+     "1/2",
+     "1/2",
+     4
+    ]
+   ],
+   "searched_all_pairs": false
+  },
+  "p3": {
+   "conway": "333",
+   "cone_points": [
+    [
+     "0",
+     "0",
+     3
+    ],
+    [
+     "1/3",
+     "2/3",
+     3
+    ],
+    [
+     "2/3",
+     "1/3",
+     3
+    ]
+   ],
+   "searched_all_pairs": false
+  },
+  "p3m1": {
+   "conway": "*333",
+   "cone_points": [],
+   "searched_all_pairs": true
+  },
+  "p31m": {
+   "conway": "3*3",
+   "cone_points": [
+    [
+     "1/3",
+     "2/3",
+     3
+    ],
+    [
+     "2/3",
+     "1/3",
+     3
+    ]
+   ],
+   "searched_all_pairs": true
+  },
+  "p6": {
+   "conway": "632",
+   "cone_points": [
+    [
+     "0",
+     "0",
+     6
+    ],
+    [
+     "0",
+     "1/2",
+     2
+    ],
+    [
+     "1/2",
+     "0",
+     2
+    ],
+    [
+     "1/2",
+     "1/2",
+     2
+    ],
+    [
+     "1/3",
+     "2/3",
+     3
+    ],
+    [
+     "2/3",
+     "1/3",
+     3
+    ]
+   ],
+   "searched_all_pairs": true
+  },
+  "p6m": {
+   "conway": "*632",
+   "cone_points": [],
+   "searched_all_pairs": true
+  }
+ },
+ "classes": {
+  "p1/c2-p1-1": {
+   "status": "A",
+   "found": true,
+   "seeds": "x = 0; y = 0",
+   "families": 2,
+   "cone_orders_on_strands": []
+  },
+  "p1/trivial": {
+   "status": "A",
+   "found": true,
+   "seeds": "x = 0; x + 2y = 0",
+   "families": 2,
+   "cone_orders_on_strands": []
+  },
+  "p2/c2-p2-1": {
+   "status": "B2",
+   "found": true,
+   "seeds": "x = 0; x + 2y = 1/2",
+   "families": 2,
+   "cone_orders_on_strands": [
+    2
+   ]
+  },
+  "p2/c2-p2-2": {
+   "status": "B2",
+   "found": true,
+   "seeds": "x = 0; y = 0",
+   "families": 2,
+   "cone_orders_on_strands": [
+    2
+   ]
+  },
+  "p2/trivial": {
+   "status": "A",
+   "found": true,
+   "seeds": "x = 1/4; y = 1/4",
+   "families": 4,
+   "cone_orders_on_strands": []
+  },
+  "pm/c2-pm-1": {
+   "status": "A",
+   "found": true,
+   "seeds": "x + y = 0",
+   "families": 2,
+   "cone_orders_on_strands": []
+  },
+  "pm/c2-pm-2": {
+   "status": "A",
+   "found": true,
+   "seeds": "x = 0; x = 1/2; y = 0",
+   "families": 3,
+   "cone_orders_on_strands": []
+  },
+  "pm/c2-pm-3": {
+   "status": "A",
+   "found": true,
+   "seeds": "x = 0; y = 0; y = 1/2",
+   "families": 3,
+   "cone_orders_on_strands": []
+  },
+  "pm/c2-pm-4": {
+   "status": "A",
+   "found": true,
+   "seeds": "x = 0; y = 1/4",
+   "families": 3,
+   "cone_orders_on_strands": []
+  },
+  "pm/c2-pm-5": {
+   "status": "A",
+   "found": true,
+   "seeds": "x = 0; y = 0",
+   "families": 2,
+   "cone_orders_on_strands": []
+  },
+  "pm/trivial": {
+   "status": "A",
+   "found": true,
+   "seeds": "x = 0; x = 1/2; y = 0; y = 1/2",
+   "families": 4,
+   "cone_orders_on_strands": []
+  },
+  "pg/c2-pg-1": {
+   "status": "A",
+   "found": true,
+   "seeds": "2x + y = 0",
+   "families": 2,
+   "cone_orders_on_strands": []
+  },
+  "pg/c2-pg-2": {
+   "status": "A",
+   "found": true,
+   "seeds": "x = 0; y = 0",
+   "families": 3,
+   "cone_orders_on_strands": []
+  },
+  "pg/trivial": {
+   "status": "A",
+   "found": true,
+   "seeds": "x + y = 0",
+   "families": 2,
+   "cone_orders_on_strands": []
+  },
+  "cm/c2-cm-1": {
+   "status": "A",
+   "found": true,
+   "seeds": "x + y = 0; x - y = 1/2",
+   "families": 2,
+   "cone_orders_on_strands": []
+  },
+  "cm/c2-cm-2": {
+   "status": "A",
+   "found": true,
+   "seeds": "x + y = 0; x + y = 1/2; x - y = 0",
+   "families": 3,
+   "cone_orders_on_strands": []
+  },
+  "cm/c2-cm-3": {
+   "status": "A",
+   "found": true,
+   "seeds": "x = 0",
+   "families": 2,
+   "cone_orders_on_strands": []
+  },
+  "cm/trivial": {
+   "status": "A",
+   "found": true,
+   "seeds": "x + y = 0; x - y = 0",
+   "families": 2,
+   "cone_orders_on_strands": []
+  },
+  "pmm/c2-pmm-1": {
+   "status": "A",
+   "found": true,
+   "seeds": "x + y = 0",
+   "families": 2,
+   "cone_orders_on_strands": []
+  },
+  "pmm/c2-pmm-2": {
+   "status": "A",
+   "found": true,
+   "seeds": "x = 0; x = 1/2; y = 1/4",
+   "families": 4,
+   "cone_orders_on_strands": []
+  },
+  "pmm/c2-pmm-3": {
+   "status": "A",
+   "found": true,
+   "seeds": "x = 0; x = 1/2; y = 0",
+   "families": 3,
+   "cone_orders_on_strands": []
+  },
+  "pmm/c2-pmm-4": {
+   "status": "A",
+   "found": true,
+   "seeds": "x = 0; y = 1/4",
+   "families": 3,
+   "cone_orders_on_strands": []
+  },
+  "pmm/c2-pmm-5": {
+   "status": "A",
+   "found": true,
+   "seeds": "x = 0; y = 0",
+   "families": 2,
+   "cone_orders_on_strands": []
+  },
+  "pmm/trivial": {
+   "status": "A",
+   "found": true,
+   "seeds": "x = 0; x = 1/2; y = 0; y = 1/2",
+   "families": 4,
+   "cone_orders_on_strands": []
+  },
+  "pmg/c2-pmg-1": {
+   "status": "A",
+   "found": true,
+   "seeds": "x + y = 1/4",
+   "families": 4,
+   "cone_orders_on_strands": []
+  },
+  "pmg/c2-pmg-2": {
+   "status": "B2",
+   "found": true,
+   "seeds": "x = 1/4; y = 0; y = 1/2",
+   "families": 4,
+   "cone_orders_on_strands": [
+    2
+   ]
+  },
+  "pmg/c2-pmg-3": {
+   "status": "B2",
+   "found": true,
+   "seeds": "x + y = 0",
+   "families": 2,
+   "cone_orders_on_strands": [
+    2
+   ]
+  },
+  "pmg/c2-pmg-4": {
+   "status": "B2",
+   "found": true,
+   "seeds": "x = 1/4; y = 0",
+   "families": 3,
+   "cone_orders_on_strands": [
+    2
+   ]
+  },
+  "pmg/c2-pmg-5": {
+   "status": "B2",
+   "found": true,
+   "seeds": "x = 0; y = 0",
+   "families": 3,
+   "cone_orders_on_strands": [
+    2
+   ]
+  },
+  "pmg/trivial": {
+   "status": "A",
+   "found": true,
+   "seeds": "x = 1/4; y = 1/4",
+   "families": 4,
+   "cone_orders_on_strands": []
+  },
+  "pgg/c2-pgg-1": {
+   "status": "A",
+   "found": true,
+   "seeds": "x + y = 1/4",
+   "families": 4,
+   "cone_orders_on_strands": []
+  },
+  "pgg/c2-pgg-2": {
+   "status": "B2",
+   "found": true,
+   "seeds": "x + 2y = 0",
+   "families": 2,
+   "cone_orders_on_strands": [
+    2
+   ]
+  },
+  "pgg/trivial": {
+   "status": "A",
+   "found": true,
+   "seeds": "x = 1/4; y = 1/3",
+   "families": 6,
+   "cone_orders_on_strands": []
+  },
+  "cmm/c2-cmm-1": {
+   "status": "A",
+   "found": true,
+   "seeds": "x = 1/4",
+   "families": 4,
+   "cone_orders_on_strands": []
+  },
+  "cmm/c2-cmm-2": {
+   "status": "B2",
+   "found": true,
+   "seeds": "x + y = 0; x - y = 1/2",
+   "families": 2,
+   "cone_orders_on_strands": [
+    2
+   ]
+  },
+  "cmm/c2-cmm-3": {
+   "status": "B2",
+   "found": true,
+   "seeds": "x + y = 0; x + y = 1/2; x - y = 0",
+   "families": 3,
+   "cone_orders_on_strands": [
+    2
+   ]
+  },
+  "cmm/c2-cmm-4": {
+   "status": "A",
+   "found": true,
+   "seeds": "x + y = 0; x - y = 1/4",
+   "families": 3,
+   "cone_orders_on_strands": []
+  },
+  "cmm/c2-cmm-5": {
+   "status": "B2",
+   "found": true,
+   "seeds": "x = 0",
+   "families": 2,
+   "cone_orders_on_strands": [
+    2
+   ]
+  },
+  "cmm/trivial": {
+   "status": "A",
+   "found": true,
+   "seeds": "x + y = 0; x - y = 0",
+   "families": 2,
+   "cone_orders_on_strands": []
+  },
+  "p4/c2-p4-1": {
+   "status": "B4",
+   "found": true,
+   "seeds": "x + y = 0",
+   "families": 2,
+   "cone_orders_on_strands": [
+    4
+   ]
+  },
+  "p4/c2-p4-2": {
+   "status": "B4",
+   "found": true,
+   "seeds": "x = 0",
+   "families": 2,
+   "cone_orders_on_strands": [
+    2,
+    4
+   ]
+  },
+  "p4/trivial": {
+   "status": "A",
+   "found": true,
+   "seeds": "x = 1/4",
+   "families": 4,
+   "cone_orders_on_strands": []
+  },
+  "p4m/c2-p4m-1": {
+   "status": "A",
+   "found": true,
+   "seeds": "x = 0; x = 1/2",
+   "families": 4,
+   "cone_orders_on_strands": []
+  },
+  "p4m/c2-p4m-2": {
+   "status": "A",
+   "found": true,
+   "seeds": "x + y = 0",
+   "families": 2,
+   "cone_orders_on_strands": []
+  },
+  "p4m/c2-p4m-3": {
+   "status": "A",
+   "found": true,
+   "seeds": "x + y = 1/2",
+   "families": 2,
+   "cone_orders_on_strands": []
+  },
+  "p4m/c2-p4m-4": {
+   "status": "N",
+   "found": false,
+   "seeds": null,
+   "families": null,
+   "cone_orders_on_strands": null
+  },
+  "p4m/c2-p4m-5": {
+   "status": "A",
+   "found": true,
+   "seeds": "x = 0",
+   "families": 2,
+   "cone_orders_on_strands": []
+  },
+  "p4m/trivial": {
+   "status": "N",
+   "found": false,
+   "seeds": null,
+   "families": null,
+   "cone_orders_on_strands": null
+  },
+  "p4g/c2-p4g-1": {
+   "status": "B4",
+   "found": true,
+   "seeds": "x + y = 0",
+   "families": 2,
+   "cone_orders_on_strands": [
+    4
+   ]
+  },
+  "p4g/c2-p4g-2": {
+   "status": "B4",
+   "found": true,
+   "seeds": "x + y = 0; x + y = 1/2",
+   "families": 4,
+   "cone_orders_on_strands": [
+    4
+   ]
+  },
+  "p4g/c2-p4g-3": {
+   "status": "A",
+   "found": true,
+   "seeds": "x = 1/4",
+   "families": 4,
+   "cone_orders_on_strands": []
+  },
+  "p4g/trivial": {
+   "status": "A",
+   "found": true,
+   "seeds": "x + y = 1/2",
+   "families": 2,
+   "cone_orders_on_strands": []
+  },
+  "p3/trivial": {
+   "status": "A",
+   "found": true,
+   "seeds": "x = 1/2",
+   "families": 3,
+   "cone_orders_on_strands": []
+  },
+  "p3m1/c2-p3m1-1": {
+   "status": "A",
+   "found": true,
+   "seeds": "x = 1/2",
+   "families": 3,
+   "cone_orders_on_strands": []
+  },
+  "p3m1/trivial": {
+   "status": "N",
+   "found": false,
+   "seeds": null,
+   "families": null,
+   "cone_orders_on_strands": null
+  },
+  "p31m/c2-p31m-1": {
+   "status": "A",
+   "found": true,
+   "seeds": "x = 1/2",
+   "families": 3,
+   "cone_orders_on_strands": []
+  },
+  "p31m/trivial": {
+   "status": "N",
+   "found": false,
+   "seeds": null,
+   "families": null,
+   "cone_orders_on_strands": null
+  },
+  "p6/c2-p6-1": {
+   "status": "N",
+   "found": false,
+   "seeds": null,
+   "families": null,
+   "cone_orders_on_strands": null
+  },
+  "p6/trivial": {
+   "status": "A",
+   "found": true,
+   "seeds": "x = 1/4",
+   "families": 6,
+   "cone_orders_on_strands": []
+  },
+  "p6m/c2-p6m-1": {
+   "status": "N",
+   "found": false,
+   "seeds": null,
+   "families": null,
+   "cone_orders_on_strands": null
+  },
+  "p6m/c2-p6m-2": {
+   "status": "N",
+   "found": false,
+   "seeds": null,
+   "families": null,
+   "cone_orders_on_strands": null
+  },
+  "p6m/c2-p6m-3": {
+   "status": "A",
+   "found": true,
+   "seeds": "x = 1/2",
+   "families": 3,
+   "cone_orders_on_strands": []
+  },
+  "p6m/trivial": {
+   "status": "N",
+   "found": false,
+   "seeds": null,
+   "families": null,
+   "cone_orders_on_strands": null
+  }
+ },
+ "shadows_tried": 41176,
+ "shadows_kept": 22959,
+ "contradictions": [],
+ "not_found": []
+}

@@ -1,0 +1,40 @@
+interlacings: 64
+acyclic on the four EMPTY triangles: 18
+acyclic on all eight triangles: 18    acyclic on the four triangles with a cone point: 18
+
+by kind (n; of them acyclic on the four empty; on all eight; numbers of cyclic triangles among the empty four / among all eight):
+   alternating (Borromean rings)             2   0   0   {4} / {8}
+   one between, two linked                  12   0   0   {2} / {4}
+   pile                                      6   6   6   {0} / {0}
+   a chain of three (two pairs linked)      24   0   0   {1} / {2}
+   one apart, two linked                    12  12  12   {0} / {0}
+   all three pairs linked                    8   0   0   {1} / {2}
+
+the 18 that no triple point can hurt:
+   x+=1 x-=1 y+=0 y-=0 z+=0 z-=0   pile B > A > C
+   x+=1 x-=1 y+=1 y-=0 z+=0 z-=0   one apart, two linked B over both
+   x+=1 x-=1 y+=0 y-=1 z+=0 z-=0   one apart, two linked B over both
+   x+=0 x-=0 y+=1 y-=1 z+=0 z-=0   pile C > B > A
+   x+=1 x-=0 y+=1 y-=1 z+=0 z-=0   one apart, two linked A under both
+   x+=0 x-=1 y+=1 y-=1 z+=0 z-=0   one apart, two linked A under both
+   x+=1 x-=1 y+=1 y-=1 z+=0 z-=0   pile B > C > A
+   x+=1 x-=1 y+=0 y-=0 z+=1 z-=0   one apart, two linked C under both
+   x+=0 x-=0 y+=1 y-=1 z+=1 z-=0   one apart, two linked C over both
+   x+=1 x-=1 y+=0 y-=0 z+=0 z-=1   one apart, two linked C under both
+   x+=0 x-=0 y+=1 y-=1 z+=0 z-=1   one apart, two linked C over both
+   x+=0 x-=0 y+=0 y-=0 z+=1 z-=1   pile A > C > B
+   x+=1 x-=0 y+=0 y-=0 z+=1 z-=1   one apart, two linked A over both
+   x+=0 x-=1 y+=0 y-=0 z+=1 z-=1   one apart, two linked A over both
+   x+=1 x-=1 y+=0 y-=0 z+=1 z-=1   pile A > B > C
+   x+=0 x-=0 y+=1 y-=0 z+=1 z-=1   one apart, two linked B under both
+   x+=0 x-=0 y+=0 y-=1 z+=1 z-=1   one apart, two linked B under both
+   x+=0 x-=0 y+=1 y-=1 z+=1 z-=1   pile C > A > B
+
+kept by the three hidden half turns: 8 = Map(2) { 'alternating (Borromean rings)' => 2, 'pile' => 6 }
+
+classes of the 64 under the twelve rotations: 12   and with turning over: 6
+classes of the 18 stable ones under the twelve rotations: 3 x pile; 6 x one apart, two linked; 6 x one apart, two linked; 3 x pile
+   and with turning over: 6 x pile; 12 x one apart, two linked
+
+each crossing on exactly two empty triangles, the six pairs all different (K4): true
+edge sets of K4 with every degree 1 or 2: 18 { '1111': 3, '1122': 12, '2222': 3 } (1111: perfect matchings, 2222: four-cycles, 1122: paths)

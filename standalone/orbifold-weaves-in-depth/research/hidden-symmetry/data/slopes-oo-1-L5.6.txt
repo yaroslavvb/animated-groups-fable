@@ -1,0 +1,26 @@
+oo seed 1  state k=oo&p=aAc.cbB&c=1.7579_-0.22043_1_o0/2.27076_-0.29295_2_o1/3.60476_-0.27697_3
+  classes up to length 5.6: 22 (shortest 1.7579; the engine's search was not cut short), lines within 6.06: 2975; every period inside the window: true; N(a,b) = N(b,a) fails 0 times; classes that cross themselves: 0
+  hidden centres per fundamental domain: #0[coset 1]  #1[coset 1]  #2[coset 1]  #3[coset 1]  #4[coset 1]  #5[coset 1]
+  hidden centres on one period of a class (how many classes): {"2 on a period, 2 different":21,"0 on a period, 0 different":1}
+  classes that run between two cone points of order 2: 0; pairs of the other classes 231: crossings at hidden centres differ from the centres the two have in common in 0 pairs; crossings elsewhere odd in 0 pairs
+  the shortest classes:  length  divides the surface?  hidden centres passed on one period (by centre #)
+     1.7579  does not  [0 1 1 0 0 0]  parts -
+     1.9498  does not  [0 0 0 1 0 1]  parts -
+     2.2708  does not  [0 0 0 0 1 1]  parts -
+     2.3664  does not  [1 1 0 0 0 0]  parts -
+     2.5407  does not  [0 0 0 1 1 0]  parts -
+     2.8306  does not  [1 0 1 0 0 0]  parts -
+     3.4248  does not  [1 0 1 0 0 0]  parts -
+     3.6048  divides   [0 0 0 0 0 0]  parts -
+     3.7121  does not  [0 0 0 1 1 0]  parts -
+     4.1785  does not  [0 0 0 0 1 1]  parts -
+  pairs of classes by their crossings:
+     0 crossings = 0 at hidden centres + 0 elsewhere: 84 pairs
+     1 crossings = 1 at hidden centres + 0 elsewhere: 96 pairs
+     2 crossings = 0 at hidden centres + 2 elsewhere: 28 pairs
+     2 crossings = 2 at hidden centres + 0 elsewhere: 9 pairs
+     3 crossings = 1 at hidden centres + 2 elsewhere: 10 pairs
+     4 crossings = 2 at hidden centres + 2 elsewhere: 2 pairs
+     5 crossings = 1 at hidden centres + 4 elsewhere: 2 pairs
+  classes that divide the surface and pass through a hidden centre: 0; classes that do not divide it, by the number of hidden centres on a period: {"2":21}
+  (0.8 s)

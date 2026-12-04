@@ -1,0 +1,119 @@
+{
+  "file": "equi-3333.svg",
+  "crossings": 620,
+  "woven": 200,
+  "fused": 0,
+  "leftAsPile": 0,
+  "nearRim": 420,
+  "unresolved": 0,
+  "unresolvedWhy": {},
+  "patched": 66,
+  "agree": 134,
+  "bands": 148,
+  "leftOut": 144,
+  "base": [
+    0,
+    2,
+    1
+  ],
+  "view": 3.5968,
+  "gap": 1.3,
+  "sig": "3333",
+  "state": "k=3333&p=01a.a23&c=2.85668_0.25_0",
+  "address": "k=3333&p=01a.a23&c=2.85668_0.25_0&v=0_-1.0818082563_0.7141698698_1.0818082563",
+  "rule": "cycle(+1)",
+  "ruleWords": "woven in a cycle by type (blue over purple, vermilion over blue, purple over vermilion)",
+  "delta": 0.302,
+  "half": 0.0569,
+  "classes": [
+    {
+      "k": 0,
+      "len": 2.8567,
+      "type": 1,
+      "typeName": "PR|QS",
+      "colour": "#D55E00",
+      "colourName": "vermilion",
+      "half": 0.0569,
+      "lines": 44,
+      "plies": 88,
+      "plyLen": 2.9879
+    },
+    {
+      "k": 1,
+      "len": 2.8567,
+      "type": 2,
+      "typeName": "PS|QR",
+      "colour": "#882E72",
+      "colourName": "purple",
+      "half": 0.0569,
+      "lines": 51,
+      "plies": 102,
+      "plyLen": 2.9879
+    },
+    {
+      "k": 2,
+      "len": 2.8567,
+      "type": 0,
+      "typeName": "PQ|RS",
+      "colour": "#0072B2",
+      "colourName": "blue",
+      "half": 0.0569,
+      "lines": 51,
+      "plies": 102,
+      "plyLen": 2.9879
+    }
+  ],
+  "offsetsWhereThreePliesMeet": [
+    0.19656,
+    0.83933,
+    1.01575,
+    1.26507
+  ],
+  "leastCrossingDistance": 0.3538,
+  "sameTypeCrossings": 0,
+  "cyclicTriples": {
+    "count": 281,
+    "leastD": 0.1054,
+    "rho": 1.151
+  },
+  "defects": {
+    "bad": 0,
+    "pairs": 1092
+  },
+  "eps": {
+    "motions": 10,
+    "plus": 10,
+    "minus": 0,
+    "mixed": 0,
+    "untested": 0,
+    "lost": 0,
+    "descends": true
+  },
+  "fit": {
+    "scan": {
+      "lo": 0.202,
+      "hi": 0.45,
+      "step": 0.01,
+      "widestOnTheCoarseScan": 0.057
+    },
+    "widest": 0.05696,
+    "drawn": 0.0569,
+    "at": 0.302,
+    "clearance": 0.1054
+  },
+  "fitBelowTheFirstTriple": {
+    "scan": {
+      "lo": 0.02,
+      "hi": 0.192,
+      "step": 0.01,
+      "widestOnTheCoarseScan": 0.0513
+    },
+    "widest": 0.05444,
+    "at": 0.095,
+    "clearance": 0.1016
+  },
+  "elements": 15,
+  "bytes": 60358,
+  "note": "the three classes (2.85668, 2.85668, 2.85668; types 1, 2, 0) each replaced by its two curves at delta 0.302, past 0.19656, the least offset at which three plies pass through one point; half-width 0.0569, the widest at which the two plies of a class stay apart and every cyclic triple keeps its drawn bands apart, rounded down (least clearance 0.1054 = 1.151 times the drawn reach); the widest on a scan of delta from 0.202 to 0.45 is 0.05696, and below 0.19656 (scan 0.02 to 0.192) 0.05444 at delta 0.095: the half-width 0.085 fits at no delta of the scans; no two plies of one type cross; the cycle by type, alternating along every ply (0 of 1092 neighbours alike); least distance between two crossings 0.3538; eps +1 for 10 of 10 motions, -1 for 0: descends",
+  "made": "tools/fig-other-placements.mjs"
+}

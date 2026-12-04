@@ -1,0 +1,235 @@
+{
+ "figure": "today-22222",
+ "file": "figures/today-22222.webp",
+ "alt": "The Weave print of 22222, a sphere with five cone points of order 2, at its default state: the bands of 15 closed geodesics in eight colours, piled with blue on top and ochre at the bottom, with up to six bands meeting at the cone points of order 2.",
+ "sig": "22222",
+ "text": "22222",
+ "page": "../fenchel-nielsen-cut.html#k=22222&print=weave",
+ "address": "k=22222&p=01a.a2b.b34&c=2.12255_0_0/2.12255_0_0",
+ "commit": "80d2ecee",
+ "what": "the Pattern pane of the built page (standalone/fenchel-nielsen/site/index.html) in print=weave at the default state: canvas c2 cut to a square about the disc, the Cut button and the scroll hint hidden, the names of the features kept",
+ "window": {
+  "width": 1440,
+  "height": 900,
+  "dpr": 2
+ },
+ "canvasCss": [
+  798,
+  541
+ ],
+ "clipCss": {
+  "x": 243.5,
+  "y": 297.25,
+  "width": 541,
+  "height": 541
+ },
+ "Rpx": 254.26999999999998,
+ "webp": {
+  "size": [
+   720,
+   720
+  ],
+  "bytes": 57400,
+  "quality": "size-targeted (-size 59440 -pass 10 -sharp_yuv)",
+  "overLimit": false
+ },
+ "kept": 15,
+ "inSight": 15,
+ "colours": [
+  {
+   "name": "purple",
+   "hex": "#882E72",
+   "classes": 1,
+   "widestPx": 12.7
+  },
+  {
+   "name": "blue",
+   "hex": "#0072B2",
+   "classes": 3,
+   "widestPx": 12.7
+  },
+  {
+   "name": "vermilion",
+   "hex": "#D55E00",
+   "classes": 3,
+   "widestPx": 12.7
+  },
+  {
+   "name": "brown",
+   "hex": "#8C6D1F",
+   "classes": 1,
+   "widestPx": 12.7
+  },
+  {
+   "name": "pink",
+   "hex": "#CC79A7",
+   "classes": 1,
+   "widestPx": 12.7
+  },
+  {
+   "name": "amber",
+   "hex": "#E69F00",
+   "classes": 2,
+   "widestPx": 10.56
+  },
+  {
+   "name": "green",
+   "hex": "#009E73",
+   "classes": 2,
+   "widestPx": 10.56
+  },
+  {
+   "name": "sky",
+   "hex": "#56B4E9",
+   "classes": 2,
+   "widestPx": 10.56
+  }
+ ],
+ "types": [
+  {
+   "key": "parts:PQR|ST",
+   "says": "parts the point features PQR | ST",
+   "classes": 1,
+   "colours": [
+    "purple"
+   ]
+  },
+  {
+   "key": "parts:PQ|RST",
+   "says": "parts the point features PQ | RST",
+   "classes": 1,
+   "colours": [
+    "blue"
+   ]
+  },
+  {
+   "key": "parts:PST|QR",
+   "says": "parts the point features PST | QR",
+   "classes": 1,
+   "colours": [
+    "vermilion"
+   ]
+  },
+  {
+   "key": "parts:PQT|RS",
+   "says": "parts the point features PQT | RS",
+   "classes": 1,
+   "colours": [
+    "brown"
+   ]
+  },
+  {
+   "key": "parts:PT|QRS",
+   "says": "parts the point features PT | QRS",
+   "classes": 1,
+   "colours": [
+    "pink"
+   ]
+  },
+  {
+   "key": "parts:PQS|RT",
+   "says": "parts the point features PQS | RT",
+   "classes": 2,
+   "colours": [
+    "amber"
+   ]
+  },
+  {
+   "key": "parts:PR|QST",
+   "says": "parts the point features PR | QST",
+   "classes": 2,
+   "colours": [
+    "vermilion"
+   ]
+  },
+  {
+   "key": "parts:PS|QRT",
+   "says": "parts the point features PS | QRT",
+   "classes": 2,
+   "colours": [
+    "green"
+   ]
+  },
+  {
+   "key": "parts:PRT|QS",
+   "says": "parts the point features PRT | QS",
+   "classes": 2,
+   "colours": [
+    "blue"
+   ]
+  },
+  {
+   "key": "parts:PRS|QT",
+   "says": "parts the point features PRS | QT",
+   "classes": 2,
+   "colours": [
+    "sky"
+   ]
+  }
+ ],
+ "pile": [
+  {
+   "hex": "#8C6D1F",
+   "name": "brown",
+   "z": 1
+  },
+  {
+   "hex": "#CC79A7",
+   "name": "pink",
+   "z": 2
+  },
+  {
+   "hex": "#56B4E9",
+   "name": "sky",
+   "z": 3
+  },
+  {
+   "hex": "#E69F00",
+   "name": "amber",
+   "z": 4
+  },
+  {
+   "hex": "#009E73",
+   "name": "green",
+   "z": 5
+  },
+  {
+   "hex": "#882E72",
+   "name": "purple",
+   "z": 6
+  },
+  {
+   "hex": "#D55E00",
+   "name": "vermilion",
+   "z": 7
+  },
+  {
+   "hex": "#0072B2",
+   "name": "blue",
+   "z": 8
+  }
+ ],
+ "crossings": 3915,
+ "crossingsOfTwoClasses": 3915,
+ "mostLinesThroughAPoint": 6,
+ "generalPosition": false,
+ "whereThreeOrMore": {
+  "6 lines at a cone point of order 2": 185,
+  "4 lines at a cone point of order 2": 50,
+  "5 lines at a cone point of order 2": 10
+ },
+ "nearMiss": null,
+ "interlacing": "a pile: each colour one fill, over the colours before it; within a colour no band is on top",
+ "onScreen": [
+  "blue",
+  "vermilion",
+  "green",
+  "amber",
+  "sky",
+  "purple",
+  "pink",
+  "brown"
+ ],
+ "nodeAgreesWithPage": true,
+ "status": "observed (the picture), computed (the numbers)"
+}

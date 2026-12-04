@@ -1,0 +1,8 @@
+
+k=23i loose true cone points in the window by order {"2":130,"3":87}
+  class len 1.92485 drawn lines 77 line-through-cone incidences by order {"2":260} cones hit, by lines of this class through them {"order 2: 2 lines":130}
+  class len 2.63392 drawn lines 213 line-through-cone incidences by order {"3":261} cones hit, by lines of this class through them {"order 3: 3 lines":87}
+
+k=237 loose true cone points in the window by order {"2":481,"3":317,"7":136}
+  class len 0.98399 drawn lines 156 line-through-cone incidences by order {"2":962} cones hit, by lines of this class through them {"order 2: 2 lines":481}
+  class len 1.73601 drawn lines 279 line-through-cone incidences by order {"2":962} cones hit, by lines of this class through them {"order 2: 2 lines":481}

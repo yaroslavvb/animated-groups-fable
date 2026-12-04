@@ -1,0 +1,10350 @@
+{
+ "what": "sidedness characters Hom(G, Z/2) of orbifold groups: rank, types, kernels, layer groups, alternating weaves",
+ "formula": "r = 2h + c + max(E + k - 1, 0) + M;  h handles, c crosscaps, E = cone points of even order + cusps + funnels, k mirror boundaries, M = sum over the mirror boundaries of max(1, number of corners of even or infinite order)",
+ "equivalence": "two characters are of one type if a homeomorphism of the orbifold (one that keeps cone orders, corner orders, cusps and funnels) carries one to the other; for the plane groups this is conjugacy in the affine group, checked against the repo",
+ "generators": "a_i, b_i: the two loops of handle i; d_i: crosscap i; x_j: cone point (or cusp) j in the order written; f_k: funnel k; e_i: the loop round mirror boundary i; c_i.j: the reflection in side j of boundary i (side j runs from corner j to corner j+1, corners numbered from 1 in the order written; side 0 runs from the last corner to the first; c_i.s is a second name of side 0)",
+ "value": "0: keeps the top on top (eps = +1); 1: turns the fabric over (eps = -1)",
+ "alt_codes": {
+  "A": "strands off the cone points",
+  "B2": "needs a strand through each order-2 cone point that turns over",
+  "B4": "needs two strands crossing at each order-4 cone point that turns over",
+  "O": "needs open strands (into a cusp, out of a funnel): not with closed geodesics",
+  "N": "never, for a weave with double points"
+ },
+ "plane_groups": [
+  {
+   "hm": "p1",
+   "symbol": "o",
+   "r": 2,
+   "characters": 4,
+   "nontrivial": 3,
+   "types_nontrivial": 1,
+   "gs_table_8_2_1": 1,
+   "layer_one_sided": 1,
+   "layer_one_sided_symbol": "p1",
+   "layer_with_horizontal_mirror": 4,
+   "layer_with_horizontal_mirror_symbol": "p11m",
+   "trivial_alt": "A",
+   "trivial_straight_shadow": "x = 0; x + 2y = 0",
+   "formula_terms": {
+    "2h": 2,
+    "c": 0,
+    "E": 0,
+    "k": 0,
+    "max(E+k-1,0)": 0,
+    "M": 0
+   },
+   "generators": [
+    "a1",
+    "b1"
+   ],
+   "classes": [
+    {
+     "id": "c2-p1-1",
+     "shubnikov": "p′b1",
+     "gs": "p1[2]",
+     "orbit": 3,
+     "rep": {
+      "a1": 0,
+      "b1": 1
+     },
+     "flips": [
+      "b1"
+     ],
+     "description": "handle 1: b",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [
+       [
+        0,
+        1
+       ]
+      ],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "kernel": "o",
+     "kernel_hm": "p1",
+     "layer": 5,
+     "layer_symbol": "p11a",
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "straight_shadow": "x = 0; y = 0",
+     "straight_shadow_found": true
+    }
+   ]
+  },
+  {
+   "hm": "p2",
+   "symbol": "2222",
+   "r": 3,
+   "characters": 8,
+   "nontrivial": 7,
+   "types_nontrivial": 2,
+   "gs_table_8_2_1": 2,
+   "layer_one_sided": 3,
+   "layer_one_sided_symbol": "p112",
+   "layer_with_horizontal_mirror": 6,
+   "layer_with_horizontal_mirror_symbol": "p112/m",
+   "trivial_alt": "A",
+   "trivial_straight_shadow": "x = 1/4; y = 1/4",
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 4,
+    "k": 0,
+    "max(E+k-1,0)": 3,
+    "M": 0
+   },
+   "generators": [
+    "x1",
+    "x2",
+    "x3",
+    "x4"
+   ],
+   "classes": [
+    {
+     "id": "c2-p2-1",
+     "shubnikov": "p2′",
+     "gs": "p2[2]1",
+     "orbit": 1,
+     "rep": {
+      "x1": 1,
+      "x2": 1,
+      "x3": 1,
+      "x4": 1
+     },
+     "flips": [
+      "x1",
+      "x2",
+      "x3",
+      "x4"
+     ],
+     "description": "cone points 2, 2, 2, 2 turn over",
+     "what": {
+      "cones_over": [
+       2,
+       2,
+       2,
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "kernel": "o",
+     "kernel_hm": "p1",
+     "layer": 2,
+     "layer_symbol": "p-1",
+     "alt": "B2",
+     "alt_notes": [],
+     "alt_needs": [
+      "one strand through cone point 1 (order 2)",
+      "one strand through cone point 2 (order 2)",
+      "one strand through cone point 3 (order 2)",
+      "one strand through cone point 4 (order 2)"
+     ],
+     "straight_shadow": "x = 0; x + 2y = 1/2",
+     "straight_shadow_found": true
+    },
+    {
+     "id": "c2-p2-2",
+     "shubnikov": "p′b2",
+     "gs": "p2[2]2",
+     "orbit": 6,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "x3": 1,
+      "x4": 1
+     },
+     "flips": [
+      "x3",
+      "x4"
+     ],
+     "description": "cone points 2, 2 turn over",
+     "what": {
+      "cones_over": [
+       2,
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "kernel": "2222",
+     "kernel_hm": "p2",
+     "layer": 7,
+     "layer_symbol": "p112/a",
+     "alt": "B2",
+     "alt_notes": [],
+     "alt_needs": [
+      "one strand through cone point 3 (order 2)",
+      "one strand through cone point 4 (order 2)"
+     ],
+     "straight_shadow": "x = 0; y = 0",
+     "straight_shadow_found": true
+    }
+   ]
+  },
+  {
+   "hm": "pm",
+   "symbol": "**",
+   "r": 3,
+   "characters": 8,
+   "nontrivial": 7,
+   "types_nontrivial": 5,
+   "gs_table_8_2_1": 5,
+   "layer_one_sided": 11,
+   "layer_one_sided_symbol": "pm11",
+   "layer_with_horizontal_mirror": 27,
+   "layer_with_horizontal_mirror_symbol": "pm2m",
+   "trivial_alt": "A",
+   "trivial_straight_shadow": "x = 0; x = 1/2; y = 0; y = 1/2",
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 0,
+    "k": 2,
+    "max(E+k-1,0)": 1,
+    "M": 2
+   },
+   "generators": [
+    "e1",
+    "c1.0",
+    "e2",
+    "c2.0"
+   ],
+   "classes": [
+    {
+     "id": "c2-pm-1",
+     "shubnikov": "pm′",
+     "gs": "pm[2]4",
+     "orbit": 1,
+     "rep": {
+      "e1": 0,
+      "c1.0": 1,
+      "e2": 0,
+      "c2.0": 1
+     },
+     "flips": [
+      "c1.0",
+      "c2.0"
+     ],
+     "description": "mirror 1 (*): an in-plane axis; mirror 2 (*): an in-plane axis",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 1
+         }
+        ]
+       },
+       {
+        "corners": [],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "o",
+     "kernel_hm": "p1",
+     "layer": 8,
+     "layer_symbol": "p211",
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "straight_shadow": "x + y = 0",
+     "straight_shadow_found": true
+    },
+    {
+     "id": "c2-pm-2",
+     "shubnikov": "p′b1m",
+     "gs": "pm[2]5",
+     "orbit": 2,
+     "rep": {
+      "e1": 0,
+      "c1.0": 0,
+      "e2": 0,
+      "c2.0": 1
+     },
+     "flips": [
+      "c2.0"
+     ],
+     "description": "mirror 1 (*): vertical; mirror 2 (*): an in-plane axis",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 0
+         }
+        ]
+       },
+       {
+        "corners": [],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "**",
+     "kernel_hm": "pm",
+     "layer": 31,
+     "layer_symbol": "pm2a",
+     "alt": "A",
+     "alt_notes": [
+      "mirror 1"
+     ],
+     "alt_needs": [],
+     "straight_shadow": "x = 0; x = 1/2; y = 0",
+     "straight_shadow_found": true
+    },
+    {
+     "id": "c2-pm-3",
+     "shubnikov": "p′bm",
+     "gs": "pm[2]3",
+     "orbit": 1,
+     "rep": {
+      "e1": 1,
+      "c1.0": 0,
+      "e2": 1,
+      "c2.0": 0
+     },
+     "flips": [
+      "e1",
+      "e2"
+     ],
+     "description": "mirror 1 (*): vertical; its loop turns over; mirror 2 (*): vertical; its loop turns over",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 1,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 0
+         }
+        ]
+       },
+       {
+        "corners": [],
+        "loop_over": 1,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 0
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "**",
+     "kernel_hm": "pm",
+     "layer": 28,
+     "layer_symbol": "pm2_1b",
+     "alt": "A",
+     "alt_notes": [
+      "mirror 1",
+      "mirror 2"
+     ],
+     "alt_needs": [],
+     "straight_shadow": "x = 0; y = 0; y = 1/2",
+     "straight_shadow_found": true
+    },
+    {
+     "id": "c2-pm-4",
+     "shubnikov": "p′bg",
+     "gs": "pm[2]1",
+     "orbit": 1,
+     "rep": {
+      "e1": 1,
+      "c1.0": 1,
+      "e2": 1,
+      "c2.0": 1
+     },
+     "flips": [
+      "e1",
+      "c1.0",
+      "e2",
+      "c2.0"
+     ],
+     "description": "mirror 1 (*): an in-plane axis; its loop turns over; mirror 2 (*): an in-plane axis; its loop turns over",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 1,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 1
+         }
+        ]
+       },
+       {
+        "corners": [],
+        "loop_over": 1,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "xx",
+     "kernel_hm": "pg",
+     "layer": 30,
+     "layer_symbol": "pb2b",
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "straight_shadow": "x = 0; y = 1/4",
+     "straight_shadow_found": true
+    },
+    {
+     "id": "c2-pm-5",
+     "shubnikov": "c′m",
+     "gs": "pm[2]2",
+     "orbit": 2,
+     "rep": {
+      "e1": 1,
+      "c1.0": 0,
+      "e2": 1,
+      "c2.0": 1
+     },
+     "flips": [
+      "e1",
+      "e2",
+      "c2.0"
+     ],
+     "description": "mirror 1 (*): vertical; its loop turns over; mirror 2 (*): an in-plane axis; its loop turns over",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 1,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 0
+         }
+        ]
+       },
+       {
+        "corners": [],
+        "loop_over": 1,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "*x",
+     "kernel_hm": "cm",
+     "layer": 36,
+     "layer_symbol": "cm2e",
+     "alt": "A",
+     "alt_notes": [
+      "mirror 1"
+     ],
+     "alt_needs": [],
+     "straight_shadow": "x = 0; y = 0",
+     "straight_shadow_found": true
+    }
+   ]
+  },
+  {
+   "hm": "pg",
+   "symbol": "xx",
+   "r": 2,
+   "characters": 4,
+   "nontrivial": 3,
+   "types_nontrivial": 2,
+   "gs_table_8_2_1": 2,
+   "layer_one_sided": 12,
+   "layer_one_sided_symbol": "pb11",
+   "layer_with_horizontal_mirror": 29,
+   "layer_with_horizontal_mirror_symbol": "pb2_1m",
+   "trivial_alt": "A",
+   "trivial_straight_shadow": "x + y = 0",
+   "formula_terms": {
+    "2h": 0,
+    "c": 2,
+    "E": 0,
+    "k": 0,
+    "max(E+k-1,0)": 0,
+    "M": 0
+   },
+   "generators": [
+    "d1",
+    "d2"
+   ],
+   "classes": [
+    {
+     "id": "c2-pg-1",
+     "shubnikov": "pg′",
+     "gs": "pg[2]1",
+     "orbit": 1,
+     "rep": {
+      "d1": 1,
+      "d2": 1
+     },
+     "flips": [
+      "d1",
+      "d2"
+     ],
+     "description": "crosscaps: in-plane screw, in-plane screw",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [
+       1,
+       1
+      ],
+      "mirrors": []
+     },
+     "kernel": "o",
+     "kernel_hm": "p1",
+     "layer": 9,
+     "layer_symbol": "p2_111",
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "straight_shadow": "2x + y = 0",
+     "straight_shadow_found": true
+    },
+    {
+     "id": "c2-pg-2",
+     "shubnikov": "p′b1g",
+     "gs": "pg[2]2",
+     "orbit": 2,
+     "rep": {
+      "d1": 0,
+      "d2": 1
+     },
+     "flips": [
+      "d2"
+     ],
+     "description": "crosscaps: vertical glide, in-plane screw",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [
+       0,
+       1
+      ],
+      "mirrors": []
+     },
+     "kernel": "xx",
+     "kernel_hm": "pg",
+     "layer": 33,
+     "layer_symbol": "pb2_1a",
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "straight_shadow": "x = 0; y = 0",
+     "straight_shadow_found": true
+    }
+   ]
+  },
+  {
+   "hm": "cm",
+   "symbol": "*x",
+   "r": 2,
+   "characters": 4,
+   "nontrivial": 3,
+   "types_nontrivial": 3,
+   "gs_table_8_2_1": 3,
+   "layer_one_sided": 13,
+   "layer_one_sided_symbol": "cm11",
+   "layer_with_horizontal_mirror": 35,
+   "layer_with_horizontal_mirror_symbol": "cm2m",
+   "trivial_alt": "A",
+   "trivial_straight_shadow": "x + y = 0; x - y = 0",
+   "formula_terms": {
+    "2h": 0,
+    "c": 1,
+    "E": 0,
+    "k": 1,
+    "max(E+k-1,0)": 0,
+    "M": 1
+   },
+   "generators": [
+    "d1",
+    "e1",
+    "c1.0"
+   ],
+   "classes": [
+    {
+     "id": "c2-cm-1",
+     "shubnikov": "cm′",
+     "gs": "cm[2]1",
+     "orbit": 1,
+     "rep": {
+      "e1": 0,
+      "c1.0": 1,
+      "d1": 1
+     },
+     "flips": [
+      "d1",
+      "c1.0"
+     ],
+     "description": "crosscaps: in-plane screw; the mirror: an in-plane axis",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [
+       1
+      ],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "o",
+     "kernel_hm": "p1",
+     "layer": 10,
+     "layer_symbol": "c211",
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "straight_shadow": "x + y = 0; x - y = 1/2",
+     "straight_shadow_found": true
+    },
+    {
+     "id": "c2-cm-2",
+     "shubnikov": "p′cm",
+     "gs": "cm[2]3",
+     "orbit": 1,
+     "rep": {
+      "e1": 0,
+      "c1.0": 0,
+      "d1": 1
+     },
+     "flips": [
+      "d1"
+     ],
+     "description": "crosscaps: in-plane screw; the mirror: vertical",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [
+       1
+      ],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 0
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "**",
+     "kernel_hm": "pm",
+     "layer": 32,
+     "layer_symbol": "pm2_1n",
+     "alt": "A",
+     "alt_notes": [
+      "mirror 1"
+     ],
+     "alt_needs": [],
+     "straight_shadow": "x + y = 0; x + y = 1/2; x - y = 0",
+     "straight_shadow_found": true
+    },
+    {
+     "id": "c2-cm-3",
+     "shubnikov": "p′cg",
+     "gs": "cm[2]2",
+     "orbit": 1,
+     "rep": {
+      "e1": 0,
+      "c1.0": 1,
+      "d1": 0
+     },
+     "flips": [
+      "c1.0"
+     ],
+     "description": "crosscaps: vertical glide; the mirror: an in-plane axis",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [
+       0
+      ],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "xx",
+     "kernel_hm": "pg",
+     "layer": 34,
+     "layer_symbol": "pb2n",
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "straight_shadow": "x = 0",
+     "straight_shadow_found": true
+    }
+   ]
+  },
+  {
+   "hm": "pmm",
+   "symbol": "*2222",
+   "r": 4,
+   "characters": 16,
+   "nontrivial": 15,
+   "types_nontrivial": 5,
+   "gs_table_8_2_1": 5,
+   "layer_one_sided": 23,
+   "layer_one_sided_symbol": "pmm2",
+   "layer_with_horizontal_mirror": 37,
+   "layer_with_horizontal_mirror_symbol": "pmmm",
+   "trivial_alt": "A",
+   "trivial_straight_shadow": "x = 0; x = 1/2; y = 0; y = 1/2",
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 0,
+    "k": 1,
+    "max(E+k-1,0)": 0,
+    "M": 4
+   },
+   "generators": [
+    "e1",
+    "c1.0",
+    "c1.1",
+    "c1.2",
+    "c1.3",
+    "c1.4"
+   ],
+   "classes": [
+    {
+     "id": "c2-pmm-1",
+     "shubnikov": "pm′m′",
+     "gs": "pmm[2]5",
+     "orbit": 1,
+     "rep": {
+      "e1": 0,
+      "c1.0": 1,
+      "c1.1": 1,
+      "c1.2": 1,
+      "c1.3": 1,
+      "c1.4": 1
+     },
+     "flips": [
+      "c1.0",
+      "c1.1",
+      "c1.2",
+      "c1.3",
+      "c1.4"
+     ],
+     "description": "mirror *2222: in-plane axes side 2–2, side 2–2, side 2–2, side 2–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2",
+         "2",
+         "2",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–2",
+          "eps": 1
+         },
+         {
+          "arc": 1,
+          "label": "side 2–2",
+          "eps": 1
+         },
+         {
+          "arc": 2,
+          "label": "side 2–2",
+          "eps": 1
+         },
+         {
+          "arc": 3,
+          "label": "side 2–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "2222",
+     "kernel_hm": "p2",
+     "layer": 19,
+     "layer_symbol": "p222",
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "straight_shadow": "x + y = 0",
+     "straight_shadow_found": true
+    },
+    {
+     "id": "c2-pmm-2",
+     "shubnikov": "pmm′",
+     "gs": "pmm[2]2",
+     "orbit": 2,
+     "rep": {
+      "e1": 0,
+      "c1.0": 0,
+      "c1.1": 1,
+      "c1.2": 0,
+      "c1.3": 1,
+      "c1.4": 0
+     },
+     "flips": [
+      "c1.1",
+      "c1.3"
+     ],
+     "description": "mirror *2222: vertical side 2–2, side 2–2; in-plane axes side 2–2, side 2–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2",
+         "2",
+         "2",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–2",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 2–2",
+          "eps": 1
+         },
+         {
+          "arc": 2,
+          "label": "side 2–2",
+          "eps": 0
+         },
+         {
+          "arc": 3,
+          "label": "side 2–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "**",
+     "kernel_hm": "pm",
+     "layer": 14,
+     "layer_symbol": "p2/m11",
+     "alt": "A",
+     "alt_notes": [
+      "mirror 1 arc 0",
+      "mirror 1 arc 2"
+     ],
+     "alt_needs": [],
+     "straight_shadow": "x = 0; x = 1/2; y = 1/4",
+     "straight_shadow_found": true
+    },
+    {
+     "id": "c2-pmm-3",
+     "shubnikov": "p′bmm",
+     "gs": "pmm[2]1",
+     "orbit": 4,
+     "rep": {
+      "e1": 0,
+      "c1.0": 0,
+      "c1.1": 0,
+      "c1.2": 0,
+      "c1.3": 1,
+      "c1.4": 0
+     },
+     "flips": [
+      "c1.3"
+     ],
+     "description": "mirror *2222: vertical side 2–2, side 2–2, side 2–2; in-plane axes side 2–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2",
+         "2",
+         "2",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–2",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 2–2",
+          "eps": 0
+         },
+         {
+          "arc": 2,
+          "label": "side 2–2",
+          "eps": 0
+         },
+         {
+          "arc": 3,
+          "label": "side 2–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "*2222",
+     "kernel_hm": "pmm",
+     "layer": 41,
+     "layer_symbol": "pmma",
+     "alt": "A",
+     "alt_notes": [
+      "mirror 1 arc 0",
+      "mirror 1 arc 1",
+      "mirror 1 arc 2"
+     ],
+     "alt_needs": [],
+     "straight_shadow": "x = 0; x = 1/2; y = 0",
+     "straight_shadow_found": true
+    },
+    {
+     "id": "c2-pmm-4",
+     "shubnikov": "p′bgm",
+     "gs": "pmm[2]4",
+     "orbit": 4,
+     "rep": {
+      "e1": 0,
+      "c1.0": 0,
+      "c1.1": 1,
+      "c1.2": 1,
+      "c1.3": 1,
+      "c1.4": 0
+     },
+     "flips": [
+      "c1.1",
+      "c1.2",
+      "c1.3"
+     ],
+     "description": "mirror *2222: vertical side 2–2; in-plane axes side 2–2, side 2–2, side 2–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2",
+         "2",
+         "2",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–2",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 2–2",
+          "eps": 1
+         },
+         {
+          "arc": 2,
+          "label": "side 2–2",
+          "eps": 1
+         },
+         {
+          "arc": 3,
+          "label": "side 2–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "22*",
+     "kernel_hm": "pmg",
+     "layer": 38,
+     "layer_symbol": "pmaa",
+     "alt": "A",
+     "alt_notes": [
+      "mirror 1 arc 0"
+     ],
+     "alt_needs": [],
+     "straight_shadow": "x = 0; y = 1/4",
+     "straight_shadow_found": true
+    },
+    {
+     "id": "c2-pmm-5",
+     "shubnikov": "c′mm",
+     "gs": "pmm[2]3",
+     "orbit": 4,
+     "rep": {
+      "e1": 0,
+      "c1.0": 0,
+      "c1.1": 0,
+      "c1.2": 1,
+      "c1.3": 1,
+      "c1.4": 0
+     },
+     "flips": [
+      "c1.2",
+      "c1.3"
+     ],
+     "description": "mirror *2222: vertical side 2–2, side 2–2; in-plane axes side 2–2, side 2–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2",
+         "2",
+         "2",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–2",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 2–2",
+          "eps": 0
+         },
+         {
+          "arc": 2,
+          "label": "side 2–2",
+          "eps": 1
+         },
+         {
+          "arc": 3,
+          "label": "side 2–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "2*22",
+     "kernel_hm": "cmm",
+     "layer": 48,
+     "layer_symbol": "cmme",
+     "alt": "A",
+     "alt_notes": [
+      "mirror 1 arc 0",
+      "mirror 1 arc 1"
+     ],
+     "alt_needs": [],
+     "straight_shadow": "x = 0; y = 0",
+     "straight_shadow_found": true
+    }
+   ]
+  },
+  {
+   "hm": "pmg",
+   "symbol": "22*",
+   "r": 3,
+   "characters": 8,
+   "nontrivial": 7,
+   "types_nontrivial": 5,
+   "gs_table_8_2_1": 5,
+   "layer_one_sided": 24,
+   "layer_one_sided_symbol": "pma2",
+   "layer_with_horizontal_mirror": 40,
+   "layer_with_horizontal_mirror_symbol": "pmam",
+   "trivial_alt": "A",
+   "trivial_straight_shadow": "x = 1/4; y = 1/4",
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 2,
+    "k": 1,
+    "max(E+k-1,0)": 2,
+    "M": 1
+   },
+   "generators": [
+    "x1",
+    "x2",
+    "e1",
+    "c1.0"
+   ],
+   "classes": [
+    {
+     "id": "c2-pmg-1",
+     "shubnikov": "pm′g′",
+     "gs": "pmg[2]5",
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "e1": 0,
+      "c1.0": 1
+     },
+     "flips": [
+      "c1.0"
+     ],
+     "description": "the mirror: an in-plane axis",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "2222",
+     "kernel_hm": "p2",
+     "layer": 20,
+     "layer_symbol": "p2_122",
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "straight_shadow": "x + y = 1/4",
+     "straight_shadow_found": true
+    },
+    {
+     "id": "c2-pmg-2",
+     "shubnikov": "pmg′",
+     "gs": "pmg[2]4",
+     "orbit": 1,
+     "rep": {
+      "x1": 1,
+      "x2": 1,
+      "e1": 0,
+      "c1.0": 0
+     },
+     "flips": [
+      "x1",
+      "x2"
+     ],
+     "description": "cone points 2, 2 turn over; the mirror: vertical",
+     "what": {
+      "cones_over": [
+       2,
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 0
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "**",
+     "kernel_hm": "pm",
+     "layer": 15,
+     "layer_symbol": "p2_1/m11",
+     "alt": "B2",
+     "alt_notes": [
+      "mirror 1"
+     ],
+     "alt_needs": [
+      "one strand through cone point 1 (order 2)",
+      "one strand through cone point 2 (order 2)"
+     ],
+     "straight_shadow": "x = 1/4; y = 0; y = 1/2",
+     "straight_shadow_found": true
+    },
+    {
+     "id": "c2-pmg-3",
+     "shubnikov": "pm′g",
+     "gs": "pmg[2]2",
+     "orbit": 1,
+     "rep": {
+      "x1": 1,
+      "x2": 1,
+      "e1": 0,
+      "c1.0": 1
+     },
+     "flips": [
+      "x1",
+      "x2",
+      "c1.0"
+     ],
+     "description": "cone points 2, 2 turn over; the mirror: an in-plane axis",
+     "what": {
+      "cones_over": [
+       2,
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "xx",
+     "kernel_hm": "pg",
+     "layer": 16,
+     "layer_symbol": "p2/b11",
+     "alt": "B2",
+     "alt_notes": [],
+     "alt_needs": [
+      "one strand through cone point 1 (order 2)",
+      "one strand through cone point 2 (order 2)"
+     ],
+     "straight_shadow": "x + y = 0",
+     "straight_shadow_found": true
+    },
+    {
+     "id": "c2-pmg-4",
+     "shubnikov": "p′bmg",
+     "gs": "pmg[2]1",
+     "orbit": 2,
+     "rep": {
+      "x1": 0,
+      "x2": 1,
+      "e1": 1,
+      "c1.0": 0
+     },
+     "flips": [
+      "x2",
+      "e1"
+     ],
+     "description": "cone point 2 turns over; the mirror: vertical; its loop turns over",
+     "what": {
+      "cones_over": [
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 1,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 0
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "22*",
+     "kernel_hm": "pmg",
+     "layer": 45,
+     "layer_symbol": "pbma",
+     "alt": "B2",
+     "alt_notes": [
+      "mirror 1"
+     ],
+     "alt_needs": [
+      "one strand through cone point 2 (order 2)"
+     ],
+     "straight_shadow": "x = 1/4; y = 0",
+     "straight_shadow_found": true
+    },
+    {
+     "id": "c2-pmg-5",
+     "shubnikov": "p′bgg",
+     "gs": "pmg[2]3",
+     "orbit": 2,
+     "rep": {
+      "x1": 0,
+      "x2": 1,
+      "e1": 1,
+      "c1.0": 1
+     },
+     "flips": [
+      "x2",
+      "e1",
+      "c1.0"
+     ],
+     "description": "cone point 2 turns over; the mirror: an in-plane axis; its loop turns over",
+     "what": {
+      "cones_over": [
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 1,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "22x",
+     "kernel_hm": "pgg",
+     "layer": 43,
+     "layer_symbol": "pbaa",
+     "alt": "B2",
+     "alt_notes": [],
+     "alt_needs": [
+      "one strand through cone point 2 (order 2)"
+     ],
+     "straight_shadow": "x = 0; y = 0",
+     "straight_shadow_found": true
+    }
+   ]
+  },
+  {
+   "hm": "pgg",
+   "symbol": "22x",
+   "r": 2,
+   "characters": 4,
+   "nontrivial": 3,
+   "types_nontrivial": 2,
+   "gs_table_8_2_1": 2,
+   "layer_one_sided": 25,
+   "layer_one_sided_symbol": "pba2",
+   "layer_with_horizontal_mirror": 44,
+   "layer_with_horizontal_mirror_symbol": "pbam",
+   "trivial_alt": "A",
+   "trivial_straight_shadow": "x = 1/4; y = 1/3",
+   "formula_terms": {
+    "2h": 0,
+    "c": 1,
+    "E": 2,
+    "k": 0,
+    "max(E+k-1,0)": 1,
+    "M": 0
+   },
+   "generators": [
+    "d1",
+    "x1",
+    "x2"
+   ],
+   "classes": [
+    {
+     "id": "c2-pgg-1",
+     "shubnikov": "pg′g′",
+     "gs": "pgg[2]2",
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "d1": 1
+     },
+     "flips": [
+      "d1"
+     ],
+     "description": "crosscaps: in-plane screw",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [
+       1
+      ],
+      "mirrors": []
+     },
+     "kernel": "2222",
+     "kernel_hm": "p2",
+     "layer": 21,
+     "layer_symbol": "p2_12_12",
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "straight_shadow": "x + y = 1/4",
+     "straight_shadow_found": true
+    },
+    {
+     "id": "c2-pgg-2",
+     "shubnikov": "pgg′",
+     "gs": "pgg[2]1",
+     "orbit": 2,
+     "rep": {
+      "x1": 1,
+      "x2": 1,
+      "d1": 0
+     },
+     "flips": [
+      "x1",
+      "x2"
+     ],
+     "description": "cone points 2, 2 turn over; crosscaps: vertical glide",
+     "what": {
+      "cones_over": [
+       2,
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [
+       0
+      ],
+      "mirrors": []
+     },
+     "kernel": "xx",
+     "kernel_hm": "pg",
+     "layer": 17,
+     "layer_symbol": "p2_1/b11",
+     "alt": "B2",
+     "alt_notes": [],
+     "alt_needs": [
+      "one strand through cone point 1 (order 2)",
+      "one strand through cone point 2 (order 2)"
+     ],
+     "straight_shadow": "x + 2y = 0",
+     "straight_shadow_found": true
+    }
+   ]
+  },
+  {
+   "hm": "cmm",
+   "symbol": "2*22",
+   "r": 3,
+   "characters": 8,
+   "nontrivial": 7,
+   "types_nontrivial": 5,
+   "gs_table_8_2_1": 5,
+   "layer_one_sided": 26,
+   "layer_one_sided_symbol": "cmm2",
+   "layer_with_horizontal_mirror": 47,
+   "layer_with_horizontal_mirror_symbol": "cmmm",
+   "trivial_alt": "A",
+   "trivial_straight_shadow": "x + y = 0; x - y = 0",
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 1,
+    "k": 1,
+    "max(E+k-1,0)": 1,
+    "M": 2
+   },
+   "generators": [
+    "x1",
+    "e1",
+    "c1.0",
+    "c1.1",
+    "c1.2"
+   ],
+   "classes": [
+    {
+     "id": "c2-cmm-1",
+     "shubnikov": "cm′m′",
+     "gs": "cmm[2]4",
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "e1": 0,
+      "c1.0": 1,
+      "c1.1": 1,
+      "c1.2": 1
+     },
+     "flips": [
+      "c1.0",
+      "c1.1",
+      "c1.2"
+     ],
+     "description": "mirror *22: in-plane axes side 2–2, side 2–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–2",
+          "eps": 1
+         },
+         {
+          "arc": 1,
+          "label": "side 2–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "2222",
+     "kernel_hm": "p2",
+     "layer": 22,
+     "layer_symbol": "c222",
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "straight_shadow": "x = 1/4",
+     "straight_shadow_found": true
+    },
+    {
+     "id": "c2-cmm-2",
+     "shubnikov": "cmm′",
+     "gs": "cmm[2]2",
+     "orbit": 2,
+     "rep": {
+      "x1": 1,
+      "e1": 1,
+      "c1.0": 0,
+      "c1.1": 1,
+      "c1.2": 0
+     },
+     "flips": [
+      "x1",
+      "e1",
+      "c1.1"
+     ],
+     "description": "cone point 2 turns over; mirror *22: vertical side 2–2; in-plane axes side 2–2; its loop turns over",
+     "what": {
+      "cones_over": [
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2",
+         "2"
+        ],
+        "loop_over": 1,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–2",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 2–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "*x",
+     "kernel_hm": "cm",
+     "layer": 18,
+     "layer_symbol": "c2/m11",
+     "alt": "B2",
+     "alt_notes": [
+      "mirror 1 arc 0"
+     ],
+     "alt_needs": [
+      "one strand through cone point 1 (order 2)"
+     ],
+     "straight_shadow": "x + y = 0; x - y = 1/2",
+     "straight_shadow_found": true
+    },
+    {
+     "id": "c2-cmm-3",
+     "shubnikov": "p′cmm",
+     "gs": "cmm[2]5",
+     "orbit": 1,
+     "rep": {
+      "x1": 1,
+      "e1": 1,
+      "c1.0": 0,
+      "c1.1": 0,
+      "c1.2": 0
+     },
+     "flips": [
+      "x1",
+      "e1"
+     ],
+     "description": "cone point 2 turns over; mirror *22: vertical side 2–2, side 2–2; its loop turns over",
+     "what": {
+      "cones_over": [
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2",
+         "2"
+        ],
+        "loop_over": 1,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–2",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 2–2",
+          "eps": 0
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "*2222",
+     "kernel_hm": "pmm",
+     "layer": 46,
+     "layer_symbol": "pmmn",
+     "alt": "B2",
+     "alt_notes": [
+      "mirror 1 arc 0",
+      "mirror 1 arc 1"
+     ],
+     "alt_needs": [
+      "one strand through cone point 1 (order 2)"
+     ],
+     "straight_shadow": "x + y = 0; x + y = 1/2; x - y = 0",
+     "straight_shadow_found": true
+    },
+    {
+     "id": "c2-cmm-4",
+     "shubnikov": "p′cmg",
+     "gs": "cmm[2]3",
+     "orbit": 2,
+     "rep": {
+      "x1": 0,
+      "e1": 0,
+      "c1.0": 0,
+      "c1.1": 1,
+      "c1.2": 0
+     },
+     "flips": [
+      "c1.1"
+     ],
+     "description": "mirror *22: vertical side 2–2; in-plane axes side 2–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–2",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 2–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "22*",
+     "kernel_hm": "pmg",
+     "layer": 42,
+     "layer_symbol": "pman",
+     "alt": "A",
+     "alt_notes": [
+      "mirror 1 arc 0"
+     ],
+     "alt_needs": [],
+     "straight_shadow": "x + y = 0; x - y = 1/4",
+     "straight_shadow_found": true
+    },
+    {
+     "id": "c2-cmm-5",
+     "shubnikov": "p′cgg",
+     "gs": "cmm[2]1",
+     "orbit": 1,
+     "rep": {
+      "x1": 1,
+      "e1": 1,
+      "c1.0": 1,
+      "c1.1": 1,
+      "c1.2": 1
+     },
+     "flips": [
+      "x1",
+      "e1",
+      "c1.0",
+      "c1.1",
+      "c1.2"
+     ],
+     "description": "cone point 2 turns over; mirror *22: in-plane axes side 2–2, side 2–2; its loop turns over",
+     "what": {
+      "cones_over": [
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2",
+         "2"
+        ],
+        "loop_over": 1,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–2",
+          "eps": 1
+         },
+         {
+          "arc": 1,
+          "label": "side 2–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "22x",
+     "kernel_hm": "pgg",
+     "layer": 39,
+     "layer_symbol": "pban",
+     "alt": "B2",
+     "alt_notes": [],
+     "alt_needs": [
+      "one strand through cone point 1 (order 2)"
+     ],
+     "straight_shadow": "x = 0",
+     "straight_shadow_found": true
+    }
+   ]
+  },
+  {
+   "hm": "p4",
+   "symbol": "442",
+   "r": 2,
+   "characters": 4,
+   "nontrivial": 3,
+   "types_nontrivial": 2,
+   "gs_table_8_2_1": 2,
+   "layer_one_sided": 49,
+   "layer_one_sided_symbol": "p4",
+   "layer_with_horizontal_mirror": 51,
+   "layer_with_horizontal_mirror_symbol": "p4/m",
+   "trivial_alt": "A",
+   "trivial_straight_shadow": "x = 1/4",
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 3,
+    "k": 0,
+    "max(E+k-1,0)": 2,
+    "M": 0
+   },
+   "generators": [
+    "x1",
+    "x2",
+    "x3"
+   ],
+   "classes": [
+    {
+     "id": "c2-p4-1",
+     "shubnikov": "p4′",
+     "gs": "p4[2]2",
+     "orbit": 1,
+     "rep": {
+      "x1": 1,
+      "x2": 1,
+      "x3": 0
+     },
+     "flips": [
+      "x1",
+      "x2"
+     ],
+     "description": "cone points 4, 4 turn over",
+     "what": {
+      "cones_over": [
+       4,
+       4
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "kernel": "2222",
+     "kernel_hm": "p2",
+     "layer": 50,
+     "layer_symbol": "p-4",
+     "alt": "B4",
+     "alt_notes": [],
+     "alt_needs": [
+      "two strands crossing at cone point 1 (order 4)",
+      "two strands crossing at cone point 2 (order 4)"
+     ],
+     "straight_shadow": "x + y = 0",
+     "straight_shadow_found": true
+    },
+    {
+     "id": "c2-p4-2",
+     "shubnikov": "p′c4",
+     "gs": "p4[2]1",
+     "orbit": 2,
+     "rep": {
+      "x1": 0,
+      "x2": 1,
+      "x3": 1
+     },
+     "flips": [
+      "x2",
+      "x3"
+     ],
+     "description": "cone points 4, 2 turn over",
+     "what": {
+      "cones_over": [
+       4,
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "kernel": "442",
+     "kernel_hm": "p4",
+     "layer": 52,
+     "layer_symbol": "p4/n",
+     "alt": "B4",
+     "alt_notes": [],
+     "alt_needs": [
+      "two strands crossing at cone point 2 (order 4)",
+      "one strand through cone point 3 (order 2)"
+     ],
+     "straight_shadow": "x = 0",
+     "straight_shadow_found": true
+    }
+   ]
+  },
+  {
+   "hm": "p4m",
+   "symbol": "*442",
+   "r": 3,
+   "characters": 8,
+   "nontrivial": 7,
+   "types_nontrivial": 5,
+   "gs_table_8_2_1": 5,
+   "layer_one_sided": 55,
+   "layer_one_sided_symbol": "p4mm",
+   "layer_with_horizontal_mirror": 61,
+   "layer_with_horizontal_mirror_symbol": "p4/mmm",
+   "trivial_alt": "N",
+   "trivial_straight_shadow": null,
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 0,
+    "k": 1,
+    "max(E+k-1,0)": 0,
+    "M": 3
+   },
+   "generators": [
+    "e1",
+    "c1.0",
+    "c1.1",
+    "c1.2",
+    "c1.3"
+   ],
+   "classes": [
+    {
+     "id": "c2-p4m-1",
+     "shubnikov": "p4′mm′",
+     "gs": "p4m[2]4",
+     "orbit": 1,
+     "rep": {
+      "e1": 0,
+      "c1.0": 0,
+      "c1.1": 1,
+      "c1.2": 0,
+      "c1.3": 0
+     },
+     "flips": [
+      "c1.1"
+     ],
+     "description": "mirror *442: vertical side 2–4, side 4–2; in-plane axes side 4–4",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "4",
+         "4",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–4",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 4–4",
+          "eps": 1
+         },
+         {
+          "arc": 2,
+          "label": "side 4–2",
+          "eps": 0
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "*2222",
+     "kernel_hm": "pmm",
+     "layer": 59,
+     "layer_symbol": "p-4m2",
+     "alt": "A",
+     "alt_notes": [
+      "mirror 1 arc 0",
+      "mirror 1 arc 2"
+     ],
+     "alt_needs": [],
+     "straight_shadow": "x = 0; x = 1/2",
+     "straight_shadow_found": true
+    },
+    {
+     "id": "c2-p4m-2",
+     "shubnikov": "p4′m′m",
+     "gs": "p4m[2]3",
+     "orbit": 1,
+     "rep": {
+      "e1": 0,
+      "c1.0": 1,
+      "c1.1": 0,
+      "c1.2": 1,
+      "c1.3": 1
+     },
+     "flips": [
+      "c1.0",
+      "c1.2",
+      "c1.3"
+     ],
+     "description": "mirror *442: vertical side 4–4; in-plane axes side 2–4, side 4–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "4",
+         "4",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–4",
+          "eps": 1
+         },
+         {
+          "arc": 1,
+          "label": "side 4–4",
+          "eps": 0
+         },
+         {
+          "arc": 2,
+          "label": "side 4–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "2*22",
+     "kernel_hm": "cmm",
+     "layer": 57,
+     "layer_symbol": "p-42m",
+     "alt": "A",
+     "alt_notes": [
+      "mirror 1 arc 1"
+     ],
+     "alt_needs": [],
+     "straight_shadow": "x + y = 0",
+     "straight_shadow_found": true
+    },
+    {
+     "id": "c2-p4m-3",
+     "shubnikov": "p4m′m′",
+     "gs": "p4m[2]2",
+     "orbit": 1,
+     "rep": {
+      "e1": 0,
+      "c1.0": 1,
+      "c1.1": 1,
+      "c1.2": 1,
+      "c1.3": 1
+     },
+     "flips": [
+      "c1.0",
+      "c1.1",
+      "c1.2",
+      "c1.3"
+     ],
+     "description": "mirror *442: in-plane axes side 2–4, side 4–4, side 4–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "4",
+         "4",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–4",
+          "eps": 1
+         },
+         {
+          "arc": 1,
+          "label": "side 4–4",
+          "eps": 1
+         },
+         {
+          "arc": 2,
+          "label": "side 4–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "442",
+     "kernel_hm": "p4",
+     "layer": 53,
+     "layer_symbol": "p422",
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "straight_shadow": "x + y = 1/2",
+     "straight_shadow_found": true
+    },
+    {
+     "id": "c2-p4m-4",
+     "shubnikov": "p′c4mm",
+     "gs": "p4m[2]5",
+     "orbit": 2,
+     "rep": {
+      "e1": 0,
+      "c1.0": 0,
+      "c1.1": 0,
+      "c1.2": 1,
+      "c1.3": 0
+     },
+     "flips": [
+      "c1.2"
+     ],
+     "description": "mirror *442: vertical side 2–4, side 4–4; in-plane axes side 4–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "4",
+         "4",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–4",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 4–4",
+          "eps": 0
+         },
+         {
+          "arc": 2,
+          "label": "side 4–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "*442",
+     "kernel_hm": "p4m",
+     "layer": 64,
+     "layer_symbol": "p4/nmm",
+     "alt": "N",
+     "alt_notes": [
+      "mirror 1: both mirrors at a corner of order 4 keep the top on top: four strands through it"
+     ],
+     "alt_needs": [],
+     "straight_shadow": null,
+     "straight_shadow_found": false
+    },
+    {
+     "id": "c2-p4m-5",
+     "shubnikov": "p′c4gm",
+     "gs": "p4m[2]1",
+     "orbit": 2,
+     "rep": {
+      "e1": 0,
+      "c1.0": 0,
+      "c1.1": 1,
+      "c1.2": 1,
+      "c1.3": 0
+     },
+     "flips": [
+      "c1.1",
+      "c1.2"
+     ],
+     "description": "mirror *442: vertical side 2–4; in-plane axes side 4–4, side 4–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "4",
+         "4",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–4",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 4–4",
+          "eps": 1
+         },
+         {
+          "arc": 2,
+          "label": "side 4–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "4*2",
+     "kernel_hm": "p4g",
+     "layer": 62,
+     "layer_symbol": "p4/nbm",
+     "alt": "A",
+     "alt_notes": [
+      "mirror 1 arc 0"
+     ],
+     "alt_needs": [],
+     "straight_shadow": "x = 0",
+     "straight_shadow_found": true
+    }
+   ]
+  },
+  {
+   "hm": "p4g",
+   "symbol": "4*2",
+   "r": 2,
+   "characters": 4,
+   "nontrivial": 3,
+   "types_nontrivial": 3,
+   "gs_table_8_2_1": 3,
+   "layer_one_sided": 56,
+   "layer_one_sided_symbol": "p4bm",
+   "layer_with_horizontal_mirror": 63,
+   "layer_with_horizontal_mirror_symbol": "p4/mbm",
+   "trivial_alt": "A",
+   "trivial_straight_shadow": "x + y = 1/2",
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 1,
+    "k": 1,
+    "max(E+k-1,0)": 1,
+    "M": 1
+   },
+   "generators": [
+    "x1",
+    "e1",
+    "c1.0",
+    "c1.1"
+   ],
+   "classes": [
+    {
+     "id": "c2-p4g-1",
+     "shubnikov": "p4′gm′",
+     "gs": "p4g[2]3",
+     "orbit": 1,
+     "rep": {
+      "x1": 1,
+      "e1": 1,
+      "c1.0": 1,
+      "c1.1": 1
+     },
+     "flips": [
+      "x1",
+      "e1",
+      "c1.0",
+      "c1.1"
+     ],
+     "description": "cone point 4 turns over; mirror *2: in-plane axes side 2–2; its loop turns over",
+     "what": {
+      "cones_over": [
+       4
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2"
+        ],
+        "loop_over": 1,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "22x",
+     "kernel_hm": "pgg",
+     "layer": 60,
+     "layer_symbol": "p-4b2",
+     "alt": "B4",
+     "alt_notes": [],
+     "alt_needs": [
+      "two strands crossing at cone point 1 (order 4)"
+     ],
+     "straight_shadow": "x + y = 0",
+     "straight_shadow_found": true
+    },
+    {
+     "id": "c2-p4g-2",
+     "shubnikov": "p4′g′m",
+     "gs": "p4g[2]2",
+     "orbit": 1,
+     "rep": {
+      "x1": 1,
+      "e1": 1,
+      "c1.0": 0,
+      "c1.1": 0
+     },
+     "flips": [
+      "x1",
+      "e1"
+     ],
+     "description": "cone point 4 turns over; mirror *2: vertical side 2–2; its loop turns over",
+     "what": {
+      "cones_over": [
+       4
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2"
+        ],
+        "loop_over": 1,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–2",
+          "eps": 0
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "2*22",
+     "kernel_hm": "cmm",
+     "layer": 58,
+     "layer_symbol": "p-42_1m",
+     "alt": "B4",
+     "alt_notes": [
+      "mirror 1 arc 0"
+     ],
+     "alt_needs": [
+      "two strands crossing at cone point 1 (order 4)"
+     ],
+     "straight_shadow": "x + y = 0; x + y = 1/2",
+     "straight_shadow_found": true
+    },
+    {
+     "id": "c2-p4g-3",
+     "shubnikov": "p4g′m′",
+     "gs": "p4g[2]1",
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "e1": 0,
+      "c1.0": 1,
+      "c1.1": 1
+     },
+     "flips": [
+      "c1.0",
+      "c1.1"
+     ],
+     "description": "mirror *2: in-plane axes side 2–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "442",
+     "kernel_hm": "p4",
+     "layer": 54,
+     "layer_symbol": "p42_12",
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "straight_shadow": "x = 1/4",
+     "straight_shadow_found": true
+    }
+   ]
+  },
+  {
+   "hm": "p3",
+   "symbol": "333",
+   "r": 0,
+   "characters": 1,
+   "nontrivial": 0,
+   "types_nontrivial": 0,
+   "gs_table_8_2_1": 0,
+   "layer_one_sided": 65,
+   "layer_one_sided_symbol": "p3",
+   "layer_with_horizontal_mirror": 74,
+   "layer_with_horizontal_mirror_symbol": "p-6",
+   "trivial_alt": "A",
+   "trivial_straight_shadow": "x = 1/2",
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 0,
+    "k": 0,
+    "max(E+k-1,0)": 0,
+    "M": 0
+   },
+   "generators": [
+    "x1",
+    "x2",
+    "x3"
+   ],
+   "classes": []
+  },
+  {
+   "hm": "p3m1",
+   "symbol": "*333",
+   "r": 1,
+   "characters": 2,
+   "nontrivial": 1,
+   "types_nontrivial": 1,
+   "gs_table_8_2_1": 1,
+   "layer_one_sided": 69,
+   "layer_one_sided_symbol": "p3m1",
+   "layer_with_horizontal_mirror": 78,
+   "layer_with_horizontal_mirror_symbol": "p-6m2",
+   "trivial_alt": "N",
+   "trivial_straight_shadow": null,
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 0,
+    "k": 1,
+    "max(E+k-1,0)": 0,
+    "M": 1
+   },
+   "generators": [
+    "e1",
+    "c1.0",
+    "c1.1",
+    "c1.2",
+    "c1.3"
+   ],
+   "classes": [
+    {
+     "id": "c2-p3m1-1",
+     "shubnikov": "p3m′",
+     "gs": "p3m1[2]",
+     "orbit": 1,
+     "rep": {
+      "e1": 0,
+      "c1.0": 1,
+      "c1.1": 1,
+      "c1.2": 1,
+      "c1.3": 1
+     },
+     "flips": [
+      "c1.0",
+      "c1.1",
+      "c1.2",
+      "c1.3"
+     ],
+     "description": "mirror *333: in-plane axes side 3–3, side 3–3, side 3–3",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "3",
+         "3",
+         "3"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 3–3",
+          "eps": 1
+         },
+         {
+          "arc": 1,
+          "label": "side 3–3",
+          "eps": 1
+         },
+         {
+          "arc": 2,
+          "label": "side 3–3",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "333",
+     "kernel_hm": "p3",
+     "layer": 67,
+     "layer_symbol": "p312",
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "straight_shadow": "x = 1/2",
+     "straight_shadow_found": true
+    }
+   ]
+  },
+  {
+   "hm": "p31m",
+   "symbol": "3*3",
+   "r": 1,
+   "characters": 2,
+   "nontrivial": 1,
+   "types_nontrivial": 1,
+   "gs_table_8_2_1": 1,
+   "layer_one_sided": 70,
+   "layer_one_sided_symbol": "p31m",
+   "layer_with_horizontal_mirror": 79,
+   "layer_with_horizontal_mirror_symbol": "p-62m",
+   "trivial_alt": "N",
+   "trivial_straight_shadow": null,
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 0,
+    "k": 1,
+    "max(E+k-1,0)": 0,
+    "M": 1
+   },
+   "generators": [
+    "x1",
+    "e1",
+    "c1.0",
+    "c1.1"
+   ],
+   "classes": [
+    {
+     "id": "c2-p31m-1",
+     "shubnikov": "p31m′",
+     "gs": "p31m[2]",
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "e1": 0,
+      "c1.0": 1,
+      "c1.1": 1
+     },
+     "flips": [
+      "c1.0",
+      "c1.1"
+     ],
+     "description": "mirror *3: in-plane axes side 3–3",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "3"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 3–3",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "333",
+     "kernel_hm": "p3",
+     "layer": 68,
+     "layer_symbol": "p321",
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "straight_shadow": "x = 1/2",
+     "straight_shadow_found": true
+    }
+   ]
+  },
+  {
+   "hm": "p6",
+   "symbol": "632",
+   "r": 1,
+   "characters": 2,
+   "nontrivial": 1,
+   "types_nontrivial": 1,
+   "gs_table_8_2_1": 1,
+   "layer_one_sided": 73,
+   "layer_one_sided_symbol": "p6",
+   "layer_with_horizontal_mirror": 75,
+   "layer_with_horizontal_mirror_symbol": "p6/m",
+   "trivial_alt": "A",
+   "trivial_straight_shadow": "x = 1/4",
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 2,
+    "k": 0,
+    "max(E+k-1,0)": 1,
+    "M": 0
+   },
+   "generators": [
+    "x1",
+    "x2",
+    "x3"
+   ],
+   "classes": [
+    {
+     "id": "c2-p6-1",
+     "shubnikov": "p6′",
+     "gs": "p6[2]",
+     "orbit": 1,
+     "rep": {
+      "x1": 1,
+      "x2": 0,
+      "x3": 1
+     },
+     "flips": [
+      "x1",
+      "x3"
+     ],
+     "description": "cone points 6, 2 turn over",
+     "what": {
+      "cones_over": [
+       6,
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "kernel": "333",
+     "kernel_hm": "p3",
+     "layer": 66,
+     "layer_symbol": "p-3",
+     "alt": "N",
+     "alt_notes": [
+      "cone point 1 of order 6 turns the fabric over: 3 strands would pass through it"
+     ],
+     "alt_needs": [
+      "one strand through cone point 3 (order 2)"
+     ],
+     "straight_shadow": null,
+     "straight_shadow_found": false
+    }
+   ]
+  },
+  {
+   "hm": "p6m",
+   "symbol": "*632",
+   "r": 2,
+   "characters": 4,
+   "nontrivial": 3,
+   "types_nontrivial": 3,
+   "gs_table_8_2_1": 3,
+   "layer_one_sided": 77,
+   "layer_one_sided_symbol": "p6mm",
+   "layer_with_horizontal_mirror": 80,
+   "layer_with_horizontal_mirror_symbol": "p6/mmm",
+   "trivial_alt": "N",
+   "trivial_straight_shadow": null,
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 0,
+    "k": 1,
+    "max(E+k-1,0)": 0,
+    "M": 2
+   },
+   "generators": [
+    "e1",
+    "c1.0",
+    "c1.1",
+    "c1.2",
+    "c1.3"
+   ],
+   "classes": [
+    {
+     "id": "c2-p6m-1",
+     "shubnikov": "p6′mm′",
+     "gs": "p6m[2]2",
+     "orbit": 1,
+     "rep": {
+      "e1": 0,
+      "c1.0": 1,
+      "c1.1": 0,
+      "c1.2": 0,
+      "c1.3": 1
+     },
+     "flips": [
+      "c1.0",
+      "c1.3"
+     ],
+     "description": "mirror *632: vertical side 6–3, side 3–2; in-plane axes side 2–6",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "6",
+         "3",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–6",
+          "eps": 1
+         },
+         {
+          "arc": 1,
+          "label": "side 6–3",
+          "eps": 0
+         },
+         {
+          "arc": 2,
+          "label": "side 3–2",
+          "eps": 0
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "*333",
+     "kernel_hm": "p3m1",
+     "layer": 72,
+     "layer_symbol": "p-3m1",
+     "alt": "N",
+     "alt_notes": [
+      "mirror 1 arc 1 keeps the top on top, so it is a strand, and 3 strands would pass through its corner of order 3",
+      "mirror 1 arc 1 keeps the top on top, so it is a strand, and 3 strands would pass through its corner of order 6",
+      "mirror 1 arc 2 keeps the top on top, so it is a strand, and 3 strands would pass through its corner of order 3"
+     ],
+     "alt_needs": [],
+     "straight_shadow": null,
+     "straight_shadow_found": false
+    },
+    {
+     "id": "c2-p6m-2",
+     "shubnikov": "p6′m′m",
+     "gs": "p6m[2]1",
+     "orbit": 1,
+     "rep": {
+      "e1": 0,
+      "c1.0": 0,
+      "c1.1": 1,
+      "c1.2": 1,
+      "c1.3": 0
+     },
+     "flips": [
+      "c1.1",
+      "c1.2"
+     ],
+     "description": "mirror *632: vertical side 2–6; in-plane axes side 6–3, side 3–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "6",
+         "3",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–6",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 6–3",
+          "eps": 1
+         },
+         {
+          "arc": 2,
+          "label": "side 3–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "3*3",
+     "kernel_hm": "p31m",
+     "layer": 71,
+     "layer_symbol": "p-31m",
+     "alt": "N",
+     "alt_notes": [
+      "mirror 1 arc 0 keeps the top on top, so it is a strand, and 3 strands would pass through its corner of order 6"
+     ],
+     "alt_needs": [],
+     "straight_shadow": null,
+     "straight_shadow_found": false
+    },
+    {
+     "id": "c2-p6m-3",
+     "shubnikov": "p6m′m′",
+     "gs": "p6m[2]3",
+     "orbit": 1,
+     "rep": {
+      "e1": 0,
+      "c1.0": 1,
+      "c1.1": 1,
+      "c1.2": 1,
+      "c1.3": 1
+     },
+     "flips": [
+      "c1.0",
+      "c1.1",
+      "c1.2",
+      "c1.3"
+     ],
+     "description": "mirror *632: in-plane axes side 2–6, side 6–3, side 3–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "6",
+         "3",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–6",
+          "eps": 1
+         },
+         {
+          "arc": 1,
+          "label": "side 6–3",
+          "eps": 1
+         },
+         {
+          "arc": 2,
+          "label": "side 3–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "kernel": "632",
+     "kernel_hm": "p6",
+     "layer": 76,
+     "layer_symbol": "p622",
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "straight_shadow": "x = 1/2",
+     "straight_shadow_found": true
+    }
+   ]
+  }
+ ],
+ "plane_totals": {
+  "characters_nontrivial": 74,
+  "types": 46,
+  "types_by_status": {
+   "A": 28,
+   "B2": 10,
+   "B4": 4,
+   "N": 4
+  },
+  "trivial_by_status": {
+   "A": 13,
+   "N": 4
+  }
+ },
+ "layer_groups": {
+  "1": {
+   "kind": "one-sided",
+   "hm": "p1",
+   "class": null,
+   "symbol_spglib": "p1",
+   "symbol_pyxtal": "p1"
+  },
+  "2": {
+   "kind": "two-sided",
+   "hm": "p2",
+   "class": "c2-p2-1",
+   "symbol_spglib": "p-1",
+   "symbol_pyxtal": "p-1"
+  },
+  "3": {
+   "kind": "one-sided",
+   "hm": "p2",
+   "class": null,
+   "symbol_spglib": "p112",
+   "symbol_pyxtal": "p112"
+  },
+  "4": {
+   "kind": "grey",
+   "hm": "p1",
+   "class": null,
+   "symbol_spglib": "p11m",
+   "symbol_pyxtal": "p11m"
+  },
+  "5": {
+   "kind": "two-sided",
+   "hm": "p1",
+   "class": "c2-p1-1",
+   "symbol_spglib": "p11a",
+   "symbol_pyxtal": "p11a"
+  },
+  "6": {
+   "kind": "grey",
+   "hm": "p2",
+   "class": null,
+   "symbol_spglib": "p112/m",
+   "symbol_pyxtal": "p112/m"
+  },
+  "7": {
+   "kind": "two-sided",
+   "hm": "p2",
+   "class": "c2-p2-2",
+   "symbol_spglib": "p112/a",
+   "symbol_pyxtal": "p112/a"
+  },
+  "8": {
+   "kind": "two-sided",
+   "hm": "pm",
+   "class": "c2-pm-1",
+   "symbol_spglib": "p211",
+   "symbol_pyxtal": "p211"
+  },
+  "9": {
+   "kind": "two-sided",
+   "hm": "pg",
+   "class": "c2-pg-1",
+   "symbol_spglib": "p2_111",
+   "symbol_pyxtal": "p2111"
+  },
+  "10": {
+   "kind": "two-sided",
+   "hm": "cm",
+   "class": "c2-cm-1",
+   "symbol_spglib": "c211",
+   "symbol_pyxtal": "c211"
+  },
+  "11": {
+   "kind": "one-sided",
+   "hm": "pm",
+   "class": null,
+   "symbol_spglib": "pm11",
+   "symbol_pyxtal": "pm11"
+  },
+  "12": {
+   "kind": "one-sided",
+   "hm": "pg",
+   "class": null,
+   "symbol_spglib": "pb11",
+   "symbol_pyxtal": "pb11"
+  },
+  "13": {
+   "kind": "one-sided",
+   "hm": "cm",
+   "class": null,
+   "symbol_spglib": "cm11",
+   "symbol_pyxtal": "cm11"
+  },
+  "14": {
+   "kind": "two-sided",
+   "hm": "pmm",
+   "class": "c2-pmm-2",
+   "symbol_spglib": "p2/m11",
+   "symbol_pyxtal": "p2/m11"
+  },
+  "15": {
+   "kind": "two-sided",
+   "hm": "pmg",
+   "class": "c2-pmg-2",
+   "symbol_spglib": "p2_1/m11",
+   "symbol_pyxtal": "p21/m11"
+  },
+  "16": {
+   "kind": "two-sided",
+   "hm": "pmg",
+   "class": "c2-pmg-3",
+   "symbol_spglib": "p2/b11",
+   "symbol_pyxtal": "p2/b11"
+  },
+  "17": {
+   "kind": "two-sided",
+   "hm": "pgg",
+   "class": "c2-pgg-2",
+   "symbol_spglib": "p2_1/b11",
+   "symbol_pyxtal": "p21/b11"
+  },
+  "18": {
+   "kind": "two-sided",
+   "hm": "cmm",
+   "class": "c2-cmm-2",
+   "symbol_spglib": "c2/m11",
+   "symbol_pyxtal": "c2/m11"
+  },
+  "19": {
+   "kind": "two-sided",
+   "hm": "pmm",
+   "class": "c2-pmm-1",
+   "symbol_spglib": "p222",
+   "symbol_pyxtal": "p222"
+  },
+  "20": {
+   "kind": "two-sided",
+   "hm": "pmg",
+   "class": "c2-pmg-1",
+   "symbol_spglib": "p2_122",
+   "symbol_pyxtal": "p2122"
+  },
+  "21": {
+   "kind": "two-sided",
+   "hm": "pgg",
+   "class": "c2-pgg-1",
+   "symbol_spglib": "p2_12_12",
+   "symbol_pyxtal": "p21212"
+  },
+  "22": {
+   "kind": "two-sided",
+   "hm": "cmm",
+   "class": "c2-cmm-1",
+   "symbol_spglib": "c222",
+   "symbol_pyxtal": "c222"
+  },
+  "23": {
+   "kind": "one-sided",
+   "hm": "pmm",
+   "class": null,
+   "symbol_spglib": "pmm2",
+   "symbol_pyxtal": "pmm2"
+  },
+  "24": {
+   "kind": "one-sided",
+   "hm": "pmg",
+   "class": null,
+   "symbol_spglib": "pma2",
+   "symbol_pyxtal": "pma2"
+  },
+  "25": {
+   "kind": "one-sided",
+   "hm": "pgg",
+   "class": null,
+   "symbol_spglib": "pba2",
+   "symbol_pyxtal": "pba2"
+  },
+  "26": {
+   "kind": "one-sided",
+   "hm": "cmm",
+   "class": null,
+   "symbol_spglib": "cmm2",
+   "symbol_pyxtal": "cmm2"
+  },
+  "27": {
+   "kind": "grey",
+   "hm": "pm",
+   "class": null,
+   "symbol_spglib": "pm2m",
+   "symbol_pyxtal": "pm2m"
+  },
+  "28": {
+   "kind": "two-sided",
+   "hm": "pm",
+   "class": "c2-pm-3",
+   "symbol_spglib": "pm2_1b",
+   "symbol_pyxtal": "pm21b"
+  },
+  "29": {
+   "kind": "grey",
+   "hm": "pg",
+   "class": null,
+   "symbol_spglib": "pb2_1m",
+   "symbol_pyxtal": "pb21m"
+  },
+  "30": {
+   "kind": "two-sided",
+   "hm": "pm",
+   "class": "c2-pm-4",
+   "symbol_spglib": "pb2b",
+   "symbol_pyxtal": "pb2b"
+  },
+  "31": {
+   "kind": "two-sided",
+   "hm": "pm",
+   "class": "c2-pm-2",
+   "symbol_spglib": "pm2a",
+   "symbol_pyxtal": "pm2a"
+  },
+  "32": {
+   "kind": "two-sided",
+   "hm": "cm",
+   "class": "c2-cm-2",
+   "symbol_spglib": "pm2_1n",
+   "symbol_pyxtal": "pm21n"
+  },
+  "33": {
+   "kind": "two-sided",
+   "hm": "pg",
+   "class": "c2-pg-2",
+   "symbol_spglib": "pb2_1a",
+   "symbol_pyxtal": "pb21a"
+  },
+  "34": {
+   "kind": "two-sided",
+   "hm": "cm",
+   "class": "c2-cm-3",
+   "symbol_spglib": "pb2n",
+   "symbol_pyxtal": "pb2n"
+  },
+  "35": {
+   "kind": "grey",
+   "hm": "cm",
+   "class": null,
+   "symbol_spglib": "cm2m",
+   "symbol_pyxtal": "cm2m"
+  },
+  "36": {
+   "kind": "two-sided",
+   "hm": "pm",
+   "class": "c2-pm-5",
+   "symbol_spglib": "cm2e",
+   "symbol_pyxtal": "cm2e"
+  },
+  "37": {
+   "kind": "grey",
+   "hm": "pmm",
+   "class": null,
+   "symbol_spglib": "pmmm",
+   "symbol_pyxtal": "pmmm"
+  },
+  "38": {
+   "kind": "two-sided",
+   "hm": "pmm",
+   "class": "c2-pmm-4",
+   "symbol_spglib": "pmaa",
+   "symbol_pyxtal": "pmaa"
+  },
+  "39": {
+   "kind": "two-sided",
+   "hm": "cmm",
+   "class": "c2-cmm-5",
+   "symbol_spglib": "pban",
+   "symbol_pyxtal": "pban"
+  },
+  "40": {
+   "kind": "grey",
+   "hm": "pmg",
+   "class": null,
+   "symbol_spglib": "pmam",
+   "symbol_pyxtal": "pmam"
+  },
+  "41": {
+   "kind": "two-sided",
+   "hm": "pmm",
+   "class": "c2-pmm-3",
+   "symbol_spglib": "pmma",
+   "symbol_pyxtal": "pmma"
+  },
+  "42": {
+   "kind": "two-sided",
+   "hm": "cmm",
+   "class": "c2-cmm-4",
+   "symbol_spglib": "pman",
+   "symbol_pyxtal": "pman"
+  },
+  "43": {
+   "kind": "two-sided",
+   "hm": "pmg",
+   "class": "c2-pmg-5",
+   "symbol_spglib": "pbaa",
+   "symbol_pyxtal": "pbaa"
+  },
+  "44": {
+   "kind": "grey",
+   "hm": "pgg",
+   "class": null,
+   "symbol_spglib": "pbam",
+   "symbol_pyxtal": "pbam"
+  },
+  "45": {
+   "kind": "two-sided",
+   "hm": "pmg",
+   "class": "c2-pmg-4",
+   "symbol_spglib": "pbma",
+   "symbol_pyxtal": "pbma"
+  },
+  "46": {
+   "kind": "two-sided",
+   "hm": "cmm",
+   "class": "c2-cmm-3",
+   "symbol_spglib": "pmmn",
+   "symbol_pyxtal": "pmmn"
+  },
+  "47": {
+   "kind": "grey",
+   "hm": "cmm",
+   "class": null,
+   "symbol_spglib": "cmmm",
+   "symbol_pyxtal": "cmmm"
+  },
+  "48": {
+   "kind": "two-sided",
+   "hm": "pmm",
+   "class": "c2-pmm-5",
+   "symbol_spglib": "cmme",
+   "symbol_pyxtal": "cmme"
+  },
+  "49": {
+   "kind": "one-sided",
+   "hm": "p4",
+   "class": null,
+   "symbol_spglib": "p4",
+   "symbol_pyxtal": "p4"
+  },
+  "50": {
+   "kind": "two-sided",
+   "hm": "p4",
+   "class": "c2-p4-1",
+   "symbol_spglib": "p-4",
+   "symbol_pyxtal": "p-4"
+  },
+  "51": {
+   "kind": "grey",
+   "hm": "p4",
+   "class": null,
+   "symbol_spglib": "p4/m",
+   "symbol_pyxtal": "p4/m"
+  },
+  "52": {
+   "kind": "two-sided",
+   "hm": "p4",
+   "class": "c2-p4-2",
+   "symbol_spglib": "p4/n",
+   "symbol_pyxtal": "p4/n"
+  },
+  "53": {
+   "kind": "two-sided",
+   "hm": "p4m",
+   "class": "c2-p4m-3",
+   "symbol_spglib": "p422",
+   "symbol_pyxtal": "p422"
+  },
+  "54": {
+   "kind": "two-sided",
+   "hm": "p4g",
+   "class": "c2-p4g-3",
+   "symbol_spglib": "p42_12",
+   "symbol_pyxtal": "p4212"
+  },
+  "55": {
+   "kind": "one-sided",
+   "hm": "p4m",
+   "class": null,
+   "symbol_spglib": "p4mm",
+   "symbol_pyxtal": "p4mm"
+  },
+  "56": {
+   "kind": "one-sided",
+   "hm": "p4g",
+   "class": null,
+   "symbol_spglib": "p4bm",
+   "symbol_pyxtal": "p4bm"
+  },
+  "57": {
+   "kind": "two-sided",
+   "hm": "p4m",
+   "class": "c2-p4m-2",
+   "symbol_spglib": "p-42m",
+   "symbol_pyxtal": "p-42m"
+  },
+  "58": {
+   "kind": "two-sided",
+   "hm": "p4g",
+   "class": "c2-p4g-2",
+   "symbol_spglib": "p-42_1m",
+   "symbol_pyxtal": "p-421m"
+  },
+  "59": {
+   "kind": "two-sided",
+   "hm": "p4m",
+   "class": "c2-p4m-1",
+   "symbol_spglib": "p-4m2",
+   "symbol_pyxtal": "p-4m2"
+  },
+  "60": {
+   "kind": "two-sided",
+   "hm": "p4g",
+   "class": "c2-p4g-1",
+   "symbol_spglib": "p-4b2",
+   "symbol_pyxtal": "p-4b2"
+  },
+  "61": {
+   "kind": "grey",
+   "hm": "p4m",
+   "class": null,
+   "symbol_spglib": "p4/mmm",
+   "symbol_pyxtal": "p4/mmm"
+  },
+  "62": {
+   "kind": "two-sided",
+   "hm": "p4m",
+   "class": "c2-p4m-5",
+   "symbol_spglib": "p4/nbm",
+   "symbol_pyxtal": "p4/nbm"
+  },
+  "63": {
+   "kind": "grey",
+   "hm": "p4g",
+   "class": null,
+   "symbol_spglib": "p4/mbm",
+   "symbol_pyxtal": "p4/mbm"
+  },
+  "64": {
+   "kind": "two-sided",
+   "hm": "p4m",
+   "class": "c2-p4m-4",
+   "symbol_spglib": "p4/nmm",
+   "symbol_pyxtal": "p4/nmm"
+  },
+  "65": {
+   "kind": "one-sided",
+   "hm": "p3",
+   "class": null,
+   "symbol_spglib": "p3",
+   "symbol_pyxtal": "p3"
+  },
+  "66": {
+   "kind": "two-sided",
+   "hm": "p6",
+   "class": "c2-p6-1",
+   "symbol_spglib": "p-3",
+   "symbol_pyxtal": "p-3"
+  },
+  "67": {
+   "kind": "two-sided",
+   "hm": "p3m1",
+   "class": "c2-p3m1-1",
+   "symbol_spglib": "p312",
+   "symbol_pyxtal": "p312"
+  },
+  "68": {
+   "kind": "two-sided",
+   "hm": "p31m",
+   "class": "c2-p31m-1",
+   "symbol_spglib": "p321",
+   "symbol_pyxtal": "p321"
+  },
+  "69": {
+   "kind": "one-sided",
+   "hm": "p3m1",
+   "class": null,
+   "symbol_spglib": "p3m1",
+   "symbol_pyxtal": "p3m1"
+  },
+  "70": {
+   "kind": "one-sided",
+   "hm": "p31m",
+   "class": null,
+   "symbol_spglib": "p31m",
+   "symbol_pyxtal": "p31m"
+  },
+  "71": {
+   "kind": "two-sided",
+   "hm": "p6m",
+   "class": "c2-p6m-2",
+   "symbol_spglib": "p-31m",
+   "symbol_pyxtal": "p-31m"
+  },
+  "72": {
+   "kind": "two-sided",
+   "hm": "p6m",
+   "class": "c2-p6m-1",
+   "symbol_spglib": "p-3m1",
+   "symbol_pyxtal": "p-3m1"
+  },
+  "73": {
+   "kind": "one-sided",
+   "hm": "p6",
+   "class": null,
+   "symbol_spglib": "p6",
+   "symbol_pyxtal": "p6"
+  },
+  "74": {
+   "kind": "grey",
+   "hm": "p3",
+   "class": null,
+   "symbol_spglib": "p-6",
+   "symbol_pyxtal": "p-6"
+  },
+  "75": {
+   "kind": "grey",
+   "hm": "p6",
+   "class": null,
+   "symbol_spglib": "p6/m",
+   "symbol_pyxtal": "p6/m"
+  },
+  "76": {
+   "kind": "two-sided",
+   "hm": "p6m",
+   "class": "c2-p6m-3",
+   "symbol_spglib": "p622",
+   "symbol_pyxtal": "p622"
+  },
+  "77": {
+   "kind": "one-sided",
+   "hm": "p6m",
+   "class": null,
+   "symbol_spglib": "p6mm",
+   "symbol_pyxtal": "p6mm"
+  },
+  "78": {
+   "kind": "grey",
+   "hm": "p3m1",
+   "class": null,
+   "symbol_spglib": "p-6m2",
+   "symbol_pyxtal": "p-6m2"
+  },
+  "79": {
+   "kind": "grey",
+   "hm": "p31m",
+   "class": null,
+   "symbol_spglib": "p-62m",
+   "symbol_pyxtal": "p-62m"
+  },
+  "80": {
+   "kind": "grey",
+   "hm": "p6m",
+   "class": null,
+   "symbol_spglib": "p6/mmm",
+   "symbol_pyxtal": "p6/mmm"
+  }
+ },
+ "surfaces": [
+  {
+   "symbol": "2222",
+   "geometry": "E",
+   "chi": "0",
+   "handles": 0,
+   "crosscaps": 0,
+   "cones": [
+    "2",
+    "2",
+    "2",
+    "2"
+   ],
+   "funnels": 0,
+   "mirrors": [],
+   "generators": [
+    "x1",
+    "x2",
+    "x3",
+    "x4"
+   ],
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 4,
+    "k": 0,
+    "max(E+k-1,0)": 3,
+    "M": 0
+   },
+   "r": 3,
+   "characters": 8,
+   "nontrivial": 7,
+   "types_nontrivial": 2,
+   "types_by_status": {
+    "B2": 2
+   },
+   "characters_by_status": {
+    "B2": 7
+   },
+   "trivial_alt": "A",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "x3": 0,
+      "x4": 0
+     },
+     "flips": [],
+     "description": "nothing turns over",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "2222"
+    },
+    {
+     "trivial": false,
+     "orbit": 6,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "x3": 1,
+      "x4": 1
+     },
+     "flips": [
+      "x3",
+      "x4"
+     ],
+     "description": "cone points 2, 2 turn over",
+     "what": {
+      "cones_over": [
+       2,
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "B2",
+     "alt_notes": [],
+     "alt_needs": [
+      "one strand through cone point 3 (order 2)",
+      "one strand through cone point 4 (order 2)"
+     ],
+     "kernel": "2222"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "x1": 1,
+      "x2": 1,
+      "x3": 1,
+      "x4": 1
+     },
+     "flips": [
+      "x1",
+      "x2",
+      "x3",
+      "x4"
+     ],
+     "description": "cone points 2, 2, 2, 2 turn over",
+     "what": {
+      "cones_over": [
+       2,
+       2,
+       2,
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "B2",
+     "alt_notes": [],
+     "alt_needs": [
+      "one strand through cone point 1 (order 2)",
+      "one strand through cone point 2 (order 2)",
+      "one strand through cone point 3 (order 2)",
+      "one strand through cone point 4 (order 2)"
+     ],
+     "kernel": "o"
+    }
+   ],
+   "list": "brief"
+  },
+  {
+   "symbol": "3333",
+   "geometry": "H",
+   "chi": "-2/3",
+   "handles": 0,
+   "crosscaps": 0,
+   "cones": [
+    "3",
+    "3",
+    "3",
+    "3"
+   ],
+   "funnels": 0,
+   "mirrors": [],
+   "generators": [
+    "x1",
+    "x2",
+    "x3",
+    "x4"
+   ],
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 0,
+    "k": 0,
+    "max(E+k-1,0)": 0,
+    "M": 0
+   },
+   "r": 0,
+   "characters": 1,
+   "nontrivial": 0,
+   "types_nontrivial": 0,
+   "types_by_status": {},
+   "characters_by_status": {},
+   "trivial_alt": "A",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "x3": 0,
+      "x4": 0
+     },
+     "flips": [],
+     "description": "nothing turns over",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "3333"
+    }
+   ],
+   "list": "brief"
+  },
+  {
+   "symbol": "2233",
+   "geometry": "H",
+   "chi": "-1/3",
+   "handles": 0,
+   "crosscaps": 0,
+   "cones": [
+    "2",
+    "2",
+    "3",
+    "3"
+   ],
+   "funnels": 0,
+   "mirrors": [],
+   "generators": [
+    "x1",
+    "x2",
+    "x3",
+    "x4"
+   ],
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 2,
+    "k": 0,
+    "max(E+k-1,0)": 1,
+    "M": 0
+   },
+   "r": 1,
+   "characters": 2,
+   "nontrivial": 1,
+   "types_nontrivial": 1,
+   "types_by_status": {
+    "B2": 1
+   },
+   "characters_by_status": {
+    "B2": 1
+   },
+   "trivial_alt": "A",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "x3": 0,
+      "x4": 0
+     },
+     "flips": [],
+     "description": "nothing turns over",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "2233"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "x1": 1,
+      "x2": 1,
+      "x3": 0,
+      "x4": 0
+     },
+     "flips": [
+      "x1",
+      "x2"
+     ],
+     "description": "cone points 2, 2 turn over",
+     "what": {
+      "cones_over": [
+       2,
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "B2",
+     "alt_notes": [],
+     "alt_needs": [
+      "one strand through cone point 1 (order 2)",
+      "one strand through cone point 2 (order 2)"
+     ],
+     "kernel": "3333"
+    }
+   ],
+   "list": "brief"
+  },
+  {
+   "symbol": "2223",
+   "geometry": "H",
+   "chi": "-1/6",
+   "handles": 0,
+   "crosscaps": 0,
+   "cones": [
+    "2",
+    "2",
+    "2",
+    "3"
+   ],
+   "funnels": 0,
+   "mirrors": [],
+   "generators": [
+    "x1",
+    "x2",
+    "x3",
+    "x4"
+   ],
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 3,
+    "k": 0,
+    "max(E+k-1,0)": 2,
+    "M": 0
+   },
+   "r": 2,
+   "characters": 4,
+   "nontrivial": 3,
+   "types_nontrivial": 1,
+   "types_by_status": {
+    "B2": 1
+   },
+   "characters_by_status": {
+    "B2": 3
+   },
+   "trivial_alt": "A",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "x3": 0,
+      "x4": 0
+     },
+     "flips": [],
+     "description": "nothing turns over",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "2223"
+    },
+    {
+     "trivial": false,
+     "orbit": 3,
+     "rep": {
+      "x1": 0,
+      "x2": 1,
+      "x3": 1,
+      "x4": 0
+     },
+     "flips": [
+      "x2",
+      "x3"
+     ],
+     "description": "cone points 2, 2 turn over",
+     "what": {
+      "cones_over": [
+       2,
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "B2",
+     "alt_notes": [],
+     "alt_needs": [
+      "one strand through cone point 2 (order 2)",
+      "one strand through cone point 3 (order 2)"
+     ],
+     "kernel": "2233"
+    }
+   ],
+   "list": "brief"
+  },
+  {
+   "symbol": "2345",
+   "geometry": "H",
+   "chi": "-43/60",
+   "handles": 0,
+   "crosscaps": 0,
+   "cones": [
+    "2",
+    "3",
+    "4",
+    "5"
+   ],
+   "funnels": 0,
+   "mirrors": [],
+   "generators": [
+    "x1",
+    "x2",
+    "x3",
+    "x4"
+   ],
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 2,
+    "k": 0,
+    "max(E+k-1,0)": 1,
+    "M": 0
+   },
+   "r": 1,
+   "characters": 2,
+   "nontrivial": 1,
+   "types_nontrivial": 1,
+   "types_by_status": {
+    "B4": 1
+   },
+   "characters_by_status": {
+    "B4": 1
+   },
+   "trivial_alt": "A",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "x3": 0,
+      "x4": 0
+     },
+     "flips": [],
+     "description": "nothing turns over",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "2345"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "x1": 1,
+      "x2": 0,
+      "x3": 1,
+      "x4": 0
+     },
+     "flips": [
+      "x1",
+      "x3"
+     ],
+     "description": "cone points 2, 4 turn over",
+     "what": {
+      "cones_over": [
+       2,
+       4
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "B4",
+     "alt_notes": [],
+     "alt_needs": [
+      "one strand through cone point 1 (order 2)",
+      "two strands crossing at cone point 3 (order 4)"
+     ],
+     "kernel": "23355"
+    }
+   ],
+   "list": "brief"
+  },
+  {
+   "symbol": "22222",
+   "geometry": "H",
+   "chi": "-1/2",
+   "handles": 0,
+   "crosscaps": 0,
+   "cones": [
+    "2",
+    "2",
+    "2",
+    "2",
+    "2"
+   ],
+   "funnels": 0,
+   "mirrors": [],
+   "generators": [
+    "x1",
+    "x2",
+    "x3",
+    "x4",
+    "x5"
+   ],
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 5,
+    "k": 0,
+    "max(E+k-1,0)": 4,
+    "M": 0
+   },
+   "r": 4,
+   "characters": 16,
+   "nontrivial": 15,
+   "types_nontrivial": 2,
+   "types_by_status": {
+    "B2": 2
+   },
+   "characters_by_status": {
+    "B2": 15
+   },
+   "trivial_alt": "A",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "x3": 0,
+      "x4": 0,
+      "x5": 0
+     },
+     "flips": [],
+     "description": "nothing turns over",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "22222"
+    },
+    {
+     "trivial": false,
+     "orbit": 10,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "x3": 0,
+      "x4": 1,
+      "x5": 1
+     },
+     "flips": [
+      "x4",
+      "x5"
+     ],
+     "description": "cone points 2, 2 turn over",
+     "what": {
+      "cones_over": [
+       2,
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "B2",
+     "alt_notes": [],
+     "alt_needs": [
+      "one strand through cone point 4 (order 2)",
+      "one strand through cone point 5 (order 2)"
+     ],
+     "kernel": "222222"
+    },
+    {
+     "trivial": false,
+     "orbit": 5,
+     "rep": {
+      "x1": 0,
+      "x2": 1,
+      "x3": 1,
+      "x4": 1,
+      "x5": 1
+     },
+     "flips": [
+      "x2",
+      "x3",
+      "x4",
+      "x5"
+     ],
+     "description": "cone points 2, 2, 2, 2 turn over",
+     "what": {
+      "cones_over": [
+       2,
+       2,
+       2,
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "B2",
+     "alt_notes": [],
+     "alt_needs": [
+      "one strand through cone point 2 (order 2)",
+      "one strand through cone point 3 (order 2)",
+      "one strand through cone point 4 (order 2)",
+      "one strand through cone point 5 (order 2)"
+     ],
+     "kernel": "o22"
+    }
+   ],
+   "list": "brief"
+  },
+  {
+   "symbol": "234567",
+   "geometry": "H",
+   "chi": "-337/140",
+   "handles": 0,
+   "crosscaps": 0,
+   "cones": [
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7"
+   ],
+   "funnels": 0,
+   "mirrors": [],
+   "generators": [
+    "x1",
+    "x2",
+    "x3",
+    "x4",
+    "x5",
+    "x6"
+   ],
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 3,
+    "k": 0,
+    "max(E+k-1,0)": 2,
+    "M": 0
+   },
+   "r": 2,
+   "characters": 4,
+   "nontrivial": 3,
+   "types_nontrivial": 3,
+   "types_by_status": {
+    "N": 2,
+    "B4": 1
+   },
+   "characters_by_status": {
+    "N": 2,
+    "B4": 1
+   },
+   "trivial_alt": "A",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "x3": 0,
+      "x4": 0,
+      "x5": 0,
+      "x6": 0
+     },
+     "flips": [],
+     "description": "nothing turns over",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "234567"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "x3": 1,
+      "x4": 0,
+      "x5": 1,
+      "x6": 0
+     },
+     "flips": [
+      "x3",
+      "x5"
+     ],
+     "description": "cone points 4, 6 turn over",
+     "what": {
+      "cones_over": [
+       4,
+       6
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "N",
+     "alt_notes": [
+      "cone point 5 of order 6 turns the fabric over: 3 strands would pass through it"
+     ],
+     "alt_needs": [
+      "two strands crossing at cone point 3 (order 4)"
+     ],
+     "kernel": "2223335577"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "x1": 1,
+      "x2": 0,
+      "x3": 0,
+      "x4": 0,
+      "x5": 1,
+      "x6": 0
+     },
+     "flips": [
+      "x1",
+      "x5"
+     ],
+     "description": "cone points 2, 6 turn over",
+     "what": {
+      "cones_over": [
+       2,
+       6
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "N",
+     "alt_notes": [
+      "cone point 5 of order 6 turns the fabric over: 3 strands would pass through it"
+     ],
+     "alt_needs": [
+      "one strand through cone point 1 (order 2)"
+     ],
+     "kernel": "333445577"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "x1": 1,
+      "x2": 0,
+      "x3": 1,
+      "x4": 0,
+      "x5": 0,
+      "x6": 0
+     },
+     "flips": [
+      "x1",
+      "x3"
+     ],
+     "description": "cone points 2, 4 turn over",
+     "what": {
+      "cones_over": [
+       2,
+       4
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "B4",
+     "alt_notes": [],
+     "alt_needs": [
+      "one strand through cone point 1 (order 2)",
+      "two strands crossing at cone point 3 (order 4)"
+     ],
+     "kernel": "233556677"
+    }
+   ],
+   "list": "brief"
+  },
+  {
+   "symbol": "237",
+   "geometry": "H",
+   "chi": "-1/42",
+   "handles": 0,
+   "crosscaps": 0,
+   "cones": [
+    "2",
+    "3",
+    "7"
+   ],
+   "funnels": 0,
+   "mirrors": [],
+   "generators": [
+    "x1",
+    "x2",
+    "x3"
+   ],
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 1,
+    "k": 0,
+    "max(E+k-1,0)": 0,
+    "M": 0
+   },
+   "r": 0,
+   "characters": 1,
+   "nontrivial": 0,
+   "types_nontrivial": 0,
+   "types_by_status": {},
+   "characters_by_status": {},
+   "trivial_alt": "A",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "x3": 0
+     },
+     "flips": [],
+     "description": "nothing turns over",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "237"
+    }
+   ],
+   "list": "brief"
+  },
+  {
+   "symbol": "o33",
+   "geometry": "H",
+   "chi": "-4/3",
+   "handles": 1,
+   "crosscaps": 0,
+   "cones": [
+    "3",
+    "3"
+   ],
+   "funnels": 0,
+   "mirrors": [],
+   "generators": [
+    "a1",
+    "b1",
+    "x1",
+    "x2"
+   ],
+   "formula_terms": {
+    "2h": 2,
+    "c": 0,
+    "E": 0,
+    "k": 0,
+    "max(E+k-1,0)": 0,
+    "M": 0
+   },
+   "r": 2,
+   "characters": 4,
+   "nontrivial": 3,
+   "types_nontrivial": 1,
+   "types_by_status": {
+    "A": 1
+   },
+   "characters_by_status": {
+    "A": 3
+   },
+   "trivial_alt": "A",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "a1": 0,
+      "b1": 0,
+      "x1": 0,
+      "x2": 0
+     },
+     "flips": [],
+     "description": "nothing turns over",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [
+       [
+        0,
+        0
+       ]
+      ],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "o33"
+    },
+    {
+     "trivial": false,
+     "orbit": 3,
+     "rep": {
+      "a1": 0,
+      "b1": 1,
+      "x1": 0,
+      "x2": 0
+     },
+     "flips": [
+      "b1"
+     ],
+     "description": "handle 1: b",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [
+       [
+        0,
+        1
+       ]
+      ],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "o3333"
+    }
+   ],
+   "list": "brief"
+  },
+  {
+   "symbol": "o3",
+   "geometry": "H",
+   "chi": "-2/3",
+   "handles": 1,
+   "crosscaps": 0,
+   "cones": [
+    "3"
+   ],
+   "funnels": 0,
+   "mirrors": [],
+   "generators": [
+    "a1",
+    "b1",
+    "x1"
+   ],
+   "formula_terms": {
+    "2h": 2,
+    "c": 0,
+    "E": 0,
+    "k": 0,
+    "max(E+k-1,0)": 0,
+    "M": 0
+   },
+   "r": 2,
+   "characters": 4,
+   "nontrivial": 3,
+   "types_nontrivial": 1,
+   "types_by_status": {
+    "A": 1
+   },
+   "characters_by_status": {
+    "A": 3
+   },
+   "trivial_alt": "A",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "a1": 0,
+      "b1": 0,
+      "x1": 0
+     },
+     "flips": [],
+     "description": "nothing turns over",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [
+       [
+        0,
+        0
+       ]
+      ],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "o3"
+    },
+    {
+     "trivial": false,
+     "orbit": 3,
+     "rep": {
+      "a1": 0,
+      "b1": 1,
+      "x1": 0
+     },
+     "flips": [
+      "b1"
+     ],
+     "description": "handle 1: b",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [
+       [
+        0,
+        1
+       ]
+      ],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "o33"
+    }
+   ],
+   "list": "brief"
+  },
+  {
+   "symbol": "oo",
+   "geometry": "H",
+   "chi": "-2",
+   "handles": 2,
+   "crosscaps": 0,
+   "cones": [],
+   "funnels": 0,
+   "mirrors": [],
+   "generators": [
+    "a1",
+    "b1",
+    "a2",
+    "b2"
+   ],
+   "formula_terms": {
+    "2h": 4,
+    "c": 0,
+    "E": 0,
+    "k": 0,
+    "max(E+k-1,0)": 0,
+    "M": 0
+   },
+   "r": 4,
+   "characters": 16,
+   "nontrivial": 15,
+   "types_nontrivial": 1,
+   "types_by_status": {
+    "A": 1
+   },
+   "characters_by_status": {
+    "A": 15
+   },
+   "trivial_alt": "A",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "a1": 0,
+      "b1": 0,
+      "a2": 0,
+      "b2": 0
+     },
+     "flips": [],
+     "description": "nothing turns over",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [
+       [
+        0,
+        0
+       ],
+       [
+        0,
+        0
+       ]
+      ],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "oo"
+    },
+    {
+     "trivial": false,
+     "orbit": 15,
+     "rep": {
+      "a1": 0,
+      "b1": 0,
+      "a2": 0,
+      "b2": 1
+     },
+     "flips": [
+      "b2"
+     ],
+     "description": "handle 2: b",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [
+       [
+        0,
+        0
+       ],
+       [
+        0,
+        1
+       ]
+      ],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "ooo"
+    }
+   ],
+   "list": "brief"
+  },
+  {
+   "symbol": "o2222",
+   "geometry": "H",
+   "chi": "-2",
+   "handles": 1,
+   "crosscaps": 0,
+   "cones": [
+    "2",
+    "2",
+    "2",
+    "2"
+   ],
+   "funnels": 0,
+   "mirrors": [],
+   "generators": [
+    "a1",
+    "b1",
+    "x1",
+    "x2",
+    "x3",
+    "x4"
+   ],
+   "formula_terms": {
+    "2h": 2,
+    "c": 0,
+    "E": 4,
+    "k": 0,
+    "max(E+k-1,0)": 3,
+    "M": 0
+   },
+   "r": 5,
+   "characters": 32,
+   "nontrivial": 31,
+   "types_nontrivial": 3,
+   "types_by_status": {
+    "A": 1,
+    "B2": 2
+   },
+   "characters_by_status": {
+    "A": 3,
+    "B2": 28
+   },
+   "trivial_alt": "A",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "a1": 0,
+      "b1": 0,
+      "x1": 0,
+      "x2": 0,
+      "x3": 0,
+      "x4": 0
+     },
+     "flips": [],
+     "description": "nothing turns over",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [
+       [
+        0,
+        0
+       ]
+      ],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "o2222"
+    },
+    {
+     "trivial": false,
+     "orbit": 3,
+     "rep": {
+      "a1": 0,
+      "b1": 1,
+      "x1": 0,
+      "x2": 0,
+      "x3": 0,
+      "x4": 0
+     },
+     "flips": [
+      "b1"
+     ],
+     "description": "handle 1: b",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [
+       [
+        0,
+        1
+       ]
+      ],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "o22222222"
+    },
+    {
+     "trivial": false,
+     "orbit": 24,
+     "rep": {
+      "a1": 0,
+      "b1": 0,
+      "x1": 0,
+      "x2": 0,
+      "x3": 1,
+      "x4": 1
+     },
+     "flips": [
+      "x3",
+      "x4"
+     ],
+     "description": "cone points 2, 2 turn over",
+     "what": {
+      "cones_over": [
+       2,
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [
+       [
+        0,
+        0
+       ]
+      ],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "B2",
+     "alt_notes": [],
+     "alt_needs": [
+      "one strand through cone point 3 (order 2)",
+      "one strand through cone point 4 (order 2)"
+     ],
+     "kernel": "oo2222"
+    },
+    {
+     "trivial": false,
+     "orbit": 4,
+     "rep": {
+      "a1": 0,
+      "b1": 0,
+      "x1": 1,
+      "x2": 1,
+      "x3": 1,
+      "x4": 1
+     },
+     "flips": [
+      "x1",
+      "x2",
+      "x3",
+      "x4"
+     ],
+     "description": "cone points 2, 2, 2, 2 turn over",
+     "what": {
+      "cones_over": [
+       2,
+       2,
+       2,
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [
+       [
+        0,
+        0
+       ]
+      ],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "B2",
+     "alt_notes": [],
+     "alt_needs": [
+      "one strand through cone point 1 (order 2)",
+      "one strand through cone point 2 (order 2)",
+      "one strand through cone point 3 (order 2)",
+      "one strand through cone point 4 (order 2)"
+     ],
+     "kernel": "ooo"
+    }
+   ],
+   "list": "brief"
+  },
+  {
+   "symbol": "333*",
+   "geometry": "H",
+   "chi": "-1",
+   "handles": 0,
+   "crosscaps": 0,
+   "cones": [
+    "3",
+    "3",
+    "3"
+   ],
+   "funnels": 0,
+   "mirrors": [
+    []
+   ],
+   "generators": [
+    "x1",
+    "x2",
+    "x3",
+    "e1",
+    "c1.0"
+   ],
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 0,
+    "k": 1,
+    "max(E+k-1,0)": 0,
+    "M": 1
+   },
+   "r": 1,
+   "characters": 2,
+   "nontrivial": 1,
+   "types_nontrivial": 1,
+   "types_by_status": {
+    "A": 1
+   },
+   "characters_by_status": {
+    "A": 1
+   },
+   "trivial_alt": "A",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "x3": 0,
+      "e1": 0,
+      "c1.0": 0
+     },
+     "flips": [],
+     "description": "the mirror: vertical",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 0
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [
+      "mirror 1"
+     ],
+     "alt_needs": [],
+     "kernel": "333*"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "x3": 0,
+      "e1": 0,
+      "c1.0": 1
+     },
+     "flips": [
+      "c1.0"
+     ],
+     "description": "the mirror: an in-plane axis",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "333333"
+    }
+   ],
+   "list": "brief"
+  },
+  {
+   "symbol": "33*",
+   "geometry": "H",
+   "chi": "-1/3",
+   "handles": 0,
+   "crosscaps": 0,
+   "cones": [
+    "3",
+    "3"
+   ],
+   "funnels": 0,
+   "mirrors": [
+    []
+   ],
+   "generators": [
+    "x1",
+    "x2",
+    "e1",
+    "c1.0"
+   ],
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 0,
+    "k": 1,
+    "max(E+k-1,0)": 0,
+    "M": 1
+   },
+   "r": 1,
+   "characters": 2,
+   "nontrivial": 1,
+   "types_nontrivial": 1,
+   "types_by_status": {
+    "A": 1
+   },
+   "characters_by_status": {
+    "A": 1
+   },
+   "trivial_alt": "A",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "e1": 0,
+      "c1.0": 0
+     },
+     "flips": [],
+     "description": "the mirror: vertical",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 0
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [
+      "mirror 1"
+     ],
+     "alt_needs": [],
+     "kernel": "33*"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "e1": 0,
+      "c1.0": 1
+     },
+     "flips": [
+      "c1.0"
+     ],
+     "description": "the mirror: an in-plane axis",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "3333"
+    }
+   ],
+   "list": "brief"
+  },
+  {
+   "symbol": "23**",
+   "geometry": "H",
+   "chi": "-7/6",
+   "handles": 0,
+   "crosscaps": 0,
+   "cones": [
+    "2",
+    "3"
+   ],
+   "funnels": 0,
+   "mirrors": [
+    [],
+    []
+   ],
+   "generators": [
+    "x1",
+    "x2",
+    "e1",
+    "c1.0",
+    "e2",
+    "c2.0"
+   ],
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 1,
+    "k": 2,
+    "max(E+k-1,0)": 2,
+    "M": 2
+   },
+   "r": 4,
+   "characters": 16,
+   "nontrivial": 15,
+   "types_nontrivial": 9,
+   "types_by_status": {
+    "A": 5,
+    "B2": 4
+   },
+   "characters_by_status": {
+    "A": 7,
+    "B2": 8
+   },
+   "trivial_alt": "A",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "e1": 0,
+      "c1.0": 0,
+      "e2": 0,
+      "c2.0": 0
+     },
+     "flips": [],
+     "description": "mirror 1 (*): vertical; mirror 2 (*): vertical",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 0
+         }
+        ]
+       },
+       {
+        "corners": [],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 0
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [
+      "mirror 1",
+      "mirror 2"
+     ],
+     "alt_needs": [],
+     "kernel": "23**"
+    },
+    {
+     "trivial": false,
+     "orbit": 2,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "e1": 0,
+      "c1.0": 0,
+      "e2": 0,
+      "c2.0": 1
+     },
+     "flips": [
+      "c2.0"
+     ],
+     "description": "mirror 1 (*): vertical; mirror 2 (*): an in-plane axis",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 0
+         }
+        ]
+       },
+       {
+        "corners": [],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [
+      "mirror 1"
+     ],
+     "alt_needs": [],
+     "kernel": "2233**"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "e1": 0,
+      "c1.0": 1,
+      "e2": 0,
+      "c2.0": 1
+     },
+     "flips": [
+      "c1.0",
+      "c2.0"
+     ],
+     "description": "mirror 1 (*): an in-plane axis; mirror 2 (*): an in-plane axis",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 1
+         }
+        ]
+       },
+       {
+        "corners": [],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "o2233"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "e1": 1,
+      "c1.0": 0,
+      "e2": 1,
+      "c2.0": 0
+     },
+     "flips": [
+      "e1",
+      "e2"
+     ],
+     "description": "mirror 1 (*): vertical; its loop turns over; mirror 2 (*): vertical; its loop turns over",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 1,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 0
+         }
+        ]
+       },
+       {
+        "corners": [],
+        "loop_over": 1,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 0
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [
+      "mirror 1",
+      "mirror 2"
+     ],
+     "alt_needs": [],
+     "kernel": "2233**"
+    },
+    {
+     "trivial": false,
+     "orbit": 2,
+     "rep": {
+      "x1": 1,
+      "x2": 0,
+      "e1": 0,
+      "c1.0": 0,
+      "e2": 1,
+      "c2.0": 0
+     },
+     "flips": [
+      "x1",
+      "e2"
+     ],
+     "description": "cone point 2 turns over; mirror 1 (*): vertical; mirror 2 (*): vertical; its loop turns over",
+     "what": {
+      "cones_over": [
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 0
+         }
+        ]
+       },
+       {
+        "corners": [],
+        "loop_over": 1,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 0
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "B2",
+     "alt_notes": [
+      "mirror 1",
+      "mirror 2"
+     ],
+     "alt_needs": [
+      "one strand through cone point 1 (order 2)"
+     ],
+     "kernel": "33***"
+    },
+    {
+     "trivial": false,
+     "orbit": 2,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "e1": 1,
+      "c1.0": 0,
+      "e2": 1,
+      "c2.0": 1
+     },
+     "flips": [
+      "e1",
+      "e2",
+      "c2.0"
+     ],
+     "description": "mirror 1 (*): vertical; its loop turns over; mirror 2 (*): an in-plane axis; its loop turns over",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 1,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 0
+         }
+        ]
+       },
+       {
+        "corners": [],
+        "loop_over": 1,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [
+      "mirror 1"
+     ],
+     "alt_needs": [],
+     "kernel": "2233*x"
+    },
+    {
+     "trivial": false,
+     "orbit": 2,
+     "rep": {
+      "x1": 1,
+      "x2": 0,
+      "e1": 0,
+      "c1.0": 0,
+      "e2": 1,
+      "c2.0": 1
+     },
+     "flips": [
+      "x1",
+      "e2",
+      "c2.0"
+     ],
+     "description": "cone point 2 turns over; mirror 1 (*): vertical; mirror 2 (*): an in-plane axis; its loop turns over",
+     "what": {
+      "cones_over": [
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 0
+         }
+        ]
+       },
+       {
+        "corners": [],
+        "loop_over": 1,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "B2",
+     "alt_notes": [
+      "mirror 1"
+     ],
+     "alt_needs": [
+      "one strand through cone point 1 (order 2)"
+     ],
+     "kernel": "33**x"
+    },
+    {
+     "trivial": false,
+     "orbit": 2,
+     "rep": {
+      "x1": 1,
+      "x2": 0,
+      "e1": 0,
+      "c1.0": 1,
+      "e2": 1,
+      "c2.0": 0
+     },
+     "flips": [
+      "x1",
+      "c1.0",
+      "e2"
+     ],
+     "description": "cone point 2 turns over; mirror 1 (*): an in-plane axis; mirror 2 (*): vertical; its loop turns over",
+     "what": {
+      "cones_over": [
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 1
+         }
+        ]
+       },
+       {
+        "corners": [],
+        "loop_over": 1,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 0
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "B2",
+     "alt_notes": [
+      "mirror 2"
+     ],
+     "alt_needs": [
+      "one strand through cone point 1 (order 2)"
+     ],
+     "kernel": "33*xx"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "e1": 1,
+      "c1.0": 1,
+      "e2": 1,
+      "c2.0": 1
+     },
+     "flips": [
+      "e1",
+      "c1.0",
+      "e2",
+      "c2.0"
+     ],
+     "description": "mirror 1 (*): an in-plane axis; its loop turns over; mirror 2 (*): an in-plane axis; its loop turns over",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 1,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 1
+         }
+        ]
+       },
+       {
+        "corners": [],
+        "loop_over": 1,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "2233xx"
+    },
+    {
+     "trivial": false,
+     "orbit": 2,
+     "rep": {
+      "x1": 1,
+      "x2": 0,
+      "e1": 0,
+      "c1.0": 1,
+      "e2": 1,
+      "c2.0": 1
+     },
+     "flips": [
+      "x1",
+      "c1.0",
+      "e2",
+      "c2.0"
+     ],
+     "description": "cone point 2 turns over; mirror 1 (*): an in-plane axis; mirror 2 (*): an in-plane axis; its loop turns over",
+     "what": {
+      "cones_over": [
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 1
+         }
+        ]
+       },
+       {
+        "corners": [],
+        "loop_over": 1,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "B2",
+     "alt_notes": [],
+     "alt_needs": [
+      "one strand through cone point 1 (order 2)"
+     ],
+     "kernel": "33xxx"
+    }
+   ],
+   "list": "brief"
+  },
+  {
+   "symbol": "o*",
+   "geometry": "H",
+   "chi": "-1",
+   "handles": 1,
+   "crosscaps": 0,
+   "cones": [],
+   "funnels": 0,
+   "mirrors": [
+    []
+   ],
+   "generators": [
+    "a1",
+    "b1",
+    "e1",
+    "c1.0"
+   ],
+   "formula_terms": {
+    "2h": 2,
+    "c": 0,
+    "E": 0,
+    "k": 1,
+    "max(E+k-1,0)": 0,
+    "M": 1
+   },
+   "r": 3,
+   "characters": 8,
+   "nontrivial": 7,
+   "types_nontrivial": 3,
+   "types_by_status": {
+    "A": 3
+   },
+   "characters_by_status": {
+    "A": 7
+   },
+   "trivial_alt": "A",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "a1": 0,
+      "b1": 0,
+      "e1": 0,
+      "c1.0": 0
+     },
+     "flips": [],
+     "description": "the mirror: vertical",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [
+       [
+        0,
+        0
+       ]
+      ],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 0
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [
+      "mirror 1"
+     ],
+     "alt_needs": [],
+     "kernel": "o*"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "a1": 0,
+      "b1": 0,
+      "e1": 0,
+      "c1.0": 1
+     },
+     "flips": [
+      "c1.0"
+     ],
+     "description": "the mirror: an in-plane axis",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [
+       [
+        0,
+        0
+       ]
+      ],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "oo"
+    },
+    {
+     "trivial": false,
+     "orbit": 3,
+     "rep": {
+      "a1": 0,
+      "b1": 1,
+      "e1": 0,
+      "c1.0": 0
+     },
+     "flips": [
+      "b1"
+     ],
+     "description": "handle 1: b; the mirror: vertical",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [
+       [
+        0,
+        1
+       ]
+      ],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 0
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [
+      "mirror 1"
+     ],
+     "alt_needs": [],
+     "kernel": "o**"
+    },
+    {
+     "trivial": false,
+     "orbit": 3,
+     "rep": {
+      "a1": 0,
+      "b1": 1,
+      "e1": 0,
+      "c1.0": 1
+     },
+     "flips": [
+      "b1",
+      "c1.0"
+     ],
+     "description": "handle 1: b; the mirror: an in-plane axis",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [
+       [
+        0,
+        1
+       ]
+      ],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "xxxx"
+    }
+   ],
+   "list": "brief"
+  },
+  {
+   "symbol": "33*23",
+   "geometry": "H",
+   "chi": "-11/12",
+   "handles": 0,
+   "crosscaps": 0,
+   "cones": [
+    "3",
+    "3"
+   ],
+   "funnels": 0,
+   "mirrors": [
+    [
+     "2",
+     "3"
+    ]
+   ],
+   "generators": [
+    "x1",
+    "x2",
+    "e1",
+    "c1.0",
+    "c1.1",
+    "c1.2"
+   ],
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 0,
+    "k": 1,
+    "max(E+k-1,0)": 0,
+    "M": 1
+   },
+   "r": 1,
+   "characters": 2,
+   "nontrivial": 1,
+   "types_nontrivial": 1,
+   "types_by_status": {
+    "A": 1
+   },
+   "characters_by_status": {
+    "A": 1
+   },
+   "trivial_alt": "N",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "e1": 0,
+      "c1.0": 0,
+      "c1.1": 0,
+      "c1.2": 0
+     },
+     "flips": [],
+     "description": "mirror *23: vertical side 3–2, side 2–3",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2",
+         "3"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 3–2",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 2–3",
+          "eps": 0
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "N",
+     "alt_notes": [
+      "side 3–2 of mirror *23 keeps the top on top, so it is a strand, and 3 strands would pass through its corner of order 3",
+      "side 2–3 of mirror *23 keeps the top on top, so it is a strand, and 3 strands would pass through its corner of order 3"
+     ],
+     "alt_needs": [],
+     "kernel": "33*23"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "e1": 0,
+      "c1.0": 1,
+      "c1.1": 1,
+      "c1.2": 1
+     },
+     "flips": [
+      "c1.0",
+      "c1.1",
+      "c1.2"
+     ],
+     "description": "mirror *23: in-plane axes side 3–2, side 2–3",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2",
+         "3"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 3–2",
+          "eps": 1
+         },
+         {
+          "arc": 1,
+          "label": "side 2–3",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "233333"
+    }
+   ],
+   "list": "brief"
+  },
+  {
+   "symbol": "22*22",
+   "geometry": "H",
+   "chi": "-1/2",
+   "handles": 0,
+   "crosscaps": 0,
+   "cones": [
+    "2",
+    "2"
+   ],
+   "funnels": 0,
+   "mirrors": [
+    [
+     "2",
+     "2"
+    ]
+   ],
+   "generators": [
+    "x1",
+    "x2",
+    "e1",
+    "c1.0",
+    "c1.1",
+    "c1.2"
+   ],
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 2,
+    "k": 1,
+    "max(E+k-1,0)": 2,
+    "M": 2
+   },
+   "r": 4,
+   "characters": 16,
+   "nontrivial": 15,
+   "types_nontrivial": 8,
+   "types_by_status": {
+    "A": 2,
+    "B2": 6
+   },
+   "characters_by_status": {
+    "A": 3,
+    "B2": 12
+   },
+   "trivial_alt": "A",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "e1": 0,
+      "c1.0": 0,
+      "c1.1": 0,
+      "c1.2": 0
+     },
+     "flips": [],
+     "description": "mirror *22: vertical side 2–2, side 2–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–2",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 2–2",
+          "eps": 0
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [
+      "side 2–2 of mirror *22",
+      "side 2–2 of mirror *22"
+     ],
+     "alt_needs": [],
+     "kernel": "22*22"
+    },
+    {
+     "trivial": false,
+     "orbit": 2,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "e1": 0,
+      "c1.0": 0,
+      "c1.1": 1,
+      "c1.2": 0
+     },
+     "flips": [
+      "c1.1"
+     ],
+     "description": "mirror *22: vertical side 2–2; in-plane axes side 2–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–2",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 2–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [
+      "side 2–2 of mirror *22"
+     ],
+     "alt_needs": [],
+     "kernel": "2222*"
+    },
+    {
+     "trivial": false,
+     "orbit": 2,
+     "rep": {
+      "x1": 0,
+      "x2": 1,
+      "e1": 1,
+      "c1.0": 0,
+      "c1.1": 0,
+      "c1.2": 0
+     },
+     "flips": [
+      "x2",
+      "e1"
+     ],
+     "description": "cone point 2 turns over; mirror *22: vertical side 2–2, side 2–2; its loop turns over",
+     "what": {
+      "cones_over": [
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2",
+         "2"
+        ],
+        "loop_over": 1,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–2",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 2–2",
+          "eps": 0
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "B2",
+     "alt_notes": [
+      "side 2–2 of mirror *22",
+      "side 2–2 of mirror *22"
+     ],
+     "alt_needs": [
+      "one strand through cone point 2 (order 2)"
+     ],
+     "kernel": "22*2222"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "x1": 1,
+      "x2": 1,
+      "e1": 0,
+      "c1.0": 0,
+      "c1.1": 0,
+      "c1.2": 0
+     },
+     "flips": [
+      "x1",
+      "x2"
+     ],
+     "description": "cone points 2, 2 turn over; mirror *22: vertical side 2–2, side 2–2",
+     "what": {
+      "cones_over": [
+       2,
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–2",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 2–2",
+          "eps": 0
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "B2",
+     "alt_notes": [
+      "side 2–2 of mirror *22",
+      "side 2–2 of mirror *22"
+     ],
+     "alt_needs": [
+      "one strand through cone point 1 (order 2)",
+      "one strand through cone point 2 (order 2)"
+     ],
+     "kernel": "*22*22"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "e1": 0,
+      "c1.0": 1,
+      "c1.1": 1,
+      "c1.2": 1
+     },
+     "flips": [
+      "c1.0",
+      "c1.1",
+      "c1.2"
+     ],
+     "description": "mirror *22: in-plane axes side 2–2, side 2–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–2",
+          "eps": 1
+         },
+         {
+          "arc": 1,
+          "label": "side 2–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "222222"
+    },
+    {
+     "trivial": false,
+     "orbit": 4,
+     "rep": {
+      "x1": 0,
+      "x2": 1,
+      "e1": 1,
+      "c1.0": 0,
+      "c1.1": 1,
+      "c1.2": 0
+     },
+     "flips": [
+      "x2",
+      "e1",
+      "c1.1"
+     ],
+     "description": "cone point 2 turns over; mirror *22: vertical side 2–2; in-plane axes side 2–2; its loop turns over",
+     "what": {
+      "cones_over": [
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2",
+         "2"
+        ],
+        "loop_over": 1,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–2",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 2–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "B2",
+     "alt_notes": [
+      "side 2–2 of mirror *22"
+     ],
+     "alt_needs": [
+      "one strand through cone point 2 (order 2)"
+     ],
+     "kernel": "22*x"
+    },
+    {
+     "trivial": false,
+     "orbit": 2,
+     "rep": {
+      "x1": 1,
+      "x2": 1,
+      "e1": 0,
+      "c1.0": 0,
+      "c1.1": 1,
+      "c1.2": 0
+     },
+     "flips": [
+      "x1",
+      "x2",
+      "c1.1"
+     ],
+     "description": "cone points 2, 2 turn over; mirror *22: vertical side 2–2; in-plane axes side 2–2",
+     "what": {
+      "cones_over": [
+       2,
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–2",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 2–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "B2",
+     "alt_notes": [
+      "side 2–2 of mirror *22"
+     ],
+     "alt_needs": [
+      "one strand through cone point 1 (order 2)",
+      "one strand through cone point 2 (order 2)"
+     ],
+     "kernel": "*xx"
+    },
+    {
+     "trivial": false,
+     "orbit": 2,
+     "rep": {
+      "x1": 0,
+      "x2": 1,
+      "e1": 1,
+      "c1.0": 1,
+      "c1.1": 1,
+      "c1.2": 1
+     },
+     "flips": [
+      "x2",
+      "e1",
+      "c1.0",
+      "c1.1",
+      "c1.2"
+     ],
+     "description": "cone point 2 turns over; mirror *22: in-plane axes side 2–2, side 2–2; its loop turns over",
+     "what": {
+      "cones_over": [
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2",
+         "2"
+        ],
+        "loop_over": 1,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–2",
+          "eps": 1
+         },
+         {
+          "arc": 1,
+          "label": "side 2–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "B2",
+     "alt_notes": [],
+     "alt_needs": [
+      "one strand through cone point 2 (order 2)"
+     ],
+     "kernel": "2222x"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "x1": 1,
+      "x2": 1,
+      "e1": 0,
+      "c1.0": 1,
+      "c1.1": 1,
+      "c1.2": 1
+     },
+     "flips": [
+      "x1",
+      "x2",
+      "c1.0",
+      "c1.1",
+      "c1.2"
+     ],
+     "description": "cone points 2, 2 turn over; mirror *22: in-plane axes side 2–2, side 2–2",
+     "what": {
+      "cones_over": [
+       2,
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–2",
+          "eps": 1
+         },
+         {
+          "arc": 1,
+          "label": "side 2–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "B2",
+     "alt_notes": [],
+     "alt_needs": [
+      "one strand through cone point 1 (order 2)",
+      "one strand through cone point 2 (order 2)"
+     ],
+     "kernel": "22xx"
+    }
+   ],
+   "list": "brief"
+  },
+  {
+   "symbol": "23i",
+   "geometry": "H",
+   "chi": "-1/6",
+   "handles": 0,
+   "crosscaps": 0,
+   "cones": [
+    "2",
+    "3",
+    "i"
+   ],
+   "funnels": 0,
+   "mirrors": [],
+   "generators": [
+    "x1",
+    "x2",
+    "x3"
+   ],
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 2,
+    "k": 0,
+    "max(E+k-1,0)": 1,
+    "M": 0
+   },
+   "r": 1,
+   "characters": 2,
+   "nontrivial": 1,
+   "types_nontrivial": 1,
+   "types_by_status": {
+    "O": 1
+   },
+   "characters_by_status": {
+    "O": 1
+   },
+   "trivial_alt": "A",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "x3": 0
+     },
+     "flips": [],
+     "description": "nothing turns over",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "23i"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "x1": 1,
+      "x2": 0,
+      "x3": 1
+     },
+     "flips": [
+      "x1",
+      "x3"
+     ],
+     "description": "cone point 2 turns over; 1 cusp",
+     "what": {
+      "cones_over": [
+       2
+      ],
+      "cusps_over": 1,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "O",
+     "alt_notes": [],
+     "alt_needs": [
+      "one strand through cone point 1 (order 2)",
+      "a strand that runs into cusp 3"
+     ],
+     "kernel": "33i"
+    }
+   ],
+   "list": "brief"
+  },
+  {
+   "symbol": "iiii",
+   "geometry": "H",
+   "chi": "-2",
+   "handles": 0,
+   "crosscaps": 0,
+   "cones": [
+    "i",
+    "i",
+    "i",
+    "i"
+   ],
+   "funnels": 0,
+   "mirrors": [],
+   "generators": [
+    "x1",
+    "x2",
+    "x3",
+    "x4"
+   ],
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 4,
+    "k": 0,
+    "max(E+k-1,0)": 3,
+    "M": 0
+   },
+   "r": 3,
+   "characters": 8,
+   "nontrivial": 7,
+   "types_nontrivial": 2,
+   "types_by_status": {
+    "O": 2
+   },
+   "characters_by_status": {
+    "O": 7
+   },
+   "trivial_alt": "A",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "x3": 0,
+      "x4": 0
+     },
+     "flips": [],
+     "description": "nothing turns over",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "iiii"
+    },
+    {
+     "trivial": false,
+     "orbit": 6,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "x3": 1,
+      "x4": 1
+     },
+     "flips": [
+      "x3",
+      "x4"
+     ],
+     "description": "2 cusps",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 2,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "O",
+     "alt_notes": [],
+     "alt_needs": [
+      "a strand that runs into cusp 3",
+      "a strand that runs into cusp 4"
+     ],
+     "kernel": "iiiiii"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "x1": 1,
+      "x2": 1,
+      "x3": 1,
+      "x4": 1
+     },
+     "flips": [
+      "x1",
+      "x2",
+      "x3",
+      "x4"
+     ],
+     "description": "4 cusps",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 4,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "O",
+     "alt_notes": [],
+     "alt_needs": [
+      "a strand that runs into cusp 1",
+      "a strand that runs into cusp 2",
+      "a strand that runs into cusp 3",
+      "a strand that runs into cusp 4"
+     ],
+     "kernel": "oiiii"
+    }
+   ],
+   "list": "brief"
+  },
+  {
+   "symbol": "22f",
+   "geometry": "H",
+   "chi": "0",
+   "handles": 0,
+   "crosscaps": 0,
+   "cones": [
+    "2",
+    "2"
+   ],
+   "funnels": 1,
+   "mirrors": [],
+   "generators": [
+    "x1",
+    "x2",
+    "f1"
+   ],
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 3,
+    "k": 0,
+    "max(E+k-1,0)": 2,
+    "M": 0
+   },
+   "r": 2,
+   "characters": 4,
+   "nontrivial": 3,
+   "types_nontrivial": 2,
+   "types_by_status": {
+    "O": 1,
+    "B2": 1
+   },
+   "characters_by_status": {
+    "O": 2,
+    "B2": 1
+   },
+   "trivial_alt": "A",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "f1": 0
+     },
+     "flips": [],
+     "description": "nothing turns over",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "22f"
+    },
+    {
+     "trivial": false,
+     "orbit": 2,
+     "rep": {
+      "x1": 0,
+      "x2": 1,
+      "f1": 1
+     },
+     "flips": [
+      "x2",
+      "f1"
+     ],
+     "description": "cone point 2 turns over; 1 funnel",
+     "what": {
+      "cones_over": [
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 1,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "O",
+     "alt_notes": [],
+     "alt_needs": [
+      "one strand through cone point 2 (order 2)",
+      "a strand that runs out through funnel 1"
+     ],
+     "kernel": "22f"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "x1": 1,
+      "x2": 1,
+      "f1": 0
+     },
+     "flips": [
+      "x1",
+      "x2"
+     ],
+     "description": "cone points 2, 2 turn over",
+     "what": {
+      "cones_over": [
+       2,
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "B2",
+     "alt_notes": [],
+     "alt_needs": [
+      "one strand through cone point 1 (order 2)",
+      "one strand through cone point 2 (order 2)"
+     ],
+     "kernel": "ff"
+    }
+   ],
+   "list": "brief"
+  },
+  {
+   "symbol": "of",
+   "geometry": "H",
+   "chi": "-1",
+   "handles": 1,
+   "crosscaps": 0,
+   "cones": [],
+   "funnels": 1,
+   "mirrors": [],
+   "generators": [
+    "a1",
+    "b1",
+    "f1"
+   ],
+   "formula_terms": {
+    "2h": 2,
+    "c": 0,
+    "E": 1,
+    "k": 0,
+    "max(E+k-1,0)": 0,
+    "M": 0
+   },
+   "r": 2,
+   "characters": 4,
+   "nontrivial": 3,
+   "types_nontrivial": 1,
+   "types_by_status": {
+    "A": 1
+   },
+   "characters_by_status": {
+    "A": 3
+   },
+   "trivial_alt": "A",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "a1": 0,
+      "b1": 0,
+      "f1": 0
+     },
+     "flips": [],
+     "description": "nothing turns over",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [
+       [
+        0,
+        0
+       ]
+      ],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "of"
+    },
+    {
+     "trivial": false,
+     "orbit": 3,
+     "rep": {
+      "a1": 0,
+      "b1": 1,
+      "f1": 0
+     },
+     "flips": [
+      "b1"
+     ],
+     "description": "handle 1: b",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [
+       [
+        0,
+        1
+       ]
+      ],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "off"
+    }
+   ],
+   "list": "brief"
+  },
+  {
+   "symbol": "fff",
+   "geometry": "H",
+   "chi": "-1",
+   "handles": 0,
+   "crosscaps": 0,
+   "cones": [],
+   "funnels": 3,
+   "mirrors": [],
+   "generators": [
+    "f1",
+    "f2",
+    "f3"
+   ],
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 3,
+    "k": 0,
+    "max(E+k-1,0)": 2,
+    "M": 0
+   },
+   "r": 2,
+   "characters": 4,
+   "nontrivial": 3,
+   "types_nontrivial": 1,
+   "types_by_status": {
+    "O": 1
+   },
+   "characters_by_status": {
+    "O": 3
+   },
+   "trivial_alt": "A",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "f1": 0,
+      "f2": 0,
+      "f3": 0
+     },
+     "flips": [],
+     "description": "nothing turns over",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "fff"
+    },
+    {
+     "trivial": false,
+     "orbit": 3,
+     "rep": {
+      "f1": 0,
+      "f2": 1,
+      "f3": 1
+     },
+     "flips": [
+      "f2",
+      "f3"
+     ],
+     "description": "2 funnels",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 2,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "O",
+     "alt_notes": [],
+     "alt_needs": [
+      "a strand that runs out through funnel 2",
+      "a strand that runs out through funnel 3"
+     ],
+     "kernel": "ffff"
+    }
+   ],
+   "list": "brief"
+  },
+  {
+   "symbol": "*442",
+   "geometry": "E",
+   "chi": "0",
+   "handles": 0,
+   "crosscaps": 0,
+   "cones": [],
+   "funnels": 0,
+   "mirrors": [
+    [
+     "4",
+     "4",
+     "2"
+    ]
+   ],
+   "generators": [
+    "e1",
+    "c1.0",
+    "c1.1",
+    "c1.2",
+    "c1.3"
+   ],
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 0,
+    "k": 1,
+    "max(E+k-1,0)": 0,
+    "M": 3
+   },
+   "r": 3,
+   "characters": 8,
+   "nontrivial": 7,
+   "types_nontrivial": 5,
+   "types_by_status": {
+    "N": 1,
+    "A": 4
+   },
+   "characters_by_status": {
+    "N": 2,
+    "A": 5
+   },
+   "trivial_alt": "N",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "e1": 0,
+      "c1.0": 0,
+      "c1.1": 0,
+      "c1.2": 0,
+      "c1.3": 0
+     },
+     "flips": [],
+     "description": "mirror *442: vertical side 2–4, side 4–4, side 4–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "4",
+         "4",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–4",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 4–4",
+          "eps": 0
+         },
+         {
+          "arc": 2,
+          "label": "side 4–2",
+          "eps": 0
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "N",
+     "alt_notes": [
+      "mirror *442: both mirrors at a corner of order 4 keep the top on top: four strands through it"
+     ],
+     "alt_needs": [],
+     "kernel": "*442"
+    },
+    {
+     "trivial": false,
+     "orbit": 2,
+     "rep": {
+      "e1": 0,
+      "c1.0": 0,
+      "c1.1": 0,
+      "c1.2": 1,
+      "c1.3": 0
+     },
+     "flips": [
+      "c1.2"
+     ],
+     "description": "mirror *442: vertical side 2–4, side 4–4; in-plane axes side 4–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "4",
+         "4",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–4",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 4–4",
+          "eps": 0
+         },
+         {
+          "arc": 2,
+          "label": "side 4–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "N",
+     "alt_notes": [
+      "mirror *442: both mirrors at a corner of order 4 keep the top on top: four strands through it"
+     ],
+     "alt_needs": [],
+     "kernel": "*442"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "e1": 0,
+      "c1.0": 0,
+      "c1.1": 1,
+      "c1.2": 0,
+      "c1.3": 0
+     },
+     "flips": [
+      "c1.1"
+     ],
+     "description": "mirror *442: vertical side 2–4, side 4–2; in-plane axes side 4–4",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "4",
+         "4",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–4",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 4–4",
+          "eps": 1
+         },
+         {
+          "arc": 2,
+          "label": "side 4–2",
+          "eps": 0
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [
+      "side 2–4 of mirror *442",
+      "side 4–2 of mirror *442"
+     ],
+     "alt_needs": [],
+     "kernel": "*2222"
+    },
+    {
+     "trivial": false,
+     "orbit": 2,
+     "rep": {
+      "e1": 0,
+      "c1.0": 0,
+      "c1.1": 1,
+      "c1.2": 1,
+      "c1.3": 0
+     },
+     "flips": [
+      "c1.1",
+      "c1.2"
+     ],
+     "description": "mirror *442: vertical side 2–4; in-plane axes side 4–4, side 4–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "4",
+         "4",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–4",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 4–4",
+          "eps": 1
+         },
+         {
+          "arc": 2,
+          "label": "side 4–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [
+      "side 2–4 of mirror *442"
+     ],
+     "alt_needs": [],
+     "kernel": "4*2"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "e1": 0,
+      "c1.0": 1,
+      "c1.1": 0,
+      "c1.2": 1,
+      "c1.3": 1
+     },
+     "flips": [
+      "c1.0",
+      "c1.2",
+      "c1.3"
+     ],
+     "description": "mirror *442: vertical side 4–4; in-plane axes side 2–4, side 4–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "4",
+         "4",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–4",
+          "eps": 1
+         },
+         {
+          "arc": 1,
+          "label": "side 4–4",
+          "eps": 0
+         },
+         {
+          "arc": 2,
+          "label": "side 4–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [
+      "side 4–4 of mirror *442"
+     ],
+     "alt_needs": [],
+     "kernel": "2*22"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "e1": 0,
+      "c1.0": 1,
+      "c1.1": 1,
+      "c1.2": 1,
+      "c1.3": 1
+     },
+     "flips": [
+      "c1.0",
+      "c1.1",
+      "c1.2",
+      "c1.3"
+     ],
+     "description": "mirror *442: in-plane axes side 2–4, side 4–4, side 4–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "4",
+         "4",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–4",
+          "eps": 1
+         },
+         {
+          "arc": 1,
+          "label": "side 4–4",
+          "eps": 1
+         },
+         {
+          "arc": 2,
+          "label": "side 4–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "442"
+    }
+   ],
+   "list": "classical"
+  },
+  {
+   "symbol": "*632",
+   "geometry": "E",
+   "chi": "0",
+   "handles": 0,
+   "crosscaps": 0,
+   "cones": [],
+   "funnels": 0,
+   "mirrors": [
+    [
+     "6",
+     "3",
+     "2"
+    ]
+   ],
+   "generators": [
+    "e1",
+    "c1.0",
+    "c1.1",
+    "c1.2",
+    "c1.3"
+   ],
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 0,
+    "k": 1,
+    "max(E+k-1,0)": 0,
+    "M": 2
+   },
+   "r": 2,
+   "characters": 4,
+   "nontrivial": 3,
+   "types_nontrivial": 3,
+   "types_by_status": {
+    "N": 2,
+    "A": 1
+   },
+   "characters_by_status": {
+    "N": 2,
+    "A": 1
+   },
+   "trivial_alt": "N",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "e1": 0,
+      "c1.0": 0,
+      "c1.1": 0,
+      "c1.2": 0,
+      "c1.3": 0
+     },
+     "flips": [],
+     "description": "mirror *632: vertical side 2–6, side 6–3, side 3–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "6",
+         "3",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–6",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 6–3",
+          "eps": 0
+         },
+         {
+          "arc": 2,
+          "label": "side 3–2",
+          "eps": 0
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "N",
+     "alt_notes": [
+      "side 2–6 of mirror *632 keeps the top on top, so it is a strand, and 3 strands would pass through its corner of order 6",
+      "side 6–3 of mirror *632 keeps the top on top, so it is a strand, and 3 strands would pass through its corner of order 3",
+      "side 6–3 of mirror *632 keeps the top on top, so it is a strand, and 3 strands would pass through its corner of order 6",
+      "side 3–2 of mirror *632 keeps the top on top, so it is a strand, and 3 strands would pass through its corner of order 3"
+     ],
+     "alt_needs": [],
+     "kernel": "*632"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "e1": 0,
+      "c1.0": 0,
+      "c1.1": 1,
+      "c1.2": 1,
+      "c1.3": 0
+     },
+     "flips": [
+      "c1.1",
+      "c1.2"
+     ],
+     "description": "mirror *632: vertical side 2–6; in-plane axes side 6–3, side 3–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "6",
+         "3",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–6",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 6–3",
+          "eps": 1
+         },
+         {
+          "arc": 2,
+          "label": "side 3–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "N",
+     "alt_notes": [
+      "side 2–6 of mirror *632 keeps the top on top, so it is a strand, and 3 strands would pass through its corner of order 6"
+     ],
+     "alt_needs": [],
+     "kernel": "3*3"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "e1": 0,
+      "c1.0": 1,
+      "c1.1": 0,
+      "c1.2": 0,
+      "c1.3": 1
+     },
+     "flips": [
+      "c1.0",
+      "c1.3"
+     ],
+     "description": "mirror *632: vertical side 6–3, side 3–2; in-plane axes side 2–6",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "6",
+         "3",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–6",
+          "eps": 1
+         },
+         {
+          "arc": 1,
+          "label": "side 6–3",
+          "eps": 0
+         },
+         {
+          "arc": 2,
+          "label": "side 3–2",
+          "eps": 0
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "N",
+     "alt_notes": [
+      "side 6–3 of mirror *632 keeps the top on top, so it is a strand, and 3 strands would pass through its corner of order 3",
+      "side 6–3 of mirror *632 keeps the top on top, so it is a strand, and 3 strands would pass through its corner of order 6",
+      "side 3–2 of mirror *632 keeps the top on top, so it is a strand, and 3 strands would pass through its corner of order 3"
+     ],
+     "alt_needs": [],
+     "kernel": "*333"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "e1": 0,
+      "c1.0": 1,
+      "c1.1": 1,
+      "c1.2": 1,
+      "c1.3": 1
+     },
+     "flips": [
+      "c1.0",
+      "c1.1",
+      "c1.2",
+      "c1.3"
+     ],
+     "description": "mirror *632: in-plane axes side 2–6, side 6–3, side 3–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "6",
+         "3",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–6",
+          "eps": 1
+         },
+         {
+          "arc": 1,
+          "label": "side 6–3",
+          "eps": 1
+         },
+         {
+          "arc": 2,
+          "label": "side 3–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "632"
+    }
+   ],
+   "list": "classical"
+  },
+  {
+   "symbol": "632",
+   "geometry": "E",
+   "chi": "0",
+   "handles": 0,
+   "crosscaps": 0,
+   "cones": [
+    "6",
+    "3",
+    "2"
+   ],
+   "funnels": 0,
+   "mirrors": [],
+   "generators": [
+    "x1",
+    "x2",
+    "x3"
+   ],
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 2,
+    "k": 0,
+    "max(E+k-1,0)": 1,
+    "M": 0
+   },
+   "r": 1,
+   "characters": 2,
+   "nontrivial": 1,
+   "types_nontrivial": 1,
+   "types_by_status": {
+    "N": 1
+   },
+   "characters_by_status": {
+    "N": 1
+   },
+   "trivial_alt": "A",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "x3": 0
+     },
+     "flips": [],
+     "description": "nothing turns over",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "632"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "x1": 1,
+      "x2": 0,
+      "x3": 1
+     },
+     "flips": [
+      "x1",
+      "x3"
+     ],
+     "description": "cone points 6, 2 turn over",
+     "what": {
+      "cones_over": [
+       6,
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "N",
+     "alt_notes": [
+      "cone point 1 of order 6 turns the fabric over: 3 strands would pass through it"
+     ],
+     "alt_needs": [
+      "one strand through cone point 3 (order 2)"
+     ],
+     "kernel": "333"
+    }
+   ],
+   "list": "classical"
+  },
+  {
+   "symbol": "442",
+   "geometry": "E",
+   "chi": "0",
+   "handles": 0,
+   "crosscaps": 0,
+   "cones": [
+    "4",
+    "4",
+    "2"
+   ],
+   "funnels": 0,
+   "mirrors": [],
+   "generators": [
+    "x1",
+    "x2",
+    "x3"
+   ],
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 3,
+    "k": 0,
+    "max(E+k-1,0)": 2,
+    "M": 0
+   },
+   "r": 2,
+   "characters": 4,
+   "nontrivial": 3,
+   "types_nontrivial": 2,
+   "types_by_status": {
+    "B4": 2
+   },
+   "characters_by_status": {
+    "B4": 3
+   },
+   "trivial_alt": "A",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "x3": 0
+     },
+     "flips": [],
+     "description": "nothing turns over",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "442"
+    },
+    {
+     "trivial": false,
+     "orbit": 2,
+     "rep": {
+      "x1": 0,
+      "x2": 1,
+      "x3": 1
+     },
+     "flips": [
+      "x2",
+      "x3"
+     ],
+     "description": "cone points 4, 2 turn over",
+     "what": {
+      "cones_over": [
+       4,
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "B4",
+     "alt_notes": [],
+     "alt_needs": [
+      "two strands crossing at cone point 2 (order 4)",
+      "one strand through cone point 3 (order 2)"
+     ],
+     "kernel": "442"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "x1": 1,
+      "x2": 1,
+      "x3": 0
+     },
+     "flips": [
+      "x1",
+      "x2"
+     ],
+     "description": "cone points 4, 4 turn over",
+     "what": {
+      "cones_over": [
+       4,
+       4
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "B4",
+     "alt_notes": [],
+     "alt_needs": [
+      "two strands crossing at cone point 1 (order 4)",
+      "two strands crossing at cone point 2 (order 4)"
+     ],
+     "kernel": "2222"
+    }
+   ],
+   "list": "classical"
+  },
+  {
+   "symbol": "*2222",
+   "geometry": "E",
+   "chi": "0",
+   "handles": 0,
+   "crosscaps": 0,
+   "cones": [],
+   "funnels": 0,
+   "mirrors": [
+    [
+     "2",
+     "2",
+     "2",
+     "2"
+    ]
+   ],
+   "generators": [
+    "e1",
+    "c1.0",
+    "c1.1",
+    "c1.2",
+    "c1.3",
+    "c1.4"
+   ],
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 0,
+    "k": 1,
+    "max(E+k-1,0)": 0,
+    "M": 4
+   },
+   "r": 4,
+   "characters": 16,
+   "nontrivial": 15,
+   "types_nontrivial": 5,
+   "types_by_status": {
+    "A": 5
+   },
+   "characters_by_status": {
+    "A": 15
+   },
+   "trivial_alt": "A",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "e1": 0,
+      "c1.0": 0,
+      "c1.1": 0,
+      "c1.2": 0,
+      "c1.3": 0,
+      "c1.4": 0
+     },
+     "flips": [],
+     "description": "mirror *2222: vertical side 2–2, side 2–2, side 2–2, side 2–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2",
+         "2",
+         "2",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–2",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 2–2",
+          "eps": 0
+         },
+         {
+          "arc": 2,
+          "label": "side 2–2",
+          "eps": 0
+         },
+         {
+          "arc": 3,
+          "label": "side 2–2",
+          "eps": 0
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [
+      "side 2–2 of mirror *2222",
+      "side 2–2 of mirror *2222",
+      "side 2–2 of mirror *2222",
+      "side 2–2 of mirror *2222"
+     ],
+     "alt_needs": [],
+     "kernel": "*2222"
+    },
+    {
+     "trivial": false,
+     "orbit": 4,
+     "rep": {
+      "e1": 0,
+      "c1.0": 0,
+      "c1.1": 0,
+      "c1.2": 0,
+      "c1.3": 1,
+      "c1.4": 0
+     },
+     "flips": [
+      "c1.3"
+     ],
+     "description": "mirror *2222: vertical side 2–2, side 2–2, side 2–2; in-plane axes side 2–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2",
+         "2",
+         "2",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–2",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 2–2",
+          "eps": 0
+         },
+         {
+          "arc": 2,
+          "label": "side 2–2",
+          "eps": 0
+         },
+         {
+          "arc": 3,
+          "label": "side 2–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [
+      "side 2–2 of mirror *2222",
+      "side 2–2 of mirror *2222",
+      "side 2–2 of mirror *2222"
+     ],
+     "alt_needs": [],
+     "kernel": "*2222"
+    },
+    {
+     "trivial": false,
+     "orbit": 4,
+     "rep": {
+      "e1": 0,
+      "c1.0": 0,
+      "c1.1": 0,
+      "c1.2": 1,
+      "c1.3": 1,
+      "c1.4": 0
+     },
+     "flips": [
+      "c1.2",
+      "c1.3"
+     ],
+     "description": "mirror *2222: vertical side 2–2, side 2–2; in-plane axes side 2–2, side 2–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2",
+         "2",
+         "2",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–2",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 2–2",
+          "eps": 0
+         },
+         {
+          "arc": 2,
+          "label": "side 2–2",
+          "eps": 1
+         },
+         {
+          "arc": 3,
+          "label": "side 2–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [
+      "side 2–2 of mirror *2222",
+      "side 2–2 of mirror *2222"
+     ],
+     "alt_needs": [],
+     "kernel": "2*22"
+    },
+    {
+     "trivial": false,
+     "orbit": 2,
+     "rep": {
+      "e1": 0,
+      "c1.0": 0,
+      "c1.1": 1,
+      "c1.2": 0,
+      "c1.3": 1,
+      "c1.4": 0
+     },
+     "flips": [
+      "c1.1",
+      "c1.3"
+     ],
+     "description": "mirror *2222: vertical side 2–2, side 2–2; in-plane axes side 2–2, side 2–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2",
+         "2",
+         "2",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–2",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 2–2",
+          "eps": 1
+         },
+         {
+          "arc": 2,
+          "label": "side 2–2",
+          "eps": 0
+         },
+         {
+          "arc": 3,
+          "label": "side 2–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [
+      "side 2–2 of mirror *2222",
+      "side 2–2 of mirror *2222"
+     ],
+     "alt_needs": [],
+     "kernel": "**"
+    },
+    {
+     "trivial": false,
+     "orbit": 4,
+     "rep": {
+      "e1": 0,
+      "c1.0": 0,
+      "c1.1": 1,
+      "c1.2": 1,
+      "c1.3": 1,
+      "c1.4": 0
+     },
+     "flips": [
+      "c1.1",
+      "c1.2",
+      "c1.3"
+     ],
+     "description": "mirror *2222: vertical side 2–2; in-plane axes side 2–2, side 2–2, side 2–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2",
+         "2",
+         "2",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–2",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 2–2",
+          "eps": 1
+         },
+         {
+          "arc": 2,
+          "label": "side 2–2",
+          "eps": 1
+         },
+         {
+          "arc": 3,
+          "label": "side 2–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [
+      "side 2–2 of mirror *2222"
+     ],
+     "alt_needs": [],
+     "kernel": "22*"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "e1": 0,
+      "c1.0": 1,
+      "c1.1": 1,
+      "c1.2": 1,
+      "c1.3": 1,
+      "c1.4": 1
+     },
+     "flips": [
+      "c1.0",
+      "c1.1",
+      "c1.2",
+      "c1.3",
+      "c1.4"
+     ],
+     "description": "mirror *2222: in-plane axes side 2–2, side 2–2, side 2–2, side 2–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2",
+         "2",
+         "2",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–2",
+          "eps": 1
+         },
+         {
+          "arc": 1,
+          "label": "side 2–2",
+          "eps": 1
+         },
+         {
+          "arc": 2,
+          "label": "side 2–2",
+          "eps": 1
+         },
+         {
+          "arc": 3,
+          "label": "side 2–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "2222"
+    }
+   ],
+   "list": "classical"
+  },
+  {
+   "symbol": "22*",
+   "geometry": "E",
+   "chi": "0",
+   "handles": 0,
+   "crosscaps": 0,
+   "cones": [
+    "2",
+    "2"
+   ],
+   "funnels": 0,
+   "mirrors": [
+    []
+   ],
+   "generators": [
+    "x1",
+    "x2",
+    "e1",
+    "c1.0"
+   ],
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 2,
+    "k": 1,
+    "max(E+k-1,0)": 2,
+    "M": 1
+   },
+   "r": 3,
+   "characters": 8,
+   "nontrivial": 7,
+   "types_nontrivial": 5,
+   "types_by_status": {
+    "A": 1,
+    "B2": 4
+   },
+   "characters_by_status": {
+    "A": 1,
+    "B2": 6
+   },
+   "trivial_alt": "A",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "e1": 0,
+      "c1.0": 0
+     },
+     "flips": [],
+     "description": "the mirror: vertical",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 0
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [
+      "mirror 1"
+     ],
+     "alt_needs": [],
+     "kernel": "22*"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "e1": 0,
+      "c1.0": 1
+     },
+     "flips": [
+      "c1.0"
+     ],
+     "description": "the mirror: an in-plane axis",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "2222"
+    },
+    {
+     "trivial": false,
+     "orbit": 2,
+     "rep": {
+      "x1": 0,
+      "x2": 1,
+      "e1": 1,
+      "c1.0": 0
+     },
+     "flips": [
+      "x2",
+      "e1"
+     ],
+     "description": "cone point 2 turns over; the mirror: vertical; its loop turns over",
+     "what": {
+      "cones_over": [
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 1,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 0
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "B2",
+     "alt_notes": [
+      "mirror 1"
+     ],
+     "alt_needs": [
+      "one strand through cone point 2 (order 2)"
+     ],
+     "kernel": "22*"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "x1": 1,
+      "x2": 1,
+      "e1": 0,
+      "c1.0": 0
+     },
+     "flips": [
+      "x1",
+      "x2"
+     ],
+     "description": "cone points 2, 2 turn over; the mirror: vertical",
+     "what": {
+      "cones_over": [
+       2,
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 0
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "B2",
+     "alt_notes": [
+      "mirror 1"
+     ],
+     "alt_needs": [
+      "one strand through cone point 1 (order 2)",
+      "one strand through cone point 2 (order 2)"
+     ],
+     "kernel": "**"
+    },
+    {
+     "trivial": false,
+     "orbit": 2,
+     "rep": {
+      "x1": 0,
+      "x2": 1,
+      "e1": 1,
+      "c1.0": 1
+     },
+     "flips": [
+      "x2",
+      "e1",
+      "c1.0"
+     ],
+     "description": "cone point 2 turns over; the mirror: an in-plane axis; its loop turns over",
+     "what": {
+      "cones_over": [
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 1,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "B2",
+     "alt_notes": [],
+     "alt_needs": [
+      "one strand through cone point 2 (order 2)"
+     ],
+     "kernel": "22x"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "x1": 1,
+      "x2": 1,
+      "e1": 0,
+      "c1.0": 1
+     },
+     "flips": [
+      "x1",
+      "x2",
+      "c1.0"
+     ],
+     "description": "cone points 2, 2 turn over; the mirror: an in-plane axis",
+     "what": {
+      "cones_over": [
+       2,
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "the mirror",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "B2",
+     "alt_notes": [],
+     "alt_needs": [
+      "one strand through cone point 1 (order 2)",
+      "one strand through cone point 2 (order 2)"
+     ],
+     "kernel": "xx"
+    }
+   ],
+   "list": "classical"
+  },
+  {
+   "symbol": "2*22",
+   "geometry": "E",
+   "chi": "0",
+   "handles": 0,
+   "crosscaps": 0,
+   "cones": [
+    "2"
+   ],
+   "funnels": 0,
+   "mirrors": [
+    [
+     "2",
+     "2"
+    ]
+   ],
+   "generators": [
+    "x1",
+    "e1",
+    "c1.0",
+    "c1.1",
+    "c1.2"
+   ],
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 1,
+    "k": 1,
+    "max(E+k-1,0)": 1,
+    "M": 2
+   },
+   "r": 3,
+   "characters": 8,
+   "nontrivial": 7,
+   "types_nontrivial": 5,
+   "types_by_status": {
+    "A": 2,
+    "B2": 3
+   },
+   "characters_by_status": {
+    "A": 3,
+    "B2": 4
+   },
+   "trivial_alt": "A",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "e1": 0,
+      "c1.0": 0,
+      "c1.1": 0,
+      "c1.2": 0
+     },
+     "flips": [],
+     "description": "mirror *22: vertical side 2–2, side 2–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–2",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 2–2",
+          "eps": 0
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [
+      "side 2–2 of mirror *22",
+      "side 2–2 of mirror *22"
+     ],
+     "alt_needs": [],
+     "kernel": "2*22"
+    },
+    {
+     "trivial": false,
+     "orbit": 2,
+     "rep": {
+      "x1": 0,
+      "e1": 0,
+      "c1.0": 0,
+      "c1.1": 1,
+      "c1.2": 0
+     },
+     "flips": [
+      "c1.1"
+     ],
+     "description": "mirror *22: vertical side 2–2; in-plane axes side 2–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–2",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 2–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [
+      "side 2–2 of mirror *22"
+     ],
+     "alt_needs": [],
+     "kernel": "22*"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "x1": 1,
+      "e1": 1,
+      "c1.0": 0,
+      "c1.1": 0,
+      "c1.2": 0
+     },
+     "flips": [
+      "x1",
+      "e1"
+     ],
+     "description": "cone point 2 turns over; mirror *22: vertical side 2–2, side 2–2; its loop turns over",
+     "what": {
+      "cones_over": [
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2",
+         "2"
+        ],
+        "loop_over": 1,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–2",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 2–2",
+          "eps": 0
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "B2",
+     "alt_notes": [
+      "side 2–2 of mirror *22",
+      "side 2–2 of mirror *22"
+     ],
+     "alt_needs": [
+      "one strand through cone point 1 (order 2)"
+     ],
+     "kernel": "*2222"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "e1": 0,
+      "c1.0": 1,
+      "c1.1": 1,
+      "c1.2": 1
+     },
+     "flips": [
+      "c1.0",
+      "c1.1",
+      "c1.2"
+     ],
+     "description": "mirror *22: in-plane axes side 2–2, side 2–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–2",
+          "eps": 1
+         },
+         {
+          "arc": 1,
+          "label": "side 2–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "2222"
+    },
+    {
+     "trivial": false,
+     "orbit": 2,
+     "rep": {
+      "x1": 1,
+      "e1": 1,
+      "c1.0": 0,
+      "c1.1": 1,
+      "c1.2": 0
+     },
+     "flips": [
+      "x1",
+      "e1",
+      "c1.1"
+     ],
+     "description": "cone point 2 turns over; mirror *22: vertical side 2–2; in-plane axes side 2–2; its loop turns over",
+     "what": {
+      "cones_over": [
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2",
+         "2"
+        ],
+        "loop_over": 1,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–2",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 2–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "B2",
+     "alt_notes": [
+      "side 2–2 of mirror *22"
+     ],
+     "alt_needs": [
+      "one strand through cone point 1 (order 2)"
+     ],
+     "kernel": "*x"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "x1": 1,
+      "e1": 1,
+      "c1.0": 1,
+      "c1.1": 1,
+      "c1.2": 1
+     },
+     "flips": [
+      "x1",
+      "e1",
+      "c1.0",
+      "c1.1",
+      "c1.2"
+     ],
+     "description": "cone point 2 turns over; mirror *22: in-plane axes side 2–2, side 2–2; its loop turns over",
+     "what": {
+      "cones_over": [
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "2",
+         "2"
+        ],
+        "loop_over": 1,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–2",
+          "eps": 1
+         },
+         {
+          "arc": 1,
+          "label": "side 2–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "B2",
+     "alt_notes": [],
+     "alt_needs": [
+      "one strand through cone point 1 (order 2)"
+     ],
+     "kernel": "22x"
+    }
+   ],
+   "list": "classical"
+  },
+  {
+   "symbol": "*432",
+   "geometry": "S",
+   "chi": "1/24",
+   "handles": 0,
+   "crosscaps": 0,
+   "cones": [],
+   "funnels": 0,
+   "mirrors": [
+    [
+     "4",
+     "3",
+     "2"
+    ]
+   ],
+   "generators": [
+    "e1",
+    "c1.0",
+    "c1.1",
+    "c1.2",
+    "c1.3"
+   ],
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 0,
+    "k": 1,
+    "max(E+k-1,0)": 0,
+    "M": 2
+   },
+   "r": 2,
+   "characters": 4,
+   "nontrivial": 3,
+   "types_nontrivial": 3,
+   "types_by_status": {
+    "A": 2,
+    "N": 1
+   },
+   "characters_by_status": {
+    "A": 2,
+    "N": 1
+   },
+   "trivial_alt": "N",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "e1": 0,
+      "c1.0": 0,
+      "c1.1": 0,
+      "c1.2": 0,
+      "c1.3": 0
+     },
+     "flips": [],
+     "description": "mirror *432: vertical side 2–4, side 4–3, side 3–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "4",
+         "3",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–4",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 4–3",
+          "eps": 0
+         },
+         {
+          "arc": 2,
+          "label": "side 3–2",
+          "eps": 0
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "N",
+     "alt_notes": [
+      "side 4–3 of mirror *432 keeps the top on top, so it is a strand, and 3 strands would pass through its corner of order 3",
+      "side 3–2 of mirror *432 keeps the top on top, so it is a strand, and 3 strands would pass through its corner of order 3",
+      "mirror *432: both mirrors at a corner of order 4 keep the top on top: four strands through it"
+     ],
+     "alt_needs": [],
+     "kernel": "*432"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "e1": 0,
+      "c1.0": 0,
+      "c1.1": 1,
+      "c1.2": 1,
+      "c1.3": 0
+     },
+     "flips": [
+      "c1.1",
+      "c1.2"
+     ],
+     "description": "mirror *432: vertical side 2–4; in-plane axes side 4–3, side 3–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "4",
+         "3",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–4",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 4–3",
+          "eps": 1
+         },
+         {
+          "arc": 2,
+          "label": "side 3–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [
+      "side 2–4 of mirror *432"
+     ],
+     "alt_needs": [],
+     "kernel": "3*2"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "e1": 0,
+      "c1.0": 1,
+      "c1.1": 0,
+      "c1.2": 0,
+      "c1.3": 1
+     },
+     "flips": [
+      "c1.0",
+      "c1.3"
+     ],
+     "description": "mirror *432: vertical side 4–3, side 3–2; in-plane axes side 2–4",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "4",
+         "3",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–4",
+          "eps": 1
+         },
+         {
+          "arc": 1,
+          "label": "side 4–3",
+          "eps": 0
+         },
+         {
+          "arc": 2,
+          "label": "side 3–2",
+          "eps": 0
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "N",
+     "alt_notes": [
+      "side 4–3 of mirror *432 keeps the top on top, so it is a strand, and 3 strands would pass through its corner of order 3",
+      "side 3–2 of mirror *432 keeps the top on top, so it is a strand, and 3 strands would pass through its corner of order 3"
+     ],
+     "alt_needs": [],
+     "kernel": "*332"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "e1": 0,
+      "c1.0": 1,
+      "c1.1": 1,
+      "c1.2": 1,
+      "c1.3": 1
+     },
+     "flips": [
+      "c1.0",
+      "c1.1",
+      "c1.2",
+      "c1.3"
+     ],
+     "description": "mirror *432: in-plane axes side 2–4, side 4–3, side 3–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "4",
+         "3",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–4",
+          "eps": 1
+         },
+         {
+          "arc": 1,
+          "label": "side 4–3",
+          "eps": 1
+         },
+         {
+          "arc": 2,
+          "label": "side 3–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "432"
+    }
+   ],
+   "list": "spherical"
+  },
+  {
+   "symbol": "*532",
+   "geometry": "S",
+   "chi": "1/60",
+   "handles": 0,
+   "crosscaps": 0,
+   "cones": [],
+   "funnels": 0,
+   "mirrors": [
+    [
+     "5",
+     "3",
+     "2"
+    ]
+   ],
+   "generators": [
+    "e1",
+    "c1.0",
+    "c1.1",
+    "c1.2",
+    "c1.3"
+   ],
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 0,
+    "k": 1,
+    "max(E+k-1,0)": 0,
+    "M": 1
+   },
+   "r": 1,
+   "characters": 2,
+   "nontrivial": 1,
+   "types_nontrivial": 1,
+   "types_by_status": {
+    "A": 1
+   },
+   "characters_by_status": {
+    "A": 1
+   },
+   "trivial_alt": "N",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "e1": 0,
+      "c1.0": 0,
+      "c1.1": 0,
+      "c1.2": 0,
+      "c1.3": 0
+     },
+     "flips": [],
+     "description": "mirror *532: vertical side 2–5, side 5–3, side 3–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "5",
+         "3",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–5",
+          "eps": 0
+         },
+         {
+          "arc": 1,
+          "label": "side 5–3",
+          "eps": 0
+         },
+         {
+          "arc": 2,
+          "label": "side 3–2",
+          "eps": 0
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "N",
+     "alt_notes": [
+      "side 2–5 of mirror *532 keeps the top on top, so it is a strand, and 5 strands would pass through its corner of order 5",
+      "side 5–3 of mirror *532 keeps the top on top, so it is a strand, and 3 strands would pass through its corner of order 3",
+      "side 5–3 of mirror *532 keeps the top on top, so it is a strand, and 5 strands would pass through its corner of order 5",
+      "side 3–2 of mirror *532 keeps the top on top, so it is a strand, and 3 strands would pass through its corner of order 3"
+     ],
+     "alt_needs": [],
+     "kernel": "*532"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "e1": 0,
+      "c1.0": 1,
+      "c1.1": 1,
+      "c1.2": 1,
+      "c1.3": 1
+     },
+     "flips": [
+      "c1.0",
+      "c1.1",
+      "c1.2",
+      "c1.3"
+     ],
+     "description": "mirror *532: in-plane axes side 2–5, side 5–3, side 3–2",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": [
+       {
+        "corners": [
+         "5",
+         "3",
+         "2"
+        ],
+        "loop_over": 0,
+        "arcs": [
+         {
+          "arc": 0,
+          "label": "side 2–5",
+          "eps": 1
+         },
+         {
+          "arc": 1,
+          "label": "side 5–3",
+          "eps": 1
+         },
+         {
+          "arc": 2,
+          "label": "side 3–2",
+          "eps": 1
+         }
+        ]
+       }
+      ]
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "532"
+    }
+   ],
+   "list": "spherical"
+  },
+  {
+   "symbol": "332",
+   "geometry": "S",
+   "chi": "1/6",
+   "handles": 0,
+   "crosscaps": 0,
+   "cones": [
+    "3",
+    "3",
+    "2"
+   ],
+   "funnels": 0,
+   "mirrors": [],
+   "generators": [
+    "x1",
+    "x2",
+    "x3"
+   ],
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 1,
+    "k": 0,
+    "max(E+k-1,0)": 0,
+    "M": 0
+   },
+   "r": 0,
+   "characters": 1,
+   "nontrivial": 0,
+   "types_nontrivial": 0,
+   "types_by_status": {},
+   "characters_by_status": {},
+   "trivial_alt": "A",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "x3": 0
+     },
+     "flips": [],
+     "description": "nothing turns over",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "332"
+    }
+   ],
+   "list": "spherical"
+  },
+  {
+   "symbol": "22223",
+   "geometry": "H",
+   "chi": "-2/3",
+   "handles": 0,
+   "crosscaps": 0,
+   "cones": [
+    "2",
+    "2",
+    "2",
+    "2",
+    "3"
+   ],
+   "funnels": 0,
+   "mirrors": [],
+   "generators": [
+    "x1",
+    "x2",
+    "x3",
+    "x4",
+    "x5"
+   ],
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 4,
+    "k": 0,
+    "max(E+k-1,0)": 3,
+    "M": 0
+   },
+   "r": 3,
+   "characters": 8,
+   "nontrivial": 7,
+   "types_nontrivial": 2,
+   "types_by_status": {
+    "B2": 2
+   },
+   "characters_by_status": {
+    "B2": 7
+   },
+   "trivial_alt": "A",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "x3": 0,
+      "x4": 0,
+      "x5": 0
+     },
+     "flips": [],
+     "description": "nothing turns over",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "22223"
+    },
+    {
+     "trivial": false,
+     "orbit": 6,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "x3": 1,
+      "x4": 1,
+      "x5": 0
+     },
+     "flips": [
+      "x3",
+      "x4"
+     ],
+     "description": "cone points 2, 2 turn over",
+     "what": {
+      "cones_over": [
+       2,
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "B2",
+     "alt_notes": [],
+     "alt_needs": [
+      "one strand through cone point 3 (order 2)",
+      "one strand through cone point 4 (order 2)"
+     ],
+     "kernel": "222233"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "x1": 1,
+      "x2": 1,
+      "x3": 1,
+      "x4": 1,
+      "x5": 0
+     },
+     "flips": [
+      "x1",
+      "x2",
+      "x3",
+      "x4"
+     ],
+     "description": "cone points 2, 2, 2, 2 turn over",
+     "what": {
+      "cones_over": [
+       2,
+       2,
+       2,
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "B2",
+     "alt_notes": [],
+     "alt_needs": [
+      "one strand through cone point 1 (order 2)",
+      "one strand through cone point 2 (order 2)",
+      "one strand through cone point 3 (order 2)",
+      "one strand through cone point 4 (order 2)"
+     ],
+     "kernel": "o33"
+    }
+   ],
+   "list": "hidden"
+  },
+  {
+   "symbol": "2226",
+   "geometry": "H",
+   "chi": "-1/3",
+   "handles": 0,
+   "crosscaps": 0,
+   "cones": [
+    "2",
+    "2",
+    "2",
+    "6"
+   ],
+   "funnels": 0,
+   "mirrors": [],
+   "generators": [
+    "x1",
+    "x2",
+    "x3",
+    "x4"
+   ],
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 4,
+    "k": 0,
+    "max(E+k-1,0)": 3,
+    "M": 0
+   },
+   "r": 3,
+   "characters": 8,
+   "nontrivial": 7,
+   "types_nontrivial": 3,
+   "types_by_status": {
+    "N": 2,
+    "B2": 1
+   },
+   "characters_by_status": {
+    "N": 4,
+    "B2": 3
+   },
+   "trivial_alt": "A",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "x3": 0,
+      "x4": 0
+     },
+     "flips": [],
+     "description": "nothing turns over",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "2226"
+    },
+    {
+     "trivial": false,
+     "orbit": 3,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "x3": 1,
+      "x4": 1
+     },
+     "flips": [
+      "x3",
+      "x4"
+     ],
+     "description": "cone points 2, 6 turn over",
+     "what": {
+      "cones_over": [
+       2,
+       6
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "N",
+     "alt_notes": [
+      "cone point 4 of order 6 turns the fabric over: 3 strands would pass through it"
+     ],
+     "alt_needs": [
+      "one strand through cone point 3 (order 2)"
+     ],
+     "kernel": "22223"
+    },
+    {
+     "trivial": false,
+     "orbit": 3,
+     "rep": {
+      "x1": 0,
+      "x2": 1,
+      "x3": 1,
+      "x4": 0
+     },
+     "flips": [
+      "x2",
+      "x3"
+     ],
+     "description": "cone points 2, 2 turn over",
+     "what": {
+      "cones_over": [
+       2,
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "B2",
+     "alt_notes": [],
+     "alt_needs": [
+      "one strand through cone point 2 (order 2)",
+      "one strand through cone point 3 (order 2)"
+     ],
+     "kernel": "2266"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "x1": 1,
+      "x2": 1,
+      "x3": 1,
+      "x4": 1
+     },
+     "flips": [
+      "x1",
+      "x2",
+      "x3",
+      "x4"
+     ],
+     "description": "cone points 2, 2, 2, 6 turn over",
+     "what": {
+      "cones_over": [
+       2,
+       2,
+       2,
+       6
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "N",
+     "alt_notes": [
+      "cone point 4 of order 6 turns the fabric over: 3 strands would pass through it"
+     ],
+     "alt_needs": [
+      "one strand through cone point 1 (order 2)",
+      "one strand through cone point 2 (order 2)",
+      "one strand through cone point 3 (order 2)"
+     ],
+     "kernel": "o3"
+    }
+   ],
+   "list": "hidden"
+  },
+  {
+   "symbol": "222222",
+   "geometry": "H",
+   "chi": "-1",
+   "handles": 0,
+   "crosscaps": 0,
+   "cones": [
+    "2",
+    "2",
+    "2",
+    "2",
+    "2",
+    "2"
+   ],
+   "funnels": 0,
+   "mirrors": [],
+   "generators": [
+    "x1",
+    "x2",
+    "x3",
+    "x4",
+    "x5",
+    "x6"
+   ],
+   "formula_terms": {
+    "2h": 0,
+    "c": 0,
+    "E": 6,
+    "k": 0,
+    "max(E+k-1,0)": 5,
+    "M": 0
+   },
+   "r": 5,
+   "characters": 32,
+   "nontrivial": 31,
+   "types_nontrivial": 3,
+   "types_by_status": {
+    "B2": 3
+   },
+   "characters_by_status": {
+    "B2": 31
+   },
+   "trivial_alt": "A",
+   "types": [
+    {
+     "trivial": true,
+     "orbit": 1,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "x3": 0,
+      "x4": 0,
+      "x5": 0,
+      "x6": 0
+     },
+     "flips": [],
+     "description": "nothing turns over",
+     "what": {
+      "cones_over": [],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "A",
+     "alt_notes": [],
+     "alt_needs": [],
+     "kernel": "222222"
+    },
+    {
+     "trivial": false,
+     "orbit": 15,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "x3": 0,
+      "x4": 0,
+      "x5": 1,
+      "x6": 1
+     },
+     "flips": [
+      "x5",
+      "x6"
+     ],
+     "description": "cone points 2, 2 turn over",
+     "what": {
+      "cones_over": [
+       2,
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "B2",
+     "alt_notes": [],
+     "alt_needs": [
+      "one strand through cone point 5 (order 2)",
+      "one strand through cone point 6 (order 2)"
+     ],
+     "kernel": "22222222"
+    },
+    {
+     "trivial": false,
+     "orbit": 15,
+     "rep": {
+      "x1": 0,
+      "x2": 0,
+      "x3": 1,
+      "x4": 1,
+      "x5": 1,
+      "x6": 1
+     },
+     "flips": [
+      "x3",
+      "x4",
+      "x5",
+      "x6"
+     ],
+     "description": "cone points 2, 2, 2, 2 turn over",
+     "what": {
+      "cones_over": [
+       2,
+       2,
+       2,
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "B2",
+     "alt_notes": [],
+     "alt_needs": [
+      "one strand through cone point 3 (order 2)",
+      "one strand through cone point 4 (order 2)",
+      "one strand through cone point 5 (order 2)",
+      "one strand through cone point 6 (order 2)"
+     ],
+     "kernel": "o2222"
+    },
+    {
+     "trivial": false,
+     "orbit": 1,
+     "rep": {
+      "x1": 1,
+      "x2": 1,
+      "x3": 1,
+      "x4": 1,
+      "x5": 1,
+      "x6": 1
+     },
+     "flips": [
+      "x1",
+      "x2",
+      "x3",
+      "x4",
+      "x5",
+      "x6"
+     ],
+     "description": "cone points 2, 2, 2, 2, 2, 2 turn over",
+     "what": {
+      "cones_over": [
+       2,
+       2,
+       2,
+       2,
+       2,
+       2
+      ],
+      "cusps_over": 0,
+      "funnels_over": 0,
+      "handles": [],
+      "crosscaps": [],
+      "mirrors": []
+     },
+     "alt": "B2",
+     "alt_notes": [],
+     "alt_needs": [
+      "one strand through cone point 1 (order 2)",
+      "one strand through cone point 2 (order 2)",
+      "one strand through cone point 3 (order 2)",
+      "one strand through cone point 4 (order 2)",
+      "one strand through cone point 5 (order 2)",
+      "one strand through cone point 6 (order 2)"
+     ],
+     "kernel": "oo"
+    }
+   ],
+   "list": "hidden"
+  }
+ ],
+ "flat_search": {
+  "shadows_tried": 41176,
+  "double_point_shadows": 22959,
+  "contradictions": [],
+  "not_found": []
+ },
+ "checks": {
+  "test_rank.json": {
+   "symbols": 456624,
+   "disagreements": 0,
+   "by_rank": {
+    "0": 20,
+    "1": 192,
+    "2": 1172,
+    "3": 4624,
+    "4": 13060,
+    "5": 27564,
+    "6": 45768,
+    "7": 61500,
+    "8": 70116,
+    "9": 70232,
+    "10": 62636,
+    "11": 48416,
+    "12": 30300,
+    "13": 14408,
+    "14": 4820,
+    "15": 1244,
+    "16": 412,
+    "17": 120,
+    "18": 20
+   },
+   "finite": [
+    {
+     "symbol": "*432",
+     "order": 48,
+     "r_from_matrices": 2,
+     "r_formula": 2
+    },
+    {
+     "symbol": "432",
+     "order": 24,
+     "r_from_matrices": 1,
+     "r_formula": 1
+    },
+    {
+     "symbol": "*332",
+     "order": 24,
+     "r_from_matrices": 1,
+     "r_formula": 1
+    },
+    {
+     "symbol": "332",
+     "order": 12,
+     "r_from_matrices": 0,
+     "r_formula": 0
+    },
+    {
+     "symbol": "3*2",
+     "order": 24,
+     "r_from_matrices": 1,
+     "r_formula": 1
+    }
+   ]
+  },
+  "test_kernel.json": {
+   "named": 101,
+   "symbols": 2034,
+   "characters": 34714,
+   "generated_family_size": 5552,
+   "whole_family_done": false,
+   "failures": 0,
+   "types_not_certified": []
+  },
+  "test_kernel_full.json": {
+   "named": 101,
+   "symbols": 5653,
+   "characters": 117946,
+   "generated_family_size": 5552,
+   "whole_family_done": true,
+   "failures": 0,
+   "types_not_certified": []
+  }
+ }
+}

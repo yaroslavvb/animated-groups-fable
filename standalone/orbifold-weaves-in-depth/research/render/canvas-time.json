@@ -1,0 +1,76 @@
+{
+ "a-2345": {
+  "size": 600,
+  "canvasPx": 1200,
+  "bands": 186,
+  "patched": 69,
+  "fills": 11,
+  "paths": 528,
+  "arcs": 2436,
+  "layoutPileMs": 1.15,
+  "layoutWeaveMs": 3.1,
+  "paintPileMs": 13.96,
+  "paintWeaveMs": 18.14,
+  "framesPile": {
+   "frameMs": 17.08,
+   "scriptMs": 1.6
+  },
+  "framesWeave": {
+   "frameMs": 18.75,
+   "scriptMs": 3.58
+  },
+  "canvasAgainstSvg": {
+   "pixels": 1440000,
+   "over8": 20694,
+   "over32": 2585,
+   "worst": 137
+  },
+  "curvesAgainstArcs": {
+   "pixels": 1440000,
+   "over8": 33295,
+   "over32": 5347,
+   "worst": 122
+  },
+  "bytes": {
+   "arcs": 95062,
+   "curves": 184461
+  }
+ },
+ "e-3333": {
+  "size": 1200,
+  "canvasPx": 2400,
+  "bands": 422,
+  "patched": 176,
+  "fills": 11,
+  "paths": 1246,
+  "arcs": 6012,
+  "layoutPileMs": 2.83,
+  "layoutWeaveMs": 8.11,
+  "paintPileMs": 43.2,
+  "paintWeaveMs": 52.1,
+  "framesPile": {
+   "frameMs": 57.5,
+   "scriptMs": 6.39
+  },
+  "framesWeave": {
+   "frameMs": 76.04,
+   "scriptMs": 16.05
+  },
+  "canvasAgainstSvg": {
+   "pixels": 5760000,
+   "over8": 53350,
+   "over32": 6607,
+   "worst": 123
+  },
+  "curvesAgainstArcs": {
+   "pixels": 5760000,
+   "over8": 87344,
+   "over32": 12037,
+   "worst": 128
+  },
+  "bytes": {
+   "arcs": 237234,
+   "curves": 460432
+  }
+ }
+}

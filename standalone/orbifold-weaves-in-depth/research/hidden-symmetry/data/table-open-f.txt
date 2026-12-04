@@ -1,0 +1,10 @@
+k=33ff&p=01c.cab&c=2.1_0_1_m0/2.1_0_2_m1/4.08737_-0.29295_3  seed 1  state k=33ff&p=01c.cab&c=2.1_0_1_m0/2.1_0_2_m1/4.08737_-0.29295_3
+  covering radius more than 2.7 (the Dirichlet domain of the middle is not bounded within it; its crossing places reach to NaN), flags tried within 2.7, lines listed within 7.65
+  classes in sight 7: 0:2.100[00]  1:2.100[00]  2:3.546[10]  3:4.019[10]  4:4.087[00]  5:6.578[11]  6:7.024[01]
+  lines 1569; places where lines cross, per fundamental domain: 24 {"2":22,"3":2} (by number of lines through); of them {"hiddenCentre":2,"conePoint":0,"neither":22}; with 3 lines or more: {"hiddenCentre":2,"conePoint":0,"neither":0}
+  symmetries found 9 (each tested on >= 27 lines within 2.2): {"id":1,"turn 180.0":2,"slide":4,"turn 120.0":2}
+  INDEX of the surface's group in the lines' symmetry group: 2 (of its rotation subgroup in the lines' rotation group: 2)   cosets: id,turn120 | turn180,slide   every class to itself: false   cone points kept: true
+  hidden half-turn centres per fundamental domain: 2; other hidden turns (degrees: orbits): {}
+     centre (-0.13411, 0.20232) d=0.4953 coset 1  classes through it [2,3,6] (3 lines)  P3→Q3 Q3→P3
+     centre (0.31165, -0.47017) d=1.2776 coset 1  classes through it [2,3,6] (3 lines)  P3→Q3 Q3→P3
+  (0.2 s)

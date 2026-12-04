@@ -1,0 +1,18 @@
+237  seed 1  state k=237&p=012&c=
+  covering radius 0.359, flags tried within 0.419, lines listed within 3.087
+  classes in sight 2: 0:0.984[*10|segment]  1:1.736[*11|segment]
+  lines 193; places where lines cross, per fundamental domain: 2 {"2":1,"4":1} (by number of lines through); of them {"hiddenCentre":0,"conePoint":1,"neither":1}; with 3 lines or more: {"hiddenCentre":0,"conePoint":1,"neither":0}
+  symmetries found 6 (each tested on >= 82 lines within 2.2): {"id":1,"reversing mirror":3,"turn 51.4":2}
+  INDEX of the surface's group in the lines' symmetry group: 2 (of its rotation subgroup in the lines' rotation group: 1)   cosets: id,turn51 | rev-mirror   every class to itself: true   cone points kept: true
+  (the list of hidden centres may be short: the tiles the search may use do not reach far enough for this surface)
+  hidden half-turn centres per fundamental domain: 0; other hidden turns (degrees: orbits): {}
+  (0.3 s)
+23i  seed 1  state k=23i&p=012&c=
+  covering radius more than 2.7 (the Dirichlet domain of the middle is not bounded within it; its crossing places reach to NaN), flags tried within 2.7, lines listed within 7.65
+  classes in sight 5: 0:1.925[*0x|segment]  1:2.634[1*x|segment]  2:3.134[01x|nonsep]  3:3.525[10x|nonsep]  4:3.525[*0x|segment]
+  lines 24109; places where lines cross, per fundamental domain: 41 {"2":35,"3":4,"4":2} (by number of lines through); of them {"hiddenCentre":0,"conePoint":2,"neither":39}; with 3 lines or more: {"hiddenCentre":0,"conePoint":2,"neither":4}
+  symmetries found 88 (each tested on >= 114 lines within 2.2): {"id":1,"reversing mirror":16,"slide":12,"para":20,"reversing glide":26,"turn 120.0":8,"turn 180.0":5}
+  INDEX of the surface's group in the lines' symmetry group: 2 (of its rotation subgroup in the lines' rotation group: 1)   cosets: id,slide,para,turn120,turn180 | rev-mirror,rev-glide   every class to itself: true   cone points kept: true
+  (the list of hidden centres may be short: the tiles the search may use do not reach far enough for this surface)
+  hidden half-turn centres per fundamental domain: 0; other hidden turns (degrees: orbits): {}
+  (27.5 s)

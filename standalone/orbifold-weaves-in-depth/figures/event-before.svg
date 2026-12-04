@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 360" role="img" aria-label="A magnified window of 2345 just before a triple point: three strands, blue and two vermilion, woven alternately round a small triangle, each over the next in a cycle, with the three crossings ringed.">
+<defs><clipPath id="evb"><rect x="1" y="1" width="358" height="358" rx="14"/></clipPath></defs>
+<rect x="1" y="1" width="358" height="358" rx="14" fill="#f3faf8"/>
+<g clip-path="url(#evb)">
+<path fill="#f3faf8" d="M867.44 410.31L-542.18 116.09L-537.25 92.49L872.37 386.72Z"/>
+<path fill="#123d5a" d="M867.85 408.36L-541.77 114.13L-537.66 94.45L871.96 388.68Z"/>
+<path fill="#0072B2" d="M868.37 405.86L-541.25 111.63L-538.18 96.95L871.44 391.18Z"/>
+<path fill="#f3faf8" d="M-500.7 414.93L852.46 -77.58L860.7 -54.93L-492.46 437.58Z"/>
+<path fill="#633616" d="M-500.02 416.81L853.14 -75.7L860.02 -56.81L-493.14 435.7Z"/>
+<path fill="#D55E00" d="M-499.14 419.21L854.01 -73.3L859.14 -59.21L-494.01 433.3Z"/>
+<path fill="#f3faf8" d="M483.37 833.08L-145.05 -462.56L-123.37 -473.08L505.05 822.56Z"/>
+<path fill="#633616" d="M485.17 832.21L-143.25 -463.43L-125.17 -472.21L503.25 823.43Z"/>
+<path fill="#D55E00" d="M487.46 831.09L-140.96 -464.55L-127.46 -471.09L500.96 824.55Z"/>
+<path fill="#f3faf8" d="M210.72 273.24L242.99 279.97L229.71 252.58L197.43 245.84Z"/>
+<path fill="#123d5a" d="M207.14 270.45L244.36 278.22L233.28 255.37L196.06 247.6Z"/>
+<path fill="#0072B2" d="M205.74 267.55L242.96 275.32L234.69 258.27L197.47 250.5Z"/>
+<path fill="none" stroke="#f3faf8" stroke-width="4.4" d="M79.89 227.36a30 30 0 1 1 -60 0a30 30 0 1 1 60 0ZM250.21 262.91a30 30 0 1 1 -60 0a30 30 0 1 1 60 0ZM210 180a30 30 0 1 1 -60 0a30 30 0 1 1 60 0Z"/>
+<path fill="none" stroke="#22222a" stroke-width="2.2" d="M79.89 227.36a30 30 0 1 1 -60 0a30 30 0 1 1 60 0ZM250.21 262.91a30 30 0 1 1 -60 0a30 30 0 1 1 60 0ZM210 180a30 30 0 1 1 -60 0a30 30 0 1 1 60 0Z"/>
+</g>
+<rect x="1" y="1" width="358" height="358" rx="14" fill="none" stroke="#7d8a87" stroke-width="1.2" stroke-dasharray="6 4"/>
+</svg>

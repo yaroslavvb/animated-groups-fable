@@ -1,0 +1,279 @@
+oo  seed 4  state k=oo&p=aAc.cbB&c=1.82339_0.28331_1_o0/2.12445_-0.12433_2_o1/4.2_0.03634_3
+  covering radius 2.453, flags tried within 2.513, lines listed within 8.275
+  classes in sight 7: 0:1.823[|nonsep]  1:2.124[|nonsep]  2:2.129[|nonsep]  3:2.509[|nonsep]  4:2.891[|nonsep]  5:3.003[|nonsep]  6:3.452[|nonsep]
+  lines 5606; places where lines cross, per fundamental domain: 6 {"2":4,"3":2} (by number of lines through); of them {"hiddenCentre":6,"conePoint":0,"neither":0}; with 3 lines or more: {"hiddenCentre":2,"conePoint":0,"neither":0}
+  symmetries found 6 (each tested on >= 34 lines within 3.2): {"id":1,"turn 180.0":3,"slide":2}
+  INDEX of the surface's group in the lines' symmetry group: 2 (of its rotation subgroup in the lines' rotation group: 2)   cosets: id,slide | turn180   every class to itself: true   cone points kept: true
+  hidden half-turn centres per fundamental domain: 6; other hidden turns (degrees: orbits): {}
+     centre (0, 0) d=0 coset 1  classes through it [3,4] (2 lines)  
+     centre (-0.56622, 0.24899) d=1.4453 coset 1  classes through it [0,4] (2 lines)  
+     centre (-0.55296, -0.05884) d=1.2543 coset 1  classes through it [0,3] (2 lines)  
+     centre (-0.34074, -0.7519) d=2.3477 coset 1  classes through it [1,5,6] (3 lines)  
+     centre (0.00586, -0.77508) d=2.066 coset 1  classes through it [2,5,6] (3 lines)  
+     centre (-0.18206, -0.81736) d=2.4248 coset 1  classes through it [1,2] (2 lines)  
+  (0.8 s)
+oo  seed 5  state k=oo&p=aAc.cbB&c=1.84522_0.21788_1_o0/2.07568_0.16521_2_o1/4.2_-0.3259_3
+  covering radius 2.534, flags tried within 2.594, lines listed within 8.439
+  classes in sight 6: 0:1.845[|nonsep]  1:2.076[|nonsep]  2:2.193[|nonsep]  3:2.453[|nonsep]  4:2.945[|nonsep]  5:2.958[|nonsep]
+  lines 5290; places where lines cross, per fundamental domain: 6 {"2":6} (by number of lines through); of them {"hiddenCentre":6,"conePoint":0,"neither":0}; with 3 lines or more: {"hiddenCentre":0,"conePoint":0,"neither":0}
+  symmetries found 6 (each tested on >= 26 lines within 3.2): {"id":1,"turn 180.0":3,"slide":2}
+  INDEX of the surface's group in the lines' symmetry group: 2 (of its rotation subgroup in the lines' rotation group: 2)   cosets: id,slide | turn180   every class to itself: true   cone points kept: true
+  hidden half-turn centres per fundamental domain: 6; other hidden turns (degrees: orbits): {}
+     centre (0, 0) d=0 coset 1  classes through it [3,5] (2 lines)  
+     centre (0.54536, 0.03422) d=1.2266 coset 1  classes through it [0,3] (2 lines)  
+     centre (0.56481, -0.27635) d=1.4788 coset 1  classes through it [0,5] (2 lines)  
+     centre (-0.17599, 0.78375) d=2.2155 coset 1  classes through it [2,4] (2 lines)  
+     centre (0.29711, 0.79916) d=2.5312 coset 1  classes through it [1,2] (2 lines)  
+     centre (-0.12245, -0.77231) d=2.1008 coset 1  classes through it [1,4] (2 lines)  
+  (0.7 s)
+oo  seed 6  state k=oo&p=aAc.cbB&c=1.86705_0.15246_1_o0/2.02691_-0.24525_2_o1/2.87184_0.01187_3
+  covering radius more than 3 (the Dirichlet domain of the middle is not bounded within it; its crossing places reach to 1.016), flags tried within 3, lines listed within 9.25
+  classes in sight 9: 0:1.867[|nonsep]  1:1.931[|nonsep]  2:2.027[|nonsep]  3:2.033[|nonsep]  4:2.521[|nonsep]  5:2.698[|nonsep]  6:2.872[]  7:3.161[|nonsep]  8:3.364[|nonsep]
+  lines 18514; places where lines cross, per fundamental domain: 3 {"2":1,"3":2} (by number of lines through); of them {"hiddenCentre":3,"conePoint":0,"neither":0}; with 3 lines or more: {"hiddenCentre":2,"conePoint":0,"neither":0}
+  symmetries found 10 (each tested on >= 42 lines within 3.2): {"slide":4,"turn 180.0":5,"id":1}
+  INDEX of the surface's group in the lines' symmetry group: 2 (of its rotation subgroup in the lines' rotation group: 2)   cosets: slide,id | turn180   every class to itself: true   cone points kept: true
+  (the list of hidden centres may be short: the tiles the search may use do not reach far enough for this surface)
+  hidden half-turn centres per fundamental domain: 3; other hidden turns (degrees: orbits): {}
+     centre (0.34523, 0.31683) d=1.0165 coset 1  classes through it [3,5,7] (3 lines)  
+     centre (0, 0) d=0 coset 1  classes through it [0,3] (2 lines)  
+     centre (-0.23045, 0.36963) d=0.9335 coset 1  classes through it [0,5,7] (3 lines)  
+  (3.5 s)
+oo  seed 7  state k=oo&p=aAc.cbB&c=1.88888_0.08704_1_o0/1.97814_0.04429_2_o1/3.08525_0.34964_3
+  covering radius more than 3 (the Dirichlet domain of the middle is not bounded within it; its crossing places reach to 1.022), flags tried within 3, lines listed within 9.25
+  classes in sight 9: 0:1.889[|nonsep]  1:1.947[|nonsep]  2:1.978[|nonsep]  3:2.044[|nonsep]  4:2.833[|nonsep]  5:2.889[|nonsep]  6:3.036[|nonsep]  7:3.085[]  8:3.101[|nonsep]
+  lines 18916; places where lines cross, per fundamental domain: 3 {"2":1,"3":2} (by number of lines through); of them {"hiddenCentre":3,"conePoint":0,"neither":0}; with 3 lines or more: {"hiddenCentre":2,"conePoint":0,"neither":0}
+  symmetries found 10 (each tested on >= 48 lines within 3.2): {"id":1,"turn 180.0":5,"slide":4}
+  INDEX of the surface's group in the lines' symmetry group: 2 (of its rotation subgroup in the lines' rotation group: 2)   cosets: id,slide | turn180   every class to itself: true   cone points kept: true
+  (the list of hidden centres may be short: the tiles the search may use do not reach far enough for this surface)
+  hidden half-turn centres per fundamental domain: 3; other hidden turns (degrees: orbits): {}
+     centre (0, 0) d=0 coset 1  classes through it [0,3] (2 lines)  
+     centre (-0.39526, -0.25572) d=1.0221 coset 1  classes through it [3,4,8] (3 lines)  
+     centre (0.19833, -0.39276) d=0.9444 coset 1  classes through it [0,4,8] (3 lines)  
+  (3.6 s)
+oo  seed 8  state k=oo&p=aAc.cbB&c=1.91071_0.02162_1_o0/1.92937_0.33383_2_o1/3.29867_-0.01259_3
+  covering radius more than 3 (the Dirichlet domain of the middle is not bounded within it; its crossing places reach to 2.966), flags tried within 3, lines listed within 9.25
+  classes in sight 9: 0:1.911[|nonsep]  1:1.929[|nonsep]  2:2.068[|nonsep]  3:2.178[|nonsep]  4:2.524[|nonsep]  5:2.976[|nonsep]  6:3.044[|nonsep]  7:3.299[]  8:3.569[|nonsep]
+  lines 19484; places where lines cross, per fundamental domain: 4 {"2":1,"3":3} (by number of lines through); of them {"hiddenCentre":4,"conePoint":0,"neither":0}; with 3 lines or more: {"hiddenCentre":3,"conePoint":0,"neither":0}
+  symmetries found 10 (each tested on >= 44 lines within 3.2): {"slide":4,"turn 180.0":5,"id":1}
+  INDEX of the surface's group in the lines' symmetry group: 2 (of its rotation subgroup in the lines' rotation group: 2)   cosets: slide,id | turn180   every class to itself: true   cone points kept: true
+  (the list of hidden centres may be short: the tiles the search may use do not reach far enough for this surface)
+  hidden half-turn centres per fundamental domain: 4; other hidden turns (degrees: orbits): {}
+     centre (-0.43456, -0.19266) d=1.0339 coset 1  classes through it [2,5,6] (3 lines)  
+     centre (0, 0) d=0 coset 1  classes through it [0,2] (2 lines)  
+     centre (0.16923, -0.4109) d=0.9554 coset 1  classes through it [0,5,6] (3 lines)  
+     centre (0.86727, -0.24787) d=2.9656 coset 1  classes through it [3,4,8] (3 lines)  
+  (3.8 s)
+oo  seed 9  state k=oo&p=aAc.cbB&c=1.93255_-0.04381_1_o0/1.88059_-0.07663_2_o1/3.51208_0.32518_3
+  covering radius more than 3 (the Dirichlet domain of the middle is not bounded within it; its crossing places reach to 2.884), flags tried within 3, lines listed within 9.25
+  classes in sight 9: 0:1.881[|nonsep]  1:1.933[|nonsep]  2:2.104[|nonsep]  3:2.164[|nonsep]  4:2.949[|nonsep]  5:2.989[|nonsep]  6:3.127[|nonsep]  7:3.181[|nonsep]  8:3.512[]
+  lines 19920; places where lines cross, per fundamental domain: 5 {"2":1,"3":4} (by number of lines through); of them {"hiddenCentre":5,"conePoint":0,"neither":0}; with 3 lines or more: {"hiddenCentre":4,"conePoint":0,"neither":0}
+  symmetries found 10 (each tested on >= 50 lines within 3.2): {"slide":4,"turn 180.0":5,"id":1}
+  INDEX of the surface's group in the lines' symmetry group: 2 (of its rotation subgroup in the lines' rotation group: 2)   cosets: slide,id | turn180   every class to itself: true   cone points kept: true
+  (the list of hidden centres may be short: the tiles the search may use do not reach far enough for this surface)
+  hidden half-turn centres per fundamental domain: 5; other hidden turns (degrees: orbits): {}
+     centre (0.46453, 0.12994) d=1.0521 coset 1  classes through it [2,5,6] (3 lines)  
+     centre (0, 0) d=0 coset 1  classes through it [1,2] (2 lines)  
+     centre (-0.14406, 0.425) d=0.9663 coset 1  classes through it [1,5,6] (3 lines)  
+     centre (0.78172, -0.425) d=2.8417 coset 1  classes through it [3,4,7] (3 lines)  
+     centre (0.47817, 0.75551) d=2.8841 coset 1  classes through it [0,4,7] (3 lines)  
+  (3.2 s)
+oo  seed 10  state k=oo&p=aAc.cbB&c=1.95438_-0.10923_1_o0/1.83182_0.21292_2_o1/3.7255_-0.03706_3
+  covering radius more than 3 (the Dirichlet domain of the middle is not bounded within it; its crossing places reach to 2.963), flags tried within 3, lines listed within 9.25
+  classes in sight 8: 0:1.832[|nonsep]  1:1.954[|nonsep]  2:2.154[|nonsep]  3:2.319[|nonsep]  4:2.834[|nonsep]  5:2.936[|nonsep]  6:3.287[|nonsep]  7:3.447[|nonsep]
+  lines 17318; places where lines cross, per fundamental domain: 6 {"2":2,"3":4} (by number of lines through); of them {"hiddenCentre":6,"conePoint":0,"neither":0}; with 3 lines or more: {"hiddenCentre":4,"conePoint":0,"neither":0}
+  symmetries found 10 (each tested on >= 44 lines within 3.2): {"slide":4,"turn 180.0":5,"id":1}
+  INDEX of the surface's group in the lines' symmetry group: 2 (of its rotation subgroup in the lines' rotation group: 2)   cosets: slide,id | turn180   every class to itself: true   cone points kept: true
+  (the list of hidden centres may be short: the tiles the search may use do not reach far enough for this surface)
+  hidden half-turn centres per fundamental domain: 6; other hidden turns (degrees: orbits): {}
+     centre (0.4869, 0.06921) d=1.0768 coset 1  classes through it [2,5,6] (3 lines)  
+     centre (0, 0) d=0 coset 1  classes through it [1,2] (2 lines)  
+     centre (-0.12341, 0.43597) d=0.9772 coset 1  classes through it [1,5,6] (3 lines)  
+     centre (-0.6071, -0.63463) d=2.7362 coset 1  classes through it [3,4,7] (3 lines)  
+     centre (-0.43902, -0.76965) d=2.8065 coset 1  classes through it [0,4,7] (3 lines)  
+     centre (0.52634, 0.73219) d=2.9629 coset 1  classes through it [0,3] (2 lines)  
+  (2.7 s)
+oo  seed 11  state k=oo&p=aAc.cbB&c=1.97621_-0.17465_1_o0/1.78305_-0.19754_2_o1/3.93892_0.30071_3
+  covering radius 2.63, flags tried within 2.69, lines listed within 8.629
+  classes in sight 6: 0:1.783[|nonsep]  1:1.976[|nonsep]  2:2.216[|nonsep]  3:2.431[|nonsep]  4:2.887[|nonsep]  5:2.938[|nonsep]
+  lines 6378; places where lines cross, per fundamental domain: 6 {"2":6} (by number of lines through); of them {"hiddenCentre":6,"conePoint":0,"neither":0}; with 3 lines or more: {"hiddenCentre":0,"conePoint":0,"neither":0}
+  symmetries found 6 (each tested on >= 26 lines within 3.2): {"id":1,"turn 180.0":3,"slide":2}
+  INDEX of the surface's group in the lines' symmetry group: 2 (of its rotation subgroup in the lines' rotation group: 2)   cosets: id,slide | turn180   every class to itself: true   cone points kept: true
+  hidden half-turn centres per fundamental domain: 6; other hidden turns (degrees: orbits): {}
+     centre (0, 0) d=0 coset 1  classes through it [2,4] (2 lines)  
+     centre (0.49358, -0.0998) d=1.1082 coset 1  classes through it [1,2] (2 lines)  
+     centre (0.569, 0.24133) d=1.4437 coset 1  classes through it [1,4] (2 lines)  
+     centre (0.27994, 0.77204) d=2.3211 coset 1  classes through it [3,5] (2 lines)  
+     centre (0.0264, 0.82441) d=2.3435 coset 1  classes through it [0,5] (2 lines)  
+     centre (-0.10028, 0.85821) d=2.6182 coset 1  classes through it [0,3] (2 lines)  
+  (0.7 s)
+oo  seed 12  state k=oo&p=aAc.cbB&c=1.99804_-0.24007_1_o0/1.73428_0.092_2_o1/4.15233_-0.06152_3
+  covering radius 2.596, flags tried within 2.656, lines listed within 8.562
+  classes in sight 6: 0:1.734[|nonsep]  1:1.998[|nonsep]  2:2.292[|nonsep]  3:2.528[|nonsep]  4:2.843[|nonsep]  5:3.157[|nonsep]
+  lines 6060; places where lines cross, per fundamental domain: 6 {"2":6} (by number of lines through); of them {"hiddenCentre":6,"conePoint":0,"neither":0}; with 3 lines or more: {"hiddenCentre":0,"conePoint":0,"neither":0}
+  symmetries found 6 (each tested on >= 26 lines within 3.2): {"id":1,"turn 180.0":3,"slide":2}
+  INDEX of the surface's group in the lines' symmetry group: 2 (of its rotation subgroup in the lines' rotation group: 2)   cosets: id,slide | turn180   every class to itself: true   cone points kept: true
+  hidden half-turn centres per fundamental domain: 6; other hidden turns (degrees: orbits): {}
+     centre (0, 0) d=0 coset 1  classes through it [2,4] (2 lines)  
+     centre (0.49457, -0.15253) d=1.146 coset 1  classes through it [1,2] (2 lines)  
+     centre (0.58102, 0.18927) d=1.4213 coset 1  classes through it [1,4] (2 lines)  
+     centre (0.17586, 0.7497) d=2.0409 coset 1  classes through it [3,5] (2 lines)  
+     centre (0.01917, -0.85628) d=2.5601 coset 1  classes through it [0,3] (2 lines)  
+     centre (-0.14066, 0.83199) d=2.4684 coset 1  classes through it [0,5] (2 lines)  
+  (0.7 s)
+oo  seed 13  state k=oo&p=aAc.cbB&c=2.01987_-0.3055_1_o0/1.68551_-0.31846_2_o1/4.2_0.27625_3
+  covering radius 2.496, flags tried within 2.556, lines listed within 8.361
+  classes in sight 6: 0:1.686[|nonsep]  1:2.020[|nonsep]  2:2.329[|nonsep]  3:2.679[|nonsep]  4:2.754[|nonsep]  5:2.952[|nonsep]
+  lines 4890; places where lines cross, per fundamental domain: 6 {"2":6} (by number of lines through); of them {"hiddenCentre":6,"conePoint":0,"neither":0}; with 3 lines or more: {"hiddenCentre":0,"conePoint":0,"neither":0}
+  symmetries found 6 (each tested on >= 28 lines within 3.2): {"id":1,"turn 180.0":3,"slide":2}
+  INDEX of the surface's group in the lines' symmetry group: 2 (of its rotation subgroup in the lines' rotation group: 2)   cosets: id,slide | turn180   every class to itself: true   cone points kept: true
+  hidden half-turn centres per fundamental domain: 6; other hidden turns (degrees: orbits): {}
+     centre (0, 0) d=0 coset 1  classes through it [2,4] (2 lines)  
+     centre (0.48981, -0.18699) d=1.1645 coset 1  classes through it [1,2] (2 lines)  
+     centre (0.57439, 0.16274) d=1.3769 coset 1  classes through it [1,4] (2 lines)  
+     centre (0.38345, 0.71495) d=2.2615 coset 1  classes through it [3,5] (2 lines)  
+     centre (0.12906, 0.80828) d=2.3046 coset 1  classes through it [0,5] (2 lines)  
+     centre (-0.00115, 0.84199) d=2.456 coset 1  classes through it [0,3] (2 lines)  
+  (0.5 s)
+oo  seed 14  state k=oo&p=aAc.cbB&c=2.0417_0.32908_1_o0/1.63674_-0.02892_2_o1/2.77916_-0.08598_3
+  covering radius more than 3 (the Dirichlet domain of the middle is not bounded within it; its crossing places reach to 2.848), flags tried within 3, lines listed within 9.25
+  classes in sight 8: 0:1.637[|nonsep]  1:1.964[|nonsep]  2:2.042[|nonsep]  3:2.242[|nonsep]  4:2.374[|nonsep]  5:2.779[]  6:2.912[|nonsep]  7:2.983[|nonsep]
+  lines 15598; places where lines cross, per fundamental domain: 4 {"2":3,"3":1} (by number of lines through); of them {"hiddenCentre":4,"conePoint":0,"neither":0}; with 3 lines or more: {"hiddenCentre":1,"conePoint":0,"neither":0}
+  symmetries found 18 (each tested on >= 36 lines within 3.2): {"id":1,"turn 180.0":5,"slide":12}
+  INDEX of the surface's group in the lines' symmetry group: 2 (of its rotation subgroup in the lines' rotation group: 2)   cosets: id,slide | turn180,slide   every class to itself: true   cone points kept: true
+  (the list of hidden centres may be short: the tiles the search may use do not reach far enough for this surface)
+  hidden half-turn centres per fundamental domain: 4; other hidden turns (degrees: orbits): {}
+     centre (0, 0) d=0 coset 1  classes through it [1,4] (2 lines)  
+     centre (0.50742, -0.16116) d=1.187 coset 1  classes through it [2,4] (2 lines)  
+     centre (0.39561, 0.22466) d=0.9818 coset 1  classes through it [1,2] (2 lines)  
+     centre (-0.13807, 0.87962) d=2.8476 coset 1  classes through it [3,6,7] (3 lines)  
+  (2.3 s)
+oo  seed 15  state k=oo&p=aAc.cbB&c=2.06353_0.26366_1_o0/1.58797_0.26062_2_o1/2.99258_0.25178_3
+  covering radius more than 3 (the Dirichlet domain of the middle is not bounded within it; its crossing places reach to 2.949), flags tried within 3, lines listed within 9.25
+  classes in sight 7: 0:1.588[|nonsep]  1:1.940[|nonsep]  2:2.064[|nonsep]  3:2.406[|nonsep]  4:2.508[|nonsep]  5:2.738[|nonsep]  6:2.993[]
+  lines 13320; places where lines cross, per fundamental domain: 5 {"2":5} (by number of lines through); of them {"hiddenCentre":5,"conePoint":0,"neither":0}; with 3 lines or more: {"hiddenCentre":0,"conePoint":0,"neither":0}
+  symmetries found 18 (each tested on >= 30 lines within 3.2): {"id":1,"turn 180.0":5,"slide":12}
+  INDEX of the surface's group in the lines' symmetry group: 2 (of its rotation subgroup in the lines' rotation group: 2)   cosets: id,slide | turn180,slide   every class to itself: true   cone points kept: true
+  (the list of hidden centres may be short: the tiles the search may use do not reach far enough for this surface)
+  hidden half-turn centres per fundamental domain: 5; other hidden turns (degrees: orbits): {}
+     centre (0, 0) d=0 coset 1  classes through it [1,4] (2 lines)  
+     centre (0.41755, 0.16826) d=0.9698 coset 1  classes through it [1,2] (2 lines)  
+     centre (-0.51007, 0.22102) d=1.2538 coset 1  classes through it [2,4] (2 lines)  
+     centre (0.04322, 0.88715) d=2.8267 coset 1  classes through it [3,5] (2 lines)  
+     centre (-0.14342, 0.88894) d=2.9491 coset 1  classes through it [0,5] (2 lines)  
+  (2.0 s)
+oo  seed 16  state k=oo&p=aAc.cbB&c=2.08536_0.19823_1_o0/1.5392_-0.14984_2_o1/3.206_-0.11045_3
+  covering radius more than 3 (the Dirichlet domain of the middle is not bounded within it; its crossing places reach to 1.325), flags tried within 3, lines listed within 9.25
+  classes in sight 5: 0:1.539[|nonsep]  1:1.928[|nonsep]  2:2.085[|nonsep]  3:2.491[|nonsep]  4:2.651[|nonsep]
+  lines 8910; places where lines cross, per fundamental domain: 3 {"2":3} (by number of lines through); of them {"hiddenCentre":3,"conePoint":0,"neither":0}; with 3 lines or more: {"hiddenCentre":0,"conePoint":0,"neither":0}
+  symmetries found 18 (each tested on >= 22 lines within 3.2): {"id":1,"turn 180.0":5,"slide":12}
+  INDEX of the surface's group in the lines' symmetry group: 2 (of its rotation subgroup in the lines' rotation group: 2)   cosets: id,slide | turn180,slide   every class to itself: true   cone points kept: true
+  (the list of hidden centres may be short: the tiles the search may use do not reach far enough for this surface)
+  hidden half-turn centres per fundamental domain: 5; other hidden turns (degrees: orbits): {}
+     centre (0, 0) d=0 coset 1  classes through it [1,4] (2 lines)  
+     centre (0.43375, 0.11147) d=0.964 coset 1  classes through it [1,2] (2 lines)  
+     centre (0.50895, -0.27846) d=1.3254 coset 1  classes through it [2,4] (2 lines)  
+     centre (-0.0303, -0.85629) d=2.5625 coset 1  classes through it [3] (1 lines)  
+     centre (-0.15307, 0.88089) d=2.8839 coset 1  classes through it [0] (1 lines)  
+  (1.6 s)
+oo  seed 17  state k=oo&p=aAc.cbB&c=2.10719_0.13281_1_o0/2.49043_0.1397_2_o1/3.41941_0.22732_3
+  covering radius 2.959, flags tried within 3, lines listed within 9.25
+  classes in sight 6: 0:1.620[|nonsep]  1:1.930[|nonsep]  2:2.107[|nonsep]  3:2.490[|nonsep]  4:2.803[|nonsep]  5:2.813[|nonsep]
+  lines 11376; places where lines cross, per fundamental domain: 6 {"2":6} (by number of lines through); of them {"hiddenCentre":6,"conePoint":0,"neither":0}; with 3 lines or more: {"hiddenCentre":0,"conePoint":0,"neither":0}
+  symmetries found 18 (each tested on >= 30 lines within 3.2): {"id":1,"turn 180.0":5,"slide":12}
+  INDEX of the surface's group in the lines' symmetry group: 2 (of its rotation subgroup in the lines' rotation group: 2)   cosets: id,slide | turn180,slide   every class to itself: true   cone points kept: true
+  (the list of hidden centres may be short: the tiles the search may use do not reach far enough for this surface)
+  hidden half-turn centres per fundamental domain: 6; other hidden turns (degrees: orbits): {}
+     centre (0, 0) d=0 coset 1  classes through it [1,4] (2 lines)  
+     centre (0.44481, 0.0549) d=0.9649 coset 1  classes through it [1,2] (2 lines)  
+     centre (0.50485, -0.33309) d=1.4015 coset 1  classes through it [2,4] (2 lines)  
+     centre (-0.18799, 0.8732) d=2.8751 coset 1  classes through it [0,5] (2 lines)  
+     centre (0.14778, 0.88615) d=2.9276 coset 1  classes through it [0,3] (2 lines)  
+     centre (-0.00392, 0.83712) d=2.423 coset 1  classes through it [3,5] (2 lines)  
+  (2.2 s)
+oo  seed 18  state k=oo&p=aAc.cbB&c=2.12902_0.06739_1_o0/2.44166_-0.27076_2_o1/3.63283_-0.13491_3
+  covering radius more than 3 (the Dirichlet domain of the middle is not bounded within it; its crossing places reach to 2.993), flags tried within 3, lines listed within 9.25
+  classes in sight 7: 0:1.817[|nonsep]  1:1.946[|nonsep]  2:2.129[|nonsep]  3:2.442[|nonsep]  4:2.569[|nonsep]  5:2.964[|nonsep]  6:3.211[|nonsep]
+  lines 14318; places where lines cross, per fundamental domain: 6 {"2":4,"3":2} (by number of lines through); of them {"hiddenCentre":6,"conePoint":0,"neither":0}; with 3 lines or more: {"hiddenCentre":2,"conePoint":0,"neither":0}
+  symmetries found 10 (each tested on >= 38 lines within 3.2): {"id":1,"turn 180.0":5,"slide":4}
+  INDEX of the surface's group in the lines' symmetry group: 2 (of its rotation subgroup in the lines' rotation group: 2)   cosets: id,slide | turn180   every class to itself: true   cone points kept: true
+  (the list of hidden centres may be short: the tiles the search may use do not reach far enough for this surface)
+  hidden half-turn centres per fundamental domain: 6; other hidden turns (degrees: orbits): {}
+     centre (0.43315, -0.12703) d=0.9729 coset 1  classes through it [1,5,6] (3 lines)  
+     centre (0.18108, 0.45219) d=1.0645 coset 1  classes through it [2,5,6] (3 lines)  
+     centre (0, 0) d=0 coset 1  classes through it [1,2] (2 lines)  
+     centre (-0.36107, 0.81751) d=2.88 coset 1  classes through it [0,4] (2 lines)  
+     centre (-0.28155, 0.85957) d=2.9929 coset 1  classes through it [0,3] (2 lines)  
+     centre (0.80173, 0.37221) d=2.7869 coset 1  classes through it [3,4] (2 lines)  
+  (2.3 s)
+oo  seed 19  state k=oo&p=aAc.cbB&c=2.15085_0.00197_1_o0/2.39288_0.01878_2_o1/3.84624_0.20285_3
+  covering radius more than 3 (the Dirichlet domain of the middle is not bounded within it; its crossing places reach to NaN), flags tried within 3, lines listed within 9.25
+  classes in sight 8: 0:1.760[|nonsep]  1:1.977[|nonsep]  2:2.151[|nonsep]  3:2.393[|nonsep]  4:3.132[|nonsep]  5:3.136[|nonsep]  6:3.140[|nonsep]  7:3.217[|nonsep]
+  lines 17502; places where lines cross, per fundamental domain: 5 {"2":1,"3":4} (by number of lines through); of them {"hiddenCentre":5,"conePoint":0,"neither":0}; with 3 lines or more: {"hiddenCentre":4,"conePoint":0,"neither":0}
+  symmetries found 10 (each tested on >= 48 lines within 3.2): {"slide":4,"turn 180.0":5,"id":1}
+  INDEX of the surface's group in the lines' symmetry group: 2 (of its rotation subgroup in the lines' rotation group: 2)   cosets: slide,id | turn180   every class to itself: true   cone points kept: true
+  (the list of hidden centres may be short: the tiles the search may use do not reach far enough for this surface)
+  hidden half-turn centres per fundamental domain: 5; other hidden turns (degrees: orbits): {}
+     centre (-0.19034, -0.45288) d=1.0754 coset 1  classes through it [2,4,6] (3 lines)  
+     centre (0, 0) d=0 coset 1  classes through it [1,2] (2 lines)  
+     centre (-0.42233, 0.17611) d=0.9885 coset 1  classes through it [1,4,6] (3 lines)  
+     centre (-0.78641, -0.41489) d=2.8356 coset 1  classes through it [0,5,7] (3 lines)  
+     centre (0.36468, -0.78446) d=2.6264 coset 1  classes through it [3,5,7] (3 lines)  
+  (2.8 s)
+oo  seed 20  state k=oo&p=aAc.cbB&c=2.17268_-0.06346_1_o0/2.34411_0.30832_2_o1/4.05966_-0.15938_3
+  covering radius 2.891, flags tried within 2.951, lines listed within 9.151
+  classes in sight 7: 0:2.024[|nonsep]  1:2.030[|nonsep]  2:2.173[|nonsep]  3:2.344[|nonsep]  4:2.601[|nonsep]  5:3.071[|nonsep]  6:3.309[|nonsep]
+  lines 13112; places where lines cross, per fundamental domain: 6 {"2":4,"3":2} (by number of lines through); of them {"hiddenCentre":6,"conePoint":0,"neither":0}; with 3 lines or more: {"hiddenCentre":2,"conePoint":0,"neither":0}
+  symmetries found 10 (each tested on >= 38 lines within 3.2): {"id":1,"turn 180.0":5,"slide":4}
+  INDEX of the surface's group in the lines' symmetry group: 2 (of its rotation subgroup in the lines' rotation group: 2)   cosets: id,slide | turn180   every class to itself: true   cone points kept: true
+  (the list of hidden centres may be short: the tiles the search may use do not reach far enough for this surface)
+  hidden half-turn centres per fundamental domain: 6; other hidden turns (degrees: orbits): {}
+     centre (0, 0) d=0 coset 1  classes through it [0,2] (2 lines)  
+     centre (-0.40848, 0.22584) d=1.0118 coset 1  classes through it [0,5,6] (3 lines)  
+     centre (-0.1998, -0.45331) d=1.0863 coset 1  classes through it [2,5,6] (3 lines)  
+     centre (0.8701, 0.17815) d=2.8262 coset 1  classes through it [1,3] (2 lines)  
+     centre (-0.79635, -0.30705) d=2.5378 coset 1  classes through it [3,4] (2 lines)  
+     centre (0.23136, -0.8484) d=2.7461 coset 1  classes through it [1,4] (2 lines)  
+  (2.0 s)
+oo  seed 21  state k=oo&p=aAc.cbB&c=2.19451_-0.12888_1_o0/2.29534_-0.10214_2_o1/4.2_0.17839_3
+  covering radius 2.834, flags tried within 2.894, lines listed within 9.038
+  classes in sight 8: 0:1.962[|nonsep]  1:2.064[|nonsep]  2:2.195[|nonsep]  3:2.295[|nonsep]  4:2.986[|nonsep]  5:3.031[|nonsep]  6:3.445[|nonsep]  7:3.474[|nonsep]
+  lines 14396; places where lines cross, per fundamental domain: 6 {"2":2,"3":4} (by number of lines through); of them {"hiddenCentre":6,"conePoint":0,"neither":0}; with 3 lines or more: {"hiddenCentre":4,"conePoint":0,"neither":0}
+  symmetries found 10 (each tested on >= 46 lines within 3.2): {"id":1,"turn 180.0":5,"slide":4}
+  INDEX of the surface's group in the lines' symmetry group: 2 (of its rotation subgroup in the lines' rotation group: 2)   cosets: id,slide | turn180   every class to itself: true   cone points kept: true
+  (the list of hidden centres may be short: the tiles the search may use do not reach far enough for this surface)
+  hidden half-turn centres per fundamental domain: 6; other hidden turns (degrees: orbits): {}
+     centre (0, 0) d=0 coset 1  classes through it [1,2] (2 lines)  
+     centre (0.39079, -0.26932) d=1.032 coset 1  classes through it [1,4,7] (3 lines)  
+     centre (-0.20417, -0.45586) d=1.0973 coset 1  classes through it [2,4,7] (3 lines)  
+     centre (-0.23873, 0.82945) d=2.6109 coset 1  classes through it [3,5,6] (3 lines)  
+     centre (-0.80015, -0.29042) d=2.5212 coset 1  classes through it [0,5,6] (3 lines)  
+     centre (-0.86646, -0.18548) d=2.8069 coset 1  classes through it [0,3] (2 lines)  
+  (2.0 s)
+oo  seed 22  state k=oo&p=aAc.cbB&c=2.21635_-0.1943_1_o0/2.24657_0.18741_2_o1/4.2_-0.18384_3
+  covering radius 2.854, flags tried within 2.914, lines listed within 9.078
+  classes in sight 8: 0:2.046[|nonsep]  1:2.077[|nonsep]  2:2.216[|nonsep]  3:2.247[|nonsep]  4:2.866[|nonsep]  5:2.873[|nonsep]  6:3.607[|nonsep]  7:3.611[|nonsep]
+  lines 14978; places where lines cross, per fundamental domain: 6 {"2":2,"3":4} (by number of lines through); of them {"hiddenCentre":6,"conePoint":0,"neither":0}; with 3 lines or more: {"hiddenCentre":4,"conePoint":0,"neither":0}
+  symmetries found 10 (each tested on >= 48 lines within 3.2): {"id":1,"turn 180.0":5,"slide":4}
+  INDEX of the surface's group in the lines' symmetry group: 2 (of its rotation subgroup in the lines' rotation group: 2)   cosets: id,slide | turn180   every class to itself: true   cone points kept: true
+  (the list of hidden centres may be short: the tiles the search may use do not reach far enough for this surface)
+  hidden half-turn centres per fundamental domain: 6; other hidden turns (degrees: orbits): {}
+     centre (0, 0) d=0 coset 1  classes through it [1,2] (2 lines)  
+     centre (-0.37058, 0.30051) d=1.0385 coset 1  classes through it [1,4,7] (3 lines)  
+     centre (0.19844, 0.46283) d=1.1082 coset 1  classes through it [2,4,7] (3 lines)  
+     centre (0.8883, 0.04987) d=2.8409 coset 1  classes through it [0,3] (2 lines)  
+     centre (0.81273, 0.17916) d=2.3908 coset 1  classes through it [3,5,6] (3 lines)  
+     centre (0.76841, 0.39339) d=2.612 coset 1  classes through it [0,5,6] (3 lines)  
+  (2.1 s)
+oo  seed 23  state k=oo&p=aAc.cbB&c=2.23818_-0.25972_1_o0/2.1978_-0.22305_2_o1/2.89991_0.15393_3
+  covering radius more than 3 (the Dirichlet domain of the middle is not bounded within it; its crossing places reach to 2.903), flags tried within 3, lines listed within 9.25
+  classes in sight 7: 0:1.784[|nonsep]  1:1.784[|nonsep]  2:2.198[|nonsep]  3:2.238[|nonsep]  4:2.468[|nonsep]  5:2.537[|nonsep]  6:2.900[]
+  lines 13108; places where lines cross, per fundamental domain: 4 {"2":4} (by number of lines through); of them {"hiddenCentre":4,"conePoint":0,"neither":0}; with 3 lines or more: {"hiddenCentre":0,"conePoint":0,"neither":0}
+  symmetries found 18 (each tested on >= 32 lines within 3.2): {"id":1,"turn 180.0":5,"slide":12}
+  INDEX of the surface's group in the lines' symmetry group: 2 (of its rotation subgroup in the lines' rotation group: 2)   cosets: id,slide | turn180,slide   every class to itself: true   cone points kept: true
+  (the list of hidden centres may be short: the tiles the search may use do not reach far enough for this surface)
+  hidden half-turn centres per fundamental domain: 4; other hidden turns (degrees: orbits): {}
+     centre (0, 0) d=0 coset 1  classes through it [1,4] (2 lines)  
+     centre (-0.40933, 0.08782) d=0.8921 coset 1  classes through it [1,3] (2 lines)  
+     centre (-0.4152, -0.35934) d=1.2342 coset 1  classes through it [3,4] (2 lines)  
+     centre (-0.00873, -0.8959) d=2.9025 coset 1  classes through it [2,5] (2 lines)  
+  (2.2 s)

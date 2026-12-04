@@ -1,0 +1,19 @@
+iiii seed 1  state k=iiii&p=01a.a23&c=3.09873_-0.22043_1
+  classes up to length 9: 6 (shortest 3.0987; the engine's search was not cut short), lines within 7.30: 3974; every period inside the window: true; N(a,b) = N(b,a) fails 0 times; classes that cross themselves: 0
+  hidden centres per fundamental domain: #0[coset 1]  #1[coset 1]  #2[coset 2]  #3[coset 2]  #4[coset 3]  #5[coset 3]
+  hidden centres on one period of a class (how many classes): {"4 on a period, 4 different":6}
+  classes that run between two cone points of order 2: 0; pairs of the other classes 15: crossings at hidden centres differ from the centres the two have in common in 0 pairs; crossings elsewhere odd in 0 pairs
+  slopes from the crossings with the classes of lengths 3.0987, 4.2823, 4.4519 (taken as 1/0, 0/1, 1/1): not assigned 0
+  pairs of one type 3, of different types 12; i(a,b) = 2|ps - qr| fails in 0 pairs; crossings at hidden centres (4 / 2) fail in 0; crossings elsewhere (2D-4 / 2D-2) fail in 0; parity of the slope against the type: 0 clashes  {"10":"xxxx","11":"xxxx","01":"xxxx"}
+  by determinant D = |ps - qr|:
+     different types, D=1: 2 crossings = 2 at hidden centres + 0 elsewhere: 9 pairs
+     same type, D=2: 4 crossings = 4 at hidden centres + 0 elsewhere: 3 pairs
+     different types, D=3: 6 crossings = 2 at hidden centres + 4 elsewhere: 3 pairs
+  the shortest classes:  length  slope  parity  hidden centres passed on one period (by centre #)
+     3.0987  1/0  10  [1 1 0 0 1 1]  parts xxxx
+     4.2823  0/1  01  [0 0 1 1 1 1]  parts xxxx
+     4.4519  1/1  11  [1 1 1 1 0 0]  parts xxxx
+     6.4411  1/-1  11  [1 1 1 1 0 0]  parts xxxx
+     6.7653  2/1  01  [0 0 1 1 1 1]  parts xxxx
+     8.4361  1/2  10  [1 1 0 0 1 1]  parts xxxx
+  (7.9 s)

@@ -1,0 +1,177 @@
+{
+ "file": "census.svg",
+ "rule": "cycle(+1)",
+ "what": "each dot a surface: its least exact clearance rho over the census's grid at the page's widths; columns by the number of cone points of order 2, dots in each column sorted by rho; log scale; rho = 0 (three lines through one point) on its own row below a break",
+ "widths": "page",
+ "scale": {
+  "min": 0.0271,
+  "max": 4.84,
+  "ticks": [
+   0.03,
+   0.1,
+   0.3,
+   1,
+   3
+  ],
+  "zeroRow": true
+ },
+ "labels": "signatures as the page shows them (a cusp as ∞), with a thin space between two ∞ (at 13 px the glyphs touch and read as a longer chain)",
+ "groups": [
+  {
+   "twos": 0,
+   "surfaces": 330,
+   "overlapPage": 0
+  },
+  {
+   "twos": 1,
+   "surfaces": 120,
+   "overlapPage": 79
+  },
+  {
+   "twos": 2,
+   "surfaces": 36,
+   "overlapPage": 34
+  },
+  {
+   "twos": 3,
+   "surfaces": 8,
+   "overlapPage": 0
+  }
+ ],
+ "zeros": [
+  "2233",
+  "2244",
+  "2255",
+  "2266",
+  "2277",
+  "2288",
+  "2299",
+  "22ii"
+ ],
+ "labelled": [
+  {
+   "text": "347∞",
+   "sigs": [
+    "347i"
+   ],
+   "rho": [
+    1.63604
+   ],
+   "clashes": 0
+  },
+  {
+   "text": "∞ ∞ ∞ ∞",
+   "sigs": [
+    "iiii"
+   ],
+   "rho": [
+    4.40065
+   ],
+   "clashes": 0
+  },
+  {
+   "text": "233∞",
+   "sigs": [
+    "233i"
+   ],
+   "rho": [
+    0.24917
+   ],
+   "clashes": 0
+  },
+  {
+   "text": "2∞ ∞ ∞",
+   "sigs": [
+    "2iii"
+   ],
+   "rho": [
+    2.08695
+   ],
+   "clashes": 0
+  },
+  {
+   "text": "2233 … 22∞ ∞",
+   "sigs": [
+    "2233",
+    "2244",
+    "2255",
+    "2266",
+    "2277",
+    "2288",
+    "2299",
+    "22ii"
+   ],
+   "rho": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "clashes": 0
+  },
+  {
+   "text": "2238",
+   "sigs": [
+    "2238"
+   ],
+   "rho": [
+    1.19953
+   ],
+   "clashes": 0
+  },
+  {
+   "text": "2223",
+   "sigs": [
+    "2223"
+   ],
+   "rho": [
+    3.13732
+   ],
+   "clashes": 0
+  },
+  {
+   "text": "222∞",
+   "sigs": [
+    "222i"
+   ],
+   "rho": [
+    4.37309
+   ],
+   "clashes": 0
+  },
+  {
+   "text": "3333",
+   "sigs": [
+    "3333"
+   ],
+   "rho": [
+    2.63601
+   ],
+   "clashes": 0
+  },
+  {
+   "text": "2345",
+   "sigs": [
+    "2345"
+   ],
+   "rho": [
+    0.70167
+   ],
+   "clashes": 0
+  }
+ ],
+ "colours": {
+  "accent": "#c2362b",
+  "grey": "#a3aab2",
+  "ink": "#22222a",
+  "accentMeans": "least rho 1 or below at the page's widths (an overlap at some state)"
+ },
+ "hover": "every dot carries a title with its signature and its least rho at both widths",
+ "aria": "Log-scale dot chart of the least clearance ρ of the cyclic rule at the page's widths for 494 spheres with four point features, grouped by their number of cone points of order 2: 79 of the 120 with one and 34 of the 36 with two reach ρ ≤ 1, none of the other 338; 8 sit at 0 on their own row.",
+ "bytes": 65374,
+ "weight": "63.8 KB"
+}

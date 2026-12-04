@@ -1,0 +1,14 @@
+3333    default  radii 0.952 0.952 0.952 0.952 | lenses 56: width least 0.141 median 0.141 most 0.141 | narrower than the ribbon (0.15): 56, than the ribbon with its edges (0.201): 56
+3333    generic  radii 0.883 0.883 0.883 0.883 | lenses 16: width least 0.131 median 0.131 most 0.131 | narrower than the ribbon (0.15): 16, than the ribbon with its edges (0.201): 16
+2233    default  radii 0.468 0.468 0.619 0.619 | lenses 8: width least 0.069 median 0.069 most 0.069 | narrower than the ribbon (0.15): 8, than the ribbon with its edges (0.201): 8
+2233    generic  radii 0.412 0.412 0.706 0.706 | lenses 22: width least 0.054 median 0.054 most 0.061 | narrower than the ribbon (0.15): 22, than the ribbon with its edges (0.201): 22
+2223    default  radii 0.356 0.356 0.356 0.476 | lenses 34: width least 0.053 median 0.053 most 0.053 | narrower than the ribbon (0.15): 34, than the ribbon with its edges (0.201): 34
+2223    generic  radii 0.313 0.313 0.430 0.442 | lenses 30: width least 0.046 median 0.054 most 0.054 | narrower than the ribbon (0.15): 30, than the ribbon with its edges (0.201): 30
+2345    default  radii 0.774 0.774 1.090 1.021 | lenses 7: width least 0.115 median 0.115 most 0.115 | narrower than the ribbon (0.15): 7, than the ribbon with its edges (0.201): 7
+2345    generic  radii 0.695 0.695 1.074 1.154 | lenses 5: width least 0.103 median 0.103 most 0.103 | narrower than the ribbon (0.15): 5, than the ribbon with its edges (0.201): 5
+22222   default  radii 0.573 0.573 0.573 0.573 0.573 | lenses 45: width least 0.085 median 0.085 most 0.085 | narrower than the ribbon (0.15): 45, than the ribbon with its edges (0.201): 45
+22222   generic  radii 0.504 0.504 0.551 0.627 0.551 | lenses 20: width least 0.018 median 0.075 most 0.082 | narrower than the ribbon (0.15): 20, than the ribbon with its edges (0.201): 20
+234567  default  radii 1.036 1.036 1.408 1.682 1.900 1.491 | lenses 7: width least 0.064 median 0.153 most 0.153 | narrower than the ribbon (0.15): 3, than the ribbon with its edges (0.201): 7
+234567  generic  radii 0.922 0.922 1.366 1.557 1.872 2.045 | lenses 4: width least 0.103 median 0.137 most 0.137 | narrower than the ribbon (0.15): 4, than the ribbon with its edges (0.201): 4
+237     default  radii 0.153 0.153 0.294 | lenses 69: width least 0.023 median 0.023 most 0.023 | narrower than the ribbon (0.15): 69, than the ribbon with its edges (0.201): 69
+237     generic  radii 0.153 0.153 0.294 | lenses 69: width least 0.023 median 0.023 most 0.023 | narrower than the ribbon (0.15): 69, than the ribbon with its edges (0.201): 69

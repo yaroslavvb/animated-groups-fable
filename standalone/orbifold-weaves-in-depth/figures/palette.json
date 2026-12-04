@@ -1,0 +1,273 @@
+{
+ "file": "palette.svg",
+ "sig": "the page's colours (weaving.js PARTS and PLAIN at 80d2ecee)",
+ "colouring": "swatches: each colour as seen (ordinary) or simulated (Machado, Oliveira and Fernandes 2009, severity 1, on linear sRGB, clamped), from tools/palette.py; ringed: the nearest pair of the nine in that column; rows under the swatches: the least CIEDE2000 distance among the nine, among the eight hues, and the size of the largest set of the nine with every pair 20 apart or more",
+ "palette": {
+  "colours": [
+   {
+    "hex": "#0072B2",
+    "name": "blue",
+    "L": 46,
+    "contrastOnWhite": 5.19,
+    "okabeIto": true
+   },
+   {
+    "hex": "#D55E00",
+    "name": "vermilion",
+    "L": 54.2,
+    "contrastOnWhite": 3.87,
+    "okabeIto": true
+   },
+   {
+    "hex": "#882E72",
+    "name": "purple",
+    "L": 34.8,
+    "contrastOnWhite": 7.83,
+    "okabeIto": false
+   },
+   {
+    "hex": "#009E73",
+    "name": "green",
+    "L": 57.7,
+    "contrastOnWhite": 3.42,
+    "okabeIto": true
+   },
+   {
+    "hex": "#E69F00",
+    "name": "amber",
+    "L": 70.6,
+    "contrastOnWhite": 2.25,
+    "okabeIto": true
+   },
+   {
+    "hex": "#56B4E9",
+    "name": "sky",
+    "L": 69.8,
+    "contrastOnWhite": 2.31,
+    "okabeIto": true
+   },
+   {
+    "hex": "#CC79A7",
+    "name": "pink",
+    "L": 61,
+    "contrastOnWhite": 3.06,
+    "okabeIto": true
+   },
+   {
+    "hex": "#8C6D1F",
+    "name": "ochre",
+    "L": 47.8,
+    "contrastOnWhite": 4.86,
+    "okabeIto": false
+   },
+   {
+    "hex": "#56646f",
+    "name": "gray",
+    "L": 41.6,
+    "contrastOnWhite": 6.09,
+    "okabeIto": false
+   }
+  ],
+  "distance": {
+   "ordinary": {
+    "least": 14.9,
+    "pair": [
+     "blue",
+     "gray"
+    ],
+    "leastOfEight": 22,
+    "pairOfEight": [
+     "vermilion",
+     "ochre"
+    ],
+    "setAt20": 8,
+    "oneSetAt20": [
+     "blue",
+     "vermilion",
+     "purple",
+     "green",
+     "amber",
+     "sky",
+     "pink",
+     "ochre"
+    ],
+    "pairsUnder20": 1,
+    "seen": {
+     "blue": "#0072B2",
+     "vermilion": "#D55E00",
+     "purple": "#882E72",
+     "green": "#009E73",
+     "amber": "#E69F00",
+     "sky": "#56B4E9",
+     "pink": "#CC79A7",
+     "ochre": "#8C6D1F",
+     "gray": "#56646F"
+    }
+   },
+   "protan": {
+    "least": 2.5,
+    "pair": [
+     "vermilion",
+     "ochre"
+    ],
+    "leastOfEight": 2.5,
+    "pairOfEight": [
+     "vermilion",
+     "ochre"
+    ],
+    "setAt20": 4,
+    "oneSetAt20": [
+     "blue",
+     "amber",
+     "sky",
+     "ochre"
+    ],
+    "pairsUnder20": 11,
+    "seen": {
+     "blue": "#5375B5",
+     "vermilion": "#817100",
+     "purple": "#324974",
+     "green": "#9A9271",
+     "amber": "#B9A200",
+     "sky": "#9BB3EC",
+     "pink": "#808BA9",
+     "ochre": "#7B6D12",
+     "gray": "#606470"
+    }
+   },
+   "deutan": {
+    "least": 5.8,
+    "pair": [
+     "purple",
+     "gray"
+    ],
+    "leastOfEight": 10.2,
+    "pairOfEight": [
+     "vermilion",
+     "ochre"
+    ],
+    "setAt20": 4,
+    "oneSetAt20": [
+     "blue",
+     "vermilion",
+     "green",
+     "sky"
+    ],
+    "pairsUnder20": 8,
+    "seen": {
+     "blue": "#3B67B1",
+     "vermilion": "#9E8C00",
+     "purple": "#4E5770",
+     "green": "#8A8676",
+     "amber": "#CAB411",
+     "sky": "#87A4E8",
+     "pink": "#9498A5",
+     "ochre": "#827523",
+     "gray": "#5C616F"
+    }
+   },
+   "tritan": {
+    "least": 10.9,
+    "pair": [
+     "amber",
+     "pink"
+    ],
+    "leastOfEight": 10.9,
+    "pairOfEight": [
+     "amber",
+     "pink"
+    ],
+    "setAt20": 4,
+    "oneSetAt20": [
+     "vermilion",
+     "purple",
+     "green",
+     "gray"
+    ],
+    "pairsUnder20": 10,
+    "seen": {
+     "blue": "#008289",
+     "vermilion": "#EB4050",
+     "purple": "#90314B",
+     "green": "#009E92",
+     "amber": "#FB8C87",
+     "sky": "#00C2C6",
+     "pink": "#D6788A",
+     "ochre": "#98635E",
+     "gray": "#4F6767"
+    }
+   }
+  },
+  "steps": {
+   "ordinary": {
+    "leastWithinAHue": 11,
+    "leastBetweenHues": 4,
+    "which": [
+     "blue",
+     0,
+     "sky",
+     1
+    ],
+    "huesKeptApartAt12": 5,
+    "set": [
+     "blue",
+     "vermilion",
+     "purple",
+     "green",
+     "amber"
+    ]
+   },
+   "protan": {
+    "leastWithinAHue": 9.4,
+    "leastBetweenHues": 0.9,
+    "which": [
+     "blue",
+     2,
+     "purple",
+     1
+    ],
+    "huesKeptApartAt12": 3,
+    "set": [
+     "blue",
+     "green",
+     "amber"
+    ]
+   },
+   "deutan": {
+    "leastWithinAHue": 10.4,
+    "leastBetweenHues": 2.6,
+    "which": [
+     "amber",
+     2,
+     "ochre",
+     1
+    ],
+    "huesKeptApartAt12": 3,
+    "set": [
+     "blue",
+     "vermilion",
+     "green"
+    ]
+   },
+   "tritan": {
+    "leastWithinAHue": 10,
+    "leastBetweenHues": 2.6,
+    "which": [
+     "blue",
+     1,
+     "sky",
+     2
+    ],
+    "huesKeptApartAt12": 3,
+    "set": [
+     "blue",
+     "vermilion",
+     "ochre"
+    ]
+   }
+  }
+ },
+ "log": "build/fig-colour/palette/palette.log (under RES; the same text as RES/math/colour/logs/palette.log)",
+ "bytes": 5283,
+ "made": "tools/fig-colour.mjs (lib/draw.mjs panel; striped bands by tools/colour-stripes.mjs)"
+}

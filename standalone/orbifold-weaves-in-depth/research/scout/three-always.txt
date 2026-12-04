@@ -1,0 +1,6 @@
+3333: 85 states (Length 0.6..7 x Twist -0.5..0.5), search 59.2 ms a state; all three types found in 82; longest of the three 7.71
+  least clearance rho (all at half-width 0.055) = 2.530 at Length 1.293 Twist 0.500: sides 0.323 1.206 1.267, lengths 1.29 4.82 5.07  k=3333&p=01a.a23&c=1.29292_0.5_1
+  not all three (3): 7.00/-0.500: types found - - - capped length lmin 0.71 | 7.00/0.000: types found - - - capped length lmin 0.71 | 7.00/0.500: types found - - - capped length lmin 0.71
+2345: 85 states (Length 0.6..7 x Twist -0.5..0.5), search 56.1 ms a state; all three types found in 82; longest of the three 7.24
+  least clearance rho (all at half-width 0.055) = 0.154 at Length 6.004 Twist 0.000: sides 0.383 0.385 0.017, lengths 6.00 6.13 0.91  k=2345&p=01a.a23&c=6.00363_0_1
+  not all three (3): 7.00/-0.500: types found - - - capped length lmin 0.69 | 7.00/0.000: types found - - - capped length lmin 0.70 | 7.00/0.500: types found - - - capped length lmin 0.69

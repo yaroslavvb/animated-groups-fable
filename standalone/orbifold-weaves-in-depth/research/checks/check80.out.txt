@@ -1,0 +1,119 @@
+repo /Users/yaroslavvb/git/agf-orbifold-weaves
+
+3333 as opened: address k=3333&p=01a.a23&c=2.63392_0_0
+  classes in sight 4; page colours 3; pairs that cross 6 of 6; chi 4; same-coloured pairs that cross 1; matrix ok true
+   k 0 len 2.6339 purple    rank 2 mask 6 stab ∞∞  crossings with others (top) 0 2 2 2
+   k 1 len 2.6339 blue      rank 0 mask 12 stab ∞∞  crossings with others (top) 2 0 2 2
+   k 2 len 3.8497 vermilion rank 1 mask 10 stab ∞∞  crossings with others (top) 2 2 0 4
+   k 3 len 3.8497 vermilion rank 1 mask 10 stab ∞∞  crossings with others (top) 2 2 4 0
+
+2233 as opened: address k=2233&p=01a.a23&c=1.73403_0_0
+  classes in sight 4; page colours 3; pairs that cross 6 of 6; chi 4; same-coloured pairs that cross 1; matrix ok true
+   k 0 len 1.7340 blue      rank 0 mask 12 stab 22∞  crossings with others (top) 0 2 2 2
+   k 1 len 1.9248 purple    rank 2 mask 6 stab ∞∞  crossings with others (top) 2 0 2 2
+   k 2 len 2.7457 vermilion rank 1 mask 10 stab ∞∞  crossings with others (top) 2 2 0 4
+   k 3 len 2.7457 vermilion rank 1 mask 10 stab ∞∞  crossings with others (top) 2 2 4 0
+
+2223 as opened: address k=2223&p=01a.a23&c=1.31696_0_0
+  classes in sight 4; page colours 3; pairs that cross 6 of 6; chi 4; same-coloured pairs that cross 1; matrix ok true
+   k 0 len 1.3170 purple    rank 2 mask 6 stab 22∞  crossings with others (top) 0 2 2 2
+   k 1 len 1.3170 blue      rank 0 mask 12 stab 22∞  crossings with others (top) 2 0 2 2
+   k 2 len 1.9248 vermilion rank 1 mask 10 stab 22∞  crossings with others (top) 2 2 0 4
+   k 3 len 1.9248 vermilion rank 1 mask 10 stab 22∞  crossings with others (top) 2 2 4 0
+
+2345 as opened: address k=2345&p=01a.a23&c=2.53571_0_0
+  classes in sight 4; page colours 3; pairs that cross 6 of 6; chi 4; same-coloured pairs that cross 1; matrix ok true
+   k 0 len 2.5357 blue      rank 0 mask 12 stab ∞∞  crossings with others (top) 0 2 2 2
+   k 1 len 2.6233 purple    rank 2 mask 6 stab ∞∞  crossings with others (top) 2 0 2 2
+   k 2 len 3.7968 vermilion rank 1 mask 10 stab ∞∞  crossings with others (top) 2 2 0 4
+   k 3 len 3.7968 vermilion rank 1 mask 10 stab ∞∞  crossings with others (top) 2 2 4 0
+
+iiii as opened: address k=iiii&p=01a.a23&c=3.52549_0_0
+  classes in sight 4; page colours 3; pairs that cross 6 of 6; chi 4; same-coloured pairs that cross 1; matrix ok true
+   k 0 len 3.5255 purple    rank 2 mask 6 stab ∞∞  crossings with others (top) 0 2 2 2
+   k 1 len 3.5255 blue      rank 0 mask 12 stab ∞∞  crossings with others (top) 2 0 2 2
+   k 2 len 5.2678 vermilion rank 1 mask 10 stab ∞∞  crossings with others (top) 2 2 0 4
+   k 3 len 5.2678 vermilion rank 1 mask 10 stab ∞∞  crossings with others (top) 2 2 4 0
+
+4444 as opened: address k=4444&p=01a.a23&c=3.05714_0_0
+  classes in sight 4; page colours 3; pairs that cross 6 of 6; chi 4; same-coloured pairs that cross 1; matrix ok true
+   k 0 len 3.0571 blue      rank 0 mask 12 stab ∞∞  crossings with others (top) 0 2 2 2
+   k 1 len 3.0571 purple    rank 2 mask 6 stab ∞∞  crossings with others (top) 2 0 2 2
+   k 2 len 4.5135 vermilion rank 1 mask 10 stab ∞∞  crossings with others (top) 2 2 0 4
+   k 3 len 4.5135 vermilion rank 1 mask 10 stab ∞∞  crossings with others (top) 2 2 4 0
+
+22222 as opened: address k=22222&p=01a.a2b.b34&c=2.12255_0_0/2.12255_0_0
+  classes in sight 15; page colours 8; pairs that cross 80 of 105; chi 8; same-coloured pairs that cross 9; matrix ok true
+   k 0 len 2.1226 purple    rank 2 mask 24 stab 22∞  crossings with others (top) 0 0 0 2 2 2 2 0 0 2 2 2 2 2 2
+   k 1 len 2.1226 blue      rank 0 mask 28 stab 22∞  crossings with others (top) 0 0 2 0 2 0 0 2 2 2 2 2 2 2 2
+   k 2 len 2.1226 vermilion rank 9 mask 6 stab 22∞  crossings with others (top) 0 2 0 2 0 2 2 2 2 0 0 2 2 2 2
+   k 3 len 2.1226 ochre     rank 7 mask 12 stab 22∞  crossings with others (top) 2 0 2 0 0 2 2 2 2 2 2 2 2 0 0
+   k 4 len 2.1226 pink      rank 6 mask 14 stab 22∞  crossings with others (top) 2 2 0 0 0 2 2 2 2 2 2 0 0 2 2
+   k 5 len 3.2338 amber     rank 4 mask 20 stab 22∞  crossings with others (top) 2 0 2 2 2 0 4 2 2 0 4 4 0 2 2
+   k 6 len 3.2338 amber     rank 4 mask 20 stab 22∞  crossings with others (top) 2 0 2 2 2 4 0 2 2 4 0 0 4 2 2
+   k 7 len 3.2338 vermilion rank 1 mask 26 stab 22∞  crossings with others (top) 0 2 2 2 2 2 2 0 4 2 2 4 0 4 0
+   k 8 len 3.2338 vermilion rank 1 mask 26 stab 22∞  crossings with others (top) 0 2 2 2 2 2 2 4 0 2 2 0 4 0 4
+   k 9 len 3.2338 green     rank 3 mask 22 stab 22∞  crossings with others (top) 2 2 0 2 2 0 4 2 2 0 4 2 2 0 4
+   k 10 len 3.2338 green     rank 3 mask 22 stab 22∞  crossings with others (top) 2 2 0 2 2 4 0 2 2 4 0 2 2 4 0
+   k 11 len 3.2338 blue      rank 8 mask 10 stab 22∞  crossings with others (top) 2 2 2 2 0 4 0 4 0 2 2 0 4 2 2
+   k 12 len 3.2338 blue      rank 8 mask 10 stab 22∞  crossings with others (top) 2 2 2 2 0 0 4 0 4 2 2 4 0 2 2
+   k 13 len 3.2338 sky       rank 5 mask 18 stab 22∞  crossings with others (top) 2 2 2 0 2 2 2 4 0 0 4 2 2 0 4
+   k 14 len 3.2338 sky       rank 5 mask 18 stab 22∞  crossings with others (top) 2 2 2 0 2 2 2 0 4 4 0 2 2 4 0
+
+22222: the ten ways to part, rank, hue
+   PQ|RST rank 0 -> blue
+   PR|QST rank 1 -> vermilion
+   PQR|ST rank 2 -> purple
+   PS|QRT rank 3 -> green
+   PQS|RT rank 4 -> amber
+   PRS|QT rank 5 -> sky
+   PT|QRS rank 6 -> pink
+   PQT|RS rank 7 -> ochre
+   PRT|QS rank 8 -> blue
+   PST|QR rank 9 -> vermilion
+
+o33 as opened (page.js's groupsOf call at 80d2ecee): groups gray@0.000, amber@4.000, #A23E4C@4.750, green@5.000
+   2.0000 gray -> painted gray
+   2.0567 amber -> painted amber
+   3.0746 amber -> painted #A23E4C
+   3.0746 amber -> painted #A23E4C
+   3.3324 gray -> painted gray
+   3.6000 green -> painted green
+
+o3 as opened (page.js's groupsOf call at 80d2ecee): groups gray@0.000, amber@4.000, purple@4.900
+   1.3653 amber -> painted amber
+   2.0000 gray -> painted gray
+   2.5351 amber -> painted purple
+   2.5351 amber -> painted purple
+
+oo as opened (page.js's groupsOf call at 80d2ecee): groups gray@0.000, sky@3.000, #223D96@3.750, amber@4.000, #A23E4C@4.750, green@5.000
+   2.0000 gray -> painted gray
+   2.0000 gray -> painted gray
+   2.0567 amber -> painted amber
+   2.0567 sky -> painted sky
+   3.0746 sky -> painted #223D96
+   3.0746 amber -> painted #A23E4C
+   3.0746 sky -> painted #223D96
+   3.0746 amber -> painted #A23E4C
+   3.6000 green -> painted green
+
+o* as opened (page.js's groupsOf call at 80d2ecee): groups gray@0.000, amber@4.000, purple@4.900, green@5.000
+   1.7751 amber -> painted amber
+   2.0000 gray -> painted gray
+   2.4000 green -> painted green
+   2.8424 amber -> painted purple
+   2.8424 amber -> painted purple
+
+333* as opened (page.js's groupsOf call at 80d2ecee): groups green@5.000, purple@6.000, blue@8.000
+   2.4000 purple -> painted purple
+   2.7925 blue -> painted blue
+   3.6000 green -> painted green
+
+RAMPS [["#E69F00","#D55E00","#882E72"],["#56B4E9","#0072B2","#332288"],["#CC79A7","#AA4499","#5E1A4B"]] RAMP_SPAN 0.6 RAMP_STEPS 24
+THROUGH ["#E69F00","#56B4E9","#CC79A7","#8C6D1F","#009E73","#D55E00","#0072B2"]
+   shadeOf(1, 0) = #E69F00   shadeOf(2, 0) = #56B4E9
+   shadeOf(1, 0.1) = #E08900   shadeOf(2, 0.1) = #399ED7
+   shadeOf(1, 0.3) = #D55E00   shadeOf(2, 0.3) = #0072B2
+   shadeOf(1, 0.45) = #AF4639   shadeOf(2, 0.45) = #1A4A9D
+   shadeOf(1, 0.6) = #882E72   shadeOf(2, 0.6) = #332288
+   shadeOf(1, 0.9) = #882E72   shadeOf(2, 0.9) = #332288

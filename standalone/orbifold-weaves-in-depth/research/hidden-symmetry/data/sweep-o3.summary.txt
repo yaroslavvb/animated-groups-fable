@@ -1,0 +1,68 @@
+data/sweep-o3.jsonl: 1353 states (33 Lengths x 41 Twists), 92 s of computing
+covering radius known (below the cap) at 1210 states: 1.671 .. 2.3
+
+THE FIXED TRIPLE (followed by its words)
+  states read 1349; errors 0; notes {"a class was lost in the slide":3,"no crossing within 4.4 of the middle":1}; lengths of the three classes from 0.115673 to 10.502737
+  a whole period of all three lines read at 1349 states; crossing numbers other than 1 between two of the three: 0
+  a line meets the other two classes in turn: fails at 0 states; greatest deviation of a gap from half the length: 2.65e-8 (Length 7, Twist 0.025 lens 0.203974, 7, 7.177741)
+  a crossing with more than two lines: 0 states
+  half turns about crossings tested 8093, symmetries 8093, not tested (too far out) 1; each on 4 lines at least; a line's image missed the nearest line of its class by at most 6.16e-7 of its normal's size (Length 7, Twist 0.15 lens 1.055671, 7, 8.052739)
+  faces round the middle crossing closed by the third class: {"2":1339,"lines through the middle: 0":9,"lines through the middle: 1":1}; of them with no cone point inside: {"2":1339,"undefined":10}; not congruent: 0; third side off by at most 3.16e-9
+  smallest angle of the triangle: from 0.000549 (Length 7, Twist 0.5 lens 3.502907, 7, 10.502737) to 0.927431; its area from 0.014937 to 0.32279
+
+THE THREE SHORTEST CLASSES (fresh search at each state)
+  states read 1343; errors 0; notes {"no three types found":7,"a class was lost in the slide":3}; lengths of the three classes from 0.203974 to 5.671357
+  a whole period of all three lines read at 1343 states; crossing numbers other than 1 between two of the three: 0
+  a line meets the other two classes in turn: fails at 0 states; greatest deviation of a gap from half the length: 1.22e-9 (Length 6.4, Twist -0.025 lens 0.213575, 5.576277, 5.586223)
+  a crossing with more than two lines: 0 states
+  half turns about crossings tested 8058, symmetries 8058, not tested (too far out) 0; each on 4 lines at least; a line's image missed the nearest line of its class by at most 7.01e-9 of its normal's size (Length 6.8, Twist -0.025 lens 0.2057, 5.652922, 5.654753)
+  faces round the middle crossing closed by the third class: {"2":1330,"lines through the middle: 1":2,"lines through the middle: 0":11}; of them with no cone point inside: {"2":1330,"undefined":13}; not congruent: 0; third side off by at most 1.15e-7
+  smallest angle of the triangle: from 0.012224 (Length 6.8, Twist -0.025 lens 0.2057, 5.652922, 5.654753) to 0.927431; its area from 0.0913 to 0.32279
+  ties for the shortest of a type (classes of equal length, by type): {"":1343}; states where the three are NOT the three shortest classes of all: 0
+  the search: CUT used {"28":23,"9.5":120,"5.5":198,"3.2":377,"1.9":588,"16.5":37}; cut short {"null":1343}
+  the whole symmetry group of the three classes' lines (covering radius small enough: 994 states): index {"2":944,"4":50}, hidden centres per fundamental domain {"4":994}, lines through the crossing places {"{\"2\":3}":994}, crossing places at hidden centres {"3 of 3":994}, search not complete 0
+
+THE PAGE'S RULE (classes up to 1.9 times the shortest)
+  classes in sight (how many states): {"1":659,"2":106,"3":264,"4":310,"5":6,"6":8}; shortest class from 0.10465 to 1.8
+  whole search made at 690 states: index {"2":654,"4":36}; hidden centres {"4":690}; foretold and seen differ at 0
+  types in sight -> lines through the crossing places per fundamental domain (states):
+     null -> {"2":1,"3":2}: 307
+     null -> {"2":3}: 264
+     null -> {"2":1}: 105
+     null -> {"2":6,"4":3}: 8
+     null -> {"2":2,"3":2,"4":1}: 6
+
+classes in sight, a row for each Length (0.6 at the top), a mark for each Twist (-0.5 at the left): a digit where every crossing has two lines, a letter (A = 1, B = 2, C = 3, ...) where a point with three lines or more is foretold
+   0.6  11111111111111111111111111111111111111111
+   0.8  11111111111111111111111111111111111111111
+   1.0  11111111111111111111111111111111111111111
+   1.2  11111112222222222222222222222222221111111
+   1.4  33333333333333344444444444333333333333333
+   1.6  33334444444444444444444444444444444443333
+   1.8  66544444444444444444444444444444444444566
+   2.0  44444333333333333334443333333333333344444
+   2.2  44444433333333332222222223333333333444444
+   2.4  44444443332221111111111111112223334444444
+   2.6  44444432222111111111111111111122223444444
+   2.8  44443333211111111111111111111111233334444
+   3.0  44433333211111111111111111111111233333444
+   3.2  64333333211111111111111111111111233333346
+   3.4  54444333211111111111111111111111233344445
+   3.6  34444442211111111111111111111111224444443
+   3.8  33444443211111111111111111111111234444433
+   4.0  33444443321111111111111111111112334444433
+   4.2  33444443331111111111111111111113334444433
+   4.4  33344443331111111111111111111113334444333
+   4.6  12234443332111111111111111111123334443221
+   4.8  11233443332111111111111111111123334433211
+   5.0  11133364442111111111111111111124446333111
+   5.2  11133454443111111111111111111134445433111
+   5.4  11133444443311111111111111111334444433111
+   5.6  11123434443311111111111111111334443432111
+   5.8  11124434443311111111111111111334443442111
+   6.0  11124433443321111111111111112334433442111
+   6.2  11124433443321111111111111112334433442111
+   6.4  11124433443431111111111111113434433442111
+   6.6  11124433344431111111111111113444333442111
+   6.8  11124432344432111111111111123444323442111
+   7.0  11124421334432111111111111123443312442111

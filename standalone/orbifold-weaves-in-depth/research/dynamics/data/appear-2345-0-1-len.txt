@@ -1,0 +1,9 @@
+2345 seed 0 cut 1 len: 800 steps, R 2.5: 3 classes come into sight
+  at 1.8400 class 1 (length 3.471 = 1.887 x the shortest), 1 classes already in sight: 0 old crossings within R, 0 change (s = 0.000), min(s, 1-s) = 0.000; features beyond the new class, seen from P: 0110; copies of P of the other colour before/after: 0/0 of 12; the rule itself agrees at 0 of 0 crossings
+  at 2.0560 class 3 (length 3.905 = 1.900 x the shortest), 2 classes already in sight: 15 old crossings within R, 9 change (s = 0.600), min(s, 1-s) = 0.400; features beyond the new class, seen from P: 0101; copies of P of the other colour before/after: 0/0 of 10; the rule itself agrees at 15 of 15 crossings
+      classes 0x1: 9 of 15 change
+  at 2.0560 class 2 (length 3.905 = 1.900 x the shortest), 3 classes already in sight: 41 old crossings within R, 32 change (s = 0.780), min(s, 1-s) = 0.220; features beyond the new class, seen from P: 0101; copies of P of the other colour before/after: 0/0 of 10; the rule itself agrees at 41 of 41 crossings
+      classes 0x1: 6 of 15 change
+      classes 0x3: 14 of 14 change
+      classes 1x3: 12 of 12 change
+  over the 2 events with old crossings: min(s, 1-s) from 0.220 to 0.400, median 0.400; crossings that must change, summed: 15 of 56 (26.8%)

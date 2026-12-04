@@ -1,0 +1,557 @@
+{
+ "file": "hidden-3333-four.svg",
+ "sig": "3333",
+ "state": "k=3333&p=01a.a23&c=2.31508_-0.22043_1",
+ "address": "k=3333&p=01a.a23&c=2.31508_-0.22043_1&v=0_-1.8673095821_0.7960048715_1.8673095821",
+ "view": "the page's view of the state",
+ "rule": "pile",
+ "ruleWords": "piled as the page piles them (one colour a layer)",
+ "half": 0.11,
+ "halfAuto": {
+  "least": null,
+  "belowLo": false,
+  "floored": false,
+  "narrowed": null
+ },
+ "gap": 1.3,
+ "classes": [
+  {
+   "k": 0,
+   "len": 2.3151,
+   "type": 0,
+   "typeName": "PQ|RS",
+   "colour": "#0072B2",
+   "colourName": "blue",
+   "half": 0.11,
+   "lines": 39
+  },
+  {
+   "k": 1,
+   "len": 3.184,
+   "type": 2,
+   "typeName": "PS|QR",
+   "colour": "#882E72",
+   "colourName": "purple",
+   "half": 0.11,
+   "lines": 53
+  },
+  {
+   "k": 2,
+   "len": 3.2991,
+   "type": 1,
+   "typeName": "PR|QS",
+   "colour": "#D55E00",
+   "colourName": "vermilion",
+   "half": 0.11,
+   "lines": 60
+  },
+  {
+   "k": 3,
+   "len": 4.6833,
+   "type": 1,
+   "typeName": "PR|QS",
+   "colour": "#D55E00",
+   "colourName": "vermilion",
+   "half": 0.11,
+   "lines": 78
+  }
+ ],
+ "crossings": 957,
+ "woven": 193,
+ "fused": 250,
+ "leftAsPile": 0,
+ "nearRim": 514,
+ "unresolved": 0,
+ "unresolvedWhy": {},
+ "patched": 0,
+ "defects": {
+  "bad": 254,
+  "pairs": 317
+ },
+ "leastRho": {
+  "inconsistent": null,
+  "inconsistentWithin1": 0,
+  "any": 0,
+  "anyKind": "concurrent",
+  "within": 4
+ },
+ "contradictions": {
+  "least": null,
+  "within": 0,
+  "near": 0
+ },
+ "alongBands": {
+  "within": 2.6,
+  "lines": 38,
+  "interiorRunsByLength": {
+   "1": 26
+  },
+  "middleBand": {
+   "k": 0,
+   "colour": "blue",
+   "distance": 0,
+   "sequence": "OOOOOOOOOOOOO"
+  }
+ },
+ "triplePointsMarked": 32,
+ "fourth": {
+  "len": 4.6833,
+  "typeName": "PR|QS",
+  "colour": "vermilion",
+  "sameTypeAs": {
+   "len": 3.2991,
+   "rank": 3
+  }
+ },
+ "hiddenCentres": {
+  "within": 2.45,
+  "vertices": 51,
+  "verticesByLines": {
+   "2": 19,
+   "3": 32
+  },
+  "byClasses": {
+   "blue × purple": {
+    "vertices": 19,
+    "hidden": 19
+   },
+   "blue × vermilion (k2) × vermilion (k3)": {
+    "vertices": 16,
+    "hidden": 16
+   },
+   "purple × vermilion (k2) × vermilion (k3)": {
+    "vertices": 16,
+    "hidden": 16
+   }
+  },
+  "ringed": 51,
+  "hidden": 51,
+  "hiddenByLines": {
+   "2": 19,
+   "3": 32
+  },
+  "notHidden": 0,
+  "ownMotions": 0,
+  "test": {
+   "what": "half turn about the point, on the same state listed out to R 5.2: every listed line whose image comes within 5.05 of the middle goes to a listed line of its class; every listed cone point whose image comes within 5.05 to a listed cone point of its order; and it is no motion of the group (engine.mjs isMotion)",
+   "linesTested": [
+    48,
+    492
+   ],
+   "conesTested": [
+    16,
+    158
+   ],
+   "allKept": true,
+   "exchanges": {
+    "(PR)(QS)": 19,
+    "(PS)(QR)": 16,
+    "(PQ)(RS)": 16
+   },
+   "classesThroughTheCentresOf": {
+    "(PR)(QS)": {
+     "PQ|RS blue": 19,
+     "PS|QR purple": 19
+    },
+    "(PS)(QR)": {
+     "PQ|RS blue": 16,
+     "PR|QS vermilion": 32
+    },
+    "(PQ)(RS)": {
+     "PS|QR purple": 16,
+     "PR|QS vermilion": 32
+    }
+   },
+   "notHiddenFailBy": []
+  },
+  "points": [
+   [
+    0,
+    2,
+    492,
+    158,
+    "(PR)(QS)"
+   ],
+   [
+    0.5788,
+    3,
+    316,
+    106,
+    "(PS)(QR)"
+   ],
+   [
+    0.5788,
+    3,
+    316,
+    106,
+    "(PS)(QR)"
+   ],
+   [
+    1.1575,
+    2,
+    186,
+    60,
+    "(PR)(QS)"
+   ],
+   [
+    1.7363,
+    3,
+    114,
+    32,
+    "(PS)(QR)"
+   ],
+   [
+    1.7363,
+    3,
+    114,
+    32,
+    "(PS)(QR)"
+   ],
+   [
+    1.1575,
+    2,
+    186,
+    60,
+    "(PR)(QS)"
+   ],
+   [
+    2.3151,
+    2,
+    64,
+    20,
+    "(PR)(QS)"
+   ],
+   [
+    2.3151,
+    2,
+    64,
+    20,
+    "(PR)(QS)"
+   ],
+   [
+    0.796,
+    3,
+    262,
+    82,
+    "(PQ)(RS)"
+   ],
+   [
+    1.592,
+    2,
+    130,
+    38,
+    "(PR)(QS)"
+   ],
+   [
+    0.796,
+    3,
+    262,
+    82,
+    "(PQ)(RS)"
+   ],
+   [
+    2.388,
+    3,
+    54,
+    16,
+    "(PQ)(RS)"
+   ],
+   [
+    1.592,
+    2,
+    130,
+    38,
+    "(PR)(QS)"
+   ],
+   [
+    2.388,
+    3,
+    54,
+    16,
+    "(PQ)(RS)"
+   ],
+   [
+    1.5472,
+    3,
+    132,
+    38,
+    "(PS)(QR)"
+   ],
+   [
+    1.2283,
+    3,
+    174,
+    60,
+    "(PQ)(RS)"
+   ],
+   [
+    2.3604,
+    3,
+    60,
+    16,
+    "(PQ)(RS)"
+   ],
+   [
+    2.0294,
+    3,
+    78,
+    28,
+    "(PS)(QR)"
+   ],
+   [
+    1.6929,
+    3,
+    108,
+    34,
+    "(PQ)(RS)"
+   ],
+   [
+    1.9375,
+    3,
+    88,
+    28,
+    "(PS)(QR)"
+   ],
+   [
+    1.2283,
+    3,
+    174,
+    60,
+    "(PQ)(RS)"
+   ],
+   [
+    1.8304,
+    2,
+    94,
+    34,
+    "(PR)(QS)"
+   ],
+   [
+    2.4342,
+    2,
+    48,
+    16,
+    "(PR)(QS)"
+   ],
+   [
+    1.9622,
+    3,
+    86,
+    28,
+    "(PS)(QR)"
+   ],
+   [
+    1.6929,
+    3,
+    108,
+    34,
+    "(PQ)(RS)"
+   ],
+   [
+    2.2325,
+    3,
+    60,
+    20,
+    "(PS)(QR)"
+   ],
+   [
+    2.3224,
+    3,
+    62,
+    18,
+    "(PQ)(RS)"
+   ],
+   [
+    1.8304,
+    2,
+    98,
+    28,
+    "(PR)(QS)"
+   ],
+   [
+    2.3011,
+    3,
+    56,
+    18,
+    "(PS)(QR)"
+   ],
+   [
+    2.4342,
+    2,
+    52,
+    18,
+    "(PR)(QS)"
+   ],
+   [
+    2.0294,
+    3,
+    78,
+    28,
+    "(PS)(QR)"
+   ],
+   [
+    1.5472,
+    3,
+    132,
+    38,
+    "(PS)(QR)"
+   ],
+   [
+    2.3604,
+    3,
+    60,
+    16,
+    "(PQ)(RS)"
+   ],
+   [
+    1.9375,
+    3,
+    88,
+    28,
+    "(PS)(QR)"
+   ],
+   [
+    2.4342,
+    2,
+    48,
+    16,
+    "(PR)(QS)"
+   ],
+   [
+    1.8304,
+    2,
+    94,
+    34,
+    "(PR)(QS)"
+   ],
+   [
+    1.9622,
+    3,
+    86,
+    28,
+    "(PS)(QR)"
+   ],
+   [
+    2.3224,
+    3,
+    62,
+    18,
+    "(PQ)(RS)"
+   ],
+   [
+    2.3531,
+    2,
+    52,
+    18,
+    "(PR)(QS)"
+   ],
+   [
+    2.2325,
+    3,
+    60,
+    20,
+    "(PS)(QR)"
+   ],
+   [
+    2.3531,
+    2,
+    56,
+    18,
+    "(PR)(QS)"
+   ],
+   [
+    1.827,
+    3,
+    88,
+    30,
+    "(PQ)(RS)"
+   ],
+   [
+    2.0998,
+    3,
+    74,
+    22,
+    "(PQ)(RS)"
+   ],
+   [
+    1.8304,
+    2,
+    98,
+    28,
+    "(PR)(QS)"
+   ],
+   [
+    2.3011,
+    3,
+    56,
+    18,
+    "(PS)(QR)"
+   ],
+   [
+    2.4342,
+    2,
+    52,
+    18,
+    "(PR)(QS)"
+   ],
+   [
+    2.3531,
+    2,
+    52,
+    18,
+    "(PR)(QS)"
+   ],
+   [
+    2.3531,
+    2,
+    56,
+    18,
+    "(PR)(QS)"
+   ],
+   [
+    1.827,
+    3,
+    88,
+    30,
+    "(PQ)(RS)"
+   ],
+   [
+    2.0998,
+    3,
+    74,
+    22,
+    "(PQ)(RS)"
+   ]
+  ],
+  "pointsKey": [
+   "distance from the middle",
+   "lines through it",
+   "lines tested",
+   "cone points tested",
+   "cone points exchanged"
+  ]
+ },
+ "perDomain": {
+  "radii": [
+   1.5,
+   1.7,
+   1.9
+  ],
+  "counts": [
+   6,
+   6,
+   6
+  ],
+  "stable": true,
+  "orbits": 6,
+  "byKind": {
+   "blue × purple, hidden centre": 2,
+   "blue × vermilion (k2) × vermilion (k3), hidden centre": 2,
+   "purple × vermilion (k2) × vermilion (k3), hidden centre": 2
+  },
+  "reach": 2.5115
+ },
+ "elements": 21,
+ "bytes": 46387,
+ "note": ""
+}

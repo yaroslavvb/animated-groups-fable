@@ -1,0 +1,15 @@
+o* seed 1, a full Twist of cut 1 (a waist): 6 classes followed, 6 found again afresh (0 not: lengths ; searched to 8.09), 4 of them now another geodesic; colour kept 6 of 6; finer type kept 6; handles run through kept 6; crossings of each waist kept 6; colour changed on the way 0; same surface true, same lengths and colours in sight true (6 / 6 classes; 21 in the far search); 179 ms
+   [o* 1 24 2.6 4.6: 0 s, exit 0]
+o* seed 2, a full Twist of cut 1 (a waist): 7 classes followed, 7 found again afresh (0 not: lengths ; searched to 8.19), 5 of them now another geodesic; colour kept 7 of 7; finer type kept 7; handles run through kept 7; crossings of each waist kept 7; colour changed on the way 0; same surface true, same lengths and colours in sight true (7 / 7 classes; 20 in the far search); 178 ms
+   [o* 2 24 2.6 4.6: 1 s, exit 0]
+333* seed 1, a full Twist of cut 2: 4 classes followed, 4 found again afresh (0 not: lengths ; searched to 9.70), 2 of them now another geodesic; colour kept 4 of 4; finer type kept 4; handles run through kept 4; crossings of each waist kept 4; colour changed on the way 0; same surface true, same lengths and colours in sight true (4 / 4 classes; 13 in the far search); 313 ms
+   [333* 1 24 2.6 4.6: 0 s, exit 0]
+333* seed 2, a full Twist of cut 2: 5 classes followed, 4 found again afresh (1 not: lengths 10.826; searched to 9.82), 2 of them now another geodesic; colour kept 4 of 4; finer type kept 4; handles run through kept 4; crossings of each waist kept 4; colour changed on the way 0; same surface true, same lengths and colours in sight true (5 / 5 classes; 13 in the far search); 339 ms
+   [333* 2 24 2.6 4.6: 0 s, exit 0]
+23** seed 1, a full Twist of cut 3: 9 classes followed, 6 found again afresh (3 not: lengths 10.423 10.888 16.905; searched to 9.30), 2 of them now another geodesic; colour kept 6 of 6; finer type kept 6; handles run through kept 6; crossings of each waist kept 6; colour changed on the way 0; same surface true, same lengths and colours in sight true (9 / 9 classes; 22 in the far search); 337 ms
+   [23** 1 24 2.6 4.6: 1 s, exit 0]
+23** seed 2, a full Twist of cut 3: 8 classes followed, 5 found again afresh (3 not: lengths 9.018 8.815 12.509; searched to 8.79), 1 of them now another geodesic; colour kept 5 of 5; finer type kept 5; handles run through kept 5; crossings of each waist kept 5; colour changed on the way 0; same surface true, same lengths and colours in sight true (8 / 8 classes; 15 in the far search); 253 ms
+   [23** 2 24 2.6 4.6: 0 s, exit 0]
+   [22*22 1 24 2.6 4.6: 0 s, exit 0]
+   [33*23 1 24 2.6 4.6: 1 s, exit 0]
+   [33* 1 24 2.6 4.6: 0 s, exit 0]

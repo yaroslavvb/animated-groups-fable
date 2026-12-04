@@ -1,0 +1,41 @@
+
+23** as opened (k=23**&p=01c.cab&c=2.4_0_1_m0/2.4_0_2_m1/3.6_0_0): point features f0=P2 blue, f1=Q3 vermilion
+   len 2.400 ∞*   rule mirror    mask 0  page colour purple    fine mirror:2
+   len 2.400 ∞*   rule mirror    mask 0  page colour green     fine mirror:1
+   len 2.547 2*∞  rule lone      mask 2  page colour vermilion fine segment:f0 mask=10
+   len 3.122 ∞∞   rule lone      mask 2  page colour vermilion fine part:f0:A f1:B m1:B m2:A
+   len 3.381 *∞∞  rule no-divide mask 0  page colour gray      fine beside:
+   len 3.600 ∞∞   rule alone     mask 0  page colour green     fine part:f0:A f1:A m1:B m2:B
+   len 4.427 2*∞  rule lone      mask 2  page colour vermilion fine segment:f0 mask=10
+   len 4.427 2*∞  rule lone      mask 2  page colour vermilion fine segment:f0 mask=10
+
+22*22 as opened (k=22*22&p=01a.zyb.aAb&c=2.4_0_1_c0/2.4_0.25_0_a0): point features f0=P2 blue, f1=Q2 vermilion
+   len 1.442 2*∞  rule lone      mask 2  page colour vermilion fine segment:f1 mask=10
+   len 2.301 2*∞  rule lone      mask 2  page colour vermilion fine segment:f0 mask=10
+   len 2.301 2*∞  rule lone      mask 2  page colour vermilion fine segment:f0 mask=10
+   len 2.400 22∞  rule alone     mask 0  page colour green     fine segment:f0,f1 mask=0
+   len 2.400 *22∞ rule no-divide mask 0  page colour gray      fine beside:
+
+2223 as opened: classes 0:1.3170 purple 22∞, 1:1.3170 blue 22∞, 2:1.9248 vermilion 22∞, 3:1.9248 vermilion 22∞; matrix whole true
+   pair 0-1 (purple/blue): rims (top) 2; points in one copy (I) 1 / 1 {"cone":1}
+   pair 0-2 (purple/vermilion): rims (top) 2; points in one copy (I) 1 / 1 {"cone":1}
+   pair 0-3 (purple/vermilion): rims (top) 2; points in one copy (I) 1 / 1 {"cone":1}
+   pair 1-2 (blue/vermilion): rims (top) 2; points in one copy (I) 1 / 1 {"cone":1}
+   pair 1-3 (blue/vermilion): rims (top) 2; points in one copy (I) 1 / 1 {"cone":1}
+   pair 2-3 (vermilion/vermilion): rims (top) 4; points in one copy (I) 2 / 2 {"cone":2}
+
+2233 as opened: classes 0:1.7340 blue 22∞, 1:1.9248 purple ∞∞, 2:2.7457 vermilion ∞∞, 3:2.7457 vermilion ∞∞; matrix whole true
+   pair 0-1 (blue/purple): rims (top) 2; points in one copy (I) 1 / 1 {"hidden":1}
+   pair 0-2 (blue/vermilion): rims (top) 2; points in one copy (I) 1 / 1 {"hidden":1}
+   pair 0-3 (blue/vermilion): rims (top) 2; points in one copy (I) 1 / 1 {"hidden":1}
+   pair 1-2 (purple/vermilion): rims (top) 2; points in one copy (I) 2 / 2 {"hidden":2}
+   pair 1-3 (purple/vermilion): rims (top) 2; points in one copy (I) 2 / 2 {"hidden":2}
+   pair 2-3 (vermilion/vermilion): rims (top) 4; points in one copy (I) 4 / 4 {"hidden":2,"plain":2}
+
+3333 as opened: classes 0:2.6339 purple ∞∞, 1:2.6339 blue ∞∞, 2:3.8497 vermilion ∞∞, 3:3.8497 vermilion ∞∞; matrix whole true
+   pair 0-1 (purple/blue): rims (top) 2; points in one copy (I) 2 / 2 {"hidden":2}
+   pair 0-2 (purple/vermilion): rims (top) 2; points in one copy (I) 2 / 2 {"hidden":2}
+   pair 0-3 (purple/vermilion): rims (top) 2; points in one copy (I) 2 / 2 {"hidden":2}
+   pair 1-2 (blue/vermilion): rims (top) 2; points in one copy (I) 2 / 2 {"hidden":2}
+   pair 1-3 (blue/vermilion): rims (top) 2; points in one copy (I) 2 / 2 {"hidden":2}
+   pair 2-3 (vermilion/vermilion): rims (top) 4; points in one copy (I) 4 / 4 {"hidden":4}

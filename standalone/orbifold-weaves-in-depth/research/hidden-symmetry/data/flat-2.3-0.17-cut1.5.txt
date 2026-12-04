@@ -1,0 +1,17 @@
+flat 2222: Length 2.3, Twist 0.17 (lattice v1 = (2.3,0), v2 = (0.782,1.7391), cell 4.0000, the pillow's area 2.0000), classes up to 1.5 times the shortest
+
+LINES THROUGH THE CONE POINTS (the page)
+  classes in sight 3: (0,1) 1.90686 type 01  (1,0) 2.3 type 10  (1,-1) 2.30844 type 11
+  lines 49; crossing places per fundamental domain 4, by lines through: {"3":4}; at {"conePoint":4,"hiddenCentre":0,"neither":0}; with 3 lines or more at {"conePoint":4,"hiddenCentre":0,"neither":0}
+  symmetries found 66 (each tested on >= 19 lines): {"translation by half the lattice (hidden)":26,"half turn about a point of a quarter of the lattice (hidden)":26,"translation by the lattice":6,"half turn about a cone point":7,"the identity":1}; every class to itself: true
+  INDEX of the pillow's group in the lines' symmetry group: 4; hidden centres per fundamental domain: 6
+  det(x, v) / (D / 2) on each class's lines: whole, whole, whole
+  of 3 classes: 3 pass through the cone points, 3 through hidden centres of their own type, 0 through hidden centres of the other two types
+
+LINES HALF WAY BETWEEN (the option between)
+  classes in sight 3: (0,1) 1.90686 type 01  (1,0) 2.3 type 10  (1,-1) 2.30844 type 11
+  lines 50; crossing places per fundamental domain 6, by lines through: {"2":6}; at {"conePoint":0,"hiddenCentre":6,"neither":0}; with 3 lines or more at {"conePoint":0,"hiddenCentre":0,"neither":0}
+  symmetries found 68 (each tested on >= 18 lines): {"translation by half the lattice (hidden)":25,"half turn about a point of a quarter of the lattice (hidden)":25,"half turn about a cone point":9,"translation by the lattice":8,"the identity":1}; every class to itself: true
+  INDEX of the pillow's group in the lines' symmetry group: 4; hidden centres per fundamental domain: 6
+  det(x, v) / (D / 2) on each class's lines: half, half, half
+  of 3 classes: 0 pass through the cone points, 0 through hidden centres of their own type, 3 through hidden centres of the other two types

@@ -1,0 +1,71 @@
+[
+ {
+  "name": "octahedral: 3 great circles",
+  "circles": 3,
+  "crossings": 6,
+  "faces": 8,
+  "alternation": {
+   "defects": 0,
+   "pairs": 12
+  },
+  "group_order": 48,
+  "eps_equals_det_kappa": {
+   "agree": 48,
+   "of": 48
+  },
+  "kernel_order": 24,
+  "kernel_proper": 12,
+  "kernel_improper": 12,
+  "eps_of_antipodal_map": 1,
+  "antipodal_in_kernel": true,
+  "reflections_keeping": 3,
+  "reflections_turning": 6,
+  "chiral": false
+ },
+ {
+  "name": "cuboctahedral: 4 great circles",
+  "circles": 4,
+  "crossings": 12,
+  "faces": 14,
+  "alternation": {
+   "defects": 0,
+   "pairs": 24
+  },
+  "group_order": 48,
+  "eps_equals_det_kappa": {
+   "agree": 48,
+   "of": 48
+  },
+  "kernel_order": 24,
+  "kernel_proper": 24,
+  "kernel_improper": 0,
+  "eps_of_antipodal_map": -1,
+  "antipodal_in_kernel": false,
+  "reflections_keeping": 0,
+  "reflections_turning": 9,
+  "chiral": true
+ },
+ {
+  "name": "icosidodecahedral: 6 great circles",
+  "circles": 6,
+  "crossings": 30,
+  "faces": 32,
+  "alternation": {
+   "defects": 0,
+   "pairs": 60
+  },
+  "group_order": 120,
+  "eps_equals_det_kappa": {
+   "agree": 120,
+   "of": 120
+  },
+  "kernel_order": 60,
+  "kernel_proper": 60,
+  "kernel_improper": 0,
+  "eps_of_antipodal_map": -1,
+  "antipodal_in_kernel": false,
+  "reflections_keeping": 0,
+  "reflections_turning": 15,
+  "chiral": true
+ }
+]

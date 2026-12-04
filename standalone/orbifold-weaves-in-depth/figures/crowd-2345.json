@@ -1,0 +1,146 @@
+{
+  "file": "crowd-2345.svg",
+  "sig": "2345",
+  "state": "k=2345&p=01a.a23&c=3.19572_0.1405_0",
+  "address": "k=2345&p=01a.a23&c=3.19572_0.1405_0&v=0_0.2340368716_0.8761012416_0",
+  "rule": "cycle(+1)",
+  "ruleWords": "woven by the cyclic rule (blue over vermilion, vermilion over purple, purple over blue)",
+  "half": 0.0327,
+  "halfAuto": {
+    "least": 0.0681,
+    "belowLo": true,
+    "floored": false,
+    "narrowed": null
+  },
+  "gap": 1.3,
+  "classes": [
+    {
+      "len": 2.2895,
+      "type": 2,
+      "typeName": "PS|QR",
+      "colour": "#882E72",
+      "colourName": "purple",
+      "lines": 30
+    },
+    {
+      "len": 3.1911,
+      "type": 1,
+      "typeName": "PR|QS",
+      "colour": "#D55E00",
+      "colourName": "vermilion",
+      "lines": 50
+    },
+    {
+      "len": 3.1957,
+      "type": 0,
+      "typeName": "PQ|RS",
+      "colour": "#0072B2",
+      "colourName": "blue",
+      "lines": 50
+    }
+  ],
+  "crossings": 112,
+  "woven": 14,
+  "fused": 0,
+  "leftAsPile": 0,
+  "unresolved": 0,
+  "unresolvedWhy": {},
+  "defects": {
+    "bad": 0,
+    "pairs": 354
+  },
+  "contradictions": {
+    "least": null,
+    "within": 0,
+    "near": 0
+  },
+  "note": "half-width 0.0327, under 0.085: an inconsistent triple has clearance 0.0681 at width 1; the three bands at the page's widths come within 1.257 band-widths of a shared point: their dark edges (1.34 times the half-width) overlap, so this weave is drawn at the widest half-width the renderer can paint (0.0327), where rho is 2.08",
+  "ringsPx": [
+    27.7,
+    27.7
+  ],
+  "leastState": {
+    "length": 3.1957237207031253,
+    "twist": 0.1405029296875,
+    "mirror": {
+      "twist": -0.1405029296875,
+      "rho": 1.256944
+    }
+  },
+  "triangle": {
+    "types": [
+      0,
+      2,
+      1
+    ],
+    "colours": [
+      "blue",
+      "purple",
+      "vermilion"
+    ],
+    "halves": [
+      0.0539,
+      0.055,
+      0.054
+    ],
+    "rho": 1.256944,
+    "rhoFirstOrder": 1.266239,
+    "rhoAtFullWidth": 1.238215,
+    "clearanceAtWidth1": 0.068102,
+    "rhoAtPanelWidth": 2.0826,
+    "kind": "equal",
+    "toP": 0.619,
+    "twinToP": 0.619,
+    "twinIsHalfTurnImage": true,
+    "twinOffHalfTurn": 0.0000018
+  },
+  "addressRounds": "the address carries the state to 5 decimals (Length 3.19572, Twist 0.1405); the panel is drawn at the unrounded state",
+  "localMinimum": {
+    "steps": {
+      "length": 0.002,
+      "twist": 0.0005
+    },
+    "neighbours": [
+      1.256956,
+      1.256956,
+      1.256964,
+      1.256964,
+      1.256951,
+      1.256951,
+      1.257001,
+      1.257001
+    ],
+    "allHigher": true
+  },
+  "search": {
+    "coarse": {
+      "grid": "31 x 25",
+      "length": [
+        0.7,
+        6.5
+      ],
+      "lengthSpacing": "geometric",
+      "twist": [
+        -0.5,
+        0.5
+      ],
+      "best": 1.27012
+    },
+    "fine": {
+      "grid": "41 x 41",
+      "length": [
+        2.9,
+        3.4
+      ],
+      "twist": [
+        0.09,
+        0.18
+      ],
+      "best": 1.25698
+    },
+    "pattern": 1.256944,
+    "where": "the page's window and widths; sceneOf R 3.2, crossings within 2.4; the grid scripts are in the build scratch, not in the study"
+  },
+  "bytes": 12882,
+  "made": "tools/fig-dynamics.mjs (fig-dynamics)"
+}

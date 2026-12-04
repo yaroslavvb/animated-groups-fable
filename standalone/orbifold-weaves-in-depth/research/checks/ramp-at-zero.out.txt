@@ -1,0 +1,36 @@
+tw 0  k=o33&p=aAb.b01&c=2_0_1_o0/3.6_0_0
+   [0.0:c0:0:0 s2 s0] stale 0.00: len 3.0746 paint #A23E4C drawn 22 widest 5.63px
+   [0.0:c1:0:0 s2 s1] stale 0.00: len 3.0746 paint #A23E4C drawn 22 widest 5.63px
+   their drawn lines cross 56 times within R = 4.441
+   pile #56646f@0 < #E69F00@4 < #A23E4C@4.75 < #009E73@5
+   the two (lit): #A23E4C@4.75, #A23E4C@4.75
+tw -0.1  k=o33&p=aAb.b01&c=2_-0.1_1_o0/3.6_0_0
+   [0.0:c0:0:0 s2 s0] stale 0.00: len 2.9111 paint #BB4E26 drawn 26 widest 6.89px
+   [0.0:c1:0:0 s2 s1] stale 0.00: len 3.2448 paint #8E3269 drawn 16 widest 3.94px
+   their drawn lines cross 44 times within R = 4.441
+   pile #56646f@0 < #E69F00@4 < #BB4E26@4.6 < #8E3269@4.8625 < #009E73@5
+   the two (lit): #BB4E26@4.6, #8E3269@4.8625
+tw -0.01  k=o33&p=aAb.b01&c=2_-0.01_1_o0/3.6_0_0
+   [0.0:c0:0:0 s2 s0] stale 0.00: len 3.0579 paint #A84242 drawn 22 widest 5.78px
+   [0.0:c1:0:0 s2 s1] stale 0.00: len 3.0913 paint #A23E4C drawn 22 widest 5.47px
+   their drawn lines cross 56 times within R = 4.441
+   pile #56646f@0 < #E69F00@4 < #A84242@4.7125 < #A23E4C@4.75 < #009E73@5
+   the two (lit): #A84242@4.7125, #A23E4C@4.75
+tw 0  k=o33&p=aAb.b01&c=2_0_1_o0/3.6_0_0
+   [0.0:c0:0:0 s2 s0] stale 0.20: len 3.0746 paint #A23E4C drawn 22 widest 5.63px
+   [0.0:c1:0:0 s2 s1] stale 0.20: len 3.0746 paint #A23E4C drawn 22 widest 5.63px
+   their drawn lines cross 56 times within R = 4.441
+   pile #56646f@0 < #E69F00@4 < #A23E4C@4.75 < #009E73@5
+   the two (lit): #A23E4C@4.75, #A23E4C@4.75
+tw 0.01  k=o33&p=aAb.b01&c=2_0.01_1_o0/3.6_0_0
+   [0.0:c0:0:0 s2 s0] stale 0.40: len 3.0913 paint #A23E4C drawn 22 widest 5.47px
+   [0.0:c1:0:0 s2 s1] stale 0.40: len 3.0579 paint #A84242 drawn 22 widest 5.78px
+   their drawn lines cross 56 times within R = 4.441
+   pile #56646f@0 < #E69F00@4 < #A84242@4.7125 < #A23E4C@4.75 < #009E73@5
+   the two (lit): #A23E4C@4.75, #A84242@4.7125
+tw 0.1  k=o33&p=aAb.b01&c=2_0.1_1_o0/3.6_0_0
+   [0.0:c1:0:0 s2 s1] stale 0.00: len 2.9111 paint #BB4E26 drawn 26 widest 6.89px
+   [0.0:c0:0:0 s2 s0] stale 0.00: len 3.2448 paint #8E3269 drawn 16 widest 3.94px
+   their drawn lines cross 44 times within R = 4.441
+   pile #56646f@0 < #E69F00@4 < #BB4E26@4.6 < #8E3269@4.8625 < #009E73@5
+   the two (lit): #BB4E26@4.6, #8E3269@4.8625

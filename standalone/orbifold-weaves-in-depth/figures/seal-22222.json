@@ -1,0 +1,172 @@
+{
+  "file": "seal-22222.svg",
+  "sig": "22222",
+  "state": "k=22222&p=01a.a2b.b34&c=2.12255_0_1/2.12255_0_2",
+  "address": "k=22222&p=01a.a2b.b34&c=2.12255_0_1/2.12255_0_2&v=1_-0.3141592983_0.6268696508_1.5707963612",
+  "rule": "alternating",
+  "ruleWords": "woven alternately over and under (the checkerboard rule)",
+  "half": 0.11,
+  "halfAuto": {
+    "least": null,
+    "belowLo": false,
+    "floored": false,
+    "narrowed": null
+  },
+  "gap": 1.3,
+  "classes": [
+    {
+      "k": 0,
+      "len": 2.1225,
+      "type": 0,
+      "typeName": "PQ|RST",
+      "colour": "#0072B2",
+      "colourName": "blue",
+      "half": 0.11,
+      "lines": 27
+    },
+    {
+      "k": 1,
+      "len": 2.1225,
+      "type": 2,
+      "typeName": "PQR|ST",
+      "colour": "#882E72",
+      "colourName": "purple",
+      "half": 0.11,
+      "lines": 27
+    },
+    {
+      "k": 2,
+      "len": 2.1226,
+      "type": 7,
+      "typeName": "PQT|RS",
+      "colour": "#8C6D1F",
+      "colourName": "brown",
+      "half": 0.11,
+      "lines": 27
+    },
+    {
+      "k": 3,
+      "len": 2.1226,
+      "type": 9,
+      "typeName": "PST|QR",
+      "colour": "#D55E00",
+      "colourName": "vermilion",
+      "half": 0.11,
+      "lines": 27
+    },
+    {
+      "k": 4,
+      "len": 2.1226,
+      "type": 6,
+      "typeName": "PT|QRS",
+      "colour": "#CC79A7",
+      "colourName": "pink",
+      "half": 0.11,
+      "lines": 27
+    }
+  ],
+  "base": [
+    [
+      2
+    ],
+    [
+      1
+    ],
+    [
+      4
+    ],
+    [
+      0
+    ],
+    [
+      3
+    ]
+  ],
+  "bands": 135,
+  "leftOut": 0,
+  "crossings": 215,
+  "woven": 70,
+  "fused": 0,
+  "leftAsPile": 0,
+  "nearRim": 145,
+  "unresolved": 0,
+  "unresolvedWhy": {},
+  "patched": 14,
+  "forced": 0,
+  "agree": 56,
+  "defects": {
+    "bad": 0,
+    "pairs": 155
+  },
+  "contradictions": {
+    "least": null,
+    "within": 0,
+    "near": 0
+  },
+  "elements": 22,
+  "bytes": 34780,
+  "note": "the five classes are seals PQ, ST, RS, QR, PT, all of length 2.1225: a pentagon, each cone point of order 2 on two of them; every crossing within 2.5 of the middle is at a cone point of order 2 (30 of 30), two lines through each, crossing at 90.000 to 90.000 degrees; eps +1 for 13 of 13 motions, -1 for 0: descends; 5 orbits of crossings",
+  "seals": [
+    {
+      "k": 0,
+      "len": 2.1225,
+      "typeName": "PQ|RST",
+      "colourName": "blue",
+      "on": "PQ"
+    },
+    {
+      "k": 1,
+      "len": 2.1225,
+      "typeName": "PQR|ST",
+      "colourName": "purple",
+      "on": "ST"
+    },
+    {
+      "k": 2,
+      "len": 2.1226,
+      "typeName": "PQT|RS",
+      "colourName": "brown",
+      "on": "RS"
+    },
+    {
+      "k": 3,
+      "len": 2.1226,
+      "typeName": "PST|QR",
+      "colourName": "vermilion",
+      "on": "QR"
+    },
+    {
+      "k": 4,
+      "len": 2.1226,
+      "typeName": "PT|QRS",
+      "colourName": "pink",
+      "on": "PT"
+    }
+  ],
+  "crossingsWithin": {
+    "radius": 2.5,
+    "crossings": 30,
+    "atConePointsOfOrder2": 30
+  },
+  "mostLinesThroughAPoint": 2,
+  "crossingOrbits": {
+    "orbits": 5,
+    "points": 20,
+    "reach": 2.45
+  },
+  "eps": {
+    "motions": 13,
+    "plus": 13,
+    "minus": 0,
+    "mixed": 0,
+    "untested": 0,
+    "lost": 0,
+    "descends": true
+  },
+  "pentagon": true,
+  "crossingAngles": {
+    "least": 90,
+    "most": 90
+  },
+  "made": "tools/fig-other-placements.mjs"
+}

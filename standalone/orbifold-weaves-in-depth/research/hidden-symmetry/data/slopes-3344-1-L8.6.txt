@@ -1,0 +1,30 @@
+3344 seed 1  state k=3344&p=01a.a23&c=2.50011_-0.22043_1
+  classes up to length 8.6: 9 (shortest 2.5001; the engine's search was not cut short), lines within 6.73: 8092; every period inside the window: true; N(a,b) = N(b,a) fails 0 times; classes that cross themselves: 0
+  hidden centres per fundamental domain: #0[coset 1 (RS)(PQ)]  #1[coset 1 (RS)(PQ)]
+  hidden centres on one period of a class (how many classes): {"0 on a period, 0 different":3,"2 on a period, 2 different":6}
+  classes that run between two cone points of order 2: 0; pairs of the other classes 36: crossings at hidden centres differ from the centres the two have in common in 0 pairs; crossings elsewhere odd in 0 pairs
+  slopes from the crossings with the classes of lengths 2.5001, 3.455, 3.5826 (taken as 1/0, 0/1, 1/1): not assigned 0
+  pairs of one type 9, of different types 27; i(a,b) = 2|ps - qr| fails in 0 pairs;  parity of the slope against the type: 0 clashes  {"10":"1100","11":"0101","01":"1001"}
+  by determinant D = |ps - qr|:
+     different types, D=1: 2 crossings = 0 at hidden centres + 2 elsewhere: 10 pairs
+     different types, D=1: 2 crossings = 2 at hidden centres + 0 elsewhere: 5 pairs
+     same type, D=2: 4 crossings = 0 at hidden centres + 4 elsewhere: 2 pairs
+     same type, D=2: 4 crossings = 2 at hidden centres + 2 elsewhere: 4 pairs
+     different types, D=3: 6 crossings = 0 at hidden centres + 6 elsewhere: 4 pairs
+     different types, D=3: 6 crossings = 2 at hidden centres + 4 elsewhere: 3 pairs
+     same type, D=4: 8 crossings = 0 at hidden centres + 8 elsewhere: 1 pairs
+     same type, D=4: 8 crossings = 2 at hidden centres + 6 elsewhere: 2 pairs
+     different types, D=5: 10 crossings = 0 at hidden centres + 10 elsewhere: 3 pairs
+     different types, D=5: 10 crossings = 2 at hidden centres + 8 elsewhere: 1 pairs
+     different types, D=7: 14 crossings = 0 at hidden centres + 14 elsewhere: 1 pairs
+  the shortest classes:  length  slope  parity  hidden centres passed on one period (by centre #)
+     2.5001  1/0  10  [0 0]  parts 1100
+     3.4550  0/1  01  [1 1]  parts 1001
+     3.5826  1/1  11  [1 1]  parts 0101
+     5.1071  1/-1  11  [1 1]  parts 1010
+     5.3593  2/1  01  [1 1]  parts 0110
+     6.7323  1/2  10  [0 0]  parts 1100
+     7.3868  2/-1  01  [1 1]  parts 0110
+     7.6709  3/1  11  [1 1]  parts 0101
+     8.4467  1/-2  10  [0 0]  parts 0011
+  (1.7 s)

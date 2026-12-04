@@ -1,0 +1,43 @@
+X = 2 cosh(L / 4) on four equal cone points or cusps, 2 cosh(L / 2) on one handle with one cone point; lengths as slopes.mjs printed them (5 decimals)
+3333  k=3333&p=01a.a23&c=2.31508_-0.22043_1
+   classes 14; mu expected 3.000000
+   vertex relation X(u)^2 + X(v)^2 + X(w)^2 - X(u)X(v)X(w) = mu at 36 triples of neighbours: worst miss 7.82e-07 of the product
+   edge relation X(u+v) + X(u-v) = X(u)X(v) at 11 pairs of neighbours with both further neighbours listed: worst relative miss 1.41e-06
+   the three shortest classes: lengths 2.31508, 3.18401, 3.29910, slopes 1/0, 0/1, 1/1, |det| of the three pairs [1, 1, 1]; X = [2.34443, 2.66779, 2.7197]
+   they are a sink (each X at most the X across the opposite edge: z <= xy - z, y <= xz - y, x <= yz - x): True; the fourth class is 4.68328 long
+3333  k=3333&p=01a.a23&c=2.34383_-0.28585_1
+   classes 14; mu expected 3.000000
+   vertex relation X(u)^2 + X(v)^2 + X(w)^2 - X(u)X(v)X(w) = mu at 36 triples of neighbours: worst miss 9.69e-07 of the product
+   edge relation X(u+v) + X(u-v) = X(u)X(v) at 11 pairs of neighbours with both further neighbours listed: worst relative miss 1.35e-06
+   the three shortest classes: lengths 2.34383, 3.14467, 3.28828, slopes 1/0, 0/1, 1/1, |det| of the three pairs [1, 1, 1]; X = [2.35328, 2.65056, 2.71473]
+   they are a sink (each X at most the X across the opposite edge: z <= xy - z, y <= xz - y, x <= yz - x): True; the fourth class is 4.66681 long
+3333  k=3333&p=01a.a23&c=2.37258_0.34873_1
+   classes 13; mu expected 3.000000
+   vertex relation X(u)^2 + X(v)^2 + X(w)^2 - X(u)X(v)X(w) = mu at 33 triples of neighbours: worst miss 8.23e-07 of the product
+   edge relation X(u+v) + X(u-v) = X(u)X(v) at 10 pairs of neighbours with both further neighbours listed: worst relative miss 1.07e-06
+   the three shortest classes: lengths 2.37258, 3.01822, 3.42165, slopes 1/0, 0/1, 1/1, |det| of the three pairs [1, 1, 1]; X = [2.36226, 2.59688, 2.77745]
+   they are a sink (each X at most the X across the opposite edge: z <= xy - z, y <= xz - y, x <= yz - x): True; the fourth class is 4.42985 long
+iiii  k=iiii&p=01a.a23&c=3.09873_-0.22043_1
+   classes 6; mu expected 0.000000
+   vertex relation X(u)^2 + X(v)^2 + X(w)^2 - X(u)X(v)X(w) = mu at 12 triples of neighbours: worst miss 6.92e-08 of the product
+   edge relation X(u+v) + X(u-v) = X(u)X(v) at 3 pairs of neighbours with both further neighbours listed: worst relative miss 1.81e-07
+   the three shortest classes: lengths 3.09873, 4.28235, 4.45189, slopes 1/0, 0/1, 1/1, |det| of the three pairs [1, 1, 1]; X = [2.63075, 3.2599, 3.37197]
+   they are a sink (each X at most the X across the opposite edge: z <= xy - z, y <= xz - y, x <= yz - x): True; the fourth class is 6.44110 long
+o3  k=o3&p=aA0&c=1.7579_-0.22043_1_o0
+   classes 18; mu expected 1.000000
+   vertex relation X(u)^2 + X(v)^2 + X(w)^2 - X(u)X(v)X(w) = mu at 48 triples of neighbours: worst miss 4.07e-06 of the product
+   edge relation X(u+v) + X(u-v) = X(u)X(v) at 15 pairs of neighbours with both further neighbours listed: worst relative miss 4.82e-06
+   the three shortest classes: lengths 1.62749, 1.75790, 2.16927, slopes 1/0, 0/1, 1/1, |det| of the three pairs [1, 1, 1]; X = [2.69954, 2.82359, 3.29638]
+   they are a sink (each X at most the X across the opposite edge: z <= xy - z, y <= xz - y, x <= yz - x): True; the fourth class is 2.81266 long
+
+THE SWEEPS (the three lengths of each triple as sweep.mjs stored them, 6 decimals)
+3333: 1353 states, mu = 3
+   the triple followed by its words: read at 1353 states; vertex relation missed by at most 1.67e-07 of the product (Length 5.8, Twist 0.475);
+      a sink at 431 states (of them a tie between the third class and the class across the edge: 66), not a sink at 922 (first: Length 0.6, Twist 0.025); smallest angle of the triangle with sides L/4 against the angle measured in the picture: differs by at most 1.17e-06 (1353 states)
+   the three shortest: read at 1353 states; vertex relation missed by at most 4.04e-08 of the product (Length 4, Twist -0.25);
+      a sink at 1353 states (of them a tie between the third class and the class across the edge: 99), not a sink at 0; smallest angle of the triangle with sides L/4 against the angle measured in the picture: differs by at most 6.08e-07 (1353 states)
+o3: 1353 states, mu = 1
+   the triple followed by its words: read at 1349 states; vertex relation missed by at most 4.32e-07 of the product (Length 6.8, Twist 0.45);
+      a sink at 264 states (of them a tie between the third class and the class across the edge: 32), not a sink at 1085 (first: Length 0.6, Twist 0.025); smallest angle of the triangle with sides L/2 against the angle measured in the picture: differs by at most 1.73e-06 (1339 states)
+   the three shortest: read at 1343 states; vertex relation missed by at most 1.35e-07 of the product (Length 2.2, Twist -0.5);
+      a sink at 1343 states (of them a tie between the third class and the class across the edge: 28), not a sink at 0; smallest angle of the triangle with sides L/2 against the angle measured in the picture: differs by at most 8.30e-07 (1330 states)

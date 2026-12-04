@@ -1,0 +1,4 @@
+named symbols: 101, characters checked: 774, failures: 0  (0.6 s)
+with the generated family (5552 symbols of rank <= 5): 5653 symbols, 117946 characters, failures: 0  (143.3 s)
+symbols where orbits under the moves and values of the invariant differ in number: 0
+ok

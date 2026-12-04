@@ -1,0 +1,18 @@
+types present type 2: #0 (2.634), type 0: #1 (2.634), type 1: #2 (3.850)
+3333 seed 0 one class of each type: classes 3, lines 84, crossings between types 105; neighbours along a line that do not alternate: 0 of 52
+3333 seed 0 every class in sight: classes 4, lines 118, crossings between types 181; neighbours along a line that do not alternate: 24 of 92
+types present type 0: #0 (2.315), type 2: #1 (3.184), type 1: #2 (3.299)
+3333 seed 1 one class of each type: classes 3, lines 80, crossings between types 114; neighbours along a line that do not alternate: 0 of 48
+3333 seed 1 every class in sight: classes 3, lines 80, crossings between types 114; neighbours along a line that do not alternate: 0 of 48
+types present type 2: #0 (1.317), type 0: #1 (1.317), type 1: #3 (1.925)
+2223 seed 0 one class of each type: classes 3, lines 80, crossings between types 113; neighbours along a line that do not alternate: 0 of 42
+2223 seed 0 every class in sight: classes 4, lines 118, crossings between types 189; neighbours along a line that do not alternate: 22 of 79
+types present type 0: #0 (2.536), type 2: #1 (2.623), type 1: #2 (3.797)
+2345 seed 0 one class of each type: classes 3, lines 70, crossings between types 109; neighbours along a line that do not alternate: 0 of 42
+2345 seed 0 every class in sight: classes 4, lines 103, crossings between types 186; neighbours along a line that do not alternate: 15 of 70
+types present type 0: #0 (2.229), type 2: #1 (3.147), type 1: #2 (3.245)
+2345 seed 1 one class of each type: classes 3, lines 68, crossings between types 101; neighbours along a line that do not alternate: 0 of 46
+2345 seed 1 every class in sight: classes 3, lines 68, crossings between types 101; neighbours along a line that do not alternate: 0 of 46
+types present type 0: #0 (2.844), type 2: #1 (2.858), type 1: #2 (4.195)
+3344 seed 0 one class of each type: classes 3, lines 64, crossings between types 91; neighbours along a line that do not alternate: 0 of 33
+3344 seed 0 every class in sight: classes 4, lines 90, crossings between types 153; neighbours along a line that do not alternate: 17 of 62

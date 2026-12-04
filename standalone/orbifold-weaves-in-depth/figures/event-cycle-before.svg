@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 360" role="img" aria-label="The same window before the triple point under the cyclic rule: the blue strand lies over both vermilion strands, which are one fill.">
+<defs><clipPath id="ecb"><rect x="1" y="1" width="358" height="358" rx="14"/></clipPath></defs>
+<rect x="1" y="1" width="358" height="358" rx="14" fill="#f3faf8"/>
+<g clip-path="url(#ecb)">
+<path fill="#f3faf8" d="M-500.7 414.93L852.46 -77.58L860.7 -54.93L-492.46 437.58ZM483.37 833.08L-145.05 -462.56L-123.37 -473.08L505.05 822.56Z"/>
+<path fill="#633616" d="M-500.02 416.81L853.14 -75.7L860.02 -56.81L-493.14 435.7ZM485.17 832.21L-143.25 -463.43L-125.17 -472.21L503.25 823.43Z"/>
+<path fill="#D55E00" d="M-499.14 419.21L854.01 -73.3L859.14 -59.21L-494.01 433.3ZM487.46 831.09L-140.96 -464.55L-127.46 -471.09L500.96 824.55Z"/>
+<path fill="#f3faf8" d="M867.44 410.31L-542.18 116.09L-537.25 92.49L872.37 386.72Z"/>
+<path fill="#123d5a" d="M867.85 408.36L-541.77 114.13L-537.66 94.45L871.96 388.68Z"/>
+<path fill="#0072B2" d="M868.37 405.86L-541.25 111.63L-538.18 96.95L871.44 391.18Z"/>
+</g>
+<rect x="1" y="1" width="358" height="358" rx="14" fill="none" stroke="#7d8a87" stroke-width="1.2" stroke-dasharray="6 4"/>
+</svg>

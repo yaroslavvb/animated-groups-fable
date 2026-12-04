@@ -1,0 +1,234 @@
+{
+ "file": "handle-o3-b.svg",
+ "made": "tools/fig-handles-mirrors-triangles.mjs",
+ "sig": "o3",
+ "state": "k=o3&p=aA0&c=2_0_1_o0",
+ "address": "k=o3&p=aA0&c=2_0_1_o0&v=0_-3.0854716702_1.2675352458_2.3397280031",
+ "view": "centred on the crossing nearest the middle",
+ "chosen": "as handle-o3-a, the other sign",
+ "rule": "alternating(-1)",
+ "ruleWords": "woven alternately over and under (the checkerboard rule)",
+ "half": 0.11,
+ "halfAuto": {
+  "least": null,
+  "belowLo": false,
+  "floored": false,
+  "narrowed": null
+ },
+ "gap": 1.3,
+ "classes": [
+  {
+   "k": 0,
+   "len": 1.3653,
+   "type": -1,
+   "typeName": null,
+   "colour": "#E69F00",
+   "colourName": "amber",
+   "half": 0.11,
+   "lines": 16,
+   "simple": true,
+   "mirror": false,
+   "glide": false,
+   "through": 1,
+   "cut": null
+  },
+  {
+   "k": 1,
+   "len": 2,
+   "type": -1,
+   "typeName": null,
+   "colour": "#56646f",
+   "colourName": "gray",
+   "half": 0.11,
+   "lines": 31,
+   "simple": true,
+   "mirror": false,
+   "glide": false,
+   "through": 0,
+   "cut": 1
+  },
+  {
+   "k": 2,
+   "len": 2.5351,
+   "type": -1,
+   "typeName": null,
+   "colour": "#882E72",
+   "colourName": "purple",
+   "half": 0.11,
+   "lines": 45,
+   "simple": true,
+   "mirror": false,
+   "glide": false,
+   "through": 1,
+   "cut": null
+  }
+ ],
+ "generalPosition": {
+  "most": 2,
+  "multi": 0
+ },
+ "base": [
+  [
+   2
+  ],
+  [
+   0
+  ],
+  [
+   1
+  ]
+ ],
+ "bands": 90,
+ "leftOut": 2,
+ "crossings": 181,
+ "woven": 61,
+ "fused": 0,
+ "leftAsPile": 0,
+ "nearRim": 120,
+ "unresolved": 0,
+ "unresolvedWhy": {},
+ "patched": 17,
+ "forced": 0,
+ "agree": 44,
+ "defects": {
+  "bad": 0,
+  "pairs": 182
+ },
+ "contradictions": {
+  "least": null,
+  "within": 0,
+  "near": 0
+ },
+ "generators": [
+  {
+   "name": "turn by 1/3 at P",
+   "kind": "turn",
+   "inG": true,
+   "eps": 1,
+   "det": 1,
+   "kappa": 1,
+   "tested": 44,
+   "plus": 44,
+   "minus": 0,
+   "lost": 0,
+   "linesKept": 27,
+   "linesLost": 0
+  },
+  {
+   "name": "slide along k0 by 1.3653",
+   "kind": "slide",
+   "k": 0,
+   "inG": true,
+   "eps": 1,
+   "det": 1,
+   "kappa": 1,
+   "tested": 64,
+   "plus": 64,
+   "minus": 0,
+   "lost": 0,
+   "linesKept": 39,
+   "linesLost": 0
+  },
+  {
+   "name": "slide along k1 by 2.0000",
+   "kind": "slide",
+   "k": 1,
+   "inG": true,
+   "eps": 1,
+   "det": 1,
+   "kappa": 1,
+   "tested": 57,
+   "plus": 57,
+   "minus": 0,
+   "lost": 0,
+   "linesKept": 41,
+   "linesLost": 0
+  },
+  {
+   "name": "slide along k2 by 2.5351",
+   "kind": "slide",
+   "k": 2,
+   "inG": true,
+   "eps": 1,
+   "det": 1,
+   "kappa": 1,
+   "tested": 43,
+   "plus": 43,
+   "minus": 0,
+   "lost": 0,
+   "linesKept": 28,
+   "linesLost": 0
+  }
+ ],
+ "steps": {
+  "count": 8,
+  "tally": {
+   "translation": {
+    "n": 6,
+    "eps": {
+     "1": 6
+    }
+   },
+   "rotation 1/3": {
+    "n": 2,
+    "eps": {
+     "1": 2
+    }
+   }
+  },
+  "allPlus": true,
+  "untested": 0
+ },
+ "descends": true,
+ "epsText": "turn by 1/3 at P: +1; slide along k0 by 1.3653: +1; slide along k1 by 2.0000: +1; slide along k2 by 2.5351: +1",
+ "crossingOrbits": {
+  "R": 5.2,
+  "reach": 2.2603,
+  "crossings": 17,
+  "orbits": 3,
+  "sizes": [
+   6,
+   4,
+   7
+  ],
+  "hiddenCentres": 17,
+  "orbitsWithAHiddenCentre": 3,
+  "everyCrossingAHiddenCentre": true
+ },
+ "atCones": {
+  "within": 2,
+  "crossings": 16,
+  "onCone": {},
+  "conesNotCrossed": {
+   "3": 2
+  }
+ },
+ "pageWindow": {
+  "state": "k=o3&p=aA0&c=2_0_1_o0",
+  "classes": [
+   {
+    "k": 0,
+    "len": 1.3653,
+    "colourName": "amber"
+   },
+   {
+    "k": 1,
+    "len": 2,
+    "colourName": "gray"
+   }
+  ],
+  "most": 2
+ },
+ "hidden": {
+  "how": "lib/engine.mjs hiddenCentres on the crossings within 2.5 (each tested out to 1.5 from it, cone points included); ringed: those whose half turn is no motion of the group",
+  "crossingsTested": 21,
+  "ringed": 21,
+  "own": 0,
+  "epsOfTheirHalfTurns": {
+   "1": 21
+  }
+ },
+ "elements": 17,
+ "bytes": 29870,
+ "note": ""
+}

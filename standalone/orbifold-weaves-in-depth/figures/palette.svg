@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 360" role="img" aria-label="The page's eight hues and its grey, the three partition colours first, as seen in ordinary vision and as simulated for protanopes, deuteranopes and tritanopes; the nearest two in each column are ringed, with their CIEDE2000 distance, the least among the eight hues, and how many of the nine can be kept 20 apart.">
+<g stroke="#7d8a87" stroke-width="0.6">
+<rect x="105.5" y="32" width="50" height="21" rx="3" fill="#0072B2"/>
+<rect x="105.5" y="58" width="50" height="21" rx="3" fill="#D55E00"/>
+<rect x="105.5" y="84" width="50" height="21" rx="3" fill="#882E72"/>
+<rect x="105.5" y="117" width="50" height="21" rx="3" fill="#009E73"/>
+<rect x="105.5" y="143" width="50" height="21" rx="3" fill="#E69F00"/>
+<rect x="105.5" y="169" width="50" height="21" rx="3" fill="#56B4E9"/>
+<rect x="105.5" y="195" width="50" height="21" rx="3" fill="#CC79A7"/>
+<rect x="105.5" y="221" width="50" height="21" rx="3" fill="#8C6D1F"/>
+<rect x="105.5" y="247" width="50" height="21" rx="3" fill="#56646F"/>
+<rect x="170.5" y="32" width="50" height="21" rx="3" fill="#5375B5"/>
+<rect x="170.5" y="58" width="50" height="21" rx="3" fill="#817100"/>
+<rect x="170.5" y="84" width="50" height="21" rx="3" fill="#324974"/>
+<rect x="170.5" y="117" width="50" height="21" rx="3" fill="#9A9271"/>
+<rect x="170.5" y="143" width="50" height="21" rx="3" fill="#B9A200"/>
+<rect x="170.5" y="169" width="50" height="21" rx="3" fill="#9BB3EC"/>
+<rect x="170.5" y="195" width="50" height="21" rx="3" fill="#808BA9"/>
+<rect x="170.5" y="221" width="50" height="21" rx="3" fill="#7B6D12"/>
+<rect x="170.5" y="247" width="50" height="21" rx="3" fill="#606470"/>
+<rect x="235.5" y="32" width="50" height="21" rx="3" fill="#3B67B1"/>
+<rect x="235.5" y="58" width="50" height="21" rx="3" fill="#9E8C00"/>
+<rect x="235.5" y="84" width="50" height="21" rx="3" fill="#4E5770"/>
+<rect x="235.5" y="117" width="50" height="21" rx="3" fill="#8A8676"/>
+<rect x="235.5" y="143" width="50" height="21" rx="3" fill="#CAB411"/>
+<rect x="235.5" y="169" width="50" height="21" rx="3" fill="#87A4E8"/>
+<rect x="235.5" y="195" width="50" height="21" rx="3" fill="#9498A5"/>
+<rect x="235.5" y="221" width="50" height="21" rx="3" fill="#827523"/>
+<rect x="235.5" y="247" width="50" height="21" rx="3" fill="#5C616F"/>
+<rect x="300.5" y="32" width="50" height="21" rx="3" fill="#008289"/>
+<rect x="300.5" y="58" width="50" height="21" rx="3" fill="#EB4050"/>
+<rect x="300.5" y="84" width="50" height="21" rx="3" fill="#90314B"/>
+<rect x="300.5" y="117" width="50" height="21" rx="3" fill="#009E92"/>
+<rect x="300.5" y="143" width="50" height="21" rx="3" fill="#FB8C87"/>
+<rect x="300.5" y="169" width="50" height="21" rx="3" fill="#00C2C6"/>
+<rect x="300.5" y="195" width="50" height="21" rx="3" fill="#D6788A"/>
+<rect x="300.5" y="221" width="50" height="21" rx="3" fill="#98635E"/>
+<rect x="300.5" y="247" width="50" height="21" rx="3" fill="#4F6767"/>
+</g>
+<g fill="none" stroke="#22222a" stroke-width="1.6">
+<rect x="103" y="29.5" width="55" height="26" rx="4.5"/>
+<rect x="103" y="244.5" width="55" height="26" rx="4.5"/>
+<rect x="168" y="55.5" width="55" height="26" rx="4.5"/>
+<rect x="168" y="218.5" width="55" height="26" rx="4.5"/>
+<rect x="233" y="81.5" width="55" height="26" rx="4.5"/>
+<rect x="233" y="244.5" width="55" height="26" rx="4.5"/>
+<rect x="298" y="140.5" width="55" height="26" rx="4.5"/>
+<rect x="298" y="192.5" width="55" height="26" rx="4.5"/>
+</g>
+<g font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="13" fill="#22222a">
+<text x="130.5" y="20" text-anchor="middle" font-weight="600">ordinary</text>
+<text x="195.5" y="20" text-anchor="middle" font-weight="600">protan</text>
+<text x="260.5" y="20" text-anchor="middle" font-weight="600">deutan</text>
+<text x="325.5" y="20" text-anchor="middle" font-weight="600">tritan</text>
+<text x="90" y="47" text-anchor="end">blue</text>
+<text x="90" y="73" text-anchor="end">vermilion</text>
+<text x="90" y="99" text-anchor="end">purple</text>
+<text x="90" y="132" text-anchor="end">green</text>
+<text x="90" y="158" text-anchor="end">amber</text>
+<text x="90" y="184" text-anchor="end">sky</text>
+<text x="90" y="210" text-anchor="end">pink</text>
+<text x="90" y="236" text-anchor="end">ochre</text>
+<text x="90" y="262" text-anchor="end">gray</text>
+<text x="90" y="290" text-anchor="end" font-weight="600">nearest</text>
+<text x="90" y="309" text-anchor="end" font-weight="600">of 8 hues</text>
+<text x="90" y="328" text-anchor="end" font-weight="600">20 apart</text>
+<text x="130.5" y="290" text-anchor="middle">14.9</text>
+<text x="130.5" y="309" text-anchor="middle">22.0</text>
+<text x="130.5" y="328" text-anchor="middle">8</text>
+<text x="195.5" y="290" text-anchor="middle">2.5</text>
+<text x="195.5" y="309" text-anchor="middle">2.5</text>
+<text x="195.5" y="328" text-anchor="middle">4</text>
+<text x="260.5" y="290" text-anchor="middle">5.8</text>
+<text x="260.5" y="309" text-anchor="middle">10.2</text>
+<text x="260.5" y="328" text-anchor="middle">4</text>
+<text x="325.5" y="290" text-anchor="middle">10.9</text>
+<text x="325.5" y="309" text-anchor="middle">10.9</text>
+<text x="325.5" y="328" text-anchor="middle">4</text>
+</g>
+</svg>

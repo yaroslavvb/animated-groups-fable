@@ -1,0 +1,558 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 360" role="img" aria-label="Log-scale dot chart of the least clearance ρ of the cyclic rule at the page's widths for 494 spheres with four point features, grouped by their number of cone points of order 2: 79 of the 120 with one and 34 of the 36 with two reach ρ ≤ 1, none of the other 338; 8 sit at 0 on their own row." font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<rect x="0.00" y="0.00" width="360.00" height="360.00" fill="#ffffff"/>
+<g stroke="#e3e6e9" stroke-width="1">
+<line x1="48.00" y1="263.28" x2="352.00" y2="263.28"/>
+<line x1="48.00" y1="206.61" x2="352.00" y2="206.61"/>
+<line x1="48.00" y1="154.90" x2="352.00" y2="154.90"/>
+<line x1="48.00" y1="46.52" x2="352.00" y2="46.52"/>
+<line x1="48.00" y1="290.00" x2="352.00" y2="290.00"/>
+</g>
+<g font-size="13" fill="#5b626b" text-anchor="end">
+<text x="42.00" y="267.78">0.03</text>
+<text x="42.00" y="211.11">0.1</text>
+<text x="42.00" y="159.40">0.3</text>
+<text x="42.00" y="102.73">1</text>
+<text x="42.00" y="51.02">3</text>
+<text x="42.00" y="294.50">0</text>
+</g>
+<path d="M44.00 282.00L52.00 278.00M44.00 286.00L52.00 282.00" stroke="#5b626b" stroke-width="1.2" fill="none"/>
+<line x1="48.00" y1="98.23" x2="352.00" y2="98.23" stroke="#22222a" stroke-width="1.3"/>
+<text x="352.00" y="92.23" font-size="13" fill="#22222a" text-anchor="end">ρ = 1</text>
+<g fill="#a3aab2">
+<circle cx="57.00" cy="75.06" r="3.20"><title>347∞: least ρ 1.64 at the page's widths, 0.832 at full width</title></circle>
+<circle cx="57.18" cy="73.89" r="3.20"><title>3499: least ρ 1.68 at the page's widths, 0.853 at full width</title></circle>
+<circle cx="57.35" cy="73.27" r="3.20"><title>3559: least ρ 1.70 at the page's widths, 0.863 at full width</title></circle>
+<circle cx="57.53" cy="71.05" r="3.20"><title>3447: least ρ 1.78 at the page's widths, 0.902 at full width</title></circle>
+<circle cx="57.71" cy="70.50" r="3.20"><title>339∞: least ρ 1.80 at the page's widths, 0.928 at full width</title></circle>
+<circle cx="57.88" cy="70.46" r="3.20"><title>338∞: least ρ 1.80 at the page's widths, 0.931 at full width</title></circle>
+<circle cx="58.06" cy="70.09" r="3.20"><title>337∞: least ρ 1.82 at the page's widths, 0.935 at full width</title></circle>
+<circle cx="58.23" cy="69.94" r="3.20"><title>3455: least ρ 1.82 at the page's widths, 0.930 at full width</title></circle>
+<circle cx="58.41" cy="69.53" r="3.20"><title>336∞: least ρ 1.84 at the page's widths, 0.942 at full width</title></circle>
+<circle cx="58.59" cy="68.79" r="3.20"><title>3399: least ρ 1.87 at the page's widths, 0.959 at full width</title></circle>
+<circle cx="58.76" cy="68.78" r="3.20"><title>3449: least ρ 1.87 at the page's widths, 0.960 at full width</title></circle>
+<circle cx="58.94" cy="68.55" r="3.20"><title>3389: least ρ 1.88 at the page's widths, 0.963 at full width</title></circle>
+<circle cx="59.12" cy="68.50" r="3.20"><title>3448: least ρ 1.88 at the page's widths, 0.963 at full width</title></circle>
+<circle cx="59.29" cy="68.20" r="3.20"><title>3379: least ρ 1.89 at the page's widths, 0.967 at full width</title></circle>
+<circle cx="59.47" cy="68.05" r="3.20"><title>3388: least ρ 1.90 at the page's widths, 0.971 at full width</title></circle>
+<circle cx="59.64" cy="67.52" r="3.20"><title>3446: least ρ 1.92 at the page's widths, 0.977 at full width</title></circle>
+<circle cx="59.82" cy="67.17" r="3.20"><title>3349: least ρ 1.93 at the page's widths, 0.9957 at full width</title></circle>
+<circle cx="60.00" cy="66.97" r="3.20"><title>3444: least ρ 1.94 at the page's widths, 0.9971 at full width</title></circle>
+<circle cx="60.17" cy="66.63" r="3.20"><title>3348: least ρ 1.96 at the page's widths, 1.005 at full width</title></circle>
+<circle cx="60.35" cy="66.49" r="3.20"><title>3356: least ρ 1.96 at the page's widths, 1.02 at full width</title></circle>
+<circle cx="60.53" cy="65.85" r="3.20"><title>3347: least ρ 1.99 at the page's widths, 1.02 at full width</title></circle>
+<circle cx="60.70" cy="65.45" r="3.20"><title>3339: least ρ 2.01 at the page's widths, 1.03 at full width</title></circle>
+<circle cx="60.88" cy="64.87" r="3.20"><title>3338: least ρ 2.03 at the page's widths, 1.04 at full width</title></circle>
+<circle cx="61.05" cy="64.66" r="3.20"><title>3346: least ρ 2.04 at the page's widths, 1.04 at full width</title></circle>
+<circle cx="61.23" cy="64.52" r="3.20"><title>3355: least ρ 2.05 at the page's widths, 1.05 at full width</title></circle>
+<circle cx="61.41" cy="64.03" r="3.20"><title>3337: least ρ 2.07 at the page's widths, 1.06 at full width</title></circle>
+<circle cx="61.58" cy="62.76" r="3.20"><title>3336: least ρ 2.12 at the page's widths, 1.08 at full width</title></circle>
+<circle cx="61.76" cy="61.23" r="3.20"><title>3344: least ρ 2.19 at the page's widths, 1.13 at full width</title></circle>
+<circle cx="61.94" cy="61.09" r="3.20"><title>333∞: least ρ 2.20 at the page's widths, 1.75 at full width</title></circle>
+<circle cx="62.11" cy="59.17" r="3.20"><title>3334: least ρ 2.29 at the page's widths, 1.18 at full width</title></circle>
+<circle cx="62.29" cy="54.48" r="3.20"><title>334∞: least ρ 2.53 at the page's widths, 1.89 at full width</title></circle>
+<circle cx="62.47" cy="53.11" r="3.20"><title>3335: least ρ 2.61 at the page's widths, 2.02 at full width</title></circle>
+<circle cx="62.64" cy="52.61" r="3.20"><title>3333: least ρ 2.64 at the page's widths, 1.36 at full width</title></circle>
+<circle cx="62.82" cy="52.14" r="3.20"><title>335∞: least ρ 2.66 at the page's widths, 1.91 at full width</title></circle>
+<circle cx="62.99" cy="50.16" r="3.20"><title>3359: least ρ 2.78 at the page's widths, 2.01 at full width</title></circle>
+<circle cx="63.17" cy="49.63" r="3.20"><title>3358: least ρ 2.81 at the page's widths, 2.03 at full width</title></circle>
+<circle cx="63.35" cy="49.01" r="3.20"><title>3369: least ρ 2.85 at the page's widths, 2.01 at full width</title></circle>
+<circle cx="63.52" cy="48.86" r="3.20"><title>3357: least ρ 2.85 at the page's widths, 2.07 at full width</title></circle>
+<circle cx="63.70" cy="48.53" r="3.20"><title>33∞∞: least ρ 2.87 at the page's widths, 2.02 at full width</title></circle>
+<circle cx="63.88" cy="48.52" r="3.20"><title>3368: least ρ 2.88 at the page's widths, 2.04 at full width</title></circle>
+<circle cx="64.05" cy="47.96" r="3.20"><title>344∞: least ρ 2.91 at the page's widths, 2.14 at full width</title></circle>
+<circle cx="64.23" cy="47.83" r="3.20"><title>3378: least ρ 2.92 at the page's widths, 2.04 at full width</title></circle>
+<circle cx="64.40" cy="47.81" r="3.20"><title>3345: least ρ 2.92 at the page's widths, 2.14 at full width</title></circle>
+<circle cx="64.58" cy="47.79" r="3.20"><title>3367: least ρ 2.92 at the page's widths, 2.08 at full width</title></circle>
+<circle cx="64.76" cy="47.14" r="3.20"><title>3377: least ρ 2.96 at the page's widths, 2.08 at full width</title></circle>
+<circle cx="64.93" cy="46.67" r="3.20"><title>3366: least ρ 2.99 at the page's widths, 2.14 at full width</title></circle>
+<circle cx="65.11" cy="45.81" r="3.20"><title>345∞: least ρ 3.05 at the page's widths, 2.18 at full width</title></circle>
+<circle cx="65.29" cy="44.84" r="3.20"><title>346∞: least ρ 3.11 at the page's widths, 2.18 at full width</title></circle>
+<circle cx="65.46" cy="44.08" r="3.20"><title>3459: least ρ 3.16 at the page's widths, 2.27 at full width</title></circle>
+<circle cx="65.64" cy="43.86" r="3.20"><title>348∞: least ρ 3.17 at the page's widths, 2.28 at full width</title></circle>
+<circle cx="65.81" cy="43.63" r="3.20"><title>349∞: least ρ 3.19 at the page's widths, 2.28 at full width</title></circle>
+<circle cx="65.99" cy="43.62" r="3.20"><title>3458: least ρ 3.19 at the page's widths, 2.30 at full width</title></circle>
+<circle cx="66.17" cy="43.57" r="3.20"><title>355∞: least ρ 3.19 at the page's widths, 2.27 at full width</title></circle>
+<circle cx="66.34" cy="43.22" r="3.20"><title>3469: least ρ 3.22 at the page's widths, 2.27 at full width</title></circle>
+<circle cx="66.52" cy="42.94" r="3.20"><title>3457: least ρ 3.24 at the page's widths, 2.34 at full width</title></circle>
+<circle cx="66.70" cy="42.88" r="3.20"><title>34∞∞: least ρ 3.24 at the page's widths, 2.27 at full width</title></circle>
+<circle cx="66.87" cy="42.78" r="3.20"><title>3468: least ρ 3.25 at the page's widths, 2.30 at full width</title></circle>
+<circle cx="67.05" cy="42.69" r="3.20"><title>3479: least ρ 3.25 at the page's widths, 2.27 at full width</title></circle>
+<circle cx="67.22" cy="42.42" r="3.20"><title>356∞: least ρ 3.27 at the page's widths, 2.34 at full width</title></circle>
+<circle cx="67.40" cy="42.34" r="3.20"><title>3489: least ρ 3.28 at the page's widths, 2.27 at full width</title></circle>
+<circle cx="67.58" cy="42.26" r="3.20"><title>3478: least ρ 3.28 at the page's widths, 2.29 at full width</title></circle>
+<circle cx="67.75" cy="42.14" r="3.20"><title>3467: least ρ 3.29 at the page's widths, 2.33 at full width</title></circle>
+<circle cx="67.93" cy="42.02" r="3.20"><title>3445: least ρ 3.30 at the page's widths, 2.41 at full width</title></circle>
+<circle cx="68.11" cy="41.98" r="3.20"><title>357∞: least ρ 3.30 at the page's widths, 2.34 at full width</title></circle>
+<circle cx="68.28" cy="41.92" r="3.20"><title>3488: least ρ 3.31 at the page's widths, 2.29 at full width</title></circle>
+<circle cx="68.46" cy="41.91" r="3.20"><title>3456: least ρ 3.31 at the page's widths, 2.40 at full width</title></circle>
+<circle cx="68.64" cy="41.89" r="3.20"><title>444∞: least ρ 3.31 at the page's widths, 2.43 at full width</title></circle>
+<circle cx="68.81" cy="41.69" r="3.20"><title>358∞: least ρ 3.32 at the page's widths, 2.34 at full width</title></circle>
+<circle cx="68.99" cy="41.65" r="3.20"><title>3477: least ρ 3.33 at the page's widths, 2.33 at full width</title></circle>
+<circle cx="69.16" cy="41.49" r="3.20"><title>359∞: least ρ 3.34 at the page's widths, 2.33 at full width</title></circle>
+<circle cx="69.34" cy="41.44" r="3.20"><title>3558: least ρ 3.34 at the page's widths, 2.36 at full width</title></circle>
+<circle cx="69.52" cy="41.41" r="3.20"><title>366∞: least ρ 3.34 at the page's widths, 2.36 at full width</title></circle>
+<circle cx="69.69" cy="41.14" r="3.20"><title>3466: least ρ 3.36 at the page's widths, 2.39 at full width</title></circle>
+<circle cx="69.87" cy="40.91" r="3.20"><title>3569: least ρ 3.38 at the page's widths, 2.40 at full width</title></circle>
+<circle cx="70.05" cy="40.87" r="3.20"><title>367∞: least ρ 3.38 at the page's widths, 2.37 at full width</title></circle>
+<circle cx="70.22" cy="40.78" r="3.20"><title>3557: least ρ 3.39 at the page's widths, 2.40 at full width</title></circle>
+<circle cx="70.40" cy="40.72" r="3.20"><title>35∞∞: least ρ 3.39 at the page's widths, 2.33 at full width</title></circle>
+<circle cx="70.57" cy="40.57" r="3.20"><title>368∞: least ρ 3.40 at the page's widths, 2.36 at full width</title></circle>
+<circle cx="70.75" cy="40.52" r="3.20"><title>3568: least ρ 3.41 at the page's widths, 2.41 at full width</title></circle>
+<circle cx="70.93" cy="40.37" r="3.20"><title>369∞: least ρ 3.42 at the page's widths, 2.36 at full width</title></circle>
+<circle cx="71.10" cy="40.36" r="3.20"><title>3579: least ρ 3.42 at the page's widths, 2.43 at full width</title></circle>
+<circle cx="71.28" cy="40.25" r="3.20"><title>4449: least ρ 3.43 at the page's widths, 2.49 at full width</title></circle>
+<circle cx="71.46" cy="40.21" r="3.20"><title>377∞: least ρ 3.43 at the page's widths, 2.38 at full width</title></circle>
+<circle cx="71.63" cy="40.15" r="3.20"><title>3669: least ρ 3.43 at the page's widths, 2.42 at full width</title></circle>
+<circle cx="71.81" cy="40.10" r="3.20"><title>3589: least ρ 3.44 at the page's widths, 2.43 at full width</title></circle>
+<circle cx="71.98" cy="40.03" r="3.20"><title>445∞: least ρ 3.44 at the page's widths, 2.48 at full width</title></circle>
+<circle cx="72.16" cy="39.99" r="3.20"><title>3578: least ρ 3.45 at the page's widths, 2.45 at full width</title></circle>
+<circle cx="72.34" cy="39.95" r="3.20"><title>3567: least ρ 3.45 at the page's widths, 2.44 at full width</title></circle>
+<circle cx="72.51" cy="39.92" r="3.20"><title>3599: least ρ 3.45 at the page's widths, 2.43 at full width</title></circle>
+<circle cx="72.69" cy="39.91" r="3.20"><title>378∞: least ρ 3.45 at the page's widths, 2.44 at full width</title></circle>
+<circle cx="72.87" cy="39.82" r="3.20"><title>3556: least ρ 3.46 at the page's widths, 2.46 at full width</title></circle>
+<circle cx="73.04" cy="39.81" r="3.20"><title>4448: least ρ 3.46 at the page's widths, 2.56 at full width</title></circle>
+<circle cx="73.22" cy="39.71" r="3.20"><title>379∞: least ρ 3.47 at the page's widths, 2.48 at full width</title></circle>
+<circle cx="73.40" cy="39.71" r="3.20"><title>3668: least ρ 3.47 at the page's widths, 2.44 at full width</title></circle>
+<circle cx="73.57" cy="39.67" r="3.20"><title>3588: least ρ 3.47 at the page's widths, 2.46 at full width</title></circle>
+<circle cx="73.75" cy="39.59" r="3.20"><title>388∞: least ρ 3.48 at the page's widths, 2.47 at full width</title></circle>
+<circle cx="73.92" cy="39.59" r="3.20"><title>36∞∞: least ρ 3.48 at the page's widths, 2.47 at full width</title></circle>
+<circle cx="74.10" cy="39.44" r="3.20"><title>3577: least ρ 3.49 at the page's widths, 2.47 at full width</title></circle>
+<circle cx="74.28" cy="39.41" r="3.20"><title>3679: least ρ 3.49 at the page's widths, 2.46 at full width</title></circle>
+<circle cx="74.45" cy="39.34" r="3.20"><title>389∞: least ρ 3.49 at the page's widths, 2.48 at full width</title></circle>
+<circle cx="74.63" cy="39.33" r="3.20"><title>446∞: least ρ 3.49 at the page's widths, 2.47 at full width</title></circle>
+<circle cx="74.81" cy="39.18" r="3.20"><title>399∞: least ρ 3.51 at the page's widths, 2.41 at full width</title></circle>
+<circle cx="74.98" cy="39.17" r="3.20"><title>4447: least ρ 3.51 at the page's widths, 2.54 at full width</title></circle>
+<circle cx="75.16" cy="39.11" r="3.20"><title>3678: least ρ 3.51 at the page's widths, 2.48 at full width</title></circle>
+<circle cx="75.33" cy="39.11" r="3.20"><title>3667: least ρ 3.51 at the page's widths, 2.46 at full width</title></circle>
+<circle cx="75.51" cy="39.07" r="3.20"><title>3689: least ρ 3.51 at the page's widths, 2.46 at full width</title></circle>
+<circle cx="75.69" cy="39.06" r="3.20"><title>3566: least ρ 3.52 at the page's widths, 2.45 at full width</title></circle>
+<circle cx="75.86" cy="38.92" r="3.20"><title>37∞∞: least ρ 3.53 at the page's widths, 2.45 at full width</title></circle>
+<circle cx="76.04" cy="38.90" r="3.20"><title>447∞: least ρ 3.53 at the page's widths, 2.57 at full width</title></circle>
+<circle cx="76.22" cy="38.89" r="3.20"><title>3699: least ρ 3.53 at the page's widths, 2.45 at full width</title></circle>
+<circle cx="76.39" cy="38.79" r="3.20"><title>3779: least ρ 3.54 at the page's widths, 2.47 at full width</title></circle>
+<circle cx="76.57" cy="38.67" r="3.20"><title>3688: least ρ 3.54 at the page's widths, 2.48 at full width</title></circle>
+<circle cx="76.74" cy="38.61" r="3.20"><title>448∞: least ρ 3.55 at the page's widths, 2.57 at full width</title></circle>
+<circle cx="76.92" cy="38.60" r="3.20"><title>3555: least ρ 3.55 at the page's widths, 2.53 at full width</title></circle>
+<circle cx="77.10" cy="38.54" r="3.20"><title>4459: least ρ 3.55 at the page's widths, 2.57 at full width</title></circle>
+<circle cx="77.27" cy="38.51" r="3.20"><title>3677: least ρ 3.56 at the page's widths, 2.50 at full width</title></circle>
+<circle cx="77.45" cy="38.50" r="3.20"><title>3778: least ρ 3.56 at the page's widths, 2.49 at full width</title></circle>
+<circle cx="77.63" cy="38.49" r="3.20"><title>38∞∞: least ρ 3.56 at the page's widths, 2.46 at full width</title></circle>
+<circle cx="77.80" cy="38.46" r="3.20"><title>3789: least ρ 3.56 at the page's widths, 2.47 at full width</title></circle>
+<circle cx="77.98" cy="38.41" r="3.20"><title>449∞: least ρ 3.56 at the page's widths, 2.57 at full width</title></circle>
+<circle cx="78.16" cy="38.32" r="3.20"><title>4446: least ρ 3.57 at the page's widths, 2.60 at full width</title></circle>
+<circle cx="78.33" cy="38.28" r="3.20"><title>3799: least ρ 3.57 at the page's widths, 2.47 at full width</title></circle>
+<circle cx="78.51" cy="38.24" r="3.20"><title>39∞∞: least ρ 3.58 at the page's widths, 2.47 at full width</title></circle>
+<circle cx="78.68" cy="38.19" r="3.20"><title>4458: least ρ 3.58 at the page's widths, 2.60 at full width</title></circle>
+<circle cx="78.86" cy="38.18" r="3.20"><title>3666: least ρ 3.58 at the page's widths, 2.50 at full width</title></circle>
+<circle cx="79.04" cy="38.11" r="3.20"><title>3777: least ρ 3.59 at the page's widths, 2.51 at full width</title></circle>
+<circle cx="79.21" cy="38.08" r="3.20"><title>455∞: least ρ 3.59 at the page's widths, 2.63 at full width</title></circle>
+<circle cx="79.39" cy="38.07" r="3.20"><title>3889: least ρ 3.59 at the page's widths, 2.48 at full width</title></circle>
+<circle cx="79.57" cy="38.07" r="3.20"><title>3788: least ρ 3.59 at the page's widths, 2.49 at full width</title></circle>
+<circle cx="79.74" cy="37.89" r="3.20"><title>3899: least ρ 3.60 at the page's widths, 2.53 at full width</title></circle>
+<circle cx="79.92" cy="37.88" r="3.20"><title>4469: least ρ 3.60 at the page's widths, 2.56 at full width</title></circle>
+<circle cx="80.09" cy="37.83" r="3.20"><title>3888: least ρ 3.61 at the page's widths, 2.50 at full width</title></circle>
+<circle cx="80.27" cy="37.68" r="3.20"><title>3∞∞∞: least ρ 3.62 at the page's widths, 2.49 at full width</title></circle>
+<circle cx="80.45" cy="37.67" r="3.20"><title>4457: least ρ 3.62 at the page's widths, 2.63 at full width</title></circle>
+<circle cx="80.62" cy="37.66" r="3.20"><title>3999: least ρ 3.62 at the page's widths, 2.52 at full width</title></circle>
+<circle cx="80.80" cy="37.65" r="3.20"><title>44∞∞: least ρ 3.62 at the page's widths, 2.56 at full width</title></circle>
+<circle cx="80.98" cy="37.50" r="3.20"><title>4479: least ρ 3.63 at the page's widths, 2.55 at full width</title></circle>
+<circle cx="81.15" cy="37.49" r="3.20"><title>4468: least ρ 3.63 at the page's widths, 2.58 at full width</title></circle>
+<circle cx="81.33" cy="37.27" r="3.20"><title>456∞: least ρ 3.65 at the page's widths, 2.61 at full width</title></circle>
+<circle cx="81.50" cy="37.25" r="3.20"><title>4489: least ρ 3.65 at the page's widths, 2.55 at full width</title></circle>
+<circle cx="81.68" cy="37.12" r="3.20"><title>4478: least ρ 3.66 at the page's widths, 2.58 at full width</title></circle>
+<circle cx="81.86" cy="37.07" r="3.20"><title>4499: least ρ 3.67 at the page's widths, 2.54 at full width</title></circle>
+<circle cx="82.03" cy="37.05" r="3.20"><title>4445: least ρ 3.67 at the page's widths, 2.69 at full width</title></circle>
+<circle cx="82.21" cy="36.92" r="3.20"><title>4467: least ρ 3.68 at the page's widths, 2.62 at full width</title></circle>
+<circle cx="82.39" cy="36.88" r="3.20"><title>4488: least ρ 3.68 at the page's widths, 2.57 at full width</title></circle>
+<circle cx="82.56" cy="36.86" r="3.20"><title>4456: least ρ 3.68 at the page's widths, 2.69 at full width</title></circle>
+<circle cx="82.74" cy="36.82" r="3.20"><title>457∞: least ρ 3.69 at the page's widths, 2.64 at full width</title></circle>
+<circle cx="82.91" cy="36.66" r="3.20"><title>4559: least ρ 3.70 at the page's widths, 2.64 at full width</title></circle>
+<circle cx="83.09" cy="36.62" r="3.20"><title>466∞: least ρ 3.70 at the page's widths, 2.63 at full width</title></circle>
+<circle cx="83.27" cy="36.57" r="3.20"><title>4477: least ρ 3.71 at the page's widths, 2.61 at full width</title></circle>
+<circle cx="83.44" cy="36.52" r="3.20"><title>458∞: least ρ 3.71 at the page's widths, 2.63 at full width</title></circle>
+<circle cx="83.62" cy="36.36" r="3.20"><title>4558: least ρ 3.72 at the page's widths, 2.66 at full width</title></circle>
+<circle cx="83.80" cy="36.33" r="3.20"><title>459∞: least ρ 3.72 at the page's widths, 2.63 at full width</title></circle>
+<circle cx="83.97" cy="36.27" r="3.20"><title>555∞: least ρ 3.73 at the page's widths, 2.68 at full width</title></circle>
+<circle cx="84.15" cy="36.08" r="3.20"><title>4466: least ρ 3.74 at the page's widths, 2.68 at full width</title></circle>
+<circle cx="84.33" cy="35.97" r="3.20"><title>467∞: least ρ 3.75 at the page's widths, 2.67 at full width</title></circle>
+<circle cx="84.50" cy="35.97" r="3.20"><title>4569: least ρ 3.75 at the page's widths, 2.74 at full width</title></circle>
+<circle cx="84.68" cy="35.92" r="3.20"><title>4557: least ρ 3.76 at the page's widths, 2.70 at full width</title></circle>
+<circle cx="84.85" cy="35.80" r="3.20"><title>45∞∞: least ρ 3.77 at the page's widths, 2.62 at full width</title></circle>
+<circle cx="85.03" cy="35.62" r="3.20"><title>4568: least ρ 3.78 at the page's widths, 2.77 at full width</title></circle>
+<circle cx="85.21" cy="35.57" r="3.20"><title>4579: least ρ 3.79 at the page's widths, 2.71 at full width</title></circle>
+<circle cx="85.38" cy="35.56" r="3.20"><title>468∞: least ρ 3.79 at the page's widths, 2.66 at full width</title></circle>
+<circle cx="85.56" cy="35.50" r="3.20"><title>477∞: least ρ 3.79 at the page's widths, 2.68 at full width</title></circle>
+<circle cx="85.74" cy="35.50" r="3.20"><title>4455: least ρ 3.79 at the page's widths, 2.67 at full width</title></circle>
+<circle cx="85.91" cy="35.42" r="3.20"><title>469∞: least ρ 3.80 at the page's widths, 2.66 at full width</title></circle>
+<circle cx="86.09" cy="35.30" r="3.20"><title>4589: least ρ 3.81 at the page's widths, 2.73 at full width</title></circle>
+<circle cx="86.26" cy="35.23" r="3.20"><title>4578: least ρ 3.81 at the page's widths, 2.76 at full width</title></circle>
+<circle cx="86.44" cy="35.23" r="3.20"><title>4556: least ρ 3.81 at the page's widths, 2.74 at full width</title></circle>
+<circle cx="86.62" cy="35.22" r="3.20"><title>4669: least ρ 3.81 at the page's widths, 2.69 at full width</title></circle>
+<circle cx="86.79" cy="35.20" r="3.20"><title>556∞: least ρ 3.82 at the page's widths, 2.72 at full width</title></circle>
+<circle cx="86.97" cy="35.12" r="3.20"><title>4599: least ρ 3.82 at the page's widths, 2.72 at full width</title></circle>
+<circle cx="87.15" cy="35.11" r="3.20"><title>4567: least ρ 3.82 at the page's widths, 2.77 at full width</title></circle>
+<circle cx="87.32" cy="35.05" r="3.20"><title>478∞: least ρ 3.83 at the page's widths, 2.70 at full width</title></circle>
+<circle cx="87.50" cy="34.97" r="3.20"><title>4588: least ρ 3.83 at the page's widths, 2.75 at full width</title></circle>
+<circle cx="87.67" cy="34.87" r="3.20"><title>479∞: least ρ 3.84 at the page's widths, 2.72 at full width</title></circle>
+<circle cx="87.85" cy="34.87" r="3.20"><title>5559: least ρ 3.84 at the page's widths, 2.74 at full width</title></circle>
+<circle cx="88.03" cy="34.86" r="3.20"><title>46∞∞: least ρ 3.84 at the page's widths, 2.77 at full width</title></circle>
+<circle cx="88.20" cy="34.85" r="3.20"><title>4668: least ρ 3.84 at the page's widths, 2.70 at full width</title></circle>
+<circle cx="88.38" cy="34.84" r="3.20"><title>557∞: least ρ 3.85 at the page's widths, 2.79 at full width</title></circle>
+<circle cx="88.56" cy="34.74" r="3.20"><title>488∞: least ρ 3.85 at the page's widths, 2.71 at full width</title></circle>
+<circle cx="88.73" cy="34.74" r="3.20"><title>4577: least ρ 3.85 at the page's widths, 2.80 at full width</title></circle>
+<circle cx="88.91" cy="34.71" r="3.20"><title>4679: least ρ 3.86 at the page's widths, 2.73 at full width</title></circle>
+<circle cx="89.09" cy="34.63" r="3.20"><title>558∞: least ρ 3.86 at the page's widths, 2.81 at full width</title></circle>
+<circle cx="89.26" cy="34.52" r="3.20"><title>489∞: least ρ 3.87 at the page's widths, 2.73 at full width</title></circle>
+<circle cx="89.44" cy="34.49" r="3.20"><title>5558: least ρ 3.87 at the page's widths, 2.75 at full width</title></circle>
+<circle cx="89.61" cy="34.49" r="3.20"><title>559∞: least ρ 3.87 at the page's widths, 2.82 at full width</title></circle>
+<circle cx="89.79" cy="34.44" r="3.20"><title>566∞: least ρ 3.88 at the page's widths, 2.76 at full width</title></circle>
+<circle cx="89.97" cy="34.42" r="3.20"><title>4444: least ρ 3.88 at the page's widths, 2.81 at full width</title></circle>
+<circle cx="90.14" cy="34.42" r="3.20"><title>4779: least ρ 3.88 at the page's widths, 2.74 at full width</title></circle>
+<circle cx="90.32" cy="34.39" r="3.20"><title>4689: least ρ 3.88 at the page's widths, 2.75 at full width</title></circle>
+<circle cx="90.50" cy="34.35" r="3.20"><title>4678: least ρ 3.89 at the page's widths, 2.74 at full width</title></circle>
+<circle cx="90.67" cy="34.31" r="3.20"><title>47∞∞: least ρ 3.89 at the page's widths, 2.79 at full width</title></circle>
+<circle cx="90.85" cy="34.31" r="3.20"><title>4566: least ρ 3.89 at the page's widths, 2.74 at full width</title></circle>
+<circle cx="91.02" cy="34.30" r="3.20"><title>4667: least ρ 3.89 at the page's widths, 2.81 at full width</title></circle>
+<circle cx="91.20" cy="34.29" r="3.20"><title>499∞: least ρ 3.89 at the page's widths, 2.81 at full width</title></circle>
+<circle cx="91.38" cy="34.15" r="3.20"><title>4699: least ρ 3.90 at the page's widths, 2.75 at full width</title></circle>
+<circle cx="91.55" cy="34.07" r="3.20"><title>4778: least ρ 3.91 at the page's widths, 2.75 at full width</title></circle>
+<circle cx="91.73" cy="34.03" r="3.20"><title>4688: least ρ 3.91 at the page's widths, 2.77 at full width</title></circle>
+<circle cx="91.91" cy="34.03" r="3.20"><title>4789: least ρ 3.91 at the page's widths, 2.76 at full width</title></circle>
+<circle cx="92.08" cy="34.02" r="3.20"><title>5569: least ρ 3.91 at the page's widths, 2.80 at full width</title></circle>
+<circle cx="92.26" cy="34.01" r="3.20"><title>4555: least ρ 3.91 at the page's widths, 2.80 at full width</title></circle>
+<circle cx="92.43" cy="33.95" r="3.20"><title>48∞∞: least ρ 3.92 at the page's widths, 2.80 at full width</title></circle>
+<circle cx="92.61" cy="33.95" r="3.20"><title>5557: least ρ 3.92 at the page's widths, 2.86 at full width</title></circle>
+<circle cx="92.79" cy="33.93" r="3.20"><title>55∞∞: least ρ 3.92 at the page's widths, 2.81 at full width</title></circle>
+<circle cx="92.96" cy="33.93" r="3.20"><title>567∞: least ρ 3.92 at the page's widths, 2.86 at full width</title></circle>
+<circle cx="93.14" cy="33.82" r="3.20"><title>4677: least ρ 3.93 at the page's widths, 2.76 at full width</title></circle>
+<circle cx="93.32" cy="33.72" r="3.20"><title>4889: least ρ 3.94 at the page's widths, 2.77 at full width</title></circle>
+<circle cx="93.49" cy="33.72" r="3.20"><title>4788: least ρ 3.94 at the page's widths, 2.78 at full width</title></circle>
+<circle cx="93.67" cy="33.71" r="3.20"><title>568∞: least ρ 3.94 at the page's widths, 2.86 at full width</title></circle>
+<circle cx="93.84" cy="33.71" r="3.20"><title>4799: least ρ 3.94 at the page's widths, 2.77 at full width</title></circle>
+<circle cx="94.02" cy="33.71" r="3.20"><title>49∞∞: least ρ 3.94 at the page's widths, 2.80 at full width</title></circle>
+<circle cx="94.20" cy="33.66" r="3.20"><title>5568: least ρ 3.94 at the page's widths, 2.82 at full width</title></circle>
+<circle cx="94.37" cy="33.57" r="3.20"><title>569∞: least ρ 3.95 at the page's widths, 2.86 at full width</title></circle>
+<circle cx="94.55" cy="33.55" r="3.20"><title>4777: least ρ 3.95 at the page's widths, 2.77 at full width</title></circle>
+<circle cx="94.73" cy="33.54" r="3.20"><title>5579: least ρ 3.95 at the page's widths, 2.80 at full width</title></circle>
+<circle cx="94.90" cy="33.48" r="3.20"><title>4888: least ρ 3.96 at the page's widths, 2.78 at full width</title></circle>
+<circle cx="95.08" cy="33.46" r="3.20"><title>4666: least ρ 3.96 at the page's widths, 2.82 at full width</title></circle>
+<circle cx="95.26" cy="33.43" r="3.20"><title>4899: least ρ 3.96 at the page's widths, 2.78 at full width</title></circle>
+<circle cx="95.43" cy="33.42" r="3.20"><title>577∞: least ρ 3.96 at the page's widths, 2.89 at full width</title></circle>
+<circle cx="95.61" cy="33.41" r="3.20"><title>5669: least ρ 3.96 at the page's widths, 2.82 at full width</title></circle>
+<circle cx="95.78" cy="33.35" r="3.20"><title>5589: least ρ 3.97 at the page's widths, 2.79 at full width</title></circle>
+<circle cx="95.96" cy="33.33" r="3.20"><title>666∞: least ρ 3.97 at the page's widths, 2.91 at full width</title></circle>
+<circle cx="96.14" cy="33.30" r="3.20"><title>4999: least ρ 3.97 at the page's widths, 2.79 at full width</title></circle>
+<circle cx="96.31" cy="33.24" r="3.20"><title>5578: least ρ 3.98 at the page's widths, 2.83 at full width</title></circle>
+<circle cx="96.49" cy="33.22" r="3.20"><title>5599: least ρ 3.98 at the page's widths, 2.79 at full width</title></circle>
+<circle cx="96.67" cy="33.20" r="3.20"><title>5567: least ρ 3.98 at the page's widths, 2.84 at full width</title></circle>
+<circle cx="96.84" cy="33.17" r="3.20"><title>578∞: least ρ 3.98 at the page's widths, 2.88 at full width</title></circle>
+<circle cx="97.02" cy="33.13" r="3.20"><title>5668: least ρ 3.99 at the page's widths, 2.84 at full width</title></circle>
+<circle cx="97.19" cy="33.10" r="3.20"><title>5556: least ρ 3.99 at the page's widths, 2.87 at full width</title></circle>
+<circle cx="97.37" cy="33.09" r="3.20"><title>4∞∞∞: least ρ 3.99 at the page's widths, 2.74 at full width</title></circle>
+<circle cx="97.55" cy="33.02" r="3.20"><title>579∞: least ρ 4.00 at the page's widths, 2.87 at full width</title></circle>
+<circle cx="97.72" cy="33.00" r="3.20"><title>5588: least ρ 4.00 at the page's widths, 2.82 at full width</title></circle>
+<circle cx="97.90" cy="32.99" r="3.20"><title>56∞∞: least ρ 4.00 at the page's widths, 2.84 at full width</title></circle>
+<circle cx="98.08" cy="32.98" r="3.20"><title>588∞: least ρ 4.00 at the page's widths, 2.89 at full width</title></circle>
+<circle cx="98.25" cy="32.97" r="3.20"><title>667∞: least ρ 4.00 at the page's widths, 2.90 at full width</title></circle>
+<circle cx="98.43" cy="32.80" r="3.20"><title>5577: least ρ 4.01 at the page's widths, 2.86 at full width</title></circle>
+<circle cx="98.60" cy="32.78" r="3.20"><title>589∞: least ρ 4.02 at the page's widths, 2.88 at full width</title></circle>
+<circle cx="98.78" cy="32.75" r="3.20"><title>5679: least ρ 4.02 at the page's widths, 2.86 at full width</title></circle>
+<circle cx="98.96" cy="32.75" r="3.20"><title>668∞: least ρ 4.02 at the page's widths, 2.89 at full width</title></circle>
+<circle cx="99.13" cy="32.71" r="3.20"><title>5667: least ρ 4.02 at the page's widths, 2.86 at full width</title></circle>
+<circle cx="99.31" cy="32.68" r="3.20"><title>599∞: least ρ 4.03 at the page's widths, 2.80 at full width</title></circle>
+<circle cx="99.49" cy="32.62" r="3.20"><title>677∞: least ρ 4.03 at the page's widths, 2.92 at full width</title></circle>
+<circle cx="99.66" cy="32.60" r="3.20"><title>669∞: least ρ 4.03 at the page's widths, 2.89 at full width</title></circle>
+<circle cx="99.84" cy="32.50" r="3.20"><title>5689: least ρ 4.04 at the page's widths, 2.89 at full width</title></circle>
+<circle cx="100.02" cy="32.49" r="3.20"><title>5678: least ρ 4.04 at the page's widths, 2.86 at full width</title></circle>
+<circle cx="100.19" cy="32.49" r="3.20"><title>5566: least ρ 4.04 at the page's widths, 2.88 at full width</title></circle>
+<circle cx="100.37" cy="32.43" r="3.20"><title>57∞∞: least ρ 4.05 at the page's widths, 2.85 at full width</title></circle>
+<circle cx="100.54" cy="32.37" r="3.20"><title>5699: least ρ 4.05 at the page's widths, 2.90 at full width</title></circle>
+<circle cx="100.72" cy="32.33" r="3.20"><title>678∞: least ρ 4.06 at the page's widths, 2.84 at full width</title></circle>
+<circle cx="100.90" cy="32.32" r="3.20"><title>5779: least ρ 4.06 at the page's widths, 2.87 at full width</title></circle>
+<circle cx="101.07" cy="32.32" r="3.20"><title>6669: least ρ 4.06 at the page's widths, 2.89 at full width</title></circle>
+<circle cx="101.25" cy="32.18" r="3.20"><title>688∞: least ρ 4.07 at the page's widths, 2.85 at full width</title></circle>
+<circle cx="101.43" cy="32.17" r="3.20"><title>5688: least ρ 4.07 at the page's widths, 2.90 at full width</title></circle>
+<circle cx="101.60" cy="32.15" r="3.20"><title>777∞: least ρ 4.07 at the page's widths, 2.86 at full width</title></circle>
+<circle cx="101.78" cy="32.13" r="3.20"><title>679∞: least ρ 4.07 at the page's widths, 2.86 at full width</title></circle>
+<circle cx="101.95" cy="32.09" r="3.20"><title>5677: least ρ 4.08 at the page's widths, 2.89 at full width</title></circle>
+<circle cx="102.13" cy="32.07" r="3.20"><title>58∞∞: least ρ 4.08 at the page's widths, 2.86 at full width</title></circle>
+<circle cx="102.31" cy="32.07" r="3.20"><title>5778: least ρ 4.08 at the page's widths, 2.88 at full width</title></circle>
+<circle cx="102.48" cy="32.06" r="3.20"><title>6668: least ρ 4.08 at the page's widths, 2.90 at full width</title></circle>
+<circle cx="102.66" cy="32.01" r="3.20"><title>5555: least ρ 4.08 at the page's widths, 2.92 at full width</title></circle>
+<circle cx="102.84" cy="32.00" r="3.20"><title>66∞∞: least ρ 4.08 at the page's widths, 2.87 at full width</title></circle>
+<circle cx="103.01" cy="31.99" r="3.20"><title>5789: least ρ 4.08 at the page's widths, 2.93 at full width</title></circle>
+<circle cx="103.19" cy="31.98" r="3.20"><title>689∞: least ρ 4.09 at the page's widths, 2.86 at full width</title></circle>
+<circle cx="103.36" cy="31.94" r="3.20"><title>5666: least ρ 4.09 at the page's widths, 2.89 at full width</title></circle>
+<circle cx="103.54" cy="31.93" r="3.20"><title>59∞∞: least ρ 4.09 at the page's widths, 2.86 at full width</title></circle>
+<circle cx="103.72" cy="31.89" r="3.20"><title>699∞: least ρ 4.09 at the page's widths, 2.87 at full width</title></circle>
+<circle cx="103.89" cy="31.86" r="3.20"><title>778∞: least ρ 4.10 at the page's widths, 2.88 at full width</title></circle>
+<circle cx="104.07" cy="31.86" r="3.20"><title>5799: least ρ 4.10 at the page's widths, 2.97 at full width</title></circle>
+<circle cx="104.25" cy="31.80" r="3.20"><title>6679: least ρ 4.10 at the page's widths, 2.93 at full width</title></circle>
+<circle cx="104.42" cy="31.72" r="3.20"><title>788∞: least ρ 4.11 at the page's widths, 2.89 at full width</title></circle>
+<circle cx="104.60" cy="31.71" r="3.20"><title>5777: least ρ 4.11 at the page's widths, 2.91 at full width</title></circle>
+<circle cx="104.78" cy="31.68" r="3.20"><title>5788: least ρ 4.11 at the page's widths, 2.91 at full width</title></circle>
+<circle cx="104.95" cy="31.67" r="3.20"><title>5889: least ρ 4.11 at the page's widths, 2.98 at full width</title></circle>
+<circle cx="105.13" cy="31.67" r="3.20"><title>6667: least ρ 4.11 at the page's widths, 2.93 at full width</title></circle>
+<circle cx="105.30" cy="31.67" r="3.20"><title>779∞: least ρ 4.11 at the page's widths, 2.90 at full width</title></circle>
+<circle cx="105.48" cy="31.60" r="3.20"><title>6689: least ρ 4.12 at the page's widths, 2.99 at full width</title></circle>
+<circle cx="105.66" cy="31.53" r="3.20"><title>5899: least ρ 4.12 at the page's widths, 2.98 at full width</title></circle>
+<circle cx="105.83" cy="31.53" r="3.20"><title>789∞: least ρ 4.13 at the page's widths, 2.90 at full width</title></circle>
+<circle cx="106.01" cy="31.48" r="3.20"><title>6678: least ρ 4.13 at the page's widths, 2.94 at full width</title></circle>
+<circle cx="106.19" cy="31.47" r="3.20"><title>6699: least ρ 4.13 at the page's widths, 2.98 at full width</title></circle>
+<circle cx="106.36" cy="31.44" r="3.20"><title>67∞∞: least ρ 4.13 at the page's widths, 2.89 at full width</title></circle>
+<circle cx="106.54" cy="31.43" r="3.20"><title>5∞∞∞: least ρ 4.13 at the page's widths, 2.87 at full width</title></circle>
+<circle cx="106.71" cy="31.42" r="3.20"><title>5888: least ρ 4.13 at the page's widths, 3.00 at full width</title></circle>
+<circle cx="106.89" cy="31.42" r="3.20"><title>888∞: least ρ 4.13 at the page's widths, 2.91 at full width</title></circle>
+<circle cx="107.07" cy="31.40" r="3.20"><title>5999: least ρ 4.14 at the page's widths, 2.99 at full width</title></circle>
+<circle cx="107.24" cy="31.38" r="3.20"><title>799∞: least ρ 4.14 at the page's widths, 2.91 at full width</title></circle>
+<circle cx="107.42" cy="31.33" r="3.20"><title>6779: least ρ 4.14 at the page's widths, 3.02 at full width</title></circle>
+<circle cx="107.60" cy="31.30" r="3.20"><title>6688: least ρ 4.15 at the page's widths, 3.01 at full width</title></circle>
+<circle cx="107.77" cy="31.17" r="3.20"><title>68∞∞: least ρ 4.16 at the page's widths, 2.93 at full width</title></circle>
+<circle cx="107.95" cy="31.16" r="3.20"><title>889∞: least ρ 4.16 at the page's widths, 2.93 at full width</title></circle>
+<circle cx="108.12" cy="31.09" r="3.20"><title>6789: least ρ 4.16 at the page's widths, 3.01 at full width</title></circle>
+<circle cx="108.30" cy="31.07" r="3.20"><title>6666: least ρ 4.17 at the page's widths, 2.96 at full width</title></circle>
+<circle cx="108.48" cy="31.04" r="3.20"><title>6677: least ρ 4.17 at the page's widths, 2.97 at full width</title></circle>
+<circle cx="108.65" cy="31.00" r="3.20"><title>69∞∞: least ρ 4.17 at the page's widths, 2.93 at full width</title></circle>
+<circle cx="108.83" cy="31.00" r="3.20"><title>6778: least ρ 4.17 at the page's widths, 3.04 at full width</title></circle>
+<circle cx="109.01" cy="31.00" r="3.20"><title>899∞: least ρ 4.17 at the page's widths, 2.93 at full width</title></circle>
+<circle cx="109.18" cy="30.96" r="3.20"><title>6799: least ρ 4.18 at the page's widths, 3.00 at full width</title></circle>
+<circle cx="109.36" cy="30.93" r="3.20"><title>6889: least ρ 4.18 at the page's widths, 3.02 at full width</title></circle>
+<circle cx="109.53" cy="30.91" r="3.20"><title>77∞∞: least ρ 4.18 at the page's widths, 2.96 at full width</title></circle>
+<circle cx="109.71" cy="30.89" r="3.20"><title>7779: least ρ 4.18 at the page's widths, 3.03 at full width</title></circle>
+<circle cx="109.89" cy="30.80" r="3.20"><title>6788: least ρ 4.19 at the page's widths, 3.03 at full width</title></circle>
+<circle cx="110.06" cy="30.74" r="3.20"><title>6899: least ρ 4.19 at the page's widths, 3.01 at full width</title></circle>
+<circle cx="110.24" cy="30.73" r="3.20"><title>999∞: least ρ 4.20 at the page's widths, 2.95 at full width</title></circle>
+<circle cx="110.42" cy="30.65" r="3.20"><title>6999: least ρ 4.20 at the page's widths, 2.92 at full width</title></circle>
+<circle cx="110.59" cy="30.64" r="3.20"><title>6777: least ρ 4.20 at the page's widths, 2.97 at full width</title></circle>
+<circle cx="110.77" cy="30.62" r="3.20"><title>7789: least ρ 4.21 at the page's widths, 3.03 at full width</title></circle>
+<circle cx="110.95" cy="30.62" r="3.20"><title>78∞∞: least ρ 4.21 at the page's widths, 2.97 at full width</title></circle>
+<circle cx="111.12" cy="30.59" r="3.20"><title>6888: least ρ 4.21 at the page's widths, 3.04 at full width</title></circle>
+<circle cx="111.30" cy="30.55" r="3.20"><title>7778: least ρ 4.21 at the page's widths, 3.06 at full width</title></circle>
+<circle cx="111.47" cy="30.50" r="3.20"><title>7889: least ρ 4.22 at the page's widths, 2.94 at full width</title></circle>
+<circle cx="111.65" cy="30.44" r="3.20"><title>7799: least ρ 4.22 at the page's widths, 3.02 at full width</title></circle>
+<circle cx="111.83" cy="30.42" r="3.20"><title>79∞∞: least ρ 4.22 at the page's widths, 2.97 at full width</title></circle>
+<circle cx="112.00" cy="30.41" r="3.20"><title>6∞∞∞: least ρ 4.22 at the page's widths, 2.94 at full width</title></circle>
+<circle cx="112.18" cy="30.31" r="3.20"><title>7899: least ρ 4.23 at the page's widths, 2.96 at full width</title></circle>
+<circle cx="112.36" cy="30.31" r="3.20"><title>88∞∞: least ρ 4.23 at the page's widths, 2.99 at full width</title></circle>
+<circle cx="112.53" cy="30.29" r="3.20"><title>7788: least ρ 4.24 at the page's widths, 3.05 at full width</title></circle>
+<circle cx="112.71" cy="30.22" r="3.20"><title>7999: least ρ 4.24 at the page's widths, 2.96 at full width</title></circle>
+<circle cx="112.88" cy="30.22" r="3.20"><title>8889: least ρ 4.24 at the page's widths, 2.97 at full width</title></circle>
+<circle cx="113.06" cy="30.17" r="3.20"><title>7888: least ρ 4.25 at the page's widths, 3.06 at full width</title></circle>
+<circle cx="113.24" cy="30.10" r="3.20"><title>89∞∞: least ρ 4.25 at the page's widths, 3.00 at full width</title></circle>
+<circle cx="113.41" cy="30.06" r="3.20"><title>7777: least ρ 4.26 at the page's widths, 3.10 at full width</title></circle>
+<circle cx="113.59" cy="30.04" r="3.20"><title>8899: least ρ 4.26 at the page's widths, 2.98 at full width</title></circle>
+<circle cx="113.77" cy="29.95" r="3.20"><title>8999: least ρ 4.27 at the page's widths, 2.99 at full width</title></circle>
+<circle cx="113.94" cy="29.90" r="3.20"><title>8888: least ρ 4.27 at the page's widths, 2.98 at full width</title></circle>
+<circle cx="114.12" cy="29.89" r="3.20"><title>99∞∞: least ρ 4.27 at the page's widths, 3.08 at full width</title></circle>
+<circle cx="114.29" cy="29.79" r="3.20"><title>7∞∞∞: least ρ 4.28 at the page's widths, 3.07 at full width</title></circle>
+<circle cx="114.47" cy="29.77" r="3.20"><title>9999: least ρ 4.28 at the page's widths, 3.00 at full width</title></circle>
+<circle cx="114.65" cy="29.40" r="3.20"><title>8∞∞∞: least ρ 4.32 at the page's widths, 3.10 at full width</title></circle>
+<circle cx="114.82" cy="29.17" r="3.20"><title>9∞∞∞: least ρ 4.34 at the page's widths, 3.11 at full width</title></circle>
+<circle cx="115.00" cy="28.49" r="3.20"><title>∞∞∞∞: least ρ 4.40 at the page's widths, 3.14 at full width</title></circle>
+<circle cx="171.50" cy="97.97" r="3.20"><title>2444: least ρ 1.006 at the page's widths, 0.531 at full width</title></circle>
+<circle cx="171.99" cy="96.85" r="3.20"><title>2333: least ρ 1.03 at the page's widths, 0.541 at full width</title></circle>
+<circle cx="172.48" cy="86.97" r="3.20"><title>2368: least ρ 1.27 at the page's widths, 0.862 at full width</title></circle>
+<circle cx="172.97" cy="85.31" r="3.20"><title>23∞∞: least ρ 1.32 at the page's widths, 0.881 at full width</title></circle>
+<circle cx="173.45" cy="83.00" r="3.20"><title>2377: least ρ 1.38 at the page's widths, 0.926 at full width</title></circle>
+<circle cx="173.94" cy="77.49" r="3.20"><title>255∞: least ρ 1.55 at the page's widths, 1.02 at full width</title></circle>
+<circle cx="174.43" cy="77.12" r="3.20"><title>248∞: least ρ 1.57 at the page's widths, 1.02 at full width</title></circle>
+<circle cx="174.92" cy="76.44" r="3.20"><title>249∞: least ρ 1.59 at the page's widths, 1.05 at full width</title></circle>
+<circle cx="175.40" cy="75.84" r="3.20"><title>2457: least ρ 1.61 at the page's widths, 1.05 at full width</title></circle>
+<circle cx="175.89" cy="73.96" r="3.20"><title>24∞∞: least ρ 1.67 at the page's widths, 1.08 at full width</title></circle>
+<circle cx="176.38" cy="73.38" r="3.20"><title>2456: least ρ 1.70 at the page's widths, 1.12 at full width</title></circle>
+<circle cx="176.87" cy="71.27" r="3.20"><title>2569: least ρ 1.77 at the page's widths, 1.16 at full width</title></circle>
+<circle cx="177.35" cy="71.04" r="3.20"><title>2466: least ρ 1.78 at the page's widths, 1.17 at full width</title></circle>
+<circle cx="177.84" cy="70.27" r="3.20"><title>2568: least ρ 1.81 at the page's widths, 1.17 at full width</title></circle>
+<circle cx="178.33" cy="69.98" r="3.20"><title>2579: least ρ 1.82 at the page's widths, 1.18 at full width</title></circle>
+<circle cx="178.82" cy="69.80" r="3.20"><title>277∞: least ρ 1.83 at the page's widths, 1.17 at full width</title></circle>
+<circle cx="179.30" cy="69.16" r="3.20"><title>2589: least ρ 1.85 at the page's widths, 1.19 at full width</title></circle>
+<circle cx="179.79" cy="69.04" r="3.20"><title>2578: least ρ 1.86 at the page's widths, 1.21 at full width</title></circle>
+<circle cx="180.28" cy="69.00" r="3.20"><title>278∞: least ρ 1.86 at the page's widths, 1.18 at full width</title></circle>
+<circle cx="180.76" cy="68.88" r="3.20"><title>2567: least ρ 1.87 at the page's widths, 1.21 at full width</title></circle>
+<circle cx="181.25" cy="68.59" r="3.20"><title>2599: least ρ 1.88 at the page's widths, 1.20 at full width</title></circle>
+<circle cx="181.74" cy="68.50" r="3.20"><title>279∞: least ρ 1.88 at the page's widths, 1.21 at full width</title></circle>
+<circle cx="182.23" cy="68.29" r="3.20"><title>288∞: least ρ 1.89 at the page's widths, 1.21 at full width</title></circle>
+<circle cx="182.71" cy="68.25" r="3.20"><title>2588: least ρ 1.89 at the page's widths, 1.22 at full width</title></circle>
+<circle cx="183.20" cy="68.24" r="3.20"><title>2668: least ρ 1.89 at the page's widths, 1.21 at full width</title></circle>
+<circle cx="183.69" cy="67.79" r="3.20"><title>289∞: least ρ 1.91 at the page's widths, 1.22 at full width</title></circle>
+<circle cx="184.18" cy="67.73" r="3.20"><title>26∞∞: least ρ 1.91 at the page's widths, 1.22 at full width</title></circle>
+<circle cx="184.66" cy="67.63" r="3.20"><title>2577: least ρ 1.92 at the page's widths, 1.24 at full width</title></circle>
+<circle cx="185.15" cy="67.31" r="3.20"><title>299∞: least ρ 1.93 at the page's widths, 1.22 at full width</title></circle>
+<circle cx="185.64" cy="66.91" r="3.20"><title>2667: least ρ 1.95 at the page's widths, 1.24 at full width</title></circle>
+<circle cx="186.13" cy="66.65" r="3.20"><title>27∞∞: least ρ 1.96 at the page's widths, 1.23 at full width</title></circle>
+<circle cx="186.61" cy="65.94" r="3.20"><title>28∞∞: least ρ 1.99 at the page's widths, 1.24 at full width</title></circle>
+<circle cx="187.10" cy="65.76" r="3.20"><title>2677: least ρ 1.99 at the page's widths, 1.26 at full width</title></circle>
+<circle cx="187.59" cy="65.65" r="3.20"><title>2555: least ρ 2.00 at the page's widths, 1.28 at full width</title></circle>
+<circle cx="188.08" cy="65.45" r="3.20"><title>29∞∞: least ρ 2.01 at the page's widths, 1.24 at full width</title></circle>
+<circle cx="188.56" cy="65.10" r="3.20"><title>2889: least ρ 2.02 at the page's widths, 1.28 at full width</title></circle>
+<circle cx="189.05" cy="64.86" r="3.20"><title>2666: least ρ 2.03 at the page's widths, 1.30 at full width</title></circle>
+<circle cx="189.54" cy="64.61" r="3.20"><title>2899: least ρ 2.04 at the page's widths, 1.29 at full width</title></circle>
+<circle cx="190.03" cy="64.29" r="3.20"><title>2888: least ρ 2.06 at the page's widths, 1.29 at full width</title></circle>
+<circle cx="190.51" cy="64.11" r="3.20"><title>2999: least ρ 2.06 at the page's widths, 1.30 at full width</title></circle>
+<circle cx="191.00" cy="63.60" r="3.20"><title>2∞∞∞: least ρ 2.09 at the page's widths, 1.28 at full width</title></circle>
+<circle cx="264.85" cy="91.66" r="3.20"><title>2237: least ρ 1.15 at the page's widths, 0.807 at full width</title></circle>
+<circle cx="267.00" cy="89.67" r="3.20"><title>2238: least ρ 1.20 at the page's widths, 0.864 at full width</title></circle>
+<circle cx="285.00" cy="44.41" r="3.20"><title>2223: least ρ 3.14 at the page's widths, 1.32 at full width</title></circle>
+<circle cx="293.29" cy="29.83" r="3.20"><title>2224: least ρ 4.28 at the page's widths, 2.83 at full width</title></circle>
+<circle cx="301.57" cy="29.65" r="3.20"><title>2228: least ρ 4.29 at the page's widths, 3.00 at full width</title></circle>
+<circle cx="309.86" cy="29.64" r="3.20"><title>2227: least ρ 4.29 at the page's widths, 2.97 at full width</title></circle>
+<circle cx="318.14" cy="29.53" r="3.20"><title>2225: least ρ 4.30 at the page's widths, 2.98 at full width</title></circle>
+<circle cx="326.43" cy="29.20" r="3.20"><title>2229: least ρ 4.33 at the page's widths, 3.03 at full width</title></circle>
+<circle cx="334.71" cy="29.05" r="3.20"><title>2226: least ρ 4.35 at the page's widths, 2.98 at full width</title></circle>
+<circle cx="343.00" cy="28.78" r="3.20"><title>222∞: least ρ 4.37 at the page's widths, 3.04 at full width</title></circle>
+</g>
+<g fill="#c2362b">
+<circle cx="133.00" cy="163.64" r="3.20"><title>233∞: least ρ 0.249 at the page's widths, 0.135 at full width</title></circle>
+<circle cx="133.49" cy="152.46" r="3.20"><title>2339: least ρ 0.316 at the page's widths, 0.169 at full width</title></circle>
+<circle cx="133.97" cy="149.83" r="3.20"><title>2338: least ρ 0.334 at the page's widths, 0.180 at full width</title></circle>
+<circle cx="134.46" cy="146.17" r="3.20"><title>2337: least ρ 0.361 at the page's widths, 0.195 at full width</title></circle>
+<circle cx="134.95" cy="140.88" r="3.20"><title>2336: least ρ 0.404 at the page's widths, 0.219 at full width</title></circle>
+<circle cx="135.44" cy="134.40" r="3.20"><title>234∞: least ρ 0.464 at the page's widths, 0.247 at full width</title></circle>
+<circle cx="135.92" cy="132.87" r="3.20"><title>2335: least ρ 0.479 at the page's widths, 0.153 at full width</title></circle>
+<circle cx="136.41" cy="129.12" r="3.20"><title>2349: least ρ 0.519 at the page's widths, 0.282 at full width</title></circle>
+<circle cx="136.90" cy="127.52" r="3.20"><title>235∞: least ρ 0.537 at the page's widths, 0.289 at full width</title></circle>
+<circle cx="137.39" cy="127.40" r="3.20"><title>2348: least ρ 0.538 at the page's widths, 0.292 at full width</title></circle>
+<circle cx="137.87" cy="124.90" r="3.20"><title>2347: least ρ 0.567 at the page's widths, 0.306 at full width</title></circle>
+<circle cx="138.36" cy="124.08" r="3.20"><title>236∞: least ρ 0.577 at the page's widths, 0.310 at full width</title></circle>
+<circle cx="138.85" cy="121.39" r="3.20"><title>237∞: least ρ 0.611 at the page's widths, 0.322 at full width</title></circle>
+<circle cx="139.34" cy="121.18" r="3.20"><title>2346: least ρ 0.614 at the page's widths, 0.329 at full width</title></circle>
+<circle cx="139.82" cy="120.20" r="3.20"><title>2359: least ρ 0.627 at the page's widths, 0.326 at full width</title></circle>
+<circle cx="140.31" cy="119.77" r="3.20"><title>238∞: least ρ 0.633 at the page's widths, 0.329 at full width</title></circle>
+<circle cx="140.80" cy="119.61" r="3.20"><title>244∞: least ρ 0.635 at the page's widths, 0.338 at full width</title></circle>
+<circle cx="141.29" cy="119.59" r="3.20"><title>2334: least ρ 0.635 at the page's widths, 0.342 at full width</title></circle>
+<circle cx="141.77" cy="119.09" r="3.20"><title>239∞: least ρ 0.642 at the page's widths, 0.336 at full width</title></circle>
+<circle cx="142.26" cy="118.90" r="3.20"><title>2358: least ρ 0.645 at the page's widths, 0.333 at full width</title></circle>
+<circle cx="142.75" cy="118.82" r="3.20"><title>2369: least ρ 0.646 at the page's widths, 0.345 at full width</title></circle>
+<circle cx="143.24" cy="117.39" r="3.20"><title>2357: least ρ 0.666 at the page's widths, 0.347 at full width</title></circle>
+<circle cx="143.72" cy="117.31" r="3.20"><title>2379: least ρ 0.667 at the page's widths, 0.357 at full width</title></circle>
+<circle cx="144.21" cy="116.40" r="3.20"><title>2389: least ρ 0.680 at the page's widths, 0.364 at full width</title></circle>
+<circle cx="144.70" cy="115.92" r="3.20"><title>2378: least ρ 0.687 at the page's widths, 0.366 at full width</title></circle>
+<circle cx="145.18" cy="115.48" r="3.20"><title>2399: least ρ 0.693 at the page's widths, 0.369 at full width</title></circle>
+<circle cx="145.67" cy="115.34" r="3.20"><title>2356: least ρ 0.695 at the page's widths, 0.370 at full width</title></circle>
+<circle cx="146.16" cy="115.20" r="3.20"><title>245∞: least ρ 0.697 at the page's widths, 0.372 at full width</title></circle>
+<circle cx="146.65" cy="115.04" r="3.20"><title>2388: least ρ 0.700 at the page's widths, 0.374 at full width</title></circle>
+<circle cx="147.13" cy="114.99" r="3.20"><title>2449: least ρ 0.700 at the page's widths, 0.371 at full width</title></circle>
+<circle cx="147.62" cy="114.91" r="3.20"><title>2345: least ρ 0.702 at the page's widths, 0.367 at full width</title></circle>
+<circle cx="148.11" cy="114.19" r="3.20"><title>2448: least ρ 0.712 at the page's widths, 0.381 at full width</title></circle>
+<circle cx="148.60" cy="113.72" r="3.20"><title>2367: least ρ 0.720 at the page's widths, 0.372 at full width</title></circle>
+<circle cx="149.08" cy="112.70" r="3.20"><title>246∞: least ρ 0.735 at the page's widths, 0.389 at full width</title></circle>
+<circle cx="149.57" cy="112.68" r="3.20"><title>2447: least ρ 0.736 at the page's widths, 0.395 at full width</title></circle>
+<circle cx="150.06" cy="111.39" r="3.20"><title>2366: least ρ 0.756 at the page's widths, 0.389 at full width</title></circle>
+<circle cx="150.55" cy="110.81" r="3.20"><title>247∞: least ρ 0.766 at the page's widths, 0.398 at full width</title></circle>
+<circle cx="151.03" cy="110.55" r="3.20"><title>2355: least ρ 0.770 at the page's widths, 0.410 at full width</title></circle>
+<circle cx="151.52" cy="110.46" r="3.20"><title>2459: least ρ 0.771 at the page's widths, 0.407 at full width</title></circle>
+<circle cx="152.01" cy="109.66" r="3.20"><title>2446: least ρ 0.784 at the page's widths, 0.418 at full width</title></circle>
+<circle cx="152.50" cy="109.23" r="3.20"><title>2458: least ρ 0.792 at the page's widths, 0.417 at full width</title></circle>
+<circle cx="152.98" cy="108.68" r="3.20"><title>2469: least ρ 0.801 at the page's widths, 0.423 at full width</title></circle>
+<circle cx="153.47" cy="108.65" r="3.20"><title>256∞: least ρ 0.801 at the page's widths, 0.421 at full width</title></circle>
+<circle cx="153.96" cy="107.74" r="3.20"><title>2479: least ρ 0.817 at the page's widths, 0.432 at full width</title></circle>
+<circle cx="154.45" cy="107.72" r="3.20"><title>257∞: least ρ 0.817 at the page's widths, 0.429 at full width</title></circle>
+<circle cx="154.93" cy="107.49" r="3.20"><title>2468: least ρ 0.821 at the page's widths, 0.433 at full width</title></circle>
+<circle cx="155.42" cy="107.35" r="3.20"><title>2559: least ρ 0.824 at the page's widths, 0.436 at full width</title></circle>
+<circle cx="155.91" cy="107.32" r="3.20"><title>266∞: least ρ 0.824 at the page's widths, 0.434 at full width</title></circle>
+<circle cx="156.39" cy="107.16" r="3.20"><title>258∞: least ρ 0.827 at the page's widths, 0.434 at full width</title></circle>
+<circle cx="156.88" cy="107.07" r="3.20"><title>2489: least ρ 0.829 at the page's widths, 0.438 at full width</title></circle>
+<circle cx="157.37" cy="106.80" r="3.20"><title>259∞: least ρ 0.834 at the page's widths, 0.438 at full width</title></circle>
+<circle cx="157.86" cy="106.57" r="3.20"><title>2478: least ρ 0.838 at the page's widths, 0.442 at full width</title></circle>
+<circle cx="158.34" cy="106.51" r="3.20"><title>267∞: least ρ 0.839 at the page's widths, 0.442 at full width</title></circle>
+<circle cx="158.83" cy="106.51" r="3.20"><title>2558: least ρ 0.839 at the page's widths, 0.446 at full width</title></circle>
+<circle cx="159.32" cy="106.30" r="3.20"><title>2499: least ρ 0.842 at the page's widths, 0.442 at full width</title></circle>
+<circle cx="159.81" cy="106.19" r="3.20"><title>2344: least ρ 0.844 at the page's widths, 0.448 at full width</title></circle>
+<circle cx="160.29" cy="106.03" r="3.20"><title>268∞: least ρ 0.847 at the page's widths, 0.447 at full width</title></circle>
+<circle cx="160.78" cy="106.01" r="3.20"><title>2488: least ρ 0.848 at the page's widths, 0.448 at full width</title></circle>
+<circle cx="161.27" cy="105.77" r="3.20"><title>2467: least ρ 0.852 at the page's widths, 0.447 at full width</title></circle>
+<circle cx="161.76" cy="105.50" r="3.20"><title>25∞∞: least ρ 0.857 at the page's widths, 0.451 at full width</title></circle>
+<circle cx="162.24" cy="105.45" r="3.20"><title>269∞: least ρ 0.858 at the page's widths, 0.451 at full width</title></circle>
+<circle cx="162.73" cy="104.87" r="3.20"><title>2477: least ρ 0.868 at the page's widths, 0.456 at full width</title></circle>
+<circle cx="163.22" cy="104.81" r="3.20"><title>2445: least ρ 0.870 at the page's widths, 0.457 at full width</title></circle>
+<circle cx="163.71" cy="104.79" r="3.20"><title>2557: least ρ 0.870 at the page's widths, 0.460 at full width</title></circle>
+<circle cx="164.19" cy="103.21" r="3.20"><title>2669: least ρ 0.900 at the page's widths, 0.469 at full width</title></circle>
+<circle cx="164.68" cy="102.46" r="3.20"><title>2679: least ρ 0.914 at the page's widths, 0.476 at full width</title></circle>
+<circle cx="165.17" cy="102.19" r="3.20"><title>2556: least ρ 0.919 at the page's widths, 0.482 at full width</title></circle>
+<circle cx="165.66" cy="102.01" r="3.20"><title>2689: least ρ 0.923 at the page's widths, 0.481 at full width</title></circle>
+<circle cx="166.14" cy="101.91" r="3.20"><title>2455: least ρ 0.925 at the page's widths, 0.488 at full width</title></circle>
+<circle cx="166.63" cy="101.90" r="3.20"><title>2779: least ρ 0.925 at the page's widths, 0.484 at full width</title></circle>
+<circle cx="167.12" cy="101.72" r="3.20"><title>2699: least ρ 0.929 at the page's widths, 0.484 at full width</title></circle>
+<circle cx="167.61" cy="101.49" r="3.20"><title>2789: least ρ 0.933 at the page's widths, 0.488 at full width</title></circle>
+<circle cx="168.09" cy="101.40" r="3.20"><title>2678: least ρ 0.935 at the page's widths, 0.486 at full width</title></circle>
+<circle cx="168.58" cy="101.23" r="3.20"><title>2799: least ρ 0.938 at the page's widths, 0.491 at full width</title></circle>
+<circle cx="169.07" cy="100.98" r="3.20"><title>2566: least ρ 0.943 at the page's widths, 0.496 at full width</title></circle>
+<circle cx="169.55" cy="100.96" r="3.20"><title>2688: least ρ 0.944 at the page's widths, 0.491 at full width</title></circle>
+<circle cx="170.04" cy="100.85" r="3.20"><title>2778: least ρ 0.946 at the page's widths, 0.493 at full width</title></circle>
+<circle cx="170.53" cy="100.44" r="3.20"><title>2788: least ρ 0.954 at the page's widths, 0.497 at full width</title></circle>
+<circle cx="171.02" cy="99.32" r="3.20"><title>2777: least ρ 0.977 at the page's widths, 0.507 at full width</title></circle>
+<circle cx="209.00" cy="290.00" r="3.20"><title>2233: least ρ 0 at the page's widths, 0 at full width</title></circle>
+<circle cx="217.29" cy="290.00" r="3.20"><title>2244: least ρ 0 at the page's widths, 0 at full width</title></circle>
+<circle cx="225.57" cy="290.00" r="3.20"><title>2255: least ρ 0 at the page's widths, 0 at full width</title></circle>
+<circle cx="233.86" cy="290.00" r="3.20"><title>2266: least ρ 0 at the page's widths, 0 at full width</title></circle>
+<circle cx="242.14" cy="290.00" r="3.20"><title>2277: least ρ 0 at the page's widths, 0 at full width</title></circle>
+<circle cx="250.43" cy="290.00" r="3.20"><title>2288: least ρ 0 at the page's widths, 0 at full width</title></circle>
+<circle cx="258.71" cy="290.00" r="3.20"><title>2299: least ρ 0 at the page's widths, 0 at full width</title></circle>
+<circle cx="267.00" cy="290.00" r="3.20"><title>22∞∞: least ρ 0 at the page's widths, 0 at full width</title></circle>
+<circle cx="209.00" cy="257.50" r="3.20"><title>2289: least ρ 0.0339 at the page's widths, 0.0239 at full width</title></circle>
+<circle cx="211.15" cy="239.05" r="3.20"><title>2278: least ρ 0.0502 at the page's widths, 0.0352 at full width</title></circle>
+<circle cx="213.30" cy="217.63" r="3.20"><title>2267: least ρ 0.0791 at the page's widths, 0.0549 at full width</title></circle>
+<circle cx="215.44" cy="214.75" r="3.20"><title>2279: least ρ 0.0841 at the page's widths, 0.0591 at full width</title></circle>
+<circle cx="217.59" cy="196.35" r="3.20"><title>229∞: least ρ 0.124 at the page's widths, 0.0851 at full width</title></circle>
+<circle cx="219.74" cy="194.51" r="3.20"><title>2268: least ρ 0.129 at the page's widths, 0.0901 at full width</title></circle>
+<circle cx="221.89" cy="192.19" r="3.20"><title>2256: least ρ 0.136 at the page's widths, 0.0967 at full width</title></circle>
+<circle cx="224.04" cy="185.00" r="3.20"><title>228∞: least ρ 0.158 at the page's widths, 0.108 at full width</title></circle>
+<circle cx="226.19" cy="183.55" r="3.20"><title>2269: least ρ 0.163 at the page's widths, 0.114 at full width</title></circle>
+<circle cx="228.33" cy="180.02" r="3.20"><title>2259: least ρ 0.176 at the page's widths, 0.0921 at full width</title></circle>
+<circle cx="230.48" cy="172.04" r="3.20"><title>227∞: least ρ 0.208 at the page's widths, 0.147 at full width</title></circle>
+<circle cx="232.63" cy="170.60" r="3.20"><title>2257: least ρ 0.215 at the page's widths, 0.154 at full width</title></circle>
+<circle cx="234.78" cy="164.11" r="3.20"><title>2246: least ρ 0.247 at the page's widths, 0.128 at full width</title></circle>
+<circle cx="236.93" cy="160.70" r="3.20"><title>2258: least ρ 0.265 at the page's widths, 0.183 at full width</title></circle>
+<circle cx="239.07" cy="160.35" r="3.20"><title>2245: least ρ 0.267 at the page's widths, 0.185 at full width</title></circle>
+<circle cx="241.22" cy="156.91" r="3.20"><title>226∞: least ρ 0.287 at the page's widths, 0.203 at full width</title></circle>
+<circle cx="243.37" cy="156.25" r="3.20"><title>2247: least ρ 0.292 at the page's widths, 0.152 at full width</title></circle>
+<circle cx="245.52" cy="151.14" r="3.20"><title>2248: least ρ 0.325 at the page's widths, 0.166 at full width</title></circle>
+<circle cx="247.67" cy="139.85" r="3.20"><title>2234: least ρ 0.413 at the page's widths, 0.225 at full width</title></circle>
+<circle cx="249.81" cy="138.68" r="3.20"><title>225∞: least ρ 0.423 at the page's widths, 0.294 at full width</title></circle>
+<circle cx="251.96" cy="125.02" r="3.20"><title>2249: least ρ 0.566 at the page's widths, 0.396 at full width</title></circle>
+<circle cx="254.11" cy="124.93" r="3.20"><title>2235: least ρ 0.567 at the page's widths, 0.306 at full width</title></circle>
+<circle cx="256.26" cy="116.28" r="3.20"><title>2236: least ρ 0.681 at the page's widths, 0.352 at full width</title></circle>
+<circle cx="258.41" cy="115.65" r="3.20"><title>224∞: least ρ 0.691 at the page's widths, 0.493 at full width</title></circle>
+<circle cx="260.56" cy="109.73" r="3.20"><title>2239: least ρ 0.783 at the page's widths, 0.402 at full width</title></circle>
+<circle cx="262.70" cy="106.16" r="3.20"><title>223∞: least ρ 0.845 at the page's widths, 0.433 at full width</title></circle>
+</g>
+<g fill="none" stroke="#22222a" stroke-width="1.2">
+<circle cx="57.00" cy="75.06" r="4.80"/>
+<circle cx="115.00" cy="28.49" r="4.80"/>
+<circle cx="133.00" cy="163.64" r="4.80"/>
+<circle cx="191.00" cy="63.60" r="4.80"/>
+<circle cx="209.00" cy="290.00" r="4.80"/>
+<circle cx="217.29" cy="290.00" r="4.80"/>
+<circle cx="225.57" cy="290.00" r="4.80"/>
+<circle cx="233.86" cy="290.00" r="4.80"/>
+<circle cx="242.14" cy="290.00" r="4.80"/>
+<circle cx="250.43" cy="290.00" r="4.80"/>
+<circle cx="258.71" cy="290.00" r="4.80"/>
+<circle cx="267.00" cy="290.00" r="4.80"/>
+<circle cx="267.00" cy="89.67" r="4.80"/>
+<circle cx="285.00" cy="44.41" r="4.80"/>
+<circle cx="343.00" cy="28.78" r="4.80"/>
+<circle cx="62.64" cy="52.61" r="4.80"/>
+<circle cx="147.62" cy="114.91" r="4.80"/>
+</g>
+<g font-size="13" fill="#22222a">
+<text x="63.00" y="91.06">347∞</text>
+<text x="87.70" y="19.49">∞ ∞ ∞ ∞</text>
+<text x="139.00" y="179.64">233∞</text>
+<text x="137.42" y="55.60">2∞ ∞ ∞</text>
+<text x="193.02" y="310.00">2233 … 22∞ ∞</text>
+<text x="231.88" y="81.67">2238</text>
+<text x="291.00" y="60.41">2223</text>
+<text x="303.46" y="20.78">222∞</text>
+<text x="68.64" y="68.61">3333</text>
+<text x="153.62" y="130.91">2345</text>
+</g>
+<g font-size="15" fill="#22222a" text-anchor="middle">
+<text x="86.00" y="332.00">0</text>
+<text x="162.00" y="332.00">1</text>
+<text x="238.00" y="332.00">2</text>
+<text x="314.00" y="332.00">3</text>
+</g>
+<text x="200.00" y="352.00" font-size="13" fill="#5b626b" text-anchor="middle">cone points of order 2</text>
+<text x="4.00" y="21.00" font-size="13" fill="#5b626b">least ρ</text>
+</svg>

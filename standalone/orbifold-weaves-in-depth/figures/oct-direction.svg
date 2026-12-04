@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 360" role="img" aria-label="Each band runs with P on its left, as the arrows show; at every crossing the band that leaves the other band's P-side is on top: three rings linked pairwise; one triangle without a cone point is cyclic, tinted.">
+<rect width="360" height="360" fill="#f3faf8"/>
+<path fill="#F0E442" fill-opacity="0.42" d="M180.00 228.94A100.00 100.00 0 0 1 131.99 145.78A100.00 100.00 0 0 1 228.01 145.78A100.00 100.00 0 0 1 180.00 228.94Z"/>
+<circle cx="180.00" cy="233.50" r="100.00" fill="none" stroke="#462342" stroke-width="22.78"/>
+<circle cx="180.00" cy="233.50" r="100.00" fill="none" stroke="#882E72" stroke-width="17.00"/>
+<circle cx="231.96" cy="143.50" r="100.00" fill="none" stroke="#633616" stroke-width="22.78"/>
+<circle cx="231.96" cy="143.50" r="100.00" fill="none" stroke="#D55E00" stroke-width="17.00"/>
+<circle cx="128.04" cy="143.50" r="100.00" fill="none" stroke="#123d5a" stroke-width="22.78"/>
+<circle cx="128.04" cy="143.50" r="100.00" fill="none" stroke="#0072B2" stroke-width="17.00"/>
+<path fill="#f3faf8" d="M122.27 168.00A112.39 112.39 0 0 1 119.69 138.31A112.69 112.69 0 0 1 146.11 126.03A87.61 87.61 0 0 0 144.93 153.54A87.31 87.31 0 0 0 122.27 168.00Z"/>
+<path fill="#462342" d="M121.27 167.15A113.19 113.19 0 0 1 118.81 140.42A111.39 111.39 0 0 1 146.69 127.21A86.81 86.81 0 0 0 145.55 151.86A88.61 88.61 0 0 0 121.27 167.15Z"/>
+<path fill="#882E72" d="M120.10 164.34A113.79 113.79 0 0 1 118.17 144.34A108.50 108.50 0 0 1 146.78 130.21A86.21 86.21 0 0 0 145.90 148.59A91.50 91.50 0 0 0 120.10 164.34Z"/>
+<path fill="#f3faf8" d="M94.41 250.74A112.39 112.39 0 0 1 67.41 238.13A112.69 112.69 0 0 1 69.98 209.11A87.61 87.61 0 0 0 93.22 223.89A87.31 87.31 0 0 0 94.41 250.74Z"/>
+<path fill="#462342" d="M93.17 251.19A113.19 113.19 0 0 1 68.80 239.95A111.39 111.39 0 0 1 71.29 209.20A86.81 86.81 0 0 0 92.07 222.51A88.61 88.61 0 0 0 93.17 251.19Z"/>
+<path fill="#882E72" d="M90.15 250.80A113.79 113.79 0 0 1 71.87 242.46A108.50 108.50 0 0 1 73.94 210.62A86.21 86.21 0 0 0 89.42 220.58A91.50 91.50 0 0 0 90.15 250.80Z"/>
+<path fill="#f3faf8" d="M204.10 226.24A112.39 112.39 0 0 1 179.68 243.33A112.69 112.69 0 0 1 155.83 226.58A87.61 87.61 0 0 0 180.25 213.85A87.31 87.31 0 0 0 204.10 226.24Z"/>
+<path fill="#633616" d="M203.86 227.54A113.19 113.19 0 0 1 181.94 243.03A111.39 111.39 0 0 1 156.56 225.49A86.81 86.81 0 0 0 178.48 214.15A88.61 88.61 0 0 0 203.86 227.54Z"/>
+<path fill="#D55E00" d="M202.02 229.96A113.79 113.79 0 0 1 185.66 241.62A108.50 108.50 0 0 1 159.12 223.91A86.21 86.21 0 0 0 175.48 215.48A91.50 91.50 0 0 0 202.02 229.96Z"/>
+<path fill="#f3faf8" d="M289.69 209.00A112.39 112.39 0 0 1 292.27 238.69A112.69 112.69 0 0 1 265.85 250.97A87.61 87.61 0 0 0 267.03 223.46A87.31 87.31 0 0 0 289.69 209.00Z"/>
+<path fill="#633616" d="M290.69 209.85A113.19 113.19 0 0 1 293.15 236.58A111.39 111.39 0 0 1 265.27 249.79A86.81 86.81 0 0 0 266.41 225.14A88.61 88.61 0 0 0 290.69 209.85Z"/>
+<path fill="#D55E00" d="M291.87 212.66A113.79 113.79 0 0 1 293.79 232.66A108.50 108.50 0 0 1 265.18 246.79A86.21 86.21 0 0 0 266.06 228.41A91.50 91.50 0 0 0 291.87 212.66Z"/>
+<path fill="#f3faf8" d="M155.90 60.76A112.39 112.39 0 0 1 180.32 43.67A112.69 112.69 0 0 1 204.17 60.42A87.61 87.61 0 0 0 179.75 73.15A87.31 87.31 0 0 0 155.90 60.76Z"/>
+<path fill="#123d5a" d="M156.14 59.46A113.19 113.19 0 0 1 178.06 43.97A111.39 111.39 0 0 1 203.44 61.51A86.81 86.81 0 0 0 181.52 72.85A88.61 88.61 0 0 0 156.14 59.46Z"/>
+<path fill="#0072B2" d="M157.98 57.04A113.79 113.79 0 0 1 174.34 45.38A108.50 108.50 0 0 1 200.88 63.09A86.21 86.21 0 0 0 184.52 71.52A91.50 91.50 0 0 0 157.98 57.04Z"/>
+<path fill="#f3faf8" d="M213.63 126.26A112.39 112.39 0 0 1 240.63 138.87A112.69 112.69 0 0 1 238.06 167.89A87.61 87.61 0 0 0 214.82 153.11A87.31 87.31 0 0 0 213.63 126.26Z"/>
+<path fill="#123d5a" d="M214.87 125.81A113.19 113.19 0 0 1 239.24 137.05A111.39 111.39 0 0 1 236.74 167.80A86.81 86.81 0 0 0 215.96 154.49A88.61 88.61 0 0 0 214.87 125.81Z"/>
+<path fill="#0072B2" d="M217.89 126.20A113.79 113.79 0 0 1 236.17 134.54A108.50 108.50 0 0 1 234.10 166.38A86.21 86.21 0 0 0 218.62 156.42A91.50 91.50 0 0 0 217.89 126.20Z"/>
+<path fill="none" stroke="#ffffff" stroke-width="2.60" stroke-linecap="round" stroke-linejoin="round" d="M41.89 103.92L40.64 94.89L32.19 98.32"/>
+<path fill="none" stroke="#ffffff" stroke-width="2.60" stroke-linecap="round" stroke-linejoin="round" d="M47.09 94.91L45.84 85.88L37.39 89.31"/>
+<path fill="none" stroke="#ffffff" stroke-width="2.60" stroke-linecap="round" stroke-linejoin="round" d="M309.31 88.68L317.76 92.11L319.01 83.08"/>
+<path fill="none" stroke="#ffffff" stroke-width="2.60" stroke-linecap="round" stroke-linejoin="round" d="M314.51 97.69L322.96 101.12L324.21 92.09"/>
+<path fill="none" stroke="#ffffff" stroke-width="2.60" stroke-linecap="round" stroke-linejoin="round" d="M188.80 327.90L181.60 333.50L188.80 339.10"/>
+<path fill="none" stroke="#ffffff" stroke-width="2.60" stroke-linecap="round" stroke-linejoin="round" d="M178.40 327.90L171.20 333.50L178.40 339.10"/>
+<circle cx="180.00" cy="23.50" r="5.00" fill="#22222a" stroke="#f3faf8" stroke-width="1.20"/>
+<text x="194.00" y="23.50" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="15" fill="#22222a" text-anchor="middle" dominant-baseline="central">P</text>
+<circle cx="238.67" cy="207.00" r="5.00" fill="#22222a" stroke="#f3faf8" stroke-width="1.20"/>
+<text x="251.66" y="214.50" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="15" fill="#22222a" text-anchor="middle" dominant-baseline="central">Q</text>
+<circle cx="121.33" cy="207.00" r="5.00" fill="#22222a" stroke="#f3faf8" stroke-width="1.20"/>
+<text x="108.34" y="214.50" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="15" fill="#22222a" text-anchor="middle" dominant-baseline="central">R</text>
+<circle cx="180.00" cy="105.50" r="5.00" fill="#22222a" stroke="#f3faf8" stroke-width="1.20"/>
+<text x="180.00" y="90.50" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="15" fill="#22222a" text-anchor="middle" dominant-baseline="central">S</text>
+<rect x="0.60" y="0.60" width="358.80" height="358.80" fill="none" stroke="#7d8a87" stroke-width="1.20"/>
+</svg>

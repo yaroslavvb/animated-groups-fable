@@ -1,0 +1,135 @@
+{
+ "file": "gallery-2399.svg",
+ "made": "tools/fig-gallery.mjs",
+ "sig": "2399",
+ "state": "k=2399&p=01a.a23&c=2.2045_0.1956_1",
+ "address": "k=2399&p=01a.a23&c=2.2045_0.1956_1&v=0_0.3144611142_0.6378175513_0",
+ "link": "../fenchel-nielsen-cut.html#k=2399&p=01a.a23&c=2.2045_0.1956_1&print=weave&v=0_0.3144611142_0.6378175513_0",
+ "linkAbsolute": "https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=2399&p=01a.a23&c=2.2045_0.1956_1&print=weave&v=0_0.3144611142_0.6378175513_0",
+ "length": 2.2045,
+ "twist": 0.1956,
+ "stateText": "Length 2.20, Twist 0.20",
+ "classesText": "blue 2.20, purple 3.47, vermilion 3.67",
+ "chosen": "Of the 272 states of the search (17 Lengths 0.9 to 5.4 x 16 Twists -0.475 to 0.475), 92 have a window holding the three types and none takes bands of 0.085: the widest is 0.0565, at Length 2.2045 and Twist +-0.1956 (its window the shortest class of each type), held back by a triangle of three types 0.47 from the order-2 point. Of 9 candidates (3 states, the middle on the order-2 point, on that triangle or on a crossing), this one by looking: the order-2 point in the middle.",
+ "frame": {
+  "at": "cone",
+  "order": 2
+ },
+ "middle": "slid to the middle: the copy of a cone point of order 2 nearest the middle",
+ "rule": "cycle(+1)",
+ "ruleWords": "woven by the cyclic rule (blue over vermilion, vermilion over purple, purple over blue)",
+ "classesFrom": "window",
+ "windowTypes": [
+  0,
+  1,
+  2
+ ],
+ "windowClasses": 3,
+ "classes": [
+  {
+   "len": 2.2045,
+   "type": 0,
+   "typeName": "PQ|RS",
+   "colour": "#0072B2",
+   "colourName": "blue",
+   "pageColour": "#0072B2",
+   "pageColourName": "blue",
+   "seal": false,
+   "lines": 28,
+   "pageHalf": 0.055
+  },
+  {
+   "len": 3.4719,
+   "type": 2,
+   "typeName": "PS|QR",
+   "colour": "#882E72",
+   "colourName": "purple",
+   "pageColour": "#882E72",
+   "pageColourName": "purple",
+   "seal": false,
+   "lines": 40,
+   "pageHalf": 0.0349
+  },
+  {
+   "len": 3.6676,
+   "type": 1,
+   "typeName": "PR|QS",
+   "colour": "#D55E00",
+   "colourName": "vermilion",
+   "pageColour": "#D55E00",
+   "pageColourName": "vermilion",
+   "seal": false,
+   "lines": 40,
+   "pageHalf": 0.0217
+  }
+ ],
+ "half": 0.0565,
+ "halfDrawn": 0.05645832670178668,
+ "halfText": "0.056",
+ "halfAuto": {
+  "least": 0.1047,
+  "belowLo": true,
+  "floored": false,
+  "narrowed": null
+ },
+ "gap": 1.3,
+ "widths": "one half-width 0.0565 for every band, not the page's fading: lib/draw.mjs auto, the widest up to 0.11 at which no triangle of three types comes within 1.15 of the drawn reach; under the 0.085 of SPEC section 5: no state of the search allows it on 2399 (the widest: 0.0565 for the window, 0.0577 for the shortest class of each type)",
+ "leastRho": {
+  "D": 0.1047,
+  "drawn": 1.854,
+  "reach": 1.15,
+  "page": 2.9474,
+  "full": 1.9032,
+  "triangles": 74,
+  "concurrent": 0,
+  "at": {
+   "nearestCone": "P",
+   "order": 2,
+   "distance": 0.47,
+   "fromMiddle": 0.47
+  },
+  "text": "1.85",
+  "scope": "every triangle of three lines of the three types whose crossings lie within 4.0 of the middle (inradius up to 2)"
+ },
+ "crossings": 118,
+ "woven": 40,
+ "fused": 0,
+ "leftAsPile": 0,
+ "nearRim": 78,
+ "unresolved": 0,
+ "unresolvedWhy": {},
+ "patched": 12,
+ "forced": 0,
+ "defects": {
+  "bad": 0,
+  "pairs": 214
+ },
+ "contradictions": {
+  "least": null,
+  "within": 0,
+  "near": 0
+ },
+ "base": [
+  [
+   2
+  ],
+  [
+   0
+  ],
+  [
+   1
+  ]
+ ],
+ "bands": 48,
+ "leftOut": 60,
+ "labels": [
+  {
+   "text": "2",
+   "feature": "P"
+  }
+ ],
+ "elements": 15,
+ "bytes": 18025,
+ "kb": 17.6,
+ "note": "half-width 0.0565, under 0.085: an inconsistent triple has clearance 0.1047 at width 1"
+}

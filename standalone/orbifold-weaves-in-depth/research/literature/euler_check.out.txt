@@ -1,0 +1,17 @@
+index N against the orbifold Euler characteristic: chi(smaller) = N * chi(larger)?
+orders up to 60, and cusps; dim = complex dimension of the Teichmueller space
+
+pair             read in             N  first case: smaller in larger        chi smaller  N * chi   cases        dim smaller, larger
+oo in 222222     [AQR17] Table 1     2  (2; -) in (0; 2, 2, 2, 2, 2, 2)      -2           -2        1, 0 bad     3, 3
+o tt in 2222t    [AQR17] Table 1     2  (1; 2, 2) in (0; 2, 2, 2, 2, 2)      -1           -1        60, 0 bad    2, 2
+o t in 222(2t)   [BCI26] line N3     2  (1; 2) in (0; 2, 2, 2, 4)            -1/2         -1/2      60, 0 bad    1, 1
+tttt in 222t     [AQR17] Table 1     4  (0; 3, 3, 3, 3) in (0; 2, 2, 2, 3)   -2/3         -2/3      59, 0 bad    1, 1
+ttuu in 22tu     [AQR17] Table 1     2  (0; 2, 2, 3, 3) in (0; 2, 2, 2, 3)   -1/3         -1/3      3599, 0 bad  1, 1
+ttt in 33t       [BCI26] line N6     3  (0; 4, 4, 4) in (0; 3, 3, 4)         -1/4         -1/4      58, 0 bad    0, 0
+ttt in 23(2t)    [BCI26] line N7     6  (0; 4, 4, 4) in (0; 2, 3, 8)         -1/4         -1/4      58, 0 bad    0, 0
+nnnn in 23(3n)   the brief (A4)     12  (0; 3, 3, 3, 3) in (0; 2, 3, 9)      -2/3         -2/3      59, 0 bad    1, 0   NOT EQUAL
+
+cases in all: 3954   cases in which the index disagrees with the Euler characteristics: 0
+pairs with equal dimensions: the first seven.  In the last the larger group is a triangle
+group (dimension 0) and the smaller has dimension 1: the inclusion holds for special
+shapes of nnnn only, so it is not a pair of the kind Singerman's list holds.

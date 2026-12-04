@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 360" role="img" aria-label="The same window just after the triple point: the third strand has passed through the crossing of the other two, the triangle has turned inside out and all three ringed crossings have changed hands.">
+<defs><clipPath id="eva"><rect x="1" y="1" width="358" height="358" rx="14"/></clipPath></defs>
+<rect x="1" y="1" width="358" height="358" rx="14" fill="#f3faf8"/>
+<g clip-path="url(#eva)">
+<path fill="#f3faf8" d="M895.99 276L-510.95 -30.79L-505.82 -54.34L901.12 252.45Z"/>
+<path fill="#123d5a" d="M896.41 274.05L-510.53 -32.75L-506.25 -52.38L900.69 254.41Z"/>
+<path fill="#0072B2" d="M896.95 271.55L-509.98 -35.24L-506.79 -49.89L900.15 256.9Z"/>
+<path fill="#f3faf8" d="M488.06 830.88L-149.67 -460.21L-128.06 -470.88L509.67 820.21Z"/>
+<path fill="#633616" d="M489.85 829.99L-147.87 -461.09L-129.85 -469.99L507.87 821.09Z"/>
+<path fill="#D55E00" d="M492.14 828.87L-145.59 -462.22L-132.14 -468.87L505.59 822.22Z"/>
+<path fill="#f3faf8" d="M-500.7 414.93L852.46 -77.58L860.7 -54.93L-492.46 437.58Z"/>
+<path fill="#633616" d="M-500.02 416.81L853.14 -75.7L860.02 -56.81L-493.14 435.7Z"/>
+<path fill="#D55E00" d="M-499.14 419.21L854.01 -73.3L859.14 -59.21L-494.01 433.3Z"/>
+<path fill="#f3faf8" d="M259.44 137.2L307.16 147.6L349.54 132.18L301.82 121.77Z"/>
+<path fill="#123d5a" d="M259.3 135.12L314.34 147.12L349.68 134.26L294.65 122.26Z"/>
+<path fill="#0072B2" d="M263.79 133.49L318.82 145.49L345.2 135.89L290.17 123.89Z"/>
+<path fill="none" stroke="#f3faf8" stroke-width="4.4" d="M334.49 134.69a30 30 0 1 1 -60 0a30 30 0 1 1 60 0ZM169.89 98.79a30 30 0 1 1 -60 0a30 30 0 1 1 60 0ZM210 180a30 30 0 1 1 -60 0a30 30 0 1 1 60 0Z"/>
+<path fill="none" stroke="#22222a" stroke-width="2.2" d="M334.49 134.69a30 30 0 1 1 -60 0a30 30 0 1 1 60 0ZM169.89 98.79a30 30 0 1 1 -60 0a30 30 0 1 1 60 0ZM210 180a30 30 0 1 1 -60 0a30 30 0 1 1 60 0Z"/>
+</g>
+<rect x="1" y="1" width="358" height="358" rx="14" fill="none" stroke="#7d8a87" stroke-width="1.2" stroke-dasharray="6 4"/>
+</svg>

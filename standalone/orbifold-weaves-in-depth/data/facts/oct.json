@@ -1,0 +1,1443 @@
+{
+ "tool": "tools/fig-schematic.mjs",
+ "arrangement": {
+  "circles": 3,
+  "crossings": 6,
+  "faces": 8,
+  "emptyTriangles": [
+   "100",
+   "010",
+   "001",
+   "111"
+  ],
+  "trianglesWithAPoint": {
+   "P": "000 (the outer face)",
+   "Q": "011",
+   "R": "101",
+   "S": "110"
+  },
+  "exact": "the coordinate great circles of the unit sphere projected stereographically from the centre of the octant (+,+,+) (P at infinity): three circles of radius 1.73205 with centres 1.41421 from the middle (ratio 0.81650)",
+  "drawn": "three circles of radius 1 with centres 0.6 from the middle (A at 150 degrees, B at 30, C at 270): the same faces, cone points and crossings by name; every number below is computed on both pictures and they agree",
+  "types": {
+   "A": "PQ|RS #0072B2",
+   "B": "PR|QS #D55E00",
+   "C": "PS|QR #882E72"
+  }
+ },
+ "interlacings": [
+  {
+   "w": 0,
+   "over": "BBCCCC",
+   "kind": "pile",
+   "lk": [
+    0,
+    0,
+    0
+   ],
+   "cyclicEmpty": [],
+   "cyclicWithPoint": [],
+   "keptBy": "xyz"
+  },
+  {
+   "w": 1,
+   "over": "ABCCCC",
+   "kind": "pair-apart",
+   "lk": [
+    1,
+    0,
+    0
+   ],
+   "cyclicEmpty": [],
+   "cyclicWithPoint": [],
+   "keptBy": "z"
+  },
+  {
+   "w": 2,
+   "over": "BACCCC",
+   "kind": "pair-apart",
+   "lk": [
+    -1,
+    0,
+    0
+   ],
+   "cyclicEmpty": [],
+   "cyclicWithPoint": [],
+   "keptBy": "z"
+  },
+  {
+   "w": 3,
+   "over": "AACCCC",
+   "kind": "pile",
+   "lk": [
+    0,
+    0,
+    0
+   ],
+   "cyclicEmpty": [],
+   "cyclicWithPoint": [],
+   "keptBy": "xyz"
+  },
+  {
+   "w": 4,
+   "over": "BBBCCC",
+   "kind": "pair-apart",
+   "lk": [
+    0,
+    1,
+    0
+   ],
+   "cyclicEmpty": [],
+   "cyclicWithPoint": [],
+   "keptBy": "x"
+  },
+  {
+   "w": 5,
+   "over": "ABBCCC",
+   "kind": "chain",
+   "lk": [
+    1,
+    1,
+    0
+   ],
+   "cyclicEmpty": [
+    "010"
+   ],
+   "cyclicWithPoint": [
+    "000"
+   ],
+   "keptBy": ""
+  },
+  {
+   "w": 6,
+   "over": "BABCCC",
+   "kind": "chain",
+   "lk": [
+    -1,
+    1,
+    0
+   ],
+   "cyclicEmpty": [
+    "001"
+   ],
+   "cyclicWithPoint": [
+    "011"
+   ],
+   "keptBy": ""
+  },
+  {
+   "w": 7,
+   "over": "AABCCC",
+   "kind": "pair-between",
+   "lk": [
+    0,
+    1,
+    0
+   ],
+   "cyclicEmpty": [
+    "001",
+    "010"
+   ],
+   "cyclicWithPoint": [
+    "000",
+    "011"
+   ],
+   "keptBy": "x"
+  },
+  {
+   "w": 8,
+   "over": "BBCBCC",
+   "kind": "pair-apart",
+   "lk": [
+    0,
+    -1,
+    0
+   ],
+   "cyclicEmpty": [],
+   "cyclicWithPoint": [],
+   "keptBy": "x"
+  },
+  {
+   "w": 9,
+   "over": "ABCBCC",
+   "kind": "chain",
+   "lk": [
+    1,
+    -1,
+    0
+   ],
+   "cyclicEmpty": [
+    "100"
+   ],
+   "cyclicWithPoint": [
+    "110"
+   ],
+   "keptBy": ""
+  },
+  {
+   "w": 10,
+   "over": "BACBCC",
+   "kind": "chain",
+   "lk": [
+    -1,
+    -1,
+    0
+   ],
+   "cyclicEmpty": [
+    "111"
+   ],
+   "cyclicWithPoint": [
+    "101"
+   ],
+   "keptBy": ""
+  },
+  {
+   "w": 11,
+   "over": "AACBCC",
+   "kind": "pair-between",
+   "lk": [
+    0,
+    -1,
+    0
+   ],
+   "cyclicEmpty": [
+    "100",
+    "111"
+   ],
+   "cyclicWithPoint": [
+    "101",
+    "110"
+   ],
+   "keptBy": "x"
+  },
+  {
+   "w": 12,
+   "over": "BBBBCC",
+   "kind": "pile",
+   "lk": [
+    0,
+    0,
+    0
+   ],
+   "cyclicEmpty": [],
+   "cyclicWithPoint": [],
+   "keptBy": "xyz"
+  },
+  {
+   "w": 13,
+   "over": "ABBBCC",
+   "kind": "pair-between",
+   "lk": [
+    1,
+    0,
+    0
+   ],
+   "cyclicEmpty": [
+    "010",
+    "100"
+   ],
+   "cyclicWithPoint": [
+    "000",
+    "110"
+   ],
+   "keptBy": "z"
+  },
+  {
+   "w": 14,
+   "over": "BABBCC",
+   "kind": "pair-between",
+   "lk": [
+    -1,
+    0,
+    0
+   ],
+   "cyclicEmpty": [
+    "001",
+    "111"
+   ],
+   "cyclicWithPoint": [
+    "011",
+    "101"
+   ],
+   "keptBy": "z"
+  },
+  {
+   "w": 15,
+   "over": "AABBCC",
+   "kind": "cyclic",
+   "lk": [
+    0,
+    0,
+    0
+   ],
+   "cyclicEmpty": [
+    "001",
+    "010",
+    "100",
+    "111"
+   ],
+   "cyclicWithPoint": [
+    "000",
+    "011",
+    "101",
+    "110"
+   ],
+   "keptBy": "xyz"
+  },
+  {
+   "w": 16,
+   "over": "BBCCAC",
+   "kind": "pair-between",
+   "lk": [
+    0,
+    0,
+    -1
+   ],
+   "cyclicEmpty": [
+    "001",
+    "100"
+   ],
+   "cyclicWithPoint": [
+    "000",
+    "101"
+   ],
+   "keptBy": "y"
+  },
+  {
+   "w": 17,
+   "over": "ABCCAC",
+   "kind": "chain",
+   "lk": [
+    1,
+    0,
+    -1
+   ],
+   "cyclicEmpty": [
+    "001"
+   ],
+   "cyclicWithPoint": [
+    "101"
+   ],
+   "keptBy": ""
+  },
+  {
+   "w": 18,
+   "over": "BACCAC",
+   "kind": "chain",
+   "lk": [
+    -1,
+    0,
+    -1
+   ],
+   "cyclicEmpty": [
+    "100"
+   ],
+   "cyclicWithPoint": [
+    "000"
+   ],
+   "keptBy": ""
+  },
+  {
+   "w": 19,
+   "over": "AACCAC",
+   "kind": "pair-apart",
+   "lk": [
+    0,
+    0,
+    -1
+   ],
+   "cyclicEmpty": [],
+   "cyclicWithPoint": [],
+   "keptBy": "y"
+  },
+  {
+   "w": 20,
+   "over": "BBBCAC",
+   "kind": "chain",
+   "lk": [
+    0,
+    1,
+    -1
+   ],
+   "cyclicEmpty": [
+    "100"
+   ],
+   "cyclicWithPoint": [
+    "101"
+   ],
+   "keptBy": ""
+  },
+  {
+   "w": 21,
+   "over": "ABBCAC",
+   "kind": "all-woven",
+   "lk": [
+    1,
+    1,
+    -1
+   ],
+   "cyclicEmpty": [
+    "010"
+   ],
+   "cyclicWithPoint": [
+    "101"
+   ],
+   "keptBy": ""
+  },
+  {
+   "w": 22,
+   "over": "BABCAC",
+   "kind": "all-woven",
+   "lk": [
+    -1,
+    1,
+    -1
+   ],
+   "cyclicEmpty": [
+    "100"
+   ],
+   "cyclicWithPoint": [
+    "011"
+   ],
+   "keptBy": ""
+  },
+  {
+   "w": 23,
+   "over": "AABCAC",
+   "kind": "chain",
+   "lk": [
+    0,
+    1,
+    -1
+   ],
+   "cyclicEmpty": [
+    "010"
+   ],
+   "cyclicWithPoint": [
+    "011"
+   ],
+   "keptBy": ""
+  },
+  {
+   "w": 24,
+   "over": "BBCBAC",
+   "kind": "chain",
+   "lk": [
+    0,
+    -1,
+    -1
+   ],
+   "cyclicEmpty": [
+    "001"
+   ],
+   "cyclicWithPoint": [
+    "000"
+   ],
+   "keptBy": ""
+  },
+  {
+   "w": 25,
+   "over": "ABCBAC",
+   "kind": "all-woven",
+   "lk": [
+    1,
+    -1,
+    -1
+   ],
+   "cyclicEmpty": [
+    "001"
+   ],
+   "cyclicWithPoint": [
+    "110"
+   ],
+   "keptBy": ""
+  },
+  {
+   "w": 26,
+   "over": "BACBAC",
+   "kind": "all-woven",
+   "lk": [
+    -1,
+    -1,
+    -1
+   ],
+   "cyclicEmpty": [
+    "111"
+   ],
+   "cyclicWithPoint": [
+    "000"
+   ],
+   "keptBy": ""
+  },
+  {
+   "w": 27,
+   "over": "AACBAC",
+   "kind": "chain",
+   "lk": [
+    0,
+    -1,
+    -1
+   ],
+   "cyclicEmpty": [
+    "111"
+   ],
+   "cyclicWithPoint": [
+    "110"
+   ],
+   "keptBy": ""
+  },
+  {
+   "w": 28,
+   "over": "BBBBAC",
+   "kind": "pair-apart",
+   "lk": [
+    0,
+    0,
+    -1
+   ],
+   "cyclicEmpty": [],
+   "cyclicWithPoint": [],
+   "keptBy": "y"
+  },
+  {
+   "w": 29,
+   "over": "ABBBAC",
+   "kind": "chain",
+   "lk": [
+    1,
+    0,
+    -1
+   ],
+   "cyclicEmpty": [
+    "010"
+   ],
+   "cyclicWithPoint": [
+    "110"
+   ],
+   "keptBy": ""
+  },
+  {
+   "w": 30,
+   "over": "BABBAC",
+   "kind": "chain",
+   "lk": [
+    -1,
+    0,
+    -1
+   ],
+   "cyclicEmpty": [
+    "111"
+   ],
+   "cyclicWithPoint": [
+    "011"
+   ],
+   "keptBy": ""
+  },
+  {
+   "w": 31,
+   "over": "AABBAC",
+   "kind": "pair-between",
+   "lk": [
+    0,
+    0,
+    -1
+   ],
+   "cyclicEmpty": [
+    "010",
+    "111"
+   ],
+   "cyclicWithPoint": [
+    "011",
+    "110"
+   ],
+   "keptBy": "y"
+  },
+  {
+   "w": 32,
+   "over": "BBCCCA",
+   "kind": "pair-between",
+   "lk": [
+    0,
+    0,
+    1
+   ],
+   "cyclicEmpty": [
+    "010",
+    "111"
+   ],
+   "cyclicWithPoint": [
+    "011",
+    "110"
+   ],
+   "keptBy": "y"
+  },
+  {
+   "w": 33,
+   "over": "ABCCCA",
+   "kind": "chain",
+   "lk": [
+    1,
+    0,
+    1
+   ],
+   "cyclicEmpty": [
+    "111"
+   ],
+   "cyclicWithPoint": [
+    "011"
+   ],
+   "keptBy": ""
+  },
+  {
+   "w": 34,
+   "over": "BACCCA",
+   "kind": "chain",
+   "lk": [
+    -1,
+    0,
+    1
+   ],
+   "cyclicEmpty": [
+    "010"
+   ],
+   "cyclicWithPoint": [
+    "110"
+   ],
+   "keptBy": ""
+  },
+  {
+   "w": 35,
+   "over": "AACCCA",
+   "kind": "pair-apart",
+   "lk": [
+    0,
+    0,
+    1
+   ],
+   "cyclicEmpty": [],
+   "cyclicWithPoint": [],
+   "keptBy": "y"
+  },
+  {
+   "w": 36,
+   "over": "BBBCCA",
+   "kind": "chain",
+   "lk": [
+    0,
+    1,
+    1
+   ],
+   "cyclicEmpty": [
+    "111"
+   ],
+   "cyclicWithPoint": [
+    "110"
+   ],
+   "keptBy": ""
+  },
+  {
+   "w": 37,
+   "over": "ABBCCA",
+   "kind": "all-woven",
+   "lk": [
+    1,
+    1,
+    1
+   ],
+   "cyclicEmpty": [
+    "111"
+   ],
+   "cyclicWithPoint": [
+    "000"
+   ],
+   "keptBy": ""
+  },
+  {
+   "w": 38,
+   "over": "BABCCA",
+   "kind": "all-woven",
+   "lk": [
+    -1,
+    1,
+    1
+   ],
+   "cyclicEmpty": [
+    "001"
+   ],
+   "cyclicWithPoint": [
+    "110"
+   ],
+   "keptBy": ""
+  },
+  {
+   "w": 39,
+   "over": "AABCCA",
+   "kind": "chain",
+   "lk": [
+    0,
+    1,
+    1
+   ],
+   "cyclicEmpty": [
+    "001"
+   ],
+   "cyclicWithPoint": [
+    "000"
+   ],
+   "keptBy": ""
+  },
+  {
+   "w": 40,
+   "over": "BBCBCA",
+   "kind": "chain",
+   "lk": [
+    0,
+    -1,
+    1
+   ],
+   "cyclicEmpty": [
+    "010"
+   ],
+   "cyclicWithPoint": [
+    "011"
+   ],
+   "keptBy": ""
+  },
+  {
+   "w": 41,
+   "over": "ABCBCA",
+   "kind": "all-woven",
+   "lk": [
+    1,
+    -1,
+    1
+   ],
+   "cyclicEmpty": [
+    "100"
+   ],
+   "cyclicWithPoint": [
+    "011"
+   ],
+   "keptBy": ""
+  },
+  {
+   "w": 42,
+   "over": "BACBCA",
+   "kind": "all-woven",
+   "lk": [
+    -1,
+    -1,
+    1
+   ],
+   "cyclicEmpty": [
+    "010"
+   ],
+   "cyclicWithPoint": [
+    "101"
+   ],
+   "keptBy": ""
+  },
+  {
+   "w": 43,
+   "over": "AACBCA",
+   "kind": "chain",
+   "lk": [
+    0,
+    -1,
+    1
+   ],
+   "cyclicEmpty": [
+    "100"
+   ],
+   "cyclicWithPoint": [
+    "101"
+   ],
+   "keptBy": ""
+  },
+  {
+   "w": 44,
+   "over": "BBBBCA",
+   "kind": "pair-apart",
+   "lk": [
+    0,
+    0,
+    1
+   ],
+   "cyclicEmpty": [],
+   "cyclicWithPoint": [],
+   "keptBy": "y"
+  },
+  {
+   "w": 45,
+   "over": "ABBBCA",
+   "kind": "chain",
+   "lk": [
+    1,
+    0,
+    1
+   ],
+   "cyclicEmpty": [
+    "100"
+   ],
+   "cyclicWithPoint": [
+    "000"
+   ],
+   "keptBy": ""
+  },
+  {
+   "w": 46,
+   "over": "BABBCA",
+   "kind": "chain",
+   "lk": [
+    -1,
+    0,
+    1
+   ],
+   "cyclicEmpty": [
+    "001"
+   ],
+   "cyclicWithPoint": [
+    "101"
+   ],
+   "keptBy": ""
+  },
+  {
+   "w": 47,
+   "over": "AABBCA",
+   "kind": "pair-between",
+   "lk": [
+    0,
+    0,
+    1
+   ],
+   "cyclicEmpty": [
+    "001",
+    "100"
+   ],
+   "cyclicWithPoint": [
+    "000",
+    "101"
+   ],
+   "keptBy": "y"
+  },
+  {
+   "w": 48,
+   "over": "BBCCAA",
+   "kind": "cyclic",
+   "lk": [
+    0,
+    0,
+    0
+   ],
+   "cyclicEmpty": [
+    "001",
+    "010",
+    "100",
+    "111"
+   ],
+   "cyclicWithPoint": [
+    "000",
+    "011",
+    "101",
+    "110"
+   ],
+   "keptBy": "xyz"
+  },
+  {
+   "w": 49,
+   "over": "ABCCAA",
+   "kind": "pair-between",
+   "lk": [
+    1,
+    0,
+    0
+   ],
+   "cyclicEmpty": [
+    "001",
+    "111"
+   ],
+   "cyclicWithPoint": [
+    "011",
+    "101"
+   ],
+   "keptBy": "z"
+  },
+  {
+   "w": 50,
+   "over": "BACCAA",
+   "kind": "pair-between",
+   "lk": [
+    -1,
+    0,
+    0
+   ],
+   "cyclicEmpty": [
+    "010",
+    "100"
+   ],
+   "cyclicWithPoint": [
+    "000",
+    "110"
+   ],
+   "keptBy": "z"
+  },
+  {
+   "w": 51,
+   "over": "AACCAA",
+   "kind": "pile",
+   "lk": [
+    0,
+    0,
+    0
+   ],
+   "cyclicEmpty": [],
+   "cyclicWithPoint": [],
+   "keptBy": "xyz"
+  },
+  {
+   "w": 52,
+   "over": "BBBCAA",
+   "kind": "pair-between",
+   "lk": [
+    0,
+    1,
+    0
+   ],
+   "cyclicEmpty": [
+    "100",
+    "111"
+   ],
+   "cyclicWithPoint": [
+    "101",
+    "110"
+   ],
+   "keptBy": "x"
+  },
+  {
+   "w": 53,
+   "over": "ABBCAA",
+   "kind": "chain",
+   "lk": [
+    1,
+    1,
+    0
+   ],
+   "cyclicEmpty": [
+    "111"
+   ],
+   "cyclicWithPoint": [
+    "101"
+   ],
+   "keptBy": ""
+  },
+  {
+   "w": 54,
+   "over": "BABCAA",
+   "kind": "chain",
+   "lk": [
+    -1,
+    1,
+    0
+   ],
+   "cyclicEmpty": [
+    "100"
+   ],
+   "cyclicWithPoint": [
+    "110"
+   ],
+   "keptBy": ""
+  },
+  {
+   "w": 55,
+   "over": "AABCAA",
+   "kind": "pair-apart",
+   "lk": [
+    0,
+    1,
+    0
+   ],
+   "cyclicEmpty": [],
+   "cyclicWithPoint": [],
+   "keptBy": "x"
+  },
+  {
+   "w": 56,
+   "over": "BBCBAA",
+   "kind": "pair-between",
+   "lk": [
+    0,
+    -1,
+    0
+   ],
+   "cyclicEmpty": [
+    "001",
+    "010"
+   ],
+   "cyclicWithPoint": [
+    "000",
+    "011"
+   ],
+   "keptBy": "x"
+  },
+  {
+   "w": 57,
+   "over": "ABCBAA",
+   "kind": "chain",
+   "lk": [
+    1,
+    -1,
+    0
+   ],
+   "cyclicEmpty": [
+    "001"
+   ],
+   "cyclicWithPoint": [
+    "011"
+   ],
+   "keptBy": ""
+  },
+  {
+   "w": 58,
+   "over": "BACBAA",
+   "kind": "chain",
+   "lk": [
+    -1,
+    -1,
+    0
+   ],
+   "cyclicEmpty": [
+    "010"
+   ],
+   "cyclicWithPoint": [
+    "000"
+   ],
+   "keptBy": ""
+  },
+  {
+   "w": 59,
+   "over": "AACBAA",
+   "kind": "pair-apart",
+   "lk": [
+    0,
+    -1,
+    0
+   ],
+   "cyclicEmpty": [],
+   "cyclicWithPoint": [],
+   "keptBy": "x"
+  },
+  {
+   "w": 60,
+   "over": "BBBBAA",
+   "kind": "pile",
+   "lk": [
+    0,
+    0,
+    0
+   ],
+   "cyclicEmpty": [],
+   "cyclicWithPoint": [],
+   "keptBy": "xyz"
+  },
+  {
+   "w": 61,
+   "over": "ABBBAA",
+   "kind": "pair-apart",
+   "lk": [
+    1,
+    0,
+    0
+   ],
+   "cyclicEmpty": [],
+   "cyclicWithPoint": [],
+   "keptBy": "z"
+  },
+  {
+   "w": 62,
+   "over": "BABBAA",
+   "kind": "pair-apart",
+   "lk": [
+    -1,
+    0,
+    0
+   ],
+   "cyclicEmpty": [],
+   "cyclicWithPoint": [],
+   "keptBy": "z"
+  },
+  {
+   "w": 63,
+   "over": "AABBAA",
+   "kind": "pile",
+   "lk": [
+    0,
+    0,
+    0
+   ],
+   "cyclicEmpty": [],
+   "cyclicWithPoint": [],
+   "keptBy": "xyz"
+  }
+ ],
+ "acyclicOnTheFourEmptyTriangles": 18,
+ "acyclicOnAllEight": 18,
+ "keptByTheThreeHalfTurns": 8,
+ "keptByTheThreeHalfTurnsByKind": {
+  "pile": 6,
+  "cyclic": 2
+ },
+ "keptByEachHalfTurn": [
+  {
+   "axis": "x",
+   "kept": 16
+  },
+  {
+   "axis": "y",
+   "kept": 16
+  },
+  {
+   "axis": "z",
+   "kept": 16
+  }
+ ],
+ "kinds": [
+  {
+   "key": "pile",
+   "kind": "a pile (no pair woven, an order by height)",
+   "count": 6,
+   "expected": 6,
+   "acyclicOnEmpty": 6,
+   "acyclicOnAll": 6,
+   "cyclicEmptyTriangles": [
+    0
+   ],
+   "cyclicTrianglesWithAPoint": [
+    0
+   ],
+   "linkingNumbers": [
+    "0,0,0"
+   ],
+   "link": "unlink of three rings",
+   "bracketClasses": 1,
+   "bracketSpan": [
+    8
+   ],
+   "keptByAllThreeHalfTurns": 6,
+   "keptByOneHalfTurnAtLeast": 6,
+   "alternationDefects": [
+    8
+   ]
+  },
+  {
+   "key": "cyclic",
+   "kind": "cyclic: no pair woven, each circle over the next",
+   "count": 2,
+   "expected": 2,
+   "acyclicOnEmpty": 0,
+   "acyclicOnAll": 0,
+   "cyclicEmptyTriangles": [
+    4
+   ],
+   "cyclicTrianglesWithAPoint": [
+    4
+   ],
+   "linkingNumbers": [
+    "0,0,0"
+   ],
+   "link": "Borromean rings",
+   "bracketClasses": 1,
+   "bracketSpan": [
+    24
+   ],
+   "keptByAllThreeHalfTurns": 2,
+   "keptByOneHalfTurnAtLeast": 2,
+   "alternationDefects": [
+    0
+   ]
+  },
+  {
+   "key": "pair-apart",
+   "kind": "one pair woven, the third over both or under both",
+   "count": 12,
+   "expected": 12,
+   "acyclicOnEmpty": 12,
+   "acyclicOnAll": 12,
+   "cyclicEmptyTriangles": [
+    0
+   ],
+   "cyclicTrianglesWithAPoint": [
+    0
+   ],
+   "linkingNumbers": [
+    "0,0,1"
+   ],
+   "link": "a Hopf link and a loose ring",
+   "bracketClasses": 1,
+   "bracketSpan": [
+    12
+   ],
+   "keptByAllThreeHalfTurns": 0,
+   "keptByOneHalfTurnAtLeast": 12,
+   "alternationDefects": [
+    8
+   ]
+  },
+  {
+   "key": "pair-between",
+   "kind": "one pair woven, the third between them",
+   "count": 12,
+   "expected": 12,
+   "acyclicOnEmpty": 0,
+   "acyclicOnAll": 0,
+   "cyclicEmptyTriangles": [
+    2
+   ],
+   "cyclicTrianglesWithAPoint": [
+    2
+   ],
+   "linkingNumbers": [
+    "0,0,1"
+   ],
+   "link": "a Hopf link and a loose ring",
+   "bracketClasses": 1,
+   "bracketSpan": [
+    12
+   ],
+   "keptByAllThreeHalfTurns": 0,
+   "keptByOneHalfTurnAtLeast": 12,
+   "alternationDefects": [
+    4
+   ]
+  },
+  {
+   "key": "chain",
+   "kind": "two pairs woven",
+   "count": 24,
+   "expected": 24,
+   "acyclicOnEmpty": 0,
+   "acyclicOnAll": 0,
+   "cyclicEmptyTriangles": [
+    1
+   ],
+   "cyclicTrianglesWithAPoint": [
+    1
+   ],
+   "linkingNumbers": [
+    "0,1,1"
+   ],
+   "link": "a chain of three (two Hopf links in a row)",
+   "bracketClasses": 1,
+   "bracketSpan": [
+    16
+   ],
+   "keptByAllThreeHalfTurns": 0,
+   "keptByOneHalfTurnAtLeast": 0,
+   "alternationDefects": [
+    6
+   ]
+  },
+  {
+   "key": "all-woven",
+   "kind": "all three pairs woven",
+   "count": 8,
+   "expected": 8,
+   "acyclicOnEmpty": 0,
+   "acyclicOnAll": 0,
+   "cyclicEmptyTriangles": [
+    1
+   ],
+   "cyclicTrianglesWithAPoint": [
+    1
+   ],
+   "linkingNumbers": [
+    "1,1,1"
+   ],
+   "link": "the torus link T(3,3): three rings linked pairwise, all crossings of one sign",
+   "bracketClasses": 1,
+   "bracketSpan": [
+    16
+   ],
+   "keptByAllThreeHalfTurns": 0,
+   "keptByOneHalfTurnAtLeast": 0,
+   "alternationDefects": [
+    6
+   ]
+  }
+ ],
+ "halfTurns": [
+  {
+   "axis": "x",
+   "conePoints": "P<->Q, R<->S",
+   "crossings": "AB:in<->AB:out, AC:in<->AC:out",
+   "fixed": "BC:out, BC:in"
+  },
+  {
+   "axis": "y",
+   "conePoints": "P<->R, Q<->S",
+   "crossings": "AB:in<->AB:out, BC:in<->BC:out",
+   "fixed": "AC:in, AC:out"
+  },
+  {
+   "axis": "z",
+   "conePoints": "P<->S, Q<->R",
+   "crossings": "BC:in<->BC:out, AC:in<->AC:out",
+   "fixed": "AB:out, AB:in"
+  }
+ ],
+ "rules": {
+  "direction": {
+   "interlacings": [
+    {
+     "feature": "P",
+     "sign": 1,
+     "w": 37,
+     "kind": "all-woven",
+     "topBand": "leaving"
+    },
+    {
+     "feature": "P",
+     "sign": -1,
+     "w": 26,
+     "kind": "all-woven",
+     "topBand": "entering"
+    },
+    {
+     "feature": "Q",
+     "sign": 1,
+     "w": 22,
+     "kind": "all-woven",
+     "topBand": "leaving"
+    },
+    {
+     "feature": "Q",
+     "sign": -1,
+     "w": 41,
+     "kind": "all-woven",
+     "topBand": "entering"
+    },
+    {
+     "feature": "R",
+     "sign": 1,
+     "w": 42,
+     "kind": "all-woven",
+     "topBand": "leaving"
+    },
+    {
+     "feature": "R",
+     "sign": -1,
+     "w": 21,
+     "kind": "all-woven",
+     "topBand": "entering"
+    },
+    {
+     "feature": "S",
+     "sign": 1,
+     "w": 25,
+     "kind": "all-woven",
+     "topBand": "leaving"
+    },
+    {
+     "feature": "S",
+     "sign": -1,
+     "w": 38,
+     "kind": "all-woven",
+     "topBand": "entering"
+    }
+   ],
+   "distinct": 8,
+   "allAllWoven": true,
+   "exactlyTheAllWoven": true,
+   "topBandForSignPlus": "leaving"
+  },
+  "cycle": [
+   {
+    "sign": 1,
+    "w": 15,
+    "kind": "cyclic"
+   },
+   {
+    "sign": -1,
+    "w": 48,
+    "kind": "cyclic"
+   }
+  ],
+  "alternating": [
+   {
+    "base": "face 000",
+    "w": 48,
+    "kind": "cyclic"
+   },
+   {
+    "base": "face 111",
+    "w": 15,
+    "kind": "cyclic"
+   },
+   {
+    "base": "face 010",
+    "w": 15,
+    "kind": "cyclic"
+   },
+   {
+    "base": "face 110",
+    "w": 48,
+    "kind": "cyclic"
+   }
+  ],
+  "pile": {
+   "orders": 6,
+   "distinct": 6,
+   "allPiles": true
+  },
+  "clothAndBinder": {
+   "choices": 12,
+   "distinct": 12,
+   "kinds": [
+    "pair-apart"
+   ],
+   "exactlyThePairApart": true
+  }
+ },
+ "references": [
+  {
+   "name": "unlink of three rings",
+   "how": "closure of the 3-strand braid 1",
+   "jones": "t + 2 + t^-1",
+   "bracketSpan": 8
+  },
+  {
+   "name": "a Hopf link and a loose ring",
+   "how": "closure of the 3-strand braid s1 s1",
+   "jones": "t^3 + t^2 + t + 1",
+   "bracketSpan": 12
+  },
+  {
+   "name": "a chain of three (two Hopf links in a row)",
+   "how": "closure of the 3-strand braid s1 s1 s2 s2",
+   "jones": "t^5 + 2t^3 + t",
+   "bracketSpan": 16
+  },
+  {
+   "name": "Borromean rings",
+   "how": "closure of the 3-strand braid s1 s2^-1 s1 s2^-1 s1 s2^-1",
+   "jones": "-t^3 + 3t^2 - 2t + 4 - 2t^-1 + 3t^-2 - t^-3",
+   "bracketSpan": 24
+  },
+  {
+   "name": "the torus link T(3,3): three rings linked pairwise, all crossings of one sign",
+   "how": "closure of the 3-strand braid s1 s2 s1 s2 s1 s2",
+   "jones": "2t^6 + t^4 + t^2",
+   "bracketSpan": 16
+  },
+  {
+   "name": "three rings linked pairwise in a ring, drawn alternating (a reduced alternating diagram of 6 crossings: its bracket spans 24 = 4 x 6, so it has 6 crossings at least)",
+   "how": "three unit circles with centres 1.1 from the middle, the checkerboard rule",
+   "jones": "t^-1 - 2t^-2 + 3t^-3 - t^-4 + 3t^-5 - t^-6 + t^-7",
+   "bracketSpan": 24
+  }
+ ],
+ "method": {
+  "linkingNumbers": "each circle oriented counterclockwise; a crossing is positive when (tangent of the upper, tangent of the lower) is positively oriented; lk = half the sum over the two crossings of a pair. Up to order and sign the linking numbers are 0,0,0 for the piles and for the cyclic kind, 0,0,1 for both one-pair kinds, 0,1,1 for two pairs woven, 1,1,1 for all three woven. They cannot tell the unlink from the Borromean rings (both 0,0,0), nor T(3,3) from the alternating ring of three rings linked pairwise (both 1,1,1, up to mirror image): the bracket tells both apart.",
+  "bracket": "the Kauffman bracket of the diagram by the state sum over the 2^6 smoothings (A smoothing: opens the regions the upper strand sweeps turning counterclockwise), compared up to a unit +-A^n and mirror image with the brackets of the reference diagrams; Jones V(t) = (-A^3)^-w <D> at A = t^(-1/4). Self-test against known values: closure of sigma1 (unknot); closure of sigma1^2 (positive Hopf link); closure of sigma1^3 (positive trefoil); closure of sigma1^3 sigma2 (Markov: still the trefoil); closure of (sigma1 sigma2^-1)^3 (Borromean rings); identity braid on 3 strands (unlink of three).",
+  "caveat": "Equal brackets are necessary for two diagrams to be one link, not sufficient: each kind is named by the reference with its linking numbers and its bracket, and all interlacings of a kind have one bracket. Two names are also elementary: a pile is stacked flat rings (the unlink); in a one-pair kind the third ring bounds a flat disc missing the other two (the third ring over both or under both: lift it off; between them: the disc inside it or the one outside it, on the side where the woven pair crosses with the band above the third ring on top). Different brackets prove different links: the cyclic kind is not the unlink, and the all-woven kind (bracket span 16 in A) is not the alternating ring of three (span 24)."
+ },
+ "interlacingKey": "over: the circle on top at the crossings AB:out, AB:in, BC:out, BC:in, AC:out, AC:in (AB:in is the crossing of A and B inside C)"
+}

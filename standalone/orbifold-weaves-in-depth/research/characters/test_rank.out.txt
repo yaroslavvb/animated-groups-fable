@@ -1,0 +1,8 @@
+symbols in the sweep: 456624   formula != linear algebra: 0   (11.5 s)
+how many symbols of each rank: {0: 20, 1: 192, 2: 1172, 3: 4624, 4: 13060, 5: 27564, 6: 45768, 7: 61500, 8: 70116, 9: 70232, 10: 62636, 11: 48416, 12: 30300, 13: 14408, 14: 4820, 15: 1244, 16: 412, 17: 120, 18: 20}
+*432  order 48   r from the matrices 2   formula 2   ok
+432   order 24   r from the matrices 1   formula 1   ok
+*332  order 24   r from the matrices 1   formula 1   ok
+332   order 12   r from the matrices 0   formula 0   ok
+3*2   order 24   r from the matrices 1   formula 1   ok
+ok

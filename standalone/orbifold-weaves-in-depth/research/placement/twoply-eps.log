@@ -1,0 +1,72 @@
+## k=2223&p=01a.a23&c=1.15754_-0.22043_0 (shape 1), delta 0: classes 0 (1.1575, SEAL), 1 (1.5920, SEAL)
+  curves 227, crossings 209; most curves through one point near the middle 2; alternation defects 0 of 75
+       8 x a slide: eps +1  (det +, kappa +)
+      14 x a slide: eps -1  (det +, kappa -)
+       4 x a turn by 1/2: eps +1  (det +, kappa +)
+       5 x a turn by 1/2: eps -1  (det +, kappa -)
+       4 x a turn by 1/3: eps +1  (det +, kappa +)
+  motions tried 35; eps = det * kappa in every case: true; eps = -1 occurs: not a picture on the orbifold  (93 ms)
+
+## k=2223&p=01a.a23&c=1.15754_-0.22043_0 (shape 1), delta 0.05: classes 0 (1.1575, SEAL two-ply), 1 (1.5920, SEAL two-ply)
+  curves 298, crossings 551; most curves through one point near the middle 2; alternation defects 0 of 224
+      22 x a slide: eps +1  (det +, kappa +)
+       9 x a turn by 1/2: eps +1  (det +, kappa +)
+       4 x a turn by 1/3: eps +1  (det +, kappa +)
+  motions tried 35; eps = det * kappa in every case: true; eps = +1 throughout: the alternating two-ply weave is a picture on the orbifold  (93 ms)
+
+## k=2223&p=01a.a23&c=1.15754_-0.22043_0 (shape 1), delta 0.05: classes 0 (1.1575, SEAL two-ply), 1 (1.5920, SEAL two-ply), 2 (1.6496, SEAL two-ply)
+  curves 346, crossings 1174; most curves through one point near the middle 2; alternation defects 0 of 583
+      22 x a slide: eps +1  (det +, kappa +)
+       9 x a turn by 1/2: eps +1  (det +, kappa +)
+       4 x a turn by 1/3: eps +1  (det +, kappa +)
+  motions tried 35; eps = det * kappa in every case: true; eps = +1 throughout: the alternating two-ply weave is a picture on the orbifold  (74 ms)
+
+## k=2223&p=01a.a23&c=1.31696_0_0, delta 0.05: classes 0 (1.3170, SEAL two-ply), 1 (1.3170, SEAL two-ply), 2 (1.9248, SEAL two-ply), 3 (1.9248, SEAL two-ply)
+  curves 592, crossings 3068; most curves through one point near the middle 2; alternation defects 0 of 1680
+      28 x a slide: eps +1  (det +, kappa +)
+       9 x a turn by 1/2: eps +1  (det +, kappa +)
+       8 x a turn by 1/3: eps +1  (det +, kappa +)
+  motions tried 45; eps = det * kappa in every case: true; eps = +1 throughout: the alternating two-ply weave is a picture on the orbifold  (112 ms)
+
+## k=2233&p=01a.a23&c=1.52412_-0.22043_0 (shape 1), delta 0: classes 0 (1.5241, SEAL), 1 (2.2720)
+  curves 663, crossings 559; most curves through one point near the middle 2; alternation defects 0 of 194
+      14 x a slide: eps +1  (det +, kappa +)
+      16 x a slide: eps -1  (det +, kappa -)
+       5 x a turn by 1/2: eps -1  (det +, kappa -)
+       8 x a turn by 1/3: eps +1  (det +, kappa +)
+  motions tried 43; eps = det * kappa in every case: true; eps = -1 occurs: not a picture on the orbifold  (91 ms)
+
+## k=2233&p=01a.a23&c=1.52412_-0.22043_0 (shape 1), delta 0.05: classes 0 (1.5241, SEAL two-ply), 1 (2.2720)
+  curves 532, crossings 724; most curves through one point near the middle 2; alternation defects 0 of 284
+      30 x a slide: eps +1  (det +, kappa +)
+       5 x a turn by 1/2: eps +1  (det +, kappa +)
+       8 x a turn by 1/3: eps +1  (det +, kappa +)
+  motions tried 43; eps = det * kappa in every case: true; eps = +1 throughout: the alternating two-ply weave is a picture on the orbifold  (91 ms)
+
+## k=2233&p=01a.a23&c=1.52412_-0.22043_0 (shape 1), delta 0.05: classes 0 (1.5241, SEAL two-ply), 1 (2.2720), 2 (2.3519)
+  curves 560, crossings 1396; most curves through one point near the middle 2; alternation defects 0 of 678
+      30 x a slide: eps +1  (det +, kappa +)
+       5 x a turn by 1/2: eps +1  (det +, kappa +)
+       8 x a turn by 1/3: eps +1  (det +, kappa +)
+  motions tried 43; eps = det * kappa in every case: true; eps = +1 throughout: the alternating two-ply weave is a picture on the orbifold  (93 ms)
+
+## k=22222&p=01a.a2b.b34&c=2.12255_0_0/2.12255_0_0, delta 0: classes 5 (3.2338, SEAL), 10 (3.2338, SEAL)
+  curves 1650, crossings 1331; most curves through one point near the middle 2; alternation defects 0 of 414
+      40 x a slide: eps +1  (det +, kappa +)
+      24 x a slide: eps -1  (det +, kappa -)
+       3 x a turn by 1/2: eps +1  (det +, kappa +)
+      14 x a turn by 1/2: eps -1  (det +, kappa -)
+  motions tried 81; eps = det * kappa in every case: true; eps = -1 occurs: not a picture on the orbifold  (253 ms)
+
+## k=22222&p=01a.a2b.b34&c=2.12255_0_0/2.12255_0_0, delta 0.05: classes 5 (3.2338, SEAL two-ply), 10 (3.2338, SEAL two-ply)
+  curves 1240, crossings 1894; most curves through one point near the middle 2; alternation defects 0 of 894
+      64 x a slide: eps +1  (det +, kappa +)
+      17 x a turn by 1/2: eps +1  (det +, kappa +)
+  motions tried 81; eps = det * kappa in every case: true; eps = +1 throughout: the alternating two-ply weave is a picture on the orbifold  (179 ms)
+
+## k=22222&p=01a.a2b.b34&c=2.12255_0_0/2.12255_0_0, delta 0.05: classes 0 (2.1226, SEAL two-ply), 1 (2.1226, SEAL two-ply), 2 (2.1226, SEAL two-ply), 3 (2.1226, SEAL two-ply), 4 (2.1226, SEAL two-ply)
+  curves 1480, crossings 3670; most curves through one point near the middle 2; alternation defects 0 of 1830
+      64 x a slide: eps +1  (det +, kappa +)
+      17 x a turn by 1/2: eps +1  (det +, kappa +)
+  motions tried 81; eps = det * kappa in every case: true; eps = +1 throughout: the alternating two-ply weave is a picture on the orbifold  (212 ms)
+

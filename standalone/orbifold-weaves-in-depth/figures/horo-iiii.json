@@ -1,0 +1,92 @@
+{
+  "file": "horo-iiii.svg",
+  "crossings": 124,
+  "woven": 52,
+  "fused": 0,
+  "leftAsPile": 0,
+  "nearRim": 72,
+  "unresolved": 0,
+  "unresolvedWhy": {},
+  "patched": 21,
+  "agree": 31,
+  "bands": 68,
+  "leftOut": 1204,
+  "base": [
+    "P",
+    "S",
+    "R",
+    "Q"
+  ],
+  "view": 4.1846,
+  "gap": 1.3,
+  "sig": "iiii",
+  "state": "k=iiii&p=01a.a23&c=3.52549_0_1",
+  "address": "k=iiii&p=01a.a23&c=3.52549_0_1&v=0_-1.5707963268_0.881374674_1.5707963268",
+  "rule": "handedness(+1)",
+  "ruleWords": "each horocycle run with its cusp on its left; on top at a crossing the one the other enters",
+  "classes": [],
+  "curves": [
+    {
+      "letter": "P",
+      "kind": "horocycle",
+      "len": 3.36358,
+      "colour": "#0072B2",
+      "colourName": "blue"
+    },
+    {
+      "letter": "Q",
+      "kind": "horocycle",
+      "len": 3.36358,
+      "colour": "#D55E00",
+      "colourName": "vermilion"
+    },
+    {
+      "letter": "R",
+      "kind": "horocycle",
+      "len": 3.36358,
+      "colour": "#009E73",
+      "colourName": "green"
+    },
+    {
+      "letter": "S",
+      "kind": "horocycle",
+      "len": 3.36358,
+      "colour": "#882E72",
+      "colourName": "purple"
+    }
+  ],
+  "length": 3.36358,
+  "half": 0.1,
+  "touchingLength": 2.82842,
+  "nextLength": 4,
+  "nextPairLength": 4,
+  "firstTripleLength": 4,
+  "lensWidth": 0.34657,
+  "gapToNextNeighbour": 0.34657,
+  "horocycleOfLength1Step": 1,
+  "cuspCopiesListed": 1272,
+  "drawnMissingAtSmallerR": 0,
+  "crossingsInAThirdHorodisc": 0,
+  "pairs": {
+    "linked": 40,
+    "stacked": 0,
+    "other": 44
+  },
+  "defects": {
+    "bad": 0,
+    "pairs": 188
+  },
+  "eps": {
+    "motions": 10,
+    "plus": 10,
+    "minus": 0,
+    "mixed": 0,
+    "untested": 0,
+    "lost": 0,
+    "descends": true
+  },
+  "elements": 21,
+  "bytes": 30605,
+  "note": "horocycles of length 3.36358 (the touching length 2.82842 times the next, 4.00000, square-rooted; the length 1 checked: a parabolic motion of the group moves the horocycle of length 1 by an arc of 1.000000); lens 0.3466 wide, gap to the next neighbour 0.3466; 0 crossings lie in a third horodisc; 40 pairs linked, 0 stacked (of the pairs that cross twice in view; 44 cross once in view); alternating along every horocycle (0 of 188 neighbours alike); eps +1 for 10 of 10 motions, -1 for 0: descends; the cusps are on the rim: no mark; horocycles taken from 1272 cusp copies (a walk out to R 6.4), every drawn one already in the walk to R 5.6",
+  "made": "tools/fig-other-placements.mjs"
+}

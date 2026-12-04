@@ -1,0 +1,8 @@
+draft scratch canvas: Rpx 236.88, R 4.4408 | 3333: pairwise crossings 789, of one colour 212, on a third line 212 {"purple+vermilion+vermilion":106,"blue+vermilion+vermilion":106}
+   o33 Twist -0.1: R 4.4408, the two handle bands 2.9111 vermilion→purple 33%, 3.2448 vermilion→purple 92%; their drawn lines cross 44 times
+   o33 Twist 0.1: R 4.4408, the two handle bands 2.9111 vermilion→purple 33%, 3.2448 vermilion→purple 92%; their drawn lines cross 44 times
+   o33 sweep: one colour 54, no band 2 | no-band states: k=o33&p=aAb.b01&c=5.1491_0_1_o0/3.6_0_2 ; k=o33&p=aAb.b01&c=7_0_1_o0/3.6_0_2
+built page canvas (today.json, figures): Rpx 254.27, R 4.5133 | 3333: pairwise crossings 893, of one colour 252, on a third line 252 {"purple+vermilion+vermilion":126,"blue+vermilion+vermilion":126}
+   o33 Twist -0.1: R 4.5133, the two handle bands 2.9111 vermilion→purple 33%, 3.2448 vermilion→purple 92%; their drawn lines cross 52 times
+   o33 Twist 0.1: R 4.5133, the two handle bands 2.9111 vermilion→purple 33%, 3.2448 vermilion→purple 92%; their drawn lines cross 52 times
+   o33 sweep: one colour 55, no band 1 | no-band states: k=o33&p=aAb.b01&c=7_0_1_o0/3.6_0_2

@@ -1,0 +1,327 @@
+{
+ "colours": [
+  {
+   "hex": "#0072B2",
+   "name": "blue",
+   "L": 46.0,
+   "contrastOnWhite": 5.19,
+   "okabeIto": true
+  },
+  {
+   "hex": "#D55E00",
+   "name": "vermilion",
+   "L": 54.2,
+   "contrastOnWhite": 3.87,
+   "okabeIto": true
+  },
+  {
+   "hex": "#882E72",
+   "name": "purple",
+   "L": 34.8,
+   "contrastOnWhite": 7.83,
+   "okabeIto": false
+  },
+  {
+   "hex": "#009E73",
+   "name": "green",
+   "L": 57.7,
+   "contrastOnWhite": 3.42,
+   "okabeIto": true
+  },
+  {
+   "hex": "#E69F00",
+   "name": "amber",
+   "L": 70.6,
+   "contrastOnWhite": 2.25,
+   "okabeIto": true
+  },
+  {
+   "hex": "#56B4E9",
+   "name": "sky",
+   "L": 69.8,
+   "contrastOnWhite": 2.31,
+   "okabeIto": true
+  },
+  {
+   "hex": "#CC79A7",
+   "name": "pink",
+   "L": 61.0,
+   "contrastOnWhite": 3.06,
+   "okabeIto": true
+  },
+  {
+   "hex": "#8C6D1F",
+   "name": "ochre",
+   "L": 47.8,
+   "contrastOnWhite": 4.86,
+   "okabeIto": false
+  },
+  {
+   "hex": "#56646f",
+   "name": "gray",
+   "L": 41.6,
+   "contrastOnWhite": 6.09,
+   "okabeIto": false
+  }
+ ],
+ "distance": {
+  "ordinary": {
+   "least": 14.9,
+   "pair": [
+    "blue",
+    "gray"
+   ],
+   "under20": [
+    [
+     "blue",
+     "gray",
+     14.9
+    ]
+   ],
+   "setAt20": 8
+  },
+  "protan": {
+   "least": 2.5,
+   "pair": [
+    "vermilion",
+    "ochre"
+   ],
+   "under20": [
+    [
+     "vermilion",
+     "ochre",
+     2.5
+    ],
+    [
+     "blue",
+     "pink",
+     12.2
+    ],
+    [
+     "sky",
+     "pink",
+     14.0
+    ],
+    [
+     "purple",
+     "gray",
+     14.8
+    ],
+    [
+     "blue",
+     "gray",
+     16.4
+    ],
+    [
+     "blue",
+     "purple",
+     16.5
+    ],
+    [
+     "pink",
+     "gray",
+     16.9
+    ],
+    [
+     "green",
+     "amber",
+     17.9
+    ],
+    [
+     "vermilion",
+     "green",
+     18.2
+    ],
+    [
+     "vermilion",
+     "amber",
+     18.2
+    ],
+    [
+     "green",
+     "ochre",
+     18.4
+    ]
+   ],
+   "setAt20": 4
+  },
+  "deutan": {
+   "least": 5.8,
+   "pair": [
+    "purple",
+    "gray"
+   ],
+   "under20": [
+    [
+     "purple",
+     "gray",
+     5.8
+    ],
+    [
+     "vermilion",
+     "ochre",
+     10.2
+    ],
+    [
+     "vermilion",
+     "amber",
+     12.5
+    ],
+    [
+     "blue",
+     "purple",
+     13.2
+    ],
+    [
+     "sky",
+     "pink",
+     15.7
+    ],
+    [
+     "green",
+     "pink",
+     15.9
+    ],
+    [
+     "blue",
+     "gray",
+     16.2
+    ],
+    [
+     "green",
+     "ochre",
+     17.4
+    ]
+   ],
+   "setAt20": 4
+  },
+  "tritan": {
+   "least": 10.9,
+   "pair": [
+    "amber",
+    "pink"
+   ],
+   "under20": [
+    [
+     "amber",
+     "pink",
+     10.9
+    ],
+    [
+     "green",
+     "sky",
+     12.1
+    ],
+    [
+     "blue",
+     "green",
+     12.4
+    ],
+    [
+     "vermilion",
+     "pink",
+     13.9
+    ],
+    [
+     "blue",
+     "gray",
+     14.1
+    ],
+    [
+     "purple",
+     "ochre",
+     15.4
+    ],
+    [
+     "vermilion",
+     "amber",
+     15.5
+    ],
+    [
+     "pink",
+     "ochre",
+     16.3
+    ],
+    [
+     "vermilion",
+     "ochre",
+     16.6
+    ],
+    [
+     "blue",
+     "sky",
+     20.0
+    ]
+   ],
+   "setAt20": 4
+  }
+ },
+ "steps": {
+  "ordinary": {
+   "leastWithinAHue": 11.0,
+   "leastBetweenHues": 4.0,
+   "which": [
+    "blue",
+    0,
+    "sky",
+    1
+   ],
+   "huesKeptApartAt12": 5,
+   "set": [
+    "blue",
+    "vermilion",
+    "purple",
+    "green",
+    "amber"
+   ]
+  },
+  "protan": {
+   "leastWithinAHue": 9.4,
+   "leastBetweenHues": 0.9,
+   "which": [
+    "blue",
+    2,
+    "purple",
+    1
+   ],
+   "huesKeptApartAt12": 3,
+   "set": [
+    "blue",
+    "green",
+    "amber"
+   ]
+  },
+  "deutan": {
+   "leastWithinAHue": 10.4,
+   "leastBetweenHues": 2.6,
+   "which": [
+    "amber",
+    2,
+    "ochre",
+    1
+   ],
+   "huesKeptApartAt12": 3,
+   "set": [
+    "blue",
+    "vermilion",
+    "green"
+   ]
+  },
+  "tritan": {
+   "leastWithinAHue": 10.0,
+   "leastBetweenHues": 2.6,
+   "which": [
+    "blue",
+    1,
+    "sky",
+    2
+   ],
+   "huesKeptApartAt12": 3,
+   "set": [
+    "blue",
+    "vermilion",
+    "ochre"
+   ]
+  }
+ }
+}

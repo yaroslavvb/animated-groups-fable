@@ -1,0 +1,60 @@
+{
+ "panel": "rule-local-2",
+ "rule": "alternating: rule R (faces two-coloured by the parity of the strands that part them from a far base point; the tinted ones are black)",
+ "feature": {
+  "what": "a cone point of order 2 at a crossing (strands 64 degrees apart, so that no quarter turn is a symmetry)",
+  "order": 2,
+  "eps": 1,
+  "crossingsChecked": 19,
+  "det": 1,
+  "kappa": 1,
+  "detTimesKappa": 1,
+  "epsIsDetKappa": true,
+  "forAnyInterlacing": "forced: an element that fixes a crossing turns the fabric over exactly when it swaps the two strands there; a half turn keeps both",
+  "drawnAs": "filled"
+ },
+ "amongTheElevenFabrics": {
+  "classes": [
+   {
+    "features": "centre of order 2, at a crossing",
+    "epsPlusIn": [
+     "3/1 twill",
+     "triaxial (kagome) weave (alternating)",
+     "plain weave on a rectangular grid (alternating)",
+     "plain weave on a rhombic grid (alternating)",
+     "2/1 twill",
+     "3/2 twill",
+     "3/3 twill"
+    ],
+    "epsMinusIn": []
+   }
+  ],
+  "note": "the eleven fabrics of lib/flat.mjs FABRICS (the six of the page and five more), every class of features of this kind, with the fabrics where it keeps the sides (+1) and where it turns the fabric over (-1)"
+ },
+ "classes": [
+  {
+   "colour": "#D55E00",
+   "strands": 7
+  },
+  {
+   "colour": "#0072B2",
+   "strands": 7
+  }
+ ],
+ "lines": 14,
+ "crossings": 19,
+ "woven": 19,
+ "patchesDrawn": 27,
+ "leftAsPile": 0,
+ "unresolved": 0,
+ "defects": {
+  "bad": 0,
+  "pairs": 28
+ },
+ "mostLinesThroughAPoint": 2,
+ "halfWidthPx": 14,
+ "edgePx": 18.76,
+ "discRadiusPx": 168,
+ "note": "The half turn about the filled lens keeps each strand through it, so the strand on top at that crossing stays on top: eps = +1 for every interlacing it keeps, alternating or not.",
+ "bytes": 10747
+}

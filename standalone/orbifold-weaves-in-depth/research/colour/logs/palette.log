@@ -1,0 +1,21 @@
+The colours (weaving.js PARTS and PLAIN): lightness L*, chroma, hue angle, contrast on white, and whether it is one of Okabe and Ito's eight
+   #0072B2 blue      L*  46.0  C*  41.5  h 266.2  contrast on white 5.19  Okabe-Ito blue
+   #D55E00 vermilion L*  54.2  C*  76.7  h  55.6  contrast on white 3.87  Okabe-Ito vermilion
+   #882E72 purple    L*  34.8  C*  50.1  h 336.9  contrast on white 7.83  not in Okabe-Ito
+   #009E73 green     L*  57.7  C*  47.5  h 164.4  contrast on white 3.42  Okabe-Ito bluish green
+   #E69F00 amber     L*  70.6  C*  76.5  h  77.6  contrast on white 2.25  Okabe-Ito orange
+   #56B4E9 sky       L*  69.8  C*  36.8  h 250.9  contrast on white 2.31  Okabe-Ito sky blue
+   #CC79A7 pink      L*  61.0  C*  40.0  h 344.6  contrast on white 3.06  Okabe-Ito reddish purple
+   #8C6D1F ochre     L*  47.8  C*  45.8  h  84.7  contrast on white 4.86  not in Okabe-Ito
+   #56646f gray      L*  41.6  C*   8.4  h 251.5  contrast on white 6.09  not in Okabe-Ito
+   the same eight in other orders: COLORS (model.js) = PARTS with entries 2 and 3 exchanged: True; THROUGH is seven of PARTS: True (missing purple); ALONE = PARTS[3]
+How far apart (CIEDE2000; 1 is a just noticeable step between large patches)
+   ordinary  nearest pairs: blue-gray 14.9; vermilion-ochre 22.0; vermilion-amber 22.2; blue-sky 22.3; amber-ochre 22.4   | pairs under 20: 1 of 36; largest set with every pair 20 apart or more: 8
+   protan    nearest pairs: vermilion-ochre 2.5; blue-pink 12.2; sky-pink 14.0; purple-gray 14.8; blue-gray 16.4   | pairs under 20: 11 of 36; largest set with every pair 20 apart or more: 4
+   deutan    nearest pairs: purple-gray 5.8; vermilion-ochre 10.2; vermilion-amber 12.5; blue-purple 13.2; sky-pink 15.7   | pairs under 20: 8 of 36; largest set with every pair 20 apart or more: 4
+   tritan    nearest pairs: amber-pink 10.9; green-sky 12.1; blue-green 12.4; vermilion-pink 13.9; blue-gray 14.1   | pairs under 20: 10 of 36; largest set with every pair 20 apart or more: 4
+Hue for the kind and lightness for the length: each of the eight in three steps (mixed 45% with white; as it is; mixed 35% with black, in sRGB)
+   ordinary  least step within a hue  11.0; least distance between two hues at any steps  4.0 (blue step 0 against sky step 1); hues that stay 12 apart at every pair of steps: 5 (blue, vermilion, purple, green, amber)
+   protan    least step within a hue   9.4; least distance between two hues at any steps  0.9 (blue step 2 against purple step 1); hues that stay 12 apart at every pair of steps: 3 (blue, green, amber)
+   deutan    least step within a hue  10.4; least distance between two hues at any steps  2.6 (amber step 2 against ochre step 1); hues that stay 12 apart at every pair of steps: 3 (blue, vermilion, green)
+   tritan    least step within a hue  10.0; least distance between two hues at any steps  2.6 (blue step 1 against sky step 2); hues that stay 12 apart at every pair of steps: 3 (blue, vermilion, ochre)

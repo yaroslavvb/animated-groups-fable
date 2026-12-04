@@ -1,0 +1,329 @@
+{
+ "file": "mirror-pentagon.svg",
+ "made": "tools/fig-handles-mirrors-triangles.mjs",
+ "sig": "*22222",
+ "state": null,
+ "address": null,
+ "view": "centred on the middle of the pentagon, turned so that its lines are those of tri-245",
+ "chosen": "built by hand (the reflections in the sides of the regular right-angled pentagon), turned so that its lines are tri-245's in that panel's view",
+ "rule": "alternating",
+ "ruleWords": "woven alternately over and under (the checkerboard rule)",
+ "half": 0.11,
+ "halfAuto": {
+  "least": null,
+  "belowLo": false,
+  "floored": false,
+  "narrowed": null
+ },
+ "gap": 1.3,
+ "classes": [
+  {
+   "k": 0,
+   "len": 1.0613,
+   "type": null,
+   "typeName": null,
+   "colour": "#0072B2",
+   "colourName": "blue",
+   "half": 0.11,
+   "lines": 27,
+   "simple": true,
+   "mirror": true,
+   "glide": false,
+   "through": 0,
+   "cut": null
+  },
+  {
+   "k": 1,
+   "len": 1.0613,
+   "type": null,
+   "typeName": null,
+   "colour": "#D55E00",
+   "colourName": "vermilion",
+   "half": 0.11,
+   "lines": 27,
+   "simple": true,
+   "mirror": true,
+   "glide": false,
+   "through": 0,
+   "cut": null
+  },
+  {
+   "k": 2,
+   "len": 1.0613,
+   "type": null,
+   "typeName": null,
+   "colour": "#882E72",
+   "colourName": "purple",
+   "half": 0.11,
+   "lines": 27,
+   "simple": true,
+   "mirror": true,
+   "glide": false,
+   "through": 0,
+   "cut": null
+  },
+  {
+   "k": 3,
+   "len": 1.0613,
+   "type": null,
+   "typeName": null,
+   "colour": "#009E73",
+   "colourName": "green",
+   "half": 0.11,
+   "lines": 27,
+   "simple": true,
+   "mirror": true,
+   "glide": false,
+   "through": 0,
+   "cut": null
+  },
+  {
+   "k": 4,
+   "len": 1.0613,
+   "type": null,
+   "typeName": null,
+   "colour": "#E69F00",
+   "colourName": "amber",
+   "half": 0.11,
+   "lines": 27,
+   "simple": true,
+   "mirror": true,
+   "glide": false,
+   "through": 0,
+   "cut": null
+  }
+ ],
+ "generalPosition": {
+  "most": 2,
+  "multi": 0
+ },
+ "base": [
+  [
+   0
+  ],
+  [
+   1
+  ],
+  [
+   2
+  ],
+  [
+   3
+  ],
+  [
+   4
+  ]
+ ],
+ "bands": 135,
+ "leftOut": 0,
+ "crossings": 215,
+ "woven": 70,
+ "fused": 0,
+ "leftAsPile": 0,
+ "nearRim": 145,
+ "unresolved": 0,
+ "unresolvedWhy": {},
+ "patched": 14,
+ "forced": 0,
+ "agree": 56,
+ "defects": {
+  "bad": 0,
+  "pairs": 155
+ },
+ "contradictions": {
+  "least": null,
+  "within": 0,
+  "near": 0
+ },
+ "built": {
+  "how": "the regular right-angled pentagon about the middle: the group of the reflections in its five sides, every element whose tile's centre lies within R + 2.5 (breadth first); its mirror lines within R, each of the class of the side it is a copy of (as RES/math/placement/rightangled.mjs)",
+  "inradius": 0.6269,
+  "side": 1.0613,
+  "a0": 1.0225,
+  "tiles": 1791,
+  "lines": 135
+ },
+ "generators": [
+  {
+   "name": "reflection in side 0",
+   "kind": "reflection",
+   "k": 0,
+   "inG": true,
+   "eps": 1,
+   "det": -1,
+   "kappa": -1,
+   "tested": 90,
+   "plus": 90,
+   "minus": 0,
+   "lost": 0,
+   "linesKept": 73,
+   "linesLost": 0
+  },
+  {
+   "name": "reflection in side 1",
+   "kind": "reflection",
+   "k": 1,
+   "inG": true,
+   "eps": 1,
+   "det": -1,
+   "kappa": -1,
+   "tested": 90,
+   "plus": 90,
+   "minus": 0,
+   "lost": 0,
+   "linesKept": 73,
+   "linesLost": 0
+  },
+  {
+   "name": "reflection in side 2",
+   "kind": "reflection",
+   "k": 2,
+   "inG": true,
+   "eps": 1,
+   "det": -1,
+   "kappa": -1,
+   "tested": 90,
+   "plus": 90,
+   "minus": 0,
+   "lost": 0,
+   "linesKept": 73,
+   "linesLost": 0
+  },
+  {
+   "name": "reflection in side 3",
+   "kind": "reflection",
+   "k": 3,
+   "inG": true,
+   "eps": 1,
+   "det": -1,
+   "kappa": -1,
+   "tested": 90,
+   "plus": 90,
+   "minus": 0,
+   "lost": 0,
+   "linesKept": 73,
+   "linesLost": 0
+  },
+  {
+   "name": "reflection in side 4",
+   "kind": "reflection",
+   "k": 4,
+   "inG": true,
+   "eps": 1,
+   "det": -1,
+   "kappa": -1,
+   "tested": 90,
+   "plus": 90,
+   "minus": 0,
+   "lost": 0,
+   "linesKept": 73,
+   "linesLost": 0
+  }
+ ],
+ "descends": true,
+ "epsText": "reflection in side 0: +1; reflection in side 1: +1; reflection in side 2: +1; reflection in side 3: +1; reflection in side 4: +1",
+ "beyondTheGroup": [
+  {
+   "name": "turn by 1/5 about the middle (in *245, not in *22222)",
+   "kind": "turn",
+   "inG": false,
+   "eps": 1,
+   "det": 1,
+   "kappa": 1,
+   "tested": 145,
+   "plus": 145,
+   "minus": 0,
+   "lost": 0,
+   "linesKept": 105,
+   "linesLost": 0
+  },
+  {
+   "name": "quarter turn at a corner (in *245)",
+   "kind": "turn",
+   "inG": false,
+   "eps": -1,
+   "det": 1,
+   "kappa": -1,
+   "tested": 90,
+   "plus": 0,
+   "minus": 90,
+   "lost": 0,
+   "linesKept": 73,
+   "linesLost": 0
+  },
+  {
+   "name": "half turn at the middle of a side (in *245)",
+   "kind": "turn",
+   "inG": false,
+   "eps": -1,
+   "det": 1,
+   "kappa": -1,
+   "tested": 90,
+   "plus": 0,
+   "minus": 90,
+   "lost": 0,
+   "linesKept": 73,
+   "linesLost": 0
+  },
+  {
+   "name": "reflection in the line from the middle through a corner (in *245)",
+   "kind": "reflection",
+   "inG": false,
+   "eps": -1,
+   "det": -1,
+   "kappa": 1,
+   "tested": 145,
+   "plus": 0,
+   "minus": 145,
+   "lost": 0,
+   "linesKept": 105,
+   "linesLost": 0
+  },
+  {
+   "name": "reflection in the line from the middle through the middle of a side (in *245)",
+   "kind": "reflection",
+   "inG": false,
+   "eps": -1,
+   "det": -1,
+   "kappa": 1,
+   "tested": 145,
+   "plus": 0,
+   "minus": 145,
+   "lost": 0,
+   "linesKept": 105,
+   "linesLost": 0
+  }
+ ],
+ "faces": {
+  "within": 2.2,
+  "faces": 6,
+  "cyclic": 6,
+  "nextOver": 6,
+  "prevOver": 0,
+  "mixed": 0,
+  "senseAsTheMiddle": 1,
+  "senseReversed": 5
+ },
+ "classCycle": {
+  "within": 4,
+  "crossings": 115,
+  "nextOver": 115,
+  "other": 0
+ },
+ "corners": {
+  "within": 2.2,
+  "crossings": 20,
+  "byCorner": [
+   4,
+   4,
+   4,
+   4,
+   4
+  ],
+  "ofNoCorner": 0,
+  "ofTwoCorners": 0
+ },
+ "elements": 20,
+ "bytes": 32531,
+ "note": ""
+}

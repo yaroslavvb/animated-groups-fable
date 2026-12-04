@@ -1,0 +1,157 @@
+{
+ "file": "uniform-3333.svg",
+ "sig": "3333",
+ "state": "k=3333&p=01a.a23&c=2.85668_0.25_0",
+ "address": "k=3333&p=01a.a23&c=2.85668_0.25_0&v=0_0.2798442225_0.9275386406_0",
+ "view": "slid (as a drag on the page) to put in the middle the cone point nearest the middle of the page's view (P, 0.928 from it)",
+ "rule": "cycle(+1)",
+ "ruleWords": "woven by the cyclic rule (blue over vermilion, vermilion over purple, purple over blue)",
+ "half": 0.11,
+ "halfAuto": {
+  "least": null,
+  "belowLo": false,
+  "floored": false,
+  "narrowed": null
+ },
+ "gap": 1.3,
+ "classes": [
+  {
+   "k": 0,
+   "len": 2.8567,
+   "type": 1,
+   "typeName": "PR|QS",
+   "colour": "#D55E00",
+   "colourName": "vermilion",
+   "half": 0.11,
+   "lines": 54
+  },
+  {
+   "k": 1,
+   "len": 2.8567,
+   "type": 2,
+   "typeName": "PS|QR",
+   "colour": "#882E72",
+   "colourName": "purple",
+   "half": 0.11,
+   "lines": 54
+  },
+  {
+   "k": 2,
+   "len": 2.8567,
+   "type": 0,
+   "typeName": "PQ|RS",
+   "colour": "#0072B2",
+   "colourName": "blue",
+   "half": 0.11,
+   "lines": 54
+  }
+ ],
+ "crossings": 432,
+ "woven": 117,
+ "fused": 0,
+ "leftAsPile": 0,
+ "nearRim": 315,
+ "unresolved": 0,
+ "unresolvedWhy": {},
+ "patched": 39,
+ "defects": {
+  "bad": 0,
+  "pairs": 360
+ },
+ "leastRho": {
+  "inconsistent": 1.7869,
+  "inconsistentWithin1": 0,
+  "any": 1.7869,
+  "anyKind": "equal",
+  "within": 4
+ },
+ "contradictions": {
+  "least": null,
+  "within": 0,
+  "near": 0
+ },
+ "alongBands": {
+  "within": 2.6,
+  "lines": 18,
+  "interiorRunsByLength": {
+   "1": 54
+  },
+  "middleBand": {
+   "k": 2,
+   "colour": "blue",
+   "distance": 0.8393,
+   "sequence": "UOUOUO"
+  }
+ },
+ "lengths": [
+  2.85668,
+  2.85668,
+  2.85668
+ ],
+ "edge": {
+  "least": 0.71417,
+  "most": 0.71417,
+  "quarterLength": 0.71417,
+  "formula": 0.71417,
+  "formulaText": "cosh^2(s/2) = cos^2(pi/3) + cos^2(pi/9)",
+  "gapsMeasured": 54,
+  "within": 2.2
+ },
+ "anglesDeg": {
+  "least": 56.034,
+  "most": 56.034
+ },
+ "middleFace": {
+  "sides": 9,
+  "apothem": 0.83933,
+  "what": "lines at the least distance from the cone point in the middle: the sides of the face round it"
+ },
+ "triangularFaces": {
+  "within": 2.8,
+  "count": 18,
+  "empty": 18,
+  "cyclic": 18,
+  "orbits": {
+   "radii": [
+    1.9,
+    2,
+    2.1
+   ],
+   "counts": [
+    4,
+    4,
+    4
+   ],
+   "stable": true,
+   "orbits": 4,
+   "byKind": {
+    "cyclic, empty, on the P-side of 2 of its lines": 3,
+    "cyclic, empty, on the P-side of 0 of its lines": 1
+   },
+   "reach": 2.2598
+  }
+ },
+ "perDomain": {
+  "radii": [
+   1.5,
+   1.7,
+   1.9
+  ],
+  "counts": [
+   6,
+   6,
+   6
+  ],
+  "stable": true,
+  "orbits": 6,
+  "byKind": {
+   "purple × blue, hidden centre": 2,
+   "vermilion × purple, hidden centre": 2,
+   "vermilion × blue, hidden centre": 2
+  },
+  "reach": 2.2598
+ },
+ "elements": 15,
+ "bytes": 53528,
+ "note": ""
+}

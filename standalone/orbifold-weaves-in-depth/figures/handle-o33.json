@@ -1,0 +1,330 @@
+{
+ "file": "handle-o33.svg",
+ "made": "tools/fig-handles-mirrors-triangles.mjs",
+ "sig": "o33",
+ "state": "k=o33&p=aAb.b01&c=2_0_1_o0/3.6_0_2",
+ "address": "k=o33&p=aAb.b01&c=2_0_1_o0/3.6_0_2&v=0_0_0_0",
+ "view": "centred on the crossing of a line of k1 with one of k2 nearest the middle",
+ "chosen": "the default state of o33 (the page's), the classes of its window, its pile, widths and colours; the view slid to the crossing of a line of the shortest band through the handle (amber) and one of the next (vermilion to purple) nearest the middle, so that both shades are in the middle (the page's own view has them near the rim: figure today-o33)",
+ "rule": "pile",
+ "ruleWords": "piled as the page piles them (one colour a layer)",
+ "half": "scene",
+ "halfAuto": null,
+ "gap": 0,
+ "classes": [
+  {
+   "k": 0,
+   "len": 2,
+   "type": -1,
+   "typeName": null,
+   "colour": "#56646f",
+   "colourName": "gray",
+   "half": 0.055,
+   "lines": 20,
+   "simple": true,
+   "mirror": false,
+   "glide": false,
+   "through": 0,
+   "cut": 1
+  },
+  {
+   "k": 1,
+   "len": 2.0567,
+   "type": -1,
+   "typeName": null,
+   "colour": "#E69F00",
+   "colourName": "amber",
+   "half": 0.055,
+   "lines": 15,
+   "simple": true,
+   "mirror": false,
+   "glide": false,
+   "through": 1,
+   "cut": null
+  },
+  {
+   "k": 2,
+   "len": 3.0746,
+   "type": -1,
+   "typeName": null,
+   "colour": "#A23E4C",
+   "colourName": "vermilion→purple 67%",
+   "half": 0.0402,
+   "lines": 27,
+   "simple": true,
+   "mirror": false,
+   "glide": false,
+   "through": 1,
+   "cut": null
+  },
+  {
+   "k": 3,
+   "len": 3.0746,
+   "type": -1,
+   "typeName": null,
+   "colour": "#A23E4C",
+   "colourName": "vermilion→purple 67%",
+   "half": 0.0402,
+   "lines": 27,
+   "simple": true,
+   "mirror": false,
+   "glide": false,
+   "through": 1,
+   "cut": null
+  },
+  {
+   "k": 4,
+   "len": 3.3324,
+   "type": -1,
+   "typeName": null,
+   "colour": "#56646f",
+   "colourName": "gray",
+   "half": 0.0214,
+   "lines": 25,
+   "simple": true,
+   "mirror": false,
+   "glide": false,
+   "through": 0,
+   "cut": null
+  },
+  {
+   "k": 5,
+   "len": 3.6,
+   "type": -2,
+   "typeName": "PQ|",
+   "colour": "#009E73",
+   "colourName": "green",
+   "half": 0.0048,
+   "lines": 28,
+   "simple": true,
+   "mirror": false,
+   "glide": false,
+   "through": 0,
+   "cut": 2
+  }
+ ],
+ "generalPosition": {
+  "most": 4,
+  "multi": 33
+ },
+ "base": [
+  [
+   0
+  ],
+  [
+   4
+  ],
+  [
+   1
+  ],
+  [
+   2,
+   3
+  ],
+  [
+   5
+  ]
+ ],
+ "bands": 40,
+ "leftOut": 102,
+ "crossings": 114,
+ "woven": 23,
+ "fused": 21,
+ "leftAsPile": 0,
+ "nearRim": 70,
+ "unresolved": 0,
+ "unresolvedWhy": {},
+ "patched": 0,
+ "forced": 0,
+ "agree": 23,
+ "defects": {
+  "bad": 98,
+  "pairs": 112
+ },
+ "contradictions": {
+  "least": null,
+  "within": 0,
+  "near": 0
+ },
+ "generators": [
+  {
+   "name": "turn by 1/3 at P",
+   "kind": "turn",
+   "inG": true,
+   "eps": 1,
+   "det": 1,
+   "kappa": 1,
+   "tested": 36,
+   "plus": 36,
+   "minus": 0,
+   "lost": 0,
+   "linesKept": 25,
+   "linesLost": 0
+  },
+  {
+   "name": "turn by 1/3 at Q",
+   "kind": "turn",
+   "inG": true,
+   "eps": 1,
+   "det": 1,
+   "kappa": 1,
+   "tested": 36,
+   "plus": 36,
+   "minus": 0,
+   "lost": 0,
+   "linesKept": 25,
+   "linesLost": 0
+  },
+  {
+   "name": "slide along k0 by 2.0000",
+   "kind": "slide",
+   "k": 0,
+   "inG": true,
+   "eps": 1,
+   "det": 1,
+   "kappa": -1,
+   "tested": 64,
+   "plus": 64,
+   "minus": 0,
+   "lost": 0,
+   "linesKept": 43,
+   "linesLost": 0
+  },
+  {
+   "name": "slide along k1 by 2.0567",
+   "kind": "slide",
+   "k": 1,
+   "inG": true,
+   "eps": 1,
+   "det": 1,
+   "kappa": 1,
+   "tested": 85,
+   "plus": 85,
+   "minus": 0,
+   "lost": 0,
+   "linesKept": 50,
+   "linesLost": 0
+  },
+  {
+   "name": "slide along k2 by 3.0746",
+   "kind": "slide",
+   "k": 2,
+   "inG": true,
+   "eps": 1,
+   "det": 1,
+   "kappa": -1,
+   "tested": 48,
+   "plus": 48,
+   "minus": 0,
+   "lost": 0,
+   "linesKept": 31,
+   "linesLost": 0
+  },
+  {
+   "name": "slide along k3 by 3.0746",
+   "kind": "slide",
+   "k": 3,
+   "inG": true,
+   "eps": 1,
+   "det": 1,
+   "kappa": -1,
+   "tested": 48,
+   "plus": 48,
+   "minus": 0,
+   "lost": 0,
+   "linesKept": 31,
+   "linesLost": 0
+  },
+  {
+   "name": "slide along k4 by 3.3324",
+   "kind": "slide",
+   "k": 4,
+   "inG": true,
+   "eps": 1,
+   "det": 1,
+   "kappa": -1,
+   "tested": 56,
+   "plus": 56,
+   "minus": 0,
+   "lost": 0,
+   "linesKept": 37,
+   "linesLost": 0
+  },
+  {
+   "name": "slide along k5 by 3.6000",
+   "kind": "slide",
+   "k": 5,
+   "inG": true,
+   "eps": 1,
+   "det": 1,
+   "kappa": 1,
+   "tested": 19,
+   "plus": 19,
+   "minus": 0,
+   "lost": 0,
+   "linesKept": 16,
+   "linesLost": 0
+  }
+ ],
+ "steps": {
+  "count": 8,
+  "tally": {
+   "translation": {
+    "n": 8,
+    "eps": {
+     "1": 8
+    }
+   }
+  },
+  "allPlus": true,
+  "untested": 0
+ },
+ "descends": true,
+ "epsText": "turn by 1/3 at P: +1; turn by 1/3 at Q: +1; slide along k0 by 2.0000: +1; slide along k1 by 2.0567: +1; slide along k2 by 3.0746: +1; slide along k3 by 3.0746: +1; slide along k4 by 3.3324: +1; slide along k5 by 3.6000: +1",
+ "epsNote": "the pile is by class: a motion of the group carries every class to itself, so it keeps the pile (eps +1) wherever it is read; the family is not in general position, so this is no statement about an alternating weave",
+ "atCones": {
+  "within": 2,
+  "crossings": 22,
+  "onCone": {},
+  "conesNotCrossed": {}
+ },
+ "pageWindow": {
+  "state": "k=o33&p=aAb.b01&c=2_0_1_o0/3.6_0_2",
+  "classes": [
+   {
+    "k": 0,
+    "len": 2,
+    "colourName": "gray"
+   },
+   {
+    "k": 1,
+    "len": 2.0567,
+    "colourName": "amber"
+   },
+   {
+    "k": 2,
+    "len": 3.0746,
+    "colourName": "vermilion→purple 67%"
+   },
+   {
+    "k": 3,
+    "len": 3.0746,
+    "colourName": "vermilion→purple 67%"
+   },
+   {
+    "k": 4,
+    "len": 3.3324,
+    "colourName": "gray"
+   },
+   {
+    "k": 5,
+    "len": 3.6,
+    "colourName": "green"
+   }
+  ],
+  "most": 4
+ },
+ "elements": 15,
+ "bytes": 7248,
+ "note": ""
+}

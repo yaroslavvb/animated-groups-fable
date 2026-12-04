@@ -1,0 +1,142 @@
+{
+ "sig": "2222",
+ "address": "k=2222&e=01.32_0.87895_-0.22043_0",
+ "cut": 1,
+ "start": {
+  "len": 0.8789493846707046,
+  "tw": -0.22042581259738653
+ },
+ "steps": 120,
+ "sweeps": {
+  "tw:rings": {
+   "lensEvents": 0,
+   "tripleEvents": 0,
+   "lopsidedSteps": 0,
+   "failed": 0,
+   "runs": [
+    {
+     "at": -0.5,
+     "orb": 2,
+     "d": "0,0,0,0",
+     "deg": "2,2,0,0",
+     "chordMin": 0.178
+    }
+   ]
+  },
+  "tw:chain": {
+   "lensEvents": 0,
+   "tripleEvents": 0,
+   "lopsidedSteps": 0,
+   "failed": 0,
+   "runs": [
+    {
+     "at": -0.5,
+     "orb": 4,
+     "d": "0,0,0,0",
+     "deg": "2,2,2,2",
+     "chordMin": 1.258
+    }
+   ]
+  },
+  "len:rings": {
+   "lensEvents": 6,
+   "tripleEvents": 0,
+   "lopsidedSteps": 0,
+   "failed": 0,
+   "runs": [
+    {
+     "at": 0.8,
+     "orb": 2,
+     "d": "0,0,0,0",
+     "deg": "2,2,0,0",
+     "chordMin": 0.162
+    },
+    {
+     "at": 0.96,
+     "orb": 4,
+     "d": "0,0,0,0",
+     "deg": "2,2,2,2",
+     "chordMin": 0.195
+    },
+    {
+     "at": 2.0267,
+     "orb": 8,
+     "d": "0,0,0,0",
+     "deg": "4,4,4,4",
+     "chordMin": 0.149
+    },
+    {
+     "at": 2.1067,
+     "orb": 12,
+     "d": "0,0,0,0",
+     "deg": "6,6,6,6",
+     "chordMin": 0.209
+    },
+    {
+     "at": 2.24,
+     "orb": 8,
+     "d": "0,0,0,0",
+     "deg": "4,4,4,4",
+     "chordMin": 0.152
+    },
+    {
+     "at": 2.3733,
+     "orb": 4,
+     "d": "0,0,0,0",
+     "deg": "2,2,2,2",
+     "chordMin": 0.402
+    },
+    {
+     "at": 3.84,
+     "orb": 8,
+     "d": "0,0,0,0",
+     "deg": "4,4,4,4",
+     "chordMin": 0.118
+    }
+   ]
+  },
+  "len:chain": {
+   "lensEvents": 4,
+   "tripleEvents": 0,
+   "lopsidedSteps": 0,
+   "failed": 0,
+   "runs": [
+    {
+     "at": 0.8,
+     "orb": 4,
+     "d": "0,0,0,0",
+     "deg": "2,2,2,2",
+     "chordMin": 1.335
+    },
+    {
+     "at": 1.0933,
+     "orb": 8,
+     "d": "0,0,0,0",
+     "deg": "4,4,4,4",
+     "chordMin": 0.088
+    },
+    {
+     "at": 1.1467,
+     "orb": 12,
+     "d": "0,0,0,0",
+     "deg": "6,6,6,6",
+     "chordMin": 0.091
+    },
+    {
+     "at": 2.72,
+     "orb": 8,
+     "d": "0,0,0,0",
+     "deg": "4,4,4,4",
+     "chordMin": 0.773
+    },
+    {
+     "at": 2.9867,
+     "orb": 12,
+     "d": "0,0,0,0",
+     "deg": "6,6,6,6",
+     "chordMin": 0.058
+    }
+   ]
+  }
+ }
+}

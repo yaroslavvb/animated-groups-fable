@@ -1,0 +1,9 @@
+o2222  seed 1  state k=o2222&p=aAb.b0c.c1d.d23&c=1.7579_-0.22043_1_o0/4.08737_-0.29295_2/3.60476_-0.27697_3/2.94919_0.3137_4
+  covering radius 3.167, flags tried within 3.227, lines listed within 8.705
+  classes in sight 6: 0:1.758[xxxx|nonsep]  1:2.515[xxxx|nonsep]  2:2.731[x*x*|segment]  3:2.949[xx**|segment]  4:2.970[xxxx|nonsep]  5:3.249[x**x|segment]
+  lines 5464; places where lines cross, per fundamental domain: 6 {"2":6} (by number of lines through); of them {"hiddenCentre":0,"conePoint":3,"neither":3}; with 3 lines or more: {"hiddenCentre":0,"conePoint":0,"neither":0}
+  symmetries found 6 (each tested on >= 4 lines within 2.2): {"id":1,"turn 180.0":3,"slide":2}
+  INDEX of the surface's group in the lines' symmetry group: 1 (of its rotation subgroup in the lines' rotation group: 1)   cosets: id,turn180,slide   every class to itself: true   cone points kept: true
+  (the list of hidden centres may be short: the tiles the search may use do not reach far enough for this surface)
+  hidden half-turn centres per fundamental domain: 0; other hidden turns (degrees: orbits): {}
+  (1.8 s)

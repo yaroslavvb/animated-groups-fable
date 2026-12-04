@@ -1,0 +1,294 @@
+{
+ "order": "audit-today",
+ "commit": "80d2ecee",
+ "base": "80d2ecee",
+ "note": "Each entry: where the text is (file:line at this commit), what it says (in my words), what the code does, the evidence, and the status. kind \"silent\": the text is not false but leaves out what the code does. \"resolved\" holds the audits' items that are no longer true.",
+ "notes": [
+  {
+   "id": "fn-link-like-mail",
+   "where": [
+    "standalone/fenchel-nielsen/src/pattern.js:5",
+    "standalone/fenchel-nielsen/src/pattern.js:537"
+   ],
+   "says": "the collars of neighbouring features are pushed out so that they link like the rings of mail",
+   "does": "they overlap in a pile: every tier is drawn whole, from the last feature to the first, so one collar is above the other at both crossings and no two are linked",
+   "evidence": [
+    "standalone/fenchel-nielsen/src/disc.js:281",
+    "standalone/fenchel-nielsen/src/chain-gl.js:699",
+    "RES/results/fn-rings.md (the pile, read in both renderers and seen on 3333)"
+   ],
+   "status": "observed",
+   "stillTrue": true
+  },
+  {
+   "id": "fn-belt-header",
+   "where": [
+    "standalone/fenchel-nielsen/src/pattern.js:7"
+   ],
+   "says": "a cut that has been made is drawn as a belt along its geodesic, above all collars",
+   "does": "no belt is drawn: the header of disc.js says the dark belts were taken out",
+   "evidence": [
+    "standalone/fenchel-nielsen/src/disc.js:14"
+   ],
+   "status": "observed",
+   "stillTrue": true
+  },
+  {
+   "id": "fn-webgl-only-chainmail",
+   "where": [
+    "standalone/fenchel-nielsen/README.md:733"
+   ],
+   "says": "the WebGL renderer draws the chainmail and nothing else",
+   "does": "it draws Rings too: on the built page fn.state().chainGL is true for #k=3333&print=rings and true for #k=o33&print=rings (Rings opened by address), and true for the chainmail of 3333",
+   "evidence": [
+    "live: data/facts/today.json, live.prints"
+   ],
+   "status": "observed",
+   "stillTrue": true
+  },
+  {
+   "id": "fn-commas-colour",
+   "where": [
+    "standalone/fenchel-nielsen/README.md:112"
+   ],
+   "says": "commas: round every copy of a cone point a pinwheel of commas in its colour",
+   "does": "on 3333 the commas are printed by the pane (fn.state().pane true) in one ink, #4FA397 (125947 device px, blobs up to 239 px across), on the ground #9AD5CC (583696 px); the four cone points' own colours cover 376 device px (blue 376) in 4 blobs at most 14 px across, which are the small marks at the cone points: no comma is in a cone point's colour",
+   "evidence": [
+    "live: data/facts/today.json, live.prints[\"3333-commas\"] (histogram and blobs; names masked)",
+    "RES/results/fn-rings.md (commas in the feature colours only on 2222, with cusps or funnels)"
+   ],
+   "status": "observed",
+   "stillTrue": true
+  },
+  {
+   "id": "fn-colour-per-way",
+   "where": [
+    "standalone/fenchel-nielsen/src/weaving.js:4",
+    "standalone/fenchel-nielsen/src/weaving.js:20"
+   ],
+   "says": "a band's colour is the way its geodesic divides the point features in two",
+   "does": "there are eight colours for the ways and five point features have ten (rankOf modulo eight); on 22222 the default state paints 10 types in 8 colours (blue for parts:PQ|RST and parts:PRT|QS; vermilion for parts:PST|QR and parts:PR|QST), and its sweep shows 10 ways. Two types share a colour at the default state on 2 more surfaces: 234567 (blue for parts:PQ|RSTU and parts:PSTU|QR; pink for parts:PU|QRST and parts:PQTU|RS and parts:PQRS|TU; vermilion for parts:PQRU|ST and parts:PR|QSTU; brown for parts:PQU|RST and parts:PT|QRSU and parts:PRTU|QS; sky for parts:PTU|QRS and parts:PRST|QU); 23∗∗ (green for own:∗₁ and alone)",
+   "evidence": [
+    "computed: data/facts/today.json, surfaces[*].colourCollisions, sweep[\"22222\"]",
+    "standalone/fenchel-nielsen/src/weaving.js:183",
+    "standalone/fenchel-nielsen/src/weaving.js:179"
+   ],
+   "status": "computed",
+   "stillTrue": true
+  },
+  {
+   "id": "fn-lone-feature-colour",
+   "where": [
+    "standalone/fenchel-nielsen/src/weaving.js:176"
+   ],
+   "says": "one feature alone on a side: that feature's own colour",
+   "does": "with two point features a band that parts them has one alone on each side; the code takes the one whose bit is set in the mask, and the comment does not say which: 33∗: Q3 (vermilion); 23∗∗: Q3 (vermilion); 22∗22: Q2 (vermilion)",
+   "evidence": [
+    "standalone/fenchel-nielsen/src/weaving.js:184",
+    "computed: data/facts/today.json, surfaces[*].typeList"
+   ],
+   "status": "computed",
+   "stillTrue": true,
+   "kind": "silent"
+  },
+  {
+   "id": "pillows-thresholds",
+   "where": [
+    "standalone/pqrs-pillows/README.md:335",
+    "standalone/pqrs-pillows/README.md:336"
+   ],
+   "says": "a pillow is linked up to Length 4.25 on 3333 and 1.69 on 2222; beyond, its two collars are the plain ones",
+   "does": "bisected to 1e-3 in the pillows audit: 4.260 on 3333 and 1.697 on 2222 (4.25 and 1.69 are the last free points of the probe's grid); letting go of the link is a jump of the collars' shape (0.42 on 3333 at 4.26), which the README does not call one",
+   "evidence": [
+    "RES/audit/pillows-chainmail/link.out and continuity.out (made 2026-12-03; not re-run)",
+    "standalone/pqrs-pillows/src/chainmail.js last changed 18daf7cf 2026-11-29"
+   ],
+   "status": "computed",
+   "stillTrue": true
+  },
+  {
+   "id": "pqrs-weaves-jump-free",
+   "where": [
+    "docs/pqrs-weaves/app.mjs:474"
+   ],
+   "says": "jump-free continuous Twist across five constructions",
+   "does": "true of the Twist; under a Length the Modular Fan flips over and under at once (14 of 47 crossings on 3333 at Length 3.8904, PQRS weaves audit), which the page does not say",
+   "evidence": [
+    "RES/audit/pqrs-weaves/fan-jump.out.txt (made 2026-12-03; not re-run)",
+    "docs/pqrs-weaves/weave-math.mjs last changed 334a1e8a 2026-11-29"
+   ],
+   "status": "computed",
+   "stillTrue": true,
+   "kind": "silent"
+  }
+ ],
+ "resolved": [
+  {
+   "id": "fn-next-lengths",
+   "where": [
+    "standalone/fenchel-nielsen/src/page.js:624"
+   ],
+   "says": "on 237 and 23∞ the next lengths are 1.76 and 1.37 times the shortest",
+   "does": "computed: 1.7643 on 237 and 1.3684 on 23∞",
+   "evidence": [
+    "computed: audit-notes.json extra"
+   ],
+   "status": "computed",
+   "stillTrue": false
+  },
+  {
+   "id": "fn-readme-three-features",
+   "where": [
+    "standalone/fenchel-nielsen/README.md:887",
+    "standalone/fenchel-nielsen/README.md:888"
+   ],
+   "says": "1 class with a width on 237 and 23∞, 6 on 555, 9 on ∞∞∞; since 3 Dec 237 and 23∞ take in the next length and show two colours",
+   "does": "computed with the page's weaveOf: 2 on 237, 2 on 23∞, 6 on 555, 9 on ∞∞∞ classes with a width, in 2, 2, 6, 8 colours",
+   "evidence": [
+    "computed: audit-notes.json extra"
+   ],
+   "status": "computed",
+   "stillTrue": false
+  },
+  {
+   "id": "fn-readme-one-colour",
+   "where": [
+    "standalone/fenchel-nielsen/README.md:1505"
+   ],
+   "says": "not built: more than one colour in the weave of 22∗∞, 33∗23, 23f and 222f, and any band on 22f",
+   "does": "computed at the default state: 22∗∞ 1 colour (vermilion); 33∗23 1 colour (green); 23f 1 colour (green); 222f 1 colour (blue); 22f 0 colours (no band)",
+   "evidence": [
+    "computed: audit-notes.json extra"
+   ],
+   "status": "computed",
+   "stillTrue": false
+  },
+  {
+   "id": "fn-colour-window",
+   "where": [
+    "standalone/fenchel-nielsen/src/weaving.js:25",
+    "standalone/fenchel-nielsen/src/weaving.js:37"
+   ],
+   "says": "a band's colour is a matter of the surface alone",
+   "does": "no band changed colour with the canvas (798 × 541, 358 × 358 and 900 × 900 css px) on the 23 surfaces at their default states",
+   "evidence": [
+    "computed: data/facts/today.json, surfaces[*].otherWindows"
+   ],
+   "status": "computed",
+   "stillTrue": false
+  }
+ ],
+ "extra": {
+  "237": {
+   "withWidth": 2,
+   "inSight": 2,
+   "colours": 2,
+   "names": [
+    "blue",
+    "vermilion"
+   ],
+   "loose": true,
+   "lmin": 0.9839865622075843,
+   "next": 1.76426
+  },
+  "555": {
+   "withWidth": 6,
+   "inSight": 6,
+   "colours": 6,
+   "names": [
+    "blue",
+    "vermilion",
+    "purple",
+    "green",
+    "amber",
+    "sky"
+   ],
+   "loose": true,
+   "lmin": 2.7651426181580567,
+   "next": 1.1695
+  },
+  "23i": {
+   "withWidth": 2,
+   "inSight": 2,
+   "colours": 2,
+   "names": [
+    "blue",
+    "vermilion"
+   ],
+   "loose": true,
+   "lmin": 1.9248473002384143,
+   "next": 1.36838
+  },
+  "iii": {
+   "withWidth": 9,
+   "inSight": 9,
+   "colours": 8,
+   "names": [
+    "blue",
+    "vermilion",
+    "purple",
+    "green",
+    "amber",
+    "sky",
+    "pink",
+    "brown"
+   ],
+   "loose": true,
+   "lmin": 3.5254943480781717,
+   "next": 1.30049
+  },
+  "22*i": {
+   "withWidth": 3,
+   "inSight": 3,
+   "colours": 1,
+   "names": [
+    "vermilion"
+   ],
+   "loose": false,
+   "lmin": 1.2433297703969313,
+   "next": 1.6338
+  },
+  "33*23": {
+   "withWidth": 2,
+   "inSight": 2,
+   "colours": 1,
+   "names": [
+    "green"
+   ],
+   "loose": false,
+   "lmin": 2.3999999999999995,
+   "next": null
+  },
+  "23f": {
+   "withWidth": 1,
+   "inSight": 1,
+   "colours": 1,
+   "names": [
+    "green"
+   ],
+   "loose": false,
+   "lmin": 2.4000000000000004,
+   "next": null
+  },
+  "222f": {
+   "withWidth": 1,
+   "inSight": 1,
+   "colours": 1,
+   "names": [
+    "blue"
+   ],
+   "loose": false,
+   "lmin": 1.1639947405133577,
+   "next": 2.06186
+  },
+  "22f": {
+   "withWidth": 0,
+   "inSight": 0,
+   "colours": 0,
+   "names": [],
+   "loose": false,
+   "lmin": null,
+   "next": null
+  }
+ }
+}

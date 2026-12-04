@@ -1,0 +1,404 @@
+{
+ "file": "colour-22222-stripes.svg",
+ "sig": "22222",
+ "state": "k=22222&p=01a.a2b.b34&c=2.12255_0_0/2.12255_0_0",
+ "address": "k=22222&p=01a.a2b.b34&c=2.12255_0_0/2.12255_0_0&v=1_-0.3141592983_0.6268696508_1.5707963612",
+ "colouring": "C4 stripes spelling the pair carved off: three stripes across the band, the outer quarters in the colour of the earlier letter of the pair, the middle half in the later (symmetric across the band: a half turn at either end swaps its sides); features in model.js COLORS",
+ "interlacing": "the page's pile (bottom first as the page lays its colours; the classes of one hue are one layer, fused where they cross, which on 22222 is at the cone points they share); every band at one half-width, 0.07, so that stripes can be seen (the page draws these at its own widths, 0.055 for the shortest, narrower as they lengthen); the layout thresholds as the 3333 panels (bandMin 3, weaveMin 3.5)",
+ "distinctPatterns": 10,
+ "patterns": [
+  "PQ",
+  "PR",
+  "PS",
+  "PT",
+  "QR",
+  "QS",
+  "QT",
+  "RS",
+  "RT",
+  "ST"
+ ],
+ "classes": [
+  {
+   "k": 0,
+   "len": 2.1225,
+   "type": 0,
+   "typeName": "PQ|RST",
+   "colour": "#0072B2",
+   "colourName": "blue",
+   "half": 0.07,
+   "lines": 27
+  },
+  {
+   "k": 1,
+   "len": 2.1225,
+   "type": 2,
+   "typeName": "PQR|ST",
+   "colour": "#882E72",
+   "colourName": "purple",
+   "half": 0.07,
+   "lines": 27
+  },
+  {
+   "k": 2,
+   "len": 2.1226,
+   "type": 7,
+   "typeName": "PQT|RS",
+   "colour": "#8C6D1F",
+   "colourName": "ochre",
+   "half": 0.07,
+   "lines": 27
+  },
+  {
+   "k": 3,
+   "len": 2.1226,
+   "type": 9,
+   "typeName": "PST|QR",
+   "colour": "#D55E00",
+   "colourName": "vermilion",
+   "half": 0.07,
+   "lines": 27
+  },
+  {
+   "k": 4,
+   "len": 2.1226,
+   "type": 6,
+   "typeName": "PT|QRS",
+   "colour": "#CC79A7",
+   "colourName": "pink",
+   "half": 0.07,
+   "lines": 27
+  },
+  {
+   "k": 5,
+   "len": 3.2338,
+   "type": 4,
+   "typeName": "PQS|RT",
+   "colour": "#E69F00",
+   "colourName": "amber",
+   "half": 0.07,
+   "lines": 35
+  },
+  {
+   "k": 6,
+   "len": 3.2338,
+   "type": 4,
+   "typeName": "PQS|RT",
+   "colour": "#E69F00",
+   "colourName": "amber",
+   "half": 0.07,
+   "lines": 36
+  },
+  {
+   "k": 7,
+   "len": 3.2338,
+   "type": 1,
+   "typeName": "PR|QST",
+   "colour": "#D55E00",
+   "colourName": "vermilion",
+   "half": 0.07,
+   "lines": 36
+  },
+  {
+   "k": 8,
+   "len": 3.2338,
+   "type": 1,
+   "typeName": "PR|QST",
+   "colour": "#D55E00",
+   "colourName": "vermilion",
+   "half": 0.07,
+   "lines": 35
+  },
+  {
+   "k": 9,
+   "len": 3.2338,
+   "type": 3,
+   "typeName": "PS|QRT",
+   "colour": "#009E73",
+   "colourName": "green",
+   "half": 0.07,
+   "lines": 36
+  },
+  {
+   "k": 10,
+   "len": 3.2338,
+   "type": 3,
+   "typeName": "PS|QRT",
+   "colour": "#009E73",
+   "colourName": "green",
+   "half": 0.07,
+   "lines": 35
+  },
+  {
+   "k": 11,
+   "len": 3.2338,
+   "type": 5,
+   "typeName": "PRS|QT",
+   "colour": "#56B4E9",
+   "colourName": "sky",
+   "half": 0.07,
+   "lines": 35
+  },
+  {
+   "k": 12,
+   "len": 3.2338,
+   "type": 5,
+   "typeName": "PRS|QT",
+   "colour": "#56B4E9",
+   "colourName": "sky",
+   "half": 0.07,
+   "lines": 36
+  },
+  {
+   "k": 13,
+   "len": 3.2338,
+   "type": 8,
+   "typeName": "PRT|QS",
+   "colour": "#0072B2",
+   "colourName": "blue",
+   "half": 0.07,
+   "lines": 36
+  },
+  {
+   "k": 14,
+   "len": 3.2338,
+   "type": 8,
+   "typeName": "PRT|QS",
+   "colour": "#0072B2",
+   "colourName": "blue",
+   "half": 0.07,
+   "lines": 35
+  }
+ ],
+ "types": 10,
+ "hues": 8,
+ "collisions": [
+  {
+   "colour": "#0072B2",
+   "colourName": "blue",
+   "types": [
+    "PQ|RST",
+    "PRT|QS"
+   ],
+   "pairs": [
+    "PQ",
+    "QS"
+   ]
+  },
+  {
+   "colour": "#D55E00",
+   "colourName": "vermilion",
+   "types": [
+    "PR|QST",
+    "PST|QR"
+   ],
+   "pairs": [
+    "PR",
+    "QR"
+   ]
+  }
+ ],
+ "sameHueCrossingsWithin3": {
+  "all": 112,
+  "atConePoints": 112
+ },
+ "typesList": [
+  {
+   "rank": 0,
+   "typeName": "PQ|RST",
+   "colour": "#0072B2",
+   "colourName": "blue",
+   "classes": 1,
+   "lengths": [
+    2.1225
+   ],
+   "pair": "PQ"
+  },
+  {
+   "rank": 1,
+   "typeName": "PR|QST",
+   "colour": "#D55E00",
+   "colourName": "vermilion",
+   "classes": 2,
+   "lengths": [
+    3.2338,
+    3.2338
+   ],
+   "pair": "PR"
+  },
+  {
+   "rank": 2,
+   "typeName": "PQR|ST",
+   "colour": "#882E72",
+   "colourName": "purple",
+   "classes": 1,
+   "lengths": [
+    2.1225
+   ],
+   "pair": "ST"
+  },
+  {
+   "rank": 3,
+   "typeName": "PS|QRT",
+   "colour": "#009E73",
+   "colourName": "green",
+   "classes": 2,
+   "lengths": [
+    3.2338,
+    3.2338
+   ],
+   "pair": "PS"
+  },
+  {
+   "rank": 4,
+   "typeName": "PQS|RT",
+   "colour": "#E69F00",
+   "colourName": "amber",
+   "classes": 2,
+   "lengths": [
+    3.2338,
+    3.2338
+   ],
+   "pair": "RT"
+  },
+  {
+   "rank": 5,
+   "typeName": "PRS|QT",
+   "colour": "#56B4E9",
+   "colourName": "sky",
+   "classes": 2,
+   "lengths": [
+    3.2338,
+    3.2338
+   ],
+   "pair": "QT"
+  },
+  {
+   "rank": 6,
+   "typeName": "PT|QRS",
+   "colour": "#CC79A7",
+   "colourName": "pink",
+   "classes": 1,
+   "lengths": [
+    2.1226
+   ],
+   "pair": "PT"
+  },
+  {
+   "rank": 7,
+   "typeName": "PQT|RS",
+   "colour": "#8C6D1F",
+   "colourName": "ochre",
+   "classes": 1,
+   "lengths": [
+    2.1226
+   ],
+   "pair": "RS"
+  },
+  {
+   "rank": 8,
+   "typeName": "PRT|QS",
+   "colour": "#0072B2",
+   "colourName": "blue",
+   "classes": 2,
+   "lengths": [
+    3.2338,
+    3.2338
+   ],
+   "pair": "QS"
+  },
+  {
+   "rank": 9,
+   "typeName": "PST|QR",
+   "colour": "#D55E00",
+   "colourName": "vermilion",
+   "classes": 1,
+   "lengths": [
+    2.1226
+   ],
+   "pair": "QR"
+  }
+ ],
+ "rule": "pile",
+ "ruleWords": "piled as the page piles them (one colour a layer)",
+ "half": 0.07,
+ "halfAuto": null,
+ "gap": 1.3,
+ "base": [
+  [
+   2
+  ],
+  [
+   4
+  ],
+  [
+   11,
+   12
+  ],
+  [
+   5,
+   6
+  ],
+  [
+   9,
+   10
+  ],
+  [
+   1
+  ],
+  [
+   3,
+   7,
+   8
+  ],
+  [
+   0,
+   13,
+   14
+  ]
+ ],
+ "bands": 85,
+ "leftOut": 405,
+ "crossings": 665,
+ "woven": 349,
+ "fused": 99,
+ "leftAsPile": 0,
+ "nearRim": 217,
+ "unresolved": 0,
+ "unresolvedWhy": {},
+ "patched": 0,
+ "forced": 0,
+ "agree": 349,
+ "defects": {
+  "bad": 873,
+  "pairs": 1260
+ },
+ "contradictions": {
+  "least": null,
+  "within": 0,
+  "near": 0
+ },
+ "note": "",
+ "stripes": 255,
+ "sameAsPanel": true,
+ "panelStats": {
+  "bands": 85,
+  "crossings": 566,
+  "patched": 0,
+  "forced": 0,
+  "agree": 349,
+  "nearRim": 217,
+  "unresolved": 0
+ },
+ "stripedStats": {
+  "bands": 85,
+  "crossings": 566,
+  "patched": 0,
+  "forced": 0,
+  "agree": 349,
+  "nearRim": 217,
+  "unresolved": 0
+ },
+ "bytes": 37234,
+ "made": "tools/fig-colour.mjs (lib/draw.mjs panel; striped bands by tools/colour-stripes.mjs)"
+}

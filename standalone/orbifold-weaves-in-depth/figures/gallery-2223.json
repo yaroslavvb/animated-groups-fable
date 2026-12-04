@@ -1,0 +1,143 @@
+{
+ "file": "gallery-2223.svg",
+ "made": "tools/fig-gallery.mjs",
+ "sig": "2223",
+ "state": "k=2223&p=01a.a23&c=2.4658_0.1956_1",
+ "address": "k=2223&p=01a.a23&c=2.4658_0.1956_1&v=1_2.5923073894_1.412920495_1.7466840619",
+ "link": "../fenchel-nielsen-cut.html#k=2223&p=01a.a23&c=2.4658_0.1956_1&print=weave&v=1_2.5923073894_1.412920495_1.7466840619",
+ "linkAbsolute": "https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=2223&p=01a.a23&c=2.4658_0.1956_1&print=weave&v=1_2.5923073894_1.412920495_1.7466840619",
+ "length": 2.4658,
+ "twist": 0.1956,
+ "stateText": "Length 2.47, Twist 0.20",
+ "classesText": "purple (a seal) 1.16, blue (a seal) 1.58, vermilion (a seal) 1.65",
+ "chosen": "Of the 272 states of the search (17 Lengths 0.9 to 5.4 x 16 Twists -0.475 to 0.475), 134 have a window holding the three types and 30 of those take 0.11; this one, whose three classes are the three seals, each through two of the three order-2 points. Of 9 candidates (3 states, the middle on an order-2 point, the order-3 point or a crossing), this one by looking: the order-3 point in the middle.",
+ "frame": {
+  "at": "cone",
+  "order": 3
+ },
+ "middle": "slid to the middle: the copy of a cone point of order 3 nearest the middle",
+ "rule": "cycle(+1)",
+ "ruleWords": "woven by the cyclic rule (blue over vermilion, vermilion over purple, purple over blue)",
+ "classesFrom": "window",
+ "windowTypes": [
+  0,
+  1,
+  2
+ ],
+ "windowClasses": 3,
+ "classes": [
+  {
+   "len": 1.1632,
+   "type": 2,
+   "typeName": "PS|QR",
+   "colour": "#882E72",
+   "colourName": "purple",
+   "pageColour": "#882E72",
+   "pageColourName": "purple",
+   "seal": true,
+   "lines": 39,
+   "pageHalf": 0.0372
+  },
+  {
+   "len": 1.5835,
+   "type": 0,
+   "typeName": "PQ|RS",
+   "colour": "#0072B2",
+   "colourName": "blue",
+   "pageColour": "#0072B2",
+   "pageColourName": "blue",
+   "seal": true,
+   "lines": 51,
+   "pageHalf": 0.0372
+  },
+  {
+   "len": 1.6483,
+   "type": 1,
+   "typeName": "PR|QS",
+   "colour": "#D55E00",
+   "colourName": "vermilion",
+   "pageColour": "#D55E00",
+   "pageColourName": "vermilion",
+   "seal": true,
+   "lines": 57,
+   "pageHalf": 0.0357
+  }
+ ],
+ "half": 0.11,
+ "halfDrawn": 0.11,
+ "halfText": "0.110",
+ "halfAuto": {
+  "least": null,
+  "belowLo": false,
+  "floored": false,
+  "narrowed": null
+ },
+ "gap": 1.3,
+ "widths": "one half-width 0.11 for every band, not the page's fading: lib/draw.mjs auto, the widest up to 0.11 at which no triangle of three types comes within 1.15 of the drawn reach",
+ "leastRho": {
+  "D": 0.1897,
+  "drawn": 1.7247,
+  "reach": 1.1656,
+  "page": 5.1779,
+  "full": 3.4494,
+  "triangles": 108,
+  "concurrent": 0,
+  "at": {
+   "nearestCone": "Q",
+   "order": 2,
+   "distance": 0.3351,
+   "fromMiddle": 1.0043
+  },
+  "text": "1.72",
+  "scope": "every triangle of three lines of the three types whose crossings lie within 4.0 of the middle (inradius up to 2)"
+ },
+ "crossings": 372,
+ "woven": 117,
+ "fused": 0,
+ "leftAsPile": 0,
+ "nearRim": 255,
+ "unresolved": 0,
+ "unresolvedWhy": {},
+ "patched": 36,
+ "forced": 0,
+ "defects": {
+  "bad": 0,
+  "pairs": 351
+ },
+ "contradictions": {
+  "least": null,
+  "within": 0,
+  "near": 0
+ },
+ "base": [
+  [
+   1
+  ],
+  [
+   0
+  ],
+  [
+   2
+  ]
+ ],
+ "bands": 147,
+ "leftOut": 0,
+ "labels": [
+  {
+   "text": "2",
+   "feature": "R"
+  },
+  {
+   "text": "2",
+   "feature": "P"
+  },
+  {
+   "text": "2",
+   "feature": "Q"
+  }
+ ],
+ "elements": 15,
+ "bytes": 55591,
+ "kb": 54.3,
+ "note": ""
+}

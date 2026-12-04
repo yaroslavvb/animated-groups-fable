@@ -1,0 +1,1445 @@
+{
+ "about": "With exactly one band of each type (the shortest class of each of PQ|RS, PR|QS, PS|QR, found with a wide window) on eight spheres with four point features: in how many states of a 17 x 5 grid all three types are found within the engine's reach, their greatest length, and the least exact clearance of the three bands under the cyclic rule (searched over the whole orbifold).",
+ "tool": "tools/three-always.mjs",
+ "grid": {
+  "nL": 17,
+  "nT": 5,
+  "states": 85,
+  "lengths": [
+   0.6,
+   7
+  ],
+  "twists": [
+   -0.5,
+   0.5
+  ],
+  "lens": [
+   0.6,
+   0.69958,
+   0.81568,
+   0.95105,
+   1.10889,
+   1.29292,
+   1.5075,
+   1.75768,
+   2.04939,
+   2.38951,
+   2.78608,
+   3.24846,
+   3.78758,
+   4.41617,
+   5.14908,
+   6.00363,
+   7
+  ],
+  "tws": [
+   -0.5,
+   -0.25,
+   0,
+   0.25,
+   0.5
+  ],
+  "ready": "17 Lengths from 0.6 to 7, evenly in log, by 5 Twists from −0.5 to 0.5"
+ },
+ "reach": "lib/engine.mjs sceneOf { classes: 'shortestPerType' }: weave.js with CUT 30 (FADE0 29), so classes up to LMAX 8.6 less 0.2 times the shortest; a type whose shortest class is longer is not found",
+ "widths": {
+  "page": "0.055 times the page's narrowing min(1, 0.032 lmin / 0.055) at the state (no fade)",
+  "full": 0.055
+ },
+ "rhoMax": 8,
+ "surfaces": {
+  "2223": {
+   "sig": "2223",
+   "states": 85,
+   "allThree": 76,
+   "longest": 4.4288,
+   "longestAt": "k=2223&p=01a.a23&c=4.41617_-0.5_1",
+   "notAll": [
+    {
+     "state": "k=2223&p=01a.a23&c=5.14908_-0.5_1",
+     "found": [
+      [
+       1,
+       0.153
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=2223&p=01a.a23&c=5.14908_0_1",
+     "found": [
+      [
+       2,
+       0.153
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=2223&p=01a.a23&c=5.14908_0.5_1",
+     "found": [
+      [
+       1,
+       0.153
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=2223&p=01a.a23&c=6.00363_-0.5_1",
+     "found": [
+      [
+       1,
+       0.1
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=2223&p=01a.a23&c=6.00363_0_1",
+     "found": [
+      [
+       2,
+       0.1
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=2223&p=01a.a23&c=6.00363_0.5_1",
+     "found": [
+      [
+       1,
+       0.1
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=2223&p=01a.a23&c=7_-0.5_1",
+     "found": [
+      [
+       1,
+       0.06
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=2223&p=01a.a23&c=7_0_1",
+     "found": [
+      [
+       2,
+       0.06
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=2223&p=01a.a23&c=7_0.5_1",
+     "found": [
+      [
+       1,
+       0.06
+      ]
+     ],
+     "why": null
+    }
+   ],
+   "incomplete": 0,
+   "capped": 0,
+   "radii": {
+    "4.3": 76
+   },
+   "least": {
+    "page": 4.35234,
+    "full": 0.95337,
+    "pageReady": "4.35",
+    "fullReady": "0.953"
+   },
+   "at": {
+    "page": {
+     "state": "k=2223&p=01a.a23&c=1.29292_-0.5_1",
+     "lens": [
+      1.2929,
+      1.3413,
+      1.9254
+     ],
+     "wide": 0.7522,
+     "triangle": {
+      "lens": [
+       1.2929,
+       1.3413,
+       1.9254
+      ],
+      "sides": [
+       0.6465,
+       0.6707,
+       0.9627
+      ]
+     }
+    },
+    "full": {
+     "state": "k=2223&p=01a.a23&c=4.41617_0_1",
+     "lens": [
+      0.2221,
+      4.4162,
+      4.4288
+     ],
+     "wide": 0.1292,
+     "triangle": {
+      "lens": [
+       0.2221,
+       4.4162,
+       4.4288
+      ],
+      "sides": [
+       0.111,
+       2.2081,
+       2.2144
+      ]
+     }
+    }
+   },
+   "firstOrder": {
+    "page": 4.58583,
+    "full": 0.98272
+   },
+   "longestReady": "4.43",
+   "allThreeReady": "76 of 85",
+   "ms": 10064
+  },
+  "2345": {
+   "sig": "2345",
+   "states": 85,
+   "allThree": 85,
+   "longest": 7.2406,
+   "longestAt": "k=2345&p=01a.a23&c=0.6_-0.5_1",
+   "notAll": [],
+   "incomplete": 0,
+   "capped": 0,
+   "radii": {
+    "4.3": 85
+   },
+   "least": {
+    "page": 0.18332,
+    "full": 0.07495,
+    "pageReady": "0.183",
+    "fullReady": "0.0750"
+   },
+   "at": {
+    "page": {
+     "state": "k=2345&p=01a.a23&c=7_0_1",
+     "lens": [
+      0.7027,
+      7,
+      7.0746
+     ],
+     "wide": 0.4089,
+     "triangle": {
+      "lens": [
+       0.7027,
+       7,
+       7.0746
+      ],
+      "sides": [
+       0.0084,
+       0.3899,
+       0.3905
+      ]
+     }
+    },
+    "full": {
+     "state": "k=2345&p=01a.a23&c=7_0_1",
+     "lens": [
+      0.7027,
+      7,
+      7.0746
+     ],
+     "wide": 0.4089,
+     "triangle": {
+      "lens": [
+       0.7027,
+       7,
+       7.0746
+      ],
+      "sides": [
+       0.0084,
+       0.3899,
+       0.3905
+      ]
+     }
+    }
+   },
+   "firstOrder": {
+    "page": 0.18342,
+    "full": 0.07499
+   },
+   "longestReady": "7.24",
+   "allThreeReady": "85 of 85",
+   "ms": 5131
+  },
+  "3333": {
+   "sig": "3333",
+   "states": 85,
+   "allThree": 85,
+   "longest": 7.708,
+   "longestAt": "k=3333&p=01a.a23&c=0.6_-0.5_1",
+   "notAll": [],
+   "incomplete": 0,
+   "capped": 0,
+   "radii": {
+    "4.3": 85
+   },
+   "least": {
+    "page": 2.92177,
+    "full": 1.2603,
+    "pageReady": "2.92",
+    "fullReady": "1.26"
+   },
+   "at": {
+    "page": {
+     "state": "k=3333&p=01a.a23&c=1.75768_-0.5_1",
+     "lens": [
+      1.7577,
+      3.8069,
+      4.2953
+     ],
+     "wide": 1,
+     "triangle": {
+      "lens": [
+       1.7577,
+       3.8069,
+       4.2953
+      ],
+      "sides": [
+       0.4394,
+       0.9517,
+       1.0738
+      ]
+     }
+    },
+    "full": {
+     "state": "k=3333&p=01a.a23&c=0.6_0_1",
+     "lens": [
+      0.6,
+      7.6612,
+      7.708
+     ],
+     "wide": 0.3491,
+     "triangle": {
+      "lens": [
+       0.6,
+       7.6612,
+       7.708
+      ],
+      "sides": [
+       0.15,
+       1.9153,
+       1.927
+      ]
+     }
+    }
+   },
+   "firstOrder": {
+    "page": 3.07825,
+    "full": 1.30741
+   },
+   "longestReady": "7.71",
+   "allThreeReady": "85 of 85",
+   "ms": 5558
+  },
+  "3344": {
+   "sig": "3344",
+   "states": 85,
+   "allThree": 85,
+   "longest": 8.3791,
+   "longestAt": "k=3344&p=01a.a23&c=0.6_-0.5_1",
+   "notAll": [],
+   "incomplete": 0,
+   "capped": 0,
+   "radii": {
+    "4.3": 85
+   },
+   "least": {
+    "page": 2.57465,
+    "full": 1.24806,
+    "pageReady": "2.57",
+    "fullReady": "1.25"
+   },
+   "at": {
+    "page": {
+     "state": "k=3344&p=01a.a23&c=4.41617_-0.5_1",
+     "lens": [
+      1.7387,
+      4.4162,
+      4.8691
+     ],
+     "wide": 1,
+     "triangle": {
+      "lens": [
+       1.7387,
+       4.4162,
+       4.8691
+      ],
+      "sides": [
+       0.3644,
+       0.9884,
+       1.0723
+      ]
+     }
+    },
+    "full": {
+     "state": "k=3344&p=01a.a23&c=0.6_0_1",
+     "lens": [
+      0.6,
+      8.3328,
+      8.3791
+     ],
+     "wide": 0.3491,
+     "triangle": {
+      "lens": [
+       0.6,
+       8.3328,
+       8.3791
+      ],
+      "sides": [
+       0.1484,
+       1.9153,
+       1.9268
+      ]
+     }
+    }
+   },
+   "firstOrder": {
+    "page": 2.69579,
+    "full": 1.29424
+   },
+   "longestReady": "8.38",
+   "allThreeReady": "85 of 85",
+   "ms": 4267
+  },
+  "3457": {
+   "sig": "3457",
+   "states": 85,
+   "allThree": 75,
+   "longest": 7.9513,
+   "longestAt": "k=3457&p=01a.a23&c=0.81568_-0.5_1",
+   "notAll": [
+    {
+     "state": "k=3457&p=01a.a23&c=0.6_-0.5_1",
+     "found": [
+      [
+       0,
+       0.6
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=3457&p=01a.a23&c=0.6_-0.25_1",
+     "found": [
+      [
+       0,
+       0.6
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=3457&p=01a.a23&c=0.6_0_1",
+     "found": [
+      [
+       0,
+       0.6
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=3457&p=01a.a23&c=0.6_0.25_1",
+     "found": [
+      [
+       0,
+       0.6
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=3457&p=01a.a23&c=0.6_0.5_1",
+     "found": [
+      [
+       0,
+       0.6
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=3457&p=01a.a23&c=0.69958_-0.5_1",
+     "found": [
+      [
+       0,
+       0.7
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=3457&p=01a.a23&c=0.69958_-0.25_1",
+     "found": [
+      [
+       0,
+       0.7
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=3457&p=01a.a23&c=0.69958_0_1",
+     "found": [
+      [
+       0,
+       0.7
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=3457&p=01a.a23&c=0.69958_0.25_1",
+     "found": [
+      [
+       0,
+       0.7
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=3457&p=01a.a23&c=0.69958_0.5_1",
+     "found": [
+      [
+       0,
+       0.7
+      ]
+     ],
+     "why": null
+    }
+   ],
+   "incomplete": 0,
+   "capped": 0,
+   "radii": {
+    "4.3": 75
+   },
+   "least": {
+    "page": 2.34921,
+    "full": 1.43004,
+    "pageReady": "2.35",
+    "fullReady": "1.43"
+   },
+   "at": {
+    "page": {
+     "state": "k=3457&p=01a.a23&c=5.14908_0_1",
+     "lens": [
+      1.6874,
+      5.1491,
+      5.5502
+     ],
+     "wide": 0.9818,
+     "triangle": {
+      "lens": [
+       1.6874,
+       5.1491,
+       5.5502
+      ],
+      "sides": [
+       0.3129,
+       1.0992,
+       1.1697
+      ]
+     }
+    },
+    "full": {
+     "state": "k=3457&p=01a.a23&c=0.81568_0_1",
+     "lens": [
+      0.8157,
+      7.8653,
+      7.9506
+     ],
+     "wide": 0.4746,
+     "triangle": {
+      "lens": [
+       0.8157,
+       7.8653,
+       7.9506
+      ],
+      "sides": [
+       0.1725,
+       1.9722,
+       1.9913
+      ]
+     }
+    }
+   },
+   "firstOrder": {
+    "page": 2.45721,
+    "full": 1.49251
+   },
+   "longestReady": "7.95",
+   "allThreeReady": "75 of 85",
+   "ms": 4129
+  },
+  "4567": {
+   "sig": "4567",
+   "states": 85,
+   "allThree": 72,
+   "longest": 8.3868,
+   "longestAt": "k=4567&p=01a.a23&c=0.81568_-0.25_1",
+   "notAll": [
+    {
+     "state": "k=4567&p=01a.a23&c=0.6_-0.5_1",
+     "found": [
+      [
+       0,
+       0.6
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=4567&p=01a.a23&c=0.6_-0.25_1",
+     "found": [
+      [
+       0,
+       0.6
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=4567&p=01a.a23&c=0.6_0_1",
+     "found": [
+      [
+       0,
+       0.6
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=4567&p=01a.a23&c=0.6_0.25_1",
+     "found": [
+      [
+       0,
+       0.6
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=4567&p=01a.a23&c=0.6_0.5_1",
+     "found": [
+      [
+       0,
+       0.6
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=4567&p=01a.a23&c=0.69958_-0.5_1",
+     "found": [
+      [
+       0,
+       0.7
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=4567&p=01a.a23&c=0.69958_-0.25_1",
+     "found": [
+      [
+       0,
+       0.7
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=4567&p=01a.a23&c=0.69958_0_1",
+     "found": [
+      [
+       0,
+       0.7
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=4567&p=01a.a23&c=0.69958_0.25_1",
+     "found": [
+      [
+       0,
+       0.7
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=4567&p=01a.a23&c=0.69958_0.5_1",
+     "found": [
+      [
+       0,
+       0.7
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=4567&p=01a.a23&c=0.81568_-0.5_1",
+     "found": [
+      [
+       0,
+       0.816
+      ],
+      [
+       1,
+       8.365
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=4567&p=01a.a23&c=0.81568_0_1",
+     "found": [
+      [
+       0,
+       0.816
+      ],
+      [
+       2,
+       8.365
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=4567&p=01a.a23&c=0.81568_0.5_1",
+     "found": [
+      [
+       0,
+       0.816
+      ],
+      [
+       1,
+       8.365
+      ]
+     ],
+     "why": null
+    }
+   ],
+   "incomplete": 0,
+   "capped": 0,
+   "radii": {
+    "4.3": 72
+   },
+   "least": {
+    "page": 2.85529,
+    "full": 1.58291,
+    "pageReady": "2.86",
+    "fullReady": "1.58"
+   },
+   "at": {
+    "page": {
+     "state": "k=4567&p=01a.a23&c=6.00363_0_1",
+     "lens": [
+      1.5038,
+      6.0036,
+      6.3074
+     ],
+     "wide": 0.8749,
+     "triangle": {
+      "lens": [
+       1.5038,
+       6.0036,
+       6.3074
+      ],
+      "sides": [
+       0.3341,
+       1.4196,
+       1.4852
+      ]
+     }
+    },
+    "full": {
+     "state": "k=4567&p=01a.a23&c=0.81568_-0.25_1",
+     "lens": [
+      0.8157,
+      8.3867,
+      8.3868
+     ],
+     "wide": 0.4746,
+     "triangle": {
+      "lens": [
+       0.8157,
+       8.3867,
+       8.3868
+      ],
+      "sides": [
+       0.1914,
+       2.1069,
+       2.1065
+      ]
+     }
+    }
+   },
+   "firstOrder": {
+    "page": 3.03252,
+    "full": 1.66255
+   },
+   "longestReady": "8.39",
+   "allThreeReady": "72 of 85",
+   "ms": 3758
+  },
+  "9999": {
+   "sig": "9999",
+   "states": 85,
+   "allThree": 65,
+   "longest": 8.3249,
+   "longestAt": "k=9999&p=01a.a23&c=0.95105_-0.25_1",
+   "notAll": [
+    {
+     "state": "k=9999&p=01a.a23&c=0.6_-0.5_1",
+     "found": [
+      [
+       0,
+       0.6
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=9999&p=01a.a23&c=0.6_-0.25_1",
+     "found": [
+      [
+       0,
+       0.6
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=9999&p=01a.a23&c=0.6_0_1",
+     "found": [
+      [
+       0,
+       0.6
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=9999&p=01a.a23&c=0.6_0.25_1",
+     "found": [
+      [
+       0,
+       0.6
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=9999&p=01a.a23&c=0.6_0.5_1",
+     "found": [
+      [
+       0,
+       0.6
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=9999&p=01a.a23&c=0.69958_-0.5_1",
+     "found": [
+      [
+       0,
+       0.7
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=9999&p=01a.a23&c=0.69958_-0.25_1",
+     "found": [
+      [
+       0,
+       0.7
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=9999&p=01a.a23&c=0.69958_0_1",
+     "found": [
+      [
+       0,
+       0.7
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=9999&p=01a.a23&c=0.69958_0.25_1",
+     "found": [
+      [
+       0,
+       0.7
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=9999&p=01a.a23&c=0.69958_0.5_1",
+     "found": [
+      [
+       0,
+       0.7
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=9999&p=01a.a23&c=0.81568_-0.5_1",
+     "found": [
+      [
+       0,
+       0.816
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=9999&p=01a.a23&c=0.81568_-0.25_1",
+     "found": [
+      [
+       0,
+       0.816
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=9999&p=01a.a23&c=0.81568_0_1",
+     "found": [
+      [
+       0,
+       0.816
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=9999&p=01a.a23&c=0.81568_0.25_1",
+     "found": [
+      [
+       0,
+       0.816
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=9999&p=01a.a23&c=0.81568_0.5_1",
+     "found": [
+      [
+       0,
+       0.816
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=9999&p=01a.a23&c=0.95105_-0.5_1",
+     "found": [
+      [
+       0,
+       0.951
+      ],
+      [
+       1,
+       8.296
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=9999&p=01a.a23&c=0.95105_0_1",
+     "found": [
+      [
+       0,
+       0.951
+      ],
+      [
+       2,
+       8.296
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=9999&p=01a.a23&c=0.95105_0.5_1",
+     "found": [
+      [
+       0,
+       0.951
+      ],
+      [
+       1,
+       8.296
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=9999&p=01a.a23&c=7_-0.5_1",
+     "found": [],
+     "why": "shortestPerType: no class of 9999 parts its point features two and two (use 'window' or a number)"
+    },
+    {
+     "state": "k=9999&p=01a.a23&c=7_0.5_1",
+     "found": [],
+     "why": "shortestPerType: no class of 9999 parts its point features two and two (use 'window' or a number)"
+    }
+   ],
+   "incomplete": 0,
+   "capped": 0,
+   "radii": {
+    "4.3": 65
+   },
+   "least": {
+    "page": 3.06052,
+    "full": 1.92358,
+    "pageReady": "3.06",
+    "fullReady": "1.92"
+   },
+   "at": {
+    "page": {
+     "state": "k=9999&p=01a.a23&c=6.00363_-0.5_1",
+     "lens": [
+      1.7109,
+      6.0036,
+      6.3925
+     ],
+     "wide": 0.9954,
+     "triangle": {
+      "lens": [
+       1.7109,
+       6.0036,
+       6.3925
+      ],
+      "sides": [
+       0.4277,
+       1.5009,
+       1.5981
+      ]
+     }
+    },
+    "full": {
+     "state": "k=9999&p=01a.a23&c=0.95105_-0.25_1",
+     "lens": [
+      0.9511,
+      8.3249,
+      8.3249
+     ],
+     "wide": 0.5533,
+     "triangle": {
+      "lens": [
+       0.9511,
+       8.3249,
+       8.3249
+      ],
+      "sides": [
+       0.2378,
+       2.0812,
+       2.0812
+      ]
+     }
+    }
+   },
+   "firstOrder": {
+    "page": 3.31069,
+    "full": 2.04134
+   },
+   "longestReady": "8.32",
+   "allThreeReady": "65 of 85",
+   "ms": 4102
+  },
+  "iiii": {
+   "sig": "iiii",
+   "states": 85,
+   "allThree": 65,
+   "longest": 8.0872,
+   "longestAt": "k=iiii&p=01a.a23&c=1.10889_-0.5_1",
+   "notAll": [
+    {
+     "state": "k=iiii&p=01a.a23&c=0.6_-0.5_1",
+     "found": [
+      [
+       0,
+       0.6
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=iiii&p=01a.a23&c=0.6_-0.25_1",
+     "found": [
+      [
+       0,
+       0.6
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=iiii&p=01a.a23&c=0.6_0_1",
+     "found": [
+      [
+       0,
+       0.6
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=iiii&p=01a.a23&c=0.6_0.25_1",
+     "found": [
+      [
+       0,
+       0.6
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=iiii&p=01a.a23&c=0.6_0.5_1",
+     "found": [
+      [
+       0,
+       0.6
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=iiii&p=01a.a23&c=0.69958_-0.5_1",
+     "found": [
+      [
+       0,
+       0.7
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=iiii&p=01a.a23&c=0.69958_-0.25_1",
+     "found": [
+      [
+       0,
+       0.7
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=iiii&p=01a.a23&c=0.69958_0_1",
+     "found": [
+      [
+       0,
+       0.7
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=iiii&p=01a.a23&c=0.69958_0.25_1",
+     "found": [
+      [
+       0,
+       0.7
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=iiii&p=01a.a23&c=0.69958_0.5_1",
+     "found": [
+      [
+       0,
+       0.7
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=iiii&p=01a.a23&c=0.81568_-0.5_1",
+     "found": [
+      [
+       0,
+       0.816
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=iiii&p=01a.a23&c=0.81568_-0.25_1",
+     "found": [
+      [
+       0,
+       0.816
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=iiii&p=01a.a23&c=0.81568_0_1",
+     "found": [
+      [
+       0,
+       0.816
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=iiii&p=01a.a23&c=0.81568_0.25_1",
+     "found": [
+      [
+       0,
+       0.816
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=iiii&p=01a.a23&c=0.81568_0.5_1",
+     "found": [
+      [
+       0,
+       0.816
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=iiii&p=01a.a23&c=0.95105_-0.5_1",
+     "found": [
+      [
+       0,
+       0.951
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=iiii&p=01a.a23&c=0.95105_-0.25_1",
+     "found": [
+      [
+       0,
+       0.951
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=iiii&p=01a.a23&c=0.95105_0_1",
+     "found": [
+      [
+       0,
+       0.951
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=iiii&p=01a.a23&c=0.95105_0.25_1",
+     "found": [
+      [
+       0,
+       0.951
+      ]
+     ],
+     "why": null
+    },
+    {
+     "state": "k=iiii&p=01a.a23&c=0.95105_0.5_1",
+     "found": [
+      [
+       0,
+       0.951
+      ]
+     ],
+     "why": null
+    }
+   ],
+   "incomplete": 0,
+   "capped": 0,
+   "radii": {
+    "4.3": 65
+   },
+   "least": {
+    "page": 3.11343,
+    "full": 2.1779,
+    "pageReady": "3.11",
+    "fullReady": "2.18"
+   },
+   "at": {
+    "page": {
+     "state": "k=iiii&p=01a.a23&c=1.75768_0_1",
+     "lens": [
+      1.7577,
+      6.1254,
+      6.5329
+     ],
+     "wide": 1,
+     "triangle": {
+      "lens": [
+       1.7577,
+       6.1254,
+       6.5329
+      ],
+      "sides": [
+       0.4394,
+       1.5314,
+       1.6332
+      ]
+     }
+    },
+    "full": {
+     "state": "k=iiii&p=01a.a23&c=1.10889_0_1",
+     "lens": [
+      1.1089,
+      7.9298,
+      8.0872
+     ],
+     "wide": 0.6452,
+     "triangle": {
+      "lens": [
+       1.1089,
+       7.9298,
+       8.0872
+      ],
+      "sides": [
+       0.2772,
+       1.9825,
+       2.0218
+      ]
+     }
+    }
+   },
+   "firstOrder": {
+    "page": 3.37908,
+    "full": 2.32756
+   },
+   "longestReady": "8.09",
+   "allThreeReady": "65 of 85",
+   "ms": 3912
+  }
+ },
+ "old": {
+  "source": "RES/results/orchestrator-scouting.md section 2 (node three-always.mjs <sig> 16 4; every band at 0.055; the window of the picture and the first-order formula)",
+  "rows": {
+   "2223": {
+    "allThree": 76,
+    "longest": 4.43,
+    "least": 2.41
+   },
+   "2345": {
+    "allThree": 82,
+    "longest": 7.24,
+    "least": 0.15
+   },
+   "3333": {
+    "allThree": 82,
+    "longest": 7.71,
+    "least": 2.53
+   },
+   "3344": {
+    "allThree": 82,
+    "longest": 8.38,
+    "least": 2.33
+   },
+   "3457": {
+    "allThree": 72,
+    "longest": 7.95,
+    "least": 2.41
+   },
+   "4567": {
+    "allThree": 69,
+    "longest": 8.39,
+    "least": 3.26
+   },
+   "9999": {
+    "allThree": 42,
+    "longest": 7.31,
+    "least": 4.25
+   }
+  }
+ },
+ "compare": {
+  "oldSideCut": 1.3,
+  "fullLeastBeyondOldCut": [
+   [
+    "3333",
+    1.927
+   ],
+   [
+    "3344",
+    1.927
+   ],
+   [
+    "3457",
+    1.991
+   ],
+   [
+    "4567",
+    2.107
+   ],
+   [
+    "9999",
+    2.081
+   ],
+   [
+    "2223",
+    2.214
+   ],
+   [
+    "iiii",
+    2.022
+   ]
+  ],
+  "pageLeastBeyondOldCut": [
+   [
+    "4567",
+    1.485
+   ],
+   [
+    "9999",
+    1.598
+   ],
+   [
+    "iiii",
+    1.633
+   ]
+  ],
+  "overlapFull": [
+   "2223",
+   "2345"
+  ],
+  "overlapPage": [
+   "2345"
+  ]
+ }
+}

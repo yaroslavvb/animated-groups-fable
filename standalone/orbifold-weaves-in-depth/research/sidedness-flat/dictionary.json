@@ -1,0 +1,2765 @@
+{
+ "groups": [
+  {
+   "number": 1,
+   "hm": "p1",
+   "orbifold": "o",
+   "order_mod": 4,
+   "features": [
+    "translation (1, 0)",
+    "translation (0, 1)"
+   ],
+   "kinds": [
+    [
+     "translation"
+    ],
+    [
+     "translation"
+    ]
+   ],
+   "characters": [
+    {
+     "eps": [
+      1,
+      1
+     ],
+     "layer": 1,
+     "symbol": "p1",
+     "trivial": true,
+     "chiral": true,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 1,
+      "hm": "p1",
+      "orbifold": "o"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      1
+     ],
+     "layer": 5,
+     "symbol": "p11a",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 1,
+      "hm": "p1",
+      "orbifold": "o"
+     }
+    },
+    {
+     "eps": [
+      1,
+      -1
+     ],
+     "layer": 5,
+     "symbol": "p11a",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 1,
+      "hm": "p1",
+      "orbifold": "o"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      -1
+     ],
+     "layer": 5,
+     "symbol": "p11a",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 1,
+      "hm": "p1",
+      "orbifold": "o"
+     }
+    }
+   ]
+  },
+  {
+   "number": 2,
+   "hm": "p2",
+   "orbifold": "2222",
+   "order_mod": 8,
+   "features": [
+    "2-fold centre at (0, 0) (1 per cell)",
+    "2-fold centre at (0, 1/2) (1 per cell)",
+    "2-fold centre at (1/2, 0) (1 per cell)",
+    "2-fold centre at (1/2, 1/2) (1 per cell)",
+    "translation (1, 0)",
+    "translation (0, 1)"
+   ],
+   "kinds": [
+    [
+     "centre",
+     2
+    ],
+    [
+     "centre",
+     2
+    ],
+    [
+     "centre",
+     2
+    ],
+    [
+     "centre",
+     2
+    ],
+    [
+     "translation"
+    ],
+    [
+     "translation"
+    ]
+   ],
+   "characters": [
+    {
+     "eps": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     "layer": 3,
+     "symbol": "p112",
+     "trivial": true,
+     "chiral": true,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 2,
+      "hm": "p2",
+      "orbifold": "2222"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      -1,
+      -1,
+      -1,
+      1,
+      1
+     ],
+     "layer": 2,
+     "symbol": "p-1",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 1,
+      "hm": "p1",
+      "orbifold": "o"
+     }
+    },
+    {
+     "eps": [
+      1,
+      1,
+      -1,
+      -1,
+      -1,
+      1
+     ],
+     "layer": 7,
+     "symbol": "p112/a",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 2,
+      "hm": "p2",
+      "orbifold": "2222"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      -1,
+      1,
+      1,
+      -1,
+      1
+     ],
+     "layer": 7,
+     "symbol": "p112/a",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 2,
+      "hm": "p2",
+      "orbifold": "2222"
+     }
+    },
+    {
+     "eps": [
+      1,
+      -1,
+      1,
+      -1,
+      1,
+      -1
+     ],
+     "layer": 7,
+     "symbol": "p112/a",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 2,
+      "hm": "p2",
+      "orbifold": "2222"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      1,
+      -1,
+      1,
+      1,
+      -1
+     ],
+     "layer": 7,
+     "symbol": "p112/a",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 2,
+      "hm": "p2",
+      "orbifold": "2222"
+     }
+    },
+    {
+     "eps": [
+      1,
+      -1,
+      -1,
+      1,
+      -1,
+      -1
+     ],
+     "layer": 7,
+     "symbol": "p112/a",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 2,
+      "hm": "p2",
+      "orbifold": "2222"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      1,
+      1,
+      -1,
+      -1,
+      -1
+     ],
+     "layer": 7,
+     "symbol": "p112/a",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 2,
+      "hm": "p2",
+      "orbifold": "2222"
+     }
+    }
+   ]
+  },
+  {
+   "number": 3,
+   "hm": "pm",
+   "orbifold": "**",
+   "order_mod": 8,
+   "features": [
+    "mirror along (0, 1) through (0, 0)",
+    "mirror along (0, 1) through (1/2, 0)",
+    "translation (1, 0)",
+    "translation (0, 1)"
+   ],
+   "kinds": [
+    [
+     "mirror"
+    ],
+    [
+     "mirror"
+    ],
+    [
+     "translation"
+    ],
+    [
+     "translation"
+    ]
+   ],
+   "characters": [
+    {
+     "eps": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "layer": 11,
+     "symbol": "pm11",
+     "trivial": true,
+     "chiral": false,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 3,
+      "hm": "pm",
+      "orbifold": "**"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      -1,
+      1,
+      1
+     ],
+     "layer": 8,
+     "symbol": "p211",
+     "trivial": false,
+     "chiral": true,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 1,
+      "hm": "p1",
+      "orbifold": "o"
+     }
+    },
+    {
+     "eps": [
+      1,
+      -1,
+      -1,
+      1
+     ],
+     "layer": 31,
+     "symbol": "pm2a",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 3,
+      "hm": "pm",
+      "orbifold": "**"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      1,
+      -1,
+      1
+     ],
+     "layer": 31,
+     "symbol": "pm2a",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 3,
+      "hm": "pm",
+      "orbifold": "**"
+     }
+    },
+    {
+     "eps": [
+      1,
+      1,
+      1,
+      -1
+     ],
+     "layer": 28,
+     "symbol": "pm2_1b",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 3,
+      "hm": "pm",
+      "orbifold": "**"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      -1,
+      1,
+      -1
+     ],
+     "layer": 30,
+     "symbol": "pb2b",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 4,
+      "hm": "pg",
+      "orbifold": "xx"
+     }
+    },
+    {
+     "eps": [
+      1,
+      -1,
+      -1,
+      -1
+     ],
+     "layer": 36,
+     "symbol": "cm2e",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 5,
+      "hm": "cm",
+      "orbifold": "*x"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      1,
+      -1,
+      -1
+     ],
+     "layer": 36,
+     "symbol": "cm2e",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 5,
+      "hm": "cm",
+      "orbifold": "*x"
+     }
+    }
+   ]
+  },
+  {
+   "number": 4,
+   "hm": "pg",
+   "orbifold": "xx",
+   "order_mod": 8,
+   "features": [
+    "glide (0, -1/2), axis through (0, 0)",
+    "glide (0, -1/2), axis through (1/2, 0)",
+    "translation (1, 0)",
+    "translation (0, 1)"
+   ],
+   "kinds": [
+    [
+     "glide"
+    ],
+    [
+     "glide"
+    ],
+    [
+     "translation"
+    ],
+    [
+     "translation"
+    ]
+   ],
+   "characters": [
+    {
+     "eps": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "layer": 12,
+     "symbol": "pb11",
+     "trivial": true,
+     "chiral": false,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 4,
+      "hm": "pg",
+      "orbifold": "xx"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      -1,
+      1,
+      1
+     ],
+     "layer": 9,
+     "symbol": "p2_111",
+     "trivial": false,
+     "chiral": true,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 1,
+      "hm": "p1",
+      "orbifold": "o"
+     }
+    },
+    {
+     "eps": [
+      1,
+      -1,
+      -1,
+      1
+     ],
+     "layer": 33,
+     "symbol": "pb2_1a",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 4,
+      "hm": "pg",
+      "orbifold": "xx"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      1,
+      -1,
+      1
+     ],
+     "layer": 33,
+     "symbol": "pb2_1a",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 4,
+      "hm": "pg",
+      "orbifold": "xx"
+     }
+    }
+   ]
+  },
+  {
+   "number": 5,
+   "hm": "cm",
+   "orbifold": "*x",
+   "order_mod": 16,
+   "features": [
+    "mirror along (0, 1) through (0, 0)",
+    "glide (0, -1/2), axis through (3/4, 0)",
+    "translation (1/2, 1/2)",
+    "translation (-1/2, 1/2)"
+   ],
+   "kinds": [
+    [
+     "mirror"
+    ],
+    [
+     "glide"
+    ],
+    [
+     "translation"
+    ],
+    [
+     "translation"
+    ]
+   ],
+   "characters": [
+    {
+     "eps": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "layer": 13,
+     "symbol": "cm11",
+     "trivial": true,
+     "chiral": false,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 5,
+      "hm": "cm",
+      "orbifold": "*x"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      -1,
+      1,
+      1
+     ],
+     "layer": 10,
+     "symbol": "c211",
+     "trivial": false,
+     "chiral": true,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 1,
+      "hm": "p1",
+      "orbifold": "o"
+     }
+    },
+    {
+     "eps": [
+      1,
+      -1,
+      -1,
+      -1
+     ],
+     "layer": 32,
+     "symbol": "pm2_1n",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 3,
+      "hm": "pm",
+      "orbifold": "**"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      1,
+      -1,
+      -1
+     ],
+     "layer": 34,
+     "symbol": "pb2n",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 4,
+      "hm": "pg",
+      "orbifold": "xx"
+     }
+    }
+   ]
+  },
+  {
+   "number": 6,
+   "hm": "p2mm",
+   "orbifold": "*2222",
+   "order_mod": 16,
+   "features": [
+    "2-fold centre at (0, 0) (1 per cell)",
+    "2-fold centre at (0, 1/2) (1 per cell)",
+    "2-fold centre at (1/2, 0) (1 per cell)",
+    "2-fold centre at (1/2, 1/2) (1 per cell)",
+    "mirror along (0, 1) through (0, 0)",
+    "mirror along (0, 1) through (1/2, 0)",
+    "mirror along (1, 0) through (0, 0)",
+    "mirror along (1, 0) through (0, 1/2)",
+    "translation (1, 0)",
+    "translation (0, 1)"
+   ],
+   "kinds": [
+    [
+     "centre",
+     2
+    ],
+    [
+     "centre",
+     2
+    ],
+    [
+     "centre",
+     2
+    ],
+    [
+     "centre",
+     2
+    ],
+    [
+     "mirror"
+    ],
+    [
+     "mirror"
+    ],
+    [
+     "mirror"
+    ],
+    [
+     "mirror"
+    ],
+    [
+     "translation"
+    ],
+    [
+     "translation"
+    ]
+   ],
+   "characters": [
+    {
+     "eps": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     "layer": 23,
+     "symbol": "pmm2",
+     "trivial": true,
+     "chiral": false,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 6,
+      "hm": "p2mm",
+      "orbifold": "*2222"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      -1,
+      -1,
+      -1,
+      1,
+      1,
+      -1,
+      -1,
+      1,
+      1
+     ],
+     "layer": 14,
+     "symbol": "p2/m11",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 3,
+      "hm": "pm",
+      "orbifold": "**"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      1,
+      1,
+      1,
+      1
+     ],
+     "layer": 14,
+     "symbol": "p2/m11",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 3,
+      "hm": "pm",
+      "orbifold": "**"
+     }
+    },
+    {
+     "eps": [
+      1,
+      1,
+      1,
+      1,
+      -1,
+      -1,
+      -1,
+      -1,
+      1,
+      1
+     ],
+     "layer": 19,
+     "symbol": "p222",
+     "trivial": false,
+     "chiral": true,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 2,
+      "hm": "p2",
+      "orbifold": "2222"
+     }
+    },
+    {
+     "eps": [
+      1,
+      1,
+      -1,
+      -1,
+      1,
+      -1,
+      1,
+      1,
+      -1,
+      1
+     ],
+     "layer": 41,
+     "symbol": "pmma",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 6,
+      "hm": "p2mm",
+      "orbifold": "*2222"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      -1,
+      1,
+      1,
+      1,
+      -1,
+      -1,
+      -1,
+      -1,
+      1
+     ],
+     "layer": 38,
+     "symbol": "pmaa",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 7,
+      "hm": "p2mg",
+      "orbifold": "22*"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      -1,
+      1,
+      1,
+      -1,
+      1,
+      1,
+      1,
+      -1,
+      1
+     ],
+     "layer": 41,
+     "symbol": "pmma",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 6,
+      "hm": "p2mm",
+      "orbifold": "*2222"
+     }
+    },
+    {
+     "eps": [
+      1,
+      1,
+      -1,
+      -1,
+      -1,
+      1,
+      -1,
+      -1,
+      -1,
+      1
+     ],
+     "layer": 38,
+     "symbol": "pmaa",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 7,
+      "hm": "p2mg",
+      "orbifold": "22*"
+     }
+    },
+    {
+     "eps": [
+      1,
+      -1,
+      1,
+      -1,
+      1,
+      1,
+      1,
+      -1,
+      1,
+      -1
+     ],
+     "layer": 41,
+     "symbol": "pmma",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 6,
+      "hm": "p2mm",
+      "orbifold": "*2222"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      1,
+      -1,
+      1,
+      1,
+      1,
+      -1,
+      1,
+      1,
+      -1
+     ],
+     "layer": 41,
+     "symbol": "pmma",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 6,
+      "hm": "p2mm",
+      "orbifold": "*2222"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      1,
+      -1,
+      1,
+      -1,
+      -1,
+      1,
+      -1,
+      1,
+      -1
+     ],
+     "layer": 38,
+     "symbol": "pmaa",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 7,
+      "hm": "p2mg",
+      "orbifold": "22*"
+     }
+    },
+    {
+     "eps": [
+      1,
+      -1,
+      1,
+      -1,
+      -1,
+      -1,
+      -1,
+      1,
+      1,
+      -1
+     ],
+     "layer": 38,
+     "symbol": "pmaa",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 7,
+      "hm": "p2mg",
+      "orbifold": "22*"
+     }
+    },
+    {
+     "eps": [
+      1,
+      -1,
+      -1,
+      1,
+      1,
+      -1,
+      1,
+      -1,
+      -1,
+      -1
+     ],
+     "layer": 48,
+     "symbol": "cmme",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 9,
+      "hm": "c2mm",
+      "orbifold": "2*22"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      1,
+      1,
+      -1,
+      1,
+      -1,
+      -1,
+      1,
+      -1,
+      -1
+     ],
+     "layer": 48,
+     "symbol": "cmme",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 9,
+      "hm": "c2mm",
+      "orbifold": "2*22"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      1,
+      1,
+      -1,
+      -1,
+      1,
+      1,
+      -1,
+      -1,
+      -1
+     ],
+     "layer": 48,
+     "symbol": "cmme",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 9,
+      "hm": "c2mm",
+      "orbifold": "2*22"
+     }
+    },
+    {
+     "eps": [
+      1,
+      -1,
+      -1,
+      1,
+      -1,
+      1,
+      -1,
+      1,
+      -1,
+      -1
+     ],
+     "layer": 48,
+     "symbol": "cmme",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 9,
+      "hm": "c2mm",
+      "orbifold": "2*22"
+     }
+    }
+   ]
+  },
+  {
+   "number": 7,
+   "hm": "p2mg",
+   "orbifold": "22*",
+   "order_mod": 16,
+   "features": [
+    "2-fold centre at (0, 0) (2 per cell)",
+    "2-fold centre at (0, 1/2) (2 per cell)",
+    "mirror along (0, 1) through (3/4, 0)",
+    "glide (-1/2, 0), axis through (0, 0)",
+    "glide (-1/2, 0), axis through (0, 1/2)",
+    "translation (1, 0)",
+    "translation (0, 1)"
+   ],
+   "kinds": [
+    [
+     "centre",
+     2
+    ],
+    [
+     "centre",
+     2
+    ],
+    [
+     "mirror"
+    ],
+    [
+     "glide"
+    ],
+    [
+     "glide"
+    ],
+    [
+     "translation"
+    ],
+    [
+     "translation"
+    ]
+   ],
+   "characters": [
+    {
+     "eps": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     "layer": 24,
+     "symbol": "pma2",
+     "trivial": true,
+     "chiral": false,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 7,
+      "hm": "p2mg",
+      "orbifold": "22*"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      -1,
+      1,
+      -1,
+      -1,
+      1,
+      1
+     ],
+     "layer": 15,
+     "symbol": "p2_1/m11",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 3,
+      "hm": "pm",
+      "orbifold": "**"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      -1,
+      -1,
+      1,
+      1,
+      1,
+      1
+     ],
+     "layer": 16,
+     "symbol": "p2/b11",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 4,
+      "hm": "pg",
+      "orbifold": "xx"
+     }
+    },
+    {
+     "eps": [
+      1,
+      1,
+      -1,
+      -1,
+      -1,
+      1,
+      1
+     ],
+     "layer": 20,
+     "symbol": "p2_122",
+     "trivial": false,
+     "chiral": true,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 2,
+      "hm": "p2",
+      "orbifold": "2222"
+     }
+    },
+    {
+     "eps": [
+      1,
+      -1,
+      1,
+      1,
+      -1,
+      1,
+      -1
+     ],
+     "layer": 45,
+     "symbol": "pbma",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 7,
+      "hm": "p2mg",
+      "orbifold": "22*"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      1,
+      1,
+      -1,
+      1,
+      1,
+      -1
+     ],
+     "layer": 45,
+     "symbol": "pbma",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 7,
+      "hm": "p2mg",
+      "orbifold": "22*"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      1,
+      -1,
+      1,
+      -1,
+      1,
+      -1
+     ],
+     "layer": 43,
+     "symbol": "pbaa",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 8,
+      "hm": "p2gg",
+      "orbifold": "22x"
+     }
+    },
+    {
+     "eps": [
+      1,
+      -1,
+      -1,
+      -1,
+      1,
+      1,
+      -1
+     ],
+     "layer": 43,
+     "symbol": "pbaa",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 8,
+      "hm": "p2gg",
+      "orbifold": "22x"
+     }
+    }
+   ]
+  },
+  {
+   "number": 8,
+   "hm": "p2gg",
+   "orbifold": "22x",
+   "order_mod": 16,
+   "features": [
+    "2-fold centre at (0, 0) (2 per cell)",
+    "2-fold centre at (0, 1/2) (2 per cell)",
+    "glide (0, -1/2), axis through (3/4, 0)",
+    "glide (-1/2, 0), axis through (0, 1/4)",
+    "translation (1, 0)",
+    "translation (0, 1)"
+   ],
+   "kinds": [
+    [
+     "centre",
+     2
+    ],
+    [
+     "centre",
+     2
+    ],
+    [
+     "glide"
+    ],
+    [
+     "glide"
+    ],
+    [
+     "translation"
+    ],
+    [
+     "translation"
+    ]
+   ],
+   "characters": [
+    {
+     "eps": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     "layer": 25,
+     "symbol": "pba2",
+     "trivial": true,
+     "chiral": false,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 8,
+      "hm": "p2gg",
+      "orbifold": "22x"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      -1,
+      1,
+      -1,
+      1,
+      1
+     ],
+     "layer": 17,
+     "symbol": "p2_1/b11",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 4,
+      "hm": "pg",
+      "orbifold": "xx"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      -1,
+      -1,
+      1,
+      1,
+      1
+     ],
+     "layer": 17,
+     "symbol": "p2_1/b11",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 4,
+      "hm": "pg",
+      "orbifold": "xx"
+     }
+    },
+    {
+     "eps": [
+      1,
+      1,
+      -1,
+      -1,
+      1,
+      1
+     ],
+     "layer": 21,
+     "symbol": "p2_12_12",
+     "trivial": false,
+     "chiral": true,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 2,
+      "hm": "p2",
+      "orbifold": "2222"
+     }
+    }
+   ]
+  },
+  {
+   "number": 9,
+   "hm": "c2mm",
+   "orbifold": "2*22",
+   "order_mod": 32,
+   "features": [
+    "2-fold centre at (0, 0) (1 per cell)",
+    "2-fold centre at (0, 1/2) (1 per cell)",
+    "2-fold centre at (1/4, 1/4) (2 per cell)",
+    "mirror along (0, 1) through (0, 0)",
+    "mirror along (1, 0) through (0, 0)",
+    "glide (0, -1/2), axis through (3/4, 0)",
+    "glide (-1/2, 0), axis through (0, 1/4)",
+    "translation (1/2, 1/2)",
+    "translation (-1/2, 1/2)"
+   ],
+   "kinds": [
+    [
+     "centre",
+     2
+    ],
+    [
+     "centre",
+     2
+    ],
+    [
+     "centre",
+     2
+    ],
+    [
+     "mirror"
+    ],
+    [
+     "mirror"
+    ],
+    [
+     "glide"
+    ],
+    [
+     "glide"
+    ],
+    [
+     "translation"
+    ],
+    [
+     "translation"
+    ]
+   ],
+   "characters": [
+    {
+     "eps": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     "layer": 26,
+     "symbol": "cmm2",
+     "trivial": true,
+     "chiral": false,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 9,
+      "hm": "c2mm",
+      "orbifold": "2*22"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      -1,
+      -1,
+      1,
+      -1,
+      1,
+      -1,
+      1,
+      1
+     ],
+     "layer": 18,
+     "symbol": "c2/m11",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 5,
+      "hm": "cm",
+      "orbifold": "*x"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      -1,
+      -1,
+      -1,
+      1,
+      -1,
+      1,
+      1,
+      1
+     ],
+     "layer": 18,
+     "symbol": "c2/m11",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 5,
+      "hm": "cm",
+      "orbifold": "*x"
+     }
+    },
+    {
+     "eps": [
+      1,
+      1,
+      1,
+      -1,
+      -1,
+      -1,
+      -1,
+      1,
+      1
+     ],
+     "layer": 22,
+     "symbol": "c222",
+     "trivial": false,
+     "chiral": true,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 2,
+      "hm": "p2",
+      "orbifold": "2222"
+     }
+    },
+    {
+     "eps": [
+      1,
+      1,
+      -1,
+      1,
+      1,
+      -1,
+      -1,
+      -1,
+      -1
+     ],
+     "layer": 46,
+     "symbol": "pmmn",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 6,
+      "hm": "p2mm",
+      "orbifold": "*2222"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      -1,
+      1,
+      1,
+      -1,
+      -1,
+      1,
+      -1,
+      -1
+     ],
+     "layer": 42,
+     "symbol": "pman",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 7,
+      "hm": "p2mg",
+      "orbifold": "22*"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      -1,
+      1,
+      -1,
+      1,
+      1,
+      -1,
+      -1,
+      -1
+     ],
+     "layer": 42,
+     "symbol": "pman",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 7,
+      "hm": "p2mg",
+      "orbifold": "22*"
+     }
+    },
+    {
+     "eps": [
+      1,
+      1,
+      -1,
+      -1,
+      -1,
+      1,
+      1,
+      -1,
+      -1
+     ],
+     "layer": 39,
+     "symbol": "pban",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 8,
+      "hm": "p2gg",
+      "orbifold": "22x"
+     }
+    }
+   ]
+  },
+  {
+   "number": 10,
+   "hm": "p4",
+   "orbifold": "442",
+   "order_mod": 16,
+   "features": [
+    "4-fold centre at (0, 0) (1 per cell)",
+    "4-fold centre at (1/2, 1/2) (1 per cell)",
+    "2-fold centre at (0, 1/2) (2 per cell)",
+    "translation (1, 0)",
+    "translation (0, 1)"
+   ],
+   "kinds": [
+    [
+     "centre",
+     4
+    ],
+    [
+     "centre",
+     4
+    ],
+    [
+     "centre",
+     2
+    ],
+    [
+     "translation"
+    ],
+    [
+     "translation"
+    ]
+   ],
+   "characters": [
+    {
+     "eps": [
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     "layer": 49,
+     "symbol": "p4",
+     "trivial": true,
+     "chiral": true,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 10,
+      "hm": "p4",
+      "orbifold": "442"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      -1,
+      1,
+      1,
+      1
+     ],
+     "layer": 50,
+     "symbol": "p-4",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 2,
+      "hm": "p2",
+      "orbifold": "2222"
+     }
+    },
+    {
+     "eps": [
+      1,
+      -1,
+      -1,
+      -1,
+      -1
+     ],
+     "layer": 52,
+     "symbol": "p4/n",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 10,
+      "hm": "p4",
+      "orbifold": "442"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      1,
+      -1,
+      -1,
+      -1
+     ],
+     "layer": 52,
+     "symbol": "p4/n",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 10,
+      "hm": "p4",
+      "orbifold": "442"
+     }
+    }
+   ]
+  },
+  {
+   "number": 11,
+   "hm": "p4mm",
+   "orbifold": "*442",
+   "order_mod": 32,
+   "features": [
+    "4-fold centre at (0, 0) (1 per cell)",
+    "4-fold centre at (1/2, 1/2) (1 per cell)",
+    "2-fold centre at (0, 1/2) (2 per cell)",
+    "mirror along (0, 1) through (0, 0)",
+    "mirror along (0, 1) through (1/2, 0)",
+    "mirror along (1, -1) through (0, 0)",
+    "glide (-1/2, 1/2), axis through (1/4, 1/4)",
+    "translation (0, 1)",
+    "translation (-1, 0)"
+   ],
+   "kinds": [
+    [
+     "centre",
+     4
+    ],
+    [
+     "centre",
+     4
+    ],
+    [
+     "centre",
+     2
+    ],
+    [
+     "mirror"
+    ],
+    [
+     "mirror"
+    ],
+    [
+     "mirror"
+    ],
+    [
+     "glide"
+    ],
+    [
+     "translation"
+    ],
+    [
+     "translation"
+    ]
+   ],
+   "characters": [
+    {
+     "eps": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     "layer": 55,
+     "symbol": "p4mm",
+     "trivial": true,
+     "chiral": false,
+     "turning_translation": false,
+     "not_alternating_because": [
+      "both classes of mirrors through a 4-fold centre would be strands"
+     ],
+     "kernel": {
+      "number": 11,
+      "hm": "p4mm",
+      "orbifold": "*442"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      -1,
+      1,
+      1,
+      1,
+      -1,
+      -1,
+      1,
+      1
+     ],
+     "layer": 59,
+     "symbol": "p-4m2",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 6,
+      "hm": "p2mm",
+      "orbifold": "*2222"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      -1,
+      1,
+      -1,
+      -1,
+      1,
+      1,
+      1,
+      1
+     ],
+     "layer": 57,
+     "symbol": "p-42m",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 9,
+      "hm": "c2mm",
+      "orbifold": "2*22"
+     }
+    },
+    {
+     "eps": [
+      1,
+      1,
+      1,
+      -1,
+      -1,
+      -1,
+      -1,
+      1,
+      1
+     ],
+     "layer": 53,
+     "symbol": "p422",
+     "trivial": false,
+     "chiral": true,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 10,
+      "hm": "p4",
+      "orbifold": "442"
+     }
+    },
+    {
+     "eps": [
+      1,
+      -1,
+      -1,
+      1,
+      -1,
+      1,
+      -1,
+      -1,
+      -1
+     ],
+     "layer": 64,
+     "symbol": "p4/nmm",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [
+      "both classes of mirrors through a 4-fold centre would be strands"
+     ],
+     "kernel": {
+      "number": 11,
+      "hm": "p4mm",
+      "orbifold": "*442"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      1,
+      -1,
+      1,
+      -1,
+      -1,
+      1,
+      -1,
+      -1
+     ],
+     "layer": 62,
+     "symbol": "p4/nbm",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 12,
+      "hm": "p4gm",
+      "orbifold": "4*2"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      1,
+      -1,
+      -1,
+      1,
+      1,
+      -1,
+      -1,
+      -1
+     ],
+     "layer": 64,
+     "symbol": "p4/nmm",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [
+      "both classes of mirrors through a 4-fold centre would be strands"
+     ],
+     "kernel": {
+      "number": 11,
+      "hm": "p4mm",
+      "orbifold": "*442"
+     }
+    },
+    {
+     "eps": [
+      1,
+      -1,
+      -1,
+      -1,
+      1,
+      -1,
+      1,
+      -1,
+      -1
+     ],
+     "layer": 62,
+     "symbol": "p4/nbm",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": true,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 12,
+      "hm": "p4gm",
+      "orbifold": "4*2"
+     }
+    }
+   ]
+  },
+  {
+   "number": 12,
+   "hm": "p4gm",
+   "orbifold": "4*2",
+   "order_mod": 32,
+   "features": [
+    "4-fold centre at (0, 0) (2 per cell)",
+    "2-fold centre at (0, 1/2) (2 per cell)",
+    "mirror along (1, -1) through (1/4, 1/4)",
+    "glide (0, -1/2), axis through (3/4, 0)",
+    "glide (-1/2, 1/2), axis through (0, 0)",
+    "translation (0, 1)",
+    "translation (-1, 0)"
+   ],
+   "kinds": [
+    [
+     "centre",
+     4
+    ],
+    [
+     "centre",
+     2
+    ],
+    [
+     "mirror"
+    ],
+    [
+     "glide"
+    ],
+    [
+     "glide"
+    ],
+    [
+     "translation"
+    ],
+    [
+     "translation"
+    ]
+   ],
+   "characters": [
+    {
+     "eps": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     "layer": 56,
+     "symbol": "p4bm",
+     "trivial": true,
+     "chiral": false,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 12,
+      "hm": "p4gm",
+      "orbifold": "4*2"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      1,
+      -1,
+      1,
+      -1,
+      1,
+      1
+     ],
+     "layer": 60,
+     "symbol": "p-4b2",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 8,
+      "hm": "p2gg",
+      "orbifold": "22x"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      1,
+      1,
+      -1,
+      1,
+      1,
+      1
+     ],
+     "layer": 58,
+     "symbol": "p-42_1m",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 9,
+      "hm": "c2mm",
+      "orbifold": "2*22"
+     }
+    },
+    {
+     "eps": [
+      1,
+      1,
+      -1,
+      -1,
+      -1,
+      1,
+      1
+     ],
+     "layer": 54,
+     "symbol": "p42_12",
+     "trivial": false,
+     "chiral": true,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 10,
+      "hm": "p4",
+      "orbifold": "442"
+     }
+    }
+   ]
+  },
+  {
+   "number": 13,
+   "hm": "p3",
+   "orbifold": "333",
+   "order_mod": 12,
+   "features": [
+    "3-fold centre at (0, 0) (1 per cell)",
+    "3-fold centre at (1/3, 2/3) (1 per cell)",
+    "3-fold centre at (2/3, 1/3) (1 per cell)",
+    "translation (1, 0)",
+    "translation (0, 1)"
+   ],
+   "kinds": [
+    [
+     "centre",
+     3
+    ],
+    [
+     "centre",
+     3
+    ],
+    [
+     "centre",
+     3
+    ],
+    [
+     "translation"
+    ],
+    [
+     "translation"
+    ]
+   ],
+   "characters": [
+    {
+     "eps": [
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     "layer": 65,
+     "symbol": "p3",
+     "trivial": true,
+     "chiral": true,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 13,
+      "hm": "p3",
+      "orbifold": "333"
+     }
+    }
+   ]
+  },
+  {
+   "number": 14,
+   "hm": "p3m1",
+   "orbifold": "*333",
+   "order_mod": 24,
+   "features": [
+    "3-fold centre at (0, 0) (1 per cell)",
+    "3-fold centre at (1/3, 2/3) (1 per cell)",
+    "3-fold centre at (2/3, 1/3) (1 per cell)",
+    "mirror along (1, -1) through (0, 0)",
+    "glide (-1/2, 1/2), axis through (1/4, 1/4)",
+    "translation (1, 1)",
+    "translation (0, 1)"
+   ],
+   "kinds": [
+    [
+     "centre",
+     3
+    ],
+    [
+     "centre",
+     3
+    ],
+    [
+     "centre",
+     3
+    ],
+    [
+     "mirror"
+    ],
+    [
+     "glide"
+    ],
+    [
+     "translation"
+    ],
+    [
+     "translation"
+    ]
+   ],
+   "characters": [
+    {
+     "eps": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     "layer": 69,
+     "symbol": "p3m1",
+     "trivial": true,
+     "chiral": false,
+     "turning_translation": false,
+     "not_alternating_because": [
+      "a mirror through a 3- or 6-fold centre would be a strand"
+     ],
+     "kernel": {
+      "number": 14,
+      "hm": "p3m1",
+      "orbifold": "*333"
+     }
+    },
+    {
+     "eps": [
+      1,
+      1,
+      1,
+      -1,
+      -1,
+      1,
+      1
+     ],
+     "layer": 67,
+     "symbol": "p312",
+     "trivial": false,
+     "chiral": true,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 13,
+      "hm": "p3",
+      "orbifold": "333"
+     }
+    }
+   ]
+  },
+  {
+   "number": 15,
+   "hm": "p31m",
+   "orbifold": "3*3",
+   "order_mod": 24,
+   "features": [
+    "3-fold centre at (0, 0) (1 per cell)",
+    "3-fold centre at (1/3, 2/3) (2 per cell)",
+    "mirror along (0, 1) through (0, 0)",
+    "glide (0, -1/2), axis through (1/2, 3/4)",
+    "translation (1, 1)",
+    "translation (0, 1)"
+   ],
+   "kinds": [
+    [
+     "centre",
+     3
+    ],
+    [
+     "centre",
+     3
+    ],
+    [
+     "mirror"
+    ],
+    [
+     "glide"
+    ],
+    [
+     "translation"
+    ],
+    [
+     "translation"
+    ]
+   ],
+   "characters": [
+    {
+     "eps": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     "layer": 70,
+     "symbol": "p31m",
+     "trivial": true,
+     "chiral": false,
+     "turning_translation": false,
+     "not_alternating_because": [
+      "a mirror through a 3- or 6-fold centre would be a strand"
+     ],
+     "kernel": {
+      "number": 15,
+      "hm": "p31m",
+      "orbifold": "3*3"
+     }
+    },
+    {
+     "eps": [
+      1,
+      1,
+      -1,
+      -1,
+      1,
+      1
+     ],
+     "layer": 68,
+     "symbol": "p321",
+     "trivial": false,
+     "chiral": true,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 13,
+      "hm": "p3",
+      "orbifold": "333"
+     }
+    }
+   ]
+  },
+  {
+   "number": 16,
+   "hm": "p6",
+   "orbifold": "632",
+   "order_mod": 24,
+   "features": [
+    "6-fold centre at (0, 0) (1 per cell)",
+    "3-fold centre at (1/3, 2/3) (2 per cell)",
+    "2-fold centre at (0, 1/2) (3 per cell)",
+    "translation (1, 1)",
+    "translation (0, 1)"
+   ],
+   "kinds": [
+    [
+     "centre",
+     6
+    ],
+    [
+     "centre",
+     3
+    ],
+    [
+     "centre",
+     2
+    ],
+    [
+     "translation"
+    ],
+    [
+     "translation"
+    ]
+   ],
+   "characters": [
+    {
+     "eps": [
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     "layer": 73,
+     "symbol": "p6",
+     "trivial": true,
+     "chiral": true,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 16,
+      "hm": "p6",
+      "orbifold": "632"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      1,
+      -1,
+      1,
+      1
+     ],
+     "layer": 66,
+     "symbol": "p-3",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": false,
+     "not_alternating_because": [
+      "a 6-fold centre would turn the fabric over"
+     ],
+     "kernel": {
+      "number": 13,
+      "hm": "p3",
+      "orbifold": "333"
+     }
+    }
+   ]
+  },
+  {
+   "number": 17,
+   "hm": "p6mm",
+   "orbifold": "*632",
+   "order_mod": 48,
+   "features": [
+    "6-fold centre at (0, 0) (1 per cell)",
+    "3-fold centre at (1/3, 2/3) (2 per cell)",
+    "2-fold centre at (0, 1/2) (3 per cell)",
+    "mirror along (0, 1) through (0, 0)",
+    "mirror along (1, -1) through (0, 0)",
+    "glide (0, -1/2), axis through (1/2, 3/4)",
+    "glide (-1/2, 1/2), axis through (1/4, 1/4)",
+    "translation (1, 1)",
+    "translation (0, 1)"
+   ],
+   "kinds": [
+    [
+     "centre",
+     6
+    ],
+    [
+     "centre",
+     3
+    ],
+    [
+     "centre",
+     2
+    ],
+    [
+     "mirror"
+    ],
+    [
+     "mirror"
+    ],
+    [
+     "glide"
+    ],
+    [
+     "glide"
+    ],
+    [
+     "translation"
+    ],
+    [
+     "translation"
+    ]
+   ],
+   "characters": [
+    {
+     "eps": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     "layer": 77,
+     "symbol": "p6mm",
+     "trivial": true,
+     "chiral": false,
+     "turning_translation": false,
+     "not_alternating_because": [
+      "a mirror through a 3- or 6-fold centre would be a strand"
+     ],
+     "kernel": {
+      "number": 17,
+      "hm": "p6mm",
+      "orbifold": "*632"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      1,
+      -1,
+      1,
+      -1,
+      1,
+      -1,
+      1,
+      1
+     ],
+     "layer": 71,
+     "symbol": "p-31m",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": false,
+     "not_alternating_because": [
+      "a 6-fold centre would turn the fabric over",
+      "a mirror through a 3- or 6-fold centre would be a strand"
+     ],
+     "kernel": {
+      "number": 15,
+      "hm": "p31m",
+      "orbifold": "3*3"
+     }
+    },
+    {
+     "eps": [
+      -1,
+      1,
+      -1,
+      -1,
+      1,
+      -1,
+      1,
+      1,
+      1
+     ],
+     "layer": 72,
+     "symbol": "p-3m1",
+     "trivial": false,
+     "chiral": false,
+     "turning_translation": false,
+     "not_alternating_because": [
+      "a 6-fold centre would turn the fabric over",
+      "a mirror through a 3- or 6-fold centre would be a strand"
+     ],
+     "kernel": {
+      "number": 14,
+      "hm": "p3m1",
+      "orbifold": "*333"
+     }
+    },
+    {
+     "eps": [
+      1,
+      1,
+      1,
+      -1,
+      -1,
+      -1,
+      -1,
+      1,
+      1
+     ],
+     "layer": 76,
+     "symbol": "p622",
+     "trivial": false,
+     "chiral": true,
+     "turning_translation": false,
+     "not_alternating_because": [],
+     "kernel": {
+      "number": 16,
+      "hm": "p6",
+      "orbifold": "632"
+     }
+    }
+   ]
+  }
+ ],
+ "trivial": [
+  1,
+  3,
+  11,
+  12,
+  13,
+  23,
+  24,
+  25,
+  26,
+  49,
+  55,
+  56,
+  65,
+  69,
+  70,
+  73,
+  77
+ ],
+ "black_white": [
+  2,
+  5,
+  7,
+  8,
+  9,
+  10,
+  14,
+  15,
+  16,
+  17,
+  18,
+  19,
+  20,
+  21,
+  22,
+  28,
+  30,
+  31,
+  32,
+  33,
+  34,
+  36,
+  38,
+  39,
+  41,
+  42,
+  43,
+  45,
+  46,
+  48,
+  50,
+  52,
+  53,
+  54,
+  57,
+  58,
+  59,
+  60,
+  62,
+  64,
+  66,
+  67,
+  68,
+  71,
+  72,
+  76
+ ],
+ "grey": [
+  4,
+  6,
+  27,
+  29,
+  35,
+  37,
+  40,
+  44,
+  47,
+  51,
+  61,
+  63,
+  74,
+  75,
+  78,
+  79,
+  80
+ ]
+}

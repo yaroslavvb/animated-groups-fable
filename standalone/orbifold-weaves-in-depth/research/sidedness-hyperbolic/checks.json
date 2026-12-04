@@ -1,0 +1,177 @@
+{
+ "made": "2026-12-03T23:44:56.034Z",
+ "host": "Intel-mbp",
+ "commit": "80d2eceecf6dccc606c85eb713d248c55ad501f3",
+ "totals": {
+  "records": 92,
+  "withFamilies": 78,
+  "families": 193,
+  "familiesInGeneralPosition": 155,
+  "familiesWithCrossings": 184,
+  "motions": 13404,
+  "epsRead": 10179,
+  "epsReadOnConjugates": 10,
+  "epsReadInAWiderPicture": 89,
+  "tally": {
+   "(+,+,+)": 7522,
+   "(-,+,-)": 1680,
+   "(+,-,-)": 679,
+   "(-,-,+)": 298
+  },
+  "failures": {
+   "linesLost": 0,
+   "crossingsLost": 0,
+   "kappaDisagrees": 0,
+   "mixed": 0,
+   "kappaUnknown": 0,
+   "violations": 0
+  },
+  "defects": {
+   "bad": 0,
+   "pairs": 38672
+  },
+  "generators": {
+   "n": 2370,
+   "epsRead": 2292,
+   "epsReadOnAConjugate": 10,
+   "epsReadInAWiderPicture": 68,
+   "byKappaOnly": 0,
+   "unknown": 0
+  },
+  "hiddenTested": 783,
+  "hiddenFaults": 0,
+  "lineList": {
+   "classes": 405,
+   "checked": 405,
+   "orbitLines": 7374,
+   "listedLines": 7374,
+   "missingFromList": 0,
+   "notInOrbit": 0,
+   "periodNotCovered": 0
+  },
+  "areaCount": {
+   "records": 82,
+   "agree": 82
+  },
+  "where": {
+   "notInGeneralPosition": {
+    "families": 38,
+    "tests": 2613
+   },
+   "noCrossing": {
+    "families": 9,
+    "tests": 312
+   },
+   "inGeneralPositionWithACrossing": {
+    "families": 146,
+    "tests": 10479,
+    "epsRead": 10179
+   }
+  },
+  "weave": {
+   "families": 146,
+   "byVerdict": {
+    "checkerboard": 85,
+    "none": 55,
+    "checkerboard of the classes that cross": 2,
+    "another": 4
+   },
+   "relations": 75676,
+   "relationsThatTurn": 1957,
+   "relationsLost": 0,
+   "faults": 0,
+   "crossingsOnTheOrbifold": 1213,
+   "crossingsNotSeenWhole": 25,
+   "withMoreThanOnePiece": 6,
+   "withClassesThatCrossNothing": 21,
+   "whereEpsIsPlusOne": {
+    "families": 85,
+    "contradictions": 0,
+    "relationsThatTurn": 0
+   },
+   "whereEpsIsNot": {
+    "families": 61,
+    "none": 55,
+    "weaveAllTheSame": 6,
+    "notSettled": 0
+   },
+   "contradictions": 1327,
+   "contradictionsAmongCopies": 0,
+   "familiesWithAContradictionAmongCopies": 0,
+   "writtenOutAndTried": {
+    "whereAWeaveExists": {
+     "families": 91,
+     "motions": 6633,
+     "crossingsCompared": 340492,
+     "crossingsTurned": 0,
+     "crossingsLost": 0
+    },
+    "whereNone": {
+     "families": 55,
+     "motions": 3846,
+     "crossingsCompared": 34201,
+     "crossingsTurned": 0,
+     "crossingsLost": 0
+    }
+   }
+  }
+ },
+ "rules": {
+  "halfTurn": {
+   "what": "half turn at a cone point or corner of order 2: kappa = -1 exactly when an odd number of lines of the family pass through it",
+   "n": 253,
+   "fail": 0,
+   "odd": 87,
+   "even": 166
+  },
+  "oddTurn": {
+   "what": "turn of odd order at a cone point or corner: kappa = +1",
+   "n": 224,
+   "fail": 0
+  },
+  "evenTurn": {
+   "what": "turn of even order 4 or more at a cone point or corner (kappa as read)",
+   "n": 24,
+   "minus": 0
+  },
+  "mirror": {
+   "what": "mirror: kappa = -1 exactly when its line is a line of the family",
+   "n": 78,
+   "fail": 0,
+   "band": 46,
+   "notBand": 32
+  },
+  "funnel": {
+   "what": "slide along the cuff of a funnel: kappa = +1 in the family in sight and its sub-families",
+   "n": 24,
+   "fail": 0
+  },
+  "right": {
+   "what": "crossings of a mirror line of the group with another line, in families in general position: at a right angle",
+   "families": 17,
+   "crossings": 589,
+   "mostOff": 4.973799150320701e-13
+  },
+  "hiddenHalf": {
+   "what": "hidden half turn: kappa = -1 exactly when an odd number of lines of the family pass through its centre",
+   "n": 330,
+   "fail": 0
+  },
+  "hiddenMirror": {
+   "what": "hidden mirror: kappa = -1 exactly when its line is a line of the family",
+   "n": 331,
+   "fail": 0
+  },
+  "epsEqualsDetKappaNamed": {
+   "what": "named motions with eps read (itself, a conjugate or a wider picture): eps = det * kappa",
+   "n": 779,
+   "fail": 0
+  }
+ },
+ "instances": {
+  "(+,+,+)": 569,
+  "(-,+,-)": 131,
+  "(+,-,-)": 33,
+  "(-,-,+)": 21
+ }
+}

@@ -1,0 +1,55 @@
+## iiii, the default shape k=iiii&p=01a.a23&c=3.52549_0_0
+  classes in sight: 3.52549, 3.52549, 5.26783, 5.26783
+  the two shortest: classes 0,1 (lengths 3.52549, 3.52549)
+    orbits of crossing points 2 (2 at centres of half turns of the picture); general position true
+    X: 0,1:2
+    crossing angles (the smaller one): 90.000° x25
+    distances between neighbouring crossings along a line: 1.76275 x20
+    faces on the orbifold: 4 x disc round a cusp, 2 sides; area 12.56637 of 12.56637
+    half the least distance between two lines of a class: 0.88137, 0.88137; least distance from a line to a cone point off it: Infinity, Infinity
+  the three shortest: classes 0,1,2 (lengths 3.52549, 3.52549, 5.26783)
+    orbits of crossing points 6 (6 at centres of half turns of the picture); general position true
+    X: 0,1:2 0,2:2 1,2:2
+    crossing angles (the smaller one): 35.264° x56, 90.000° x25
+    distances between neighbouring crossings along a line: 0.88137 x76, 1.31696 x30
+    faces on the orbifold: 4 x disc round a cusp, 3 sides; 4 x disc, 3 sides; area 12.56637 of 12.56637
+    half the least distance between two lines of a class: 0.88137, 0.88137, 0.54931; least distance from a line to a cone point off it: Infinity, Infinity, Infinity
+  all four in sight: classes 0,1,2,3 (lengths 3.52549, 3.52549, 5.26783, 5.26783)
+    orbits of crossing points 6 (6 at centres of half turns of the picture); general position false; 3 lines through a point, classes 0,2,3: 2 orbit(s); 3 lines through a point, classes 1,2,3: 2 orbit(s)
+    X: 0,1:2 0,2:2 0,3:2 2,3:4 1,2:2 1,3:2
+    crossing angles (the smaller one): 35.264° x56, 90.000° x25
+    distances between neighbouring crossings along a line: 0.88137 x76, 1.31696 x60
+    faces on the orbifold: 8 x disc, 3 sides; 4 x disc round a cusp, 2 sides; area 12.56637 of 12.56637
+    half the least distance between two lines of a class: 0.88137, 0.88137, 0.54931, 0.54931; least distance from a line to a cone point off it: Infinity, Infinity, Infinity, Infinity
+
+## iiii: the Twist at which the two shortest transversals are equally long (Length 3.52549)
+  Twist 0.00: transversals 3.52549, 5.26783, 5.26783
+  Twist 0.05: transversals 3.54740, 4.98635, 5.56131
+  Twist 0.10: transversals 3.61227, 4.71930, 5.86473
+  Twist 0.15: transversals 3.71778, 4.46961, 6.17640
+  Twist 0.20: transversals 3.86046, 4.24062, 6.49490
+  Twist 0.25: transversals 4.03618, 4.03618, 6.81907
+  Twist 0.30: transversals 3.86046, 4.24062, 6.49490
+  Twist 0.35: transversals 3.71778, 4.46961, 6.17640
+  Twist 0.40: transversals 3.61227, 4.71930, 5.86473
+  Twist 0.45: transversals 3.54740, 4.98635, 5.56131
+  Twist 0.50: transversals 3.52549, 5.26783, 5.26783
+  at Twist 0.25 the two shortest transversals are 3.84969 and 3.84969 (difference 8.88e-16); they equal the cut at Length 3.849695
+
+## iiii, the shape with three equally long classes k=iiii&p=01a.a23&c=3.84969_0.25_0
+  classes in sight: 3.84969, 3.84969, 3.84969, 7.05099, 7.05099, 7.05099; kept 6: 3.84969, 3.84969, 3.84969, 7.05099, 7.05099, 7.05099
+  the three shortest: classes 0,1,2 (lengths 3.84969, 3.84969, 3.84969)
+    orbits of crossing points 6 (6 at centres of half turns of the picture); general position true
+    X: 0,1:2 0,2:2 1,2:2
+    crossing angles (the smaller one): 53.130° x93
+    distances between neighbouring crossings along a line: 0.96242 x125
+    faces on the orbifold: 4 x disc round a cusp, 3 sides; 4 x disc, 3 sides; area 12.56637 of 12.56637
+    half the least distance between two lines of a class: 0.80472, 0.80472, 0.80472; least distance from a line to a cone point off it: Infinity, Infinity, Infinity
+  all in sight: classes 0,1,2,3,4,5 (lengths 3.84969, 3.84969, 3.84969, 7.05099, 7.05099, 7.05099)
+    orbits of crossing points 18 (6 at centres of half turns of the picture); general position false; 4 lines through a point, classes 0,1,4,5: 2 orbit(s); 4 lines through a point, classes 0,2,3,5: 2 orbit(s); 4 lines through a point, classes 1,2,3,4: 2 orbit(s)
+    X: 0,1:2 0,4:2 0,5:4 1,4:4 1,5:2 4,5:6 0,2:2 0,3:2 2,3:4 2,5:2 3,5:6 1,2:2 1,3:2 2,4:2 3,4:6
+    crossing angles (the smaller one): 18.435° x69, 41.410° x183, 53.130° x19, 71.565° x5
+    distances between neighbouring crossings along a line: 0.51187 x296, 0.73900 x135, 0.96242 x125
+    faces on the orbifold: 28 x disc, 3 sides; 4 x disc round a cusp, 3 sides; area 12.56637 of 12.56637
+    half the least distance between two lines of a class: 0.80472, 0.80472, 0.80472, 0.34657, 0.34657, 0.34657; least distance from a line to a cone point off it: Infinity, Infinity, Infinity, Infinity, Infinity, Infinity
+  theory, the tiling 3.∞.3.∞ (triangle group 2 3 ∞): edge s = 0.96242, 4 s = 3.84969, 3 s = 2.88727; the triangle's corner 53.130° (the other angle at a crossing 126.870°); from the middle of a ∞-gon to its corners Infinity, to its sides Infinity

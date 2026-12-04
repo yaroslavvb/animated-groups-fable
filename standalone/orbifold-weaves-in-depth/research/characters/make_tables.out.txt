@@ -1,0 +1,39 @@
+plane groups: 74 characters, 46 types; by weave column: A 28 B2 10 B4 4 N 4
+trivial character on an alternating weave: {'A': 13, 'N': 4}
+2222     chi 0       r 3  2^r 8   types 2   B2 2                   trivial A
+3333     chi -2/3    r 0  2^r 1   types 0   —                      trivial A
+2233     chi -1/3    r 1  2^r 2   types 1   B2 1                   trivial A
+2223     chi -1/6    r 2  2^r 4   types 1   B2 1                   trivial A
+2345     chi -43/60  r 1  2^r 2   types 1   B4 1                   trivial A
+22222    chi -1/2    r 4  2^r 16  types 2   B2 2                   trivial A
+234567   chi -337/140 r 2  2^r 4   types 3   B4 1 N 2               trivial A
+237      chi -1/42   r 0  2^r 1   types 0   —                      trivial A
+o33      chi -4/3    r 2  2^r 4   types 1   A 1                    trivial A
+o3       chi -2/3    r 2  2^r 4   types 1   A 1                    trivial A
+oo       chi -2      r 4  2^r 16  types 1   A 1                    trivial A
+o2222    chi -2      r 5  2^r 32  types 3   A 1 B2 2               trivial A
+333*     chi -1      r 1  2^r 2   types 1   A 1                    trivial A
+33*      chi -1/3    r 1  2^r 2   types 1   A 1                    trivial A
+23**     chi -7/6    r 4  2^r 16  types 9   A 5 B2 4               trivial A
+o*       chi -1      r 3  2^r 8   types 3   A 3                    trivial A
+33*23    chi -11/12  r 1  2^r 2   types 1   A 1                    trivial N
+22*22    chi -1/2    r 4  2^r 16  types 8   A 2 B2 6               trivial A
+23i      chi -1/6    r 1  2^r 2   types 1   O 1                    trivial A
+iiii     chi -2      r 3  2^r 8   types 2   O 2                    trivial A
+22f      chi 0       r 2  2^r 4   types 2   B2 1 O 1               trivial A
+of       chi -1      r 2  2^r 4   types 1   A 1                    trivial A
+fff      chi -1      r 2  2^r 4   types 1   O 1                    trivial A
+*442     chi 0       r 3  2^r 8   types 5   A 4 N 1                trivial N
+*632     chi 0       r 2  2^r 4   types 3   A 1 N 2                trivial N
+632      chi 0       r 1  2^r 2   types 1   N 1                    trivial A
+442      chi 0       r 2  2^r 4   types 2   B4 2                   trivial A
+*2222    chi 0       r 4  2^r 16  types 5   A 5                    trivial A
+22*      chi 0       r 3  2^r 8   types 5   A 1 B2 4               trivial A
+2*22     chi 0       r 3  2^r 8   types 5   A 2 B2 3               trivial A
+*432     chi 1/24    r 2  2^r 4   types 3   A 2 N 1                trivial N
+*532     chi 1/60    r 1  2^r 2   types 1   A 1                    trivial N
+332      chi 1/6     r 0  2^r 1   types 0   —                      trivial A
+22223    chi -2/3    r 3  2^r 8   types 2   B2 2                   trivial A
+2226     chi -1/3    r 3  2^r 8   types 3   B2 1 N 2               trivial A
+222222   chi -1      r 5  2^r 32  types 3   B2 3                   trivial A
+wrote table.json, table.md

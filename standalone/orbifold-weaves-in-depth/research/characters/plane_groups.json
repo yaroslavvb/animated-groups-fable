@@ -1,0 +1,2435 @@
+{
+ "groups": [
+  {
+   "hm": "p1",
+   "conway": "o",
+   "r": 2,
+   "characters": 3,
+   "types": 1,
+   "gs_table_8_2_1": 1,
+   "trivial_alt": "A",
+   "layer_one_sided": 1,
+   "layer_grey": 4
+  },
+  {
+   "hm": "p2",
+   "conway": "2222",
+   "r": 3,
+   "characters": 7,
+   "types": 2,
+   "gs_table_8_2_1": 2,
+   "trivial_alt": "A",
+   "layer_one_sided": 3,
+   "layer_grey": 6
+  },
+  {
+   "hm": "pm",
+   "conway": "**",
+   "r": 3,
+   "characters": 7,
+   "types": 5,
+   "gs_table_8_2_1": 5,
+   "trivial_alt": "A",
+   "layer_one_sided": 11,
+   "layer_grey": 27
+  },
+  {
+   "hm": "pg",
+   "conway": "xx",
+   "r": 2,
+   "characters": 3,
+   "types": 2,
+   "gs_table_8_2_1": 2,
+   "trivial_alt": "A",
+   "layer_one_sided": 12,
+   "layer_grey": 29
+  },
+  {
+   "hm": "cm",
+   "conway": "*x",
+   "r": 2,
+   "characters": 3,
+   "types": 3,
+   "gs_table_8_2_1": 3,
+   "trivial_alt": "A",
+   "layer_one_sided": 13,
+   "layer_grey": 35
+  },
+  {
+   "hm": "pmm",
+   "conway": "*2222",
+   "r": 4,
+   "characters": 15,
+   "types": 5,
+   "gs_table_8_2_1": 5,
+   "trivial_alt": "A",
+   "layer_one_sided": 23,
+   "layer_grey": 37
+  },
+  {
+   "hm": "pmg",
+   "conway": "22*",
+   "r": 3,
+   "characters": 7,
+   "types": 5,
+   "gs_table_8_2_1": 5,
+   "trivial_alt": "A",
+   "layer_one_sided": 24,
+   "layer_grey": 40
+  },
+  {
+   "hm": "pgg",
+   "conway": "22x",
+   "r": 2,
+   "characters": 3,
+   "types": 2,
+   "gs_table_8_2_1": 2,
+   "trivial_alt": "A",
+   "layer_one_sided": 25,
+   "layer_grey": 44
+  },
+  {
+   "hm": "cmm",
+   "conway": "2*22",
+   "r": 3,
+   "characters": 7,
+   "types": 5,
+   "gs_table_8_2_1": 5,
+   "trivial_alt": "A",
+   "layer_one_sided": 26,
+   "layer_grey": 47
+  },
+  {
+   "hm": "p4",
+   "conway": "442",
+   "r": 2,
+   "characters": 3,
+   "types": 2,
+   "gs_table_8_2_1": 2,
+   "trivial_alt": "A",
+   "layer_one_sided": 49,
+   "layer_grey": 51
+  },
+  {
+   "hm": "p4m",
+   "conway": "*442",
+   "r": 3,
+   "characters": 7,
+   "types": 5,
+   "gs_table_8_2_1": 5,
+   "trivial_alt": "N",
+   "layer_one_sided": 55,
+   "layer_grey": 61
+  },
+  {
+   "hm": "p4g",
+   "conway": "4*2",
+   "r": 2,
+   "characters": 3,
+   "types": 3,
+   "gs_table_8_2_1": 3,
+   "trivial_alt": "A",
+   "layer_one_sided": 56,
+   "layer_grey": 63
+  },
+  {
+   "hm": "p3",
+   "conway": "333",
+   "r": 0,
+   "characters": 0,
+   "types": 0,
+   "gs_table_8_2_1": 0,
+   "trivial_alt": "A",
+   "layer_one_sided": 65,
+   "layer_grey": 74
+  },
+  {
+   "hm": "p3m1",
+   "conway": "*333",
+   "r": 1,
+   "characters": 1,
+   "types": 1,
+   "gs_table_8_2_1": 1,
+   "trivial_alt": "N",
+   "layer_one_sided": 69,
+   "layer_grey": 78
+  },
+  {
+   "hm": "p31m",
+   "conway": "3*3",
+   "r": 1,
+   "characters": 1,
+   "types": 1,
+   "gs_table_8_2_1": 1,
+   "trivial_alt": "N",
+   "layer_one_sided": 70,
+   "layer_grey": 79
+  },
+  {
+   "hm": "p6",
+   "conway": "632",
+   "r": 1,
+   "characters": 1,
+   "types": 1,
+   "gs_table_8_2_1": 1,
+   "trivial_alt": "A",
+   "layer_one_sided": 73,
+   "layer_grey": 75
+  },
+  {
+   "hm": "p6m",
+   "conway": "*632",
+   "r": 2,
+   "characters": 3,
+   "types": 3,
+   "gs_table_8_2_1": 3,
+   "trivial_alt": "N",
+   "layer_one_sided": 77,
+   "layer_grey": 80
+  }
+ ],
+ "classes": [
+  {
+   "id": "c2-p1-1",
+   "hm": "p1",
+   "conway": "o",
+   "orbit": 3,
+   "rep": {
+    "a1": 0,
+    "b1": 1
+   },
+   "members": [
+    {
+     "a1": 0,
+     "b1": 1
+    },
+    {
+     "a1": 1,
+     "b1": 0
+    },
+    {
+     "a1": 1,
+     "b1": 1
+    }
+   ],
+   "kernel_hm": "p1",
+   "kernel_conway": "o",
+   "kernel_key_text": "o",
+   "gs": "p1[2]",
+   "shubnikov": "p′b1",
+   "alt": "A",
+   "alt_notes": [],
+   "alt_needs": [],
+   "layer": 5,
+   "layer_symbol": "p11a"
+  },
+  {
+   "id": "c2-p2-1",
+   "hm": "p2",
+   "conway": "2222",
+   "orbit": 1,
+   "rep": {
+    "x1": 1,
+    "x2": 1,
+    "x3": 1,
+    "x4": 1
+   },
+   "members": [
+    {
+     "x1": 1,
+     "x2": 1,
+     "x3": 1,
+     "x4": 1
+    }
+   ],
+   "kernel_hm": "p1",
+   "kernel_conway": "o",
+   "kernel_key_text": "o",
+   "gs": "p2[2]1",
+   "shubnikov": "p2′",
+   "alt": "B2",
+   "alt_notes": [],
+   "alt_needs": [
+    "one strand through cone point 1 (order 2)",
+    "one strand through cone point 2 (order 2)",
+    "one strand through cone point 3 (order 2)",
+    "one strand through cone point 4 (order 2)"
+   ],
+   "layer": 2,
+   "layer_symbol": "p-1"
+  },
+  {
+   "id": "c2-p2-2",
+   "hm": "p2",
+   "conway": "2222",
+   "orbit": 6,
+   "rep": {
+    "x1": 0,
+    "x2": 0,
+    "x3": 1,
+    "x4": 1
+   },
+   "members": [
+    {
+     "x1": 0,
+     "x2": 0,
+     "x3": 1,
+     "x4": 1
+    },
+    {
+     "x1": 0,
+     "x2": 1,
+     "x3": 0,
+     "x4": 1
+    },
+    {
+     "x1": 0,
+     "x2": 1,
+     "x3": 1,
+     "x4": 0
+    },
+    {
+     "x1": 1,
+     "x2": 0,
+     "x3": 0,
+     "x4": 1
+    },
+    {
+     "x1": 1,
+     "x2": 0,
+     "x3": 1,
+     "x4": 0
+    },
+    {
+     "x1": 1,
+     "x2": 1,
+     "x3": 0,
+     "x4": 0
+    }
+   ],
+   "kernel_hm": "p2",
+   "kernel_conway": "2222",
+   "kernel_key_text": "2222",
+   "gs": "p2[2]2",
+   "shubnikov": "p′b2",
+   "alt": "B2",
+   "alt_notes": [],
+   "alt_needs": [
+    "one strand through cone point 3 (order 2)",
+    "one strand through cone point 4 (order 2)"
+   ],
+   "layer": 7,
+   "layer_symbol": "p112/a"
+  },
+  {
+   "id": "c2-pm-1",
+   "hm": "pm",
+   "conway": "**",
+   "orbit": 1,
+   "rep": {
+    "e1": 0,
+    "c1.0": 1,
+    "e2": 0,
+    "c2.0": 1
+   },
+   "members": [
+    {
+     "e1": 0,
+     "c1.0": 1,
+     "e2": 0,
+     "c2.0": 1
+    }
+   ],
+   "kernel_hm": "p1",
+   "kernel_conway": "o",
+   "kernel_key_text": "o",
+   "gs": "pm[2]4",
+   "shubnikov": "pm′",
+   "alt": "A",
+   "alt_notes": [],
+   "alt_needs": [],
+   "layer": 8,
+   "layer_symbol": "p211"
+  },
+  {
+   "id": "c2-pm-2",
+   "hm": "pm",
+   "conway": "**",
+   "orbit": 2,
+   "rep": {
+    "e1": 0,
+    "c1.0": 0,
+    "e2": 0,
+    "c2.0": 1
+   },
+   "members": [
+    {
+     "e1": 0,
+     "c1.0": 0,
+     "e2": 0,
+     "c2.0": 1
+    },
+    {
+     "e1": 0,
+     "c1.0": 1,
+     "e2": 0,
+     "c2.0": 0
+    }
+   ],
+   "kernel_hm": "pm",
+   "kernel_conway": "**",
+   "kernel_key_text": "**",
+   "gs": "pm[2]5",
+   "shubnikov": "p′b1m",
+   "alt": "A",
+   "alt_notes": [
+    "mirror 1"
+   ],
+   "alt_needs": [],
+   "layer": 31,
+   "layer_symbol": "pm2a"
+  },
+  {
+   "id": "c2-pm-3",
+   "hm": "pm",
+   "conway": "**",
+   "orbit": 1,
+   "rep": {
+    "e1": 1,
+    "c1.0": 0,
+    "e2": 1,
+    "c2.0": 0
+   },
+   "members": [
+    {
+     "e1": 1,
+     "c1.0": 0,
+     "e2": 1,
+     "c2.0": 0
+    }
+   ],
+   "kernel_hm": "pm",
+   "kernel_conway": "**",
+   "kernel_key_text": "**",
+   "gs": "pm[2]3",
+   "shubnikov": "p′bm",
+   "alt": "A",
+   "alt_notes": [
+    "mirror 1",
+    "mirror 2"
+   ],
+   "alt_needs": [],
+   "layer": 28,
+   "layer_symbol": "pm2_1b"
+  },
+  {
+   "id": "c2-pm-4",
+   "hm": "pm",
+   "conway": "**",
+   "orbit": 1,
+   "rep": {
+    "e1": 1,
+    "c1.0": 1,
+    "e2": 1,
+    "c2.0": 1
+   },
+   "members": [
+    {
+     "e1": 1,
+     "c1.0": 1,
+     "e2": 1,
+     "c2.0": 1
+    }
+   ],
+   "kernel_hm": "pg",
+   "kernel_conway": "xx",
+   "kernel_key_text": "xx",
+   "gs": "pm[2]1",
+   "shubnikov": "p′bg",
+   "alt": "A",
+   "alt_notes": [],
+   "alt_needs": [],
+   "layer": 30,
+   "layer_symbol": "pb2b"
+  },
+  {
+   "id": "c2-pm-5",
+   "hm": "pm",
+   "conway": "**",
+   "orbit": 2,
+   "rep": {
+    "e1": 1,
+    "c1.0": 0,
+    "e2": 1,
+    "c2.0": 1
+   },
+   "members": [
+    {
+     "e1": 1,
+     "c1.0": 0,
+     "e2": 1,
+     "c2.0": 1
+    },
+    {
+     "e1": 1,
+     "c1.0": 1,
+     "e2": 1,
+     "c2.0": 0
+    }
+   ],
+   "kernel_hm": "cm",
+   "kernel_conway": "*x",
+   "kernel_key_text": "*x",
+   "gs": "pm[2]2",
+   "shubnikov": "c′m",
+   "alt": "A",
+   "alt_notes": [
+    "mirror 1"
+   ],
+   "alt_needs": [],
+   "layer": 36,
+   "layer_symbol": "cm2e"
+  },
+  {
+   "id": "c2-pg-1",
+   "hm": "pg",
+   "conway": "xx",
+   "orbit": 1,
+   "rep": {
+    "d1": 1,
+    "d2": 1
+   },
+   "members": [
+    {
+     "d1": 1,
+     "d2": 1
+    }
+   ],
+   "kernel_hm": "p1",
+   "kernel_conway": "o",
+   "kernel_key_text": "o",
+   "gs": "pg[2]1",
+   "shubnikov": "pg′",
+   "alt": "A",
+   "alt_notes": [],
+   "alt_needs": [],
+   "layer": 9,
+   "layer_symbol": "p2_111"
+  },
+  {
+   "id": "c2-pg-2",
+   "hm": "pg",
+   "conway": "xx",
+   "orbit": 2,
+   "rep": {
+    "d1": 0,
+    "d2": 1
+   },
+   "members": [
+    {
+     "d1": 0,
+     "d2": 1
+    },
+    {
+     "d1": 1,
+     "d2": 0
+    }
+   ],
+   "kernel_hm": "pg",
+   "kernel_conway": "xx",
+   "kernel_key_text": "xx",
+   "gs": "pg[2]2",
+   "shubnikov": "p′b1g",
+   "alt": "A",
+   "alt_notes": [],
+   "alt_needs": [],
+   "layer": 33,
+   "layer_symbol": "pb2_1a"
+  },
+  {
+   "id": "c2-cm-1",
+   "hm": "cm",
+   "conway": "*x",
+   "orbit": 1,
+   "rep": {
+    "e1": 0,
+    "c1.0": 1,
+    "d1": 1
+   },
+   "members": [
+    {
+     "e1": 0,
+     "c1.0": 1,
+     "d1": 1
+    }
+   ],
+   "kernel_hm": "p1",
+   "kernel_conway": "o",
+   "kernel_key_text": "o",
+   "gs": "cm[2]1",
+   "shubnikov": "cm′",
+   "alt": "A",
+   "alt_notes": [],
+   "alt_needs": [],
+   "layer": 10,
+   "layer_symbol": "c211"
+  },
+  {
+   "id": "c2-cm-2",
+   "hm": "cm",
+   "conway": "*x",
+   "orbit": 1,
+   "rep": {
+    "e1": 0,
+    "c1.0": 0,
+    "d1": 1
+   },
+   "members": [
+    {
+     "e1": 0,
+     "c1.0": 0,
+     "d1": 1
+    }
+   ],
+   "kernel_hm": "pm",
+   "kernel_conway": "**",
+   "kernel_key_text": "**",
+   "gs": "cm[2]3",
+   "shubnikov": "p′cm",
+   "alt": "A",
+   "alt_notes": [
+    "mirror 1"
+   ],
+   "alt_needs": [],
+   "layer": 32,
+   "layer_symbol": "pm2_1n"
+  },
+  {
+   "id": "c2-cm-3",
+   "hm": "cm",
+   "conway": "*x",
+   "orbit": 1,
+   "rep": {
+    "e1": 0,
+    "c1.0": 1,
+    "d1": 0
+   },
+   "members": [
+    {
+     "e1": 0,
+     "c1.0": 1,
+     "d1": 0
+    }
+   ],
+   "kernel_hm": "pg",
+   "kernel_conway": "xx",
+   "kernel_key_text": "xx",
+   "gs": "cm[2]2",
+   "shubnikov": "p′cg",
+   "alt": "A",
+   "alt_notes": [],
+   "alt_needs": [],
+   "layer": 34,
+   "layer_symbol": "pb2n"
+  },
+  {
+   "id": "c2-pmm-1",
+   "hm": "pmm",
+   "conway": "*2222",
+   "orbit": 1,
+   "rep": {
+    "e1": 0,
+    "c1.0": 1,
+    "c1.1": 1,
+    "c1.2": 1,
+    "c1.3": 1,
+    "c1.4": 1
+   },
+   "members": [
+    {
+     "e1": 0,
+     "c1.0": 1,
+     "c1.1": 1,
+     "c1.2": 1,
+     "c1.3": 1,
+     "c1.4": 1
+    }
+   ],
+   "kernel_hm": "p2",
+   "kernel_conway": "2222",
+   "kernel_key_text": "2222",
+   "gs": "pmm[2]5",
+   "shubnikov": "pm′m′",
+   "alt": "A",
+   "alt_notes": [],
+   "alt_needs": [],
+   "layer": 19,
+   "layer_symbol": "p222"
+  },
+  {
+   "id": "c2-pmm-2",
+   "hm": "pmm",
+   "conway": "*2222",
+   "orbit": 2,
+   "rep": {
+    "e1": 0,
+    "c1.0": 0,
+    "c1.1": 1,
+    "c1.2": 0,
+    "c1.3": 1,
+    "c1.4": 0
+   },
+   "members": [
+    {
+     "e1": 0,
+     "c1.0": 0,
+     "c1.1": 1,
+     "c1.2": 0,
+     "c1.3": 1,
+     "c1.4": 0
+    },
+    {
+     "e1": 0,
+     "c1.0": 1,
+     "c1.1": 0,
+     "c1.2": 1,
+     "c1.3": 0,
+     "c1.4": 1
+    }
+   ],
+   "kernel_hm": "pm",
+   "kernel_conway": "**",
+   "kernel_key_text": "**",
+   "gs": "pmm[2]2",
+   "shubnikov": "pmm′",
+   "alt": "A",
+   "alt_notes": [
+    "mirror 1 arc 0",
+    "mirror 1 arc 2"
+   ],
+   "alt_needs": [],
+   "layer": 14,
+   "layer_symbol": "p2/m11"
+  },
+  {
+   "id": "c2-pmm-3",
+   "hm": "pmm",
+   "conway": "*2222",
+   "orbit": 4,
+   "rep": {
+    "e1": 0,
+    "c1.0": 0,
+    "c1.1": 0,
+    "c1.2": 0,
+    "c1.3": 1,
+    "c1.4": 0
+   },
+   "members": [
+    {
+     "e1": 0,
+     "c1.0": 0,
+     "c1.1": 0,
+     "c1.2": 0,
+     "c1.3": 1,
+     "c1.4": 0
+    },
+    {
+     "e1": 0,
+     "c1.0": 0,
+     "c1.1": 0,
+     "c1.2": 1,
+     "c1.3": 0,
+     "c1.4": 0
+    },
+    {
+     "e1": 0,
+     "c1.0": 0,
+     "c1.1": 1,
+     "c1.2": 0,
+     "c1.3": 0,
+     "c1.4": 0
+    },
+    {
+     "e1": 0,
+     "c1.0": 1,
+     "c1.1": 0,
+     "c1.2": 0,
+     "c1.3": 0,
+     "c1.4": 1
+    }
+   ],
+   "kernel_hm": "pmm",
+   "kernel_conway": "*2222",
+   "kernel_key_text": "*2222",
+   "gs": "pmm[2]1",
+   "shubnikov": "p′bmm",
+   "alt": "A",
+   "alt_notes": [
+    "mirror 1 arc 0",
+    "mirror 1 arc 1",
+    "mirror 1 arc 2"
+   ],
+   "alt_needs": [],
+   "layer": 41,
+   "layer_symbol": "pmma"
+  },
+  {
+   "id": "c2-pmm-4",
+   "hm": "pmm",
+   "conway": "*2222",
+   "orbit": 4,
+   "rep": {
+    "e1": 0,
+    "c1.0": 0,
+    "c1.1": 1,
+    "c1.2": 1,
+    "c1.3": 1,
+    "c1.4": 0
+   },
+   "members": [
+    {
+     "e1": 0,
+     "c1.0": 0,
+     "c1.1": 1,
+     "c1.2": 1,
+     "c1.3": 1,
+     "c1.4": 0
+    },
+    {
+     "e1": 0,
+     "c1.0": 1,
+     "c1.1": 0,
+     "c1.2": 1,
+     "c1.3": 1,
+     "c1.4": 1
+    },
+    {
+     "e1": 0,
+     "c1.0": 1,
+     "c1.1": 1,
+     "c1.2": 0,
+     "c1.3": 1,
+     "c1.4": 1
+    },
+    {
+     "e1": 0,
+     "c1.0": 1,
+     "c1.1": 1,
+     "c1.2": 1,
+     "c1.3": 0,
+     "c1.4": 1
+    }
+   ],
+   "kernel_hm": "pmg",
+   "kernel_conway": "22*",
+   "kernel_key_text": "22*",
+   "gs": "pmm[2]4",
+   "shubnikov": "p′bgm",
+   "alt": "A",
+   "alt_notes": [
+    "mirror 1 arc 0"
+   ],
+   "alt_needs": [],
+   "layer": 38,
+   "layer_symbol": "pmaa"
+  },
+  {
+   "id": "c2-pmm-5",
+   "hm": "pmm",
+   "conway": "*2222",
+   "orbit": 4,
+   "rep": {
+    "e1": 0,
+    "c1.0": 0,
+    "c1.1": 0,
+    "c1.2": 1,
+    "c1.3": 1,
+    "c1.4": 0
+   },
+   "members": [
+    {
+     "e1": 0,
+     "c1.0": 0,
+     "c1.1": 0,
+     "c1.2": 1,
+     "c1.3": 1,
+     "c1.4": 0
+    },
+    {
+     "e1": 0,
+     "c1.0": 0,
+     "c1.1": 1,
+     "c1.2": 1,
+     "c1.3": 0,
+     "c1.4": 0
+    },
+    {
+     "e1": 0,
+     "c1.0": 1,
+     "c1.1": 0,
+     "c1.2": 0,
+     "c1.3": 1,
+     "c1.4": 1
+    },
+    {
+     "e1": 0,
+     "c1.0": 1,
+     "c1.1": 1,
+     "c1.2": 0,
+     "c1.3": 0,
+     "c1.4": 1
+    }
+   ],
+   "kernel_hm": "cmm",
+   "kernel_conway": "2*22",
+   "kernel_key_text": "2*22",
+   "gs": "pmm[2]3",
+   "shubnikov": "c′mm",
+   "alt": "A",
+   "alt_notes": [
+    "mirror 1 arc 0",
+    "mirror 1 arc 1"
+   ],
+   "alt_needs": [],
+   "layer": 48,
+   "layer_symbol": "cmme"
+  },
+  {
+   "id": "c2-pmg-1",
+   "hm": "pmg",
+   "conway": "22*",
+   "orbit": 1,
+   "rep": {
+    "x1": 0,
+    "x2": 0,
+    "e1": 0,
+    "c1.0": 1
+   },
+   "members": [
+    {
+     "x1": 0,
+     "x2": 0,
+     "e1": 0,
+     "c1.0": 1
+    }
+   ],
+   "kernel_hm": "p2",
+   "kernel_conway": "2222",
+   "kernel_key_text": "2222",
+   "gs": "pmg[2]5",
+   "shubnikov": "pm′g′",
+   "alt": "A",
+   "alt_notes": [],
+   "alt_needs": [],
+   "layer": 20,
+   "layer_symbol": "p2_122"
+  },
+  {
+   "id": "c2-pmg-2",
+   "hm": "pmg",
+   "conway": "22*",
+   "orbit": 1,
+   "rep": {
+    "x1": 1,
+    "x2": 1,
+    "e1": 0,
+    "c1.0": 0
+   },
+   "members": [
+    {
+     "x1": 1,
+     "x2": 1,
+     "e1": 0,
+     "c1.0": 0
+    }
+   ],
+   "kernel_hm": "pm",
+   "kernel_conway": "**",
+   "kernel_key_text": "**",
+   "gs": "pmg[2]4",
+   "shubnikov": "pmg′",
+   "alt": "B2",
+   "alt_notes": [
+    "mirror 1"
+   ],
+   "alt_needs": [
+    "one strand through cone point 1 (order 2)",
+    "one strand through cone point 2 (order 2)"
+   ],
+   "layer": 15,
+   "layer_symbol": "p2_1/m11"
+  },
+  {
+   "id": "c2-pmg-3",
+   "hm": "pmg",
+   "conway": "22*",
+   "orbit": 1,
+   "rep": {
+    "x1": 1,
+    "x2": 1,
+    "e1": 0,
+    "c1.0": 1
+   },
+   "members": [
+    {
+     "x1": 1,
+     "x2": 1,
+     "e1": 0,
+     "c1.0": 1
+    }
+   ],
+   "kernel_hm": "pg",
+   "kernel_conway": "xx",
+   "kernel_key_text": "xx",
+   "gs": "pmg[2]2",
+   "shubnikov": "pm′g",
+   "alt": "B2",
+   "alt_notes": [],
+   "alt_needs": [
+    "one strand through cone point 1 (order 2)",
+    "one strand through cone point 2 (order 2)"
+   ],
+   "layer": 16,
+   "layer_symbol": "p2/b11"
+  },
+  {
+   "id": "c2-pmg-4",
+   "hm": "pmg",
+   "conway": "22*",
+   "orbit": 2,
+   "rep": {
+    "x1": 0,
+    "x2": 1,
+    "e1": 1,
+    "c1.0": 0
+   },
+   "members": [
+    {
+     "x1": 0,
+     "x2": 1,
+     "e1": 1,
+     "c1.0": 0
+    },
+    {
+     "x1": 1,
+     "x2": 0,
+     "e1": 1,
+     "c1.0": 0
+    }
+   ],
+   "kernel_hm": "pmg",
+   "kernel_conway": "22*",
+   "kernel_key_text": "22*",
+   "gs": "pmg[2]1",
+   "shubnikov": "p′bmg",
+   "alt": "B2",
+   "alt_notes": [
+    "mirror 1"
+   ],
+   "alt_needs": [
+    "one strand through cone point 2 (order 2)"
+   ],
+   "layer": 45,
+   "layer_symbol": "pbma"
+  },
+  {
+   "id": "c2-pmg-5",
+   "hm": "pmg",
+   "conway": "22*",
+   "orbit": 2,
+   "rep": {
+    "x1": 0,
+    "x2": 1,
+    "e1": 1,
+    "c1.0": 1
+   },
+   "members": [
+    {
+     "x1": 0,
+     "x2": 1,
+     "e1": 1,
+     "c1.0": 1
+    },
+    {
+     "x1": 1,
+     "x2": 0,
+     "e1": 1,
+     "c1.0": 1
+    }
+   ],
+   "kernel_hm": "pgg",
+   "kernel_conway": "22x",
+   "kernel_key_text": "22x",
+   "gs": "pmg[2]3",
+   "shubnikov": "p′bgg",
+   "alt": "B2",
+   "alt_notes": [],
+   "alt_needs": [
+    "one strand through cone point 2 (order 2)"
+   ],
+   "layer": 43,
+   "layer_symbol": "pbaa"
+  },
+  {
+   "id": "c2-pgg-1",
+   "hm": "pgg",
+   "conway": "22x",
+   "orbit": 1,
+   "rep": {
+    "x1": 0,
+    "x2": 0,
+    "d1": 1
+   },
+   "members": [
+    {
+     "x1": 0,
+     "x2": 0,
+     "d1": 1
+    }
+   ],
+   "kernel_hm": "p2",
+   "kernel_conway": "2222",
+   "kernel_key_text": "2222",
+   "gs": "pgg[2]2",
+   "shubnikov": "pg′g′",
+   "alt": "A",
+   "alt_notes": [],
+   "alt_needs": [],
+   "layer": 21,
+   "layer_symbol": "p2_12_12"
+  },
+  {
+   "id": "c2-pgg-2",
+   "hm": "pgg",
+   "conway": "22x",
+   "orbit": 2,
+   "rep": {
+    "x1": 1,
+    "x2": 1,
+    "d1": 0
+   },
+   "members": [
+    {
+     "x1": 1,
+     "x2": 1,
+     "d1": 0
+    },
+    {
+     "x1": 1,
+     "x2": 1,
+     "d1": 1
+    }
+   ],
+   "kernel_hm": "pg",
+   "kernel_conway": "xx",
+   "kernel_key_text": "xx",
+   "gs": "pgg[2]1",
+   "shubnikov": "pgg′",
+   "alt": "B2",
+   "alt_notes": [],
+   "alt_needs": [
+    "one strand through cone point 1 (order 2)",
+    "one strand through cone point 2 (order 2)"
+   ],
+   "layer": 17,
+   "layer_symbol": "p2_1/b11"
+  },
+  {
+   "id": "c2-cmm-1",
+   "hm": "cmm",
+   "conway": "2*22",
+   "orbit": 1,
+   "rep": {
+    "x1": 0,
+    "e1": 0,
+    "c1.0": 1,
+    "c1.1": 1,
+    "c1.2": 1
+   },
+   "members": [
+    {
+     "x1": 0,
+     "e1": 0,
+     "c1.0": 1,
+     "c1.1": 1,
+     "c1.2": 1
+    }
+   ],
+   "kernel_hm": "p2",
+   "kernel_conway": "2222",
+   "kernel_key_text": "2222",
+   "gs": "cmm[2]4",
+   "shubnikov": "cm′m′",
+   "alt": "A",
+   "alt_notes": [],
+   "alt_needs": [],
+   "layer": 22,
+   "layer_symbol": "c222"
+  },
+  {
+   "id": "c2-cmm-2",
+   "hm": "cmm",
+   "conway": "2*22",
+   "orbit": 2,
+   "rep": {
+    "x1": 1,
+    "e1": 1,
+    "c1.0": 0,
+    "c1.1": 1,
+    "c1.2": 0
+   },
+   "members": [
+    {
+     "x1": 1,
+     "e1": 1,
+     "c1.0": 0,
+     "c1.1": 1,
+     "c1.2": 0
+    },
+    {
+     "x1": 1,
+     "e1": 1,
+     "c1.0": 1,
+     "c1.1": 0,
+     "c1.2": 1
+    }
+   ],
+   "kernel_hm": "cm",
+   "kernel_conway": "*x",
+   "kernel_key_text": "*x",
+   "gs": "cmm[2]2",
+   "shubnikov": "cmm′",
+   "alt": "B2",
+   "alt_notes": [
+    "mirror 1 arc 0"
+   ],
+   "alt_needs": [
+    "one strand through cone point 1 (order 2)"
+   ],
+   "layer": 18,
+   "layer_symbol": "c2/m11"
+  },
+  {
+   "id": "c2-cmm-3",
+   "hm": "cmm",
+   "conway": "2*22",
+   "orbit": 1,
+   "rep": {
+    "x1": 1,
+    "e1": 1,
+    "c1.0": 0,
+    "c1.1": 0,
+    "c1.2": 0
+   },
+   "members": [
+    {
+     "x1": 1,
+     "e1": 1,
+     "c1.0": 0,
+     "c1.1": 0,
+     "c1.2": 0
+    }
+   ],
+   "kernel_hm": "pmm",
+   "kernel_conway": "*2222",
+   "kernel_key_text": "*2222",
+   "gs": "cmm[2]5",
+   "shubnikov": "p′cmm",
+   "alt": "B2",
+   "alt_notes": [
+    "mirror 1 arc 0",
+    "mirror 1 arc 1"
+   ],
+   "alt_needs": [
+    "one strand through cone point 1 (order 2)"
+   ],
+   "layer": 46,
+   "layer_symbol": "pmmn"
+  },
+  {
+   "id": "c2-cmm-4",
+   "hm": "cmm",
+   "conway": "2*22",
+   "orbit": 2,
+   "rep": {
+    "x1": 0,
+    "e1": 0,
+    "c1.0": 0,
+    "c1.1": 1,
+    "c1.2": 0
+   },
+   "members": [
+    {
+     "x1": 0,
+     "e1": 0,
+     "c1.0": 0,
+     "c1.1": 1,
+     "c1.2": 0
+    },
+    {
+     "x1": 0,
+     "e1": 0,
+     "c1.0": 1,
+     "c1.1": 0,
+     "c1.2": 1
+    }
+   ],
+   "kernel_hm": "pmg",
+   "kernel_conway": "22*",
+   "kernel_key_text": "22*",
+   "gs": "cmm[2]3",
+   "shubnikov": "p′cmg",
+   "alt": "A",
+   "alt_notes": [
+    "mirror 1 arc 0"
+   ],
+   "alt_needs": [],
+   "layer": 42,
+   "layer_symbol": "pman"
+  },
+  {
+   "id": "c2-cmm-5",
+   "hm": "cmm",
+   "conway": "2*22",
+   "orbit": 1,
+   "rep": {
+    "x1": 1,
+    "e1": 1,
+    "c1.0": 1,
+    "c1.1": 1,
+    "c1.2": 1
+   },
+   "members": [
+    {
+     "x1": 1,
+     "e1": 1,
+     "c1.0": 1,
+     "c1.1": 1,
+     "c1.2": 1
+    }
+   ],
+   "kernel_hm": "pgg",
+   "kernel_conway": "22x",
+   "kernel_key_text": "22x",
+   "gs": "cmm[2]1",
+   "shubnikov": "p′cgg",
+   "alt": "B2",
+   "alt_notes": [],
+   "alt_needs": [
+    "one strand through cone point 1 (order 2)"
+   ],
+   "layer": 39,
+   "layer_symbol": "pban"
+  },
+  {
+   "id": "c2-p4-1",
+   "hm": "p4",
+   "conway": "442",
+   "orbit": 1,
+   "rep": {
+    "x1": 1,
+    "x2": 1,
+    "x3": 0
+   },
+   "members": [
+    {
+     "x1": 1,
+     "x2": 1,
+     "x3": 0
+    }
+   ],
+   "kernel_hm": "p2",
+   "kernel_conway": "2222",
+   "kernel_key_text": "2222",
+   "gs": "p4[2]2",
+   "shubnikov": "p4′",
+   "alt": "B4",
+   "alt_notes": [],
+   "alt_needs": [
+    "two strands crossing at cone point 1 (order 4)",
+    "two strands crossing at cone point 2 (order 4)"
+   ],
+   "layer": 50,
+   "layer_symbol": "p-4"
+  },
+  {
+   "id": "c2-p4-2",
+   "hm": "p4",
+   "conway": "442",
+   "orbit": 2,
+   "rep": {
+    "x1": 0,
+    "x2": 1,
+    "x3": 1
+   },
+   "members": [
+    {
+     "x1": 0,
+     "x2": 1,
+     "x3": 1
+    },
+    {
+     "x1": 1,
+     "x2": 0,
+     "x3": 1
+    }
+   ],
+   "kernel_hm": "p4",
+   "kernel_conway": "442",
+   "kernel_key_text": "244",
+   "gs": "p4[2]1",
+   "shubnikov": "p′c4",
+   "alt": "B4",
+   "alt_notes": [],
+   "alt_needs": [
+    "two strands crossing at cone point 2 (order 4)",
+    "one strand through cone point 3 (order 2)"
+   ],
+   "layer": 52,
+   "layer_symbol": "p4/n"
+  },
+  {
+   "id": "c2-p4m-1",
+   "hm": "p4m",
+   "conway": "*442",
+   "orbit": 1,
+   "rep": {
+    "e1": 0,
+    "c1.0": 0,
+    "c1.1": 1,
+    "c1.2": 0,
+    "c1.3": 0
+   },
+   "members": [
+    {
+     "e1": 0,
+     "c1.0": 0,
+     "c1.1": 1,
+     "c1.2": 0,
+     "c1.3": 0
+    }
+   ],
+   "kernel_hm": "pmm",
+   "kernel_conway": "*2222",
+   "kernel_key_text": "*2222",
+   "gs": "p4m[2]4",
+   "shubnikov": "p4′mm′",
+   "alt": "A",
+   "alt_notes": [
+    "mirror 1 arc 0",
+    "mirror 1 arc 2"
+   ],
+   "alt_needs": [],
+   "layer": 59,
+   "layer_symbol": "p-4m2"
+  },
+  {
+   "id": "c2-p4m-2",
+   "hm": "p4m",
+   "conway": "*442",
+   "orbit": 1,
+   "rep": {
+    "e1": 0,
+    "c1.0": 1,
+    "c1.1": 0,
+    "c1.2": 1,
+    "c1.3": 1
+   },
+   "members": [
+    {
+     "e1": 0,
+     "c1.0": 1,
+     "c1.1": 0,
+     "c1.2": 1,
+     "c1.3": 1
+    }
+   ],
+   "kernel_hm": "cmm",
+   "kernel_conway": "2*22",
+   "kernel_key_text": "2*22",
+   "gs": "p4m[2]3",
+   "shubnikov": "p4′m′m",
+   "alt": "A",
+   "alt_notes": [
+    "mirror 1 arc 1"
+   ],
+   "alt_needs": [],
+   "layer": 57,
+   "layer_symbol": "p-42m"
+  },
+  {
+   "id": "c2-p4m-3",
+   "hm": "p4m",
+   "conway": "*442",
+   "orbit": 1,
+   "rep": {
+    "e1": 0,
+    "c1.0": 1,
+    "c1.1": 1,
+    "c1.2": 1,
+    "c1.3": 1
+   },
+   "members": [
+    {
+     "e1": 0,
+     "c1.0": 1,
+     "c1.1": 1,
+     "c1.2": 1,
+     "c1.3": 1
+    }
+   ],
+   "kernel_hm": "p4",
+   "kernel_conway": "442",
+   "kernel_key_text": "244",
+   "gs": "p4m[2]2",
+   "shubnikov": "p4m′m′",
+   "alt": "A",
+   "alt_notes": [],
+   "alt_needs": [],
+   "layer": 53,
+   "layer_symbol": "p422"
+  },
+  {
+   "id": "c2-p4m-4",
+   "hm": "p4m",
+   "conway": "*442",
+   "orbit": 2,
+   "rep": {
+    "e1": 0,
+    "c1.0": 0,
+    "c1.1": 0,
+    "c1.2": 1,
+    "c1.3": 0
+   },
+   "members": [
+    {
+     "e1": 0,
+     "c1.0": 0,
+     "c1.1": 0,
+     "c1.2": 1,
+     "c1.3": 0
+    },
+    {
+     "e1": 0,
+     "c1.0": 1,
+     "c1.1": 0,
+     "c1.2": 0,
+     "c1.3": 1
+    }
+   ],
+   "kernel_hm": "p4m",
+   "kernel_conway": "*442",
+   "kernel_key_text": "*244",
+   "gs": "p4m[2]5",
+   "shubnikov": "p′c4mm",
+   "alt": "N",
+   "alt_notes": [
+    "mirror 1: both mirrors at a corner of order 4 keep the top on top: four strands through it"
+   ],
+   "alt_needs": [],
+   "layer": 64,
+   "layer_symbol": "p4/nmm"
+  },
+  {
+   "id": "c2-p4m-5",
+   "hm": "p4m",
+   "conway": "*442",
+   "orbit": 2,
+   "rep": {
+    "e1": 0,
+    "c1.0": 0,
+    "c1.1": 1,
+    "c1.2": 1,
+    "c1.3": 0
+   },
+   "members": [
+    {
+     "e1": 0,
+     "c1.0": 0,
+     "c1.1": 1,
+     "c1.2": 1,
+     "c1.3": 0
+    },
+    {
+     "e1": 0,
+     "c1.0": 1,
+     "c1.1": 1,
+     "c1.2": 0,
+     "c1.3": 1
+    }
+   ],
+   "kernel_hm": "p4g",
+   "kernel_conway": "4*2",
+   "kernel_key_text": "4*2",
+   "gs": "p4m[2]1",
+   "shubnikov": "p′c4gm",
+   "alt": "A",
+   "alt_notes": [
+    "mirror 1 arc 0"
+   ],
+   "alt_needs": [],
+   "layer": 62,
+   "layer_symbol": "p4/nbm"
+  },
+  {
+   "id": "c2-p4g-1",
+   "hm": "p4g",
+   "conway": "4*2",
+   "orbit": 1,
+   "rep": {
+    "x1": 1,
+    "e1": 1,
+    "c1.0": 1,
+    "c1.1": 1
+   },
+   "members": [
+    {
+     "x1": 1,
+     "e1": 1,
+     "c1.0": 1,
+     "c1.1": 1
+    }
+   ],
+   "kernel_hm": "pgg",
+   "kernel_conway": "22x",
+   "kernel_key_text": "22x",
+   "gs": "p4g[2]3",
+   "shubnikov": "p4′gm′",
+   "alt": "B4",
+   "alt_notes": [],
+   "alt_needs": [
+    "two strands crossing at cone point 1 (order 4)"
+   ],
+   "layer": 60,
+   "layer_symbol": "p-4b2"
+  },
+  {
+   "id": "c2-p4g-2",
+   "hm": "p4g",
+   "conway": "4*2",
+   "orbit": 1,
+   "rep": {
+    "x1": 1,
+    "e1": 1,
+    "c1.0": 0,
+    "c1.1": 0
+   },
+   "members": [
+    {
+     "x1": 1,
+     "e1": 1,
+     "c1.0": 0,
+     "c1.1": 0
+    }
+   ],
+   "kernel_hm": "cmm",
+   "kernel_conway": "2*22",
+   "kernel_key_text": "2*22",
+   "gs": "p4g[2]2",
+   "shubnikov": "p4′g′m",
+   "alt": "B4",
+   "alt_notes": [
+    "mirror 1 arc 0"
+   ],
+   "alt_needs": [
+    "two strands crossing at cone point 1 (order 4)"
+   ],
+   "layer": 58,
+   "layer_symbol": "p-42_1m"
+  },
+  {
+   "id": "c2-p4g-3",
+   "hm": "p4g",
+   "conway": "4*2",
+   "orbit": 1,
+   "rep": {
+    "x1": 0,
+    "e1": 0,
+    "c1.0": 1,
+    "c1.1": 1
+   },
+   "members": [
+    {
+     "x1": 0,
+     "e1": 0,
+     "c1.0": 1,
+     "c1.1": 1
+    }
+   ],
+   "kernel_hm": "p4",
+   "kernel_conway": "442",
+   "kernel_key_text": "244",
+   "gs": "p4g[2]1",
+   "shubnikov": "p4g′m′",
+   "alt": "A",
+   "alt_notes": [],
+   "alt_needs": [],
+   "layer": 54,
+   "layer_symbol": "p42_12"
+  },
+  {
+   "id": "c2-p3m1-1",
+   "hm": "p3m1",
+   "conway": "*333",
+   "orbit": 1,
+   "rep": {
+    "e1": 0,
+    "c1.0": 1,
+    "c1.1": 1,
+    "c1.2": 1,
+    "c1.3": 1
+   },
+   "members": [
+    {
+     "e1": 0,
+     "c1.0": 1,
+     "c1.1": 1,
+     "c1.2": 1,
+     "c1.3": 1
+    }
+   ],
+   "kernel_hm": "p3",
+   "kernel_conway": "333",
+   "kernel_key_text": "333",
+   "gs": "p3m1[2]",
+   "shubnikov": "p3m′",
+   "alt": "A",
+   "alt_notes": [],
+   "alt_needs": [],
+   "layer": 67,
+   "layer_symbol": "p312"
+  },
+  {
+   "id": "c2-p31m-1",
+   "hm": "p31m",
+   "conway": "3*3",
+   "orbit": 1,
+   "rep": {
+    "x1": 0,
+    "e1": 0,
+    "c1.0": 1,
+    "c1.1": 1
+   },
+   "members": [
+    {
+     "x1": 0,
+     "e1": 0,
+     "c1.0": 1,
+     "c1.1": 1
+    }
+   ],
+   "kernel_hm": "p3",
+   "kernel_conway": "333",
+   "kernel_key_text": "333",
+   "gs": "p31m[2]",
+   "shubnikov": "p31m′",
+   "alt": "A",
+   "alt_notes": [],
+   "alt_needs": [],
+   "layer": 68,
+   "layer_symbol": "p321"
+  },
+  {
+   "id": "c2-p6-1",
+   "hm": "p6",
+   "conway": "632",
+   "orbit": 1,
+   "rep": {
+    "x1": 1,
+    "x2": 0,
+    "x3": 1
+   },
+   "members": [
+    {
+     "x1": 1,
+     "x2": 0,
+     "x3": 1
+    }
+   ],
+   "kernel_hm": "p3",
+   "kernel_conway": "333",
+   "kernel_key_text": "333",
+   "gs": "p6[2]",
+   "shubnikov": "p6′",
+   "alt": "N",
+   "alt_notes": [
+    "cone point 1 of order 6 turns the fabric over: 3 strands would pass through it"
+   ],
+   "alt_needs": [
+    "one strand through cone point 3 (order 2)"
+   ],
+   "layer": 66,
+   "layer_symbol": "p-3"
+  },
+  {
+   "id": "c2-p6m-1",
+   "hm": "p6m",
+   "conway": "*632",
+   "orbit": 1,
+   "rep": {
+    "e1": 0,
+    "c1.0": 1,
+    "c1.1": 0,
+    "c1.2": 0,
+    "c1.3": 1
+   },
+   "members": [
+    {
+     "e1": 0,
+     "c1.0": 1,
+     "c1.1": 0,
+     "c1.2": 0,
+     "c1.3": 1
+    }
+   ],
+   "kernel_hm": "p3m1",
+   "kernel_conway": "*333",
+   "kernel_key_text": "*333",
+   "gs": "p6m[2]2",
+   "shubnikov": "p6′mm′",
+   "alt": "N",
+   "alt_notes": [
+    "mirror 1 arc 1 keeps the top on top, so it is a strand, and 3 strands would pass through its corner of order 3",
+    "mirror 1 arc 1 keeps the top on top, so it is a strand, and 3 strands would pass through its corner of order 6",
+    "mirror 1 arc 2 keeps the top on top, so it is a strand, and 3 strands would pass through its corner of order 3"
+   ],
+   "alt_needs": [],
+   "layer": 72,
+   "layer_symbol": "p-3m1"
+  },
+  {
+   "id": "c2-p6m-2",
+   "hm": "p6m",
+   "conway": "*632",
+   "orbit": 1,
+   "rep": {
+    "e1": 0,
+    "c1.0": 0,
+    "c1.1": 1,
+    "c1.2": 1,
+    "c1.3": 0
+   },
+   "members": [
+    {
+     "e1": 0,
+     "c1.0": 0,
+     "c1.1": 1,
+     "c1.2": 1,
+     "c1.3": 0
+    }
+   ],
+   "kernel_hm": "p31m",
+   "kernel_conway": "3*3",
+   "kernel_key_text": "3*3",
+   "gs": "p6m[2]1",
+   "shubnikov": "p6′m′m",
+   "alt": "N",
+   "alt_notes": [
+    "mirror 1 arc 0 keeps the top on top, so it is a strand, and 3 strands would pass through its corner of order 6"
+   ],
+   "alt_needs": [],
+   "layer": 71,
+   "layer_symbol": "p-31m"
+  },
+  {
+   "id": "c2-p6m-3",
+   "hm": "p6m",
+   "conway": "*632",
+   "orbit": 1,
+   "rep": {
+    "e1": 0,
+    "c1.0": 1,
+    "c1.1": 1,
+    "c1.2": 1,
+    "c1.3": 1
+   },
+   "members": [
+    {
+     "e1": 0,
+     "c1.0": 1,
+     "c1.1": 1,
+     "c1.2": 1,
+     "c1.3": 1
+    }
+   ],
+   "kernel_hm": "p6",
+   "kernel_conway": "632",
+   "kernel_key_text": "236",
+   "gs": "p6m[2]3",
+   "shubnikov": "p6m′m′",
+   "alt": "A",
+   "alt_notes": [],
+   "alt_needs": [],
+   "layer": 76,
+   "layer_symbol": "p622"
+  }
+ ],
+ "layers": {
+  "1": {
+   "kind": "one-sided",
+   "hm": "p1",
+   "class": null,
+   "symbol_spglib": "p1",
+   "symbol_pyxtal": "p1"
+  },
+  "2": {
+   "kind": "two-sided",
+   "hm": "p2",
+   "class": "c2-p2-1",
+   "symbol_spglib": "p-1",
+   "symbol_pyxtal": "p-1"
+  },
+  "3": {
+   "kind": "one-sided",
+   "hm": "p2",
+   "class": null,
+   "symbol_spglib": "p112",
+   "symbol_pyxtal": "p112"
+  },
+  "4": {
+   "kind": "grey",
+   "hm": "p1",
+   "class": null,
+   "symbol_spglib": "p11m",
+   "symbol_pyxtal": "p11m"
+  },
+  "5": {
+   "kind": "two-sided",
+   "hm": "p1",
+   "class": "c2-p1-1",
+   "symbol_spglib": "p11a",
+   "symbol_pyxtal": "p11a"
+  },
+  "6": {
+   "kind": "grey",
+   "hm": "p2",
+   "class": null,
+   "symbol_spglib": "p112/m",
+   "symbol_pyxtal": "p112/m"
+  },
+  "7": {
+   "kind": "two-sided",
+   "hm": "p2",
+   "class": "c2-p2-2",
+   "symbol_spglib": "p112/a",
+   "symbol_pyxtal": "p112/a"
+  },
+  "8": {
+   "kind": "two-sided",
+   "hm": "pm",
+   "class": "c2-pm-1",
+   "symbol_spglib": "p211",
+   "symbol_pyxtal": "p211"
+  },
+  "9": {
+   "kind": "two-sided",
+   "hm": "pg",
+   "class": "c2-pg-1",
+   "symbol_spglib": "p2_111",
+   "symbol_pyxtal": "p2111"
+  },
+  "10": {
+   "kind": "two-sided",
+   "hm": "cm",
+   "class": "c2-cm-1",
+   "symbol_spglib": "c211",
+   "symbol_pyxtal": "c211"
+  },
+  "11": {
+   "kind": "one-sided",
+   "hm": "pm",
+   "class": null,
+   "symbol_spglib": "pm11",
+   "symbol_pyxtal": "pm11"
+  },
+  "12": {
+   "kind": "one-sided",
+   "hm": "pg",
+   "class": null,
+   "symbol_spglib": "pb11",
+   "symbol_pyxtal": "pb11"
+  },
+  "13": {
+   "kind": "one-sided",
+   "hm": "cm",
+   "class": null,
+   "symbol_spglib": "cm11",
+   "symbol_pyxtal": "cm11"
+  },
+  "14": {
+   "kind": "two-sided",
+   "hm": "pmm",
+   "class": "c2-pmm-2",
+   "symbol_spglib": "p2/m11",
+   "symbol_pyxtal": "p2/m11"
+  },
+  "15": {
+   "kind": "two-sided",
+   "hm": "pmg",
+   "class": "c2-pmg-2",
+   "symbol_spglib": "p2_1/m11",
+   "symbol_pyxtal": "p21/m11"
+  },
+  "16": {
+   "kind": "two-sided",
+   "hm": "pmg",
+   "class": "c2-pmg-3",
+   "symbol_spglib": "p2/b11",
+   "symbol_pyxtal": "p2/b11"
+  },
+  "17": {
+   "kind": "two-sided",
+   "hm": "pgg",
+   "class": "c2-pgg-2",
+   "symbol_spglib": "p2_1/b11",
+   "symbol_pyxtal": "p21/b11"
+  },
+  "18": {
+   "kind": "two-sided",
+   "hm": "cmm",
+   "class": "c2-cmm-2",
+   "symbol_spglib": "c2/m11",
+   "symbol_pyxtal": "c2/m11"
+  },
+  "19": {
+   "kind": "two-sided",
+   "hm": "pmm",
+   "class": "c2-pmm-1",
+   "symbol_spglib": "p222",
+   "symbol_pyxtal": "p222"
+  },
+  "20": {
+   "kind": "two-sided",
+   "hm": "pmg",
+   "class": "c2-pmg-1",
+   "symbol_spglib": "p2_122",
+   "symbol_pyxtal": "p2122"
+  },
+  "21": {
+   "kind": "two-sided",
+   "hm": "pgg",
+   "class": "c2-pgg-1",
+   "symbol_spglib": "p2_12_12",
+   "symbol_pyxtal": "p21212"
+  },
+  "22": {
+   "kind": "two-sided",
+   "hm": "cmm",
+   "class": "c2-cmm-1",
+   "symbol_spglib": "c222",
+   "symbol_pyxtal": "c222"
+  },
+  "23": {
+   "kind": "one-sided",
+   "hm": "pmm",
+   "class": null,
+   "symbol_spglib": "pmm2",
+   "symbol_pyxtal": "pmm2"
+  },
+  "24": {
+   "kind": "one-sided",
+   "hm": "pmg",
+   "class": null,
+   "symbol_spglib": "pma2",
+   "symbol_pyxtal": "pma2"
+  },
+  "25": {
+   "kind": "one-sided",
+   "hm": "pgg",
+   "class": null,
+   "symbol_spglib": "pba2",
+   "symbol_pyxtal": "pba2"
+  },
+  "26": {
+   "kind": "one-sided",
+   "hm": "cmm",
+   "class": null,
+   "symbol_spglib": "cmm2",
+   "symbol_pyxtal": "cmm2"
+  },
+  "27": {
+   "kind": "grey",
+   "hm": "pm",
+   "class": null,
+   "symbol_spglib": "pm2m",
+   "symbol_pyxtal": "pm2m"
+  },
+  "28": {
+   "kind": "two-sided",
+   "hm": "pm",
+   "class": "c2-pm-3",
+   "symbol_spglib": "pm2_1b",
+   "symbol_pyxtal": "pm21b"
+  },
+  "29": {
+   "kind": "grey",
+   "hm": "pg",
+   "class": null,
+   "symbol_spglib": "pb2_1m",
+   "symbol_pyxtal": "pb21m"
+  },
+  "30": {
+   "kind": "two-sided",
+   "hm": "pm",
+   "class": "c2-pm-4",
+   "symbol_spglib": "pb2b",
+   "symbol_pyxtal": "pb2b"
+  },
+  "31": {
+   "kind": "two-sided",
+   "hm": "pm",
+   "class": "c2-pm-2",
+   "symbol_spglib": "pm2a",
+   "symbol_pyxtal": "pm2a"
+  },
+  "32": {
+   "kind": "two-sided",
+   "hm": "cm",
+   "class": "c2-cm-2",
+   "symbol_spglib": "pm2_1n",
+   "symbol_pyxtal": "pm21n"
+  },
+  "33": {
+   "kind": "two-sided",
+   "hm": "pg",
+   "class": "c2-pg-2",
+   "symbol_spglib": "pb2_1a",
+   "symbol_pyxtal": "pb21a"
+  },
+  "34": {
+   "kind": "two-sided",
+   "hm": "cm",
+   "class": "c2-cm-3",
+   "symbol_spglib": "pb2n",
+   "symbol_pyxtal": "pb2n"
+  },
+  "35": {
+   "kind": "grey",
+   "hm": "cm",
+   "class": null,
+   "symbol_spglib": "cm2m",
+   "symbol_pyxtal": "cm2m"
+  },
+  "36": {
+   "kind": "two-sided",
+   "hm": "pm",
+   "class": "c2-pm-5",
+   "symbol_spglib": "cm2e",
+   "symbol_pyxtal": "cm2e"
+  },
+  "37": {
+   "kind": "grey",
+   "hm": "pmm",
+   "class": null,
+   "symbol_spglib": "pmmm",
+   "symbol_pyxtal": "pmmm"
+  },
+  "38": {
+   "kind": "two-sided",
+   "hm": "pmm",
+   "class": "c2-pmm-4",
+   "symbol_spglib": "pmaa",
+   "symbol_pyxtal": "pmaa"
+  },
+  "39": {
+   "kind": "two-sided",
+   "hm": "cmm",
+   "class": "c2-cmm-5",
+   "symbol_spglib": "pban",
+   "symbol_pyxtal": "pban"
+  },
+  "40": {
+   "kind": "grey",
+   "hm": "pmg",
+   "class": null,
+   "symbol_spglib": "pmam",
+   "symbol_pyxtal": "pmam"
+  },
+  "41": {
+   "kind": "two-sided",
+   "hm": "pmm",
+   "class": "c2-pmm-3",
+   "symbol_spglib": "pmma",
+   "symbol_pyxtal": "pmma"
+  },
+  "42": {
+   "kind": "two-sided",
+   "hm": "cmm",
+   "class": "c2-cmm-4",
+   "symbol_spglib": "pman",
+   "symbol_pyxtal": "pman"
+  },
+  "43": {
+   "kind": "two-sided",
+   "hm": "pmg",
+   "class": "c2-pmg-5",
+   "symbol_spglib": "pbaa",
+   "symbol_pyxtal": "pbaa"
+  },
+  "44": {
+   "kind": "grey",
+   "hm": "pgg",
+   "class": null,
+   "symbol_spglib": "pbam",
+   "symbol_pyxtal": "pbam"
+  },
+  "45": {
+   "kind": "two-sided",
+   "hm": "pmg",
+   "class": "c2-pmg-4",
+   "symbol_spglib": "pbma",
+   "symbol_pyxtal": "pbma"
+  },
+  "46": {
+   "kind": "two-sided",
+   "hm": "cmm",
+   "class": "c2-cmm-3",
+   "symbol_spglib": "pmmn",
+   "symbol_pyxtal": "pmmn"
+  },
+  "47": {
+   "kind": "grey",
+   "hm": "cmm",
+   "class": null,
+   "symbol_spglib": "cmmm",
+   "symbol_pyxtal": "cmmm"
+  },
+  "48": {
+   "kind": "two-sided",
+   "hm": "pmm",
+   "class": "c2-pmm-5",
+   "symbol_spglib": "cmme",
+   "symbol_pyxtal": "cmme"
+  },
+  "49": {
+   "kind": "one-sided",
+   "hm": "p4",
+   "class": null,
+   "symbol_spglib": "p4",
+   "symbol_pyxtal": "p4"
+  },
+  "50": {
+   "kind": "two-sided",
+   "hm": "p4",
+   "class": "c2-p4-1",
+   "symbol_spglib": "p-4",
+   "symbol_pyxtal": "p-4"
+  },
+  "51": {
+   "kind": "grey",
+   "hm": "p4",
+   "class": null,
+   "symbol_spglib": "p4/m",
+   "symbol_pyxtal": "p4/m"
+  },
+  "52": {
+   "kind": "two-sided",
+   "hm": "p4",
+   "class": "c2-p4-2",
+   "symbol_spglib": "p4/n",
+   "symbol_pyxtal": "p4/n"
+  },
+  "53": {
+   "kind": "two-sided",
+   "hm": "p4m",
+   "class": "c2-p4m-3",
+   "symbol_spglib": "p422",
+   "symbol_pyxtal": "p422"
+  },
+  "54": {
+   "kind": "two-sided",
+   "hm": "p4g",
+   "class": "c2-p4g-3",
+   "symbol_spglib": "p42_12",
+   "symbol_pyxtal": "p4212"
+  },
+  "55": {
+   "kind": "one-sided",
+   "hm": "p4m",
+   "class": null,
+   "symbol_spglib": "p4mm",
+   "symbol_pyxtal": "p4mm"
+  },
+  "56": {
+   "kind": "one-sided",
+   "hm": "p4g",
+   "class": null,
+   "symbol_spglib": "p4bm",
+   "symbol_pyxtal": "p4bm"
+  },
+  "57": {
+   "kind": "two-sided",
+   "hm": "p4m",
+   "class": "c2-p4m-2",
+   "symbol_spglib": "p-42m",
+   "symbol_pyxtal": "p-42m"
+  },
+  "58": {
+   "kind": "two-sided",
+   "hm": "p4g",
+   "class": "c2-p4g-2",
+   "symbol_spglib": "p-42_1m",
+   "symbol_pyxtal": "p-421m"
+  },
+  "59": {
+   "kind": "two-sided",
+   "hm": "p4m",
+   "class": "c2-p4m-1",
+   "symbol_spglib": "p-4m2",
+   "symbol_pyxtal": "p-4m2"
+  },
+  "60": {
+   "kind": "two-sided",
+   "hm": "p4g",
+   "class": "c2-p4g-1",
+   "symbol_spglib": "p-4b2",
+   "symbol_pyxtal": "p-4b2"
+  },
+  "61": {
+   "kind": "grey",
+   "hm": "p4m",
+   "class": null,
+   "symbol_spglib": "p4/mmm",
+   "symbol_pyxtal": "p4/mmm"
+  },
+  "62": {
+   "kind": "two-sided",
+   "hm": "p4m",
+   "class": "c2-p4m-5",
+   "symbol_spglib": "p4/nbm",
+   "symbol_pyxtal": "p4/nbm"
+  },
+  "63": {
+   "kind": "grey",
+   "hm": "p4g",
+   "class": null,
+   "symbol_spglib": "p4/mbm",
+   "symbol_pyxtal": "p4/mbm"
+  },
+  "64": {
+   "kind": "two-sided",
+   "hm": "p4m",
+   "class": "c2-p4m-4",
+   "symbol_spglib": "p4/nmm",
+   "symbol_pyxtal": "p4/nmm"
+  },
+  "65": {
+   "kind": "one-sided",
+   "hm": "p3",
+   "class": null,
+   "symbol_spglib": "p3",
+   "symbol_pyxtal": "p3"
+  },
+  "66": {
+   "kind": "two-sided",
+   "hm": "p6",
+   "class": "c2-p6-1",
+   "symbol_spglib": "p-3",
+   "symbol_pyxtal": "p-3"
+  },
+  "67": {
+   "kind": "two-sided",
+   "hm": "p3m1",
+   "class": "c2-p3m1-1",
+   "symbol_spglib": "p312",
+   "symbol_pyxtal": "p312"
+  },
+  "68": {
+   "kind": "two-sided",
+   "hm": "p31m",
+   "class": "c2-p31m-1",
+   "symbol_spglib": "p321",
+   "symbol_pyxtal": "p321"
+  },
+  "69": {
+   "kind": "one-sided",
+   "hm": "p3m1",
+   "class": null,
+   "symbol_spglib": "p3m1",
+   "symbol_pyxtal": "p3m1"
+  },
+  "70": {
+   "kind": "one-sided",
+   "hm": "p31m",
+   "class": null,
+   "symbol_spglib": "p31m",
+   "symbol_pyxtal": "p31m"
+  },
+  "71": {
+   "kind": "two-sided",
+   "hm": "p6m",
+   "class": "c2-p6m-2",
+   "symbol_spglib": "p-31m",
+   "symbol_pyxtal": "p-31m"
+  },
+  "72": {
+   "kind": "two-sided",
+   "hm": "p6m",
+   "class": "c2-p6m-1",
+   "symbol_spglib": "p-3m1",
+   "symbol_pyxtal": "p-3m1"
+  },
+  "73": {
+   "kind": "one-sided",
+   "hm": "p6",
+   "class": null,
+   "symbol_spglib": "p6",
+   "symbol_pyxtal": "p6"
+  },
+  "74": {
+   "kind": "grey",
+   "hm": "p3",
+   "class": null,
+   "symbol_spglib": "p-6",
+   "symbol_pyxtal": "p-6"
+  },
+  "75": {
+   "kind": "grey",
+   "hm": "p6",
+   "class": null,
+   "symbol_spglib": "p6/m",
+   "symbol_pyxtal": "p6/m"
+  },
+  "76": {
+   "kind": "two-sided",
+   "hm": "p6m",
+   "class": "c2-p6m-3",
+   "symbol_spglib": "p622",
+   "symbol_pyxtal": "p622"
+  },
+  "77": {
+   "kind": "one-sided",
+   "hm": "p6m",
+   "class": null,
+   "symbol_spglib": "p6mm",
+   "symbol_pyxtal": "p6mm"
+  },
+  "78": {
+   "kind": "grey",
+   "hm": "p3m1",
+   "class": null,
+   "symbol_spglib": "p-6m2",
+   "symbol_pyxtal": "p-6m2"
+  },
+  "79": {
+   "kind": "grey",
+   "hm": "p31m",
+   "class": null,
+   "symbol_spglib": "p-62m",
+   "symbol_pyxtal": "p-62m"
+  },
+  "80": {
+   "kind": "grey",
+   "hm": "p6m",
+   "class": null,
+   "symbol_spglib": "p6/mmm",
+   "symbol_pyxtal": "p6/mmm"
+  }
+ },
+ "total_characters": 74,
+ "symbol_sources": {
+  "pyxtal_vs_spglib_differences": [],
+  "wikipedia_numbers_read": 80,
+  "wikipedia_vs_spglib_differences": []
+ }
+}

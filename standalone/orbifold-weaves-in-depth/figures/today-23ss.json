@@ -1,0 +1,143 @@
+{
+ "figure": "today-23ss",
+ "file": "figures/today-23ss.webp",
+ "alt": "The Weave print of 23∗∗, a sphere with two mirror boundaries and cone points of orders 2 and 3, at its default state: the bands of six closed geodesics in vermilion, purple, green and grey, piled in that order from the top, crossing two at a time; two are mirrors, in purple and green.",
+ "sig": "23**",
+ "text": "23∗∗",
+ "page": "../fenchel-nielsen-cut.html#k=23**&print=weave",
+ "address": "k=23**&p=01c.cab&c=2.4_0_1_m0/2.4_0_2_m1/3.6_0_0",
+ "commit": "80d2ecee",
+ "what": "the Pattern pane of the built page (standalone/fenchel-nielsen/site/index.html) in print=weave at the default state: canvas c2 cut to a square about the disc, the Cut button and the scroll hint hidden, the names of the features kept",
+ "window": {
+  "width": 1440,
+  "height": 900,
+  "dpr": 2
+ },
+ "canvasCss": [
+  798,
+  541
+ ],
+ "clipCss": {
+  "x": 243.5,
+  "y": 297.25,
+  "width": 541,
+  "height": 541
+ },
+ "Rpx": 254.26999999999998,
+ "webp": {
+  "size": [
+   720,
+   720
+  ],
+  "bytes": 51442,
+  "quality": 82,
+  "overLimit": false
+ },
+ "kept": 8,
+ "inSight": 6,
+ "colours": [
+  {
+   "name": "purple",
+   "hex": "#882E72",
+   "classes": 1,
+   "widestPx": 7.58
+  },
+  {
+   "name": "green",
+   "hex": "#009E73",
+   "classes": 2,
+   "widestPx": 11.25
+  },
+  {
+   "name": "vermilion",
+   "hex": "#D55E00",
+   "classes": 2,
+   "widestPx": 13.77
+  },
+  {
+   "name": "gray",
+   "hex": "#56646F",
+   "classes": 1,
+   "widestPx": 7.63
+  }
+ ],
+ "types": [
+  {
+   "key": "own:∗₂",
+   "says": "the mirror ∗₂ itself, in its own colour",
+   "classes": 1,
+   "colours": [
+    "purple"
+   ]
+  },
+  {
+   "key": "own:∗₁",
+   "says": "the mirror ∗₁ itself, in its own colour",
+   "classes": 1,
+   "colours": [
+    "green"
+   ]
+  },
+  {
+   "key": "lone:Q3",
+   "says": "one point feature alone on a side, Q3",
+   "classes": 2,
+   "colours": [
+    "vermilion"
+   ]
+  },
+  {
+   "key": "plain",
+   "says": "divides nothing, through no handle",
+   "classes": 1,
+   "colours": [
+    "gray"
+   ]
+  },
+  {
+   "key": "alone",
+   "says": "no point feature on one side",
+   "classes": 1,
+   "colours": [
+    "green"
+   ]
+  }
+ ],
+ "pile": [
+  {
+   "hex": "#56646F",
+   "name": "gray",
+   "z": 0
+  },
+  {
+   "hex": "#009E73",
+   "name": "green",
+   "z": 5
+  },
+  {
+   "hex": "#882E72",
+   "name": "purple",
+   "z": 6
+  },
+  {
+   "hex": "#D55E00",
+   "name": "vermilion",
+   "z": 7
+  }
+ ],
+ "crossings": 204,
+ "crossingsOfTwoClasses": 204,
+ "mostLinesThroughAPoint": 2,
+ "generalPosition": true,
+ "whereThreeOrMore": {},
+ "nearMiss": null,
+ "interlacing": "a pile: each colour one fill, over the colours before it; within a colour no band is on top",
+ "onScreen": [
+  "vermilion",
+  "green",
+  "gray",
+  "purple"
+ ],
+ "nodeAgreesWithPage": true,
+ "status": "observed (the picture), computed (the numbers)"
+}

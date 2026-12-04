@@ -1,0 +1,3 @@
+k=2222&e=01.32_2_0_0 kind E lmin 2 wide 1 half-widths drawn 0.055 0.0529 | 0.032 lmin = 0.064 | in sight 4
+k=2222&e=01.32_1_0_0 kind E lmin 1 wide 1 half-widths drawn 0.055 | 0.032 lmin = 0.032 | in sight 1
+k=2222&e=01.32_0.8_0_0 kind E lmin 0.8 wide 1 half-widths drawn 0.055 | 0.032 lmin = 0.0256 | in sight 1

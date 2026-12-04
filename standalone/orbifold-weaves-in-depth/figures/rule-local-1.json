@@ -1,0 +1,63 @@
+{
+ "panel": "rule-local-1",
+ "rule": "alternating: rule R (faces two-coloured by the parity of the strands that part them from a far base point; the tinted ones are black)",
+ "feature": {
+  "what": "a cone point of order 2 on one strand, half way between two crossings",
+  "order": 2,
+  "eps": -1,
+  "crossingsChecked": 16,
+  "det": 1,
+  "kappa": -1,
+  "detTimesKappa": -1,
+  "epsIsDetKappa": true,
+  "forAnyInterlacing": "free: eps = -1 in the alternating weave, but a design may have +1 (a half turn about the middle of a float keeps the sides: the 2/2 twill, the five-end satin)",
+  "drawnAs": "hollow"
+ },
+ "amongTheElevenFabrics": {
+  "classes": [
+   {
+    "features": "centre of order 2, on one strand, between two crossings",
+    "epsPlusIn": [
+     "2/2 twill",
+     "5-end satin (5, 2)",
+     "2/1 twill",
+     "3/2 twill"
+    ],
+    "epsMinusIn": [
+     "plain weave (over one, under one) (alternating)",
+     "2/2 twill",
+     "plain weave on a rectangular grid (alternating)",
+     "plain weave on a rhombic grid (alternating)",
+     "3/3 twill"
+    ]
+   }
+  ],
+  "note": "the eleven fabrics of lib/flat.mjs FABRICS (the six of the page and five more), every class of features of this kind, with the fabrics where it keeps the sides (+1) and where it turns the fabric over (-1)"
+ },
+ "classes": [
+  {
+   "colour": "#D55E00",
+   "strands": 5
+  },
+  {
+   "colour": "#0072B2",
+   "strands": 6
+  }
+ ],
+ "lines": 11,
+ "crossings": 16,
+ "woven": 16,
+ "patchesDrawn": 26,
+ "leftAsPile": 0,
+ "unresolved": 0,
+ "defects": {
+  "bad": 0,
+  "pairs": 23
+ },
+ "mostLinesThroughAPoint": 2,
+ "halfWidthPx": 14,
+ "edgePx": 18.76,
+ "discRadiusPx": 168,
+ "note": "The half turn about the hollow lens keeps the horizontal strand and carries each crossing on it to the crossing on the other side of the lens: over becomes under, eps = -1. In the alternating weave it must (kappa = -1: a point beside the strand goes to the other side of it); a design that floats over both crossings next to the lens would give +1.",
+ "bytes": 9717
+}

@@ -1,0 +1,4 @@
+octahedral: 3 great circles           6 crossings,  8 faces; alternates: yes; group of order  48: eps = det·kappa on 48 of 48; ker eps: order 24 (12 proper, 12 improper); eps(antipodal map) = +1; mirrors that keep / turn: 3 / 6; chiral: False
+cuboctahedral: 4 great circles       12 crossings, 14 faces; alternates: yes; group of order  48: eps = det·kappa on 48 of 48; ker eps: order 24 (24 proper, 0 improper); eps(antipodal map) = -1; mirrors that keep / turn: 0 / 9; chiral: True
+icosidodecahedral: 6 great circles   30 crossings, 32 faces; alternates: yes; group of order 120: eps = det·kappa on 120 of 120; ker eps: order 60 (60 proper, 0 improper); eps(antipodal map) = -1; mirrors that keep / turn: 0 / 15; chiral: True
+wrote sphere_check.json

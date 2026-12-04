@@ -1,0 +1,130 @@
+{
+ "file": "gallery-3344.svg",
+ "made": "tools/fig-gallery.mjs",
+ "sig": "3344",
+ "state": "k=3344&p=01a.a23&c=2.758_0.1956_1",
+ "address": "k=3344&p=01a.a23&c=2.758_0.1956_1&v=1_-1.9463571126_0.6435735772_3.1415926536",
+ "link": "../fenchel-nielsen-cut.html#k=3344&p=01a.a23&c=2.758_0.1956_1&print=weave&v=1_-1.9463571126_0.6435735772_3.1415926536",
+ "linkAbsolute": "https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=3344&p=01a.a23&c=2.758_0.1956_1&print=weave&v=1_-1.9463571126_0.6435735772_3.1415926536",
+ "length": 2.758,
+ "twist": 0.1956,
+ "stateText": "Length 2.76, Twist 0.20",
+ "classesText": "blue 2.76, purple 3.17, vermilion 3.47",
+ "chosen": "Of the 272 states of the search (17 Lengths 0.9 to 5.4 x 16 Twists -0.475 to 0.475), 90 have a window holding the three types; the widest bands any of them takes are 0.1087 (none reaches 0.11), at Length 2.758 and Twist +-0.1956, its window the shortest class of each type. Of 9 candidates (3 states, the middle on a crossing, an order-3 or an order-4 point), this one by looking: an order-4 point in the middle.",
+ "frame": {
+  "at": "cone",
+  "order": 4
+ },
+ "middle": "slid to the middle: the copy of a cone point of order 4 nearest the middle",
+ "rule": "cycle(+1)",
+ "ruleWords": "woven by the cyclic rule (blue over vermilion, vermilion over purple, purple over blue)",
+ "classesFrom": "window",
+ "windowTypes": [
+  0,
+  1,
+  2
+ ],
+ "windowClasses": 3,
+ "classes": [
+  {
+   "len": 2.758,
+   "type": 0,
+   "typeName": "PQ|RS",
+   "colour": "#0072B2",
+   "colourName": "blue",
+   "pageColour": "#0072B2",
+   "pageColourName": "blue",
+   "seal": false,
+   "lines": 36,
+   "pageHalf": 0.055
+  },
+  {
+   "len": 3.171,
+   "type": 2,
+   "typeName": "PS|QR",
+   "colour": "#882E72",
+   "colourName": "purple",
+   "pageColour": "#882E72",
+   "pageColourName": "purple",
+   "seal": false,
+   "lines": 36,
+   "pageHalf": 0.055
+  },
+  {
+   "len": 3.4651,
+   "type": 1,
+   "typeName": "PR|QS",
+   "colour": "#D55E00",
+   "colourName": "vermilion",
+   "pageColour": "#D55E00",
+   "pageColourName": "vermilion",
+   "seal": false,
+   "lines": 44,
+   "pageHalf": 0.055
+  }
+ ],
+ "half": 0.1087,
+ "halfDrawn": 0.10867424715491286,
+ "halfText": "0.109",
+ "halfAuto": {
+  "least": 0.1851,
+  "belowLo": false,
+  "floored": false,
+  "narrowed": null
+ },
+ "gap": 1.3,
+ "widths": "one half-width 0.1087 for every band, not the page's fading: lib/draw.mjs auto, the widest up to 0.11 at which no triangle of three types comes within 1.15 of the drawn reach",
+ "leastRho": {
+  "D": 0.1851,
+  "drawn": 1.7036,
+  "reach": 1.15,
+  "page": 3.3662,
+  "full": 3.3662,
+  "triangles": 92,
+  "concurrent": 0,
+  "at": {
+   "nearestCone": "Q",
+   "order": 3,
+   "distance": 1.0047,
+   "fromMiddle": 1.4787
+  },
+  "text": "1.70",
+  "scope": "every triangle of three lines of the three types whose crossings lie within 4.0 of the middle (inradius up to 2)"
+ },
+ "crossings": 284,
+ "woven": 100,
+ "fused": 0,
+ "leftAsPile": 0,
+ "nearRim": 184,
+ "unresolved": 0,
+ "unresolvedWhy": {},
+ "patched": 32,
+ "forced": 0,
+ "defects": {
+  "bad": 0,
+  "pairs": 304
+ },
+ "contradictions": {
+  "least": null,
+  "within": 0,
+  "near": 0
+ },
+ "base": [
+  [
+   2
+  ],
+  [
+   0
+  ],
+  [
+   1
+  ]
+ ],
+ "bands": 112,
+ "leftOut": 4,
+ "labels": [],
+ "elements": 15,
+ "bytes": 42732,
+ "kb": 41.7,
+ "note": ""
+}

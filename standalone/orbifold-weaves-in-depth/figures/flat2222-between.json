@@ -1,0 +1,184 @@
+{
+ "sig": "2222",
+ "state": "k=2222&e=01.32_2.14914_0.25_0",
+ "placement": "half way between (weave.js option between)",
+ "rule": "pile, the page's order",
+ "classes": [
+  {
+   "key": "0,1",
+   "len": 2.14914,
+   "type": 2,
+   "parts": "PS|QR",
+   "colour": "#882E72"
+  },
+  {
+   "key": "1,-1",
+   "len": 2.14914,
+   "type": 1,
+   "parts": "PR|QS",
+   "colour": "#D55E00"
+  },
+  {
+   "key": "1,0",
+   "len": 2.14914,
+   "type": 0,
+   "parts": "PQ|RS",
+   "colour": "#0072B2"
+  }
+ ],
+ "colourCheck": {
+  "partOfOnTheseLines": [
+   null,
+   null,
+   null
+  ],
+  "byParityOfLines": [
+   {
+    "key": "0,1",
+    "consistent": true,
+    "mask": 6,
+    "rank": 2
+   },
+   {
+    "key": "1,-1",
+    "consistent": true,
+    "mask": 10,
+    "rank": 1
+   },
+   {
+    "key": "1,0",
+    "consistent": true,
+    "mask": 12,
+    "rank": 0
+   }
+  ],
+  "agree": true
+ },
+ "crossings": 34,
+ "crossingPoints": {
+  "orbitsPerPillow": 6,
+  "mostLinesThroughOnePoint": 2,
+  "generalPosition": true,
+  "anglesDeg": [
+   "60.000"
+  ],
+  "spacing": [
+   0.9306,
+   0.9306,
+   0.9306
+  ],
+  "pointsInPicture": 32,
+  "allAtHiddenCentres": true
+ },
+ "hiddenCentres": [
+  {
+   "lattice": [
+    0.25,
+    -0.25
+   ],
+   "what": "hidden centre",
+   "lines": 2,
+   "keepsLines": true,
+   "eachClassToItself": true,
+   "linesTested": 18,
+   "conePoints": "P<->R, Q<->S",
+   "inPillowGroup": false
+  },
+  {
+   "lattice": [
+    0,
+    -0.25
+   ],
+   "what": "hidden centre",
+   "lines": 2,
+   "keepsLines": true,
+   "eachClassToItself": true,
+   "linesTested": 18,
+   "conePoints": "P<->S, Q<->R",
+   "inPillowGroup": false
+  },
+  {
+   "lattice": [
+    0.25,
+    0
+   ],
+   "what": "hidden centre",
+   "lines": 2,
+   "keepsLines": true,
+   "eachClassToItself": true,
+   "linesTested": 18,
+   "conePoints": "P<->Q, R<->S",
+   "inPillowGroup": false
+  },
+  {
+   "lattice": [
+    0.25,
+    -0.5
+   ],
+   "what": "hidden centre",
+   "lines": 2,
+   "keepsLines": true,
+   "eachClassToItself": true,
+   "linesTested": 18,
+   "conePoints": "P<->Q, R<->S",
+   "inPillowGroup": false
+  },
+  {
+   "lattice": [
+    0.25,
+    0.25
+   ],
+   "what": "hidden centre",
+   "lines": 2,
+   "keepsLines": true,
+   "eachClassToItself": true,
+   "linesTested": 18,
+   "conePoints": "P<->R, Q<->S",
+   "inPillowGroup": false
+  },
+  {
+   "lattice": [
+    -0.5,
+    0.25
+   ],
+   "what": "hidden centre",
+   "lines": 2,
+   "keepsLines": true,
+   "eachClassToItself": true,
+   "linesTested": 18,
+   "conePoints": "P<->S, Q<->R",
+   "inPillowGroup": false
+  }
+ ],
+ "onThePillow": {
+  "curvesPerClass": [
+   {
+    "key": "0,1",
+    "curves": 1
+   },
+   {
+    "key": "1,-1",
+    "curves": 1
+   },
+   {
+    "key": "1,0",
+    "curves": 1
+   }
+  ],
+  "crossingOrbits": 6,
+  "crossingOrbitsByPairOfClasses": {
+   "(0,1) x (1,0)": 2,
+   "(1,-1) x (1,0)": 2,
+   "(0,1) x (1,-1)": 2
+  },
+  "edges": 12,
+  "faces": 8,
+  "how": "faces = 2 - V + E (the pillow is a sphere); the cone points lie on no line, one in each of the faces around them"
+ },
+ "woven": 0,
+ "leftAsPile": 0,
+ "unresolved": 0,
+ "halfWidth": 0.085,
+ "note": "Each crossing is a point of a quarter of the lattice that is not a cone point; the half turn about it carries every line to a line of its own class and exchanges the cone points in pairs, and is not in the pillow's group: a hidden symmetry. On the page, partOf finds no cone point on these lines and would colour them PLAIN grey; here the colour is that of the same class through the cone points, which parts the cone points the same way (checked by the parity of lines).",
+ "bytes": 17016
+}

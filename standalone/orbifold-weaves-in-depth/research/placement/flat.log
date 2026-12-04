@@ -1,0 +1,112 @@
+## 2222 default k=2222&e=01.32_2_0_0: lattice v1 = (2.00000,0.00000), v2 = (0.00000,2.00000)
+  through, all in sight: classes (0,1) 2.0000, (1,0) 2.0000, (1,-1) 2.8284, (1,1) 2.8284
+    orbits of crossing points 6: at cone points 4, at hidden centres 2, elsewhere 0; most lines through a point 4; general position false
+    2 x 2 lines at a hidden centre; 4 x 4 lines at a cone point
+  between, all in sight: classes (0,1) 2.0000, (1,0) 2.0000, (1,-1) 2.8284, (1,1) 2.8284
+    orbits of crossing points 6: at cone points 0, at hidden centres 6, elsewhere 0; most lines through a point 3; general position false
+    2 x 2 lines at a hidden centre; 4 x 3 lines at a hidden centre
+  through, the two shortest: classes (1,0) 2.0000, (0,1) 2.0000
+    orbits of crossing points 4: at cone points 4, at hidden centres 0, elsewhere 0; most lines through a point 2; general position true
+    4 x 2 lines at a cone point
+  between, the two shortest: classes (1,0) 2.0000, (0,1) 2.0000
+    orbits of crossing points 2: at cone points 0, at hidden centres 2, elsewhere 0; most lines through a point 2; general position true
+    2 x 2 lines at a hidden centre
+    crossing angles: 90.00° x37
+  between, three of three types: classes (1,0) 2.0000, (0,1) 2.0000, (1,1) 2.8284
+    orbits of crossing points 6: at cone points 0, at hidden centres 6, elsewhere 0; most lines through a point 2; general position true
+    6 x 2 lines at a hidden centre
+    crossing angles: 45.00° x60, 90.00° x37
+
+## 2222 at the regular tetrahedron k=2222&e=01.32_2.14914_0.25_0: L = 2.149140, v1 = (2.14914,0.00000), v2 = (1.07457,1.86121), |v2| = 2.14914, |v2 - v1| = 2.14914
+  in sight by the page's rule: (0,1) 2.1491, (1,-1) 2.1491, (1,0) 2.1491, (1,-2) 3.7224, (1,1) 3.7224, (2,-1) 3.7224
+  through, the three shortest: classes (0,1) 2.1491, (1,-1) 2.1491, (1,0) 2.1491
+    orbits of crossing points 4: at cone points 4, at hidden centres 0, elsewhere 0; most lines through a point 3; general position false
+    4 x 3 lines at a cone point
+    crossing angles: 60.00° x30
+  between, the three shortest: classes (0,1) 2.1491, (1,-1) 2.1491, (1,0) 2.1491
+    orbits of crossing points 6: at cone points 0, at hidden centres 6, elsewhere 0; most lines through a point 2; general position true
+    6 x 2 lines at a hidden centre
+    crossing angles: 60.00° x91
+    kagome test: normals add up to 9.5e-8; spacings 0.93060, 0.93060, 0.93060; (c1 + c2 + c3) / d mod 1 = 0.50000 (1/2: the kagome 3.6.3.6; 0: the triangular tiling's lines)
+    on the pillow: V = 6 crossings, E = 12, F = 8 (4 hexagons, each round a cone point and cut to a triangle by its half turn, and 4 triangles): the octahedron
+    through-lines for comparison: every cone point has 3 lines through it (the lines of the triangular tiling)
+  between, all in sight: classes (0,1) 2.1491, (1,-1) 2.1491, (1,0) 2.1491, (1,-2) 3.7224, (1,1) 3.7224, (2,-1) 3.7224
+    orbits of crossing points 18: at cone points 0, at hidden centres 6, elsewhere 12; most lines through a point 4; general position false
+    12 x 2 lines; 6 x 4 lines at a hidden centre
+  through, all in sight: classes (0,1) 2.1491, (1,-1) 2.1491, (1,0) 2.1491, (1,-2) 3.7224, (1,1) 3.7224, (2,-1) 3.7224
+    orbits of crossing points 14: at cone points 4, at hidden centres 6, elsewhere 4; most lines through a point 6; general position false
+    6 x 2 lines at a hidden centre; 4 x 3 lines; 4 x 6 lines at a cone point
+
+## 2222 at a shape with no symmetry of its own k=2222&e=01.32_2.3_0.13_0
+  classes up to 3.2 times the shortest: (0,1) 1.839, (1,0) 2.300, (1,-1) 2.433, (1,1) 3.380, (1,-2) 3.649, (2,-1) 4.364, (1,2) 4.932, (1,-3) 5.242, (2,1) 5.481
+  between-lines, every triple of these 9 classes: 84 triples; of three different types 27, in general position 27; with two of one type 57, in general position 0
+    15 pair(s) with |det| 1, two types: X = 2, at hidden centres 2
+    6 pair(s) with |det| 2, one type: X = 4, at hidden centres 4
+    7 pair(s) with |det| 3, two types: X = 6, at hidden centres 2
+    3 pair(s) with |det| 4, one type: X = 8, at hidden centres 4
+    4 pair(s) with |det| 5, two types: X = 10, at hidden centres 2
+    1 pair(s) with |det| 7, two types: X = 14, at hidden centres 2
+  between, a Farey triple: classes (1,0) 2.3000, (0,1) 1.8391, (1,1) 3.3798
+    orbits of crossing points 6: at cone points 0, at hidden centres 6, elsewhere 0; most lines through a point 2; general position true
+    6 x 2 lines at a hidden centre
+  through, the same three: classes (1,0) 2.3000, (0,1) 1.8391, (1,1) 3.3798
+    orbits of crossing points 4: at cone points 4, at hidden centres 0, elsewhere 0; most lines through a point 3; general position false
+    4 x 3 lines at a cone point
+  through, two classes: classes (1,0) 2.3000, (0,1) 1.8391
+    orbits of crossing points 4: at cone points 4, at hidden centres 0, elsewhere 0; most lines through a point 2; general position true
+    4 x 2 lines at a cone point
+  two-ply at f = 0.1000, the Farey triple: classes (1,0) 2.3000, (0,1) 1.8391, (1,1) 3.3798
+    orbits of crossing points 24: at cone points 0, at hidden centres 0, elsewhere 24; most lines through a point 2; general position true
+    24 x 2 lines
+  two-ply at f = 0.2000, the Farey triple: classes (1,0) 2.3000, (0,1) 1.8391, (1,1) 3.3798
+    orbits of crossing points 24: at cone points 0, at hidden centres 0, elsewhere 24; most lines through a point 2; general position true
+    24 x 2 lines
+  two-ply at f = 0.2500, the Farey triple: classes (1,0) 2.3000, (0,1) 1.8391, (1,1) 3.3798
+    orbits of crossing points 24: at cone points 0, at hidden centres 0, elsewhere 24; most lines through a point 2; general position true
+    24 x 2 lines
+  two-ply at f = 0.3333, the Farey triple: classes (1,0) 2.3000, (0,1) 1.8391, (1,1) 3.3798
+    orbits of crossing points 16: at cone points 0, at hidden centres 0, elsewhere 16; most lines through a point 3; general position false
+    12 x 2 lines; 4 x 3 lines
+  two-ply at f = 0.4000, the Farey triple: classes (1,0) 2.3000, (0,1) 1.8391, (1,1) 3.3798
+    orbits of crossing points 24: at cone points 0, at hidden centres 0, elsewhere 24; most lines through a point 2; general position true
+    24 x 2 lines
+  two-ply at f = 0.5000, the Farey triple: classes (1,0) 2.3000, (0,1) 1.8391, (1,1) 3.3798
+    orbits of crossing points 6: at cone points 0, at hidden centres 6, elsewhere 0; most lines through a point 4; general position false
+    6 x 4 lines at a hidden centre
+  two-ply at f = 0.1000, two classes: classes (1,0) 2.3000, (0,1) 1.8391
+    orbits of crossing points 8: at cone points 0, at hidden centres 0, elsewhere 8; most lines through a point 2; general position true
+    8 x 2 lines
+  two-ply at f = 0.2500, two classes: classes (1,0) 2.3000, (0,1) 1.8391
+    orbits of crossing points 8: at cone points 0, at hidden centres 0, elsewhere 8; most lines through a point 2; general position true
+    8 x 2 lines
+  two-ply at f = 0.1000, four classes: classes (1,0) 2.3000, (0,1) 1.8391, (1,1) 3.3798, (1,-1) 2.4334
+    orbits of crossing points 40: at cone points 0, at hidden centres 0, elsewhere 40; most lines through a point 3; general position false
+    32 x 2 lines; 8 x 3 lines
+  two-ply at f = 0.2000, four classes: classes (1,0) 2.3000, (0,1) 1.8391, (1,1) 3.3798, (1,-1) 2.4334
+    orbits of crossing points 40: at cone points 0, at hidden centres 0, elsewhere 40; most lines through a point 3; general position false
+    32 x 2 lines; 8 x 3 lines
+  two-ply at f = 0.2500, four classes: classes (1,0) 2.3000, (0,1) 1.8391, (1,1) 3.3798, (1,-1) 2.4334
+    orbits of crossing points 24: at cone points 0, at hidden centres 0, elsewhere 24; most lines through a point 3; general position false
+    8 x 2 lines; 16 x 3 lines
+  two-ply at f = 0.3333, four classes: classes (1,0) 2.3000, (0,1) 1.8391, (1,1) 3.3798, (1,-1) 2.4334
+    orbits of crossing points 24: at cone points 0, at hidden centres 0, elsewhere 24; most lines through a point 3; general position false
+    8 x 2 lines; 16 x 3 lines
+  half the step of each of the four classes: (1,0) 0.4348, (0,1) 0.5438, (1,1) 0.2959, (1,-1) 0.4109
+  two-ply at the distance 0.05, four classes: classes (1,0) 2.3000, (0,1) 1.8391, (1,1) 3.3798, (1,-1) 2.4334
+    orbits of crossing points 56: at cone points 0, at hidden centres 0, elsewhere 56; most lines through a point 2; general position true
+    56 x 2 lines
+  two-ply at the distance 0.1, four classes: classes (1,0) 2.3000, (0,1) 1.8391, (1,1) 3.3798, (1,-1) 2.4334
+    orbits of crossing points 56: at cone points 0, at hidden centres 0, elsewhere 56; most lines through a point 2; general position true
+    56 x 2 lines
+  two-ply at the distance 0.17, four classes: classes (1,0) 2.3000, (0,1) 1.8391, (1,1) 3.3798, (1,-1) 2.4334
+    orbits of crossing points 56: at cone points 0, at hidden centres 0, elsewhere 56; most lines through a point 2; general position true
+    56 x 2 lines
+  two-ply at the distance 0.25, four classes: classes (1,0) 2.3000, (0,1) 1.8391, (1,1) 3.3798, (1,-1) 2.4334
+    orbits of crossing points 56: at cone points 0, at hidden centres 0, elsewhere 56; most lines through a point 2; general position true
+    56 x 2 lines
+  two-ply at the distance 0.05, all nine classes up to 3.2 times the shortest: classes (0,1) 1.8391, (1,0) 2.3000, (1,-1) 2.4334, (1,1) 3.3798, (1,-2) 3.6493, (2,-1) 4.3636, (1,2) 4.9316, (1,-3) 5.2419, (2,1) 5.4812
+    orbits of crossing points 696: at cone points 0, at hidden centres 0, elsewhere 696; most lines through a point 2; general position true
+    696 x 2 lines
+  two-ply at the distance 0.1, all nine classes up to 3.2 times the shortest: classes (0,1) 1.8391, (1,0) 2.3000, (1,-1) 2.4334, (1,1) 3.3798, (1,-2) 3.6493, (2,-1) 4.3636, (1,2) 4.9316, (1,-3) 5.2419, (2,1) 5.4812
+    orbits of crossing points 696: at cone points 0, at hidden centres 0, elsewhere 696; most lines through a point 2; general position true
+    696 x 2 lines

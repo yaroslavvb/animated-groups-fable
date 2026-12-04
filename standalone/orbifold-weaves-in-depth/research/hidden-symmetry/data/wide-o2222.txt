@@ -1,0 +1,21 @@
+o2222: 20 states asked (Lengths 1..4.2, Twists -0.5..0.5, seeds 101..120), 20 run, 0 not run (time), 0 errors, 14 with no crossing near the middle; 5 s
+  whole search (covering radius within 2.7): 0 states, covering radius -
+     index {}  of rotations {}  hidden half-turn centres per fundamental domain {}  other hidden turns {}
+     classes in sight {}  every class to itself {}  cone points kept {}
+     places per fundamental domain by lines through {}
+     places with 3 lines or more that are neither a hidden centre nor a cone point: 0 (in 0 states); crossing places at hidden centres / at cone points / at neither, summed: 0 / 0 / 0
+  capped (covering radius above the cap; the index is a lower bound): 6 states, index {"1":6}, hidden centres found {"0":6}
+  state 0: no two lines cross within 2.2 of the middle
+  state 2: no two lines cross within 2.2 of the middle
+  state 3: no two lines cross within 2.2 of the middle
+  state 8: no two lines cross within 2.2 of the middle
+  state 9: no two lines cross within 2.2 of the middle
+  state 10: no two lines cross within 2.2 of the middle
+  state 11: no two lines cross within 2.2 of the middle
+  state 12: no two lines cross within 2.2 of the middle
+  state 13: no two lines cross within 2.2 of the middle
+  state 15: no two lines cross within 2.2 of the middle
+  state 16: no two lines cross within 2.2 of the middle
+  state 17: no two lines cross within 2.2 of the middle
+  state 18: no two lines cross within 2.2 of the middle
+  state 19: no two lines cross within 2.2 of the middle

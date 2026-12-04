@@ -1,0 +1,60 @@
+PART A  square-grid fabrics: G1 (projection), H1 (side-preserving), Coxeter pair G1/H1
+fabric                         N   G1           H1           source: layer group    source: projection
+plain weave (1,1)              2   p4m (*442)   p4g (4*2)    p4/nbm                 p4m    agrees
+                                   Coxeter pair p4m/p4g
+basket (2,2), rows in pairs    4   p4m (*442)   p4g (4*2)    p4/nbm                 p4m    agrees
+                                   Coxeter pair p4m/p4g
+twill (2,1)                    3   cmm (2*22)   p2 (2222)    c222                   cmm    agrees
+                                   Coxeter pair cmm/p2
+twill (3,1)                    4   pmm (*2222)  p2 (2222)    p222                   pmm    agrees
+                                   Coxeter pair pmm/p2
+twill (2,2)                    4   pmg (22*)    pgg (22x)    pbaa                   pmg    agrees
+                                   Coxeter pair pmg/pgg
+twill (3,2)                    5   cmm (2*22)   p2 (2222)    c222                   cmm    agrees
+                                   Coxeter pair cmm/p2
+twill (3,3)                    6   cmm (2*22)   pgg (22x)    pban                   cmm    agrees
+                                   Coxeter pair cmm/pgg
+square satin (5,2)             5   p4 (442)     p2 (2222)    (none given)           p4     agrees
+                                   Coxeter pair p4/p2
+all computed G1 equal the sourced projections: True
+
+plain weave, named elements:            eps  det  kappa  det*kappa
+  quarter turn about a crossing (0,0)          -1   +1   -1     -1
+  quarter turn about a hole centre (1/2,1/2)   +1   +1   +1     +1
+  half turn about a crossing (0,0)             +1   +1   +1     +1
+  half turn about a hole centre (1/2,1/2)      +1   +1   +1     +1
+  half turn about a strand midpoint (1/2,0)    -1   +1   -1     -1
+  mirror along a strand, y = 0                 +1   -1   -1     +1
+  mirror between strands, y = 1/2              -1   -1   +1     -1
+  diagonal mirror, y = x                       -1   -1   +1     -1
+  diagonal glide, (x,y) -> (y+1, x)            +1   -1   -1     +1
+  translation by one strand, (1,0)             -1   +1   -1     -1
+  translation (1,1)                            +1   +1   +1     +1
+plain weave, all 648 elements with |t| <= 4: eps != det*kappa in 0 cases
+  cases (eps, det, kappa): count -> (-1,-1,+1): 162, (-1,+1,-1): 162, (+1,-1,-1): 162, (+1,+1,+1): 162
+
+PART B  alternating weaves made by the checkerboard rule on line arrangements
+square grid (plain weave): 25 crossings within 3.0, alternation defects along strands: 0
+  named elements:                                   eps  det  kappa  det*kappa
+  quarter turn about a crossing                    -1   +1   -1     -1
+  quarter turn about a hole centre                 +1   +1   +1     +1
+  half turn about a strand midpoint                -1   +1   -1     -1
+  mirror along a strand (y = 0)                    +1   -1   -1     +1
+  mirror between strands (y = 1/2)                 -1   -1   +1     -1
+  diagonal mirror (y = x)                          -1   -1   +1     -1
+  translation by one strand                        -1   +1   -1     -1
+  200 group elements tested (0 rejected as not symmetries): eps != det*kappa in 0 cases
+  cases (eps, det, kappa): count -> (-1,-1,+1): 50, (-1,+1,-1): 50, (+1,-1,-1): 50, (+1,+1,+1): 50
+
+kagome arrangement (triaxial weave): 74 crossings within 3.0, alternation defects along strands: 0
+  named elements:                                   eps  det  kappa  det*kappa
+  rotation by 60 deg about a hexagon centre        +1   +1   +1     +1
+  rotation by 120 deg about a triangle centre      +1   +1   +1     +1
+  half turn about a crossing                       +1   +1   +1     +1
+  mirror parallel to a strand (through hexagons)   -1   -1   +1     -1
+  mirror across a strand (through crossings)       -1   -1   +1     -1
+  translation by a lattice vector                  +1   +1   +1     +1
+  glide: mirror y = 0 then a lattice vector        -1   -1   +1     -1
+  300 group elements tested (0 rejected as not symmetries): eps != det*kappa in 0 cases
+  cases (eps, det, kappa): count -> (-1,-1,+1): 150, (+1,+1,+1): 150
+

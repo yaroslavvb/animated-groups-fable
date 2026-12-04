@@ -1,0 +1,218 @@
+## k=237&p=012&c= LOOSE: classes 0 (0.9840, not simple)
+  through cone points: 0: f0^2
+  lines 65, crossings 147; orbits of crossing points 1; general position true; alternation defects 0 of 49
+      16 x a slide: eps +1  (det +, kappa +)
+       5 x a turn by 1/2: eps +1  (det +, kappa +)
+       8 x a turn by 1/3: eps +1  (det +, kappa +)
+      12 x a turn by 1/7: eps +1  (det +, kappa +)
+       6 x a turn by 2/7: eps +1  (det +, kappa +)
+       2 x a turn by 3/7: eps +1  (det +, kappa +)
+  motions tried 49; eps = det * kappa in every case: true; eps = +1 throughout: the alternating weave is a picture on the orbifold
+
+## k=23i&p=012&c= LOOSE: classes 0 (1.9248, not simple)
+  through cone points: 0: f0^2
+  lines 76, crossings 99; orbits of crossing points 1; general position true; alternation defects 0 of 40
+       4 x a slide: eps +1  (det +, kappa +)
+      10 x a turn about a cusp: eps +1  (det +, kappa +)
+       3 x a turn by 1/2: eps +1  (det +, kappa +)
+       4 x a turn by 1/3: eps +1  (det +, kappa +)
+  motions tried 21; eps = det * kappa in every case: true; eps = +1 throughout: the alternating weave is a picture on the orbifold
+
+## k=3333&p=01a.a23&c=2.85668_0.25_0: classes 0 (2.8567), 1 (2.8567), 2 (2.8567)
+  through cone points: 0: -; 1: -; 2: -
+  lines 1032, crossings 1885; orbits of crossing points 6; general position true; alternation defects 0 of 872
+      28 x a slide: eps +1  (det +, kappa +)
+       8 x a turn by 1/3: eps +1  (det +, kappa +)
+  motions tried 36; eps = det * kappa in every case: true; eps = +1 throughout: the alternating weave is a picture on the orbifold
+
+## k=3333&p=01a.a23&c=2.63392_0_0: classes 0 (2.6339), 1 (2.6339)
+  through cone points: 0: -; 1: -
+  lines 1294, crossings 1285; orbits of crossing points 2; general position true; alternation defects 0 of 504
+      24 x a slide: eps +1  (det +, kappa +)
+      14 x a turn by 1/3: eps +1  (det +, kappa +)
+  motions tried 38; eps = det * kappa in every case: true; eps = +1 throughout: the alternating weave is a picture on the orbifold
+
+## k=3333&p=01a.a23&c=2.31508_-0.22043_0 (shape 1): classes 0 (2.3151), 1 (3.1840), 2 (3.2991)
+  through cone points: 0: -; 1: -; 2: -
+  lines 867, crossings 1511; orbits of crossing points 6; general position true; alternation defects 0 of 684
+      33 x a slide: eps +1  (det +, kappa +)
+      10 x a turn by 1/3: eps +1  (det +, kappa +)
+  motions tried 43; eps = det * kappa in every case: true; eps = +1 throughout: the alternating weave is a picture on the orbifold
+
+## k=2345&p=01a.a23&c=2.53571_0_0: classes 0 (2.5357), 1 (2.6233), 2 (3.7968), 3 (3.7968)
+  through cone points: 0: -; 1: -; 2: -; 3: -
+  lines 1921, crossings 5477; orbits of crossing points 14; general position true; alternation defects 0 of 2808
+      48 x a slide: eps +1  (det +, kappa +)
+       3 x a turn by 1/2: eps +1  (det +, kappa +)
+       4 x a turn by 1/3: eps +1  (det +, kappa +)
+       4 x a turn by 1/4: eps +1  (det +, kappa +)
+       4 x a turn by 1/5: eps +1  (det +, kappa +)
+       2 x a turn by 2/5: eps +1  (det +, kappa +)
+  motions tried 65; eps = det * kappa in every case: true; eps = +1 throughout: the alternating weave is a picture on the orbifold
+
+## k=2345&p=01a.a23&c=2.22876_-0.22043_0 (shape 1): classes 0 (2.2288), 1 (3.1470), 2 (3.2446)
+  through cone points: 0: -; 1: -; 2: -
+  lines 2203, crossings 3925; orbits of crossing points 6; general position true; alternation defects 0 of 1860
+      62 x a slide: eps +1  (det +, kappa +)
+       4 x a turn by 1/2: eps +1  (det +, kappa +)
+       2 x a turn by 1/3: eps +1  (det +, kappa +)
+       4 x a turn by 1/4: eps +1  (det +, kappa +)
+       4 x a turn by 1/5: eps +1  (det +, kappa +)
+       2 x a turn by 2/5: eps +1  (det +, kappa +)
+  motions tried 78; eps = det * kappa in every case: true; eps = +1 throughout: the alternating weave is a picture on the orbifold
+
+## k=2223&p=01a.a23&c=1.15754_-0.22043_0 (shape 1): classes 0 (1.1575), 1 (1.5920), 2 (1.6496)
+  through cone points: 0: f0^2 f1^2; 1: f2^2 f1^2; 2: f2^2 f0^2
+  lines 223, crossings 403; orbits of crossing points 3; general position true; alternation defects 0 of 164
+      22 x a slide: eps +1  (det +, kappa +)
+       9 x a turn by 1/2: eps +1  (det +, kappa +)
+       4 x a turn by 1/3: eps +1  (det +, kappa +)
+  motions tried 35; eps = det * kappa in every case: true; eps = +1 throughout: the alternating weave is a picture on the orbifold
+
+## k=2223&p=01a.a23&c=1.15754_-0.22043_0 (shape 1): classes 0 (1.1575), 1 (1.5920)
+  through cone points: 0: f0^2 f1^2; 1: f2^2 f1^2
+  lines 227, crossings 209; orbits of crossing points 1; general position true; alternation defects 0 of 75
+       8 x a slide: eps +1  (det +, kappa +)
+      14 x a slide: eps -1  (det +, kappa -)
+       4 x a turn by 1/2: eps +1  (det +, kappa +)
+       5 x a turn by 1/2: eps -1  (det +, kappa -)
+       4 x a turn by 1/3: eps +1  (det +, kappa +)
+  motions tried 35; eps = det * kappa in every case: true; eps = -1 occurs: the alternating weave is not a picture on the orbifold (only on a double cover)
+
+## k=2233&p=01a.a23&c=1.52412_-0.22043_0 (shape 1): classes 0 (1.5241), 1 (2.2720)
+  through cone points: 0: f0^2 f1^2; 1: -
+  lines 663, crossings 559; orbits of crossing points 1; general position true; alternation defects 0 of 194
+      14 x a slide: eps +1  (det +, kappa +)
+      16 x a slide: eps -1  (det +, kappa -)
+       5 x a turn by 1/2: eps -1  (det +, kappa -)
+       8 x a turn by 1/3: eps +1  (det +, kappa +)
+  motions tried 43; eps = det * kappa in every case: true; eps = -1 occurs: the alternating weave is not a picture on the orbifold (only on a double cover)
+
+## k=2233&p=01a.a23&c=1.52412_-0.22043_0 (shape 1): classes 1 (2.2720), 2 (2.3519)
+  through cone points: 1: -; 2: -
+  lines 644, crossings 721; orbits of crossing points 2; general position true; alternation defects 0 of 262
+      30 x a slide: eps +1  (det +, kappa +)
+       5 x a turn by 1/2: eps +1  (det +, kappa +)
+       8 x a turn by 1/3: eps +1  (det +, kappa +)
+  motions tried 43; eps = det * kappa in every case: true; eps = +1 throughout: the alternating weave is a picture on the orbifold
+
+## k=22222&p=01a.a2b.b34&c=2.12255_0_0/2.12255_0_0: classes 5 (3.2338), 10 (3.2338)
+  through cone points: 5: f2^2 f4^2; 10: f0^2 f3^2
+  lines 1650, crossings 1331; orbits of crossing points 1; general position true; alternation defects 0 of 414
+      40 x a slide: eps +1  (det +, kappa +)
+      24 x a slide: eps -1  (det +, kappa -)
+       3 x a turn by 1/2: eps +1  (det +, kappa +)
+      14 x a turn by 1/2: eps -1  (det +, kappa -)
+  motions tried 81; eps = det * kappa in every case: true; eps = -1 occurs: the alternating weave is not a picture on the orbifold (only on a double cover)
+
+## k=234567&p=01a.a2b.b3c.c45&c=3.10553_-0.22043_0/4.2_-0.29295_0/4.2_-0.27697_0 (shape 1): classes 0 (3.1055), 1 (4.2000), 2 (4.2000)
+  through cone points: 0: -; 1: -; 2: -
+  lines 1530, crossings 0; orbits of crossing points 0; general position true; alternation defects 0 of 0
+  motions tried 0 (60 more had no crossing to compare); eps = det * kappa in every case: true; nothing to compare
+
+## k=234567&p=01a.a2b.b3c.c45&c=3.10553_-0.22043_0/4.2_-0.29295_0/4.2_-0.27697_0 (shape 1): classes 0 (3.1055), 3 (4.3507), 4 (4.3777)
+  through cone points: 0: -; 3: -; 4: -
+  lines 1537, crossings 2055; orbits of crossing points 6; general position true; alternation defects 0 of 820
+      12 x a slide: eps +1  (det +, kappa +)
+       2 x a turn by 1/2: eps +1  (det +, kappa +)
+       2 x a turn by 1/4: eps +1  (det +, kappa +)
+       2 x a turn by 1/5: eps +1  (det +, kappa +)
+       2 x a turn by 1/6: eps +1  (det +, kappa +)
+       2 x a turn by 1/7: eps +1  (det +, kappa +)
+       2 x a turn by 2/5: eps +1  (det +, kappa +)
+       2 x a turn by 2/7: eps +1  (det +, kappa +)
+  motions tried 26; eps = det * kappa in every case: true; eps = +1 throughout: the alternating weave is a picture on the orbifold
+
+## k=o3&p=aA0&c=1.7579_-0.22043_1_o0 (shape 1): classes 0 (1.6275), 1 (1.7579)
+  through cone points: 0: -; 1: -
+  lines 1337, crossings 1050; orbits of crossing points 1; general position true; alternation defects 0 of 325
+       6 x a slide: eps +1  (det +, kappa +)
+      24 x a slide: eps -1  (det +, kappa -)
+       2 x a turn by 1/3: eps +1  (det +, kappa +)
+  motions tried 32; eps = det * kappa in every case: true; eps = -1 occurs: the alternating weave is not a picture on the orbifold (only on a double cover)
+
+## k=o3&p=aA0&c=1.7579_-0.22043_1_o0 (shape 1): classes 0 (1.6275), 1 (1.7579), 2 (2.1693)
+  through cone points: 0: -; 1: -; 2: -
+  lines 1741, crossings 2433; orbits of crossing points 3; general position true; alternation defects 0 of 1064
+      30 x a slide: eps +1  (det +, kappa +)
+       2 x a turn by 1/3: eps +1  (det +, kappa +)
+  motions tried 32; eps = det * kappa in every case: true; eps = +1 throughout: the alternating weave is a picture on the orbifold
+
+## k=o33&p=aAb.b01&c=1.7579_-0.22043_1_o0/4.08737_-0.29295_0 (shape 1): classes 0 (1.7579), 1 (2.5148)
+  through cone points: 0: -; 1: -
+  lines 1032, crossings 623; orbits of crossing points 1; general position true; alternation defects 0 of 164
+      18 x a slide: eps +1  (det +, kappa +)
+      32 x a slide: eps -1  (det +, kappa -)
+       4 x a turn by 1/3: eps +1  (det +, kappa +)
+  motions tried 54; eps = det * kappa in every case: true; eps = -1 occurs: the alternating weave is not a picture on the orbifold (only on a double cover)
+
+## k=oo&p=aAc.cbB&c=1.7579_-0.22043_1_o0/2.27076_-0.29295_2_o1/3.60476_-0.27697_0 (shape 1): classes 0 (1.7579), 1 (1.9498), 2 (2.2708), 3 (2.3664), 4 (2.5407), 5 (2.8306)
+  through cone points: 0: -; 1: -; 2: -; 3: -; 4: -; 5: -
+  lines 2222, crossings 2463; orbits of crossing points 6; general position true; alternation defects 0 of 967
+      60 x a slide: eps +1  (det +, kappa +)
+  motions tried 60; eps = det * kappa in every case: true; eps = +1 throughout: the alternating weave is a picture on the orbifold
+
+## k=33*&p=01a&c=2.4_0_1_m0: classes 0 (2.4000, mirror), 1 (2.8848)
+  through cone points: 0: -; 1: -
+  lines 901, crossings 872; orbits of crossing points 2; general position true; alternation defects 0 of 311
+      24 x a glide: eps +1  (det -, kappa -)
+       4 x a mirror: eps +1  (det -, kappa -)
+      18 x a slide: eps +1  (det +, kappa +)
+      12 x a turn by 1/3: eps +1  (det +, kappa +)
+  motions tried 58; eps = det * kappa in every case: true; eps = +1 throughout: the alternating weave is a picture on the orbifold
+
+## k=33*&p=01a&c=2.4_0_1_m0: classes 1 (2.8848)
+  through cone points: 1: -
+  lines 275, crossings 0; orbits of crossing points 0; general position true; alternation defects 0 of 0
+  motions tried 0 (58 more had no crossing to compare); eps = det * kappa in every case: true; nothing to compare
+
+## k=333*&p=01b.b2a&c=2.10948_0_1_m0/3.03319_0.18953_0 (shape 1): classes 0 (2.1095, mirror), 1 (3.0332), 2 (3.4410), 3 (3.8141)
+  through cone points: 0: -; 1: -; 2: -; 3: -
+  lines 3599, crossings 4836; orbits of crossing points 6; general position true; alternation defects 0 of 2215
+      66 x a glide: eps +1  (det -, kappa -)
+       3 x a mirror: eps +1  (det -, kappa -)
+      64 x a slide: eps +1  (det +, kappa +)
+      14 x a turn by 1/3: eps +1  (det +, kappa +)
+  motions tried 147; eps = det * kappa in every case: true; eps = +1 throughout: the alternating weave is a picture on the orbifold
+
+## k=23**&p=01c.cab&c=2.10948_0_1_m0/2.02213_0_2_m1/4.08737_-0.29295_0 (shape 1): classes 0 (2.0221, mirror), 1 (2.1095, mirror), 2 (2.9178, glide), 3 (3.1905), 4 (3.4673, glide), 5 (3.7073)
+  through cone points: 0: -; 1: -; 2: f0^2; 3: -; 4: f0^2; 5: -
+  lines 3286, crossings 3900; orbits of crossing points 7; general position true; alternation defects 0 of 1545
+      12 x a glide: eps +1  (det -, kappa -)
+      22 x a glide: eps -1  (det -, kappa +)
+       2 x a mirror: eps +1  (det -, kappa -)
+      10 x a slide: eps +1  (det +, kappa +)
+      26 x a slide: eps -1  (det +, kappa -)
+       2 x a turn by 1/2: eps +1  (det +, kappa +)
+       2 x a turn by 1/3: eps +1  (det +, kappa +)
+  motions tried 76; eps = det * kappa in every case: true; eps = -1 occurs: the alternating weave is not a picture on the orbifold (only on a double cover)
+
+## k=22*22&p=01a.zyb.aAb&c=2.4_0_1_c0/2.4_0.25_0_a0: classes 0 (1.4424, glide), 3 (2.4000)
+  through cone points: 0: f1^2; 3: f0^2 f1^2
+  lines 985, crossings 660; orbits of crossing points 1; general position true; alternation defects 0 of 188
+      12 x a glide: eps +1  (det -, kappa -)
+       2 x a glide: eps -1  (det -, kappa +)
+       4 x a mirror: eps -1  (det -, kappa +)
+       2 x a slide: eps +1  (det +, kappa +)
+       8 x a slide: eps -1  (det +, kappa -)
+       8 x a turn by 1/2: eps +1  (det +, kappa +)
+       5 x a turn by 1/2: eps -1  (det +, kappa -)
+  motions tried 41; eps = det * kappa in every case: true; eps = -1 occurs: the alternating weave is not a picture on the orbifold (only on a double cover)
+
+## k=o*&p=aAb&c=1.7579_-0.22043_1_o0/2.72492_0_2_m0 (shape 1): classes 0 (1.7579), 1 (2.1370)
+  through cone points: 0: -; 1: -
+  lines 1252, crossings 790; orbits of crossing points 1; general position true; alternation defects 0 of 221
+      16 x a glide: eps +1  (det -, kappa -)
+      14 x a glide: eps -1  (det -, kappa +)
+       2 x a mirror: eps -1  (det -, kappa +)
+      20 x a slide: eps +1  (det +, kappa +)
+      14 x a slide: eps -1  (det +, kappa -)
+  motions tried 66; eps = det * kappa in every case: true; eps = -1 occurs: the alternating weave is not a picture on the orbifold (only on a double cover)
+
+## k=iiii&p=01a.a23&c=3.09873_-0.22043_0 (shape 1): classes 0 (3.0987), 1 (4.2823), 2 (4.4519)
+  through cone points: 0: -; 1: -; 2: -
+  lines 1893, crossings 2448; orbits of crossing points 6; general position true; alternation defects 0 of 1036
+      38 x a slide: eps +1  (det +, kappa +)
+      18 x a turn about a cusp: eps +1  (det +, kappa +)
+  motions tried 56; eps = det * kappa in every case: true; eps = +1 throughout: the alternating weave is a picture on the orbifold
+

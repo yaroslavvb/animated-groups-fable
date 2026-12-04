@@ -1,0 +1,124 @@
+{
+ "file": "binder-2233.svg",
+ "sig": "2233",
+ "state": "k=2233&p=01a.a23&c=1.52412_-0.22043_1",
+ "address": "k=2233&p=01a.a23&c=1.52412_-0.22043_1&v=1_0.6158650037_0.9809467604_0.7486360303",
+ "view": "slid (as a drag on the page) to put in the middle the point where the seal and the two closed classes cross nearest the middle of the page's view, which lay 0.605 from it",
+ "rule": "clothAndBinder(0, top, +1)",
+ "ruleWords": "woven as cloth and binder (type 0 over all, the other two by direction)",
+ "half": 0.11,
+ "halfAuto": {
+  "least": null,
+  "belowLo": false,
+  "floored": false,
+  "narrowed": null
+ },
+ "gap": 1.3,
+ "classes": [
+  {
+   "k": 0,
+   "len": 1.5241,
+   "type": 0,
+   "typeName": "PQ|RS",
+   "colour": "#0072B2",
+   "colourName": "blue",
+   "half": 0.11,
+   "lines": 23
+  },
+  {
+   "k": 1,
+   "len": 2.272,
+   "type": 2,
+   "typeName": "PS|QR",
+   "colour": "#882E72",
+   "colourName": "purple",
+   "half": 0.11,
+   "lines": 81
+  },
+  {
+   "k": 2,
+   "len": 2.3519,
+   "type": 1,
+   "typeName": "PR|QS",
+   "colour": "#D55E00",
+   "colourName": "vermilion",
+   "half": 0.11,
+   "lines": 85
+  }
+ ],
+ "crossings": 523,
+ "woven": 153,
+ "fused": 0,
+ "leftAsPile": 0,
+ "nearRim": 370,
+ "unresolved": 0,
+ "unresolvedWhy": {},
+ "patched": 36,
+ "defects": {
+  "bad": 103,
+  "pairs": 252
+ },
+ "leastRho": {
+  "inconsistent": null,
+  "inconsistentWithin1": 0,
+  "any": 0,
+  "anyKind": "concurrent",
+  "within": 4
+ },
+ "contradictions": {
+  "least": null,
+  "within": 0,
+  "near": 0
+ },
+ "alongBands": {
+  "within": 2.6,
+  "lines": 27,
+  "interiorRunsByLength": {
+   "1": 12,
+   "2": 6,
+   "3": 3
+  },
+  "middleBand": {
+   "k": 0,
+   "colour": "blue",
+   "distance": 0,
+   "sequence": "OOOOOOOOOOOOOO"
+  }
+ },
+ "binder": {
+  "k": 0,
+  "typeName": "PQ|RS",
+  "colour": "blue",
+  "throughConePoints": "P and Q (order 2)",
+  "top": true
+ },
+ "triplePoints": {
+  "within": 2.45,
+  "ringed": 15,
+  "ordered": 15,
+  "sealOnTop": 15,
+  "closedPairByDirection": 15
+ },
+ "perDomain": {
+  "radii": [
+   1.5,
+   1.7,
+   1.9
+  ],
+  "counts": [
+   2,
+   2,
+   2
+  ],
+  "stable": true,
+  "orbits": 2,
+  "byKind": {
+   "blue × purple × vermilion, hidden centre": 1,
+   "purple × vermilion, hidden centre": 1
+  },
+  "reach": 2.75
+ },
+ "elements": 19,
+ "bytes": 59266,
+ "note": ""
+}

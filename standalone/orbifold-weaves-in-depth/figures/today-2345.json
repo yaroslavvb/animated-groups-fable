@@ -1,0 +1,143 @@
+{
+ "figure": "today-2345",
+ "file": "figures/today-2345.webp",
+ "alt": "The Weave print of 2345, a sphere with cone points of orders 2, 3, 4 and 5, at its default state: the bands of four closed geodesics in blue, vermilion and purple, piled in that order from the top, crossing two at a time, though beside P2 a blue and two vermilion lines cross within 0.01 of one another, about a pixel apart.",
+ "sig": "2345",
+ "text": "2345",
+ "page": "../fenchel-nielsen-cut.html#k=2345&print=weave",
+ "address": "k=2345&p=01a.a23&c=2.53571_0_0",
+ "commit": "80d2ecee",
+ "what": "the Pattern pane of the built page (standalone/fenchel-nielsen/site/index.html) in print=weave at the default state: canvas c2 cut to a square about the disc, the Cut button and the scroll hint hidden, the names of the features kept",
+ "window": {
+  "width": 1440,
+  "height": 900,
+  "dpr": 2
+ },
+ "canvasCss": [
+  798,
+  541
+ ],
+ "clipCss": {
+  "x": 243.5,
+  "y": 297.25,
+  "width": 541,
+  "height": 541
+ },
+ "Rpx": 254.26999999999998,
+ "webp": {
+  "size": [
+   720,
+   720
+  ],
+  "bytes": 56744,
+  "quality": 76,
+  "overLimit": false
+ },
+ "kept": 4,
+ "inSight": 4,
+ "colours": [
+  {
+   "name": "blue",
+   "hex": "#0072B2",
+   "classes": 1,
+   "widestPx": 13.42
+  },
+  {
+   "name": "purple",
+   "hex": "#882E72",
+   "classes": 1,
+   "widestPx": 13.96
+  },
+  {
+   "name": "vermilion",
+   "hex": "#D55E00",
+   "classes": 2,
+   "widestPx": 11.42
+  }
+ ],
+ "types": [
+  {
+   "key": "parts:PQ|RS",
+   "says": "parts the point features PQ | RS",
+   "classes": 1,
+   "colours": [
+    "blue"
+   ]
+  },
+  {
+   "key": "parts:PS|QR",
+   "says": "parts the point features PS | QR",
+   "classes": 1,
+   "colours": [
+    "purple"
+   ]
+  },
+  {
+   "key": "parts:PR|QS",
+   "says": "parts the point features PR | QS",
+   "classes": 2,
+   "colours": [
+    "vermilion"
+   ]
+  }
+ ],
+ "pile": [
+  {
+   "hex": "#882E72",
+   "name": "purple",
+   "z": 6
+  },
+  {
+   "hex": "#D55E00",
+   "name": "vermilion",
+   "z": 7
+  },
+  {
+   "hex": "#0072B2",
+   "name": "blue",
+   "z": 8
+  }
+ ],
+ "crossings": 806,
+ "crossingsOfTwoClasses": 806,
+ "mostLinesThroughAPoint": 2,
+ "generalPosition": true,
+ "whereThreeOrMore": {},
+ "nearMiss": {
+  "tol": 0.01,
+  "triples": 52,
+  "colours": [
+   "blue",
+   "vermilion",
+   "vermilion"
+  ],
+  "hexes": [
+   "#0072B2",
+   "#D55E00",
+   "#D55E00"
+  ],
+  "sides": [
+   0.006618,
+   0.006618,
+   0.009535
+  ],
+  "fromMiddle": 0.75,
+  "pxApart": [
+   0.73,
+   0.73,
+   1.06
+  ],
+  "beside": {
+   "feature": "P2",
+   "distance": 0.2995
+  }
+ },
+ "interlacing": "a pile: each colour one fill, over the colours before it; within a colour no band is on top",
+ "onScreen": [
+  "vermilion",
+  "blue",
+  "purple"
+ ],
+ "nodeAgreesWithPage": true,
+ "status": "observed (the picture), computed (the numbers)"
+}

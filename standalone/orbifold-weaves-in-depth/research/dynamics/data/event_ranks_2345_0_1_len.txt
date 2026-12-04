@@ -1,0 +1,7 @@
+2345 seed 0 Length 1 at 2.6104472 (read at 2.61013; the census has 1 orbits of 1 triples of classes there): in sight 2.552 03|12, 2.610 01|23, 3.800 02|13, 3.800 02|13
+   the classes of ranks 2, 3, 4 (01|23 · 02|13 · 02|13), determinant 7.98e-8 of its scale: 2 colours; two of one colour (ranks 3 and 4; the shortest of that colour among them: true), the third of rank 2
+   (the next smallest, not counted: classes of ranks 1, 3, 4 (03|12 · 02|13 · 02|13), determinant 1.02e-3 of its scale: 2 colours; two of one colour (ranks 3 and 4; the shortest of that colour among them: true), the third of rank 1)
+
+files census_2345_0_1_len: the census on spheres with four points (the page's window): 1 orbits at 1 values of a slider, 1 triples of classes; read again here: 1
+of the 1: two classes of one colour 1, three colours 0, one colour 0, a colour not read 0
+of the 1 with two of one colour: those two are one of the two shortest classes in sight and a longer class of its colour at 0 (the third class is then not one of the two shortest at 0); both of the two shortest at 0; neither at 1; the two hold the shortest class of their colour at 1; the third class is one of the two shortest at 1

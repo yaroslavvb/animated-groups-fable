@@ -1,0 +1,110 @@
+## iii default  k=iii&p=012&c=; cone points in the window 0, cusps 1320; Rf 2.64500
+  horocycles of one length l round the cusps: two of them touch at l = 2.0000, 4.0000, 6.0000, 8.0000, 10.0000, 12.0000; below l = 2.0000 they are disjoint
+
+## 3333 default  k=3333&p=01a.a23&c=2.63392_0_0; cone points in the window 208, cusps 0; Rf 1.91024
+  distances between two cone points up to 2.5: 1.76275 (orders 3-3), 2.29243 (orders 3-3)
+  circles of radius r touch at r = 0.88138, 1.14621
+  three circles of radius r pass through one point at r = 1.14622
+  below r = 0.88138 the circles are disjoint: no crossing at all
+  r = 1.01380 (between 0.88138 and 1.14621): orbits of crossing points 8; most discs over a point near a crossing 2; of 20 crossing pairs of rings in the window the alternating rule links 20 and stacks 0
+  r = 1.19811 (between 1.14622 and 1.25000): orbits of crossing points 16; most discs over a point near a crossing 4; of 42 crossing pairs of rings in the window the alternating rule links 42 and stacks 0
+
+## 3333 shape 1  k=3333&p=01a.a23&c=2.31508_-0.22043_0; cone points in the window 241, cusps 0; Rf 2.00070
+  distances between two cone points up to 2.5: 1.63582 (orders 3-3), 1.99518 (orders 3-3), 2.04550 (orders 3-3)
+  circles of radius r touch at r = 0.81791, 0.99759, 1.02275
+  three circles of radius r pass through one point at r = 1.07244
+  below r = 0.81791 the circles are disjoint: no crossing at all
+  r = 0.90775 (between 0.81791 and 0.99759): orbits of crossing points 4; most discs over a point near a crossing 2; of 12 crossing pairs of rings in the window the alternating rule links 12 and stacks 0
+  r = 1.01017 (between 0.99759 and 1.02275): orbits of crossing points 8; most discs over a point near a crossing 2; of 25 crossing pairs of rings in the window the alternating rule links 25 and stacks 0
+  r = 1.04760 (between 1.02275 and 1.07244): orbits of crossing points 12; most discs over a point near a crossing 2; of 38 crossing pairs of rings in the window the alternating rule links 38 and stacks 0
+  r = 1.16122 (between 1.07244 and 1.25000): orbits of crossing points 12; most discs over a point near a crossing 3; of 38 crossing pairs of rings in the window the alternating rule links 38 and stacks 0
+
+## 2345 default  k=2345&p=01a.a23&c=2.53571_0_0; cone points in the window 300, cusps 0; Rf 2.31601
+  distances between two cone points up to 2.5: 1.43250 (orders 2-3), 1.89054 (orders 2-5), 2.01807 (orders 3-4), 2.25626 (orders 2-4), 2.47611 (orders 4-5)
+  circles of radius r touch at r = 0.71625, 0.94527, 1.00903, 1.12813, 1.23805
+  three circles of radius r pass through one point at r = 1.12951
+  below r = 0.71625 the circles are disjoint: no crossing at all
+  r = 0.83076 (between 0.71625 and 0.94527): orbits of crossing points 2; most discs over a point near a crossing 2; of 11 crossing pairs of rings in the window the alternating rule links 11 and stacks 0
+  r = 0.97715 (between 0.94527 and 1.00903): orbits of crossing points 4; most discs over a point near a crossing 2; of 20 crossing pairs of rings in the window the alternating rule links 20 and stacks 0
+  r = 1.06858 (between 1.00903 and 1.12813): orbits of crossing points 6; most discs over a point near a crossing 2; of 31 crossing pairs of rings in the window the alternating rule links 31 and stacks 0
+  r = 1.12882 (between 1.12813 and 1.12951): orbits of crossing points 10; most discs over a point near a crossing 2; of 48 crossing pairs of rings in the window the alternating rule links 48 and stacks 0
+  r = 1.18378 (between 1.12951 and 1.23805): orbits of crossing points 10; most discs over a point near a crossing 3; of 48 crossing pairs of rings in the window the alternating rule links 31 and stacks 17
+
+## 2345 shape 1  k=2345&p=01a.a23&c=2.22876_-0.22043_0; cone points in the window 347, cusps 0; Rf 2.45070
+  distances between two cone points up to 2.5: 1.28701 (orders 2-3), 1.98856 (orders 2-4), 2.13303 (orders 2-5), 2.22591 (orders 3-4), 2.33203 (orders 2-2), 2.37790 (orders 4-5), 2.47169 (orders 3-5)
+  circles of radius r touch at r = 0.64350, 0.99428, 1.06652, 1.11295, 1.16602, 1.18895, 1.23585
+  three circles of radius r pass through one point at r = 1.11297, 1.21854
+  below r = 0.64350 the circles are disjoint: no crossing at all
+  r = 0.81889 (between 0.64350 and 0.99428): orbits of crossing points 2; most discs over a point near a crossing 2; of 8 crossing pairs of rings in the window the alternating rule links 8 and stacks 0
+  r = 1.03040 (between 0.99428 and 1.06652): orbits of crossing points 4; most discs over a point near a crossing 2; of 18 crossing pairs of rings in the window the alternating rule links 18 and stacks 0
+  r = 1.08974 (between 1.06652 and 1.11295): orbits of crossing points 6; most discs over a point near a crossing 2; of 29 crossing pairs of rings in the window the alternating rule links 29 and stacks 0
+  r = 1.13950 (between 1.11297 and 1.16602): orbits of crossing points 8; most discs over a point near a crossing 3; of 35 crossing pairs of rings in the window the alternating rule links 11 and stacks 24
+
+## 2223 default  k=2223&p=01a.a23&c=1.31696_0_0; cone points in the window 662, cusps 0; Rf 1.31481
+  distances between two cone points up to 2.5: 0.65848 (orders 2-2), 0.88137 (orders 2-3), 0.96242 (orders 2-2), 1.14622 (orders 2-3), 1.31696 (orders 2-2), 1.54448 (orders 2-2), 1.56680 (orders 2-2), 1.70004 (orders 2-3), 1.76275 (orders 2-2 3-3), 1.92485 (orders 2-2), ... 18 in all
+  circles of radius r touch at r = 0.32924, 0.44068, 0.48121, 0.57311, 0.65848, 0.77224, 0.78340, 0.85002, ...
+  three circles of radius r pass through one point at r = 0.48406, 0.52077, 0.57923, 0.65848, 0.68959, 0.79114, 0.79808, 0.83527, ... 46 values up to 1.25
+  below r = 0.32924 the circles are disjoint: no crossing at all
+  r = 0.38496 (between 0.32924 and 0.44068): orbits of crossing points 4; most discs over a point near a crossing 2; of 16 crossing pairs of rings in the window the alternating rule links 16 and stacks 0
+  r = 0.46095 (between 0.44068 and 0.48121): orbits of crossing points 8; most discs over a point near a crossing 2; of 38 crossing pairs of rings in the window the alternating rule links 38 and stacks 0
+  r = 0.48264 (between 0.48121 and 0.48406): orbits of crossing points 12; most discs over a point near a crossing 3; of 56 crossing pairs of rings in the window the alternating rule links 56 and stacks 0
+  r = 0.50241 (between 0.48406 and 0.52077): orbits of crossing points 12; most discs over a point near a crossing 3; of 56 crossing pairs of rings in the window the alternating rule links 38 and stacks 18
+  r = 0.54694 (between 0.52077 and 0.57311): orbits of crossing points 12; most discs over a point near a crossing 3; of 56 crossing pairs of rings in the window the alternating rule links 56 and stacks 0
+
+## 22222 default  k=22222&p=01a.a2b.b34&c=2.12255_0_0/2.12255_0_0; cone points in the window 670, cusps 0; Rf 2.09622
+  distances between two cone points up to 2.5: 1.06128 (orders 2-2), 1.61692 (orders 2-2), 2.12255 (orders 2-2), 2.45291 (orders 2-2)
+  circles of radius r touch at r = 0.53064, 0.80846, 1.06127, 1.22646
+  three circles of radius r pass through one point at r = 0.84248, 1.06128, 1.22646
+  below r = 0.53064 the circles are disjoint: no crossing at all
+  r = 0.66955 (between 0.53064 and 0.80846): orbits of crossing points 10; most discs over a point near a crossing 2; of 55 crossing pairs of rings in the window the alternating rule links 55 and stacks 0
+  r = 0.82547 (between 0.80846 and 0.84248): orbits of crossing points 30; most discs over a point near a crossing 3; of 180 crossing pairs of rings in the window the alternating rule links 180 and stacks 0
+  r = 0.95188 (between 0.84248 and 1.06127): orbits of crossing points 30; most discs over a point near a crossing 5; of 180 crossing pairs of rings in the window the alternating rule links 55 and stacks 125
+  r = 1.14387 (between 1.06128 and 1.22646): orbits of crossing points 40; most discs over a point near a crossing 5; of 250 crossing pairs of rings in the window the alternating rule links 125 and stacks 125
+
+## 237 default  k=237&p=012&c=; cone points in the window 276, cusps 0; Rf 0.53450
+  distances between two cone points up to 1.2: 0.28313 (orders 2-3), 0.49199 (orders 2-2), 0.54527 (orders 2-7), 0.56626 (orders 3-3), 0.62067 (orders 3-7), 0.75317 (orders 2-3), 0.86800 (orders 2-2), 0.90380 (orders 2-7), 0.98399 (orders 2-2), 0.99277 (orders 3-3), ... 15 in all
+  circles of radius r touch at r = 0.14156, 0.24599, 0.27264, 0.28313, 0.31034, 0.37659, 0.43400, 0.45190, ...
+  three circles of radius r pass through one point at r = 0.28313, 0.28904, 0.30439, 0.31057, 0.34710, 0.38098, 0.39678, 0.45216, ... 28 values up to 0.6
+  below r = 0.14156 the circles are disjoint: no crossing at all
+  r = 0.19377 (between 0.14156 and 0.24599): orbits of crossing points 2; most discs over a point near a crossing 2; of 11 crossing pairs of rings in the window the alternating rule links 11 and stacks 0
+  r = 0.25931 (between 0.24599 and 0.27264): orbits of crossing points 4; most discs over a point near a crossing 3; of 23 crossing pairs of rings in the window the alternating rule links 23 and stacks 0
+  r = 0.27788 (between 0.27264 and 0.28313): orbits of crossing points 6; most discs over a point near a crossing 3; of 35 crossing pairs of rings in the window the alternating rule links 35 and stacks 0
+  r = 0.28609 (between 0.28313 and 0.28904): orbits of crossing points 7; most discs over a point near a crossing 4; of 42 crossing pairs of rings in the window the alternating rule links 30 and stacks 12
+  r = 0.29672 (between 0.28904 and 0.30439): orbits of crossing points 7; most discs over a point near a crossing 4; of 42 crossing pairs of rings in the window the alternating rule links 42 and stacks 0
+
+## 2233 shape 1  k=2233&p=01a.a23&c=1.52412_-0.22043_0; cone points in the window 434, cusps 0; Rf 1.67630
+  distances between two cone points up to 2.5: 0.76206 (orders 2-2), 1.30733 (orders 2-3), 1.34506 (orders 2-3), 1.35808 (orders 3-3), 1.52412 (orders 2-2), 1.80629 (orders 2-3), 1.88355 (orders 2-3), 2.13621 (orders 2-2), 2.28619 (orders 2-2), 2.37103 (orders 2-2), ... 13 in all
+  circles of radius r touch at r = 0.38103, 0.65367, 0.67253, 0.67904, 0.76206, 0.90314, 0.94178, 1.06811, ...
+  three circles of radius r pass through one point at r = 0.68692, 0.75672, 0.90356, 0.90976, 0.94181, 0.94660, 1.14864, 1.23936
+  below r = 0.38103 the circles are disjoint: no crossing at all
+  r = 0.51735 (between 0.38103 and 0.65367): orbits of crossing points 2; most discs over a point near a crossing 2; of 8 crossing pairs of rings in the window the alternating rule links 8 and stacks 0
+  r = 0.66310 (between 0.65367 and 0.67253): orbits of crossing points 6; most discs over a point near a crossing 2; of 25 crossing pairs of rings in the window the alternating rule links 25 and stacks 0
+  r = 0.67578 (between 0.67253 and 0.67904): orbits of crossing points 10; most discs over a point near a crossing 2; of 42 crossing pairs of rings in the window the alternating rule links 42 and stacks 0
+  r = 0.68298 (between 0.67904 and 0.68692): orbits of crossing points 12; most discs over a point near a crossing 2; of 49 crossing pairs of rings in the window the alternating rule links 49 and stacks 0
+  r = 0.72182 (between 0.68692 and 0.75672): orbits of crossing points 12; most discs over a point near a crossing 3; of 49 crossing pairs of rings in the window the alternating rule links 15 and stacks 34
+
+## o33 shape 1  k=o33&p=aAb.b01&c=1.7579_-0.22043_1_o0/4.08737_-0.29295_0; cone points in the window 161, cusps 0; Rf 2.98188
+  distances between two cone points up to 2.5: 2.40160 (orders 3-3)
+  circles of radius r touch at r = 1.20080
+  three circles of radius r pass through one point at r = (none up to 1.25)
+  below r = 1.20080 the circles are disjoint: no crossing at all
+  r = 1.22540 (between 1.20080 and 1.25000): orbits of crossing points 2; most discs over a point near a crossing 2; of 5 crossing pairs of rings in the window the alternating rule links 5 and stacks 0
+
+## iiii default  k=iiii&p=01a.a23&c=3.52549_0_0; cone points in the window 0, cusps 1268; Rf 2.89289
+  horocycles of one length l round the cusps: two of them touch at l = 2.8284, 4.0000, 8.0000, 8.4853, 12.0000; below l = 2.8284 they are disjoint
+
+## iiii shape 1  k=iiii&p=01a.a23&c=3.09873_-0.22043_0; cone points in the window 0, cusps 1359; Rf 2.97346
+  horocycles of one length l round the cusps: two of them touch at l = 2.6308, 3.2599, 3.3720, 5.2040, 5.6109, 6.9209; below l = 2.6308 they are disjoint
+
+## 23i default  k=23i&p=012&c=; cone points in the window 83, cusps 36; Rf 0.88768
+  distances between two cone points up to 1.6: 0.54931 (orders 2-3), 0.96242 (orders 2-2), 1.09861 (orders 3-3), 1.47957 (orders 2-3)
+  circles of radius r touch at r = 0.27465, 0.48121, 0.54931, 0.73979
+  three circles of radius r pass through one point at r = 0.54931, 0.59838, 0.77182
+  below r = 0.27465 the circles are disjoint: no crossing at all
+  r = 0.37793 (between 0.27465 and 0.48121): orbits of crossing points 2; most discs over a point near a crossing 2; of 8 crossing pairs of rings in the window the alternating rule links 8 and stacks 0
+  r = 0.51526 (between 0.48121 and 0.54931): orbits of crossing points 4; most discs over a point near a crossing 3; of 17 crossing pairs of rings in the window the alternating rule links 17 and stacks 0
+  r = 0.57384 (between 0.54931 and 0.59838): orbits of crossing points 5; most discs over a point near a crossing 4; of 22 crossing pairs of rings in the window the alternating rule links 13 and stacks 9
+  r = 0.66908 (between 0.59838 and 0.73979): orbits of crossing points 5; most discs over a point near a crossing 4; of 22 crossing pairs of rings in the window the alternating rule links 22 and stacks 0
+  r = 0.75580 (between 0.73979 and 0.77182): orbits of crossing points 9; most discs over a point near a crossing 4; of 44 crossing pairs of rings in the window the alternating rule links 44 and stacks 0
+  horocycles of one length l round the cusps: two of them touch at l = 1.0000, 2.0000, 3.0000, 4.0000, 5.0000, 6.0000; below l = 1.0000 they are disjoint
+

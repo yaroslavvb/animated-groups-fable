@@ -1,0 +1,20 @@
+== 22f k=22f&p=01a&c=2.4_0_1_m0 kind H cuts {"1":{"len":2.4,"tw":0,"vis":1,"mir":0,"open":1}} features P2:cone Q2:cone f:funnel
+   simple | lmin null kept 0 capped length cut 1.9 | first lengths (s simple, x not; * with a width): 
+   loose 1.4 | lmin null kept 0 capped length cut 1.4 | first lengths (s simple, x not; * with a width): 
+   wide 2.2 | lmin null kept 0 capped length cut 2.2 | first lengths (s simple, x not; * with a width): 
+== 23f k=23f&p=01a&c=2.4_0_1_m0 kind H cuts {"1":{"len":2.4,"tw":0,"vis":1,"mir":0,"open":1}} features P2:cone Q3:cone f:funnel
+   simple | lmin 2.4 kept 1 capped null cut 1.9 | first lengths (s simple, x not; * with a width): 2.4s*
+   loose 1.4 | lmin 2.4 kept 1 capped null cut 1.4 | first lengths (s simple, x not; * with a width): 2.4s*
+   wide 2.2 | lmin 2.4 kept 2 capped null cut 2.2 | first lengths (s simple, x not; * with a width): 2.4s* 4.9749x*
+== 222f k=222f&p=01b.b2a&c=2.4_0_1_m0/3.6_0_0 kind H cuts {"1":{"len":2.4,"tw":0,"vis":1,"mir":0,"open":1},"2":{"len":3.6,"tw":0,"vis":0}} features P2:cone Q2:cone R2:cone f:funnel
+   simple | lmin 1.16399 kept 2 capped null cut 1.9 | first lengths (s simple, x not; * with a width): 1.164s* 2.4s
+   loose 1.4 | lmin 1.16399 kept 1 capped null cut 1.4 | first lengths (s simple, x not; * with a width): 1.164s*
+   wide 2.2 | lmin 1.16399 kept 2 capped null cut 2.2 | first lengths (s simple, x not; * with a width): 1.164s* 2.4s*
+== 237 k=237&p=012&c= kind H cuts {} features P2:cone Q3:cone R7:cone
+   simple | lmin null kept 0 capped null cut 1.9 | first lengths (s simple, x not; * with a width): 
+   loose 1.4 | lmin 0.98399 kept 1 capped null cut 1.4 | first lengths (s simple, x not; * with a width): 0.984x*
+   wide 2.2 | lmin 0.98399 kept 3 capped null cut 2.2 | first lengths (s simple, x not; * with a width): 0.984x* 1.736x* 2.1311x*
+== 23i k=23i&p=012&c= kind H cuts {} features P2:cone Q3:cone R∞:cusp
+   simple | lmin null kept 0 capped null cut 1.9 | first lengths (s simple, x not; * with a width): 
+   loose 1.4 | lmin 1.92485 kept 2 capped null cut 1.4 | first lengths (s simple, x not; * with a width): 1.9248x* 2.6339x*
+   wide 2.2 | lmin 1.92485 kept 12 capped null cut 2.2 | first lengths (s simple, x not; * with a width): 1.9248x* 2.6339x* 3.1336x* 3.5255x* 3.5255x* 3.8497x* 4.1269x* 4.1269x*

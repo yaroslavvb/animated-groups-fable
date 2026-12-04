@@ -1,0 +1,1 @@
+{"files":6,"statesPerPrint":1452,"ringRunsWithDefects":0,"chainRuns":175,"chainRunsWithDefects":128,"ringLensEvents":45,"chainLensEvents":77,"chainTripleEvents":86}

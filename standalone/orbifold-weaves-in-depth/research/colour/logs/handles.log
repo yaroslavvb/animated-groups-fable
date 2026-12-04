@@ -1,0 +1,63 @@
+o3 seed 0, classes up to 3.4 times the shortest: 8 in sight; crossings of each waist in one period -> rule, colour: classes
+     0     waist      gray      1
+     1     through    amber     5
+     2     no-divide  gray      2
+     kinds (crossings, rule) under one colour: gray 2, amber 1
+o3 seed 1, classes up to 3.4 times the shortest: 10 in sight; crossings of each waist in one period -> rule, colour: classes
+     0     waist      gray      1
+     1     through    amber     6
+     2     no-divide  gray      2
+     3     through    amber     1
+     kinds (crossings, rule) under one colour: gray 2, amber 2
+o33 seed 0, classes up to 3 times the shortest: 20 in sight; crossings of each waist in one period -> rule, colour: classes
+     0     waist      gray      1
+     0     no-divide  gray      3
+     0     alone      green     1
+     1     through    amber     13
+     2     no-divide  gray      2
+     kinds (crossings, rule) under one colour: gray 3, green 1, amber 1
+o33 seed 1, classes up to 3 times the shortest: 14 in sight; crossings of each waist in one period -> rule, colour: classes
+     0     waist      gray      1
+     0     no-divide  gray      2
+     0     alone      green     1
+     1     through    amber     10
+     kinds (crossings, rule) under one colour: gray 2, green 1, amber 1
+of seed 0, classes up to 3.2 times the shortest: 9 in sight; crossings of each waist in one period -> rule, colour: classes
+     0     waist      gray      1
+     0     cuff       green     1
+     1     through    amber     5
+     2     unknown    gray      2
+     kinds (crossings, rule) under one colour: gray 2, green 1, amber 1
+o* seed 0, classes up to 3.2 times the shortest: 9 in sight; crossings of each waist in one period -> rule, colour: classes
+     0     waist      gray      1
+     0     mirror     gray      1
+     1     through    amber     5
+     2     unknown    gray      2
+     kinds (crossings, rule) under one colour: gray 3, amber 1
+o2222 seed 1, classes up to 2.8 times the shortest: 16 in sight; crossings of each waist in one period -> rule, colour: classes
+     0     waist      gray      1
+     0     parts      vermilion 2
+     0     parts      blue      2
+     0     parts      purple    1
+     0     lone       blue      1
+     0     alone      green     1
+     0     no-divide  gray      2
+     1     through    amber     6
+     kinds (crossings, rule) under one colour: gray 2, vermilion 1, blue 2, purple 1, green 1, amber 1
+oo seed 0, classes up to 2.6 times the shortest: 19 in sight; crossings of each waist in one period -> rule, colour: classes
+     0,0   waist      gray      2
+     0,0   alone      green     1
+     0,0   no-divide  gray      1
+     0,1   through    sky       5
+     0,2   no-divide  gray      2
+     1,0   through    amber     5
+     1,1   through    pink      1
+     2,0   no-divide  gray      2
+     kinds (crossings, rule) under one colour: gray 4, green 1, sky 1, amber 1, pink 1
+oo seed 1, classes up to 2.6 times the shortest: 11 in sight; crossings of each waist in one period -> rule, colour: classes
+     0,0   waist      gray      2
+     0,0   alone      green     1
+     0,1   through    sky       3
+     0,2   no-divide  gray      1
+     1,0   through    amber     4
+     kinds (crossings, rule) under one colour: gray 2, green 1, sky 1, amber 1

@@ -1,0 +1,209 @@
+{
+ "file": "gallery-2233-fail.svg",
+ "made": "tools/fig-gallery.mjs",
+ "sig": "2233",
+ "state": "k=2233&p=01a.a23&c=2.4658_-0.3632_1",
+ "address": "k=2233&p=01a.a23&c=2.4658_-0.3632_1&v=1_-2.1533278942_0.5421300096_0.520006839",
+ "link": "../fenchel-nielsen-cut.html#k=2233&p=01a.a23&c=2.4658_-0.3632_1&print=weave&v=1_-2.1533278942_0.5421300096_0.520006839",
+ "linkAbsolute": "https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=2233&p=01a.a23&c=2.4658_-0.3632_1&print=weave&v=1_-2.1533278942_0.5421300096_0.520006839",
+ "length": 2.4658,
+ "twist": -0.3632,
+ "stateText": "Length 2.47, Twist −0.36",
+ "classesText": "vermilion 1.58, purple 2.38, blue (a seal) 2.47",
+ "chosen": "Of the 272 states of the search (17 Lengths 0.9 to 5.4 x 16 Twists -0.475 to 0.475), all 272 have a point where three lines of the three types meet: the shortest class of each type always passes through one (the least clearance is 0 in every state), and so does every window holding the three types (120 states). This one, whose window is exactly three classes, one of each type: vermilion 1.58, purple 2.38 and the blue seal 2.47 through the two order-2 points. Of 7 candidates (6 states), this one by looking, with the point where the three meet nearest the middle slid to the middle and every copy drawn woven tinted.",
+ "frame": {
+  "at": "triple"
+ },
+ "middle": "slid to the middle: the point where the three types meet nearest the middle",
+ "rule": "cycle(+1)",
+ "ruleWords": "woven by the cyclic rule (blue over vermilion, vermilion over purple, purple over blue)",
+ "classesFrom": "window",
+ "windowTypes": [
+  0,
+  1,
+  2
+ ],
+ "windowClasses": 3,
+ "classes": [
+  {
+   "len": 1.5818,
+   "type": 1,
+   "typeName": "PR|QS",
+   "colour": "#D55E00",
+   "colourName": "vermilion",
+   "pageColour": "#D55E00",
+   "pageColourName": "vermilion",
+   "seal": false,
+   "lines": 51,
+   "pageHalf": 0.0506
+  },
+  {
+   "len": 2.3804,
+   "type": 2,
+   "typeName": "PS|QR",
+   "colour": "#882E72",
+   "colourName": "purple",
+   "pageColour": "#882E72",
+   "pageColourName": "purple",
+   "seal": false,
+   "lines": 83,
+   "pageHalf": 0.0408
+  },
+  {
+   "len": 2.4658,
+   "type": 0,
+   "typeName": "PQ|RS",
+   "colour": "#0072B2",
+   "colourName": "blue",
+   "pageColour": "#0072B2",
+   "pageColourName": "blue",
+   "seal": true,
+   "lines": 41,
+   "pageHalf": 0.0343
+  }
+ ],
+ "half": 0.11,
+ "halfDrawn": 0.11,
+ "halfText": "0.110",
+ "halfAuto": null,
+ "gap": 1.3,
+ "widths": "one half-width 0.11 for every band: the widest (up to 0.11) at which no triangle of three types other than the triple points has clearance within 1.15 of the drawn reach (the next tightest has inradius 0.2553)",
+ "leastRho": {
+  "D": 0,
+  "drawn": 0,
+  "reach": 0,
+  "page": 0,
+  "full": 0,
+  "triangles": 167,
+  "concurrent": 79,
+  "at": {
+   "nearestCone": "Q",
+   "order": 2,
+   "distance": 0.6165,
+   "fromMiddle": 0
+  },
+  "Dothers": 0.2553,
+  "drawnOthers": 2.3205,
+  "reachOthers": 1.5682,
+  "atOthers": {
+   "nearestCone": "P",
+   "order": 2,
+   "distance": 0.3254,
+   "fromMiddle": 0.4925
+  },
+  "text": "0.00",
+  "scope": "every triangle of three lines of the three types whose crossings lie within 4.0 of the middle (inradius up to 2)"
+ },
+ "crossings": 507,
+ "woven": 114,
+ "fused": 0,
+ "leftAsPile": 0,
+ "nearRim": 356,
+ "unresolved": 37,
+ "unresolvedWhy": {
+  "cycle": 37
+ },
+ "patched": 0,
+ "forced": 0,
+ "defects": {
+  "bad": 121,
+  "pairs": 266
+ },
+ "contradictions": {
+  "least": 0,
+  "within": 79,
+  "near": 79
+ },
+ "base": [
+  [
+   2
+  ],
+  [
+   1
+  ],
+  [
+   0
+  ]
+ ],
+ "bands": 173,
+ "leftOut": 2,
+ "triple": {
+  "inPicture": 79,
+  "drawnWoven": 37,
+  "tinted": 37,
+  "unresolvedPairs": {
+   "blue (seal) x vermilion; the rule puts blue on top": 37
+  },
+  "drawnThere": "observed: where the crossing of the blue seal and the vermilion band is left unresolved, the picture shows vermilion over blue, against the rule, while vermilion over purple and purple over blue there follow it (seen in a zoom of the middle; read back in headless Chrome at the 3 of the 37 where a point of the overlap lies clear of the purple band, RES/build/fig-gallery/failread.mjs)",
+  "middle": {
+   "fromMiddle": 0,
+   "lines": 3,
+   "types": [
+    0,
+    1,
+    2
+   ],
+   "offBy": "4.82e-17",
+   "sealMidpoint": {
+    "ends": [
+     "Q (order 2) at 0.616450",
+     "P (order 2) at 0.616450"
+    ],
+    "equal": true,
+    "segment": 1.2329,
+    "half": 0.6165
+   },
+   "hiddenCentre": {
+    "tested": 6,
+    "cones": {
+     "tested": 8,
+     "kept": 8
+    },
+    "own": false
+   }
+  },
+  "byPair": {
+   "vermilion x purple": {
+    "crossings": 157,
+    "atTriplePoints": 79
+   },
+   "blue (seal) x vermilion": {
+    "crossings": 79,
+    "atTriplePoints": 79
+   },
+   "blue (seal) x purple": {
+    "crossings": 79,
+    "atTriplePoints": 79
+   }
+  },
+  "defectsWhy": {
+   "pairs": 266,
+   "bad": 121,
+   "nextToTriplePoint": 121,
+   "runOfOneType": 0,
+   "other": 0
+  },
+  "text": "79 points where the three types meet in the picture, 37 of them where the bands are woven (tinted); the one in the middle is the midpoint of the blue seal between the two order-2 points",
+  "permanence": {
+   "grid": "6 Lengths (1, 1.4, 1.9, 2.6, 3.4, 4.2) x 8 Twists (-0.4, -0.3, -0.15, -0.05, 0.1, 0.2, 0.35, 0.45)",
+   "states": 48,
+   "withTriplePoint": 48,
+   "worstOffBy": "3.73e-13",
+   "fails": []
+  }
+ },
+ "labels": [
+  {
+   "text": "2",
+   "feature": "P"
+  },
+  {
+   "text": "2",
+   "feature": "Q"
+  }
+ ],
+ "elements": 12,
+ "bytes": 40434,
+ "kb": 39.5,
+ "note": ""
+}

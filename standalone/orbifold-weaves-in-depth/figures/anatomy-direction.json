@@ -1,0 +1,118 @@
+{
+ "file": "anatomy-direction.svg",
+ "sig": "3333",
+ "state": "k=3333&p=01a.a23&c=2.31508_-0.22043_1",
+ "address": "k=3333&p=01a.a23&c=2.31508_-0.22043_1&v=0_-1.8673095821_0.7960048715_1.8673095821",
+ "view": "the page's view of the state",
+ "rule": "direction(+1)",
+ "ruleWords": "woven by direction (the band leaving the other's P-side is on top)",
+ "half": 0.11,
+ "halfAuto": null,
+ "gap": 1.3,
+ "classes": [
+  {
+   "k": 0,
+   "len": 2.3151,
+   "type": 0,
+   "typeName": "PQ|RS",
+   "colour": "#0072B2",
+   "colourName": "blue",
+   "half": 0.11,
+   "lines": 39
+  },
+  {
+   "k": 1,
+   "len": 3.184,
+   "type": 2,
+   "typeName": "PS|QR",
+   "colour": "#882E72",
+   "colourName": "purple",
+   "half": 0.11,
+   "lines": 53
+  },
+  {
+   "k": 2,
+   "len": 3.2991,
+   "type": 1,
+   "typeName": "PR|QS",
+   "colour": "#D55E00",
+   "colourName": "vermilion",
+   "half": 0.11,
+   "lines": 60
+  }
+ ],
+ "crossings": 395,
+ "woven": 113,
+ "fused": 0,
+ "leftAsPile": 0,
+ "nearRim": 282,
+ "unresolved": 0,
+ "unresolvedWhy": {},
+ "patched": 56,
+ "defects": {
+  "bad": 187,
+  "pairs": 370
+ },
+ "leastRho": {
+  "inconsistent": 1.7224,
+  "inconsistentWithin1": 0,
+  "any": 1.7224,
+  "anyKind": "equal",
+  "within": 4
+ },
+ "contradictions": {
+  "least": null,
+  "within": 0,
+  "near": 0
+ },
+ "alongBands": {
+  "within": 2.6,
+  "lines": 24,
+  "interiorRunsByLength": {
+   "2": 22
+  },
+  "middleBand": {
+   "k": 0,
+   "colour": "blue",
+   "distance": 0,
+   "sequence": "UUOOUUOOU"
+  }
+ },
+ "sameHalfForTheFour": {
+  "half": 0.11,
+  "autoOfEach": {
+   "anatomy-pile": 0.11,
+   "anatomy-cycle": 0.11,
+   "anatomy-direction": 0.11,
+   "anatomy-binder": 0.11
+  }
+ },
+ "triangularFaces": {
+  "within": 2.8,
+  "count": 28,
+  "empty": 28,
+  "cyclic": 8,
+  "orbits": {
+   "radii": [
+    1.9,
+    2,
+    2.1
+   ],
+   "counts": [
+    4,
+    4,
+    4
+   ],
+   "stable": true,
+   "orbits": 4,
+   "byKind": {
+    "acyclic, empty, on the P-side of 2 of its lines": 3,
+    "cyclic, empty, on the P-side of 0 of its lines": 1
+   },
+   "reach": 2.5115
+  }
+ },
+ "elements": 21,
+ "bytes": 63967,
+ "note": ""
+}

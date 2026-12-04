@@ -1,0 +1,570 @@
+{
+  "file": "five-fail.svg",
+  "sig": "33333",
+  "state": "k=33333&p=01a.a2b.b34&c=3.12858_0.34873_1/3.77401_0.28613_2",
+  "address": "k=33333&p=01a.a2b.b34&c=3.12858_0.34873_1/3.77401_0.28613_2&v=1_2.6703381595_0.6768338409_1.0657515398",
+  "rule": "iris",
+  "ruleWords": "woven by the cyclic rule of five features (of two types sharing a feature, the one turning counterclockwise round it on top)",
+  "half": "scene",
+  "halfAuto": null,
+  "gap": 1.3,
+  "classes": [
+    {
+      "len": 3.1286,
+      "type": 0,
+      "typeName": "PQ|RST",
+      "colour": "#0072B2",
+      "colourName": "blue",
+      "lines": 28
+    },
+    {
+      "len": 3.4798,
+      "type": 4,
+      "typeName": "PQS|RT",
+      "colour": "#E69F00",
+      "colourName": "amber",
+      "lines": 31
+    },
+    {
+      "len": 3.774,
+      "type": 2,
+      "typeName": "PQR|ST",
+      "colour": "#882E72",
+      "colourName": "purple",
+      "lines": 34
+    },
+    {
+      "len": 3.8183,
+      "type": 7,
+      "typeName": "PQT|RS",
+      "colour": "#8C6D1F",
+      "colourName": "brown",
+      "lines": 38
+    },
+    {
+      "len": 4.0847,
+      "type": 5,
+      "typeName": "PRS|QT",
+      "colour": "#56B4E9",
+      "colourName": "sky",
+      "lines": 28
+    },
+    {
+      "len": 4.1036,
+      "type": 3,
+      "typeName": "PS|QRT",
+      "colour": "#009E73",
+      "colourName": "green",
+      "lines": 39
+    },
+    {
+      "len": 4.1924,
+      "type": 1,
+      "typeName": "PR|QST",
+      "colour": "#D55E00",
+      "colourName": "vermilion",
+      "lines": 40
+    },
+    {
+      "len": 4.4189,
+      "type": 8,
+      "typeName": "PRT|QS",
+      "colour": "#0072B2",
+      "colourName": "blue",
+      "lines": 39
+    },
+    {
+      "len": 4.7821,
+      "type": 9,
+      "typeName": "PST|QR",
+      "colour": "#D55E00",
+      "colourName": "vermilion",
+      "lines": 40
+    },
+    {
+      "len": 5.2747,
+      "type": 6,
+      "typeName": "PT|QRS",
+      "colour": "#CC79A7",
+      "colourName": "pink",
+      "lines": 46
+    },
+    {
+      "len": 5.6782,
+      "type": 6,
+      "typeName": "PT|QRS",
+      "colour": "#CC79A7",
+      "colourName": "pink",
+      "lines": 49
+    }
+  ],
+  "crossings": 796,
+  "woven": 155,
+  "fused": 0,
+  "leftAsPile": 0,
+  "unresolved": 24,
+  "unresolvedWhy": {
+    "cycle": 24
+  },
+  "defects": {
+    "bad": 1312,
+    "pairs": 2691
+  },
+  "contradictions": {
+    "least": 0.1566,
+    "within": 124,
+    "near": 144
+  },
+  "note": "every triangle of types {ij, jk, ki} is a cycle under this rule; 124 of them within 4.0 of the middle are smaller than their bands at the page's widths, and the renderer leaves a crossing of each such loop as the base order has it (unresolved): at the ringed triangle brown/green (brown over green asked, unresolved)",
+  "seed": 3,
+  "view": "slid so that the triangle tinted in five-fail stands in the middle (as a drag on the page does)",
+  "widths": "the page's own (sceneOf's; 0.055 fading for the longer classes)",
+  "types": 10,
+  "typesWithTwoClasses": [
+    "PT"
+  ],
+  "hueCollisions": [
+    {
+      "colour": "#0072B2",
+      "colourName": "blue",
+      "types": [
+        "PQ",
+        "QS"
+      ]
+    },
+    {
+      "colour": "#D55E00",
+      "colourName": "vermilion",
+      "types": [
+        "PR",
+        "QR"
+      ]
+    }
+  ],
+  "classesWithPairs": [
+    {
+      "len": 3.1286,
+      "pair": "PQ",
+      "colourName": "blue",
+      "half": 0.055
+    },
+    {
+      "len": 3.4798,
+      "pair": "RT",
+      "colourName": "amber",
+      "half": 0.055
+    },
+    {
+      "len": 3.774,
+      "pair": "ST",
+      "colourName": "purple",
+      "half": 0.055
+    },
+    {
+      "len": 3.8183,
+      "pair": "RS",
+      "colourName": "brown",
+      "half": 0.055
+    },
+    {
+      "len": 4.0847,
+      "pair": "QT",
+      "colourName": "sky",
+      "half": 0.055
+    },
+    {
+      "len": 4.1036,
+      "pair": "PS",
+      "colourName": "green",
+      "half": 0.055
+    },
+    {
+      "len": 4.1924,
+      "pair": "PR",
+      "colourName": "vermilion",
+      "half": 0.055
+    },
+    {
+      "len": 4.4189,
+      "pair": "QS",
+      "colourName": "blue",
+      "half": 0.053
+    },
+    {
+      "len": 4.7821,
+      "pair": "QR",
+      "colourName": "vermilion",
+      "half": 0.0414
+    },
+    {
+      "len": 5.2747,
+      "pair": "PT",
+      "colourName": "pink",
+      "half": 0.0185
+    },
+    {
+      "len": 5.6782,
+      "pair": "PT",
+      "colourName": "pink",
+      "half": 0.0035
+    }
+  ],
+  "choice": "of the generic states 1-40 of 33333 with at most 12 classes in the window, the triangle of types {ij, jk, ki} in three hues smaller than its bands at the page's widths (exact rho <= 1, crossings within 2.6) with the largest inradius",
+  "seeds": [
+    {
+      "seed": 1,
+      "classes": 11,
+      "smallerThanBands": 26,
+      "leastRho": 0.1181
+    },
+    {
+      "seed": 2,
+      "classes": 11,
+      "smallerThanBands": 21,
+      "leastRho": 0.4406
+    },
+    {
+      "seed": 3,
+      "classes": 11,
+      "smallerThanBands": 30,
+      "leastRho": 0.1566
+    },
+    {
+      "seed": 4,
+      "classes": 11,
+      "smallerThanBands": 18,
+      "leastRho": 0.0679
+    },
+    {
+      "seed": 5,
+      "classes": 11,
+      "smallerThanBands": 24,
+      "leastRho": 0.0922
+    },
+    {
+      "seed": 6,
+      "classes": 11,
+      "smallerThanBands": 32,
+      "leastRho": 0.0278
+    },
+    {
+      "seed": 7,
+      "classes": 15,
+      "smallerThanBands": 47,
+      "leastRho": 0.0668
+    },
+    {
+      "seed": 8,
+      "classes": 12,
+      "smallerThanBands": 31,
+      "leastRho": 0.0155
+    },
+    {
+      "seed": 9,
+      "classes": 15,
+      "smallerThanBands": 48,
+      "leastRho": 0.0282
+    },
+    {
+      "seed": 10,
+      "classes": 12,
+      "smallerThanBands": 28,
+      "leastRho": 0.0873
+    },
+    {
+      "seed": 11,
+      "classes": 10,
+      "smallerThanBands": 22,
+      "leastRho": 0.1051
+    },
+    {
+      "seed": 12,
+      "classes": 10,
+      "smallerThanBands": 22,
+      "leastRho": 0.071
+    },
+    {
+      "seed": 13,
+      "classes": 9,
+      "smallerThanBands": 12,
+      "leastRho": 0.1139
+    },
+    {
+      "seed": 14,
+      "classes": 9,
+      "smallerThanBands": 9,
+      "leastRho": 0.12
+    },
+    {
+      "seed": 15,
+      "classes": 9,
+      "smallerThanBands": 12,
+      "leastRho": 0.051
+    },
+    {
+      "seed": 16,
+      "classes": 7,
+      "smallerThanBands": 5,
+      "leastRho": 0.6623
+    },
+    {
+      "seed": 17,
+      "classes": 11,
+      "smallerThanBands": 32,
+      "leastRho": 0.0701
+    },
+    {
+      "seed": 18,
+      "classes": 14,
+      "smallerThanBands": 50,
+      "leastRho": 0.1167
+    },
+    {
+      "seed": 19,
+      "classes": 11,
+      "smallerThanBands": 26,
+      "leastRho": 0.2585
+    },
+    {
+      "seed": 20,
+      "classes": 13,
+      "smallerThanBands": 49,
+      "leastRho": 0.0252
+    },
+    {
+      "seed": 21,
+      "classes": 11,
+      "smallerThanBands": 37,
+      "leastRho": 0.0283
+    },
+    {
+      "seed": 22,
+      "classes": 12,
+      "smallerThanBands": 34,
+      "leastRho": 0.0422
+    },
+    {
+      "seed": 23,
+      "classes": 14,
+      "smallerThanBands": 52,
+      "leastRho": 0.219
+    },
+    {
+      "seed": 24,
+      "classes": 13,
+      "smallerThanBands": 42,
+      "leastRho": 0.0026
+    },
+    {
+      "seed": 25,
+      "classes": 11,
+      "smallerThanBands": 35,
+      "leastRho": 0.0335
+    },
+    {
+      "seed": 26,
+      "classes": 13,
+      "smallerThanBands": 47,
+      "leastRho": 0.01
+    },
+    {
+      "seed": 27,
+      "classes": 13,
+      "smallerThanBands": 35,
+      "leastRho": 0.0442
+    },
+    {
+      "seed": 28,
+      "classes": 11,
+      "smallerThanBands": 19,
+      "leastRho": 0.0379
+    },
+    {
+      "seed": 29,
+      "classes": 9,
+      "smallerThanBands": 9,
+      "leastRho": 0.2092
+    },
+    {
+      "seed": 30,
+      "classes": 8,
+      "smallerThanBands": 9,
+      "leastRho": 0.2435
+    },
+    {
+      "seed": 31,
+      "classes": 8,
+      "smallerThanBands": 15,
+      "leastRho": 0.0194
+    },
+    {
+      "seed": 32,
+      "classes": 9,
+      "smallerThanBands": 14,
+      "leastRho": 0.3127
+    },
+    {
+      "seed": 33,
+      "classes": 10,
+      "smallerThanBands": 12,
+      "leastRho": 0.1512
+    },
+    {
+      "seed": 34,
+      "classes": 10,
+      "smallerThanBands": 14,
+      "leastRho": 0.1502
+    },
+    {
+      "seed": 35,
+      "classes": 6,
+      "smallerThanBands": 5,
+      "leastRho": 0.9701
+    },
+    {
+      "seed": 36,
+      "classes": 6,
+      "smallerThanBands": 0,
+      "leastRho": null
+    },
+    {
+      "seed": 37,
+      "classes": 6,
+      "smallerThanBands": 0,
+      "leastRho": null
+    },
+    {
+      "seed": 38,
+      "classes": 6,
+      "smallerThanBands": 0,
+      "leastRho": null
+    },
+    {
+      "seed": 39,
+      "classes": 9,
+      "smallerThanBands": 11,
+      "leastRho": 0.2851
+    },
+    {
+      "seed": 40,
+      "classes": 9,
+      "smallerThanBands": 12,
+      "leastRho": 0.4178
+    }
+  ],
+  "twoTwoTwoTwoTwo": {
+    "seeds": [
+      {
+        "seed": 1,
+        "leastClearanceAtWidth1": 0.2687
+      },
+      {
+        "seed": 2,
+        "leastClearanceAtWidth1": 0.2502
+      },
+      {
+        "seed": 3,
+        "leastClearanceAtWidth1": 0.2718
+      },
+      {
+        "seed": 4,
+        "leastClearanceAtWidth1": 0.2715
+      },
+      {
+        "seed": 5,
+        "leastClearanceAtWidth1": 0.2652
+      },
+      {
+        "seed": 6,
+        "leastClearanceAtWidth1": 0.2645
+      },
+      {
+        "seed": 7,
+        "leastClearanceAtWidth1": 0.2293
+      },
+      {
+        "seed": 8,
+        "leastClearanceAtWidth1": 0.2446
+      }
+    ],
+    "note": "22222's least clearance of a triangle of types {ij, jk, ki} at width 1, crossings within 2.6: at the page's 0.055 that is rho of 4 and more, so none is smaller than its bands"
+  },
+  "trianglesSmallerThanBands": 124,
+  "within": 4,
+  "inconsistent": {
+    "pile": {
+      "within1": 0,
+      "within115": 0,
+      "least": null,
+      "ijJkKi": 0
+    },
+    "tiers2": {
+      "within1": 0,
+      "within115": 0,
+      "least": null,
+      "ijJkKi": 0
+    },
+    "iris": {
+      "within1": 124,
+      "within115": 144,
+      "least": 0.1566,
+      "ijJkKi": 124
+    }
+  },
+  "tinted": {
+    "types": [
+      "RS",
+      "PS",
+      "PR"
+    ],
+    "colours": [
+      "brown",
+      "green",
+      "vermilion"
+    ],
+    "halves": [
+      0.055,
+      0.055,
+      0.055
+    ],
+    "rho": 0.9518,
+    "rhoFirstOrder": 0.9549,
+    "inradius": 0.0523,
+    "inradiusPx": 4.4,
+    "sides": [
+      0.1723,
+      0.186,
+      0.1903
+    ],
+    "cycle": true,
+    "corners": [
+      {
+        "pair": [
+          "brown",
+          "green"
+        ],
+        "asks": "brown over green",
+        "drawn": "unresolved"
+      },
+      {
+        "pair": [
+          "green",
+          "vermilion"
+        ],
+        "asks": "green over vermilion",
+        "drawn": "woven"
+      },
+      {
+        "pair": [
+          "vermilion",
+          "brown"
+        ],
+        "asks": "vermilion over brown",
+        "drawn": "woven"
+      }
+    ],
+    "ringPx": 20.9
+  },
+  "bytes": 49804,
+  "made": "tools/fig-dynamics.mjs (fig-dynamics)"
+}

@@ -1,0 +1,11 @@
+{
+  "name": "orbifold-weaves-in-depth",
+  "private": true,
+  "type": "module",
+  "description": "Orbifold weaves in depth: a static study page on the Weave of the Fenchel-Nielsen page (placement, interlacing, colour).",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "node tools/check.mjs",
+    "test": "node --test 'test/*.test.mjs'"
+  }
+}

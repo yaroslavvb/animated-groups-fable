@@ -1,0 +1,3 @@
+33*23  seed 1  state k=33*23&p=01a.zyb.aAb&c=2.10948_-0.22043_1_c0/2.4_0.25_0_a0
+  no two lines cross within 2.2 of the middle
+  (0.0 s)

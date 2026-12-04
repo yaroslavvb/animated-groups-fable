@@ -1,0 +1,91 @@
+sweep on Intel-mbp node v25.2.1 repo /Users/yaroslavvb/git/agf-orbifold-weaves commit 80d2eceecf6dccc606c85eb713d248c55ad501f3
+engine modules: carve.js 40ecedb7c75579f4, flat.js c77f864e959476d2, hyp.js 106fa63d56dc4764, model.js 0be30f464aa5ed20, pants.js 722b53818599b4e8, tree.js 28dbe97ab2a0b885, weave.js 5178c8234f9605bb, weaving.js 189d732187837299
+3333 default: classes 4 lines 150 gp false descends null | motions 64 violations 0 0.32 s
+3333 generic-1: classes 3 lines 102 gp true descends true | motions 65 violations 0 0.32 s
+3333 generic-2: classes 3 lines 100 gp true descends true | motions 67 violations 0 0.29 s
+3333 generic-3: classes 4 lines 143 gp false descends null | motions 63 violations 0 0.38 s
+2233 default: classes 4 lines 175 gp false descends null | motions 104 violations 0 0.50 s
+2233 generic-1: classes 3 lines 117 gp false descends null | motions 98 violations 0 0.44 s
+2233 generic-2: classes 3 lines 118 gp false descends null | motions 98 violations 0 0.32 s
+2233 generic-3: classes 3 lines 117 gp false descends null | motions 94 violations 0 0.31 s
+2223 default: classes 4 lines 137 gp false descends null | motions 174 violations 0 0.35 s
+2223 generic-1: classes 3 lines 89 gp true descends true | motions 179 violations 0 0.27 s
+2223 generic-2: classes 3 lines 94 gp true descends true | motions 177 violations 0 0.27 s
+2223 generic-3: classes 4 lines 142 gp false descends null | motions 179 violations 0 0.29 s
+2345 default: classes 4 lines 127 gp true descends true | motions 62 violations 0 0.29 s
+2345 generic-1: classes 3 lines 89 gp true descends true | motions 60 violations 0 0.26 s
+2345 generic-2: classes 3 lines 92 gp true descends true | motions 60 violations 0 0.27 s
+2345 generic-3: classes 3 lines 83 gp true descends true | motions 58 violations 0 0.29 s
+22222 default: classes 15 lines 290 gp false descends null | motions 94 violations 0 0.67 s
+22222 generic-1: classes 11 lines 213 gp false descends null | motions 90 violations 0 0.34 s
+22222 generic-2: classes 11 lines 199 gp false descends null | motions 91 violations 0 0.32 s
+22222 generic-3: classes 11 lines 211 gp false descends null | motions 98 violations 0 0.33 s
+234567 default: classes 25 lines 1081 gp true descends true | motions 81 violations 0 1.40 s
+234567 generic-1: classes 14 lines 472 gp true descends true | motions 92 violations 0 0.52 s
+234567 generic-2: classes 14 lines 448 gp true descends true | motions 80 violations 0 0.58 s
+234567 generic-3: classes 17 lines 323 gp true descends true | motions 55 violations 0 0.48 s
+237 default: classes 1 lines 146 gp true descends true | motions 947 violations 0 0.65 s
+237 generic-1: the same state as default 0.82 s
+237 generic-2: the same state as default 0.61 s
+237 generic-3: the same state as default 0.61 s
+o33 default: classes 6 lines 95 gp false descends null | motions 40 violations 0 0.24 s
+o33 generic-1: classes 4 lines 55 gp false descends null | motions 41 violations 0 0.24 s
+o33 generic-2: classes 4 lines 53 gp false descends null | motions 39 violations 0 0.22 s
+o33 generic-3: classes 3 lines 42 gp true descends true | motions 44 violations 0 0.28 s
+o3 default: classes 4 lines 72 gp false descends null | motions 42 violations 0 0.33 s
+o3 generic-1: classes 4 lines 90 gp false descends null | motions 44 violations 0 0.28 s
+o3 generic-2: classes 4 lines 84 gp false descends null | motions 44 violations 0 0.27 s
+o3 generic-3: classes 4 lines 78 gp false descends null | motions 44 violations 0 0.24 s
+oo default: classes 9 lines 104 gp false descends null | motions 34 violations 0 0.25 s
+oo generic-1: classes 6 lines 43 gp true descends true | motions 37 violations 0 0.22 s
+oo generic-2: classes 7 lines 62 gp false descends null | motions 40 violations 0 0.22 s
+oo generic-3: classes 6 lines 45 gp true descends true | motions 38 violations 0 0.20 s
+o2222 default: classes 5 lines 84 gp false descends null | motions 63 violations 0 0.27 s
+o2222 generic-1: classes 6 lines 56 gp true descends true | motions 64 violations 0 0.23 s
+o2222 generic-2: classes 5 lines 39 gp true descends false | motions 60 violations 0 0.23 s
+o2222 generic-3: classes 5 lines 51 gp true descends false | motions 68 violations 0 0.24 s
+333* default: classes 3 lines 55 gp true descends true | motions 48 violations 0 0.21 s
+333* generic-1: classes 4 lines 80 gp true descends true | motions 53 violations 0 0.23 s
+333* generic-2: classes 4 lines 83 gp true descends true | motions 53 violations 0 0.23 s
+333* generic-3: classes 3 lines 52 gp true descends true | motions 48 violations 0 0.21 s
+33* default: classes 2 lines 47 gp true descends true | motions 73 violations 0 0.20 s
+33* generic-1: classes 2 lines 53 gp true descends true | motions 77 violations 0 0.22 s
+33* generic-2: classes 2 lines 53 gp true descends true | motions 77 violations 0 0.27 s
+33* generic-3: classes 2 lines 49 gp true descends true | motions 77 violations 0 0.30 s
+23** default: classes 8 lines 97 gp false descends null | motions 41 violations 0 0.29 s
+23** generic-1: classes 6 lines 81 gp true descends false | motions 46 violations 0 0.23 s
+23** generic-2: classes 4 lines 34 gp true descends false | motions 45 violations 0 0.22 s
+23** generic-3: classes 8 lines 120 gp true descends true | motions 44 violations 0 0.23 s
+o* default: classes 5 lines 70 gp false descends null | motions 36 violations 0 0.21 s
+o* generic-1: classes 5 lines 76 gp false descends null | motions 32 violations 0 0.20 s
+o* generic-2: classes 5 lines 78 gp false descends null | motions 32 violations 0 0.20 s
+o* generic-3: classes 5 lines 77 gp false descends null | motions 32 violations 0 0.19 s
+33*23 default: classes 2 lines 30 gp true descends null | motions 61 violations 0 0.18 s
+33*23 generic-1: classes 2 lines 27 gp true descends null | motions 58 violations 0 0.19 s
+33*23 generic-2: classes 2 lines 27 gp true descends null | motions 58 violations 0 0.19 s
+33*23 generic-3: classes 2 lines 28 gp true descends null | motions 58 violations 0 0.18 s
+22*22 default: classes 5 lines 72 gp false descends null | motions 84 violations 0 0.25 s
+22*22 generic-1: classes 8 lines 144 gp false descends null | motions 87 violations 0 0.25 s
+22*22 generic-2: classes 8 lines 145 gp false descends null | motions 89 violations 0 0.25 s
+22*22 generic-3: classes 6 lines 98 gp false descends null | motions 91 violations 0 0.24 s
+23i default: classes 2 lines 156 gp false descends null | motions 161 violations 0 0.26 s
+23i generic-1: the same state as default 0.26 s
+23i generic-2: the same state as default 0.28 s
+23i generic-3: the same state as default 0.26 s
+iiii default: classes 4 lines 62 gp false descends null | motions 16 violations 0 0.28 s
+iiii generic-1: classes 3 lines 38 gp true descends true | motions 31 violations 0 0.23 s
+iiii generic-2: classes 3 lines 40 gp true descends true | motions 29 violations 0 0.22 s
+iiii generic-3: classes 3 lines 42 gp true descends true | motions 31 violations 0 0.22 s
+22f default: the engine lists no class with a width: nothing to weave 0.11 s
+22f generic-1: the engine lists no class with a width: nothing to weave 0.12 s
+22f generic-2: the engine lists no class with a width: nothing to weave 0.11 s
+22f generic-3: the engine lists no class with a width: nothing to weave 0.11 s
+of default: classes 5 lines 49 gp false descends null | motions 19 violations 0 0.17 s
+of generic-1: classes 5 lines 47 gp false descends null | motions 18 violations 0 0.16 s
+of generic-2: classes 5 lines 49 gp false descends null | motions 18 violations 0 0.16 s
+of generic-3: classes 5 lines 49 gp false descends null | motions 18 violations 0 0.16 s
+fff default: classes 3 lines 6 gp true descends null | motions 8 violations 0 0.12 s
+fff generic-1: classes 3 lines 8 gp true descends null | motions 8 violations 0 0.12 s
+fff generic-2: classes 3 lines 9 gp true descends null | motions 8 violations 0 0.13 s
+fff generic-3: classes 3 lines 7 gp true descends null | motions 8 violations 0 0.12 s
+done: 92 records in 25.5 s; failed 0

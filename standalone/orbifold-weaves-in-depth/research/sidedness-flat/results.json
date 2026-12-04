@@ -1,0 +1,1693 @@
+[
+ {
+  "title": "Plain weave (over one, under one)",
+  "shadow": "square grid",
+  "note": "design",
+  "cell_squared": [
+   "2",
+   "2"
+  ],
+  "cell": [
+   1.414,
+   1.414
+  ],
+  "period": [
+   "(2, 0)",
+   "(0, 2)"
+  ],
+  "crossings_in_period": 4,
+  "alternation": {
+   "defects": 0,
+   "pairs": 8,
+   "alternating": true
+  },
+  "candidates_tested": 32,
+  "symmetries_mod_period": 32,
+  "shadow_symmetries_mod_period": 32,
+  "side_keeping": 16,
+  "side_turning": 16,
+  "translation_lattice_G": [
+   "(1, 0)",
+   "(0, 1)"
+  ],
+  "eps_on_translations": [
+   -1,
+   -1
+  ],
+  "translation_lattice_layer": [
+   "(1, 1)",
+   "(-1, 1)"
+  ],
+  "point_group_order": 8,
+  "plane_group": {
+   "hm": "p4mm",
+   "orbifold": "*442",
+   "number": 11
+  },
+  "kernel": {
+   "hm": "p4gm",
+   "orbifold": "4*2",
+   "number": 12
+  },
+  "layer_group": {
+   "number": 62,
+   "symbol": "p4/nbm",
+   "change_of_coordinates": {
+    "a": "(-1, -1)",
+    "b": "(1, -1)",
+    "origin": "(-1/2, -1)"
+   }
+  },
+  "eps_equals_det_kappa": {
+   "agree": 128,
+   "of": 128
+  },
+  "chiral": false,
+  "features": [
+   {
+    "kind": "centre of order 4",
+    "at": "(0, 0)",
+    "per_cell": "1",
+    "where": "at a crossing",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "bar 4 (4-fold rotoinversion)"
+   },
+   {
+    "kind": "centre of order 4",
+    "at": "(1/2, 1/2)",
+    "per_cell": "1",
+    "where": "inside a face",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "4-fold axis across the layer"
+   },
+   {
+    "kind": "centre of order 2",
+    "at": "(0, 1/2)",
+    "per_cell": "2",
+    "where": "on one strand, between two crossings",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "centre of inversion (bar 1)"
+   },
+   {
+    "kind": "mirror",
+    "at": "through (2, 0) along (0, 1)",
+    "per_cell": "",
+    "where": "along a strand (warp)",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "mirror plane across the layer"
+   },
+   {
+    "kind": "mirror",
+    "at": "through (3/2, 0) along (0, 1)",
+    "per_cell": "",
+    "where": "parallel to the warp strands, between two of them, through no crossing",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "2-fold axis in the layer"
+   },
+   {
+    "kind": "mirror",
+    "at": "through (2, 2) along (1, -1)",
+    "per_cell": "",
+    "where": "bisecting the strands, through crossings",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "2-fold axis in the layer"
+   },
+   {
+    "kind": "glide axis (no mirror on it)",
+    "at": "through (9/4, 9/4), glide (-1/2, 1/2)",
+    "per_cell": "",
+    "where": "bisecting the strands, through no crossing",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "glide plane across the layer"
+   },
+   {
+    "kind": "translation",
+    "at": "(1, 0)",
+    "per_cell": "",
+    "where": "",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "glide in the layer's own plane"
+   },
+   {
+    "kind": "translation",
+    "at": "(0, 1)",
+    "per_cell": "",
+    "where": "",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "glide in the layer's own plane"
+   }
+  ],
+  "seconds": 0.29,
+  "published": {
+   "source": "Liu, O'Keeffe, Treacy, Yaghi 2018, Table 1",
+   "name": "wva (1,1)",
+   "symbol": "p4/nbm",
+   "cell": [
+    1.414,
+    1.414
+   ],
+   "symbol_agrees": true,
+   "cell_agrees": true
+  }
+ },
+ {
+  "title": "2/2 twill",
+  "shadow": "square grid",
+  "note": "design",
+  "cell_squared": [
+   "8",
+   "2"
+  ],
+  "cell": [
+   2.828,
+   1.414
+  ],
+  "period": [
+   "(4, 0)",
+   "(0, 4)"
+  ],
+  "crossings_in_period": 16,
+  "alternation": {
+   "defects": 16,
+   "pairs": 32,
+   "alternating": false
+  },
+  "candidates_tested": 128,
+  "symmetries_mod_period": 32,
+  "shadow_symmetries_mod_period": 128,
+  "side_keeping": 16,
+  "side_turning": 16,
+  "translation_lattice_G": [
+   "(1, 1)",
+   "(-1, 1)"
+  ],
+  "eps_on_translations": [
+   1,
+   -1
+  ],
+  "translation_lattice_layer": [
+   "(1, 1)",
+   "(-2, 2)"
+  ],
+  "point_group_order": 4,
+  "plane_group": {
+   "hm": "p2mg",
+   "orbifold": "22*",
+   "number": 7
+  },
+  "kernel": {
+   "hm": "p2gg",
+   "orbifold": "22x",
+   "number": 8
+  },
+  "layer_group": {
+   "number": 43,
+   "symbol": "pbaa",
+   "change_of_coordinates": {
+    "a": "(2, -2)",
+    "b": "(-1, -1)",
+    "origin": "(0, -3/2)"
+   }
+  },
+  "eps_equals_det_kappa": {
+   "agree": 64,
+   "of": 128
+  },
+  "chiral": false,
+  "features": [
+   {
+    "kind": "centre of order 2",
+    "at": "(0, 1/2)",
+    "per_cell": "2",
+    "where": "on one strand, between two crossings",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "centre of inversion (bar 1)"
+   },
+   {
+    "kind": "centre of order 2",
+    "at": "(0, 3/2)",
+    "per_cell": "2",
+    "where": "on one strand, between two crossings",
+    "eps": 1,
+    "det_kappa": -1,
+    "in3d": "2-fold axis across the layer"
+   },
+   {
+    "kind": "mirror",
+    "at": "through (4, 4) along (1, -1)",
+    "per_cell": "",
+    "where": "bisecting the strands, through crossings",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "2-fold axis in the layer"
+   },
+   {
+    "kind": "glide axis (no mirror on it)",
+    "at": "through (7/4, -7/4), glide (-1/2, -1/2)",
+    "per_cell": "",
+    "where": "bisecting the strands, through no crossing",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "glide plane across the layer"
+   },
+   {
+    "kind": "glide axis (no mirror on it)",
+    "at": "through (5/4, -5/4), glide (-1/2, -1/2)",
+    "per_cell": "",
+    "where": "bisecting the strands, through no crossing",
+    "eps": -1,
+    "det_kappa": 1,
+    "in3d": "2_1 screw axis in the layer"
+   },
+   {
+    "kind": "translation",
+    "at": "(1, 1)",
+    "per_cell": "",
+    "where": "",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "translation"
+   },
+   {
+    "kind": "translation",
+    "at": "(-1, 1)",
+    "per_cell": "",
+    "where": "",
+    "eps": -1,
+    "det_kappa": 1,
+    "in3d": "glide in the layer's own plane"
+   }
+  ],
+  "seconds": 0.35,
+  "published": {
+   "source": "Liu, O'Keeffe, Treacy, Yaghi 2018, Table 1",
+   "name": "wvd (2,2)",
+   "symbol": "pbaa",
+   "cell": [
+    2.818,
+    1.414
+   ],
+   "symbol_agrees": true,
+   "cell_agrees": true
+  }
+ },
+ {
+  "title": "3/1 twill",
+  "shadow": "square grid",
+  "note": "design",
+  "cell_squared": [
+   "2",
+   "8"
+  ],
+  "cell": [
+   1.414,
+   2.828
+  ],
+  "period": [
+   "(4, 0)",
+   "(0, 4)"
+  ],
+  "crossings_in_period": 16,
+  "alternation": {
+   "defects": 16,
+   "pairs": 32,
+   "alternating": false
+  },
+  "candidates_tested": 128,
+  "symmetries_mod_period": 16,
+  "shadow_symmetries_mod_period": 128,
+  "side_keeping": 8,
+  "side_turning": 8,
+  "translation_lattice_G": [
+   "(1, 1)",
+   "(-2, 2)"
+  ],
+  "eps_on_translations": [
+   1,
+   1
+  ],
+  "translation_lattice_layer": [
+   "(1, 1)",
+   "(-2, 2)"
+  ],
+  "point_group_order": 4,
+  "plane_group": {
+   "hm": "p2mm",
+   "orbifold": "*2222",
+   "number": 6
+  },
+  "kernel": {
+   "hm": "p2",
+   "orbifold": "2222",
+   "number": 2
+  },
+  "layer_group": {
+   "number": 19,
+   "symbol": "p222",
+   "change_of_coordinates": {
+    "a": "(-1, -1)",
+    "b": "(2, -2)",
+    "origin": "(1/2, -5/2)"
+   }
+  },
+  "eps_equals_det_kappa": {
+   "agree": 64,
+   "of": 64
+  },
+  "chiral": true,
+  "features": [
+   {
+    "kind": "centre of order 2",
+    "at": "(0, 1)",
+    "per_cell": "1",
+    "where": "at a crossing",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "2-fold axis across the layer"
+   },
+   {
+    "kind": "centre of order 2",
+    "at": "(0, 3)",
+    "per_cell": "1",
+    "where": "at a crossing",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "2-fold axis across the layer"
+   },
+   {
+    "kind": "centre of order 2",
+    "at": "(1/2, 3/2)",
+    "per_cell": "1",
+    "where": "inside a face",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "2-fold axis across the layer"
+   },
+   {
+    "kind": "centre of order 2",
+    "at": "(1/2, 7/2)",
+    "per_cell": "1",
+    "where": "inside a face",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "2-fold axis across the layer"
+   },
+   {
+    "kind": "mirror",
+    "at": "through (4, 4) along (1, -1)",
+    "per_cell": "",
+    "where": "bisecting the strands, through crossings",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "2-fold axis in the layer"
+   },
+   {
+    "kind": "mirror",
+    "at": "through (9/2, 9/2) along (1, -1)",
+    "per_cell": "",
+    "where": "bisecting the strands, through crossings",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "2-fold axis in the layer"
+   },
+   {
+    "kind": "mirror",
+    "at": "through (3/2, -3/2) along (1, 1)",
+    "per_cell": "",
+    "where": "bisecting the strands, through crossings",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "2-fold axis in the layer"
+   },
+   {
+    "kind": "mirror",
+    "at": "through (1/2, -1/2) along (1, 1)",
+    "per_cell": "",
+    "where": "bisecting the strands, through crossings",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "2-fold axis in the layer"
+   },
+   {
+    "kind": "translation",
+    "at": "(1, 1)",
+    "per_cell": "",
+    "where": "",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "translation"
+   },
+   {
+    "kind": "translation",
+    "at": "(-2, 2)",
+    "per_cell": "",
+    "where": "",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "translation"
+   }
+  ],
+  "seconds": 0.28,
+  "published": {
+   "source": "Liu, O'Keeffe, Treacy, Yaghi 2018, Table 1",
+   "name": "wve (3,1)",
+   "symbol": "p222",
+   "cell": [
+    1.414,
+    2.828
+   ],
+   "symbol_agrees": true,
+   "cell_agrees": true
+  }
+ },
+ {
+  "title": "5-end satin (5, 2)",
+  "shadow": "square grid",
+  "note": "design",
+  "cell_squared": [
+   "5",
+   "5"
+  ],
+  "cell": [
+   2.236,
+   2.236
+  ],
+  "period": [
+   "(5, 0)",
+   "(0, 5)"
+  ],
+  "crossings_in_period": 25,
+  "alternation": {
+   "defects": 30,
+   "pairs": 50,
+   "alternating": false
+  },
+  "candidates_tested": 200,
+  "symmetries_mod_period": 20,
+  "shadow_symmetries_mod_period": 200,
+  "side_keeping": 10,
+  "side_turning": 10,
+  "translation_lattice_G": [
+   "(1, 2)",
+   "(-2, 1)"
+  ],
+  "eps_on_translations": [
+   1,
+   1
+  ],
+  "translation_lattice_layer": [
+   "(1, 2)",
+   "(-2, 1)"
+  ],
+  "point_group_order": 4,
+  "plane_group": {
+   "hm": "p4",
+   "orbifold": "442",
+   "number": 10
+  },
+  "kernel": {
+   "hm": "p2",
+   "orbifold": "2222",
+   "number": 2
+  },
+  "layer_group": {
+   "number": 50,
+   "symbol": "p-4",
+   "change_of_coordinates": {
+    "a": "(-1, -2)",
+    "b": "(2, -1)",
+    "origin": "(1, -3)"
+   }
+  },
+  "eps_equals_det_kappa": {
+   "agree": 40,
+   "of": 80
+  },
+  "chiral": false,
+  "features": [
+   {
+    "kind": "centre of order 4",
+    "at": "(0, 0)",
+    "per_cell": "1",
+    "where": "at a crossing",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "bar 4 (4-fold rotoinversion)"
+   },
+   {
+    "kind": "centre of order 4",
+    "at": "(1/2, 7/2)",
+    "per_cell": "1",
+    "where": "inside a face",
+    "eps": -1,
+    "det_kappa": 1,
+    "in3d": "bar 4 (4-fold rotoinversion)"
+   },
+   {
+    "kind": "centre of order 2",
+    "at": "(0, 5/2)",
+    "per_cell": "2",
+    "where": "on one strand, between two crossings",
+    "eps": 1,
+    "det_kappa": -1,
+    "in3d": "2-fold axis across the layer"
+   },
+   {
+    "kind": "translation",
+    "at": "(1, 2)",
+    "per_cell": "",
+    "where": "",
+    "eps": 1,
+    "det_kappa": -1,
+    "in3d": "translation"
+   },
+   {
+    "kind": "translation",
+    "at": "(-2, 1)",
+    "per_cell": "",
+    "where": "",
+    "eps": 1,
+    "det_kappa": -1,
+    "in3d": "translation"
+   }
+  ],
+  "seconds": 0.26
+ },
+ {
+  "title": "Basket weave (2 over 2 in pairs)",
+  "shadow": "square grid",
+  "note": "design",
+  "cell_squared": [
+   "8",
+   "8"
+  ],
+  "cell": [
+   2.828,
+   2.828
+  ],
+  "period": [
+   "(4, 0)",
+   "(0, 4)"
+  ],
+  "crossings_in_period": 16,
+  "alternation": {
+   "defects": 16,
+   "pairs": 32,
+   "alternating": false
+  },
+  "candidates_tested": 128,
+  "symmetries_mod_period": 32,
+  "shadow_symmetries_mod_period": 128,
+  "side_keeping": 16,
+  "side_turning": 16,
+  "translation_lattice_G": [
+   "(2, 0)",
+   "(0, 2)"
+  ],
+  "eps_on_translations": [
+   -1,
+   -1
+  ],
+  "translation_lattice_layer": [
+   "(2, 2)",
+   "(-2, 2)"
+  ],
+  "point_group_order": 8,
+  "plane_group": {
+   "hm": "p4mm",
+   "orbifold": "*442",
+   "number": 11
+  },
+  "kernel": {
+   "hm": "p4gm",
+   "orbifold": "4*2",
+   "number": 12
+  },
+  "layer_group": {
+   "number": 62,
+   "symbol": "p4/nbm",
+   "change_of_coordinates": {
+    "a": "(-2, -2)",
+    "b": "(2, -2)",
+    "origin": "(-1/2, -3/2)"
+   }
+  },
+  "eps_equals_det_kappa": {
+   "agree": 64,
+   "of": 128
+  },
+  "chiral": false,
+  "features": [
+   {
+    "kind": "centre of order 4",
+    "at": "(1/2, 1/2)",
+    "per_cell": "1",
+    "where": "inside a face",
+    "eps": -1,
+    "det_kappa": 1,
+    "in3d": "bar 4 (4-fold rotoinversion)"
+   },
+   {
+    "kind": "centre of order 4",
+    "at": "(3/2, 3/2)",
+    "per_cell": "1",
+    "where": "inside a face",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "4-fold axis across the layer"
+   },
+   {
+    "kind": "centre of order 2",
+    "at": "(1/2, 3/2)",
+    "per_cell": "2",
+    "where": "inside a face",
+    "eps": -1,
+    "det_kappa": 1,
+    "in3d": "centre of inversion (bar 1)"
+   },
+   {
+    "kind": "mirror",
+    "at": "through (7/2, 0) along (0, 1)",
+    "per_cell": "",
+    "where": "parallel to the warp strands, between two of them, through no crossing",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "2-fold axis in the layer"
+   },
+   {
+    "kind": "mirror",
+    "at": "through (5/2, 0) along (0, 1)",
+    "per_cell": "",
+    "where": "parallel to the warp strands, between two of them, through no crossing",
+    "eps": 1,
+    "det_kappa": -1,
+    "in3d": "mirror plane across the layer"
+   },
+   {
+    "kind": "mirror",
+    "at": "through (9/2, 9/2) along (1, -1)",
+    "per_cell": "",
+    "where": "bisecting the strands, through crossings",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "2-fold axis in the layer"
+   },
+   {
+    "kind": "glide axis (no mirror on it)",
+    "at": "through (4, 4), glide (-1, 1)",
+    "per_cell": "",
+    "where": "bisecting the strands, through crossings",
+    "eps": 1,
+    "det_kappa": -1,
+    "in3d": "glide plane across the layer"
+   },
+   {
+    "kind": "translation",
+    "at": "(2, 0)",
+    "per_cell": "",
+    "where": "",
+    "eps": -1,
+    "det_kappa": 1,
+    "in3d": "glide in the layer's own plane"
+   },
+   {
+    "kind": "translation",
+    "at": "(0, 2)",
+    "per_cell": "",
+    "where": "",
+    "eps": -1,
+    "det_kappa": 1,
+    "in3d": "glide in the layer's own plane"
+   }
+  ],
+  "seconds": 0.35,
+  "published": {
+   "source": "Liu, O'Keeffe, Treacy, Yaghi 2018, Table 1",
+   "name": "wvc (2,2)",
+   "symbol": "p4/nbm",
+   "cell": [
+    2.828,
+    2.828
+   ],
+   "symbol_agrees": true,
+   "cell_agrees": true
+  }
+ },
+ {
+  "title": "Triaxial (kagome) weave",
+  "shadow": "kagome arrangement",
+  "note": "rule R on the checkerboard",
+  "cell_squared": [
+   "1",
+   "1"
+  ],
+  "cell": [
+   1.0,
+   1.0
+  ],
+  "period": [
+   "(1, 0)",
+   "(0, 1)"
+  ],
+  "crossings_in_period": 3,
+  "alternation": {
+   "defects": 0,
+   "pairs": 6,
+   "alternating": true
+  },
+  "candidates_tested": 36,
+  "symmetries_mod_period": 12,
+  "shadow_symmetries_mod_period": 12,
+  "side_keeping": 6,
+  "side_turning": 6,
+  "translation_lattice_G": [
+   "(1, 0)",
+   "(0, 1)"
+  ],
+  "eps_on_translations": [
+   1,
+   1
+  ],
+  "translation_lattice_layer": [
+   "(1, 0)",
+   "(0, 1)"
+  ],
+  "point_group_order": 12,
+  "plane_group": {
+   "hm": "p6mm",
+   "orbifold": "*632",
+   "number": 17
+  },
+  "kernel": {
+   "hm": "p6",
+   "orbifold": "632",
+   "number": 16
+  },
+  "layer_group": {
+   "number": 76,
+   "symbol": "p622",
+   "change_of_coordinates": {
+    "a": "(-1, 0)",
+    "b": "(0, 1)",
+    "origin": "(-2, 0)"
+   }
+  },
+  "eps_equals_det_kappa": {
+   "agree": 48,
+   "of": 48
+  },
+  "chiral": true,
+  "features": [
+   {
+    "kind": "centre of order 6",
+    "at": "(0, 0)",
+    "per_cell": "1",
+    "where": "inside a face",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "6-fold axis across the layer"
+   },
+   {
+    "kind": "centre of order 3",
+    "at": "(1/3, 1/3)",
+    "per_cell": "2",
+    "where": "inside a face",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "3-fold axis across the layer"
+   },
+   {
+    "kind": "centre of order 2",
+    "at": "(0, 1/2)",
+    "per_cell": "3",
+    "where": "at a crossing",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "2-fold axis across the layer"
+   },
+   {
+    "kind": "mirror",
+    "at": "through (1, -1/2) along (0, 1)",
+    "per_cell": "",
+    "where": "parallel to the 60 deg strands, between two of them, through crossings",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "2-fold axis in the layer"
+   },
+   {
+    "kind": "mirror",
+    "at": "through (3/2, 0) along (1, -2)",
+    "per_cell": "",
+    "where": "at right angles to the 0 deg strands, through crossings",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "2-fold axis in the layer"
+   },
+   {
+    "kind": "glide axis (no mirror on it)",
+    "at": "through (1/2, -1/4), glide (0, -1/2)",
+    "per_cell": "",
+    "where": "along a strand (60 deg)",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "2_1 screw axis in the layer"
+   },
+   {
+    "kind": "glide axis (no mirror on it)",
+    "at": "through (5/4, 0), glide (-1/2, 1)",
+    "per_cell": "",
+    "where": "at right angles to the 0 deg strands, through crossings",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "2_1 screw axis in the layer"
+   },
+   {
+    "kind": "translation",
+    "at": "(1, 0)",
+    "per_cell": "",
+    "where": "",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "translation"
+   },
+   {
+    "kind": "translation",
+    "at": "(0, 1)",
+    "per_cell": "",
+    "where": "",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "translation"
+   }
+  ],
+  "seconds": 0.09,
+  "published": {
+   "source": "Liu, O'Keeffe, Treacy, Yaghi 2018, Table 1",
+   "name": "kgm-w (1,1)",
+   "symbol": "p622",
+   "cell": [
+    1.0,
+    1.0
+   ],
+   "symbol_agrees": true,
+   "cell_agrees": true
+  }
+ },
+ {
+  "title": "Plain weave on a rectangular grid",
+  "shadow": "rectangular grid (spacings 1 and 2)",
+  "note": "rule R on the checkerboard",
+  "cell_squared": [
+   "4",
+   "16"
+  ],
+  "cell": [
+   2.0,
+   4.0
+  ],
+  "period": [
+   "(2, 0)",
+   "(0, 4)"
+  ],
+  "crossings_in_period": 4,
+  "alternation": {
+   "defects": 0,
+   "pairs": 8,
+   "alternating": true
+  },
+  "candidates_tested": 32,
+  "symmetries_mod_period": 16,
+  "shadow_symmetries_mod_period": 16,
+  "side_keeping": 8,
+  "side_turning": 8,
+  "translation_lattice_G": [
+   "(1, 0)",
+   "(0, 2)"
+  ],
+  "eps_on_translations": [
+   -1,
+   -1
+  ],
+  "translation_lattice_layer": [
+   "(-2, 0)",
+   "(-1, -2)"
+  ],
+  "point_group_order": 4,
+  "plane_group": {
+   "hm": "p2mm",
+   "orbifold": "*2222",
+   "number": 6
+  },
+  "kernel": {
+   "hm": "c2mm",
+   "orbifold": "2*22",
+   "number": 9
+  },
+  "layer_group": {
+   "number": 48,
+   "symbol": "cmme",
+   "change_of_coordinates": {
+    "a": "(2, 0)",
+    "b": "(0, -4)",
+    "origin": "(3, 3)"
+   }
+  },
+  "eps_equals_det_kappa": {
+   "agree": 64,
+   "of": 64
+  },
+  "chiral": false,
+  "features": [
+   {
+    "kind": "centre of order 2",
+    "at": "(0, 0)",
+    "per_cell": "1",
+    "where": "at a crossing",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "2-fold axis across the layer"
+   },
+   {
+    "kind": "centre of order 2",
+    "at": "(0, 1)",
+    "per_cell": "1",
+    "where": "on one strand, between two crossings",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "centre of inversion (bar 1)"
+   },
+   {
+    "kind": "centre of order 2",
+    "at": "(1/2, 0)",
+    "per_cell": "1",
+    "where": "on one strand, between two crossings",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "centre of inversion (bar 1)"
+   },
+   {
+    "kind": "centre of order 2",
+    "at": "(1/2, 1)",
+    "per_cell": "1",
+    "where": "inside a face",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "2-fold axis across the layer"
+   },
+   {
+    "kind": "mirror",
+    "at": "through (2, 0) along (0, 1)",
+    "per_cell": "",
+    "where": "along a strand (warp)",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "mirror plane across the layer"
+   },
+   {
+    "kind": "mirror",
+    "at": "through (3/2, 0) along (0, 1)",
+    "per_cell": "",
+    "where": "parallel to the warp strands, between two of them, through no crossing",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "2-fold axis in the layer"
+   },
+   {
+    "kind": "mirror",
+    "at": "through (0, 4) along (1, 0)",
+    "per_cell": "",
+    "where": "along a strand (weft)",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "mirror plane across the layer"
+   },
+   {
+    "kind": "mirror",
+    "at": "through (0, 5) along (1, 0)",
+    "per_cell": "",
+    "where": "parallel to the weft strands, between two of them, through no crossing",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "2-fold axis in the layer"
+   },
+   {
+    "kind": "translation",
+    "at": "(1, 0)",
+    "per_cell": "",
+    "where": "",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "glide in the layer's own plane"
+   },
+   {
+    "kind": "translation",
+    "at": "(0, 2)",
+    "per_cell": "",
+    "where": "",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "glide in the layer's own plane"
+   }
+  ],
+  "seconds": 0.22
+ },
+ {
+  "title": "Plain weave on a rhombic grid",
+  "shadow": "rhombic grid (strands at 60 degrees)",
+  "note": "rule R on the checkerboard",
+  "cell_squared": [
+   "1",
+   "3"
+  ],
+  "cell": [
+   1.0,
+   1.732
+  ],
+  "period": [
+   "(2, 0)",
+   "(0, 2)"
+  ],
+  "crossings_in_period": 4,
+  "alternation": {
+   "defects": 0,
+   "pairs": 8,
+   "alternating": true
+  },
+  "candidates_tested": 16,
+  "symmetries_mod_period": 16,
+  "shadow_symmetries_mod_period": 16,
+  "side_keeping": 8,
+  "side_turning": 8,
+  "translation_lattice_G": [
+   "(1, 0)",
+   "(0, 1)"
+  ],
+  "eps_on_translations": [
+   -1,
+   -1
+  ],
+  "translation_lattice_layer": [
+   "(-1, 1)",
+   "(-1, -1)"
+  ],
+  "point_group_order": 4,
+  "plane_group": {
+   "hm": "c2mm",
+   "orbifold": "2*22",
+   "number": 9
+  },
+  "kernel": {
+   "hm": "p2gg",
+   "orbifold": "22x",
+   "number": 8
+  },
+  "layer_group": {
+   "number": 39,
+   "symbol": "pban",
+   "change_of_coordinates": {
+    "a": "(1, -1)",
+    "b": "(1, 1)",
+    "origin": "(3/2, 0)"
+   }
+  },
+  "eps_equals_det_kappa": {
+   "agree": 64,
+   "of": 64
+  },
+  "chiral": false,
+  "features": [
+   {
+    "kind": "centre of order 2",
+    "at": "(0, 0)",
+    "per_cell": "1",
+    "where": "at a crossing",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "2-fold axis across the layer"
+   },
+   {
+    "kind": "centre of order 2",
+    "at": "(0, 1/2)",
+    "per_cell": "2",
+    "where": "on one strand, between two crossings",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "centre of inversion (bar 1)"
+   },
+   {
+    "kind": "centre of order 2",
+    "at": "(1/2, 1/2)",
+    "per_cell": "1",
+    "where": "inside a face",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "2-fold axis across the layer"
+   },
+   {
+    "kind": "mirror",
+    "at": "through (2, 2) along (1, -1)",
+    "per_cell": "",
+    "where": "bisecting the strands, through crossings",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "2-fold axis in the layer"
+   },
+   {
+    "kind": "mirror",
+    "at": "through (0, 0) along (1, 1)",
+    "per_cell": "",
+    "where": "bisecting the strands, through crossings",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "2-fold axis in the layer"
+   },
+   {
+    "kind": "glide axis (no mirror on it)",
+    "at": "through (9/4, 9/4), glide (-1/2, 1/2)",
+    "per_cell": "",
+    "where": "bisecting the strands, through no crossing",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "glide plane across the layer"
+   },
+   {
+    "kind": "glide axis (no mirror on it)",
+    "at": "through (-1/4, 1/4), glide (-1/2, -1/2)",
+    "per_cell": "",
+    "where": "bisecting the strands, through no crossing",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "glide plane across the layer"
+   },
+   {
+    "kind": "translation",
+    "at": "(1, 0)",
+    "per_cell": "",
+    "where": "",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "glide in the layer's own plane"
+   },
+   {
+    "kind": "translation",
+    "at": "(0, 1)",
+    "per_cell": "",
+    "where": "",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "glide in the layer's own plane"
+   }
+  ],
+  "seconds": 0.13
+ },
+ {
+  "title": "2/1 twill",
+  "shadow": "square grid",
+  "note": "design",
+  "cell_squared": [
+   "18",
+   "2"
+  ],
+  "cell": [
+   4.243,
+   1.414
+  ],
+  "period": [
+   "(3, 0)",
+   "(0, 3)"
+  ],
+  "crossings_in_period": 9,
+  "alternation": {
+   "defects": 6,
+   "pairs": 18,
+   "alternating": false
+  },
+  "candidates_tested": 72,
+  "symmetries_mod_period": 12,
+  "shadow_symmetries_mod_period": 72,
+  "side_keeping": 6,
+  "side_turning": 6,
+  "translation_lattice_G": [
+   "(1, 1)",
+   "(-2, 1)"
+  ],
+  "eps_on_translations": [
+   1,
+   1
+  ],
+  "translation_lattice_layer": [
+   "(1, 1)",
+   "(-2, 1)"
+  ],
+  "point_group_order": 4,
+  "plane_group": {
+   "hm": "c2mm",
+   "orbifold": "2*22",
+   "number": 9
+  },
+  "kernel": {
+   "hm": "p2",
+   "orbifold": "2222",
+   "number": 2
+  },
+  "layer_group": {
+   "number": 22,
+   "symbol": "c222",
+   "change_of_coordinates": {
+    "a": "(3, -3)",
+    "b": "(-1, -1)",
+    "origin": "(1/2, -3/2)"
+   }
+  },
+  "eps_equals_det_kappa": {
+   "agree": 24,
+   "of": 48
+  },
+  "chiral": true,
+  "features": [
+   {
+    "kind": "centre of order 2",
+    "at": "(0, 1)",
+    "per_cell": "1",
+    "where": "at a crossing",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "2-fold axis across the layer"
+   },
+   {
+    "kind": "centre of order 2",
+    "at": "(0, 5/2)",
+    "per_cell": "2",
+    "where": "on one strand, between two crossings",
+    "eps": 1,
+    "det_kappa": -1,
+    "in3d": "2-fold axis across the layer"
+   },
+   {
+    "kind": "centre of order 2",
+    "at": "(1/2, 3/2)",
+    "per_cell": "1",
+    "where": "inside a face",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "2-fold axis across the layer"
+   },
+   {
+    "kind": "mirror",
+    "at": "through (3, 3) along (1, -1)",
+    "per_cell": "",
+    "where": "bisecting the strands, through crossings",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "2-fold axis in the layer"
+   },
+   {
+    "kind": "mirror",
+    "at": "through (1, -1) along (1, 1)",
+    "per_cell": "",
+    "where": "bisecting the strands, through crossings",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "2-fold axis in the layer"
+   },
+   {
+    "kind": "glide axis (no mirror on it)",
+    "at": "through (13/4, 13/4), glide (-3/2, 3/2)",
+    "per_cell": "",
+    "where": "bisecting the strands, through no crossing",
+    "eps": -1,
+    "det_kappa": 1,
+    "in3d": "2_1 screw axis in the layer"
+   },
+   {
+    "kind": "glide axis (no mirror on it)",
+    "at": "through (1/4, -1/4), glide (-1/2, -1/2)",
+    "per_cell": "",
+    "where": "bisecting the strands, through no crossing",
+    "eps": -1,
+    "det_kappa": 1,
+    "in3d": "2_1 screw axis in the layer"
+   },
+   {
+    "kind": "translation",
+    "at": "(1, 1)",
+    "per_cell": "",
+    "where": "",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "translation"
+   },
+   {
+    "kind": "translation",
+    "at": "(-2, 1)",
+    "per_cell": "",
+    "where": "",
+    "eps": 1,
+    "det_kappa": -1,
+    "in3d": "translation"
+   }
+  ],
+  "seconds": 0.13,
+  "published": {
+   "source": "Liu, O'Keeffe, Treacy, Yaghi 2018, Table 1",
+   "name": "wvb (2,1)",
+   "symbol": "c222",
+   "cell": [
+    1.714,
+    4.247
+   ],
+   "symbol_agrees": true,
+   "cell_agrees": false
+  }
+ },
+ {
+  "title": "3/2 twill",
+  "shadow": "square grid",
+  "note": "design",
+  "cell_squared": [
+   "2",
+   "50"
+  ],
+  "cell": [
+   1.414,
+   7.071
+  ],
+  "period": [
+   "(5, 0)",
+   "(0, 5)"
+  ],
+  "crossings_in_period": 25,
+  "alternation": {
+   "defects": 30,
+   "pairs": 50,
+   "alternating": false
+  },
+  "candidates_tested": 200,
+  "symmetries_mod_period": 20,
+  "shadow_symmetries_mod_period": 200,
+  "side_keeping": 10,
+  "side_turning": 10,
+  "translation_lattice_G": [
+   "(1, 1)",
+   "(-2, 3)"
+  ],
+  "eps_on_translations": [
+   1,
+   1
+  ],
+  "translation_lattice_layer": [
+   "(1, 1)",
+   "(-2, 3)"
+  ],
+  "point_group_order": 4,
+  "plane_group": {
+   "hm": "c2mm",
+   "orbifold": "2*22",
+   "number": 9
+  },
+  "kernel": {
+   "hm": "p2",
+   "orbifold": "2222",
+   "number": 2
+  },
+  "layer_group": {
+   "number": 22,
+   "symbol": "c222",
+   "change_of_coordinates": {
+    "a": "(-1, -1)",
+    "b": "(-5, 5)",
+    "origin": "(-1/2, -3/2)"
+   }
+  },
+  "eps_equals_det_kappa": {
+   "agree": 40,
+   "of": 80
+  },
+  "chiral": true,
+  "features": [
+   {
+    "kind": "centre of order 2",
+    "at": "(0, 3/2)",
+    "per_cell": "2",
+    "where": "on one strand, between two crossings",
+    "eps": 1,
+    "det_kappa": -1,
+    "in3d": "2-fold axis across the layer"
+   },
+   {
+    "kind": "centre of order 2",
+    "at": "(0, 4)",
+    "per_cell": "1",
+    "where": "at a crossing",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "2-fold axis across the layer"
+   },
+   {
+    "kind": "centre of order 2",
+    "at": "(1/2, 9/2)",
+    "per_cell": "1",
+    "where": "inside a face",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "2-fold axis across the layer"
+   },
+   {
+    "kind": "mirror",
+    "at": "through (5, 5) along (1, -1)",
+    "per_cell": "",
+    "where": "bisecting the strands, through crossings",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "2-fold axis in the layer"
+   },
+   {
+    "kind": "mirror",
+    "at": "through (1/2, -1/2) along (1, 1)",
+    "per_cell": "",
+    "where": "bisecting the strands, through crossings",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "2-fold axis in the layer"
+   },
+   {
+    "kind": "glide axis (no mirror on it)",
+    "at": "through (21/4, 21/4), glide (-5/2, 5/2)",
+    "per_cell": "",
+    "where": "bisecting the strands, through no crossing",
+    "eps": -1,
+    "det_kappa": 1,
+    "in3d": "2_1 screw axis in the layer"
+   },
+   {
+    "kind": "glide axis (no mirror on it)",
+    "at": "through (7/4, -7/4), glide (-1/2, -1/2)",
+    "per_cell": "",
+    "where": "bisecting the strands, through no crossing",
+    "eps": -1,
+    "det_kappa": 1,
+    "in3d": "2_1 screw axis in the layer"
+   },
+   {
+    "kind": "translation",
+    "at": "(1, 1)",
+    "per_cell": "",
+    "where": "",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "translation"
+   },
+   {
+    "kind": "translation",
+    "at": "(-2, 3)",
+    "per_cell": "",
+    "where": "",
+    "eps": 1,
+    "det_kappa": -1,
+    "in3d": "translation"
+   }
+  ],
+  "seconds": 0.31,
+  "published": {
+   "source": "Liu, O'Keeffe, Treacy, Yaghi 2018, Table 1",
+   "name": "wvf (3,2)",
+   "symbol": "c222",
+   "cell": [
+    1.414,
+    7.07
+   ],
+   "symbol_agrees": true,
+   "cell_agrees": true
+  }
+ },
+ {
+  "title": "3/3 twill",
+  "shadow": "square grid",
+  "note": "design",
+  "cell_squared": [
+   "2",
+   "18"
+  ],
+  "cell": [
+   1.414,
+   4.243
+  ],
+  "period": [
+   "(6, 0)",
+   "(0, 6)"
+  ],
+  "crossings_in_period": 36,
+  "alternation": {
+   "defects": 48,
+   "pairs": 72,
+   "alternating": false
+  },
+  "candidates_tested": 288,
+  "symmetries_mod_period": 48,
+  "shadow_symmetries_mod_period": 288,
+  "side_keeping": 24,
+  "side_turning": 24,
+  "translation_lattice_G": [
+   "(1, 1)",
+   "(-2, 1)"
+  ],
+  "eps_on_translations": [
+   1,
+   -1
+  ],
+  "translation_lattice_layer": [
+   "(1, 1)",
+   "(-3, 3)"
+  ],
+  "point_group_order": 4,
+  "plane_group": {
+   "hm": "c2mm",
+   "orbifold": "2*22",
+   "number": 9
+  },
+  "kernel": {
+   "hm": "p2gg",
+   "orbifold": "22x",
+   "number": 8
+  },
+  "layer_group": {
+   "number": 39,
+   "symbol": "pban",
+   "change_of_coordinates": {
+    "a": "(-1, -1)",
+    "b": "(3, -3)",
+    "origin": "(1/2, -2)"
+   }
+  },
+  "eps_equals_det_kappa": {
+   "agree": 192,
+   "of": 192
+  },
+  "chiral": false,
+  "features": [
+   {
+    "kind": "centre of order 2",
+    "at": "(0, 1/2)",
+    "per_cell": "2",
+    "where": "on one strand, between two crossings",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "centre of inversion (bar 1)"
+   },
+   {
+    "kind": "centre of order 2",
+    "at": "(0, 2)",
+    "per_cell": "1",
+    "where": "at a crossing",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "2-fold axis across the layer"
+   },
+   {
+    "kind": "centre of order 2",
+    "at": "(1/2, 5/2)",
+    "per_cell": "1",
+    "where": "inside a face",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "2-fold axis across the layer"
+   },
+   {
+    "kind": "mirror",
+    "at": "through (6, 6) along (1, -1)",
+    "per_cell": "",
+    "where": "bisecting the strands, through crossings",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "2-fold axis in the layer"
+   },
+   {
+    "kind": "mirror",
+    "at": "through (2, -2) along (1, 1)",
+    "per_cell": "",
+    "where": "bisecting the strands, through crossings",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "2-fold axis in the layer"
+   },
+   {
+    "kind": "glide axis (no mirror on it)",
+    "at": "through (25/4, 25/4), glide (-3/2, 3/2)",
+    "per_cell": "",
+    "where": "bisecting the strands, through no crossing",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "glide plane across the layer"
+   },
+   {
+    "kind": "glide axis (no mirror on it)",
+    "at": "through (11/4, -11/4), glide (-1/2, -1/2)",
+    "per_cell": "",
+    "where": "bisecting the strands, through no crossing",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "glide plane across the layer"
+   },
+   {
+    "kind": "translation",
+    "at": "(1, 1)",
+    "per_cell": "",
+    "where": "",
+    "eps": 1,
+    "det_kappa": 1,
+    "in3d": "translation"
+   },
+   {
+    "kind": "translation",
+    "at": "(-2, 1)",
+    "per_cell": "",
+    "where": "",
+    "eps": -1,
+    "det_kappa": -1,
+    "in3d": "glide in the layer's own plane"
+   }
+  ],
+  "seconds": 0.83,
+  "published": {
+   "source": "Liu, O'Keeffe, Treacy, Yaghi 2018, Table 1",
+   "name": "wvg (3,3)",
+   "symbol": "pban",
+   "cell": [
+    4.247,
+    1.414
+   ],
+   "symbol_agrees": true,
+   "cell_agrees": true
+  }
+ }
+]

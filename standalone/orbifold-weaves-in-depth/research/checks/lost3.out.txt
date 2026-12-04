@@ -1,0 +1,16 @@
+LMAX 8.6
+Length 7 Twist -0.5: k=3333&p=01a.a23&c=7_-0.5_1 capped length lmin 0.713 classes 12; shortest 0.713 7.000 7.067 7.067 7.263 7.263
+   R 3: lines 327, feature copies 16, shortest of type 0 1 2: - - -
+   R 3.5: lines 531, feature copies 34, shortest of type 0 1 2: 7.000 0.713 7.067
+   R 4: lines 883, feature copies 52, shortest of type 0 1 2: 7.000 0.713 7.067
+   R 4.5: lines 1457, feature copies 82, shortest of type 0 1 2: 7.000 0.713 7.067
+Length 7 Twist 0: k=3333&p=01a.a23&c=7_0_1 capped length lmin 0.713 classes 12; shortest 0.713 7.000 7.067 7.067 7.263 7.263
+   R 3: lines 327, feature copies 16, shortest of type 0 1 2: - - -
+   R 3.5: lines 531, feature copies 34, shortest of type 0 1 2: 7.000 7.067 0.713
+   R 4: lines 883, feature copies 52, shortest of type 0 1 2: 7.000 7.067 0.713
+   R 4.5: lines 1457, feature copies 82, shortest of type 0 1 2: 7.000 7.067 0.713
+Length 7 Twist 0.5: k=3333&p=01a.a23&c=7_0.5_1 capped length lmin 0.713 classes 12; shortest 0.713 7.000 7.067 7.067 7.263 7.263
+   R 3: lines 327, feature copies 16, shortest of type 0 1 2: - - -
+   R 3.5: lines 531, feature copies 34, shortest of type 0 1 2: 7.000 0.713 7.067
+   R 4: lines 883, feature copies 52, shortest of type 0 1 2: 7.000 0.713 7.067
+   R 4.5: lines 1457, feature copies 82, shortest of type 0 1 2: 7.000 0.713 7.067

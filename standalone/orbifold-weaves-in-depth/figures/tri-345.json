@@ -1,0 +1,285 @@
+{
+ "file": "tri-345.svg",
+ "made": "tools/fig-handles-mirrors-triangles.mjs",
+ "sig": "345",
+ "state": "k=345&p=012&c=",
+ "address": "k=345&p=012&c=&v=0_-1.3970247397_1.3043439427_1.3970247397",
+ "view": "centred on the copy nearest the middle of the cone point of order 5",
+ "chosen": "of the pairs and triples of the six shortest classes of 239 and of 345 that are in general position, the one whose alternating weave can be drawn widest (search in the facts; the page's own window, classes 0, 1 and 2 of 345, is in general position too but can be drawn only a third as wide); the view centred on a cone point of order 5 (centred on a crossing, or on a point of order 3 or 4, it reads less well)",
+ "rule": "alternating",
+ "ruleWords": "woven alternately over and under (the checkerboard rule)",
+ "half": 0.0332,
+ "halfAuto": {
+  "least": 0.0688,
+  "belowLo": true,
+  "floored": false,
+  "narrowed": null
+ },
+ "gap": 1.3,
+ "classes": [
+  {
+   "k": 1,
+   "len": 2.163,
+   "type": null,
+   "typeName": null,
+   "colour": "#D55E00",
+   "colourName": "vermilion",
+   "half": 0.0332,
+   "lines": 130,
+   "simple": false,
+   "mirror": false,
+   "glide": false,
+   "through": 0,
+   "cut": null
+  },
+  {
+   "k": 3,
+   "len": 3.0922,
+   "type": null,
+   "typeName": null,
+   "colour": "#009E73",
+   "colourName": "green",
+   "half": 0.0332,
+   "lines": 160,
+   "simple": false,
+   "mirror": false,
+   "glide": false,
+   "through": 0,
+   "cut": null
+  }
+ ],
+ "generalPosition": {
+  "most": 2,
+  "multi": 0
+ },
+ "base": [
+  [
+   1
+  ],
+  [
+   3
+  ]
+ ],
+ "bands": 70,
+ "leftOut": 220,
+ "crossings": 325,
+ "woven": 90,
+ "fused": 0,
+ "leftAsPile": 0,
+ "nearRim": 235,
+ "unresolved": 0,
+ "unresolvedWhy": {},
+ "patched": 65,
+ "forced": 0,
+ "agree": 25,
+ "defects": {
+  "bad": 0,
+  "pairs": 1515
+ },
+ "contradictions": {
+  "least": null,
+  "within": 0,
+  "near": 0
+ },
+ "generators": [
+  {
+   "name": "turn by 1/3 at P",
+   "kind": "turn",
+   "inG": true,
+   "eps": 1,
+   "det": 1,
+   "kappa": 1,
+   "tested": 327,
+   "plus": 327,
+   "minus": 0,
+   "lost": 0,
+   "linesKept": 93,
+   "linesLost": 0
+  },
+  {
+   "name": "turn by 1/4 at Q",
+   "kind": "turn",
+   "inG": true,
+   "eps": 1,
+   "det": 1,
+   "kappa": 1,
+   "tested": 327,
+   "plus": 327,
+   "minus": 0,
+   "lost": 0,
+   "linesKept": 93,
+   "linesLost": 0
+  },
+  {
+   "name": "turn by 1/5 at R",
+   "kind": "turn",
+   "inG": true,
+   "eps": 1,
+   "det": 1,
+   "kappa": 1,
+   "tested": 1030,
+   "plus": 1030,
+   "minus": 0,
+   "lost": 0,
+   "linesKept": 250,
+   "linesLost": 0
+  },
+  {
+   "name": "slide along k1 by 2.1630",
+   "kind": "slide",
+   "k": 1,
+   "inG": true,
+   "eps": 1,
+   "det": 1,
+   "kappa": 1,
+   "tested": 327,
+   "plus": 327,
+   "minus": 0,
+   "lost": 0,
+   "linesKept": 93,
+   "linesLost": 0
+  },
+  {
+   "name": "slide along k3 by 3.0922",
+   "kind": "slide",
+   "k": 3,
+   "inG": true,
+   "eps": 1,
+   "det": 1,
+   "kappa": 1,
+   "tested": 248,
+   "plus": 248,
+   "minus": 0,
+   "lost": 0,
+   "linesKept": 64,
+   "linesLost": 0
+  }
+ ],
+ "steps": {
+  "count": 4,
+  "tally": {
+   "rotation 1/5": {
+    "n": 2,
+    "eps": {
+     "1": 2
+    }
+   },
+   "rotation 1/3": {
+    "n": 2,
+    "eps": {
+     "1": 2
+    }
+   }
+  },
+  "allPlus": true,
+  "untested": 0
+ },
+ "descends": true,
+ "epsText": "turn by 1/3 at P: +1; turn by 1/4 at Q: +1; turn by 1/5 at R: +1; slide along k1 by 2.1630: +1; slide along k3 by 3.0922: +1",
+ "crossingOrbits": {
+  "R": 4.3,
+  "reach": 2.0032,
+  "crossings": 100,
+  "orbits": 7,
+  "sizes": [
+   10,
+   20,
+   15,
+   20,
+   10,
+   20,
+   5
+  ]
+ },
+ "atCones": {
+  "within": 2,
+  "crossings": 100,
+  "onCone": {},
+  "conesNotCrossed": {
+   "3": 5,
+   "4": 5,
+   "5": 1
+  }
+ },
+ "pageWindow": {
+  "state": "k=345&p=012&c=",
+  "classes": [
+   {
+    "k": 0,
+    "len": 1.9534,
+    "colourName": "blue"
+   },
+   {
+    "k": 1,
+    "len": 2.163,
+    "colourName": "vermilion"
+   },
+   {
+    "k": 2,
+    "len": 2.5789,
+    "colourName": "purple"
+   }
+  ],
+  "most": 2
+ },
+ "search": {
+  "how": "lib/rules.mjs widthFor(alternating, edge 1.34, plus the gap's halo 0.0154) on every pair and triple of the six shortest classes (sceneOf classes: 6), in general position = no three lines through a point within R - 0.3; RES/build/fig-handles-mirrors-triangles/search-tri.mjs, its output search-tri.out there",
+  "best345": {
+   "classes": [
+    1,
+    3
+   ],
+   "half": 0.0332,
+   "D": 0.0688,
+   "descends": true
+  },
+  "next345": [
+   {
+    "classes": [
+     0,
+     3
+    ],
+    "half": 0.022
+   },
+   {
+    "classes": [
+     3,
+     4
+    ],
+    "half": 0.0179
+   },
+   {
+    "classes": [
+     0,
+     1
+    ],
+    "half": 0.0151
+   }
+  ],
+  "pageWindow345": {
+   "classes": [
+    0,
+    1,
+    2
+   ],
+   "half": 0.0109,
+   "D": 0.0344,
+   "descends": true
+  },
+  "best239": {
+   "classes": [
+    0,
+    1
+   ],
+   "half": 0.0104,
+   "D": 0.0337,
+   "descends": true,
+   "isThePageWindow": true
+  },
+  "everyFamilyInGeneralPositionDescends": true,
+  "notInGeneralPosition": "239 {0,2} could be drawn at 0.0632 and 345 {0,5} at 0.0378, but four (239) or three (345) of their lines pass through one point"
+ },
+ "elements": 32,
+ "bytes": 56264,
+ "note": "half-width 0.0332, under 0.085: an inconsistent triple has clearance 0.0688 at width 1"
+}

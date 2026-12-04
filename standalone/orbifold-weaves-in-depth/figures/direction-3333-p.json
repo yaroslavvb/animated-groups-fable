@@ -1,0 +1,131 @@
+{
+ "file": "direction-3333-p.svg",
+ "sig": "3333",
+ "state": "k=3333&p=01a.a23&c=2.31508_-0.22043_1",
+ "address": "k=3333&p=01a.a23&c=2.31508_-0.22043_1&v=1_0.4386712283_0.6572456647_1.014162072",
+ "view": "slid (as a drag on the page) to put in the middle the incentre of the cyclic empty triangle nearest the middle of the page's view, which lay 0.335 from it",
+ "rule": "direction(+1)",
+ "ruleWords": "woven by direction (the band leaving the other's P-side is on top)",
+ "half": 0.085,
+ "halfAuto": null,
+ "gap": 1.3,
+ "classes": [
+  {
+   "k": 0,
+   "len": 2.3151,
+   "type": 0,
+   "typeName": "PQ|RS",
+   "colour": "#0072B2",
+   "colourName": "blue",
+   "half": 0.085,
+   "lines": 41
+  },
+  {
+   "k": 1,
+   "len": 3.184,
+   "type": 2,
+   "typeName": "PS|QR",
+   "colour": "#882E72",
+   "colourName": "purple",
+   "half": 0.085,
+   "lines": 54
+  },
+  {
+   "k": 2,
+   "len": 3.2991,
+   "type": 1,
+   "typeName": "PR|QS",
+   "colour": "#D55E00",
+   "colourName": "vermilion",
+   "half": 0.085,
+   "lines": 57
+  }
+ ],
+ "crossings": 310,
+ "woven": 83,
+ "fused": 0,
+ "leftAsPile": 0,
+ "nearRim": 227,
+ "unresolved": 0,
+ "unresolvedWhy": {},
+ "patched": 40,
+ "defects": {
+  "bad": 187,
+  "pairs": 369
+ },
+ "leastRho": {
+  "inconsistent": 2.229,
+  "inconsistentWithin1": 0,
+  "any": 2.229,
+  "anyKind": "equal",
+  "within": 4
+ },
+ "contradictions": {
+  "least": null,
+  "within": 0,
+  "near": 0
+ },
+ "alongBands": {
+  "within": 2.6,
+  "lines": 22,
+  "interiorRunsByLength": {
+   "2": 17
+  },
+  "middleBand": {
+   "k": 1,
+   "colour": "purple",
+   "distance": 0.1895,
+   "sequence": "UOOUUO"
+  }
+ },
+ "tinted": {
+  "within": 3.2,
+  "triangles": 9,
+  "allEmpty": true,
+  "onThePSideOf": [
+   0
+  ],
+  "middleOne": {
+   "distance": 0,
+   "sides": [
+    0.5788,
+    0.796,
+    0.8248
+   ],
+   "inradius": 0.1895
+  }
+ },
+ "triangularFaces": {
+  "within": 2.8,
+  "count": 30,
+  "empty": 30,
+  "cyclic": 9,
+  "orbits": {
+   "radii": [
+    1.9,
+    2,
+    2.1
+   ],
+   "counts": [
+    4,
+    4,
+    4
+   ],
+   "stable": true,
+   "orbits": 4,
+   "byKind": {
+    "cyclic, empty, on the P-side of 0 of its lines": 1,
+    "acyclic, empty, on the P-side of 2 of its lines": 3
+   },
+   "reach": 2.6448
+  }
+ },
+ "P": {
+  "named": "at its copy nearest the middle",
+  "distance": 1.6747
+ },
+ "whyNarrow": "half-width 0.085 (SPEC section 5's least): at 0.11 the bands, 1.34 times their half-width with the dark edge and the gap's halo beyond, cover all but a sliver of the triangle, whose inradius is the clearance at width 1",
+ "elements": 31,
+ "bytes": 50702,
+ "note": ""
+}

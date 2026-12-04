@@ -1,0 +1,17 @@
+flat 2222: Length 2, Twist 0 (lattice v1 = (2,0), v2 = (0,2), cell 4.0000, the pillow's area 2.0000), classes up to 1.9 times the shortest
+
+LINES THROUGH THE CONE POINTS (the page)
+  classes in sight 4: (0,1) 2 type 01  (1,0) 2 type 10  (1,-1) 2.82843 type 11  (1,1) 2.82843 type 11
+  lines 72; crossing places per fundamental domain 6, by lines through: {"2":2,"4":4}; at {"conePoint":4,"hiddenCentre":2,"neither":0}; with 3 lines or more at {"conePoint":4,"hiddenCentre":0,"neither":0}
+  symmetries found 296 (each tested on >= 32 lines): {"translation by half the lattice (hidden)":28,"a mirror or a glide":148,"half turn about a point of a quarter of the lattice (hidden)":28,"a turn by 90.0":37,"a turn by -90.0":37,"translation by the lattice":8,"half turn about a cone point":9,"the identity":1}; every class to itself: false
+  INDEX of the pillow's group in the lines' symmetry group: 4 (and 222 symmetries that are neither: a symmetric shape); hidden centres per fundamental domain: 6
+  det(x, v) / (D / 2) on each class's lines: whole, whole, whole, whole
+  of 4 classes: 4 pass through the cone points, 4 through hidden centres of their own type, 0 through hidden centres of the other two types
+
+LINES HALF WAY BETWEEN (the option between)
+  classes in sight 4: (0,1) 2 type 01  (1,0) 2 type 10  (1,-1) 2.82843 type 11  (1,1) 2.82843 type 11
+  lines 76; crossing places per fundamental domain 6, by lines through: {"2":2,"3":4}; at {"conePoint":0,"hiddenCentre":6,"neither":0}; with 3 lines or more at {"conePoint":0,"hiddenCentre":4,"neither":0}
+  symmetries found 240 (each tested on >= 28 lines): {"a mirror or a glide":120,"a turn by 90.0":30,"a turn by -90.0":30,"translation by half the lattice (hidden)":23,"half turn about a point of a quarter of the lattice (hidden)":23,"half turn about a cone point":7,"translation by the lattice":6,"the identity":1}; every class to itself: false
+  INDEX of the pillow's group in the lines' symmetry group: 4 (and 180 symmetries that are neither: a symmetric shape); hidden centres per fundamental domain: 6
+  det(x, v) / (D / 2) on each class's lines: half, half, half, half
+  of 4 classes: 0 pass through the cone points, 0 through hidden centres of their own type, 4 through hidden centres of the other two types

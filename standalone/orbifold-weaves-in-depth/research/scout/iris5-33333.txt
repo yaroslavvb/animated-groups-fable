@@ -1,0 +1,7 @@
+33333: 300 random states in 1062 ms; types in sight per state 3.34
+  other5 cyclic      triangles      82  with the three overlapping (rho<=1)      3  least rho 0.755  sides 0.14 0.09 0.12  k=33333&p=01a.a2b.b34&c=3.61308_-0.49633_1/3.70422_-0.3608_2
+  other5 piled       triangles     673  with the three overlapping (rho<=1)     61  least rho 0.005  sides 0.00 0.00 0.00  k=33333&p=01a.a2b.b34&c=3.87437_-0.04419_1/3.6446_0.04008_2
+  path cyclic        triangles     834  with the three overlapping (rho<=1)     91  least rho 0.018  sides 0.00 0.00 0.00  k=33333&p=01a.a2b.b34&c=3.51433_0.05928_1/4.15008_0.24823_2
+  path piled         triangles    1552  with the three overlapping (rho<=1)    186  least rho 0.008  sides 0.00 0.00 0.00  k=33333&p=01a.a2b.b34&c=3.0462_-0.20424_1/3.68085_-0.48506_2
+  star piled         triangles    6854  with the three overlapping (rho<=1)    638  least rho 0.003  sides 0.00 0.00 0.00  k=33333&p=01a.a2b.b34&c=3.61912_0.42067_1/3.2804_-0.11948_2
+  triangle cyclic    triangles     875  with the three overlapping (rho<=1)    388  least rho 0.003  sides 0.00 0.00 0.00  k=33333&p=01a.a2b.b34&c=2.70555_-0.24764_1/3.44354_0.46038_2

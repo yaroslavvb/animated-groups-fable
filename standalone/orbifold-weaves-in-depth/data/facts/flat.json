@@ -1,0 +1,981 @@
+{
+ "what": "the 17 plane groups, their sidedness characters and layer groups (research/sidedness-flat/dictionary.json, research/characters/table.json, research/sidedness-flat/results.json, research/characters/flat_weaves.json)",
+ "groups_n": 17,
+ "characters": 91,
+ "characters_nontrivial": 74,
+ "types_nontrivial": 46,
+ "types_by_status": {
+  "A": 28,
+  "B2": 10,
+  "B4": 4,
+  "N": 4
+ },
+ "trivial_by_status": {
+  "A": 13,
+  "N": 4
+ },
+ "layer_groups": {
+  "all": 80,
+  "one_sided": 17,
+  "two_sided": 46,
+  "grey": 17,
+  "for_fabrics": 63
+ },
+ "alternating": {
+  "possible": 55,
+  "never": 8,
+  "never_list": [
+   55,
+   64,
+   66,
+   69,
+   70,
+   71,
+   72,
+   77
+  ],
+  "never_list_s": "55, 64, 66, 69, 70, 71, 72 and 77"
+ },
+ "trivial_never": [
+  "*442",
+  "*333",
+  "3*3",
+  "*632"
+ ],
+ "trivial_never_s": "∗442, ∗333, 3∗3 and ∗632",
+ "trivial_possible": 13,
+ "names_g_over_kernel": 45,
+ "search": {
+  "shadows_tried": 41176,
+  "shadows_tried_s": "41,176",
+  "double_point_shadows": 22959,
+  "double_point_shadows_s": "22,959",
+  "contradictions": 0,
+  "not_found": 0
+ },
+ "plain": {
+  "name": "plain weave",
+  "title": "Plain weave (over one, under one)",
+  "group": "*442",
+  "group_hm": "p4mm",
+  "kernel": "4*2",
+  "layer": 62,
+  "symbol": "p4/nbm",
+  "chiral": false,
+  "alternating": true,
+  "eps_equals_det_kappa": "128 of 128",
+  "published": {
+   "name": "wva (1,1)",
+   "symbol": "p4/nbm",
+   "symbol_agrees": true,
+   "cell_agrees": true
+  }
+ },
+ "kagome": {
+  "name": "kagome weave",
+  "title": "Triaxial (kagome) weave",
+  "group": "*632",
+  "group_hm": "p6mm",
+  "kernel": "632",
+  "layer": 76,
+  "symbol": "p622",
+  "chiral": true,
+  "alternating": true,
+  "eps_equals_det_kappa": "48 of 48",
+  "published": {
+   "name": "kgm-w (1,1)",
+   "symbol": "p622",
+   "symbol_agrees": true,
+   "cell_agrees": true
+  }
+ },
+ "basket": {
+  "name": "basket weave",
+  "title": "Basket weave (2 over 2 in pairs)",
+  "group": "*442",
+  "group_hm": "p4mm",
+  "kernel": "4*2",
+  "layer": 62,
+  "symbol": "p4/nbm",
+  "chiral": false,
+  "alternating": false,
+  "eps_equals_det_kappa": null,
+  "published": {
+   "name": "wvc (2,2)",
+   "symbol": "p4/nbm",
+   "symbol_agrees": true,
+   "cell_agrees": true
+  }
+ },
+ "twill22": {
+  "name": "2/2 twill",
+  "title": "2/2 twill",
+  "group": "22*",
+  "group_hm": "p2mg",
+  "kernel": "22x",
+  "layer": 43,
+  "symbol": "pbaa",
+  "chiral": false,
+  "alternating": false,
+  "eps_equals_det_kappa": null,
+  "published": {
+   "name": "wvd (2,2)",
+   "symbol": "pbaa",
+   "symbol_agrees": true,
+   "cell_agrees": true
+  }
+ },
+ "twill31": {
+  "name": "3/1 twill",
+  "title": "3/1 twill",
+  "group": "*2222",
+  "group_hm": "p2mm",
+  "kernel": "2222",
+  "layer": 19,
+  "symbol": "p222",
+  "chiral": true,
+  "alternating": false,
+  "eps_equals_det_kappa": null,
+  "published": {
+   "name": "wve (3,1)",
+   "symbol": "p222",
+   "symbol_agrees": true,
+   "cell_agrees": true
+  }
+ },
+ "satin": {
+  "name": "5-end satin",
+  "title": "5-end satin (5, 2)",
+  "group": "442",
+  "group_hm": "p4",
+  "kernel": "2222",
+  "layer": 50,
+  "symbol": "p-4",
+  "chiral": false,
+  "alternating": false,
+  "eps_equals_det_kappa": null,
+  "published": null
+ },
+ "fabrics": [
+  {
+   "name": "plain weave",
+   "title": "Plain weave (over one, under one)",
+   "group": "*442",
+   "group_hm": "p4mm",
+   "kernel": "4*2",
+   "layer": 62,
+   "symbol": "p4/nbm",
+   "chiral": false,
+   "alternating": true,
+   "eps_equals_det_kappa": "128 of 128",
+   "published": {
+    "name": "wva (1,1)",
+    "symbol": "p4/nbm",
+    "symbol_agrees": true,
+    "cell_agrees": true
+   }
+  },
+  {
+   "name": "2/2 twill",
+   "title": "2/2 twill",
+   "group": "22*",
+   "group_hm": "p2mg",
+   "kernel": "22x",
+   "layer": 43,
+   "symbol": "pbaa",
+   "chiral": false,
+   "alternating": false,
+   "eps_equals_det_kappa": null,
+   "published": {
+    "name": "wvd (2,2)",
+    "symbol": "pbaa",
+    "symbol_agrees": true,
+    "cell_agrees": true
+   }
+  },
+  {
+   "name": "3/1 twill",
+   "title": "3/1 twill",
+   "group": "*2222",
+   "group_hm": "p2mm",
+   "kernel": "2222",
+   "layer": 19,
+   "symbol": "p222",
+   "chiral": true,
+   "alternating": false,
+   "eps_equals_det_kappa": null,
+   "published": {
+    "name": "wve (3,1)",
+    "symbol": "p222",
+    "symbol_agrees": true,
+    "cell_agrees": true
+   }
+  },
+  {
+   "name": "5-end satin",
+   "title": "5-end satin (5, 2)",
+   "group": "442",
+   "group_hm": "p4",
+   "kernel": "2222",
+   "layer": 50,
+   "symbol": "p-4",
+   "chiral": false,
+   "alternating": false,
+   "eps_equals_det_kappa": null,
+   "published": null
+  },
+  {
+   "name": "basket weave",
+   "title": "Basket weave (2 over 2 in pairs)",
+   "group": "*442",
+   "group_hm": "p4mm",
+   "kernel": "4*2",
+   "layer": 62,
+   "symbol": "p4/nbm",
+   "chiral": false,
+   "alternating": false,
+   "eps_equals_det_kappa": null,
+   "published": {
+    "name": "wvc (2,2)",
+    "symbol": "p4/nbm",
+    "symbol_agrees": true,
+    "cell_agrees": true
+   }
+  },
+  {
+   "name": "kagome weave",
+   "title": "Triaxial (kagome) weave",
+   "group": "*632",
+   "group_hm": "p6mm",
+   "kernel": "632",
+   "layer": 76,
+   "symbol": "p622",
+   "chiral": true,
+   "alternating": true,
+   "eps_equals_det_kappa": "48 of 48",
+   "published": {
+    "name": "kgm-w (1,1)",
+    "symbol": "p622",
+    "symbol_agrees": true,
+    "cell_agrees": true
+   }
+  },
+  {
+   "name": "plain weave, oblong grid",
+   "title": "Plain weave on a rectangular grid",
+   "group": "*2222",
+   "group_hm": "p2mm",
+   "kernel": "2*22",
+   "layer": 48,
+   "symbol": "cmme",
+   "chiral": false,
+   "alternating": true,
+   "eps_equals_det_kappa": "64 of 64",
+   "published": null
+  },
+  {
+   "name": "plain weave, rhombic grid",
+   "title": "Plain weave on a rhombic grid",
+   "group": "2*22",
+   "group_hm": "c2mm",
+   "kernel": "22x",
+   "layer": 39,
+   "symbol": "pban",
+   "chiral": false,
+   "alternating": true,
+   "eps_equals_det_kappa": "64 of 64",
+   "published": null
+  },
+  {
+   "name": "2/1 twill",
+   "title": "2/1 twill",
+   "group": "2*22",
+   "group_hm": "c2mm",
+   "kernel": "2222",
+   "layer": 22,
+   "symbol": "c222",
+   "chiral": true,
+   "alternating": false,
+   "eps_equals_det_kappa": null,
+   "published": {
+    "name": "wvb (2,1)",
+    "symbol": "c222",
+    "symbol_agrees": true,
+    "cell_agrees": false
+   }
+  },
+  {
+   "name": "3/2 twill",
+   "title": "3/2 twill",
+   "group": "2*22",
+   "group_hm": "c2mm",
+   "kernel": "2222",
+   "layer": 22,
+   "symbol": "c222",
+   "chiral": true,
+   "alternating": false,
+   "eps_equals_det_kappa": null,
+   "published": {
+    "name": "wvf (3,2)",
+    "symbol": "c222",
+    "symbol_agrees": true,
+    "cell_agrees": true
+   }
+  },
+  {
+   "name": "3/3 twill",
+   "title": "3/3 twill",
+   "group": "2*22",
+   "group_hm": "c2mm",
+   "kernel": "22x",
+   "layer": 39,
+   "symbol": "pban",
+   "chiral": false,
+   "alternating": false,
+   "eps_equals_det_kappa": null,
+   "published": {
+    "name": "wvg (3,3)",
+    "symbol": "pban",
+    "symbol_agrees": true,
+    "cell_agrees": true
+   }
+  }
+ ],
+ "published_table": {
+  "source": "Liu, O'Keeffe, Treacy, Yaghi 2018, Table 1",
+  "rows": 8,
+  "symbol_agrees": 8,
+  "cell_agrees": 7
+ },
+ "cross_check": {
+  "compared": 335,
+  "disagreements": 0,
+  "list": []
+ },
+ "groups": [
+  {
+   "symbol": "o",
+   "symbol_text": "o",
+   "hm": "p1",
+   "r": 2,
+   "characters": 4,
+   "one_sided": {
+    "layer": 1,
+    "symbol": "p1",
+    "alternating": "A"
+   },
+   "two_sided": [
+    {
+     "layer": 5,
+     "symbol": "p11a",
+     "kernel": "o",
+     "characters": 3,
+     "alternating": "A",
+     "fabrics": []
+    }
+   ]
+  },
+  {
+   "symbol": "2222",
+   "symbol_text": "2222",
+   "hm": "p2",
+   "r": 3,
+   "characters": 8,
+   "one_sided": {
+    "layer": 3,
+    "symbol": "p112",
+    "alternating": "A"
+   },
+   "two_sided": [
+    {
+     "layer": 2,
+     "symbol": "p-1",
+     "kernel": "o",
+     "characters": 1,
+     "alternating": "B2",
+     "fabrics": []
+    },
+    {
+     "layer": 7,
+     "symbol": "p112/a",
+     "kernel": "2222",
+     "characters": 6,
+     "alternating": "B2",
+     "fabrics": []
+    }
+   ]
+  },
+  {
+   "symbol": "**",
+   "symbol_text": "∗∗",
+   "hm": "pm",
+   "r": 3,
+   "characters": 8,
+   "one_sided": {
+    "layer": 11,
+    "symbol": "pm11",
+    "alternating": "A"
+   },
+   "two_sided": [
+    {
+     "layer": 8,
+     "symbol": "p211",
+     "kernel": "o",
+     "characters": 1,
+     "alternating": "A",
+     "fabrics": []
+    },
+    {
+     "layer": 28,
+     "symbol": "pm2_1b",
+     "kernel": "**",
+     "characters": 1,
+     "alternating": "A",
+     "fabrics": []
+    },
+    {
+     "layer": 30,
+     "symbol": "pb2b",
+     "kernel": "xx",
+     "characters": 1,
+     "alternating": "A",
+     "fabrics": []
+    },
+    {
+     "layer": 31,
+     "symbol": "pm2a",
+     "kernel": "**",
+     "characters": 2,
+     "alternating": "A",
+     "fabrics": []
+    },
+    {
+     "layer": 36,
+     "symbol": "cm2e",
+     "kernel": "*x",
+     "characters": 2,
+     "alternating": "A",
+     "fabrics": []
+    }
+   ]
+  },
+  {
+   "symbol": "xx",
+   "symbol_text": "××",
+   "hm": "pg",
+   "r": 2,
+   "characters": 4,
+   "one_sided": {
+    "layer": 12,
+    "symbol": "pb11",
+    "alternating": "A"
+   },
+   "two_sided": [
+    {
+     "layer": 9,
+     "symbol": "p2_111",
+     "kernel": "o",
+     "characters": 1,
+     "alternating": "A",
+     "fabrics": []
+    },
+    {
+     "layer": 33,
+     "symbol": "pb2_1a",
+     "kernel": "xx",
+     "characters": 2,
+     "alternating": "A",
+     "fabrics": []
+    }
+   ]
+  },
+  {
+   "symbol": "*x",
+   "symbol_text": "∗×",
+   "hm": "cm",
+   "r": 2,
+   "characters": 4,
+   "one_sided": {
+    "layer": 13,
+    "symbol": "cm11",
+    "alternating": "A"
+   },
+   "two_sided": [
+    {
+     "layer": 10,
+     "symbol": "c211",
+     "kernel": "o",
+     "characters": 1,
+     "alternating": "A",
+     "fabrics": []
+    },
+    {
+     "layer": 32,
+     "symbol": "pm2_1n",
+     "kernel": "**",
+     "characters": 1,
+     "alternating": "A",
+     "fabrics": []
+    },
+    {
+     "layer": 34,
+     "symbol": "pb2n",
+     "kernel": "xx",
+     "characters": 1,
+     "alternating": "A",
+     "fabrics": []
+    }
+   ]
+  },
+  {
+   "symbol": "*2222",
+   "symbol_text": "∗2222",
+   "hm": "pmm",
+   "r": 4,
+   "characters": 16,
+   "one_sided": {
+    "layer": 23,
+    "symbol": "pmm2",
+    "alternating": "A"
+   },
+   "two_sided": [
+    {
+     "layer": 14,
+     "symbol": "p2/m11",
+     "kernel": "**",
+     "characters": 2,
+     "alternating": "A",
+     "fabrics": []
+    },
+    {
+     "layer": 19,
+     "symbol": "p222",
+     "kernel": "2222",
+     "characters": 1,
+     "alternating": "A",
+     "fabrics": [
+      "3/1 twill"
+     ]
+    },
+    {
+     "layer": 38,
+     "symbol": "pmaa",
+     "kernel": "22*",
+     "characters": 4,
+     "alternating": "A",
+     "fabrics": []
+    },
+    {
+     "layer": 41,
+     "symbol": "pmma",
+     "kernel": "*2222",
+     "characters": 4,
+     "alternating": "A",
+     "fabrics": []
+    },
+    {
+     "layer": 48,
+     "symbol": "cmme",
+     "kernel": "2*22",
+     "characters": 4,
+     "alternating": "A",
+     "fabrics": [
+      "plain weave, oblong grid"
+     ]
+    }
+   ]
+  },
+  {
+   "symbol": "22*",
+   "symbol_text": "22∗",
+   "hm": "pmg",
+   "r": 3,
+   "characters": 8,
+   "one_sided": {
+    "layer": 24,
+    "symbol": "pma2",
+    "alternating": "A"
+   },
+   "two_sided": [
+    {
+     "layer": 15,
+     "symbol": "p2_1/m11",
+     "kernel": "**",
+     "characters": 1,
+     "alternating": "B2",
+     "fabrics": []
+    },
+    {
+     "layer": 16,
+     "symbol": "p2/b11",
+     "kernel": "xx",
+     "characters": 1,
+     "alternating": "B2",
+     "fabrics": []
+    },
+    {
+     "layer": 20,
+     "symbol": "p2_122",
+     "kernel": "2222",
+     "characters": 1,
+     "alternating": "A",
+     "fabrics": []
+    },
+    {
+     "layer": 43,
+     "symbol": "pbaa",
+     "kernel": "22x",
+     "characters": 2,
+     "alternating": "B2",
+     "fabrics": [
+      "2/2 twill"
+     ]
+    },
+    {
+     "layer": 45,
+     "symbol": "pbma",
+     "kernel": "22*",
+     "characters": 2,
+     "alternating": "B2",
+     "fabrics": []
+    }
+   ]
+  },
+  {
+   "symbol": "22x",
+   "symbol_text": "22×",
+   "hm": "pgg",
+   "r": 2,
+   "characters": 4,
+   "one_sided": {
+    "layer": 25,
+    "symbol": "pba2",
+    "alternating": "A"
+   },
+   "two_sided": [
+    {
+     "layer": 17,
+     "symbol": "p2_1/b11",
+     "kernel": "xx",
+     "characters": 2,
+     "alternating": "B2",
+     "fabrics": []
+    },
+    {
+     "layer": 21,
+     "symbol": "p2_12_12",
+     "kernel": "2222",
+     "characters": 1,
+     "alternating": "A",
+     "fabrics": []
+    }
+   ]
+  },
+  {
+   "symbol": "2*22",
+   "symbol_text": "2∗22",
+   "hm": "cmm",
+   "r": 3,
+   "characters": 8,
+   "one_sided": {
+    "layer": 26,
+    "symbol": "cmm2",
+    "alternating": "A"
+   },
+   "two_sided": [
+    {
+     "layer": 18,
+     "symbol": "c2/m11",
+     "kernel": "*x",
+     "characters": 2,
+     "alternating": "B2",
+     "fabrics": []
+    },
+    {
+     "layer": 22,
+     "symbol": "c222",
+     "kernel": "2222",
+     "characters": 1,
+     "alternating": "A",
+     "fabrics": [
+      "2/1 twill",
+      "3/2 twill"
+     ]
+    },
+    {
+     "layer": 39,
+     "symbol": "pban",
+     "kernel": "22x",
+     "characters": 1,
+     "alternating": "B2",
+     "fabrics": [
+      "plain weave, rhombic grid",
+      "3/3 twill"
+     ]
+    },
+    {
+     "layer": 42,
+     "symbol": "pman",
+     "kernel": "22*",
+     "characters": 2,
+     "alternating": "A",
+     "fabrics": []
+    },
+    {
+     "layer": 46,
+     "symbol": "pmmn",
+     "kernel": "*2222",
+     "characters": 1,
+     "alternating": "B2",
+     "fabrics": []
+    }
+   ]
+  },
+  {
+   "symbol": "442",
+   "symbol_text": "442",
+   "hm": "p4",
+   "r": 2,
+   "characters": 4,
+   "one_sided": {
+    "layer": 49,
+    "symbol": "p4",
+    "alternating": "A"
+   },
+   "two_sided": [
+    {
+     "layer": 50,
+     "symbol": "p-4",
+     "kernel": "2222",
+     "characters": 1,
+     "alternating": "B4",
+     "fabrics": [
+      "5-end satin"
+     ]
+    },
+    {
+     "layer": 52,
+     "symbol": "p4/n",
+     "kernel": "442",
+     "characters": 2,
+     "alternating": "B4",
+     "fabrics": []
+    }
+   ]
+  },
+  {
+   "symbol": "*442",
+   "symbol_text": "∗442",
+   "hm": "p4m",
+   "r": 3,
+   "characters": 8,
+   "one_sided": {
+    "layer": 55,
+    "symbol": "p4mm",
+    "alternating": "N"
+   },
+   "two_sided": [
+    {
+     "layer": 53,
+     "symbol": "p422",
+     "kernel": "442",
+     "characters": 1,
+     "alternating": "A",
+     "fabrics": []
+    },
+    {
+     "layer": 57,
+     "symbol": "p-42m",
+     "kernel": "2*22",
+     "characters": 1,
+     "alternating": "A",
+     "fabrics": []
+    },
+    {
+     "layer": 59,
+     "symbol": "p-4m2",
+     "kernel": "*2222",
+     "characters": 1,
+     "alternating": "A",
+     "fabrics": []
+    },
+    {
+     "layer": 62,
+     "symbol": "p4/nbm",
+     "kernel": "4*2",
+     "characters": 2,
+     "alternating": "A",
+     "fabrics": [
+      "plain weave",
+      "basket weave"
+     ]
+    },
+    {
+     "layer": 64,
+     "symbol": "p4/nmm",
+     "kernel": "*442",
+     "characters": 2,
+     "alternating": "N",
+     "fabrics": []
+    }
+   ]
+  },
+  {
+   "symbol": "4*2",
+   "symbol_text": "4∗2",
+   "hm": "p4g",
+   "r": 2,
+   "characters": 4,
+   "one_sided": {
+    "layer": 56,
+    "symbol": "p4bm",
+    "alternating": "A"
+   },
+   "two_sided": [
+    {
+     "layer": 54,
+     "symbol": "p42_12",
+     "kernel": "442",
+     "characters": 1,
+     "alternating": "A",
+     "fabrics": []
+    },
+    {
+     "layer": 58,
+     "symbol": "p-42_1m",
+     "kernel": "2*22",
+     "characters": 1,
+     "alternating": "B4",
+     "fabrics": []
+    },
+    {
+     "layer": 60,
+     "symbol": "p-4b2",
+     "kernel": "22x",
+     "characters": 1,
+     "alternating": "B4",
+     "fabrics": []
+    }
+   ]
+  },
+  {
+   "symbol": "333",
+   "symbol_text": "333",
+   "hm": "p3",
+   "r": 0,
+   "characters": 1,
+   "one_sided": {
+    "layer": 65,
+    "symbol": "p3",
+    "alternating": "A"
+   },
+   "two_sided": []
+  },
+  {
+   "symbol": "*333",
+   "symbol_text": "∗333",
+   "hm": "p3m1",
+   "r": 1,
+   "characters": 2,
+   "one_sided": {
+    "layer": 69,
+    "symbol": "p3m1",
+    "alternating": "N"
+   },
+   "two_sided": [
+    {
+     "layer": 67,
+     "symbol": "p312",
+     "kernel": "333",
+     "characters": 1,
+     "alternating": "A",
+     "fabrics": []
+    }
+   ]
+  },
+  {
+   "symbol": "3*3",
+   "symbol_text": "3∗3",
+   "hm": "p31m",
+   "r": 1,
+   "characters": 2,
+   "one_sided": {
+    "layer": 70,
+    "symbol": "p31m",
+    "alternating": "N"
+   },
+   "two_sided": [
+    {
+     "layer": 68,
+     "symbol": "p321",
+     "kernel": "333",
+     "characters": 1,
+     "alternating": "A",
+     "fabrics": []
+    }
+   ]
+  },
+  {
+   "symbol": "632",
+   "symbol_text": "632",
+   "hm": "p6",
+   "r": 1,
+   "characters": 2,
+   "one_sided": {
+    "layer": 73,
+    "symbol": "p6",
+    "alternating": "A"
+   },
+   "two_sided": [
+    {
+     "layer": 66,
+     "symbol": "p-3",
+     "kernel": "333",
+     "characters": 1,
+     "alternating": "N",
+     "fabrics": []
+    }
+   ]
+  },
+  {
+   "symbol": "*632",
+   "symbol_text": "∗632",
+   "hm": "p6m",
+   "r": 2,
+   "characters": 4,
+   "one_sided": {
+    "layer": 77,
+    "symbol": "p6mm",
+    "alternating": "N"
+   },
+   "two_sided": [
+    {
+     "layer": 71,
+     "symbol": "p-31m",
+     "kernel": "3*3",
+     "characters": 1,
+     "alternating": "N",
+     "fabrics": []
+    },
+    {
+     "layer": 72,
+     "symbol": "p-3m1",
+     "kernel": "*333",
+     "characters": 1,
+     "alternating": "N",
+     "fabrics": []
+    },
+    {
+     "layer": 76,
+     "symbol": "p622",
+     "kernel": "632",
+     "characters": 1,
+     "alternating": "A",
+     "fabrics": [
+      "kagome weave"
+     ]
+    }
+   ]
+  }
+ ]
+}

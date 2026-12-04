@@ -1,0 +1,131 @@
+{
+ "figure": "today-o33",
+ "file": "figures/today-o33.webp",
+ "alt": "The Weave print of o33, a torus with two cone points of order 3, at its default state: the bands of six closed geodesics in green, dark red, amber and grey, piled in that order from the top, with up to four bands meeting at points off the features.",
+ "sig": "o33",
+ "text": "o33",
+ "page": "../fenchel-nielsen-cut.html#k=o33&print=weave",
+ "address": "k=o33&p=aAb.b01&c=2_0_1_o0/3.6_0_0",
+ "commit": "80d2ecee",
+ "what": "the Pattern pane of the built page (standalone/fenchel-nielsen/site/index.html) in print=weave at the default state: canvas c2 cut to a square about the disc, the Cut button and the scroll hint hidden, the names of the features kept",
+ "window": {
+  "width": 1440,
+  "height": 900,
+  "dpr": 2
+ },
+ "canvasCss": [
+  798,
+  541
+ ],
+ "clipCss": {
+  "x": 243.5,
+  "y": 297.25,
+  "width": 541,
+  "height": 541
+ },
+ "Rpx": 254.26999999999998,
+ "webp": {
+  "size": [
+   720,
+   720
+  ],
+  "bytes": 39964,
+  "quality": 82,
+  "overLimit": false
+ },
+ "kept": 8,
+ "inSight": 6,
+ "colours": [
+  {
+   "name": "gray",
+   "hex": "#56646F",
+   "classes": 2,
+   "widestPx": 6.23
+  },
+  {
+   "name": "amber",
+   "hex": "#E69F00",
+   "classes": 1,
+   "widestPx": 7.48
+  },
+  {
+   "name": "vermilion→purple 67%",
+   "hex": "#A23E4C",
+   "classes": 2,
+   "widestPx": 6.04
+  },
+  {
+   "name": "green",
+   "hex": "#009E73",
+   "classes": 1,
+   "widestPx": 1.15
+  }
+ ],
+ "types": [
+  {
+   "key": "plain",
+   "says": "a handle's waist: divides nothing",
+   "classes": 2,
+   "colours": [
+    "gray"
+   ]
+  },
+  {
+   "key": "through:1",
+   "says": "runs through handle 1",
+   "classes": 3,
+   "colours": [
+    "amber",
+    "vermilion→purple 67%"
+   ]
+  },
+  {
+   "key": "alone",
+   "says": "no point feature on one side",
+   "classes": 1,
+   "colours": [
+    "green"
+   ]
+  }
+ ],
+ "pile": [
+  {
+   "hex": "#56646F",
+   "name": "gray",
+   "z": 0
+  },
+  {
+   "hex": "#E69F00",
+   "name": "amber",
+   "z": 4
+  },
+  {
+   "hex": "#A23E4C",
+   "name": "vermilion→purple 67%",
+   "z": 4.75
+  },
+  {
+   "hex": "#009E73",
+   "name": "green",
+   "z": 5
+  }
+ ],
+ "crossings": 280,
+ "crossingsOfTwoClasses": 280,
+ "mostLinesThroughAPoint": 4,
+ "generalPosition": false,
+ "whereThreeOrMore": {
+  "3 lines off the features": 38,
+  "4 lines off the features": 18
+ },
+ "nearMiss": null,
+ "interlacing": "a pile: each colour one fill, over the colours before it; within a colour no band is on top",
+ "onScreen": [
+  "vermilion→purple 67%",
+  "gray",
+  "amber",
+  "green"
+ ],
+ "nodeAgreesWithPage": true,
+ "status": "observed (the picture), computed (the numbers)"
+}

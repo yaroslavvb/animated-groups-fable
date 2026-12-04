@@ -1,0 +1,16 @@
+k=2345&p=01a.a23&c=2.76642_0.24_1
+  class 0: PQ|RS blue len 2.7664 half 0.05500 lines 44
+  class 1: PS|QR purple len 2.8062 half 0.05500 lines 45
+  class 2: PR|QS vermilion len 2.8523 half 0.05500 lines 45
+  class 3: PR|QS vermilion len 4.9996 half 0.00417 lines 83
+  class 4: PQ|RS blue len 5.0330 half 0.00320 lines 81
+  crossings 1839; triples within rho 2: 577; of three types: 251; least rho of three types: 0.70167
+  recomputed with clearance(): rho 0.701665 (equal)
+k=2345&p=01a.a23&c=2.76642_-0.24_1
+  class 0: PQ|RS blue len 2.7664 half 0.05500 lines 44
+  class 1: PS|QR purple len 2.8062 half 0.05500 lines 50
+  class 2: PR|QS vermilion len 2.8523 half 0.05500 lines 47
+  class 3: PR|QS vermilion len 4.9996 half 0.00417 lines 84
+  class 4: PQ|RS blue len 5.0330 half 0.00320 lines 90
+  crossings 1900; triples within rho 2: 591; of three types: 256; least rho of three types: 0.70167
+  recomputed with clearance(): rho 0.701665 (equal)

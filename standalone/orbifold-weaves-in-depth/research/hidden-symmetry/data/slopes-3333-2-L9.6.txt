@@ -1,0 +1,31 @@
+3333 seed 2  state k=3333&p=01a.a23&c=2.34383_-0.28585_1
+  classes up to length 9.6: 14 (shortest 2.3438; the engine's search was CUT SHORT: tiles), lines within 6.74: 18239; every period inside the window: true; N(a,b) = N(b,a) fails 0 times; classes that cross themselves: 0
+  hidden centres per fundamental domain: #0[coset 1 (PS)(QR)]  #1[coset 1 (PS)(QR)]  #2[coset 2 (PQ)(RS)]  #3[coset 2 (PQ)(RS)]  #4[coset 3 (PR)(QS)]  #5[coset 3 (PR)(QS)]
+  hidden centres on one period of a class (how many classes): {"4 on a period, 4 different":14}
+  classes that run between two cone points of order 2: 0; pairs of the other classes 91: crossings at hidden centres differ from the centres the two have in common in 0 pairs; crossings elsewhere odd in 0 pairs
+  slopes from the crossings with the classes of lengths 2.3438, 3.1447, 3.2883 (taken as 1/0, 0/1, 1/1): not assigned 0
+  pairs of one type 26, of different types 65; i(a,b) = 2|ps - qr| fails in 0 pairs; crossings at hidden centres (4 / 2) fail in 0; crossings elsewhere (2D-4 / 2D-2) fail in 0; parity of the slope against the type: 0 clashes  {"10":"1100","11":"0110","01":"1010"}
+  by determinant D = |ps - qr|:
+     different types, D=1: 2 crossings = 2 at hidden centres + 0 elsewhere: 25 pairs
+     same type, D=2: 4 crossings = 4 at hidden centres + 0 elsewhere: 11 pairs
+     different types, D=3: 6 crossings = 2 at hidden centres + 4 elsewhere: 14 pairs
+     same type, D=4: 8 crossings = 4 at hidden centres + 4 elsewhere: 8 pairs
+     different types, D=5: 10 crossings = 2 at hidden centres + 8 elsewhere: 13 pairs
+     same type, D=6: 12 crossings = 4 at hidden centres + 8 elsewhere: 2 pairs
+     different types, D=7: 14 crossings = 2 at hidden centres + 12 elsewhere: 9 pairs
+     same type, D=8: 16 crossings = 4 at hidden centres + 12 elsewhere: 3 pairs
+     different types, D=9: 18 crossings = 2 at hidden centres + 16 elsewhere: 2 pairs
+     same type, D=10: 20 crossings = 4 at hidden centres + 16 elsewhere: 2 pairs
+     different types, D=11: 22 crossings = 2 at hidden centres + 20 elsewhere: 2 pairs
+  the shortest classes:  length  slope  parity  hidden centres passed on one period (by centre #)
+     2.3438  1/0  10  [1 1 0 0 1 1]  parts 1100
+     3.1447  0/1  01  [1 1 1 1 0 0]  parts 1010
+     3.2883  1/1  11  [0 0 1 1 1 1]  parts 0110
+     4.6668  1/-1  11  [0 0 1 1 1 1]  parts 1001
+     4.9511  2/1  01  [1 1 1 1 0 0]  parts 1010
+     6.1268  1/2  10  [1 1 0 0 1 1]  parts 1100
+     6.7871  2/-1  01  [1 1 1 1 0 0]  parts 0101
+     7.1084  3/1  11  [0 0 1 1 1 1]  parts 1001
+     7.6899  1/-2  10  [1 1 0 0 1 1]  parts 0011
+     8.1460  3/2  10  [1 1 0 0 1 1]  parts 1100
+  (3.5 s)

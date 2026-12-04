@@ -1,0 +1,768 @@
+{
+ "what": "hidden symmetry of the 23 surfaces and the control 3344 (research/hidden-symmetry/data/runs.json and the sweep summaries)",
+ "surfaces": {
+  "237": {
+   "symbol": "237",
+   "larger": "∗237",
+   "index": 2,
+   "index_is_lower_bound": false,
+   "rotations_index": 1,
+   "hidden_centres": 0,
+   "passes": "—",
+   "states_whole": 1,
+   "states_capped": 0,
+   "sweep": null,
+   "evidence": [
+    "near the default: its one shape"
+   ],
+   "status": [
+    "computed"
+   ],
+   "control": false
+  },
+  "2222": {
+   "symbol": "2222",
+   "larger": "2222 of half the lattice",
+   "index": 4,
+   "index_is_lower_bound": false,
+   "rotations_index": 4,
+   "hidden_centres": 6,
+   "passes": "lines through the cone points pass through all four and through the centres of their own type; lines half way between pass through the centres of the two other types, as on 3333",
+   "states_whole": 2,
+   "states_capped": 0,
+   "sweep": null,
+   "evidence": [
+    "near the default: 2 (3 runs: lines through the cone points and half way between); the square shape (Length 2, Twist 0): index 4 again, with mirrors and quarter turns on top that exchange classes"
+   ],
+   "status": [
+    "computed"
+   ],
+   "control": false
+  },
+  "2223": {
+   "symbol": "2223",
+   "larger": null,
+   "index": 1,
+   "index_is_lower_bound": false,
+   "rotations_index": 1,
+   "hidden_centres": 0,
+   "passes": "—",
+   "states_whole": 22,
+   "states_capped": 0,
+   "sweep": null,
+   "evidence": [
+    "near the default: 2",
+    "wide range: 20 of 30; no two lines cross near the middle at 10"
+   ],
+   "status": [
+    "proved",
+    "computed"
+   ],
+   "control": false
+  },
+  "2233": {
+   "symbol": "2233",
+   "larger": "2223",
+   "index": 2,
+   "index_is_lower_bound": false,
+   "rotations_index": 2,
+   "hidden_centres": 2,
+   "passes": "a seal (between the two cone points of order 2) passes through one centre, its midpoint; every other class through both; so a seal and two other classes always share a point",
+   "states_whole": 30,
+   "states_capped": 0,
+   "sweep": null,
+   "evidence": [
+    "near the default: 3",
+    "wide range: 27 of 40; no two lines cross near the middle at 13"
+   ],
+   "status": [
+    "proved",
+    "computed"
+   ],
+   "control": false
+  },
+  "2345": {
+   "symbol": "2345",
+   "larger": null,
+   "index": 1,
+   "index_is_lower_bound": false,
+   "rotations_index": 1,
+   "hidden_centres": 0,
+   "passes": "—",
+   "states_whole": 23,
+   "states_capped": 0,
+   "sweep": null,
+   "evidence": [
+    "near the default: 2",
+    "wide range: 21 of 30; no two lines cross near the middle at 9"
+   ],
+   "status": [
+    "proved",
+    "computed"
+   ],
+   "control": false
+  },
+  "3333": {
+   "symbol": "3333",
+   "larger": "2223",
+   "index": 4,
+   "index_is_lower_bound": false,
+   "rotations_index": 4,
+   "hidden_centres": 6,
+   "passes": "a class of type PQ|RS passes through the four centres of the half turns (PR)(QS) and (PS)(QR), alternately and a quarter of its length apart, and through neither centre of (PQ)(RS)",
+   "states_whole": 1164,
+   "states_capped": 0,
+   "sweep": {
+    "states": 1353,
+    "whole": 1133,
+    "index": {
+     "4": 1069,
+     "8": 64
+    },
+    "twists_of_index": {
+     "4": [
+      "-0.5",
+      "-0.475",
+      "-0.45",
+      "-0.425",
+      "-0.4",
+      "-0.375",
+      "-0.35",
+      "-0.325",
+      "-0.3",
+      "-0.275",
+      "-0.225",
+      "-0.2",
+      "-0.175",
+      "-0.15",
+      "-0.125",
+      "-0.1",
+      "-0.075",
+      "-0.05",
+      "-0.025",
+      "0",
+      "0.025",
+      "0.05",
+      "0.075",
+      "0.1",
+      "0.125",
+      "0.15",
+      "0.175",
+      "0.2",
+      "0.225",
+      "0.275",
+      "0.3",
+      "0.325",
+      "0.35",
+      "0.375",
+      "0.4",
+      "0.425",
+      "0.45",
+      "0.475",
+      "0.5"
+     ],
+     "8": [
+      "-0.25",
+      "0.25"
+     ]
+    }
+   },
+   "evidence": [
+    "near the default: 3",
+    "wide range: 28 of 40; no two lines cross near the middle at 12",
+    "Length–Twist sweep (33 × 41, the three shortest classes): 1,133 of 1,353; index 8 at 64, Twist ±0.25"
+   ],
+   "status": [
+    "proved",
+    "computed"
+   ],
+   "control": false
+  },
+  "3344": {
+   "symbol": "3344",
+   "larger": "2234",
+   "index": 2,
+   "index_is_lower_bound": false,
+   "rotations_index": 2,
+   "hidden_centres": 2,
+   "passes": "a class of type PQ|RS passes through no centre, a class of either other type through both: with one class of each type only 2 of the 6 crossings are hidden centres",
+   "states_whole": 29,
+   "states_capped": 0,
+   "sweep": null,
+   "evidence": [
+    "near the default: 2",
+    "wide range: 27 of 40; no two lines cross near the middle at 13"
+   ],
+   "status": [
+    "proved",
+    "computed"
+   ],
+   "control": true
+  },
+  "22222": {
+   "symbol": "22222",
+   "larger": null,
+   "index": 1,
+   "index_is_lower_bound": false,
+   "rotations_index": 1,
+   "hidden_centres": 0,
+   "passes": "—",
+   "states_whole": 28,
+   "states_capped": 0,
+   "sweep": null,
+   "evidence": [
+    "near the default: 2",
+    "wide range: 26 of 30; no two lines cross near the middle at 4"
+   ],
+   "status": [
+    "proved",
+    "computed"
+   ],
+   "control": false
+  },
+  "234567": {
+   "symbol": "234567",
+   "larger": null,
+   "index": 1,
+   "index_is_lower_bound": false,
+   "rotations_index": 1,
+   "hidden_centres": 0,
+   "passes": "—",
+   "states_whole": 1,
+   "states_capped": 0,
+   "sweep": null,
+   "evidence": [
+    "near the default: 1"
+   ],
+   "status": [
+    "proved",
+    "computed"
+   ],
+   "control": false
+  },
+  "o33": {
+   "symbol": "o33",
+   "larger": "22223",
+   "index": 2,
+   "index_is_lower_bound": false,
+   "rotations_index": 2,
+   "hidden_centres": 4,
+   "passes": "a class that does not divide the surface passes through exactly two centres; a dividing class through none",
+   "states_whole": 21,
+   "states_capped": 0,
+   "sweep": null,
+   "evidence": [
+    "near the default: 3",
+    "wide range: 18 of 40; no two lines cross near the middle at 22"
+   ],
+   "status": [
+    "proved",
+    "computed"
+   ],
+   "control": false
+  },
+  "o3": {
+   "symbol": "o3",
+   "larger": "2226",
+   "index": 2,
+   "index_is_lower_bound": false,
+   "rotations_index": 2,
+   "hidden_centres": 4,
+   "passes": "three centres are Weierstrass points and the fourth is the cone point (a hidden 60° turn); every class passes through two of the three Weierstrass points, half its length apart, never the cone point",
+   "states_whole": 1019,
+   "states_capped": 0,
+   "sweep": {
+    "states": 1353,
+    "whole": 994,
+    "index": {
+     "2": 944,
+     "4": 50
+    },
+    "twists_of_index": {
+     "2": [
+      "-0.475",
+      "-0.45",
+      "-0.425",
+      "-0.4",
+      "-0.375",
+      "-0.35",
+      "-0.325",
+      "-0.3",
+      "-0.275",
+      "-0.25",
+      "-0.225",
+      "-0.2",
+      "-0.175",
+      "-0.15",
+      "-0.125",
+      "-0.1",
+      "-0.075",
+      "-0.05",
+      "-0.025",
+      "0",
+      "0.025",
+      "0.05",
+      "0.075",
+      "0.1",
+      "0.125",
+      "0.15",
+      "0.175",
+      "0.2",
+      "0.225",
+      "0.25",
+      "0.275",
+      "0.3",
+      "0.325",
+      "0.35",
+      "0.375",
+      "0.4",
+      "0.425",
+      "0.45",
+      "0.475"
+     ],
+     "4": [
+      "-0.5",
+      "0.5"
+     ]
+    }
+   },
+   "evidence": [
+    "near the default: 3",
+    "wide range: 22 of 40; no two lines cross near the middle at 18",
+    "Length–Twist sweep (33 × 41, the three shortest classes): 994 of 1,353; index 4 at 50, Twist ±0.5"
+   ],
+   "status": [
+    "proved",
+    "computed"
+   ],
+   "control": false
+  },
+  "oo": {
+   "symbol": "oo",
+   "larger": "222222",
+   "index": 2,
+   "index_is_lower_bound": false,
+   "rotations_index": 2,
+   "hidden_centres": 6,
+   "passes": "the six Weierstrass points: a class that does not divide the surface passes through exactly two, a dividing class through none",
+   "states_whole": 12,
+   "states_capped": 37,
+   "sweep": null,
+   "evidence": [
+    "near the default: 12; 11 more capped (≥ 2)",
+    "wide range: 0 of 30; 26 capped (≥ 2); no two lines cross near the middle at 4"
+   ],
+   "status": [
+    "proved",
+    "computed"
+   ],
+   "control": false
+  },
+  "iiii": {
+   "symbol": "∞∞∞∞",
+   "larger": "222∞",
+   "index": 4,
+   "index_is_lower_bound": true,
+   "rotations_index": 4,
+   "hidden_centres": 6,
+   "passes": "as on 3333",
+   "states_whole": 0,
+   "states_capped": 1,
+   "sweep": null,
+   "evidence": [
+    "near the default: 1 capped (≥ 4)"
+   ],
+   "status": [
+    "proved",
+    "computed"
+   ],
+   "control": false
+  },
+  "of": {
+   "symbol": "of",
+   "larger": "222f",
+   "index": 2,
+   "index_is_lower_bound": true,
+   "rotations_index": 2,
+   "hidden_centres": 3,
+   "passes": "not examined",
+   "states_whole": 0,
+   "states_capped": 1,
+   "sweep": null,
+   "evidence": [
+    "near the default: 1 capped (≥ 2)"
+   ],
+   "status": [
+    "proved",
+    "computed"
+   ],
+   "control": false
+  },
+  "33*": {
+   "symbol": "33∗",
+   "larger": "∗2223",
+   "index": 4,
+   "index_is_lower_bound": false,
+   "rotations_index": 4,
+   "hidden_centres": 5,
+   "passes": "not examined",
+   "states_whole": 1,
+   "states_capped": 0,
+   "sweep": null,
+   "evidence": [
+    "near the default: 1"
+   ],
+   "status": [
+    "proved",
+    "computed"
+   ],
+   "control": false
+  },
+  "o*": {
+   "symbol": "o∗",
+   "larger": "222∗",
+   "index": 2,
+   "index_is_lower_bound": false,
+   "rotations_index": 2,
+   "hidden_centres": 3,
+   "passes": "not examined",
+   "states_whole": 1,
+   "states_capped": 0,
+   "sweep": null,
+   "evidence": [
+    "near the default: 1"
+   ],
+   "status": [
+    "proved",
+    "computed"
+   ],
+   "control": false
+  },
+  "23i": {
+   "symbol": "23∞",
+   "larger": "∗23∞",
+   "index": 2,
+   "index_is_lower_bound": true,
+   "rotations_index": 1,
+   "hidden_centres": 0,
+   "passes": "—",
+   "states_whole": 0,
+   "states_capped": 1,
+   "sweep": null,
+   "evidence": [
+    "near the default: its one shape, capped (≥ 2)"
+   ],
+   "status": [
+    "computed",
+    "observed"
+   ],
+   "control": false
+  },
+  "fff": {
+   "symbol": "fff",
+   "larger": "fff and a reflection",
+   "index": 2,
+   "index_is_lower_bound": true,
+   "rotations_index": 1,
+   "hidden_centres": 0,
+   "passes": "—",
+   "states_whole": 0,
+   "states_capped": 1,
+   "sweep": null,
+   "evidence": [
+    "near the default: 1 capped (≥ 2)"
+   ],
+   "status": [
+    "computed",
+    "observed"
+   ],
+   "control": false
+  },
+  "o2222": {
+   "symbol": "o2222",
+   "larger": null,
+   "index": 1,
+   "index_is_lower_bound": false,
+   "rotations_index": 1,
+   "hidden_centres": 0,
+   "passes": "—",
+   "states_whole": 1,
+   "states_capped": 6,
+   "sweep": null,
+   "evidence": [
+    "near the default: 1",
+    "wide range: 0 of 20; 6 capped (≥ 1); no two lines cross near the middle at 14"
+   ],
+   "status": [
+    "proved",
+    "computed"
+   ],
+   "control": false
+  },
+  "333*": {
+   "symbol": "333∗",
+   "larger": null,
+   "index": 1,
+   "index_is_lower_bound": false,
+   "rotations_index": 1,
+   "hidden_centres": 0,
+   "passes": "—",
+   "states_whole": 1,
+   "states_capped": 0,
+   "sweep": null,
+   "evidence": [
+    "near the default: 1"
+   ],
+   "status": [
+    "computed"
+   ],
+   "control": false
+  },
+  "23**": {
+   "symbol": "23∗∗",
+   "larger": null,
+   "index": 1,
+   "index_is_lower_bound": false,
+   "rotations_index": 1,
+   "hidden_centres": 0,
+   "passes": "—",
+   "states_whole": 1,
+   "states_capped": 0,
+   "sweep": null,
+   "evidence": [
+    "near the default: 1"
+   ],
+   "status": [
+    "computed"
+   ],
+   "control": false
+  },
+  "33*23": {
+   "symbol": "33∗23",
+   "larger": null,
+   "index": 1,
+   "index_is_lower_bound": false,
+   "rotations_index": 1,
+   "hidden_centres": 0,
+   "passes": "—",
+   "states_whole": 1,
+   "states_capped": 0,
+   "sweep": null,
+   "evidence": [
+    "near the default: 1"
+   ],
+   "status": [
+    "computed"
+   ],
+   "control": false
+  },
+  "22*22": {
+   "symbol": "22∗22",
+   "larger": null,
+   "index": 1,
+   "index_is_lower_bound": false,
+   "rotations_index": 1,
+   "hidden_centres": 0,
+   "passes": "—",
+   "states_whole": 1,
+   "states_capped": 0,
+   "sweep": null,
+   "evidence": [
+    "near the default: 1"
+   ],
+   "status": [
+    "computed"
+   ],
+   "control": false
+  },
+  "22f": {
+   "symbol": "22f",
+   "larger": null,
+   "index": null,
+   "index_is_lower_bound": false,
+   "rotations_index": null,
+   "hidden_centres": null,
+   "passes": "",
+   "states_whole": 0,
+   "states_capped": 0,
+   "sweep": null,
+   "evidence": [
+    "near the default: 1 state tried"
+   ],
+   "status": [
+    "open"
+   ],
+   "control": false
+  }
+ },
+ "with_hidden_rotations": [
+  "3333",
+  "2233",
+  "o33",
+  "o3",
+  "oo",
+  "∞∞∞∞",
+  "of",
+  "33∗",
+  "o∗",
+  "2222"
+ ],
+ "with_hidden_rotations_s": "3333, 2233, o33, o3, oo, ∞∞∞∞, of, 33∗, o∗ and 2222",
+ "n_with_hidden_rotations": 10,
+ "reflection_only": [
+  "237",
+  "23∞",
+  "fff"
+ ],
+ "reflection_only_s": "237, 23∞ and fff",
+ "generic": [
+  "2223",
+  "2345",
+  "22222",
+  "234567",
+  "o2222",
+  "333∗",
+  "23∗∗",
+  "33∗23",
+  "22∗22"
+ ],
+ "generic_s": "2223, 2345, 22222, 234567, o2222, 333∗, 23∗∗, 33∗23 and 22∗22",
+ "n_generic": 9,
+ "sweep_3333": {
+  "states": 1353,
+  "whole": 1133,
+  "index": {
+   "4": 1069,
+   "8": 64
+  },
+  "twists_of_index": {
+   "4": [
+    "-0.5",
+    "-0.475",
+    "-0.45",
+    "-0.425",
+    "-0.4",
+    "-0.375",
+    "-0.35",
+    "-0.325",
+    "-0.3",
+    "-0.275",
+    "-0.225",
+    "-0.2",
+    "-0.175",
+    "-0.15",
+    "-0.125",
+    "-0.1",
+    "-0.075",
+    "-0.05",
+    "-0.025",
+    "0",
+    "0.025",
+    "0.05",
+    "0.075",
+    "0.1",
+    "0.125",
+    "0.15",
+    "0.175",
+    "0.2",
+    "0.225",
+    "0.275",
+    "0.3",
+    "0.325",
+    "0.35",
+    "0.375",
+    "0.4",
+    "0.425",
+    "0.45",
+    "0.475",
+    "0.5"
+   ],
+   "8": [
+    "-0.25",
+    "0.25"
+   ]
+  }
+ },
+ "sweep_o3": {
+  "states": 1353,
+  "whole": 994,
+  "index": {
+   "2": 944,
+   "4": 50
+  },
+  "twists_of_index": {
+   "2": [
+    "-0.475",
+    "-0.45",
+    "-0.425",
+    "-0.4",
+    "-0.375",
+    "-0.35",
+    "-0.325",
+    "-0.3",
+    "-0.275",
+    "-0.25",
+    "-0.225",
+    "-0.2",
+    "-0.175",
+    "-0.15",
+    "-0.125",
+    "-0.1",
+    "-0.075",
+    "-0.05",
+    "-0.025",
+    "0",
+    "0.025",
+    "0.05",
+    "0.075",
+    "0.1",
+    "0.125",
+    "0.15",
+    "0.175",
+    "0.2",
+    "0.225",
+    "0.25",
+    "0.275",
+    "0.3",
+    "0.325",
+    "0.35",
+    "0.375",
+    "0.4",
+    "0.425",
+    "0.45",
+    "0.475"
+   ],
+   "4": [
+    "-0.5",
+    "0.5"
+   ]
+  }
+ },
+ "default_states": {
+  "2223": {
+   "index": 4,
+   "rotations_index": 2,
+   "hidden_centres": 1
+  },
+  "2233": {
+   "index": 4,
+   "rotations_index": 2,
+   "hidden_centres": 2
+  },
+  "3333": {
+   "index": 16,
+   "rotations_index": 8,
+   "hidden_centres": 10
+  },
+  "22222": {
+   "index": 20,
+   "rotations_index": 10,
+   "hidden_centres": 5
+  },
+  "o3": {
+   "index": 4,
+   "rotations_index": 2,
+   "hidden_centres": 4
+  }
+ }
+}

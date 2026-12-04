@@ -1,0 +1,123 @@
+{
+  "file": "twoply-2223.svg",
+  "crossings": 500,
+  "woven": 164,
+  "fused": 0,
+  "leftAsPile": 0,
+  "nearRim": 336,
+  "unresolved": 0,
+  "unresolvedWhy": {},
+  "patched": 80,
+  "agree": 84,
+  "bands": 128,
+  "leftOut": 188,
+  "base": [
+    1,
+    0,
+    2
+  ],
+  "view": 3.4295,
+  "gap": 1.3,
+  "sig": "2223",
+  "state": "k=2223&p=01a.a23&c=1.31696_0_1",
+  "address": "k=2223&p=01a.a23&c=1.31696_0_1&v=1_-0.1545738275_0.3644790704_1.6079845393",
+  "rule": "alternating",
+  "ruleWords": "woven alternately over and under (the checkerboard rule on the plies)",
+  "delta": 0.0875,
+  "half": 0.0486,
+  "classes": [
+    {
+      "k": 0,
+      "len": 1.317,
+      "type": 2,
+      "typeName": "PS|QR",
+      "colour": "#882E72",
+      "colourName": "purple",
+      "half": 0.0486,
+      "lines": 48,
+      "plies": 96,
+      "plyLen": 1.322
+    },
+    {
+      "k": 1,
+      "len": 1.317,
+      "type": 0,
+      "typeName": "PQ|RS",
+      "colour": "#0072B2",
+      "colourName": "blue",
+      "half": 0.0486,
+      "lines": 48,
+      "plies": 96,
+      "plyLen": 1.322
+    },
+    {
+      "k": 2,
+      "len": 1.9248,
+      "type": 1,
+      "typeName": "PR|QS",
+      "colour": "#D55E00",
+      "colourName": "vermilion",
+      "half": 0.0486,
+      "lines": 62,
+      "plies": 124,
+      "plyLen": 1.9322
+    }
+  ],
+  "leastCrossingDistance": 0.175,
+  "offsetsWhereThreePliesMeet": [
+    0.18012,
+    0.5493,
+    0.71271,
+    0.74607
+  ],
+  "roundConePointsOfOrder2": {
+    "copies": 22,
+    "crossingsEach": 4,
+    "fourthNearestAtMost": 0.2581,
+    "fifthNearestAtLeast": 0.4256,
+    "onAPly": 0
+  },
+  "fit": {
+    "scan": {
+      "lo": 0.02,
+      "hi": 0.4,
+      "step": 0.01,
+      "widestOnTheCoarseScan": 0.047
+    },
+    "widest": 0.04864,
+    "drawn": 0.0486,
+    "at": 0.0875,
+    "clearance": 0.0926
+  },
+  "cyclicTriples": {
+    "count": 38,
+    "leastD": 0.0926,
+    "rho": 1.1507
+  },
+  "defects": {
+    "bad": 0,
+    "pairs": 880
+  },
+  "eps": {
+    "motions": 35,
+    "plus": 35,
+    "minus": 0,
+    "mixed": 0,
+    "untested": 0,
+    "lost": 0,
+    "descends": true
+  },
+  "crossingOrbits": {
+    "orbits": 6,
+    "points": 162,
+    "reach": 2.45
+  },
+  "coneDots": {
+    "order2Scale": 0.25,
+    "why": "the dot of a cone point of order 2 made smaller so it sits in the square of its four crossings, half a px short of the bands"
+  },
+  "elements": 18,
+  "bytes": 69927,
+  "note": "two-ply at delta 0.0875, half-width 0.0486: the widest band at which the two plies of a seal stay 3.8 px apart at the middle and every cyclic triple keeps its drawn bands apart (least clearance 0.0926 = 1.1507 times the drawn reach); the widest on a scan of delta from 0.02 to 0.4 is 0.04864, drawn as 0.0486, so the half-width 0.085 fits at no delta of the scan; each copy of a cone point of order 2 within 2 of the middle (22 copies) has 4 crossings round it, within 0.2581, the next at 0.4256 or more, no ply through it; the least distance between two crossings is 0.175 (within 2.5 of the middle); three plies pass through one point at delta 0.18012 and 0.5493; alternating along every ply (0 of 880 neighbours alike); eps +1 for 35 of 35 motions, -1 for 0, 0 crossings lost: descends; 6 orbits of crossings",
+  "made": "tools/fig-other-placements.mjs"
+}

@@ -1,0 +1,19 @@
+2223   oneColour 39 noBand 3 byLength 10 10 0 0 6 6 6 1 0
+2345   oneColour 58 noBand 0 byLength 10 10 10 10 0 0 6 6 6
+3333   oneColour 58 noBand 0 byLength 10 10 10 10 0 0 6 6 6
+22222  oneColour 23 noBand 1 byLength 10 10 0 0 0 0 0 2 1
+o3     oneColour 48 noBand 2 byLength 10 10 10 0 0 5 5 5 3
+o33    oneColour 55 noBand 1 byLength 10 10 10 3 0 5 7 5 5
+o*     oneColour 48 noBand 1 byLength 10 10 10 0 0 5 5 5 3
+23**   oneColour 30 noBand 0 byLength 10 10 10 0 0 0 0 0 0
+surfaces 8 states 720 one colour 359 no band 8 one colour at the two shortest Lengths 160
+a stateList entry: {"L":0.6,"T":-0.5,"address":"k=2223&p=01a.a23&c=0.6_-0.5_1","lmin":0.6,"loose":false,"inSight":1,"colours":1,"colourNames":["blue"],"types":1,"typeKeys":["parts:PQ|RS"],"crossingsOfTwoClasses":0,"most":1,"generalPosition":true}
+no band: 2223 {"L":5.1491,"T":-0.5,"address":"k=2223&p=01a.a23&c=5.1491_-0.5_1","lmin":0.1531,"loose":false,"inSight":0,"colours":0,"colourNames":[],"types":0,"typeKeys":[],"crossingsOfTwoClasses":0,"most":0,"generalPosition":true}
+no band: 2223 {"L":7,"T":-0.5,"address":"k=2223&p=01a.a23&c=7_-0.5_1","lmin":0.0604,"loose":false,"inSight":0,"colours":0,"colourNames":[],"types":0,"typeKeys":[],"crossingsOfTwoClasses":0,"most":0,"generalPosition":true}
+no band: 2223 {"L":7,"T":0,"address":"k=2223&p=01a.a23&c=7_0_1","lmin":0.0604,"loose":false,"inSight":0,"colours":0,"colourNames":[],"types":0,"typeKeys":[],"crossingsOfTwoClasses":0,"most":0,"generalPosition":true}
+no band: 22222 {"L":7,"T":-0.5,"address":"k=22222&p=01a.a2b.b34&c=7_-0.5_1/2.12255_0_2","lmin":0.1953,"loose":false,"inSight":0,"colours":0,"colourNames":[],"types":0,"typeKeys":[],"crossingsOfTwoClasses":0,"most":0,"generalPosition":true}
+no band: o3 {"L":5.1491,"T":0,"address":"k=o3&p=aA0&c=5.1491_0_1_o0","lmin":0.2647,"loose":false,"inSight":0,"colours":0,"colourNames":[],"types":0,"typeKeys":[],"crossingsOfTwoClasses":0,"most":0,"generalPosition":true}
+no band: o3 {"L":7,"T":0,"address":"k=o3&p=aA0&c=7_0_1_o0","lmin":0.1047,"loose":false,"inSight":0,"colours":0,"colourNames":[],"types":0,"typeKeys":[],"crossingsOfTwoClasses":0,"most":0,"generalPosition":true}
+no band: o33 {"L":7,"T":0,"address":"k=o33&p=aAb.b01&c=7_0_1_o0/3.6_0_2","lmin":0.173,"loose":false,"inSight":0,"colours":0,"colourNames":[],"types":0,"typeKeys":[],"crossingsOfTwoClasses":0,"most":0,"generalPosition":true}
+no band: o* {"L":7,"T":0,"address":"k=o*&p=aAb&c=7_0_1_o0/2.4_0_2_m0","lmin":0.1432,"loose":false,"inSight":0,"colours":0,"colourNames":[],"types":0,"typeKeys":[],"crossingsOfTwoClasses":0,"most":0,"generalPosition":true}
+lmin of the no-band states 0.0604 to 0.2647

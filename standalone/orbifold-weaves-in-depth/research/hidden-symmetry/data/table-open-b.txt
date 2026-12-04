@@ -1,0 +1,8 @@
+fff  seed 1  state k=fff&p=abc&c=2.10948_0_1_m0/2.02213_0_2_m1/2.72492_0_3_m2
+  covering radius more than 2.7 (the Dirichlet domain of the middle is not bounded within it; its crossing places reach to NaN), flags tried within 2.7, lines listed within 7.65
+  classes in sight 6: 0:2.022[]  1:2.109[]  2:2.725[]  3:5.294[]  4:5.559[]  5:5.601[]
+  lines 215; places where lines cross, per fundamental domain: 9 {"2":9} (by number of lines through); of them {"hiddenCentre":0,"conePoint":0,"neither":9}; with 3 lines or more: {"hiddenCentre":0,"conePoint":0,"neither":0}
+  symmetries found 5 (each tested on >= 13 lines within 2.2): {"reversing mirror":2,"slide":2,"id":1}
+  INDEX of the surface's group in the lines' symmetry group: 2 (of its rotation subgroup in the lines' rotation group: 1)   cosets: slide,id | rev-mirror   every class to itself: true   cone points kept: true
+  hidden half-turn centres per fundamental domain: 0; other hidden turns (degrees: orbits): {}
+  (0.0 s)

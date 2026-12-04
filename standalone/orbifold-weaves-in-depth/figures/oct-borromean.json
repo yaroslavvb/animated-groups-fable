@@ -1,0 +1,124 @@
+{
+ "sig": "schematic: three simple closed curves on a sphere with four cone points P, Q, R, S, one curve of each type",
+ "rule": "cycle(+1): blue over vermilion, vermilion over purple, purple over blue",
+ "w": 15,
+ "crossingsOver": {
+  "AB:out": "A",
+  "AB:in": "A",
+  "BC:out": "B",
+  "BC:in": "B",
+  "AC:out": "C",
+  "AC:in": "C"
+ },
+ "classes": [
+  {
+   "circle": "A",
+   "type": 0,
+   "parts": "PQ|RS",
+   "colour": "#0072B2"
+  },
+  {
+   "circle": "B",
+   "type": 1,
+   "parts": "PR|QS",
+   "colour": "#D55E00"
+  },
+  {
+   "circle": "C",
+   "type": 2,
+   "parts": "PS|QR",
+   "colour": "#882E72"
+  }
+ ],
+ "kind": "cyclic",
+ "crossings": 6,
+ "woven": 6,
+ "leftAsPile": 0,
+ "unresolved": 0,
+ "defects": {
+  "bad": 0,
+  "pairs": 12
+ },
+ "linkingNumbers": {
+  "AB": 0,
+  "BC": 0,
+  "AC": 0,
+  "orientation": "each circle counterclockwise"
+ },
+ "link": "Borromean rings",
+ "jones": "-t^3 + 3t^2 - 2t + 4 - 2t^-1 + 3t^-2 - t^-3",
+ "cyclicTriangles": {
+  "empty": [
+   "001",
+   "010",
+   "100",
+   "111"
+  ],
+  "withAPoint": [
+   "000",
+   "011",
+   "101",
+   "110"
+  ]
+ },
+ "tinted": [
+  "001",
+  "010",
+  "100",
+  "111"
+ ],
+ "keptByHalfTurns": [
+  "about x",
+  "about y",
+  "about z"
+ ],
+ "halfWidth": 8.5,
+ "rho": {
+  "leastOverFaces": 3.85027,
+  "leastOverEmptyFaces": 4.70588,
+  "byFace": [
+   {
+    "face": "000",
+    "empty": false,
+    "rho": 8.8753
+   },
+   {
+    "face": "001",
+    "empty": true,
+    "rho": 5.34489
+   },
+   {
+    "face": "010",
+    "empty": true,
+    "rho": 5.34488
+   },
+   {
+    "face": "011",
+    "empty": false,
+    "rho": 3.85027
+   },
+   {
+    "face": "100",
+    "empty": true,
+    "rho": 5.34488
+   },
+   {
+    "face": "101",
+    "empty": false,
+    "rho": 3.85027
+   },
+   {
+    "face": "110",
+    "empty": false,
+    "rho": 3.85027
+   },
+   {
+    "face": "111",
+    "empty": true,
+    "rho": 4.70588
+   }
+  ]
+ },
+ "note": "Faces are named by membership in A, B, C (1 inside): the cone points P, Q, R, S are in 000 (outer), 011, 101, 110; the four triangles without a cone point are 100, 010, 001, 111.",
+ "bytes": 5875
+}

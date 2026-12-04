@@ -1,0 +1,3106 @@
+{
+ "what": "the overview of what each group allows: a mark for each of the 27 rows of data/facts/avail.json (the 23 surfaces of the audit and the 4 other chips of the page) and each way of placing, interlacing or colouring that was read surface by surface",
+ "tool": "tools/avail-overview.mjs (its rules: tools/avail-marks.mjs, which also gives the dots of the tables surface by surface)",
+ "reads": "data/facts/avail.json (tools/availability.mjs): rows[].placement and rows[].interlacing in words; rows[].features, hidden, characters, census, sweep and states[] where a rule needs them",
+ "table": "data/tables/avail-overview.html",
+ "marks": {
+  "yes": {
+   "glyph": "●",
+   "words": "yes",
+   "meaning": "available at every state checked"
+  },
+  "part": {
+   "glyph": "◐",
+   "words": "in part",
+   "meaning": "at some states checked, or laid but no picture on the orbifold, or crowded (bands overlap), or (C1) hues shared between types"
+  },
+  "no": {
+   "glyph": "○",
+   "words": "no",
+   "meaning": "not available at any state checked"
+  },
+  "na": {
+   "glyph": "–",
+   "words": "does not apply",
+   "meaning": "does not apply: the group lacks what the way needs, or nothing is in sight to apply it to"
+  },
+  "nc": {
+   "glyph": "nc",
+   "words": "not computed",
+   "meaning": "not computed"
+  }
+ },
+ "countBeside": "C1 only: beside ◐, the number of types (more than the page's 8 hues)",
+ "rows": 27,
+ "readyRows": "27",
+ "readyColumns": "17",
+ "readyChips": "20",
+ "order": [
+  "P1",
+  "GP",
+  "P2",
+  "P3",
+  "P4",
+  "P5",
+  "P6",
+  "P7",
+  "I1",
+  "I2",
+  "I3",
+  "I4",
+  "I5-sight",
+  "I5-orbifold",
+  "I6",
+  "I7",
+  "C1"
+ ],
+ "families": [
+  {
+   "key": "four",
+   "name": "Four-point spheres",
+   "rows": [
+    "3333",
+    "2233",
+    "2223",
+    "2345",
+    "iiii",
+    "2222"
+   ],
+   "shown": "3333, 2233, 2223, 2345, ∞∞∞∞, 2222",
+   "readyRows": "6"
+  },
+  {
+   "key": "more",
+   "name": "Five or six point features",
+   "rows": [
+    "22222",
+    "33333",
+    "234567",
+    "222222"
+   ],
+   "shown": "22222, 33333, 234567, 222222",
+   "readyRows": "4"
+  },
+  {
+   "key": "three",
+   "name": "Three point features: the triangle groups",
+   "rows": [
+    "237",
+    "23i"
+   ],
+   "shown": "237, 23∞",
+   "readyRows": "2"
+  },
+  {
+   "key": "handles",
+   "name": "Handles",
+   "rows": [
+    "o3",
+    "o33",
+    "oo",
+    "o2222"
+   ],
+   "shown": "o3, o33, oo, o2222",
+   "readyRows": "4"
+  },
+  {
+   "key": "mirrors",
+   "name": "Mirrors",
+   "rows": [
+    "333*",
+    "33*",
+    "23**",
+    "o*",
+    "33*23",
+    "22*22",
+    "22*i"
+   ],
+   "shown": "333∗, 33∗, 23∗∗, o∗, 33∗23, 22∗22, 22∗∞",
+   "readyRows": "7"
+  },
+  {
+   "key": "funnels",
+   "name": "Funnels",
+   "rows": [
+    "22f",
+    "of",
+    "fff",
+    "222f"
+   ],
+   "shown": "22f, of, fff, 222f",
+   "readyRows": "4"
+  }
+ ],
+ "columns": {
+  "P1": {
+   "code": "P1",
+   "name": "The page's window",
+   "group": "placement",
+   "reads": [
+    "placement.simple",
+    "states[0].simple"
+   ],
+   "rule": "The simple classes the page's window holds at the default state (placement.simple): a number above 0 ●; \"0 (k loose classes)\" – (no simple closed geodesic: the triangle groups, whose loose classes are P7's); \"0 (none in sight)\" –.",
+   "counts": {
+    "yes": 24,
+    "part": 0,
+    "no": 0,
+    "na": 3,
+    "nc": 0
+   },
+   "applies": 24,
+   "ready": "24 ●, 3 –",
+   "readyYes": "24 of 27",
+   "readyPart": "0 of 27",
+   "readyNo": "0 of 27",
+   "readyNa": "3 of 27",
+   "readyNc": "0 of 27",
+   "readyApplies": "24 of 27",
+   "readyYesOfApplies": "24 of 24",
+   "where": {
+    "yes": "3333, 2233, 2223, 2345, ∞∞∞∞, 2222, 22222, 33333, 234567, 222222, o3, o33, oo, o2222, 333∗, 33∗, 23∗∗, o∗, 33∗23, 22∗22, 22∗∞, of, fff, 222f",
+    "part": "none",
+    "no": "none",
+    "na": "237, 23∞, 22f",
+    "nc": "none"
+   },
+   "byFamily": {
+    "four": {
+     "yes": 6,
+     "part": 0,
+     "no": 0,
+     "na": 0,
+     "nc": 0,
+     "rows": 6
+    },
+    "more": {
+     "yes": 4,
+     "part": 0,
+     "no": 0,
+     "na": 0,
+     "nc": 0,
+     "rows": 4
+    },
+    "three": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 2,
+     "nc": 0,
+     "rows": 2
+    },
+    "handles": {
+     "yes": 4,
+     "part": 0,
+     "no": 0,
+     "na": 0,
+     "nc": 0,
+     "rows": 4
+    },
+    "mirrors": {
+     "yes": 7,
+     "part": 0,
+     "no": 0,
+     "na": 0,
+     "nc": 0,
+     "rows": 7
+    },
+    "funnels": {
+     "yes": 3,
+     "part": 0,
+     "no": 0,
+     "na": 1,
+     "nc": 0,
+     "rows": 4
+    }
+   },
+   "disagreements": [
+    {
+     "item": 1,
+     "what": "234567: simple classes in sight at d",
+     "a": 25,
+     "b": 18
+    },
+    {
+     "item": 3,
+     "what": "o3: simple classes in sight at d",
+     "a": 4,
+     "b": 2
+    },
+    {
+     "item": 5,
+     "what": "23∗∗: simple classes in sight at d",
+     "a": 8,
+     "b": 6
+    },
+    {
+     "item": 13,
+     "what": "234567 d: classes in sight",
+     "a": 25,
+     "b": 18
+    },
+    {
+     "item": 17,
+     "what": "o3 d: classes in sight",
+     "a": 4,
+     "b": 2
+    },
+    {
+     "item": 22,
+     "what": "23∗∗ d: classes in sight",
+     "a": 8,
+     "b": 6
+    }
+   ],
+   "readyDisagreements": "6"
+  },
+  "GP": {
+   "code": "GP",
+   "name": "General position",
+   "group": "placement",
+   "reads": [
+    "placement.gp",
+    "states[].generalPosition"
+   ],
+   "rule": "At most two lines through a point within R = 4.3 (placement.gp, one word a state: \"yes\", \"yes: no crossing\" or \"no (k)\" with k the most lines through a point): yes at d, s1 and s2 ●, at some ◐, at none ○; on 237 and 23∞ the one shape stands for all three; flat 2222 is checked at d only (its s1, s2 not computed); \"nothing in sight\" –.",
+   "detail": "placement.gp",
+   "counts": {
+    "yes": 8,
+    "part": 11,
+    "no": 7,
+    "na": 1,
+    "nc": 0
+   },
+   "applies": 26,
+   "ready": "8 ●, 11 ◐, 7 ○, 1 –",
+   "readyYes": "8 of 27",
+   "readyPart": "11 of 27",
+   "readyNo": "7 of 27",
+   "readyNa": "1 of 27",
+   "readyNc": "0 of 27",
+   "readyApplies": "26 of 27",
+   "readyYesOfApplies": "8 of 26",
+   "where": {
+    "yes": "2345, 234567, 333∗, 33∗, 23∗∗, 33∗23, fff, 222f",
+    "part": "3333, 2223, ∞∞∞∞, 33333, o3, o33, oo, o2222, o∗, 22∗∞, of",
+    "no": "2233, 2222, 22222, 222222, 237, 23∞, 22∗22",
+    "na": "22f",
+    "nc": "none"
+   },
+   "byFamily": {
+    "four": {
+     "yes": 1,
+     "part": 3,
+     "no": 2,
+     "na": 0,
+     "nc": 0,
+     "rows": 6
+    },
+    "more": {
+     "yes": 1,
+     "part": 1,
+     "no": 2,
+     "na": 0,
+     "nc": 0,
+     "rows": 4
+    },
+    "three": {
+     "yes": 0,
+     "part": 0,
+     "no": 2,
+     "na": 0,
+     "nc": 0,
+     "rows": 2
+    },
+    "handles": {
+     "yes": 0,
+     "part": 4,
+     "no": 0,
+     "na": 0,
+     "nc": 0,
+     "rows": 4
+    },
+    "mirrors": {
+     "yes": 4,
+     "part": 2,
+     "no": 1,
+     "na": 0,
+     "nc": 0,
+     "rows": 7
+    },
+    "funnels": {
+     "yes": 2,
+     "part": 1,
+     "no": 0,
+     "na": 1,
+     "nc": 0,
+     "rows": 4
+    }
+   },
+   "disagreements": [
+    {
+     "item": 2,
+     "what": "o33: general position at s1 and s2",
+     "a": "neither",
+     "b": "one"
+    },
+    {
+     "item": 4,
+     "what": "o3: most lines through one point at d",
+     "a": 3,
+     "b": 2
+    },
+    {
+     "item": 7,
+     "what": "23∗∗: most lines through one point at d",
+     "a": 3,
+     "b": 2
+    },
+    {
+     "item": 8,
+     "what": "o∗: general position at s1 and s2",
+     "a": "neither",
+     "b": "both"
+    },
+    {
+     "item": 11,
+     "what": "of: general position at s1 and s2",
+     "a": "neither",
+     "b": "both"
+    },
+    {
+     "item": 16,
+     "what": "o33 s1: general position of the classes in sight",
+     "a": "no",
+     "b": "yes"
+    },
+    {
+     "item": 18,
+     "what": "o3 d: general position of the classes in sight",
+     "a": "no",
+     "b": "yes"
+    },
+    {
+     "item": 23,
+     "what": "23∗∗ d: general position of the classes in sight",
+     "a": "no",
+     "b": "yes"
+    },
+    {
+     "item": 26,
+     "what": "o∗ s1: general position of the classes in sight",
+     "a": "no",
+     "b": "yes"
+    },
+    {
+     "item": 28,
+     "what": "o∗ s2: general position of the classes in sight",
+     "a": "no",
+     "b": "yes"
+    },
+    {
+     "item": 31,
+     "what": "of s1: general position of the classes in sight",
+     "a": "no",
+     "b": "yes"
+    },
+    {
+     "item": 33,
+     "what": "of s2: general position of the classes in sight",
+     "a": "no",
+     "b": "yes"
+    }
+   ],
+   "readyDisagreements": "12"
+  },
+  "P2": {
+   "code": "P2",
+   "name": "One class of each type",
+   "group": "placement",
+   "reads": [
+    "features",
+    "interlacing.cycle",
+    "census"
+   ],
+   "rule": "Four-point spheres only (features: four point features and nothing else), else –. Three lines of the three types through one point, by the census of the classes the page shows (interlacing.cycle, census): never, the bands clear of each other (\"clean\") ●; never, but bands overlapping at some states (\"crowded\", census overlapStates.page) ◐; at every state with the three types in sight ○ (census overlapStates.page against threeColours); at some of them ◐. Flat 2222, which the census leaves out: three lines at each cone point through the cone points, the kagome weave half way between: ◐.",
+   "counts": {
+    "yes": 3,
+    "part": 2,
+    "no": 1,
+    "na": 21,
+    "nc": 0
+   },
+   "applies": 6,
+   "ready": "3 ●, 2 ◐, 1 ○, 21 –",
+   "readyYes": "3 of 27",
+   "readyPart": "2 of 27",
+   "readyNo": "1 of 27",
+   "readyNa": "21 of 27",
+   "readyNc": "0 of 27",
+   "readyApplies": "6 of 27",
+   "readyYesOfApplies": "3 of 6",
+   "where": {
+    "yes": "3333, 2223, ∞∞∞∞",
+    "part": "2345, 2222",
+    "no": "2233",
+    "na": "22222, 33333, 234567, 222222, 237, 23∞, o3, o33, oo, o2222, 333∗, 33∗, 23∗∗, o∗, 33∗23, 22∗22, 22∗∞, 22f, of, fff, 222f",
+    "nc": "none"
+   },
+   "byFamily": {
+    "four": {
+     "yes": 3,
+     "part": 2,
+     "no": 1,
+     "na": 0,
+     "nc": 0,
+     "rows": 6
+    },
+    "more": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 4,
+     "nc": 0,
+     "rows": 4
+    },
+    "three": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 2,
+     "nc": 0,
+     "rows": 2
+    },
+    "handles": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 4,
+     "nc": 0,
+     "rows": 4
+    },
+    "mirrors": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 7,
+     "nc": 0,
+     "rows": 7
+    },
+    "funnels": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 4,
+     "nc": 0,
+     "rows": 4
+    }
+   },
+   "disagreements": [
+    {
+     "item": 35,
+     "what": "2345: least clearance of an inconsistent triple under the cyclic rule",
+     "a": 0.70167,
+     "b": 1.27012
+    },
+    {
+     "item": 36,
+     "what": "3333: least clearance of an inconsistent triple under the cyclic rule",
+     "a": 2.63601,
+     "b": 2.5567
+    }
+   ],
+   "readyDisagreements": "2"
+  },
+  "P3": {
+   "code": "P3",
+   "name": "Two classes",
+   "group": "placement",
+   "reads": [
+    "placement.leastX"
+   ],
+   "rule": "Two simple classes that cross (placement.leastX, their least crossing number, one word a state): a number at d, s1 and s2 ●; at some ◐; \"no two cross\" at every state – (nothing for the way to place); \"loose: …\" – (no simple class; the loose pair is P7's); flat 2222, where neighbours cross twice ●; \"nothing in sight\" –.",
+   "counts": {
+    "yes": 21,
+    "part": 1,
+    "no": 0,
+    "na": 5,
+    "nc": 0
+   },
+   "applies": 22,
+   "ready": "21 ●, 1 ◐, 5 –",
+   "readyYes": "21 of 27",
+   "readyPart": "1 of 27",
+   "readyNo": "0 of 27",
+   "readyNa": "5 of 27",
+   "readyNc": "0 of 27",
+   "readyApplies": "22 of 27",
+   "readyYesOfApplies": "21 of 22",
+   "where": {
+    "yes": "3333, 2233, 2223, 2345, ∞∞∞∞, 2222, 22222, 33333, 234567, 222222, o3, o33, oo, o2222, 333∗, 33∗, 23∗∗, o∗, 22∗22, 22∗∞, of",
+    "part": "222f",
+    "no": "none",
+    "na": "237, 23∞, 33∗23, 22f, fff",
+    "nc": "none"
+   },
+   "byFamily": {
+    "four": {
+     "yes": 6,
+     "part": 0,
+     "no": 0,
+     "na": 0,
+     "nc": 0,
+     "rows": 6
+    },
+    "more": {
+     "yes": 4,
+     "part": 0,
+     "no": 0,
+     "na": 0,
+     "nc": 0,
+     "rows": 4
+    },
+    "three": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 2,
+     "nc": 0,
+     "rows": 2
+    },
+    "handles": {
+     "yes": 4,
+     "part": 0,
+     "no": 0,
+     "na": 0,
+     "nc": 0,
+     "rows": 4
+    },
+    "mirrors": {
+     "yes": 6,
+     "part": 0,
+     "no": 0,
+     "na": 1,
+     "nc": 0,
+     "rows": 7
+    },
+    "funnels": {
+     "yes": 1,
+     "part": 1,
+     "no": 0,
+     "na": 2,
+     "nc": 0,
+     "rows": 4
+    }
+   },
+   "disagreements": [],
+   "readyDisagreements": "0"
+  },
+  "P4": {
+   "code": "P4",
+   "name": "Three neighbours",
+   "group": "placement",
+   "reads": [
+    "features",
+    "hidden.rotations_index",
+    "hidden.passes",
+    "placement.hidden"
+   ],
+   "rule": "The placement table's P4: three neighbours with every crossing on a hidden centre, which needs hidden half turns on four cone points or cusps of one order, or on a handle with one feature (features); elsewhere –. There, a larger group with half turns (hidden.rotations_index above 1 and placement.hidden \"yes: …\", else the tool stops) whose centres the classes were found to pass (hidden.passes) ●; hidden.passes \"not examined\" nc. Flat 2222 ◐: laid half way between, every crossing is on a hidden centre; the page's lines through the cone points meet three at a point (data/facts/flat2222.json). A ttuu sphere (two orders, each at two cone points: 2233) has a hidden half turn that pins two of the six crossings only: ○.",
+   "counts": {
+    "yes": 3,
+    "part": 1,
+    "no": 1,
+    "na": 20,
+    "nc": 2
+   },
+   "applies": 7,
+   "ready": "3 ●, 1 ◐, 1 ○, 20 –, 2 nc",
+   "readyYes": "3 of 27",
+   "readyPart": "1 of 27",
+   "readyNo": "1 of 27",
+   "readyNa": "20 of 27",
+   "readyNc": "2 of 27",
+   "readyApplies": "7 of 27",
+   "readyYesOfApplies": "3 of 7",
+   "where": {
+    "yes": "3333, ∞∞∞∞, o3",
+    "part": "2222",
+    "no": "2233",
+    "na": "2223, 2345, 22222, 33333, 234567, 222222, 237, 23∞, o33, oo, o2222, 333∗, 33∗, 23∗∗, 33∗23, 22∗22, 22∗∞, 22f, fff, 222f",
+    "nc": "o∗, of"
+   },
+   "byFamily": {
+    "four": {
+     "yes": 2,
+     "part": 1,
+     "no": 1,
+     "na": 2,
+     "nc": 0,
+     "rows": 6
+    },
+    "more": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 4,
+     "nc": 0,
+     "rows": 4
+    },
+    "three": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 2,
+     "nc": 0,
+     "rows": 2
+    },
+    "handles": {
+     "yes": 1,
+     "part": 0,
+     "no": 0,
+     "na": 3,
+     "nc": 0,
+     "rows": 4
+    },
+    "mirrors": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 6,
+     "nc": 1,
+     "rows": 7
+    },
+    "funnels": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 3,
+     "nc": 1,
+     "rows": 4
+    }
+   },
+   "disagreements": [],
+   "readyDisagreements": "0"
+  },
+  "P5": {
+   "code": "P5",
+   "name": "Seals and two-ply",
+   "group": "placement",
+   "reads": [
+    "features.orders",
+    "features.mirrors",
+    "placement.seals"
+   ],
+   "rule": "Seals need two cone points of order 2, or one and a mirror (features); without them –. With them, seals in sight at d (placement.seals \"k of n\", k above 0) ●; \"nothing in sight\" –. Seals in sight without the cone points, or none in sight with them, stop the tool.",
+   "counts": {
+    "yes": 10,
+    "part": 0,
+    "no": 0,
+    "na": 17,
+    "nc": 0
+   },
+   "applies": 10,
+   "ready": "10 ●, 17 –",
+   "readyYes": "10 of 27",
+   "readyPart": "0 of 27",
+   "readyNo": "0 of 27",
+   "readyNa": "17 of 27",
+   "readyNc": "0 of 27",
+   "readyApplies": "10 of 27",
+   "readyYesOfApplies": "10 of 10",
+   "where": {
+    "yes": "2233, 2223, 2222, 22222, 222222, o2222, 23∗∗, 22∗22, 22∗∞, 222f",
+    "part": "none",
+    "no": "none",
+    "na": "3333, 2345, ∞∞∞∞, 33333, 234567, 237, 23∞, o3, o33, oo, 333∗, 33∗, o∗, 33∗23, 22f, of, fff",
+    "nc": "none"
+   },
+   "byFamily": {
+    "four": {
+     "yes": 3,
+     "part": 0,
+     "no": 0,
+     "na": 3,
+     "nc": 0,
+     "rows": 6
+    },
+    "more": {
+     "yes": 2,
+     "part": 0,
+     "no": 0,
+     "na": 2,
+     "nc": 0,
+     "rows": 4
+    },
+    "three": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 2,
+     "nc": 0,
+     "rows": 2
+    },
+    "handles": {
+     "yes": 1,
+     "part": 0,
+     "no": 0,
+     "na": 3,
+     "nc": 0,
+     "rows": 4
+    },
+    "mirrors": {
+     "yes": 3,
+     "part": 0,
+     "no": 0,
+     "na": 4,
+     "nc": 0,
+     "rows": 7
+    },
+    "funnels": {
+     "yes": 1,
+     "part": 0,
+     "no": 0,
+     "na": 3,
+     "nc": 0,
+     "rows": 4
+    }
+   },
+   "disagreements": [
+    {
+     "item": 6,
+     "what": "23∗∗: seals at d",
+     "a": 3,
+     "b": 1
+    },
+    {
+     "item": 9,
+     "what": "22∗22: seals at d",
+     "a": 5,
+     "b": 4
+    }
+   ],
+   "readyDisagreements": "2"
+  },
+  "P6": {
+   "code": "P6",
+   "name": "Mirrors as bands",
+   "group": "placement",
+   "reads": [
+    "features.mirrors",
+    "features.corners",
+    "interlacing.characters"
+   ],
+   "rule": "No mirror –. A mirror whose corners all have order 2, or lie at a cusp (∞: no point where bands meet), with the characters' \"the mirror a strand\" (interlacing.characters) ●; a corner of order 3 or more, with the characters' \"no: the mirror's sides would be strands\" ○ (33∗23). Corners and characters that disagree stop the tool.",
+   "counts": {
+    "yes": 6,
+    "part": 0,
+    "no": 1,
+    "na": 20,
+    "nc": 0
+   },
+   "applies": 7,
+   "ready": "6 ●, 1 ○, 20 –",
+   "readyYes": "6 of 27",
+   "readyPart": "0 of 27",
+   "readyNo": "1 of 27",
+   "readyNa": "20 of 27",
+   "readyNc": "0 of 27",
+   "readyApplies": "7 of 27",
+   "readyYesOfApplies": "6 of 7",
+   "where": {
+    "yes": "333∗, 33∗, 23∗∗, o∗, 22∗22, 22∗∞",
+    "part": "none",
+    "no": "33∗23",
+    "na": "3333, 2233, 2223, 2345, ∞∞∞∞, 2222, 22222, 33333, 234567, 222222, 237, 23∞, o3, o33, oo, o2222, 22f, of, fff, 222f",
+    "nc": "none"
+   },
+   "byFamily": {
+    "four": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 6,
+     "nc": 0,
+     "rows": 6
+    },
+    "more": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 4,
+     "nc": 0,
+     "rows": 4
+    },
+    "three": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 2,
+     "nc": 0,
+     "rows": 2
+    },
+    "handles": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 4,
+     "nc": 0,
+     "rows": 4
+    },
+    "mirrors": {
+     "yes": 6,
+     "part": 0,
+     "no": 1,
+     "na": 0,
+     "nc": 0,
+     "rows": 7
+    },
+    "funnels": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 4,
+     "nc": 0,
+     "rows": 4
+    }
+   },
+   "disagreements": [
+    {
+     "item": 10,
+     "what": "22∗22: mirror classes at d",
+     "a": 1,
+     "b": 0
+    }
+   ],
+   "readyDisagreements": "1"
+  },
+  "P7": {
+   "code": "P7",
+   "name": "Triangle groups",
+   "group": "placement",
+   "reads": [
+    "features",
+    "placement.simple"
+   ],
+   "rule": "Triangle groups only: three point features and nothing else (features), where the page shows loose classes (placement.simple \"0 (k loose classes)\") ●; elsewhere –. The two disagreeing stops the tool.",
+   "counts": {
+    "yes": 2,
+    "part": 0,
+    "no": 0,
+    "na": 25,
+    "nc": 0
+   },
+   "applies": 2,
+   "ready": "2 ●, 25 –",
+   "readyYes": "2 of 27",
+   "readyPart": "0 of 27",
+   "readyNo": "0 of 27",
+   "readyNa": "25 of 27",
+   "readyNc": "0 of 27",
+   "readyApplies": "2 of 27",
+   "readyYesOfApplies": "2 of 2",
+   "where": {
+    "yes": "237, 23∞",
+    "part": "none",
+    "no": "none",
+    "na": "3333, 2233, 2223, 2345, ∞∞∞∞, 2222, 22222, 33333, 234567, 222222, o3, o33, oo, o2222, 333∗, 33∗, 23∗∗, o∗, 33∗23, 22∗22, 22∗∞, 22f, of, fff, 222f",
+    "nc": "none"
+   },
+   "byFamily": {
+    "four": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 6,
+     "nc": 0,
+     "rows": 6
+    },
+    "more": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 4,
+     "nc": 0,
+     "rows": 4
+    },
+    "three": {
+     "yes": 2,
+     "part": 0,
+     "no": 0,
+     "na": 0,
+     "nc": 0,
+     "rows": 2
+    },
+    "handles": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 4,
+     "nc": 0,
+     "rows": 4
+    },
+    "mirrors": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 7,
+     "nc": 0,
+     "rows": 7
+    },
+    "funnels": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 4,
+     "nc": 0,
+     "rows": 4
+    }
+   },
+   "disagreements": [],
+   "readyDisagreements": "0"
+  },
+  "I1": {
+   "code": "I1",
+   "name": "Pile (the page)",
+   "group": "interlacing",
+   "reads": [
+    "interlacing.pile"
+   ],
+   "rule": "The page's pile (interlacing.pile): \"yes: …\" ● (an order has no cycle and every motion keeps it); \"nothing to pile\" –.",
+   "detail": "interlacing.pile",
+   "counts": {
+    "yes": 26,
+    "part": 0,
+    "no": 0,
+    "na": 1,
+    "nc": 0
+   },
+   "applies": 26,
+   "ready": "26 ●, 1 –",
+   "readyYes": "26 of 27",
+   "readyPart": "0 of 27",
+   "readyNo": "0 of 27",
+   "readyNa": "1 of 27",
+   "readyNc": "0 of 27",
+   "readyApplies": "26 of 27",
+   "readyYesOfApplies": "26 of 26",
+   "where": {
+    "yes": "3333, 2233, 2223, 2345, ∞∞∞∞, 2222, 22222, 33333, 234567, 222222, 237, 23∞, o3, o33, oo, o2222, 333∗, 33∗, 23∗∗, o∗, 33∗23, 22∗22, 22∗∞, of, fff, 222f",
+    "part": "none",
+    "no": "none",
+    "na": "22f",
+    "nc": "none"
+   },
+   "byFamily": {
+    "four": {
+     "yes": 6,
+     "part": 0,
+     "no": 0,
+     "na": 0,
+     "nc": 0,
+     "rows": 6
+    },
+    "more": {
+     "yes": 4,
+     "part": 0,
+     "no": 0,
+     "na": 0,
+     "nc": 0,
+     "rows": 4
+    },
+    "three": {
+     "yes": 2,
+     "part": 0,
+     "no": 0,
+     "na": 0,
+     "nc": 0,
+     "rows": 2
+    },
+    "handles": {
+     "yes": 4,
+     "part": 0,
+     "no": 0,
+     "na": 0,
+     "nc": 0,
+     "rows": 4
+    },
+    "mirrors": {
+     "yes": 7,
+     "part": 0,
+     "no": 0,
+     "na": 0,
+     "nc": 0,
+     "rows": 7
+    },
+    "funnels": {
+     "yes": 3,
+     "part": 0,
+     "no": 0,
+     "na": 1,
+     "nc": 0,
+     "rows": 4
+    }
+   },
+   "disagreements": [],
+   "readyDisagreements": "0"
+  },
+  "I2": {
+   "code": "I2",
+   "name": "Tiers",
+   "group": "interlacing",
+   "reads": [
+    "interlacing.tiers",
+    "states[].tiersDescend"
+   ],
+   "rule": "Tiers of two (interlacing.tiers, \"laid …\" then what the orbifold makes of it): \"on the orbifold\" or \"no tier crosses itself\" ● (laid, and a picture on the orbifold); \"not on the orbifold\", at every state or at some, ◐ (laid, not a picture on the orbifold there); \"nothing in sight\" –; \"not computed\" nc.",
+   "detail": "interlacing.tiers",
+   "counts": {
+    "yes": 12,
+    "part": 13,
+    "no": 0,
+    "na": 1,
+    "nc": 1
+   },
+   "applies": 26,
+   "ready": "12 ●, 13 ◐, 1 –, 1 nc",
+   "readyYes": "12 of 27",
+   "readyPart": "13 of 27",
+   "readyNo": "0 of 27",
+   "readyNa": "1 of 27",
+   "readyNc": "1 of 27",
+   "readyApplies": "26 of 27",
+   "readyYesOfApplies": "12 of 26",
+   "where": {
+    "yes": "3333, 2345, ∞∞∞∞, 33333, 234567, 237, 23∞, oo, 33∗, 23∗∗, 33∗23, fff",
+    "part": "2233, 2223, 22222, 222222, o3, o33, o2222, 333∗, o∗, 22∗22, 22∗∞, of, 222f",
+    "no": "none",
+    "na": "22f",
+    "nc": "2222"
+   },
+   "byFamily": {
+    "four": {
+     "yes": 3,
+     "part": 2,
+     "no": 0,
+     "na": 0,
+     "nc": 1,
+     "rows": 6
+    },
+    "more": {
+     "yes": 2,
+     "part": 2,
+     "no": 0,
+     "na": 0,
+     "nc": 0,
+     "rows": 4
+    },
+    "three": {
+     "yes": 2,
+     "part": 0,
+     "no": 0,
+     "na": 0,
+     "nc": 0,
+     "rows": 2
+    },
+    "handles": {
+     "yes": 1,
+     "part": 3,
+     "no": 0,
+     "na": 0,
+     "nc": 0,
+     "rows": 4
+    },
+    "mirrors": {
+     "yes": 3,
+     "part": 4,
+     "no": 0,
+     "na": 0,
+     "nc": 0,
+     "rows": 7
+    },
+    "funnels": {
+     "yes": 1,
+     "part": 2,
+     "no": 0,
+     "na": 1,
+     "nc": 0,
+     "rows": 4
+    }
+   },
+   "disagreements": [
+    {
+     "item": 37,
+     "what": "tiers under the sliders",
+     "a": "tiers never jump (at a triple point)",
+     "b": "2223 109, 2233 109, 2345 58, 3333 69, 3344 61, 22222 467, 234567 440, o33 110, oo 163, 23∗∗ 299 steps with a jump"
+    }
+   ],
+   "readyDisagreements": "1"
+  },
+  "I3": {
+   "code": "I3",
+   "name": "Colour cycle",
+   "group": "interlacing",
+   "reads": [
+    "interlacing.cycle",
+    "census"
+   ],
+   "rule": "The census of the colour cycle on four-point spheres (interlacing.cycle, census): \"clean\" ●; \"crowded\" ◐ (bands overlap at some states); \"no: three lines through one point\" ○. Flat 2222 (no census): \"no\" through the cone points, \"yes\" half way between ◐. Elsewhere \"n/a\" –: the cycle of three types is defined on four-point spheres alone. On 22222 and 33333 the words carry the cycle of five features (figures/five-fail.json), another rule, which the section's text reports: – here too; on six point features (234567, 222222) –.",
+   "detail": "interlacing.cycle",
+   "counts": {
+    "yes": 3,
+    "part": 2,
+    "no": 1,
+    "na": 21,
+    "nc": 0
+   },
+   "applies": 6,
+   "ready": "3 ●, 2 ◐, 1 ○, 21 –",
+   "readyYes": "3 of 27",
+   "readyPart": "2 of 27",
+   "readyNo": "1 of 27",
+   "readyNa": "21 of 27",
+   "readyNc": "0 of 27",
+   "readyApplies": "6 of 27",
+   "readyYesOfApplies": "3 of 6",
+   "where": {
+    "yes": "3333, 2223, ∞∞∞∞",
+    "part": "2345, 2222",
+    "no": "2233",
+    "na": "22222, 33333, 234567, 222222, 237, 23∞, o3, o33, oo, o2222, 333∗, 33∗, 23∗∗, o∗, 33∗23, 22∗22, 22∗∞, 22f, of, fff, 222f",
+    "nc": "none"
+   },
+   "byFamily": {
+    "four": {
+     "yes": 3,
+     "part": 2,
+     "no": 1,
+     "na": 0,
+     "nc": 0,
+     "rows": 6
+    },
+    "more": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 4,
+     "nc": 0,
+     "rows": 4
+    },
+    "three": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 2,
+     "nc": 0,
+     "rows": 2
+    },
+    "handles": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 4,
+     "nc": 0,
+     "rows": 4
+    },
+    "mirrors": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 7,
+     "nc": 0,
+     "rows": 7
+    },
+    "funnels": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 4,
+     "nc": 0,
+     "rows": 4
+    }
+   },
+   "disagreements": [
+    {
+     "item": 35,
+     "what": "2345: least clearance of an inconsistent triple under the cyclic rule",
+     "a": 0.70167,
+     "b": 1.27012
+    },
+    {
+     "item": 36,
+     "what": "3333: least clearance of an inconsistent triple under the cyclic rule",
+     "a": 2.63601,
+     "b": 2.5567
+    }
+   ],
+   "readyDisagreements": "2"
+  },
+  "I4": {
+   "code": "I4",
+   "name": "By direction",
+   "group": "interlacing",
+   "reads": [
+    "interlacing.direction",
+    "states[].crossings",
+    "states[].rules.direction"
+   ],
+   "rule": "The rule by direction (interlacing.direction): \"laid at all n states\" or \"laid at d, s1, s2\" ●, with \"turned over by reflections\" ◐ (laid, not a picture on the orbifold); laid at one or two of d, s1, s2 ◐; \"fails at n of m states\" ◐ for n below m, ○ for n = m; \"fails at <states>\" ◐ where states[].rules.direction is laid at another state (applies, nothing within; the words then say \"laid at\" those), else ○; \"n/a: fewer than two two-sided classes\" –, and \"no crossing\" – where no two bands cross at d, s1 or s2 (states[].crossings: 33∗23); \"nothing in sight\" –; \"not computed\" nc.",
+   "detail": "interlacing.direction",
+   "counts": {
+    "yes": 1,
+    "part": 7,
+    "no": 1,
+    "na": 17,
+    "nc": 1
+   },
+   "applies": 10,
+   "ready": "1 ●, 7 ◐, 1 ○, 17 –, 1 nc",
+   "readyYes": "1 of 27",
+   "readyPart": "7 of 27",
+   "readyNo": "1 of 27",
+   "readyNa": "17 of 27",
+   "readyNc": "1 of 27",
+   "readyApplies": "10 of 27",
+   "readyYesOfApplies": "1 of 10",
+   "where": {
+    "yes": "2345",
+    "part": "3333, 2233, ∞∞∞∞, 234567, 222222, 333∗, 23∗∗",
+    "no": "33333",
+    "na": "2223, 22222, 237, 23∞, o3, o33, oo, o2222, 33∗, o∗, 33∗23, 22∗22, 22∗∞, 22f, of, fff, 222f",
+    "nc": "2222"
+   },
+   "byFamily": {
+    "four": {
+     "yes": 1,
+     "part": 3,
+     "no": 0,
+     "na": 1,
+     "nc": 1,
+     "rows": 6
+    },
+    "more": {
+     "yes": 0,
+     "part": 2,
+     "no": 1,
+     "na": 1,
+     "nc": 0,
+     "rows": 4
+    },
+    "three": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 2,
+     "nc": 0,
+     "rows": 2
+    },
+    "handles": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 4,
+     "nc": 0,
+     "rows": 4
+    },
+    "mirrors": {
+     "yes": 0,
+     "part": 2,
+     "no": 0,
+     "na": 5,
+     "nc": 0,
+     "rows": 7
+    },
+    "funnels": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 4,
+     "nc": 0,
+     "rows": 4
+    }
+   },
+   "disagreements": [],
+   "readyDisagreements": "0"
+  },
+  "I5-sight": {
+   "code": "I5",
+   "sub": "everything in sight",
+   "name": "Alternating (rule R)",
+   "group": "interlacing",
+   "reads": [
+    "interlacing.all",
+    "states[].family.descends",
+    "states[].generalPosition"
+   ],
+   "rule": "Everything in sight alternating (interlacing.all, one word a state: \"yes\" it descends, \"no\" it does not, \"undefined\" three lines meet, \"no crossing\"): yes at every state with a crossing ●, but ◐ where the sweep finds bands overlapping (\"overlaps at n of m states\"); yes at some ◐; at none ○ (no or undefined). Flat 2222: \"undefined\" through the cone points, \"yes\" half way between (at the tetrahedral shape) ◐. No crossing at any state, or \"nothing in sight\", –.",
+   "detail": "interlacing.all",
+   "counts": {
+    "yes": 3,
+    "part": 11,
+    "no": 10,
+    "na": 3,
+    "nc": 0
+   },
+   "applies": 24,
+   "ready": "3 ●, 11 ◐, 10 ○, 3 –",
+   "readyYes": "3 of 27",
+   "readyPart": "11 of 27",
+   "readyNo": "10 of 27",
+   "readyNa": "3 of 27",
+   "readyNc": "0 of 27",
+   "readyApplies": "24 of 27",
+   "readyYesOfApplies": "3 of 24",
+   "where": {
+    "yes": "333∗, 33∗, 222f",
+    "part": "3333, 2223, 2345, ∞∞∞∞, 2222, 33333, 234567, o33, oo, o∗, of",
+    "no": "2233, 22222, 222222, 237, 23∞, o3, o2222, 23∗∗, 22∗22, 22∗∞",
+    "na": "33∗23, 22f, fff",
+    "nc": "none"
+   },
+   "byFamily": {
+    "four": {
+     "yes": 0,
+     "part": 5,
+     "no": 1,
+     "na": 0,
+     "nc": 0,
+     "rows": 6
+    },
+    "more": {
+     "yes": 0,
+     "part": 2,
+     "no": 2,
+     "na": 0,
+     "nc": 0,
+     "rows": 4
+    },
+    "three": {
+     "yes": 0,
+     "part": 0,
+     "no": 2,
+     "na": 0,
+     "nc": 0,
+     "rows": 2
+    },
+    "handles": {
+     "yes": 0,
+     "part": 2,
+     "no": 2,
+     "na": 0,
+     "nc": 0,
+     "rows": 4
+    },
+    "mirrors": {
+     "yes": 2,
+     "part": 1,
+     "no": 3,
+     "na": 1,
+     "nc": 0,
+     "rows": 7
+    },
+    "funnels": {
+     "yes": 1,
+     "part": 1,
+     "no": 0,
+     "na": 2,
+     "nc": 0,
+     "rows": 4
+    }
+   },
+   "disagreements": [
+    {
+     "item": 2,
+     "what": "o33: general position at s1 and s2",
+     "a": "neither",
+     "b": "one"
+    },
+    {
+     "item": 4,
+     "what": "o3: most lines through one point at d",
+     "a": 3,
+     "b": 2
+    },
+    {
+     "item": 7,
+     "what": "23∗∗: most lines through one point at d",
+     "a": 3,
+     "b": 2
+    },
+    {
+     "item": 8,
+     "what": "o∗: general position at s1 and s2",
+     "a": "neither",
+     "b": "both"
+    },
+    {
+     "item": 11,
+     "what": "of: general position at s1 and s2",
+     "a": "neither",
+     "b": "both"
+    },
+    {
+     "item": 16,
+     "what": "o33 s1: general position of the classes in sight",
+     "a": "no",
+     "b": "yes"
+    },
+    {
+     "item": 18,
+     "what": "o3 d: general position of the classes in sight",
+     "a": "no",
+     "b": "yes"
+    },
+    {
+     "item": 23,
+     "what": "23∗∗ d: general position of the classes in sight",
+     "a": "no",
+     "b": "yes"
+    },
+    {
+     "item": 26,
+     "what": "o∗ s1: general position of the classes in sight",
+     "a": "no",
+     "b": "yes"
+    },
+    {
+     "item": 28,
+     "what": "o∗ s2: general position of the classes in sight",
+     "a": "no",
+     "b": "yes"
+    },
+    {
+     "item": 31,
+     "what": "of s1: general position of the classes in sight",
+     "a": "no",
+     "b": "yes"
+    },
+    {
+     "item": 33,
+     "what": "of s2: general position of the classes in sight",
+     "a": "no",
+     "b": "yes"
+    },
+    {
+     "item": 39,
+     "what": "o33: everything in sight alternating, a picture on the orbifold",
+     "a": "no at its three states (6, 4, 4 classes in sight)",
+     "b": "undefined at d, s2; yes at s1 (6, 3, 4 classes in sight)"
+    }
+   ],
+   "readyDisagreements": "13"
+  },
+  "I5-orbifold": {
+   "code": "I5",
+   "sub": "some weave on the orbifold",
+   "name": "Alternating (rule R)",
+   "group": "interlacing",
+   "reads": [
+    "interlacing.characters",
+    "characters.trivial_alt"
+   ],
+   "rule": "Whether some alternating weave lies on the orbifold, by the sidedness characters (interlacing.characters, characters.trivial_alt): \"yes\" (A) ●; \"only with …\" (B2, B4, O) ◐; \"no\" (N) ○; \"not computed\" nc.",
+   "detail": "interlacing.characters",
+   "counts": {
+    "yes": 26,
+    "part": 0,
+    "no": 1,
+    "na": 0,
+    "nc": 0
+   },
+   "applies": 27,
+   "ready": "26 ●, 1 ○",
+   "readyYes": "26 of 27",
+   "readyPart": "0 of 27",
+   "readyNo": "1 of 27",
+   "readyNa": "0 of 27",
+   "readyNc": "0 of 27",
+   "readyApplies": "27 of 27",
+   "readyYesOfApplies": "26 of 27",
+   "where": {
+    "yes": "3333, 2233, 2223, 2345, ∞∞∞∞, 2222, 22222, 33333, 234567, 222222, 237, 23∞, o3, o33, oo, o2222, 333∗, 33∗, 23∗∗, o∗, 22∗22, 22∗∞, 22f, of, fff, 222f",
+    "part": "none",
+    "no": "33∗23",
+    "na": "none",
+    "nc": "none"
+   },
+   "byFamily": {
+    "four": {
+     "yes": 6,
+     "part": 0,
+     "no": 0,
+     "na": 0,
+     "nc": 0,
+     "rows": 6
+    },
+    "more": {
+     "yes": 4,
+     "part": 0,
+     "no": 0,
+     "na": 0,
+     "nc": 0,
+     "rows": 4
+    },
+    "three": {
+     "yes": 2,
+     "part": 0,
+     "no": 0,
+     "na": 0,
+     "nc": 0,
+     "rows": 2
+    },
+    "handles": {
+     "yes": 4,
+     "part": 0,
+     "no": 0,
+     "na": 0,
+     "nc": 0,
+     "rows": 4
+    },
+    "mirrors": {
+     "yes": 6,
+     "part": 0,
+     "no": 1,
+     "na": 0,
+     "nc": 0,
+     "rows": 7
+    },
+    "funnels": {
+     "yes": 4,
+     "part": 0,
+     "no": 0,
+     "na": 0,
+     "nc": 0,
+     "rows": 4
+    }
+   },
+   "disagreements": [],
+   "readyDisagreements": "0"
+  },
+  "I6": {
+   "code": "I6",
+   "name": "Cloth and binder",
+   "group": "interlacing",
+   "reads": [
+    "features",
+    "sweep.binder0",
+    "sweep.binder1",
+    "sweep.binder2"
+   ],
+   "rule": "Four-point spheres with at most two cone points of order 2 (features), else –; with two, the binder must be the type of their seal. Over the sliders' grid (sweep.binder0 with PQ|RS the binder, binder1 PR|QS, binder2 PS|QR: the states where the rule fails, of those where it applies): a binder allowed that fails at no state ●; every one allowed failing at some states ◐; at every state ○; not swept nc.",
+   "counts": {
+    "yes": 0,
+    "part": 3,
+    "no": 0,
+    "na": 23,
+    "nc": 1
+   },
+   "applies": 4,
+   "ready": "3 ◐, 23 –, 1 nc",
+   "readyYes": "0 of 27",
+   "readyPart": "3 of 27",
+   "readyNo": "0 of 27",
+   "readyNa": "23 of 27",
+   "readyNc": "1 of 27",
+   "readyApplies": "4 of 27",
+   "readyYesOfApplies": "0 of 4",
+   "where": {
+    "yes": "none",
+    "part": "3333, 2233, 2345",
+    "no": "none",
+    "na": "2223, 2222, 22222, 33333, 234567, 222222, 237, 23∞, o3, o33, oo, o2222, 333∗, 33∗, 23∗∗, o∗, 33∗23, 22∗22, 22∗∞, 22f, of, fff, 222f",
+    "nc": "∞∞∞∞"
+   },
+   "byFamily": {
+    "four": {
+     "yes": 0,
+     "part": 3,
+     "no": 0,
+     "na": 2,
+     "nc": 1,
+     "rows": 6
+    },
+    "more": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 4,
+     "nc": 0,
+     "rows": 4
+    },
+    "three": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 2,
+     "nc": 0,
+     "rows": 2
+    },
+    "handles": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 4,
+     "nc": 0,
+     "rows": 4
+    },
+    "mirrors": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 7,
+     "nc": 0,
+     "rows": 7
+    },
+    "funnels": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 4,
+     "nc": 0,
+     "rows": 4
+    }
+   },
+   "disagreements": [],
+   "readyDisagreements": "0"
+  },
+  "I7": {
+   "code": "I7",
+   "name": "Woven pair",
+   "group": "interlacing",
+   "reads": [
+    "interlacing.two",
+    "states[].shortestPair.descends",
+    "states[].rules.wovenPair"
+   ],
+   "rule": "The two shortest classes that cross, alternating (interlacing.two): \"yes\" ● (it descends; on 333∗ \"yes, not by descent\": the shadow is not connected, and the weave lies on the orbifold all the same); \"no\" ◐: laid (states[].rules.wovenPair: nothing within), but the shortest two cross once and it does not descend, so it is no picture on the orbifold; \"at <states>\" ◐; \"no two cross\" or \"nothing in sight\" –. Flat 2222: \"yes\" half way between (at the square shape), not computed through the cone points ◐.",
+   "detail": "interlacing.two",
+   "counts": {
+    "yes": 9,
+    "part": 15,
+    "no": 0,
+    "na": 3,
+    "nc": 0
+   },
+   "applies": 24,
+   "ready": "9 ●, 15 ◐, 3 –",
+   "readyYes": "9 of 27",
+   "readyPart": "15 of 27",
+   "readyNo": "0 of 27",
+   "readyNa": "3 of 27",
+   "readyNc": "0 of 27",
+   "readyApplies": "24 of 27",
+   "readyYesOfApplies": "9 of 24",
+   "where": {
+    "yes": "3333, 2345, ∞∞∞∞, 33333, 234567, 237, 23∞, 333∗, 33∗",
+    "part": "2233, 2223, 2222, 22222, 222222, o3, o33, oo, o2222, 23∗∗, o∗, 22∗22, 22∗∞, of, 222f",
+    "no": "none",
+    "na": "33∗23, 22f, fff",
+    "nc": "none"
+   },
+   "byFamily": {
+    "four": {
+     "yes": 3,
+     "part": 3,
+     "no": 0,
+     "na": 0,
+     "nc": 0,
+     "rows": 6
+    },
+    "more": {
+     "yes": 2,
+     "part": 2,
+     "no": 0,
+     "na": 0,
+     "nc": 0,
+     "rows": 4
+    },
+    "three": {
+     "yes": 2,
+     "part": 0,
+     "no": 0,
+     "na": 0,
+     "nc": 0,
+     "rows": 2
+    },
+    "handles": {
+     "yes": 0,
+     "part": 4,
+     "no": 0,
+     "na": 0,
+     "nc": 0,
+     "rows": 4
+    },
+    "mirrors": {
+     "yes": 2,
+     "part": 4,
+     "no": 0,
+     "na": 1,
+     "nc": 0,
+     "rows": 7
+    },
+    "funnels": {
+     "yes": 0,
+     "part": 2,
+     "no": 0,
+     "na": 2,
+     "nc": 0,
+     "rows": 4
+    }
+   },
+   "disagreements": [
+    {
+     "item": 38,
+     "what": "wovenPair under the sliders",
+     "a": "two classes never jump (at a triple point)",
+     "b": "2223 109, 2233 105, 2345 58, 3333 69, 3344 59, 22222 315, 234567 132, o33 79, oo 190, 23∗∗ 224 steps with a jump"
+    }
+   ],
+   "readyDisagreements": "1"
+  },
+  "C1": {
+   "code": "C1",
+   "name": "What the band parts (the page's rule)",
+   "group": "colour",
+   "reads": [
+    "interlacing.types",
+    "features",
+    "states[].throughHandles"
+   ],
+   "rule": "Types against the page's 8 hues, on spheres with four point features or more and nothing else (interlacing.types \"n possible; …\"): every type its own hue ●; \"h hues shared\" ◐, with the number of types n beside it (10 or 25: more than 8). Bands through handles are C1's too, typed by the waists they cross (2^g − 1 sets for g handles: 1, or 3 on oo, within the 8 hues): with a band through a handle in sight at d, s1 and s2 (states[].throughHandles) and the words' \"through the handle: k sets of waists\" ●. Where the words give no number possible and no band runs through a handle (the triangle groups; mirrors and funnels without a handle) the page colours other kinds of band (C3, C7): –; \"none in sight\" –.",
+   "detail": "interlacing.types",
+   "counts": {
+    "yes": 12,
+    "part": 4,
+    "no": 0,
+    "na": 11,
+    "nc": 0
+   },
+   "applies": 16,
+   "ready": "12 ●, 4 ◐, 11 –",
+   "readyYes": "12 of 27",
+   "readyPart": "4 of 27",
+   "readyNo": "0 of 27",
+   "readyNa": "11 of 27",
+   "readyNc": "0 of 27",
+   "readyApplies": "16 of 27",
+   "readyYesOfApplies": "12 of 16",
+   "where": {
+    "yes": "3333, 2233, 2223, 2345, ∞∞∞∞, 2222, o3, o33, oo, o2222, o∗, of",
+    "part": "22222, 33333, 234567, 222222",
+    "no": "none",
+    "na": "237, 23∞, 333∗, 33∗, 23∗∗, 33∗23, 22∗22, 22∗∞, 22f, fff, 222f",
+    "nc": "none"
+   },
+   "byFamily": {
+    "four": {
+     "yes": 6,
+     "part": 0,
+     "no": 0,
+     "na": 0,
+     "nc": 0,
+     "rows": 6
+    },
+    "more": {
+     "yes": 0,
+     "part": 4,
+     "no": 0,
+     "na": 0,
+     "nc": 0,
+     "rows": 4
+    },
+    "three": {
+     "yes": 0,
+     "part": 0,
+     "no": 0,
+     "na": 2,
+     "nc": 0,
+     "rows": 2
+    },
+    "handles": {
+     "yes": 4,
+     "part": 0,
+     "no": 0,
+     "na": 0,
+     "nc": 0,
+     "rows": 4
+    },
+    "mirrors": {
+     "yes": 1,
+     "part": 0,
+     "no": 0,
+     "na": 6,
+     "nc": 0,
+     "rows": 7
+    },
+    "funnels": {
+     "yes": 1,
+     "part": 0,
+     "no": 0,
+     "na": 3,
+     "nc": 0,
+     "rows": 4
+    }
+   },
+   "disagreements": [],
+   "readyDisagreements": "0"
+  }
+ },
+ "totals": {
+  "yes": 169,
+  "part": 70,
+  "no": 23,
+  "na": 192,
+  "nc": 5
+ },
+ "disagreements": "avail.json keeps both values of each (disagreements[item - 1]: what, a and b with their sources); each column lists those about what it reads (a, b: the two values), and its mark follows tools/availability.mjs",
+ "disagreementsElsewhere": {
+  "items": [
+   12,
+   14,
+   15,
+   19,
+   20,
+   21,
+   24,
+   25,
+   27,
+   29,
+   30,
+   32,
+   34
+  ],
+  "why": "classes in sight at s1 or s2, which no mark here reads; hidden half turns at a default state alone, which P4 does not read (it is marked by what the group has)"
+ },
+ "notes": [],
+ "cells": [
+  {
+   "sig": "3333",
+   "text": "3333",
+   "family": "four",
+   "chip": true,
+   "flat": false,
+   "marks": {
+    "P1": "yes",
+    "GP": "part",
+    "P2": "yes",
+    "P3": "yes",
+    "P4": "yes",
+    "P5": "na",
+    "P6": "na",
+    "P7": "na",
+    "I1": "yes",
+    "I2": "yes",
+    "I3": "yes",
+    "I4": "part",
+    "I5-sight": "part",
+    "I5-orbifold": "yes",
+    "I6": "part",
+    "I7": "yes",
+    "C1": "yes"
+   },
+   "why": {
+    "P1": "4 simple classes in sight at d",
+    "GP": "d no, s1 yes, s2 yes",
+    "P2": "three types never through one point, the bands clear",
+    "P3": "two cross at d, s1, s2",
+    "P4": "hidden half turns (index 4): every crossing of the three on a hidden centre",
+    "P5": "not two cone points of order 2, nor one and a mirror",
+    "P6": "no mirror",
+    "P7": "not a triangle group",
+    "I1": "laid",
+    "I2": "laid, on the orbifold",
+    "I3": "clean",
+    "I4": "fails at 125 of 302 states",
+    "I5-sight": "d undefined, s1 yes, s2 yes",
+    "I5-orbifold": "some alternating weave lies on the orbifold",
+    "I6": "fewest failing: 77 of 775 states, with PS|QR the binder",
+    "I7": "descends",
+    "C1": "3 types, each its own hue"
+   }
+  },
+  {
+   "sig": "2233",
+   "text": "2233",
+   "family": "four",
+   "chip": false,
+   "flat": false,
+   "marks": {
+    "P1": "yes",
+    "GP": "no",
+    "P2": "no",
+    "P3": "yes",
+    "P4": "no",
+    "P5": "yes",
+    "P6": "na",
+    "P7": "na",
+    "I1": "yes",
+    "I2": "part",
+    "I3": "no",
+    "I4": "part",
+    "I5-sight": "no",
+    "I5-orbifold": "yes",
+    "I6": "part",
+    "I7": "part",
+    "C1": "yes"
+   },
+   "why": {
+    "P1": "4 simple classes in sight at d",
+    "GP": "d no, s1 no, s2 no",
+    "P2": "at every state with the three types in sight (1268 of 3111, 40.8%)",
+    "P3": "two cross at d, s1, s2",
+    "P4": "ttuu: its hidden half turn pins two of the six crossings only",
+    "P5": "1 of 4 classes in sight are seals",
+    "P6": "no mirror",
+    "P7": "not a triangle group",
+    "I1": "laid",
+    "I2": "laid, not on the orbifold",
+    "I3": "three lines through one point",
+    "I4": "fails at 87 of 321 states",
+    "I5-sight": "d undefined, s1 undefined, s2 undefined",
+    "I5-orbifold": "some alternating weave lies on the orbifold",
+    "I6": "fewest failing: 87 of 775 states, with PQ|RS the binder (the type of the seal)",
+    "I7": "laid; the shortest two cross once and it does not descend: no picture on the orbifold",
+    "C1": "3 types, each its own hue"
+   }
+  },
+  {
+   "sig": "2223",
+   "text": "2223",
+   "family": "four",
+   "chip": true,
+   "flat": false,
+   "marks": {
+    "P1": "yes",
+    "GP": "part",
+    "P2": "yes",
+    "P3": "yes",
+    "P4": "na",
+    "P5": "yes",
+    "P6": "na",
+    "P7": "na",
+    "I1": "yes",
+    "I2": "part",
+    "I3": "yes",
+    "I4": "na",
+    "I5-sight": "part",
+    "I5-orbifold": "yes",
+    "I6": "na",
+    "I7": "part",
+    "C1": "yes"
+   },
+   "why": {
+    "P1": "4 simple classes in sight at d",
+    "GP": "d no, s1 yes, s2 yes",
+    "P2": "three types never through one point, the bands clear",
+    "P3": "two cross at d, s1, s2",
+    "P4": "not four point features of one order, nor a handle with one feature",
+    "P5": "4 of 4 classes in sight are seals",
+    "P6": "no mirror",
+    "P7": "not a triangle group",
+    "I1": "laid",
+    "I2": "laid, not on the orbifold",
+    "I3": "clean",
+    "I4": "fewer than two two-sided classes",
+    "I5-sight": "d undefined, s1 yes, s2 yes",
+    "I5-orbifold": "some alternating weave lies on the orbifold",
+    "I6": "3 cone points of order 2: more than one type is a seal, and a seal's type must be the binder",
+    "I7": "laid; the shortest two cross once and it does not descend: no picture on the orbifold",
+    "C1": "3 types, each its own hue"
+   }
+  },
+  {
+   "sig": "2345",
+   "text": "2345",
+   "family": "four",
+   "chip": true,
+   "flat": false,
+   "marks": {
+    "P1": "yes",
+    "GP": "yes",
+    "P2": "part",
+    "P3": "yes",
+    "P4": "na",
+    "P5": "na",
+    "P6": "na",
+    "P7": "na",
+    "I1": "yes",
+    "I2": "yes",
+    "I3": "part",
+    "I4": "yes",
+    "I5-sight": "part",
+    "I5-orbifold": "yes",
+    "I6": "part",
+    "I7": "yes",
+    "C1": "yes"
+   },
+   "why": {
+    "P1": "4 simple classes in sight at d",
+    "GP": "d yes, s1 yes, s2 yes",
+    "P2": "three types never through one point, but bands overlap at 4 of 3111 states",
+    "P3": "two cross at d, s1, s2",
+    "P4": "not four point features of one order, nor a handle with one feature",
+    "P5": "not two cone points of order 2, nor one and a mirror",
+    "P6": "no mirror",
+    "P7": "not a triangle group",
+    "I1": "laid",
+    "I2": "laid, on the orbifold",
+    "I3": "crowded at 4 of 3111 states",
+    "I4": "laid at every state",
+    "I5-sight": "yes at every state; overlaps at 88 of 775 states",
+    "I5-orbifold": "some alternating weave lies on the orbifold",
+    "I6": "fewest failing: 44 of 775 states, with PQ|RS the binder",
+    "I7": "descends",
+    "C1": "3 types, each its own hue"
+   }
+  },
+  {
+   "sig": "iiii",
+   "text": "∞∞∞∞",
+   "family": "four",
+   "chip": true,
+   "flat": false,
+   "marks": {
+    "P1": "yes",
+    "GP": "part",
+    "P2": "yes",
+    "P3": "yes",
+    "P4": "yes",
+    "P5": "na",
+    "P6": "na",
+    "P7": "na",
+    "I1": "yes",
+    "I2": "yes",
+    "I3": "yes",
+    "I4": "part",
+    "I5-sight": "part",
+    "I5-orbifold": "yes",
+    "I6": "nc",
+    "I7": "yes",
+    "C1": "yes"
+   },
+   "why": {
+    "P1": "4 simple classes in sight at d",
+    "GP": "d no, s1 yes, s2 yes",
+    "P2": "three types never through one point, the bands clear",
+    "P3": "two cross at d, s1, s2",
+    "P4": "hidden half turns (index 4): every crossing of the three on a hidden centre",
+    "P5": "not two cone points of order 2, nor one and a mirror",
+    "P6": "no mirror",
+    "P7": "not a triangle group",
+    "I1": "laid",
+    "I2": "laid, on the orbifold",
+    "I3": "clean",
+    "I4": "fails at d, laid at s1, s2",
+    "I5-sight": "d undefined, s1 yes, s2 yes",
+    "I5-orbifold": "some alternating weave lies on the orbifold",
+    "I6": "not swept over the sliders",
+    "I7": "descends",
+    "C1": "3 types, each its own hue"
+   }
+  },
+  {
+   "sig": "2222",
+   "text": "2222",
+   "family": "four",
+   "chip": true,
+   "flat": true,
+   "marks": {
+    "P1": "yes",
+    "GP": "no",
+    "P2": "part",
+    "P3": "yes",
+    "P4": "part",
+    "P5": "yes",
+    "P6": "na",
+    "P7": "na",
+    "I1": "yes",
+    "I2": "nc",
+    "I3": "part",
+    "I4": "nc",
+    "I5-sight": "part",
+    "I5-orbifold": "yes",
+    "I6": "na",
+    "I7": "part",
+    "C1": "yes"
+   },
+   "why": {
+    "P1": "4 simple classes in sight at d",
+    "GP": "d no, s1 nc, s2 nc",
+    "P2": "flat: no through the cone points, yes half way between",
+    "P3": "flat: neighbours cross twice",
+    "P4": "flat: every crossing on a hidden centre half way between; three lines at each cone point through them",
+    "P5": "4 of 4 classes in sight are seals",
+    "P6": "no mirror",
+    "P7": "not a triangle group",
+    "I1": "laid",
+    "I2": "not computed",
+    "I3": "flat: no through the cone points, yes half way between",
+    "I4": "not computed",
+    "I5-sight": "flat: undefined through the cone points, yes half way between",
+    "I5-orbifold": "some alternating weave lies on the orbifold",
+    "I6": "4 cone points of order 2: more than one type is a seal, and a seal's type must be the binder",
+    "I7": "flat: yes half way between, not computed through the cone points",
+    "C1": "3 types, each its own hue"
+   }
+  },
+  {
+   "sig": "22222",
+   "text": "22222",
+   "family": "more",
+   "chip": true,
+   "flat": false,
+   "marks": {
+    "P1": "yes",
+    "GP": "no",
+    "P2": "na",
+    "P3": "yes",
+    "P4": "na",
+    "P5": "yes",
+    "P6": "na",
+    "P7": "na",
+    "I1": "yes",
+    "I2": "part",
+    "I3": "na",
+    "I4": "na",
+    "I5-sight": "no",
+    "I5-orbifold": "yes",
+    "I6": "na",
+    "I7": "part",
+    "C1": "part"
+   },
+   "why": {
+    "P1": "15 simple classes in sight at d",
+    "GP": "d no, s1 no, s2 no",
+    "P2": "not a four-point sphere",
+    "P3": "two cross at d, s1, s2",
+    "P4": "not four point features of one order, nor a handle with one feature",
+    "P5": "15 of 15 classes in sight are seals",
+    "P6": "no mirror",
+    "P7": "not a triangle group",
+    "I1": "laid",
+    "I2": "laid, not on the orbifold",
+    "I3": "not a four-point sphere: the cycle of five features is another rule (the section's text)",
+    "I4": "fewer than two two-sided classes",
+    "I5-sight": "d undefined, s1 undefined, s2 undefined",
+    "I5-orbifold": "some alternating weave lies on the orbifold",
+    "I6": "not a four-point sphere",
+    "I7": "laid; the shortest two cross once and it does not descend: no picture on the orbifold",
+    "C1": "10 types; 2 hues shared at d"
+   },
+   "counts": {
+    "C1": "10"
+   }
+  },
+  {
+   "sig": "33333",
+   "text": "33333",
+   "family": "more",
+   "chip": true,
+   "flat": false,
+   "marks": {
+    "P1": "yes",
+    "GP": "part",
+    "P2": "na",
+    "P3": "yes",
+    "P4": "na",
+    "P5": "na",
+    "P6": "na",
+    "P7": "na",
+    "I1": "yes",
+    "I2": "yes",
+    "I3": "na",
+    "I4": "no",
+    "I5-sight": "part",
+    "I5-orbifold": "yes",
+    "I6": "na",
+    "I7": "yes",
+    "C1": "part"
+   },
+   "why": {
+    "P1": "15 simple classes in sight at d",
+    "GP": "d no, s1 yes, s2 yes",
+    "P2": "not a four-point sphere",
+    "P3": "two cross at d, s1, s2",
+    "P4": "not four point features of one order, nor a handle with one feature",
+    "P5": "not two cone points of order 2, nor one and a mirror",
+    "P6": "no mirror",
+    "P7": "not a triangle group",
+    "I1": "laid",
+    "I2": "laid, on the orbifold",
+    "I3": "not a four-point sphere: the cycle of five features is another rule (the section's text)",
+    "I4": "fails at d, s1, s2",
+    "I5-sight": "d undefined, s1 yes, s2 yes",
+    "I5-orbifold": "some alternating weave lies on the orbifold",
+    "I6": "not a four-point sphere",
+    "I7": "descends",
+    "C1": "10 types; 2 hues shared at d"
+   },
+   "counts": {
+    "C1": "10"
+   }
+  },
+  {
+   "sig": "234567",
+   "text": "234567",
+   "family": "more",
+   "chip": true,
+   "flat": false,
+   "marks": {
+    "P1": "yes",
+    "GP": "yes",
+    "P2": "na",
+    "P3": "yes",
+    "P4": "na",
+    "P5": "na",
+    "P6": "na",
+    "P7": "na",
+    "I1": "yes",
+    "I2": "yes",
+    "I3": "na",
+    "I4": "part",
+    "I5-sight": "part",
+    "I5-orbifold": "yes",
+    "I6": "na",
+    "I7": "yes",
+    "C1": "part"
+   },
+   "why": {
+    "P1": "18 simple classes in sight at d",
+    "GP": "d yes, s1 yes, s2 yes",
+    "P2": "not a four-point sphere",
+    "P3": "two cross at d, s1, s2",
+    "P4": "not four point features of one order, nor a handle with one feature",
+    "P5": "not two cone points of order 2, nor one and a mirror",
+    "P6": "no mirror",
+    "P7": "not a triangle group",
+    "I1": "laid",
+    "I2": "laid, on the orbifold",
+    "I3": "not a four-point sphere",
+    "I4": "fails at 188 of 393 states",
+    "I5-sight": "yes at every state; overlaps at 225 of 775 states",
+    "I5-orbifold": "some alternating weave lies on the orbifold",
+    "I6": "not a four-point sphere",
+    "I7": "descends",
+    "C1": "25 types; 5 hues shared at d"
+   },
+   "counts": {
+    "C1": "25"
+   }
+  },
+  {
+   "sig": "222222",
+   "text": "222222",
+   "family": "more",
+   "chip": true,
+   "flat": false,
+   "marks": {
+    "P1": "yes",
+    "GP": "no",
+    "P2": "na",
+    "P3": "yes",
+    "P4": "na",
+    "P5": "yes",
+    "P6": "na",
+    "P7": "na",
+    "I1": "yes",
+    "I2": "part",
+    "I3": "na",
+    "I4": "part",
+    "I5-sight": "no",
+    "I5-orbifold": "yes",
+    "I6": "na",
+    "I7": "part",
+    "C1": "part"
+   },
+   "why": {
+    "P1": "27 simple classes in sight at d",
+    "GP": "d no, s1 no, s2 no",
+    "P2": "not a four-point sphere",
+    "P3": "two cross at d, s1, s2",
+    "P4": "not four point features of one order, nor a handle with one feature",
+    "P5": "24 of 27 classes in sight are seals",
+    "P6": "no mirror",
+    "P7": "not a triangle group",
+    "I1": "laid",
+    "I2": "laid, not on the orbifold",
+    "I3": "not a four-point sphere: six point features",
+    "I4": "fails at d, s1, laid at s2",
+    "I5-sight": "d undefined, s1 undefined, s2 undefined",
+    "I5-orbifold": "some alternating weave lies on the orbifold",
+    "I6": "not a four-point sphere",
+    "I7": "laid; the shortest two cross once and it does not descend: no picture on the orbifold",
+    "C1": "25 types; 8 hues shared at d"
+   },
+   "counts": {
+    "C1": "25"
+   }
+  },
+  {
+   "sig": "237",
+   "text": "237",
+   "family": "three",
+   "chip": false,
+   "flat": false,
+   "marks": {
+    "P1": "na",
+    "GP": "no",
+    "P2": "na",
+    "P3": "na",
+    "P4": "na",
+    "P5": "na",
+    "P6": "na",
+    "P7": "yes",
+    "I1": "yes",
+    "I2": "yes",
+    "I3": "na",
+    "I4": "na",
+    "I5-sight": "no",
+    "I5-orbifold": "yes",
+    "I6": "na",
+    "I7": "yes",
+    "C1": "na"
+   },
+   "why": {
+    "P1": "no simple class: the loose classes are P7's",
+    "GP": "d no, s1 no, s2 no",
+    "P2": "not a four-point sphere",
+    "P3": "no simple class (the loose classes are P7's)",
+    "P4": "not four point features of one order, nor a handle with one feature",
+    "P5": "not two cone points of order 2, nor one and a mirror",
+    "P6": "no mirror",
+    "P7": "a triangle group",
+    "I1": "laid",
+    "I2": "laid, on the orbifold",
+    "I3": "not a four-point sphere",
+    "I4": "fewer than two two-sided classes",
+    "I5-sight": "d undefined, s1 undefined, s2 undefined",
+    "I5-orbifold": "some alternating weave lies on the orbifold",
+    "I6": "not a four-point sphere",
+    "I7": "descends",
+    "C1": "no band the page types by what it parts: other kinds of band"
+   }
+  },
+  {
+   "sig": "23i",
+   "text": "23∞",
+   "family": "three",
+   "chip": true,
+   "flat": false,
+   "marks": {
+    "P1": "na",
+    "GP": "no",
+    "P2": "na",
+    "P3": "na",
+    "P4": "na",
+    "P5": "na",
+    "P6": "na",
+    "P7": "yes",
+    "I1": "yes",
+    "I2": "yes",
+    "I3": "na",
+    "I4": "na",
+    "I5-sight": "no",
+    "I5-orbifold": "yes",
+    "I6": "na",
+    "I7": "yes",
+    "C1": "na"
+   },
+   "why": {
+    "P1": "no simple class: the loose classes are P7's",
+    "GP": "d no, s1 no, s2 no",
+    "P2": "not a four-point sphere",
+    "P3": "no simple class (the loose classes are P7's)",
+    "P4": "not four point features of one order, nor a handle with one feature",
+    "P5": "not two cone points of order 2, nor one and a mirror",
+    "P6": "no mirror",
+    "P7": "a triangle group",
+    "I1": "laid",
+    "I2": "laid, on the orbifold",
+    "I3": "not a four-point sphere",
+    "I4": "fewer than two two-sided classes",
+    "I5-sight": "d undefined, s1 undefined, s2 undefined",
+    "I5-orbifold": "some alternating weave lies on the orbifold",
+    "I6": "not a four-point sphere",
+    "I7": "descends",
+    "C1": "no band the page types by what it parts: other kinds of band"
+   }
+  },
+  {
+   "sig": "o3",
+   "text": "o3",
+   "family": "handles",
+   "chip": false,
+   "flat": false,
+   "marks": {
+    "P1": "yes",
+    "GP": "part",
+    "P2": "na",
+    "P3": "yes",
+    "P4": "yes",
+    "P5": "na",
+    "P6": "na",
+    "P7": "na",
+    "I1": "yes",
+    "I2": "part",
+    "I3": "na",
+    "I4": "na",
+    "I5-sight": "no",
+    "I5-orbifold": "yes",
+    "I6": "na",
+    "I7": "part",
+    "C1": "yes"
+   },
+   "why": {
+    "P1": "2 simple classes in sight at d",
+    "GP": "d yes, s1 no, s2 no",
+    "P2": "not a four-point sphere",
+    "P3": "two cross at d, s1, s2",
+    "P4": "hidden half turns (index 2): every crossing of the three on a hidden centre",
+    "P5": "not two cone points of order 2, nor one and a mirror",
+    "P6": "no mirror",
+    "P7": "not a triangle group",
+    "I1": "laid",
+    "I2": "laid, not on the orbifold",
+    "I3": "not a four-point sphere",
+    "I4": "fewer than two two-sided classes",
+    "I5-sight": "d no, s1 undefined, s2 undefined",
+    "I5-orbifold": "some alternating weave lies on the orbifold",
+    "I6": "not a four-point sphere",
+    "I7": "laid; the shortest two cross once and it does not descend: no picture on the orbifold",
+    "C1": "bands through handles, typed by the waists they cross: 1 set, within the 8 hues"
+   }
+  },
+  {
+   "sig": "o33",
+   "text": "o33",
+   "family": "handles",
+   "chip": true,
+   "flat": false,
+   "marks": {
+    "P1": "yes",
+    "GP": "part",
+    "P2": "na",
+    "P3": "yes",
+    "P4": "na",
+    "P5": "na",
+    "P6": "na",
+    "P7": "na",
+    "I1": "yes",
+    "I2": "part",
+    "I3": "na",
+    "I4": "na",
+    "I5-sight": "part",
+    "I5-orbifold": "yes",
+    "I6": "na",
+    "I7": "part",
+    "C1": "yes"
+   },
+   "why": {
+    "P1": "6 simple classes in sight at d",
+    "GP": "d no, s1 yes, s2 no",
+    "P2": "not a four-point sphere",
+    "P3": "two cross at d, s1, s2",
+    "P4": "not four point features of one order, nor a handle with one feature",
+    "P5": "not two cone points of order 2, nor one and a mirror",
+    "P6": "no mirror",
+    "P7": "not a triangle group",
+    "I1": "laid",
+    "I2": "laid, not on the orbifold",
+    "I3": "not a four-point sphere",
+    "I4": "fewer than two two-sided classes",
+    "I5-sight": "d undefined, s1 yes, s2 undefined",
+    "I5-orbifold": "some alternating weave lies on the orbifold",
+    "I6": "not a four-point sphere",
+    "I7": "laid; the shortest two cross once and it does not descend: no picture on the orbifold",
+    "C1": "bands through handles, typed by the waists they cross: 1 set, within the 8 hues"
+   }
+  },
+  {
+   "sig": "oo",
+   "text": "oo",
+   "family": "handles",
+   "chip": true,
+   "flat": false,
+   "marks": {
+    "P1": "yes",
+    "GP": "part",
+    "P2": "na",
+    "P3": "yes",
+    "P4": "na",
+    "P5": "na",
+    "P6": "na",
+    "P7": "na",
+    "I1": "yes",
+    "I2": "yes",
+    "I3": "na",
+    "I4": "na",
+    "I5-sight": "part",
+    "I5-orbifold": "yes",
+    "I6": "na",
+    "I7": "part",
+    "C1": "yes"
+   },
+   "why": {
+    "P1": "9 simple classes in sight at d",
+    "GP": "d no, s1 yes, s2 no",
+    "P2": "not a four-point sphere",
+    "P3": "two cross at d, s1, s2",
+    "P4": "not four point features of one order, nor a handle with one feature",
+    "P5": "not two cone points of order 2, nor one and a mirror",
+    "P6": "no mirror",
+    "P7": "not a triangle group",
+    "I1": "laid",
+    "I2": "laid; no tier crosses itself",
+    "I3": "not a four-point sphere",
+    "I4": "fewer than two two-sided classes",
+    "I5-sight": "d undefined, s1 yes, s2 undefined",
+    "I5-orbifold": "some alternating weave lies on the orbifold",
+    "I6": "not a four-point sphere",
+    "I7": "laid; the shortest two cross once and it does not descend: no picture on the orbifold",
+    "C1": "bands through handles, typed by the waists they cross: 3 sets, within the 8 hues"
+   }
+  },
+  {
+   "sig": "o2222",
+   "text": "o2222",
+   "family": "handles",
+   "chip": true,
+   "flat": false,
+   "marks": {
+    "P1": "yes",
+    "GP": "part",
+    "P2": "na",
+    "P3": "yes",
+    "P4": "na",
+    "P5": "yes",
+    "P6": "na",
+    "P7": "na",
+    "I1": "yes",
+    "I2": "part",
+    "I3": "na",
+    "I4": "na",
+    "I5-sight": "no",
+    "I5-orbifold": "yes",
+    "I6": "na",
+    "I7": "part",
+    "C1": "yes"
+   },
+   "why": {
+    "P1": "5 simple classes in sight at d",
+    "GP": "d no, s1 yes, s2 yes",
+    "P2": "not a four-point sphere",
+    "P3": "two cross at d, s1, s2",
+    "P4": "not four point features of one order, nor a handle with one feature",
+    "P5": "1 of 5 classes in sight are seals",
+    "P6": "no mirror",
+    "P7": "not a triangle group",
+    "I1": "laid",
+    "I2": "laid, not on the orbifold",
+    "I3": "not a four-point sphere",
+    "I4": "fewer than two two-sided classes",
+    "I5-sight": "d undefined, s1 no, s2 no",
+    "I5-orbifold": "some alternating weave lies on the orbifold",
+    "I6": "not a four-point sphere",
+    "I7": "laid; the shortest two cross once and it does not descend: no picture on the orbifold",
+    "C1": "bands through handles, typed by the waists they cross: 1 set, within the 8 hues"
+   }
+  },
+  {
+   "sig": "333*",
+   "text": "333∗",
+   "family": "mirrors",
+   "chip": true,
+   "flat": false,
+   "marks": {
+    "P1": "yes",
+    "GP": "yes",
+    "P2": "na",
+    "P3": "yes",
+    "P4": "na",
+    "P5": "na",
+    "P6": "yes",
+    "P7": "na",
+    "I1": "yes",
+    "I2": "part",
+    "I3": "na",
+    "I4": "part",
+    "I5-sight": "yes",
+    "I5-orbifold": "yes",
+    "I6": "na",
+    "I7": "yes",
+    "C1": "na"
+   },
+   "why": {
+    "P1": "3 simple classes in sight at d",
+    "GP": "d yes, s1 yes, s2 yes",
+    "P2": "not a four-point sphere",
+    "P3": "two cross at d, s1, s2",
+    "P4": "not four point features of one order, nor a handle with one feature",
+    "P5": "not two cone points of order 2, nor one and a mirror",
+    "P6": "corners none; the mirror a strand",
+    "P7": "not a triangle group",
+    "I1": "laid",
+    "I2": "laid, not on the orbifold at s1",
+    "I3": "not a four-point sphere",
+    "I4": "laid at d, s1, s2, turned over by reflections",
+    "I5-sight": "d yes, s1 yes, s2 yes",
+    "I5-orbifold": "some alternating weave lies on the orbifold",
+    "I6": "not a four-point sphere",
+    "I7": "on the orbifold, not by descent (the shadow is not connected)",
+    "C1": "no band the page types by what it parts: other kinds of band"
+   }
+  },
+  {
+   "sig": "33*",
+   "text": "33∗",
+   "family": "mirrors",
+   "chip": false,
+   "flat": false,
+   "marks": {
+    "P1": "yes",
+    "GP": "yes",
+    "P2": "na",
+    "P3": "yes",
+    "P4": "na",
+    "P5": "na",
+    "P6": "yes",
+    "P7": "na",
+    "I1": "yes",
+    "I2": "yes",
+    "I3": "na",
+    "I4": "na",
+    "I5-sight": "yes",
+    "I5-orbifold": "yes",
+    "I6": "na",
+    "I7": "yes",
+    "C1": "na"
+   },
+   "why": {
+    "P1": "2 simple classes in sight at d",
+    "GP": "d yes, s1 yes, s2 yes",
+    "P2": "not a four-point sphere",
+    "P3": "two cross at d, s1, s2",
+    "P4": "not four point features of one order, nor a handle with one feature",
+    "P5": "not two cone points of order 2, nor one and a mirror",
+    "P6": "corners none; the mirror a strand",
+    "P7": "not a triangle group",
+    "I1": "laid",
+    "I2": "laid, on the orbifold",
+    "I3": "not a four-point sphere",
+    "I4": "fewer than two two-sided classes",
+    "I5-sight": "d yes, s1 yes, s2 yes",
+    "I5-orbifold": "some alternating weave lies on the orbifold",
+    "I6": "not a four-point sphere",
+    "I7": "descends",
+    "C1": "no band the page types by what it parts: other kinds of band"
+   }
+  },
+  {
+   "sig": "23**",
+   "text": "23∗∗",
+   "family": "mirrors",
+   "chip": false,
+   "flat": false,
+   "marks": {
+    "P1": "yes",
+    "GP": "yes",
+    "P2": "na",
+    "P3": "yes",
+    "P4": "na",
+    "P5": "yes",
+    "P6": "yes",
+    "P7": "na",
+    "I1": "yes",
+    "I2": "yes",
+    "I3": "na",
+    "I4": "part",
+    "I5-sight": "no",
+    "I5-orbifold": "yes",
+    "I6": "na",
+    "I7": "part",
+    "C1": "na"
+   },
+   "why": {
+    "P1": "6 simple classes in sight at d",
+    "GP": "d yes, s1 yes, s2 yes",
+    "P2": "not a four-point sphere",
+    "P3": "two cross at d, s1, s2",
+    "P4": "not four point features of one order, nor a handle with one feature",
+    "P5": "1 of 6 classes in sight are seals",
+    "P6": "corners none; the mirror a strand",
+    "P7": "not a triangle group",
+    "I1": "laid",
+    "I2": "laid; no tier crosses itself",
+    "I3": "not a four-point sphere",
+    "I4": "laid at every state, turned over by reflections",
+    "I5-sight": "d no, s1 no, s2 no",
+    "I5-orbifold": "some alternating weave lies on the orbifold",
+    "I6": "not a four-point sphere",
+    "I7": "laid; the shortest two cross once and it does not descend: no picture on the orbifold",
+    "C1": "no band the page types by what it parts: other kinds of band"
+   }
+  },
+  {
+   "sig": "o*",
+   "text": "o∗",
+   "family": "mirrors",
+   "chip": true,
+   "flat": false,
+   "marks": {
+    "P1": "yes",
+    "GP": "part",
+    "P2": "na",
+    "P3": "yes",
+    "P4": "nc",
+    "P5": "na",
+    "P6": "yes",
+    "P7": "na",
+    "I1": "yes",
+    "I2": "part",
+    "I3": "na",
+    "I4": "na",
+    "I5-sight": "part",
+    "I5-orbifold": "yes",
+    "I6": "na",
+    "I7": "part",
+    "C1": "yes"
+   },
+   "why": {
+    "P1": "5 simple classes in sight at d",
+    "GP": "d no, s1 yes, s2 yes",
+    "P2": "not a four-point sphere",
+    "P3": "two cross at d, s1, s2",
+    "P4": "hidden half turns; which classes pass their centres not examined",
+    "P5": "not two cone points of order 2, nor one and a mirror",
+    "P6": "corners none; the mirror a strand",
+    "P7": "not a triangle group",
+    "I1": "laid",
+    "I2": "laid, not on the orbifold",
+    "I3": "not a four-point sphere",
+    "I4": "fewer than two two-sided classes",
+    "I5-sight": "d undefined, s1 yes, s2 yes",
+    "I5-orbifold": "some alternating weave lies on the orbifold",
+    "I6": "not a four-point sphere",
+    "I7": "laid; the shortest two cross once and it does not descend: no picture on the orbifold",
+    "C1": "bands through handles, typed by the waists they cross: 1 set, within the 8 hues"
+   }
+  },
+  {
+   "sig": "33*23",
+   "text": "33∗23",
+   "family": "mirrors",
+   "chip": true,
+   "flat": false,
+   "marks": {
+    "P1": "yes",
+    "GP": "yes",
+    "P2": "na",
+    "P3": "na",
+    "P4": "na",
+    "P5": "na",
+    "P6": "no",
+    "P7": "na",
+    "I1": "yes",
+    "I2": "yes",
+    "I3": "na",
+    "I4": "na",
+    "I5-sight": "na",
+    "I5-orbifold": "no",
+    "I6": "na",
+    "I7": "na",
+    "C1": "na"
+   },
+   "why": {
+    "P1": "2 simple classes in sight at d",
+    "GP": "d yes, s1 yes, s2 yes",
+    "P2": "not a four-point sphere",
+    "P3": "no two simple classes cross",
+    "P4": "not four point features of one order, nor a handle with one feature",
+    "P5": "not two cone points of order 2, nor one and a mirror",
+    "P6": "a corner of order 3",
+    "P7": "not a triangle group",
+    "I1": "laid",
+    "I2": "laid; no tier crosses itself",
+    "I3": "not a four-point sphere",
+    "I4": "no two bands cross",
+    "I5-sight": "no two bands cross",
+    "I5-orbifold": "no alternating weave lies on the orbifold",
+    "I6": "not a four-point sphere",
+    "I7": "no two cross",
+    "C1": "no band the page types by what it parts: other kinds of band"
+   }
+  },
+  {
+   "sig": "22*22",
+   "text": "22∗22",
+   "family": "mirrors",
+   "chip": false,
+   "flat": false,
+   "marks": {
+    "P1": "yes",
+    "GP": "no",
+    "P2": "na",
+    "P3": "yes",
+    "P4": "na",
+    "P5": "yes",
+    "P6": "yes",
+    "P7": "na",
+    "I1": "yes",
+    "I2": "part",
+    "I3": "na",
+    "I4": "na",
+    "I5-sight": "no",
+    "I5-orbifold": "yes",
+    "I6": "na",
+    "I7": "part",
+    "C1": "na"
+   },
+   "why": {
+    "P1": "5 simple classes in sight at d",
+    "GP": "d no, s1 no, s2 no",
+    "P2": "not a four-point sphere",
+    "P3": "two cross at d, s1, s2",
+    "P4": "not four point features of one order, nor a handle with one feature",
+    "P5": "4 of 5 classes in sight are seals",
+    "P6": "corners 2, 2; the mirror a strand",
+    "P7": "not a triangle group",
+    "I1": "laid",
+    "I2": "laid, not on the orbifold",
+    "I3": "not a four-point sphere",
+    "I4": "fewer than two two-sided classes",
+    "I5-sight": "d undefined, s1 undefined, s2 undefined",
+    "I5-orbifold": "some alternating weave lies on the orbifold",
+    "I6": "not a four-point sphere",
+    "I7": "laid; the shortest two cross once and it does not descend: no picture on the orbifold",
+    "C1": "no band the page types by what it parts: other kinds of band"
+   }
+  },
+  {
+   "sig": "22*i",
+   "text": "22∗∞",
+   "family": "mirrors",
+   "chip": true,
+   "flat": false,
+   "marks": {
+    "P1": "yes",
+    "GP": "part",
+    "P2": "na",
+    "P3": "yes",
+    "P4": "na",
+    "P5": "yes",
+    "P6": "yes",
+    "P7": "na",
+    "I1": "yes",
+    "I2": "part",
+    "I3": "na",
+    "I4": "na",
+    "I5-sight": "no",
+    "I5-orbifold": "yes",
+    "I6": "na",
+    "I7": "part",
+    "C1": "na"
+   },
+   "why": {
+    "P1": "3 simple classes in sight at d",
+    "GP": "d yes, s1 no, s2 no",
+    "P2": "not a four-point sphere",
+    "P3": "two cross at d, s1, s2",
+    "P4": "not four point features of one order, nor a handle with one feature",
+    "P5": "3 of 3 classes in sight are seals",
+    "P6": "corners ∞; the mirror a strand",
+    "P7": "not a triangle group",
+    "I1": "laid",
+    "I2": "laid, not on the orbifold at s1, s2",
+    "I3": "not a four-point sphere",
+    "I4": "fewer than two two-sided classes",
+    "I5-sight": "d no, s1 undefined, s2 undefined",
+    "I5-orbifold": "some alternating weave lies on the orbifold",
+    "I6": "not a four-point sphere",
+    "I7": "laid; the shortest two cross once and it does not descend: no picture on the orbifold",
+    "C1": "no band the page types by what it parts: other kinds of band"
+   }
+  },
+  {
+   "sig": "22f",
+   "text": "22f",
+   "family": "funnels",
+   "chip": true,
+   "flat": false,
+   "marks": {
+    "P1": "na",
+    "GP": "na",
+    "P2": "na",
+    "P3": "na",
+    "P4": "na",
+    "P5": "na",
+    "P6": "na",
+    "P7": "na",
+    "I1": "na",
+    "I2": "na",
+    "I3": "na",
+    "I4": "na",
+    "I5-sight": "na",
+    "I5-orbifold": "yes",
+    "I6": "na",
+    "I7": "na",
+    "C1": "na"
+   },
+   "why": {
+    "P1": "nothing in sight",
+    "GP": "nothing in sight",
+    "P2": "not a four-point sphere",
+    "P3": "nothing in sight",
+    "P4": "not four point features of one order, nor a handle with one feature",
+    "P5": "nothing in sight",
+    "P6": "no mirror",
+    "P7": "not a triangle group",
+    "I1": "nothing in sight",
+    "I2": "nothing in sight",
+    "I3": "not a four-point sphere",
+    "I4": "nothing in sight",
+    "I5-sight": "nothing in sight",
+    "I5-orbifold": "some alternating weave lies on the orbifold",
+    "I6": "not a four-point sphere",
+    "I7": "nothing in sight",
+    "C1": "nothing in sight"
+   }
+  },
+  {
+   "sig": "of",
+   "text": "of",
+   "family": "funnels",
+   "chip": true,
+   "flat": false,
+   "marks": {
+    "P1": "yes",
+    "GP": "part",
+    "P2": "na",
+    "P3": "yes",
+    "P4": "nc",
+    "P5": "na",
+    "P6": "na",
+    "P7": "na",
+    "I1": "yes",
+    "I2": "part",
+    "I3": "na",
+    "I4": "na",
+    "I5-sight": "part",
+    "I5-orbifold": "yes",
+    "I6": "na",
+    "I7": "part",
+    "C1": "yes"
+   },
+   "why": {
+    "P1": "5 simple classes in sight at d",
+    "GP": "d no, s1 yes, s2 yes",
+    "P2": "not a four-point sphere",
+    "P3": "two cross at d, s1, s2",
+    "P4": "hidden half turns; which classes pass their centres not examined",
+    "P5": "not two cone points of order 2, nor one and a mirror",
+    "P6": "no mirror",
+    "P7": "not a triangle group",
+    "I1": "laid",
+    "I2": "laid, not on the orbifold",
+    "I3": "not a four-point sphere",
+    "I4": "fewer than two two-sided classes",
+    "I5-sight": "d undefined, s1 yes, s2 yes",
+    "I5-orbifold": "some alternating weave lies on the orbifold",
+    "I6": "not a four-point sphere",
+    "I7": "laid; the shortest two cross once and it does not descend: no picture on the orbifold",
+    "C1": "bands through handles, typed by the waists they cross: 1 set, within the 8 hues"
+   }
+  },
+  {
+   "sig": "fff",
+   "text": "fff",
+   "family": "funnels",
+   "chip": false,
+   "flat": false,
+   "marks": {
+    "P1": "yes",
+    "GP": "yes",
+    "P2": "na",
+    "P3": "na",
+    "P4": "na",
+    "P5": "na",
+    "P6": "na",
+    "P7": "na",
+    "I1": "yes",
+    "I2": "yes",
+    "I3": "na",
+    "I4": "na",
+    "I5-sight": "na",
+    "I5-orbifold": "yes",
+    "I6": "na",
+    "I7": "na",
+    "C1": "na"
+   },
+   "why": {
+    "P1": "3 simple classes in sight at d",
+    "GP": "d yes, s1 yes, s2 yes",
+    "P2": "not a four-point sphere",
+    "P3": "no two simple classes cross",
+    "P4": "not four point features of one order, nor a handle with one feature",
+    "P5": "not two cone points of order 2, nor one and a mirror",
+    "P6": "no mirror",
+    "P7": "not a triangle group",
+    "I1": "laid",
+    "I2": "laid; no tier crosses itself",
+    "I3": "not a four-point sphere",
+    "I4": "fewer than two two-sided classes",
+    "I5-sight": "no two bands cross",
+    "I5-orbifold": "some alternating weave lies on the orbifold",
+    "I6": "not a four-point sphere",
+    "I7": "no two cross",
+    "C1": "no band the page types by what it parts: other kinds of band"
+   }
+  },
+  {
+   "sig": "222f",
+   "text": "222f",
+   "family": "funnels",
+   "chip": true,
+   "flat": false,
+   "marks": {
+    "P1": "yes",
+    "GP": "yes",
+    "P2": "na",
+    "P3": "part",
+    "P4": "na",
+    "P5": "yes",
+    "P6": "na",
+    "P7": "na",
+    "I1": "yes",
+    "I2": "part",
+    "I3": "na",
+    "I4": "na",
+    "I5-sight": "yes",
+    "I5-orbifold": "yes",
+    "I6": "na",
+    "I7": "part",
+    "C1": "na"
+   },
+   "why": {
+    "P1": "1 simple classes in sight at d",
+    "GP": "d yes, s1 yes, s2 yes",
+    "P2": "not a four-point sphere",
+    "P3": "two cross at s1, s2",
+    "P4": "not four point features of one order, nor a handle with one feature",
+    "P5": "1 of 1 classes in sight are seals",
+    "P6": "no mirror",
+    "P7": "not a triangle group",
+    "I1": "laid",
+    "I2": "laid, not on the orbifold at s1, s2",
+    "I3": "not a four-point sphere",
+    "I4": "fewer than two two-sided classes",
+    "I5-sight": "d no crossing, s1 yes, s2 yes",
+    "I5-orbifold": "some alternating weave lies on the orbifold",
+    "I6": "not a four-point sphere",
+    "I7": "laid; the shortest two cross once and it does not descend: no picture on the orbifold",
+    "C1": "no band the page types by what it parts: other kinds of band"
+   }
+  }
+ ]
+}

@@ -1,0 +1,71 @@
+data/sweep-3333.jsonl: 1353 states (33 Lengths x 41 Twists), 532 s of computing
+covering radius known (below the cap) at 1273 states: 1.229 .. 2.3
+
+THE FIXED TRIPLE (followed by its words)
+  states read 1353; errors 0; notes {}; lengths of the three classes from 0.6 to 14.063319
+  a whole period of all three lines read at 1353 states; crossing numbers other than 2 between two of the three: 0
+  a line meets the other two classes in turn: fails at 0 states; greatest deviation of a gap from a quarter of the length: 0.00000182 (Length 6.6, Twist 0.5 lens 6.6, 6.683829, 13.278192)
+  a crossing with more than two lines: 0 states
+  half turns about crossings tested 16185, symmetries 16185, not tested (too far out) 51; each on 6 lines at least; a line's image missed the nearest line of its class by at most 0.00000705 of its normal's size (Length 6.6, Twist 0.5 lens 6.6, 6.683829, 13.278192)
+  different half turns seen at a state (by the cone points swapped): {"3":1353}; a class through a centre of the half turn that keeps its sides: 0 states
+  faces round the middle crossing closed by the third class: {"2":1353}; of them with no cone point inside: {"2":1353}; not congruent: 0; third side off by at most 3.77e-12
+  smallest angle of the triangle: from 0.010473 (Length 7, Twist 0.5 lens 7, 7.067074, 14.063319) to 0.943768; its area from 0.041989 to 0.207638
+
+THE SHORTEST CLASS OF EACH TYPE (fresh search at each state)
+  states read 1353; errors 0; notes {}; lengths of the three classes from 0.6 to 7.708029
+  a whole period of all three lines read at 1353 states; crossing numbers other than 2 between two of the three: 0
+  a line meets the other two classes in turn: fails at 0 states; greatest deviation of a gap from a quarter of the length: 1.23e-8 (Length 7, Twist -0.45 lens 1.001737, 5.736659, 5.820332)
+  a crossing with more than two lines: 0 states
+  half turns about crossings tested 16236, symmetries 16236, not tested (too far out) 0; each on 6 lines at least; a line's image missed the nearest line of its class by at most 4.59e-8 of its normal's size (Length 7, Twist -0.45 lens 1.001737, 5.736659, 5.820332)
+  different half turns seen at a state (by the cone points swapped): {"3":1353}; a class through a centre of the half turn that keeps its sides: 0 states
+  faces round the middle crossing closed by the third class: {"2":1353}; of them with no cone point inside: {"2":1353}; not congruent: 0; third side off by at most 1.44e-10
+  smallest angle of the triangle: from 0.044803 (Length 0.6, Twist -0.5 lens 0.6, 7.661231, 7.708029) to 0.954375; its area from 0.111161 to 0.207649
+  ties for the shortest of a type (classes of equal length, by type): {"111":1254,"112":99}; states where the three are NOT the three shortest classes of all: 0
+  the search: CUT used {"16.5":44,"9.5":139,"5.5":204,"3.2":356,"1.9":610}; cut short {"null":1350,"tiles":3}
+  the whole symmetry group of the three classes' lines (covering radius small enough: 1133 states): index {"4":1069,"8":64}, hidden centres per fundamental domain {"6":1133}, lines through the crossing places {"{\"2\":6}":1133}, crossing places at hidden centres {"6 of 6":1133}, search not complete 0
+
+THE PAGE'S RULE (classes up to 1.9 times the shortest)
+  classes in sight (how many states): {"1":665,"2":78,"3":222,"4":364,"5":12,"6":12}; shortest class from 0.6 to 2.81976
+  by type (classes of the fullest type first): {"1":665,"11":78,"111":222,"211":364,"221":12,"222":12}; a point with three lines or more foretold (two classes of one type and one of another, or three of one type) at 388 states
+  whole search made at 686 states: index {"4":610,"8":76}; hidden centres {"6":686}; foretold and seen differ at 0
+  types in sight -> lines through the crossing places per fundamental domain (states):
+     211 -> {"2":2,"3":4}: 364
+     111 -> {"2":6}: 222
+     11 -> {"2":2}: 76
+     221 -> {"2":4,"3":4,"4":2}: 12
+     222 -> {"2":12,"4":6}: 12
+
+classes in sight, a row for each Length (0.6 at the top), a mark for each Twist (-0.5 at the left): a digit where every crossing has two lines, a letter (A = 1, B = 2, C = 3, ...) where a point with three lines or more is foretold
+   0.6  11111111111111111111111111111111111111111
+   0.8  11111111111111111111111111111111111111111
+   1.0  11111111111111111111111111111111111111111
+   1.2  11111111111111111111111111111111111111111
+   1.4  11111111111111111111111111111111111111111
+   1.6  11111111111111111111111111111111111111111
+   1.8  11111111111111111111111111111111111111111
+   2.0  22222333333333332222222223333333333322222
+   2.2  DDDD3333333333333DDDDDDD3333333333333DDDD
+   2.4  DDDDDDDD33333DDDDDDDDDDDDDDD33333DDDDDDDD
+   2.6  DDDDDDDDDDEDDDDDDDDDDDDDDDDDDDEDDDDDDDDDD
+   2.8  DDDDDDDDDFFFDDDDDDDDDDDDDDDDDFFFDDDDDDDDD
+   3.0  DDDDDDDDEEFEEDDDDDDDDDDDDDDDEEFEEDDDDDDDD
+   3.2  D3333333DDDDD3333333D3333333DDDDD3333333D
+   3.4  2233333DDDDDDD3333322233333DDDDDDD3333322
+   3.6  1123333DDDDDDD3333211123333DDDDDDD3333211
+   3.8  1111233DDDDDDD3321111111233DDDDDDD3321111
+   4.0  1111122DDDDDDD2211111111122DDDDDDD2211111
+   4.2  11111223DDDDD322111111111223DDDDD32211111
+   4.4  11111123DDDDD321111111111123DDDDD32111111
+   4.6  111111333DDD33311111111111333DDD333111111
+   4.8  111111333DDD33311111111111333DDD333111111
+   5.0  111111233DFD33211111111111233DFD332111111
+   5.2  11111123DDFDD321111111111123DDFDD32111111
+   5.4  11111123DDEDD321111111111123DDEDD32111111
+   5.6  1111112DDD3DDD2111111111112DDD3DDD2111111
+   5.8  1111112DDD3DDD2111111111112DDD3DDD2111111
+   6.0  1111113DDD3DDD3111111111113DDD3DDD3111111
+   6.2  1111113DDD3DDD3111111111113DDD3DDD3111111
+   6.4  1111113DDD3DDD3111111111113DDD3DDD3111111
+   6.6  1111113DDD3DDD3111111111113DDD3DDD3111111
+   6.8  1111113DDD3DDD3111111111113DDD3DDD3111111
+   7.0  1111123DD333DD3211111111123DD333DD3211111

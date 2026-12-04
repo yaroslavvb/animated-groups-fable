@@ -1,0 +1,35 @@
+<table>
+<caption>Local rules. What the strands do at a feature of the orbifold decides the sign \(\varepsilon\) of the element there: +1 keeps the top on top, −1 turns the fabric over. For an alternating weave whose shadow is connected the sign is \(\det \cdot \kappa\), where \(\kappa(g) = -1\) when \(g\) swaps the two colours of the faces; for an interlacing that the group is only asked to keep, a sign is forced only where the element fixes a crossing. Every row is <span class="tag proved">proved</span>, from the checkerboard theorem and two lemmas: L1, the rule of the last family, and L2, which strands can pass through a centre of rotation or a point of a mirror. The last column names <span class="tag computed">computed</span> instances: the symmetries of 11 fabrics computed exactly (plain weave on square, oblong and rhombic grids, kagome, five twills, satin, basket), and three arrangements of 3, 4 and 6 great circles on the sphere, on which \(\varepsilon = \det \cdot \kappa\) holds for every element. Cusps, funnels, and handles and crosscaps of hyperbolic surfaces were not computed; a dash means no computed instance.</caption>
+<thead><tr><th scope="col">Feature</th><th scope="col">What the strands do there</th><th scope="col">Alternating weave</th><th scope="col">Any interlacing the group keeps</th><th scope="col">Computed instances</th></tr></thead>
+<tbody>
+<tr class="family"><th colspan="5" scope="colgroup">Cone point of order \(n\): its rotation</th></tr>
+<tr><th scope="row">2</th><td>no strand passes through it</td><td>+1</td><td>free</td><td>—</td></tr>
+<tr><th scope="row">2</th><td>one strand passes through it</td><td>−1, a centre of inversion</td><td>free: the 2/2 twill has −1 at a step from over to under, +1 in the middle of a float</td><td>plain weave</td></tr>
+<tr><th scope="row">2</th><td>two strands cross there, each kept</td><td>+1</td><td>+1, forced</td><td>kagome weave</td></tr>
+<tr><th scope="row">4</th><td>no strand passes through it</td><td>+1</td><td>free: −1 in the satin and the basket weave</td><td>plain weave, in a face</td></tr>
+<tr><th scope="row">4</th><td>two strands cross there at right angles, swapped by the quarter turn</td><td>−1, a \(\bar 4\)</td><td>−1, forced</td><td>plain weave, at a crossing</td></tr>
+<tr><th scope="row">4</th><td>one strand alone</td><td>impossible in general position</td><td>—</td><td>—</td></tr>
+<tr><th scope="row">6, 8, …</th><td>no strand can pass through it</td><td>+1</td><td>free</td><td>kagome weave (order 6)</td></tr>
+<tr><th scope="row">odd</th><td>no strand can pass through it</td><td>+1</td><td>+1: an element of odd order</td><td>kagome weave (order 3); sphere (orders 3 and 5)</td></tr>
+<tr class="family"><th colspan="5" scope="colgroup">Mirror: the reflection in it</th></tr>
+<tr><th scope="row">mirror</th><td>it is a strand: a strand that meets it crosses it at right angles, and it can end only at a corner of order 2 or 4</td><td>+1</td><td>+1, forced once a crossing lies on it</td><td>plain weave, along a strand; sphere, 3 great circles</td></tr>
+<tr><th scope="row">mirror</th><td>no strand, through a crossing: it bisects the two strands there</td><td>−1</td><td>−1, forced</td><td>every mirror through a crossing in the 11 fabrics</td></tr>
+<tr><th scope="row">mirror</th><td>no strand, through no crossing</td><td>−1</td><td>free: +1 in the basket weave</td><td>plain weave, between two strands</td></tr>
+<tr class="family"><th colspan="5" scope="colgroup">Corner of two mirrors<br>signs: (mirror 1, mirror 2, rotation)</th></tr>
+<tr><th scope="row">2</th><td>no strand through the corner</td><td>(−, −, +)</td><td>by the mirror rows</td><td>plain weave, oblong grid</td></tr>
+<tr><th scope="row">2</th><td>mirror 1 is a strand, mirror 2 is not</td><td>(+, −, −)</td><td>by the mirror rows</td><td>plain weave, oblong grid</td></tr>
+<tr><th scope="row">2</th><td>both mirrors are strands, crossing there</td><td>(+, +, +)</td><td>(+, +, +), forced</td><td>plain weave, oblong grid</td></tr>
+<tr><th scope="row">2</th><td>two strands cross there, swapped by each mirror</td><td>(−, −, +)</td><td>(−, −, +), forced</td><td>sphere, 4 and 6 great circles: every crossing</td></tr>
+<tr><th scope="row">4</th><td>no strand through the corner</td><td>every mirror −, the quarter turn +</td><td>by the mirror rows</td><td>plain weave, in a face</td></tr>
+<tr><th scope="row">4</th><td>the two mirrors of one class are strands, crossing there</td><td>+ on that class, − on the other, the quarter turn −</td><td>the same, forced</td><td>plain weave, at a crossing</td></tr>
+<tr><th scope="row">3, 5, 6, …</th><td>no strand through the corner, so no mirror through it is a strand</td><td>every mirror −, the rotation +</td><td>by the mirror rows</td><td>kagome weave (orders 6 and 3)</td></tr>
+<tr class="family"><th colspan="5" scope="colgroup">Handles, crosscaps, cusps, funnels</th></tr>
+<tr><th scope="row">handle</th><td>its loop meets the strands \(N\) times</td><td>\((-1)^N\)</td><td>free</td><td>translations in the plane only: plain weave (1 strand crossed) −1, kagome weave (2) +1</td></tr>
+<tr><th scope="row">crosscap</th><td>its loop meets the strands \(N\) times; if its axis is a strand, \(N_0\) strands cross the axis in one step</td><td>\(-(-1)^N\); along a strand \((-1)^{N_0}\)</td><td>free</td><td>glides in the plane only: plain weave (diagonal, 1 strand crossed) +1, kagome weave (along a strand, \(N_0 = 1\)) −1</td></tr>
+<tr><th scope="row">cusp</th><td>\(E\) strand ends run into it</td><td>\((-1)^E\), so +1 for closed geodesics</td><td>free</td><td>not computed</td></tr>
+<tr><th scope="row">funnel</th><td>as a handle; a closed geodesic does not cross the funnel's boundary geodesic</td><td>+1 for closed geodesics</td><td>free</td><td>not computed</td></tr>
+<tr class="family"><th colspan="5" scope="colgroup">The rule behind the rows; all of \(G\)</th></tr>
+<tr><th scope="row">an element that fixes a crossing</th><td>keeps the two strands there, or swaps them</td><td>+1 if it keeps them, −1 if it swaps them</td><td>the same, forced: the only local constraint</td><td>all 11 fabrics</td></tr>
+<tr><th scope="row">all of \(G\) at once</th><td>every mirror a strand; no 2-fold point on a single strand; no crossing at a 4-fold point; every orientation-preserving loop meets the strands an even number of times and every orientation-reversing loop an odd number; every cusp takes an even number of strand ends</td><td>\(\varepsilon_{\mathrm{alt}} \equiv +1\) (the weave is a picture on the orbifold) exactly then; never with a corner of order 3 or more</td><td>—</td><td>plane groups: exact search (13 of the 17)</td></tr>
+</tbody>
+</table>

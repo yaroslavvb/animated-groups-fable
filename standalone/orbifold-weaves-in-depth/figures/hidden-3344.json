@@ -1,0 +1,308 @@
+{
+ "file": "hidden-3344.svg",
+ "sig": "3344",
+ "state": "k=3344&p=01a.a23&c=2.50011_-0.22043_1",
+ "address": "k=3344&p=01a.a23&c=2.50011_-0.22043_1&v=1_0.4280158972_1.0574469938_0.8797265858",
+ "view": "the page's view of the state",
+ "rule": "pile",
+ "ruleWords": "piled as the page piles them (one colour a layer)",
+ "half": 0.11,
+ "halfAuto": {
+  "least": null,
+  "belowLo": false,
+  "floored": false,
+  "narrowed": null
+ },
+ "gap": 1.3,
+ "classes": [
+  {
+   "k": 0,
+   "len": 2.5001,
+   "type": 0,
+   "typeName": "PQ|RS",
+   "colour": "#0072B2",
+   "colourName": "blue",
+   "half": 0.11,
+   "lines": 38
+  },
+  {
+   "k": 1,
+   "len": 3.455,
+   "type": 2,
+   "typeName": "PS|QR",
+   "colour": "#882E72",
+   "colourName": "purple",
+   "half": 0.11,
+   "lines": 47
+  },
+  {
+   "k": 2,
+   "len": 3.5826,
+   "type": 1,
+   "typeName": "PR|QS",
+   "colour": "#D55E00",
+   "colourName": "vermilion",
+   "half": 0.11,
+   "lines": 53
+  }
+ ],
+ "crossings": 317,
+ "woven": 92,
+ "fused": 0,
+ "leftAsPile": 0,
+ "nearRim": 225,
+ "unresolved": 0,
+ "unresolvedWhy": {},
+ "patched": 0,
+ "defects": {
+  "bad": 187,
+  "pairs": 275
+ },
+ "leastRho": {
+  "inconsistent": null,
+  "inconsistentWithin1": 0,
+  "any": 1.6619,
+  "anyKind": "equal",
+  "within": 4
+ },
+ "contradictions": {
+  "least": null,
+  "within": 0,
+  "near": 0
+ },
+ "alongBands": {
+  "within": 2.6,
+  "lines": 21,
+  "interiorRunsByLength": {
+   "1": 12
+  },
+  "middleBand": {
+   "k": 1,
+   "colour": "purple",
+   "distance": 0,
+   "sequence": "UUUUUU"
+  }
+ },
+ "orders": {
+  "P": 3,
+  "Q": 3,
+  "R": 4,
+  "S": 4
+ },
+ "cones": "sized by order (draw.mjs cones: order)",
+ "hiddenCentres": {
+  "within": 2.45,
+  "vertices": 36,
+  "verticesByLines": {
+   "2": 36
+  },
+  "byClasses": {
+   "blue × purple": {
+    "vertices": 10,
+    "hidden": 0
+   },
+   "blue × vermilion": {
+    "vertices": 14,
+    "hidden": 0
+   },
+   "purple × vermilion": {
+    "vertices": 12,
+    "hidden": 12
+   }
+  },
+  "ringed": 12,
+  "hidden": 12,
+  "hiddenByLines": {
+   "2": 12
+  },
+  "notHidden": 24,
+  "ownMotions": 0,
+  "test": {
+   "what": "half turn about the point, on the same state listed out to R 5.2: every listed line whose image comes within 5.05 of the middle goes to a listed line of its class; every listed cone point whose image comes within 5.05 to a listed cone point of its order; and it is no motion of the group (engine.mjs isMotion)",
+   "linesTested": [
+    26,
+    160
+   ],
+   "conesTested": [
+    10,
+    56
+   ],
+   "allKept": true,
+   "exchanges": {
+    "(PQ)(RS)": 12
+   },
+   "classesThroughTheCentresOf": {
+    "(PQ)(RS)": {
+     "PS|QR purple": 12,
+     "PR|QS vermilion": 12
+    }
+   },
+   "notHiddenFailBy": [
+    {
+     "d": 0.191,
+     "lines": 2,
+     "linesKept": "28/249",
+     "conesKept": "0/91"
+    },
+    {
+     "d": 0.6378,
+     "lines": 2,
+     "linesKept": "20/179",
+     "conesKept": "0/65"
+    },
+    {
+     "d": 1.3411,
+     "lines": 2,
+     "linesKept": "12/89",
+     "conesKept": "0/35"
+    },
+    {
+     "d": 1.8761,
+     "lines": 2,
+     "linesKept": "6/49",
+     "conesKept": "0/23"
+    },
+    {
+     "d": 0.6671,
+     "lines": 2,
+     "linesKept": "22/174",
+     "conesKept": "0/67"
+    },
+    {
+     "d": 1.1954,
+     "lines": 2,
+     "linesKept": "14/100",
+     "conesKept": "0/40"
+    },
+    {
+     "d": 1.9064,
+     "lines": 2,
+     "linesKept": "6/50",
+     "conesKept": "0/20"
+    },
+    {
+     "d": 2.4425,
+     "lines": 2,
+     "linesKept": "4/26",
+     "conesKept": "0/12"
+    }
+   ]
+  },
+  "points": [
+   [
+    0.7931,
+    2,
+    160,
+    56,
+    "(PQ)(RS)"
+   ],
+   [
+    0.9344,
+    2,
+    134,
+    46,
+    "(PQ)(RS)"
+   ],
+   [
+    1.3101,
+    2,
+    88,
+    34,
+    "(PQ)(RS)"
+   ],
+   [
+    1.3919,
+    2,
+    84,
+    36,
+    "(PQ)(RS)"
+   ],
+   [
+    1.8712,
+    2,
+    56,
+    18,
+    "(PQ)(RS)"
+   ],
+   [
+    1.8398,
+    2,
+    54,
+    20,
+    "(PQ)(RS)"
+   ],
+   [
+    2.4442,
+    2,
+    26,
+    12,
+    "(PQ)(RS)"
+   ],
+   [
+    2.1765,
+    2,
+    42,
+    12,
+    "(PQ)(RS)"
+   ],
+   [
+    2.3998,
+    2,
+    36,
+    10,
+    "(PQ)(RS)"
+   ],
+   [
+    2.3457,
+    2,
+    36,
+    10,
+    "(PQ)(RS)"
+   ],
+   [
+    1.9809,
+    2,
+    50,
+    12,
+    "(PQ)(RS)"
+   ],
+   [
+    2.2986,
+    2,
+    36,
+    12,
+    "(PQ)(RS)"
+   ]
+  ],
+  "pointsKey": [
+   "distance from the middle",
+   "lines through it",
+   "lines tested",
+   "cone points tested",
+   "cone points exchanged"
+  ]
+ },
+ "perDomain": {
+  "radii": [
+   1.5,
+   1.7,
+   1.9
+  ],
+  "counts": [
+   6,
+   6,
+   6
+  ],
+  "stable": true,
+  "orbits": 6,
+  "byKind": {
+   "blue × purple": 2,
+   "blue × vermilion": 2,
+   "purple × vermilion, hidden centre": 2
+  },
+  "reach": 2.5328
+ },
+ "elements": 14,
+ "bytes": 23928,
+ "note": ""
+}

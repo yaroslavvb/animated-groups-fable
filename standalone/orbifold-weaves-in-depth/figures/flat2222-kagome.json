@@ -1,0 +1,157 @@
+{
+ "sig": "2222",
+ "state": "k=2222&e=01.32_2.14914_0.25_0",
+ "placement": "half way between",
+ "rule": "cycle(+1): type s over type t iff (s - t + 3) % 3 == 2: blue over vermilion, vermilion over purple, purple over blue",
+ "classes": [
+  {
+   "key": "0,1",
+   "len": 2.14914,
+   "type": 2,
+   "parts": "PS|QR",
+   "colour": "#882E72"
+  },
+  {
+   "key": "1,-1",
+   "len": 2.14914,
+   "type": 1,
+   "parts": "PR|QS",
+   "colour": "#D55E00"
+  },
+  {
+   "key": "1,0",
+   "len": 2.14914,
+   "type": 0,
+   "parts": "PQ|RS",
+   "colour": "#0072B2"
+  }
+ ],
+ "equalsAlternating": {
+  "crossings": 606,
+  "agreeWithCheckerboard": 606,
+  "disagree": 0,
+  "verdict": "the checkerboard rule itself"
+ },
+ "defects": {
+  "bad": 0,
+  "pairs": 1064
+ },
+ "epsilon": [
+  {
+   "motion": "translation by v1 (pillow)",
+   "eps": 1,
+   "det": 1,
+   "kappa": 1,
+   "detTimesKappa": 1,
+   "crossingsTested": 110,
+   "lost": 0
+  },
+  {
+   "motion": "translation by v2 (pillow)",
+   "eps": 1,
+   "det": 1,
+   "kappa": 1,
+   "detTimesKappa": 1,
+   "crossingsTested": 110,
+   "lost": 0
+  },
+  {
+   "motion": "half turn about P (pillow)",
+   "eps": 1,
+   "det": 1,
+   "kappa": 1,
+   "detTimesKappa": 1,
+   "crossingsTested": 110,
+   "lost": 0
+  },
+  {
+   "motion": "half turn about Q (pillow)",
+   "eps": 1,
+   "det": 1,
+   "kappa": 1,
+   "detTimesKappa": 1,
+   "crossingsTested": 110,
+   "lost": 0
+  },
+  {
+   "motion": "translation by v1/2 (hidden)",
+   "eps": 1,
+   "det": 1,
+   "kappa": 1,
+   "detTimesKappa": 1,
+   "crossingsTested": 110,
+   "lost": 0
+  },
+  {
+   "motion": "translation by v2/2 (hidden)",
+   "eps": 1,
+   "det": 1,
+   "kappa": 1,
+   "detTimesKappa": 1,
+   "crossingsTested": 110,
+   "lost": 0
+  },
+  {
+   "motion": "half turn about the crossing nearest P (hidden)",
+   "eps": 1,
+   "det": 1,
+   "kappa": 1,
+   "detTimesKappa": 1,
+   "crossingsTested": 110,
+   "lost": 0
+  }
+ ],
+ "epsilonIsDetKappa": true,
+ "descends": true,
+ "onThePillow": {
+  "curvesPerClass": [
+   {
+    "key": "0,1",
+    "curves": 1
+   },
+   {
+    "key": "1,-1",
+    "curves": 1
+   },
+   {
+    "key": "1,0",
+    "curves": 1
+   }
+  ],
+  "crossingOrbits": 6,
+  "crossingOrbitsByPairOfClasses": {
+   "(0,1) x (1,0)": 2,
+   "(1,-1) x (1,0)": 2,
+   "(0,1) x (1,-1)": 2
+  },
+  "edges": 12,
+  "faces": 8,
+  "how": "faces = 2 - V + E (the pillow is a sphere); the cone points lie on no line, one in each of the faces around them",
+  "oneTopPerCrossingOrbit": true,
+  "topAtTheCrossingsOfEachPair": {
+   "(0,1) x (1,-1)": [
+    "(1,-1)"
+   ],
+   "(0,1) x (1,0)": [
+    "(0,1)"
+   ],
+   "(1,-1) x (1,0)": [
+    "(1,0)"
+   ]
+  },
+  "pairsWoven": 0,
+  "kind": "cyclic: no pair woven, each class over the next at both of their crossings: on the pillow this is the octahedral arrangement of the oct- panels (3 curves pairwise crossing twice, 8 faces, a cone point in every other face) with the cyclic interlacing, the Borromean rings, one of the 8 interlacings the three hidden half turns keep"
+ },
+ "rho": {
+  "least": 1.82472,
+  "triangles": 48,
+  "at": "inradius / half-width, the kagome's triangles, half-width 0.085"
+ },
+ "crossings": 34,
+ "woven": 34,
+ "leftAsPile": 0,
+ "unresolved": 0,
+ "halfWidth": 0.085,
+ "note": "Along every strand the crossings go over, under, over: the triaxial (kagome) weave. Its sides do not change under the pillow's group (epsilon +1 on its generators): the weave is a picture on the pillow; nor under the hidden half turns and the translations by half the lattice (all three are type-preserving, and the rule reads types only).",
+ "bytes": 11124
+}

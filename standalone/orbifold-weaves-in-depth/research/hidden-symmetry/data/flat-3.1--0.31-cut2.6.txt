@@ -1,0 +1,17 @@
+flat 2222: Length 3.1, Twist -0.31 (lattice v1 = (3.1,0), v2 = (-1.922,1.2903), cell 4.0000, the pillow's area 2.0000), classes up to 2.6 times the shortest
+
+LINES THROUGH THE CONE POINTS (the page)
+  classes in sight 6: (1,1) 1.74717 type 11  (0,1) 2.31495 type 01  (1,2) 2.68575 type 10  (1,0) 3.1 type 10  (2,3) 3.89522 type 01  (2,1) 4.46836 type 01
+  lines 136; crossing places per fundamental domain 20, by lines through: {"2":14,"3":2,"6":4}; at {"conePoint":4,"hiddenCentre":4,"neither":12}; with 3 lines or more at {"conePoint":4,"hiddenCentre":2,"neither":0}
+  symmetries found 62 (each tested on >= 54 lines): {"translation by the lattice":8,"half turn about a cone point":9,"translation by half the lattice (hidden)":22,"half turn about a point of a quarter of the lattice (hidden)":22,"the identity":1}; every class to itself: true
+  INDEX of the pillow's group in the lines' symmetry group: 4; hidden centres per fundamental domain: 6
+  det(x, v) / (D / 2) on each class's lines: whole, whole, whole, whole, whole, whole
+  of 6 classes: 6 pass through the cone points, 6 through hidden centres of their own type, 0 through hidden centres of the other two types
+
+LINES HALF WAY BETWEEN (the option between)
+  classes in sight 6: (1,1) 1.74717 type 11  (0,1) 2.31495 type 01  (1,2) 2.68575 type 10  (1,0) 3.1 type 10  (2,3) 3.89522 type 01  (2,1) 4.46836 type 01
+  lines 140; crossing places per fundamental domain 18, by lines through: {"2":12,"3":2,"4":2,"5":2}; at {"conePoint":0,"hiddenCentre":6,"neither":12}; with 3 lines or more at {"conePoint":0,"hiddenCentre":6,"neither":0}
+  symmetries found 66 (each tested on >= 56 lines): {"half turn about a point of a quarter of the lattice (hidden)":25,"translation by half the lattice (hidden)":25,"half turn about a cone point":8,"translation by the lattice":7,"the identity":1}; every class to itself: true
+  INDEX of the pillow's group in the lines' symmetry group: 4; hidden centres per fundamental domain: 6
+  det(x, v) / (D / 2) on each class's lines: half, half, half, half, half, half
+  of 6 classes: 0 pass through the cone points, 0 through hidden centres of their own type, 6 through hidden centres of the other two types

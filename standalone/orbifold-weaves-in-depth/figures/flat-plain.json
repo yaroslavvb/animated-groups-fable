@@ -1,0 +1,215 @@
+{
+ "panel": "flat-plain",
+ "sig": "*442",
+ "fabric": "plain weave (over one, under one)",
+ "rule": "design: over one, under one (the warp on top where i + j is even)",
+ "group": {
+  "hm": "p4mm",
+  "orbifold": "*442",
+  "number": 11
+ },
+ "kernel": {
+  "hm": "p4gm",
+  "orbifold": "4*2",
+  "number": 12
+ },
+ "layerGroup": {
+  "number": 62,
+  "symbol": "p4/nbm"
+ },
+ "layerGroupName": "*442 over 4*2",
+ "chiral": false,
+ "classes": [
+  {
+   "family": "warp",
+   "colour": "#0072B2",
+   "directionDeg": 90
+  },
+  {
+   "family": "weft",
+   "colour": "#D55E00",
+   "directionDeg": 0
+  }
+ ],
+ "crossings": 36,
+ "woven": 36,
+ "leftAsPile": 0,
+ "unresolved": 0,
+ "defects": {
+  "bad": 0,
+  "pairs": 8,
+  "alternating": true,
+  "note": "neighbouring crossings along a strand where it is over at both or under at both, along every strand of one period, cyclically: none, the fabric is alternating"
+ },
+ "symmetries": {
+  "modPeriod": 32,
+  "keepSides": 16,
+  "turnOver": 16,
+  "ofTheShadowModPeriod": 32,
+  "candidatesTested": 32,
+  "period": [
+   "(2, 0)",
+   "(0, 2)"
+  ],
+  "crossingsInPeriod": 4,
+  "translationsOfG": [
+   "(1, 0)",
+   "(0, 1)"
+  ],
+  "translationsOfKernel": [
+   "(1, 1)",
+   "(-1, 1)"
+  ]
+ },
+ "epsEqualsDetKappa": {
+  "agree": 128,
+  "of": 128,
+  "note": "elements of G modulo twice the period on which eps = det * kappa (kappa = -1 iff an odd number of strands part a point from its image); all of them for an alternating fabric"
+ },
+ "features": [
+  {
+   "kind": "centre",
+   "order": 4,
+   "at": "(0, 0)",
+   "perCell": "1",
+   "where": "at a crossing",
+   "eps": -1,
+   "detKappa": -1,
+   "inSpace": "4 bar (rotoinversion)"
+  },
+  {
+   "kind": "centre",
+   "order": 4,
+   "at": "(1/2, 1/2)",
+   "perCell": "1",
+   "where": "inside a face",
+   "eps": 1,
+   "detKappa": 1,
+   "inSpace": "4-fold axis across the layer"
+  },
+  {
+   "kind": "centre",
+   "order": 2,
+   "at": "(0, 1/2)",
+   "perCell": "2",
+   "where": "on one strand, between two crossings",
+   "eps": -1,
+   "detKappa": -1,
+   "inSpace": "centre of inversion (1 bar)"
+  },
+  {
+   "kind": "mirror",
+   "at": "through (2, 0) along (0, 1)",
+   "where": "along a strand",
+   "eps": 1,
+   "detKappa": 1,
+   "inSpace": "mirror plane across the layer"
+  },
+  {
+   "kind": "mirror",
+   "at": "through (3/2, 0) along (0, 1)",
+   "where": "parallel to the strands, between two of them, through no crossing",
+   "eps": -1,
+   "detKappa": -1,
+   "inSpace": "2-fold axis in the layer"
+  },
+  {
+   "kind": "mirror",
+   "at": "through (2, 2) along (1, -1)",
+   "where": "bisecting the strands, through crossings",
+   "eps": -1,
+   "detKappa": -1,
+   "inSpace": "2-fold axis in the layer"
+  },
+  {
+   "kind": "glide",
+   "at": "through (9/4, 9/4), glide (-1/2, 1/2)",
+   "where": "bisecting the strands, through no crossing",
+   "eps": 1,
+   "detKappa": 1,
+   "inSpace": "glide plane across the layer"
+  },
+  {
+   "kind": "translation",
+   "at": "(1, 0)",
+   "where": "",
+   "eps": -1,
+   "detKappa": -1,
+   "inSpace": "glide in the layer's own plane"
+  },
+  {
+   "kind": "translation",
+   "at": "(0, 1)",
+   "where": "",
+   "eps": -1,
+   "detKappa": -1,
+   "inSpace": "glide in the layer's own plane"
+  }
+ ],
+ "marks": {
+  "region": "one repeat of the design, two by two strand spacings, its corners at the middles of faces",
+  "drawn": [
+   {
+    "kind": "centre",
+    "order": 4,
+    "where": "at a crossing",
+    "eps": -1,
+    "drawnAs": "hollow",
+    "drawn": 4,
+    "leastCrossingsChecked": 16
+   },
+   {
+    "kind": "centre",
+    "order": 2,
+    "where": "on one strand, between two crossings",
+    "eps": -1,
+    "drawnAs": "hollow",
+    "drawn": 12,
+    "leastCrossingsChecked": 16
+   },
+   {
+    "kind": "centre",
+    "order": 4,
+    "where": "inside a face",
+    "eps": 1,
+    "drawnAs": "filled",
+    "drawn": 9,
+    "leastCrossingsChecked": 16
+   },
+   {
+    "kind": "mirror",
+    "where": "along a strand",
+    "eps": 1,
+    "drawnAs": "solid",
+    "drawn": 4,
+    "leastCrossingsChecked": 16
+   },
+   {
+    "kind": "mirror",
+    "where": "parallel to the strands, between two of them, through no crossing",
+    "eps": -1,
+    "drawnAs": "dashed",
+    "drawn": 6,
+    "leastCrossingsChecked": 16
+   },
+   {
+    "kind": "mirror",
+    "where": "bisecting the strands, through crossings",
+    "eps": -1,
+    "drawnAs": "dashed",
+    "drawn": 6,
+    "leastCrossingsChecked": 16
+   }
+  ],
+  "all": 41,
+  "agreeWithGroup": 41,
+  "leastCrossingsChecked": 16,
+  "note": "each mark checked again on the crossings drawn: the turn about the centre (the reflection in the mirror) carries the strand on top to the top at every crossing whose image is in the panel (eps +1), or to the bottom at every one (eps -1)"
+ },
+ "scalePx": 75,
+ "halfWidthPx": 18.75,
+ "edgePx": 25.13,
+ "haloPx": 1.3,
+ "note": "plain weave (over one, under one): G = *442 (p4mm), ker eps = 4*2 (p4gm), layer group No. 62 p4/nbm. 16 of the 32 symmetries modulo the period keep the sides. Computed by lib/flat.mjs studyFabric, exactly (it agrees with research/sidedness-flat/weaves.py).",
+ "bytes": 15547
+}

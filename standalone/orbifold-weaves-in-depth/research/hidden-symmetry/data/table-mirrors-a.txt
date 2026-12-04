@@ -1,0 +1,48 @@
+33*  seed 1  state k=33*&p=01a&c=2.10948_0_1_m0
+  covering radius 1.179, flags tried within 1.239, lines listed within 4.728
+  classes in sight 2: 0:2.109[xx|nonsep|mirror]  1:3.252[10]
+  lines 138; places where lines cross, per fundamental domain: 2 {"2":2} (by number of lines through); of them {"hiddenCentre":2,"conePoint":0,"neither":0}; with 3 lines or more: {"hiddenCentre":0,"conePoint":0,"neither":0}
+  symmetries found 12 (each tested on >= 16 lines within 2.2): {"id":1,"reversing mirror":4,"turn 180.0":3,"slide":2,"reversing glide":2}
+  INDEX of the surface's group in the lines' symmetry group: 4 (of its rotation subgroup in the lines' rotation group: 4)   cosets: id,rev-mirror | turn180,rev-mirror | slide,rev-glide | turn180,rev-mirror   every class to itself: true   cone points kept: true
+  hidden half-turn centres per fundamental domain: 5; other hidden turns (degrees: orbits): {}
+     centre (0, 0) d=0 coset 1  classes through it [0,1] (2 lines)  P3→Q3 Q3→P3
+     centre (0.48322, 0.01213) d=1.0547 coset 1  classes through it [0,1] (2 lines)  P3→Q3 Q3→P3
+     centre (-0.00967, 0.38537) d=0.813 coset 2  classes through it [1] (1 lines)  P3→Q3 Q3→P3
+     centre (0.25766, 0.00647) d=0.5274 coset 3  classes through it [0] (1 lines)  
+     centre (-0.25766, -0.00647) d=0.5274 coset 3  classes through it [0] (1 lines)  
+  (0.1 s)
+o*  seed 1  state k=o*&p=aAb&c=1.7579_-0.22043_1_o0/2.72492_0_2_m0
+  covering radius 1.948, flags tried within 2.008, lines listed within 6.265
+  classes in sight 5: 0:1.758[|nonsep]  1:2.137[|nonsep]  2:2.619[|nonsep]  3:2.725[|nonsep|mirror]  4:3.225[|nonsep]
+  lines 896; places where lines cross, per fundamental domain: 3 {"2":1,"3":2} (by number of lines through); of them {"hiddenCentre":3,"conePoint":0,"neither":0}; with 3 lines or more: {"hiddenCentre":2,"conePoint":0,"neither":0}
+  symmetries found 6 (each tested on >= 16 lines within 2.2): {"id":1,"turn 180.0":3,"slide":2}
+  INDEX of the surface's group in the lines' symmetry group: 2 (of its rotation subgroup in the lines' rotation group: 2)   cosets: id,slide | turn180   every class to itself: true   cone points kept: true
+  hidden half-turn centres per fundamental domain: 3; other hidden turns (degrees: orbits): {}
+     centre (0, 0) d=0 coset 1  classes through it [0,1] (2 lines)  
+     centre (0.4547, -0.1789) d=1.0685 coset 1  classes through it [1,2,4] (3 lines)  
+     centre (-0.0535, -0.40973) d=0.8789 coset 1  classes through it [0,2,4] (3 lines)  
+  (0.1 s)
+333*  seed 1  state k=333*&p=01b.b2a&c=2.10948_0_1_m0/3.03319_0.18953_2
+  covering radius 2.008, flags tried within 2.068, lines listed within 6.387
+  classes in sight 4: 0:2.109[xxx|nonsep|mirror]  1:3.033[110]  2:3.441[100]  3:3.814[101]
+  lines 1055; places where lines cross, per fundamental domain: 6 {"2":6} (by number of lines through); of them {"hiddenCentre":0,"conePoint":0,"neither":6}; with 3 lines or more: {"hiddenCentre":0,"conePoint":0,"neither":0}
+  symmetries found 3 (each tested on >= 20 lines within 2.2): {"id":1,"turn 120.0":2}
+  INDEX of the surface's group in the lines' symmetry group: 1 (of its rotation subgroup in the lines' rotation group: 1)   cosets: id,turn120   every class to itself: true   cone points kept: true
+  hidden half-turn centres per fundamental domain: 0; other hidden turns (degrees: orbits): {}
+  (0.1 s)
+23**  seed 1  state k=23**&p=01c.cab&c=2.10948_0_1_m0/2.02213_0_2_m1/4.08737_-0.29295_3
+  covering radius 1.817, flags tried within 1.877, lines listed within 6.005
+  classes in sight 6: 0:2.022[xx|nonsep|mirror]  1:2.109[xx|nonsep|mirror]  2:2.918[*x|segment|glide]  3:3.191[10]  4:3.467[*x|segment|glide]  5:3.707[01]
+  lines 675; places where lines cross, per fundamental domain: 7 {"2":7} (by number of lines through); of them {"hiddenCentre":0,"conePoint":1,"neither":6}; with 3 lines or more: {"hiddenCentre":0,"conePoint":0,"neither":0}
+  symmetries found 2 (each tested on >= 11 lines within 2.2): {"id":1,"turn 180.0":1}
+  INDEX of the surface's group in the lines' symmetry group: 1 (of its rotation subgroup in the lines' rotation group: 1)   cosets: id,turn180   every class to itself: true   cone points kept: true
+  hidden half-turn centres per fundamental domain: 0; other hidden turns (degrees: orbits): {}
+  (0.1 s)
+22*22  seed 1  state k=22*22&p=01a.zyb.aAb&c=2.10948_-0.22043_1_c0/2.4_0.25_0_a0
+  covering radius 1.363, flags tried within 1.423, lines listed within 5.096
+  classes in sight 8: 0:1.823[x*|segment|glide]  1:1.911[*x|segment|glide]  2:2.109[**|segment]  3:2.400[xx|nonsep]  4:3.101[*x|segment|glide]  5:3.213[*x|segment|glide]  6:3.312[x*|segment|glide]  7:3.325[x*|segment|glide]
+  lines 509; places where lines cross, per fundamental domain: 7 {"2":5,"4":2} (by number of lines through); of them {"hiddenCentre":0,"conePoint":2,"neither":5}; with 3 lines or more: {"hiddenCentre":0,"conePoint":2,"neither":0}
+  symmetries found 3 (each tested on >= 32 lines within 2.2): {"id":1,"turn 180.0":2}
+  INDEX of the surface's group in the lines' symmetry group: 1 (of its rotation subgroup in the lines' rotation group: 1)   cosets: id,turn180   every class to itself: true   cone points kept: true
+  hidden half-turn centres per fundamental domain: 0; other hidden turns (degrees: orbits): {}
+  (0.1 s)

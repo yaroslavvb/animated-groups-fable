@@ -1,0 +1,17 @@
+flat 2222: Length 2.3, Twist 0.17 (lattice v1 = (2.3,0), v2 = (0.782,1.7391), cell 4.0000, the pillow's area 2.0000), classes up to 1.9 times the shortest
+
+LINES THROUGH THE CONE POINTS (the page)
+  classes in sight 5: (0,1) 1.90686 type 01  (1,0) 2.3 type 10  (1,-1) 2.30844 type 11  (1,1) 3.53883 type 11  (1,-2) 3.55528 type 10
+  lines 103; crossing places per fundamental domain 12, by lines through: {"2":8,"5":4}; at {"conePoint":4,"hiddenCentre":4,"neither":4}; with 3 lines or more at {"conePoint":4,"hiddenCentre":0,"neither":0}
+  symmetries found 66 (each tested on >= 41 lines): {"translation by half the lattice (hidden)":26,"half turn about a point of a quarter of the lattice (hidden)":26,"translation by the lattice":6,"half turn about a cone point":7,"the identity":1}; every class to itself: true
+  INDEX of the pillow's group in the lines' symmetry group: 4; hidden centres per fundamental domain: 6
+  det(x, v) / (D / 2) on each class's lines: whole, whole, whole, whole, whole
+  of 5 classes: 5 pass through the cone points, 5 through hidden centres of their own type, 0 through hidden centres of the other two types
+
+LINES HALF WAY BETWEEN (the option between)
+  classes in sight 5: (0,1) 1.90686 type 01  (1,0) 2.3 type 10  (1,-1) 2.30844 type 11  (1,1) 3.53883 type 11  (1,-2) 3.55528 type 10
+  lines 102; crossing places per fundamental domain 10, by lines through: {"2":4,"3":4,"4":2}; at {"conePoint":0,"hiddenCentre":6,"neither":4}; with 3 lines or more at {"conePoint":0,"hiddenCentre":6,"neither":0}
+  symmetries found 66 (each tested on >= 38 lines): {"translation by half the lattice (hidden)":26,"half turn about a point of a quarter of the lattice (hidden)":26,"translation by the lattice":6,"half turn about a cone point":7,"the identity":1}; every class to itself: true
+  INDEX of the pillow's group in the lines' symmetry group: 4; hidden centres per fundamental domain: 6
+  det(x, v) / (D / 2) on each class's lines: half, half, half, half, half
+  of 5 classes: 0 pass through the cone points, 0 through hidden centres of their own type, 5 through hidden centres of the other two types

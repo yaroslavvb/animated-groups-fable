@@ -1,0 +1,40 @@
+## *22222: the regular right-angled 5-gon (the tiling {5,4}); from the middle to a side 0.62687, side 1.06128
+  mirror lines within 3: 40; crossings 30; most lines through one point 2; crossing angles 90.0000° to 90.0000°
+  alternation defects 0 of 15; orbits of crossings: 5 (the p corners of the polygon; the group is simply transitive on the tiles)
+  round the polygon: side 1 over side 0; side 2 over side 1; side 3 over side 2; side 4 over side 3; side 0 over side 4  -> cyclic: true
+      5 x a mirror (a side): eps +1 (det -, kappa -)
+      5 x a product of three mirrors: eps +1 (det -, kappa -)
+      5 x a slide (two sides that do not meet): eps +1 (det +, kappa +)
+      5 x the half turn at a corner: eps +1 (det +, kappa +)
+## *222222: the regular right-angled 6-gon (the tiling {6,4}); from the middle to a side 0.88137, side 1.31696
+  mirror lines within 4.4: 108; crossings 96; most lines through one point 2; crossing angles 90.0000° to 90.0000°
+  alternation defects 0 of 48; orbits of crossings: 6 (the p corners of the polygon; the group is simply transitive on the tiles)
+  round the polygon: side 1 over side 0; side 2 over side 1; side 3 over side 2; side 4 over side 3; side 5 over side 4; side 0 over side 5  -> cyclic: true
+      6 x a mirror (a side): eps +1 (det -, kappa -)
+      6 x a product of three mirrors: eps +1 (det -, kappa -)
+      9 x a slide (two sides that do not meet): eps +1 (det +, kappa +)
+      6 x the half turn at a corner: eps +1 (det +, kappa +)
+## *2222222: the regular right-angled 7-gon (the tiling {7,4}); from the middle to a side 1.07040, side 1.44907
+  mirror lines within 4.4: 70; crossings 84; most lines through one point 2; crossing angles 90.0000° to 90.0000°
+  alternation defects 0 of 21; orbits of crossings: 7 (the p corners of the polygon; the group is simply transitive on the tiles)
+  round the polygon: side 1 over side 0; side 2 over side 1; side 3 over side 2; side 4 over side 3; side 5 over side 4; side 6 over side 5; side 0 over side 6  -> cyclic: true
+      7 x a mirror (a side): eps +1 (det -, kappa -)
+      7 x a product of three mirrors: eps +1 (det -, kappa -)
+     14 x a slide (two sides that do not meet): eps +1 (det +, kappa +)
+      7 x the half turn at a corner: eps +1 (det +, kappa +)
+## *222222: the hexagon of the pair of pants with cuffs 2.4, 2, 3.1 (sides 6; neighbouring sides at right angles: true)
+  mirror lines within 4.4: 109; crossings 99; most lines through one point 2; crossing angles 90.0000° to 90.0000°
+  alternation defects 0 of 36; orbits of crossings: 6 (the p corners of the polygon; the group is simply transitive on the tiles)
+  round the polygon: side 1 over side 0; side 2 over side 1; side 3 over side 2; side 4 over side 3; side 5 over side 4; side 0 over side 5  -> cyclic: true
+      6 x a mirror (a side): eps +1 (det -, kappa -)
+      6 x a product of three mirrors: eps +1 (det -, kappa -)
+      9 x a slide (two sides that do not meet): eps +1 (det +, kappa +)
+      6 x the half turn at a corner: eps +1 (det +, kappa +)
+
+## the angle at which the classes in sight meet the mirrors (the page's engine)
+  33*: mirror lines listed 18; 0 (2.4000, mirror): IS a mirror line; 1 (2.8848): meets mirrors at 90.000°
+  333*: mirror lines listed 49; 0 (2.4000, mirror): IS a mirror line; 1 (2.7925): meets no mirror; 2 (3.6000): meets no mirror
+  23**: mirror lines listed 78; 0 (2.4000, mirror): IS a mirror line; 1 (2.4000, mirror): IS a mirror line; 2 (2.5474, glide): meets mirrors at 90.000°; 3 (3.1216): meets no mirror; 4 (3.3806): meets mirrors at 90.000°; 5 (3.6000): meets no mirror; 6 (4.4268, glide): meets mirrors at 90.000°; 7 (4.4268, glide): meets mirrors at 90.000°
+  o*: mirror lines listed 31; 0 (1.7751): meets no mirror; 1 (2.0000): meets no mirror; 2 (2.4000, mirror): IS a mirror line; 3 (2.8424): meets no mirror; 4 (2.8424): meets no mirror
+  22*22: mirror lines listed 24; 0 (1.4424, glide): meets mirrors at 90.000°; 1 (2.3014, glide): meets mirrors at 90.000°; 2 (2.3014, glide): meets mirrors at 90.000°; 3 (2.4000): meets no mirror; 4 (2.4000): IS a mirror line
+  33*23: mirror lines listed 88; 0 (2.4000): meets no mirror; 1 (2.4000): meets mirrors at 90.000°

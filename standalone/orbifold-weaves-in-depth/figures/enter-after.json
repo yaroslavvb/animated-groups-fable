@@ -1,0 +1,200 @@
+{
+  "file": "enter-after.svg",
+  "sig": "2345",
+  "state": "k=2345&p=01a.a23&c=2.11735_0_1",
+  "address": "k=2345&p=01a.a23&c=2.11735_0_1&v=1_0.5031670437_0.7172981908_0.9631623098",
+  "rule": "alternating(-1)",
+  "ruleWords": "woven alternately over and under (the checkerboard rule)",
+  "half": 0.0417,
+  "halfAuto": null,
+  "gap": 1.3,
+  "classes": [
+    {
+      "len": 2.1174,
+      "type": 0,
+      "typeName": "PQ|RS",
+      "colour": "#0072B2",
+      "colourName": "blue",
+      "lines": 31
+    },
+    {
+      "len": 3.0864,
+      "type": 2,
+      "typeName": "PS|QR",
+      "colour": "#882E72",
+      "colourName": "purple",
+      "lines": 52
+    },
+    {
+      "len": 3.877,
+      "type": 1,
+      "typeName": "PR|QS",
+      "colour": "#D55E00",
+      "colourName": "vermilion",
+      "lines": 65
+    }
+  ],
+  "crossings": 128,
+  "woven": 32,
+  "fused": 0,
+  "leftAsPile": 0,
+  "unresolved": 0,
+  "unresolvedWhy": {},
+  "defects": {
+    "bad": 0,
+    "pairs": 335
+  },
+  "contradictions": {
+    "least": null,
+    "within": 0,
+    "near": 0
+  },
+  "note": "the newcomer drawn at the panel's half-width 0.042 (on the page it fades in from 2.37e-3); ringed: the old crossings that changed hands; the other 10 changed crossings are where a band is drawn under 2.5 px wide in one panel or both, which the picture leaves to the base order",
+  "newcomer": {
+    "len": 3.877,
+    "colourName": "vermilion",
+    "typeName": "PR|QS",
+    "pageHalf": 0.002374,
+    "drawnAt": 0.0417
+  },
+  "entryLength": 2.1173466,
+  "nextEntryLength": 2.11850203,
+  "base": "the copy of P (order 2) nearest the middle",
+  "signAfter": -1,
+  "oldCrossingsInPicture": 34,
+  "changedInPicture": 16,
+  "changedWithTheOtherSign": 18,
+  "changedAndDrawnWoven": 6,
+  "changedNotRinged": {
+    "nearRim before, nearRim after": 10
+  },
+  "within25": {
+    "old": 14,
+    "changed": 8,
+    "parity": {
+      "old": 14,
+      "odd": 6,
+      "s": 0.42857142857142855,
+      "min": 6
+    }
+  },
+  "research": {
+    "source": "RES math/dynamics/data/appear.txt: 9 of 15, then 32 of 41; must change 15 of 56 (2345 seed 0 Length sweep at 2.0560, R 2.5, base the copy of P nearest the middle, the four shortest classes)",
+    "slid": {
+      "address": "k=2345&p=01a.a23&c=2.056_0_1&v=1_0.7463548527_0.6094347613_0.7985900716",
+      "classes": [
+        {
+          "len": 2.056,
+          "colourName": "blue",
+          "typeName": "PQ|RS"
+        },
+        {
+          "len": 3.1653,
+          "colourName": "purple",
+          "typeName": "PS|QR"
+        },
+        {
+          "len": 3.9054,
+          "colourName": "vermilion",
+          "typeName": "PR|QS"
+        },
+        {
+          "len": 3.9054,
+          "colourName": "vermilion",
+          "typeName": "PR|QS"
+        }
+      ],
+      "mirrorLengthsEqual": true,
+      "orders": [
+        {
+          "first": {
+            "old": 15,
+            "odd": 6,
+            "min": 6
+          },
+          "second": {
+            "old": 47,
+            "odd": 41,
+            "min": 6
+          },
+          "mustChange": 12,
+          "of": 62
+        },
+        {
+          "first": {
+            "old": 15,
+            "odd": 9,
+            "min": 6
+          },
+          "second": {
+            "old": 41,
+            "odd": 32,
+            "min": 9
+          },
+          "mustChange": 15,
+          "of": 56
+        }
+      ]
+    },
+    "fresh": {
+      "address": "k=2345&p=01a.a23&c=2.056_0_1&v=1_0.5188813495_0.7050118202_0.9521932231",
+      "classes": [
+        {
+          "len": 2.056,
+          "colourName": "blue",
+          "typeName": "PQ|RS"
+        },
+        {
+          "len": 3.1653,
+          "colourName": "purple",
+          "typeName": "PS|QR"
+        },
+        {
+          "len": 3.9054,
+          "colourName": "vermilion",
+          "typeName": "PR|QS"
+        },
+        {
+          "len": 3.9054,
+          "colourName": "vermilion",
+          "typeName": "PR|QS"
+        }
+      ],
+      "mirrorLengthsEqual": true,
+      "orders": [
+        {
+          "first": {
+            "old": 14,
+            "odd": 6,
+            "min": 6
+          },
+          "second": {
+            "old": 44,
+            "odd": 38,
+            "min": 6
+          },
+          "mustChange": 12,
+          "of": 58
+        },
+        {
+          "first": {
+            "old": 14,
+            "odd": 8,
+            "min": 6
+          },
+          "second": {
+            "old": 39,
+            "odd": 31,
+            "min": 8
+          },
+          "mustChange": 14,
+          "of": 53
+        }
+      ]
+    },
+    "note": "order 1 (the second vermilion first) is the research's; the two vermilion classes are mirror images of one length at Twist 0, so which comes first is a tie"
+  },
+  "ringed": 6,
+  "bytes": 17361,
+  "made": "tools/fig-dynamics.mjs (fig-dynamics)"
+}

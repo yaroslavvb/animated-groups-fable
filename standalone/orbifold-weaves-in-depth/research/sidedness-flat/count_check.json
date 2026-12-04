@@ -1,0 +1,836 @@
+{
+ "A": [
+  {
+   "shadow": "square grid",
+   "period": [
+    [
+     "1",
+     "0"
+    ],
+    [
+     "0",
+     "1"
+    ]
+   ],
+   "crossings": 1,
+   "interlacings": 2,
+   "alternating": 0,
+   "loops_cross": [
+    1,
+    1
+   ],
+   "expected": 0
+  },
+  {
+   "shadow": "square grid",
+   "period": [
+    [
+     "2",
+     "0"
+    ],
+    [
+     "0",
+     "1"
+    ]
+   ],
+   "crossings": 2,
+   "interlacings": 4,
+   "alternating": 0,
+   "loops_cross": [
+    2,
+    1
+   ],
+   "expected": 0
+  },
+  {
+   "shadow": "square grid",
+   "period": [
+    [
+     "1",
+     "1"
+    ],
+    [
+     "1",
+     "-1"
+    ]
+   ],
+   "crossings": 2,
+   "interlacings": 4,
+   "alternating": 2,
+   "loops_cross": [
+    2,
+    2
+   ],
+   "expected": 2
+  },
+  {
+   "shadow": "square grid",
+   "period": [
+    [
+     "2",
+     "0"
+    ],
+    [
+     "0",
+     "2"
+    ]
+   ],
+   "crossings": 4,
+   "interlacings": 16,
+   "alternating": 2,
+   "loops_cross": [
+    2,
+    2
+   ],
+   "expected": 2
+  },
+  {
+   "shadow": "square grid",
+   "period": [
+    [
+     "4",
+     "0"
+    ],
+    [
+     "0",
+     "4"
+    ]
+   ],
+   "crossings": 16,
+   "interlacings": 65536,
+   "alternating": 2,
+   "loops_cross": [
+    4,
+    4
+   ],
+   "expected": 2
+  },
+  {
+   "shadow": "square grid",
+   "period": [
+    [
+     "3",
+     "0"
+    ],
+    [
+     "0",
+     "4"
+    ]
+   ],
+   "crossings": 12,
+   "interlacings": 4096,
+   "alternating": 0,
+   "loops_cross": [
+    3,
+    4
+   ],
+   "expected": 0
+  },
+  {
+   "shadow": "kagome",
+   "period": [
+    [
+     "1",
+     "0"
+    ],
+    [
+     "0",
+     "1"
+    ]
+   ],
+   "crossings": 3,
+   "interlacings": 8,
+   "alternating": 2,
+   "loops_cross": [
+    2,
+    2
+   ],
+   "expected": 2
+  },
+  {
+   "shadow": "kagome",
+   "period": [
+    [
+     "2",
+     "0"
+    ],
+    [
+     "0",
+     "2"
+    ]
+   ],
+   "crossings": 12,
+   "interlacings": 4096,
+   "alternating": 2,
+   "loops_cross": [
+    4,
+    4
+   ],
+   "expected": 2
+  },
+  {
+   "shadow": "kagome",
+   "period": [
+    [
+     "2",
+     "0"
+    ],
+    [
+     "1",
+     "2"
+    ]
+   ],
+   "crossings": 12,
+   "interlacings": 4096,
+   "alternating": 2,
+   "loops_cross": [
+    4,
+    6
+   ],
+   "expected": 2
+  }
+ ],
+ "B": [
+  {
+   "period": [
+    [
+     "1",
+     "0"
+    ],
+    [
+     "0",
+     "1"
+    ]
+   ],
+   "crossings": 8,
+   "per_strand": [
+    6,
+    4,
+    6
+   ],
+   "loops_cross": [
+    6,
+    3
+   ],
+   "alternating": 0,
+   "expected": 0
+  },
+  {
+   "period": [
+    [
+     "1",
+     "0"
+    ],
+    [
+     "0",
+     "2"
+    ]
+   ],
+   "crossings": 16,
+   "per_strand": [
+    6,
+    6,
+    4,
+    4,
+    6,
+    6
+   ],
+   "loops_cross": [
+    6,
+    6
+   ],
+   "alternating": 2,
+   "expected": 2
+  },
+  {
+   "period": [
+    [
+     "2",
+     "0"
+    ],
+    [
+     "0",
+     "1"
+    ]
+   ],
+   "crossings": 16,
+   "per_strand": [
+    12,
+    8,
+    12
+   ],
+   "loops_cross": [
+    12,
+    3
+   ],
+   "alternating": 0,
+   "expected": 0
+  }
+ ],
+ "C": [
+  {
+   "title": "Plain weave (over one, under one)",
+   "crossings_mod_2T": 4,
+   "interlacings_tested": 16,
+   "group_order_mod_2T": 32,
+   "generators": 4,
+   "characters": 8,
+   "admissible": 2,
+   "orbits_of_crossings": 1,
+   "with_symmetry_G": 4,
+   "all_counts_as_predicted": true,
+   "rows": [
+    {
+     "signs_on_generators": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "predicted": 0,
+     "found": 0
+    },
+    {
+     "signs_on_generators": [
+      1,
+      1,
+      1,
+      -1
+     ],
+     "predicted": 2,
+     "found": 2
+    },
+    {
+     "signs_on_generators": [
+      1,
+      1,
+      -1,
+      1
+     ],
+     "predicted": 0,
+     "found": 0
+    },
+    {
+     "signs_on_generators": [
+      1,
+      1,
+      -1,
+      -1
+     ],
+     "predicted": 0,
+     "found": 0
+    },
+    {
+     "signs_on_generators": [
+      -1,
+      -1,
+      1,
+      1
+     ],
+     "predicted": 0,
+     "found": 0
+    },
+    {
+     "signs_on_generators": [
+      -1,
+      -1,
+      1,
+      -1
+     ],
+     "predicted": 2,
+     "found": 2
+    },
+    {
+     "signs_on_generators": [
+      -1,
+      -1,
+      -1,
+      1
+     ],
+     "predicted": 0,
+     "found": 0
+    },
+    {
+     "signs_on_generators": [
+      -1,
+      -1,
+      -1,
+      -1
+     ],
+     "predicted": 0,
+     "found": 0
+    }
+   ]
+  },
+  {
+   "title": "2/2 twill",
+   "crossings_mod_2T": 8,
+   "interlacings_tested": 256,
+   "group_order_mod_2T": 16,
+   "generators": 4,
+   "characters": 8,
+   "admissible": 4,
+   "orbits_of_crossings": 1,
+   "with_symmetry_G": 8,
+   "all_counts_as_predicted": true,
+   "rows": [
+    {
+     "signs_on_generators": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "predicted": 0,
+     "found": 0
+    },
+    {
+     "signs_on_generators": [
+      1,
+      1,
+      1,
+      -1
+     ],
+     "predicted": 0,
+     "found": 0
+    },
+    {
+     "signs_on_generators": [
+      1,
+      1,
+      -1,
+      1
+     ],
+     "predicted": 2,
+     "found": 2
+    },
+    {
+     "signs_on_generators": [
+      1,
+      1,
+      -1,
+      -1
+     ],
+     "predicted": 2,
+     "found": 2
+    },
+    {
+     "signs_on_generators": [
+      -1,
+      -1,
+      1,
+      1
+     ],
+     "predicted": 2,
+     "found": 2
+    },
+    {
+     "signs_on_generators": [
+      -1,
+      -1,
+      1,
+      -1
+     ],
+     "predicted": 2,
+     "found": 2
+    },
+    {
+     "signs_on_generators": [
+      -1,
+      -1,
+      -1,
+      1
+     ],
+     "predicted": 0,
+     "found": 0
+    },
+    {
+     "signs_on_generators": [
+      -1,
+      -1,
+      -1,
+      -1
+     ],
+     "predicted": 0,
+     "found": 0
+    }
+   ]
+  },
+  {
+   "title": "3/1 twill",
+   "crossings_mod_2T": 16,
+   "interlacings_tested": 65536,
+   "group_order_mod_2T": 16,
+   "generators": 4,
+   "characters": 16,
+   "admissible": 1,
+   "orbits_of_crossings": 3,
+   "with_symmetry_G": 8,
+   "all_counts_as_predicted": true,
+   "rows": [
+    {
+     "signs_on_generators": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "predicted": 0,
+     "found": 0
+    },
+    {
+     "signs_on_generators": [
+      1,
+      1,
+      1,
+      -1
+     ],
+     "predicted": 0,
+     "found": 0
+    },
+    {
+     "signs_on_generators": [
+      1,
+      1,
+      -1,
+      1
+     ],
+     "predicted": 0,
+     "found": 0
+    },
+    {
+     "signs_on_generators": [
+      1,
+      1,
+      -1,
+      -1
+     ],
+     "predicted": 8,
+     "found": 8
+    },
+    {
+     "signs_on_generators": [
+      1,
+      -1,
+      1,
+      1
+     ],
+     "predicted": 0,
+     "found": 0
+    },
+    {
+     "signs_on_generators": [
+      1,
+      -1,
+      1,
+      -1
+     ],
+     "predicted": 0,
+     "found": 0
+    },
+    {
+     "signs_on_generators": [
+      1,
+      -1,
+      -1,
+      1
+     ],
+     "predicted": 0,
+     "found": 0
+    },
+    {
+     "signs_on_generators": [
+      1,
+      -1,
+      -1,
+      -1
+     ],
+     "predicted": 0,
+     "found": 0
+    },
+    {
+     "signs_on_generators": [
+      -1,
+      1,
+      1,
+      1
+     ],
+     "predicted": 0,
+     "found": 0
+    },
+    {
+     "signs_on_generators": [
+      -1,
+      1,
+      1,
+      -1
+     ],
+     "predicted": 0,
+     "found": 0
+    },
+    {
+     "signs_on_generators": [
+      -1,
+      1,
+      -1,
+      1
+     ],
+     "predicted": 0,
+     "found": 0
+    },
+    {
+     "signs_on_generators": [
+      -1,
+      1,
+      -1,
+      -1
+     ],
+     "predicted": 0,
+     "found": 0
+    },
+    {
+     "signs_on_generators": [
+      -1,
+      -1,
+      1,
+      1
+     ],
+     "predicted": 0,
+     "found": 0
+    },
+    {
+     "signs_on_generators": [
+      -1,
+      -1,
+      1,
+      -1
+     ],
+     "predicted": 0,
+     "found": 0
+    },
+    {
+     "signs_on_generators": [
+      -1,
+      -1,
+      -1,
+      1
+     ],
+     "predicted": 0,
+     "found": 0
+    },
+    {
+     "signs_on_generators": [
+      -1,
+      -1,
+      -1,
+      -1
+     ],
+     "predicted": 0,
+     "found": 0
+    }
+   ]
+  },
+  {
+   "title": "5-end satin (5, 2)",
+   "crossings_mod_2T": 20,
+   "interlacings_tested": 1048576,
+   "group_order_mod_2T": 16,
+   "generators": 4,
+   "characters": 4,
+   "admissible": 2,
+   "orbits_of_crossings": 2,
+   "with_symmetry_G": 8,
+   "all_counts_as_predicted": true,
+   "rows": [
+    {
+     "signs_on_generators": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "predicted": 0,
+     "found": 0
+    },
+    {
+     "signs_on_generators": [
+      1,
+      1,
+      1,
+      -1
+     ],
+     "predicted": 4,
+     "found": 4
+    },
+    {
+     "signs_on_generators": [
+      -1,
+      1,
+      -1,
+      1
+     ],
+     "predicted": 4,
+     "found": 4
+    },
+    {
+     "signs_on_generators": [
+      -1,
+      1,
+      -1,
+      -1
+     ],
+     "predicted": 0,
+     "found": 0
+    }
+   ]
+  },
+  {
+   "title": "Basket weave (2 over 2 in pairs)",
+   "crossings_mod_2T": 16,
+   "interlacings_tested": 65536,
+   "group_order_mod_2T": 32,
+   "generators": 4,
+   "characters": 8,
+   "admissible": 4,
+   "orbits_of_crossings": 1,
+   "with_symmetry_G": 8,
+   "all_counts_as_predicted": true,
+   "rows": [
+    {
+     "signs_on_generators": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "predicted": 0,
+     "found": 0
+    },
+    {
+     "signs_on_generators": [
+      1,
+      1,
+      1,
+      -1
+     ],
+     "predicted": 2,
+     "found": 2
+    },
+    {
+     "signs_on_generators": [
+      1,
+      1,
+      -1,
+      1
+     ],
+     "predicted": 0,
+     "found": 0
+    },
+    {
+     "signs_on_generators": [
+      1,
+      1,
+      -1,
+      -1
+     ],
+     "predicted": 2,
+     "found": 2
+    },
+    {
+     "signs_on_generators": [
+      -1,
+      -1,
+      1,
+      1
+     ],
+     "predicted": 0,
+     "found": 0
+    },
+    {
+     "signs_on_generators": [
+      -1,
+      -1,
+      1,
+      -1
+     ],
+     "predicted": 2,
+     "found": 2
+    },
+    {
+     "signs_on_generators": [
+      -1,
+      -1,
+      -1,
+      1
+     ],
+     "predicted": 0,
+     "found": 0
+    },
+    {
+     "signs_on_generators": [
+      -1,
+      -1,
+      -1,
+      -1
+     ],
+     "predicted": 2,
+     "found": 2
+    }
+   ]
+  },
+  {
+   "title": "Triaxial (kagome) weave",
+   "crossings_mod_2T": 12,
+   "interlacings_tested": 4096,
+   "group_order_mod_2T": 48,
+   "generators": 4,
+   "characters": 4,
+   "admissible": 1,
+   "orbits_of_crossings": 1,
+   "with_symmetry_G": 2,
+   "all_counts_as_predicted": true,
+   "rows": [
+    {
+     "signs_on_generators": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "predicted": 0,
+     "found": 0
+    },
+    {
+     "signs_on_generators": [
+      1,
+      1,
+      1,
+      -1
+     ],
+     "predicted": 0,
+     "found": 0
+    },
+    {
+     "signs_on_generators": [
+      1,
+      1,
+      -1,
+      1
+     ],
+     "predicted": 0,
+     "found": 0
+    },
+    {
+     "signs_on_generators": [
+      1,
+      1,
+      -1,
+      -1
+     ],
+     "predicted": 2,
+     "found": 2
+    }
+   ]
+  }
+ ]
+}
