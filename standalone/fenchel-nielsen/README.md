@@ -3319,7 +3319,11 @@ that counts frames, read back with ScreenCaptureKit), the page's own clocks besi
     cause, what it was doing (`the tiles were walked afresh (the reach changed), scene 5.1 ms, paint 1.2 ms`). A
     drawing that takes long and is still ready in time costs nothing and is not on the mark's face; it is kept
     (`slowFrames`) and named in the tooltip.
-  - The tooltip says all of it in sentences. For an agent: `fn.sync.get()` gives `frames`, `skips`, `events` (each
+  - The tooltip says all of it in sentences, and has one count of skips, the one on the face. The frame-rate part
+    before it had a figure of its own under that word (`0/278 skips`: the frames whose interval ran over, of the
+    last 300 timed), which could stand beside `1 skip`, since a picture handed over late in a frame that came on
+    time is no late frame to the frame clock. It reads `0 of them came late` now.
+  - For an agent: `fn.sync.get()` gives `frames`, `skips`, `events` (each
     skip: its frames, kinds, refreshes, cause), `by` (`handover` or `clock`), `handoverMs` (the usual and the
     worst), `lateAfterMs`, `slow`, `slowFrames`, `usualMs`, `worstMs`, `ahead`, `probe`, and `mark` (what the meter
     shows); `fn.sync.reset()` clears it; `fn.sync.set({ ahead, probe })` switches; `fn.proto.lastRebuildWhy` says

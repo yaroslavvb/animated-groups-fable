@@ -314,7 +314,9 @@ function syncLatencyMeta() {
     fpsBtn.setAttribute('aria-label', `Frame rate during motion: no samples yet. ${syncTxt} Click to reset.`);
     return;
   }
-  const msg = `Frame rate during motion (pattern & surface, 1 / delay) over ${st.n} frames (${st.skips}/${st.n} skips): worst ${fmtFps(st.worstFps)} fps (${fmtMs(st.worstMs)}), 1% ${fmtFps(st.p99Fps)} fps (${fmtMs(st.p99Ms)}), 5% ${fmtFps(st.p95Fps)} fps (${fmtMs(st.p95Ms)}), median ${fmtFps(st.medianFps)} fps (${fmtMs(st.medianMs)}). ${syncTxt} Click to reset.`;
+  // ("came late", not "skips": the note has one count of skips, the sync mark's. This one is the frame clock's part of
+  // it within the last frames timed, and stays 0 for a picture handed over late in a frame that came on time.)
+  const msg = `Frame rate during motion (pattern & surface, 1 / delay) over ${st.n} frames (${st.skips} of them came late): worst ${fmtFps(st.worstFps)} fps (${fmtMs(st.worstMs)}), 1% ${fmtFps(st.p99Fps)} fps (${fmtMs(st.p99Ms)}), 5% ${fmtFps(st.p95Fps)} fps (${fmtMs(st.p95Ms)}), median ${fmtFps(st.medianFps)} fps (${fmtMs(st.medianMs)}). ${syncTxt} Click to reset.`;
   fpsBtn.title = msg;
   fpsBtn.setAttribute('aria-label', msg);
 }

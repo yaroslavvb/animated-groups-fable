@@ -3854,6 +3854,11 @@ section('sync mark', async () => {
   const e4 = s4.events[s4.events.length - 1] || { kinds: [], cause: '' };
   ok(s4.skips >= k3 + 1 && e4.kinds.includes('late') && /handed over 1\d\.\d ms after the frame's time/.test(e4.cause) && s4.handoverMs.worst >= 12, 'a frame held up for 12 ms hands its picture over late: a skip, with how late', `(skips ${k3} -> ${s4.skips}: ${e4.kinds.join('+')}; ${e4.cause})`);
   ok(s4.slow >= w0 && s4.mark.slow === '', 'a long drawing is not on the face of the mark: only skips are');
+  // the note has one count of skips, the sync mark's: the frame-rate part said "0/278 skips" beside "1 skip" (a picture
+  // handed over late in a frame that came on time is no late frame to the frame clock)
+  const t4 = await S.evaluate(() => { const b = document.getElementById('fps-meter'); b.dispatchEvent(new Event('pointerenter')); return b.title; });
+  const said4 = (t4.match(/\d+ skips?\b/g) || []);
+  ok(said4.length === 1 && said4[0] === `${s4.skips} skip${s4.skips === 1 ? '' : 's'}` && /\d+ of them came late\)/.test(t4) && !/\d+\/\d+ skips/.test(t4), 'the note gives one count of skips, the one on the face', `(${said4.join(', ')}; "${(/over \d+ frames \([^)]*\)/.exec(t4) || [''])[0]}")`);
   // and one held up for 2 ms is in time: no skip
   await S.evaluate(() => new Promise((done) => requestAnimationFrame(() => { const t = performance.now(); while (performance.now() - t < 2) { /* held up a little */ } done(); })));
   await S.waitForTimeout(300);
