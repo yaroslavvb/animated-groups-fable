@@ -1,0 +1,265 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  CHARTS,
+  CHART_NAMES,
+  chartOf,
+  uhpTranslate,
+  uhpBorelStep,
+  uhpBorelMotion,
+  defaultUhpAngle,
+  chartGeom,
+  project,
+  scaleMax,
+  scaleAt,
+  toUhp,
+  unproject,
+  projectIdeal,
+  markAngleChart,
+  viewRadius,
+  sightOf,
+} from '../src/chart.js';
+import {
+  I3,
+  ORIGIN,
+  mul,
+  apply,
+  det,
+  mdot,
+  matDiff,
+  rot,
+  tx,
+  fromDisc,
+  pointOn,
+  frameToward,
+} from '../src/hyp.js';
+import { makeModel, parseSignature } from '../src/model.js';
+import { scene } from '../src/pattern.js';
+
+function checkSO21(S, label = '') {
+  assert.ok(Math.abs(det(S) - 1) < 1e-11, `${label} det=${det(S)}`);
+  // Check S^T J S = J where J = diag(1, 1, -1)
+  const J = [1, 1, -1];
+  for (let i = 0; i < 3; i++) {
+    for (let j = 0; j < 3; j++) {
+      let s = 0;
+      for (let k = 0; k < 3; k++) s += S[3 * k + i] * J[k] * S[3 * k + j];
+      const want = i === j ? J[i] : 0;
+      assert.ok(Math.abs(s - want) < 1e-11, `${label} (S^T J S)[${i},${j}]=${s} != ${want}`);
+    }
+  }
+}
+
+test('CHARTS, CHART_NAMES, and chartOf parse hash/query parameters with disc default', () => {
+  assert.deepEqual(CHARTS, ['disc', 'uhp', 'klein']);
+  assert.equal(CHART_NAMES.disc, 'Poincaré disc');
+  assert.equal(CHART_NAMES.uhp, 'Upper half-plane');
+  assert.equal(CHART_NAMES.klein, 'Klein disc');
+
+  assert.equal(chartOf('#k=3333&chart=uhp'), 'uhp');
+  assert.equal(chartOf('#chart=klein'), 'klein');
+  assert.equal(chartOf('?chart=uhp#k=23i'), 'uhp');
+  assert.equal(chartOf('?k=3333&chart=klein'), 'klein');
+  assert.equal(chartOf('#k=3333&chart=disc'), 'disc');
+  assert.equal(chartOf('#k=3333'), 'disc');
+  assert.equal(chartOf('#chart=bogus'), 'disc');
+  assert.equal(chartOf(''), 'disc');
+  assert.equal(chartOf(null), 'disc');
+});
+
+test('project / unproject round-trips across all 3 charts and multiple uhpAngle values', () => {
+  const angles = [0, 0.37, -1.25, Math.PI / 2, Math.PI];
+  const pts = [
+    ORIGIN,
+    fromDisc(0.3, -0.25),
+    fromDisc(-0.6, 0.4),
+    fromDisc(0.15, 0.72),
+    fromDisc(-0.45, -0.55),
+  ];
+
+  for (const chart of CHARTS) {
+    const usedAngles = chart === 'uhp' ? angles : [0];
+    for (const ang of usedAngles) {
+      const G = chartGeom(chart, 1000, 800, ang);
+      assert.equal(scaleAt(G, ORIGIN), project(G, ORIGIN)[2]);
+      for (const p of pts) {
+        const [sx, sy, k] = project(G, p);
+        assert.ok(Number.isFinite(sx) && Number.isFinite(sy) && k > 0);
+        assert.equal(scaleAt(G, p), k);
+        assert.ok(scaleMax(G, p) >= k - 1e-12);
+        const back = unproject(G, sx, sy);
+        assert.ok(back !== null, `${chart} ang=${ang} unproject returned null`);
+        const err = Math.hypot(back.p[0] - p[0], back.p[1] - p[1], back.p[2] - p[2]);
+        assert.ok(err < 1e-11, `${chart} ang=${ang} round-trip err=${err}`);
+      }
+    }
+  }
+
+  // Boundary/outside rejections
+  const Gd = chartGeom('disc', 800, 800, 0);
+  assert.equal(unproject(Gd, Gd.cx + Gd.Rpx * 1.01, Gd.cy), null);
+  const Gk = chartGeom('klein', 800, 800, 0);
+  assert.equal(unproject(Gk, Gk.cx + Gk.Rpx * 0.99995, Gk.cy), null);
+  const Gu = chartGeom('uhp', 800, 800, 0);
+  assert.equal(unproject(Gu, Gu.cx, Gu.y0 - 0.002 * Gu.S), null);
+});
+
+test('uhpTranslate and uhpBorelStep are exact SO+(2,1) matrices, preserve infinity, and compose round loops', () => {
+  for (const beta of [0, 0.5, -1.75, 3.2]) {
+    const T = uhpTranslate(beta);
+    checkSO21(T, `uhpTranslate(${beta})`);
+    const infImg = apply(T, [0, 1, 1]);
+    assert.ok(Math.hypot(infImg[0], infImg[1] - 1, infImg[2] - 1) < 1e-12, 'fixes (0,1,1)');
+    const G0 = chartGeom('uhp', 800, 800, 0);
+    const pt = unproject(G0, G0.cx + 0.4 * G0.S, G0.y0 - 1.3 * G0.S).p;
+    const uv = toUhp(G0, apply(T, pt));
+    assert.ok(Math.hypot(uv[0] - (0.4 + beta), uv[1] - 1.3) < 1e-11);
+  }
+
+  assert.equal(uhpBorelStep(0, [0, 0], [1, 1]), null);
+  assert.equal(uhpBorelStep(0, [0, -0.1], [1, 1]), null);
+  assert.equal(uhpBorelStep(0, [0, 1], [1, NaN]), null);
+
+  for (const theta of [0, 0.41, -1.8, 2.5]) {
+    const G = chartGeom('uhp', 1000, 800, theta);
+    const poly = [
+      [-0.7, 0.6],
+      [0.9, 1.8],
+      [1.4, 0.45],
+      [-0.2, 2.3],
+    ];
+    let prod = I3.slice();
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i];
+      const b = poly[(i + 1) % poly.length];
+      const step = uhpBorelStep(theta, a, b);
+      assert.ok(step);
+      checkSO21(step.S, `uhpBorelStep(${theta})`);
+      // Check infinity fixed: R_{-theta}(0, 1, 1) = (sin theta, cos theta, 1)
+      const infVec = [Math.sin(theta), Math.cos(theta), 1];
+      const infAfter = apply(step.S, infVec);
+      // Since ty(ln lam) scales (0,1,1) by lam, infAfter = lam * infVec
+      const lam = Math.exp(step.logLam);
+      assert.ok(
+        Math.hypot(infAfter[0] - lam * infVec[0], infAfter[1] - lam * infVec[1], infAfter[2] - lam * infVec[2]) < 1e-11,
+      );
+      // Check carries fromUV -> toUV
+      const pFrom = unproject(G, G.cx + a[0] * G.S, G.y0 - a[1] * G.S).p;
+      const uvOut = toUhp(G, apply(step.S, pFrom));
+      assert.ok(Math.hypot(uvOut[0] - b[0], uvOut[1] - b[1]) < 1e-11);
+      prod = mul(step.S, prod);
+    }
+    assert.ok(matDiff(prod, I3) < 1e-11, `closed polygon prod diff=${matDiff(prod, I3)}`);
+  }
+});
+
+test('uhpBorelMotion.part(t) satisfies the 1-parameter subgroup law', () => {
+  for (const [theta, fromUV, toUV] of [
+    [0.3, [-0.5, 0.8], [1.2, 2.1]],
+    [-1.1, [0.4, 1.5], [-0.9, 1.5]], // logLam === 0 (pure translation)
+    [0.7, [0.2, 1.0], [0.2 + 1e-10, 1.0 + 1e-10]], // near-zero logLam branch
+  ]) {
+    const m = uhpBorelMotion(theta, fromUV, toUV);
+    assert.ok(m);
+    assert.ok(matDiff(m.part(0), I3) < 1e-12);
+    assert.ok(matDiff(m.part(1), m.S) < 1e-12);
+    const half = m.part(0.5);
+    assert.ok(matDiff(mul(half, half), m.S) < 1e-11);
+    const p3 = m.part(0.3);
+    const p7 = m.part(0.7);
+    assert.ok(matDiff(mul(p3, p7), m.S) < 1e-11);
+  }
+});
+
+test('Klein geodesics are collinear and UHP geodesics are orthogonal semicircles or vertical lines', () => {
+  const F = frameToward(fromDisc(0.2, -0.3), fromDisc(-0.4, 0.5));
+  const Gk = chartGeom('klein', 900, 900, 0);
+  const ptsK = [-1.5, -0.4, 0.7, 1.9].map((s) => project(Gk, pointOn(F, s)));
+  const ux = ptsK[3][0] - ptsK[0][0], uy = ptsK[3][1] - ptsK[0][1];
+  const scale = Math.hypot(ux, uy);
+  for (let i = 1; i <= 2; i++) {
+    const vx = ptsK[i][0] - ptsK[0][0], vy = ptsK[i][1] - ptsK[0][1];
+    const cross = Math.abs(ux * vy - uy * vx) / (scale * scale);
+    assert.ok(cross < 1e-12, `Klein collinearity cross=${cross}`);
+  }
+
+  // UHP: non-vertical geodesic lies on a semicircle centered on v = 0
+  const Gu = chartGeom('uhp', 900, 900, 0.45);
+  const uvs = [-1.2, 0.0, 1.3].map((s) => toUhp(Gu, pointOn(F, s)));
+  // Center (uc, 0) satisfies (u0 - uc)^2 + v0^2 = (u1 - uc)^2 + v1^2
+  const [u0, v0] = uvs[0], [u1, v1] = uvs[1], [u2, v2] = uvs[2];
+  const uc = (u1 * u1 + v1 * v1 - (u0 * u0 + v0 * v0)) / (2 * (u1 - u0));
+  const r0 = Math.hypot(u0 - uc, v0);
+  const r2 = Math.hypot(u2 - uc, v2);
+  assert.ok(Math.abs(r0 - r2) < 1e-11, `UHP semicircle radii ${r0} vs ${r2}`);
+
+  // Vertical geodesic through (0, 0, 1) in UHP with uhpAngle = 0 along y-axis has constant u = 0
+  const Fvert = frameToward(ORIGIN, [0, Math.sinh(0.5), Math.cosh(0.5)]);
+  const Gu0 = chartGeom('uhp', 900, 900, 0);
+  for (const s of [-1.2, 0.3, 1.7]) {
+    const [u] = toUhp(Gu0, pointOn(Fvert, s));
+    assert.ok(Math.abs(u) < 1e-12);
+  }
+});
+
+test('defaultUhpAngle puts 23∞ nearest cusp at infinity with order-2 on v≈1.025 and order-3 on v≈0.888, and returns 0 on 3333/2222', () => {
+  const m3333 = makeModel(parseSignature('3333'));
+  const m2222 = makeModel(parseSignature('2222'));
+  assert.equal(defaultUhpAngle(m3333), 0);
+  assert.equal(defaultUhpAngle(m2222), 0);
+
+  const m23i = makeModel(parseSignature('23i'));
+  const ang = defaultUhpAngle(m23i);
+  assert.ok(Number.isFinite(ang) && Math.abs(ang) > 0.01);
+  // Cached call returns identical value
+  assert.equal(defaultUhpAngle(m23i), ang);
+
+  const G = chartGeom('uhp', 1000, 800, ang);
+  const sc = scene(m23i, 3.5);
+  const infItems = sc.ideal.filter((c) => projectIdeal(G, c.X).atInf);
+  assert.ok(infItems.length >= 1, 'nearest cusp has atInf === true');
+
+  const c2 = sc.cones.filter((c) => c.f === 0).map((c) => toUhp(G, c.p)[1]).sort((a, b) => b - a);
+  const c3 = sc.cones.filter((c) => c.f === 1).map((c) => toUhp(G, c.p)[1]).sort((a, b) => b - a);
+  assert.ok(Math.abs(c2[0] - 1.025) < 0.02, `order-2 v=${c2[0]}`);
+  assert.ok(Math.abs(c3[0] - 0.888) < 0.02, `order-3 v=${c3[0]}`);
+});
+
+test('markAngleChart matches finite-difference pushforward of tangent vectors in all 3 charts', () => {
+  const eps = 1e-7;
+  const frames = [
+    mul(mul(rot(0.4), tx(0.9)), rot(1.1)),
+    mul(mul(rot(2.2), tx(1.7)), rot(-0.6)),
+    mul(mul(rot(-1.3), tx(2.1)), rot(2.9)),
+  ];
+  const Cs = [null, rot(0.7), rot(-1.2)];
+  for (const chart of CHARTS) {
+    for (const uhpAngle of chart === 'uhp' ? [0, 0.55, -1.4] : [0]) {
+      const G = chartGeom(chart, 1000, 800, uhpAngle);
+      for (const T of frames) {
+        for (const C of Cs) {
+          const TC = C ? mul(T, C) : T;
+          const p = apply(TC, ORIGIN);
+          const q = apply(TC, [Math.sinh(eps), 0, Math.cosh(eps)]);
+          const s0 = project(G, p);
+          const s1 = project(G, q);
+          const want = Math.atan2(s1[1] - s0[1], s1[0] - s0[0]);
+          const got = markAngleChart(chart, uhpAngle, T, C, p);
+          let diff = got - want;
+          diff -= 2 * Math.PI * Math.round(diff / (2 * Math.PI));
+          assert.ok(Math.abs(diff) < 1e-6, `${chart} ang=${uhpAngle} diff=${diff}`);
+        }
+      }
+    }
+  }
+});
+
+test('viewRadius and sightOf return finite positive reaches across all 3 charts', () => {
+  for (const chart of CHARTS) {
+    const G = chartGeom(chart, 1000, 800, 0.3);
+    const vr = viewRadius(G);
+    const sr = sightOf(G, 0.15);
+    assert.ok(Number.isFinite(vr) && vr > 2 && vr <= 6.6, `${chart} viewRadius=${vr}`);
+    assert.ok(Number.isFinite(sr) && sr > 1, `${chart} sightOf=${sr}`);
+  }
+});

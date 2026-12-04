@@ -14,6 +14,7 @@ import { sizesFor, polysFor, framesOf, retie, kaleidoPolys, CORNER_SIZE } from '
 import { build, planCut, planJoin, retarget, mix, pose, capOf, layoutToken, layoutFrom } from './figure.js';
 import { createStage3, hex3 } from './gl3.js';
 import { createDisc } from './disc.js';
+import { CHARTS, CHART_NAMES, chartOf, defaultUhpAngle, uhpBorelMotion, toUhp, chartGeom } from './chart.js';
 import { apply, mul, inv, frameToward, dist, fromDisc, footOn, pointOn, tidy, straightStep, partStep, ORIGIN } from './hyp.js';
 import { keyOf, tileHere, cusped, funnelled } from './tree.js';
 import { tileOf, spinorOf } from './pane.js';
@@ -315,6 +316,31 @@ let pane = null, paneOn = false, paneB = null, paneV = null, paneReach = 0, pane
 const sameMat9 = (a, b) => !!(a && b && a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3] && a[4] === b[4] && a[5] === b[5] && a[6] === b[6] && a[7] === b[7] && a[8] === b[8]);
 try { pane = createPattern($('p2'), { canWheel: () => true, externalPacer: true }); } catch { pane = null; }
 const stage2 = $('p2').parentElement;
+let chartKind = chartOf(typeof location !== 'undefined' ? location.href : ''), uhpAngle = 0;
+const chartBtns = [...document.querySelectorAll('.chart-btn')];
+function syncChartUI() {
+  stage2.dataset.kind = m ? m.kind : 'H';
+  stage2.dataset.chart = chartKind;
+  for (const b of chartBtns) b.setAttribute('aria-pressed', String(b.dataset.chart === chartKind));
+  const tabP = $('tab-pattern');
+  if (tabP) tabP.title = m && m.kind === 'E' ? 'The pattern, in the flat plane' : `The pattern, in the ${CHART_NAMES[chartKind].toLowerCase()}`;
+}
+function setChart(kind, quiet = false) {
+  if (!CHARTS.includes(kind)) return;
+  const changed = kind !== chartKind;
+  chartKind = kind;
+  uhpAngle = m && m.kind === 'H' ? defaultUhpAngle(m) : 0;
+  disc.setChart(chartKind, uhpAngle);
+  syncChartUI();
+  if (!changed && quiet) return;
+  endStreak();
+  glide = null; unslide(); disc.stop(); disc.resetNames();
+  home = ORIGIN.slice();
+  if (m && m.kind === 'H') paneBuild(false, true);
+  dirty2 = true; request();
+  if (!quiet) address();
+}
+for (const b of chartBtns) b.addEventListener('click', () => setChart(b.dataset.chart));
 // which picture is the main one (the tabs under the picture; the listeners are with theme(), below)
 const workEl = $('work'), slotMain = $('slot-main'), slotSmall = $('slot-small'), stage3El = $('c3').parentElement;
 const wideMq = workEl && typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 900px)') : null;
@@ -534,7 +560,7 @@ function markRefsOf(T, raw) {
  */
 function paneBuild(moving = false, fresh = false) {
   // (a surface with a cusp or an open funnel is drawn by the page itself: its tiles run to the rim, or stop at a cuff)
-  if (!pane || !paneWant || !m || m.kind !== 'H' || print.kind !== 'commas' || cusped(m.st) || funnelled(m.st)) { paneOff(); return null; }
+  if (!pane || !paneWant || !m || m.kind !== 'H' || chartKind !== 'disc' || print.kind !== 'commas' || cusped(m.st) || funnelled(m.st)) { paneOff(); return null; }
   const t0 = performance.now();
   let T = null;
   try { T = tileOf(m, null, paneSig === sigText(m) ? paneReach : 0); } catch { T = null; }
@@ -706,6 +732,11 @@ function movePattern(from, to, batch = false, anew = false) {
     dirty2 = true; request();
     return;
   }
+  if (chartKind === 'uhp') {
+    const step = uhpBorelMotion(uhpAngle, from, to);
+    if (step) moveStep(step, 0, batch);
+    return;
+  }
   const a = fromDisc(from[0], from[1]), b = fromDisc(to[0], to[1]);
   if (!(a[2] >= 1) || !(b[2] >= 1) || !Number.isFinite(a[2] + b[2])) return;   // (a point at or beyond the rim: no move)
   if (anew) home = a.slice();
@@ -723,15 +754,15 @@ function movePattern(from, to, batch = false, anew = false) {
  * batch: another step follows in this same frame (a fast swipe is made in several): the pane is shown the last only.
  */
 function moveStep(step, halved = 0, batch = false) {
-  const S = step.S;
-  if (!step.mid || !S.every(Number.isFinite) || !step.mid.every(Number.isFinite)) return;
+  const S = step && step.S;
+  if (!S || !S.every(Number.isFinite) || (step.mid && !step.mid.every(Number.isFinite))) return;
   // (what Cut would do rides along, and so does the point a slide to a cut is bringing to the middle)
   const ride = (X) => { if (pv && pv.a) { pv.a = apply(X, pv.a); pv.b = apply(X, pv.b); if (pv.line) pv.line = apply(X, pv.line); } if (glide) glide.p = apply(X, glide.p); };
   const was = { view: m.st.view.slice(), root: m.st.root, home, gone, p: glide ? glide.p : null, depth: cuspDepth(m), fdepth: funnelDepth(m), B: paneB };
   const back = () => { m.st.view = was.view; m.st.root = was.root; home = was.home; gone = was.gone; paneB = was.B; if (glide) glide.p = was.p; refreshView(m); refreshPreview(); disc.carry(inv(S)); };
   ride(S);
   disc.carry(S); movedAt = performance.now();                              // (the names in the picture ride along too)
-  shift(m, S); home = step.mid; gone = tidy(mul(S, gone)); moves++;
+  shift(m, S); if (step.mid) home = step.mid; gone = tidy(mul(S, gone)); moves++;
   // The page must go on standing on a pair of pants near the middle. A long swipe is many small moves with no rest
   // between them: left to the end of the gesture, the pair of pants it stood on was soon 8 away, could not be found
   // again, the picture went blank and the view overflowed (his report, Mon 30 Nov 2026: "scrolled diagonally, a
@@ -741,7 +772,15 @@ function moveStep(step, halved = 0, batch = false) {
   if (!standing()) back();
   else if (cuspDepth(m) > Math.max(CUSP_DEPTH_MAX, was.depth) + 1e-9 || funnelDepth(m) > Math.max(FUNNEL_DEPTH_MAX, was.fdepth) + 1e-9) {
     back();
-    if (step.F && halved < 3) { moveStep(partStep(step, step.d / 2), halved + 1, batch); return; }
+    if (halved < 3) {
+      if (step.part) {
+        const rootPart = step.rootPart || step.part;
+        const frac = (step.frac || 1) * 0.5;
+        moveStep({ S: rootPart(frac), part: rootPart, rootPart, frac }, halved + 1, batch);
+        return;
+      }
+      if (step.F) { moveStep(partStep(step, step.d / 2), halved + 1, batch); return; }
+    }
   } else if (inTick) {
     frameAccH = psuMul(so21StepToPSU(S), frameAccH);
   }
@@ -827,9 +866,16 @@ function stepGlide(t, dtMs = NaN) {
   }
   const e = u * u * (3 - 2 * u);
   if (e > g.e) {
-    const left = straightStep(home, g.p, g.b), share = u >= 1 ? 1 : (e - g.e) / (1 - g.e);
+    const share = u >= 1 ? 1 : (e - g.e) / (1 - g.e);
     g.e = e;
-    if (left.d > 0) moveStep(u >= 1 ? left : partStep(left, left.d * share));
+    if (chartKind === 'uhp') {
+      const G = chartGeom('uhp', 2, 2, uhpAngle);
+      const left = uhpBorelMotion(uhpAngle, toUhp(G, g.p), toUhp(G, g.b));
+      if (left) moveStep(u >= 1 ? left : { S: left.part(share), part: left.part, rootPart: left.part, frac: share });
+    } else {
+      const left = straightStep(home, g.p, g.b);
+      if (left.d > 0) moveStep(u >= 1 ? left : partStep(left, left.d * share));
+    }
   }
   if (u >= 1) { glide = null; settleAll(); if (!inTick) panePush(false); refreshPreview(); dirty2 = true; address(); return false; }
   return true;
@@ -975,6 +1021,7 @@ function draw2(preRaw = null, motion = null) {
   if (strands && key !== collarFor) { collar = chainOf(); collarFor = key; times.collars = performance.now() - t0; }
   if (!strands) times.collars = 0;
   disc.kind = m.kind;
+  disc.setChart(chartKind, uhpAngle);
   const t1 = performance.now();
   // (the pane's list of what to print: the copies of the cone points, and one comma a turn for every end of a handle)
   const raw = preRaw || scene(m, sceneRadius()), frames = framesOf(m, print.theta);
@@ -990,7 +1037,7 @@ function draw2(preRaw = null, motion = null) {
   const t2 = performance.now();
   // (the full page no longer says "Poincaré disc" over the pattern: his note of Wed 2 Dec 2026, "drop the text which
   // says "Pattern Poincaré disk." That's already known". The simplified page still has the line.)
-  if (sub2El) { const nextSub2 = m.kind === 'H' ? 'Poincaré disc' : 'the plane'; if (sub2Text !== nextSub2) { sub2Text = nextSub2; sub2El.textContent = nextSub2; } }
+  if (sub2El) { const nextSub2 = m.kind === 'H' ? CHART_NAMES[chartKind] : 'the plane'; if (sub2Text !== nextSub2) { sub2Text = nextSub2; sub2El.textContent = nextSub2; } }
   // a chosen cut shows as the collars of the cone points it carved off
   const cones = new Set(sel.filter(isFeat).map((e) => featAt.get(keyOf(e)).i)), cuts = new Set(sel.filter((e) => !isFeat(e)).map((e) => e.c));
   for (const c of cuts) for (const f of carvedSide(c)) cones.add(f);
@@ -1007,7 +1054,7 @@ function draw2(preRaw = null, motion = null) {
   const ID = [1, 0, 0, 0, 1, 0, 0, 0, 1];
   // (has the pattern rested? then the names are picked anew: disc.js, tags)
   const rest = !disc.moving() && !glide && !pendingSlide && performance.now() - movedAt >= NAME_REST;
-  disc.draw({ kind: m.kind, scene: sc, weave: woven, collar: strands ? collar : [], levelGap: print.kind === 'ripples' ? rippleStep(m) : 0, commas: { polys, frames: frames.concat(corners.map(() => ID)), size: print.size.concat(corners.map(() => CORNER_SIZE)) }, colors: feats.map((x) => x.color).concat(corners.map((_, k) => (crownOf(k) || { color: '#555' }).color)), orders: feats.map((x) => (x.kind === 'cone' ? x.order : 0)).concat(corners.map((p) => (Number.isFinite(p) ? p : 0))), markUnit: markUnits(sc.cones, nF + corners.length, m.kind === 'H'), sel: { cones, cuts }, mark, preview: sel.length === 2 ? pv : null, names: feats.map((x) => (!decomposing || x.kind === 'crown' ? null : x.name)).concat(corners.map(() => null)), rest, dark: isDark(), over: paneOn, cutInk: cutInkCached, motion });
+  disc.draw({ kind: m.kind, chart: chartKind, uhpAngle, scene: sc, weave: woven, collar: strands ? collar : [], levelGap: print.kind === 'ripples' ? rippleStep(m) : 0, commas: { polys, frames: frames.concat(corners.map(() => ID)), size: print.size.concat(corners.map(() => CORNER_SIZE)) }, colors: feats.map((x) => x.color).concat(corners.map((_, k) => (crownOf(k) || { color: '#555' }).color)), orders: feats.map((x) => (x.kind === 'cone' ? x.order : 0)).concat(corners.map((p) => (Number.isFinite(p) ? p : 0))), markUnit: markUnits(sc.cones, nF + corners.length, m.kind === 'H'), sel: { cones, cuts }, mark, preview: sel.length === 2 ? pv : null, names: feats.map((x) => (!decomposing || x.kind === 'crown' ? null : x.name)).concat(corners.map(() => null)), rest, dark: isDark(), over: paneOn, cutInk: cutInkCached, motion });
   times.paint = performance.now() - t2;
   // (a name still coming up or going: another frame. A pick still owed: a frame when the pattern has rested)
   clearTimeout(restTimer); restTimer = 0;
@@ -1404,6 +1451,7 @@ function sameView(a, b) {
 }
 function fullAddress() {
   const base = encode(m), tok = endTokens(m), f = freshOf(base, tok), parts = [base];
+  if (m.kind === 'H' && chartKind !== 'disc') parts.push('chart=' + chartKind);
   if (print.kind !== 'chain') parts.push('print=' + print.kind);          // (the chainmail is what a bare address shows)
   if (print.theta.some((t) => Math.abs(t) > 5e-4)) parts.push('a=' + print.theta.map((t) => String(Math.round(t * 1e4) / 1e4)).join('_'));
   const v = viewToken(m);
@@ -1452,6 +1500,7 @@ function lookOf(hash, model) {
   const a = (q.get('a') || '').split(/[,_]/).map(Number), eye = (q.get('eye') || '').split('_').map(Number);
   const lim = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
   return {
+    chart: chartOf(hash),
     print: PRINTS.includes(q.get('print')) ? q.get('print') : 'chain', theta: Array.from({ length: n }, (_, f) => (Number.isFinite(a[f]) ? a[f] : 0)),
     eye: (eye.length === 3 || eye.length === 4) && eye.every(Number.isFinite) ? { az: eye[0], el: lim(eye[1], -Math.PI / 2, Math.PI / 2), zoom: lim(eye[2], 0.45, 3.5), roll: eye.length === 4 ? eye[3] : 0 } : { ...EYE0 },
     g: q.get('g') || '', s: q.get('s') || '', tab: q.get('tab') === 'surface' ? 'surface' : 'pattern',
@@ -1463,6 +1512,10 @@ function load(model, { keepField = false, look = null } = {}) {
   endStreak();
   pendingSlide = null;
   m = model;
+  if (look && look.chart) chartKind = look.chart;
+  uhpAngle = m.kind === 'H' ? defaultUhpAngle(m) : 0;
+  disc.setChart(chartKind, uhpAngle);
+  syncChartUI();
   disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1];
   sel = []; pv = null; phases = []; phaseAt = 0; collarFor = ''; collar = null; active = null; glide = null; probe = null; slid = null;
   sub3Html = ''; statusHtml = ''; openCut = null;
@@ -1580,7 +1633,7 @@ window.addEventListener('hashchange', () => {
   const t = toyOf(location.hash);
   if (t !== null) setToy(t, { quiet: true });
   const d = decode(location.hash);
-  if (d) load(d, { look: lookOf(location.hash, d) }); else if (t !== null) address();
+  if (d) load(d, { look: lookOf(location.hash, d) }); else { const ch = chartOf(location.hash); if (ch !== chartKind) setChart(ch, true); if (t !== null) address(); }
 });
 window.addEventListener('keydown', (ev) => { if (notesUp()) { if (ev.key === 'Escape') closeNotes(); return; } if (zipView && zipView.isOpen()) { if (ev.key === 'Escape') zipView.close(); else if (ev.key === 'ArrowRight') zipView.go(1); else if (ev.key === 'ArrowLeft') zipView.go(-1); return; } if (ev.key === 'Escape') { if (!sel.length && infoOpen) setInfo(false); else choose(null); } else if ((ev.key === 'c' || ev.key === 'C') && !ev.metaKey && !ev.ctrlKey && document.activeElement !== $('custom-in')) { if (!$('cut').disabled) cutNow(); } });
 if (typeof ResizeObserver === 'function') new ResizeObserver(() => { disc.invalidateSize(); dirty2 = true; request(); }).observe($('c2'));
@@ -1705,4 +1758,4 @@ theme();
 coiCtrl.init();
 if (!stage.ok) $('hint3').textContent = 'This browser has no WebGL2: the surface cannot be drawn here.';
 // for the checks (tools/check.mjs): the page's state in plain words
-window.fn = { zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: wv.W.classes.map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })) } : null), state: () => ({ sig: sigText(m), kind: m.kind, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), listed: printEl ? [...printEl.options].map((o) => o.value) : [], main: mainTab, dec: decomposing, info: infoOpen, toy, notes: notesUp(), open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(), about: !!($('about') && !$('about').hidden), dark: isDark(), settling: disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }), motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()) }, latency: { get: () => latencyMeter.stats(), reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); } }, choose: (k) => choose(k), setPrint, setMain, setDecompose, setInfo, setToy: (on, keep = false) => setToy(on, { keep }), describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), marks: () => disc.marks(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };
+window.fn = { zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: wv.W.classes.map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })) } : null), state: () => ({ sig: sigText(m), kind: m.kind, chart: chartKind, uhpAngle, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), listed: printEl ? [...printEl.options].map((o) => o.value) : [], main: mainTab, dec: decomposing, info: infoOpen, toy, notes: notesUp(), open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(), about: !!($('about') && !$('about').hidden), dark: isDark(), settling: disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }), motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()) }, latency: { get: () => latencyMeter.stats(), reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); } }, choose: (k) => choose(k), setChart, setPrint, setMain, setDecompose, setInfo, setToy: (on, keep = false) => setToy(on, { keep }), describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), marks: () => disc.marks(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };

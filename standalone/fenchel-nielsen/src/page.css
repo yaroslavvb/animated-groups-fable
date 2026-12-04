@@ -277,6 +277,28 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .stage:not([data-pane="1"]) > #p2, .stage:not([data-pane="1"]) > .pat-gl { visibility: hidden; pointer-events: none; }
 .stage-disc { height: auto; aspect-ratio: 1 / 1; max-height: clamp(320px, 56vh, 560px); }
 @media (min-width: 900px) { .stage-disc { aspect-ratio: auto; height: clamp(320px, 56vh, 560px); } }
+/* Hyperbolic chart switcher (Disc / Half-plane / Klein) at the top left of the pattern stage, mirroring .btn-zip. */
+.chart-bar { position: absolute; left: 8px; top: 8px; z-index: 3; display: inline-flex; align-items: center; gap: 2px; max-width: calc(100% - 50px); padding: 2px; border-radius: 9px; background: var(--ground); box-shadow: inset 0 0 0 1px var(--hairline); }
+@supports (background: color-mix(in srgb, red 50%, blue)) { .chart-bar { background: color-mix(in srgb, var(--ground) 86%, transparent); } }
+.stage-disc[data-kind="E"] .chart-bar { display: none; }
+.chart-btn { position: relative; flex: 0 1 auto; min-width: 0; height: 28px; padding: 0 9px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 620; white-space: nowrap; cursor: pointer; }
+.chart-btn::after { content: ""; position: absolute; inset: -4px 0; }
+.chart-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--accent); }
+@media (hover: hover) { .chart-btn:hover { color: var(--ink); } }
+.chart-short { display: none; }
+@media (pointer: coarse) { .chart-btn { height: 32px; padding: 0 10px; } }
+@media (max-width: 400px) {
+  .chart-bar { left: 6px; top: 6px; max-width: calc(100% - 46px); }
+  .chart-btn { padding: 0 7px; font-size: 12.5px; }
+}
+@media (max-width: 350px) {
+  .chart-long { display: none; }
+  .chart-short { display: inline; }
+  .chart-btn { padding: 0 6px; font-size: 12px; }
+}
+.slot-small .chart-long { display: none; }
+.slot-small .chart-short { display: inline; }
+.slot-small .chart-btn { height: 26px; padding: 0 7px; font-size: 12px; }
 .labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; -webkit-user-select: none; user-select: none; }
 .fig-label {
   position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 13.5px; line-height: 1; font-weight: 700; letter-spacing: 0.01em;

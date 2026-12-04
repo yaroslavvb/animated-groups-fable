@@ -13,7 +13,8 @@
 // ribbons, lines, filled shapes); `weave`, bands along lines, lies under them. (Until Wed 2 Dec 2026 the cuts could
 // be drawn as dark belts on top, a tick box: he asked for it to go.)
 
-import { apply, mcross, unitPt, fromDisc, dist } from './hyp.js';
+import { apply, mcross, unitPt, dist } from './hyp.js';
+import { chartGeom, project, scaleAt as chartScaleAt, scaleMax, unproject, projectIdeal, markAngleChart, viewRadius, sightOf } from './chart.js';
 import { createChainGL } from './chain-gl.js';
 import { markShape, markRadius, markAngle, marked, MARK_UNIT, MARK_FADE } from './marks.js';
 import { subdivideH2, subdivideE2 } from './smooth.js';
@@ -76,9 +77,14 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     return entry;
   };
   const textWidths = new Map();
-  const D = { canvas, kind: 'H', scaleE: 1 };
+  const D = { canvas, kind: 'H', chart: 'disc', uhpAngle: 0, scaleE: 1 };
   let W = 2, H = 2, dpr = 1, cx = 1, cy = 1, Rpx = 1;
   let rectLeft = 0, rectTop = 0, sizeDirty = true, rectDirty = true;
+  D.setChart = (chart, uhpAngle = 0) => {
+    D.chart = chart === 'uhp' || chart === 'klein' ? chart : 'disc';
+    D.uhpAngle = Number.isFinite(uhpAngle) ? uhpAngle : 0;
+  };
+  const geom = () => chartGeom(D.chart, W, H, D.uhpAngle);
   function syncRect() {
     const r = canvas.getBoundingClientRect();
     rectLeft = r.left; rectTop = r.top;
@@ -114,23 +120,24 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   D.rect = getRect;
   /** The canvas may have moved on the page (the page says so when what stands above it changed its size): its place is read anew at its next use. */
   D.invalidateRect = () => { rectDirty = true; };
-  /** How far out a scene is needed: to where a collar is about a pixel and a half across (the disc), or to the canvas's corners (the plane). */
-  D.radius = () => { ensureSize(); return D.kind === 'H' ? Math.min(6.6, 2 * Math.atanh(Math.max(0.5, 1 - 3.2 / Rpx))) : Math.hypot(W, H) / (2 * D.scaleE) + 0.5; };
+  /** How far out a scene is needed: to where a collar is about a pixel and a half across (the chart), or to the canvas's corners (the plane). */
+  D.radius = () => { ensureSize(); return D.kind === 'H' ? viewRadius(geom()) : Math.hypot(W, H) / (2 * D.scaleE) + 0.5; };
   D.toPoint = (x, y) => {
     ensureSize();
-    const u = (x - cx) / (D.kind === 'H' ? Rpx : D.scaleE), v = -(y - cy) / (D.kind === 'H' ? Rpx : D.scaleE);
-    if (D.kind === 'H') { if (u * u + v * v >= 0.9985) return null; return { z: [u, v], p: fromDisc(u, v) }; }
+    if (D.kind === 'H') return unproject(geom(), x, y);
+    const u = (x - cx) / D.scaleE, v = -(y - cy) / D.scaleE;
     return { z: [u, v], p: [u, v, 1] };
   };
-  /** css pixels per unit of length at a point (the disc shrinks towards its rim). */
-  const scaleAt = (p) => (D.kind === 'H' ? Rpx / (1 + p[2]) : D.scaleE);
+  let drawG = null;
+  /** css pixels per unit of length at a point. */
+  const scaleAt = (p) => (D.kind === 'H' ? chartScaleAt(drawG || geom(), p) : D.scaleE);
   D.unitAt = (p) => 1 / scaleAt(p);
   /** A band of the weave narrower than this where it is widest (px) is left out. */
   const BAND_MIN = 0.6;
   /** How far from the middle a line may pass for a band of that half-width along it still to be that wide somewhere. */
-  D.sightOf = (half) => { ensureSize(); return Math.acosh(Math.max(1.01, (2 * half * Rpx) / BAND_MIN - 1)); };
-  const X = (p) => (D.kind === 'H' ? cx + (Rpx * p[0]) / (1 + p[2]) : cx + D.scaleE * p[0]);
-  const Y = (p) => (D.kind === 'H' ? cy - (Rpx * p[1]) / (1 + p[2]) : cy - D.scaleE * p[1]);
+  D.sightOf = (half) => { ensureSize(); return sightOf(geom(), half, BAND_MIN); };
+  const X = (p) => (D.kind === 'H' ? project(drawG || geom(), p)[0] : cx + D.scaleE * p[0]);
+  const Y = (p) => (D.kind === 'H' ? project(drawG || geom(), p)[1] : cy - D.scaleE * p[1]);
   let X2Buf = new Float64Array(128), Y2Buf = new Float64Array(128), K2Buf = new Float64Array(128);
 
   // The names in the picture (his note, Wed 2 Dec 2026: "when I scroll, my corner point indicators are rapidly moving,
@@ -165,7 +172,30 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
 
   D.draw = (o) => {
     D.kind = o.kind;
+    if (o.chart !== undefined) D.chart = o.chart === 'uhp' || o.chart === 'klein' ? o.chart : 'disc';
+    if (o.uhpAngle !== undefined) D.uhpAngle = Number.isFinite(o.uhpAngle) ? o.uhpAngle : 0;
     ensureSize();
+    const G = geom();
+    drawG = G;
+    const chart = D.chart, uhpAngle = D.uhpAngle, isUhp = chart === 'uhp', isKlein = chart === 'klein';
+    const uhpRotN = (n) => [G.cosA * n[0] - G.sinA * n[1], G.sinA * n[0] + G.cosA * n[1], n[2]];
+    const uhpLineX = (nx, a, b, s, v) => G.cx + G.S * ((b - 2 * s * v + a * v * v) / (nx + (nx >= 0 ? 1 : -1) * Math.sqrt(Math.max(0, 1 + 2 * a * s * v - a * a * v * v))));
+    const traceUhpGeodesic = (path, n, moveFirst = true) => {
+      const [nx, ny, nz] = uhpRotN(n), a = nz - ny, b = nz + ny;
+      if (Math.abs(a) < 1e-3) {
+        if (Math.abs(nx) < 1e-6) return;
+        const vTop = (G.y0 + 8) / G.S, N = 16;
+        for (let i = 0; i <= N; i++) {
+          const v = (vTop * i) / N, px = uhpLineX(nx, a, b, 0, v), py = G.y0 - G.S * v;
+          if (i === 0 && moveFirst) path.moveTo(px, py); else path.lineTo(px, py);
+        }
+        return;
+      }
+      const sx = G.cx + G.S * (nx / a), rPx = G.S / Math.abs(a);
+      if (sx + rPx < -10 || sx - rPx > W + 10 || rPx < 0.4) return;
+      if (moveFirst) path.moveTo(sx + rPx, G.y0);
+      path.arc(sx, G.y0, rPx, 0, Math.PI, true);
+    };
     baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     baseCtx.clearRect(0, 0, W, H);
     ctx = baseCtx;
@@ -196,13 +226,14 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     // filled/plain/edge prints and weave overlays are drawn on the 2D canvas below)
     const funnels = o.kind === 'H' && !over && sc.funnels && sc.funnels.length ? sc.funnels : null;
     if (chainGL && chainGL.isReady() && o.kind === 'H' && !over && !(o.weave && o.weave.length) && canUseChainGL(o.collar)) {
-      usedGL = chainGL.render({ W, H, dpr, cx, cy, Rpx, ground, edge, dark, ribbon: RIB, collar: o.collar, byF, rims: sc.rims, colors: o.colors, selC, n, motion: o.motion || null, cones: sc.cones, mark: o.mark || null, ink, funnels, orders: o.orders || null, frames: (o.commas && o.commas.frames) || null, markUnit: o.markUnit || null });
+      usedGL = chainGL.render({ W, H, dpr, cx, cy, Rpx, ground, edge, dark, ribbon: RIB, collar: o.collar, byF, rims: sc.rims, colors: o.colors, selC, n, motion: o.motion || null, cones: sc.cones, mark: o.mark || null, ink, funnels, orders: o.orders || null, frames: (o.commas && o.commas.frames) || null, markUnit: o.markUnit || null, chart, uhpAngle });
     }
     const glDrewCones = usedGL && !!(chainGL && chainGL.blurInfo && chainGL.blurInfo().drewCones);
+    const chartScale = isUhp ? G.S : Rpx;
     const wants2DBlur = !usedGL && !over && !!(o.motion && o.motion.open > 0 && chainGL && chainGL.isReady()) && (
       o.kind === 'E'
         ? eMaxTravelPx(o.motion.X, o.motion.open, W, H, cx, cy, D.scaleE) >= 0.35
-        : psuMaxTravel(o.motion.X, o.motion.open) * Rpx >= 0.35
+        : psuMaxTravel(o.motion.X, o.motion.open) * chartScale >= 0.35
     );
     if (!usedGL && !wants2DBlur && chainGL) {
       chainGL.setVisible(false);
@@ -223,7 +254,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
 
     ctx.save();
     ctx.beginPath();
-    if (o.kind === 'H') ctx.arc(cx, cy, Rpx, 0, TAU); else ctx.rect(0, 0, W, H);
+    if (o.kind === 'H') { if (isUhp) ctx.rect(0, 0, W, G.y0); else ctx.arc(cx, cy, Rpx, 0, TAU); } else ctx.rect(0, 0, W, H);
     if (!over && !usedGL) { ctx.fillStyle = ground; ctx.fill(); }
     ctx.clip();
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
@@ -234,13 +265,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     // (kept for the cuffs' own lines and the names, drawn over the print further down)
     const funnelArt = new Map();
     if (funnels) {
-      // The curve at the depth d beyond the line n (d = 0: the line itself; s = sinh d). In the disc it is an arc of the
-      // circle about (n0, n1) / (n2 + s) of radius cosh d / |n2 + s|, from the rim at phi + alpha to the rim at
-      // phi - alpha (phi: where n points, cos alpha = n2 / |(n0, n1)|: the same two points of the rim at every
-      // depth). Its points are laid evenly along that arc, as many as it is long on the screen, and appended to the
-      // path. (Laid evenly along the cuff and carried out to the depth d, the deep curves were drawn with a dozen
-      // points where they are longest, and showed their corners.)
-      const curve = (path, n, s, from) => {
+      const curveDisc = (path, n, s, from) => {
         const h = Math.hypot(n[0], n[1]), phi = Math.atan2(n[1], n[0]), al = Math.acos(Math.max(-1, Math.min(1, n[2] / h)));
         const e1 = [Math.cos(phi + al), Math.sin(phi + al)], e2 = [Math.cos(phi - al), Math.sin(phi - al)], q = n[2] + s;
         const to = (u, v, first) => { const x = cx + Rpx * u, y = cy - Rpx * v; if (first && !from) path.moveTo(x, y); else path.lineTo(x, y); };
@@ -252,25 +277,112 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         for (let i = 0; i <= m; i++) { const t = t1 + ((a + b) * i) / m; to(C0 + Rc * Math.cos(t), C1 + Rc * Math.sin(t), i === 0); }
         return [phi, al];
       };
+      const curveKlein = (path, n, s) => {
+        const h = Math.hypot(n[0], n[1]), phi = Math.atan2(n[1], n[0]), al = Math.acos(Math.max(-1, Math.min(1, n[2] / h)));
+        const e1 = [Math.cos(phi + al), Math.sin(phi + al)], e2 = [Math.cos(phi - al), Math.sin(phi - al)];
+        const to = (u, v, first) => { const x = cx + Rpx * u, y = cy - Rpx * v; if (first) path.moveTo(x, y); else path.lineTo(x, y); };
+        if (!(s > 0)) { to(e1[0], e1[1], true); to(e2[0], e2[1], false); return [phi, al]; }
+        const ch = Math.sqrt(1 + s * s), p0 = [(n[2] * n[0]) / h, (n[2] * n[1]) / h, h], v = [n[1] / h, -n[0] / h, 0];
+        const m = Math.max(8, Math.min(48, Math.ceil((2 * Rpx / h) / 10)));
+        for (let i = 0; i <= m; i++) {
+          const u = (-0.5 + i / m) * Math.PI, cu = Math.cos(u), su = Math.sin(u);
+          const wx = p0[0] * ch + v[0] * ch * su - n[0] * s * cu, wy = p0[1] * ch + v[1] * ch * su - n[1] * s * cu, wz = p0[2] * ch - n[2] * s * cu;
+          to(wx / wz, wy / wz, i === 0);
+        }
+        return [phi, al];
+      };
+      const addUhpFunnel = (g, n, rhoUhp, showLevels) => {
+        const [nx, ny, nz] = uhpRotN(n), a = nz - ny, b = nz + ny;
+        const vTop = (G.y0 + 8) / G.S;
+        const traceUhpCurve = (path, s) => {
+          if (Math.abs(a) < 1e-3) {
+            if (Math.abs(nx) < 1e-6) return;
+            for (let i = 0; i <= 16; i++) {
+              const v = (vTop * i) / 16, px = uhpLineX(nx, a, b, s, v), py = G.y0 - G.S * v;
+              if (i === 0) path.moveTo(px, py); else path.lineTo(px, py);
+            }
+            return;
+          }
+          const sx = G.cx + G.S * (nx / a), sy = G.y0 - G.S * (s / a), rPx = (G.S * Math.sqrt(1 + s * s)) / Math.abs(a);
+          if (sx + rPx < -10 || sx - rPx > W + 10) return;
+          if (s <= 0) {
+            path.moveTo(sx + rPx, G.y0);
+            path.arc(sx, G.y0, rPx, 0, Math.PI, true);
+          } else {
+            const al = Math.atan(s);
+            path.moveTo(sx + rPx * Math.cos(al), G.y0);
+            if (a < 0) path.arc(sx, sy, rPx, -al, -(Math.PI - al), true);
+            else path.arc(sx, sy, rPx, al, -(Math.PI + al), true);
+          }
+        };
+        if (Math.abs(a) < 1e-3) {
+          if (Math.abs(nx) >= 1e-6) {
+            const edgeX = nx > 0 ? 0 : W;
+            g.area.moveTo(edgeX, G.y0);
+            for (let i = 0; i <= 16; i++) {
+              const v = (vTop * i) / 16;
+              g.area.lineTo(uhpLineX(nx, a, b, 0, v), G.y0 - G.S * v);
+            }
+            g.area.lineTo(edgeX, 0);
+            g.area.closePath();
+          }
+        } else {
+          const sx = G.cx + G.S * (nx / a), rPx = G.S / Math.abs(a);
+          if (a < 0) {
+            if (sx + rPx >= -10 && sx - rPx <= W + 10) {
+              g.area.moveTo(sx + rPx, G.y0);
+              g.area.arc(sx, G.y0, rPx, 0, Math.PI, true);
+              g.area.closePath();
+            }
+          } else {
+            g.area.moveTo(0, 0); g.area.lineTo(W, 0); g.area.lineTo(W, G.y0); g.area.lineTo(0, G.y0); g.area.closePath();
+            if (sx + rPx >= -10 && sx - rPx <= W + 10) {
+              g.area.moveTo(sx + rPx, G.y0);
+              g.area.arc(sx, G.y0, rPx, 0, Math.PI, true);
+              g.area.closePath();
+            }
+          }
+        }
+        traceUhpCurve(g.cuff, 0);
+        if (showLevels) for (let j = 0; j < FUNNEL_LEVELS.length; j++) { traceUhpCurve(g.levels[j], Math.sinh(FUNNEL_LEVELS[j])); g.has[j] = true; }
+      };
       for (const l of funnels) {
-        const n = l.n, rho = Rpx / Math.max(1e-9, Math.abs(n[2]));       // (how large the funnel shows: the radius of its cuff's circle in the disc)
-        if (rho < 1.5 && n[2] < 0) continue;
+        const n = l.n;
+        let rho, skip = false, showLevels = false;
+        if (isUhp) {
+          const [, ny, nz] = uhpRotN(n), a = nz - ny;
+          rho = G.S / Math.max(1e-9, Math.abs(a));
+          skip = a < 0 && rho < 1.5;
+          showLevels = rho >= 30 || a >= 0;
+        } else if (isKlein) {
+          rho = Rpx / Math.max(1e-9, Math.hypot(n[0], n[1]));
+          skip = rho < 1.5 && n[2] < 0;
+          showLevels = rho >= 30 || n[2] >= 0;
+        } else {
+          rho = Rpx / Math.max(1e-9, Math.abs(n[2]));
+          skip = rho < 1.5 && n[2] < 0;
+          showLevels = rho >= 30 || n[2] >= 0;
+        }
+        if (skip) continue;
         let g = funnelArt.get(l.f);
         if (!g) funnelArt.set(l.f, (g = usedGL ? { best: null } : { area: new Path2D(), cuff: new Path2D(), levels: FUNNEL_LEVELS.map(() => new Path2D()), has: FUNNEL_LEVELS.map(() => false), best: null }));
         const p0 = unitPt([n[2] * n[0], n[2] * n[1], 1 + n[2] * n[2]]);
         if (!usedGL) {
-          // (the funnel's half of the disc: along the cuff from the rim at phi + alpha to the rim at phi - alpha, and
-          // back round the rim, just outside it, the way that does not pass phi: there the rim lies beyond the cuff)
-          const [phi, al] = curve(g.area, n, 0, false);
-          g.area.arc(cx, cy, Rpx + 2, -(phi - al), -(phi + al) + TAU, false);
-          g.area.closePath();
-          curve(g.cuff, n, 0, false);
-          if (rho >= 30 || n[2] >= 0) for (let j = 0; j < FUNNEL_LEVELS.length; j++) { curve(g.levels[j], n, Math.sinh(FUNNEL_LEVELS[j]), false); g.has[j] = true; }
+          if (isUhp) {
+            addUhpFunnel(g, n, rho, showLevels);
+          } else {
+            const fn = isKlein ? curveKlein : curveDisc;
+            const [phi, al] = fn(g.area, n, 0, false);
+            g.area.arc(cx, cy, Rpx + 2, -(phi - al), -(phi + al) + TAU, false);
+            g.area.closePath();
+            fn(g.cuff, n, 0, false);
+            if (showLevels) for (let j = 0; j < FUNNEL_LEVELS.length; j++) { fn(g.levels[j], n, Math.sinh(FUNNEL_LEVELS[j]), false); g.has[j] = true; }
+          }
         }
         // (the funnel's name stands in its largest copy: the one the middle is in, or whose cuff passes nearest)
         // (of two equally near, as on a symmetric shape: the upper one, then the one further left, whatever order the list comes in)
         const was = g.best;
-        if (!was || (Math.abs(n[2] - was.n[2]) > 1e-7 * (1 + Math.abs(n[2])) ? n[2] > was.n[2] : Math.abs(p0[1] - was.p0[1]) > 1e-6 * (1 + p0[2]) ? p0[1] > was.p0[1] : p0[0] < was.p0[0])) g.best = { n, p0, rho };
+        if (!was || (Math.abs(n[2] - was.n[2]) > 1e-7 * (1 + Math.abs(n[2])) ? n[2] > was.n[2] : Math.abs(p0[1] - was.p0[1]) > 1e-6 * (1 + p0[2]) ? p0[1] > was.p0[1] : p0[0] < was.p0[0])) g.best = { n, p0, rho, openInf: isUhp && (n[2] - (G.sinA * n[0] + G.cosA * n[1]) >= 0) };
       }
       if (!usedGL) for (const [f, g] of funnelArt) {
         const on = selC.has(f);
@@ -287,14 +399,36 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         const polys = o.commas.polys[f], C = o.commas.frames[f], size = o.commas.size[f], path = new Path2D();
         if (!polys) continue;
         for (const c of byF[f]) {
-          const k = scaleAt(c.p);
+          let k;
+          if (o.kind === 'H') {
+            const [cx0, cy0, ck] = project(G, c.p);
+            k = ck;
+            if (isUhp) {
+              const pad = Math.min(320, Math.max(40, k * size * 2));
+              if (cx0 < -pad || cx0 > W + pad || cy0 < -pad || cy0 > G.y0 + pad) continue;
+            }
+          } else {
+            k = D.scaleE;
+          }
           if (k * size < 1.4 || (over && !selC.has(f))) continue;         // a speck: its dot will do (over the pane: only the chosen ones, as outlines)
           const T = c.T, M0 = T[0] * C[0] + T[1] * C[3] + T[2] * C[6], M1 = T[0] * C[1] + T[1] * C[4] + T[2] * C[7], M2 = T[0] * C[2] + T[1] * C[5] + T[2] * C[8], M3 = T[3] * C[0] + T[4] * C[3] + T[5] * C[6], M4 = T[3] * C[1] + T[4] * C[4] + T[5] * C[7], M5 = T[3] * C[2] + T[4] * C[5] + T[5] * C[8], M6 = T[6] * C[0] + T[7] * C[3] + T[8] * C[6], M7 = T[6] * C[1] + T[7] * C[4] + T[8] * C[7], M8 = T[6] * C[2] + T[7] * C[5] + T[8] * C[8];
           const step = k * size < 9 ? 3 : 1;
           for (const poly of polys) {
             for (let j = 0; j < poly.length; j += step) {
               const q = poly[j], x = M0 * q[0] + M1 * q[1] + M2 * q[2], y = M3 * q[0] + M4 * q[1] + M5 * q[2], z = M6 * q[0] + M7 * q[1] + M8 * q[2];
-              const px = o.kind === 'H' ? cx + (Rpx * x) / (1 + z) : cx + D.scaleE * x, py = o.kind === 'H' ? cy - (Rpx * y) / (1 + z) : cy - D.scaleE * y;
+              let px, py;
+              if (o.kind !== 'H') {
+                px = cx + D.scaleE * x; py = cy - D.scaleE * y;
+              } else if (isUhp) {
+                const rx = G.cosA * x - G.sinA * y, ry = G.sinA * x + G.cosA * y, pk = G.S / Math.max(1e-9, z - ry);
+                px = G.cx + pk * rx; py = G.y0 - pk;
+              } else if (isKlein) {
+                const invZ = 1 / Math.max(1, z);
+                px = G.cx + G.Rpx * x * invZ; py = G.cy - G.Rpx * y * invZ;
+              } else {
+                const pk = G.Rpx / (1 + z);
+                px = G.cx + pk * x; py = G.cy - pk * y;
+              }
               if (j === 0) path.moveTo(px, py); else path.lineTo(px, py);
             }
             path.closePath();
@@ -310,16 +444,28 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const band = (l, half) => {
       const path = new Path2D();
       if (o.kind === 'H') {
-        // the two curves at the distance `half` from the line with normal n: p(t) cosh(half) +- n sinh(half)
-        const n = l.n, p0 = unitPt([n[2] * n[0], n[2] * n[1], 1 + n[2] * n[2]]), v = mcross(n, p0), zmax = 2 / Math.max(1e-3, 3 / Rpx) , tmax = Math.acosh(Math.max(1.0001, zmax / p0[2]));
-        if (!(tmax > 0)) return null;
-        const N = Math.max(8, Math.min(60, Math.round(tmax * 14))), ch = Math.cosh(half), sh = Math.sinh(half), pts = [];
-        for (let s = -1; s <= 1; s += 2) for (let i = 0; i <= N; i++) {
-          const t = (s < 0 ? -1 + (2 * i) / N : 1 - (2 * i) / N) * tmax, a = Math.cosh(t), b = Math.sinh(t);
-          const p = [(p0[0] * a + v[0] * b) * ch - s * n[0] * sh, (p0[1] * a + v[1] * b) * ch - s * n[1] * sh, (p0[2] * a + v[2] * b) * ch - s * n[2] * sh];
-          pts.push([X(p), Y(p)]);
+        const n = l.n, ch = Math.cosh(half), sh = Math.sinh(half);
+        if (isKlein) {
+          const h = Math.hypot(n[0], n[1]), p0 = [(n[2] * n[0]) / h, (n[2] * n[1]) / h, h], v = [n[1] / h, -n[0] / h, 0];
+          const N = Math.max(8, Math.min(48, Math.ceil((2 * Rpx / h) / 10)));
+          for (let s = -1; s <= 1; s += 2) for (let i = 0; i <= N; i++) {
+            const u = (s < 0 ? -0.5 + i / N : 0.5 - i / N) * Math.PI, cu = Math.cos(u), su = Math.sin(u);
+            const wx = p0[0] * ch + v[0] * ch * su - s * n[0] * sh * cu, wy = p0[1] * ch + v[1] * ch * su - s * n[1] * sh * cu, wz = p0[2] * ch - s * n[2] * sh * cu;
+            const px = cx + (Rpx * wx) / wz, py = cy - (Rpx * wy) / wz;
+            if (s < 0 && i === 0) path.moveTo(px, py); else path.lineTo(px, py);
+          }
+        } else {
+          // the two curves at the distance `half` from the line with normal n: p(t) cosh(half) +- n sinh(half)
+          const p0 = unitPt([n[2] * n[0], n[2] * n[1], 1 + n[2] * n[2]]), v = mcross(n, p0), zmax = 2 / Math.max(1e-3, 3 / Rpx), tmax = Math.acosh(Math.max(1.0001, zmax / p0[2]));
+          if (!(tmax > 0)) return null;
+          const N = Math.max(8, Math.min(60, Math.round(tmax * 14))), pts = [];
+          for (let s = -1; s <= 1; s += 2) for (let i = 0; i <= N; i++) {
+            const t = (s < 0 ? -1 + (2 * i) / N : 1 - (2 * i) / N) * tmax, a = Math.cosh(t), b = Math.sinh(t);
+            const p = [(p0[0] * a + v[0] * b) * ch - s * n[0] * sh, (p0[1] * a + v[1] * b) * ch - s * n[1] * sh, (p0[2] * a + v[2] * b) * ch - s * n[2] * sh];
+            pts.push([X(p), Y(p)]);
+          }
+          pts.forEach((q, i) => (i ? path.lineTo(q[0], q[1]) : path.moveTo(q[0], q[1])));
         }
-        pts.forEach((q, i) => (i ? path.lineTo(q[0], q[1]) : path.moveTo(q[0], q[1])));
       } else {
         const big = Math.hypot(W, H) / D.scaleE, nx = -l.t[1], ny = l.t[0];
         const P = (a, b) => [cx + D.scaleE * (l.p[0] + l.t[0] * a + nx * b), cy - D.scaleE * (l.p[1] + l.t[1] * a + ny * b)];
@@ -337,6 +483,42 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       // that, and its band is laid point by point.)
       const lay = (path, slow, l, half) => {
         if (o.kind !== 'H') { const q = band(l, half); if (q) slow.push(q); return; }
+        if (isKlein) {
+          const n = l.n, ch = Math.cosh(half), sh = Math.sinh(half), h = Math.hypot(n[0], n[1]);
+          const p0 = [(n[2] * n[0]) / h, (n[2] * n[1]) / h, h], v = [n[1] / h, -n[0] / h, 0];
+          const N = Math.max(8, Math.min(48, Math.ceil((2 * Rpx / h) / 10)));
+          for (let s = -1; s <= 1; s += 2) for (let i = 0; i <= N; i++) {
+            const u = (s < 0 ? -0.5 + i / N : 0.5 - i / N) * Math.PI, cu = Math.cos(u), su = Math.sin(u);
+            const wx = p0[0] * ch + v[0] * ch * su - s * n[0] * sh * cu, wy = p0[1] * ch + v[1] * ch * su - s * n[1] * sh * cu, wz = p0[2] * ch - s * n[2] * sh * cu;
+            const px = cx + (Rpx * wx) / wz, py = cy - (Rpx * wy) / wz;
+            if (s < 0 && i === 0) path.moveTo(px, py); else path.lineTo(px, py);
+          }
+          path.closePath();
+          return;
+        }
+        if (isUhp) {
+          const [nx, ny, nz] = uhpRotN(l.n), a = nz - ny, b = nz + ny, s = Math.sinh(half), ch = Math.cosh(half);
+          const absA = Math.abs(a), rPx = absA > 1e-7 ? (G.S * ch) / absA : Infinity;
+          if (rPx <= 8000) {
+            const sx = G.cx + G.S * (nx / a);
+            if (sx + rPx < -10 || sx - rPx > W + 10) return;
+            const sy1 = G.y0 - G.S * (s / absA), sy2 = G.y0 + G.S * (s / absA);
+            path.moveTo(sx + rPx, sy1); path.arc(sx, sy1, rPx, 0, TAU, false);
+            path.moveTo(sx + rPx, sy2); path.arc(sx, sy2, rPx, 0, TAU, true);
+            return;
+          }
+          const vTop = (G.y0 + 8) / G.S, N = 14;
+          for (let i = 0; i <= N; i++) {
+            const v = (vTop * i) / N, px = uhpLineX(nx, a, b, s, v), py = G.y0 - G.S * v;
+            if (i === 0) path.moveTo(px, py); else path.lineTo(px, py);
+          }
+          for (let i = N; i >= 0; i--) {
+            const v = (vTop * i) / N, px = uhpLineX(nx, a, b, -s, v), py = G.y0 - G.S * v;
+            path.lineTo(px, py);
+          }
+          path.closePath();
+          return;
+        }
         let n = l.n;
         if (n[2] < 0) n = [-n[0], -n[1], -n[2]];
         const s = Math.sinh(half), ch = Math.cosh(half);
@@ -351,7 +533,20 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         for (const l of g.lines) {
           if (!(l.half > 0)) continue;
           // (a band less than BAND_MIN wide where it is widest is left out)
-          if (o.kind === 'H' && 2 * l.half * Rpx < BAND_MIN * (1 + Math.sqrt(1 + l.n[2] * l.n[2]))) continue;
+          if (o.kind === 'H') {
+            if (isUhp) {
+              const [nx, ny, nz] = uhpRotN(l.n), a = nz - ny;
+              if (Math.abs(a) > 1e-7) {
+                const rc = 1 / Math.abs(a), uc = nx / a;
+                if (2 * l.half * G.S * rc < BAND_MIN) continue;
+                if (G.cx + G.S * (uc + rc) < -20 || G.cx + G.S * (uc - rc) > W + 20) continue;
+              }
+            } else if (isKlein) {
+              if (2 * l.half * Rpx < BAND_MIN * Math.sqrt(1 + l.n[2] * l.n[2])) continue;
+            } else {
+              if (2 * l.half * Rpx < BAND_MIN * (1 + Math.sqrt(1 + l.n[2] * l.n[2]))) continue;
+            }
+          }
           if (glow) lay(glow, glowSlow, l, l.half * 2.3 + (o.kind === 'H' ? 0 : 2 / D.scaleE));
           lay(rim, rimSlow, l, l.half * 1.34 + (o.kind === 'H' ? 0 : 0.55 / D.scaleE)); lay(body, bodySlow, l, l.half);
         }
@@ -368,20 +563,33 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const levelGap = o.levelGap || 0;
     // (the points a, a + s, ... below b of a strand, as the picture shows them at the copy with the frame TT: where
     // they fall goes to X2Buf and Y2Buf, the picture's scale there to K2Buf, and what they come to into `seen`)
-    const seen = { k: 0, xlo: 0, xhi: 0, ylo: 0, yhi: 0 };
-    const unseen = () => { seen.k = 0; seen.xlo = Infinity; seen.xhi = -Infinity; seen.ylo = Infinity; seen.yhi = -Infinity; };
+    const seen = { k: 0, kMax: 0, xlo: 0, xhi: 0, ylo: 0, yhi: 0 };
+    const unseen = () => { seen.k = 0; seen.kMax = 0; seen.xlo = Infinity; seen.xhi = -Infinity; seen.ylo = Infinity; seen.yhi = -Infinity; };
     const span = (poly, TT, a, b, st) => {
       const T0 = TT[0], T1 = TT[1], T2 = TT[2], T3 = TT[3], T4 = TT[4], T5 = TT[5], T6 = TT[6], T7 = TT[7], T8 = TT[8], X2 = X2Buf, Y2 = Y2Buf, K2 = K2Buf;
-      let kmax = seen.k, xlo = seen.xlo, xhi = seen.xhi, ylo = seen.ylo, yhi = seen.yhi;
+      let kmax = seen.k, kStepMax = seen.kMax, xlo = seen.xlo, xhi = seen.xhi, ylo = seen.ylo, yhi = seen.yhi;
       for (let j = a; j < b; j += st) {
         const q = poly[j], q0 = q[0], q1 = q[1], q2 = q[2];
         const x = T0 * q0 + T1 * q1 + T2 * q2, y = T3 * q0 + T4 * q1 + T5 * q2, z = T6 * q0 + T7 * q1 + T8 * q2;
-        const k = Rpx / (1 + z), sx = cx + k * x, sy = cy - k * y;
+        let sx, sy, k, km;
+        if (isUhp) {
+          const rx = G.cosA * x - G.sinA * y, ry = G.sinA * x + G.cosA * y;
+          k = G.S / Math.max(1e-9, z - ry); km = k;
+          sx = G.cx + k * rx; sy = G.y0 - k;
+        } else if (isKlein) {
+          const zz = z > 1 ? z : 1, invZ = 1 / zz;
+          km = Rpx * invZ; k = km / Math.sqrt(zz);
+          sx = cx + Rpx * x * invZ; sy = cy - Rpx * y * invZ;
+        } else {
+          k = Rpx / (1 + z); km = k;
+          sx = cx + k * x; sy = cy - k * y;
+        }
         X2[j] = sx; Y2[j] = sy; K2[j] = k;
         if (k > kmax) kmax = k;
+        if (km > kStepMax) kStepMax = km;
         if (sx < xlo) xlo = sx; if (sx > xhi) xhi = sx; if (sy < ylo) ylo = sy; if (sy > yhi) yhi = sy;
       }
-      seen.k = kmax; seen.xlo = xlo; seen.xhi = xhi; seen.ylo = ylo; seen.yhi = yhi;
+      seen.k = kmax; seen.kMax = kStepMax; seen.xlo = xlo; seen.xhi = xhi; seen.ylo = ylo; seen.yhi = yhi;
     };
     // (every st-th point of a strand, and its last; of a rim and its way back along the feature's line, hN points
     // and the rest, the same ones of both and the corners where the two meet)
@@ -421,7 +629,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           // (a ring of ripples drawn small: where two rings would stand less than seven pixels apart every second
           // one is left out, and so on)
           if (poly.level !== undefined && levelGap > 0) {
-            const gap = levelGap * (o.kind === 'H' ? Rpx / (1 + c.p[2]) : D.scaleE), every = gap >= 7 ? 1 : gap >= 3.5 ? 2 : gap >= 1.75 ? 4 : 8;
+            const gap = levelGap * (o.kind === 'H' ? scaleMax(G, c.p) : D.scaleE), every = gap >= 7 ? 1 : gap >= 3.5 ? 2 : gap >= 1.75 ? 4 : 8;
             if (poly.level % every) continue;
           }
           if (o.kind !== 'H') {
@@ -450,14 +658,16 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
             const hN = look === 'fill' ? (poly.half || 0) : 0;
             ensureBuf(m);
             unseen(); spanAll(poly, T, m, hN, 8);
-            if (seen.k * 1.2 < 1.1) continue;                                   // too small to see
-            const want = poly.h ? 2.4 / (seen.k * poly.h) : 1, st = want >= 8 ? 8 : want >= 4 ? 4 : want >= 2 ? 2 : 1;
+            if (seen.kMax * 1.2 < 1.1) continue;                                // too small to see
+            if (isUhp && (seen.xhi < -40 || seen.xlo > W + 40 || seen.yhi < -40 || seen.ylo > G.y0 + 40)) continue;
+            const want = poly.h ? 2.4 / (seen.kMax * poly.h) : 1, st = want >= 8 ? 8 : want >= 4 ? 4 : want >= 2 ? 2 : 1;
             let drawPoly = poly, dm = m, dhN = hN;
-            if (st === 1 && seen.k * (poly.h || 0.15) > 2.0) {
+            if (st === 1 && seen.kMax * (poly.h || 0.15) > 2.0) {
               const sub = getSubH2(poly, hN);
               if (sub.pts !== poly) { drawPoly = sub.pts; dm = drawPoly.length; dhN = sub.half; ensureBuf(dm); }
             }
             if (st < 8) { unseen(); spanAll(drawPoly, T, dm, dhN, st); }
+            if (isUhp && (seen.xhi < -40 || seen.xlo > W + 40 || seen.yhi < -40 || seen.ylo > G.y0 + 40)) continue;
             if (seen.xhi - seen.xlo < 0.6 && seen.yhi - seen.ylo < 0.6) continue;
             // (the line round a small shape: no thinner than EDGE_MIN on the screen, and fainter instead. See where it is stroked.)
             const d = look === 'fill' ? (body || (body = new Path2D())) : bucketIn(map, Math.max(EDGE_FLOOR, Math.min(wmax, rib * 2 * seen.k))).d;
@@ -475,16 +685,17 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           }
           ensureBuf(m);
           unseen(); span(poly, T, 0, m, 1);
-          const kmax = seen.k, xlo = seen.xlo, xhi = seen.xhi, ylo = seen.ylo, yhi = seen.yhi;
-          if (kmax * 0.9 < 1.1) continue;                                     // too small to see
+          const kmax = seen.k, kStep = seen.kMax, xlo = seen.xlo, xhi = seen.xhi, ylo = seen.ylo, yhi = seen.yhi;
+          if (kStep * 0.9 < 1.1) continue;                                     // too small to see
+          if (isUhp && (xhi < -40 || xlo > W + 40 || yhi < -40 || ylo > G.y0 + 40)) continue;
           // A rim with no room at all is a point: a cone point that lies on another feature's line (on 22*3 both cone
           // points lie on the neck of the crown). It is drawn as what a ring comes to as it closes: a dot as wide as
           // the ribbon. (Left to the strokes of a ring of no length, some copies of it were drawn and some were not.)
           if (!open && xhi - xlo < 0.2 && yhi - ylo < 0.2) { if (poly.level === undefined) { const d = bucketIn(map, Math.max(0.5, Math.min(wmax, rib * 2 * kmax))).d; d.moveTo(X2[0], Y2[0]); d.lineTo(X2[0] + 0.02, Y2[0]); } continue; }
           // (drawn small, a rim is drawn with fewer of its points: stretches of two pixels or so)
-          const step = poly.h ? Math.max(1, Math.min(12, Math.floor(2.4 / (kmax * poly.h)))) : kmax < 7 ? 4 : kmax < 18 ? 2 : 1;
+          const step = poly.h ? Math.max(1, Math.min(12, Math.floor(2.4 / (kStep * poly.h)))) : kStep < 7 ? 4 : kStep < 18 ? 2 : 1;
           let dm = m, counted = open && poly.h && poly.i0 !== undefined;
-          if (step === 1 && kmax * (poly.h || 0.15) > 2.0) {
+          if (step === 1 && kStep * (poly.h || 0.15) > 2.0) {
             const sub = getSubH2(poly, 0);
             if (sub.pts !== poly) {
               dm = sub.pts.length;
@@ -554,10 +765,10 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const ords = o.orders || null, markFrames = (o.commas && o.commas.frames) || null, hypK = o.kind === 'H';
     // (how large a point's mark may be on the surface: less than a tenth of a unit where it has little room, marks.js)
     const mu = o.markUnit || null, unitOf = (c) => (mu && mu[c.f]) || MARK_UNIT;
-    const putMark = (c, r) => {
-      const n = ords ? ords[c.f] : 0, x = X(c.p), y = Y(c.p);
+    const putMark = (c, r, x, y) => {
+      const n = ords ? ords[c.f] : 0;
       if (!marked(n) || r < MARK_SHAPE_MIN || !c.T) { markStats.dots++; ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, TAU); return; }
-      const ang = markAngle(hypK, c.T, c.corner ? null : markFrames && markFrames[c.f], c.p);
+      const ang = hypK ? markAngleChart(chart, uhpAngle, c.T, c.corner ? null : markFrames && markFrames[c.f], c.p) : markAngle(false, c.T, c.corner ? null : markFrames && markFrames[c.f], c.p);
       // (for the checks: how many of each order, and the largest of each)
       markStats.n[n] = (markStats.n[n] || 0) + 1;
       if (!markStats.big[n] || r > markStats.big[n].r + 1e-9) markStats.big[n] = { x, y, r, ang, corner: !!c.corner };
@@ -573,16 +784,20 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         if (c.corner && !(ords && marked(ords[c.f]))) continue;             // (a corner at infinity has its dot on the rim)
         if (over && !(big && big.has(c.f))) continue;                       // (the pane marks the cone points itself)
         if (big && big.has(c.f)) { bigCones.push(c); continue; }
-        const r = markRadius(scaleAt(c.p), unitOf(c));
+        const [px, py, k] = hypK ? project(G, c.p) : [cx + D.scaleE * c.p[0], cy - D.scaleE * c.p[1], D.scaleE];
+        if (isUhp && (px < -20 || px > W + 20 || py < -20 || py > G.y0 + 20)) continue;
+        const r = markRadius(k, unitOf(c));
         if (r < 0.9) continue;
-        putMark(c, big ? r * 0.8 : r);
+        putMark(c, big ? r * 0.8 : r, px, py);
         hasPlainDots = true;
       }
       // (at half strength: his note, Thu 3 Dec 2026, "too prominent, maybe make them a little smaller or faded")
       if (hasPlainDots) { ctx.fillStyle = ink; ctx.globalAlpha = MARK_FADE; ctx.fill(); ctx.globalAlpha = 1; }
       for (const c of bigCones) {
-        const k = scaleAt(c.p), R2 = Math.max(1.6, Math.min(8.5, 1.3 * unitOf(c) * k));
-        ctx.beginPath(); putMark(c, R2); ctx.fillStyle = o.colors[c.f]; ctx.fill();
+        const [px, py, k] = hypK ? project(G, c.p) : [cx + D.scaleE * c.p[0], cy - D.scaleE * c.p[1], D.scaleE];
+        if (isUhp && (px < -20 || px > W + 20 || py < -20 || py > G.y0 + 20)) continue;
+        const R2 = Math.max(1.6, Math.min(8.5, 1.3 * unitOf(c) * k));
+        ctx.beginPath(); putMark(c, R2, px, py); ctx.fillStyle = o.colors[c.f]; ctx.fill();
         ctx.lineWidth = Math.max(0.6, R2 * 0.22); ctx.strokeStyle = ink; ctx.stroke();
       }
     }
@@ -598,9 +813,18 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       let hasMirrors = false;
       for (const l of sc.lines) {
         if (!l.mirror) continue;
-        const n = l.n, p0 = unitPt([n[2] * n[0], n[2] * n[1], 1 + n[2] * n[2]]), v = mcross(n, p0), tmax = Math.acosh(Math.max(1.0001, (Rpx / 1.5) / p0[2]));
+        const n = l.n;
         const target = selK.has(l.c) ? new Path2D() : mirrorPath;
-        for (let i = 0; i <= 40; i++) { const t = (-1 + (2 * i) / 40) * tmax, p = [p0[0] * Math.cosh(t) + v[0] * Math.sinh(t), p0[1] * Math.cosh(t) + v[1] * Math.sinh(t), p0[2] * Math.cosh(t) + v[2] * Math.sinh(t)]; if (i) target.lineTo(X(p), Y(p)); else target.moveTo(X(p), Y(p)); }
+        if (isUhp) {
+          traceUhpGeodesic(target, n, true);
+        } else if (isKlein) {
+          const h = Math.hypot(n[0], n[1]), phi = Math.atan2(n[1], n[0]), al = Math.acos(Math.max(-1, Math.min(1, n[2] / h)));
+          target.moveTo(cx + Rpx * Math.cos(phi + al), cy - Rpx * Math.sin(phi + al));
+          target.lineTo(cx + Rpx * Math.cos(phi - al), cy - Rpx * Math.sin(phi - al));
+        } else {
+          const p0 = unitPt([n[2] * n[0], n[2] * n[1], 1 + n[2] * n[2]]), v = mcross(n, p0), tmax = Math.acosh(Math.max(1.0001, (Rpx / 1.5) / p0[2]));
+          for (let i = 0; i <= 40; i++) { const t = (-1 + (2 * i) / 40) * tmax, p = [p0[0] * Math.cosh(t) + v[0] * Math.sinh(t), p0[1] * Math.cosh(t) + v[1] * Math.sinh(t), p0[2] * Math.cosh(t) + v[2] * Math.sinh(t)]; if (i) target.lineTo(X(p), Y(p)); else target.moveTo(X(p), Y(p)); }
+        }
         if (target === mirrorPath) hasMirrors = true; else selMirrors.push(target);
       }
       const mInk = o.mirrorInk || (dark ? 'rgba(210,222,232,0.8)' : 'rgba(70,84,104,0.75)');
@@ -612,53 +836,33 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     }
     // (the mirror of a crown: stretches of line from corner to corner)
     if (o.kind === 'H' && !over && sc.segs && sc.segs.length) {
-      // Lines to a corner at infinity crowd without end towards it. Next to one another they stand half a unit apart
-      // on the corner's horocycle of length 1, so -<p, X> / 2 apart at a point p, which the disc shows 1 / (1 + z) as
-      // large: X[2] r r / (4 Rpx) pixels, where r is how far p is drawn from the corner's own place on the rim, and
-      // nothing else comes into it. So the crowd looks the same on every side of the corner, and its ink goes by r
-      // alone: where a line has FADE_HI pixels to itself it is drawn in full, where it has FADE_LO or less it is not
-      // drawn, and between the two its ink thins. The lines fade out towards the corner, with no last line, and its
-      // dot stands clear. (Drawn in full they ran together into a solid wedge, the heaviest thing in the picture.)
-      // The lines to one corner are one path, in an ink that changes with r: a radial gradient round the corner's
-      // place. (Tried first: inks in steps, a path each. Every line changed ink at the same r, and the seams between
-      // the steps showed as rings round the corner.)
       const FADE_LO = 1, FADE_HI = 3.2, SMALL = 4, ink = o.mirrorInk || (dark ? 'rgba(210,222,232,0.8)' : 'rgba(70,84,104,0.75)'), stops = fadeStops(ink, FADE_HI / FADE_LO);
       const plain = new Path2D(), fans = new Map();
-      // (the path of the lines to the corner T. A corner is known by where it is on the rim. One whose lines would
-      // fade over less than SMALL pixels has no path of its own: its lines are drawn in full. And the fading comes
-      // in by parts as that grows from SMALL pixels to twice as many, so that nothing shows of a sudden at a
-      // corner as the picture is moved.)
       const fanOf = (T) => {
-        const r1 = Math.sqrt((4 * Rpx * FADE_HI) / T[2]);
+        const pt = projectIdeal(G, T);
+        if (pt.atInf) return plain;
+        const r1 = !isUhp && !isKlein ? Math.sqrt((4 * Rpx * FADE_HI) / T[2]) : Math.sqrt(4 * pt.rad * FADE_HI);
         if (!stops || !(r1 > SMALL)) return plain;
-        const key = Math.round(Math.atan2(T[1], T[0]) * 1e6);
+        const key = isUhp ? Math.round(pt.u * 1e6) : Math.round(Math.atan2(T[1], T[0]) * 1e6);
         let f = fans.get(key);
-        if (!f) fans.set(key, (f = { path: new Path2D(), x: cx + (Rpx * T[0]) / T[2], y: cy - (Rpx * T[1]) / T[2], r1, least: r1 >= 2 * SMALL ? 0 : Math.round(FADE_LEVELS * (2 - r1 / SMALL)) }));
+        if (!f) fans.set(key, (f = { path: new Path2D(), x: pt.x, y: pt.y, r1, least: r1 >= 2 * SMALL ? 0 : Math.round(FADE_LEVELS * (2 - r1 / SMALL)) }));
         return f.path;
       };
       for (const [a, b, spread, tips] of sc.segs) {
+        const hasAtInf = isUhp && tips && tips.some((T) => projectIdeal(G, T).atInf);
         // (a line has nowhere more than four times its spread to itself: one with too little is not drawn at all)
-        if (spread !== undefined && 4 * Rpx * spread <= FADE_LO) continue;
-        // A stretch is an arc of a circle in the disc. Its points are laid evenly as the disc shows them (evenly in
-        // tanh of half the distance along the line from its point nearest the middle), and as many as it is long on
-        // the screen: a stretch that runs to a corner at infinity is very long, and all of its bend is near the
-        // middle of the picture; laid evenly by length it had a point or two there, and showed as a broken line.
+        if (!hasAtInf && spread !== undefined && 4 * chartScale * spread <= FADE_LO) continue;
         const ax = X(a), ay = Y(a), bx = X(b), by = Y(b), px = Math.hypot(bx - ax, by - ay);
-        // (a stretch between two corners at infinity goes with the lines of the one at its first end, then with the
-        // other's: it is parted where it has as much room among the one's as among the other's)
         let path = tips ? fanOf(tips[0]) : plain, next = tips && tips.length > 1 ? fanOf(tips[1]) : null;
         if (next === path) next = null;
         path.moveTo(ax, ay);
-        if (px > 9) {
+        if ((!isKlein && px > 9) || (isKlein && next)) {
           let n0 = a[1] * b[2] - a[2] * b[1], n1 = a[2] * b[0] - a[0] * b[2], n2 = -(a[0] * b[1] - a[1] * b[0]);
           const nn = Math.sqrt(n0 * n0 + n1 * n1 - n2 * n2);
           if (nn > 0) {
             n0 /= nn; n1 /= nn; n2 /= nn;
-            // (p0: the line's point nearest the middle; v: its direction there; a and b stand at sa and sb along it)
             const w = Math.sqrt(1 + n2 * n2), p0 = [(n2 * n0) / w, (n2 * n1) / w, w], v = [n1 * p0[2] - n2 * p0[1], n2 * p0[0] - n0 * p0[2], -(n0 * p0[1] - n1 * p0[0])];
-            const sa = Math.tanh(Math.asinh(a[0] * v[0] + a[1] * v[1] - a[2] * v[2]) / 2), sb = Math.tanh(Math.asinh(b[0] * v[0] + b[1] * v[1] - b[2] * v[2]) / 2), N = Math.max(2, Math.min(48, Math.ceil(px / 8)));
-            // (where the stretch is parted: -<p, X> falls off as e to the distance towards the corner X, so the two
-            // are equal half the logarithm of their ratio at p0 from p0)
+            const sa = Math.tanh(Math.asinh(a[0] * v[0] + a[1] * v[1] - a[2] * v[2]) / 2), sb = Math.tanh(Math.asinh(b[0] * v[0] + b[1] * v[1] - b[2] * v[2]) / 2), N = isKlein ? 1 : Math.max(2, Math.min(48, Math.ceil(px / 8)));
             let part = 2;
             if (next) {
               const A = tips[0], B = tips[1], cA = p0[2] * A[2] - p0[0] * A[0] - p0[1] * A[1], cB = p0[2] * B[2] - p0[0] * B[0] - p0[1] * B[1];
@@ -668,21 +872,21 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
             for (let i = 1; i <= N; i++) {
               const at = i < N ? sa + ((sb - sa) * i) / N : sb;
               if (next && (at - part) * (sb - sa) >= 0) {
-                const q = 1 - part * part, ch = (1 + part * part) / q, sh = (2 * part) / q, k = Rpx / (1 + p0[2] * ch + v[2] * sh), x = cx + k * (p0[0] * ch + v[0] * sh), y = cy - k * (p0[1] * ch + v[1] * sh);
-                path.lineTo(x, y);
-                path = next; next = null; path.moveTo(x, y);
+                const q = 1 - part * part, ch = (1 + part * part) / q, sh = (2 * part) / q;
+                const [pxp, pyp] = project(G, [p0[0] * ch + v[0] * sh, p0[1] * ch + v[1] * sh, p0[2] * ch + v[2] * sh]);
+                path.lineTo(pxp, pyp);
+                path = next; next = null; path.moveTo(pxp, pyp);
               }
               if (i === N) break;
-              const q = 1 - at * at, ch = (1 + at * at) / q, sh = (2 * at) / q, k = Rpx / (1 + p0[2] * ch + v[2] * sh);
-              path.lineTo(cx + k * (p0[0] * ch + v[0] * sh), cy - k * (p0[1] * ch + v[1] * sh));
+              const q = 1 - at * at, ch = (1 + at * at) / q, sh = (2 * at) / q;
+              const [pxa, pya] = project(G, [p0[0] * ch + v[0] * sh, p0[1] * ch + v[1] * sh, p0[2] * ch + v[2] * sh]);
+              path.lineTo(pxa, pya);
             }
           }
         }
         if (next) { const x = (ax + bx) / 2, y = (ay + by) / 2; path.lineTo(x, y); path = next; path.moveTo(x, y); }
         path.lineTo(bx, by);
       }
-      // (Where a line passes from one path to the next the two strokes meet end to end. With round ends each ran
-      // half its width into the other, and the ink, laid twice there, showed as a dot on the line.)
       if (fans.size) ctx.lineCap = 'butt';
       ctx.lineWidth = 1.3; ctx.strokeStyle = ink; ctx.stroke(plain);
       for (const f of fans.values()) {
@@ -694,7 +898,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     }
     if (wants2DBlur) {
       ctx.restore();
-      const blurred2D = chainGL.blurCanvas2D({ sourceCanvas: pat2d, W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, kind: o.kind, motion: o.motion });
+      const blurred2D = chainGL.blurCanvas2D({ sourceCanvas: pat2d, W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, kind: o.kind, chart, uhpAngle, motion: o.motion });
       ctx = baseCtx;
       if (!blurred2D) {
         chainGL.setVisible(false);
@@ -702,7 +906,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       }
       ctx.save();
       ctx.beginPath();
-      if (o.kind === 'H') ctx.arc(cx, cy, Rpx, 0, TAU); else ctx.rect(0, 0, W, H);
+      if (o.kind === 'H') { if (isUhp) ctx.rect(0, 0, W, G.y0); else ctx.arc(cx, cy, Rpx, 0, TAU); } else ctx.rect(0, 0, W, H);
       ctx.clip();
       ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     }
@@ -711,7 +915,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       const pv = o.preview;
       ctx.setLineDash([5, 4]); ctx.lineWidth = 1.8; ctx.strokeStyle = pv.ok ? ink : (dark ? '#f08a4b' : '#c2500a');
       ctx.beginPath();
-      if (o.kind === 'H') {
+      if (o.kind === 'H' && !isKlein) {
         // the geodesic from a to b
         const a = pv.a, b = pv.b, c = -(a[0] * b[0] + a[1] * b[1] - a[2] * b[2]), d = Math.acosh(Math.max(1, c)), sh = Math.sinh(d) || 1;
         // (an arc to a cusp runs on to the rim: a long way, with most of its bend near the middle of the picture)
@@ -728,8 +932,17 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         if (pv.ok && o.cutInk) ctx.strokeStyle = o.cutInk;
         ctx.beginPath();
         if (o.kind === 'H') {
-          const n = line.n, p0 = unitPt([n[2] * n[0], n[2] * n[1], 1 + n[2] * n[2]]), v = mcross(n, p0), tmax = Math.acosh(Math.max(1.0001, (Rpx / 1.5) / p0[2]));
-          for (let i = 0; i <= 48; i++) { const t = (-1 + (2 * i) / 48) * tmax, p = [p0[0] * Math.cosh(t) + v[0] * Math.sinh(t), p0[1] * Math.cosh(t) + v[1] * Math.sinh(t), p0[2] * Math.cosh(t) + v[2] * Math.sinh(t)]; if (i) ctx.lineTo(X(p), Y(p)); else ctx.moveTo(X(p), Y(p)); }
+          const n = line.n;
+          if (isUhp) {
+            traceUhpGeodesic(ctx, n, true);
+          } else if (isKlein) {
+            const h = Math.hypot(n[0], n[1]), phi = Math.atan2(n[1], n[0]), al = Math.acos(Math.max(-1, Math.min(1, n[2] / h)));
+            ctx.moveTo(cx + Rpx * Math.cos(phi + al), cy - Rpx * Math.sin(phi + al));
+            ctx.lineTo(cx + Rpx * Math.cos(phi - al), cy - Rpx * Math.sin(phi - al));
+          } else {
+            const p0 = unitPt([n[2] * n[0], n[2] * n[1], 1 + n[2] * n[2]]), v = mcross(n, p0), tmax = Math.acosh(Math.max(1.0001, (Rpx / 1.5) / p0[2]));
+            for (let i = 0; i <= 48; i++) { const t = (-1 + (2 * i) / 48) * tmax, p = [p0[0] * Math.cosh(t) + v[0] * Math.sinh(t), p0[1] * Math.cosh(t) + v[1] * Math.sinh(t), p0[2] * Math.cosh(t) + v[2] * Math.sinh(t)]; if (i) ctx.lineTo(X(p), Y(p)); else ctx.moveTo(X(p), Y(p)); }
+          }
         } else { const big = Math.hypot(W, H) / D.scaleE; ctx.moveTo(cx + D.scaleE * (line.p[0] - line.t[0] * big), cy - D.scaleE * (line.p[1] - line.t[1] * big)); ctx.lineTo(cx + D.scaleE * (line.p[0] + line.t[0] * big), cy - D.scaleE * (line.p[1] + line.t[1] * big)); }
         if (pv.ok && o.cutInk) { const ink2 = ctx.strokeStyle; ctx.save(); ctx.setLineDash([]); ctx.lineWidth = 5; ctx.strokeStyle = dark ? 'rgba(12,18,17,0.5)' : 'rgba(255,255,255,0.62)'; ctx.stroke(); ctx.restore(); ctx.strokeStyle = ink2; }
         ctx.stroke();
@@ -756,7 +969,24 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       // point of it nearest the middle (at tanh(D / 2), D = ln X[2] its distance) out to the rim; the cusp's name
       // stands at that circle's middle, on the copy whose circle is largest (if it has room for a name)
       const best = new Map();
-      for (const c of ideal) { const was = best.get(c.f), z = c.X[2]; if (!was || z < was.X[2] * (1 - 1e-7) || (z <= was.X[2] * (1 + 1e-7) && (Math.abs(c.X[1] / z - was.X[1] / was.X[2]) > 1e-6 ? c.X[1] / z > was.X[1] / was.X[2] : c.X[0] / z < was.X[0] / was.X[2]))) best.set(c.f, c); }
+      if (isUhp) {
+        const uhpScore = (c) => {
+          const pt = projectIdeal(G, c.X);
+          if (pt.atInf) {
+            const inView = pt.y >= 16 && pt.y <= G.y0 - 8;
+            return (inView ? 1e9 : 1e6) - Math.abs(pt.y - (G.y0 - G.S));
+          }
+          const inView = pt.x >= -pt.rad && pt.x <= W + pt.rad;
+          return (inView ? 0 : -1e5) + pt.rad;
+        };
+        for (const c of ideal) {
+          const s = uhpScore(c), was = best.get(c.f);
+          if (!was || s > was.s + 1e-7 * (1 + Math.abs(s))) best.set(c.f, { c, s });
+        }
+        for (const [f, entry] of best) best.set(f, entry.c);
+      } else {
+        for (const c of ideal) { const was = best.get(c.f), z = c.X[2]; if (!was || z < was.X[2] * (1 - 1e-7) || (z <= was.X[2] * (1 + 1e-7) && (Math.abs(c.X[1] / z - was.X[1] / was.X[2]) > 1e-6 ? c.X[1] / z > was.X[1] / was.X[2] : c.X[0] / z < was.X[0] / was.X[2]))) best.set(c.f, c); }
+      }
       // (1) every name finds its copy again: the page has carried it along with the picture (D.carry), and a slider
       // moves the copies a little. A name whose copy has left the list has scrolled away, and goes.
       for (const t of tags.list) {
@@ -810,32 +1040,54 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         if (t.kind === 'p') {
           t.v = [c.p[0], c.p[1], c.p[2]];
           // (a copy too small to carry a name has none: towards the rim a name thins out and is gone)
-          const k = scaleAt(c.p), k0 = hyp ? 0.07 * Rpx : 1;
-          put(t, X(c.p), Y(c.p) - (over ? 19 : 13), ramp((k - k0) / (0.3 * k0)));       // (over the pane: clear of its own mark at the point)
+          const [px, py, k] = hyp ? project(G, c.p) : [cx + D.scaleE * c.p[0], cy - D.scaleE * c.p[1], D.scaleE];
+          if (isUhp && (px < -20 || px > W + 20 || py < 8 || py > G.y0 - 4)) continue;
+          const k0 = !hyp ? 1 : isUhp ? 0.14 * G.S : 0.07 * Rpx;
+          put(t, px, py - (over ? 19 : 13), ramp((k - k0) / (0.3 * k0)));       // (over the pane: clear of its own mark at the point)
         } else if (t.kind === 'x') {
           t.v = [c.X[0], c.X[1], c.X[2]];
-          const z = c.X[2], r0 = (z - 1) / (z + 1), rad = (Rpx * (1 - r0)) / 2, dl = Math.hypot(c.X[0], c.X[1]) || 1, rc = (1 + r0) / 2;
-          put(t, cx + (Rpx * rc * c.X[0]) / dl, cy - (Rpx * rc * c.X[1]) / dl, ramp((rad - 15) / 5));
+          if (isUhp) {
+            const pt = projectIdeal(G, c.X);
+            if (pt.atInf) {
+              const ly = Math.max(24, Math.min(G.y0 - 22, pt.y - 24));
+              put(t, G.cx, ly, pt.y >= 12 && pt.y <= G.y0 - 8 ? 1 : 0);
+            } else if (pt.x >= -pt.rad && pt.x <= W + pt.rad) {
+              put(t, pt.x, G.y0 - pt.rad, ramp((pt.rad - 15) / 5));
+            }
+          } else if (isKlein) {
+            const z = c.X[2], r0 = (z * z - 1) / (z * z + 1), rad = (Rpx * (1 - r0)) / 2, dl = Math.hypot(c.X[0], c.X[1]) || 1, rc = (1 + r0) / 2;
+            put(t, cx + (Rpx * rc * c.X[0]) / dl, cy - (Rpx * rc * c.X[1]) / dl, ramp((rad - 15) / 5));
+          } else {
+            const z = c.X[2], r0 = (z - 1) / (z + 1), rad = (Rpx * (1 - r0)) / 2, dl = Math.hypot(c.X[0], c.X[1]) || 1, rc = (1 + r0) / 2;
+            put(t, cx + (Rpx * rc * c.X[0]) / dl, cy - (Rpx * rc * c.X[1]) / dl, ramp((rad - 15) / 5));
+          }
         } else {
           // an open funnel's name: in its largest copy, a little beyond the cuff, where the middle's foot on it is
           t.v = [c.n[0], c.n[1], c.n[2]];
-          if (c.n[2] < 0 && c.rho < 60) continue;
+          if (c.n[2] < 0 && !c.openInf && c.rho < 60) continue;
           const d = FUNNEL_NAME_AT, q = [c.p0[0] * Math.cosh(d) - c.n[0] * Math.sinh(d), c.p0[1] * Math.cosh(d) - c.n[1] * Math.sinh(d), c.p0[2] * Math.cosh(d) - c.n[2] * Math.sinh(d)];
-          put(t, X(q), Y(q), 1);
+          const [fx, fy] = project(G, q);
+          if (isUhp && (fx < 10 || fx > W - 10 || fy < 14 || fy > G.y0 - 10)) continue;
+          put(t, fx, fy, 1);
         }
       }
       tags.list = tags.list.filter((t) => t.a > 0 || t.goal > 0);
     }
     ctx.restore();
-    if (o.kind === 'H' && !over) { ctx.beginPath(); ctx.arc(cx, cy, Rpx, 0, TAU); ctx.lineWidth = 1.2; ctx.strokeStyle = dark ? '#5d6b68' : '#7d8a87'; ctx.stroke(); }
+    if (o.kind === 'H' && !over) {
+      ctx.beginPath();
+      if (isUhp) { ctx.moveTo(0, G.y0); ctx.lineTo(W, G.y0); } else ctx.arc(cx, cy, Rpx, 0, TAU);
+      ctx.lineWidth = 1.2; ctx.strokeStyle = dark ? '#5d6b68' : '#7d8a87'; ctx.stroke();
+    }
     // (and the cusps themselves: a dot on the rim for each whose horocycle is a few pixels across, in its colour when chosen)
     if (ideal.length) {
       let hasCuspHi = false, hasCuspInk = false;
       const cuspHi = new Path2D(), cuspInk = new Path2D();
       for (const c of ideal) {
-        const z = c.X[2], rad = Rpx / (z + 1);
-        if (rad < 2.5) continue;
-        const dl = Math.hypot(c.X[0], c.X[1]) || 1, x = cx + (Rpx * c.X[0]) / dl, y = cy - (Rpx * c.X[1]) / dl, r = Math.max(1.3, Math.min(3.6, 0.2 * rad)), on = selC.has(c.f);
+        const pt = projectIdeal(G, c.X);
+        if (pt.atInf || pt.rad < 2.5) continue;
+        if (isUhp && (pt.x < -10 || pt.x > W + 10)) continue;
+        const x = pt.x, y = pt.y, r = Math.max(1.3, Math.min(3.6, 0.2 * pt.rad)), on = selC.has(c.f);
         if (on) { cuspHi.moveTo(x + r + 2.6, y); cuspHi.arc(x, y, r + 2.6, 0, TAU); hasCuspHi = true; }
         cuspInk.moveTo(x + r, y); cuspInk.arc(x, y, r, 0, TAU); hasCuspInk = true;
       }
@@ -936,9 +1188,15 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   /** A hand that is no swipe moves the picture: the swipe that follows sets out afresh. */
   const wayEnds = () => { way.steps.length = 0; way.at = -1e9; way.straight = false; way.fresh = false; };
   const flush = () => { if (!pend) return false; const p = pend; pend = null; wayEnds(); onPan(p.from, p.to); return true; };
+  const coordAt = (at, x, y) => {
+    if (!at) return null;
+    if (D.kind === 'H' && D.chart === 'uhp') { const G = geom(); return [(x - G.cx) / G.S, (G.y0 - y) / G.S]; }
+    return at.z;
+  };
   const down = (ev) => {
     const soft = ev.pointerType === 'touch' || ev.pointerType === 'pen', busy = !!run || wheeling;
-    const fast = (run ? Math.hypot(run.vx, run.vy) : 0) > CATCH_SPEED || (Math.hypot(rem[0], rem[1]) + Math.hypot(lead[0], lead[1])) * (wheelKind === 'H' ? Rpx / 2 : D.scaleE) > CATCH_LEFT;
+    const originScale = D.kind === 'H' ? geom().originScale : D.scaleE;
+    const fast = (run ? Math.hypot(run.vx, run.vy) : 0) > CATCH_SPEED || (Math.hypot(rem[0], rem[1]) + Math.hypot(lead[0], lead[1])) * originScale > CATCH_LEFT;
     const endDirect = !!(run && run.direct) && !wheeling;
     if (busy) { run = null; rem = [0, 0]; lead = [0, 0]; if (endDirect) onPanEnd(); } // (it stops where it is; a wheel swipe ends at the next frame)
     try { (ev.target && ev.target.setPointerCapture ? ev.target : canvas).setPointerCapture(ev.pointerId); } catch { /* a pointer a test made up: the drag works without */ }
@@ -948,7 +1206,11 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       const [x, y] = local(ev), t = performance.now();
       // (a finger on the glass: a swipe of its own, from the middle; its way is kept as it lies on the screen)
       if (soft) { last = null; acc = [0, 0]; trail = [{ x: ev.clientX, y: ev.clientY, t }]; }
-      else { last = D.toPoint(x, y); trail = last ? [{ x, y, t, z: last.z }] : []; }
+      else {
+        const at = D.toPoint(x, y);
+        last = at ? { z: coordAt(at, x, y), p: at.p } : null;
+        trail = last ? [{ x, y, t, z: last.z, p: last.p }] : [];
+      }
       heldAt = t; onMotion();
     } else { flush(); last = null; trail = []; }      // (a second finger: nothing moves until one alone is left, and then from where that one is)
   };
@@ -968,18 +1230,18 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       swipe(-ddx, -ddy, t);
       return;
     }
-    const [x, y] = local(ev), now = D.toPoint(x, y), t = performance.now();
+    const [x, y] = local(ev), at = D.toPoint(x, y), now = at ? { z: coordAt(at, x, y), p: at.p } : null, t = performance.now();
     // (the moves of one frame are made as one, in D.step: a finger that comes back into the disc from outside it
     // takes hold again where it now is; trail and heldAt are only updated while inside the disc)
     if (last && now) {
       heldAt = t;
-      trail.push({ x, y, t, z: now.z });
+      trail.push({ x, y, t, z: now.z, p: now.p });
       while (trail.length > 2 && t - trail[0].t > 120) trail.shift();
       pend = { from: pend ? pend.from : last.z, to: now.z };
       onMotion();
     } else if (now) {
       heldAt = t;
-      trail = [{ x, y, t, z: now.z }];
+      trail = [{ x, y, t, z: now.z, p: now.p }];
     }
     last = now;
   };
@@ -996,11 +1258,12 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     let vx = (end.x - first.x) / dt, vy = (end.y - first.y) / dt;
     let s = Math.hypot(vx, vy);
     if (s < RUN_MIN) return false;
-    if (direct && D.kind === 'H' && first.z && end.z) {
-      const dDisc = 2 * Math.hypot(end.z[0] - first.z[0], end.z[1] - first.z[1]);
-      const dHyp = dist(fromDisc(first.z[0], first.z[1]), fromDisc(end.z[0], end.z[1]));
-      if (dDisc > 1e-6 && Number.isFinite(dHyp)) {
-        const gain = Math.max(1, Math.min(2.5, dHyp / dDisc));
+    if (direct && D.kind === 'H' && first.p && end.p) {
+      const G = geom();
+      const dScr = Math.hypot(end.x - first.x, end.y - first.y) / G.originScale;
+      const dHyp = dist(first.p, end.p);
+      if (dScr > 1e-6 && Number.isFinite(dHyp)) {
+        const gain = Math.max(D.chart === 'uhp' ? 0.4 : 1, Math.min(2.5, dHyp / dScr));
         vx *= gain; vy *= gain;
         s = Math.hypot(vx, vy);
       }
@@ -1045,17 +1308,24 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   // Played out frame by frame at full 120 Hz across BOTH hyperbolic (H) and Euclidean (E, 2222) geometries via the
   // 2-stage exponential tangent-space filter (30 ms per stage), seeding frame-1 dt from prior rAF intervals.
   const WHEEL_TAU = 30, WHEEL_EPS = 4e-5;
-  let acc = [0, 0], lastWheel = -1e9, rem = [0, 0], lead = [0, 0], wPrev = 0, frameMs = 8.3333, frameN = 0, wheeling = false, wheelKind = 'H';
+  let acc = [0, 0], lastWheel = -1e9, rem = [0, 0], lead = [0, 0], wPrev = 0, frameMs = 8.3333, frameN = 0, wheeling = false, wheelKind = 'H', wheelChart = 'disc';
   const fingerAt = (v) => { const d = Math.hypot(v[0], v[1]); if (d < 1e-12) return [0, 0]; const r = Math.tanh(d / 2) / d; return [v[0] * r, v[1] * r]; };
   /** A swipe goes on by (dx, dy), as a wheel tells of it (css pixels; the picture goes the other way), at the time `when`. */
   const swipe = (dx, dy, when) => {
-    if (wheelKind !== D.kind) { rem = [0, 0]; lead = [0, 0]; acc = [0, 0]; wheelKind = D.kind; }
+    if (wheelKind !== D.kind || wheelChart !== D.chart) { rem = [0, 0]; lead = [0, 0]; acc = [0, 0]; wheelKind = D.kind; wheelChart = D.chart; }
     if (!wheeling && when - lastWheel > 250) acc = [0, 0];
     lastWheel = when;
     let vx, vy;
     if (D.kind === 'H') {
+      const G = geom();
       wayGoes(dx, dy, when);
-      vx = (-2 * dx) / Rpx; vy = (2 * dy) / Rpx;
+      if (D.chart === 'uhp') {
+        vx = -dx / G.S; vy = dy / G.S;
+      } else if (D.chart === 'klein') {
+        vx = -dx / G.Rpx; vy = dy / G.Rpx;
+      } else {
+        vx = (-2 * dx) / G.Rpx; vy = (2 * dy) / G.Rpx;
+      }
       const vd = Math.hypot(vx, vy);
       if (vd > 12) { vx *= 12 / vd; vy *= 12 / vd; }
     } else {
@@ -1086,13 +1356,18 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const k = Math.exp(-dt / RUN_TAU), far = RUN_TAU * (1 - k);
     if (run.direct) {
       if (D.kind === 'H') {
-        let sx = (2 * run.vx * far) / Rpx, sy = (-2 * run.vy * far) / Rpx;
+        const G = geom();
+        let sx = (run.vx * far) / G.originScale, sy = (-run.vy * far) / G.originScale;
         const sd = Math.hypot(sx, sy);
         if (sd > 12) { sx *= 12 / sd; sy *= 12 / sd; }
         if (sx || sy) {
-          const parts = Math.max(1, Math.ceil(Math.hypot(sx, sy)));
-          for (let i = 0; i < parts; i++) {
-            onPan([0, 0], fingerAt([sx / parts, sy / parts]), i + 1 < parts, true);
+          if (D.chart === 'uhp') {
+            onPan([0, 1], [sx, Math.exp(sy)], false, true);
+          } else {
+            const parts = Math.max(1, Math.ceil(Math.hypot(sx, sy)));
+            for (let i = 0; i < parts; i++) {
+              onPan([0, 0], fingerAt([sx / parts, sy / parts]), i + 1 < parts, true);
+            }
           }
         }
       } else {
@@ -1141,21 +1416,25 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const more = Math.hypot(rem[0], rem[1]) >= eps || Math.hypot(lead[0], lead[1]) >= eps;
     if (!more) { sx += rem[0] + lead[0]; sy += rem[1] + lead[1]; rem = [0, 0]; lead = [0, 0]; }
     if (wheelKind === 'H') {
-      // (a frame's share, in steps of 1 at most: the finger stays inside the disc, 3.6 from the middle at the very
-      // most. The page is told which steps are followed by another in this same frame: batch)
-      // A swipe whose fingers go straight is no drag of a finger that travels out from the middle: every step of
-      // it is a step of the middle itself (the finger takes hold afresh at the middle before the step and after
-      // it), so the picture goes at one speed and by one line, and the page takes its bearings along (wayGoes
-      // above). So does the first step of a swipe that sets out after a rest, or after a drag.
-      const parts = Math.max(1, Math.ceil(Math.hypot(sx, sy)));
-      if (sx || sy) {
-        const anew = way.fresh || way.straight;
-        way.fresh = false;
-        for (let i = 0; i < parts; i++) {
-          if (anew) acc = [0, 0];
-          const next = [acc[0] + sx / parts, acc[1] + sy / parts];
-          onPan(fingerAt(acc), fingerAt(next), i + 1 < parts, anew);
-          acc = anew || Math.hypot(next[0], next[1]) > 2.6 ? [0, 0] : next;
+      if (wheelChart === 'uhp') {
+        if (sx || sy) onPan([0, 1], [sx, Math.exp(sy)], false, true);
+      } else {
+        // (a frame's share, in steps of 1 at most: the finger stays inside the disc, 3.6 from the middle at the very
+        // most. The page is told which steps are followed by another in this same frame: batch)
+        // A swipe whose fingers go straight is no drag of a finger that travels out from the middle: every step of
+        // it is a step of the middle itself (the finger takes hold afresh at the middle before the step and after
+        // it), so the picture goes at one speed and by one line, and the page takes its bearings along (wayGoes
+        // above). So does the first step of a swipe that sets out after a rest, or after a drag.
+        const parts = Math.max(1, Math.ceil(Math.hypot(sx, sy)));
+        if (sx || sy) {
+          const anew = way.fresh || way.straight;
+          way.fresh = false;
+          for (let i = 0; i < parts; i++) {
+            if (anew) acc = [0, 0];
+            const next = [acc[0] + sx / parts, acc[1] + sy / parts];
+            onPan(fingerAt(acc), fingerAt(next), i + 1 < parts, anew);
+            acc = anew || Math.hypot(next[0], next[1]) > 2.6 ? [0, 0] : next;
+          }
         }
       }
     } else if (sx || sy) {

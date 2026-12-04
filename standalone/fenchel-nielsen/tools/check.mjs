@@ -3446,6 +3446,287 @@ try {
       await pc.close();
     }
   }
+  // ---- hyperbolic chart switcher (disc / uhp / klein)
+  {
+    const CHART = await import(path.join(here, '..', 'src', 'chart.js'));
+    const HY = await import(path.join(here, '..', 'src', 'hyp.js'));
+    const barGeo = (pg) => pg.evaluate(() => {
+      const s = document.getElementById('stage2').getBoundingClientRect();
+      const b = document.getElementById('chart-bar').getBoundingClientRect();
+      const r = document.getElementById('reset2').getBoundingClientRect();
+      const cutEl = document.getElementById('cut');
+      const c = cutEl.getClientRects().length ? cutEl.getBoundingClientRect() : null;
+      const btns = [...document.querySelectorAll('#chart-bar .chart-btn')].map((el) => el.getBoundingClientRect());
+      const overlap = (a, q) => !!(q && a.left < q.right - 0.5 && a.right > q.left + 0.5 && a.top < q.bottom - 0.5 && a.bottom > q.top + 0.5);
+      return {
+        vis: getComputedStyle(document.getElementById('chart-bar')).display !== 'none' && b.width > 40 && b.height >= 24,
+        topLeft: b.left >= s.left - 0.5 && b.top >= s.top - 0.5 && b.left - s.left < 20 && b.top - s.top < 20 && b.right <= s.right + 0.5 && b.bottom <= s.bottom + 0.5,
+        noResetOverlap: !overlap(b, r),
+        noCutOverlap: !overlap(b, c),
+        btnsInside: btns.every((q) => q.width > 12 && q.left >= b.left - 0.5 && q.right <= b.right + 0.5 && q.top >= b.top - 0.5 && q.bottom <= b.bottom + 0.5),
+        wide: document.documentElement.scrollWidth - window.innerWidth,
+        b: { w: Math.round(b.width), h: Math.round(b.height) },
+      };
+    });
+    const chartAt = (pg, f) => pg.evaluate((f) => {
+      const c = document.getElementById('c2'), r = c.getBoundingClientRect();
+      const st = window.fn.state(), sc = window.fn.scene();
+      const W = r.width, H = r.height, cx = W / 2, cy = H / 2;
+      const Rpx = Math.max(10, (0.94 * Math.min(W, H)) / 2);
+      const y0 = H - Math.max(10, Math.min(14, Math.round(H * 0.03)));
+      const S = Math.max(10, 0.38 * Math.min(W, y0 - 8));
+      const cosA = Math.cos(st.uhpAngle || 0), sinA = Math.sin(st.uhpAngle || 0);
+      const proj = (p) => {
+        if (st.chart === 'uhp') {
+          const rx = cosA * p[0] - sinA * p[1], ry = sinA * p[0] + cosA * p[1];
+          const k = S / Math.max(1e-9, p[2] - ry);
+          return [r.left + cx + k * rx, r.top + y0 - k, k];
+        }
+        if (st.chart === 'klein') {
+          const z = Math.max(1, p[2]);
+          return [r.left + cx + (Rpx * p[0]) / z, r.top + cy - (Rpx * p[1]) / z, Rpx / (z * Math.sqrt(z))];
+        }
+        const k = Rpx / (1 + p[2]);
+        return [r.left + cx + k * p[0], r.top + cy - k * p[1], k];
+      };
+      const bar = document.getElementById('chart-bar').getBoundingClientRect();
+      const rst = document.getElementById('reset2').getBoundingClientRect();
+      const cutEl = document.getElementById('cut'), cut = cutEl.getClientRects().length ? cutEl.getBoundingClientRect() : null;
+      const nearBox = (x, y, q) => !!q && x >= q.left - 8 && x <= q.right + 8 && y >= q.top - 8 && y <= q.bottom + 8;
+      const cands = sc.cones.filter((q) => q.f === f).map((q) => {
+        const [sx, sy, k] = proj(q.p);
+        return {
+          sx, sy, k,
+          clear: sx > r.left + 20 && sx < r.right - 20 && sy > r.top + 42 && sy < r.bottom - 52 && !nearBox(sx, sy, bar) && !nearBox(sx, sy, rst) && !nearBox(sx, sy, cut),
+        };
+      }).filter((q) => q.clear && q.k > 8);
+      cands.sort((a, b) => b.k - a.k);
+      return cands[0] ? [cands[0].sx, cands[0].sy] : null;
+    }, f);
+    const dH = (p, q) => Math.acosh(Math.max(1, p[2] * q[2] - p[0] * q[0] - p[1] * q[1]));
+    const conesFull = (pg, reach) => pg.evaluate((reach) => {
+      window.fn.shot();
+      return window.fn.scene().cones.filter((c) => !c.port && !c.corner && c.p[2] < Math.cosh(reach)).map((c) => ({ f: c.f, p: c.p, T: c.T }));
+    }, reach);
+
+    // 1. Default opens on disc with no chart= in URL, and #chart-bar fits cleanly across desktop, phones, and toy=1
+    for (const [vp, hash, mobile, label] of [
+      [{ width: 1280, height: 900 }, '', false, 'desktop 1280x900'],
+      [{ width: 390, height: 844 }, '', true, 'phone 390x844'],
+      [{ width: 360, height: 740 }, '', true, 'phone 360x740'],
+      [{ width: 390, height: 844 }, 'toy=1', true, 'phone 390x844 toy=1'],
+    ]) {
+      const cOpts = mobile ? { viewport: vp, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: vp };
+      const { ctx: cc, page: P } = await open(cOpts, hash, true, true);
+      await rest(P);
+      const s0 = await state(P);
+      const g0 = await barGeo(P);
+      await P.evaluate(() => window.fn.setDecompose(true));
+      await P.waitForTimeout(200);
+      const g1 = await barGeo(P);
+      ok(s0.chart === 'disc' && !/chart=/.test(s0.address) && (await P.getAttribute('#chart-bar .chart-btn[data-chart="disc"]', 'aria-pressed')) === 'true', `chart switcher defaults to disc with no chart= (${label})`, `(${s0.address})`);
+      ok(g0.vis && g0.topLeft && g0.noResetOverlap && g0.btnsInside && g0.wide <= 0 && g1.vis && g1.topLeft && g1.noResetOverlap && g1.noCutOverlap && g1.btnsInside && g1.wide <= 0, `#chart-bar sits at top-left of #stage2 without overlapping #reset2 or #cut (${label})`, `(${g1.b.w}x${g1.b.h})`);
+      await cc.close();
+    }
+
+    // 2-5. Desktop chart switcher checks: uhp, klein, prints, 23∞ cusp horocycle, circular drag drift, feature tapping, 2222 hiding
+    const { ctx: cc, page: C } = await open({ viewport: { width: 1280, height: 900 } }, '', true, true);
+    await rest(C);
+
+    // Switch to Half-plane (uhp)
+    await C.click('#chart-bar .chart-btn[data-chart="uhp"]');
+    await rest(C);
+    let stC = await state(C);
+    ok(stC.chart === 'uhp' && /&chart=uhp/.test(stC.address) && (await C.getAttribute('#chart-bar .chart-btn[data-chart="uhp"]', 'aria-pressed')) === 'true', 'clicking Half-plane selects uhp and updates URL', `(${stC.address})`);
+    for (const pr of ['chain', 'pebbles', 'weave', 'commas']) {
+      await pickPrint(C, pr);
+      await C.waitForTimeout(280);
+      const nInk = await inked(C, 'c2');
+      ok(nInk > 12, `uhp renders non-blank ink in ${pr}`, `(colors=${nInk})`);
+    }
+    await pickPrint(C, 'chain');
+    await C.waitForTimeout(250);
+
+    // 23∞ in uhp: cusp horocycle horizontal at infinity
+    await C.click('.chip[data-sig="23∞"]');
+    await rest(C);
+    const cuspUhp = await C.evaluate(() => {
+      const st = window.fn.state(), sc = window.fn.scene();
+      const r = document.getElementById('c2').getBoundingClientRect();
+      const ideal = (sc.ideal || []).concat(sc.tips || []);
+      return { sig: st.sig, chart: st.chart, uhpAngle: st.uhpAngle, W: r.width, H: r.height, ideal: ideal.map((c) => c.X) };
+    });
+    const G23 = CHART.chartGeom('uhp', cuspUhp.W, cuspUhp.H, cuspUhp.uhpAngle);
+    const infCusp = cuspUhp.ideal.map((X) => CHART.projectIdeal(G23, X)).find((pt) => pt.atInf);
+    ok(cuspUhp.sig === '23∞' && cuspUhp.chart === 'uhp' && !!infCusp && infCusp.atInf && Number.isFinite(infCusp.y) && infCusp.y > 0 && infCusp.y < G23.y0, '23∞ in uhp puts cusp at infinity with horizontal horocycle', `(y=${infCusp ? infCusp.y.toFixed(1) : 'none'}, y0=${G23.y0})`);
+
+    // Switch back to 3333 for circular drag & Klein checks
+    await C.click('.chip[data-sig="3333"]');
+    await rest(C);
+
+    // Circular drag in uhp: < 0.5 deg rotation drift and moves pattern
+    {
+      await C.click('#reset2');
+      await rest(C);
+      for (let i = 0; i < 3; i++) { await snap(C, 'warm'); await C.waitForTimeout(40); }
+      const start = await conesFull(C, 2.4);
+      await snap(C, 'uhp0');
+      const box2 = await C.locator('#c2').boundingBox();
+      const mx = box2.x + box2.width / 2, my = box2.y + box2.height * 0.56, rd = 75, N = 48;
+      let halfMoved = 0;
+      await C.mouse.move(mx + rd, my);
+      await C.mouse.down();
+      for (let i = 1; i <= N; i++) {
+        const a = (2 * Math.PI * i) / N;
+        await C.mouse.move(mx + rd * Math.cos(a), my + rd * Math.sin(a));
+        await C.waitForTimeout(10);
+        if (i === N / 2) {
+          const mid = await conesFull(C, 6);
+          halfMoved = Math.max(...start.map((c) => Math.min(...mid.filter((d) => d.f === c.f).map((d) => dH(c.p, d.p)))));
+        }
+      }
+      await C.waitForTimeout(180);
+      await C.mouse.up();
+      await rest(C);
+      await snap(C, 'uhp1');
+      const end = await conesFull(C, 6);
+      let posOff = 0, rotDeg = 0;
+      for (const c of start) {
+        let best = null, bd = 1e9;
+        for (const d of end) if (d.f === c.f) { const dd = dH(c.p, d.p); if (dd < bd) { bd = dd; best = d; } }
+        posOff = Math.max(posOff, bd);
+        if (best) {
+          const D = HY.mul(HY.inv(c.T), best.T);
+          const ang = Math.abs((Math.atan2(D[3] - D[1], D[0] + D[4]) * 180) / Math.PI);
+          rotDeg = Math.max(rotDeg, ang);
+        }
+      }
+      const dp = await diff(C, 'uhp0', 'uhp1');
+      ok(halfMoved > 0.25 && posOff < 1e-3 && rotDeg < 0.5 && dp < 0.01 && (await state(C)).sel.length === 0, 'uhp circular drag moves pattern and returns with < 0.5° rotation drift', `(half=${halfMoved.toFixed(2)}, off=${posOff.toExponential(1)}, rot=${rotDeg.toFixed(4)}°, diff=${(dp * 100).toFixed(2)}%)`);
+    }
+
+    // Switch to Klein
+    await C.click('#chart-bar .chart-btn[data-chart="klein"]');
+    await rest(C);
+    stC = await state(C);
+    ok(stC.chart === 'klein' && /&chart=klein/.test(stC.address) && (await C.getAttribute('#chart-bar .chart-btn[data-chart="klein"]', 'aria-pressed')) === 'true', 'clicking Klein selects klein and updates URL', `(${stC.address})`);
+    for (const pr of ['chain', 'pebbles', 'weave', 'commas']) {
+      await pickPrint(C, pr);
+      await C.waitForTimeout(280);
+      const nInk = await inked(C, 'c2');
+      ok(nInk > 12, `klein renders non-blank ink in ${pr}`, `(colors=${nInk})`);
+    }
+    await pickPrint(C, 'chain');
+    await C.waitForTimeout(250);
+
+    // Circular drag in klein: < 0.5 deg rotation drift and moves pattern
+    {
+      await C.click('#reset2');
+      await rest(C);
+      for (let i = 0; i < 3; i++) { await snap(C, 'warm'); await C.waitForTimeout(40); }
+      const start = await conesFull(C, 2.4);
+      await snap(C, 'kl0');
+      const box2 = await C.locator('#c2').boundingBox();
+      const mx = box2.x + box2.width / 2, my = box2.y + box2.height / 2, rd = 75, N = 48;
+      let halfMoved = 0;
+      await C.mouse.move(mx + rd, my);
+      await C.mouse.down();
+      for (let i = 1; i <= N; i++) {
+        const a = (2 * Math.PI * i) / N;
+        await C.mouse.move(mx + rd * Math.cos(a), my + rd * Math.sin(a));
+        await C.waitForTimeout(10);
+        if (i === N / 2) {
+          const mid = await conesFull(C, 6);
+          halfMoved = Math.max(...start.map((c) => Math.min(...mid.filter((d) => d.f === c.f).map((d) => dH(c.p, d.p)))));
+        }
+      }
+      await C.waitForTimeout(180);
+      await C.mouse.up();
+      await rest(C);
+      await snap(C, 'kl1');
+      const end = await conesFull(C, 6);
+      let posOff = 0, rotDeg = 0;
+      for (const c of start) {
+        let best = null, bd = 1e9;
+        for (const d of end) if (d.f === c.f) { const dd = dH(c.p, d.p); if (dd < bd) { bd = dd; best = d; } }
+        posOff = Math.max(posOff, bd);
+        if (best) {
+          const D = HY.mul(HY.inv(c.T), best.T);
+          const ang = Math.abs((Math.atan2(D[3] - D[1], D[0] + D[4]) * 180) / Math.PI);
+          rotDeg = Math.max(rotDeg, ang);
+        }
+      }
+      const dp = await diff(C, 'kl0', 'kl1');
+      ok(halfMoved > 0.25 && posOff < 1e-3 && rotDeg < 0.5 && dp < 0.01 && (await state(C)).sel.length === 0, 'klein circular drag moves pattern and returns with < 0.5° rotation drift', `(half=${halfMoved.toFixed(2)}, off=${posOff.toExponential(1)}, rot=${rotDeg.toFixed(4)}°, diff=${(dp * 100).toFixed(2)}%)`);
+    }
+
+    // Open Funnels (222f) in Klein (and uhp)
+    await C.click('.chip[data-sig="222f"]');
+    await rest(C);
+    const fKl = await inked(C, 'c2');
+    ok((await state(C)).sig === '222f' && (await state(C)).chart === 'klein' && fKl > 12, '222f Open Funnels renders non-blank ink in klein', `(colors=${fKl})`);
+    await C.click('#chart-bar .chart-btn[data-chart="uhp"]');
+    await rest(C);
+    const fUhp = await inked(C, 'c2');
+    ok((await state(C)).chart === 'uhp' && fUhp > 12, '222f Open Funnels renders non-blank ink in uhp', `(colors=${fUhp})`);
+
+    // Tapping features with scissors on selects them in all 3 charts
+    await C.click('.chip[data-sig="3333"]');
+    await rest(C);
+    await C.evaluate(() => window.fn.setDecompose(true));
+    await C.waitForTimeout(200);
+    for (const ch of ['disc', 'uhp', 'klein']) {
+      await C.click(`#chart-bar .chart-btn[data-chart="${ch}"]`);
+      await rest(C);
+      await C.keyboard.press('Escape');
+      const p0 = await chartAt(C, 0), p1 = await chartAt(C, 1);
+      if (p0) await C.mouse.click(p0[0], p0[1]);
+      const sel1 = (await state(C)).sel.join(',');
+      if (p1) await C.mouse.click(p1[0], p1[1]);
+      const stSel = await state(C);
+      ok(!!p0 && !!p1 && sel1 === 'f0' && stSel.sel.join(',') === 'f0,f1' && stSel.canCut, `tapping features with scissors on selects them in ${ch}`, `(${stSel.sel.join(',')})`);
+      await C.keyboard.press('Escape');
+      await C.waitForTimeout(100);
+    }
+
+    // Switching to 2222 hides #chart-bar and omits chart= from URL; switching back to 3333 restores chosen chart
+    await C.click('#chart-bar .chart-btn[data-chart="klein"]');
+    await rest(C);
+    await C.click('.chip[data-sig="2222"]');
+    await rest(C);
+    const stE = await state(C);
+    const barHidE = await C.evaluate(() => getComputedStyle(document.getElementById('chart-bar')).display === 'none');
+    const hashE = await C.evaluate(() => location.hash);
+    ok(stE.kind === 'E' && barHidE && !/chart=/.test(stE.address) && !/chart=/.test(hashE), '2222 hides #chart-bar and omits chart= from URL', `(${stE.address})`);
+    await C.click('.chip[data-sig="3333"]');
+    await rest(C);
+    const stBack = await state(C);
+    const barShowH = await C.evaluate(() => getComputedStyle(document.getElementById('chart-bar')).display !== 'none');
+    ok(stBack.kind === 'H' && stBack.chart === 'klein' && barShowH && /&chart=klein/.test(stBack.address), 'switching back to 3333 restores chosen chart and shows #chart-bar', `(${stBack.address})`);
+    await cc.close();
+
+    // Reloading #k=23i&chart=uhp and #k=3333&chart=klein restores chart with zero errors
+    {
+      const { ctx: r1c, page: R1 } = await open({ viewport: { width: 1280, height: 900 } }, 'k=23i&chart=uhp', true, true);
+      await rest(R1);
+      const s1 = await state(R1);
+      const n1 = await inked(R1, 'c2');
+      const r1Ideal = await R1.evaluate(() => {
+        const st = window.fn.state(), sc = window.fn.scene(), r = document.getElementById('c2').getBoundingClientRect();
+        return { uhpAngle: st.uhpAngle, W: r.width, H: r.height, ideal: (sc.ideal || []).concat(sc.tips || []).map((c) => c.X) };
+      });
+      const r1Inf = r1Ideal.ideal.map((X) => CHART.projectIdeal(CHART.chartGeom('uhp', r1Ideal.W, r1Ideal.H, r1Ideal.uhpAngle), X)).some((pt) => pt.atInf);
+      ok(s1.sig === '23∞' && s1.chart === 'uhp' && (await R1.getAttribute('#chart-bar .chart-btn[data-chart="uhp"]', 'aria-pressed')) === 'true' && n1 > 12 && r1Inf, 'reloading #k=23i&chart=uhp restores uhp chart', `(${s1.address})`);
+      await r1c.close();
+
+      const { ctx: r2c, page: R2 } = await open({ viewport: { width: 1280, height: 900 } }, 'k=3333&chart=klein', true, true);
+      await rest(R2);
+      const s2 = await state(R2);
+      const n2 = await inked(R2, 'c2');
+      ok(s2.sig === '3333' && s2.chart === 'klein' && (await R2.getAttribute('#chart-bar .chart-btn[data-chart="klein"]', 'aria-pressed')) === 'true' && n2 > 12, 'reloading #k=3333&chart=klein restores klein chart', `(${s2.address})`);
+      await r2c.close();
+    }
+  }
   // ---- dark
   ({ ctx, page } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=2345'));
   ok((await state(page)).sig === '2345' && (await inked(page, 'c2')) > 12, 'dark: the page opens and paints');
