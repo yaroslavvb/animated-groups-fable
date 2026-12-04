@@ -311,7 +311,17 @@ const fluidBarEl = $('fluid-bar'), fluidBtns = [...document.querySelectorAll('.f
 let fluidMode = 'draw';
 let fluidDomain = null, fluidDomainKey = '', fluidOverlayDirty = true, fluidNeedsRender = true;
 const paintHue = new Map();
-let nextPaintHue = 0.08;
+const DARK_FLUID_INK = [0.04, 0.05, 0.09];
+let nextPaintHue = 0.08, paintStrokeCount = 0;
+function fluidStrokeRgb(entry, advance = false) {
+  if (entry && entry.dark) return DARK_FLUID_INK;
+  let hue = entry ? entry.hue : nextPaintHue;
+  if (advance) {
+    hue = (hue + 0.008) % 1;
+    if (entry) entry.hue = hue;
+  }
+  return hsvToRgb(hue, 0.88, 0.95);
+}
 function hsvToRgb(h, s, v) {
   const x = (((h % 1) + 1) % 1) * 6;
   const i = Math.floor(x), f = x - i;
@@ -382,22 +392,27 @@ const disc = createDisc($('c2'), {
   isPainting: () => print.kind === 'fluid' && !!fluidDomain && fluidMode === 'draw',
   onPaintStart: (at, pointerId) => {
     hush();
-    nextPaintHue = (nextPaintHue + 0.17) % 1;
-    paintHue.set(pointerId, nextPaintHue);
+    paintStrokeCount++;
+    if (paintStrokeCount % 5 === 0) {
+      paintHue.set(pointerId, { dark: true, hue: nextPaintHue });
+    } else {
+      nextPaintHue = (nextPaintHue + 0.19) % 1;
+      paintHue.set(pointerId, { dark: false, hue: nextPaintHue });
+    }
   },
   onPaintMove: (fromPt, toPt, pointerId) => {
     if (print.kind !== 'fluid' || fluidMode !== 'draw' || !m || !fluidGL.isActive()) return;
     ensureFluidDomain(true);
     if (!fluidDomain) return;
-    const hue = ((paintHue.get(pointerId) ?? nextPaintHue) + 0.008) % 1;
-    paintHue.set(pointerId, hue);
-    const rgb = hsvToRgb(hue, 0.88, 1.0);
+    let entry = paintHue.get(pointerId);
+    if (!entry) { entry = { dark: false, hue: nextPaintHue }; paintHue.set(pointerId, entry); }
+    const rgb = fluidStrokeRgb(entry, true);
     const splats = strokeSplats(m, fluidDomain, fromPt, toPt, rgb, disc.paintView());
     for (const s of splats) fluidGL.queueSplat(s);
     request();
   },
   onPaintEnd: (pointerId, wasTap, pt, unit, screenXY) => {
-    const hue = paintHue.get(pointerId) ?? nextPaintHue;
+    const entry = paintHue.get(pointerId);
     paintHue.delete(pointerId);
     if (!wasTap || !pt || print.kind !== 'fluid' || fluidMode !== 'draw' || !m) return;
     if (decomposing) {
@@ -407,7 +422,7 @@ const disc = createDisc($('c2'), {
     if (!fluidGL.isActive()) return;
     ensureFluidDomain(true);
     if (!fluidDomain) return;
-    const rgb = hsvToRgb(hue, 0.88, 1.0);
+    const rgb = fluidStrokeRgb(entry, false);
     const pv = disc.paintView();
     let toPt = null;
     if (Array.isArray(screenXY) && Number.isFinite(screenXY[0]) && Number.isFinite(screenXY[1])) {

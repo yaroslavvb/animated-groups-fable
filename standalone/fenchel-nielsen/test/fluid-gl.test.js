@@ -137,6 +137,14 @@ test('all GLSL shaders use valid #version 300 es syntax and consistent uniforms/
   for (const name of ['SYNC_VEL_FS', 'SYNC_DYE_FS']) {
     assert.ok(FLUID_SHADERS[name].includes('uFold'), `${name}: missing fold LUT`);
   }
+
+  // Premultiplied RGBA source-over dye splatting (prevents additive blowout & preserves dark ink)
+  assert.ok(!FLUID_SHADERS.SPLAT_DYE_FS.includes('col + wSum * uSplatColor'), 'SPLAT_DYE_FS must not use additive blending');
+  assert.ok(FLUID_SHADERS.SPLAT_DYE_FS.includes('1.0 - alpha'), 'SPLAT_DYE_FS must blend source-over');
+  assert.ok(FLUID_SHADERS.DISPLAY_FS.includes('vec4 sampleDyeCrisp'), 'DISPLAY_FS must sample RGBA premultiplied dye');
+  assert.ok(FLUID_SHADERS.DISPLAY_FS.includes('dye.rgb / inkAmt'), 'DISPLAY_FS must unpremultiply ink color');
+  assert.ok(FLUID_SHADERS.ADVECT_DYE_FS.includes('vec4 outC = uDissip'), 'ADVECT_DYE_FS must preserve alpha');
+  assert.ok(FLUID_SHADERS.MACCORMACK_DYE_FS.includes('vec4 outC = uDissip'), 'MACCORMACK_DYE_FS must preserve alpha');
 });
 
 test('graceful no-op fallback in Node when DOM/WebGL2 is absent', () => {

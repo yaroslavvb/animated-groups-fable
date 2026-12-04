@@ -366,7 +366,7 @@ out vec4 o;
 void main() {
   ivec2 ij = ivec2(gl_FragCoord.xy);
   vec2 uv = gl_FragCoord.xy / float(uRes);
-  vec3 col = texture(uTarget, uv).rgb;
+  vec4 cur = texture(uTarget, uv);
   float avgH = 0.5 * (uDomHalf.x + uDomHalf.y);
   float texSize = uMode == 1
     ? max(length(uE1), length(uE2)) / float(uRes)
@@ -417,10 +417,11 @@ void main() {
       wSum = min(1.2, wSum);
     }
   }
-  vec3 nextCol = col + wSum * uSplatColor;
-  float mx = max(nextCol.r, max(nextCol.g, nextCol.b));
-  if (mx > 2.8) nextCol *= 2.8 / mx;
-  o = vec4(nextCol, 1.0);
+  float alpha = clamp(1.0 - exp(-wSum * 1.5), 0.0, 1.0);
+  vec3 srcRgb = clamp(uSplatColor, 0.0, 1.0) * alpha;
+  vec3 nextRgb = srcRgb + cur.rgb * (1.0 - alpha);
+  float nextA = alpha + cur.a * (1.0 - alpha);
+  o = vec4(clamp(nextRgb, 0.0, 1.0), clamp(nextA, 0.0, 1.0));
 }`;
 
 const SYNC_VEL_FS = `#version 300 es
@@ -517,11 +518,11 @@ void main() {
         bestK = k;
       }
     }
-    vec3 col = (bestK == 0) ? texelFetch(uDye, ij, 0).rgb : texture(uDye, bestUv).rgb;
+    vec4 col = (bestK == 0) ? texelFetch(uDye, ij, 0) : texture(uDye, bestUv);
     if (uFrieze != 0) {
       col *= smoothstep(0.0, 0.05, uv.y) * smoothstep(1.0, 0.95, uv.y);
     }
-    o = vec4(col, 1.0);
+    o = col;
     return;
   }
   vec4 f = texelFetch(uFoldDye, ij, 0);
@@ -529,7 +530,7 @@ void main() {
     o = texelFetch(uDye, ij, 0);
     return;
   }
-  o = vec4(texture(uDye, f.xy).rgb, 1.0);
+  o = texture(uDye, f.xy);
 }`;
 
 const CURL_FS = `#version 300 es
@@ -936,8 +937,8 @@ void main() {
     float lC = lamH(uv, uDomCenter, uDomHalf);
     uvPrev = clamp(uv - (uDt / (2.0 * uDomHalf * lC)) * vel, 0.001, 0.999);
   }
-  vec3 outC = uDissip * texture(uDye, uvPrev).rgb;
-  o = vec4(outC, 1.0);
+  vec4 outC = uDissip * texture(uDye, uvPrev);
+  o = clamp(outC, vec4(0.0), vec4(1.0));
 }`;
 
 const MACCORMACK_DYE_FS = `#version 300 es
@@ -1008,22 +1009,22 @@ void main() {
     uvFwd = clamp(uv + stepUv, 0.001, 0.999);
   }
 
-  vec3 phi0 = texelFetch(uDye, ij, 0).rgb;
-  vec3 phiHat = texelFetch(uDyeHat, ij, 0).rgb;
-  vec3 phiRev = texture(uDyeHat, uvFwd).rgb;
-  vec3 phiCorr = phiHat + 0.5 * (phi0 - phiRev);
+  vec4 phi0 = texelFetch(uDye, ij, 0);
+  vec4 phiHat = texelFetch(uDyeHat, ij, 0);
+  vec4 phiRev = texture(uDyeHat, uvFwd);
+  vec4 phiCorr = phiHat + 0.5 * (phi0 - phiRev);
 
   vec2 tc = uvBack * float(uRes) - 0.5;
   ivec2 b0 = ivec2(floor(tc));
-  vec3 s00 = texelFetch(uDye, sampleIdx(b0, uMode, uFrieze, uRes), 0).rgb;
-  vec3 s10 = texelFetch(uDye, sampleIdx(b0 + ivec2(1, 0), uMode, uFrieze, uRes), 0).rgb;
-  vec3 s01 = texelFetch(uDye, sampleIdx(b0 + ivec2(0, 1), uMode, uFrieze, uRes), 0).rgb;
-  vec3 s11 = texelFetch(uDye, sampleIdx(b0 + ivec2(1, 1), uMode, uFrieze, uRes), 0).rgb;
-  vec3 cMin = min(min(s00, s10), min(s01, s11));
-  vec3 cMax = max(max(s00, s10), max(s01, s11));
+  vec4 s00 = texelFetch(uDye, sampleIdx(b0, uMode, uFrieze, uRes), 0);
+  vec4 s10 = texelFetch(uDye, sampleIdx(b0 + ivec2(1, 0), uMode, uFrieze, uRes), 0);
+  vec4 s01 = texelFetch(uDye, sampleIdx(b0 + ivec2(0, 1), uMode, uFrieze, uRes), 0);
+  vec4 s11 = texelFetch(uDye, sampleIdx(b0 + ivec2(1, 1), uMode, uFrieze, uRes), 0);
+  vec4 cMin = min(min(s00, s10), min(s01, s11));
+  vec4 cMax = max(max(s00, s10), max(s01, s11));
 
-  vec3 outC = uDissip * clamp(phiCorr, cMin, cMax);
-  o = vec4(max(vec3(0.0), outC), 1.0);
+  vec4 outC = uDissip * clamp(phiCorr, cMin, cMax);
+  o = clamp(outC, vec4(0.0), vec4(1.0));
 }`;
 
 const DISPLAY_FS = `#version 300 es
@@ -1065,7 +1066,7 @@ vec2 wrapTap(vec2 tc, float eps, int wrapMode) {
   if (wrapMode == 0) return clamp(tc, vec2(eps), vec2(1.0 - eps));
   return tc;
 }
-vec3 sampleDyeCrisp(sampler2D tex, vec2 uv, float res, int wrapMode) {
+vec4 sampleDyeCrisp(sampler2D tex, vec2 uv, float res, int wrapMode) {
   vec2 samplePos = uv * res;
   vec2 texPos1 = floor(samplePos - 0.5) + 0.5;
   vec2 f = samplePos - texPos1;
@@ -1084,12 +1085,12 @@ vec3 sampleDyeCrisp(sampler2D tex, vec2 uv, float res, int wrapMode) {
   float s2 = w12.x * w12.y;
   float s3 = w12.x * w3.y;
   float s4 = w3.x * w12.y;
-  vec3 acc = s0 * texture(tex, wrapTap(vec2(tc0.x, tc12.y), eps, wrapMode)).rgb
-           + s1 * texture(tex, wrapTap(vec2(tc12.x, tc0.y), eps, wrapMode)).rgb
-           + s2 * texture(tex, wrapTap(vec2(tc12.x, tc12.y), eps, wrapMode)).rgb
-           + s3 * texture(tex, wrapTap(vec2(tc12.x, tc3.y), eps, wrapMode)).rgb
-           + s4 * texture(tex, wrapTap(vec2(tc3.x, tc12.y), eps, wrapMode)).rgb;
-  return max(vec3(0.0), acc / max(1e-5, s0 + s1 + s2 + s3 + s4));
+  vec4 acc = s0 * texture(tex, wrapTap(vec2(tc0.x, tc12.y), eps, wrapMode))
+           + s1 * texture(tex, wrapTap(vec2(tc12.x, tc0.y), eps, wrapMode))
+           + s2 * texture(tex, wrapTap(vec2(tc12.x, tc12.y), eps, wrapMode))
+           + s3 * texture(tex, wrapTap(vec2(tc12.x, tc3.y), eps, wrapMode))
+           + s4 * texture(tex, wrapTap(vec2(tc3.x, tc12.y), eps, wrapMode));
+  return clamp(acc / max(1e-5, s0 + s1 + s2 + s3 + s4), vec4(0.0), vec4(1.0));
 }
 void main() {
   vec2 pos = vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y);
@@ -1097,7 +1098,7 @@ void main() {
   float rimCov = 1.0;
   float rimSoft = 1.0;
   float globeShade = 1.0;
-  vec3 dye = vec3(0.0);
+  vec4 dye = vec4(0.0);
 
   if (uMode == 1) {
     vec2 wp = vec2((pos.x - uCenter.x) / uScaleE, -(pos.y - uCenter.y) / uScaleE);
@@ -1209,9 +1210,12 @@ void main() {
     dye = sampleDyeCrisp(uDye, uvDom, float(uDyeRes), 0);
   }
 
-  float lum = dot(dye, vec3(0.299, 0.587, 0.114));
-  float dx = dFdx(lum);
-  float dy = dFdy(lum);
+  float inkAmt = clamp(dye.a, 0.0, 1.0);
+  vec3 inkCol = inkAmt > 1e-4 ? clamp(dye.rgb / inkAmt, 0.0, 1.0) : vec3(0.0);
+  float lum = dot(inkCol, vec3(0.299, 0.587, 0.114));
+  float relief = max(dot(dye.rgb, vec3(0.299, 0.587, 0.114)), inkAmt * 0.35);
+  float dx = dFdx(relief);
+  float dy = dFdy(relief);
   vec3 nrm = normalize(vec3(-dx * 18.0, dy * 18.0, 1.0));
   float spec = pow(max(0.0, dot(nrm, normalize(vec3(0.45, 0.65, 0.85)))), 18.0);
   if (uMode == 0 || uMode == 2) {
@@ -1222,16 +1226,14 @@ void main() {
   vec3 groundShaded = ground * globeShade;
   vec3 col;
   if (uDark > 0.5) {
-    vec3 glow = dye * 1.15;
-    vec3 mapped = (glow * (2.51 * glow + 0.03)) / (glow * (2.43 * glow + 0.59) + 0.14);
-    col = clamp(groundShaded + mapped * (1.0 - groundShaded) + vec3(0.18, 0.22, 0.24) * spec * smoothstep(0.05, 0.4, lum), 0.0, 1.0);
+    vec3 litInk = inkCol * (1.0 + 0.18 * smoothstep(0.15, 0.75, lum));
+    col = mix(groundShaded, litInk, inkAmt);
+    col += vec3(0.16, 0.20, 0.22) * spec * smoothstep(0.08, 0.45, lum) * inkAmt;
+    col = clamp(col, 0.0, 1.0);
   } else {
-    float density = max(dye.r, max(dye.g, dye.b));
-    vec3 normHue = density > 1e-4 ? dye / density : vec3(0.0);
-    vec3 jewel = pow(clamp(normHue, 0.0, 1.0), vec3(1.28)) * 0.82;
-    float inkAmt = 1.0 - exp(-density * 1.6);
+    vec3 jewel = pow(inkCol, vec3(1.18)) * 0.90;
     col = mix(groundShaded, jewel, inkAmt);
-    col += vec3(0.14) * spec * smoothstep(0.04, 0.35, density);
+    col += vec3(0.12) * spec * smoothstep(0.06, 0.4, inkAmt);
     col = clamp(col, 0.0, 1.0);
   }
 
