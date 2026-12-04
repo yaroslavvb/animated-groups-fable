@@ -143,6 +143,23 @@ const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a
 const crossProfile = (th) => 1 - 2 * Math.pow(Math.abs(Math.sin(th)), 3.2);
 const OVER_EXT = 0.006;
 
+const SECTOR_TABLES = new Map();
+function sectorTable(n) {
+  let t = SECTOR_TABLES.get(n);
+  if (!t) {
+    const cs = new Float64Array(n), sn = new Float64Array(n);
+    for (let j = 0; j < n; j++) {
+      const ph = (2 * Math.PI * j) / n;
+      cs[j] = Math.cos(ph);
+      sn[j] = Math.sin(ph);
+    }
+    t = { cs, sn };
+    SECTOR_TABLES.set(n, t);
+  }
+  return t;
+}
+for (const n of [8, 28, 32, 40, 48]) sectorTable(n);
+
 /** Extrude a sleek circular-section 3D tube of radius `r` along polyline `rawPts` (`closed`: loop). */
 function extrudeCurve(G, rawPts, closed, r, col, sides = 8) {
   const pts = [];
@@ -165,6 +182,7 @@ function extrudeCurve(G, rawPts, closed, r, col, sides = 8) {
   const rings = n + (closed ? 1 : 0);
   G.room(rings * sides, (rings - 1) * sides * 6);
   const base = G.pn();
+  const { cs: csTab, sn: snTab } = sectorTable(sides);
   const c4 = [col[0], col[1], col[2], 1];
   for (let i = 0; i < rings; i++) {
     const k = i % n, tg = T[k];
@@ -174,7 +192,7 @@ function extrudeCurve(G, rawPts, closed, r, col, sides = 8) {
     }
     const bv = safeNorm(cross(tg, nv), perp3(tg)), p = pts[k];
     for (let j = 0; j < sides; j++) {
-      const ph = (2 * Math.PI * j) / sides, cs = Math.cos(ph), sn = Math.sin(ph);
+      const cs = csTab[j], sn = snTab[j];
       const u = [nv[0] * cs + bv[0] * sn, nv[1] * cs + bv[1] * sn, nv[2] * cs + bv[2] * sn];
       G.put([p[0] + u[0] * r, p[1] + u[1] * r, p[2] + u[2] * r], u, c4, 0, 3);
     }
@@ -207,9 +225,9 @@ function emitLocalSpike(G, base, dir, r0, h, col, cusp = false) {
     }
   }
   G.room(rings.length * sectors, (rings.length - 1) * sectors * 6);
-  const v0 = G.pn();
+  const v0 = G.pn(), { cs: csTab, sn: snTab } = sectorTable(sectors);
   for (const rg of rings) for (let j = 0; j < sectors; j++) {
-    const ph = (2 * Math.PI * j) / sectors, cs = Math.cos(ph), sn = Math.sin(ph);
+    const cs = csTab[j], sn = snTab[j];
     const u = [e1[0] * cs + e2[0] * sn, e1[1] * cs + e2[1] * sn, e1[2] * cs + e2[2] * sn];
     G.put([base[0] + dir[0] * rg.A + u[0] * rg.B, base[1] + dir[1] * rg.A + u[1] * rg.B, base[2] + dir[2] * rg.A + u[2] * rg.B],
       safeNorm([dir[0] * rg.nA + u[0] * rg.nB, dir[1] * rg.nA + u[1] * rg.nB, dir[2] * rg.nA + u[2] * rg.nB], dir), c4, rg.t, 0);
@@ -652,7 +670,7 @@ export function buildExtendedMesh(pose, deco = {}, theme = { front: [0.5, 0.79, 
 
 export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = () => {}, onFrame = null, onIdle = null } = {}) {
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
-  const S = { ok: !!gl, canvas, pose: null, deco: null, theme: { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16], hi: [1.0, 0.80, 0.16] }, times: { meshMs: 0, drawMs: 0, labelMs: 0 } };
+  const S = { ok: !!gl, canvas, pose: null, deco: null, tubeLines: [], theme: { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16], hi: [1.0, 0.80, 0.16] }, times: { meshMs: 0, drawMs: 0, labelMs: 0 } };
   // Where the eye is: any view at all (turn.js), and how near. Until Thu 3 Dec 2026 it was an azimuth and an
   // elevation, the elevation stopped short of each pole (his note that day: "I can't rotate the shape freely, when I
   // scroll vertically it rotates until hitting some kind of wall at which point rotation stops").
@@ -699,9 +717,9 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   };
   let ball, patch, bead;
   try { ball = compile(VS_BALL, FS_BALL); patch = compile(VS_PATCH, FS_PATCH); bead = compile(VS_BEAD, FS_BEAD); } catch (e) { S.ok = false; S.error = String(e.message || e); S.setPose = S.frame = S.render = S.resetView = () => {}; S.pick = () => null; return S; }
-  const ico = icosphere(5), icoSmall = icosphere(2);
+  const ico = icosphere(4), icoHull = icosphere(3), icoSmall = icosphere(2);
   const mkMesh = (m) => { const vao = gl.createVertexArray(); gl.bindVertexArray(vao); const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, m.pos, gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0); const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.idx, gl.STATIC_DRAW); gl.bindVertexArray(null); return { vao, n: m.idx.length }; };
-  const ballMesh = mkMesh(ico), beadMesh = mkMesh(icoSmall);
+  const ballMesh = mkMesh(ico), hullMesh = mkMesh(icoHull), beadMesh = mkMesh(icoSmall);
   // the ends' surfaces: one growing buffer
   const pvao = gl.createVertexArray(), pvb = gl.createBuffer(), pib = gl.createBuffer();
   gl.bindVertexArray(pvao); gl.bindBuffer(gl.ARRAY_BUFFER, pvb);
@@ -712,72 +730,107 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 2, gl.FLOAT, false, STRIDE, 40);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pib); gl.bindVertexArray(null);
   let pverts = new Float32Array(12 * 4096), pidx = new Uint32Array(6 * 4096), pn = 0, pi = 0;
+  let pvbCap = 0, pibCap = 0;
   const room = (nv, ni) => {
     if ((pn + nv) * 12 > pverts.length) { const a = new Float32Array(Math.max(pverts.length * 2, (pn + nv) * 12)); a.set(pverts); pverts = a; }
     if (pi + ni > pidx.length) { const a = new Uint32Array(Math.max(pidx.length * 2, pi + ni)); a.set(pidx); pidx = a; }
   };
-  const put = (p, n, col, t, kind) => { const o = pn * 12; pverts[o] = p[0]; pverts[o + 1] = p[1]; pverts[o + 2] = p[2]; pverts[o + 3] = n[0]; pverts[o + 4] = n[1]; pverts[o + 5] = n[2]; pverts[o + 6] = col[0]; pverts[o + 7] = col[1]; pverts[o + 8] = col[2]; pverts[o + 9] = col[3]; pverts[o + 10] = t; pverts[o + 11] = kind; return pn++; };
+  const putRaw = (px, py, pz, nx, ny, nz, r, g, b, a, t, kind) => {
+    const o = pn * 12;
+    pverts[o] = px; pverts[o + 1] = py; pverts[o + 2] = pz;
+    pverts[o + 3] = nx; pverts[o + 4] = ny; pverts[o + 5] = nz;
+    pverts[o + 6] = r; pverts[o + 7] = g; pverts[o + 8] = b; pverts[o + 9] = a;
+    pverts[o + 10] = t; pverts[o + 11] = kind;
+    return pn++;
+  };
+  const put = (p, n, col, t, kind) => putRaw(p[0], p[1], p[2], n[0], n[1], n[2], col[0], col[1], col[2], col[3], t, kind);
   /** A surface of revolution about the axis `a` through c: rings[k] = { A (along the axis), B (from it), nA, nB (normal), t }. */
-  function revolve(c, a, rings, col, kind, sectors, flip = false) {
-    const e1 = norm(Math.abs(a[2]) < 0.9 ? cross(a, [0, 0, 1]) : cross(a, [1, 0, 0])), e2 = cross(a, e1);
-    room(rings.length * sectors, (rings.length - 1) * sectors * 6);
+  function revolve(c, a, rings, col, kind, sectors, flip = false, offA = 0, scaleR = 1, fixedT = -1) {
+    const ax = a[0], ay = a[1], az = a[2];
+    let e1x, e1y, e1z;
+    if (Math.abs(az) < 0.9) { e1x = ay; e1y = -ax; e1z = 0; }
+    else { e1x = 0; e1y = az; e1z = -ay; }
+    const e1l = Math.hypot(e1x, e1y, e1z) || 1;
+    e1x /= e1l; e1y /= e1l; e1z /= e1l;
+    const e2x = ay * e1z - az * e1y, e2y = az * e1x - ax * e1z, e2z = ax * e1y - ay * e1x;
+    const nr = rings.length;
+    const { cs: csTab, sn: snTab } = sectorTable(sectors);
+    room(nr * sectors, (nr - 1) * sectors * 6);
     const base = pn;
-    for (const r of rings) for (let j = 0; j < sectors; j++) {
-      const ph = (2 * Math.PI * j) / sectors, cs = Math.cos(ph), sn = Math.sin(ph), u = [e1[0] * cs + e2[0] * sn, e1[1] * cs + e2[1] * sn, e1[2] * cs + e2[2] * sn];
-      put([c[0] + a[0] * r.A + u[0] * r.B, c[1] + a[1] * r.A + u[1] * r.B, c[2] + a[2] * r.A + u[2] * r.B], [a[0] * r.nA + u[0] * r.nB, a[1] * r.nA + u[1] * r.nB, a[2] * r.nA + u[2] * r.nB], col, r.t, kind);
+    const cx = c[0], cy = c[1], cz = c[2], c0 = col[0], c1 = col[1], c2 = col[2], c3 = col[3];
+    for (let ri = 0; ri < nr; ri++) {
+      const r = rings[ri];
+      const rA = offA + scaleR * r.A, rB = scaleR * r.B, nA = r.nA, nB = r.nB, rt = fixedT >= 0 ? fixedT : r.t;
+      const px0 = cx + ax * rA, py0 = cy + ay * rA, pz0 = cz + az * rA;
+      const nx0 = ax * nA, ny0 = ay * nA, nz0 = az * nA;
+      for (let j = 0; j < sectors; j++) {
+        const cs = csTab[j], sn = snTab[j];
+        const ux = e1x * cs + e2x * sn, uy = e1y * cs + e2y * sn, uz = e1z * cs + e2z * sn;
+        putRaw(px0 + ux * rB, py0 + uy * rB, pz0 + uz * rB, nx0 + ux * nB, ny0 + uy * nB, nz0 + uz * nB, c0, c1, c2, c3, rt, kind);
+      }
     }
-    for (let k = 0; k + 1 < rings.length; k++) for (let j = 0; j < sectors; j++) {
+    for (let k = 0; k + 1 < nr; k++) for (let j = 0; j < sectors; j++) {
       const p0 = base + k * sectors + j, p1 = base + k * sectors + ((j + 1) % sectors), q0 = p0 + sectors, q1 = p1 + sectors;
       if (flip) { pidx[pi++] = p0; pidx[pi++] = p1; pidx[pi++] = q0; pidx[pi++] = p1; pidx[pi++] = q1; pidx[pi++] = q0; }
       else { pidx[pi++] = p0; pidx[pi++] = q0; pidx[pi++] = p1; pidx[pi++] = p1; pidx[pi++] = q0; pidx[pi++] = q1; }
     }
   }
   const OVER = 0.006;      // the ends' surfaces run this far (radians) onto the ball past the hole's rim, so that no crack shows
+  const _hornBuf = Array.from({ length: 32 }, () => ({ A: 0, B: 0, nA: 0, nB: 0, t: 0 }));
+  const _spikeBuf = Array.from({ length: 18 }, () => ({ A: 0, B: 0, nA: 0, nB: 0, t: 0 }));
+  const _neckBuf = Array.from({ length: 20 }, () => ({ A: 0, B: 0, nA: 0, nB: 0, t: 0 }));
+  const _glassBuf = [{ A: 0, B: 0, nA: 1, nB: 0, t: 0.5 }, { A: 0, B: 1e-4, nA: 1, nB: 0, t: 0.5 }];
+  const _col4 = new Float32Array(4);
   /**
    * A cusp's horn: its foot leaves the ball as a spike's does, and from there its radius falls off as e^(-s) while
    * its height rises as s^1.5 (s from 0 at the foot to 1 at the top), down to a twentieth of the foot's: a hair, left open.
    */
   function hornRings(R, th0, h) {
-    const rings = [], m = 30, T0 = 0.05, L = Math.log(1 / T0);
+    const m = 30, T0 = 0.05, L = Math.log(1 / T0);
     for (let i = 0; i <= m + 1; i++) {
       const s = i <= m ? 1 - i / m : 0, t = i <= m ? Math.exp(-L * s) : 1 + OVER / th0, th = th0 * t, z = i <= m ? h * Math.pow(s, 1.5) : 0, rad = R + z;
       // (d z / d t, t the angle from the axis in units of the foot's: s = ln(1 / t) / L)
       const dz = i <= m ? (-1.5 * h * Math.sqrt(s)) / (t * L) : 0;
       const dA = dz * Math.cos(th) - rad * Math.sin(th) * th0, dB = dz * Math.sin(th) + rad * Math.cos(th) * th0, l = Math.hypot(dA, dB) || 1;
-      rings.push({ A: rad * Math.cos(th), B: Math.max(1e-4, rad * Math.sin(th)), nA: dB / l, nB: -dA / l, t: Math.min(1, 1 - s) });
+      const rg = _hornBuf[i];
+      rg.A = rad * Math.cos(th); rg.B = Math.max(1e-4, rad * Math.sin(th)); rg.nA = dB / l; rg.nB = -dA / l; rg.t = Math.min(1, 1 - s);
     }
-    return rings;
+    return _hornBuf;
   }
   function spikeRings(R, th0, h, cusp = false) {
     if (cusp) return hornRings(R, th0, h);
-    const rings = [], m = 16;
+    const m = 16;
     for (let i = 0; i <= m + 1; i++) {
       const t = i <= m ? i / m : 1 + OVER / th0, tt = Math.min(1, t), th = th0 * t, z = h * Math.pow(1 - tt, 1.5), rad = R + z;
       const dz = i <= m ? -1.5 * h * Math.sqrt(Math.max(0, 1 - tt)) : 0;
       const dA = dz * Math.cos(th) - rad * Math.sin(th) * th0, dB = dz * Math.sin(th) + rad * Math.cos(th) * th0, l = Math.hypot(dA, dB) || 1;
-      rings.push({ A: rad * Math.cos(th), B: Math.max(i === 0 ? 1e-4 : 0, rad * Math.sin(th)), nA: dB / l, nB: -dA / l, t: tt });
+      const rg = _spikeBuf[i];
+      rg.A = rad * Math.cos(th); rg.B = Math.max(i === 0 ? 1e-4 : 0, rad * Math.sin(th)); rg.nA = dB / l; rg.nB = -dA / l; rg.t = tt;
     }
-    return rings;
+    return _spikeBuf;
   }
   function neckRings(R, e) {
     // from the ball (a little past the foot's circle) along a smooth profile to the rim
-    const rings = [], thB = e.thB, m = 18;
-    const P0 = [R * Math.cos(thB), R * Math.sin(thB)], P1 = [e.rimH, e.rimR], T0 = [Math.sin(thB), -Math.cos(thB)];
-    const ch = [P1[0] - P0[0], P1[1] - P0[1]], L = Math.hypot(ch[0], ch[1]);
-    let T1 = L > 1e-6 ? [ch[0] / L, ch[1] / L] : T0.slice();
-    T1 = [T1[0] + (1 - T1[0]) * e.blend, T1[1] * (1 - e.blend)];
-    const l1 = Math.hypot(T1[0], T1[1]) || 1; T1 = [T1[0] / l1, T1[1] / l1];
-    rings.push({ A: R * Math.cos(thB + OVER), B: R * Math.sin(thB + OVER), nA: Math.cos(thB + OVER), nB: Math.sin(thB + OVER), t: 1 });
+    const thB = e.thB, m = 18;
+    const p0x = R * Math.cos(thB), p0y = R * Math.sin(thB), p1x = e.rimH, p1y = e.rimR;
+    const t0x = Math.sin(thB), t0y = -Math.cos(thB);
+    const chx = p1x - p0x, chy = p1y - p0y, L = Math.hypot(chx, chy);
+    let t1x = L > 1e-6 ? chx / L : t0x, t1y = L > 1e-6 ? chy / L : t0y;
+    t1x = t1x + (1 - t1x) * e.blend; t1y = t1y * (1 - e.blend);
+    const l1 = Math.hypot(t1x, t1y) || 1; t1x /= l1; t1y /= l1;
+    const rg0 = _neckBuf[0];
+    rg0.A = R * Math.cos(thB + OVER); rg0.B = R * Math.sin(thB + OVER); rg0.nA = Math.cos(thB + OVER); rg0.nB = Math.sin(thB + OVER); rg0.t = 1;
     for (let i = 0; i <= m; i++) {
       const t = i / m, h00 = 2 * t * t * t - 3 * t * t + 1, h10 = t * t * t - 2 * t * t + t, h01 = -2 * t * t * t + 3 * t * t, h11 = t * t * t - t * t;
       const d00 = 6 * t * t - 6 * t, d10 = 3 * t * t - 4 * t + 1, d01 = -6 * t * t + 6 * t, d11 = 3 * t * t - 2 * t;
-      const A = h00 * P0[0] + h10 * T0[0] * L + h01 * P1[0] + h11 * T1[0] * L, B = h00 * P0[1] + h10 * T0[1] * L + h01 * P1[1] + h11 * T1[1] * L;
-      let dA = d00 * P0[0] + d10 * T0[0] * L + d01 * P1[0] + d11 * T1[0] * L, dB = d00 * P0[1] + d10 * T0[1] * L + d01 * P1[1] + d11 * T1[1] * L;
-      if (L < 1e-6) { dA = T0[0]; dB = T0[1]; }
+      const A = h00 * p0x + h10 * t0x * L + h01 * p1x + h11 * t1x * L, B = h00 * p0y + h10 * t0y * L + h01 * p1y + h11 * t1y * L;
+      let dA = d00 * p0x + d10 * t0x * L + d01 * p1x + d11 * t1x * L, dB = d00 * p0y + d10 * t0y * L + d01 * p1y + d11 * t1y * L;
+      if (L < 1e-6) { dA = t0x; dB = t0y; }
       const l = Math.hypot(dA, dB) || 1;
-      rings.push({ A, B: Math.max(0, B), nA: -dB / l, nB: dA / l, t: 1 - t });
+      const rg = _neckBuf[i + 1];
+      rg.A = A; rg.B = Math.max(0, B); rg.nA = -dB / l; rg.nB = dA / l; rg.t = 1 - t;
     }
-    return rings;
+    return _neckBuf;
   }
 
   /**
@@ -807,14 +860,20 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     const half = (from, to, key, piece) => {
       // rings from the port (s = from) to the waist's rim (s = to); t = 0 at the rim, where the ink is
       const K = 22, sel = deco.selected && deco.selected.has(key), col = sel ? th.hi : th.ink, line = [];
+      const { cs: csTab, sn: snTab } = sectorTable(SECT);
+      const c0 = col[0], c1 = col[1], c2 = col[2];
       room((K + 1) * SECT, K * SECT * 6);
       const base = pn;
       for (let k = 0; k <= K; k++) {
         const sArc = from + ((to - from) * k) / K, f = at(sArc), tt = Math.min(1, Math.abs(to - sArc) / 0.5);
         line.push(f.c);
+        const cx = f.c[0], cy = f.c[1], cz = f.c[2];
+        const nv0 = f.nv[0], nv1 = f.nv[1], nv2 = f.nv[2];
+        const bv0 = f.bv[0], bv1 = f.bv[1], bv2 = f.bv[2];
         for (let j = 0; j < SECT; j++) {
-          const ph = (2 * Math.PI * j) / SECT, cs = Math.cos(ph), sn = Math.sin(ph), u = [f.nv[0] * cs + f.bv[0] * sn, f.nv[1] * cs + f.bv[1] * sn, f.nv[2] * cs + f.bv[2] * sn];
-          put([f.c[0] + u[0] * rho, f.c[1] + u[1] * rho, f.c[2] + u[2] * rho], u, [col[0], col[1], col[2], 1], tt, 1);
+          const cs = csTab[j], sn = snTab[j];
+          const ux = nv0 * cs + bv0 * sn, uy = nv1 * cs + bv1 * sn, uz = nv2 * cs + bv2 * sn;
+          putRaw(cx + ux * rho, cy + uy * rho, cz + uz * rho, ux, uy, uz, c0, c1, c2, 1, tt, 1);
         }
       }
       const flip = to > from;
@@ -932,7 +991,29 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   let rectLeft = 0, rectTop = 0, rectW = 2, rectH = 2, sizeDirty = true, rectDirty = true;
   let meshDirty = true, cachedBallDraws = [], cachedBeads = [];
   const IDENT3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+  const DEFAULT_CAP = new Float32Array([0, 0, 1, 0]);
+  gl.useProgram(ball.p); gl.uniformMatrix3fv(ball.u.uF, false, IDENT3); gl.useProgram(null);
   const FOV = 0.5;
+  const mkCamSlot = () => ({
+    VP: new Float32Array(16), P: new Float32Array(16),
+    eye: new Float32Array(3), r: new Float32Array(3), u: new Float32Array(3), e: new Float32Array(3), f: new Float32Array(3), tg: new Float32Array(3),
+    q: null, dist: 0,
+  });
+  const _camCur = mkCamSlot(), _camStart = mkCamSlot(), _camMoment = mkCamSlot();
+  const _scratchV = new Float32Array(16), _scratchLight = new Float32Array(3);
+  const _scratchQ = [0, 0, 0, 1], _scratchTg = [0, 0, 0];
+  const _lastA = { q: null, dist: 0, tg: new Float32Array(3), t: 0, shape: 0, w: 0, h: 0 };
+  const _lastB = { q: null, dist: 0, tg: new Float32Array(3), t: 0, shape: 0, w: 0, h: 0 };
+  const ballDrawPool = [];
+  function axesInto(q, r, u, e) {
+    const x = q[0], y = q[1], z = q[2], w = q[3];
+    const xx = x * x, yy = y * y, zz = z * z;
+    const xy = x * y, xz = x * z, yz = y * z;
+    const wx = w * x, wy = w * y, wz = w * z;
+    r[0] = 1 - 2 * (yy + zz); r[1] = 2 * (xy - wz); r[2] = 2 * (xz + wy);
+    u[0] = 2 * (xy + wz); u[1] = 1 - 2 * (xx + zz); u[2] = 2 * (yz - wx);
+    e[0] = 2 * (xz - wy); e[1] = 2 * (yz + wx); e[2] = 1 - 2 * (xx + yy);
+  }
   function syncRect() {
     const rect = canvas.getBoundingClientRect();
     rectLeft = rect.left; rectTop = rect.top;
@@ -963,20 +1044,42 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
    * The eye's matrices. As the figure stands now: matrices(). Or for another view q from `dist` away that looks at
    * tg, through a projection P already made (the eye as it was when the shutter opened is drawn through the frame's own).
    */
-  function matrices(q = turner.q, dist = 0, tg = target, P = null) {
-    const { r, u, e } = axesOf(q);
+  function matrices(q = turner.q, dist = 0, tg = target, P = null, slot = _camCur) {
+    axesInto(q, slot.r, slot.u, slot.e);
+    const r = slot.r, u = slot.u, e = slot.e;
     if (!P) {
       const w = canvas.width, h = canvas.height, aspect = w / Math.max(1, h);
       const fit = Math.max(1, 1 / Math.min(1, aspect));
       dist = ((radius * fit) / Math.sin(FOV / 2)) * 1.02 / zoom;
       const near = Math.max(0.05, dist - radius * 3), farP = dist + radius * 3, ft = 1 / Math.tan(FOV / 2);
-      P = [ft / aspect, 0, 0, 0, 0, ft, 0, 0, 0, 0, (farP + near) / (near - farP), -1, 0, 0, (2 * farP * near) / (near - farP), 0];
+      P = slot.P;
+      P[0] = ft / aspect; P[1] = 0; P[2] = 0; P[3] = 0;
+      P[4] = 0; P[5] = ft; P[6] = 0; P[7] = 0;
+      P[8] = 0; P[9] = 0; P[10] = (farP + near) / (near - farP); P[11] = -1;
+      P[12] = 0; P[13] = 0; P[14] = (2 * farP * near) / (near - farP); P[15] = 0;
+    } else if (P !== slot.P) {
+      slot.P.set(P);
+      P = slot.P;
     }
-    const eye = add(tg, scale(e, dist)), f = scale(e, -1);
-    const V = [r[0], u[0], e[0], 0, r[1], u[1], e[1], 0, r[2], u[2], e[2], 0, -dot(r, eye), -dot(u, eye), -dot(e, eye), 1];
-    const VP = new Float32Array(16);
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { let s = 0; for (let k = 0; k < 4; k++) s += P[k * 4 + j] * V[i * 4 + k]; VP[i * 4 + j] = s; }
-    return { VP, P, eye, r, u, f, dist, q, tg: [tg[0], tg[1], tg[2]] };
+    slot.tg[0] = tg[0]; slot.tg[1] = tg[1]; slot.tg[2] = tg[2];
+    slot.f[0] = -e[0]; slot.f[1] = -e[1]; slot.f[2] = -e[2];
+    const ex = tg[0] + e[0] * dist, ey = tg[1] + e[1] * dist, ez = tg[2] + e[2] * dist;
+    slot.eye[0] = ex; slot.eye[1] = ey; slot.eye[2] = ez;
+    const V = _scratchV;
+    V[0] = r[0]; V[1] = u[0]; V[2] = e[0]; V[3] = 0;
+    V[4] = r[1]; V[5] = u[1]; V[6] = e[1]; V[7] = 0;
+    V[8] = r[2]; V[9] = u[2]; V[10] = e[2]; V[11] = 0;
+    V[12] = -(r[0] * ex + r[1] * ey + r[2] * ez);
+    V[13] = -(u[0] * ex + u[1] * ey + u[2] * ez);
+    V[14] = -(e[0] * ex + e[1] * ey + e[2] * ez);
+    V[15] = 1;
+    const VP = slot.VP;
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+      VP[i * 4 + j] = P[j] * V[i * 4] + P[4 + j] * V[i * 4 + 1] + P[8 + j] * V[i * 4 + 2] + P[12 + j] * V[i * 4 + 3];
+    }
+    slot.dist = dist;
+    slot.q = q;
+    return slot;
   }
   let cam = null;
   /** css px of a world point, and its depth along the view; null behind the eye */
@@ -1012,10 +1115,10 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       if (c.cls !== fullCls) { c.cls = fullCls; el.className = fullCls; }
       const col = color || '';
       if (c.color !== col) { c.color = col; el.style.color = col; }
-      const tf = `translate(${q.x.toFixed(1)}px, ${q.y.toFixed(1)}px) translate(-50%, -50%)`;
-      if (c.tf !== tf) { c.tf = tf; el.style.transform = tf; }
-      const op = away ? '0.28' : '1';
-      if (c.op !== op) { c.op = op; el.style.opacity = op; }
+      const qx = Math.round(q.x * 4) * 0.25, qy = Math.round(q.y * 4) * 0.25;
+      if (c.qx !== qx || c.qy !== qy) { c.qx = qx; c.qy = qy; el.style.transform = `translate(${qx}px, ${qy}px) translate(-50%, -50%)`; }
+      const opNum = away ? 0.28 : 1;
+      if (c.opNum === undefined || Math.abs(c.opNum - opNum) >= 0.02) { c.opNum = opNum; el.style.opacity = opNum === 1 ? '1' : String(opNum); }
     };
     // (what stands behind another piece's ball has no label: it would sit on that ball)
     const covered = (pt, self) => {
@@ -1126,49 +1229,69 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   function rebuildMesh() {
     meshDirty = false;
     pn = 0; pi = 0;
-    cachedBallDraws = [];
-    cachedBeads = [];
-    S.tubeLines = [];
+    cachedBallDraws.length = 0;
+    cachedBeads.length = 0;
+    if (S.tubeLines) S.tubeLines.length = 0; else S.tubeLines = [];
     shape = 0;
     if (!S.pose) return;
     const deco = S.deco || {}, th = S.theme;
     const G = { room, pn: () => pn, put, tri(a, b, c) { pidx[pi++] = a; pidx[pi++] = b; pidx[pi++] = c; } };
+    let bdIdx = 0;
     for (const p of S.pose.pieces) {
       if (p.shape === 'plate') { emitPlate(G, p, deco, th, cachedBeads); continue; }
       if (p.shape === 'tube') { emitTube(G, p, deco, th, cachedBeads); continue; }
-      const n = Math.min(MAXE, p.ends.length), dirs = new Float32Array(3 * MAXE), coss = new Float32Array(MAXE), rings = new Float32Array(4 * MAXE), bands = new Float32Array(MAXE);
+      let bd = ballDrawPool[bdIdx];
+      if (!bd) {
+        bd = { c: null, R: 0, n: 0, dirs: new Float32Array(3 * MAXE), coss: new Float32Array(MAXE), rings: new Float32Array(4 * MAXE), bands: new Float32Array(MAXE), lp: null };
+        ballDrawPool[bdIdx] = bd;
+      }
+      bdIdx++;
+      const n = Math.min(MAXE, p.ends.length), dirs = bd.dirs, coss = bd.coss, rings = bd.rings, bands = bd.bands;
       for (let i = 0; i < n; i++) {
         const e = p.ends[i];
-        dirs.set(e.dir, 3 * i);
+        dirs[3 * i] = e.dir[0]; dirs[3 * i + 1] = e.dir[1]; dirs[3 * i + 2] = e.dir[2];
         const sel = deco.selected && deco.selected.has(e.key);
         if (e.kind === 'spike') {
           coss[i] = Math.cos(e.th0);
           const c = deco.color ? deco.color(e.f) : th.ink;
-          rings.set([th.hi[0], th.hi[1], th.hi[2], 1], 4 * i); bands[i] = sel ? 0.1 : 0;
-          revolve(p.c, e.dir, spikeRings(p.R, e.th0, e.h, e.cusp), [c[0], c[1], c[2], 1], 0, 40);
+          rings[4 * i] = th.hi[0]; rings[4 * i + 1] = th.hi[1]; rings[4 * i + 2] = th.hi[2]; rings[4 * i + 3] = 1;
+          bands[i] = sel ? 0.1 : 0;
+          _col4[0] = c[0]; _col4[1] = c[1]; _col4[2] = c[2]; _col4[3] = 1;
+          revolve(p.c, e.dir, spikeRings(p.R, e.th0, e.h, e.cusp), _col4, 0, 40);
         } else if (e.kind === 'cross') {
           coss[i] = Math.cos(e.thB);
           const c = sel ? th.hi : mirrorCol(th);
-          rings.set([c[0], c[1], c[2], sel ? 1 : 0], 4 * i); bands[i] = sel ? 0.07 : 0;
+          rings[4 * i] = c[0]; rings[4 * i + 1] = c[1]; rings[4 * i + 2] = c[2]; rings[4 * i + 3] = sel ? 1 : 0;
+          bands[i] = sel ? 0.07 : 0;
           emitCrosscap(G, p, e, deco, th, cachedBeads, sel);
         } else {
           coss[i] = Math.cos(e.thB);
           const c = sel ? th.hi : th.ink;
-          rings.set([c[0], c[1], c[2], sel ? 1 : 0], 4 * i); bands[i] = sel ? 0.06 : 0;
+          rings[4 * i] = c[0]; rings[4 * i + 1] = c[1]; rings[4 * i + 2] = c[2]; rings[4 * i + 3] = sel ? 1 : 0;
+          bands[i] = sel ? 0.06 : 0;
           const port = e.kind === 'port', mirror = e.kind === 'mirror';
-          revolve(p.c, e.dir, neckRings(p.R, e), [c[0], c[1], c[2], port ? 0 : Math.min(1, e.blend * 1.4)], 1, 48, true);
+          _col4[0] = c[0]; _col4[1] = c[1]; _col4[2] = c[2]; _col4[3] = port ? 0 : Math.min(1, e.blend * 1.4);
+          revolve(p.c, e.dir, neckRings(p.R, e), _col4, 1, 48, true);
           if (mirror && e.flare && e.bell) {
             // an open funnel: no pane of glass. Beyond the rim the surface flares into a bell (figure.js, BELL), in the
             // funnel's own colour, and is left open
             const who = deco.port ? deco.port(e.key) : null, fc = (who && who.color) || th.ink;
-            revolve(p.c, e.dir, e.bell.rings.map((r) => ({ A: e.rimH + e.rimR * r.A, B: e.rimR * r.B, nA: r.nA, nB: r.nB, t: 0 })), [fc[0], fc[1], fc[2], 1], 1, 48, true);
-          } else if (mirror) { const g = th.glass || [0.8, 0.86, 0.92]; revolve(p.c, e.dir, [{ A: e.rimH - 0.012, B: e.rimR, nA: 1, nB: 0, t: 0.5 }, { A: e.rimH - 0.012, B: 1e-4, nA: 1, nB: 0, t: 0.5 }], [g[0], g[1], g[2], 1], 3, 40); }
+            _col4[0] = fc[0]; _col4[1] = fc[1]; _col4[2] = fc[2]; _col4[3] = 1;
+            revolve(p.c, e.dir, e.bell.rings, _col4, 1, 48, true, e.rimH, e.rimR, 0);
+          } else if (mirror) {
+            const g = th.glass || [0.8, 0.86, 0.92];
+            _glassBuf[0].A = e.rimH - 0.012; _glassBuf[0].B = e.rimR;
+            _glassBuf[1].A = e.rimH - 0.012;
+            _col4[0] = g[0]; _col4[1] = g[1]; _col4[2] = g[2]; _col4[3] = 1;
+            revolve(p.c, e.dir, _glassBuf, _col4, 3, 40);
+          }
           if (!port && !mirror && e.open > 0.05) cachedBeads.push({ c: e.mark, r: 0.036 * e.open, col: sel ? th.hi : th.ink });
           if (e.kind === 'crown') crown(p, e, deco, th, cachedBeads, sel);
         }
       }
-      const lp = deco.loop && deco.loop.piece === p.id ? deco.loop : null;
-      cachedBallDraws.push({ c: p.c, R: p.R, n, dirs, coss, rings, bands, lp });
+      bd.c = p.c; bd.R = p.R; bd.n = n;
+      bd.lp = deco.loop && deco.loop.piece === p.id ? deco.loop : null;
+      cachedBallDraws.push(bd);
     }
     for (const t of S.pose.tubes || []) tube(t, deco, th, cachedBeads);
     // (a number for the figure's own shape, whatever its colours: for as long as it stays, only the eye has moved)
@@ -1176,9 +1299,14 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     for (const bd of cachedBallDraws) sig = sig * 1.37 + bd.c[0] + 2 * bd.c[1] + 3 * bd.c[2] + 5 * bd.R;
     for (let o = 0, m = pn * 12; o < m; o += 12) sig += pverts[o] * 1.1 + pverts[o + 1] * 1.3 + pverts[o + 2] * 1.7;
     shape = sig;
+    const vn = pn * 12;
     gl.bindVertexArray(pvao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, pvb); gl.bufferData(gl.ARRAY_BUFFER, pverts.subarray(0, pn * 12), gl.DYNAMIC_DRAW);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, pidx.subarray(0, pi), gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, pvb);
+    if (vn > pvbCap) { pvbCap = pverts.length; gl.bufferData(gl.ARRAY_BUFFER, pverts, gl.DYNAMIC_DRAW); }
+    else if (vn > 0) gl.bufferSubData(gl.ARRAY_BUFFER, 0, pverts, 0, vn);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pib);
+    if (pi > pibCap) { pibCap = pidx.length; gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, pidx, gl.DYNAMIC_DRAW); }
+    else if (pi > 0) gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, pidx, 0, pi);
     gl.bindVertexArray(null);
   }
 
@@ -1203,26 +1331,62 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   let last = null, ref = null;  // the eye at the latest frame drawn, and at the latest frame drawn before this one's time
   let smeared = false, warm = true, probe = null, draws = 0, smears = 0, lastFar = 0, lastTaps = 0, lastK = 0, lastSmall = false;
   let coarse = false, before = null;   // (coarse: is the turn drawn small now; before: how the frame before this one was smeared, if it was, and came by the clock)
-  const clipXY = (m, p) => { const w = m[3] * p[0] + m[7] * p[1] + m[11] * p[2] + m[15]; return [(m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12]) / w, (m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13]) / w]; };
   /** The furthest that anything on the sphere the figure is framed by goes on the screen between two eyes (canvas px). */
   function travel(a, b) {
     const hw = canvas.width / 2, hh = canvas.height / 2;
+    const aVP = a.VP, bVP = b.VP, tx = a.tg[0], ty = a.tg[1], tz = a.tg[2];
     let far = 0;
-    for (const ax of [a.r, a.u, a.f]) for (const sg of [-1, 1]) {
-      const pt = add(a.tg, scale(ax, sg * radius)), x = clipXY(a.VP, pt), y = clipXY(b.VP, pt);
-      far = Math.max(far, Math.hypot((x[0] - y[0]) * hw, (x[1] - y[1]) * hh));
+    for (let k = 0; k < 3; k++) {
+      const ax = k === 0 ? a.r : k === 1 ? a.u : a.f;
+      for (let sg = -1; sg <= 1; sg += 2) {
+        const px = tx + ax[0] * sg * radius, py = ty + ax[1] * sg * radius, pz = tz + ax[2] * sg * radius;
+        const aw = aVP[3] * px + aVP[7] * py + aVP[11] * pz + aVP[15];
+        const bw = bVP[3] * px + bVP[7] * py + bVP[11] * pz + bVP[15];
+        const axc = (aVP[0] * px + aVP[4] * py + aVP[8] * pz + aVP[12]) / aw;
+        const ayc = (aVP[1] * px + aVP[5] * py + aVP[9] * pz + aVP[13]) / aw;
+        const bxc = (bVP[0] * px + bVP[4] * py + bVP[8] * pz + bVP[12]) / bw;
+        const byc = (bVP[1] * px + bVP[5] * py + bVP[9] * pz + bVP[13]) / bw;
+        const d = Math.hypot((axc - bxc) * hw, (ayc - byc) * hh);
+        if (d > far) far = d;
+      }
     }
     return far;
   }
   /** The eye a part t of the way from the eye a to the eye b (t beyond 1: further on, the same way), seen through the projection P. */
-  function eyeBetween(a, b, t, P) {
+  function eyeBetween(a, b, t, P, slot = _camMoment) {
     const near = Math.max(0.5, Math.min(2, Math.pow(b.dist / a.dist, t)));
-    return matrices(qunit(qmul(qpow(qmul(b.q, qconj(a.q)), t), a.q)), a.dist * near, [0, 1, 2].map((i) => a.tg[i] + t * (b.tg[i] - a.tg[i])), P);
+    const aq = a.q, bq = b.q;
+    const dx = -bq[3] * aq[0] + bq[0] * aq[3] - bq[1] * aq[2] + bq[2] * aq[1];
+    const dy = -bq[3] * aq[1] + bq[0] * aq[2] + bq[1] * aq[3] - bq[2] * aq[0];
+    const dz = -bq[3] * aq[2] - bq[0] * aq[1] + bq[1] * aq[0] + bq[2] * aq[3];
+    const dw = bq[3] * aq[3] + bq[0] * aq[0] + bq[1] * aq[1] + bq[2] * aq[2];
+    const s = dw < 0 ? -1 : 1, w = Math.min(1, s * dw), l = Math.hypot(dx, dy, dz);
+    let px = 0, py = 0, pz = 0, pw = 1;
+    if (l >= 1e-12) {
+      const ang = Math.atan2(l, w) * t, k = (s * Math.sin(ang)) / l;
+      px = dx * k; py = dy * k; pz = dz * k; pw = Math.cos(ang);
+    }
+    let rx = pw * aq[0] + px * aq[3] + py * aq[2] - pz * aq[1];
+    let ry = pw * aq[1] - px * aq[2] + py * aq[3] + pz * aq[0];
+    let rz = pw * aq[2] + px * aq[1] - py * aq[0] + pz * aq[3];
+    let rw = pw * aq[3] - px * aq[0] - py * aq[1] - pz * aq[2];
+    const rl = Math.hypot(rx, ry, rz, rw);
+    if (rl > 1e-300) { rx /= rl; ry /= rl; rz /= rl; rw /= rl; } else { rx = 0; ry = 0; rz = 0; rw = 1; }
+    _scratchQ[0] = rx; _scratchQ[1] = ry; _scratchQ[2] = rz; _scratchQ[3] = rw;
+    _scratchTg[0] = a.tg[0] + t * (b.tg[0] - a.tg[0]);
+    _scratchTg[1] = a.tg[1] + t * (b.tg[1] - a.tg[1]);
+    _scratchTg[2] = a.tg[2] + t * (b.tg[2] - a.tg[2]);
+    return matrices(_scratchQ, a.dist * near, _scratchTg, P, slot);
   }
   /** The eye when the shutter opened: as far before `now` as `was` is, `rho` times over (a radian at the most in one exposure). */
   function eyeBefore(now, was, rho) {
-    const ang = qangle(now.q, was.q) * rho;
-    return eyeBetween(now, was, ang > 1 ? rho / ang : rho, now.P);
+    const aq = now.q, bq = was.q;
+    const dx = -aq[3] * bq[0] + aq[0] * bq[3] - aq[1] * bq[2] + aq[2] * bq[1];
+    const dy = -aq[3] * bq[1] + aq[0] * bq[2] + aq[1] * bq[3] - aq[2] * bq[0];
+    const dz = -aq[3] * bq[2] - aq[0] * bq[1] + aq[1] * bq[0] + aq[2] * bq[3];
+    const dw = aq[3] * bq[3] + aq[0] * bq[0] + aq[1] * bq[1] + aq[2] * bq[2];
+    const ang = 2 * Math.atan2(Math.hypot(dx, dy, dz), Math.abs(dw)) * rho;
+    return eyeBetween(now, was, ang > 1 ? rho / ang : rho, now.P, _camStart);
   }
   /** The figure as the eye c sees it, sharp: onto the canvas, or (small) into the shutter's small drawing. */
   function paint(c, small = false) {
@@ -1230,18 +1394,22 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
     if (!S.pose) return;
-    const th = S.theme, light = norm(add(add(scale(c.f, -1), scale(c.u, 0.75)), scale(c.r, -0.5)));
-    const common = (pr) => { gl.uniformMatrix4fv(pr.u.uVP, false, c.VP); gl.uniform3fv(pr.u.uEye, c.eye); gl.uniform3fv(pr.u.uFront, th.front); gl.uniform3fv(pr.u.uBack, th.back); gl.uniform3fv(pr.u.uLight, light); };
+    const th = S.theme;
+    const lx = -c.f[0] + c.u[0] * 0.75 - c.r[0] * 0.5;
+    const ly = -c.f[1] + c.u[1] * 0.75 - c.r[1] * 0.5;
+    const lz = -c.f[2] + c.u[2] * 0.75 - c.r[2] * 0.5;
+    const ll = Math.hypot(lx, ly, lz) || 1;
+    _scratchLight[0] = lx / ll; _scratchLight[1] = ly / ll; _scratchLight[2] = lz / ll;
+    const common = (pr) => { gl.uniformMatrix4fv(pr.u.uVP, false, c.VP); gl.uniform3fv(pr.u.uEye, c.eye); gl.uniform3fv(pr.u.uFront, th.front); gl.uniform3fv(pr.u.uBack, th.back); gl.uniform3fv(pr.u.uLight, _scratchLight); };
     // the balls
     gl.useProgram(ball.p); common(ball); gl.uniform3fv(ball.u.uInk, th.ink); gl.uniform3fv(ball.u.uCut, th.cut || th.ink);
-    gl.uniformMatrix3fv(ball.u.uF, false, IDENT3);
     gl.bindVertexArray(ballMesh.vao);
     for (const bd of cachedBallDraws) {
       gl.uniform3fv(ball.u.uC, bd.c); gl.uniform1f(ball.u.uR, bd.R);
       gl.uniform1i(ball.u.uN, bd.n); gl.uniform3fv(ball.u.uDir, bd.dirs); gl.uniform1fv(ball.u.uCos, bd.coss); gl.uniform4fv(ball.u.uRing, bd.rings); gl.uniform1fv(ball.u.uBand, bd.bands);
       const lp = bd.lp;
       gl.uniform2f(ball.u.uLoop, lp ? 1 : 0, lp ? lp.total : 0);
-      if (lp) { gl.uniform3fv(ball.u.uLoopA, lp.a); gl.uniform3fv(ball.u.uLoopN, lp.n); gl.uniform4fv(ball.u.uCap, lp.cap || [0, 0, 1, 0]); }
+      if (lp) { gl.uniform3fv(ball.u.uLoopA, lp.a); gl.uniform3fv(ball.u.uLoopN, lp.n); gl.uniform4fv(ball.u.uCap, lp.cap || DEFAULT_CAP); }
       gl.drawElements(gl.TRIANGLES, ballMesh.n, gl.UNSIGNED_INT, 0);
     }
     // the ends (cached VBO)
@@ -1257,11 +1425,11 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   }
   /** One exposure, from the eye `start` to the eye `cam`: K moments of it drawn (small, or the one as fine as the canvas) and added up, and joined along each point's way. */
   function expose(start, K, taps, small) {
-    for (let k = 0; k < K; k++) { paint(eyeBetween(start, cam, (k + 0.5) / K, cam.P), small); if (small) blur.end(k, K); else blur.take(); }
+    for (let k = 0; k < K; k++) { paint(eyeBetween(start, cam, (k + 0.5) / K, cam.P, _camMoment), small); if (small) blur.end(k, K); else blur.take(); }
     blur.hull(cam, start.VP);
     const u = blur.prog.u;
-    gl.bindVertexArray(ballMesh.vao);
-    for (const bd of cachedBallDraws) { gl.uniform4f(u.uBall, bd.c[0], bd.c[1], bd.c[2], bd.R); gl.drawElements(gl.TRIANGLES, ballMesh.n, gl.UNSIGNED_INT, 0); }
+    gl.bindVertexArray(hullMesh.vao);
+    for (const bd of cachedBallDraws) { gl.uniform4f(u.uBall, bd.c[0], bd.c[1], bd.c[2], bd.R); gl.drawElements(gl.TRIANGLES, hullMesh.n, gl.UNSIGNED_INT, 0); }
     if (pi > 0) { gl.uniform4f(u.uBall, 0, 0, 0, 0); gl.bindVertexArray(pvao); gl.drawElements(gl.TRIANGLES, pi, gl.UNSIGNED_INT, 0); }
     gl.bindVertexArray(beadMesh.vao);
     for (const b of cachedBeads) { gl.uniform4f(u.uBall, b.c[0], b.c[1], b.c[2], b.r); gl.drawElements(gl.TRIANGLES, beadMesh.n, gl.UNSIGNED_INT, 0); }
@@ -1358,7 +1526,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     let start = null, taps = 12, far = 0, K = 1, small = false;
     const warming = warm && blur.ok && !probe;
     if (!blur.ok || warming) start = null;
-    else if (probe) { coarse = false; start = matrices(viewOf(probe.az, probe.el, probe.roll || 0), (cam.dist * zoom) / clampZoom(probe.zoom), cam.tg, cam.P); far = travel(cam, start); if (far < SMEAR_MIN) start = null; }
+    else if (probe) { coarse = false; start = matrices(viewOf(probe.az, probe.el, probe.roll || 0), (cam.dist * zoom) / clampZoom(probe.zoom), cam.tg, cam.P, _camStart); far = travel(cam, start); if (far < SMEAR_MIN) start = null; }
     else if (cfg.shutter > 0 && ref && ref.shape === shape && ref.w === w && ref.h === h && (ref.q !== cam.q || ref.dist !== cam.dist || ref.tg[0] !== cam.tg[0] || ref.tg[1] !== cam.tg[1] || ref.tg[2] !== cam.tg[2])) {
       const fT = pacer.frameMs() / 1000;
       let stepSec, openSec;
@@ -1382,7 +1550,11 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     smeared = !!start;
     if (smeared && pace) before = { K, small };
     probe = null; viewSet = false;
-    last = { q: cam.q, dist: cam.dist, tg: cam.tg, t: at, shape, w, h };
+    const nextLast = ref === _lastA ? _lastB : _lastA;
+    nextLast.q = cam.q; nextLast.dist = cam.dist;
+    nextLast.tg[0] = cam.tg[0]; nextLast.tg[1] = cam.tg[1]; nextLast.tg[2] = cam.tg[2];
+    nextLast.t = at; nextLast.shape = shape; nextLast.w = w; nextLast.h = h;
+    last = nextLast;
     draws++; if (smeared) smears++;
     lastFar = far; lastTaps = start ? taps : 0; lastK = start ? K : 0; lastSmall = !!start && small;
     const tLabel0 = performance.now();

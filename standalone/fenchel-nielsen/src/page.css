@@ -366,7 +366,8 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; -webkit-user-select: none; user-select: none; }
 .fig-label {
   position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 13.5px; line-height: 1; font-weight: 700; letter-spacing: 0.01em;
-  text-shadow: 0 0 2px var(--ground), 0 0 2px var(--ground), 0 0 4px var(--ground), 0 0 6px var(--ground); transition: opacity 0.15s;
+  text-shadow: 0 0 3px var(--ground), 0 0 6px var(--ground); transition: opacity 0.15s;
+  will-change: transform; contain: layout style;
 }
 .fig-label { display: inline-flex; align-items: center; gap: 3px; }
 .fig-mark { flex: none; display: block; fill: var(--ink); opacity: .5; }
@@ -401,7 +402,7 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .parts span[data-f] { margin-right: 4px; }
 .row { display: grid; grid-template-columns: 54px minmax(0, 1fr) 58px; align-items: center; gap: 8px; min-height: 38px; }
 .row label { color: var(--muted); font-size: 14px; }
-.row output { text-align: right; font-variant-numeric: tabular-nums; font-size: 14.5px; font-weight: 600; contain: layout style; }
+.row output { width: 58px; height: 22px; line-height: 22px; overflow: hidden; text-align: right; font-variant-numeric: tabular-nums; font-size: 14.5px; font-weight: 600; contain: strict; }
 .row input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--accent); touch-action: pan-y; }
 .empty { grid-column: 1 / -1; margin: 0; padding: 12px 14px; border: 1px dashed var(--hairline); border-radius: 8px; color: var(--muted); font-size: 14.5px; }
 

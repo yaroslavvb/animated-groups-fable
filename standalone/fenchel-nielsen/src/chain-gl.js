@@ -8,9 +8,10 @@
 // applies the 2-pass exact Lie-group flow blur (`FLOW_HYP_FS` / `FLOW_CHART_FS` or periodic `FLOW_PLANE_FS`) to screen.
 
 import { createFlowBlurPass, psuMaxTravel, eMaxTravelPx, genDelta } from '../../two-features-two-handles/src/motion-60hz.js';
-import { subdivideH2 } from './smooth.js';
-import { markRadius, marked, MARK_UNIT, MARK_FADE } from './marks.js';
-import { chartGeom, project, scaleMax, markAngleChart } from './chart.js';
+import { subdivideH2, subdivideE2 } from './smooth.js';
+import { markRadius, marked, markAngle, MARK_UNIT, MARK_FADE } from './marks.js';
+import { chartGeom, projectInto, scaleMax, markAngleChart, projectIdeal } from './chart.js';
+import { discLine } from './arcs.js';
 
 const GROUND_VS = `#version 300 es
 precision highp float;
@@ -35,6 +36,10 @@ uniform vec4 uUhp; // (y0, S, cosA, sinA)
 out vec4 o;
 void main() {
   vec2 pos = vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y);
+  if (uChart == 3) {
+    o = vec4(uGround, 1.0);
+    return;
+  }
   float d = uChart == 1 ? (pos.y - uUhp.x) : (length(pos - uCenter) - uRpx);
   float cov = clamp(0.5 - d * uDpr, 0.0, 1.0);
   if (cov <= 0.002) discard;
@@ -43,6 +48,10 @@ void main() {
 
 const PROJ_GLSL = `
 vec2 proj(vec3 p, out float k) {
+  if (uChart == 3) {
+    k = uRpx;
+    return vec2(uCenter.x + uRpx * p.x, uCenter.y - uRpx * p.y);
+  }
   if (uChart == 1) {
     float rx = uUhp.z * p.x - uUhp.w * p.y;
     float ry = uUhp.w * p.x + uUhp.z * p.y;
@@ -163,9 +172,11 @@ void main() {
   if (vVis <= 0.002) discard;
   float d = length(vec2(vCapPx, vAcrossPx)) - vHalfW;
   float cov = clamp(0.5 - d * uDpr, 0.0, 1.0);
-  float rimCov = uChart == 1
-    ? clamp(0.5 - (vCssPos.y - uUhp.x) * uDpr, 0.0, 1.0)
-    : clamp(0.5 - (length(vCssPos - uCenter) - uRpx) * uDpr, 0.0, 1.0);
+  float rimCov = uChart == 3
+    ? 1.0
+    : (uChart == 1
+      ? clamp(0.5 - (vCssPos.y - uUhp.x) * uDpr, 0.0, 1.0)
+      : clamp(0.5 - (length(vCssPos - uCenter) - uRpx) * uDpr, 0.0, 1.0));
   float a = cov * rimCov * uColor.a * vVis;
   if (a <= 0.002) discard;
   o = vec4(uColor.rgb * a, a);
@@ -237,9 +248,11 @@ void main() {
   if (vVis <= 0.002) discard;
   float d = length(vLocalPx) - vHalfW;
   float cov = clamp(0.5 - d * uDpr, 0.0, 1.0);
-  float rimCov = uChart == 1
-    ? clamp(0.5 - (vCssPos.y - uUhp.x) * uDpr, 0.0, 1.0)
-    : clamp(0.5 - (length(vCssPos - uCenter) - uRpx) * uDpr, 0.0, 1.0);
+  float rimCov = uChart == 3
+    ? 1.0
+    : (uChart == 1
+      ? clamp(0.5 - (vCssPos.y - uUhp.x) * uDpr, 0.0, 1.0)
+      : clamp(0.5 - (length(vCssPos - uCenter) - uRpx) * uDpr, 0.0, 1.0));
   float a = cov * rimCov * uColor.a * vVis;
   if (a <= 0.002) discard;
   o = vec4(uColor.rgb * a, a);
@@ -296,6 +309,7 @@ uniform float uRpx;
 uniform float uDpr;
 uniform int uChart;
 uniform vec4 uUhp;
+uniform float uClipRim;
 
 out vec4 o;
 // How far a pixel is outside the mark's shape (px; less than 0 inside): the shapes of marks.js, markShape. A dot;
@@ -320,9 +334,11 @@ float outside(vec2 p) {
 }
 void main() {
   float dist = outside(vLocalPx) + vRad;
-  float rimCov = uChart == 1
-    ? clamp(0.5 - (vCssPos.y - uUhp.x) * uDpr, 0.0, 1.0)
-    : clamp(0.5 - (length(vCssPos - uCenter) - uRpx) * uDpr, 0.0, 1.0);
+  float rimCov = (uChart == 3 || uClipRim < 0.5)
+    ? 1.0
+    : (uChart == 1
+      ? clamp(0.5 - (vCssPos.y - uUhp.x) * uDpr, 0.0, 1.0)
+      : clamp(0.5 - (length(vCssPos - uCenter) - uRpx) * uDpr, 0.0, 1.0));
   if (rimCov <= 0.002) discard;
   float fillCov = clamp(0.5 - (dist - vRad) * uDpr, 0.0, 1.0) * vFill.a;
   vec4 outC = vec4(vFill.rgb * fillCov, fillCov);
@@ -360,11 +376,43 @@ void main() {
   vec2 uv;
   vec2 pos;
   if (uChart == 1) {
-    pos = mix(vec2(0.0), uSize, 0.5 * aCorner + 0.5);
+    float a = aNorm.z - aNorm.y;
+    if (a < -1e-4) {
+      float uc = aNorm.x / a;
+      float rc = -1.0 / a;
+      float padPx = 3.5 + 1.0 / uDpr;
+      float cxPx = uCenter.x + uUhp.y * uc;
+      float rPx = uUhp.y * rc;
+      vec2 lo = max(vec2(0.0), vec2(cxPx - rPx - padPx, uUhp.x - rPx - padPx));
+      vec2 hi = min(uSize, vec2(cxPx + rPx + padPx, uUhp.x + padPx));
+      hi = max(lo, hi);
+      pos = mix(lo, hi, 0.5 * aCorner + 0.5);
+    } else {
+      pos = mix(vec2(0.0), uSize, 0.5 * aCorner + 0.5);
+    }
     uv = vec2((pos.x - uCenter.x) / uUhp.y, (uUhp.x - pos.y) / uUhp.y);
   } else if (uChart == 2) {
     float pad = (3.5 + 1.0 / uDpr) / uRpx;
-    uv = aCorner * (1.0 + pad);
+    vec2 lo = vec2(-1.0 - pad);
+    vec2 hi = vec2(1.0 + pad);
+    if (aNorm.z < 0.0) {
+      float h2 = max(1e-8, dot(aNorm.xy, aNorm.xy));
+      float sRad = sqrt(max(0.0, h2 - aNorm.z * aNorm.z));
+      vec2 mid = (aNorm.z / h2) * aNorm.xy;
+      vec2 halfT = (sRad / h2) * vec2(-aNorm.y, aNorm.x);
+      vec2 e1 = mid + halfT;
+      vec2 e2 = mid - halfT;
+      vec2 cLo = min(e1, e2);
+      vec2 cHi = max(e1, e2);
+      if (aNorm.x <= aNorm.z) cHi.x = 1.0;
+      if (-aNorm.x <= aNorm.z) cLo.x = -1.0;
+      if (aNorm.y <= aNorm.z) cHi.y = 1.0;
+      if (-aNorm.y <= aNorm.z) cLo.y = -1.0;
+      lo = max(lo, cLo - vec2(pad));
+      hi = min(hi, cHi + vec2(pad));
+      hi = max(lo, hi);
+    }
+    uv = mix(lo, hi, 0.5 * aCorner + 0.5);
     pos = vec2(uCenter.x + uRpx * uv.x, uCenter.y - uRpx * uv.y);
   } else {
     float pad = (3.5 + 1.0 / uDpr) / uRpx;
@@ -490,6 +538,263 @@ void main() {
   o = outC;
 }`;
 
+const LINE_VS = `#version 300 es
+precision highp float;
+precision highp int;
+layout(location=0) in vec2 aCorner;   // (-1,-1), (1,-1), (-1,1), (1,1)
+layout(location=1) in vec4 aP0;       // (n0, n1, n2, halfW); pre-rotated by uhpAngle for UHP
+layout(location=2) in vec4 aEndA;     // (ax, ay, bx, by) in CSS px
+layout(location=3) in vec4 aColor;    // (r, g, b, a)
+layout(location=4) in vec4 aDash;     // (dashOn, dashOff, isSeg, clipRim)
+layout(location=5) in vec4 aTip0;     // (tx, ty, r0sq, invSpanSq)
+layout(location=6) in vec4 aTip1;     // (tx, ty, r0sq, invSpanSq)
+layout(location=7) in vec2 aTipLeast; // (least0, least1)
+
+uniform vec2 uSize;
+uniform vec2 uCenter;
+uniform float uRpx;
+uniform float uDpr;
+uniform int uChart;
+uniform vec4 uUhp;
+
+out vec2 vUv;
+out vec2 vCssPos;
+out vec4 vP0;
+out vec4 vEndA;
+out vec4 vColor;
+out vec4 vDash;
+out vec4 vTip0;
+out vec4 vTip1;
+out vec2 vTipLeast;
+out vec4 vArcInfo;
+out vec2 vArcDir;
+
+vec2 obbQuad(vec2 A, vec2 B, float padPx) {
+  vec2 d = B - A;
+  float len = length(d);
+  vec2 t = len > 1e-5 ? d / len : vec2(1.0, 0.0);
+  vec2 n = vec2(-t.y, t.x);
+  return mix(A, B, 0.5 * aCorner.x + 0.5) + t * (aCorner.x * padPx) + n * (aCorner.y * padPx);
+}
+
+void main() {
+  float padPx = aP0.w + 1.0 / uDpr;
+  vec2 uv = vec2(0.0);
+  vec2 pos = vec2(0.0);
+  vec4 arcInfo = vec4(0.0);
+  vec2 arcDir = vec2(0.0);
+
+  if (uChart == 2 || uChart == 3) {
+    pos = obbQuad(aEndA.xy, aEndA.zw, padPx);
+  } else if (uChart == 1) {
+    float a = aP0.z - aP0.y;
+    if (abs(a) > 1e-4) {
+      vec2 C = vec2(aP0.x / a, 0.0);
+      float Rc = 1.0 / abs(a);
+      if (aDash.z < 0.5) {
+        float cxPx = uCenter.x + uUhp.y * C.x;
+        float rPx = uUhp.y * Rc;
+        vec2 lo = max(vec2(0.0), vec2(cxPx - rPx - padPx, uUhp.x - rPx - padPx));
+        vec2 hi = min(uSize, vec2(cxPx + rPx + padPx, uUhp.x + padPx));
+        hi = max(lo, hi);
+        pos = mix(lo, hi, 0.5 * aCorner + 0.5);
+        arcInfo = vec4(C, -1.0, 1.0);
+        arcDir = vec2(0.0, 1.0);
+      } else {
+        vec2 pA = vec2(aEndA.x - uCenter.x, uUhp.x - aEndA.y) / uUhp.y;
+        vec2 pB = vec2(aEndA.z - uCenter.x, uUhp.x - aEndA.w) / uUhp.y;
+        vec2 uA = normalize(pA - C);
+        vec2 uB = normalize(pB - C);
+        vec2 sumU = uA + uB;
+        float sumL = length(sumU);
+        vec2 uM = sumL > 1e-4 ? sumU / sumL : uA;
+        float th = sumL > 1e-4 ? dot(uA, uM) : -1.0;
+        vec2 lo = min(pA, pB);
+        vec2 hi = max(pA, pB);
+        if (sumL > 1e-4) {
+          if (uM.x >= th) hi.x = C.x + Rc;
+          if (-uM.x >= th) lo.x = C.x - Rc;
+          if (uM.y >= th) hi.y = C.y + Rc;
+          if (-uM.y >= th) lo.y = C.y - Rc;
+        } else {
+          lo = C - vec2(Rc);
+          hi = C + vec2(Rc);
+        }
+        vec2 loPx = max(vec2(0.0), vec2(uCenter.x + uUhp.y * lo.x - padPx, uUhp.x - uUhp.y * hi.y - padPx));
+        vec2 hiPx = min(uSize, vec2(uCenter.x + uUhp.y * hi.x + padPx, uUhp.x - uUhp.y * lo.y + padPx));
+        hiPx = max(loPx, hiPx);
+        pos = mix(loPx, hiPx, 0.5 * aCorner + 0.5);
+        arcInfo = vec4(C, th, 1.0);
+        arcDir = uM;
+      }
+      uv = vec2((pos.x - uCenter.x) / uUhp.y, (uUhp.x - pos.y) / uUhp.y);
+    } else {
+      pos = obbQuad(aEndA.xy, aEndA.zw, padPx + 4.0);
+      uv = vec2((pos.x - uCenter.x) / uUhp.y, (uUhp.x - pos.y) / uUhp.y);
+    }
+  } else {
+    if (abs(aP0.z) > 1e-4) {
+      vec2 C = aP0.xy / aP0.z;
+      float Rc = 1.0 / abs(aP0.z);
+      vec2 pA = vec2(aEndA.x - uCenter.x, uCenter.y - aEndA.y) / uRpx;
+      vec2 pB = vec2(aEndA.z - uCenter.x, uCenter.y - aEndA.w) / uRpx;
+      vec2 uA = normalize(pA - C);
+      vec2 uB = normalize(pB - C);
+      vec2 sumU = uA + uB;
+      float sumL = length(sumU);
+      vec2 uM = sumL > 1e-4 ? sumU / sumL : uA;
+      float th = sumL > 1e-4 ? dot(uA, uM) : -1.0;
+      vec2 lo = min(pA, pB);
+      vec2 hi = max(pA, pB);
+      if (sumL > 1e-4) {
+        if (uM.x >= th) hi.x = C.x + Rc;
+        if (-uM.x >= th) lo.x = C.x - Rc;
+        if (uM.y >= th) hi.y = C.y + Rc;
+        if (-uM.y >= th) lo.y = C.y - Rc;
+      } else {
+        lo = C - vec2(Rc);
+        hi = C + vec2(Rc);
+      }
+      float padUv = padPx / uRpx;
+      lo = max(vec2(-1.0 - padUv), lo - vec2(padUv));
+      hi = min(vec2(1.0 + padUv), hi + vec2(padUv));
+      hi = max(lo, hi);
+      uv = mix(lo, hi, 0.5 * aCorner + 0.5);
+      pos = vec2(uCenter.x + uRpx * uv.x, uCenter.y - uRpx * uv.y);
+      arcInfo = vec4(C, th, 1.0);
+      arcDir = uM;
+    } else {
+      pos = obbQuad(aEndA.xy, aEndA.zw, padPx + 0.5);
+      uv = vec2(pos.x - uCenter.x, uCenter.y - pos.y) / uRpx;
+    }
+  }
+
+  vUv = uv;
+  vCssPos = pos;
+  vP0 = aP0;
+  vEndA = aEndA;
+  vColor = aColor;
+  vDash = aDash;
+  vTip0 = aTip0;
+  vTip1 = aTip1;
+  vTipLeast = aTipLeast;
+  vArcInfo = arcInfo;
+  vArcDir = arcDir;
+  gl_Position = vec4((2.0 * pos.x) / uSize.x - 1.0, 1.0 - (2.0 * pos.y) / uSize.y, 0.0, 1.0);
+}`;
+
+const LINE_FS = `#version 300 es
+precision highp float;
+precision highp int;
+in vec2 vUv;
+in vec2 vCssPos;
+in vec4 vP0;
+in vec4 vEndA;
+in vec4 vColor;
+in vec4 vDash;
+in vec4 vTip0;
+in vec4 vTip1;
+in vec2 vTipLeast;
+in vec4 vArcInfo;
+in vec2 vArcDir;
+
+uniform vec2 uCenter;
+uniform float uRpx;
+uniform float uDpr;
+uniform int uChart;
+uniform vec4 uUhp;
+
+out vec4 o;
+` + FUNNEL_DIST_GLSL + `
+void main() {
+  float rimCov = (uChart == 3 || vDash.w < 0.5)
+    ? 1.0
+    : (uChart == 1
+      ? clamp(0.5 - (vCssPos.y - uUhp.x) * uDpr, 0.0, 1.0)
+      : clamp(0.5 - (length(vCssPos - uCenter) - uRpx) * uDpr, 0.0, 1.0));
+  if (rimCov <= 0.002) discard;
+
+  float dPerp;
+  float sPx = 0.0;
+  if (uChart == 2 || uChart == 3) {
+    vec2 pa = vCssPos - vEndA.xy;
+    vec2 ba = vEndA.zw - vEndA.xy;
+    float ba2 = max(1e-8, dot(ba, ba));
+    float projT = dot(pa, ba);
+    float uSeg = clamp(projT / ba2, 0.0, 1.0);
+    dPerp = length(pa - ba * uSeg);
+    if (vDash.x > 0.0) sPx = projT / sqrt(ba2);
+  } else {
+    float scalePx = uChart == 1 ? uUhp.y : uRpx;
+    dPerp = abs(funnelDist(vUv, vP0.xyz, 0.0)) * scalePx;
+    if (vDash.z > 0.5) {
+      if (vArcInfo.w > 0.5) {
+        vec2 uP = normalize(vUv - vArcInfo.xy);
+        if (dot(uP, vArcDir) < vArcInfo.z) {
+          dPerp = min(length(vCssPos - vEndA.xy), length(vCssPos - vEndA.zw));
+        }
+      } else {
+        vec2 pa = vCssPos - vEndA.xy;
+        vec2 ba = vEndA.zw - vEndA.xy;
+        if (dot(pa, ba) < 0.0 || dot(vCssPos - vEndA.zw, -ba) < 0.0) {
+          dPerp = min(length(pa), length(vCssPos - vEndA.zw));
+        }
+      }
+    }
+    if (vDash.x > 0.0) {
+      if (vArcInfo.w > 0.5) {
+        float Rc = uChart == 1 ? 1.0 / abs(vP0.z - vP0.y) : 1.0 / abs(vP0.z);
+        vec2 uP = normalize(vUv - vArcInfo.xy);
+        float dTheta = atan(vArcDir.x * uP.y - vArcDir.y * uP.x, dot(vArcDir, uP));
+        sPx = Rc * scalePx * dTheta;
+      } else {
+        vec2 ba = vEndA.zw - vEndA.xy;
+        float len = max(1e-5, length(ba));
+        sPx = dot(vCssPos - vEndA.xy, ba / len);
+      }
+    }
+  }
+
+  float d;
+  if (vDash.x > 0.0) {
+    float period = vDash.x + vDash.y;
+    float dt = abs(mod(sPx - 0.5 * vDash.x + 0.5 * period, period) - 0.5 * period) - 0.5 * vDash.x;
+    d = length(vec2(max(0.0, dt), dPerp)) - vP0.w;
+  } else {
+    d = dPerp - vP0.w;
+  }
+
+  float cov = clamp(0.5 - d * uDpr, 0.0, 1.0);
+  float fade = 1.0;
+  if (vTip0.w > 0.0) {
+    vec2 dp = vCssPos - vTip0.xy;
+    fade = min(fade, clamp((dot(dp, dp) - vTip0.z) * vTip0.w, vTipLeast.x, 1.0));
+  }
+  if (vTip1.w > 0.0) {
+    vec2 dp = vCssPos - vTip1.xy;
+    fade = min(fade, clamp((dot(dp, dp) - vTip1.z) * vTip1.w, vTipLeast.y, 1.0));
+  }
+  float a = cov * rimCov * fade * vColor.a;
+  if (a <= 0.002) discard;
+  o = vec4(vColor.rgb * a, a);
+}`;
+
+const FLAT_VS = `#version 300 es
+precision highp float;
+layout(location=0) in vec2 aPos;
+uniform vec2 uSize;
+void main() {
+  gl_Position = vec4((2.0 * aPos.x) / uSize.x - 1.0, 1.0 - (2.0 * aPos.y) / uSize.y, 0.0, 1.0);
+}`;
+
+const FLAT_FS = `#version 300 es
+precision highp float;
+uniform vec4 uColor;
+out vec4 o;
+void main() {
+  o = vec4(uColor.rgb * uColor.a, uColor.a);
+}`;
+
 // Chart-aware 2-pass exact Lie-group flow blur for UHP (uChart == 1) and Klein disc (uChart == 2).
 const FLOW_CHART_VS = `#version 300 es
 precision highp float;
@@ -606,6 +911,21 @@ function parseHexRgb(hex) {
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 }
 
+function parseCssColor(col, fallback) {
+  if (!col) return fallback;
+  if (typeof col === 'string') {
+    if (col[0] === '#' && col.length >= 7) {
+      const rgb = parseHexRgb(col);
+      return [rgb[0], rgb[1], rgb[2], 1];
+    }
+    const m = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)$/.exec(col);
+    if (m) {
+      return [+m[1] / 255, +m[2] / 255, +m[3] / 255, m[4] === undefined ? 1 : +m[4]];
+    }
+  }
+  return fallback;
+}
+
 function mixRgb(a, b, t) {
   return [a[0] * (1 - t) + b[0] * t, a[1] * (1 - t) + b[1] * t, a[2] * (1 - t) + b[2] * t];
 }
@@ -622,11 +942,18 @@ function isCollapsedPoly(poly) {
   return true;
 }
 
+let stripScratch = new Float32Array(256 * 12);
 function buildStripData(poly) {
   const m = poly.length;
   const open = !!poly.open;
   const pairs = open ? m : m + 1;
-  const data = new Float32Array(pairs * 2 * 12);
+  const need = pairs * 2 * 12;
+  if (need > stripScratch.length) {
+    let next = stripScratch.length;
+    while (next < need) next *= 2;
+    stripScratch = new Float32Array(next);
+  }
+  const data = stripScratch;
   let ptr = 0;
   const pushPair = (prev, curr, next, endKind, capExt) => {
     for (let s = -1; s <= 1; s += 2) {
@@ -651,7 +978,7 @@ function buildStripData(poly) {
       pushPair(prev, curr, next, 0, 0);
     }
   }
-  return { data, vertCount: pairs * 2 };
+  return { data: data.subarray(0, ptr), vertCount: pairs * 2 };
 }
 
 // ---- how small a moving picture is drawn
@@ -727,8 +1054,8 @@ export function createChainGL(overlayCanvas) {
   };
 
   let poolDpr = 1, blurScales = DRS_TIERS.slice(), sharpScales = DRS_TIERS.slice();
-  let groundP, ribbonP, dotP, coneP, funnelP, funnelCuffP, flowChartP;
-  let emptyVao, instVbo, dotVbo, dotVao, coneVbo, coneVao, funnelVbo, funnelVao;
+  let groundP, ribbonP, dotP, coneP, funnelP, funnelCuffP, lineP, flatP, flowChartP;
+  let emptyVao, instVbo, loInstVbo, dotVbo, dotVao, coneVbo, coneVao, funnelVbo, funnelVao, lineVbo, lineVao, flatVbo, flatVao;
   let flowBlur = null;
   const chartSlots = []; // Pre-allocated chart blur tiers (0: 1.0x, 1: 0.75x, 2: 0.55x)
   const chartUploadSlots = []; // Pre-allocated 2D chart upload slots
@@ -737,6 +1064,7 @@ export function createChainGL(overlayCanvas) {
   let chartSrcFlipped = false;
   let lastPreparedW = 0, lastPreparedH = 0, lastPreparedDpr = 0;
   let lastBlurActive = false, lastBlurTaps = 0, lastBlurPasses = 0, lastDrewCones = false, lastDrsScale = 1.0;
+  let lastDrewLines = false, lastDrewSegs = false, lastDrewIdeal = false, lastDrewOverlay = false;
   let lastBlurJitter = false;       // (did the last one-pass blur take its moments each pixel its own way? motion-60hz.js, 4)
   let lastPxPerCss = 0;             // (how many pixels to the CSS pixel the last picture was drawn at, before any blur)
   let instBuf = new Float32Array(256 * 9);
@@ -744,8 +1072,17 @@ export function createChainGL(overlayCanvas) {
   const CONE_FLOATS = 14;               // (a mark: where, how large, its rim; its fill; its rim's colour; its order and angle)
   let coneBuf = new Float32Array(256 * CONE_FLOATS);
   let funnelBuf = new Float32Array(64 * 12);
+  const LINE_FLOATS = 26;
+  let lineBuf = new Float32Array(128 * LINE_FLOATS);
+  let flatBuf = new Float32Array(24);
   const polyCache = new Map();
+  const stripPool = [];
+  let dotBoundVbo = null, dotBoundOff = -1;
   let lastCollarRef = null;
+  let lastKind = 'H';
+  const _p3 = [0, 0, 0];
+  const _pA = [0, 0, 0];
+  const _pB = [0, 0, 0];
 
   function makeChartTex(w, h) {
     const tex = gl.createTexture();
@@ -906,8 +1243,8 @@ export function createChainGL(overlayCanvas) {
     return { passes: 2, taps };
   }
 
-  function setChartUniforms(u, G) {
-    if (u.uChart !== undefined && u.uChart !== null) gl.uniform1i(u.uChart, G.chartId);
+  function setChartUniforms(u, G, isEuclid = false) {
+    if (u.uChart !== undefined && u.uChart !== null) gl.uniform1i(u.uChart, isEuclid ? 3 : G.chartId);
     if (u.uUhp !== undefined && u.uUhp !== null) gl.uniform4f(u.uUhp, G.y0, G.S, G.cosA, G.sinA);
   }
 
@@ -918,12 +1255,17 @@ export function createChainGL(overlayCanvas) {
     coneP = compile(CONE_VS, CONE_FS);
     funnelP = compile(FUNNEL_VS, FUNNEL_FS);
     funnelCuffP = compile(FUNNEL_VS, FUNNEL_CUFF_FS);
+    lineP = compile(LINE_VS, LINE_FS);
+    flatP = compile(FLAT_VS, FLAT_FS);
     flowChartP = compile(FLOW_CHART_VS, FLOW_CHART_FS);
 
     emptyVao = gl.createVertexArray();
     instVbo = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, instVbo);
     gl.bufferData(gl.ARRAY_BUFFER, instBuf.byteLength, gl.DYNAMIC_DRAW);
+    loInstVbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, loInstVbo);
+    gl.bufferData(gl.ARRAY_BUFFER, loInstBuf.byteLength, gl.DYNAMIC_DRAW);
 
     dotVao = gl.createVertexArray();
     gl.bindVertexArray(dotVao);
@@ -938,6 +1280,8 @@ export function createChainGL(overlayCanvas) {
       gl.vertexAttribPointer(1 + k, 3, gl.FLOAT, false, 36, k * 12);
       gl.vertexAttribDivisor(1 + k, 1);
     }
+    dotBoundVbo = instVbo;
+    dotBoundOff = 0;
 
     coneVao = gl.createVertexArray();
     gl.bindVertexArray(coneVao);
@@ -969,6 +1313,31 @@ export function createChainGL(overlayCanvas) {
       gl.vertexAttribPointer(1 + k, 4, gl.FLOAT, false, 48, k * 16);
       gl.vertexAttribDivisor(1 + k, 1);
     }
+
+    lineVao = gl.createVertexArray();
+    gl.bindVertexArray(lineVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, dotVbo);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
+    lineVbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, lineVbo);
+    gl.bufferData(gl.ARRAY_BUFFER, lineBuf.byteLength, gl.DYNAMIC_DRAW);
+    for (let k = 0; k < 6; k++) {
+      gl.enableVertexAttribArray(1 + k);
+      gl.vertexAttribPointer(1 + k, 4, gl.FLOAT, false, LINE_FLOATS * 4, k * 16);
+      gl.vertexAttribDivisor(1 + k, 1);
+    }
+    gl.enableVertexAttribArray(7);
+    gl.vertexAttribPointer(7, 2, gl.FLOAT, false, LINE_FLOATS * 4, 96);
+    gl.vertexAttribDivisor(7, 1);
+
+    flatVao = gl.createVertexArray();
+    gl.bindVertexArray(flatVao);
+    flatVbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, flatVbo);
+    gl.bufferData(gl.ARRAY_BUFFER, flatBuf.byteLength, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
     gl.bindVertexArray(null);
 
     flowBlur = createFlowBlurPass(gl);
@@ -980,7 +1349,7 @@ export function createChainGL(overlayCanvas) {
     lastPreparedW = 0;
     lastPreparedH = 0;
 
-    // Warm up funnel and chart flow-blur PSOs at init so Safari Metal / ANGLE never stalls on first frame
+    // Warm up funnel, line, and chart flow-blur PSOs at init so Safari Metal / ANGLE never stalls on first frame
     const warmSlot = ensureChartTargets(2, 2);
     const warmG = chartGeom('disc', 2, 2, 0);
     beginChartSharp(2, 2, warmSlot);
@@ -1002,6 +1371,21 @@ export function createChainGL(overlayCanvas) {
       if (progObj.u.uHiCol) gl.uniform4f(progObj.u.uHiCol, 1, 0.8, 0, 0.95);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1);
     }
+    lineBuf.fill(0, 0, LINE_FLOATS);
+    lineBuf[0] = 1; lineBuf[3] = 0.65;
+    lineBuf[4] = 0; lineBuf[5] = 0; lineBuf[6] = 2; lineBuf[7] = 2;
+    lineBuf[8] = 0.5; lineBuf[9] = 0.5; lineBuf[10] = 0.5; lineBuf[11] = 0.5;
+    lineBuf[15] = 1;
+    gl.bindBuffer(gl.ARRAY_BUFFER, lineVbo);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, lineBuf.subarray(0, LINE_FLOATS));
+    gl.useProgram(lineP.prog);
+    gl.bindVertexArray(lineVao);
+    gl.uniform2f(lineP.u.uSize, 2, 2);
+    gl.uniform2f(lineP.u.uCenter, 1, 1);
+    gl.uniform1f(lineP.u.uRpx, 1);
+    gl.uniform1f(lineP.u.uDpr, 1);
+    setChartUniforms(lineP.u, warmG);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1);
     const warmMotion = { X: { k: 0, br: 0, bi: 0 }, gate: 0, frameT: 1 / 60 };
     for (const ch of ['uhp', 'klein']) {
       runChartBlurPass(warmSlot.sharpTex, warmSlot.tmpFbo, 2, 2, {
@@ -1013,11 +1397,17 @@ export function createChainGL(overlayCanvas) {
     gl.bindTexture(gl.TEXTURE_2D, null);
 
     polyCache.clear();
+    stripPool.length = 0;
     lastCollarRef = null;
+    lastKind = 'H';
     lastBlurActive = false;
     lastBlurTaps = 0;
     lastBlurPasses = 0;
     lastDrewCones = false;
+    lastDrewLines = false;
+    lastDrewSegs = false;
+    lastDrewIdeal = false;
+    lastDrewOverlay = false;
     lastDrsScale = 1.0;
     ready = true;
   }
@@ -1041,15 +1431,21 @@ export function createChainGL(overlayCanvas) {
     try { initResources(); } catch { ready = false; }
   });
 
-  function clearPolyCache() {
+  function recyclePolyCache() {
     for (const entry of polyCache.values()) {
       if (entry.lo) {
-        if (entry.lo.vao) gl.deleteVertexArray(entry.lo.vao);
-        if (entry.lo.vbo) gl.deleteBuffer(entry.lo.vbo);
+        if (stripPool.length < 512) stripPool.push(entry.lo);
+        else {
+          if (entry.lo.vao) gl.deleteVertexArray(entry.lo.vao);
+          if (entry.lo.vbo) gl.deleteBuffer(entry.lo.vbo);
+        }
       }
       if (entry.hi) {
-        if (entry.hi.vao) gl.deleteVertexArray(entry.hi.vao);
-        if (entry.hi.vbo) gl.deleteBuffer(entry.hi.vbo);
+        if (stripPool.length < 512) stripPool.push(entry.hi);
+        else {
+          if (entry.hi.vao) gl.deleteVertexArray(entry.hi.vao);
+          if (entry.hi.vbo) gl.deleteBuffer(entry.hi.vbo);
+        }
       }
     }
     polyCache.clear();
@@ -1057,43 +1453,98 @@ export function createChainGL(overlayCanvas) {
 
   function createStripVao(poly) {
     const { data, vertCount } = buildStripData(poly);
-    const vao = gl.createVertexArray();
-    gl.bindVertexArray(vao);
-    const vbo = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-    const stride = 48;
-    for (let k = 0; k < 4; k++) {
-      gl.enableVertexAttribArray(k);
-      gl.vertexAttribPointer(k, 3, gl.FLOAT, false, stride, k * 12);
+    let slot = stripPool.pop();
+    if (!slot) {
+      const vao = gl.createVertexArray();
+      const vbo = gl.createBuffer();
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      const stride = 48;
+      for (let k = 0; k < 4; k++) {
+        gl.enableVertexAttribArray(k);
+        gl.vertexAttribPointer(k, 3, gl.FLOAT, false, stride, k * 12);
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, instVbo);
+      for (let k = 0; k < 3; k++) {
+        gl.enableVertexAttribArray(4 + k);
+        gl.vertexAttribPointer(4 + k, 3, gl.FLOAT, false, 36, k * 12);
+        gl.vertexAttribDivisor(4 + k, 1);
+      }
+      gl.bindVertexArray(null);
+      slot = { vao, vbo, capBytes: 0, vertCount: 0, boundVbo: instVbo, boundOff: 0 };
     }
-    gl.bindBuffer(gl.ARRAY_BUFFER, instVbo);
-    for (let k = 0; k < 3; k++) {
-      gl.enableVertexAttribArray(4 + k);
-      gl.vertexAttribPointer(4 + k, 3, gl.FLOAT, false, 36, k * 12);
-      gl.vertexAttribDivisor(4 + k, 1);
+    gl.bindBuffer(gl.ARRAY_BUFFER, slot.vbo);
+    if (data.byteLength > slot.capBytes) {
+      slot.capBytes = Math.max(data.byteLength, slot.capBytes ? slot.capBytes * 2 : 0);
+      gl.bufferData(gl.ARRAY_BUFFER, slot.capBytes, gl.DYNAMIC_DRAW);
     }
-    gl.bindVertexArray(null);
-    return { vao, vbo, vertCount };
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, data);
+    slot.vertCount = vertCount;
+    return slot;
   }
 
-  function getPolyEntry(poly) {
+  function bindInstAttrib(slot, targetVbo, targetOff) {
+    gl.bindVertexArray(slot.vao);
+    if (slot.boundVbo !== targetVbo || slot.boundOff !== targetOff) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, targetVbo);
+      for (let k = 0; k < 3; k++) {
+        gl.vertexAttribPointer(4 + k, 3, gl.FLOAT, false, 36, targetOff + k * 12);
+      }
+      slot.boundVbo = targetVbo;
+      slot.boundOff = targetOff;
+    }
+  }
+
+  function bindDotInstAttrib(targetVbo, targetOff) {
+    gl.bindVertexArray(dotVao);
+    if (dotBoundVbo !== targetVbo || dotBoundOff !== targetOff) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, targetVbo);
+      for (let k = 0; k < 3; k++) {
+        gl.vertexAttribPointer(1 + k, 3, gl.FLOAT, false, 36, targetOff + k * 12);
+      }
+      dotBoundVbo = targetVbo;
+      dotBoundOff = targetOff;
+    }
+  }
+
+  function getPolyEntry(poly, isEuclid = false) {
     let entry = polyCache.get(poly);
     if (entry) return entry;
     if (isCollapsedPoly(poly)) {
-      entry = { collapsed: true, pt: poly[0] };
+      entry = { collapsed: true, pt: poly[0], maxExtent: 0 };
       polyCache.set(poly, entry);
       return entry;
     }
     const lo = createStripVao(poly);
-    const sub = subdivideH2(poly);
     let hi = null;
     let hiFactor = 0;
-    if (sub.sub) {
-      hi = createStripVao(sub.pts);
-      hiFactor = 2.0 * Math.exp(Math.acosh(Math.max(1, sub.maxZ))) * sub.maxDs;
+    let maxExtent = 0;
+    if (isEuclid) {
+      for (let i = 0; i < poly.length; i++) {
+        const r = Math.hypot(poly[i][0], poly[i][1]);
+        if (r > maxExtent) maxExtent = r;
+      }
+      const sub = subdivideE2(poly);
+      if (sub.sub) {
+        hi = createStripVao(sub.pts);
+        hiFactor = 1;
+      }
+    } else {
+      const sub = subdivideH2(poly);
+      let maxZ = sub.maxZ || 1;
+      if (poly.length < 3) {
+        maxZ = 1;
+        for (let i = 0; i < poly.length; i++) {
+          if (poly[i][2] > maxZ) maxZ = poly[i][2];
+        }
+      }
+      maxExtent = 2.0 * maxZ;
+      if (sub.sub) {
+        hi = createStripVao(sub.pts);
+        hiFactor = 2.0 * Math.exp(Math.acosh(Math.max(1, maxZ))) * sub.maxDs;
+      }
     }
-    entry = { collapsed: false, lo, hi, hiFactor };
+    entry = { collapsed: false, lo, hi, hiFactor, maxExtent };
     polyCache.set(poly, entry);
     return entry;
   }
@@ -1107,6 +1558,8 @@ export function createChainGL(overlayCanvas) {
     loInstBuf = new Float32Array(next);
     gl.bindBuffer(gl.ARRAY_BUFFER, instVbo);
     gl.bufferData(gl.ARRAY_BUFFER, instBuf.byteLength, gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, loInstVbo);
+    gl.bufferData(gl.ARRAY_BUFFER, loInstBuf.byteLength, gl.DYNAMIC_DRAW);
   }
 
   function ensureConeCap(count) {
@@ -1127,6 +1580,25 @@ export function createChainGL(overlayCanvas) {
     funnelBuf = new Float32Array(next);
     gl.bindBuffer(gl.ARRAY_BUFFER, funnelVbo);
     gl.bufferData(gl.ARRAY_BUFFER, funnelBuf.byteLength, gl.DYNAMIC_DRAW);
+  }
+
+  function ensureLineCap(count) {
+    const need = count * LINE_FLOATS;
+    if (need <= lineBuf.length) return;
+    let next = lineBuf.length;
+    while (next < need) next *= 2;
+    lineBuf = new Float32Array(next);
+    gl.bindBuffer(gl.ARRAY_BUFFER, lineVbo);
+    gl.bufferData(gl.ARRAY_BUFFER, lineBuf.byteLength, gl.DYNAMIC_DRAW);
+  }
+
+  function ensureFlatCap(floatsNeeded) {
+    if (floatsNeeded <= flatBuf.length) return;
+    let next = flatBuf.length;
+    while (next < floatsNeeded) next *= 2;
+    flatBuf = new Float32Array(next);
+    gl.bindBuffer(gl.ARRAY_BUFFER, flatVbo);
+    gl.bufferData(gl.ARRAY_BUFFER, flatBuf.byteLength, gl.DYNAMIC_DRAW);
   }
 
   function safeHexRgb(hex, fallback) {
@@ -1150,10 +1622,12 @@ export function createChainGL(overlayCanvas) {
   function drawFrame(args) {
     if (!ready || lost) return false;
     const {
-      W, H, dpr, cx, cy, Rpx, ground, edge, dark, ribbon, collar, byF, rims, colors, selC, n,
-      motion = null, cones = null, mark = null, ink = null, funnels = null, orders = null, frames = null, markUnit = null,
+      W, H, dpr, cx, cy, Rpx, scaleE = 1, kind = 'H', ground, edge, dark, ribbon, collar, byF, rims, colors, selC, selK = null, n,
+      motion = null, cones = null, mark = null, ink = null, mirrorInk = null, funnels = null, orders = null, frames = null, markUnit = null,
+      lines = null, segs = null, glides = null, ideal = null,
       chart = 'disc', uhpAngle = 0, lod = 0, drsTier = 0,
     } = args;
+    const isEuclid = kind === 'E';
     const G = resolveChartGeom(chart, W, H, uhpAngle, cx, cy, Rpx);
     const wPx = Math.max(2, Math.round(W * dpr));
     const hPx = Math.max(2, Math.round(H * dpr));
@@ -1166,21 +1640,26 @@ export function createChainGL(overlayCanvas) {
       glCanvas.style.visibility = '';
       active = true;
     }
-    if (lastCollarRef !== collar) {
-      clearPolyCache();
+    if (lastCollarRef !== collar || lastKind !== kind) {
+      recyclePolyCache();
       lastCollarRef = collar;
+      lastKind = kind;
     }
 
     const tierIdx = drsTier >= 2 ? 2 : drsTier >= 1 ? 1 : 0;
-    const travelScale = G.chartId === 1 ? G.S : G.Rpx;
-    const blurCapable = G.chartId === 0 ? !!(flowBlur && flowBlur.isReady()) : !!flowChartP;
-    const useBlur = !!(motion && motion.open > 0 && blurCapable && psuMaxTravel(motion.X, motion.open) * travelScale >= 0.35);
+    const chartScale = isEuclid ? scaleE : (G.chartId === 1 ? G.S : G.Rpx);
+    const useChartBlur = !isEuclid && G.chartId !== 0;
+    const blurCapable = useChartBlur ? !!flowChartP : !!(flowBlur && flowBlur.isReady());
+    const travel = motion && motion.open > 0
+      ? (isEuclid ? eMaxTravelPx(motion.X, motion.open, W, H, G.cx, G.cy, scaleE) : psuMaxTravel(motion.X, motion.open) * chartScale)
+      : 0;
+    const useBlur = !!(motion && motion.open > 0 && blurCapable && travel >= 0.35);
 
     let targetW = wPx;
     let targetH = hPx;
     let sharpDrsSlot = null;
     if (useBlur) {
-      if (G.chartId === 0) {
+      if (!useChartBlur) {
         const sz = flowBlur.beginSharpTier(tierIdx);
         if (sz) { targetW = sz.w; targetH = sz.h; }
         else flowBlur.beginSharp(wPx, hPx);
@@ -1208,10 +1687,11 @@ export function createChainGL(overlayCanvas) {
       gl.clear(gl.COLOR_BUFFER_BIT);
     }
     const fboDpr = dpr * (targetW / wPx);
+    const chartRpx = isEuclid ? scaleE : G.Rpx;
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
 
-    // 1. Ground region (disc / Klein disc / upper half-plane)
+    // 1. Ground region (disc / Klein disc / upper half-plane / Euclidean plane)
     const gRgb = parseHexRgb(ground);
     gl.disable(gl.BLEND);
     gl.useProgram(groundP.prog);
@@ -1219,21 +1699,56 @@ export function createChainGL(overlayCanvas) {
     gl.uniform2f(groundP.u.uSize, W, H);
     gl.uniform2f(groundP.u.uInvPxScale, W / targetW, H / targetH);
     gl.uniform2f(groundP.u.uCenter, G.cx, G.cy);
-    gl.uniform1f(groundP.u.uRpx, G.Rpx);
+    gl.uniform1f(groundP.u.uRpx, chartRpx);
     gl.uniform1f(groundP.u.uDpr, fboDpr);
     gl.uniform3f(groundP.u.uGround, gRgb[0], gRgb[1], gRgb[2]);
-    setChartUniforms(groundP.u, G);
+    setChartUniforms(groundP.u, G, isEuclid);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    // 2. Open funnels (tint + 6 hypercycle curves) under the ribbons, and pack instances once for cuffs on top
+    // 2. Open funnels (hyperbolic) or Euclidean frieze open-band tint under the ribbons
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
     const edgeRgb = parseHexRgb(edge);
     const hiCol = dark ? [1, 214 / 255, 64 / 255, 0.9] : [1, 196 / 255, 0, 0.95];
 
+    if (isEuclid && lines && lines.length) {
+      let openCount = 0;
+      const big = Math.hypot(W, H) / Math.max(1e-6, scaleE) + 4;
+      for (let i = 0; i < lines.length; i++) {
+        const l = lines[i];
+        if (!l.open || !l.p || !l.t) continue;
+        const tx0 = l.t[0], ty0 = l.t[1], nx0 = -ty0, ny0 = tx0;
+        const side = l.p[0] * nx0 + l.p[1] * ny0 >= 0 ? 1 : -1;
+        const ox = side * nx0 * big, oy = side * ny0 * big;
+        const ax = G.cx + scaleE * (l.p[0] - tx0 * big), ay = G.cy - scaleE * (l.p[1] - ty0 * big);
+        const bx = G.cx + scaleE * (l.p[0] + tx0 * big), by = G.cy - scaleE * (l.p[1] + ty0 * big);
+        const cx1 = G.cx + scaleE * (l.p[0] + tx0 * big + ox), cy1 = G.cy - scaleE * (l.p[1] + ty0 * big + oy);
+        const dx1 = G.cx + scaleE * (l.p[0] - tx0 * big + ox), dy1 = G.cy - scaleE * (l.p[1] - ty0 * big + oy);
+        const base = openCount * 12;
+        ensureFlatCap(base + 12);
+        flatBuf[base] = ax; flatBuf[base + 1] = ay;
+        flatBuf[base + 2] = bx; flatBuf[base + 3] = by;
+        flatBuf[base + 4] = cx1; flatBuf[base + 5] = cy1;
+        flatBuf[base + 6] = ax; flatBuf[base + 7] = ay;
+        flatBuf[base + 8] = cx1; flatBuf[base + 9] = cy1;
+        flatBuf[base + 10] = dx1; flatBuf[base + 11] = dy1;
+        openCount++;
+      }
+      if (openCount > 0) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, flatVbo);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, flatBuf.subarray(0, openCount * 12));
+        gl.useProgram(flatP.prog);
+        gl.bindVertexArray(flatVao);
+        gl.uniform2f(flatP.u.uSize, W, H);
+        if (dark) gl.uniform4f(flatP.u.uColor, 90 / 255, 140 / 255, 145 / 255, 0.11);
+        else gl.uniform4f(flatP.u.uColor, 0, 114 / 255, 178 / 255, 0.065);
+        gl.drawArrays(gl.TRIANGLES, 0, openCount * 6);
+      }
+    }
+
     let funnelCount = 0;
-    if (funnels && funnels.length) {
+    if (!isEuclid && funnels && funnels.length) {
       ensureFunnelCap(funnels.length);
       const baseTint = dark ? 0.16 : 0.1;
       const baseLevel = dark ? 0.5 : 0.42;
@@ -1284,7 +1799,7 @@ export function createChainGL(overlayCanvas) {
         gl.uniform2f(funnelP.u.uCenter, G.cx, G.cy);
         gl.uniform1f(funnelP.u.uRpx, G.Rpx);
         gl.uniform1f(funnelP.u.uDpr, fboDpr);
-        setChartUniforms(funnelP.u, G);
+        setChartUniforms(funnelP.u, G, false);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, funnelCount);
       }
     }
@@ -1293,7 +1808,8 @@ export function createChainGL(overlayCanvas) {
     const hasRims = !!(rims && rims.length);
     const cullPxMin = 0.9 + 1.8 * lod;
     const hiPxMin = 1.8 + 2.4 * lod;
-    const isDisc = G.chartId === 0;
+    const isDisc = !isEuclid && G.chartId === 0;
+    const isKlein = !isEuclid && G.chartId === 2;
 
     let rimByF = null;
     if (hasRims) {
@@ -1318,30 +1834,30 @@ export function createChainGL(overlayCanvas) {
         const poly = strands[si];
         const minLen = got.strands && poly && poly.open ? 2 : 3;
         if (!poly || poly.length < minLen) continue;
-        const entry = getPolyEntry(poly);
-        const reach = Number.isFinite(poly.reach) ? poly.reach : got.reach;
-        const cullReach = !poly.open && Number.isFinite(reach) ? 2.0 * Math.exp(reach) : 0;
+        const entry = getPolyEntry(poly, isEuclid);
+        let cullReach = 0;
+        if (!isEuclid) {
+          const reach = Number.isFinite(poly.reach) ? poly.reach : got.reach;
+          cullReach = poly.open ? entry.maxExtent : (Number.isFinite(reach) ? 2.0 * Math.exp(reach) : entry.maxExtent);
+        }
         activeStrands.push({ poly, entry, cullReach });
       }
       if (!activeStrands.length) continue;
 
       const colRgb = parseHexRgb(colors[f]);
       const borderRgb = mixRgb(colRgb, edgeRgb, 0.62);
-      const drawBatchPass = (poly, entry, geom, instCount, minAdd, mulAdd, r, g, b, a, uploadBuf, thin = 0) => {
-        if (uploadBuf) {
-          gl.bindBuffer(gl.ARRAY_BUFFER, instVbo);
-          gl.bufferSubData(gl.ARRAY_BUFFER, 0, uploadBuf);
-        }
+      const drawBatchPass = (poly, entry, geom, instCount, vbo, byteOff, minAdd, mulAdd, r, g, b, a, thin = 0) => {
         const progObj = entry.collapsed ? dotP : ribbonP;
         gl.useProgram(progObj.prog);
-        gl.bindVertexArray(entry.collapsed ? dotVao : geom.vao);
+        if (entry.collapsed) bindDotInstAttrib(vbo, byteOff);
+        else bindInstAttrib(geom, vbo, byteOff);
         gl.uniform2f(progObj.u.uSize, W, H);
         gl.uniform2f(progObj.u.uCenter, G.cx, G.cy);
-        gl.uniform1f(progObj.u.uRpx, G.Rpx);
+        gl.uniform1f(progObj.u.uRpx, chartRpx);
         gl.uniform1f(progObj.u.uDpr, fboDpr);
         gl.uniform1f(progObj.u.uRib2, (poly.rib || ribbon) * 2);
         gl.uniform1f(progObj.u.uWmax, poly.wmax || 11.0);
-        setChartUniforms(progObj.u, G);
+        setChartUniforms(progObj.u, G, isEuclid);
         if (entry.collapsed) {
           gl.uniform3f(progObj.u.uPt, entry.pt[0], entry.pt[1], entry.pt[2]);
         }
@@ -1352,20 +1868,31 @@ export function createChainGL(overlayCanvas) {
         else gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, geom.vertCount, instCount);
       };
 
-      const packForStrand = (sInfo) => {
-        ensureInstCap(totalAt);
-        const { cullReach, entry } = sInfo;
+      const packForStrandAt = (sInfo, loBase, hiBase) => {
+        const { cullReach, entry, poly } = sInfo;
         let hiCount = 0;
         let loCount = 0;
+        const euPad = isEuclid ? scaleE * entry.maxExtent + (poly.wmax || 11) + 4 : 0;
         const packList = (list) => {
           for (let i = 0; i < list.length; i++) {
             const c = list[i];
-            const sm = c.p ? (isDisc ? G.Rpx / (1 + c.p[2]) : scaleMax(G, c.p)) : G.Rpx;
-            if (cullReach > 0 && c.p && cullReach * sm < cullPxMin) continue;
-            const useHi = !!(entry.hi && (!c.p || entry.hiFactor * sm >= hiPxMin));
+            let useHi;
+            if (isEuclid) {
+              if (c.p) {
+                const px = G.cx + scaleE * c.p[0];
+                const py = G.cy - scaleE * c.p[1];
+                if (px + euPad < 0 || px - euPad > W || py + euPad < 0 || py - euPad > H) continue;
+              }
+              useHi = !!(entry.hi && scaleE >= 10);
+            } else {
+              const sm = c.p ? (isDisc ? G.Rpx / (1 + c.p[2]) : scaleMax(G, c.p)) : G.Rpx;
+              if (cullReach > 0 && c.p && cullReach * sm < cullPxMin) continue;
+              const sLod = isKlein && c.p ? G.Rpx / (c.p[2] * Math.sqrt(Math.max(1, c.p[2]))) : sm;
+              useHi = !!(entry.hi && (!c.p || entry.hiFactor * sLod >= hiPxMin));
+            }
             const T = c.T;
             const buf = useHi ? instBuf : loInstBuf;
-            const o = (useHi ? hiCount++ : loCount++) * 9;
+            const o = useHi ? (hiBase + hiCount++) * 9 : (loBase + loCount++) * 9;
             buf[o] = T[0]; buf[o + 1] = T[3]; buf[o + 2] = T[6];
             buf[o + 3] = T[1]; buf[o + 4] = T[4]; buf[o + 5] = T[7];
             buf[o + 6] = T[2]; buf[o + 7] = T[5]; buf[o + 8] = T[8];
@@ -1380,7 +1907,7 @@ export function createChainGL(overlayCanvas) {
         const runPass = (minAdd, mulAdd, r, g, b, a, thin = 0) => {
           for (let bi = 0; bi < batches.length; bi++) {
             const bInfo = batches[bi];
-            drawBatchPass(bInfo.poly, bInfo.entry, bInfo.geom, bInfo.instCount, minAdd, mulAdd, r, g, b, a, bInfo.uploadBuf, thin);
+            drawBatchPass(bInfo.poly, bInfo.entry, bInfo.geom, bInfo.instCount, bInfo.vbo, bInfo.byteOff, minAdd, mulAdd, r, g, b, a, thin);
           }
         };
         if (selC.has(f)) runPass(4.0, 0.9, hiCol[0], hiCol[1], hiCol[2], hiCol[3]);
@@ -1389,43 +1916,60 @@ export function createChainGL(overlayCanvas) {
       };
 
       if (activeStrands.length === 1) {
+        ensureInstCap(totalAt);
         const s0 = activeStrands[0];
-        const { hiCount, loCount } = packForStrand(s0);
+        const { hiCount, loCount } = packForStrandAt(s0, 0, 0);
         if (!hiCount && !loCount) continue;
-        if (hiCount && !loCount) {
+        const batches = [];
+        if (loCount) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, loInstVbo);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, loInstBuf.subarray(0, loCount * 9));
+          batches.push({ poly: s0.poly, entry: s0.entry, geom: s0.entry.lo, instCount: loCount, vbo: loInstVbo, byteOff: 0 });
+        }
+        if (hiCount) {
           gl.bindBuffer(gl.ARRAY_BUFFER, instVbo);
           gl.bufferSubData(gl.ARRAY_BUFFER, 0, instBuf.subarray(0, hiCount * 9));
-          drawColorPasses([{ poly: s0.poly, entry: s0.entry, geom: s0.entry.hi, instCount: hiCount, uploadBuf: null }]);
-        } else if (loCount && !hiCount) {
-          gl.bindBuffer(gl.ARRAY_BUFFER, instVbo);
-          gl.bufferSubData(gl.ARRAY_BUFFER, 0, loInstBuf.subarray(0, loCount * 9));
-          drawColorPasses([{ poly: s0.poly, entry: s0.entry, geom: s0.entry.lo, instCount: loCount, uploadBuf: null }]);
-        } else {
-          drawColorPasses([
-            { poly: s0.poly, entry: s0.entry, geom: s0.entry.lo, instCount: loCount, uploadBuf: loInstBuf.subarray(0, loCount * 9) },
-            { poly: s0.poly, entry: s0.entry, geom: s0.entry.hi, instCount: hiCount, uploadBuf: instBuf.subarray(0, hiCount * 9) },
-          ]);
+          batches.push({ poly: s0.poly, entry: s0.entry, geom: s0.entry.hi, instCount: hiCount, vbo: instVbo, byteOff: 0 });
         }
+        drawColorPasses(batches);
       } else {
+        ensureInstCap(activeStrands.length * totalAt);
         const loBatches = [];
         const hiBatches = [];
+        let loTotal = 0;
+        let hiTotal = 0;
         for (let si = 0; si < activeStrands.length; si++) {
           const sInfo = activeStrands[si];
-          const { hiCount, loCount } = packForStrand(sInfo);
-          if (loCount) loBatches.push({ poly: sInfo.poly, entry: sInfo.entry, geom: sInfo.entry.lo, instCount: loCount, uploadBuf: loInstBuf.slice(0, loCount * 9) });
-          if (hiCount) hiBatches.push({ poly: sInfo.poly, entry: sInfo.entry, geom: sInfo.entry.hi, instCount: hiCount, uploadBuf: instBuf.slice(0, hiCount * 9) });
+          const loBase = loTotal;
+          const hiBase = hiTotal;
+          const { hiCount, loCount } = packForStrandAt(sInfo, loBase, hiBase);
+          if (loCount) {
+            loBatches.push({ poly: sInfo.poly, entry: sInfo.entry, geom: sInfo.entry.lo, instCount: loCount, vbo: loInstVbo, byteOff: loBase * 36 });
+            loTotal += loCount;
+          }
+          if (hiCount) {
+            hiBatches.push({ poly: sInfo.poly, entry: sInfo.entry, geom: sInfo.entry.hi, instCount: hiCount, vbo: instVbo, byteOff: hiBase * 36 });
+            hiTotal += hiCount;
+          }
         }
-        const batches = loBatches.concat(hiBatches);
-        if (!batches.length) continue;
-        drawColorPasses(batches);
+        if (!loTotal && !hiTotal) continue;
+        if (loTotal) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, loInstVbo);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, loInstBuf.subarray(0, loTotal * 9));
+        }
+        if (hiTotal) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, instVbo);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, instBuf.subarray(0, hiTotal * 9));
+        }
+        drawColorPasses(loBatches.concat(hiBatches));
       }
     }
 
-    // 4. During flow blur, render cone-point dots/marks into sharpFbo so they blur along the exact same hyperbolic flow
+    // 4. During flow blur, render cone-point dots/marks into sharpFbo so they blur along the exact same flow
     // (at rest, disc.js draws them on the 2D overlay identically as before).
+    const inkRgb = safeHexRgb(ink, dark ? [0.91, 0.91, 0.93] : [0.133, 0.133, 0.165]);
     lastDrewCones = false;
     if (useBlur && cones && cones.length) {
-      const inkRgb = safeHexRgb(ink, dark ? [0.91, 0.91, 0.93] : [0.133, 0.133, 0.165]);
       ensureConeCap(cones.length);
       let count = 0;
       const bigList = [];
@@ -1434,7 +1978,9 @@ export function createChainGL(overlayCanvas) {
         const nn = orders ? orders[c.f] : 0;
         if (!marked(nn) || r < 1.6 || !c.T) { coneBuf[o + 12] = 0; coneBuf[o + 13] = 0; return; }
         coneBuf[o + 12] = nn;
-        coneBuf[o + 13] = markAngleChart(G.chart, G.uhpAngle, c.T, c.corner ? null : frames && frames[c.f], c.p);
+        coneBuf[o + 13] = isEuclid
+          ? markAngle(false, c.T, c.corner ? null : frames && frames[c.f], c.p)
+          : markAngleChart(G.chart, G.uhpAngle, c.T, c.corner ? null : frames && frames[c.f], c.p);
       };
       for (let i = 0; i < cones.length; i++) {
         const c = cones[i];
@@ -1442,12 +1988,18 @@ export function createChainGL(overlayCanvas) {
         if (c.corner && !(orders && marked(orders[c.f]))) continue;
         if (mark && mark.has(c.f)) { bigList.push(c); continue; }
         let px, py, k;
-        if (isDisc) {
+        if (isEuclid) {
+          k = scaleE;
+          px = G.cx + k * c.p[0];
+          py = G.cy - k * c.p[1];
+          if (px < -20 || px > W + 20 || py < -20 || py > H + 20) continue;
+        } else if (isDisc) {
           k = G.Rpx / (1 + c.p[2]);
           px = G.cx + k * c.p[0];
           py = G.cy - k * c.p[1];
         } else {
-          [px, py, k] = project(G, c.p);
+          projectInto(G, c.p, _p3);
+          px = _p3[0]; py = _p3[1]; k = _p3[2];
         }
         const r = markRadius(k, (markUnit && markUnit[c.f]) || MARK_UNIT);
         if (r < coneMinR) continue;
@@ -1464,12 +2016,18 @@ export function createChainGL(overlayCanvas) {
       for (let i = 0; i < bigList.length; i++) {
         const c = bigList[i];
         let px, py, k;
-        if (isDisc) {
+        if (isEuclid) {
+          k = scaleE;
+          px = G.cx + k * c.p[0];
+          py = G.cy - k * c.p[1];
+          if (px < -20 || px > W + 20 || py < -20 || py > H + 20) continue;
+        } else if (isDisc) {
           k = G.Rpx / (1 + c.p[2]);
           px = G.cx + k * c.p[0];
           py = G.cy - k * c.p[1];
         } else {
-          [px, py, k] = project(G, c.p);
+          projectInto(G, c.p, _p3);
+          px = _p3[0]; py = _p3[1]; k = _p3[2];
         }
         const r2 = Math.max(1.6, Math.min(8.5, 1.3 * ((markUnit && markUnit[c.f]) || MARK_UNIT) * k));
         const fc = safeHexRgb(colors[c.f], inkRgb);
@@ -1490,9 +2048,10 @@ export function createChainGL(overlayCanvas) {
         gl.bindVertexArray(coneVao);
         gl.uniform2f(coneP.u.uSize, W, H);
         gl.uniform2f(coneP.u.uCenter, G.cx, G.cy);
-        gl.uniform1f(coneP.u.uRpx, G.Rpx);
+        gl.uniform1f(coneP.u.uRpx, chartRpx);
         gl.uniform1f(coneP.u.uDpr, fboDpr);
-        setChartUniforms(coneP.u, G);
+        if (coneP.u.uClipRim) gl.uniform1f(coneP.u.uClipRim, 1.0);
+        setChartUniforms(coneP.u, G, isEuclid);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
       }
       lastDrewCones = true;
@@ -1506,21 +2065,280 @@ export function createChainGL(overlayCanvas) {
       gl.uniform2f(funnelCuffP.u.uCenter, G.cx, G.cy);
       gl.uniform1f(funnelCuffP.u.uRpx, G.Rpx);
       gl.uniform1f(funnelCuffP.u.uDpr, fboDpr);
-      setChartUniforms(funnelCuffP.u, G);
+      setChartUniforms(funnelCuffP.u, G, false);
       gl.uniform4f(funnelCuffP.u.uHiCol, hiCol[0], hiCol[1], hiCol[2], hiCol[3]);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, funnelCount);
     }
 
+    // 6. Analytic geodesic lines (mirrors, crosscaps, arcs, Euclidean glides/open), crown segments (smooth tip fade),
+    // and ideal cusp dots rendered directly into sharpFbo before flow blur (and at rest, skipping #c2 overlay work).
+    let lineCount = 0;
+    const pushLineInst = (n0, n1, n2, halfW, ax, ay, bx, by, col, dashOn, dashOff, isSeg, clipRim, tip0 = null, tip1 = null) => {
+      ensureLineCap(lineCount + 1);
+      const o = lineCount * LINE_FLOATS;
+      lineBuf[o] = n0; lineBuf[o + 1] = n1; lineBuf[o + 2] = n2; lineBuf[o + 3] = halfW;
+      lineBuf[o + 4] = ax; lineBuf[o + 5] = ay; lineBuf[o + 6] = bx; lineBuf[o + 7] = by;
+      lineBuf[o + 8] = col[0]; lineBuf[o + 9] = col[1]; lineBuf[o + 10] = col[2]; lineBuf[o + 11] = col[3];
+      lineBuf[o + 12] = dashOn; lineBuf[o + 13] = dashOff; lineBuf[o + 14] = isSeg; lineBuf[o + 15] = clipRim;
+      if (tip0 && tip0.r1 > 0) {
+        const r0sq = tip0.r0 * tip0.r0;
+        const r1sq = tip0.r1 * tip0.r1;
+        lineBuf[o + 16] = tip0.x; lineBuf[o + 17] = tip0.y; lineBuf[o + 18] = r0sq; lineBuf[o + 19] = 1 / Math.max(1e-5, r1sq - r0sq);
+        lineBuf[o + 24] = tip0.least;
+      } else {
+        lineBuf[o + 16] = 0; lineBuf[o + 17] = 0; lineBuf[o + 18] = 0; lineBuf[o + 19] = 0;
+        lineBuf[o + 24] = 1;
+      }
+      if (tip1 && tip1.r1 > 0) {
+        const r0sq = tip1.r0 * tip1.r0;
+        const r1sq = tip1.r1 * tip1.r1;
+        lineBuf[o + 20] = tip1.x; lineBuf[o + 21] = tip1.y; lineBuf[o + 22] = r0sq; lineBuf[o + 23] = 1 / Math.max(1e-5, r1sq - r0sq);
+        lineBuf[o + 25] = tip1.least;
+      } else {
+        lineBuf[o + 20] = 0; lineBuf[o + 21] = 0; lineBuf[o + 22] = 0; lineBuf[o + 23] = 0;
+        lineBuf[o + 25] = 1;
+      }
+      lineCount++;
+    };
+
+    const mInkDefault = dark ? [210 / 255, 222 / 255, 232 / 255, 0.8] : [70 / 255, 84 / 255, 104 / 255, 0.75];
+    const mirrorCol = parseCssColor(mirrorInk, mInkDefault);
+
+    if (isEuclid) {
+      const big = Math.hypot(W, H) / Math.max(1e-6, scaleE) + 2;
+      const halfDiag = 0.5 * Math.hypot(W, H) + 20;
+      const midX = 0.5 * W, midY = 0.5 * H;
+      const openColE = dark ? [130 / 255, 190 / 255, 210 / 255, 0.48] : [0, 114 / 255, 178 / 255, 0.38];
+      const crossColE = dark ? [235 / 255, 196 / 255, 136 / 255, 0.72] : [130 / 255, 78 / 255, 38 / 255, 0.62];
+      const pushInfE = (l, halfW, col, dashOn, dashOff) => {
+        const px0 = G.cx + scaleE * l.p[0], py0 = G.cy - scaleE * l.p[1];
+        const tl = Math.hypot(l.t[0], l.t[1]) || 1;
+        const tx = l.t[0] / tl, ty = -l.t[1] / tl;
+        if (Math.abs((px0 - midX) * (-ty) + (py0 - midY) * tx) > halfDiag) return;
+        const dx = scaleE * l.t[0] * big, dy = -scaleE * l.t[1] * big;
+        pushLineInst(0, 0, 0, halfW, px0 - dx, py0 - dy, px0 + dx, py0 + dy, col, dashOn, dashOff, 1, 0);
+      };
+      if (lines && lines.length) {
+        for (let i = 0; i < lines.length; i++) {
+          const l = lines[i];
+          if (!l.p || !l.t) continue;
+          if (l.mirror) pushInfE(l, 0.65, mirrorCol, 0, 0);
+          else if (l.cross) pushInfE(l, 0.625, crossColE, 7, 5);
+          else if (l.open) pushInfE(l, 0.525, openColE, 4, 5);
+        }
+      }
+      if (segs && segs.length) {
+        for (let i = 0; i < segs.length; i++) {
+          const seg = segs[i];
+          if (Array.isArray(seg) && seg.length >= 2) {
+            const ax = G.cx + scaleE * seg[0][0], ay = G.cy - scaleE * seg[0][1];
+            const bx = G.cx + scaleE * seg[1][0], by = G.cy - scaleE * seg[1][1];
+            pushLineInst(0, 0, 0, 0.65, ax, ay, bx, by, mirrorCol, 0, 0, 1, 0);
+          }
+        }
+      }
+      if (glides && glides.length) {
+        for (let i = 0; i < glides.length; i++) {
+          const g = glides[i];
+          if (g && g.p && g.t) pushInfE(g, 0.625, crossColE, 7, 5);
+        }
+      }
+    } else {
+      const isUhp = G.chartId === 1;
+      const crossColH = dark ? [235 / 255, 196 / 255, 136 / 255, 0.78] : [130 / 255, 78 / 255, 38 / 255, 0.70];
+      const arcColH = dark ? [190 / 255, 206 / 255, 214 / 255, 0.48] : [60 / 255, 76 / 255, 92 / 255, 0.42];
+      const vTopUhp = (G.y0 + 8) / G.S;
+      const emitHypLine = (rawN, halfW, col, dashOn, dashOff) => {
+        let n0 = rawN[0], n1 = rawN[1], n2 = rawN[2];
+        const nn = Math.sqrt(n0 * n0 + n1 * n1 - n2 * n2);
+        if (!(nn > 1e-9)) return;
+        n0 /= nn; n1 /= nn; n2 /= nn;
+        if (isUhp) {
+          const rx = G.cosA * n0 - G.sinA * n1;
+          const ry = G.sinA * n0 + G.cosA * n1;
+          n0 = rx; n1 = ry;
+          const a = n2 - n1, b = n2 + n1;
+          if (Math.abs(a) <= 1e-4) {
+            if (Math.abs(n0) < 1e-6) return;
+            const sg = n0 >= 0 ? 1 : -1;
+            const uhpX = (v) => G.cx + G.S * ((b + a * v * v) / (n0 + sg * Math.sqrt(Math.max(0, 1 - a * a * v * v))));
+            pushLineInst(n0, n1, n2, halfW, uhpX(0), G.y0, uhpX(vTopUhp), G.y0 - G.S * vTopUhp, col, dashOn, dashOff, 0, 1);
+            return;
+          }
+          const sx = G.cx + G.S * (n0 / a), rPx = G.S / Math.abs(a);
+          if (sx + rPx < -10 || sx - rPx > W + 10 || rPx < 0.4) return;
+          pushLineInst(n0, n1, n2, halfW, sx + rPx, G.y0, sx - rPx, G.y0, col, dashOn, dashOff, 0, 1);
+          return;
+        }
+        if (isKlein) {
+          const h = Math.hypot(n0, n1);
+          if (!(h > 1e-9)) return;
+          const phi = Math.atan2(n1, n0), al = Math.acos(Math.max(-1, Math.min(1, n2 / h)));
+          pushLineInst(
+            n0, n1, n2, halfW,
+            G.cx + G.Rpx * Math.cos(phi + al), G.cy - G.Rpx * Math.sin(phi + al),
+            G.cx + G.Rpx * Math.cos(phi - al), G.cy - G.Rpx * Math.sin(phi - al),
+            col, dashOn, dashOff, 0, 1,
+          );
+          return;
+        }
+        const L = discLine([n0, n1, n2], G.cx, G.cy, G.Rpx);
+        if (!L) return;
+        pushLineInst(n0, n1, n2, halfW, L.ax, L.ay, L.bx, L.by, col, dashOn, dashOff, 0, 1);
+      };
+
+      if (lines && lines.length) {
+        const selList = [];
+        for (let i = 0; i < lines.length; i++) {
+          const l = lines[i];
+          if (l.mirror) {
+            if (selK && selK.has(l.c)) selList.push(l);
+            else emitHypLine(l.n, 0.65, mirrorCol, 0, 0);
+          } else if (l.cross) {
+            if (selK && selK.has(l.c)) selList.push(l);
+            else emitHypLine(l.n, 0.65, crossColH, 7, 5);
+          } else if (l.arc) {
+            emitHypLine(l.n, 0.525, arcColH, 3, 5);
+          }
+        }
+        for (let i = 0; i < selList.length; i++) {
+          const l = selList[i];
+          emitHypLine(l.n, 3.0, hiCol, 0, 0);
+          emitHypLine(l.n, 0.65, mirrorCol, 0, 0);
+        }
+      }
+
+      if (segs && segs.length) {
+        const FADE_LO = 1, FADE_HI = 3.2, SMALL = 4, FADE_LEVELS = 8;
+        const FADE_SCALE = Math.sqrt(FADE_LO / FADE_HI);
+        const makeTip = (T) => {
+          if (!T) return null;
+          const pt = projectIdeal(G, T);
+          if (pt.atInf) return { atInf: true, r1: 0 };
+          const r1 = !isUhp && !isKlein ? Math.sqrt((4 * G.Rpx * FADE_HI) / T[2]) : Math.sqrt(4 * pt.rad * FADE_HI);
+          if (!(r1 > SMALL)) return { atInf: false, r1: 0 };
+          const least = r1 >= 2 * SMALL ? 0 : Math.round(FADE_LEVELS * (2 - r1 / SMALL)) / FADE_LEVELS;
+          return { atInf: false, x: pt.x, y: pt.y, r0: r1 * FADE_SCALE, r1, least };
+        };
+        for (let i = 0; i < segs.length; i++) {
+          const seg = segs[i];
+          const a = seg[0], b = seg[1], spread = seg[2], tips = seg[3];
+          const tip0 = tips && tips.length > 0 ? makeTip(tips[0]) : null;
+          const tip1 = tips && tips.length > 1 ? makeTip(tips[1]) : null;
+          const hasAtInf = isUhp && ((tip0 && tip0.atInf) || (tip1 && tip1.atInf));
+          if (!hasAtInf && spread !== undefined && 4 * chartScale * spread <= FADE_LO) continue;
+          let n0 = a[1] * b[2] - a[2] * b[1];
+          let n1 = a[2] * b[0] - a[0] * b[2];
+          let n2 = -(a[0] * b[1] - a[1] * b[0]);
+          const nn = Math.sqrt(n0 * n0 + n1 * n1 - n2 * n2);
+          if (!(nn > 0)) continue;
+          n0 /= nn; n1 /= nn; n2 /= nn;
+          if (isUhp) {
+            const rx = G.cosA * n0 - G.sinA * n1;
+            const ry = G.sinA * n0 + G.cosA * n1;
+            n0 = rx; n1 = ry;
+          }
+          projectInto(G, a, _pA);
+          projectInto(G, b, _pB);
+          let ax = _pA[0], ay = _pA[1], bx = _pB[0], by = _pB[1];
+          if (!Number.isFinite(ax + ay + bx + by)) continue;
+          if (isUhp && Math.abs(n2 - n1) <= 1e-4 && (ay < -2000 || by < -2000)) {
+            if (ay < -20 && by < -20) continue;
+            if (ay < -20) {
+              const t = (-20 - by) / (ay - by);
+              ax = bx + t * (ax - bx); ay = -20;
+            } else if (by < -20) {
+              const t = (-20 - ay) / (by - ay);
+              bx = ax + t * (bx - ax); by = -20;
+            }
+          }
+          pushLineInst(n0, n1, n2, 0.65, ax, ay, bx, by, mirrorCol, 0, 0, 1, 1, tip0, tip1);
+        }
+      }
+    }
+
+    if (lineCount > 0) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, lineVbo);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, lineBuf.subarray(0, lineCount * LINE_FLOATS));
+      gl.useProgram(lineP.prog);
+      gl.bindVertexArray(lineVao);
+      gl.uniform2f(lineP.u.uSize, W, H);
+      gl.uniform2f(lineP.u.uCenter, G.cx, G.cy);
+      gl.uniform1f(lineP.u.uRpx, chartRpx);
+      gl.uniform1f(lineP.u.uDpr, fboDpr);
+      setChartUniforms(lineP.u, G, isEuclid);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, lineCount);
+    }
+
+    if (!isEuclid && ideal && ideal.length) {
+      const isUhp = G.chartId === 1;
+      const hiCuspCol = dark ? [1, 214 / 255, 64 / 255, 0.95] : [1, 196 / 255, 0, 0.98];
+      let hiCount = 0;
+      const inkItems = [];
+      for (let i = 0; i < ideal.length; i++) {
+        const c = ideal[i];
+        const pt = projectIdeal(G, c.X);
+        if (pt.atInf || pt.rad < 2.5) continue;
+        if (isUhp && (pt.x < -10 || pt.x > W + 10)) continue;
+        const r = Math.max(1.3, Math.min(3.6, 0.2 * pt.rad));
+        const on = selC.has(c.f);
+        if (on) hiCount++;
+        inkItems.push(pt.x, pt.y, r, on ? 1 : 0);
+      }
+      const totalDots = hiCount + (inkItems.length >> 2);
+      if (totalDots > 0) {
+        ensureConeCap(totalDots);
+        let cnt = 0;
+        if (hiCount > 0) {
+          for (let i = 0; i < inkItems.length; i += 4) {
+            if (!inkItems[i + 3]) continue;
+            const o = cnt * CONE_FLOATS;
+            coneBuf[o] = inkItems[i]; coneBuf[o + 1] = inkItems[i + 1];
+            coneBuf[o + 2] = inkItems[i + 2] + 2.6; coneBuf[o + 3] = 0;
+            coneBuf[o + 4] = hiCuspCol[0]; coneBuf[o + 5] = hiCuspCol[1]; coneBuf[o + 6] = hiCuspCol[2]; coneBuf[o + 7] = hiCuspCol[3];
+            coneBuf[o + 8] = 0; coneBuf[o + 9] = 0; coneBuf[o + 10] = 0; coneBuf[o + 11] = 0;
+            coneBuf[o + 12] = 0; coneBuf[o + 13] = 0;
+            cnt++;
+          }
+        }
+        for (let i = 0; i < inkItems.length; i += 4) {
+          const o = cnt * CONE_FLOATS;
+          coneBuf[o] = inkItems[i]; coneBuf[o + 1] = inkItems[i + 1];
+          coneBuf[o + 2] = inkItems[i + 2]; coneBuf[o + 3] = 0;
+          coneBuf[o + 4] = inkRgb[0]; coneBuf[o + 5] = inkRgb[1]; coneBuf[o + 6] = inkRgb[2]; coneBuf[o + 7] = 1;
+          coneBuf[o + 8] = 0; coneBuf[o + 9] = 0; coneBuf[o + 10] = 0; coneBuf[o + 11] = 0;
+          coneBuf[o + 12] = 0; coneBuf[o + 13] = 0;
+          cnt++;
+        }
+        gl.bindBuffer(gl.ARRAY_BUFFER, coneVbo);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, coneBuf.subarray(0, cnt * CONE_FLOATS));
+        gl.useProgram(coneP.prog);
+        gl.bindVertexArray(coneVao);
+        gl.uniform2f(coneP.u.uSize, W, H);
+        gl.uniform2f(coneP.u.uCenter, G.cx, G.cy);
+        gl.uniform1f(coneP.u.uRpx, chartRpx);
+        gl.uniform1f(coneP.u.uDpr, fboDpr);
+        if (coneP.u.uClipRim) gl.uniform1f(coneP.u.uClipRim, 0.0);
+        setChartUniforms(coneP.u, G, false);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, cnt);
+      }
+    }
+
+    lastDrewLines = true;
+    lastDrewSegs = true;
+    lastDrewIdeal = !isEuclid;
+    lastDrewOverlay = true;
+
     if (useBlur) {
       let info;
-      if (G.chartId === 0) {
+      if (!useChartBlur) {
         info = flowBlur.applyBlur({
-          kind: 'H',
+          kind: isEuclid ? 'E' : 'H',
           gW: W,
           gH: H,
           cxL: G.cx,
           cyL: G.cy,
-          scalePx: G.Rpx,
+          scalePx: chartRpx,
           dstW: wPx,
           dstH: hPx,
           motion,
@@ -1565,6 +2383,10 @@ export function createChainGL(overlayCanvas) {
       lastBlurTaps = 0;
       lastBlurPasses = 0;
       lastDrewCones = false;
+      lastDrewLines = false;
+      lastDrewSegs = false;
+      lastDrewIdeal = false;
+      lastDrewOverlay = false;
       lastDrsScale = 1.0;
       return false;
     }
@@ -1577,6 +2399,10 @@ export function createChainGL(overlayCanvas) {
       lastBlurTaps = 0;
       lastBlurPasses = 0;
       lastDrewCones = false;
+      lastDrewLines = false;
+      lastDrewSegs = false;
+      lastDrewIdeal = false;
+      lastDrewOverlay = false;
       lastDrsScale = 1.0;
       return false;
     }
@@ -1598,6 +2424,10 @@ export function createChainGL(overlayCanvas) {
         lastBlurTaps = 0;
         lastBlurPasses = 0;
         lastDrewCones = false;
+        lastDrewLines = false;
+        lastDrewSegs = false;
+        lastDrewIdeal = false;
+        lastDrewOverlay = false;
         lastDrsScale = 1.0;
         return false;
       }
@@ -1608,6 +2438,10 @@ export function createChainGL(overlayCanvas) {
         lastBlurTaps = 0;
         lastBlurPasses = 0;
         lastDrewCones = false;
+        lastDrewLines = false;
+        lastDrewSegs = false;
+        lastDrewIdeal = false;
+        lastDrewOverlay = false;
         lastDrsScale = 1.0;
         return false;
       }
@@ -1629,6 +2463,10 @@ export function createChainGL(overlayCanvas) {
     lastBlurJitter = !!(info && info.jitter);
     lastBlurTaps = info && info.taps ? info.taps : (motion.taps || 12);
     lastDrewCones = true;
+    lastDrewLines = false;
+    lastDrewSegs = false;
+    lastDrewIdeal = false;
+    lastDrewOverlay = false;
     lastDrsScale = patScale;
     lastPxPerCss = sourceCanvas.width / Math.max(1, W);
     return true;
@@ -1638,7 +2476,19 @@ export function createChainGL(overlayCanvas) {
     canvas: glCanvas,
     isReady: () => ready && !lost,
     isActive: () => active,
-    blurInfo: () => ({ blurActive: lastBlurActive, blurTaps: lastBlurTaps, blurPasses: lastBlurPasses, blurJitter: lastBlurActive && lastBlurPasses === 1 && lastBlurJitter, drewCones: lastDrewCones, drsScale: lastDrsScale, pxPerCss: lastPxPerCss }),
+    blurInfo: () => ({
+      blurActive: lastBlurActive,
+      blurTaps: lastBlurTaps,
+      blurPasses: lastBlurPasses,
+      blurJitter: lastBlurActive && lastBlurPasses === 1 && lastBlurJitter,
+      drewCones: lastDrewCones,
+      drewLines: lastDrewLines,
+      drewSegs: lastDrewSegs,
+      drewIdeal: lastDrewIdeal,
+      drewOverlay: lastDrewOverlay,
+      drsScale: lastDrsScale,
+      pxPerCss: lastPxPerCss,
+    }),
     setVisible(on) {
       const want = !!on;
       if (!want) {
@@ -1647,6 +2497,10 @@ export function createChainGL(overlayCanvas) {
         lastBlurTaps = 0;
         lastBlurPasses = 0;
         lastDrewCones = false;
+        lastDrewLines = false;
+        lastDrewSegs = false;
+        lastDrewIdeal = false;
+        lastDrewOverlay = false;
         lastDrsScale = 1.0;
       }
       if (active === want) return;

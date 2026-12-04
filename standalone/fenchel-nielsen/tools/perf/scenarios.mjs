@@ -1,4 +1,4 @@
-// scenarios.mjs — Declarative catalog of 33 representative Fenchel–Nielsen benchmarks (+2 native rate)
+// scenarios.mjs — Declarative catalog of 36 representative Fenchel–Nielsen benchmarks (+2 native rate)
 // across 5 functional categories plus optional rate=native comparisons.
 //
 // Each scenario targets ~2.5–3.5 s of active motion (~120–180 paced 60 Hz frames) using real
@@ -219,6 +219,45 @@ export const BASE_SCENARIOS = [
     tab: 'pattern',
     dec: 0,
     hash: 'k=234567',
+    gesture: { kind: 'fling', target: 'pattern', swipes: DISC_FLINGS },
+  },
+  {
+    id: 'disc-3333-kagome-fling',
+    catId: 'disc',
+    category: 'Poincaré Disc',
+    label: '3333 Kagome fling',
+    sig: '3333',
+    chart: 'disc',
+    print: 'kagome',
+    tab: 'pattern',
+    dec: 0,
+    hash: 'k=3333&print=kagome',
+    gesture: { kind: 'fling', target: 'pattern', swipes: DISC_FLINGS },
+  },
+  {
+    id: 'disc-3333-fluid-draw',
+    catId: 'disc',
+    category: 'Poincaré Disc',
+    label: '3333 WebGL2 Fluid stroke & evolve',
+    sig: '3333',
+    chart: 'disc',
+    print: 'fluid',
+    tab: 'pattern',
+    dec: 0,
+    hash: 'k=3333&print=fluid',
+    gesture: { kind: 'fling', target: 'pattern', swipes: DISC_FLINGS },
+  },
+  {
+    id: 'sphere-532-fling',
+    catId: 'disc',
+    category: 'Poincaré Disc',
+    label: '*532 Spherical orbifold fling',
+    sig: '*532',
+    chart: 'sphere',
+    print: 'chain',
+    tab: 'pattern',
+    dec: 0,
+    hash: 'k=*532',
     gesture: { kind: 'fling', target: 'pattern', swipes: DISC_FLINGS },
   },
 

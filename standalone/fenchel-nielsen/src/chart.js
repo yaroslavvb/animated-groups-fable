@@ -127,22 +127,38 @@ export function chartGeom(chart, W, H, uhpAngle = 0) {
 }
 
 /**
- * Project a hyperboloid point p to [sx, sy, k] (CSS pixels, plus conformal/area screen scale k).
+ * Project a hyperboloid point p into an existing [sx, sy, k] array `out` (zero-allocation hot path).
  */
-export function project(G, p) {
+export function projectInto(G, p, out) {
   if (G.chartId === 1) {
     const rx = G.cosA * p[0] - G.sinA * p[1];
     const ry = G.sinA * p[0] + G.cosA * p[1];
     const k = G.S / Math.max(1e-9, p[2] - ry);
-    return [G.cx + k * rx, G.y0 - k, k];
+    out[0] = G.cx + k * rx;
+    out[1] = G.y0 - k;
+    out[2] = k;
+    return out;
   }
   if (G.chartId === 2) {
     const z = Math.max(1, p[2]);
     const invZ = 1 / z;
-    return [G.cx + G.Rpx * p[0] * invZ, G.cy - G.Rpx * p[1] * invZ, (G.Rpx * invZ) / Math.sqrt(z)];
+    out[0] = G.cx + G.Rpx * p[0] * invZ;
+    out[1] = G.cy - G.Rpx * p[1] * invZ;
+    out[2] = (G.Rpx * invZ) / Math.sqrt(z);
+    return out;
   }
   const k = G.Rpx / (1 + p[2]);
-  return [G.cx + k * p[0], G.cy - k * p[1], k];
+  out[0] = G.cx + k * p[0];
+  out[1] = G.cy - k * p[1];
+  out[2] = k;
+  return out;
+}
+
+/**
+ * Project a hyperboloid point p to [sx, sy, k] (CSS pixels, plus conformal/area screen scale k).
+ */
+export function project(G, p) {
+  return projectInto(G, p, [0, 0, 0]);
 }
 
 /**

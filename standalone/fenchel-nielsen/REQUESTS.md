@@ -813,3 +813,23 @@ that a mirror and an end of a handle play nothing; the direction (the shortest c
 of a unit a second); the button's place beside the round arrow; a way up of its own only for `2q∞`.
 
 **Not tried:** a real iPad or phone; Safari's engine.
+
+## Fri 4 Dec 2026, about 08:50, in the session, with a picture of commas on a flat pattern
+
+> The commas look slightly unpleasant, I can see angles, find a way to make it smoother
+
+(The picture: twelve pinwheels of two commas on a dark ground, in four colours; the round of every head is drawn
+with six straight sides.)
+
+**Built** (README, "The commas drawn round"). A comma 16 px large or more is drawn as a curve: from the middle of
+each side of its outline to the middle of the next, bent towards the corner between them. The head is a circle to
+one part in a thousand; the tail's tip stays a point. That holds wherever the page draws the commas itself: flat
+patterns, a globe, surfaces with a cusp or a funnel, the half-plane and Klein's disc. (The pane that draws `3333`
+and its like was round already.) Smaller copies keep their straight sides, where no corner can be seen.
+
+It costs no speed: two other curves were tried and measured first, and cost up to half as much again; the one
+built leads the curve by 19 of a comma's 31 points, and the picture paints as fast as it did (flat `2222`: 1.8 ms
+a frame against 1.4 to 1.6; `237` in Klein's disc: 6.8 against 6.6 to 6.7, on the mini).
+
+His to judge: the look on his own screens; 16 px as the size under which a comma keeps its straight sides.
+**Not tried:** a real iPad or phone; Safari's engine.

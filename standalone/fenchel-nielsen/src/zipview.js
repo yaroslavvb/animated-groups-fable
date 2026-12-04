@@ -70,10 +70,12 @@ export function stepsOf(patch) {
 /**
  * createZipView(els, opts) -> { open, close, isOpen, pos, go, to, theme, state }
  *   els    { root, canvas, labels, cap, back, next, first, count, close, more, title }
- *   opts   { isDark(), onChange() }: is the page dark now; something of the view changed (the address follows)
+ *   opts   { isDark(), onChange(), onFrame(at), onIdle() }: is the page dark now; something of the view changed; frame/idle hooks
  */
-export function createZipView(els, { isDark = () => false, onChange = () => {} } = {}) {
+export function createZipView(els, { isDark = () => false, onChange = () => {}, onFrame = null, onIdle = null } = {}) {
   let stage = null, patch = null, all = null, pos = 0, busy = null, open = false, picks = [], name = '', sig = '', back = null, plays = 0;
+  const capturedPhases = new WeakMap();
+  let preCapTimer = 0;
   // The pieces the patch opens in (null: a patch with one feature), where they lie, and how many presses bring them
   // together. pos counts those presses first and then the patch's own zips: pos - T of them are done.
   let pcs = null, lay = null, T = 0;
@@ -193,6 +195,9 @@ export function createZipView(els, { isDark = () => false, onChange = () => {} }
 
   /** The phases of a step, taken from moves.js on a stage that draws nothing. [{ scene, frame, seconds, step(u) }] */
   function capture(s) {
+    if (!s) return [];
+    const cached = capturedPhases.get(s);
+    if (cached) return cached;
     const phases = [];
     let cur = null;
     const quiet = {
@@ -202,7 +207,25 @@ export function createZipView(els, { isDark = () => false, onChange = () => {} }
       animate(seconds, step, done) { phases.push({ scene: cur ? cur.scene : null, frame: cur ? cur.frame : null, seconds, step }); cur = null; done(); return () => {}; },
     };
     try { playZip({ stage: quiet, before: s.before, looks: s.looks0, after: s.after, looksAfter: s.looksAfter, info: s.info, id: s.id, colorOf, done: () => {} }); } catch (e) { return []; }
+    capturedPhases.set(s, phases);
     return phases;
+  }
+
+  function cancelPreCapture() {
+    if (preCapTimer) { clearTimeout(preCapTimer); preCapTimer = 0; }
+  }
+  function schedulePreCapture() {
+    cancelPreCapture();
+    if (!open || !all || !stage || !stage.R.ok || stage.R.reducedMotion) return;
+    const idx = pos < T ? 0 : pos - T;
+    const s = idx >= 0 && idx < all.steps.length ? all.steps[idx] : null;
+    if (!s || capturedPhases.has(s)) return;
+    const snapAll = all;
+    preCapTimer = setTimeout(() => {
+      preCapTimer = 0;
+      if (!open || all !== snapAll || busy) return;
+      capture(s);
+    }, 16);
   }
 
   /** Play a step's motion: dir +1 the zip, -1 the zip run backwards. land() when it is over, or cut short. */
@@ -216,13 +239,13 @@ export function createZipView(els, { isDark = () => false, onChange = () => {} }
     let i = dir > 0 ? 0 : phases.length - 1, stop = null, over = false;
     const run = () => {
       if (over) return;
-      if (i < 0 || i >= phases.length) { over = true; busy = null; land(); return; }
+      if (i < 0 || i >= phases.length) { over = true; busy = null; if (onIdle) onIdle(); land(); return; }
       const ph = phases[i]; i += dir;
       if (!ph.scene && dir < 0) { run(); return; }                    // (the rest at a zip's end: nothing to run backwards)
       if (ph.scene) { ph.step(dir > 0 ? 0 : 1); stage.setScene(ph.scene, ph.frame, false); }
-      stop = stage.animate(ph.seconds * (dir > 0 ? 1 : 0.85), (u) => ph.step(dir > 0 ? u : 1 - u), run);
+      stop = stage.animate(ph.seconds * (dir > 0 ? 1 : 0.85), (u) => { ph.step(dir > 0 ? u : 1 - u); if (onFrame) onFrame(performance.now()); }, run);
     };
-    busy = { finish() { if (over) return; over = true; if (stop) stop(); busy = null; land(); } };
+    busy = { finish() { if (over) return; over = true; if (stop) stop(); busy = null; if (onIdle) onIdle(); land(); } };
     els.root.dataset.busy = '1';
     run();
   }
@@ -244,13 +267,13 @@ export function createZipView(els, { isDark = () => false, onChange = () => {} }
     let i = dir > 0 ? 0 : phases.length - 1, stop = null, over = false;
     const run = () => {
       if (over) return;
-      if (i < 0 || i >= phases.length) { over = true; busy = null; land(); return; }
+      if (i < 0 || i >= phases.length) { over = true; busy = null; if (onIdle) onIdle(); land(); return; }
       const ph = phases[i]; i += dir;
       // (the view closes in on the patch as it settles, and draws back as it comes apart again)
       if (ph.radius) stage.R.setFrame({ center: [0, 0, 0], radius: ph.radius[dir > 0 ? 1 : 0] }, false);
-      stop = stage.animate(ph.seconds * (dir > 0 ? 1 : 0.85), (u) => ph.set(dir > 0 ? u : 1 - u), run);
+      stop = stage.animate(ph.seconds * (dir > 0 ? 1 : 0.85), (u) => { ph.set(dir > 0 ? u : 1 - u); if (onFrame) onFrame(performance.now()); }, run);
     };
-    busy = { finish() { if (over) return; over = true; if (stop) stop(); busy = null; land(); } };
+    busy = { finish() { if (over) return; over = true; if (stop) stop(); busy = null; if (onIdle) onIdle(); land(); } };
     els.root.dataset.busy = '1';
     run();
   }
@@ -260,24 +283,26 @@ export function createZipView(els, { isDark = () => false, onChange = () => {} }
   /** One step forward (+1) or back (-1). A press while a step is still in motion lands it first. */
   function go(dir) {
     if (!open || !all) return;
+    cancelPreCapture();
     settle();
     if (dir > 0 && pos < N()) {
       // (what this step does is said as it begins, to be read while it runs)
-      if (pos < T) { els.cap.textContent = sayJoin(pcs, pos); playPre(pos, 1, () => { pos++; show(false); }); return; }
+      if (pos < T) { els.cap.textContent = sayJoin(pcs, pos); playPre(pos, 1, () => { pos++; show(false); schedulePreCapture(); }); return; }
       const e = pos - T;
       els.cap.textContent = sayZip(patch.zips.get(all.steps[e].id), e === 0);
-      play(all.steps[e], 1, () => { pos++; show(false); });
+      play(all.steps[e], 1, () => { pos++; show(false); schedulePreCapture(); });
     } else if (dir < 0 && pos > 0) {
-      if (pos <= T) playPre(pos - 1, -1, () => { pos--; show(false); });
-      else play(all.steps[pos - T - 1], -1, () => { pos--; show(false); });
+      if (pos <= T) playPre(pos - 1, -1, () => { pos--; show(false); schedulePreCapture(); });
+      else play(all.steps[pos - T - 1], -1, () => { pos--; show(false); schedulePreCapture(); });
     }
   }
   /** Straight to k zips done, with no motion. */
   function to(k) {
     if (!all) return;
+    cancelPreCapture();
     settle();
     pos = Math.max(0, Math.min(N(), Math.round(Number(k)) || 0));
-    if (open) show(true);
+    if (open) { show(true); schedulePreCapture(); }
   }
 
   els.next.addEventListener('click', () => go(1));
@@ -312,12 +337,15 @@ export function createZipView(els, { isDark = () => false, onChange = () => {} }
       stage.R.resize();
       stage.R.setView({ az: 0, el: 55, zoom: 1 });
       show(true);
+      schedulePreCapture();
       try { els.next.focus({ preventScroll: true }); } catch { /* an older browser: no matter */ }
     },
     close() {
       if (!open) return;
+      cancelPreCapture();
       settle();
       if (stage) stage.stopAll();
+      if (onIdle) onIdle();
       open = false; els.root.hidden = true;
       document.documentElement.classList.remove('zip-open');
       onChange();

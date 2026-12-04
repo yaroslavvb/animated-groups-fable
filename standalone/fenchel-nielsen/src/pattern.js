@@ -165,25 +165,47 @@ function raysTo(poly, n, phi0) {
   }
   return rs;
 }
+let _softA = new Float64Array(256), _softB = new Float64Array(256);
+/** Closed-ring Gaussian blur using reused ping-pong Float64Array buffers. */
+function softenArr(rs, v, fast = false) {
+  const n = rs.length;
+  if (!(v > 0) || n <= 1) return Array.from(rs);
+  const maxBlocks = fast ? 4 : 40;
+  const P = 12 * Math.max(1, Math.min(maxBlocks, Math.ceil(v / 6)));
+  const w = Math.min(0.25, v / (2 * P)), c = 1 - 2 * w;
+  if (_softA.length < n) {
+    let cap = _softA.length;
+    while (cap < n) cap <<= 1;
+    _softA = new Float64Array(cap);
+    _softB = new Float64Array(cap);
+  }
+  let a = _softA, b = _softB;
+  for (let i = 0; i < n; i++) a[i] = rs[i];
+  for (let p = 0; p < P; p++) {
+    b[0] = w * a[n - 1] + c * a[0] + w * a[1];
+    for (let i = 1; i < n - 1; i++) b[i] = w * a[i - 1] + c * a[i] + w * a[i + 1];
+    b[n - 1] = w * a[n - 2] + c * a[n - 1] + w * a[0];
+    const tmp = a; a = b; b = tmp;
+  }
+  const out = new Array(n);
+  for (let i = 0; i < n; i++) out[i] = a[i];
+  return out;
+}
 /** A closed run of numbers, blurred by the variance v (in steps squared), as `soften` in rims does. */
-function softenRing(rs, v) {
-  if (!(v > 0)) return rs;
-  const P = 12 * Math.max(1, Math.min(40, Math.ceil(v / 6))), w = Math.min(0.25, v / (2 * P)), n = rs.length;
-  let a = rs;
-  for (let p = 0; p < P; p++) { const b = new Array(n); for (let i = 0; i < n; i++) b[i] = w * a[(i + n - 1) % n] + (1 - 2 * w) * a[i] + w * a[(i + 1) % n]; a = b; }
-  return a;
+function softenRing(rs, v, fast = false) {
+  return !(v > 0) ? rs : softenArr(rs, v, fast);
 }
 /** The rays a cone point of the flat model has, for the other prints (the mail keeps its 40 points). */
 const RING_FLAT = 72;
 function collarsE(model, overlap, starts, opts = {}) {
-  const { st } = model, m = modelOf(st), out = [];
+  const { st } = model, m = modelOf(st), out = [], fast = !!opts.fast;
   for (let f = 0; f < 4; f++) {
     const c = m.pts[f], nbrs = neighboursFlat(st, f, 3 * Math.max(m.L, m.h * 2)).map((q) => ({ f: q.f, u: [(q.p[0] - c[0]) / q.d, (q.p[1] - c[1]) / q.d], d: q.d })).sort((a, b) => a.d - b.d);
     const got = collarIn(f, nbrs, (x) => x, 50, overlap, opts.own);
     if (opts.make) {
       // (the cell as measured, for the other prints: see `rims`)
-      const n = RING_FLAT, w = (2 * Math.PI) / n, phi0 = starts ? starts[f] || 0 : countFrom(nbrs);
-      out.push(opts.make({ kind: 'cone', key: 'f' + f, order: 2, n, open: false, rs: raysTo(got.ring, n, phi0), round: (a) => (opts.raw ? a : softenRing(a, ((ROUND * n) / (2 * Math.PI)) ** 2)), gap: (r) => w * r, reach: (r) => r,
+      const n = fast ? Math.max(24, RING_FLAT >> 1) : RING_FLAT, w = (2 * Math.PI) / n, phi0 = starts ? starts[f] || 0 : countFrom(nbrs);
+      out.push(opts.make({ kind: 'cone', key: 'f' + f, order: 2, n, open: false, rs: raysTo(got.ring, n, phi0), round: (a) => (opts.raw ? a : softenRing(a, ((ROUND * n) / (2 * Math.PI)) ** 2, fast)), gap: (r) => w * r, reach: (r) => r,
         pt: (k, r) => { const phi = phi0 + w * k; return [c[0] + r * Math.cos(phi), c[1] + r * Math.sin(phi), 1]; } }));
       continue;
     }
@@ -440,6 +462,71 @@ function extractTileFeats(geo, st, t) {
   return { segs, corners, tips, rows, edges, cusps, ideal, cones, funnels, lines };
 }
 
+class NormKeySet {
+  constructor(initialCap = 64) {
+    let cap = 64;
+    while (cap < initialCap) cap <<= 1;
+    this.cap = cap;
+    this.mask = cap - 1;
+    this.limit = (cap * 0.625) | 0;
+    this.gen = 1;
+    this.n = 0;
+    this.slotGen = new Int32Array(cap);
+    this.slotTag = new Int32Array(cap);
+    this.slotX = new Int32Array(cap);
+    this.slotY = new Int32Array(cap);
+    this.slotZ = new Int32Array(cap);
+  }
+  clear() {
+    this.n = 0;
+    this.gen++;
+    if (this.gen >= 0x7fffffff) {
+      this.slotGen.fill(0);
+      this.gen = 1;
+    }
+  }
+  _hash(tag, x, y, z) {
+    let h = (Math.imul(tag, 1597334677) + Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 2147483647)) | 0;
+    h ^= h >>> 16;
+    h = Math.imul(h, 0x85ebca6b | 0);
+    h ^= h >>> 13;
+    return h;
+  }
+  _grow() {
+    const oldCap = this.cap, oldGen = this.slotGen, oldTag = this.slotTag, oldX = this.slotX, oldY = this.slotY, oldZ = this.slotZ, g = this.gen;
+    const cap = oldCap << 1;
+    this.cap = cap; this.mask = cap - 1; this.limit = (cap * 0.625) | 0;
+    const slotGen = this.slotGen = new Int32Array(cap), slotTag = this.slotTag = new Int32Array(cap);
+    const slotX = this.slotX = new Int32Array(cap), slotY = this.slotY = new Int32Array(cap), slotZ = this.slotZ = new Int32Array(cap);
+    const mask = this.mask;
+    for (let i = 0; i < oldCap; i++) {
+      if (oldGen[i] !== g) continue;
+      const tag = oldTag[i], x = oldX[i], y = oldY[i], z = oldZ[i];
+      let s = this._hash(tag, x, y, z) & mask;
+      while (slotGen[s] === g) s = (s + 1) & mask;
+      slotGen[s] = g; slotTag[s] = tag; slotX[s] = x; slotY[s] = y; slotZ[s] = z;
+    }
+  }
+  add(tag, x, y, z) {
+    const g = this.gen, mask = this.mask, slotGen = this.slotGen, slotTag = this.slotTag, slotX = this.slotX, slotY = this.slotY, slotZ = this.slotZ;
+    const h0 = this._hash(tag, x, y, z);
+    let s = h0 & mask;
+    while (slotGen[s] === g) {
+      if (slotTag[s] === tag && slotX[s] === x && slotY[s] === y && slotZ[s] === z) return false;
+      s = (s + 1) & mask;
+    }
+    if (this.n >= this.limit) {
+      this._grow();
+      const m2 = this.mask, sg2 = this.slotGen;
+      s = h0 & m2;
+      while (sg2[s] === g) s = (s + 1) & m2;
+    }
+    this.slotGen[s] = g; this.slotTag[s] = tag; this.slotX[s] = x; this.slotY[s] = y; this.slotZ[s] = z;
+    this.n++;
+    return true;
+  }
+}
+
 const _scenePool = [];
 function acquireSceneScratch() {
   const s = _scenePool.pop();
@@ -452,7 +539,7 @@ function acquireSceneScratch() {
   return {
     seenP: new TileSet(512), seenR: new TileSet(256), seenK: new TileSet(128), seenE: new TileSet(128),
     seenC: new TileSet(128), seenI: new TileSet(128), seenJ: new TileSet(128),
-    seenL: new Map(), seenF: new Map(),
+    seenL: new NormKeySet(64), seenF: new NormKeySet(64),
     v3: new Float64Array(3), hm: new Float64Array(3),
   };
 }
@@ -550,6 +637,24 @@ export function scene(model, R, opts = null) {
   const { seenP, seenR, seenK, seenE, seenC, seenI, seenJ, seenL, seenF, v3, hm } = sc;
   const funnels = [], cones = [], rows = [], lines = [], corners = [], segs = [], edges = [], cusps = [], ideal = [], tips = [];
   const rv0 = rv[0], rv1 = rv[1], rv2 = rv[2], rv3 = rv[3], rv4 = rv[4], rv5 = rv[5], rv6 = rv[6], rv7 = rv[7], rv8 = rv[8];
+  const rvIsId = rv === I3 || (rv0 === 1 && rv4 === 1 && rv8 === 1 && rv1 === 0 && rv2 === 0 && rv3 === 0 && rv5 === 0 && rv6 === 0 && rv7 === 0);
+  const uhpCull = opts && opts.uhpCull ? opts.uhpCull : null;
+  const uCos = uhpCull ? uhpCull.cosA : 0, uSin = uhpCull ? uhpCull.sinA : 0;
+  const uMaxDen = uhpCull ? uhpCull.maxDen : Infinity, uMaxU = uhpCull ? uhpCull.uMax : Infinity;
+  let uTileMaxDen = Infinity, uTileSh = 0;
+  if (uhpCull) {
+    let maxHexR = geo._maxHexR;
+    if (maxHexR === undefined) {
+      maxHexR = 0;
+      for (let y = 0; y < geo.hc.length; y++) {
+        if (geo.hc[y].radius > maxHexR) maxHexR = geo.hc[y].radius;
+      }
+      geo._maxHexR = maxHexR;
+    }
+    const tileSlackR = maxHexR + 0.5;
+    uTileMaxDen = uMaxDen * Math.exp(tileSlackR);
+    uTileSh = Math.sinh(tileSlackR);
+  }
   const zCuspLim = Math.cosh(rEff + 1.1);
   const coshLimCache = new Map();
   const getCoshLim = (lim) => { let v = coshLimCache.get(lim); if (v === undefined) { v = Math.cosh(rEff + lim); coshLimCache.set(lim, v); } return v; };
@@ -584,6 +689,12 @@ export function scene(model, R, opts = null) {
   try {
     for (let ti = 0; ti < tiles.length; ti++) {
       const t = tiles[ti];
+      if (uhpCull && t.cz !== undefined) {
+        const rx = uCos * t.cx - uSin * t.cy;
+        const ry = uSin * t.cx + uCos * t.cy;
+        const den = t.cz - ry;
+        if (den > uTileMaxDen || Math.abs(rx) > uMaxU * den + uTileSh) continue;
+      }
       if (!t.Ma) t.Ma = t.M;
       if (!t.feats) t.feats = extractTileFeats(geo, st, t);
       const tf = t.feats;
@@ -616,9 +727,14 @@ export function scene(model, R, opts = null) {
           const px = rv0 * pa[0] + rv1 * pa[1] + rv2 * pa[2];
           const py = rv3 * pa[0] + rv4 * pa[1] + rv5 * pa[2];
           if (dirExceeds(px, py, pz, c.ideal ? 1.1 : 0, c.ideal ? zCuspLim : zmax)) continue;
+          if (uhpCull) {
+            const rx = uCos * px - uSin * py, ry = uSin * px + uCos * py, den = pz - ry;
+            if (den > uMaxDen || Math.abs(rx) > uMaxU * den) continue;
+          }
           v3[0] = px; v3[1] = py; v3[2] = pz;
           if (!seenK.add(c.k, 0, v3)) continue;
-          corners.push(c.ideal ? { k: c.k, T: mul(rv, c.T), p: [px, py, pz], ideal: true } : { k: c.k, T: mul(rv, c.T), p: [px, py, pz] });
+          const T = rvIsId ? c.T : mul(rv, c.T);
+          corners.push(c.ideal ? { k: c.k, T, p: [px, py, pz], ideal: true } : { k: c.k, T, p: [px, py, pz] });
         }
       }
 
@@ -640,9 +756,13 @@ export function scene(model, R, opts = null) {
           const px = rv0 * pa[0] + rv1 * pa[1] + rv2 * pa[2];
           const py = rv3 * pa[0] + rv4 * pa[1] + rv5 * pa[2];
           if (dirExceeds(px, py, pz, rw.halfLenLim, getCoshLim(rw.halfLenLim))) continue;
+          if (uhpCull) {
+            const rx = uCos * px - uSin * py, ry = uSin * px + uCos * py, den = pz - ry;
+            if (den > uMaxDen || Math.abs(rx) > uMaxU * den) continue;
+          }
           v3[0] = px; v3[1] = py; v3[2] = pz;
           if (!seenR.add(Number(rw.c), rw.s, v3)) continue;
-          rows.push({ c: rw.c, s: rw.s, F: mul(rv, rw.F), p: [px, py, pz] });
+          rows.push({ c: rw.c, s: rw.s, F: rvIsId ? rw.F : mul(rv, rw.F), p: [px, py, pz] });
         }
       }
 
@@ -653,12 +773,16 @@ export function scene(model, R, opts = null) {
           const px = rv0 * pa[0] + rv1 * pa[1] + rv2 * pa[2];
           const py = rv3 * pa[0] + rv4 * pa[1] + rv5 * pa[2];
           if (dirExceeds(px, py, pz, ed.halfLenLim, getCoshLim(ed.halfLenLim))) continue;
+          if (uhpCull) {
+            const rx = uCos * px - uSin * py, ry = uSin * px + uCos * py, den = pz - ry;
+            if (den > uMaxDen || Math.abs(rx) > uMaxU * den) continue;
+          }
           const ba = ed.beside;
           v3[0] = rv0 * ba[0] + rv1 * ba[1] + rv2 * ba[2];
           v3[1] = rv3 * ba[0] + rv4 * ba[1] + rv5 * ba[2];
           v3[2] = rv6 * ba[0] + rv7 * ba[1] + rv8 * ba[2];
           if (!seenE.add(Number(ed.c), ed.flip, v3)) continue;
-          edges.push({ c: ed.c, F: mul(rv, ed.F), p: [px, py, pz] });
+          edges.push({ c: ed.c, F: rvIsId ? ed.F : mul(rv, ed.F), p: [px, py, pz] });
         }
       }
 
@@ -669,8 +793,12 @@ export function scene(model, R, opts = null) {
           const px = rv0 * pa[0] + rv1 * pa[1] + rv2 * pa[2];
           const py = rv3 * pa[0] + rv4 * pa[1] + rv5 * pa[2];
           if (dirExceeds(px, py, pz, 1.1, zCuspLim)) continue;
+          if (uhpCull) {
+            const rx = uCos * px - uSin * py, ry = uSin * px + uCos * py, den = pz - ry;
+            if (den > uMaxDen || Math.abs(rx) > uMaxU * den) continue;
+          }
           v3[0] = px; v3[1] = py; v3[2] = pz;
-          if (seenC.add(cu.f, 0, v3)) cusps.push({ f: cu.f, F: mul(rv, cu.F), p: [px, py, pz] });
+          if (seenC.add(cu.f, 0, v3)) cusps.push({ f: cu.f, F: rvIsId ? cu.F : mul(rv, cu.F), p: [px, py, pz] });
         }
       }
 
@@ -692,9 +820,13 @@ export function scene(model, R, opts = null) {
           const px = rv0 * pa[0] + rv1 * pa[1] + rv2 * pa[2];
           const py = rv3 * pa[0] + rv4 * pa[1] + rv5 * pa[2];
           if (dirExceeds(px, py, pz, 0, zmax)) continue;
+          if (uhpCull) {
+            const rx = uCos * px - uSin * py, ry = uSin * px + uCos * py, den = pz - ry;
+            if (den > uMaxDen || Math.abs(rx) > uMaxU * den) continue;
+          }
           v3[0] = px; v3[1] = py; v3[2] = pz;
           if (!seenP.add(cn.f, 0, v3)) continue;
-          cones.push({ f: cn.f, T: mul(rv, cn.T), p: [px, py, pz] });
+          cones.push({ f: cn.f, T: rvIsId ? cn.T : mul(rv, cn.T), p: [px, py, pz] });
         }
       }
 
@@ -706,9 +838,7 @@ export function scene(model, R, opts = null) {
           const n0 = rv0 * na[0] + rv1 * na[1] + rv2 * na[2];
           const n1 = rv3 * na[0] + rv4 * na[1] + rv5 * na[2];
           const invLen = 1 / Math.sqrt(n0 * n0 + n1 * n1 + n2 * n2);
-          const key = fn.c + ':' + Math.round(n0 * invLen * 2e5) + ':' + Math.round(n1 * invLen * 2e5) + ':' + Math.round(n2 * invLen * 2e5);
-          if (seenF.has(key)) continue;
-          seenF.set(key, 1);
+          if (!seenF.add(Number(fn.c) | 0, Math.round(n0 * invLen * 2e5) | 0, Math.round(n1 * invLen * 2e5) | 0, Math.round(n2 * invLen * 2e5) | 0)) continue;
           funnels.push({ c: fn.c, n: [n0, n1, n2] });
         }
       }
@@ -725,9 +855,7 @@ export function scene(model, R, opts = null) {
           if (c < -1e-9 || (Math.abs(c) <= 1e-9 && (a < -1e-9 || (Math.abs(a) <= 1e-9 && b < 0)))) {
             a = -a; b = -b; c = -c; sgn = -1;
           }
-          const key = ln.c + ':' + Math.round(a * 2e5) + ':' + Math.round(b * 2e5) + ':' + Math.round(c * 2e5);
-          if (seenL.has(key)) continue;
-          seenL.set(key, 1);
+          if (!seenL.add(Number(ln.c) | 0, Math.round(a * 2e5) | 0, Math.round(b * 2e5) | 0, Math.round(c * 2e5) | 0)) continue;
           const n = [sgn * n0, sgn * n1, sgn * n2];
           const entry = { c: ln.c, n };
           if (ln.mirror) entry.mirror = true;
@@ -982,11 +1110,14 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
   if (model.kind !== 'H') return {};
   const { st, geo } = model, out = {}, hold = Math.min(opts.own === undefined ? OWN : opts.own, overlap), TMAX = Math.tanh(RMAX), STEP = 0.4;
   // (for the tests. raw: the rim as measured, its corners not rounded; everything: no tile is dropped from the walk)
-  const raw = !!opts.raw, everything = !!opts.everything, deeps = deepCuts(model);
+  const raw = !!opts.raw, everything = !!opts.everything, fast = !!opts.fast, deeps = deepCuts(model);
+  const ringTarget = fast ? Math.max(24, RING >> 1) : RING;
+  const bandN = fast ? Math.max(24, BAND >> 1) : BAND;
+  const ringFor = (p) => (fast && p > 24 ? p * Math.max(1, Math.floor(60 / p)) : ringCount(p, ringTarget));
   const make = opts.make || null;
   if (st.elementary) {
     // Elementary 2-funnel cylinder / 1-funnel tubes: periodic ribbon along the closed waist geodesic
-    const len = st.cuts[1].len, N = BAND, h = len / N, deep = FUNNEL_DEEP;
+    const len = st.cuts[1].len, N = bandN, h = len / N, deep = FUNNEL_DEEP;
     const baseR = deep + Math.min(0.65, Math.max(0.28, 0.28 * len));
     const buildElem = (key) => {
       const u0 = starts[key] || 0, first = u0 + h * Math.ceil((-len / 2 - u0) / h - 1e-9);
@@ -1101,17 +1232,14 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
    */
   const soften = (rs, v) => {
     if (raw || !(v > 0)) return rs;
-    const P = 12 * Math.max(1, Math.min(40, Math.ceil(v / 6))), w = Math.min(0.25, v / (2 * P)), n = rs.length;
-    let a = rs;
-    for (let p = 0; p < P; p++) { const b = new Array(n); for (let i = 0; i < n; i++) b[i] = w * a[(i + n - 1) % n] + (1 - 2 * w) * a[i] + w * a[(i + 1) % n]; a = b; }
-    return a;
+    return softenArr(rs, v, fast);
   };
   // ---- cone points: a ring, its rays counted from the direction the cone point's comma is turned to
   for (let f = 0; f < st.orders.length; f++) {
     if (st.orders[f] === Infinity) continue;                              // (a cusp: below)
     const h = geo.home[f], key = 'f' + f, Phi = mul(cornerFrame(geo, f), rot(starts[key] || 0));
     const G = around(model, key, { kind: 'pt', p: ORIGIN }, { y: h.y, par: 0, M: inv(Phi) }, false, null, deeps);
-    const p = st.orders[f], n = ringCount(p, RING), dirs = [], feet = [], NB = 24, w = (2 * Math.PI) / NB;
+    const p = st.orders[f], n = ringFor(p), dirs = [], feet = [], NB = 24, w = (2 * Math.PI) / NB;
     for (let k = 0; k < n; k++) { const a = (2 * Math.PI * k) / n; dirs.push([Math.cos(a), Math.sin(a), 0]); feet.push(ORIGIN); }
     // A tile seen from the cone point between two directions, the nearest of it lb away: a point of it at the
     // distance D in the direction phi holds the ray phi_k back to r with tanh r = tanh(D / 2) / cos(phi - phi_k).
@@ -1145,7 +1273,7 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
   // in the funnel, while r < d).
   const UP = [0, 1, 0];
   const along = (key, c, sd, deep = 0) => {
-    const K = geo.hex[sd.y].end[sd.i].K, len = st.cuts[c].len, N = BAND, h = len / N, chd = Math.cosh(deep), shd = Math.sinh(deep);
+    const K = geo.hex[sd.y].end[sd.i].K, len = st.cuts[c].len, N = bandN, h = len / N, chd = Math.cosh(deep), shd = Math.sinh(deep);
     // (the points stand at u0 + k h along the line; a row draws those from half a turn before its own point to half a turn after)
     const u0 = starts[key] || 0, first = u0 + h * Math.ceil((-len / 2 - u0) / h - 1e-9), feet = [], ups = [];
     for (let k = 0; k < N; k++) {
@@ -1205,7 +1333,7 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
   // about the cusp is half a unit (a whole one along the horocycle of length 1: the rim is counted in those, u = 2 s).
   for (let f = 0; f < st.orders.length; f++) {
     if (st.orders[f] !== Infinity) continue;
-    const hm = geo.home[f], key = 'f' + f, N = BAND, turn = Math.exp(-CUSP_DEEP), h = turn / N, Kr = mul(geo.hex[hm.y].end[hm.i].K, ty(-CUSP_DEEP)), down = ty(-CUSP_DEEP);
+    const hm = geo.home[f], key = 'f' + f, N = bandN, turn = Math.exp(-CUSP_DEEP), h = turn / N, Kr = mul(geo.hex[hm.y].end[hm.i].K, ty(-CUSP_DEEP)), down = ty(-CUSP_DEEP);
     const s0 = (starts[key] || 0) * turn, first = s0 + h * Math.ceil((-turn / 2 - s0) / h - 1e-9), feet = [], outs = [];
     for (let k = 0; k < N; k++) { const u = first + h * k, q = (u * u) / 2; feet.push([u, -q, 1 + q]); outs.push([u, 1 - q, q]); }
     // (the turn it sets out from lies within 0.27 of the origin: 2 asinh of an eighth and a bit)
@@ -1260,7 +1388,7 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
       const key = 'k' + k, p = st.corners[k];
       if (p === Infinity) {
         const em = meta[hm.y].ends[hm.i], baseF = em.cuspCornerF;
-        const N = BAND, turn = Math.exp(-CUSP_DEEP), h = turn / N, Kr = mul(baseF, ty(-CUSP_DEEP)), down = ty(-CUSP_DEEP);
+        const N = bandN, turn = Math.exp(-CUSP_DEEP), h = turn / N, Kr = mul(baseF, ty(-CUSP_DEEP)), down = ty(-CUSP_DEEP);
         const s0 = (starts[key] || 0) * turn, first = s0 + h * Math.ceil((-turn / 2 - s0) / h - 1e-9), feet = [], outs = [];
         for (let j = 0; j < N; j++) { const u = first + h * j, q = (u * u) / 2; feet.push([u, -q, 1 + q]); outs.push([u, 1 - q, q]); }
         const G = around(model, key, { kind: 'pt', p: ORIGIN, slack: 0.27, cusp: true }, { y: hm.y, par: 0, M: inv(Kr) }, false, null, deeps);
@@ -1299,7 +1427,7 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
       } else {
         const em = meta[hm.y].ends[hm.i], baseF = em.cornerT, sAng = starts[key] || 0, Phi = mul(baseF, rot(sAng));
         const G = around(model, key, { kind: 'pt', p: ORIGIN }, { y: hm.y, par: 0, M: inv(Phi) }, false, null, deeps);
-        const n = ringCount(p, RING), dirs = [], feet = [], NB = 24, w = (2 * Math.PI) / NB;
+        const n = ringFor(p), dirs = [], feet = [], NB = 24, w = (2 * Math.PI) / NB;
         for (let j = 0; j < n; j++) { const a = (2 * Math.PI * j) / n; dirs.push([Math.cos(a), Math.sin(a), 0]); feet.push(ORIGIN); }
         const wantedFor = (T) => (t, corners) => {
           const th = Math.tanh(t.lb / 2);

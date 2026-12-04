@@ -351,11 +351,11 @@ not drawn here either: each is called a frieze, with a link that opens it in Two
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 395 tests, ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 8 on the famous ones: test/famous.test.js) (8 on what the page plays: test/play.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 399 tests, ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 8 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 710 checks across 48 sections in headless Chrome, ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (37 on the famous ones) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (41 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 718 checks across 49 sections in headless Chrome, ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (37 on the famous ones) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (41 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -3015,8 +3015,66 @@ frame, where the check does not go. In that frame, in headless Chrome on the min
 of `23∞` played the half-turn and ended as the picture it began as, and the triangle set the pattern sliding and
 stopped it.
 
+## The commas drawn round (Fri 4 Dec 2026)
+
+A note in [the session](https://spacesheep.dev/sessions/claude-code/b22b271c-270e-565e-b3cf-941704594d93)
+(`b22b271c`), about 08:50, with a picture of a flat pattern in the commas on a dark ground:
+
+> The commas look slightly unpleasant, I can see angles, find a way to make it smoother
+
+A comma is an outline of 31 points (`commas.js`; fewer for a cone point of order 10 or more, 27 for a corner's):
+thirteen along each long side and five round the head. The page's own drawing joined them with straight sides
+(`disc.js`), so the round of the head, six sides to the half turn, showed its corners of 30 degrees wherever a
+comma was large: on every flat pattern, on a globe, and in the middle of a hyperbolic pattern that the page draws
+itself (a cusp, a funnel, the half-plane, Klein's disc, or the pane switched off). The pane of Two features, which
+draws `3333` and its like, already lays a curve through the same points, which is why the commas were round there.
+
+**What is drawn now.** A copy 16 px large or more (`COMMA_ROUND_PX`) is a curve: from the middle of each side to
+the middle of the next, bent towards the corner between them (a quadratic whose control point is the corner). Such
+a curve touches every side at its middle and has no corner of its own, and the head becomes a circle to one part in
+a thousand. The tail's tip stays a point: the outline has that point twice, and there the curve has its one corner.
+A smaller copy keeps its straight sides: at 16 px the longest is 2.2 px, where a corner cannot be told from a
+curve, and those are the hundreds towards the rim. On a globe a comma that faces the eye whole is a curve; one the
+limb cuts keeps its straight sides, cut.
+
+**What it costs: nothing that can be measured.** The page's own paint time while the picture is dragged
+(`fn.times.paint`, the median of 120 frames, headless Chrome on the mini, a window of 1280 by 860 at two pixels to
+one):
+
+| | flat `2222` | flat `632` | `23∞`, a cusp | `237` in Klein's disc |
+| --- | --- | --- | --- | --- |
+| straight sides, as it was (three runs) | 1.4, 1.6, 1.6 ms | 1.5, 1.1, 1.6 ms | 4.3, 4.0, 4.0 ms | 6.7, 6.6, 6.7 ms |
+| the pane's closed Catmull-Rom spline, 31 cubics a comma | 2.1 | 2.5 | 5.1 | 10.4 |
+| a quadratic a point, 31 a comma | 1.8 | 2.0 | 4.7 | 8.2 |
+| **a quadratic a point kept, 19 a comma (built)** | 1.8 | 1.7 | 4.0 | 6.8 |
+
+The first two tries cost up to half as much again, so the third was made: a curve needs fewer points than straight
+sides do. Along a comma's two long sides, which turn 5 to 10 degrees a point, every second or third point carries
+it (`roundKeep`: every point where the outline turns 24 degrees or more, or that is given twice; and of the others
+so many that the outline turns no more than 15 degrees between two that are kept; worked out once for an outline).
+A comma of a cone point of order 2 or 3 is then 19 curves where it was 31 lines. The curve lies within 1.8 px of
+the old outline on a comma 120 px large (2.7 px on a corner's at infinity): it is the same comma.
+
+**Checked.** `test/commas-round.test.js`, 4 tests over 13 outlines (commas of order 1 to 20, flat and hyperbolic,
+and the corners' commas of 2, 3, 6 and infinity): with straight sides an outline shows four or more corners of its
+head; the curve's direction jumps at one place only, the tip; it is nowhere 3 px from the outline at 120 px; it has
+one piece a point kept; at 16 px no side is 2.6 px long. `tools/check.mjs`, the section "the commas drawn round",
+6 checks: on `2222` every comma is a curve and none has straight sides; on `23∞` the large ones in the middle are
+curves and the hundreds towards the rim keep their sides; on the globe `532` those that face the eye whole are
+curves; on `3333` the pane draws them, and with the pane off the page does, the large ones as curves; on a phone
+the small commas in the wedges of `∗632` are curves too; and no error was logged. The whole run: 399 of 399
+tests; 717 of 718 checks in 49 sections, and the one that failed has nothing of this change in it: the
+Fluid print's mirror picture on `o∗∞` (its own canvas, with the page's drawing hidden), one sample a point over
+its limit while ten workers ran at once. Its section run alone passed, 21 of 21.
+
+**His to judge:** the look, on his own screens (a head that is a circle, the same sharp tip); 16 px as the size
+under which a comma keeps its straight sides. **Not tried:** a real iPad or phone; Safari's engine.
+
 ## Choices of mine he has not judged
 
+- The commas drawn round (Fri 4 Dec 2026): 16 px as the size under which a comma keeps its straight sides; a
+  curve that touches the old outline's sides at their middles, so a head is 3 parts in a hundred smaller than
+  its corners were. The list is in "The commas drawn round".
 - The evening notes of Thu 3 Dec 2026 (built Fri 4 Dec): one icon that goes round the three charts, rather than
   three side by side; the title kept; the zip's words kept for a screen reader; the notes opened from the ⓘ; two
   fingers slide the picture at one finger's rate and never change its size; which surfaces have a story. What the

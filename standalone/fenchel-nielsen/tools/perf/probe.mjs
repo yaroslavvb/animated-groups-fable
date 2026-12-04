@@ -344,11 +344,14 @@ export const round3 = (v) => (Number.isFinite(v) ? Math.round(v * 1000) / 1000 :
 function detectBackend(scenario, state, discBlur) {
   if (scenario.gesture.kind === 'zip') return 'zipview-webgl2';
   if (state.main === 'surface' || scenario.tab === 'surface') return 'surface-webgl2';
+  if (state.print === 'fluid') return 'fluid-webgl2';
+  if (state.kind === 'S') return 'sphere-2d';
   if (state.pane) return 'pane-webgl2';
-  if (state.kind === 'E' || ['weave', 'pebbles', 'ripples', 'commas'].includes(state.print)) {
+  if (['weave', 'kagome', 'pebbles', 'ripples', 'commas'].includes(state.print)) {
     return '2d-canvas+gl-blur';
   }
   if (state.chainGL) return 'chain-webgl2';
+  if (state.kind === 'E') return '2d-canvas+gl-blur';
   if (discBlur && (discBlur.blurPasses > 0 || discBlur.blurTaps > 0)) return '2d-canvas+gl-blur';
   return '2d-canvas';
 }
