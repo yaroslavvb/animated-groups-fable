@@ -15,6 +15,9 @@
 //   gtcap stream  [--display ID] [--seconds N]         live: one JSON line per event on stdout
 //
 //   --watch ID   also log every update of another display (no pixels read) to FILE.csv.watch.csv
+//                (the recorded display itself may be named: then every update of it is logged, with each changed
+//                region, so that what else repainted at a lost frame can be found; --watch-width N for the width of
+//                that stream in pixels, default 320; --watch-no-cursor to leave the pointer out)
 //   --full       record the whole display instead of a tight rectangle (much heavier)
 //
 // Code strip: a row of square cells. 4 finder cells (magenta, green, magenta, green), 20 data
@@ -255,18 +258,20 @@ final class Watcher: NSObject, SCStreamOutput, SCStreamDelegate {
     var dirtyCount = -1
     var dirtyArea = 0.0
     var bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9
+    var each: [String] = []                                   // (every changed region, up to 48: which window it was is read off these)
     if let arr = CMSampleBufferGetSampleAttachmentsArray(sb, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]], let att = arr.first {
       if let s = att[.status] as? Int { status = s }
       if let d = att[.displayTime] as? UInt64 { displayNs = machToNs(d) }
       if let dr = att[.dirtyRects] as? [Any] {
         dirtyCount = dr.count
         for r in dr {
-          if let dict = r as? NSDictionary, let rect = CGRect(dictionaryRepresentation: dict) { dirtyArea += Double(rect.width * rect.height); bx0 = min(bx0, Double(rect.minX)); by0 = min(by0, Double(rect.minY)); bx1 = max(bx1, Double(rect.maxX)); by1 = max(by1, Double(rect.maxY)) }
+          if let dict = r as? NSDictionary, let rect = CGRect(dictionaryRepresentation: dict) { dirtyArea += Double(rect.width * rect.height); bx0 = min(bx0, Double(rect.minX)); by0 = min(by0, Double(rect.minY)); bx1 = max(bx1, Double(rect.maxX)); by1 = max(by1, Double(rect.maxY)); if each.count < 48 { each.append("\(Int(rect.minX)) \(Int(rect.minY)) \(Int(rect.maxX)) \(Int(rect.maxY))") } }
         }
       }
     }
     let bbox = dirtyCount > 0 ? "\(Int(bx0)) \(Int(by0)) \(Int(bx1)) \(Int(by1))" : ""
-    lock.withLock { rows.append("\(rows.count),\(status),\(displayNs),\(recvNs),\(dirtyCount),\(Int(dirtyArea)),\(bbox)") }
+    let rects = each.joined(separator: ";")
+    lock.withLock { rows.append("\(rows.count),\(status),\(displayNs),\(recvNs),\(dirtyCount),\(Int(dirtyArea)),\(bbox),\(rects)") }
   }
   func snapshotRows() -> [String] { return lock.withLock { rows } }
 }
@@ -285,7 +290,7 @@ func fail(_ msg: String) -> Never {
 
 let mode = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "help"
 if mode == "help" || mode == "--help" {
-  print("usage: gtcap displays | gtcap clocks [--seconds N] | gtcap locate [--display ID] | gtcap record [--display ID] --seconds N --out FILE.csv [--watch ID] [--png DIR] [--full] | gtcap stream [--display ID] [--seconds N]")
+  print("usage: gtcap displays | gtcap windows | gtcap clocks [--seconds N] | gtcap locate [--display ID] | gtcap record [--display ID] --seconds N --out FILE.csv [--watch ID] [--png DIR] [--full] | gtcap stream [--display ID] [--seconds N]")
   exit(0)
 }
 
@@ -596,6 +601,17 @@ let sem = DispatchSemaphore(value: 0)
 Task {
   do {
     let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+    if mode == "windows" {
+      // (the windows on the screen and where they are, front to back as the system lists them: the owning app, the
+      // layer, the frame in points from the main display's top left. No titles: those are a person's own.)
+      var items: [String] = []
+      for w in content.windows where w.isOnScreen && w.frame.width >= 40 && w.frame.height >= 16 {
+        let app = (w.owningApplication?.applicationName ?? "?").replacingOccurrences(of: "\"", with: "'")
+        items.append("{\"app\":\"\(app)\",\"layer\":\(w.windowLayer),\"x\":\(Int(w.frame.minX)),\"y\":\(Int(w.frame.minY)),\"w\":\(Int(w.frame.width)),\"h\":\(Int(w.frame.height))}")
+      }
+      print("[" + items.joined(separator: ",") + "]")
+      sem.signal(); return
+    }
     var displays = content.displays
     if let idStr = argValue("--display"), let id = UInt32(idStr) { displays = displays.filter { $0.displayID == id } }
     if displays.isEmpty { fail("no display to record: is the screen locked or asleep, or the display id wrong?") }
@@ -665,14 +681,19 @@ Task {
     try stream.addStreamOutput(rec, type: .screen, sampleHandlerQueue: q)
     var watchStream: SCStream? = nil
     let watcher = Watcher()
+    var watchId: UInt32 = 0, watchW = 0, watchH = 0, watchPtsW = 0, watchPtsH = 0
     if let wStr = argValue("--watch"), let wid = UInt32(wStr), let wd = content.displays.first(where: { $0.displayID == wid }) {
       let wf = SCContentFilter(display: wd, excludingWindows: [])
       let wc = SCStreamConfiguration()
-      wc.width = 320
-      wc.height = max(2, Int(320.0 * Double(wd.height) / Double(wd.width)))
+      // (--watch-width: how wide the watching stream is, in pixels. The changed regions come in its pixels, so a
+      // wider one says more exactly where on the display something changed. Default 320.)
+      let ww = max(64, Int(argValue("--watch-width") ?? "320") ?? 320)
+      wc.width = ww
+      wc.height = max(2, Int(Double(ww) * Double(wd.height) / Double(wd.width)))
+      watchId = wid; watchW = wc.width; watchH = wc.height; watchPtsW = wd.width; watchPtsH = wd.height
       wc.minimumFrameInterval = CMTime(value: 1, timescale: 240)
       wc.queueDepth = 8
-      wc.showsCursor = true
+      wc.showsCursor = !hasFlag("--watch-no-cursor")
       wc.pixelFormat = kCVPixelFormatType_32BGRA
       let ws = SCStream(filter: wf, configuration: wc, delegate: watcher)
       try ws.addStreamOutput(watcher, type: .screen, sampleHandlerQueue: DispatchQueue(label: "gtcap.watch", qos: .userInitiated))
@@ -691,7 +712,7 @@ Task {
     if let ws = watchStream {
       try await ws.stopCapture()
       let wrows = watcher.snapshotRows()
-      let wout = "idx,status,displayNs,recvNs,dirtyRects,dirtyArea,bbox\n" + wrows.joined(separator: "\n") + "\n"
+      let wout = "# watch display=\(watchId) widthPx=\(watchW) heightPx=\(watchH) pointsW=\(watchPtsW) pointsH=\(watchPtsH)\nidx,status,displayNs,recvNs,dirtyRects,dirtyArea,bbox,rects\n" + wrows.joined(separator: "\n") + "\n"
       try wout.write(toFile: outPath + ".watch.csv", atomically: true, encoding: .utf8)
       print("wrote \(wrows.count) watch rows")
     }

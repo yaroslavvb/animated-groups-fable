@@ -3277,11 +3277,33 @@ that counts frames, read back with ScreenCaptureKit), the page's own clocks besi
    the old way at 1.5, 2.5 or 3.5 refreshes from a frame's time to the screen, and lost frames at 1.5.
 2. **The tiles walked afresh inside a frame**, once in every 357 frames of Play (the view had gone 3 from where
    they were last walked): 5 to 8 ms of script where 2.7 is usual.
-3. **Chrome's own.** A page with nothing on it but the recorder's frame counter lost 10 frames in 57 s on that
-   screen (three recordings of 19 s: 2, 3 and 5). A native app drawing the same counter lost none of 3,540. These
-   show in nothing a page can read; they often come exactly 60 frames apart; they do not depend on what the other
-   display does (this page, the laptop's own display held still: 6 in 57 s; animated: 7 in 57 s). What in Chrome or
-   the system makes them is not known.
+3. **Refreshes the display passes over** (this point read "Chrome's own" until the afternoon). A page with
+   nothing on it but the recorder's frame counter lost 10 frames in 57 s on that screen (three recordings of 19 s:
+   2, 3 and 5). These show in nothing a page can read; they often come a whole number of seconds apart; they do
+   not depend on what the other display does (this page, the laptop's own display held still: 6 in 57 s; animated:
+   7 in 57 s). At each of them nothing at all on the Dell changes: the window server passes the refresh over, for
+   every window. The afternoon's recordings, after his "Yes, drags next":
+   - With every update of the display logged beside the page's (`--watch-this`), each frame the page lost and
+     the mark had not counted fell on a refresh with no update anywhere on the display: 16 of 16, in five
+     recordings of 30 and 60 s.
+   - A native app beside the page in the same recording (`--with-native`: Core Animation, a box that changes
+     colour at every refresh): in three recordings of 60 s the page lost 5, 1 and 1 frames, and at each of the
+     seven the native box kept its colour too. In 10,800 refreshes there was none at which one of the two was
+     seen to change without the other (at 4 the display's list of changed regions was too long to tell).
+   - The native app alone, with no browser window of the test's open: 7 and 2 refreshes passed over in two
+     recordings of 60 s, taken in turn with the page beside it (1 and 1). So Chrome does not make them. The
+     morning's "a native app lost none of 3,540" was a calm minute: between recordings the rate went from 1 in
+     90 s to 7 in 60 s.
+   - What does not set them off: a second window on the Dell repainted, moved or resized once a second
+     (`--beside`: none of 45 was followed by one within 120 ms); a redraw of the laptop's own screen (1,646 of
+     them in 90 s beside one refresh passed over, which was next to none of them); the menu bar's repaints,
+     about one a second (within a refresh and a half of 2 of 14, where chance gives 2 or 3).
+   - Over a whole cycle of the two displays' clocks (299 s, the native app alone, `n-cycle-1`): 25 refreshes passed
+     over, one in 716, at every alignment of the clocks; 14 of them where the Dell's refresh fell 6 to 11 ms
+     before the laptop panel's next one, which is three tenths of the cycle. The alignment weighs on it and does
+     not explain it. Not tried: the Dell as the only display (the laptop's lid closed); the Dell at a
+     resolution that is not scaled (it shows 3008 x 1692 points on 3840 x 2160 pixels).
+   What sets them off is not known. No page can count them and no change to a page removes them.
 
 **What was built.**
 
@@ -3294,6 +3316,26 @@ that counts frames, read back with ScreenCaptureKit), the page's own clocks besi
   **The price** is one refresh from a hand's move to its picture: 2.5 refreshes from a frame's time to the screen,
   which is what the old way took in its good sessions.
   `sync=direct` in the address (its query or its hash), or `fn.sync.set({ ahead: false })`, is the old way.
+- **A hand on the pattern is drawn ahead too**, and always was since `f1e1cce5`. The page takes the hand itself:
+  `stage2`'s listeners hand a drag to `disc.pointer` and the wheel to `disc.wheel`, and the view moves in the
+  page's own tick, through `requestFrame()` like Play. So a drag, the coast after it and the wheel are counted
+  with a solid dot. (Until the afternoon of 4 Dec this section said they still drew inside the browser's call,
+  under a hollow dot. I had read that off the shared pane's own loops in
+  `two-features-two-handles/src/pattern-ext.js`, which this page never reaches, and had not traced the hand.
+  `tools/check.mjs` holds it now.) On the Dell, with a hand sent through the browser
+  (`tools/sync-vs-screen.mjs --drive drag|wheel`) and the two ways of drawing in turn every 5 s inside one
+  recording:
+
+  | a hand on the pattern | drawn inside the call (`sync=direct`) | drawn ahead |
+  | --- | --- | --- |
+  | a drag, a round in 2.6 s | 38 frames never shown in 16.9 s (2.25 a second, 1 in 27) | 3 in 18.0 s (0.17 a second, 1 in 360) |
+  | the wheel, in a session at 1.5 refreshes to the screen | 6 in 16.9 s (0.35 a second) | 0 in 18 s |
+  | the wheel, in a session at 2.5 refreshes | 2 in 16.9 s | 3 in 18 s |
+
+  (In a session at 2.5 refreshes neither way loses frames of its own; what is left is the display's.)
+  **The price under the finger**: in a session at 1.5 refreshes a move of the hand is on the screen 2.5
+  refreshes after the frame that read it, where the old way takes 1.5: 16.7 ms more. `&sync=direct` in the
+  address is the old way, to feel the difference.
 - **The tiles are walked ahead** (`tree.js`, `makeAhead`). When the view is 2.5 from the anchor, the same walk, from
   the model's exact place, is put off until the frame has been handed to the browser, and the set it makes takes
   the old one's place at the next frame. Nothing is carried over from the old set, so nothing is less exact than it
@@ -3303,8 +3345,8 @@ that counts frames, read back with ScreenCaptureKit), the page's own clocks besi
   off and some were held twice: the error grows with e to the distance travelled.)
 - **The sync mark**, after the frame rates (`src/vsync.js`): a dot, the rate the page draws at, then `2 skips` if
   there were any. Green: every frame on its beat. Red for a second and a half after a skip, amber after it until a
-  click on the meter clears it. The dot is solid while every handover is timed (frames drawn ahead), hollow where
-  the mark stands on the frame clock alone (`sync=direct`, and a hand's drag of the pattern: below).
+  click on the meter clears it. The dot is solid while every handover is timed (frames drawn ahead: Play, and a
+  hand's drag, coast and wheel), hollow where the mark stands on the frame clock alone (`sync=direct`).
   - A **skip** is a frame the page was late for. Either the frame clock itself came late (1.4 beats or more after
     the last), or the picture drawn for the frame was handed to the browser too late for its refresh: more than
     0.32 of a refresh after the frame's time, 5.3 ms at 60 Hz. Slips within four frames of each other are one skip.
@@ -3338,12 +3380,16 @@ that counts frames, read back with ScreenCaptureKit), the page's own clocks besi
 
 | what was done | the mark counted | the screen showed |
 | --- | --- | --- |
-| Play, a frame held up for 12 ms every 1.5 s, and one for 3 ms in between | 13 | those 13, and 6 of Chrome's own; none of the 3 ms ones |
+| Play, a frame held up for 12 ms every 1.5 s, and one for 3 ms in between | 13 | those 13, and 6 of the display's own; none of the 3 ms ones |
 | the same, on the build merged with main | 13 | those 13, and 2 of the 3 ms ones |
-| Play, nothing added | 0 | 1 of Chrome's own |
-| the first build of the day, a 12 ms stall every 1.5 s | 12 | those 12, and 1 of Chrome's own |
+| Play, nothing added | 0 | 1 of the display's own |
+| the first build of the day, a 12 ms stall every 1.5 s | 12 | those 12, and 1 of the display's own |
+| the live page (`07ffd2ff`), the same stalls | 13 | those 13 |
+| a hand's drag of the pattern, a frame held up for 12 ms every 1.5 s and one for 3 ms in between | 7 | those 7, and 6 of the display's own (handed over 0.3 to 0.6 ms after the frame's time); none of the six 3 ms ones |
 
-Nothing was counted that the screen had not shown.
+Nothing was counted that the screen had not shown, but for one picture: under the wheel, one handed over 5.6 ms
+after the frame's time was counted and the screen showed it all the same. The line at 5.3 ms is not sharp
+(above, "Where 5.3 ms comes from").
 
 **What is not counted, because it was wrong on that screen: the browser's own time for each frame.** Chrome and
 Edge say when a frame reached the screen (Element Timing: a mark of a few pixels given a fresh first paint in
@@ -3357,23 +3403,23 @@ witness to a skip that was counted.
 
 **What the mark cannot see.**
 
-- Chrome's own lost frames, above: about one in 10 to 20 s on the Dell, with any page. They are what he saw
-  uncounted. Only a recording of the screen counts them.
-- A refresh that the system's own compositor passes over (the M5's built-in panel when the Dell redraws:
-  `AGENTS.md`), in any browser.
-- With `sync=direct`, and **under a hand's drag, wheel or coast of the pattern**, a frame that misses the deadline
-  by a millisecond: those loops belong to the shared pane (`two-features-two-handles/src/pattern-ext.js`) and still
-  draw inside the browser's call. The dot goes hollow there after a second and a half, and only a late frame clock
-  is counted.
+- A refresh the display passes over, above: on the Dell one in 12 s over five minutes (from one in 90 s to seven
+  in a minute), for every window and in any browser (a native app has them with no browser open). They are what
+  he saw uncounted. Only a recording of the screen counts them. The M5's built-in panel has its own, when the
+  Dell redraws (`AGENTS.md`).
+- With `sync=direct`, a frame that misses the deadline by a millisecond: the dot is hollow there, and only a late
+  frame clock is counted.
 
 **Checked.** `test/vsync.test.js` and `test/ahead.test.js` (the monitor and the scheduler on made-up frames);
 `test/tree.test.js` ("a long slide takes its tiles from a set made ahead": the tiles and the scene equal a fresh
 walk's, each tile once, for six orbifolds; late and missing sets fall back); the pacer's rates in
 `two-features-two-handles/test/motion-60hz.test.js`; `tools/check.mjs --filter "sync mark"` (Play counted with every
 handover timed, a held main thread and a frame held up for 12 ms each a skip in red with its cause, one held up
-for 2 ms none, the reset, `sync=direct`, `sync=probe`, 448 and 360 px); and the recordings above.
+for 2 ms none, the reset, a hand's drag, its coast and the wheel drawn ahead with every handover timed,
+`sync=direct`, `sync=probe`, 448 and 360 px); and the recordings above.
 **Not checked:** a real phone or iPad; a screen at one of the new rates (they are simulated in the test); a screen
-other than the Dell for where "too late" begins.
+other than the Dell for where "too late" begins; a real hand (the drags and the wheel above were sent through the
+browser, a move every 8 ms); how one refresh more under the finger feels.
 
 **To set the mark beside the screen again** (on the M5, its screen unlocked; a window opens on the Dell):
 
@@ -3382,10 +3428,14 @@ node tools/sync-vs-screen.mjs                                  # Play as it is, 
 node tools/sync-vs-screen.mjs --stall 1500:12                   # a frame held up for 12 ms every 1.5 s
 node tools/sync-vs-screen.mjs --stall 250:2,3,3.5,4,4.5,5,6,8   # where "too late" begins
 node tools/sync-vs-screen.mjs --toggle 5000                     # drawn ahead and inside the call, 5 s each in turn
+node tools/sync-vs-screen.mjs --drive drag --toggle 5000        # the same under a hand's drag of the pattern (or --drive wheel)
+node tools/sync-vs-screen.mjs --watch-this --with-native --seconds 60   # is a lost frame the page's or the display's?
 node tools/sync-vs-screen.mjs --url https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html
 ```
 
-It prints the screen's skips, the mark's count, and which of each the other has. Compare two ways of drawing only
+It prints the screen's skips, the mark's count, and which of each the other has. With `--watch-this` the
+recording also keeps every update of the display (`gt.csv.watch.csv`), and with `--with-native` a native app's
+box changes beside the page at every refresh: `tools/frame-truth/README.md`, "Whose lost frame is it?". Compare two ways of drawing only
 inside one recording (`--toggle`): from one Chrome session to the next the same page runs at 1.5, 2.5 or 3.5
 refreshes to the screen, and a pair of separate runs says nothing (the morning's "none of 3,540 lost with the mark
 in every frame" was such a pair, and was wrong).
@@ -3393,7 +3443,9 @@ in every frame" was such a pair, and was wrong).
 ## Choices of mine he has not judged
 
 - **In step with the screen (4 Dec):** that frames are drawn ahead unless the address says `sync=direct`, at the
-  price of one refresh from a hand's move to its picture (he asked for sync; the old way is one word away); that
+  price of one refresh from a hand's move to its picture, a hand's drag of the pattern included: 16.7 ms more under
+  the finger, for 0.17 frames lost a second where the old way lost 2.25 (he asked for sync; the old way is one
+  word away; he has not said how the drag feels); that
   the mark counts only what matched a recording of his screen, and leaves the browser's own frame times out; 0.32
   of a refresh as where "too late" begins, from one screen; the mark's words and colours (`60 Hz`, `2 skips`;
   green, red, amber; solid and hollow); that a long drawing which was in time is not on its face; that the first
@@ -3537,12 +3589,15 @@ in every frame" was such a pair, and was wrong).
 
 ## Not built
 
-- The pattern's own drag, wheel and coast drawn ahead (Fri 4 Dec 2026). Those loops are the shared pane's
-  (`two-features-two-handles/src/pattern-ext.js`), which other pages are built from; they still draw inside the
-  browser's call, so a frame of a hand's drag can miss the deadline by a millisecond and the mark cannot count it
-  (its dot goes hollow). `ahead.js` would take them through a scheduler handed to the pane. And the mark fed by a
-  recording of the screen while one runs (`tools/frame-truth/live.mjs`, as on the sync test page), which is the
-  only way Chrome's own lost frames could be counted. Why not yet: "In step with the screen".
+- The mark fed by a recording of the screen while one runs (Fri 4 Dec 2026; `tools/frame-truth/live.mjs`, as on
+  the sync test page), which is the only way the refreshes the display passes over could be counted. And a way to
+  take the extra refresh off a hand's drag while its frames stay in time: drags alone drawn inside the call (that
+  lost 2.25 frames a second), the pointer predicted one refresh ahead, or the frame split, its geometry ahead and
+  the last paint inside the call. None tried. Why not yet: "In step with the screen". (This line said until that
+  afternoon that the pattern's drag, wheel and coast were not drawn ahead. They are: same section.)
+- The shared pane's own loops through `ahead.js` (`two-features-two-handles/src/pattern-ext.js`: its drag, wheel
+  and coast). This page does not reach them; Two features, two handles and the other pages built from the pane
+  do, and draw a hand's drag inside the browser's call there.
 - The commas with the outlines of their Voronoi cells (his note of Thu 3 Dec 2026, 17:24). Why: "The evening notes
   of Thu 3 Dec 2026", at its end.
 - Of the famous ones: a search in the sheet; the sheet on the other pages; a name shown for a bag or a key (the

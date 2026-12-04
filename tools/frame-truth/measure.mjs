@@ -8,17 +8,39 @@
 //   node measure.mjs --url URL [--seconds 20] [--display builtin|main|other|ID] [--tag NAME]
 //                    [--inject] [--pres] [--setup "js"] [--dump "js"] [--other still|anim|watch]
 //                    [--flags "--enable-features=X"] [--trace] [--keep] [--json] [--no-clocks]
+//                    [--drive drag|wheel] [--drive-at "x,y,r"|"js"] [--drive-turn SECONDS]
+//                    [--watch-this] [--beside "none:15,move:15"] [--beside-every MS] [--with-native]
 //
 //   --inject   add the code strip to a page that does not draw one (code-strip.js)
 //   --pres     on 120hz-sync-test-fable.html: also record Chrome's own presentationTime per frame
 //   --setup    JavaScript evaluated in the page after load (start an animation, pick a mode)
 //   --dump     a JavaScript expression evaluated in the page when the recording ends; its value is kept
 //              in page.json as `dump` (the page's own account of its frames, to set beside the screen's)
+//   --drive    a hand on the page while it is recorded, through the browser's own input: `drag` holds the mouse
+//              down and goes round in circles, `wheel` sends wheel steps whose direction goes round. It starts
+//              after --setup, so it is in full swing when the recording begins, and lets go when it ends.
+//   --drive-at where: "x,y,r" in CSS px of the page (the middle of the circle and its radius), or a JavaScript
+//              expression that gives { x, y, r } in the page. Default: the middle of the window, r = 0.18 of its
+//              smaller side. --drive-turn: seconds for one round (default 2.6).
 //   --other    what the other display does meanwhile: a still window over it, a 60 fps animation
 //              over it, or just watch (log every update it gets, which costs the window server a little)
+//   --watch-this  also log every update of the recorded display itself, with each region that changed (gt.csv.watch.csv):
+//              to see what else repainted on that display when a frame was lost (not together with --other watch)
+//   --beside   "none:15,repaint:15,move:15,resize:15": a second small Chrome window on the recorded display, clear
+//              of the test window, and what is done to it in turn (seconds each), once every --beside-every ms
+//              (default 1000): repaint (its page changes colour: a window that only redraws), move (the window goes
+//              2 pt aside and back: the window server moves it, the app draws nothing), resize (2 pt wider and back:
+//              the app lays out and draws again), none. What was done and when (wall clock) is kept in page.json
+//              as `beside`, to set beside the refreshes the display missed (use it with --watch-this).
+//   --with-native   native-strip (a plain Core Animation app, one box changing colour every refresh) in a small window
+//              beside the test window, in the same recording. With --watch-this the display's log then says, for each
+//              refresh at which the page's strip kept its frame, whether the native box changed: if it did, the lost
+//              frame was the browser's; if nothing on the display changed, the window server passed the refresh over.
+//              Where its window is: page.json, `nativeBeside`.
 //   --trace    also save a Chrome trace (gpu, viz) as trace.json
 //   --keep     leave the Chrome window open afterwards
 //   --native   record native-strip (a plain Core Animation app drawing the same strip) instead of a page: a control
+//              (--native-args "--plain --no-activate --origin 1700,150 --size 360,250": a small quiet window for a long run)
 //   --no-record  open, set up and read the page's trace, but record nothing (works with the screen locked; for testing)
 //   --no-clocks  do not read the displays' refresh clocks. With a second display attached they are read for
 //              3 s before and 3 s after the recording (gtcap clocks), so the analysis can sort each break
@@ -124,14 +146,108 @@ if (otherMode === 'still' || otherMode === 'anim') {
 }
 
 const win = { x: disp.x + 60, y: disp.y + 50, w: Math.min(1500, disp.width - 120), h: Math.min(1000, disp.height - 100) };
+
+// --beside: the second small window (see the head of this file)
+const besidePlan = (arg('--beside', '') || '').split(',').map((x) => x.trim()).filter(Boolean).map((x) => { const [kind, secs] = x.split(':'); return { kind, secs: Number(secs) || 10 }; });
+for (const g of besidePlan) if (!['none', 'repaint', 'move', 'resize'].includes(g.kind)) die('--beside takes none, repaint, move and resize, each with its seconds: "none:15,move:15"');
+let beside = null;
+const besideLog = [];
+if (besidePlan.length) {
+  const bb = { x: disp.x + Math.min(disp.width - 420, win.x - disp.x + win.w + 140), y: disp.y + 150, w: 360, h: 260 };
+  beside = launchChrome('beside', bb, [], stillPage);
+  beside.cdp = await CDP.connect(beside.port);
+  const t = await beside.cdp.attachToPage('data:');
+  beside.S = t.sessionId;
+  beside.bounds = await placeWindow(beside.cdp, t, bb);
+  beside.windowId = (await beside.cdp.send('Browser.getWindowForTarget', { targetId: t.targetId })).windowId;
+  beside.bb = bb;
+  await sleep(1000);
+}
+// --with-native: the native control beside the test window (see the head of this file)
+let nativeBeside = null;
+if (has('--with-native') && !has('--native')) {
+  const bin = path.join(here, 'native-strip');
+  if (!fs.existsSync(bin) || fs.statSync(bin).mtimeMs < fs.statSync(bin + '.swift').mtimeMs) {
+    console.error('building native-strip…');
+    execFileSync('swiftc', ['-O', '-o', bin, bin + '.swift'], { stdio: 'inherit' });
+  }
+  const nb = { x: Math.min(disp.width - 420, win.x - disp.x + win.w + 140), y: besidePlan.length ? 620 : 150, w: 360, h: 250 };
+  const proc = spawn(bin, ['--display', String(disp.id), '--seconds', String(Math.ceil(Number(arg('--seconds', '20')) + 60)), '--origin', nb.x + ',' + nb.y, '--size', nb.w + ',' + nb.h, '--plain', '--no-activate'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  opened.push(proc);
+  nativeBeside = { proc, out: '', wanted: nb, bounds: null };
+  proc.stdout.on('data', (d) => { nativeBeside.out += d; });
+  await sleep(1500);
+  try {
+    const ws = JSON.parse(execFileSync(gtcap, ['windows'], { encoding: 'utf8' })).filter((w) => w.app === 'native-strip');
+    if (ws.length) nativeBeside.bounds = { left: ws[0].x, top: ws[0].y, width: ws[0].w, height: ws[0].h };
+  } catch { /* the list is a help, not a need */ }
+  if (!nativeBeside.bounds) nativeBeside.bounds = { left: disp.x + nb.x, top: disp.y + nb.y, width: nb.w, height: nb.h + 28 };
+}
+
+/** Runs the plan from now until `until()` says stop: one act every --beside-every ms, each logged with the wall clock. */
+async function runBeside(until) {
+  const every = Number(arg('--beside-every', '1000'));
+  const wallNow = () => performance.timeOrigin + performance.now();
+  let flip = false;
+  for (const g of besidePlan) {
+    const end = performance.now() + g.secs * 1000;
+    besideLog.push({ kind: g.kind, segment: true, atWallMs: wallNow(), secs: g.secs });
+    while (performance.now() < end && !until()) {
+      flip = !flip;
+      const at = wallNow();
+      try {
+        if (g.kind === 'repaint') await beside.cdp.evaluate(beside.S, `document.body.style.background = '${flip ? '#1b2330' : '#0c0f14'}'; true`);
+        else if (g.kind === 'move') await beside.cdp.send('Browser.setWindowBounds', { windowId: beside.windowId, bounds: { left: beside.bb.x + (flip ? 2 : 0) } });
+        else if (g.kind === 'resize') await beside.cdp.send('Browser.setWindowBounds', { windowId: beside.windowId, bounds: { width: beside.bb.w + (flip ? 2 : 0) } });
+      } catch { /* the window is gone */ }
+      if (g.kind !== 'none') besideLog.push({ kind: g.kind, atWallMs: at, doneWallMs: wallNow() });
+      await sleep(Math.max(1, every - (wallNow() - at)));
+    }
+    if (until()) break;
+  }
+}
 let cdp = null, S = null, main = null, bounds = null, pageInfo = null, stopTrace = null, nativeProc = null, nativeOut = '';
+
+// --drive: a hand on the page, through the browser's own input (CDP Input.dispatchMouseEvent: the events take the
+// same road as a mouse's, and the browser hands them to the page with the next frame, several moves to a frame as
+// a mouse gives them). Where the hand is depends on the clock alone, so its motion is even whatever the sending does.
+let driving = null;
+async function startDrive(mode) {
+  if (mode !== 'drag' && mode !== 'wheel') die('--drive takes drag or wheel');
+  const atArg = arg('--drive-at', '');
+  let at = null;
+  if (/^[-\d.,\s]+$/.test(atArg) && atArg.trim()) { const v = atArg.split(',').map(Number); at = { x: v[0], y: v[1], r: v[2] }; }
+  else if (atArg) at = await cdp.evaluate(S, 'JSON.parse(JSON.stringify(' + atArg + '))');
+  const vp = await cdp.evaluate(S, 'JSON.parse(JSON.stringify({ w: innerWidth, h: innerHeight }))');
+  const cx = at && Number.isFinite(at.x) ? at.x : vp.w / 2, cy = at && Number.isFinite(at.y) ? at.y : vp.h / 2;
+  const r = at && at.r > 0 ? at.r : 0.18 * Math.min(vp.w, vp.h);
+  const turnMs = 1000 * Number(arg('--drive-turn', '2.6'));
+  const t0 = performance.now();
+  const angle = () => 2 * Math.PI * (performance.now() - t0) / turnMs;
+  const mouse = (type, x, y) => cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: type === 'mouseMoved' ? 0 : 1 }, S).catch(() => {});
+  let stop = false, sent = 0;
+  const run = (async () => {
+    if (mode === 'drag') {
+      let a = angle(), x = cx + r * Math.cos(a), y = cy + r * Math.sin(a);
+      await mouse('mouseMoved', x, y);
+      await mouse('mousePressed', x, y);
+      while (!stop) { a = angle(); x = cx + r * Math.cos(a); y = cy + r * Math.sin(a); mouse('mouseMoved', x, y); sent++; await sleep(8); }
+      await mouse('mouseReleased', x, y);
+    } else {
+      // (wheel steps of about 24 px every 16 ms, a steady two-finger scroll, its direction going round)
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: cx, y: cy }, S).catch(() => {});
+      while (!stop) { const a = angle(); cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: cx, y: cy, deltaX: 24 * Math.cos(a), deltaY: 24 * Math.sin(a) }, S).catch(() => {}); sent++; await sleep(16); }
+    }
+  })();
+  return { mode, at: { x: cx, y: cy, r }, turnMs, end: async () => { stop = true; await run; return sent; } };
+}
 if (native) {
   const bin = path.join(here, 'native-strip');
   if (!fs.existsSync(bin) || fs.statSync(bin).mtimeMs < fs.statSync(bin + '.swift').mtimeMs) {
     console.error('building native-strip…');
     execFileSync('swiftc', ['-O', '-o', bin, bin + '.swift'], { stdio: 'inherit' });
   }
-  nativeProc = spawn(bin, ['--display', String(disp.id), '--seconds', String(Math.ceil(seconds + warmup + 6))], { stdio: ['ignore', 'pipe', 'pipe'] });
+  nativeProc = spawn(bin, ['--display', String(disp.id), '--seconds', String(Math.ceil(seconds + warmup + 6)), ...(arg('--native-args', '') || '').split(' ').filter(Boolean)], { stdio: ['ignore', 'pipe', 'pipe'] });
   opened.push(nativeProc);
   nativeProc.stdout.on('data', (d) => { nativeOut += d; });
   await sleep(warmup * 1000);
@@ -148,6 +264,7 @@ if (native) {
   if (has('--pres')) await cdp.evaluate(S, 'window.__sync120 && window.__sync120.setPresProbe ? (window.__sync120.setPresProbe(true), true) : false');
   const setup = arg('--setup', '');
   if (setup) await cdp.evaluate(S, setup + '\n;true');
+  if (arg('--drive', '')) driving = await startDrive(arg('--drive'));
   await sleep(warmup * 1000);
   pageInfo = await cdp.evaluate(S, 'JSON.parse(JSON.stringify({ ua: navigator.userAgent, dpr: devicePixelRatio, coi: crossOriginIsolated, screen: { w: screen.width, h: screen.height, extended: !!screen.isExtended }, title: document.title }))');
   stopTrace = has('--trace') ? await cdp.startTrace((arg('--categories', 'gpu,viz,benchmark,devtools.timeline')).split(',')) : null;
@@ -161,7 +278,11 @@ const clocksBefore = info.displays.length > 1 && !has('--no-clocks') ? readClock
 const csv = path.join(outDir, 'gt.csv');
 const gtArgs = ['record', '--display', String(disp.id), '--seconds', String(seconds), '--out', csv];
 if (otherMode === 'watch' && otherDisp) gtArgs.push('--watch', String(otherDisp.id));
+// (--watch-this: log every update of the recorded display itself, with each changed region: what else repainted there)
+if (has('--watch-this')) gtArgs.push('--watch', String(disp.id), '--watch-width', arg('--watch-width', '752'), '--watch-no-cursor');
 if (arg('--png', '')) gtArgs.push('--png', outDir);
+let recDone = false;
+const besideRun = beside ? runBeside(() => recDone) : null;
 const rec = noRecord ? (await sleep(seconds * 1000), { code: 0, o: 'not recorded' }) : await new Promise((resolve) => {
   const p = spawn(gtcap, gtArgs, { stdio: ['ignore', 'pipe', 'pipe'] });
   let o = '';
@@ -169,6 +290,11 @@ const rec = noRecord ? (await sleep(seconds * 1000), { code: 0, o: 'not recorded
   p.stderr.on('data', (d) => { o += d; });
   p.on('close', (code) => resolve({ code, o }));
 });
+
+recDone = true;
+if (besideRun) await besideRun;
+let driven = null;
+if (driving) { const sent = await driving.end(); driven = { mode: driving.mode, at: driving.at, turnMs: driving.turnMs, sent }; }
 
 let trace = null;
 if (cdp) try {
@@ -181,7 +307,7 @@ let dump = null;
 if (cdp && arg('--dump', '')) try { dump = await cdp.evaluate(S, 'JSON.parse(JSON.stringify(' + arg('--dump', '') + '))'); } catch (e) { console.error('--dump failed: ' + e.message); }
 if (stopTrace) fs.writeFileSync(path.join(outDir, 'trace.json'), await stopTrace());
 const clocksAfter = clocksBefore ? readClocks() : null;
-fs.writeFileSync(path.join(outDir, 'page.json'), JSON.stringify({ url, tag, seconds, display: disp, other: otherMode, bounds, pageInfo, chrome: cdp ? cdp.version : null, flags: arg('--flags', ''), clocks: clocksBefore && clocksAfter ? { before: clocksBefore, after: clocksAfter } : null, trace, report, dump }));
+fs.writeFileSync(path.join(outDir, 'page.json'), JSON.stringify({ url, tag, seconds, display: disp, other: otherMode, bounds, pageInfo, driven, beside: beside ? { plan: besidePlan, bounds: beside.bounds, log: besideLog } : null, nativeBeside: nativeBeside ? { bounds: nativeBeside.bounds, wanted: nativeBeside.wanted, out: nativeBeside.out.trim() } : null, chrome: cdp ? cdp.version : null, flags: arg('--flags', ''), clocks: clocksBefore && clocksAfter ? { before: clocksBefore, after: clocksAfter } : null, trace, report, dump }));
 
 if (nativeProc) {
   await new Promise((resolve) => { nativeProc.on('close', resolve); setTimeout(resolve, 12000); });
@@ -190,6 +316,12 @@ if (nativeProc) {
   try { await cdp.send('Browser.close'); } catch { /* gone */ }
   await sleep(300);
   try { main.proc.kill(); } catch { /* gone */ }
+}
+if (nativeBeside) { try { nativeBeside.proc.kill(); } catch { /* gone */ } }
+if (beside) {
+  try { await beside.cdp.send('Browser.close'); } catch { /* gone */ }
+  try { beside.cdp.close(); } catch { /* gone */ }
+  try { beside.proc.kill(); } catch { /* gone */ }
 }
 if (cover) {
   try { await cover.cdp.send('Browser.close'); } catch { /* gone */ }

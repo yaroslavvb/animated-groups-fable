@@ -917,14 +917,41 @@ And of the second version:
   time is wrong on a Mac: it missed the real jerks and reported others (60 counted where the screen had 30), so it
   is out of the count. And tests are 20 s now: `tools/sync-vs-screen.mjs` makes one and prints the mark's count
   beside the screen's.
-- **The skip he saw uncounted** is Chrome's own: about one in 10 to 20 s on the Dell, on a page with nothing on it
-  as well (a native app loses none). Nothing a page can read shows them.
+- **The skip he saw uncounted** is a refresh the Dell passes over for every window: from one in 90 s to seven in
+  a minute, on a page with nothing on it as well, and for a native app with no browser open. Nothing a page can
+  read shows them. (Until the afternoon this said "Chrome's own ... a native app loses none": that was one calm
+  minute. See his next note, below.)
 - The pacer now finds 72 to 200 Hz screens, where motion ran too fast.
 
 His to judge (README has the list): frames drawn ahead as the default, for one refresh more from a hand's move to
 its picture; the mark's words and colours; 5.3 ms as "too late", from one screen.
 
 **Not tried:** a real iPad or phone; a screen at one of the new rates; a screen other than the Dell for the 5.3 ms.
-**Not built:** the pattern's own drag, wheel and coast drawn ahead (the shared pane's loops): under a hand's drag
-the mark stands on the frame clock alone, and its dot is hollow. The 120 Hz run on the mini was skipped, at his
-word of 3 Dec.
+The 120 Hz run on the mini was skipped, at his word of 3 Dec.
+(This entry ended, until that afternoon: "Not built: the pattern's own drag, wheel and coast drawn ahead ... under
+a hand's drag the mark stands on the frame clock alone, and its dot is hollow." That was wrong: next note.)
+
+To my "Should I measure the pattern's hand drags beside the screen next?":
+
+> Yes, drags next
+
+**Found** (README, "In step with the screen"; nothing in the page changed).
+
+- **A hand's drag, its coast and the wheel were already drawn ahead and counted**, since `f1e1cce5`: this page
+  takes the hand itself and moves the view in its own tick. I had said otherwise from the shared pane's code
+  without tracing the hand. A check holds it now.
+- **Measured on the Dell**, a hand sent through the browser, the two ways in turn inside one recording: a drag
+  drawn the old way never showed 2.25 frames a second (1 in 27); drawn ahead, 0.17 (1 in 360). The wheel: 0.35 a
+  second against none. With frames held up on purpose under a drag the mark counted 7 and the screen showed those
+  7; nothing was counted that the screen had not shown.
+- **The price is under the finger**: 16.7 ms more from a move of the hand to its picture. `&sync=direct` is the
+  old way.
+- **The skips the mark does not count** are refreshes at which nothing on the Dell changes at all: a native app
+  beside the page lost the same ones (7 of 7, in three minutes), and lost 7 and 2 a minute with no browser window
+  open. A window moved, resized or repainted beside the page did not set one off (0 of 45), nor the laptop
+  screen's redraws, nor the menu bar's. Over five minutes, a whole cycle of the two displays' clocks, the native
+  app alone had 25: one in 12 s, at every alignment of the clocks. What sets them off is not known.
+
+His to judge: the drag drawn ahead at 16.7 ms more under the finger.
+**Not tried:** a real hand; a real iPad or phone. **Not built:** the mark fed by a recording of the screen; a way to
+take the extra refresh off a drag. The 120 Hz run on the mini was skipped, at his word of 3 Dec.

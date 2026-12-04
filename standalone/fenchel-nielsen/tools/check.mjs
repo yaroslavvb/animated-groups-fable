@@ -3869,6 +3869,34 @@ section('sync mark', async () => {
   ok(s5.skips === 0 && s5.slow === 0 && !s5.mark.skips, 'a click on the meter clears the skips with the frame rates');
   await sc.close();
 
+  // a hand on the pattern: the page takes it itself (stage2's listeners, disc.pointer and disc.wheel), so a drag, the
+  // coast after it and the wheel go through the page's own tick and are drawn ahead like Play, every handover timed.
+  // (The notes of 4 Dec said until that afternoon that they still drew inside the browser's call, under a hollow dot:
+  // read off the shared pane's own loops, which this page never reaches. A recording of the Dell said otherwise.)
+  const { ctx: hc, page: Hd } = await open({ viewport: { width: 1280, height: 800 } }, HIS, true, true);
+  await rest(Hd);
+  const hb = await Hd.evaluate(() => { const e = document.getElementById('stage2') || document.getElementById('c2'), r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, r: 0.18 * Math.min(r.width, r.height) }; });
+  const hread = () => Hd.evaluate(() => { const g = window.fn.sync.get(); return { by: g.by, frames: g.frames, ahead: g.ahead, solid: g.mark.solid, usual: g.handoverMs ? g.handoverMs.usual : null }; });
+  await Hd.evaluate(() => window.fn.sync.reset());
+  await Hd.mouse.move(hb.x + hb.r, hb.y);
+  await Hd.mouse.down();
+  const ht0 = Date.now();
+  while (Date.now() - ht0 < 2500) { const a = (Date.now() - ht0) / 1000 * 2.4; await Hd.mouse.move(hb.x + hb.r * Math.cos(a), hb.y + hb.r * Math.sin(a)); }
+  const h1 = await hread();
+  ok(h1.ahead && h1.by === 'handover' && h1.solid && h1.frames >= 40 && h1.usual !== null && h1.usual < 3, 'a hand\'s drag of the pattern is drawn ahead like Play: every handover timed, the solid dot', `(frames=${h1.frames}, by=${h1.by}, handed over ${h1.usual === null ? '?' : h1.usual.toFixed(2)} ms after the frame's time)`);
+  await Hd.mouse.up();
+  await Hd.waitForTimeout(350);
+  const h2 = await hread();
+  ok(h2.by === 'handover' && h2.solid && h2.frames >= h1.frames + 5, 'and so is the coast after it', `(frames ${h1.frames} -> ${h2.frames})`);
+  await Hd.waitForTimeout(1500);
+  await Hd.evaluate(() => window.fn.sync.reset());
+  await Hd.mouse.move(hb.x, hb.y);
+  const ht1 = Date.now();
+  while (Date.now() - ht1 < 1500) { await Hd.mouse.wheel(18, 30); await Hd.waitForTimeout(16); }
+  const h3 = await hread();
+  ok(h3.by === 'handover' && h3.solid && h3.frames >= 30 && h3.usual !== null && h3.usual < 3, 'and so is the wheel on the pattern', `(frames=${h3.frames}, by=${h3.by})`);
+  await hc.close();
+
   // sync=direct: frames drawn inside the browser's call, as before; the dot is hollow and the tooltip says what the count is then worth
   const { ctx: dc, page: D } = await open({ viewport: { width: 1280, height: 800 } }, HIS + '&sync=direct', true, true);
   await rest(D);

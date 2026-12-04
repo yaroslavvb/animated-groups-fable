@@ -5,13 +5,17 @@
 // this is my sanity check that you are counting the right thing." This is that check, as a command. It opens the
 // built page in a plain Chrome window on the second display, starts Play, records the screen for some seconds with
 // tools/frame-truth (a strip that counts frames, read back with ScreenCaptureKit), and prints the screen's skips,
-// the mark's count, and which of each the other has. On the M5, with its screen unlocked.
+// the mark's count, and which of each the other has. On the M5, with its screen unlocked. With --drive it puts a hand on
+// the pattern in place of Play (a drag in circles, or the wheel).
 //
 //   node tools/sync-vs-screen.mjs [--url URL] [--seconds 20] [--display other] [--tag NAME] [--out DIR]
 //        [--stall EVERY:MS[,MS...]]   hold up one frame in every EVERY ms, inside the browser's call, for the next of MS
 //        [--toggle MS]                 switch the page between frames drawn ahead and drawn inside the call, every MS
+//        [--drive drag|wheel]          a hand on the pattern in place of Play: the mouse held down and going round in
+//                                      circles, or wheel steps whose direction goes round (the browser's own input)
 //        [--direct] [--probe]          open the page with sync=direct, sync=probe
 //        [--other still|anim]          what the other display does meanwhile
+//        [--watch-this]                also log every region of the recorded display that repaints (what else did, at a lost frame)
 //        [--analyze DIR]               print the comparison for a recording already made
 //
 // The default URL is the page of this folder on http://127.0.0.1:8947/index.html (serve site/ there first:
@@ -84,7 +88,7 @@ const SETUP = String.raw`(() => {
   };
   setTimeout(() => {
     const b = document.getElementById('go2');
-    if (b) b.click();
+    if (b && !C.noPlay) b.click();                 // (with a hand on the pattern, --drive, nothing is played)
     // (the count starts once Play is going: the first second is the page starting from rest)
     setTimeout(() => {
       if (window.fn && window.fn.sync && window.fn.sync.reset) window.fn.sync.reset();
@@ -106,6 +110,7 @@ if (!dir) {
   const stall = arg('--stall', '');
   if (stall) { const [every, list] = stall.split(':'); cfg.stallEvery = Number(every); cfg.stallMs = String(list || '12').split(',').map(Number); }
   if (arg('--toggle', '')) cfg.toggleEvery = Number(arg('--toggle'));
+  if (arg('--drive', '')) cfg.noPlay = true;
   let url = arg('--url', 'http://127.0.0.1:8947/index.html');
   if (!url.includes('#')) url += HIS;
   if (has('--direct')) url += '&sync=direct';
@@ -115,6 +120,11 @@ if (!dir) {
   const args = [path.join(truth, 'measure.mjs'), '--url', url, '--inject', '--display', arg('--display', 'other'), '--seconds', arg('--seconds', '20'), '--tag', tag, '--out', dir,
     '--setup', `window.__cfg=${JSON.stringify(cfg)};\n${SETUP}`, '--dump', 'window.__play.dump()'];
   if (arg('--other', '')) args.push('--other', arg('--other'));
+  if (has('--watch-this')) args.push('--watch-this');             // (also log what else repaints on that display: gt.csv.watch.csv)
+  if (has('--with-native')) args.push('--with-native');          // (a native animation beside the test window: is a lost frame the browser's or the display's?)
+  if (arg('--beside', '')) args.push('--beside', arg('--beside'), '--beside-every', arg('--beside-every', '1000'));   // (a second small window, repainted, moved or resized at known times: measure.mjs)
+  // (a hand on the pattern: round the middle of the Pattern's stage, a circle of 0.18 of its smaller side)
+  if (arg('--drive', '')) args.push('--drive', arg('--drive'), '--drive-at', arg('--drive-at', `(() => { const e = document.getElementById('stage2') || document.getElementById('c2'), r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, r: 0.18 * Math.min(r.width, r.height) }; })()`), '--drive-turn', arg('--drive-turn', '2.6'));
   const r = spawnSync(process.execPath, args, { encoding: 'utf8', maxBuffer: 1 << 26 });
   if (!fs.existsSync(path.join(dir, 'page.json'))) { process.stdout.write((r.stdout || '') + (r.stderr || '')); console.error('the run did not record (is the screen locked?)'); process.exit(1); }
 }
@@ -155,7 +165,7 @@ for (const e of screenEv) { if (meterEv.some((m) => near(m, e))) both++; else sc
 for (const m of meterEv) if (!screenEv.some((e) => near(m, e))) meterOnly.push(m);
 const secs = (tRec1 - tRec0) / 1000;
 const lat = sum.latency || {};
-console.log(`${page.url.replace(/#.*/, '')}${/sync=([a-z]+)/.exec(page.url) ? '  [' + /sync=[a-z]+/.exec(page.url)[0] + ']' : ''}  ahead=${sync.ahead} probe=${sync.probe} by=${sync.by}; other display ${(sum.run || {}).other}; ${secs.toFixed(1)} s recorded`);
+console.log(`${page.url.replace(/#.*/, '')}${/sync=([a-z]+)/.exec(page.url) ? '  [' + /sync=[a-z]+/.exec(page.url)[0] + ']' : ''}  ${page.driven ? `a hand on the pattern (${page.driven.mode}, ${page.driven.sent} events, a round in ${(page.driven.turnMs / 1000).toFixed(1)} s)` : 'Play'}; ahead=${sync.ahead} probe=${sync.probe} by=${sync.by}; other display ${(sum.run || {}).other}; ${secs.toFixed(1)} s recorded`);
 console.log(`  SCREEN: ${sum.shown.framesShown} frames shown, ${sum.shown.neverShown} never shown, ${sum.shown.heldRefreshes} refreshes that kept the old frame; ${screenEv.length} skips (events); drawn-to-screen ${lat.rafToScreenMedMs} ms (${lat.inRefreshes} refreshes)${sum.disturbed ? '; DISTURBED: ' + sum.disturbed : ''}`);
 const mk = sync.mark || {};
 console.log(`  METER:  shows "${[mk.rate, mk.skips].filter(Boolean).join(' · ')}" (${mk.solid ? 'solid' : 'hollow'} dot) -> ${sync.skips} skips counted (${meterEv.length} of them inside the recording${(sync.events || []).length >= 24 ? '; its list keeps the last 24 only' : ''}); handed over ${sync.handoverMs ? sync.handoverMs.usual.toFixed(2) + ' ms after the frame time as a rule, ' + sync.handoverMs.worst.toFixed(1) + ' at worst' : 'n/a'}`);

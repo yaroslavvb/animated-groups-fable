@@ -77,6 +77,11 @@ Options:
 | `--trace` | also save a Chrome trace (`gpu`, `viz`) as `trace.json` |
 | `--flags "..."` | extra Chrome flags, e.g. `--enable-features=VSyncAlignedPresentation` |
 | `--native` | record `native-strip` (a plain Core Animation app drawing the same strip) instead of a page: a control for the browser |
+| `--native-args "..."` | extra arguments for `native-strip`: `"--plain --no-activate --origin 1700,150 --size 360,250"` is a small quiet window for a long run |
+| `--drive drag\|wheel` | a hand on the page for the whole recording, sent through the browser (real mouse and wheel events): a drag round a circle, or a steady two-finger scroll whose direction goes round. `--drive-at "x,y,r"` (or an expression giving `{x, y, r}`) says where, `--drive-turn SECONDS` how long a round takes |
+| `--watch-this` | also log every update of the recorded display itself, with each changed region (`gt.csv.watch.csv`; `--watch-width` sets the log's scale, 752 px by default). A refresh with no row, or an *idle* row, is one at which nothing on the display changed |
+| `--with-native` | `native-strip` in a small window beside the page, in the same recording: with `--watch-this`, each refresh at which the page's strip kept its frame is then seen to be the browser's (the native box changed) or the display's (nothing changed) |
+| `--beside "none:15,repaint:15,move:15,resize:15"` | a second small Chrome window beside the page, and what is done to it in turn (seconds each), once every `--beside-every` ms: nothing, a repaint, a move by 2 points, a resize by 2 points. What was done and when is kept in `page.json` as `beside` |
 | `--no-record` | open and set up the page and read its trace, but record nothing (works with the screen locked) |
 | `--no-clocks` | do not read the displays' clocks (3 s before and 3 s after the recording, only when a second display is attached) |
 | `--json` | print the whole summary as JSON; it is always saved as `runs/<tag>/summary.json` |
@@ -89,6 +94,10 @@ tools/frame-truth/gtcap record --seconds 20 --out /tmp/gt.csv
 
 ```bash
 tools/frame-truth/gtcap clocks --seconds 3
+```
+
+```bash
+tools/frame-truth/gtcap windows
 ```
 
 ```bash
@@ -118,6 +127,8 @@ node tools/frame-truth/test-analyze.mjs
 node tools/frame-truth/test-fork-page.mjs http://127.0.0.1:8936/120hz-sync-test-fable.html
 ```
 
+`gtcap windows` prints the windows now on screen as JSON, each with its app, layer and frame and no
+title: enough to say whose a changed region in `gt.csv.watch.csv` was.
 `gtcap clocks` prints each display's refresh rate and the time of its latest refresh, from a display
 link on each; ScreenCaptureKit's display times sit 0.5 ms after those ticks on both displays.
 `display-timings.py` prints the rate each display mode is specified to run at, from the system's
@@ -126,6 +137,28 @@ timing tables (read-only): the Dell's 4K timing is 59.9966 Hz, the panel's setti
 it checks the analysis against made-up recordings with one break of each kind planted at a known
 refresh. `test-fork-page.mjs` checks the fork page headlessly against a stand-in recorder. `native-strip.swift` is the control for the browser: the
 same strip drawn by a plain Core Animation app (`measure.mjs --native`).
+
+## Whose lost frame is it?
+
+A frame that the page handed over in time and the screen never showed can be the browser's or the
+display's. One recording tells them apart:
+
+```bash
+node tools/frame-truth/measure.mjs --url <page> --inject --display other --watch-this --with-native --seconds 60
+```
+
+It logs every update of the display, and runs a native app beside the page whose box changes colour at
+every refresh. At a refresh where the page's strip kept its frame, either the native box changed (the
+browser lost the frame) or nothing on the display changed at all (the window server passed the refresh
+over, for every window).
+
+On the Dell at 60 Hz (4 Dec 2026) it was the display every time: in 60 s the page lost 5 frames, the
+native box kept its colour at each of the five, and in 3,600 refreshes there was none at which one of
+the two changed without the other. The native app alone, with no browser window of the test's open,
+had 7 and 2 refreshes passed over in two recordings of 60 s. A second window repainted, moved or
+resized once a second (`--beside`) was followed by none (0 of 45), and the menu bar's repaints and the
+laptop screen's redraws (`--other watch`: 1,646 in 90 s beside one lost refresh) do not line up with
+them. What sets them off is not known; the rate went from 1 in 90 s to 7 in 60 s between recordings.
 
 ## Reading the numbers
 

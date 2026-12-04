@@ -4,10 +4,18 @@
 // Chrome's, the loss is not Chrome's doing.
 //
 //   swiftc -O -o native-strip native-strip.swift
-//   ./native-strip [--display ID] [--seconds 30] [--link cv|ca]
+//   ./native-strip [--display ID] [--seconds 30] [--link cv|ca] [--origin X,Y] [--size W,H] [--plain] [--no-activate]
 //
 //   --link cv   (default) step on CVDisplayLink callbacks, the clock Chrome uses by default
 //   --link ca   step on the view's CADisplayLink (macOS throttled this to 60 a second in a test on the M5)
+//
+//   --origin X,Y   the window's top left corner, in points from the display's top left (default 80,120)
+//   --size W,H     the size of its content (default 1100,520)
+//   --plain        no sliding bars: the strip and one box that changes colour every step (two changed regions a refresh)
+//   --no-activate  do not come to the front as the active app (the window still floats above the others)
+//
+// The last four make it a control to run beside a browser window in the same recording
+// (measure.mjs --with-native): does this app's box keep changing at the refreshes where the browser's frame is lost?
 //
 // Record it with:  ./gtcap record --display ID --seconds 20 --out native.csv
 // and count with:  node analyze.mjs <folder holding gt.csv>
@@ -21,6 +29,14 @@ func argValue(_ name: String) -> String? {
   let a = CommandLine.arguments
   if let i = a.firstIndex(of: name), i + 1 < a.count { return a[i + 1] }
   return nil
+}
+
+let plainMode = CommandLine.arguments.contains("--plain")
+let quietMode = CommandLine.arguments.contains("--no-activate")
+func argPair(_ name: String) -> (Double, Double)? {
+  guard let s = argValue(name) else { return nil }
+  let v = s.split(separator: ",").compactMap { Double($0) }
+  return v.count == 2 ? (v[0], v[1]) : nil
 }
 
 var machInfo = mach_timebase_info_data_t()
@@ -56,9 +72,9 @@ final class StripView: NSView {
     cells[0].backgroundColor = magenta; cells[1].backgroundColor = green
     cells[2].backgroundColor = magenta; cells[3].backgroundColor = green
     cells[24].backgroundColor = green; cells[25].backgroundColor = magenta
-    flip.frame = CGRect(x: 20, y: frame.height - 210, width: 300, height: 160)
+    flip.frame = CGRect(x: 20, y: max(10, frame.height - 210), width: min(300, frame.width - 40), height: min(160, frame.height - 60))
     layer?.addSublayer(flip)
-    for i in 0..<30 {
+    for i in 0..<(plainMode ? 0 : 30) {
       let b = CALayer()
       b.backgroundColor = srgb(0.1 + 0.02 * CGFloat(i), 0.4, 0.6)
       b.frame = CGRect(x: CGFloat(i) * 44, y: 20, width: 36, height: 200)
@@ -127,7 +143,7 @@ final class StripView: NSView {
 }
 
 let app = NSApplication.shared
-app.setActivationPolicy(.regular)
+app.setActivationPolicy(quietMode ? .accessory : .regular)
 var target = NSScreen.main
 if let idStr = argValue("--display"), let id = UInt32(idStr) {
   for s in NSScreen.screens {
@@ -137,8 +153,11 @@ if let idStr = argValue("--display"), let id = UInt32(idStr) {
   target = builtin
 }
 let scr = target!
-let size = NSSize(width: 1100, height: 520)
-let origin = NSPoint(x: scr.frame.minX + 80, y: scr.frame.maxY - size.height - 120)
+var size = NSSize(width: 1100, height: 520)
+if let v = argPair("--size") { size = NSSize(width: v.0, height: v.1) }
+var origin = NSPoint(x: scr.frame.minX + 80, y: scr.frame.maxY - size.height - 120)
+// (--origin: the frame's top left from the display's top left; the title bar, 28 pt, is above the content)
+if let v = argPair("--origin") { origin = NSPoint(x: scr.frame.minX + v.0, y: scr.frame.maxY - v.1 - 28 - size.height) }
 let win = NSWindow(contentRect: NSRect(origin: origin, size: size), styleMask: [.titled], backing: .buffered, defer: false)
 win.title = "frame-truth: native control"
 win.level = .floating
@@ -146,8 +165,10 @@ let view = StripView(frame: NSRect(origin: .zero, size: size))
 if let f = argValue("--fps"), let v = Float(f) { view.fps = v }
 win.contentView = view
 win.setFrameOrigin(origin)
-win.makeKeyAndOrderFront(nil)
-app.activate(ignoringOtherApps: true)
+if quietMode { win.orderFrontRegardless() } else {
+  win.makeKeyAndOrderFront(nil)
+  app.activate(ignoringOtherApps: true)
+}
 let screenID = (scr.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? CGMainDisplayID()
 view.start(useCV: (argValue("--link") ?? "cv") != "ca", displayID: screenID)
 DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
