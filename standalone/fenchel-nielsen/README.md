@@ -3309,7 +3309,7 @@ that counts frames, read back with ScreenCaptureKit), the page's own clocks besi
      resolution that is not scaled (it shows 3008 x 1692 points on 3840 x 2160 pixels).
    What sets them off is not known. No page can count them and no change to a page removes them.
 
-   **With nothing recording** (the evening, after his "Unlocked, run it"). Every recording above was made with
+   **With nothing recording** (after his "Unlocked, run it", the same day). Every recording above was made with
    ScreenCaptureKit, which is itself work for the window server at every refresh, so the open question was
    whether these refreshes are passed over when nothing records. `tools/frame-truth/present-times.swift` counts
    with no recording: a small native Metal window that asks the system when each of its frames was presented; a
@@ -3626,7 +3626,7 @@ in every frame" was such a pair, and was wrong).
 
 - The mark fed from outside the page, the only way the refreshes the display passes over could be counted on it
   (Fri 4 Dec 2026): by a recording of the screen while one runs (`tools/frame-truth/live.mjs`, as on the sync
-  test page), or, since that evening, by the native counter, which needs no recording and no permission
+  test page), or, since the same day, by the native counter, which needs no recording and no permission
   (`tools/frame-truth/present-times`: 10 of its 12 held refreshes were shared with the window beside it, so it
   would count about one in six too many). Either works only on a Mac where the helper runs. And a way to
   take the extra refresh off a hand's drag while its frames stay in time: drags alone drawn inside the call (that
