@@ -2659,8 +2659,9 @@ surfaces at three states each; the waists of `oo`; every first Cut of six surfac
 the tie in 400 steps on `3333`, `2345`, `2223` and the flat `2222`, no band's share moving by 0.2 in a step; the Length
 swept at Twist 0 where the jumps above were found, on `234567` and `222222`, no band's share moving by 0.3 in a step;
 the flat lines half way; `rateOf`'s sign against the change in length a small Twist makes, on the flat `2222` and
-`3333`. `tools/check.mjs` (in "the print is chosen from a list"): the list of five prints; a Cut moves
-no pixel (0.000 %); three bands on `3333` and the paint order; purple over blue at the middle pixel; a Twist swept in 125
+`3333`. `tools/check.mjs`, in "the print is chosen from a list: prints and cuts": the list of six prints, with Kagome
+after the Weave; a Cut moves no pixel (0.000 %); and in a section of its own, "the Kagome weave" (run by itself after the
+pool, as the Weave's sweeps are: it sweeps a Twist too), three bands on `3333` and the paint order; purple over blue at the middle pixel; a Twist swept in 125
 steps with never two of a colour and no step a spike; the flat `2222`; nothing on `23∞`; the colour on top at every
 crossing in sight, read from the picture, on `3333`, `2345`, `33333`, `44444` (3 of 81 wrong, in rings), `234567`,
 `222222` and the flat `2222`; the half-plane and the Klein disc. `window.fn.kagome()` and `window.fn.kagomePile()` say what is drawn and in what order.
