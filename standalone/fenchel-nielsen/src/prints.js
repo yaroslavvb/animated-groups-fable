@@ -45,11 +45,28 @@ const SEAM = 0.004;
  */
 export function rippleStep(model) {
   if (model.kind !== 'H') return Math.sqrt(AREA / 4 / Math.PI) / RIPPLES;
-  const st = model.st, mirrors = Array.from({ length: st.B || 0 }, (_, k) => ((st.crowns || [])[k] ? st.crowns[k].corners.map((j) => st.corners[j]) : []));
-  const feats = st.orders.length + 2 * (st.H || 0) + mirrors.length;
+  const st = model.st;
+  if (st.elementary) {
+    const share = st.F || 1;
+    return Math.acosh(1 + (2 * Math.PI * FUNNEL_SHARE * share) / 2 / (2 * Math.PI)) / RIPPLES;
+  }
+  const mirrors = Array.from({ length: st.B || 0 }, (_, k) => ((st.crowns || [])[k] ? st.crowns[k].corners.map((j) => st.corners[j]) : []));
+  const area = st.mirrorDouble === 'poly' || st.mirrorDouble === 'cone-crown'
+    ? areaOf(st.orders, 0, [st.corners || []])
+    : st.mirrorDouble === 'half-funnel'
+    ? areaOf([], 0, st.corners && st.corners.length ? [st.corners] : [], 0, st.halfFunnels || 0)
+    : areaOf(st.orders, st.H || 0, mirrors, st.X || 0, st.halfFunnels || 0);
+  const feats = st.mirrorDouble === 'poly'
+    ? (st.corners || []).length
+    : st.mirrorDouble === 'half-funnel'
+    ? (st.halfFunnels || 0) + (st.corners || []).length
+    : st.mirrorDouble === 'cone-crown'
+    ? st.orders.length + (st.corners || []).length
+    : st.orders.length + 2 * (st.H || 0) + mirrors.length + (st.X || 0);
   // (an open funnel has no area to share: it is counted for FUNNEL_SHARE of 2 pi, the same whatever its cuff's
   // length. Without it 22f, whose two cone points lie on the funnel's cuff with no area between, had the step 0.)
-  return Math.acosh(1 + (areaOf(st.orders, st.H || 0, mirrors) + 2 * Math.PI * FUNNEL_SHARE * (st.F || 0)) / Math.max(1, feats) / (2 * Math.PI)) / RIPPLES;
+  const fShare = (st.F || 0) + 0.5 * (st.halfFunnels || 0);
+  return Math.acosh(1 + Math.max(1e-6, area + 2 * Math.PI * FUNNEL_SHARE * fShare) / Math.max(1, feats) / (2 * Math.PI)) / RIPPLES;
 }
 
 const entry = (strands, reach) => Object.assign(strands, { strands: true, reach });

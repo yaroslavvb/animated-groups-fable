@@ -31,7 +31,7 @@
 
 import { I3, mul, mulAll, apply, inv, tx, mdot, unitPt, dist, footOn, meet, commonPerp, frameToward, posOf, leftOf, reflect, tidy, toOrigin, ROT_PI, ORIGIN, horo, horoDist, horoFoot, horoFootTo, horoNearOn } from './hyp.js';
 import { hexagon, thirdFrom, seamLength } from './pants.js';
-import { geometry, pieces, endSpec, TileSet, evenAt, locate, reroot, cloneState, wrapTw, checkState, tilesWithin, keyOf, isWaist, isMirror } from './tree.js';
+import { geometry, pieces, endSpec, TileSet, evenAt, locate, reroot, cloneState, wrapTw, checkState, tilesWithin, keyOf, isWaist, isMirror, isCross, isArc } from './tree.js';
 
 // (an end is told by its key: a cone point, a cut, or ONE side of a handle's waist; both sides of a waist can be ends of one piece)
 const same = (a, b) => keyOf(a) === keyOf(b);
@@ -47,6 +47,7 @@ class Heap {
 
 /** The piece that has both x and y as ends. */
 export function canCut(st, x, y) {
+  if (st.elementary || st.mirrorDouble) return { ok: false, why: 'nothing is left to cut on this surface' };
   if (!x || !y) return { ok: false, why: 'pick two features' };
   if (same(x, y)) return { ok: false, why: 'pick two different features' };
   for (const e of [x, y]) if (e.c !== undefined && !(st.cuts[e.c] && st.cuts[e.c].vis)) return { ok: false, why: 'that cut is not there' };
@@ -162,7 +163,7 @@ function nearest(st, geo, start, targets, allowed, from, limit = Infinity, max =
       if (r && r.d > 1e-9 && (!best || r.d < best.d - 1e-9)) best = { ...r, tile: t, i, end: tg };
     }
     for (const r of geo.nb[t.y][t.par]) {
-      if (r.via.mirror !== undefined || (r.via.cut !== undefined && !allowed(r.via.cut))) continue;
+      if (r.via.mirror !== undefined || r.via.cross !== undefined || (r.via.cut !== undefined && !allowed(r.via.cut))) continue;
       add({ y: r.y, par: r.par, M: mul(t.M, r.M) });
     }
   }
@@ -179,7 +180,7 @@ function tilesAlong(st, geo, seg, from, allowed, accept = null, tol = 1e-9) {
     const t = out[q];
     if (out.length > 20000) throw new Error('carve: a walk along a cut does not end (tilesAlong)');
     for (const r of geo.nb[t.y][t.par]) {
-      if (r.via.mirror !== undefined || (r.via.cut !== undefined && !allowed(r.via.cut))) continue;
+      if (r.via.mirror !== undefined || r.via.cross !== undefined || (r.via.cut !== undefined && !allowed(r.via.cut))) continue;
       const Mn = mul(t.M, r.M), Hn = geo.hex[r.y];
       if (!(gapTo(seg, Hn, Mn) <= tol)) continue;
       if (seen.add(r.y, r.par, apply(Mn, Hn.centre))) out.push({ y: r.y, par: r.par, M: Mn });
@@ -375,7 +376,7 @@ function cutRaw(st, x, y) {
   // (not asked of a waist whose other end lies in this piece too: what it is glued to may be cut afresh as well)
   let P0 = A.orient(false);
   {
-    const k = P0.ends.findIndex((e) => e.c !== undefined && !isMirror(st, e.c) && !(e.s !== undefined && inPiece(geo.sides[e.c][1 - e.s].y)));
+    const k = P0.ends.findIndex((e) => e.c !== undefined && !isMirror(st, e.c) && !isCross(st, e.c) && !(e.s !== undefined && inPiece(geo.sides[e.c][1 - e.s].y)));
     if (k >= 0 && Math.abs(outTwist(P0, k, P0.lifts[k])) > QUARTER) P0 = A.orient(true);
   }
   const view = mul(fr.W, P0.N);
@@ -502,7 +503,7 @@ function cutRaw(st, x, y) {
   // 6. the twists of the cuts that lead out of what was cut afresh, read off the picture
   for (const m of made) for (let i = 0; i < 3; i++) {
     const e = m.ends[i];
-    if (e.c === undefined || fresh.has(e.c) || isMirror(st, e.c)) continue;        // (a mirror has no twist)
+    if (e.c === undefined || fresh.has(e.c) || isMirror(st, e.c) || isCross(st, e.c)) continue;        // (a mirror or crosscap has no twist)
     const far = e.s !== undefined ? geo.sides[e.c][1 - e.s] : null;
     if (!far || !inZ.has(far.y)) { out.cuts[e.c].tw = outTwist(m, i, m.lifts[i]); continue; }
     // a waist with BOTH ends in what was cut afresh: the new pants at its o- end against the new pants at its o+
@@ -589,7 +590,7 @@ export function landmarks(state, g, R, pairMax = 4) {
     } else if (e.k !== undefined) {
       const p = apply(t.M, g.hex[t.y].end[i].P);
       if (p[2] < Math.cosh(R) && !pts.some((q) => q.tag === 'k' + e.k && dist(q.p, p) < 1e-5)) pts.push({ tag: 'k' + e.k, p });
-    } else if (!e.twin && (e.s !== undefined || state.cuts[e.c].mir !== undefined)) {
+    } else if (!e.twin && (e.s !== undefined || state.cuts[e.c].mir !== undefined || state.cuts[e.c].cross !== undefined)) {
       let n = apply(t.M, g.hex[t.y].end[i].n);
       if (n[2] < 0 || (n[2] === 0 && (n[0] < 0 || (n[0] === 0 && n[1] < 0)))) n = [-n[0], -n[1], -n[2]];
       if (!lines.some((q) => q.c === e.c && Math.abs(q.n[0] - n[0]) + Math.abs(q.n[1] - n[1]) + Math.abs(q.n[2] - n[2]) < 1e-5 * (1 + Math.abs(n[2])))) lines.push({ c: e.c, n });
@@ -616,6 +617,6 @@ export function landmarks(state, g, R, pairMax = 4) {
 }
 
 /** Hide a cut again: the pieces on its two sides are one piece, and its numbers stay as hidden coordinates. */
-export function join(st0, c) { const st = cloneState(st0); if (st.cuts[c] && !isWaist(st, c) && !isMirror(st, c) && st.cuts[c].crown === undefined) st.cuts[c].vis = 0; return st; }   // (a handle's waist stays: it is what makes its two ends features)
+export function join(st0, c) { const st = cloneState(st0); if (st.cuts[c] && !isWaist(st, c) && !isMirror(st, c) && !isCross(st, c) && !isArc(st, c) && st.cuts[c].crown === undefined) st.cuts[c].vis = 0; return st; }   // (a handle's waist, mirror, crosscap, crown neck or mirror arc stays)
 
 export { nameOf, same, Heap, gapTo, tilesAlong as _tilesAlong, segStart as _segStart };
