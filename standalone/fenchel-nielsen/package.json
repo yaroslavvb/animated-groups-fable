@@ -5,6 +5,10 @@
   "scripts": {
     "test": "node --test",
     "test:120hz": "node tools/jitter-120hz-check.mjs",
+    "perf:desktop": "node tools/perf/bench-desktop.mjs",
+    "perf:desktop:120": "node tools/perf/bench-desktop.mjs --mode headless-120",
+    "perf:android": "node tools/perf/bench-android.mjs",
+    "perf:report": "node tools/perf/report-gen.mjs",
     "build": "node tools/build-famous.mjs && cd ../classification-of-surfaces && node build.mjs --template ../fenchel-nielsen/src/page.template.html --entry ../fenchel-nielsen/src/page.js --css ../fenchel-nielsen/src/page.css --out ../fenchel-nielsen/site/index.html && cp ../fenchel-nielsen/site/index.html ../../docs/fenchel-nielsen-cut.html && node build.mjs --template ../fenchel-nielsen/src/simple.template.html --entry ../fenchel-nielsen/src/page.js --css ../fenchel-nielsen/src/page.css,../fenchel-nielsen/src/simple.css --out ../fenchel-nielsen/site/simple.html && cp ../fenchel-nielsen/site/simple.html ../../docs/fenchel-nielsen-simple.html && cp ../fenchel-nielsen/src/fenchel-nielsen-coi-sw.js ../fenchel-nielsen/site/fenchel-nielsen-coi-sw.js && cp ../fenchel-nielsen/src/fenchel-nielsen-coi-sw.js ../../docs/fenchel-nielsen-coi-sw.js"
   }
 }

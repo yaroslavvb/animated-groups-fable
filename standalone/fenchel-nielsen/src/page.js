@@ -237,12 +237,16 @@ function syncLatencyMeta() {
     fpsBtn.setAttribute('aria-label', 'Frame rate during motion: no samples yet. Click to reset.');
     return;
   }
-  const msg = `Frame rate during motion (pattern & surface, 1 / delay) over ${st.n} frames: worst ${fmtFps(st.worstFps)} fps (${fmtMs(st.worstMs)}), 1% ${fmtFps(st.p99Fps)} fps (${fmtMs(st.p99Ms)}), 5% ${fmtFps(st.p95Fps)} fps (${fmtMs(st.p95Ms)}), median ${fmtFps(st.medianFps)} fps (${fmtMs(st.medianMs)}). Click to reset.`;
+  const msg = `Frame rate during motion (pattern & surface, 1 / delay) over ${st.n} frames (${st.skips}/${st.n} skips): worst ${fmtFps(st.worstFps)} fps (${fmtMs(st.worstMs)}), 1% ${fmtFps(st.p99Fps)} fps (${fmtMs(st.p99Ms)}), 5% ${fmtFps(st.p95Fps)} fps (${fmtMs(st.p95Ms)}), median ${fmtFps(st.medianFps)} fps (${fmtMs(st.medianMs)}). Click to reset.`;
   fpsBtn.title = msg;
   fpsBtn.setAttribute('aria-label', msg);
 }
-function recordFrame(stream, t) {
-  const r = latencyMeter.frame(stream, t);
+const paceOpts = { hz: 60, div: 1 };
+function recordFrame(stream, t, pace = null) {
+  const src = pace || motionPacer.snapshot();
+  paceOpts.hz = src.hz;
+  paceOpts.div = src.div;
+  const r = latencyMeter.frame(stream, t, paceOpts);
   if (r.dt > 0) {
     metaDirty = true;
     paintLatency(r.newWorst, t);
@@ -281,7 +285,7 @@ const stage = createStage3($('c3'), $('labels3'), {
     const v = stage.view, k = v ? v.az + '|' + v.el + '|' + v.zoom + '|' + v.roll : '';
     if (k !== eyeSeen) { const first = eyeSeen === null; eyeSeen = k; if (!first) touch(); }
   },
-  onFrame: (at) => recordFrame('surface', at),
+  onFrame: (at, pace) => recordFrame('surface', at, pace),
   onIdle: () => endStreak('surface'),
 });
 let eyeSeen = null;
@@ -780,7 +784,7 @@ let paneWatch = 0, paneStill = 0;
 function watchPane(t) {
   paneWatch = 0;
   if (!paneOn) { endStreak('pane'); return; }
-  if (panePull()) { paneStill = 0; glide = null; unslide(); dirty2 = false; draw2(); recordFrame('pane', t); } else paneStill++;
+  if (panePull()) { paneStill = 0; glide = null; unslide(); dirty2 = false; draw2(); recordFrame('pane', t, motionPacer.snapshot()); } else paneStill++;
   if (pane.isUserInteracting() || paneStill < 14) paneWatch = requestAnimationFrame(watchPane);
   else { endStreak('pane'); settleAll(); refreshPreview(); dirty2 = false; draw2(); address(); }
 }
@@ -1026,7 +1030,7 @@ function stepGlide(t, dtMs = NaN) {
   return true;
 }
 
-function draw3(now) {
+function draw3(now, pace = null) {
   const view = viewOf(), P = pose(now3, view), selected = new Set(sel.map(keyOf));
   if (active !== null) selected.add('c' + active);
   let loop = null;
@@ -1051,9 +1055,9 @@ function draw3(now) {
   stage.setPose(P, { color: (f) => RGB[f], name: (f) => (decomposing && F[f] ? F[f].name : ''), order: (f) => (F[f] ? F[f].order : 0), port: (key) => { const x = FA.get(key); return x ? { name: decomposing ? x.name : '', color: RGB[x.i % RGB.length] } : null; }, twisting, selected, loop, cutNo: (id) => (decomposing ? cutNo(id) : ''), cutSide: (c) => (now3.cuts[c] ? now3.cuts[c].a : -1) }, { defer: true });
   stage.frame(P.centre, P.radius, draw3.first, { defer: true });
   draw3.first = false;
-  stage.render(now);
+  stage.render(now, pace);
 }
-const times = { collars: 0, scene: 0, paint: 0, cones: 0, build: 0, builds: 0, weave: 0, bands: 0 };
+const times = { collars: 0, scene: 0, paint: 0, cones: 0, build: 0, builds: 0, weave: 0, bands: 0, gl3: stage.times };
 /**
  * The weave (his ask of Wed 2 Dec 2026: "I want the weave"): a band along every short simple closed geodesic of the
  * surface (weave.js), each in the colour of what it parts (weaving.js). While a slider moves, the classes at hand
@@ -1339,13 +1343,18 @@ function tick(t) {
     policy: isAutonomous ? 'step' : 'catch',
   });
   if (!p.draw) {
-    if (animating || (dirty2 && shown2()) || (dirty3 && shown3()) || needRestSnap) request();
-    else { motionPacer.resetCadence(); endStreak('pattern'); }
+    if (animating || (dirty2 && shown2()) || (dirty3 && shown3()) || needRestSnap || (lastActiveAt > 0 && t - lastActiveAt < 45)) request();
+    else { motionPacer.resetCadence(); if (lastActiveAt > 0) endStreak('pattern'); }
     return;
   }
   if (!animating && !(dirty2 && shown2()) && !(dirty3 && shown3()) && !needRestSnap) {
+    if (lastActiveAt > 0 && idleTicks < 2 && t - lastActiveAt < 45) {
+      idleTicks++;
+      request();
+      return;
+    }
     motionPacer.resetCadence();
-    endStreak('pattern');
+    if (lastActiveAt > 0) endStreak('pattern');
     return;
   }
 
@@ -1421,7 +1430,7 @@ function tick(t) {
   if (paneOn && shown2() && (didMove || restSnap)) {
     panePush(didMove || !!motion, motion, t);
   }
-  if (dirty3 && shown3()) { dirty3 = false; draw3(t); }                    // (a figure out of sight is drawn when it comes back)
+  if (dirty3 && shown3()) { dirty3 = false; draw3(t, p); }                    // (a figure out of sight is drawn when it comes back)
   if (print.kind === 'fluid') {
     if (shown2() && fluidGL.isActive()) {
       ensureFluidDomain(true);
@@ -1452,16 +1461,18 @@ function tick(t) {
   lastFrameBlurred = blurNow;
 
   const fluidActiveNow = print.kind === 'fluid' && shown2() && fluidGL.isActive() && fluidGL.isAwake();
-  const activeDraw = didMove || hadSlide || hadPhase || restSnap || fluidRunning;
+  const activeDraw = didMove || (!shown3() && (hadSlide || hadPhase)) || (shown2() && restSnap) || fluidRunning;
   if (activeDraw) {
-    recordFrame('pattern', t);
+    recordFrame('pattern', t, p);
     lastActiveAt = t;
     idleTicks = 0;
-  } else {
+  } else if (lastActiveAt > 0 && idleTicks < 2 && t - lastActiveAt < 45) {
+    idleTicks++;
+  } else if (lastActiveAt > 0) {
     endStreak('pattern');
   }
 
-  if (keepMoving || blurNow || fluidActiveNow) request();
+  if (keepMoving || blurNow || fluidActiveNow || (lastActiveAt > 0 && idleTicks < 2 && t - lastActiveAt < 45)) request();
   else motionPacer.resetCadence();
 }
 function request() { if (!raf) raf = requestAnimationFrame(tick); }
