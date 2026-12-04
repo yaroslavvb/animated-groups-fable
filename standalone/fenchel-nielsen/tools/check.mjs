@@ -3738,6 +3738,96 @@ section('peak latency indicator', async () => {
     await pc.close();
   }
 }, 15, { solo: true });
+// ---- his ask of Fri 4 Dec 2026: "add a vsync functionality + monitoring indicator ... next to fps, it should also
+// indicate somehow if vsync has been lost. Aiming for 60 hz sync on all devices"; and: "make sure the instrumentation
+// is fixed. Next time, when something like this is happening ... my indicator at the top is confirming that there is
+// a skip." The mark after the frame rates (src/vsync.js), on the state he gave as the example.
+section('sync mark', async () => {
+  const HIS = 'k=22222&p=01a.a2b.b34&c=2.12255_0_0/2.12255_0_0&print=weave&eye=-0.185_0.614_1_3.006&toy=1';
+  const chromium = browser.browserType().name() === 'chromium';
+  const { ctx: sc, page: S } = await open({ viewport: { width: 1280, height: 800 } }, HIS, true, true);
+  await rest(S);
+  const s0 = await S.evaluate(() => ({ ...window.fn.sync.get(), title: document.getElementById('fps-meter').title, reb: window.fn.proto.fullRebuilds, swaps: window.fn.proto.aheadSwaps }));
+  ok(s0.ahead === true && s0.probe === false && s0.canSee === chromium && s0.skips === 0 && s0.mark && /sync/i.test(s0.title), 'the sync mark is there before anything moves, and frames are drawn ahead', `(frames=${s0.frames})`);
+  await S.evaluate(() => window.fn.sync.reset());
+  await S.click('#go2');
+  await S.waitForTimeout(7000);
+  const s1 = await S.evaluate(() => ({ ...window.fn.sync.get(), reb: window.fn.proto.fullRebuilds, why: window.fn.proto.lastRebuildWhy, swaps: window.fn.proto.aheadSwaps, el: !!document.querySelector('.sync-probe') }));
+  ok(s1.frames >= 250 && s1.drawHz >= 59 && /Hz$/.test(s1.mark.rate), 'Play is counted frame by frame, at the rate the page draws', `(frames=${s1.frames}, ${s1.mark.rate}, skips=${s1.skips}, slow=${s1.slow})`);
+  ok(s1.by === 'handover' && s1.mark.solid && !s1.el && s1.browser === null, 'the handover of every frame is timed (the solid dot), and the browser is not asked for times of its own', `(by=${s1.by}, late after ${s1.lateAfterMs ? s1.lateAfterMs.toFixed(1) : '?'} ms)`);
+  ok(s1.swaps > s0.swaps && !(s1.reb !== s0.reb && /no set made ahead/.test(s1.why)), 'under Play the tiles are walked ahead, outside the frames: no frame has to walk them because the view went on', `(walks inside a frame ${s0.reb} -> ${s1.reb}${s1.reb !== s0.reb ? ': ' + s1.why : ''}, sets made ahead ${s0.swaps} -> ${s1.swaps})`);
+  ok(s1.handoverMs && s1.handoverMs.usual >= 0 && s1.handoverMs.usual < 3, 'each frame was drawn ahead: when the browser asked, the picture was handed over at once', `(handed over ${s1.handoverMs ? s1.handoverMs.usual.toFixed(2) : '?'} ms after the frame's time as a rule, ${s1.handoverMs ? s1.handoverMs.worst.toFixed(1) : '?'} at worst)`);
+  ok(s1.events.every((e) => e.kinds.every((k) => k === 'late')) && s1.slowFrames.every((f) => f.ms > f.usualMs) && Math.abs(s1.lateAfterMs - 0.32 * 1000 / s1.displayHz) < 1e-6, 'what it kept of skips and slow frames is well formed');
+  // the main thread held for 70 ms in the middle of Play: a skip, in red, and the tooltip says what kind
+  const k0 = s1.skips;
+  await S.evaluate(() => { const t = performance.now(); while (performance.now() - t < 70) { /* held */ } });
+  await S.waitForTimeout(400);
+  const s2 = await S.evaluate(() => { const b = document.getElementById('fps-meter'); b.dispatchEvent(new Event('pointerenter')); return { ...window.fn.sync.get(), title: b.title }; });
+  ok(s2.skips >= k0 + 1 && /skip/.test(s2.mark.skips) && s2.mark.dot === 'bad' && /\d+ skips? in \d+ frames/.test(s2.title) && s2.events[s2.events.length - 1].kinds.includes('late'), 'a held main thread shows as a skip beside the frame rates, in red, and the tooltip names it', `(skips ${k0} -> ${s2.skips}: ${s2.events[s2.events.length - 1].kinds.join('+')})`);
+  await S.waitForTimeout(1900);
+  const s3 = await S.evaluate(() => window.fn.sync.get());
+  ok(s3.skips >= s2.skips && (s3.skips > s2.skips || s3.mark.dot === 'warn'), 'the count stays, in amber, once the skip is a second and a half old', `(${s3.mark.dot}, ${s3.mark.skips})`);
+  // a frame held up for 12 ms inside the browser's call: the picture drawn before it is handed over late, and that is a skip which says so
+  const w0 = s3.slow, k3 = s3.skips;
+  await S.evaluate(() => new Promise((done) => requestAnimationFrame(() => { const t = performance.now(); while (performance.now() - t < 12) { /* held up */ } done(); })));
+  await S.waitForTimeout(300);
+  const s4 = await S.evaluate(() => window.fn.sync.get());
+  const e4 = s4.events[s4.events.length - 1] || { kinds: [], cause: '' };
+  ok(s4.skips >= k3 + 1 && e4.kinds.includes('late') && /handed over 1\d\.\d ms after the frame's time/.test(e4.cause) && s4.handoverMs.worst >= 12, 'a frame held up for 12 ms hands its picture over late: a skip, with how late', `(skips ${k3} -> ${s4.skips}: ${e4.kinds.join('+')}; ${e4.cause})`);
+  ok(s4.slow >= w0 && s4.mark.slow === '', 'a long drawing is not on the face of the mark: only skips are');
+  // and one held up for 2 ms is in time: no skip
+  await S.evaluate(() => new Promise((done) => requestAnimationFrame(() => { const t = performance.now(); while (performance.now() - t < 2) { /* held up a little */ } done(); })));
+  await S.waitForTimeout(300);
+  const s4b = await S.evaluate(() => window.fn.sync.get());
+  ok(s4b.skips === s4.skips, 'a frame held up for 2 ms is still in time: no skip', `(skips ${s4.skips} -> ${s4b.skips})`);
+  await S.click('#fps-meter');
+  const s5 = await S.evaluate(() => window.fn.sync.get());
+  ok(s5.skips === 0 && s5.slow === 0 && !s5.mark.skips, 'a click on the meter clears the skips with the frame rates');
+  await sc.close();
+
+  // sync=direct: frames drawn inside the browser's call, as before; the dot is hollow and the tooltip says what the count is then worth
+  const { ctx: dc, page: D } = await open({ viewport: { width: 1280, height: 800 } }, HIS + '&sync=direct', true, true);
+  await rest(D);
+  await D.click('#go2');
+  await D.waitForTimeout(2200);
+  const d1 = await D.evaluate(() => ({ ...window.fn.sync.get(), title: (document.getElementById('fps-meter').dispatchEvent(new Event('pointerenter')), document.getElementById('fps-meter').title) }));
+  ok(d1.ahead === false && d1.handoverMs === null && d1.by === 'clock' && !d1.mark.solid && d1.frames > 60 && /sync=direct/.test(d1.title) && /a page cannot count those/.test(d1.title), 'sync=direct in the address draws inside the browser\'s call: a hollow dot, and the tooltip says what its count is then worth', `(frames=${d1.frames})`);
+  const d2 = await D.evaluate(() => window.fn.sync.set({ ahead: true }));
+  await D.waitForTimeout(1200);
+  const d3 = await D.evaluate(() => window.fn.sync.get());
+  ok(d2.ahead === true && d3.ahead === true && d3.handoverMs && d3.by === 'handover' && d3.mark.solid && d3.frames > 30, 'fn.sync.set({ ahead: true }) draws ahead again', `(handed over ${d3.handoverMs ? d3.handoverMs.usual.toFixed(2) : '?'} ms after the frame's time)`);
+  await dc.close();
+  // sync=probe: the browser is also asked when each frame was shown; what it says is kept beside the count
+  const { ctx: bc, page: B } = await open({ viewport: { width: 1280, height: 800 } }, HIS + '&sync=probe', true, true);
+  await rest(B);
+  await B.click('#go2');
+  await B.waitForTimeout(2200);
+  const b1 = await B.evaluate(() => ({ ...window.fn.sync.get(), el: !!document.querySelector('.sync-probe'), title: (document.getElementById('fps-meter').dispatchEvent(new Event('pointerenter')), document.getElementById('fps-meter').title) }));
+  ok(b1.ahead === true && b1.probe === true && b1.by === 'handover' && (chromium ? b1.el && b1.browser && b1.browser.frames >= 0.8 * b1.frames && b1.browser.latencyMs > 0 && /sync=probe.*not counted/.test(b1.title) : !b1.el && b1.browser === null), chromium ? 'sync=probe in the address also asks the browser when each frame was shown, and keeps that beside the count' : 'sync=probe does nothing where the browser gives no such times', `(${b1.browser ? `${b1.browser.frames} of ${b1.frames} frames given a time, ${Math.round(b1.browser.latencyMs)} ms after their drawing began, ${b1.browser.reports} called late or lost` : 'no times'}; skips ${b1.skips})`);
+  const b2 = await B.evaluate(() => window.fn.sync.set({ probe: false }));
+  await B.waitForTimeout(600);
+  const b3 = await B.evaluate(() => ({ ...window.fn.sync.get(), el: !!document.querySelector('.sync-probe') }));
+  ok(b2.probe === false && !b3.el && b3.browser === null, 'fn.sync.set({ probe: false }) stops asking');
+  await bc.close();
+
+  // narrow screens: the whole line stands, set smaller, with nothing cut off (a skip makes it longest)
+  for (const w of [448, 360]) {
+    const { ctx: pc, page: P } = await open({ viewport: { width: w, height: 800 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, HIS, true, true);
+    await rest(P);
+    await P.click('#go2');
+    await P.waitForTimeout(900);
+    await P.evaluate(() => { const t = performance.now(); while (performance.now() - t < 70) { /* held */ } });
+    await P.waitForTimeout(500);
+    const g = await P.evaluate(() => {
+      const c = document.getElementById('fps-c'), r = c.getBoundingClientRect(), x = c.getContext('2d'), d = x.getImageData(0, 0, c.width, c.height).data;
+      let last = -1;
+      for (let i = 0; i < c.width; i++) for (let j = 0; j < c.height; j++) if (d[4 * (j * c.width + i) + 3] > 40) { last = i; break; }
+      return { left: r.left, right: r.right, w: r.width, h: r.height, inkTo: last / c.width, wide: document.documentElement.scrollWidth - window.innerWidth, mark: window.fn.sync.get().mark };
+    });
+    ok(g.left >= 0 && g.right <= w && g.h >= 16 && g.wide <= 0 && g.inkTo > 0.3 && g.inkTo < 0.995 && /skip/.test(g.mark.skips), `at ${w} px the frame rates and the sync mark fit the line, with a skip counted`, `(canvas ${Math.round(g.w)} px, ink to ${(100 * g.inkTo).toFixed(0)}%)`);
+    await pc.close();
+  }
+}, 40, { solo: true });
 // ---- his notes of the evening of Thu 3 Dec 2026, on what stands on the page and when: "if I'm in the surface
 // visualizer view, maybe I don't need the pattern. The pattern button maybe should disappear. It should only appear
 // when I'm in the pattern visualizer"; "when I'm cutting things, you can remove the zip it up button. it should only

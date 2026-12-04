@@ -5,8 +5,9 @@
 // and no slider breaks. A feature is chosen by a tap in either picture; the last two chosen are what Cut carves off.
 
 import './frame-clock.js'; // first: full-rate requestAnimationFrame inside spacesheep's frame on WebKit, before any tap
+import { requestFrame, setFramesAhead, framesAhead, onHandover } from './ahead.js';
 import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, shift, fence, settle, recentre, refresh, refreshView, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, orderText, cuspDepth, CUSP_DEPTH_MAX, funnelDepth, FUNNEL_DEPTH_MAX, placed, badDiagram, COLORS } from './model.js';
-import { collars, rims, scene, pick, ribOf, protoStats as sceneStats } from './pattern.js';
+import { collars, rims, scene, pick, ribOf, protoStats as sceneStats, setSceneDefer } from './pattern.js';
 import { printOf, rippleStep, CELL_PRINTS } from './prints.js';
 import { weave, linesOf, bandOf, crossingsOf, rateOf } from './weave.js';
 import { groupsOf, kagomeOf, kagomeStaticStatus, kagomeStatus, KAGOME } from './weaving.js';
@@ -34,6 +35,7 @@ import { markUnits, marked } from './marks.js';
 import { toyOf, withoutToy } from './toy.js';
 import { createFamous, sigTextOf, SHOWCASE } from './famous.js';
 import { createLatencyMeter, fmtFps, fmtMs } from './latency.js';
+import { createSyncMonitor, createPresentationProbe, createFrameEndClock, syncMark, syncTitle, parseSyncConfig } from './vsync.js';
 
 const $ = (id) => document.getElementById(id);
 const IS_IOS_WK_THIRD_PARTY = isIosThirdPartyWebKit();
@@ -197,13 +199,55 @@ function promote(item) {
 const latencyMeter = createLatencyMeter({ capacity: 300 });
 const fpsBtn = $('fps-meter'), fpsCanvas = $('fps-c');
 const fpsCtx = fpsCanvas && fpsCanvas.getContext ? fpsCanvas.getContext('2d') : null;
-const FPS_W = 236, FPS_H = 16;
-let fpsDpr = 1, lastMeterPaint = 0, lastMeterKey = '', metaDirty = false;
-let meterPal = { ink: '#1a1a1f', muted: '#62615a', faint: '#8a8a93', warn: '#c2500a', bad: '#c82333' };
+const FPS_W = 372, FPS_H = 16;
+let fpsDpr = 1, fpsW = FPS_W, lastMeterPaint = 0, lastMeterKey = '', metaDirty = false;
+let meterPal = { ink: '#1a1a1f', muted: '#62615a', faint: '#8a8a93', warn: '#c2500a', bad: '#c82333', ok: '#1f8a4c' };
+// Whether every frame is shown in step with the screen (vsync.js): the mark after the frame rates. Each frame is
+// drawn ahead, straight after the last was handed over, so that it is ready when the browser asks (ahead.js;
+// `sync=direct` in the address draws inside the browser's call, as before), and every handover is timed: one that
+// comes too late for its refresh is a skip. With `sync=probe` a mark of a few pixels also goes into every frame, by
+// which Chrome says when it reached the screen: kept beside the count, not in it (vsync.js says why).
+const syncCfg = parseSyncConfig(typeof location !== 'undefined' ? location.search : '', typeof location !== 'undefined' ? location.hash : '');
+let syncProbeOn = syncCfg.probe;      // (sync=probe: the browser is asked when each frame was shown; what it says is kept beside the count)
+setFramesAhead(syncCfg.ahead);        // (each frame is drawn straight after the last was handed over: ahead.js)
+const syncMon = createSyncMonitor();
+let syncSerial = -1, syncSerialT = 0, syncDrew2 = -1, syncDrew3 = -1, syncRebuildsSeen = 0, syncFade = 0, syncSkipsSeen = 0, syncLag = 0, syncLagT = 0;
+function syncChanged() {
+  const st = syncMon.stats();
+  metaDirty = true;
+  if (st.skips !== syncSkipsSeen) {
+    syncSkipsSeen = st.skips;
+    paintLatency(true);
+    clearTimeout(syncFade);
+    syncFade = setTimeout(() => paintLatency(true), 1600);      // (the mark goes from red to amber)
+  } else paintLatency(false);
+}
+const syncProbe = createPresentationProbe((n, at) => { if (syncProbeOn) syncMon.presented(n, at); });      // (a time that comes back after it was switched off is let go)
+if (syncProbe) syncProbe.set(syncProbeOn);
+// (frames drawn ahead: the browser asks for a frame, and the page answers by handing over what it drew before; an
+// answer that comes late is a frame handed over late)
+onHandover((t, late) => { if (syncMon.handed(t, late)) syncChanged(); });
+/** What the page was doing in the frame just drawn, for a frame that took long (vsync.js keeps it with the frame). */
+function frameNote() {
+  const parts = [];
+  if (syncLagT === syncSerialT && syncLag >= 1.5) parts.push(`its script began ${syncLag.toFixed(1)} ms late`);
+  if (sceneStats.fullRebuilds > syncRebuildsSeen) parts.push(`the tiles were walked afresh${sceneStats.lastRebuildWhy ? ` (${sceneStats.lastRebuildWhy})` : ''}`);
+  const add = (name, ms) => { if (ms >= 1) parts.push(`${name} ${ms.toFixed(1)} ms`); };
+  if (syncDrew2 === syncSerial) { add('scene', times.scene); add('paint', times.paint); add('weave', times.weave); add('collars', times.collars); }
+  if (syncDrew3 === syncSerial && times.gl3) for (const [k, v] of Object.entries(times.gl3)) if (typeof v === 'number') add(`surface ${k}`, v);
+  return parts.join(', ');
+}
+const frameEnd = createFrameEndClock((n, at) => {
+  if (syncMon.ended(n, at, frameNote)) syncChanged();
+  syncRebuildsSeen = sceneStats.fullRebuilds;
+});
+// (the tiler's walk ahead waits for the same moment, after the frame's time has been read: pattern.js, setSceneDefer)
+setSceneDefer((fn) => frameEnd.after(fn));
 function sizeLatencyCanvas() {
   if (!fpsCanvas || !fpsCtx) return;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const pw = Math.round(FPS_W * dpr), ph = Math.round(FPS_H * dpr);
+  fpsW = Math.max(120, Math.min(FPS_W, Math.round(fpsCanvas.clientWidth || FPS_W)));       // (as wide as the line it stands in lets it be)
+  const pw = Math.round(fpsW * dpr), ph = Math.round(FPS_H * dpr);
   if (fpsCanvas.width !== pw || fpsCanvas.height !== ph) {
     fpsCanvas.width = pw;
     fpsCanvas.height = ph;
@@ -219,42 +263,58 @@ function paintLatency(force = false, now = performance.now()) {
   const tier = (fps) => (st.n === 0 ? 'faint' : fps < 0.45 * targetHz ? 'bad' : fps < 0.85 * targetHz ? 'warn' : 'ink');
   const wTxt = fmtFps(st.worstFps), p1Txt = fmtFps(st.p99Fps), p5Txt = fmtFps(st.p95Fps);
   const cW = tier(st.worstFps), c1 = tier(st.p99Fps), c5 = tier(st.p95Fps);
-  const key = `${wTxt}|${p1Txt}|${p5Txt}|${cW}|${c1}|${c5}|${isDark() ? 1 : 0}|${fpsDpr}`;
+  const sm = syncMark(syncMon.stats(), performance.now());
+  const key = `${wTxt}|${p1Txt}|${p5Txt}|${cW}|${c1}|${c5}|${isDark() ? 1 : 0}|${fpsDpr}|${fpsW}|${sm.dot}|${sm.solid ? 1 : 0}|${sm.rate}|${sm.rateTone}|${sm.skips}|${sm.skipTone}|${sm.slow}`;
   lastMeterPaint = now;
   if (!force && key === lastMeterKey) return;
   lastMeterKey = key;
 
   const ctx = fpsCtx;
   ctx.setTransform(fpsDpr, 0, 0, fpsDpr, 0, 0);
-  ctx.clearRect(0, 0, FPS_W, FPS_H);
+  ctx.clearRect(0, 0, fpsW, FPS_H);
   ctx.textBaseline = 'middle';
   const y = FPS_H * 0.5 + 0.5;
-  const labelFont = '500 11px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-  const numFont = '650 11px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+  // what stands in the line: words (0) and numbers (1), and the sync mark's dot (vsync.js): a dot, the rate the page
+  // draws at, then the skips and the slow frames if there were any
+  const DOT = null, mu = meterPal.muted;
+  const segs = [['worst ', 0, mu], [wTxt, 1, meterPal[cW]], [' · 1% ', 0, mu], [p1Txt, 1, meterPal[c1]], [' · 5% ', 0, mu], [p5Txt, 1, meterPal[c5]], [' fps', 0, mu], DOT, [sm.rate, 0, meterPal[sm.rateTone]]];
+  if (sm.skips) segs.push([' · ', 0, mu], [sm.skips, 1, meterPal[sm.skipTone]]);
+  if (sm.slow) segs.push([' · ', 0, mu], [sm.slow, 0, meterPal.warn]);
+  const fontOf = (kind, px) => (kind ? `650 ${px}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace` : `500 ${px}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`);
+  // (on a screen narrower than the line it is set smaller, not cut off)
+  let px = 11;
+  for (; px > 7; px -= 0.5) {
+    let w = 0;
+    for (const g of segs) { if (g === DOT) { w += 21 * px / 11; continue; } ctx.font = fontOf(g[1], px); w += ctx.measureText(g[0]).width; }
+    if (w <= fpsW) break;
+  }
   let x = 0;
-  const put = (text, font, color) => {
-    ctx.font = font;
-    ctx.fillStyle = color;
-    ctx.fillText(text, x, y);
-    x += ctx.measureText(text).width;
-  };
-  put('worst ', labelFont, meterPal.muted);
-  put(wTxt, numFont, meterPal[cW]);
-  put(' · 1% ', labelFont, meterPal.muted);
-  put(p1Txt, numFont, meterPal[c1]);
-  put(' · 5% ', labelFont, meterPal.muted);
-  put(p5Txt, numFont, meterPal[c5]);
-  put(' fps', labelFont, meterPal.muted);
+  for (const g of segs) {
+    if (g === DOT) {
+      const k = px / 11;
+      x += 10 * k;
+      ctx.beginPath();
+      if (sm.solid) { ctx.fillStyle = meterPal[sm.dot]; ctx.arc(x + 3.5 * k, y - 0.5, 3.3 * k, 0, 2 * Math.PI); ctx.fill(); }
+      else { ctx.strokeStyle = meterPal[sm.dot]; ctx.lineWidth = 1.4 * k; ctx.arc(x + 3.5 * k, y - 0.5, 2.7 * k, 0, 2 * Math.PI); ctx.stroke(); }      // (hollow: by the frame clock alone)
+      x += 11 * k;
+      continue;
+    }
+    ctx.font = fontOf(g[1], px);
+    ctx.fillStyle = g[2];
+    ctx.fillText(g[0], x, y);
+    x += ctx.measureText(g[0]).width;
+  }
 }
 function syncLatencyMeta() {
   if (!fpsBtn) return;
   const st = latencyMeter.stats();
+  const syncTxt = syncTitle(syncMon.stats(), { ahead: framesAhead() });
   if (st.n === 0) {
-    fpsBtn.title = 'Frame rate during motion (pattern & surface, 1 / delay): worst, 1%, and 5%. Click to reset.';
-    fpsBtn.setAttribute('aria-label', 'Frame rate during motion: no samples yet. Click to reset.');
+    fpsBtn.title = `Frame rate during motion (pattern & surface, 1 / delay): worst, 1%, and 5%. ${syncTxt} Click to reset.`;
+    fpsBtn.setAttribute('aria-label', `Frame rate during motion: no samples yet. ${syncTxt} Click to reset.`);
     return;
   }
-  const msg = `Frame rate during motion (pattern & surface, 1 / delay) over ${st.n} frames (${st.skips}/${st.n} skips): worst ${fmtFps(st.worstFps)} fps (${fmtMs(st.worstMs)}), 1% ${fmtFps(st.p99Fps)} fps (${fmtMs(st.p99Ms)}), 5% ${fmtFps(st.p95Fps)} fps (${fmtMs(st.p95Ms)}), median ${fmtFps(st.medianFps)} fps (${fmtMs(st.medianMs)}). Click to reset.`;
+  const msg = `Frame rate during motion (pattern & surface, 1 / delay) over ${st.n} frames (${st.skips}/${st.n} skips): worst ${fmtFps(st.worstFps)} fps (${fmtMs(st.worstMs)}), 1% ${fmtFps(st.p99Fps)} fps (${fmtMs(st.p99Ms)}), 5% ${fmtFps(st.p95Fps)} fps (${fmtMs(st.p95Ms)}), median ${fmtFps(st.medianFps)} fps (${fmtMs(st.medianMs)}). ${syncTxt} Click to reset.`;
   fpsBtn.title = msg;
   fpsBtn.setAttribute('aria-label', msg);
 }
@@ -263,6 +323,14 @@ function recordFrame(stream, t, pace = null) {
   const src = pace || motionPacer.snapshot();
   paceOpts.hz = src.hz;
   paceOpts.div = src.div;
+  const sn = syncMon.frame(stream, t, src.hz, src.div);
+  if (sn !== syncSerial) {            // (the first of the page's streams to draw in this animation frame)
+    syncSerial = sn;
+    syncSerialT = t;
+    if (syncProbe) syncProbe.mark(sn);
+    frameEnd.arm(sn);
+  }
+  if (stream === 'surface') syncDrew3 = sn; else syncDrew2 = sn;
   const r = latencyMeter.frame(stream, t, paceOpts);
   if (r.dt > 0) {
     metaDirty = true;
@@ -272,6 +340,7 @@ function recordFrame(stream, t, pace = null) {
 function endStreak(stream) {
   if (!stream || stream === 'pattern') { lastActiveAt = 0; idleTicks = 0; }
   latencyMeter.breakStreak(stream);
+  syncMon.rest(stream);
   if (metaDirty) {
     paintLatency(true);
     syncLatencyMeta();
@@ -281,6 +350,8 @@ function endStreak(stream) {
 if (fpsBtn) {
   fpsBtn.addEventListener('click', () => {
     latencyMeter.reset();
+    syncMon.reset();
+    syncSkipsSeen = 0;
     metaDirty = false;
     paintLatency(true);
     syncLatencyMeta();
@@ -1682,6 +1753,8 @@ const protoStats = {
   get addedTiles() { return sceneStats.addedTiles; },
   get evictedTiles() { return sceneStats.evictedTiles; },
   get fullRebuilds() { return sceneStats.fullRebuilds; },
+  get aheadSwaps() { return sceneStats.aheadSwaps; },
+  get lastRebuildWhy() { return sceneStats.lastRebuildWhy; },
   get reuseRatio() { return sceneStats.reuseRatio; },
   reset() {
     this.minScale = 1;
@@ -1966,6 +2039,7 @@ function buildFrameMotion(p) {
 let lastActiveAt = 0, idleTicks = 0;
 function tick(t) {
   raf = 0;
+  syncLag = performance.now() - t; syncLagT = t;      // (how long after the frame's own time its script began: a slow frame says so)
   const fluidRunning = print.kind === 'fluid' && shown2() && fluidGL.isActive() && fluidGL.isAwake();
   const animating = phases.length > 0 || !!glide || !!play || disc.moving() || disc.holding() || !!pendingSlide || fluidRunning;
   const isAutonomous = !pendingSlide && (!!glide || !!play || disc.isAutonomous()) && !disc.hasHand();
@@ -2107,7 +2181,7 @@ function tick(t) {
   if (keepMoving || blurNow || fluidActiveNow || (lastActiveAt > 0 && idleTicks < 2 && t - lastActiveAt < 45)) request();
   else motionPacer.resetCadence();
 }
-function request() { if (!raf) raf = requestAnimationFrame(tick); }
+function request() { if (!raf) raf = requestFrame(tick); }
 /** Drop any move still playing: the figure stands as it will at rest. */
 function finishMoves() { if (phases.length) { L = retarget(phases[phases.length - 1].to, viewOf()); phases = []; phaseAt = 0; now3 = L; } }
 
@@ -2848,8 +2922,13 @@ if (typeof ResizeObserver === 'function') {
 function theme() {
   const dark = isDark();
   meterPal = dark
-    ? { ink: '#ececf0', muted: '#9a9aa6', faint: '#6e6e7a', warn: '#f08a4b', bad: '#f46b6b' }
-    : { ink: '#1a1a1f', muted: '#62615a', faint: '#8a8a93', warn: '#c2500a', bad: '#c82333' };
+    ? { ink: '#ececf0', muted: '#9a9aa6', faint: '#6e6e7a', warn: '#f08a4b', bad: '#f46b6b', ok: '#5fd08a' }
+    : { ink: '#1a1a1f', muted: '#62615a', faint: '#8a8a93', warn: '#c2500a', bad: '#c82333', ok: '#1f8a4c' };
+  if (syncProbe) {            // (the mark that asks when a frame was shown is drawn one step from the page's own colour)
+    let bg = null;
+    try { for (const el of [document.body, rootEl]) { const c = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/.exec(getComputedStyle(el).backgroundColor || ''); if (c && c[4] !== '0') { bg = c; break; } } } catch { bg = null; }
+    if (bg) syncProbe.tint(Number(bg[1]), Number(bg[2]), Number(bg[3])); else syncProbe.tint(dark ? 16 : 250, dark ? 16 : 250, dark ? 18 : 248);
+  }
   paintLatency(true);
   if (zipView) zipView.theme();
   { const b = $('theme'); if (b) { b.setAttribute('aria-pressed', String(dark)); b.title = dark ? 'Day mode' : 'Night mode'; b.setAttribute('aria-label', b.title); } }
@@ -2960,4 +3039,4 @@ function lodStill(lod = 0, tier = 0, motion = null) {
 // (state().settling: the pattern's names are still to come up. A pattern out of sight is not drawn since 3 Dec 2026
 // (the frame loop passes it over), so its names would be "to come" for as long as the Surface is in front: only a
 // pattern that is shown can be settling. tools/check.mjs waits on this, and hung on a phone with the Surface in front.)
-window.fn = { proto: protoStats, kagome: () => (print.kind === 'kagome' && wv.picked ? wv.picked.map((p) => ({ color: p.color, classes: p.classes.map((c) => ({ ...c })) })) : null), kagomePile: () => (print.kind === 'kagome' && wv.pile ? wv.pile.map((g) => ({ color: g.color, over: g.over.slice() })) : null), kagomeStatus: () => ({ ...evalKagomeStatus(true) }), lodStill, famous: famous ? { open: () => famous.open(), close: () => famous.close(), back: () => famous.back(), go: (c, s) => famous.go(c, s), state: () => famous.state(), tree: () => { const t = famous.tree(); return { n: t.n, live: t.live, cats: t.cats.map((c) => ({ id: c.id, n: c.n, live: c.live, subs: c.subs.map((s) => ({ id: s.id, n: s.n, live: s.live })) })), entries: t.entries.map((e) => ({ id: e.id, sig: e.sig, ascii: e.ascii, live: e.live, text: e.text, cat: e.cat, sub: e.sub })) }; } } : null, zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: (wv.W.classes || []).map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })), bands: (wv.W.bands || []).length } : null), state: () => { const ks = evalKagomeStatus(true); return { sig: sigText(m), kind: m.kind, chart: chartKind, uhpAngle, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!play || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), listed: printMenuEl ? printOpts().map((b) => b.dataset.print) : printEl ? [...printEl.options].map((o) => o.value) : [], kagomeOk: !!ks.ok, kagomeReason: ks.reason || null, fluidMode, fluidActive: fluidGL.isActive(), main: mainTab, dec: decomposing, info: infoOpen, toy, notes: notesUp(), open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(), dark: isDark(), settling: shown2() && disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }; }, motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()), lod: () => ({ ...protoStats, culledTrailing: protoStats.culledTrailing, reuseRatio: protoStats.reuseRatio, frames: protoStats.frames, reusedTiles: protoStats.reusedTiles, addedTiles: protoStats.addedTiles, evictedTiles: protoStats.evictedTiles, fullRebuilds: protoStats.fullRebuilds }) }, latency: { get: () => latencyMeter.stats(), reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); } }, choose: (k) => choose(k), setChart, setPrint, setFluidMode, fluid: () => fluidGL.stats(), fluidBurst, paintView: () => disc.paintView(), setMain, setDecompose, setInfo, setToy: (on, keep = false) => setToy(on, { keep }), describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), marks: () => disc.marks(), commaStats: () => disc.commaStats(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), play: () => (play ? { kind: play.kind, done: play.done, total: play.total || 0, back: !!play.back, len: play.len || 0 } : null), playable: (x, y) => { const at = disc.toPoint(x, y), h = at ? playable(at.p, disc.unitAt(at.p)) : null; return h ? { kind: h.kind, total: h.total, swing: h.swing, d: h.d } : null; }, goOn: (on, until) => goOn(on, until), goLine: () => { const l = goLine(); return l ? { len: l.len, F: l.F || null, t: l.t || null, axis: l.axis || null } : null; }, gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };
+window.fn = { proto: protoStats, kagome: () => (print.kind === 'kagome' && wv.picked ? wv.picked.map((p) => ({ color: p.color, classes: p.classes.map((c) => ({ ...c })) })) : null), kagomePile: () => (print.kind === 'kagome' && wv.pile ? wv.pile.map((g) => ({ color: g.color, over: g.over.slice() })) : null), kagomeStatus: () => ({ ...evalKagomeStatus(true) }), lodStill, famous: famous ? { open: () => famous.open(), close: () => famous.close(), back: () => famous.back(), go: (c, s) => famous.go(c, s), state: () => famous.state(), tree: () => { const t = famous.tree(); return { n: t.n, live: t.live, cats: t.cats.map((c) => ({ id: c.id, n: c.n, live: c.live, subs: c.subs.map((s) => ({ id: s.id, n: s.n, live: s.live })) })), entries: t.entries.map((e) => ({ id: e.id, sig: e.sig, ascii: e.ascii, live: e.live, text: e.text, cat: e.cat, sub: e.sub })) }; } } : null, zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: (wv.W.classes || []).map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })), bands: (wv.W.bands || []).length } : null), state: () => { const ks = evalKagomeStatus(true); return { sig: sigText(m), kind: m.kind, chart: chartKind, uhpAngle, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!play || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), listed: printMenuEl ? printOpts().map((b) => b.dataset.print) : printEl ? [...printEl.options].map((o) => o.value) : [], kagomeOk: !!ks.ok, kagomeReason: ks.reason || null, fluidMode, fluidActive: fluidGL.isActive(), main: mainTab, dec: decomposing, info: infoOpen, toy, notes: notesUp(), open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(), dark: isDark(), settling: shown2() && disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }; }, motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()), lod: () => ({ ...protoStats, culledTrailing: protoStats.culledTrailing, reuseRatio: protoStats.reuseRatio, frames: protoStats.frames, reusedTiles: protoStats.reusedTiles, addedTiles: protoStats.addedTiles, evictedTiles: protoStats.evictedTiles, fullRebuilds: protoStats.fullRebuilds }) }, latency: { get: () => latencyMeter.stats(), reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); } }, sync: { get: () => ({ ...syncMon.stats(), ahead: framesAhead(), probe: syncProbeOn, canSee: !!syncProbe, mark: syncMark(syncMon.stats(), performance.now()) }), reset: () => { syncMon.reset(); syncSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); }, set: (cfg = {}) => { let changed = false; if (cfg.ahead !== undefined) { setFramesAhead(!!cfg.ahead); changed = true; } if (cfg.probe !== undefined) { syncProbeOn = !!cfg.probe; if (syncProbe) syncProbe.set(syncProbeOn); changed = true; } if (changed) { syncMon.reset(); syncSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); } return { ahead: framesAhead(), probe: syncProbeOn, canSee: !!syncProbe }; } }, choose: (k) => choose(k), setChart, setPrint, setFluidMode, fluid: () => fluidGL.stats(), fluidBurst, paintView: () => disc.paintView(), setMain, setDecompose, setInfo, setToy: (on, keep = false) => setToy(on, { keep }), describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), marks: () => disc.marks(), commaStats: () => disc.commaStats(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), play: () => (play ? { kind: play.kind, done: play.done, total: play.total || 0, back: !!play.back, len: play.len || 0 } : null), playable: (x, y) => { const at = disc.toPoint(x, y), h = at ? playable(at.p, disc.unitAt(at.p)) : null; return h ? { kind: h.kind, total: h.total, swing: h.swing, d: h.d } : null; }, goOn: (on, until) => goOn(on, until), goLine: () => { const l = goLine(); return l ? { len: l.len, F: l.F || null, t: l.t || null, axis: l.axis || null } : null; }, gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };

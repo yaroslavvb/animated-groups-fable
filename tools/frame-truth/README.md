@@ -71,6 +71,7 @@ Options:
 | `--display builtin\|main\|other\|ID` | which display the window goes on (`gtcap displays` lists them) |
 | `--inject` | add the code strip to a page that draws none |
 | `--setup "js"` | JavaScript run in the page after load: start the animation you want measured |
+| `--dump "js"` | an expression evaluated in the page when the recording ends, kept in `page.json` as `dump`: the page's own account of its frames (on the Fenchel–Nielsen page, `window.fn.sync.get()`), to set beside the screen's |
 | `--other still\|anim\|watch` | what the other display does meanwhile: a still window over it, a 60 fps animation over it, or log each of its updates |
 | `--pres` | on the fork page, also record Chrome's `presentationTime` per frame, to compare it with the screen |
 | `--trace` | also save a Chrome trace (`gpu`, `viz`) as `trace.json` |

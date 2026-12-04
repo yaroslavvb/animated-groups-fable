@@ -23,6 +23,16 @@ import { so21ToPSU } from './handles.js';
 
 export const STANDARD_HZ = [24, 30, 48, 50, 60, 72, 75, 90, 100, 120, 144, 165, 180, 200, 240, 360];
 export const PACER_LOCK_HZ = [60, 120, 144, 240];
+// The other rates a screen runs at above 60 Hz. Until Fri 4 Dec 2026 the pacer knew only the four above: on a 90 Hz
+// phone or a 75, 100 or 165 Hz monitor its rate stayed "60", and motion that steps once a frame (Play, a glide, a
+// coast) took a sixtieth of a second's step in every refresh: 1.25 to 2.75 times too fast. These are taken on steadier
+// evidence than the four (PACER_OTHER_IQR_MS), and never on the way DOWN: frames that come at half a faster screen's
+// rate because each took two refreshes look just like a slower screen. (His ask that day: "Aiming for 60 hz sync on
+// all devices".) Rates under 60 Hz stay out for the same reason: a browser that holds the page to 30 frames a second
+// cannot be told from a page that takes two refreshes a frame.
+// 360 Hz stays out as well: its 2.8 ms between frames is under what observeTs takes for a burst of frames, not a rate.
+export const PACER_OTHER_HZ = STANDARD_HZ.filter((v) => v > 60 && v <= 240 && !PACER_LOCK_HZ.includes(v));
+export const PACER_OTHER_IQR_MS = 0.8;
 export const FRESH_GAP_FRAMES = 6;
 export const DEFAULT_MOTION_CFG = Object.freeze({ rate: '60hz', shutter: 2, gate: 0 });
 
@@ -256,7 +266,9 @@ export function createMotionPacer(initialCfg = {}) {
   let lateRefreshes = 0;
   let probeRaf = 0;
 
-  const baseDiv = () => (rate === 'native' ? 1 : Math.max(1, Math.round(hz / 60)));
+  // Every how-manyth refresh is drawn: the most that still gives 60 frames a second or more (1 at 60, 72, 75, 90 and
+  // 100 Hz; 2 at 120, 144 and 165; 3 at 180 and 200; 4 at 240). On the four rates known before, as before.
+  const baseDiv = () => (rate === 'native' ? 1 : Math.max(1, Math.floor(hz / 60 + 0.02)));
   const gridIdx = (t, div) => Math.floor(t / div);
 
   function observeTs(ts) {
@@ -307,8 +319,14 @@ export function createMotionPacer(initialCfg = {}) {
       const bimodal = iqr > 2.5 || q3 > q1 * 1.45;
       if (!bimodal && med > 1 && med < 100) {
         const est = 1000 / med;
-        const near = PACER_LOCK_HZ.reduce((best, v) => (Math.abs(v - est) < Math.abs(best - est) ? v : best), 60);
-        const snapped = Math.abs(near - est) / near < 0.06;
+        let near = PACER_LOCK_HZ.reduce((best, v) => (Math.abs(v - est) < Math.abs(best - est) ? v : best), 60);
+        let snapped = Math.abs(near - est) / near < 0.06;
+        // (one of the other rates, if the intervals are that steady and it is the nearer; only upward from a known rate: PACER_OTHER_HZ)
+        const other = PACER_OTHER_HZ.reduce((best, v) => (Math.abs(v - est) < Math.abs(best - est) ? v : best), PACER_OTHER_HZ[0]);
+        if (Math.abs(other - est) / other < 0.03 && Math.abs(other - est) < Math.abs(near - est) && iqr <= PACER_OTHER_IQR_MS && ring.length >= 12 && (!known || other > hz)) {
+          near = other;
+          snapped = true;
+        }
         if (!known) {
           if (snapped) {
             hz = near;

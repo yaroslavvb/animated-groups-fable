@@ -280,6 +280,10 @@ export function analyze(dir, opts = {}) {
         if (p > 0) { est.push(p - raf); resid.push(t - p); }
       }
       out.latency = { rafToScreenMedMs: round(med(lat), 2), inRefreshes: round(med(lat) / T, 2), histogramMs: histo(lat, 1) };
+      // (opts.perFrame: every frame that reached the screen, as [counter, its rAF time, the time it was first shown], on
+      // the page's clock: for a recording in which the page changes its ways part way, to be split by time)
+      if (opts.perFrame) out.perFrame = [...shownAt].filter(([n]) => at(tr.raf, n) > 0).map(([n, t]) => [n, round(at(tr.raf, n), 2), round(t, 2)]);
+      if (opts.perFrame) out.neverShownFrames = skipped.filter((x) => at(tr.raf, x.n) > 0).map((x) => [x.n, round(at(tr.raf, x.n), 2), x.proven ? 1 : 0]);
       if (est.length > 20) {
         // Chrome's own estimate (presentationTime), frame by frame, against what the recording shows.
         const predSkip = new Set(), neverSet = new Set(skipped.map((s) => s.n));

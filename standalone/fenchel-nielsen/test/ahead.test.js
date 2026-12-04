@@ -1,0 +1,87 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+// A browser's frame clock, by hand: callbacks wait until frame(t) is called.
+let waiting = [], nextId = 1;
+globalThis.requestAnimationFrame = (cb) => { const id = nextId++; waiting.push({ id, cb }); return id; };
+globalThis.cancelAnimationFrame = (id) => { waiting = waiting.filter((w) => w.id !== id); };
+const frame = (t) => { const list = waiting; waiting = []; for (const w of list) w.cb(t); };
+const task = () => new Promise((r) => setTimeout(r, 5));
+
+const { requestFrame, cancelFrame, setFramesAhead, framesAhead, onHandover } = await import('../src/ahead.js');
+
+test('a frame asked for through requestFrame is drawn in a task after the browser\'s frame, with that frame\'s time', async () => {
+  assert.equal(framesAhead(), true);
+  const seen = [], handed = [];
+  onHandover((t, took) => handed.push([t, took >= 0 && took < 1000]));
+  const id = requestFrame((t) => { seen.push(['a', t]); requestFrame((t2) => seen.push(['a2', t2])); });
+  requestFrame((t) => seen.push(['b', t]));
+  assert.ok(id < 0);
+  const t1 = performance.now();
+  frame(t1);
+  assert.deepEqual(seen, [], 'nothing is drawn inside the frame');
+  await task();
+  assert.deepEqual(seen, [['a', t1], ['b', t1]], 'both loops, in the order they asked, in one task');
+  assert.deepEqual(handed, [[t1, true]], 'the frame is reported once, before the drawing');
+  const t2 = performance.now();
+  frame(t2);
+  await task();
+  assert.deepEqual(seen[2], ['a2', t2]);
+  assert.equal(handed.length, 2);
+  onHandover(null);
+});
+
+test('a frame asked for can be taken back, before the browser\'s frame and after it', async () => {
+  const seen = [];
+  const a = requestFrame(() => seen.push('a'));
+  cancelFrame(a);
+  assert.equal(waiting.length, 0, 'taken back from the browser too');
+  const b = requestFrame(() => seen.push('b'));
+  const c = requestFrame(() => seen.push('c'));
+  frame(2000);
+  cancelFrame(b);                       // (already on its way to the task)
+  await task();
+  assert.deepEqual(seen, ['c']);
+  cancelFrame(c);                       // (already run: nothing to do)
+  cancelFrame(0);
+  const n = requestAnimationFrame(() => seen.push('native'));
+  cancelFrame(n);                       // (a plain id is passed on)
+  frame(2016.7);
+  await task();
+  assert.deepEqual(seen, ['c']);
+});
+
+test('one loop that throws does not take the other with it', async () => {
+  const seen = [], errors = [];
+  const before = globalThis.reportError;
+  globalThis.reportError = (e) => errors.push(e.message);
+  requestFrame(() => { throw new Error('first loop broke'); });
+  requestFrame(() => seen.push('second'));
+  frame(3000);
+  await task();
+  globalThis.reportError = before;
+  assert.deepEqual(seen, ['second']);
+  assert.deepEqual(errors, ['first loop broke']);
+});
+
+test('setFramesAhead(false): the callback runs inside the browser\'s frame, as with requestAnimationFrame', async () => {
+  setFramesAhead(false);
+  assert.equal(framesAhead(), false);
+  const seen = [];
+  const id = requestFrame((t) => seen.push(t));
+  assert.ok(id > 0);
+  frame(4000);
+  assert.deepEqual(seen, [4000]);
+  const id2 = requestFrame((t) => seen.push(t));
+  cancelFrame(id2);
+  frame(4016.7);
+  assert.deepEqual(seen, [4000]);
+  setFramesAhead(true);
+  // a frame asked for while it was off is still drawn inside; the next one is drawn ahead
+  const order = [];
+  requestFrame(() => order.push('ahead'));
+  frame(4033.4);
+  order.push('frame over');
+  await task();
+  assert.deepEqual(order, ['frame over', 'ahead']);
+});

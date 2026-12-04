@@ -4,7 +4,7 @@ import { mul, mulAll, mulInto, apply, applyInto, inv, I3, matDiff, dist, turnAbo
 import { hexagon, glue, seamLength, thirdFrom } from '../src/pants.js';
 import { defaultState, geometry, tilesWithin, tilesNear, tilesIncremental, createIncrementalTiler, coshGap, TileSet, conePoint, checkState, pieces, areaOf, locate, reroot, setLength, setTwist, partOf } from '../src/tree.js';
 import { makeModel, parseSignature, shift, settle, fence } from '../src/model.js';
-import { scene, protoStats } from '../src/pattern.js';
+import { scene, protoStats, setSceneDefer } from '../src/pattern.js';
 import { rng, SIGS, randomState, randomTree } from './support.js';
 
 const near = (a, b, tol = 1e-9) => Math.abs(a - b) <= tol;
@@ -212,5 +212,81 @@ test('hyp zero-alloc primitives, flat TileSet, coshGap early-reject, and increme
     // Abrupt reversal or clearing dirCull recovers 100% of tiles/cones without losing cache
     const rev = scene(m, R, { dirCull: null });
     assert.equal(rev.cones.length, full.cones.length);
+  }
+});
+
+test('a long slide takes its tiles from a set made ahead: the tiles of a fresh walk, each once, and nothing walked inside a frame', () => {
+  // (his note of Fri 4 Dec 2026: "if I hit Play ... I can see micro jerks once every couple of seconds. But the FPS is
+  // showing 60": one frame in every 357 walked the tiles afresh. The walk is now run by `defer`, after the frame.)
+  const slide = (m, k) => { const ang = 0.3 + 0.0015 * k; shift(m, mul(mul(rot(ang), tx(0.02)), rot(-ang))); fence(m); if (k % 40 === 39) settle(m); };
+  const same = (a, b) => a.y === b.y && a.par === b.par && Math.max(Math.abs(a.Mc[2] - b.Mc[2]), Math.abs(a.Mc[5] - b.Mc[5]), Math.abs(a.Mc[8] - b.Mc[8])) < 1e-7 * Math.max(1, b.Mc[8]);
+  for (const sig of ['22222', '3333', '333*', '23∞', '22*∞', 'o33']) {
+    const R = 4.2;
+    for (const withDefer of [true, false]) {
+      const m = makeModel(parseSignature(sig)), tiler = createIncrementalTiler(), later = [];
+      const opts = withDefer ? { needM: false, defer: (fn) => later.push(fn) } : { needM: false };
+      let rebuilt = 0, swapped = 0;
+      for (let k = 0; k < 620; k++) {
+        slide(m, k);
+        const res = tiler.update(m.geo, R, null, null, opts);
+        if (res.rebuilt) rebuilt++;
+        if (res.swapped) swapped++;
+        if (res.swapped || res.rebuilt || k % 31 === 30) {
+          const inner = tilesNear(m.geo, R - 1e-4), outer = tilesNear(m.geo, R + 1e-4), used = new Set();
+          for (const f of inner) assert.ok(res.tiles.some((t) => same(t, f)), `${sig} step ${k}: a tile of the walk is missing`);
+          for (const t of res.tiles) {
+            const j = outer.findIndex((f, i) => !used.has(i) && same(t, f));
+            assert.ok(j >= 0, `${sig} step ${k}: a tile the walk does not have, or one tile twice`);
+            used.add(j);
+          }
+        }
+        while (later.length) later.shift()();          // (the frame is over: what was put off runs now)
+      }
+      if (withDefer) {
+        assert.equal(rebuilt, 1, `${sig}: tiles walked inside a frame ${rebuilt} times`);
+        assert.ok(swapped >= 4, `${sig}: ${swapped} sets made ahead`);
+      } else {
+        assert.ok(rebuilt >= 4 && swapped === 0, `${sig}: with nothing to run the walk later, ${rebuilt} walks and ${swapped} sets made ahead`);
+      }
+    }
+    // a set made ahead that is not ready in time, or that the view has left behind, is not used: the tiles are walked in the frame
+    {
+      const m = makeModel(parseSignature(sig)), tiler = createIncrementalTiler(), later = [];
+      let rebuilt = 0, swapped = 0;
+      for (let k = 0; k < 620; k++) {
+        slide(m, k);
+        const res = tiler.update(m.geo, R, null, null, { needM: false, defer: (fn) => later.push([k + 20, fn]) });
+        if (res.rebuilt) rebuilt++;
+        if (res.swapped) swapped++;
+        while (later.length && later[0][0] <= k) later.shift()[1]();    // (twenty frames late: the view is 0.4 on, beyond the margin)
+      }
+      assert.ok(rebuilt >= 4 && swapped === 0, `${sig}: late sets used ${swapped} times, ${rebuilt} walks`);
+    }
+    // and what scene() makes of the tiles is what it makes of a fresh walk
+    {
+      const m = makeModel(parseSignature(sig)), later = [];
+      setSceneDefer((fn) => later.push(fn));
+      try {
+        protoStats.reset();
+        for (let k = 0; k < 420; k++) {
+          slide(m, k);
+          const got = scene(m, R);
+          if (k % 30 === 29) {
+            const full = scene(m, R, { cache: false });
+            for (const kind of ['cones', 'rows', 'edges', 'cusps', 'corners']) {
+              const A = got[kind] || [], B = full[kind] || [], inside = (x) => x.p[2] < Math.cosh(R - 0.02);
+              const at = (a, b) => a.f === b.f && a.c === b.c && a.k === b.k && Math.max(Math.abs(a.p[0] - b.p[0]), Math.abs(a.p[1] - b.p[1]), Math.abs(a.p[2] - b.p[2])) < 1e-7 * Math.max(1, b.p[2]);
+              for (const b of B) if (inside(b)) assert.ok(A.some((a) => at(a, b)), `${sig} step ${k}: one of the ${kind} is missing`);
+              for (const a of A) if (inside(a)) assert.ok(B.some((b) => at(a, b)), `${sig} step ${k}: one of the ${kind} too many`);
+            }
+          }
+          while (later.length) later.shift()();
+        }
+        assert.equal(protoStats.fullRebuilds, 1, `${sig}: scene() walked the tiles inside a frame ${protoStats.fullRebuilds} times`);
+        assert.ok(protoStats.aheadSwaps >= 3, `${sig}: ${protoStats.aheadSwaps} sets made ahead`);
+      } finally {
+        setSceneDefer(null);
+      }
+    }
   }
 });

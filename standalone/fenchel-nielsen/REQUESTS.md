@@ -833,3 +833,30 @@ a frame against 1.4 to 1.6; `237` in Klein's disc: 6.8 against 6.6 to 6.7, on th
 
 His to judge: the look on his own screens; 16 px as the size under which a comma keeps its straight sides.
 **Not tried:** a real iPad or phone; Safari's engine.
+
+## Fri 4 Dec 2026, about 09:30, in the session; two more notes while it was being built
+
+> add a vsync functionality + monitoring indicator to fenchel-nielsen visualizer. next to fps, it should also
+> indicate somehow if vsync has been lost. Aiming for 60 hz sync on all devices
+
+> As an example, on the Dell screen here, if I hit Play on
+> https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=22222&p=01a.a2b.b34&c=2.12255_0_0/2.12255_0_0&print=weave&eye=-0.185_0.614_1_3.006&toy=1,
+> I can see micro jerks once every couple of seconds. But the FPS is showing 60
+
+> Also, make sure the instrumentation is fixed. Next time, when something like this is happening (like the page
+> style is thrown away), my indicator at the top is confirming that there is a skip. Currently, the only way to see
+> the skips visually makes it hard to tell agents to fix when they notice it.
+
+**Built** (README, "In step with the screen"). The jerks were frames drawn on time and never shown: 15 in a minute
+of Play on the Dell, by a recording of the screen. Nine came where the page walked all its tiles afresh, once in
+357 frames; that walk is now made ahead, after the frame has been handed over. The rest came from Chrome's short
+path to the screen, which the steady frames replace: a mark of a few pixels in every frame, with which none of
+3,540 frames was lost in the same minute. After the frame rates stands the sync mark: a dot, `60 Hz`, and the
+count of skips (red, then amber) and of slow frames, with their causes in the tooltip and in `fn.sync.get()`. The
+pacer now finds 72 to 200 Hz screens, where motion ran too fast.
+
+His to judge (README has the list): the steady frames as the default, for 33 ms more from drawn to shown in Chrome;
+the mark's words and colours; slow frames shown even when they were on time.
+
+**Not tried:** the build that went out against a recording of the Dell's screen (the M5 was locked); a real iPad or
+phone; a screen at one of the new rates. The 120 Hz run on the mini was skipped, at his word of 3 Dec.

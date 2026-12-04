@@ -145,6 +145,43 @@ describe('motion-60hz: URL config parsing and 60 Hz refresh-counted pacer', () =
     assert.equal(h.gate, 3);
   });
 
+  it('createMotionPacer finds the other rates above 60 Hz, and draws at 60 frames a second or more on each', () => {
+    // (until Fri 4 Dec 2026 a 90 Hz screen stayed "60 Hz": motion that steps once a frame ran half as fast again)
+    const want = { 72: [1, 72], 75: [1, 75], 90: [1, 90], 100: [1, 100], 165: [2, 82.5], 180: [3, 60], 200: [3, 200 / 3], 60: [1, 60], 120: [2, 60], 144: [2, 72], 240: [4, 60] };
+    for (const [hzTxt, [div, drawHz]] of Object.entries(want)) {
+      const hz = Number(hzTxt), pacer = createMotionPacer({ rate: '60hz', shutter: 2, gate: 0 });
+      let t = 1000, sum = 0, n = 0;
+      for (let i = 0; i < 90; i++) {
+        const r = pacer.step(t + 0.15 * Math.sin(i * 1.7), { policy: 'step' });      // (a little jitter, as a frame clock has)
+        if (i >= 40 && r.draw) { sum += r.frameT; n++; }
+        t += 1000 / hz;
+      }
+      const snap = pacer.snapshot();
+      assert.equal(snap.hz, hz, `${hz} Hz screen read as ${snap.hz}`);
+      assert.equal(snap.known, true, `${hz} Hz not known`);
+      assert.equal(snap.div, div, `${hz} Hz: every ${snap.div}th refresh`);
+      assert.ok(Math.abs(snap.drawHz - drawHz) < 1e-9, `${hz} Hz drawn at ${snap.drawHz}`);
+      // what motion takes as a frame's step is the time a frame is on the screen: in 50 refreshes, 50 refreshes' worth
+      assert.ok(Math.abs(sum - (n * div) / hz) < 1e-9, `${hz} Hz: ${n} draws stepped ${sum} s`);
+    }
+    // frames at half a 144 Hz screen's rate are not a 72 Hz screen once the rate is known, and unsteady ones never are one
+    const p = createMotionPacer({ rate: '60hz', shutter: 2, gate: 0 });
+    let t = 1000;
+    for (let i = 0; i < 60; i++) { p.step(t, { policy: 'step' }); t += 1000 / 144; }
+    assert.equal(p.snapshot().hz, 144);
+    for (let i = 0; i < 200; i++) { p.step(t, { policy: 'step' }); t += 2000 / 144; }
+    assert.equal(p.snapshot().hz, 144);
+    const q = createMotionPacer({ rate: '60hz', shutter: 2, gate: 0 });
+    t = 1000;
+    for (let i = 0; i < 200; i++) { q.step(t, { policy: 'step' }); t += 1000 / 90 + (i % 3 === 0 ? 2.4 : -1.2); }
+    assert.equal(q.snapshot().hz, 60);
+    // a screen under 60 Hz, or a page held to 30 frames a second, is left at 60 as before
+    const lo = createMotionPacer({ rate: '60hz', shutter: 2, gate: 0 });
+    t = 1000;
+    for (let i = 0; i < 120; i++) { lo.step(t, { policy: 'step' }); t += 1000 / 30; }
+    assert.equal(lo.snapshot().hz, 60);
+  });
+
   it('createMotionPacer draws every 2nd refresh on a 120 Hz screen and every refresh on 60 Hz', () => {
     const pacer = createMotionPacer({ rate: '60hz', shutter: 2, gate: 0 });
     // Feed 120 Hz rAF intervals (8.3333 ms)

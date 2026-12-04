@@ -6,12 +6,14 @@
 // pulls the page's own per-frame trace, and prints what was shown, held and never shown.
 //
 //   node measure.mjs --url URL [--seconds 20] [--display builtin|main|other|ID] [--tag NAME]
-//                    [--inject] [--pres] [--setup "js"] [--other still|anim|watch]
+//                    [--inject] [--pres] [--setup "js"] [--dump "js"] [--other still|anim|watch]
 //                    [--flags "--enable-features=X"] [--trace] [--keep] [--json] [--no-clocks]
 //
 //   --inject   add the code strip to a page that does not draw one (code-strip.js)
 //   --pres     on 120hz-sync-test-fable.html: also record Chrome's own presentationTime per frame
 //   --setup    JavaScript evaluated in the page after load (start an animation, pick a mode)
+//   --dump     a JavaScript expression evaluated in the page when the recording ends; its value is kept
+//              in page.json as `dump` (the page's own account of its frames, to set beside the screen's)
 //   --other    what the other display does meanwhile: a still window over it, a 60 fps animation
 //              over it, or just watch (log every update it gets, which costs the window server a little)
 //   --trace    also save a Chrome trace (gpu, viz) as trace.json
@@ -174,9 +176,12 @@ if (cdp) try {
 } catch (e) { console.error('page trace unavailable: ' + e.message); }
 let report = null;
 if (cdp) try { report = await cdp.evaluate(S, 'window.__sync120 && window.__sync120.report ? JSON.parse(JSON.stringify(window.__sync120.report())) : null'); } catch { /* not the test page */ }
+// (what the page itself has to say at the end: --dump "expression", kept in page.json as `dump`)
+let dump = null;
+if (cdp && arg('--dump', '')) try { dump = await cdp.evaluate(S, 'JSON.parse(JSON.stringify(' + arg('--dump', '') + '))'); } catch (e) { console.error('--dump failed: ' + e.message); }
 if (stopTrace) fs.writeFileSync(path.join(outDir, 'trace.json'), await stopTrace());
 const clocksAfter = clocksBefore ? readClocks() : null;
-fs.writeFileSync(path.join(outDir, 'page.json'), JSON.stringify({ url, tag, seconds, display: disp, other: otherMode, bounds, pageInfo, chrome: cdp ? cdp.version : null, flags: arg('--flags', ''), clocks: clocksBefore && clocksAfter ? { before: clocksBefore, after: clocksAfter } : null, trace, report }));
+fs.writeFileSync(path.join(outDir, 'page.json'), JSON.stringify({ url, tag, seconds, display: disp, other: otherMode, bounds, pageInfo, chrome: cdp ? cdp.version : null, flags: arg('--flags', ''), clocks: clocksBefore && clocksAfter ? { before: clocksBefore, after: clocksAfter } : null, trace, report, dump }));
 
 if (nativeProc) {
   await new Promise((resolve) => { nativeProc.on('close', resolve); setTimeout(resolve, 12000); });

@@ -3070,7 +3070,87 @@ its limit while ten workers ran at once. Its section run alone passed, 21 of 21.
 **His to judge:** the look, on his own screens (a head that is a circle, the same sharp tip); 16 px as the size
 under which a comma keeps its straight sides. **Not tried:** a real iPad or phone; Safari's engine.
 
+## In step with the screen (Fri 4 Dec 2026)
+
+His ask: *"add a vsync functionality + monitoring indicator to fenchel-nielsen visualizer. next to fps, it should
+also indicate somehow if vsync has been lost. Aiming for 60 hz sync on all devices"*. His example: *"on the Dell
+screen here, if I hit Play on [`#k=22222&p=01a.a2b.b34&c=2.12255_0_0/2.12255_0_0&print=weave&eye=-0.185_0.614_1_3.006&toy=1`],
+I can see micro jerks once every couple of seconds. But the FPS is showing 60"*. And, while it was being built:
+*"make sure the instrumentation is fixed. Next time, when something like this is happening (like the page style is
+thrown away), my indicator at the top is confirming that there is a skip. Currently, the only way to see the skips
+visually makes it hard to tell agents to fix when they notice it."*
+
+**What the jerks were.** Measured on the Dell with a recording of the screen (`tools/frame-truth`, a minute of Play):
+15 frames were drawn and never shown, while the frame clock ran at an even 60. Two things together:
+
+- Once in every 357 frames the page walked all its tiles afresh (the view had gone 3 from where they were last
+  walked, and what is kept in that frame loses its digits with the distance). That frame's script took 5 to 8 ms
+  where 2.7 is usual. Nine of the fifteen lost frames were these.
+- Chrome showed the page's canvases by its shortest path (1.5 refreshes from drawn to shown), which leaves two or
+  three milliseconds to spare: a frame that ends later is held for a refresh, and the next takes its place. The
+  other six lost frames had nothing the page could have measured.
+
+**What was built.**
+
+- **The tiles are walked ahead** (`tree.js`, `makeAhead`). When the view is 2.5 from the anchor, the same walk, from
+  the model's exact place, is put off until the frame has been handed to the browser, and the set it makes takes
+  the old one's place at the next frame. Nothing is carried over from the old set, so nothing is less exact than it
+  was. If the set is not ready, or the view has left it behind (0.3 of margin), the tiles are walked inside the
+  frame as before. Under Play a set is taken every 293 frames and no frame walks the tiles.
+  (Tried first and dropped: moving the old tiles to the new anchor in place. After four moves the tiles were 1e-7
+  off and some were held twice: the error grows with e to the distance travelled.)
+- **Steady frames** (`vsync.js`). A mark of a few pixels, in almost the page's colour, is given a fresh first paint
+  in every frame that is drawn (Element Timing). With it Chrome takes each frame through its full pipeline: in the
+  same minute of Play on the Dell, none of 3,540 frames was lost, eleven tile walks of up to 8.7 ms among them. The
+  price is two refreshes more from drawn to shown: 58 ms against 25 at 60 Hz, in a drag as well as in Play.
+  `sync=direct` in the address (its query or its hash), or `fn.sync.set({ steady: false })`, turns it off.
+- **The sync mark**, after the frame rates: a dot, the rate the page draws at, then `2 skips` and `3 slow` if there
+  were any. Green: every frame on its beat. Red for a second and a half after a skip, amber after it until a click
+  on the meter clears it. The dot is solid where the browser says when each frame reached the screen (Chrome,
+  Edge), and hollow where the mark stands on the frame clock alone (Safari, Firefox, `sync=direct`).
+  - A **skip** is one of: `late` (the frame clock itself came late), `held` (drawn on time, shown a refresh or more
+    late), `lost` (drawn on time, never shown). The last two are read from the browser's times. Slips within four
+    frames of each other are one skip. The first three frames of a stretch of motion are not judged: a browser
+    starting from rest holds or drops one there before anything is moving.
+  - A **slow** frame is one whose work on the main thread, from the frame's own time to the moment the thread is
+    free again, took nearly twice the usual (and 2 ms more, and three tenths of a frame at least). It is kept with
+    what the page was doing: `the tiles were walked afresh (the reach changed), scene 5.1 ms, paint 1.2 ms`, or
+    `its script began 5.5 ms late`. A skip next to a slow frame carries that as its cause. A slow frame is what
+    becomes a skip where there is less to spare, so it is shown even when the frame was on time.
+  - The tooltip says all of it in sentences. For an agent: `fn.sync.get()` gives `frames`, `shown`, `skips`, `slow`,
+    `by` (`shown` or `clock`), `events` (each skip: its frames, kinds, refreshes, cause), `slowFrames`, `usualMs`,
+    `worstMs`, `latencyMs` (drawn to shown), and `mark` (what the meter shows); `fn.sync.reset()` clears it;
+    `fn.proto.lastRebuildWhy` says why the tiles were last walked inside a frame.
+- **Other refresh rates** (the shared `two-features-two-handles/src/motion-60hz.js`). The pacer knew 60, 120, 144
+  and 240 Hz. On a 72, 75, 90, 100, 165, 180 or 200 Hz screen its rate stayed "60", and motion that steps once a
+  frame ran 1.2 to 3.3 times too fast. Those rates are now found (on steadier evidence than the four, and never on
+  the way down from a known rate), and the page draws every refresh up to 100 Hz, every second at 120 to 165,
+  every third at 180 and 200: never under 60 frames a second.
+
+**What the mark cannot see.** A refresh that the system's own compositor passes over (the M5's built-in panel when
+the Dell redraws: `AGENTS.md`), in any browser. In Safari and Firefox, and with `sync=direct`, a frame that was
+drawn on time and not shown: there a slow frame is the nearest sign.
+
+**Checked.** `test/vsync.test.js` (the monitor on made-up frames); `test/tree.test.js` ("a long slide takes its
+tiles from a set made ahead": the tiles and the scene equal a fresh walk's, each tile once, for six orbifolds;
+late and missing sets fall back); the pacer's rates in `two-features-two-handles/test/motion-60hz.test.js`;
+`tools/check.mjs --filter "sync mark"` in Chrome (Play counted and checked against the browser's times, a held
+main thread shown as a skip in red, a 12 ms frame as slow, the reset, `sync=direct`, 448 and 360 px).
+**Not checked:** the build that went out against a recording of the Dell's screen (the M5 was locked when it was
+due: the 0 of 3,540 above was measured with the same mark put in by the measuring script, on the page as it was
+that morning); a real phone or iPad; a screen at one of the new rates (they are simulated in the test).
+To measure it: `node tools/frame-truth/measure.mjs --url '<page>#<state>' --inject --display other --seconds 60
+--setup "setTimeout(() => document.getElementById('go2').click(), 700)" --dump "window.fn.sync.get()"` on the M5
+with its screen unlocked, once as it is and once with `&sync=direct`.
+
 ## Choices of mine he has not judged
+
+- **In step with the screen (4 Dec):** that the steady frames are on unless the address turns them off, at the price
+  of 33 ms more from drawn to shown in Chrome, in a drag too (he asked for sync; the direct path is one word away);
+  the mark's words and colours (`60 Hz`, `2 skips`, `3 slow`; green, red, amber; solid and hollow); that a slow
+  frame is shown even when it was on time; where "slow" begins; that the first three frames of a stretch are not
+  judged; 82.5 frames a second on a 165 Hz screen and every refresh up to 100 Hz; 360 Hz and the rates under 60 Hz
+  left out.
 
 - The commas drawn round (Fri 4 Dec 2026): 16 px as the size under which a comma keeps its straight sides; a
   curve that touches the old outline's sides at their middles, so a head is 3 parts in a hundred smaller than

@@ -1146,8 +1146,10 @@ const sameMat9 = (a, b) => !!(a && b && a[0] === b[0] && a[1] === b[1] && a[2] =
  * and seeding BFS only from leading-hemisphere boundary tiles.
  */
 export function createIncrementalTiler() {
-  const activeSet = new TileSet(1024);
-  const active = [];
+  let activeSet = new TileSet(1024);
+  let active = [];
+  let ahead = null;             // (a set of tiles being made ahead of the next change of anchor: makeAhead)
+  let spareSet = null;
   const queue = [];
   const evicted = [];
   const tilePool = [];
@@ -1170,6 +1172,7 @@ export function createIncrementalTiler() {
   const _mca = new Float64Array(9);
   const _mc = new Float64Array(9);
   const _v3 = new Float64Array(3);
+  const _rel2 = new Float64Array(9);
 
   function acquireTile(y, par, needM) {
     const t = tilePool.pop();
@@ -1218,9 +1221,11 @@ export function createIncrementalTiler() {
     prevRootM = null;
     prevEpoch = 0;
     travelDist = 0;
+    dropAhead();
   }
 
-  function fullRebuild(geo, R, max, relViewIn, needM) {
+  function fullRebuild(geo, R, max, relViewIn, needM, why = '') {
+    dropAhead();
     activeSet.clear();
     releaseActive();
     queue.length = 0;
@@ -1230,42 +1235,7 @@ export function createIncrementalTiler() {
       if (geo.hc[y].radius > maxHexR) maxHexR = geo.hc[y].radius;
     }
     const start = tileHere(geo) || { y: geo.st.root, par: 0, M: geo.M[geo.st.root] };
-    const zmax = Math.cosh(R), shmax = Math.sinh(R);
-    const first = acquireTile(start.y, start.par, needM);
-    mulInto(first.Mca, start.M, geo.C[start.y]);
-    first.Ma.set(start.M);
-    first.Mc.set(first.Mca);
-    if (needM) first.M.set(first.Ma);
-    first.cx = first.Mc[2]; first.cy = first.Mc[5]; first.cz = first.Mc[8];
-    const g0 = coshGap(geo.hc[start.y], first.Mc, zmax, shmax);
-    first.inView = g0 <= zmax;
-    _v3[0] = first.Mca[2]; _v3[1] = first.Mca[5]; _v3[2] = first.Mca[8];
-    activeSet.addIdx(first.y, first.par, _v3, TileSet.slack(_v3[2]), 0);
-    active.push(first);
-    let q = 0;
-    for (; q < active.length && active.length < max; q++) {
-      const t = active[q], list = geo.nb[t.y][t.par];
-      let allIn = true;
-      for (let k = 0; k < list.length; k++) {
-        const r = list[k];
-        mulInto(_mca, t.Mca, r.Mc);
-        const g = coshGap(geo.hc[r.y], _mca, zmax, shmax);
-        if (!(g <= zmax)) { allIn = false; continue; }
-        _v3[0] = _mca[2]; _v3[1] = _mca[5]; _v3[2] = _mca[8];
-        const idx = active.length;
-        if (!activeSet.addIdx(r.y, r.par, _v3, TileSet.slack(_v3[2]), idx)) continue;
-        const nt = acquireTile(r.y, r.par, needM);
-        nt.Mca.set(_mca);
-        nt.Mc.set(_mca);
-        mulInto(nt.Ma, nt.Mca, geo.Ci[r.y]);
-        if (needM) nt.M.set(nt.Ma);
-        nt.cx = nt.Mc[2]; nt.cy = nt.Mc[5]; nt.cz = nt.Mc[8];
-        active.push(nt);
-        if (active.length >= max) break;
-      }
-      if (!allIn) t.isBoundary = true;
-    }
-    for (let u = q; u < active.length; u++) active[u].isBoundary = true;
+    walk(geo, start, R, max, needM, activeSet, active);
     if (!geo.cam) geo.cam = I3.slice();
     anchorCam = geo.cam.slice();
     prevCam = anchorCam.slice();
@@ -1281,34 +1251,129 @@ export function createIncrementalTiler() {
     relView.set(I3);
     const out = [];
     for (let i = 0; i < active.length; i++) if (active[i].inView) out.push(active[i]);
-    return { tiles: out, rebuilt: true, reused: 0, added: out.length, evicted: 0, relView: I3 };
+    return { tiles: out, rebuilt: true, why, reused: 0, added: out.length, evicted: 0, relView: I3 };      // (why: what made a walk inside the frame necessary, for whoever asks what a slow frame was doing)
   }
 
-  function update(geo, R, relViewIn = null, dirVecIn = null, { max = 60000, needM = true } = {}) {
+  /** Walk the tiles that reach within R of the origin of the frame in which the tile `start` has the motion start.M, into `set` and the list `into`. */
+  function walk(geo, start, R, max, needM, set, into) {
+    const zmax = Math.cosh(R), shmax = Math.sinh(R);
+    const first = acquireTile(start.y, start.par, needM);
+    mulInto(first.Mca, start.M, geo.C[start.y]);
+    first.Ma.set(start.M);
+    first.Mc.set(first.Mca);
+    if (needM) first.M.set(first.Ma);
+    first.cx = first.Mc[2]; first.cy = first.Mc[5]; first.cz = first.Mc[8];
+    const g0 = coshGap(geo.hc[start.y], first.Mc, zmax, shmax);
+    first.inView = g0 <= zmax;
+    _v3[0] = first.Mca[2]; _v3[1] = first.Mca[5]; _v3[2] = first.Mca[8];
+    set.addIdx(first.y, first.par, _v3, TileSet.slack(_v3[2]), 0);
+    into.push(first);
+    let q = 0;
+    for (; q < into.length && into.length < max; q++) {
+      const t = into[q], list = geo.nb[t.y][t.par];
+      let allIn = true;
+      for (let k = 0; k < list.length; k++) {
+        const r = list[k];
+        mulInto(_mca, t.Mca, r.Mc);
+        const g = coshGap(geo.hc[r.y], _mca, zmax, shmax);
+        if (!(g <= zmax)) { allIn = false; continue; }
+        _v3[0] = _mca[2]; _v3[1] = _mca[5]; _v3[2] = _mca[8];
+        const idx = into.length;
+        if (!set.addIdx(r.y, r.par, _v3, TileSet.slack(_v3[2]), idx)) continue;
+        const nt = acquireTile(r.y, r.par, needM);
+        nt.Mca.set(_mca);
+        nt.Mc.set(_mca);
+        mulInto(nt.Ma, nt.Mca, geo.Ci[r.y]);
+        if (needM) nt.M.set(nt.Ma);
+        nt.cx = nt.Mc[2]; nt.cy = nt.Mc[5]; nt.cz = nt.Mc[8];
+        into.push(nt);
+        if (into.length >= max) break;
+      }
+      if (!allIn) t.isBoundary = true;
+    }
+    for (let u = q; u < into.length; u++) into[u].isBoundary = true;
+  }
+
+  // A set made ahead reaches this much further than asked, so that it still holds every tile in view once the view
+  // has gone on by less than that; it is asked for when the view is this far from the anchor (3.0 is where the
+  // tiles are walked afresh at the latest), or has come this long a way.
+  const AHEAD_MARGIN = 0.3, Z_AHEAD_FITS = Math.cosh(AHEAD_MARGIN - 0.02), Z_AHEAD_AT = Math.cosh(2.5), TRAVEL_AHEAD_AT = 4.4;
+
+  function dropAhead() {
+    const job = ahead;
+    ahead = null;
+    if (!job || !job.list) return;
+    for (let i = 0; i < job.list.length; i++) releaseTile(job.list[i]);
+    job.list = null;
+    if (!spareSet) spareSet = job.set;
+  }
+
+  /**
+   * Make the next set of tiles AHEAD, outside the frame that would have had to. A view that goes on leaves its anchor
+   * behind, and what is kept in the anchor's frame loses its digits with the distance; so the tiles are walked afresh,
+   * from the model's exact place, whenever the view is 3 from the anchor. That walk is twice an ordinary frame's
+   * script (2,000 tiles: 5 to 8 ms where 2.7 is usual), it came once in every 357 frames of a steady slide, and on a
+   * 60 Hz screen where the page has two or three milliseconds to spare that frame was not shown (his note of Fri 4
+   * Dec 2026: "if I hit Play ... I can see micro jerks once every couple of seconds. But the FPS is showing 60").
+   * Here the same walk, from the same exact place, is handed to `defer`, which runs it once the frame has been given
+   * to the browser; `warm(geo, tile)` then prepares what the caller keeps on a tile. update() takes the set over at
+   * its next call if the view is still within its margin, and drops it otherwise. Without `defer`, or if the set is
+   * not there in time, the walk happens inside the frame as before: nothing depends on the set made ahead.
+   */
+  function makeAhead(geo, R, max, needM, cam, defer, warm) {
+    const start = tileHere(geo) || { y: geo.st.root, par: 0, M: geo.M[geo.st.root] };
+    const job = ahead = { geo, R, max, needM, y: start.y, par: start.par, M: Float64Array.from(start.M), cam: cam.slice(), set: null, list: null, done: false };
+    defer(() => {
+      if (ahead !== job) return;
+      job.set = spareSet || new TileSet(1024);
+      spareSet = null;
+      job.set.clear();
+      job.list = [];
+      walk(geo, job, R + AHEAD_MARGIN, max, needM, job.set, job.list);
+      if (warm) for (let i = 0; i < job.list.length; i++) warm(geo, job.list[i]);
+      job.done = true;
+    });
+  }
+
+  /** The set made ahead becomes the set: its anchor is where the view stood when it was asked for, `rel` the way from there to here. */
+  function takeAhead(rel) {
+    const job = ahead;
+    ahead = null;
+    releaseActive();
+    spareSet = activeSet;
+    activeSet = job.set;
+    active = job.list;
+    anchorCam = job.cam;
+    relView.set(rel);
+    travelDist = Math.acosh(Math.max(1, rel[8]));
+  }
+
+  function update(geo, R, relViewIn = null, dirVecIn = null, { max = 60000, needM = true, defer = null, warm = null } = {}) {
     if (geo.st.elementary) {
       const tiles = elementaryTiles(geo, R, max);
       return { tiles, rebuilt: true, reused: 0, added: tiles.length, evicted: 0, relView: I3 };
     }
     if (geoRef !== geo || RRef !== R || maxRef !== max || active.length === 0) {
-      return fullRebuild(geo, R, max, relViewIn, needM);
+      return fullRebuild(geo, R, max, relViewIn, needM, geoRef !== geo ? (geoRef ? 'the shape changed' : 'the first walk') : RRef !== R ? 'the reach changed' : 'the tiles were let go');
     }
 
     let curCam = null;
     if (relViewIn) {
-      if (!prevRelIn) return fullRebuild(geo, R, max, relViewIn, needM);
+      if (!prevRelIn) return fullRebuild(geo, R, max, relViewIn, needM, 'no view to go by');
       mulInto(relView, relViewIn, invInto(_inv, anchorRel));
       mulInto(stepMat, relViewIn, invInto(_inv, prevRelIn));
     } else {
-      if (!geo.cam) return fullRebuild(geo, R, max, null, needM);
+      if (!geo.cam) return fullRebuild(geo, R, max, null, needM, 'no view to go by');
       const ep = geo.camEpoch || 0;
       if (ep !== prevEpoch) {
         if (ep === prevEpoch + 1 && geo.camPrev) {
           const invP = inv(geo.camPrev);
           anchorCam = tidy(mul(anchorCam, invP));
           prevCam = tidy(mul(prevCam, invP));
+          if (ahead) ahead.cam = tidy(mul(ahead.cam, invP));
           prevEpoch = ep;
         } else {
-          return fullRebuild(geo, R, max, null, needM);
+          return fullRebuild(geo, R, max, null, needM, 'the view was set anew');
         }
       }
       if (geo.cam && geo._expectedRoot === geo.st.root && sameMat9(geo._expectedView, geo.st.view)) {
@@ -1321,10 +1386,10 @@ export function createIncrementalTiler() {
           geo._expectedView = geo.st.view.slice();
           geo._expectedRoot = geo.st.root;
         } else {
-          return fullRebuild(geo, R, max, null, needM);
+          return fullRebuild(geo, R, max, null, needM, 'the view jumped');
         }
       } else {
-        return fullRebuild(geo, R, max, null, needM);
+        return fullRebuild(geo, R, max, null, needM, 'the view was set anew');
       }
       mulInto(relView, curCam, invInto(_inv, anchorCam));
       mulInto(stepMat, curCam, invInto(_inv, prevCam));
@@ -1333,7 +1398,7 @@ export function createIncrementalTiler() {
     invInto(stepInv, stepMat);
     const stepDist = Math.acosh(Math.max(1, stepInv[8]));
     if (!(stepDist <= 1.2) || det(stepMat) <= 0) {
-      return fullRebuild(geo, R, max, relViewIn, needM);
+      return fullRebuild(geo, R, max, relViewIn, needM, 'the view jumped');
     }
 
     if (stepDist < 1e-11) {
@@ -1347,9 +1412,18 @@ export function createIncrementalTiler() {
     }
 
     travelDist += stepDist;
+    // A set made ahead (makeAhead) is taken as soon as it is there: the further the view goes on, the more of its margin is used up.
+    let swapped = false;
+    if (ahead && ahead.done) {
+      if (curCam && ahead.geo === geo && ahead.R === R && ahead.max === max && ahead.needM === needM) {
+        mulInto(_rel2, curCam, invInto(_inv, ahead.cam));
+        if (_rel2[8] <= Z_AHEAD_FITS) { takeAhead(_rel2); swapped = true; }
+      }
+      if (!swapped) dropAhead();
+    }
     // Re-anchor cleanly via fullRebuild when relView drifts beyond cosh(3.0) or cumulative path exceeds 5.0 units
     if (relView[8] > Math.cosh(3.0) || travelDist > 5.0) {
-      return fullRebuild(geo, R, max, relViewIn, needM);
+      return fullRebuild(geo, R, max, relViewIn, needM, 'the view had gone 3 from where the tiles were walked, with no set made ahead');
     }
 
     const zmax = Math.cosh(R), shmax = Math.sinh(R);
@@ -1379,7 +1453,7 @@ export function createIncrementalTiler() {
 
     const maxCenterGap = geo.open || cusped(geo.st) ? Math.cosh(2.2) : 1 + 1e-5;
     if (active.length === 0 || !(minGap <= maxCenterGap)) {
-      return fullRebuild(geo, R, max, relViewIn, needM);
+      return fullRebuild(geo, R, max, relViewIn, needM, 'the middle of the view had no tile');
     }
 
     // Mark surviving neighbors of evicted tiles as boundary seeds
@@ -1458,7 +1532,8 @@ export function createIncrementalTiler() {
     else prevCam = curCam.slice();
     prevRoot = geo.st.root;
     prevRootM = geo.st.view.slice();
-    return { tiles: out, rebuilt: false, reused: reusedCount, added: addedCount, evicted: evictedCount, relView };
+    if (defer && curCam && !ahead && (relView[8] > Z_AHEAD_AT || travelDist > TRAVEL_AHEAD_AT)) makeAhead(geo, R, max, needM, curCam, defer, warm);
+    return { tiles: out, rebuilt: false, swapped, reused: reusedCount, added: addedCount, evicted: evictedCount, relView };
   }
 
   return { update, reset };

@@ -292,6 +292,8 @@ export const protoStats = {
   addedTiles: 0,
   evictedTiles: 0,
   fullRebuilds: 0,
+  lastRebuildWhy: '',           // (what made the last walk inside a frame necessary: tree.js)
+  aheadSwaps: 0,                // (how often a set of tiles made ahead took the place of a walk inside a frame: tree.js, makeAhead)
   get reuseRatio() {
     const total = this.reusedTiles + this.addedTiles;
     return total > 0 ? this.reusedTiles / total : 0;
@@ -302,6 +304,7 @@ export const protoStats = {
     this.addedTiles = 0;
     this.evictedTiles = 0;
     this.fullRebuilds = 0;
+    this.aheadSwaps = 0;
   },
 };
 
@@ -462,6 +465,14 @@ function extractTileFeats(geo, st, t) {
   return { segs, corners, tips, rows, edges, cusps, ideal, cones, funnels, lines };
 }
 
+// How the tiler's walk ahead is run (tree.js, makeAhead): after the frame that asked for it has been handed to the
+// browser. In a page a timer does that; page.js gives its own clock instead (setSceneDefer), which also knows when the
+// frame's work has been measured. Outside a browser nothing runs it, and the tiles are walked inside the frame.
+let sceneDefer = typeof window !== 'undefined' && typeof setTimeout === 'function' ? (fn) => { setTimeout(fn, 0); } : null;
+const TILER_OPTS = { needM: false, defer: sceneDefer, warm: (geo, t) => { if (!t.feats) t.feats = extractTileFeats(geo, geo.st, t); } };
+/** Say how work that may wait until a frame is over is to be run: fn => (run fn later), or null for never (the tiles are then walked inside a frame). */
+export function setSceneDefer(fn) { sceneDefer = fn || null; TILER_OPTS.defer = sceneDefer; }
+
 class NormKeySet {
   constructor(initialCap = 64) {
     let cap = 64;
@@ -620,11 +631,12 @@ export function scene(model, R, opts = null) {
   if (useCache) {
     if (!model._tiler) model._tiler = createIncrementalTiler();
     // Keep tiler cached at stable base R so velocity/LOD ramps preserve 96%+ tile reuse.
-    const res = model._tiler.update(geo, R, null, null, { needM: false });
+    const res = model._tiler.update(geo, R, null, null, TILER_OPTS);
     tiles = res.tiles;
     rv = res.relView;
     protoStats.frames++;
-    if (res.rebuilt) protoStats.fullRebuilds++;
+    if (res.rebuilt) { protoStats.fullRebuilds++; protoStats.lastRebuildWhy = res.why || ''; }
+    if (res.swapped) protoStats.aheadSwaps++;
     protoStats.reusedTiles += res.reused;
     protoStats.addedTiles += res.added;
     protoStats.evictedTiles += res.evicted;

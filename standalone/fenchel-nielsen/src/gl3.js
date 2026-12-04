@@ -18,6 +18,7 @@ import { createMotionPacer, parseMotionConfig } from '../../two-features-two-han
 import { marked, markPath } from './marks.js';
 import { createTurner, viewOf, azElRollOf, axesOf, qmul, qconj, qpow, qunit, qangle } from './turn.js';
 import { createBlur3, createGuard } from './blur3.js';
+import { requestFrame, cancelFrame } from './ahead.js';
 
 export const MAXE = 24;
 const VS_BALL = `#version 300 es
@@ -1573,10 +1574,10 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   }
   const drawRaf = (now) => draw(now, true);
   /** A frame is asked for: alive() one more turn of the loop (a hand is down, and the grid is kept); request() one in which there is something to draw. */
-  function alive() { if (!raf) raf = requestAnimationFrame(drawRaf); }
+  function alive() { if (!raf) raf = requestFrame(drawRaf); }
   function request() { dirty = true; alive(); }
   S.render = (now, pace = null) => {
-    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    if (raf) { cancelFrame(raf); raf = 0; }
     if (!pace) {
       lastPoseAt = 0; poseIdleTicks = 0;
       if (onIdle) onIdle();
