@@ -158,7 +158,10 @@ the two changed without the other. The native app alone, with no browser window 
 had 7 and 2 refreshes passed over in two recordings of 60 s. A second window repainted, moved or
 resized once a second (`--beside`) was followed by none (0 of 45), and the menu bar's repaints and the
 laptop screen's redraws (`--other watch`: 1,646 in 90 s beside one lost refresh) do not line up with
-them. What sets them off is not known; the rate went from 1 in 90 s to 7 in 60 s between recordings.
+them. What sets them off is not known; the rate went from 1 in 90 s to 7 in 60 s between recordings,
+and over a whole cycle of the two displays' clocks (`--native --seconds 300`) it was 25, at every
+alignment. All of it was seen while recording, and recording is work for the window server (Limits,
+below): whether it adds to them was not tested.
 
 ## Reading the numbers
 

@@ -3304,6 +3304,9 @@ that counts frames, read back with ScreenCaptureKit), the page's own clocks besi
      not explain it. Not tried: the Dell as the only display (the laptop's lid closed); the Dell at a
      resolution that is not scaled (it shows 3008 x 1692 points on 3840 x 2160 pixels).
    What sets them off is not known. No page can count them and no change to a page removes them.
+   One thing these recordings cannot say: every one of them was made with ScreenCaptureKit, which is itself work
+   for the window server at every refresh, so whether the recording adds to these was not tested. (A native app
+   that asks Metal when each of its frames was presented would count them with no recording running: not built.)
 
 **What was built.**
 
