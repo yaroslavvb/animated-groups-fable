@@ -2950,7 +2950,13 @@ The chainmail and Pebbles show those regions now.
 run. Two fingers, and a finger's tap, are there what Chrome's own touches say they are.
 
 **Live,** the first nine, as commits `6a2bd251` and `359e0d41`: Pages served the build byte for byte at 01:44 on
-Fri 4 Dec 2026, and the Spacesheep copy is version `6d2c79379373`.
+Fri 4 Dec 2026, and the Spacesheep copy is version `6d2c79379373`. The last four, as commit `3ecc93ba`: Pages
+served the build byte for byte at 03:11 the same morning, and the section "what the page plays" passed against it,
+32 of 32. The Spacesheep copy is version `138c35f4e812`: the build with Spacesheep's own anchors for comments added
+(35 `data-ss-id` attributes, 960 bytes; without them it is the build byte for byte). There the page sits in a
+frame, where the check does not go. In that frame, in headless Chrome on the mini, a tap on the lens in the middle
+of `23∞` played the half-turn and ended as the picture it began as, and the triangle set the pattern sliding and
+stopped it.
 
 ## Choices of mine he has not judged
 
