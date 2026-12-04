@@ -7,25 +7,43 @@
 // include. If it's not implemented, leave it there and tree still have the entry for the not-implemented ones."
 // The list is his showcase, Famous Orbifolds & Symmetry Groups (famous-data.js is made from its data file).
 //
-// And his ask of Fri 4 Dec 2026, of the lists of words that first sheet was: "redo the catalog button to get rid of
+// His ask of Fri 4 Dec 2026, of the lists of words that first sheet was: "redo the catalog button to get rid of
 // words. The "categories" should be larger (need 2 tier rather than 3 tier depth). Top level category should look
 // like a bag/collection of icons. And the choice interface should be more futuristic/toy-like not the current flat
 // list. And after after picking the category the list should just be just orbifold symbols, arranged in a pleasing
 // manner. Both choices should be two-dimensional. The first choice chooses the category (custom label, non-words),
 // and the second choice chooses the item within the category (orbifold symbols)."
 //
-// So the book at the field's end opens a sheet with no word in it, and two steps:
+// And his ask of that noon, of the bags and the rows of keys that came of it: "I like the catalog, so do the
+// further simplification ... for the book icon, when it pops up, clicking on any of the icons with the orbifold
+// symbol should just select that symbol. Then clicking on the icon in the center will open up the category with
+// more choices ... If there are no more groups, then maybe have the symbol a little bit grayed out to indicate
+// that there is nothing more to see ... Also, inside each group, have a more visually appealing layout. Right now,
+// just doing it in rows is kind of boring, so maybe look up more about the properties of those groups and then
+// visually arrange them separately. In the original orbifold page, I had different kinds of polyhedra. Feel free to
+// group them in the right way and maybe add some icons to correspond to it. I want a better selector for the
+// second stage of the orbifolds."
+//
+// So the book at the field's end opens a sheet with no word in it, and two boards:
 //   1. the kinds, each a bag: a tray that holds a few of its groups' symbols round a sign of its own (a globe for
-//      the spheres, a strip for the friezes, bricks for the wallpapers ...), the seven of them in centered rows;
-//   2. the groups of the bag that was tapped, each a key with its symbol and nothing else, laid in rows, a family
-//      of the list after another (the finer kinds of the first sheet: they are no step any more, only the rows).
+//      the spheres, a strip for the friezes, bricks for the wallpapers ...), the seven of them in centred rows
+//      (Thurston's four bad orbifolds have had no bag since that afternoon: they are typed). A symbol in a bag is a
+//      key: a tap puts that group on the page and shuts the sheet. The sign in the middle opens the bag, where the
+//      bag has more groups than it shows; where it shows them all (the friezes) the sign is gray and opens nothing.
+//   2. an open bag: its groups on trays, sorted by what they are (BOARDS): the spheres by their solid, the
+//      wallpapers by their highest turn, the hyperbolic triangles by the polygon of their tiling, the rest by what
+//      the surface carries (cusps, funnels, cone points, handles, crosscaps). A tray has a sign of its own, drawn,
+//      and its keys in one line or two: the groups with a mirror above, those without below, a group over the one
+//      it holds as a subgroup where the list has both. The trays stand in rows, as large as the room lets the keys
+//      be (trayLayout).
 // A tap on a key puts that group on the page and shuts the sheet. The arrow at the sheet's head leads back to the
 // bags. The group on the page has its key filled, and its bag is the stronger one: said by colour. One the page
 // does not draw (today there is none) keeps its place, faint, and a tap opens where it is shown. Whether a group
 // opens here is asked of the page's own reader (`read`), so the list is never ahead of the page, nor behind it.
 // The names are still there for a screen reader (aria-label), which has no picture to go by.
 //
-// famousTree, peekOf, rowsOf and the measures are pure (the tests ask them without a page); createFamous is the sheet.
+// famousTree, peekOf, traysOf, trayLayout and the measures are pure (the tests ask them without a page);
+// createFamous is the sheet.
 
 import { FAMOUS } from './famous-data.js';
 import { sigTextOf as canonicalSigTextOf } from './signature.js';
@@ -56,7 +74,7 @@ const sentence = (t) => { const s = String(t || '').trim(); return s ? s[0].toUp
  * the page opens that surface, { error } where it does not. Every entry of the list is in the tree; each has
  *   live  the page opens it;   text  its signature as the page writes it (live ones);   why  a sentence (the others).
  * Returns { cats: [{ id, title, badge, n, live, subs: [{ id, title, about, n, live, entries }], entries }], entries,
- * n, live }: a kind's `subs` are its families, the rows its groups are laid in; its `entries` are all its groups.
+ * n, live }: a kind's `subs` are the list's own families; its `entries` are all its groups, a family after another.
  */
 export function famousTree(read, data = FAMOUS) {
   const entries = data.entries.map((e) => {
@@ -85,7 +103,7 @@ export function sigTextOf(r) {
 // ---------------------------------------------------------------------------------------------- the look of a kind
 /**
  * A kind's own colour (a hue, in degrees) and its sign, the picture that stands for it where the first sheet had its
- * name. A family of the kind is that hue turned a little further (FAMILY_TURN), so its rows shade into one another.
+ * name. A tray of the kind is that hue turned a little further (TRAY_TURN in all, from the first tray to the last).
  */
 export const LOOKS = {
   spherical: { hue: 212, sign: 'globe' },
@@ -96,7 +114,10 @@ export const LOOKS = {
   'funnels-schottky': { hue: 44, sign: 'flare' },
   'surfaces-moduli': { hue: 182, sign: 'torus' },
 };
+/** A family of the list is its kind's hue turned by this much for each family before it (the symbols in a bag). */
 export const FAMILY_TURN = 14;
+/** The trays of an open bag go from the kind's hue to this much further, in even steps. */
+export const TRAY_TURN = 42;
 /** The look of a kind; one the table does not know (the list has grown) gets the page's own green and a plain sign. */
 export const lookOf = (id) => LOOKS[id] || { hue: 174, sign: 'dots' };
 
@@ -130,8 +151,57 @@ export function fillOf(hue) {
   return h >= 30 && h <= 100 ? { light: 50, ink: 12 } : { light: deepOf(h), ink: 100 };
 }
 
+// ------------------------------------------------------------------------------------------------------- the signs
+const r1 = (v) => Math.round(v * 10) / 10;
+const pt = (p) => `${r1(p[0])} ${r1(p[1])}`;
+/** n points on a circle of radius r about the middle of the square, the first at a0 degrees (-90: straight up). */
+const ringOf = (n, r, a0 = -90) => Array.from({ length: n }, (_, i) => { const a = ((a0 + (360 * i) / n) * Math.PI) / 180; return [12 + r * Math.cos(a), 12 + r * Math.sin(a)]; });
+const closed = (pts) => 'M' + pts.map(pt).join('L') + 'Z';
+const stroke = (a, b) => `M${pt(a)}L${pt(b)}`;
+/**
+ * The polygon of a tiling by regular n-gons, with a little of the tiling round it: where three meet at a corner
+ * ({n,3}, the triangles 2 3 n) one more edge leaves each corner, straight out; where four meet ({n,4}, the
+ * triangles 2 4 n) each side goes on through its two ends, as the sides of such a tiling do.
+ */
+function gonSign(n, four = false) {
+  const many = n >= 13, r = many ? 7.5 : 6.9, out = many ? 2 : 2.6, v = ringOf(n, r);
+  let more = '';
+  v.forEach((p, i) => {
+    if (!four) { const k = (r + out) / r; more += stroke(p, [12 + (p[0] - 12) * k, 12 + (p[1] - 12) * k]); return; }
+    for (const q of [v[(i + n - 1) % n], v[(i + 1) % n]]) { const k = out / Math.hypot(p[0] - q[0], p[1] - q[1]); more += stroke(p, [p[0] + (p[0] - q[0]) * k, p[1] + (p[1] - q[1]) * k]); }
+  });
+  return [['path', { d: closed(v), 'stroke-width': many ? 1.5 : 1.8 }], ['path', { d: more, 'stroke-width': many ? 1.05 : 1.4 }]];
+}
+/**
+ * An icosahedron seen along the axis through a face: twelve corners, of which the six round the outside make a
+ * regular hexagon and the three of the near face stand inside it, 0.618 as far out (the golden section: the face's
+ * own radius over that of the ring). Each near corner is joined to the two others and to the three corners of the
+ * ring nearest to it.
+ */
+function icosaSign() {
+  const hex = ringOf(6, 9.3), tri = ringOf(3, 9.3 * 0.618);
+  let inner = closed(tri);
+  tri.forEach((p, i) => { for (const j of [2 * i + 5, 2 * i, 2 * i + 1]) inner += stroke(p, hex[j % 6]); });
+  return [['path', { d: closed(hex), 'stroke-width': 1.7 }], ['path', { d: inner, 'stroke-width': 1.15 }]];
+}
+/** A cube seen along its long diagonal: a hexagon, and the three edges that meet at the near corner. */
+function cubeSign() {
+  const hex = ringOf(6, 9.2), mid = [12, 12];
+  return [['path', { d: closed(hex), 'stroke-width': 1.8 }], ['path', { d: stroke(mid, hex[1]) + stroke(mid, hex[3]) + stroke(mid, hex[5]), 'stroke-width': 1.6 }]];
+}
+/** A prism on a pentagon, seen from a little above: its top, the four upright edges in sight, the front of its foot. */
+function prismSign() {
+  const top = [-90, -18, 54, 126, 198].map((d) => { const a = (d * Math.PI) / 180; return [12 + 8.4 * Math.cos(a), 6.5 + 3.3 * Math.sin(a)]; });
+  const foot = top.map(([x, y]) => [x, y + 11.2]);
+  let d = closed(top);
+  for (const i of [1, 2, 3, 4]) d += stroke(top[i], foot[i]);
+  d += 'M' + [foot[4], foot[3], foot[2], foot[1]].map(pt).join('L');
+  return [['path', { d, 'stroke-width': 1.6 }]];
+}
+
 /**
  * The signs, drawn in a square of 24 with a round pen: each a list of shapes, [tag, attributes].
+ * Of the kinds (a bag's middle, the head of an open bag):
  *   globe     a sphere, its equator and a meridian;
  *   strip     a band with the same mark again and again;
  *   bricks    a wall, the rows set off by half a brick;
@@ -140,7 +210,19 @@ export function fillOf(hue) {
  *             sides that rise from it;
  *   flare     a tube that flares open at both ends, the surface of two funnels;
  *   torus     a surface with a handle;
- *   dots      (a kind the table does not know).
+ *   dots      (a kind, or a tray, the tables do not know).
+ * Of the trays of an open bag (BOARDS):
+ *   icosa, cube, tetra, prism, ball   the solids: an icosahedron, a cube, a tetrahedron, a prism, a plain ball;
+ *   turn6, turn4, turn3, turn2        the crystallographers' marks for a centre of rotation: a hexagon, a square, a
+ *                                     triangle, a lens, filled;   turn1  a comma, which no turn but the full one
+ *                                     brings back;
+ *   gon7 ... gon30, gon5x, gon6x      the polygon of a tiling by regular polygons (gonSign);
+ *   ideal     the disc with a triangle whose three corners are on its rim: cusps;
+ *   horn      a surface with a handle, and a cusp that rises out of it;
+ *   flarecusp, flarecone, flarehandle a funnel with a cusp at its other end; with two cone points on its cap; under
+ *                                     a handle;
+ *   torus2    a surface with two handles;   pillow  a pillow, its four corners cone points;
+ *   toruscone a handle with two cone points;   crosscap  a crosscap, as the books draw it: a circle with a cross.
  */
 export const SIGNS = {
   globe: [['circle', { cx: 12, cy: 12, r: 8.6 }], ['ellipse', { cx: 12, cy: 12, rx: 3.7, ry: 8.6 }], ['path', { d: 'M3.4 12h17.2' }]],
@@ -151,6 +233,33 @@ export const SIGNS = {
   flare: [['ellipse', { cx: 12, cy: 4.6, rx: 6.6, ry: 1.9 }], ['path', { d: 'M5.4 4.6C9.4 9.4 9.4 14.6 5.4 19.4M18.6 4.6C14.6 9.4 14.6 14.6 18.6 19.4' }], ['path', { d: 'M5.4 19.4a6.6 1.9 0 0 0 13.2 0' }]],
   torus: [['ellipse', { cx: 12, cy: 12, rx: 9, ry: 5.9 }], ['path', { d: 'M7.3 11.1Q12 15.1 16.7 11.1' }], ['path', { d: 'M9.1 12.4Q12 9.9 14.9 12.4' }]],
   dots: [['path', { d: 'M6.5 6.5h.01M12 6.5h.01M17.5 6.5h.01M6.5 12h.01M12 12h.01M17.5 12h.01M6.5 17.5h.01M12 17.5h.01M17.5 17.5h.01' }]],
+  // the solids
+  icosa: icosaSign(),
+  cube: cubeSign(),
+  tetra: [['path', { d: 'M12 2.9 3.1 16.4 13.9 21.1 20.9 16.4ZM12 2.9l1.9 18.2', 'stroke-width': 1.7 }]],
+  prism: prismSign(),
+  ball: [['circle', { cx: 12, cy: 12, r: 8.6 }], ['path', { d: 'M3.4 12a8.6 3.1 0 0 0 17.2 0', 'stroke-width': 1.5 }], ['path', { d: 'M7.1 8.3a6 6 0 0 1 3.3-2.5', 'stroke-width': 1.5 }]],
+  // the centres of rotation
+  turn6: [['path', { d: closed(ringOf(6, 8.1, 0)), fill: 'currentColor', 'stroke-width': 1.6 }]],
+  turn4: [['path', { d: closed(ringOf(4, 9, -45)), fill: 'currentColor', 'stroke-width': 1.6 }]],
+  turn3: [['path', { d: closed(ringOf(3, 8.6).map(([x, y]) => [x, y + 1.9])), fill: 'currentColor', 'stroke-width': 1.6 }]],
+  turn2: [['path', { d: 'M12 3.1Q19.6 12 12 20.9Q4.4 12 12 3.1Z', fill: 'currentColor', 'stroke-width': 1.6 }]],
+  turn1: [['path', { d: 'M11.9 4.4a4.9 4.9 0 0 1 4.9 4.9c0 5.3-3.3 9.3-8.8 11.3 2.6-2.3 3.7-4.4 3.6-6.5a4.9 4.9 0 0 1 .3-9.7Z', fill: 'currentColor', 'stroke-width': 1.4 }]],
+  // the polygons of the tilings
+  gon7: gonSign(7), gon8: gonSign(8), gon9: gonSign(9), gon13: gonSign(13), gon30: gonSign(30),
+  gon5x: gonSign(5, true), gon6x: gonSign(6, true),
+  // cusps
+  ideal: [['circle', { cx: 12, cy: 12, r: 8.8, 'stroke-width': 1.5 }], ['path', { d: 'M12 3.2A15.24 15.24 0 0 0 19.62 16.4A15.24 15.24 0 0 0 4.38 16.4A15.24 15.24 0 0 0 12 3.2Z', 'stroke-width': 1.7 }]],
+  horn: [['path', { d: 'M7.6 12.3C10.6 10.9 11.7 7.6 12 2.6C12.3 7.6 13.4 10.9 16.4 12.3' }], ['path', { d: 'M7.6 12.3C4.9 13.1 3.2 14.5 3.2 16.2 3.2 18.9 7.1 21 12 21c4.9 0 8.8-2.1 8.8-4.8 0-1.7-1.7-3.1-4.4-3.9' }], ['path', { d: 'M8.4 15.9Q12 18.9 15.6 15.9M9.9 16.9Q12 15.1 14.1 16.9', 'stroke-width': 1.6 }]],
+  // funnels, and what else the surface has
+  flarecusp: [['path', { d: 'M5.4 19.3C10.3 14.6 11.6 9.4 12 2.6C12.4 9.4 13.7 14.6 18.6 19.3' }], ['ellipse', { cx: 12, cy: 19.3, rx: 6.6, ry: 1.9 }]],
+  flarecone: [['path', { d: 'M5.4 19.3C8.7 15.8 7.9 11.2 7.9 7.6a4.1 4.1 0 0 1 8.2 0C16.1 11.2 15.3 15.8 18.6 19.3' }], ['ellipse', { cx: 12, cy: 19.3, rx: 6.6, ry: 1.9 }], ['path', { d: 'M10.2 7.5h.01M13.8 7.5h.01', 'stroke-width': 2.5 }]],
+  flarehandle: [['ellipse', { cx: 12, cy: 7.9, rx: 8.2, ry: 4.7 }], ['path', { d: 'M8.5 7.5Q12 10.5 15.5 7.5M9.9 8.5Q12 6.7 14.1 8.5', 'stroke-width': 1.6 }], ['path', { d: 'M9.5 12.4C9.6 15.5 8.5 17.6 5.6 19.9M14.5 12.4C14.4 15.5 15.5 17.6 18.4 19.9' }], ['path', { d: 'M5.6 19.9a6.4 1.6 0 0 0 12.8 0', 'stroke-width': 1.6 }]],
+  // closed surfaces
+  torus2: [['path', { d: 'M2.6 12c0-3.3 2.5-5.3 5.3-5.3 1.7 0 2.8 1 4.1 1 1.3 0 2.4-1 4.1-1 2.8 0 5.3 2 5.3 5.3 0 3.3-2.5 5.3-5.3 5.3-1.7 0-2.8-1-4.1-1-1.3 0-2.4 1-4.1 1-2.8 0-5.3-2-5.3-5.3Z' }], ['path', { d: 'M5.5 11.5Q7.7 13.9 9.9 11.5M6.4 12.3Q7.7 11 9 12.3M14.1 11.5Q16.3 13.9 18.5 11.5M15 12.3Q16.3 11 17.6 12.3', 'stroke-width': 1.5 }]],
+  pillow: [['path', { d: 'M4.3 4.3Q12 7.5 19.7 4.3Q16.5 12 19.7 19.7Q12 16.5 4.3 19.7Q7.5 12 4.3 4.3Z' }]],
+  toruscone: [['ellipse', { cx: 12, cy: 13.4, rx: 9, ry: 5.8 }], ['path', { d: 'M7.3 12.5Q12 16.5 16.7 12.5M9.1 13.8Q12 11.3 14.9 13.8', 'stroke-width': 1.6 }], ['path', { d: 'M7.6 6.6h.01M16.4 6.6h.01', 'stroke-width': 3.1 }]],
+  crosscap: [['circle', { cx: 12, cy: 12, r: 8.6 }], ['path', { d: 'M8.3 8.3l7.4 7.4M15.7 8.3l-7.4 7.4' }]],
 };
 
 // --------------------------------------------------------------------------------------------- measures of a symbol
@@ -184,6 +293,8 @@ export function peekOf(cat, max = 8) {
   for (const f of fams) { for (const entry of f.rest) { if (left <= 0) break; out.push({ entry, k: f.k }); left--; } }
   return out;
 }
+/** Whether a bag has more groups than it shows: only then does its sign open it. */
+export const hasMore = (cat, max = 8) => cat.n > peekOf(cat, max).length;
 
 /**
  * Where a bag's symbols stand: the bag is three by three, its sign in the middle (cell 4), and n symbols take these
@@ -193,41 +304,158 @@ export const CELLS = {
   0: [], 1: [1], 2: [3, 5], 3: [1, 6, 8], 4: [0, 2, 6, 8], 5: [0, 1, 2, 6, 8], 6: [0, 1, 2, 6, 7, 8], 7: [0, 1, 2, 3, 5, 6, 8], 8: [0, 1, 2, 3, 5, 6, 7, 8],
 };
 
+/** The gap between two bags, px (page.css has the same number). */
+export const GAP = { bag: 12 };
 /**
- * How a family of n keys is laid in rows of `cols` at most: as few rows as hold it, as even as they can be, a
- * longer one first. 9 in rows of 5 is 5 and 4; 6 is 3 and 3 (and not 5 and 1).
+ * How n bags stand in rows of `cols` at most: as few rows as hold them, as even as they can be, a longer one first.
+ * Seven in rows of four are 4 and 3; in rows of two, 2, 2, 2 and 1.
  */
 export function rowsOf(n, cols) {
   if (!(n > 0) || !(cols > 0)) return [];
   const rows = Math.ceil(n / cols), base = Math.floor(n / rows), extra = n % rows;
   return Array.from({ length: rows }, (_, i) => base + (i < extra ? 1 : 0));
 }
-
-/** The gaps of the sheet's two boards, px (page.css has the same numbers). */
-export const GAP = { key: 8, family: 16, bag: 12 };
 /**
  * The measures of the bags' board in a room of w by h px: { cols, rows, lines, bagW, bagH, mini }. Two bags a row on
- * a phone held upright, four where the room is wide, laid in centered rows; a bag is as tall as the room lets it be,
- * between 92 and 156 px.
+ * a phone held upright, four where the room is wide, each row in the middle of the board (lines: how many bags a
+ * row has); a bag is as tall as the room lets it be, between BAG_MIN and BAG_MAX px. A symbol in a bag is a key of
+ * its own, a third of what the bag's edge and gaps leave: 30 px tall in the lowest bag, 47 in the tallest. (A room
+ * too low for bags of BAG_MIN scrolls.)
  */
+export const BAG_MIN = 118, BAG_MAX = 168;
 export function bagLayout(w, h, n = 7) {
   const cols = w >= 540 ? 4 : 2;
   const lines = rowsOf(n, cols), rows = Math.max(1, lines.length);
   const bagW = Math.floor((w - GAP.bag * (cols - 1)) / cols);
-  const bagH = Math.max(92, Math.min(156, Math.floor((h - GAP.bag * (rows - 1)) / rows)));
+  const bagH = Math.max(BAG_MIN, Math.min(BAG_MAX, Math.floor((h - GAP.bag * (rows - 1)) / rows)));
   return { cols, rows, lines, bagW, bagH, mini: Math.round(Math.max(10.5, Math.min(15, bagW * 0.078)) * 10) / 10 };
 }
+
+// ------------------------------------------------------------------------------------------- the trays of an open bag
 /**
- * The measures of a kind's keys in a room of w by h px: { cols, key, lines }. Five keys a row at most on a phone,
- * six or seven where there is room; a key is 78 px at most and 48 at least, and smaller than the width would let it
- * be where the rows would not otherwise fit the height. lines: for each family, its rows' lengths.
+ * How an open bag sorts its groups: for a kind, its trays in order, each { id, sign, says, lines, at }.
+ *   sign   the tray's own picture (SIGNS);   says  its name, for a screen reader only;
+ *   lines  one line of keys or two, each a list of entry ids, null where a place is left empty so that a key
+ *          stands over the one it belongs with. In a tray of two lines the upper one holds the groups with a
+ *          mirror, the lower one those without, and a group stands over its own subgroup where the list has both
+ *          (∗532 over 532; 3∗4 over 433; ∗|∗|∗ over fff, which is two of it);
+ *   at     for a tray of one line: 'top' where its groups have mirrors, 'bottom' where they have none. Beside a
+ *          tray of two lines it keeps its own height, and stands level with that one's upper line or its lower.
+ *
+ * The spheres are sorted by their solid: the icosahedron's, the cube's, the tetrahedron's three (3∗2, the
+ * pyritohedral one, has the tetrahedron's rotations), the prisms' and antiprisms' (∗22N, 2∗N, 22N), and the three
+ * that need no solid (one mirror, the antipodal map, nothing).
+ * The wallpapers by their highest turn, a sixth, a quarter, a third, a half, none: the crystallographers' marks.
+ * The hyperbolic triangles by the tiling by regular polygons they belong to: ∗237 and its rotations ({7,3});
+ * ∗238, with 3∗4 in it at index 2, and their rotations 238 and 433 ({8,3}); ∗239, 2 3 13, 2 3 30, each alone; ∗245
+ * (written twice in the list), its rotations, and ∗552 in it at index 2 ({5,4}); ∗642 with 4∗3 and 2∗32 in it at
+ * index 2 and ∗3333 at index 8 ({6,4}). (n∗m is in ∗n(2m)2 at index 2: the mirror through its cone point and its
+ * corner halves it.)
+ * The cusped ones: one cusp and two cone points (the Hecke groups 2 q ∞, with ∗23∞ over 23∞); more cusps (∗∞∞∞
+ * over ∞∞∞); and the roomier ones, a pillow or a handle with a cusp, each under its own crown.
+ * The funnels by what else the surface has: nothing (∗|∗|∗ over fff), cusps, cone points, handles.
+ * The closed surfaces: handles alone; pillows (∗22222 over 22222); a handle with cone points; and those with a
+ * mirror or a crosscap (333∗ over 333×).
+ * A kind this table does not know, and any group it leaves out, is handled by traysOf.
  */
-export function keyLayout(w, h, families) {
-  const cols = w >= 560 ? 7 : w >= 470 ? 6 : 5;
-  const lines = families.map((n) => rowsOf(n, cols)), rows = lines.reduce((a, l) => a + l.length, 0);
-  const byW = (w - GAP.key * (cols - 1)) / cols;
-  const byH = rows ? (h - GAP.key * (rows - 1) - (GAP.family - GAP.key) * Math.max(0, lines.length - 1)) / rows : byW;
-  return { cols, lines, key: Math.max(48, Math.min(78, Math.floor(Math.min(byW, byH)))) };
+export const BOARDS = {
+  spherical: [
+    { id: 'icosahedron', sign: 'icosa', says: 'The icosahedron and the dodecahedron', lines: [['star-532'], ['532']] },
+    { id: 'cube', sign: 'cube', says: 'The cube and the octahedron', lines: [['star-432'], ['432']] },
+    { id: 'tetrahedron', sign: 'tetra', says: 'The tetrahedron', lines: [['star-332', '3-star-2'], ['332', null]] },
+    { id: 'prisms', sign: 'prism', says: 'Prisms and antiprisms', lines: [['star-225', 'star-222', '2-star-2'], [null, '222', null]] },
+    { id: 'plain', sign: 'ball', says: 'One mirror, the antipodal map, nothing', lines: [['star-hemi', null], ['cross-rp2', 'trivial-1']] },
+  ],
+  wallpapers: [
+    { id: 'sixth', sign: 'turn6', says: 'A sixth of a turn', lines: [['wp-star-632'], ['wp-632']] },
+    { id: 'quarter', sign: 'turn4', says: 'A quarter turn', lines: [['wp-star-442', 'wp-4star2'], ['wp-442', null]] },
+    { id: 'third', sign: 'turn3', says: 'A third of a turn', lines: [['wp-star-333', 'wp-3star3'], ['wp-333', null]] },
+    { id: 'half', sign: 'turn2', says: 'A half turn', lines: [['wp-star-2222', 'wp-2star22', 'wp-22star'], ['wp-2222', 'wp-22x', null]] },
+    { id: 'none', sign: 'turn1', says: 'No turn', lines: [['wp-star-star', 'wp-star-cross'], ['wp-o', 'wp-xx']] },
+  ],
+  'hyperbolic-triangles': [
+    { id: 'heptagons', sign: 'gon7', says: 'Heptagons, three at a corner', lines: [['star-237'], ['237']] },
+    { id: 'octagons', sign: 'gon8', says: 'Octagons, three at a corner', lines: [['star-238', '3-star-4'], ['238', '433']] },
+    { id: 'enneagons', sign: 'gon9', says: 'Nine-sided polygons, three at a corner', lines: [['star-239']], at: 'top' },
+    { id: 'thirteen', sign: 'gon13', says: 'Polygons of 13 sides, three at a corner', lines: [['2-3-13']], at: 'bottom' },
+    { id: 'thirty', sign: 'gon30', says: 'Polygons of 30 sides, three at a corner', lines: [['2-3-30']], at: 'bottom' },
+    { id: 'pentagons', sign: 'gon5x', says: 'Pentagons, four at a corner', lines: [['star-245', 'star-452', 'star-552'], ['245', null, null]] },
+    { id: 'hexagons', sign: 'gon6x', says: 'Hexagons, four at a corner', lines: [['star-642', '4-star-3', '2-star-32', 'star-3333']], at: 'top' },
+  ],
+  'modular-cusped': [
+    { id: 'hecke', sign: 'modular', says: 'Two cone points and a cusp', lines: [['star-23i', null, null, null], ['23i', '24i', '25i', '26i']] },
+    { id: 'cusps', sign: 'ideal', says: 'More cusps', lines: [[null, null, 'star-iii', null], ['2ii', '3ii', 'iii', 'iiii']] },
+    { id: 'roomy', sign: 'horn', says: 'A pillow or a handle with a cusp, or with a crown that reaches infinity', lines: [['22stari', '333stari', 'ostari'], ['222i', null, 'oi']] },
+  ],
+  'funnels-schottky': [
+    { id: 'funnels', sign: 'flare', says: 'Funnels and nothing else', lines: [['star-star-star', 'star-bar-3', null], ['ff', 'fff', 'ffff']] },
+    { id: 'cusps', sign: 'flarecusp', says: 'Funnels and cusps', lines: [['ffi', 'fii']], at: 'bottom' },
+    { id: 'cones', sign: 'flarecone', says: 'Cone points and a funnel', lines: [['2fstar', null, null], ['22f', '23f', '222f']] },
+    { id: 'handles', sign: 'flarehandle', says: 'Handles and a funnel', lines: [['of', 'oof']], at: 'bottom' },
+  ],
+  'surfaces-moduli': [
+    { id: 'handles', sign: 'torus2', says: 'Handles and nothing else', lines: [['oo', 'ooo', 'oooo', 'ooooooo']], at: 'bottom' },
+    { id: 'pillows', sign: 'pillow', says: 'Cone points on a sphere', lines: [[null, null, 'star-22222', null], ['2223', '3333', '22222', '222222']] },
+    { id: 'coned', sign: 'toruscone', says: 'A handle with cone points', lines: [['o2', 'o33']], at: 'bottom' },
+    { id: 'crossed', sign: 'crosscap', says: 'Mirrors and crosscaps', lines: [['star-3-star', '333star', null], ['23x', '333x', 'xxx']] },
+  ],
+};
+/** A line of keys in a tray that traysOf makes up by itself is no longer than this. */
+export const TRAY_WIDE = 4;
+/**
+ * The trays of a kind of the tree: BOARDS', each with its keys as entries ({ ...tray, lines: [[entry|null]], cols,
+ * n }), a place left empty where the list has no such group any more. Whatever the table leaves out (the list has
+ * grown, or the kind is new) follows on trays of its own, a family of the list on each, under the plain sign.
+ */
+export function traysOf(cat) {
+  const byId = new Map(cat.entries.map((e) => [e.id, e])), used = new Set();
+  const made = (BOARDS[cat.id] || []).map((t) => {
+    const lines = t.lines.map((l) => l.map((id) => { const e = id && !used.has(id) ? byId.get(id) || null : null; if (e) used.add(id); return e; })).filter((l) => l.some(Boolean));
+    return { id: t.id, sign: t.sign, says: t.says, at: t.at || 'bottom', lines };
+  }).filter((t) => t.lines.length);
+  for (const s of cat.subs) {
+    const rest = s.entries.filter((e) => !used.has(e.id));
+    if (!rest.length) continue;
+    const lines = [];
+    for (let i = 0; i < rest.length; i += TRAY_WIDE) lines.push(rest.slice(i, i + TRAY_WIDE));
+    made.push({ id: 'more-' + s.id, sign: 'dots', says: s.title, at: 'bottom', lines });
+  }
+  return made.map((t) => ({ ...t, cols: Math.max(...t.lines.map((l) => l.length)), n: t.lines.flat().filter(Boolean).length }));
+}
+
+/** The measures of a tray, px (page.css has the same numbers): the gap between two keys, the tray's own edge at
+ * each side and at its foot, the room over its keys (its sign stands there, and `lift` of it above the tray), the
+ * gap between two trays, and the smallest and the largest a key is. */
+export const TRAY = { gap: 6, pad: 9, head: 28, lift: 18, foot: 9, between: 10, min: 44, max: 68 };
+/**
+ * How the trays of an open bag are laid in a room of w by h px: { key, rows: [{ trays: [index], lines }], fits }.
+ * The trays keep their order and are cut into rows; of all the ways to cut them, the one that lets a key be largest
+ * (TRAY.max at most) is taken, of two as good the one whose rows are nearer one width, then the one of fewer rows.
+ * A row is as many lines of keys tall as its tallest tray. Where no way lets a key be TRAY.min, the keys are that,
+ * the rows are the fewest that the width takes at that size, and the board scrolls (fits: false).
+ */
+export function trayLayout(w, h, trays) {
+  const n = trays.length;
+  if (!n) return { key: TRAY.max, rows: [], fits: true };
+  const wideOf = (row, key) => row.reduce((a, i) => a + trays[i].cols * key + (trays[i].cols - 1) * TRAY.gap + 2 * TRAY.pad, 0) + TRAY.between * (row.length - 1);
+  let best = null;
+  for (let cut = 0; cut < 1 << (n - 1); cut++) {
+    const rows = [[0]];
+    for (let i = 1; i < n; i++) { if (cut & (1 << (i - 1))) rows.push([i]); else rows[rows.length - 1].push(i); }
+    const lines = rows.map((row) => Math.max(...row.map((i) => trays[i].lines.length)));
+    const byW = Math.min(...rows.map((row) => (w - wideOf(row, 0)) / row.reduce((a, i) => a + trays[i].cols, 0)));
+    const fixedH = rows.reduce((a, _, r) => a + TRAY.lift + TRAY.head + (lines[r] - 1) * TRAY.gap + TRAY.foot, 0) + TRAY.between * (rows.length - 1);
+    const byH = (h - fixedH) / lines.reduce((a, l) => a + l, 0);
+    const key = Math.floor(Math.min(byW, byH, TRAY.max));
+    const widths = rows.map((row) => wideOf(row, Math.max(TRAY.min, key)));
+    const cand = { key, wide: byW >= TRAY.min, rows: rows.map((row, r) => ({ trays: row, lines: lines[r] })), ragged: Math.max(...widths) - Math.min(...widths), n: rows.length };
+    const better = (a, b) => (a.key !== b.key ? a.key > b.key : a.ragged !== b.ragged ? a.ragged < b.ragged : a.n < b.n);
+    const betterW = (a, b) => (a.wide !== b.wide ? a.wide : a.n !== b.n ? a.n < b.n : a.ragged < b.ragged);
+    if (!best) best = { fit: cand, wide: cand };
+    else { if (better(cand, best.fit)) best.fit = cand; if (betterW(cand, best.wide)) best.wide = cand; }
+  }
+  if (best.fit.key >= TRAY.min) return { key: best.fit.key, rows: best.fit.rows, fits: true };
+  return { key: TRAY.min, rows: best.wide.rows, fits: false };
 }
 
 // ------------------------------------------------------------------------------------------------------ the sheet
@@ -257,35 +485,18 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   let tree = null, open = false, at = null, focusOn = null, laid = null;
   const dlg = els.dialog, board = els.list;
   const catOf = () => (at ? tree.cats.find((c) => c.id === at) || null : null);
-  const items = () => [...board.querySelectorAll('.famous-bag, .famous-tile')];
+  /** What a hand can press on the board: a bag's symbols and its sign (where it opens), an open bag's keys. */
+  const items = () => [...board.querySelectorAll('.famous-mini, .famous-sign:not(:disabled), .famous-tile')];
   /** The room the board has: the body's, less its own padding. */
   const room = () => {
     const cs = getComputedStyle(els.body), px = (v) => parseFloat(v) || 0;
     return { w: els.body.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight), h: els.body.clientHeight - px(cs.paddingTop) - px(cs.paddingBottom) };
   };
 
-  /** A kind: its bag. */
-  function bag(c, i, now) {
-    const look = lookOf(c.id), b = el('button', 'famous-bag');
-    b.type = 'button'; b.dataset.cat = c.id;
-    b.style.setProperty('--h0', String(look.hue)); b.style.setProperty('--i', String(i)); fillFor(b, look.hue);
-    b.setAttribute('aria-label', `${c.title}: ${c.n} ${c.n === 1 ? 'group' : 'groups'}`);
-    const peek = peekOf(c), cells = CELLS[Math.min(8, peek.length)];
-    peek.slice(0, 8).forEach(({ entry, k }, j) => {
-      const s = el('span', 'famous-mini', entry.sig);
-      s.dataset.cell = String(cells[j]); s.dataset.k = String(Math.min(3, k)); s.dataset.w = String(widthClass(entry.sig));
-      if (entry.live && entry.text === now) { s.dataset.here = '1'; fillFor(s, look.hue + FAMILY_TURN * Math.min(3, k)); }
-      s.setAttribute('aria-hidden', 'true');
-      b.append(s);
-    });
-    const sg = el('span', 'famous-sign'); sg.dataset.cell = '4'; sg.dataset.sign = look.sign; sg.append(signSvg(look.sign));
-    b.append(sg);
-    if (c.entries.some((e) => e.live && e.text === now)) b.dataset.here = '1';
-    return b;
-  }
-  /** A group: its key. One the page opens is a button; one it does not is a link to where it is shown. */
-  function tile(e, i, now) {
-    const here = e.live && e.text === now, b = el(e.live ? 'button' : 'a', 'famous-tile', e.sig);
+  /** A group: its key, large on a tray (cls famous-tile) or small in a bag (famous-mini). One the page opens is a
+   * button; one it does not is a link to where it is shown. */
+  function key(e, cls, i, now) {
+    const here = e.live && e.text === now, b = el(e.live ? 'button' : 'a', cls, e.sig);
     if (e.live) b.type = 'button';
     else { b.href = e.tf ? TWO_FEATURES + '#k=' + encodeURIComponent(e.tf) : SHOWCASE + '#id=' + encodeURIComponent(e.id); b.target = '_blank'; b.rel = 'noopener'; }
     b.dataset.id = e.id; b.dataset.live = e.live ? '1' : '0'; b.dataset.w = String(widthClass(e.sig));
@@ -294,7 +505,52 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     b.setAttribute('aria-label', `${e.sig}, ${e.name}${here ? ': on the page now' : e.live ? '' : ': not drawn on this page. ' + e.why}`);
     return b;
   }
-  /** The board as it stands: the bags, or the keys of one of them. */
+  /** A kind: its bag. The symbols in it are keys; the sign in its middle opens it, where it has more to show. */
+  function bag(c, i, now) {
+    const look = lookOf(c.id), b = el('div', 'famous-bag');
+    b.dataset.cat = c.id;
+    b.setAttribute('role', 'group'); b.setAttribute('aria-label', `${c.title}: ${c.n} ${c.n === 1 ? 'group' : 'groups'}`);
+    b.style.setProperty('--h0', String(look.hue)); b.style.setProperty('--i', String(i)); fillFor(b, look.hue);
+    const peek = peekOf(c).slice(0, 8), cells = CELLS[peek.length], more = c.n > peek.length;
+    peek.forEach(({ entry, k }, j) => {
+      const s = key(entry, 'famous-mini', i * 3 + j, now);
+      s.dataset.cell = String(cells[j]); s.dataset.k = String(Math.min(3, k));
+      if (s.getAttribute('aria-current') === 'true') fillFor(s, look.hue + FAMILY_TURN * Math.min(3, k));
+      b.append(s);
+    });
+    const sg = el('button', 'famous-sign'); sg.type = 'button';
+    sg.dataset.cell = '4'; sg.dataset.sign = look.sign; sg.dataset.open = c.id; sg.dataset.more = more ? '1' : '0';
+    sg.disabled = !more;
+    sg.setAttribute('aria-label', more ? `${c.title}: all ${c.n} groups` : `${c.title}: all ${c.n} are shown here`);
+    sg.append(signSvg(look.sign));
+    b.append(sg);
+    if (c.entries.some((e) => e.live && e.text === now)) b.dataset.here = '1';
+    return b;
+  }
+  /** A tray of an open bag: its sign, and its keys where its lines put them. `turn` is its hue's own turn, `tall`
+   * the lines of the row it stands in: a tray of fewer keeps its own height, at the row's head or at its foot. */
+  function trayEl(t, turn, tall, hue, count, now) {
+    const x = el('div', 'famous-tray');
+    x.dataset.tray = t.id; x.dataset.sign = t.sign;
+    x.setAttribute('role', 'group'); x.setAttribute('aria-label', `${t.says}: ${t.n} ${t.n === 1 ? 'group' : 'groups'}`);
+    x.style.setProperty('--turn', String(turn)); x.style.setProperty('--tc', String(t.cols)); x.style.setProperty('--tl', String(t.lines.length));
+    const drop = t.at === 'top' ? 0 : tall - t.lines.length;             // (the lines of the row over this tray's own)
+    x.dataset.at = drop ? 'bottom' : 'top';
+    fillFor(x, hue + turn);
+    const mark = el('span', 'famous-mark'); mark.setAttribute('aria-hidden', 'true'); mark.append(signSvg(t.sign));
+    x.append(mark);
+    t.lines.forEach((line, li) => {
+      line.forEach((e, ci) => {
+        if (!e) return;
+        const b = key(e, 'famous-tile', count.i++, now);
+        b.style.gridColumn = String(ci + 1); b.style.gridRow = String(li + 1);
+        b.dataset.line = String(li + 1 + drop); b.dataset.col = String(ci + 1);
+        x.append(b);
+      });
+    });
+    return x;
+  }
+  /** The board as it stands: the bags, or the trays of one of them. */
   function render() {
     const c = catOf(), now = current(), r = room();
     board.textContent = '';
@@ -303,7 +559,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     board.dataset.level = c ? '1' : '0';
     if (!c) {
       const L = bagLayout(r.w, r.h, tree.cats.length);
-      laid = { level: 0, cols: L.cols };
+      laid = { level: 0, cols: L.cols, cut: '' };
       board.removeAttribute('data-cat');
       board.style.setProperty('--cols', String(L.cols)); board.style.setProperty('--bag-w', L.bagW + 'px'); board.style.setProperty('--bag-h', L.bagH + 'px'); board.style.setProperty('--mini', L.mini + 'px');
       board.style.removeProperty('--h0'); dlg.style.removeProperty('--h0');
@@ -314,35 +570,30 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
         board.append(row);
       }
     } else {
-      const look = lookOf(c.id), L = keyLayout(r.w, r.h, c.subs.map((s) => s.n));
-      laid = { level: 1, cols: L.cols };
+      const look = lookOf(c.id), trays = traysOf(c), L = trayLayout(r.w, r.h, trays);
+      laid = { level: 1, cols: 0, cut: L.rows.map((row) => row.trays.length).join(), key: L.key, fits: L.fits };
       board.dataset.cat = c.id;
       board.style.setProperty('--h0', String(look.hue)); board.style.setProperty('--tile', L.key + 'px');
       dlg.style.setProperty('--h0', String(look.hue));                       // (the sheet's head glows in the bag's hue)
       els.at.style.setProperty('--h0', String(look.hue)); fillFor(els.at, look.hue); els.at.dataset.sign = look.sign; els.at.append(signSvg(look.sign));
-      let i = 0;
-      c.subs.forEach((s, k) => {
-        const fam = el('div', 'famous-fam'); fam.dataset.fam = s.id; fam.dataset.k = String(Math.min(3, k));
-        fillFor(fam, look.hue + FAMILY_TURN * Math.min(3, k));
-        let from0 = 0;
-        for (const n of L.lines[k]) {
-          const line = el('div', 'famous-line');
-          for (const e of s.entries.slice(from0, from0 + n)) line.append(tile(e, i++, now));
-          from0 += n;
-          fam.append(line);
-        }
-        board.append(fam);
-      });
+      const count = { i: 0 }, step = trays.length > 1 ? TRAY_TURN / (trays.length - 1) : 0;
+      for (const row of L.rows) {
+        const line = el('div', 'famous-row'); line.dataset.lines = String(row.lines);
+        for (const ti of row.trays) line.append(trayEl(trays[ti], Math.round(step * ti), row.lines, look.hue, count, now));
+        board.append(line);
+      }
     }
     els.back.hidden = !c;
     els.body.scrollTop = 0;
-    // (the focus: the bag a step back came out of, or the group on the page, or its bag, or the first)
+    // (the focus: the sign of the bag a step back came out of; or the group on the page, or its bag's sign; or the first)
     const all = items();
-    const want = (focusOn && all.find((b) => b.dataset.cat === focusOn)) || all.find((b) => b.getAttribute('aria-current') === 'true') || all.find((b) => b.dataset.here === '1') || all[0] || els.close;
+    const hereBag = board.querySelector('.famous-bag[data-here="1"]');
+    const want = (focusOn && all.find((b) => b.dataset.open === focusOn)) || all.find((b) => b.getAttribute('aria-current') === 'true')
+      || (hereBag && all.find((b) => hereBag.contains(b))) || all[0] || els.close;
     focusOn = null;
     if (open && want) { try { want.focus({ preventScroll: true }); } catch { /* an older browser: no matter */ } }
   }
-  /** The window has another size: the bags and the keys are measured again, and laid again where their rows change. */
+  /** The window has another size: the bags and the trays are measured again, and laid again where their rows change. */
   function relay() {
     if (!open || !tree) return;
     const c = catOf(), r = room();
@@ -351,12 +602,13 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
       if (!laid || laid.level !== 0 || laid.cols !== L.cols) { render(); return; }
       board.style.setProperty('--bag-w', L.bagW + 'px'); board.style.setProperty('--bag-h', L.bagH + 'px'); board.style.setProperty('--mini', L.mini + 'px');
     } else {
-      const L = keyLayout(r.w, r.h, c.subs.map((s) => s.n));
-      if (!laid || laid.level !== 1 || laid.cols !== L.cols) { const f = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.id : null; render(); const b = f && items().find((x) => x.dataset.id === f); if (b) b.focus({ preventScroll: true }); return; }
+      const L = trayLayout(r.w, r.h, traysOf(c)), cut = L.rows.map((row) => row.trays.length).join();
+      if (!laid || laid.level !== 1 || laid.cut !== cut) { const f = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.id : null; render(); const b = f && items().find((x) => x.dataset.id === f); if (b) b.focus({ preventScroll: true }); return; }
+      laid.key = L.key; laid.fits = L.fits;
       board.style.setProperty('--tile', L.key + 'px');
     }
   }
-  /** A step out: from a bag's keys to the bags. */
+  /** A step out: from an open bag to the bags. */
   function back() {
     if (!open || !at) return;
     focusOn = at; at = null;
@@ -368,63 +620,72 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     if (typeof dlg.close === 'function' && dlg.open) dlg.close(); else dlg.removeAttribute('open');
     if (from && typeof from.focus === 'function') { try { from.focus({ preventScroll: true }); } catch { /* no matter */ } }
   }
+  /** A bag that opens: one the list has, with more groups than the bag shows. */
+  const opens = (cat) => { const c = cat && tree ? tree.cats.find((x) => x.id === cat) : null; return !!c && hasMore(c); };
   function show() {
     if (open) return;
     if (!tree) tree = famousTree(read);
     if (onOpen) onOpen();
-    // (where it was left; a bag the list no longer has is forgotten)
-    if (at && !catOf()) at = null;
+    // (where it was left; a bag the list no longer has, or one with nothing more to show, is forgotten)
+    if (at && !opens(at)) at = null;
     open = true;
     if (typeof dlg.showModal === 'function') { if (!dlg.open) dlg.showModal(); } else dlg.setAttribute('open', '');
     render();
   }
-  /** Go to a bag's keys (a kind's id), or to the bags. */
+  /** Go into a bag (a kind's id), or to the bags. A bag that shows all it has stays shut. */
   function go(cat = null) {
-    at = cat || null;
-    if (tree && at && !catOf()) at = null;
+    if (!tree) tree = famousTree(read);
+    at = cat && opens(cat) ? cat : null;
     if (open) render();
   }
   function press(b) {
-    if (b.dataset.cat) { at = b.dataset.cat; render(); return; }
+    if (b.dataset.open) { if (!b.disabled && opens(b.dataset.open)) { at = b.dataset.open; render(); } return; }
     if (!b.dataset.id) return;
     const e = tree.entries.find((x) => x.id === b.dataset.id);
     if (!e || !e.live) return;                                               // (one the page does not draw is a link: the tap follows it)
     close();
     if (onChoose) onChoose(e);
   }
-  board.addEventListener('click', (ev) => { const b = ev.target instanceof Element ? ev.target.closest('.famous-bag, .famous-tile') : null; if (b) press(b); });
+  board.addEventListener('click', (ev) => { const b = ev.target instanceof Element ? ev.target.closest('.famous-sign, .famous-mini, .famous-tile') : null; if (b) press(b); });
   els.back.addEventListener('click', back);
   els.close.addEventListener('click', close);
   // (a tap beside the sheet shuts it: the dialog itself is the ground round the sheet)
   dlg.addEventListener('click', (ev) => { if (ev.target === dlg) close(); });
   dlg.addEventListener('cancel', (ev) => { ev.preventDefault(); close(); });
   dlg.addEventListener('close', () => { open = false; });
-  // The keys. Both boards have two directions, and the arrows go in them: left and right along a row (and on from
-  // its end to the next row), up and down to the nearest in the row above or below. Enter or the space bar presses,
-  // as on any button. Backspace is a step out, Escape shuts. Nothing reaches the page.
+  /** What can be pressed, as it stands on the board: in lines from the top, each from the left. (Two things are in
+   * one line where their middles are less than half the smaller one's height apart.) */
+  function lines() {
+    const box = items().map((b) => { const q = b.getBoundingClientRect(); return { b, x: (q.left + q.right) / 2, y: (q.top + q.bottom) / 2, h: q.height }; }).sort((a, c) => a.y - c.y || a.x - c.x);
+    const out = [];
+    for (const q of box) { const last = out[out.length - 1]; if (last && Math.abs(q.y - last.y) < Math.min(q.h, last.h) * 0.5) last.of.push(q); else out.push({ y: q.y, h: q.h, of: [q] }); }
+    for (const l of out) l.of.sort((a, c) => a.x - c.x);
+    return out;
+  }
+  // The keys. Both boards have two directions, and the arrows go in them by where things stand: left and right along
+  // a line (and on from its end to the next line), up and down to the nearest in the line above or below. Enter or
+  // the space bar presses, as on any button. Backspace is a step out, Escape shuts. Nothing reaches the page.
   dlg.addEventListener('keydown', (ev) => {
     ev.stopPropagation();
     if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
-    const all = items(), i = all.indexOf(document.activeElement);
     const to = (b) => { if (b) { b.focus(); if (b.scrollIntoView) b.scrollIntoView({ block: 'nearest' }); } ev.preventDefault(); };
     if (ev.key === 'Escape') { close(); ev.preventDefault(); return; }
     if (ev.key === 'Backspace') { if (at) back(); ev.preventDefault(); return; }
-    if (!all.length) return;
-    if (ev.key === 'Home') to(all[0]);
-    else if (ev.key === 'End') to(all[all.length - 1]);
-    else if (ev.key === 'ArrowRight') to(all[i < 0 ? 0 : Math.min(all.length - 1, i + 1)]);
-    else if (ev.key === 'ArrowLeft') to(all[i < 0 ? all.length - 1 : Math.max(0, i - 1)]);
-    else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
-      if (i < 0) { to(all[ev.key === 'ArrowDown' ? 0 : all.length - 1]); return; }
-      // (the rows, by where the things stand; then the nearest of the next row in that direction. Under a row of
-      // four keys a row of five has two as near, one to each side: of two as near, by half a pixel, the left one)
-      const box = all.map((b) => { const q = b.getBoundingClientRect(); return { b, x: (q.left + q.right) / 2, y: (q.top + q.bottom) / 2, h: q.height }; });
-      const me = box[i], down = ev.key === 'ArrowDown';
-      const beyond = box.filter((q) => (down ? q.y > me.y + me.h * 0.5 : q.y < me.y - me.h * 0.5));
-      if (!beyond.length) { ev.preventDefault(); return; }
-      const rowY = beyond.reduce((a, q) => (Math.abs(q.y - me.y) < Math.abs(a - me.y) ? q.y : a), beyond[0].y);
-      const row = beyond.filter((q) => Math.abs(q.y - rowY) < me.h * 0.5);
-      to(row.reduce((a, q) => (Math.abs(q.x - me.x) < Math.abs(a.x - me.x) - 0.5 ? q : a), row[0]).b);
+    if (!['Home', 'End', 'ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(ev.key)) return;
+    const L = lines(), flat = L.flatMap((l) => l.of);
+    if (!flat.length) return;
+    const i = flat.findIndex((q) => q.b === document.activeElement);
+    if (ev.key === 'Home') to(flat[0].b);
+    else if (ev.key === 'End') to(flat[flat.length - 1].b);
+    else if (ev.key === 'ArrowRight') to(flat[i < 0 ? 0 : Math.min(flat.length - 1, i + 1)].b);
+    else if (ev.key === 'ArrowLeft') to(flat[i < 0 ? flat.length - 1 : Math.max(0, i - 1)].b);
+    else {
+      const down = ev.key === 'ArrowDown';
+      if (i < 0) { to(flat[down ? 0 : flat.length - 1].b); return; }
+      const me = flat[i], li = L.findIndex((l) => l.of.includes(me)), next = L[li + (down ? 1 : -1)];
+      if (!next) { ev.preventDefault(); return; }
+      // (of two as near, by half a pixel, the left one)
+      to(next.of.reduce((a, q) => (Math.abs(q.x - me.x) < Math.abs(a.x - me.x) - 0.5 ? q : a), next.of[0]).b);
     }
   });
   // (the page under the sheet keeps still: a wheel or a finger moves the board alone, and only where it has more to show)
@@ -444,9 +705,12 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     state: () => ({
       open, level: at ? 1 : 0, cat: at,
       cols: laid ? laid.cols : 0,
-      bags: open && !at ? [...board.querySelectorAll('.famous-bag')].map((b) => ({ cat: b.dataset.cat, here: b.dataset.here === '1', sign: (b.querySelector('.famous-sign') || { dataset: {} }).dataset.sign || '', peek: [...b.querySelectorAll('.famous-mini')].map((s) => s.textContent), cells: [...b.querySelectorAll('.famous-mini')].map((s) => Number(s.dataset.cell)) })) : [],
-      keys: open && at ? [...board.querySelectorAll('.famous-tile')].map((b) => ({ id: b.dataset.id, live: b.dataset.live === '1', here: b.getAttribute('aria-current') === 'true', text: b.textContent, fam: b.closest('.famous-fam').dataset.fam })) : [],
-      lines: open && at ? [...board.querySelectorAll('.famous-line')].map((l) => l.children.length) : [],
+      key: laid && laid.level === 1 ? laid.key : 0,
+      fits: laid && laid.level === 1 ? laid.fits : true,
+      bags: open && !at ? [...board.querySelectorAll('.famous-bag')].map((b) => { const sg = b.querySelector('.famous-sign'), minis = [...b.querySelectorAll('.famous-mini')]; return { cat: b.dataset.cat, here: b.dataset.here === '1', sign: sg.dataset.sign || '', more: sg.dataset.more === '1', peek: minis.map((s) => s.textContent), ids: minis.map((s) => s.dataset.id), cells: minis.map((s) => Number(s.dataset.cell)) }; }) : [],
+      keys: open && at ? [...board.querySelectorAll('.famous-tile')].map((b) => ({ id: b.dataset.id, live: b.dataset.live === '1', here: b.getAttribute('aria-current') === 'true', text: b.textContent, tray: b.closest('.famous-tray').dataset.tray, line: Number(b.dataset.line), col: Number(b.dataset.col) })) : [],
+      trays: open && at ? [...board.querySelectorAll('.famous-tray')].map((x) => ({ id: x.dataset.tray, sign: x.dataset.sign, n: x.querySelectorAll('.famous-tile').length })) : [],
+      rows: open && at ? [...board.querySelectorAll('.famous-row')].map((l) => ({ lines: Number(l.dataset.lines), trays: [...l.querySelectorAll('.famous-tray')].map((x) => x.dataset.tray) })) : [],
     }),
   };
 }

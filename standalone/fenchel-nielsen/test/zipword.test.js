@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { patchOf, linkOf, sayStart, sayZip, sayDone, whatOf, countsFor } from '../src/zipword.js';
-import { stepsOf } from '../src/zipview.js';
+import { stepsOf, stepCountOf } from '../src/zipview.js';
+import { piecesOf } from '../src/zippieces.js';
 import { parseSignature, makeModel, featuresOf } from '../src/model.js';
 import { nameOf } from '../src/describe.js';
 import { census, nameOf as tidyOf, fromWords } from '../../classification-of-surfaces/src/zipper/engine.js';
@@ -111,4 +112,16 @@ test('what is said: the patch, each zip, and the end', () => {
   assert.equal(whatOf(patchOf(featsOf('23∞').feats).zips.get('R')), 'a cusp');
   assert.equal(whatOf(m.zips.get('h')), 'the seam to a mirror');
   assert.equal(sayDone(patchOf(featsOf('oo').feats), 'A closed surface of genus 2.'), 'Nothing is left to zip. A closed surface of genus 2.');
+});
+
+test('how many steps a patch has: none for a kaleidoscope, whose one tile has nothing to zip (his note, Fri 4 Dec 2026)', () => {
+  const count = (text) => stepCountOf(patchOf(featsOf(text).feats));
+  // (every surface that was on the page's row, and the typed ones, has a step)
+  for (const text of ALL) assert.ok(count(text) >= 1, text + ' has a step');
+  // (the count is the pieces' steps and then the zips': what the view counts)
+  for (const text of ['3333', 'oo', '333*', '22f', '234567']) { const p = patchOf(featsOf(text).feats), pcs = piecesOf(p); assert.equal(count(text), (pcs ? pcs.steps.length : 0) + stepsOf(p).steps.length, text); }
+  // (a kaleidoscope: every edge of its tile is a mirror)
+  for (const text of ['*237', '*532', '*632', '*2222', '*3333', '*23∞', '*22222']) assert.equal(count(text), 0, text + ' has no step');
+  // (a cone point beside the mirror, or a bare mirror, and there is a step)
+  for (const text of ['*', '3*2', '2*22', '*∞∞∞']) assert.ok(count(text) >= 1, text + ' has a step');
 });

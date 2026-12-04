@@ -68,6 +68,15 @@ export function stepsOf(patch) {
 }
 
 /**
+ * How many steps the view has for a patch: those that bring its pieces together, then its zips. None for a
+ * kaleidoscope such as ∗237, whose patch is its one tile with every edge a mirror: there is nothing to zip.
+ */
+export function stepCountOf(patch) {
+  const pcs = piecesOf(patch);
+  return (pcs ? pcs.steps.length : 0) + stepsOf(patch).steps.length;
+}
+
+/**
  * createZipView(els, opts) -> { open, close, isOpen, pos, go, to, theme, state }
  *   els    { root, canvas, labels, cap, back, next, first, count, close, more, title }
  *   opts   { isDark(), onChange(), onFrame(at), onIdle() }: is the page dark now; something of the view changed; frame/idle hooks

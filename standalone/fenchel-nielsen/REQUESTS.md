@@ -986,3 +986,75 @@ To my "Should I run the no-recording check once you have unlocked the M5?":
 scaled; a real hand; a real iPad or phone. **Not built:** the mark fed by the native counter, which could put the
 display's own skips on it with no recording, on a Mac where the helper runs. What sets the held refreshes off is
 still not known. The 120 Hz run on the mini was skipped, at his word of 3 Dec.
+
+## Fri 4 Dec 2026, about noon, in the session, of the row of surfaces and the sheet of famous groups
+
+> Okay, I like the catalog, so do the further simplification. Get rid of all the previous orbifold symbols. Just
+> have a text box, and then the only way to get orbifold is to type into the text box or to click the book icon at
+> the end. And for the book icon, when it pops up, clicking on any of the icons with the orbifold symbol should just
+> select that symbol. Then clicking on the icon in the center will open up the category with more choices. For
+> instance, wallpaper groups: I only see 9 groups around, so I would get to more wallpaper groups by clicking the
+> wallpaper symbol in the middle. If there are no more groups, then maybe have the symbol a little bit grayed out to
+> indicate that there is nothing more to see. I currently see the bad orbifolds and the freeze. They all fit in
+> there, so there is no need to recurse. Also, inside each group, have a more visually appealing layout. Right now,
+> just doing it in rows is kind of boring, so maybe look up more about the properties of those groups and then
+> visually arrange them separately. In the original orbifold page, I had different kinds of polyhedra. Feel free to
+> group them in the right way and maybe add some icons to correspond to it. I want a better selector for the second
+> stage of the orbifolds.
+
+**Built** (README, "The field alone; bags whose symbols choose; trays").
+
+- **Only the field and the book.** The row of twenty preset surfaces is gone. The field says the surface that is up,
+  whichever way it came; a tap in it offers its whole text, so what is typed takes its place.
+- **A symbol in a bag chooses**, and the sheet shuts: one tap after the book for 55 of the book's 99 groups.
+- **The sign in a bag's middle opens it**, in the six bags that hold more than the eight they show. The friezes'
+  bag shows all its seven: there the sign is gray and flat and does nothing. (The bad orbifolds' bag, which had
+  the other gray sign, was taken out of the book by another session while this was built, `0a6bfb34`: seven bags
+  now, in rows that stand in the middle.)
+- **An open bag is trays, not rows**: its groups sorted by what they are, each sort on a tray under a small drawn
+  sign. The spherical ones under their solids (icosahedron, cube, tetrahedron, prism, a plain ball); the wallpapers
+  by their smallest turn, under the crystallographers' marks (hexagon, square, triangle, lens, and a comma for no
+  turn); the hyperbolic triangle groups by the polygons of the tiling (7, 8, 9, 13 and 30 sides, three at a corner;
+  pentagons and hexagons, four at a corner); the cusped ones, the funnels and the surfaces by what they have (cusps,
+  funnels, cone points, handles, mirrors and crosscaps). On a tray the groups with a mirror stand in the upper line,
+  and a group stands straight over its own rotations (`∗532` over `532`).
+- 26 new signs. On his phone every bag opens with keys of 68 px and nothing to scroll.
+
+His to judge (README has the list): the simplified page left with its four chips; the sorts and their signs, of
+which those of the cusped ones, the funnels and the surfaces are my own; a bag never lower than 118 px, so a low
+window scrolls; the field offering its whole text on entry and leaving on Enter; the gray sign with no other mark.
+
+**Not tried:** a real phone or iPad; Safari's engine; a screen reader; a phone's own keyboard over the field.
+
+## Fri 4 Dec 2026, 09:13 to 12:38, four of his notes with the page open
+
+(Gone over in session `b22b271c`. His ask there, about 12:35: to go through his recent notes *"and fix the UI issues
+I've surfaced there"*. His other notes of the day, on what the page plays and on what hands do, have entries of
+their own.)
+
+1. **09:13.** *"There are some groups like freeze groups which only have one nice visualization, commas. So [...]
+   those special case visualizations should default to the working one because the rest aren't working."*
+2. **09:16.** *"when zip it up has zero steps, I should just not [show] that button"*
+3. **10:50.** *"The button which [switches] between [Klein] disk, the half plane, and, Poincare disk should be at
+   least 50% larger. Right now, it's kind of hard to click."*
+4. **12:38.** *"for the bad orb-folds, when I click them, maybe the default view should be surface rather than
+   pattern."*
+
+**Built** (README, "What a surface opens with; a larger chart button").
+
+1. **A frieze opens in the commas**, picked, typed or by its bare address. The print he had comes back with the next
+   surface that is no frieze; a print he chooses on a frieze stays; an address that names a print is in that print.
+2. **No Zip it up where it has no step**: on a kaleidoscope, whose patch is its one tile (20 of the book's 99
+   groups: `∗237`, `∗532`, `∗632` ...).
+3. **The chart button** is 48 px for a mouse where it was 32, and 54 px for a finger where it was 36; its drawing
+   30 and 33 px where it was 20.
+4. **A bad orbifold opens on its Surface**: by its bare address (the showcase's list links the four that way),
+   and typed, once the field is left with it. The book's bag of bad ones, where he had clicked them, was taken out
+   by another session an hour after this note (`0a6bfb34`). The Pattern is in front again with the next surface
+   that is not bad, unless he turned a tab himself meanwhile.
+
+His to judge (README has the list): a bad orbifold typed goes to its Surface only when the field is left, by Enter
+or a tap elsewhere (typing `237` passes `23`, which is bad), and its diagram is at `tab=pattern` in an address now;
+all seven friezes in the commas, `∗22∞` too, which the chainmail draws true; 48 and 54 px, the least he asked for.
+
+**Not tried:** a real phone or iPad; Safari's engine.

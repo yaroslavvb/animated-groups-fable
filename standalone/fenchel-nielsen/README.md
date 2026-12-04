@@ -103,9 +103,9 @@ tenth (about 21:25): *"for the twist controls, allow two fingered drag on trackp
 | there's drift when I do drag in circles on poincare plane, make sure there's no drift … meaning the angle gets rotated over time (1 Dec, with the state it happened on) | the first cure held one stroke to one slide, and that left three ways to turn the picture, all measured on his state: a stroke across most of the disc began afresh on the way (a circle of 0.65 of the disc's radius: −177°, 36°, −112° after each round; of 0.8: 87°, 173°, −100°); every new stroke began afresh (four strokes round a square: 26°, 52°, 77°); and so did a round of two fingers too wide for one swipe (171°). Now nothing is held to a gesture. The picture is, at every moment, the HOME picture (the one the page opened with, or Centre gave) slid through the middle of the disc, $z \mapsto (z+g)/(1+\bar g z)$, with no turn in it: how it is turned depends on where it stands and on nothing else (`straightStep` in `hyp.js`). Every drag, swipe, coast, arrow key and slide to a cut moves it by that rule, in either print (over the commas' pane this page's hands take every gesture now). Measured after: every one of those rounds 0.00°. The price, which no rule can avoid: far from home, a drag across the way to home turns what is under the finger as it goes (tanh(D/2) radians a unit, D the distance to home: 11° for 100 px one unit away, 24° at most) and turns it back on the way back; a slide to a cut made far from home swings the picture a little as it goes. Shipped merged with the 120 Hz change that reached main meanwhile (see "Merged with the 120 Hz change"), and with a cure for a fault of that change: after a Cut on a phone a tap on the figure chose the feature 37 px above the finger |
 | for the twist controls, allow two fingered drag on trackpad to adjust them | two fingers dragged sideways with the pointer anywhere on a Twist's row move that Twist: the knob goes with the fingers, the slider's width for its whole range. Up and down there still scrolls the page (which of the two a gesture is, is settled by its first three pixels). The address is written when the fingers rest. Length rows are not moved this way: he named the Twist |
 | creates extra controls | a card per cut: Length, Twist, Join |
-| support handles (o) | a handle is open from the start along its waist, the curve round its tube: the waist has its own card (Length, Twist, no Join) and its two sides, o⁻ and o⁺, are features with a chip, a colour and a comma in the pattern. On the surface the handle is a tube from port to port, open at its waist, whichever pieces its two ends come to stand on. `o33`, `oo`, `o2222` are chips; any signature of o's and digits with at most eight features can be typed (`o` alone is flat and refused) |
+| support handles (o) | a handle is open from the start along its waist, the curve round its tube: the waist has its own card (Length, Twist, no Join) and its two sides, o⁻ and o⁺, are features with a chip, a colour and a comma in the pattern. On the surface the handle is a tube from port to port, open at its waist, whichever pieces its two ends come to stand on. `o33`, `oo`, `o2222` were chips until 4 Dec; any signature of o's and digits with at most eight features can be typed (`o` alone is flat and refused) |
 | also support … mirrors | a mirror (∗, after the cone points: `333*`, `o*`, `23**`) is a closed curve the surface ends at: a cut with one side, there from the start, with a card that has a Length and nothing else, and a feature with a chip. The pattern is reflected in it (its lines are drawn thin; the copies beyond them are mirror images, of the other hand). On the surface it is a neck that ends in a pane of glass |
-| follow this advice of Neon to implement * infintiy combinations … in the visualizer (1 Dec, with the advice pasted) | an ∞ after a ∗ is a corner at infinity, half of a cusp: `22*∞`, `o*∞`, `33*2∞`, `33*∞∞`, typed with `i` too, and a chip for `22∗∞`. `2*∞` itself is flat (a frieze, with no numbers) and is refused with `22*∞` named in its place, as the advice has it. The section "∞ after a ∗" below has what was built and what was found on the way |
+| follow this advice of Neon to implement * infintiy combinations … in the visualizer (1 Dec, with the advice pasted) | an ∞ after a ∗ is a corner at infinity, half of a cusp: `22*∞`, `o*∞`, `33*2∞`, `33*∞∞`, typed with `i` too (a chip for `22∗∞` until 4 Dec). `2*∞` itself is flat (a frieze, with no numbers) and is refused with `22*∞` named in its place, as the advice has it. The section "∞ after a ∗" below has what was built and what was found on the way |
 | mirror with corner points is a crown | digits after a ∗ are that mirror's corners (`33*23`, `333*4`, `o*22`). A crown hangs on the surface by a neck, a cut that is there from the start with a card of its own (Length, Twist, no Join), and the crown is ONE feature with a chip: cuts go round its neck. Behind the neck the pattern is reflected in the crown's lines (drawn thin from corner to corner) and every corner of order n has a print of 2n commas, each the mirror image of its neighbours. On the surface the crown is a cup with a point for every corner, turned by the neck's Twist. Its corners are not cut apart here: the arcs between them are numbers held still |
 | modify controls without getting everything off | the cuts not made yet are hidden coordinates, held still; every slider moves one number |
 | rotate the corners less | a Cut pinches the ball where the ends stand. Two that stand side by side: no cone point turns (it was 77 to 223 degrees). Two opposite, or with another between them: they lean about 20 degrees, the rest lean away, and the piece comes off; nothing is spread out again, and no piece is turned to show the twist (it was 208 to 289 degrees for two opposite corners of 3333; now 22 for the lean, and up to 40 more if the piece has to swing aside to stay in sight) |
@@ -129,8 +129,9 @@ tenth (about 21:25): *"for the twist controls, allow two fingered drag on trackp
 
 **Which surfaces.** Cone points of orders 2 to 9, handles, mirrors and crowns (a mirror with up to six corners),
 hyperbolic, with three to eight features (a cone point is one, a mirror or a crown one, a handle two), and 2222
-(flat). An order may be ∞, among the cone points (a cusp) or after a ∗ (a corner at infinity). Chips for a few; any
-other typed in the gray field. Crosscaps and a crown on a surface with fewer than three features (the polygon `*2345`,
+(flat). An order may be ∞, among the cone points (a cusp) or after a ∗ (a corner at infinity). Any of
+them is typed in the field under the title or picked from the book at its end (until 4 Dec a row of chips offered
+a few). Crosscaps and a crown on a surface with fewer than three features (the polygon `*2345`,
 `3*33`, `3*∞`) are refused with a reason. The seven friezes (`∞∞`, `∞×`, `∞∗`, `∗∞∞`, `22∞`, `2∗∞`, `∗22∞`) are
 not drawn here either: each is called a frieze, with a link that opens it in Two features, two handles (3 Dec).
 
@@ -351,11 +352,11 @@ not drawn here either: each is called a frieze, with a link that opens it in Two
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 422 tests, ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 15 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 442 tests, ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 741 checks across 49 sections in headless Chrome, ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (44 on the famous ones, 16 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (41 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 790 checks across 51 sections in headless Chrome, ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (44 on the famous ones, 16 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (41 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -3104,6 +3105,10 @@ A note in [the session](https://spacesheep.dev/sessions/claude-code/b22b271c-270
 > the category (custom label, non-words), and the second choice chooses the item within the category (orbifold
 > symbols). Also the "cut" button should be hidden and only appear when the "Surface" tab is active
 
+(Changed at noon that day, at his next ask: a bag is no button any more, each of its symbols chooses by itself, the
+sign in its middle opens it, and an open bag is trays under signs, not rows. See "The field alone; bags whose symbols
+choose; trays", below. What follows is the sheet as it was built that morning.)
+
 **The sheet now: two boards, and no word.** The book stands where it stood. What it opens has two steps where it
 had three, each a board that goes in two directions, and nothing is written on it but orbifold symbols.
 
@@ -3477,8 +3482,244 @@ inside one recording (`--toggle`): from one Chrome session to the next the same 
 refreshes to the screen, and a pair of separate runs says nothing (the morning's "none of 3,540 lost with the mark
 in every frame" was such a pair, and was wrong).
 
+## The field alone; bags whose symbols choose; trays (Fri 4 Dec 2026)
+
+A note in [the session](https://spacesheep.dev/sessions/claude-code/b22b271c-270e-565e-b3cf-941704594d93)
+(`b22b271c`), about noon, on the row of surfaces under the title and on the sheet of the section "The famous ones
+in bags" above:
+
+> Okay, I like the catalog, so do the further simplification. Get rid of all the previous orbifold symbols. Just
+> have a text box, and then the only way to get orbifold is to type into the text box or to click the book icon at
+> the end. And for the book icon, when it pops up, clicking on any of the icons with the orbifold symbol should just
+> select that symbol. Then clicking on the icon in the center will open up the category with more choices. For
+> instance, wallpaper groups: I only see 9 groups around, so I would get to more wallpaper groups by clicking the
+> wallpaper symbol in the middle. If there are no more groups, then maybe have the symbol a little bit grayed out to
+> indicate that there is nothing more to see. I currently see the bad orbifolds and the freeze. They all fit in
+> there, so there is no need to recurse. Also, inside each group, have a more visually appealing layout. Right now,
+> just doing it in rows is kind of boring, so maybe look up more about the properties of those groups and then
+> visually arrange them separately. In the original orbifold page, I had different kinds of polyhedra. Feel free to
+> group them in the right way and maybe add some icons to correspond to it. I want a better selector for the second
+> stage of the orbifolds.
+
+**Under the title: the field, and the book at its end.** The row of twenty preset surfaces is gone. The field says
+the surface that is up, lit, whether it was typed, picked from the book or came with the address (it was empty
+before, whenever a preset was up). A click or a tap in it offers its whole text, so what is typed next takes its
+place. Text that is no surface leaves the page as it is: the field is not lit, and the line under it says why.
+Enter leaves the field, which puts a phone's keyboard away. A field left empty says the surface again. The gray
+hint of an emptied field is the four examples alone (`23i, 33s, o33, 2346`). Where the page fills the field it
+writes the star as it does everywhere else, `22∗∞`; an address used to put `22*∞` there.
+
+Without the row the page is shorter. On his phone the picture begins 105 px down, and the page as it opens is one
+screen; with the scissors on it is 808 px long at a width of 390.
+
+**The simplified page keeps its four chips** (`3333`, `33333`, `o33`, `oo`): it shows no field and has no book,
+so they are its only way to a surface. The ask was of this page's row.
+
+**A symbol in a bag chooses.** Each of a bag's symbols is a key now: a tap on it puts that group on the page and
+shuts the sheet. One tap after the book for 55 of the book's 99 groups. A bag is no button any more.
+
+**The sign in a bag's middle opens it**, in the six bags that hold more than the eight they show. The friezes'
+bag shows all its seven: there the sign is gray and flat, and nothing happens under a tap. (`hasMore`: a bag opens
+if the list has more of its kind than `peekOf` shows.)
+
+While this was built another session took the bag of Thurston's four bad orbifolds out of the book (`0a6bfb34`,
+13:41 that day), and laid the seven bags that are left in rows that stand in the middle: four and three on a
+desk, and two, two, two and one on a phone. This is built on that. Until then the bad orbifolds' bag, which showed
+all its four, had the other gray sign, as his ask says. The bad ones are typed now (`23`, `∗3`).
+
+| bag | groups | shown in it | its sign |
+| --- | --- | --- | --- |
+| Spherical & Polyhedral Symmetries | 14 | 8 | opens |
+| Frieze Groups | 7 | 7 | gray |
+| Wallpaper Groups | 17 | 8 | opens |
+| Hyperbolic Triangle Groups | 17 | 8 | opens |
+| Modular, Arithmetic & Cusped | 15 | 8 | opens |
+| Funnels, Boundaries & Schottky | 13 | 8 | opens |
+| Higher-Genus Surfaces, Pillows & Non-Orientable | 16 | 8 | opens |
+
+**An open bag is trays, not rows.** Its groups are sorted by what they are, each sort on a tray of its own under
+a small drawn sign (a disc on the middle of the tray's upper edge). On a tray the groups with a mirror stand in
+the upper line and those without in the lower, and a group stands straight over its own rotations where the list
+has both (`∗532` over `532`, `∗23∞` over `23∞`). A tray is the bag's colour turned a little further, 42 degrees
+from the first tray to the last.
+
+| bag | its trays, each under its sign |
+| --- | --- |
+| Spherical | an icosahedron: `∗532` over `532` · a cube: `∗432` over `432` · a tetrahedron: `∗332`, `3∗2` over `332` · a prism: `∗225`, `∗222`, `2∗2` over `222` · a plain ball: `∗` over `×` and `1` |
+| Wallpapers | by the smallest turn, the crystallographers' marks: a hexagon (`∗632` over `632`) · a square (`∗442`, `4∗2` over `442`) · a triangle (`∗333`, `3∗3` over `333`) · a lens (`∗2222`, `2∗22`, `22∗` over `2222`, `22×`) · a comma for no turn (`∗∗`, `∗×` over `○`, `××`) |
+| Hyperbolic triangles | by the polygons of the tiling: heptagons, three at a corner (`∗237` over `237`) · octagons (`∗238`, `3∗4` over `238`, `433`) · nine sides (`∗239`) · 13 sides (`2,3,13`) · 30 sides (`2,3,30`) · pentagons, four at a corner (`∗245`, `∗452`, `∗552` over `245`) · hexagons, four at a corner (`∗642`, `4∗3`, `2∗32`, `∗3333`) |
+| Modular & cusped | two cone points and a cusp, the Hecke groups in a line (`∗23∞` over `23∞`, `24∞`, `25∞`, `26∞`) · more cusps (`∗∞∞∞` over `2∞∞`, `3∞∞`, `∞∞∞`, `∞∞∞∞`) · a pillow or a handle with a cusp, or a crown that reaches infinity (`22∗∞`, `333∗∞`, `o∗∞` over `222∞`, `o∞`) |
+| Funnels | funnels and nothing else (`∗∗∗`, `∗|∗|∗` over `ff`, `fff`, `ffff`) · funnels and cusps (`ff∞`, `f∞∞`) · cone points and a funnel (`2f∗` over `22f`, `23f`, `222f`) · handles and a funnel (`of`, `oof`) |
+| Surfaces | handles and nothing else (`oo`, `ooo`, `oooo`, `ooooooo`) · cone points on a sphere (`∗22222` over `2223`, `3333`, `22222`, `222222`) · a handle with cone points (`o2`, `o33`) · mirrors and crosscaps (`∗3∗`, `333∗` over `23×`, `333×`, `×××`) |
+
+Why these sorts. The spherical groups are the symmetries of the solids, so a solid stands over each tray; `3∗2`,
+the pyritohedral group, has the tetrahedron's rotations and stands on its tray. A wallpaper's smallest turn is how
+crystallographers sort the seventeen. A triangle group `∗23n` is the symmetry of the tiling by n-gons, three at a
+corner, and `∗24n` of n-gons, four at a corner; the groups on a polygon's tray are subgroups of its kaleidoscope
+(`3∗4` in `∗238` and `4∗3` in `∗642` at index 2, as n∗m is in ∗n(2m)2; `2∗32` and `∗3333` in `∗642`; `433` the
+rotations of `3∗4`; `∗552` in `∗245`). `∗245` and `∗452` are one group written twice in the list, and stand side
+by side.
+
+**How the trays are laid.** The trays keep the list's order and are cut into rows; of all the cuts (2^(n−1) of
+them, at most 64) the one that lets a key be largest is taken, then the less ragged, then the fewer rows
+(`trayLayout`). A key is 44 px at least and 68 at most. A tray of one line beside a taller one keeps its own
+height: level with the upper line where its groups have mirrors, with the lower where they have none. On his
+phone (448 by 880) every bag opens with keys of 68 px and nothing to scroll; on a desk 61 to 68.
+
+**Sizes.** A symbol in a bag has to take a finger now, so a bag is never lower than 118 px (it was 92), which
+keeps a symbol 30 px tall or more; on his phone a symbol is 59 by 45 px and a sign 45. The sheet on a phone is
+80 px taller than it was (760 px at most). Where the window is too low the board scrolls inside the sheet: the
+bags at 360 by 480, and, on a phone held on its side (740 by 360), the trays of the two largest bags, the
+triangles' and the surfaces' (keys of 44 px in two rows of trays, 52 px more than fit; the other four bags fit
+there in one row of trays). Before, every bag's rows of keys fitted there.
+
+**The keyboard** goes over a bag's symbols and its sign as it went over the bags, by where things stand: left and
+right along a line, up and down to the nearest thing in the next line. A gray sign is passed over. Enter or the
+space bar on a symbol chooses it, on a sign opens the bag. Coming back out of a bag, the focus is on its sign.
+
+**How.** `src/famous.js`: `hasMore`; the trays (`BOARDS`, `traysOf`, `TRAY`, `trayLayout`, `TRAY_TURN`), 26 new
+signs among `SIGNS` (the solids, the turns, the polygons, the cusps, the funnels, the surfaces); `bagLayout` with
+`BAG_MIN` 118. A group the list gains later, which no tray names, gets a tray of its own under three dots, so
+none can be lost. `src/page.css`: `.famous-mini` and `.famous-sign` as keys, `.famous-row`, `.famous-tray`,
+`.famous-mark`. `src/page.template.html`: the row is the field. `src/page.js`: the field (`focus`, `mouseup`,
+`keydown`, `blur`), and `load`, which writes the field.
+
+**Checked.** `test/famous.test.js`, 18 tests (15 before): a bag's sign opens it only where it holds more than it
+shows; every group of an open bag is on one tray, once, under a sign of the tray's own; a tray's rules (mirrors in
+the upper line, a group over its own rotations, a solid or a turn or a polygon to a tray); a list that grows or
+loses a group still has every group on a tray; the boards' measures over a sweep of rooms, with the cuts above
+pinned. `tools/check.mjs`, "the famous ones", 51 checks (it had 43): the field alone and what it does (five
+checks); a symbol in a bag chooses at once; six signs open and one is gray, flat and dead; the trays of the
+modular bag, their signs, their two lines, `∗23∞` straight over `23∞`; the seven trays of the triangles and where
+the one-line trays stand; the keyboard over symbols, signs and trays; the window made narrow under the open sheet;
+a phone (one tap for a frieze, two for `oof`); 360 by 640; 360 by 480; a phone on its side, where the open bag
+scrolls; the toy; dark, the gray sign included; the host's band; less motion; the simplified page with its four
+chips. Every other check that pressed a preset now types the surface into the field and leaves it (`pick`, 27
+places); "Zip it up" walks the same twenty surfaces from a list. Three checks needed a page longer than the
+screen, which the page as it opens no longer is on a phone: two now use a shorter screen (700 and 600 px), one a
+page with three cuts.
+
+**His to judge:**
+
+- the simplified page left with its four chips;
+- the sorts and their signs: the solids, the turns, the polygons, and my own groupings of the cusped ones, the
+  funnels and the surfaces, which no book prescribes;
+- a tray of one line standing high or low beside a taller one, by whether its groups have mirrors;
+- a bag never lower than 118 px and the sheet 80 px taller on a phone, so that a low window, or a phone on its
+  side with a bag open, scrolls;
+- the field offering its whole text on entry, leaving on Enter, and saying the surface again when left empty;
+- the gray sign: gray, flat and dead, with no other mark that the bag is complete.
+
+**Not tried:** a real phone or iPad; Safari's engine; a screen reader; a phone's own keyboard over the field.
+
+## What a surface opens with; a larger chart button (Fri 4 Dec 2026)
+
+Four of his notes of that day, made with the page open, gone over in
+[the session](https://spacesheep.dev/sessions/claude-code/b22b271c-270e-565e-b3cf-941704594d93) (`b22b271c`) at his
+ask of about 12:35, to go through his recent notes *"and fix the UI issues I've surfaced there"*.
+
+**A bad orbifold opens on its Surface.** His note, 12:38:
+
+> for the bad orb-folds, when I click them, maybe the default view should be surface rather than pattern.
+
+A bad orbifold has no pattern: its Pattern tab holds the diagram of why. When he said this the book had a bag of
+the four bad ones. An hour later another session took that bag out of the book (`0a6bfb34`), so a bad orbifold is
+reached in two ways now, and both open on its Surface:
+
+- **By its bare address**, which is what the links of the showcase's list are (`#k=23`; that list still has the
+  four). So the address of a bad orbifold names no tab while its Surface is in front, and says `tab=pattern` for
+  the diagram. Every other surface's address is as it was.
+- **Typed into the field, once the field is left**: Enter, or a tap elsewhere. While it is typed the page stays
+  as it is: `237` passes `2` and `23` on its way, both bad, and the page would flip to the Surface under the keys
+  and back.
+
+The next surface that is not bad, typed, picked or opened by its bare address, has the Pattern in front again:
+the page was not left on the Surface by the visit. A tab he turns himself ends that: after it the page stays where
+he put it. With the Surface in front by his own choice nothing changes. (`page.js`: `defaultTabOf`; `tabForBad`,
+set by `surfaceForBad` when the field is left and by `load` for a bare address, cleared by `setMain`; `lookOf`
+and `fullAddress` for the address. The book's `onChoose` calls `surfaceForBad` too, should a bad one be a key
+again.)
+
+**A frieze opens in the commas.** His note, 09:13:
+
+> There are some groups like freeze groups which only have one nice visualization, commas. So [...] those special
+> case visualizations should default to the working one because the rest aren't working.
+
+A strip has no room for the prints made of cells or of bands. Every print of all seven friezes, side by side
+(headless Chrome on the mini): of `∞∞`, `∞×` and `∞∗` the chainmail, the Weave, the Kagome weave, Pebbles, Rings
+and Ripples draw plain stripes, the same for the three groups; of `∗∞∞`, `22∞` and `2∗∞` they draw stripes, a
+grid, or rings and lenses with a mirror along the strip that the group has not (the chainmail of `22∞` is a row of
+rings, which is `∗22∞`). Only `∗22∞`, the largest of the seven, comes out true in them. The commas show each as it
+is. So does what he draws himself in the Fluid.
+
+- A frieze picked or typed while the print is one of those six opens in the commas.
+- The next surface that is no frieze is in the print he had: the chainmail, or the one he chose from the list.
+- A print he chooses himself while a frieze is up is his, and stays.
+- An address: a frieze's bare address opens in the commas, where it opened in the chainmail (`#k=ii`). An address
+  that names a print is in that print, a frieze's in the chainmail too, so an address still says all it has to:
+  a frieze's address names the chainmail when that is up, and names no print for the commas.
+
+(`page.js`: `defaultPrintOf`, `printWant`, the print he wants, beside `print.kind`, the print that is up; `load`,
+`setPrint`, `lookOf`, `fullAddress`. The Kagome weave's own fall to the Weave, where it cannot be clean, is as it
+was.) Not touched: the list of prints still offers all of them on a frieze, none dimmed; and `∗`, `×` and `1` on
+the sphere, where the chainmail is one ring and says as little, still open in it.
+
+**No Zip it up where it has no step.** His note, 09:16:
+
+> when zip it up has zero steps, I should just not [show] that button
+
+The patch of a kaleidoscope is its one tile, with every edge a mirror: nothing is zipped. That is 20 of the
+book's 99 groups (`∗532`, `∗632`, `∗2222`, `∗237`, `∗23∞`, `∗|∗|∗`, ...), and the bad `∗3` and `∗23`. The button is
+not shown there; `∗`, which has one step, keeps it. An address written before that opens the view on such a surface
+still opens it. (`zipview.js`: `stepCountOf`, the pieces' steps and then the zips', what the view itself counts;
+`page.js`: asked in `load`; `fn.state().zipSteps`.)
+
+**The chart button is half as large again.** His note, 10:50:
+
+> The button which [switches] between [Klein] disk, the half plane, and, Poincare disk should be at least 50%
+> larger. Right now, it's kind of hard to click.
+
+48 px for a mouse where it was 32, and 54 px for a finger where it was 36; its drawing 30 and 33 px where it was
+20. It stands where it stood, in the picture's upper left corner, clear of Play and of the arrow, and covers less
+than a fiftieth of the picture on a desk.
+
+**Checked.** `test/zipword.test.js`, one test more (8): the count is the pieces' steps and the zips'; none for
+seven kaleidoscopes; at least one for the thirty surfaces of the file's list and for `∗`, `3∗2`, `2∗22`, `∗∞∞∞`.
+`tools/check.mjs`, a new section, "his notes of Fri 4 Dec 2026: what a surface opens with", 19 checks: a bad one
+by its bare address (the Surface, drawn, no tab in the address); the next that is not bad, picked and typed; a bad
+one typed, before and after Enter, and after a click elsewhere; a tab he turned himself; the Surface up by his own
+choice; six addresses with and without a tab; a frieze picked from the chainmail, and the next surface; the
+Weave he chose coming back; a typed frieze, and a print chosen on it; eight addresses, bare and with a print; the
+Zip button on `3333`, `∗237`, `237` and eight more; the old address that opens the view; the button's size, its
+place and a click 3 px inside each of two corners, for a mouse and for a finger.
+
+**His to judge:**
+
+- that a bad orbifold typed goes to its Surface only when the field is left, and that its bare address opens on
+  the Surface now, with the diagram at `tab=pattern`;
+- that the Pattern comes back with the next surface that is not bad (and the print he had with the next that is
+  no frieze), where he may have meant the page to stay as it was put;
+- all seven friezes opening in the commas, `∗22∞` too, which the chainmail draws true; and a frieze's bare address
+  now opening in the commas;
+- 48 and 54 px, which is the least he asked for.
+
+**Not tried:** a real phone or iPad; Safari's engine.
+
 ## Choices of mine he has not judged
 
+- What a surface opens with; a larger chart button (Fri 4 Dec 2026): a bad orbifold opens on its Surface by its bare
+  address (the diagram is at `tab=pattern`) and when the field is left with it, not while it is typed; the Pattern
+  comes back with the next surface that is not bad, and the
+  print he had with the next that is no frieze; all seven friezes open in the commas, `∗22∞` too, and a frieze's bare
+  address opens in the commas now; no Zip it up on a kaleidoscope; 48 and 54 px for the chart button, the least he
+  asked for. The list is in "What a surface opens with; a larger chart button".
+- The field alone; bags whose symbols choose; trays (Fri 4 Dec 2026): the simplified page left with its four chips;
+  the sorts and their signs (the solids, the turns and the polygons, and my own groupings of the cusped ones, the
+  funnels and the surfaces); a tray of one line standing high or low beside a taller one; a bag never lower than
+  118 px and the sheet 80 px taller on a phone, so a low window scrolls, and so do the two largest open bags on a
+  phone held on its side; the field offering its whole text on entry, leaving on Enter and saying the surface again
+  when left empty; the gray sign with no other mark. The list is in "The field alone; bags whose symbols choose;
+  trays".
 - **In step with the screen (4 Dec):** that frames are drawn ahead unless the address says `sync=direct`, at the
   price of one refresh from a hand's move to its picture, a hand's drag of the pattern included: 16.7 ms more under
   the finger, for 0.17 frames lost a second where the old way lost 2.25 (he asked for sync; the old way is one

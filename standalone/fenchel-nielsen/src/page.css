@@ -339,7 +339,11 @@ a { color: var(--accent); text-underline-offset: 2px; }
    selecting Klein, one of three things ... it should be icons, and as I click through them, it cycles through the
    different visualization types". Three words stood here in a bar until then. Each icon is the same ideal triangle
    as its chart draws it. */
-.btn-icon.on-stage.chart-cycle { left: 6px; right: auto; color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); }
+/* (half as large again as the other buttons on the picture, and its drawing with it: his note, Fri 4 Dec 2026, "The
+   button which [switches] between [Klein] disk, the half plane, and, Poincare disk should be at least 50% larger.
+   Right now, it's kind of hard to click": 48 px for a mouse where it was 32, 54 px for a finger where it was 36) */
+.btn-icon.on-stage.chart-cycle { left: 6px; right: auto; width: 48px; height: 48px; border-radius: 11px; color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); }
+.btn-icon.on-stage.chart-cycle svg { width: 30px; height: 30px; }
 /* The slide that goes on (his note, Thu 3 Dec 2026: "an interesting direction ... keep animating in that direction
    forever"): beside the round arrow. A triangle sets it going and two bars stop it. Not there while the scissors
    are on: the picture is held still to be cut. */
@@ -350,7 +354,7 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .work[data-dec="1"] .btn-icon.on-stage.go-on { display: none; }
 .stage-disc[data-kind="B"] .btn-icon.on-stage.go-on { display: none; }   /* (a bad orbifold has no pattern to slide) */
 @media (hover: hover) { .btn-icon.on-stage.chart-cycle:hover { box-shadow: inset 0 0 0 1.5px var(--faint); } }
-@media (pointer: coarse) { .btn-icon.on-stage.chart-cycle { width: 36px; height: 36px; } }
+@media (pointer: coarse) { .btn-icon.on-stage.chart-cycle { width: 54px; height: 54px; } .btn-icon.on-stage.chart-cycle svg { width: 33px; height: 33px; } }
 .chart-cycle .ic-chart { display: none; }
 .chart-cycle[data-chart="disc"] .ic-disc, .chart-cycle[data-chart="uhp"] .ic-uhp, .chart-cycle[data-chart="klein"] .ic-klein { display: block; }
 .stage-disc:not([data-kind="H"]) .chart-cycle { display: none; }
@@ -481,15 +485,17 @@ a { color: var(--accent); text-underline-offset: 2px; }
 /* (not while cutting: his note, Thu 3 Dec 2026, "when I'm cutting things, you can remove the zip it up button. it
    should only be available in the original surface browser") */
 .work[data-dec="1"] .btn-zip { display: none; }
+/* (nor on a surface whose patch has nothing to zip, a kaleidoscope's one tile: his note, Fri 4 Dec 2026, "when zip it
+   up has zero steps, I should just not [show] that button") */
+.btn-zip[hidden] { display: none; }
 html.zip-open { overflow: hidden; }
 /* The famous ones (famous.js): a sheet over the page with no word in it, and two boards in it, one at a time (his
    ask, Fri 4 Dec 2026: "redo the catalog button to get rid of words ... 2 tier rather than 3 tier depth. Top level
    category should look like a bag/collection of icons. And the choice interface should be more futuristic/toy-like
    not the current flat list ... the list should just be just orbifold symbols, arranged in a pleasing manner. Both
    choices should be two-dimensional"). First the kinds, each a bag: a tray of three by three, a few of its groups'
-   symbols round its sign. Then the groups of one bag, each a key: a square with its symbol, in rows, a family after
-   another. A kind has a hue of its own (--h0, set by famous.js), and its families turn it a little further each
-   (data-k); every colour here is that hue at a lightness the theme gives (the --f- numbers). A bag and a key stand on
+   symbols round its sign. Then the groups of one bag, each a key: a square with its symbol. A kind has a hue of its
+   own (--h0, set by famous.js), and its families turn it a little further each (data-k), its trays likewise (--turn); every colour here is that hue at a lightness the theme gives (the --f- numbers). A bag and a key stand on
    a low edge, as a key of a toy does, and go down on it when pressed. The group on the page has its key filled, and
    its bag is the stronger one: said by colour, not by a ring. Where a colour is filled for white to stand on it (that
    key, a sign's disc) its lightness is the hue's own, --on-l, which famous.js works out (deepOf: a green is lighter
@@ -498,7 +504,14 @@ html.zip-open { overflow: hidden; }
    wide as the screen; where there is room it is a card in the middle. The dialog itself is the dimmed ground round
    the sheet (a tap on it shuts the sheet), and ends above the band of Spacesheep's viewer (--host-foot), as the other
    views do. What moves starts from where it ends (the keyframes have a `from` only): a browser that plays no
-   animation, or a visitor who asked for less motion, sees the boards as they are. */
+   animation, or a visitor who asked for less motion, sees the boards as they are.
+   Since his ask of that noon ("clicking on any of the icons with the orbifold symbol should just select that symbol.
+   Then clicking on the icon in the center will open up the category with more choices ... If there are no more groups,
+   then maybe have the symbol a little bit grayed out ... inside each group, have a more visually appealing layout ...
+   I want a better selector for the second stage"): a symbol in a bag is a key of its own, a small one; the sign in a
+   bag's middle is the button that opens the bag, and is gray and flat where the bag shows all it has; and an open bag
+   is trays (famous.js, BOARDS: the groups sorted by what they are), each with its own sign on a disc at its head and
+   its keys in one line or two, the trays in rows (famous.js measures the room: --tile, and the rows it cuts). */
 .famous { position: fixed; inset: 0; z-index: 80; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) var(--host-foot, 0px) env(safe-area-inset-left, 0px); border: 0; background: rgba(12,12,16,0.42); color: var(--ink); overflow: hidden;
   --f-dark: 0; --f-top: #ffffff; --f-low: #f2f2f8; --f-rim: rgba(18,18,40,0.10); --f-shade: rgba(20,20,45,0.24); --f-gloss: rgba(255,255,255,0.85); --f-glow: 0.11;
   --f-bag-s: 84%; --f-bag-a: 96.5%; --f-bag-b: 90%; --f-bag-on-a: 89%; --f-bag-on-b: 80%; --f-bag-edge: 81%; --f-bag-low: 75%;
@@ -527,7 +540,8 @@ html.zip-open { overflow: hidden; }
 .famous [data-k="1"] { --h: calc(var(--h0, 174) + 14); }
 .famous [data-k="2"] { --h: calc(var(--h0, 174) + 28); }
 .famous [data-k="3"] { --h: calc(var(--h0, 174) + 42); }
-.famous-sheet { display: flex; flex-direction: column; width: 100%; max-width: 540px; height: min(680px, calc(100% - 28px)); border-radius: 28px 28px 0 0; background: radial-gradient(90% 55% at 12% 0%, hsla(212, 95%, 60%, var(--f-glow)), transparent 70%), radial-gradient(90% 55% at 88% 0%, hsla(312, 95%, 60%, var(--f-glow)), transparent 70%), linear-gradient(var(--f-top), var(--f-low)); box-shadow: inset 0 0 0 1px var(--f-rim), 0 -10px 40px var(--f-shade); overflow: hidden; padding-bottom: env(safe-area-inset-bottom, 0px); animation: famous-up 0.26s cubic-bezier(0.2, 1.1, 0.4, 1) backwards; }
+.famous-tray { --h: calc(var(--h0, 174) + var(--turn, 0)); }
+.famous-sheet { display: flex; flex-direction: column; width: 100%; max-width: 540px; height: min(760px, calc(100% - 28px)); border-radius: 28px 28px 0 0; background: radial-gradient(90% 55% at 12% 0%, hsla(212, 95%, 60%, var(--f-glow)), transparent 70%), radial-gradient(90% 55% at 88% 0%, hsla(312, 95%, 60%, var(--f-glow)), transparent 70%), linear-gradient(var(--f-top), var(--f-low)); box-shadow: inset 0 0 0 1px var(--f-rim), 0 -10px 40px var(--f-shade); overflow: hidden; padding-bottom: env(safe-area-inset-bottom, 0px); animation: famous-up 0.26s cubic-bezier(0.2, 1.1, 0.4, 1) backwards; }
 /* (over a bag's keys the sheet's head glows in that bag's hue) */
 .famous[data-level="1"] .famous-sheet { background: radial-gradient(120% 62% at 50% 0%, hsla(var(--h), 95%, 58%, calc(var(--f-glow) * 1.5)), transparent 72%), linear-gradient(var(--f-top), var(--f-low)); }
 @media (min-width: 560px) { .famous-sheet { max-width: 700px; } }
@@ -549,10 +563,10 @@ html.zip-open { overflow: hidden; }
 /* the room under the head: a board stands in its middle, and where a window is too low for it the room scrolls */
 .famous-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 6px 14px 16px; }
 .famous-board { flex: none; min-width: 0; margin: auto 0; }
-/* the bags (famous.js measures the room: --cols, --bag-w, --bag-h, --mini) */
+/* the bags, in rows that stand in the middle (famous.js measures the room: --cols, --bag-w, --bag-h, --mini) */
 .famous-board[data-level="0"] { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .famous-bag-row { display: flex; justify-content: center; gap: 12px; width: 100%; }
-.famous-bag { flex: 0 0 var(--bag-w, 160px); width: var(--bag-w, 160px); height: var(--bag-h, 126px); display: grid; grid-template: repeat(3, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr)); gap: 4px; min-width: 0; min-height: 0; margin: 0; padding: 9px; border: 0; border-radius: 24px; background: linear-gradient(155deg, hsl(var(--h), var(--f-bag-s), var(--f-bag-a)), hsl(calc(var(--h) + 20), var(--f-bag-s), var(--f-bag-b))); box-shadow: inset 0 0 0 1px hsl(var(--h), 55%, var(--f-bag-edge)), inset 0 1.5px 0 var(--f-gloss), 0 4px 0 hsl(var(--h), 50%, var(--f-bag-low)), 0 14px 22px -12px hsla(var(--h), 70%, 30%, 0.55); color: hsl(var(--h), var(--f-ink-s), var(--f-ink-l)); font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; touch-action: manipulation; transition: transform 0.14s cubic-bezier(0.3, 1.4, 0.5, 1), box-shadow 0.14s; animation: famous-pop 0.36s cubic-bezier(0.2, 1.25, 0.4, 1) backwards; animation-delay: calc(var(--i, 0) * 32ms); }
+.famous-bag { flex: 0 0 var(--bag-w, 160px); width: var(--bag-w, 160px); height: var(--bag-h, 126px); display: grid; grid-template: repeat(3, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr)); gap: 4px; min-width: 0; min-height: 0; margin: 0; padding: 9px; border: 0; border-radius: 24px; background: linear-gradient(155deg, hsl(var(--h), var(--f-bag-s), var(--f-bag-a)), hsl(calc(var(--h) + 20), var(--f-bag-s), var(--f-bag-b))); box-shadow: inset 0 0 0 1px hsl(var(--h), 55%, var(--f-bag-edge)), inset 0 1.5px 0 var(--f-gloss), 0 4px 0 hsl(var(--h), 50%, var(--f-bag-low)), 0 14px 22px -12px hsla(var(--h), 70%, 30%, 0.55); color: hsl(var(--h), var(--f-ink-s), var(--f-ink-l)); font: inherit; -webkit-user-select: none; user-select: none; animation: famous-pop 0.36s cubic-bezier(0.2, 1.25, 0.4, 1) backwards; animation-delay: calc(var(--i, 0) * 32ms); }
 .famous-bag[data-here="1"] { background: linear-gradient(155deg, hsl(var(--h), var(--f-bag-s), var(--f-bag-on-a)), hsl(calc(var(--h) + 20), var(--f-bag-s), var(--f-bag-on-b))); }
 .famous-bag > [data-cell="0"] { grid-area: 1 / 1; }
 .famous-bag > [data-cell="1"] { grid-area: 1 / 2; }
@@ -563,17 +577,28 @@ html.zip-open { overflow: hidden; }
 .famous-bag > [data-cell="6"] { grid-area: 3 / 1; }
 .famous-bag > [data-cell="7"] { grid-area: 3 / 2; }
 .famous-bag > [data-cell="8"] { grid-area: 3 / 3; }
-.famous-mini { display: grid; place-items: center; min-width: 0; min-height: 0; overflow: hidden; border-radius: 10px; background: hsl(var(--h), var(--f-mini-s), var(--f-mini-l)); box-shadow: inset 0 0 0 1px hsla(var(--h), 60%, 50%, 0.18); color: hsl(var(--h), var(--f-ink-s), var(--f-ink-l)); font-size: var(--mini, 12.5px); font-weight: 700; line-height: 1; letter-spacing: 0.01em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* a symbol in a bag: a key, a small one, on a low edge of its own */
+.famous-mini { display: grid; place-items: center; min-width: 0; min-height: 0; margin: 0; padding: 0; overflow: hidden; border: 0; border-radius: 10px; background: hsl(var(--h), var(--f-mini-s), var(--f-mini-l)); box-shadow: inset 0 0 0 1px hsla(var(--h), 60%, 50%, 0.22), 0 2px 0 hsl(var(--h), 50%, var(--f-bag-low)); color: hsl(var(--h), var(--f-ink-s), var(--f-ink-l)); font: inherit; font-size: var(--mini, 12.5px); font-weight: 700; line-height: 1; letter-spacing: 0.01em; white-space: nowrap; font-variant-numeric: tabular-nums; text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; touch-action: manipulation; transition: transform 0.12s cubic-bezier(0.3, 1.4, 0.5, 1), box-shadow 0.12s; }
 .famous-mini[data-w="5"] { font-size: calc(var(--mini, 12.5px) * 0.9); }
 .famous-mini[data-w="6"], .famous-mini[data-w="7"], .famous-mini[data-w="8"] { font-size: calc(var(--mini, 12.5px) * 0.8); }
-.famous-mini[data-here="1"] { background: linear-gradient(160deg, hsl(var(--h), var(--f-on-s), calc((var(--on-l, 40%) + 5%) * (1 - var(--f-dark)) + var(--f-on-a) * var(--f-dark))), hsl(calc(var(--h) + 10), var(--f-on-s), calc((var(--on-l, 40%) - 5%) * (1 - var(--f-dark)) + var(--f-on-b) * var(--f-dark)))); box-shadow: none; color: hsl(var(--h), 70%, calc(var(--on-ink, 100%) * (1 - var(--f-dark)) + 7% * var(--f-dark))); }
-.famous-sign { place-self: center; display: grid; place-items: center; height: min(100%, 46px); aspect-ratio: 1; border-radius: 50%; background: linear-gradient(145deg, hsl(var(--h), var(--f-on-s), calc((var(--on-l, 40%) + 5%) * (1 - var(--f-dark)) + var(--f-on-a) * var(--f-dark))), hsl(calc(var(--h) + 14), var(--f-on-s), calc((var(--on-l, 40%) - 5%) * (1 - var(--f-dark)) + var(--f-on-b) * var(--f-dark)))); color: hsl(var(--h), 70%, calc(var(--on-ink, 100%) * (1 - var(--f-dark)) + 7% * var(--f-dark))); box-shadow: 0 2.5px 0 hsl(var(--h), var(--f-on-s), calc((var(--on-l, 40%) - 16%) * (1 - var(--f-dark)) + var(--f-on-low) * var(--f-dark))); }
+.famous-mini[aria-current="true"] { background: linear-gradient(160deg, hsl(var(--h), var(--f-on-s), calc((var(--on-l, 40%) + 5%) * (1 - var(--f-dark)) + var(--f-on-a) * var(--f-dark))), hsl(calc(var(--h) + 10), var(--f-on-s), calc((var(--on-l, 40%) - 5%) * (1 - var(--f-dark)) + var(--f-on-b) * var(--f-dark)))); box-shadow: 0 2px 0 hsl(var(--h), var(--f-on-s), calc((var(--on-l, 40%) - 16%) * (1 - var(--f-dark)) + var(--f-on-low) * var(--f-dark))); color: hsl(var(--h), 70%, calc(var(--on-ink, 100%) * (1 - var(--f-dark)) + 7% * var(--f-dark))); }
+.famous-mini[data-live="0"] { background: transparent; box-shadow: inset 0 0 0 1.5px hsla(var(--h), 40%, 50%, 0.4); color: hsla(var(--h), 35%, 50%, 0.9); font-weight: 560; }
+/* the sign in a bag's middle: the button that opens the bag. Where the bag shows all it has, it is gray and flat. */
+.famous-sign { place-self: center; display: grid; place-items: center; height: min(100%, 46px); aspect-ratio: 1; margin: 0; padding: 0; border: 0; border-radius: 50%; background: linear-gradient(145deg, hsl(var(--h), var(--f-on-s), calc((var(--on-l, 40%) + 5%) * (1 - var(--f-dark)) + var(--f-on-a) * var(--f-dark))), hsl(calc(var(--h) + 14), var(--f-on-s), calc((var(--on-l, 40%) - 5%) * (1 - var(--f-dark)) + var(--f-on-b) * var(--f-dark)))); color: hsl(var(--h), 70%, calc(var(--on-ink, 100%) * (1 - var(--f-dark)) + 7% * var(--f-dark))); box-shadow: 0 2.5px 0 hsl(var(--h), var(--f-on-s), calc((var(--on-l, 40%) - 16%) * (1 - var(--f-dark)) + var(--f-on-low) * var(--f-dark))), 0 8px 12px -7px hsla(var(--h), 80%, 35%, 0.7); font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: transform 0.12s cubic-bezier(0.3, 1.4, 0.5, 1), box-shadow 0.12s; }
+.famous-sign:disabled { cursor: default; background: hsl(var(--h), 9%, calc(74% * (1 - var(--f-dark)) + 33% * var(--f-dark))); color: hsl(var(--h), 9%, calc(96% * (1 - var(--f-dark)) + 60% * var(--f-dark))); box-shadow: none; }
 .famous-sign svg { display: block; width: 64%; height: 64%; }
 /* the keys of one bag (famous.js measures the room: --tile), a family of the list after another */
-.famous-board[data-level="1"] { display: flex; flex-direction: column; align-items: center; gap: 16px; }
-.famous-fam { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.famous-line { display: flex; justify-content: center; gap: 8px; }
-.famous-tile { flex: none; display: grid; place-items: center; width: var(--tile, 60px); height: var(--tile, 60px); margin: 0; padding: 0; overflow: hidden; border: 0; border-radius: calc(var(--tile, 60px) * 0.3); background: linear-gradient(160deg, hsl(var(--h), var(--f-key-s), var(--f-key-a)), hsl(calc(var(--h) + 16), var(--f-key-s), var(--f-key-b))); box-shadow: inset 0 0 0 1px hsl(var(--h), 55%, var(--f-key-edge)), inset 0 1.5px 0 var(--f-gloss), 0 3px 0 hsl(var(--h), 48%, var(--f-key-low)), 0 10px 14px -9px hsla(var(--h), 70%, 30%, 0.6); color: hsl(var(--h), var(--f-ink-s), var(--f-ink-l)); font: inherit; font-size: calc(var(--tile, 60px) * 0.36); font-weight: 720; line-height: 1; letter-spacing: 0.01em; white-space: nowrap; font-variant-numeric: tabular-nums; text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; touch-action: manipulation; transition: transform 0.12s cubic-bezier(0.3, 1.4, 0.5, 1), box-shadow 0.12s; animation: famous-pop 0.3s cubic-bezier(0.2, 1.25, 0.4, 1) backwards; animation-delay: calc(var(--i, 0) * 14ms); }
+.famous-board[data-level="1"] { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+/* (a row of trays; the 18 px over it is where the trays' signs stand out above them) */
+.famous-row { display: flex; justify-content: center; align-items: flex-start; gap: 10px; padding-top: 18px; }
+/* (a tray of fewer lines than its row keeps its own height: at the row's head, or, where its groups have no mirror, at its foot) */
+.famous-tray[data-at="bottom"] { align-self: flex-end; }
+.famous-tray { position: relative; display: grid; grid-template-columns: repeat(var(--tc, 1), var(--tile, 60px)); grid-template-rows: repeat(var(--tl, 1), var(--tile, 60px)); gap: 6px; padding: 28px 9px 9px; border-radius: 22px; background: linear-gradient(155deg, hsl(var(--h), var(--f-bag-s), var(--f-bag-a)), hsl(calc(var(--h) + 20), var(--f-bag-s), var(--f-bag-b))); box-shadow: inset 0 0 0 1px hsl(var(--h), 55%, var(--f-bag-edge)), inset 0 1.5px 0 var(--f-gloss), 0 4px 0 hsl(var(--h), 50%, var(--f-bag-low)), 0 14px 22px -12px hsla(var(--h), 70%, 30%, 0.55); animation: famous-pop 0.34s cubic-bezier(0.2, 1.25, 0.4, 1) backwards; }
+/* (a tray's sign: a disc at the middle of its upper edge, half over it) */
+.famous-mark { position: absolute; left: 50%; top: -18px; width: 38px; height: 38px; margin-left: -19px; display: grid; place-items: center; border-radius: 50%; background: linear-gradient(145deg, hsl(var(--h), var(--f-on-s), calc((var(--on-l, 40%) + 5%) * (1 - var(--f-dark)) + var(--f-on-a) * var(--f-dark))), hsl(calc(var(--h) + 14), var(--f-on-s), calc((var(--on-l, 40%) - 5%) * (1 - var(--f-dark)) + var(--f-on-b) * var(--f-dark)))); color: hsl(var(--h), 70%, calc(var(--on-ink, 100%) * (1 - var(--f-dark)) + 7% * var(--f-dark))); box-shadow: 0 2.5px 0 hsl(var(--h), var(--f-on-s), calc((var(--on-l, 40%) - 16%) * (1 - var(--f-dark)) + var(--f-on-low) * var(--f-dark))); pointer-events: none; }
+.famous-mark svg { display: block; width: 70%; height: 70%; }
+/* a key (a tray lays its keys in its own grid: famous.js gives each its place) */
+.famous-tile { display: grid; place-items: center; width: var(--tile, 60px); height: var(--tile, 60px); margin: 0; padding: 0; overflow: hidden; border: 0; border-radius: calc(var(--tile, 60px) * 0.3); background: linear-gradient(160deg, hsl(var(--h), var(--f-key-s), var(--f-key-a)), hsl(calc(var(--h) + 16), var(--f-key-s), var(--f-key-b))); box-shadow: inset 0 0 0 1px hsl(var(--h), 55%, var(--f-key-edge)), inset 0 1.5px 0 var(--f-gloss), 0 3px 0 hsl(var(--h), 48%, var(--f-key-low)), 0 10px 14px -9px hsla(var(--h), 70%, 30%, 0.6); color: hsl(var(--h), var(--f-ink-s), var(--f-ink-l)); font: inherit; font-size: calc(var(--tile, 60px) * 0.36); font-weight: 720; line-height: 1; letter-spacing: 0.01em; white-space: nowrap; font-variant-numeric: tabular-nums; text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; touch-action: manipulation; transition: transform 0.12s cubic-bezier(0.3, 1.4, 0.5, 1), box-shadow 0.12s; animation: famous-pop 0.3s cubic-bezier(0.2, 1.25, 0.4, 1) backwards; animation-delay: calc(var(--i, 0) * 14ms); }
 .famous-tile[data-w="4"] { font-size: calc(var(--tile, 60px) * 0.31); }
 .famous-tile[data-w="5"] { font-size: calc(var(--tile, 60px) * 0.26); }
 .famous-tile[data-w="6"] { font-size: calc(var(--tile, 60px) * 0.22); }
@@ -583,14 +608,16 @@ html.zip-open { overflow: hidden; }
 /* one this page does not draw: in its place, faint, an outline with no edge to stand on; a tap opens where it is shown */
 .famous-tile[data-live="0"] { background: transparent; box-shadow: inset 0 0 0 1.5px hsla(var(--h), 40%, 50%, 0.4); color: hsla(var(--h), 35%, 50%, 0.9); font-weight: 560; }
 @media (hover: hover) {
-  .famous-bag:hover { transform: translateY(-3px); }
+  .famous-mini:hover, .famous-sign:not(:disabled):hover { transform: translateY(-1.5px); }
   .famous-tile:hover { transform: translateY(-2px); }
 }
-.famous-bag:active { transform: translateY(3px); box-shadow: inset 0 0 0 1px hsl(var(--h), 55%, var(--f-bag-edge)), inset 0 1.5px 0 var(--f-gloss), 0 1px 0 hsl(var(--h), 50%, var(--f-bag-low)), 0 4px 8px -6px hsla(var(--h), 70%, 30%, 0.5); }
+.famous-mini[data-live="1"]:active { transform: translateY(1.5px); box-shadow: inset 0 0 0 1px hsla(var(--h), 60%, 50%, 0.22), 0 0.5px 0 hsl(var(--h), 50%, var(--f-bag-low)); }
+.famous-mini[aria-current="true"]:active { box-shadow: 0 0.5px 0 hsl(var(--h), var(--f-on-s), calc((var(--on-l, 40%) - 16%) * (1 - var(--f-dark)) + var(--f-on-low) * var(--f-dark))); }
+.famous-sign:not(:disabled):active { transform: translateY(2px); box-shadow: 0 0.5px 0 hsl(var(--h), var(--f-on-s), calc((var(--on-l, 40%) - 16%) * (1 - var(--f-dark)) + var(--f-on-low) * var(--f-dark))); }
 .famous-tile[data-live="1"]:active { transform: translateY(2.5px); box-shadow: inset 0 0 0 1px hsl(var(--h), 55%, var(--f-key-edge)), inset 0 1.5px 0 var(--f-gloss), 0 0.5px 0 hsl(var(--h), 48%, var(--f-key-low)), 0 3px 6px -5px hsla(var(--h), 70%, 30%, 0.5); }
 @keyframes famous-pop { from { opacity: 0; transform: translateY(10px) scale(0.72); } }
 @keyframes famous-up { from { opacity: 0; transform: translateY(26px); } }
-@media (prefers-reduced-motion: reduce) { .famous-sheet, .famous-bag, .famous-tile { animation: none; transition: none; } }
+@media (prefers-reduced-motion: reduce) { .famous-sheet, .famous-bag, .famous-mini, .famous-sign, .famous-tray, .famous-tile { animation: none; transition: none; } }
 /* (--host-foot: the band Spacesheep's viewer lays over the foot of a framed page; the view ends above it. page.js, hostFoot) */
 .zipview { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; background: var(--ground); color: var(--ink); padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) calc(env(safe-area-inset-bottom, 0px) + var(--host-foot, 0px)) env(safe-area-inset-left, 0px); overscroll-behavior: contain; }
 .zipview > * { width: 100%; max-width: 980px; }
@@ -654,11 +681,10 @@ html.toy body { display: flex; flex-direction: column; height: 100vh; height: 10
 html.toy .app { flex: 1 1 0; min-height: 0; width: 100%; display: flex; flex-direction: column; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: max(4px, env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right, 0px)) max(6px, env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px)); }
 html.toy .top { flex: none; position: relative; z-index: 30; }
 html.toy .title-row { margin: 0 0 4px; }
-/* the surfaces: one row, which slides; its end fades, to say that there is more */
+/* the surface: the field, and the book at its end (the row of chips that slid here left on Fri 4 Dec 2026) */
 html.toy .ctrl-bar { flex: none; position: relative; z-index: 20; margin: 0 0 8px; }
-html.toy .seg { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; margin: -3px; padding: 3px 34px 3px 3px; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 34px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 34px), transparent); }
-html.toy .seg::-webkit-scrollbar { display: none; }
-html.toy .seg > .chip { flex: none; }
+html.toy .seg { flex-wrap: nowrap; }
+/* (the toy's field keeps one width: the picture under it does not move as a surface is typed) */
 html.toy .custom-field { flex: none; width: 250px; max-width: none; }
 html.toy .custom-pop { position: absolute; left: 0; top: calc(100% + 3px); max-width: 100%; margin: 0; padding: 6px 10px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--ground); box-shadow: 0 6px 20px rgba(0,0,0,0.14); }
 /* The picture, and what stands under it. The column is a grid, and the picture is its first row: 140 px at least,
@@ -719,7 +745,7 @@ html.toy .notes[data-sheet="1"] .notes-body { margin: 0 auto; }
   html.toy .slot-main { align-self: auto; min-height: 110px; }
 }
 @media (min-width: 900px) {
-  html.toy .seg { flex-wrap: wrap; overflow: visible; margin: 0; padding: 0; -webkit-mask-image: none; mask-image: none; }
+  html.toy .seg { flex-wrap: wrap; }
   html.toy .custom-field { flex: 1 1 220px; width: auto; max-width: 300px; }
   /* (two columns, as on the full page: the window in the first, as tall as the screen leaves, and in it the picture gives way) */
   html.toy .work { display: grid; grid-template-rows: minmax(0, 1fr); align-content: normal; align-items: start; gap: 12px; }

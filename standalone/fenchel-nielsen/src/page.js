@@ -30,7 +30,7 @@ import { modelOfEuclid } from './euclidean.js';
 import { stepSphere } from './sphere.js';
 import { describe, legendOf } from './describe.js';
 import { patchOf, linkOf } from './zipword.js';
-import { createZipView } from './zipview.js';
+import { createZipView, stepCountOf } from './zipview.js';
 import { markUnits, marked } from './marks.js';
 import { toyOf, withoutToy } from './toy.js';
 import { createFamous, sigTextOf, SHOWCASE } from './famous.js';
@@ -132,6 +132,23 @@ const print = { kind: 'chain', theta: [], size: [], polys: [], corner: [] };
  * shows; 'commas' the plain print; the others are made of the same cells as the chainmail (prints.js).
  */
 const PRINTS = ['chain', 'commas', 'weave', 'kagome', ...CELL_PRINTS, 'fluid'];
+/**
+ * The print a surface opens in when nothing names one: the chainmail, and for a frieze the commas (his note, Fri 4 Dec
+ * 2026: "There are some groups like freeze groups which only have one nice visualization, commas. So ... those special
+ * case visualizations should default to the working one because the rest aren't working"). A strip has no room for the
+ * prints made of cells or of bands: of ∞∞, ∞× and ∞∗ they draw the same plain stripes, and of ∗∞∞, 22∞ and 2∗∞ rings,
+ * lenses or a grid with a mirror along the strip that the group has not (only ∗22∞, the largest of the seven, comes
+ * out true). The commas show each as it is; so does what he draws in the Fluid.
+ */
+const isFrieze = (model) => !!model && model.kind === 'E' && !!model.st && !!model.st.frieze;
+const defaultPrintOf = (model) => (isFrieze(model) ? 'commas' : 'chain');
+/**
+ * The print he wants: the one he chose from the list, or an address named, or else the chainmail. It is the print
+ * that is up (print.kind), but for a frieze it cannot show: there the commas are up, and the print he wants comes
+ * back with the next surface that is no frieze.
+ */
+let printWant = 'chain';
+const poorOnFrieze = (kind) => kind !== 'commas' && kind !== 'fluid';
 /** Is the print made of strands laid at every copy of every feature (the chainmail and its kin)? */
 const strandy = () => print.kind !== 'commas' && print.kind !== 'weave' && print.kind !== 'kagome' && print.kind !== 'fluid';
 /** Is the print one of bands along the closed geodesics (the Weave, or the Kagome weave)? */
@@ -641,10 +658,30 @@ const both = () => !workEl || !wideMq || (wideMq.matches && decomposing);
 /** Is the pattern on the screen? Is the figure? */
 const shown2 = () => both() || mainTab === 'pattern';
 const shown3 = () => both() || mainTab === 'surface';
+/**
+ * The tab a surface opens with when nothing names one: the Pattern, and for a bad orbifold the Surface (his note,
+ * Fri 4 Dec 2026: "for the bad orb-folds, when I click them, maybe the default view should be surface rather than
+ * pattern": a bad orbifold has no pattern, and its Pattern tab holds the diagram of why).
+ */
+const defaultTabOf = (model) => (model && model.kind === 'B' ? 'surface' : 'pattern');
+/**
+ * The Surface is in front because the page put a bad orbifold there: its address named no tab (the links of the
+ * showcase's list are such), or the field was left with it (surfaceForBad). The four bad ones have had no bag in the
+ * book since that afternoon; a key of the book that held one would do the same. While this holds, the next surface
+ * that is not bad has the Pattern in front again (load). Any turn of the tabs ends it: his own, or one an address
+ * names.
+ */
+let tabForBad = false;
+/** A bad orbifold that was asked for outright is put on its Surface, where the Pattern is in front. */
+function surfaceForBad() {
+  if (!m || m.kind !== 'B' || mainTab !== 'pattern') return;
+  setMain('surface'); tabForBad = true;
+}
 /** Make the pattern or the surface the main picture. quiet: the address is being read, not written. */
 function setMain(tab, quiet = false) {
   ensureGeoFresh();
   if (!workEl || (tab !== 'pattern' && tab !== 'surface')) return;
+  tabForBad = false;
   if (tab === 'surface') closePrintMenu(false);
   const big = tab === 'pattern' ? stage2 : stage3El, small = tab === 'pattern' ? stage3El : stage2;
   const changed = tab !== mainTab || big.parentElement !== slotMain;
@@ -693,15 +730,6 @@ function setDecompose(on, quiet = false) {
 const TOY_KEY = 'fn_toy_v1', toyBtn = $('toy');
 let toy = false;
 let openCut = null;            // (the toy: the cut whose card is open; the last of them unless another was tapped)
-/** The toy: the surfaces are one row that slides sideways; the one that is up is brought into sight in it. */
-function showChip() {
-  const seg = toy ? document.querySelector('.ctrl-bar .seg') : null;
-  const el = seg ? seg.querySelector('.chip[aria-pressed="true"]') || seg.querySelector('.custom-field') : null;
-  if (!el) return;
-  const a = seg.getBoundingClientRect(), b = el.getBoundingClientRect();
-  if (b.left >= a.left + 2 && b.right <= a.right - 32) return;              // (in sight, and clear of the row's faded end)
-  seg.scrollLeft += (b.left + b.right) / 2 - (a.left + a.right) / 2;
-}
 /** The toy: which card is open. The others show their number only, and a tap on a number opens that card. */
 function syncOpen() {
   const cards = [...$('cards').querySelectorAll('.card')];
@@ -730,7 +758,7 @@ function setToy(on, { quiet = false, keep = false } = {}) {
   disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluidGL.invalidateSize();
   fluidOverlayDirty = true; fluidNeedsRender = true;
   dirty2 = dirty3 = true; request();
-  fitMain(); showChip();
+  fitMain();
   if (!quiet && m) address();
 }
 /** The notes ("What is drawn"): on the full page they are at its foot; in the toy they come up over the page, and scroll in themselves. */
@@ -755,6 +783,7 @@ const escHtml = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 // backward in the zipping/unzipping process"). The button stands on the surface; the view covers the screen and is
 // made when it is first opened (zipview.js: the patch of this surface, zipped a pair at a time, forward and back).
 let zipView = null;
+let zipSteps = 1;                                                           // (how many steps it has for the surface that is up)
 const zipOpenBtn = $('zip-open');
 /**
  * Spacesheep's viewer adds a band at the foot of a framed page ("Made by asking an agent to ..."): a child of the
@@ -2599,7 +2628,7 @@ function sameView(a, b) {
 function fullAddress() {
   const base = encode(m), tok = endTokens(m), f = freshOf(base, tok), parts = [base];
   if (m.kind === 'H' && chartKind !== 'disc') parts.push('chart=' + chartKind);
-  if (print.kind !== 'chain') parts.push('print=' + print.kind);          // (the chainmail is what a bare address shows)
+  if (print.kind !== defaultPrintOf(m)) parts.push('print=' + print.kind);  // (a bare address shows the chainmail; of a frieze, the commas)
   if (print.theta.some((t) => Math.abs(t) > 5e-4)) parts.push('a=' + print.theta.map((t) => String(Math.round(t * 1e4) / 1e4)).join('_'));
   const v = viewToken(m);
   if (v && !sameView(v, f.v)) parts.push('v=' + v);
@@ -2611,7 +2640,7 @@ function fullAddress() {
   const g = layoutToken(L, tok.of);
   if (g && g !== f.g) parts.push('g=' + g);
   if (sel.length) parts.push('s=' + sel.map(tok.of).join(''));
-  if (mainTab === 'surface') parts.push('tab=surface');                    // (the pattern is the main picture unless this says otherwise)
+  if (mainTab !== defaultTabOf(m)) parts.push('tab=' + mainTab);           // (a bare address has the pattern in front; of a bad orbifold, the surface)
   // (the simplified page has neither: Decompose always holds there, and it has no ⓘ)
   if (workEl) { const d = decFlag(); if (d) parts.push(d); if (infoOpen) parts.push('info=1'); }
   if (toy) parts.push('toy=1');                                            // (the page on one screen)
@@ -2648,9 +2677,10 @@ function lookOf(hash, model) {
   const lim = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
   return {
     chart: chartOf(hash),
-    print: PRINTS.includes(q.get('print')) ? q.get('print') : 'chain', theta: Array.from({ length: n }, (_, f) => (Number.isFinite(a[f]) ? a[f] : 0)),
+    named: PRINTS.includes(q.get('print')),
+    print: PRINTS.includes(q.get('print')) ? q.get('print') : defaultPrintOf(model), theta: Array.from({ length: n }, (_, f) => (Number.isFinite(a[f]) ? a[f] : 0)),
     eye: (eye.length === 3 || eye.length === 4) && eye.every(Number.isFinite) ? { az: eye[0], el: lim(eye[1], -Math.PI / 2, Math.PI / 2), zoom: lim(eye[2], 0.45, 3.5), roll: eye.length === 4 ? eye[3] : 0 } : { ...EYE0 },
-    g: q.get('g') || '', s: q.get('s') || '', tab: q.get('tab') === 'surface' ? 'surface' : 'pattern',
+    g: q.get('g') || '', s: q.get('s') || '', tabNamed: q.has('tab'), tab: q.has('tab') ? (q.get('tab') === 'surface' ? 'surface' : 'pattern') : defaultTabOf(model),
     dec: q.has('dec') ? q.get('dec') !== '0' : decByDefault(model, !!q.get('s')), info: q.get('info') === '1',
     zip: q.has('zip') && /^\d+$/.test(q.get('zip')) ? Number(q.get('zip')) : null,
   };
@@ -2676,6 +2706,10 @@ function load(model, { keepField = false, look = null } = {}) {
   syncGo();
   sub3Html = ''; statusHtml = ''; statusTone = ''; statusAuto = ''; cutBtnFlash = false; openCut = null;
   feats = featuresOf(m); featAt = new Map(feats.map((x) => [x.key, x])); print.corner = [];
+  // (Zip it up has a button only where it has a step: his note, Fri 4 Dec 2026, "when zip it up has zero steps, I
+  // should just not [show] that button". An address that opens the view on such a surface still opens it.)
+  try { zipSteps = stepCountOf(patchOf(feats)); } catch { zipSteps = 1; }
+  if (zipOpenBtn) zipOpenBtn.hidden = zipSteps === 0;
   // (the weave is told apart by the point features it parts: the cone points and the cusps, by number)
   { const pointy = feats.filter((x) => x.kind === 'cone' || x.kind === 'cusp'); wv.pointAt = new Map(pointy.map((x, j) => [x.i, j])); wv.colors = pointy.map((x) => x.color); wv.W = null; wv.at = null; wv.memo = new Map(); wv.born = new Map(); wv.loose = false; }
   // the commas: as large as the cone points of the surface's default shape leave room for, and then never resized
@@ -2683,13 +2717,20 @@ function load(model, { keepField = false, look = null } = {}) {
   print.size = sizesFor(makeModel(sigOf(m)));
   print.polys = polysFor(m, print.size);
   print.theta = look ? look.theta : new Array(n).fill(0);
-  if (look) print.kind = look.print;
-  if (look) { setMain(look.tab, true); setDecompose(look.dec, true); setInfo(look.info, true); }
+  // (an address: its print, and the print he wants is the one it names, or the chainmail. A surface typed or picked:
+  // the print he wants, but a frieze that print cannot show is put into the commas)
+  if (look) { print.kind = look.print; printWant = look.named ? look.print : 'chain'; }
+  else print.kind = isFrieze(m) && poorOnFrieze(printWant) ? 'commas' : printWant;
+  // (an address: its tab, and of a bad orbifold whose address names none, the Surface, put there by the page)
+  if (look) { setMain(look.tab, true); setDecompose(look.dec, true); setInfo(look.info, true); tabForBad = m.kind === 'B' && !look.tabNamed && look.tab === 'surface'; }
+  // (the page had put a bad orbifold on the Surface: the first surface after it that is not bad, typed or picked,
+  // has the Pattern in front again, unless he turned a tab himself meanwhile)
+  else if (tabForBad && m.kind !== 'B') setMain('pattern', true);
   // When switching surfaces interactively while in Kagome, automatically fall back to regular Weave if clean
   // overlap-free Kagome is impossible on the new surface (explicit URL hashes with print=kagome are still honoured).
   if (print.kind === 'kagome') {
     const ks = evalKagomeStatus(true);
-    if (!look && !ks.ok) print.kind = 'weave';
+    if (!look && !ks.ok) { print.kind = 'weave'; printWant = 'weave'; }
   }
   // (every feature has its cell, the ends of handles too: any surface can be shown in any of the prints)
   listed(print.kind);
@@ -2713,13 +2754,16 @@ function load(model, { keepField = false, look = null } = {}) {
   L = (look && look.g && layoutFrom(viewOf(), look.g, endTokens(m).end)) || build(viewOf()); now3 = L;
   if (look) stage.view = { ...look.eye };
   draw3.first = true;
+  // (the field holds the surface that is up, lit. The full page has no chips since Fri 4 Dec 2026: "Get rid of all the
+  // previous orbifold symbols. Just have a text box". The simplified page keeps its four, and its field is out of
+  // sight: there a chip that is up is the pressed one, and the field is empty.)
   const sig = sigText(m);
   let chip = false;
   for (const b of document.querySelectorAll('.chip')) { const on = b.dataset.sig === sig; b.setAttribute('aria-pressed', String(on)); chip = chip || on; }
   const field = $('custom-in');
-  if (!keepField) field.value = chip ? '' : sig;
+  // (written with the star the page writes everywhere, ∗, as a typed s and the book's own symbols are)
+  if (!keepField) field.value = chip ? '' : sig.replace(/\*/g, '∗');
   field.dataset.on = chip ? '0' : '1';
-  showChip();
   { const pop = $('custom-pop'); pop.hidden = true; pop.textContent = ''; }   // (and its link, if it named a frieze, goes with it)
   buildCards(); $('status').innerHTML = '';
   if (infoOpen) buildInfo();
@@ -2732,9 +2776,8 @@ function load(model, { keepField = false, look = null } = {}) {
   address();
   dirty2 = dirty3 = true; request();
 }
+// (the simplified page's four surfaces; the full page has none of these)
 for (const b of document.querySelectorAll('.chip')) b.addEventListener('click', () => load(makeModel(parseSignature(b.dataset.sig))));
-// (the toy: the row of surfaces slides sideways, and a mouse's wheel, which goes up and down only, slides it too)
-{ const seg = document.querySelector('.ctrl-bar .seg'); if (seg) seg.addEventListener('wheel', (ev) => { if (!toy || ev.ctrlKey || seg.scrollWidth <= seg.clientWidth + 1 || Math.abs(ev.deltaX) >= Math.abs(ev.deltaY)) return; seg.scrollLeft += ev.deltaY * (ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 120 : 1); ev.preventDefault(); }, { passive: false }); }
 // (the toy: a tap on a card that shows only its number opens that card, and chooses nothing)
 $('cards').addEventListener('click', (ev) => {
   const card = toy && ev.target instanceof Element ? ev.target.closest('.card') : null;
@@ -2761,9 +2804,11 @@ function typeInfinity(field) {
 // to select the famous groups ... easy to use on the phone ... select a category and then drill down into finer
 // categories ... If it's not implemented, leave it there and tree still have the entry for the not-implemented
 // ones"; and Fri 4 Dec 2026: "redo the catalog button to get rid of words ... 2 tier rather than 3 tier depth. Top
-// level category should look like a bag/collection of icons ... the list should just be just orbifold symbols").
-// The book at the field's end opens the sheet (famous.js): the kinds as bags, then one bag's groups as keys.
-// Whether a group opens here is asked of the reader above, and one that does is put on the page as a chip's
+// level category should look like a bag/collection of icons ... the list should just be just orbifold symbols";
+// and that noon: "Get rid of all the previous orbifold symbols. Just have a text box, and then the only way to get
+// orbifold is to type into the text box or to click the book icon at the end").
+// The book at the field's end opens the sheet (famous.js): the kinds as bags, then one bag's groups on trays.
+// Whether a group opens here is asked of the reader above, and one that does is put on the page as a typed
 // surface is. The field then says it as the list writes it (ff∞, which the page's own order would write ∞ff).
 const famous = $('famous') && $('famous-key') ? createFamous({ dialog: $('famous'), back: $('famous-back'), close: $('famous-close'), body: $('famous-body'), list: $('famous-list'), at: $('famous-at') }, {
   read: (ascii) => { const r = parseSignature(ascii); return r.orders ? { text: sigTextOf(r) } : { error: r.error || '' }; },
@@ -2774,17 +2819,43 @@ const famous = $('famous') && $('famous-key') ? createFamous({ dialog: $('famous
     const r = parseSignature(e.ascii);
     if (!r.orders) return;
     load(makeModel(r));
-    const field = $('custom-in');
-    if (field.value) field.value = e.sig;
+    $('custom-in').value = e.sig;
+    surfaceForBad();                                                       // (were one of the bad ones a key again)
   },
 }) : null;
 if (famous) $('famous-key').addEventListener('click', () => famous.open());
-$('custom-in').addEventListener('input', (ev) => {
-  typeInfinity(ev.target);
-  const r = parseSignature(ev.target.value), pop = $('custom-pop');
-  if (r.orders) { load(makeModel(r), { keepField: true }); return; }
-  pop.hidden = !r.error; pop.textContent = r.error || '';
-});
+// The field. It holds the surface that is up, lit; what is typed in it is put up as soon as it reads as a surface,
+// and while it does not, the field is not lit and the line under it says why. A field that is entered offers its
+// whole text, so that what is typed next takes its place (a second click puts the caret where it is wanted); Enter
+// leaves it, which puts a phone's keyboard away; and a field left empty says the surface that is up again.
+// A bad orbifold goes to its Surface when the field is left with it, not while it is typed: 237 passes 2 and 23 on
+// its way, both bad, and the page must not flip under the keys.
+{
+  const field = $('custom-in');
+  let fresh = false;                                                       // (entered, and nothing done in it yet)
+  let typed = false;                                                       // (a surface was typed in this visit)
+  const whole = () => { try { field.setSelectionRange(0, field.value.length); } catch { /* a field that has no caret */ } };
+  field.addEventListener('input', () => {
+    fresh = false;
+    typeInfinity(field);
+    const r = parseSignature(field.value), pop = $('custom-pop');
+    if (r.orders) { typed = true; load(makeModel(r), { keepField: true }); return; }
+    field.dataset.on = '0';
+    pop.hidden = !r.error; pop.textContent = r.error || '';
+  });
+  // (the press that enters the field also puts a caret where it points, after the field has the focus, and so undoes
+  // the offer: it is made again once that press has been dealt with, and once more as the button comes up)
+  field.addEventListener('focus', () => { fresh = true; whole(); setTimeout(() => { if (fresh && document.activeElement === field) whole(); }, 0); });
+  field.addEventListener('mouseup', (ev) => { if (!fresh) return; fresh = false; ev.preventDefault(); whole(); });
+  field.addEventListener('keydown', (ev) => { fresh = false; if (ev.key === 'Enter') { ev.preventDefault(); field.blur(); } });
+  field.addEventListener('blur', () => {
+    fresh = false;
+    if (typed) { typed = false; surfaceForBad(); }
+    if (field.value.trim() || !m) return;
+    field.value = sigText(m).replace(/\*/g, '∗'); field.dataset.on = '1';
+    const pop = $('custom-pop'); pop.hidden = true; pop.textContent = '';
+  });
+}
 $('cut').addEventListener('click', cutNow);
 $('startover').addEventListener('click', () => load(makeModel(sigOf(m))));
 $('reset3').addEventListener('click', () => { stage.resetView(); });
@@ -2857,6 +2928,7 @@ function closePrintMenu(restoreFocus = false) {
 /** Another print: the pattern is drawn anew, where it stands. */
 function setPrint(kind) {
   if (!PRINTS.includes(kind)) return;
+  printWant = kind;                                                        // (his own choice: it stays)
   endStreak();
   const wasFluid = print.kind === 'fluid';
   print.kind = kind;
@@ -3078,4 +3150,4 @@ function lodStill(lod = 0, tier = 0, motion = null) {
 // (state().settling: the pattern's names are still to come up. A pattern out of sight is not drawn since 3 Dec 2026
 // (the frame loop passes it over), so its names would be "to come" for as long as the Surface is in front: only a
 // pattern that is shown can be settling. tools/check.mjs waits on this, and hung on a phone with the Surface in front.)
-window.fn = { proto: protoStats, kagome: () => (print.kind === 'kagome' && wv.picked ? wv.picked.map((p) => ({ color: p.color, classes: p.classes.map((c) => ({ ...c })) })) : null), kagomePile: () => (print.kind === 'kagome' && wv.pile ? wv.pile.map((g) => ({ color: g.color, over: g.over.slice() })) : null), kagomeStatus: () => ({ ...evalKagomeStatus(true) }), lodStill, famous: famous ? { open: () => famous.open(), close: () => famous.close(), back: () => famous.back(), go: (c, s) => famous.go(c, s), state: () => famous.state(), tree: () => { const t = famous.tree(); return { n: t.n, live: t.live, cats: t.cats.map((c) => ({ id: c.id, n: c.n, live: c.live, subs: c.subs.map((s) => ({ id: s.id, n: s.n, live: s.live })) })), entries: t.entries.map((e) => ({ id: e.id, sig: e.sig, ascii: e.ascii, live: e.live, text: e.text, cat: e.cat, sub: e.sub })) }; } } : null, zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: (wv.W.classes || []).map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })), bands: (wv.W.bands || []).length } : null), state: () => { const ks = evalKagomeStatus(true); return { sig: sigText(m), kind: m.kind, chart: chartKind, uhpAngle, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!play || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), listed: printMenuEl ? printOpts().map((b) => b.dataset.print) : printEl ? [...printEl.options].map((o) => o.value) : [], kagomeOk: !!ks.ok, kagomeReason: ks.reason || null, fluidMode, fluidActive: fluidGL.isActive(), main: mainTab, dec: decomposing, info: infoOpen, toy, notes: notesUp(), open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(), dark: isDark(), settling: shown2() && disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }; }, motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()), lod: () => ({ ...protoStats, culledTrailing: protoStats.culledTrailing, reuseRatio: protoStats.reuseRatio, frames: protoStats.frames, reusedTiles: protoStats.reusedTiles, addedTiles: protoStats.addedTiles, evictedTiles: protoStats.evictedTiles, fullRebuilds: protoStats.fullRebuilds }) }, latency: { get: () => latencyMeter.stats(), reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); } }, sync: { get: () => ({ ...syncMon.stats(), ahead: framesAhead(), probe: syncProbeOn, canSee: !!syncProbe, mark: syncMark(syncMon.stats(), performance.now()) }), reset: () => { syncMon.reset(); syncSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); }, set: (cfg = {}) => { let changed = false; if (cfg.ahead !== undefined) { setFramesAhead(!!cfg.ahead); changed = true; } if (cfg.probe !== undefined) { syncProbeOn = !!cfg.probe; if (syncProbe) syncProbe.set(syncProbeOn); changed = true; } if (changed) { syncMon.reset(); syncSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); } return { ahead: framesAhead(), probe: syncProbeOn, canSee: !!syncProbe }; } }, choose: (k) => choose(k), setChart, setPrint, setFluidMode, fluid: () => fluidGL.stats(), fluidBurst, paintView: () => disc.paintView(), setMain, setDecompose, setInfo, setToy: (on, keep = false) => setToy(on, { keep }), describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), marks: () => disc.marks(), commaStats: () => disc.commaStats(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), play: () => (play ? { kind: play.kind, done: play.done, total: play.total || 0, back: !!play.back, len: play.len || 0 } : null), playable: (x, y) => { const at = disc.toPoint(x, y), h = at ? playable(at.p, disc.unitAt(at.p)) : null; return h ? { kind: h.kind, total: h.total, swing: h.swing, d: h.d } : null; }, goOn: (on, until) => goOn(on, until), goLine: () => { const l = goLine(); return l ? { len: l.len, F: l.F || null, t: l.t || null, axis: l.axis || null } : null; }, gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };
+window.fn = { proto: protoStats, kagome: () => (print.kind === 'kagome' && wv.picked ? wv.picked.map((p) => ({ color: p.color, classes: p.classes.map((c) => ({ ...c })) })) : null), kagomePile: () => (print.kind === 'kagome' && wv.pile ? wv.pile.map((g) => ({ color: g.color, over: g.over.slice() })) : null), kagomeStatus: () => ({ ...evalKagomeStatus(true) }), lodStill, famous: famous ? { open: () => famous.open(), close: () => famous.close(), back: () => famous.back(), go: (c, s) => famous.go(c, s), state: () => famous.state(), tree: () => { const t = famous.tree(); return { n: t.n, live: t.live, cats: t.cats.map((c) => ({ id: c.id, n: c.n, live: c.live, subs: c.subs.map((s) => ({ id: s.id, n: s.n, live: s.live })) })), entries: t.entries.map((e) => ({ id: e.id, sig: e.sig, ascii: e.ascii, live: e.live, text: e.text, cat: e.cat, sub: e.sub })) }; } } : null, zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: (wv.W.classes || []).map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })), bands: (wv.W.bands || []).length } : null), state: () => { const ks = evalKagomeStatus(true); return { sig: sigText(m), kind: m.kind, chart: chartKind, uhpAngle, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!play || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, zipSteps, prints: PRINTS.slice(), listed: printMenuEl ? printOpts().map((b) => b.dataset.print) : printEl ? [...printEl.options].map((o) => o.value) : [], kagomeOk: !!ks.ok, kagomeReason: ks.reason || null, fluidMode, fluidActive: fluidGL.isActive(), main: mainTab, dec: decomposing, info: infoOpen, toy, notes: notesUp(), open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(), dark: isDark(), settling: shown2() && disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }; }, motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()), lod: () => ({ ...protoStats, culledTrailing: protoStats.culledTrailing, reuseRatio: protoStats.reuseRatio, frames: protoStats.frames, reusedTiles: protoStats.reusedTiles, addedTiles: protoStats.addedTiles, evictedTiles: protoStats.evictedTiles, fullRebuilds: protoStats.fullRebuilds }) }, latency: { get: () => latencyMeter.stats(), reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); } }, sync: { get: () => ({ ...syncMon.stats(), ahead: framesAhead(), probe: syncProbeOn, canSee: !!syncProbe, mark: syncMark(syncMon.stats(), performance.now()) }), reset: () => { syncMon.reset(); syncSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); }, set: (cfg = {}) => { let changed = false; if (cfg.ahead !== undefined) { setFramesAhead(!!cfg.ahead); changed = true; } if (cfg.probe !== undefined) { syncProbeOn = !!cfg.probe; if (syncProbe) syncProbe.set(syncProbeOn); changed = true; } if (changed) { syncMon.reset(); syncSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); } return { ahead: framesAhead(), probe: syncProbeOn, canSee: !!syncProbe }; } }, choose: (k) => choose(k), setChart, setPrint, setFluidMode, fluid: () => fluidGL.stats(), fluidBurst, paintView: () => disc.paintView(), setMain, setDecompose, setInfo, setToy: (on, keep = false) => setToy(on, { keep }), describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), marks: () => disc.marks(), commaStats: () => disc.commaStats(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), play: () => (play ? { kind: play.kind, done: play.done, total: play.total || 0, back: !!play.back, len: play.len || 0 } : null), playable: (x, y) => { const at = disc.toPoint(x, y), h = at ? playable(at.p, disc.unitAt(at.p)) : null; return h ? { kind: h.kind, total: h.total, swing: h.swing, d: h.d } : null; }, goOn: (on, until) => goOn(on, until), goLine: () => { const l = goLine(); return l ? { len: l.len, F: l.F || null, t: l.t || null, axis: l.axis || null } : null; }, gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };

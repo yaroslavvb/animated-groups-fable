@@ -7,9 +7,14 @@
 // And the sheet as it is since his ask of Fri 4 Dec 2026 ("redo the catalog button to get rid of words. The
 // "categories" should be larger (need 2 tier rather than 3 tier depth). Top level category should look like a
 // bag/collection of icons ... the list should just be just orbifold symbols, arranged in a pleasing manner. Both
-// choices should be two-dimensional"): what a bag shows of its kind, how a kind's keys are laid in rows, how large
-// a symbol's letters are, that the boards fit their room, and that what is filled can be read. (The sheet itself, in
-// a browser, is in tools/check.mjs, "the famous ones".)
+// choices should be two-dimensional"), and of that noon ("clicking on any of the icons with the orbifold symbol should
+// just select that symbol. Then clicking on the icon in the center will open up the category with more choices ... If
+// there are no more groups, then maybe have the symbol a little bit grayed out ... inside each group, have a more
+// visually appealing layout ... look up more about the properties of those groups and then visually arrange them
+// separately ... I want a better selector for the second stage"): what a bag shows of its kind and whether its sign
+// opens it, the trays an open bag sorts its groups on and the rules they keep, how the trays are laid in a room, how
+// large a symbol's letters are, and that what is filled can be read. (The sheet itself, in a browser, is in
+// tools/check.mjs, "the famous ones".)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -18,8 +23,9 @@ import { parseSignature, sigTextOf as canonicalSigTextOf, sigTokenOf, classifySi
 import { FAMOUS } from '../src/famous-data.js';
 import {
   famousTree, sigTextOf, WHY, SHOWCASE, TWO_FEATURES,
-  LOOKS, FAMILY_TURN, lookOf, SIGNS, luminance, deepOf, fillOf,
-  sigWidth, widthClass, PEEK_WIDE, peekOf, CELLS, rowsOf, GAP, bagLayout, keyLayout,
+  LOOKS, FAMILY_TURN, TRAY_TURN, lookOf, SIGNS, luminance, deepOf, fillOf,
+  sigWidth, widthClass, PEEK_WIDE, peekOf, hasMore, CELLS, GAP, BAG_MIN, BAG_MAX, rowsOf, bagLayout,
+  BOARDS, TRAY_WIDE, traysOf, TRAY, trayLayout,
 } from '../src/famous.js';
 import { SOURCE, TARGET, render, whyOf, EXCLUDED_CATEGORIES } from '../tools/build-famous.mjs';
 
@@ -320,26 +326,119 @@ test('a bag is three by three: its sign in the middle, its symbols round it, wha
   for (let c = 0; c <= 8; c++) assert.match(css, new RegExp(`\\.famous-bag > \\[data-cell="${c}"\\] \\{ grid-area: ${Math.floor(c / 3) + 1} / ${(c % 3) + 1}; \\}`), `cell ${c}`);
 });
 
-test('the keys of a family are laid in rows as even as they can be, a longer one first', () => {
-  assert.deepEqual(rowsOf(9, 5), [5, 4]);
-  assert.deepEqual(rowsOf(6, 5), [3, 3], 'and not 5 and 1');
-  assert.deepEqual(rowsOf(8, 5), [4, 4]);
-  assert.deepEqual(rowsOf(7, 5), [4, 3]);
-  assert.deepEqual(rowsOf(5, 5), [5]);
-  assert.deepEqual(rowsOf(13, 5), [5, 4, 4]);
-  assert.deepEqual(rowsOf(1, 5), [1]);
-  assert.deepEqual(rowsOf(0, 5), []);
-  assert.deepEqual(rowsOf(4, 0), []);
-  for (let cols = 1; cols <= 8; cols++) {
-    for (let n = 1; n <= 40; n++) {
-      const rows = rowsOf(n, cols), what = `${n} in rows of ${cols}: ${rows}`;
-      assert.equal(rows.reduce((a, b) => a + b, 0), n, what);
-      assert.equal(rows.length, Math.ceil(n / cols), what + ': as few rows as hold them');
-      assert.ok(rows.every((r) => r >= 1 && r <= cols), what);
-      assert.ok(Math.max(...rows) - Math.min(...rows) <= 1, what + ': no row two shorter than another');
-      assert.deepEqual(rows, [...rows].sort((a, b) => b - a), what + ': a longer row first');
+test('a bag\'s sign opens it where it holds more than it shows: six kinds open, the friezes show all seven', () => {
+  assert.deepEqual(tree.cats.map((c) => [c.id, hasMore(c)]), [
+    ['spherical', true], ['friezes', false], ['wallpapers', true], ['hyperbolic-triangles', true],
+    ['modular-cusped', true], ['funnels-schottky', true], ['surfaces-moduli', true],
+  ]);
+  for (const c of tree.cats) assert.equal(hasMore(c), c.n > 8, c.id);
+  const kind = (n) => ({ n, subs: [{ id: 'f', entries: Array.from({ length: n }, (_, i) => ({ id: 'e' + i, sig: String(2 + i) })) }] });
+  assert.equal(hasMore(kind(8)), false, 'eight are all in the bag');
+  assert.equal(hasMore(kind(9)), true);
+  assert.equal(hasMore(kind(0)), false);
+  assert.equal(hasMore(kind(5), 4), true, 'a bag that shows four');
+});
+
+/** Has the group a mirror? (Its symbol has a star.) */
+const mirrored = (e) => /[∗*]/.test(e.sig);
+
+test('an open bag is trays: every group of its kind on one of them, once, under a sign of the tray\'s own', () => {
+  const open = tree.cats.filter((c) => hasMore(c));
+  assert.deepEqual(Object.keys(BOARDS).sort(), open.map((c) => c.id).sort(), 'a board for every kind that opens, and for no other');
+  for (const c of open) {
+    const trays = traysOf(c), on = trays.flatMap((t) => t.lines.flat().filter(Boolean));
+    assert.deepEqual(on.map((e) => e.id).sort(), c.entries.map((e) => e.id).sort(), c.id + ': every group, once');
+    assert.ok(trays.length >= 3 && trays.length <= 7, `${c.id}: ${trays.length} trays`);
+    assert.deepEqual(trays.map((t) => t.id), BOARDS[c.id].map((t) => t.id), c.id + ': the table\'s trays, in its order, and none made up');
+    assert.equal(new Set(trays.map((t) => t.id)).size, trays.length, c.id + ': no tray twice');
+    assert.equal(new Set(trays.map((t) => t.sign)).size, trays.length, c.id + ': no sign twice on a board');
+    for (const t of trays) {
+      const what = `${c.id}/${t.id}`;
+      assert.ok(SIGNS[t.sign] && t.sign !== 'dots', what + ': its sign ' + t.sign);
+      assert.ok(t.says && !/\.$/.test(t.says), what + ': a name for a screen reader');
+      assert.ok(t.lines.length === 1 || t.lines.length === 2, what + ': one line or two');
+      assert.equal(t.cols, Math.max(...t.lines.map((l) => l.length)), what);
+      assert.ok(t.cols >= 1 && t.cols <= TRAY_WIDE, what + `: ${t.cols} keys in a line`);
+      assert.equal(t.n, t.lines.flat().filter(Boolean).length, what);
+      for (const l of t.lines) assert.ok(l.some(Boolean), what + ': an empty line');
+      // (no column of a tray is all empty places: a tray is no wider than its keys)
+      for (let col = 0; col < t.cols; col++) assert.ok(t.lines.some((l) => l[col]), what + `: nothing in column ${col + 1}`);
     }
   }
+  // (the kinds whose bags show all they have are never opened; asked all the same, they come as plain trays)
+  for (const c of tree.cats.filter((x) => !hasMore(x))) {
+    const trays = traysOf(c);
+    assert.deepEqual(trays.map((t) => t.id), c.subs.map((x) => 'more-' + x.id), c.id);
+    assert.deepEqual(trays.flatMap((t) => t.lines.flat()).map((e) => e.id), c.entries.map((e) => e.id), c.id);
+  }
+});
+
+test('the rules of a tray: mirrors in the upper line, a group over its own rotations, a solid or a turn or a polygon to a tray', () => {
+  for (const c of tree.cats.filter((x) => hasMore(x))) {
+    const trays = traysOf(c);
+    for (const t of trays) {
+      const what = `${c.id}/${t.id}`;
+      if (t.lines.length === 2) {
+        for (const e of t.lines[0].filter(Boolean)) assert.ok(mirrored(e), `${what}: ${e.sig} has no mirror, and stands in the upper line`);
+        for (const e of t.lines[1].filter(Boolean)) assert.ok(!mirrored(e), `${what}: ${e.sig} has a mirror, and stands in the lower line`);
+      } else {
+        const all = t.lines[0].filter(Boolean);
+        assert.ok(all.every(mirrored) || !all.some(mirrored), what + ': a line of both');
+        assert.equal(t.at, all.every(mirrored) ? 'top' : 'bottom', what + ': beside a taller tray, level with the line its groups belong to');
+      }
+    }
+    // (∗S stands straight over S wherever the kind has both: a group over its rotations)
+    const place = new Map();
+    trays.forEach((t) => t.lines.forEach((l, li) => l.forEach((e, ci) => { if (e) place.set(e.sig, { tray: t.id, line: li, col: ci, lines: t.lines.length }); })));
+    let pairs = 0;
+    for (const e of c.entries) {
+      const over = place.get('∗' + e.sig);
+      if (!over) continue;
+      const mine = place.get(e.sig);
+      pairs++;
+      assert.deepEqual([over.tray, over.col, over.line, mine.line], [mine.tray, mine.col, 0, 1], `${c.id}: ∗${e.sig} is not straight over ${e.sig}`);
+    }
+    assert.ok(pairs >= (c.id === 'funnels-schottky' ? 0 : 1), c.id + ': no such pair');
+  }
+  const trayOf = (cat, sig) => { const c = tree.cats.find((x) => x.id === cat); const t = traysOf(c).find((x) => x.lines.flat().some((e) => e && e.sig === sig)); assert.ok(t, `${cat}: ${sig} is on no tray`); return t.id; };
+  // The spheres, by their solid (3∗2, the pyritohedral group, has the tetrahedron's rotations).
+  for (const [sig, tray] of [['∗532', 'icosahedron'], ['532', 'icosahedron'], ['∗432', 'cube'], ['432', 'cube'], ['∗332', 'tetrahedron'], ['332', 'tetrahedron'], ['3∗2', 'tetrahedron'], ['∗225', 'prisms'], ['∗222', 'prisms'], ['222', 'prisms'], ['2∗2', 'prisms'], ['∗', 'plain'], ['×', 'plain'], ['1', 'plain']]) assert.equal(trayOf('spherical', sig), tray, sig);
+  // The wallpapers, by their highest turn: the first digit above 1 that the symbol has is that turn (6, 4, 3, 2), and a symbol with no digit has none.
+  const turnOf = (sig) => { const d = [...sig].filter((ch) => /[2-9]/.test(ch)).map(Number); return d.length ? Math.max(...d) : 1; };
+  const wall = tree.cats.find((c) => c.id === 'wallpapers');
+  for (const e of wall.entries) assert.equal(trayOf('wallpapers', e.sig), { 6: 'sixth', 4: 'quarter', 3: 'third', 2: 'half', 1: 'none' }[turnOf(e.sig)], e.sig);
+  // The hyperbolic triangles, by the tiling by regular polygons they belong to. n∗m is in ∗n(2m)2 at index 2, so 3∗4
+  // goes with ∗238 and 4∗3 with ∗642; 433 is the rotations of 3∗4.
+  for (const [sig, tray] of [['∗237', 'heptagons'], ['237', 'heptagons'], ['∗238', 'octagons'], ['238', 'octagons'], ['3∗4', 'octagons'], ['433', 'octagons'], ['∗239', 'enneagons'], ['2,3,13', 'thirteen'], ['2,3,30', 'thirty'], ['∗245', 'pentagons'], ['∗452', 'pentagons'], ['∗552', 'pentagons'], ['245', 'pentagons'], ['∗642', 'hexagons'], ['4∗3', 'hexagons'], ['2∗32', 'hexagons'], ['∗3333', 'hexagons']]) assert.equal(trayOf('hyperbolic-triangles', sig), tray, sig);
+  // The cusped ones: the Hecke groups 2 q ∞ on one tray, in the order of q.
+  const hecke = traysOf(tree.cats.find((c) => c.id === 'modular-cusped')).find((t) => t.id === 'hecke');
+  assert.deepEqual(hecke.lines[1].map((e) => e.sig), ['23∞', '24∞', '25∞', '26∞']);
+  // The funnels, by what else the surface has; the closed surfaces likewise.
+  for (const [sig, tray] of [['ff', 'funnels'], ['fff', 'funnels'], ['ffff', 'funnels'], ['∗∗∗', 'funnels'], ['∗|∗|∗', 'funnels'], ['ff∞', 'cusps'], ['f∞∞', 'cusps'], ['22f', 'cones'], ['23f', 'cones'], ['222f', 'cones'], ['2f∗', 'cones'], ['of', 'handles'], ['oof', 'handles']]) assert.equal(trayOf('funnels-schottky', sig), tray, sig);
+  for (const [sig, tray] of [['oo', 'handles'], ['ooo', 'handles'], ['oooo', 'handles'], ['ooooooo', 'handles'], ['2223', 'pillows'], ['3333', 'pillows'], ['22222', 'pillows'], ['222222', 'pillows'], ['∗22222', 'pillows'], ['o2', 'coned'], ['o33', 'coned'], ['23×', 'crossed'], ['333×', 'crossed'], ['×××', 'crossed'], ['∗3∗', 'crossed'], ['333∗', 'crossed']]) assert.equal(trayOf('surfaces-moduli', sig), tray, sig);
+  // (∗|∗|∗ stands over fff, which is two of it)
+  const funnels = traysOf(tree.cats.find((c) => c.id === 'funnels-schottky')).find((t) => t.id === 'funnels');
+  assert.equal(funnels.lines[0].findIndex((e) => e && e.sig === '∗|∗|∗'), funnels.lines[1].findIndex((e) => e && e.sig === 'fff'));
+});
+
+test('a list that grows, or loses a group, still has every group on a tray', () => {
+  const E = (id, sig = id) => ({ id, sig });
+  // (a kind the table does not know: a family of the list to a tray, in lines of four, under the plain sign)
+  const made = traysOf({ id: 'a-kind-of-next-year', entries: [], subs: [{ id: 'a', title: 'A', entries: ['2', '3', '4', '5', '6'].map((x) => E(x)) }, { id: 'b', title: 'B', entries: [E('7')] }] });
+  assert.deepEqual(made.map((t) => [t.id, t.sign, t.says, t.cols, t.n, t.lines.map((l) => l.map((e) => e.sig).join(' '))]), [
+    ['more-a', 'dots', 'A', 4, 5, ['2 3 4 5', '6']], ['more-b', 'dots', 'B', 1, 1, ['7']],
+  ]);
+  // (a kind the table knows, with a group it does not: the table's trays, then that group on a tray of its family)
+  const sph = tree.cats.find((c) => c.id === 'spherical'), extra = E('star-226', '∗226');
+  const grown = traysOf({ ...sph, entries: [...sph.entries, extra], subs: sph.subs.map((x, i) => (i ? x : { ...x, entries: [...x.entries, extra] })) });
+  assert.deepEqual(grown.map((t) => t.id), [...BOARDS.spherical.map((t) => t.id), 'more-' + sph.subs[0].id]);
+  assert.deepEqual(grown[grown.length - 1].lines, [[extra]]);
+  // (a group the list has dropped leaves its place; a line with nothing left goes, and so does a tray)
+  const less = (drop) => traysOf({ ...sph, entries: sph.entries.filter((e) => !drop.includes(e.sig)), subs: sph.subs.map((x) => ({ ...x, entries: x.entries.filter((e) => !drop.includes(e.sig)) })) });
+  const noIco = less(['∗532']).find((t) => t.id === 'icosahedron');
+  assert.deepEqual(noIco.lines.map((l) => l.map((e) => (e ? e.sig : '')).join(' ')), ['532']);
+  assert.ok(!less(['∗532', '532']).some((t) => t.id === 'icosahedron'), 'a tray with no group left');
+  assert.deepEqual(traysOf({ id: 'spherical', entries: [], subs: [] }), []);
 });
 
 test('a symbol\'s width decides how large its letters are, and every symbol of the list has letters to fit a key', () => {
@@ -380,48 +479,84 @@ test('a symbol\'s width decides how large its letters are, and every symbol of t
   for (const k of [4, 5, 6, 7, 8]) assert.ok(part[k] < part[k - 1], `class ${k} has smaller letters than class ${k - 1}`);
 });
 
-test('the boards fit their room: two bags a row on a phone, four where it is wide, in centered rows; five to seven keys a row', () => {
+/** How wide a row of trays is, and how tall the rows of a layout are, by the measures page.css draws them with. */
+const rowWide = (trays, row, key) => row.trays.reduce((a, i) => a + trays[i].cols * key + (trays[i].cols - 1) * TRAY.gap + 2 * TRAY.pad, 0) + TRAY.between * (row.trays.length - 1);
+const rowsTall = (L, key) => L.rows.reduce((a, row) => a + TRAY.lift + TRAY.head + row.lines * key + (row.lines - 1) * TRAY.gap + TRAY.foot, 0) + TRAY.between * (L.rows.length - 1);
+
+test('the boards fit their room: two bags a row on a phone, four where it is wide, each row in the middle; the trays in rows that let a key be largest', () => {
   assert.deepEqual(bagLayout(332, 560), { cols: 2, rows: 4, lines: [2, 2, 2, 1], bagW: 160, bagH: 131, mini: 12.5 });
-  assert.deepEqual(bagLayout(672, 376), { cols: 4, rows: 2, lines: [4, 3], bagW: 159, bagH: 156, mini: 12.4 });
+  assert.deepEqual(bagLayout(672, 376), { cols: 4, rows: 2, lines: [4, 3], bagW: 159, bagH: 168, mini: 12.4 });
   assert.deepEqual(bagLayout(700, 280), { cols: 4, rows: 2, lines: [4, 3], bagW: 166, bagH: 134, mini: 12.9 });
-  assert.deepEqual(keyLayout(332, 560, [4, 4, 5, 4]), { cols: 5, lines: [[4], [4], [5], [4]], key: 60 });
-  assert.deepEqual(keyLayout(332, 560, [9, 8]), { cols: 5, lines: [[5, 4], [4, 4]], key: 60 });
-  assert.equal(keyLayout(700, 280, [4, 4, 5, 4]).key, 58, 'smaller keys where the rows would not fit the height');
-  assert.equal(keyLayout(672, 376, [7, 7]).cols, 7);
-  assert.equal(keyLayout(500, 600, [7, 7]).cols, 6);
-  // (page.css has the same gaps)
+  assert.deepEqual(bagLayout(420, 648), { cols: 2, rows: 4, lines: [2, 2, 2, 1], bagW: 204, bagH: 153, mini: 15 });
+  assert.deepEqual([rowsOf(7, 4), rowsOf(7, 2), rowsOf(8, 4), rowsOf(0, 4)], [[4, 3], [2, 2, 2, 1], [4, 4], []]);
+  assert.deepEqual(GAP, { bag: 12 });
+  assert.deepEqual([BAG_MIN, BAG_MAX], [118, 168]);
+  assert.deepEqual(bagLayout(332, 376), { cols: 2, rows: 4, lines: [2, 2, 2, 1], bagW: 160, bagH: 118, mini: 12.5 }, 'a room too low: the bags keep their least height, and the board scrolls');
+  // (a symbol in a bag is a key a third of what the bag's edge, 9 px at each side, and its two gaps of 4 px leave)
+  assert.match(css, /\.famous-bag \{[^}]*gap: 4px;[^}]*padding: 9px;/);
+  assert.ok((BAG_MIN - 2 * 9 - 2 * 4) / 3 >= 30, 'a symbol in the lowest bag is 30 px tall or more');
+  assert.deepEqual(TRAY, { gap: 6, pad: 9, head: 28, lift: 18, foot: 9, between: 10, min: 44, max: 68 });
+  // (page.css has the same measures)
   assert.match(css, /\.famous-board\[data-level="0"\] \{[^}]*gap: 12px; \}/);
-  assert.match(css, /\.famous-bag-row \{[^}]*gap: 12px;[^}]*\}/);
-  assert.match(css, /\.famous-board\[data-level="1"\] \{[^}]*gap: 16px; \}/);
-  assert.match(css, /\.famous-line \{[^}]*gap: 8px; \}/);
-  assert.match(css, /\.famous-fam \{[^}]*gap: 8px; \}/);
-  assert.deepEqual(GAP, { key: 8, family: 16, bag: 12 });
+  assert.match(css, /\.famous-bag-row \{[^}]*justify-content: center; gap: 12px;[^}]*\}/, 'a row of bags stands in the middle');
+  assert.match(css, /\.famous-board\[data-level="1"\] \{[^}]*gap: 10px; \}/, 'between two rows of trays');
+  assert.match(css, /\.famous-row \{[^}]*gap: 10px; padding-top: 18px; \}/, 'between two trays, and the room over a row for the signs');
+  assert.match(css, /\.famous-tray \{[^}]*grid-template-columns: repeat\(var\(--tc, 1\), var\(--tile, 60px\)\); grid-template-rows: repeat\(var\(--tl, 1\), var\(--tile, 60px\)\); gap: 6px; padding: 28px 9px 9px;/);
+  assert.match(css, /\.famous-mark \{[^}]*top: -18px; width: 38px; height: 38px; margin-left: -19px;/, 'a tray\'s sign stands 18 px out over it');
+  assert.match(css, /\.famous-tray\[data-at="bottom"\] \{ align-self: flex-end; \}/);
+  assert.ok(!/\.famous-(fam|line)\b/.test(css), 'the rows of keys are gone from page.css');
+  const by = (id) => traysOf(tree.cats.find((c) => c.id === id));
+  const cut = (L) => L.rows.map((row) => row.trays.join('+') + '/' + row.lines);
+  // (a sheet on a phone 448 px wide; on a desk; on a small phone)
+  assert.deepEqual([trayLayout(420, 648, by('spherical')).key, cut(trayLayout(420, 648, by('spherical')))], [68, ['0+1+2/2', '3+4/2']]);
+  assert.deepEqual([trayLayout(420, 648, by('wallpapers')).key, cut(trayLayout(420, 648, by('wallpapers')))], [68, ['0+1/2', '2/2', '3+4/2']]);
+  assert.deepEqual([trayLayout(420, 648, by('hyperbolic-triangles')).key, cut(trayLayout(420, 648, by('hyperbolic-triangles')))], [66, ['0+1+2/2', '3+4+5/2', '6/1']]);
+  assert.deepEqual([trayLayout(672, 376, by('hyperbolic-triangles')).key, cut(trayLayout(672, 376, by('hyperbolic-triangles')))], [61, ['0+1+2+3+4/2', '5+6/2']]);
+  assert.deepEqual([trayLayout(672, 376, by('funnels-schottky')).key, cut(trayLayout(672, 376, by('funnels-schottky')))], [68, ['0+1+2/2', '3/1']]);
+  assert.deepEqual([trayLayout(332, 480, by('modular-cusped')).key, cut(trayLayout(332, 480, by('modular-cusped')))], [46, ['0/2', '1/2', '2/2']]);
+  assert.deepEqual(trayLayout(500, 500, []), { key: 68, rows: [], fits: true });
   const rooms = [];
   for (let w = 292; w <= 700; w += 17) for (let h = 240; h <= 760; h += 26) rooms.push([w, h]);
   for (const [w, h] of rooms) {
     const B = bagLayout(w, h), what = `the bags in a room of ${w} by ${h}: ${JSON.stringify(B)}`;
     assert.equal(B.cols, w >= 540 ? 4 : 2, what);
     assert.equal(B.lines.reduce((a, b) => a + b, 0), 7, what);
+    assert.equal(B.lines.length, B.rows, what);
     assert.ok(B.bagW * B.cols + GAP.bag * (B.cols - 1) <= w, what);
-    assert.ok(B.bagH >= 92 && B.bagH <= 156 && B.mini >= 10.5 && B.mini <= 15, what);
+    assert.ok(B.bagH >= BAG_MIN && B.bagH <= BAG_MAX && B.mini >= 10.5 && B.mini <= 15, what);
     const tall = B.rows * B.bagH + GAP.bag * (B.rows - 1);
-    if (h >= B.rows * 92 + GAP.bag * (B.rows - 1)) assert.ok(tall <= h, what + ': the board is taller than its room');
-    for (const c of tree.cats) {
-      const fams = c.subs.map((s) => s.n), K = keyLayout(w, h, fams), say = `${c.id} in a room of ${w} by ${h}: ${JSON.stringify(K)}`;
-      assert.equal(K.cols, w >= 560 ? 7 : w >= 470 ? 6 : 5, say);
-      assert.deepEqual(K.lines, fams.map((n) => rowsOf(n, K.cols)), say);
-      assert.ok(K.key >= 48 && K.key <= 78 && Number.isInteger(K.key), say);
-      const widest = Math.max(...K.lines.flat()), rows = K.lines.flat().length;
-      assert.ok(widest * K.key + GAP.key * (widest - 1) <= w, say + ': a row is wider than its room');
-      const high = (key) => rows * key + GAP.key * (rows - K.lines.length) + GAP.family * (K.lines.length - 1);
-      if (high(48) <= h) assert.ok(high(K.key) <= h, say + `: the keys are ${high(K.key)} px tall`);
+    if (h >= B.rows * BAG_MIN + GAP.bag * (B.rows - 1)) assert.ok(tall <= h, what + ': the board is taller than its room');
+    for (const c of tree.cats.filter((x) => hasMore(x))) {
+      const trays = traysOf(c), L = trayLayout(w, h, trays), say = `${c.id} in a room of ${w} by ${h}: ${JSON.stringify(L)}`;
+      // (the trays keep their order, each in one row; a row is as many lines tall as its tallest tray)
+      assert.deepEqual(L.rows.flatMap((row) => row.trays), trays.map((_, i) => i), say);
+      for (const row of L.rows) assert.equal(row.lines, Math.max(...row.trays.map((i) => trays[i].lines.length)), say);
+      assert.ok(Number.isInteger(L.key) && L.key >= TRAY.min && L.key <= TRAY.max, say);
+      // (no row is wider than the room, whether the board fits or scrolls)
+      for (const row of L.rows) assert.ok(rowWide(trays, row, L.key) <= w, say + ': a row is wider than its room');
+      if (L.fits) {
+        assert.ok(rowsTall(L, L.key) <= h, say + `: the rows are ${rowsTall(L, L.key)} px tall`);
+        // (and the keys are as large as this cut lets them be: a pixel more and a row would leave the room)
+        if (L.key < TRAY.max) assert.ok(rowsTall(L, L.key + 1) > h || L.rows.some((row) => rowWide(trays, row, L.key + 1) > w), say + ': the keys could be larger');
+        // (no worse than the two plainest cuts: a tray to a row, and all in one row)
+        for (const rows of [trays.map((t, i) => ({ trays: [i], lines: t.lines.length })), [{ trays: trays.map((_, i) => i), lines: Math.max(...trays.map((t) => t.lines.length)) }]]) {
+          const P = { rows };
+          let k = TRAY.max;
+          while (k >= TRAY.min && (rowsTall(P, k) > h || rows.some((row) => rowWide(trays, row, k) > w))) k--;
+          assert.ok(L.key >= k, say + `: ${rows.length} rows would let a key be ${k}`);
+        }
+      } else {
+        assert.equal(L.key, TRAY.min, say);
+        // (it scrolls only where it must: no cut of these trays has keys of TRAY.min in this room; tried on the plainest two)
+        assert.ok(rowsTall({ rows: trays.map((t) => ({ trays: [0], lines: t.lines.length })) }, TRAY.min) > h, say + ': a tray to a row would fit');
+      }
     }
   }
-  // (on the phones he holds, every kind's keys are in sight at once, with nothing to scroll: a room of 332 by 480
+  // (on the phones he holds, every kind's trays are in sight at once, with nothing to scroll: a room of 332 by 480
   //  is a sheet on a screen 360 px wide and 620 px tall)
-  for (const c of tree.cats) {
-    const K = keyLayout(332, 480, c.subs.map((s) => s.n)), rows = K.lines.flat().length;
-    assert.ok(rows * K.key + GAP.key * (rows - K.lines.length) + GAP.family * (K.lines.length - 1) <= 480, c.id);
+  for (const c of tree.cats.filter((x) => hasMore(x))) {
+    const L = trayLayout(332, 480, traysOf(c));
+    assert.ok(L.fits && L.key >= 46, `${c.id}: ${JSON.stringify(L)}`);
   }
 });
 
@@ -444,9 +579,13 @@ test('what is filled can be read: white on a fill as deep as its hue needs, dark
   const up = css.split('(var(--on-l, 40%) + 5%)').length - 1, down = css.split('(var(--on-l, 40%) - 5%)').length - 1;
   assert.ok(up >= 4 && up === down, `the fills go as far above --on-l as below it (${up} above, ${down} below)`);
   assert.ok(!/var\(--on-l, 40%\) [+-] (?!5%|16%)\d/.test(css), 'a fill with another step than 5 % (or the low edge\'s 16 %)');
-  for (const c of FAMOUS.categories) {
-    c.subs.forEach((s, k) => {
-      const hue = lookOf(c.id).hue + FAMILY_TURN * Math.min(3, k), f = fillOf(hue), what = `${c.id}, family ${k} (hue ${hue}, filled at ${f.light} %)`;
+  // (a family turns its kind's hue in a bag, a tray on an open board: every hue that is filled is tried)
+  assert.equal(TRAY_TURN, FAMILY_TURN * 3, 'the last tray is turned as far as a fourth family');
+  for (const c of tree.cats) {
+    const n = hasMore(c) ? traysOf(c).length : 0;
+    const turns = new Set([...c.subs.map((_, k) => FAMILY_TURN * Math.min(3, k)), ...Array.from({ length: n }, (_, i) => Math.round((TRAY_TURN / Math.max(1, n - 1)) * i))]);
+    [...turns].forEach((turn) => {
+      const hue = lookOf(c.id).hue + turn, f = fillOf(hue), what = `${c.id}, turned ${turn} (hue ${hue}, filled at ${f.light} %)`;
       const ink = f.ink === 100 ? 1 : luminance(hue, 0.7, f.ink / 100);
       assert.ok(ratio(ink, luminance(hue, sat, f.light / 100)) >= 4.5, what + ': ' + ratio(ink, luminance(hue, sat, f.light / 100)).toFixed(2));
       // (and at the fill's far corner, the lightest for white letters and the darkest for dark ones, 3 to 1)
